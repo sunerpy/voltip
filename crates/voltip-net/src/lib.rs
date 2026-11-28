@@ -19,6 +19,11 @@
 //!   proxy ([`Network::set_platform_proxy`]).
 //! * This device's own addresses (`localhost`, `127.0.0.0/8`, `::1`) always go direct, whatever
 //!   the plan: a local Ollama or Voltip's own speech service is never sent to a proxy.
+//! * The local network ([`on_local_network`]: `localhost` and the private, loopback and link-local
+//!   addresses) is a rule of its own for the connections that must never reach a proxy: the home
+//!   take's Home Assistant (docs/dictation.md §36) dials such an address with
+//!   [`Network::connect_direct`], which does not ask the plan. The plan itself is unchanged: a
+//!   private address follows it like any other host.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
@@ -27,7 +32,7 @@
 mod connect;
 mod plan;
 
-use std::net::SocketAddr;
+use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -298,12 +303,49 @@ impl Network {
     /// handshake runs on it, with TLS first for `wss`. `timeout` bounds the whole of it; directly,
     /// a name's addresses take turns as RFC 8305 has them ([`ATTEMPT_DELAY`]).
     pub async fn connect(&self, url: &Url, timeout: Duration) -> Result<TcpStream, ConnectError> {
+        self.dial(url, self.route_for(url), timeout).await
+    }
+
+    /// [`Network::connect`] that never asks the plan: a direct TCP stream to the host and port of
+    /// `url`, whatever the plan and the system's settings say. For an address on the local network
+    /// ([`on_local_network`]) whose connection no proxy may see: the home take's Home Assistant,
+    /// which gets the user's token on it (docs/dictation.md §36). `timeout` bounds the whole of it;
+    /// a name's addresses take turns as they do for [`Network::connect`].
+    pub async fn connect_direct(&self, url: &Url, timeout: Duration) -> Result<TcpStream, ConnectError> {
+        self.dial(url, None, timeout).await
+    }
+
+    /// The stream to the host and port of `url` by `route` (`None`: direct), within `timeout`.
+    async fn dial(&self, url: &Url, route: Option<Route>, timeout: Duration) -> Result<TcpStream, ConnectError> {
         let host = url.host().ok_or(ConnectError::NoHost)?;
         let port = url.port_or_known_default().ok_or(ConnectError::NoHost)?;
-        let route = self.route_for(url);
         let resolver = self.resolver.read().clone();
         tokio::time::timeout(timeout, connect::open(route, host, port, resolver)).await.map_err(|_| ConnectError::Timeout(timeout))?
     }
+}
+
+/// `host` is this computer or an address of the local network: `localhost`; a loopback, private
+/// (RFC 1918) or link-local IPv4 address; a loopback, unique local (`fc00::/7`) or link-local
+/// (`fe80::/10`) IPv6 address; an IPv4 address mapped into IPv6 (`::ffff:a.b.c.d`) by the IPv4
+/// rule. No other name counts, since any name can resolve to a public address, and neither does
+/// the unspecified address. Such a host may be asked over plain `http` and is dialled directly
+/// where it gets a secret ([`Network::connect_direct`]): the update source on the local network,
+/// the home take's Home Assistant (docs/dictation.md §36). The plan's own rule is narrower: only
+/// this device's addresses go direct whatever the plan (docs/dictation.md §24.2).
+pub fn on_local_network(host: &Host<&str>) -> bool {
+    match host {
+        Host::Domain(domain) => domain.eq_ignore_ascii_case("localhost"),
+        Host::Ipv4(addr) => ipv4_on_local_network(*addr),
+        Host::Ipv6(addr) => match addr.to_ipv4_mapped() {
+            Some(v4) => ipv4_on_local_network(v4),
+            None => addr.is_loopback() || addr.is_unique_local() || addr.is_unicast_link_local(),
+        },
+    }
+}
+
+/// The IPv4 part of [`on_local_network`]: loopback, private or link-local.
+fn ipv4_on_local_network(addr: Ipv4Addr) -> bool {
+    addr.is_loopback() || addr.is_private() || addr.is_link_local()
 }
 
 /// A network as a client's configuration holds it: equal when it is the same network. The default

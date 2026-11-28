@@ -13,6 +13,7 @@ pub mod connectivity;
 pub mod dictation;
 pub mod engines;
 pub mod history;
+pub mod home;
 pub mod hotkey;
 pub mod import;
 pub mod last_result;

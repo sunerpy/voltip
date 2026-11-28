@@ -1638,6 +1638,8 @@ fn overlay_pill_and_hotkey_edges_follow_the_dictation_contract() {
         rest: None,
     };
     assert_eq!(pill_for(&done), Some("inserted"));
+    // docs/dictation.md §36: a home take's answer is a card of its own, nothing inserted.
+    assert_eq!(pill_for(&voltip_core::dictation::fakes::answered(voltip_core::home::HomeAnswerKind::ActionDone)), Some("answered"));
     let before = voltip_core::now_ms();
     for (pressed, purpose) in [(true, TakeKind::Dictation), (false, TakeKind::Edit)] {
         match voltip_desktop_lib::hotkey::edge_command(pressed, EdgeSource::Hotkey, purpose) {

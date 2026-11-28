@@ -1814,6 +1814,21 @@ pub fn history_entry(text: &str) -> crate::HistoryEntry {
     }
 }
 
+/// A home take's answer (docs/dictation.md §36) as its `Answered` phase: the command 「打开客厅灯」 and
+/// Home Assistant's answer of `kind` with its sentence, no targets.
+pub fn answered(kind: crate::home::HomeAnswerKind) -> crate::DictationPhase {
+    let answer =
+        crate::home::HomeAnswer { kind, speech: Some("已打开客厅灯".into()), success: Vec::new(), failed: Vec::new(), continue_conversation: false };
+    crate::DictationPhase::Answered {
+        text: "打开客厅灯".into(),
+        raw_text: "打开客厅灯".into(),
+        duration_ms: 1500,
+        asr_ms: FAKE_LATENCY_MS,
+        answer: Box::new(answer),
+        timing: None,
+    }
+}
+
 /// Ports that complete the happy path with no network: speech audio, [`FAKE_TRANSCRIPT`], no
 /// refiner, a paste injector, no streaming recogniser.
 pub fn ports() -> DictationPorts {

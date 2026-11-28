@@ -597,11 +597,12 @@ impl TimingMarks {
     }
 
     /// The timeline of a take that ends now: recognition is every stage up to the clean-up, the
-    /// clean-up its stage, the insert its stage until now.
+    /// clean-up its stage, the insert its stage until now; a home take's wait for Home Assistant
+    /// its stage (docs/dictation.md §36).
     fn finish(&self) -> TakeTiming {
         let now = tokio::time::Instant::now();
         let since = |at: Option<tokio::time::Instant>| at.map(|at| Self::ms(self.pressed, at));
-        let (mut asr_ms, mut refine_ms, mut insert_ms) = (0, None, 0);
+        let (mut asr_ms, mut refine_ms, mut insert_ms, mut home_ms) = (0, None, 0, None);
         for (i, (stage, began)) in self.stages.iter().enumerate() {
             let ended = self.stages.get(i + 1).map_or(now, |(_, next)| *next);
             let ms = Self::ms(*began, ended);
@@ -609,6 +610,7 @@ impl TimingMarks {
                 ProcessingStage::Transcribing | ProcessingStage::Finalizing => asr_ms += ms,
                 ProcessingStage::Refining => *refine_ms.get_or_insert(0) += ms,
                 ProcessingStage::Inserting => insert_ms += ms,
+                ProcessingStage::Commanding => *home_ms.get_or_insert(0) += ms,
             }
         }
         // A device that delivered while it opened counts as open by its first samples: the steps of
@@ -630,6 +632,7 @@ impl TimingMarks {
             asr_ms,
             refine_ms,
             insert_ms,
+            home_ms,
             done_ms: Self::ms(self.pressed, now),
         }
     }
@@ -1416,11 +1419,13 @@ impl DictationEngine {
     }
 
     /// The terminal states that are result cards (docs/dictation.md §28, D11): 没有写进去, 窗口已切换,
-    /// 未获准远程交互, a failure that kept its text, and a failure without text (but speech) whose
-    /// recording is kept.
+    /// 未获准远程交互, a failure that kept its text, a failure without text (but speech) whose
+    /// recording is kept, and a home take's answer that Home Assistant did not carry out (§36; one
+    /// that did dwells like a text).
     fn is_card(&self, phase: &DictationPhase) -> bool {
         match phase {
             DictationPhase::Done { check, clipboard_code, .. } => *check == Some(InsertCheck::NotWritten) || carded(*clipboard_code),
+            DictationPhase::Answered { answer, .. } => matches!(answer.kind, crate::home::HomeAnswerKind::Error { .. }),
             DictationPhase::Failed { text: Some(_), .. } => true,
             // No speech is no card (the table of §28), even with its recording kept.
             DictationPhase::Failed { text: None, code, .. } => *code != FailureCode::NoSpeech && self.status.recording.is_some(),
@@ -1798,8 +1803,9 @@ impl DictationEngine {
                 }
                 mode
             }
-            TakeKind::Edit => {
-                tracing::info!(session, "edit take: a whole take whatever the output mode");
+            // A voice edit's instruction and a home take's command (docs/dictation.md §36).
+            TakeKind::Edit | TakeKind::Home => {
+                tracing::info!(session, kind = kind.as_str(), "a whole take whatever the output mode");
                 OutputMode::WholeTake
             }
         };
@@ -1817,7 +1823,7 @@ impl DictationEngine {
         // docs/dictation.md §22: the pill names where the take records from.
         let recorded = match kind {
             TakeKind::Dictation => self.recording.source,
-            TakeKind::Edit => RecordingSource::Microphone,
+            TakeKind::Edit | TakeKind::Home => RecordingSource::Microphone,
         };
         self.status.source = local.then_some(recorded);
         if kind == TakeKind::Edit {
@@ -1898,8 +1904,9 @@ impl DictationEngine {
         let live = self.live_plan(self.take.mode).text.is_some();
         match (self.status.kind, self.take.source.is_some()) {
             (_, true) => CaptureOptions { live, max_duration: max_recording(self.take.mode), ..CaptureOptions::default() },
-            // §30.3: a voice edit's instruction is spoken into the microphone too.
-            (TakeKind::Edit, false) => CaptureOptions { live, ready_cue: self.recording.ready_sound, ..CaptureOptions::default() },
+            // §30.3: a voice edit's instruction is spoken into the microphone too, and so is a home
+            // take's command, with the same cap (§36).
+            (TakeKind::Edit | TakeKind::Home, false) => CaptureOptions { live, ready_cue: self.recording.ready_sound, ..CaptureOptions::default() },
             (TakeKind::Dictation, false) => CaptureOptions::dictation(&self.recording, live),
         }
     }
@@ -2059,7 +2066,8 @@ impl DictationEngine {
         };
         let scene = match self.status.kind {
             TakeKind::Dictation => match_scene(&self.take.scenes, &app).cloned(),
-            TakeKind::Edit => None,
+            // A home take's command goes to Home Assistant whatever is in front (§36).
+            TakeKind::Edit | TakeKind::Home => None,
         };
         tracing::info!(session, app = %app.app_id, scene = ?scene.as_ref().map(|s| s.id), "take context");
         self.status.context = Some(TakeContext { app: AppRef { id: app.app_id.clone(), name: app.name.clone() }, scene: scene.as_ref().map(Scene::to_ref) });
@@ -2329,7 +2337,9 @@ impl DictationEngine {
                 let cancelled = self.cancel_live_inject();
                 Ok(self.terminal(cancelled, DWELL))
             }
-            DictationPhase::Done { .. } | DictationPhase::Failed { .. } | DictationPhase::Cancelled { .. } => Ok(self.dismiss_now()),
+            DictationPhase::Done { .. } | DictationPhase::Answered { .. } | DictationPhase::Failed { .. } | DictationPhase::Cancelled { .. } => {
+                Ok(self.dismiss_now())
+            }
         }
     }
 
@@ -3975,6 +3985,7 @@ impl DictationEngine {
             DictationPhase::Listening { .. } => "listening",
             DictationPhase::Processing { .. } => "processing",
             DictationPhase::Done { .. } => "done",
+            DictationPhase::Answered { .. } => "answered",
             DictationPhase::Failed { .. } => "failed",
             DictationPhase::Cancelled { .. } => "cancelled",
         };
@@ -4047,8 +4058,13 @@ fn unrecognised(phase: &DictationPhase) -> KeptStatus {
     match phase {
         DictationPhase::Failed { code, message, .. } => KeptStatus::Failed { code: *code, message: message.clone() },
         DictationPhase::Cancelled { .. } => KeptStatus::Cancelled,
-        // Not reached: a take that ends in `Done` made an entry.
-        DictationPhase::Idle | DictationPhase::Listening { .. } | DictationPhase::Processing { .. } | DictationPhase::Done { .. } => KeptStatus::Interrupted,
+        // Not reached: a take that ends in `Done` made an entry, and a home take that ends in
+        // `Answered` (§36) never recognises a kept recording.
+        DictationPhase::Idle
+        | DictationPhase::Listening { .. }
+        | DictationPhase::Processing { .. }
+        | DictationPhase::Done { .. }
+        | DictationPhase::Answered { .. } => KeptStatus::Interrupted,
     }
 }
 
@@ -5682,6 +5698,45 @@ mod tests {
         marks.released = Some(released);
         let t = marks.finish();
         assert_eq!((t.device_open_ms, t.first_audio_ms, t.released_ms), (Some(50), Some(50), Some(1_000)), "{t:?}");
+    }
+
+    /// docs/dictation.md §36: a home take's wait for Home Assistant is a step of its own on the
+    /// timeline (`home_ms`), after the recognition; a take without that step has none.
+    #[tokio::test(start_paused = true)]
+    async fn a_home_take_times_its_wait_for_home_assistant() {
+        let mut marks = TimingMarks::new();
+        tokio::time::advance(Duration::from_millis(1_000)).await;
+        marks.stage(ProcessingStage::Transcribing);
+        tokio::time::advance(Duration::from_millis(400)).await;
+        assert_eq!(marks.finish().home_ms, None, "no home step yet, no home time");
+        marks.stage(ProcessingStage::Commanding);
+        tokio::time::advance(Duration::from_millis(250)).await;
+        let t = marks.finish();
+        assert_eq!((t.asr_ms, t.refine_ms, t.insert_ms, t.home_ms, t.done_ms), (400, None, 0, Some(250), 1_650), "{t:?}");
+    }
+
+    /// docs/dictation.md §36: a home take's answer that Home Assistant did not carry out is a result
+    /// card, which stays while 识别结果卡片常驻 is on; one it carried out dwells like a text. A cancel
+    /// dismisses an answer like any terminal phase.
+    #[tokio::test(start_paused = true)]
+    async fn a_home_answer_is_a_card_only_when_home_assistant_did_not_carry_it_out() {
+        use crate::dictation::fakes::answered;
+        use crate::home::HomeAnswerKind;
+        let mut r = happy();
+        r.engine.set_result_cards(true);
+        let refused = answered(HomeAnswerKind::Error { code: "no_intent_match".into() });
+        assert!(r.engine.is_card(&refused));
+        for kind in [HomeAnswerKind::ActionDone, HomeAnswerKind::QueryAnswer, HomeAnswerKind::Unknown] {
+            assert!(!r.engine.is_card(&answered(kind.clone())), "{kind:?}");
+        }
+        assert_eq!(unrecognised(&refused), KeptStatus::Interrupted, "a home take never recognises a kept recording");
+        assert_eq!(phase(&r.engine.terminal(refused.clone(), DWELL_WITH_TEXT)), &refused);
+        wait_virtual(&mut r, DWELL_WITH_TEXT + Duration::from_secs(60)).await;
+        assert!(r.nothing_pending() && r.engine.status().phase == refused, "the card stays");
+        assert_eq!(phase(&r.engine.cancel().unwrap()), &DictationPhase::Idle, "a cancel dismisses it");
+        r.engine.terminal(answered(HomeAnswerKind::ActionDone), DWELL_WITH_TEXT);
+        tokio::time::advance(DWELL_WITH_TEXT).await;
+        assert_eq!(phase(&r.next().await), &DictationPhase::Idle, "an answer carried out dwells like a text");
     }
 
     /// docs/dictation.md §30.3: 开始录音时播放提示音 asks the capture for the ready cue — a take on

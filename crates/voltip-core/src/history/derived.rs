@@ -54,6 +54,8 @@ pub(super) const fn kind_name(kind: TakeKind) -> &'static str {
     match kind {
         TakeKind::Dictation => "dictation",
         TakeKind::Edit => "edit",
+        // Never stored: a home take writes no entry (docs/dictation.md §36).
+        TakeKind::Home => "home",
     }
 }
 

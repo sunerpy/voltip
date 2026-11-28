@@ -36,9 +36,10 @@ pub use ports::{
     StreamingTranscriber, SwitchReason, Transcriber, Transcript, UnconfirmedWhy, Via, max_recording,
 };
 
-/// What a take is for (docs/dictation.md §19): dictating text, or rewriting the text selected in
-/// the foreground application by a spoken instruction. The hotkey edge says which one it starts
-/// (`HotkeyEdge.purpose`), the status and the history say which one ran.
+/// What a take is for (docs/dictation.md §19, §36): dictating text, rewriting the text selected in
+/// the foreground application by a spoken instruction, or a spoken command for the user's Home
+/// Assistant. The hotkey edge says which one it starts (`HotkeyEdge.purpose`), the status and the
+/// history say which one ran.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TakeKind {
@@ -47,14 +48,23 @@ pub enum TakeKind {
     Dictation,
     /// Voice edit of the selection.
     Edit,
+    /// A spoken command for the user's Home Assistant (docs/dictation.md §36): recognised and
+    /// corrected by the dictionary, never polished, never typed; Home Assistant's answer is the
+    /// result.
+    Home,
 }
 
 impl TakeKind {
-    /// Wire name (`dictation` | `edit`).
+    /// Every kind, in declaration order: the runtime keeps an activation machine for each and
+    /// loops over them.
+    pub const ALL: [Self; 3] = [Self::Dictation, Self::Edit, Self::Home];
+
+    /// Wire name (`dictation` | `edit` | `home`).
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Dictation => "dictation",
             Self::Edit => "edit",
+            Self::Home => "home",
         }
     }
 }
@@ -173,6 +183,9 @@ pub enum ProcessingStage {
     Refining,
     /// Handing the text to the foreground application.
     Inserting,
+    /// A home take (docs/dictation.md §36): the command is with Home Assistant, waiting for its
+    /// answer.
+    Commanding,
 }
 
 /// Which stage of the pipeline stopped a run (`DictationPhase::Failed.code`). Machine-readable so
@@ -202,6 +215,13 @@ pub enum FailureCode {
     EditUnavailable,
     /// Voice edit: the foreground application is a terminal, whose selection cannot be replaced.
     EditInTerminal,
+    /// A home take (docs/dictation.md §36): no Home Assistant is set up (its address or token is
+    /// missing) or this shell cannot reach one, so no home take can run; the microphone stays
+    /// closed.
+    HomeUnavailable,
+    /// A home take: the request to Home Assistant failed (it could not be reached, refused the
+    /// token, ran out of time, has no such pipeline, or answered what the client cannot read).
+    Home,
     /// The model's quota is used up and no fallback model had any left (docs/dictation.md §3.5).
     Quota,
     /// Anything else.
@@ -222,6 +242,8 @@ impl From<&DictationError> for FailureCode {
             DictationError::Selection(_) => Self::Selection,
             DictationError::EditUnavailable(_) => Self::EditUnavailable,
             DictationError::EditInTerminal => Self::EditInTerminal,
+            DictationError::HomeUnavailable(_) => Self::HomeUnavailable,
+            DictationError::Home(_) => Self::Home,
             DictationError::QuotaExhausted { .. } => Self::Quota,
             DictationError::RateLimited { service: crate::providers::ServiceKind::Asr, .. } => Self::Asr,
             DictationError::RateLimited { service: crate::providers::ServiceKind::Llm, .. } => Self::Refine,
@@ -380,6 +402,24 @@ pub enum DictationPhase {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         rest: Option<String>,
     },
+    /// A home take's answer (docs/dictation.md §36): the command went to Home Assistant, which
+    /// answered. Nothing was typed or copied; the result card shows the command and the answer.
+    Answered {
+        /// The command as it went to Home Assistant (the dictionary's corrections applied).
+        text: String,
+        /// The transcript as ASR returned it.
+        raw_text: String,
+        /// Recording length.
+        duration_ms: u64,
+        /// ASR round trip.
+        asr_ms: u64,
+        /// What Home Assistant answered. Boxed: the variant stays small next to the others.
+        answer: Box<crate::home::HomeAnswer>,
+        /// When each step of the take happened (docs/dictation.md §30.1); absent from a core that
+        /// did not send it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        timing: Option<Box<TakeTiming>>,
+    },
     /// The pipeline stopped short.
     Failed {
         /// Which stage failed (for localisation).
@@ -400,9 +440,9 @@ pub enum DictationPhase {
 }
 
 impl DictationPhase {
-    /// `Done`, `Failed` or `Cancelled`: the states that return to `Idle` on their own.
+    /// `Done`, `Answered`, `Failed` or `Cancelled`: the states that return to `Idle` on their own.
     pub fn is_terminal(&self) -> bool {
-        matches!(self, Self::Done { .. } | Self::Failed { .. } | Self::Cancelled { .. })
+        matches!(self, Self::Done { .. } | Self::Answered { .. } | Self::Failed { .. } | Self::Cancelled { .. })
     }
 
     /// `Cancelled` with nothing injected (every mode but `live_inject`).
@@ -506,6 +546,10 @@ pub struct TakeTiming {
     /// Handing the text over: the paste or the copy, with the insert check after a paste.
     #[serde(default)]
     pub insert_ms: u64,
+    /// A home take (docs/dictation.md §36): from handing the command to Home Assistant to its
+    /// answer; absent for the other takes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub home_ms: Option<u64>,
     /// The result.
     #[serde(default)]
     pub done_ms: u64,
@@ -539,6 +583,13 @@ mod tests {
         assert_eq!(legacy.kind, TakeKind::Dictation);
         assert_eq!((TakeKind::Dictation.as_str(), TakeKind::Edit.as_str()), ("dictation", "edit"));
         assert_eq!(serde_json::from_str::<TakeKind>(r#""edit""#).unwrap(), TakeKind::Edit);
+        // docs/dictation.md §36: a home take says so too; `ALL` names every kind once, by its wire name.
+        let home = DictationStatus { kind: TakeKind::Home, ..st.clone() };
+        assert!(serde_json::to_string(&home).unwrap().ends_with(r#""session":3,"kind":"home"}"#));
+        assert_eq!(serde_json::from_str::<TakeKind>(r#""home""#).unwrap(), TakeKind::Home);
+        let names: Vec<String> = TakeKind::ALL.iter().map(|kind| serde_json::to_string(kind).unwrap()).collect();
+        assert_eq!(names, [r#""dictation""#, r#""edit""#, r#""home""#]);
+        assert_eq!(TakeKind::ALL.map(TakeKind::as_str), ["dictation", "edit", "home"]);
         // A `listening` written before §11 (no `ready`, no `live`) or before §13 (no `locked`) still parses.
         let legacy: DictationStatus = serde_json::from_str(r#"{"phase":{"phase":"listening","started_at":5},"session":3}"#).unwrap();
         assert_eq!(legacy, st);
@@ -695,6 +746,58 @@ mod tests {
         assert_eq!(serde_json::from_str::<DictationPhase>(&serde_json::to_string(&partial).unwrap()).unwrap(), partial);
     }
 
+    /// docs/dictation.md §36: a home take ends in `answered` — the command, the transcript, Home
+    /// Assistant's answer — a terminal phase like `done`; while Home Assistant thinks, the stage is
+    /// `commanding`.
+    #[test]
+    fn a_home_take_ends_answered_after_commanding() {
+        use crate::home::{HomeAnswer, HomeAnswerKind};
+        let answer = HomeAnswer {
+            kind: HomeAnswerKind::ActionDone,
+            speech: Some("已打开".into()),
+            success: Vec::new(),
+            failed: Vec::new(),
+            continue_conversation: false,
+        };
+        let answered = DictationPhase::Answered {
+            text: "打开猪灯".into(),
+            raw_text: "打开朱灯".into(),
+            duration_ms: 1400,
+            asr_ms: 300,
+            answer: Box::new(answer),
+            timing: None,
+        };
+        assert!(answered.is_terminal());
+        let json = serde_json::to_string(&answered).unwrap();
+        assert_eq!(
+            json,
+            r#"{"phase":"answered","text":"打开猪灯","raw_text":"打开朱灯","duration_ms":1400,"asr_ms":300,"answer":{"kind":{"type":"action_done"},"speech":"已打开"}}"#
+        );
+        assert_eq!(serde_json::from_str::<DictationPhase>(&json).unwrap(), answered);
+        let timed = match answered {
+            DictationPhase::Answered { text, raw_text, duration_ms, asr_ms, answer, .. } => DictationPhase::Answered {
+                text,
+                raw_text,
+                duration_ms,
+                asr_ms,
+                answer,
+                timing: Some(Box::new(TakeTiming { home_ms: Some(250), ..TakeTiming::default() })),
+            },
+            other => panic!("{other:?}"),
+        };
+        let json = serde_json::to_string(&timed).unwrap();
+        assert!(json.ends_with(r#""timing":{"pressed_at":0,"tail_ms":0,"asr_ms":0,"insert_ms":0,"home_ms":250,"done_ms":0}}"#), "{json}");
+        assert_eq!(serde_json::from_str::<DictationPhase>(&json).unwrap(), timed);
+        let commanding = DictationPhase::Processing { stage: ProcessingStage::Commanding, started_at: 9, stage_started_at: 12, preview: None };
+        assert_eq!(serde_json::to_string(&commanding).unwrap(), r#"{"phase":"processing","stage":"commanding","started_at":9,"stage_started_at":12}"#);
+        assert_eq!(serde_json::from_str::<ProcessingStage>(r#""commanding""#).unwrap(), ProcessingStage::Commanding);
+        // The other takes' timelines have no home step, on the wire or read back from before §36.
+        let plain = serde_json::to_string(&TakeTiming::default()).unwrap();
+        assert!(!plain.contains("home_ms"), "{plain}");
+        let legacy: TakeTiming = serde_json::from_str(r#"{"pressed_at":5,"asr_ms":3,"insert_ms":2,"done_ms":9}"#).unwrap();
+        assert_eq!(legacy.home_ms, None);
+    }
+
     /// docs/dictation.md §18.6: the context rides next to the phase once the probe answered; a
     /// status written before scenes (or on a shell without a probe) parses without it.
     #[test]
@@ -844,6 +947,9 @@ mod tests {
             (DictationError::Selection("no copy tool".into()), FailureCode::Selection, "selection"),
             (DictationError::EditUnavailable("no key".into()), FailureCode::EditUnavailable, "edit_unavailable"),
             (DictationError::EditInTerminal, FailureCode::EditInTerminal, "edit_in_terminal"),
+            // docs/dictation.md §36: a home take that cannot start, and one whose request failed.
+            (DictationError::HomeUnavailable("没有设置 Home Assistant".into()), FailureCode::HomeUnavailable, "home_unavailable"),
+            (DictationError::Home(crate::home::HomeError::new(crate::home::HomeFailure::Auth).with_detail("auth_invalid")), FailureCode::Home, "home"),
             (
                 DictationError::QuotaExhausted { service: crate::providers::ServiceKind::Asr, detail: "x".into(), retry_at_ms: None },
                 FailureCode::Quota,
@@ -883,6 +989,11 @@ mod tests {
             assert_eq!(serde_json::from_str::<FailureCode>(&format!("\"{wire}\"")).unwrap(), code);
         }
         assert_eq!(FailureCode::default(), FailureCode::Unknown);
+        // A home failure reads by its kind, and no fallback chain moves on for it.
+        let refused = DictationError::Home(crate::home::HomeError::new(crate::home::HomeFailure::Auth).with_detail("auth_invalid"));
+        assert_eq!(refused.to_string(), "home: Home Assistant 拒绝了令牌：auth_invalid");
+        assert!(!refused.is_outage() && !DictationError::HomeUnavailable("x".into()).is_outage());
+        assert_eq!(DictationError::HomeUnavailable("没有设置 Home Assistant".into()).to_string(), "home: 没有设置 Home Assistant");
         let with_text: DictationPhase = serde_json::from_str(r#"{"phase":"failed","code":"inject","message":"inject: denied","text":"重要"}"#).unwrap();
         assert_eq!(with_text, DictationPhase::Failed { code: FailureCode::Inject, message: "inject: denied".into(), text: Some("重要".into()) });
     }

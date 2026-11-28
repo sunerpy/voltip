@@ -164,6 +164,11 @@ pub fn edit_toggle_command() -> String {
     remote_command("--edit-toggle")
 }
 
+/// The same for the home key (docs/dictation.md §36): `voltip-desktop --home-toggle`.
+pub fn home_toggle_command() -> String {
+    remote_command("--home-toggle")
+}
+
 /// The same for 复制上一条结果 (docs/dictation.md §28): `voltip-desktop --copy-last`.
 pub fn copy_last_command() -> String {
     remote_command("--copy-last")
@@ -408,7 +413,7 @@ impl HotkeyRegistry {
             match source {
                 held::Source::Chord(TakeKind::Dictation) => st.pressed = false,
                 held::Source::Solo => st.solo_pressed = false,
-                held::Source::Chord(TakeKind::Edit) => return false,
+                held::Source::Chord(TakeKind::Edit | TakeKind::Home) => return false,
             }
             true
         });
@@ -694,6 +699,7 @@ fn register<R: Runtime>(
     let remote = match purpose {
         TakeKind::Dictation => toggle_command(),
         TakeKind::Edit => edit_toggle_command(),
+        TakeKind::Home => home_toggle_command(),
     };
     // Pure Wayland: nothing to grab from, and the plugin would answer `Ok` anyway (§14).
     if let Some(blocked) = session_block(session, &label, &remote) {
@@ -1143,6 +1149,7 @@ mod tests {
         assert_eq!(session_caveat(None, toggle), None);
         assert!(toggle_command().ends_with(" --toggle"));
         assert!(edit_toggle_command().ends_with(" --edit-toggle"));
+        assert!(home_toggle_command().ends_with(" --home-toggle"));
         let edit = session_block(Some(SessionKind::Wayland), "Ctrl+Alt+E", "voltip-desktop --edit-toggle").unwrap();
         assert!(edit.contains("Ctrl+Alt+E") && edit.contains("`voltip-desktop --edit-toggle`"), "{edit}");
         if !cfg!(target_os = "linux") {

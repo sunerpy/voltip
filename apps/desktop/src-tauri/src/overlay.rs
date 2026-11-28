@@ -189,6 +189,8 @@ pub fn pill_for(phase: &DictationPhase) -> Option<&'static str> {
         DictationPhase::Listening { .. } => Some("listening"),
         DictationPhase::Processing { .. } => Some("processing"),
         DictationPhase::Done { .. } => Some("inserted"),
+        // A home take's answer card (docs/dictation.md §36): nothing was inserted.
+        DictationPhase::Answered { .. } => Some("answered"),
         DictationPhase::Failed { .. } => Some("error"),
         DictationPhase::Cancelled { .. } => Some("cancelled"),
     }

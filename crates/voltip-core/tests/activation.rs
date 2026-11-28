@@ -341,3 +341,29 @@ async fn regression_a_chorded_trigger_cancels_its_take_through_the_core() {
     assert!(matches!(&done, DictationPhase::Done { text, .. } if text == FAKE_TRANSCRIPT), "{done:?}");
     assert_eq!(transcriber.calls(), 1);
 }
+
+/// docs/dictation.md §36: the home key has an activation machine of its own. While the core has no
+/// Home Assistant to hand a command to, its press is refused before the microphone opens and its
+/// machine rolls back: the release changes nothing, and the dictation key starts a take right after.
+#[tokio::test]
+async fn a_home_press_without_home_assistant_opens_no_microphone_and_leaves_the_keys_working() {
+    let audio = Arc::new(FakeAudio::speech());
+    let mut node = start(audio.clone(), Arc::new(FakeTranscriber::ok(FAKE_TRANSCRIPT)));
+    wait(&mut node, |e| matches!(e, CoreEvent::Ready { .. }).then_some(())).await;
+    let home = |pressed| CoreCommand::HotkeyEdge { pressed, at_ms: now_ms(), source: EdgeSource::Hotkey, purpose: TakeKind::Home, chorded: false };
+    tokio::time::sleep(EDGE_GAP).await;
+    node.handle.send(home(true)).await.unwrap();
+    let refused = wait(&mut node, |e| if let CoreEvent::Error(text) = e { Some(text.clone()) } else { None }).await;
+    assert_eq!(refused, "home: 没有设置 Home Assistant");
+    tokio::time::sleep(EDGE_GAP).await;
+    node.handle.send(home(false)).await.unwrap();
+    assert_no_phase(&mut node, Duration::from_millis(200), |p| *p != DictationPhase::Idle, "the release after a refused press").await;
+    assert_eq!(audio.starts(), 0, "the microphone never opened");
+
+    edge(&node, true, EdgeSource::Hotkey).await;
+    wait_phase(&mut node, |p| matches!(p, DictationPhase::Listening { .. })).await;
+    edge(&node, false, EdgeSource::Hotkey).await;
+    let done = wait_phase(&mut node, DictationPhase::is_terminal).await;
+    assert!(matches!(&done, DictationPhase::Done { text, .. } if text == FAKE_TRANSCRIPT), "{done:?}");
+    node.handle.send(CoreCommand::Shutdown).await.unwrap();
+}

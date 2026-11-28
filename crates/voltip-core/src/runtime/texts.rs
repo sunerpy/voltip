@@ -22,7 +22,7 @@ use voltip_protocol::app::{AppMessage, MAX_PHONE_TEXT_CHARS, PhoneTextFailure, P
 use super::takes::PhoneEvent;
 use super::{CoreEvent, Runtime, now_ms};
 use crate::CoreError;
-use crate::dictation::{DictationError, DictationPhase, Injection, OutputMode, TakeKind, Via};
+use crate::dictation::{DictationError, Injection, OutputMode, TakeKind, Via};
 use crate::history::{EntryOrigin, HistoryEntry, OriginKind, Outcome};
 use crate::paste::{PasteFailure, PasteOutcome, PasteTarget, paste_blocking, valid_paste_text};
 use crate::phone::{SentText, SentTextFailure, SentTextState};
@@ -92,12 +92,9 @@ impl Runtime {
         }
     }
 
-    /// No take is running (a finished one may still be on screen).
+    /// No take is running (a finished one, a home take's answer among them, may still be on screen).
     fn take_idle(&self) -> bool {
-        matches!(
-            self.dictation.status().phase,
-            DictationPhase::Idle | DictationPhase::Done { .. } | DictationPhase::Failed { .. } | DictationPhase::Cancelled { .. }
-        )
+        crate::PhaseHint::from(&self.dictation.status().phase) == crate::PhaseHint::Idle
     }
 
     /// Hand the oldest waiting text to the injector if none is there and no take is running;

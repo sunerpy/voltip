@@ -494,6 +494,8 @@ fn take_timing() -> voltip_core::dictation::TakeTiming {
         asr_ms: 655,
         refine_ms: Some(2_410),
         insert_ms: 96,
+        // A dictation: no home step (docs/dictation.md §36).
+        home_ms: None,
         done_ms: 6_731,
     }
 }

@@ -30,13 +30,17 @@ pub use voltip_platform::{HostOs, InjectDecision, InjectPreflight, Permission, P
 
 /// The tray glyph for a dictation phase (docs/dictation.md §15.4): the disc while the microphone is
 /// open, the dotted ring while the pipeline runs, the plain ring otherwise (including the `done` /
-/// `failed` / `cancelled` dwell). Compiled on every host so the match is checked against the core's
-/// enum even where no tray exists.
+/// `answered` / `failed` / `cancelled` dwell). Compiled on every host so the match is checked
+/// against the core's enum even where no tray exists.
 pub const fn glyph_for(phase: &DictationPhase) -> TrayGlyph {
     match phase {
         DictationPhase::Listening { .. } => TrayGlyph::Listening,
         DictationPhase::Processing { .. } => TrayGlyph::Processing,
-        DictationPhase::Idle | DictationPhase::Done { .. } | DictationPhase::Failed { .. } | DictationPhase::Cancelled { .. } => TrayGlyph::Idle,
+        DictationPhase::Idle
+        | DictationPhase::Done { .. }
+        | DictationPhase::Answered { .. }
+        | DictationPhase::Failed { .. }
+        | DictationPhase::Cancelled { .. } => TrayGlyph::Idle,
     }
 }
 
@@ -334,6 +338,11 @@ mod tests {
             (serde_json::json!({ "phase": "processing", "stage": "inserting", "started_at": 1 }), TrayGlyph::Processing),
             (
                 serde_json::json!({ "phase": "done", "text": "x", "raw_text": "x", "chars": 1, "via": "paste", "refined": false, "duration_ms": 1, "asr_ms": 1 }),
+                TrayGlyph::Idle,
+            ),
+            (serde_json::json!({ "phase": "processing", "stage": "commanding", "started_at": 1 }), TrayGlyph::Processing),
+            (
+                serde_json::json!({ "phase": "answered", "text": "x", "raw_text": "x", "duration_ms": 1, "asr_ms": 1, "answer": { "kind": { "type": "action_done" } } }),
                 TrayGlyph::Idle,
             ),
             (serde_json::json!({ "phase": "failed", "code": "asr", "message": "x" }), TrayGlyph::Idle),

@@ -80,6 +80,9 @@ pub const EXTRA_RECORDING_POLL: Duration = Duration::from_millis(25);
 /// make the key or the stop unusable).
 pub const MAX_ACTIVATION_MS: u32 = 5_000;
 
+/// Why a home take (docs/dictation.md §36) cannot start: no Home Assistant to hand it to.
+const HOME_NOT_SET_UP: &str = "没有设置 Home Assistant";
+
 /// Milliseconds since the Unix epoch: the clock of `CoreCommand::HotkeyEdge { at_ms }`. Shells
 /// stamp their edges with it so the runtime's grace timer and the machine agree on "now".
 pub fn now_ms() -> u64 {
@@ -460,7 +463,8 @@ pub enum CoreCommand {
         at_ms: u64,
         /// Hotkey, CLI or UI.
         source: EdgeSource,
-        /// Which key: the dictation hotkey or the voice-edit hotkey (docs/dictation.md §19).
+        /// Which key: the dictation hotkey, the voice-edit hotkey (docs/dictation.md §19) or the
+        /// home hotkey (§36).
         purpose: TakeKind,
         /// Another key or button joined the held lone-key trigger (docs/dictation.md §13.1): the
         /// press began a shortcut, so the take it started is cancelled ([`ActivationMachine::chorded`]).
@@ -1341,9 +1345,11 @@ struct ActivationState {
     dictate: ActivationMachine,
     /// The voice-edit hotkey's machine.
     edit: ActivationMachine,
+    /// The home hotkey's machine (docs/dictation.md §36).
+    home: ActivationMachine,
     /// `Listening.locked` as the UI sees it (`Intent::Lock`); cleared when the phase leaves `Listening`.
     locked: bool,
-    /// The one grace timer (the earliest `ActivationMachine::deadline_ms` of the two).
+    /// The one grace timer (the earliest `ActivationMachine::deadline_ms` of the machines).
     grace: Option<tokio::task::JoinHandle<()>>,
     deferred_stop: Option<DeferredStop>,
     /// `AfterKeyUp` (§19): the copy of an edit take waits out the release grace after the key-up.
@@ -1352,13 +1358,31 @@ struct ActivationState {
 
 impl ActivationState {
     fn new(config: ActivationConfig) -> Self {
-        Self { dictate: ActivationMachine::new(config), edit: ActivationMachine::new(config), locked: false, grace: None, deferred_stop: None, capture: None }
+        Self {
+            dictate: ActivationMachine::new(config),
+            edit: ActivationMachine::new(config),
+            home: ActivationMachine::new(config),
+            locked: false,
+            grace: None,
+            deferred_stop: None,
+            capture: None,
+        }
     }
 
     fn machine(&mut self, purpose: TakeKind) -> &mut ActivationMachine {
         match purpose {
             TakeKind::Dictation => &mut self.dictate,
             TakeKind::Edit => &mut self.edit,
+            TakeKind::Home => &mut self.home,
+        }
+    }
+
+    /// [`ActivationState::machine`], to read.
+    fn machine_ref(&self, purpose: TakeKind) -> &ActivationMachine {
+        match purpose {
+            TakeKind::Dictation => &self.dictate,
+            TakeKind::Edit => &self.edit,
+            TakeKind::Home => &self.home,
         }
     }
 
@@ -2178,6 +2202,12 @@ impl Runtime {
         Ok(())
     }
 
+    /// A home take (docs/dictation.md §36) started by the home key: refused before the microphone
+    /// opens while this core has no Home Assistant to hand the command to.
+    fn home_start(&self) -> Result<(), CoreError> {
+        Err(CoreError::Dictation(DictationError::HomeUnavailable(HOME_NOT_SET_UP.to_owned())))
+    }
+
     // ---------------- activation (docs/dictation.md §13) ----------------
 
     /// `DictationStop`: with `extra_recording_ms > 0` the microphone stays open that much longer
@@ -2236,9 +2266,9 @@ impl Runtime {
         PhaseHint::from(&self.dictation.status().phase)
     }
 
-    /// The phase as `purpose`'s machine sees it (docs/dictation.md §19): the engine's phase while the
-    /// take is of that kind or nothing runs; `None` while a take of the other kind is listening or
-    /// processing — its key's edges are dropped then, and its machine is kept inactive.
+    /// The phase as `purpose`'s machine sees it (docs/dictation.md §19, §36): the engine's phase
+    /// while the take is of that kind or nothing runs; `None` while a take of another kind is
+    /// listening or processing — its key's edges are dropped then, and its machine is kept inactive.
     fn phase_hint_for(&self, purpose: TakeKind) -> Option<PhaseHint> {
         let hint = self.phase_hint();
         (hint == PhaseHint::Idle || self.dictation.status().kind == purpose).then_some(hint)
@@ -2246,7 +2276,7 @@ impl Runtime {
 
     fn hotkey_edge(&mut self, edge: Edge, purpose: TakeKind, chorded: bool) -> Result<(), CoreError> {
         let Some(phase) = self.phase_hint_for(purpose) else {
-            tracing::info!(purpose = purpose.as_str(), pressed = edge.pressed, "hotkey edge dropped: a take of the other kind is running");
+            tracing::info!(purpose = purpose.as_str(), pressed = edge.pressed, "hotkey edge dropped: a take of another kind is running");
             return Ok(());
         };
         if chorded {
@@ -2311,8 +2341,9 @@ impl Runtime {
         self.settings.extra_recording_ms = extra_recording_ms;
         self.save_settings()?;
         let config = ActivationConfig::from(&self.settings);
-        self.activation.dictate.set_config(config);
-        self.activation.edit.set_config(config);
+        for purpose in TakeKind::ALL {
+            self.activation.machine(purpose).set_config(config);
+        }
         if self.activation.locked {
             self.activation.locked = false;
             self.emit_dictation_status();
@@ -2320,9 +2351,9 @@ impl Runtime {
         Ok(())
     }
 
-    /// Run `purpose`'s machine intents against the engine: a start is a dictation or an edit take;
-    /// a failed start rolls that machine back. `source` is where the edge came from (an edit take
-    /// started by a key copies with the key's modifiers released, §19).
+    /// Run `purpose`'s machine intents against the engine: a start is a dictation, an edit or a home
+    /// take; a failed start rolls that machine back. `source` is where the edge came from (an edit
+    /// take started by a key copies with the key's modifiers released, §19).
     fn apply_intents(&mut self, intents: Vec<Intent>, purpose: TakeKind, source: EdgeSource) -> Result<(), CoreError> {
         for intent in intents {
             match intent {
@@ -2330,6 +2361,7 @@ impl Runtime {
                     let started = match purpose {
                         TakeKind::Dictation => self.dictation_start(),
                         TakeKind::Edit => self.edit_start(source),
+                        TakeKind::Home => self.home_start(),
                     };
                     if let Err(e) = started {
                         self.activation.machine(purpose).on_start_failed();
@@ -2357,12 +2389,12 @@ impl Runtime {
         self.apply_dictation(vec![Effect::Status(Box::new(status))]);
     }
 
-    /// (Re)arm the grace timer for the earliest deadline of the two machines, if any.
+    /// (Re)arm the grace timer for the earliest deadline of the machines, if any.
     fn arm_grace(&mut self) {
         if let Some(t) = self.activation.grace.take() {
             t.abort();
         }
-        let Some(deadline) = [self.activation.dictate.deadline_ms(), self.activation.edit.deadline_ms()].into_iter().flatten().min() else { return };
+        let Some(deadline) = TakeKind::ALL.into_iter().filter_map(|purpose| self.activation.machine_ref(purpose).deadline_ms()).min() else { return };
         // `+ 1`: the poll must see `now >= deadline` on its own clock read.
         let wait = Duration::from_millis(deadline.saturating_sub(now_ms()) + 1);
         let tx = self.act_tx.clone();
@@ -2377,7 +2409,7 @@ impl Runtime {
             ActivationTimer::Grace => {
                 self.activation.grace = None;
                 let mut result = Ok(());
-                for purpose in [TakeKind::Dictation, TakeKind::Edit] {
+                for purpose in TakeKind::ALL {
                     // A machine whose kind is not running sees `Processing`: its release resolves to nothing.
                     let phase = self.phase_hint_for(purpose).unwrap_or(PhaseHint::Processing);
                     let intents = self.activation.machine(purpose).poll(now_ms(), phase);
@@ -2405,7 +2437,7 @@ impl Runtime {
                     // The run may have ended by itself inside the window (auto-stop, device error):
                     // the stop was then a no-op and a press remembered meanwhile must still fire.
                     let mut result = Ok(());
-                    for purpose in [TakeKind::Dictation, TakeKind::Edit] {
+                    for purpose in TakeKind::ALL {
                         let phase = self.phase_hint_for(purpose).unwrap_or(PhaseHint::Processing);
                         let intents = self.activation.machine(purpose).on_phase(phase);
                         if let Err(e) = self.apply_intents(intents, purpose, EdgeSource::Hotkey) {
@@ -3003,7 +3035,7 @@ impl Runtime {
                     }
                     // A press remembered during processing starts once the phase is idle again. The
                     // machine of the kind that is not running sees `Processing` (docs/dictation.md §19).
-                    for purpose in [TakeKind::Dictation, TakeKind::Edit] {
+                    for purpose in TakeKind::ALL {
                         let seen = if hint == PhaseHint::Idle || kind == purpose { hint } else { PhaseHint::Processing };
                         let intents = self.activation.machine(purpose).on_phase(seen);
                         if let Err(e) = self.apply_intents(intents, purpose, EdgeSource::Hotkey) {
