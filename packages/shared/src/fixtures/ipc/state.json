@@ -86,6 +86,7 @@
     },
     "edit_hotkey": "Ctrl+Alt+E",
     "copy_last_hotkey": "Ctrl+Shift+V",
+    "home_hotkey": "Ctrl+Alt+H",
     "solo_key": "right_ctrl",
     "pairing_always_on": true,
     "phone_talk": "tap",
@@ -129,6 +130,10 @@
       "read": "full",
       "history_range": "last_7_days",
       "write": "dictionary"
+    },
+    "home": {
+      "url": "http://192.168.1.20:8123",
+      "pipeline": "01jdg7xw5q2m9v4k8t3r6n1c0z"
     }
   },
   "secret_backend": "memory",
@@ -203,12 +208,14 @@
     "edit_registered": "Ctrl+Alt+E",
     "copy_last_registered": "Ctrl+Shift+V",
     "learn_registered": "Ctrl+Alt+L",
+    "home_registered": "Ctrl+Alt+H",
     "capabilities": {
       "global": true,
       "everywhere": true,
       "hold": true,
       "toggle_command": "voltip-desktop --toggle",
       "edit_toggle_command": "voltip-desktop --edit-toggle",
+      "home_toggle_command": "voltip-desktop --home-toggle",
       "solo_keys": [
         "right_ctrl",
         "right_alt",
@@ -1959,6 +1966,12 @@
   "network": {
     "proxy_password": true,
     "system_proxy": "http://127.0.0.1:7890"
+  },
+  "home": {
+    "token_saved": true,
+    "names_count": 42,
+    "synced_at_ms": 1758700600000,
+    "error": "unreachable"
   },
   "mcp": {
     "available": true,

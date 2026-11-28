@@ -152,6 +152,12 @@ pub enum UiCommand {
         /// Chord text or `null`.
         hotkey: Option<String>,
     },
+    /// The home hotkey (docs/dictation.md §36): a chord, or `null` for none (the default);
+    /// validated and persisted like the dictation hotkey, never one of the other four chords.
+    SettingsSetHomeHotkey {
+        /// Chord text or `null`.
+        hotkey: Option<String>,
+    },
     /// Lone-key trigger (docs/dictation.md §13.1): `right_ctrl` … `mouse_forward`, or `null` to
     /// switch it off; persisted, the desktop shell watches the key when the `settings` event arrives.
     SettingsSetSoloKey {
@@ -285,7 +291,8 @@ pub enum UiCommand {
         at_ms: u64,
         /// `hotkey` | `cli` | `ui`.
         source: EdgeSource,
-        /// `dictation` (default: shells and fixtures from before voice edit) | `edit`.
+        /// `dictation` (default: shells and fixtures from before voice edit) | `edit` | `home`
+        /// (docs/dictation.md §36).
         #[serde(default)]
         purpose: TakeKind,
         /// Another key joined the held lone-key trigger (docs/dictation.md §13.1); only the desktop
@@ -619,6 +626,34 @@ pub enum UiCommand {
     },
     /// Read the system's proxy again (the settings opened); answered by a `network` event.
     NetworkRefresh,
+    /// The user's Home Assistant (docs/dictation.md §36): its address and Assist pipeline, which
+    /// the core checks and persists, and the token for the keychain. In force for the next home
+    /// take; the core re-emits `settings` and `home` and syncs the names again.
+    SettingsSetHome {
+        /// `http(s)://host[:port]`, plain `http` only on the local network; `null` or blank: none.
+        url: Option<String>,
+        /// The Assist pipeline's id; `null` or blank: Home Assistant's preferred one.
+        pipeline: Option<String>,
+        /// The token for the keychain: `null` keeps the saved one, `""` removes it.
+        token: Option<String>,
+    },
+    /// The settings' 测试连接 (docs/dictation.md §36): sign in to Home Assistant with the form's
+    /// values (absent, `null` or blank: the saved ones; the token is never stored by it); answered
+    /// by a `home_probe` event.
+    HomeProbe {
+        /// Address being edited.
+        #[serde(default)]
+        url: Option<String>,
+        /// Token being edited; used for this request only.
+        #[serde(default)]
+        token: Option<String>,
+        /// Pipeline being edited.
+        #[serde(default)]
+        pipeline: Option<String>,
+    },
+    /// Read the names of Home Assistant's areas, devices and entities again now (docs/dictation.md
+    /// §36); a `home` event says how it went.
+    HomeSyncNames,
     /// Close the built-in clean-up service's notice (docs/dictation.md §3.6).
     RefineNoticeClose,
     /// Ask the built-in service for this device's usage now (docs/dictation.md §27); answered by a
@@ -697,6 +732,7 @@ impl UiCommand {
             Self::SettingsSetEditHotkey { hotkey } => CoreCommand::SetEditHotkey(hotkey),
             Self::SettingsSetCopyLastHotkey { hotkey } => CoreCommand::SetCopyLastHotkey(hotkey),
             Self::SettingsSetLearnHotkey { hotkey } => CoreCommand::SetLearnHotkey(hotkey),
+            Self::SettingsSetHomeHotkey { hotkey } => CoreCommand::SetHomeHotkey(hotkey),
             Self::SettingsSetSoloKey { key } => CoreCommand::SetSoloKey(key),
             Self::SettingsSetMicrophone { device } => CoreCommand::SetMicrophone(device),
             Self::SettingsSetRecording { recording } => CoreCommand::SetRecording(recording),
@@ -826,6 +862,11 @@ impl UiCommand {
                 CoreCommand::SetProxy { proxy: voltip_core::ProxySettings { mode, server, username, no_proxy }, password }
             }
             Self::NetworkRefresh => CoreCommand::RefreshNetwork,
+            // The core checks the address, the pipeline and the token (docs/dictation.md §36), as it
+            // checks the proxy: a refusal arrives as an `error` event and saves nothing.
+            Self::SettingsSetHome { url, pipeline, token } => CoreCommand::SetHome { home: voltip_core::HomeSettings { url, pipeline }, token },
+            Self::HomeProbe { url, token, pipeline } => CoreCommand::HomeProbe { url, token, pipeline },
+            Self::HomeSyncNames => CoreCommand::HomeSyncNames,
             Self::RefineNoticeClose => CoreCommand::RefineNoticeClose,
             Self::UsageRefresh => CoreCommand::UsageRefresh,
             Self::UsageNoticeDismiss { notice } => CoreCommand::UsageNoticeDismiss(notice),
@@ -1843,6 +1884,44 @@ mod tests {
             let core = c.into_core().unwrap();
             assert!(format!("{core:?}").starts_with(expect), "{json} -> {core:?}");
         }
+    }
+
+    /// docs/dictation.md §36: the home key's edge says so; its chord, the Home Assistant settings
+    /// with the token (`null` keeps the saved one, `""` removes it), 测试连接 with the form's values
+    /// (each may be absent) and the name sync reach the core as they came; the core checks them.
+    #[test]
+    fn home_commands_parse_and_translate() {
+        let c: UiCommand = serde_json::from_str(r#"{"command":"hotkey_edge","pressed":true,"atMs":1,"source":"cli","purpose":"home"}"#).unwrap();
+        assert!(matches!(c.into_core().unwrap(), CoreCommand::HotkeyEdge { pressed: true, source: EdgeSource::Cli, purpose: TakeKind::Home, .. }));
+        let c: UiCommand = serde_json::from_str(r#"{"command":"settings_set_home_hotkey","hotkey":"Ctrl+Alt+H"}"#).unwrap();
+        assert!(matches!(c.into_core().unwrap(), CoreCommand::SetHomeHotkey(Some(h)) if h == "Ctrl+Alt+H"));
+        let c: UiCommand = serde_json::from_str(r#"{"command":"settings_set_home_hotkey","hotkey":null}"#).unwrap();
+        assert!(matches!(c.into_core().unwrap(), CoreCommand::SetHomeHotkey(None)));
+        assert!(serde_json::from_str::<UiCommand>(r#"{"command":"settings_set_home_hotkey","hotkey":5}"#).is_err(), "a chord is text");
+
+        let set = |json: &str| serde_json::from_str::<UiCommand>(json).unwrap().into_core().unwrap();
+        let c = set(r#"{"command":"settings_set_home","url":"http://192.168.1.20:8123","pipeline":"01hx3k9","token":"example-token"}"#);
+        assert!(matches!(
+            c,
+            CoreCommand::SetHome { home: voltip_core::HomeSettings { url: Some(ref u), pipeline: Some(ref p) }, token: Some(ref t) }
+                if u == "http://192.168.1.20:8123" && p == "01hx3k9" && t == "example-token"
+        ));
+        let c = set(r#"{"command":"settings_set_home","url":"https://ha.example.com","pipeline":null,"token":null}"#);
+        assert!(
+            matches!(c, CoreCommand::SetHome { home: voltip_core::HomeSettings { url: Some(_), pipeline: None }, token: None }),
+            "null keeps the saved token: {c:?}"
+        );
+        let c = set(r#"{"command":"settings_set_home","url":null,"pipeline":null,"token":""}"#);
+        assert!(matches!(c, CoreCommand::SetHome { home: voltip_core::HomeSettings { url: None, pipeline: None }, token: Some(ref t) } if t.is_empty()));
+        assert!(serde_json::from_str::<UiCommand>(r#"{"command":"settings_set_home","url":8123,"pipeline":null,"token":null}"#).is_err(), "an address is text");
+
+        let c = set(r#"{"command":"home_probe"}"#);
+        assert!(matches!(c, CoreCommand::HomeProbe { url: None, token: None, pipeline: None }), "every value may be the saved one");
+        let c = set(r#"{"command":"home_probe","url":"http://192.168.1.20:8123","token":"draft","pipeline":null}"#);
+        assert!(
+            matches!(c, CoreCommand::HomeProbe { url: Some(ref u), token: Some(ref t), pipeline: None } if u == "http://192.168.1.20:8123" && t == "draft")
+        );
+        assert!(matches!(set(r#"{"command":"home_sync_names"}"#), CoreCommand::HomeSyncNames));
     }
 
     /// docs/dictation.md §10: the webview names a model, a file and a source; the folder and the

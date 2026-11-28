@@ -3,7 +3,7 @@
 //! global-shortcut plugin and reports back through the bridge as [`UiEvent::Hotkey`], so
 //! `core_state` and the event stream tell the settings page the truth (registered / conflict /
 //! pressed) instead of a fixture. Every press and release goes to the core as a `HotkeyEdge`
-//! (docs/dictation.md §13) tagged with its purpose (dictation or edit); the core's activation
+//! (docs/dictation.md §13) tagged with its purpose (dictation, edit or home); the core's activation
 //! machines decide what it means (`hold` / `toggle` / `hold_or_toggle`) and the pill follows the
 //! dictation phase, not the key.
 //!
@@ -19,6 +19,11 @@
 //! (`Settings.learn_hotkey`, §35) is a fourth: one transition each, the press where the copy chord
 //! can reach the application then, the release under the X11 key grab ([`selection_timing_for`]);
 //! the compositor runs `--learn-selection` on pure Wayland.
+//!
+//! The home chord (`Settings.home_hotkey`, docs/dictation.md §36, none by default) is a fifth: a
+//! take key like the dictation's and the voice edit's, its edges `HotkeyEdge`s with `purpose:
+//! home`; registered last, it is refused when it is one of the other four ([`home_conflict`]). On
+//! pure Wayland the compositor runs `--home-toggle` instead.
 //!
 //! The lone-key trigger (`Settings.solo_key`, docs/dictation.md §13.1) is watched by
 //! [`crate::solo_key`] next to the chords, with the same lifecycle: installed by [`apply`],
@@ -58,8 +63,8 @@ pub fn edge_command(pressed: bool, source: EdgeSource, purpose: TakeKind) -> UiC
 }
 
 /// What the shell registers: the dictation hotkey, the voice-edit hotkey (`None` = off), the
-/// lone-key trigger (`None` = off), the 复制上一条结果 chord and the 从选中文字学习 chord (`None` =
-/// none).
+/// lone-key trigger (`None` = off), the 复制上一条结果 chord, the 从选中文字学习 chord and the home
+/// chord (`None` = none).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Chords {
     /// `Settings.hotkey`.
@@ -72,6 +77,8 @@ pub struct Chords {
     pub copy_last_hotkey: Option<String>,
     /// `Settings.learn_hotkey`.
     pub learn_hotkey: Option<String>,
+    /// `Settings.home_hotkey` (docs/dictation.md §36).
+    pub home_hotkey: Option<String>,
 }
 
 impl From<&Settings> for Chords {
@@ -82,8 +89,19 @@ impl From<&Settings> for Chords {
             solo_key: settings.solo_key,
             copy_last_hotkey: settings.copy_last_hotkey.clone(),
             learn_hotkey: settings.learn_hotkey.clone(),
+            home_hotkey: settings.home_hotkey.clone(),
         }
     }
+}
+
+/// Why the home chord (docs/dictation.md §36) is not registered, before trying: it is one of the
+/// other four chords, which [`apply`] registers first. The core refuses to save such a chord; a
+/// hand-edited `settings.json` may still hold it. `None` without a home chord, or with one of its
+/// own.
+pub fn home_conflict(chords: &Chords) -> Option<String> {
+    let home = chords.home_hotkey.as_deref()?;
+    let others = std::iter::once(&chords.hotkey).chain(chords.edit_hotkey.as_ref()).chain(chords.copy_last_hotkey.as_ref()).chain(chords.learn_hotkey.as_ref());
+    others.into_iter().any(|other| Hotkey::same_chord(home, other)).then(|| format!("{home} 与另一个快捷键相同，未生效"))
 }
 
 /// The chord modifier a lone modifier key stands for: what a `hold` take keeps down, so the
@@ -130,15 +148,22 @@ pub fn backend_name_for(os: &str, session: Option<SessionKind>) -> String {
 
 /// [`HotkeyCapabilities`] of this binary in the session it runs in.
 pub fn capabilities() -> HotkeyCapabilities {
-    capabilities_for(std::env::consts::OS, linux_session().map(|s| s.kind), toggle_command(), edit_toggle_command())
+    capabilities_for(std::env::consts::OS, linux_session().map(|s| s.kind), toggle_command(), edit_toggle_command(), home_toggle_command())
 }
 
 /// [`capabilities`] as a pure function: every backend that registers (RegisterHotKey on Windows,
 /// Carbon on macOS, the X11 key grab) reports both edges, so press-and-hold works; XWayland's grab
 /// fires only while an X11 window has the focus; a pure Wayland session registers nothing, and the
 /// compositor shortcut that replaces it runs `--toggle` on the press only. Linux without a detected
-/// session is taken as X11, like [`backend_name_for`].
-pub fn capabilities_for(os: &str, session: Option<SessionKind>, toggle_command: String, edit_toggle_command: String) -> HotkeyCapabilities {
+/// session is taken as X11, like [`backend_name_for`]. The commands are the dictation's, the voice
+/// edit's and the home key's (docs/dictation.md §36).
+pub fn capabilities_for(
+    os: &str,
+    session: Option<SessionKind>,
+    toggle_command: String,
+    edit_toggle_command: String,
+    home_toggle_command: String,
+) -> HotkeyCapabilities {
     let grab = if os == "linux" { session.map(SessionKind::x11_grab) } else { None };
     let (global, everywhere) = match grab {
         Some(X11Grab::Unavailable) => (false, false),
@@ -151,8 +176,8 @@ pub fn capabilities_for(os: &str, session: Option<SessionKind>, toggle_command: 
         hold: global,
         toggle_command,
         edit_toggle_command,
+        home_toggle_command,
         solo_keys: solo_key::available(os, session),
-        ..HotkeyCapabilities::default()
     }
 }
 
@@ -231,13 +256,14 @@ fn reserved_cancel(modifiers: &[Modifier]) -> bool {
     set(&[Modifier::Ctrl, Modifier::Shift]) || set(&[Modifier::Meta, Modifier::Alt])
 }
 
-/// The shortcuts the cancel key is registered as: bare, and under the modifiers of each chord and
-/// of a lone modifier key (the ones a `hold` take keeps down). Chords that do not parse, and
-/// reserved combinations, add nothing.
+/// The shortcuts the cancel key is registered as: bare, and under the modifiers of each take's
+/// chord (the dictation's, the voice edit's, the home key's) and of a lone modifier key (the ones
+/// a `hold` take keeps down). Chords that do not parse, and reserved combinations, add nothing.
 pub fn cancel_shortcuts(chords: &Chords) -> Vec<String> {
     let mut out = vec![CANCEL_KEY.to_owned()];
     let held = std::iter::once(&chords.hotkey)
         .chain(chords.edit_hotkey.as_ref())
+        .chain(chords.home_hotkey.as_ref())
         .filter_map(|chord| Hotkey::parse(chord).ok().map(|hotkey| hotkey.modifiers))
         .chain(chords.solo_key.and_then(solo_modifier).map(|m| vec![m]));
     for modifiers in held {
@@ -459,10 +485,10 @@ pub fn set_capture<R: Runtime>(app: &AppHandle<R>, bridge: &Bridge, registry: &A
     }
 }
 
-/// (Re)register the dictation chord and the voice-edit chord, replacing whatever was registered
-/// before, and publish the outcome. A chord another application owns surfaces as `error` /
-/// `edit_error`, never as a silent no-op; an edit chord equal to the dictation chord is not
-/// registered (the core refuses to save one, a hand-edited `settings.json` may still hold it).
+/// (Re)register the dictation chord, the voice-edit chord and the other three, replacing whatever
+/// was registered before, and publish the outcome. A chord another application owns surfaces as
+/// `error` / `edit_error` / …, never as a silent no-op; a chord equal to one registered before it is
+/// not registered (the core refuses to save one, a hand-edited `settings.json` may still hold it).
 pub fn apply<R: Runtime>(app: &AppHandle<R>, bridge: &Bridge, registry: &Arc<HotkeyRegistry>, chords: &Chords) {
     if registry.capturing() {
         // The recorder owns the keyboard right now; `set_capture(false)` re-applies the saved chords.
@@ -510,6 +536,16 @@ pub fn apply<R: Runtime>(app: &AppHandle<R>, bridge: &Bridge, registry: &Arc<Hot
                 Ok(label) => status.learn_registered = Some(label),
                 Err(e) => status.learn_error = Some(e),
             }
+        }
+    }
+    // docs/dictation.md §36: the home key, a take key like the first two, registered last.
+    if let Some(home) = &chords.home_hotkey {
+        match home_conflict(chords) {
+            Some(conflict) => status.home_error = Some(conflict),
+            None => match register(app, bridge, registry, home, TakeKind::Home, session) {
+                Ok(label) => status.home_registered = Some(label),
+                Err(e) => status.home_error = Some(e),
+            },
         }
     }
     let kept = sync_solo(bridge, registry, chords.solo_key, session, &mut status);
@@ -833,6 +869,7 @@ pub fn follow_settings<R: Runtime>(app: AppHandle<R>, bridge: Bridge, registry: 
             backend = %backend_name(),
             toggle = %toggle_command(),
             edit_toggle = %edit_toggle_command(),
+            home_toggle = %home_toggle_command(),
             selection_timing = ?selection_timing_for(Some(session.kind)),
             "linux session"
         );
@@ -1054,25 +1091,67 @@ mod tests {
         assert!(!cancel_key_wanted(&DictationPhase::Cancelled { injected_chars: 0 }));
 
         // Bare, and under each chord's modifiers: a `hold` take is cancelled with the chord down.
-        let chords =
-            Chords { hotkey: "Ctrl+Alt+Space".into(), edit_hotkey: Some("Ctrl+Alt+E".into()), solo_key: None, copy_last_hotkey: None, learn_hotkey: None };
+        let chords = Chords {
+            hotkey: "Ctrl+Alt+Space".into(),
+            edit_hotkey: Some("Ctrl+Alt+E".into()),
+            solo_key: None,
+            copy_last_hotkey: None,
+            learn_hotkey: None,
+            home_hotkey: None,
+        };
         assert_eq!(cancel_shortcuts(&chords), ["Escape", "Control+Alt+Escape"]);
-        let chords = Chords { hotkey: "Alt+Shift+Z".into(), edit_hotkey: Some("Meta+E".into()), solo_key: None, copy_last_hotkey: None, learn_hotkey: None };
+        let chords = Chords {
+            hotkey: "Alt+Shift+Z".into(),
+            edit_hotkey: Some("Meta+E".into()),
+            solo_key: None,
+            copy_last_hotkey: None,
+            learn_hotkey: None,
+            home_hotkey: None,
+        };
         assert_eq!(cancel_shortcuts(&chords), ["Escape", "Alt+Shift+Escape", "Super+Escape"]);
-        let chords = Chords { hotkey: "not a chord".into(), edit_hotkey: None, solo_key: None, copy_last_hotkey: None, learn_hotkey: None };
+        let chords = Chords { hotkey: "not a chord".into(), edit_hotkey: None, solo_key: None, copy_last_hotkey: None, learn_hotkey: None, home_hotkey: None };
         assert_eq!(cancel_shortcuts(&chords), ["Escape"]);
         // Task Manager and Force Quit stay the system's.
-        let chords =
-            Chords { hotkey: "Shift+Ctrl+D".into(), edit_hotkey: Some("Alt+Meta+E".into()), solo_key: None, copy_last_hotkey: None, learn_hotkey: None };
+        let chords = Chords {
+            hotkey: "Shift+Ctrl+D".into(),
+            edit_hotkey: Some("Alt+Meta+E".into()),
+            solo_key: None,
+            copy_last_hotkey: None,
+            learn_hotkey: None,
+            home_hotkey: None,
+        };
         assert_eq!(cancel_shortcuts(&chords), ["Escape"]);
         // docs/dictation.md §13.1: a lone modifier held in `hold` adds its own; a mouse button none.
-        let chords =
-            Chords { hotkey: "Ctrl+Alt+Space".into(), edit_hotkey: None, solo_key: Some(SoloKey::RightShift), copy_last_hotkey: None, learn_hotkey: None };
+        let chords = Chords {
+            hotkey: "Ctrl+Alt+Space".into(),
+            edit_hotkey: None,
+            solo_key: Some(SoloKey::RightShift),
+            copy_last_hotkey: None,
+            learn_hotkey: None,
+            home_hotkey: None,
+        };
         assert_eq!(cancel_shortcuts(&chords), ["Escape", "Control+Alt+Escape", "Shift+Escape"]);
-        let chords =
-            Chords { hotkey: "Ctrl+Alt+Space".into(), edit_hotkey: None, solo_key: Some(SoloKey::MouseBack), copy_last_hotkey: None, learn_hotkey: None };
+        let chords = Chords {
+            hotkey: "Ctrl+Alt+Space".into(),
+            edit_hotkey: None,
+            solo_key: Some(SoloKey::MouseBack),
+            copy_last_hotkey: None,
+            learn_hotkey: None,
+            home_hotkey: None,
+        };
         assert_eq!(cancel_shortcuts(&chords), ["Escape", "Control+Alt+Escape"]);
         assert_eq!(SoloKey::ALL.into_iter().filter_map(solo_modifier).count(), 4, "the four right-hand modifiers");
+        // docs/dictation.md §36: the home key starts a take too, held in `hold`; the one-press
+        // chords never hold one.
+        let chords = Chords {
+            hotkey: "Ctrl+Alt+Space".into(),
+            edit_hotkey: None,
+            solo_key: None,
+            copy_last_hotkey: Some("Ctrl+Meta+V".into()),
+            learn_hotkey: Some("Meta+Shift+L".into()),
+            home_hotkey: Some("Alt+Shift+H".into()),
+        };
+        assert_eq!(cancel_shortcuts(&chords), ["Escape", "Control+Alt+Escape", "Alt+Shift+Escape"]);
 
         let mut key = CancelKey::default();
         assert_eq!(key.step(false), None, "idle: nothing to do");
@@ -1104,7 +1183,7 @@ mod tests {
     #[test]
     fn capabilities_follow_the_session() {
         let cmd = |flag: &str| format!("voltip-desktop {flag}");
-        let caps = |os: &str, session| capabilities_for(os, session, cmd("--toggle"), cmd("--edit-toggle"));
+        let caps = |os: &str, session| capabilities_for(os, session, cmd("--toggle"), cmd("--edit-toggle"), cmd("--home-toggle"));
         for (os, session) in [("windows", None), ("macos", None), ("linux", Some(SessionKind::X11)), ("linux", None), ("windows", Some(SessionKind::Wayland))] {
             let c = caps(os, session);
             assert!(c.global && c.everywhere && c.hold, "{os} {session:?}: {c:?}");
@@ -1119,7 +1198,33 @@ mod tests {
         assert!(!caps("windows", None).solo_keys.contains(&SoloKey::Fn) && caps("windows", None).solo_keys.contains(&SoloKey::MouseBack));
         assert_eq!(caps("linux", Some(SessionKind::XWayland)).solo_keys, caps("windows", None).solo_keys);
         assert_eq!((wayland.toggle_command.as_str(), wayland.edit_toggle_command.as_str()), ("voltip-desktop --toggle", "voltip-desktop --edit-toggle"));
+        // docs/dictation.md §36: the home key's command, for the compositor shortcut.
+        assert_eq!(wayland.home_toggle_command, "voltip-desktop --home-toggle");
         assert!(capabilities().toggle_command.ends_with("--toggle"));
+        assert!(capabilities().home_toggle_command.ends_with(" --home-toggle"));
+    }
+
+    /// docs/dictation.md §36: the home chord, registered after the other four, is refused when it
+    /// is one of them (a hand-edited settings file; the core refuses to save one), whatever the
+    /// spelling; one of its own, or none, is no conflict.
+    #[test]
+    fn the_home_chord_is_refused_when_it_is_another_chord() {
+        let chords = |home: &str| Chords {
+            hotkey: "Ctrl+Alt+Space".into(),
+            edit_hotkey: Some("Ctrl+Alt+E".into()),
+            solo_key: Some(SoloKey::RightCtrl),
+            copy_last_hotkey: Some("Ctrl+Shift+V".into()),
+            learn_hotkey: Some("Ctrl+Alt+L".into()),
+            home_hotkey: Some(home.into()),
+        };
+        for taken in ["Ctrl+Alt+Space", "alt+ctrl+space", "Ctrl+Alt+E", "Ctrl+Shift+V", "control + alt + l"] {
+            assert_eq!(home_conflict(&chords(taken)), Some(format!("{taken} 与另一个快捷键相同，未生效")), "{taken}");
+        }
+        assert_eq!(home_conflict(&chords("Ctrl+Alt+H")), None);
+        assert_eq!(home_conflict(&Chords { home_hotkey: None, ..chords("Ctrl+Alt+H") }), None, "no home chord");
+        // Unassigned chords take nothing.
+        let alone = Chords { edit_hotkey: None, copy_last_hotkey: None, learn_hotkey: None, ..chords("Ctrl+Alt+E") };
+        assert_eq!(home_conflict(&alone), None);
     }
 
     #[test]
@@ -1184,13 +1289,23 @@ mod tests {
         let settings = Settings { hotkey: "Ctrl+Alt+Space".into(), edit_hotkey: None, solo_key: Some(SoloKey::RightCtrl), ..Settings::default() };
         assert_eq!(
             Chords::from(&settings),
-            Chords { hotkey: "Ctrl+Alt+Space".into(), edit_hotkey: None, solo_key: Some(SoloKey::RightCtrl), copy_last_hotkey: None, learn_hotkey: None }
+            Chords {
+                hotkey: "Ctrl+Alt+Space".into(),
+                edit_hotkey: None,
+                solo_key: Some(SoloKey::RightCtrl),
+                copy_last_hotkey: None,
+                learn_hotkey: None,
+                home_hotkey: None
+            }
         );
+        // docs/dictation.md §36: the home chord comes from the settings like the others.
+        let settings = Settings { home_hotkey: Some("Ctrl+Alt+H".into()), ..settings };
+        assert_eq!(Chords::from(&settings).home_hotkey.as_deref(), Some("Ctrl+Alt+H"));
         assert!(matches!(
             chorded_command(),
             UiCommand::HotkeyEdge { pressed: false, chorded: true, purpose: TakeKind::Dictation, source: EdgeSource::Hotkey, .. }
         ));
-        for (pressed, purpose) in [(true, TakeKind::Edit), (false, TakeKind::Dictation)] {
+        for (pressed, purpose) in [(true, TakeKind::Edit), (false, TakeKind::Dictation), (true, TakeKind::Home)] {
             assert!(
                 matches!(edge_command(pressed, EdgeSource::Hotkey, purpose), UiCommand::HotkeyEdge { pressed: p, purpose: q, .. } if p == pressed && q == purpose)
             );

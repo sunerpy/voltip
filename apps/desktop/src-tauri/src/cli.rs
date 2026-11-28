@@ -1,11 +1,11 @@
 //! Command line of the desktop binary (docs/dictation.md §13).
 //!
 //! Two kinds of flags: remote controls for a running instance (`--toggle`, `--edit-toggle`,
-//! `--cancel`, `--quit`, `--copy-last`), which the single-instance plugin forwards as `HotkeyEdge {
-//! source: cli }` (with `purpose: edit` for the voice edit of docs/dictation.md §19) /
-//! `DictationCancel` / an app exit / 复制上一条结果 (§28), and which Wayland users bind to a
-//! compositor shortcut in place of a global hotkey; and headless
-//! utilities (`--list-devices`, `--list-compute`, `--list-models`, `--download-model`,
+//! `--home-toggle`, `--cancel`, `--quit`, `--copy-last`), which the single-instance plugin forwards
+//! as `HotkeyEdge { source: cli }` (with `purpose: edit` for the voice edit of docs/dictation.md
+//! §19, `purpose: home` for the home take of §36) / `DictationCancel` / an app exit / 复制上一条结果
+//! (§28), and which Wayland users bind to a compositor shortcut in place of a global hotkey; and
+//! headless utilities (`--list-devices`, `--list-compute`, `--list-models`, `--download-model`,
 //! `--transcribe-file`) that run
 //! without a window, tray, hotkey or microphone and exit. `--start-hidden` starts the GUI without
 //! the main window.
@@ -29,13 +29,18 @@ use voltip_tauri_bridge::UiCommand;
 pub struct Cli {
     /// Toggle dictation in the running instance (start; or stop and transcribe). Bind this to a
     /// compositor shortcut where no global hotkey exists (Wayland).
-    #[arg(long, conflicts_with_all = ["cancel", "edit_toggle", "list_devices", "list_models", "transcribe_file"])]
+    #[arg(long, conflicts_with_all = ["cancel", "edit_toggle", "home_toggle", "list_devices", "list_models", "transcribe_file"])]
     pub toggle: bool,
     /// Toggle a voice edit of the selected text in the running instance (docs/dictation.md §19):
     /// start (the selection is copied at once), or stop and rewrite. Bind it to a compositor
     /// shortcut where no global hotkey exists (Wayland), preferably on key release.
     #[arg(long, conflicts_with_all = ["cancel", "list_devices", "list_models", "transcribe_file"])]
     pub edit_toggle: bool,
+    /// Toggle a spoken command for your Home Assistant in the running instance (docs/dictation.md
+    /// §36): start, or stop and hand the command to Home Assistant. Bind it to a compositor
+    /// shortcut where no global hotkey exists (Wayland).
+    #[arg(long, conflicts_with_all = ["cancel", "edit_toggle", "list_devices", "list_models", "transcribe_file"])]
+    pub home_toggle: bool,
     /// Discard the running instance's recording or pending result.
     #[arg(long, conflicts_with_all = ["list_devices", "list_models", "transcribe_file"])]
     pub cancel: bool,
@@ -43,17 +48,17 @@ pub struct Cli {
     #[arg(long, conflicts_with_all = ["list_devices", "list_models", "transcribe_file"])]
     pub start_hidden: bool,
     /// Quit the running instance (what the tray's 退出 Voltip does); nothing happens when none runs.
-    #[arg(long, conflicts_with_all = ["toggle", "edit_toggle", "cancel", "start_hidden", "list_devices", "list_compute", "list_models", "download_model", "transcribe_file"])]
+    #[arg(long, conflicts_with_all = ["toggle", "edit_toggle", "home_toggle", "cancel", "start_hidden", "list_devices", "list_compute", "list_models", "download_model", "transcribe_file"])]
     pub quit: bool,
     /// Put the running instance's newest result on the clipboard (复制上一条结果, docs/dictation.md
     /// §28); bind it to a compositor shortcut where no global hotkey exists (Wayland). Nothing
     /// happens when none runs.
-    #[arg(long, conflicts_with_all = ["toggle", "edit_toggle", "cancel", "quit", "start_hidden", "list_devices", "list_compute", "list_models", "download_model", "transcribe_file"])]
+    #[arg(long, conflicts_with_all = ["toggle", "edit_toggle", "home_toggle", "cancel", "quit", "start_hidden", "list_devices", "list_compute", "list_models", "download_model", "transcribe_file"])]
     pub copy_last: bool,
     /// Have the running instance learn from the selected text (从选中文字学习, docs/dictation.md
     /// §35): the corrected text selected in another application; bind it to a compositor shortcut
     /// where no global hotkey exists (Wayland). Nothing happens when none runs.
-    #[arg(long, conflicts_with_all = ["toggle", "edit_toggle", "cancel", "quit", "copy_last", "start_hidden", "list_devices", "list_compute", "list_models", "download_model", "transcribe_file"])]
+    #[arg(long, conflicts_with_all = ["toggle", "edit_toggle", "home_toggle", "cancel", "quit", "copy_last", "start_hidden", "list_devices", "list_compute", "list_models", "download_model", "transcribe_file"])]
     pub learn_selection: bool,
     /// Print the input devices (`id<TAB>name`, default first) and exit.
     #[arg(long, conflicts_with_all = ["list_models", "transcribe_file"])]
@@ -116,6 +121,9 @@ pub enum Remote {
     Toggle,
     /// `--edit-toggle` → `HotkeyEdge { pressed: true, source: cli, purpose: edit }`.
     EditToggle,
+    /// `--home-toggle` → `HotkeyEdge { pressed: true, source: cli, purpose: home }`
+    /// (docs/dictation.md §36).
+    HomeToggle,
     /// `--cancel` → `DictationCancel`.
     Cancel,
 }
@@ -123,13 +131,11 @@ pub enum Remote {
 impl Remote {
     /// The bridge command for this remote control.
     pub fn command(self) -> UiCommand {
+        let press = |purpose| UiCommand::HotkeyEdge { pressed: true, at_ms: voltip_core::now_ms(), source: EdgeSource::Cli, purpose, chorded: false };
         match self {
-            Self::Toggle => {
-                UiCommand::HotkeyEdge { pressed: true, at_ms: voltip_core::now_ms(), source: EdgeSource::Cli, purpose: TakeKind::Dictation, chorded: false }
-            }
-            Self::EditToggle => {
-                UiCommand::HotkeyEdge { pressed: true, at_ms: voltip_core::now_ms(), source: EdgeSource::Cli, purpose: TakeKind::Edit, chorded: false }
-            }
+            Self::Toggle => press(TakeKind::Dictation),
+            Self::EditToggle => press(TakeKind::Edit),
+            Self::HomeToggle => press(TakeKind::Home),
             Self::Cancel => UiCommand::DictationCancel,
         }
     }
@@ -142,7 +148,7 @@ pub enum Action {
     Gui {
         /// `--start-hidden`.
         start_hidden: bool,
-        /// `--toggle` / `--edit-toggle` / `--cancel`.
+        /// `--toggle` / `--edit-toggle` / `--home-toggle` / `--cancel`.
         remote: Option<Remote>,
     },
     /// `--quit`: reach the running instance through the single-instance plugin (while the app is
@@ -199,6 +205,8 @@ impl Cli {
             Some(Remote::Toggle)
         } else if self.edit_toggle {
             Some(Remote::EditToggle)
+        } else if self.home_toggle {
+            Some(Remote::HomeToggle)
         } else if self.cancel {
             Some(Remote::Cancel)
         } else {
@@ -244,8 +252,9 @@ impl Cli {
     }
 }
 
-/// `--toggle` / `--edit-toggle` / `--cancel` from the arguments a second instance forwarded, or `None` when they
-/// carry nothing to apply (a plain second launch just focuses the running instance).
+/// `--toggle` / `--edit-toggle` / `--home-toggle` / `--cancel` from the arguments a second instance
+/// forwarded, or `None` when they carry nothing to apply (a plain second launch just focuses the
+/// running instance).
 pub fn remote_from_args(args: &[String]) -> Option<Remote> {
     Cli::parse_args(args).ok().and_then(|cli| cli.remote())
 }

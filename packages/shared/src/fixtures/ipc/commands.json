@@ -97,6 +97,12 @@
   },
   {
     "args": {
+      "hotkey": "Ctrl+Alt+H"
+    },
+    "name": "settings_set_home_hotkey"
+  },
+  {
+    "args": {
       "key": "mouse_back"
     },
     "name": "settings_set_solo_key"
@@ -734,6 +740,26 @@
   {
     "args": null,
     "name": "network_refresh"
+  },
+  {
+    "args": {
+      "pipeline": "01jdg7xw5q2m9v4k8t3r6n1c0z",
+      "token": "example-home-assistant-token",
+      "url": "http://192.168.1.20:8123"
+    },
+    "name": "settings_set_home"
+  },
+  {
+    "args": {
+      "pipeline": null,
+      "token": null,
+      "url": "http://192.168.1.20:8123"
+    },
+    "name": "home_probe"
+  },
+  {
+    "args": null,
+    "name": "home_sync_names"
   },
   {
     "args": null,
