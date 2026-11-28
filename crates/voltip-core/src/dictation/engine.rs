@@ -8733,6 +8733,9 @@ mod tests {
         assert_eq!(home.connecting(), 1, "the client is connecting and signing in");
         let fx = r.engine.cancel().unwrap();
         assert_eq!(phase_opt(&fx), Some(&DictationPhase::CANCELLED), "nothing has gone out yet: the cancel wins, it is not too late");
+        r.settle().await;
+        assert_eq!(home.connecting(), 0, "the cancel ended the job at once: the connection went with it before it could finish");
+        assert_eq!(home.called_off(), 0, "the client was never asked: the job was gone before it signed in");
         tokio::time::advance(Duration::from_secs(10)).await;
         r.settle().await;
         let mut after = Vec::new();

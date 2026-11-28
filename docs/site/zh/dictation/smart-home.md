@@ -49,7 +49,7 @@ description: 用单独的快捷键，通过你自己的 Home Assistant 用语音
 
 Home Assistant 反问时（例如要调到多少度），卡片显示「再按家居键回答」。5 分钟内再按家居快捷键说出回答，Home Assistant 会接着同一段对话。麦克风不会自动打开。
 
-在说话、识别期间，或 Voltip 正在连接并登录 Home Assistant 时（这时悬浮窗已显示「正在交给 Home Assistant…」）按 <kbd>Esc</kbd> 可以取消，这时不会向 Home Assistant 发送任何内容。指令交给 Home Assistant 之后就无法取消，因为设备可能已经开始动作，回答照常显示。
+在说话、识别期间，或 Voltip 正在连接并登录 Home Assistant 时（这时悬浮窗已显示「正在交给 Home Assistant…」）按 <kbd>Esc</kbd> 可以取消，这时指令不会发给 Home Assistant（如果已经登录，Home Assistant 仍会记下这次登录）。指令交给 Home Assistant 之后就无法取消，因为设备可能已经开始动作，回答照常显示。
 
 ## 指令如何处理
 

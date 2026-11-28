@@ -49,7 +49,7 @@ Hold the pointer over the card to see all of it, every name included. The answer
 
 When Home Assistant asks something back, for example which temperature to set, the card says **Press the smart home shortcut again to answer**. Press it within 5 minutes and say your answer, and Home Assistant continues the same conversation. The microphone never opens by itself.
 
-Press <kbd>Esc</kbd> to cancel while you speak, while your words are being recognised, or while Voltip connects and signs in to Home Assistant (the overlay already shows **Sending to Home Assistant…** then); nothing is sent to Home Assistant. Once the command has gone to Home Assistant, it can no longer be cancelled, since a device may already be acting on it, and the answer shows as usual.
+Press <kbd>Esc</kbd> to cancel while you speak, while your words are being recognised, or while Voltip connects and signs in to Home Assistant (the overlay already shows **Sending to Home Assistant…** then); the command is not sent to Home Assistant (if Voltip had already signed in, Home Assistant still records that sign-in). Once the command has gone to Home Assistant, it can no longer be cancelled, since a device may already be acting on it, and the answer shows as usual.
 
 ## What happens to a command
 

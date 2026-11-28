@@ -3623,7 +3623,7 @@ AppImage 目录在 C locale 下运行应用，并对截图做 OCR（`code/check-
 7. **什么都不留**：不生成 `HistoryEntry`，所以不进统计、学习建议和 MCP；不留录音（§26）；不输入、不复制。「复制上一条结果」（§28.5）不包括家居答复（`last_result::result_text` 对 `Answered` 为 `None`），手机也收不到它（`phone::take_state_for` 为 `None`）。不写历史的原因：旧版手机的同步和旧版备份解不了新的 `kind`（`TakeKind` 没有 `#[serde(other)]`，整批同步会被丢掉）；发过的指令在 HA 自己的记录里。`history::derived::kind_name` 只为穷举补了 `home`。
 8. **日志**：一行 `home take answered`，记答复种类、`asr_ms`、`glossary_sent`、HA 的耗时、`home_ms` 与 `done_ms`；不记指令、答复、令牌和地址（AGENTS.md「Secrets and hosts」）。
 
-**取消**（第 9 项，复用 `InsertGate`，§14.3）：指令发出之前取消，结局是 `Cancelled`，什么都不发给 HA，也没有答复。这包括录音、识别、纠正期间，以及连接和登录 HA 期间：这时界面已显示「正在交给 Home Assistant…」，闸门仍未占用，取消立即中止任务，连接随之断开；HA 连不上时也不必等到连接超时。发出之后取消为时已晚（`TooLate`，设备可能已经动作），答复照常显示。
+**取消**（第 9 项，复用 `InsertGate`，§14.3）：指令发出之前取消，结局是 `Cancelled`，指令不发给 HA，也没有答复（取消时如果已经登录，HA 仍会记下这次登录）。这包括录音、识别、纠正期间，以及连接和登录 HA 期间：这时界面已显示「正在交给 Home Assistant…」，闸门仍未占用，取消立即中止任务，连接随之断开；HA 连不上时也不必等到连接超时。发出之后取消为时已晚（`TooLate`，设备可能已经动作），答复照常显示。
 
 **对话延续**（第 8 项）：HA 答复里的 `conversation_id` 在核心的 tokio 时钟上保留 `HOME_CONVERSATION_KEEP` = 5 分钟，只在内存里。这段时间内的下一次家居 take 带上它，HA 因此能接着上一句，例如回答它的反问。地址、令牌或管线变化（`DictationEngine::set_home` 收到不同的连接）时清除；答复里没有 `conversation_id` 时这段对话结束。`continue_conversation` 只让卡片提示「再按家居键回答」，麦克风不会自己打开。
 
