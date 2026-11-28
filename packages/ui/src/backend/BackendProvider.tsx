@@ -9,6 +9,7 @@ import {
   emptyModelsLocation,
   emptyAutoBackup,
   emptyEngineStatus,
+  emptyHomeStatus,
   emptyHotkeyStatus,
   emptyMcpStatus,
   emptyUsageView,
@@ -124,6 +125,7 @@ const EMPTY: UiState = {
   phone_outbox_too_large: [],
   serve: { available: false, phase: "off" },
   network: { proxy_password: false },
+  home: emptyHomeStatus(),
   mcp: emptyMcpStatus(),
   usage: emptyUsageView(),
 };

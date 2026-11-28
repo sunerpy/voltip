@@ -261,6 +261,8 @@ export const zhCN = {
       finalizing: "补齐最后一句…",
       refining: "润色中…",
       inserting: "插入中…",
+      /** docs/dictation.md §36: a home take's command is with Home Assistant. */
+      commanding: "正在交给 Home Assistant…",
     },
     donePaste: "已插入 {n} 字 · {via}",
     doneClipboard: "已复制 {n} 字 · {via}",
@@ -291,6 +293,10 @@ export const zhCN = {
       selection: "读取选中文本失败：{reason}",
       edit_unavailable: "编辑需要 AI 润色服务，请先配置润色密钥",
       edit_in_terminal: "终端里不支持语音编辑：终端里的选区不能被替换",
+      /** docs/dictation.md §36: the home key with no Home Assistant set up; no recording ran. */
+      home_unavailable: "没有设置 Home Assistant：请在「设置 › 智能家居」中填写地址和令牌",
+      /** The request to Home Assistant failed: the reason names it (`dictation.homeFailure`). */
+      home: "{reason}",
       quota: "模型额度已用完",
     },
     /** docs/dictation.md §3.12: the recognition and polish clients' own words before what the
@@ -321,6 +327,37 @@ export const zhCN = {
       donePaste: "已替换 {n} 字 · {via}",
       doneClipboard: "改写结果已复制 {n} 字 · {via}",
       refineFailed: "改写失败，选中文本未改动：{reason}",
+    },
+    /** A home take (docs/dictation.md §36): its phase line, and the words of the answer card. */
+    homeTake: {
+      listening: "正在听家居指令… {elapsed}",
+      /** What the card says in place of Home Assistant's sentence when it said none. */
+      done: "已完成",
+      noAnswer: "Home Assistant 没有给出回答",
+      notHandled: "Home Assistant 没有处理这句话（{code}）",
+      notHandledBare: "Home Assistant 没有处理这句话",
+      /** What the command acted on, and what it could not. */
+      succeeded: "成功：{names}",
+      notSucceeded: "未成功：{names}",
+      /** The first three names of more: `{n}` counts them all, `{more}` those left out. */
+      more: "{names} 等 {n} 个",
+      separator: "、",
+      /** The card's tooltip when the dictionary corrected the command. */
+      heard: "识别：{raw} → 纠正后：{text}",
+      /** Home Assistant asked something back (`continue_conversation`). */
+      reply: "再按家居键回答",
+      /** A failure's kind, then what the client saw. */
+      withDetail: "{reason}：{detail}",
+    },
+    /** Why a request to Home Assistant failed (`HomeFailure`, docs/dictation.md §36). */
+    homeFailure: {
+      unreachable: "连不上 Home Assistant",
+      timeout: "Home Assistant 没有及时回应",
+      tls: "TLS 连接失败：证书不受信任或与地址不符",
+      not_home_assistant: "这个地址不是 Home Assistant",
+      auth: "Home Assistant 拒绝了令牌",
+      pipeline_not_found: "Home Assistant 中没有设置的语音助手管线",
+      protocol: "Home Assistant 的回应无法识别",
     },
     /** docs/dictation.md §22: the `audio` failure of a take that records more than the microphone. */
     audioFailure: {
@@ -2625,6 +2662,8 @@ export const zhCN = {
       cloud: "云端",
       local: "本地",
       editTag: "编辑",
+      /** docs/dictation.md §36: a home take, a command for the user's Home Assistant. */
+      homeTag: "家居",
       /** The mode tag while the take is being polished. */
       refineTag: "AI 润色",
       /** docs/dictation.md §20: a take whose audio a paired phone streams. */
@@ -2675,6 +2714,25 @@ export const zhCN = {
       cause: "原因",
       code: "代码",
       dest: "去向",
+    },
+    /** The spec sheet's answer cards of a home take (docs/dictation.md §36): sample values. */
+    answer: {
+      title: "家居答复卡片 · 两行",
+      doneCommand: "打开客厅灯",
+      doneRaw: "打开客厅等",
+      doneSpeech: "已打开客厅的灯",
+      livingRoom: "客厅",
+      ceilingLight: "吸顶灯",
+      lightStrip: "灯带",
+      partialCommand: "打开所有的灯",
+      partialSpeech: "已打开部分灯",
+      livingRoomLight: "客厅灯",
+      bedroomLight: "卧室灯",
+      study: "书房",
+      errorCommand: "打开书房灯",
+      errorSpeech: "抱歉，没有找到叫书房灯的设备",
+      askCommand: "把空调打开",
+      askSpeech: "要调到多少度？",
     },
   },
   /** docs/dictation.md §28: the insert check, the result cards and 复制上一条结果. */
@@ -2816,6 +2874,7 @@ export const zhCN = {
       privacy: "隐私与历史",
       service: "本机服务",
       mcp: "AI 工具接入",
+      smart_home: "智能家居",
       network: "网络",
       appearance: "外观",
       about: "关于",
@@ -2985,6 +3044,8 @@ export const zhCN = {
         editCommand: "语音编辑",
         copyDictation: "复制听写命令",
         copyEdit: "复制语音编辑命令",
+        homeCommand: "家居",
+        copyHome: "复制家居命令",
         copied: "已复制命令",
       },
       platform: "平台",
@@ -3027,6 +3088,18 @@ export const zhCN = {
       editTurnOffLabel: "关闭 · 编辑选中文本",
       editTurnOnLabel: "启用 · 编辑选中文本",
       editNeedsRefine: "需要 AI 润色服务：先在「AI 模型」页配置服务商",
+      /** docs/dictation.md §36: the home key. */
+      homeShortcut: "家居",
+      homeShortcutHelp:
+        "按住这个快捷键说一句话（「打开客厅灯」「客厅温度是多少」），Voltip 识别后交给你在「智能家居」中设置的 Home Assistant，不输入任何文字。",
+      homeNone: "未设置",
+      homeRecord: "录制",
+      homeRecordLabel: "录制 · 家居",
+      homeRerecordLabel: "重新录制 · 家居",
+      homeCancelLabel: "取消录制 · 家居",
+      homeClear: "清除",
+      homeClearLabel: "清除 · 家居",
+      homeNeedsSetup: "需要先在「智能家居」中填写 Home Assistant 的地址和令牌",
       solo: {
         label: "单键触发",
         help: "按住一个键或鼠标键即可说话，无需组合键。它与上面的快捷键同时有效，并遵循录音方式。按住它时再按其他键（例如右 Ctrl + C）会被视为普通快捷键，本次录音将取消。",
@@ -3323,6 +3396,67 @@ export const zhCN = {
         passwordNeedsUsername: "填写密码时也需要填写用户名",
       },
     },
+    /** 智能家居 (docs/dictation.md §36): the user's Home Assistant. */
+    smartHome: {
+      title: "智能家居",
+      lede: "按住「家居」快捷键说一句话，Voltip 识别后交给你自己的 Home Assistant 执行，悬浮窗显示它的回答。指令不会输入到任何应用，也不保存到听写历史。",
+      connectionTitle: "Home Assistant",
+      url: "地址",
+      urlHelp:
+        "例如 http://192.168.1.20:8123。局域网 IP 地址和 localhost 可以使用 http，其他地址（包括 homeassistant.local 这样的主机名）请使用 https。局域网地址始终直接连接，不经过代理。",
+      pipeline: "语音助手管线 ID",
+      pipelineHelp: "可选。留空时使用 Home Assistant 的首选语音助手。",
+      token: "长期访问令牌",
+      tokenHelp:
+        "在 Home Assistant 的「个人资料 › 安全」中创建，建议为 Voltip 单独创建一个非管理员用户。令牌仅保存在系统钥匙串中，界面不显示已保存的令牌。",
+      tokenSaved: "已保存，输入新令牌可替换",
+      tokenUnset: "未设置",
+      tokenClear: "清除令牌",
+      tokenCleared: "Home Assistant 令牌已清除",
+      save: "保存",
+      revert: "还原",
+      saved: "智能家居设置已保存",
+      test: "测试连接",
+      testing: "正在连接…",
+      testOk: "已连接 · Home Assistant {version} · {ms} ms",
+      testOkBare: "已连接 · {ms} ms",
+      testFailed: "未能连接：{reason}",
+      shortcut: "家居快捷键",
+      shortcutHelp: "按住它说出指令；在「快捷键」页设置。",
+      shortcutNone: "未设置",
+      shortcutOpen: "设置快捷键",
+      names: "名称同步",
+      namesHelp:
+        "读取 Home Assistant 中区域、设备和实体的名称与别名，提高这些名称的识别准确率。保存设置后和每次启动时自动同步。",
+      namesCount: { one: "{n} 个名称 · {time} 同步", other: "{n} 个名称 · {time} 同步" },
+      namesNever: "尚未同步",
+      namesNotSetUp: "保存地址和令牌后自动同步",
+      namesFailed: "上次同步失败：{reason}",
+      sync: "立即同步",
+      syncing: "正在同步…",
+      /** Plan 14a: the names reach only a recogniser that takes a glossary. */
+      glossaryNote:
+        "名称只对接收术语表的识别方式起作用：内置服务和 OpenAI 兼容的云端服务。本机模型不接收术语表，名称对它们不起作用；个人词典的「曾听成」照常纠正。",
+      /** Plan 10a: with the pill off, the answer shows on the home page only. */
+      overlayNote: "悬浮窗关闭时，Home Assistant 的回答只显示在首页的状态行中。",
+      /** Why 测试连接 sent nothing (the others read as `problem.*` and `dictation.homeFailure.*`). */
+      probe: {
+        unsupported: "此设备不能连接 Home Assistant",
+        urlMissing: "请填写地址",
+        tokenMissing: "请填写令牌",
+      },
+      problem: {
+        urlInvalid: "地址无效",
+        urlScheme: "只支持 http 和 https 地址",
+        urlNoHost: "地址缺少主机",
+        urlCredentials: "地址中不要包含用户名或密码",
+        urlQuery: "地址中不要包含查询参数",
+        urlFragment: "地址中不要包含 # 及其后的内容",
+        urlPlainHttp: "只有局域网 IP 地址和 localhost 可以使用 http，其他地址请使用 https",
+        pipelineInvalid: "管线 ID 无效：最多 64 个字符，不含空格",
+        tokenInvalid: "令牌无效：请粘贴 Home Assistant 中创建的长期访问令牌",
+      },
+    },
     brief: {
       privacy: {
         title: "隐私与历史",
@@ -3341,6 +3475,10 @@ export const zhCN = {
         contextApp: "应用名称",
         contextTitle: "窗口标题",
         openScenes: "去设置",
+        /** docs/dictation.md §36: the home take's commands. */
+        home: "家居指令",
+        homeHelp: "家居指令的文字发往你自己的 Home Assistant；它的访问令牌只保存在系统钥匙串中。",
+        homeSent: "发送到你的 Home Assistant",
         sentTo: "发送到{target}",
         stays: "不离开本机",
         synced: "同步到已配对的手机",

@@ -25,6 +25,16 @@ import {
   resolveEngineStatus,
 } from "./providers";
 import { checkProxySettings, proxyPasswordProblem, proxyProblemCoreText } from "./proxy";
+import {
+  HOME_FAILURE_CORE_TEXT,
+  HOME_NOT_SET_UP_CORE_TEXT,
+  HOME_UNAVAILABLE_CORE_TEXT,
+  checkHomePipeline,
+  checkHomeSettings,
+  checkHomeToken,
+  checkHomeUrl,
+  homeProblemCoreText,
+} from "./home";
 import { isMcpWrite, mcpAddress } from "./mcp";
 import { type RetakeModels, applyRetakeModels } from "./audio-cache";
 import { baseName } from "./imports";
@@ -136,6 +146,13 @@ import {
   type ProbeResult,
   type HotkeyCapabilities,
   type HotkeyStatus,
+  type HomeAnswer,
+  type HomeFailure,
+  type HomeProbeFailure,
+  type HomeProbeReport,
+  type HomeSettings,
+  type HomeStatus,
+  emptyHomeStatus,
   SOLO_KEYS,
   type SoloKey,
   type SoloLoss,
@@ -324,6 +341,10 @@ export interface MockBackendOptions {
   providerKeys?: readonly { provider: ProviderId; kind: ServiceKind }[];
   /** Model ids `provider_probe` answers with; `false` makes every probe fail as `unreachable`. */
   probeModels?: Partial<Record<ProviderId, readonly string[]>> | false;
+  /** The preview's Home Assistant (docs/dictation.md §36): a saved token, what a home take hears
+   *  and what Home Assistant answers, what 测试连接 finds, what a name sync reads. Its address and
+   *  pipeline are `settings.home`. */
+  home?: MockHome;
   /** Initial updater status (`disabled` for a build without an update source, `failed`, …). */
   update?: UpdateStatus;
   /** The built-in service's usage and this device's record (docs/dictation.md §27); nothing
@@ -386,6 +407,29 @@ export interface MockBackendOptions {
   now?: () => number;
   /** Deterministic randomness source in [0, 1). */
   random?: () => number;
+}
+
+/** How a request of the preview's Home Assistant fails: the kind, and what the client saw. */
+export interface MockHomeFailure {
+  failure: HomeFailure;
+  detail?: string;
+}
+
+/** The preview's Home Assistant (docs/dictation.md §36); `setHome` changes it. */
+export interface MockHome {
+  /** A token is in the keychain at start (`UiState.home.token_saved`). */
+  tokenSaved?: boolean;
+  /** What a home take's recognition hears, before the dictionary; `MOCK_HOME_RAW` by default. */
+  heard?: string;
+  /** What Home Assistant answers a command with, or how the request fails; `MOCK_HOME_ANSWER` by
+   *  default. */
+  answer?: HomeAnswer | MockHomeFailure;
+  /** What 测试连接 finds once its request went out: Home Assistant, with its version, or how the
+   *  request failed; `MOCK_HOME_VERSION` answering by default. */
+  probe?: { version?: string } | MockHomeFailure;
+  /** What a name sync reads: how many names the term pack gets, or how it fails;
+   *  `MOCK_HOME_NAMES` by default. */
+  names?: number | HomeFailure;
 }
 
 /** One computer's copy on the mock phone (`mirror_history_query`, `mirror_profile`). */
@@ -884,6 +928,27 @@ export const MOCK_DICTATION_TEXT = "把这段逻辑抽成一个 helper，然后�
 export const MOCK_EDIT_INSTRUCTION = "改得更正式一点";
 export const MOCK_EDIT_TEXT = "各位同事：会议改至周四上午十点，请准时参加。";
 export const MOCK_COPY_MS = 60;
+/** The preview's Home Assistant (docs/dictation.md §36): what a home take hears, what Home
+ *  Assistant answers by default (the light is on, in two names), its version, how many names a
+ *  sync reads, and how long a command, a 测试连接 and a name sync take. */
+export const MOCK_HOME_RAW = "打开客厅的灯";
+export const MOCK_HOME_ANSWER: HomeAnswer = {
+  kind: { type: "action_done" },
+  speech: "已打开客厅的灯",
+  success: [
+    { name: "客厅", kind: "area", id: "living_room" },
+    { name: "吸顶灯", kind: "entity", id: "light.living_room" },
+  ],
+  failed: [],
+  continue_conversation: false,
+};
+export const MOCK_HOME_VERSION = "2026.11.3";
+export const MOCK_HOME_NAMES = 42;
+export const MOCK_HOME_MS = 420;
+export const MOCK_HOME_PROBE_MS = 150;
+export const MOCK_HOME_NAMES_MS = 300;
+/** What the preview's keychain holds for a token saved before it started (never a real one). */
+const MOCK_HOME_SAVED_TOKEN = "saved";
 /** The core's texts for the edit refusals (`DictationError` display, §19.4). */
 export const MOCK_NO_SELECTION = "没有选中文本";
 export const MOCK_EDIT_UNAVAILABLE = "edit: 语音编辑需要 AI 润色服务：请先配置润色的 API 密钥";
@@ -1026,6 +1091,7 @@ export const MOCK_HOTKEY_CAPABILITIES: HotkeyCapabilities = {
   hold: true,
   toggle_command: "voltip-desktop --toggle",
   edit_toggle_command: "voltip-desktop --edit-toggle",
+  home_toggle_command: "voltip-desktop --home-toggle",
   // A Windows session's lone keys (docs/dictation.md §13.1): no Fn, which only macOS has.
   solo_keys: SOLO_KEYS.filter((key) => key !== "fn"),
 };
@@ -1116,6 +1182,13 @@ const MOCK_MODIFIER_NAMES: Readonly<Record<string, string>> = {
   super: "meta",
   win: "meta",
 };
+
+/** A value a form typed for `home_probe`, trimmed; `undefined` when blank (the saved one stands
+ *  in, as in the core's `home_probe_target`). */
+function typedValue(value: string | null): string | undefined {
+  const trimmed = value?.trim() ?? "";
+  return trimmed === "" ? undefined : trimmed;
+}
 
 /** Mirrors `voltip_core::Hotkey::parse`: at least one modifier and exactly one key; the reason text
  *  on refusal. */
@@ -1384,6 +1457,14 @@ export class MockBackend implements Backend {
     // samples are a computer's dictations.
     this.history = options.history ?? (this.role === "phone" ? [] : sampleHistory(this.now()));
     const settings: Settings = { ...defaultSettings(), ...options.settings };
+    // docs/dictation.md §36: the preview's Home Assistant, and the token its keychain holds.
+    this.homeOptions = {
+      heard: options.home?.heard ?? MOCK_HOME_RAW,
+      answer: options.home?.answer ?? MOCK_HOME_ANSWER,
+      probe: options.home?.probe ?? { version: MOCK_HOME_VERSION },
+      names: options.home?.names ?? MOCK_HOME_NAMES,
+    };
+    this.homeToken = options.home?.tokenSaved === true ? MOCK_HOME_SAVED_TOKEN : undefined;
     // The phone has no local models (docs/dictation.md §10): an empty catalogue, commands refused.
     const models: ModelState[] =
       this.role === "phone"
@@ -1413,6 +1494,9 @@ export class MockBackend implements Backend {
         ...(this.role === "phone" || settings.copy_last_hotkey == null
           ? {}
           : { copy_last_registered: settings.copy_last_hotkey }),
+        ...(this.role === "phone" || settings.home_hotkey == null
+          ? {}
+          : { home_registered: settings.home_hotkey }),
         backend: MOCK_HOTKEY_BACKEND,
         ...(this.role === "phone" ? {} : { capabilities: { ...MOCK_HOTKEY_CAPABILITIES } }),
       },
@@ -1474,6 +1558,9 @@ export class MockBackend implements Backend {
       phone_outbox_too_large: [],
       serve: options.serve ?? this.serveStatusFor(settings.serve),
       network: { ...(options.network ?? { proxy_password: false }) },
+      // docs/dictation.md §36: the core reads the names at start once a Home Assistant is set up;
+      // the preview has read them already.
+      home: this.startingHomeStatus(settings.home),
       mcp: options.mcp ?? this.mcpStatusFor(settings.mcp),
       usage: {
         ...emptyUsageView(),
@@ -2260,6 +2347,12 @@ export class MockBackend implements Backend {
     return learn != null && mockSameChord(hotkey, learn);
   }
 
+  /** The home chord (§36) is `hotkey`. */
+  private homeChordIs(hotkey: string): boolean {
+    const home = this.state.settings.home_hotkey;
+    return home != null && mockSameChord(hotkey, home);
+  }
+
   /** Show a learn notice on the pill as the core would after a 从选中文字学习 (§35; the browser
    *  has no selection to copy, so tests and the dev sheet hand it the notice). */
   showLearnNotice(notice: LearnNotice | null): void {
@@ -2446,6 +2539,10 @@ export class MockBackend implements Backend {
         this.emit({ type: "error", message: `hotkey: ${hotkey} 已用作「从选中文字学习」的快捷键` });
         return;
       }
+      if (this.homeChordIs(hotkey)) {
+        this.emit({ type: "error", message: `hotkey: ${hotkey} 已用作「家居」的快捷键` });
+        return;
+      }
       this.emit({ type: "settings", ...this.state.settings, hotkey });
       this.emit({ type: "hotkey", ...this.hotkeyStatus(false) });
     },
@@ -2536,6 +2633,10 @@ export class MockBackend implements Backend {
           });
           return;
         }
+        if (this.homeChordIs(hotkey)) {
+          this.emit({ type: "error", message: `edit_hotkey: ${hotkey} 已用作「家居」的快捷键` });
+          return;
+        }
       }
       this.emit({
         type: "settings",
@@ -2573,6 +2674,13 @@ export class MockBackend implements Backend {
           });
           return;
         }
+        if (this.homeChordIs(hotkey)) {
+          this.emit({
+            type: "error",
+            message: `copy_last_hotkey: ${hotkey} 已用作「家居」的快捷键`,
+          });
+          return;
+        }
       }
       const { copy_last_hotkey: _old, ...rest } = this.state.settings;
       this.emit({
@@ -2596,6 +2704,7 @@ export class MockBackend implements Backend {
           [this.state.settings.hotkey, "听写快捷键"],
           [this.state.settings.edit_hotkey, "「编辑选中文本」的快捷键"],
           [this.state.settings.copy_last_hotkey, "「复制上一条结果」的快捷键"],
+          [this.state.settings.home_hotkey, "「家居」的快捷键"],
         ];
         const clash = taken.find(([chord]) => chord != null && mockSameChord(hotkey, chord));
         if (clash !== undefined) {
@@ -2608,6 +2717,36 @@ export class MockBackend implements Backend {
         type: "settings",
         ...rest,
         ...(hotkey === null ? {} : { learn_hotkey: hotkey }),
+      });
+      this.emit({ type: "hotkey", ...this.hotkeyStatus(false) });
+    },
+    settings_set_home_hotkey: (args) => {
+      // Mirrors `SetHomeHotkey` (docs/dictation.md §36): validated like the dictation chord, never
+      // one of the other four; `null` assigns none.
+      const { hotkey } = required(args);
+      if (hotkey !== null) {
+        const problem = mockChordProblem(hotkey);
+        if (problem !== undefined) {
+          this.emit({ type: "error", message: `hotkey: ${hotkey} ${problem}` });
+          return;
+        }
+        const taken: [string | null | undefined, string][] = [
+          [this.state.settings.hotkey, "听写快捷键"],
+          [this.state.settings.edit_hotkey, "「编辑选中文本」的快捷键"],
+          [this.state.settings.copy_last_hotkey, "「复制上一条结果」的快捷键"],
+          [this.state.settings.learn_hotkey, "「从选中文字学习」的快捷键"],
+        ];
+        const clash = taken.find(([chord]) => chord != null && mockSameChord(hotkey, chord));
+        if (clash !== undefined) {
+          this.emit({ type: "error", message: `home_hotkey: ${hotkey} 已用作${clash[1]}` });
+          return;
+        }
+      }
+      const { home_hotkey: _old, ...rest } = this.state.settings;
+      this.emit({
+        type: "settings",
+        ...rest,
+        ...(hotkey === null ? {} : { home_hotkey: hotkey }),
       });
       this.emit({ type: "hotkey", ...this.hotkeyStatus(false) });
     },
@@ -2838,7 +2977,9 @@ export class MockBackend implements Backend {
       const { session } = required(args);
       if (session !== this.state.dictation.session) return;
       const phase = this.state.dictation.phase.phase;
-      if (phase !== "done" && phase !== "failed" && phase !== "cancelled") return;
+      // The terminal phases (`DictationPhase::is_terminal`): a home take's answer is one (§36).
+      if (phase !== "done" && phase !== "answered" && phase !== "failed" && phase !== "cancelled")
+        return;
       this.clearDictationTimers();
       this.pinned = undefined;
       this.emitPhase({ phase: "idle" });
@@ -3532,7 +3673,167 @@ export class MockBackend implements Backend {
     network_refresh: () => {
       this.emit({ type: "network", ...this.state.network });
     },
+    settings_set_home: (args) => {
+      // Mirrors `SetHome` (docs/dictation.md §36): the address, the pipeline and a new token are
+      // checked as the core checks them, and a refusal is an `error` event that saves nothing;
+      // `null` keeps the saved token, a blank one removes it. Another address (or none set up)
+      // drops the names of the Home Assistant before; a set-up one syncs them again.
+      const { url, pipeline, token } = required(args);
+      if (this.role === "phone") {
+        this.emit({ type: "error", message: HOME_UNAVAILABLE_CORE_TEXT });
+        return;
+      }
+      const checked = checkHomeSettings({ url, pipeline });
+      if ("problem" in checked) {
+        this.emit({ type: "error", message: homeProblemCoreText(checked.problem) });
+        return;
+      }
+      let next = this.homeToken;
+      if (token !== null) {
+        const typed = checkHomeToken(token);
+        if ("problem" in typed) {
+          this.emit({ type: "error", message: homeProblemCoreText(typed.problem) });
+          return;
+        }
+        next = typed.token ?? undefined;
+      }
+      this.homeToken = next;
+      const moved = checked.home.url !== this.state.settings.home.url;
+      this.emit({ type: "settings", ...this.state.settings, home: checked.home });
+      this.clearHomeSync();
+      const configured = this.homeReady();
+      const status: HomeStatus = moved || !configured ? emptyHomeStatus() : { ...this.state.home };
+      this.emit({ type: "home", ...status, token_saved: this.homeToken !== undefined });
+      if (configured) this.syncHomeNames();
+    },
+    home_probe: (args) => {
+      const { url, token, pipeline } = required(args);
+      this.probeHome(url, token, pipeline);
+    },
+    home_sync_names: () => {
+      // Mirrors `HomeSyncNames`: refused on the phone and while no Home Assistant is set up.
+      if (this.role === "phone") {
+        this.emit({ type: "error", message: HOME_UNAVAILABLE_CORE_TEXT });
+        return;
+      }
+      if (!this.homeReady()) {
+        this.emit({ type: "error", message: HOME_NOT_SET_UP_CORE_TEXT });
+        return;
+      }
+      this.syncHomeNames();
+    },
   };
+
+  /** The preview's Home Assistant (docs/dictation.md §36), as the options and `setHome` say. */
+  private homeOptions: Required<Omit<MockHome, "tokenSaved">>;
+  /** The Home Assistant token as the preview's keychain holds it (never in the state). */
+  private homeToken: string | undefined;
+  /** The name sync in flight, if any. */
+  private homeSync: ReturnType<typeof setTimeout> | undefined;
+  /** The current home take's command went to Home Assistant: a cancel is too late (§36). */
+  private homeSent = false;
+  /** Every command a home take handed Home Assistant, in order (tests). */
+  readonly homeCommands: string[] = [];
+  /** Every 测试连接 that went out, with the address and pipeline it used (tests; never the token). */
+  readonly homeProbes: { url: string; pipeline: string | null }[] = [];
+
+  /** Tests: the token the preview's keychain holds. */
+  savedHomeToken(): string | undefined {
+    return this.homeToken;
+  }
+
+  /** Tests and the preview: what the preview's Home Assistant hears, answers and holds from now
+   *  on (`tokenSaved` is the keychain's and changes through `settings_set_home` only). */
+  setHome(change: Omit<MockHome, "tokenSaved">): void {
+    this.homeOptions = { ...this.homeOptions, ...change };
+  }
+
+  /** A home take can run: this shell reaches a Home Assistant, and its address and token are set. */
+  private homeReady(): boolean {
+    return (
+      this.role !== "phone" &&
+      this.state.settings.home.url !== undefined &&
+      this.homeToken !== undefined
+    );
+  }
+
+  /** `UiState.home` at start: the desktop has read the names of a Home Assistant set up (the core
+   *  syncs them as it starts), or says why it could not; the phone reaches none. */
+  private startingHomeStatus(home: HomeSettings): HomeStatus {
+    if (this.role === "phone") return emptyHomeStatus();
+    const token_saved = this.homeToken !== undefined;
+    if (home.url === undefined || !token_saved) return { ...emptyHomeStatus(), token_saved };
+    const names = this.homeOptions.names;
+    return typeof names === "number"
+      ? { token_saved, names_count: names, synced_at_ms: this.now() }
+      : { token_saved, names_count: 0, error: names };
+  }
+
+  private clearHomeSync() {
+    if (this.homeSync !== undefined) clearTimeout(this.homeSync);
+    this.homeSync = undefined;
+  }
+
+  /** A name sync (`HomeSyncNames`) after `MOCK_HOME_NAMES_MS`: the names the term pack gets, or why
+   *  none; a failed sync keeps the names of the last one that worked. One runs at a time. */
+  private syncHomeNames() {
+    if (this.homeSync !== undefined) return;
+    this.homeSync = setTimeout(() => {
+      this.homeSync = undefined;
+      const names = this.homeOptions.names;
+      const { error: _old, ...status } = this.state.home;
+      this.emit({
+        type: "home",
+        ...(typeof names === "number"
+          ? { ...status, names_count: names, synced_at_ms: this.now() }
+          : { ...status, error: names }),
+      });
+    }, MOCK_HOME_NAMES_MS);
+  }
+
+  /** `home_probe` (测试连接): what the core refuses before any request, by the same rules — the
+   *  form's values over the saved ones — then Home Assistant's answer after `MOCK_HOME_PROBE_MS`.
+   *  The token typed goes out with this one request and is never kept. */
+  private probeHome(url: string | null, token: string | null, pipeline: string | null) {
+    const failed = (reason: HomeProbeFailure, detail?: string) => {
+      this.emit({
+        type: "home_probe",
+        result: "failed",
+        reason,
+        ...(detail === undefined ? {} : { detail }),
+      });
+    };
+    if (this.role === "phone") return failed("unsupported");
+    const address = typedValue(url)?.replace(/\/+$/, "") ?? this.state.settings.home.url;
+    if (address === undefined) return failed("url_missing");
+    const checked = checkHomeUrl(address);
+    if ("problem" in checked)
+      return failed(checked.problem.code === "plain_http" ? "plain_http" : "invalid_url");
+    let pipe = this.state.settings.home.pipeline ?? null;
+    const typedPipeline = typedValue(pipeline);
+    if (typedPipeline !== undefined) {
+      const parsed = checkHomePipeline(typedPipeline);
+      if ("problem" in parsed) return failed("invalid_pipeline");
+      pipe = parsed.pipeline;
+    }
+    const typedToken = typedValue(token);
+    if (typedToken !== undefined && "problem" in checkHomeToken(typedToken))
+      return failed("invalid_token");
+    if (typedToken === undefined && this.homeToken === undefined) return failed("token_missing");
+    this.homeProbes.push({ url: address, pipeline: pipe });
+    const probe = this.homeOptions.probe;
+    const handle = setTimeout(() => {
+      this.probeTimers.delete(handle);
+      if ("failure" in probe) return failed(probe.failure, probe.detail);
+      const answer: HomeProbeReport = {
+        result: "ok",
+        ...(probe.version === undefined ? {} : { version: probe.version }),
+        latency_ms: MOCK_HOME_PROBE_MS,
+      };
+      this.emit({ type: "home_probe", ...answer });
+    }, MOCK_HOME_PROBE_MS);
+    this.probeTimers.add(handle);
+  }
 
   /** The manual proxy's password as the preview's keychain holds it (never in the state). */
   private proxyPassword: string | undefined;
@@ -4128,6 +4429,7 @@ export class MockBackend implements Backend {
     for (const t of this.modelTimers.values()) clearTimeout(t);
     this.modelTimers.clear();
     this.stopModelsMove();
+    this.clearHomeSync();
     this.listeners.clear();
   }
 
@@ -5557,12 +5859,14 @@ export class MockBackend implements Backend {
   /** What the desktop shell reports after (re)registering both chords: the dictation chord, and the
    *  edit chord while it is on; nothing while the recorder holds the keyboard. */
   private hotkeyStatus(capturing: boolean): HotkeyStatus {
-    const { hotkey, edit_hotkey, solo_key, copy_last_hotkey, learn_hotkey } = this.state.settings;
+    const { hotkey, edit_hotkey, solo_key, copy_last_hotkey, learn_hotkey, home_hotkey } =
+      this.state.settings;
     return {
       ...(capturing ? {} : { registered: hotkey }),
       ...(capturing || edit_hotkey === null ? {} : { edit_registered: edit_hotkey }),
       ...(capturing || copy_last_hotkey == null ? {} : { copy_last_registered: copy_last_hotkey }),
       ...(capturing || learn_hotkey == null ? {} : { learn_registered: learn_hotkey }),
+      ...(capturing || home_hotkey == null ? {} : { home_registered: home_hotkey }),
       ...(capturing ? {} : mockSoloStatus(solo_key)),
       pressed: false,
       capturing,
@@ -5632,8 +5936,10 @@ export class MockBackend implements Backend {
     this.copiedSelection = undefined;
     // Like the core, the output mode is decided when the take starts (§12) — by the scene the
     // foreground app matches, if any (§18.4): its overrides apply to this take only. A voice edit
-    // (§19) is always one whole take and matches no scene; it keeps the app as its context.
-    this.takeMode = kind === "edit" ? "whole_take" : this.state.engines.effective_output_mode;
+    // (§19) is always one whole take and matches no scene; it keeps the app as its context. A home
+    // take (§36) is one whole take too, asks for no app and matches no scene.
+    this.takeMode = kind === "dictation" ? this.state.engines.effective_output_mode : "whole_take";
+    this.homeSent = false;
     this.injectedChars = 0;
     this.takeTyped = 0;
     this.takeSwitched = false;
@@ -5647,8 +5953,8 @@ export class MockBackend implements Backend {
     this.takePresetId = this.state.settings.engines.refine_preset;
     this.takePresets = this.state.presets;
     this.takePreset = undefined;
-    // §22: a voice edit's instruction is spoken into the microphone.
-    this.takeSource = kind === "edit" ? "microphone" : this.state.settings.recording.source;
+    // §22: a voice edit's instruction and a home take's command are spoken into the microphone.
+    this.takeSource = kind === "dictation" ? this.state.settings.recording.source : "microphone";
     this.takeSegments = undefined;
     this.takeRecording = undefined;
     this.takeRetake = false;
@@ -5665,8 +5971,21 @@ export class MockBackend implements Backend {
       this.dwell(MOCK_DICTATION_DWELL_MS, session);
       return;
     }
-    // The core keeps the probe's answer sanitised (§18.2): a normalised id, one-line names.
-    const app = this.foregroundApp === null ? undefined : sanitizeForegroundApp(this.foregroundApp);
+    if (kind === "home" && !this.homeReady()) {
+      // §36: no Home Assistant set up — refused at the press, the microphone never opens.
+      this.emitPhase(
+        { phase: "failed", message: HOME_NOT_SET_UP_CORE_TEXT, code: "home_unavailable" },
+        session,
+      );
+      this.dwell(MOCK_DICTATION_DWELL_MS, session);
+      return;
+    }
+    // The core keeps the probe's answer sanitised (§18.2): a normalised id, one-line names. A home
+    // take does not ask.
+    const app =
+      this.foregroundApp === null || kind === "home"
+        ? undefined
+        : sanitizeForegroundApp(this.foregroundApp);
     const host = hostOsOf(this.state.identity?.platform ?? "other");
     if (kind === "edit" && app !== undefined && isTerminalApp(host, app.id)) {
       // §19.2: the copy chord is a terminal's interrupt; refused once the probe answered — no
@@ -5692,7 +6011,7 @@ export class MockBackend implements Backend {
     // (`settings.pinned_scene`) while the list still has it, like the core (user decision
     // 2026-10-01).
     const scene =
-      kind === "edit"
+      kind !== "dictation"
         ? undefined
         : app !== undefined
           ? matchScene(this.state.scenes, app)
@@ -5753,6 +6072,8 @@ export class MockBackend implements Backend {
         ready: true,
         locked,
       });
+      // The preview's spoken script is a dictation's; a home take shows no words while it listens.
+      if (kind === "home") return;
       const engines = this.state.engines;
       // §11.10: the pill shows the words of `preview_source`, tagged with it; with the provider's
       // words off, a realtime model's stream or the built-in service still makes the take's text,
@@ -6026,6 +6347,10 @@ export class MockBackend implements Backend {
     if (current.phase !== "listening") return;
     if (this.takeKind === "edit") {
       this.finishEdit(current.started_at);
+      return;
+    }
+    if (this.takeKind === "home") {
+      this.finishHome(current.started_at);
       return;
     }
     this.clearLiveTimers();
@@ -6362,9 +6687,88 @@ export class MockBackend implements Backend {
     });
   }
 
+  /** A home take's pipeline (docs/dictation.md §36): transcribing (the command, the dictionary's
+   *  corrections) → commanding (with Home Assistant) → answered, or failed with code `home` when
+   *  the request fails. Nothing is polished, no replacement rule runs, nothing is typed or copied,
+   *  no recording is kept and no history entry is made; a command corrected away is no speech. */
+  private finishHome(startedAt: number) {
+    this.clearLiveTimers();
+    const session = this.state.dictation.session;
+    const stoppedAt = this.now();
+    const releasedAt = this.releasedAt ?? stoppedAt;
+    this.releasedAt = undefined;
+    const durationMs = Math.max(0, stoppedAt - startedAt);
+    this.emitPhase({
+      phase: "processing",
+      stage: "transcribing",
+      started_at: stoppedAt,
+      stage_started_at: stoppedAt,
+    });
+    this.laterDictation(MOCK_ASR_MS, () => {
+      if (this.state.dictation.session !== session) return;
+      const raw = this.homeOptions.heard;
+      const text = Vocabulary.compile(this.state.dictionary, this.state.rules).correct(raw).text;
+      if (text.trim().length === 0) {
+        this.emitPhase({ phase: "failed", message: MOCK_NO_SPEECH, code: "no_speech" });
+        this.dwell(MOCK_DICTATION_DWELL_MS, session);
+        return;
+      }
+      // From here a cancel is too late: Home Assistant may act on the command already.
+      this.homeSent = true;
+      this.homeCommands.push(text);
+      const sentAt = this.now();
+      this.emitPhase({
+        phase: "processing",
+        stage: "commanding",
+        started_at: stoppedAt,
+        stage_started_at: sentAt,
+      });
+      this.laterDictation(MOCK_HOME_MS, () => {
+        if (this.state.dictation.session !== session) return;
+        const answer = this.homeOptions.answer;
+        if ("failure" in answer) {
+          const detail = answer.detail === undefined ? "" : `：${answer.detail}`;
+          this.emitPhase({
+            phase: "failed",
+            message: `home: ${HOME_FAILURE_CORE_TEXT[answer.failure]}${detail}`,
+            code: "home",
+          });
+          // A request that failed is a result card (the core's `is_card`).
+          this.dwellOrPin(MOCK_DICTATION_FAILED_DWELL_MS, session, true);
+          return;
+        }
+        const pressedAt = this.takeStartedAt;
+        const timing: TakeTiming = {
+          pressed_at: pressedAt,
+          device_open_ms: 0,
+          first_audio_ms: Math.max(0, startedAt - pressedAt),
+          released_ms: Math.max(0, releasedAt - pressedAt),
+          tail_ms: Math.max(0, stoppedAt - releasedAt),
+          asr_ms: MOCK_ASR_MS,
+          insert_ms: 0,
+          home_ms: Math.max(0, this.now() - sentAt),
+          done_ms: Math.max(0, this.now() - pressedAt),
+        };
+        this.emitPhase({
+          phase: "answered",
+          text,
+          raw_text: raw,
+          duration_ms: durationMs,
+          asr_ms: MOCK_ASR_MS,
+          answer: structuredClone(answer),
+          timing,
+        });
+        // An answer Home Assistant did not carry out is a card; the others dwell like a text.
+        this.dwellOrPin(MOCK_DICTATION_FAILED_DWELL_MS, session, answer.kind.type === "error");
+      });
+    });
+  }
+
   private cancelDictation() {
     const current = this.state.dictation.phase.phase;
     if (current !== "listening" && current !== "processing") return;
+    // §36: once Home Assistant has a home take's command, the cancel is too late; its answer shows.
+    if (this.takeKind === "home" && this.homeSent) return;
     this.clearDictationTimers();
     this.clearLiveTimers();
     this.clearExtraStop();

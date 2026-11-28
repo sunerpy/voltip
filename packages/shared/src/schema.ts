@@ -783,6 +783,96 @@ export const networkStatusSchema = z.object({
 });
 export type NetworkStatus = z.infer<typeof networkStatusSchema>;
 
+// ---- the home take (docs/dictation.md §36; `voltip_core::home`) --------------------------------
+
+/** `Settings.home`: the user's Home Assistant — its address (`http(s)://host[:port]`, plain http
+ *  only on the local network) and the Assist pipeline's id (absent: Home Assistant's preferred
+ *  one). Both absent while none is set up. The token is in the keychain (`UiState.home`). */
+export const homeSettingsSchema = z.object({
+  url: z.string().optional(),
+  pipeline: z.string().optional(),
+});
+export type HomeSettings = z.infer<typeof homeSettingsSchema>;
+/** `voltip_core::home::MAX_HOME_PIPELINE_CHARS`, `MAX_HOME_TOKEN_BYTES`. */
+export const MAX_HOME_PIPELINE_CHARS = 64;
+export const MAX_HOME_TOKEN_BYTES = 4096;
+/** `voltip_core::home::HomeFailure`: why a request to Home Assistant failed, by kind. */
+export const HOME_FAILURES = [
+  "unreachable",
+  "timeout",
+  "tls",
+  "not_home_assistant",
+  "auth",
+  "pipeline_not_found",
+  "protocol",
+] as const;
+export const homeFailureSchema = z.enum(HOME_FAILURES);
+export type HomeFailure = z.infer<typeof homeFailureSchema>;
+/** `UiState.home` (`voltip_core::ui::HomeStatus`): whether the token is saved (never the token),
+ *  how many names the last sync that worked put into the home term pack and when, and why the
+ *  last sync failed. */
+export const homeStatusSchema = z.object({
+  token_saved: z.boolean().default(false),
+  names_count: z.number().int().nonnegative().default(0),
+  synced_at_ms: z.number().nonnegative().optional(),
+  error: homeFailureSchema.optional(),
+});
+export type HomeStatus = z.infer<typeof homeStatusSchema>;
+export const emptyHomeStatus = (): HomeStatus => ({ token_saved: false, names_count: 0 });
+/** `voltip_core::home::HomeProbeFailure`: why 测试连接 did not reach Home Assistant — what was
+ *  wrong before any request went out, or how the request failed (the kinds of `HOME_FAILURES`). */
+export const HOME_PROBE_FAILURES = [
+  "unsupported",
+  "url_missing",
+  "invalid_url",
+  "plain_http",
+  "invalid_pipeline",
+  "token_missing",
+  "invalid_token",
+  ...HOME_FAILURES,
+] as const;
+export const homeProbeFailureSchema = z.enum(HOME_PROBE_FAILURES);
+export type HomeProbeFailure = z.infer<typeof homeProbeFailureSchema>;
+/** `UiEvent::HomeProbe` without its tag: the answer to one `home_probe`, flat on the wire like
+ *  `probeReportSchema` (`result: ok` with the version and `latency_ms`, or `result: failed` with
+ *  `reason` and what the client saw). */
+export const homeProbeReportSchema = z.object({
+  result: z.enum(["ok", "failed"]),
+  version: z.string().optional(),
+  latency_ms: z.number().int().nonnegative().optional(),
+  reason: homeProbeFailureSchema.optional(),
+  detail: z.string().optional(),
+});
+export type HomeProbeReport = z.infer<typeof homeProbeReportSchema>;
+/** Something a command acted on, as Home Assistant names it in its answer (`HomeTarget`). */
+export const homeTargetSchema = z.object({
+  name: z.string(),
+  kind: z.string(),
+  id: z.string().optional(),
+});
+export type HomeTarget = z.infer<typeof homeTargetSchema>;
+/** What kind of answer Home Assistant gave (`HomeAnswerKind`, tagged by `type`): it did what the
+ *  command asked, answered a question, did not handle the command (with its own code), or a kind
+ *  the core does not know. */
+export const homeAnswerKindSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("action_done") }),
+  z.object({ type: z.literal("query_answer") }),
+  z.object({ type: z.literal("error"), code: z.string().default("") }),
+  z.object({ type: z.literal("unknown") }),
+]);
+export type HomeAnswerKind = z.infer<typeof homeAnswerKindSchema>;
+/** Home Assistant's answer to a home take's command (`HomeAnswer`): its sentence (absent when it
+ *  said nothing), what the command acted on and what it could not, and whether it expects an
+ *  answer (the next press of the home key gives it). */
+export const homeAnswerSchema = z.object({
+  kind: homeAnswerKindSchema,
+  speech: z.string().optional(),
+  success: z.array(homeTargetSchema).default(() => []),
+  failed: z.array(homeTargetSchema).default(() => []),
+  continue_conversation: z.boolean().default(false),
+});
+export type HomeAnswer = z.infer<typeof homeAnswerSchema>;
+
 /** How the phone's talk button records (`voltip_core::PhoneTalkMode`, docs/dictation.md §20.11). */
 export const PHONE_TALK_MODES = ["hold", "tap"] as const;
 export type PhoneTalkMode = (typeof PHONE_TALK_MODES)[number];
@@ -819,6 +909,8 @@ export const settingsSchema = z.object({
   copy_last_hotkey: z.string().nullable().optional(),
   /** 从选中文字学习 (docs/dictation.md §35): its chord, or none (absent, the default). */
   learn_hotkey: z.string().nullable().optional(),
+  /** The home key (docs/dictation.md §36): its chord, or none (absent, the default). */
+  home_hotkey: z.string().nullable().optional(),
   /** Keep a pairing open on this desktop until turned off (docs/pairing.md 「常开配对」); off by
    *  default and in an older `settings.json`. */
   pairing_always_on: z.boolean().default(false),
@@ -848,6 +940,8 @@ export const settingsSchema = z.object({
   proxy: proxySettingsSchema.default(defaultProxySettings),
   /** docs/dictation.md §25; an older `settings.json` or core reads as off on the default port. */
   mcp: mcpSettingsSchema.default(defaultMcpSettings),
+  /** docs/dictation.md §36; an older `settings.json` or core reads as no Home Assistant set up. */
+  home: homeSettingsSchema.default(() => ({})),
 });
 export type Settings = z.infer<typeof settingsSchema>;
 
@@ -860,16 +954,24 @@ export const DEFAULT_HOTKEY = "Ctrl+Alt+Space";
 export const viaSchema = z.enum(["paste", "clipboard"]);
 export type Via = z.infer<typeof viaSchema>;
 
-/** `finalizing` (docs/dictation.md §12): a streaming mode waiting for the recogniser's final text. */
-export const PROCESSING_STAGES = ["transcribing", "finalizing", "refining", "inserting"] as const;
+/** `finalizing` (docs/dictation.md §12): a streaming mode waiting for the recogniser's final text.
+ *  `commanding` (§36): a home take's command is with Home Assistant, waiting for its answer. */
+export const PROCESSING_STAGES = [
+  "transcribing",
+  "finalizing",
+  "refining",
+  "inserting",
+  "commanding",
+] as const;
 export const processingStageSchema = z.enum(PROCESSING_STAGES);
 export type ProcessingStage = z.infer<typeof processingStageSchema>;
 
 /** `voltip_core::dictation::FailureCode`: which stage of the pipeline failed. The five voice-edit
  *  codes (docs/dictation.md §19.4): nothing selected, a selection over `MAX_EDIT_SELECTION_CHARS`,
  *  the selection could not be read, no LLM configured, a terminal in front (the copy chord would
- *  interrupt it, §19.2). `quota`: the model's quota is used up and no fallback model had any left
- *  (§3.5). */
+ *  interrupt it, §19.2). The two home-take codes (§36): no Home Assistant is set up, so the
+ *  microphone never opened, and the request to Home Assistant failed. `quota`: the model's quota
+ *  is used up and no fallback model had any left (§3.5). */
 export const DICTATION_FAILURE_CODES = [
   "no_speech",
   "audio",
@@ -881,6 +983,8 @@ export const DICTATION_FAILURE_CODES = [
   "selection",
   "edit_unavailable",
   "edit_in_terminal",
+  "home_unavailable",
+  "home",
   "quota",
   "unknown",
 ] as const;
@@ -1070,7 +1174,8 @@ export type InsertCheck = z.infer<typeof insertCheckSchema>;
 /** When each step of a take happened (`voltip_core::TakeTiming`, docs/dictation.md §30.1), in
  *  milliseconds from `pressed_at` (Unix ms): the device open, its first audio, the live preview's
  *  first text, the release, then how long the microphone stayed open (`tail_ms`) and the
- *  recognition, the clean-up and the hand-over took, and when the result was there (`done_ms`). */
+ *  recognition, the clean-up and the hand-over took, and when the result was there (`done_ms`).
+ *  A home take (§36) has no hand-over: `home_ms` is how long Home Assistant took to answer. */
 export const takeTimingSchema = z.object({
   pressed_at: z.number().nonnegative(),
   device_open_ms: z.number().nonnegative().optional(),
@@ -1081,6 +1186,7 @@ export const takeTimingSchema = z.object({
   asr_ms: z.number().nonnegative().default(0),
   refine_ms: z.number().nonnegative().optional(),
   insert_ms: z.number().nonnegative().default(0),
+  home_ms: z.number().nonnegative().optional(),
   done_ms: z.number().nonnegative().default(0),
 });
 export type TakeTiming = z.infer<typeof takeTimingSchema>;
@@ -1145,6 +1251,18 @@ export const dictationPhaseSchema = z.discriminatedUnion("phase", [
      *  the typed text). Absent otherwise. */
     rest: z.string().optional(),
   }),
+  /** A home take's answer (§36): the command as it went to Home Assistant (`text`, the
+   *  dictionary's corrections applied) and as recognised (`raw_text`), and Home Assistant's
+   *  answer. Nothing was typed or copied; no history entry was made. */
+  z.object({
+    phase: z.literal("answered"),
+    text: z.string(),
+    raw_text: z.string(),
+    duration_ms: z.number().nonnegative(),
+    asr_ms: z.number().nonnegative(),
+    answer: homeAnswerSchema,
+    timing: takeTimingSchema.optional(),
+  }),
   z.object({
     phase: z.literal("failed"),
     message: z.string(),
@@ -1161,9 +1279,10 @@ export const dictationPhaseSchema = z.discriminatedUnion("phase", [
 export type DictationPhase = z.infer<typeof dictationPhaseSchema>;
 export type DictationPhaseName = DictationPhase["phase"];
 
-/** What a take is for (`voltip_core::TakeKind`, docs/dictation.md §19): dictating text, or
- *  rewriting the text selected in the foreground application by a spoken instruction. */
-export const TAKE_KINDS = ["dictation", "edit"] as const;
+/** What a take is for (`voltip_core::TakeKind`, docs/dictation.md §19, §36): dictating text,
+ *  rewriting the text selected in the foreground application by a spoken instruction, or a spoken
+ *  command for the user's Home Assistant. */
+export const TAKE_KINDS = ["dictation", "edit", "home"] as const;
 export const takeKindSchema = z.enum(TAKE_KINDS);
 export type TakeKind = z.infer<typeof takeKindSchema>;
 
@@ -2958,6 +3077,8 @@ export const hotkeyCapabilitiesSchema = z.object({
   toggle_command: z.string(),
   /** The same for voice edit. */
   edit_toggle_command: z.string(),
+  /** The same for the home key (docs/dictation.md §36); empty from a shell that did not say. */
+  home_toggle_command: z.string().default(""),
   /** The lone keys the shell can watch here (§13.1); empty without an input hook (pure Wayland). */
   solo_keys: z.array(soloKeySchema).default(() => []),
 });
@@ -2994,6 +3115,10 @@ export const hotkeyStatusSchema = z.object({
    *  none is set. */
   learn_registered: z.string().optional(),
   learn_error: z.string().optional(),
+  /** The home key's chord (docs/dictation.md §36): registered, or why not; both absent while none
+   *  is set. */
+  home_registered: z.string().optional(),
+  home_error: z.string().optional(),
   /** When the lone key's input hook last came back by itself after the system took it away
    *  (docs/dictation.md §29), in ms since the epoch; absent until it has. */
   solo_recovered_at: z.number().int().nonnegative().optional(),
@@ -3453,6 +3578,8 @@ export const uiStateSchema = z.object({
   serve: serveStatusSchema.default(() => ({ available: false, phase: "off" as const })),
   /** The proxy's password and the system's proxy (docs/dictation.md §24). */
   network: networkStatusSchema.default(() => ({ proxy_password: false })),
+  /** The Home Assistant token's presence and the name sync (docs/dictation.md §36). */
+  home: homeStatusSchema.default(emptyHomeStatus),
   /** The local MCP service the app hosts (docs/dictation.md §25); not available on the phone. */
   mcp: mcpStatusSchema.default(emptyMcpStatus),
   /** The built-in clean-up service's notice (docs/dictation.md §3.6); absent when there is
@@ -3481,6 +3608,10 @@ export const uiEventSchema = z.discriminatedUnion("type", [
   serveStatusSchema.extend({ type: z.literal("serve") }),
   /** The proxy's password was saved or removed, or the system's proxy read again (§24). */
   networkStatusSchema.extend({ type: z.literal("network") }),
+  /** The Home Assistant token was saved or removed, or a name sync ended (§36). */
+  homeStatusSchema.extend({ type: z.literal("home") }),
+  /** The answer to one `home_probe` (§36; not folded into the state). */
+  homeProbeReportSchema.extend({ type: z.literal("home_probe") }),
   /** The MCP service started, stopped or failed, a client came, or the activity changed (§25). */
   mcpStatusSchema.extend({ type: z.literal("mcp") }),
   z.object({
@@ -3620,9 +3751,10 @@ export type EdgeSource = (typeof EDGE_SOURCES)[number];
 
 /** `hotkey_edge` arguments: `atMs` is Unix milliseconds (`voltip_core::now_ms()`); the optional
  *  fields default on the Rust side (now / `ui` / `dictation` / not chorded); `purpose: "edit"` is
- *  the voice-edit key (docs/dictation.md §19); `chorded` is the desktop input hook's report that
- *  another key joined the held lone-key trigger (§13.1). Declared apart from `CommandArgs` so the
- *  Rust contract test, which reads that interface line by line, sees one key per line. */
+ *  the voice-edit key (docs/dictation.md §19), `purpose: "home"` the home key (§36); `chorded` is
+ *  the desktop input hook's report that another key joined the held lone-key trigger (§13.1).
+ *  Declared apart from `CommandArgs` so the Rust contract test, which reads that interface line by
+ *  line, sees one key per line. */
 export type HotkeyEdgeArgs = {
   pressed: boolean;
   atMs?: number;
@@ -3709,6 +3841,15 @@ export type SetMcpArgs = {
 /** `settings_set_context_sharing` arguments: both switches together. */
 export type SetContextSharingArgs = { appName: boolean; windowTitle: boolean };
 
+/** `settings_set_home` arguments (docs/dictation.md §36): the address and the pipeline (`null` or
+ *  blank: none / Home Assistant's preferred one), and the token for the keychain (`null` keeps the
+ *  saved one, `""` removes it). The core checks all three. */
+export type SetHomeArgs = { url: string | null; pipeline: string | null; token: string | null };
+
+/** `home_probe` arguments (测试连接, docs/dictation.md §36): the form's values, `null` for the saved
+ *  ones; the token goes out with this one request only. */
+export type HomeProbeArgs = { url: string | null; token: string | null; pipeline: string | null };
+
 /** Tauri command name → argument object (camelCase; Tauri maps to snake_case Rust params). */
 export interface CommandArgs {
   core_state: undefined;
@@ -3739,6 +3880,8 @@ export interface CommandArgs {
   settings_set_copy_last_hotkey: { hotkey: string | null };
   /** 从选中文字学习 (docs/dictation.md §35): its chord, or `null` for none. */
   settings_set_learn_hotkey: { hotkey: string | null };
+  /** The home key (docs/dictation.md §36): its chord, or `null` for none. */
+  settings_set_home_hotkey: { hotkey: string | null };
   /** The learn notice's 加入词典 / 撤销 / × (§35), for its `id`; the core re-emits `learn_notice`. */
   learn_notice_accept: { id: number };
   learn_notice_undo: { id: number };
@@ -4019,6 +4162,14 @@ export interface CommandArgs {
   settings_set_proxy: SetProxyArgs;
   /** Read the system's proxy again (the settings opened); answered by a `network` event. */
   network_refresh: undefined;
+  /** The user's Home Assistant (§36): the address, the pipeline and the token; the core re-emits
+   *  `settings` and `home` and syncs the names again. A refusal is an `error` event. */
+  settings_set_home: SetHomeArgs;
+  /** 测试连接 (§36) with the form's values; answered by a `home_probe` event. */
+  home_probe: HomeProbeArgs;
+  /** Read the names of Home Assistant's areas, devices and entities again now (§36); a `home`
+   *  event says how it went. */
+  home_sync_names: undefined;
   /** Close the built-in clean-up service's notice (§3.6); it stays away a day. */
   refine_notice_close: undefined;
   /** Ask the built-in service for this device's usage now (§27); answered by a `usage` event. */
@@ -4230,6 +4381,7 @@ export function defaultSettings(): Settings {
     serve: defaultServeSettings(),
     proxy: defaultProxySettings(),
     mcp: defaultMcpSettings(),
+    home: {},
   };
 }
 
@@ -4328,6 +4480,10 @@ export function applyEvent(state: UiState, event: UiEvent): UiState {
       const { type: _type, ...network } = event;
       return { ...state, network };
     }
+    case "home": {
+      const { type: _type, ...home } = event;
+      return { ...state, home };
+    }
     case "mcp": {
       const { type: _type, ...mcp } = event;
       return { ...state, mcp };
@@ -4362,6 +4518,7 @@ export function applyEvent(state: UiState, event: UiEvent): UiState {
     case "message":
     case "error":
     case "provider_probe":
+    case "home_probe":
     case "paste_result":
     case "preset_try":
     case "history_process":

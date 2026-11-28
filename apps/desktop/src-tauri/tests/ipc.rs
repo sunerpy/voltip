@@ -2102,11 +2102,10 @@ fn sorted(mut names: Vec<String>) -> Vec<String> {
 }
 
 /// Commands the Rust side and the fixtures already carry while their `CommandArgs` entry in
-/// `packages/shared/src/schema.ts` is still to land (increment B4 shipped Rust + fixtures first;
-/// the home take's commands of docs/dictation.md §36 land the same way). The check below is
-/// two-sided: a name here that `schema.ts` now declares fails too, so the list empties itself as
-/// the TypeScript side catches up.
-const PENDING_TYPESCRIPT: &[&str] = &["settings_set_home_hotkey", "settings_set_home", "home_probe", "home_sync_names"];
+/// `packages/shared/src/schema.ts` is still to land (increment B4 shipped Rust + fixtures first).
+/// The check below is two-sided: a name here that `schema.ts` now declares fails too, so the list
+/// empties itself as the TypeScript side catches up.
+const PENDING_TYPESCRIPT: &[&str] = &[];
 
 #[test]
 fn command_list_matches_the_handlers_the_typescript_contract_and_the_fixtures() {

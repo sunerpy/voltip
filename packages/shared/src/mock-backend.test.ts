@@ -46,6 +46,13 @@ import {
   MOCK_ENGINE_BUILTIN,
   MOCK_FINALIZE_MS,
   MOCK_HOTKEY_BACKEND,
+  MOCK_HOME_ANSWER,
+  MOCK_HOME_MS,
+  MOCK_HOME_NAMES,
+  MOCK_HOME_NAMES_MS,
+  MOCK_HOME_PROBE_MS,
+  MOCK_HOME_RAW,
+  MOCK_HOME_VERSION,
   MOCK_LIVE_SCRIPT,
   MOCK_LIVE_STEP_MS,
   MOCK_METER_INTERVAL_MS,
@@ -4688,6 +4695,431 @@ describe("MockBackend voice edit (section 19)", () => {
     const seeded = new MockBackend({ settings: { copy_last_hotkey: "Ctrl+Shift+V" } });
     expect(seeded.peek().hotkey.copy_last_registered).toBe("Ctrl+Shift+V");
     seeded.destroy();
+    backend.destroy();
+  });
+});
+
+describe("MockBackend home take (docs/dictation.md section 36)", () => {
+  const T0 = 1_758_700_000_000;
+  let clock = T0;
+  beforeEach(() => {
+    clock = T0;
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  const tick = (ms: number) => {
+    clock += ms;
+    vi.advanceTimersByTime(ms);
+  };
+  const URL = "http://192.168.1.20:8123";
+  const homeEdge = (backend: MockBackend, pressed: boolean, source: "hotkey" | "cli" = "hotkey") =>
+    backend.invoke("hotkey_edge", { pressed, source, purpose: "home" });
+  const phases = (events: UiEvent[]) =>
+    events.flatMap((e) =>
+      e.type === "dictation"
+        ? [`${e.kind}:${e.phase.phase}${e.phase.phase === "processing" ? `/${e.phase.stage}` : ""}`]
+        : [],
+    );
+  const setUp = (options: MockBackendOptions = {}) =>
+    new MockBackend({
+      now: () => clock,
+      history: [],
+      ...options,
+      settings: { home: { url: URL }, ...options.settings },
+      home: { tokenSaved: true, ...options.home },
+    });
+  const errors = (events: UiEvent[]) =>
+    events.flatMap((e) => (e.type === "error" ? [e.message] : []));
+
+  it("regression: the home key hands the command, the dictionary's corrections applied, to Home Assistant and shows its answer; nothing is polished, ruled, typed, kept or recorded", async () => {
+    const backend = setUp({ home: { heard: "打开客厅等" } });
+    const events = collect(backend);
+    await backend.invoke("dictionary_add", {
+      entry: { term: "客厅灯", heard_as: ["客厅等"], enabled: true },
+    });
+    // A rule that would change the command, and a streaming output mode: neither applies.
+    await backend.invoke("rules_add", {
+      rule: {
+        name: "灯",
+        kind: "literal",
+        pattern: "灯",
+        replacement: "灯光",
+        case_sensitive: true,
+        enabled: true,
+      },
+    });
+    await backend.invoke("settings_set_engines", {
+      engines: { ...defaultEngineSettings(), output_mode: "streaming_final" },
+    });
+    await homeEdge(backend, true);
+    expect(backend.peek().dictation).toMatchObject({
+      session: 1,
+      kind: "home",
+      source: "microphone",
+      phase: { phase: "listening", ready: false },
+    });
+    expect(backend.peek().dictation.context).toBeUndefined();
+    tick(MOCK_MIC_READY_MS);
+    tick(1000);
+    await homeEdge(backend, false);
+    tick(MOCK_ASR_MS);
+    expect(backend.peek().dictation.phase).toMatchObject({
+      phase: "processing",
+      stage: "commanding",
+    });
+    tick(MOCK_HOME_MS);
+    const phase = backend.peek().dictation.phase;
+    expect(phase).toMatchObject({
+      phase: "answered",
+      text: "打开客厅灯",
+      raw_text: "打开客厅等",
+      asr_ms: MOCK_ASR_MS,
+      answer: MOCK_HOME_ANSWER,
+    });
+    expect(phase.phase === "answered" && phase.timing?.home_ms).toBe(MOCK_HOME_MS);
+    expect(phases(events)).toEqual([
+      "home:listening",
+      "home:listening",
+      "home:processing/transcribing",
+      "home:processing/commanding",
+      "home:answered",
+    ]);
+    expect(backend.homeCommands).toEqual(["打开客厅灯"]);
+    // No history entry, no kept recording, nothing pasted.
+    expect([backend.peek().history_total, backend.peek().audio_cache.recordings]).toEqual([0, []]);
+    expect(backend.pastes).toEqual([]);
+    // An answer Home Assistant carried out dwells like a text, then the pill goes.
+    tick(MOCK_DICTATION_FAILED_DWELL_MS);
+    expect(backend.peek().dictation.phase.phase).toBe("idle");
+    expect(MOCK_HOME_RAW.length).toBeGreaterThan(0);
+    backend.destroy();
+  });
+
+  it("with no Home Assistant set up the press is refused at once and no microphone opens", async () => {
+    for (const options of [
+      { settings: { home: {} } },
+      { home: { tokenSaved: false } },
+      { role: "phone" as const },
+    ] satisfies MockBackendOptions[]) {
+      const backend = setUp(options);
+      const events = collect(backend);
+      await homeEdge(backend, true, "cli");
+      expect(phases(events)).toEqual(["home:failed"]);
+      expect(backend.peek().dictation.phase).toEqual({
+        phase: "failed",
+        code: "home_unavailable",
+        message: "home: 没有设置 Home Assistant",
+      });
+      tick(MOCK_DICTATION_DWELL_MS);
+      expect(backend.peek().dictation.phase.phase).toBe("idle");
+      expect(backend.homeCommands).toEqual([]);
+      backend.destroy();
+    }
+  });
+
+  it("a cancel before the command goes out cancels the take; once Home Assistant has it the answer still shows", async () => {
+    const backend = setUp();
+    await homeEdge(backend, true, "cli");
+    tick(MOCK_MIC_READY_MS);
+    await homeEdge(backend, true, "cli");
+    expect(backend.peek().dictation.phase).toMatchObject({ stage: "transcribing" });
+    await backend.invoke("dictation_cancel");
+    expect(backend.peek().dictation.phase.phase).toBe("cancelled");
+    tick(MOCK_ASR_MS + MOCK_HOME_MS);
+    expect(backend.homeCommands).toEqual([]);
+    tick(MOCK_DICTATION_DWELL_MS);
+    await homeEdge(backend, true, "cli");
+    tick(MOCK_MIC_READY_MS);
+    await homeEdge(backend, true, "cli");
+    tick(MOCK_ASR_MS);
+    expect(backend.peek().dictation.phase).toMatchObject({ stage: "commanding" });
+    await backend.invoke("dictation_cancel");
+    expect(backend.peek().dictation.phase).toMatchObject({ stage: "commanding" });
+    tick(MOCK_HOME_MS);
+    expect(backend.peek().dictation.phase.phase).toBe("answered");
+    expect(backend.homeCommands).toEqual([MOCK_HOME_RAW]);
+    backend.destroy();
+  });
+
+  it("an answer Home Assistant did not carry out and a request that failed are cards that stay while 识别结果卡片常驻 is on; a command corrected away is no speech", async () => {
+    const refused = {
+      kind: { type: "error" as const, code: "no_valid_targets" },
+      speech: "抱歉，没有找到叫书房灯的设备",
+      success: [],
+      failed: [],
+      continue_conversation: false,
+    };
+    const backend = setUp({
+      settings: {
+        home: { url: URL },
+        engines: { ...defaultEngineSettings(), result_cards_stay: true },
+      },
+      home: { answer: refused },
+    });
+    const take = async () => {
+      await homeEdge(backend, true, "cli");
+      tick(MOCK_MIC_READY_MS);
+      await homeEdge(backend, true, "cli");
+      tick(MOCK_ASR_MS + MOCK_HOME_MS);
+    };
+    await take();
+    expect(backend.peek().dictation.phase).toMatchObject({ phase: "answered", answer: refused });
+    tick(MOCK_DICTATION_FAILED_DWELL_MS * 10);
+    expect(backend.peek().dictation.phase.phase).toBe("answered");
+    await backend.invoke("dictation_dismiss", { session: backend.peek().dictation.session });
+    expect(backend.peek().dictation.phase.phase).toBe("idle");
+    backend.setHome({ answer: { failure: "unreachable", detail: "connection refused" } });
+    await take();
+    expect(backend.peek().dictation.phase).toEqual({
+      phase: "failed",
+      code: "home",
+      message: "home: 连不上 Home Assistant：connection refused",
+    });
+    tick(MOCK_DICTATION_FAILED_DWELL_MS * 10);
+    expect(backend.peek().dictation.phase.phase).toBe("failed");
+    backend.setHome({ answer: { failure: "timeout" } });
+    await take();
+    expect(backend.peek().dictation.phase).toMatchObject({
+      message: "home: Home Assistant 没有及时回应",
+    });
+    // An answer it carried out dwells and goes, card setting or not.
+    backend.setHome({ answer: MOCK_HOME_ANSWER });
+    await take();
+    tick(MOCK_DICTATION_FAILED_DWELL_MS);
+    expect(backend.peek().dictation.phase.phase).toBe("idle");
+    // Nothing heard leaves nothing to send.
+    backend.setHome({ heard: "   " });
+    await take();
+    expect(backend.peek().dictation.phase).toMatchObject({ phase: "failed", code: "no_speech" });
+    expect(backend.homeCommands).toHaveLength(4);
+    backend.destroy();
+  });
+
+  it("regression: settings_set_home checks like the core: plain http off the local network, a bad pipeline and a bad token are refused and save nothing; the token is kept, replaced or removed; the names sync again", async () => {
+    const backend = new MockBackend({ now: () => clock, history: [] });
+    const events = collect(backend);
+    expect([backend.peek().settings.home, backend.peek().home]).toEqual([
+      {},
+      { token_saved: false, names_count: 0 },
+    ]);
+    const set = (url: string | null, pipeline: string | null, token: string | null) =>
+      backend.invoke("settings_set_home", { url, pipeline, token });
+    await set("http://ha.example.com:8123", null, "t");
+    await set("ws://192.168.1.20:8123", null, null);
+    await set(URL, "Home Assistant", null);
+    await set(URL, null, "not a token");
+    expect(errors(events)).toEqual([
+      "home.url: 只有局域网 IP 地址和 localhost 可以使用 http，其他地址请使用 https",
+      "home.url: 只支持 http 和 https 地址",
+      "home.pipeline: 管线 ID 无效：最多 64 个字符，不含空格",
+      "home.token: 令牌无效：请粘贴 Home Assistant 中创建的长期访问令牌",
+    ]);
+    expect([backend.peek().settings.home, backend.savedHomeToken()]).toEqual([{}, undefined]);
+    // Saved tidy; the token goes to the keychain, never into the state; the names follow.
+    await set(" http://192.168.1.20:8123/ ", " 01hx ", " eyJ.token\n");
+    expect(backend.peek().settings.home).toEqual({ url: URL, pipeline: "01hx" });
+    expect(backend.savedHomeToken()).toBe("eyJ.token");
+    expect(backend.peek().home).toEqual({ token_saved: true, names_count: 0 });
+    expect(JSON.stringify(backend.peek())).not.toContain("eyJ.token");
+    tick(MOCK_HOME_NAMES_MS);
+    expect(backend.peek().home).toEqual({
+      token_saved: true,
+      names_count: MOCK_HOME_NAMES,
+      synced_at_ms: clock,
+    });
+    // `null` keeps the token, and the same address keeps the names until the next sync.
+    await set(URL, null, null);
+    expect([backend.savedHomeToken(), backend.peek().home.names_count]).toEqual([
+      "eyJ.token",
+      MOCK_HOME_NAMES,
+    ]);
+    tick(MOCK_HOME_NAMES_MS);
+    // Another address drops the names of the one before; a blank token removes the token.
+    await set("https://ha.example.com", null, "");
+    expect(backend.savedHomeToken()).toBeUndefined();
+    expect(backend.peek().home).toEqual({ token_saved: false, names_count: 0 });
+    tick(MOCK_HOME_NAMES_MS);
+    expect(backend.peek().home.names_count).toBe(0);
+    await set(null, null, null);
+    expect(backend.peek().settings.home).toEqual({});
+    const phone = new MockBackend({ role: "phone" });
+    const phoneEvents = collect(phone);
+    await phone.invoke("settings_set_home", { url: URL, pipeline: null, token: "t" });
+    expect(errors(phoneEvents)).toEqual(["home: 此设备不能连接 Home Assistant"]);
+    phone.destroy();
+    backend.destroy();
+  });
+
+  it("home_sync_names is refused while none is set up; a failed sync keeps the names of the last one that worked", async () => {
+    const backend = setUp();
+    const events = collect(backend);
+    expect(backend.peek().home).toEqual({
+      token_saved: true,
+      names_count: MOCK_HOME_NAMES,
+      synced_at_ms: T0,
+    });
+    backend.setHome({ names: 7 });
+    await backend.invoke("home_sync_names");
+    await backend.invoke("home_sync_names");
+    tick(MOCK_HOME_NAMES_MS);
+    expect(backend.peek().home).toMatchObject({ names_count: 7, synced_at_ms: clock });
+    expect(events.filter((e) => e.type === "home")).toHaveLength(1);
+    backend.setHome({ names: "auth" });
+    await backend.invoke("home_sync_names");
+    tick(MOCK_HOME_NAMES_MS);
+    expect(backend.peek().home).toMatchObject({ names_count: 7, error: "auth" });
+    backend.setHome({ names: 9 });
+    await backend.invoke("home_sync_names");
+    tick(MOCK_HOME_NAMES_MS);
+    expect(backend.peek().home.error).toBeUndefined();
+    const unset = new MockBackend({ now: () => clock });
+    const unsetEvents = collect(unset);
+    await unset.invoke("home_sync_names");
+    expect(errors(unsetEvents)).toEqual(["home: 没有设置 Home Assistant"]);
+    const failing = setUp({ home: { names: "unreachable" } });
+    expect(failing.peek().home).toEqual({
+      token_saved: true,
+      names_count: 0,
+      error: "unreachable",
+    });
+    const phone = new MockBackend({ role: "phone" });
+    const phoneEvents = collect(phone);
+    await phone.invoke("home_sync_names");
+    expect(errors(phoneEvents)).toEqual(["home: 此设备不能连接 Home Assistant"]);
+    for (const b of [unset, failing, phone, backend]) b.destroy();
+  });
+
+  it("regression: home_probe refuses what the core refuses before any request, with the form's values over the saved ones, and answers after a moment; the token typed is never kept", async () => {
+    const backend = new MockBackend({ now: () => clock, history: [] });
+    const events = collect(backend);
+    const probe = (url: string | null, token: string | null, pipeline: string | null = null) =>
+      backend.invoke("home_probe", { url, token, pipeline });
+    const answers = () =>
+      events.flatMap((e) =>
+        e.type === "home_probe" ? [e.result === "ok" ? `ok ${e.version ?? ""}` : e.reason] : [],
+      );
+    await probe(null, null);
+    await probe("192.168.1.20:8123", "t");
+    await probe("http://ha.example.com", "t");
+    await probe(URL, "t", "two words");
+    await probe(URL, "a b");
+    await probe(URL, null);
+    expect(answers()).toEqual([
+      "url_missing",
+      "invalid_url",
+      "plain_http",
+      "invalid_pipeline",
+      "invalid_token",
+      "token_missing",
+    ]);
+    expect(backend.homeProbes).toEqual([]);
+    await probe(` ${URL}/ `, " typed-token ", " 01hx ");
+    tick(MOCK_HOME_PROBE_MS);
+    expect(answers().at(-1)).toBe(`ok ${MOCK_HOME_VERSION}`);
+    expect(events.at(-1)).toEqual({
+      type: "home_probe",
+      result: "ok",
+      version: MOCK_HOME_VERSION,
+      latency_ms: MOCK_HOME_PROBE_MS,
+    });
+    expect(backend.homeProbes).toEqual([{ url: URL, pipeline: "01hx" }]);
+    expect(backend.savedHomeToken()).toBeUndefined();
+    // The saved values stand in for blank ones.
+    const saved = setUp({ settings: { home: { url: URL, pipeline: "01hx" } } });
+    const savedEvents = collect(saved);
+    saved.setHome({ probe: { failure: "auth", detail: "auth_invalid" } });
+    await saved.invoke("home_probe", { url: null, token: null, pipeline: null });
+    tick(MOCK_HOME_PROBE_MS);
+    expect(saved.homeProbes).toEqual([{ url: URL, pipeline: "01hx" }]);
+    expect(savedEvents.at(-1)).toEqual({
+      type: "home_probe",
+      result: "failed",
+      reason: "auth",
+      detail: "auth_invalid",
+    });
+    saved.setHome({ probe: {} });
+    await saved.invoke("home_probe", { url: null, token: null, pipeline: null });
+    tick(MOCK_HOME_PROBE_MS);
+    expect(savedEvents.at(-1)).toEqual({
+      type: "home_probe",
+      result: "ok",
+      latency_ms: MOCK_HOME_PROBE_MS,
+    });
+    const phone = new MockBackend({ role: "phone" });
+    const phoneEvents = collect(phone);
+    await phone.invoke("home_probe", { url: URL, token: "t", pipeline: null });
+    expect(phoneEvents.at(-1)).toEqual({
+      type: "home_probe",
+      result: "failed",
+      reason: "unsupported",
+    });
+    for (const b of [saved, phone, backend]) b.destroy();
+  });
+
+  it("the home hotkey is one of five distinct chords, none by default", async () => {
+    const backend = new MockBackend({ now: () => clock, history: [] });
+    const events = collect(backend);
+    expect(backend.peek().settings.home_hotkey).toBeUndefined();
+    expect(backend.peek().hotkey.home_registered).toBeUndefined();
+    expect(backend.peek().hotkey.capabilities?.home_toggle_command).toBe(
+      "voltip-desktop --home-toggle",
+    );
+    await backend.invoke("settings_set_copy_last_hotkey", { hotkey: "Ctrl+Shift+V" });
+    await backend.invoke("settings_set_learn_hotkey", { hotkey: "Ctrl+Alt+L" });
+    await backend.invoke("settings_set_home_hotkey", { hotkey: "Ctrl+Alt+H" });
+    expect(backend.peek().settings.home_hotkey).toBe("Ctrl+Alt+H");
+    expect(backend.peek().hotkey.home_registered).toBe("Ctrl+Alt+H");
+    await backend.invoke("settings_set_home_hotkey", { hotkey: "H" });
+    await backend.invoke("settings_set_home_hotkey", { hotkey: "alt+ctrl+space" });
+    await backend.invoke("settings_set_home_hotkey", { hotkey: "ctrl+alt+e" });
+    await backend.invoke("settings_set_home_hotkey", { hotkey: "shift+ctrl+v" });
+    await backend.invoke("settings_set_home_hotkey", { hotkey: "ctrl+alt+l" });
+    await backend.invoke("settings_set_hotkey", { hotkey: "ctrl+alt+h" });
+    await backend.invoke("settings_set_edit_hotkey", { hotkey: "ctrl+alt+h" });
+    await backend.invoke("settings_set_copy_last_hotkey", { hotkey: "ctrl+alt+h" });
+    await backend.invoke("settings_set_learn_hotkey", { hotkey: "ctrl+alt+h" });
+    expect(errors(events)).toEqual([
+      expect.stringContaining("修饰键"),
+      "home_hotkey: alt+ctrl+space 已用作听写快捷键",
+      "home_hotkey: ctrl+alt+e 已用作「编辑选中文本」的快捷键",
+      "home_hotkey: shift+ctrl+v 已用作「复制上一条结果」的快捷键",
+      "home_hotkey: ctrl+alt+l 已用作「从选中文字学习」的快捷键",
+      "hotkey: ctrl+alt+h 已用作「家居」的快捷键",
+      "edit_hotkey: ctrl+alt+h 已用作「家居」的快捷键",
+      "copy_last_hotkey: ctrl+alt+h 已用作「家居」的快捷键",
+      "learn_hotkey: ctrl+alt+h 已用作「家居」的快捷键",
+    ]);
+    await backend.invoke("hotkey_capture", { active: true });
+    expect(backend.peek().hotkey.home_registered).toBeUndefined();
+    await backend.invoke("hotkey_capture", { active: false });
+    expect(backend.peek().hotkey.home_registered).toBe("Ctrl+Alt+H");
+    await backend.invoke("settings_set_home_hotkey", { hotkey: null });
+    expect(backend.peek().settings).not.toHaveProperty("home_hotkey");
+    expect(backend.peek().hotkey.home_registered).toBeUndefined();
+    const seeded = new MockBackend({ settings: { home_hotkey: "Ctrl+Alt+H" } });
+    expect(seeded.peek().hotkey.home_registered).toBe("Ctrl+Alt+H");
+    seeded.destroy();
+    backend.destroy();
+  });
+
+  it("one take at a time: the home key's edges are dropped while a dictation runs, and the dictation key's while a home take runs", async () => {
+    const backend = setUp();
+    await backend.invoke("hotkey_edge", { pressed: true, source: "hotkey" });
+    tick(MOCK_MIC_READY_MS);
+    await homeEdge(backend, true);
+    await homeEdge(backend, false);
+    expect(backend.peek().dictation).toMatchObject({ session: 1, kind: "dictation" });
+    await backend.invoke("hotkey_edge", { pressed: false, source: "hotkey" });
+    tick(MOCK_ASR_MS + MOCK_REFINE_MS);
+    tick(MOCK_DICTATION_FAILED_DWELL_MS);
+    await homeEdge(backend, true);
+    tick(MOCK_MIC_READY_MS);
+    await backend.invoke("hotkey_edge", { pressed: true, source: "hotkey" });
+    expect(backend.peek().dictation).toMatchObject({ session: 2, kind: "home" });
+    await homeEdge(backend, false);
+    expect(backend.peek().dictation.phase).toMatchObject({ phase: "processing" });
     backend.destroy();
   });
 });

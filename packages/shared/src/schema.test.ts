@@ -53,8 +53,13 @@ import {
   backtestDraftSchema,
   vocabularyBacktestSchema,
   APP_LICENSE,
+  emptyHomeStatus,
   emptyImports,
   emptyUsageView,
+  HOME_FAILURES,
+  HOME_PROBE_FAILURES,
+  PROCESSING_STAGES,
+  homeAnswerSchema,
 } from "./schema";
 import { MOCK_PUBLIC_KEYS, desktopIdentity, sampleDevices, sampleHistory } from "./mock-backend";
 import type { EngineStatus, HistoryEntry, UiState } from "./schema";
@@ -63,6 +68,7 @@ function baseState(): UiState {
   return {
     serve: { available: true, phase: "off" },
     network: { proxy_password: false },
+    home: emptyHomeStatus(),
     mcp: { available: true, phase: "off", clients: [], activity: [] },
     usage: emptyUsageView(),
     imports: emptyImports(),
@@ -1212,7 +1218,8 @@ describe("voice edit (section 19)", () => {
   };
 
   it("regression: the take kind rides on the status and the history and an old payload reads as dictation and an edit row carries its record", () => {
-    expect(TAKE_KINDS).toEqual(["dictation", "edit"]);
+    // The home take of docs/dictation.md §36 is the third kind.
+    expect(TAKE_KINDS).toEqual(["dictation", "edit", "home"]);
     expect(dictationStatusSchema.parse({ session: 1, phase: { phase: "idle" } }).kind).toBe(
       "dictation",
     );
@@ -1267,6 +1274,132 @@ describe("voice edit (section 19)", () => {
     const failed = hotkeyStatusSchema.parse({ pressed: false, backend: "b", edit_error: "e" });
     expect([failed.edit_registered, failed.edit_error]).toEqual([undefined, "e"]);
     expect(emptyHotkeyStatus().edit_registered).toBeUndefined();
+  });
+});
+
+describe("the home take (section 36)", () => {
+  it("an older settings file and state read as no home chord and no Home Assistant, and a set-up one parses", () => {
+    const { home: _home, ...older } = defaultSettings();
+    const read = settingsSchema.parse(older);
+    expect([read.home, read.home_hotkey]).toEqual([{}, undefined]);
+    expect(defaultSettings().home).toEqual({});
+    const chosen = settingsSchema.parse({
+      ...older,
+      home_hotkey: "Ctrl+Alt+H",
+      home: { url: "http://192.168.1.20:8123", pipeline: "01hx" },
+    });
+    expect([chosen.home_hotkey, chosen.home.url, chosen.home.pipeline]).toEqual([
+      "Ctrl+Alt+H",
+      "http://192.168.1.20:8123",
+      "01hx",
+    ]);
+    expect(settingsSchema.parse({ ...older, home_hotkey: null }).home_hotkey).toBeNull();
+    expect(settingsSchema.safeParse({ ...older, home: { url: 8123 } }).success).toBe(false);
+    const { home: _status, ...oldState } = baseState();
+    expect(uiStateSchema.parse(oldState).home).toEqual(emptyHomeStatus());
+    expect(emptyHomeStatus()).toEqual({ token_saved: false, names_count: 0 });
+  });
+
+  it("the token's presence and the name sync fold into the state, 测试连接's answer passes through", () => {
+    const state = baseState();
+    const synced = uiEventSchema.parse({
+      type: "home",
+      token_saved: true,
+      names_count: 12,
+      synced_at_ms: 5,
+    });
+    expect(applyEvent(state, synced).home).toEqual({
+      token_saved: true,
+      names_count: 12,
+      synced_at_ms: 5,
+    });
+    // Absent counts read as nothing (`#[serde(default)]` on the Rust side).
+    expect(uiEventSchema.parse({ type: "home", error: "auth" })).toEqual({
+      type: "home",
+      token_saved: false,
+      names_count: 0,
+      error: "auth",
+    });
+    expect(uiEventSchema.safeParse({ type: "home", error: "offline" }).success).toBe(false);
+    const probe = uiEventSchema.parse({ type: "home_probe", result: "failed", reason: "tls" });
+    expect(applyEvent(state, probe)).toBe(state);
+    expect(HOME_PROBE_FAILURES).toEqual([
+      "unsupported",
+      "url_missing",
+      "invalid_url",
+      "plain_http",
+      "invalid_pipeline",
+      "token_missing",
+      "invalid_token",
+      ...HOME_FAILURES,
+    ]);
+    expect(
+      uiEventSchema.safeParse({ type: "home_probe", result: "failed", reason: "offline" }).success,
+    ).toBe(false);
+  });
+
+  it("an answer reads with its parts absent, commanding is a stage and the two failure codes parse", () => {
+    const bare = dictationPhaseSchema.parse({
+      phase: "answered",
+      text: "晚安",
+      raw_text: "晚安",
+      duration_ms: 1,
+      asr_ms: 1,
+      answer: { kind: { type: "error" } },
+    });
+    expect(bare).toEqual({
+      phase: "answered",
+      text: "晚安",
+      raw_text: "晚安",
+      duration_ms: 1,
+      asr_ms: 1,
+      answer: {
+        kind: { type: "error", code: "" },
+        success: [],
+        failed: [],
+        continue_conversation: false,
+      },
+    });
+    expect(homeAnswerSchema.safeParse({ kind: { type: "maybe" } }).success).toBe(false);
+    expect(
+      homeAnswerSchema.safeParse({ kind: { type: "action_done" }, success: [{ name: "灯" }] })
+        .success,
+    ).toBe(false);
+    expect(PROCESSING_STAGES).toContain("commanding");
+    for (const code of ["home_unavailable", "home"]) {
+      expect(DICTATION_FAILURE_CODES).toContain(code);
+      expect(dictationPhaseSchema.parse({ phase: "failed", message: "m", code })).toMatchObject({
+        code,
+      });
+    }
+    const timed = dictationPhaseSchema.parse({
+      phase: "answered",
+      text: "x",
+      raw_text: "x",
+      duration_ms: 1,
+      asr_ms: 1,
+      answer: { kind: { type: "action_done" } },
+      timing: { pressed_at: 1, home_ms: 250 },
+    });
+    expect(timed.phase === "answered" && timed.timing?.home_ms).toBe(250);
+    // The home chord's registration, and the shell's command for it (empty from an older shell).
+    const status = hotkeyStatusSchema.parse({
+      pressed: false,
+      backend: "b",
+      home_error: "e",
+      capabilities: {
+        global: true,
+        everywhere: true,
+        hold: true,
+        toggle_command: "t",
+        edit_toggle_command: "e",
+      },
+    });
+    expect([
+      status.home_registered,
+      status.home_error,
+      status.capabilities?.home_toggle_command,
+    ]).toEqual([undefined, "e", ""]);
   });
 });
 

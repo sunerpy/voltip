@@ -91,6 +91,8 @@ const SPEC_SHEET_ONLY: readonly string[] = [
   "overlay.fallback.",
   "overlay.failures.",
   "overlay.causes.",
+  // docs/dictation.md §36: the sample answers of the home take's answer cards.
+  "overlay.answer.",
 ];
 
 function specSheetOnly(path: string): boolean {
