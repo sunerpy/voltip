@@ -1904,7 +1904,7 @@ impl FakeHome {
             reply,
             delay: Duration::ZERO,
             conversation: Some(FAKE_CONVERSATION_ID.to_owned()),
-            probe: Ok(crate::home::HomeInfo { version: Some(FAKE_HOME_VERSION.to_owned()) }),
+            probe: Ok(crate::home::HomeInfo { version: Some(FAKE_HOME_VERSION.to_owned()), ..crate::home::HomeInfo::default() }),
             names: Mutex::new(Ok(crate::home::HomeNames::default())),
             requests: Mutex::new(Vec::new()),
             probes: Mutex::new(Vec::new()),
@@ -2789,7 +2789,7 @@ mod tests {
         assert_eq!((outcome.conversation_id.as_deref(), outcome.latency_ms), (Some(FAKE_CONVERSATION_ID), FAKE_LATENCY_MS));
         assert_eq!(done.requests(), vec![request("打开客厅灯")]);
         assert_eq!(done.connections(), vec![connection.clone()]);
-        assert_eq!(done.probe(&connection).await.unwrap(), HomeInfo { version: Some(FAKE_HOME_VERSION.into()) });
+        assert_eq!(done.probe(&connection).await.unwrap(), HomeInfo { version: Some(FAKE_HOME_VERSION.into()), ..HomeInfo::default() });
         assert_eq!(done.names(&connection).await.unwrap(), HomeNames::default());
         assert_eq!((done.probes(), done.name_reads()), (vec![connection.clone()], vec![connection.clone()]));
         assert!(format!("{done:?}").contains("requests: 1"));

@@ -199,11 +199,28 @@ impl std::fmt::Debug for HomeOutcome {
     }
 }
 
-/// What [`HomeAssistant::probe`] found: the Home Assistant that answered.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// What [`HomeAssistant::probe`] found: the Home Assistant that answered (its `get_config`).
+/// `Debug` shows whether the home's name is there, not the name: it is the user's own words.
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct HomeInfo {
     /// Its version (`get_config`'s `version`, `2026.11.3`); `None` when it did not say.
     pub version: Option<String>,
+    /// The language of its interface (`get_config`'s `language`, `zh-Hans`); `None` when it did not
+    /// say.
+    pub language: Option<String>,
+    /// The name of the home it runs (`get_config`'s `location_name`, 「我的家」); `None` when it did
+    /// not say.
+    pub location_name: Option<String>,
+}
+
+impl std::fmt::Debug for HomeInfo {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HomeInfo")
+            .field("version", &self.version)
+            .field("language", &self.language)
+            .field("location_name", &self.location_name.is_some())
+            .finish()
+    }
 }
 
 /// Why a request to Home Assistant failed, by kind (docs/dictation.md §36). Names no host and
@@ -566,8 +583,8 @@ mod tests {
         }
     }
 
-    /// No `Debug` line shows the token, the address, the spoken command or Home Assistant's words:
-    /// whether they are there, and how long the command is.
+    /// No `Debug` line shows the token, the address, the spoken command, Home Assistant's words or
+    /// the home's name: whether they are there, and how long the command is.
     #[test]
     fn debug_lines_carry_no_token_host_command_or_answer() {
         let connection = HomeConnection { url: "http://192.168.1.20:8123".into(), token: "eyJhbGciOiJIUzI1NiJ9.secret".into(), pipeline: Some("01hx".into()) };
@@ -594,6 +611,9 @@ mod tests {
             format!("{:?}", HomeConnection { token: String::new(), pipeline: None, ..connection }),
             "HomeConnection { token: false, pipeline: false, .. }"
         );
+        let info = HomeInfo { version: Some("2026.11.3".into()), language: Some("zh-Hans".into()), location_name: Some("张家的家".into()) };
+        assert_eq!(format!("{info:?}"), "HomeInfo { version: Some(\"2026.11.3\"), language: Some(\"zh-Hans\"), location_name: true }");
+        assert_eq!(format!("{:?}", HomeInfo::default()), "HomeInfo { version: None, language: None, location_name: false }");
     }
 
     /// The kinds of a failure on the wire and in a sentence; an error with a detail adds it, a

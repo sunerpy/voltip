@@ -1,0 +1,37 @@
+[package]
+name = "voltip-home"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "The home take's Home Assistant client (docs/dictation.md §36): the core's HomeAssistant port over Home Assistant's WebSocket API — sign in, get_config, assist_pipeline/run from the intent stage to the intent stage, and the registries' names — directly on the local network, through the proxy plan elsewhere."
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+futures-util.workspace = true
+# tokio-tungstenite pulls rustls without a crypto provider: this pins aws-lc-rs, reqwest's
+# provider, as voltip-transport and voltip-asr do, and tells a failed TLS handshake from a dropped
+# connection (`rustls::Error` inside the I/O error).
+rustls.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+# The WebSocket to Home Assistant's `/api/websocket`, Mozilla's roots for `wss://` like the relay
+# connection.
+tokio-tungstenite = { workspace = true, features = ["rustls-tls-webpki-roots"] }
+tracing.workspace = true
+url.workspace = true
+# The port it implements, the answer and name types, the address rule and the deadlines.
+voltip-core.workspace = true
+# The proxy plan, and the direct connection for the local network (docs/dictation.md §24, §36).
+voltip-net.workspace = true
+
+[dev-dependencies]
+parking_lot.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+# tests/logs.rs: every log line of a process, to check that none carries the token, the host, the
+# command, the answer or a name.
+tracing-subscriber.workspace = true

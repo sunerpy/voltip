@@ -7907,6 +7907,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "voltip-home"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "futures-util",
+ "parking_lot 0.13.0",
+ "rustls",
+ "serde_json",
+ "tokio",
+ "tokio-tungstenite 0.30.0",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+ "voltip-core",
+ "voltip-net",
+]
+
+[[package]]
 name = "voltip-hooks"
 version = "0.0.0"
 dependencies = [
