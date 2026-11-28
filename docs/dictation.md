@@ -3673,8 +3673,8 @@ AppImage 目录在 C locale 下运行应用，并对截图做 OCR（`code/check-
 
 - **悬浮窗**：`Answered` 的胶囊状态是 `answered`（`overlay.rs::pill_for`），窗口仍是 480 × 64，不改尺寸。卡片用 listening 已有的两行布局，前面是「家居」标签，后面是 ×：
   - 第 1 行（次要色、小字）：发给 HA 的原话 `text`。HA 反问（`continue_conversation`）时后面加一个小标签「再按家居键回答」。
-  - 第 2 行：HA 的 `speech`，后面接目标摘要（次要色）「· 成功：<名称>」「· 未成功：<名称>」，每类最多 3 个名称（`HOME_CARD_NAMES`），用「、」连接，多出时写「等 N 个」；哪一类为空就省略那一段，两类都空就不加摘要。没有 `speech` 时用兜底句：`action_done` 为「已完成」，`query_answer` 与未知种类为「Home Assistant 没有给出回答」，`error` 为「Home Assistant 没有处理这句话（<code>）」（没有代码时不带括号），目标摘要照样追加。
-  - 两行各自单行截断。卡片的 `title` 有完整的原话（`raw_text` 与 `text` 不同时写「识别：<raw_text> → 纠正后：<text>」）、`speech`、完整的成功与未成功目标清单，以及反问时的提示。
+  - 第 2 行：HA 的 `speech`，后面接目标摘要（次要色）「· 成功：<名称>」「· 未成功：<名称>」，每类最多 3 个名称（`HOME_CARD_NAMES`），用「、」连接，多出时写「等 N 个」；哪一类为空就省略那一段，两类都空就不加摘要。没有 `speech` 时用兜底句：`action_done` 为「已完成」，`query_answer` 与未知种类为「Home Assistant 没有给出回答」，`error` 为「Home Assistant 没有处理这句话（<错误代码>）」（没有代码时不带括号），目标摘要照样追加。
+  - 两行各自单行截断。卡片的 `title` 有完整的原话（`raw_text` 与 `text` 不同时写「识别：<识别原文> → 纠正后：<纠正结果>」）、`speech`、完整的成功与未成功目标清单，以及反问时的提示。
   - 样式：HA 的 `error` 答复，或 `failed` 非空而 `success` 为空时为 error 态（`homeAnswerFailed`）；其余为正常态。
   - 文字在 `packages/shared/src/labels.ts` 的 `homeAnswerCard`（`homeAnswerLine`、`homeAnswerSpeech`、`homeAnswerTargets`），画法在 `packages/ui` 的 `Pill`（`answer` 属性）。请求失败（`Failed { code: home }`）的胶囊只显示原因。
 - **停留**：`action_done`（目标全部未成功、以 error 态显示的也是）、`query_answer` 与未知种类按 `DWELL_WITH_TEXT`（6 s）停留。HA 的 `error` 答复和 `Failed { code: home }` 是结果卡片（`is_card`）：「识别结果卡片常驻」开着时停到关闭或下一次 take 开始，关着时也停 6 s（§28.4）。识别失败、没有语音和 `home_unavailable` 按普通的失败停留（2.5 s，不是卡片）。
