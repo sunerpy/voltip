@@ -187,6 +187,17 @@ pnpm -C apps/desktop dev --host 127.0.0.1 --port 1430
    python3 docs/site/tools/crop-overlay.py --states live --width 688 --pad 20 --out docs/site/public/screens <dir>/overlay-*-*.png
    ```
 
+   The smart home page's answer card, `overlay-answer-<lang>-<theme>.webp`, is the sheet's first
+   answer tile (`[data-testid="overlay-answer-card"][data-sample="done"]`: a corrected command
+   whose three targets were all done). It sits below the result card, so save its own viewport
+   screenshot with the tile in view, in another `<dir>`, and the rectangle of
+   `[data-testid="overlay-answer-card"][data-sample="done"] .rounded-pill` as `answer`; cut it
+   like the card and set the printed size on both languages' `dictation/smart-home.md`:
+
+   ```bash
+   python3 docs/site/tools/crop-overlay.py --states answer --width 688 --pad 20 --out docs/site/public/screens <dir>/overlay-*-*.png
+   ```
+
 4. The home pages' phone panels, `phone-pair-<lang>-<theme>.webp` and
    `phone-mic-<lang>-<theme>.webp`, are the pairing card and the phone microphone card of
    the 手机 page, where the mock has a paired phone online. Capture the page at device pixel

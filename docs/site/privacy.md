@@ -76,6 +76,12 @@ When the [local service](/recognition/service) is on, programs on this computer 
 
 With [AI tools](/recognition/mcp) turned on, AI tools on this computer that hold its access token can read what you allowed: by default only the dictionary, the rules and the words AI polish replaced (with 12 characters on each side of each hit); only when you also allow **Full history** can they read the original and polished text of every entry in the period you chose. Whatever an AI tool reads is sent to the model service it uses and may stay in its conversation history. Voltip records which tool read or changed what, when and how many items, never the text itself. The server is off by default and accepts connections from this computer only.
 
+## Smart home
+
+<StatusTag status="building" />
+
+With [smart home](/dictation/smart-home) set up, the smart home shortcut records a command, and the recording goes to the recognition service in use, as for a dictation. The recognised text goes only to your own Home Assistant, at the address you entered. An address on your local network is always reached directly, never through a proxy; with `http://` the token and the command cross your local network unencrypted, and any other address must use `https://`. The access token is stored only in the system keychain, never in the settings file, the logs or backups, and it is not synced to your phone. The names Voltip reads from Home Assistant, those of your areas, devices and entities and their aliases, stay in memory on this computer and are used only to recognise smart home commands. Commands and answers are not kept in the history, and Home Assistant's answers are only shown. The log records the steps and how long they took, never the command, the answer, the token, the address or the names.
+
 ## What stays on your computer
 
 - **History**: every dictation, and the text you corrected with **Learn from selection**, stored in Voltip's data folder. It can be limited, turned off or cleared under **Settings → Privacy and history**.

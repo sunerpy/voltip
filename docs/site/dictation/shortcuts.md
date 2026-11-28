@@ -125,5 +125,6 @@ A pure Wayland session does not let apps register global shortcuts or watch sing
 | `voltip-desktop --cancel` | Cancels the current dictation |
 | `voltip-desktop --copy-last` | Puts the latest result on the clipboard |
 | `voltip-desktop --learn-selection` | [Learns from the selected text](/recognition/dictionary#learn-from-selection) |
+| `voltip-desktop --home-toggle` | Starts a [smart home command](/dictation/smart-home), or ends it and sends it to Home Assistant <StatusTag status="building" /> |
 
 When Voltip runs as an AppImage, use the AppImage's path instead of `voltip-desktop`; Settings → Shortcuts shows the exact command. In a session that runs X11 apps through XWayland, the shortcut works only while an X11 window has the focus, so a system shortcut is the reliable choice there as well.

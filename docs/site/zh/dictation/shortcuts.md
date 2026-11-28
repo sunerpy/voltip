@@ -125,5 +125,6 @@ Windows 有时会停止 Voltip 对单个按键的监听，例如电脑一时非�
 | `voltip-desktop --cancel` | 取消当前的听写 |
 | `voltip-desktop --copy-last` | 把最近一次结果放到剪贴板 |
 | `voltip-desktop --learn-selection` | [从选中文字学习](/zh/recognition/dictionary#从选中文字学习) |
+| `voltip-desktop --home-toggle` | 开始一条[智能家居指令](/zh/dictation/smart-home)，或结束录音并把指令交给 Home Assistant <StatusTag status="building" /> |
 
 以 AppImage 运行时，把 `voltip-desktop` 换成 AppImage 的路径；「设置 → 快捷键」会显示完整命令。在通过 XWayland 运行 X11 应用的会话中，组合键只在 X11 窗口获得焦点时有效，因此同样建议使用系统快捷键。
