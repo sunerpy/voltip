@@ -3408,7 +3408,7 @@ export const zhCN = {
       pipelineHelp: "可选。留空时使用 Home Assistant 的首选语音助手。",
       token: "长期访问令牌",
       tokenHelp:
-        "在 Home Assistant 的「个人资料 › 安全」中创建，建议为 Voltip 单独创建一个非管理员用户。令牌仅保存在系统钥匙串中，界面不显示已保存的令牌。",
+        "在 Home Assistant 的「个人资料 › 安全」中创建。建议为 Voltip 单独创建一个非管理员用户；在局域网中连接时，为这个用户打开「只能从本地网络登录」。令牌仅保存在系统钥匙串中，界面不显示已保存的令牌。",
       tokenSaved: "已保存，输入新令牌可替换",
       tokenUnset: "未设置",
       tokenClear: "清除令牌",

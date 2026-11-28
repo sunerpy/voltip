@@ -23,6 +23,7 @@ use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, 
 use tokio_tungstenite::tungstenite::http::StatusCode;
 use tokio_tungstenite::tungstenite::protocol::frame::Frame;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::{Data, OpCode};
+use voltip_core::home::{HomeOutcome, HomeRun};
 
 /// The token the fake takes, unless the script says another.
 pub const TOKEN: &str = "eyJhbGciOiJIUzI1NiJ9.fake-home-token.sig";
@@ -479,4 +480,17 @@ pub async fn dead_port() -> u16 {
 /// `call` within `limit`, or the test fails instead of hanging.
 pub async fn within<T>(limit: Duration, call: impl std::future::Future<Output = T>) -> T {
     tokio::time::timeout(limit, call).await.expect("the call did not end")
+}
+
+/// The check of a take nobody cancelled: its command may go out.
+pub fn may_send() -> bool {
+    true
+}
+
+/// The answer of a command that went out.
+pub fn answered(run: HomeRun) -> HomeOutcome {
+    match run {
+        HomeRun::Answered(outcome) => outcome,
+        HomeRun::Cancelled => panic!("called off although the take let it out"),
+    }
 }

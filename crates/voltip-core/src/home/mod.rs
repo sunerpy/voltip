@@ -199,6 +199,17 @@ impl std::fmt::Debug for HomeOutcome {
     }
 }
 
+/// What became of one command ([`HomeAssistant::run_intent`]): it went out and Home Assistant
+/// answered, or the take was cancelled before it went out. `Debug` is [`HomeOutcome`]'s: no words.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum HomeRun {
+    /// The command went out, and this is Home Assistant's answer.
+    Answered(HomeOutcome),
+    /// `may_send` said no right before the command would have gone out (the take was cancelled
+    /// while the client connected and signed in): nothing was sent, and the connection is closed.
+    Cancelled,
+}
+
 /// What [`HomeAssistant::probe`] found: the Home Assistant that answered (its `get_config`).
 /// `Debug` shows whether the home's name is there, not the name: it is the user's own words.
 #[derive(Clone, Default, PartialEq, Eq)]
@@ -317,8 +328,12 @@ pub trait HomeAssistant: Send + Sync + std::fmt::Debug {
 
     /// Hand `request` to Home Assistant's pipeline (`assist_pipeline/run` from the `intent` stage
     /// to the `intent` stage) and come back with its answer. Every answer Home Assistant gives,
-    /// 「没听懂」 included, is `Ok`.
-    async fn run_intent(&self, connection: &HomeConnection, request: &HomeRequest) -> Result<HomeOutcome, HomeError>;
+    /// 「没听懂」 included, is `Ok(HomeRun::Answered)`. `may_send` is asked once, right before the
+    /// command goes out — once the connection is open and signed in — and opens the take's gate
+    /// (docs/dictation.md §36.2, as [`crate::dictation::InsertSession::piece`]'s `may_deliver`):
+    /// `false` calls the command off, the connection is closed with nothing sent, and the call is
+    /// `Ok(HomeRun::Cancelled)`. A call that fails before it asks never asks.
+    async fn run_intent(&self, connection: &HomeConnection, request: &HomeRequest, may_send: &(dyn Fn() -> bool + Send + Sync)) -> Result<HomeRun, HomeError>;
 
     /// Read the names of the areas, devices and entities (the registries' list commands) for the
     /// term pack ([`term_pack`]).

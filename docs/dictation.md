@@ -3618,12 +3618,12 @@ AppImage 目录在 C locale 下运行应用，并对截图做 OCR（`code/check-
 2. **没有设置好就不开麦**：引擎没有 `HomeLink`（地址或令牌缺失，或壳没有 HA 端口）时，`start_home` 立即以 `Failed { code: home_unavailable }` 结束（`message` 是「home: 没有设置 Home Assistant」），麦克风不打开，做法同语音编辑的 `edit_unavailable`（§19.4）。
 3. **录音**：`TakeKind::Home`，状态的 `kind` 是 `home`。不问前台探针，不套场景（没有探针时选定的固定场景也不套）；输出方式不适用，永远整段；录音来源永远是麦克风，上限与语音编辑相同（`MAX_RECORDING`，120 s），「可以说话」提示音照常（§30.3）。有实时预览时悬浮窗照常显示说的话（§11），预览同样带着家居术语。
 4. **识别与纠正**（`run_home`，在核心任务之外）：`steps::recognize` 的术语表是 `Vocabulary::with_leading_terms(家居术语包)`，家居术语在前、个人词典在后，上限同样是 200 个 / 1000 字符；放不下的词跳过而不是截断，后面更短的词仍可能放得下。识别方式不接收术语表时照常不发（36.5）。然后统一中文字形（§17），再用词典纠正（`steps::correct`，§16）；纠正后为空即 `no_speech`。不润色，不跑替换规则。用量照一次听写记账（`AsrCall::take`，§27）。
-5. **交给 HA**：阶段变为 `ProcessingStage::Commanding`（`commanding`，界面写「正在交给 Home Assistant…」）。请求 `HomeRequest { text, conversation_id, pipeline }` 经 `HomeLink.port.run_intent` 发出，外层期限是 `HOME_DEADLINE`（36.6）。
+5. **交给 HA**：阶段变为 `ProcessingStage::Commanding`（`commanding`，界面写「正在交给 Home Assistant…」；连接和登录 HA 也在这个阶段里）。请求 `HomeRequest { text, conversation_id, pipeline }` 交给 `HomeLink.port.run_intent`，外层期限是 `HOME_DEADLINE`（36.6）。端口连上 HA 并登录（收到 `auth_ok`）之后、发出 `assist_pipeline/run` 之前调用一次 `may_send`，引擎只在这里占用 take 的 `InsertGate`（`begin_delivery`，同 §14.3 `InsertSession::piece` 的 `may_deliver`）。`may_send` 为假时端口关闭连接、什么都不发，返回 `HomeRun::Cancelled`；指令发出后的答复是 `HomeRun::Answered`。在询问之前就失败的调用（连不上、令牌被拒）不询问。
 6. **结果**：HA 给出的每一种答复都是 `DictationPhase::Answered { text, raw_text, duration_ms, asr_ms, answer, timing }`。`text` 是发给 HA 的原话（词典纠正之后），`raw_text` 是识别原文，`timing.home_ms` 是从交给 HA 到收到答复的时长（§30.1）。HA 没听懂、找不到设备时的 `error` 答复也是答复，卡片显示 HA 自己的话。只有请求本身失败（连不上、令牌被拒、超时、管线不存在、答复读不懂）才是 `Failed { code: home }`（36.8）。
 7. **什么都不留**：不生成 `HistoryEntry`，所以不进统计、学习建议和 MCP；不留录音（§26）；不输入、不复制。「复制上一条结果」（§28.5）不包括家居答复（`last_result::result_text` 对 `Answered` 为 `None`），手机也收不到它（`phone::take_state_for` 为 `None`）。不写历史的原因：旧版手机的同步和旧版备份解不了新的 `kind`（`TakeKind` 没有 `#[serde(other)]`，整批同步会被丢掉）；发过的指令在 HA 自己的记录里。`history::derived::kind_name` 只为穷举补了 `home`。
 8. **日志**：一行 `home take answered`，记答复种类、`asr_ms`、`glossary_sent`、HA 的耗时、`home_ms` 与 `done_ms`；不记指令、答复、令牌和地址（AGENTS.md「Secrets and hosts」）。
 
-**取消**（第 9 项，复用 `InsertGate`，§14.3）：指令发出之前（录音、识别、纠正期间）取消，结局是 `Cancelled`，什么都不发给 HA；发出之后取消为时已晚（`TooLate`，设备可能已经动作），答复照常显示。
+**取消**（第 9 项，复用 `InsertGate`，§14.3）：指令发出之前取消，结局是 `Cancelled`，什么都不发给 HA，也没有答复。这包括录音、识别、纠正期间，以及连接和登录 HA 期间：这时界面已显示「正在交给 Home Assistant…」，闸门仍未占用，取消立即中止任务，连接随之断开；HA 连不上时也不必等到连接超时。发出之后取消为时已晚（`TooLate`，设备可能已经动作），答复照常显示。
 
 **对话延续**（第 8 项）：HA 答复里的 `conversation_id` 在核心的 tokio 时钟上保留 `HOME_CONVERSATION_KEEP` = 5 分钟，只在内存里。这段时间内的下一次家居 take 带上它，HA 因此能接着上一句，例如回答它的反问。地址、令牌或管线变化（`DictationEngine::set_home` 收到不同的连接）时清除；答复里没有 `conversation_id` 时这段对话结束。`continue_conversation` 只让卡片提示「再按家居键回答」，麦克风不会自己打开。
 
@@ -3640,8 +3640,8 @@ AppImage 目录在 C locale 下运行应用，并对截图做 OCR（`code/check-
 - 只在钥匙串条目 `home-assistant-token`（`HOME_TOKEN_ENTRY`）里，做法同代理的密码（§24.3）：每次启动都读一次（`load_home_token`；设置与否都读，好让 macOS 应用内更新时随交接带给新版本，`voltip_identity::PerBuildStore`，同 §24.3），不进 `key_entries()` 与 `UserSecrets`，也不进 `settings.json`、日志、备份和手机同步。界面只知道有没有保存（`UiState.home.token_saved`）。
 - `check_home_token`：去掉首尾空白（粘贴可能带换行），最长 `MAX_HOME_TOKEN_BYTES` = 4096 字节，中间不能有空白或控制字符；HA 的长期访问令牌是约 180 个字符的 JWT。
 - `SetHome { home, token }`：`token` 为 `None` 时保留已保存的，为 `""` 时删除，其他值写进钥匙串。地址、管线、令牌全部检查通过才写；被拒时什么也不保存，`error` 事件以 `home.url:`、`home.pipeline:` 或 `home.token:` 开头。
-- 令牌只出现在发给 HA 的 `auth` 消息里。登录只试一次，失败不重试：HA 会封禁多次登录失败的地址。`HomeConnection`、`HomeLink`、`HomeRequest`、`HomeOutcome`、`HomeInfo`、`HomeNames` 与 `HomeClient` 的 `Debug` 都不显示地址、令牌、指令、答复、名称和家庭名称。
-- 建议（设置面板与站点文档）：在 HA 里为 Voltip 单独建一个非管理员用户；Voltip 在局域网里连 HA 时，打开这个用户的「只能从本地网络登录」；在这个用户的「个人资料 › 安全」里创建长期访问令牌。撤销时在 HA 里删除这个令牌，或在 Voltip 里「清除令牌」。`get_config`、`assist_pipeline/run`、三个注册表的列表命令和 `config/entity_registry/get_entries` 都不要求管理员（HA 2026.11.3，已核对源码）。
+- 令牌只出现在发给 HA 的 `auth` 消息里。每次调用（每个连接）只登录一次，失败后不在这次调用里重试：HA 开启 IP 封禁时会封禁多次登录失败的地址。被拒的令牌不会被记住：替换或清除之前，之后的家居 take、用已保存令牌的测试连接、名称同步和下次启动仍会用它各登录一次。`HomeConnection`、`HomeLink`、`HomeRequest`、`HomeOutcome`、`HomeInfo`、`HomeNames` 与 `HomeClient` 的 `Debug` 都不显示地址、令牌、指令、答复、名称和家庭名称。
+- 建议（设置面板与站点文档）：在 HA 里为 Voltip 单独建一个非管理员用户；Voltip 在局域网里连 HA 时，打开这个用户的「只能从本地网络登录」；在这个用户的「个人资料 › 安全」里创建长期访问令牌。撤销令牌要在 HA 里删除它；Voltip 的「清除令牌」只删除本机钥匙串里的副本，令牌在 HA 里仍然有效。`get_config`、`assist_pipeline/run`、三个注册表的列表命令和 `config/entity_registry/get_entries` 都不要求管理员（HA 2026.11.3，已核对源码）。
 
 ### 36.5 名称同步与家居术语包
 
@@ -3705,13 +3705,13 @@ AppImage 目录在 C locale 下运行应用，并对截图做 OCR（`code/check-
 - **五个组合键两两互斥**：听写、语音编辑、复制上一条结果、从选中文字学习、家居（`Hotkey::same_chord`；核心的五个 setter、桌面的 `hotkey::apply` 与 `home_conflict`、mock 后端一致）。家居键最后注册；与前四个之一相同（手改的设置文件）时不注册，原因写进 `HotkeyStatus.home_error`，注册成功则是 `home_registered`。`hold` 下的 Esc 取消也按家居键的修饰键注册（`cancel_shortcuts`），漏掉的松开照 §29.4 对账（`held.rs`）。纯 Wayland 不注册，`home_error` 给出 `HotkeyCapabilities.home_toggle_command`（`voltip-desktop --home-toggle`，AppImage 时是它的路径）。
 - **命令**（wire 名，`UiCommand` → `CoreCommand`）：
   - `settings_set_home_hotkey { hotkey }` → `SetHomeHotkey`：`null` 为没有；与听写键同样校验，不得与其他四个相同；持久化后回发 `settings`。
-  - `settings_set_home { url, pipeline, token }` → `SetHome { home, token }`：36.3、36.4 的检查全部通过才写。下一次家居 take 用新的 `HomeLink`（对话从头开始），回发 `settings` 与 `home`，并重新同步名称。
+  - `settings_set_home { url, pipeline, token }` → `SetHome { home, token }`：36.3、36.4 的检查全部通过才写。下一次家居 take 用新的 `HomeLink`；地址、令牌或管线变了时对话从头开始（同 36.2），连接没变时（例如重新粘贴同一个令牌）对话照常延续。回发 `settings` 与 `home`，并重新同步名称。
   - `home_probe { url?, token?, pipeline? }` → `HomeProbe`：用表单里的值（省略、`null` 或空白时用已保存的）登录 HA 并读 `get_config`；令牌只用于这一次，不保存；答复是 `home_probe` 事件。
   - `home_sync_names` → `HomeSyncNames`：立即重新读取名称；没有设置好 HA 时被拒（「home: 没有设置 Home Assistant」），结果在 `home` 事件里。
   - `hotkey_edge` 的 `purpose` 接受 `home`（§5）。
 - **状态与事件**：`UiState.home: HomeStatus { token_saved, names_count, synced_at_ms?, error? }`，事件 `home`（启动时在有 HA 端口的壳上发一次，之后每次变化都发）；`home_probe` 事件不进 `UiState`。`HotkeyStatus.home_registered` / `home_error`，`HotkeyCapabilities.home_toggle_command`（`#[serde(default)]`，没说的壳为空）。wire 上另有 `TakeKind::Home`、`DictationPhase::Answered`、`ProcessingStage::Commanding`、`TakeTiming.home_ms`（`None` 时不写出）、`FailureCode::HomeUnavailable` 与 `Home`。旧的设置文件、状态和夹具缺省都能解析；`UiEvent::Settings` 改为 `Box<Settings>`，wire 不变。
-- **端口**：`voltip_core::home::HomeAssistant { probe, run_intent, names }`（`#[async_trait]`，`Send + Sync + Debug`），每次调用传入 `HomeConnection { url, token, pipeline }`。它放在 `CoreConfig.home: Option<Arc<dyn HomeAssistant>>`，不动 `DictationPorts`；运行时把 `HomeLink`（端口与连接）交给引擎（`set_home`），把术语包交给 `set_home_terms`。桌面壳接 `voltip-home` 的 `HomeClient`（`home_client`，用壳的 `Network`）。手机和 `voltip-server` 为 `None`：家居命令以「home: 此设备不能连接 Home Assistant」拒绝，两个手机壳不注册这四条命令（`DESKTOP_ONLY`），Tauri 手机壳对 `purpose: home` 的 `hotkey_edge` 照旧拒绝。
-- **界面**（`docs/frontend.md`）：设置里的新分组「智能家居」（id `smart_home`，不用 `home`：那是首页的名字），排在「AI 工具接入」之后：地址、语音助手管线 ID（可选）、长期访问令牌（只写不回显，去掉首尾空白后发送；空着或只有空白时保存即保留已保存的；「清除令牌」）、「测试连接」、名称同步（条数、时间、上次失败的原因、「立即同步」）、家居快捷键一行（打开快捷键页），以及第 14a、10a 项的两行说明。设置 › 快捷键多一行「家居」（录制器、Wayland 的命令和冲突提示；没设置 HA 时提示先在「智能家居」中填写）。设置 › 隐私与历史在设置好 HA 后多一行「家居指令 · 发送到你的 Home Assistant」。
+- **端口**：`voltip_core::home::HomeAssistant { probe, run_intent, names }`（`#[async_trait]`，`Send + Sync + Debug`），每次调用传入 `HomeConnection { url, token, pipeline }`；`run_intent` 另收 `may_send`（36.2），返回 `HomeRun`（`Answered` 或 `Cancelled`）。它放在 `CoreConfig.home: Option<Arc<dyn HomeAssistant>>`，不动 `DictationPorts`；运行时把 `HomeLink`（端口与连接）交给引擎（`set_home`），把术语包交给 `set_home_terms`。桌面壳接 `voltip-home` 的 `HomeClient`（`home_client`，用壳的 `Network`）。手机和 `voltip-server` 为 `None`：家居命令以「home: 此设备不能连接 Home Assistant」拒绝，两个手机壳不注册这四条命令（`DESKTOP_ONLY`），Tauri 手机壳对 `purpose: home` 的 `hotkey_edge` 照旧拒绝。
+- **界面**（`docs/frontend.md`）：设置里的新分组「智能家居」（id `smart_home`，不用 `home`：那是首页的名字），排在「AI 工具接入」之后：地址、语音助手管线 ID（可选）、长期访问令牌（只写不回显，去掉首尾空白后发送；空着或只有空白时保存即保留已保存的；「清除令牌」）、「测试连接」、名称同步（条数、时间、上次失败的原因、「立即同步」）、家居快捷键一行（打开快捷键页），以及第 14a、10a 项的两行说明。设置 › 快捷键多一行「家居」（录制器与「清除」、注册结果，`home_error` 时另有横幅；没设置 HA 时提示先在「智能家居」中填写）；壳给出 `home_toggle_command` 时，「本机的快捷键支持」一节的「快捷键命令」在听写、语音编辑的命令旁列出 `--home-toggle` 及复制按钮，与会话无关。设置 › 隐私与历史多一行「家居指令」：设置好 HA（地址与令牌都已保存）时显示「发送到你的 Home Assistant」，否则显示「不发送」。
 
 ### 36.10 门禁
 
@@ -3720,9 +3720,9 @@ AppImage 目录在 C locale 下运行应用，并对截图做 OCR（`code/check-
   - `home::tests`：答复的 wire 与未知种类、`Debug` 不含令牌地址指令和答复、失败的文字、地址规则、期限、对话的保留时长、`HomeLink` 的 `Debug`、管线与令牌的检查、测试连接的结果。
   - `home::names::tests`：六类名称的顺序、禁用隐藏与次要的实体和设备、规整与去重、上限与跳过。
   - `vocabulary::tests::home_terms_lead_the_glossary_inside_the_same_caps`；`settings` 的三条（旧文件、令牌只在自己的条目、检查与规整）；`ui::tests::the_home_status_folds_and_the_probe_passes_through`；`runtime::home::tests`（链接要端口、地址和令牌；测试连接与名称同步的期限）。
-  - `dictation::engine` 的家居用例：交给 HA 且什么都不记录；没设置时不开麦；不问探针、不套场景；家居术语只在识别方式接收术语表时排在最前；无视输出方式、照常预览；取消的两种结局；失败按种类；外层期限；5 分钟的对话与换连接；答复何时是卡片；日志只有长度与种类；计时。`dictation::mod::tests::a_home_take_ends_answered_after_commanding` 与失败码表；`FakeHome` 在 `fakes_behave_as_documented` 里；`last_result`、`phone`、`history` 的穷举用例。
-  - `tests/home.rs` 8 条（真实核心任务）：家居键走完一次 take 且不写历史；没设置时不开麦；`SetHome` 检查全部字段、令牌只进钥匙串、同步名称；同步失败保留旧名称并说明原因；被替换的连接的同步被丢弃；测试连接用表单的值且什么都不保存；五个组合键互斥；家居键跟随激活方式、CLI 切换。`tests/activation.rs@a_home_press_without_home_assistant_opens_no_microphone_and_leaves_the_keys_working`：没有设置 HA 时按家居键立即得到 `home_unavailable`，不开麦，松开后没有动作，听写键随后照常开始一次听写。
-- `voltip-home`：`src/tests.rs`（路由与地址规则、答复解析与上限、错误码、`get_config`、注册表映射、连接、握手与断开的分类、默认期限、步骤名）；`tests/client.rs`（tokio-tungstenite 写的假 HA：令牌只在 `auth` 消息里、被拒的令牌只试一次、`intent-end` 即答复、HA 的 error 答复与失败的运行、测试连接与指令和名称同步每一步的期限、注册表与分批读取的别名、注册表被拒、局域网直连而其他主机经记录请求的假代理、公网 `http` 在拨号前被拒、不是 HA、连接断开）；`tests/logs.rs@the_logs_hold_no_token_host_command_answer_or_name` 捕获全部日志，断言不含令牌、主机、指令、答复和名称。`tests/real.rs` 是 `#[ignore]` 的真机测试，地址和令牌只从环境变量读，不打印：
+  - `dictation::engine` 的家居用例：交给 HA 且什么都不记录；没设置时不开麦；不问探针、不套场景；家居术语只在识别方式接收术语表时排在最前；无视输出方式、照常预览；取消的两种结局，以及连接和登录期间的取消（`regression_a_cancel_while_home_assistant_is_being_connected_to_sends_nothing`）；失败按种类；外层期限；5 分钟的对话与换连接；答复何时是卡片；日志只有长度与种类；计时。`dictation::mod::tests::a_home_take_ends_answered_after_commanding` 与失败码表；`FakeHome` 在 `fakes_behave_as_documented` 里；`last_result`、`phone`、`history` 的穷举用例。
+  - `tests/home.rs` 8 条（真实核心任务）：家居键走完一次 take 且不写历史；没设置时不开麦；`SetHome` 检查全部字段、令牌只进钥匙串、同步名称；同步失败保留旧名称并说明原因；被替换的连接的同步被丢弃；测试连接用表单的值且什么都不保存（之后不带表单值的测试连接用已保存的连接，钥匙串与设置文件仍是已保存的值，没有 `settings` 与 `home` 事件）；五个组合键互斥；家居键跟随激活方式、CLI 切换。`tests/activation.rs@a_home_press_without_home_assistant_opens_no_microphone_and_leaves_the_keys_working`：没有设置 HA 时按家居键立即得到 `home_unavailable`，不开麦，松开后没有动作，听写键随后照常开始一次听写。
+- `voltip-home`：`src/tests.rs`（路由与地址规则、答复解析与上限、错误码、`get_config`、注册表映射、连接、握手与断开的分类、默认期限、步骤名）；`tests/client.rs`（tokio-tungstenite 写的假 HA：令牌只在 `auth` 消息里、被拒的令牌每次调用只试一次、指令在登录之后发出之前询问一次能否发出（答否时不发指令帧）、`intent-end` 即答复、HA 的 error 答复与失败的运行、测试连接与指令和名称同步每一步的期限、注册表与分批读取的别名、注册表被拒、局域网直连而其他主机经记录请求的假代理、不可路由的私有地址也不经代理、公网 `http` 在拨号前被拒、不是 HA、连接断开）；`tests/logs.rs@the_logs_hold_no_token_host_command_answer_or_name` 捕获全部日志（含一条被叫停的指令），断言不含令牌、主机、指令、答复和名称。`tests/real.rs` 是 `#[ignore]` 的真机测试，地址和令牌只从环境变量读，不打印：
 
   ```bash
   read -rs VOLTIP_HOME_TEST_TOKEN && export VOLTIP_HOME_TEST_TOKEN

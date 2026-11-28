@@ -49,7 +49,7 @@ description: 用单独的快捷键，通过你自己的 Home Assistant 用语音
 
 Home Assistant 反问时（例如要调到多少度），卡片显示「再按家居键回答」。5 分钟内再按家居快捷键说出回答，Home Assistant 会接着同一段对话。麦克风不会自动打开。
 
-在说话或识别期间按 <kbd>Esc</kbd> 可以取消，这时不会向 Home Assistant 发送任何内容。指令交给 Home Assistant 之后就无法取消，因为设备可能已经开始动作，回答照常显示。
+在说话、识别期间，或 Voltip 正在连接并登录 Home Assistant 时（这时悬浮窗已显示「正在交给 Home Assistant…」）按 <kbd>Esc</kbd> 可以取消，这时不会向 Home Assistant 发送任何内容。指令交给 Home Assistant 之后就无法取消，因为设备可能已经开始动作，回答照常显示。
 
 ## 指令如何处理
 
@@ -76,14 +76,14 @@ Home Assistant 反问时（例如要调到多少度），卡片显示「再按�
 | Home Assistant 没有及时回应 | Home Assistant 或网络响应缓慢，或语音助手处理超过 30 秒。 |
 | TLS 连接失败：证书不受信任或与地址不符 | `https://` 地址的证书，见[可以使用的地址](#可以使用的地址)。 |
 | 这个地址不是 Home Assistant | 地址和端口应指向 Home Assistant 本身，而不是其他页面或服务。 |
-| Home Assistant 拒绝了令牌 | 令牌已删除或没有完整粘贴，或这个用户不能执行这项操作，请重新创建令牌。Voltip 不会再次尝试被拒绝的令牌，因为 Home Assistant 可能封禁多次登录失败的地址。 |
+| Home Assistant 拒绝了令牌 | 令牌已删除或没有完整粘贴，或这个用户不能执行这项操作，请重新创建令牌。Voltip 每次连接只登录一次，失败后不会立即重试；但在你替换或清除被拒绝的令牌之前，之后的每条智能家居指令、每次使用已保存令牌的「测试连接」、每次名称同步和每次启动 Voltip 都会再用它登录一次。Home Assistant 开启了 IP 封禁时，多次登录失败可能导致这台电脑的地址被封禁。 |
 | Home Assistant 中没有设置的语音助手管线 | 管线 ID 是否正确，或者留空。 |
 | Home Assistant 的回应无法识别 | Home Assistant 的版本；技术细节会说明哪里与预期不同。 |
 
 ## 隐私
 
 - 录音与听写一样发给当前的语音识别服务；识别出的指令文字只发给你的 Home Assistant。
-- 令牌仅保存在系统钥匙串中，不写入设置文件、日志和备份，也不同步到手机。可以在 Home Assistant 的「个人资料 → 安全」中撤销它，或在 Voltip 中「清除令牌」。
+- 令牌仅保存在系统钥匙串中，不写入设置文件、日志和备份，也不同步到手机。撤销令牌需要在 Home Assistant 的「个人资料 → 安全」中删除它；Voltip 的「清除令牌」只删除这台电脑上保存的副本，令牌在 Home Assistant 中仍然有效。
 - 从 Home Assistant 读到的名称只保存在这台电脑的内存中，每次启动时重新读取，只用于上面说明的识别。
 - Voltip 只显示 Home Assistant 的回答，不据此执行任何操作。
 - 日志只记录各个步骤、结果和耗时，不记录指令、回答、令牌、地址和名称。

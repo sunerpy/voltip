@@ -311,7 +311,7 @@ export const en: Messages = {
     },
     homeTake: {
       listening: "Listening for a smart home command… {elapsed}",
-      done: "Done",
+      done: "Completed",
       noAnswer: "Home Assistant gave no answer",
       notHandled: "Home Assistant did not handle this ({code})",
       notHandledBare: "Home Assistant did not handle this",
@@ -3407,7 +3407,7 @@ export const en: Messages = {
     },
     smartHome: {
       title: "Smart home",
-      lede: "Hold the smart home shortcut and say a command: Voltip recognises it and hands it to your own Home Assistant, and the floating pill shows the answer. The command is not typed into any app or kept in the dictation history.",
+      lede: "Hold the smart home shortcut and say a command: Voltip recognises it and hands it to your own Home Assistant, and the overlay shows the answer. The command is not typed into any app or kept in the dictation history.",
       connectionTitle: "Home Assistant",
       url: "Address",
       urlHelp:
@@ -3417,7 +3417,7 @@ export const en: Messages = {
         "Optional. Left empty, Home Assistant's preferred voice assistant runs the commands.",
       token: "Long-lived access token",
       tokenHelp:
-        "Create one in Home Assistant under Profile › Security; a separate user without administrator rights is best for Voltip. The token is kept in the system keychain only, and the page never shows a saved one.",
+        "Create one in Home Assistant under Profile › Security; a separate user without administrator rights is best for Voltip, and when Voltip connects over your local network, also turn on “Can only log in from the local network” for that user. The token is kept in the system keychain only, and the page never shows a saved one.",
       tokenSaved: "Saved; type a new token to replace it",
       tokenUnset: "Not set",
       tokenClear: "Clear token",
@@ -3446,7 +3446,7 @@ export const en: Messages = {
       glossaryNote:
         "The names help only recognition services that take a glossary: the built-in service and cloud services that take a prompt or hotwords. Local models take none, so the names do not help them; the personal dictionary's heard-as spellings still correct the text.",
       overlayNote:
-        "With the floating pill off, Home Assistant's answers show only in the status line on the home page.",
+        "With the overlay off, Home Assistant's answers show only in the status line on the home page.",
       probe: {
         unsupported: "This device cannot connect to Home Assistant",
         urlMissing: "Enter the address",

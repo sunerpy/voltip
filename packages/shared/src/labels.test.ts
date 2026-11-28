@@ -1033,6 +1033,15 @@ describe("home take labels (section 36)", () => {
     expect(HOME_CARD_NAMES).toBe(3);
   });
 
+  it("regression: an English answer without Home Assistant's sentence says Completed, not Done twice", () => {
+    // Code review 2026-11-29: homeAnswerLine of an action_done without speech whose target was
+    // done read "Done · Done: Lamp" in English, the fallback and the targets' label one word.
+    const done = answered({ success: [target("Lamp")] }).answer;
+    expect(homeAnswerLine(done, "en")).toBe("Completed · Done: Lamp");
+    expect(homeAnswerSpeech(answered({}).answer, "en")).toBe("Completed");
+    expect(homeAnswerLine(answered({ success: [target("灯")] }).answer)).toBe("已完成 · 成功：灯");
+  });
+
   it("a failed home take says why in the interface's language; with no Home Assistant set up it says where to set one up", () => {
     const failed = (code: DictationFailureCode, message: string) =>
       home({ phase: "failed", code, message } as const);

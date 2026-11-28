@@ -2,8 +2,8 @@
 //! docs/dictation.md §36 (15): the client's log names the calls, the steps, how they ended and how
 //! long they took — never the token, the host, the command, Home Assistant's answer or a name of
 //! the user's home. Every line of the process is captured, at the app's levels with Voltip's own
-//! crates at the most detailed one, over calls that work and calls that fail. Its own test binary:
-//! the subscriber is the process's.
+//! crates at the most detailed one, over calls that work, a command called off and calls that
+//! fail. Its own test binary: the subscriber is the process's.
 
 mod support;
 
@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use parking_lot::Mutex;
 use serde_json::json;
-use support::{FakeHa, FakeProxy, ProxyAnswer, Run, Script, Stall, TOKEN, output, within};
+use support::{FakeHa, FakeProxy, ProxyAnswer, Run, Script, Stall, TOKEN, may_send, output, within};
 use voltip_core::home::{HomeAssistant, HomeConnection, HomeRequest};
 use voltip_home::{Deadlines, HomeClient};
 use voltip_net::{ManualProxy, Network, ProxyPlan};
@@ -69,26 +69,36 @@ async fn the_logs_hold_no_token_host_command_answer_or_name() {
     let limit = Duration::from_secs(30);
     let client = HomeClient::new(Network::with_plan(ProxyPlan::Off));
     within(limit, client.probe(&home)).await.unwrap();
-    within(limit, client.run_intent(&home, &command)).await.unwrap();
+    within(limit, client.run_intent(&home, &command, &may_send)).await.unwrap();
     within(limit, client.names(&home)).await.unwrap();
+    // A command whose take was cancelled while the client signed in.
+    within(limit, client.run_intent(&home, &command, &|| false)).await.unwrap();
 
     // And calls that fail: a refused token, a failed run, a step past its deadline, a proxy.
     let refusing = FakeHa::start(Script { token: "another".into(), ..Script::default() }).await;
-    within(limit, client.run_intent(&HomeConnection { url: refusing.url.clone(), ..home.clone() }, &command)).await.unwrap_err();
+    within(limit, client.run_intent(&HomeConnection { url: refusing.url.clone(), ..home.clone() }, &command, &may_send)).await.unwrap_err();
     let failing = FakeHa::start(Script { run: Run::Fail("intent-failed"), ..Script::default() }).await;
-    within(limit, client.run_intent(&HomeConnection { url: failing.url.clone(), ..home.clone() }, &command)).await.unwrap_err();
+    within(limit, client.run_intent(&HomeConnection { url: failing.url.clone(), ..home.clone() }, &command, &may_send)).await.unwrap_err();
     let stalled = FakeHa::start(Script { stall: Some(Stall::Command("assist_pipeline/run")), ..Script::default() }).await;
     let quick = Deadlines { intent: Duration::from_millis(200), ..Deadlines::default() };
     let impatient = HomeClient::new(Network::with_plan(ProxyPlan::Off)).with_deadlines(quick);
-    within(limit, impatient.run_intent(&HomeConnection { url: stalled.url.clone(), ..home.clone() }, &command)).await.unwrap_err();
+    within(limit, impatient.run_intent(&HomeConnection { url: stalled.url.clone(), ..home.clone() }, &command, &may_send)).await.unwrap_err();
     let proxy = FakeProxy::start(ProxyAnswer::Refuse).await;
     let planned = Network::with_plan(ProxyPlan::Manual(ManualProxy::new(&proxy.url, Some("alice"), Some("proxy-secret"), "").unwrap()));
     let remote = HomeConnection { url: "https://ha-mark.example.test".into(), ..home.clone() };
-    within(limit, HomeClient::new(planned).run_intent(&remote, &command)).await.unwrap_err();
+    within(limit, HomeClient::new(planned).run_intent(&remote, &command, &may_send)).await.unwrap_err();
     within(limit, client.names(&HomeConnection { url: "http://ha-mark.example.test:8123".into(), ..home })).await.unwrap_err();
 
     let logs = String::from_utf8(captured.0.lock().clone()).unwrap();
-    for named in ["home assistant call done", "home assistant call failed", "assist_pipeline/run", "get_config", "config/entity_registry/get_entries", "auth"] {
+    for named in [
+        "home assistant call done",
+        "home assistant call failed",
+        "home assistant command called off before it went out",
+        "assist_pipeline/run",
+        "get_config",
+        "config/entity_registry/get_entries",
+        "auth",
+    ] {
         assert!(logs.contains(named), "{named} is not in the log:\n{logs}");
     }
     for secret in [TOKEN, MARK, "01JQMARKC0NVERSAT10N000000", "127.0.0.1", "ha-mark", "example.test", "alice", "proxy-secret"] {

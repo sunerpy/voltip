@@ -75,7 +75,7 @@ use super::{steps, wav};
 use crate::audio_cache::{KeptAudio, KeptStatus, NewRecording};
 use crate::engines::{ChineseScript, FallbackTarget, InjectMode, LivePlan, LiveSource, LiveSources, ResolvedEngines, SwitchedWindow};
 use crate::history::{EditRecord, HistoryEntry, Outcome};
-use crate::home::{HOME_CONVERSATION_KEEP, HOME_DEADLINE, HomeError, HomeFailure, HomeLink, HomeOutcome, HomeRequest};
+use crate::home::{HOME_CONVERSATION_KEEP, HOME_DEADLINE, HomeError, HomeFailure, HomeLink, HomeOutcome, HomeRequest, HomeRun};
 use crate::hotkey::Modifier;
 use crate::models::ModelManager;
 use crate::presets::{CustomPreset, PresetId, TakePreset, resolve};
@@ -4930,16 +4930,18 @@ struct HomeJob {
     link: HomeLink,
     /// The conversation it carries on, if any.
     conversation_id: Option<String>,
-    /// The take's gate: a cancel that came first keeps the command from going out.
+    /// The take's gate: a cancel that came before the command went out keeps it in.
     gate: InsertGate,
     tx: mpsc::Sender<Internal>,
 }
 
 /// The home take's pipeline (docs/dictation.md §36), off the core task: recognise the command
 /// (the glossary, the home term pack first, as the hint), bring it to the configured script (§17),
-/// correct it with the dictionary (§16) — then, once the gate lets it out, hand it to Home
-/// Assistant for at most [`HOME_DEADLINE`], whatever the port does inside. No clean-up, no
-/// replacement rules, nothing typed or copied. Every answer Home Assistant gives is the result.
+/// correct it with the dictionary (§16) — then hand it to Home Assistant for at most
+/// [`HOME_DEADLINE`], whatever the port does inside. The gate opens only when the port asks right
+/// before the command goes out, once it has connected and signed in (§36.2): a cancel until then
+/// keeps the command in. No clean-up, no replacement rules, nothing typed or copied. Every answer
+/// Home Assistant gives is the result.
 async fn run_home(job: HomeJob) {
     let HomeJob { session, wav, language, transcriber, vocabulary, script, origin, link, conversation_id, gate, tx } = job;
     let finish = |result: Result<Box<HomeTakeOutcome>, DictationError>| {
@@ -4958,12 +4960,11 @@ async fn run_home(job: HomeJob) {
         return finish(Err(DictationError::NoSpeech)).await;
     }
     let _ = tx.send(Internal::Stage { session, stage: ProcessingStage::Commanding }).await;
-    if !gate.begin_delivery() {
-        tracing::debug!(session, "the cancel came before the command went out");
-        return;
-    }
     let request = HomeRequest { text: command.clone(), conversation_id, pipeline: link.connection.pipeline.clone() };
-    let answered = match tokio::time::timeout(HOME_DEADLINE, link.port.run_intent(&link.connection, &request)).await {
+    // The port asks right before the command goes out: a cancel while it connects and signs in
+    // still keeps the command in.
+    let may_send = || gate.begin_delivery();
+    let answered = match tokio::time::timeout(HOME_DEADLINE, link.port.run_intent(&link.connection, &request, &may_send)).await {
         Ok(answered) => answered,
         Err(_) => {
             tracing::warn!(session, deadline_s = HOME_DEADLINE.as_secs(), "Home Assistant's client ran past the home take's deadline");
@@ -4971,12 +4972,17 @@ async fn run_home(job: HomeJob) {
         }
     };
     gate.delivered();
-    let result = answered
-        .map(|outcome| {
-            Box::new(HomeTakeOutcome { raw_text: recognised.text, text: command, asr_ms: recognised.asr_ms, glossary_sent: recognised.glossary_sent, outcome })
-        })
-        .map_err(DictationError::Home);
-    finish(result).await;
+    let outcome = match answered {
+        Ok(HomeRun::Answered(outcome)) => outcome,
+        Ok(HomeRun::Cancelled) => {
+            tracing::debug!(session, "the cancel came before the command went out");
+            return;
+        }
+        Err(e) => return finish(Err(DictationError::Home(e))).await,
+    };
+    let outcome =
+        Box::new(HomeTakeOutcome { raw_text: recognised.text, text: command, asr_ms: recognised.asr_ms, glossary_sent: recognised.glossary_sent, outcome });
+    finish(Ok(outcome)).await;
 }
 
 #[cfg(test)]
@@ -8710,8 +8716,37 @@ mod tests {
         assert_eq!(home.requests().len(), 1);
     }
 
-    /// The gate closed by a cancel keeps the command in: the job sends nothing and reports nothing
-    /// after the stage (the engine has moved on).
+    /// regression: a cancel while Home Assistant's client connected and signed in — the command not
+    /// yet sent — was too late. The take claimed its gate before `run_intent`, and the client opens
+    /// TCP, TLS and the WebSocket and signs in (up to 5 s + 5 s) before it sends
+    /// `assist_pipeline/run`: Esc in that window left 「正在交给 Home Assistant…」 on screen, then the
+    /// command went out and the device acted (code review of the home take, 2026-11-29). Until the
+    /// command is sent the cancel wins: `Cancelled`, nothing sent, no answer.
+    #[tokio::test(start_paused = true)]
+    async fn regression_a_cancel_while_home_assistant_is_being_connected_to_sends_nothing() {
+        let home = Arc::new(crate::dictation::fakes::FakeHome::action_done("已打开猪灯").slow_to_connect(Duration::from_secs(5)));
+        let mut r = home_rig(FakeTranscriber::ok(HEARD), &home);
+        r.start_home_open().await;
+        r.engine.stop().unwrap();
+        r.phases_until(|p| matches!(p, DictationPhase::Processing { stage: ProcessingStage::Commanding, .. })).await;
+        wait_until(|| home.connecting() == 1).await;
+        assert_eq!(home.connecting(), 1, "the client is connecting and signing in");
+        let fx = r.engine.cancel().unwrap();
+        assert_eq!(phase_opt(&fx), Some(&DictationPhase::CANCELLED), "nothing has gone out yet: the cancel wins, it is not too late");
+        tokio::time::advance(Duration::from_secs(10)).await;
+        r.settle().await;
+        let mut after = Vec::new();
+        while let Ok(ev) = r.rx.try_recv() {
+            after.extend(r.engine.on_internal(ev));
+        }
+        assert_eq!(statuses(&after), [&DictationPhase::Idle], "only the cancel's dwell ends: no answer, no failure");
+        assert!(home.requests().is_empty(), "the command never went out");
+        assert_eq!(home.connecting(), 0, "the connection went with the take");
+    }
+
+    /// The gate closed by a cancel keeps the command in: the client, connected and signed in, asks
+    /// whether it may send it and is told no; the job sends nothing and reports nothing after the
+    /// stage (the engine has moved on).
     #[tokio::test(start_paused = true)]
     async fn a_command_whose_cancel_came_first_never_goes_out() {
         let home = Arc::new(crate::dictation::fakes::FakeHome::action_done("好"));
@@ -8735,6 +8770,7 @@ mod tests {
         assert!(matches!(rx.recv().await, Some(Internal::Stage { session: 3, stage: ProcessingStage::Commanding })));
         assert!(rx.recv().await.is_none(), "no answer follows");
         assert!(home.requests().is_empty(), "nothing went out");
+        assert_eq!(home.called_off(), 1, "the client asked right before sending, and the gate said no");
     }
 
     /// A failed request is `home` by its kind, a failure before it ends as any take's does — the

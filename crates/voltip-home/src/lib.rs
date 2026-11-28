@@ -5,7 +5,8 @@
 //!
 //! * [`HomeAssistant::probe`] reads `get_config` (the settings' 测试连接);
 //! * [`HomeAssistant::run_intent`] runs `assist_pipeline/run` from the `intent` stage to the
-//!   `intent` stage and reads its `intent-end` event;
+//!   `intent` stage and reads its `intent-end` event — once signed in, it first asks the take
+//!   whether the command may still go out, and sends nothing when it was cancelled meanwhile;
 //! * [`HomeAssistant::names`] reads the area, device and entity registries
 //!   (`config/area_registry/list`, `config/device_registry/list`, `config/entity_registry/list`) and
 //!   the entities' aliases, which only `config/entity_registry/get_entries` gives. None of these
@@ -39,8 +40,8 @@ use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 use url::Url;
 use voltip_core::home::{
     HOME_AUTH_DEADLINE, HOME_CONFIG_DEADLINE, HOME_CONNECT_DEADLINE, HOME_INTENT_DEADLINE, HOME_LIST_DEADLINE, HOME_NAMES_DEADLINE, HomeAnswer, HomeAnswerKind,
-    HomeArea, HomeAssistant, HomeConnection, HomeDevice, HomeEntity, HomeError, HomeFailure, HomeInfo, HomeNames, HomeOutcome, HomeRequest, HomeTarget,
-    check_home_url,
+    HomeArea, HomeAssistant, HomeConnection, HomeDevice, HomeEntity, HomeError, HomeFailure, HomeInfo, HomeNames, HomeOutcome, HomeRequest, HomeRun,
+    HomeTarget, check_home_url,
 };
 use voltip_net::{ConnectError, Network};
 
@@ -161,8 +162,21 @@ impl HomeClient {
     }
 
     /// [`HomeAssistant::run_intent`]: the pipeline's answer, timed from `started` to `intent-end`.
-    async fn intent(&self, connection: &HomeConnection, request: &HomeRequest, started: Instant) -> Result<HomeOutcome, Failed> {
+    /// Once signed in, and right before the command goes out, `may_send` is asked once: `false`
+    /// closes the connection with nothing sent (the take was cancelled meanwhile).
+    async fn intent(
+        &self,
+        connection: &HomeConnection,
+        request: &HomeRequest,
+        may_send: &(dyn Fn() -> bool + Send + Sync),
+        started: Instant,
+    ) -> Result<HomeRun, Failed> {
         let mut session = self.open(connection, None).await?;
+        if !may_send() {
+            session.close(None).await;
+            tracing::debug!(stage = Stage::Intent.name(), ms = elapsed_ms(started), "home assistant command called off before it went out");
+            return Ok(HomeRun::Cancelled);
+        }
         let output = session.run(request, until(self.deadlines.intent, None)).await;
         let latency_ms = elapsed_ms(started);
         session.close(None).await;
@@ -177,7 +191,7 @@ impl HomeClient {
             ms = latency_ms,
             "home assistant answered the command"
         );
-        Ok(outcome)
+        Ok(HomeRun::Answered(outcome))
     }
 
     /// [`HomeAssistant::names`]: the three registries and the entities' aliases, all by `end`.
@@ -223,9 +237,9 @@ impl HomeAssistant for HomeClient {
         finish("probe", started, result)
     }
 
-    async fn run_intent(&self, connection: &HomeConnection, request: &HomeRequest) -> Result<HomeOutcome, HomeError> {
+    async fn run_intent(&self, connection: &HomeConnection, request: &HomeRequest, may_send: &(dyn Fn() -> bool + Send + Sync)) -> Result<HomeRun, HomeError> {
         let started = Instant::now();
-        let result = self.intent(connection, request, started).await;
+        let result = self.intent(connection, request, may_send, started).await;
         finish("run_intent", started, result)
     }
 

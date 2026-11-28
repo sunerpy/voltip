@@ -41,7 +41,7 @@ Hold the smart home shortcut, say the command and release; with **Press to start
 The answer appears on the overlay in two lines:
 
 - The first line is the command as Voltip sent it, after your dictionary's corrections.
-- The second line is Home Assistant's answer, followed by what it acted on: **Done:** with the names it carried out and **Not done:** with those it could not, up to three names each, and “and N more” beyond that. When Home Assistant gives no answer of its own, the line says **Done**, **Home Assistant gave no answer** or **Home Assistant did not handle this**.
+- The second line is Home Assistant's answer, followed by what it acted on: **Done:** with the names it carried out and **Not done:** with those it could not, up to three names each, and “and N more” beyond that. When Home Assistant gives no answer of its own, the line says **Completed**, **Home Assistant gave no answer** or **Home Assistant did not handle this**.
 
 <ScreenFigure src="/screens/overlay-answer-en-light.webp" dark="/screens/overlay-answer-en-dark.webp" width="1376" height="178" alt="The overlay's answer card: Home, the command Turn on the living room light on the first line, and Turned on the living room light · Done: Living room, Ceiling light, Light strip on the second, with Close" />
 
@@ -49,7 +49,7 @@ Hold the pointer over the card to see all of it, every name included. The answer
 
 When Home Assistant asks something back, for example which temperature to set, the card says **Press the smart home shortcut again to answer**. Press it within 5 minutes and say your answer, and Home Assistant continues the same conversation. The microphone never opens by itself.
 
-Press <kbd>Esc</kbd> while you speak or while your words are being recognised to cancel; nothing is sent to Home Assistant. Once the command has gone to Home Assistant, it can no longer be cancelled, since a device may already be acting on it, and the answer shows as usual.
+Press <kbd>Esc</kbd> to cancel while you speak, while your words are being recognised, or while Voltip connects and signs in to Home Assistant (the overlay already shows **Sending to Home Assistant…** then); nothing is sent to Home Assistant. Once the command has gone to Home Assistant, it can no longer be cancelled, since a device may already be acting on it, and the answer shows as usual.
 
 ## What happens to a command
 
@@ -76,14 +76,14 @@ The overlay and **Test connection** say why a command or a test failed, followed
 | **Home Assistant did not answer in time** | Home Assistant or the network is slow, or the voice assistant took longer than 30 seconds. |
 | **The TLS connection failed: the certificate is not trusted or not for this address** | The certificate of an `https://` address; see [Which addresses work](#which-addresses-work). |
 | **This address is not Home Assistant** | The address and the port lead to Home Assistant itself, not to another page or service. |
-| **Home Assistant refused the token** | The token was deleted or pasted incompletely, or the user may not do this; create a new token. Voltip does not try a refused token again, since Home Assistant can block an address after repeated failed sign-ins. |
+| **Home Assistant refused the token** | The token was deleted or pasted incompletely, or the user may not do this; create a new token. Voltip signs in once per connection and does not retry right away, but until you replace or clear the refused token, every later smart home command, **Test connection** with the saved token, name sync and start of Voltip signs in with it again. With IP banning turned on in Home Assistant, repeated failed sign-ins can get this computer's address banned. |
 | **Home Assistant has no voice assistant pipeline with this ID** | The pipeline ID, or leave it empty. |
 | **Home Assistant's answer could not be read** | Home Assistant's version; the detail names what was unexpected. |
 
 ## Privacy
 
 - The recording goes to the recognition service in use, as for a dictation. The recognised text of the command goes only to your Home Assistant.
-- The token is stored only in the system keychain: not in the settings file, the logs or backups, and it is not synced to your phone. Revoke it in Home Assistant under **Profile → Security**, or remove it from Voltip with **Clear token**.
+- The token is stored only in the system keychain: not in the settings file, the logs or backups, and it is not synced to your phone. To revoke it, delete it in Home Assistant under **Profile → Security**; **Clear token** removes only the copy on this computer, and the token stays valid in Home Assistant.
 - The names read from Home Assistant stay in memory on this computer and are read again at every start. They are used only for recognition, as described above.
 - Voltip only shows Home Assistant's answers and does nothing else with them.
 - The log records the steps, how they ended and how long they took, never the command, the answer, the token, the address or the names.

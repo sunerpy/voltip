@@ -264,6 +264,31 @@ describe("Settings · 智能家居 (docs/dictation.md section 36)", () => {
     });
   });
 
+  it("regression: the token's help advises a user without administrator rights that can only log in from the local network", async () => {
+    // Code review 2026-11-29: docs/threat-model.md and docs/dictation.md §36.4 said the pane
+    // advises Home Assistant's 「只能从本地网络登录」; its help named the non-administrator user only.
+    renderApp({ path: "/settings/smart_home" });
+    const pane = await screen.findByTestId("smart-home-pane");
+    expect(within(pane).getByText(/非管理员用户/)).toHaveTextContent(
+      "在局域网中连接时，为这个用户打开「只能从本地网络登录」",
+    );
+  });
+
+  it("regression: in English the help names Home Assistant's setting and the pane calls the overlay the overlay", async () => {
+    // Code review 2026-11-29: the English pane said "the floating pill", a name no setting has
+    // (Settings › Appearance calls it the overlay), and its token help left out the local login.
+    renderApp({ path: "/settings/smart_home", systemLanguage: "en-US" });
+    const pane = await screen.findByTestId("smart-home-pane");
+    expect(within(pane).getByText(/without administrator rights/)).toHaveTextContent(
+      "when Voltip connects over your local network, also turn on “Can only log in from the local network” for that user",
+    );
+    expect(pane).toHaveTextContent("and the overlay shows the answer");
+    expect(within(pane).getByTestId("smart-home-notes")).toHaveTextContent(
+      "With the overlay off, Home Assistant's answers show only in the status line on the home page.",
+    );
+    expect(pane).not.toHaveTextContent(/floating pill/i);
+  });
+
   it("names what 测试连接 found and where the name sync stands, every case", () => {
     const { t } = zhT;
     expect(homeProbeText({ result: "ok", latency_ms: 40 }, t)).toEqual({

@@ -18,7 +18,7 @@
 
 use std::time::Duration;
 
-use voltip_core::home::{HomeAnswerKind, HomeAssistant, HomeConnection, HomeRequest, term_pack};
+use voltip_core::home::{HomeAnswerKind, HomeAssistant, HomeConnection, HomeRequest, HomeRun, term_pack};
 use voltip_home::HomeClient;
 
 /// The default command, a question.
@@ -51,7 +51,8 @@ async fn real_home_assistant_answers_the_probe_the_names_and_a_command() {
 
     let text = command.clone().unwrap_or_else(|| QUESTION.to_owned());
     let request = HomeRequest { text, conversation_id: None, pipeline };
-    let outcome = tokio::time::timeout(limit, client.run_intent(&connection, &request)).await.unwrap().unwrap_or_else(|e| panic!("run_intent: {e}"));
+    let run = tokio::time::timeout(limit, client.run_intent(&connection, &request, &|| true)).await.unwrap().unwrap_or_else(|e| panic!("run_intent: {e}"));
+    let HomeRun::Answered(outcome) = run else { panic!("run_intent: called off although nothing cancelled it") };
     println!(
         "command: {} with a sentence: {}, {} done, {} not, {} ms, conversation: {}",
         outcome.answer.kind.as_str(),

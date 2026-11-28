@@ -38,7 +38,16 @@ struct Node {
     transcriber: Arc<FakeTranscriber>,
     injector: Arc<FakeInjector>,
     refiner: Arc<FakeRefiner>,
+    /// The keychain the core was started with.
+    secrets: Arc<MemorySecretStore>,
     _dir: Option<tempfile::TempDir>,
+}
+
+impl Node {
+    /// The core's directory: a node started in a fresh one ([`start`], [`start_set_up`]).
+    fn dir(&self) -> &std::path::Path {
+        self._dir.as_ref().expect("a node in a fresh directory").path()
+    }
 }
 
 /// A home with a living room, a lamp called by an alias, and a sensor nobody named.
@@ -84,8 +93,8 @@ fn start_in(dir: &std::path::Path, home: Option<Arc<FakeHome>>, secrets: Arc<Mem
     let mut config = CoreConfig::new(dir.to_path_buf());
     config.default_device_name = "Home Test".into();
     config.home = home.map(|home| home as Arc<dyn HomeAssistant>);
-    let (handle, events) = AppCore::start_with(config, secrets, ports).unwrap();
-    Node { handle, events, audio, transcriber, injector, refiner, _dir: None }
+    let (handle, events) = AppCore::start_with(config, secrets.clone(), ports).unwrap();
+    Node { handle, events, audio, transcriber, injector, refiner, secrets, _dir: None }
 }
 
 /// [`start_in`] a fresh directory.
@@ -144,6 +153,17 @@ async fn wait_error(node: &mut Node) -> String {
 
 async fn wait_probe(node: &mut Node) -> HomeProbeOutcome {
     wait(node, |e| if let CoreEvent::HomeProbe(outcome) = e { Some(outcome.clone()) } else { None }).await
+}
+
+/// [`wait_probe`], with no `Settings` and no `Home` event on the way: a probe changes no setting
+/// and nothing of the home's status.
+async fn wait_probe_storing_nothing(node: &mut Node) -> HomeProbeOutcome {
+    wait(node, |e| match e {
+        CoreEvent::HomeProbe(outcome) => Some(outcome.clone()),
+        CoreEvent::Settings(_) | CoreEvent::Home(_) => panic!("a probe stored something: {e:?}"),
+        _ => None,
+    })
+    .await
 }
 
 async fn settings_event(node: &mut Node) -> Settings {
@@ -398,24 +418,44 @@ async fn a_name_sync_of_a_replaced_connection_is_dropped() {
 }
 
 /// docs/dictation.md §36: 测试连接 signs in with the form's values over the saved ones and stores
-/// none of them; what can be told before a request is answered at once, by a reason that names no
-/// host and carries no token; a refused token says so by kind.
+/// none of them — the next probe without them signs in with the saved connection, the keychain and
+/// the settings file still hold the saved values, and no probe changes a setting or the home's
+/// status; what can be told before a request is answered at once, by a reason that names no host
+/// and carries no token; a refused token says so by kind.
 #[tokio::test]
 async fn the_home_probe_uses_the_form_over_the_saved_values_and_stores_nothing() {
     let home = Arc::new(FakeHome::action_done("好"));
     let mut node = start_set_up(home.clone());
     ready(&mut node).await;
+    // The sync at start reports first; from here on no event may say that something changed.
+    wait_home(&mut node, |s| s.synced_at_ms.is_some()).await;
     let probe = |url: Option<&str>, token: Option<&str>, pipeline: Option<&str>| CoreCommand::HomeProbe {
         url: url.map(str::to_owned),
         token: token.map(str::to_owned),
         pipeline: pipeline.map(str::to_owned),
     };
     node.handle.send(probe(None, Some("  "), None)).await.unwrap();
-    let ok = wait_probe(&mut node).await;
+    let ok = wait_probe_storing_nothing(&mut node).await;
     assert!(matches!(&ok, HomeProbeOutcome::Ok { version: Some(v), .. } if v == FAKE_HOME_VERSION), "{ok:?}");
     node.handle.send(probe(Some("https://ha.example.com/"), Some("eyJ.typed"), Some("01hz"))).await.unwrap();
-    assert!(matches!(wait_probe(&mut node).await, HomeProbeOutcome::Ok { .. }));
+    assert!(matches!(wait_probe_storing_nothing(&mut node).await, HomeProbeOutcome::Ok { .. }));
     assert_eq!(home.probes(), vec![saved(), HomeConnection { url: "https://ha.example.com".into(), token: "eyJ.typed".into(), pipeline: Some("01hz".into()) }]);
+    // The form's values were for that probe only: the keychain and the settings file still hold
+    // the saved ones, and the next probe without them uses those.
+    let holds_the_saved_values = |node: &Node| {
+        let token = node.secrets.get(HOME_TOKEN_ENTRY).unwrap();
+        assert_eq!(token.as_deref().map(Vec::as_slice), Some(TOKEN.as_bytes()), "the keychain holds the saved token");
+        let home = SettingsStore::new(node.dir()).load().unwrap().home;
+        assert_eq!(
+            home,
+            HomeSettings { url: Some(HOME_URL.into()), pipeline: Some(PIPELINE.into()) },
+            "the settings file holds the saved address and pipeline"
+        );
+    };
+    holds_the_saved_values(&node);
+    node.handle.send(probe(None, None, None)).await.unwrap();
+    assert!(matches!(wait_probe_storing_nothing(&mut node).await, HomeProbeOutcome::Ok { .. }));
+    assert_eq!(home.probes().last(), Some(&saved()), "the saved connection, not the form's");
     for (cmd, reason) in [
         (probe(Some("http://ha.example.com"), None, None), HomeProbeFailure::PlainHttp),
         (probe(Some("ws://192.168.1.20:8123"), None, None), HomeProbeFailure::InvalidUrl),
@@ -423,9 +463,11 @@ async fn the_home_probe_uses_the_form_over_the_saved_values_and_stores_nothing()
         (probe(None, None, Some("Home Assistant")), HomeProbeFailure::InvalidPipeline),
     ] {
         node.handle.send(cmd).await.unwrap();
-        assert_eq!(wait_probe(&mut node).await, HomeProbeOutcome::refused(reason));
+        assert_eq!(wait_probe_storing_nothing(&mut node).await, HomeProbeOutcome::refused(reason));
     }
-    assert_eq!(home.probes().len(), 2, "nothing left for a form that cannot be used");
+    assert_eq!(home.probes().len(), 3, "nothing left for a form that cannot be used");
+    holds_the_saved_values(&node);
+    assert_none(&mut node, Duration::from_millis(400), "a probe stored something", |e| matches!(e, CoreEvent::Settings(_) | CoreEvent::Home(_))).await;
 
     // Nothing saved: no address, then no token; a shell without a client cannot probe at all.
     let mut bare = start(Some(home.clone()), Arc::new(MemorySecretStore::new()));
