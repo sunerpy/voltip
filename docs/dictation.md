@@ -3741,4 +3741,5 @@ AppImage 目录在 C locale 下运行应用，并对截图做 OCR（`code/check-
 - 本地模型收不到 HA 的名称（36.5）；名称多的家里，排在后面的名称放不进 200 个 / 1000 字符，会被跳过。
 - 局域网里的 `http` 是明文，同一网络里能抓包的设备看得到令牌和指令；`https` 只认公开 CA 签发的证书（`docs/threat-model.md`）。
 - 家居 take 不进历史：要查发过的指令，看 HA 自己的记录。
-- 未验证：`tests/real.rs` 还没有在真实的 HA 上运行；家居键的全局注册与按键只在无头的 mock runtime 上验证，没有在 Windows、macOS 和 X11 真机上按过。
+- 已验证（2026-11-29）：`crates/voltip-home/tests/real.rs` 在一台 HA 2026.11.3（HAOS 18.4）上通过，用的是一个只能从本地网络登录的非管理员用户的长期令牌：测试连接拿到版本与语言；名称同步读到 9 个区域、30 台设备、690 个实体，生成 86 个术语；「客厅温度是多少」得到 query_answer，耗时 163 ms，带回了对话 id。
+- 未验证：家居键的全局注册与按键只在无头的 mock runtime 上验证，没有在 Windows、macOS 和 X11 真机上按过。
