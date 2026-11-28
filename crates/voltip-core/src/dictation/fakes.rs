@@ -1829,6 +1829,243 @@ pub fn answered(kind: crate::home::HomeAnswerKind) -> crate::DictationPhase {
     }
 }
 
+/// The conversation a [`FakeHome`]'s answers belong to, unless [`FakeHome::with_conversation`].
+pub const FAKE_CONVERSATION_ID: &str = "fake-conversation";
+/// The version a [`FakeHome`]'s probe reports, unless [`FakeHome::with_probe`].
+pub const FAKE_HOME_VERSION: &str = "2026.11.3";
+
+/// What a [`FakeHome`] does with a command.
+#[derive(Clone)]
+enum HomeReply {
+    /// Answers it.
+    Answer(crate::home::HomeAnswer),
+    /// Fails the request.
+    Fail(crate::home::HomeError),
+    /// Never answers (a Home Assistant that hangs), the probe and the name sync neither: the call
+    /// stays pending until whoever awaits it gives up and drops it. No thread is held.
+    Never,
+}
+
+/// Home Assistant stand-in (docs/dictation.md §36): answers every command the same way — an
+/// answer of its kind, a failure, nothing — after [`FakeHome::slow`]'s delay (tokio time) and,
+/// when [`FakeHome::held`], once released; records every call with the connection it came with,
+/// and answers the probe and the name sync as set.
+pub struct FakeHome {
+    reply: HomeReply,
+    /// Every call waits this long first (tokio time).
+    delay: Duration,
+    /// The conversation every answer belongs to.
+    conversation: Option<String>,
+    probe: Result<crate::home::HomeInfo, crate::home::HomeError>,
+    /// What the name sync reads, replaceable while the fake is in use ([`FakeHome::set_names`]).
+    names: Mutex<Result<crate::home::HomeNames, crate::home::HomeError>>,
+    requests: Mutex<Vec<(crate::home::HomeConnection, crate::home::HomeRequest)>>,
+    probes: Mutex<Vec<crate::home::HomeConnection>>,
+    name_reads: Mutex<Vec<crate::home::HomeConnection>>,
+    /// Holds every command until released ([`FakeHome::held`]).
+    gate: Option<AsyncGate>,
+    /// Holds every name sync until released ([`FakeHome::holding_names`]).
+    names_gate: Option<AsyncGate>,
+}
+
+impl FakeHome {
+    /// Answers every command with `answer`.
+    pub fn answering(answer: crate::home::HomeAnswer) -> Self {
+        Self::with_reply(HomeReply::Answer(answer))
+    }
+
+    /// Answers every command as done (`action_done`), saying `speech`.
+    pub fn action_done(speech: &str) -> Self {
+        Self::answering(home_answer(crate::home::HomeAnswerKind::ActionDone, speech))
+    }
+
+    /// Answers every command as a question answered (`query_answer`), saying `speech`.
+    pub fn query_answer(speech: &str) -> Self {
+        Self::answering(home_answer(crate::home::HomeAnswerKind::QueryAnswer, speech))
+    }
+
+    /// Answers every command as not handled (`error` with Home Assistant's `code`), saying `speech`.
+    pub fn error_answer(code: &str, speech: &str) -> Self {
+        Self::answering(home_answer(crate::home::HomeAnswerKind::Error { code: code.to_owned() }, speech))
+    }
+
+    /// Fails every request with `error`; the probe and the name sync too.
+    pub fn failing(error: crate::home::HomeError) -> Self {
+        Self { probe: Err(error.clone()), names: Mutex::new(Err(error.clone())), ..Self::with_reply(HomeReply::Fail(error)) }
+    }
+
+    /// Never answers anything: a Home Assistant that hangs. Await it only under a deadline.
+    pub fn never() -> Self {
+        Self::with_reply(HomeReply::Never)
+    }
+
+    fn with_reply(reply: HomeReply) -> Self {
+        Self {
+            reply,
+            delay: Duration::ZERO,
+            conversation: Some(FAKE_CONVERSATION_ID.to_owned()),
+            probe: Ok(crate::home::HomeInfo { version: Some(FAKE_HOME_VERSION.to_owned()) }),
+            names: Mutex::new(Ok(crate::home::HomeNames::default())),
+            requests: Mutex::new(Vec::new()),
+            probes: Mutex::new(Vec::new()),
+            name_reads: Mutex::new(Vec::new()),
+            gate: None,
+            names_gate: None,
+        }
+    }
+
+    /// Every call answers after `delay` (tokio time, so tests can pause it).
+    pub fn slow(self, delay: Duration) -> Self {
+        Self { delay, ..self }
+    }
+
+    /// Every command waits until a permit is [`FakeHome::release`]d, for at most `HOLD_LIMIT`
+    /// (real time: under a paused clock the limit passes as soon as the runtime idles).
+    pub fn held(self) -> Self {
+        Self { gate: Some(AsyncGate::new()), ..self }
+    }
+
+    /// Let `n` held commands through (those waiting first, then the next ones).
+    pub fn release(&self, n: usize) {
+        if let Some(gate) = &self.gate {
+            gate.permits.add_permits(n);
+        }
+    }
+
+    /// Commands waiting at the gate now.
+    pub fn waiting(&self) -> usize {
+        self.gate.as_ref().map_or(0, |g| g.waiting.load(Ordering::SeqCst))
+    }
+
+    /// Every name sync waits until a permit is [`FakeHome::release_names`]d, for at most
+    /// `HOLD_LIMIT` (real time), with the names the registries held when it asked.
+    pub fn holding_names(self) -> Self {
+        Self { names_gate: Some(AsyncGate::new()), ..self }
+    }
+
+    /// Let `n` held name syncs through.
+    pub fn release_names(&self, n: usize) {
+        if let Some(gate) = &self.names_gate {
+            gate.permits.add_permits(n);
+        }
+    }
+
+    /// Name syncs waiting at their gate now.
+    pub fn names_waiting(&self) -> usize {
+        self.names_gate.as_ref().map_or(0, |g| g.waiting.load(Ordering::SeqCst))
+    }
+
+    /// Its answers belong to `conversation` (`None`: Home Assistant gave none).
+    pub fn with_conversation(self, conversation: Option<&str>) -> Self {
+        Self { conversation: conversation.map(str::to_owned), ..self }
+    }
+
+    /// The probe answers `probe`.
+    pub fn with_probe(self, probe: Result<crate::home::HomeInfo, crate::home::HomeError>) -> Self {
+        Self { probe, ..self }
+    }
+
+    /// The name sync reads `names`.
+    pub fn with_names(self, names: crate::home::HomeNames) -> Self {
+        Self { names: Mutex::new(Ok(names)), ..self }
+    }
+
+    /// The name sync fails with `error`.
+    pub fn names_failing(self, error: crate::home::HomeError) -> Self {
+        Self { names: Mutex::new(Err(error)), ..self }
+    }
+
+    /// From the next name sync on it reads `names` (or fails), as Home Assistant's registries change.
+    pub fn set_names(&self, names: Result<crate::home::HomeNames, crate::home::HomeError>) {
+        *self.names.lock() = names;
+    }
+
+    /// Every command it was sent, in order.
+    pub fn requests(&self) -> Vec<crate::home::HomeRequest> {
+        self.requests.lock().iter().map(|(_, request)| request.clone()).collect()
+    }
+
+    /// The connection every command came with, in order.
+    pub fn connections(&self) -> Vec<crate::home::HomeConnection> {
+        self.requests.lock().iter().map(|(connection, _)| connection.clone()).collect()
+    }
+
+    /// The connection of every probe, in order.
+    pub fn probes(&self) -> Vec<crate::home::HomeConnection> {
+        self.probes.lock().clone()
+    }
+
+    /// The connection of every name sync, in order.
+    pub fn name_reads(&self) -> Vec<crate::home::HomeConnection> {
+        self.name_reads.lock().clone()
+    }
+
+    /// The configured delay.
+    async fn delay(&self) {
+        if !self.delay.is_zero() {
+            tokio::time::sleep(self.delay).await;
+        }
+    }
+
+    /// The probe's and the name sync's wait: the delay, and no end for [`FakeHome::never`].
+    async fn read_wait(&self) {
+        self.delay().await;
+        if matches!(self.reply, HomeReply::Never) {
+            std::future::pending::<()>().await;
+        }
+    }
+}
+
+/// An answer of `kind` saying `speech`, with no targets.
+fn home_answer(kind: crate::home::HomeAnswerKind, speech: &str) -> crate::home::HomeAnswer {
+    crate::home::HomeAnswer { kind, speech: Some(speech.to_owned()), success: Vec::new(), failed: Vec::new(), continue_conversation: false }
+}
+
+impl std::fmt::Debug for FakeHome {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FakeHome").field("requests", &self.requests.lock().len()).finish_non_exhaustive()
+    }
+}
+
+#[async_trait]
+impl crate::home::HomeAssistant for FakeHome {
+    async fn probe(&self, connection: &crate::home::HomeConnection) -> Result<crate::home::HomeInfo, crate::home::HomeError> {
+        self.probes.lock().push(connection.clone());
+        self.read_wait().await;
+        self.probe.clone()
+    }
+
+    async fn run_intent(
+        &self,
+        connection: &crate::home::HomeConnection,
+        request: &crate::home::HomeRequest,
+    ) -> Result<crate::home::HomeOutcome, crate::home::HomeError> {
+        self.requests.lock().push((connection.clone(), request.clone()));
+        if let Some(gate) = &self.gate {
+            gate.pass().await;
+        }
+        self.delay().await;
+        match &self.reply {
+            HomeReply::Answer(answer) => {
+                Ok(crate::home::HomeOutcome { answer: answer.clone(), conversation_id: self.conversation.clone(), latency_ms: FAKE_LATENCY_MS })
+            }
+            HomeReply::Fail(error) => Err(error.clone()),
+            HomeReply::Never => std::future::pending().await,
+        }
+    }
+
+    async fn names(&self, connection: &crate::home::HomeConnection) -> Result<crate::home::HomeNames, crate::home::HomeError> {
+        self.name_reads.lock().push(connection.clone());
+        // What the registries hold when the sync asks, whenever its answer comes.
+        let names = self.names.lock().clone();
+        if let Some(gate) = &self.names_gate {
+            gate.pass().await;
+        }
+        self.read_wait().await;
+        names
+    }
+}
+
 /// Ports that complete the happy path with no network: speech audio, [`FAKE_TRANSCRIPT`], no
 /// refiner, a paste injector, no streaming recogniser.
 pub fn ports() -> DictationPorts {
@@ -2540,6 +2777,86 @@ mod tests {
         let streaming = library.iter().find(|m| m.id == FAKE_STREAMING_MODEL_ID).unwrap();
         assert!(streaming.is_streaming() && streaming.state.is_installed());
         assert!(library.iter().filter(|m| !m.is_streaming()).all(|m| m.capabilities == ["offline"] && !m.state.is_installed()));
+
+        // docs/dictation.md §36: Home Assistant's stand-in.
+        use crate::home::{HomeAnswerKind, HomeAssistant, HomeConnection, HomeError, HomeFailure, HomeInfo, HomeNames, HomeRequest};
+        let connection = HomeConnection { url: "http://192.168.1.20:8123".into(), token: "token".into(), pipeline: Some("01hx".into()) };
+        let request = |text: &str| HomeRequest { text: text.into(), conversation_id: None, pipeline: Some("01hx".into()) };
+        let done = FakeHome::action_done("已打开客厅灯");
+        let outcome = done.run_intent(&connection, &request("打开客厅灯")).await.unwrap();
+        assert_eq!((outcome.answer.kind, outcome.answer.speech.as_deref()), (HomeAnswerKind::ActionDone, Some("已打开客厅灯")));
+        assert!(outcome.answer.success.is_empty() && outcome.answer.failed.is_empty() && !outcome.answer.continue_conversation);
+        assert_eq!((outcome.conversation_id.as_deref(), outcome.latency_ms), (Some(FAKE_CONVERSATION_ID), FAKE_LATENCY_MS));
+        assert_eq!(done.requests(), vec![request("打开客厅灯")]);
+        assert_eq!(done.connections(), vec![connection.clone()]);
+        assert_eq!(done.probe(&connection).await.unwrap(), HomeInfo { version: Some(FAKE_HOME_VERSION.into()) });
+        assert_eq!(done.names(&connection).await.unwrap(), HomeNames::default());
+        assert_eq!((done.probes(), done.name_reads()), (vec![connection.clone()], vec![connection.clone()]));
+        assert!(format!("{done:?}").contains("requests: 1"));
+        let asked = FakeHome::query_answer("23 度").with_conversation(None);
+        let outcome = asked.run_intent(&connection, &request("客厅温度是多少")).await.unwrap();
+        assert_eq!((outcome.answer.kind, outcome.conversation_id), (HomeAnswerKind::QueryAnswer, None));
+        let refused = FakeHome::error_answer("no_valid_targets", "没有找到书房灯");
+        let outcome = refused.run_intent(&connection, &request("打开书房灯")).await.unwrap();
+        assert_eq!(outcome.answer.kind, HomeAnswerKind::Error { code: "no_valid_targets".into() });
+        let answer = home_answer(HomeAnswerKind::Unknown, "要打开吗？");
+        assert_eq!(FakeHome::answering(answer.clone()).run_intent(&connection, &request("x")).await.unwrap().answer, answer);
+        let names = HomeNames { areas: vec![crate::home::HomeArea { name: "客厅".into(), aliases: Vec::new() }], ..HomeNames::default() };
+        let named = FakeHome::action_done("好").with_names(names.clone()).with_probe(Ok(HomeInfo::default()));
+        assert_eq!(named.names(&connection).await.unwrap(), names);
+        assert_eq!(named.probe(&connection).await.unwrap(), HomeInfo::default());
+        let unnamed = FakeHome::action_done("好").names_failing(HomeError::new(HomeFailure::Protocol));
+        assert_eq!(unnamed.names(&connection).await.unwrap_err().failure, HomeFailure::Protocol);
+        unnamed.set_names(Ok(names.clone()));
+        assert_eq!(unnamed.names(&connection).await.unwrap(), names, "the registries changed");
+        let down = FakeHome::failing(HomeError::new(HomeFailure::Unreachable));
+        assert_eq!(down.run_intent(&connection, &request("x")).await.unwrap_err().failure, HomeFailure::Unreachable);
+        assert_eq!(down.probe(&connection).await.unwrap_err().failure, HomeFailure::Unreachable);
+        assert_eq!(down.names(&connection).await.unwrap_err().failure, HomeFailure::Unreachable);
+        assert_eq!(down.requests().len(), 1, "a failed request is recorded too");
+        // Slow, hanging and held: a hanging one answers nothing, ever; a held one waits for a permit.
+        let slow = FakeHome::action_done("好").slow(Duration::from_millis(20));
+        let started = std::time::Instant::now();
+        slow.run_intent(&connection, &request("x")).await.unwrap();
+        slow.probe(&connection).await.unwrap();
+        assert!(started.elapsed() >= Duration::from_millis(40), "each call waited out the delay");
+        let hung = FakeHome::never();
+        let quick = Duration::from_millis(30);
+        assert!(tokio::time::timeout(quick, hung.run_intent(&connection, &request("x"))).await.is_err());
+        assert!(tokio::time::timeout(quick, hung.probe(&connection)).await.is_err());
+        assert!(tokio::time::timeout(quick, hung.names(&connection)).await.is_err());
+        assert_eq!((hung.requests().len(), hung.probes().len(), hung.name_reads().len()), (1, 1, 1));
+        let held = Arc::new(FakeHome::action_done("好").held());
+        let call = {
+            let (held, connection) = (held.clone(), connection.clone());
+            tokio::spawn(async move { held.run_intent(&connection, &request("x")).await })
+        };
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while held.waiting() == 0 && std::time::Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+        assert_eq!((held.waiting(), held.requests().len()), (1, 1), "recorded, and held at the gate");
+        held.release(1);
+        assert!(call.await.unwrap().is_ok());
+        assert_eq!(held.waiting(), 0);
+        let free = FakeHome::action_done("好");
+        free.release(1);
+        free.release_names(1);
+        assert_eq!((free.waiting(), free.names_waiting()), (0, 0), "nothing to hold without a gate");
+        let holding = Arc::new(FakeHome::action_done("好").with_names(names.clone()).holding_names());
+        let sync = {
+            let (holding, connection) = (holding.clone(), connection.clone());
+            tokio::spawn(async move { holding.names(&connection).await })
+        };
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while holding.names_waiting() == 0 && std::time::Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+        assert_eq!(holding.names_waiting(), 1);
+        holding.set_names(Ok(HomeNames::default()));
+        holding.release_names(1);
+        assert_eq!(sync.await.unwrap().unwrap(), names, "the names of when it asked");
+        assert_eq!(holding.names_waiting(), 0);
     }
 
     /// The scripted streaming session: one word per 100 ms chunk, an endpoint after the fourth,

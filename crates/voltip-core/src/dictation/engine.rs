@@ -75,6 +75,7 @@ use super::{steps, wav};
 use crate::audio_cache::{KeptAudio, KeptStatus, NewRecording};
 use crate::engines::{ChineseScript, FallbackTarget, InjectMode, LivePlan, LiveSource, LiveSources, ResolvedEngines, SwitchedWindow};
 use crate::history::{EditRecord, HistoryEntry, Outcome};
+use crate::home::{HOME_CONVERSATION_KEEP, HOME_DEADLINE, HomeError, HomeFailure, HomeLink, HomeOutcome, HomeRequest};
 use crate::hotkey::Modifier;
 use crate::models::ModelManager;
 use crate::presets::{CustomPreset, PresetId, TakePreset, resolve};
@@ -329,6 +330,15 @@ pub enum Internal {
         /// Result.
         result: Result<PipelineOutcome, DictationError>,
     },
+    /// A home take's command came back from Home Assistant (docs/dictation.md §36), or the take
+    /// failed before or while it was sent.
+    HomeAnswered {
+        /// Session.
+        session: u64,
+        /// The command and Home Assistant's answer, or why there is none. Boxed: the answer would
+        /// make every notification this much larger.
+        result: Result<Box<HomeTakeOutcome>, DictationError>,
+    },
     /// A terminal state has been shown long enough.
     DwellOver {
         /// Session.
@@ -399,6 +409,8 @@ impl std::fmt::Debug for Internal {
             Self::AutoStop { session } => f.debug_struct("AutoStop").field("session", session).finish(),
             Self::Stage { session, stage } => f.debug_struct("Stage").field("session", session).field("stage", stage).finish(),
             Self::Finished { session, result } => f.debug_struct("Finished").field("session", session).field("result", result).finish(),
+            // The command and Home Assistant's words never reach the log: lengths and the kind only.
+            Self::HomeAnswered { session, result } => f.debug_struct("HomeAnswered").field("session", session).field("result", result).finish(),
             Self::DwellOver { session } => f.debug_struct("DwellOver").field("session", session).finish(),
         }
     }
@@ -448,6 +460,35 @@ pub struct PipelineOutcome {
     /// A voice edit's instruction and selection (docs/dictation.md §19); `None` for dictation.
     /// Boxed: two strings would make every `Internal` notification this much larger.
     pub edit: Option<Box<EditRecord>>,
+}
+
+/// What a home take's run produced once Home Assistant answered (docs/dictation.md §36). `Debug`
+/// shows the lengths and the kind of the answer, never the command or Home Assistant's words.
+#[derive(Clone, PartialEq, Eq)]
+pub struct HomeTakeOutcome {
+    /// ASR text.
+    pub raw_text: String,
+    /// The command as it went to Home Assistant (the dictionary's corrections applied).
+    pub text: String,
+    /// ASR latency.
+    pub asr_ms: u64,
+    /// The recognition request carried the glossary (docs/dictation.md §30.6): never with an
+    /// on-device model, whatever the home term pack holds.
+    pub glossary_sent: bool,
+    /// Home Assistant's answer and the conversation it belongs to.
+    pub outcome: HomeOutcome,
+}
+
+impl std::fmt::Debug for HomeTakeOutcome {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HomeTakeOutcome")
+            .field("raw_chars", &self.raw_text.chars().count())
+            .field("chars", &self.text.chars().count())
+            .field("asr_ms", &self.asr_ms)
+            .field("glossary_sent", &self.glossary_sent)
+            .field("outcome", &self.outcome)
+            .finish()
+    }
 }
 
 /// What the runtime has to do after a transition.
@@ -876,6 +917,9 @@ struct Take {
     scene: Option<Scene>,
     /// The voice edit's selection (docs/dictation.md §19); `None` for a dictation take.
     edit: Option<EditTake>,
+    /// A home take's Home Assistant, taken at `start` (docs/dictation.md §36): the command goes
+    /// there; `None` for the other takes.
+    home: Option<HomeLink>,
     /// Where this take's audio comes from instead of the microphone: a paired phone
     /// (docs/dictation.md §20, [`super::remote::RemoteFeed`]).
     source: Option<Arc<dyn AudioSource>>,
@@ -952,6 +996,7 @@ impl Take {
             app: None,
             scene: None,
             edit: None,
+            home: None,
             source: None,
             long_requested: false,
             long: None,
@@ -1061,7 +1106,20 @@ pub struct DictationEngine {
     /// Long takes that ended before their recording thread did, by their recording file: what
     /// becomes of their copy once it reports (docs/dictation.md §26.3).
     orphans: Vec<Orphan>,
+    /// The user's Home Assistant for the home takes that start from now on (docs/dictation.md
+    /// §36; set by the runtime); `None` refuses them.
+    home: Option<HomeLink>,
+    /// The home term pack (§36; set by the runtime after each name sync): in front of the
+    /// dictionary's terms in a home take's glossary.
+    home_terms: Arc<Vec<String>>,
+    /// The conversation Home Assistant's last answer belongs to, and when it came (the tokio
+    /// clock): a home take carries it on within [`HOME_CONVERSATION_KEEP`].
+    home_conversation: Option<(String, tokio::time::Instant)>,
 }
+
+/// The message of a home take refused for want of a Home Assistant (docs/dictation.md §36): no
+/// address or no token is saved, or the shell reaches none.
+pub const HOME_NEEDS_SETUP: &str = "没有设置 Home Assistant";
 
 /// A long take that ended while its recording thread still ran.
 struct Orphan {
@@ -1291,6 +1349,9 @@ impl DictationEngine {
             keep_audio: false,
             orphans: Vec::new(),
             key_held: false,
+            home: None,
+            home_terms: Arc::new(Vec::new()),
+            home_conversation: None,
         };
         engine.warm_streaming(engine.output_mode);
         engine.warm_transcriber();
@@ -1313,6 +1374,28 @@ impl DictationEngine {
     /// a run already going keeps the list it started with.
     pub fn set_presets(&mut self, presets: Arc<Vec<CustomPreset>>) {
         self.presets = presets;
+    }
+
+    /// The user's Home Assistant for the home takes that start from now on (docs/dictation.md
+    /// §36): the shell's port and the connection the settings and the keychain make, `None` while
+    /// either is missing (the takes are refused). Another address, token or pipeline starts a new
+    /// conversation; a take already going keeps the link it started with.
+    pub fn set_home(&mut self, link: Option<HomeLink>) {
+        let same = match (&self.home, &link) {
+            (Some(now), Some(next)) => now.connection == next.connection,
+            (None, None) => true,
+            _ => false,
+        };
+        if !same && self.home_conversation.take().is_some() {
+            tracing::debug!("the Home Assistant connection changed; the conversation starts afresh");
+        }
+        self.home = link;
+    }
+
+    /// The home term pack (docs/dictation.md §36) for the home takes that start from now on: in
+    /// front of the dictionary's terms in their glossary.
+    pub fn set_home_terms(&mut self, terms: Arc<Vec<String>>) {
+        self.home_terms = terms;
     }
 
     /// The clean-up the current configuration builds, if any: 试一试 on a preset runs through it
@@ -1420,13 +1503,13 @@ impl DictationEngine {
 
     /// The terminal states that are result cards (docs/dictation.md §28, D11): 没有写进去, 窗口已切换,
     /// 未获准远程交互, a failure that kept its text, a failure without text (but speech) whose
-    /// recording is kept, and a home take's answer that Home Assistant did not carry out (§36; one
-    /// that did dwells like a text).
+    /// recording is kept, and of a home take (§36) an answer that Home Assistant did not carry out
+    /// and a request that failed (an answer it carried out dwells like a text).
     fn is_card(&self, phase: &DictationPhase) -> bool {
         match phase {
             DictationPhase::Done { check, clipboard_code, .. } => *check == Some(InsertCheck::NotWritten) || carded(*clipboard_code),
             DictationPhase::Answered { answer, .. } => matches!(answer.kind, crate::home::HomeAnswerKind::Error { .. }),
-            DictationPhase::Failed { text: Some(_), .. } => true,
+            DictationPhase::Failed { text: Some(_), .. } | DictationPhase::Failed { code: FailureCode::Home, .. } => true,
             // No speech is no card (the table of §28), even with its recording kept.
             DictationPhase::Failed { text: None, code, .. } => *code != FailureCode::NoSpeech && self.status.recording.is_some(),
             DictationPhase::Idle | DictationPhase::Listening { .. } | DictationPhase::Processing { .. } | DictationPhase::Cancelled { .. } => false,
@@ -1603,6 +1686,18 @@ impl DictationEngine {
     /// first. The output mode does not apply: an edit take is always a whole take.
     pub fn start_edit(&mut self, held: Vec<Modifier>) -> Result<Vec<Effect>, DictationError> {
         self.begin(TakeKind::Edit, held, None, UsageOrigin::ThisDevice)
+    }
+
+    /// A home take (docs/dictation.md §36): like [`DictationEngine::start`] — the microphone opens
+    /// for the spoken command — for a command that goes to the user's Home Assistant
+    /// ([`DictationEngine::set_home`]). Without one the take fails at once with `home_unavailable`
+    /// and the microphone stays closed. The application in front is not asked and no scene
+    /// applies; the output mode does not apply either (always a whole take, with a voice edit's
+    /// cap). The command is recognised with the home term pack in front of the dictionary's terms
+    /// and corrected by the dictionary, never cleaned up, never typed, never recorded in the
+    /// history: Home Assistant's answer is the result ([`DictationPhase::Answered`]).
+    pub fn start_home(&mut self) -> Result<Vec<Effect>, DictationError> {
+        self.begin(TakeKind::Home, Vec::new(), None, UsageOrigin::ThisDevice)
     }
 
     /// Recognise a kept recording again (docs/dictation.md §26): a dictation take without a
@@ -1836,6 +1931,22 @@ impl DictationEngine {
             }
             self.take.edit = Some(EditTake { held, selection: SelectionState::Pending, app_known: self.probe.is_none(), copy_wanted: false });
         }
+        if kind == TakeKind::Home {
+            let Some(link) = self.home.clone() else {
+                tracing::warn!(session, "home take refused: no Home Assistant is set up");
+                if let Mic::Open(capture) = std::mem::replace(&mut *self.mic.lock(), Mic::Closed) {
+                    release(capture);
+                }
+                return Ok(self.fail(&DictationError::HomeUnavailable(HOME_NEEDS_SETUP.to_owned()), None));
+            };
+            self.take.home = Some(link);
+            // docs/dictation.md §36: the names of the user's home in front of the dictionary's terms,
+            // for the recogniser and the live preview alike. A recogniser that takes no glossary
+            // (an on-device model) is not sent one either way.
+            if !self.home_terms.is_empty() {
+                self.take.vocabulary = Arc::new(self.take.vocabulary.with_leading_terms(self.home_terms.as_slice()));
+            }
+        }
         // A previous session's capture still open (its stop never came back) is released now.
         if let Mic::Open(capture) = std::mem::replace(&mut *self.mic.lock(), Mic::Opening { then: None }) {
             release(capture);
@@ -1845,8 +1956,9 @@ impl DictationEngine {
         // With a probe the scene is known once it answered (`Internal::Context`, docs/dictation.md
         // §18.4). The device opens at once when no scene can change what the take records, and
         // otherwise once the probe answered; the live worker starts after the answer either way
-        // (§30.2).
-        match self.probe.clone() {
+        // (§30.2). A home take's command goes to Home Assistant whatever is in front (§36): it asks
+        // no probe, and no scene applies.
+        match self.probe.clone().filter(|_| kind != TakeKind::Home) {
             Some(probe) => {
                 let alongside = capture_independent_of_scene(&self.take.scenes, kind);
                 self.take.probe = Some(if alongside { ProbeWait::Alongside } else { ProbeWait::First });
@@ -1857,7 +1969,8 @@ impl DictationEngine {
             }
             None => {
                 // No probe (the phone): the scene the user picked, chosen before the capture opens
-                // like a matched one (user decision 2026-10-01).
+                // like a matched one (user decision 2026-10-01). A dictation's only: a home take
+                // opens the device at once, without a scene.
                 let pinned = self.pinned_scene.and_then(|id| self.take.scenes.iter().find(|s| s.id == id)).cloned();
                 if let (TakeKind::Dictation, Some(scene)) = (self.status.kind, pinned) {
                     tracing::info!(session, scene = %scene.id, "pinned scene");
@@ -2429,6 +2542,17 @@ impl DictationEngine {
                 match result {
                     Ok(outcome) => self.finish(outcome),
                     Err(e) => self.fail(&e, None),
+                }
+            }
+            Internal::HomeAnswered { session, result } => {
+                if session != self.status.session || !matches!(self.status.phase, DictationPhase::Processing { .. }) {
+                    tracing::debug!(session, "home answer for a finished session dropped");
+                    return Vec::new();
+                }
+                self.pipeline = None;
+                match result {
+                    Ok(outcome) => self.finish_home(*outcome),
+                    Err(e) => self.fail_home(&e),
                 }
             }
             Internal::DwellOver { session } => {
@@ -3199,6 +3323,33 @@ impl DictationEngine {
         effects
     }
 
+    /// A home take whose recording is here (docs/dictation.md §36): the command goes through
+    /// recognition, the script and the dictionary, then to `link`'s Home Assistant with the
+    /// conversation of its last answer while that may still be carried on ([`run_home`]). The take's
+    /// gate decides whether a cancel still keeps the command from going out.
+    fn run_home(&mut self, recording: Recording, link: HomeLink) -> Vec<Effect> {
+        let effects = self.stage(ProcessingStage::Transcribing);
+        let gate = InsertGate::new();
+        self.take.gate = Some(gate.clone());
+        let conversation_id = self.home_conversation.as_ref().filter(|(_, at)| at.elapsed() < HOME_CONVERSATION_KEEP).map(|(id, _)| id.clone());
+        let job = HomeJob {
+            session: self.status.session,
+            wav: recording.wav,
+            language: self.take_language(),
+            transcriber: self.take_transcriber(),
+            vocabulary: self.take.vocabulary.clone(),
+            script: self.take_script(),
+            origin: self.take.origin.clone(),
+            link,
+            conversation_id,
+            gate,
+            tx: self.internal.clone(),
+        };
+        self.abort_pipeline();
+        self.pipeline = Some(tokio::spawn(run_home(job)));
+        effects
+    }
+
     fn on_capture_started(&mut self, session: u64, result: Result<Box<dyn Capture>, DictationError>, at: tokio::time::Instant) -> Vec<Effect> {
         if session != self.status.session {
             // Opened for a session that is over: release it, nothing to report.
@@ -3358,6 +3509,11 @@ impl DictationEngine {
             // The instruction waits for the selection when the copy is still out (§19).
             self.take.recording = Some(recording);
             return self.try_run_edit();
+        }
+        // A home take's command goes to Home Assistant (§36): no recording is kept, nothing goes
+        // out to the application in front.
+        if let Some(link) = self.take.home.clone() {
+            return self.run_home(recording, link);
         }
         let mut effects = self.keep_recording(&recording);
         effects.extend(match self.take.mode {
@@ -3954,6 +4110,44 @@ impl DictationEngine {
     fn fail(&mut self, error: &DictationError, text: Option<String>) -> Vec<Effect> {
         let dwell = if text.is_some() { DWELL_WITH_TEXT } else { DWELL };
         self.terminal(DictationPhase::Failed { code: FailureCode::from(error), message: error.to_string(), text }, dwell)
+    }
+
+    /// Enter `Answered` with Home Assistant's answer (docs/dictation.md §36) and keep the
+    /// conversation it belongs to for the next home take — unless the settings name another
+    /// Home Assistant by now. Nothing is recorded, kept or typed: a home take writes no history
+    /// entry. An answer Home Assistant did not carry out is a result card (`is_card`); the others
+    /// dwell like a text.
+    fn finish_home(&mut self, outcome: HomeTakeOutcome) -> Vec<Effect> {
+        let HomeTakeOutcome { raw_text, text, asr_ms, glossary_sent, outcome: HomeOutcome { answer, conversation_id, latency_ms } } = outcome;
+        if matches!((&self.home, &self.take.home), (Some(now), Some(then)) if now.connection == then.connection) {
+            self.home_conversation = conversation_id.map(|id| (id, tokio::time::Instant::now()));
+        }
+        // docs/dictation.md §30.1: the timeline in one line of the log (no command, no answer).
+        let timing = self.take.timing.finish();
+        tracing::info!(
+            session = self.status.session,
+            kind = answer.kind.as_str(),
+            asr_ms,
+            glossary_sent,
+            latency_ms,
+            home_ms = ?timing.home_ms,
+            done_ms = timing.done_ms,
+            "home take answered"
+        );
+        let phase =
+            DictationPhase::Answered { text, raw_text, duration_ms: self.recording_ms, asr_ms, answer: Box::new(answer), timing: Some(Box::new(timing)) };
+        self.terminal(phase, DWELL_WITH_TEXT)
+    }
+
+    /// A home take that ended without an answer (docs/dictation.md §36): a request to Home
+    /// Assistant that failed is a result card (`is_card`) that dwells like a text; a failure before
+    /// it (the recognition, no speech) ends as any take's does.
+    fn fail_home(&mut self, error: &DictationError) -> Vec<Effect> {
+        if !matches!(error, DictationError::Home(_)) {
+            return self.fail(error, None);
+        }
+        tracing::warn!(session = self.status.session, error = %error, "the home take's request failed");
+        self.terminal(DictationPhase::Failed { code: FailureCode::from(error), message: error.to_string(), text: None }, DWELL_WITH_TEXT)
     }
 
     /// Enter a terminal phase and arm its dwell timer. A kept recording no entry was made from
@@ -4719,6 +4913,70 @@ async fn run_edit(job: EditJob) {
         edit: Some(Box::new(EditRecord { instruction, selection })),
     };
     finish(Ok(outcome)).await;
+}
+
+struct HomeJob {
+    session: u64,
+    /// The spoken command.
+    wav: Vec<u8>,
+    language: Option<String>,
+    transcriber: Arc<dyn Transcriber>,
+    /// The take's vocabulary: the home term pack in front of the dictionary's terms (§36).
+    vocabulary: Arc<Vocabulary>,
+    script: ChineseScript,
+    /// Where the take came from, for the usage record (docs/dictation.md §27).
+    origin: UsageOrigin,
+    /// Where the command goes.
+    link: HomeLink,
+    /// The conversation it carries on, if any.
+    conversation_id: Option<String>,
+    /// The take's gate: a cancel that came first keeps the command from going out.
+    gate: InsertGate,
+    tx: mpsc::Sender<Internal>,
+}
+
+/// The home take's pipeline (docs/dictation.md §36), off the core task: recognise the command
+/// (the glossary, the home term pack first, as the hint), bring it to the configured script (§17),
+/// correct it with the dictionary (§16) — then, once the gate lets it out, hand it to Home
+/// Assistant for at most [`HOME_DEADLINE`], whatever the port does inside. No clean-up, no
+/// replacement rules, nothing typed or copied. Every answer Home Assistant gives is the result.
+async fn run_home(job: HomeJob) {
+    let HomeJob { session, wav, language, transcriber, vocabulary, script, origin, link, conversation_id, gate, tx } = job;
+    let finish = |result: Result<Box<HomeTakeOutcome>, DictationError>| {
+        let tx = tx.clone();
+        async move {
+            let _ = tx.send(Internal::HomeAnswered { session, result }).await;
+        }
+    };
+    let call = AsrCall::take(Some(origin));
+    let recognised = match steps::recognize(transcriber.as_ref(), &wav, language.as_deref(), vocabulary.glossary(), script, &call).await {
+        Ok(recognised) => recognised,
+        Err(e) => return finish(Err(e)).await,
+    };
+    let command = steps::correct(&vocabulary, &recognised.text).text.trim().to_owned();
+    if command.is_empty() {
+        return finish(Err(DictationError::NoSpeech)).await;
+    }
+    let _ = tx.send(Internal::Stage { session, stage: ProcessingStage::Commanding }).await;
+    if !gate.begin_delivery() {
+        tracing::debug!(session, "the cancel came before the command went out");
+        return;
+    }
+    let request = HomeRequest { text: command.clone(), conversation_id, pipeline: link.connection.pipeline.clone() };
+    let answered = match tokio::time::timeout(HOME_DEADLINE, link.port.run_intent(&link.connection, &request)).await {
+        Ok(answered) => answered,
+        Err(_) => {
+            tracing::warn!(session, deadline_s = HOME_DEADLINE.as_secs(), "Home Assistant's client ran past the home take's deadline");
+            Err(HomeError::new(HomeFailure::Timeout))
+        }
+    };
+    gate.delivered();
+    let result = answered
+        .map(|outcome| {
+            Box::new(HomeTakeOutcome { raw_text: recognised.text, text: command, asr_ms: recognised.asr_ms, glossary_sent: recognised.glossary_sent, outcome })
+        })
+        .map_err(DictationError::Home);
+    finish(result).await;
 }
 
 #[cfg(test)]
@@ -8151,6 +8409,475 @@ mod tests {
         }
     }
 
+    // ---------------- home take (docs/dictation.md §36) ----------------
+
+    /// What the recogniser hears in the home tests; the dictionary corrects it to [`COMMAND`].
+    const HEARD: &str = "打开朱灯";
+    /// The command as it goes to Home Assistant.
+    const COMMAND: &str = "打开猪灯";
+
+    /// The user's Home Assistant in the home tests: a placeholder address on the local network.
+    fn home_connection() -> crate::home::HomeConnection {
+        crate::home::HomeConnection { url: "http://192.168.1.20:8123".into(), token: "eyJ.test-token".into(), pipeline: Some("01hx".into()) }
+    }
+
+    fn home_link(home: &Arc<crate::dictation::fakes::FakeHome>) -> HomeLink {
+        HomeLink { port: home.clone(), connection: home_connection() }
+    }
+
+    /// A rig on `engines` whose microphone plays `audio` and whose recogniser is `transcriber`,
+    /// with `home` as the user's Home Assistant and a refiner present: a home take that cleaned up
+    /// its command would show in the refiner's calls.
+    fn home_rig_with(engines: &ResolvedEngines, audio: FakeAudio, transcriber: FakeTranscriber, home: &Arc<crate::dictation::fakes::FakeHome>) -> Rig {
+        let audio = Arc::new(audio);
+        let transcriber = Arc::new(transcriber);
+        let refiner = Some(Arc::new(FakeRefiner::ok("润色")));
+        let injector = Arc::new(FakeInjector::paste());
+        let (levels_tx, levels) = broadcast::channel(64);
+        let (mut engine, rx) = DictationEngine::new(ports_with(audio.clone(), transcriber.clone(), refiner.clone(), injector.clone()), engines, levels_tx);
+        engine.set_home(Some(home_link(home)));
+        Rig { engine, rx, audio, transcriber, refiner, injector, levels }
+    }
+
+    /// [`home_rig_with`] on the default engines with clean-up switched on.
+    fn home_rig(transcriber: FakeTranscriber, home: &Arc<crate::dictation::fakes::FakeHome>) -> Rig {
+        home_rig_with(&resolved(true, None), FakeAudio::speech(), transcriber, home)
+    }
+
+    /// The dictionary corrects 朱灯 to 猪灯, a rule would turn 打开 into 开启 (it never runs on a
+    /// command), and the dictionary's own term is 猪灯.
+    fn home_vocabulary() -> (Vocabulary, crate::vocabulary::DictionaryEntry) {
+        let fix = dict_entry("猪灯", &["朱灯"]);
+        let rule = vocab_rule("打开", crate::vocabulary::RuleKind::Literal, "打开", "开启");
+        (Vocabulary::compile(std::slice::from_ref(&fix), std::slice::from_ref(&rule)), fix)
+    }
+
+    impl Rig {
+        /// The home key's press: `start_home`, then fold until the microphone is open.
+        async fn start_home_open(&mut self) -> Vec<Effect> {
+            let fx = self.engine.start_home().unwrap();
+            assert!(matches!(phase(&fx), DictationPhase::Listening { ready: false, .. }), "{fx:?}");
+            assert_eq!(self.engine.status().kind, TakeKind::Home);
+            let mut all = fx;
+            while !self.mic_open() {
+                all.extend(self.next().await);
+            }
+            all
+        }
+
+        /// One home take from the press to its terminal phase.
+        async fn home_take(&mut self) -> Vec<Effect> {
+            self.start_home_open().await;
+            self.engine.stop().unwrap();
+            self.run_to_terminal().await
+        }
+    }
+
+    /// docs/dictation.md §36 end to end on the fakes: the home key opens the microphone, the
+    /// command is recognised with the home term pack in front of the dictionary's terms, corrected by
+    /// the dictionary and handed to Home Assistant over the take's connection — no clean-up, no rule,
+    /// nothing typed or copied, no history entry, no kept recording, even with the audio cache on —
+    /// and Home Assistant's answer ends the take, timed, dwelling like a text.
+    #[tokio::test(start_paused = true)]
+    async fn a_home_take_hands_the_corrected_command_to_home_assistant_and_records_nothing() {
+        let home = Arc::new(crate::dictation::fakes::FakeHome::action_done("已打开猪灯").slow(Duration::from_millis(250)));
+        let mut r = home_rig(FakeTranscriber::ok(HEARD), &home);
+        let (vocabulary, fix) = home_vocabulary();
+        r.engine.set_vocabulary(Arc::new(vocabulary));
+        r.engine.set_home_terms(Arc::new(vec!["客厅".into(), "书房灯".into()]));
+        r.engine.set_keep_audio(true);
+        let fx = r.start_home_open().await;
+        assert!(statuses(&fx).iter().all(|p| matches!(p, DictationPhase::Listening { .. })), "{fx:?}");
+        let fx = r.engine.stop().unwrap();
+        assert!(matches!(phase(&fx), DictationPhase::Processing { stage: ProcessingStage::Transcribing, .. }), "{fx:?}");
+        let fx = r.run_to_terminal().await;
+        let stages: Vec<ProcessingStage> =
+            statuses(&fx).iter().filter_map(|p| if let DictationPhase::Processing { stage, .. } = p { Some(*stage) } else { None }).collect();
+        assert_eq!(stages, [ProcessingStage::Commanding], "{fx:?}");
+        match phase(&fx) {
+            DictationPhase::Answered { text, raw_text, duration_ms, asr_ms, answer, timing } => {
+                assert_eq!((text.as_str(), raw_text.as_str()), (COMMAND, HEARD), "the dictionary corrected it, the rule did not run");
+                assert_eq!((*duration_ms, *asr_ms), (1500, FAKE_LATENCY_MS));
+                assert_eq!((&answer.kind, answer.speech.as_deref()), (&crate::home::HomeAnswerKind::ActionDone, Some("已打开猪灯")));
+                let timing = timing.as_ref().expect("timed");
+                assert_eq!((timing.home_ms, timing.refine_ms, timing.insert_ms), (Some(250), None, 0), "{timing:?}");
+            }
+            other => panic!("{other:?}"),
+        }
+        assert!(fx.iter().all(|e| matches!(e, Effect::Status(_))), "no history entry, no kept recording: {fx:?}");
+        assert_eq!(r.engine.status().recording, None);
+        assert_eq!(r.engine.status().kind, TakeKind::Home);
+        assert_eq!(home.requests(), vec![HomeRequest { text: COMMAND.into(), conversation_id: None, pipeline: Some("01hx".into()) }]);
+        assert_eq!(home.connections(), vec![home_connection()]);
+        assert_eq!(
+            r.transcriber.glossaries(),
+            vec![vec!["客厅".to_owned(), "书房灯".to_owned(), fix.term.clone()]],
+            "the home terms first, the dictionary's after them"
+        );
+        assert_eq!(r.transcriber.usage_calls(), vec![AsrCall::take(Some(UsageOrigin::ThisDevice))], "billed as a take");
+        let refiner = r.refiner.as_ref().unwrap();
+        assert_eq!((refiner.calls(), refiner.edits().len()), (0, 0), "never cleaned up");
+        assert!(r.injector.injected().is_empty() && r.injector.clipboard_copies().is_empty(), "nothing typed, nothing copied");
+        wait_virtual(&mut r, DWELL_WITH_TEXT - Duration::from_millis(1)).await;
+        assert!(r.nothing_pending(), "an answer carried out dwells like a text");
+        tokio::time::advance(Duration::from_millis(1)).await;
+        assert_eq!(phase(&r.next().await), &DictationPhase::Idle);
+        // The next dictation is a dictation again, with the dictionary's glossary alone.
+        r.start_open().await;
+        assert_eq!(r.engine.status().kind, TakeKind::Dictation);
+        r.engine.stop().unwrap();
+        r.run_to_terminal().await;
+        assert_eq!(r.transcriber.glossaries()[1], vec![fix.term.clone()], "the home terms are a home take's only");
+        assert_eq!(home.requests().len(), 1, "a dictation goes nowhere near Home Assistant");
+    }
+
+    /// The command and Home Assistant's words never reach a log line: the notification and the
+    /// outcome show lengths and the kind of the answer.
+    #[test]
+    fn a_home_answer_reaches_the_log_by_length_and_kind() {
+        let answer = crate::home::HomeAnswer {
+            kind: crate::home::HomeAnswerKind::QueryAnswer,
+            speech: Some("客厅温度 23 度".into()),
+            success: Vec::new(),
+            failed: Vec::new(),
+            continue_conversation: false,
+        };
+        let outcome = HomeTakeOutcome {
+            raw_text: "客厅温度是多少".into(),
+            text: "客厅温度是多少".into(),
+            asr_ms: 40,
+            glossary_sent: true,
+            outcome: HomeOutcome { answer, conversation_id: Some("01j0".into()), latency_ms: 300 },
+        };
+        let shown = format!("{:?}", Internal::HomeAnswered { session: 4, result: Ok(Box::new(outcome)) });
+        assert!(!shown.contains("客厅") && !shown.contains("23") && !shown.contains("01j0"), "{shown}");
+        assert!(shown.contains("chars: 7") && shown.contains("\"query_answer\"") && shown.contains("glossary_sent: true"), "{shown}");
+    }
+
+    /// No Home Assistant set up: the home key fails at once (`home_unavailable`) without opening
+    /// the microphone or asking anything; a link removed again refuses the same way, and a home
+    /// take cannot start over a running take.
+    #[tokio::test(start_paused = true)]
+    async fn a_home_take_without_home_assistant_fails_at_once_and_never_opens_the_microphone() {
+        let mut r = rig(FakeAudio::speech(), FakeTranscriber::ok(HEARD), None, FakeInjector::paste(), false);
+        let refused = DictationPhase::Failed { code: FailureCode::HomeUnavailable, message: format!("home: {HOME_NEEDS_SETUP}"), text: None };
+        assert_eq!(phase(&r.engine.start_home().unwrap()), &refused);
+        assert_eq!((r.engine.status().kind, r.engine.status().session), (TakeKind::Home, 1));
+        r.settle().await;
+        assert!(r.nothing_pending());
+        assert_eq!((r.audio.starts(), r.transcriber.calls()), (0, 0));
+        assert!(r.engine.stop().unwrap().is_empty(), "the release after the refusal is silent");
+        tokio::time::advance(DWELL).await;
+        assert_eq!(phase(&r.next().await), &DictationPhase::Idle, "it dwells like a failure without text");
+        let home = Arc::new(crate::dictation::fakes::FakeHome::action_done("好"));
+        r.engine.set_home(Some(home_link(&home)));
+        r.engine.set_home(None);
+        assert_eq!(phase(&r.engine.start_home().unwrap()), &refused, "a link removed again refuses too");
+        assert_eq!(r.audio.starts(), 0);
+        // Busy guard: a home take cannot start over a running take, nor anything over it.
+        let mut r = home_rig(FakeTranscriber::ok(HEARD), &home);
+        r.start_open().await;
+        assert_eq!(r.engine.start_home().unwrap_err(), DictationError::Busy);
+        r.engine.cancel().unwrap();
+        r.drain().await;
+        r.start_home_open().await;
+        assert_eq!(r.engine.start().unwrap_err(), DictationError::Busy);
+        assert_eq!(r.engine.start_edit(Vec::new()).unwrap_err(), DictationError::Busy);
+        assert_eq!(r.engine.start_home().unwrap_err(), DictationError::Busy);
+        // An answer for a take that is over, or for one that is still listening, changes nothing.
+        let late = |session| Internal::HomeAnswered { session, result: Err(DictationError::Home(HomeError::new(HomeFailure::Unreachable))) };
+        let session = r.engine.status().session;
+        assert!(r.engine.on_internal(late(session - 1)).is_empty(), "an earlier take's");
+        assert!(r.engine.on_internal(late(session)).is_empty(), "this take is still listening");
+        assert!(matches!(r.engine.status().phase, DictationPhase::Listening { .. }));
+    }
+
+    /// docs/dictation.md §36: a home take asks no foreground probe and runs with no scene — not the
+    /// one the application in front would match, not the pinned one — and its device opens at
+    /// once.
+    #[tokio::test(start_paused = true)]
+    async fn a_home_take_asks_no_probe_and_runs_with_no_scene() {
+        let home = Arc::new(crate::dictation::fakes::FakeHome::action_done("好"));
+        let english = crate::scenes::SceneOverrides { language: Some("en".into()), refine_enabled: Some(true), ..Default::default() };
+        let scene = scene_with("英文", &["notepad"], &[], english);
+        let probe = notepad();
+        let mut r = rig_probed_with(probe.clone(), FakeTranscriber::ok(HEARD), None, None, &resolved(false, Some("zh")), FakeInjector::paste());
+        r.engine.set_home(Some(home_link(&home)));
+        r.engine.set_scenes(Arc::new(vec![scene.clone()]));
+        let fx = r.home_take().await;
+        assert!(matches!(phase(&fx), DictationPhase::Answered { .. }), "{fx:?}");
+        assert_eq!(probe.calls(), 0, "the application in front is not asked");
+        assert_eq!(r.engine.status().context, None);
+        assert_eq!(r.transcriber.languages(), vec![Some("zh".to_owned())], "the settings' language, not the scene's");
+        // Without a probe the pinned scene applies to a dictation only.
+        let mut r = home_rig_with(&resolved(false, Some("zh")), FakeAudio::speech(), FakeTranscriber::ok(HEARD), &home);
+        r.engine.set_scenes(Arc::new(vec![scene.clone()]));
+        r.engine.set_pinned_scene(Some(scene.id));
+        r.home_take().await;
+        assert_eq!(r.transcriber.languages(), vec![Some("zh".to_owned())], "no pinned scene for a home take");
+        assert!(r.refiner.as_ref().unwrap().inputs().is_empty(), "the scene's clean-up does not apply either");
+    }
+
+    /// docs/dictation.md §36 (14a): the home terms go where the dictionary's go — in front of them
+    /// in the glossary a recogniser that takes one is sent (`glossary_sent`); an on-device model
+    /// takes none, and its command is corrected by the dictionary as before.
+    #[tokio::test(start_paused = true)]
+    async fn the_home_terms_lead_the_glossary_of_a_recogniser_that_takes_one() {
+        let (vocabulary, fix) = home_vocabulary();
+        for (transcriber, sent) in [(FakeTranscriber::ok(HEARD), true), (FakeTranscriber::ok(HEARD).ignoring_glossary(), false)] {
+            let home = Arc::new(crate::dictation::fakes::FakeHome::action_done("好"));
+            let mut r = home_rig(transcriber, &home);
+            r.engine.set_vocabulary(Arc::new(vocabulary.clone()));
+            r.engine.set_home_terms(Arc::new(vec!["猪灯".into(), "客厅".into()]));
+            r.start_home_open().await;
+            r.engine.stop().unwrap();
+            let answered = loop {
+                let ev = tokio::time::timeout(Duration::from_secs(30), r.rx.recv()).await.unwrap().unwrap();
+                if let Internal::HomeAnswered { result: Ok(outcome), .. } = &ev {
+                    break (outcome.glossary_sent, outcome.text.clone());
+                }
+                r.engine.on_internal(ev);
+            };
+            assert_eq!(answered, (sent, COMMAND.to_owned()), "sent: {sent}");
+            assert_eq!(r.transcriber.glossaries(), vec![vec!["猪灯".to_owned(), "客厅".to_owned()]], "the dictionary's 猪灯 once, in front");
+            assert_eq!(home.requests()[0].text, COMMAND);
+            assert_eq!(fix.term, "猪灯");
+        }
+        // Without names synced, the glossary is the dictionary's.
+        let home = Arc::new(crate::dictation::fakes::FakeHome::action_done("好"));
+        let mut r = home_rig(FakeTranscriber::ok(HEARD), &home);
+        r.engine.set_vocabulary(Arc::new(vocabulary));
+        r.home_take().await;
+        assert_eq!(r.transcriber.glossaries(), vec![vec!["猪灯".to_owned()]]);
+    }
+
+    /// A home take is a whole take whatever the output mode, with a voice edit's cap, and the live
+    /// preview still shows the spoken command while listening; nothing is typed.
+    #[tokio::test(start_paused = true)]
+    async fn home_takes_ignore_the_output_mode_and_preview_the_command() {
+        let audio = Arc::new(FakeAudio::speech());
+        let transcriber = Arc::new(FakeTranscriber::ok(HEARD));
+        let injector = Arc::new(FakeInjector::paste());
+        let (levels_tx, levels) = broadcast::channel(64);
+        let streaming = Arc::new(FakeStreaming::script());
+        let ports = DictationPorts { streaming: Some(streaming.clone()), ..ports_with(audio.clone(), transcriber.clone(), None, injector.clone()) };
+        let (engine, rx) = DictationEngine::new(ports, &resolved_mode(OutputMode::LiveInject, true, false), levels_tx);
+        let mut r = Rig { engine, rx, audio, transcriber, refiner: None, injector, levels };
+        let home = Arc::new(crate::dictation::fakes::FakeHome::query_answer("客厅 23 度"));
+        r.engine.set_home(Some(home_link(&home)));
+        assert_eq!(r.engine.effective_output_mode().0, OutputMode::LiveInject, "a dictation would type as it is spoken");
+        r.start_home_open().await;
+        assert_eq!(r.engine.current_mode(), OutputMode::WholeTake);
+        assert_eq!(r.audio.max_durations(), vec![MAX_RECORDING], "a voice edit's cap");
+        preview_sentence(&mut r).await;
+        r.engine.stop().unwrap();
+        let fx = r.run_to_terminal().await;
+        assert!(matches!(phase(&fx), DictationPhase::Answered { answer, .. } if answer.kind == crate::home::HomeAnswerKind::QueryAnswer), "{fx:?}");
+        assert!(r.injector.injected().is_empty(), "nothing typed");
+        assert_eq!(home.requests().len(), 1);
+    }
+
+    /// docs/dictation.md §36 (9): a cancel before the command goes out ends the take and sends
+    /// nothing; once it went out the cancel is too late — the device may have acted — and Home
+    /// Assistant's answer shows as usual.
+    #[tokio::test(start_paused = true)]
+    async fn a_cancel_before_the_command_goes_out_sends_nothing_and_one_after_it_shows_the_answer() {
+        let home = Arc::new(crate::dictation::fakes::FakeHome::action_done("已打开猪灯"));
+        let mut r = home_rig(FakeTranscriber::slow(HEARD, Duration::from_secs(5)), &home);
+        r.start_home_open().await;
+        r.engine.stop().unwrap();
+        assert!(r.next().await.is_empty(), "the recording is here and goes to the recogniser");
+        wait_until(|| r.transcriber.calls() == 1).await;
+        assert_eq!(phase(&r.engine.cancel().unwrap()), &DictationPhase::CANCELLED, "still recognising");
+        tokio::time::advance(Duration::from_secs(10)).await;
+        r.settle().await;
+        let mut after = Vec::new();
+        while let Ok(ev) = r.rx.try_recv() {
+            after.extend(r.engine.on_internal(ev));
+        }
+        assert_eq!(statuses(&after), [&DictationPhase::Idle], "only the cancel's dwell ends: no answer, no failure");
+        assert!(home.requests().is_empty(), "nothing went out");
+
+        let home = Arc::new(crate::dictation::fakes::FakeHome::action_done("已打开猪灯").slow(Duration::from_secs(5)));
+        let mut r = home_rig(FakeTranscriber::ok(HEARD), &home);
+        r.start_home_open().await;
+        r.engine.stop().unwrap();
+        r.phases_until(|p| matches!(p, DictationPhase::Processing { stage: ProcessingStage::Commanding, .. })).await;
+        wait_until(|| home.requests().len() == 1).await;
+        assert!(r.engine.cancel().unwrap().is_empty(), "too late: the command is with Home Assistant");
+        let fx = r.run_to_terminal().await;
+        assert!(matches!(phase(&fx), DictationPhase::Answered { text, .. } if text == HEARD), "the answer shows: {fx:?}");
+        assert_eq!(home.requests().len(), 1);
+    }
+
+    /// The gate closed by a cancel keeps the command in: the job sends nothing and reports nothing
+    /// after the stage (the engine has moved on).
+    #[tokio::test(start_paused = true)]
+    async fn a_command_whose_cancel_came_first_never_goes_out() {
+        let home = Arc::new(crate::dictation::fakes::FakeHome::action_done("好"));
+        let (tx, mut rx) = mpsc::channel(8);
+        let gate = InsertGate::new();
+        assert_eq!(gate.cancel(), GateCancel::Cancelled);
+        let job = HomeJob {
+            session: 3,
+            wav: crate::dictation::fakes::speech_recording(1500).wav,
+            language: None,
+            transcriber: Arc::new(FakeTranscriber::ok(HEARD)),
+            vocabulary: Arc::new(Vocabulary::empty()),
+            script: ChineseScript::default(),
+            origin: UsageOrigin::ThisDevice,
+            link: home_link(&home),
+            conversation_id: None,
+            gate,
+            tx,
+        };
+        run_home(job).await;
+        assert!(matches!(rx.recv().await, Some(Internal::Stage { session: 3, stage: ProcessingStage::Commanding })));
+        assert!(rx.recv().await.is_none(), "no answer follows");
+        assert!(home.requests().is_empty(), "nothing went out");
+    }
+
+    /// A failed request is `home` by its kind, a failure before it ends as any take's does — the
+    /// recognition, no speech, a blank command — and none of them types, copies or records
+    /// anything; Home Assistant's own 「没听懂」 is an answer, not a failure.
+    #[tokio::test(start_paused = true)]
+    async fn home_failures_end_the_take_by_kind_and_type_nothing() {
+        use crate::dictation::fakes::FakeHome;
+        let failed = |error: HomeError| {
+            let message = DictationError::Home(error).to_string();
+            DictationPhase::Failed { code: FailureCode::Home, message, text: None }
+        };
+        let cases: Vec<(FakeAudio, FakeTranscriber, FakeHome, DictationPhase, usize)> = vec![
+            (
+                FakeAudio::speech(),
+                FakeTranscriber::ok(HEARD),
+                FakeHome::failing(HomeError::new(HomeFailure::Unreachable)),
+                DictationPhase::Failed { code: FailureCode::Home, message: "home: 连不上 Home Assistant".into(), text: None },
+                1,
+            ),
+            (
+                FakeAudio::speech(),
+                FakeTranscriber::ok(HEARD),
+                FakeHome::failing(HomeError::new(HomeFailure::Auth).with_detail("auth_invalid")),
+                DictationPhase::Failed { code: FailureCode::Home, message: "home: Home Assistant 拒绝了令牌：auth_invalid".into(), text: None },
+                1,
+            ),
+            (
+                FakeAudio::speech(),
+                FakeTranscriber::ok(HEARD),
+                FakeHome::failing(HomeError::new(HomeFailure::Timeout)),
+                failed(HomeError::new(HomeFailure::Timeout)),
+                1,
+            ),
+            (
+                FakeAudio::speech(),
+                FakeTranscriber::err("503 service unavailable"),
+                FakeHome::action_done("好"),
+                DictationPhase::Failed { code: FailureCode::Asr, message: "asr: 503 service unavailable".into(), text: None },
+                0,
+            ),
+            (
+                FakeAudio::silence(),
+                FakeTranscriber::ok(HEARD),
+                FakeHome::action_done("好"),
+                DictationPhase::Failed { code: FailureCode::NoSpeech, message: "没有听到声音".into(), text: None },
+                0,
+            ),
+            (
+                FakeAudio::speech(),
+                FakeTranscriber::ok("  \n"),
+                FakeHome::action_done("好"),
+                DictationPhase::Failed { code: FailureCode::NoSpeech, message: "没有听到声音".into(), text: None },
+                0,
+            ),
+        ];
+        for (audio, transcriber, home, expected, sent) in cases {
+            let home = Arc::new(home);
+            let mut r = home_rig_with(&resolved(true, None), audio, transcriber, &home);
+            let fx = r.home_take().await;
+            assert_eq!(phase(&fx), &expected);
+            assert_eq!(home.requests().len(), sent, "{expected:?}");
+            assert!(record(&fx).is_none(), "{expected:?}: nothing recorded");
+            assert!(r.injector.injected().is_empty() && r.injector.clipboard_copies().is_empty(), "{expected:?}");
+        }
+        let home = Arc::new(FakeHome::error_answer("no_intent_match", "抱歉，我不明白"));
+        let mut r = home_rig(FakeTranscriber::ok(HEARD), &home);
+        let fx = r.home_take().await;
+        match phase(&fx) {
+            DictationPhase::Answered { answer, .. } => {
+                assert_eq!(answer.kind, crate::home::HomeAnswerKind::Error { code: "no_intent_match".into() });
+                assert_eq!(answer.speech.as_deref(), Some("抱歉，我不明白"));
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// docs/dictation.md §36 (10b): whatever Home Assistant's client does, the engine gives up on the
+    /// command after [`HOME_DEADLINE`]: a timeout, the same failure as the client's own.
+    #[tokio::test(start_paused = true)]
+    async fn a_home_take_gives_up_on_home_assistant_after_its_deadline() {
+        let home = Arc::new(crate::dictation::fakes::FakeHome::never());
+        let mut r = home_rig(FakeTranscriber::ok(HEARD), &home);
+        r.start_home_open().await;
+        r.engine.stop().unwrap();
+        r.phases_until(|p| matches!(p, DictationPhase::Processing { stage: ProcessingStage::Commanding, .. })).await;
+        wait_until(|| home.requests().len() == 1).await;
+        tokio::time::advance(HOME_DEADLINE - Duration::from_millis(1)).await;
+        r.settle().await;
+        assert!(r.nothing_pending(), "not before the deadline");
+        tokio::time::advance(Duration::from_millis(1)).await;
+        let fx = r.next().await;
+        assert_eq!(phase(&fx), &DictationPhase::Failed { code: FailureCode::Home, message: "home: Home Assistant 没有及时回应".into(), text: None });
+    }
+
+    /// docs/dictation.md §36 (8): the conversation of Home Assistant's last answer goes with the
+    /// next home take for five minutes, and no longer; an answer without one ends it, and another
+    /// connection starts afresh — even when it changed while the command was out. The same
+    /// connection handed in again keeps it.
+    #[tokio::test(start_paused = true)]
+    async fn the_conversation_is_carried_on_for_five_minutes_and_starts_afresh_on_another_connection() {
+        use crate::dictation::fakes::{FAKE_CONVERSATION_ID, FakeHome};
+        let carried = |home: &FakeHome| home.requests().iter().map(|r| r.conversation_id.clone()).collect::<Vec<_>>();
+        let home = Arc::new(FakeHome::query_answer("要打开哪个灯？"));
+        let mut r = home_rig(FakeTranscriber::ok(HEARD), &home);
+        let ongoing = Some(FAKE_CONVERSATION_ID.to_owned());
+        r.home_take().await;
+        tokio::time::advance(HOME_CONVERSATION_KEEP - Duration::from_secs(10)).await;
+        r.home_take().await;
+        assert_eq!(carried(&home), [None, ongoing.clone()], "within five minutes");
+        tokio::time::advance(HOME_CONVERSATION_KEEP + Duration::from_secs(1)).await;
+        r.home_take().await;
+        assert_eq!(carried(&home)[2], None, "five minutes after the last answer");
+        r.engine.set_home(Some(home_link(&home)));
+        r.home_take().await;
+        assert_eq!(carried(&home)[3], ongoing, "the same connection keeps the conversation");
+        let other = crate::home::HomeConnection { token: "eyJ.another-token".into(), ..home_connection() };
+        r.engine.set_home(Some(HomeLink { port: home.clone(), connection: other.clone() }));
+        r.home_take().await;
+        assert_eq!(carried(&home)[4], None, "another token, another conversation");
+        assert_eq!(home.connections()[4], other);
+
+        // An answer that belongs to no conversation ends it.
+        let quiet = Arc::new(FakeHome::action_done("好").with_conversation(None));
+        let mut r = home_rig(FakeTranscriber::ok(HEARD), &quiet);
+        r.engine.home_conversation = Some(("01j0".into(), tokio::time::Instant::now()));
+        r.home_take().await;
+        r.home_take().await;
+        assert_eq!(carried(&quiet), [Some("01j0".to_owned()), None]);
+
+        // The connection changed while the command was out: its answer starts nothing on the new one.
+        let slow = Arc::new(FakeHome::query_answer("要打开哪个灯？").slow(Duration::from_secs(2)));
+        let mut r = home_rig(FakeTranscriber::ok(HEARD), &slow);
+        r.start_home_open().await;
+        r.engine.stop().unwrap();
+        r.phases_until(|p| matches!(p, DictationPhase::Processing { stage: ProcessingStage::Commanding, .. })).await;
+        r.engine.set_home(Some(HomeLink { port: slow.clone(), connection: other.clone() }));
+        assert!(matches!(phase(&r.run_to_terminal().await), DictationPhase::Answered { .. }));
+        r.home_take().await;
+        assert_eq!(carried(&slow), [None, None]);
+        assert_eq!(slow.connections(), [home_connection(), other], "a take keeps the link it started with");
+    }
+
     // ---------------- scenes and context (docs/dictation.md §18) ----------------
 
     fn scene_with(name: &str, apps: &[&str], keywords: &[&str], overrides: crate::scenes::SceneOverrides) -> Scene {
@@ -10594,10 +11321,23 @@ mod tests {
         FailedWithText,
         /// A failure without text whose recording is kept.
         FailedKept,
+        /// A home take's answer that Home Assistant did not carry out (docs/dictation.md §36).
+        HomeRefused,
+        /// A home take whose request to Home Assistant failed (§36).
+        HomeFailed,
     }
 
     impl Card {
-        const ALL: [Self; 6] = [Self::NotWritten, Self::WindowChanged, Self::RemoteDenied, Self::RemoteUnavailable, Self::FailedWithText, Self::FailedKept];
+        const ALL: [Self; 8] = [
+            Self::NotWritten,
+            Self::WindowChanged,
+            Self::RemoteDenied,
+            Self::RemoteUnavailable,
+            Self::FailedWithText,
+            Self::FailedKept,
+            Self::HomeRefused,
+            Self::HomeFailed,
+        ];
 
         /// How long the card stays when it does not stay: its dwell from before §28.
         fn dwell(self) -> Duration {
@@ -10613,6 +11353,8 @@ mod tests {
                 (Self::RemoteUnavailable, DictationPhase::Done { via: Via::Clipboard, clipboard_code: Some(ClipboardCode::RemoteUnavailable), .. }) => true,
                 (Self::FailedWithText, DictationPhase::Failed { text: Some(_), .. }) => true,
                 (Self::FailedKept, DictationPhase::Failed { text: None, .. }) => status.recording.is_some(),
+                (Self::HomeRefused, DictationPhase::Answered { answer, .. }) => matches!(answer.kind, crate::home::HomeAnswerKind::Error { .. }),
+                (Self::HomeFailed, DictationPhase::Failed { code: FailureCode::Home, text: None, .. }) => true,
                 _ => false,
             }
         }
@@ -10626,8 +11368,10 @@ mod tests {
     /// A rig whose take ended in `card`, with the shell's cards (`result_cards`) as `cards` says and
     /// 识别结果卡片常驻 (`result_cards_stay`) as `stay` says.
     async fn card_rig(card: Card, cards: bool, stay: bool) -> Rig {
+        use crate::dictation::fakes::FakeHome;
         let engines = engines_with(|s| s.result_cards_stay = stay);
         let probe = notepad();
+        let home = |answer: FakeHome| home_rig_with(&engines, FakeAudio::speech(), FakeTranscriber::ok(HEARD), &Arc::new(answer));
         let mut r = match card {
             Card::NotWritten => {
                 rig_with(&engines, FakeTranscriber::ok(FAKE_TRANSCRIPT), FakeInjector::paste().with_focus_reader(Arc::new(FakeFocusReader::unchanged("前文"))))
@@ -10643,15 +11387,21 @@ mod tests {
             ),
             Card::FailedWithText => rig_with(&engines, FakeTranscriber::ok(FAKE_TRANSCRIPT), FakeInjector::err("denied")),
             Card::FailedKept => rig_with(&engines, FakeTranscriber::err("401 unauthorized"), FakeInjector::paste()),
+            Card::HomeRefused => home(FakeHome::error_answer("no_valid_targets", "没有找到书房灯")),
+            Card::HomeFailed => home(FakeHome::failing(HomeError::new(HomeFailure::Unreachable))),
         };
         r.engine.set_result_cards(cards);
         r.engine.set_keep_audio(card == Card::FailedKept);
-        r.start_probed().await;
-        if card == Card::WindowChanged {
-            probe.set_window(Some(8));
-        }
-        r.engine.stop().unwrap();
-        let fx = r.run_to_terminal().await;
+        let fx = if matches!(card, Card::HomeRefused | Card::HomeFailed) {
+            r.home_take().await
+        } else {
+            r.start_probed().await;
+            if card == Card::WindowChanged {
+                probe.set_window(Some(8));
+            }
+            r.engine.stop().unwrap();
+            r.run_to_terminal().await
+        };
         assert!(card.is(status_of(&fx)), "{card:?}: {fx:?}");
         r
     }

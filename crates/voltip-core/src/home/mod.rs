@@ -1,7 +1,9 @@
 //! The home take's link to the user's own Home Assistant (docs/dictation.md §36): the port the
 //! desktop shell implements over Home Assistant's WebSocket API ([`HomeAssistant`]), the connection
-//! it is handed with every call, what Home Assistant answered, the names its registries hold and the
-//! term pack made of them ([`term_pack`]), the address rule ([`check_home_url`]) and the deadlines.
+//! it is handed with every call and the link the engine keeps ([`HomeLink`]), what Home Assistant
+//! answered, the names its registries hold and the term pack made of them ([`term_pack`]), what
+//! the settings' 测试连接 found ([`HomeProbeOutcome`]), the rules for the address, the pipeline and
+//! the token ([`check_home_url`], [`check_home_pipeline`], [`check_home_token`]) and the deadlines.
 //!
 //! The core never opens a connection itself. No `Debug` line and no error here carries the token —
 //! the key to the whole house — or the host (AGENTS.md: no host in a log line), and none carries the
@@ -10,6 +12,7 @@
 
 mod names;
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -35,8 +38,20 @@ pub const HOME_INTENT_DEADLINE: Duration = Duration::from_secs(30);
 /// longer than the port's own deadlines together, which end first and say which step it was.
 pub const HOME_DEADLINE: Duration = Duration::from_secs(45);
 /// How long the settings' 测试连接 waits for the probe's answer, as the providers' does
-/// (`PROBE_WAIT_MS` in `packages/ui`): longer than the probe's own deadlines together.
+/// (`PROBE_WAIT_MS` in `packages/ui`): longer than the probe's own deadlines together. The core
+/// gives up on the probe after as long.
 pub const HOME_PROBE_WAIT: Duration = Duration::from_secs(20);
+/// How long the conversation of Home Assistant's last answer is carried on: a home take that sends
+/// its command within this long of the answer sends the answer's `conversation_id` with it, so a
+/// question Home Assistant asked can be answered with the next press of the home key. On the
+/// core's (tokio) clock, in memory only.
+pub const HOME_CONVERSATION_KEEP: Duration = Duration::from_secs(5 * 60);
+/// The longest pipeline id the settings keep ([`check_home_pipeline`]): an Assist pipeline's id is
+/// a 26-character ULID.
+pub const MAX_HOME_PIPELINE_CHARS: usize = 64;
+/// The longest token the keychain keeps ([`check_home_token`]): a long-lived access token is a JWT
+/// of about 180 characters.
+pub const MAX_HOME_TOKEN_BYTES: usize = 4096;
 
 // The inner deadlines end first, so a timeout names its step.
 const _: () = assert!(HOME_CONNECT_DEADLINE.as_millis() + HOME_AUTH_DEADLINE.as_millis() + HOME_INTENT_DEADLINE.as_millis() < HOME_DEADLINE.as_millis());
@@ -292,6 +307,121 @@ pub trait HomeAssistant: Send + Sync + std::fmt::Debug {
     async fn names(&self, connection: &HomeConnection) -> Result<HomeNames, HomeError>;
 }
 
+/// The user's Home Assistant as a home take reaches it (docs/dictation.md §36): the shell's port
+/// and the connection the settings and the keychain make. The runtime hands the engine a new one
+/// whenever the address, the pipeline or the token change, and none while one of the address and
+/// the token is missing or the shell has no port. `Debug` shows neither the address nor the token.
+#[derive(Clone)]
+pub struct HomeLink {
+    /// The shell's client.
+    pub port: Arc<dyn HomeAssistant>,
+    /// Where Home Assistant is and how to sign in to it.
+    pub connection: HomeConnection,
+}
+
+impl std::fmt::Debug for HomeLink {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HomeLink").field("connection", &self.connection).finish_non_exhaustive()
+    }
+}
+
+/// Why the settings' 测试连接 did not reach Home Assistant ([`HomeProbeOutcome::Failed`]): what was
+/// wrong before any request went out, or how the request failed (the kinds of [`HomeFailure`]).
+/// Names no host and carries no token.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HomeProbeFailure {
+    /// This shell reaches no Home Assistant (it has no port: the phone).
+    Unsupported,
+    /// No address was entered or saved.
+    UrlMissing,
+    /// The address cannot be Home Assistant's ([`check_home_url`]).
+    InvalidUrl,
+    /// Plain `http` to a host off the local network ([`HomeUrlError::PlainHttp`]).
+    PlainHttp,
+    /// The pipeline id is not one ([`check_home_pipeline`]).
+    InvalidPipeline,
+    /// No token was entered or saved.
+    TokenMissing,
+    /// The token entered is not one ([`check_home_token`]).
+    InvalidToken,
+    /// [`HomeFailure::Unreachable`].
+    Unreachable,
+    /// [`HomeFailure::Timeout`], or no answer within [`HOME_PROBE_WAIT`].
+    Timeout,
+    /// [`HomeFailure::Tls`].
+    Tls,
+    /// [`HomeFailure::NotHomeAssistant`].
+    NotHomeAssistant,
+    /// [`HomeFailure::Auth`].
+    Auth,
+    /// [`HomeFailure::PipelineNotFound`].
+    PipelineNotFound,
+    /// [`HomeFailure::Protocol`].
+    Protocol,
+}
+
+impl From<HomeFailure> for HomeProbeFailure {
+    fn from(failure: HomeFailure) -> Self {
+        match failure {
+            HomeFailure::Unreachable => Self::Unreachable,
+            HomeFailure::Timeout => Self::Timeout,
+            HomeFailure::Tls => Self::Tls,
+            HomeFailure::NotHomeAssistant => Self::NotHomeAssistant,
+            HomeFailure::Auth => Self::Auth,
+            HomeFailure::PipelineNotFound => Self::PipelineNotFound,
+            HomeFailure::Protocol => Self::Protocol,
+        }
+    }
+}
+
+impl From<HomeUrlError> for HomeProbeFailure {
+    fn from(error: HomeUrlError) -> Self {
+        match error {
+            HomeUrlError::PlainHttp => Self::PlainHttp,
+            HomeUrlError::Invalid | HomeUrlError::Scheme | HomeUrlError::NoHost | HomeUrlError::Credentials | HomeUrlError::Query | HomeUrlError::Fragment => {
+                Self::InvalidUrl
+            }
+        }
+    }
+}
+
+/// What the settings' 测试连接 found (`CoreEvent::HomeProbe`; not cached: the pane that asked shows
+/// it).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "result", rename_all = "snake_case")]
+pub enum HomeProbeOutcome {
+    /// Home Assistant answered and took the token.
+    Ok {
+        /// Its version, when it said ([`HomeInfo::version`]).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        version: Option<String>,
+        /// From the request to the answer, the connection included, in milliseconds.
+        latency_ms: u64,
+    },
+    /// It did not.
+    Failed {
+        /// Why.
+        reason: HomeProbeFailure,
+        /// What the client saw ([`HomeError::detail`]), when it has more to say than the reason.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        detail: Option<String>,
+    },
+}
+
+impl HomeProbeOutcome {
+    /// A probe refused for `reason`, before or without a request.
+    pub const fn refused(reason: HomeProbeFailure) -> Self {
+        Self::Failed { reason, detail: None }
+    }
+}
+
+impl From<HomeError> for HomeProbeOutcome {
+    fn from(error: HomeError) -> Self {
+        Self::Failed { reason: error.failure.into(), detail: error.detail }
+    }
+}
+
 /// Why an address cannot be Home Assistant's ([`check_home_url`]); the reason in a sentence.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum HomeUrlError {
@@ -345,6 +475,45 @@ pub fn check_home_url(url: &str) -> Result<url::Url, HomeUrlError> {
         return Err(HomeUrlError::PlainHttp);
     }
     Ok(parsed)
+}
+
+/// Why a pipeline id cannot be one ([`check_home_pipeline`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("管线 ID 无效：最多 {MAX_HOME_PIPELINE_CHARS} 个字符，不含空格")]
+pub struct HomePipelineError;
+
+/// `pipeline` as the settings keep it (docs/dictation.md §36): trimmed, `None` when blank (Home
+/// Assistant's preferred pipeline). An id has at most [`MAX_HOME_PIPELINE_CHARS`] characters and no
+/// white space or control character inside: a pipeline's name in its place is refused here instead
+/// of failing every take.
+pub fn check_home_pipeline(pipeline: &str) -> Result<Option<String>, HomePipelineError> {
+    let pipeline = pipeline.trim();
+    if pipeline.is_empty() {
+        return Ok(None);
+    }
+    if pipeline.chars().count() > MAX_HOME_PIPELINE_CHARS || pipeline.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return Err(HomePipelineError);
+    }
+    Ok(Some(pipeline.to_owned()))
+}
+
+/// Why a token cannot be one ([`check_home_token`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("令牌无效：请粘贴 Home Assistant 中创建的长期访问令牌")]
+pub struct HomeTokenError;
+
+/// `token` as the keychain keeps it (docs/dictation.md §36): trimmed (a paste may carry a line
+/// break), at most [`MAX_HOME_TOKEN_BYTES`], with no white space or control character inside.
+/// `None` when blank: no token.
+pub fn check_home_token(token: &str) -> Result<Option<String>, HomeTokenError> {
+    let token = token.trim();
+    if token.is_empty() {
+        return Ok(None);
+    }
+    if token.len() > MAX_HOME_TOKEN_BYTES || token.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return Err(HomeTokenError);
+    }
+    Ok(Some(token.to_owned()))
 }
 
 #[cfg(test)]
@@ -513,5 +682,86 @@ mod tests {
         .map(|deadline| deadline.as_secs());
         assert_eq!(secs, [5, 5, 5, 10, 30, 30, 45, 20]);
         assert_eq!(HomeInfo::default().version, None);
+    }
+
+    /// The conversation of an answer is carried on for five minutes.
+    #[test]
+    fn a_conversation_is_carried_on_for_five_minutes() {
+        assert_eq!(HOME_CONVERSATION_KEEP, Duration::from_secs(300));
+    }
+
+    /// A link's `Debug` line is its connection's: no address, no token.
+    #[test]
+    fn a_link_shows_neither_the_address_nor_the_token() {
+        let connection = HomeConnection { url: "http://192.168.1.20:8123".into(), token: "eyJ.secret".into(), pipeline: None };
+        let link = HomeLink { port: Arc::new(crate::dictation::fakes::FakeHome::action_done("好")), connection };
+        let shown = format!("{link:?}");
+        assert_eq!(shown, "HomeLink { connection: HomeConnection { token: true, pipeline: false, .. }, .. }");
+    }
+
+    /// A pipeline id is trimmed, blank is none, and a name or an over-long id is refused; a token
+    /// is trimmed, blank is none, and one with white space inside or past the limit is refused.
+    #[test]
+    fn pipelines_and_tokens_are_checked_as_they_are_saved() {
+        assert_eq!(check_home_pipeline("  01hx3k9  "), Ok(Some("01hx3k9".into())));
+        assert_eq!(check_home_pipeline(" \n "), Ok(None));
+        assert_eq!(check_home_pipeline(&"p".repeat(MAX_HOME_PIPELINE_CHARS)), Ok(Some("p".repeat(MAX_HOME_PIPELINE_CHARS))));
+        for bad in ["Home Assistant".to_owned(), "01hx\t3k".to_owned(), "01hx\u{7}".to_owned(), "p".repeat(MAX_HOME_PIPELINE_CHARS + 1)] {
+            assert_eq!(check_home_pipeline(&bad), Err(HomePipelineError), "{bad:?}");
+        }
+        assert_eq!(HomePipelineError.to_string(), "管线 ID 无效：最多 64 个字符，不含空格");
+        assert_eq!(check_home_token(" eyJhbGciOiJIUzI1NiJ9.e30.sig\n"), Ok(Some("eyJhbGciOiJIUzI1NiJ9.e30.sig".into())));
+        assert_eq!(check_home_token("   "), Ok(None));
+        assert_eq!(check_home_token(&"t".repeat(MAX_HOME_TOKEN_BYTES)).map(|t| t.map(|t| t.len())), Ok(Some(MAX_HOME_TOKEN_BYTES)));
+        for bad in ["eyJ abc".to_owned(), "eyJ\u{0}".to_owned(), "t".repeat(MAX_HOME_TOKEN_BYTES + 1)] {
+            assert_eq!(check_home_token(&bad), Err(HomeTokenError), "{bad:?}");
+        }
+        assert!(!HomeTokenError.to_string().is_empty());
+    }
+
+    /// The probe's answer on the wire, tagged by `result`: the version and the time, or the reason
+    /// in snake case with what the client saw; every request failure keeps its kind, and an address
+    /// that cannot be used says whether it was plain http off the local network.
+    #[test]
+    fn a_probe_answers_by_kind_with_what_the_client_saw() {
+        let ok = HomeProbeOutcome::Ok { version: Some("2026.11.3".into()), latency_ms: 120 };
+        let json = serde_json::to_string(&ok).unwrap();
+        assert_eq!(json, r#"{"result":"ok","version":"2026.11.3","latency_ms":120}"#);
+        assert_eq!(serde_json::from_str::<HomeProbeOutcome>(&json).unwrap(), ok);
+        let bare = HomeProbeOutcome::Ok { version: None, latency_ms: 5 };
+        assert_eq!(serde_json::to_string(&bare).unwrap(), r#"{"result":"ok","latency_ms":5}"#);
+        let refused: HomeProbeOutcome = HomeError::new(HomeFailure::Auth).with_detail("auth_invalid").into();
+        let json = serde_json::to_string(&refused).unwrap();
+        assert_eq!(json, r#"{"result":"failed","reason":"auth","detail":"auth_invalid"}"#);
+        assert_eq!(serde_json::from_str::<HomeProbeOutcome>(&json).unwrap(), refused);
+        assert_eq!(
+            serde_json::to_string(&HomeProbeOutcome::refused(HomeProbeFailure::TokenMissing)).unwrap(),
+            r#"{"result":"failed","reason":"token_missing"}"#
+        );
+        let kinds: Vec<HomeProbeFailure> = HomeFailure::ALL.into_iter().map(HomeProbeFailure::from).collect();
+        let wire: Vec<String> = kinds.iter().map(|kind| serde_json::to_string(kind).unwrap()).collect();
+        let failures: Vec<String> = HomeFailure::ALL.iter().map(|failure| serde_json::to_string(failure).unwrap()).collect();
+        assert_eq!(wire, failures, "a request failure reads as its own kind");
+        for (error, reason) in [
+            (HomeUrlError::PlainHttp, HomeProbeFailure::PlainHttp),
+            (HomeUrlError::Invalid, HomeProbeFailure::InvalidUrl),
+            (HomeUrlError::Scheme, HomeProbeFailure::InvalidUrl),
+            (HomeUrlError::NoHost, HomeProbeFailure::InvalidUrl),
+            (HomeUrlError::Credentials, HomeProbeFailure::InvalidUrl),
+            (HomeUrlError::Query, HomeProbeFailure::InvalidUrl),
+            (HomeUrlError::Fragment, HomeProbeFailure::InvalidUrl),
+        ] {
+            assert_eq!(HomeProbeFailure::from(error), reason, "{error:?}");
+        }
+        for (reason, wire) in [
+            (HomeProbeFailure::Unsupported, "unsupported"),
+            (HomeProbeFailure::UrlMissing, "url_missing"),
+            (HomeProbeFailure::InvalidUrl, "invalid_url"),
+            (HomeProbeFailure::PlainHttp, "plain_http"),
+            (HomeProbeFailure::InvalidPipeline, "invalid_pipeline"),
+            (HomeProbeFailure::InvalidToken, "invalid_token"),
+        ] {
+            assert_eq!(serde_json::to_string(&reason).unwrap(), format!("\"{wire}\""));
+        }
     }
 }

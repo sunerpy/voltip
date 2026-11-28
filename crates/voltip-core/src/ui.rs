@@ -23,8 +23,8 @@ pub enum UiEvent {
     State(Box<UiState>),
     /// Identity changed.
     Identity(DeviceIdentityPublic),
-    /// Settings changed.
-    Settings(Settings),
+    /// Settings changed. Boxed: the settings are by far the largest event.
+    Settings(Box<Settings>),
     /// Relay status.
     Relay(RelayStatus),
     /// Pairing screen.
@@ -178,6 +178,10 @@ pub enum UiEvent {
     /// The proxy's password was saved or removed, or the system's proxy was read again
     /// (docs/dictation.md §24).
     Network(NetworkStatus),
+    /// The Home Assistant token was saved or removed, or a name sync ended (docs/dictation.md §36).
+    Home(HomeStatus),
+    /// The answer to one `home_probe` (not cached: the pane that asked shows it).
+    HomeProbe(crate::home::HomeProbeOutcome),
     /// The built-in clean-up service's notice came or went (docs/dictation.md §3.6).
     RefineNotice {
         /// The notice; `None` once it is gone.
@@ -417,6 +421,23 @@ pub struct NetworkStatus {
     pub system_proxy: Option<String>,
 }
 
+/// `UiState.home` (docs/dictation.md §36): what the settings (`Settings.home`) cannot show by
+/// themselves — whether the token is saved, and the names the last sync read.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct HomeStatus {
+    /// A token is in the keychain (the token itself never leaves it).
+    pub token_saved: bool,
+    /// The names in the home term pack the last sync that worked made.
+    pub names_count: u32,
+    /// When that sync ended, Unix milliseconds; `None` before the first.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub synced_at_ms: Option<u64>,
+    /// Why the last sync failed, by kind; `None` when it worked or none ran.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<crate::home::HomeFailure>,
+}
+
 /// The machine as the local engines see it (docs/dictation.md §10.6). Shell-owned: empty until the
 /// desktop shell reports, always empty on the phone.
 #[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
@@ -463,6 +484,12 @@ pub struct HotkeyStatus {
     /// Why the 从选中文字学习 chord is not registered (conflict, pure Wayland, another chord's).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub learn_error: Option<String>,
+    /// The home chord actually registered (docs/dictation.md §36), if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub home_registered: Option<String>,
+    /// Why the home chord is not registered (conflict, pure Wayland, another chord's).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub home_error: Option<String>,
     /// What the hotkey can do in the session the shell runs in (all `false` until it reports).
     #[serde(default)]
     pub capabilities: HotkeyCapabilities,
@@ -503,6 +530,10 @@ pub struct HotkeyCapabilities {
     pub toggle_command: String,
     /// The same for voice edit (`… --edit-toggle`).
     pub edit_toggle_command: String,
+    /// The same for the home key (`… --home-toggle`, docs/dictation.md §36); empty from a shell
+    /// that did not say.
+    #[serde(default)]
+    pub home_toggle_command: String,
     /// The lone keys the shell can watch here (docs/dictation.md §13.1); empty where no input hook
     /// exists (a pure Wayland session, the phone).
     #[serde(default)]
@@ -615,6 +646,9 @@ pub struct UiState {
     /// The proxy's password and the system's proxy (docs/dictation.md §24).
     #[serde(default)]
     pub network: NetworkStatus,
+    /// The Home Assistant token and the name sync (docs/dictation.md §36).
+    #[serde(default)]
+    pub home: HomeStatus,
     /// The local MCP service the app hosts (docs/dictation.md §25); `available` is false where the
     /// shell cannot host it (the phone).
     #[serde(default)]
@@ -681,6 +715,7 @@ impl Default for UiState {
             phone_outbox_too_large: Vec::new(),
             serve: ServeStatus::default(),
             network: NetworkStatus::default(),
+            home: HomeStatus::default(),
             mcp: crate::mcp::McpStatus::default(),
             refine_notice: None,
             usage: crate::usage::UsageView::default(),
@@ -721,7 +756,7 @@ impl UiState {
             }
             CoreEvent::Settings(s) => {
                 self.settings = s.clone();
-                UiEvent::Settings(s)
+                UiEvent::Settings(Box::new(s))
             }
             CoreEvent::Mirrors(mirrors) => {
                 self.mirrors = mirrors.clone();
@@ -831,6 +866,11 @@ impl UiState {
                 self.network = status.clone();
                 UiEvent::Network(status)
             }
+            CoreEvent::Home(status) => {
+                self.home = status.clone();
+                UiEvent::Home(status)
+            }
+            CoreEvent::HomeProbe(outcome) => UiEvent::HomeProbe(outcome),
             CoreEvent::Mcp(status) => {
                 self.mcp = status.clone();
                 UiEvent::Mcp(status)
@@ -1161,5 +1201,45 @@ mod tests {
         // A state serialized before the updater existed parses with `Idle`.
         let legacy = r#"{"identity":null,"settings":{"schema":1,"theme":"light","follow_system_theme":false,"relay_enabled":true},"secret_backend":"","relay":{"state":"disconnected","attempts":0},"pairing":{"state":{"state":"idle"},"local_confirmed":false,"peer_confirmed":false},"devices":[]}"#;
         assert_eq!(serde_json::from_str::<UiState>(legacy).unwrap().update, UpdateStatus::Idle);
+    }
+
+    /// docs/dictation.md §36: the token's presence and the name sync fold into `UiState.home`, the
+    /// probe's answer passes through uncached; a state and a hotkey status serialized before the
+    /// home take parse with nothing set up, and the home chord's fields stay off the wire while
+    /// unset.
+    #[test]
+    fn the_home_status_folds_and_the_probe_passes_through() {
+        let mut st = UiState::default();
+        assert_eq!(st.home, HomeStatus::default());
+        let synced = HomeStatus { token_saved: true, names_count: 42, synced_at_ms: Some(1_764_000_000_000), error: None };
+        let ev = st.apply(CoreEvent::Home(synced.clone()));
+        assert_eq!(st.home, synced);
+        let json = serde_json::to_string(&ev).unwrap();
+        assert_eq!(json, r#"{"type":"home","token_saved":true,"names_count":42,"synced_at_ms":1764000000000}"#);
+        assert_eq!(serde_json::from_str::<UiEvent>(&json).unwrap(), ev);
+        let failed = HomeStatus { error: Some(crate::home::HomeFailure::Auth), ..synced.clone() };
+        assert!(serde_json::to_string(&failed).unwrap().ends_with(r#""error":"auth"}"#));
+        let before = st.clone();
+        let probe = crate::home::HomeProbeOutcome::refused(crate::home::HomeProbeFailure::PlainHttp);
+        let ev = st.apply(CoreEvent::HomeProbe(probe.clone()));
+        assert_eq!(ev, UiEvent::HomeProbe(probe));
+        assert_eq!(st, before, "the probe's answer is not cached");
+        let json = serde_json::to_string(&ev).unwrap();
+        assert_eq!(json, r#"{"type":"home_probe","result":"failed","reason":"plain_http"}"#);
+        assert_eq!(serde_json::from_str::<UiEvent>(&json).unwrap(), ev);
+        let ok = UiEvent::HomeProbe(crate::home::HomeProbeOutcome::Ok { version: Some("2026.11.3".into()), latency_ms: 80 });
+        let json = serde_json::to_string(&ok).unwrap();
+        assert_eq!(json, r#"{"type":"home_probe","result":"ok","version":"2026.11.3","latency_ms":80}"#);
+        assert_eq!(serde_json::from_str::<UiEvent>(&json).unwrap(), ok);
+        let legacy = r#"{"identity":null,"settings":{"schema":1,"theme":"light","follow_system_theme":false,"relay_enabled":true},"secret_backend":"","relay":{"state":"disconnected","attempts":0},"pairing":{"state":{"state":"idle"},"local_confirmed":false,"peer_confirmed":false},"devices":[]}"#;
+        assert_eq!(serde_json::from_str::<UiState>(legacy).unwrap().home, HomeStatus::default());
+        let hotkey: HotkeyStatus = serde_json::from_str(
+            r#"{"pressed":false,"backend":"x","capabilities":{"global":true,"everywhere":true,"hold":true,"toggle_command":"t","edit_toggle_command":"e"}}"#,
+        )
+        .unwrap();
+        assert_eq!((hotkey.home_registered, hotkey.home_error, hotkey.capabilities.home_toggle_command.as_str()), (None, None, ""));
+        let shown = HotkeyStatus { home_registered: Some("Ctrl+Alt+H".into()), ..HotkeyStatus::default() };
+        let json = serde_json::to_string(&shown).unwrap();
+        assert!(json.contains(r#""home_registered":"Ctrl+Alt+H""#) && !json.contains("home_error"), "{json}");
     }
 }

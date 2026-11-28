@@ -20,6 +20,7 @@ use voltip_core::connectivity::{ConnectivityReport, ConnectivityStatus, PeerChec
 use voltip_core::dictation::{ClipboardCode, FailureCode, InsertCheck, ProcessingStage, Via};
 use voltip_core::history::process::ProcessState;
 use voltip_core::history::{CorrectedText, CorrectionVia, ImportedFile, ProcessedText};
+use voltip_core::home::HomeFailure;
 use voltip_core::import::{ImportFailure, ImportJob, ImportState, ImportsView};
 use voltip_core::mcp::{HistoryRange, McpAction, McpActivity, McpClient, McpRead, McpSettings, McpStatus, McpWrite};
 use voltip_core::models_location::{ModelsLocationView, ModelsMove, ModelsMoveOutcome};
@@ -29,7 +30,8 @@ use voltip_core::phone::{PhoneTextSource, SentText, SentTextFailure, SentTextSta
 use voltip_core::presets::{BuiltinPreset, CustomPreset, PresetDraft, PresetId, PresetRef, PresetTryOutcome};
 use voltip_core::trial::{TrialFailure, TrialResult, TrialView};
 use voltip_core::ui::{
-    GpuDevice, HardwareStatus, HotkeyCapabilities, HotkeyStatus, NetworkStatus, RefineNotice, ServePhase, ServeStatus, UiEvent, UiState, UpdateStatus,
+    GpuDevice, HardwareStatus, HomeStatus, HotkeyCapabilities, HotkeyStatus, NetworkStatus, RefineNotice, ServePhase, ServeStatus, UiEvent, UiState,
+    UpdateStatus,
 };
 use voltip_core::vocabulary::{BatchUndoOutcome, SuggestionPick};
 use voltip_core::{
@@ -183,6 +185,7 @@ fn capabilities(global: bool, everywhere: bool) -> HotkeyCapabilities {
         hold: global,
         toggle_command: "voltip-desktop --toggle".into(),
         edit_toggle_command: "voltip-desktop --edit-toggle".into(),
+        home_toggle_command: "voltip-desktop --home-toggle".into(),
         // A registering session watches lone keys too (docs/dictation.md §13.1); pure Wayland none.
         solo_keys: if global {
             vec![
@@ -1339,6 +1342,9 @@ fn full_state() -> UiState {
             copy_last_error: None,
             learn_registered: Some("Ctrl+Alt+L".into()),
             learn_error: None,
+            // docs/dictation.md §36: the home key.
+            home_registered: Some("Ctrl+Alt+H".into()),
+            home_error: None,
             capabilities: capabilities(true, true),
             solo_registered: Some(SoloKey::RightCtrl),
             solo_error: None,
@@ -1407,6 +1413,9 @@ fn full_state() -> UiState {
         serve: ServeStatus { available: true, phase: ServePhase::Running, address: Some("http://127.0.0.1:47840/v1".into()), error: None },
         // docs/dictation.md §24: the proxy's password saved, and the system's proxy.
         network: NetworkStatus { proxy_password: true, system_proxy: Some("http://127.0.0.1:7890".into()) },
+        // docs/dictation.md §36: the token saved, the names of the last sync that worked, and why
+        // the one after it failed.
+        home: HomeStatus { token_saved: true, names_count: 42, synced_at_ms: Some(AT_MS), error: Some(HomeFailure::Unreachable) },
         // docs/dictation.md §25: the MCP service running, with its clients and activity.
         mcp: mcp_status(),
         // docs/dictation.md §3.6: the built-in clean-up service turned a take down.
@@ -1508,6 +1517,8 @@ fn event_tag(event: &UiEvent) -> &'static str {
         UiEvent::Connectivity(_) => "connectivity",
         UiEvent::Serve(_) => "serve",
         UiEvent::Network(_) => "network",
+        UiEvent::Home(_) => "home",
+        UiEvent::HomeProbe(_) => "home_probe",
         UiEvent::Mcp(_) => "mcp",
         UiEvent::PasteResult { .. } => "paste_result",
         UiEvent::Mirrors { .. } => "mirrors",
@@ -1680,7 +1691,7 @@ fn all_events() -> Vec<UiEvent> {
         // A build without the built-in service: nothing reported, nothing recorded.
         UiEvent::Usage(voltip_core::usage::UsageView::default()),
         UiEvent::Identity(desktop_identity()),
-        UiEvent::Settings(settings()),
+        UiEvent::Settings(Box::new(settings())),
         UiEvent::Relay(RelayStatus {
             endpoint: Some(RELAY_URL.into()),
             source: RelaySource::User,
@@ -1726,6 +1737,8 @@ fn all_events() -> Vec<UiEvent> {
             copy_last_error: None,
             learn_registered: None,
             learn_error: None,
+            home_registered: None,
+            home_error: None,
             capabilities: capabilities(true, true),
             solo_registered: Some(SoloKey::MouseBack),
             solo_error: None,
@@ -1745,6 +1758,8 @@ fn all_events() -> Vec<UiEvent> {
             copy_last_error: Some("Ctrl+Shift+V 注册失败：already registered".into()),
             learn_registered: None,
             learn_error: Some("Ctrl+Alt+L 与另一个快捷键相同，未生效".into()),
+            home_registered: None,
+            home_error: None,
             capabilities: capabilities(true, false),
             solo_registered: Some(SoloKey::RightAlt),
             solo_error: None,
@@ -1765,6 +1780,8 @@ fn all_events() -> Vec<UiEvent> {
             copy_last_error: None,
             learn_registered: None,
             learn_error: None,
+            home_registered: None,
+            home_error: None,
             capabilities: capabilities(false, false),
             solo_registered: None,
             solo_error: Some("右 Ctrl 无法单独触发：纯 Wayland 会话不允许应用监听全局按键".into()),
@@ -2362,7 +2379,7 @@ fn all_events() -> Vec<UiEvent> {
         UiEvent::LearnNotice { notice: None },
         // Voice edit (docs/dictation.md §19): the edit hotkey switched off, and an edit take in every
         // phase the pill discriminates on, with the four refusals.
-        UiEvent::Settings(Settings { edit_hotkey: None, ..settings() }),
+        UiEvent::Settings(Box::new(Settings { edit_hotkey: None, ..settings() })),
         UiEvent::Dictation(DictationStatus {
             phase: DictationPhase::Listening {
                 started_at: AT_MS + 180,

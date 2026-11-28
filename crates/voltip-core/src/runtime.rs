@@ -48,6 +48,8 @@ mod auto_backup;
 pub use auto_backup::AUTO_WEEKLY_DELAY;
 mod backup;
 mod check;
+mod home;
+pub use home::HOME_UNAVAILABLE;
 mod import;
 mod learn;
 pub use learn::{LEARN_NOTICE_DWELL, LearnNotice, LearnOutcome, NoticeAccepted};
@@ -79,9 +81,6 @@ pub const EXTRA_RECORDING_POLL: Duration = Duration::from_millis(25);
 /// Upper bound for `Settings.hold_threshold_ms` and `Settings.extra_recording_ms` (a typo must not
 /// make the key or the stop unusable).
 pub const MAX_ACTIVATION_MS: u32 = 5_000;
-
-/// Why a home take (docs/dictation.md §36) cannot start: no Home Assistant to hand it to.
-const HOME_NOT_SET_UP: &str = "没有设置 Home Assistant";
 
 /// Milliseconds since the Unix epoch: the clock of `CoreCommand::HotkeyEdge { at_ms }`. Shells
 /// stamp their edges with it so the runtime's grace timer and the machine agree on "now".
@@ -193,6 +192,11 @@ pub struct CoreConfig {
     /// key: shown to the build's own relay and the built-in service, never to a relay or provider
     /// the user entered. `None`: none are sent.
     pub tickets: Option<Arc<dyn voltip_access::TicketSource>>,
+    /// Reaches the user's Home Assistant (docs/dictation.md §36): the home takes, the settings'
+    /// 测试连接 and the name sync go through it. `None` on shells that reach none (the phone, the
+    /// local speech service): a home take ends at once as `home_unavailable`, and the home
+    /// commands are refused.
+    pub home: Option<Arc<dyn crate::home::HomeAssistant>>,
     /// Tests only.
     #[doc(hidden)]
     pub test_hooks: TestHooks,
@@ -274,6 +278,7 @@ impl CoreConfig {
             network: voltip_net::Network::new(),
             usage_probe: None,
             tickets: None,
+            home: None,
             test_hooks: TestHooks::default(),
         }
     }
@@ -331,8 +336,34 @@ pub enum CoreCommand {
     /// like the dictation hotkey and refused when it is the dictation's or the voice edit's chord.
     SetCopyLastHotkey(Option<String>),
     /// 从选中文字学习 hotkey (docs/dictation.md §35): a chord, or `None` for none (the default);
-    /// never one of the other three chords.
+    /// never one of the other chords.
     SetLearnHotkey(Option<String>),
+    /// The home hotkey (docs/dictation.md §36): a chord, or `None` for none (the default); never
+    /// one of the other four chords.
+    SetHomeHotkey(Option<String>),
+    /// The user's Home Assistant (docs/dictation.md §36): the address and the pipeline, checked and
+    /// persisted, and the token for the keychain — `None` keeps the saved one, an empty one
+    /// removes it. In force for the next home take; the names are synced again.
+    SetHome {
+        /// The whole setting.
+        home: crate::settings::HomeSettings,
+        /// The token for the keychain.
+        token: Option<String>,
+    },
+    /// The settings' 测试连接 (docs/dictation.md §36): sign in to Home Assistant with the values in
+    /// the form (`None` or blank = the saved ones; the token is never stored by the probe); answered
+    /// by [`CoreEvent::HomeProbe`].
+    HomeProbe {
+        /// Address being edited.
+        url: Option<String>,
+        /// Token being edited.
+        token: Option<String>,
+        /// Pipeline being edited.
+        pipeline: Option<String>,
+    },
+    /// Read the names of the areas, devices and entities again now (docs/dictation.md §36): the
+    /// home term pack follows, and `CoreEvent::Home` says how it went.
+    HomeSyncNames,
     /// Choose (`Some`) or switch off (`None`) the lone-key trigger (docs/dictation.md §13.1);
     /// persisted, the desktop shell (un)installs its input hook on `Settings`.
     SetSoloKey(Option<crate::SoloKey>),
@@ -818,6 +849,7 @@ struct Inbox {
     import_rx: mpsc::Receiver<import::ImportInbound>,
     auto_rx: mpsc::Receiver<auto_backup::AutoInbound>,
     learn_rx: mpsc::Receiver<learn::LearnInbound>,
+    home_rx: mpsc::Receiver<home::NamesSynced>,
 }
 
 /// Events to the UI.
@@ -949,6 +981,11 @@ pub enum CoreEvent {
     /// The proxy's password and the system's proxy (docs/dictation.md §24); on `Ready` and after
     /// every change.
     Network(crate::ui::NetworkStatus),
+    /// The Home Assistant token's presence and the name sync (docs/dictation.md §36); on `Ready`
+    /// where the shell reaches a Home Assistant, and after every change.
+    Home(crate::ui::HomeStatus),
+    /// The answer to one [`CoreCommand::HomeProbe`].
+    HomeProbe(crate::home::HomeProbeOutcome),
     /// The built-in clean-up service's notice came (`Some`) or went (docs/dictation.md §3.6).
     RefineNotice(Option<crate::ui::RefineNotice>),
     /// The built-in service's usage and this device's record (docs/dictation.md §27); on `Ready`
@@ -1055,6 +1092,8 @@ impl AppCore {
         let user_secrets = load_user_secrets(secrets.as_ref());
         // docs/dictation.md §24: in force before the relay connects and the first client runs.
         let proxy_password = crate::settings::load_proxy_password(secrets.as_ref());
+        // docs/dictation.md §36: read at every start, set up or not, so an update hands it on.
+        let home_token = crate::settings::load_home_token(secrets.as_ref());
         let (plan, proxy_notice) = settings.proxy.plan_or_system(proxy_password.as_deref());
         config.network.set(plan);
         let models = ports.models.clone();
@@ -1088,6 +1127,8 @@ impl AppCore {
         }
         dictation.set_keep_audio(keeps_audio(&config, &settings));
         dictation.set_result_cards(config.result_cards);
+        let (home, home_rx) = home::HomeRuntime::new(config.home.clone(), home_token);
+        dictation.set_home(home.link(&settings.home));
         let (cmd_tx, cmd_rx) = mpsc::channel(64);
         let (evt_tx, evt_rx) = mpsc::unbounded_channel();
         let evt_rx = forward_events(evt_rx);
@@ -1185,6 +1226,7 @@ impl AppCore {
             imports,
             auto,
             learn,
+            home,
         };
         rt.system_fingerprint = rt.config.network.system_fingerprint();
         rt.connect_relay()?;
@@ -1204,6 +1246,7 @@ impl AppCore {
             import_rx,
             auto_rx,
             learn_rx,
+            home_rx,
         };
         Ok((rt, inbox, CoreHandle { cmd: cmd_tx, levels: levels_tx }, evt_rx))
     }
@@ -1540,6 +1583,8 @@ struct Runtime {
     learn: learn::LearnRuntime,
     /// The automatic backups (docs/dictation.md §4.6.1).
     auto: auto_backup::AutoBackups,
+    /// The user's Home Assistant: the token, the name sync (docs/dictation.md §36).
+    home: home::HomeRuntime,
 }
 
 impl Runtime {
@@ -1667,6 +1712,7 @@ impl Runtime {
             mut import_rx,
             mut auto_rx,
             mut learn_rx,
+            mut home_rx,
         } = inbox;
         self.emit(CoreEvent::Ready {
             identity: self.identity.public(),
@@ -1693,6 +1739,12 @@ impl Runtime {
         self.emit(CoreEvent::Serve(self.serve.status()));
         self.emit(CoreEvent::Mcp(self.mcp.status()));
         self.emit_network();
+        // docs/dictation.md §36: where the shell reaches a Home Assistant, its names are read once
+        // the core runs (when one is set up).
+        if self.home.available() {
+            self.emit_home();
+            self.sync_home_names();
+        }
         self.emit_usage();
         self.emit_imports();
         self.emit_auto_backup();
@@ -1726,6 +1778,7 @@ impl Runtime {
                 Some(inbound) = import_rx.recv() => self.on_import(inbound),
                 Some(inbound) = auto_rx.recv() => self.on_auto_backup(inbound, now_ms()),
                 Some(inbound) = learn_rx.recv() => self.on_learn(inbound),
+                Some(synced) = home_rx.recv() => self.on_home_names(synced),
                 Ok(()) = quota_rx.changed() => self.emit(CoreEvent::Engines(self.engine_status())),
                 _ = ticker.tick() => self.tick().await,
             }
@@ -1782,6 +1835,13 @@ impl Runtime {
             CoreCommand::SetEditHotkey(text) => self.set_edit_hotkey(text.as_deref()),
             CoreCommand::SetCopyLastHotkey(text) => self.set_copy_last_hotkey(text.as_deref()),
             CoreCommand::SetLearnHotkey(text) => self.set_learn_hotkey(text.as_deref()),
+            CoreCommand::SetHomeHotkey(text) => self.set_home_hotkey(text.as_deref()),
+            CoreCommand::SetHome { home, token } => self.set_home(home, token),
+            CoreCommand::HomeProbe { url, token, pipeline } => {
+                self.home_probe(url, token, pipeline);
+                Ok(())
+            }
+            CoreCommand::HomeSyncNames => self.home_sync_names(),
             CoreCommand::SetSoloKey(key) => self.set_solo_key(key),
             CoreCommand::SetMicrophone(device) => self.set_microphone(device),
             CoreCommand::SetRecording(recording) => self.set_recording(recording),
@@ -2202,10 +2262,15 @@ impl Runtime {
         Ok(())
     }
 
-    /// A home take (docs/dictation.md §36) started by the home key: refused before the microphone
-    /// opens while this core has no Home Assistant to hand the command to.
-    fn home_start(&self) -> Result<(), CoreError> {
-        Err(CoreError::Dictation(DictationError::HomeUnavailable(HOME_NOT_SET_UP.to_owned())))
+    /// A home take (docs/dictation.md §36) started by the home key (or `voltip --home-toggle`):
+    /// refused up front like a dictation when the recogniser cannot run; with no Home Assistant set
+    /// up (no address, no token, or a shell that reaches none) the engine ends it at once as
+    /// `home_unavailable`, before the microphone opens. No key is held and nothing is copied.
+    fn home_start(&mut self) -> Result<(), CoreError> {
+        self.check_recogniser()?;
+        let fx = self.dictation.start_home()?;
+        self.apply_dictation(fx);
+        Ok(())
     }
 
     // ---------------- activation (docs/dictation.md §13) ----------------
@@ -3368,6 +3433,9 @@ impl Runtime {
         if self.learn_chord_is(&hotkey) {
             return Err(CoreError::Invalid(format!("hotkey: {} 已用作「从选中文字学习」的快捷键", hotkey.display())));
         }
+        if self.home_chord_is(&hotkey) {
+            return Err(CoreError::Invalid(format!("hotkey: {} 已用作「家居」的快捷键", hotkey.display())));
+        }
         self.settings.hotkey = hotkey.display();
         self.save_settings()
     }
@@ -3382,8 +3450,14 @@ impl Runtime {
         self.settings.learn_hotkey.as_deref().is_some_and(|learn| crate::Hotkey::same_chord(&hotkey.display(), learn))
     }
 
+    /// `hotkey` is the home chord (docs/dictation.md §36).
+    fn home_chord_is(&self, hotkey: &crate::Hotkey) -> bool {
+        self.settings.home_hotkey.as_deref().is_some_and(|home| crate::Hotkey::same_chord(&hotkey.display(), home))
+    }
+
     /// `SetLearnHotkey` (docs/dictation.md §35): `None` assigns none; a chord is validated like the
-    /// dictation hotkey and refused when it is the dictation's, the voice edit's or 复制上一条结果's.
+    /// dictation hotkey and refused when it is the dictation's, the voice edit's, 复制上一条结果's or
+    /// the home key's (§36).
     fn set_learn_hotkey(&mut self, text: Option<&str>) -> Result<(), CoreError> {
         let chord = match text {
             None => None,
@@ -3400,6 +3474,9 @@ impl Runtime {
                 if self.copy_last_chord_is(&hotkey) {
                     return Err(CoreError::Invalid(format!("learn_hotkey: {} 已用作「复制上一条结果」的快捷键", hotkey.display())));
                 }
+                if self.home_chord_is(&hotkey) {
+                    return Err(CoreError::Invalid(format!("learn_hotkey: {} 已用作「家居」的快捷键", hotkey.display())));
+                }
                 Some(hotkey.display())
             }
         };
@@ -3408,7 +3485,8 @@ impl Runtime {
     }
 
     /// `SetCopyLastHotkey` (docs/dictation.md §28): `None` assigns none; a chord is validated like
-    /// the dictation hotkey and refused when it is the dictation's or the voice edit's.
+    /// the dictation hotkey and refused when it is another key's (the dictation's, the voice
+    /// edit's, 从选中文字学习's, the home key's).
     fn set_copy_last_hotkey(&mut self, text: Option<&str>) -> Result<(), CoreError> {
         let chord = match text {
             None => None,
@@ -3424,6 +3502,9 @@ impl Runtime {
                 }
                 if self.learn_chord_is(&hotkey) {
                     return Err(CoreError::Invalid(format!("copy_last_hotkey: {} 已用作「从选中文字学习」的快捷键", hotkey.display())));
+                }
+                if self.home_chord_is(&hotkey) {
+                    return Err(CoreError::Invalid(format!("copy_last_hotkey: {} 已用作「家居」的快捷键", hotkey.display())));
                 }
                 Some(hotkey.display())
             }
@@ -3459,7 +3540,7 @@ impl Runtime {
     }
 
     /// `SetEditHotkey` (docs/dictation.md §19): `None` switches voice edit off; a chord is validated
-    /// like the dictation hotkey and refused when it is the dictation chord.
+    /// like the dictation hotkey and refused when it is another key's chord.
     fn set_edit_hotkey(&mut self, text: Option<&str>) -> Result<(), CoreError> {
         let chord = match text {
             None => None,
@@ -3474,10 +3555,42 @@ impl Runtime {
                 if self.learn_chord_is(&hotkey) {
                     return Err(CoreError::Invalid(format!("edit_hotkey: {} 已用作「从选中文字学习」的快捷键", hotkey.display())));
                 }
+                if self.home_chord_is(&hotkey) {
+                    return Err(CoreError::Invalid(format!("edit_hotkey: {} 已用作「家居」的快捷键", hotkey.display())));
+                }
                 Some(hotkey.display())
             }
         };
         self.settings.edit_hotkey = chord;
+        self.save_settings()
+    }
+
+    /// `SetHomeHotkey` (docs/dictation.md §36): `None` assigns none; a chord is validated like the
+    /// dictation hotkey and refused when it is the dictation's, the voice edit's, 复制上一条结果's or
+    /// 从选中文字学习's.
+    fn set_home_hotkey(&mut self, text: Option<&str>) -> Result<(), CoreError> {
+        let chord = match text {
+            None => None,
+            Some(text) => {
+                let hotkey = crate::Hotkey::parse(text)?;
+                if crate::Hotkey::same_chord(&hotkey.display(), &self.settings.hotkey) {
+                    return Err(CoreError::Invalid(format!("home_hotkey: {} 已用作听写快捷键", hotkey.display())));
+                }
+                if let Some(edit) = self.settings.edit_hotkey.as_deref()
+                    && crate::Hotkey::same_chord(&hotkey.display(), edit)
+                {
+                    return Err(CoreError::Invalid(format!("home_hotkey: {} 已用作「编辑选中文本」的快捷键", hotkey.display())));
+                }
+                if self.copy_last_chord_is(&hotkey) {
+                    return Err(CoreError::Invalid(format!("home_hotkey: {} 已用作「复制上一条结果」的快捷键", hotkey.display())));
+                }
+                if self.learn_chord_is(&hotkey) {
+                    return Err(CoreError::Invalid(format!("home_hotkey: {} 已用作「从选中文字学习」的快捷键", hotkey.display())));
+                }
+                Some(hotkey.display())
+            }
+        };
+        self.settings.home_hotkey = chord;
         self.save_settings()
     }
 

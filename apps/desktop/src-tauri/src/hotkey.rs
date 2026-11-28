@@ -145,7 +145,15 @@ pub fn capabilities_for(os: &str, session: Option<SessionKind>, toggle_command: 
         Some(X11Grab::X11WindowsOnly) => (true, false),
         Some(X11Grab::Everywhere) | None => (true, true),
     };
-    HotkeyCapabilities { global, everywhere, hold: global, toggle_command, edit_toggle_command, solo_keys: solo_key::available(os, session) }
+    HotkeyCapabilities {
+        global,
+        everywhere,
+        hold: global,
+        toggle_command,
+        edit_toggle_command,
+        solo_keys: solo_key::available(os, session),
+        ..HotkeyCapabilities::default()
+    }
 }
 
 /// The graphical session on Linux (`None` on other platforms and without a display).
@@ -835,7 +843,7 @@ pub fn follow_settings<R: Runtime>(app: AppHandle<R>, bridge: Bridge, registry: 
     tauri::async_runtime::spawn(async move {
         loop {
             let next = match events.recv().await {
-                Ok(UiEvent::Settings(s)) => Some(Chords::from(&s)),
+                Ok(UiEvent::Settings(s)) => Some(Chords::from(&*s)),
                 Ok(UiEvent::State(state)) => {
                     follow_phase(&app, &bridge, &registry, &state.dictation.phase);
                     Some(Chords::from(&state.settings))
