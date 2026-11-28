@@ -43,6 +43,8 @@ The answer appears on the overlay in two lines:
 - The first line is the command as Voltip sent it, after your dictionary's corrections.
 - The second line is Home Assistant's answer, followed by what it acted on: **Done:** with the names it carried out and **Not done:** with those it could not, up to three names each, and “and N more” beyond that. When Home Assistant gives no answer of its own, the line says **Done**, **Home Assistant gave no answer** or **Home Assistant did not handle this**.
 
+<ScreenFigure src="/screens/overlay-answer-en-light.webp" dark="/screens/overlay-answer-en-dark.webp" width="1376" height="178" alt="The overlay's answer card: Home, the command Turn on the living room light on the first line, and Turned on the living room light · Done: Living room, Ceiling light, Light strip on the second, with Close" />
+
 Hold the pointer over the card to see all of it, every name included. The answer shows in the error style when Home Assistant did not handle the command or none of its targets were done. A command Home Assistant did not handle, for example because it found no such device, keeps its card on screen until you close it or start the next recording, like the other [result cards](/dictation/output#result-cards); the other answers disappear after 6 seconds. With **Overlay position** set to **Off** under **Settings → Appearance**, the answer shows only in the status line on the home page.
 
 When Home Assistant asks something back, for example which temperature to set, the card says **Press the smart home shortcut again to answer**. Press it within 5 minutes and say your answer, and Home Assistant continues the same conversation. The microphone never opens by itself.
