@@ -228,8 +228,9 @@ impl std::fmt::Debug for HomeInfo {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum HomeFailure {
-    /// The address could not be reached: the name did not resolve, the connection was refused or
-    /// dropped, the WebSocket handshake failed.
+    /// The address could not be reached: the name did not resolve, or the connection was refused
+    /// or dropped before Home Assistant answered. A WebSocket handshake that something else
+    /// answers is [`HomeFailure::NotHomeAssistant`].
     Unreachable,
     /// A step ran past its deadline ([`HOME_CONNECT_DEADLINE`] and the others).
     Timeout,

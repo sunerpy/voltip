@@ -3444,7 +3444,7 @@ export const en: Messages = {
       sync: "Sync now",
       syncing: "Syncing…",
       glossaryNote:
-        "The names help only recognition that takes a glossary: the built-in service and OpenAI-compatible cloud services. On-device models take none, so the names do not help them; the personal dictionary's heard-as spellings still correct the text.",
+        "The names help only recognition services that take a glossary: the built-in service and cloud services that take a prompt or hotwords. Local models take none, so the names do not help them; the personal dictionary's heard-as spellings still correct the text.",
       overlayNote:
         "With the floating pill off, Home Assistant's answers show only in the status line on the home page.",
       probe: {

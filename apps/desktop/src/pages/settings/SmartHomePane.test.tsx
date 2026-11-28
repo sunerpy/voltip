@@ -232,7 +232,8 @@ describe("Settings · 智能家居 (docs/dictation.md section 36)", () => {
     });
     const pane = await screen.findByTestId("smart-home-pane");
     const notes = within(pane).getByTestId("smart-home-notes");
-    expect(notes).toHaveTextContent("名称只对接收术语表的识别方式起作用");
+    expect(notes).toHaveTextContent("名称只对接收术语表的识别服务起作用");
+    expect(notes).toHaveTextContent("本地模型不接收术语表");
     expect(notes).toHaveTextContent("悬浮窗关闭时，Home Assistant 的回答只显示在首页的状态行中。");
     const shortcut = within(pane).getByTestId("smart-home-shortcut");
     expect(shortcut).toHaveTextContent(/Ctrl\s*Alt\s*H/);

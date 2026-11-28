@@ -3436,7 +3436,7 @@ export const zhCN = {
       syncing: "正在同步…",
       /** Plan 14a: the names reach only a recogniser that takes a glossary. */
       glossaryNote:
-        "名称只对接收术语表的识别方式起作用：内置服务和 OpenAI 兼容的云端服务。本机模型不接收术语表，名称对它们不起作用；个人词典的「曾听成」照常纠正。",
+        "名称只对接收术语表的识别服务起作用：内置服务，以及接收提示词或热词的云端服务。本地模型不接收术语表，名称对它们不起作用；个人词典的「曾听成」照常纠正。",
       /** Plan 10a: with the pill off, the answer shows on the home page only. */
       overlayNote: "悬浮窗关闭时，Home Assistant 的回答只显示在首页的状态行中。",
       /** Why 测试连接 sent nothing (the others read as `problem.*` and `dictation.homeFailure.*`). */
