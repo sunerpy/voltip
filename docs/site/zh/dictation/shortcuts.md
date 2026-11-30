@@ -82,11 +82,11 @@ Windows 有时会停止 Voltip 对单个按键的监听，例如电脑一时非�
 
 ## 复制上一条结果
 
-「设置 → 快捷键」中的「复制上一条结果」可以设置单独的快捷键，默认未设置。按下后，Voltip 把最近一次结果放到剪贴板，不打开主窗口，悬浮窗显示「已复制上一条结果」。它必须与听写、语音编辑和从选中文字学习的快捷键不同。Windows 和 macOS 的托盘菜单中也有这一项，见[再次复制或粘贴结果](/zh/dictation/output#再次复制或粘贴结果)。
+「设置 → 快捷键」中的「复制上一条结果」可以设置单独的快捷键，默认未设置。按下后，Voltip 把最近一次结果放到剪贴板，不打开主窗口，悬浮窗显示「已复制上一条结果」。它必须与听写、语音编辑、从选中文字学习和[家居](/zh/dictation/smart-home)的快捷键不同。Windows 和 macOS 的托盘菜单中也有这一项，见[再次复制或粘贴结果](/zh/dictation/output#再次复制或粘贴结果)。
 
 ## 从选中文字学习
 
-「设置 → 快捷键」中的「从选中文字学习」可以设置单独的快捷键，默认未设置。在其他应用里改正听写结果后，把光标留在改过的地方或选中改好的文字，按下它，Voltip 会找到这次听写并记下改动，放进词典的学习建议，悬浮窗显示记下的改动。它必须与听写、语音编辑和复制上一条结果的快捷键不同。用法见[从选中文字学习](/zh/recognition/dictionary#从选中文字学习)。
+「设置 → 快捷键」中的「从选中文字学习」可以设置单独的快捷键，默认未设置。在其他应用里改正听写结果后，把光标留在改过的地方或选中改好的文字，按下它，Voltip 会找到这次听写并记下改动，放进词典的学习建议，悬浮窗显示记下的改动。它必须与听写、语音编辑、复制上一条结果和[家居](/zh/dictation/smart-home)的快捷键不同。用法见[从选中文字学习](/zh/recognition/dictionary#从选中文字学习)。
 
 ## 录音来源
 
@@ -125,5 +125,6 @@ Windows 有时会停止 Voltip 对单个按键的监听，例如电脑一时非�
 | `voltip-desktop --cancel` | 取消当前的听写 |
 | `voltip-desktop --copy-last` | 把最近一次结果放到剪贴板 |
 | `voltip-desktop --learn-selection` | [从选中文字学习](/zh/recognition/dictionary#从选中文字学习) |
+| `voltip-desktop --home-toggle` | 开始一条[智能家居指令](/zh/dictation/smart-home)，或结束录音并把指令交给 Home Assistant <StatusTag status="building" /> |
 
 以 AppImage 运行时，把 `voltip-desktop` 换成 AppImage 的路径；「设置 → 快捷键」会显示完整命令。在通过 XWayland 运行 X11 应用的会话中，组合键只在 X11 窗口获得焦点时有效，因此同样建议使用系统快捷键。

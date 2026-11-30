@@ -148,6 +148,37 @@ fn edit_toggle_flag_parses_into_an_edit_edge_and_conflicts_with_the_other_action
     assert!(help.contains("--edit-toggle"), "{help}");
 }
 
+/// docs/dictation.md §36: `--home-toggle` is the home key's remote control — a CLI press with
+/// `purpose: home` — and conflicts with the other actions like `--edit-toggle` does; with no
+/// instance running it starts the GUI, which drops it.
+#[test]
+fn home_toggle_flag_parses_into_a_home_edge_and_conflicts_with_the_other_actions() {
+    assert_eq!(parse(&["--home-toggle"]).unwrap().action(), Action::Gui { start_hidden: false, remote: Some(Remote::HomeToggle) });
+    assert_eq!(parse(&["--start-hidden", "--home-toggle"]).unwrap().action(), Action::Gui { start_hidden: true, remote: Some(Remote::HomeToggle) });
+    for bad in [
+        &["--home-toggle", "--toggle"][..],
+        &["--home-toggle", "--edit-toggle"],
+        &["--home-toggle", "--cancel"],
+        &["--home-toggle", "--quit"],
+        &["--home-toggle", "--copy-last"],
+        &["--home-toggle", "--learn-selection"],
+        &["--home-toggle", "--list-models"],
+        &["--home-toggle", "--list-devices"],
+        &["--home-toggle", "--transcribe-file", "a.wav"],
+    ] {
+        assert!(parse(bad).is_err(), "{bad:?}");
+    }
+    let argv = |a: &[&str]| std::iter::once("voltip").chain(a.iter().copied()).map(str::to_owned).collect::<Vec<_>>();
+    assert_eq!(remote_from_args(&argv(&["--home-toggle"])), Some(Remote::HomeToggle));
+    assert!(!quit_from_args(&argv(&["--home-toggle"])) && !copy_last_from_args(&argv(&["--home-toggle"])));
+    assert!(matches!(
+        Remote::HomeToggle.command(),
+        UiCommand::HotkeyEdge { pressed: true, source: EdgeSource::Cli, purpose: TakeKind::Home, chorded: false, .. }
+    ));
+    let help = parse(&["--help"]).unwrap_err().to_string();
+    assert!(help.contains("--home-toggle"), "{help}");
+}
+
 /// `--quit` asks the running instance to exit (the tray's 退出 Voltip, for scripts and the Windows
 /// real-window smoke); it never starts a GUI and conflicts with every other action.
 #[test]
@@ -156,6 +187,7 @@ fn quit_flag_reaches_the_running_instance_and_conflicts_with_the_other_actions()
     for bad in [
         &["--quit", "--toggle"][..],
         &["--quit", "--edit-toggle"],
+        &["--quit", "--home-toggle"],
         &["--quit", "--cancel"],
         &["--quit", "--start-hidden"],
         &["--quit", "--list-models"],
@@ -185,6 +217,7 @@ fn copy_last_flag_reaches_the_running_instance_and_conflicts_with_the_other_acti
     for bad in [
         &["--copy-last", "--toggle"][..],
         &["--copy-last", "--edit-toggle"],
+        &["--copy-last", "--home-toggle"],
         &["--copy-last", "--cancel"],
         &["--copy-last", "--quit"],
         &["--copy-last", "--start-hidden"],

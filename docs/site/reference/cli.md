@@ -18,8 +18,9 @@ These options are passed to the Voltip that is already running. Without a runnin
 | `--start-hidden` | Starts without showing the main window, with the tray and the shortcut only |
 | `--quit` | Quits the running Voltip, as **Quit Voltip** in the tray menu does |
 | `--copy-last` | Puts the latest result on the clipboard, as **Copy Last Result** in the tray menu does |
+| `--home-toggle` | Starts a [smart home command](/dictation/smart-home), or ends it and sends it to Home Assistant <StatusTag status="building" /> |
 
-On Linux with Wayland, bind system shortcuts to `--toggle`, `--edit-toggle`, `--cancel` and `--copy-last`; see [Shortcuts and recording modes](/dictation/shortcuts#linux-with-wayland).
+On Linux with Wayland, bind system shortcuts to `--toggle`, `--edit-toggle`, `--cancel`, `--copy-last` and `--home-toggle`; see [Shortcuts and recording modes](/dictation/shortcuts#linux-with-wayland).
 
 ## Without a window
 

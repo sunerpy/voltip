@@ -376,6 +376,85 @@ async fn a_local_stream_goes_direct_and_a_refused_tunnel_names_no_host() {
     assert!(!err.to_string().contains("10.9.9.9"), "{err}");
 }
 
+/// The local network (docs/dictation.md §36): `localhost` and the loopback, private and link-local
+/// addresses of both families, an IPv4 address mapped into IPv6 by its IPv4 rule; never another
+/// name, a public, unspecified, multicast or broadcast address.
+#[test]
+fn the_local_network_is_localhost_and_the_private_addresses() {
+    let local = |text: &str| on_local_network(&url(text).host().unwrap());
+    for inside in [
+        "http://192.168.1.20:8123/",
+        "http://10.0.0.2/",
+        "http://172.16.4.1/",
+        "http://172.31.255.254/",
+        "http://127.0.0.1:8123/",
+        "http://127.8.9.10/",
+        "http://169.254.10.1/",
+        "http://[::1]:8123/",
+        "http://[fd12:3456:789a::1]:8123/",
+        "http://[fc00::1]/",
+        "http://[fe80::1]/",
+        "http://[::ffff:192.168.1.20]/",
+        "http://[::ffff:127.0.0.1]/",
+        "http://localhost:8123/",
+        "wss://localhost/api/websocket",
+    ] {
+        assert!(local(inside), "{inside}");
+    }
+    for outside in [
+        "http://8.8.8.8/",
+        "http://172.32.0.1/",
+        "http://192.0.2.10/",
+        "http://100.64.0.1/",
+        "http://0.0.0.0/",
+        "http://224.0.0.1/",
+        "http://255.255.255.255/",
+        "http://[::]/",
+        "http://[2001:db8::1]/",
+        "http://[fec0::1]/",
+        "http://[ff02::1]/",
+        "http://[::ffff:8.8.8.8]/",
+        "http://homeassistant.local:8123/",
+        "http://app.localhost/",
+        "http://code-server:8080/",
+        "https://ha.example.com/",
+    ] {
+        assert!(!local(outside), "{outside}");
+    }
+    assert!(on_local_network(&Host::Domain("LocalHost")), "the name compares without ASCII case");
+    // The plan keeps its own, narrower rule (§24.2): a private address follows it.
+    let network = Network::with_plan(manual("127.0.0.1:7890", None, None, ""));
+    assert!(network.proxy_for(&url("http://192.168.1.20:8123/")).is_some());
+}
+
+/// `connect_direct` dials the host itself whatever the plan — a manual proxy for everything, or a
+/// system proxy for everything — and the proxy sees nothing; `connect` to the same address goes
+/// through the proxy. The Home Assistant of the home take gets the user's token on such a stream
+/// (docs/dictation.md §36).
+#[tokio::test]
+async fn a_direct_stream_never_asks_the_plan() {
+    let target = echo().await;
+    let (proxy, asked) = http_proxy([(format!("ha.test:{}", target.port()), target)].into()).await;
+    let resolve = move |name: &str, _: u16| {
+        assert_eq!(name, "ha.test");
+        Ok::<_, std::io::Error>(vec![target])
+    };
+    let ha = url(&format!("ws://ha.test:{}/api/websocket", target.port()));
+    let network = Network::with_plan(manual(&format!("http://{proxy}"), Some("alice"), Some("secret"), ""));
+    network.set_resolver(resolve);
+    assert_eq!(round_trip(network.connect_direct(&ha, TIMEOUT).await.unwrap()).await, "ping");
+    assert!(asked.lock().is_empty(), "the proxy saw nothing");
+    assert_eq!(round_trip(network.connect(&ha, TIMEOUT).await.unwrap()).await, "ping");
+    assert_eq!(asked.lock().iter().map(|(line, _)| line.clone()).collect::<Vec<_>>(), [format!("CONNECT ha.test:{} HTTP/1.1", target.port())]);
+
+    let system = Network::with_system_matcher(move || Matcher::builder().all(format!("http://{proxy}")).build());
+    system.set_resolver(resolve);
+    assert!(system.proxy_for(&ha).is_some(), "following the system, the plan sends it to the proxy");
+    assert_eq!(round_trip(system.connect_direct(&ha, TIMEOUT).await.unwrap()).await, "ping");
+    assert_eq!(asked.lock().len(), 1, "still only the planned connection went through the proxy");
+    assert!(matches!(system.connect_direct(&url("file:///tmp/x"), TIMEOUT).await, Err(ConnectError::NoHost)));
+}
+
 /// A reqwest client asks the plan on every request: through the proxy (with its credentials),
 /// direct once the plan says off, through it again after; this device's own server never via it.
 #[tokio::test]

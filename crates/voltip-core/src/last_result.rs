@@ -49,7 +49,7 @@ impl std::fmt::Debug for CopyLastReply {
 }
 
 /// The text a terminal phase leaves for 复制上一条结果, if any: the delivered text of `Done`, the
-/// recoverable text of `Failed`.
+/// recoverable text of `Failed`; a home take's answer (`Answered`, docs/dictation.md §36) leaves none.
 pub fn result_text(phase: &DictationPhase) -> Option<&str> {
     match phase {
         DictationPhase::Done { text, .. } => Some(text.as_str()),
@@ -73,6 +73,8 @@ mod tests {
         assert_eq!(result_text(&failed(Some("  "))), None, "nothing to copy");
         assert_eq!(result_text(&DictationPhase::Idle), None);
         assert_eq!(result_text(&DictationPhase::CANCELLED), None);
+        // docs/dictation.md §36: a home take's answer is not a result to copy.
+        assert_eq!(result_text(&crate::dictation::fakes::answered(crate::home::HomeAnswerKind::ActionDone)), None);
         assert_eq!(serde_json::to_string(&CopyLastOutcome::Nothing).unwrap(), r#""nothing""#);
         let (reply, mut rx) = CopyLastReply::channel();
         reply.send(CopyLastOutcome::Copied);

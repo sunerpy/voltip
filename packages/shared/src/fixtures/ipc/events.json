@@ -72,7 +72,8 @@
         "read": "summary",
         "history_range": "last_30_days",
         "write": "dictionary"
-      }
+      },
+      "home": {}
     },
     "secret_backend": "",
     "app_version": "",
@@ -100,6 +101,7 @@
         "hold": false,
         "toggle_command": "",
         "edit_toggle_command": "",
+        "home_toggle_command": "",
         "solo_keys": []
       },
       "solo_pressed": false
@@ -186,6 +188,10 @@
     },
     "network": {
       "proxy_password": false
+    },
+    "home": {
+      "token_saved": false,
+      "names_count": 0
     },
     "mcp": {
       "available": false,
@@ -503,6 +509,7 @@
     },
     "edit_hotkey": "Ctrl+Alt+E",
     "copy_last_hotkey": "Ctrl+Shift+V",
+    "home_hotkey": "Ctrl+Alt+H",
     "solo_key": "right_ctrl",
     "pairing_always_on": true,
     "phone_talk": "tap",
@@ -546,6 +553,10 @@
       "read": "full",
       "history_range": "last_7_days",
       "write": "dictionary"
+    },
+    "home": {
+      "url": "http://192.168.1.20:8123",
+      "pipeline": "01jdg7xw5q2m9v4k8t3r6n1c0z"
     }
   },
   {
@@ -753,12 +764,14 @@
     "backend": "global-shortcut · Windows · RegisterHotKey",
     "edit_registered": "Ctrl+Alt+E",
     "copy_last_registered": "Ctrl+Shift+V",
+    "home_registered": "Ctrl+Alt+H",
     "capabilities": {
       "global": true,
       "everywhere": true,
       "hold": true,
       "toggle_command": "voltip-desktop --toggle",
       "edit_toggle_command": "voltip-desktop --edit-toggle",
+      "home_toggle_command": "voltip-desktop --home-toggle",
       "solo_keys": [
         "right_ctrl",
         "right_alt",
@@ -782,12 +795,14 @@
     "edit_error": "Ctrl+Alt+E 注册失败：already registered",
     "copy_last_error": "Ctrl+Shift+V 注册失败：already registered",
     "learn_error": "Ctrl+Alt+L 与另一个快捷键相同，未生效",
+    "home_error": "Ctrl+Alt+H 与另一个快捷键相同，未生效",
     "capabilities": {
       "global": true,
       "everywhere": false,
       "hold": true,
       "toggle_command": "voltip-desktop --toggle",
       "edit_toggle_command": "voltip-desktop --edit-toggle",
+      "home_toggle_command": "voltip-desktop --home-toggle",
       "solo_keys": [
         "right_ctrl",
         "right_alt",
@@ -808,12 +823,14 @@
     "pressed": false,
     "capturing": false,
     "backend": "global-shortcut · Linux · Wayland",
+    "home_error": "Ctrl+Alt+H 未能生效：纯 Wayland 会话不允许应用设置全局快捷键。请在系统设置的自定义快捷键里把 Ctrl+Alt+H 绑定到命令 `voltip-desktop --home-toggle`",
     "capabilities": {
       "global": false,
       "everywhere": false,
       "hold": false,
       "toggle_command": "voltip-desktop --toggle",
       "edit_toggle_command": "voltip-desktop --edit-toggle",
+      "home_toggle_command": "voltip-desktop --home-toggle",
       "solo_keys": []
     },
     "solo_error": "右 Ctrl 无法单独触发：纯 Wayland 会话不允许应用监听全局按键",
@@ -7614,6 +7631,7 @@
     },
     "edit_hotkey": null,
     "copy_last_hotkey": "Ctrl+Shift+V",
+    "home_hotkey": "Ctrl+Alt+H",
     "solo_key": "right_ctrl",
     "pairing_always_on": true,
     "phone_talk": "tap",
@@ -7657,6 +7675,10 @@
       "read": "full",
       "history_range": "last_7_days",
       "write": "dictionary"
+    },
+    "home": {
+      "url": "http://192.168.1.20:8123",
+      "pipeline": "01jdg7xw5q2m9v4k8t3r6n1c0z"
     }
   },
   {
@@ -8431,6 +8453,478 @@
     "default_dir": "",
     "moving": null,
     "last": null
+  },
+  {
+    "type": "settings",
+    "schema": 1,
+    "theme": "graphite",
+    "follow_system_theme": true,
+    "relay_url": "wss://relay.example.test/ws",
+    "relay_enabled": true,
+    "hotkey": "Ctrl+Alt+Space",
+    "engines": {
+      "asr_provider": "builtin",
+      "llm_provider": "groq",
+      "refine_enabled": true,
+      "refine_preset": "7e57ab1e-0b0e-4c0d-9e5e-7e57ab1e0b0e",
+      "providers": {
+        "groq": {
+          "llm_model": "openai/gpt-oss-20b"
+        },
+        "custom": {
+          "asr_model": "Qwen/Qwen3-ASR-1.7B",
+          "asr_url": "https://asr.example.test",
+          "llm_model": "claude-opus-5-5",
+          "llm_url": "http://127.0.0.1:8787/v1",
+          "llm_api": "responses",
+          "llm_reasoning": "high"
+        }
+      },
+      "local_device": "auto",
+      "language": "zh",
+      "provider_preview": true,
+      "local_preview": true,
+      "output_mode": "whole_take",
+      "vad_trim": false,
+      "chinese_script": "simplified",
+      "inject": "paste",
+      "clipboard_after": "keep",
+      "switched_window": "paste_here",
+      "insert_check": false,
+      "result_cards_stay": false,
+      "follow_edits": true,
+      "asr_fallback": {
+        "enabled": true,
+        "on_outage": true,
+        "models": [
+          {
+            "provider": "custom",
+            "model": "qwen3-asr-flash"
+          },
+          {
+            "provider": "builtin",
+            "model": ""
+          },
+          {
+            "provider": "local",
+            "model": "qwen3-asr-0.6b"
+          },
+          {
+            "provider": "local",
+            "model": "paraformer-zh"
+          }
+        ]
+      },
+      "llm_fallback": {
+        "enabled": true,
+        "models": [
+          {
+            "provider": "openai",
+            "model": "gpt-6-luna"
+          }
+        ]
+      }
+    },
+    "locale": "zh-cn",
+    "auto_update": true,
+    "activation": "hold_or_toggle",
+    "hold_threshold_ms": 300,
+    "extra_recording_ms": 150,
+    "context_sharing": {
+      "app_name": false,
+      "window_title": true
+    },
+    "edit_hotkey": "Ctrl+Alt+E",
+    "copy_last_hotkey": "Ctrl+Shift+V",
+    "solo_key": "right_ctrl",
+    "pairing_always_on": true,
+    "phone_talk": "tap",
+    "history": {
+      "enabled": true,
+      "keep": 200
+    },
+    "audio_cache": {
+      "enabled": true,
+      "keep": 50,
+      "max_mb": 500
+    },
+    "backup": {
+      "weekly": false,
+      "folder": "D:\\同步盘\\Voltip 备份"
+    },
+    "overlay": "top",
+    "microphone": "wasapi:{0.0.1.00000000}.{c2}",
+    "recording": {
+      "source": "mixed",
+      "output_device": "wasapi:{0.0.0.00000000}.{a1}",
+      "max_minutes": 60,
+      "echo_cancel": false,
+      "ready_sound": true
+    },
+    "serve": {
+      "enabled": true,
+      "port": 47840,
+      "preset": "prompt",
+      "scene": "5c0ffee0-1a2b-4c3d-8e4f-5a6b7c8d9e0f"
+    },
+    "proxy": {
+      "mode": "manual",
+      "server": "http://proxy.example.com:3128",
+      "username": "alice",
+      "no_proxy": "corp.example.com,10.0.0.0/8"
+    },
+    "mcp": {
+      "enabled": true,
+      "port": 47841,
+      "read": "full",
+      "history_range": "last_7_days",
+      "write": "dictionary"
+    },
+    "home": {}
+  },
+  {
+    "type": "home",
+    "token_saved": true,
+    "names_count": 42,
+    "synced_at_ms": 1758700600000
+  },
+  {
+    "type": "home",
+    "token_saved": false,
+    "names_count": 0
+  },
+  {
+    "type": "home",
+    "token_saved": false,
+    "names_count": 0,
+    "error": "unreachable"
+  },
+  {
+    "type": "home",
+    "token_saved": false,
+    "names_count": 0,
+    "error": "timeout"
+  },
+  {
+    "type": "home",
+    "token_saved": false,
+    "names_count": 0,
+    "error": "tls"
+  },
+  {
+    "type": "home",
+    "token_saved": false,
+    "names_count": 0,
+    "error": "not_home_assistant"
+  },
+  {
+    "type": "home",
+    "token_saved": false,
+    "names_count": 0,
+    "error": "auth"
+  },
+  {
+    "type": "home",
+    "token_saved": false,
+    "names_count": 0,
+    "error": "pipeline_not_found"
+  },
+  {
+    "type": "home",
+    "token_saved": false,
+    "names_count": 0,
+    "error": "protocol"
+  },
+  {
+    "type": "home_probe",
+    "result": "ok",
+    "version": "2026.11.3",
+    "latency_ms": 86
+  },
+  {
+    "type": "home_probe",
+    "result": "ok",
+    "latency_ms": 40
+  },
+  {
+    "type": "home_probe",
+    "result": "failed",
+    "reason": "auth",
+    "detail": "auth_invalid"
+  },
+  {
+    "type": "home_probe",
+    "result": "failed",
+    "reason": "unsupported"
+  },
+  {
+    "type": "home_probe",
+    "result": "failed",
+    "reason": "url_missing"
+  },
+  {
+    "type": "home_probe",
+    "result": "failed",
+    "reason": "invalid_url"
+  },
+  {
+    "type": "home_probe",
+    "result": "failed",
+    "reason": "plain_http"
+  },
+  {
+    "type": "home_probe",
+    "result": "failed",
+    "reason": "invalid_pipeline"
+  },
+  {
+    "type": "home_probe",
+    "result": "failed",
+    "reason": "token_missing"
+  },
+  {
+    "type": "home_probe",
+    "result": "failed",
+    "reason": "invalid_token"
+  },
+  {
+    "type": "home_probe",
+    "result": "failed",
+    "reason": "unreachable"
+  },
+  {
+    "type": "home_probe",
+    "result": "failed",
+    "reason": "timeout"
+  },
+  {
+    "type": "home_probe",
+    "result": "failed",
+    "reason": "tls"
+  },
+  {
+    "type": "home_probe",
+    "result": "failed",
+    "reason": "not_home_assistant"
+  },
+  {
+    "type": "home_probe",
+    "result": "failed",
+    "reason": "auth"
+  },
+  {
+    "type": "home_probe",
+    "result": "failed",
+    "reason": "pipeline_not_found"
+  },
+  {
+    "type": "home_probe",
+    "result": "failed",
+    "reason": "protocol"
+  },
+  {
+    "type": "dictation",
+    "phase": {
+      "phase": "listening",
+      "started_at": 1758700600200,
+      "ready": true,
+      "live": {
+        "committed": [],
+        "current": "打开客厅等",
+        "injected": 0,
+        "source": "local"
+      },
+      "locked": false
+    },
+    "session": 30,
+    "kind": "home"
+  },
+  {
+    "type": "dictation",
+    "phase": {
+      "phase": "processing",
+      "stage": "commanding",
+      "started_at": 1758700601620,
+      "stage_started_at": 1758700602030,
+      "preview": "打开客厅等"
+    },
+    "session": 30,
+    "kind": "home"
+  },
+  {
+    "type": "dictation",
+    "phase": {
+      "phase": "answered",
+      "text": "打开客厅灯",
+      "raw_text": "打开客厅等",
+      "duration_ms": 1620,
+      "asr_ms": 410,
+      "answer": {
+        "kind": {
+          "type": "action_done"
+        },
+        "speech": "已打开客厅的灯",
+        "success": [
+          {
+            "name": "客厅",
+            "kind": "area",
+            "id": "living_room"
+          },
+          {
+            "name": "吸顶灯",
+            "kind": "entity",
+            "id": "light.living_room"
+          },
+          {
+            "name": "灯带",
+            "kind": "entity",
+            "id": "light.living_room_strip"
+          }
+        ]
+      },
+      "timing": {
+        "pressed_at": 1758700596000,
+        "device_open_ms": 35,
+        "first_audio_ms": 180,
+        "released_ms": 1620,
+        "tail_ms": 0,
+        "asr_ms": 410,
+        "insert_ms": 0,
+        "home_ms": 420,
+        "done_ms": 2450
+      }
+    },
+    "session": 30,
+    "kind": "home"
+  },
+  {
+    "type": "dictation",
+    "phase": {
+      "phase": "answered",
+      "text": "客厅温度是多少",
+      "raw_text": "客厅温度是多少",
+      "duration_ms": 1620,
+      "asr_ms": 410,
+      "answer": {
+        "kind": {
+          "type": "query_answer"
+        },
+        "speech": "客厅现在 23 度"
+      }
+    },
+    "session": 31,
+    "kind": "home"
+  },
+  {
+    "type": "dictation",
+    "phase": {
+      "phase": "answered",
+      "text": "打开书房灯",
+      "raw_text": "打开书房灯",
+      "duration_ms": 1620,
+      "asr_ms": 410,
+      "answer": {
+        "kind": {
+          "type": "error",
+          "code": "no_valid_targets"
+        },
+        "speech": "抱歉，没有找到叫书房灯的设备"
+      }
+    },
+    "session": 32,
+    "kind": "home"
+  },
+  {
+    "type": "dictation",
+    "phase": {
+      "phase": "answered",
+      "text": "打开所有的灯",
+      "raw_text": "打开所有的灯",
+      "duration_ms": 1620,
+      "asr_ms": 410,
+      "answer": {
+        "kind": {
+          "type": "action_done"
+        },
+        "speech": "已打开部分灯",
+        "success": [
+          {
+            "name": "客厅灯",
+            "kind": "entity",
+            "id": "light.living_room"
+          }
+        ],
+        "failed": [
+          {
+            "name": "卧室灯",
+            "kind": "entity",
+            "id": "light.bedroom"
+          },
+          {
+            "name": "书房",
+            "kind": "area"
+          }
+        ]
+      }
+    },
+    "session": 33,
+    "kind": "home"
+  },
+  {
+    "type": "dictation",
+    "phase": {
+      "phase": "answered",
+      "text": "把空调打开",
+      "raw_text": "把空调打开",
+      "duration_ms": 1620,
+      "asr_ms": 410,
+      "answer": {
+        "kind": {
+          "type": "query_answer"
+        },
+        "speech": "要调到多少度？",
+        "continue_conversation": true
+      }
+    },
+    "session": 34,
+    "kind": "home"
+  },
+  {
+    "type": "dictation",
+    "phase": {
+      "phase": "answered",
+      "text": "晚安",
+      "raw_text": "晚安",
+      "duration_ms": 1620,
+      "asr_ms": 410,
+      "answer": {
+        "kind": {
+          "type": "unknown"
+        }
+      }
+    },
+    "session": 35,
+    "kind": "home"
+  },
+  {
+    "type": "dictation",
+    "phase": {
+      "phase": "failed",
+      "code": "home_unavailable",
+      "message": "home: 没有设置 Home Assistant"
+    },
+    "session": 36,
+    "kind": "home"
+  },
+  {
+    "type": "dictation",
+    "phase": {
+      "phase": "failed",
+      "code": "home",
+      "message": "home: 连不上 Home Assistant：connection refused"
+    },
+    "session": 37,
+    "kind": "home"
   },
   {
     "type": "paste_result",

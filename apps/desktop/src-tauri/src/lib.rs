@@ -60,7 +60,7 @@ pub const DEV_DATA_DIR_ENV: &str = "VOLTIP_DEV_DATA_DIR";
 /// (`packages/shared/src/schema.ts` `CommandArgs`) and the IPC fixtures
 /// (`packages/shared/src/fixtures/ipc/commands.json`) must name exactly this set; `tests/ipc.rs`
 /// checks all three against each other.
-pub const COMMANDS: [&str; 169] = [
+pub const COMMANDS: [&str; 173] = [
     "core_state",
     "pairing_start",
     "pairing_join_code",
@@ -87,6 +87,7 @@ pub const COMMANDS: [&str; 169] = [
     "settings_set_edit_hotkey",
     "settings_set_copy_last_hotkey",
     "settings_set_learn_hotkey",
+    "settings_set_home_hotkey",
     "settings_set_solo_key",
     "settings_set_microphone",
     "settings_set_recording",
@@ -209,6 +210,9 @@ pub const COMMANDS: [&str; 169] = [
     "mcp_undo",
     "settings_set_proxy",
     "network_refresh",
+    "settings_set_home",
+    "home_probe",
+    "home_sync_names",
     "refine_notice_close",
     "usage_refresh",
     "usage_notice_dismiss",
@@ -244,6 +248,13 @@ pub fn data_dir() -> std::path::PathBuf {
         return path.into();
     }
     directories::ProjectDirs::from("dev", "voltip", "Voltip").map(|d| d.data_dir().to_path_buf()).unwrap_or_else(|| std::env::temp_dir().join("voltip"))
+}
+
+/// The user's Home Assistant as the core reaches it (docs/dictation.md §36): `voltip-home`'s
+/// WebSocket client over the shell's `network` (`CoreConfig::network`), so an address on the local
+/// network is reached directly and any other through the proxy plan.
+pub fn home_client(network: &Arc<voltip_net::Network>) -> Arc<dyn voltip_core::home::HomeAssistant> {
+    Arc::new(voltip_home::HomeClient::new(Arc::clone(network)))
 }
 
 /// OS keychain store scoped to the current user (nothing is touched until the first read). A macOS
@@ -432,6 +443,14 @@ fn settings_set_learn_hotkey(bridge: tauri::State<'_, Bridge>, hotkey: Option<St
     Ok(bridge.dispatch(UiCommand::SettingsSetLearnHotkey { hotkey })?)
 }
 
+/// The home key's chord (docs/dictation.md §36): a chord, or `null` for none (`--home-toggle` keeps
+/// working). The core validates it like the dictation hotkey, refuses the other four chords,
+/// persists and re-emits `settings`; the hotkey module re-registers.
+#[tauri::command]
+fn settings_set_home_hotkey(bridge: tauri::State<'_, Bridge>, hotkey: Option<String>) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::SettingsSetHomeHotkey { hotkey })?)
+}
+
 /// The learn notice's 加入词典 (docs/dictation.md §35).
 #[tauri::command]
 fn learn_notice_accept(bridge: tauri::State<'_, Bridge>, id: u64) -> Result<(), String> {
@@ -550,7 +569,7 @@ fn dictation_dismiss(bridge: tauri::State<'_, Bridge>, session: u64) -> Result<(
 /// A key transition for the core's activation machine (docs/dictation.md §13). The OS hotkey
 /// handler dispatches the same command itself; this entry exists for the webview (a `ui` edge
 /// from a test or a remote page) and stamps the core's clock when `at_ms` is absent. `purpose`
-/// picks the key (`dictation`, the default, or `edit` — docs/dictation.md §19).
+/// picks the key (`dictation`, the default; `edit`, docs/dictation.md §19; `home`, §36).
 #[tauri::command]
 fn hotkey_edge(
     bridge: tauri::State<'_, Bridge>,
@@ -1376,6 +1395,29 @@ fn network_refresh(bridge: tauri::State<'_, Bridge>) -> Result<(), String> {
     Ok(bridge.dispatch(UiCommand::NetworkRefresh)?)
 }
 
+/// The user's Home Assistant (docs/dictation.md §36): its address and Assist pipeline, and the
+/// token for the keychain (`null` keeps the saved one, `""` removes it). The core checks and
+/// persists them, re-emits `settings` and `home`, and syncs the names again; a refusal arrives as
+/// an `error` event.
+#[tauri::command]
+fn settings_set_home(bridge: tauri::State<'_, Bridge>, url: Option<String>, pipeline: Option<String>, token: Option<String>) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::SettingsSetHome { url, pipeline, token })?)
+}
+
+/// 测试连接 (docs/dictation.md §36): sign in to Home Assistant with the form's values (absent or
+/// blank: the saved ones; the token is never stored by it); answered by a `home_probe` event.
+#[tauri::command]
+fn home_probe(bridge: tauri::State<'_, Bridge>, url: Option<String>, token: Option<String>, pipeline: Option<String>) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::HomeProbe { url, token, pipeline })?)
+}
+
+/// Read the names of Home Assistant's areas, devices and entities again now (docs/dictation.md
+/// §36); a `home` event says how it went.
+#[tauri::command]
+fn home_sync_names(bridge: tauri::State<'_, Bridge>) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::HomeSyncNames)?)
+}
+
 /// Close the built-in AI polish service's notice (docs/dictation.md §3.6); it stays away a day.
 #[tauri::command]
 fn refine_notice_close(bridge: tauri::State<'_, Bridge>) -> Result<(), String> {
@@ -1670,8 +1712,8 @@ pub fn show_main_window<R: Runtime>(app: &tauri::AppHandle<R>) {
 }
 
 /// Apply a second invocation's arguments to this (running) instance: `--quit` exits, `--toggle` /
-/// `--edit-toggle` / `--cancel` reach the core as a CLI edge of the dictation or the edit key / a
-/// cancel; anything else brings the main window to the front.
+/// `--edit-toggle` / `--home-toggle` / `--cancel` reach the core as a CLI edge of the dictation, the
+/// edit or the home key / a cancel; anything else brings the main window to the front.
 pub fn on_second_instance<R: Runtime>(app: &tauri::AppHandle<R>, args: &[String]) {
     if cli::quit_from_args(args) {
         tracing::info!("quit requested by a second invocation");
@@ -1861,6 +1903,7 @@ pub fn build_app<R: Runtime>(
             settings_set_edit_hotkey,
             settings_set_copy_last_hotkey,
             settings_set_learn_hotkey,
+            settings_set_home_hotkey,
             settings_set_solo_key,
             settings_set_microphone,
             settings_set_recording,
@@ -1983,6 +2026,9 @@ pub fn build_app<R: Runtime>(
             mcp_undo,
             settings_set_proxy,
             network_refresh,
+            settings_set_home,
+            home_probe,
+            home_sync_names,
             refine_notice_close,
             usage_refresh,
             usage_notice_dismiss,
@@ -2068,6 +2114,9 @@ pub fn run() {
     config.app_version = APP_VERSION.to_owned();
     // docs/dictation.md §27: the usage card asks the built-in service for this device's day.
     config.usage_probe = Some(Arc::new(voltip_cloud::HttpUsageProbe::new(&config.network)));
+    // docs/dictation.md §36: the home takes, 测试连接 and the name sync reach the user's Home
+    // Assistant, directly on the local network and through the proxy plan elsewhere.
+    config.home = Some(home_client(&config.network));
     // The phones get this computer's history and settings and upload their own records
     // (docs/dictation.md §20.8).
     config.sync_role = voltip_core::sync::SyncRole::Computer;

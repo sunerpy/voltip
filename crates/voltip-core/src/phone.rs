@@ -334,6 +334,9 @@ pub fn take_state_for(phase: &DictationPhase) -> Option<TakeState> {
             Some(TakeState::failed(failure, message))
         }
         DictationPhase::Cancelled { .. } => Some(TakeState::Cancelled),
+        // Not a phone's: a home take (docs/dictation.md §36) records this computer's microphone and
+        // reports nothing to a phone.
+        DictationPhase::Answered { .. } => None,
     }
 }
 
@@ -461,6 +464,8 @@ mod tests {
         let silent_inject = DictationPhase::Failed { code: FailureCode::Inject, message: "inject: denied".into(), text: Some(" ".into()) };
         assert_eq!(take_state_for(&silent_inject), Some(TakeState::failed(TakeFailure::Failed, "inject: denied")), "no text, no text to show");
         assert_eq!(take_state_for(&DictationPhase::Cancelled { injected_chars: 0 }), Some(TakeState::Cancelled));
+        // docs/dictation.md §36: a home take's answer is this computer's own; no phone hears of it.
+        assert_eq!(take_state_for(&crate::dictation::fakes::answered(crate::home::HomeAnswerKind::ActionDone)), None);
         // …and the phone reads them back.
         let back: PhoneTakeState = TakeState::failed(TakeFailure::Busy, "正在听写").into();
         assert_eq!(back, PhoneTakeState::Failed { code: PhoneTakeFailure::Busy, message: "正在听写".into(), text: None });

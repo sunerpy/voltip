@@ -462,6 +462,9 @@ fn hotkeys_are_refused_but_engines_secrets_and_history_work() {
         // Voice edit (docs/dictation.md §19): the edit key's edge is refused the same way, its
         // chord is a shared setting the phone edits through the core like the desktop does.
         assert_eq!(invoke(webview, "hotkey_edge", json!({ "pressed": true, "purpose": "edit" })), Err(Value::String(HOTKEY_UNAVAILABLE.into())));
+        // The home take (docs/dictation.md §36) is the desktop's: its key's edge is refused the same
+        // way, and its commands are not registered here (`DESKTOP_ONLY`).
+        assert_eq!(invoke(webview, "hotkey_edge", json!({ "pressed": true, "purpose": "home" })), Err(Value::String(HOTKEY_UNAVAILABLE.into())));
         assert_eq!(invoke(webview, "settings_set_edit_hotkey", json!({ "hotkey": "ctrl+alt+shift+e" })), Ok(Value::Null));
         wait_state(webview, |s| s.settings.edit_hotkey.as_deref() == Some("Ctrl+Alt+Shift+E"));
         assert_eq!(invoke(webview, "settings_set_edit_hotkey", json!({ "hotkey": null })), Ok(Value::Null));
@@ -832,6 +835,11 @@ const DESKTOP_ONLY: &[&str] = &[
     "backup_folder_reset",
     "backup_folder_open",
     "backup_notice_dismiss",
+    // The home take (docs/dictation.md §36): the desktop's hotkey and its Home Assistant client.
+    "settings_set_home_hotkey",
+    "settings_set_home",
+    "home_probe",
+    "home_sync_names",
 ];
 
 #[test]

@@ -12,8 +12,8 @@ use tokio::sync::mpsc;
 use voltip_core::dictation::fakes::{FAKE_TRANSCRIPT, FakeAudio, FakeInjector, FakeTranscriber};
 use voltip_core::dictation::{DictationPorts, Transcriber};
 use voltip_core::{
-    Activation, AppCore, CoreCommand, CoreConfig, CoreEvent, CoreHandle, DEFAULT_EXTRA_RECORDING_MS, DictationPhase, EdgeSource, MAX_ACTIVATION_MS,
-    ResolvedEngines, SETTINGS_FILE_NAME, Settings, SettingsStore, TakeKind, now_ms,
+    Activation, AppCore, CoreCommand, CoreConfig, CoreEvent, CoreHandle, DEFAULT_EXTRA_RECORDING_MS, DictationPhase, EdgeSource, FailureCode,
+    MAX_ACTIVATION_MS, ResolvedEngines, SETTINGS_FILE_NAME, Settings, SettingsStore, TakeKind, now_ms,
 };
 use voltip_identity::MemorySecretStore;
 
@@ -340,4 +340,39 @@ async fn regression_a_chorded_trigger_cancels_its_take_through_the_core() {
     let done = wait_phase(&mut node, DictationPhase::is_terminal).await;
     assert!(matches!(&done, DictationPhase::Done { text, .. } if text == FAKE_TRANSCRIPT), "{done:?}");
     assert_eq!(transcriber.calls(), 1);
+}
+
+/// docs/dictation.md §36: the home key has an activation machine of its own. While the core has no
+/// Home Assistant to hand a command to, its press ends the take at once as `home_unavailable`,
+/// before the microphone opens, and its machine goes back to idle with it: the release changes
+/// nothing, and the dictation key starts a take right after.
+#[tokio::test]
+async fn a_home_press_without_home_assistant_opens_no_microphone_and_leaves_the_keys_working() {
+    let audio = Arc::new(FakeAudio::speech());
+    let mut node = start(audio.clone(), Arc::new(FakeTranscriber::ok(FAKE_TRANSCRIPT)));
+    wait(&mut node, |e| matches!(e, CoreEvent::Ready { .. }).then_some(())).await;
+    let home = |pressed| CoreCommand::HotkeyEdge { pressed, at_ms: now_ms(), source: EdgeSource::Hotkey, purpose: TakeKind::Home, chorded: false };
+    tokio::time::sleep(EDGE_GAP).await;
+    node.handle.send(home(true)).await.unwrap();
+    let refused = wait(&mut node, |e| match e {
+        CoreEvent::Dictation(s) if s.phase.is_terminal() => Some(s.clone()),
+        _ => None,
+    })
+    .await;
+    assert_eq!(refused.kind, TakeKind::Home);
+    assert!(
+        matches!(&refused.phase, DictationPhase::Failed { code: FailureCode::HomeUnavailable, message, text: None } if message == "home: 没有设置 Home Assistant"),
+        "{refused:?}"
+    );
+    tokio::time::sleep(EDGE_GAP).await;
+    node.handle.send(home(false)).await.unwrap();
+    assert_no_phase(&mut node, Duration::from_millis(200), |p| *p != DictationPhase::Idle, "the release after a refused press").await;
+    assert_eq!(audio.starts(), 0, "the microphone never opened");
+
+    edge(&node, true, EdgeSource::Hotkey).await;
+    wait_phase(&mut node, |p| matches!(p, DictationPhase::Listening { .. })).await;
+    edge(&node, false, EdgeSource::Hotkey).await;
+    let done = wait_phase(&mut node, DictationPhase::is_terminal).await;
+    assert!(matches!(&done, DictationPhase::Done { text, .. } if text == FAKE_TRANSCRIPT), "{done:?}");
+    node.handle.send(CoreCommand::Shutdown).await.unwrap();
 }

@@ -49,6 +49,8 @@ pub use auto_backup::AUTO_WEEKLY_DELAY;
 mod backup;
 mod check;
 mod edit_follow;
+mod home;
+pub use home::HOME_UNAVAILABLE;
 mod import;
 mod learn;
 pub use learn::{LEARN_NOTICE_DWELL, LearnNotice, LearnOutcome, NoticeAccepted};
@@ -194,6 +196,11 @@ pub struct CoreConfig {
     /// key: shown to the build's own relay and the built-in service, never to a relay or provider
     /// the user entered. `None`: none are sent.
     pub tickets: Option<Arc<dyn voltip_access::TicketSource>>,
+    /// Reaches the user's Home Assistant (docs/dictation.md §36): the home takes, the settings'
+    /// 测试连接 and the name sync go through it. `None` on shells that reach none (the phone, the
+    /// local speech service): a home take ends at once as `home_unavailable`, and the home
+    /// commands are refused.
+    pub home: Option<Arc<dyn crate::home::HomeAssistant>>,
     /// Tests only.
     #[doc(hidden)]
     pub test_hooks: TestHooks,
@@ -276,6 +283,7 @@ impl CoreConfig {
             network: voltip_net::Network::new(),
             usage_probe: None,
             tickets: None,
+            home: None,
             test_hooks: TestHooks::default(),
         }
     }
@@ -333,8 +341,34 @@ pub enum CoreCommand {
     /// like the dictation hotkey and refused when it is the dictation's or the voice edit's chord.
     SetCopyLastHotkey(Option<String>),
     /// 从选中文字学习 hotkey (docs/dictation.md §35): a chord, or `None` for none (the default);
-    /// never one of the other three chords.
+    /// never one of the other chords.
     SetLearnHotkey(Option<String>),
+    /// The home hotkey (docs/dictation.md §36): a chord, or `None` for none (the default); never
+    /// one of the other four chords.
+    SetHomeHotkey(Option<String>),
+    /// The user's Home Assistant (docs/dictation.md §36): the address and the pipeline, checked and
+    /// persisted, and the token for the keychain — `None` keeps the saved one, an empty one
+    /// removes it. In force for the next home take; the names are synced again.
+    SetHome {
+        /// The whole setting.
+        home: crate::settings::HomeSettings,
+        /// The token for the keychain.
+        token: Option<String>,
+    },
+    /// The settings' 测试连接 (docs/dictation.md §36): sign in to Home Assistant with the values in
+    /// the form (`None` or blank = the saved ones; the token is never stored by the probe); answered
+    /// by [`CoreEvent::HomeProbe`].
+    HomeProbe {
+        /// Address being edited.
+        url: Option<String>,
+        /// Token being edited.
+        token: Option<String>,
+        /// Pipeline being edited.
+        pipeline: Option<String>,
+    },
+    /// Read the names of the areas, devices and entities again now (docs/dictation.md §36): the
+    /// home term pack follows, and `CoreEvent::Home` says how it went.
+    HomeSyncNames,
     /// Choose (`Some`) or switch off (`None`) the lone-key trigger (docs/dictation.md §13.1);
     /// persisted, the desktop shell (un)installs its input hook on `Settings`.
     SetSoloKey(Option<crate::SoloKey>),
@@ -465,7 +499,8 @@ pub enum CoreCommand {
         at_ms: u64,
         /// Hotkey, CLI or UI.
         source: EdgeSource,
-        /// Which key: the dictation hotkey or the voice-edit hotkey (docs/dictation.md §19).
+        /// Which key: the dictation hotkey, the voice-edit hotkey (docs/dictation.md §19) or the
+        /// home hotkey (§36).
         purpose: TakeKind,
         /// Another key or button joined the held lone-key trigger (docs/dictation.md §13.1): the
         /// press began a shortcut, so the take it started is cancelled ([`ActivationMachine::chorded`]).
@@ -819,6 +854,7 @@ struct Inbox {
     import_rx: mpsc::Receiver<import::ImportInbound>,
     auto_rx: mpsc::Receiver<auto_backup::AutoInbound>,
     learn_rx: mpsc::Receiver<learn::LearnInbound>,
+    home_rx: mpsc::Receiver<home::NamesSynced>,
 }
 
 /// Events to the UI.
@@ -950,6 +986,11 @@ pub enum CoreEvent {
     /// The proxy's password and the system's proxy (docs/dictation.md §24); on `Ready` and after
     /// every change.
     Network(crate::ui::NetworkStatus),
+    /// The Home Assistant token's presence and the name sync (docs/dictation.md §36); on `Ready`
+    /// where the shell reaches a Home Assistant, and after every change.
+    Home(crate::ui::HomeStatus),
+    /// The answer to one [`CoreCommand::HomeProbe`].
+    HomeProbe(crate::home::HomeProbeOutcome),
     /// The built-in clean-up service's notice came (`Some`) or went (docs/dictation.md §3.6).
     RefineNotice(Option<crate::ui::RefineNotice>),
     /// The built-in service's usage and this device's record (docs/dictation.md §27); on `Ready`
@@ -1056,6 +1097,8 @@ impl AppCore {
         let user_secrets = load_user_secrets(secrets.as_ref());
         // docs/dictation.md §24: in force before the relay connects and the first client runs.
         let proxy_password = crate::settings::load_proxy_password(secrets.as_ref());
+        // docs/dictation.md §36: read at every start, set up or not, so an update hands it on.
+        let home_token = crate::settings::load_home_token(secrets.as_ref());
         let (plan, proxy_notice) = settings.proxy.plan_or_system(proxy_password.as_deref());
         config.network.set(plan);
         let models = ports.models.clone();
@@ -1089,6 +1132,8 @@ impl AppCore {
         }
         dictation.set_keep_audio(keeps_audio(&config, &settings));
         dictation.set_result_cards(config.result_cards);
+        let (home, home_rx) = home::HomeRuntime::new(config.home.clone(), home_token);
+        dictation.set_home(home.link(&settings.home));
         let (cmd_tx, cmd_rx) = mpsc::channel(64);
         let (evt_tx, evt_rx) = mpsc::unbounded_channel();
         let evt_rx = forward_events(evt_rx);
@@ -1187,6 +1232,7 @@ impl AppCore {
             auto,
             learn,
             follows: edit_follow::EditFollows::default(),
+            home,
         };
         rt.system_fingerprint = rt.config.network.system_fingerprint();
         rt.connect_relay()?;
@@ -1206,6 +1252,7 @@ impl AppCore {
             import_rx,
             auto_rx,
             learn_rx,
+            home_rx,
         };
         Ok((rt, inbox, CoreHandle { cmd: cmd_tx, levels: levels_tx }, evt_rx))
     }
@@ -1347,9 +1394,11 @@ struct ActivationState {
     dictate: ActivationMachine,
     /// The voice-edit hotkey's machine.
     edit: ActivationMachine,
+    /// The home hotkey's machine (docs/dictation.md §36).
+    home: ActivationMachine,
     /// `Listening.locked` as the UI sees it (`Intent::Lock`); cleared when the phase leaves `Listening`.
     locked: bool,
-    /// The one grace timer (the earliest `ActivationMachine::deadline_ms` of the two).
+    /// The one grace timer (the earliest `ActivationMachine::deadline_ms` of the machines).
     grace: Option<tokio::task::JoinHandle<()>>,
     deferred_stop: Option<DeferredStop>,
     /// `AfterKeyUp` (§19): the copy of an edit take waits out the release grace after the key-up.
@@ -1358,13 +1407,31 @@ struct ActivationState {
 
 impl ActivationState {
     fn new(config: ActivationConfig) -> Self {
-        Self { dictate: ActivationMachine::new(config), edit: ActivationMachine::new(config), locked: false, grace: None, deferred_stop: None, capture: None }
+        Self {
+            dictate: ActivationMachine::new(config),
+            edit: ActivationMachine::new(config),
+            home: ActivationMachine::new(config),
+            locked: false,
+            grace: None,
+            deferred_stop: None,
+            capture: None,
+        }
     }
 
     fn machine(&mut self, purpose: TakeKind) -> &mut ActivationMachine {
         match purpose {
             TakeKind::Dictation => &mut self.dictate,
             TakeKind::Edit => &mut self.edit,
+            TakeKind::Home => &mut self.home,
+        }
+    }
+
+    /// [`ActivationState::machine`], to read.
+    fn machine_ref(&self, purpose: TakeKind) -> &ActivationMachine {
+        match purpose {
+            TakeKind::Dictation => &self.dictate,
+            TakeKind::Edit => &self.edit,
+            TakeKind::Home => &self.home,
         }
     }
 
@@ -1524,6 +1591,8 @@ struct Runtime {
     learn: learn::LearnRuntime,
     /// The automatic backups (docs/dictation.md §4.6.1).
     auto: auto_backup::AutoBackups,
+    /// The user's Home Assistant: the token, the name sync (docs/dictation.md §36).
+    home: home::HomeRuntime,
 }
 
 impl Runtime {
@@ -1651,6 +1720,7 @@ impl Runtime {
             mut import_rx,
             mut auto_rx,
             mut learn_rx,
+            mut home_rx,
         } = inbox;
         self.emit(CoreEvent::Ready {
             identity: self.identity.public(),
@@ -1677,6 +1747,12 @@ impl Runtime {
         self.emit(CoreEvent::Serve(self.serve.status()));
         self.emit(CoreEvent::Mcp(self.mcp.status()));
         self.emit_network();
+        // docs/dictation.md §36: where the shell reaches a Home Assistant, its names are read once
+        // the core runs (when one is set up).
+        if self.home.available() {
+            self.emit_home();
+            self.sync_home_names();
+        }
         self.emit_usage();
         self.emit_imports();
         self.emit_auto_backup();
@@ -1710,6 +1786,7 @@ impl Runtime {
                 Some(inbound) = import_rx.recv() => self.on_import(inbound),
                 Some(inbound) = auto_rx.recv() => self.on_auto_backup(inbound, now_ms()),
                 Some(inbound) = learn_rx.recv() => self.on_learn(inbound),
+                Some(synced) = home_rx.recv() => self.on_home_names(synced),
                 Ok(()) = quota_rx.changed() => self.emit(CoreEvent::Engines(self.engine_status())),
                 _ = ticker.tick() => self.tick().await,
             }
@@ -1766,6 +1843,13 @@ impl Runtime {
             CoreCommand::SetEditHotkey(text) => self.set_edit_hotkey(text.as_deref()),
             CoreCommand::SetCopyLastHotkey(text) => self.set_copy_last_hotkey(text.as_deref()),
             CoreCommand::SetLearnHotkey(text) => self.set_learn_hotkey(text.as_deref()),
+            CoreCommand::SetHomeHotkey(text) => self.set_home_hotkey(text.as_deref()),
+            CoreCommand::SetHome { home, token } => self.set_home(home, token),
+            CoreCommand::HomeProbe { url, token, pipeline } => {
+                self.home_probe(url, token, pipeline);
+                Ok(())
+            }
+            CoreCommand::HomeSyncNames => self.home_sync_names(),
             CoreCommand::SetSoloKey(key) => self.set_solo_key(key),
             CoreCommand::SetMicrophone(device) => self.set_microphone(device),
             CoreCommand::SetRecording(recording) => self.set_recording(recording),
@@ -2190,6 +2274,17 @@ impl Runtime {
         Ok(())
     }
 
+    /// A home take (docs/dictation.md §36) started by the home key (or `voltip --home-toggle`):
+    /// refused up front like a dictation when the recogniser cannot run; with no Home Assistant set
+    /// up (no address, no token, or a shell that reaches none) the engine ends it at once as
+    /// `home_unavailable`, before the microphone opens. No key is held and nothing is copied.
+    fn home_start(&mut self) -> Result<(), CoreError> {
+        self.check_recogniser()?;
+        let fx = self.dictation.start_home()?;
+        self.apply_dictation(fx);
+        Ok(())
+    }
+
     // ---------------- activation (docs/dictation.md §13) ----------------
 
     /// `DictationStop`: with `extra_recording_ms > 0` the microphone stays open that much longer
@@ -2248,9 +2343,9 @@ impl Runtime {
         PhaseHint::from(&self.dictation.status().phase)
     }
 
-    /// The phase as `purpose`'s machine sees it (docs/dictation.md §19): the engine's phase while the
-    /// take is of that kind or nothing runs; `None` while a take of the other kind is listening or
-    /// processing — its key's edges are dropped then, and its machine is kept inactive.
+    /// The phase as `purpose`'s machine sees it (docs/dictation.md §19, §36): the engine's phase
+    /// while the take is of that kind or nothing runs; `None` while a take of another kind is
+    /// listening or processing — its key's edges are dropped then, and its machine is kept inactive.
     fn phase_hint_for(&self, purpose: TakeKind) -> Option<PhaseHint> {
         let hint = self.phase_hint();
         (hint == PhaseHint::Idle || self.dictation.status().kind == purpose).then_some(hint)
@@ -2258,7 +2353,7 @@ impl Runtime {
 
     fn hotkey_edge(&mut self, edge: Edge, purpose: TakeKind, chorded: bool) -> Result<(), CoreError> {
         let Some(phase) = self.phase_hint_for(purpose) else {
-            tracing::info!(purpose = purpose.as_str(), pressed = edge.pressed, "hotkey edge dropped: a take of the other kind is running");
+            tracing::info!(purpose = purpose.as_str(), pressed = edge.pressed, "hotkey edge dropped: a take of another kind is running");
             return Ok(());
         };
         if chorded {
@@ -2323,8 +2418,9 @@ impl Runtime {
         self.settings.extra_recording_ms = extra_recording_ms;
         self.save_settings()?;
         let config = ActivationConfig::from(&self.settings);
-        self.activation.dictate.set_config(config);
-        self.activation.edit.set_config(config);
+        for purpose in TakeKind::ALL {
+            self.activation.machine(purpose).set_config(config);
+        }
         if self.activation.locked {
             self.activation.locked = false;
             self.emit_dictation_status();
@@ -2332,9 +2428,9 @@ impl Runtime {
         Ok(())
     }
 
-    /// Run `purpose`'s machine intents against the engine: a start is a dictation or an edit take;
-    /// a failed start rolls that machine back. `source` is where the edge came from (an edit take
-    /// started by a key copies with the key's modifiers released, §19).
+    /// Run `purpose`'s machine intents against the engine: a start is a dictation, an edit or a home
+    /// take; a failed start rolls that machine back. `source` is where the edge came from (an edit
+    /// take started by a key copies with the key's modifiers released, §19).
     fn apply_intents(&mut self, intents: Vec<Intent>, purpose: TakeKind, source: EdgeSource) -> Result<(), CoreError> {
         for intent in intents {
             match intent {
@@ -2342,6 +2438,7 @@ impl Runtime {
                     let started = match purpose {
                         TakeKind::Dictation => self.dictation_start(),
                         TakeKind::Edit => self.edit_start(source),
+                        TakeKind::Home => self.home_start(),
                     };
                     if let Err(e) = started {
                         self.activation.machine(purpose).on_start_failed();
@@ -2369,12 +2466,12 @@ impl Runtime {
         self.apply_dictation(vec![Effect::Status(Box::new(status))]);
     }
 
-    /// (Re)arm the grace timer for the earliest deadline of the two machines, if any.
+    /// (Re)arm the grace timer for the earliest deadline of the machines, if any.
     fn arm_grace(&mut self) {
         if let Some(t) = self.activation.grace.take() {
             t.abort();
         }
-        let Some(deadline) = [self.activation.dictate.deadline_ms(), self.activation.edit.deadline_ms()].into_iter().flatten().min() else { return };
+        let Some(deadline) = TakeKind::ALL.into_iter().filter_map(|purpose| self.activation.machine_ref(purpose).deadline_ms()).min() else { return };
         // `+ 1`: the poll must see `now >= deadline` on its own clock read.
         let wait = Duration::from_millis(deadline.saturating_sub(now_ms()) + 1);
         let tx = self.act_tx.clone();
@@ -2389,7 +2486,7 @@ impl Runtime {
             ActivationTimer::Grace => {
                 self.activation.grace = None;
                 let mut result = Ok(());
-                for purpose in [TakeKind::Dictation, TakeKind::Edit] {
+                for purpose in TakeKind::ALL {
                     // A machine whose kind is not running sees `Processing`: its release resolves to nothing.
                     let phase = self.phase_hint_for(purpose).unwrap_or(PhaseHint::Processing);
                     let intents = self.activation.machine(purpose).poll(now_ms(), phase);
@@ -2417,7 +2514,7 @@ impl Runtime {
                     // The run may have ended by itself inside the window (auto-stop, device error):
                     // the stop was then a no-op and a press remembered meanwhile must still fire.
                     let mut result = Ok(());
-                    for purpose in [TakeKind::Dictation, TakeKind::Edit] {
+                    for purpose in TakeKind::ALL {
                         let phase = self.phase_hint_for(purpose).unwrap_or(PhaseHint::Processing);
                         let intents = self.activation.machine(purpose).on_phase(phase);
                         if let Err(e) = self.apply_intents(intents, purpose, EdgeSource::Hotkey) {
@@ -3009,8 +3106,9 @@ impl Runtime {
                     self.emit(CoreEvent::Dictation(status));
                     // docs/dictation.md §35: after the phase, so the pill sees it idle first.
                     self.follow_learn_notice(&phase);
-                    // docs/dictation.md §35.10: a new take is under way; the last one's follow ends.
-                    if !matches!(phase, DictationPhase::Idle) && !phase.is_terminal() {
+                    // docs/dictation.md §35.10: a new take is under way; the last one's follow ends. A
+                    // home take types nothing into the field (§36.2): the follow goes on.
+                    if kind != TakeKind::Home && !matches!(phase, DictationPhase::Idle) && !phase.is_terminal() {
                         self.end_edit_follow("a new take");
                     }
                     // A phone's text waits for the take to end (docs/dictation.md §20.6).
@@ -3019,7 +3117,7 @@ impl Runtime {
                     }
                     // A press remembered during processing starts once the phase is idle again. The
                     // machine of the kind that is not running sees `Processing` (docs/dictation.md §19).
-                    for purpose in [TakeKind::Dictation, TakeKind::Edit] {
+                    for purpose in TakeKind::ALL {
                         let seen = if hint == PhaseHint::Idle || kind == purpose { hint } else { PhaseHint::Processing };
                         let intents = self.activation.machine(purpose).on_phase(seen);
                         if let Err(e) = self.apply_intents(intents, purpose, EdgeSource::Hotkey) {
@@ -3364,6 +3462,9 @@ impl Runtime {
         if self.learn_chord_is(&hotkey) {
             return Err(CoreError::Invalid(format!("hotkey: {} 已用作「从选中文字学习」的快捷键", hotkey.display())));
         }
+        if self.home_chord_is(&hotkey) {
+            return Err(CoreError::Invalid(format!("hotkey: {} 已用作「家居」的快捷键", hotkey.display())));
+        }
         self.settings.hotkey = hotkey.display();
         self.save_settings()
     }
@@ -3378,8 +3479,14 @@ impl Runtime {
         self.settings.learn_hotkey.as_deref().is_some_and(|learn| crate::Hotkey::same_chord(&hotkey.display(), learn))
     }
 
+    /// `hotkey` is the home chord (docs/dictation.md §36).
+    fn home_chord_is(&self, hotkey: &crate::Hotkey) -> bool {
+        self.settings.home_hotkey.as_deref().is_some_and(|home| crate::Hotkey::same_chord(&hotkey.display(), home))
+    }
+
     /// `SetLearnHotkey` (docs/dictation.md §35): `None` assigns none; a chord is validated like the
-    /// dictation hotkey and refused when it is the dictation's, the voice edit's or 复制上一条结果's.
+    /// dictation hotkey and refused when it is the dictation's, the voice edit's, 复制上一条结果's or
+    /// the home key's (§36).
     fn set_learn_hotkey(&mut self, text: Option<&str>) -> Result<(), CoreError> {
         let chord = match text {
             None => None,
@@ -3396,6 +3503,9 @@ impl Runtime {
                 if self.copy_last_chord_is(&hotkey) {
                     return Err(CoreError::Invalid(format!("learn_hotkey: {} 已用作「复制上一条结果」的快捷键", hotkey.display())));
                 }
+                if self.home_chord_is(&hotkey) {
+                    return Err(CoreError::Invalid(format!("learn_hotkey: {} 已用作「家居」的快捷键", hotkey.display())));
+                }
                 Some(hotkey.display())
             }
         };
@@ -3404,7 +3514,8 @@ impl Runtime {
     }
 
     /// `SetCopyLastHotkey` (docs/dictation.md §28): `None` assigns none; a chord is validated like
-    /// the dictation hotkey and refused when it is the dictation's or the voice edit's.
+    /// the dictation hotkey and refused when it is another key's (the dictation's, the voice
+    /// edit's, 从选中文字学习's, the home key's).
     fn set_copy_last_hotkey(&mut self, text: Option<&str>) -> Result<(), CoreError> {
         let chord = match text {
             None => None,
@@ -3420,6 +3531,9 @@ impl Runtime {
                 }
                 if self.learn_chord_is(&hotkey) {
                     return Err(CoreError::Invalid(format!("copy_last_hotkey: {} 已用作「从选中文字学习」的快捷键", hotkey.display())));
+                }
+                if self.home_chord_is(&hotkey) {
+                    return Err(CoreError::Invalid(format!("copy_last_hotkey: {} 已用作「家居」的快捷键", hotkey.display())));
                 }
                 Some(hotkey.display())
             }
@@ -3455,7 +3569,7 @@ impl Runtime {
     }
 
     /// `SetEditHotkey` (docs/dictation.md §19): `None` switches voice edit off; a chord is validated
-    /// like the dictation hotkey and refused when it is the dictation chord.
+    /// like the dictation hotkey and refused when it is another key's chord.
     fn set_edit_hotkey(&mut self, text: Option<&str>) -> Result<(), CoreError> {
         let chord = match text {
             None => None,
@@ -3470,10 +3584,42 @@ impl Runtime {
                 if self.learn_chord_is(&hotkey) {
                     return Err(CoreError::Invalid(format!("edit_hotkey: {} 已用作「从选中文字学习」的快捷键", hotkey.display())));
                 }
+                if self.home_chord_is(&hotkey) {
+                    return Err(CoreError::Invalid(format!("edit_hotkey: {} 已用作「家居」的快捷键", hotkey.display())));
+                }
                 Some(hotkey.display())
             }
         };
         self.settings.edit_hotkey = chord;
+        self.save_settings()
+    }
+
+    /// `SetHomeHotkey` (docs/dictation.md §36): `None` assigns none; a chord is validated like the
+    /// dictation hotkey and refused when it is the dictation's, the voice edit's, 复制上一条结果's or
+    /// 从选中文字学习's.
+    fn set_home_hotkey(&mut self, text: Option<&str>) -> Result<(), CoreError> {
+        let chord = match text {
+            None => None,
+            Some(text) => {
+                let hotkey = crate::Hotkey::parse(text)?;
+                if crate::Hotkey::same_chord(&hotkey.display(), &self.settings.hotkey) {
+                    return Err(CoreError::Invalid(format!("home_hotkey: {} 已用作听写快捷键", hotkey.display())));
+                }
+                if let Some(edit) = self.settings.edit_hotkey.as_deref()
+                    && crate::Hotkey::same_chord(&hotkey.display(), edit)
+                {
+                    return Err(CoreError::Invalid(format!("home_hotkey: {} 已用作「编辑选中文本」的快捷键", hotkey.display())));
+                }
+                if self.copy_last_chord_is(&hotkey) {
+                    return Err(CoreError::Invalid(format!("home_hotkey: {} 已用作「复制上一条结果」的快捷键", hotkey.display())));
+                }
+                if self.learn_chord_is(&hotkey) {
+                    return Err(CoreError::Invalid(format!("home_hotkey: {} 已用作「从选中文字学习」的快捷键", hotkey.display())));
+                }
+                Some(hotkey.display())
+            }
+        };
+        self.settings.home_hotkey = chord;
         self.save_settings()
     }
 

@@ -79,6 +79,8 @@ voltip-asr.workspace = true
 voltip-cloud.workspace = true
 # The proxy every connection follows (docs/dictation.md §24).
 voltip-net.workspace = true
+# The home take's Home Assistant client (docs/dictation.md §36), over the same network.
+voltip-home.workspace = true
 voltip-asr-local.workspace = true
 voltip-audio.workspace = true
 voltip-core = { workspace = true, features = ["keyring"] }

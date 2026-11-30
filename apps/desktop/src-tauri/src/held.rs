@@ -396,6 +396,29 @@ mod tests {
         assert_eq!(reads.get(), 0);
     }
 
+    /// docs/dictation.md §36: the home chord holds a take of its own. Its press is read for its
+    /// own take, and a lost release ends that take with a home release; while a dictation runs the
+    /// home key is not read, and its press is forgotten once its own take did not come.
+    #[test]
+    fn a_held_home_chord_ends_its_own_take_only() {
+        let key = || HeldKey::Chord("H".to_owned());
+        let phase = listening(false);
+        let home = Take { activation: Activation::Hold, phase: &phase, kind: TakeKind::Home, session: 4 };
+        let mut held = HeldKeys::default();
+        held.pressed(Source::Chord(TakeKind::Home), key(), TakeKind::Home, 0);
+        assert_eq!(held.poll(home, 0, |_| Some(true)), []);
+        assert_eq!(held.poll(home, 250, |_| Some(false)), []);
+        assert_eq!(held.poll(home, 500, |_| Some(false)), [MissedRelease { source: Source::Chord(TakeKind::Home), purpose: TakeKind::Home, at_ms: 250 }]);
+        assert!(held.is_empty());
+        held.pressed(Source::Chord(TakeKind::Home), key(), TakeKind::Home, 1_000);
+        for at in [1_000, 1_250, 1_500] {
+            assert_eq!(held.poll(take_of(Activation::Hold, &phase, 5), at, |_| panic!("not read during a dictation")), []);
+        }
+        assert!(!held.is_empty(), "kept while its own take may still start");
+        assert_eq!(held.poll(take_of(Activation::Hold, &phase, 5), 1_000 + START_GRACE_MS + 1, |_| panic!("not read")), []);
+        assert!(held.is_empty(), "forgotten once its take did not come");
+    }
+
     #[test]
     fn a_release_the_shell_forwarded_or_a_take_that_ended_forgets_the_press() {
         let mut held = HeldKeys::default();

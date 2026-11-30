@@ -17,7 +17,8 @@
 | `voltip-asr-local` | 本地引擎（§10）：`catalogue`（6 条目录，含隐藏的 `silero-vad`）、`store`（下载 / 校验 / 安装，§12 辅助条目随首个模型下载）、`transcriber`（`LocalTranscriber`，按条目引擎分派：`gguf.rs` transcribe.cpp、`sherpa.rs` sherpa-onnx；`vad_trim` 时先经 `vad.rs` 裁剪）、`streaming`（`LocalStreamingTranscriber`，§11 实时预览）、`vad`（`VadTrimmer`，§12 Silero VAD 首尾裁剪）、`segmenter`（`VadSegmenterFactory`，§22 长录音在停顿处切段） | transcribe-cpp 0.4.1（静态，CPU；§29.11）、sherpa-onnx 1.13.8（动态）、rubato | 假加载器 / 假 VAD 单测；`tests/real.rs` 四条 `#[ignore]` 真模型测试 |
 | `voltip-core` | `dictation` 模块：状态机 + 编排（含 §11 的解码线程 `run_live` 与 `Listening.live` / `Processing.preview`，§22 长录音 `long.rs`）；`history` 模块：`history.sqlite3`（§4.3，上限 2 万条）、用 AI 预设处理与导出（§22）；`audio_cache` 模块：录音缓存（§26）；`engines` 模块：默认值解析（`option_env!`）与 `EngineSettings`；`models` 模块：模型库端口；秘密经 `SecretStore` | 只依赖 trait（`AudioSource` / `Capture` / `LivePcm` / `Transcriber` / `StreamingTranscriber` / `Refiner` / `Injector` / `ModelManager`），不依赖 cpal / rtrb / reqwest / enigo / sherpa | 假实现驱动完整状态机（`fakes.rs`：`FakeAudio` 带假 tap、`FakeStreaming` 脚本会话、`FakeModels`） |
 | `voltip-reply` | 服务拒绝请求时说了什么（§3.12）：`error_fields`（各服务商错误体的 `code` 与 `message`）、`summary`（要显示的话：消息与代码、HTML 页的标题或正文）、`clean`（合并空白、遮住密钥令牌与账号、截到 200 字） | regex、serde_json | 各服务商的错误体样本、遮盖与截断 |
-| `voltip-net` | 网络代理（§24）：`Network`（进程内的代理计划：跟随系统 / 不使用 / 手动）、`apply`（给 reqwest 客户端加一个每个请求都问计划的代理）、`connect`（为 WebSocket 打开直连、HTTP CONNECT 或 SOCKS5 的 TCP 流） | reqwest、hyper-util（`client-proxy-system`：系统代理读取，CONNECT 与 SOCKS5 连接器） | 记录请求的假 HTTP / SOCKS5 代理 |
+| `voltip-net` | 网络代理（§24）：`Network`（进程内的代理计划：跟随系统 / 不使用 / 手动）、`apply`（给 reqwest 客户端加一个每个请求都问计划的代理）、`connect`（为 WebSocket 打开直连、HTTP CONNECT 或 SOCKS5 的 TCP 流）；`on_local_network` 与 `connect_direct`（家居 take 的 Home Assistant 在局域网时直连，§36.3） | reqwest、hyper-util（`client-proxy-system`：系统代理读取，CONNECT 与 SOCKS5 连接器） | 记录请求的假 HTTP / SOCKS5 代理 |
+| `voltip-home` | 家居 take 的 Home Assistant 客户端（§36）：`HomeClient` 实现核心的 `HomeAssistant` 端口；每次调用单独连接 `/api/websocket`，用长期访问令牌登录后读 `get_config`、运行 `assist_pipeline/run`（`intent` → `intent`）或读三个注册表与实体别名；局域网地址经 `Network::connect_direct` 直连，其他地址跟随代理计划 | voltip-core、voltip-net、tokio-tungstenite（`rustls-tls-webpki-roots`）、rustls、serde_json | 纯函数单测；tokio-tungstenite 写的假 HA 与记录请求的假代理；捕获全部日志的检查；`#[ignore]` 的真机测试 |
 | `voltip-serve` | 本机语音服务的 HTTP 层（§23）：`ServeHandle`（路由、令牌、准入、边收边解码的 WAV 上传、OpenAI 的返回与错误格式）与 `HttpHost`（核心 `ServeHost` 端口的实现，桌面 App 用）；处理本身在 `voltip_core::serve` | axum 0.8（`multipart`）、hound、rubato、subtle | `tower::ServiceExt::oneshot` 加假 `SpeechService`；真实 socket |
 | `apps/server` | 无头服务端 `voltip-server`（§23.5）：命令行、读 App 的数据目录、只读钥匙串、信号与退出 | voltip-core、voltip-cloud、voltip-asr-local、voltip-serve；不依赖 voltip-audio、voltip-inject 和 Tauri | 假工厂下的各命令；真实二进制收到 SIGTERM 后的退出 |
 | `apps/desktop/src-tauri` | 把真实实现注入核心；热键按下 / 释放 → `DictationStart` / `DictationStop`；悬浮胶囊跟随 `DictationPhase` | 全部 crate | mock runtime IPC |
@@ -91,6 +92,7 @@ Idle ──DictationStart──▶ Listening{started_at, ready, live} ──Dict
 - `Done` / `Failed` / `Cancelled` 停留 2.5 s 后核心自动回 `Idle`（`Failed` 带 `text` 时停留 6 s，因窗口切换只复制了文字的 `Done` 也是 6 s，§14.3）。再次 `DictationStart` 立即打断停留。桌面上的结果卡片（确定没写进去的 `Done`、窗口已切换的 `Done`、GNOME 未获准远程交互或远程交互这次不可用的 `Done`（§14.9）、有文字的 `Failed`、录音已保留的无文字 `Failed`）默认不计时，停到 `DictationDismiss` 或下一次听写；设置「识别结果卡片常驻」关闭时按上面的时长（§28.4）。
 - `Processing` 中的 `DictationCancel` 与送出文字由这次的 `InsertGate` 决定（§14.3）：取消先到，什么都不送出，`Cancelled`；送出已经开始，取消不起作用，这次照常以同样的 `Done` 和历史结束。
 - 每次到达 `Done` 或带文本的 `Failed` 都追加一条 `HistoryEntry`。
+- 家居 take（§36）以 `Answered` 结束，停留 6 s，不追加 `HistoryEntry`；Home Assistant 没有执行的答复和请求失败是结果卡片（§36.7）。
 - `Listening.ready` 在设备送来第一批样本时变真（`CaptureReady`）。标记从音频线程经一个 oneshot 送出（`DictationEngine::open_capture`）：发送从不阻塞，也不会遇到满的队列。打开设备的任务在上报 `CaptureStarted` 之前转交已经到达的标记，否则由一个等待的任务稍后转交，转交用 `send().await`，从不 `try_send`。此前音频线程直接对核心的有界内部队列 `try_send`，队列满时标记丢失：这一次一直不就绪，悬浮窗的计时把设备的启动也算了进去（`regression_capture_ready_survives_a_full_queue`，2026-11-01，§30）。
 
 ```rust
@@ -98,10 +100,11 @@ Idle ──DictationStart──▶ Listening{started_at, ready, live} ──Dict
 pub enum DictationPhase {
     Idle,
     Listening { started_at: u64, ready: bool, live: Option<LiveText>, locked: bool },                     // ready / live 见 §11，locked 见 §13
-    Processing { stage: ProcessingStage /* transcribing | finalizing | refining | inserting */, started_at: u64, preview: Option<String> },
+    Processing { stage: ProcessingStage /* transcribing | finalizing | refining | inserting | commanding（§36） */, started_at: u64, preview: Option<String> },
     Done { text: String, raw_text: String, chars: usize, via: Via, refined: bool, duration_ms: u64, asr_ms: u64, refine_ms: Option<u64>, refine_error: Option<String>,
            mode: OutputMode /* whole_take | streaming_final | live_inject，§12 */, segments: Option<Vec<Segment>>, live_error: Option<String>,
            clipboard_code: Option<ClipboardCode> /* 文字留在剪贴板的原因，§4.2；target_changed 见 §14.3 */ },
+    Answered { text: String, raw_text: String, duration_ms: u64, asr_ms: u64, answer: Box<HomeAnswer>, timing: Option<Box<TakeTiming>> }, // §36：家居 take 的终态，Home Assistant 的答复
     Failed { code: FailureCode /* no_speech | audio | asr | refine | inject | unknown */, message: String, text: Option<String> },
     Cancelled { injected_chars: usize },                                                                   // §12：live_inject 已注入字符数，其他模式 0
 }
@@ -693,7 +696,7 @@ pub struct HistoryEntry {
 | `history_star` | `HistoryStar { id, starred }` | |
 | `settings_set_locale` | `SettingsSetLocale { locale }` | `locale: "system" \| "zh-cn" \| "en"`（`Settings.locale`，默认 `system`） |
 | `settings_set_auto_update` | `SettingsSetAutoUpdate { enabled }` | `Settings.auto_update`，默认 `false` |
-| `hotkey_edge` | `HotkeyEdge { pressed, at_ms, source }` | `pressed: bool`，`atMs: number`（`voltip_core::now_ms()`，Unix 毫秒），`source: "hotkey" \| "cli" \| "ui"`；进激活状态机（§13）。桌面命令层 `atMs` / `source` 可省（默认 now / `ui`），bridge 的 `UiCommand` 三者必填 |
+| `hotkey_edge` | `HotkeyEdge { pressed, at_ms, source, purpose, chorded }` | `pressed: bool`，`atMs: number`（`voltip_core::now_ms()`，Unix 毫秒），`source: "hotkey" \| "cli" \| "ui"`；`purpose: "dictation" \| "edit" \| "home"`（`TakeKind`，`#[serde(default)]` = `dictation`）说明是哪个键：听写键、语音编辑键（§19）或家居键（§36），各进自己的激活机；`chorded: bool`（缺省 `false`，§13.1）；进激活状态机（§13）。桌面命令层 `atMs` / `source` / `purpose` / `chorded` 可省（默认 now / `ui` / `dictation` / `false`），bridge 的 `UiCommand` 前三者必填 |
 | `settings_set_activation` | `SettingsSetActivation { activation, hold_threshold_ms, extra_recording_ms }` | `activation: "hold" \| "toggle" \| "hold_or_toggle"`，`holdThresholdMs` / `extraRecordingMs: number`（≤ `MAX_ACTIVATION_MS = 5000`，超出核心以 `error` 事件拒绝，设置不变）；持久化并回发 `settings` |
 | `update_check` / `update_install` | —（桌面 shell 自己处理，见 §9） | 无参数 |
 | `update_status` | —（查询，返回 `UpdateStatus`） | 无参数 |
@@ -757,7 +760,7 @@ pub struct HistoryEntry {
 - **Windows 静默安装**（用户 2026-10-17：应用内升级会弹出 Windows 的安装框，参考 winer 的做法改为后台安装并重启）：插件按 `plugins.updater.windows.installMode` 启动安装器（`/UPDATE /R /ARGS …`，`/R` 让安装器装完后重新打开应用）。`UpdaterConfig::plugin_config` 按二进制被打进的包设置它（`windows_install_mode(tauri::utils::platform::bundle_type())`）：NSIS 包为 `quiet`（`/S`，没有任何窗口；按用户安装，不需要提权），其他包（MSI，或打包器没有标记的 exe）保持插件默认的 `passive`（`/P`，进度窗口，需要提权的包仍能弹出提权确认）。0.1.6 及更早的版本仍以 `passive` 启动新版本的安装器，所以新安装器自带钩子 `src-tauri/nsis/installer-hooks.nsh`（`tauri.windows.conf.json` 的 `nsis.installerHooks`）：命令行同时有 `/P` 和 `/UPDATE` 时，在 MUI 初始化界面（`MUI_CUSTOMFUNCTION_GUIINIT`，第一帧之前）把窗口设为分层且完全透明（`WS_EX_LAYERED` + alpha 0）、不进任务栏（`WS_EX_TOOLWINDOW`）、不抢焦点（`WS_EX_NOACTIVATE`），再隐藏；复制文件前（`NSIS_HOOK_PREINSTALL`）再隐藏一次。用户自己运行的安装器不受影响。验证：`update.rs` 的 `regression_a_windows_update_runs_the_nsis_installer_without_a_window`（注入的配置经插件自己的 `Config` 解析为 `quiet`，参数 `/S`）、`tests/bundle.rs` 的 `windows_installer_hides_its_window_when_the_updater_runs_it`，以及 CI `windows-native` 在真实桌面上以两种参数各运行一次安装器（`scripts/smoke-windows-update.ps1`：每 5 ms 枚举安装器的顶层窗口，可见且不透明的一次也不允许；安装器退出码为 0，并重新打开已安装的 Voltip）。
 - **自动路径**（开关打开且构建带更新源）：启动 10 s 后检查，有新版本则后台下载到 `ready`，**不**安装；标题栏显示「重启以更新」，设置页显示「重启并更新」。到达 `ready` 的版本记在 app data 目录的 `update-ready.json`；用户若直接退出再启动，下次启动检查到**同一版本**时立刻下载安装并重启（这就是「重启应用即可更新」）；比记录更新的版本仍先走 `ready`，从不悄悄安装用户没见过的包。运行中把开关打开会立即检查一次（只下载）。下载好的包不跨进程保留，所以第二次启动会重新下载。
 - **运行期间再检查**（用户 2026-10-25：开启自动更新后定时检测升级并自动下载，在标题栏提示，点击后重启完成安装；做法同 Lockra 0.16.3）：常驻托盘几天的应用只在启动时检查，就要到下次启动才知道有新版本。开关打开时，每次运行结束（手动检查也算）都把下一次检查排在 `AUTO_CHECK_INTERVAL`（4 小时）之后（`update::AutoSchedule`，在 `UpdateSlot::finish` 里，先释放占用、记下最终状态，再排下一次，最后广播）；已经排好、更早到期的检查（启动后那一次）保留。规则：只有启动后那一次检查可以安装 `update-ready.json` 记下的版本，到期时用 `std::mem::take` 取走这个许可，之后的检查只下载，所以几小时后的一次检查不会在用户工作时重启应用；结果是 `ready` 或 `installing` 时不再排下一次，等用户重启（比已下载版本更新的发布，由重启后的启动检查发现）；失败后同样 4 小时后再试，不会连续重试；关掉开关时清掉已排的检查和安装许可，重新打开时立即检查一次、只下载；开关关闭时手动检查不排任何检查。一个任务（`follow_settings`）睡到下一次到期，设置变化和每次运行结束（`Notify`）都会唤醒它；到期时正在进行的运行（用户自己的）会让这次检查以 busy 被拒并丢掉，由那次运行结束时排下一次。时钟是单调时钟（`tokio::time::Instant`），电脑睡眠的时间不计入。标题栏的「重启以更新」一次点击就开始安装（打开对话框并调用 `update_install`，对话框直接显示「正在安装」），悬停提示写明版本「重启 Voltip，完成更新到 {version}」；设置页「自动更新」的说明写明两个时间。
-- **测试构建**：编译期变量 `VOLTIP_UPDATE_INTERVAL_SECS` 把运行期间的间隔改短（秒，至少 60），发布构建不设。清单地址是 `http://` 且所有 `http://` 地址都在本机或局域网（`localhost`、回环地址、私有或链路本地 IPv4，`UpdaterConfig::local_http`）时，注入的配置带 `dangerousInsecureTransportProtocol`：插件在发布构建里拒绝 http 地址，否则这样的测试构建连启动都会失败；公网主机仍必须是 https，安装包照旧验签。用于在真机上对着局域网里的清单服务器验收更新。
+- **测试构建**：编译期变量 `VOLTIP_UPDATE_INTERVAL_SECS` 把运行期间的间隔改短（秒，至少 60），发布构建不设。清单地址是 `http://` 且所有 `http://` 地址都在本机或局域网（`localhost`、回环地址、私有或链路本地 IPv4，IPv6 的 ULA 与链路本地地址，IPv4 映射地址按 IPv4 规则；`UpdaterConfig::local_http`，2026-11-28 起与家居 take 的 Home Assistant 共用 `voltip_net::on_local_network`，§36.3）时，注入的配置带 `dangerousInsecureTransportProtocol`：插件在发布构建里拒绝 http 地址，否则这样的测试构建连启动都会失败；公网主机仍必须是 https，安装包照旧验签。用于在真机上对着局域网里的清单服务器验收更新。
 - **网络与失败原因**（用户报告 2026-09-29）：清单请求与安装包下载都设了连接超时 `CONNECT_TIMEOUT`（15 s，含 TCP 与 TLS）和读取超时 `READ_TIMEOUT`（30 s，任一次读取停顿超过即失败）；插件本身不设，原先要等操作系统放弃（Windows 约 20 s，其他系统更久），连接无响应时会一直停在「正在检查更新…」。`failed` 的 `message` 是完整的原因链（`update::describe`），例如 `error sending request for url (…): client error (Connect): tcp connect error: Connection refused (os error 111)`；原先只有第一段，看不出是 DNS、连接、TLS 还是超时。服务器返回非 2xx 时插件只报 `Could not fetch a valid release JSON from the remote`，不带状态码。代理按 §24 的设置连接（`voltip_net::Network::apply`）；0.1.3 及更早的版本只认 `HTTP(S)_PROXY` 环境变量和 TUN，不读 Windows / macOS 的系统代理设置。
 - **发布侧**：产出 `.sig` 与 `latest.json` 需要 `bundle.createUpdaterArtifacts: true` 与 CI 上的 `TAURI_SIGNING_PRIVATE_KEY` / `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`；`latest.json` 是 Release 的资产，`VOLTIP_UPDATE_URL` 即 `https://github.com/<owner>/<repo>/releases/latest/download/latest.json`（`docs/runbook.md` 发布）。本机打包取 `.env.build` 的同名变量：2026-10-10 本机测试包 0.0.53 的 `.env.build` 还是早已没有文件的旧网关镜像地址，检查更新报 403（`Could not fetch a valid release JSON from the remote`）与跨境 TLS 断开，`.env.build.example` 因此写明与发布相同的地址。
 
@@ -1108,6 +1111,7 @@ CLI（桌面 `apps/desktop/src-tauri/src/cli.rs`，`clap` 4.6.6；手机端无 C
 |---|---|---|
 | `--toggle` | 经 `tauri-plugin-single-instance` 2.5.5 转发到运行实例 → `HotkeyEdge { pressed: true, source: cli }`；无运行实例时正常启动 GUI（记日志，参数丢弃）。Wayland 无全局热键时绑定到合成器快捷键 | 第二实例由插件退出（0）；运行实例收不下参数时（不响应），Linux 上构建失败、日志记 `tauri failed to build`，退出码 1，Windows 上最多等 10 s 后退出（0） |
 | `--cancel` | 同上 → `DictationCancel` | 同上 |
+| `--home-toggle` | 同 `--toggle`，转发为 `HotkeyEdge { pressed: true, source: cli, purpose: home }`：开始一次家居 take，或结束它并把指令交给 Home Assistant（§36）；与 `--toggle`、`--edit-toggle`、`--cancel`、`--quit`、`--copy-last`、`--learn-selection` 以及 `--list-devices`、`--list-models`、`--transcribe-file` 互斥。纯 Wayland 上给它绑定合成器快捷键 | 同 `--toggle` |
 | `--start-hidden` | 启动但不显示主窗口（`tauri.conf.json` 的 `main` 声明 `visible: false`，setup 钩子在核心就绪后才 `show()`，无此参数时亦如此，避免闪窗）；无参数的第二次启动把主窗口带到前台 | — |
 | `--quit` | 让运行实例退出（与托盘的「退出 Voltip」相同），与其他参数互斥；应用照常构建，好让插件把参数转给运行实例，构建完仍在说明没有运行实例，直接退出，不起 GUI | 0（运行实例收不下参数时同 `--toggle`） |
 | `--list-devices` | `voltip_audio::list_input_devices()`，每行 `id<TAB>name[<TAB>(default)]` | 0 / 1（枚举失败） |
@@ -1929,7 +1933,7 @@ Rust：`scenes` 单测（校验与规范形式、上限、应用 id 规范化、
 - 命令 `settings_set_edit_hotkey { hotkey: string | null }`（`UiCommand::SettingsSetEditHotkey` → `CoreCommand::SetEditHotkey(Option<String>)`）：校验、持久化、回发 `settings`；非法 / 冲突以 `error` 事件拒绝，设置不变。
 - 桌面壳（`apps/desktop/src-tauri/src/hotkey.rs`）同时注册两个组合键，边沿都进 `HotkeyEdge`，编辑键带 `purpose: "edit"`。`HotkeyStatus` 新增 `edit_registered?: string`、`edit_error?: string`（与听写键的 `registered` / `error` 同义）。纯 Wayland 两个都不注册，编辑键的 `edit_error` 给出 `--edit-toggle` 命令（§14.4 同一规则）；XWayland 照常注册并记同样的覆盖面日志。
 - CLI：`voltip --edit-toggle` 经 single-instance 转发为 `HotkeyEdge { pressed: true, source: cli, purpose: edit }`（与 `--toggle` 互斥）；`--cancel` 取消任何进行中的一次。
-- `CoreCommand::HotkeyEdge { pressed, at_ms, source, purpose }`，`purpose: "dictation" | "edit"`（`TakeKind`，与 `DictationStatus.kind` / `HistoryEntry.kind` 同一个类型；`#[serde(default)]` = `dictation`：旧壳 / 旧夹具照常解析）。运行时持有**两台** `ActivationMachine`（同一份 `activation` / `hold_threshold_ms` 配置），`hold` / `toggle` / `hold_or_toggle`、去抖、宽限、处理中 pending、`extra_recording_ms` 对编辑的一次完全相同。一次只有一个 take：另一种用途的 take 正在 `Listening` / `Processing` 时，这个键的边沿直接丢弃（不停止、不 pending）；空闲 / 停留时两台机器都看到 `Idle`。
+- `CoreCommand::HotkeyEdge { pressed, at_ms, source, purpose }`，`purpose: "dictation" | "edit"`（`TakeKind`，与 `DictationStatus.kind` / `HistoryEntry.kind` 同一个类型；`#[serde(default)]` = `dictation`：旧壳 / 旧夹具照常解析）。运行时持有**两台** `ActivationMachine`（同一份 `activation` / `hold_threshold_ms` 配置），`hold` / `toggle` / `hold_or_toggle`、去抖、宽限、处理中 pending、`extra_recording_ms` 对编辑的一次完全相同。一次只有一个 take：另一种用途的 take 正在 `Listening` / `Processing` 时，这个键的边沿直接丢弃（不停止、不 pending）；空闲 / 停留时两台机器都看到 `Idle`。（2026-11-28 起 `purpose` 还有 `home`，运行时有第三台机器，规则相同，按用途的循环都遍历 `TakeKind::ALL`，§36.2。）
 - `DictationStatus.kind: "dictation" | "edit"`（`TakeKind`，总是序列化，缺省 `dictation`）：当前（或上一次）take 的种类，胶囊与首页据此显示「编辑」。编辑的一次**不看 `output_mode`**（永远整段）；实时预览照常（胶囊显示指令的流式文字）。
 
 ### 19.2 选区采集（`crates/voltip-inject/src/selection.rs`）
@@ -2557,8 +2561,10 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 | 反馈（`feedback_submit`） | 是 | 是 | — |
 | 检查更新、下载更新包 | 是（tauri-plugin-updater 的检查与下载） | 检查更新（安装包由浏览器下载） | — |
 | 中继连接与连接自检（§20，`docs/pairing.md`） | 是 | 是 | — |
+| Home Assistant（家居 take、测试连接与名称同步，§36） | 局域网地址除外（见下） | — | — |
 
 - 这台设备自己的地址始终直连，不管哪种方式：`localhost`、`*.localhost`、`127.0.0.0/8`、`::1`、`0.0.0.0`。本机的 Ollama、本机语音服务（§23）不会被发给代理。
+- 家居 take 的 Home Assistant 客户端另有一条（2026-11-28，§36.3）：主机是局域网地址（`voltip_net::on_local_network`：`localhost`，IPv4 回环 / 私有 / 链路本地，IPv6 回环 / ULA / 链路本地）时始终经 `Network::connect_direct` 直连，不管哪种方式，也不看「不使用代理的地址」：令牌在这条连接上，而局域网上可能是明文的 `http`。其他地址照常跟随代理计划，并且必须是 `https`。这一条只用于 HA 客户端：其他连接的私有地址仍按代理计划走，上一条的通用规则不变。
 - 不在其内：浏览器打开的页面（服务商控制台、使用指南、手机安装包的下载）按浏览器自己的代理设置；Google Play 的更新由 Play 负责。
 - 一个名字解析出几个地址时（issue #193，2026-10-27）：直连的 WebSocket（中继、实时识别）按 RFC 8305 依次尝试，前一个 250 ms 内没连上或已失败就同时开始下一个（`voltip_net::ATTEMPT_DELAY`，`docs/pairing.md`「重连」）；HTTP 客户端（识别、润色、反馈、手机的更新检查；模型下载和电脑的更新早已有自己的连接时限）设置连接时限（`voltip_net::CONNECT_TIMEOUT`，10 秒），hyper 把它平分给各个地址，一个不回应的地址只占一份，不再拖到请求自己的时限。经代理时由代理解析名字。
 
@@ -2583,7 +2589,7 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 
 - `Network`：一个进程的代理计划（`ProxyPlan::{System, Off, Manual}`）加上手机交进来的平台代理，读写锁保护，`Arc` 共享。`CoreConfig::network` 由 shell 创建并交给核心，同一个 `Arc` 交给识别与润色的工厂、模型库、服务商探测、反馈、更新。客户端配置里存的是 `NetworkRef`（按指针比较，缺省是进程内一个跟随系统的计划，供工具和测试用）。
 - HTTP：`Network::apply(reqwest::ClientBuilder)` 加一个 `Proxy::custom`，每个请求都问一次计划，改设置不必重建客户端；返回的代理地址带着百分号编码的用户名和密码，reqwest 据此发 `Proxy-Authorization`（HTTP 代理）或做 SOCKS5 的用户名密码认证（RFC 1929）。加了它就不再用 reqwest 自己读环境变量的系统代理。连接池里已经打开的连接仍走旧路线，所以计划变化时核心调用 `reconfigure_engines()`（新客户端，空连接池）并重连中继；`voltip-server` 重读设置后若计划变了，重建客户端（`FileSource`）。
-- WebSocket：`Network::connect(url, timeout)` 打开到目标的 TCP 流：直连；HTTP 代理用 `CONNECT host:port`（hyper-util `Tunnel`，带 `Proxy-Authorization`）；SOCKS5 用 hyper-util `SocksV5`，`socks5` 在本机解析域名，`socks5h` 让代理解析。TLS 和 WebSocket 握手在这条流上进行（`tokio_tungstenite::client_async_tls_with_config`）。用于阿里云百炼的实时识别（`voltip-asr` `duplex.rs`）和中继链路（`voltip-transport` `link.rs`，含 `probe` 与连接自检）。系统给出的 `https://` 代理在这里不能用，连接以 `ConnectError::Unsupported` 失败。
+- WebSocket：`Network::connect(url, timeout)` 打开到目标的 TCP 流：直连；HTTP 代理用 `CONNECT host:port`（hyper-util `Tunnel`，带 `Proxy-Authorization`）；SOCKS5 用 hyper-util `SocksV5`，`socks5` 在本机解析域名，`socks5h` 让代理解析。TLS 和 WebSocket 握手在这条流上进行（`tokio_tungstenite::client_async_tls_with_config`）。用于阿里云百炼的实时识别（`voltip-asr` `duplex.rs`）和中继链路（`voltip-transport` `link.rs`，含 `probe` 与连接自检）。系统给出的 `https://` 代理在这里不能用，连接以 `ConnectError::Unsupported` 失败。`Network::connect_direct(url, timeout)` 与 `connect` 共用同一条拨号路径（`dial`），但从不问计划，只给家居 take 的 Home Assistant 客户端连局域网地址用（§24.2、§36.3）。
 - 更新：桌面的 `tauri-plugin-updater` 在它自己的客户端设置之后调用 `configure_client`，Voltip 在那里加上代理，检查和下载都经过它（`update.rs`，`UpdateSlot::with_network`）。手机的检查更新用 `voltip_cloud::http_client_builder(network)`。
 - 日志：`proxy plan` 只记方式和代理的类型（`manual socks5h (signs in)`），不记地址；连接错误的文本不含代理的主机和用户名密码（AGENTS.md：主机名不进日志）。设置页和 `voltip-server --check` 显示用户自己设置的地址，从不显示密码。
 
@@ -3512,8 +3518,8 @@ AppImage 目录在 C locale 下运行应用，并对截图做 OCR（`code/check-
 
 ### 35.2 触发
 
-- 设置：`Settings.learn_hotkey: Option<String>`，默认没有；命令 `settings_set_learn_hotkey { hotkey }`，`null` 清除。设置 › 快捷键 有一行「从选中文字学习」，录制器的做法与「复制上一条结果」相同，四个录制器同一时间只开一个。
-- 四个组合键互不相同：听写、语音编辑、复制上一条结果、从选中文字学习。核心的四个 setter 都用 `Hotkey::same_chord` 检查其余三个，冲突时报错（如「已用作「从选中文字学习」的快捷键」），设置不变。桌面的 `hotkey::apply` 遇到手改设置文件造成的重复组合同样不注册，原因写进 `HotkeyStatus.learn_error`（另有 `learn_registered`）。
+- 设置：`Settings.learn_hotkey: Option<String>`，默认没有；命令 `settings_set_learn_hotkey { hotkey }`，`null` 清除。设置 › 快捷键 有一行「从选中文字学习」，录制器的做法与「复制上一条结果」相同，五个录制器同一时间只开一个（家居见 §36.9）。
+- 五个组合键互不相同：听写、语音编辑、复制上一条结果、从选中文字学习、家居（§36.9）。核心的五个 setter 都用 `Hotkey::same_chord` 检查其余四个，冲突时报错（如「已用作「从选中文字学习」的快捷键」），设置不变。桌面的 `hotkey::apply` 遇到手改设置文件造成的重复组合同样不注册，原因写进 `HotkeyStatus.learn_error`（另有 `learn_registered`）。
 - 触发时机：`selection_timing_for(session)` 为 `AtPress` 时按下即触发；为 `AfterKeyUp` 时（X11 / XWayland：键盘抓取期间复制键到不了焦点窗口，§19）松开时触发（`hotkey::learn_fires_on`）。纯 Wayland 没有全局快捷键，设置页显示要在系统快捷键里绑定的命令 `voltip-desktop --learn-selection`。
 - 命令行 `--learn-selection`（`cli.rs`）经单实例插件交给正在运行的 Voltip，做法与 `--copy-last` 相同。
 - 核心命令 `CoreCommand::LearnSelection { source }`。复制前要松开的修饰键（`held`，§19.2）在快捷键触发时是 `learn_hotkey` 的修饰键，命令行触发时为空。
@@ -3639,7 +3645,7 @@ AppImage 目录在 C locale 下运行应用，并对截图做 OCR（`code/check-
 **runtime**（`runtime/edit_follow.rs`）：
 - 引擎先发终态 `Status`、再发 `Record`。记录写进历史成功后，`start_edit_follow` 取走控件并开始跟踪；历史关闭或写入失败时 `drop_follow`。终态时排队的手机文字在 `Status` 里就会粘贴：粘贴之前先 `drop_follow`，所以这次听写不会被跟踪。
 - 一次只跟踪一条。跟踪任务只持有控件的弱引用，每次读取时才升级：跟踪在 runtime 里结束时，控件立即释放（正在读时等这次读完）。
-- 结束：新的一次听写开始（非空闲、非终态的阶段）；手机文字、历史或卡片粘贴之前；关掉开关、「检查文字是否写入」或历史记录；这条记录被删除或历史清空；「移除」了这条的修改（本次运行内不再跟踪它）；用「从选中文字学习」为这条写入了修改；程序退出；以及下面状态机给出的结束。
+- 结束：新的一次听写开始（非空闲、非终态的阶段；家居指令（§36）不往输入框里写字，不结束跟踪）；手机文字、历史或卡片粘贴之前；关掉开关、「检查文字是否写入」或历史记录；这条记录被删除或历史清空；「移除」了这条的修改（本次运行内不再跟踪它）；用「从选中文字学习」为这条写入了修改；程序退出；以及下面状态机给出的结束。
 - 写入：`Store(text)` 写 `set_corrected(id, CorrectedText { text, at_ms, via: follow })`，与已有的修改相同时不写；这条已有 `via: selection` 的修改时不写并结束（用户自己教的不覆盖）；`Clear` 只清除 `via: follow` 的修改。写入后发 `history` 事件，学习建议的缓存随之失效。不弹悬浮窗通知，不加词典。日志只记开始、结束原因和读取次数，不记文字。
 
 **状态机**（`vocabulary/follow.rs` 的 `EditFollow`，没有 IO 和时钟，测试用虚拟时间）：
@@ -3707,5 +3713,147 @@ Word 里插入确认读到的光标前文字与粘贴的文字对不上，结论
 
 **门禁**：
 - `voltip-focus`：`regression_a_watch_from_before_a_replaced_thread_does_not_end_the_new_threads_control`、`regression_releasing_a_control_does_not_wait_for_a_read_in_progress`、`a_follow_reads_the_kept_control_while_it_has_the_focus`、`only_a_written_paste_keeps_its_control_and_dropping_the_follow_releases_it`。
-- 核心：`vocabulary::follow::tests`（47 条：存一次、打字和拼音不存、发送前后、改回原文、应用改写、接着打字、重写、焦点离开与读不到、找不到、两分钟与十分钟、节奏、不跟踪的听写；评审之后的 `regression_the_caret_on_another_line_that_reads_alike_is_not_an_edit`、`a_paragraph_moved_by_text_before_it_is_still_the_takes`、`regression_a_take_cut_by_the_reading_window_is_not_stored_cut`、`regression_a_correction_taken_back_with_another_edit_clears_what_was_stored`、`regression_a_short_take_changed_into_latin_words_is_still_followed`；第一轮代码评审之后的 `regression_the_takes_first_word_retyped_key_by_key_is_stored`、`regression_the_takes_last_word_deleted_and_typed_again_is_stored`、`regression_a_last_word_typed_again_does_not_store_the_take_cut_short`、`regression_words_replaced_by_one_latin_word_are_not_read_as_deleted`、`regression_a_window_starting_inside_a_word_of_the_take_is_a_cut`、`regression_a_window_ending_inside_a_word_of_the_take_is_a_cut`、`regression_text_typed_after_the_take_is_not_matched_to_its_replaced_words`；第二轮代码评审之后的 `regression_text_typed_before_or_after_a_corrected_take_is_not_part_of_it`、`regression_marks_inside_a_replaced_first_or_last_word_stay_in_it`、`regression_text_typed_after_a_stored_last_word_correction_does_not_change_it`、`regression_a_deleted_last_word_replaced_by_a_short_one_is_stored`、`regression_readings_of_a_word_half_typed_break_the_candidates_second`、`regression_a_field_whose_text_was_replaced_whole_ends_the_follow`、`regression_the_takes_final_mark_is_not_a_word_to_replace`、`regression_a_long_paste_before_the_take_does_not_cut_every_reading`、`regression_a_window_edge_matched_by_chance_to_text_before_the_take_is_a_cut`；第三轮代码评审之后的 `regression_a_mark_inside_a_last_word_typed_key_by_key_stays_in_it`、`regression_the_last_word_and_final_mark_deleted_and_typed_again_is_stored`、`regression_text_inserted_next_to_a_last_word_is_not_its_replacement`、`regression_a_full_stop_of_an_abbreviation_typed_as_the_last_word_is_kept`、`regression_a_space_that_starts_the_text_after_the_take_is_not_stored_with_it`、`regression_text_typed_before_a_corrected_take_read_with_the_caret_at_the_end_is_not_part_of_it`、`regression_the_next_message_typed_after_a_short_take_was_sent_is_not_its_correction`、`regression_a_window_starting_inside_a_first_word_typed_again_is_a_cut`、`regression_a_field_that_stands_still_while_a_word_cannot_be_told_ends_idle`、`regression_a_short_take_whose_word_became_a_longer_latin_word_is_still_followed`、`regression_both_ends_of_a_take_replaced_in_one_reading_are_stored`、`regression_a_take_too_long_for_the_cut_margin_is_not_followed`、`regression_other_text_sharing_some_words_of_the_take_is_not_its_correction`，都先在原代码上看到失败）；`vocabulary::learn::tests` 的 `a_deleted_first_word_typed_again_is_read_once_it_can_be_told`、`regression_the_first_reading_does_not_take_text_before_the_take_that_ends_as_it_starts`、`regression_a_space_typed_after_a_kept_latin_word_is_kept`；`voltip-platform` 的 `a_learning_context_knows_where_its_paragraph_starts`；`vocabulary::learn::tests` 的三方合并（`regression_a_change_over_a_rewrite_of_the_application_takes_the_users_wording`、`regression_a_rewrite_next_to_a_change_keeps_the_takes_wording`、`an_insertion_next_to_a_rewrite_goes_beside_the_takes_part_of_it` 等）；`dictation::engine` 的 `a_written_paste_keeps_its_control_only_while_edits_are_followed`、`a_kept_control_that_does_not_qualify_is_released`、`a_voice_edits_paste_keeps_no_control`；`vocabulary::suggest::tests::a_correction_the_follow_read_is_counted_as_its_own_source`；`crates/voltip-core/tests/edit_follow.rs`（开关关；存下并改回；离开时只写一次；新的听写先释放；识别期间关开关的回归；历史或插入确认关；没写进去或读不到；移除；从选中文字学习不被覆盖；历史粘贴）；`crates/voltip-core/tests/e2e.rs@a_phone_text_ends_the_follow_of_the_desktops_take`（含终态时排队的手机文字的回归）；`engines.rs` 的 `following_edits_is_off_unless_switched_on`；IPC 契约夹具。
+- 核心：`vocabulary::follow::tests`（47 条：存一次、打字和拼音不存、发送前后、改回原文、应用改写、接着打字、重写、焦点离开与读不到、找不到、两分钟与十分钟、节奏、不跟踪的听写；评审之后的 `regression_the_caret_on_another_line_that_reads_alike_is_not_an_edit`、`a_paragraph_moved_by_text_before_it_is_still_the_takes`、`regression_a_take_cut_by_the_reading_window_is_not_stored_cut`、`regression_a_correction_taken_back_with_another_edit_clears_what_was_stored`、`regression_a_short_take_changed_into_latin_words_is_still_followed`；第一轮代码评审之后的 `regression_the_takes_first_word_retyped_key_by_key_is_stored`、`regression_the_takes_last_word_deleted_and_typed_again_is_stored`、`regression_a_last_word_typed_again_does_not_store_the_take_cut_short`、`regression_words_replaced_by_one_latin_word_are_not_read_as_deleted`、`regression_a_window_starting_inside_a_word_of_the_take_is_a_cut`、`regression_a_window_ending_inside_a_word_of_the_take_is_a_cut`、`regression_text_typed_after_the_take_is_not_matched_to_its_replaced_words`；第二轮代码评审之后的 `regression_text_typed_before_or_after_a_corrected_take_is_not_part_of_it`、`regression_marks_inside_a_replaced_first_or_last_word_stay_in_it`、`regression_text_typed_after_a_stored_last_word_correction_does_not_change_it`、`regression_a_deleted_last_word_replaced_by_a_short_one_is_stored`、`regression_readings_of_a_word_half_typed_break_the_candidates_second`、`regression_a_field_whose_text_was_replaced_whole_ends_the_follow`、`regression_the_takes_final_mark_is_not_a_word_to_replace`、`regression_a_long_paste_before_the_take_does_not_cut_every_reading`、`regression_a_window_edge_matched_by_chance_to_text_before_the_take_is_a_cut`；第三轮代码评审之后的 `regression_a_mark_inside_a_last_word_typed_key_by_key_stays_in_it`、`regression_the_last_word_and_final_mark_deleted_and_typed_again_is_stored`、`regression_text_inserted_next_to_a_last_word_is_not_its_replacement`、`regression_a_full_stop_of_an_abbreviation_typed_as_the_last_word_is_kept`、`regression_a_space_that_starts_the_text_after_the_take_is_not_stored_with_it`、`regression_text_typed_before_a_corrected_take_read_with_the_caret_at_the_end_is_not_part_of_it`、`regression_the_next_message_typed_after_a_short_take_was_sent_is_not_its_correction`、`regression_a_window_starting_inside_a_first_word_typed_again_is_a_cut`、`regression_a_field_that_stands_still_while_a_word_cannot_be_told_ends_idle`、`regression_a_short_take_whose_word_became_a_longer_latin_word_is_still_followed`、`regression_both_ends_of_a_take_replaced_in_one_reading_are_stored`、`regression_a_take_too_long_for_the_cut_margin_is_not_followed`、`regression_other_text_sharing_some_words_of_the_take_is_not_its_correction`，都先在原代码上看到失败）；`vocabulary::learn::tests` 的 `a_deleted_first_word_typed_again_is_read_once_it_can_be_told`、`regression_the_first_reading_does_not_take_text_before_the_take_that_ends_as_it_starts`、`regression_a_space_typed_after_a_kept_latin_word_is_kept`；`voltip-platform` 的 `a_learning_context_knows_where_its_paragraph_starts`；`vocabulary::learn::tests` 的三方合并（`regression_a_change_over_a_rewrite_of_the_application_takes_the_users_wording`、`regression_a_rewrite_next_to_a_change_keeps_the_takes_wording`、`an_insertion_next_to_a_rewrite_goes_beside_the_takes_part_of_it` 等）；`dictation::engine` 的 `a_written_paste_keeps_its_control_only_while_edits_are_followed`、`a_kept_control_that_does_not_qualify_is_released`、`a_voice_edits_paste_keeps_no_control`；`vocabulary::suggest::tests::a_correction_the_follow_read_is_counted_as_its_own_source`；`crates/voltip-core/tests/edit_follow.rs`（开关关；存下并改回；离开时只写一次；新的听写先释放；家居指令不结束跟踪的回归；识别期间关开关的回归；历史或插入确认关；没写进去或读不到；移除；从选中文字学习不被覆盖；历史粘贴）；`crates/voltip-core/tests/e2e.rs@a_phone_text_ends_the_follow_of_the_desktops_take`（含终态时排队的手机文字的回归）；`engines.rs` 的 `following_edits_is_off_unless_switched_on`；IPC 契约夹具。
 - TS：`suggestions.test.ts`、`ipc-contract.test.ts`、`schema.test.ts`、`mock-backend.test.ts`；`Settings.test.tsx`（开关、实验标记、置灰与原因，以及 `regression: switched on, it can still be switched off …`）、`Dictionary.test.tsx`（「自动跟踪」来源的回归与组合）。
+
+## 36. 智能家居（Home Assistant，2026-11-28）
+
+**目标**：按住（或按一下）「家居」快捷键说一句话，Voltip 识别后把这句话交给用户自己的 Home Assistant（下称 HA）执行，悬浮窗显示 HA 的回答。HA 里区域、设备和实体的名称与别名同步成家居术语包，排在个人词典前面发给识别服务，让这些名称更容易识别对。只在桌面提供。
+
+### 36.1 决定
+
+- 用户选择（2026-11-28）：「家居快捷键 + 名称同步」。计划 `voltip-home-take-2026-11-28.md` 的设计决定（第 1–18 项）在本节落地，PR 描述逐条列出供用户审。
+- 一次家居 take 只做识别和词典纠正，然后经 HA 的 WebSocket API `assist_pipeline/run`（`start_stage: intent`、`end_stage: intent`）交给 HA 的语音助手管线。听懂与执行都由 HA 负责：HA 自带的句式，或用户在 HA 里配置的对话代理。Voltip 内不做助手、对话记忆和工具调用（`docs/roadmap.md`「刻意不做」）。
+- 不做（第 18 项）：手机端、朗读回复、`voltip-server` 侧的 HA 名称（另由服务器上的同步脚本写 `voltip-server` 的词典，不改代码）、Wyoming 与语音卫星、自动重新开麦。
+
+### 36.2 一次家居 take（`DictationEngine::start_home`、`run_home`、`finish_home`）
+
+1. **开始**：家居键（`Settings.home_hotkey`）或 `voltip --home-toggle` 的边沿是 `HotkeyEdge { purpose: home }`，进运行时的第三台激活机（`ActivationState.home`）。三台机器共用同一份 `activation` / `hold_threshold_ms` / `extra_recording_ms` 配置（§13），按用途的循环和 `arm_grace` 都遍历 `TakeKind::ALL`。一次只有一个 take：其他用途的 take 在 `Listening` / `Processing` 时，家居键的边沿直接丢弃，反过来也一样（§19.1）。`Runtime::home_start` 先做与听写相同的识别器检查（`check_recogniser`），再调 `start_home`。
+2. **没有设置好就不开麦**：引擎没有 `HomeLink`（地址或令牌缺失，或壳没有 HA 端口）时，`start_home` 立即以 `Failed { code: home_unavailable }` 结束（`message` 是「home: 没有设置 Home Assistant」），麦克风不打开，做法同语音编辑的 `edit_unavailable`（§19.4）。
+3. **录音**：`TakeKind::Home`，状态的 `kind` 是 `home`。不问前台探针，不套场景（没有探针时选定的固定场景也不套）；输出方式不适用，永远整段；录音来源永远是麦克风，上限与语音编辑相同（`MAX_RECORDING`，120 s），「可以说话」提示音照常（§30.3）。有实时预览时悬浮窗照常显示说的话（§11），预览同样带着家居术语。
+4. **识别与纠正**（`run_home`，在核心任务之外）：`steps::recognize` 的术语表是 `Vocabulary::with_leading_terms(家居术语包)`，家居术语在前、个人词典在后，上限同样是 200 个 / 1000 字符；放不下的词跳过而不是截断，后面更短的词仍可能放得下。识别方式不接收术语表时照常不发（36.5）。然后统一中文字形（§17），再用词典纠正（`steps::correct`，§16）；纠正后为空即 `no_speech`。不润色，不跑替换规则。用量照一次听写记账（`AsrCall::take`，§27）。
+5. **交给 HA**：阶段变为 `ProcessingStage::Commanding`（`commanding`，界面写「正在交给 Home Assistant…」；连接和登录 HA 也在这个阶段里）。请求 `HomeRequest { text, conversation_id, pipeline }` 交给 `HomeLink.port.run_intent`，外层期限是 `HOME_DEADLINE`（36.6）。端口连上 HA 并登录（收到 `auth_ok`）之后、发出 `assist_pipeline/run` 之前调用一次 `may_send`，引擎只在这里占用 take 的 `InsertGate`（`begin_delivery`，同 §14.3 `InsertSession::piece` 的 `may_deliver`）。`may_send` 为假时端口关闭连接、什么都不发，返回 `HomeRun::Cancelled`；指令发出后的答复是 `HomeRun::Answered`。在询问之前就失败的调用（连不上、令牌被拒）不询问。
+6. **结果**：HA 给出的每一种答复都是 `DictationPhase::Answered { text, raw_text, duration_ms, asr_ms, answer, timing }`。`text` 是发给 HA 的原话（词典纠正之后），`raw_text` 是识别原文，`timing.home_ms` 是从交给 HA 到收到答复的时长（§30.1）。HA 没听懂、找不到设备时的 `error` 答复也是答复，卡片显示 HA 自己的话。只有请求本身失败（连不上、令牌被拒、超时、管线不存在、答复读不懂）才是 `Failed { code: home }`（36.8）。
+7. **什么都不留**：不生成 `HistoryEntry`，所以不进统计、学习建议和 MCP；不留录音（§26）；不输入、不复制。「复制上一条结果」（§28.5）不包括家居答复（`last_result::result_text` 对 `Answered` 为 `None`），手机也收不到它（`phone::take_state_for` 为 `None`）。不写历史的原因：旧版手机的同步和旧版备份解不了新的 `kind`（`TakeKind` 没有 `#[serde(other)]`，整批同步会被丢掉）；发过的指令在 HA 自己的记录里。`history::derived::kind_name` 只为穷举补了 `home`。
+8. **日志**：一行 `home take answered`，记答复种类、`asr_ms`、`glossary_sent`、HA 的耗时、`home_ms` 与 `done_ms`；不记指令、答复、令牌和地址（AGENTS.md「Secrets and hosts」）。
+
+**取消**（第 9 项，复用 `InsertGate`，§14.3）：指令发出之前取消，结局是 `Cancelled`，指令不发给 HA，也没有答复（取消时如果已经登录，HA 仍会记下这次登录）。这包括录音、识别、纠正期间，以及连接和登录 HA 期间：这时界面已显示「正在交给 Home Assistant…」，闸门仍未占用，取消立即中止任务，连接随之断开；HA 连不上时也不必等到连接超时。发出之后取消为时已晚（`TooLate`，设备可能已经动作），答复照常显示。
+
+**对话延续**（第 8 项）：HA 答复里的 `conversation_id` 在核心的 tokio 时钟上保留 `HOME_CONVERSATION_KEEP` = 5 分钟，只在内存里。这段时间内的下一次家居 take 带上它，HA 因此能接着上一句，例如回答它的反问。地址、令牌或管线变化（`DictationEngine::set_home` 收到不同的连接）时清除；答复里没有 `conversation_id` 时这段对话结束。`continue_conversation` 只让卡片提示「再按家居键回答」，麦克风不会自己打开。
+
+### 36.3 地址与网络
+
+- `Settings.home.url` 经 `check_home_url` 检查，原因是 `HomeUrlError`，报错写成 `home.url: <原因>`：只收 `http` 和 `https`，必须有主机，不带用户名密码、查询和片段。保存时去掉首尾空白和末尾的 `/`（`HomeSettings::checked`），留空即没有设置。路径保留：HA 在反向代理的子路径下时，WebSocket 的地址是 `<路径>/api/websocket`。
+- `http` 只允许主机是局域网地址，即 `voltip_net::on_local_network` 为真：`localhost`；IPv4 的回环、私有（RFC 1918）与链路本地地址；IPv6 的回环、ULA（`fc00::/7`）与链路本地（`fe80::/10`）地址；IPv4 映射地址按 IPv4 的规则。其余一律要 `https`，`homeassistant.local`、`code-server` 这样的名字也是：名字可能解析到任何地址，要填 IP 地址或改用 https。`100.64.0.0/10`（运营商级 NAT，Tailscale 用它）、`0.0.0.0`、组播地址都不算局域网。前端的 `packages/shared/src/home.ts` 用同样的规则在保存前提示，以核心的检查为准。
+- 连接（`crates/voltip-home`）：`http` 连 `ws://…/api/websocket`，`https` 连 `wss://…`。局域网地址经 `Network::connect_direct` 直连，从不问代理计划；其他地址经 `Network::connect` 跟随代理计划（§24），而且只能是 `wss`。公网的 `http` 在拨号之前就被拒绝（客户端的 `target` 再按 `check_home_url` 检查一次），不解析名字、不问代理，令牌不会以明文离开局域网。§24.2 的通用规则不变：其他连接的私有地址仍按代理计划走。
+- TLS：`tokio-tungstenite` 的 `rustls-tls-webpki-roots`，信任 Mozilla 的根证书，与中继连接相同。自签名证书或私有 CA 签发证书的 https HA 以 `tls` 失败；在局域网里请改用 IP 地址加 `http`。
+- 桌面 `update.rs` 的 `on_this_network`（局域网里用 `http` 的更新源，§9）改用同一个 `on_local_network`，因此也认 IPv6 的 ULA、链路本地地址和 IPv4 映射地址；原有用例不变，补了这两类。
+
+### 36.4 令牌
+
+- 只在钥匙串条目 `home-assistant-token`（`HOME_TOKEN_ENTRY`）里，做法同代理的密码（§24.3）：每次启动都读一次（`load_home_token`；设置与否都读，好让 macOS 应用内更新时随交接带给新版本，`voltip_identity::PerBuildStore`，同 §24.3），不进 `key_entries()` 与 `UserSecrets`，也不进 `settings.json`、日志、备份和手机同步。界面只知道有没有保存（`UiState.home.token_saved`）。
+- `check_home_token`：去掉首尾空白（粘贴可能带换行），最长 `MAX_HOME_TOKEN_BYTES` = 4096 字节，中间不能有空白或控制字符；HA 的长期访问令牌是约 180 个字符的 JWT。
+- `SetHome { home, token }`：`token` 为 `None` 时保留已保存的，为 `""` 时删除，其他值写进钥匙串。地址、管线、令牌全部检查通过才写；被拒时什么也不保存，`error` 事件以 `home.url:`、`home.pipeline:` 或 `home.token:` 开头。
+- 令牌只出现在发给 HA 的 `auth` 消息里。每次调用（每个连接）只登录一次，失败后不在这次调用里重试：HA 开启 IP 封禁时会封禁多次登录失败的地址。被拒的令牌不会被记住：替换或清除之前，之后的家居 take、用已保存令牌的测试连接、名称同步和下次启动仍会用它各登录一次。`HomeConnection`、`HomeLink`、`HomeRequest`、`HomeOutcome`、`HomeInfo`、`HomeNames` 与 `HomeClient` 的 `Debug` 都不显示地址、令牌、指令、答复、名称和家庭名称。
+- 建议（设置面板与站点文档）：在 HA 里为 Voltip 单独建一个非管理员用户；Voltip 在局域网里连 HA 时，打开这个用户的「只能从本地网络登录」；在这个用户的「个人资料 › 安全」里创建长期访问令牌。撤销令牌要在 HA 里删除它；Voltip 的「清除令牌」只删除本机钥匙串里的副本，令牌在 HA 里仍然有效。`get_config`、`assist_pipeline/run`、三个注册表的列表命令和 `config/entity_registry/get_entries` 都不要求管理员（HA 2026.11.3，已核对源码）。
+
+### 36.5 名称同步与家居术语包
+
+- **时机**：核心启动时（已设置好 HA）、每次 `SetHome` 之后、收到 `HomeSyncNames`（「立即同步」）时。同步在任务里运行，整体期限 `HOME_NAMES_DEADLINE`（30 s）；同一个连接的同步正在进行时不再开新的。地址变了，先丢掉上一个 HA 的名称；连接变化（`epoch`）之后才到的旧同步结果被丢弃。同步失败时保留上一次成功的名称，`UiState.home.error` 记失败的种类。
+- **读取**（`voltip-home`）：`config/area_registry/list`、`config/device_registry/list`、`config/entity_registry/list`。实体的别名只有 `config/entity_registry/get_entries` 给，按 `ALIAS_BATCH` = 500 个实体一批读；别名里的 `null`（HA 计算出的全名）跳过。
+- **术语包**（`home::term_pack`，纯函数）按以下顺序收集，放不下的跳过：① 实体的别名；② 区域名与区域的别名；③ 设备的用户命名（`name_by_user`）；④ 实体的用户命名（注册表的 `name`）；⑤ 设备名（`name`）；⑥ 「主要实体」的原始名（`original_name`）：域属于 `PRIMARY_DOMAINS`（light、switch、fan、cover、climate、humidifier、media_player、lock、vacuum、valve、water_heater、scene、script），`entity_category` 为空，未禁用，未隐藏。③–⑥ 跳过禁用的设备和实体。每项去掉首尾空白，长 1–64 个字符、不含控制字符，忽略 ASCII 大小写去重；总量与一份术语表相同：200 个、1000 个字符（含分隔符）。
+- **只用于家居 take**：听写和语音编辑的术语表里没有这些名称。名称只在内存里（`DictationEngine::set_home_terms`），不落盘，每次启动重新读取；`UiState.home` 只有条数和同步时间。
+- **生效范围**（第 14a 项）：家居术语与个人词典一样，只发给接收术语表的识别方式，即 §30.6 表中 `GlossaryRoute` 为 `prompt` 或 `hotwords` 的（内置服务、OpenAI 兼容的转写接口和收热词的几家服务商）。本地模型（Qwen3-ASR、SenseVoice、Paraformer）不接收术语表，这一版也不为它们另加纠正：HA 的名称对本地识别不起作用，`glossary_sent` 为假，只有个人词典的「曾听成」照常纠正。「智能家居」设置面板为此有一行固定说明。
+- HA 返回的名称是不可信的文本：只进识别提示，不进 AI 润色、规则和日志；日志只记区域、设备、实体和术语的条数。
+
+### 36.6 期限（常量在 `voltip_core::home`）
+
+| 步骤 | 期限 | 常量 |
+|---|---|---|
+| 打开连接：TCP（经代理时含隧道）、TLS、WebSocket 握手 | 5 s | `HOME_CONNECT_DEADLINE`（`Network::connect` / `connect_direct` 的 timeout） |
+| 握手之后到 `auth_ok` | 5 s | `HOME_AUTH_DEADLINE` |
+| `get_config`（测试连接） | 5 s | `HOME_CONFIG_DEADLINE` |
+| 每条注册表列表、每批别名 | 10 s | `HOME_LIST_DEADLINE` |
+| 名称同步整体，含连接 | 30 s | `HOME_NAMES_DEADLINE`；运行时另有同样长的外层期限 |
+| `assist_pipeline/run`，从发出到 `intent-end` | 30 s | `HOME_INTENT_DEADLINE` |
+| 引擎包住整次 `run_intent` | 45 s | `HOME_DEADLINE`：防端口的实现失控；比内层期限之和长，内层先到期并说明是哪一步 |
+| 测试连接的等待 | 20 s | `HOME_PROBE_WAIT`，与服务商的测试连接（`PROBE_WAIT_MS`）相同；界面同样等 20 s |
+| 界面等名称同步的结果 | 35 s | 前端的 `NAMES_WAIT_MS`，比核心的 30 s 长 |
+| 关闭连接 | 1 s | `voltip-home` 的 `CLOSE_WAIT`，也不超过调用自己的期限 |
+
+`const` 断言保证内层期限之和小于外层。超时一律是 `HomeFailure::Timeout`，细节写明是哪一步（`connect`、`auth`、`get_config`、`config/…/list`、`assist_pipeline/run` 等）；HA 自己报的 `timeout` 错误码也算超时。测试连接在 `HOME_PROBE_WAIT` 内没有答复时是 `timeout`。
+
+### 36.7 答复卡片（第 10、10a 项）
+
+- **悬浮窗**：`Answered` 的胶囊状态是 `answered`（`overlay.rs::pill_for`），窗口仍是 480 × 64，不改尺寸。卡片用 listening 已有的两行布局，前面是「家居」标签，后面是 ×：
+  - 第 1 行（次要色、小字）：发给 HA 的原话 `text`。HA 反问（`continue_conversation`）时后面加一个小标签「再按家居键回答」。
+  - 第 2 行：HA 的 `speech`，后面接目标摘要（次要色）「· 成功：<名称>」「· 未成功：<名称>」，每类最多 3 个名称（`HOME_CARD_NAMES`），用「、」连接，多出时写「等 N 个」；哪一类为空就省略那一段，两类都空就不加摘要。没有 `speech` 时用兜底句：`action_done` 为「已完成」，`query_answer` 与未知种类为「Home Assistant 没有给出回答」，`error` 为「Home Assistant 没有处理这句话（<错误代码>）」（没有代码时不带括号），目标摘要照样追加。
+  - 两行各自单行截断。卡片的 `title` 有完整的原话（`raw_text` 与 `text` 不同时写「识别：<识别原文> → 纠正后：<纠正结果>」）、`speech`、完整的成功与未成功目标清单，以及反问时的提示。
+  - 样式：HA 的 `error` 答复，或 `failed` 非空而 `success` 为空时为 error 态（`homeAnswerFailed`）；其余为正常态。
+  - 文字在 `packages/shared/src/labels.ts` 的 `homeAnswerCard`（`homeAnswerLine`、`homeAnswerSpeech`、`homeAnswerTargets`），画法在 `packages/ui` 的 `Pill`（`answer` 属性）。请求失败（`Failed { code: home }`）的胶囊只显示原因。
+- **停留**：`action_done`（目标全部未成功、以 error 态显示的也是）、`query_answer` 与未知种类按 `DWELL_WITH_TEXT`（6 s）停留。HA 的 `error` 答复和 `Failed { code: home }` 是结果卡片（`is_card`）：「识别结果卡片常驻」开着时停到关闭或下一次 take 开始，关着时也停 6 s（§28.4）。识别失败、没有语音和 `home_unavailable` 按普通的失败停留（2.5 s，不是卡片）。
+- **首页阶段行**（`takePhaseLabel`）：录音时「正在听家居指令… 00:03」，交给 HA 时「正在交给 Home Assistant…」，`Answered` 时是卡片的第 2 行，error 态时用危险色。悬浮窗关闭（`Settings.overlay = off`）时答复只在这里出现，「智能家居」设置面板为此有一行说明。最近的结果里没有家居答复。
+- **规格页**：`/overlay` 有四张答复卡片样例（`data-testid="overlay-answer-card"`，`data-sample` 为 `done`、`partial`、`error`、`question`：经纠正的原话、三个目标全部完成；部分完成；HA 没有处理；反问），站点的截图从这里裁（`docs/site/README.md`）。
+
+### 36.8 失败
+
+- `FailureCode::HomeUnavailable`（`home_unavailable`）：没有设置 HA，或这个壳连不了 HA；按下即失败，不开麦。界面写「没有设置 Home Assistant：请在「设置 › 智能家居」中填写地址和令牌」。
+- `FailureCode::Home`（`home`）：请求失败，按 `HomeFailure` 分 7 种。`message` 是「home: <原因>[：<细节>]」；界面按种类显示中英文原因（`dictation.homeFailure.*`），细节原样附在后面。`is_outage` 为假：候补链不因此换模型（§3.14）。
+
+| `HomeFailure` | 何时 | 界面（中文） |
+|---|---|---|
+| `unreachable` | 名字解析不了、连接被拒或断开、代理失败；公网 `http` 被拒时细节是地址规则的原因 | 连不上 Home Assistant |
+| `timeout` | 某一步超过期限（36.6），或 HA 报 `timeout` | Home Assistant 没有及时回应 |
+| `tls` | TLS 握手失败：证书不受信任，或与地址不符 | TLS 连接失败：证书不受信任或与地址不符 |
+| `not_home_assistant` | 地址上的服务不是 HA 的 WebSocket API：回了 HTTP 答复而不是升级（细节 `HTTP <状态>`），握手失败，或第一条消息不是 `auth_required` | 这个地址不是 Home Assistant |
+| `auth` | HA 拒绝了令牌（`auth_invalid`），或令牌的用户不能运行这条命令（`unauthorized`） | Home Assistant 拒绝了令牌 |
+| `pipeline_not_found` | HA 没有设置里的管线（`pipeline-not-found`） | Home Assistant 中没有设置的语音助手管线 |
+| `protocol` | 答复读不懂：不是 JSON，没有 `intent-end` 或 `response`，或 HA 的其他错误码 | Home Assistant 的回应无法识别 |
+
+- 细节都是固定的英文短词：步骤名（`connect`、`auth`、`get_config`、`config/area_registry/list`、`config/device_registry/list`、`config/entity_registry/list`、`config/entity_registry/get_entries`、`assist_pipeline/run`，超时时）、`dns`、`proxy`、I/O 错误的种类（如 `connection refused`）、`connection closed`、`HTTP <状态>`、`handshake`、`no auth_required`、`auth_invalid`、`unauthorized`、`unexpected answer`、`not json`、`websocket`、`no intent-end`、`no response`，以及过滤后的 HA 错误码（只收 1–64 个 ASCII 字母、数字和 `_-.`，其余记作 `unknown`）；地址规则拒绝时是规则的中文原因。细节不含主机、令牌、指令和答复。
+- **测试连接**（`HomeProbeOutcome`，不缓存的 `home_probe` 事件）：`ok { version?, latency_ms }`，或 `failed { reason, detail? }`。`reason` 共 14 种：请求发出前就能判断的 7 种，即 `unsupported`（壳没有 HA 端口，例如手机）、`url_missing`、`invalid_url`、`plain_http`、`invalid_pipeline`、`token_missing`、`invalid_token`；加上上表的 7 种。`HomeInfo` 还读出 HA 的界面语言和家庭名称，这一版只显示版本。
+
+### 36.9 命令、设置与状态
+
+- **设置**：`Settings.home_hotkey: Option<String>`（显示形式；默认没有，`None` 不写出，做法同 `learn_hotkey`）。`Settings.home: HomeSettings { url?, pipeline? }`（`#[serde(default)]`，没有设置时写成 `{}`）。管线 id 由 `check_home_pipeline` 检查：去掉首尾空白，留空时用 HA 的首选管线，最长 `MAX_HOME_PIPELINE_CHARS` = 64 个字符（HA 的管线 id 是 26 个字符的 ULID），中间不能有空白。误把管线的名称填进来会在保存时被拒，而不是让以后的每次 take 都失败。
+- **五个组合键两两互斥**：听写、语音编辑、复制上一条结果、从选中文字学习、家居（`Hotkey::same_chord`；核心的五个 setter、桌面的 `hotkey::apply` 与 `home_conflict`、mock 后端一致）。家居键最后注册；与前四个之一相同（手改的设置文件）时不注册，原因写进 `HotkeyStatus.home_error`，注册成功则是 `home_registered`。`hold` 下的 Esc 取消也按家居键的修饰键注册（`cancel_shortcuts`），漏掉的松开照 §29.4 对账（`held.rs`）。纯 Wayland 不注册，`home_error` 给出 `HotkeyCapabilities.home_toggle_command`（`voltip-desktop --home-toggle`，AppImage 时是它的路径）。
+- **命令**（wire 名，`UiCommand` → `CoreCommand`）：
+  - `settings_set_home_hotkey { hotkey }` → `SetHomeHotkey`：`null` 为没有；与听写键同样校验，不得与其他四个相同；持久化后回发 `settings`。
+  - `settings_set_home { url, pipeline, token }` → `SetHome { home, token }`：36.3、36.4 的检查全部通过才写。下一次家居 take 用新的 `HomeLink`；地址、令牌或管线变了时对话从头开始（同 36.2），连接没变时（例如重新粘贴同一个令牌）对话照常延续。回发 `settings` 与 `home`，并重新同步名称。
+  - `home_probe { url?, token?, pipeline? }` → `HomeProbe`：用表单里的值（省略、`null` 或空白时用已保存的）登录 HA 并读 `get_config`；令牌只用于这一次，不保存；答复是 `home_probe` 事件。
+  - `home_sync_names` → `HomeSyncNames`：立即重新读取名称；没有设置好 HA 时被拒（「home: 没有设置 Home Assistant」），结果在 `home` 事件里。
+  - `hotkey_edge` 的 `purpose` 接受 `home`（§5）。
+- **状态与事件**：`UiState.home: HomeStatus { token_saved, names_count, synced_at_ms?, error? }`，事件 `home`（启动时在有 HA 端口的壳上发一次，之后每次变化都发）；`home_probe` 事件不进 `UiState`。`HotkeyStatus.home_registered` / `home_error`，`HotkeyCapabilities.home_toggle_command`（`#[serde(default)]`，没说的壳为空）。wire 上另有 `TakeKind::Home`、`DictationPhase::Answered`、`ProcessingStage::Commanding`、`TakeTiming.home_ms`（`None` 时不写出）、`FailureCode::HomeUnavailable` 与 `Home`。旧的设置文件、状态和夹具缺省都能解析；`UiEvent::Settings` 改为 `Box<Settings>`，wire 不变。
+- **端口**：`voltip_core::home::HomeAssistant { probe, run_intent, names }`（`#[async_trait]`，`Send + Sync + Debug`），每次调用传入 `HomeConnection { url, token, pipeline }`；`run_intent` 另收 `may_send`（36.2），返回 `HomeRun`（`Answered` 或 `Cancelled`）。它放在 `CoreConfig.home: Option<Arc<dyn HomeAssistant>>`，不动 `DictationPorts`；运行时把 `HomeLink`（端口与连接）交给引擎（`set_home`），把术语包交给 `set_home_terms`。桌面壳接 `voltip-home` 的 `HomeClient`（`home_client`，用壳的 `Network`）。手机和 `voltip-server` 为 `None`：家居命令以「home: 此设备不能连接 Home Assistant」拒绝，两个手机壳不注册这四条命令（`DESKTOP_ONLY`），Tauri 手机壳对 `purpose: home` 的 `hotkey_edge` 照旧拒绝。
+- **界面**（`docs/frontend.md`）：设置里的新分组「智能家居」（id `smart_home`，不用 `home`：那是首页的名字），排在「AI 工具接入」之后：地址、语音助手管线 ID（可选）、长期访问令牌（只写不回显，去掉首尾空白后发送；空着或只有空白时保存即保留已保存的；「清除令牌」）、「测试连接」、名称同步（条数、时间、上次失败的原因、「立即同步」）、家居快捷键一行（打开快捷键页），以及第 14a、10a 项的两行说明。设置 › 快捷键多一行「家居」（录制器与「清除」、注册结果，`home_error` 时另有横幅；没设置 HA 时提示先在「智能家居」中填写）；壳给出 `home_toggle_command` 时，「本机的快捷键支持」一节的「快捷键命令」在听写、语音编辑的命令旁列出 `--home-toggle` 及复制按钮，与会话无关。设置 › 隐私与历史多一行「家居指令」：设置好 HA（地址与令牌都已保存）时显示「发送到你的 Home Assistant」，否则显示「不发送」。
+
+### 36.10 门禁
+
+- `voltip-net`：`the_local_network_is_localhost_and_the_private_addresses`、`a_direct_stream_never_asks_the_plan`；桌面 `update.rs` 的局域网更新源用例补了 ULA 与 IPv4 映射地址，原断言不变。
+- `voltip-core`：
+  - `home::tests`：答复的 wire 与未知种类、`Debug` 不含令牌地址指令和答复、失败的文字、地址规则、期限、对话的保留时长、`HomeLink` 的 `Debug`、管线与令牌的检查、测试连接的结果。
+  - `home::names::tests`：六类名称的顺序、禁用隐藏与次要的实体和设备、规整与去重、上限与跳过。
+  - `vocabulary::tests::home_terms_lead_the_glossary_inside_the_same_caps`；`settings` 的三条（旧文件、令牌只在自己的条目、检查与规整）；`ui::tests::the_home_status_folds_and_the_probe_passes_through`；`runtime::home::tests`（链接要端口、地址和令牌；测试连接与名称同步的期限）。
+  - `dictation::engine` 的家居用例：交给 HA 且什么都不记录；没设置时不开麦；不问探针、不套场景；家居术语只在识别方式接收术语表时排在最前；无视输出方式、照常预览；取消的两种结局，以及连接和登录期间的取消（`regression_a_cancel_while_home_assistant_is_being_connected_to_sends_nothing`）；失败按种类；外层期限；5 分钟的对话与换连接；答复何时是卡片；日志只有长度与种类；计时。`dictation::mod::tests::a_home_take_ends_answered_after_commanding` 与失败码表；`FakeHome` 在 `fakes_behave_as_documented` 里；`last_result`、`phone`、`history` 的穷举用例。
+  - `tests/home.rs` 8 条（真实核心任务）：家居键走完一次 take 且不写历史；没设置时不开麦；`SetHome` 检查全部字段、令牌只进钥匙串、同步名称；同步失败保留旧名称并说明原因；被替换的连接的同步被丢弃；测试连接用表单的值且什么都不保存（之后不带表单值的测试连接用已保存的连接，钥匙串与设置文件仍是已保存的值，没有 `settings` 与 `home` 事件）；五个组合键互斥；家居键跟随激活方式、CLI 切换。`tests/activation.rs@a_home_press_without_home_assistant_opens_no_microphone_and_leaves_the_keys_working`：没有设置 HA 时按家居键立即得到 `home_unavailable`，不开麦，松开后没有动作，听写键随后照常开始一次听写。
+- `voltip-home`：`src/tests.rs`（路由与地址规则、答复解析与上限、错误码、`get_config`、注册表映射、连接、握手与断开的分类、默认期限、步骤名）；`tests/client.rs`（tokio-tungstenite 写的假 HA：令牌只在 `auth` 消息里、被拒的令牌每次调用只试一次、指令在登录之后发出之前询问一次能否发出（答否时不发指令帧）、`intent-end` 即答复、HA 的 error 答复与失败的运行、测试连接与指令和名称同步每一步的期限、注册表与分批读取的别名、注册表被拒、局域网直连而其他主机经记录请求的假代理、不可路由的私有地址也不经代理、公网 `http` 在拨号前被拒、不是 HA、连接断开）；`tests/logs.rs@the_logs_hold_no_token_host_command_answer_or_name` 捕获全部日志（含一条被叫停的指令），断言不含令牌、主机、指令、答复和名称。`tests/real.rs` 是 `#[ignore]` 的真机测试，地址和令牌只从环境变量读，不打印：
+
+  ```bash
+  read -rs VOLTIP_HOME_TEST_TOKEN && export VOLTIP_HOME_TEST_TOKEN
+  VOLTIP_HOME_TEST_URL=http://192.168.1.20:8123 cargo test -p voltip-home --test real -- --ignored --nocapture
+  ```
+
+  可选的 `VOLTIP_HOME_TEST_PIPELINE` 是管线 id，`VOLTIP_HOME_TEST_COMMAND` 是指令（默认「客厅温度是多少」，期望 `query_answer`；指令会真的执行，请选不改变任何东西的）。
+- bridge：`home_commands_parse_and_translate`；契约夹具（`commands.json` 的四条新命令，`state.json` 的设置与 `UiState.home`，`events.json` 的 `home`、`home_probe` 和家居 take 的各个相位）。
+- 桌面：`hotkey.rs@the_home_chord_is_refused_when_it_is_another_chord`、`held.rs@a_held_home_chord_ends_its_own_take_only`、`tests/cli.rs@home_toggle_flag_parses_into_a_home_edge_and_conflicts_with_the_other_actions`；`tests/ipc.rs` 4 条：五个组合键互斥；设置、令牌、测试连接与名称同步经命令层；命令层的家居 take（没设置时按下即拒、设置后交给 HA、不输入、不写历史）；真实客户端对本机没有监听的端口测试连接（不可达，答复不含地址和令牌）。手机两个壳的 `DESKTOP_ONLY` 列入四条命令。
+- TS：`packages/shared` 的 `home.test.ts`、`schema.test.ts`、`ipc-contract.test.ts`、`labels.test.ts`、`mock-backend.test.ts` 的 §36 用例；`packages/ui` 的 `Pill.test.tsx`（答复卡片，宽度回归测试不变）；`apps/desktop` 的 `Overlay.test.tsx`、`Home.test.tsx`、`SmartHomePane.test.tsx`、`Settings.test.tsx`（快捷键行）、`PrivacyPane.test.tsx`。
+
+### 36.11 限制与未验证
+
+- 只在桌面；手机没有家居键，也不连 HA。
+- 不朗读 HA 的回答，不自动重新开麦：回答反问要再按一次家居键。
+- 本地模型收不到 HA 的名称（36.5）；名称多的家里，排在后面的名称放不进 200 个 / 1000 字符，会被跳过。
+- 局域网里的 `http` 是明文，同一网络里能抓包的设备看得到令牌和指令；`https` 只认公开 CA 签发的证书（`docs/threat-model.md`）。
+- 家居 take 不进历史：要查发过的指令，看 HA 自己的记录。
+- 已验证（2026-11-29）：`crates/voltip-home/tests/real.rs` 在一台 HA 2026.11.3（HAOS 18.4）上通过，用的是一个只能从本地网络登录的非管理员用户的长期令牌：测试连接拿到版本与语言；名称同步读到 9 个区域、30 台设备、690 个实体，生成 86 个术语；「客厅温度是多少」得到 query_answer，耗时 163 ms，带回了对话 id。
+- 未验证：家居键的全局注册与按键只在无头的 mock runtime 上验证，没有在 Windows、macOS 和 X11 真机上按过。

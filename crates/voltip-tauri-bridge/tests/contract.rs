@@ -20,6 +20,7 @@ use voltip_core::connectivity::{ConnectivityReport, ConnectivityStatus, PeerChec
 use voltip_core::dictation::{ClipboardCode, FailureCode, InsertCheck, ProcessingStage, Via};
 use voltip_core::history::process::ProcessState;
 use voltip_core::history::{CorrectedText, CorrectionVia, ImportedFile, ProcessedText};
+use voltip_core::home::{HomeAnswer, HomeAnswerKind, HomeFailure, HomeProbeFailure, HomeProbeOutcome, HomeTarget};
 use voltip_core::import::{ImportFailure, ImportJob, ImportState, ImportsView};
 use voltip_core::mcp::{HistoryRange, McpAction, McpActivity, McpClient, McpRead, McpSettings, McpStatus, McpWrite};
 use voltip_core::models_location::{ModelsLocationView, ModelsMove, ModelsMoveOutcome};
@@ -29,16 +30,17 @@ use voltip_core::phone::{PhoneTextSource, SentText, SentTextFailure, SentTextSta
 use voltip_core::presets::{BuiltinPreset, CustomPreset, PresetDraft, PresetId, PresetRef, PresetTryOutcome};
 use voltip_core::trial::{TrialFailure, TrialResult, TrialView};
 use voltip_core::ui::{
-    GpuDevice, HardwareStatus, HotkeyCapabilities, HotkeyStatus, NetworkStatus, RefineNotice, ServePhase, ServeStatus, UiEvent, UiState, UpdateStatus,
+    GpuDevice, HardwareStatus, HomeStatus, HotkeyCapabilities, HotkeyStatus, NetworkStatus, RefineNotice, ServePhase, ServeStatus, UiEvent, UiState,
+    UpdateStatus,
 };
 use voltip_core::vocabulary::{BatchUndoOutcome, SuggestionPick};
 use voltip_core::{
     Activation, AppRef, BuiltIn, BuiltinScene, CAPABILITY_OFFLINE, CAPABILITY_STREAMING, ChineseScript, ClipboardAfter, ContextSharing, DeviceConnection,
     DeviceView, DictationPhase, DictationStatus, DictionaryDraft, DictionaryEntry, EditRecord, EngineSettings, EngineStatus, EntrySource, FallbackModel,
-    FallbackSettings, HistoryEntry, HistoryHits, HistoryPage, HistoryQuery, HistoryStats, HistoryStatsBucket, ImportMode, InjectMode, LiveSource, LiveText,
-    LocalDevice, Locale, ModelFileView, ModelInstallState, ModelPackageView, ModelState, Outcome, OutputMode, PackageProblem, ProbeFailure, ProbeOutcome,
-    ProbeReport, ProviderId, ProviderSettings, RefineFailure, RelaySource, RelayStatus, ReplacementRule, ResolvedEngines, RuleDraft, RuleKind, Scene,
-    SceneDraft, SceneMatch, SceneOverrides, SceneRef, Segment, ServiceKind, Settings, SoloKey, SoloLoss, SwitchedWindow, TakeContext, TakeKind, ThemeId,
+    FallbackSettings, HistoryEntry, HistoryHits, HistoryPage, HistoryQuery, HistoryStats, HistoryStatsBucket, HomeSettings, ImportMode, InjectMode, LiveSource,
+    LiveText, LocalDevice, Locale, ModelFileView, ModelInstallState, ModelPackageView, ModelState, Outcome, OutputMode, PackageProblem, ProbeFailure,
+    ProbeOutcome, ProbeReport, ProviderId, ProviderSettings, RefineFailure, RelaySource, RelayStatus, ReplacementRule, ResolvedEngines, RuleDraft, RuleKind,
+    Scene, SceneDraft, SceneMatch, SceneOverrides, SceneRef, Segment, ServiceKind, Settings, SoloKey, SoloLoss, SwitchedWindow, TakeContext, TakeKind, ThemeId,
     UserSecrets, VocabularyHit, VocabularyHits,
 };
 use voltip_core::{EntryOrigin, FailureKind, LearnNotice, LearnOutcome, NoticeAccepted, OriginKind, RelayFailure};
@@ -134,6 +136,15 @@ const IMPORT_IDS: [&str; 13] = [
 const EDIT_SELECTION: &str = "大家好，会议改到周四十点哈";
 const EDIT_INSTRUCTION: &str = "改得更正式";
 const EDIT_REWRITE: &str = "各位同事：会议改至周四上午十点。";
+/// A home take (docs/dictation.md §36): the user's Home Assistant at a placeholder address on the
+/// local network, an Assist pipeline's id, and a command as the recogniser heard it and as the
+/// dictionary corrected it.
+const HOME_URL: &str = "http://192.168.1.20:8123";
+const HOME_PIPELINE: &str = "01jdg7xw5q2m9v4k8t3r6n1c0z";
+const HOME_HEARD: &str = "打开客厅等";
+const HOME_COMMAND: &str = "打开客厅灯";
+/// The Home Assistant token: a command carries it on its way to the keychain, and nothing else.
+const HOME_TOKEN: &str = "example-home-assistant-token";
 const SCENE_ID: &str = "5c0ffee0-1a2b-4c3d-8e4f-5a6b7c8d9e0f";
 const SCENE_ID_2: &str = "e0e1e2e3-e4e5-4e6e-8e7e-8e9eaebecede";
 const SCENE_ID_3: &str = "b0117e1e-5ce0-4e5e-8a1e-000000000003";
@@ -183,6 +194,7 @@ fn capabilities(global: bool, everywhere: bool) -> HotkeyCapabilities {
         hold: global,
         toggle_command: "voltip-desktop --toggle".into(),
         edit_toggle_command: "voltip-desktop --edit-toggle".into(),
+        home_toggle_command: "voltip-desktop --home-toggle".into(),
         // A registering session watches lone keys too (docs/dictation.md §13.1); pure Wayland none.
         solo_keys: if global {
             vec![
@@ -415,8 +427,198 @@ fn settings() -> Settings {
         audio_cache: voltip_core::AudioCacheSettings { enabled: true, keep: 50, max_mb: 500 },
         // docs/dictation.md §4.6.1: no weekly backup, and a folder of the user's.
         backup: voltip_core::BackupSettings { weekly: false, folder: Some("D:\\同步盘\\Voltip 备份".into()) },
+        // docs/dictation.md §36: a home chord, unassigned by default, and the user's Home Assistant
+        // on the local network with an Assist pipeline. The token is in the keychain, never here.
+        home_hotkey: Some("Ctrl+Alt+H".into()),
+        home: HomeSettings { url: Some(HOME_URL.into()), pipeline: Some(HOME_PIPELINE.into()) },
         ..Settings::default()
     }
+}
+
+/// When the steps of a home take happened (docs/dictation.md §36): recognition, then the wait for
+/// Home Assistant's answer; nothing polished, nothing pasted.
+fn home_timing() -> voltip_core::dictation::TakeTiming {
+    voltip_core::dictation::TakeTiming {
+        pressed_at: AT_MS - 4_000,
+        device_open_ms: Some(35),
+        first_audio_ms: Some(180),
+        first_text_ms: None,
+        released_ms: Some(1_620),
+        tail_ms: 0,
+        asr_ms: 410,
+        refine_ms: None,
+        insert_ms: 0,
+        home_ms: Some(420),
+        done_ms: 2_450,
+    }
+}
+
+/// Something a home command acted on, as Home Assistant names it.
+fn home_target(name: &str, kind: &str, id: Option<&str>) -> HomeTarget {
+    HomeTarget { name: name.into(), kind: kind.into(), id: id.map(str::to_owned) }
+}
+
+/// A home take's status (docs/dictation.md §36): no foreground application, no scene, no preset.
+fn home_status(phase: DictationPhase, session: u64) -> DictationStatus {
+    DictationStatus {
+        phase,
+        session,
+        context: None,
+        kind: TakeKind::Home,
+        remote: None,
+        preset: None,
+        source: None,
+        segments: None,
+        recording: None,
+        retake: false,
+    }
+}
+
+/// A home take's answer (docs/dictation.md §36) to `text` (heard as `raw_text`).
+fn answered(text: &str, raw_text: &str, answer: HomeAnswer, timing: Option<voltip_core::dictation::TakeTiming>) -> DictationPhase {
+    DictationPhase::Answered {
+        text: text.into(),
+        raw_text: raw_text.into(),
+        duration_ms: 1_620,
+        asr_ms: 410,
+        answer: Box::new(answer),
+        timing: timing.map(Box::new),
+    }
+}
+
+/// Every reason 测试连接 fails for (docs/dictation.md §36), so the TypeScript enum is checked
+/// against all the Rust names. A new reason fails to compile in the `match` below: add it to the
+/// list as well.
+fn home_probe_failures() -> Vec<HomeProbeFailure> {
+    use HomeProbeFailure as R;
+    let reasons = vec![
+        R::Unsupported,
+        R::UrlMissing,
+        R::InvalidUrl,
+        R::PlainHttp,
+        R::InvalidPipeline,
+        R::TokenMissing,
+        R::InvalidToken,
+        R::Unreachable,
+        R::Timeout,
+        R::Tls,
+        R::NotHomeAssistant,
+        R::Auth,
+        R::PipelineNotFound,
+        R::Protocol,
+    ];
+    for reason in &reasons {
+        match reason {
+            R::Unsupported
+            | R::UrlMissing
+            | R::InvalidUrl
+            | R::PlainHttp
+            | R::InvalidPipeline
+            | R::TokenMissing
+            | R::InvalidToken
+            | R::Unreachable
+            | R::Timeout
+            | R::Tls
+            | R::NotHomeAssistant
+            | R::Auth
+            | R::PipelineNotFound
+            | R::Protocol => {}
+        }
+    }
+    reasons
+}
+
+/// The home take on the wire (docs/dictation.md §36): the home chord unassigned and no Home
+/// Assistant set up; the token and the name sync, with every kind of failure; 测试连接's answers,
+/// with every reason; and a home take in every phase the pill discriminates on — listening,
+/// waiting for Home Assistant, and its answers: done, a question answered, not handled, done in
+/// part, a question back, a kind this build does not know — with the two failures.
+fn home_events() -> Vec<UiEvent> {
+    let mut events = vec![
+        UiEvent::Settings(Box::new(Settings { home_hotkey: None, home: HomeSettings::default(), ..settings() })),
+        UiEvent::Home(HomeStatus { token_saved: true, names_count: 42, synced_at_ms: Some(AT_MS), error: None }),
+        UiEvent::Home(HomeStatus::default()),
+    ];
+    events.extend(HomeFailure::ALL.map(|error| UiEvent::Home(HomeStatus { error: Some(error), ..HomeStatus::default() })));
+    events.extend([
+        UiEvent::HomeProbe(HomeProbeOutcome::Ok { version: Some("2026.11.3".into()), latency_ms: 86 }),
+        UiEvent::HomeProbe(HomeProbeOutcome::Ok { version: None, latency_ms: 40 }),
+        UiEvent::HomeProbe(HomeProbeOutcome::Failed { reason: HomeProbeFailure::Auth, detail: Some("auth_invalid".into()) }),
+    ]);
+    events.extend(home_probe_failures().into_iter().map(|reason| UiEvent::HomeProbe(HomeProbeOutcome::refused(reason))));
+    let done = HomeAnswer {
+        kind: HomeAnswerKind::ActionDone,
+        speech: Some("已打开客厅的灯".into()),
+        success: vec![
+            home_target("客厅", "area", Some("living_room")),
+            home_target("吸顶灯", "entity", Some("light.living_room")),
+            home_target("灯带", "entity", Some("light.living_room_strip")),
+        ],
+        failed: Vec::new(),
+        continue_conversation: false,
+    };
+    let answer = |kind: HomeAnswerKind, speech: &str| HomeAnswer {
+        kind,
+        speech: Some(speech.into()),
+        success: Vec::new(),
+        failed: Vec::new(),
+        continue_conversation: false,
+    };
+    events.extend([
+        UiEvent::Dictation(home_status(
+            DictationPhase::Listening {
+                started_at: AT_MS + 200,
+                ready: true,
+                // A home take is a whole take: its live text is a preview.
+                live: Some(LiveText { committed: Vec::new(), current: HOME_HEARD.into(), streaming: false, ..live_text() }),
+                locked: false,
+            },
+            30,
+        )),
+        UiEvent::Dictation(home_status(
+            DictationPhase::Processing {
+                stage: ProcessingStage::Commanding,
+                started_at: AT_MS + 1_620,
+                stage_started_at: AT_MS + 2_030,
+                preview: Some(HOME_HEARD.into()),
+            },
+            30,
+        )),
+        UiEvent::Dictation(home_status(answered(HOME_COMMAND, HOME_HEARD, done, Some(home_timing())), 30)),
+        UiEvent::Dictation(home_status(answered("客厅温度是多少", "客厅温度是多少", answer(HomeAnswerKind::QueryAnswer, "客厅现在 23 度"), None), 31)),
+        UiEvent::Dictation(home_status(
+            answered("打开书房灯", "打开书房灯", answer(HomeAnswerKind::Error { code: "no_valid_targets".into() }, "抱歉，没有找到叫书房灯的设备"), None),
+            32,
+        )),
+        UiEvent::Dictation(home_status(
+            answered(
+                "打开所有的灯",
+                "打开所有的灯",
+                HomeAnswer {
+                    success: vec![home_target("客厅灯", "entity", Some("light.living_room"))],
+                    failed: vec![home_target("卧室灯", "entity", Some("light.bedroom")), home_target("书房", "area", None)],
+                    ..answer(HomeAnswerKind::ActionDone, "已打开部分灯")
+                },
+                None,
+            ),
+            33,
+        )),
+        UiEvent::Dictation(home_status(
+            answered("把空调打开", "把空调打开", HomeAnswer { continue_conversation: true, ..answer(HomeAnswerKind::QueryAnswer, "要调到多少度？") }, None),
+            34,
+        )),
+        UiEvent::Dictation(home_status(answered("晚安", "晚安", HomeAnswer { speech: None, ..answer(HomeAnswerKind::Unknown, "") }, None), 35)),
+        // No Home Assistant set up: refused at the press, the microphone never opened.
+        UiEvent::Dictation(home_status(
+            DictationPhase::Failed { code: FailureCode::HomeUnavailable, message: "home: 没有设置 Home Assistant".into(), text: None },
+            36,
+        )),
+        UiEvent::Dictation(home_status(
+            DictationPhase::Failed { code: FailureCode::Home, message: "home: 连不上 Home Assistant：connection refused".into(), text: None },
+            37,
+        )),
+    ]);
+    events
 }
 
 /// The scenes (docs/dictation.md §18.1): one with every override and a title keyword, one plain
@@ -496,6 +698,8 @@ fn take_timing() -> voltip_core::dictation::TakeTiming {
         asr_ms: 655,
         refine_ms: Some(2_410),
         insert_ms: 96,
+        // A dictation: no home step (docs/dictation.md §36).
+        home_ms: None,
         done_ms: 6_731,
     }
 }
@@ -1339,6 +1543,9 @@ fn full_state() -> UiState {
             copy_last_error: None,
             learn_registered: Some("Ctrl+Alt+L".into()),
             learn_error: None,
+            // docs/dictation.md §36: the home key.
+            home_registered: Some("Ctrl+Alt+H".into()),
+            home_error: None,
             capabilities: capabilities(true, true),
             solo_registered: Some(SoloKey::RightCtrl),
             solo_error: None,
@@ -1407,6 +1614,9 @@ fn full_state() -> UiState {
         serve: ServeStatus { available: true, phase: ServePhase::Running, address: Some("http://127.0.0.1:47840/v1".into()), error: None },
         // docs/dictation.md §24: the proxy's password saved, and the system's proxy.
         network: NetworkStatus { proxy_password: true, system_proxy: Some("http://127.0.0.1:7890".into()) },
+        // docs/dictation.md §36: the token saved, the names of the last sync that worked, and why
+        // the one after it failed.
+        home: HomeStatus { token_saved: true, names_count: 42, synced_at_ms: Some(AT_MS), error: Some(HomeFailure::Unreachable) },
         // docs/dictation.md §25: the MCP service running, with its clients and activity.
         mcp: mcp_status(),
         // docs/dictation.md §3.6: the built-in clean-up service turned a take down.
@@ -1508,6 +1718,8 @@ fn event_tag(event: &UiEvent) -> &'static str {
         UiEvent::Connectivity(_) => "connectivity",
         UiEvent::Serve(_) => "serve",
         UiEvent::Network(_) => "network",
+        UiEvent::Home(_) => "home",
+        UiEvent::HomeProbe(_) => "home_probe",
         UiEvent::Mcp(_) => "mcp",
         UiEvent::PasteResult { .. } => "paste_result",
         UiEvent::Mirrors { .. } => "mirrors",
@@ -1517,7 +1729,7 @@ fn event_tag(event: &UiEvent) -> &'static str {
     }
 }
 
-const ALL_EVENT_TAGS: [&str; 34] = [
+const ALL_EVENT_TAGS: [&str; 36] = [
     "state",
     "identity",
     "settings",
@@ -1552,6 +1764,9 @@ const ALL_EVENT_TAGS: [&str; 34] = [
     "imports",
     "auto_backup",
     "recognition_trial",
+    // docs/dictation.md §36.
+    "home",
+    "home_probe",
 ];
 
 /// The computer's settings as a phone shows them (docs/dictation.md §20.8): every `Option` set.
@@ -1680,7 +1895,7 @@ fn all_events() -> Vec<UiEvent> {
         // A build without the built-in service: nothing reported, nothing recorded.
         UiEvent::Usage(voltip_core::usage::UsageView::default()),
         UiEvent::Identity(desktop_identity()),
-        UiEvent::Settings(settings()),
+        UiEvent::Settings(Box::new(settings())),
         UiEvent::Relay(RelayStatus {
             endpoint: Some(RELAY_URL.into()),
             source: RelaySource::User,
@@ -1726,6 +1941,9 @@ fn all_events() -> Vec<UiEvent> {
             copy_last_error: None,
             learn_registered: None,
             learn_error: None,
+            // docs/dictation.md §36: the home chord.
+            home_registered: Some("Ctrl+Alt+H".into()),
+            home_error: None,
             capabilities: capabilities(true, true),
             solo_registered: Some(SoloKey::MouseBack),
             solo_error: None,
@@ -1745,6 +1963,8 @@ fn all_events() -> Vec<UiEvent> {
             copy_last_error: Some("Ctrl+Shift+V 注册失败：already registered".into()),
             learn_registered: None,
             learn_error: Some("Ctrl+Alt+L 与另一个快捷键相同，未生效".into()),
+            home_registered: None,
+            home_error: Some("Ctrl+Alt+H 与另一个快捷键相同，未生效".into()),
             capabilities: capabilities(true, false),
             solo_registered: Some(SoloKey::RightAlt),
             solo_error: None,
@@ -1765,6 +1985,11 @@ fn all_events() -> Vec<UiEvent> {
             copy_last_error: None,
             learn_registered: None,
             learn_error: None,
+            home_registered: None,
+            // Pure Wayland: the compositor shortcut runs `--home-toggle` instead (docs/dictation.md §36).
+            home_error: Some(
+                "Ctrl+Alt+H 未能生效：纯 Wayland 会话不允许应用设置全局快捷键。请在系统设置的自定义快捷键里把 Ctrl+Alt+H 绑定到命令 `voltip-desktop --home-toggle`".into(),
+            ),
             capabilities: capabilities(false, false),
             solo_registered: None,
             solo_error: Some("右 Ctrl 无法单独触发：纯 Wayland 会话不允许应用监听全局按键".into()),
@@ -2362,7 +2587,7 @@ fn all_events() -> Vec<UiEvent> {
         UiEvent::LearnNotice { notice: None },
         // Voice edit (docs/dictation.md §19): the edit hotkey switched off, and an edit take in every
         // phase the pill discriminates on, with the four refusals.
-        UiEvent::Settings(Settings { edit_hotkey: None, ..settings() }),
+        UiEvent::Settings(Box::new(Settings { edit_hotkey: None, ..settings() })),
         UiEvent::Dictation(DictationStatus {
             phase: DictationPhase::Listening {
                 started_at: AT_MS + 180,
@@ -2656,6 +2881,7 @@ fn all_events() -> Vec<UiEvent> {
         }),
         UiEvent::ModelsLocation(ModelsLocationView::default()),
     ]);
+    events.extend(home_events());
     events.extend(paste_results());
     events
 }
@@ -2695,6 +2921,7 @@ fn command_variant(cmd: &UiCommand) -> &'static str {
         UiCommand::SettingsSetEditHotkey { .. } => "SettingsSetEditHotkey",
         UiCommand::SettingsSetCopyLastHotkey { .. } => "SettingsSetCopyLastHotkey",
         UiCommand::SettingsSetLearnHotkey { .. } => "SettingsSetLearnHotkey",
+        UiCommand::SettingsSetHomeHotkey { .. } => "SettingsSetHomeHotkey",
         UiCommand::SettingsSetSoloKey { .. } => "SettingsSetSoloKey",
         UiCommand::SettingsSetMicrophone { .. } => "SettingsSetMicrophone",
         UiCommand::SettingsSetRecording { .. } => "SettingsSetRecording",
@@ -2779,6 +3006,9 @@ fn command_variant(cmd: &UiCommand) -> &'static str {
         UiCommand::McpUndo { .. } => "McpUndo",
         UiCommand::SettingsSetProxy { .. } => "SettingsSetProxy",
         UiCommand::NetworkRefresh => "NetworkRefresh",
+        UiCommand::SettingsSetHome { .. } => "SettingsSetHome",
+        UiCommand::HomeProbe { .. } => "HomeProbe",
+        UiCommand::HomeSyncNames => "HomeSyncNames",
         UiCommand::RefineNoticeClose => "RefineNoticeClose",
         UiCommand::UsageRefresh => "UsageRefresh",
         UiCommand::UsageNoticeDismiss { .. } => "UsageNoticeDismiss",
@@ -2813,6 +3043,8 @@ fn all_commands() -> Vec<(&'static str, Value, &'static str)> {
         ("settings_set_copy_last_hotkey", json!({ "hotkey": "Ctrl+Shift+V" }), "SettingsSetCopyLastHotkey"),
         // docs/dictation.md §35: the 从选中文字学习 hotkey (`null` assigns none).
         ("settings_set_learn_hotkey", json!({ "hotkey": "Ctrl+Alt+L" }), "SettingsSetLearnHotkey"),
+        // docs/dictation.md §36: the home hotkey (`null` assigns none).
+        ("settings_set_home_hotkey", json!({ "hotkey": "Ctrl+Alt+H" }), "SettingsSetHomeHotkey"),
         // docs/dictation.md §13.1: the lone-key trigger (`null` switches it off).
         ("settings_set_solo_key", json!({ "key": "mouse_back" }), "SettingsSetSoloKey"),
         ("settings_set_microphone", json!({ "device": "wasapi:{0.0.1.00000000}.{c2}" }), "SettingsSetMicrophone"),
@@ -2978,6 +3210,12 @@ fn all_commands() -> Vec<(&'static str, Value, &'static str)> {
             "SettingsSetProxy",
         ),
         ("network_refresh", Value::Null, "NetworkRefresh"),
+        // docs/dictation.md §36: the user's Home Assistant with a new token for the keychain (`null`
+        // keeps the saved one, `""` removes it); 测试连接 with the address being edited and the saved
+        // token; the name sync.
+        ("settings_set_home", json!({ "url": HOME_URL, "pipeline": HOME_PIPELINE, "token": HOME_TOKEN }), "SettingsSetHome"),
+        ("home_probe", json!({ "url": HOME_URL, "token": null, "pipeline": null }), "HomeProbe"),
+        ("home_sync_names", Value::Null, "HomeSyncNames"),
         // docs/dictation.md §3.6.
         ("refine_notice_close", Value::Null, "RefineNoticeClose"),
         // docs/dictation.md §27.
@@ -3187,6 +3425,17 @@ fn state_fixture_matches_serde_output() {
     assert_eq!(json["presets"][0]["name"], "周报");
     assert_eq!(json["history_recent"][0]["preset"], json!({ "id": "formal", "name": "书面语" }));
     assert!(json["history_recent"][1].get("preset").is_none() && json["dictation"].get("preset").is_none(), "None is omitted");
+    // docs/dictation.md §36: the home chord and the user's Home Assistant in the settings, the
+    // chord registered with the session's command for it, whether the token is saved and how the
+    // name sync went; the token itself is nowhere.
+    assert_eq!(json["settings"]["home_hotkey"], "Ctrl+Alt+H");
+    assert_eq!(json["settings"]["home"], json!({ "url": HOME_URL, "pipeline": HOME_PIPELINE }));
+    assert_eq!(
+        (json["hotkey"]["home_registered"].as_str(), json["hotkey"]["capabilities"]["home_toggle_command"].as_str()),
+        (Some("Ctrl+Alt+H"), Some("voltip-desktop --home-toggle"))
+    );
+    assert_eq!(json["home"], json!({ "token_saved": true, "names_count": 42, "synced_at_ms": AT_MS, "error": "unreachable" }));
+    assert!(!text.contains(HOME_TOKEN));
 }
 
 #[test]
@@ -3227,7 +3476,9 @@ fn events_fixture_covers_every_variant_and_matches_serde_output() {
         .filter(|e| matches!(e, UiEvent::Dictation(s) if matches!(s.phase, DictationPhase::Listening { .. })))
         .map(|e| serde_json::to_value(e).unwrap()["phase"].clone())
         .collect();
-    assert_eq!(listening.len(), 7);
+    // The dictation's six shapes, then the voice edit's (docs/dictation.md §19) and the home take's
+    // (§36).
+    assert_eq!(listening.len(), 8);
     assert_eq!(listening[5].get("context"), None, "the context sits next to the phase, not inside it");
     assert_eq!(listening[4]["live"]["injected"], 1, "live_inject counts the pasted sentences");
     assert_eq!(listening[1]["live"]["injected"], 0);
@@ -3257,7 +3508,9 @@ fn events_fixture_covers_every_variant_and_matches_serde_output() {
             Some("把 fetchUser 改成 async，然后加上错误"),
             None,
             None,
-            Some(EDIT_INSTRUCTION)
+            Some(EDIT_INSTRUCTION),
+            // docs/dictation.md §36: the command heard, while Home Assistant answers.
+            Some(HOME_HEARD)
         ]
     );
     // docs/dictation.md §18.6: the context rides next to the phase; a take without a scene omits it.
@@ -3318,15 +3571,16 @@ fn events_fixture_covers_every_variant_and_matches_serde_output() {
     }
     assert_eq!(tiers, ["balanced", "light", "streaming"].map(String::from).into_iter().collect());
     assert_eq!(capabilities, ["offline", "streaming"].map(String::from).into_iter().collect());
-    // docs/dictation.md §19 on the wire: every status says its kind; the edit samples say `edit`;
-    // every failure code is sampled; the switched-off edit hotkey is an explicit `null`.
+    // docs/dictation.md §19 on the wire: every status says its kind; the edit samples say `edit`,
+    // the home take's `home` (§36); every failure code is sampled; the switched-off edit hotkey is
+    // an explicit `null`.
     let kinds: std::collections::BTreeSet<String> = events
         .iter()
         .filter_map(|e| if let UiEvent::Dictation(_) = e { Some(serde_json::to_value(e).unwrap()["kind"].as_str().unwrap().to_owned()) } else { None })
         .collect();
-    assert_eq!(kinds, ["dictation", "edit"].map(String::from).into_iter().collect());
+    assert_eq!(kinds, ["dictation", "edit", "home"].map(String::from).into_iter().collect());
     let codes: std::collections::BTreeSet<String> = phases.iter().filter(|p| p["phase"] == "failed").map(|p| p["code"].as_str().unwrap().to_owned()).collect();
-    for code in ["no_selection", "selection_too_long", "selection", "edit_unavailable", "edit_in_terminal"] {
+    for code in ["no_selection", "selection_too_long", "selection", "edit_unavailable", "edit_in_terminal", "home_unavailable", "home"] {
         assert!(codes.contains(code), "events fixture lacks the `{code}` failure");
     }
     let settings_json: Vec<Value> = events.iter().filter(|e| matches!(e, UiEvent::Settings(_))).map(|e| serde_json::to_value(e).unwrap()).collect();
@@ -3334,6 +3588,53 @@ fn events_fixture_covers_every_variant_and_matches_serde_output() {
     assert_eq!(settings_json[1]["edit_hotkey"], Value::Null, "switched off is serialised, not omitted");
     let hotkeys: Vec<Value> = events.iter().filter(|e| matches!(e, UiEvent::Hotkey(_))).map(|e| serde_json::to_value(e).unwrap()).collect();
     assert_eq!((hotkeys[0]["edit_registered"].as_str(), hotkeys[1]["edit_error"].as_str().is_some()), (Some("Ctrl+Alt+E"), true));
+
+    // docs/dictation.md §36 on the wire. The home chord and the address are in the settings, the
+    // token never; an unassigned chord and no Home Assistant leave both out.
+    assert_eq!(
+        (settings_json[0]["home_hotkey"].as_str(), &settings_json[0]["home"]),
+        (Some("Ctrl+Alt+H"), &json!({ "url": HOME_URL, "pipeline": HOME_PIPELINE }))
+    );
+    assert!(settings_json[2].get("home_hotkey").is_none(), "unassigned is omitted: {}", settings_json[2]);
+    assert_eq!(settings_json[2]["home"], json!({}), "nothing set up");
+    // The chord registered, refused for being another one's, and blocked on pure Wayland with the
+    // command the compositor runs instead; the session's command for it.
+    assert_eq!(hotkeys[0]["home_registered"], "Ctrl+Alt+H");
+    assert!(hotkeys[0].get("home_error").is_none() && hotkeys[1].get("home_registered").is_none(), "None is omitted");
+    assert!(hotkeys[2]["home_error"].as_str().is_some_and(|e| e.contains("`voltip-desktop --home-toggle`")), "{}", hotkeys[2]);
+    assert_eq!(hotkeys[0]["capabilities"]["home_toggle_command"], "voltip-desktop --home-toggle");
+    // The token's presence and the name sync, with every kind of failure.
+    let homes: Vec<Value> = events.iter().filter(|e| matches!(e, UiEvent::Home(_))).map(|e| serde_json::to_value(e).unwrap()).collect();
+    assert_eq!(homes[0], json!({ "type": "home", "token_saved": true, "names_count": 42, "synced_at_ms": AT_MS }));
+    assert_eq!(homes[1], json!({ "type": "home", "token_saved": false, "names_count": 0 }), "None is omitted");
+    let failures: Vec<&str> = homes.iter().filter_map(|h| h["error"].as_str()).collect();
+    assert_eq!(failures, ["unreachable", "timeout", "tls", "not_home_assistant", "auth", "pipeline_not_found", "protocol"]);
+    // 测试连接's answers: tagged by `result`, with what the client saw; every reason sampled.
+    let probes: Vec<Value> = events.iter().filter(|e| matches!(e, UiEvent::HomeProbe(_))).map(|e| serde_json::to_value(e).unwrap()).collect();
+    assert_eq!(probes[0], json!({ "type": "home_probe", "result": "ok", "version": "2026.11.3", "latency_ms": 86 }));
+    assert!(probes[1].get("version").is_none(), "None is omitted: {}", probes[1]);
+    assert_eq!(probes[2], json!({ "type": "home_probe", "result": "failed", "reason": "auth", "detail": "auth_invalid" }));
+    let reasons: std::collections::BTreeSet<&str> = probes.iter().filter_map(|p| p["reason"].as_str()).collect();
+    assert_eq!(reasons.len(), home_probe_failures().len(), "{reasons:?}");
+    // The take: its wait for Home Assistant is a stage of its own; the answers carry their kind
+    // (Home Assistant's code with an error), its sentence, what it acted on and what it could not,
+    // the question it asks back, and leave out what is empty; the timeline has the home step.
+    assert!(phases.iter().any(|p| p["phase"] == "processing" && p["stage"] == "commanding"), "{phases:?}");
+    let answers: Vec<&Value> = phases.iter().filter(|p| p["phase"] == "answered").collect();
+    assert_eq!(
+        answers.iter().map(|a| a["answer"]["kind"]["type"].as_str().unwrap()).collect::<Vec<_>>(),
+        ["action_done", "query_answer", "error", "action_done", "query_answer", "unknown"]
+    );
+    assert_eq!((answers[0]["text"].as_str(), answers[0]["raw_text"].as_str()), (Some(HOME_COMMAND), Some(HOME_HEARD)), "the dictionary corrected it");
+    assert_eq!(answers[0]["answer"]["success"][1], json!({ "name": "吸顶灯", "kind": "entity", "id": "light.living_room" }));
+    assert_eq!(answers[0]["timing"]["home_ms"], 420);
+    assert!(answers[0].get("via").is_none() && answers[0].get("chars").is_none(), "nothing was typed: {}", answers[0]);
+    assert!(answers[1]["answer"].get("success").is_none() && answers[1]["answer"].get("failed").is_none(), "empty lists are omitted");
+    assert!(answers[1]["answer"].get("continue_conversation").is_none() && answers[1].get("timing").is_none(), "{}", answers[1]);
+    assert_eq!(answers[2]["answer"]["kind"], json!({ "type": "error", "code": "no_valid_targets" }));
+    assert_eq!(answers[3]["answer"]["failed"][1], json!({ "name": "书房", "kind": "area" }), "a target without an id omits it");
+    assert_eq!(answers[4]["answer"]["continue_conversation"], true);
+    assert!(answers[5]["answer"].get("speech").is_none(), "Home Assistant said nothing: {}", answers[5]);
 }
 
 #[test]
@@ -3375,6 +3676,7 @@ fn commands_fixture_is_the_wire_form_and_parses_into_every_variant() {
         "SettingsSetEditHotkey",
         "SettingsSetCopyLastHotkey",
         "SettingsSetLearnHotkey",
+        "SettingsSetHomeHotkey",
         "SettingsSetSoloKey",
         "SettingsSetMicrophone",
         "SettingsSetRecording",
@@ -3440,13 +3742,19 @@ fn commands_fixture_is_the_wire_form_and_parses_into_every_variant() {
         "ImportCancel",
         "ImportRetry",
         "ImportRemove",
+        "SettingsSetHome",
+        "HomeProbe",
+        "HomeSyncNames",
     ] {
         assert!(seen.contains(variant), "commands fixture lacks {variant}");
     }
-    // The secret value travels in a command only; no fixture event or state may carry it.
-    let secret = "gsk_example_not_a_real_key";
-    assert!(!pretty(&full_state()).contains(secret));
-    assert!(!pretty(&all_events()).contains(secret));
+    // The secret values travel in a command only; no fixture event or state may carry them (the
+    // Home Assistant token: docs/dictation.md §36).
+    for secret in ["gsk_example_not_a_real_key", HOME_TOKEN] {
+        assert!(!pretty(&full_state()).contains(secret), "{secret}");
+        assert!(!pretty(&all_events()).contains(secret), "{secret}");
+    }
+    assert!(pretty(&all_commands()).contains(HOME_TOKEN), "settings_set_home carries the token to the keychain");
 }
 
 /// The built-in scenes (§18.10) as the preview's in-memory backend fills them in: each category's

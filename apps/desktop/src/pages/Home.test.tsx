@@ -9,9 +9,12 @@ import {
   MOCK_AUDIO_DEVICES,
   MOCK_COPY_MS,
   MOCK_DICTATION_DWELL_MS,
+  MOCK_DICTATION_FAILED_DWELL_MS,
   MOCK_EDIT_TEXT,
   MOCK_FINALIZE_MS,
   MOCK_DICTATION_TEXT,
+  MOCK_HOME_ANSWER,
+  MOCK_HOME_MS,
   MOCK_MIC_READY_MS,
   MOCK_METER_INTERVAL_MS,
   MOCK_REFINE_MS,
@@ -740,6 +743,64 @@ describe("Home page", () => {
         await vi.advanceTimersByTimeAsync(MOCK_DICTATION_DWELL_MS);
       });
       expect(screen.getByText("可以开始听写")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("regression: a home take reads as one on the home page and its phase line is the answer card's second row, with the pill off too; nothing joins the recent results (section 36)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const { backend } = renderApp({
+        mock: {
+          ...liveClock(),
+          settings: { home: { url: "http://192.168.1.20:8123" }, overlay: "off" },
+          home: { tokenSaved: true },
+        },
+      });
+      await screen.findByText("可以开始听写");
+      const before = backend.peek().history_recent.length;
+      const homeEdge = async (pressed: boolean) => {
+        await act(async () => {
+          await backend.invoke("hotkey_edge", { pressed, source: "hotkey", purpose: "home" });
+        });
+      };
+      await homeEdge(true);
+      expect(screen.getByTestId("home-phase")).toHaveTextContent(/正在听家居指令… 00:0\d/);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MOCK_MIC_READY_MS + 1000);
+      });
+      await homeEdge(false);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MOCK_ASR_MS);
+      });
+      expect(screen.getByTestId("home-phase")).toHaveTextContent("正在交给 Home Assistant…");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MOCK_HOME_MS);
+      });
+      const phase = screen.getByTestId("home-phase");
+      expect(phase).toHaveTextContent("已打开客厅的灯 · 成功：客厅、吸顶灯");
+      expect(phase).not.toHaveClass("text-danger");
+      expect(backend.peek().history_recent).toHaveLength(before);
+      // An answer Home Assistant did not carry out reads in the danger colour.
+      backend.setHome({
+        answer: { ...MOCK_HOME_ANSWER, success: [], failed: MOCK_HOME_ANSWER.success },
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MOCK_DICTATION_FAILED_DWELL_MS);
+      });
+      await homeEdge(true);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MOCK_MIC_READY_MS + 1000);
+      });
+      await homeEdge(false);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MOCK_ASR_MS + MOCK_HOME_MS);
+      });
+      expect(screen.getByTestId("home-phase")).toHaveTextContent(
+        "已打开客厅的灯 · 未成功：客厅、吸顶灯",
+      );
+      expect(screen.getByTestId("home-phase")).toHaveClass("text-danger");
     } finally {
       vi.useRealTimers();
     }

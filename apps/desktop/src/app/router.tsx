@@ -17,6 +17,7 @@ export type SettingsSection =
   | "privacy"
   | "service"
   | "mcp"
+  | "smart_home"
   | "network"
   | "appearance"
   | "about";
@@ -29,6 +30,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   "privacy",
   "service",
   "mcp",
+  "smart_home",
   "network",
   "appearance",
   "about",

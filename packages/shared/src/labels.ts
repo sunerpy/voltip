@@ -2,9 +2,12 @@
 // secondary mono text. Everything here is pure; the words come from the i18n dictionaries and every
 // helper takes the locale last, defaulting to Simplified Chinese so callers without a provider (and
 // the existing tests) keep their wording.
+import { HOME_FAILURE_CORE_TEXT, homeAnswerFailed } from "./home";
 import { type Locale, DEFAULT_LOCALE, type MessageKey, translate } from "./i18n";
-import { MAX_SYNC_PEERS, isBuiltinPreset } from "./schema";
+import { HOME_FAILURES, MAX_SYNC_PEERS, isBuiltinPreset } from "./schema";
 import type {
+  HomeAnswer,
+  HomeTarget,
   MirrorView,
   Activation,
   BuiltinPreset,
@@ -381,10 +384,164 @@ function failureText(
   const message = phase.message.startsWith(prefix)
     ? phase.message.slice(prefix.length)
     : phase.message;
-  const reason = code === "asr" || code === "refine" ? serviceReasonText(message, locale) : message;
+  const reason =
+    code === "asr" || code === "refine"
+      ? serviceReasonText(message, locale)
+      : code === "home"
+        ? homeReasonText(message, locale)
+        : message;
   if (kind === "edit" && code === "refine")
     return translate(locale, "dictation.edit.refineFailed", { reason });
   return translate(locale, `dictation.failureCode.${code}`, { reason });
+}
+
+/** A failed home take's reason (docs/dictation.md §36): the core words it `<HomeFailure::text>`,
+ *  then `：<what the client saw>` when it has more to say; the kind reads in the interface's
+ *  language, the client's words as they are. A sentence the interface does not know stays as the
+ *  core sent it. */
+export function homeReasonText(message: string, locale: Locale = DEFAULT_LOCALE): string {
+  for (const failure of HOME_FAILURES) {
+    const text = HOME_FAILURE_CORE_TEXT[failure];
+    const reason = translate(locale, `dictation.homeFailure.${failure}`);
+    if (message === text) return reason;
+    if (message.startsWith(`${text}：`))
+      return translate(locale, "dictation.homeTake.withDetail", {
+        reason,
+        detail: message.slice(text.length + 1),
+      });
+  }
+  return message;
+}
+
+type AnsweredPhase = Extract<DictationPhase, { phase: "answered" }>;
+
+/** How many names of each kind of target the answer card's second row lists (docs/dictation.md
+ *  §36); the tooltip lists them all. */
+export const HOME_CARD_NAMES = 3;
+
+/** Home Assistant's sentence, or the card's own words in its place when it said none: done for an
+ *  action, no answer for a question (or an answer of a kind the core does not know), not handled —
+ *  with Home Assistant's code when it gave one — for an error. */
+export function homeAnswerSpeech(answer: HomeAnswer, locale: Locale = DEFAULT_LOCALE): string {
+  const speech = answer.speech?.trim() ?? "";
+  if (speech.length > 0) return speech;
+  switch (answer.kind.type) {
+    case "action_done":
+      return translate(locale, "dictation.homeTake.done");
+    case "error":
+      return answer.kind.code.length > 0
+        ? translate(locale, "dictation.homeTake.notHandled", { code: answer.kind.code })
+        : translate(locale, "dictation.homeTake.notHandledBare");
+    case "query_answer":
+    case "unknown":
+      return translate(locale, "dictation.homeTake.noAnswer");
+  }
+}
+
+/** The targets' names, joined; past `limit` the first `limit` and how many there are. */
+function targetNames(
+  targets: readonly HomeTarget[],
+  locale: Locale,
+  limit: number | undefined,
+): string {
+  const separator = translate(locale, "dictation.homeTake.separator");
+  const names = targets.map((target) => target.name);
+  if (limit === undefined || names.length <= limit) return names.join(separator);
+  return translate(locale, "dictation.homeTake.more", {
+    names: names.slice(0, limit).join(separator),
+    n: names.length,
+    more: names.length - limit,
+  });
+}
+
+/** What the command acted on and what it could not (`成功：客厅灯、灯带 · 未成功：卧室灯`), each
+ *  part left out when it has no names, `undefined` when neither has; at most `limit` names of
+ *  each (`undefined`: all). */
+export function homeAnswerTargets(
+  answer: HomeAnswer,
+  locale: Locale = DEFAULT_LOCALE,
+  limit: number | undefined = HOME_CARD_NAMES,
+): string | undefined {
+  const parts = [
+    ...(answer.success.length === 0
+      ? []
+      : [
+          translate(locale, "dictation.homeTake.succeeded", {
+            names: targetNames(answer.success, locale, limit),
+          }),
+        ]),
+    ...(answer.failed.length === 0
+      ? []
+      : [
+          translate(locale, "dictation.homeTake.notSucceeded", {
+            names: targetNames(answer.failed, locale, limit),
+          }),
+        ]),
+  ];
+  return parts.length === 0 ? undefined : parts.join(" · ");
+}
+
+/** The answer card's second row, which the home page's phase line shows too: Home Assistant's
+ *  sentence (or the card's words in its place), then what the command acted on. */
+export function homeAnswerLine(answer: HomeAnswer, locale: Locale = DEFAULT_LOCALE): string {
+  const targets = homeAnswerTargets(answer, locale);
+  const speech = homeAnswerSpeech(answer, locale);
+  return targets === undefined ? speech : `${speech} · ${targets}`;
+}
+
+/** A home take's answer card (docs/dictation.md §36): the command as it went to Home Assistant
+ *  (row 1), Home Assistant's sentence and the targets (row 2), the hint when Home Assistant asked
+ *  something back, the tooltip with all of it in full — the transcript next to the command when
+ *  the dictionary changed it, and every target — and whether it reads as an error. */
+export interface HomeAnswerCard {
+  command: string;
+  speech: string;
+  targets?: string;
+  reply?: string;
+  title: string;
+  failed: boolean;
+}
+
+export function homeAnswerCard(
+  phase: AnsweredPhase,
+  locale: Locale = DEFAULT_LOCALE,
+): HomeAnswerCard {
+  const { answer } = phase;
+  const speech = homeAnswerSpeech(answer, locale);
+  const targets = homeAnswerTargets(answer, locale);
+  const reply = answer.continue_conversation
+    ? translate(locale, "dictation.homeTake.reply")
+    : undefined;
+  // The tooltip: one line each, every name.
+  const title = [
+    phase.raw_text === phase.text
+      ? phase.text
+      : translate(locale, "dictation.homeTake.heard", { raw: phase.raw_text, text: phase.text }),
+    speech,
+    ...(answer.success.length === 0
+      ? []
+      : [
+          translate(locale, "dictation.homeTake.succeeded", {
+            names: targetNames(answer.success, locale, undefined),
+          }),
+        ]),
+    ...(answer.failed.length === 0
+      ? []
+      : [
+          translate(locale, "dictation.homeTake.notSucceeded", {
+            names: targetNames(answer.failed, locale, undefined),
+          }),
+        ]),
+    ...(reply === undefined ? [] : [reply]),
+  ].join("\n");
+  return {
+    command: phase.text,
+    speech,
+    ...(targets === undefined ? {} : { targets }),
+    ...(reply === undefined ? {} : { reply }),
+    title,
+    failed: homeAnswerFailed(answer),
+  };
 }
 
 /** One line for the current dictation phase; `now` (ms) drives the elapsed readout. */
@@ -398,7 +555,8 @@ export function dictationPhaseLabel(
 
 /** [`dictationPhaseLabel`] for the core's status (`state.dictation`): a voice edit
  *  (docs/dictation.md §19, `kind: "edit"`) listens for an instruction, rewrites instead of
- *  polishing and reports the replaced text. */
+ *  polishing and reports the replaced text; a home take (§36, `kind: "home"`) listens for a
+ *  command and ends with Home Assistant's answer, as the answer card's second row says it. */
 export function takePhaseLabel(
   status: Pick<DictationStatus, "phase" | "kind" | "segments" | "source">,
   now: number,
@@ -454,9 +612,15 @@ function phaseLabel(
     case "idle":
       return { text: translate(locale, "dictation.idle"), tone: "idle" };
     case "listening": {
-      const line = translate(locale, edit ? "dictation.edit.listening" : "dictation.listening", {
-        elapsed: formatElapsed(now - phase.started_at),
-      });
+      const line = translate(
+        locale,
+        edit
+          ? "dictation.edit.listening"
+          : kind === "home"
+            ? "dictation.homeTake.listening"
+            : "dictation.listening",
+        { elapsed: formatElapsed(now - phase.started_at) },
+      );
       return {
         text: segments === undefined ? line : `${line} · ${segmentsDoneLabel(segments, locale)}`,
         tone: "accent",
@@ -503,6 +667,12 @@ function phaseLabel(
               ? translate(locale, "dictation.notRefinedSuffix")
               : ""),
         tone: "ok",
+      };
+    case "answered":
+      // docs/dictation.md §36: the answer card's second row.
+      return {
+        text: homeAnswerLine(phase.answer, locale),
+        tone: homeAnswerFailed(phase.answer) ? "danger" : "ok",
       };
     case "failed":
       return {

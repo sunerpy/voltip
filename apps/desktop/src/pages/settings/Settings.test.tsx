@@ -778,6 +778,7 @@ describe("Settings · 热键", () => {
           hold: false,
           toggle_command: "/usr/bin/voltip-desktop --toggle",
           edit_toggle_command: "/usr/bin/voltip-desktop --edit-toggle",
+          home_toggle_command: "/usr/bin/voltip-desktop --home-toggle",
           solo_keys: [],
         },
       });
@@ -797,9 +798,12 @@ describe("Settings · 热键", () => {
     );
     await user.click(within(caps).getByRole("button", { name: "复制听写命令" }));
     await user.click(within(caps).getByRole("button", { name: "复制语音编辑命令" }));
+    // docs/dictation.md §36: the home key's command, for a compositor shortcut too.
+    await user.click(within(caps).getByRole("button", { name: "复制家居命令" }));
     expect(copied).toEqual([
       "/usr/bin/voltip-desktop --toggle",
       "/usr/bin/voltip-desktop --edit-toggle",
+      "/usr/bin/voltip-desktop --home-toggle",
     ]);
     // Still no fixture matrix: rows about this session only.
     expect(screen.queryByRole("table")).toBeNull();
@@ -1170,6 +1174,86 @@ describe("Settings · 热键", () => {
       expect(backend.peek().settings).not.toHaveProperty("learn_hotkey");
     });
     expect(screen.getByTestId("learn-hotkey-status")).toHaveTextContent("未设置");
+  });
+
+  it("docs/dictation.md section 36: 家居 has its own recorder, none by default, refuses the other four chords and says it needs a Home Assistant", async () => {
+    const user = userEvent.setup();
+    const { backend } = renderApp({ path: "/settings/hotkey" });
+    const home = await screen.findByTestId("home-hotkey-recorder");
+    const learn = screen.getByTestId("learn-hotkey-recorder");
+    expect(
+      screen.getByText(/Voltip 识别后交给你在「智能家居」中设置的 Home Assistant/),
+    ).toBeVisible();
+    expect(screen.getByTestId("home-hotkey-status")).toHaveTextContent("未设置");
+    // No Home Assistant set up yet: the row says where to set one up.
+    expect(
+      screen.getByText("需要先在「智能家居」中填写 Home Assistant 的地址和令牌"),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "清除 · 家居" })).toBeNull();
+    // One recorder at a time, both ways.
+    await user.click(screen.getByRole("button", { name: "录制 · 从选中文字学习" }));
+    expect(learn).toHaveAttribute("data-recording", "true");
+    await user.click(screen.getByRole("button", { name: "录制 · 家居" }));
+    expect(learn).toHaveAttribute("data-recording", "false");
+    expect(home).toHaveAttribute("data-recording", "true");
+    await user.keyboard("{Control>}{Alt>}{h>}");
+    await user.keyboard("{/h}{/Alt}{/Control}");
+    await waitFor(() => {
+      expect(backend.peek().settings.home_hotkey).toBe("Ctrl+Alt+H");
+    });
+    expect(screen.getByTestId("home-hotkey-status")).toHaveTextContent("已保存 · 快捷键已生效");
+    await user.click(screen.getByRole("button", { name: "重新录制 · 家居" }));
+    expect(home).toHaveAttribute("data-recording", "true");
+    await user.click(screen.getByRole("button", { name: "重新录制" }));
+    expect(home).toHaveAttribute("data-recording", "false");
+    await user.keyboard("{Escape}");
+    // The dictation chord is refused with the core's reason; the chord stays.
+    await user.click(screen.getByRole("button", { name: "重新录制 · 家居" }));
+    await user.keyboard("{Control>}{Alt>}{ >}{/ }{/Alt}{/Control}");
+    await waitFor(() => {
+      expect(
+        backend.log.some(
+          (e) => e.type === "error" && e.message === "home_hotkey: Ctrl+Alt+Space 已用作听写快捷键",
+        ),
+      ).toBe(true);
+    });
+    expect(backend.peek().settings.home_hotkey).toBe("Ctrl+Alt+H");
+    // The shell could not register it: the row says so and the banner offers a new chord.
+    act(() => {
+      backend.publish({
+        type: "hotkey",
+        registered: DEFAULT_HOTKEY,
+        home_error: "Ctrl+Alt+H 与另一个快捷键相同，未生效",
+        pressed: false,
+        capturing: false,
+        backend: "global-shortcut · Windows · RegisterHotKey",
+      });
+    });
+    expect(await screen.findByText("Ctrl+Alt+H 与另一个快捷键相同，未生效")).toBeInTheDocument();
+    expect(screen.getByTestId("home-hotkey-status")).toHaveTextContent("已保存 · 未能生效");
+    await user.click(screen.getByRole("button", { name: "更换快捷键" }));
+    expect(home).toHaveAttribute("data-recording", "true");
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "清除 · 家居" }));
+    await waitFor(() => {
+      expect(backend.peek().settings).not.toHaveProperty("home_hotkey");
+    });
+    expect(screen.getByTestId("home-hotkey-status")).toHaveTextContent("未设置");
+  });
+
+  it("docs/dictation.md section 36: with Home Assistant set up the home row needs nothing more, and its chord shows as registered", async () => {
+    const backend = new MockBackend({
+      settings: { home: { url: "http://192.168.1.20:8123" }, home_hotkey: "Ctrl+Alt+H" },
+      home: { tokenSaved: true },
+    });
+    renderApp({ path: "/settings/hotkey", backend });
+    await screen.findByTestId("home-hotkey-recorder");
+    expect(screen.getByTestId("home-hotkey-status")).toHaveTextContent("已保存 · 快捷键已生效");
+    expect(screen.queryByText(/需要先在「智能家居」中填写/)).toBeNull();
+    // The session's command for the home key, next to the other two.
+    expect(screen.getByTestId("capability-command")).toHaveTextContent(
+      "voltip-desktop --home-toggle",
+    );
   });
 
   it("regression: without a refine key the edit row says it needs the AI refine service (section 19)", async () => {

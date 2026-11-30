@@ -145,6 +145,14 @@ pub enum DictationError {
     /// selection (program output) cannot be replaced; refused before any key is pressed.
     #[error("终端里不支持语音编辑：终端里的选区不能被替换")]
     EditInTerminal,
+    /// A home take (docs/dictation.md §36) cannot run: no Home Assistant is set up (its address or
+    /// token is missing), or this shell cannot reach one. Refused before the microphone opens.
+    #[error("home: {0}")]
+    HomeUnavailable(String),
+    /// A home take's request to Home Assistant failed, by kind ([`crate::home::HomeFailure`]). An
+    /// answer Home Assistant gave, 「没听懂」 included, is no failure.
+    #[error("home: {0}")]
+    Home(crate::home::HomeError),
     /// A start arrived while a recording or a pipeline run is in progress.
     #[error("已有听写正在进行")]
     Busy,

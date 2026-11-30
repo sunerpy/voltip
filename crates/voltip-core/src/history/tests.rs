@@ -289,6 +289,7 @@ fn the_timeline_and_the_glossary_mark_round_trip_and_older_entries_read_without(
         asr_ms: 655,
         refine_ms: Some(2_410),
         insert_ms: 96,
+        home_ms: None,
         done_ms: 6_731,
     };
     let timed = HistoryEntry { timing: Some(timing), glossary_sent: Some(false), ..plain };
@@ -464,12 +465,19 @@ fn corrected_chars_count_changed_characters_without_white_space() {
 fn only_dictations_count_toward_the_statistics() {
     assert!(counts_for_stats(&entry("听写")));
     assert!(!counts_for_stats(&HistoryEntry { kind: TakeKind::Edit, ..entry("编辑") }));
+    assert!(!counts_for_stats(&HistoryEntry { kind: TakeKind::Home, ..entry("家居") }), "nor a home take's command (docs/dictation.md §36)");
     let phone = |kind| HistoryEntry { origin: Some(EntryOrigin { device: "Pixel 8".into(), kind }), ..entry("手机") };
     assert!(counts_for_stats(&phone(OriginKind::Take)), "the phone as a microphone is a dictation");
     assert!(!counts_for_stats(&phone(OriginKind::Typed)));
     assert!(!counts_for_stats(&phone(OriginKind::Clipboard)));
     // docs/dictation.md §31: an imported file is no dictation (it may hold other people's words).
     assert!(!counts_for_stats(&imported(entry("导入"))));
+}
+
+/// The `kind` column names each kind by its wire name.
+#[test]
+fn the_kind_column_names_each_kind_by_its_wire_name() {
+    assert_eq!(TakeKind::ALL.map(derived::kind_name), TakeKind::ALL.map(TakeKind::as_str));
 }
 
 /// `entry` as the transcript of an imported file.

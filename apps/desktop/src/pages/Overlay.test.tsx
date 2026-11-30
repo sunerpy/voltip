@@ -4,6 +4,7 @@ import {
   livePreviewText,
   type DictationPhase,
   type DictationStatus,
+  type HomeAnswer,
   type LearnNotice,
   type PasteOutcome,
 } from "@voltip/shared";
@@ -16,6 +17,8 @@ import {
   MOCK_DICTATION_TEXT,
   MOCK_ENGINE_BUILTIN,
   MOCK_FINALIZE_MS,
+  MOCK_HOME_MS,
+  MOCK_HOME_RAW,
   MOCK_LIVE_SCRIPT,
   MOCK_LIVE_STEP_MS,
   MOCK_METER_INTERVAL_MS,
@@ -111,7 +114,35 @@ describe("Overlay page", () => {
       "blocked",
       // docs/dictation.md §28: the result card of a paste the field never received.
       "error",
+      // docs/dictation.md §36: the home take's answer cards — all done, some done, not handled
+      // (the error style), and a question back.
+      "inserted",
+      "inserted",
+      "error",
+      "inserted",
     ]);
+    const answers = screen.getAllByTestId("overlay-answer-card");
+    expect(answers.map((tile) => tile.getAttribute("data-sample"))).toEqual([
+      "done",
+      "partial",
+      "error",
+      "question",
+    ]);
+    const done = within(answers[0] as HTMLElement);
+    expect(done.getByTestId("pill-tag")).toHaveTextContent("家居");
+    expect(done.getByTestId("pill-answer-command")).toHaveTextContent("打开客厅灯");
+    expect(done.getByTestId("pill-answer-line")).toHaveTextContent(
+      "已打开客厅的灯 · 成功：客厅、吸顶灯、灯带",
+    );
+    expect(done.getByTestId("pill-answer").getAttribute("title")).toContain(
+      "识别：打开客厅等 → 纠正后：打开客厅灯",
+    );
+    expect(within(answers[1] as HTMLElement).getByTestId("pill-answer-line")).toHaveTextContent(
+      "已打开部分灯 · 成功：客厅灯 · 未成功：卧室灯、书房",
+    );
+    expect(within(answers[3] as HTMLElement).getByTestId("pill-answer-reply")).toHaveTextContent(
+      "再按家居键回答",
+    );
     const card = within(screen.getByTestId("overlay-card"));
     expect(card.getByText("没有写进去")).toBeInTheDocument();
     expect(
@@ -137,8 +168,8 @@ describe("Overlay page", () => {
     const page = await screen.findByTestId("page-overlay");
     expect(themeOf(page)).toBe("glass");
     const pills = screen.getAllByRole("status").filter((el) => el.hasAttribute("data-state"));
-    // The eight states and the result card (docs/dictation.md §28).
-    expect(pills).toHaveLength(9);
+    // The eight states, the result card (docs/dictation.md §28) and the four answer cards (§36).
+    expect(pills).toHaveLength(13);
     for (const pill of pills) expect(themeOf(pill)).toBe("glass_dark");
     expect(themeOf(screen.getByText("预览"))).toBe("glass_dark");
     expect(themeOf(screen.getByText("已取消 · 录音已丢弃"))).toBe("glass_dark");
@@ -1150,6 +1181,178 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("regression: a home take leads the live pill with its tag, says it hands the command to Home Assistant, and ends in the answer card with ×; a failed request and no Home Assistant say why (section 36)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const backend = new MockBackend({
+        now: () => Date.now(),
+        settings: { home: { url: "http://192.168.1.20:8123" } },
+        home: { tokenSaved: true },
+      });
+      renderApp({ path: "/overlay?state=live", backend });
+      await screen.findByTestId("overlay-window");
+      const homeEdge = async (pressed: boolean) => {
+        await act(async () => {
+          await backend.invoke("hotkey_edge", { pressed, source: "hotkey", purpose: "home" });
+        });
+      };
+      await homeEdge(true);
+      expect(await screen.findByRole("status")).toHaveAttribute("data-state", "listening");
+      expect(screen.getByTestId("pill-tag")).toHaveTextContent("家居");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MOCK_MIC_READY_MS + 500);
+      });
+      await homeEdge(false);
+      expect(screen.getByRole("status")).toHaveTextContent("识别中…");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MOCK_ASR_MS);
+      });
+      expect(screen.getByRole("status")).toHaveAttribute("data-state", "processing");
+      expect(screen.getByRole("status")).toHaveTextContent("正在交给 Home Assistant…");
+      expect(screen.getByTestId("pill-tag")).toHaveTextContent("家居");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MOCK_HOME_MS);
+      });
+      const card = screen.getByRole("status");
+      expect(card).toHaveAttribute("data-state", "inserted");
+      expect(screen.getByTestId("pill-tag")).toHaveTextContent("家居");
+      expect(screen.getByTestId("pill-answer-command")).toHaveTextContent(MOCK_HOME_RAW);
+      expect(screen.getByTestId("pill-answer-line")).toHaveTextContent(
+        "已打开客厅的灯 · 成功：客厅、吸顶灯",
+      );
+      // Nothing was typed: no paste readout, no buttons but 关闭, which closes the card.
+      expect(card).not.toHaveTextContent("粘贴");
+      expect(
+        within(card)
+          .getAllByRole("button")
+          .map((b) => b.getAttribute("aria-label")),
+      ).toEqual(["关闭"]);
+      const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
+      await user.click(within(card).getByRole("button", { name: "关闭" }));
+      await waitFor(() => {
+        expect(screen.getByTestId("overlay-window")).toHaveAttribute("data-state", "blank");
+      });
+      // Home Assistant did not handle it: the error style.
+      backend.setHome({
+        answer: {
+          kind: { type: "error", code: "no_valid_targets" },
+          speech: "抱歉，没有找到叫书房灯的设备",
+          success: [],
+          failed: [],
+          continue_conversation: false,
+        },
+      });
+      await homeEdge(true);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MOCK_MIC_READY_MS + 500);
+      });
+      await homeEdge(false);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MOCK_ASR_MS + MOCK_HOME_MS);
+      });
+      expect(screen.getByRole("status")).toHaveAttribute("data-state", "error");
+      expect(screen.getByTestId("pill-answer-line")).toHaveTextContent(
+        "抱歉，没有找到叫书房灯的设备",
+      );
+      // The request failed: the reason alone (nothing was to be inserted), with 关闭.
+      backend.setHome({ answer: { failure: "unreachable", detail: "connection refused" } });
+      await homeEdge(true);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MOCK_MIC_READY_MS + 500);
+      });
+      await homeEdge(false);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MOCK_ASR_MS + MOCK_HOME_MS);
+      });
+      const failed = screen.getByRole("status");
+      expect(failed).toHaveAttribute("data-state", "error");
+      expect(screen.getByTestId("pill-card-text")).toHaveTextContent(
+        "连不上 Home Assistant：connection refused",
+      );
+      expect(failed).not.toHaveTextContent("未插入");
+      expect(within(failed).getByRole("button", { name: "关闭" })).toBeInTheDocument();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MOCK_DICTATION_FAILED_DWELL_MS);
+      });
+      // No Home Assistant: refused at the press, the pill says where to set one up.
+      await act(async () => {
+        await backend.invoke("settings_set_home", { url: null, pipeline: null, token: null });
+      });
+      await homeEdge(true);
+      expect(screen.getByRole("status")).toHaveAttribute("data-state", "error");
+      expect(screen.getByTestId("pill-error-text")).toHaveTextContent(
+        "没有设置 Home Assistant：请在「设置 › 智能家居」中填写地址和令牌",
+      );
+      expect(screen.getByTestId("pill-tag")).toHaveTextContent("家居");
+      await homeEdge(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a home take's command with Home Assistant names the step next to the preview that takes the label's place, and the recogniser's mode without one", async () => {
+    const backend = new MockBackend();
+    renderApp({ path: "/overlay?state=live", backend });
+    await screen.findByTestId("overlay-window");
+    const commanding = (preview?: string) =>
+      act(() => {
+        backend.publish({
+          type: "dictation",
+          session: 4,
+          kind: "home",
+          phase: {
+            phase: "processing",
+            stage: "commanding",
+            started_at: 1,
+            stage_started_at: 2,
+            ...(preview === undefined ? {} : { preview }),
+          },
+        });
+      });
+    commanding("打开客厅等");
+    const pill = await screen.findByRole("status");
+    expect(screen.getByTestId("pill-preview")).toHaveTextContent("打开客厅等");
+    expect(pill).toHaveTextContent("正在交给 Home Assistant…");
+    commanding();
+    expect(screen.queryByTestId("pill-preview")).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("正在交给 Home Assistant…云端");
+  });
+
+  it("the overlay's mapping of a home take: the answer card's state by the error rule, and its card kinds", () => {
+    const answered = (answer: Partial<HomeAnswer>): DictationPhase => ({
+      phase: "answered",
+      text: "x",
+      raw_text: "x",
+      duration_ms: 1,
+      asr_ms: 1,
+      answer: {
+        kind: { type: "action_done" },
+        success: [],
+        failed: [],
+        continue_conversation: false,
+        ...answer,
+      },
+    });
+    const lamp = { name: "灯", kind: "entity" };
+    expect(pillStateFor(answered({}))).toBe("inserted");
+    expect(pillStateFor(answered({ kind: { type: "error", code: "" } }))).toBe("error");
+    expect(pillStateFor(answered({ failed: [lamp] }))).toBe("error");
+    expect(pillStateFor(answered({ failed: [lamp], success: [lamp] }))).toBe("inserted");
+    const status = (phase: DictationPhase): DictationStatus => ({
+      session: 1,
+      phase,
+      kind: "home",
+    });
+    expect(resultCardFor(status(answered({})))).toBe("answer");
+    expect(resultCardFor(status({ phase: "failed", code: "home", message: "home: x" }))).toBe(
+      "home_failed",
+    );
+    expect(
+      resultCardFor(status({ phase: "failed", code: "home_unavailable", message: "home: x" })),
+    ).toBeUndefined();
+    expect(resultCardText(answered({}))).toBeUndefined();
   });
 });
 

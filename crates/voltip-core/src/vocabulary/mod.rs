@@ -667,6 +667,31 @@ impl Vocabulary {
         next
     }
 
+    /// The same vocabulary with `terms` (a home take's term pack, docs/dictation.md §36) in front of
+    /// the dictionary's in the glossary, inside the same limits: a term already in (ignoring ASCII
+    /// case) is skipped, and so is one that would pass [`MAX_GLOSSARY_CHARS`] — a shorter one after
+    /// it may still fit — until [`MAX_GLOSSARY_TERMS`] are in. The dictionary's terms follow by the
+    /// same rule. Corrections and rules are unchanged.
+    pub fn with_leading_terms(&self, terms: &[impl AsRef<str>]) -> Self {
+        let mut glossary: Vec<String> = Vec::new();
+        let mut chars = 0;
+        for term in terms.iter().map(AsRef::as_ref).chain(self.glossary.iter().map(String::as_str)) {
+            if glossary.len() == MAX_GLOSSARY_TERMS {
+                break;
+            }
+            if glossary.iter().any(|t| t.eq_ignore_ascii_case(term)) {
+                continue;
+            }
+            let cost = term.chars().count() + if glossary.is_empty() { 0 } else { GLOSSARY_SEPARATOR.chars().count() };
+            if chars + cost > MAX_GLOSSARY_CHARS {
+                continue;
+            }
+            chars += cost;
+            glossary.push(term.to_owned());
+        }
+        Self { glossary, ..self.clone() }
+    }
+
     /// Dictionary corrections: every mis-hearing of every enabled entry in one left-to-right pass,
     /// longest match first, replaced text never rescanned (docs/dictation.md §16.2).
     pub fn correct(&self, text: &str) -> Step {
