@@ -121,6 +121,7 @@ pub struct DictationStatus { pub phase: DictationPhase, pub session: u64 /* 递�
 | `openai`、`groq`、`siliconflow`、`aliyun` | ✓ | ✓ | 必填，同一家的两项服务共用一把 |
 | `volcengine_speech`（火山引擎豆包语音）、`tencent`（腾讯云语音识别）、`iflytek`（讯飞语音听写）、`iflytek_rtasr`（讯飞实时语音转写）、`baidu`（百度智能云）、`stepfun`（阶跃星辰），2026-11-04，§3.15 | ✓ | — | 必填；前五家是多个字段（§3.15） |
 | `google`（Google AI Studio，2026-10-08） | — | ✓（Gemini，OpenAI 兼容接口 `…/v1beta/openai`） | 必填 |
+| `xai`（xAI Grok，2026-11-30，§3.17） | — | ✓（Grok，OpenAI 兼容接口 `https://api.x.ai/v1`） | 必填 |
 | `deepseek` | — | ✓ | 必填 |
 | `kimi`、`glm`（智谱 / Z.ai，两家都可切换中国站与国际站，§3.2）、`volcengine`（火山方舟）、`hunyuan`（腾讯混元，经腾讯云 TokenHub）、`mimo`（小米 MiMo）、`openrouter`（2026-10-25，§3.13） | `glm`、`mimo`（2026-11-04，§3.15） | ✓ | 必填 |
 | `ollama` | — | ✓（`http://127.0.0.1:11434/v1`） | 无 |
@@ -522,6 +523,26 @@ Kimi（`api.moonshot.cn` / `api.moonshot.ai`）和智谱 GLM（智谱开放平�
 **文档**：用户指南新增「服务商设置」页，每个服务商一节：要开通什么、凭据在哪里（直达链接）、填写到哪里、推荐的模型和注意事项、官方文档。「云端服务」页原来各服务商专属的小节（Google AI Studio、国内服务商与 OpenRouter、阿里云百炼、国内语音识别服务商）并入这一页，「云端服务」页的服务商表格链接到各节。网站的侧栏在 sunerpy/firlab 的 `voltip/src/.vitepress/config/{en,zh}.ts`，合并后需要在那里加上这一页。
 
 **测试**：`voltip-core` 的 `setup_pages_are_catalogue_addresses`、`project_links_are_pages_of_the_repository`（服务商一节的地址）；`packages/shared` 的 `setup-guide.test.ts`（除内置服务和本机外，每个服务商两种语言都有步骤、有开通页的有按钮文字，「服务商设置」页两种语言都有它的锚点）；`ProviderCard.test.tsx` 与手机 RN 的 `engines.test.tsx`（步骤、三个按钮打开的页面）；手机 RN shell 的 `pages_open_from_urls_the_shell_builds`。
+
+### 3.17 xAI Grok（2026-11-30）
+
+用户决定（2026-11-30）：接入 xAI，润色和语音识别分两个 PR，先做润色；界面名「xAI Grok」；不提供测试密钥，只用模拟服务测试。服务商 `xai`，只用于润色，排在 Google AI Studio 之后，密钥条目 `provider-key.xai`（本地语音服务读 `VOLTIP_KEY_XAI`，§23.5）。
+
+| 地址 | 推荐模型 | 说明 |
+|---|---|---|
+| `https://api.x.ai/v1`（OpenAI 兼容） | `grok-4.3`、`grok-4.20-0309-non-reasoning`、`grok-4.7` | 先在控制台的 Billing 购买额度，没有额度时请求被拒绝；获取密钥打开 API Keys 页，开通按钮打开 Billing 页 |
+
+以上于 2026-11-30 按 docs.x.ai（models、reasoning、quickstart、chat completions、错误码）核对。
+
+**让模型直接回答**（`voltip_refine` 的 `chat_controls`，§3.10、§3.13）：xAI 只有 `grok-4.3` 接受 `reasoning_effort: "none"`（关闭推理，它默认 `low`）；`grok-4.5` 至 `grok-4.7` 不能关闭推理，最低 `low`（默认 `high`）；`-non-reasoning` 的模型不推理；`grok-4.20` 的推理版不接受推理强度。所以 `grok-4.3*` 发 `none`；名字含 `non-reasoning` 的什么都不带；`grok-4.20*` 只加 1 024 的余量；其余 `grok-*`（包括已下线、由 `grok-4.3` 接手的旧 ID）发 `low` 并加 1 024 的余量。按模型名判断，经 OpenRouter（`x-ai/grok-4.3` 等）或自定义接口调用也一样，经 OpenRouter 时用它的 `reasoning: {"effort": …}`。此前 Grok 的请求不带任何推理字段，`grok-4.3` 按 `low`、`grok-4.7` 按 `high` 推理后才回答。
+
+**错误的密钥**（§3.12）：xAI 对错误的密钥回 400（`{"code":"invalid-argument","error":"Incorrect API key provided. …"}`），不是 401。润色和测试连接把 400 且说明里有「Incorrect API key」的回答也当作密钥被拒（`voltip_refine` 的 `key_refused`）。
+
+**模型列表**（§3.3）：xAI 还列出语音（`grok-voice-…`，语音对语音）和多智能体（`grok-4.20-multi-agent-…`）模型，润色另外去掉 ID 含 voice、multi-agent 的模型。
+
+**未在真实账户上验证**：没有 xAI 的密钥。请求参数、地址和错误体按 docs.x.ai，用模拟服务测试。
+
+**测试**：`voltip-refine` 的 `regression_grok_models_are_asked_not_to_reason_or_to_reason_little`、`regression_a_key_refused_with_400_reads_as_a_rejected_key`；`voltip-core` 的 `each_service_offers_the_listed_models_it_can_use`、`vendor_keys_are_shared_and_custom_keys_are_per_service`；`packages/shared` 的 `provider-marks.test.ts`、`setup-guide.test.ts`；IPC 契约夹具。
 
 ## 4. 历史记录（`voltip_core::history`）
 

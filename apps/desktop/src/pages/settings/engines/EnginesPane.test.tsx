@@ -654,6 +654,7 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
       "OpenAI",
       "Groq",
       "Google AI Studio",
+      "xAI Grok",
       "硅基流动",
       "阿里云百炼",
       "DeepSeek",

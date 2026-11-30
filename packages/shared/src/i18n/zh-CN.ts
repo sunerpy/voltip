@@ -118,6 +118,7 @@ export const zhCN = {
         openai: "OpenAI",
         groq: "Groq",
         google: "Google",
+        xai: "xAI Grok",
         siliconflow: "硅基流动",
         aliyun: "百炼",
         volcengine_speech: "豆包语音",
@@ -1659,6 +1660,7 @@ export const zhCN = {
       openai: "OpenAI",
       groq: "Groq",
       google: "Google AI Studio",
+      xai: "xAI Grok",
       siliconflow: "硅基流动",
       aliyun: "阿里云百炼",
       volcengine_speech: "火山引擎豆包语音",
@@ -1684,6 +1686,7 @@ export const zhCN = {
       groq: "Groq 托管的 Whisper 与开源大模型，响应快。",
       google:
         "Google AI Studio 的 Gemini 模型，只用于润色；免费额度内的内容可能被 Google 用于改进产品。",
+      xai: "xAI 的 Grok 模型，只用于润色；需要先在控制台购买额度。",
       siliconflow: "硅基流动托管的 SenseVoice 与开源大模型。",
       aliyun: "阿里云百炼的语音识别与千问大模型；实时识别模型在说话时就完成识别。",
       volcengine_speech:
@@ -1836,6 +1839,7 @@ export const zhCN = {
       guide: "完整说明",
       page: {
         openai: "添加余额",
+        xai: "购买额度",
         siliconflow: "实名认证",
         aliyun: "开通百炼",
         volcengine_speech: "开通服务",
@@ -1861,6 +1865,10 @@ export const zhCN = {
         google: {
           s1: "用 Google 账号登录 Google AI Studio，并接受服务条款。",
           s2: "在「API Keys」页面复制或创建密钥，填到下方。",
+        },
+        xai: {
+          s1: "注册 xAI 账号，在控制台的「Billing」页面购买额度：没有额度时密钥会被拒绝。",
+          s2: "在「API Keys」页面创建密钥，填到下方。",
         },
         siliconflow: {
           s1: "登录硅基流动，在「实名认证」中完成认证：认证后才能使用全部免费模型和充值。",

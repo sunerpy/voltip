@@ -46,6 +46,7 @@ description: 内置服务与它的用量、Voltip 支持的云端识别与 AI �
 | [OpenAI](/zh/recognition/providers#openai) | 支持 | 支持 | 必填 |
 | [Groq](/zh/recognition/providers#groq) | 支持 | 支持 | 必填 |
 | [Google AI Studio](/zh/recognition/providers#google) | — | 支持，Gemini 模型 | 必填 |
+| [xAI Grok](/zh/recognition/providers#xai) | — | 支持，Grok 模型 | 必填 |
 | [硅基流动](/zh/recognition/providers#siliconflow) | 支持 | 支持 | 必填 |
 | [阿里云百炼](/zh/recognition/providers#aliyun) | 支持，含实时识别模型 | 支持 | 必填 |
 | [火山引擎豆包语音](/zh/recognition/providers#volcengine-speech) | 支持，边说边识别 | — | 必填，API Key，或 App ID 与 Access Token |
