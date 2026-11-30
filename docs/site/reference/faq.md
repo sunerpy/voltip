@@ -65,7 +65,7 @@ Voltip switches to another download source when one is slow, and resumes interru
 
 ### Qwen3-ASR does not load on an older computer
 
-It needs a processor with AVX2. Use SenseVoice Small, Paraformer or a cloud service instead.
+It needs a processor with AVX2. Use SenseVoice Small, Paraformer or a cloud service instead. On such a processor, Voltip 0.3.1 and earlier quit about two seconds after starting; later versions start normally.
 
 ## Installing and updating
 

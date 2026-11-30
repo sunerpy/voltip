@@ -1012,8 +1012,9 @@ jobs:
             xvfb xdotool scrot x11-utils python3-pil python3-tk \
             xclip pulseaudio pulseaudio-utils libasound2-plugins \
             weston sway wtype wl-clipboard grim dbus \
-            at-spi2-core libglib2.0-bin python3-gi gir1.2-gtk-3.0
-          command -v Xvfb xdotool scrot xclip pulseaudio pactl paplay weston sway wtype wl-copy grim dbus-daemon gdbus
+            at-spi2-core libglib2.0-bin python3-gi gir1.2-gtk-3.0 \
+            qemu-user
+          command -v Xvfb xdotool scrot xclip pulseaudio pactl paplay weston sway wtype wl-copy grim dbus-daemon gdbus qemu-x86_64
           /usr/bin/python3 -c 'import PIL; print("PIL", PIL.__version__)'
           /usr/bin/python3 -c 'import tkinter; print("Tk", tkinter.TkVersion)'
 
@@ -1094,6 +1095,17 @@ jobs:
       - name: Real pill stacking under Xvfb (cargo test -p voltip-overlay --test stacking_x11 -- --ignored)
         timeout-minutes: 10
         run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" cargo test -p voltip-overlay --test stacking_x11 -- --ignored --test-threads=1 --nocapture
+
+      # Processors below the CPU baseline ggml is built for (issue #261: 0.3.1 died at every start on
+      # an Ivy Bridge), emulated by qemu-user: the hardware probe has to return there, and ggml itself
+      # has to die there, or the emulation proves nothing. Built first, outside the timed step: no
+      # earlier step of this job builds voltip-asr-local's test dependencies.
+      - name: Build the old-processor test (cargo test -p voltip-asr-local --test old_cpu --no-run)
+        run: cargo test -p voltip-asr-local --test old_cpu --no-run
+
+      - name: Real old processors under QEMU (cargo test -p voltip-asr-local --test old_cpu -- --ignored)
+        timeout-minutes: 10
+        run: cargo test -p voltip-asr-local --test old_cpu -- --ignored --test-threads=1 --nocapture
 
       - name: make smoke-desktop (build, start under Xvfb, hotkey → overlay → outcome, screenshots)
         run: make smoke-desktop

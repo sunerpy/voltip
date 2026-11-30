@@ -51,7 +51,8 @@ pub struct HardwareInfo {
     pub gpus: Vec<GpuInfo>,
 }
 
-/// Enumerate the machine (blocking: the first call initialises the build's GPU backends).
+/// Enumerate the machine (blocking: the first call initialises the build's GPU backends). On a CPU
+/// below the build baseline no GPU is listed and ggml is never entered (issue #261).
 pub fn hardware() -> HardwareInfo {
     HardwareInfo { cpu_threads: std::thread::available_parallelism().map_or(1, std::num::NonZero::get), gpus: crate::gguf::gpus() }
 }

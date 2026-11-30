@@ -66,7 +66,7 @@ When the app downloads a model itself, it checks the files already in the folder
 
 ## CPU or GPU
 
-Under **This computer**, **Run on** offers:
+Under **This computer**, **Compute device** offers:
 
 - **Auto** (default): the graphics card when this computer has one Voltip can use, otherwise the processor.
 - **CPU**: always the processor. **CPU threads** sets how many it uses.
@@ -94,7 +94,7 @@ Voltip loads the selected model in the background when it starts and after each 
 
 ### Processor requirement
 
-On x86 computers, Qwen3-ASR needs a processor with AVX2: Intel processors from 2013 (Haswell) on, and AMD processors from 2015 on. On an older processor, Voltip explains why the model cannot be loaded; use SenseVoice, Paraformer or a cloud service instead. Apple silicon Macs run the models natively.
+On x86 computers, Qwen3-ASR needs a processor with AVX2: Intel processors from 2013 (Haswell) on, and AMD processors from 2015 on. On an older processor, Voltip explains why the model cannot be loaded. **GPU** under **Compute device** cannot be selected there, and the hint about a Vulkan graphics driver does not apply: Qwen3-ASR cannot run on such a processor even with a graphics card. Use SenseVoice, Paraformer or a cloud service instead. Apple silicon Macs run the models natively.
 
 ## When a local model fails
 
