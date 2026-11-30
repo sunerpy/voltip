@@ -27,7 +27,7 @@ pub enum ProviderId {
     Groq,
     /// Google AI Studio (the Gemini API through its OpenAI-compatible endpoint; clean-up only).
     Google,
-    /// xAI, the Grok models (clean-up).
+    /// xAI: the Grok models (clean-up) and its speech to text (recognition).
     Xai,
     /// SiliconFlow (硅基流动).
     Siliconflow,
@@ -417,6 +417,8 @@ pub enum AsrProtocol {
     ZhipuTranscriptions,
     /// MiMo-ASR ([`ProviderId::Mimo`]): `POST {base}/chat/completions` with an `input_audio` part.
     MimoChat,
+    /// xAI ([`ProviderId::Xai`]): `POST {base}/stt`, multipart, the file last.
+    XaiStt,
 }
 
 impl AsrProtocol {
@@ -434,6 +436,7 @@ impl AsrProtocol {
             ProviderId::Stepfun => Self::StepfunTranscriptions,
             ProviderId::Glm => Self::ZhipuTranscriptions,
             ProviderId::Mimo => Self::MimoChat,
+            ProviderId::Xai => Self::XaiStt,
             _ => Self::of(url, model),
         }
     }
@@ -494,7 +497,7 @@ pub enum GlossaryRoute {
     /// As the request's `prompt` (an OpenAI-compatible endpoint, the built-in service).
     Prompt,
     /// As the service's hot words: Model Studio's `qwen-audio` models, 豆包语音, Tencent Cloud,
-    /// GLM-ASR and StepFun's whole-file models (docs/dictation.md §3.15).
+    /// GLM-ASR, StepFun's whole-file models (docs/dictation.md §3.15) and xAI's `keyterm`s (§3.17).
     Hotwords,
     /// The service in use takes none: an on-device model (the dictionary corrects its text
     /// afterwards), Model Studio's other models, iFlytek, Baidu, MiMo.
@@ -512,9 +515,11 @@ impl GlossaryRoute {
             AsrProtocol::OpenaiTranscriptions | AsrProtocol::StepfunRealtime => Self::Prompt,
             AsrProtocol::DashscopeMultimodal | AsrProtocol::DashscopeDuplex if model.trim().to_ascii_lowercase().starts_with("qwen-audio") => Self::Hotwords,
             AsrProtocol::DashscopeMultimodal | AsrProtocol::DashscopeDuplex if fun_asr_takes_context(model) => Self::Prompt,
-            AsrProtocol::VolcengineSauc | AsrProtocol::TencentRealtime | AsrProtocol::StepfunTranscriptions | AsrProtocol::ZhipuTranscriptions => {
-                Self::Hotwords
-            }
+            AsrProtocol::VolcengineSauc
+            | AsrProtocol::TencentRealtime
+            | AsrProtocol::StepfunTranscriptions
+            | AsrProtocol::ZhipuTranscriptions
+            | AsrProtocol::XaiStt => Self::Hotwords,
             AsrProtocol::DashscopeMultimodal
             | AsrProtocol::DashscopeDuplex
             | AsrProtocol::DashscopeChat
@@ -624,7 +629,9 @@ pub const PROVIDERS: &[ProviderSpec] = &[
     // read). Not tried on a real account: no key was available.
     ProviderSpec {
         id: ProviderId::Xai,
-        asr: None,
+        // Its one transcription model, `/stt` with the file last (docs.x.ai speech to text, read
+        // 2026-11-30): 38+ languages, Chinese among them; the glossary as `keyterm`s.
+        asr: Some(ServicePreset { base_url: "https://api.x.ai/v1", models: &["grok-voice-transcribe-2.0"], sites: &[] }),
         llm: Some(ServicePreset { base_url: "https://api.x.ai/v1", models: &["grok-4.3", "grok-4.20-0309-non-reasoning", "grok-4.7"], sites: &[] }),
         key: KeyPolicy::Required,
         credential: Credential::Key,
@@ -1337,8 +1344,10 @@ mod tests {
                         assert!(url::Url::parse(preset.base_url).is_ok());
                         // User decision 2026-10-25: two or three suggestions, the provider lists the rest;
                         // a vendor with one recognition model suggests that one (docs/dictation.md §3.15).
-                        let single =
-                            matches!((spec.id, kind), (ProviderId::Iflytek | ProviderId::IflytekRtasr | ProviderId::Glm | ProviderId::Mimo, ServiceKind::Asr));
+                        let single = matches!(
+                            (spec.id, kind),
+                            (ProviderId::Iflytek | ProviderId::IflytekRtasr | ProviderId::Glm | ProviderId::Mimo | ProviderId::Xai, ServiceKind::Asr)
+                        );
                         let range = if single { 1..=1 } else { 2..=3 };
                         assert!(range.contains(&preset.models.len()), "{:?} {kind:?} suggests {range:?} models: {:?}", spec.id, preset.models);
                         assert!(spec.console_url.is_some(), "{:?} has a key page", spec.id);
@@ -1651,6 +1660,7 @@ mod tests {
             (ProviderId::Stepfun, " StepAudio-2.5-ASR-Stream ", StepfunRealtime),
             (ProviderId::Glm, "glm-asr-2512", ZhipuTranscriptions),
             (ProviderId::Mimo, "mimo-v2.5-asr", MimoChat),
+            (ProviderId::Xai, "grok-voice-transcribe-2.0", XaiStt),
         ];
         for (provider, model, want) in table {
             let preset = provider.spec().asr.expect("recognises");
@@ -1673,7 +1683,7 @@ mod tests {
         for p in [VolcengineSauc, TencentRealtime, IflytekIat, IflytekRtasr, BaiduRealtime, StepfunRealtime, DashscopeDuplex] {
             assert!(p.streams(), "{p:?}");
         }
-        for p in [StepfunTranscriptions, ZhipuTranscriptions, MimoChat] {
+        for p in [StepfunTranscriptions, ZhipuTranscriptions, MimoChat, XaiStt] {
             assert!(!p.streams(), "{p:?}");
         }
     }
@@ -1688,6 +1698,7 @@ mod tests {
         assert_eq!(route(ProviderId::VolcengineSpeech, "volc.seedasr.sauc.duration"), GlossaryRoute::Hotwords);
         assert_eq!(route(ProviderId::Tencent, "16k_zh_en"), GlossaryRoute::Hotwords);
         assert_eq!(route(ProviderId::Glm, "glm-asr-2512"), GlossaryRoute::Hotwords);
+        assert_eq!(route(ProviderId::Xai, "grok-voice-transcribe-2.0"), GlossaryRoute::Hotwords);
         assert_eq!(route(ProviderId::Stepfun, "stepaudio-2.5-asr"), GlossaryRoute::Hotwords);
         assert_eq!(route(ProviderId::Stepfun, "stepaudio-2.5-asr-stream"), GlossaryRoute::Prompt);
         for (provider, model) in

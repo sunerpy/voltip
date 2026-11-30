@@ -124,7 +124,7 @@ pub struct DictationStatus { pub phase: DictationPhase, pub session: u64 /* 递�
 | `openai`、`groq`、`siliconflow`、`aliyun` | ✓ | ✓ | 必填，同一家的两项服务共用一把 |
 | `volcengine_speech`（火山引擎豆包语音）、`tencent`（腾讯云语音识别）、`iflytek`（讯飞语音听写）、`iflytek_rtasr`（讯飞实时语音转写）、`baidu`（百度智能云）、`stepfun`（阶跃星辰），2026-11-04，§3.15 | ✓ | — | 必填；前五家是多个字段（§3.15） |
 | `google`（Google AI Studio，2026-10-08） | — | ✓（Gemini，OpenAI 兼容接口 `…/v1beta/openai`） | 必填 |
-| `xai`（xAI Grok，2026-11-30，§3.17） | — | ✓（Grok，OpenAI 兼容接口 `https://api.x.ai/v1`） | 必填 |
+| `xai`（xAI Grok，2026-11-30，§3.17） | ✓（`grok-voice-transcribe-2.0`，`/stt`） | ✓（Grok，OpenAI 兼容接口 `https://api.x.ai/v1`） | 必填，两项服务共用一把 |
 | `deepseek` | — | ✓ | 必填 |
 | `kimi`、`glm`（智谱 / Z.ai，两家都可切换中国站与国际站，§3.2）、`volcengine`（火山方舟）、`hunyuan`（腾讯混元，经腾讯云 TokenHub）、`mimo`（小米 MiMo）、`openrouter`（2026-10-25，§3.13） | `glm`、`mimo`（2026-11-04，§3.15） | ✓ | 必填 |
 | `ollama` | — | ✓（`http://127.0.0.1:11434/v1`） | 无 |
@@ -529,7 +529,7 @@ Kimi（`api.moonshot.cn` / `api.moonshot.ai`）和智谱 GLM（智谱开放平�
 
 ### 3.17 xAI Grok（2026-11-30）
 
-用户决定（2026-11-30）：接入 xAI，润色和语音识别分两个 PR，先做润色；界面名「xAI Grok」；不提供测试密钥，只用模拟服务测试。服务商 `xai`，只用于润色，排在 Google AI Studio 之后，密钥条目 `provider-key.xai`（本地语音服务读 `VOLTIP_KEY_XAI`，§23.5）。
+用户决定（2026-11-30）：接入 xAI，润色和语音识别分两个 PR，先做润色（#280）；界面名「xAI Grok」；不提供测试密钥，只用模拟服务测试。服务商 `xai`，润色与语音识别，排在 Google AI Studio 之后，密钥条目 `provider-key.xai`（本地语音服务读 `VOLTIP_KEY_XAI`，§23.5）。
 
 | 地址 | 推荐模型 | 说明 |
 |---|---|---|
@@ -543,9 +543,11 @@ Kimi（`api.moonshot.cn` / `api.moonshot.ai`）和智谱 GLM（智谱开放平�
 
 **模型列表**（§3.3）：xAI 还列出语音（`grok-voice-…`，语音对语音）和多智能体（`grok-4.20-multi-agent-…`）模型，润色另外去掉 ID 含 voice、multi-agent 的模型。
 
+**语音识别**（2026-11-30，第二个 PR）：`AsrProtocol::XaiStt`，`voltip_asr` 的 `XaiAsr`：`POST {base}/stt`，multipart 依次为 `model`、`language` 与 `format=true`（听写语言已知时；xAI 只在给了语言时接受 `format`，它把说出的数字和金额写成数字）、每个词条一个 `keyterm`（最多 100 个，超过 50 个字符的词条不发），文件放在最后（xAI 要求，之后的字段可能被忽略）。一次请求最大 500 MB，整段录音一次发出，不切段；回答取 `text`。只做整段识别，`wss://api.x.ai/v1/stt` 的流式识别以后再做。测试连接用 `GET /models`。错误的密钥同样回 400「Incorrect API key provided」，按密钥被拒处理；429 为限流，503 可重试。词典走热词（`GlossaryRoute::Hotwords`）。推荐模型只有 `grok-voice-transcribe-2.0`（1.0 已在 2026-10-02 停用并转到 2.0）。
+
 **未在真实账户上验证**：没有 xAI 的密钥。请求参数、地址和错误体按 docs.x.ai，用模拟服务测试。
 
-**测试**：`voltip-refine` 的 `regression_grok_models_are_asked_not_to_reason_or_to_reason_little`、`regression_a_key_refused_with_400_reads_as_a_rejected_key`；`voltip-core` 的 `each_service_offers_the_listed_models_it_can_use`、`vendor_keys_are_shared_and_custom_keys_are_per_service`；`packages/shared` 的 `provider-marks.test.ts`、`setup-guide.test.ts`；IPC 契约夹具。
+**测试**：`voltip-asr` 的 `xai::tests`（字段顺序与文件在最后、词条的限制、没有语言时不带 `format`、错误的种类、测试连接）；`voltip-core` 的 `the_provider_picks_a_vendor_protocol_whatever_the_address`、`each_vendor_takes_the_glossary_its_way`；`voltip-refine` 的 `regression_grok_models_are_asked_not_to_reason_or_to_reason_little`、`regression_a_key_refused_with_400_reads_as_a_rejected_key`；`voltip-core` 的 `each_service_offers_the_listed_models_it_can_use`、`vendor_keys_are_shared_and_custom_keys_are_per_service`；`packages/shared` 的 `provider-marks.test.ts`、`setup-guide.test.ts`；IPC 契约夹具。
 
 ## 4. 历史记录（`voltip_core::history`）
 

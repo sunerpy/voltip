@@ -52,13 +52,15 @@ On the free tier, Google may use what you send to improve its products; a key fr
 
 ## xAI Grok {#xai}
 
-AI polish only, with xAI's Grok models.
+Speech recognition and AI polish, with xAI's Grok models; the two share one key.
 
 1. Create an account in the [xAI console](https://console.x.ai/) and buy credits on the [Billing](https://console.x.ai/team/default/billing) page: a key is refused until there are credits.
 2. Create a key on the [API Keys](https://console.x.ai/team/default/api-keys) page.
-3. Enter the key in the xAI Grok settings on the **AI models** page.
+3. Enter the key in the xAI Grok settings on the **Speech models** or the **AI models** page.
 
-The model list suggests `grok-4.3` first: Voltip asks it not to reason, so it answers quickly. `grok-4.20-0309-non-reasoning` does not reason either; `grok-4.7` is the newest model and always reasons a little, which makes polish slower. Once the key is saved, the list shows the text models the key can use.
+For recognition, `grok-voice-transcribe-2.0` recognises the whole recording after you release the shortcut; it does not show the words while you speak. It recognises more than 38 languages, Chinese among them. Your dictionary's entries go to it as key terms: at most 100 per recording, each up to 50 characters. When the dictation language is set, it writes spoken numbers and amounts as figures.
+
+For AI polish, the model list suggests `grok-4.3` first: Voltip asks it not to reason, so it answers quickly. `grok-4.20-0309-non-reasoning` does not reason either; `grok-4.7` is the newest model and always reasons a little, which makes polish slower. Once the key is saved, the list shows the text models the key can use.
 
 - Official documentation: [Quickstart](https://docs.x.ai/developers/quickstart), [Models and pricing](https://docs.x.ai/developers/models).
 
