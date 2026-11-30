@@ -953,7 +953,7 @@ issue #192「模型下载，不能设置保存路径？C 盘满了」。用户�
   - `model_download`、`model_import` 在条款未同意时拒绝：「models: 需要先同意该模型的使用条款」。
   - `model_terms_accept { id }`（`CoreCommand::ModelTermsAccept`）写记录并重新扫描，随后发出 engines 与 models 事件。条目不存在或没有条款时报错；写记录失败时报「models: 无法保存同意记录：…」，状态不变。
   - `model_terms_open { id, link: terms | policy }` 由壳按核心目录里的条款打开页面，webview 不给地址（同 `model_link_open`）。两个手机端注册这两个命令并拒绝（本地模型不可用）。
-  - 构建镜像（`VOLTIP_MODEL_BASE_URL`）不提供有条款的条目：`Source::Base.file_url` 对它返回 `None`，只从 huggingface.co 与 hf-mirror.com 下载，两者都不是 Voltip 运营的。
+  - 构建镜像（`VOLTIP_MODEL_BASE_URL`）不提供有条款的条目：`Source::Base.file_url` 对它返回 `None`，只从 huggingface.co 与 hf-mirror.com 下载，两者都不是 Voltip 运营的。镜像的运维说明（`.github/README-secrets.md`、`docs/runbook.md`）写明不能把它放到镜像上：基址编进了每个发布包，放上去就等于由 Voltip 托管。
 - **界面**（设置 › 语音模型 › 本机）：
   - 卡片上有一行「按 Google HAI-DEF 使用条款提供」（同意后为「已同意 Google HAI-DEF 使用条款」），旁边是「使用条款」「禁止用途政策」两个链接。
   - 未同意时，「下载」先弹出「下载前请阅读使用条款」：三条要点、两个链接和「同意记录只保存在这台电脑上」，按钮「同意并下载」「不同意」。同意后依次发出 `model_terms_accept` 与 `model_download`；已同意时「下载」「重试」直接下载。
@@ -961,7 +961,7 @@ issue #192「模型下载，不能设置保存路径？C 盘满了」。用户�
 - **命令行**：桌面版 `voltip --download-model medasr` 读同一份记录；没有同意时退出码 1，什么都不下载，提示到「语音模型 › 本机」里同意（`cli::TermsRule::AgreedIn`）。命令行本身没有表示同意的参数。
 - **不对外提供**：
   - 不作候补模型：`local_target` 对有条款的条目返回 `Unavailable`，候补链（§3.14）不为它建客户端。App 的听写、App 的本机服务（§23.6）和 `voltip-server`（§23.5）都一样，主模型额度用完时不会落到 MedASR。界面的候补候选（`localFallbackModels`）和额度用完时的「改用本机模型」（`installedLocalModel`）也不选它。
-  - 语音服务：识别服务商是本机、当前本地模型有条款时，`serve::not_ready` 返回「当前语音模型按 Google HAI-DEF 使用条款不通过语音服务提供：医学口述」，请求按未就绪拒绝，也不预热这个模型（`Service::warm`，`voltip-server` 默认在启动时预热）；App 的设置 › 本机服务这时显示同样的说明。
+  - 语音服务：识别服务商是本机、当前本地模型有条款时，`serve::not_ready` 返回「当前语音模型按 Google HAI-DEF 使用条款不通过语音服务提供：医学口述」，请求按未就绪拒绝，也不预热这个模型（`Service::warm`，`voltip-server` 默认在启动时预热）。App 的本机服务按听写引擎建客户端时用的引擎判断（§23.6），所以从 MedASR 换到别的模型的那一刻，请求也不会由 MedASR 识别；App 的设置 › 本机服务这时显示同样的说明。
   - `voltip-server`（`cli::TermsRule::Withheld`）：`--list-models` 不列出 MedASR，`--download-model medasr` 退出码 2；`--check --local-model medasr` 显示「（medasr，不提供）」和原因，不提示下载。
   - 托管的内置服务跑的是部署里的 vLLM，与本地目录无关。
 - **已知限制**：
@@ -2566,7 +2566,7 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
   - `serve_copy_token`：令牌由核心通过 `Injector::copy` 放进剪贴板，不经过 webview。
   - `serve_rotate_token`：原子写入新令牌，正在运行的服务立即改用它。
 - **状态**：`UiState.serve: ServeStatus { available, phase: off | starting | running | failed, address?, error? }`，变化时发 `serve` 事件。每次启动监听（打开开关、换端口、随 App 启动）先发 `starting`，再发 `running` 或 `failed`。`address` 形如 `http://127.0.0.1:47840/v1`；端口被占用时 `failed`，`error` 写明原因。
-- **宿主**：shell 通过 `CoreConfig.serve_host` 提供 `ServeHost`（桌面是 `voltip_serve::HttpHost`），只监听 127.0.0.1。服务的处理使用 App 自己的状态：设置、预设、场景、词汇和听写引擎的识别器、润色器、额度记录、切段器（`runtime/serve.rs` 在这些变化时重新推送，`PushedState`），本地模型在内存里只有一份；服务的请求与 App 自己的听写按段轮流使用它。密钥沿用运行时已读到的，不再访问钥匙串。关掉开关或退出 App 时停止监听并取消在途的请求，已开始的推理在后台跑完，结果丢弃。
+- **宿主**：shell 通过 `CoreConfig.serve_host` 提供 `ServeHost`（桌面是 `voltip_serve::HttpHost`），只监听 127.0.0.1。服务的处理使用 App 自己的状态：设置、预设、场景、词汇和听写引擎的识别器、润色器、额度记录、切段器（`runtime/serve.rs` 在这些变化时重新推送，`PushedState`），本地模型在内存里只有一份。推送的 `ServeState.engines` 是听写引擎上次建客户端时用的那份（`DictationEngine::engines`），不是按最新设置重新算的：`set_engines` 在客户端重建之前就随 `Settings` 事件推送一次，这时请求的检查和识别器仍是同一个模型的（2026-11-30，§10.10）；服务的请求与 App 自己的听写按段轮流使用它。密钥沿用运行时已读到的，不再访问钥匙串。关掉开关或退出 App 时停止监听并取消在途的请求，已开始的推理在后台跑完，结果丢弃。
 - **手机**：手机壳不注册 `settings_set_serve`、`serve_copy_token`、`serve_rotate_token`（契约测试里的 `DESKTOP_ONLY`：schema.ts 与夹具中只有桌面壳注册的命令，手机上调用是 not found，`apps/mobile/src-tauri/tests/ipc.rs`）；手机的核心没有宿主，`available` 为 false，收到这些命令也以 `SERVE_UNAVAILABLE` 拒绝。
 - **界面**：设置 › 本机服务（`/settings/service`）：标题旁的「使用指南」（`guide_open { page: service, locale }`：webview 只给页面和界面语言，shell 用 `voltip_core::ui::GUIDE_SITE` 拼出使用指南的地址，与密钥页、项目页相同，两个 shell 都注册，手机上在没有浏览器的测试环境里返回 `BROWSER_UNAVAILABLE`）；启用开关；状态（未启用 / 正在启动 / 运行中 / 无法启动：原因）和接口地址；端口与「应用」；处理方式里的预设（与全局设置相同，或某个预设）和场景（不使用场景，或某个场景）；访问令牌的「复制令牌」和「重新生成」（先确认：旧令牌立即失效）。界面不显示令牌内容。
 

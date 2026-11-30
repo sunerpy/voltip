@@ -1024,6 +1024,9 @@ impl Take {
 /// The state machine plus the ports it drives.
 pub struct DictationEngine {
     audio: Arc<dyn AudioSource>,
+    /// The configuration [`DictationEngine::transcriber`] and [`DictationEngine::refiner`] were
+    /// built from ([`DictationEngine::configure`]).
+    engines: ResolvedEngines,
     transcriber: Arc<dyn Transcriber>,
     refiner: Option<Arc<dyn Refiner>>,
     injector: Arc<dyn Injector>,
@@ -1317,6 +1320,7 @@ impl DictationEngine {
         let (transcriber, refiner) = engine_clients(&ports.factory, engines, &quota, metering.as_ref());
         let engine = Self {
             audio: ports.audio,
+            engines: engines.clone(),
             transcriber,
             refiner,
             injector: ports.injector,
@@ -1423,6 +1427,13 @@ impl DictationEngine {
     /// speech service hosted by the app recognises with it (docs/dictation.md §23).
     pub fn transcriber(&self) -> Arc<dyn Transcriber> {
         self.transcriber.clone()
+    }
+
+    /// The configuration the clients were built from: what the local speech service checks a
+    /// request against (docs/dictation.md §23.6), so the check and the clients always agree, also
+    /// while the settings have changed and the clients are not built again yet (§10.10).
+    pub fn engines(&self) -> &ResolvedEngines {
+        &self.engines
     }
 
     /// The clients `engines` builds, for one take on other models than the settings' (a 重新识别,
@@ -1536,6 +1547,7 @@ impl DictationEngine {
     /// started keeps its output mode.
     pub fn configure(&mut self, engines: &ResolvedEngines) {
         let (transcriber, refiner) = engine_clients(&self.factory, engines, &self.quota, self.metering.as_ref());
+        self.engines = engines.clone();
         self.transcriber = transcriber;
         self.refiner = refiner;
         self.language = engines.language.clone();

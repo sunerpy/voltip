@@ -3,7 +3,8 @@
 //!
 //! Download: sources are tried in order (`VOLTIP_MODEL_BASE_URL` mirror when the build has one,
 //! huggingface.co, hf-mirror.com; for a model published as a release package, the mirror and then
-//! the package, docs/dictation.md §29.12); each file streams into `<file>.part` with a `Range`
+//! the package, docs/dictation.md §29.12; a model under terms, MedASR, never from the mirror,
+//! §10.10); each file streams into `<file>.part` with a `Range`
 //! header when a partial file exists, then its sha256 is checked and only then is it flushed to the
 //! disk and renamed into place (the manifest the same way), so a crash never leaves a final name
 //! over blocks that did not reach the disk. A wrong hash is a failure that keeps the `.part` for the retry
