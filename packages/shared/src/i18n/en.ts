@@ -115,6 +115,7 @@ export const en: Messages = {
         openai: "OpenAI",
         groq: "Groq",
         google: "Google",
+        xai: "xAI Grok",
         siliconflow: "SiliconFlow",
         aliyun: "Model Studio",
         volcengine_speech: "Doubao Speech",
@@ -1668,6 +1669,7 @@ export const en: Messages = {
       openai: "OpenAI",
       groq: "Groq",
       google: "Google AI Studio",
+      xai: "xAI Grok",
       siliconflow: "SiliconFlow",
       aliyun: "Alibaba Cloud Model Studio",
       volcengine_speech: "Volcengine Doubao Speech",
@@ -1693,6 +1695,7 @@ export const en: Messages = {
       groq: "Whisper and open models hosted by Groq; fast.",
       google:
         "Gemini models from Google AI Studio, for polish only; on the free tier Google may use what you send to improve its products.",
+      xai: "xAI's Grok models, for polish only; buy credits in the console first.",
       siliconflow: "SenseVoice and open models hosted by SiliconFlow.",
       aliyun:
         "Model Studio's speech recognition and Qwen models; its realtime models transcribe while you speak.",
@@ -1845,6 +1848,7 @@ export const en: Messages = {
       guide: "Full guide",
       page: {
         openai: "Add credit",
+        xai: "Buy credits",
         siliconflow: "Verify your identity",
         aliyun: "Activate Model Studio",
         volcengine_speech: "Activate the service",
@@ -1870,6 +1874,10 @@ export const en: Messages = {
         google: {
           s1: "Sign in to Google AI Studio with a Google account and accept the terms of service.",
           s2: "Copy or create a key on the API Keys page and enter it below.",
+        },
+        xai: {
+          s1: "Create an xAI account and buy credits on the console's Billing page; a key is refused until there are credits.",
+          s2: "Create a key on the API Keys page and enter it below.",
         },
         siliconflow: {
           s1: "Sign in to SiliconFlow and verify your identity: all the free models and top-ups need it.",

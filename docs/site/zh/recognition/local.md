@@ -94,7 +94,7 @@ Voltip 启动时以及每次更改设置后，都会在后台加载选用的模�
 
 ### 处理器要求
 
-在 x86 电脑上，Qwen3-ASR 需要支持 AVX2 的处理器：2013 年（Haswell）以后的 Intel 处理器，以及 2015 年以后的 AMD 处理器。在更早的处理器上，Voltip 会说明无法加载的原因，请改用 SenseVoice、Paraformer 或云端服务。使用 Apple 芯片的 Mac 原生运行这些模型。
+在 x86 电脑上，Qwen3-ASR 需要支持 AVX2 的处理器：2013 年（Haswell）以后的 Intel 处理器，以及 2015 年以后的 AMD 处理器。在更早的处理器上，Voltip 会说明无法加载的原因。此时「运行设备」中的 **GPU** 无法选择，界面中关于支持 Vulkan 的显卡驱动的提示也不适用：这类处理器即使配有显卡，也无法运行 Qwen3-ASR。请改用 SenseVoice、Paraformer 或云端服务。使用 Apple 芯片的 Mac 原生运行这些模型。
 
 ## 出错时改用其他本地模型
 

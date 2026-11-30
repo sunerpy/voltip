@@ -27,6 +27,8 @@ pub enum ProviderId {
     Groq,
     /// Google AI Studio (the Gemini API through its OpenAI-compatible endpoint; clean-up only).
     Google,
+    /// xAI, the Grok models (clean-up).
+    Xai,
     /// SiliconFlow (硅基流动).
     Siliconflow,
     /// Alibaba Cloud Model Studio (阿里云百炼, the DashScope API): its own recognition protocols
@@ -71,12 +73,13 @@ pub enum ProviderId {
 
 impl ProviderId {
     /// Every provider in display order.
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 23] = [
         Self::Builtin,
         Self::Local,
         Self::Openai,
         Self::Groq,
         Self::Google,
+        Self::Xai,
         Self::Siliconflow,
         Self::Aliyun,
         Self::VolcengineSpeech,
@@ -104,6 +107,7 @@ impl ProviderId {
             Self::Openai => "openai",
             Self::Groq => "groq",
             Self::Google => "google",
+            Self::Xai => "xai",
             Self::Siliconflow => "siliconflow",
             Self::Aliyun => "aliyun",
             Self::VolcengineSpeech => "volcengine_speech",
@@ -613,6 +617,24 @@ pub const PROVIDERS: &[ProviderSpec] = &[
         quota_url: None,
         setup_url: None,
     },
+    // xAI (docs.x.ai, read 2026-11-30): OpenAI-compatible at api.x.ai/v1. `grok-4.3` is the one Grok
+    // model that can stop reasoning (`reasoning_effort: none`, voltip-refine's `chat_controls`);
+    // `grok-4.20-0309-non-reasoning` does not reason; `grok-4.7` is the newest and reasons at `low`
+    // at least. A key answers only once the team has credits (prepaid; no free tier on the pages
+    // read). Not tried on a real account: no key was available.
+    ProviderSpec {
+        id: ProviderId::Xai,
+        asr: None,
+        llm: Some(ServicePreset { base_url: "https://api.x.ai/v1", models: &["grok-4.3", "grok-4.20-0309-non-reasoning", "grok-4.7"], sites: &[] }),
+        key: KeyPolicy::Required,
+        credential: Credential::Key,
+        lists_models: true,
+        on_device: false,
+        console_url: Some("https://console.x.ai/team/default/api-keys"),
+        quota_url: None,
+        // Where credits are bought before a key answers (docs.x.ai quickstart, read 2026-11-30).
+        setup_url: Some("https://console.x.ai/team/default/billing"),
+    },
     ProviderSpec {
         id: ProviderId::Siliconflow,
         asr: Some(ServicePreset { base_url: "https://api.siliconflow.cn/v1", models: &["FunAudioLLM/SenseVoiceSmall", "TeleAI/TeleSpeechASR"], sites: &[] }),
@@ -938,8 +960,9 @@ const SPEECH_TO_TEXT: [&str; 5] = ["whisper", "transcribe", "asr", "sensevoice",
 
 /// Words in the id of a model that does not chat in text: speech in or out, embeddings and
 /// reranking, moderation, images, video and text recognition in images, realtime sessions, the
-/// models only the Responses interface serves, and the omni models, which answer only as a stream.
-const NOT_CHAT: [&str; 36] = [
+/// models only the Responses interface serves, the omni models, which answer only as a stream,
+/// xAI's voice models (speech to speech) and its multi-agent model, which answers by agents.
+const NOT_CHAT: [&str; 38] = [
     "whisper",
     "transcribe",
     "asr",
@@ -976,6 +999,8 @@ const NOT_CHAT: [&str; 36] = [
     "computer-use",
     "deep-research",
     "omni",
+    "voice",
+    "multi-agent",
 ];
 
 /// What `provider`'s `GET /models` at `url` listed, as the model selects offer it for `kind`
@@ -1028,6 +1053,7 @@ pub fn key_entry(provider: ProviderId, kind: ServiceKind) -> Option<&'static str
         (ProviderId::Openai, _) => Some("provider-key.openai"),
         (ProviderId::Groq, _) => Some("provider-key.groq"),
         (ProviderId::Google, _) => Some("provider-key.google"),
+        (ProviderId::Xai, _) => Some("provider-key.xai"),
         (ProviderId::Siliconflow, _) => Some("provider-key.siliconflow"),
         (ProviderId::Aliyun, _) => Some("provider-key.aliyun"),
         (ProviderId::VolcengineSpeech, _) => Some("provider-key.volcengine-speech"),
@@ -1390,7 +1416,8 @@ mod tests {
         assert_eq!(key_entry(ProviderId::Aliyun, ServiceKind::Asr), Some("provider-key.aliyun"));
         assert_eq!(key_entry(ProviderId::Aliyun, ServiceKind::Asr), key_entry(ProviderId::Aliyun, ServiceKind::Llm));
         let entries = key_entries();
-        assert_eq!(entries.len(), 20, "{entries:?}");
+        // One per vendor plus the custom provider's two (xAI's since 2026-11-30).
+        assert_eq!(entries.len(), 21, "{entries:?}");
         assert!(entries.iter().all(|e| e.starts_with("provider-key.")));
     }
 
@@ -1533,6 +1560,21 @@ mod tests {
         let base = "https://api.groq.com/openai/v1";
         assert_eq!(usable_models(ProviderId::Groq, ServiceKind::Asr, base, groq.clone()), ["distil-whisper-large-v3-en", "whisper-large-v3-turbo"]);
         assert_eq!(usable_models(ProviderId::Groq, ServiceKind::Llm, base, groq), ["openai/gpt-oss-120b"]);
+
+        // xAI lists its speech, image, video, voice and multi-agent models beside the chat ones
+        // (docs.x.ai models page, read 2026-11-30).
+        let xai = ids(&[
+            "grok-4.7",
+            "grok-4.3",
+            "grok-4.20-0309-non-reasoning",
+            "grok-4.20-multi-agent-0309",
+            "grok-voice-3.0",
+            "grok-voice-transcribe-2.0",
+            "grok-imagine-image-2.0",
+            "grok-imagine-video",
+        ]);
+        let base = "https://api.x.ai/v1";
+        assert_eq!(usable_models(ProviderId::Xai, ServiceKind::Llm, base, xai), ["grok-4.20-0309-non-reasoning", "grok-4.3", "grok-4.7"]);
 
         // Model Studio: only the recognition models this client speaks to.
         let studio = ids(&[

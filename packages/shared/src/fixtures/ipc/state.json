@@ -819,6 +819,25 @@
         }
       },
       {
+        "id": "xai",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "setup": true,
+        "llm": {
+          "model": "grok-4.3",
+          "presets": ["grok-4.3", "grok-4.20-0309-non-reasoning", "grok-4.7"],
+          "base_url": "https://api.x.ai/v1",
+          "default_base_url": "https://api.x.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
         "id": "siliconflow",
         "key": "required",
         "on_device": false,
