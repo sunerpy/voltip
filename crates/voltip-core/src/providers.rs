@@ -654,12 +654,14 @@ pub const PROVIDERS: &[ProviderSpec] = &[
     },
     // Mistral AI (docs.mistral.ai, read 2026-11-30). Clean-up through the native
     // `/v1/chat/completions`, which takes this client's OpenAI-style body; the OpenAI-compatible
-    // `/openai/v1` is a public preview. `mistral-small-latest` (Mistral Small 4) and
-    // `mistral-medium-3-5` stop reasoning with `reasoning_effort: none` (voltip-refine's
-    // `chat_controls`). Recognition: Voxtral Mini Transcribe 3 and Voxtral Small Transcribe 3 on
-    // `/v1/audio/transcriptions`, 50+ languages, Chinese among them, the glossary as `context_bias`.
-    // A new account starts in Free mode, whose included usage the API draws on. Not tried on a real
-    // account: no key was available.
+    // `/openai/v1` is a public preview. The suggestions are generally available: `mistral-small-latest`
+    // (Mistral Small 4) stops reasoning with `reasoning_effort: none` (voltip-refine's
+    // `chat_controls`), `ministral-8b-latest` (Ministral 3 8B) does not reason, and
+    // `mistral-large-latest` (Mistral Large 4) reasons at `low` at least; Mistral Medium 3.5 has been
+    // deprecated since 2026-10-31. Recognition: Voxtral Mini Transcribe 3 and Voxtral Small Transcribe
+    // 3 (a public preview at Mistral) on `/v1/audio/transcriptions`, 53 languages, Chinese among
+    // them, the glossary as `context_bias`. A new account starts in Free mode, whose included usage
+    // the API draws on. Not tried on a real account: no key was available.
     ProviderSpec {
         id: ProviderId::Mistral,
         asr: Some(ServicePreset {
@@ -667,7 +669,11 @@ pub const PROVIDERS: &[ProviderSpec] = &[
             models: &["voxtral-mini-transcribe-latest", "voxtral-small-transcribe-3-0"],
             sites: &[],
         }),
-        llm: Some(ServicePreset { base_url: "https://api.mistral.ai/v1", models: &["mistral-small-latest", "mistral-medium-3-5"], sites: &[] }),
+        llm: Some(ServicePreset {
+            base_url: "https://api.mistral.ai/v1",
+            models: &["mistral-small-latest", "ministral-8b-latest", "mistral-large-latest"],
+            sites: &[],
+        }),
         key: KeyPolicy::Required,
         credential: Credential::Key,
         lists_models: true,
@@ -1065,6 +1071,11 @@ pub fn usable_models(provider: ProviderId, kind: ServiceKind, url: &str, ids: Ve
         (ProviderId::Google, ServiceKind::Llm) => google_text_models(ids),
         // Mistral's realtime transcription model is a WebSocket session's, not `/audio/transcriptions`'.
         (ProviderId::Mistral, ServiceKind::Asr) => ids.into_iter().filter(|id| has(id, &SPEECH_TO_TEXT) && !has(id, &["realtime"])).collect(),
+        // `voxtral-mini-latest` and `voxtral-mini-2602` are Voxtral Mini Transcribe 2, a
+        // transcription model without the word in its id; the chatting Voxtral is `voxtral-small-…`.
+        (ProviderId::Mistral, ServiceKind::Llm) => {
+            ids.into_iter().filter(|id| !has(id, &NOT_CHAT) && !id.to_ascii_lowercase().starts_with("voxtral-mini-")).collect()
+        }
         (_, ServiceKind::Asr) => {
             ids.into_iter().filter(|id| has(id, &SPEECH_TO_TEXT) && AsrProtocol::of(url, id) != AsrProtocol::DashscopeUnsupported).collect()
         }
@@ -1625,12 +1636,16 @@ mod tests {
 
         // Mistral lists its transcription, speech, embedding, moderation and OCR models beside the
         // chat ones (docs.mistral.ai models and audio pages, read 2026-11-30); the realtime
-        // transcription model needs a WebSocket session.
+        // transcription model needs a WebSocket session, and `voxtral-mini-latest` /
+        // `voxtral-mini-2602` are Voxtral Mini Transcribe 2, served on /audio/transcriptions only
+        // (`voxtral-small-latest` chats, with audio understanding).
         let mistral = ids(&[
             "mistral-small-latest",
-            "mistral-medium-3-5",
+            "mistral-large-latest",
             "ministral-8b-latest",
             "voxtral-mini-latest",
+            "voxtral-mini-2602",
+            "voxtral-small-latest",
             "voxtral-mini-transcribe-latest",
             "voxtral-small-transcribe-3-0",
             "voxtral-mini-transcribe-realtime-3-0",
@@ -1646,7 +1661,7 @@ mod tests {
         );
         assert_eq!(
             usable_models(ProviderId::Mistral, ServiceKind::Llm, base, mistral),
-            ["ministral-8b-latest", "mistral-medium-3-5", "mistral-small-latest", "voxtral-mini-latest"]
+            ["ministral-8b-latest", "mistral-large-latest", "mistral-small-latest", "voxtral-small-latest"]
         );
 
         // Model Studio: only the recognition models this client speaks to.

@@ -9,7 +9,7 @@ This page shows, for each provider Voltip supports, what to activate, where to g
 When you open a provider's settings on the Speech models or AI models page, **How to set up** gives short steps and direct links: the page where the service is activated, the app is created or credit is added, **Get a key**, and **Full guide**, which opens the provider's section on this page. The page addresses below were checked against each provider's official documentation in November 2026; the provider's own website is the reference for console names, free quotas and prices.
 
 <ScreenFigure src="/screens/providers-en-light.webp" width="1440" height="900"
-  alt="Volcengine Doubao Speech settings on the Speech models page: under the model, How to set up lists three steps, followed by the links Activate the service, Get a key and Full guide."
+  alt="xAI Grok settings on the Speech models page: under the model, How to set up lists two steps, followed by the links Buy credits, Get a key and Full guide."
   caption="How to set up, in a provider's settings." />
 
 ## OpenAI {#openai}
@@ -72,9 +72,9 @@ Speech recognition and AI polish, with Mistral AI's models; the two share one ke
 2. Create a key under [API Keys](https://console.mistral.ai/home?profile_dialog=api-keys) in your profile.
 3. Enter the key in the Mistral AI settings on the **Speech models** or the **AI models** page.
 
-For recognition, the Voxtral models recognise the whole recording after you release the shortcut; they do not show the words while you speak. `voxtral-mini-transcribe-latest` is suggested first; `voxtral-small-transcribe-3-0` is larger and more accurate. They recognise 53 languages, Chinese among them, but not Cantonese: with Cantonese as the dictation language, the model detects the language itself. Your dictionary's entries go to it as context. A recording over 30 minutes is sent in parts, split at pauses.
+For recognition, the Voxtral models recognise the whole recording after you release the shortcut; they do not show the words while you speak. `voxtral-mini-transcribe-latest` is suggested first; `voxtral-small-transcribe-3-0` is larger and more accurate. They recognise 53 languages, Chinese among them, but not Cantonese: with Cantonese as the dictation language, the model detects the language itself. Your dictionary's entries go to it as context. A recording over 20 minutes is sent in parts, split at pauses. When the included usage is used up and the balance is at zero, Mistral refuses further requests, and a [fallback model](/recognition/cloud#when-a-model-s-quota-runs-out) takes over if you set one.
 
-For AI polish, the model list suggests `mistral-small-latest` (Mistral Small 4) and `mistral-medium-3-5`: Voltip asks both not to reason, so they answer quickly. Once the key is saved, the list shows the text models the key can use.
+For AI polish, the model list suggests `mistral-small-latest` (Mistral Small 4) first: Voltip asks it not to reason, so it answers quickly. `ministral-8b-latest` (Ministral 3 8B) does not reason either and costs less; `mistral-large-latest` (Mistral Large 4) always reasons a little, which makes polish slower. Once the key is saved, the list shows the text models the key can use.
 
 - Official documentation: [Speech to text](https://docs.mistral.ai/studio/audio/speech-to-text), [Context bias](https://docs.mistral.ai/studio/audio/speech-to-text/bias-context-and-vocabulary), [Reasoning](https://docs.mistral.ai/inference/conversations/reasoning), [Models](https://docs.mistral.ai/models).
 

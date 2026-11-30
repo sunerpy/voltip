@@ -4,14 +4,16 @@
 //! `context_bias` (one field per entry) and the WAV (docs.mistral.ai, file transcription, context
 //! bias and languages, read 2026-11-30).
 //! The audio and the context share the model's context window, and the API refuses a request over
-//! it rather than shorten it; the model card gives 32K tokens, which held 30 minutes of speech for
-//! Voxtral's first release, so a longer take goes in pieces of at most 30 minutes cut in its pauses.
+//! it rather than shorten it. Mistral's figures disagree (the limits page says 65,536 tokens, the
+//! model cards 32K); its own example bills 750 audio tokens for 34 s, about 22 a second, so 32K
+//! tokens hold about 24 minutes. A take over 20 minutes goes in pieces of at most 20 minutes, cut
+//! in its pauses, which leaves room for the glossary under either figure.
 
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
-use reqwest::Client;
 use reqwest::multipart::{Form, Part};
+use reqwest::{Client, StatusCode};
 use serde::Deserialize;
 use tokio::sync::mpsc;
 use url::Url;
@@ -23,8 +25,8 @@ use crate::error::AsrError;
 use crate::split::pieces;
 use crate::vendor::{RealtimeEvents, RealtimeInput, VendorAsr, endpoint};
 
-/// The longest piece one request carries.
-pub const MAX_PIECE_MS: u64 = 30 * 60_000;
+/// The longest piece one request carries: 20 minutes, about 26,400 audio tokens.
+pub const MAX_PIECE_MS: u64 = 20 * 60_000;
 
 /// The Mistral transcription client.
 pub(crate) struct MistralAsr {
@@ -76,7 +78,7 @@ impl MistralAsr {
         let retry = retry_after_ms(response.headers());
         let body = response.text().await.map_err(map_reqwest)?;
         if !status.is_success() {
-            return Err(http_error(status, retry, &body));
+            return Err(mistral_error(status, retry, &body));
         }
         let parsed: Answer = serde_json::from_str(&body).map_err(|e| AsrError::BadResponse(format!("{e}: {}", truncate_chars(&body, MAX_ERROR_BODY_CHARS))))?;
         Ok(parsed.text.trim().to_owned())
@@ -124,7 +126,7 @@ impl VendorAsr for MistralAsr {
             return Ok(());
         }
         let retry = retry_after_ms(response.headers());
-        Err(http_error(status, retry, &response.text().await.unwrap_or_default()))
+        Err(mistral_error(status, retry, &response.text().await.unwrap_or_default()))
     }
 
     fn streams(&self) -> bool {
@@ -146,6 +148,17 @@ impl VendorAsr for MistralAsr {
 /// (`yue`) has none and is not among its languages, so the model detects the language then.
 fn two_letter(language: Option<&str>) -> Option<&str> {
     language.map(str::trim).filter(|l| l.len() == 2 && l.bytes().all(|b| b.is_ascii_lowercase()))
+}
+
+/// A refusal of Mistral's API: 402 once the included usage is spent and the credits are at zero
+/// (docs.mistral.ai billing, read 2026-11-30) is a used-up quota, so a fallback model can take over
+/// (docs/dictation.md §3.5); the rest sorts by status.
+fn mistral_error(status: StatusCode, retry_after_ms: Option<u64>, body: &str) -> AsrError {
+    if status == StatusCode::PAYMENT_REQUIRED {
+        let (code, message) = crate::error::error_fields(body);
+        return AsrError::QuotaExhausted { code: if code.is_empty() { "402".into() } else { code }, message: voltip_reply::clean(&message), retry_at_ms: None };
+    }
+    http_error(status, retry_after_ms, body)
 }
 
 /// The glossary as `context_bias` entries: trimmed, no blanks. The glossary is already bounded
@@ -242,7 +255,7 @@ mod tests {
         }
     }
 
-    /// docs/dictation.md §3.18: a take over the piece length (30 minutes, [`MAX_PIECE_MS`]; 3 s
+    /// docs/dictation.md §3.18: a take over the piece length (20 minutes, [`MAX_PIECE_MS`]; 3 s
     /// here) goes in pieces, each a request with the glossary, and the texts are joined in order.
     #[tokio::test]
     async fn a_take_over_the_piece_length_goes_in_pieces() {
@@ -265,13 +278,17 @@ mod tests {
         }
     }
 
-    /// Refusals keep their kind: a wrong key, the rate limit, a request over the context window
-    /// (`invalid_request_prompt_too_long`, not retried), a server error (retried).
+    /// Refusals keep their kind: a wrong key, a used-up balance (402 once the included usage is
+    /// spent and the credits are at zero: a quota, so a fallback model can take over, §3.5), the
+    /// rate limit, a request over the context window (`invalid_request_prompt_too_long`, not
+    /// retried), a server error (retried).
     #[tokio::test]
     async fn refusals_keep_their_kind() {
         let too_long = json!({ "object": "error", "message": "Prompt contains 70000 tokens, too large for model with 65536 maximum context length", "type": "invalid_request_prompt_too_long", "param": null, "code": "3051" });
         let cases = [
             (401, json!({ "detail": "Unauthorized" }), "unauthorized"),
+            (402, json!({ "object": "error", "message": "Insufficient credits", "type": "payment_required", "code": "3505" }), "quota"),
+            (402, json!({ "message": "Payment required" }), "quota402"),
             (429, json!({ "message": "Requests rate limit exceeded" }), "rate"),
             (400, too_long, "server400"),
             (503, json!({ "message": "Service unavailable" }), "server503"),
@@ -282,6 +299,8 @@ mod tests {
             let err = client(&server).transcribe(&take(1), None, &[]).await.unwrap_err();
             let ok = match kind {
                 "unauthorized" => matches!(err, AsrError::Unauthorized { .. }),
+                "quota" => matches!(&err, AsrError::QuotaExhausted { code, .. } if code == "3505"),
+                "quota402" => matches!(&err, AsrError::QuotaExhausted { code, .. } if code == "402"),
                 "rate" => matches!(err, AsrError::RateLimited { .. }),
                 "server400" => matches!(err, AsrError::Server { status: 400, .. }) && !err.is_retryable(),
                 _ => matches!(err, AsrError::Server { status: 503, .. }) && err.is_retryable(),
@@ -306,5 +325,8 @@ mod tests {
         let server = MockServer::start().await;
         Mock::given(method("GET")).respond_with(ResponseTemplate::new(401).set_body_json(json!({ "detail": "Unauthorized" }))).mount(&server).await;
         assert!(matches!(client(&server).probe().await, Err(AsrError::Unauthorized { .. })));
+        let server = MockServer::start().await;
+        Mock::given(method("GET")).respond_with(ResponseTemplate::new(402).set_body_json(json!({ "message": "Payment required" }))).mount(&server).await;
+        assert!(matches!(client(&server).probe().await, Err(AsrError::QuotaExhausted { .. })), "the probe says the balance ran out too");
     }
 }

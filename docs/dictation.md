@@ -556,22 +556,22 @@ Kimi（`api.moonshot.cn` / `api.moonshot.ai`）和智谱 GLM（智谱开放平�
 
 | 服务 | 地址 | 推荐模型 |
 |---|---|---|
-| 润色 | `https://api.mistral.ai/v1`（原生 `/chat/completions`） | `mistral-small-latest`（Mistral Small 4）、`mistral-medium-3-5` |
+| 润色 | `https://api.mistral.ai/v1`（原生 `/chat/completions`） | `mistral-small-latest`（Mistral Small 4）、`ministral-8b-latest`（Ministral 3 8B）、`mistral-large-latest`（Mistral Large 4） |
 | 语音识别 | `https://api.mistral.ai/v1`（`/audio/transcriptions`） | `voxtral-mini-transcribe-latest`（Voxtral Mini Transcribe 3）、`voxtral-small-transcribe-3-0` |
 
 获取密钥打开 Studio 个人资料里的 API Keys（`https://console.mistral.ai/home?profile_dialog=api-keys`）；新账号默认是 Free mode，没有开通页。以上于 2026-11-30 按 docs.mistral.ai（reasoning、chat completion、file transcription、context bias、languages、limits、API keys、subscription）核对。
 
 **润色的接口**：原生 `/v1/chat/completions` 接受本客户端的请求体（`model`、`messages`、`temperature`、`max_tokens`、`reasoning_effort`）；`/openai/v1` 的 OpenAI 兼容接口还是公开预览，参数和错误可能变，不用它。
 
-**让模型直接回答**（`voltip_refine` 的 `chat_controls`，§3.10、§3.13）：Mistral Small 4（`mistral-small-2603`，也以 `mistral-small-latest`、`mistral-small-4-0-26-03` 提供）和 Mistral Medium 3.5（`mistral-medium-3-5`）收到 `reasoning_effort: "none"` 时不推理，回答是普通字符串；Mistral Large 4（`mistral-large-4-0`）总是推理，最低 `low`，所以发 `low` 并加 1 024 的余量；更早的模型不认这个参数，什么都不带。按模型名判断，经 OpenRouter（`mistralai/mistral-small-2603`）时用它的 `reasoning: {"effort": …}`。
+**让模型直接回答**（`voltip_refine` 的 `chat_controls`，§3.10、§3.13）：按 docs.mistral.ai 的模型目录（2026-11-30），Mistral Small 4（`mistral-small-2603`、`mistral-small-latest`、`mistral-small-4-0-26-03`）和 Mistral Medium 3.5（`mistral-medium-3-5`、`mistral-medium-latest`）收到 `reasoning_effort: "none"` 时不推理，回答是普通字符串；Mistral Large 4（`mistral-large-4`、`mistral-large-4-0`、`mistral-large-latest`，以及别名 `mistral-large`）总是推理，不带参数时按 `high`，最低 `low`，所以发 `low` 并加 1 024 的余量；Mistral 托管的 GLM 5.3（`zai-glm-5-3`、`zai-glm-5`、`zai-glm-latest`、`zai-glm-5-3-flash`）只接受 `low`、`high`、`max`，同样发 `low` 加余量；更早的模型（包括 Large 3 `mistral-large-2512`）不认这个参数，什么都不带。按模型名判断，经 OpenRouter（`mistralai/mistral-small-2603`）时用它的 `reasoning: {"effort": …}`。推荐模型都是正式提供的：Medium 3.5 自 2026-10-31 起已弃用（2027-04-30 停用），不再推荐。
 
 **分块的回答**：推理的 Mistral 模型把 `message.content` 回成分块的列表，推理在 `thinking` 块里，答案在 `text` 块里。润色只取 `text` 块按顺序拼接，推理从不进入结果（`voltip_refine` 的 `ChatContent`）。
 
-**语音识别**：`AsrProtocol::MistralTranscriptions`，`voltip_asr` 的 `MistralAsr`：`POST {base}/audio/transcriptions`，multipart 依次为 `model`、`language`（听写语言是两个字母的 ISO 639-1 代码时；其他值 Mistral 回 422，粤语 `yue` 不在它支持的 53 种语言里，这时不带，由模型识别语言）、每个词条一个 `context_bias`（词典已有上限，§16.3，不另外截断）、文件。音频和 `context_bias` 共用模型的上下文，超出时 Mistral 回 400 `invalid_request_prompt_too_long`，不会替你截短。模型卡写的是 32K 上下文，Voxtral 首个版本 32K 可容纳 30 分钟的转写，所以超过 30 分钟的录音按停顿切成不超过 30 分钟的几段（`split::pieces`），每段带词典，文字按顺序拼接。回答取 `text`。测试连接用 `GET /models`。401 为密钥被拒，429 为限流，5xx 可重试。词典走热词（`GlossaryRoute::Hotwords`）。只做整段识别；`voxtral-mini-transcribe-realtime-…` 走 WebSocket，以后再做，识别的模型列表不列出它。
+**语音识别**：`AsrProtocol::MistralTranscriptions`，`voltip_asr` 的 `MistralAsr`：`POST {base}/audio/transcriptions`，multipart 依次为 `model`、`language`（听写语言是两个字母的 ISO 639-1 代码时；其他值 Mistral 回 422，粤语 `yue` 不在它支持的 53 种语言里，这时不带，由模型识别语言）、每个词条一个 `context_bias`（词典已有上限，§16.3，不另外截断）、文件。音频和 `context_bias` 共用模型的上下文，超出时 Mistral 回 400 `invalid_request_prompt_too_long`，不会替你截短。Mistral 的数字不一致：限制页写 65,536 tokens，模型卡写 32K；它自己的示例里 34 秒音频计 750 个音频 token，约每秒 22 个，32K 约合 24 分钟。所以超过 20 分钟的录音按停顿切成不超过 20 分钟的几段（`split::pieces`），每段带词典，文字按顺序拼接；20 分钟约 26,400 个音频 token，两种数字下都给词典留了余量。回答取 `text`。测试连接用 `GET /models`。401 为密钥被拒；402 是包含的用量用完且余额为零（docs.mistral.ai 的 Billing 页），按额度用完处理，候补模型可以接替（§3.5）；429 为限流，5xx 可重试。词典走热词（`GlossaryRoute::Hotwords`）。只做整段识别；`voxtral-mini-transcribe-realtime-…` 走 WebSocket，以后再做，识别的模型列表不列出它。Voxtral Transcribe 3 在 Mistral 那里还是公开预览。润色的模型列表另外去掉 `voxtral-mini-latest`、`voxtral-mini-2602`：它们是只做转写的 Voxtral Mini Transcribe 2，ID 里没有 transcribe；能对话的是 `voxtral-small-…`。
 
 **未在真实账户上验证**：没有 Mistral 的密钥。请求参数、地址和错误体按 docs.mistral.ai，用模拟服务测试。
 
-**测试**：`voltip-asr` 的 `mistral::tests`（字段与 `context_bias`、两个字母以外的语言不带、长录音分段、错误的种类、测试连接）；`voltip-refine` 的 `mistral_models_are_asked_not_to_reason_or_to_reason_little`、`an_answer_in_chunks_is_its_text_chunks`；`voltip-core` 的 `each_service_offers_the_listed_models_it_can_use`、`vendor_keys_are_shared_and_custom_keys_are_per_service`、`the_provider_picks_a_vendor_protocol_whatever_the_address`、`each_vendor_takes_the_glossary_its_way`；`packages/shared` 的 `provider-marks.test.ts`；IPC 契约夹具。
+**测试**：`voltip-asr` 的 `mistral::tests`（字段与 `context_bias`、两个字母以外的语言不带、长录音分段、错误的种类与 402、测试连接）；`voltip-refine` 的 `mistral_models_are_asked_not_to_reason_or_to_reason_little`、`an_answer_in_chunks_is_its_text_chunks`；`voltip-core` 的 `each_service_offers_the_listed_models_it_can_use`、`vendor_keys_are_shared_and_custom_keys_are_per_service`、`the_provider_picks_a_vendor_protocol_whatever_the_address`、`each_vendor_takes_the_glossary_its_way`；`packages/shared` 的 `provider-marks.test.ts`；IPC 契约夹具。
 
 ## 4. 历史记录（`voltip_core::history`）
 

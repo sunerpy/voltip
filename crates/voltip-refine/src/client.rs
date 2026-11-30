@@ -229,20 +229,26 @@ fn reasoner(name: &str) -> Reasoner {
     if name.starts_with("grok-") {
         return grok_reasoner(name);
     }
-    if name.starts_with("mistral-") {
+    if name.starts_with("mistral-") || name.starts_with("zai-glm-") {
         return mistral_reasoner(name);
     }
     Reasoner::No
 }
 
-/// Mistral's models (docs.mistral.ai reasoning, read 2026-11-30): Mistral Small 4 (`mistral-small-2603`,
-/// also served as `mistral-small-latest` and `mistral-small-4-0-26-03`) and Mistral Medium 3.5 stop
-/// reasoning with `none`; Mistral Large 4 always reasons and goes no lower than `low`; the older
-/// models take no effort.
+/// The models Mistral serves (docs.mistral.ai models and reasoning, read 2026-11-30): Mistral Small 4
+/// (`mistral-small-2603`, also `mistral-small-latest` and `mistral-small-4-0-26-03`) and Mistral
+/// Medium 3.5 (`mistral-medium-3-5`, `mistral-medium-latest`) stop reasoning with `none`; Mistral
+/// Large 4 (`mistral-large-4`, `-4-0`, `-latest` and the alias `mistral-large`) always reasons, at
+/// `high` unless told less, and goes no lower than `low`, as does GLM 5.3 there (`zai-glm-5-3`,
+/// `zai-glm-5`, `zai-glm-latest`, `zai-glm-5-3-flash`). Older models, Large 3 (`mistral-large-2512`)
+/// among them, take no effort.
 fn mistral_reasoner(name: &str) -> Reasoner {
-    if ["mistral-small-2603", "mistral-small-4", "mistral-small-latest", "mistral-medium-3-5"].iter().any(|p| name.starts_with(p)) {
+    const OFF: [&str; 5] = ["mistral-small-2603", "mistral-small-4", "mistral-small-latest", "mistral-medium-3-5", "mistral-medium-latest"];
+    const LARGE_4: [&str; 2] = ["mistral-large-latest", "mistral-large"];
+    const GLM_5_3: [&str; 2] = ["zai-glm-5", "zai-glm-latest"];
+    if OFF.iter().any(|p| name.starts_with(p)) {
         Reasoner::Off
-    } else if name.starts_with("mistral-large-4") {
+    } else if name.starts_with("mistral-large-4") || LARGE_4.contains(&name) || name.starts_with("zai-glm-5-3") || GLM_5_3.contains(&name) {
         Reasoner::Effort(LONG_REASONING_TOKENS)
     } else {
         Reasoner::No
@@ -1803,22 +1809,35 @@ mod tests {
     }
 
     /// docs/dictation.md §3.18: Mistral Small 4 (`mistral-small-2603`, also `mistral-small-latest`
-    /// and `mistral-small-4-0-26-03`) and Mistral Medium 3.5 stop reasoning with
-    /// `reasoning_effort: none`; Mistral Large 4 always reasons and goes no lower than `low`; the
-    /// older models take no effort, so they are sent none (docs.mistral.ai reasoning, read
-    /// 2026-11-30).
+    /// and `mistral-small-4-0-26-03`) and Mistral Medium 3.5 (`mistral-medium-3-5`,
+    /// `mistral-medium-latest`) stop reasoning with `reasoning_effort: none`; Mistral Large 4
+    /// (`mistral-large-4`, `mistral-large-4-0`, `mistral-large-latest`, `mistral-large`) always
+    /// reasons, at `high` when told nothing, and goes no lower than `low`; so does GLM 5.3 as Mistral
+    /// serves it (`zai-glm-5-3`, `zai-glm-5`, `zai-glm-latest`, `zai-glm-5-3-flash`: `low`, `high`
+    /// and `max` only). The older models take no effort, so they are sent none, Large 3
+    /// (`mistral-large-2512`) among them (docs.mistral.ai models and reasoning, read 2026-11-30).
     #[test]
     fn mistral_models_are_asked_not_to_reason_or_to_reason_little() {
         let mistral = "https://api.mistral.ai/v1";
         let openrouter = "https://openrouter.ai/api/v1";
         let plain = ChatControls { temperature: true, ..ChatControls::default() };
         let off = ChatControls { reasoning_effort: Some("none"), ..plain };
+        let low = ChatControls { reasoning_effort: Some("low"), room: Some(1024), ..plain };
         let table = [
             ("mistral-small-latest", off),
             ("mistral-small-2603", off),
             ("mistral-small-4-0-26-03", off),
             ("mistral-medium-3-5", off),
-            ("mistral-large-4-0", ChatControls { reasoning_effort: Some("low"), room: Some(1024), ..plain }),
+            ("mistral-medium-latest", off),
+            ("mistral-large-4-0", low),
+            ("mistral-large-4", low),
+            ("mistral-large-latest", low),
+            ("mistral-large", low),
+            ("zai-glm-5-3", low),
+            ("zai-glm-5", low),
+            ("zai-glm-latest", low),
+            ("zai-glm-5-3-flash", low),
+            ("mistral-large-2512", plain),
             ("mistral-small-2506", plain),
             ("mistral-medium-2508", plain),
             ("ministral-8b-latest", plain),

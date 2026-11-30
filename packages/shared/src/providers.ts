@@ -126,7 +126,7 @@ const SPECS: Readonly<Record<ProviderId, Omit<ProviderSpec, "id">>> = {
     },
     llm: {
       baseUrl: "https://api.mistral.ai/v1",
-      models: ["mistral-small-latest", "mistral-medium-3-5"],
+      models: ["mistral-small-latest", "ministral-8b-latest", "mistral-large-latest"],
     },
     key: "required",
     onDevice: false,

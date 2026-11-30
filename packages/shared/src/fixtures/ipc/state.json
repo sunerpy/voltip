@@ -868,7 +868,7 @@
         },
         "llm": {
           "model": "mistral-small-latest",
-          "presets": ["mistral-small-latest", "mistral-medium-3-5"],
+          "presets": ["mistral-small-latest", "ministral-8b-latest", "mistral-large-latest"],
           "base_url": "https://api.mistral.ai/v1",
           "default_base_url": "https://api.mistral.ai/v1",
           "key": {
