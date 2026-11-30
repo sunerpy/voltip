@@ -65,7 +65,7 @@ Esc 只在听写录音或处理期间有效。在纯 Wayland 会话中，请改�
 
 ### 较旧的电脑上无法加载 Qwen3-ASR
 
-Qwen3-ASR 需要支持 AVX2 的处理器。请改用 SenseVoice Small、Paraformer 或云端服务。
+Qwen3-ASR 需要支持 AVX2 的处理器。请改用 SenseVoice Small、Paraformer 或云端服务。在这类处理器上，0.3.1 及更早版本启动约 2 秒后会退出，之后的版本可以正常启动。
 
 ## 安装与更新
 

@@ -25,9 +25,10 @@ pub const MODEL_RATE_HZ: u32 = 16_000;
 
 /// The x86_64 extensions ggml's CPU kernels are compiled for (`TRANSCRIBE_CMAKE_ARGS` in
 /// `.cargo/config.toml`: the Haswell baseline) that this CPU does not have. Every package is built
-/// with them, so a CPU that lacks one would die with an illegal instruction inside the first
-/// kernel; the loader checks up front and refuses with a reason instead. Always empty off x86_64,
-/// where ggml keeps the compiler's baseline.
+/// with them, so a CPU that lacks one would die with an illegal instruction as soon as ggml
+/// initialises its CPU backend. Both ways into ggml check up front: the loader refuses with a
+/// reason, the GPU list stays empty. Always empty off x86_64, where ggml keeps the compiler's
+/// baseline.
 pub fn missing_cpu_features() -> Vec<&'static str> {
     #[cfg(target_arch = "x86_64")]
     {
@@ -54,9 +55,22 @@ pub fn cpu_refusal(entry: &ModelEntry, missing: &[&str]) -> Option<String> {
     })
 }
 
-/// The GPUs transcribe.cpp registered in this build (none without a GPU backend).
+/// The GPUs transcribe.cpp registered in this build (none without a GPU backend), and none on a
+/// CPU below the build baseline: ggml cannot run there at all, and even its device list would kill
+/// the process (issue #261).
 fn gpu_devices() -> Vec<transcribe_cpp::Device> {
-    transcribe_cpp::devices().into_iter().filter(|d| matches!(d.device_type, DeviceType::Gpu | DeviceType::Igpu)).collect()
+    gpu_devices_on(&missing_cpu_features(), transcribe_cpp::devices)
+}
+
+/// [`gpu_devices`] on a CPU missing `missing`, with ggml's device list behind `list`. Listing the
+/// devices registers ggml's CPU backend, whose init (`ggml_cpu_init`) already runs the baseline's
+/// instructions, so a CPU without them never gets that far, as with the loader.
+fn gpu_devices_on(missing: &[&str], list: impl FnOnce() -> Vec<transcribe_cpp::Device>) -> Vec<transcribe_cpp::Device> {
+    if !missing.is_empty() {
+        tracing::warn!(?missing, "this CPU cannot run the local GGUF models; no GPU listed for them");
+        return Vec::new();
+    }
+    list().into_iter().filter(|d| matches!(d.device_type, DeviceType::Gpu | DeviceType::Igpu)).collect()
 }
 
 /// [`crate::compute::hardware`]'s GPU list.
@@ -236,6 +250,27 @@ mod tests {
         assert!(reason.contains("AVX2 / FMA") && reason.contains(entry.name) && reason.contains("轻量"), "{reason}");
         #[cfg(target_arch = "x86_64")]
         assert!(missing_cpu_features().is_empty(), "the test host is below the baseline the packages need: {:?}", missing_cpu_features());
+    }
+
+    /// Regression (issue #261): 0.3.1 (and 0.1.6) died about 2 s after every start on an Intel
+    /// i5-3470 (Ivy Bridge: AVX, no AVX2 / FMA) with 0xC000001D at voltip-desktop.exe+0x23a6e55,
+    /// `vfmadd213ss xmm1, xmm6, xmm7`. Reproduced 2026-11-20 on the 0.3.1 packages: Intel SDE
+    /// `-ivb` stops `voltip-desktop.exe --list-compute` at that address, and voltip-server
+    /// `--list-compute` under `qemu-x86_64 -cpu IvyBridge` dies of SIGILL in `ggml_cpu_init` ←
+    /// `ggml_backend_cpu_reg` ← `ggml_backend_dev_count` ← `transcribe_cpp::devices` ← this list.
+    /// The desktop asks for it at every start (the hardware probe); registering ggml's CPU backend
+    /// runs code built for the Haswell baseline, and only the loader checked the CPU. Here `list`
+    /// stands in for ggml: below the baseline it must never be asked.
+    #[test]
+    fn regression_a_cpu_below_the_build_baseline_never_reaches_ggml_for_the_gpu_list() {
+        let ggml = || -> Vec<transcribe_cpp::Device> { panic!("ggml listed its devices on a CPU without AVX2 / FMA: illegal instruction") };
+        assert!(gpu_devices_on(&["AVX2", "FMA", "BMI2"], ggml).is_empty());
+        let mut asked = false;
+        let none = gpu_devices_on(&[], || {
+            asked = true;
+            Vec::new()
+        });
+        assert!(none.is_empty() && asked, "a CPU with the baseline lists ggml's devices");
     }
 
     /// docs/dictation.md §29: transcribe.cpp's typed errors become the transcriber's kinds.
