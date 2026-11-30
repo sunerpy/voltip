@@ -10,15 +10,17 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use tokio::sync::mpsc;
-use voltip_core::dictation::fakes::{FakeAudio, FakeFocusReader, FakeInjector, FakeProbe, FakeTranscriber, FollowFeed};
+use voltip_core::dictation::fakes::{FakeAudio, FakeFocusReader, FakeHome, FakeInjector, FakeProbe, FakeTranscriber, FollowFeed};
 use voltip_core::dictation::{DictationPorts, ForegroundProbe, Transcriber, UnconfirmedWhy};
 use voltip_core::history::CorrectionVia;
+use voltip_core::home::HomeAssistant;
 use voltip_core::vocabulary::follow::FollowTimes;
 use voltip_core::vocabulary::{MAX_SUGGESTIONS, suggestions};
 use voltip_core::{
-    AppCore, CoreCommand, CoreConfig, CoreEvent, CoreHandle, DictationPhase, EdgeSource, HistoryEntry, HistoryReader, ResolvedEngines, Settings, SettingsStore,
+    AppCore, CoreCommand, CoreConfig, CoreEvent, CoreHandle, DictationPhase, EdgeSource, HOME_TOKEN_ENTRY, HistoryEntry, HistoryReader, HomeSettings,
+    ResolvedEngines, Settings, SettingsStore, TakeKind, now_ms,
 };
-use voltip_identity::MemorySecretStore;
+use voltip_identity::{MemorySecretStore, SecretStore};
 
 const STEP: Duration = Duration::from_secs(10);
 /// What the fake recogniser hears; inserted as it is (no AI clean-up configured).
@@ -63,6 +65,18 @@ struct Node {
 /// switched on and `tune` applied to the saved settings; its injector pastes and reads through the
 /// follow's reader.
 fn start(tune: impl FnOnce(&mut Settings), transcriber: FakeTranscriber, injector: FakeInjector, after_paste: &str) -> Node {
+    start_with(tune, transcriber, injector, after_paste, Arc::new(MemorySecretStore::new()), None)
+}
+
+/// [`start`] with `secrets` as the keychain and `home` as the shell's Home Assistant client.
+fn start_with(
+    tune: impl FnOnce(&mut Settings),
+    transcriber: FakeTranscriber,
+    injector: FakeInjector,
+    after_paste: &str,
+    secrets: Arc<MemorySecretStore>,
+    home: Option<Arc<FakeHome>>,
+) -> Node {
     let dir = tempfile::tempdir().unwrap();
     let mut settings = Settings { relay_enabled: false, engines: voltip_core::dictation::fakes::fake_engines(), ..Settings::default() };
     settings.engines.follow_edits = true;
@@ -88,7 +102,8 @@ fn start(tune: impl FnOnce(&mut Settings), transcriber: FakeTranscriber, injecto
     let mut cfg = CoreConfig::new(dir.path().to_path_buf());
     cfg.default_device_name = "Follow Test".into();
     cfg.follow_times = TIMES;
-    let (handle, events) = AppCore::start_with(cfg, Arc::new(MemorySecretStore::new()), ports).unwrap();
+    cfg.home = home.map(|home| home as Arc<dyn HomeAssistant>);
+    let (handle, events) = AppCore::start_with(cfg, secrets, ports).unwrap();
     Node { handle, events, reader, feed, transcriber, recent: Vec::new(), corrections: vec![None], notices: 0, _dir: dir }
 }
 
@@ -250,6 +265,37 @@ async fn a_new_take_ends_the_follow_before_its_paste_is_checked() {
     node.followed_take().await;
     assert_eq!(node.recent.len(), 2);
     assert_eq!(node.reader.calls().order, ["watch", "keep", "release", "watch", "keep"]);
+}
+
+/// Regression (2026-11-30, the review of merging main's 自动跟踪 into the home take, 19172a5d): with
+/// Home Assistant set up, a home take ended the last dictation's follow as soon as it listened (the
+/// core ended it on every phase of a new take), although a home take types nothing into the field
+/// (docs/dictation.md §36.2): a change the user made after the command never reached the learning
+/// suggestions, and without Home Assistant the same key left the follow running. A home take keeps
+/// the follow; a dictation still ends it (`a_new_take_ends_the_follow_before_its_paste_is_checked`).
+#[tokio::test]
+async fn regression_a_home_take_does_not_end_the_follow() {
+    let secrets = Arc::new(MemorySecretStore::new());
+    secrets.set(HOME_TOKEN_ENTRY, b"eyJ.test-token").unwrap();
+    let home = Arc::new(FakeHome::action_done("好"));
+    let set_up = |s: &mut Settings| s.home = HomeSettings { url: Some("http://192.168.1.20:8123".into()), pipeline: None };
+    let mut node = start_with(set_up, FakeTranscriber::ok(HEARD), FakeInjector::paste(), &pasted(), secrets, Some(home.clone()));
+    node.ready().await;
+    node.feed.field(&pasted(), "", "");
+    let entry = node.followed_take().await;
+    // `voltip --home-toggle` twice: a home take from listening to Home Assistant's answer.
+    let toggle = || CoreCommand::HotkeyEdge { pressed: true, at_ms: now_ms(), source: EdgeSource::Cli, purpose: TakeKind::Home, chorded: false };
+    node.handle.send(toggle()).await.unwrap();
+    node.wait(|e| matches!(e, CoreEvent::Dictation(s) if s.kind == TakeKind::Home && matches!(s.phase, DictationPhase::Listening { .. })).then_some(())).await;
+    tokio::time::sleep(Duration::from_millis(60)).await;
+    node.handle.send(toggle()).await.unwrap();
+    node.wait(|e| matches!(e, CoreEvent::Dictation(s) if s.kind == TakeKind::Home && matches!(s.phase, DictationPhase::Answered { .. })).then_some(())).await;
+    assert_eq!(home.requests().len(), 1, "Home Assistant got the command");
+    assert_eq!(node.reader.calls().released, 0, "the field is still followed");
+    node.feed.field(&format!("{BEFORE}{FIXED}"), "", "");
+    node.until("the change is stored", |n| n.corrected().is_some()).await;
+    assert_eq!(node.corrected(), Some((FIXED.to_owned(), CorrectionVia::Follow)));
+    assert_eq!(node.recent[0].id, entry.id, "on the dictation's own entry");
 }
 
 /// A text pasted from the history (or a result card) goes into the field without a take: the

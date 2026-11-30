@@ -3106,8 +3106,9 @@ impl Runtime {
                     self.emit(CoreEvent::Dictation(status));
                     // docs/dictation.md §35: after the phase, so the pill sees it idle first.
                     self.follow_learn_notice(&phase);
-                    // docs/dictation.md §35.10: a new take is under way; the last one's follow ends.
-                    if !matches!(phase, DictationPhase::Idle) && !phase.is_terminal() {
+                    // docs/dictation.md §35.10: a new take is under way; the last one's follow ends. A
+                    // home take types nothing into the field (§36.2): the follow goes on.
+                    if kind != TakeKind::Home && !matches!(phase, DictationPhase::Idle) && !phase.is_terminal() {
                         self.end_edit_follow("a new take");
                     }
                     // A phone's text waits for the take to end (docs/dictation.md §20.6).
