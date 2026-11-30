@@ -891,7 +891,8 @@ export function resolveEngineStatus(input: EngineResolveInput): EngineStatus {
           ? "whole_take"
           : settings.output_mode;
   // `status_with`: the mode the configured one runs as, and that mode's sources; `live_ready` says
-  // whether the streaming modes would take effect, so it reads the plan of a streaming take.
+  // whether something would recognise a streaming take as it is spoken (the streaming modes take
+  // effect then, but on a whole-take model, §10.10), so it reads the plan of a streaming take.
   const effective = modeWith(
     livePlan(sources, streamNow, selectedNow, isStreamingOutputMode(settings.output_mode)).text,
   );

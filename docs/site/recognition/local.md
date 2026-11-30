@@ -40,7 +40,7 @@ The **Medical dictation (English)** model is Google's MedASR, made for doctors d
 - **Whole recordings only**: while MedASR is the speech model, every dictation runs as **All at once**, also when a scene asks for another output mode. Your output mode setting stays as it is.
 - **Only for your own dictation**: the terms count serving the model to others as distributing it. So the [local service](/recognition/service) and `voltip-server` do not offer MedASR to other programs, and Voltip never picks it as a fallback model or when a quota runs out.
 - **Speak close to the microphone at an even volume.** In our tests MedASR missed very quiet speech, and when the volume changed during a recording it could miss its beginning.
-- A recording longer than 2 minutes is recognised in parts while you record. A heading that falls where two parts meet does not start a new line.
+- **Long recordings and files are recognised in parts**, cut where you pause: a recording longer than 2 minutes while you record, and an [imported file](/dictation/history#import-audio-or-video) or a file recognised [from the command line](/reference/cli#without-a-window) in parts of 3 to 15 seconds. Where two parts meet, a heading does not start a new line and a new paragraph leaves no blank line. People usually pause before a heading, so in an imported file a heading often stays on the line before.
 
 ## Downloading
 

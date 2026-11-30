@@ -502,9 +502,14 @@ impl Service {
         not_ready(&self.state().engines).map_or(Ok(()), Err)
     }
 
-    /// Start loading what recognition needs (a local model) in the background.
+    /// Start loading what recognition needs (a local model) in the background; nothing while the
+    /// service cannot recognise ([`not_ready`]), so a model it refuses (§10.10) is never loaded.
     pub fn warm(&self) {
         let state = self.state();
+        if let Some(why) = not_ready(&state.engines) {
+            tracing::debug!(%why, "the speech service warms nothing");
+            return;
+        }
         let language = self.defaults.read().language.clone().or_else(|| state.settings.engines.language.clone());
         state.transcriber.warm(language.as_deref());
     }

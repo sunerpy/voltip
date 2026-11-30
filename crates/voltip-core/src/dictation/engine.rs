@@ -1157,6 +1157,8 @@ enum SceneFallback {
     BuiltInStandIn,
     /// This shell has no streaming recogniser.
     NoStreaming,
+    /// The local model in use takes whole recordings only (MedASR, docs/dictation.md §10.10).
+    WholeTakeModel,
 }
 
 /// The history's note for [`SceneFallback`], naming the mode the scene asks for.
@@ -1167,6 +1169,7 @@ fn scene_mode_fallback(requested: OutputMode, why: SceneFallback) -> String {
         SceneFallback::StandIn => "当前使用的候补模型只能整段识别",
         SceneFallback::BuiltInStandIn => "当前由候补模型代替内置服务",
         SceneFallback::NoStreaming => "此设备不支持实时识别",
+        SceneFallback::WholeTakeModel => "当前的本地模型只能整段识别",
     };
     format!("场景要求{mode}，但{reason}，本次按整段输出处理")
 }
@@ -1575,7 +1578,8 @@ impl DictationEngine {
     }
 
     /// Whether a streaming take would be recognised while it is spoken — the streaming output
-    /// modes take effect (`EngineStatus.live_ready`): the built-in service, a realtime model whose
+    /// modes take effect then (`EngineStatus.live_ready`), unless the local model takes whole
+    /// recordings only (§10.10, `resolve_output_mode`): the built-in service, a realtime model whose
     /// client streams, or the library's model with a streaming port plugged in (docs/dictation.md
     /// §11.10) — shown on the pill or not.
     pub fn live_enabled(&self) -> bool {
@@ -2225,7 +2229,9 @@ impl DictationEngine {
             self.take.requested = requested;
             self.take.mode = mode;
             // The globals' fallback is visible on the settings page; a scene's is not: say it in `live_error`.
-            let why = if !self.live.any() {
+            let why = if self.whole_take_model {
+                SceneFallback::WholeTakeModel
+            } else if !self.live.any() {
                 SceneFallback::NotReady
             } else if self.live.stream {
                 SceneFallback::StandIn
@@ -9806,6 +9812,38 @@ mod tests {
             matches!(phase(&fx), DictationPhase::Done { live_error: Some(e), .. } if e == &scene_mode_fallback(OutputMode::StreamingFinal, SceneFallback::NoStreaming)),
             "{fx:?}"
         );
+    }
+
+    /// Regression (the branch review of 2026-11-30): on MedASR, which takes whole recordings only
+    /// (§10.10), a scene asking for 边说边输入 ran as a whole take, as it must, but the history said
+    /// 「此设备不支持实时识别」: the live preview model was ready, so the reason fell through to
+    /// the shell's. It now names the model.
+    #[tokio::test(start_paused = true)]
+    async fn regression_a_streaming_scene_on_a_whole_take_only_model_says_the_model_is_why() {
+        let library = FakeModels::new(1).with_installed(FAKE_STREAMING_MODEL_ID).with_medasr().with_installed(FAKE_MEDICAL_MODEL_ID).scan();
+        let settings = EngineSettings {
+            asr_provider: ProviderId::Local,
+            local_model: Some(FAKE_MEDICAL_MODEL_ID.into()),
+            local_preview: true,
+            refine_enabled: false,
+            ..EngineSettings::default()
+        };
+        let engines = ResolvedEngines::resolve_with_models(&settings, &UserSecrets::default(), &TEST_BUILT_IN, &library);
+        let probe = Arc::new(FakeProbe::app("slack", "Slack", None));
+        let mut r = rig_probed(probe, FakeTranscriber::ok(FAKE_TRANSCRIPT), None, Some(Arc::new(FakeStreaming::script())), &engines);
+        r.engine.set_scenes(Arc::new(vec![scene_with(
+            "实时",
+            &["slack"],
+            &[],
+            crate::scenes::SceneOverrides { output_mode: Some(OutputMode::LiveInject), ..Default::default() },
+        )]));
+        r.start_probed().await;
+        assert_eq!(r.engine.current_mode(), OutputMode::WholeTake);
+        r.engine.stop().unwrap();
+        let fx = r.run_to_terminal().await;
+        let note = "场景要求「边说边输入」，但当前的本地模型只能整段识别，本次按整段输出处理";
+        assert!(matches!(phase(&fx), DictationPhase::Done { mode: OutputMode::WholeTake, live_error: Some(e), .. } if e == note), "{fx:?}");
+        assert_eq!(record(&fx).unwrap().live_error.as_deref(), Some(note));
     }
 
     /// §18.5: the switches decide what of the context reaches the refiner (the title only when

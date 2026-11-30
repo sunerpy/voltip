@@ -2693,7 +2693,7 @@ impl Runtime {
         let Some(terms) = entry.terms else { return Err(CoreError::Invalid(format!("models: {id} 没有使用条款"))) };
         crate::model_terms::accept(&self.config.data_dir, terms.kind, now_ms() / 1000).map_err(|e| {
             tracing::warn!(model = id, terms = terms.kind.key(), error = %e, "the agreement to a model's terms could not be saved");
-            CoreError::Invalid(format!("models: 没能保存同意记录：{e}"))
+            CoreError::Invalid(format!("models: 无法保存同意记录：{e}"))
         })?;
         tracing::info!(model = id, terms = terms.kind.key(), "a model's terms agreed to");
         self.rescan_models();

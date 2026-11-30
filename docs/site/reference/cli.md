@@ -45,7 +45,7 @@ These options print their result and exit. They open no window, tray icon, short
 | `--gpu <name>` | Which graphics card, as listed by `--list-compute` |
 | `--threads <n>` | How many processor threads to use |
 
-It reads the same formats as [Import audio or video](/dictation/history#import-audio-or-video): WAV, MP3, AAC, M4A, FLAC, Ogg (Vorbis, Opus), MP4, MOV, MKV and WebM; of a video file, its sound. A WAV file is recognised whole and should be 16 kHz mono; other sample rates are converted. Files in the other formats, and a WAV file with `--srt`, are recognised in segments of 3 to 15 seconds cut at pauses, and the text is joined in order; in the subtitles each segment keeps its time in the file, a long one split over several lines. The model identifiers are `qwen3-asr-0.6b`, `qwen3-asr-1.7b`, `sense-voice-small` and `paraformer-zh`.
+It reads the same formats as [Import audio or video](/dictation/history#import-audio-or-video): WAV, MP3, AAC, M4A, FLAC, Ogg (Vorbis, Opus), MP4, MOV, MKV and WebM; of a video file, its sound. A WAV file is recognised whole and should be 16 kHz mono; other sample rates are converted. Files in the other formats, and a WAV file with `--srt`, are recognised in segments of 3 to 15 seconds cut at pauses, and the text is joined in order; in the subtitles each segment keeps its time in the file, a long one split over several lines. The model identifiers are `qwen3-asr-0.6b`, `qwen3-asr-1.7b`, `sense-voice-small`, `paraformer-zh` and `medasr` ([Medical dictation](/recognition/local#medical-dictation), English only).
 
 ## Exit codes
 
@@ -81,7 +81,7 @@ On Windows the program is built as a desktop app, so PowerShell does not show it
 | `--language <code>` | The recognition language of every request (`zh`, `en`, …; `auto` leaves it to the model) |
 | `--script simplified\|traditional\|as_is` | The Chinese script |
 | `--asr <provider>`, `--llm <provider>` | Another recognition or AI polish provider, for example `builtin`, `local` or `aliyun` |
-| `--local-model <id>`, `--device`, `--gpu`, `--threads` | Recognition with a local model, as with `--transcribe-file` |
+| `--local-model <id>`, `--device`, `--gpu`, `--threads` | Recognition with a local model, as with `--transcribe-file`, except `medasr`: its terms do not allow serving it to other programs |
 | `--max-minutes <1–120>` | The longest audio of one request. Default: 120 |
 | `--concurrency <1–8>` | Requests processed at a time. Default: 2 |
 | `--no-preload` | Does not load the local model at start; the first request waits for it |

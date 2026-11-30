@@ -905,9 +905,14 @@ export const MOCK_PHONE_CLIPBOARD = "https://example.test/voltip";
 export const PHONE_TEXT_UNAVAILABLE = "phone_text: 电脑接收手机发来的文字，不向其他设备发送";
 /** Why a scene's streaming output mode could not be honoured (the core's `SceneFallback`,
  *  docs/dictation.md §18.4): nothing recognises the take while it is spoken, a fallback model
- *  taking whole recordings stands in for the realtime model (§3.5), or the shell has no streaming
- *  recogniser. */
-export type MockSceneFallback = "not_ready" | "stand_in" | "builtin_stand_in" | "no_streaming";
+ *  taking whole recordings stands in for the realtime model (§3.5), the shell has no streaming
+ *  recogniser, or the local model in use takes whole recordings only (MedASR, §10.10). */
+export type MockSceneFallback =
+  | "not_ready"
+  | "stand_in"
+  | "builtin_stand_in"
+  | "no_streaming"
+  | "whole_take_model";
 
 /** `live_error` of a take whose scene asked for a streaming mode it could not run in (the core's
  *  `scene_mode_fallback`, §18.4): the mode the scene asks for, and why. */
@@ -920,7 +925,9 @@ export function mockSceneModeFallback(requested: OutputMode, why: MockSceneFallb
         ? "当前使用的候补模型只能整段识别"
         : why === "builtin_stand_in"
           ? "当前由候补模型代替内置服务"
-          : "此设备不支持实时识别";
+          : why === "whole_take_model"
+            ? "当前的本地模型只能整段识别"
+            : "此设备不支持实时识别";
   return `场景要求${mode}，但${reason}，本次按整段输出处理`;
 }
 
@@ -6117,11 +6124,13 @@ export class MockBackend implements Backend {
       if (!serviceable)
         this.takeModeError = mockSceneModeFallback(
           mode,
-          this.state.engines.live_source === undefined
-            ? "not_ready"
-            : this.state.engines.asr_provider === "builtin"
-              ? "builtin_stand_in"
-              : "stand_in",
+          wholeTakeModelInUse(this.state.engines, this.state.models)
+            ? "whole_take_model"
+            : this.state.engines.live_source === undefined
+              ? "not_ready"
+              : this.state.engines.asr_provider === "builtin"
+                ? "builtin_stand_in"
+                : "stand_in",
         );
     }
     // §11.10: whose sentences a streaming take's text is. The status resolved the configured output

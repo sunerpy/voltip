@@ -409,6 +409,31 @@ async fn a_local_model_under_terms_is_not_served() {
     assert_eq!(r.transcriber.calls(), 0);
 }
 
+/// Regression (the branch review of 2026-11-30): `voltip-server` warms the model it serves at the
+/// start unless `--no-preload` says otherwise, and the warm-up did not ask whether the service may
+/// serve it: with MedASR, which it refuses (§10.10), the model's 128 MB sat in memory (or on the
+/// GPU) for the service's whole run and answered nothing. Now a model the service refuses is not
+/// loaded; one it serves is, with the language hint.
+#[test]
+fn regression_the_service_warms_only_a_model_it_serves() {
+    use crate::dictation::fakes::{FAKE_MEDICAL_MODEL_ID, FakeModels};
+    use crate::models::ModelManager as _;
+    let library = FakeModels::new(1).with_medasr().with_installed(FAKE_MEDICAL_MODEL_ID).scan();
+    let mut lists = Lists::new();
+    lists.settings.engines.asr_provider = crate::providers::ProviderId::Local;
+    lists.settings.engines.local_model = Some(FAKE_MEDICAL_MODEL_ID.into());
+    let engines = ResolvedEngines::resolve_with_models(&lists.settings.engines, &UserSecrets::default(), &BUILT_IN, &library);
+    let refused = rig_resolved(lists, engines, FakeTranscriber::ok("Patient is stable."), None, Defaults::default());
+    assert!(refused.service.ready().is_err());
+    refused.service.warm();
+    assert_eq!(refused.transcriber.warms(), Vec::<Option<String>>::new(), "a model the service refuses is not loaded");
+
+    let served = rig_with(Lists::new(), FakeTranscriber::ok("你好。"), None, Defaults { language: Some("zh".into()), ..Defaults::default() });
+    assert!(served.service.ready().is_ok());
+    served.service.warm();
+    assert_eq!(served.transcriber.warms(), [Some("zh".to_owned())]);
+}
+
 /// 150 s: speech, a 40 s silence, speech again.
 fn long_take() -> Vec<i16> {
     let mut samples = tone(50.0, 3000.0);

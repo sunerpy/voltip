@@ -115,7 +115,8 @@ export type OutputMode = z.infer<typeof outputModeSchema>;
 export const liveSourceSchema = z.enum(["cloud", "local", "stream"]);
 export type LiveSource = z.infer<typeof liveSourceSchema>;
 
-/** The two modes that ride on the streaming recogniser (they need `live_ready`). */
+/** The two modes that ride on the streaming recogniser (they need `live_ready`; a local model that
+ *  takes whole recordings only runs them whole, docs/dictation.md §10.10). */
 export function isStreamingOutputMode(mode: OutputMode): boolean {
   return mode !== "whole_take";
 }
@@ -2631,8 +2632,9 @@ export const engineStatusSchema = z.object({
   local_model: z.string().nullable().optional(),
   /** On-device and every model file present and checksummed. */
   local_ready: z.boolean().default(false),
-  /** The streaming output modes take effect: something would recognise a streaming take while
-   *  it is spoken (docs/dictation.md §11.10). The built-in service that previews, on a computer,
+  /** Something would recognise a streaming take while it is spoken (docs/dictation.md §11.10), so
+   *  the streaming output modes take effect, except on a local model that takes whole recordings
+   *  only (§10.10), which runs every mode whole (`effective_output_mode`). The built-in service that previews, on a computer,
    *  always would (since 2026-11-23), also while a whole take is set with both live switches off,
    *  except while a fallback model stands in for it (§3.5, 2026-11-24); a phone's does not
    *  preview, and a build without the built-in recognition has none. */

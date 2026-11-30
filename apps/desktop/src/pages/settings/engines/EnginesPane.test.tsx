@@ -1661,8 +1661,6 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
     expect(content.contains(pane)).toBe(true);
   });
 
-  // Regression (2026-09-27 screenshot): Qwen3-ASR's ten languages sat in one badge that does not
-  // wrap, which pushed the 均衡 card over its neighbour in the grid.
   it("a model under terms downloads after its terms are agreed to in a dialog that names their main points and pages (docs/dictation.md section 10.10)", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
@@ -1741,42 +1739,58 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
     }
   });
 
-  it("on a local model that takes whole recordings only, a streaming mode stays selected but runs whole and says why, and the local service says it refuses (docs/dictation.md sections 10.10, 12)", async () => {
-    const user = userEvent.setup();
-    const installed = (id: string) => ({
-      kind: "installed" as const,
-      path: `${MOCK_MODELS_ROOT}/${id}`,
-      installed_at: 1_790_100_000,
-    });
-    const backend = new MockBackend({
-      models: {
-        [MOCK_STREAMING_MODEL_ID]: installed(MOCK_STREAMING_MODEL_ID),
-        [MOCK_MEDICAL_MODEL_ID]: installed(MOCK_MEDICAL_MODEL_ID),
-      },
-      settings: {
-        engines: {
-          ...defaultEngineSettings(),
-          asr_provider: "local",
-          local_model: MOCK_MEDICAL_MODEL_ID,
-          output_mode: "streaming_final",
+  // The local service's refusal of such a model is ServicePane.test.tsx's.
+  it.each([
+    ["with the streaming model installed", true],
+    ["without the streaming model", false],
+  ])(
+    "on a local model that takes whole recordings only, a streaming mode stays selected but runs whole and says the model is why, %s (docs/dictation.md sections 10.10, 12)",
+    async (_, streamingInstalled) => {
+      const user = userEvent.setup();
+      const installed = (id: string) => ({
+        kind: "installed" as const,
+        path: `${MOCK_MODELS_ROOT}/${id}`,
+        installed_at: 1_790_100_000,
+      });
+      const backend = new MockBackend({
+        models: {
+          ...(streamingInstalled
+            ? { [MOCK_STREAMING_MODEL_ID]: installed(MOCK_STREAMING_MODEL_ID) }
+            : {}),
+          [MOCK_MEDICAL_MODEL_ID]: installed(MOCK_MEDICAL_MODEL_ID),
         },
-      },
-    });
-    renderApp({ path: "/speech", backend });
-    expect(backend.peek().engines.effective_output_mode).toBe("whole_take");
-    await user.click(screen.getByRole("radio", { name: "识别设置" }));
-    const block = await screen.findByTestId("output-mode");
-    expect(within(block).getByTestId("output-mode-state")).toHaveTextContent(
-      "MedASR 只能整段识别，当前按整段输出运行",
-    );
-    expect(within(block).getByTestId("output-mode-fallback")).toHaveTextContent(
-      "MedASR 只能整段识别，当前按整段输出运行",
-    );
-    // Nothing to download and no switch to turn on: the cards blame neither.
-    expect(within(block).queryByText("实时预览已关闭")).toBeNull();
-    expect(backend.peek().settings.engines.output_mode).toBe("streaming_final");
-  });
+        settings: {
+          engines: {
+            ...defaultEngineSettings(),
+            asr_provider: "local",
+            local_model: MOCK_MEDICAL_MODEL_ID,
+            output_mode: "streaming_final",
+          },
+        },
+      });
+      renderApp({ path: "/speech", backend });
+      expect(backend.peek().engines).toMatchObject({
+        effective_output_mode: "whole_take",
+        live_ready: streamingInstalled,
+      });
+      await user.click(screen.getByRole("radio", { name: "识别设置" }));
+      const block = await screen.findByTestId("output-mode");
+      expect(within(block).getByTestId("output-mode-state")).toHaveTextContent(
+        "MedASR 只能整段识别，当前按整段输出运行",
+      );
+      expect(within(block).getByTestId("output-mode-fallback")).toHaveTextContent(
+        "MedASR 只能整段识别，当前按整段输出运行",
+      );
+      // The model is why, even while the streaming model is missing too: no card blames a
+      // download or a switch.
+      expect(within(block).queryByText("模型未下载")).toBeNull();
+      expect(within(block).queryByText("实时预览已关闭")).toBeNull();
+      expect(backend.peek().settings.engines.output_mode).toBe("streaming_final");
+    },
+  );
 
+  // Regression (2026-09-27 screenshot): Qwen3-ASR's ten languages sat in one badge that does not
+  // wrap, which pushed the 均衡 card over its neighbour in the grid.
   it("regression: a model card folds a long language list and keeps the listed languages in the tooltip", async () => {
     const ten = ["zh", "en", "ja", "ko", "yue", "de", "fr", "es", "ru", "ar"];
     expect(languageSummary(ten)).toEqual({

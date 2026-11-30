@@ -1665,7 +1665,10 @@ pub struct EngineStatus {
     /// On-device and the model's files are on disk and verified.
     pub local_ready: bool,
     /// A streaming take would be recognised while it is spoken (docs/dictation.md §11.10), so the
-    /// streaming output modes take effect; asked as if the take streamed, so the built-in service
+    /// streaming output modes take effect, except on a local model that takes whole recordings
+    /// only (MedASR, §10.10): every mode runs whole then, and this only says whether something
+    /// would recognise the take as it is spoken ([`EngineStatus::effective_output_mode`] says how
+    /// the next take runs). Asked as if the take streamed, so the built-in service
     /// counts with 服务商的实时文字 off while a whole take is set too (2026-11-23). What recognises
     /// the next take is [`EngineStatus::live_source`], whose words the pill shows
     /// [`EngineStatus::preview_source`]. `false` while a fallback model that takes whole recordings

@@ -189,14 +189,15 @@ home:
         assure: 音频不离开这台电脑
         specs:
           - { term: 费用, text: 免费 }
-          - { term: 准备, text: 下载一个模型，最小 227 MB }
-          - { term: 显卡, text: Qwen3-ASR 在 Windows 和 Linux 上使用 Vulkan，在 macOS 上使用 Metal；没有显卡时使用处理器 }
+          - { term: 准备, text: 下载一个模型，128 MB 到 1.7 GB }
+          - { term: 显卡, text: Qwen3-ASR 和 MedASR 在 Windows 和 Linux 上使用 Vulkan，在 macOS 上使用 Metal；没有显卡时使用处理器 }
         chipsLabel: 可选模型
         chips:
           - name: Qwen3-ASR 0.6B
           - name: Qwen3-ASR 1.7B
           - name: SenseVoice Small
           - name: Paraformer
+          - name: MedASR
       - icon: cloud
         label: 内置服务
         badge: 默认

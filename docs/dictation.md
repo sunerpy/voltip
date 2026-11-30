@@ -815,7 +815,7 @@ pub struct HistoryEntry {
 | 实时预览 | `zipformer-stream-zh-en` | sherpa_onnx（online） | 见 §11 | 169 MB |
 | 医学口述（英文） | `medasr` | transcribe_cpp | `medasr-Q8_0.gguf`（HF `handy-computer/medasr-gguf`，127 712 448 B，sha256 `5a391a2154416b96241b829ac2c7eed8b64d197f00372512c9bbf63f4849c978`）；按 Google HAI-DEF 使用条款提供，见 §10.10 | 128 MB |
 
-目录默认 `qwen3-asr-0.6b`（`voltip_core::DEFAULT_LOCAL_MODEL_ID`）；`ModelEntry` 增加 `engine: Engine::{TranscribeCpp, SenseVoice, Paraformer, ZipformerStreaming, SileroVad}`（wire：`transcribe_cpp` / `sense_voice` / `paraformer` / `zipformer_streaming` / `silero_vad`）、`tier: Tier::{Balanced, Accurate, Light, Medical, Streaming, Auxiliary}`（wire：`balanced` / `accurate` / `light` / `medical` / `streaming` / `auxiliary`；`Auxiliary` 不是卡片，`ModelStore::scan` 不列出，§12）、`capabilities: &[Capability::{Offline, Streaming, Vad}]`（wire：`offline` / `streaming` / `vad`；`ModelState` 另有 `whole_take_only`，§10.10），文件集改为 `files: &[ModelFile]`（1–5 个）。2026-09-26 起目录共六条（第六条 `silero-vad`，§12），2026-11-30 起七条（第七条 `medasr`，§10.10）。`LocalTranscriber::new` 用 `DefaultLoader` 按 `entry.engine` 分派到 `gguf.rs` / `sherpa.rs`；不足 1.25 s 的录音先零填充到 1.25 s 再送识别器（SenseVoice / Paraformer 对超短输入不稳；300 ms / 静音 → `NoSpeech` 的判定在核心里先于此）。`qwen3-asr-1.7b` 的 sha256 已取 HF LFS 值写进目录（`c75a961b…52e4e1`，1 692 554 208 B）。运行设备（CPU / Metal / Vulkan）、GPU 选择与线程数见 §10.6。构建主机需要 `cmake`（transcribe.cpp 源码构建；CI 的 apt 列表已加）。**Windows 静态 CRT**：transcribe.cpp 是 C++，按默认（`-MD`）编译会让 exe 新增 `MSVCP140.dll` / `VCRUNTIME140*.dll`（VC++ 运行库）依赖，而此前的包只依赖 Windows 自带 DLL + 三只 sherpa DLL；因此 `.cargo/config.toml` 对 `x86_64-pc-windows-msvc` 加 `-C target-feature=+crt-static`（Tauri 官方对 Windows 的建议），并用 `cmake/x86_64-pc-windows-msvc-toolchain.cmake` 把 `CMAKE_MSVC_RUNTIME_LIBRARY` 钉成 `MultiThreaded`（CMake ≥ 3.15 项目的运行库由该变量而非 `-MT` 决定），再链到 cargo-xwin 自己生成的 toolchain。结果：exe 只导入系统 DLL 与 `sherpa-onnx-c-api.dll`（`llvm-readobj --coff-imports` 验证），`scripts/build-windows-x64.sh` 不变。
+目录默认 `qwen3-asr-0.6b`（`voltip_core::DEFAULT_LOCAL_MODEL_ID`）；`ModelEntry` 增加 `engine: Engine::{TranscribeCpp, SenseVoice, Paraformer, ZipformerStreaming, SileroVad}`（wire：`transcribe_cpp` / `sense_voice` / `paraformer` / `zipformer_streaming` / `silero_vad`）、`tier: Tier::{Balanced, Accurate, Light, Medical, Streaming, Auxiliary}`（wire：`balanced` / `accurate` / `light` / `medical` / `streaming` / `auxiliary`；`Auxiliary` 不是卡片，`ModelStore::scan` 不列出，§12）、`capabilities: &[Capability::{Offline, Streaming, Vad}]`（wire：`offline` / `streaming` / `vad`；`ModelState` 另有 `whole_take_only`，§10.10），文件集改为 `files: &[ModelFile]`（1–5 个）。2026-09-26 起目录共六条（第六条 `silero-vad`，§12），2026-11-30 起七条（新增 `medasr`，排在 `silero-vad` 之前，§10.10）。`LocalTranscriber::new` 用 `DefaultLoader` 按 `entry.engine` 分派到 `gguf.rs` / `sherpa.rs`；不足 1.25 s 的录音先零填充到 1.25 s 再送识别器（SenseVoice / Paraformer 对超短输入不稳；300 ms / 静音 → `NoSpeech` 的判定在核心里先于此）。`qwen3-asr-1.7b` 的 sha256 已取 HF LFS 值写进目录（`c75a961b…52e4e1`，1 692 554 208 B）。运行设备（CPU / Metal / Vulkan）、GPU 选择与线程数见 §10.6。构建主机需要 `cmake`（transcribe.cpp 源码构建；CI 的 apt 列表已加）。**Windows 静态 CRT**：transcribe.cpp 是 C++，按默认（`-MD`）编译会让 exe 新增 `MSVCP140.dll` / `VCRUNTIME140*.dll`（VC++ 运行库）依赖，而此前的包只依赖 Windows 自带 DLL + 三只 sherpa DLL；因此 `.cargo/config.toml` 对 `x86_64-pc-windows-msvc` 加 `-C target-feature=+crt-static`（Tauri 官方对 Windows 的建议），并用 `cmake/x86_64-pc-windows-msvc-toolchain.cmake` 把 `CMAKE_MSVC_RUNTIME_LIBRARY` 钉成 `MultiThreaded`（CMake ≥ 3.15 项目的运行库由该变量而非 `-MT` 决定），再链到 cargo-xwin 自己生成的 toolchain。结果：exe 只导入系统 DLL 与 `sherpa-onnx-c-api.dll`（`llvm-readobj --coff-imports` 验证），`scripts/build-windows-x64.sh` 不变。
 
 **sherpa-onnx 轻量档（`voltip_asr_local::catalogue`，静态表，随二进制；显示名「轻量」/「轻量 · 中文」）**：
 
@@ -940,7 +940,7 @@ issue #192「模型下载，不能设置保存路径？C 盘满了」。用户�
   - `{new paragraph}` 空一行，`{new line}` 换行。
   - 节标题（`[EXAM TYPE]`：大写字母、数字、空格和 `/&-`）另起一行，写成 `EXAM TYPE:`；紧跟在后面的 `{colon}` 不再重复。
   - 不认识的 `{…}` 原样保留，留给人工核对。
-  - 转换只在 `LocalTranscriber::transcribe` 里做一次，时点在模型内分段拼好之后，所以整段、长录音的每段、重新识别、试识别、导入和语音服务拿到的都是转换后的文本，词典和润色读的也是它；`history.raw_text` 存转换后的文本。没有口述标点时 MedASR 直接输出普通标点，转换原样返回。
+  - 转换只在 `LocalTranscriber::transcribe` 里做一次，时点在模型内分段拼好之后，所以整段、长录音的每段、重新识别、试识别和导入的每段拿到的都是转换后的文本，词典和润色读的也是它；`history.raw_text` 存转换后的文本。没有口述标点时 MedASR 直接输出普通标点，转换原样返回。
 - **整段输出**：有转换的条目在 `ModelState.capabilities` 里多一个 `whole_take_only`（`CAPABILITY_WHOLE_TAKE_ONLY`）。它是当前识别模型时，`ResolvedEngines::output_mode_with` 与 `DictationEngine::resolve_output_mode` 把任何输出方式（设置的和场景的，§18.4）都按 `whole_take` 运行，原因 `the local model takes whole recordings only`。用户的设置值不变；设置页和场景编辑器说明「MedASR 只能整段识别，当前按整段输出运行」。实时预览模型仍可在整段输出时显示文字。
 - **使用条款**（`voltip_core::model_terms`，`ModelEntry.terms = Some(ModelTerms::HaiDef)`）：MedASR 按 Google Health AI Developer Foundations（HAI-DEF）使用条款发布（developers.google.com/health-ai-developer-foundations 的 terms 与 prohibited-use-policy 两页，2026-11-30 读取）。要点：
   - 下载和使用即表示同意条款；
@@ -951,7 +951,7 @@ issue #192「模型下载，不能设置保存路径？C 盘满了」。用户�
 - **状态**：`ModelState.terms: { kind: "hai_def", accepted }`，没有条款的条目没有这个字段。`ModelStore::scan` 一律写 `accepted: false`（模型库可以移到别处，它不知道数据目录）；核心在启动（`AppCore::build`，第一份引擎状态之前）和每次重新扫描（`rescan_models`）时用 `model_terms::fill` 按记录填值。
 - **强制**：
   - `model_download`、`model_import` 在条款未同意时拒绝：「models: 需要先同意该模型的使用条款」。
-  - `model_terms_accept { id }`（`CoreCommand::ModelTermsAccept`）写记录并重新扫描，随后发出 engines 与 models 事件。条目不存在或没有条款时报错；写记录失败时报「models: 没能保存同意记录：…」，状态不变。
+  - `model_terms_accept { id }`（`CoreCommand::ModelTermsAccept`）写记录并重新扫描，随后发出 engines 与 models 事件。条目不存在或没有条款时报错；写记录失败时报「models: 无法保存同意记录：…」，状态不变。
   - `model_terms_open { id, link: terms | policy }` 由壳按核心目录里的条款打开页面，webview 不给地址（同 `model_link_open`）。两个手机端注册这两个命令并拒绝（本地模型不可用）。
   - 构建镜像（`VOLTIP_MODEL_BASE_URL`）不提供有条款的条目：`Source::Base.file_url` 对它返回 `None`，只从 huggingface.co 与 hf-mirror.com 下载，两者都不是 Voltip 运营的。
 - **界面**（设置 › 语音模型 › 本机）：
@@ -961,14 +961,14 @@ issue #192「模型下载，不能设置保存路径？C 盘满了」。用户�
 - **命令行**：桌面版 `voltip --download-model medasr` 读同一份记录；没有同意时退出码 1，什么都不下载，提示到「语音模型 › 本机」里同意（`cli::TermsRule::AgreedIn`）。命令行本身没有表示同意的参数。
 - **不对外提供**：
   - 不作候补模型：`local_target` 对有条款的条目返回 `Unavailable`，候补链（§3.14）不为它建客户端。App 的听写、App 的本机服务（§23.6）和 `voltip-server`（§23.5）都一样，主模型额度用完时不会落到 MedASR。界面的候补候选（`localFallbackModels`）和额度用完时的「改用本机模型」（`installedLocalModel`）也不选它。
-  - 语音服务：识别服务商是本机、当前本地模型有条款时，`serve::not_ready` 返回「当前语音模型按 Google HAI-DEF 使用条款不通过语音服务提供：医学口述」，请求按未就绪拒绝；App 的设置 › 本机服务这时显示同样的说明。
+  - 语音服务：识别服务商是本机、当前本地模型有条款时，`serve::not_ready` 返回「当前语音模型按 Google HAI-DEF 使用条款不通过语音服务提供：医学口述」，请求按未就绪拒绝，也不预热这个模型（`Service::warm`，`voltip-server` 默认在启动时预热）；App 的设置 › 本机服务这时显示同样的说明。
   - `voltip-server`（`cli::TermsRule::Withheld`）：`--list-models` 不列出 MedASR，`--download-model medasr` 退出码 2；`--check --local-model medasr` 显示「（medasr，不提供）」和原因，不提示下载。
   - 托管的内置服务跑的是部署里的 vLLM，与本地目录无关。
 - **已知限制**：
-  - 超过 2 分钟的长录音由核心按 20–45 s 分段识别（§22.3），段与段之间用空格连接，落在分段处的节标题不会另起一行。
+  - 超过 2 分钟的长录音（§22.3，20–45 s 一段）、导入的文件和 `--transcribe-file` 识别的文件（不加 `--srt` 的 WAV 除外；§31，3–15 s 一段）都在停顿处分段，逐段识别、逐段转换，再用空格连接（`long::assemble`）：落在分段处的节标题不另起一行，段尾的 `{new paragraph}` 也不留空行。口述者说节标题前通常会停顿，导入的分段又短，所以导入的文件常会这样（没有实测比例）。
   - 音量低、说话人或音量前后变化大的录音，MedASR 会漏掉前面的内容（§29.8 的测量），站点文档建议贴近麦克风、保持音量平稳。
   - 真显卡和 Metal（macOS）没有实测，Vulkan 只在 Mesa lavapipe 上跑过（§29.8）。
-- **门禁**：`dictation/markup.rs`（真实输出、句中节标题、未知记号）、`model_terms.rs`、`voltip-core/tests/models.rs`（同意前下载与导入被拒绝、写记录失败、重启后仍然有效）、`engines.rs`（`whole_take_only`、候补规则）、`dictation/engine.rs`（各种模式和场景模式按整段；候补链不为它建客户端）、`serve/tests.rs`（拒绝及原因）、`voltip-asr-local/tests/terms.rs`（构建镜像从不被请求、两种命令行规则）、`transcriber.rs`（分段拼好后再转换），以及真模型测试 `real_medasr_gguf_transcribes_a_dictation`（`#[ignore]`，样音用环境变量给出，不提交）。
+- **门禁**：`dictation/markup.rs`（真实输出、句中节标题、未知记号）、`model_terms.rs`、`voltip-core/tests/models.rs`（同意前下载与导入被拒绝、写记录失败、重启后仍然有效）、`engines.rs`（`whole_take_only`、候补规则）、`dictation/engine.rs`（各种模式和场景模式按整段，场景回落的原因写明是模型；候补链不为它建客户端）、`serve/tests.rs`（拒绝及原因，不预热）、`history/export.rs`（段内换行的字幕）、`voltip-asr-local/tests/terms.rs`（构建镜像从不被请求、两种命令行规则）、`transcriber.rs`（分段拼好后再转换），以及真模型测试 `real_medasr_gguf_transcribes_a_dictation`（`#[ignore]`，样音用环境变量给出，不提交）。
 
 ## 11. 流式识别（边说边出字，2026-09-25 契约）
 
@@ -1097,7 +1097,7 @@ Processing { stage: ProcessingStage, started_at: u64, preview: Option<String> }
 
 **状态行**（`livePreviewState`）：有 `preview_source` 时为「使用中 · 来源」；实时识别模型被只做整段识别的候补模型顶替、本地模型也不显示文字时为「暂不可用 · 候补模型不支持实时识别」；内置服务被候补模型顶替时同样暂停，写「暂不可用 · 候补模型正在代替内置服务」（2026-11-24；「整段输出」且「服务商的实时文字」关闭时内置服务本来就不预览，仍按开关写「模型未下载」或「已关闭」）；「本地模型预览」打开而模型没有下载时为「模型未下载」；实时识别模型照常识别，或「边说边识别」「边说边输入」下内置服务照常逐句识别，而两个开关都不显示它的文字时为「不显示 · 实时识别照常进行」（内置服务的这种情况 2026-11-23 起才有，与实时识别模型相同）；其余为「已关闭」。
 
-**输出方式**（§12）：「边说边识别」「边说边输入」需要流式听写的 `text` 不为空，与悬浮窗显示与否无关：内置服务（提供预览时，不论开关）、实时识别模型（不论开关）、本地模型（「本地模型预览」打开且已下载）三者之一。`EngineStatus.live_ready` 就是这个条件，表示两种流式输出方式能否生效：2026-11-23 起它按流式听写计算，不看设置的输出方式，所以用内置服务时，即使两个开关都关、设的是「整段输出」，它也为 `true`，只有候补模型顶替内置服务时为 `false`（2026-11-24，§3.5）；其他服务商的 `live_ready` 与之前相同，只是只做整段识别的候补模型顶替实时识别模型时为 `false`（本地模型不再接上，2026-11-23）。`effective_output_mode` 由设置的输出方式（`EngineSettings.output_mode`）和它的来源得出；`live_source`、`preview_source`、`preview_provider` 按 `effective_output_mode` 计算：流式模式因为没有来源按整段运行时，就是整段输出的来源（`status_with`：先按设置的方式求 `effective`，再按 `effective` 求来源）。用内置服务（提供预览）识别时：
+**输出方式**（§12）：「边说边识别」「边说边输入」需要流式听写的 `text` 不为空，与悬浮窗显示与否无关：内置服务（提供预览时，不论开关）、实时识别模型（不论开关）、本地模型（「本地模型预览」打开且已下载）三者之一。`EngineStatus.live_ready` 就是这个条件，表示两种流式输出方式能否生效（只有一个例外：当前本地模型只能整段识别时，MedASR，§10.10，两种流式方式都按整段运行，`live_ready` 仍按这个条件计算，只说明有没有边说边识别的来源）：2026-11-23 起它按流式听写计算，不看设置的输出方式，所以用内置服务时，即使两个开关都关、设的是「整段输出」，它也为 `true`，只有候补模型顶替内置服务时为 `false`（2026-11-24，§3.5）；其他服务商的 `live_ready` 与之前相同，只是只做整段识别的候补模型顶替实时识别模型时为 `false`（本地模型不再接上，2026-11-23）。`effective_output_mode` 由设置的输出方式（`EngineSettings.output_mode`）和它的来源得出；`live_source`、`preview_source`、`preview_provider` 按 `effective_output_mode` 计算：流式模式因为没有来源按整段运行时，就是整段输出的来源（`status_with`：先按设置的方式求 `effective`，再按 `effective` 求来源）。用内置服务（提供预览）识别时：
 
 | 服务商的实时文字 | 设置的输出方式 | `live_source` | `preview_source` | `effective_output_mode` |
 |---|---|---|---|---|
@@ -1891,7 +1891,8 @@ DictationStart ─▶ Listening（立即上报，胶囊跟手）
   - 没有任何来源：「场景要求「边说边识别」，但说话时没有识别结果（实时预览已关闭或「实时预览」模型未下载），本次按整段输出处理」；
   - 只做整段识别的候补模型顶替实时识别模型（§3.5）：「…，但当前使用的候补模型只能整段识别，本次按整段输出处理」；
   - 候补模型顶替内置服务（§3.5，2026-11-24，不论候补模型能否实时识别）：「…，但当前由候补模型代替内置服务，本次按整段输出处理」（`engine.rs@regression_a_streaming_scene_while_a_fallback_stands_in_for_the_built_in_service_says_so`）；
-  - 外壳没有流式识别器：「…，但此设备不支持实时识别，本次按整段输出处理」。
+  - 外壳没有流式识别器：「…，但此设备不支持实时识别，本次按整段输出处理」；
+  - 当前本地模型只能整段识别（MedASR，§10.10，2026-11-30），先于以上各条，有没有来源都一样：「…，但当前的本地模型只能整段识别，本次按整段输出处理」（`engine.rs@regression_a_streaming_scene_on_a_whole_take_only_model_says_the_model_is_why`）。
 
   场景要的是「边说边输入」时，开头写「场景要求「边说边输入」」。运行中的降级照 §12。`live_inject` 永不润色（§12）：场景的「边说边输入」能生效而 AI 润色开着时，编辑框提示这个场景的 AI 润色不会生效（§12）；场景选「整段输出」而所选的是实时识别模型时，编辑框写明它与「边说边识别」相同（§11.9）；流式模式因为候补模型顶替而按整段运行时，编辑框写「当前使用的候补模型不支持实时识别，按整段输出运行」，顶替的是内置服务时写「候补模型正在代替内置服务，按整段输出运行」，不说实时预览。
 - 覆盖用到的地方：云端 / 本地识别的语言提示、解码线程的语言与字形、整段与 remainder 的字形、润色的开关 / 风格 / 语言提示 / 上下文块。**ASR 永远收不到上下文**：语言覆盖只是普通的语言提示。
@@ -2384,7 +2385,7 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 ### 22.5 导出（`voltip_core::history::export`、桌面 `src/export.rs`）
 
 - `history_export { id, format: "srt" | "txt", fileName }`（查询，桌面）：弹出系统的保存对话框（`tauri-plugin-dialog` =2.8.4，只从 Rust 调用），默认文件名是页面给的 `Voltip YYYY-MM-DD HH.mm`（去掉文件系统不接受的字符，最长 120 字），文件由 Rust 写入。结果 `saved { path }`、`cancelled` 或 `failed { code: gone | empty | write, detail }`。手机没有保存对话框：同一条命令把内容作为文件交给系统分享面板（`SharePlugin.kt` 的 `shareFile`，文件写在应用缓存里，经清单里的 FileProvider 交给目标应用，不受 intent 大小限制），结果 `shared`，面板没能打开时 `failed { code: share, detail }`（§20.7）。
-- **SRT**：按分段生成，每段的文字折成行：每行不超过 20 个汉字或 42 个英文字符（按宽度计：汉字 21、其他 10，上限 420），优先在后半行的标点之后折，其次在最后一个空格处，都没有就在满行处；每行一条字幕，这一段的时间按各行宽度比例切分。编号从 1 开始，CRLF 换行，UTF-8。没有文字的段不出字幕；没有分段的条目不能导出字幕。
+- **SRT**：按分段生成，每段的文字折成行：文字里的换行处另起一行，空行跳过（MedASR 的小节标题和段落，§10.10；字幕里的空行会让一条字幕从中间断开）；每行不超过 20 个汉字或 42 个英文字符（按宽度计：汉字 21、其他 10，上限 420），优先在后半行的标点之后折，其次在最后一个空格处，都没有就在满行处；每行一条字幕，这一段的时间按各行宽度比例切分。编号从 1 开始，CRLF 换行，UTF-8。没有文字的段不出字幕；没有分段的条目不能导出字幕。
 - **TXT**：有处理后文本就用处理后的，否则用条目的文字。
 - 导入的音视频文件（§31）：字幕可以选用逐段润色后的文字（`history_export` 的 `subtitles`，时间码不变），默认文件名是原文件名，见 §31.5。
 

@@ -2,7 +2,7 @@
 //!
 //! * [`catalogue`] — the static table of downloadable models (id, engine, tier, capabilities, HF
 //!   repo, file sizes and sha256), shipped with the binary: two Qwen3-ASR GGUF tiers, two int8
-//!   ONNX offline models, one streaming Zipformer.
+//!   ONNX offline models, one streaming Zipformer, MedASR (GGUF) and the Silero VAD.
 //! * [`store`] — [`ModelStore`]: the on-disk library under `<app data dir>/models`: scan, resumable
 //!   download with sha256 verification and `manifest.json`, removal. Implements
 //!   [`voltip_core::ModelManager`] so the core can drive it.

@@ -1,9 +1,10 @@
 //! The model catalogue (docs/dictation.md §10 / §11 / §12): a static table compiled into the
-//! binary. Six entries: the two Qwen3-ASR GGUF tiers for transcribe.cpp (`handy-computer` on
+//! binary. Seven entries: the two Qwen3-ASR GGUF tiers for transcribe.cpp (`handy-computer` on
 //! Hugging Face), the two int8 ONNX offline models for sherpa-onnx (`csukuangfj`), the streaming
-//! Zipformer transducer for the live preview, and the Silero VAD — an auxiliary entry the UI never
-//! shows as a card, installed alongside the first local model when `vad_trim` is on. The UI shows
-//! tiers, never file formats.
+//! Zipformer transducer for the live preview, Google's MedASR for medical dictation in English
+//! (transcribe.cpp, under Google's HAI-DEF terms, docs/dictation.md §10.10), and the Silero VAD —
+//! an auxiliary entry the UI never shows as a card, installed alongside the first local model when
+//! `vad_trim` is on. The UI shows tiers, never file formats.
 
 use std::time::Duration;
 

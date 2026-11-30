@@ -566,7 +566,7 @@ async fn a_model_under_terms_downloads_only_once_they_are_agreed_to() {
     let record = dir.path().join(model_terms::TERMS_FILE);
     std::fs::create_dir_all(record.join("in-the-way")).unwrap();
     node.handle.send(CoreCommand::ModelTermsAccept(FAKE_MEDICAL_MODEL_ID.into())).await.unwrap();
-    wait_error(&mut node, "models: 没能保存同意记录").await;
+    wait_error(&mut node, "models: 无法保存同意记录").await;
     std::fs::remove_dir_all(&record).unwrap();
     node.handle.send(CoreCommand::ModelDownload(FAKE_MEDICAL_MODEL_ID.into())).await.unwrap();
     wait_error(&mut node, "需要先同意该模型的使用条款").await;

@@ -3935,6 +3935,40 @@ describe("MockBackend scenes and context (docs/dictation.md section 18)", () => 
       "whole_take",
       "场景要求「边说边识别」，但当前由候补模型代替内置服务，本次按整段输出处理",
     ]);
+    // The review of the MedASR branch, 2026-11-30: on a local model that takes whole recordings
+    // only (§10.10) the note named a fallback model, while the core named the device; both name
+    // the model now (engine.rs
+    // `regression_a_streaming_scene_on_a_whole_take_only_model_says_the_model_is_why`). The Live
+    // preview model is there and previews.
+    expect(mockSceneModeFallback("live_inject", "whole_take_model")).toBe(
+      "场景要求「边说边输入」，但当前的本地模型只能整段识别，本次按整段输出处理",
+    );
+    const installed = (id: string) => ({
+      kind: "installed" as const,
+      path: `${MOCK_MODELS_ROOT}/${id}`,
+      installed_at: 1_758_600_000,
+    });
+    const medasr = new MockBackend({
+      now: () => clock,
+      history: [],
+      models: {
+        [MOCK_STREAMING_MODEL_ID]: installed(MOCK_STREAMING_MODEL_ID),
+        [MOCK_MEDICAL_MODEL_ID]: installed(MOCK_MEDICAL_MODEL_ID),
+      },
+      settings: {
+        engines: {
+          ...defaultEngineSettings(),
+          asr_provider: "local",
+          local_model: MOCK_MEDICAL_MODEL_ID,
+          local_preview: true,
+        },
+      },
+    });
+    expect(medasr.peek().engines).toMatchObject({ live_ready: true, live_source: "local" });
+    expect(await noteOf(medasr, "live_inject")).toEqual([
+      "whole_take",
+      "场景要求「边说边输入」，但当前的本地模型只能整段识别，本次按整段输出处理",
+    ]);
   });
 
   it("regression: scene commands behave like the core: drafts wrong on their own reject the call and list clashes are error events with the list kept", async () => {
