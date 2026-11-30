@@ -1,7 +1,7 @@
 // The vendors' marks on the engines pages (docs/dictation.md §3), from LobeHub Icons
 // (https://github.com/lobehub/lobe-icons, MIT, Copyright (c) 2023 LobeHub; the notice travels with
 // every package, scripts/release/third-party-notices.py). Each mark is the paths of one of the
-// set's 24×24 static SVGs at commit bcdb7c8 (openai, groq, aistudio, siliconcloud-color,
+// set's 24×24 static SVGs at commit bcdb7c8 (openai, groq, aistudio, xai, siliconcloud-color,
 // bailian-color, doubao-color, tencentcloud-color, iflytekcloud-color for both iFlytek services,
 // baiducloud-color, stepfun-color, deepseek-color, kimi, zhipu-color, volcengine-color,
 // hunyuan-color, xiaomimimo, openrouter, ollama), copied as they are, hunyuan-color's background
@@ -56,6 +56,15 @@ export const PROVIDER_MARKS: Readonly<Partial<Record<ProviderId, ProviderMark>>>
       },
       {
         d: "M17.82 0c.145 0 .268.104.299.246a7 7 0 001.9 3.484 7 7 0 003.485 1.901c.142.031.246.154.246.3a.308.308 0 01-.246.298A7 7 0 0020.02 8.13a7 7 0 00-1.912 3.535.297.297 0 01-.288.238.297.297 0 01-.288-.238A7 7 0 0015.62 8.13a7 7 0 00-3.535-1.912.297.297 0 01-.238-.288c0-.14.1-.26.238-.288A7 7 0 0015.62 3.73 7.001 7.001 0 0017.521.246.308.308 0 0117.82 0z",
+        evenOdd: true,
+      },
+    ],
+  },
+  xai: {
+    title: "Grok",
+    paths: [
+      {
+        d: "M6.469 8.776L16.512 23h-4.464L2.005 8.776H6.47zm-.004 7.9l2.233 3.164L6.467 23H2l4.465-6.324zM22 2.582V23h-3.659V7.764L22 2.582zM22 1l-9.952 14.095-2.233-3.163L17.533 1H22z",
         evenOdd: true,
       },
     ],

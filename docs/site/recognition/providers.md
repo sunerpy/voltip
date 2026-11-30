@@ -50,6 +50,18 @@ On the free tier, Google may use what you send to improve its products; a key fr
 
 - Official documentation: [Gemini API keys](https://aistudio.google.com/docs/api-key), [OpenAI compatibility](https://aistudio.google.com/docs/openai).
 
+## xAI Grok {#xai}
+
+AI polish only, with xAI's Grok models.
+
+1. Create an account in the [xAI console](https://console.x.ai/) and buy credits on the [Billing](https://console.x.ai/team/default/billing) page: a key is refused until there are credits.
+2. Create a key on the [API Keys](https://console.x.ai/team/default/api-keys) page.
+3. Enter the key in the xAI Grok settings on the **AI models** page.
+
+The model list suggests `grok-4.3` first: Voltip asks it not to reason, so it answers quickly. `grok-4.20-0309-non-reasoning` does not reason either; `grok-4.7` is the newest model and always reasons a little, which makes polish slower. Once the key is saved, the list shows the text models the key can use.
+
+- Official documentation: [Quickstart](https://docs.x.ai/developers/quickstart), [Models and pricing](https://docs.x.ai/developers/models).
+
 ## SiliconFlow {#siliconflow}
 
 Speech recognition and AI polish, with one key for both.

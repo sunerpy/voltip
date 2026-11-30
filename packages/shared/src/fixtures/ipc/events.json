@@ -1845,6 +1845,25 @@
         }
       },
       {
+        "id": "xai",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "setup": true,
+        "llm": {
+          "model": "grok-4.3",
+          "presets": ["grok-4.3", "grok-4.20-0309-non-reasoning", "grok-4.7"],
+          "base_url": "https://api.x.ai/v1",
+          "default_base_url": "https://api.x.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
         "id": "siliconflow",
         "key": "required",
         "on_device": false,
@@ -2553,6 +2572,25 @@
           "presets": ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.1-flash-lite"],
           "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
           "default_base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
+        "id": "xai",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "setup": true,
+        "llm": {
+          "model": "grok-4.3",
+          "presets": ["grok-4.3", "grok-4.20-0309-non-reasoning", "grok-4.7"],
+          "base_url": "https://api.x.ai/v1",
+          "default_base_url": "https://api.x.ai/v1",
           "key": {
             "set": false,
             "source": "none"
@@ -3277,6 +3315,25 @@
         }
       },
       {
+        "id": "xai",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "setup": true,
+        "llm": {
+          "model": "grok-4.3",
+          "presets": ["grok-4.3", "grok-4.20-0309-non-reasoning", "grok-4.7"],
+          "base_url": "https://api.x.ai/v1",
+          "default_base_url": "https://api.x.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
         "id": "siliconflow",
         "key": "required",
         "on_device": false,
@@ -3984,6 +4041,25 @@
           "presets": ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.1-flash-lite"],
           "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
           "default_base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
+        "id": "xai",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "setup": true,
+        "llm": {
+          "model": "grok-4.3",
+          "presets": ["grok-4.3", "grok-4.20-0309-non-reasoning", "grok-4.7"],
+          "base_url": "https://api.x.ai/v1",
+          "default_base_url": "https://api.x.ai/v1",
           "key": {
             "set": false,
             "source": "none"
@@ -4732,6 +4808,25 @@
         }
       },
       {
+        "id": "xai",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "setup": true,
+        "llm": {
+          "model": "grok-4.3",
+          "presets": ["grok-4.3", "grok-4.20-0309-non-reasoning", "grok-4.7"],
+          "base_url": "https://api.x.ai/v1",
+          "default_base_url": "https://api.x.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
         "id": "siliconflow",
         "key": "required",
         "on_device": false,
@@ -5439,6 +5534,25 @@
           "presets": ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.1-flash-lite"],
           "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
           "default_base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
+        "id": "xai",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "setup": true,
+        "llm": {
+          "model": "grok-4.3",
+          "presets": ["grok-4.3", "grok-4.20-0309-non-reasoning", "grok-4.7"],
+          "base_url": "https://api.x.ai/v1",
+          "default_base_url": "https://api.x.ai/v1",
           "key": {
             "set": false,
             "source": "none"

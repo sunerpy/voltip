@@ -108,6 +108,16 @@ const SPECS: Readonly<Record<ProviderId, Omit<ProviderSpec, "id">>> = {
     onDevice: false,
     console: true,
   },
+  xai: {
+    llm: {
+      baseUrl: "https://api.x.ai/v1",
+      models: ["grok-4.3", "grok-4.20-0309-non-reasoning", "grok-4.7"],
+    },
+    key: "required",
+    onDevice: false,
+    console: true,
+    setup: true,
+  },
   siliconflow: {
     asr: {
       baseUrl: "https://api.siliconflow.cn/v1",

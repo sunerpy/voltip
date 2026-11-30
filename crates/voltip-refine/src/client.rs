@@ -150,6 +150,8 @@ enum Reasoner {
     /// Reasons unless told `thinking: {"type": "disabled"}` (GLM-4.5 to GLM-5.2, Kimi K2.5 and
     /// K2.6, Xiaomi MiMo, Tencent Hy3 and Hy4, the Doubao Seed models).
     Toggle,
+    /// Reasons unless told `reasoning_effort: "none"` (xAI's `grok-4.3`).
+    Off,
 }
 
 /// What a chat completion sends for `model` at `base_url`: the vendors name their models alike
@@ -180,7 +182,8 @@ fn chat_controls(base_url: &str, model: &str) -> ChatControls {
         }
         (Reasoner::Always, false) => controls.room = Some(LONG_REASONING_TOKENS),
         (Reasoner::Toggle, false) => controls.no_thinking = true,
-        (Reasoner::Toggle, true) => controls.openrouter_effort = Some(NO_REASONING),
+        (Reasoner::Toggle | Reasoner::Off, true) => controls.openrouter_effort = Some(NO_REASONING),
+        (Reasoner::Off, false) => controls.reasoning_effort = Some(NO_REASONING),
     }
     controls
 }
@@ -222,7 +225,26 @@ fn reasoner(name: &str) -> Reasoner {
     if (name.starts_with("doubao-seed-") || name.starts_with("seed-")) && !name.contains("character") && !name.contains("translation") {
         return Reasoner::Toggle;
     }
+    if name.starts_with("grok-") {
+        return grok_reasoner(name);
+    }
     Reasoner::No
+}
+
+/// xAI's Grok models (docs.x.ai, models and reasoning, read 2026-11-30): only `grok-4.3` can stop
+/// reasoning (`none`); `grok-4.5` to `grok-4.7` take `reasoning_effort` down to `low`; the
+/// `-non-reasoning` models do not reason and `grok-4.20`'s reasoning model takes no effort. The
+/// retired ids (`grok-3`, `grok-4-fast-…`) are served by `grok-4.3` and take `low` too.
+fn grok_reasoner(name: &str) -> Reasoner {
+    if name.contains("non-reasoning") {
+        Reasoner::No
+    } else if name.starts_with("grok-4.3") {
+        Reasoner::Off
+    } else if name.starts_with("grok-4.20") {
+        Reasoner::Always
+    } else {
+        Reasoner::Effort(LONG_REASONING_TOKENS)
+    }
 }
 
 /// `glm-5.3-flash` → (5, 3), `glm-5-turbo` → (5, 0), Ark's `glm-5-3-flash-260828` → (5, 3).
@@ -642,6 +664,15 @@ pub fn refine_request(config: &RefineConfig, text: &str, hints: &PromptHints<'_>
     body.ok().and_then(|bytes| serde_json::from_slice(&bytes).ok())
 }
 
+/// Whether a refusal says the key is wrong: 401 or 403, or xAI's 400 "Incorrect API key provided"
+/// (docs.x.ai, read 2026-11-30: `GET /v1/models` and the completions answer a wrong key with 400
+/// `invalid-argument`). `message` is [`voltip_reply::summary`] of the body.
+fn key_refused(status: StatusCode, message: &str) -> bool {
+    status == StatusCode::UNAUTHORIZED
+        || status == StatusCode::FORBIDDEN
+        || (status == StatusCode::BAD_REQUEST && message.to_ascii_lowercase().contains("incorrect api key"))
+}
+
 /// A refused request: a used-up quota first, whatever the status (docs/dictation.md §3.5; Model
 /// Studio answers 免费额度用完即停 with 403, which used to read as a wrong key), then by status,
 /// each with what the service said (§3.12): the pill, the history and 测试连接 show it.
@@ -651,7 +682,7 @@ fn refusal(status: StatusCode, retry_after_ms: Option<u64>, body: &str) -> Refin
         return RefineError::QuotaExhausted { code, message: voltip_reply::clean(&message), retry_at_ms: None };
     }
     let message = voltip_reply::summary(body);
-    if status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN {
+    if key_refused(status, &message) {
         return RefineError::Unauthorized { message };
     }
     if status == StatusCode::TOO_MANY_REQUESTS {
@@ -707,7 +738,7 @@ pub async fn list_models(
         // The body of a refusal is only read to say why: one that cannot be read sorts by status.
         let message = voltip_reply::summary(&response.text().await.unwrap_or_default());
         return Err(match status {
-            StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => RefineError::Unauthorized { message },
+            _ if key_refused(status, &message) => RefineError::Unauthorized { message },
             StatusCode::TOO_MANY_REQUESTS => RefineError::RateLimited { retry_after_ms, message },
             _ => RefineError::Server { status: status.as_u16(), body: message },
         });
@@ -1688,6 +1719,57 @@ mod tests {
         assert_eq!(glm_version("glm-5v-turbo"), Some((5, 0)));
         assert_eq!(glm_version("glm-4.6v"), Some((4, 6)));
         assert_eq!(glm_version("chatglm3-6b"), None);
+    }
+
+    /// Regression (2026-11-30, before xAI was added): the Grok models went out with no reasoning
+    /// field, so `grok-4.3` reasoned at its default `low` and `grok-4.7` at `high` before a
+    /// clean-up, through OpenRouter (`x-ai/grok-4.3` and `x-ai/grok-4.7` are listed there) and a
+    /// custom endpoint alike. docs.x.ai (models/text/reasoning, read 2026-11-30): `reasoning_effort`
+    /// is taken by `grok-4.7`, `grok-4.6`, `grok-4.5` and `grok-4.3`; only `grok-4.3` takes `none`,
+    /// which turns reasoning off, the others go no lower than `low`; the `-non-reasoning` models do
+    /// not reason; `grok-4.20`'s reasoning model takes no effort.
+    #[test]
+    fn regression_grok_models_are_asked_not_to_reason_or_to_reason_little() {
+        let xai = "https://api.x.ai/v1";
+        let openrouter = "https://openrouter.ai/api/v1";
+        let plain = ChatControls { temperature: true, ..ChatControls::default() };
+        let table = [
+            ("grok-4.3", ChatControls { reasoning_effort: Some("none"), ..plain }),
+            ("grok-4.3-latest", ChatControls { reasoning_effort: Some("none"), ..plain }),
+            ("grok-4.7", ChatControls { reasoning_effort: Some("low"), room: Some(1024), ..plain }),
+            ("grok-4.5", ChatControls { reasoning_effort: Some("low"), room: Some(1024), ..plain }),
+            ("grok-4.20-0309-non-reasoning", plain),
+            ("grok-4.20-0309-reasoning", ChatControls { room: Some(1024), ..plain }),
+        ];
+        for (model, want) in table {
+            assert_eq!(chat_controls(xai, model), want, "{model}");
+        }
+        let routed = |effort, room| ChatControls { openrouter_effort: Some(effort), room, ..plain };
+        let table = [("x-ai/grok-4.3", routed("none", None)), ("x-ai/grok-4.7", routed("low", Some(1024))), ("x-ai/grok-4.20-0309-non-reasoning", plain)];
+        for (model, want) in table {
+            assert_eq!(chat_controls(openrouter, model), want, "{model}");
+        }
+    }
+
+    /// Regression (2026-11-30, docs.x.ai read while adding xAI): a wrong xAI key is answered with
+    /// 400 `{"code":"invalid-argument","error":"Incorrect API key provided. …"}` by `GET /v1/models`
+    /// and the completions alike, not 401, so 测试连接 and the clean-up said "HTTP 400" instead of
+    /// that the key was refused.
+    #[tokio::test]
+    async fn regression_a_key_refused_with_400_reads_as_a_rejected_key() {
+        let body = r#"{"code":"invalid-argument","error":"Incorrect API key provided. You can obtain an API key from https://console.x.ai."}"#;
+        let server = MockServer::start().await;
+        mount(&server, ResponseTemplate::new(400).set_body_string(body)).await;
+        Mock::given(method("GET")).and(path("/v1/models")).respond_with(ResponseTemplate::new(400).set_body_string(body)).mount(&server).await;
+        assert!(matches!(client(&server, Some("xai-wrong")).refine("x", None).await.unwrap_err(), RefineError::Unauthorized { .. }));
+        assert!(matches!(
+            list_models(&server.uri(), Some("xai-wrong"), Duration::from_secs(5), &voltip_net::Network::new()).await.unwrap_err(),
+            RefineError::Unauthorized { .. }
+        ));
+        // Any other 400 stays a refused request.
+        let other = MockServer::start().await;
+        mount(&other, ResponseTemplate::new(400).set_body_string(r#"{"error":{"message":"Model not found","code":"model_not_found"}}"#)).await;
+        assert!(matches!(client(&other, Some("k")).refine("x", None).await.unwrap_err(), RefineError::Server { status: 400, .. }));
     }
 
     /// Regression (2026-10-25, before Kimi was added): every Kimi model fixes its temperature and

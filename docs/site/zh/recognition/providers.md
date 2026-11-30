@@ -50,6 +50,18 @@ Google 的模型有时会因请求过多暂时不可用（HTTP 503），这时�
 
 - 官方文档：[Gemini API 密钥](https://aistudio.google.com/docs/api-key)、[OpenAI 兼容接口](https://aistudio.google.com/docs/openai)。
 
+## xAI Grok {#xai}
+
+只用于 AI 润色，提供 xAI 的 Grok 模型。
+
+1. 在 [xAI 控制台](https://console.x.ai/)注册账号，并在 [Billing](https://console.x.ai/team/default/billing) 页面购买额度：没有额度时密钥会被拒绝。
+2. 在 [API Keys](https://console.x.ai/team/default/api-keys) 页面创建密钥。
+3. 在「AI 模型」页 xAI Grok 的设置中填写密钥。
+
+模型列表里推荐的第一个是 `grok-4.3`：Voltip 会让它不做推理，回答更快。`grok-4.20-0309-non-reasoning` 也不推理；`grok-4.7` 是最新的模型，总会做少量推理，润色会慢一些。保存密钥后，列表还会列出这把密钥能用的文本模型。
+
+- 官方文档：[快速开始](https://docs.x.ai/developers/quickstart)、[模型与价格](https://docs.x.ai/developers/models)。
+
 ## 硅基流动 {#siliconflow}
 
 用于语音识别和 AI 润色，两项服务共用一把密钥。
