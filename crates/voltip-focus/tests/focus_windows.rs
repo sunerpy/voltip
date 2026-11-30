@@ -16,7 +16,7 @@
 #![cfg(windows)]
 
 use std::process::{Child, Command};
-use std::sync::mpsc;
+use std::sync::{Mutex, mpsc};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -27,7 +27,7 @@ use voltip_platform::insert_check::rules::InsertCheck;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx};
 use windows::Win32::UI::Accessibility::{CUIAutomation8, IUIAutomation};
-use windows_sys::Win32::Foundation::RECT;
+use windows_sys::Win32::Foundation::{POINT, RECT};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
@@ -35,9 +35,9 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     VK_A, VK_CONTROL, VK_DELETE, VK_END, VK_HOME, VK_LEFT, VK_MENU, VK_SHIFT,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, ES_AUTOHSCROLL, ES_READONLY, FindWindowW, GetForegroundWindow, GetMessageW,
-    GetWindowRect, GetWindowThreadProcessId, HWND_TOPMOST, MSG, PostThreadMessageW, RegisterClassW, SWP_NOMOVE, SWP_NOSIZE, SetCursorPos, SetWindowPos,
-    TranslateMessage, WM_QUIT, WNDCLASSW, WS_BORDER, WS_CHILD, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, ES_AUTOHSCROLL, ES_READONLY, FindWindowW, GetClassNameW, GetCursorPos,
+    GetForegroundWindow, GetMessageW, GetWindowRect, GetWindowThreadProcessId, HWND_TOPMOST, MSG, PostThreadMessageW, RegisterClassW, SWP_NOMOVE, SWP_NOSIZE,
+    SetCursorPos, SetWindowPos, TranslateMessage, WM_MOUSEMOVE, WM_QUIT, WNDCLASSW, WS_BORDER, WS_CHILD, WS_OVERLAPPEDWINDOW, WS_VISIBLE, WindowFromPoint,
 };
 
 /// What is pasted: plain ASCII, so any control shows it as sent.
@@ -80,31 +80,89 @@ impl Focuser {
 /// Wait until `top` is the window in front.
 fn wait_front(top: isize, what: &str) {
     let until = Instant::now() + WAIT;
-    // SAFETY: plain query.
-    while unsafe { GetForegroundWindow() } as isize != top {
-        assert!(Instant::now() < until, "{what} did not come to the front");
+    loop {
+        // SAFETY: plain query.
+        let front = unsafe { GetForegroundWindow() } as isize;
+        if front == top {
+            return;
+        }
+        assert!(Instant::now() < until, "{what} did not come to the front (in front: {front:#x} {})", class_of(front));
         std::thread::sleep(Duration::from_millis(50));
     }
 }
 
+/// A window's class name, so a failure says what was in front (no window, the runner's terminal).
+fn class_of(hwnd: isize) -> String {
+    let mut name = [0u16; 128];
+    // SAFETY: a buffer on the stack and its length; a null or stale handle gives 0.
+    let n = unsafe { GetClassNameW(hwnd as *mut _, name.as_mut_ptr(), name.len() as i32) };
+    String::from_utf16_lossy(&name[..usize::try_from(n).unwrap_or(0)])
+}
+
+/// The last move of the pointer that a window of this test took from its thread's queue: when,
+/// the control it went to, and where the pointer was (screen coordinates).
+static MOVED: Mutex<Option<(Instant, isize, POINT)>> = Mutex::new(None);
+
 /// Click the middle of this test's own `control`, its window `top` raised above the others first:
 /// a click brings a window to the front and gives the control the focus, where UI Automation's
-/// SetFocus on a window of the calling process times out (CI 2026-10-29).
+/// SetFocus on a window of the calling process times out (CI 2026-10-29). The click goes out once
+/// the pointer's move to that point has reached `control` ([`hover`]).
 fn click(control: isize, top: isize, what: &str) {
     let mouse =
         |flags| INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT { dx: 0, dy: 0, mouseData: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } } };
     let clicks = [mouse(MOUSEEVENTF_LEFTDOWN), mouse(MOUSEEVENTF_LEFTUP)];
-    // SAFETY: live window handles of this process, a RECT on the stack, an array of INPUTs that
-    // outlives the call.
-    unsafe {
+    // SAFETY: live window handles of this process and a RECT on the stack.
+    let at = unsafe {
         SetWindowPos(top as *mut _, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
         let mut rect: RECT = std::mem::zeroed();
         assert!(GetWindowRect(control as *mut _, &raw mut rect) != 0, "the rectangle of {what}");
-        SetCursorPos((rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2);
-        let sent = SendInput(2, clicks.as_ptr(), std::mem::size_of::<INPUT>() as i32);
-        assert_eq!(sent, 2, "the click on {what}");
-    }
+        POINT { x: (rect.left + rect.right) / 2, y: (rect.top + rect.bottom) / 2 }
+    };
+    hover(control, at, what);
+    // SAFETY: an array of INPUTs that outlives the call.
+    let sent = unsafe { SendInput(2, clicks.as_ptr(), std::mem::size_of::<INPUT>() as i32) };
+    assert_eq!(sent, 2, "the click on {what}");
     wait_front(top, what);
+}
+
+/// Move the pointer to `at` and wait until `control` takes that move from its thread's queue: a
+/// click there then goes to `control`. A window shown under a resting pointer gets no move until
+/// the system routes the pointer to it, 12-27 ms after it is shown on windows-2025 (#237), and a
+/// click before that reached no window: CI run 46356441594, where the previous test's last click
+/// had left the pointer on this very point and nothing came to the front. A move to where the
+/// pointer already is reports nothing, so it goes by way of the pixel beside `at` then, and again
+/// each 100 ms until `control` has the move (2026-11-30, once in 30 stress rounds on windows-2025:
+/// after 324 ms, at the fourth move).
+fn hover(control: isize, at: POINT, what: &str) {
+    let started = Instant::now();
+    let until = started + WAIT;
+    let mut moves = 0;
+    loop {
+        let moved = Instant::now();
+        // SAFETY: plain calls, a POINT on the stack.
+        unsafe {
+            let mut now = POINT { x: 0, y: 0 };
+            if GetCursorPos(&raw mut now) != 0 && (now.x, now.y) == (at.x, at.y) {
+                SetCursorPos(at.x + 1, at.y);
+            }
+            SetCursorPos(at.x, at.y);
+        }
+        moves += 1;
+        let next = moved + Duration::from_millis(100);
+        while Instant::now() < next {
+            let reached = MOVED.lock().unwrap().is_some_and(|(when, hwnd, pt)| when >= moved && hwnd == control && (pt.x, pt.y) == (at.x, at.y));
+            if reached {
+                if moves > 1 {
+                    println!("{what}: the pointer's move to {},{} reached it after {} ms, at move {moves}", at.x, at.y, started.elapsed().as_millis());
+                }
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        // SAFETY: plain query.
+        let there = unsafe { WindowFromPoint(at) } as isize;
+        assert!(Instant::now() < until, "the pointer's move to {},{} did not reach {what} within {WAIT:?} (the window there: {there:#x})", at.x, at.y);
+    }
 }
 
 /// This test's window: a read-only EDIT showing 前文 and an editable one, on a thread of their own
@@ -167,6 +225,10 @@ impl OwnWindow {
                 tx.send((GetCurrentThreadId(), top as isize, readonly as isize, other as isize)).unwrap();
                 let mut msg: MSG = std::mem::zeroed();
                 while GetMessageW(&raw mut msg, std::ptr::null_mut(), 0, 0) > 0 {
+                    // The pointer's moves, for `hover`.
+                    if msg.message == WM_MOUSEMOVE {
+                        *MOVED.lock().unwrap() = Some((Instant::now(), msg.hwnd as isize, msg.pt));
+                    }
                     TranslateMessage(&raw const msg);
                     DispatchMessageW(&raw const msg);
                 }
@@ -308,6 +370,33 @@ fn a_paste_lands_in_notepad_a_read_only_edit_stays_and_another_edit_takes_the_fo
     let watch = wait_watch(&reader, OWN);
     click(own.other, own.top, "the other EDIT");
     assert_eq!(watch.settle(WATCH), Settled::unconfirmed(UnconfirmedWhy::ControlChanged), "the focus moved");
+}
+
+/// Regression (CI run 46356441594, job 141641558498): the kept-edit test's last click had left the
+/// pointer on the read-only EDIT's point; Notepad, in front and with the last input (the paste's
+/// Ctrl+V), was ended; the paste test's window came up under the resting pointer, and the click a
+/// few ms later brought nothing to the front within 20 s ("the read-only EDIT did not come to the
+/// front"). A window shown under a resting pointer gets the pointer 12-27 ms after it shows
+/// (windows-2025, #237). Here that order three times. It has not failed without the wait in
+/// `click` (2026-11-30: a run of this test 20 times and of the whole file 10 times on windows-2025
+/// passed), so the cause stays an inference; a failure now names the window that was in front.
+#[test]
+#[ignore = "clicks windows it brings to the front: CI's windows-2025 desktop only"]
+fn regression_a_window_shown_under_the_resting_pointer_after_notepad_closed_comes_to_the_front_when_clicked() {
+    let focuser = Focuser::new();
+    let first = OwnWindow::open();
+    // The pointer rests on this point from here on.
+    click(first.readonly, first.top, "the read-only EDIT");
+    drop(first);
+    for _ in 0..3 {
+        let notepad = Notepad::open();
+        focuser.focus(notepad.window, notepad.window, "Notepad");
+        // Notepad takes the last input, as it took the paste's Ctrl+V.
+        drop(Held::down(&[VK_END]));
+        drop(notepad);
+        let own = OwnWindow::open();
+        click(own.readonly, own.top, "the read-only EDIT");
+    }
 }
 
 /// Read the kept control until `wanted` holds (the keys reach the window a little later).
