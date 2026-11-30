@@ -24,6 +24,8 @@ description: 个人词典纠正识别器容易听错的词，替换规则改写�
 | 阿里云百炼的其他识别模型，例如 qwen3-asr-flash、paraformer-realtime-v2 | 不发送 |
 | 火山引擎豆包语音、腾讯云语音识别、智谱 GLM 的 glm-asr-2512、阶跃星辰 stepaudio-2.5-asr | 作为热词发送 |
 | 阶跃星辰 stepaudio-2.5-asr-stream | 作为提示词发送 |
+| xAI Grok 的 grok-voice-transcribe-2.0 | 作为关键词发送 |
+| Mistral AI 的 Voxtral 模型 | 作为上下文发送 |
 | 讯飞语音听写、讯飞实时语音转写、百度智能云语音、小米 MiMo 的 mimo-v2.5-asr | 不发送；讯飞的热词可以在讯飞控制台为应用上传 |
 | 本地模型 | 不发送 |
 

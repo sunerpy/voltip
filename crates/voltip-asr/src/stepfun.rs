@@ -34,9 +34,10 @@ use url::Url;
 
 use crate::client::{Transcript, client_builder, http_error, map_reqwest, retry_after_ms, send, truncate_chars};
 use crate::config::{AsrConfig, MAX_ERROR_BODY_CHARS};
-use crate::dashscope::{join_sentences, wav_format};
+use crate::dashscope::join_sentences;
 use crate::error::AsrError;
 use crate::realtime::{self, BYTES_PER_MS, SAMPLE_RATE};
+use crate::split::pieces;
 use crate::vendor::{RealtimeEvent, RealtimeEvents, RealtimeInput, VendorAsr, endpoint};
 
 /// The whole-file model a `…-stream` model's recorded takes go to.
@@ -288,18 +289,6 @@ impl VendorAsr for StepfunAsr {
     }
 }
 
-/// A take within one request's size as it is; a longer one in pieces of at most `max_ms` cut in
-/// its pauses.
-fn pieces(wav: &[u8], max_ms: u64) -> Vec<Vec<u8>> {
-    match wav_format(wav) {
-        Ok(format) if format.sample_rate == SAMPLE_RATE && ((format.data.1 - format.data.0) / BYTES_PER_MS) as u64 > max_ms => {
-            let pcm = &wav[format.data.0..format.data.1];
-            crate::split::quiet_cuts(pcm, max_ms).into_iter().map(|range| crate::split::wav(&pcm[range], SAMPLE_RATE)).collect()
-        }
-        _ => vec![wav.to_vec()],
-    }
-}
-
 /// An `input_audio_buffer.append` of `pcm`.
 fn append(pcm: &[u8]) -> Message {
     Message::text(
@@ -546,6 +535,7 @@ mod tests {
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
     use super::*;
+    use crate::dashscope::wav_format;
 
     fn config(base: &str, model: &str) -> AsrConfig {
         AsrConfig::new(base, model).with_token(Some("sf-test".into()))

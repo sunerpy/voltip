@@ -29,6 +29,8 @@ pub enum ProviderId {
     Google,
     /// xAI: the Grok models (clean-up) and its speech to text (recognition).
     Xai,
+    /// Mistral AI: its chat models (clean-up) and Voxtral's transcription models (recognition).
+    Mistral,
     /// SiliconFlow (硅基流动).
     Siliconflow,
     /// Alibaba Cloud Model Studio (阿里云百炼, the DashScope API): its own recognition protocols
@@ -73,13 +75,14 @@ pub enum ProviderId {
 
 impl ProviderId {
     /// Every provider in display order.
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; 24] = [
         Self::Builtin,
         Self::Local,
         Self::Openai,
         Self::Groq,
         Self::Google,
         Self::Xai,
+        Self::Mistral,
         Self::Siliconflow,
         Self::Aliyun,
         Self::VolcengineSpeech,
@@ -108,6 +111,7 @@ impl ProviderId {
             Self::Groq => "groq",
             Self::Google => "google",
             Self::Xai => "xai",
+            Self::Mistral => "mistral",
             Self::Siliconflow => "siliconflow",
             Self::Aliyun => "aliyun",
             Self::VolcengineSpeech => "volcengine_speech",
@@ -419,6 +423,9 @@ pub enum AsrProtocol {
     MimoChat,
     /// xAI ([`ProviderId::Xai`]): `POST {base}/stt`, multipart, the file last.
     XaiStt,
+    /// Mistral's Voxtral ([`ProviderId::Mistral`]): `POST {base}/audio/transcriptions`, multipart,
+    /// the glossary as `context_bias`.
+    MistralTranscriptions,
 }
 
 impl AsrProtocol {
@@ -437,6 +444,7 @@ impl AsrProtocol {
             ProviderId::Glm => Self::ZhipuTranscriptions,
             ProviderId::Mimo => Self::MimoChat,
             ProviderId::Xai => Self::XaiStt,
+            ProviderId::Mistral => Self::MistralTranscriptions,
             _ => Self::of(url, model),
         }
     }
@@ -497,7 +505,8 @@ pub enum GlossaryRoute {
     /// As the request's `prompt` (an OpenAI-compatible endpoint, the built-in service).
     Prompt,
     /// As the service's hot words: Model Studio's `qwen-audio` models, 豆包语音, Tencent Cloud,
-    /// GLM-ASR, StepFun's whole-file models (docs/dictation.md §3.15) and xAI's `keyterm`s (§3.17).
+    /// GLM-ASR, StepFun's whole-file models (docs/dictation.md §3.15), xAI's `keyterm`s (§3.17) and
+    /// Mistral's `context_bias` (§3.18).
     Hotwords,
     /// The service in use takes none: an on-device model (the dictionary corrects its text
     /// afterwards), Model Studio's other models, iFlytek, Baidu, MiMo.
@@ -519,7 +528,8 @@ impl GlossaryRoute {
             | AsrProtocol::TencentRealtime
             | AsrProtocol::StepfunTranscriptions
             | AsrProtocol::ZhipuTranscriptions
-            | AsrProtocol::XaiStt => Self::Hotwords,
+            | AsrProtocol::XaiStt
+            | AsrProtocol::MistralTranscriptions => Self::Hotwords,
             AsrProtocol::DashscopeMultimodal
             | AsrProtocol::DashscopeDuplex
             | AsrProtocol::DashscopeChat
@@ -641,6 +651,37 @@ pub const PROVIDERS: &[ProviderSpec] = &[
         quota_url: None,
         // Where credits are bought before a key answers (docs.x.ai quickstart, read 2026-11-30).
         setup_url: Some("https://console.x.ai/team/default/billing"),
+    },
+    // Mistral AI (docs.mistral.ai, read 2026-11-30). Clean-up through the native
+    // `/v1/chat/completions`, which takes this client's OpenAI-style body; the OpenAI-compatible
+    // `/openai/v1` is a public preview. The suggestions are generally available: `mistral-small-latest`
+    // (Mistral Small 4) stops reasoning with `reasoning_effort: none` (voltip-refine's
+    // `chat_controls`), `ministral-8b-latest` (Ministral 3 8B) does not reason, and
+    // `mistral-large-latest` (Mistral Large 4) reasons at `low` at least; Mistral Medium 3.5 has been
+    // deprecated since 2026-10-31. Recognition: Voxtral Mini Transcribe 3 and Voxtral Small Transcribe
+    // 3 (a public preview at Mistral) on `/v1/audio/transcriptions`, 53 languages, Chinese among
+    // them, the glossary as `context_bias`. A new account starts in Free mode, whose included usage
+    // the API draws on. Not tried on a real account: no key was available.
+    ProviderSpec {
+        id: ProviderId::Mistral,
+        asr: Some(ServicePreset {
+            base_url: "https://api.mistral.ai/v1",
+            models: &["voxtral-mini-transcribe-latest", "voxtral-small-transcribe-3-0"],
+            sites: &[],
+        }),
+        llm: Some(ServicePreset {
+            base_url: "https://api.mistral.ai/v1",
+            models: &["mistral-small-latest", "ministral-8b-latest", "mistral-large-latest"],
+            sites: &[],
+        }),
+        key: KeyPolicy::Required,
+        credential: Credential::Key,
+        lists_models: true,
+        on_device: false,
+        // Studio's API keys, the page for the keys one owns (docs.mistral.ai, API keys).
+        console_url: Some("https://console.mistral.ai/home?profile_dialog=api-keys"),
+        quota_url: None,
+        setup_url: None,
     },
     ProviderSpec {
         id: ProviderId::Siliconflow,
@@ -1028,6 +1069,13 @@ pub fn usable_models(provider: ProviderId, kind: ServiceKind, url: &str, ids: Ve
     let mut out: Vec<String> = match (provider, kind) {
         (ProviderId::Custom | ProviderId::Builtin, _) => ids,
         (ProviderId::Google, ServiceKind::Llm) => google_text_models(ids),
+        // Mistral's realtime transcription model is a WebSocket session's, not `/audio/transcriptions`'.
+        (ProviderId::Mistral, ServiceKind::Asr) => ids.into_iter().filter(|id| has(id, &SPEECH_TO_TEXT) && !has(id, &["realtime"])).collect(),
+        // `voxtral-mini-latest` and `voxtral-mini-2602` are Voxtral Mini Transcribe 2, a
+        // transcription model without the word in its id; the chatting Voxtral is `voxtral-small-…`.
+        (ProviderId::Mistral, ServiceKind::Llm) => {
+            ids.into_iter().filter(|id| !has(id, &NOT_CHAT) && !id.to_ascii_lowercase().starts_with("voxtral-mini-")).collect()
+        }
         (_, ServiceKind::Asr) => {
             ids.into_iter().filter(|id| has(id, &SPEECH_TO_TEXT) && AsrProtocol::of(url, id) != AsrProtocol::DashscopeUnsupported).collect()
         }
@@ -1061,6 +1109,7 @@ pub fn key_entry(provider: ProviderId, kind: ServiceKind) -> Option<&'static str
         (ProviderId::Groq, _) => Some("provider-key.groq"),
         (ProviderId::Google, _) => Some("provider-key.google"),
         (ProviderId::Xai, _) => Some("provider-key.xai"),
+        (ProviderId::Mistral, _) => Some("provider-key.mistral"),
         (ProviderId::Siliconflow, _) => Some("provider-key.siliconflow"),
         (ProviderId::Aliyun, _) => Some("provider-key.aliyun"),
         (ProviderId::VolcengineSpeech, _) => Some("provider-key.volcengine-speech"),
@@ -1425,8 +1474,8 @@ mod tests {
         assert_eq!(key_entry(ProviderId::Aliyun, ServiceKind::Asr), Some("provider-key.aliyun"));
         assert_eq!(key_entry(ProviderId::Aliyun, ServiceKind::Asr), key_entry(ProviderId::Aliyun, ServiceKind::Llm));
         let entries = key_entries();
-        // One per vendor plus the custom provider's two (xAI's since 2026-11-30).
-        assert_eq!(entries.len(), 21, "{entries:?}");
+        // One per vendor plus the custom provider's two (xAI's and Mistral's since 2026-11-30).
+        assert_eq!(entries.len(), 22, "{entries:?}");
         assert!(entries.iter().all(|e| e.starts_with("provider-key.")));
     }
 
@@ -1585,6 +1634,36 @@ mod tests {
         let base = "https://api.x.ai/v1";
         assert_eq!(usable_models(ProviderId::Xai, ServiceKind::Llm, base, xai), ["grok-4.20-0309-non-reasoning", "grok-4.3", "grok-4.7"]);
 
+        // Mistral lists its transcription, speech, embedding, moderation and OCR models beside the
+        // chat ones (docs.mistral.ai models and audio pages, read 2026-11-30); the realtime
+        // transcription model needs a WebSocket session, and `voxtral-mini-latest` /
+        // `voxtral-mini-2602` are Voxtral Mini Transcribe 2, served on /audio/transcriptions only
+        // (`voxtral-small-latest` chats, with audio understanding).
+        let mistral = ids(&[
+            "mistral-small-latest",
+            "mistral-large-latest",
+            "ministral-8b-latest",
+            "voxtral-mini-latest",
+            "voxtral-mini-2602",
+            "voxtral-small-latest",
+            "voxtral-mini-transcribe-latest",
+            "voxtral-small-transcribe-3-0",
+            "voxtral-mini-transcribe-realtime-3-0",
+            "voxtral-mini-tts-3-0",
+            "mistral-embed",
+            "mistral-moderation-latest",
+            "mistral-ocr-latest",
+        ]);
+        let base = "https://api.mistral.ai/v1";
+        assert_eq!(
+            usable_models(ProviderId::Mistral, ServiceKind::Asr, base, mistral.clone()),
+            ["voxtral-mini-transcribe-latest", "voxtral-small-transcribe-3-0"]
+        );
+        assert_eq!(
+            usable_models(ProviderId::Mistral, ServiceKind::Llm, base, mistral),
+            ["ministral-8b-latest", "mistral-large-latest", "mistral-small-latest", "voxtral-small-latest"]
+        );
+
         // Model Studio: only the recognition models this client speaks to.
         let studio = ids(&[
             "qwen-audio-3.1-asr-flash-streaming",
@@ -1661,6 +1740,7 @@ mod tests {
             (ProviderId::Glm, "glm-asr-2512", ZhipuTranscriptions),
             (ProviderId::Mimo, "mimo-v2.5-asr", MimoChat),
             (ProviderId::Xai, "grok-voice-transcribe-2.0", XaiStt),
+            (ProviderId::Mistral, "voxtral-mini-transcribe-latest", MistralTranscriptions),
         ];
         for (provider, model, want) in table {
             let preset = provider.spec().asr.expect("recognises");
@@ -1683,7 +1763,7 @@ mod tests {
         for p in [VolcengineSauc, TencentRealtime, IflytekIat, IflytekRtasr, BaiduRealtime, StepfunRealtime, DashscopeDuplex] {
             assert!(p.streams(), "{p:?}");
         }
-        for p in [StepfunTranscriptions, ZhipuTranscriptions, MimoChat, XaiStt] {
+        for p in [StepfunTranscriptions, ZhipuTranscriptions, MimoChat, XaiStt, MistralTranscriptions] {
             assert!(!p.streams(), "{p:?}");
         }
     }
@@ -1699,6 +1779,7 @@ mod tests {
         assert_eq!(route(ProviderId::Tencent, "16k_zh_en"), GlossaryRoute::Hotwords);
         assert_eq!(route(ProviderId::Glm, "glm-asr-2512"), GlossaryRoute::Hotwords);
         assert_eq!(route(ProviderId::Xai, "grok-voice-transcribe-2.0"), GlossaryRoute::Hotwords);
+        assert_eq!(route(ProviderId::Mistral, "voxtral-mini-transcribe-latest"), GlossaryRoute::Hotwords);
         assert_eq!(route(ProviderId::Stepfun, "stepaudio-2.5-asr"), GlossaryRoute::Hotwords);
         assert_eq!(route(ProviderId::Stepfun, "stepaudio-2.5-asr-stream"), GlossaryRoute::Prompt);
         for (provider, model) in

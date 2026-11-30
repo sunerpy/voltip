@@ -34,6 +34,7 @@ pub fn vendor_of(protocol: AsrProtocol) -> Option<Vendor> {
         AsrProtocol::ZhipuTranscriptions => Vendor::Zhipu,
         AsrProtocol::MimoChat => Vendor::Mimo,
         AsrProtocol::XaiStt => Vendor::Xai,
+        AsrProtocol::MistralTranscriptions => Vendor::Mistral,
         AsrProtocol::OpenaiTranscriptions
         | AsrProtocol::DashscopeChat
         | AsrProtocol::DashscopeMultimodal

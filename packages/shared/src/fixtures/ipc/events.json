@@ -1893,6 +1893,36 @@
         }
       },
       {
+        "id": "mistral",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "asr": {
+          "model": "voxtral-mini-transcribe-latest",
+          "presets": ["voxtral-mini-transcribe-latest", "voxtral-small-transcribe-3-0"],
+          "base_url": "https://api.mistral.ai/v1",
+          "default_base_url": "https://api.mistral.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        },
+        "llm": {
+          "model": "mistral-small-latest",
+          "presets": ["mistral-small-latest", "ministral-8b-latest", "mistral-large-latest"],
+          "base_url": "https://api.mistral.ai/v1",
+          "default_base_url": "https://api.mistral.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
         "id": "siliconflow",
         "key": "required",
         "on_device": false,
@@ -2632,6 +2662,36 @@
           "presets": ["grok-4.3", "grok-4.20-0309-non-reasoning", "grok-4.7"],
           "base_url": "https://api.x.ai/v1",
           "default_base_url": "https://api.x.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
+        "id": "mistral",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "asr": {
+          "model": "voxtral-mini-transcribe-latest",
+          "presets": ["voxtral-mini-transcribe-latest", "voxtral-small-transcribe-3-0"],
+          "base_url": "https://api.mistral.ai/v1",
+          "default_base_url": "https://api.mistral.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        },
+        "llm": {
+          "model": "mistral-small-latest",
+          "presets": ["mistral-small-latest", "ministral-8b-latest", "mistral-large-latest"],
+          "base_url": "https://api.mistral.ai/v1",
+          "default_base_url": "https://api.mistral.ai/v1",
           "key": {
             "set": false,
             "source": "none"
@@ -3387,6 +3447,36 @@
         }
       },
       {
+        "id": "mistral",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "asr": {
+          "model": "voxtral-mini-transcribe-latest",
+          "presets": ["voxtral-mini-transcribe-latest", "voxtral-small-transcribe-3-0"],
+          "base_url": "https://api.mistral.ai/v1",
+          "default_base_url": "https://api.mistral.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        },
+        "llm": {
+          "model": "mistral-small-latest",
+          "presets": ["mistral-small-latest", "ministral-8b-latest", "mistral-large-latest"],
+          "base_url": "https://api.mistral.ai/v1",
+          "default_base_url": "https://api.mistral.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
         "id": "siliconflow",
         "key": "required",
         "on_device": false,
@@ -4125,6 +4215,36 @@
           "presets": ["grok-4.3", "grok-4.20-0309-non-reasoning", "grok-4.7"],
           "base_url": "https://api.x.ai/v1",
           "default_base_url": "https://api.x.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
+        "id": "mistral",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "asr": {
+          "model": "voxtral-mini-transcribe-latest",
+          "presets": ["voxtral-mini-transcribe-latest", "voxtral-small-transcribe-3-0"],
+          "base_url": "https://api.mistral.ai/v1",
+          "default_base_url": "https://api.mistral.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        },
+        "llm": {
+          "model": "mistral-small-latest",
+          "presets": ["mistral-small-latest", "ministral-8b-latest", "mistral-large-latest"],
+          "base_url": "https://api.mistral.ai/v1",
+          "default_base_url": "https://api.mistral.ai/v1",
           "key": {
             "set": false,
             "source": "none"
@@ -4904,6 +5024,36 @@
         }
       },
       {
+        "id": "mistral",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "asr": {
+          "model": "voxtral-mini-transcribe-latest",
+          "presets": ["voxtral-mini-transcribe-latest", "voxtral-small-transcribe-3-0"],
+          "base_url": "https://api.mistral.ai/v1",
+          "default_base_url": "https://api.mistral.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        },
+        "llm": {
+          "model": "mistral-small-latest",
+          "presets": ["mistral-small-latest", "ministral-8b-latest", "mistral-large-latest"],
+          "base_url": "https://api.mistral.ai/v1",
+          "default_base_url": "https://api.mistral.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
         "id": "siliconflow",
         "key": "required",
         "on_device": false,
@@ -5642,6 +5792,36 @@
           "presets": ["grok-4.3", "grok-4.20-0309-non-reasoning", "grok-4.7"],
           "base_url": "https://api.x.ai/v1",
           "default_base_url": "https://api.x.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
+        "id": "mistral",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "asr": {
+          "model": "voxtral-mini-transcribe-latest",
+          "presets": ["voxtral-mini-transcribe-latest", "voxtral-small-transcribe-3-0"],
+          "base_url": "https://api.mistral.ai/v1",
+          "default_base_url": "https://api.mistral.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        },
+        "llm": {
+          "model": "mistral-small-latest",
+          "presets": ["mistral-small-latest", "ministral-8b-latest", "mistral-large-latest"],
+          "base_url": "https://api.mistral.ai/v1",
+          "default_base_url": "https://api.mistral.ai/v1",
           "key": {
             "set": false,
             "source": "none"

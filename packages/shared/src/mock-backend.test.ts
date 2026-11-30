@@ -1655,6 +1655,7 @@ describe("MockBackend history, engines and secrets", () => {
       "groq",
       "google",
       "xai",
+      "mistral",
       "siliconflow",
       "aliyun",
       "volcengine_speech",

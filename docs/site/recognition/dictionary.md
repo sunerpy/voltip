@@ -24,6 +24,8 @@ Right after recognition, every heard-as spelling in the text is replaced with th
 | Model Studio's other speech models, such as qwen3-asr-flash and paraformer-realtime-v2 | Not sent |
 | Volcengine Doubao Speech, Tencent Cloud Speech Recognition, Zhipu GLM's glm-asr-2512, StepFun stepaudio-2.5-asr | Sent as hot words |
 | StepFun stepaudio-2.5-asr-stream | Sent as a prompt |
+| xAI Grok's grok-voice-transcribe-2.0 | Sent as key terms |
+| Mistral AI's Voxtral models | Sent as context |
 | iFlytek Dictation, iFlytek Realtime Transcription, Baidu AI Cloud Speech, Xiaomi MiMo's mimo-v2.5-asr | Not sent; iFlytek's hot words can be uploaded for the app in the iFlytek console |
 | Local models | Not sent |
 
