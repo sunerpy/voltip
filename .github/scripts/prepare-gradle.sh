@@ -24,7 +24,14 @@
 #      close to the android job's 60-minute limit). Gradle retries only failures it takes for
 #      transient: timeouts, refused or reset connections, HTTP 5xx, 408 and 429.
 #   3. --probe, which the build steps run only when the build failed: one request for that marker
-#      to each of the three repositories, so the log says which one answered what.
+#      to each repository, so the log says which one answered what.
+#   4. Maven Central itself. Ten tries were not enough either: on 2026-11-30 Maven Central answered
+#      the marker with HTTP 429 for all of them, seventeen minutes, while the Gradle plugin portal
+#      answered 200 (ci.yml run 46392269076, PR #283; the probe: "repo.maven.apache.org/maven2:
+#      HTTP 429 from 104.18.18.12"). Gradle moves on to the next repository after a 404 only. The
+#      init script gradle/maven-central-mirror.init.gradle.kts goes into GRADLE_USER_HOME/init.d
+#      and points every Maven Central repository of every build at Google's mirror of it
+#      (maven-central.storage-download.googleapis.com), which serves the same artifacts.
 #
 # Usage: .github/scripts/prepare-gradle.sh APP_DIR          (apps/mobile-rn, after pnpm install)
 #        .github/scripts/prepare-gradle.sh --dist-dir URL   (prints the wrapper's <name>/<hash>)
@@ -63,9 +70,11 @@ if [[ "${1:-}" == "--dist-dir" ]]; then
 fi
 if [[ "${1:-}" == "--probe" ]]; then
 	# The marker the build asks for first (@react-native/gradle-plugin's settings.gradle.kts), in
-	# the order Gradle asks the repositories. A healthy answer is 404, 404, 200.
+	# the order Gradle asks the repositories. A healthy answer is 404, 404, 404, 200.
 	marker=org/gradle/toolchains/foojay-resolver-convention/org.gradle.toolchains.foojay-resolver-convention.gradle.plugin/1.0.0/org.gradle.toolchains.foojay-resolver-convention.gradle.plugin-1.0.0.pom
-	for repo in https://repo.maven.apache.org/maven2 https://dl.google.com/dl/android/maven2 https://plugins.gradle.org/m2; do
+	# Google's mirror stands in for Maven Central (4.); Maven Central itself is asked as well, to
+	# see whether it still refuses.
+	for repo in https://maven-central.storage-download.googleapis.com/maven2 https://repo.maven.apache.org/maven2 https://dl.google.com/dl/android/maven2 https://plugins.gradle.org/m2; do
 		curl -sS -o /dev/null --max-time 30 \
 			-w "prepare-gradle: probe ${repo#https://}: HTTP %{http_code} from %{remote_ip}, retry-after '%header{retry-after}'\n" \
 			"$repo/$marker" || echo "prepare-gradle: probe ${repo#https://}: no answer (curl exit $?)"
@@ -98,4 +107,6 @@ grep -v -E '^systemProp\.org\.gradle\.internal\.repository\.(max\.tentatives|ini
 } >>"$properties.new"
 mv -f "$properties.new" "$properties"
 # Only these two lines: the file may hold other settings, such as a signing password on a desktop.
-echo "prepare-gradle: $zip ready for the wrapper; $properties retries a repository $MAX_TENTATIVES times, $INITIAL_BACKOFF_MS ms apart and doubling"
+mkdir -p "$home/init.d"
+cp "$here/gradle/maven-central-mirror.init.gradle.kts" "$home/init.d/"
+echo "prepare-gradle: $zip ready for the wrapper; $properties retries a repository $MAX_TENTATIVES times, $INITIAL_BACKOFF_MS ms apart and doubling; $home/init.d sends Maven Central requests to Google's mirror"
