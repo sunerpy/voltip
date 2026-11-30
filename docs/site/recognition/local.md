@@ -39,6 +39,7 @@ The **Medical dictation (English)** model is Google's MedASR, made for doctors d
 - **Dictated punctuation and headings** become text: saying "period", "comma" or "new paragraph" writes the mark or the blank line, and a section heading such as "exam type" starts a line as `EXAM TYPE:`. Without dictated punctuation, MedASR writes ordinary punctuation itself.
 - **Whole recordings only**: while MedASR is the speech model, every dictation runs as **All at once**, also when a scene asks for another output mode. Your output mode setting stays as it is.
 - **Only for your own dictation**: the terms count serving the model to others as distributing it. So the [local service](/recognition/service) and `voltip-server` do not offer MedASR to other programs, and Voltip never picks it as a fallback model or when a quota runs out.
+- **Speak close to the microphone at an even volume.** In our tests MedASR missed very quiet speech, and when the volume changed during a recording it could miss its beginning.
 - A recording longer than 2 minutes is recognised in parts while you record. A heading that falls where two parts meet does not start a new line.
 
 ## Downloading

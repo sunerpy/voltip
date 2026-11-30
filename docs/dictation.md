@@ -934,7 +934,7 @@ issue #192「模型下载，不能设置保存路径？C 盘满了」。用户�
 
 应用内反馈问能否下载 Google MedASR 这类面向专业工作的模型。用户决定（2026-11-30）把它做成第七个内置本地模型。
 
-- **条目**：`medasr`，显示名「医学口述」，档位 `Tier::Medical`（wire `medical`，界面「医学口述（英文）」），transcribe_cpp，`languages: ["en"]`，文件见 §10 的档位表，`max_piece` 见 §29.8。transcribe-cpp 0.4.1 的 `medasr` 架构只识别英文，不检测语言，不接受语言提示，也不支持流式和词汇提示，所以 `language_for` 不给它传语言。
+- **条目**：`medasr`，显示名「医学口述」，档位 `Tier::Medical`（wire `medical`，界面「医学口述（英文）」），transcribe_cpp，`languages: ["en"]`，文件见 §10 的档位表，`max_piece` 30 s（§29.8）。transcribe-cpp 0.4.1 的 `medasr` 架构只识别英文，不检测语言，不接受语言提示，也不支持流式和词汇提示，所以 `language_for` 不给它传语言。
 - **输出转换**（`voltip_core::dictation::markup`，`ModelEntry.markup = Markup::MedAsr`）：
   - 口述的标点 `{period}`、`{comma}`、`{colon}`、`{semicolon}`、`{question mark}`、`{exclamation point}` / `{exclamation mark}` 换成标点，贴在前一个词后面。
   - `{new paragraph}` 空一行，`{new line}` 换行。
@@ -964,7 +964,10 @@ issue #192「模型下载，不能设置保存路径？C 盘满了」。用户�
   - 语音服务：识别服务商是本机、当前本地模型有条款时，`serve::not_ready` 返回「当前语音模型按 Google HAI-DEF 使用条款不通过语音服务提供：医学口述」，请求按未就绪拒绝；App 的设置 › 本机服务这时显示同样的说明。
   - `voltip-server`（`cli::TermsRule::Withheld`）：`--list-models` 不列出 MedASR，`--download-model medasr` 退出码 2；`--check --local-model medasr` 显示「（medasr，不提供）」和原因，不提示下载。
   - 托管的内置服务跑的是部署里的 vLLM，与本地目录无关。
-- **已知限制**：超过 2 分钟的长录音由核心按 20–45 s 分段识别（§22.3），段与段之间用空格连接，落在分段处的节标题不会另起一行。Metal（macOS）没有实测。
+- **已知限制**：
+  - 超过 2 分钟的长录音由核心按 20–45 s 分段识别（§22.3），段与段之间用空格连接，落在分段处的节标题不会另起一行。
+  - 音量低、说话人或音量前后变化大的录音，MedASR 会漏掉前面的内容（§29.8 的测量），站点文档建议贴近麦克风、保持音量平稳。
+  - 真显卡和 Metal（macOS）没有实测，Vulkan 只在 Mesa lavapipe 上跑过（§29.8）。
 - **门禁**：`dictation/markup.rs`（真实输出、句中节标题、未知记号）、`model_terms.rs`、`voltip-core/tests/models.rs`（同意前下载与导入被拒绝、写记录失败、重启后仍然有效）、`engines.rs`（`whole_take_only`、候补规则）、`dictation/engine.rs`（各种模式和场景模式按整段；候补链不为它建客户端）、`serve/tests.rs`（拒绝及原因）、`voltip-asr-local/tests/terms.rs`（构建镜像从不被请求、两种命令行规则）、`transcriber.rs`（分段拼好后再转换），以及真模型测试 `real_medasr_gguf_transcribes_a_dictation`（`#[ignore]`，样音用环境变量给出，不提交）。
 
 ## 11. 流式识别（边说边出字，2026-09-25 契约）
@@ -3136,6 +3139,17 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 
   最慢推理是两种语言里较慢的一次。实时率（推理 / 音频，两种语言的平均，30 s → 121 s）：SenseVoice Linux 0.021 → 0.043、Windows 0.044 → 0.087；Paraformer Linux 0.016 → 0.029、Windows 0.034 → 0.063；Qwen3-ASR 0.6B Linux 0.081 → 0.125、Windows 0.199 → 0.338；Qwen3-ASR 1.7B Linux 0.149 → 0.189。30 s 片段的最慢推理：SenseVoice Linux 0.7 s、Windows 1.4 s；Paraformer 0.5 s、1.1 s；Qwen3-ASR 0.6B 3.1 s、7.3 s；Qwen3-ASR 1.7B Linux 6.0 s（Windows 按同样的比例估算约 14 s）。
 - **结论**：四个整段识别模型的 `max_piece` 都是 30 s。SenseVoice 的长输入大量漏字（119 s 的一条中文片段只输出 134 个字，参考是 361 个）；Paraformer 与两档 Qwen3-ASR 的中文在 60 s 时仍在界限内，英文在 60 s 时都超出（漏句）；Qwen3-ASR 1.7B 的中文到 119 s 才超出。此前 120 s 以内的录音整段送进模型，30–120 s 的本机听写因此漏字或失败。`LOCK_WAIT` = 2 × 75.3 s（1.7B 在 Windows 构建机上的估算值：Linux 上最慢 28.4 s × 0.6B 的 48.2 s / 18.2 s），取整为 155 s；只测量出的值里最慢的是 0.6B 在 Windows 上的 48.2 s。分段识别比整段快（实时率随长度上升），一条接近 2 分钟的录音分成 30 s 的几段识别，用时少于整段推理的这个数。
+- **MedASR**（2026-11-30，transcribe-cpp 0.4.1，只测英文；§10.10）：
+
+  | 模型 | 语言 | 机器 | 30 s | 60 s | 90 s | 119 s | 121 s | 121 s 最慢推理 | 峰值内存（121 s） |
+  |---|---|---|---|---|---|---|---|---|---|
+  | MedASR | 英文 WER | Linux | 63.62% | 79.03% | 92.79% | 98.07% | 95.27% | 4.8 s | 294 MB |
+  | | | Windows | 63.44% | 79.12% | 92.84% | 98.11% | 95.23% | 10.7 s | 244 MB |
+
+  - 按同样的规则，`max_piece` 是 30 s：两台机器上 60 s 起都超出界限。121 s 片段最慢一次推理是 Windows 上的 10.7 s，× 2 也远低于现在的 155 s，`LOCK_WAIT` 不变。
+  - FLEURS 上的错误率高，原因在语料：片段音量很低（RMS −50 到 −63 dBFS，口述样音约 −24 dBFS），而且由不同说话人的句子拼成。MedASR 在这种输入上会漏掉前面较轻的句子：片段 `en_us-00` 的前 12 s 单独识别时第一句能识别出来，整段 30 s 时这一句丢了；把每条片段的音量调到 −24 dBFS 后，30 s 的错误率降到 47.85%（Linux）。
+  - 同一位说话人连续口述时，长度不影响识别：sherpa-onnx 的 43.8 s 放射科口述样音重复成 88 s 和 132 s，三次都从头完整识别（80、160、240 个词）。
+  - 显卡：在 Linux 上用 Mesa lavapipe（软件 Vulkan）跑真模型测试，文本与 CPU 相同；真显卡没有实测（Windows 构建机的 Tesla T4 没有 Vulkan SDK，不能在那里构建 Vulkan 版），Metal 也没有实测。
 - 30 s 的界限让 30–120 s 的输入多了几次推理：60 s 的样音拼接片段，Qwen3-ASR 0.6B 分四段共 6.3 s，SenseVoice 1.6 s（Linux，transcribe-cpp 0.2.3）。
 
 ### 29.9 门禁

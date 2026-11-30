@@ -368,7 +368,9 @@ pub const CATALOGUE: &[ModelEntry] = &[
         repo: "handy-computer/medasr-gguf",
         package: None,
         files: &[ModelFile { name: "medasr-Q8_0.gguf", size: 127_712_448, sha256: "5a391a2154416b96241b829ac2c7eed8b64d197f00372512c9bbf63f4849c978" }],
-        // docs/dictation.md §29.8: measured on Linux and the Windows build machine (MEASURE).
+        // docs/dictation.md §29.8 (2026-11-30, FLEURS English): WER 63.6% at 30 s and 79.0% at 60 s
+        // on Linux, 63.4% / 79.1% on the Windows build machine, so 30 s, the floor. One speaker at
+        // one level is recognised whole at 132 s; the corpus' quiet, mixed speakers are what fail.
         max_piece: Duration::from_secs(30),
         terms: Some(ModelTerms::HaiDef),
         markup: Markup::MedAsr,
