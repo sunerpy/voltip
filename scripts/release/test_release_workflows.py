@@ -772,6 +772,32 @@ class GradleDownloads(unittest.TestCase):
         # The android job stops at 60 minutes and takes up to 21 when it passes.
         self.assertLess(waited_s, 25 * 60)
 
+    def test_regression_maven_central_requests_go_to_googles_mirror(self) -> None:
+        # ci.yml run 46392269076 (PR #283, 2026-11-30): Maven Central answered the foojay settings
+        # plugin's marker with HTTP 429 for all ten tries, seventeen minutes, and the build failed;
+        # the probe after it read "repo.maven.apache.org/maven2: HTTP 429" and "plugins.gradle.org/m2:
+        # HTTP 200". Gradle moves on to the next repository after a 404 only, so waiting longer
+        # does not help. Every Maven Central request of every build (settings, the included
+        # @react-native/gradle-plugin build, projects) goes to Google's mirror of it instead.
+        script = (ROOT / ".github/scripts/prepare-gradle.sh").read_text(encoding="utf-8")
+        init = ROOT / ".github/scripts/gradle/maven-central-mirror.init.gradle.kts"
+        self.assertTrue(init.is_file(), init)
+        body = init.read_text(encoding="utf-8")
+        # Both hooks, each with its own copy of the two addresses (Gradle isolates beforeProject).
+        for hook in ("beforeSettings {", "gradle.lifecycle.beforeProject {"):
+            self.assertEqual(body.count(hook), 1, hook)
+        self.assertEqual(body.count('val central = "https://repo.maven.apache.org/maven2"'), 2)
+        self.assertEqual(body.count('val mirror = "https://maven-central.storage-download.googleapis.com/maven2/"'), 2)
+        for handlers in (
+            "listOf(pluginManagement.repositories, dependencyResolutionManagement.repositories)",
+            "listOf(buildscript.repositories, repositories)",
+        ):
+            self.assertIn(handlers, body)
+        # Installed where Gradle reads init scripts by itself, for the wrapper's build and every
+        # build it includes; the probe asks the mirror too.
+        self.assertIn('cp "$here/gradle/maven-central-mirror.init.gradle.kts" "$home/init.d/"', script)
+        self.assertIn("https://maven-central.storage-download.googleapis.com/maven2", script.split('if [[ "${1:-}" == "--probe" ]]; then', 1)[1])
+
     def test_a_failed_android_build_asks_each_repository_once_for_the_plugin_marker(self) -> None:
         # Gradle's report names no host and no status (its plugin lookup reads a lenient view), so
         # a failed build asks the three repositories itself, and the log says which one refused.
