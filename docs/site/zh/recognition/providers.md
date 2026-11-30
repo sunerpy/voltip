@@ -64,6 +64,20 @@ AI 润色的模型列表里推荐的第一个是 `grok-4.3`：Voltip 会让它�
 
 - 官方文档：[快速开始](https://docs.x.ai/developers/quickstart)、[模型与价格](https://docs.x.ai/developers/models)。
 
+## Mistral AI {#mistral}
+
+用于语音识别和 AI 润色，提供 Mistral AI 的模型；两项服务共用一把密钥。新账号默认使用 Free mode，各套餐包含的用量见 [Mistral 的价格页](https://mistral.ai/pricing)。
+
+1. 注册 Mistral AI 账号并登录 [Studio](https://console.mistral.ai/)。
+2. 在个人资料的 [API Keys](https://console.mistral.ai/home?profile_dialog=api-keys) 中创建密钥。
+3. 在「语音模型」页或「AI 模型」页 Mistral AI 的设置中填写密钥。
+
+语音识别使用 Voxtral 模型：松开快捷键后识别整段录音，说话时不显示文字。推荐的第一个是 `voxtral-mini-transcribe-latest`；`voxtral-small-transcribe-3-0` 更大，也更准确。它们能识别 53 种语言，包括中文，但不包括粤语：听写语言设为粤语时，由模型自行判断语言。词典的词条作为上下文发给它。超过 30 分钟的录音会在停顿处分成几段发送。
+
+AI 润色的模型列表推荐 `mistral-small-latest`（Mistral Small 4）和 `mistral-medium-3-5`：Voltip 会让它们不做推理，回答更快。保存密钥后，列表还会列出这把密钥能用的文本模型。
+
+- 官方文档：[语音转文字](https://docs.mistral.ai/studio/audio/speech-to-text)、[上下文偏置](https://docs.mistral.ai/studio/audio/speech-to-text/bias-context-and-vocabulary)、[推理](https://docs.mistral.ai/inference/conversations/reasoning)、[模型](https://docs.mistral.ai/models)。
+
 ## 硅基流动 {#siliconflow}
 
 用于语音识别和 AI 润色，两项服务共用一把密钥。

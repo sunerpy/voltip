@@ -119,6 +119,19 @@ const SPECS: Readonly<Record<ProviderId, Omit<ProviderSpec, "id">>> = {
     console: true,
     setup: true,
   },
+  mistral: {
+    asr: {
+      baseUrl: "https://api.mistral.ai/v1",
+      models: ["voxtral-mini-transcribe-latest", "voxtral-small-transcribe-3-0"],
+    },
+    llm: {
+      baseUrl: "https://api.mistral.ai/v1",
+      models: ["mistral-small-latest", "mistral-medium-3-5"],
+    },
+    key: "required",
+    onDevice: false,
+    console: true,
+  },
   siliconflow: {
     asr: {
       baseUrl: "https://api.siliconflow.cn/v1",
@@ -357,6 +370,7 @@ const VENDOR_STREAMS: Partial<Record<ProviderId, (model: string) => boolean>> = 
   glm: () => false,
   mimo: () => false,
   xai: () => false,
+  mistral: () => false,
 };
 
 /** `AsrProtocol::resolve(provider, url, model).streams()` (docs/dictation.md §3.4, §3.15): a
@@ -385,6 +399,7 @@ const VENDOR_GLOSSARY: Partial<Record<ProviderId, (model: string) => GlossaryRou
   glm: () => "hotwords",
   mimo: () => "not_supported",
   xai: () => "hotwords",
+  mistral: () => "hotwords",
 };
 
 /** `GlossaryRoute::for_service(provider, url, model)` (docs/dictation.md §30.6): a vendor's own

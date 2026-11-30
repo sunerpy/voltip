@@ -150,7 +150,8 @@ enum Reasoner {
     /// Reasons unless told `thinking: {"type": "disabled"}` (GLM-4.5 to GLM-5.2, Kimi K2.5 and
     /// K2.6, Xiaomi MiMo, Tencent Hy3 and Hy4, the Doubao Seed models).
     Toggle,
-    /// Reasons unless told `reasoning_effort: "none"` (xAI's `grok-4.3`).
+    /// Reasons unless told `reasoning_effort: "none"` (xAI's `grok-4.3`, Mistral Small 4 and
+    /// Medium 3.5).
     Off,
 }
 
@@ -228,7 +229,24 @@ fn reasoner(name: &str) -> Reasoner {
     if name.starts_with("grok-") {
         return grok_reasoner(name);
     }
+    if name.starts_with("mistral-") {
+        return mistral_reasoner(name);
+    }
     Reasoner::No
+}
+
+/// Mistral's models (docs.mistral.ai reasoning, read 2026-11-30): Mistral Small 4 (`mistral-small-2603`,
+/// also served as `mistral-small-latest` and `mistral-small-4-0-26-03`) and Mistral Medium 3.5 stop
+/// reasoning with `none`; Mistral Large 4 always reasons and goes no lower than `low`; the older
+/// models take no effort.
+fn mistral_reasoner(name: &str) -> Reasoner {
+    if ["mistral-small-2603", "mistral-small-4", "mistral-small-latest", "mistral-medium-3-5"].iter().any(|p| name.starts_with(p)) {
+        Reasoner::Off
+    } else if name.starts_with("mistral-large-4") {
+        Reasoner::Effort(LONG_REASONING_TOKENS)
+    } else {
+        Reasoner::No
+    }
 }
 
 /// xAI's Grok models (docs.x.ai, models and reasoning, read 2026-11-30): only `grok-4.3` can stop
@@ -363,7 +381,35 @@ struct Completion {
 #[derive(Deserialize)]
 struct ChoiceMessage {
     #[serde(default)]
-    content: Option<String>,
+    content: Option<ChatContent>,
+}
+
+/// A chat answer's `content`: a string, or a list of chunks, as Mistral's models answer when they
+/// reason (docs.mistral.ai reasoning, read 2026-11-30): the reasoning in a `thinking` chunk, the
+/// answer in `text` chunks.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum ChatContent {
+    Text(String),
+    Chunks(Vec<ContentChunk>),
+}
+
+#[derive(Deserialize)]
+struct ContentChunk {
+    #[serde(default, rename = "type")]
+    kind: String,
+    #[serde(default)]
+    text: Option<String>,
+}
+
+impl ChatContent {
+    /// The answer: the string, or the text chunks in order (never the reasoning).
+    fn into_answer(self) -> String {
+        match self {
+            Self::Text(text) => text,
+            Self::Chunks(chunks) => chunks.into_iter().filter(|chunk| chunk.kind == "text").filter_map(|chunk| chunk.text).collect(),
+        }
+    }
 }
 
 /// What a request is for, as a metered request tells the built-in service ([`PURPOSE_HEADER`]).
@@ -568,7 +614,12 @@ impl RefineClient {
         let choice = parsed.choices.into_iter().next().ok_or_else(|| RefineError::BadResponse("no choices in response".into()))?;
         let latency_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
         let model = parsed.model.filter(|m| !m.trim().is_empty()).unwrap_or_else(|| self.config.model.clone());
-        Ok(Completion { content: choice.message.content.unwrap_or_default(), finish_reason: choice.finish_reason, latency_ms, model })
+        Ok(Completion {
+            content: choice.message.content.map(ChatContent::into_answer).unwrap_or_default(),
+            finish_reason: choice.finish_reason,
+            latency_ms,
+            model,
+        })
     }
 
     /// One Responses request (docs/dictation.md §3.7): the message items' `output_text` parts, in
@@ -1749,6 +1800,57 @@ mod tests {
         for (model, want) in table {
             assert_eq!(chat_controls(openrouter, model), want, "{model}");
         }
+    }
+
+    /// docs/dictation.md §3.18: Mistral Small 4 (`mistral-small-2603`, also `mistral-small-latest`
+    /// and `mistral-small-4-0-26-03`) and Mistral Medium 3.5 stop reasoning with
+    /// `reasoning_effort: none`; Mistral Large 4 always reasons and goes no lower than `low`; the
+    /// older models take no effort, so they are sent none (docs.mistral.ai reasoning, read
+    /// 2026-11-30).
+    #[test]
+    fn mistral_models_are_asked_not_to_reason_or_to_reason_little() {
+        let mistral = "https://api.mistral.ai/v1";
+        let openrouter = "https://openrouter.ai/api/v1";
+        let plain = ChatControls { temperature: true, ..ChatControls::default() };
+        let off = ChatControls { reasoning_effort: Some("none"), ..plain };
+        let table = [
+            ("mistral-small-latest", off),
+            ("mistral-small-2603", off),
+            ("mistral-small-4-0-26-03", off),
+            ("mistral-medium-3-5", off),
+            ("mistral-large-4-0", ChatControls { reasoning_effort: Some("low"), room: Some(1024), ..plain }),
+            ("mistral-small-2506", plain),
+            ("mistral-medium-2508", plain),
+            ("ministral-8b-latest", plain),
+            ("codestral-latest", plain),
+        ];
+        for (model, want) in table {
+            assert_eq!(chat_controls(mistral, model), want, "{model}");
+        }
+        let routed = ChatControls { openrouter_effort: Some("none"), ..plain };
+        assert_eq!(chat_controls(openrouter, "mistralai/mistral-small-2603"), routed);
+        assert_eq!(chat_controls(openrouter, "mistralai/mistral-small-3.2-24b-instruct"), plain);
+    }
+
+    /// docs/dictation.md §3.18: a Mistral model that reasons answers with `content` as a list of
+    /// chunks, its reasoning in a `thinking` chunk and the answer in `text` chunks (docs.mistral.ai
+    /// reasoning, read 2026-11-30); the clean-up is the text chunks, the reasoning never.
+    #[tokio::test]
+    async fn an_answer_in_chunks_is_its_text_chunks() {
+        let server = MockServer::start().await;
+        let content = json!([
+            { "type": "thinking", "thinking": [{ "type": "text", "text": "The user wants punctuation." }] },
+            { "type": "text", "text": "明天上午十点开会，" },
+            { "type": "text", "text": "请带上上周的数据。" }
+        ]);
+        mount(
+            &server,
+            ResponseTemplate::new(200)
+                .set_body_json(json!({ "choices": [{ "message": { "role": "assistant", "content": content }, "finish_reason": "stop" }] })),
+        )
+        .await;
+        let out = client(&server, Some("k")).refine("明天上午十点开会请带上上周的数据", None).await.unwrap();
+        assert_eq!(out.text, "明天上午十点开会，请带上上周的数据。");
     }
 
     /// Regression (2026-11-30, docs.x.ai read while adding xAI): a wrong xAI key is answered with

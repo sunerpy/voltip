@@ -47,6 +47,7 @@ Other providers and on-device models are not limited by it. Each device has a de
 | [Groq](/recognition/providers#groq) | Yes | Yes | Required |
 | [Google AI Studio](/recognition/providers#google) | — | Yes, Gemini models | Required |
 | [xAI Grok](/recognition/providers#xai) | Yes, `grok-voice-transcribe-2.0` | Yes, Grok models | Required |
+| [Mistral AI](/recognition/providers#mistral) | Yes, Voxtral models | Yes, Mistral models | Required |
 | [SiliconFlow](/recognition/providers#siliconflow) | Yes | Yes | Required |
 | [Alibaba Cloud Model Studio](/recognition/providers#aliyun) | Yes, realtime models included | Yes | Required |
 | [Volcengine Doubao Speech](/recognition/providers#volcengine-speech) | Yes, while you speak | — | Required: an API key, or an App ID and Access Token |

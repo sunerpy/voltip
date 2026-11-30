@@ -125,6 +125,7 @@ pub struct DictationStatus { pub phase: DictationPhase, pub session: u64 /* 递�
 | `volcengine_speech`（火山引擎豆包语音）、`tencent`（腾讯云语音识别）、`iflytek`（讯飞语音听写）、`iflytek_rtasr`（讯飞实时语音转写）、`baidu`（百度智能云）、`stepfun`（阶跃星辰），2026-11-04，§3.15 | ✓ | — | 必填；前五家是多个字段（§3.15） |
 | `google`（Google AI Studio，2026-10-08） | — | ✓（Gemini，OpenAI 兼容接口 `…/v1beta/openai`） | 必填 |
 | `xai`（xAI Grok，2026-11-30，§3.17） | ✓（`grok-voice-transcribe-2.0`，`/stt`） | ✓（Grok，OpenAI 兼容接口 `https://api.x.ai/v1`） | 必填，两项服务共用一把 |
+| `mistral`（Mistral AI，2026-11-30，§3.18） | ✓（Voxtral，`/audio/transcriptions`） | ✓（`https://api.mistral.ai/v1`） | 必填，两项服务共用一把 |
 | `deepseek` | — | ✓ | 必填 |
 | `kimi`、`glm`（智谱 / Z.ai，两家都可切换中国站与国际站，§3.2）、`volcengine`（火山方舟）、`hunyuan`（腾讯混元，经腾讯云 TokenHub）、`mimo`（小米 MiMo）、`openrouter`（2026-10-25，§3.13） | `glm`、`mimo`（2026-11-04，§3.15） | ✓ | 必填 |
 | `ollama` | — | ✓（`http://127.0.0.1:11434/v1`） | 无 |
@@ -548,6 +549,29 @@ Kimi（`api.moonshot.cn` / `api.moonshot.ai`）和智谱 GLM（智谱开放平�
 **未在真实账户上验证**：没有 xAI 的密钥。请求参数、地址和错误体按 docs.x.ai，用模拟服务测试。
 
 **测试**：`voltip-asr` 的 `xai::tests`（字段顺序与文件在最后、词条的限制、没有语言时不带 `format`、错误的种类、测试连接）；`voltip-core` 的 `the_provider_picks_a_vendor_protocol_whatever_the_address`、`each_vendor_takes_the_glossary_its_way`；`voltip-refine` 的 `regression_grok_models_are_asked_not_to_reason_or_to_reason_little`、`regression_a_key_refused_with_400_reads_as_a_rejected_key`；`voltip-core` 的 `each_service_offers_the_listed_models_it_can_use`、`vendor_keys_are_shared_and_custom_keys_are_per_service`；`packages/shared` 的 `provider-marks.test.ts`、`setup-guide.test.ts`；IPC 契约夹具。
+
+### 3.18 Mistral AI（2026-11-30）
+
+用户决定（2026-11-30）：接入 Mistral 的润色和语音识别，一个 PR；不提供测试密钥，只用模拟服务测试。服务商 `mistral`，界面名「Mistral AI」，排在 xAI Grok 之后，两项服务共用密钥条目 `provider-key.mistral`（本地语音服务读 `VOLTIP_KEY_MISTRAL`，§23.5）。
+
+| 服务 | 地址 | 推荐模型 |
+|---|---|---|
+| 润色 | `https://api.mistral.ai/v1`（原生 `/chat/completions`） | `mistral-small-latest`（Mistral Small 4）、`mistral-medium-3-5` |
+| 语音识别 | `https://api.mistral.ai/v1`（`/audio/transcriptions`） | `voxtral-mini-transcribe-latest`（Voxtral Mini Transcribe 3）、`voxtral-small-transcribe-3-0` |
+
+获取密钥打开 Studio 个人资料里的 API Keys（`https://console.mistral.ai/home?profile_dialog=api-keys`）；新账号默认是 Free mode，没有开通页。以上于 2026-11-30 按 docs.mistral.ai（reasoning、chat completion、file transcription、context bias、languages、limits、API keys、subscription）核对。
+
+**润色的接口**：原生 `/v1/chat/completions` 接受本客户端的请求体（`model`、`messages`、`temperature`、`max_tokens`、`reasoning_effort`）；`/openai/v1` 的 OpenAI 兼容接口还是公开预览，参数和错误可能变，不用它。
+
+**让模型直接回答**（`voltip_refine` 的 `chat_controls`，§3.10、§3.13）：Mistral Small 4（`mistral-small-2603`，也以 `mistral-small-latest`、`mistral-small-4-0-26-03` 提供）和 Mistral Medium 3.5（`mistral-medium-3-5`）收到 `reasoning_effort: "none"` 时不推理，回答是普通字符串；Mistral Large 4（`mistral-large-4-0`）总是推理，最低 `low`，所以发 `low` 并加 1 024 的余量；更早的模型不认这个参数，什么都不带。按模型名判断，经 OpenRouter（`mistralai/mistral-small-2603`）时用它的 `reasoning: {"effort": …}`。
+
+**分块的回答**：推理的 Mistral 模型把 `message.content` 回成分块的列表，推理在 `thinking` 块里，答案在 `text` 块里。润色只取 `text` 块按顺序拼接，推理从不进入结果（`voltip_refine` 的 `ChatContent`）。
+
+**语音识别**：`AsrProtocol::MistralTranscriptions`，`voltip_asr` 的 `MistralAsr`：`POST {base}/audio/transcriptions`，multipart 依次为 `model`、`language`（听写语言是两个字母的 ISO 639-1 代码时；其他值 Mistral 回 422，粤语 `yue` 不在它支持的 53 种语言里，这时不带，由模型识别语言）、每个词条一个 `context_bias`（词典已有上限，§16.3，不另外截断）、文件。音频和 `context_bias` 共用模型的上下文，超出时 Mistral 回 400 `invalid_request_prompt_too_long`，不会替你截短。模型卡写的是 32K 上下文，Voxtral 首个版本 32K 可容纳 30 分钟的转写，所以超过 30 分钟的录音按停顿切成不超过 30 分钟的几段（`split::pieces`），每段带词典，文字按顺序拼接。回答取 `text`。测试连接用 `GET /models`。401 为密钥被拒，429 为限流，5xx 可重试。词典走热词（`GlossaryRoute::Hotwords`）。只做整段识别；`voxtral-mini-transcribe-realtime-…` 走 WebSocket，以后再做，识别的模型列表不列出它。
+
+**未在真实账户上验证**：没有 Mistral 的密钥。请求参数、地址和错误体按 docs.mistral.ai，用模拟服务测试。
+
+**测试**：`voltip-asr` 的 `mistral::tests`（字段与 `context_bias`、两个字母以外的语言不带、长录音分段、错误的种类、测试连接）；`voltip-refine` 的 `mistral_models_are_asked_not_to_reason_or_to_reason_little`、`an_answer_in_chunks_is_its_text_chunks`；`voltip-core` 的 `each_service_offers_the_listed_models_it_can_use`、`vendor_keys_are_shared_and_custom_keys_are_per_service`、`the_provider_picks_a_vendor_protocol_whatever_the_address`、`each_vendor_takes_the_glossary_its_way`；`packages/shared` 的 `provider-marks.test.ts`；IPC 契约夹具。
 
 ## 4. 历史记录（`voltip_core::history`）
 
