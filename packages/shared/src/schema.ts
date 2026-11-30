@@ -53,6 +53,7 @@ export const PROVIDER_IDS = [
   "groq",
   "google",
   "xai",
+  "mistral",
   "siliconflow",
   "aliyun",
   "volcengine_speech",

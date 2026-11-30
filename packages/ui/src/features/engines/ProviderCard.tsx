@@ -70,6 +70,7 @@ const ICONS: Readonly<Record<ProviderId, IconName>> = {
   groq: "cloud",
   google: "cloud",
   xai: "cloud",
+  mistral: "cloud",
   siliconflow: "cloud",
   aliyun: "cloud",
   volcengine_speech: "cloud",

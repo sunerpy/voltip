@@ -41,6 +41,8 @@ pub enum Vendor {
     Mimo,
     /// xAI's `/stt`.
     Xai,
+    /// Mistral's `/audio/transcriptions`.
+    Mistral,
 }
 
 /// What a realtime session's caller sends it.
@@ -137,6 +139,7 @@ pub fn client(vendor: Vendor, config: AsrConfig) -> Result<Arc<dyn VendorAsr>, A
         Vendor::Zhipu => Arc::new(crate::zhipu::ZhipuAsr::new(config)?),
         Vendor::Mimo => Arc::new(crate::mimo::MimoAsr::new(config)?),
         Vendor::Xai => Arc::new(crate::xai::XaiAsr::new(config)?),
+        Vendor::Mistral => Arc::new(crate::mistral::MistralAsr::new(config)?),
     })
 }
 

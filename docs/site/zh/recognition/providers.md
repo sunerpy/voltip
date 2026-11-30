@@ -9,7 +9,7 @@ description: Voltip 支持的每个服务商需要开通什么、在哪里获取
 在「语音模型」或「AI 模型」页打开服务商的设置，「配置方法」中有简要的步骤和直达链接：开通服务、创建应用或充值的页面，「获取密钥」，以及打开本页对应一节的「完整说明」。下面的页面地址于 2026 年 11 月按各服务商的官方文档核对；控制台的名称、免费额度和价格以服务商的网站为准。
 
 <ScreenFigure src="/screens/providers-zh-light.webp" width="1440" height="900"
-  alt="「语音模型」页中火山引擎豆包语音的设置：模型下方是「配置方法」，列出三条步骤，下面是「开通服务」「获取密钥」和「完整说明」三个链接。"
+  alt="「语音模型」页中 xAI Grok 的设置：模型下方是「配置方法」，列出两条步骤，下面是「购买额度」「获取密钥」和「完整说明」三个链接。"
   caption="服务商设置中的「配置方法」。" />
 
 ## OpenAI {#openai}
@@ -63,6 +63,20 @@ Google 的模型有时会因请求过多暂时不可用（HTTP 503），这时�
 AI 润色的模型列表里推荐的第一个是 `grok-4.3`：Voltip 会让它不做推理，回答更快。`grok-4.20-0309-non-reasoning` 也不推理；`grok-4.7` 是最新的模型，总会做少量推理，润色会慢一些。保存密钥后，列表还会列出这把密钥能用的文本模型。
 
 - 官方文档：[快速开始](https://docs.x.ai/developers/quickstart)、[模型与价格](https://docs.x.ai/developers/models)。
+
+## Mistral AI {#mistral}
+
+用于语音识别和 AI 润色，提供 Mistral AI 的模型；两项服务共用一把密钥。新账号默认使用 Free mode，各套餐包含的用量见 [Mistral 的价格页](https://mistral.ai/pricing)。
+
+1. 注册 Mistral AI 账号并登录 [Studio](https://console.mistral.ai/)。
+2. 在个人资料的 [API Keys](https://console.mistral.ai/home?profile_dialog=api-keys) 中创建密钥。
+3. 在「语音模型」页或「AI 模型」页 Mistral AI 的设置中填写密钥。
+
+语音识别使用 Voxtral 模型：松开快捷键后识别整段录音，说话时不显示文字。推荐的第一个是 `voxtral-mini-transcribe-latest`；`voxtral-small-transcribe-3-0` 更大，也更准确。它们能识别 53 种语言，包括中文，但不包括粤语：听写语言设为粤语时，由模型自行判断语言。词典的词条作为上下文发给它。超过 20 分钟的录音会在停顿处分成几段发送。包含的用量用完且余额为零时，Mistral 会拒绝之后的请求；设置了[候补模型](/zh/recognition/cloud#额度用完后改用其他模型)时由候补模型接替。
+
+AI 润色的模型列表里推荐的第一个是 `mistral-small-latest`（Mistral Small 4）：Voltip 会让它不做推理，回答更快。`ministral-8b-latest`（Ministral 3 8B）也不推理，价格更低；`mistral-large-latest`（Mistral Large 4）总会做少量推理，润色会慢一些。保存密钥后，列表还会列出这把密钥能用的文本模型。
+
+- 官方文档：[语音转文字](https://docs.mistral.ai/studio/audio/speech-to-text)、[上下文偏置](https://docs.mistral.ai/studio/audio/speech-to-text/bias-context-and-vocabulary)、[推理](https://docs.mistral.ai/inference/conversations/reasoning)、[模型](https://docs.mistral.ai/models)。
 
 ## 硅基流动 {#siliconflow}
 

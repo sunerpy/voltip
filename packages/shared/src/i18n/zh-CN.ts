@@ -119,6 +119,7 @@ export const zhCN = {
         groq: "Groq",
         google: "Google",
         xai: "xAI Grok",
+        mistral: "Mistral",
         siliconflow: "硅基流动",
         aliyun: "百炼",
         volcengine_speech: "豆包语音",
@@ -1698,6 +1699,7 @@ export const zhCN = {
       groq: "Groq",
       google: "Google AI Studio",
       xai: "xAI Grok",
+      mistral: "Mistral AI",
       siliconflow: "硅基流动",
       aliyun: "阿里云百炼",
       volcengine_speech: "火山引擎豆包语音",
@@ -1724,6 +1726,7 @@ export const zhCN = {
       google:
         "Google AI Studio 的 Gemini 模型，只用于润色；免费额度内的内容可能被 Google 用于改进产品。",
       xai: "xAI 的 Grok 模型与语音识别模型；需要先在控制台购买额度。",
+      mistral: "Mistral AI 的对话模型与 Voxtral 语音识别模型。",
       siliconflow: "硅基流动托管的 SenseVoice 与开源大模型。",
       aliyun: "阿里云百炼的语音识别与千问大模型；实时识别模型在说话时就完成识别。",
       volcengine_speech:
@@ -1906,6 +1909,10 @@ export const zhCN = {
         xai: {
           s1: "注册 xAI 账号，在控制台的「Billing」页面购买额度：没有额度时密钥会被拒绝。",
           s2: "在「API Keys」页面创建密钥，填到下方。",
+        },
+        mistral: {
+          s1: "注册 Mistral AI 账号并登录 Studio。",
+          s2: "在个人资料的「API Keys」中创建密钥，填到下方。",
         },
         siliconflow: {
           s1: "登录硅基流动，在「实名认证」中完成认证：认证后才能使用全部免费模型和充值。",

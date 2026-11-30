@@ -1,15 +1,16 @@
 // The vendors' marks on the engines pages (docs/dictation.md §3), from LobeHub Icons
 // (https://github.com/lobehub/lobe-icons, MIT, Copyright (c) 2023 LobeHub; the notice travels with
 // every package, scripts/release/third-party-notices.py). Each mark is the paths of one of the
-// set's 24×24 static SVGs at commit bcdb7c8 (openai, groq, aistudio, xai, siliconcloud-color,
-// bailian-color, doubao-color, tencentcloud-color, iflytekcloud-color for both iFlytek services,
-// baiducloud-color, stepfun-color, deepseek-color, kimi, zhipu-color, volcengine-color,
-// hunyuan-color, xiaomimimo, openrouter, ollama), copied as they are, hunyuan-color's background
-// circle written as a path and stepfun-color's gradient as the colour halfway along it; a
-// path without `fill` takes the colour of the text around it, so the monochrome marks follow the
-// theme (Kimi's own colours draw a white letter, which would vanish on a light background). Bundled, not fetched:
-// the pages show them offline and ask no third party for anything. The built-in, on-device and
-// custom providers keep the app's own icons.
+// set's 24×24 static SVGs at commit bcdb7c8 (openai, groq, aistudio, xai, mistral-color,
+// siliconcloud-color, bailian-color, doubao-color, tencentcloud-color, iflytekcloud-color for both
+// iFlytek services, baiducloud-color, stepfun-color, deepseek-color, kimi, zhipu-color,
+// volcengine-color, hunyuan-color, xiaomimimo, openrouter, ollama), copied as they are,
+// hunyuan-color's background circle written as a path, stepfun-color's gradient as the colour
+// halfway along it and mistral-color's `gold` as #FFD700; a path without `fill` takes the colour
+// of the text around it, so the monochrome marks follow the theme (Kimi's own colours draw a white
+// letter, which would vanish on a light background). Bundled, not fetched: the pages show them
+// offline and ask no third party for anything. The built-in, on-device and custom providers keep
+// the app's own icons.
 import type { ProviderId } from "./schema";
 
 /** One path of a mark, on the 24×24 grid. */
@@ -67,6 +68,22 @@ export const PROVIDER_MARKS: Readonly<Partial<Record<ProviderId, ProviderMark>>>
         d: "M6.469 8.776L16.512 23h-4.464L2.005 8.776H6.47zm-.004 7.9l2.233 3.164L6.467 23H2l4.465-6.324zM22 2.582V23h-3.659V7.764L22 2.582zM22 1l-9.952 14.095-2.233-3.163L17.533 1H22z",
         evenOdd: true,
       },
+    ],
+  },
+  mistral: {
+    title: "Mistral",
+    paths: [
+      { d: "M3.428 3.4h3.429v3.428H3.428V3.4zm13.714 0h3.43v3.428h-3.43V3.4z", fill: "#FFD700" },
+      {
+        d: "M3.428 6.828h6.857v3.429H3.429V6.828zm10.286 0h6.857v3.429h-6.857V6.828z",
+        fill: "#FFAF00",
+      },
+      { d: "M3.428 10.258h17.144v3.428H3.428v-3.428z", fill: "#FF8205" },
+      {
+        d: "M3.428 13.686h3.429v3.428H3.428v-3.428zm6.858 0h3.429v3.428h-3.429v-3.428zm6.856 0h3.43v3.428h-3.43v-3.428z",
+        fill: "#FA500F",
+      },
+      { d: "M0 17.114h10.286v3.429H0v-3.429zm13.714 0H24v3.429H13.714v-3.429z", fill: "#E10500" },
     ],
   },
   siliconflow: {

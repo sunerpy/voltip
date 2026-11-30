@@ -29,6 +29,7 @@ pub mod duplex;
 mod error;
 mod iflytek;
 mod mimo;
+mod mistral;
 mod ogg_opus;
 pub mod realtime;
 pub mod split;

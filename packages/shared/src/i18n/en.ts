@@ -116,6 +116,7 @@ export const en: Messages = {
         groq: "Groq",
         google: "Google",
         xai: "xAI Grok",
+        mistral: "Mistral",
         siliconflow: "SiliconFlow",
         aliyun: "Model Studio",
         volcengine_speech: "Doubao Speech",
@@ -1670,6 +1671,7 @@ export const en: Messages = {
       groq: "Groq",
       google: "Google AI Studio",
       xai: "xAI Grok",
+      mistral: "Mistral AI",
       siliconflow: "SiliconFlow",
       aliyun: "Alibaba Cloud Model Studio",
       volcengine_speech: "Volcengine Doubao Speech",
@@ -1696,6 +1698,7 @@ export const en: Messages = {
       google:
         "Gemini models from Google AI Studio, for polish only; on the free tier Google may use what you send to improve its products.",
       xai: "xAI's Grok models and its speech recognition model; buy credits in the console first.",
+      mistral: "Mistral AI's chat models and its Voxtral speech recognition models.",
       siliconflow: "SenseVoice and open models hosted by SiliconFlow.",
       aliyun:
         "Model Studio's speech recognition and Qwen models; its realtime models transcribe while you speak.",
@@ -1878,6 +1881,10 @@ export const en: Messages = {
         xai: {
           s1: "Create an xAI account and buy credits on the console's Billing page; a key is refused until there are credits.",
           s2: "Create a key on the API Keys page and enter it below.",
+        },
+        mistral: {
+          s1: "Create a Mistral AI account and sign in to Studio.",
+          s2: "Create a key under API Keys in your profile and enter it below.",
         },
         siliconflow: {
           s1: "Sign in to SiliconFlow and verify your identity: all the free models and top-ups need it.",
