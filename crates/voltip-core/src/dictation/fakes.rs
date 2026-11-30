@@ -2269,6 +2269,9 @@ pub fn ports_live(streaming: Arc<FakeStreaming>) -> DictationPorts {
 /// Id of the fake catalogue's streaming entry (the real catalogue's `zipformer-stream-zh-en`).
 pub const FAKE_STREAMING_MODEL_ID: &str = "zipformer-stream-zh-en";
 
+/// Id of the entry [`FakeModels::with_medasr`] adds (the real catalogue's `medasr`).
+pub const FAKE_MEDICAL_MODEL_ID: &str = "medasr";
+
 /// A model library standing in for `voltip_asr_local::ModelStore`: a fixed catalogue whose
 /// downloads finish after `steps` progress reports (or fail / hang for a cancel), so the core's
 /// download wiring can be exercised without a network or a model file.
@@ -2389,6 +2392,35 @@ impl FakeModels {
         self
     }
 
+    /// The catalogue plus an entry like MedASR (docs/dictation.md §10.10): the medical tier,
+    /// English only, whole takes only, under the HAI-DEF terms (not agreed to: the core fills that
+    /// in). It comes last, so the other entries keep their places.
+    pub fn with_medasr(self) -> Self {
+        use crate::models::{CAPABILITY_OFFLINE, CAPABILITY_WHOLE_TAKE_ONLY, ModelFileView, ModelInstallState, ModelState};
+        let root = self.root.lock().clone();
+        let size_bytes = 4096;
+        let urls = ["https://huggingface.co", "https://hf-mirror.com"].map(|base| format!("{base}/example/medasr/resolve/main/medasr-Q8_0.gguf"));
+        self.entries.lock().push(ModelState {
+            id: FAKE_MEDICAL_MODEL_ID.into(),
+            name: "医学口述".into(),
+            engine: "transcribe_cpp".into(),
+            tier: "medical".into(),
+            capabilities: vec![CAPABILITY_OFFLINE.into(), CAPABILITY_WHOLE_TAKE_ONLY.into()],
+            languages: vec!["en".into()],
+            size_bytes,
+            description: "fake".into(),
+            recommended: false,
+            repo: "example/medasr".into(),
+            dir: root.join(FAKE_MEDICAL_MODEL_ID).to_string_lossy().into_owned(),
+            files: vec![ModelFileView { name: "medasr-Q8_0.gguf".into(), size_bytes, urls: urls.to_vec() }],
+            package: None,
+            terms: Some(crate::model_terms::ModelTermsView { kind: crate::model_terms::ModelTerms::HaiDef, accepted: false }),
+            active: false,
+            state: ModelInstallState::NotInstalled,
+        });
+        self
+    }
+
     /// Mark `id` as installed before the core starts.
     pub fn with_installed(self, id: &str) -> Self {
         for m in self.entries.lock().iter_mut() {
@@ -2418,6 +2450,7 @@ impl FakeModels {
                 dir: String::new(),
                 files: Vec::new(),
                 package: None,
+                terms: None,
                 active: false,
                 state: ModelInstallState::NotInstalled,
             },
@@ -2435,6 +2468,7 @@ impl FakeModels {
                 dir: String::new(),
                 files: Vec::new(),
                 package: None,
+                terms: None,
                 active: false,
                 state: ModelInstallState::NotInstalled,
             },
@@ -2452,6 +2486,7 @@ impl FakeModels {
                 dir: String::new(),
                 files: Vec::new(),
                 package: None,
+                terms: None,
                 active: false,
                 state: ModelInstallState::NotInstalled,
             },

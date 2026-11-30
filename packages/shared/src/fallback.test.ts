@@ -364,6 +364,28 @@ describe("fallback models (docs/dictation.md §3.5)", () => {
       "qwen3-asr-0.6b",
       "paraformer-zh",
     ]);
+    // docs/dictation.md §10.10: a model under terms is never a fallback model, installed or not.
+    const medasr: ModelState = {
+      ...libraryModel("medasr", true),
+      capabilities: ["offline", "whole_take_only"],
+      terms: { kind: "hai_def", accepted: true },
+    };
+    expect(localFallbackModels([...library, medasr]).map((m) => m.id)).toEqual([
+      "qwen3-asr-0.6b",
+      "paraformer-zh",
+    ]);
+    const withMedasr = resolve(
+      { ...studio(), asr_fallback: { enabled: true, models: [entry("local", "medasr")] } },
+      undefined,
+      undefined,
+      [...library, medasr],
+    );
+    expect(
+      fallbackStatusOf(withMedasr, "asr").models.map((m) => [
+        m.model,
+        m.skip ?? m.issue ?? "ready",
+      ]),
+    ).toEqual([["medasr", "unavailable"]]);
     const listed = [
       entry("aliyun", "qwen-audio-3.1-asr-flash-message"),
       entry("local", "paraformer-zh"),

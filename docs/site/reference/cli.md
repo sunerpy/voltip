@@ -31,7 +31,7 @@ These options print their result and exit. They open no window, tray icon, short
 | `--list-devices` | The input devices, one per line: identifier, tab, name; the default one first |
 | `--list-models` | The local models and whether each is installed |
 | `--list-compute` | The processor threads, and each graphics card this build can use |
-| `--download-model <id>` | Downloads a model, resuming an earlier attempt, and checks its hash. Progress goes to standard error |
+| `--download-model <id>` | Downloads a model, resuming an earlier attempt, and checks its hash. Progress goes to standard error. `medasr` downloads only after you agreed to its terms in the app (Speech models › This computer, see [Medical dictation](/recognition/local#medical-dictation)) |
 | `--transcribe-file <file>` | Recognises an audio or video file with a local model and prints the text |
 
 `--transcribe-file` accepts these further options:
@@ -92,7 +92,7 @@ These options print their result and exit:
 | --- | --- |
 | `--check` | The services, the network proxy, the default processing, the limits and any warnings |
 | `--print-token` | The access token, created the first time |
-| `--list-models`, `--download-model <id>`, `--list-compute` | The same as for `voltip-desktop` |
+| `--list-models`, `--download-model <id>`, `--list-compute` | The same as for `voltip-desktop`, without MedASR: its terms do not allow serving it to other programs |
 
 | Code | Meaning |
 | --- | --- |

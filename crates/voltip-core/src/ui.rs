@@ -1078,6 +1078,7 @@ mod tests {
             dir: String::new(),
             files: Vec::new(),
             package: None,
+            terms: None,
             active: true,
             state: crate::ModelInstallState::Verifying,
         };

@@ -443,6 +443,11 @@ fn build_state(
 
 /// Why recognition cannot run with `engines`, when it cannot.
 pub fn not_ready(engines: &ResolvedEngines) -> Option<String> {
+    // docs/dictation.md §10.10: Google's HAI-DEF terms count serving a model to others as
+    // distributing it, so the service offers no model under terms (MedASR), installed or not.
+    if let Some(model) = engines.local_model.as_ref().filter(|m| engines.is_local() && m.terms.is_some()) {
+        return Some(format!("当前语音模型按 Google HAI-DEF 使用条款不通过语音服务提供：{}", model.name));
+    }
     match engines.asr_issue {
         None => None,
         Some(EngineIssue::ModelNotInstalled) => {

@@ -518,6 +518,7 @@ export const en: Messages = {
       "The fallback model in use does not transcribe in real time · running as All at once",
     fallbackBuiltIn: "A fallback model stands in for the built-in service · running as All at once",
     fallbackOff: "Live preview is off · running as All at once",
+    fallbackWholeTakeModel: "MedASR recognizes whole recordings only · running as All at once",
     previewOff: "Live preview off",
     streamed:
       "The selected model is a realtime model: it transcribes while you speak, as in “While you speak”; while a fallback model that only takes whole recordings is in use, takes run as “All at once”.",
@@ -2069,7 +2070,7 @@ export const en: Messages = {
     compute: {
       title: "Compute device",
       description:
-        "Where local models run. The GPU speeds up only the two Qwen3-ASR tiers; SenseVoice, Paraformer and live preview always run on the CPU.",
+        "Where local models run. The GPU speeds up only the two Qwen3-ASR tiers and MedASR; SenseVoice, Paraformer and live preview always run on the CPU.",
       device: "Device",
       auto: "Auto",
       cpu: "CPU",
@@ -2214,6 +2215,7 @@ export const en: Messages = {
       balanced: "Balanced",
       accurate: "Accurate",
       light: "Light",
+      medical: "Medical dictation (English)",
       streaming: "Live preview",
       auxiliary: "Auxiliary",
     },
@@ -2223,6 +2225,7 @@ export const en: Messages = {
       "sense-voice-small": "SenseVoice Small",
       "paraformer-zh": "Paraformer",
       "zipformer-stream-zh-en": "Zipformer",
+      medasr: "MedASR",
     },
     name: {
       "qwen3-asr-0_6b": "Balanced",
@@ -2230,6 +2233,7 @@ export const en: Messages = {
       "sense-voice-small": "Light",
       "paraformer-zh": "Light · Chinese",
       "zipformer-stream-zh-en": "Live preview",
+      medasr: "Medical dictation",
     },
     description: {
       "qwen3-asr-0_6b":
@@ -2242,6 +2246,8 @@ export const en: Messages = {
         "Paraformer, more accurate for Chinese (dialects included), mixed Chinese and English; no punctuation, turn on AI polish to add it; 227 MB",
       "zipformer-stream-zh-en":
         "Preview model that shows words as you speak (streaming Zipformer, mixed Chinese and English, punctuation built in); with the built-in service, a realtime model or “All at once” it only shows the words; 169 MB",
+      medasr:
+        "Google MedASR for medical dictation in English, English only; check what it writes, it is not for diagnosis; 128 MB",
     },
     languages: "Languages {languages}",
     size: "{size}",
@@ -2256,6 +2262,24 @@ export const en: Messages = {
     removed: "Deleted · {name}",
     activated: "Switched · local recognition · {name}",
     failedPrefix: "Reason",
+    terms: {
+      title: "Read the terms before you download",
+      lede: "MedASR is offered under Google’s Health AI Developer Foundations (HAI-DEF) terms of use. Downloading and using it means you agree to them. In short:",
+      pointUse:
+        "Do not use it for anything the prohibited use policy lists, or in a way that could make Google count as the maker of a medical device.",
+      pointOutput:
+        "You are responsible for what it writes. The model comes as is, without any warranty; check the results, they are not for diagnosis.",
+      pointShare:
+        "The terms count serving the model to others as distributing it, so Voltip uses it for dictation on this computer only and does not offer it to other programs through the local service.",
+      recorded: "Your agreement is kept on this computer only.",
+      terms: "Terms of use",
+      policy: "Prohibited use policy",
+      agree: "Agree and download",
+      decline: "Don’t agree",
+      notice: "Offered under Google’s HAI-DEF terms of use",
+      noticeAccepted: "You agreed to Google’s HAI-DEF terms of use",
+      manualAfter: "Manual download is available once you agree to the terms",
+    },
     package: {
       broken: "The model package is damaged or incomplete. Download it again.",
       missing: "Files missing from the model package: {files}",
@@ -3218,6 +3242,8 @@ export const en: Messages = {
       statusStarting: "Starting",
       statusRunning: "Running",
       statusFailed: "Could not start: {reason}",
+      termsModel:
+        "The speech model in use, MedASR, is not offered through the local service under Google’s HAI-DEF terms: recognition requests from other programs are refused.",
       address: "API address",
       addressHelp: "Enter it as the OpenAI base URL in the other program.",
       port: "Port",

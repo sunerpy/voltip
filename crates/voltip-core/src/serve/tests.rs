@@ -279,9 +279,13 @@ struct Rig {
 }
 
 fn rig_with(lists: Lists, transcriber: FakeTranscriber, refiner: Option<FakeRefiner>, defaults: Defaults) -> Rig {
+    let engines = ResolvedEngines::resolve(&lists.settings.engines, &UserSecrets::default(), &BUILT_IN);
+    rig_resolved(lists, engines, transcriber, refiner, defaults)
+}
+
+fn rig_resolved(lists: Lists, engines: ResolvedEngines, transcriber: FakeTranscriber, refiner: Option<FakeRefiner>, defaults: Defaults) -> Rig {
     let transcriber = Arc::new(transcriber);
     let refiner = refiner.map(Arc::new);
-    let engines = ResolvedEngines::resolve(&lists.settings.engines, &UserSecrets::default(), &BUILT_IN);
     let state = ServeState {
         settings: lists.settings,
         presets: Arc::new(lists.presets),
@@ -376,6 +380,33 @@ async fn recognition_that_is_not_configured_is_not_ready() {
     let err = r.service.transcribe(&pcm(r.dir.path(), &tone(2.0, 3000.0)), &request("voltip"), &CancelToken::new()).await.unwrap_err();
     assert!(matches!(err, ServeError::NotReady(_)));
     assert!(rig(FakeTranscriber::ok("x"), None).service.ready().is_ok());
+}
+
+/// docs/dictation.md §10.10, §23: the speech service hands its recognition to other programs, and
+/// Google's HAI-DEF terms count serving MedASR that way as distributing it: with MedASR the model
+/// in use, installed and agreed to, the service is not ready, says why (not "download it"), and
+/// recognises nothing.
+#[tokio::test]
+async fn a_local_model_under_terms_is_not_served() {
+    use crate::dictation::fakes::{FAKE_MEDICAL_MODEL_ID, FakeModels};
+    use crate::models::ModelManager as _;
+    let mut library = FakeModels::new(1).with_medasr().with_installed(FAKE_MEDICAL_MODEL_ID).scan();
+    for m in &mut library {
+        if let Some(terms) = &mut m.terms {
+            terms.accepted = true;
+        }
+    }
+    let mut lists = Lists::new();
+    lists.settings.engines.asr_provider = crate::providers::ProviderId::Local;
+    lists.settings.engines.local_model = Some(FAKE_MEDICAL_MODEL_ID.into());
+    let engines = ResolvedEngines::resolve_with_models(&lists.settings.engines, &UserSecrets::default(), &BUILT_IN, &library);
+    assert!(engines.asr_issue.is_none(), "the app itself may use it");
+    let r = rig_resolved(lists, engines, FakeTranscriber::ok("Patient is stable."), None, Defaults::default());
+    let reason = r.service.ready().unwrap_err();
+    assert_eq!(reason, "当前语音模型按 Google HAI-DEF 使用条款不通过语音服务提供：医学口述");
+    let err = r.service.transcribe(&pcm(r.dir.path(), &tone(2.0, 3000.0)), &request("voltip"), &CancelToken::new()).await.unwrap_err();
+    assert!(matches!(err, ServeError::NotReady(ref why) if *why == reason), "{err:?}");
+    assert_eq!(r.transcriber.calls(), 0);
 }
 
 /// 150 s: speech, a 40 s silence, speech again.

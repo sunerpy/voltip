@@ -2759,13 +2759,22 @@ export type ModelEngine = z.infer<typeof modelEngineSchema>;
 /** Product tiers the settings dialog groups by (docs/dictation.md §10), in display order; the
  *  streaming tier is the live-preview model, not a recognition choice. `auxiliary` is the hidden
  *  `silero-vad` entry (§12): the core keeps it out of `UiState.models`, the wire still names it. */
-export const MODEL_TIERS = ["balanced", "accurate", "light", "streaming", "auxiliary"] as const;
+export const MODEL_TIERS = [
+  "balanced",
+  "accurate",
+  "light",
+  "medical",
+  "streaming",
+  "auxiliary",
+] as const;
 export const modelTierSchema = z.enum(MODEL_TIERS);
 export type ModelTier = z.infer<typeof modelTierSchema>;
 
 /** What a model can do: whole-take recognition (`offline`), partial results (`streaming`), or
- *  voice-activity detection (`vad`, the auxiliary model that never shows up as a card). */
-export const MODEL_CAPABILITIES = ["offline", "streaming", "vad"] as const;
+ *  voice-activity detection (`vad`, the auxiliary model that never shows up as a card).
+ *  `whole_take_only` marks a recognition model every take on runs whole (MedASR, docs/dictation.md
+ *  §10.10): the streaming output modes do not apply to it. */
+export const MODEL_CAPABILITIES = ["offline", "streaming", "vad", "whole_take_only"] as const;
 export const modelCapabilitySchema = z.enum(MODEL_CAPABILITIES);
 export type ModelCapability = z.infer<typeof modelCapabilitySchema>;
 
@@ -2832,6 +2841,19 @@ export const modelPackageSchema = z.object({
 });
 export type ModelPackage = z.infer<typeof modelPackageSchema>;
 
+/** Terms a model is published under (`voltip_core::model_terms::ModelTerms`). */
+export const MODEL_TERMS = ["hai_def"] as const;
+export const modelTermsSchema = z.enum(MODEL_TERMS);
+export type ModelTerms = z.infer<typeof modelTermsSchema>;
+
+/** The terms a model comes under and whether they were agreed to on this computer
+ *  (`voltip_core::model_terms::ModelTermsView`, docs/dictation.md §10.10). */
+export const modelTermsViewSchema = z.object({
+  kind: modelTermsSchema,
+  accepted: z.boolean(),
+});
+export type ModelTermsView = z.infer<typeof modelTermsViewSchema>;
+
 /** One catalogue row plus its install state (`voltip_core::models::ModelState`, `UiState.models`). */
 export const modelStateSchema = z.object({
   id: z.string(),
@@ -2853,6 +2875,9 @@ export const modelStateSchema = z.object({
   files: z.array(modelFileSchema).default(() => []),
   /** Absent unless the model comes as one package of its files (§29.12). */
   package: modelPackageSchema.optional(),
+  /** Absent unless the model comes under terms (MedASR, §10.10): it downloads once they were
+   *  agreed to (`model_terms_accept`). */
+  terms: modelTermsViewSchema.optional(),
   /** The model `Settings.engines` currently selects. */
   active: z.boolean(),
   state: modelInstallStateSchema,
@@ -2905,6 +2930,17 @@ export const emptyModelsLocation = (): ModelsLocationView => ({
 /** A model the user can pick for recognition (the streaming preview model is not one). */
 export function isRecognitionModel(model: Pick<ModelState, "capabilities">): boolean {
   return model.capabilities.includes("offline");
+}
+
+/** A model under terms (MedASR, docs/dictation.md §10.10): only the person chooses it, nothing
+ *  picks it on their behalf (a fallback model, 改用本机模型). */
+export function isUnderTerms(model: Pick<ModelState, "terms">): boolean {
+  return model.terms !== undefined;
+}
+
+/** A recognition model every take on runs whole (`whole_take_only`, docs/dictation.md §10.10). */
+export function takesWholeRecordingsOnly(model: Pick<ModelState, "capabilities">): boolean {
+  return model.capabilities.includes("whole_take_only");
 }
 
 /** The model that feeds the live preview (`capabilities: ["streaming"]`). */
@@ -4065,6 +4101,12 @@ export interface CommandArgs {
   model_folder_open: { id: string };
   /** Open `files[file].urls[source]` in the browser; the shell takes the address from the core. */
   model_link_open: { id: string; file: string; source: number };
+  /** Agree, on this computer, to the terms the model comes under (docs/dictation.md §10.10);
+   *  `engines` and `models` events follow. */
+  model_terms_accept: { id: string };
+  /** Open the terms the model comes under (`terms`) or what they prohibit (`policy`) in the
+   *  browser; the shell takes the address from the core's catalogue. */
+  model_terms_open: { id: string; link: "terms" | "policy" };
   /** 更改位置 (docs/dictation.md §10.9): the shell's folder dialog, titled `title`, then the move
    *  into the folder chosen; `false` when the dialog was closed. Progress and the end arrive as
    *  `models_location` events; the webview never names the folder. */
@@ -4277,6 +4319,7 @@ export type QueryCommand =
   | "guide_open"
   | "model_folder_open"
   | "model_link_open"
+  | "model_terms_open"
   | "models_location_choose"
   | "feedback_diagnostics"
   | "feedback_submit"
@@ -4333,6 +4376,7 @@ export const QUERY_COMMANDS: readonly QueryCommand[] = [
   "guide_open",
   "model_folder_open",
   "model_link_open",
+  "model_terms_open",
   "models_location_choose",
   "feedback_diagnostics",
   "feedback_submit",

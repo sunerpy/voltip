@@ -12,6 +12,7 @@ import { MockBackend } from "../../test/mock";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderApp } from "../../test/render";
+import { installedLocalModel } from "./UsageNotices";
 
 /** A build with the built-in recognition and clean-up, as a release build carries them. */
 const BUILT_IN: MockBackendOptions["builtIn"] = {
@@ -412,5 +413,24 @@ describe("usage of the built-in service (docs/dictation.md section 27)", () => {
       await userEvent.click(within(drawer).getByTestId("usage-rules"));
       expect(spy).toHaveBeenCalledWith("usage", "zh-CN");
     });
+  });
+});
+
+describe("改用本机模型 and a model under terms (docs/dictation.md section 10.10)", () => {
+  it("never switches to MedASR: the installed model next in line, or none", () => {
+    const installed = (id: string) => ({
+      kind: "installed" as const,
+      path: `/models/${id}`,
+      installed_at: 1_790_100_000,
+    });
+    const settings = { ...defaultEngineSettings(), local_model: "medasr" };
+    const both = new MockBackend({
+      models: { medasr: installed("medasr"), "sense-voice-small": installed("sense-voice-small") },
+    });
+    expect(installedLocalModel(both.peek().models, settings)?.id).toBe("sense-voice-small");
+    const alone = new MockBackend({ models: { medasr: installed("medasr") } });
+    expect(installedLocalModel(alone.peek().models, settings)).toBeUndefined();
+    both.destroy();
+    alone.destroy();
   });
 });

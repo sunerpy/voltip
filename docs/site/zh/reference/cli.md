@@ -31,7 +31,7 @@ Voltip 的程序 `voltip-desktop`（Windows 上为 `voltip-desktop.exe`）接受
 | `--list-devices` | 输入设备，每行一个：标识、制表符、名称；默认设备排在最前 |
 | `--list-models` | 本地模型及各自是否已安装 |
 | `--list-compute` | 处理器线程数，以及这个版本可以使用的每块显卡 |
-| `--download-model <id>` | 下载模型，可接着上次中断的位置继续，并校验哈希值。进度输出到标准错误 |
+| `--download-model <id>` | 下载模型，可接着上次中断的位置继续，并校验哈希值。进度输出到标准错误。`medasr` 需要先在应用里同意它的使用条款才能下载（「语音模型 › 本机」，见[医学口述](/zh/recognition/local#医学口述)） |
 | `--transcribe-file <文件>` | 用本地模型识别音频或视频文件并输出文字 |
 
 `--transcribe-file` 还接受以下选项：
@@ -92,7 +92,7 @@ voltip-desktop --transcribe-file talk.mp4 --srt talk.srt
 | --- | --- |
 | `--check` | 使用的服务、网络代理、默认处理方式、各项上限和提示 |
 | `--print-token` | 访问令牌，第一次运行时生成 |
-| `--list-models`、`--download-model <id>`、`--list-compute` | 与 `voltip-desktop` 相同 |
+| `--list-models`、`--download-model <id>`、`--list-compute` | 与 `voltip-desktop` 相同，但不包括 MedASR：它的使用条款不允许把它提供给其他程序 |
 
 | 退出码 | 含义 |
 | --- | --- |

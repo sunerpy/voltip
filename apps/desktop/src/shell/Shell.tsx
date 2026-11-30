@@ -410,7 +410,7 @@ export function Shell({
         actions={
           <>
             <Button size="sm" variant="ghost" onClick={shell.closeConfirm} data-autofocus>
-              {t("common.cancel")}
+              {shell.pending?.cancelLabel ?? t("common.cancel")}
             </Button>
             <Button
               size="sm"

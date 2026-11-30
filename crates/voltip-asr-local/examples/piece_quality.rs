@@ -120,6 +120,12 @@ fn words(text: &str) -> Vec<String> {
         .collect()
 }
 
+/// `text` as the transcriber hands it on: what the model writes besides words converted
+/// (`LocalTranscriber`, docs/dictation.md §10.10).
+fn as_typed(markup: voltip_core::dictation::markup::Markup, text: &str) -> String {
+    voltip_core::dictation::markup::convert(markup, text).into_owned()
+}
+
 /// Levenshtein distance.
 fn edits<T: PartialEq>(reference: &[T], hypothesis: &[T]) -> usize {
     let mut previous: Vec<usize> = (0..=hypothesis.len()).collect();
@@ -222,7 +228,9 @@ fn main() {
                 let outcome = recognizer.transcribe(rate, &samples, &Abort::new());
                 let infer_ms = started.elapsed().as_millis();
                 let (text, status) = match outcome {
-                    Ok(text) => (text, "ok".to_owned()),
+                    // docs/dictation.md §10.10: scored as the take would read (MedASR's `{period}`
+                    // and `[EXAM TYPE]` converted), not as the model wrote it.
+                    Ok(text) => (as_typed(entry.markup, &text), "ok".to_owned()),
                     Err(e) => {
                         eprintln!("{model} {}: {} ({})", clip.name, e.message, e.kind);
                         (String::new(), format!("error:{}", e.kind))
@@ -263,5 +271,15 @@ mod tests {
         assert_eq!(score("en_us", "It's easier, for lava!", "it's easier for the lava"), ("wer", 1, 4));
         assert_eq!(strip_tags("<|en|>hi <|x"), "hi ");
         assert_eq!(hint("en_us"), "en");
+    }
+
+    /// MedASR's dictation marks are not words of the take: a dictated period is no insertion.
+    #[test]
+    fn medasr_is_scored_as_the_take_reads() {
+        use voltip_core::dictation::markup::Markup;
+        let hypothesis = as_typed(Markup::MedAsr, "No acute findings {period} {new paragraph} Stable {comma} improving");
+        assert_eq!(hypothesis, "No acute findings.\n\nStable, improving");
+        assert_eq!(score("en_us", "No acute findings. Stable, improving.", &hypothesis), ("wer", 0, 5));
+        assert_eq!(as_typed(Markup::None, "x {period}"), "x {period}");
     }
 }

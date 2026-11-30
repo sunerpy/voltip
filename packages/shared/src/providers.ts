@@ -462,7 +462,7 @@ export interface EngineResolveInput {
   localPreviewReady: boolean;
   /** The model library as the core sees it: what a recognition chain's models of this device
    *  resolve against (docs/dictation.md §3.14). Absent: no library (a phone). */
-  library?: readonly Pick<ModelState, "id" | "capabilities" | "state">[];
+  library?: readonly Pick<ModelState, "id" | "capabilities" | "state" | "terms">[];
   /** The selected models that ran out of quota, by service, and when they are tried again (the
    *  mock's ledger: it only ever marks the selected model, docs/dictation.md §3.5). */
   quotaOut?: Partial<Record<ServiceKind, number>>;
@@ -614,7 +614,8 @@ function localKeyOf(id: string): string {
   return keyOf("local", { url: "", model: id, key: false });
 }
 
-/** Mirrors `local_target`: an installed whole-take model of the library, or why it cannot run. */
+/** Mirrors `local_target`: an installed whole-take model of the library, or why it cannot run.
+ *  A model under terms is never a fallback model (docs/dictation.md §10.10). */
 function localIssue(
   kind: ServiceKind,
   id: string,
@@ -623,7 +624,7 @@ function localIssue(
   const model = (input.library ?? []).find(
     (m) => m.id === id && m.capabilities.includes("offline"),
   );
-  if (model === undefined || kind !== "asr") return "unavailable";
+  if (model === undefined || model.terms !== undefined || kind !== "asr") return "unavailable";
   return model.state.kind === "installed" ? undefined : "model_not_installed";
 }
 
@@ -873,14 +874,22 @@ export function resolveEngineStatus(input: EngineResolveInput): EngineStatus {
   const standIn = asrFallback.standIn;
   const streamNow = standIn === undefined || standIn.streams;
   const selectedNow = standIn === undefined;
-  // `output_mode_with`: a realtime model's stream is the take's text (§11.9), also while its words
-  // are hidden (§11.10); a streaming mode without a source runs as a whole take (§12).
+  // `output_mode_with`: a local model that takes whole recordings only runs every take whole
+  // (§10.10); a realtime model's stream is the take's text (§11.9), also while its words are
+  // hidden (§11.10); a streaming mode without a source runs as a whole take (§12).
+  const wholeTakeModel =
+    asrProvider === "local" &&
+    (input.library ?? []).some(
+      (m) => m.id === input.local.id && m.capabilities.includes("whole_take_only"),
+    );
   const modeWith = (text: LiveSource | undefined): OutputMode =>
-    settings.output_mode === "whole_take" && text === "stream"
-      ? "streaming_final"
-      : settings.output_mode !== "whole_take" && text === undefined
-        ? "whole_take"
-        : settings.output_mode;
+    wholeTakeModel
+      ? "whole_take"
+      : settings.output_mode === "whole_take" && text === "stream"
+        ? "streaming_final"
+        : settings.output_mode !== "whole_take" && text === undefined
+          ? "whole_take"
+          : settings.output_mode;
   // `status_with`: the mode the configured one runs as, and that mode's sources; `live_ready` says
   // whether the streaming modes would take effect, so it reads the plan of a streaming take.
   const effective = modeWith(

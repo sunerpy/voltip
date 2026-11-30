@@ -13,7 +13,7 @@ import type {
   SwitchReason,
 } from "./schema";
 import { DEFAULT_LOCALE, type Locale, translate } from "./i18n";
-import { MAX_FALLBACK_MODELS } from "./schema";
+import { MAX_FALLBACK_MODELS, isUnderTerms, takesWholeRecordingsOnly } from "./schema";
 
 const OFF: FallbackSettings = { enabled: false, models: [] };
 const NOTHING_YET: FallbackStatus = {
@@ -154,9 +154,25 @@ export function fallbackRows(
 }
 
 /** The models of this device a recognition chain may list (§3.14): the library's installed models
- *  that recognise whole takes (`offline`; not the streaming one, which only previews). */
+ *  that recognise whole takes (`offline`; not the streaming one, which only previews), but none
+ *  under terms (MedASR, §10.10), as the core refuses those. */
 export function localFallbackModels(models: readonly ModelState[]): ModelState[] {
-  return models.filter((m) => m.capabilities.includes("offline") && m.state.kind === "installed");
+  return models.filter(
+    (m) => m.capabilities.includes("offline") && m.state.kind === "installed" && !isUnderTerms(m),
+  );
+}
+
+/** Recognition runs on a local model that takes whole recordings only (MedASR, §10.10): the
+ *  streaming output modes, the settings' and a scene's, run as a whole take; the settings keep
+ *  their value. */
+export function wholeTakeModelInUse(
+  engines: Pick<EngineStatus, "asr_provider" | "local_model">,
+  models: readonly Pick<ModelState, "id" | "capabilities">[],
+): boolean {
+  return (
+    engines.asr_provider === "local" &&
+    models.some((m) => m.id === engines.local_model && takesWholeRecordingsOnly(m))
+  );
 }
 
 /** A fallback model that takes whole recordings stands in for the realtime model, or any fallback

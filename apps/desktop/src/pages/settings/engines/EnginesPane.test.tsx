@@ -17,7 +17,9 @@ import {
   MOCK_MODELS_ROOT,
   MOCK_PROBE_MS,
   MOCK_GPU_HARDWARE,
+  MOCK_MEDICAL_MODEL_ID,
   MOCK_STREAMING_MODEL_ID,
+  MOCK_TERMS_PAGES,
   MockBackend,
 } from "@voltip/shared/mock";
 import { act, screen, waitFor, within } from "@testing-library/react";
@@ -855,7 +857,7 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
       expect(within(sense).getByRole("button", { name: "使用此模型" })).toBeEnabled();
       expect(within(sense).getByRole("button", { name: "删除" })).toBeInTheDocument();
       expect(
-        within(screen.getByTestId("local-models")).getByText("1 / 4 已安装"),
+        within(screen.getByTestId("local-models")).getByText("1 / 5 已安装"),
       ).toBeInTheDocument();
       expect(backend.peek().models[2]?.state.kind).toBe("installed");
 
@@ -887,7 +889,7 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
         expect(within(para).getByText("已安装")).toBeInTheDocument();
       });
       expect(
-        within(screen.getByTestId("local-models")).getByText("2 / 4 已安装"),
+        within(screen.getByTestId("local-models")).getByText("2 / 5 已安装"),
       ).toBeInTheDocument();
 
       // Delete asks first, then model_remove: back to 未安装.
@@ -1100,7 +1102,7 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
     }
   });
 
-  it("regression: the library lists recognition models by tier (均衡 → 高精度 → 轻量 → 轻量 · 中文) and the streaming model only in the 实时预览 block, without 使用此模型", async () => {
+  it("regression: the library lists recognition models by tier (均衡 → 高精度 → 轻量 → 轻量 · 中文 → 医学口述) and the streaming model only in the 实时预览 block, without 使用此模型", async () => {
     const user = userEvent.setup();
     const { backend } = renderApp({
       path: "/speech",
@@ -1122,12 +1124,14 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
       "accurate",
       "light",
       "light",
+      "medical",
     ]);
     expect(items.map((li) => within(li).getByRole("article").getAttribute("aria-label"))).toEqual([
       "均衡",
       "高精度",
       "轻量",
       "轻量 · 中文",
+      "医学口述",
     ]);
     expect(within(library).queryByRole("article", { name: "实时预览" })).toBeNull();
     expect(
@@ -1659,6 +1663,120 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
 
   // Regression (2026-09-27 screenshot): Qwen3-ASR's ten languages sat in one badge that does not
   // wrap, which pushed the 均衡 card over its neighbour in the grid.
+  it("a model under terms downloads after its terms are agreed to in a dialog that names their main points and pages (docs/dictation.md section 10.10)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
+    const TERMS_TITLE = "下载前请阅读使用条款";
+    try {
+      const { backend } = renderApp({ path: "/speech" });
+      await openLocalCard(user);
+      const medasr = modelCard("医学口述");
+      expect(within(medasr).getByTestId("model-terms")).toHaveTextContent(
+        "按 Google HAI-DEF 使用条款提供",
+      );
+      // Before the agreement nothing can be fetched by hand either.
+      expect(within(medasr).queryByTestId("manual-download")).toBeNull();
+      expect(within(medasr).getByTestId("manual-after-terms")).toHaveTextContent(
+        "同意使用条款后才能手动下载",
+      );
+      await user.click(within(medasr).getByRole("button", { name: "使用条款" }));
+      expect(backend.modelTermsOpened).toEqual([MOCK_TERMS_PAGES.terms]);
+
+      // 下载 asks first; 不同意 leaves everything as it was.
+      await user.click(within(medasr).getByRole("button", { name: "下载" }));
+      const dialog = await screen.findByRole("dialog", { name: TERMS_TITLE });
+      const summary = within(dialog).getByTestId("model-terms-summary");
+      expect(
+        within(summary)
+          .getAllByRole("listitem")
+          .map((li) => li.textContent),
+      ).toEqual([
+        "不得用于禁止用途政策列出的用途，也不得以可能让 Google 被视为医疗器械制造商的方式使用。",
+        "识别结果由你自行负责。模型按“原样”提供，不附任何保证；结果需要人工核对，不能用于诊断。",
+        "条款把向他人提供模型服务也算作分发，所以 Voltip 只在这台电脑上用它听写，不通过本机服务提供给其他程序。",
+      ]);
+      await user.click(within(dialog).getByRole("button", { name: "禁止用途政策" }));
+      expect(backend.modelTermsOpened).toEqual([MOCK_TERMS_PAGES.terms, MOCK_TERMS_PAGES.policy]);
+      await user.click(within(dialog).getByRole("button", { name: "不同意" }));
+      await waitFor(() => {
+        expect(screen.queryByRole("dialog", { name: TERMS_TITLE })).toBeNull();
+      });
+      expect(backend.peek().models.find((m) => m.id === MOCK_MEDICAL_MODEL_ID)).toMatchObject({
+        terms: { kind: "hai_def", accepted: false },
+        state: { kind: "not_installed" },
+      });
+
+      // 同意并下载: recorded, then downloading; the card says so and offers the manual download.
+      await user.click(within(medasr).getByRole("button", { name: "下载" }));
+      await user.click(
+        within(await screen.findByRole("dialog", { name: TERMS_TITLE })).getByRole("button", {
+          name: "同意并下载",
+        }),
+      );
+      await waitFor(() => {
+        expect(screen.queryByRole("dialog", { name: TERMS_TITLE })).toBeNull();
+      });
+      await waitFor(() => {
+        expect(within(medasr).getByTestId("download-row")).toBeInTheDocument();
+      });
+      expect(backend.peek().models.find((m) => m.id === MOCK_MEDICAL_MODEL_ID)?.terms).toEqual({
+        kind: "hai_def",
+        accepted: true,
+      });
+      expect(within(medasr).getByTestId("model-terms")).toHaveTextContent(
+        "已同意 Google HAI-DEF 使用条款",
+      );
+      expect(within(medasr).getByTestId("manual-download")).toBeInTheDocument();
+      // A retry after a failure does not ask again.
+      act(() => {
+        backend.simulateModelFailed(MOCK_MEDICAL_MODEL_ID, "sha256 mismatch · medasr-Q8_0.gguf");
+      });
+      await user.click(await within(medasr).findByRole("button", { name: "重试" }));
+      expect(screen.queryByRole("dialog", { name: TERMS_TITLE })).toBeNull();
+      await waitFor(() => {
+        expect(within(medasr).getByTestId("download-row")).toBeInTheDocument();
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("on a local model that takes whole recordings only, a streaming mode stays selected but runs whole and says why, and the local service says it refuses (docs/dictation.md sections 10.10, 12)", async () => {
+    const user = userEvent.setup();
+    const installed = (id: string) => ({
+      kind: "installed" as const,
+      path: `${MOCK_MODELS_ROOT}/${id}`,
+      installed_at: 1_790_100_000,
+    });
+    const backend = new MockBackend({
+      models: {
+        [MOCK_STREAMING_MODEL_ID]: installed(MOCK_STREAMING_MODEL_ID),
+        [MOCK_MEDICAL_MODEL_ID]: installed(MOCK_MEDICAL_MODEL_ID),
+      },
+      settings: {
+        engines: {
+          ...defaultEngineSettings(),
+          asr_provider: "local",
+          local_model: MOCK_MEDICAL_MODEL_ID,
+          output_mode: "streaming_final",
+        },
+      },
+    });
+    renderApp({ path: "/speech", backend });
+    expect(backend.peek().engines.effective_output_mode).toBe("whole_take");
+    await user.click(screen.getByRole("radio", { name: "识别设置" }));
+    const block = await screen.findByTestId("output-mode");
+    expect(within(block).getByTestId("output-mode-state")).toHaveTextContent(
+      "MedASR 只能整段识别，当前按整段输出运行",
+    );
+    expect(within(block).getByTestId("output-mode-fallback")).toHaveTextContent(
+      "MedASR 只能整段识别，当前按整段输出运行",
+    );
+    // Nothing to download and no switch to turn on: the cards blame neither.
+    expect(within(block).queryByText("实时预览已关闭")).toBeNull();
+    expect(backend.peek().settings.engines.output_mode).toBe("streaming_final");
+  });
+
   it("regression: a model card folds a long language list and keeps the listed languages in the tooltip", async () => {
     const ten = ["zh", "en", "ja", "ko", "yue", "de", "fr", "es", "ru", "ar"];
     expect(languageSummary(ten)).toEqual({

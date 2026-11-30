@@ -89,6 +89,15 @@ pub fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX)).unwrap_or(0)
 }
 
+/// docs/dictation.md §10.10: a model under terms not agreed to on this computer is neither
+/// downloaded nor imported.
+fn refuse_unagreed_terms(entry: &ModelState) -> Result<(), CoreError> {
+    match entry.terms {
+        Some(terms) if !terms.accepted => Err(CoreError::Invalid("models: 需要先同意该模型的使用条款".into())),
+        _ => Ok(()),
+    }
+}
+
 /// Startup configuration.
 #[derive(Clone, Debug)]
 pub struct CoreConfig {
@@ -609,6 +618,10 @@ pub enum CoreCommand {
     /// §10): the result arrives as `Models` events (`installed`, or `import_incomplete` naming
     /// the files).
     ModelImport(String),
+    /// Agree, on this computer, to the terms a local model comes under (docs/dictation.md §10.10):
+    /// recorded in `<data_dir>/model-terms.json`; the engines and the library are published again.
+    /// Until then the model is neither downloaded nor imported.
+    ModelTermsAccept(String),
     /// Move the model library into this folder, or back to `<data_dir>/models` with `None`
     /// (docs/dictation.md §10.9): progress and the end arrive as `ModelsLocation` events. Refused
     /// while a model downloads or the library already moves.
@@ -1105,7 +1118,9 @@ impl AppCore {
         let service_probe = ports.service_probe.clone();
         // docs/dictation.md §10.9: the old copies a move could not delete go before anything loads.
         crate::models_location::remove_leftovers(&config.data_dir);
-        let library = models.as_ref().map(|m| m.scan()).unwrap_or_default();
+        let mut library = models.as_ref().map(|m| m.scan()).unwrap_or_default();
+        // docs/dictation.md §10.10: the first engines and the first library know what was agreed to.
+        crate::model_terms::fill(&mut library, &config.data_dir);
         let resolved = ResolvedEngines::resolve_with_models(&settings.engines, &user_secrets, &built_in, &library);
         let (levels_tx, _) = broadcast::channel(LEVELS_QUEUE);
         // docs/dictation.md §27: every client is metered from the first take on.
@@ -1970,6 +1985,7 @@ impl Runtime {
             CoreCommand::ModelCancel(id) => self.model_cancel(&id),
             CoreCommand::ModelRemove(id) => self.model_remove(&id),
             CoreCommand::ModelImport(id) => self.model_import(&id),
+            CoreCommand::ModelTermsAccept(id) => self.model_terms_accept(&id),
             CoreCommand::ModelsRelocate(to) => self.models_relocate(to),
             CoreCommand::ModelsRelocateCancel => self.models_relocate_cancel(),
             CoreCommand::DictionaryAdd { draft, source } => {
@@ -2556,6 +2572,7 @@ impl Runtime {
     fn rescan_models(&mut self) {
         let Some(manager) = &self.models else { return };
         let mut library = manager.scan();
+        crate::model_terms::fill(&mut library, &self.config.data_dir);
         for m in &mut library {
             let Some(current) = self.library.iter().find(|c| c.id == m.id) else { continue };
             let in_flight = self.downloads.contains_key(&m.id);
@@ -2595,6 +2612,7 @@ impl Runtime {
         if self.downloads.contains_key(id) {
             return Err(CoreError::Invalid(format!("models: {id} 正在下载")));
         }
+        refuse_unagreed_terms(entry)?;
         let Some(manager) = self.models.clone() else { return Err(CoreError::Invalid("models: 本地模型不可用".into())) };
         let cancel = CancelToken::new();
         let total = entry.size_bytes;
@@ -2649,6 +2667,7 @@ impl Runtime {
         if self.downloads.contains_key(id) {
             return Err(CoreError::Invalid(format!("models: {id} 正在下载")));
         }
+        refuse_unagreed_terms(entry)?;
         let Some(manager) = self.models.clone() else { return Err(CoreError::Invalid("models: 本地模型不可用".into())) };
         let tx = self.model_tx.clone();
         let task_id = id.to_owned();
@@ -2664,6 +2683,20 @@ impl Runtime {
         self.downloads.insert(id.to_owned(), Download { cancel: CancelToken::new(), task });
         tracing::info!(model = id, "model import started");
         self.set_model_state(id, ModelInstallState::Verifying);
+        Ok(())
+    }
+
+    /// `ModelTermsAccept` (docs/dictation.md §10.10): record the agreement for this computer, then
+    /// scan the library again, which publishes the engines and the library with it.
+    fn model_terms_accept(&mut self, id: &str) -> Result<(), CoreError> {
+        let entry = self.model_entry(id)?;
+        let Some(terms) = entry.terms else { return Err(CoreError::Invalid(format!("models: {id} 没有使用条款"))) };
+        crate::model_terms::accept(&self.config.data_dir, terms.kind, now_ms() / 1000).map_err(|e| {
+            tracing::warn!(model = id, terms = terms.kind.key(), error = %e, "the agreement to a model's terms could not be saved");
+            CoreError::Invalid(format!("models: 没能保存同意记录：{e}"))
+        })?;
+        tracing::info!(model = id, terms = terms.kind.key(), "a model's terms agreed to");
+        self.rescan_models();
         Ok(())
     }
 

@@ -134,7 +134,9 @@ pub struct Manifest {
 /// Where a model's files may be fetched from.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Source {
-    /// `<base>/<repo>/<file>` (a plain mirror of the repo trees): every model, file by file.
+    /// `<base>/<repo>/<file>` (a plain mirror of the repo trees): every model, file by file, except
+    /// one under terms ([`ModelEntry::terms`], docs/dictation.md §10.10), which comes only from its
+    /// public sources.
     Base(String),
     /// `<base>/<repo>/resolve/main/<file>` (Hugging Face and its mirrors): the models published
     /// there, file by file.
@@ -148,9 +150,9 @@ impl Source {
     /// The URL of `file` of `entry` at this source, when it serves the model file by file.
     pub fn file_url(&self, entry: &ModelEntry, file: &str) -> Option<String> {
         match self {
-            Self::Base(base) => Some(format!("{}/{}/{file}", base.trim_end_matches('/'), entry.repo)),
+            Self::Base(base) if entry.terms.is_none() => Some(format!("{}/{}/{file}", base.trim_end_matches('/'), entry.repo)),
             Self::HfResolve(base) if entry.package.is_none() => Some(format!("{}/{}/resolve/main/{file}", base.trim_end_matches('/'), entry.repo)),
-            Self::HfResolve(_) | Self::Release(_) => None,
+            Self::Base(_) | Self::HfResolve(_) | Self::Release(_) => None,
         }
     }
 
@@ -1249,6 +1251,20 @@ mod tests {
             Source::Release("https://github.com/".into()).package_url(streaming).unwrap(),
             "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05.tar.bz2"
         );
+        // docs/dictation.md §10.10: a model under terms never comes from the build's own mirror,
+        // only from the public sources, which is also what its card lists for a manual download.
+        let med = crate::catalogue::entry("medasr").unwrap();
+        assert_eq!(Source::Base("https://mirror.example.test".into()).file_url(med, "medasr-Q8_0.gguf"), None);
+        assert_eq!(
+            Source::HfResolve("https://huggingface.co".into()).file_url(med, "medasr-Q8_0.gguf").unwrap(),
+            "https://huggingface.co/handy-computer/medasr-gguf/resolve/main/medasr-Q8_0.gguf"
+        );
+        let store = ModelStore::with_sources(
+            std::env::temp_dir().join("voltip-store-urls-test"),
+            crate::catalogue::CATALOGUE,
+            vec![Source::Base("https://mirror.example.test".into()), Source::HfResolve("https://huggingface.co".into())],
+        );
+        assert_eq!(store.public_urls(med, "medasr-Q8_0.gguf"), ["https://huggingface.co/handy-computer/medasr-gguf/resolve/main/medasr-Q8_0.gguf"]);
         let defaults = Source::defaults();
         let public: Vec<&Source> = defaults.iter().rev().take(3).collect();
         assert_eq!(public[2], &Source::HfResolve("https://huggingface.co".into()), "huggingface.co before its mirror");

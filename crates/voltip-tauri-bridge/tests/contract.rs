@@ -23,6 +23,7 @@ use voltip_core::history::{CorrectedText, CorrectionVia, ImportedFile, Processed
 use voltip_core::home::{HomeAnswer, HomeAnswerKind, HomeFailure, HomeProbeFailure, HomeProbeOutcome, HomeTarget};
 use voltip_core::import::{ImportFailure, ImportJob, ImportState, ImportsView};
 use voltip_core::mcp::{HistoryRange, McpAction, McpActivity, McpClient, McpRead, McpSettings, McpStatus, McpWrite};
+use voltip_core::model_terms::{ModelTerms, ModelTermsView};
 use voltip_core::models_location::{ModelsLocationView, ModelsMove, ModelsMoveOutcome};
 use voltip_core::paste::{CopyReason, PasteFailure, PasteOutcome};
 use voltip_core::phone::{PhoneTakeFailure, PhoneTakeState, PhoneTakeView};
@@ -35,13 +36,13 @@ use voltip_core::ui::{
 };
 use voltip_core::vocabulary::{BatchUndoOutcome, SuggestionPick};
 use voltip_core::{
-    Activation, AppRef, BuiltIn, BuiltinScene, CAPABILITY_OFFLINE, CAPABILITY_STREAMING, ChineseScript, ClipboardAfter, ContextSharing, DeviceConnection,
-    DeviceView, DictationPhase, DictationStatus, DictionaryDraft, DictionaryEntry, EditRecord, EngineSettings, EngineStatus, EntrySource, FallbackModel,
-    FallbackSettings, HistoryEntry, HistoryHits, HistoryPage, HistoryQuery, HistoryStats, HistoryStatsBucket, HomeSettings, ImportMode, InjectMode, LiveSource,
-    LiveText, LocalDevice, Locale, ModelFileView, ModelInstallState, ModelPackageView, ModelState, Outcome, OutputMode, PackageProblem, ProbeFailure,
-    ProbeOutcome, ProbeReport, ProviderId, ProviderSettings, RefineFailure, RelaySource, RelayStatus, ReplacementRule, ResolvedEngines, RuleDraft, RuleKind,
-    Scene, SceneDraft, SceneMatch, SceneOverrides, SceneRef, Segment, ServiceKind, Settings, SoloKey, SoloLoss, SwitchedWindow, TakeContext, TakeKind, ThemeId,
-    UserSecrets, VocabularyHit, VocabularyHits,
+    Activation, AppRef, BuiltIn, BuiltinScene, CAPABILITY_OFFLINE, CAPABILITY_STREAMING, CAPABILITY_WHOLE_TAKE_ONLY, ChineseScript, ClipboardAfter,
+    ContextSharing, DeviceConnection, DeviceView, DictationPhase, DictationStatus, DictionaryDraft, DictionaryEntry, EditRecord, EngineSettings, EngineStatus,
+    EntrySource, FallbackModel, FallbackSettings, HistoryEntry, HistoryHits, HistoryPage, HistoryQuery, HistoryStats, HistoryStatsBucket, HomeSettings,
+    ImportMode, InjectMode, LiveSource, LiveText, LocalDevice, Locale, ModelFileView, ModelInstallState, ModelPackageView, ModelState, Outcome, OutputMode,
+    PackageProblem, ProbeFailure, ProbeOutcome, ProbeReport, ProviderId, ProviderSettings, RefineFailure, RelaySource, RelayStatus, ReplacementRule,
+    ResolvedEngines, RuleDraft, RuleKind, Scene, SceneDraft, SceneMatch, SceneOverrides, SceneRef, Segment, ServiceKind, Settings, SoloKey, SoloLoss,
+    SwitchedWindow, TakeContext, TakeKind, ThemeId, UserSecrets, VocabularyHit, VocabularyHits,
 };
 use voltip_core::{EntryOrigin, FailureKind, LearnNotice, LearnOutcome, NoticeAccepted, OriginKind, RelayFailure};
 use voltip_crypto::{PublicKey, SafetyCode};
@@ -97,6 +98,9 @@ const REFINED_TEXT: &str = "把 fetchUser 改成 async，然后加上错误处�
 const ASR_MODEL: &str = "Qwen/Qwen3-ASR-1.7B";
 const REFINE_MODEL: &str = "qwen/qwen3.8-27b";
 const QWEN_ID: &str = "qwen3-asr-0.6b";
+/// The model under terms (docs/dictation.md §10.10).
+const MEDASR_ID: &str = "medasr";
+const MEDASR_BYTES: u64 = 127_712_448;
 const SENSE_VOICE_ID: &str = "sense-voice-small";
 const PARAFORMER_ID: &str = "paraformer-zh";
 const STREAMING_ID: &str = "zipformer-stream-zh-en";
@@ -1259,6 +1263,7 @@ fn models_installed_and_downloading() -> Vec<ModelState> {
             dir: format!("{MODELS_DIR}\\{QWEN_ID}"),
             files: model_files("handy-computer/Qwen3-ASR-0.6B-gguf", &[("Qwen3-ASR-0.6B-Q6_K.gguf", 690_417_824)]),
             package: None,
+            terms: None,
             active: true,
             state: ModelInstallState::Installed { path: format!("{MODELS_DIR}\\{QWEN_ID}"), installed_at: TRUSTED_AT },
         },
@@ -1276,6 +1281,7 @@ fn models_installed_and_downloading() -> Vec<ModelState> {
             dir: format!("{MODELS_DIR}\\{SENSE_VOICE_ID}"),
             files: model_files("csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17", &[("model.int8.onnx", 239_233_841), ("tokens.txt", 315_894)]),
             package: None,
+            terms: None,
             active: false,
             state: ModelInstallState::NotInstalled,
         },
@@ -1293,6 +1299,7 @@ fn models_installed_and_downloading() -> Vec<ModelState> {
             dir: format!("{MODELS_DIR}\\{PARAFORMER_ID}"),
             files: model_files("csukuangfj/sherpa-onnx-paraformer-zh-2024-03-09", &[("model.int8.onnx", 227_330_205), ("tokens.txt", 75_354)]),
             package: None,
+            terms: None,
             active: false,
             state: ModelInstallState::Downloading { received: 104_857_600, total: 227_330_205, file: "model.int8.onnx".into() },
         },
@@ -1322,8 +1329,29 @@ fn models_installed_and_downloading() -> Vec<ModelState> {
                 name: format!("{STREAMING_PACKAGE}.tar.bz2"),
                 urls: vec![format!("https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/{STREAMING_PACKAGE}.tar.bz2")],
             }),
+            terms: None,
             active: false,
             state: ModelInstallState::Installed { path: format!("{MODELS_DIR}\\{STREAMING_ID}"), installed_at: TRUSTED_AT },
+        },
+        // docs/dictation.md §10.10: English medical dictation, whole takes only, under Google's
+        // HAI-DEF terms, not agreed to yet.
+        ModelState {
+            id: MEDASR_ID.into(),
+            name: "医学口述".into(),
+            engine: "transcribe_cpp".into(),
+            tier: "medical".into(),
+            capabilities: vec![CAPABILITY_OFFLINE.to_owned(), CAPABILITY_WHOLE_TAKE_ONLY.to_owned()],
+            languages: vec!["en".into()],
+            size_bytes: MEDASR_BYTES,
+            description: "Google MedASR，只识别英文，面向医学口述，输出需人工核对，不能用于诊断；按 Google HAI-DEF 使用条款提供；128 MB".into(),
+            recommended: false,
+            repo: "handy-computer/medasr-gguf".into(),
+            dir: format!("{MODELS_DIR}\\{MEDASR_ID}"),
+            files: model_files("handy-computer/medasr-gguf", &[("medasr-Q8_0.gguf", MEDASR_BYTES)]),
+            package: None,
+            terms: Some(ModelTermsView { kind: ModelTerms::HaiDef, accepted: false }),
+            active: false,
+            state: ModelInstallState::NotInstalled,
         },
     ]
 }
@@ -2971,6 +2999,7 @@ fn command_variant(cmd: &UiCommand) -> &'static str {
         UiCommand::ModelCancel { .. } => "ModelCancel",
         UiCommand::ModelRemove { .. } => "ModelRemove",
         UiCommand::ModelImport { .. } => "ModelImport",
+        UiCommand::ModelTermsAccept { .. } => "ModelTermsAccept",
         UiCommand::ModelsLocationReset => "ModelsLocationReset",
         UiCommand::ModelsLocationCancel => "ModelsLocationCancel",
         UiCommand::DictionaryAdd { .. } => "DictionaryAdd",
@@ -3125,6 +3154,8 @@ fn all_commands() -> Vec<(&'static str, Value, &'static str)> {
         ("model_cancel", json!({ "id": SENSE_VOICE_ID }), "ModelCancel"),
         ("model_remove", json!({ "id": PARAFORMER_ID }), "ModelRemove"),
         ("model_import", json!({ "id": SENSE_VOICE_ID }), "ModelImport"),
+        // docs/dictation.md §10.10: agreeing to MedASR's terms on this computer.
+        ("model_terms_accept", json!({ "id": "medasr" }), "ModelTermsAccept"),
         // docs/dictation.md §10.9: back to the default folder, and stopping a move.
         ("models_location_reset", Value::Null, "ModelsLocationReset"),
         ("models_location_cancel", Value::Null, "ModelsLocationCancel"),
@@ -3386,7 +3417,13 @@ fn state_fixture_matches_serde_output() {
     assert_eq!((json["settings"]["engines"]["provider_preview"].as_bool(), json["settings"]["engines"]["local_preview"].as_bool()), (Some(true), Some(true)));
     assert!(json["settings"]["engines"].get("live_preview").is_none(), "the single switch is not written any more");
     assert!(json["engines"].get("local_model").is_none(), "None is omitted for remote recognition");
-    assert_eq!(json["models"].as_array().map(Vec::len), Some(4), "the library is never empty in the sample state");
+    assert_eq!(json["models"].as_array().map(Vec::len), Some(5), "the library is never empty in the sample state");
+    // docs/dictation.md §10.10: a model under terms says which and whether they were agreed to;
+    // one under none carries no `terms` at all.
+    assert_eq!(json["models"][4]["id"], MEDASR_ID);
+    assert_eq!(json["models"][4]["terms"], json!({ "kind": "hai_def", "accepted": false }));
+    assert_eq!(json["models"][4]["capabilities"], json!(["offline", "whole_take_only"]));
+    assert!(json["models"][0].get("terms").is_none(), "None is omitted");
     assert_eq!(json["models"][0]["state"]["kind"], "installed");
     assert_eq!(json["models"][0]["active"], true);
     assert_eq!(json["models"][0]["tier"], "balanced");
@@ -3569,8 +3606,8 @@ fn events_fixture_covers_every_variant_and_matches_serde_output() {
         tiers.insert(m.tier.clone());
         capabilities.extend(m.capabilities.iter().cloned());
     }
-    assert_eq!(tiers, ["balanced", "light", "streaming"].map(String::from).into_iter().collect());
-    assert_eq!(capabilities, ["offline", "streaming"].map(String::from).into_iter().collect());
+    assert_eq!(tiers, ["balanced", "light", "medical", "streaming"].map(String::from).into_iter().collect());
+    assert_eq!(capabilities, ["offline", "streaming", "whole_take_only"].map(String::from).into_iter().collect());
     // docs/dictation.md §19 on the wire: every status says its kind; the edit samples say `edit`,
     // the home take's `home` (§36); every failure code is sampled; the switched-off edit hotkey is
     // an explicit `null`.
@@ -3714,6 +3751,7 @@ fn commands_fixture_is_the_wire_form_and_parses_into_every_variant() {
         "ModelDownload",
         "ModelCancel",
         "ModelRemove",
+        "ModelTermsAccept",
         "DictionaryAdd",
         "DictionaryUpdate",
         "DictionaryRemove",

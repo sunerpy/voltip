@@ -38,6 +38,16 @@ use voltip_core::{
 use voltip_crypto::PublicKey;
 use voltip_identity::SecretStore;
 
+/// Which page of a model's terms `model_terms_open` opens (docs/dictation.md §10.10).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TermsLink {
+    /// The terms of use.
+    Terms,
+    /// What the terms prohibit.
+    Policy,
+}
+
 /// One webview call. Field names are camelCase on the wire (Tauri convention).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "command", rename_all = "snake_case", rename_all_fields = "camelCase")]
@@ -408,6 +418,11 @@ pub enum UiCommand {
     },
     /// Install a model from files a person downloaded into its directory (docs/dictation.md §10).
     ModelImport {
+        /// Catalogue id.
+        id: String,
+    },
+    /// Agree, on this computer, to the terms model `id` comes under (docs/dictation.md §10.10).
+    ModelTermsAccept {
         /// Catalogue id.
         id: String,
     },
@@ -792,6 +807,7 @@ impl UiCommand {
             Self::ModelCancel { id } => CoreCommand::ModelCancel(id),
             Self::ModelRemove { id } => CoreCommand::ModelRemove(id),
             Self::ModelImport { id } => CoreCommand::ModelImport(id),
+            Self::ModelTermsAccept { id } => CoreCommand::ModelTermsAccept(id),
             Self::ModelsLocationReset => CoreCommand::ModelsRelocate(None),
             Self::ModelsLocationCancel => CoreCommand::ModelsRelocateCancel,
             // The drafts are validated here as well as in the core: a draft that is wrong on its own
@@ -1098,6 +1114,20 @@ impl Bridge {
             None => &model.files.iter().find(|f| f.name == file).ok_or_else(|| BridgeError::BadArgument(format!("model_link_open: {id} has no {file}")))?.urls,
         };
         urls.get(source).cloned().ok_or_else(|| BridgeError::BadArgument(format!("model_link_open: {file} has no source {source}")))
+    }
+
+    /// `model_terms_open` (docs/dictation.md §10.10): the page of the terms model `id` comes under,
+    /// or of what they prohibit. The address comes from the terms the core's catalogue names: the
+    /// webview names the model and which page.
+    pub fn model_terms_link(&self, id: &str, link: TermsLink) -> Result<String, BridgeError> {
+        let state = self.state.lock();
+        let model = state.models.iter().find(|m| m.id == id).ok_or_else(|| BridgeError::BadArgument(format!("model_terms_open: no model {id}")))?;
+        let terms = model.terms.ok_or_else(|| BridgeError::BadArgument(format!("model_terms_open: {id} comes under no terms")))?.kind;
+        Ok(match link {
+            TermsLink::Terms => terms.terms_url(),
+            TermsLink::Policy => terms.policy_url(),
+        }
+        .to_owned())
     }
 
     /// Subscribe to UI events.
@@ -1662,6 +1692,9 @@ mod tests {
         assert!(matches!(c.into_core().unwrap(), CoreCommand::ModelRemove(id) if id == "paraformer-zh"));
         let c: UiCommand = serde_json::from_str(r#"{"command":"model_import","id":"paraformer-zh"}"#).unwrap();
         assert!(matches!(c.into_core().unwrap(), CoreCommand::ModelImport(id) if id == "paraformer-zh"));
+        let c: UiCommand = serde_json::from_str(r#"{"command":"model_terms_accept","id":"medasr"}"#).unwrap();
+        assert!(matches!(c.into_core().unwrap(), CoreCommand::ModelTermsAccept(id) if id == "medasr"));
+        assert!(serde_json::from_str::<UiCommand>(r#"{"command":"model_terms_accept"}"#).is_err(), "the id is required");
         let c: UiCommand = serde_json::from_str(r#"{"command":"models_location_reset"}"#).unwrap();
         assert!(matches!(c.into_core().unwrap(), CoreCommand::ModelsRelocate(None)));
         let c: UiCommand = serde_json::from_str(r#"{"command":"models_location_cancel"}"#).unwrap();
@@ -1945,6 +1978,28 @@ mod tests {
         assert!(bridge.model_link(&id, "evil.txt", 0).is_err(), "only the catalogue's files");
         assert!(bridge.model_link("nope", &file, 0).is_err());
         assert!(bridge.model_folder("nope").is_err());
+        bridge.shutdown();
+    }
+
+    /// docs/dictation.md §10.10: the terms' pages come from the terms the catalogue names for the
+    /// model; the webview names the model and which page, never an address.
+    #[tokio::test]
+    async fn the_terms_links_open_the_pages_of_the_models_terms_only() {
+        let dir = tempfile::tempdir().unwrap();
+        voltip_core::SettingsStore::new(dir.path())
+            .save(&voltip_core::Settings { relay_enabled: false, engines: voltip_core::dictation::fakes::fake_engines(), ..Default::default() })
+            .unwrap();
+        let bridge = Bridge::start(CoreConfig::new(dir.path().to_path_buf()), Arc::new(MemorySecretStore::new())).unwrap();
+        let models = voltip_core::dictation::fakes::FakeModels::new(1).with_medasr();
+        bridge.state.lock().models = voltip_core::ModelManager::scan(&models);
+        let medasr = voltip_core::dictation::fakes::FAKE_MEDICAL_MODEL_ID;
+        let terms = voltip_core::model_terms::ModelTerms::HaiDef;
+        assert_eq!(bridge.model_terms_link(medasr, TermsLink::Terms).unwrap(), terms.terms_url());
+        assert_eq!(bridge.model_terms_link(medasr, TermsLink::Policy).unwrap(), terms.policy_url());
+        assert!(bridge.model_terms_link(voltip_core::DEFAULT_LOCAL_MODEL_ID, TermsLink::Terms).is_err(), "a model under no terms");
+        assert!(bridge.model_terms_link("nope", TermsLink::Terms).is_err());
+        assert_eq!(serde_json::from_str::<TermsLink>(r#""policy""#).unwrap(), TermsLink::Policy);
+        assert!(serde_json::from_str::<TermsLink>(r#""https://example.test""#).is_err(), "only the two pages");
         bridge.shutdown();
     }
 

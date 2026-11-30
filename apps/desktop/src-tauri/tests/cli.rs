@@ -15,7 +15,7 @@ use voltip_core::dictation::fakes::speech_recording;
 use voltip_core::{ChineseScript, DEFAULT_LOCAL_MODEL_ID, EdgeSource, EngineSettings, ProviderId, Settings, SettingsStore, TakeKind};
 use voltip_desktop_lib::DEV_DATA_DIR_ENV;
 use voltip_desktop_lib::cli::{
-    Action, Cli, ExitCode, Remote, TranscribeArgs, TranscribeOutput, compute_for, copy_last_from_args, default_model, download_model, list_compute,
+    Action, Cli, ExitCode, Remote, TermsRule, TranscribeArgs, TranscribeOutput, compute_for, copy_last_from_args, default_model, download_model, list_compute,
     list_devices, list_models, quit_from_args, remote_from_args, run_headless, transcribe_file, transcribe_path,
 };
 use voltip_tauri_bridge::UiCommand;
@@ -393,7 +393,7 @@ fn transcribe_file_headless_prints_text_or_json_and_fails_with_an_empty_stdout_w
 
     // `--list-models` over the same library: every catalogue entry with its install state.
     let mut out = Vec::new();
-    assert_eq!(list_models(&models, &mut out), ExitCode::Ok);
+    assert_eq!(list_models(&models, TermsRule::AgreedIn(dir.path()), &mut out), ExitCode::Ok);
     let listing = String::from_utf8(out).unwrap();
     let lines: Vec<&str> = listing.lines().collect();
     // One line per model the store lists (the catalogue may carry implicit entries it hides).
@@ -401,10 +401,18 @@ fn transcribe_file_headless_prints_text_or_json_and_fails_with_an_empty_stdout_w
     assert!(lines.len() >= 5, "{listing}");
     assert!(lines.iter().any(|l| l.starts_with("sense-voice-small\tinstalled\t")), "{listing}");
     assert!(lines.iter().any(|l| l.starts_with("qwen3-asr-0.6b\tnot_installed\t")), "{listing}");
+    assert!(lines.iter().any(|l| l.starts_with("medasr\tnot_installed\t")), "the desktop lists MedASR: {listing}");
     // The dispatcher the binary uses, over the app data dir (`models/` under it).
     let (mut out, mut err) = (Vec::new(), Vec::new());
     assert_eq!(run_headless(&Action::ListModels, dir.path(), &mut out, &mut err), ExitCode::Ok);
     assert_eq!(String::from_utf8(out).unwrap(), listing);
+    // docs/dictation.md §10.10: MedASR downloads only once its terms were agreed to in the app;
+    // until then the command line says where, before fetching anything.
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    assert_eq!(run_headless(&Action::DownloadModel { id: "medasr".into() }, dir.path(), &mut out, &mut err), ExitCode::Failed);
+    let err = String::from_utf8(err).unwrap();
+    assert!(out.is_empty() && err.contains("voltip: medasr: 需要先同意该模型的使用条款") && err.contains("「语音模型 › 本机」"), "{err}");
+    assert!(!models.join("medasr").exists(), "nothing was fetched");
     // The dispatcher's real-engine path over a model that is not installed: non-zero, empty stdout.
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let action =
@@ -582,11 +590,14 @@ static TINY_CATALOGUE: [ModelEntry; 1] = [ModelEntry {
     package: None,
     files: &TINY_FILES,
     max_piece: std::time::Duration::from_secs(119),
+    terms: None,
+    markup: voltip_asr_local::catalogue::Markup::None,
 }];
 
 fn download(store: &ModelStore, id: &str) -> (ExitCode, String, String) {
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let code = download_model(store, id, &mut out, &mut err);
+    let data_dir = store.root();
+    let code = download_model(store, id, TermsRule::AgreedIn(&data_dir), &mut out, &mut err);
     (code, String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
 }
 

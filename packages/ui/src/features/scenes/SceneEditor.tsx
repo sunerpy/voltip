@@ -23,6 +23,7 @@ import {
   sceneScriptChoices,
   standInTakesWhole,
   standsInForBuiltIn,
+  wholeTakeModelInUse,
 } from "@voltip/shared";
 import { type KeyboardEvent, useEffect, useId, useState } from "react";
 import { useBackend, useUiState } from "../../backend/BackendProvider";
@@ -197,12 +198,17 @@ export function SceneEditor({
   // (§11.9); 边说边输入 is never polished, so the polish the scene sets, or follows, has no effect
   // there (said when the scene sets one of the two).
   const engines = state.engines;
+  // docs/dictation.md §10.10: on a local model that takes whole recordings only, every take runs
+  // whole, a scene's too.
+  const wholeTakeModel = wholeTakeModelInUse(engines, state.models);
   const streamingNotReady =
-    draft.outputMode !== "" && isStreamingOutputMode(draft.outputMode) && !engines.live_ready;
+    draft.outputMode !== "" &&
+    isStreamingOutputMode(draft.outputMode) &&
+    (!engines.live_ready || wholeTakeModel);
   const streamed = draft.outputMode === "whole_take" && realtimeStreamsNow(engines);
   const liveInject =
     draft.outputMode === "live_inject"
-      ? engines.live_ready
+      ? engines.live_ready && !wholeTakeModel
       : draft.outputMode === "" && engines.effective_output_mode === "live_inject";
   const polishes =
     draft.refine === "on" || (draft.refine === "" && state.settings.engines.refine_enabled);
@@ -428,13 +434,15 @@ export function SceneEditor({
                 />
                 {streamingNotReady && (
                   <span className="text-[12px] text-warning" data-testid="scene-streaming-note">
-                    {standInTakesWhole(engines)
-                      ? t(
-                          standsInForBuiltIn(engines)
-                            ? "outputMode.fallbackBuiltIn"
-                            : "outputMode.fallbackPaused",
-                        )
-                      : t("sceneEditor.streamingNotReady")}
+                    {wholeTakeModel
+                      ? t("outputMode.fallbackWholeTakeModel")
+                      : standInTakesWhole(engines)
+                        ? t(
+                            standsInForBuiltIn(engines)
+                              ? "outputMode.fallbackBuiltIn"
+                              : "outputMode.fallbackPaused",
+                          )
+                        : t("sceneEditor.streamingNotReady")}
                   </span>
                 )}
                 {streamed && (

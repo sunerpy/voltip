@@ -9,7 +9,8 @@ use std::time::Duration;
 
 use tokio::sync::mpsc;
 use voltip_core::dictation::DictationPorts;
-use voltip_core::dictation::fakes::{FakeAudio, FakeInjector, FakeModels, FakeRelocation, FakeTranscriber, ports_with};
+use voltip_core::dictation::fakes::{FAKE_MEDICAL_MODEL_ID, FakeAudio, FakeInjector, FakeModels, FakeRelocation, FakeTranscriber, ports_with};
+use voltip_core::model_terms::{self, ModelTerms, ModelTermsView};
 use voltip_core::models_location::{self, LOCATION_FILE, ModelsLocation, ModelsLocationView, ModelsMoveOutcome};
 use voltip_core::{
     AppCore, CoreCommand, CoreConfig, CoreEvent, CoreHandle, DEFAULT_LOCAL_MODEL_ID, DictationPhase, EngineSettings, EngineStatus, ModelInstallState,
@@ -104,6 +105,11 @@ fn library(dir: &std::path::Path) -> FakeModels {
 
 fn state_of<'a>(models: &'a [ModelState], id: &str) -> &'a ModelInstallState {
     &models.iter().find(|m| m.id == id).unwrap_or_else(|| panic!("{id} in {models:?}")).state
+}
+
+/// The terms of the MedASR-like entry, as `models` says.
+fn terms_of(models: &[ModelState]) -> Option<ModelTermsView> {
+    models.iter().find(|m| m.id == FAKE_MEDICAL_MODEL_ID).unwrap_or_else(|| panic!("medasr in {models:?}")).terms
 }
 
 fn local(id: Option<&str>) -> EngineSettings {
@@ -534,4 +540,70 @@ async fn without_a_library_there_is_no_location_to_move() {
     wait_error(&mut node, "本地模型不可用").await;
     node.handle.send(CoreCommand::ModelsRelocateCancel).await.unwrap();
     wait_error(&mut node, "没有在移动模型").await;
+}
+
+/// docs/dictation.md §10.10: a model under terms (MedASR, Google's HAI-DEF terms) is downloaded or
+/// imported only once they were agreed to on this computer. The agreement goes into
+/// `<data_dir>/model-terms.json` and the library and the engines are published again; one that
+/// cannot be written changes nothing.
+#[tokio::test]
+async fn a_model_under_terms_downloads_only_once_they_are_agreed_to() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = Arc::new(FakeModels::new(1).with_medasr());
+    let mut node = start(dir.path(), Some(fake.clone()));
+    let models = wait_models(&mut node, |_| true).await;
+    assert_eq!(terms_of(&models), Some(ModelTermsView { kind: ModelTerms::HaiDef, accepted: false }));
+    assert!(models.iter().filter(|m| m.id != FAKE_MEDICAL_MODEL_ID).all(|m| m.terms.is_none()));
+
+    // Neither a download nor an import starts before the terms are agreed to.
+    for cmd in [CoreCommand::ModelDownload(FAKE_MEDICAL_MODEL_ID.into()), CoreCommand::ModelImport(FAKE_MEDICAL_MODEL_ID.into())] {
+        node.handle.send(cmd).await.unwrap();
+        wait_error(&mut node, "models: 需要先同意该模型的使用条款").await;
+    }
+    assert_eq!((fake.downloads(), fake.imports()), (0, 0));
+
+    // An agreement that cannot be written: refused, and the core still asks for it.
+    let record = dir.path().join(model_terms::TERMS_FILE);
+    std::fs::create_dir_all(record.join("in-the-way")).unwrap();
+    node.handle.send(CoreCommand::ModelTermsAccept(FAKE_MEDICAL_MODEL_ID.into())).await.unwrap();
+    wait_error(&mut node, "models: 没能保存同意记录").await;
+    std::fs::remove_dir_all(&record).unwrap();
+    node.handle.send(CoreCommand::ModelDownload(FAKE_MEDICAL_MODEL_ID.into())).await.unwrap();
+    wait_error(&mut node, "需要先同意该模型的使用条款").await;
+    assert!(!model_terms::accepted(dir.path(), ModelTerms::HaiDef));
+
+    // Agreed: recorded, the engines and then the library published again.
+    node.handle.send(CoreCommand::ModelTermsAccept(FAKE_MEDICAL_MODEL_ID.into())).await.unwrap();
+    wait_engines(&mut node, |_| true).await;
+    wait_models(&mut node, |m| terms_of(m).is_some_and(|t| t.accepted)).await;
+    assert!(model_terms::accepted(dir.path(), ModelTerms::HaiDef));
+    node.handle.send(CoreCommand::ModelDownload(FAKE_MEDICAL_MODEL_ID.into())).await.unwrap();
+    let models = wait_models(&mut node, |m| state_of(m, FAKE_MEDICAL_MODEL_ID).is_installed()).await;
+    assert!(terms_of(&models).is_some_and(|t| t.accepted), "the scan after the download keeps it");
+    assert_eq!(fake.downloads(), 1);
+
+    // Nothing to agree to: an id the catalogue does not have, a model without terms.
+    node.handle.send(CoreCommand::ModelTermsAccept("nope".into())).await.unwrap();
+    wait_error(&mut node, "models: 目录中没有 nope").await;
+    node.handle.send(CoreCommand::ModelTermsAccept(DEFAULT_LOCAL_MODEL_ID.into())).await.unwrap();
+    wait_error(&mut node, "没有使用条款").await;
+    node.handle.send(CoreCommand::Shutdown).await.unwrap();
+}
+
+/// docs/dictation.md §10.10: the agreement belongs to this computer and outlives a restart: the
+/// first library the core publishes already carries it. Every scan reads the record again, so once
+/// it is gone the terms are asked for again.
+#[tokio::test]
+async fn an_agreement_to_a_models_terms_outlives_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    model_terms::accept(dir.path(), ModelTerms::HaiDef, 1_796_000_000).unwrap();
+    let mut node = start(dir.path(), Some(Arc::new(library(dir.path()).with_medasr())));
+    let models = wait_models(&mut node, |_| true).await;
+    assert!(terms_of(&models).is_some_and(|t| t.accepted), "the first library knows: {:?}", terms_of(&models));
+    std::fs::remove_file(dir.path().join(model_terms::TERMS_FILE)).unwrap();
+    // A removal scans the library again.
+    node.handle.send(CoreCommand::ModelRemove(DEFAULT_LOCAL_MODEL_ID.into())).await.unwrap();
+    let models = wait_models(&mut node, |m| *state_of(m, DEFAULT_LOCAL_MODEL_ID) == ModelInstallState::NotInstalled).await;
+    assert_eq!(terms_of(&models), Some(ModelTermsView { kind: ModelTerms::HaiDef, accepted: false }));
+    node.handle.send(CoreCommand::Shutdown).await.unwrap();
 }

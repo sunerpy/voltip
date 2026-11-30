@@ -3,6 +3,7 @@ import {
   type ModelState,
   type ServiceKind,
   type UsageNotice,
+  isUnderTerms,
   resetCountdown,
   resetLabel,
   serviceUsage,
@@ -15,12 +16,14 @@ import {
 import { Banner, Button, useBackend, useI18n, useUiState, useUsageNow } from "@voltip/ui";
 
 /** The on-device model 改用本机模型 switches to: the one the settings select when it is installed,
- *  else the recommended installed one, else any installed one; none when nothing is installed. */
+ *  else the recommended installed one, else any installed one; none when nothing is installed. A
+ *  model under terms (MedASR, docs/dictation.md §10.10) is never the one: ordinary dictation would
+ *  land on an English-only medical model. */
 export function installedLocalModel(
   models: readonly ModelState[],
   settings: EngineSettings,
 ): ModelState | undefined {
-  const installed = models.filter((m) => m.state.kind === "installed");
+  const installed = models.filter((m) => m.state.kind === "installed" && !isUnderTerms(m));
   return (
     installed.find((m) => m.id === settings.local_model) ??
     installed.find((m) => m.recommended) ??

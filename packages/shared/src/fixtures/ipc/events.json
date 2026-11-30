@@ -6972,6 +6972,37 @@
           "path": "C:\\Users\\me\\AppData\\Roaming\\dev.voltip.desktop\\models\\zipformer-stream-zh-en",
           "installed_at": 1758700000
         }
+      },
+      {
+        "id": "medasr",
+        "name": "医学口述",
+        "engine": "transcribe_cpp",
+        "tier": "medical",
+        "capabilities": ["offline", "whole_take_only"],
+        "languages": ["en"],
+        "size_bytes": 127712448,
+        "description": "Google MedASR，只识别英文，面向医学口述，输出需人工核对，不能用于诊断；按 Google HAI-DEF 使用条款提供；128 MB",
+        "recommended": false,
+        "repo": "handy-computer/medasr-gguf",
+        "dir": "C:\\Users\\me\\AppData\\Roaming\\dev.voltip.desktop\\models\\medasr",
+        "files": [
+          {
+            "name": "medasr-Q8_0.gguf",
+            "size_bytes": 127712448,
+            "urls": [
+              "https://huggingface.co/handy-computer/medasr-gguf/resolve/main/medasr-Q8_0.gguf",
+              "https://hf-mirror.com/handy-computer/medasr-gguf/resolve/main/medasr-Q8_0.gguf"
+            ]
+          }
+        ],
+        "terms": {
+          "kind": "hai_def",
+          "accepted": false
+        },
+        "active": false,
+        "state": {
+          "kind": "not_installed"
+        }
       }
     ]
   },
@@ -7446,6 +7477,37 @@
           "urls": [
             "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05.tar.bz2"
           ]
+        },
+        "active": false,
+        "state": {
+          "kind": "not_installed"
+        }
+      },
+      {
+        "id": "medasr",
+        "name": "医学口述",
+        "engine": "transcribe_cpp",
+        "tier": "medical",
+        "capabilities": ["offline", "whole_take_only"],
+        "languages": ["en"],
+        "size_bytes": 127712448,
+        "description": "Google MedASR，只识别英文，面向医学口述，输出需人工核对，不能用于诊断；按 Google HAI-DEF 使用条款提供；128 MB",
+        "recommended": false,
+        "repo": "handy-computer/medasr-gguf",
+        "dir": "C:\\Users\\me\\AppData\\Roaming\\dev.voltip.desktop\\models\\medasr",
+        "files": [
+          {
+            "name": "medasr-Q8_0.gguf",
+            "size_bytes": 127712448,
+            "urls": [
+              "https://huggingface.co/handy-computer/medasr-gguf/resolve/main/medasr-Q8_0.gguf",
+              "https://hf-mirror.com/handy-computer/medasr-gguf/resolve/main/medasr-Q8_0.gguf"
+            ]
+          }
+        ],
+        "terms": {
+          "kind": "hai_def",
+          "accepted": false
         },
         "active": false,
         "state": {

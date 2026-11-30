@@ -670,7 +670,7 @@ impl std::fmt::Debug for UserSecrets {
 }
 
 /// The local model the settings point at, as far as the core can tell from the model library.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct LocalModelRef {
     /// Catalogue id.
     pub id: String,
@@ -678,6 +678,24 @@ pub struct LocalModelRef {
     pub name: String,
     /// Every file is on disk and verified.
     pub installed: bool,
+    /// It takes whole recordings only (`capabilities` has `whole_take_only`, docs/dictation.md
+    /// §10.10): every take on it runs whole.
+    pub whole_take_only: bool,
+    /// The terms it comes under (§10.10): never a fallback model, never the speech service's.
+    pub terms: Option<crate::model_terms::ModelTerms>,
+}
+
+impl LocalModelRef {
+    /// The library's entry `m` as a reference.
+    fn of(m: &ModelState) -> Self {
+        Self {
+            id: m.id.clone(),
+            name: m.name.clone(),
+            installed: m.state.is_installed(),
+            whole_take_only: m.capabilities.iter().any(|c| c == crate::models::CAPABILITY_WHOLE_TAKE_ONLY),
+            terms: m.terms.map(|t| t.kind),
+        }
+    }
 }
 
 /// A remote service in effect: where requests go, the model, the key. Holds the real key;
@@ -987,11 +1005,14 @@ struct Primary {
 }
 
 /// A local fallback entry `id` as the library `models` sees it (docs/dictation.md §3.14): an
-/// installed whole-take model of the library, or why it cannot run.
+/// installed whole-take model of the library, or why it cannot run. A model under terms is never
+/// one (§10.10): a take that falls back would land on an English-only medical model, and the speech
+/// service may not hand its recognition to others.
 fn local_target(kind: ServiceKind, id: &str, models: &[ModelState]) -> Result<LocalModelRef, EngineIssue> {
     let entry = models.iter().find(|m| m.id == id && m.capabilities.iter().any(|c| c == crate::models::CAPABILITY_OFFLINE));
     match entry {
-        Some(m) if kind == ServiceKind::Asr && m.state.is_installed() => Ok(LocalModelRef { id: m.id.clone(), name: m.name.clone(), installed: true }),
+        Some(m) if m.terms.is_some() => Err(EngineIssue::Unavailable),
+        Some(m) if kind == ServiceKind::Asr && m.state.is_installed() => Ok(LocalModelRef::of(m)),
         Some(_) if kind == ServiceKind::Asr => Err(EngineIssue::ModelNotInstalled),
         _ => Err(EngineIssue::Unavailable),
     }
@@ -1104,8 +1125,7 @@ impl ResolvedEngines {
                 Err((issue, model)) => (None, Some(issue), model),
             },
         };
-        let streaming_model =
-            models.iter().find(|m| m.is_streaming()).map(|m| LocalModelRef { id: m.id.clone(), name: m.name.clone(), installed: m.state.is_installed() });
+        let streaming_model = models.iter().find(|m| m.is_streaming()).map(LocalModelRef::of);
         let providers = provider_statuses(settings, secrets, built_in, &local, asr_provider, llm_provider);
         let cloud_preview = asr_provider == ProviderId::Builtin && asr_remote.is_some() && built_in.asr_live_preview;
         let asr_streams = asr_remote.as_ref().is_some_and(|r| AsrProtocol::resolve(asr_provider, &r.url, &r.model).streams());
@@ -1245,12 +1265,23 @@ impl ResolvedEngines {
     }
 
     /// [`ResolvedEngines::effective_output_mode`] with `text` recognising the take as it is spoken.
+    /// A local model that takes whole recordings only runs every take whole (docs/dictation.md
+    /// §10.10).
     fn output_mode_with(&self, text: Option<LiveSource>) -> OutputMode {
+        if self.whole_take_model() {
+            return OutputMode::WholeTake;
+        }
         match self.output_mode {
             OutputMode::WholeTake if text == Some(LiveSource::Stream) => OutputMode::StreamingFinal,
             mode if mode.is_streaming() && text.is_none() => OutputMode::WholeTake,
             mode => mode,
         }
+    }
+
+    /// Recognition runs on a local model that takes whole recordings only (docs/dictation.md
+    /// §10.10, MedASR).
+    pub fn whole_take_model(&self) -> bool {
+        self.asr_provider == ProviderId::Local && self.local_model.as_ref().is_some_and(|m| m.whole_take_only)
     }
 
     /// The recognition fallback model that takes the next request in the selected model's place,
@@ -1353,8 +1384,7 @@ impl std::fmt::Debug for ResolvedEngines {
 
 fn local_model_ref(settings: &EngineSettings, models: &[ModelState]) -> LocalModelRef {
     let id = trimmed(settings.local_model.as_deref()).unwrap_or(DEFAULT_LOCAL_MODEL_ID).to_owned();
-    let known = models.iter().find(|m| m.id == id);
-    LocalModelRef { name: known.map_or_else(|| id.clone(), |m| m.name.clone()), installed: known.is_some_and(|m| m.state.is_installed()), id }
+    models.iter().find(|m| m.id == id).map_or_else(|| LocalModelRef { name: id.clone(), id, ..LocalModelRef::default() }, LocalModelRef::of)
 }
 
 /// The endpoint, model and key `provider` uses for `kind`, or why it cannot run (with the model
@@ -2145,6 +2175,7 @@ mod tests {
                 dir: String::new(),
                 files: Vec::new(),
                 package: None,
+                terms: None,
                 active: false,
                 state: state.clone(),
             },
@@ -2162,6 +2193,7 @@ mod tests {
                 dir: String::new(),
                 files: Vec::new(),
                 package: None,
+                terms: None,
                 active: false,
                 state: ModelInstallState::Failed { message: "x".into(), package: None },
             },
@@ -2179,6 +2211,7 @@ mod tests {
                 dir: String::new(),
                 files: Vec::new(),
                 package: None,
+                terms: None,
                 active: false,
                 state,
             },
@@ -2195,7 +2228,7 @@ mod tests {
         let r = ResolvedEngines::resolve_with_models(&local, &secrets, &BUILT, &library(true));
         assert!(r.is_local() && r.asr_remote.is_none(), "no endpoint on-device");
         assert_eq!(r.asr_model, "均衡");
-        assert_eq!(r.local_model, Some(LocalModelRef { id: DEFAULT_LOCAL_MODEL_ID.into(), name: "均衡".into(), installed: true }));
+        assert_eq!(r.local_model, Some(LocalModelRef { id: DEFAULT_LOCAL_MODEL_ID.into(), name: "均衡".into(), installed: true, ..LocalModelRef::default() }));
         assert_eq!(r.refine.as_ref().and_then(|s| s.key.as_deref()), Some("built-refine-key"), "the clean-up is untouched");
         let st = r.status();
         assert_eq!((st.asr_provider, st.asr_host.as_str()), (ProviderId::Local, ""));
@@ -2208,7 +2241,7 @@ mod tests {
         assert_eq!(r.asr_issue, Some(EngineIssue::ModelNotInstalled), "a failed download is not ready");
         let unknown = EngineSettings { local_model: Some("ghost".into()), ..local };
         let r = ResolvedEngines::resolve(&unknown, &secrets, &BUILT);
-        assert_eq!(r.local_model, Some(LocalModelRef { id: "ghost".into(), name: "ghost".into(), installed: false }));
+        assert_eq!(r.local_model, Some(LocalModelRef { id: "ghost".into(), name: "ghost".into(), ..LocalModelRef::default() }));
         // A remote provider never reports a local model.
         let st = ResolvedEngines::resolve_with_models(&EngineSettings::default(), &secrets, &BUILT, &library(true)).status();
         assert_eq!(st.local_model, None);
@@ -2340,7 +2373,10 @@ mod tests {
         let cloud = EngineSettings::default();
         let r = ResolvedEngines::resolve_with_models(&cloud, &secrets, &BUILT, &library(true));
         assert!(r.local_preview && r.live_ready());
-        assert_eq!(r.streaming_model, Some(LocalModelRef { id: "zipformer-stream-zh-en".into(), name: "实时预览".into(), installed: true }));
+        assert_eq!(
+            r.streaming_model,
+            Some(LocalModelRef { id: "zipformer-stream-zh-en".into(), name: "实时预览".into(), installed: true, ..LocalModelRef::default() })
+        );
         assert!(r.status().live_ready, "remote ASR + installed streaming model: the pill previews");
         let r = ResolvedEngines::resolve_with_models(&cloud, &secrets, &BUILT, &library(false));
         assert!(!r.live_ready() && !r.status().live_ready, "streaming model not installed");
@@ -2697,6 +2733,68 @@ mod tests {
         assert_eq!(serde_json::to_value(FallbackStatus::default()).unwrap(), serde_json::json!({ "enabled": false, "in_use": false }));
     }
 
+    /// [`library_installed`] with the streaming model installed and an installed model like MedASR
+    /// (docs/dictation.md §10.10): whole takes only, under terms already agreed to.
+    fn library_with_medasr() -> Vec<ModelState> {
+        let mut models = library_installed();
+        let mut medasr = models[0].clone();
+        medasr.id = "medasr".into();
+        medasr.name = "医学口述".into();
+        medasr.tier = "medical".into();
+        medasr.capabilities = vec![crate::models::CAPABILITY_OFFLINE.into(), crate::models::CAPABILITY_WHOLE_TAKE_ONLY.into()];
+        medasr.languages = vec!["en".into()];
+        medasr.recommended = false;
+        medasr.terms = Some(crate::model_terms::ModelTermsView { kind: crate::model_terms::ModelTerms::HaiDef, accepted: true });
+        models.push(medasr);
+        models
+    }
+
+    /// docs/dictation.md §10.10, §12: a model that takes whole recordings only runs every take
+    /// whole, whatever output mode the settings ask for and whatever previews; the settings keep
+    /// their value. The local model's reference carries what the library says of it.
+    #[test]
+    fn a_whole_take_only_model_runs_every_take_whole() {
+        let models = library_with_medasr();
+        for mode in [OutputMode::WholeTake, OutputMode::StreamingFinal, OutputMode::LiveInject] {
+            let settings =
+                EngineSettings { asr_provider: ProviderId::Local, local_model: Some("medasr".into()), output_mode: mode, ..EngineSettings::default() };
+            let r = ResolvedEngines::resolve_with_models(&settings, &UserSecrets::default(), &BUILT, &models);
+            let local = r.local_model.clone().unwrap();
+            assert!(local.installed && local.whole_take_only, "{local:?}");
+            assert_eq!(local.terms, Some(crate::model_terms::ModelTerms::HaiDef));
+            assert!(r.local_preview_ready(), "the streaming model still previews: {mode:?}");
+            assert_eq!(r.effective_output_mode(), OutputMode::WholeTake, "{mode:?}");
+            assert_eq!(r.status().effective_output_mode, OutputMode::WholeTake, "{mode:?}");
+            assert_eq!(r.output_mode, mode, "the setting itself is kept");
+            // Another local model streams as the settings say.
+            let other = EngineSettings { local_model: Some(DEFAULT_LOCAL_MODEL_ID.into()), ..settings };
+            let r = ResolvedEngines::resolve_with_models(&other, &UserSecrets::default(), &BUILT, &models);
+            assert!(!r.local_model.as_ref().unwrap().whole_take_only && r.local_model.as_ref().unwrap().terms.is_none());
+            assert_eq!(r.effective_output_mode(), mode);
+        }
+    }
+
+    /// docs/dictation.md §10.10: a model under terms is never a fallback model, so a take that runs
+    /// out of quota on a service never lands on it (nor does the speech service's): its row cannot
+    /// run, the other models of this device still can.
+    #[test]
+    fn a_model_under_terms_is_never_a_fallback_model() {
+        let (mut settings, secrets) = studio_with_fallbacks();
+        settings.asr_fallback.models = vec![fallback_entry(ProviderId::Local, "medasr"), fallback_entry(ProviderId::Local, "qwen3-asr-0.6b")];
+        let resolved = ResolvedEngines::resolve_with_models(&settings, &secrets, &BUILT, &library_with_medasr());
+        let plan = &resolved.asr_fallback;
+        assert_eq!(row_states(plan), vec![(ProviderId::Local, "medasr", "unavailable"), (ProviderId::Local, "qwen3-asr-0.6b", "ready")]);
+        assert!(plan.targets().all(|t| t.key.model != "medasr"), "{plan:?}");
+        // The same with recognition on this device and 服务出错时也改用候补 on.
+        settings.asr_provider = ProviderId::Local;
+        settings.local_model = Some(DEFAULT_LOCAL_MODEL_ID.into());
+        settings.asr_fallback.on_outage = true;
+        settings.asr_fallback.models = vec![fallback_entry(ProviderId::Local, "medasr")];
+        let resolved = ResolvedEngines::resolve_with_models(&settings, &secrets, &BUILT, &library_with_medasr());
+        assert_eq!(row_states(&resolved.asr_fallback), vec![(ProviderId::Local, "medasr", "unavailable")]);
+        assert!(!resolved.asr_fallback.in_use, "nothing to stand in");
+    }
+
     /// [`library`] with both whole-take models installed.
     fn library_installed() -> Vec<ModelState> {
         use crate::models::ModelInstallState;
@@ -2730,7 +2828,10 @@ mod tests {
         );
         assert_eq!(plan.rows[1].state, FallbackRowState::Issue(EngineIssue::ModelNotInstalled), "not downloaded yet");
         let target = plan.targets().next().unwrap().clone();
-        assert_eq!(target.service, FallbackService::Local(LocalModelRef { id: "qwen3-asr-0.6b".into(), name: "均衡".into(), installed: true }));
+        assert_eq!(
+            target.service,
+            FallbackService::Local(LocalModelRef { id: "qwen3-asr-0.6b".into(), name: "均衡".into(), installed: true, ..LocalModelRef::default() })
+        );
         assert_eq!(target.key, QuotaKey { kind: ServiceKind::Asr, provider: ProviderId::Local, model: "qwen3-asr-0.6b".into(), url: String::new() });
         assert!(target.is_local() && !target.streams() && target.remote().is_none());
         let view = resolved.with_candidate(ServiceKind::Asr, &target);

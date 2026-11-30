@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use clap::Parser;
-pub use voltip_asr_local::cli::{ExitCode, download_model, list_compute, list_models};
+pub use voltip_asr_local::cli::{ExitCode, TermsRule, download_model, list_compute, list_models};
 use voltip_asr_local::{Compute, LocalDevice, LocalTranscriber, ModelStore, VadSegmenterFactory};
 use voltip_core::dictation::long::{self, SEGMENT_ATTEMPTS};
 use voltip_core::dictation::{Segment, SegmenterFactory, Transcriber as _};
@@ -531,8 +531,11 @@ pub fn run_headless(action: &Action, data_dir: &Path, out: &mut dyn Write, err: 
     match action {
         Action::ListDevices => list_devices(out, err),
         Action::ListCompute => list_compute(out),
-        Action::ListModels => list_models(&models_root, out),
-        Action::DownloadModel { id } => download_model(&ModelStore::new(models_root).with_network(&network(data_dir, err)), id, out, err),
+        Action::ListModels => list_models(&models_root, TermsRule::AgreedIn(data_dir), out),
+        // docs/dictation.md §10.10: a model under terms once they were agreed to in the app.
+        Action::DownloadModel { id } => {
+            download_model(&ModelStore::new(models_root).with_network(&network(data_dir, err)), id, TermsRule::AgreedIn(data_dir), out, err)
+        }
         Action::TranscribeFile { path, model, json, srt, device, gpu, threads } => {
             let settings = SettingsStore::new(data_dir).load().unwrap_or_default();
             let model = model.clone().unwrap_or_else(|| default_model(data_dir));

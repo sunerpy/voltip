@@ -356,6 +356,10 @@ export class TauriBackend implements Backend {
     await this.transport.invoke("model_link_open", { id, file, source });
   }
 
+  async modelTermsOpen(id: string, link: "terms" | "policy"): Promise<void> {
+    await this.transport.invoke("model_terms_open", { id, link });
+  }
+
   async modelsLocationChoose(title: string): Promise<boolean> {
     const raw = await this.transport.invoke("models_location_choose", { title });
     return z.boolean().parse(raw);
