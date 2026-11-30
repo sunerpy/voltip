@@ -1230,7 +1230,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       # As in ci.yml's android job: the wrapper's Gradle distribution pinned and retried, and Gradle
-      # trying a repository eight times instead of three (.github/scripts/prepare-gradle.sh). The
+      # trying a repository ten times instead of three (.github/scripts/prepare-gradle.sh). The
       # 0.3.1 candidate failed here once on a read timeout from dl.google.com (run 42733161564).
       - name: Gradle distribution (pinned SHA-256, retried) and repository retries
         run: .release-tooling/.github/scripts/prepare-gradle.sh apps/mobile-rn
@@ -1243,7 +1243,8 @@ jobs:
         run: |
           set -euo pipefail
           [ -x "${JAVA_HOME_17_X64:-}/bin/java" ] || { echo "::error title=Candidate build::the runner image has no JDK 17 (JAVA_HOME_17_X64)"; exit 1; }
-          JAVA_TOOLCHAINS=$JAVA_HOME_17_X64 scripts/build-android-rn.sh --unsigned
+          # On a failure, which repository refused the plugin lookup (prepare-gradle.sh, 3.).
+          JAVA_TOOLCHAINS=$JAVA_HOME_17_X64 scripts/build-android-rn.sh --unsigned || { rc=$?; .release-tooling/.github/scripts/prepare-gradle.sh --probe; exit "$rc"; }
 
       # Phase 2: the release key, decoded into this job's temporary directory for this step alone.
       # The alias only names the key inside the keystore, so release-targets.json holds it: as a

@@ -13,20 +13,29 @@
 #      before the build fails (ErrorHandlingModuleComponentRepository, Gradle 9.4.1: system
 #      properties org.gradle.internal.repository.max.tentatives and .initial.backoff); a Kotlin
 #      compiler jar that Maven Central redirects to github.com timed out three times and failed
-#      the job (2026-11-08, run 42475602631). GRADLE_USER_HOME/gradle.properties gets eight tries,
-#      two seconds apart and doubling (2, 4, … 128 s: about four minutes of waiting between them).
-#      Gradle retries only failures it takes for transient: timeouts, refused or reset connections,
-#      HTTP 5xx, 408 and 429.
+#      the job (2026-11-08, run 42475602631). Eight tries, about four minutes of waiting, were too
+#      few from 2026-11-26: on a few AWS-hosted runners every try of the build's first request, the
+#      foojay settings plugin's marker, got a transient answer while other runners resolved it in
+#      the same minutes (ci.yml runs 46085037772, 46357911258 and 46362311581, release-candidate.yml
+#      runs 45853362138 and 45863119416; each failed 268 s after Gradle started). Gradle 9.4.1 then
+#      reports "Plugin [id: …] was not found" and drops the HTTP error (its plugin lookup reads a
+#      lenient view). GRADLE_USER_HOME/gradle.properties gets ten tries, two seconds apart and
+#      doubling (2, 4, … 512 s: about seventeen minutes of waiting between them; eleven would come
+#      close to the android job's 60-minute limit). Gradle retries only failures it takes for
+#      transient: timeouts, refused or reset connections, HTTP 5xx, 408 and 429.
+#   3. --probe, which the build steps run only when the build failed: one request for that marker
+#      to each of the three repositories, so the log says which one answered what.
 #
 # Usage: .github/scripts/prepare-gradle.sh APP_DIR          (apps/mobile-rn, after pnpm install)
 #        .github/scripts/prepare-gradle.sh --dist-dir URL   (prints the wrapper's <name>/<hash>)
+#        .github/scripts/prepare-gradle.sh --probe          (after a failed build; always exits 0)
 set -euo pipefail
 
 GRADLE_DIST_URL="https://services.gradle.org/distributions/gradle-9.4.1-bin.zip"
 # SHA-256 of gradle-9.4.1-bin.zip: the value services.gradle.org publishes beside it (.sha256) and
 # the digest GitHub lists for the release asset the URL redirects to (recorded 2026-11-09).
 GRADLE_DIST_SHA256="2ab2958f2a1e51120c326cad6f385153bb11ee93b3c216c5fccebfdfbb7ec6cb"
-MAX_TENTATIVES=8
+MAX_TENTATIVES=10
 INITIAL_BACKOFF_MS=2000
 
 # Where the wrapper keeps a distribution under wrapper/dists (distributionBase and zipStoreBase
@@ -50,6 +59,17 @@ EOF
 if [[ "${1:-}" == "--dist-dir" ]]; then
 	[[ $# -eq 2 ]] || { echo "usage: $0 --dist-dir URL" >&2; exit 2; }
 	dist_dir "$2"
+	exit 0
+fi
+if [[ "${1:-}" == "--probe" ]]; then
+	# The marker the build asks for first (@react-native/gradle-plugin's settings.gradle.kts), in
+	# the order Gradle asks the repositories. A healthy answer is 404, 404, 200.
+	marker=org/gradle/toolchains/foojay-resolver-convention/org.gradle.toolchains.foojay-resolver-convention.gradle.plugin/1.0.0/org.gradle.toolchains.foojay-resolver-convention.gradle.plugin-1.0.0.pom
+	for repo in https://repo.maven.apache.org/maven2 https://dl.google.com/dl/android/maven2 https://plugins.gradle.org/m2; do
+		curl -sS -o /dev/null --max-time 30 \
+			-w "prepare-gradle: probe ${repo#https://}: HTTP %{http_code} from %{remote_ip}, retry-after '%header{retry-after}'\n" \
+			"$repo/$marker" || echo "prepare-gradle: probe ${repo#https://}: no answer (curl exit $?)"
+	done
 	exit 0
 fi
 [[ $# -eq 1 && -d "$1" ]] || { echo "usage: $0 APP_DIR" >&2; exit 2; }
