@@ -738,7 +738,7 @@ class WindowsPackageScript(unittest.TestCase):
 
 
 class GradleDownloads(unittest.TestCase):
-    """Both Android builds get the pinned Gradle distribution and eight tries per repository
+    """Both Android builds get the pinned Gradle distribution and ten tries per repository
     (.github/scripts/prepare-gradle.sh) before scripts/build-android-rn.sh runs."""
 
     def test_regression_the_candidate_s_android_leg_retries_gradle_downloads_as_ci_does(self) -> None:
@@ -756,6 +756,37 @@ class GradleDownloads(unittest.TestCase):
                 # After pnpm install (it reads Expo's template from node_modules), before the build.
                 self.assertLess(body.index("run: pnpm install --frozen-lockfile"), body.index(script))
                 self.assertLess(body.index(script), body.index("scripts/build-android-rn.sh --unsigned"))
+
+    def test_regression_gradle_waits_out_a_repository_that_answers_429_for_minutes(self) -> None:
+        # ci.yml runs 46085037772, 46357911258 and 46362311581, release-candidate.yml runs
+        # 45853362138 and 45863119416 (2026-11-26..30, each on an AWS-hosted runner): every one of
+        # the eight tries of the build's first request, the foojay settings plugin's marker, got a
+        # transient answer, and Gradle gave up 268 s after it started with "Plugin [id: …] was not
+        # found". Another runner resolved the same plugin in the same minutes.
+        script = (ROOT / ".github/scripts/prepare-gradle.sh").read_text(encoding="utf-8")
+        tries = int(re.search(r"^MAX_TENTATIVES=(\d+)$", script, re.M).group(1))
+        first_ms = int(re.search(r"^INITIAL_BACKOFF_MS=(\d+)$", script, re.M).group(1))
+        # Gradle sleeps after every try but the last, doubling each time.
+        waited_s = first_ms * (2 ** (tries - 1) - 1) / 1000
+        self.assertGreaterEqual(waited_s, 15 * 60)
+        # The android job stops at 60 minutes and takes up to 21 when it passes.
+        self.assertLess(waited_s, 25 * 60)
+
+    def test_a_failed_android_build_asks_each_repository_once_for_the_plugin_marker(self) -> None:
+        # Gradle's report names no host and no status (its plugin lookup reads a lenient view), so
+        # a failed build asks the three repositories itself, and the log says which one refused.
+        script = (ROOT / ".github/scripts/prepare-gradle.sh").read_text(encoding="utf-8")
+        self.assertIn('if [[ "${1:-}" == "--probe" ]]; then', script)
+        for repository in ("https://repo.maven.apache.org/maven2", "https://dl.google.com/dl/android/maven2", "https://plugins.gradle.org/m2"):
+            self.assertIn(repository, script)
+        for name, job, probe in (
+            ("ci.yml", "android", ".github/scripts/prepare-gradle.sh --probe"),
+            ("release-candidate.yml", "bundle-android", ".release-tooling/.github/scripts/prepare-gradle.sh --probe"),
+        ):
+            with self.subTest(workflow=name):
+                body = "\n".join(code_lines(jobs(WORKFLOWS / name)[job]))
+                # Only when the build fails, and the build's own exit code is what the step returns.
+                self.assertIn(f'scripts/build-android-rn.sh --unsigned || {{ rc=$?; {probe}; exit "$rc"; }}', body)
 
 
 class AptInstalls(unittest.TestCase):
