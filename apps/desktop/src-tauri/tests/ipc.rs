@@ -1442,7 +1442,7 @@ fn with_model_library_the_catalogue_is_listed_and_local_mode_reports_readiness()
             let st = wait_state(&webview, |s| s.identity.is_some() && !s.models.is_empty());
             assert_eq!(
                 st.models.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(),
-                ["qwen3-asr-0.6b", "qwen3-asr-1.7b", "sense-voice-small", "paraformer-zh", "zipformer-stream-zh-en"]
+                ["qwen3-asr-0.6b", "qwen3-asr-1.7b", "sense-voice-small", "paraformer-zh", "zipformer-stream-zh-en", "medasr"]
             );
             assert!(st.models.iter().all(|m| m.state == ModelInstallState::NotInstalled && !m.active));
             assert!(st.models[0].recommended);
