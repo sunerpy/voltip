@@ -258,6 +258,41 @@ describe("the scene cards and editor (desktop 场景 settings and the phone, doc
     backend.destroy();
   });
 
+  it("on MedASR, which takes whole recordings only, a scene's streaming mode says it runs whole and drops the no-polish note (docs/dictation.md §10.10, §18.4)", async () => {
+    const user = userEvent.setup();
+    const installed = (id: string) => ({
+      kind: "installed" as const,
+      path: `/models/${id}`,
+      installed_at: 1_790_100_000,
+    });
+    const backend = new MockBackend({
+      ...NO_BUILTIN,
+      scenes: [CHAT],
+      models: {
+        "zipformer-stream-zh-en": installed("zipformer-stream-zh-en"),
+        medasr: installed("medasr"),
+      },
+      settings: {
+        engines: { ...defaultEngineSettings(), asr_provider: "local", local_model: "medasr" },
+      },
+    });
+    expect(backend.peek().engines.live_ready).toBe(true);
+    renderScenes(backend);
+    await user.click(await screen.findByRole("button", { name: "new scene" }));
+    const editor = await screen.findByTestId("scene-editor");
+    await user.selectOptions(
+      within(editor).getByRole("combobox", { name: "输出方式" }),
+      "live_inject",
+    );
+    expect(within(editor).getByTestId("scene-streaming-note")).toHaveTextContent(
+      "MedASR 只能整段识别，当前按整段输出运行",
+    );
+    // The take is polished: no 边说边输入 note that it would not be.
+    await user.selectOptions(within(editor).getByRole("combobox", { name: "AI 润色" }), "on");
+    expect(within(editor).queryByTestId("scene-refine-note")).toBeNull();
+    backend.destroy();
+  });
+
   it("the desktop editor builds a scene from a typed id, a recent app and keywords, checks it before sending and keeps a refusal", async () => {
     const user = userEvent.setup();
     const backend = new MockBackend({

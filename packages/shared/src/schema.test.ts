@@ -892,6 +892,33 @@ describe("output modes and activation (docs/dictation.md §12–§13)", () => {
     // A models event carrying it is not dropped as a whole.
     expect(uiEventSchema.safeParse({ type: "models", models: [vad] }).success).toBe(true);
   });
+
+  it("parses a model under terms: the medical tier, whole takes only, and whether the terms were agreed to (docs/dictation.md §10.10)", () => {
+    const row = {
+      id: "medasr",
+      name: "医学口述",
+      engine: "transcribe_cpp",
+      tier: "medical",
+      capabilities: ["offline", "whole_take_only"],
+      languages: ["en"],
+      size_bytes: 127_712_448,
+      description: "Google MedASR",
+      recommended: false,
+      terms: { kind: "hai_def", accepted: false },
+      active: false,
+      state: { kind: "not_installed" },
+    };
+    const medasr = modelStateSchema.parse(row);
+    expect(medasr.terms).toEqual({ kind: "hai_def", accepted: false });
+    expect(isRecognitionModel(medasr)).toBe(true);
+    expect(uiEventSchema.safeParse({ type: "models", models: [medasr] }).success).toBe(true);
+    // Terms this build does not know, or a missing flag, are not a model it can offer.
+    expect(
+      modelStateSchema.safeParse({ ...row, terms: { kind: "other", accepted: true } }).success,
+    ).toBe(false);
+    expect(modelStateSchema.safeParse({ ...row, terms: { kind: "hai_def" } }).success).toBe(false);
+    expect(modelStateSchema.parse({ ...row, terms: undefined }).terms).toBeUndefined();
+  });
 });
 
 describe("personal dictionary and replacement rules (docs/dictation.md section 16)", () => {

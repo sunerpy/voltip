@@ -204,6 +204,7 @@ const MUTATION_COMMAND_SET: Record<MutationCommand, null> = {
   model_cancel: null,
   model_remove: null,
   model_import: null,
+  model_terms_accept: null,
   models_location_reset: null,
   models_location_cancel: null,
   dictionary_add: null,
@@ -368,6 +369,7 @@ const argSchemas = {
   model_cancel: z.object({ id: z.string() }),
   model_remove: z.object({ id: z.string() }),
   model_import: z.object({ id: z.string() }),
+  model_terms_accept: z.object({ id: z.string() }),
   dictionary_add: z
     .object({
       entry: dictionaryDraftSchema,
@@ -599,6 +601,8 @@ function replay(backend: TauriBackend, name: MutationCommand, args: unknown): Pr
       return backend.invoke(name, argSchemas.model_remove.parse(args));
     case "model_import":
       return backend.invoke(name, argSchemas.model_import.parse(args));
+    case "model_terms_accept":
+      return backend.invoke(name, argSchemas.model_terms_accept.parse(args));
     case "dictionary_add":
       return backend.invoke(name, argSchemas.dictionary_add.parse(args));
     case "dictionary_update":

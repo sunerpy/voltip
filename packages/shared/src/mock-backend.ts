@@ -38,6 +38,7 @@ import {
 import { isMcpWrite, mcpAddress } from "./mcp";
 import { type RetakeModels, applyRetakeModels } from "./audio-cache";
 import { baseName } from "./imports";
+import { wholeTakeModelInUse } from "./fallback";
 import {
   type AppRef,
   type ArgsOf,
@@ -624,6 +625,15 @@ export const MOCK_UPDATE_NOTES = [
 
 /** The streaming model the live preview needs (docs/dictation.md §11). */
 export const MOCK_STREAMING_MODEL_ID = "zipformer-stream-zh-en";
+/** The model under terms (docs/dictation.md §10.10). */
+export const MOCK_MEDICAL_MODEL_ID = "medasr";
+/** The core's refusal of a download or an import before the terms were agreed to. */
+export const MOCK_TERMS_FIRST = "models: 需要先同意该模型的使用条款";
+/** The pages `model_terms_open` opens (`voltip_core::model_terms::ModelTerms::HaiDef`). */
+export const MOCK_TERMS_PAGES = {
+  terms: "https://developers.google.com/health-ai-developer-foundations/terms",
+  policy: "https://developers.google.com/health-ai-developer-foundations/prohibited-use-policy",
+} as const;
 
 /** Where the preview pretends the model files land (`<app data dir>/models/<id>`). */
 export const MOCK_MODELS_ROOT = "~/.local/share/voltip/models";
@@ -650,6 +660,7 @@ const MOCK_MODEL_FILES: Record<string, readonly (readonly [string, number])[]> =
     ["model.int8.onnx", 227_330_205],
     ["tokens.txt", 75_354],
   ],
+  medasr: [["medasr-Q8_0.gguf", 127_712_448]],
   "zipformer-stream-zh-en": [
     ["encoder.int8.onnx", 155_278_641],
     ["decoder.onnx", 11_309_084],
@@ -755,6 +766,21 @@ const MOCK_MODEL_ROWS: readonly Omit<ModelState, "active" | "state" | "dir" | "f
       "边说边出字的预览模型（Zipformer 流式，中英混读，自带标点）；使用内置服务、实时识别模型或「整段输出」时只用于显示；169 MB",
     recommended: false,
     repo: "csukuangfj/sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05",
+  },
+  // docs/dictation.md §10.10: English medical dictation under Google's HAI-DEF terms.
+  {
+    id: MOCK_MEDICAL_MODEL_ID,
+    name: "医学口述",
+    engine: "transcribe_cpp",
+    tier: "medical",
+    capabilities: ["offline", "whole_take_only"],
+    languages: ["en"],
+    size_bytes: 127_712_448,
+    description:
+      "Google MedASR，只识别英文，面向医学口述，输出需人工核对，不能用于诊断；按 Google HAI-DEF 使用条款提供；128 MB",
+    recommended: false,
+    repo: "handy-computer/medasr-gguf",
+    terms: { kind: "hai_def", accepted: false },
   },
 ];
 export const MOCK_MODEL_CATALOGUE: readonly Omit<ModelState, "active" | "state">[] =
@@ -879,9 +905,14 @@ export const MOCK_PHONE_CLIPBOARD = "https://example.test/voltip";
 export const PHONE_TEXT_UNAVAILABLE = "phone_text: 电脑接收手机发来的文字，不向其他设备发送";
 /** Why a scene's streaming output mode could not be honoured (the core's `SceneFallback`,
  *  docs/dictation.md §18.4): nothing recognises the take while it is spoken, a fallback model
- *  taking whole recordings stands in for the realtime model (§3.5), or the shell has no streaming
- *  recogniser. */
-export type MockSceneFallback = "not_ready" | "stand_in" | "builtin_stand_in" | "no_streaming";
+ *  taking whole recordings stands in for the realtime model (§3.5), the shell has no streaming
+ *  recogniser, or the local model in use takes whole recordings only (MedASR, §10.10). */
+export type MockSceneFallback =
+  | "not_ready"
+  | "stand_in"
+  | "builtin_stand_in"
+  | "no_streaming"
+  | "whole_take_model";
 
 /** `live_error` of a take whose scene asked for a streaming mode it could not run in (the core's
  *  `scene_mode_fallback`, §18.4): the mode the scene asks for, and why. */
@@ -894,7 +925,9 @@ export function mockSceneModeFallback(requested: OutputMode, why: MockSceneFallb
         ? "当前使用的候补模型只能整段识别"
         : why === "builtin_stand_in"
           ? "当前由候补模型代替内置服务"
-          : "此设备不支持实时识别";
+          : why === "whole_take_model"
+            ? "当前的本地模型只能整段识别"
+            : "此设备不支持实时识别";
   return `场景要求${mode}，但${reason}，本次按整段输出处理`;
 }
 
@@ -1352,6 +1385,8 @@ export class MockBackend implements Backend {
   relayChecks = 0;
   /** `model_link_open` calls, the addresses opened, for tests. */
   readonly modelLinksOpened: string[] = [];
+  /** `model_terms_open` calls, the addresses opened, for tests. */
+  readonly modelTermsOpened: string[] = [];
   /** What imports find wrong per model id (`simulateImportProblems`). */
   private readonly importProblems = new Map<string, { missing: string[]; mismatched: string[] }>();
   /** Reports `feedbackSubmit` accepted, in order. */
@@ -3031,6 +3066,9 @@ export class MockBackend implements Backend {
     model_import: (args) => {
       this.importModel(required(args).id);
     },
+    model_terms_accept: (args) => {
+      this.acceptModelTerms(required(args).id);
+    },
     models_location_reset: () => {
       this.relocateModels(this.state.models_location.default_dir);
     },
@@ -4480,6 +4518,38 @@ export class MockBackend implements Backend {
       this.emit({ type: "engines", ...engines });
   }
 
+  /** docs/dictation.md §10.10: a model under terms not agreed to is neither downloaded nor
+   *  imported; the core says so. */
+  private refuseUnagreedTerms(id: string): boolean {
+    const terms = this.state.models.find((m) => m.id === id)?.terms;
+    if (terms === undefined || terms.accepted) return false;
+    this.emit({ type: "error", message: MOCK_TERMS_FIRST });
+    return true;
+  }
+
+  /** `model_terms_accept`: recorded for this computer; the core scans the library again and
+   *  publishes the engines and the library. */
+  private acceptModelTerms(id: string) {
+    const model = this.state.models.find((m) => m.id === id);
+    if (model === undefined) {
+      this.emit({
+        type: "error",
+        message:
+          this.role === "phone" ? "models: 手机端不支持本地模型" : `models: 目录中没有 ${id}`,
+      });
+      return;
+    }
+    if (model.terms === undefined) {
+      this.emit({ type: "error", message: `models: ${id} 没有使用条款` });
+      return;
+    }
+    const models = this.state.models.map((m) =>
+      m.id === id && m.terms !== undefined ? { ...m, terms: { ...m.terms, accepted: true } } : m,
+    );
+    this.emit({ type: "engines", ...this.resolveEngines(this.state.settings.engines) });
+    this.emit({ type: "models", models });
+  }
+
   private downloadModel(id: string) {
     if (this.refuseWhileMoving()) return;
     const row = this.catalogueRow(id);
@@ -4498,6 +4568,7 @@ export class MockBackend implements Backend {
       current.kind === "verifying"
     )
       return;
+    if (this.refuseUnagreedTerms(id)) return;
     this.stopModelTimer(id);
     const total = row.size_bytes;
     // A model that comes as a package downloads the package (docs/dictation.md §29.12).
@@ -4570,6 +4641,7 @@ export class MockBackend implements Backend {
       current.kind === "verifying"
     )
       return;
+    if (this.refuseUnagreedTerms(id)) return;
     this.stopModelTimer(id);
     this.setModelState(id, { kind: "verifying" });
     this.laterModel(id, () => {
@@ -4872,6 +4944,15 @@ export class MockBackend implements Backend {
     if (url === undefined)
       return Promise.reject(new Error(`model_link_open: ${id} ${file} ${source}`));
     this.modelLinksOpened.push(url);
+    return Promise.resolve();
+  }
+
+  modelTermsOpen(id: string, link: "terms" | "policy"): Promise<void> {
+    const model = this.state.models.find((m) => m.id === id);
+    if (model?.terms === undefined)
+      return Promise.reject(new Error(`model_terms_open: ${id} comes under no terms`));
+    const url = MOCK_TERMS_PAGES[link];
+    this.modelTermsOpened.push(url);
     return Promise.resolve();
   }
 
@@ -5766,10 +5847,13 @@ export class MockBackend implements Backend {
     // §12: a take in 边说边输入 is never cleaned up, so neither is its trial. The mode is the take's:
     // the scene's when the live preview can serve it, the effective one otherwise.
     const sceneMode = scene?.overrides.output_mode;
+    // docs/dictation.md §10.10: on a local model that takes whole recordings only, every take
+    // runs whole.
     const mode =
       sceneMode == null
         ? engines.effective_output_mode
-        : sceneMode === "whole_take" || engines.live_ready
+        : sceneMode === "whole_take" ||
+            (engines.live_ready && !wholeTakeModelInUse(engines, this.state.models))
           ? sceneMode
           : "whole_take";
     const liveInject = wanted && mode === "live_inject";
@@ -6026,7 +6110,12 @@ export class MockBackend implements Backend {
       };
     const mode = scene?.overrides.output_mode;
     if (mode != null) {
-      const serviceable = mode === "whole_take" || this.state.engines.live_ready;
+      // docs/dictation.md §10.10: a local model that takes whole recordings only serves none of
+      // the streaming modes.
+      const serviceable =
+        mode === "whole_take" ||
+        (this.state.engines.live_ready &&
+          !wholeTakeModelInUse(this.state.engines, this.state.models));
       this.takeMode = serviceable ? mode : "whole_take";
       // The core's `apply_scene`: with `live_ready` false, nothing recognises the take while it
       // is spoken (no live source at all), or a fallback model stands in for the selected service
@@ -6035,11 +6124,13 @@ export class MockBackend implements Backend {
       if (!serviceable)
         this.takeModeError = mockSceneModeFallback(
           mode,
-          this.state.engines.live_source === undefined
-            ? "not_ready"
-            : this.state.engines.asr_provider === "builtin"
-              ? "builtin_stand_in"
-              : "stand_in",
+          wholeTakeModelInUse(this.state.engines, this.state.models)
+            ? "whole_take_model"
+            : this.state.engines.live_source === undefined
+              ? "not_ready"
+              : this.state.engines.asr_provider === "builtin"
+                ? "builtin_stand_in"
+                : "stand_in",
         );
     }
     // §11.10: whose sentences a streaming take's text is. The status resolved the configured output

@@ -114,6 +114,7 @@ Paseo can use the local service for dictation from its phone app. In Paseo's `~/
 - **Audio**: WAV only, at 8 to 192 kHz, with 1 to 8 channels. One request takes up to 2 hours of audio (`voltip-server --max-minutes` lowers this). Recordings longer than 2 minutes are recognised in segments, as long recordings in the app are; AI polish is skipped when the text is longer than 2,000 characters.
 - **Requests**: 2 are processed at a time and up to 4 more wait; when every place is taken, the service answers `503` and the program should try again a few seconds later. `voltip-server --concurrency` allows up to 8 at a time, with twice as many waiting.
 - **Answers**: the text comes in one piece when processing has finished. There are no timestamps or subtitle formats.
+- **MedASR**: while the speech model is [Medical dictation](/recognition/local#medical-dictation), the service refuses recognition requests and the settings page says why: Google's terms for MedASR do not allow serving it to other programs. `voltip-server` does not list or download it.
 
 ## Security
 

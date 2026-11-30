@@ -1,3 +1,4 @@
+import { defaultEngineSettings } from "@voltip/shared";
 import { MOCK_TAKEN_PORTS, MockBackend } from "@voltip/shared/mock";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -111,6 +112,39 @@ describe("Settings · 本机服务", () => {
     const pane = await screen.findByTestId("service-pane");
     await user.click(within(pane).getByRole("button", { name: "使用指南" }));
     expect(backend.guidesOpened).toEqual([{ page: "service", locale: "zh-CN" }]);
+  });
+
+  it("with MedASR the model in use, it says other programs' requests are refused (docs/dictation.md section 10.10)", async () => {
+    const backend = new MockBackend({
+      models: {
+        medasr: { kind: "installed", path: "/models/medasr", installed_at: 1_790_100_000 },
+      },
+      settings: {
+        engines: { ...defaultEngineSettings(), asr_provider: "local", local_model: "medasr" },
+      },
+    });
+    renderApp({ path: "/settings/service", backend });
+    const pane = await screen.findByTestId("service-pane");
+    expect(within(pane).getByTestId("service-terms-model")).toHaveTextContent(
+      "当前语音模型 MedASR 按 Google HAI-DEF 使用条款不通过本机服务提供，其他程序发来的识别请求会被拒绝。",
+    );
+    backend.destroy();
+  });
+
+  it("another local model says nothing of the sort", async () => {
+    const backend = new MockBackend({
+      settings: {
+        engines: {
+          ...defaultEngineSettings(),
+          asr_provider: "local",
+          local_model: "sense-voice-small",
+        },
+      },
+    });
+    renderApp({ path: "/settings/service", backend });
+    const pane = await screen.findByTestId("service-pane");
+    expect(within(pane).queryByTestId("service-terms-model")).toBeNull();
+    backend.destroy();
   });
 
   it("a listener being started says so and shows no address yet", async () => {

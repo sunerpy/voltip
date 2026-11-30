@@ -6,6 +6,7 @@ import {
   outputModeLabel,
   standInTakesWhole,
   standsInForBuiltIn,
+  wholeTakeModelInUse,
 } from "@voltip/shared";
 import {
   Badge,
@@ -51,11 +52,16 @@ export function OutputMode() {
   // 本地模型预览 on, only its model is missing; otherwise the switches are off.
   const live = livePreviewState(settings, engines);
   const standIn = standInTakesWhole(engines);
-  const fallbackText = standIn
-    ? t(standsInForBuiltIn(engines) ? "outputMode.fallbackBuiltIn" : "outputMode.fallbackPaused")
-    : live.kind === "missing"
-      ? t("outputMode.fallback")
-      : t("outputMode.fallbackOff");
+  // docs/dictation.md §10.10: the local model in use takes whole recordings only (MedASR); that
+  // comes before what the preview would need.
+  const wholeTakeModel = wholeTakeModelInUse(engines, state.models);
+  const fallbackText = wholeTakeModel
+    ? t("outputMode.fallbackWholeTakeModel")
+    : standIn
+      ? t(standsInForBuiltIn(engines) ? "outputMode.fallbackBuiltIn" : "outputMode.fallbackPaused")
+      : live.kind === "missing"
+        ? t("outputMode.fallback")
+        : t("outputMode.fallbackOff");
   const setMode = (output_mode: OutputModeId) => {
     if (output_mode === settings.output_mode) return;
     void backend.invoke("settings_set_engines", { engines: { ...settings, output_mode } });
@@ -76,7 +82,8 @@ export function OutputMode() {
       <CardGrid min={220} role="listbox" aria-label={t("engines.outputMode.label")}>
         {OUTPUT_MODES.map((mode) => {
           const selected = settings.output_mode === mode;
-          const unavailable = isStreamingOutputMode(mode) && !engines.live_ready && !standIn;
+          const unavailable =
+            isStreamingOutputMode(mode) && !engines.live_ready && !standIn && !wholeTakeModel;
           return (
             <OptionCard
               key={mode}

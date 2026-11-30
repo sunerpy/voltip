@@ -352,7 +352,7 @@ describe("locale", () => {
         within(library)
           .getAllByRole("article")
           .map((a) => a.getAttribute("aria-label")),
-      ).toEqual(["Balanced", "Accurate", "Light", "Light · Chinese"]);
+      ).toEqual(["Balanced", "Accurate", "Light", "Light · Chinese", "Medical dictation"]);
       expect(within(library).getByText("qwen3-asr-0.6b · transcribe.cpp")).toBeInTheDocument();
       expect(within(library).getByText(/^Recommended; Qwen3-ASR 0\.6B/)).toBeInTheDocument();
       act(() => {

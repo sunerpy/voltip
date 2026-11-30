@@ -17,6 +17,12 @@
 //! On a GPU host, `--features vulkan` (Linux / Windows, Vulkan SDK at build time) or macOS (Metal)
 //! makes `real_gguf_runs_where_the_compute_choice_says` run the GGUF tier on the GPU as well.
 //!
+//! `real_medasr_gguf_transcribes_a_dictation` (docs/dictation.md §10.10) needs `VOLTIP_MEDASR_GGUF`
+//! (`medasr-Q8_0.gguf`) and `VOLTIP_MEDASR_SAMPLE_WAV`, an English dictation as a 16 kHz mono WAV,
+//! for example `test_wavs/0.wav` of sherpa-onnx's MedASR package (not in the repository: its
+//! licence is unclear). `VOLTIP_MEDASR_EXPECT_LINE` optionally names the start of a line the text
+//! must have (`EXAM TYPE:` for that sample). On a GPU build it runs on the GPU too.
+//!
 //! `VOLTIP_LOCAL_MODEL_DIR` is a directory holding `model.int8.onnx` + `tokens.txt`; the catalogue
 //! entry is picked by the directory name (`paraformer` → `paraformer-zh`, otherwise
 //! `sense-voice-small`). `VOLTIP_LOCAL_GGUF` is the 0.6B (or 1.7B) Q6_K file; `VOLTIP_LOCAL_STREAM_DIR`
@@ -1030,4 +1036,46 @@ async fn real_a_cancelled_gguf_take_frees_the_model_after_its_piece() {
     // Waiting for the rest of the cancelled take would be about seven eighths of it; its pieces are
     // at most half of it (four pieces of about 17 s here).
     assert!(waited < full * 6 / 10 + one, "the next take waited {waited:?}; the whole 60 s take takes {full:?}, the sample {one:?}");
+}
+
+/// MedASR (docs/dictation.md §10.10) through the transcriber, as a take on it runs: the text comes
+/// back as typed (no `{period}` or `[EXAM TYPE]` left, a header at the start of its line), on the
+/// CPU and, in a build with a GPU backend, on the GPU. Measured 2026-11-30 on the Linux machine
+/// (CPU, 8 threads): the 43.8 s radiology sample in 1.2 s.
+#[tokio::test]
+#[ignore = "needs VOLTIP_MEDASR_GGUF (medasr-Q8_0.gguf) and VOLTIP_MEDASR_SAMPLE_WAV (an English dictation, 16 kHz mono)"]
+async fn real_medasr_gguf_transcribes_a_dictation() {
+    let gguf = PathBuf::from(std::env::var("VOLTIP_MEDASR_GGUF").expect("VOLTIP_MEDASR_GGUF"));
+    let wav = std::fs::read(std::env::var("VOLTIP_MEDASR_SAMPLE_WAV").expect("VOLTIP_MEDASR_SAMPLE_WAV")).expect("the sample");
+    let expect_line = std::env::var("VOLTIP_MEDASR_EXPECT_LINE").ok().filter(|l| !l.is_empty());
+    let e = entry("medasr").unwrap();
+    let root = tempfile::tempdir().unwrap();
+    stage(root.path(), e, |_| gguf.clone());
+    let machine = hardware();
+    eprintln!("hardware: {} CPU threads, GPUs {:?}", machine.cpu_threads, machine.gpus);
+    let mut computes = vec![Compute { device: LocalDevice::Cpu, ..Compute::default() }];
+    if let Some(gpu) = machine.gpus.first() {
+        computes.push(Compute { device: LocalDevice::Gpu, gpu: Some(gpu.name.clone()), threads: None });
+    } else {
+        eprintln!("no GPU backend in this build: the GPU half is skipped");
+    }
+    for compute in computes {
+        let device = compute.device;
+        let t = LocalTranscriber::new(root.path()).select(e.id).with_compute(compute);
+        let started = Instant::now();
+        // An English hint, as the settings may give one: the family takes none, and must not fail.
+        let out = t.transcribe(&wav, Some("en"), &[]).await.unwrap();
+        let elapsed = started.elapsed();
+        let backend = t.loaded_backend().unwrap_or_default();
+        eprintln!("{device:?}: backend {backend}, {elapsed:?} (load and infer):\n{}", out.text);
+        assert_eq!(out.model.as_deref(), Some("医学口述"));
+        assert!(out.text.chars().any(|c| c.is_ascii_alphabetic()), "no English text: {:?}", out.text);
+        assert!(!out.text.contains('{') && !out.text.contains('['), "a mark left in: {}", out.text);
+        if let Some(line) = &expect_line {
+            assert!(out.text.lines().any(|l| l.starts_with(line.as_str())), "no line starting with {line:?}: {}", out.text);
+        }
+        if device == LocalDevice::Gpu {
+            assert!(!backend.to_ascii_lowercase().contains("cpu"), "asked for the GPU, ran on {backend}");
+        }
+    }
 }

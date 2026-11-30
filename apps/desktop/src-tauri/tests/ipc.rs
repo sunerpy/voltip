@@ -1402,7 +1402,7 @@ fn model_commands_are_registered_and_refused_without_a_library() {
         assert!(st.models.is_empty());
         assert_eq!(st.engines.asr_provider, voltip_core::ProviderId::Custom);
         assert!(!st.engines.local_ready);
-        for cmd in ["model_download", "model_cancel", "model_remove", "model_import"] {
+        for cmd in ["model_download", "model_cancel", "model_remove", "model_import", "model_terms_accept"] {
             assert_eq!(invoke(webview, cmd, json!({ "id": "sense-voice-small" })), Ok(Value::Null), "{cmd}");
             let ev = wait_event(rx, "error (no library)", |e| e["type"] == "error");
             assert!(ev["message"].as_str().unwrap().contains("本地模型不可用"), "{cmd}: {ev}");
@@ -1442,7 +1442,7 @@ fn with_model_library_the_catalogue_is_listed_and_local_mode_reports_readiness()
             let st = wait_state(&webview, |s| s.identity.is_some() && !s.models.is_empty());
             assert_eq!(
                 st.models.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(),
-                ["qwen3-asr-0.6b", "qwen3-asr-1.7b", "sense-voice-small", "paraformer-zh", "zipformer-stream-zh-en"]
+                ["qwen3-asr-0.6b", "qwen3-asr-1.7b", "sense-voice-small", "paraformer-zh", "zipformer-stream-zh-en", "medasr"]
             );
             assert!(st.models.iter().all(|m| m.state == ModelInstallState::NotInstalled && !m.active));
             assert!(st.models[0].recommended);
@@ -2177,6 +2177,7 @@ fn command_list_matches_the_handlers_the_typescript_contract_and_the_fixtures() 
             "guide_open",
             "model_folder_open",
             "model_link_open",
+            "model_terms_open",
             "models_location_choose",
             "feedback_diagnostics",
             "feedback_submit",

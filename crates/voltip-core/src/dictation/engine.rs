@@ -1024,6 +1024,9 @@ impl Take {
 /// The state machine plus the ports it drives.
 pub struct DictationEngine {
     audio: Arc<dyn AudioSource>,
+    /// The configuration [`DictationEngine::transcriber`] and [`DictationEngine::refiner`] were
+    /// built from ([`DictationEngine::configure`]).
+    engines: ResolvedEngines,
     transcriber: Arc<dyn Transcriber>,
     refiner: Option<Arc<dyn Refiner>>,
     injector: Arc<dyn Injector>,
@@ -1037,6 +1040,9 @@ pub struct DictationEngine {
     live: LiveSources,
     /// `EngineSettings.output_mode` of the last configuration; resolved per run at `start`.
     output_mode: OutputMode,
+    /// The last configuration recognises on a local model that takes whole recordings only
+    /// ([`ResolvedEngines::whole_take_model`], docs/dictation.md §10.10): every run is a whole take.
+    whole_take_model: bool,
     /// `EngineSettings.switched_window` of the last configuration (docs/dictation.md §14.3).
     switched_window: SwitchedWindow,
     /// `EngineSettings.inject` of the last configuration.
@@ -1154,6 +1160,8 @@ enum SceneFallback {
     BuiltInStandIn,
     /// This shell has no streaming recogniser.
     NoStreaming,
+    /// The local model in use takes whole recordings only (MedASR, docs/dictation.md §10.10).
+    WholeTakeModel,
 }
 
 /// The history's note for [`SceneFallback`], naming the mode the scene asks for.
@@ -1164,6 +1172,7 @@ fn scene_mode_fallback(requested: OutputMode, why: SceneFallback) -> String {
         SceneFallback::StandIn => "当前使用的候补模型只能整段识别",
         SceneFallback::BuiltInStandIn => "当前由候补模型代替内置服务",
         SceneFallback::NoStreaming => "此设备不支持实时识别",
+        SceneFallback::WholeTakeModel => "当前的本地模型只能整段识别",
     };
     format!("场景要求{mode}，但{reason}，本次按整段输出处理")
 }
@@ -1311,6 +1320,7 @@ impl DictationEngine {
         let (transcriber, refiner) = engine_clients(&ports.factory, engines, &quota, metering.as_ref());
         let engine = Self {
             audio: ports.audio,
+            engines: engines.clone(),
             transcriber,
             refiner,
             injector: ports.injector,
@@ -1318,6 +1328,7 @@ impl DictationEngine {
             streaming: ports.streaming,
             live: engines.live_sources(),
             output_mode: engines.output_mode,
+            whole_take_model: engines.whole_take_model(),
             switched_window: engines.switched_window,
             inject_mode: engines.inject,
             insert_check: engines.insert_check,
@@ -1416,6 +1427,13 @@ impl DictationEngine {
     /// speech service hosted by the app recognises with it (docs/dictation.md §23).
     pub fn transcriber(&self) -> Arc<dyn Transcriber> {
         self.transcriber.clone()
+    }
+
+    /// The configuration the clients were built from: what the local speech service checks a
+    /// request against (docs/dictation.md §23.6), so the check and the clients always agree, also
+    /// while the settings have changed and the clients are not built again yet (§10.10).
+    pub fn engines(&self) -> &ResolvedEngines {
+        &self.engines
     }
 
     /// The clients `engines` builds, for one take on other models than the settings' (a 重新识别,
@@ -1529,6 +1547,7 @@ impl DictationEngine {
     /// started keeps its output mode.
     pub fn configure(&mut self, engines: &ResolvedEngines) {
         let (transcriber, refiner) = engine_clients(&self.factory, engines, &self.quota, self.metering.as_ref());
+        self.engines = engines.clone();
         self.transcriber = transcriber;
         self.refiner = refiner;
         self.language = engines.language.clone();
@@ -1541,6 +1560,7 @@ impl DictationEngine {
         self.refine_provider = engines.llm_provider;
         self.live = engines.live_sources();
         self.output_mode = engines.output_mode;
+        self.whole_take_model = engines.whole_take_model();
         self.switched_window = engines.switched_window;
         self.inject_mode = engines.inject;
         self.insert_check = engines.insert_check;
@@ -1570,7 +1590,8 @@ impl DictationEngine {
     }
 
     /// Whether a streaming take would be recognised while it is spoken — the streaming output
-    /// modes take effect (`EngineStatus.live_ready`): the built-in service, a realtime model whose
+    /// modes take effect then (`EngineStatus.live_ready`), unless the local model takes whole
+    /// recordings only (§10.10, `resolve_output_mode`): the built-in service, a realtime model whose
     /// client streams, or the library's model with a streaming port plugged in (docs/dictation.md
     /// §11.10) — shown on the pill or not.
     pub fn live_enabled(&self) -> bool {
@@ -1614,6 +1635,10 @@ impl DictationEngine {
     /// sentences are the take's text, and sending the whole take once more would recognise (and
     /// bill) it twice, and may take as long as the take played.
     fn resolve_output_mode(&self, mode: OutputMode) -> (OutputMode, Option<&'static str>) {
+        // docs/dictation.md §10.10: MedASR's dictation marks are read over the whole take.
+        if self.whole_take_model {
+            return (OutputMode::WholeTake, (mode != OutputMode::WholeTake).then_some("the local model takes whole recordings only"));
+        }
         let text = self.live_plan(mode).text;
         match mode {
             OutputMode::WholeTake if text == Some(LiveSource::Stream) => (OutputMode::StreamingFinal, None),
@@ -2216,7 +2241,9 @@ impl DictationEngine {
             self.take.requested = requested;
             self.take.mode = mode;
             // The globals' fallback is visible on the settings page; a scene's is not: say it in `live_error`.
-            let why = if !self.live.any() {
+            let why = if self.whole_take_model {
+                SceneFallback::WholeTakeModel
+            } else if !self.live.any() {
                 SceneFallback::NotReady
             } else if self.live.stream {
                 SceneFallback::StandIn
@@ -5106,8 +5133,8 @@ mod tests {
     use super::*;
     use crate::dictation::ClipboardCode;
     use crate::dictation::fakes::{
-        FAKE_LATENCY_MS, FAKE_LIVE_WORDS, FAKE_REFINE_MODEL, FAKE_STREAMING_MODEL_ID, FAKE_TRANSCRIPT, FakeAudio, FakeInjector, FakeModels, FakeProbe,
-        FakeRefiner, FakeStreaming, FakeTranscriber, ports_with,
+        FAKE_LATENCY_MS, FAKE_LIVE_WORDS, FAKE_MEDICAL_MODEL_ID, FAKE_REFINE_MODEL, FAKE_STREAMING_MODEL_ID, FAKE_TRANSCRIPT, FakeAudio, FakeInjector,
+        FakeModels, FakeProbe, FakeRefiner, FakeStreaming, FakeTranscriber, ports_with,
     };
     use crate::engines::{BuiltIn, EngineSettings, ProviderId, ProviderSettings, ServiceKind, UserSecrets};
     use crate::history::EditRecord;
@@ -7831,6 +7858,44 @@ mod tests {
         assert_eq!(engine.take_output_mode(Some(OutputMode::LiveInject)), OutputMode::WholeTake);
     }
 
+    /// docs/dictation.md §10.10, §12, §18.4: a local model that takes whole recordings only (MedASR)
+    /// runs every take whole, in the settings' mode and in a scene's, and says why; the live preview
+    /// stays ready for the other models.
+    #[tokio::test]
+    async fn a_whole_take_only_model_takes_every_mode_whole() {
+        let library = FakeModels::new(1).with_installed(FAKE_STREAMING_MODEL_ID).with_medasr().with_installed(FAKE_MEDICAL_MODEL_ID).scan();
+        let on = |mode: OutputMode, model: &str| {
+            let settings = EngineSettings {
+                asr_provider: ProviderId::Local,
+                local_model: Some(model.into()),
+                local_preview: true,
+                output_mode: mode,
+                refine_enabled: false,
+                ..EngineSettings::default()
+            };
+            ResolvedEngines::resolve_with_models(&settings, &UserSecrets::default(), &TEST_BUILT_IN, &library)
+        };
+        let audio = Arc::new(FakeAudio::speech());
+        let transcriber = Arc::new(FakeTranscriber::ok(FAKE_TRANSCRIPT));
+        let injector = Arc::new(FakeInjector::paste());
+        let (levels_tx, _levels) = broadcast::channel(64);
+        let ports = DictationPorts { streaming: Some(Arc::new(FakeStreaming::script())), ..ports_with(audio, transcriber, None, injector) };
+        let (mut engine, _rx) = DictationEngine::new(ports, &on(OutputMode::WholeTake, FAKE_MEDICAL_MODEL_ID), levels_tx);
+        const WHY: &str = "the local model takes whole recordings only";
+        for mode in [OutputMode::WholeTake, OutputMode::StreamingFinal, OutputMode::LiveInject] {
+            engine.configure(&on(mode, FAKE_MEDICAL_MODEL_ID));
+            let reason = (mode != OutputMode::WholeTake).then_some(WHY);
+            assert_eq!(engine.effective_output_mode(), (OutputMode::WholeTake, reason), "{mode:?}");
+            for scene in [OutputMode::StreamingFinal, OutputMode::LiveInject] {
+                assert_eq!(engine.take_output_mode(Some(scene)), OutputMode::WholeTake, "{mode:?} with a scene's {scene:?}");
+            }
+        }
+        // Another local model streams as asked.
+        engine.configure(&on(OutputMode::LiveInject, crate::models::DEFAULT_LOCAL_MODEL_ID));
+        assert_eq!(engine.effective_output_mode(), (OutputMode::LiveInject, None));
+        assert_eq!(engine.take_output_mode(Some(OutputMode::StreamingFinal)), OutputMode::StreamingFinal);
+    }
+
     // ---------------- vocabulary (docs/dictation.md §16) and script (§17) ----------------
 
     fn dict_entry(term: &str, heard: &[&str]) -> crate::vocabulary::DictionaryEntry {
@@ -9761,6 +9826,38 @@ mod tests {
         );
     }
 
+    /// Regression (the branch review of 2026-11-30): on MedASR, which takes whole recordings only
+    /// (§10.10), a scene asking for 边说边输入 ran as a whole take, as it must, but the history said
+    /// 「此设备不支持实时识别」: the live preview model was ready, so the reason fell through to
+    /// the shell's. It now names the model.
+    #[tokio::test(start_paused = true)]
+    async fn regression_a_streaming_scene_on_a_whole_take_only_model_says_the_model_is_why() {
+        let library = FakeModels::new(1).with_installed(FAKE_STREAMING_MODEL_ID).with_medasr().with_installed(FAKE_MEDICAL_MODEL_ID).scan();
+        let settings = EngineSettings {
+            asr_provider: ProviderId::Local,
+            local_model: Some(FAKE_MEDICAL_MODEL_ID.into()),
+            local_preview: true,
+            refine_enabled: false,
+            ..EngineSettings::default()
+        };
+        let engines = ResolvedEngines::resolve_with_models(&settings, &UserSecrets::default(), &TEST_BUILT_IN, &library);
+        let probe = Arc::new(FakeProbe::app("slack", "Slack", None));
+        let mut r = rig_probed(probe, FakeTranscriber::ok(FAKE_TRANSCRIPT), None, Some(Arc::new(FakeStreaming::script())), &engines);
+        r.engine.set_scenes(Arc::new(vec![scene_with(
+            "实时",
+            &["slack"],
+            &[],
+            crate::scenes::SceneOverrides { output_mode: Some(OutputMode::LiveInject), ..Default::default() },
+        )]));
+        r.start_probed().await;
+        assert_eq!(r.engine.current_mode(), OutputMode::WholeTake);
+        r.engine.stop().unwrap();
+        let fx = r.run_to_terminal().await;
+        let note = "场景要求「边说边输入」，但当前的本地模型只能整段识别，本次按整段输出处理";
+        assert!(matches!(phase(&fx), DictationPhase::Done { mode: OutputMode::WholeTake, live_error: Some(e), .. } if e == note), "{fx:?}");
+        assert_eq!(record(&fx).unwrap().live_error.as_deref(), Some(note));
+    }
+
     /// §18.5: the switches decide what of the context reaches the refiner (the title only when
     /// allowed); a scene's refine switch works both ways, and a take that does not refine sends
     /// nothing at all.
@@ -10521,6 +10618,51 @@ mod tests {
         plain.transcribe(&wav, None, &[]).await.unwrap();
         assert!(seen.lock().iter().all(|(_, metered)| !*metered));
         assert_eq!(used(&notes).len(), 2, "nothing more recorded");
+    }
+
+    /// docs/dictation.md §10.10: a model under terms gets no client in a fallback chain, so a request
+    /// whose service ran out of quota is never answered by it, in the app as in the speech service
+    /// (both build their clients here); the next model of this device answers instead.
+    #[tokio::test]
+    async fn a_chain_builds_no_client_for_a_model_under_terms() {
+        let mut library = FakeModels::new(1).with_installed(crate::models::DEFAULT_LOCAL_MODEL_ID).with_medasr().with_installed(FAKE_MEDICAL_MODEL_ID).scan();
+        for m in &mut library {
+            if let Some(terms) = &mut m.terms {
+                terms.accepted = true;
+            }
+        }
+        let mut secrets = UserSecrets::default();
+        secrets.set(ProviderId::Aliyun, ServiceKind::Asr, Some("sk-test".into()));
+        let settings = EngineSettings {
+            asr_provider: ProviderId::Aliyun,
+            providers: [(ProviderId::Aliyun, ProviderSettings { asr_model: Some("qwen-audio-3.1-asr-flash".into()), ..Default::default() })].into(),
+            asr_fallback: crate::engines::FallbackSettings {
+                enabled: true,
+                on_outage: false,
+                models: vec![
+                    crate::engines::FallbackModel { provider: ProviderId::Local, model: FAKE_MEDICAL_MODEL_ID.into() },
+                    crate::engines::FallbackModel { provider: ProviderId::Local, model: crate::models::DEFAULT_LOCAL_MODEL_ID.into() },
+                ],
+            },
+            refine_enabled: false,
+            ..EngineSettings::default()
+        };
+        let engines = ResolvedEngines::resolve_with_models(&settings, &secrets, &TEST_BUILT_IN, &library);
+        let (remote, local) = (Arc::new(FakeTranscriber::quota()), Arc::new(FakeTranscriber::ok("本机模型识别的句子。")));
+        let built = Arc::new(Mutex::new(Vec::new()));
+        let factory: EngineFactory = {
+            let (built, remote, local) = (built.clone(), remote.clone(), local.clone());
+            Arc::new(move |e: &ResolvedEngines| {
+                built.lock().push(e.local_model.as_ref().map_or_else(|| format!("{:?}", e.asr_provider), |m| m.id.clone()));
+                let t: Arc<dyn Transcriber> = if e.is_local() { local.clone() } else { remote.clone() };
+                (t, None)
+            })
+        };
+        let (t, _) = engine_clients(&factory, &engines, &QuotaLedger::default(), None);
+        let out = t.transcribe(&wav::encode_pcm16(&[100; 1600], 16_000), None, &[]).await.unwrap();
+        assert_eq!(out.text, "本机模型识别的句子。");
+        assert_eq!((remote.calls(), local.calls()), (1, 1));
+        assert_eq!(*built.lock(), ["Aliyun".to_owned(), crate::models::DEFAULT_LOCAL_MODEL_ID.to_owned()], "no client for MedASR");
     }
 
     /// The engine meters its clients from the start, after a configuration change, and those of a

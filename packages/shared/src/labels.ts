@@ -876,6 +876,7 @@ const MODEL_KEYS = {
   "sense-voice-small": "sense-voice-small",
   "paraformer-zh": "paraformer-zh",
   "zipformer-stream-zh-en": "zipformer-stream-zh-en",
+  medasr: "medasr",
 } as const;
 export type ModelDictionaryKey = (typeof MODEL_KEYS)[keyof typeof MODEL_KEYS];
 

@@ -7,7 +7,7 @@ description: The speech models that run on your computer, how to download them, 
 With a local model, your recordings are recognised on your computer and no audio leaves it. Open **Speech models** in the sidebar, choose **This computer**, and download a model. Once it is downloaded, you can also switch to it from the speech model name on the home page or under the page title.
 
 <ScreenFigure src="/screens/local-en-light.webp" width="1440" height="900"
-  alt="The This computer settings on the Speech models page: where the models are saved at the top, four local models below it, one of them installed and in use, and the compute device settings further down."
+  alt="The This computer settings on the Speech models page: where the models are saved at the top and five local models below it, one of them installed and in use; the last one, Medical dictation, says it is offered under Google’s HAI-DEF terms of use."
   caption="Speech models › This computer, with Qwen3-ASR 0.6B installed." />
 
 ## The models
@@ -18,9 +18,10 @@ With a local model, your recordings are recognised on your computer and no audio
 | Qwen3-ASR 1.7B | 1.7 GB | 30 languages, detected automatically | GPU or CPU | The most accurate, and slower. The same model the built-in service uses |
 | SenseVoice Small | 240 MB | Chinese, English, Japanese, Korean, Cantonese | CPU | The smallest download. Writes punctuation and normalises numbers |
 | Paraformer | 227 MB | Chinese, including dialects, mixed with English | CPU | More accurate on Chinese. Writes no punctuation; AI polish can add it |
+| Medical dictation (MedASR) | 128 MB | English | GPU or CPU | Google's model for medical dictation. Recognises whole recordings only; needs your agreement to Google's terms before the download, see [Medical dictation](#medical-dictation) |
 | Live preview | 169 MB | Chinese and English | CPU | Shows the words while you speak (**Local model preview**, see [Live text while you speak](/dictation/shortcuts#live-text-while-you-speak)). With the built-in service or a realtime model it only shows the words, and only while **Provider's live text** is off; while a fallback model that only recognises whole recordings stands in for a realtime model whose quota is used up, or any fallback model for the built-in service whose quota is used up, it shows its words with that switch on too, and dictation runs as **All at once**. With another provider or local recognition it only shows the words in **All at once**, while in **While you speak** and **Type as you speak** its sentences are the text, and the history names this model as the transcription model |
 
-The **Language** setting on the Speech models page's **Recognition** tab is passed to the models and services that accept one. Qwen3-ASR always detects the language itself.
+The **Language** setting on the Speech models page's **Recognition** tab is passed to the models and services that accept one. Qwen3-ASR always detects the language itself; MedASR only recognises English.
 
 When **Silence trimming** is on, a 1.8 MB silence detection model is downloaded with the first local model.
 
@@ -30,9 +31,20 @@ The longer the recording a local model recognises in one go, the more words it m
 
 After you cancel a dictation, the next one does not wait for the cancelled recognition to finish: with SenseVoice or Paraformer, the cancelled recognition finishes in the background while the next dictation runs on a second copy of the model, or on the language or model you switched to; with Qwen3-ASR, it waits at most for the part being recognised. When a local model fails to recognise a recording, Voltip loads it afresh for the next one.
 
+### Medical dictation
+
+The **Medical dictation (English)** model is Google's MedASR, made for doctors dictating reports in English. Check everything it writes: it makes mistakes, and it is not a tool for diagnosis.
+
+- **Before the download**, Voltip shows the main points of Google's Health AI Developer Foundations (HAI-DEF) terms of use, with links to the terms and to the prohibited use policy. **Agree and download** records your agreement on this computer only and starts the download; **Don't agree** downloads nothing. Until you agree, the card does not offer the manual download either.
+- **Dictated punctuation and headings** become text: saying "period", "comma" or "new paragraph" writes the mark or the blank line, and a section heading such as "exam type" starts a line as `EXAM TYPE:`. Without dictated punctuation, MedASR writes ordinary punctuation itself.
+- **Whole recordings only**: while MedASR is the speech model, every dictation runs as **All at once**, also when a scene asks for another output mode. Your output mode setting stays as it is.
+- **Only for your own dictation**: the terms count serving the model to others as distributing it. So the [local service](/recognition/service) and `voltip-server` do not offer MedASR to other programs, and Voltip never picks it as a fallback model or when a quota runs out.
+- **Speak close to the microphone at an even volume.** In our tests MedASR missed very quiet speech, and when the volume changed during a recording it could miss its beginning.
+- **Long recordings and files are recognised in parts**, cut where you pause: a recording longer than 2 minutes while you record, and an [imported file](/dictation/history#import-audio-or-video) or a file recognised [from the command line](/reference/cli#without-a-window) in parts of 3 to 15 seconds. Where two parts meet, a heading does not start a new line and a new paragraph leaves no blank line. People usually pause before a heading, so in an imported file a heading often stays on the line before.
+
 ## Downloading
 
-- Release packages download from the project's own mirror first, then from Hugging Face, then from hf-mirror.com. When a source is slow or unreachable, Voltip switches to the next one by itself.
+- Release packages download from the project's own mirror first, then from Hugging Face, then from hf-mirror.com. When a source is slow or unreachable, Voltip switches to the next one by itself. MedASR is not on the project's mirror: it comes from Hugging Face or hf-mirror.com only.
 - The **Live preview** model is no longer on Hugging Face. After the project's mirror, it comes as one package from the sherpa-onnx project's releases on GitHub, and Voltip takes the model's files out of the package. A copy you already downloaded stays as it is.
 - An interrupted download resumes where it stopped.
 - Every file is checked against a SHA-256 hash before it is used.
@@ -72,7 +84,7 @@ Under **This computer**, **Compute device** offers:
 - **CPU**: always the processor. **CPU threads** sets how many it uses.
 - **GPU**: the graphics card, and which one if there are several.
 
-Only the two Qwen3-ASR models use the graphics card: through Vulkan on Windows and Linux, which needs a graphics driver with Vulkan support, and through Metal on a Mac. SenseVoice, Paraformer and the **Live preview** model always run on the processor. If the graphics card cannot be used, Voltip falls back to the processor and dictation continues.
+Only the two Qwen3-ASR models and MedASR use the graphics card: through Vulkan on Windows and Linux, which needs a graphics driver with Vulkan support, and through Metal on a Mac. SenseVoice, Paraformer and the **Live preview** model always run on the processor. If the graphics card cannot be used, Voltip falls back to the processor and dictation continues.
 
 If the graphics card fails during recognition, Voltip recognises the recording again on the processor, and **Recognised on** in the [history](/dictation/history) details says so. After a second failure within 10 minutes, the processor is used until Voltip restarts.
 
@@ -94,7 +106,7 @@ Voltip loads the selected model in the background when it starts and after each 
 
 ### Processor requirement
 
-On x86 computers, Qwen3-ASR needs a processor with AVX2: Intel processors from 2013 (Haswell) on, and AMD processors from 2015 on. On an older processor, Voltip explains why the model cannot be loaded. **GPU** under **Compute device** cannot be selected there, and the hint about a Vulkan graphics driver does not apply: Qwen3-ASR cannot run on such a processor even with a graphics card. Use SenseVoice, Paraformer or a cloud service instead. Apple silicon Macs run the models natively.
+On x86 computers, Qwen3-ASR and MedASR need a processor with AVX2: Intel processors from 2013 (Haswell) on, and AMD processors from 2015 on. On an older processor, Voltip explains why the model cannot be loaded. **GPU** under **Compute device** cannot be selected there, and the hint about a Vulkan graphics driver does not apply: Qwen3-ASR cannot run on such a processor even with a graphics card. Use SenseVoice, Paraformer or a cloud service instead. Apple silicon Macs run the models natively.
 
 ## When a local model fails
 

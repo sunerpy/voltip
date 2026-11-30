@@ -60,7 +60,7 @@ pub const DEV_DATA_DIR_ENV: &str = "VOLTIP_DEV_DATA_DIR";
 /// (`packages/shared/src/schema.ts` `CommandArgs`) and the IPC fixtures
 /// (`packages/shared/src/fixtures/ipc/commands.json`) must name exactly this set; `tests/ipc.rs`
 /// checks all three against each other.
-pub const COMMANDS: [&str; 173] = [
+pub const COMMANDS: [&str; 175] = [
     "core_state",
     "pairing_start",
     "pairing_join_code",
@@ -162,6 +162,8 @@ pub const COMMANDS: [&str; 173] = [
     "model_import",
     "model_folder_open",
     "model_link_open",
+    "model_terms_accept",
+    "model_terms_open",
     "models_location_choose",
     "models_location_reset",
     "models_location_cancel",
@@ -1022,6 +1024,21 @@ fn model_folder_open(bridge: tauri::State<'_, Bridge>, id: String) -> Result<(),
 #[tauri::command]
 fn model_link_open(bridge: tauri::State<'_, Bridge>, id: String, file: String, source: usize) -> Result<(), String> {
     let url = bridge.model_link(&id, &file, source)?;
+    tauri_plugin_opener::open_url(url, None::<&str>).map_err(|e| e.to_string())
+}
+
+/// Agree, on this computer, to the terms model `id` comes under (docs/dictation.md §10.10); the
+/// library and the engines arrive again as events.
+#[tauri::command]
+fn model_terms_accept(bridge: tauri::State<'_, Bridge>, id: String) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::ModelTermsAccept { id })?)
+}
+
+/// Open the terms model `id` comes under, or what they prohibit, in the browser. The webview names
+/// the model and the page; the address comes from the core's catalogue.
+#[tauri::command]
+fn model_terms_open(bridge: tauri::State<'_, Bridge>, id: String, link: voltip_tauri_bridge::TermsLink) -> Result<(), String> {
+    let url = bridge.model_terms_link(&id, link)?;
     tauri_plugin_opener::open_url(url, None::<&str>).map_err(|e| e.to_string())
 }
 
@@ -1978,6 +1995,8 @@ pub fn build_app<R: Runtime>(
             model_import,
             model_folder_open,
             model_link_open,
+            model_terms_accept,
+            model_terms_open,
             models_location_choose,
             models_location_reset,
             models_location_cancel,

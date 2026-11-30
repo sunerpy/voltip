@@ -7,6 +7,8 @@ export interface ConfirmSpec {
   body: ReactNode;
   facts?: ReactNode;
   confirmLabel: string;
+  /** The other button's label; 取消 when absent. */
+  cancelLabel?: string;
   tone?: "danger" | "primary";
   onConfirm: () => void;
 }

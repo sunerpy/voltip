@@ -554,6 +554,8 @@ export const zhCN = {
     fallbackBuiltIn: "候补模型正在代替内置服务，按整段输出运行",
     /** docs/dictation.md §11.10: the switches that could give a live source are off. */
     fallbackOff: "实时预览已关闭，当前按整段输出运行",
+    /** docs/dictation.md §10.10: the local model in use takes whole recordings only. */
+    fallbackWholeTakeModel: "MedASR 只能整段识别，当前按整段输出运行",
     previewOff: "实时预览已关闭",
     /** docs/dictation.md §11.9, §3.5: 整段输出 on a realtime model (the settings page and the scene
      *  editor). */
@@ -2095,7 +2097,7 @@ export const zhCN = {
     compute: {
       title: "运行设备",
       description:
-        "本地模型的运行设备。GPU 仅加速 Qwen3-ASR 的两个档位；SenseVoice、Paraformer 和实时预览始终在 CPU 上运行。",
+        "本地模型的运行设备。GPU 只加速 Qwen3-ASR 的两个档位和 MedASR；SenseVoice、Paraformer 和实时预览始终在 CPU 上运行。",
       device: "设备",
       auto: "自动",
       cpu: "CPU",
@@ -2242,6 +2244,7 @@ export const zhCN = {
       balanced: "均衡",
       accurate: "高精度",
       light: "轻量",
+      medical: "医学口述（英文）",
       streaming: "实时预览",
       auxiliary: "辅助",
     },
@@ -2252,6 +2255,7 @@ export const zhCN = {
       "sense-voice-small": "SenseVoice Small",
       "paraformer-zh": "Paraformer",
       "zipformer-stream-zh-en": "Zipformer",
+      medasr: "MedASR",
     },
     name: {
       "qwen3-asr-0_6b": "均衡",
@@ -2259,6 +2263,7 @@ export const zhCN = {
       "sense-voice-small": "轻量",
       "paraformer-zh": "轻量 · 中文",
       "zipformer-stream-zh-en": "实时预览",
+      medasr: "医学口述",
     },
     description: {
       "qwen3-asr-0_6b": "推荐；Qwen3-ASR 0.6B，30 语种自动识别，自带标点；690 MB",
@@ -2267,6 +2272,8 @@ export const zhCN = {
       "paraformer-zh": "Paraformer 中文（含方言）更准，中英混读；无标点，开启 AI 润色可补；227 MB",
       "zipformer-stream-zh-en":
         "边说边出字的预览模型（Zipformer 流式，中英混读，自带标点）；使用内置服务、实时识别模型或「整段输出」时只用于显示；169 MB",
+      medasr:
+        "Google MedASR，用于英文医学口述，只识别英文；识别结果需要人工核对，不能用于诊断；128 MB",
     },
     languages: "语言 {languages}",
     size: "{size}",
@@ -2281,6 +2288,26 @@ export const zhCN = {
     removed: "已删除 · {name}",
     activated: "已切换 · 本地识别 · {name}",
     failedPrefix: "失败原因",
+    /** A model under terms (docs/dictation.md §10.10): the dialog before its download and the
+     *  line on its card. */
+    terms: {
+      title: "下载前请阅读使用条款",
+      lede: "MedASR 按 Google Health AI Developer Foundations（HAI-DEF）使用条款提供。下载和使用即表示你同意这些条款，主要内容如下：",
+      pointUse:
+        "不得用于禁止用途政策列出的用途，也不得以可能让 Google 被视为医疗器械制造商的方式使用。",
+      pointOutput:
+        "识别结果由你自行负责。模型按“原样”提供，不附任何保证；结果需要人工核对，不能用于诊断。",
+      pointShare:
+        "条款把向他人提供模型服务也算作分发，所以 Voltip 只在这台电脑上用它听写，不通过本机服务提供给其他程序。",
+      recorded: "同意记录只保存在这台电脑上。",
+      terms: "使用条款",
+      policy: "禁止用途政策",
+      agree: "同意并下载",
+      decline: "不同意",
+      notice: "按 Google HAI-DEF 使用条款提供",
+      noticeAccepted: "已同意 Google HAI-DEF 使用条款",
+      manualAfter: "同意使用条款后才能手动下载",
+    },
     /** Why the package a model comes in could not be used (docs/dictation.md §29.12). */
     package: {
       broken: "模型包已损坏或不完整，请重新下载",
@@ -3226,6 +3253,9 @@ export const zhCN = {
       statusStarting: "正在启动",
       statusRunning: "运行中",
       statusFailed: "无法启动：{reason}",
+      /** docs/dictation.md §10.10: the model in use is not offered to other programs. */
+      termsModel:
+        "当前语音模型 MedASR 按 Google HAI-DEF 使用条款不通过本机服务提供，其他程序发来的识别请求会被拒绝。",
       address: "接口地址",
       addressHelp: "在其他程序中填写为 OpenAI 接口地址（Base URL）。",
       port: "端口",

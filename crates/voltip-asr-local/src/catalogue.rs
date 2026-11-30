@@ -1,13 +1,16 @@
 //! The model catalogue (docs/dictation.md §10 / §11 / §12): a static table compiled into the
-//! binary. Six entries: the two Qwen3-ASR GGUF tiers for transcribe.cpp (`handy-computer` on
+//! binary. Seven entries: the two Qwen3-ASR GGUF tiers for transcribe.cpp (`handy-computer` on
 //! Hugging Face), the two int8 ONNX offline models for sherpa-onnx (`csukuangfj`), the streaming
-//! Zipformer transducer for the live preview, and the Silero VAD — an auxiliary entry the UI never
-//! shows as a card, installed alongside the first local model when `vad_trim` is on. The UI shows
-//! tiers, never file formats.
+//! Zipformer transducer for the live preview, Google's MedASR for medical dictation in English
+//! (transcribe.cpp, under Google's HAI-DEF terms, docs/dictation.md §10.10), and the Silero VAD —
+//! an auxiliary entry the UI never shows as a card, installed alongside the first local model when
+//! `vad_trim` is on. The UI shows tiers, never file formats.
 
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+pub use voltip_core::dictation::markup::Markup;
+pub use voltip_core::model_terms::{ModelTerms, ModelTermsView};
 use voltip_core::{ModelInstallState, ModelState};
 
 /// The entry selected when `EngineSettings.local_model` is `None` (`qwen3-asr-0.6b`, tier 均衡).
@@ -65,6 +68,8 @@ pub enum Tier {
     Accurate,
     /// 轻量.
     Light,
+    /// 医学口述（英文）: MedASR (docs/dictation.md §10.10).
+    Medical,
     /// 实时预览.
     Streaming,
     /// A dependency of the other tiers (the VAD): never shown as a card, installed with the first
@@ -79,6 +84,7 @@ impl Tier {
             Self::Balanced => "balanced",
             Self::Accurate => "accurate",
             Self::Light => "light",
+            Self::Medical => "medical",
             Self::Streaming => "streaming",
             Self::Auxiliary => "auxiliary",
         }
@@ -172,6 +178,13 @@ pub struct ModelEntry {
     /// transcriber cuts a longer input where it pauses and recognises it piece by piece. Zero for
     /// the entries that recognise no whole take (the preview, the VAD).
     pub max_piece: Duration,
+    /// The terms the model comes under beyond its licence (docs/dictation.md §10.10): a download
+    /// waits until they are agreed to on this computer, the build's own mirror never serves it,
+    /// and the speech services do not offer it to other programs.
+    pub terms: Option<ModelTerms>,
+    /// What the model writes besides words; the local transcriber converts it once the pieces are
+    /// joined (`voltip_core::dictation::markup`).
+    pub markup: Markup,
 }
 
 impl ModelEntry {
@@ -207,7 +220,13 @@ impl ModelEntry {
             name: self.name.to_owned(),
             engine: self.engine.as_str().to_owned(),
             tier: self.tier.as_str().to_owned(),
-            capabilities: self.capabilities.iter().map(|c| c.as_str().to_owned()).collect(),
+            capabilities: self
+                .capabilities
+                .iter()
+                .map(|c| c.as_str())
+                .chain((self.markup != Markup::None).then_some(voltip_core::CAPABILITY_WHOLE_TAKE_ONLY))
+                .map(str::to_owned)
+                .collect(),
             languages: self.languages.iter().map(|l| (*l).to_owned()).collect(),
             size_bytes: self.size_bytes(),
             description: self.description.to_owned(),
@@ -217,6 +236,7 @@ impl ModelEntry {
             dir: String::new(),
             files: Vec::new(),
             package: None,
+            terms: self.terms.map(|kind| ModelTermsView { kind, accepted: false }),
             active: false,
             state,
         }
@@ -244,6 +264,8 @@ pub const CATALOGUE: &[ModelEntry] = &[
         // docs/dictation.md §29.8 (transcribe-cpp 0.4.1): the English error rate doubles from 30 s
         // to 60 s (WER 4.8 % → 10.7 % on Linux, 5.2 % → 10.9 % on the Windows build machine).
         max_piece: Duration::from_secs(30),
+        terms: None,
+        markup: Markup::None,
     },
     ModelEntry {
         id: "qwen3-asr-1.7b",
@@ -264,6 +286,8 @@ pub const CATALOGUE: &[ModelEntry] = &[
         // docs/dictation.md §29.8 (measured on Linux only, as the user decided): the English error
         // rate doubles from 30 s to 60 s (WER 7.5 % → 14.3 %).
         max_piece: Duration::from_secs(30),
+        terms: None,
+        markup: Markup::None,
     },
     ModelEntry {
         id: "sense-voice-small",
@@ -282,6 +306,8 @@ pub const CATALOGUE: &[ModelEntry] = &[
         ],
         // docs/dictation.md §29: longer input loses words (Chinese CER 8.9 % at 30 s, 16.7 % at 60 s).
         max_piece: Duration::from_secs(30),
+        terms: None,
+        markup: Markup::None,
     },
     ModelEntry {
         id: "paraformer-zh",
@@ -301,6 +327,8 @@ pub const CATALOGUE: &[ModelEntry] = &[
         // docs/dictation.md §29.8: English loses words from 30 s to 60 s (WER 29.2 % → 40.2 % on
         // Linux); Chinese stays within a point up to 60 s, not past it.
         max_piece: Duration::from_secs(30),
+        terms: None,
+        markup: Markup::None,
     },
     ModelEntry {
         id: STREAMING_MODEL_ID,
@@ -326,6 +354,27 @@ pub const CATALOGUE: &[ModelEntry] = &[
             ModelFile { name: "bpe.model", size: 119_265, sha256: "f87a38025a5fdd1e4e9591f6a44bb81295097ce0b80df6f4ab9f44e52c64ca5f" },
         ],
         max_piece: Duration::ZERO,
+        terms: None,
+        markup: Markup::None,
+    },
+    ModelEntry {
+        id: "medasr",
+        name: "医学口述",
+        engine: Engine::TranscribeCpp,
+        tier: Tier::Medical,
+        capabilities: OFFLINE,
+        languages: &["en"],
+        description: "Google MedASR，只识别英文，面向医学口述，输出需人工核对，不能用于诊断；按 Google HAI-DEF 使用条款提供；128 MB",
+        recommended: false,
+        repo: "handy-computer/medasr-gguf",
+        package: None,
+        files: &[ModelFile { name: "medasr-Q8_0.gguf", size: 127_712_448, sha256: "5a391a2154416b96241b829ac2c7eed8b64d197f00372512c9bbf63f4849c978" }],
+        // docs/dictation.md §29.8 (2026-11-30, FLEURS English): WER 63.6% at 30 s and 79.0% at 60 s
+        // on Linux, 63.4% / 79.1% on the Windows build machine, so 30 s, the floor. One speaker at
+        // one level is recognised whole at 132 s; the corpus' quiet, mixed speakers are what fail.
+        max_piece: Duration::from_secs(30),
+        terms: Some(ModelTerms::HaiDef),
+        markup: Markup::MedAsr,
     },
     ModelEntry {
         id: VAD_MODEL_ID,
@@ -343,6 +392,8 @@ pub const CATALOGUE: &[ModelEntry] = &[
         package: None,
         files: &[ModelFile { name: "silero_vad.onnx", size: 1_807_522, sha256: "a35ebf52fd3ce5f1469b2a36158dba761bc47b973ea3382b3186ca15b1f5af28" }],
         max_piece: Duration::ZERO,
+        terms: None,
+        markup: Markup::None,
     },
 ];
 
@@ -407,14 +458,14 @@ mod tests {
 
     #[test]
     fn catalogue_invariants() {
-        assert_eq!(CATALOGUE.len(), 6);
+        assert_eq!(CATALOGUE.len(), 7);
         assert_eq!(default_entry().id, DEFAULT_MODEL_ID);
         assert_eq!(DEFAULT_MODEL_ID, "qwen3-asr-0.6b", "the core's default id names the catalogue default");
         assert_eq!(CATALOGUE.iter().filter(|e| e.recommended).count(), 1, "exactly one recommended entry");
         assert!(CATALOGUE[0].recommended, "recommended first");
         assert_eq!(
             CATALOGUE.iter().map(|e| e.id).collect::<Vec<_>>(),
-            ["qwen3-asr-0.6b", "qwen3-asr-1.7b", "sense-voice-small", "paraformer-zh", "zipformer-stream-zh-en", "silero-vad"]
+            ["qwen3-asr-0.6b", "qwen3-asr-1.7b", "sense-voice-small", "paraformer-zh", "zipformer-stream-zh-en", "medasr", "silero-vad"]
         );
         let mut ids: Vec<&str> = CATALOGUE.iter().map(|e| e.id).collect();
         ids.sort_unstable();
@@ -464,7 +515,13 @@ mod tests {
             assert_eq!(state.tier, e.tier.as_str());
             assert_eq!(state.is_streaming(), e.is_streaming());
             assert_eq!(state.is_vad(), e.is_vad());
-            assert_eq!(state.capabilities, e.capabilities.iter().map(|c| c.as_str()).collect::<Vec<_>>());
+            // A model whose text carries markup recognises whole takes only (docs/dictation.md §10.10).
+            let mut capabilities: Vec<&str> = e.capabilities.iter().map(|c| c.as_str()).collect();
+            if e.markup != Markup::None {
+                capabilities.push(voltip_core::CAPABILITY_WHOLE_TAKE_ONLY);
+            }
+            assert_eq!(state.capabilities, capabilities);
+            assert_eq!(state.terms, e.terms.map(|kind| ModelTermsView { kind, accepted: false }), "a scan never says agreed");
             assert!(!state.active);
             assert_eq!(state.state, ModelInstallState::Verifying);
             assert_eq!(state.languages.len(), e.languages.len());
@@ -512,9 +569,18 @@ mod tests {
         assert_eq!(serde_json::to_string(&Tier::Accurate).unwrap(), r#""accurate""#);
         assert_eq!(serde_json::from_str::<Tier>(r#""light""#).unwrap(), Tier::Light);
         assert_eq!(
-            [Tier::Balanced, Tier::Accurate, Tier::Light, Tier::Streaming, Tier::Auxiliary].map(Tier::as_str),
-            ["balanced", "accurate", "light", "streaming", "auxiliary"]
+            [Tier::Balanced, Tier::Accurate, Tier::Light, Tier::Medical, Tier::Streaming, Tier::Auxiliary].map(Tier::as_str),
+            ["balanced", "accurate", "light", "medical", "streaming", "auxiliary"]
         );
+        // docs/dictation.md §10.10: MedASR, English medical dictation, under Google's HAI-DEF terms;
+        // the only entry with terms or markup.
+        let med = entry("medasr").unwrap();
+        assert_eq!((med.engine, med.tier, med.languages, med.recommended), (Engine::TranscribeCpp, Tier::Medical, &["en"][..], false));
+        assert_eq!(med.repo, "handy-computer/medasr-gguf");
+        assert_eq!(med.files().iter().map(|f| (f.name, f.size)).collect::<Vec<_>>(), [("medasr-Q8_0.gguf", 127_712_448)]);
+        assert_eq!(med.files()[0].sha256, "5a391a2154416b96241b829ac2c7eed8b64d197f00372512c9bbf63f4849c978");
+        assert_eq!((med.terms, med.markup), (Some(ModelTerms::HaiDef), Markup::MedAsr));
+        assert_eq!(CATALOGUE.iter().filter(|e| e.terms.is_some() || e.markup != Markup::None).map(|e| e.id).collect::<Vec<_>>(), ["medasr"]);
         assert_eq!(serde_json::to_string(&Capability::Streaming).unwrap(), r#""streaming""#);
         assert_eq!(Capability::Offline.as_str(), "offline");
     }

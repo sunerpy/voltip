@@ -75,6 +75,9 @@ import {
   MOCK_NO_SPEECH,
   MOCK_SCENE_MODE_NOT_READY,
   MOCK_STREAMING_MODEL_ID,
+  MOCK_MEDICAL_MODEL_ID,
+  MOCK_TERMS_FIRST,
+  MOCK_TERMS_PAGES,
   mockSceneModeFallback,
   MockBackend as RealMockBackend,
   type MockBackendOptions,
@@ -1883,7 +1886,7 @@ describe("MockBackend local models (docs/dictation.md §10)", () => {
     vi.useRealTimers();
   });
 
-  it("seeds the five catalogue tiers as not installed and inactive; the phone has none", () => {
+  it("seeds the six catalogue tiers as not installed and inactive; the phone has none", () => {
     const backend = new MockBackend({ now: () => clock });
     expect(backend.peek().models.map((m) => m.id)).toEqual([
       "qwen3-asr-0.6b",
@@ -1891,6 +1894,7 @@ describe("MockBackend local models (docs/dictation.md §10)", () => {
       "sense-voice-small",
       "paraformer-zh",
       "zipformer-stream-zh-en",
+      "medasr",
     ]);
     expect(backend.peek().models.map((m) => m.state)).toEqual(
       MOCK_MODEL_CATALOGUE.map(() => ({ kind: "not_installed" })),
@@ -1903,6 +1907,7 @@ describe("MockBackend local models (docs/dictation.md §10)", () => {
       ["轻量", "sense_voice", "light", ["offline"]],
       ["轻量 · 中文", "paraformer", "light", ["offline"]],
       ["实时预览", "zipformer_streaming", "streaming", ["streaming"]],
+      ["医学口述", "transcribe_cpp", "medical", ["offline", "whole_take_only"]],
     ]);
     expect(backend.peek().models.map((m) => m.recommended)).toEqual([
       true,
@@ -1910,15 +1915,56 @@ describe("MockBackend local models (docs/dictation.md §10)", () => {
       false,
       false,
       false,
+      false,
     ]);
     expect(MOCK_MODEL_CATALOGUE.map((m) => m.size_bytes)).toEqual([
-      690_417_824, 1_692_554_208, 239_549_735, 227_405_559, 169_347_218,
+      690_417_824, 1_692_554_208, 239_549_735, 227_405_559, 169_347_218, 127_712_448,
+    ]);
+    // docs/dictation.md §10.10: only MedASR comes under terms, not agreed to yet.
+    expect(backend.peek().models.map((m) => m.terms)).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { kind: "hai_def", accepted: false },
     ]);
     expect(MOCK_STREAMING_MODEL_ID).toBe("zipformer-stream-zh-en");
     const phone = new MockBackend({ role: "phone", now: () => clock });
     expect(phone.peek().models).toEqual([]);
     backend.destroy();
     phone.destroy();
+  });
+
+  it("downloads a model under terms once they were agreed to, and opens only their pages (docs/dictation.md §10.10)", async () => {
+    const backend = new MockBackend({ now: () => clock });
+    const errors: string[] = [];
+    backend.on((event) => {
+      if (event.type === "error") errors.push(event.message);
+    });
+    await backend.invoke("model_download", { id: MOCK_MEDICAL_MODEL_ID });
+    await backend.invoke("model_import", { id: MOCK_MEDICAL_MODEL_ID });
+    expect(errors).toEqual([MOCK_TERMS_FIRST, MOCK_TERMS_FIRST]);
+    const medasr = () => backend.peek().models.find((m) => m.id === MOCK_MEDICAL_MODEL_ID);
+    expect(medasr()?.state.kind).toBe("not_installed");
+    await backend.invoke("model_terms_accept", { id: MOCK_MEDICAL_MODEL_ID });
+    expect(medasr()?.terms).toEqual({ kind: "hai_def", accepted: true });
+    await backend.invoke("model_download", { id: MOCK_MEDICAL_MODEL_ID });
+    expect(medasr()?.state.kind).toBe("downloading");
+    // Nothing to agree to: an unknown id, a model under no terms.
+    await backend.invoke("model_terms_accept", { id: "nope" });
+    await backend.invoke("model_terms_accept", { id: "sense-voice-small" });
+    expect(errors.slice(2)).toEqual([
+      "models: 目录中没有 nope",
+      "models: sense-voice-small 没有使用条款",
+    ]);
+    await backend.modelTermsOpen(MOCK_MEDICAL_MODEL_ID, "terms");
+    await backend.modelTermsOpen(MOCK_MEDICAL_MODEL_ID, "policy");
+    expect(backend.modelTermsOpened).toEqual([MOCK_TERMS_PAGES.terms, MOCK_TERMS_PAGES.policy]);
+    await expect(backend.modelTermsOpen("sense-voice-small", "terms")).rejects.toThrow(
+      "model_terms_open: sense-voice-small comes under no terms",
+    );
+    backend.destroy();
   });
 
   it("regression: model_download streams progress → verifying → installed and flips local_ready for the selected model", async () => {
@@ -1939,7 +1985,14 @@ describe("MockBackend local models (docs/dictation.md §10)", () => {
       asr_model: "轻量",
     });
     expect(engineReady(backend.peek().engines)).toBe(false);
-    expect(backend.peek().models.map((m) => m.active)).toEqual([false, false, true, false, false]);
+    expect(backend.peek().models.map((m) => m.active)).toEqual([
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+    ]);
     const events = collect(backend);
     await backend.invoke("model_download", { id: "sense-voice-small" });
     const total = 239_549_735;
@@ -2102,7 +2155,14 @@ describe("MockBackend local models (docs/dictation.md §10)", () => {
       asr_host: "",
       asr_model: "均衡",
     });
-    expect(backend.peek().models.map((m) => m.active)).toEqual([true, false, false, false, false]);
+    expect(backend.peek().models.map((m) => m.active)).toEqual([
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+    ]);
     // Picking the installed light model: active moves, readiness follows.
     await backend.invoke("settings_set_engines", {
       engines: {
@@ -2116,7 +2176,14 @@ describe("MockBackend local models (docs/dictation.md §10)", () => {
       local_ready: true,
       asr_model: "轻量",
     });
-    expect(backend.peek().models.map((m) => m.active)).toEqual([false, false, true, false, false]);
+    expect(backend.peek().models.map((m) => m.active)).toEqual([
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+    ]);
     // Picking the other (not installed) light model: readiness drops.
     await backend.invoke("settings_set_engines", {
       engines: { ...defaultEngineSettings(), asr_provider: "local", local_model: "paraformer-zh" },
@@ -2126,7 +2193,14 @@ describe("MockBackend local models (docs/dictation.md §10)", () => {
       local_ready: false,
       asr_model: "轻量 · 中文",
     });
-    expect(backend.peek().models.map((m) => m.active)).toEqual([false, false, false, true, false]);
+    expect(backend.peek().models.map((m) => m.active)).toEqual([
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+    ]);
     // Back to the built-in service: nothing is active, no host, local fields cleared.
     await backend.invoke("settings_set_engines", {
       engines: { ...defaultEngineSettings(), local_model: "sense-voice-small" },
@@ -3860,6 +3934,40 @@ describe("MockBackend scenes and context (docs/dictation.md section 18)", () => 
     expect(await noteOf(builtIn, "streaming_final")).toEqual([
       "whole_take",
       "场景要求「边说边识别」，但当前由候补模型代替内置服务，本次按整段输出处理",
+    ]);
+    // The review of the MedASR branch, 2026-11-30: on a local model that takes whole recordings
+    // only (§10.10) the note named a fallback model, while the core named the device; both name
+    // the model now (engine.rs
+    // `regression_a_streaming_scene_on_a_whole_take_only_model_says_the_model_is_why`). The Live
+    // preview model is there and previews.
+    expect(mockSceneModeFallback("live_inject", "whole_take_model")).toBe(
+      "场景要求「边说边输入」，但当前的本地模型只能整段识别，本次按整段输出处理",
+    );
+    const installed = (id: string) => ({
+      kind: "installed" as const,
+      path: `${MOCK_MODELS_ROOT}/${id}`,
+      installed_at: 1_758_600_000,
+    });
+    const medasr = new MockBackend({
+      now: () => clock,
+      history: [],
+      models: {
+        [MOCK_STREAMING_MODEL_ID]: installed(MOCK_STREAMING_MODEL_ID),
+        [MOCK_MEDICAL_MODEL_ID]: installed(MOCK_MEDICAL_MODEL_ID),
+      },
+      settings: {
+        engines: {
+          ...defaultEngineSettings(),
+          asr_provider: "local",
+          local_model: MOCK_MEDICAL_MODEL_ID,
+          local_preview: true,
+        },
+      },
+    });
+    expect(medasr.peek().engines).toMatchObject({ live_ready: true, live_source: "local" });
+    expect(await noteOf(medasr, "live_inject")).toEqual([
+      "whole_take",
+      "场景要求「边说边输入」，但当前的本地模型只能整段识别，本次按整段输出处理",
     ]);
   });
 

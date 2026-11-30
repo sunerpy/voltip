@@ -31,7 +31,7 @@ Voltip 的程序 `voltip-desktop`（Windows 上为 `voltip-desktop.exe`）接受
 | `--list-devices` | 输入设备，每行一个：标识、制表符、名称；默认设备排在最前 |
 | `--list-models` | 本地模型及各自是否已安装 |
 | `--list-compute` | 处理器线程数，以及这个版本可以使用的每块显卡 |
-| `--download-model <id>` | 下载模型，可接着上次中断的位置继续，并校验哈希值。进度输出到标准错误 |
+| `--download-model <id>` | 下载模型，可接着上次中断的位置继续，并校验哈希值。进度输出到标准错误。`medasr` 需要先在应用里同意它的使用条款才能下载（「语音模型 › 本机」，见[医学口述](/zh/recognition/local#医学口述)） |
 | `--transcribe-file <文件>` | 用本地模型识别音频或视频文件并输出文字 |
 
 `--transcribe-file` 还接受以下选项：
@@ -45,7 +45,7 @@ Voltip 的程序 `voltip-desktop`（Windows 上为 `voltip-desktop.exe`）接受
 | `--gpu <名称>` | 使用哪块显卡，名称见 `--list-compute` 的输出 |
 | `--threads <n>` | 使用的处理器线程数 |
 
-支持的格式与[导入音频或视频](/zh/dictation/history#导入音频或视频)相同：WAV、MP3、AAC、M4A、FLAC、Ogg（Vorbis、Opus）、MP4、MOV、MKV 和 WebM，视频文件识别其中的音轨。WAV 文件整段识别，最好是 16 kHz 单声道，其他采样率会自动转换。其他格式的文件，以及加了 `--srt` 的 WAV 文件，按停顿分成 3 到 15 秒的段依次识别，文字按顺序拼接；字幕中每段的时间与文件对应，较长的段分成几行。模型标识为 `qwen3-asr-0.6b`、`qwen3-asr-1.7b`、`sense-voice-small` 和 `paraformer-zh`。
+支持的格式与[导入音频或视频](/zh/dictation/history#导入音频或视频)相同：WAV、MP3、AAC、M4A、FLAC、Ogg（Vorbis、Opus）、MP4、MOV、MKV 和 WebM，视频文件识别其中的音轨。WAV 文件整段识别，最好是 16 kHz 单声道，其他采样率会自动转换。其他格式的文件，以及加了 `--srt` 的 WAV 文件，按停顿分成 3 到 15 秒的段依次识别，文字按顺序拼接；字幕中每段的时间与文件对应，较长的段分成几行。模型标识为 `qwen3-asr-0.6b`、`qwen3-asr-1.7b`、`sense-voice-small`、`paraformer-zh` 和 `medasr`（[医学口述](/zh/recognition/local#医学口述)，只识别英文）。
 
 ## 退出码
 
@@ -81,7 +81,7 @@ voltip-desktop --transcribe-file talk.mp4 --srt talk.srt
 | `--language <代码>` | 每个请求使用的识别语言（`zh`、`en` 等；`auto` 表示由模型判断） |
 | `--script simplified\|traditional\|as_is` | 中文字形 |
 | `--asr <服务商>`、`--llm <服务商>` | 改用其他识别或 AI 润色服务商，例如 `builtin`、`local` 或 `aliyun` |
-| `--local-model <id>`、`--device`、`--gpu`、`--threads` | 用本地模型识别，含义与 `--transcribe-file` 相同 |
+| `--local-model <id>`、`--device`、`--gpu`、`--threads` | 用本地模型识别，含义与 `--transcribe-file` 相同，但不能用 `medasr`：它的使用条款不允许把它提供给其他程序 |
 | `--max-minutes <1–120>` | 每个请求的音频最长时长（分钟）。默认为 120 |
 | `--concurrency <1–8>` | 同时处理的请求数。默认为 2 |
 | `--no-preload` | 启动时不加载本地模型，第一个请求会等待模型加载 |
@@ -92,7 +92,7 @@ voltip-desktop --transcribe-file talk.mp4 --srt talk.srt
 | --- | --- |
 | `--check` | 使用的服务、网络代理、默认处理方式、各项上限和提示 |
 | `--print-token` | 访问令牌，第一次运行时生成 |
-| `--list-models`、`--download-model <id>`、`--list-compute` | 与 `voltip-desktop` 相同 |
+| `--list-models`、`--download-model <id>`、`--list-compute` | 与 `voltip-desktop` 相同，但不包括 MedASR：它的使用条款不允许把它提供给其他程序 |
 
 | 退出码 | 含义 |
 | --- | --- |

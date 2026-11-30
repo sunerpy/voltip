@@ -77,9 +77,15 @@ fn units(c: char) -> u32 {
     if wide(c) { 21 } else { 10 }
 }
 
-/// `text` as subtitle lines no wider than [`LINE_WIDTH`]: each breaks after the last punctuation
-/// that fits in its second half, else at the last space, else where it is full.
+/// `text` as subtitle lines no wider than [`LINE_WIDTH`]: each line of the text starts one (a blank
+/// line is none, so no cue holds a line break), and each breaks after the last punctuation that
+/// fits in its second half, else at the last space, else where it is full.
 pub fn lines(text: &str) -> Vec<String> {
+    text.lines().flat_map(fit).collect()
+}
+
+/// One line of the text as subtitle lines ([`lines`]).
+fn fit(text: &str) -> Vec<String> {
     let chars: Vec<char> = text.trim().chars().collect();
     let mut lines = Vec::new();
     let mut start = 0;
@@ -220,6 +226,27 @@ mod tests {
             assert!(t.first().unwrap().starts_with("00:00:01,000 -->") && t.last().unwrap().ends_with("--> 00:00:07,000"), "{subtitles}");
         }
         assert_eq!((times(&raw).len(), times(&refined).len()), (2, 3));
+    }
+
+    /// docs/dictation.md §10.10: MedASR's text puts each section header on a line of its own and a
+    /// blank line where the speaker said "new paragraph" (`markup::tests`), and an imported file's
+    /// segment holds that text as it is. The cues held its line breaks, so the blank line ended a
+    /// cue in the middle and a player read what followed as a cue without number or time (the
+    /// review of PR #286, 2026-11-30). Each line of the text starts a cue of its own instead.
+    #[test]
+    fn regression_a_segment_with_line_breaks_keeps_every_cue_whole() {
+        let text = "EXAM TYPE: CT chest.\nINDICATION: Shortness of breath.\n\nIMPRESSION: No PE.";
+        let out = srt(&[seg(text, 0, 6_000)], SegmentText::Raw);
+        // As a player reads the file: blocks apart at blank lines, each a number, a time, the text.
+        let read = out.replace("\r\n", "\n");
+        let blocks: Vec<Vec<&str>> = read.split("\n\n").filter(|b| !b.is_empty()).map(|b| b.lines().collect()).collect();
+        for (i, block) in blocks.iter().enumerate() {
+            assert_eq!(block[0], (i + 1).to_string(), "every block starts with its number: {out:?}");
+            assert!(block.get(1).is_some_and(|t| t.contains(" --> ")), "then its time: {out:?}");
+            assert_eq!(block.len(), 3, "and one line of text: {out:?}");
+        }
+        assert_eq!(blocks.iter().map(|b| b[2]).collect::<Vec<_>>(), ["EXAM TYPE: CT chest.", "INDICATION: Shortness of breath.", "IMPRESSION: No PE."]);
+        assert_eq!(times(&out), ["00:00:00,000 --> 00:00:01,714", "00:00:01,714 --> 00:00:04,457", "00:00:04,457 --> 00:00:06,000"]);
     }
 
     /// An entry from before §31 has no polished segments: its polished subtitles are the

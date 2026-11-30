@@ -467,6 +467,12 @@
     "name": "model_import"
   },
   {
+    "args": {
+      "id": "medasr"
+    },
+    "name": "model_terms_accept"
+  },
+  {
     "args": null,
     "name": "models_location_reset"
   },

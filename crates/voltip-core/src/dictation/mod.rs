@@ -11,6 +11,7 @@ pub mod fakes;
 pub mod fallback;
 pub mod insert_check;
 pub mod long;
+pub mod markup;
 pub mod ports;
 pub mod redecode;
 pub mod remote;

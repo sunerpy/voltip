@@ -15,7 +15,8 @@ const ZH_JARGON: ReadonlyArray<readonly [RegExp, string]> = [
   [/边沿/, "按下 / 松开"],
   [/注入|投递/, "送出 / 粘贴到光标处"],
   [/(?<![A-Za-z])LLM/, "AI"],
-  [/(?<!Qwen3-)ASR/, "语音识别"],
+  // A model's own name may carry it (Qwen3-ASR; MedASR, user decision 2026-11-30).
+  [/(?<!Qwen3-)(?<!Med)ASR/, "语音识别"],
   [/握手/, "建立加密连接"],
   [/对端/, "对方设备"],
   [/票据/, "配对信息"],

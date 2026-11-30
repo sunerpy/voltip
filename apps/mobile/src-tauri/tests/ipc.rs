@@ -509,13 +509,14 @@ fn hotkeys_are_refused_but_engines_secrets_and_history_work() {
         // docs/dictation.md §20.9).
         assert_eq!(wait_state(webview, |_| true).update, voltip_core::ui::UpdateStatus::Idle);
         // No local models on a phone: the library verbs refuse and the state carries an empty list.
-        for cmd in ["model_download", "model_cancel", "model_remove", "model_import", "model_folder_open"] {
+        for cmd in ["model_download", "model_cancel", "model_remove", "model_import", "model_folder_open", "model_terms_accept"] {
             assert_eq!(invoke(webview, cmd, json!({ "id": "sense-voice-small" })), Err(Value::String(MODELS_UNAVAILABLE.into())), "{cmd}");
         }
         assert_eq!(
             invoke(webview, "model_link_open", json!({ "id": "sense-voice-small", "file": "tokens.txt", "source": 0 })),
             Err(Value::String(MODELS_UNAVAILABLE.into()))
         );
+        assert_eq!(invoke(webview, "model_terms_open", json!({ "id": "medasr", "link": "terms" })), Err(Value::String(MODELS_UNAVAILABLE.into())));
         // …and there is no library folder to move (docs/dictation.md §10.9).
         assert_eq!(invoke(webview, "models_location_choose", json!({ "title": "x" })), Err(Value::String(MODELS_UNAVAILABLE.into())));
         for cmd in ["models_location_reset", "models_location_cancel"] {
@@ -901,6 +902,7 @@ fn command_list_matches_the_handlers_the_typescript_contract_and_the_fixtures() 
             "guide_open",
             "model_folder_open",
             "model_link_open",
+            "model_terms_open",
             "models_location_choose",
             "feedback_diagnostics",
             "feedback_submit",

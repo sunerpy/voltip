@@ -74,6 +74,8 @@ fn catalogue() -> &'static [ModelEntry] {
         package: None,
         files,
         max_piece: Duration::from_secs(119),
+        terms: None,
+        markup: voltip_asr_local::catalogue::Markup::None,
     };
     let aux_files: &'static [ModelFile] =
         Box::leak(vec![ModelFile { name: "silero_vad.onnx", size: AUX_SIZE as u64, sha256: Box::leak(sha(&aux_bytes()).into_boxed_str()) }].into_boxed_slice());
@@ -90,6 +92,8 @@ fn catalogue() -> &'static [ModelEntry] {
         package: None,
         files: aux_files,
         max_piece: Duration::ZERO,
+        terms: None,
+        markup: voltip_asr_local::catalogue::Markup::None,
     };
     Box::leak(vec![entry, aux].into_boxed_slice())
 }

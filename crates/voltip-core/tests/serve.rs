@@ -256,6 +256,82 @@ async fn a_service_switched_on_starts_with_the_app() {
     }
 }
 
+/// Regression (the compliance review of the MedASR branch, 2026-11-30): the service must never
+/// answer with MedASR (docs/dictation.md §10.10). `set_engines` handed the service the new
+/// engines with its `Settings` event, before the clients were built again, so a request in between
+/// passed the check against the new model and was recognised by MedASR's client. Here the core is
+/// held while it builds the new clients, and a request arrives in that moment.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn regression_a_switch_away_from_medasr_never_lets_it_answer_the_service() {
+    use voltip_core::dictation::fakes::{FAKE_MEDICAL_MODEL_ID, FakeModels};
+    use voltip_core::providers::ProviderId;
+    use voltip_core::serve::ServeError;
+    use voltip_core::{DEFAULT_LOCAL_MODEL_ID, EngineSettings, ModelManager, ResolvedEngines};
+
+    const MEDASR_SAID: &str = "MedASR said this.";
+    const QWEN_SAID: &str = "Qwen said this.";
+    let dir = tempfile::tempdir().unwrap();
+    let engines =
+        EngineSettings { asr_provider: ProviderId::Local, local_model: Some(FAKE_MEDICAL_MODEL_ID.into()), refine_enabled: false, ..EngineSettings::default() };
+    SettingsStore::new(dir.path()).save(&Settings { relay_enabled: false, engines: engines.clone(), ..Settings::default() }).unwrap();
+    // Building the clients for the other model waits until the request was made.
+    let (entered_tx, entered_rx) = std::sync::mpsc::channel::<()>();
+    let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
+    let gate = Arc::new(Mutex::new(Some((entered_tx, release_rx))));
+    let factory = {
+        let gate = gate.clone();
+        Arc::new(move |resolved: &ResolvedEngines| {
+            let model = resolved.local_model.as_ref().map(|m| m.id.clone()).unwrap_or_default();
+            if model == DEFAULT_LOCAL_MODEL_ID
+                && let Some((entered, release)) = gate.lock().take()
+            {
+                entered.send(()).unwrap();
+                // Bounded: a failed assertion behind it cannot hang the job.
+                let _ = release.recv_timeout(Duration::from_secs(30));
+            }
+            let said = if model == FAKE_MEDICAL_MODEL_ID { MEDASR_SAID } else { QWEN_SAID };
+            (Arc::new(FakeTranscriber::ok(said)) as Arc<dyn Transcriber>, None)
+        })
+    };
+    let models = FakeModels::new(1).with_medasr().with_installed(FAKE_MEDICAL_MODEL_ID).with_installed(DEFAULT_LOCAL_MODEL_ID);
+    let host = Arc::new(FakeHost::default());
+    let mut cfg = CoreConfig::new(dir.path().to_path_buf());
+    cfg.default_device_name = "Serve Test".into();
+    cfg.serve_host = Some(host.clone() as Arc<dyn ServeHost>);
+    let injector = Arc::new(FakeInjector::paste());
+    let ports = DictationPorts {
+        audio: Arc::new(FakeAudio::speech()),
+        injector: injector.clone(),
+        factory,
+        models: Some(Arc::new(models) as Arc<dyn ModelManager>),
+        streaming: None,
+        probe: None,
+        service_probe: None,
+        segmenter: None,
+    };
+    let (handle, events) = AppCore::start_with(cfg, Arc::new(MemorySecretStore::new()), ports).unwrap();
+    let mut node = Node { handle, events, injector };
+    serve_settled(&mut node).await;
+    node.handle.send(CoreCommand::SetServe(on(48131))).await.unwrap();
+    assert_eq!(serve_settled(&mut node).await.phase, ServePhase::Running);
+    let service = host.log.lock().services[0].clone();
+    let audio = tone(dir.path(), 2.0);
+    assert!(service.ready().is_err(), "MedASR is not served");
+
+    node.handle.send(CoreCommand::SetEngines(EngineSettings { local_model: Some(DEFAULT_LOCAL_MODEL_ID.into()), ..engines })).await.unwrap();
+    tokio::task::spawn_blocking(move || entered_rx.recv_timeout(Duration::from_secs(10))).await.unwrap().expect("the core builds the new clients");
+    let during = service.transcribe(audio.clone(), ServeRequest::default(), CancelToken::new()).await;
+    release_tx.send(()).unwrap();
+    match &during {
+        Ok(out) => assert_ne!(out.raw_text, MEDASR_SAID, "MedASR answered the service while the model changed"),
+        Err(e) => assert!(matches!(e, ServeError::NotReady(_)), "{e:?}"),
+    }
+    // Once the new clients are in, the new model answers.
+    wait(&mut node, |e| if let CoreEvent::Engines(s) = e { (s.local_model.as_deref() == Some(DEFAULT_LOCAL_MODEL_ID)).then_some(()) } else { None }).await;
+    let after = service.transcribe(audio, ServeRequest::default(), CancelToken::new()).await.unwrap();
+    assert_eq!(after.raw_text, QWEN_SAID);
+}
+
 #[tokio::test]
 async fn a_shell_without_a_host_refuses_the_service() {
     let dir = tempfile::tempdir().unwrap();

@@ -189,14 +189,15 @@ home:
         assure: The audio stays on this computer
         specs:
           - { term: Cost, text: Free }
-          - { term: Needs, text: "One model download, from 227 MB" }
-          - { term: GPU, text: "Qwen3-ASR uses Vulkan on Windows and Linux and Metal on macOS, and the processor without a graphics card" }
+          - { term: Needs, text: "One model download, 128 MB to 1.7 GB" }
+          - { term: GPU, text: "Qwen3-ASR and MedASR use Vulkan on Windows and Linux and Metal on macOS, and the processor without a graphics card" }
         chipsLabel: Models
         chips:
           - name: Qwen3-ASR 0.6B
           - name: Qwen3-ASR 1.7B
           - name: SenseVoice Small
           - name: Paraformer
+          - name: MedASR
       - icon: cloud
         label: Built-in service
         badge: Default

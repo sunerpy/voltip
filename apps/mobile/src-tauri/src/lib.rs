@@ -37,7 +37,7 @@ pub const KEYSTORE_SERVICE: &str = "dev.voltip.mobile";
 /// desktop-only commands (the local speech service's, the MCP service's, the recording cache's and
 /// the automatic backups', docs/dictation.md §23.6, §25, §26, §4.6.1) that `tests/ipc.rs` lists as
 /// `DESKTOP_ONLY`.
-pub const COMMANDS: [&str; 123] = [
+pub const COMMANDS: [&str; 125] = [
     "core_state",
     "pairing_start",
     "pairing_join_code",
@@ -114,6 +114,8 @@ pub const COMMANDS: [&str; 123] = [
     "model_import",
     "model_folder_open",
     "model_link_open",
+    "model_terms_accept",
+    "model_terms_open",
     "models_location_choose",
     "models_location_reset",
     "models_location_cancel",
@@ -749,6 +751,16 @@ fn model_link_open(_id: String, _file: String, _source: usize) -> Result<(), Str
     Err(MODELS_UNAVAILABLE.to_owned())
 }
 
+#[tauri::command]
+fn model_terms_accept(_id: String) -> Result<(), String> {
+    Err(MODELS_UNAVAILABLE.to_owned())
+}
+
+#[tauri::command]
+fn model_terms_open(_id: String, _link: String) -> Result<(), String> {
+    Err(MODELS_UNAVAILABLE.to_owned())
+}
+
 // The model library's folder (docs/dictation.md §10.9): the phone has no library to move.
 #[tauri::command]
 fn models_location_choose(_title: String) -> Result<bool, String> {
@@ -1285,6 +1297,8 @@ pub fn build_app<R: Runtime>(
             model_import,
             model_folder_open,
             model_link_open,
+            model_terms_accept,
+            model_terms_open,
             models_location_choose,
             models_location_reset,
             models_location_cancel,
