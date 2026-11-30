@@ -52,13 +52,15 @@ Google 的模型有时会因请求过多暂时不可用（HTTP 503），这时�
 
 ## xAI Grok {#xai}
 
-只用于 AI 润色，提供 xAI 的 Grok 模型。
+用于语音识别和 AI 润色，提供 xAI 的 Grok 模型；两项服务共用一把密钥。
 
 1. 在 [xAI 控制台](https://console.x.ai/)注册账号，并在 [Billing](https://console.x.ai/team/default/billing) 页面购买额度：没有额度时密钥会被拒绝。
 2. 在 [API Keys](https://console.x.ai/team/default/api-keys) 页面创建密钥。
-3. 在「AI 模型」页 xAI Grok 的设置中填写密钥。
+3. 在「语音模型」页或「AI 模型」页 xAI Grok 的设置中填写密钥。
 
-模型列表里推荐的第一个是 `grok-4.3`：Voltip 会让它不做推理，回答更快。`grok-4.20-0309-non-reasoning` 也不推理；`grok-4.7` 是最新的模型，总会做少量推理，润色会慢一些。保存密钥后，列表还会列出这把密钥能用的文本模型。
+语音识别使用 `grok-voice-transcribe-2.0`：松开快捷键后识别整段录音，说话时不显示文字。它能识别 38 种以上的语言，包括中文。词典的词条作为关键词发给它，每段录音最多 100 个，每个不超过 50 个字符。设置了听写语言时，它会把说出的数字和金额写成数字。
+
+AI 润色的模型列表里推荐的第一个是 `grok-4.3`：Voltip 会让它不做推理，回答更快。`grok-4.20-0309-non-reasoning` 也不推理；`grok-4.7` 是最新的模型，总会做少量推理，润色会慢一些。保存密钥后，列表还会列出这把密钥能用的文本模型。
 
 - 官方文档：[快速开始](https://docs.x.ai/developers/quickstart)、[模型与价格](https://docs.x.ai/developers/models)。
 
