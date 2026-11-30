@@ -408,6 +408,7 @@ describe("Onboarding wizard", () => {
     ).toEqual([
       "OpenAI",
       "Groq",
+      "xAI Grok",
       "硅基流动",
       "阿里云百炼",
       "火山引擎豆包语音",
@@ -682,6 +683,7 @@ describe("Onboarding wizard", () => {
     expect(vendorsFor(bare)).toEqual([
       "openai",
       "groq",
+      "xai",
       "siliconflow",
       "aliyun",
       "volcengine_speech",

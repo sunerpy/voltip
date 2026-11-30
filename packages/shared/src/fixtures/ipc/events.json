@@ -1867,6 +1867,18 @@
         "on_device": false,
         "console": true,
         "setup": true,
+        "asr": {
+          "model": "grok-voice-transcribe-2.0",
+          "presets": ["grok-voice-transcribe-2.0"],
+          "base_url": "https://api.x.ai/v1",
+          "default_base_url": "https://api.x.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        },
         "llm": {
           "model": "grok-4.3",
           "presets": ["grok-4.3", "grok-4.20-0309-non-reasoning", "grok-4.7"],
@@ -2603,6 +2615,18 @@
         "on_device": false,
         "console": true,
         "setup": true,
+        "asr": {
+          "model": "grok-voice-transcribe-2.0",
+          "presets": ["grok-voice-transcribe-2.0"],
+          "base_url": "https://api.x.ai/v1",
+          "default_base_url": "https://api.x.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        },
         "llm": {
           "model": "grok-4.3",
           "presets": ["grok-4.3", "grok-4.20-0309-non-reasoning", "grok-4.7"],
@@ -3337,6 +3361,18 @@
         "on_device": false,
         "console": true,
         "setup": true,
+        "asr": {
+          "model": "grok-voice-transcribe-2.0",
+          "presets": ["grok-voice-transcribe-2.0"],
+          "base_url": "https://api.x.ai/v1",
+          "default_base_url": "https://api.x.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        },
         "llm": {
           "model": "grok-4.3",
           "presets": ["grok-4.3", "grok-4.20-0309-non-reasoning", "grok-4.7"],
@@ -4072,6 +4108,18 @@
         "on_device": false,
         "console": true,
         "setup": true,
+        "asr": {
+          "model": "grok-voice-transcribe-2.0",
+          "presets": ["grok-voice-transcribe-2.0"],
+          "base_url": "https://api.x.ai/v1",
+          "default_base_url": "https://api.x.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        },
         "llm": {
           "model": "grok-4.3",
           "presets": ["grok-4.3", "grok-4.20-0309-non-reasoning", "grok-4.7"],
@@ -4830,6 +4878,18 @@
         "on_device": false,
         "console": true,
         "setup": true,
+        "asr": {
+          "model": "grok-voice-transcribe-2.0",
+          "presets": ["grok-voice-transcribe-2.0"],
+          "base_url": "https://api.x.ai/v1",
+          "default_base_url": "https://api.x.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        },
         "llm": {
           "model": "grok-4.3",
           "presets": ["grok-4.3", "grok-4.20-0309-non-reasoning", "grok-4.7"],
@@ -5565,6 +5625,18 @@
         "on_device": false,
         "console": true,
         "setup": true,
+        "asr": {
+          "model": "grok-voice-transcribe-2.0",
+          "presets": ["grok-voice-transcribe-2.0"],
+          "base_url": "https://api.x.ai/v1",
+          "default_base_url": "https://api.x.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        },
         "llm": {
           "model": "grok-4.3",
           "presets": ["grok-4.3", "grok-4.20-0309-non-reasoning", "grok-4.7"],

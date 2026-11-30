@@ -1695,7 +1695,7 @@ export const en: Messages = {
       groq: "Whisper and open models hosted by Groq; fast.",
       google:
         "Gemini models from Google AI Studio, for polish only; on the free tier Google may use what you send to improve its products.",
-      xai: "xAI's Grok models, for polish only; buy credits in the console first.",
+      xai: "xAI's Grok models and its speech recognition model; buy credits in the console first.",
       siliconflow: "SenseVoice and open models hosted by SiliconFlow.",
       aliyun:
         "Model Studio's speech recognition and Qwen models; its realtime models transcribe while you speak.",

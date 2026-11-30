@@ -109,6 +109,7 @@ const SPECS: Readonly<Record<ProviderId, Omit<ProviderSpec, "id">>> = {
     console: true,
   },
   xai: {
+    asr: { baseUrl: "https://api.x.ai/v1", models: ["grok-voice-transcribe-2.0"] },
     llm: {
       baseUrl: "https://api.x.ai/v1",
       models: ["grok-4.3", "grok-4.20-0309-non-reasoning", "grok-4.7"],
@@ -355,6 +356,7 @@ const VENDOR_STREAMS: Partial<Record<ProviderId, (model: string) => boolean>> = 
   stepfun: (model) => model.trim().toLowerCase().endsWith("-stream"),
   glm: () => false,
   mimo: () => false,
+  xai: () => false,
 };
 
 /** `AsrProtocol::resolve(provider, url, model).streams()` (docs/dictation.md §3.4, §3.15): a
@@ -382,6 +384,7 @@ const VENDOR_GLOSSARY: Partial<Record<ProviderId, (model: string) => GlossaryRou
   stepfun: (model) => (model.trim().toLowerCase().endsWith("-stream") ? "prompt" : "hotwords"),
   glm: () => "hotwords",
   mimo: () => "not_supported",
+  xai: () => "hotwords",
 };
 
 /** `GlossaryRoute::for_service(provider, url, model)` (docs/dictation.md §30.6): a vendor's own

@@ -1723,7 +1723,7 @@ export const zhCN = {
       groq: "Groq 托管的 Whisper 与开源大模型，响应快。",
       google:
         "Google AI Studio 的 Gemini 模型，只用于润色；免费额度内的内容可能被 Google 用于改进产品。",
-      xai: "xAI 的 Grok 模型，只用于润色；需要先在控制台购买额度。",
+      xai: "xAI 的 Grok 模型与语音识别模型；需要先在控制台购买额度。",
       siliconflow: "硅基流动托管的 SenseVoice 与开源大模型。",
       aliyun: "阿里云百炼的语音识别与千问大模型；实时识别模型在说话时就完成识别。",
       volcengine_speech:

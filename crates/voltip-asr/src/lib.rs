@@ -36,6 +36,7 @@ mod stepfun;
 mod tencent;
 pub mod vendor;
 mod volcengine;
+mod xai;
 mod zhipu;
 
 pub use client::{AsrClient, Transcript};
