@@ -798,6 +798,28 @@ class GradleDownloads(unittest.TestCase):
         self.assertIn('cp "$here/gradle/maven-central-mirror.init.gradle.kts" "$home/init.d/"', script)
         self.assertIn("https://maven-central.storage-download.googleapis.com/maven2", script.split('if [[ "${1:-}" == "--probe" ]]; then', 1)[1])
 
+    def test_regression_the_settings_classpath_never_goes_through_the_plugin_portal_to_maven_central(self) -> None:
+        # ci.yml run 46606375791 (main, 2026-12-01, the merge of #272): "Could not resolve
+        # com.google.code.gson:gson:2.8.9. Required by: settings file 'settings.gradle' > project
+        # :gradle-plugin:settings-plugin … Could not get resource 'https://plugins.gradle.org/m2/…'
+        # > Could not HEAD 'https://repo.maven.apache.org/maven2/…'. Received status code 429".
+        # Expo's android/settings.gradle has a pluginManagement block without repositories, so the
+        # jars its settings plugins need are resolved from Gradle's default, the plugin portal,
+        # which redirects Maven Central's artifacts to repo.maven.apache.org: no repository named
+        # Maven Central for the init script to point at the mirror. Every build's plugin
+        # repositories now start with the mirror, then Google's Maven, then the portal (for the
+        # markers that live only there, the foojay one).
+        body = (ROOT / ".github/scripts/gradle/maven-central-mirror.init.gradle.kts").read_text(encoding="utf-8")
+        settings = body.split("beforeSettings {", 1)[1].split("gradle.lifecycle.beforeProject {", 1)[0]
+        for line in ("pluginManagement.repositories.maven {", "pluginManagement.repositories.google()", "pluginManagement.repositories.gradlePluginPortal()"):
+            self.assertIn(line, settings)
+        mirror = settings.index("pluginManagement.repositories.maven {")
+        self.assertIn("setUrl(mirror)", settings[mirror:].split("}", 1)[0])
+        google = settings.index("pluginManagement.repositories.google()")
+        portal = settings.index("pluginManagement.repositories.gradlePluginPortal()")
+        self.assertLess(mirror, google)
+        self.assertLess(google, portal)
+
     def test_a_failed_android_build_asks_each_repository_once_for_the_plugin_marker(self) -> None:
         # Gradle's report names no host and no status (its plugin lookup reads a lenient view), so
         # a failed build asks the three repositories itself, and the log says which one refused.
