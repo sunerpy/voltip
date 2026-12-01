@@ -9,9 +9,12 @@ import {
   MOCK_AUDIO_DEVICES,
   MOCK_COPY_MS,
   MOCK_DICTATION_DWELL_MS,
+  MOCK_DICTATION_FAILED_DWELL_MS,
   MOCK_EDIT_TEXT,
   MOCK_FINALIZE_MS,
   MOCK_DICTATION_TEXT,
+  MOCK_HOME_ANSWER,
+  MOCK_HOME_MS,
   MOCK_MIC_READY_MS,
   MOCK_METER_INTERVAL_MS,
   MOCK_REFINE_MS,
@@ -745,6 +748,64 @@ describe("Home page", () => {
     }
   });
 
+  it("regression: a home take reads as one on the home page and its phase line is the answer card's second row, with the pill off too; nothing joins the recent results (section 36)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const { backend } = renderApp({
+        mock: {
+          ...liveClock(),
+          settings: { home: { url: "http://192.168.1.20:8123" }, overlay: "off" },
+          home: { tokenSaved: true },
+        },
+      });
+      await screen.findByText("可以开始听写");
+      const before = backend.peek().history_recent.length;
+      const homeEdge = async (pressed: boolean) => {
+        await act(async () => {
+          await backend.invoke("hotkey_edge", { pressed, source: "hotkey", purpose: "home" });
+        });
+      };
+      await homeEdge(true);
+      expect(screen.getByTestId("home-phase")).toHaveTextContent(/正在听家居指令… 00:0\d/);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MOCK_MIC_READY_MS + 1000);
+      });
+      await homeEdge(false);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MOCK_ASR_MS);
+      });
+      expect(screen.getByTestId("home-phase")).toHaveTextContent("正在交给 Home Assistant…");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MOCK_HOME_MS);
+      });
+      const phase = screen.getByTestId("home-phase");
+      expect(phase).toHaveTextContent("已打开客厅的灯 · 成功：客厅、吸顶灯");
+      expect(phase).not.toHaveClass("text-danger");
+      expect(backend.peek().history_recent).toHaveLength(before);
+      // An answer Home Assistant did not carry out reads in the danger colour.
+      backend.setHome({
+        answer: { ...MOCK_HOME_ANSWER, success: [], failed: MOCK_HOME_ANSWER.success },
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MOCK_DICTATION_FAILED_DWELL_MS);
+      });
+      await homeEdge(true);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MOCK_MIC_READY_MS + 1000);
+      });
+      await homeEdge(false);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MOCK_ASR_MS + MOCK_HOME_MS);
+      });
+      expect(screen.getByTestId("home-phase")).toHaveTextContent(
+        "已打开客厅的灯 · 未成功：客厅、吸顶灯",
+      );
+      expect(screen.getByTestId("home-phase")).toHaveClass("text-danger");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("取消 during listening discards the recording; a failed run shows the reason", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
@@ -771,6 +832,41 @@ describe("Home page", () => {
     }
   });
 
+  it("regression: in 边说边识别 and 边说边输入 the engine card's note says the rest is recognised whole after the release, not that the text is unaffected (docs/dictation.md §12)", async () => {
+    // The review of 边说边输入 on realtime models, 2026-11-23: a streaming take's live session
+    // writes its text, so when it stops the text is not unaffected: the rest is recognised whole
+    // once the key is released (`LiveText.streaming`).
+    for (const output_mode of ["streaming_final", "live_inject"] as const) {
+      const backend = new MockBackend({
+        now: () => Date.now(),
+        settings: { engines: { ...defaultEngineSettings(), output_mode } },
+        models: {
+          [MOCK_STREAMING_MODEL_ID]: {
+            kind: "installed",
+            path: `~/.local/share/voltip/models/${MOCK_STREAMING_MODEL_ID}`,
+            installed_at: 1_758_600_000,
+          },
+        },
+      });
+      const { unmount } = renderApp({ backend });
+      const engine = await screen.findByTestId("home-engine");
+      await act(async () => {
+        await backend.invoke("dictation_start");
+      });
+      act(() => {
+        backend.simulateLiveDegraded("live tap overrun");
+      });
+      expect(await within(engine).findByTestId("home-live-degraded")).toHaveTextContent(
+        "实时识别已中断 · 松开后改用整段识别补齐",
+      );
+      await act(async () => {
+        await backend.invoke("dictation_cancel");
+      });
+      unmount();
+      backend.destroy();
+    }
+  });
+
   it("regression: the engine card shows the 实时预览 chip while the pill would show live words (preview_source) and a one-line note when the live preview degraded; the local model name follows the core", async () => {
     const backend = new MockBackend({
       now: () => Date.now(),
@@ -790,7 +886,9 @@ describe("Home page", () => {
     renderApp({ backend });
     const engine = await screen.findByTestId("home-engine");
     expect(backend.peek().engines.preview_source).toBe("local");
-    expect(within(engine).getByTestId("home-live-preview")).toHaveTextContent("实时预览");
+    // The card paints with the empty state until `core_state` answers: wait for the chip that
+    // state brings (a full parallel run on 2026-11-24 read the card before it had arrived).
+    expect(await within(engine).findByTestId("home-live-preview")).toHaveTextContent("实时预览");
     expect(screen.queryByTestId("home-live-degraded")).toBeNull();
     // The note appears only while the take is listening with a degraded preview, and names no
     // error: the final text is unaffected.

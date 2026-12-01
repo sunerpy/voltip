@@ -11,6 +11,7 @@ pub mod fakes;
 pub mod fallback;
 pub mod insert_check;
 pub mod long;
+pub mod markup;
 pub mod ports;
 pub mod redecode;
 pub mod remote;
@@ -28,18 +29,19 @@ pub use fallback::{
     QuotaKey, QuotaLedger, REFINE_DEADLINE, Served, first_available, open_order,
 };
 pub use ports::{
-    AsrNote, AudioSource, CONFIRM_WITHIN, Capture, CaptureOptions, ClipboardCode, DEFAULT_DONE_DWELL_MS, DONE_DWELL_MS_CHOICES, DWELL, DWELL_WITH_TEXT,
-    DictationError, FOCUS_READ_DEADLINE, FocusReader, FocusWatch, ForegroundApp, ForegroundProbe, GateCancel, InjectNote, Injection, Injector, InsertCheck,
-    InsertGate, InsertSession, Inserted, LIVE_CHUNK_SAMPLES, LIVE_SAMPLE_RATE_HZ, LevelFrame, LivePcm, LocalFailure, MAX_DONE_DWELL_MS,
-    MAX_EDIT_SELECTION_CHARS, MAX_RECORDING, MAX_RECORDING_STREAMING, MIN_DONE_DWELL_MS, MIN_RECORDING, Outage, PARTIAL_THROTTLE, PCM_SAMPLE_RATE_HZ,
-    PROBE_DEADLINE, PcmStream, Receipt, Recording, RefineContext, RefineHints, Refined, Refiner, Segment, SegmentBounds, Segmenter, SegmenterFactory,
-    SelectionTiming, ServiceProbe, Settled, StreamEvent, StreamFinal, StreamingSession, StreamingTranscriber, SwitchReason, Transcriber, Transcript,
-    UnconfirmedWhy, Via, done_dwell, max_recording,
+    AsrNote, AudioSource, CONFIRM_WITHIN, CONTEXT_CHARS, Capture, CaptureOptions, ClipboardCode, DEFAULT_DONE_DWELL_MS, DONE_DWELL_MS_CHOICES, DWELL,
+    DWELL_WITH_TEXT, DictationError, FOCUS_READ_DEADLINE, FocusContext, FocusFollow, FocusReader, FocusWatch, ForegroundApp, ForegroundProbe, GateCancel,
+    InjectNote, Injection, Injector, InsertCheck, InsertGate, InsertSession, Inserted, LIVE_CHUNK_SAMPLES, LIVE_SAMPLE_RATE_HZ, LevelFrame, LivePcm,
+    LocalFailure, MAX_DONE_DWELL_MS, MAX_EDIT_SELECTION_CHARS, MAX_RECORDING, MAX_RECORDING_STREAMING, MIN_DONE_DWELL_MS, MIN_RECORDING, Outage,
+    PARTIAL_THROTTLE, PCM_SAMPLE_RATE_HZ, PROBE_DEADLINE, PcmStream, Receipt, Recording, RefineContext, RefineHints, Refined, Refiner, Segment, SegmentBounds,
+    Segmenter, SegmenterFactory, SelectionTiming, ServiceProbe, Settled, StreamEvent, StreamFinal, StreamingSession, StreamingTranscriber, SwitchReason,
+    Transcriber, Transcript, UnconfirmedWhy, Via, done_dwell, max_recording,
 };
 
-/// What a take is for (docs/dictation.md §19): dictating text, or rewriting the text selected in
-/// the foreground application by a spoken instruction. The hotkey edge says which one it starts
-/// (`HotkeyEdge.purpose`), the status and the history say which one ran.
+/// What a take is for (docs/dictation.md §19, §36): dictating text, rewriting the text selected in
+/// the foreground application by a spoken instruction, or a spoken command for the user's Home
+/// Assistant. The hotkey edge says which one it starts (`HotkeyEdge.purpose`), the status and the
+/// history say which one ran.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TakeKind {
@@ -48,14 +50,23 @@ pub enum TakeKind {
     Dictation,
     /// Voice edit of the selection.
     Edit,
+    /// A spoken command for the user's Home Assistant (docs/dictation.md §36): recognised and
+    /// corrected by the dictionary, never polished, never typed; Home Assistant's answer is the
+    /// result.
+    Home,
 }
 
 impl TakeKind {
-    /// Wire name (`dictation` | `edit`).
+    /// Every kind, in declaration order: the runtime keeps an activation machine for each and
+    /// loops over them.
+    pub const ALL: [Self; 3] = [Self::Dictation, Self::Edit, Self::Home];
+
+    /// Wire name (`dictation` | `edit` | `home`).
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Dictation => "dictation",
             Self::Edit => "edit",
+            Self::Home => "home",
         }
     }
 }
@@ -72,7 +83,8 @@ pub struct LiveText {
     #[serde(default)]
     pub current: String,
     /// Why the preview stopped (model failed to load, tap overrun, decoder error); `None` while it
-    /// is following the audio. The final text is unaffected either way.
+    /// is following the audio. A whole take's text is unaffected; with `streaming`, the rest of a
+    /// streaming take is recognised whole after the release.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub degraded: Option<String>,
     /// `live_inject` (docs/dictation.md §12): how many committed sentences have been pasted so
@@ -86,6 +98,16 @@ pub struct LiveText {
     /// fallback model's that stands in for it (§3.5). `None` for the local model.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provider: Option<crate::providers::ProviderId>,
+    /// These are the take's text (docs/dictation.md §12, §11.10): a streaming take whose text
+    /// session's words show — or whose hidden text session failed — so `degraded` means the rest
+    /// is recognised whole after the release. `false` for a whole take and for the local model's
+    /// preview next to a hidden text session, whose failure only stops the preview.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub streaming: bool,
+    /// `live_inject`: another window came to the front (§14.3); the sentences from then on are
+    /// copied when the take ends instead of typed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub switched: bool,
 }
 
 impl LiveText {
@@ -106,14 +128,22 @@ fn join_text(out: &mut String, piece: &str) {
     if piece.is_empty() {
         return;
     }
-    if let (Some(last), Some(first)) = (out.chars().next_back(), piece.chars().next())
-        && !last.is_whitespace()
-        && !is_cjk(last)
-        && !is_cjk(first)
-    {
+    if needs_space(out, piece) {
         out.push(' ');
     }
     out.push_str(piece);
+}
+
+/// A space goes between `before` and `after`: both boundary characters are non-CJK, and `before`
+/// does not end in whitespace already. A closing quote, an ellipsis or a dash at the end of
+/// `before` takes the script of the character in front of it (`他说“你好”` ends in CJK).
+fn needs_space(before: &str, after: &str) -> bool {
+    if before.chars().next_back().is_none_or(char::is_whitespace) {
+        return false;
+    }
+    let mut end = before.chars().rev().skip_while(|c| matches!(*c as u32, 0x2014 | 0x2018..=0x201F | 0x2026));
+    let last = end.next().or_else(|| before.chars().next_back());
+    matches!((last, after.chars().next()), (Some(last), Some(first)) if !is_cjk(last) && !is_cjk(first))
 }
 
 /// CJK scripts and their punctuation (U+2E80 and up, excluding the Latin ranges), which join
@@ -122,16 +152,24 @@ fn is_cjk(c: char) -> bool {
     matches!(c as u32, 0x2E80..=0x9FFF | 0xAC00..=0xD7AF | 0xF900..=0xFAFF | 0xFE30..=0xFE4F | 0xFF00..=0xFFEF | 0x20000..=0x3134F)
 }
 
-/// The separator `live_inject` appends after one sentence so the next one does not run into it
-/// (docs/dictation.md §12): nothing after a CJK character or CJK punctuation (`你好。`), one space
-/// otherwise (`Hello world.`). The next sentence's first character is not known at inject time,
-/// hence a rule on the end of this one only.
+/// The separator that joins one whole sentence to the text before it in a long take and in a
+/// history entry's processed parts (docs/dictation.md §22.3, §22.4): nothing after a CJK character or
+/// CJK punctuation (`你好。`), one space otherwise (`Hello world.`).
 pub fn inject_separator(text: &str) -> &'static str {
     match text.trim_end().chars().next_back() {
         None => "",
         Some(last) if is_cjk(last) => "",
         Some(_) => " ",
     }
+}
+
+/// The separator `live_inject` types in front of `next`, after the take's text so far `typed`
+/// (docs/dictation.md §12): the take's join rule ([`join_text`]), so what is typed is the take's
+/// text — nothing before the first sentence or next to CJK (`你好。今天`), one space between Latin
+/// sentences (`Hello world. How are you.`), and no space left at the end. It went after each
+/// sentence until 2026-11-23, deciding on that sentence's end alone.
+pub fn inject_prefix(typed: &str, next: &str) -> &'static str {
+    if needs_space(typed.trim_end(), next.trim_start()) { " " } else { "" }
 }
 
 /// Which step of the pipeline is running.
@@ -147,6 +185,9 @@ pub enum ProcessingStage {
     Refining,
     /// Handing the text to the foreground application.
     Inserting,
+    /// A home take (docs/dictation.md §36): the command is with Home Assistant, waiting for its
+    /// answer.
+    Commanding,
 }
 
 /// Which stage of the pipeline stopped a run (`DictationPhase::Failed.code`). Machine-readable so
@@ -176,6 +217,13 @@ pub enum FailureCode {
     EditUnavailable,
     /// Voice edit: the foreground application is a terminal, whose selection cannot be replaced.
     EditInTerminal,
+    /// A home take (docs/dictation.md §36): no Home Assistant is set up (its address or token is
+    /// missing) or this shell cannot reach one, so no home take can run; the microphone stays
+    /// closed.
+    HomeUnavailable,
+    /// A home take: the request to Home Assistant failed (it could not be reached, refused the
+    /// token, ran out of time, has no such pipeline, or answered what the client cannot read).
+    Home,
     /// The model's quota is used up and no fallback model had any left (docs/dictation.md §3.5).
     Quota,
     /// Anything else.
@@ -196,6 +244,8 @@ impl From<&DictationError> for FailureCode {
             DictationError::Selection(_) => Self::Selection,
             DictationError::EditUnavailable(_) => Self::EditUnavailable,
             DictationError::EditInTerminal => Self::EditInTerminal,
+            DictationError::HomeUnavailable(_) => Self::HomeUnavailable,
+            DictationError::Home(_) => Self::Home,
             DictationError::QuotaExhausted { .. } => Self::Quota,
             DictationError::RateLimited { service: crate::providers::ServiceKind::Asr, .. } => Self::Asr,
             DictationError::RateLimited { service: crate::providers::ServiceKind::Llm, .. } => Self::Refine,
@@ -344,9 +394,33 @@ pub enum DictationPhase {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         check: Option<InsertCheck>,
         /// When each step of the take happened (docs/dictation.md §30.1); absent from a core that
+        /// did not send it. Boxed: the variant stays small next to the others.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        timing: Option<Box<TakeTiming>>,
+        /// `live_inject` (docs/dictation.md §12, §14.3): what went to the clipboard after a window
+        /// switch or a failed paste, when sentences before it were already typed. The result card
+        /// pastes and copies this, not `text`, whose start is in the application already. Absent
+        /// otherwise, and from a core that did not send it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        rest: Option<String>,
+    },
+    /// A home take's answer (docs/dictation.md §36): the command went to Home Assistant, which
+    /// answered. Nothing was typed or copied; the result card shows the command and the answer.
+    Answered {
+        /// The command as it went to Home Assistant (the dictionary's corrections applied).
+        text: String,
+        /// The transcript as ASR returned it.
+        raw_text: String,
+        /// Recording length.
+        duration_ms: u64,
+        /// ASR round trip.
+        asr_ms: u64,
+        /// What Home Assistant answered. Boxed: the variant stays small next to the others.
+        answer: Box<crate::home::HomeAnswer>,
+        /// When each step of the take happened (docs/dictation.md §30.1); absent from a core that
         /// did not send it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        timing: Option<TakeTiming>,
+        timing: Option<Box<TakeTiming>>,
     },
     /// The pipeline stopped short.
     Failed {
@@ -368,9 +442,9 @@ pub enum DictationPhase {
 }
 
 impl DictationPhase {
-    /// `Done`, `Failed` or `Cancelled`: the states that return to `Idle` on their own.
+    /// `Done`, `Answered`, `Failed` or `Cancelled`: the states that return to `Idle` on their own.
     pub fn is_terminal(&self) -> bool {
-        matches!(self, Self::Done { .. } | Self::Failed { .. } | Self::Cancelled { .. })
+        matches!(self, Self::Done { .. } | Self::Answered { .. } | Self::Failed { .. } | Self::Cancelled { .. })
     }
 
     /// `Cancelled` with nothing injected (every mode but `live_inject`).
@@ -474,6 +548,10 @@ pub struct TakeTiming {
     /// Handing the text over: the paste or the copy, with the insert check after a paste.
     #[serde(default)]
     pub insert_ms: u64,
+    /// A home take (docs/dictation.md §36): from handing the command to Home Assistant to its
+    /// answer; absent for the other takes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub home_ms: Option<u64>,
     /// The result.
     #[serde(default)]
     pub done_ms: u64,
@@ -507,6 +585,13 @@ mod tests {
         assert_eq!(legacy.kind, TakeKind::Dictation);
         assert_eq!((TakeKind::Dictation.as_str(), TakeKind::Edit.as_str()), ("dictation", "edit"));
         assert_eq!(serde_json::from_str::<TakeKind>(r#""edit""#).unwrap(), TakeKind::Edit);
+        // docs/dictation.md §36: a home take says so too; `ALL` names every kind once, by its wire name.
+        let home = DictationStatus { kind: TakeKind::Home, ..st.clone() };
+        assert!(serde_json::to_string(&home).unwrap().ends_with(r#""session":3,"kind":"home"}"#));
+        assert_eq!(serde_json::from_str::<TakeKind>(r#""home""#).unwrap(), TakeKind::Home);
+        let names: Vec<String> = TakeKind::ALL.iter().map(|kind| serde_json::to_string(kind).unwrap()).collect();
+        assert_eq!(names, [r#""dictation""#, r#""edit""#, r#""home""#]);
+        assert_eq!(TakeKind::ALL.map(TakeKind::as_str), ["dictation", "edit", "home"]);
         // A `listening` written before §11 (no `ready`, no `live`) or before §13 (no `locked`) still parses.
         let legacy: DictationStatus = serde_json::from_str(r#"{"phase":{"phase":"listening","started_at":5},"session":3}"#).unwrap();
         assert_eq!(legacy, st);
@@ -520,6 +605,8 @@ mod tests {
             injected: 0,
             source: None,
             provider: None,
+            streaming: false,
+            switched: false,
         };
         assert_eq!(live.preview(), "你好。hello world.今天");
         let listening = DictationPhase::Listening { started_at: 5, ready: true, live: Some(live.clone()), locked: false };
@@ -548,6 +635,12 @@ mod tests {
         assert_eq!(serde_json::from_str::<LiveText>(&json).unwrap(), labelled);
         let degraded = LiveText { degraded: Some("tap overrun".into()), ..live };
         assert!(serde_json::to_string(&degraded).unwrap().contains(r#""degraded":"tap overrun""#));
+        // §12, §14.3 (2026-11-23): a streaming take's flags go on the wire only when set.
+        assert!(!serde_json::to_string(&degraded).unwrap().contains("streaming"), "false is omitted");
+        let flagged = LiveText { streaming: true, switched: true, ..LiveText::default() };
+        let json = serde_json::to_string(&flagged).unwrap();
+        assert!(json.ends_with(r#""injected":0,"streaming":true,"switched":true}"#), "{json}");
+        assert_eq!(serde_json::from_str::<LiveText>(&json).unwrap(), flagged);
         assert_eq!(LiveText::default().preview(), "");
         assert_eq!(LiveText { current: "  a ".into(), ..LiveText::default() }.preview(), "a");
         let latin = LiveText {
@@ -582,6 +675,7 @@ mod tests {
             clipboard_code: None,
             check: None,
             timing: None,
+            rest: None,
         };
         assert!(done.is_terminal());
         let json = serde_json::to_string(&done).unwrap();
@@ -612,6 +706,7 @@ mod tests {
             clipboard_code: None,
             check: None,
             timing: None,
+            rest: None,
         };
         let json = serde_json::to_string(&streamed).unwrap();
         assert!(json.contains(r#""mode":"streaming_final","segments":[{"text":"你好。","start_ms":0,"end_ms":900}],"live_error":"flush: asr: x""#), "{json}");
@@ -653,6 +748,58 @@ mod tests {
         assert_eq!(serde_json::from_str::<DictationPhase>(&serde_json::to_string(&partial).unwrap()).unwrap(), partial);
     }
 
+    /// docs/dictation.md §36: a home take ends in `answered` — the command, the transcript, Home
+    /// Assistant's answer — a terminal phase like `done`; while Home Assistant thinks, the stage is
+    /// `commanding`.
+    #[test]
+    fn a_home_take_ends_answered_after_commanding() {
+        use crate::home::{HomeAnswer, HomeAnswerKind};
+        let answer = HomeAnswer {
+            kind: HomeAnswerKind::ActionDone,
+            speech: Some("已打开".into()),
+            success: Vec::new(),
+            failed: Vec::new(),
+            continue_conversation: false,
+        };
+        let answered = DictationPhase::Answered {
+            text: "打开猪灯".into(),
+            raw_text: "打开朱灯".into(),
+            duration_ms: 1400,
+            asr_ms: 300,
+            answer: Box::new(answer),
+            timing: None,
+        };
+        assert!(answered.is_terminal());
+        let json = serde_json::to_string(&answered).unwrap();
+        assert_eq!(
+            json,
+            r#"{"phase":"answered","text":"打开猪灯","raw_text":"打开朱灯","duration_ms":1400,"asr_ms":300,"answer":{"kind":{"type":"action_done"},"speech":"已打开"}}"#
+        );
+        assert_eq!(serde_json::from_str::<DictationPhase>(&json).unwrap(), answered);
+        let timed = match answered {
+            DictationPhase::Answered { text, raw_text, duration_ms, asr_ms, answer, .. } => DictationPhase::Answered {
+                text,
+                raw_text,
+                duration_ms,
+                asr_ms,
+                answer,
+                timing: Some(Box::new(TakeTiming { home_ms: Some(250), ..TakeTiming::default() })),
+            },
+            other => panic!("{other:?}"),
+        };
+        let json = serde_json::to_string(&timed).unwrap();
+        assert!(json.ends_with(r#""timing":{"pressed_at":0,"tail_ms":0,"asr_ms":0,"insert_ms":0,"home_ms":250,"done_ms":0}}"#), "{json}");
+        assert_eq!(serde_json::from_str::<DictationPhase>(&json).unwrap(), timed);
+        let commanding = DictationPhase::Processing { stage: ProcessingStage::Commanding, started_at: 9, stage_started_at: 12, preview: None };
+        assert_eq!(serde_json::to_string(&commanding).unwrap(), r#"{"phase":"processing","stage":"commanding","started_at":9,"stage_started_at":12}"#);
+        assert_eq!(serde_json::from_str::<ProcessingStage>(r#""commanding""#).unwrap(), ProcessingStage::Commanding);
+        // The other takes' timelines have no home step, on the wire or read back from before §36.
+        let plain = serde_json::to_string(&TakeTiming::default()).unwrap();
+        assert!(!plain.contains("home_ms"), "{plain}");
+        let legacy: TakeTiming = serde_json::from_str(r#"{"pressed_at":5,"asr_ms":3,"insert_ms":2,"done_ms":9}"#).unwrap();
+        assert_eq!(legacy.home_ms, None);
+    }
+
     /// docs/dictation.md §18.6: the context rides next to the phase once the probe answered; a
     /// status written before scenes (or on a shell without a probe) parses without it.
     #[test]
@@ -681,17 +828,30 @@ mod tests {
     /// `live_inject` puts a separator after each sentence so the next one does not run into it:
     /// nothing after CJK text or punctuation, one space after Latin text (docs/dictation.md §12).
     #[test]
-    fn inject_separator_follows_the_last_character() {
-        assert_eq!(inject_separator("你好，世界。"), "");
-        assert_eq!(inject_separator("今天天气"), "", "unpunctuated CJK joins without a space");
-        assert_eq!(inject_separator("Hello world."), " ");
-        assert_eq!(inject_separator("fetchUser"), " ");
-        assert_eq!(inject_separator("Rust 很好"), "");
-        assert_eq!(inject_separator("你好 Rust"), " ");
-        assert_eq!(inject_separator("123"), " ");
-        assert_eq!(inject_separator("  "), "");
-        assert_eq!(inject_separator(""), "");
-        assert_eq!(inject_separator("Hello. "), " ", "trailing whitespace is ignored when deciding");
+    /// The separator `live_inject` types in front of a sentence follows the take's join rule (a
+    /// space only between two non-CJK characters), so what is typed is the take's text. Regression,
+    /// 2026-11-23 (the review of 边说边输入): it went after each sentence, deciding on the end of
+    /// that sentence alone — English text ended in a space, and a sentence closing on ” or …… got a
+    /// space after it, before Chinese too (they are not CJK code points); the rule changed on purpose.
+    fn inject_prefix_follows_the_join_rule() {
+        assert_eq!(inject_prefix("", "Hello world."), "", "the first sentence has none");
+        assert_eq!(inject_prefix("你好，世界。", "今天"), "");
+        assert_eq!(inject_prefix("今天天气", "很好"), "", "unpunctuated CJK joins without a space");
+        assert_eq!(inject_prefix("Hello world.", "How are you."), " ");
+        assert_eq!(inject_prefix("fetchUser", "then"), " ");
+        assert_eq!(inject_prefix("Rust 很好", "Next"), "");
+        assert_eq!(inject_prefix("你好 Rust", "很好"), "", "a CJK sentence after Latin: no space");
+        assert_eq!(inject_prefix("你好 Rust", "and Go"), " ");
+        assert_eq!(inject_prefix("123", "456"), " ");
+        assert_eq!(inject_prefix("Hello. ", "Next"), " ", "trailing whitespace is ignored when deciding");
+        assert_eq!(inject_prefix("他说“你好”", "Hello"), "", "a closing quote takes the script before it");
+        assert_eq!(inject_prefix("等一下……", "OK"), "", "so does an ellipsis");
+        assert_eq!(inject_prefix("He said “hi”", "Then"), " ");
+        let mut joined = String::new();
+        for piece in ["他说“你好”", "Hello", "world."] {
+            join_text(&mut joined, piece);
+        }
+        assert_eq!(joined, "他说“你好”Hello world.", "the take's text joins the same way");
     }
 
     /// docs/dictation.md §3.6: a clean-up that failed says why by kind, on the wire in snake_case;
@@ -789,6 +949,9 @@ mod tests {
             (DictationError::Selection("no copy tool".into()), FailureCode::Selection, "selection"),
             (DictationError::EditUnavailable("no key".into()), FailureCode::EditUnavailable, "edit_unavailable"),
             (DictationError::EditInTerminal, FailureCode::EditInTerminal, "edit_in_terminal"),
+            // docs/dictation.md §36: a home take that cannot start, and one whose request failed.
+            (DictationError::HomeUnavailable("没有设置 Home Assistant".into()), FailureCode::HomeUnavailable, "home_unavailable"),
+            (DictationError::Home(crate::home::HomeError::new(crate::home::HomeFailure::Auth).with_detail("auth_invalid")), FailureCode::Home, "home"),
             (
                 DictationError::QuotaExhausted { service: crate::providers::ServiceKind::Asr, detail: "x".into(), retry_at_ms: None },
                 FailureCode::Quota,
@@ -828,6 +991,11 @@ mod tests {
             assert_eq!(serde_json::from_str::<FailureCode>(&format!("\"{wire}\"")).unwrap(), code);
         }
         assert_eq!(FailureCode::default(), FailureCode::Unknown);
+        // A home failure reads by its kind, and no fallback chain moves on for it.
+        let refused = DictationError::Home(crate::home::HomeError::new(crate::home::HomeFailure::Auth).with_detail("auth_invalid"));
+        assert_eq!(refused.to_string(), "home: Home Assistant 拒绝了令牌：auth_invalid");
+        assert!(!refused.is_outage() && !DictationError::HomeUnavailable("x".into()).is_outage());
+        assert_eq!(DictationError::HomeUnavailable("没有设置 Home Assistant".into()).to_string(), "home: 没有设置 Home Assistant");
         let with_text: DictationPhase = serde_json::from_str(r#"{"phase":"failed","code":"inject","message":"inject: denied","text":"重要"}"#).unwrap();
         assert_eq!(with_text, DictationPhase::Failed { code: FailureCode::Inject, message: "inject: denied".into(), text: Some("重要".into()) });
     }

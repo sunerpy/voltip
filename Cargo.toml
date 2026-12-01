@@ -27,6 +27,7 @@ members = [
     "crates/voltip-serve",
     "crates/voltip-mcp",
     "crates/voltip-media",
+    "crates/voltip-home",
     "apps/server",
     "apps/desktop/src-tauri",
     "apps/mobile/src-tauri",
@@ -227,6 +228,7 @@ voltip-inject = { path = "crates/voltip-inject" }
 voltip-serve = { path = "crates/voltip-serve" }
 voltip-mcp = { path = "crates/voltip-mcp" }
 voltip-media = { path = "crates/voltip-media" }
+voltip-home = { path = "crates/voltip-home" }
 
 # The bundled SQLite (the history, docs/dictation.md §4) is C code that is not debugged here:
 # optimised even in dev builds, so tests and `make desktop-dev` see a realistic database.

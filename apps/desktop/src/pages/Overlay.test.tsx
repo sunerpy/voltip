@@ -4,6 +4,8 @@ import {
   livePreviewText,
   type DictationPhase,
   type DictationStatus,
+  type HomeAnswer,
+  type LearnNotice,
   type PasteOutcome,
 } from "@voltip/shared";
 import {
@@ -15,6 +17,8 @@ import {
   MOCK_DICTATION_TEXT,
   MOCK_ENGINE_BUILTIN,
   MOCK_FINALIZE_MS,
+  MOCK_HOME_MS,
+  MOCK_HOME_RAW,
   MOCK_LIVE_SCRIPT,
   MOCK_LIVE_STEP_MS,
   MOCK_METER_INTERVAL_MS,
@@ -32,8 +36,10 @@ import {
   isOverlayWindowState,
   isPillState,
   pillLiveCaption,
+  pillLiveNotice,
   pillStateFor,
   resultCardFor,
+  resultCardText,
   stageStart,
 } from "./Overlay";
 import { fakeLevels } from "./OverlaySheet";
@@ -108,7 +114,35 @@ describe("Overlay page", () => {
       "blocked",
       // docs/dictation.md §28: the result card of a paste the field never received.
       "error",
+      // docs/dictation.md §36: the home take's answer cards — all done, some done, not handled
+      // (the error style), and a question back.
+      "inserted",
+      "inserted",
+      "error",
+      "inserted",
     ]);
+    const answers = screen.getAllByTestId("overlay-answer-card");
+    expect(answers.map((tile) => tile.getAttribute("data-sample"))).toEqual([
+      "done",
+      "partial",
+      "error",
+      "question",
+    ]);
+    const done = within(answers[0] as HTMLElement);
+    expect(done.getByTestId("pill-tag")).toHaveTextContent("家居");
+    expect(done.getByTestId("pill-answer-command")).toHaveTextContent("打开客厅灯");
+    expect(done.getByTestId("pill-answer-line")).toHaveTextContent(
+      "已打开客厅的灯 · 成功：客厅、吸顶灯、灯带",
+    );
+    expect(done.getByTestId("pill-answer").getAttribute("title")).toContain(
+      "识别：打开客厅等 → 纠正后：打开客厅灯",
+    );
+    expect(within(answers[1] as HTMLElement).getByTestId("pill-answer-line")).toHaveTextContent(
+      "已打开部分灯 · 成功：客厅灯 · 未成功：卧室灯、书房",
+    );
+    expect(within(answers[3] as HTMLElement).getByTestId("pill-answer-reply")).toHaveTextContent(
+      "再按家居键回答",
+    );
     const card = within(screen.getByTestId("overlay-card"));
     expect(card.getByText("没有写进去")).toBeInTheDocument();
     expect(
@@ -134,8 +168,8 @@ describe("Overlay page", () => {
     const page = await screen.findByTestId("page-overlay");
     expect(themeOf(page)).toBe("glass");
     const pills = screen.getAllByRole("status").filter((el) => el.hasAttribute("data-state"));
-    // The eight states and the result card (docs/dictation.md §28).
-    expect(pills).toHaveLength(9);
+    // The eight states, the result card (docs/dictation.md §28) and the four answer cards (§36).
+    expect(pills).toHaveLength(13);
     for (const pill of pills) expect(themeOf(pill)).toBe("glass_dark");
     expect(themeOf(screen.getByText("预览"))).toBe("glass_dark");
     expect(themeOf(screen.getByText("已取消 · 录音已丢弃"))).toBe("glass_dark");
@@ -927,6 +961,99 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
     }
   });
 
+  it("regression: the listening pill says what happens to the rest of the text: another window in front under 边说边输入, the live session of a streaming take stopping; a whole take's preview says nothing (docs/dictation.md §12, §14.3)", async () => {
+    // The review of 边说边输入 on realtime models, 2026-11-23: once a sentence found another window
+    // in front, or the session writing a streaming take's text failed, the pill went on as if the
+    // text still arrived (`LiveText.switched` / `streaming`, engine.rs
+    // `regression_live_inject_stops_pasting_after_a_window_switch_and_copies_the_rest`).
+    expect(pillLiveNotice(undefined)).toBeUndefined();
+    const base = { committed: [], current: "你好", injected: 0, streaming: false, switched: false };
+    expect(pillLiveNotice(base)).toBeUndefined();
+    expect(pillLiveNotice({ ...base, degraded: "tap overrun" })).toBeUndefined();
+    expect(pillLiveNotice({ ...base, degraded: "tap overrun", streaming: true })).toBe(
+      "overlay.live.streamDegradedNotice",
+    );
+    expect(pillLiveNotice({ ...base, streaming: true, switched: true })).toBe(
+      "overlay.live.switchedNotice",
+    );
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const streamingModel = {
+        [MOCK_STREAMING_MODEL_ID]: {
+          kind: "installed" as const,
+          path: `~/.local/share/voltip/models/${MOCK_STREAMING_MODEL_ID}`,
+          installed_at: 1_758_600_000,
+        },
+      };
+      const backend = new MockBackend({
+        now: () => Date.now(),
+        settings: {
+          engines: {
+            ...defaultEngineSettings(),
+            output_mode: "live_inject",
+            refine_enabled: false,
+          },
+        },
+        models: streamingModel,
+      });
+      renderApp({ path: "/overlay?state=live", backend });
+      await screen.findByTestId("overlay-window");
+      await act(async () => {
+        await backend.invoke("dictation_start");
+        await vi.advanceTimersByTimeAsync(MOCK_MIC_READY_MS + MOCK_LIVE_STEP_MS * 2 + 10);
+      });
+      expect(screen.queryByTestId("pill-live-notice")).toBeNull();
+      // Another window comes to the front before the first sentence is typed.
+      act(() => {
+        backend.simulateWindowSwitch(true);
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MOCK_LIVE_STEP_MS * 2);
+      });
+      expect(screen.getByTestId("pill-live-notice")).toHaveTextContent(
+        "窗口已切换，余下的文字松开后复制",
+      );
+      await act(async () => {
+        await backend.invoke("dictation_cancel");
+        await vi.advanceTimersByTimeAsync(MOCK_DICTATION_DWELL_MS);
+      });
+      backend.simulateWindowSwitch(false);
+      // 边说边识别 whose live session fails: the rest comes after the release.
+      await act(async () => {
+        await backend.invoke("settings_set_engines", {
+          engines: { ...backend.peek().settings.engines, output_mode: "streaming_final" },
+        });
+        await backend.invoke("dictation_start");
+        await vi.advanceTimersByTimeAsync(MOCK_MIC_READY_MS + MOCK_LIVE_STEP_MS * 2 + 10);
+      });
+      act(() => {
+        backend.simulateLiveDegraded("live tap overrun");
+      });
+      expect(screen.getByTestId("pill-live-notice")).toHaveTextContent(
+        "实时识别中断，松开后补齐其余文字",
+      );
+      await act(async () => {
+        await backend.invoke("dictation_cancel");
+        await vi.advanceTimersByTimeAsync(MOCK_DICTATION_DWELL_MS);
+      });
+      // A whole take's preview that stops: the final text is unaffected, the pill says nothing.
+      await act(async () => {
+        await backend.invoke("settings_set_engines", {
+          engines: { ...backend.peek().settings.engines, output_mode: "whole_take" },
+        });
+        await backend.invoke("dictation_start");
+        await vi.advanceTimersByTimeAsync(MOCK_MIC_READY_MS + MOCK_LIVE_STEP_MS * 2 + 10);
+      });
+      act(() => {
+        backend.simulateLiveDegraded("live tap overrun");
+      });
+      expect(screen.getByTestId("pill-live")).toBeInTheDocument();
+      expect(screen.queryByTestId("pill-live-notice")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("regression: the live pill names the scene the take runs under next to the mode tag while listening and processing; a take without a scene shows no tag (docs/dictation.md section 18.6)", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
@@ -1054,6 +1181,178 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("regression: a home take leads the live pill with its tag, says it hands the command to Home Assistant, and ends in the answer card with ×; a failed request and no Home Assistant say why (section 36)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const backend = new MockBackend({
+        now: () => Date.now(),
+        settings: { home: { url: "http://192.168.1.20:8123" } },
+        home: { tokenSaved: true },
+      });
+      renderApp({ path: "/overlay?state=live", backend });
+      await screen.findByTestId("overlay-window");
+      const homeEdge = async (pressed: boolean) => {
+        await act(async () => {
+          await backend.invoke("hotkey_edge", { pressed, source: "hotkey", purpose: "home" });
+        });
+      };
+      await homeEdge(true);
+      expect(await screen.findByRole("status")).toHaveAttribute("data-state", "listening");
+      expect(screen.getByTestId("pill-tag")).toHaveTextContent("家居");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MOCK_MIC_READY_MS + 500);
+      });
+      await homeEdge(false);
+      expect(screen.getByRole("status")).toHaveTextContent("识别中…");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MOCK_ASR_MS);
+      });
+      expect(screen.getByRole("status")).toHaveAttribute("data-state", "processing");
+      expect(screen.getByRole("status")).toHaveTextContent("正在交给 Home Assistant…");
+      expect(screen.getByTestId("pill-tag")).toHaveTextContent("家居");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MOCK_HOME_MS);
+      });
+      const card = screen.getByRole("status");
+      expect(card).toHaveAttribute("data-state", "inserted");
+      expect(screen.getByTestId("pill-tag")).toHaveTextContent("家居");
+      expect(screen.getByTestId("pill-answer-command")).toHaveTextContent(MOCK_HOME_RAW);
+      expect(screen.getByTestId("pill-answer-line")).toHaveTextContent(
+        "已打开客厅的灯 · 成功：客厅、吸顶灯",
+      );
+      // Nothing was typed: no paste readout, no buttons but 关闭, which closes the card.
+      expect(card).not.toHaveTextContent("粘贴");
+      expect(
+        within(card)
+          .getAllByRole("button")
+          .map((b) => b.getAttribute("aria-label")),
+      ).toEqual(["关闭"]);
+      const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
+      await user.click(within(card).getByRole("button", { name: "关闭" }));
+      await waitFor(() => {
+        expect(screen.getByTestId("overlay-window")).toHaveAttribute("data-state", "blank");
+      });
+      // Home Assistant did not handle it: the error style.
+      backend.setHome({
+        answer: {
+          kind: { type: "error", code: "no_valid_targets" },
+          speech: "抱歉，没有找到叫书房灯的设备",
+          success: [],
+          failed: [],
+          continue_conversation: false,
+        },
+      });
+      await homeEdge(true);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MOCK_MIC_READY_MS + 500);
+      });
+      await homeEdge(false);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MOCK_ASR_MS + MOCK_HOME_MS);
+      });
+      expect(screen.getByRole("status")).toHaveAttribute("data-state", "error");
+      expect(screen.getByTestId("pill-answer-line")).toHaveTextContent(
+        "抱歉，没有找到叫书房灯的设备",
+      );
+      // The request failed: the reason alone (nothing was to be inserted), with 关闭.
+      backend.setHome({ answer: { failure: "unreachable", detail: "connection refused" } });
+      await homeEdge(true);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MOCK_MIC_READY_MS + 500);
+      });
+      await homeEdge(false);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MOCK_ASR_MS + MOCK_HOME_MS);
+      });
+      const failed = screen.getByRole("status");
+      expect(failed).toHaveAttribute("data-state", "error");
+      expect(screen.getByTestId("pill-card-text")).toHaveTextContent(
+        "连不上 Home Assistant：connection refused",
+      );
+      expect(failed).not.toHaveTextContent("未插入");
+      expect(within(failed).getByRole("button", { name: "关闭" })).toBeInTheDocument();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MOCK_DICTATION_FAILED_DWELL_MS);
+      });
+      // No Home Assistant: refused at the press, the pill says where to set one up.
+      await act(async () => {
+        await backend.invoke("settings_set_home", { url: null, pipeline: null, token: null });
+      });
+      await homeEdge(true);
+      expect(screen.getByRole("status")).toHaveAttribute("data-state", "error");
+      expect(screen.getByTestId("pill-error-text")).toHaveTextContent(
+        "没有设置 Home Assistant：请在「设置 › 智能家居」中填写地址和令牌",
+      );
+      expect(screen.getByTestId("pill-tag")).toHaveTextContent("家居");
+      await homeEdge(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a home take's command with Home Assistant names the step next to the preview that takes the label's place, and the recogniser's mode without one", async () => {
+    const backend = new MockBackend();
+    renderApp({ path: "/overlay?state=live", backend });
+    await screen.findByTestId("overlay-window");
+    const commanding = (preview?: string) =>
+      act(() => {
+        backend.publish({
+          type: "dictation",
+          session: 4,
+          kind: "home",
+          phase: {
+            phase: "processing",
+            stage: "commanding",
+            started_at: 1,
+            stage_started_at: 2,
+            ...(preview === undefined ? {} : { preview }),
+          },
+        });
+      });
+    commanding("打开客厅等");
+    const pill = await screen.findByRole("status");
+    expect(screen.getByTestId("pill-preview")).toHaveTextContent("打开客厅等");
+    expect(pill).toHaveTextContent("正在交给 Home Assistant…");
+    commanding();
+    expect(screen.queryByTestId("pill-preview")).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("正在交给 Home Assistant…云端");
+  });
+
+  it("the overlay's mapping of a home take: the answer card's state by the error rule, and its card kinds", () => {
+    const answered = (answer: Partial<HomeAnswer>): DictationPhase => ({
+      phase: "answered",
+      text: "x",
+      raw_text: "x",
+      duration_ms: 1,
+      asr_ms: 1,
+      answer: {
+        kind: { type: "action_done" },
+        success: [],
+        failed: [],
+        continue_conversation: false,
+        ...answer,
+      },
+    });
+    const lamp = { name: "灯", kind: "entity" };
+    expect(pillStateFor(answered({}))).toBe("inserted");
+    expect(pillStateFor(answered({ kind: { type: "error", code: "" } }))).toBe("error");
+    expect(pillStateFor(answered({ failed: [lamp] }))).toBe("error");
+    expect(pillStateFor(answered({ failed: [lamp], success: [lamp] }))).toBe("inserted");
+    const status = (phase: DictationPhase): DictationStatus => ({
+      session: 1,
+      phase,
+      kind: "home",
+    });
+    expect(resultCardFor(status(answered({})))).toBe("answer");
+    expect(resultCardFor(status({ phase: "failed", code: "home", message: "home: x" }))).toBe(
+      "home_failed",
+    );
+    expect(
+      resultCardFor(status({ phase: "failed", code: "home_unavailable", message: "home: x" })),
+    ).toBeUndefined();
+    expect(resultCardText(answered({}))).toBeUndefined();
   });
 });
 
@@ -1228,6 +1527,62 @@ describe("Overlay result cards (docs/dictation.md §28)", () => {
     expect(doneLabelKey(done("remote_denied"), true)).toBe("overlay.live.editDoneRemoteDenied");
   });
 
+  it("regression: after a window switch under 边说边输入 the card says how much was copied and its 粘贴 and 复制 take only the rest (docs/dictation.md §12, §14.3)", async () => {
+    // The review of 边说边输入 on realtime models, 2026-11-23: the card offered `done.text`, the
+    // whole take, whose first sentence was in the application already; the core sends what went
+    // to the clipboard as `done.rest`.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      const backend = new MockBackend({
+        now: () => Date.now(),
+        settings: { engines: { ...defaultEngineSettings(), output_mode: "live_inject" } },
+        models: {
+          [MOCK_STREAMING_MODEL_ID]: {
+            kind: "installed",
+            path: `~/.local/share/voltip/models/${MOCK_STREAMING_MODEL_ID}`,
+            installed_at: 1_758_600_000,
+          },
+        },
+      });
+      renderApp({ path: "/overlay?state=live", backend });
+      await screen.findByTestId("overlay-window");
+      // The first sentence is typed, then another window comes to the front.
+      await act(async () => {
+        await backend.invoke("dictation_start");
+        await vi.advanceTimersByTimeAsync(MOCK_MIC_READY_MS + MOCK_LIVE_STEP_MS * 4 + 10);
+      });
+      act(() => {
+        backend.simulateWindowSwitch(true);
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MOCK_LIVE_STEP_MS * 2);
+        await backend.invoke("dictation_stop");
+        await vi.advanceTimersByTimeAsync(MOCK_FINALIZE_MS * 2);
+      });
+      const phase = backend.peek().dictation.phase;
+      if (phase.phase !== "done" || phase.rest === undefined) throw new Error("no rest");
+      const rest = phase.rest;
+      expect(phase.text.endsWith(rest)).toBe(true);
+      const card = screen.getByRole("status");
+      expect(card).toHaveTextContent(`窗口已切换，余下 ${Array.from(rest).length} 字已复制`);
+      expect(buttons()).toEqual(["粘贴", "复制", "关闭"]);
+      await user.click(screen.getByRole("button", { name: "复制" }));
+      expect(backend.overlayCopies).toEqual([rest]);
+      await user.click(screen.getByRole("button", { name: "粘贴" }));
+      expect(backend.overlayPastes).toEqual([rest]);
+      // Without a rest (nothing typed before the switch) the card keeps its sentence and the text.
+      expect(doneLabelKey({ ...phase, rest: undefined }, false)).toBe(
+        "overlay.live.doneTargetChanged",
+      );
+      expect(doneLabelKey(phase, false)).toBe("overlay.live.doneTargetChangedRest");
+      expect(resultCardText({ ...phase, rest: undefined })).toBe(phase.text);
+      expect(resultCardText(phase)).toBe(rest);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("粘贴 pastes and closes the card; when it could only copy, the card stays and says why", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
@@ -1362,5 +1717,118 @@ describe("Overlay result cards (docs/dictation.md §28)", () => {
     expect(pill).toHaveTextContent("已复制上一条结果");
     expect(screen.queryAllByRole("button")).toEqual([]);
     expect(isOverlayWindowState("copied", false)).toBe(true);
+  });
+});
+
+describe("Overlay learn notice (docs/dictation.md §35)", () => {
+  const pick = {
+    heard: "Quinn for",
+    polished: "Qwen 4",
+    history_id: "00000000-0000-4000-8000-000000000035",
+  };
+  const learned = (safe: boolean, more: Partial<LearnNotice> = {}): LearnNotice => ({
+    id: 3,
+    outcome: { kind: "learned", pairs: [pick], safe },
+    shown: true,
+    ...more,
+  });
+  const buttons = () =>
+    within(screen.getByTestId("overlay-window"))
+      .queryAllByRole("button")
+      .map((b) => b.getAttribute("aria-label") ?? b.textContent ?? "");
+  /** The window once the core's state (with the notice) has arrived. */
+  const notice = async () => {
+    await waitFor(() => {
+      expect(screen.getByTestId("overlay-window")).toHaveAttribute("data-state", "learned");
+    });
+    return screen.getByTestId("overlay-window");
+  };
+
+  it("offers the pair with 加入词典 and 查看, and the buttons go to the core and the shell", async () => {
+    const user = userEvent.setup();
+    const backend = new MockBackend({ now: () => Date.now() });
+    const invoke = vi.spyOn(backend, "invoke");
+    const view = vi.spyOn(backend, "openSuggestions");
+    backend.showLearnNotice(learned(true));
+    renderApp({ path: "/overlay?state=learned", backend });
+    const pill = await notice();
+    expect(pill).toHaveTextContent("已记下 1 处改动：Quinn for → Qwen 4");
+    expect(buttons()).toEqual(["加入词典", "查看", "关闭"]);
+    await user.click(screen.getByRole("button", { name: "查看" }));
+    expect(view).toHaveBeenCalledTimes(1);
+    // D3: every button starts the notice's 8 seconds again, 查看 included.
+    expect(invoke).toHaveBeenCalledWith("learn_notice_keep", { id: 3 });
+    await user.click(screen.getByRole("button", { name: "加入词典" }));
+    expect(invoke).toHaveBeenCalledWith("learn_notice_accept", { id: 3 });
+    await user.click(screen.getByRole("button", { name: "关闭" }));
+    expect(invoke).toHaveBeenCalledWith("learn_notice_dismiss", { id: 3 });
+  });
+
+  it("a short spelling is only viewed; after 加入词典 there is 撤销, then what it did", async () => {
+    const backend = new MockBackend({ now: () => Date.now() });
+    backend.showLearnNotice(learned(false));
+    renderApp({ path: "/overlay?state=learned", backend });
+    await notice();
+    expect(buttons()).toEqual(["查看", "关闭"]);
+    act(() => {
+      backend.showLearnNotice(learned(true, { accepted: { added: 1, refused: 0, undo: "batch" } }));
+    });
+    expect(screen.getByTestId("overlay-window")).toHaveTextContent(
+      "已加入词典：Quinn for → Qwen 4",
+    );
+    expect(buttons()).toEqual(["撤销", "关闭"]);
+    act(() => {
+      backend.showLearnNotice(learned(true, { accepted: { added: 1, refused: 1, undo: "batch" } }));
+    });
+    expect(screen.getByTestId("overlay-window")).toHaveTextContent("1 处已加入，1 处无法加入");
+    expect(buttons()).toEqual(["查看", "撤销", "关闭"]);
+    act(() => {
+      backend.showLearnNotice(
+        learned(true, {
+          accepted: { added: 1, refused: 0, undo: "batch" },
+          undone: { kind: "undone" },
+        }),
+      );
+    });
+    expect(screen.getByTestId("overlay-window")).toHaveTextContent("已撤销");
+  });
+
+  it("says why there was nothing to learn, and offers the privacy settings while the history is off", async () => {
+    const user = userEvent.setup();
+    const backend = new MockBackend({ now: () => Date.now() });
+    const privacy = vi.spyOn(backend, "openPrivacy");
+    const invoke = vi.spyOn(backend, "invoke");
+    const say = (outcome: LearnNotice["outcome"]) => {
+      act(() => {
+        backend.showLearnNotice({ id: 4, outcome, shown: true });
+      });
+      return screen.getByTestId("overlay-window").textContent;
+    };
+    backend.showLearnNotice({ id: 4, outcome: { kind: "no_match", context: false }, shown: true });
+    renderApp({ path: "/overlay?state=learned", backend });
+    // docs/dictation.md §35 (2026-11-25): with only the selection compared, the notice asks for
+    // the unchanged words around the change; with the paragraph read, it says so. Both fit the
+    // pill's one line (the review of 2026-11-25: the first text was cut off), and 没有改动 no
+    // longer speaks of a selection the user may not have made.
+    expect(await notice()).toHaveTextContent("没找到这段文字，请连同前后没改的字一起选中");
+    expect(say({ kind: "no_match", context: true })).toContain(
+      "最近 50 次听写里没有找到光标附近的文字",
+    );
+    expect(say({ kind: "no_selection" })).toContain("没有选中文字");
+    expect(say({ kind: "unchanged" })).toContain("这段文字和听写结果相同");
+    expect(say({ kind: "no_pairs" })).toContain("没有可以加入词典的改动");
+    expect(say({ kind: "too_long", max: 8000 })).toContain("最多 8000 字");
+    expect(say({ kind: "terminal" })).toContain("终端里的文字不能用来学习");
+    expect(say({ kind: "failed", message: "clipboard busy" })).toContain(
+      "无法读取选中的文字：clipboard busy",
+    );
+    expect(say({ kind: "history_off" })).toContain("需要先开启历史记录");
+    await user.click(screen.getByRole("button", { name: "打开设置" }));
+    expect(privacy).toHaveBeenCalledTimes(1);
+    expect(invoke).toHaveBeenCalledWith("learn_notice_keep", { id: 4 });
+    act(() => {
+      backend.showLearnNotice(null);
+    });
+    expect(screen.getByTestId("overlay-window")).toHaveAttribute("data-state", "blank");
   });
 });

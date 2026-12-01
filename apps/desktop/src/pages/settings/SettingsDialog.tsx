@@ -14,6 +14,7 @@ import { Microphone } from "./Microphone";
 import { NetworkPane } from "./NetworkPane";
 import { PrivacyPane } from "./PrivacyPane";
 import { ServicePane } from "./ServicePane";
+import { SmartHomePane } from "./SmartHomePane";
 import { ScenesPane } from "./scenes/ScenesPane";
 
 const TITLE_ID = "vt-settings-title";
@@ -28,8 +29,8 @@ function tabId(section: string): string {
  *  2026-09-25, docs/frontend.md §6.4). 通用, 热键, 麦克风 (the input device and its test), 场景 (the
  *  scenes and the context switches,
  *  docs/dictation.md §18), 隐私 (what leaves the computer, the history switch and retention), AI 工具接入
- *  (the MCP service for the AI tools on this computer, §25), 网络 (the proxy every connection goes
- *  through, §24), 外观
+ *  (the MCP service for the AI tools on this computer, §25), 智能家居 (the user's Home Assistant for
+ *  the home take, §36), 网络 (the proxy every connection goes through, §24), 外观
  *  and 关于 (version, license, model sources, updates) are all backed by the core. 语音模型 and AI
  *  模型 are pages of the main layout (user feedback 2026-09-28). Esc and the scrim close back to
  *  the router's `background`; ↑/↓ move between groups. */
@@ -177,6 +178,7 @@ export function SettingsDialog({ section }: { section: SettingsSection }) {
               {section === "privacy" && <PrivacyPane />}
               {section === "service" && <ServicePane />}
               {section === "mcp" && <McpPane />}
+              {section === "smart_home" && <SmartHomePane />}
               {section === "network" && <NetworkPane />}
               {section === "about" && <AboutPane />}
             </div>

@@ -24,6 +24,8 @@ Right after recognition, every heard-as spelling in the text is replaced with th
 | Model Studio's other speech models, such as qwen3-asr-flash and paraformer-realtime-v2 | Not sent |
 | Volcengine Doubao Speech, Tencent Cloud Speech Recognition, Zhipu GLM's glm-asr-2512, StepFun stepaudio-2.5-asr | Sent as hot words |
 | StepFun stepaudio-2.5-asr-stream | Sent as a prompt |
+| xAI Grok's grok-voice-transcribe-2.0 | Sent as key terms |
+| Mistral AI's Voxtral models | Sent as context |
 | iFlytek Dictation, iFlytek Realtime Transcription, Baidu AI Cloud Speech, Xiaomi MiMo's mimo-v2.5-asr | Not sent; iFlytek's hot words can be uploaded for the app in the iFlytek console |
 | Local models | Not sent |
 
@@ -107,13 +109,19 @@ To let AI tools such as Claude Code or Codex analyse the history with your proje
 
 ## Suggestions
 
-**Suggestions**, at the top of the Dictionary page, lists the spellings AI polish corrected in your recent history: what was recognised, what it was polished to, how many times and when last, the most frequent first. Spellings the dictionary already corrects and pairs you ignored are left out. Voltip compares the recognised text with the polished text character by character; no AI is used and nothing is sent anywhere.
+**Suggestions**, at the top of the Dictionary page, lists the spellings that were corrected in your recent history: what was recognised, the right spelling, how many times and when last, the most frequent first. The corrections come from three sources, and each row names its source:
+
+- **Polish**: spellings AI polish corrected.
+- **Your correction**: spellings you corrected in another app and gave to Voltip with [Learn from selection](#learn-from-selection). Errors that neither recognition nor polish got right can be learned this way.
+- **Tracked**: with the experiment [Track your edits in the input field](#track-your-edits-in-the-input-field) on, spellings you corrected right in the input field.
+
+Spellings the dictionary already corrects and pairs you ignored are left out. Voltip compares the recognised text, the polished text and your corrected text character by character; no AI is used and nothing is sent anywhere.
 
 <ScreenFigure src="/screens/dictionary-suggestions-en-light.webp" width="1440" height="900"
-  alt="Suggestions on the Dictionary page, showing the four pairs seen twice or more. The first two were added to the dictionary together: the line above the list says “Added 2 pairs to the dictionary.” and has Undo. The other two are checked, the bar above the list adds or ignores them at once, and Ignore all (2) is next to the view switch. The line under the list says 4 pairs are shown and 4 pairs seen once are hidden."
-  caption="Check several rows to add them to the dictionary or ignore them at once; Undo takes back the whole batch." />
+  alt="Suggestions on the Dictionary page, showing the six Suggested pairs, each marked with its source, Polish, Your correction or Tracked: 维他命 → Voltip has both of the first two, Quinn for → Qwen 4 was seen once, from your correction, and 千问四 → Qwen 4 once, tracked. The first two were added to the dictionary together: the line above the list says “Added 2 pairs to the dictionary.” and has Undo. The pairs for 瑞迪斯 and 泰普斯克瑞普特 are checked, and the bar above the list adds or ignores them at once. Under the explanation, a line says to leave the cursor in the change or select the corrected text and press the Learn from selection shortcut, and offers to set it. The line under the list says 3 entries have your corrections, 6 pairs are shown and 4 pairs seen once are hidden."
+  caption="Each pair names its source; check several rows to add them to the dictionary or ignore them at once, and Undo takes back the whole batch." />
 
-- By default the list shows the pairs seen twice or more; choose **All** above the list to include the ones seen once. The number after **Suggestions** counts the pairs left to decide in the current view, and the line under the list says how many pairs are shown and how many seen once are hidden.
+- By default the list shows the **Suggested** pairs: those seen twice or more, and those you corrected (from **Your correction** or **Tracked**, even once). Choose **All** above the list to include the other pairs seen once. The number after **Suggestions** counts the pairs left to decide in the current view, and the line under the list says how many pairs are shown, how many entries carry your corrections, and how many pairs seen once are hidden.
 - **Add to dictionary** adds the recognised spelling as a heard-as form: to the entry that already has the right spelling, or to a new entry. When a replacement rule would change the right spelling, or the spelling belongs to another entry, Voltip says why and saves nothing.
 - **Ignore** keeps the pair off the list and moves it to **Ignored** below.
 - Check several rows, or **Select all** in the header, to add them all to the dictionary or ignore them at once. Pairs with the same right spelling go into one entry; when a pair cannot be added, the reason is under its row and the others are added.
@@ -122,7 +130,42 @@ To let AI tools such as Claude Code or Codex analyse the history with your proje
 - Expand a row to see the recognised text it appeared in, and how many of your recent entries adding it would change. Voltip warns when the spelling is a single character, which can change other words by mistake.
 - **Ignored (n)** lists the pairs you ignored, the most recent first, with when you ignored each. **Stop ignoring** puts a pair back among the suggestions. The list stays after you leave the page or restart Voltip.
 
-Suggestions come from the history: while history is off, the view only says that history needs to be on, and dictations without AI polish and imported audio or video files are not compared. Chinese is compared character by character: when 非书 was polished to 飞书, the pair listed is 非 → 飞. Suggestions are available on the computer only.
+Suggestions come from the history: while history is off, the view only says that history needs to be on; imported audio or video files are not compared, and a dictation with neither AI polish nor a correction of yours has nothing to compare. Chinese is compared character by character; when only one character changed, the pair listed takes the character next to it as well: when 非书 was corrected to 飞书, the pair listed is 非书 → 飞书. Suggestions are available on the computer only.
+
+## Learn from selection
+
+After you correct a dictation in another app, you can give Voltip the corrected text: it notes the change and adds it to the suggestions.
+
+1. Under **Settings → Shortcuts**, set a shortcut for **Learn from selection**. It is not set by default, and it must differ from the shortcuts for dictation, voice editing, copying the last result and [smart home commands](/dictation/smart-home).
+2. When the inserted text has an error, correct it where it is, for example “I'm testing Quinn for max” to “I'm testing Qwen 4 max”.
+3. Leave the cursor in the change, or select the corrected text, and press the shortcut. Selecting only the corrected words, the whole sentence, or several dictations in a row all work.
+4. The overlay shows “Noted 1 change: Quinn for → Qwen 4”. **Add to dictionary** adds it at once, and you can undo it; **View** opens the suggestions. You can also leave it: the change stays among the suggestions, marked **Your correction**.
+
+- Voltip reads the selection by copying it, and puts the clipboard back afterwards. Through the system's accessibility interface it also reads the field and keeps up to 200 characters before and after the cursor, within its paragraph, to find the dictation (how it reads: [Privacy](/privacy#learn-from-selection)). In a terminal it reads nothing and presses no key; password fields, remote desktops and virtual machines are not read through the accessibility interface, only the selection is copied.
+- Voltip looks for the dictation at the cursor among your last 50 dictations; other dictations in the same paragraph are left alone. When the field cannot be read (some apps cannot be, or the read takes too long), only the selection is compared: then select the unchanged words around your change too.
+- When none matches, the selection is the same as what was dictated, or nothing is selected and nothing near the cursor can be read, the overlay says so.
+- The corrected text is kept with that history entry: its details gain a **Later corrected to** line, and **Remove** deletes it. Learn from selection needs the history to be on.
+- When a change has a spelling of one character or one or two letters, the overlay offers **View** only: check what it would change on the dictionary page before adding it.
+- The overlay stays for 8 seconds, counted again after each button, and goes when the next dictation starts. While a dictation's result card is on screen, it appears after the card is closed.
+- In a pure Wayland session, bind a shortcut to the command `voltip-desktop --learn-selection` in the system settings.
+- Learn from selection is available on the computer only.
+
+## Track your edits in the input field
+
+This is an experiment, off by default. With it on, no shortcut is needed: after a dictation is written into an input field, the words you correct in that field are noted and added to the suggestions.
+
+1. Under **Settings → Dictation**, turn on **Track your edits in the input field**. It needs both **Check that the text was written** and the history to be on; while either is off, the line below the switch says why, and the switch cannot be turned on.
+2. Dictate as usual, into the input field of Notepad, a web page or another app.
+3. Before you send or leave, correct the misrecognised words right in the field, for example 千问四 to Qwen 4.
+4. Pause for about a second, or send. Voltip shows nothing; the suggestions gain 千问四 → Qwen 4, marked **Tracked**, and it goes into the dictionary only when you choose **Add to dictionary**.
+
+- Voltip reads only the field the dictation was written into, keeps up to 200 characters before and after the cursor within its paragraph each time (and the selected text, when you have selected some), and keeps only the changes within the dictation; text you type before or after it is not a change. How it reads: [Privacy](/privacy#track-your-edits-in-the-input-field).
+- Tracking stops when the next dictation starts (a home command does not count), the focus leaves the field, the field is emptied after sending or the dictation's text is deleted, nothing changes for 2 minutes, 10 minutes after the text was written, text from the phone or from the history is pasted, or when you turn off this switch, **Check that the text was written** or the history.
+- A half-typed word or pinyin still in the input method is not noted: a change counts once it has stayed for a second. When you correct the dictation's first or last word, pause before you type on: if you type on at once with no punctuation in between, Voltip may not tell where your correction ends and may not note it. If you send within half a second of the change, it may not be noted. A change of more than half of the dictation counts as a rewrite and is not noted. When the cursor moves to another paragraph, what is there is not taken for a change of the dictation.
+- Changes the app makes by itself (some apps capitalise the first letter of a sentence, for example) are not taken for yours.
+- The corrected text is kept with that history entry: its details show **Later corrected to · Edited in the input field**, and **Remove** deletes it and stops tracking that entry. A correction you made with Learn from selection is never replaced.
+- Fields that cannot be read are not tracked, such as WeCom, remote desktops, terminals and password fields, and neither are fields where Voltip cannot confirm that the text arrived, such as Word. On Linux, apps built on Chromium can usually not be read, and a pure Wayland session cannot use it. Dictations with a line break or close to 200 characters long (more than 192) are not tracked.
+- Tracking your edits is available on the computer only.
 
 ## Simplified and Traditional Chinese
 

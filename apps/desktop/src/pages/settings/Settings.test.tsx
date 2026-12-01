@@ -487,6 +487,78 @@ describe("Settings · 听写 · 插入确认与结果卡片 (docs/dictation.md s
   });
 });
 
+describe("Settings · 听写 · 自动跟踪输入框里的修改 (docs/dictation.md section 35.10)", () => {
+  it("is off by default, marked 实验, says what it reads, and writes settings_set_engines with the rest unchanged", async () => {
+    const user = userEvent.setup();
+    const { backend } = renderApp({ path: "/settings/dictation" });
+    const dialog = await screen.findByRole("dialog", { name: "设置" });
+    const pane = within(dialog).getByTestId("dictation-pane");
+    const follow = within(pane).getByRole("switch", { name: "自动跟踪输入框里的修改" });
+    expect(follow).toHaveAttribute("aria-checked", "false");
+    expect(follow).toBeEnabled();
+    const row = within(pane).getByTestId("follow-edits-row");
+    expect(within(row).getByText("实验")).toBeInTheDocument();
+    expect(row).toHaveTextContent("前后各至多 200 字");
+    expect(within(row).queryByTestId("follow-edits-needs")).toBeNull();
+    await user.click(follow);
+    await waitFor(() => {
+      expect(backend.peek().settings.engines).toEqual({
+        ...defaultEngineSettings(),
+        follow_edits: true,
+      });
+    });
+    expect(within(pane).getByRole("switch", { name: "自动跟踪输入框里的修改" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+  });
+
+  it("is greyed out with the reason while 检查文字是否写入 is off", async () => {
+    const user = userEvent.setup();
+    const { backend } = renderApp({ path: "/settings/dictation" });
+    const dialog = await screen.findByRole("dialog", { name: "设置" });
+    const pane = within(dialog).getByTestId("dictation-pane");
+    await user.click(within(pane).getByRole("switch", { name: "检查文字是否写入" }));
+    await waitFor(() => {
+      expect(within(pane).getByRole("switch", { name: "自动跟踪输入框里的修改" })).toBeDisabled();
+    });
+    expect(within(pane).getByTestId("follow-edits-needs")).toHaveTextContent("检查文字是否写入");
+    expect(backend.peek().settings.engines.follow_edits).toBe(false);
+  });
+
+  it("regression: switched on, it can still be switched off while 检查文字是否写入 is off", async () => {
+    // Review of the branch (2026-11-27): greyed out while on, it could not be switched off, and
+    // came back by itself once the check was on again.
+    const user = userEvent.setup();
+    const backend = new MockBackend({
+      settings: { engines: { ...defaultEngineSettings(), follow_edits: true } },
+    });
+    renderApp({ path: "/settings/dictation", backend });
+    const dialog = await screen.findByRole("dialog", { name: "设置" });
+    const pane = within(dialog).getByTestId("dictation-pane");
+    await user.click(within(pane).getByRole("switch", { name: "检查文字是否写入" }));
+    await waitFor(() => {
+      expect(within(pane).getByTestId("follow-edits-needs")).toHaveTextContent("检查文字是否写入");
+    });
+    const follow = within(pane).getByRole("switch", { name: "自动跟踪输入框里的修改" });
+    expect(follow).toBeEnabled();
+    await user.click(follow);
+    await waitFor(() => {
+      expect(backend.peek().settings.engines.follow_edits).toBe(false);
+    });
+    expect(within(pane).getByRole("switch", { name: "自动跟踪输入框里的修改" })).toBeDisabled();
+  });
+
+  it("is greyed out with the reason while the history is off", async () => {
+    const backend = new MockBackend({ settings: { history: { enabled: false, keep: 2000 } } });
+    renderApp({ path: "/settings/dictation", backend });
+    const dialog = await screen.findByRole("dialog", { name: "设置" });
+    const pane = within(dialog).getByTestId("dictation-pane");
+    expect(within(pane).getByRole("switch", { name: "自动跟踪输入框里的修改" })).toBeDisabled();
+    expect(within(pane).getByTestId("follow-edits-needs")).toHaveTextContent("历史记录");
+  });
+});
+
 describe("Settings · 听写 · 最长录音时长 (docs/dictation.md section 22)", () => {
   it("lists 1 minute to 2 hours, shows the saved length and writes settings_set_recording with the rest unchanged", async () => {
     const user = userEvent.setup();
@@ -717,6 +789,7 @@ describe("Settings · 热键", () => {
           hold: false,
           toggle_command: "/usr/bin/voltip-desktop --toggle",
           edit_toggle_command: "/usr/bin/voltip-desktop --edit-toggle",
+          home_toggle_command: "/usr/bin/voltip-desktop --home-toggle",
           solo_keys: [],
         },
       });
@@ -736,9 +809,12 @@ describe("Settings · 热键", () => {
     );
     await user.click(within(caps).getByRole("button", { name: "复制听写命令" }));
     await user.click(within(caps).getByRole("button", { name: "复制语音编辑命令" }));
+    // docs/dictation.md §36: the home key's command, for a compositor shortcut too.
+    await user.click(within(caps).getByRole("button", { name: "复制家居命令" }));
     expect(copied).toEqual([
       "/usr/bin/voltip-desktop --toggle",
       "/usr/bin/voltip-desktop --edit-toggle",
+      "/usr/bin/voltip-desktop --home-toggle",
     ]);
     // Still no fixture matrix: rows about this session only.
     expect(screen.queryByRole("table")).toBeNull();
@@ -1051,6 +1127,144 @@ describe("Settings · 热键", () => {
       expect(backend.peek().settings).not.toHaveProperty("copy_last_hotkey");
     });
     expect(screen.getByTestId("copy-last-hotkey-status")).toHaveTextContent("未设置");
+  });
+
+  it("docs/dictation.md section 35: 从选中文字学习 has its own recorder, none by default, and refuses the other three chords", async () => {
+    const user = userEvent.setup();
+    const { backend } = renderApp({ path: "/settings/hotkey" });
+    const learn = await screen.findByTestId("learn-hotkey-recorder");
+    const copyLast = screen.getByTestId("copy-last-hotkey-recorder");
+    expect(screen.getByText("从选中文字学习")).toBeInTheDocument();
+    // docs/dictation.md §35 (2026-11-25): the caret left in the change is enough.
+    expect(screen.getByText(/把光标留在改过的地方，或选中改好的文字/)).toBeInTheDocument();
+    expect(screen.getByTestId("learn-hotkey-status")).toHaveTextContent("未设置");
+    expect(screen.queryByRole("button", { name: "清除 · 从选中文字学习" })).toBeNull();
+    // One recorder at a time.
+    await user.click(screen.getByRole("button", { name: "录制 · 复制上一条结果" }));
+    expect(copyLast).toHaveAttribute("data-recording", "true");
+    await user.click(screen.getByRole("button", { name: "录制 · 从选中文字学习" }));
+    expect(copyLast).toHaveAttribute("data-recording", "false");
+    expect(learn).toHaveAttribute("data-recording", "true");
+    await user.keyboard("{Control>}{Alt>}{l>}");
+    await user.keyboard("{/l}{/Alt}{/Control}");
+    await waitFor(() => {
+      expect(backend.peek().settings.learn_hotkey).toBe("Ctrl+Alt+L");
+    });
+    expect(screen.getByTestId("learn-hotkey-status")).toHaveTextContent("已保存 · 快捷键已生效");
+    // The voice edit's chord is refused with the core's reason; the chord stays.
+    await user.click(screen.getByRole("button", { name: "重新录制 · 从选中文字学习" }));
+    await user.keyboard("{Control>}{Alt>}{e>}{/e}{/Alt}{/Control}");
+    await waitFor(() => {
+      expect(
+        backend.log.some(
+          (e) =>
+            e.type === "error" &&
+            e.message === "learn_hotkey: Ctrl+Alt+E 已用作「编辑选中文本」的快捷键",
+        ),
+      ).toBe(true);
+    });
+    expect(backend.peek().settings.learn_hotkey).toBe("Ctrl+Alt+L");
+    // The shell could not register it: the row says so and the banner offers a new chord.
+    act(() => {
+      backend.publish({
+        type: "hotkey",
+        registered: DEFAULT_HOTKEY,
+        learn_error: "Ctrl+Alt+L 与另一个快捷键相同，未生效",
+        pressed: false,
+        capturing: false,
+        backend: "global-shortcut · Windows · RegisterHotKey",
+      });
+    });
+    expect(await screen.findByText("Ctrl+Alt+L 与另一个快捷键相同，未生效")).toBeInTheDocument();
+    expect(screen.getByTestId("learn-hotkey-status")).toHaveTextContent("已保存 · 未能生效");
+    await user.click(screen.getByRole("button", { name: "更换快捷键" }));
+    expect(learn).toHaveAttribute("data-recording", "true");
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "清除 · 从选中文字学习" }));
+    await waitFor(() => {
+      expect(backend.peek().settings).not.toHaveProperty("learn_hotkey");
+    });
+    expect(screen.getByTestId("learn-hotkey-status")).toHaveTextContent("未设置");
+  });
+
+  it("docs/dictation.md section 36: 家居 has its own recorder, none by default, refuses the other four chords and says it needs a Home Assistant", async () => {
+    const user = userEvent.setup();
+    const { backend } = renderApp({ path: "/settings/hotkey" });
+    const home = await screen.findByTestId("home-hotkey-recorder");
+    const learn = screen.getByTestId("learn-hotkey-recorder");
+    expect(
+      screen.getByText(/Voltip 识别后交给你在「智能家居」中设置的 Home Assistant/),
+    ).toBeVisible();
+    expect(screen.getByTestId("home-hotkey-status")).toHaveTextContent("未设置");
+    // No Home Assistant set up yet: the row says where to set one up.
+    expect(
+      screen.getByText("需要先在「智能家居」中填写 Home Assistant 的地址和令牌"),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "清除 · 家居" })).toBeNull();
+    // One recorder at a time, both ways.
+    await user.click(screen.getByRole("button", { name: "录制 · 从选中文字学习" }));
+    expect(learn).toHaveAttribute("data-recording", "true");
+    await user.click(screen.getByRole("button", { name: "录制 · 家居" }));
+    expect(learn).toHaveAttribute("data-recording", "false");
+    expect(home).toHaveAttribute("data-recording", "true");
+    await user.keyboard("{Control>}{Alt>}{h>}");
+    await user.keyboard("{/h}{/Alt}{/Control}");
+    await waitFor(() => {
+      expect(backend.peek().settings.home_hotkey).toBe("Ctrl+Alt+H");
+    });
+    expect(screen.getByTestId("home-hotkey-status")).toHaveTextContent("已保存 · 快捷键已生效");
+    await user.click(screen.getByRole("button", { name: "重新录制 · 家居" }));
+    expect(home).toHaveAttribute("data-recording", "true");
+    await user.click(screen.getByRole("button", { name: "重新录制" }));
+    expect(home).toHaveAttribute("data-recording", "false");
+    await user.keyboard("{Escape}");
+    // The dictation chord is refused with the core's reason; the chord stays.
+    await user.click(screen.getByRole("button", { name: "重新录制 · 家居" }));
+    await user.keyboard("{Control>}{Alt>}{ >}{/ }{/Alt}{/Control}");
+    await waitFor(() => {
+      expect(
+        backend.log.some(
+          (e) => e.type === "error" && e.message === "home_hotkey: Ctrl+Alt+Space 已用作听写快捷键",
+        ),
+      ).toBe(true);
+    });
+    expect(backend.peek().settings.home_hotkey).toBe("Ctrl+Alt+H");
+    // The shell could not register it: the row says so and the banner offers a new chord.
+    act(() => {
+      backend.publish({
+        type: "hotkey",
+        registered: DEFAULT_HOTKEY,
+        home_error: "Ctrl+Alt+H 与另一个快捷键相同，未生效",
+        pressed: false,
+        capturing: false,
+        backend: "global-shortcut · Windows · RegisterHotKey",
+      });
+    });
+    expect(await screen.findByText("Ctrl+Alt+H 与另一个快捷键相同，未生效")).toBeInTheDocument();
+    expect(screen.getByTestId("home-hotkey-status")).toHaveTextContent("已保存 · 未能生效");
+    await user.click(screen.getByRole("button", { name: "更换快捷键" }));
+    expect(home).toHaveAttribute("data-recording", "true");
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "清除 · 家居" }));
+    await waitFor(() => {
+      expect(backend.peek().settings).not.toHaveProperty("home_hotkey");
+    });
+    expect(screen.getByTestId("home-hotkey-status")).toHaveTextContent("未设置");
+  });
+
+  it("docs/dictation.md section 36: with Home Assistant set up the home row needs nothing more, and its chord shows as registered", async () => {
+    const backend = new MockBackend({
+      settings: { home: { url: "http://192.168.1.20:8123" }, home_hotkey: "Ctrl+Alt+H" },
+      home: { tokenSaved: true },
+    });
+    renderApp({ path: "/settings/hotkey", backend });
+    await screen.findByTestId("home-hotkey-recorder");
+    expect(screen.getByTestId("home-hotkey-status")).toHaveTextContent("已保存 · 快捷键已生效");
+    expect(screen.queryByText(/需要先在「智能家居」中填写/)).toBeNull();
+    // The session's command for the home key, next to the other two.
+    expect(screen.getByTestId("capability-command")).toHaveTextContent(
+      "voltip-desktop --home-toggle",
+    );
   });
 
   it("regression: without a refine key the edit row says it needs the AI refine service (section 19)", async () => {

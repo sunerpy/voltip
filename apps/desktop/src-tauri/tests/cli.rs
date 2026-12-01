@@ -15,7 +15,7 @@ use voltip_core::dictation::fakes::speech_recording;
 use voltip_core::{ChineseScript, DEFAULT_LOCAL_MODEL_ID, EdgeSource, EngineSettings, ProviderId, Settings, SettingsStore, TakeKind};
 use voltip_desktop_lib::DEV_DATA_DIR_ENV;
 use voltip_desktop_lib::cli::{
-    Action, Cli, ExitCode, Remote, TranscribeArgs, TranscribeOutput, compute_for, copy_last_from_args, default_model, download_model, list_compute,
+    Action, Cli, ExitCode, Remote, TermsRule, TranscribeArgs, TranscribeOutput, compute_for, copy_last_from_args, default_model, download_model, list_compute,
     list_devices, list_models, quit_from_args, remote_from_args, run_headless, transcribe_file, transcribe_path,
 };
 use voltip_tauri_bridge::UiCommand;
@@ -148,6 +148,37 @@ fn edit_toggle_flag_parses_into_an_edit_edge_and_conflicts_with_the_other_action
     assert!(help.contains("--edit-toggle"), "{help}");
 }
 
+/// docs/dictation.md §36: `--home-toggle` is the home key's remote control — a CLI press with
+/// `purpose: home` — and conflicts with the other actions like `--edit-toggle` does; with no
+/// instance running it starts the GUI, which drops it.
+#[test]
+fn home_toggle_flag_parses_into_a_home_edge_and_conflicts_with_the_other_actions() {
+    assert_eq!(parse(&["--home-toggle"]).unwrap().action(), Action::Gui { start_hidden: false, remote: Some(Remote::HomeToggle) });
+    assert_eq!(parse(&["--start-hidden", "--home-toggle"]).unwrap().action(), Action::Gui { start_hidden: true, remote: Some(Remote::HomeToggle) });
+    for bad in [
+        &["--home-toggle", "--toggle"][..],
+        &["--home-toggle", "--edit-toggle"],
+        &["--home-toggle", "--cancel"],
+        &["--home-toggle", "--quit"],
+        &["--home-toggle", "--copy-last"],
+        &["--home-toggle", "--learn-selection"],
+        &["--home-toggle", "--list-models"],
+        &["--home-toggle", "--list-devices"],
+        &["--home-toggle", "--transcribe-file", "a.wav"],
+    ] {
+        assert!(parse(bad).is_err(), "{bad:?}");
+    }
+    let argv = |a: &[&str]| std::iter::once("voltip").chain(a.iter().copied()).map(str::to_owned).collect::<Vec<_>>();
+    assert_eq!(remote_from_args(&argv(&["--home-toggle"])), Some(Remote::HomeToggle));
+    assert!(!quit_from_args(&argv(&["--home-toggle"])) && !copy_last_from_args(&argv(&["--home-toggle"])));
+    assert!(matches!(
+        Remote::HomeToggle.command(),
+        UiCommand::HotkeyEdge { pressed: true, source: EdgeSource::Cli, purpose: TakeKind::Home, chorded: false, .. }
+    ));
+    let help = parse(&["--help"]).unwrap_err().to_string();
+    assert!(help.contains("--home-toggle"), "{help}");
+}
+
 /// `--quit` asks the running instance to exit (the tray's 退出 Voltip, for scripts and the Windows
 /// real-window smoke); it never starts a GUI and conflicts with every other action.
 #[test]
@@ -156,6 +187,7 @@ fn quit_flag_reaches_the_running_instance_and_conflicts_with_the_other_actions()
     for bad in [
         &["--quit", "--toggle"][..],
         &["--quit", "--edit-toggle"],
+        &["--quit", "--home-toggle"],
         &["--quit", "--cancel"],
         &["--quit", "--start-hidden"],
         &["--quit", "--list-models"],
@@ -185,6 +217,7 @@ fn copy_last_flag_reaches_the_running_instance_and_conflicts_with_the_other_acti
     for bad in [
         &["--copy-last", "--toggle"][..],
         &["--copy-last", "--edit-toggle"],
+        &["--copy-last", "--home-toggle"],
         &["--copy-last", "--cancel"],
         &["--copy-last", "--quit"],
         &["--copy-last", "--start-hidden"],
@@ -360,7 +393,7 @@ fn transcribe_file_headless_prints_text_or_json_and_fails_with_an_empty_stdout_w
 
     // `--list-models` over the same library: every catalogue entry with its install state.
     let mut out = Vec::new();
-    assert_eq!(list_models(&models, &mut out), ExitCode::Ok);
+    assert_eq!(list_models(&models, TermsRule::AgreedIn(dir.path()), &mut out), ExitCode::Ok);
     let listing = String::from_utf8(out).unwrap();
     let lines: Vec<&str> = listing.lines().collect();
     // One line per model the store lists (the catalogue may carry implicit entries it hides).
@@ -368,10 +401,18 @@ fn transcribe_file_headless_prints_text_or_json_and_fails_with_an_empty_stdout_w
     assert!(lines.len() >= 5, "{listing}");
     assert!(lines.iter().any(|l| l.starts_with("sense-voice-small\tinstalled\t")), "{listing}");
     assert!(lines.iter().any(|l| l.starts_with("qwen3-asr-0.6b\tnot_installed\t")), "{listing}");
+    assert!(lines.iter().any(|l| l.starts_with("medasr\tnot_installed\t")), "the desktop lists MedASR: {listing}");
     // The dispatcher the binary uses, over the app data dir (`models/` under it).
     let (mut out, mut err) = (Vec::new(), Vec::new());
     assert_eq!(run_headless(&Action::ListModels, dir.path(), &mut out, &mut err), ExitCode::Ok);
     assert_eq!(String::from_utf8(out).unwrap(), listing);
+    // docs/dictation.md §10.10: MedASR downloads only once its terms were agreed to in the app;
+    // until then the command line says where, before fetching anything.
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    assert_eq!(run_headless(&Action::DownloadModel { id: "medasr".into() }, dir.path(), &mut out, &mut err), ExitCode::Failed);
+    let err = String::from_utf8(err).unwrap();
+    assert!(out.is_empty() && err.contains("voltip: medasr: 需要先同意该模型的使用条款") && err.contains("「语音模型 › 本机」"), "{err}");
+    assert!(!models.join("medasr").exists(), "nothing was fetched");
     // The dispatcher's real-engine path over a model that is not installed: non-zero, empty stdout.
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let action =
@@ -549,11 +590,14 @@ static TINY_CATALOGUE: [ModelEntry; 1] = [ModelEntry {
     package: None,
     files: &TINY_FILES,
     max_piece: std::time::Duration::from_secs(119),
+    terms: None,
+    markup: voltip_asr_local::catalogue::Markup::None,
 }];
 
 fn download(store: &ModelStore, id: &str) -> (ExitCode, String, String) {
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let code = download_model(store, id, &mut out, &mut err);
+    let data_dir = store.root();
+    let code = download_model(store, id, TermsRule::AgreedIn(&data_dir), &mut out, &mut err);
     (code, String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
 }
 

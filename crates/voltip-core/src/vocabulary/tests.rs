@@ -118,6 +118,37 @@ fn pack_terms_follow_the_dictionary_inside_the_same_caps() {
     assert_eq!(Vocabulary::empty().with_terms(&["API", "SDK"]).glossary(), ["API", "SDK"]);
 }
 
+/// docs/dictation.md §36: a home take's term pack goes in front of the dictionary's terms, inside
+/// the same caps; a term already in (ASCII case) is skipped, and so is one that does not fit — a
+/// shorter one after it still joins. Corrections, rules and the dictionary's vocabulary are unchanged.
+#[test]
+fn home_terms_lead_the_glossary_inside_the_same_caps() {
+    let entries = vec![entry("Kubernetes", &["酷伯内提斯"]), entry("Voltip", &[])];
+    let vocab = Vocabulary::compile(&entries, &[]);
+    let with = vocab.with_leading_terms(&["猪灯", "kubernetes", "空调"]);
+    assert_eq!(with.glossary(), ["猪灯", "kubernetes", "空调", "Voltip"]);
+    assert_eq!(vocab.glossary(), ["Kubernetes", "Voltip"], "the take's copy only");
+    assert_eq!(with.correct("酷伯内提斯").text, "Kubernetes", "the corrections are the dictionary's");
+    assert_eq!(vocab.with_leading_terms(&["猪灯".to_owned()]).glossary(), ["猪灯", "Kubernetes", "Voltip"], "owned names too");
+    assert_eq!(vocab.with_leading_terms(&[] as &[&str]).glossary(), vocab.glossary());
+    // A full dictionary gives way: the home terms are in, its last terms are not.
+    let many: Vec<DictionaryEntry> = (0..MAX_DICTIONARY_ENTRIES).map(|i| entry(&format!("{i:03}"), &[])).collect();
+    let full = Vocabulary::compile(&many, &[]).with_leading_terms(&["猪灯"]);
+    assert_eq!(full.glossary().len(), MAX_GLOSSARY_TERMS);
+    assert_eq!((full.glossary()[0].as_str(), full.glossary()[1].as_str(), full.glossary().last().map(String::as_str)), ("猪灯", "000", Some("198")));
+    // 15 × 62 + 14 × 2 = 958 characters: a 16th long term would pass 1000 and is skipped, 「Go」 and
+    // the dictionary's 「Kubernetes」 after it still fit (962, then 974).
+    let long: Vec<String> = (0..16).map(|i| format!("{i:02}{}", "x".repeat(60))).collect();
+    let mut terms: Vec<&str> = long.iter().map(String::as_str).collect();
+    terms.push("Go");
+    let wide = Vocabulary::compile(&entries[..1], &[]).with_leading_terms(&terms);
+    let glossary = wide.glossary();
+    assert_eq!(glossary.len(), 17, "{glossary:?}");
+    assert_eq!(&glossary[15..], ["Go", "Kubernetes"]);
+    assert!(!glossary.contains(&long[15]), "skipped, not stopped");
+    assert!(glossary_prompt(glossary).unwrap().chars().count() <= MAX_GLOSSARY_CHARS);
+}
+
 /// Rules run in list order, each on the previous output (chaining); literal and regex; case.
 #[test]
 fn rules_run_in_order_and_chain() {

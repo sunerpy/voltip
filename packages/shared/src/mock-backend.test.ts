@@ -46,6 +46,13 @@ import {
   MOCK_ENGINE_BUILTIN,
   MOCK_FINALIZE_MS,
   MOCK_HOTKEY_BACKEND,
+  MOCK_HOME_ANSWER,
+  MOCK_HOME_MS,
+  MOCK_HOME_NAMES,
+  MOCK_HOME_NAMES_MS,
+  MOCK_HOME_PROBE_MS,
+  MOCK_HOME_RAW,
+  MOCK_HOME_VERSION,
   MOCK_LIVE_SCRIPT,
   MOCK_LIVE_STEP_MS,
   MOCK_METER_INTERVAL_MS,
@@ -68,6 +75,10 @@ import {
   MOCK_NO_SPEECH,
   MOCK_SCENE_MODE_NOT_READY,
   MOCK_STREAMING_MODEL_ID,
+  MOCK_MEDICAL_MODEL_ID,
+  MOCK_TERMS_FIRST,
+  MOCK_TERMS_PAGES,
+  mockSceneModeFallback,
   MockBackend as RealMockBackend,
   type MockBackendOptions,
   mockSameChord,
@@ -99,10 +110,13 @@ import {
   type DictionaryDraft,
   type EngineSettings,
   type HistoryEntry,
+  type LearnNotice,
+  type OutputMode,
   type ProviderId,
   type ServiceKind,
   MAX_BACKTEST_LIMIT,
   NIL_ID,
+  type ReplacementRule,
   type RuleDraft,
   type SceneDraft,
   type LevelFrame,
@@ -1500,10 +1514,19 @@ describe("MockBackend dictation pipeline (docs/dictation.md §2)", () => {
           preview_provider: provider,
           effective_output_mode: "streaming_final",
         },
+        // The take runs as 边说边识别: the pill's words say it streams where they are the stream's
+        // (`LiveText.streaming`, added 2026-11-23 for the pill's notices). Next to the hidden
+        // stream the local model's words are a preview only, so they do not: changed on purpose in
+        // the review of 2026-11-24, as the core's `on_live`; the rule of this test is unchanged.
         live:
           source === undefined
             ? undefined
-            : { ...last, source, ...(provider === undefined ? {} : { provider }) },
+            : {
+                ...last,
+                source,
+                streaming: source === "stream",
+                ...(provider === undefined ? {} : { provider }),
+              },
         preview: source !== undefined,
         done: { text: livePreviewText(last), mode: "streaming_final", live_error: undefined },
       })),
@@ -1648,6 +1671,8 @@ describe("MockBackend history, engines and secrets", () => {
       "openai",
       "groq",
       "google",
+      "xai",
+      "mistral",
       "siliconflow",
       "aliyun",
       "volcengine_speech",
@@ -1875,7 +1900,7 @@ describe("MockBackend local models (docs/dictation.md §10)", () => {
     vi.useRealTimers();
   });
 
-  it("seeds the five catalogue tiers as not installed and inactive; the phone has none", () => {
+  it("seeds the six catalogue tiers as not installed and inactive; the phone has none", () => {
     const backend = new MockBackend({ now: () => clock });
     expect(backend.peek().models.map((m) => m.id)).toEqual([
       "qwen3-asr-0.6b",
@@ -1883,6 +1908,7 @@ describe("MockBackend local models (docs/dictation.md §10)", () => {
       "sense-voice-small",
       "paraformer-zh",
       "zipformer-stream-zh-en",
+      "medasr",
     ]);
     expect(backend.peek().models.map((m) => m.state)).toEqual(
       MOCK_MODEL_CATALOGUE.map(() => ({ kind: "not_installed" })),
@@ -1895,6 +1921,7 @@ describe("MockBackend local models (docs/dictation.md §10)", () => {
       ["轻量", "sense_voice", "light", ["offline"]],
       ["轻量 · 中文", "paraformer", "light", ["offline"]],
       ["实时预览", "zipformer_streaming", "streaming", ["streaming"]],
+      ["医学口述", "transcribe_cpp", "medical", ["offline", "whole_take_only"]],
     ]);
     expect(backend.peek().models.map((m) => m.recommended)).toEqual([
       true,
@@ -1902,15 +1929,56 @@ describe("MockBackend local models (docs/dictation.md §10)", () => {
       false,
       false,
       false,
+      false,
     ]);
     expect(MOCK_MODEL_CATALOGUE.map((m) => m.size_bytes)).toEqual([
-      690_417_824, 1_692_554_208, 239_549_735, 227_405_559, 169_347_218,
+      690_417_824, 1_692_554_208, 239_549_735, 227_405_559, 169_347_218, 127_712_448,
+    ]);
+    // docs/dictation.md §10.10: only MedASR comes under terms, not agreed to yet.
+    expect(backend.peek().models.map((m) => m.terms)).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { kind: "hai_def", accepted: false },
     ]);
     expect(MOCK_STREAMING_MODEL_ID).toBe("zipformer-stream-zh-en");
     const phone = new MockBackend({ role: "phone", now: () => clock });
     expect(phone.peek().models).toEqual([]);
     backend.destroy();
     phone.destroy();
+  });
+
+  it("downloads a model under terms once they were agreed to, and opens only their pages (docs/dictation.md §10.10)", async () => {
+    const backend = new MockBackend({ now: () => clock });
+    const errors: string[] = [];
+    backend.on((event) => {
+      if (event.type === "error") errors.push(event.message);
+    });
+    await backend.invoke("model_download", { id: MOCK_MEDICAL_MODEL_ID });
+    await backend.invoke("model_import", { id: MOCK_MEDICAL_MODEL_ID });
+    expect(errors).toEqual([MOCK_TERMS_FIRST, MOCK_TERMS_FIRST]);
+    const medasr = () => backend.peek().models.find((m) => m.id === MOCK_MEDICAL_MODEL_ID);
+    expect(medasr()?.state.kind).toBe("not_installed");
+    await backend.invoke("model_terms_accept", { id: MOCK_MEDICAL_MODEL_ID });
+    expect(medasr()?.terms).toEqual({ kind: "hai_def", accepted: true });
+    await backend.invoke("model_download", { id: MOCK_MEDICAL_MODEL_ID });
+    expect(medasr()?.state.kind).toBe("downloading");
+    // Nothing to agree to: an unknown id, a model under no terms.
+    await backend.invoke("model_terms_accept", { id: "nope" });
+    await backend.invoke("model_terms_accept", { id: "sense-voice-small" });
+    expect(errors.slice(2)).toEqual([
+      "models: 目录中没有 nope",
+      "models: sense-voice-small 没有使用条款",
+    ]);
+    await backend.modelTermsOpen(MOCK_MEDICAL_MODEL_ID, "terms");
+    await backend.modelTermsOpen(MOCK_MEDICAL_MODEL_ID, "policy");
+    expect(backend.modelTermsOpened).toEqual([MOCK_TERMS_PAGES.terms, MOCK_TERMS_PAGES.policy]);
+    await expect(backend.modelTermsOpen("sense-voice-small", "terms")).rejects.toThrow(
+      "model_terms_open: sense-voice-small comes under no terms",
+    );
+    backend.destroy();
   });
 
   it("regression: model_download streams progress → verifying → installed and flips local_ready for the selected model", async () => {
@@ -1931,7 +1999,14 @@ describe("MockBackend local models (docs/dictation.md §10)", () => {
       asr_model: "轻量",
     });
     expect(engineReady(backend.peek().engines)).toBe(false);
-    expect(backend.peek().models.map((m) => m.active)).toEqual([false, false, true, false, false]);
+    expect(backend.peek().models.map((m) => m.active)).toEqual([
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+    ]);
     const events = collect(backend);
     await backend.invoke("model_download", { id: "sense-voice-small" });
     const total = 239_549_735;
@@ -2094,7 +2169,14 @@ describe("MockBackend local models (docs/dictation.md §10)", () => {
       asr_host: "",
       asr_model: "均衡",
     });
-    expect(backend.peek().models.map((m) => m.active)).toEqual([true, false, false, false, false]);
+    expect(backend.peek().models.map((m) => m.active)).toEqual([
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+    ]);
     // Picking the installed light model: active moves, readiness follows.
     await backend.invoke("settings_set_engines", {
       engines: {
@@ -2108,7 +2190,14 @@ describe("MockBackend local models (docs/dictation.md §10)", () => {
       local_ready: true,
       asr_model: "轻量",
     });
-    expect(backend.peek().models.map((m) => m.active)).toEqual([false, false, true, false, false]);
+    expect(backend.peek().models.map((m) => m.active)).toEqual([
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+    ]);
     // Picking the other (not installed) light model: readiness drops.
     await backend.invoke("settings_set_engines", {
       engines: { ...defaultEngineSettings(), asr_provider: "local", local_model: "paraformer-zh" },
@@ -2118,7 +2207,14 @@ describe("MockBackend local models (docs/dictation.md §10)", () => {
       local_ready: false,
       asr_model: "轻量 · 中文",
     });
-    expect(backend.peek().models.map((m) => m.active)).toEqual([false, false, false, true, false]);
+    expect(backend.peek().models.map((m) => m.active)).toEqual([
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+    ]);
     // Back to the built-in service: nothing is active, no host, local fields cleared.
     await backend.invoke("settings_set_engines", {
       engines: { ...defaultEngineSettings(), local_model: "sense-voice-small" },
@@ -2335,7 +2431,7 @@ describe("MockBackend locale, auto-update and updater (docs/frontend.md §7)", (
     store.destroy();
   });
 
-  it("the built-in service previews itself when it says so (docs/dictation.md section 11.8): live_source cloud without the model, and the streaming modes take effect; other providers and the switch follow the old rule", async () => {
+  it("the built-in service previews itself when it says so (docs/dictation.md section 11.8): live_source cloud without the model, and the streaming modes take effect; with the switch off it shows nothing and still writes the streaming modes' text; other providers follow the old rule", async () => {
     const builtIn = {
       asr: { model: MOCK_ENGINE_BUILTIN.asr_model, key: true, preview: true },
       llm: { model: MOCK_ENGINE_BUILTIN.refine_model, key: true },
@@ -2352,12 +2448,28 @@ describe("MockBackend locale, auto-update and updater (docs/frontend.md §7)", (
       engines: { ...engines, output_mode: "live_inject" },
     });
     expect(backend.peek().engines.effective_output_mode).toBe("live_inject");
-    // docs/dictation.md §11.10: the provider's words off, the built-in service previews nothing.
+    // docs/dictation.md §11.10: the provider's words off, the built-in service previews nothing
+    // while a whole take is spoken. The rule for live_ready changed on purpose (user report
+    // 2026-11-23: 边说边识别 with the switch off wrote the on-device model's text): the built-in
+    // service writes the streaming modes' text whatever the switch says, so they still take effect.
     await backend.invoke("settings_set_engines", {
       engines: { ...engines, provider_preview: false },
     });
-    expect(backend.peek().engines.live_ready).toBe(false);
+    expect(backend.peek().engines.live_ready).toBe(true);
     expect(backend.peek().engines.live_source).toBeUndefined();
+    expect(backend.peek().engines.preview_source).toBeUndefined();
+    expect(backend.peek().engines.effective_output_mode).toBe("whole_take");
+    // In a streaming mode the built-in service recognises the take as it is spoken, unseen.
+    await backend.invoke("settings_set_engines", {
+      engines: { ...engines, provider_preview: false, output_mode: "streaming_final" },
+    });
+    expect(backend.peek().engines).toMatchObject({
+      live_ready: true,
+      live_source: "cloud",
+      effective_output_mode: "streaming_final",
+    });
+    expect(backend.peek().engines.preview_source).toBeUndefined();
+    expect(backend.peek().engines.preview_provider).toBeUndefined();
     // Another provider does not preview by decoding again: without the model, no source.
     await backend.invoke("settings_set_engines", {
       engines: {
@@ -2668,6 +2780,11 @@ describe("MockBackend output modes (docs/dictation.md §12)", () => {
   const last = MOCK_LIVE_SCRIPT.at(-1);
   if (!last) throw new Error("script");
   const preview = livePreviewText(last);
+  /** A release build's built-in service, which previews itself (docs/dictation.md §11.8). */
+  const PREVIEWING = {
+    asr: { model: MOCK_ENGINE_BUILTIN.asr_model, key: true, preview: true },
+    llm: { model: MOCK_ENGINE_BUILTIN.refine_model, key: true },
+  };
 
   it("regression: effective_output_mode is the requested mode once the streaming model is installed and whole_take until then; it follows the install state and the 本地模型预览 switch", async () => {
     const backend = new MockBackend({
@@ -2883,6 +3000,561 @@ describe("MockBackend output modes (docs/dictation.md §12)", () => {
       text: MOCK_DICTATION_TEXT,
     });
     degraded.destroy();
+  });
+
+  it("regression: with 服务商的实时文字 off the built-in service still writes the text of a 边说边识别 take; the pill shows the local model's words with 本地模型预览 on and none with it off (docs/dictation.md §11.10)", async () => {
+    // User report 2026-11-23 (Windows): 边说边识别 on the built-in service with 服务商的实时文字
+    // off took its text from the on-device streaming model (实时预览, Zipformer): poor accuracy,
+    // the last words of a take lost (the core's
+    // `regression_with_its_words_off_the_built_in_service_still_writes_the_streaming_text`).
+    for (const local_preview of [true, false]) {
+      const backend = new MockBackend({
+        now: () => clock,
+        history: [],
+        builtIn: PREVIEWING,
+        models: installed,
+        settings: {
+          engines: {
+            ...defaultEngineSettings(),
+            provider_preview: false,
+            local_preview,
+            output_mode: "streaming_final",
+            refine_enabled: false,
+          },
+        },
+      });
+      const engines = backend.peek().engines;
+      await backend.invoke("dictation_start");
+      tick(MOCK_MIC_READY_MS + MOCK_LIVE_STEP_MS * MOCK_LIVE_SCRIPT.length);
+      const listening = backend.peek().dictation.phase;
+      await backend.invoke("dictation_stop");
+      const stopped = backend.peek().dictation.phase;
+      tick(MOCK_FINALIZE_MS);
+      const done = backend.peek().dictation.phase;
+      backend.destroy();
+      expect(
+        {
+          engines: [
+            engines.live_ready,
+            engines.live_source,
+            engines.preview_source,
+            engines.preview_provider,
+            engines.effective_output_mode,
+          ],
+          // The pill: the local model's words with its switch on, none with it off.
+          shown:
+            listening.phase === "listening" ? (listening.live?.source ?? "none") : listening.phase,
+          stage: stopped.phase === "processing" ? stopped.stage : stopped.phase,
+          done:
+            done.phase === "done"
+              ? [done.mode, done.raw_text, done.text, done.live_error]
+              : done.phase,
+        },
+        `本地模型预览 ${local_preview ? "on" : "off"}`,
+      ).toEqual({
+        engines: [true, "cloud", local_preview ? "local" : undefined, undefined, "streaming_final"],
+        shown: local_preview ? "local" : "none",
+        stage: "finalizing",
+        done: ["streaming_final", preview, preview, undefined],
+      });
+    }
+  });
+
+  it("regression: a streaming take's live text says it streams, a whole take's does not (docs/dictation.md §12)", async () => {
+    // The review of 边说边输入, 2026-11-23: the pill could not tell a whole take's preview from the
+    // live session that writes a streaming take's text, so it said nothing when that session
+    // stopped. The core marks it (`LiveText.streaming`).
+    const live = async (output_mode: OutputMode) => {
+      const backend = new MockBackend({
+        now: () => clock,
+        history: [],
+        models: installed,
+        settings: { engines: { ...defaultEngineSettings(), output_mode, refine_enabled: false } },
+      });
+      await backend.invoke("dictation_start");
+      tick(MOCK_MIC_READY_MS + MOCK_LIVE_STEP_MS * 2);
+      const phase = backend.peek().dictation.phase;
+      backend.destroy();
+      return phase.phase === "listening" ? [phase.live?.streaming, phase.live?.switched] : [];
+    };
+    expect(await live("whole_take")).toEqual([false, false]);
+    expect(await live("streaming_final")).toEqual([true, false]);
+    expect(await live("live_inject")).toEqual([true, false]);
+  });
+
+  it("regression: 边说边输入 types nothing more once another window is in front: the pill says so, and the end copies what was not typed, offered on its own when sentences were (docs/dictation.md §12, §14.3)", async () => {
+    // The review of 边说边输入 on realtime models, 2026-11-23: after a window switch the result card
+    // offered the whole take, whose start was typed already; the core copies the rest and sends it
+    // as `done.rest` (engine.rs
+    // `regression_live_inject_stops_pasting_after_a_window_switch_and_copies_the_rest`).
+    const backend = new MockBackend({
+      now: () => clock,
+      history: [],
+      models: installed,
+      settings: { engines: { ...defaultEngineSettings(), output_mode: "live_inject" } },
+    });
+    const listening = () => {
+      const phase = backend.peek().dictation.phase;
+      return phase.phase === "listening" ? phase.live : undefined;
+    };
+    const finish = async () => {
+      await backend.invoke("dictation_stop");
+      tick(MOCK_FINALIZE_MS * 2);
+      return backend.peek().dictation.phase;
+    };
+    // The window changes before the first sentence: nothing is typed, the pill says so once a
+    // sentence is due, and the whole text is copied (no `rest`: nothing of it is in the window).
+    await backend.invoke("dictation_start");
+    tick(MOCK_MIC_READY_MS + MOCK_LIVE_STEP_MS * 2);
+    backend.simulateWindowSwitch(true);
+    expect(listening()?.switched).toBe(false);
+    tick(MOCK_LIVE_STEP_MS * 2);
+    expect([listening()?.injected, listening()?.switched, listening()?.streaming]).toEqual([
+      0,
+      true,
+      true,
+    ]);
+    // The rest of the script: the second sentence grows.
+    tick(MOCK_LIVE_STEP_MS * 2);
+    let done = await finish();
+    expect(done).toMatchObject({
+      phase: "done",
+      mode: "live_inject",
+      via: "clipboard",
+      clipboard_code: "target_changed",
+      text: preview,
+    });
+    expect(done).not.toHaveProperty("rest");
+    expect(backend.peek().history_recent[0]?.outcome).toMatchObject({ code: "target_changed" });
+    await backend.invoke("dictation_dismiss", { session: backend.peek().dictation.session });
+    // The window changes after the first sentence was typed: it stays typed, and only the rest is
+    // copied; the text is still the whole take.
+    backend.simulateWindowSwitch(false);
+    await backend.invoke("dictation_start");
+    tick(MOCK_MIC_READY_MS + MOCK_LIVE_STEP_MS * 4);
+    expect(listening()?.injected).toBe(1);
+    backend.simulateWindowSwitch(true);
+    tick(MOCK_LIVE_STEP_MS * 2);
+    // No sentence was due since: the pill learns of the switch only when one is.
+    expect([listening()?.injected, listening()?.switched]).toEqual([1, false]);
+    done = await finish();
+    expect(done).toMatchObject({
+      phase: "done",
+      via: "clipboard",
+      clipboard_code: "target_changed",
+      text: preview,
+      rest: last.current,
+    });
+    await backend.invoke("dictation_dismiss", { session: backend.peek().dictation.session });
+    // Switched while a later sentence is due: a cancel keeps only what was typed.
+    backend.simulateWindowSwitch(false);
+    await backend.invoke("dictation_start");
+    tick(MOCK_MIC_READY_MS + MOCK_LIVE_STEP_MS);
+    backend.simulateWindowSwitch(true);
+    tick(MOCK_LIVE_STEP_MS * 3);
+    await backend.invoke("dictation_cancel");
+    expect(backend.peek().dictation.phase).toEqual({ phase: "cancelled", injected_chars: 0 });
+    backend.destroy();
+  });
+
+  it("regression: next to text the built-in service writes unseen, the pill shows the local model's words without 已输入 marks, as a preview only, and the service's failure as the notice that the rest comes after the release (docs/dictation.md §11.10, §12)", async () => {
+    // Review of the 2026-11-23 change: with 服务商的实时文字 off, the mock marked the local model's
+    // sentences 已输入 on the pill of a 边说边输入 take the built-in service wrote; the core does not
+    // (`on_live_injected`: "no pasted marks there"). The review of 2026-11-24 changed two rules of
+    // this test on purpose, as the core did: the local model's words there are a preview, so they
+    // do not say the take streams and a failure of theirs is no notice (`on_live`,
+    // `regression_the_local_previews_failure_next_to_a_hidden_text_session_is_no_streaming_notice`);
+    // the service's failure stops the take's text, so the pill says the rest comes after the
+    // release in place of the local model's words, which stop (`on_hidden_degraded`). Before, the
+    // pill named no reason and went on with them.
+    const committed = last.committed[0];
+    if (!committed) throw new Error("script");
+    const take = (output_mode: "streaming_final" | "live_inject", local_preview = true) =>
+      new MockBackend({
+        now: () => clock,
+        history: [],
+        builtIn: PREVIEWING,
+        models: installed,
+        settings: {
+          engines: {
+            ...defaultEngineSettings(),
+            provider_preview: false,
+            local_preview,
+            output_mode,
+            refine_enabled: false,
+          },
+        },
+      });
+    const pill = (backend: MockBackend) => {
+      const phase = backend.peek().dictation.phase;
+      return phase.phase === "listening" ? phase.live : undefined;
+    };
+    // 边说边输入: the service pastes the first sentence; the pill shows the local model's words
+    // unmarked, as a preview, and a cancel still reports what was pasted.
+    const inject = take("live_inject");
+    await inject.invoke("dictation_start");
+    tick(MOCK_MIC_READY_MS + MOCK_LIVE_STEP_MS * 4);
+    expect(pill(inject)).toEqual({ ...MOCK_LIVE_SCRIPT[3], source: "local", injected: 0 });
+    await inject.invoke("dictation_cancel");
+    expect(inject.peek().dictation.phase).toEqual({
+      phase: "cancelled",
+      injected_chars: Array.from(committed.text).length,
+    });
+    inject.destroy();
+    // 边说边识别: the service fails; the pill keeps the local model's words with the notice, they
+    // stop there, and the take's text falls back to the whole recording with the reason.
+    const stream = take("streaming_final");
+    await stream.invoke("dictation_start");
+    tick(MOCK_MIC_READY_MS + MOCK_LIVE_STEP_MS * 2);
+    expect(pill(stream)).toEqual({ ...MOCK_LIVE_SCRIPT[1], source: "local" });
+    stream.simulateLiveDegraded("live tap overrun");
+    const notice = {
+      ...MOCK_LIVE_SCRIPT[1],
+      source: "local",
+      degraded: "live tap overrun",
+      streaming: true,
+    };
+    expect(pill(stream)).toEqual(notice);
+    tick(MOCK_LIVE_STEP_MS * (MOCK_LIVE_SCRIPT.length - 2));
+    expect(pill(stream)).toEqual(notice);
+    await stream.invoke("dictation_stop");
+    tick(MOCK_ASR_MS);
+    expect(stream.peek().dictation.phase).toMatchObject({
+      phase: "done",
+      mode: "whole_take",
+      live_error: "live tap overrun",
+      text: MOCK_DICTATION_RAW,
+    });
+    stream.destroy();
+    // With 本地模型预览 off the pill has no words: the notice comes on its own.
+    const unseen = take("streaming_final", false);
+    await unseen.invoke("dictation_start");
+    tick(MOCK_MIC_READY_MS + MOCK_LIVE_STEP_MS * 2);
+    expect(pill(unseen)).toBeUndefined();
+    unseen.simulateLiveDegraded("live tap overrun");
+    expect(pill(unseen)).toEqual({
+      committed: [],
+      current: "",
+      injected: 0,
+      degraded: "live tap overrun",
+      streaming: true,
+      switched: false,
+    });
+    unseen.destroy();
+  });
+
+  it("regression: with no words on the pill, 边说边输入's window switch still brings a live text that says so, and a plain paste brings none (docs/dictation.md §12, §14.3)", async () => {
+    // The review of 2026-11-24: next to text the built-in service writes unseen, with 本地模型预览
+    // off, the mock sent the pill nothing, so it never said that the window had changed; the core
+    // sends a live text that only says so (`on_live_injected`), and none for a plain paste (engine.rs
+    // `regression_with_its_words_off_the_built_in_service_still_writes_the_streaming_text`: "a plain
+    // paste with nothing on the pill made an empty live text").
+    const committed = last.committed[0];
+    if (!committed) throw new Error("script");
+    const backend = new MockBackend({
+      now: () => clock,
+      history: [],
+      builtIn: PREVIEWING,
+      models: installed,
+      settings: {
+        engines: {
+          ...defaultEngineSettings(),
+          provider_preview: false,
+          local_preview: false,
+          output_mode: "live_inject",
+          refine_enabled: false,
+        },
+      },
+    });
+    const pill = () => {
+      const phase = backend.peek().dictation.phase;
+      return phase.phase === "listening" ? phase.live : undefined;
+    };
+    // The first sentence is pasted: nothing on the pill, and a cancel reports it.
+    await backend.invoke("dictation_start");
+    tick(MOCK_MIC_READY_MS + MOCK_LIVE_STEP_MS * 4);
+    expect(pill()).toBeUndefined();
+    await backend.invoke("dictation_cancel");
+    expect(backend.peek().dictation.phase).toEqual({
+      phase: "cancelled",
+      injected_chars: Array.from(committed.text).length,
+    });
+    tick(MOCK_DICTATION_DWELL_MS);
+    // Another window is in front when the first sentence is due: the live text says so, without
+    // words or 已输入 marks, and stays as it is.
+    await backend.invoke("dictation_start");
+    tick(MOCK_MIC_READY_MS + MOCK_LIVE_STEP_MS * 2);
+    backend.simulateWindowSwitch(true);
+    tick(MOCK_LIVE_STEP_MS * 2);
+    const switched = { committed: [], current: "", injected: 0, streaming: false, switched: true };
+    expect(pill()).toEqual(switched);
+    tick(MOCK_LIVE_STEP_MS * 2);
+    expect(pill()).toEqual(switched);
+    await backend.invoke("dictation_stop");
+    tick(MOCK_FINALIZE_MS * 2);
+    const done = backend.peek().dictation.phase;
+    expect(done).toMatchObject({
+      phase: "done",
+      mode: "live_inject",
+      via: "clipboard",
+      clipboard_code: "target_changed",
+      text: preview,
+    });
+    expect(done).not.toHaveProperty("rest");
+    backend.destroy();
+  });
+
+  it("regression: while a fallback model taking whole recordings stands in for the realtime model, the Live preview model's words show while the take is spoken (docs/dictation.md §3.5, §11.10)", async () => {
+    // The review of 2026-11-24: the mock's live text loop waited for `live_ready`, which says
+    // whether the streaming modes take effect. While the stand-in runs the take whole it is false,
+    // and the Live preview model still previews it (`preview_source: local`), but the pill showed
+    // nothing. The loop follows the take's own sources now.
+    const backend = new MockBackend({
+      now: () => clock,
+      history: [],
+      providerKeys: [{ provider: "aliyun", kind: "asr" }],
+      models: installed,
+      settings: {
+        engines: {
+          ...defaultEngineSettings(),
+          asr_provider: "aliyun",
+          asr_fallback: {
+            enabled: true,
+            models: [{ provider: "aliyun", model: "qwen-audio-3.1-asr-flash" }],
+          },
+          output_mode: "streaming_final",
+          refine_enabled: false,
+        },
+      },
+    });
+    backend.simulateQuotaExhausted("asr", clock + 86_400_000);
+    expect(backend.peek().engines).toMatchObject({
+      live_ready: false,
+      live_source: "local",
+      preview_source: "local",
+      effective_output_mode: "whole_take",
+    });
+    await backend.invoke("dictation_start");
+    tick(MOCK_MIC_READY_MS + MOCK_LIVE_STEP_MS * MOCK_LIVE_SCRIPT.length);
+    const listening = backend.peek().dictation.phase;
+    expect(listening.phase === "listening" ? listening.live : listening.phase).toEqual({
+      ...last,
+      source: "local",
+    });
+    // The take itself runs whole, through the fallback chain.
+    await backend.invoke("dictation_stop");
+    tick(MOCK_ASR_MS);
+    expect(backend.peek().dictation.phase).toMatchObject({
+      phase: "done",
+      mode: "whole_take",
+      text: MOCK_DICTATION_RAW,
+    });
+    backend.destroy();
+  });
+
+  it("regression: 边说边输入 stops pasting at a paste the system refuses: the rest is copied at the end, offered on its own after typed sentences with the separator in front, and the whole text when the first sentence was refused (docs/dictation.md §12, §14.9)", async () => {
+    // The review of 2026-11-24: with the paste refused (GNOME's remote interaction not allowed, or
+    // its portal unavailable), the mock went on counting every sentence as typed, on the pill and
+    // in a cancel's count, and offered what came after them. The core stops at the paste that fell
+    // back to the clipboard and writes everything from there once at the end (engine.rs
+    // `live_inject_clipboard_fallback_accumulates_the_rest`); `Done.rest`, the part copied after
+    // typed sentences, keeps the separator in front when the window did not change, so the card's
+    // 粘贴 continues the typed text (`finish_live_inject`).
+    const committed = last.committed[0];
+    if (!committed) throw new Error("script");
+    const take = (rules: ReplacementRule[] = []) =>
+      new MockBackend({
+        now: () => clock,
+        history: [],
+        models: installed,
+        rules,
+        settings: { engines: { ...defaultEngineSettings(), output_mode: "live_inject" } },
+      });
+    const pill = (backend: MockBackend) => {
+      const phase = backend.peek().dictation.phase;
+      return phase.phase === "listening" ? phase.live : undefined;
+    };
+    const finish = async (backend: MockBackend) => {
+      await backend.invoke("dictation_stop");
+      tick(MOCK_FINALIZE_MS * 2);
+      const done = backend.peek().dictation.phase;
+      await backend.invoke("dictation_dismiss", { session: backend.peek().dictation.session });
+      return done;
+    };
+    // Refused from the first sentence: nothing is typed, and the whole text is copied (no `rest`).
+    const refused = take();
+    refused.simulatePasteRefused(true);
+    await refused.invoke("dictation_start");
+    tick(MOCK_MIC_READY_MS + MOCK_LIVE_STEP_MS * 4);
+    expect([pill(refused)?.committed.length, pill(refused)?.injected]).toEqual([1, 0]);
+    await refused.invoke("dictation_cancel");
+    expect(refused.peek().dictation.phase).toEqual({ phase: "cancelled", injected_chars: 0 });
+    tick(MOCK_DICTATION_DWELL_MS);
+    await refused.invoke("dictation_start");
+    tick(MOCK_MIC_READY_MS + MOCK_LIVE_STEP_MS * MOCK_LIVE_SCRIPT.length);
+    expect([pill(refused)?.injected, pill(refused)?.switched]).toEqual([0, false]);
+    let done = await finish(refused);
+    expect(done).toMatchObject({
+      phase: "done",
+      mode: "live_inject",
+      via: "clipboard",
+      clipboard_code: "remote_denied",
+      text: preview,
+    });
+    expect(done).not.toHaveProperty("rest");
+    expect(refused.peek().history_recent[0]?.outcome).toMatchObject({ code: "remote_denied" });
+    // Refused after the first sentence was typed: it stays typed, and the rest is offered on its
+    // own (the sample joins without a separator: CJK text).
+    refused.simulatePasteRefused(false);
+    await refused.invoke("dictation_start");
+    tick(MOCK_MIC_READY_MS + MOCK_LIVE_STEP_MS * 4);
+    expect(pill(refused)?.injected).toBe(1);
+    refused.simulatePasteRefused(true);
+    tick(MOCK_LIVE_STEP_MS * 2);
+    done = await finish(refused);
+    expect(done).toMatchObject({
+      via: "clipboard",
+      clipboard_code: "remote_denied",
+      text: preview,
+      rest: last.current,
+    });
+    // Refused at the first sentence and allowed again before the end: the final write pastes the
+    // whole text.
+    await refused.invoke("dictation_start");
+    tick(MOCK_MIC_READY_MS + MOCK_LIVE_STEP_MS * 4);
+    refused.simulatePasteRefused(false);
+    tick(MOCK_LIVE_STEP_MS * 2);
+    expect(pill(refused)?.injected).toBe(0);
+    done = await finish(refused);
+    expect(done).toMatchObject({ phase: "done", via: "paste", text: preview });
+    expect(done).not.toHaveProperty("rest");
+    expect(done).not.toHaveProperty("clipboard_code");
+    refused.destroy();
+    // GNOME's portal unavailable from the first sentence: the same, with its reason.
+    const portal = take();
+    portal.simulatePortalUnavailable(true);
+    await portal.invoke("dictation_start");
+    tick(MOCK_MIC_READY_MS + MOCK_LIVE_STEP_MS * MOCK_LIVE_SCRIPT.length);
+    expect(pill(portal)?.injected).toBe(0);
+    done = await finish(portal);
+    expect(done).toMatchObject({ via: "clipboard", clipboard_code: "remote_unavailable" });
+    expect(done).not.toHaveProperty("rest");
+    portal.destroy();
+    // Latin text on both sides of the cut (rules make it so): after a refused paste the copied
+    // rest starts with the separator, after a window switch it does not. Only `rest` is compared:
+    // the mock runs the rules on the whole text, where the core runs them on each sentence.
+    const rule = (id: string, pattern: string, replacement: string): ReplacementRule => ({
+      id,
+      name: pattern,
+      kind: "literal",
+      pattern,
+      replacement,
+      case_sensitive: true,
+      enabled: true,
+      created_at_ms: 1,
+      updated_at_ms: 1,
+      source: { kind: "manual" },
+      pending: false,
+    });
+    const latin = take([
+      rule("1b4e28ba-2fa1-4d2e-9f6a-0c1d2e3f4a5b", "helper，", "helper."),
+      rule("2c5f39cb-3ab2-4e3f-8a7b-1d2e3f4a5b6c", "然后在", "then in"),
+    ]);
+    const tail = "then in session assembly 里复用";
+    for (const [cut, rest] of [
+      ["refused", ` ${tail}`],
+      ["switched", tail],
+    ] as const) {
+      latin.simulatePasteRefused(false);
+      latin.simulateWindowSwitch(false);
+      await latin.invoke("dictation_start");
+      tick(MOCK_MIC_READY_MS + MOCK_LIVE_STEP_MS * 4);
+      if (cut === "refused") latin.simulatePasteRefused(true);
+      else latin.simulateWindowSwitch(true);
+      tick(MOCK_LIVE_STEP_MS * 2);
+      const finished = await finish(latin);
+      expect([cut, finished.phase === "done" ? finished.rest : finished.phase]).toEqual([
+        cut,
+        rest,
+      ]);
+    }
+    latin.destroy();
+  });
+
+  it("regression: the history row of a 边说边识别 take names what wrote its text: 实时预览 on this computer for the local streaming model, the built-in model for the built-in service, also when a scene asks for the mode (docs/dictation.md §3.14, §11.10)", async () => {
+    // With the 2026-11-23 report (Windows): a take the on-device 实时预览 model wrote was recorded
+    // under the configured model (the core's
+    // `regression_a_streamed_take_of_the_local_model_names_it_and_this_computer`).
+    const engines = { ...defaultEngineSettings(), refine_enabled: false };
+    const streaming = { ...engines, output_mode: "streaming_final" as const };
+    const wordsOff = { ...engines, provider_preview: false };
+    /** One take, in Slack under a scene asking for 边说边识别 when `scene`: its history row. */
+    const row = async (options: MockBackendOptions, scene = false) => {
+      const backend = new MockBackend({
+        now: () => clock,
+        history: [],
+        models: installed,
+        ...options,
+      });
+      if (scene) {
+        await backend.invoke("scenes_add", {
+          scene: {
+            name: "流式",
+            enabled: true,
+            match: { apps: ["slack"], title_contains: [] },
+            overrides: { output_mode: "streaming_final" },
+          },
+        });
+        backend.setForegroundApp({ id: "slack", name: "Slack" });
+      }
+      await backend.invoke("dictation_start");
+      tick(MOCK_MIC_READY_MS + MOCK_LIVE_STEP_MS * MOCK_LIVE_SCRIPT.length);
+      await backend.invoke("dictation_stop");
+      tick(MOCK_ASR_MS + MOCK_FINALIZE_MS);
+      const entry = backend.peek().history_recent[0];
+      backend.destroy();
+      return {
+        mode: entry?.mode,
+        raw_text: entry?.raw_text,
+        asr_model: entry?.asr_model,
+        asr_provider: entry?.asr_provider,
+      };
+    };
+    const byLocal = {
+      mode: "streaming_final",
+      raw_text: preview,
+      asr_model: "实时预览",
+      asr_provider: "local",
+    };
+    // The built-in service's takes name its model. The mock records no provider for them, as for
+    // its other takes, while the core records `builtin` (§3.14), so the provider is left out here.
+    const byBuiltIn = {
+      mode: "streaming_final",
+      raw_text: preview,
+      asr_model: MOCK_ENGINE_BUILTIN.asr_model,
+    };
+    // A built-in service without a preview of its own: the local streaming model writes the take.
+    expect(await row({ settings: { engines: streaming } })).toEqual(byLocal);
+    expect(await row({ settings: { engines } }, true)).toEqual(byLocal);
+    // The built-in service previewing itself writes it, also with its words off.
+    expect(await row({ builtIn: PREVIEWING, settings: { engines: streaming } })).toMatchObject(
+      byBuiltIn,
+    );
+    expect(
+      await row({
+        builtIn: PREVIEWING,
+        settings: { engines: { ...wordsOff, output_mode: "streaming_final" } },
+      }),
+    ).toMatchObject(byBuiltIn);
+    expect(await row({ builtIn: PREVIEWING, settings: { engines: wordsOff } }, true)).toMatchObject(
+      byBuiltIn,
+    );
+    // A whole take names the configured model, as before.
+    expect(await row({ settings: { engines } })).toMatchObject({
+      mode: "whole_take",
+      raw_text: MOCK_DICTATION_RAW,
+      asr_model: MOCK_ENGINE_BUILTIN.asr_model,
+    });
   });
 });
 
@@ -3198,6 +3870,120 @@ describe("MockBackend scenes and context (docs/dictation.md section 18)", () => 
     tick(MOCK_ASR_MS);
     tick(MOCK_REFINE_MS);
   };
+
+  it("regression: a scene's streaming mode that cannot stream names the mode it asks for and why (docs/dictation.md §18.4)", async () => {
+    // The review of 边说边输入, 2026-11-23: every note said 「场景要求边说边识别」, also for 边说边输入,
+    // and a fallback model standing in read 「实时预览未就绪」. As the core writes it now
+    // (engine.rs `regression_a_scenes_fallback_names_its_mode_and_the_stand_in`).
+    expect(MOCK_SCENE_MODE_NOT_READY).toBe(
+      "场景要求「边说边识别」，但说话时没有识别结果（实时预览已关闭或「实时预览」模型未下载），本次按整段输出处理",
+    );
+    expect(mockSceneModeFallback("live_inject", "stand_in")).toBe(
+      "场景要求「边说边输入」，但当前使用的候补模型只能整段识别，本次按整段输出处理",
+    );
+    expect(mockSceneModeFallback("live_inject", "no_streaming")).toBe(
+      "场景要求「边说边输入」，但此设备不支持实时识别，本次按整段输出处理",
+    );
+    const noteOf = async (backend: MockBackend, output_mode: "streaming_final" | "live_inject") => {
+      await backend.invoke("scenes_add", { scene: scene("流式", ["slack"], { output_mode }) });
+      backend.setForegroundApp({ id: "slack", name: "Slack" });
+      await take(backend);
+      const done = backend.peek().dictation.phase;
+      backend.destroy();
+      return done.phase === "done" ? [done.mode, done.live_error] : done.phase;
+    };
+    // Nothing recognises the take while it is spoken: the mode the scene asks for, and why.
+    expect(await noteOf(new MockBackend({ now: () => clock, history: [] }), "live_inject")).toEqual(
+      ["whole_take", mockSceneModeFallback("live_inject", "not_ready")],
+    );
+    // The realtime model's quota is used up and a model taking whole recordings stands in: the
+    // Live preview model being there changes nothing.
+    const standIn = new MockBackend({
+      now: () => clock,
+      history: [],
+      providerKeys: [{ provider: "aliyun", kind: "asr" }],
+      models: {
+        [MOCK_STREAMING_MODEL_ID]: {
+          kind: "installed",
+          path: `${MOCK_MODELS_ROOT}/${MOCK_STREAMING_MODEL_ID}`,
+          installed_at: 1_758_600_000,
+        },
+      },
+      settings: {
+        engines: {
+          ...defaultEngineSettings(),
+          asr_provider: "aliyun",
+          asr_fallback: {
+            enabled: true,
+            models: [{ provider: "aliyun", model: "qwen-audio-3.1-asr-flash" }],
+          },
+        },
+      },
+    });
+    standIn.simulateQuotaExhausted("asr", clock + 86_400_000);
+    expect(standIn.peek().engines).toMatchObject({ live_ready: false, live_source: "local" });
+    expect(await noteOf(standIn, "live_inject")).toEqual([
+      "whole_take",
+      "场景要求「边说边输入」，但当前使用的候补模型只能整段识别，本次按整段输出处理",
+    ]);
+    // A fallback model stands in for the built-in service (2026-11-24) and nothing previews: the
+    // note names the fallback model too, not the preview (the core's `SceneFallback::StandIn`).
+    const builtIn = new MockBackend({
+      now: () => clock,
+      history: [],
+      providerKeys: [{ provider: "groq", kind: "asr" }],
+      builtIn: { asr: { model: "Qwen/Qwen3-ASR-1.7B", key: true, preview: true } },
+      settings: {
+        engines: {
+          ...defaultEngineSettings(),
+          asr_fallback: {
+            enabled: true,
+            models: [{ provider: "groq", model: "whisper-large-v3" }],
+          },
+        },
+      },
+    });
+    builtIn.simulateQuotaExhausted("asr", clock + 86_400_000);
+    expect(builtIn.peek().engines).toMatchObject({ live_ready: false, live_source: "cloud" });
+    expect(await noteOf(builtIn, "streaming_final")).toEqual([
+      "whole_take",
+      "场景要求「边说边识别」，但当前由候补模型代替内置服务，本次按整段输出处理",
+    ]);
+    // The review of the MedASR branch, 2026-11-30: on a local model that takes whole recordings
+    // only (§10.10) the note named a fallback model, while the core named the device; both name
+    // the model now (engine.rs
+    // `regression_a_streaming_scene_on_a_whole_take_only_model_says_the_model_is_why`). The Live
+    // preview model is there and previews.
+    expect(mockSceneModeFallback("live_inject", "whole_take_model")).toBe(
+      "场景要求「边说边输入」，但当前的本地模型只能整段识别，本次按整段输出处理",
+    );
+    const installed = (id: string) => ({
+      kind: "installed" as const,
+      path: `${MOCK_MODELS_ROOT}/${id}`,
+      installed_at: 1_758_600_000,
+    });
+    const medasr = new MockBackend({
+      now: () => clock,
+      history: [],
+      models: {
+        [MOCK_STREAMING_MODEL_ID]: installed(MOCK_STREAMING_MODEL_ID),
+        [MOCK_MEDICAL_MODEL_ID]: installed(MOCK_MEDICAL_MODEL_ID),
+      },
+      settings: {
+        engines: {
+          ...defaultEngineSettings(),
+          asr_provider: "local",
+          local_model: MOCK_MEDICAL_MODEL_ID,
+          local_preview: true,
+        },
+      },
+    });
+    expect(medasr.peek().engines).toMatchObject({ live_ready: true, live_source: "local" });
+    expect(await noteOf(medasr, "live_inject")).toEqual([
+      "whole_take",
+      "场景要求「边说边输入」，但当前的本地模型只能整段识别，本次按整段输出处理",
+    ]);
+  });
 
   it("regression: scene commands behave like the core: drafts wrong on their own reject the call and list clashes are error events with the list kept", async () => {
     const backend = new MockBackend({ now: () => clock, history: [] });
@@ -4037,6 +4823,528 @@ describe("MockBackend voice edit (section 19)", () => {
   });
 });
 
+describe("MockBackend home take (docs/dictation.md section 36)", () => {
+  const T0 = 1_758_700_000_000;
+  let clock = T0;
+  beforeEach(() => {
+    clock = T0;
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  const tick = (ms: number) => {
+    clock += ms;
+    vi.advanceTimersByTime(ms);
+  };
+  const URL = "http://192.168.1.20:8123";
+  const homeEdge = (backend: MockBackend, pressed: boolean, source: "hotkey" | "cli" = "hotkey") =>
+    backend.invoke("hotkey_edge", { pressed, source, purpose: "home" });
+  const phases = (events: UiEvent[]) =>
+    events.flatMap((e) =>
+      e.type === "dictation"
+        ? [`${e.kind}:${e.phase.phase}${e.phase.phase === "processing" ? `/${e.phase.stage}` : ""}`]
+        : [],
+    );
+  const setUp = (options: MockBackendOptions = {}) =>
+    new MockBackend({
+      now: () => clock,
+      history: [],
+      ...options,
+      settings: { home: { url: URL }, ...options.settings },
+      home: { tokenSaved: true, ...options.home },
+    });
+  const errors = (events: UiEvent[]) =>
+    events.flatMap((e) => (e.type === "error" ? [e.message] : []));
+
+  it("regression: the home key hands the command, the dictionary's corrections applied, to Home Assistant and shows its answer; nothing is polished, ruled, typed, kept or recorded", async () => {
+    const backend = setUp({ home: { heard: "打开客厅等" } });
+    const events = collect(backend);
+    await backend.invoke("dictionary_add", {
+      entry: { term: "客厅灯", heard_as: ["客厅等"], enabled: true },
+    });
+    // A rule that would change the command, and a streaming output mode: neither applies.
+    await backend.invoke("rules_add", {
+      rule: {
+        name: "灯",
+        kind: "literal",
+        pattern: "灯",
+        replacement: "灯光",
+        case_sensitive: true,
+        enabled: true,
+      },
+    });
+    await backend.invoke("settings_set_engines", {
+      engines: { ...defaultEngineSettings(), output_mode: "streaming_final" },
+    });
+    await homeEdge(backend, true);
+    expect(backend.peek().dictation).toMatchObject({
+      session: 1,
+      kind: "home",
+      source: "microphone",
+      phase: { phase: "listening", ready: false },
+    });
+    expect(backend.peek().dictation.context).toBeUndefined();
+    tick(MOCK_MIC_READY_MS);
+    tick(1000);
+    await homeEdge(backend, false);
+    tick(MOCK_ASR_MS);
+    expect(backend.peek().dictation.phase).toMatchObject({
+      phase: "processing",
+      stage: "commanding",
+    });
+    tick(MOCK_HOME_MS);
+    const phase = backend.peek().dictation.phase;
+    expect(phase).toMatchObject({
+      phase: "answered",
+      text: "打开客厅灯",
+      raw_text: "打开客厅等",
+      asr_ms: MOCK_ASR_MS,
+      answer: MOCK_HOME_ANSWER,
+    });
+    expect(phase.phase === "answered" && phase.timing?.home_ms).toBe(MOCK_HOME_MS);
+    expect(phases(events)).toEqual([
+      "home:listening",
+      "home:listening",
+      "home:processing/transcribing",
+      "home:processing/commanding",
+      "home:answered",
+    ]);
+    expect(backend.homeCommands).toEqual(["打开客厅灯"]);
+    // No history entry, no kept recording, nothing pasted.
+    expect([backend.peek().history_total, backend.peek().audio_cache.recordings]).toEqual([0, []]);
+    expect(backend.pastes).toEqual([]);
+    // An answer Home Assistant carried out dwells like a text, then the pill goes.
+    tick(MOCK_DICTATION_FAILED_DWELL_MS);
+    expect(backend.peek().dictation.phase.phase).toBe("idle");
+    expect(MOCK_HOME_RAW.length).toBeGreaterThan(0);
+    backend.destroy();
+  });
+
+  it("with no Home Assistant set up the press is refused at once and no microphone opens", async () => {
+    for (const options of [
+      { settings: { home: {} } },
+      { home: { tokenSaved: false } },
+      { role: "phone" as const },
+    ] satisfies MockBackendOptions[]) {
+      const backend = setUp(options);
+      const events = collect(backend);
+      await homeEdge(backend, true, "cli");
+      expect(phases(events)).toEqual(["home:failed"]);
+      expect(backend.peek().dictation.phase).toEqual({
+        phase: "failed",
+        code: "home_unavailable",
+        message: "home: 没有设置 Home Assistant",
+      });
+      tick(MOCK_DICTATION_DWELL_MS);
+      expect(backend.peek().dictation.phase.phase).toBe("idle");
+      expect(backend.homeCommands).toEqual([]);
+      backend.destroy();
+    }
+  });
+
+  it("a cancel before the command goes out cancels the take; once Home Assistant has it the answer still shows", async () => {
+    const backend = setUp();
+    await homeEdge(backend, true, "cli");
+    tick(MOCK_MIC_READY_MS);
+    await homeEdge(backend, true, "cli");
+    expect(backend.peek().dictation.phase).toMatchObject({ stage: "transcribing" });
+    await backend.invoke("dictation_cancel");
+    expect(backend.peek().dictation.phase.phase).toBe("cancelled");
+    tick(MOCK_ASR_MS + MOCK_HOME_MS);
+    expect(backend.homeCommands).toEqual([]);
+    tick(MOCK_DICTATION_DWELL_MS);
+    await homeEdge(backend, true, "cli");
+    tick(MOCK_MIC_READY_MS);
+    await homeEdge(backend, true, "cli");
+    tick(MOCK_ASR_MS);
+    expect(backend.peek().dictation.phase).toMatchObject({ stage: "commanding" });
+    await backend.invoke("dictation_cancel");
+    expect(backend.peek().dictation.phase).toMatchObject({ stage: "commanding" });
+    tick(MOCK_HOME_MS);
+    expect(backend.peek().dictation.phase.phase).toBe("answered");
+    expect(backend.homeCommands).toEqual([MOCK_HOME_RAW]);
+    backend.destroy();
+  });
+
+  it("an answer Home Assistant did not carry out and a request that failed are cards that stay while 识别结果卡片常驻 is on; a command corrected away is no speech", async () => {
+    const refused = {
+      kind: { type: "error" as const, code: "no_valid_targets" },
+      speech: "抱歉，没有找到叫书房灯的设备",
+      success: [],
+      failed: [],
+      continue_conversation: false,
+    };
+    const backend = setUp({
+      settings: {
+        home: { url: URL },
+        engines: { ...defaultEngineSettings(), result_cards_stay: true },
+      },
+      home: { answer: refused },
+    });
+    const take = async () => {
+      await homeEdge(backend, true, "cli");
+      tick(MOCK_MIC_READY_MS);
+      await homeEdge(backend, true, "cli");
+      tick(MOCK_ASR_MS + MOCK_HOME_MS);
+    };
+    await take();
+    expect(backend.peek().dictation.phase).toMatchObject({ phase: "answered", answer: refused });
+    tick(MOCK_DICTATION_FAILED_DWELL_MS * 10);
+    expect(backend.peek().dictation.phase.phase).toBe("answered");
+    await backend.invoke("dictation_dismiss", { session: backend.peek().dictation.session });
+    expect(backend.peek().dictation.phase.phase).toBe("idle");
+    backend.setHome({ answer: { failure: "unreachable", detail: "connection refused" } });
+    await take();
+    expect(backend.peek().dictation.phase).toEqual({
+      phase: "failed",
+      code: "home",
+      message: "home: 连不上 Home Assistant：connection refused",
+    });
+    tick(MOCK_DICTATION_FAILED_DWELL_MS * 10);
+    expect(backend.peek().dictation.phase.phase).toBe("failed");
+    backend.setHome({ answer: { failure: "timeout" } });
+    await take();
+    expect(backend.peek().dictation.phase).toMatchObject({
+      message: "home: Home Assistant 没有及时回应",
+    });
+    // An answer it carried out dwells and goes, card setting or not.
+    backend.setHome({ answer: MOCK_HOME_ANSWER });
+    await take();
+    tick(MOCK_DICTATION_FAILED_DWELL_MS);
+    expect(backend.peek().dictation.phase.phase).toBe("idle");
+    // Nothing heard leaves nothing to send.
+    backend.setHome({ heard: "   " });
+    await take();
+    expect(backend.peek().dictation.phase).toMatchObject({ phase: "failed", code: "no_speech" });
+    expect(backend.homeCommands).toHaveLength(4);
+    backend.destroy();
+  });
+
+  it("regression: settings_set_home checks like the core: plain http off the local network, a bad pipeline and a bad token are refused and save nothing; the token is kept, replaced or removed; the names sync again", async () => {
+    const backend = new MockBackend({ now: () => clock, history: [] });
+    const events = collect(backend);
+    expect([backend.peek().settings.home, backend.peek().home]).toEqual([
+      {},
+      { token_saved: false, names_count: 0 },
+    ]);
+    const set = (url: string | null, pipeline: string | null, token: string | null) =>
+      backend.invoke("settings_set_home", { url, pipeline, token });
+    await set("http://ha.example.com:8123", null, "t");
+    await set("ws://192.168.1.20:8123", null, null);
+    await set(URL, "Home Assistant", null);
+    await set(URL, null, "not a token");
+    expect(errors(events)).toEqual([
+      "home.url: 只有局域网 IP 地址和 localhost 可以使用 http，其他地址请使用 https",
+      "home.url: 只支持 http 和 https 地址",
+      "home.pipeline: 管线 ID 无效：最多 64 个字符，不含空格",
+      "home.token: 令牌无效：请粘贴 Home Assistant 中创建的长期访问令牌",
+    ]);
+    expect([backend.peek().settings.home, backend.savedHomeToken()]).toEqual([{}, undefined]);
+    // Saved tidy; the token goes to the keychain, never into the state; the names follow.
+    await set(" http://192.168.1.20:8123/ ", " 01hx ", " eyJ.token\n");
+    expect(backend.peek().settings.home).toEqual({ url: URL, pipeline: "01hx" });
+    expect(backend.savedHomeToken()).toBe("eyJ.token");
+    expect(backend.peek().home).toEqual({ token_saved: true, names_count: 0 });
+    expect(JSON.stringify(backend.peek())).not.toContain("eyJ.token");
+    tick(MOCK_HOME_NAMES_MS);
+    expect(backend.peek().home).toEqual({
+      token_saved: true,
+      names_count: MOCK_HOME_NAMES,
+      synced_at_ms: clock,
+    });
+    // `null` keeps the token, and the same address keeps the names until the next sync.
+    await set(URL, null, null);
+    expect([backend.savedHomeToken(), backend.peek().home.names_count]).toEqual([
+      "eyJ.token",
+      MOCK_HOME_NAMES,
+    ]);
+    tick(MOCK_HOME_NAMES_MS);
+    // Another address drops the names of the one before; a blank token removes the token.
+    await set("https://ha.example.com", null, "");
+    expect(backend.savedHomeToken()).toBeUndefined();
+    expect(backend.peek().home).toEqual({ token_saved: false, names_count: 0 });
+    tick(MOCK_HOME_NAMES_MS);
+    expect(backend.peek().home.names_count).toBe(0);
+    await set(null, null, null);
+    expect(backend.peek().settings.home).toEqual({});
+    const phone = new MockBackend({ role: "phone" });
+    const phoneEvents = collect(phone);
+    await phone.invoke("settings_set_home", { url: URL, pipeline: null, token: "t" });
+    expect(errors(phoneEvents)).toEqual(["home: 此设备不能连接 Home Assistant"]);
+    phone.destroy();
+    backend.destroy();
+  });
+
+  it("home_sync_names is refused while none is set up; a failed sync keeps the names of the last one that worked", async () => {
+    const backend = setUp();
+    const events = collect(backend);
+    expect(backend.peek().home).toEqual({
+      token_saved: true,
+      names_count: MOCK_HOME_NAMES,
+      synced_at_ms: T0,
+    });
+    backend.setHome({ names: 7 });
+    await backend.invoke("home_sync_names");
+    await backend.invoke("home_sync_names");
+    tick(MOCK_HOME_NAMES_MS);
+    expect(backend.peek().home).toMatchObject({ names_count: 7, synced_at_ms: clock });
+    expect(events.filter((e) => e.type === "home")).toHaveLength(1);
+    backend.setHome({ names: "auth" });
+    await backend.invoke("home_sync_names");
+    tick(MOCK_HOME_NAMES_MS);
+    expect(backend.peek().home).toMatchObject({ names_count: 7, error: "auth" });
+    backend.setHome({ names: 9 });
+    await backend.invoke("home_sync_names");
+    tick(MOCK_HOME_NAMES_MS);
+    expect(backend.peek().home.error).toBeUndefined();
+    const unset = new MockBackend({ now: () => clock });
+    const unsetEvents = collect(unset);
+    await unset.invoke("home_sync_names");
+    expect(errors(unsetEvents)).toEqual(["home: 没有设置 Home Assistant"]);
+    const failing = setUp({ home: { names: "unreachable" } });
+    expect(failing.peek().home).toEqual({
+      token_saved: true,
+      names_count: 0,
+      error: "unreachable",
+    });
+    const phone = new MockBackend({ role: "phone" });
+    const phoneEvents = collect(phone);
+    await phone.invoke("home_sync_names");
+    expect(errors(phoneEvents)).toEqual(["home: 此设备不能连接 Home Assistant"]);
+    for (const b of [unset, failing, phone, backend]) b.destroy();
+  });
+
+  it("regression: home_probe refuses what the core refuses before any request, with the form's values over the saved ones, and answers after a moment; the token typed is never kept", async () => {
+    const backend = new MockBackend({ now: () => clock, history: [] });
+    const events = collect(backend);
+    const probe = (url: string | null, token: string | null, pipeline: string | null = null) =>
+      backend.invoke("home_probe", { url, token, pipeline });
+    const answers = () =>
+      events.flatMap((e) =>
+        e.type === "home_probe" ? [e.result === "ok" ? `ok ${e.version ?? ""}` : e.reason] : [],
+      );
+    await probe(null, null);
+    await probe("192.168.1.20:8123", "t");
+    await probe("http://ha.example.com", "t");
+    await probe(URL, "t", "two words");
+    await probe(URL, "a b");
+    await probe(URL, null);
+    expect(answers()).toEqual([
+      "url_missing",
+      "invalid_url",
+      "plain_http",
+      "invalid_pipeline",
+      "invalid_token",
+      "token_missing",
+    ]);
+    expect(backend.homeProbes).toEqual([]);
+    await probe(` ${URL}/ `, " typed-token ", " 01hx ");
+    tick(MOCK_HOME_PROBE_MS);
+    expect(answers().at(-1)).toBe(`ok ${MOCK_HOME_VERSION}`);
+    expect(events.at(-1)).toEqual({
+      type: "home_probe",
+      result: "ok",
+      version: MOCK_HOME_VERSION,
+      latency_ms: MOCK_HOME_PROBE_MS,
+    });
+    expect(backend.homeProbes).toEqual([{ url: URL, pipeline: "01hx" }]);
+    expect(backend.savedHomeToken()).toBeUndefined();
+    // The saved values stand in for blank ones.
+    const saved = setUp({ settings: { home: { url: URL, pipeline: "01hx" } } });
+    const savedEvents = collect(saved);
+    saved.setHome({ probe: { failure: "auth", detail: "auth_invalid" } });
+    await saved.invoke("home_probe", { url: null, token: null, pipeline: null });
+    tick(MOCK_HOME_PROBE_MS);
+    expect(saved.homeProbes).toEqual([{ url: URL, pipeline: "01hx" }]);
+    expect(savedEvents.at(-1)).toEqual({
+      type: "home_probe",
+      result: "failed",
+      reason: "auth",
+      detail: "auth_invalid",
+    });
+    saved.setHome({ probe: {} });
+    await saved.invoke("home_probe", { url: null, token: null, pipeline: null });
+    tick(MOCK_HOME_PROBE_MS);
+    expect(savedEvents.at(-1)).toEqual({
+      type: "home_probe",
+      result: "ok",
+      latency_ms: MOCK_HOME_PROBE_MS,
+    });
+    const phone = new MockBackend({ role: "phone" });
+    const phoneEvents = collect(phone);
+    await phone.invoke("home_probe", { url: URL, token: "t", pipeline: null });
+    expect(phoneEvents.at(-1)).toEqual({
+      type: "home_probe",
+      result: "failed",
+      reason: "unsupported",
+    });
+    for (const b of [saved, phone, backend]) b.destroy();
+  });
+
+  it("the home hotkey is one of five distinct chords, none by default", async () => {
+    const backend = new MockBackend({ now: () => clock, history: [] });
+    const events = collect(backend);
+    expect(backend.peek().settings.home_hotkey).toBeUndefined();
+    expect(backend.peek().hotkey.home_registered).toBeUndefined();
+    expect(backend.peek().hotkey.capabilities?.home_toggle_command).toBe(
+      "voltip-desktop --home-toggle",
+    );
+    await backend.invoke("settings_set_copy_last_hotkey", { hotkey: "Ctrl+Shift+V" });
+    await backend.invoke("settings_set_learn_hotkey", { hotkey: "Ctrl+Alt+L" });
+    await backend.invoke("settings_set_home_hotkey", { hotkey: "Ctrl+Alt+H" });
+    expect(backend.peek().settings.home_hotkey).toBe("Ctrl+Alt+H");
+    expect(backend.peek().hotkey.home_registered).toBe("Ctrl+Alt+H");
+    await backend.invoke("settings_set_home_hotkey", { hotkey: "H" });
+    await backend.invoke("settings_set_home_hotkey", { hotkey: "alt+ctrl+space" });
+    await backend.invoke("settings_set_home_hotkey", { hotkey: "ctrl+alt+e" });
+    await backend.invoke("settings_set_home_hotkey", { hotkey: "shift+ctrl+v" });
+    await backend.invoke("settings_set_home_hotkey", { hotkey: "ctrl+alt+l" });
+    await backend.invoke("settings_set_hotkey", { hotkey: "ctrl+alt+h" });
+    await backend.invoke("settings_set_edit_hotkey", { hotkey: "ctrl+alt+h" });
+    await backend.invoke("settings_set_copy_last_hotkey", { hotkey: "ctrl+alt+h" });
+    await backend.invoke("settings_set_learn_hotkey", { hotkey: "ctrl+alt+h" });
+    expect(errors(events)).toEqual([
+      expect.stringContaining("修饰键"),
+      "home_hotkey: alt+ctrl+space 已用作听写快捷键",
+      "home_hotkey: ctrl+alt+e 已用作「编辑选中文本」的快捷键",
+      "home_hotkey: shift+ctrl+v 已用作「复制上一条结果」的快捷键",
+      "home_hotkey: ctrl+alt+l 已用作「从选中文字学习」的快捷键",
+      "hotkey: ctrl+alt+h 已用作「家居」的快捷键",
+      "edit_hotkey: ctrl+alt+h 已用作「家居」的快捷键",
+      "copy_last_hotkey: ctrl+alt+h 已用作「家居」的快捷键",
+      "learn_hotkey: ctrl+alt+h 已用作「家居」的快捷键",
+    ]);
+    await backend.invoke("hotkey_capture", { active: true });
+    expect(backend.peek().hotkey.home_registered).toBeUndefined();
+    await backend.invoke("hotkey_capture", { active: false });
+    expect(backend.peek().hotkey.home_registered).toBe("Ctrl+Alt+H");
+    await backend.invoke("settings_set_home_hotkey", { hotkey: null });
+    expect(backend.peek().settings).not.toHaveProperty("home_hotkey");
+    expect(backend.peek().hotkey.home_registered).toBeUndefined();
+    const seeded = new MockBackend({ settings: { home_hotkey: "Ctrl+Alt+H" } });
+    expect(seeded.peek().hotkey.home_registered).toBe("Ctrl+Alt+H");
+    seeded.destroy();
+    backend.destroy();
+  });
+
+  it("one take at a time: the home key's edges are dropped while a dictation runs, and the dictation key's while a home take runs", async () => {
+    const backend = setUp();
+    await backend.invoke("hotkey_edge", { pressed: true, source: "hotkey" });
+    tick(MOCK_MIC_READY_MS);
+    await homeEdge(backend, true);
+    await homeEdge(backend, false);
+    expect(backend.peek().dictation).toMatchObject({ session: 1, kind: "dictation" });
+    await backend.invoke("hotkey_edge", { pressed: false, source: "hotkey" });
+    tick(MOCK_ASR_MS + MOCK_REFINE_MS);
+    tick(MOCK_DICTATION_FAILED_DWELL_MS);
+    await homeEdge(backend, true);
+    tick(MOCK_MIC_READY_MS);
+    await backend.invoke("hotkey_edge", { pressed: true, source: "hotkey" });
+    expect(backend.peek().dictation).toMatchObject({ session: 2, kind: "home" });
+    await homeEdge(backend, false);
+    expect(backend.peek().dictation.phase).toMatchObject({ phase: "processing" });
+    backend.destroy();
+  });
+});
+
+describe("MockBackend 从选中文字学习 (docs/dictation.md section 35)", () => {
+  const T = 1_758_700_000_000;
+  const take: HistoryEntry = {
+    id: "00000000-0000-4000-8000-000000000035",
+    at_ms: T,
+    raw_text: "我在用 Quinn for max 做测试",
+    text: "我在用 Quinn for max 做测试",
+    refined: false,
+    asr_model: "m",
+    duration_ms: 1000,
+    asr_ms: 100,
+    outcome: { kind: "inserted", via: "paste" },
+    starred: false,
+    mode: "whole_take",
+    kind: "dictation",
+    corrected: { text: "我在用 Qwen 4 max 做测试", at_ms: T + 1, via: "selection" },
+  };
+  const notice = (safe: boolean): LearnNotice => ({
+    id: 7,
+    outcome: {
+      kind: "learned",
+      pairs: [{ heard: "Quinn for", polished: "Qwen 4", history_id: take.id }],
+      safe,
+    },
+    shown: true,
+  });
+
+  it("the learn hotkey is one of four distinct chords, none by default", async () => {
+    const backend = new MockBackend({ now: () => T, history: [] });
+    const events = collect(backend);
+    const errors = () => events.flatMap((e) => (e.type === "error" ? [e.message] : []));
+    expect(backend.peek().settings.learn_hotkey).toBeUndefined();
+    await backend.invoke("settings_set_copy_last_hotkey", { hotkey: "Ctrl+Shift+V" });
+    await backend.invoke("settings_set_learn_hotkey", { hotkey: "Ctrl+Alt+L" });
+    expect(backend.peek().settings.learn_hotkey).toBe("Ctrl+Alt+L");
+    expect(backend.peek().hotkey.learn_registered).toBe("Ctrl+Alt+L");
+    await backend.invoke("settings_set_learn_hotkey", { hotkey: "alt+ctrl+space" });
+    await backend.invoke("settings_set_learn_hotkey", { hotkey: "ctrl+alt+e" });
+    await backend.invoke("settings_set_learn_hotkey", { hotkey: "shift+ctrl+v" });
+    await backend.invoke("settings_set_hotkey", { hotkey: "ctrl+alt+l" });
+    await backend.invoke("settings_set_edit_hotkey", { hotkey: "ctrl+alt+l" });
+    await backend.invoke("settings_set_copy_last_hotkey", { hotkey: "ctrl+alt+l" });
+    expect(errors()).toEqual([
+      "learn_hotkey: alt+ctrl+space 已用作听写快捷键",
+      "learn_hotkey: ctrl+alt+e 已用作「编辑选中文本」的快捷键",
+      "learn_hotkey: shift+ctrl+v 已用作「复制上一条结果」的快捷键",
+      "hotkey: ctrl+alt+l 已用作「从选中文字学习」的快捷键",
+      "edit_hotkey: ctrl+alt+l 已用作「从选中文字学习」的快捷键",
+      "copy_last_hotkey: ctrl+alt+l 已用作「从选中文字学习」的快捷键",
+    ]);
+    await backend.invoke("settings_set_learn_hotkey", { hotkey: null });
+    expect(backend.peek().settings).not.toHaveProperty("learn_hotkey");
+    expect(backend.peek().hotkey.learn_registered).toBeUndefined();
+    backend.destroy();
+  });
+
+  it("the notice's 加入词典, 撤销 and × go through the batch of the learning suggestions", async () => {
+    const backend = new MockBackend({ now: () => T, history: [take] });
+    backend.showLearnNotice(notice(true));
+    await backend.invoke("learn_notice_accept", { id: 6 });
+    expect(backend.peek().learn_notice?.accepted).toBeUndefined();
+    await backend.invoke("learn_notice_accept", { id: 7 });
+    await vi.waitFor(() => {
+      expect(backend.peek().learn_notice?.accepted).toMatchObject({ added: 1, refused: 0 });
+    });
+    expect(backend.peek().dictionary).toMatchObject([{ term: "Qwen 4", heard_as: ["Quinn for"] }]);
+    await backend.invoke("learn_notice_undo", { id: 7 });
+    await vi.waitFor(() => {
+      expect(backend.peek().learn_notice?.undone).toEqual({ kind: "undone" });
+    });
+    expect(backend.peek().dictionary).toEqual([]);
+    await backend.invoke("learn_notice_dismiss", { id: 7 });
+    expect(backend.peek().learn_notice).toBeNull();
+    // A short spelling is not added from the pill.
+    backend.showLearnNotice(notice(false));
+    await backend.invoke("learn_notice_accept", { id: 7 });
+    expect(backend.peek().learn_notice?.accepted).toBeUndefined();
+    await backend.openSuggestions();
+    expect(backend.suggestionsOpens).toBe(1);
+    backend.destroy();
+  });
+
+  it("移除 forgets the correction and its suggestion, the inserted text stays", async () => {
+    const backend = new MockBackend({ now: () => T, history: [take] });
+    const pairs = async () => {
+      const answer = await backend.vocabularySuggestions();
+      return answer.status === "ready" ? answer.pairs.map((p) => [p.heard, p.from_edits]) : [];
+    };
+    expect(await pairs()).toEqual([["Quinn for", 1]]);
+    await backend.invoke("history_clear_corrected", { id: take.id });
+    expect(backend.peek().history_recent[0]?.corrected).toBeUndefined();
+    expect(backend.peek().history_recent[0]?.text).toBe(take.text);
+    expect(await pairs()).toEqual([]);
+    backend.destroy();
+  });
+});
+
 describe("MockBackend LAN pairing, always-on pairing and the phone's commands", () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -4368,7 +5676,7 @@ describe("MockBackend learning suggestions (docs/dictation.md section 16.10)", (
 
   it("suggests the clean-up's pairs; 加入词典 and 撤销 change the dictionary and the answer", async () => {
     const backend = new MockBackend({ now: () => T, history: rows });
-    expect(await heard(backend)).toEqual(["非", "维他命"]);
+    expect(await heard(backend)).toEqual(["非书", "维他命"]);
     const one = await backend.vocabularySuggestions(1);
     expect(one).toMatchObject({ status: "ready", total: 2, refined: 3 });
     for (const limit of [0, 201, 1.5]) {
@@ -4387,7 +5695,7 @@ describe("MockBackend learning suggestions (docs/dictation.md section 16.10)", (
         source: { kind: "history", history_id: pair.historyId },
       },
     ]);
-    expect(await heard(backend)).toEqual(["非"]);
+    expect(await heard(backend)).toEqual(["非书"]);
     expect(await backend.vocabularySuggestionAccept(pair)).toMatchObject({
       kind: "refused",
       refusal: { kind: "entry", clash: "heard_taken", term: "Voltip" },
@@ -4443,7 +5751,7 @@ describe("MockBackend learning suggestions (docs/dictation.md section 16.10)", (
     expect(backend.peek().vocabulary_ignored).toHaveLength(1);
     await backend.invoke("vocabulary_suggestion_unignore", { heard: "非", polished: "飞" });
     expect(backend.peek().vocabulary_ignored).toEqual([]);
-    expect(await heard(backend)).toEqual(["非", "维他命"]);
+    expect(await heard(backend)).toEqual(["非书", "维他命"]);
     await expect(
       backend.invoke("vocabulary_suggestion_ignore", { heard: "同", polished: "同" }),
     ).rejects.toThrow(/前后相同/);
@@ -4532,7 +5840,7 @@ describe("MockBackend learning suggestions (docs/dictation.md section 16.10)", (
     backend.destroy();
   });
 
-  it("the sample takes for screenshots give suggestions seen twice or more and some seen once", async () => {
+  it("the sample takes for screenshots give suggestions seen twice or more, some seen once, and the user's corrections", async () => {
     const takes = [...sampleHistory(T), ...sampleSuggestionTakes(T)];
     const times = takes.map((t) => t.at_ms);
     // Newest first, as the history store keeps them.
@@ -4541,13 +5849,28 @@ describe("MockBackend learning suggestions (docs/dictation.md section 16.10)", (
     const backend = new MockBackend({ now: () => T, history: takes });
     const answer = await backend.vocabularySuggestions();
     if (answer.status !== "ready") throw new Error(answer.status);
-    expect(answer.pairs.map((p) => [p.heard, p.polished, p.count]).slice(0, 4)).toEqual([
-      ["维他命", "Voltip", 4],
-      ["库伯内提斯", "Kubernetes", 3],
-      ["瑞迪斯", "Redis", 2],
-      ["泰普斯克瑞普特", "TypeScript", 2],
+    expect(
+      answer.pairs.map((p) => [p.heard, p.polished, p.count, p.from_edits]).slice(0, 4),
+    ).toEqual([
+      ["维他命", "Voltip", 5, 1],
+      ["库伯内提斯", "Kubernetes", 3, 0],
+      ["瑞迪斯", "Redis", 2, 0],
+      ["泰普斯克瑞普特", "TypeScript", 2, 0],
     ]);
-    expect([answer.repeated, answer.total]).toEqual([4, 8]);
+    // docs/dictation.md §35: a correction seen once is suggested too, and one 自动跟踪 read (§35.10).
+    expect(answer.pairs.find((p) => p.heard === "Quinn for")).toMatchObject({
+      polished: "Qwen 4",
+      count: 1,
+      from_edits: 1,
+      from_follow: 0,
+    });
+    expect(answer.pairs.find((p) => p.heard === "千问四")).toMatchObject({
+      polished: "Qwen 4",
+      count: 1,
+      from_edits: 0,
+      from_follow: 1,
+    });
+    expect([answer.repeated, answer.total, answer.edited]).toEqual([6, 10, 3]);
     backend.destroy();
   });
 
@@ -4570,7 +5893,7 @@ describe("MockBackend learning suggestions (docs/dictation.md section 16.10)", (
     expect(await heard(backend)).toEqual([]);
     expect(await backend.vocabularySuggestionsUndo(outcome.undo)).toEqual({ kind: "undone" });
     expect(backend.peek().vocabulary_ignored).toEqual([earlier]);
-    expect(await heard(backend)).toEqual(["非", "维他命"]);
+    expect(await heard(backend)).toEqual(["非书", "维他命"]);
     expect(await backend.vocabularySuggestionsUndo(outcome.undo)).toEqual({ kind: "expired" });
     await expect(backend.vocabularySuggestionsIgnore([])).rejects.toThrow(
       "vocabulary_suggestions_ignore: pairs 1–200",

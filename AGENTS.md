@@ -11,8 +11,8 @@ How to work in this repository, for coding agents and people alike. `CONTRIBUTIN
   pairing, transport, relay, the device tickets official builds show the hosted relay and the
   built-in service (`voltip-access`), the network proxy every connection follows (`voltip-net`), what a
   service said when it refused a request (`voltip-reply`), the local speech service's HTTP layer
-  (`voltip-serve`), the requests and digests of the AI polish prompt evaluation
-  (`voltip-refine-eval`), and the Tauri bridge.
+  (`voltip-serve`), the Home Assistant client of the home take (`voltip-home`), the requests and
+  digests of the AI polish prompt evaluation (`voltip-refine-eval`), and the Tauri bridge.
 - `apps/desktop`, `apps/mobile` — the Tauri 2 shells (`src-tauri/`) and their React front ends.
 - `apps/mobile-rn` — the phone app on React Native (Expo, `docs/mobile-rn.md`): its own Rust shell
   (`rust/`, UniFFI), shipped beside the Tauri phone app as `Voltip-RN_<version>_android_arm64.apk`.

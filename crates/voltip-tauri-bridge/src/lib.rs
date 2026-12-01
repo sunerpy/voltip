@@ -38,6 +38,16 @@ use voltip_core::{
 use voltip_crypto::PublicKey;
 use voltip_identity::SecretStore;
 
+/// Which page of a model's terms `model_terms_open` opens (docs/dictation.md §10.10).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TermsLink {
+    /// The terms of use.
+    Terms,
+    /// What the terms prohibit.
+    Policy,
+}
+
 /// One webview call. Field names are camelCase on the wire (Tauri convention).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "command", rename_all = "snake_case", rename_all_fields = "camelCase")]
@@ -146,6 +156,18 @@ pub enum UiCommand {
         /// Chord text or `null`.
         hotkey: Option<String>,
     },
+    /// 从选中文字学习 hotkey (docs/dictation.md §35): a chord, or `null` for none (the default);
+    /// validated and persisted like the dictation hotkey, never one of the other three chords.
+    SettingsSetLearnHotkey {
+        /// Chord text or `null`.
+        hotkey: Option<String>,
+    },
+    /// The home hotkey (docs/dictation.md §36): a chord, or `null` for none (the default);
+    /// validated and persisted like the dictation hotkey, never one of the other four chords.
+    SettingsSetHomeHotkey {
+        /// Chord text or `null`.
+        hotkey: Option<String>,
+    },
     /// Lone-key trigger (docs/dictation.md §13.1): `right_ctrl` … `mouse_forward`, or `null` to
     /// switch it off; persisted, the desktop shell watches the key when the `settings` event arrives.
     SettingsSetSoloKey {
@@ -250,6 +272,26 @@ pub enum UiCommand {
         /// `DictationStatus.session` of the take whose card it is.
         session: u64,
     },
+    /// The learn notice's 加入词典 (docs/dictation.md §35).
+    LearnNoticeAccept {
+        /// `LearnNotice.id`.
+        id: u64,
+    },
+    /// The learn notice's 撤销.
+    LearnNoticeUndo {
+        /// `LearnNotice.id`.
+        id: u64,
+    },
+    /// The learn notice's ×.
+    LearnNoticeDismiss {
+        /// `LearnNotice.id`.
+        id: u64,
+    },
+    /// The learn notice's 查看 or 打开设置: it stays its whole time again.
+    LearnNoticeKeep {
+        /// `LearnNotice.id`.
+        id: u64,
+    },
     /// A key transition for the activation machine (docs/dictation.md §13): the desktop shell sends
     /// one per hotkey press / release, the CLI one per `voltip --toggle`.
     HotkeyEdge {
@@ -259,7 +301,8 @@ pub enum UiCommand {
         at_ms: u64,
         /// `hotkey` | `cli` | `ui`.
         source: EdgeSource,
-        /// `dictation` (default: shells and fixtures from before voice edit) | `edit`.
+        /// `dictation` (default: shells and fixtures from before voice edit) | `edit` | `home`
+        /// (docs/dictation.md §36).
         #[serde(default)]
         purpose: TakeKind,
         /// Another key joined the held lone-key trigger (docs/dictation.md §13.1); only the desktop
@@ -338,6 +381,11 @@ pub enum UiCommand {
         /// New flag.
         starred: bool,
     },
+    /// Forget the user's correction of an entry (the history detail's 移除, docs/dictation.md §35).
+    HistoryClearCorrected {
+        /// UUID.
+        id: String,
+    },
     /// 用 AI 预设处理 (docs/dictation.md §22): the entry's text through a preset in parts; progress
     /// and the end arrive as `history_process` events with `request_id`.
     HistoryProcess {
@@ -370,6 +418,11 @@ pub enum UiCommand {
     },
     /// Install a model from files a person downloaded into its directory (docs/dictation.md §10).
     ModelImport {
+        /// Catalogue id.
+        id: String,
+    },
+    /// Agree, on this computer, to the terms model `id` comes under (docs/dictation.md §10.10).
+    ModelTermsAccept {
         /// Catalogue id.
         id: String,
     },
@@ -588,6 +641,34 @@ pub enum UiCommand {
     },
     /// Read the system's proxy again (the settings opened); answered by a `network` event.
     NetworkRefresh,
+    /// The user's Home Assistant (docs/dictation.md §36): its address and Assist pipeline, which
+    /// the core checks and persists, and the token for the keychain. In force for the next home
+    /// take; the core re-emits `settings` and `home` and syncs the names again.
+    SettingsSetHome {
+        /// `http(s)://host[:port]`, plain `http` only on the local network; `null` or blank: none.
+        url: Option<String>,
+        /// The Assist pipeline's id; `null` or blank: Home Assistant's preferred one.
+        pipeline: Option<String>,
+        /// The token for the keychain: `null` keeps the saved one, `""` removes it.
+        token: Option<String>,
+    },
+    /// The settings' 测试连接 (docs/dictation.md §36): sign in to Home Assistant with the form's
+    /// values (absent, `null` or blank: the saved ones; the token is never stored by it); answered
+    /// by a `home_probe` event.
+    HomeProbe {
+        /// Address being edited.
+        #[serde(default)]
+        url: Option<String>,
+        /// Token being edited; used for this request only.
+        #[serde(default)]
+        token: Option<String>,
+        /// Pipeline being edited.
+        #[serde(default)]
+        pipeline: Option<String>,
+    },
+    /// Read the names of Home Assistant's areas, devices and entities again now (docs/dictation.md
+    /// §36); a `home` event says how it went.
+    HomeSyncNames,
     /// Close the built-in clean-up service's notice (docs/dictation.md §3.6).
     RefineNoticeClose,
     /// Ask the built-in service for this device's usage now (docs/dictation.md §27); answered by a
@@ -665,6 +746,8 @@ impl UiCommand {
             Self::SettingsSetHotkey { hotkey } => CoreCommand::SetHotkey(hotkey),
             Self::SettingsSetEditHotkey { hotkey } => CoreCommand::SetEditHotkey(hotkey),
             Self::SettingsSetCopyLastHotkey { hotkey } => CoreCommand::SetCopyLastHotkey(hotkey),
+            Self::SettingsSetLearnHotkey { hotkey } => CoreCommand::SetLearnHotkey(hotkey),
+            Self::SettingsSetHomeHotkey { hotkey } => CoreCommand::SetHomeHotkey(hotkey),
             Self::SettingsSetSoloKey { key } => CoreCommand::SetSoloKey(key),
             Self::SettingsSetMicrophone { device } => CoreCommand::SetMicrophone(device),
             Self::SettingsSetRecording { recording } => CoreCommand::SetRecording(recording),
@@ -697,6 +780,10 @@ impl UiCommand {
             Self::DictationStop => CoreCommand::DictationStop,
             Self::DictationCancel => CoreCommand::DictationCancel,
             Self::DictationDismiss { session } => CoreCommand::DictationDismiss { session },
+            Self::LearnNoticeAccept { id } => CoreCommand::LearnNoticeAccept { id },
+            Self::LearnNoticeUndo { id } => CoreCommand::LearnNoticeUndo { id },
+            Self::LearnNoticeDismiss { id } => CoreCommand::LearnNoticeDismiss { id },
+            Self::LearnNoticeKeep { id } => CoreCommand::LearnNoticeKeep { id },
             Self::HotkeyEdge { pressed, at_ms, source, purpose, chorded } => CoreCommand::HotkeyEdge { pressed, at_ms, source, purpose, chorded },
             Self::SettingsSetActivation { activation, hold_threshold_ms, extra_recording_ms } => {
                 CoreCommand::SetActivation { activation, hold_threshold_ms, extra_recording_ms }
@@ -709,6 +796,7 @@ impl UiCommand {
             Self::HistoryDelete { id } => CoreCommand::HistoryDelete(parse_id(&id)?),
             Self::HistoryClear => CoreCommand::HistoryClear,
             Self::HistoryStar { id, starred } => CoreCommand::HistoryStar(parse_id(&id)?, starred),
+            Self::HistoryClearCorrected { id } => CoreCommand::HistoryClearCorrected(parse_id(&id)?),
             Self::HistoryProcess { request_id, id, preset } => CoreCommand::HistoryProcess {
                 request_id,
                 id: parse_id(&id)?,
@@ -719,6 +807,7 @@ impl UiCommand {
             Self::ModelCancel { id } => CoreCommand::ModelCancel(id),
             Self::ModelRemove { id } => CoreCommand::ModelRemove(id),
             Self::ModelImport { id } => CoreCommand::ModelImport(id),
+            Self::ModelTermsAccept { id } => CoreCommand::ModelTermsAccept(id),
             Self::ModelsLocationReset => CoreCommand::ModelsRelocate(None),
             Self::ModelsLocationCancel => CoreCommand::ModelsRelocateCancel,
             // The drafts are validated here as well as in the core: a draft that is wrong on its own
@@ -789,6 +878,11 @@ impl UiCommand {
                 CoreCommand::SetProxy { proxy: voltip_core::ProxySettings { mode, server, username, no_proxy }, password }
             }
             Self::NetworkRefresh => CoreCommand::RefreshNetwork,
+            // The core checks the address, the pipeline and the token (docs/dictation.md §36), as it
+            // checks the proxy: a refusal arrives as an `error` event and saves nothing.
+            Self::SettingsSetHome { url, pipeline, token } => CoreCommand::SetHome { home: voltip_core::HomeSettings { url, pipeline }, token },
+            Self::HomeProbe { url, token, pipeline } => CoreCommand::HomeProbe { url, token, pipeline },
+            Self::HomeSyncNames => CoreCommand::HomeSyncNames,
             Self::RefineNoticeClose => CoreCommand::RefineNoticeClose,
             Self::UsageRefresh => CoreCommand::UsageRefresh,
             Self::UsageNoticeDismiss { notice } => CoreCommand::UsageNoticeDismiss(notice),
@@ -1022,6 +1116,20 @@ impl Bridge {
         urls.get(source).cloned().ok_or_else(|| BridgeError::BadArgument(format!("model_link_open: {file} has no source {source}")))
     }
 
+    /// `model_terms_open` (docs/dictation.md §10.10): the page of the terms model `id` comes under,
+    /// or of what they prohibit. The address comes from the terms the core's catalogue names: the
+    /// webview names the model and which page.
+    pub fn model_terms_link(&self, id: &str, link: TermsLink) -> Result<String, BridgeError> {
+        let state = self.state.lock();
+        let model = state.models.iter().find(|m| m.id == id).ok_or_else(|| BridgeError::BadArgument(format!("model_terms_open: no model {id}")))?;
+        let terms = model.terms.ok_or_else(|| BridgeError::BadArgument(format!("model_terms_open: {id} comes under no terms")))?.kind;
+        Ok(match link {
+            TermsLink::Terms => terms.terms_url(),
+            TermsLink::Policy => terms.policy_url(),
+        }
+        .to_owned())
+    }
+
     /// Subscribe to UI events.
     pub fn events(&self) -> broadcast::Receiver<UiEvent> {
         self.events.subscribe()
@@ -1115,6 +1223,14 @@ impl Bridge {
                 no_answer
             }
         }
+    }
+
+    /// 从选中文字学习 (docs/dictation.md §35; the hotkey, `--learn-selection`): the core copies the
+    /// selection in front and learns from it; what came of it arrives as `learn_notice`. Not a
+    /// webview command: only the shell's key and command line start it.
+    pub fn learn_selection(&self, source: voltip_core::EdgeSource) -> Result<(), BridgeError> {
+        self.handle.try_send(CoreCommand::LearnSelection { source })?;
+        Ok(())
     }
 
     /// 复制上一条结果 (docs/dictation.md §28; the tray's entry, the hotkey, `--copy-last`): the newest
@@ -1576,6 +1692,9 @@ mod tests {
         assert!(matches!(c.into_core().unwrap(), CoreCommand::ModelRemove(id) if id == "paraformer-zh"));
         let c: UiCommand = serde_json::from_str(r#"{"command":"model_import","id":"paraformer-zh"}"#).unwrap();
         assert!(matches!(c.into_core().unwrap(), CoreCommand::ModelImport(id) if id == "paraformer-zh"));
+        let c: UiCommand = serde_json::from_str(r#"{"command":"model_terms_accept","id":"medasr"}"#).unwrap();
+        assert!(matches!(c.into_core().unwrap(), CoreCommand::ModelTermsAccept(id) if id == "medasr"));
+        assert!(serde_json::from_str::<UiCommand>(r#"{"command":"model_terms_accept"}"#).is_err(), "the id is required");
         let c: UiCommand = serde_json::from_str(r#"{"command":"models_location_reset"}"#).unwrap();
         assert!(matches!(c.into_core().unwrap(), CoreCommand::ModelsRelocate(None)));
         let c: UiCommand = serde_json::from_str(r#"{"command":"models_location_cancel"}"#).unwrap();
@@ -1800,6 +1919,44 @@ mod tests {
         }
     }
 
+    /// docs/dictation.md §36: the home key's edge says so; its chord, the Home Assistant settings
+    /// with the token (`null` keeps the saved one, `""` removes it), 测试连接 with the form's values
+    /// (each may be absent) and the name sync reach the core as they came; the core checks them.
+    #[test]
+    fn home_commands_parse_and_translate() {
+        let c: UiCommand = serde_json::from_str(r#"{"command":"hotkey_edge","pressed":true,"atMs":1,"source":"cli","purpose":"home"}"#).unwrap();
+        assert!(matches!(c.into_core().unwrap(), CoreCommand::HotkeyEdge { pressed: true, source: EdgeSource::Cli, purpose: TakeKind::Home, .. }));
+        let c: UiCommand = serde_json::from_str(r#"{"command":"settings_set_home_hotkey","hotkey":"Ctrl+Alt+H"}"#).unwrap();
+        assert!(matches!(c.into_core().unwrap(), CoreCommand::SetHomeHotkey(Some(h)) if h == "Ctrl+Alt+H"));
+        let c: UiCommand = serde_json::from_str(r#"{"command":"settings_set_home_hotkey","hotkey":null}"#).unwrap();
+        assert!(matches!(c.into_core().unwrap(), CoreCommand::SetHomeHotkey(None)));
+        assert!(serde_json::from_str::<UiCommand>(r#"{"command":"settings_set_home_hotkey","hotkey":5}"#).is_err(), "a chord is text");
+
+        let set = |json: &str| serde_json::from_str::<UiCommand>(json).unwrap().into_core().unwrap();
+        let c = set(r#"{"command":"settings_set_home","url":"http://192.168.1.20:8123","pipeline":"01hx3k9","token":"example-token"}"#);
+        assert!(matches!(
+            c,
+            CoreCommand::SetHome { home: voltip_core::HomeSettings { url: Some(ref u), pipeline: Some(ref p) }, token: Some(ref t) }
+                if u == "http://192.168.1.20:8123" && p == "01hx3k9" && t == "example-token"
+        ));
+        let c = set(r#"{"command":"settings_set_home","url":"https://ha.example.com","pipeline":null,"token":null}"#);
+        assert!(
+            matches!(c, CoreCommand::SetHome { home: voltip_core::HomeSettings { url: Some(_), pipeline: None }, token: None }),
+            "null keeps the saved token: {c:?}"
+        );
+        let c = set(r#"{"command":"settings_set_home","url":null,"pipeline":null,"token":""}"#);
+        assert!(matches!(c, CoreCommand::SetHome { home: voltip_core::HomeSettings { url: None, pipeline: None }, token: Some(ref t) } if t.is_empty()));
+        assert!(serde_json::from_str::<UiCommand>(r#"{"command":"settings_set_home","url":8123,"pipeline":null,"token":null}"#).is_err(), "an address is text");
+
+        let c = set(r#"{"command":"home_probe"}"#);
+        assert!(matches!(c, CoreCommand::HomeProbe { url: None, token: None, pipeline: None }), "every value may be the saved one");
+        let c = set(r#"{"command":"home_probe","url":"http://192.168.1.20:8123","token":"draft","pipeline":null}"#);
+        assert!(
+            matches!(c, CoreCommand::HomeProbe { url: Some(ref u), token: Some(ref t), pipeline: None } if u == "http://192.168.1.20:8123" && t == "draft")
+        );
+        assert!(matches!(set(r#"{"command":"home_sync_names"}"#), CoreCommand::HomeSyncNames));
+    }
+
     /// docs/dictation.md §10: the webview names a model, a file and a source; the folder and the
     /// address come from the core's catalogue in the cached state.
     #[tokio::test]
@@ -1821,6 +1978,28 @@ mod tests {
         assert!(bridge.model_link(&id, "evil.txt", 0).is_err(), "only the catalogue's files");
         assert!(bridge.model_link("nope", &file, 0).is_err());
         assert!(bridge.model_folder("nope").is_err());
+        bridge.shutdown();
+    }
+
+    /// docs/dictation.md §10.10: the terms' pages come from the terms the catalogue names for the
+    /// model; the webview names the model and which page, never an address.
+    #[tokio::test]
+    async fn the_terms_links_open_the_pages_of_the_models_terms_only() {
+        let dir = tempfile::tempdir().unwrap();
+        voltip_core::SettingsStore::new(dir.path())
+            .save(&voltip_core::Settings { relay_enabled: false, engines: voltip_core::dictation::fakes::fake_engines(), ..Default::default() })
+            .unwrap();
+        let bridge = Bridge::start(CoreConfig::new(dir.path().to_path_buf()), Arc::new(MemorySecretStore::new())).unwrap();
+        let models = voltip_core::dictation::fakes::FakeModels::new(1).with_medasr();
+        bridge.state.lock().models = voltip_core::ModelManager::scan(&models);
+        let medasr = voltip_core::dictation::fakes::FAKE_MEDICAL_MODEL_ID;
+        let terms = voltip_core::model_terms::ModelTerms::HaiDef;
+        assert_eq!(bridge.model_terms_link(medasr, TermsLink::Terms).unwrap(), terms.terms_url());
+        assert_eq!(bridge.model_terms_link(medasr, TermsLink::Policy).unwrap(), terms.policy_url());
+        assert!(bridge.model_terms_link(voltip_core::DEFAULT_LOCAL_MODEL_ID, TermsLink::Terms).is_err(), "a model under no terms");
+        assert!(bridge.model_terms_link("nope", TermsLink::Terms).is_err());
+        assert_eq!(serde_json::from_str::<TermsLink>(r#""policy""#).unwrap(), TermsLink::Policy);
+        assert!(serde_json::from_str::<TermsLink>(r#""https://example.test""#).is_err(), "only the two pages");
         bridge.shutdown();
     }
 
@@ -2023,7 +2202,11 @@ mod tests {
         };
         let heard = |bridge: &Bridge| ready(bridge.vocabulary_suggestions(None).unwrap()).pairs.into_iter().map(|p| p.heard).collect::<Vec<_>>();
         let first = ready(bridge.vocabulary_suggestions(None).unwrap());
-        assert_eq!(first.pairs.iter().map(|p| p.heard.as_str()).collect::<Vec<_>>(), ["维他命", "千问", "非"], "the rule's own change is left out");
+        assert_eq!(
+            first.pairs.iter().map(|p| p.heard.as_str()).collect::<Vec<_>>(),
+            ["维他命", "千问", "非书"],
+            "the rule's own change is left out; 非 widened"
+        );
         assert_eq!((first.scanned, first.refined, first.skipped, first.total), (3, 3, 0, 3));
         let one = ready(bridge.vocabulary_suggestions(Some(1)).unwrap());
         assert_eq!((one.pairs.len(), one.total), (1, 3));
@@ -2039,10 +2222,10 @@ mod tests {
         };
         until(&bridge, &mut rx, |s| s.dictionary.len() == 1).await;
         assert_eq!(bridge.state().dictionary[0].source, EntrySource::History { history_id: ids[0] });
-        assert_eq!(heard(&bridge), ["千问", "非"]);
+        assert_eq!(heard(&bridge), ["千问", "非书"]);
         assert_eq!(bridge.vocabulary_suggestion_undo(undo.id, wait).await.unwrap(), UndoOutcome::Undone);
         until(&bridge, &mut rx, |s| s.dictionary.is_empty()).await;
-        assert_eq!(heard(&bridge), ["维他命", "千问", "非"]);
+        assert_eq!(heard(&bridge), ["维他命", "千问", "非书"]);
         assert_eq!(bridge.vocabulary_suggestion_undo(undo.id, wait).await.unwrap(), UndoOutcome::Expired, "once");
         let err = String::from(bridge.vocabulary_suggestion_accept(" ".into(), "Voltip".into(), ids[0], wait).await.unwrap_err());
         assert!(err.contains("不能为空"), "{err}");
@@ -2050,18 +2233,18 @@ mod tests {
         // The rule changed after the take: that take no longer counts.
         bridge.dispatch(UiCommand::RulesUpdate { id: rule_id.to_string(), rule: feishu("非书 → 飞书") }).unwrap();
         until(&bridge, &mut rx, |s| s.rules.first().is_some_and(|r| r.updated_at_ms > 1)).await;
-        assert_eq!(heard(&bridge), ["维他命", "非"]);
+        assert_eq!(heard(&bridge), ["维他命", "非书"]);
         // A take deleted from the history no longer counts.
         bridge.dispatch(UiCommand::HistoryDelete { id: ids[0].to_string() }).unwrap();
         until(&bridge, &mut rx, |s| s.history_total == 2).await;
-        assert_eq!(heard(&bridge), ["非"]);
-        // 忽略 and its 撤销.
+        assert_eq!(heard(&bridge), ["非书"]);
+        // 忽略 and its 撤销 (a pair ignored before it was widened hides the widened one).
         bridge.dispatch(UiCommand::VocabularySuggestionIgnore { heard: "非".into(), polished: "飞".into() }).unwrap();
         until(&bridge, &mut rx, |s| s.vocabulary_ignored.len() == 1).await;
         assert!(heard(&bridge).is_empty());
         bridge.dispatch(UiCommand::VocabularySuggestionUnignore { heard: "非".into(), polished: "飞".into() }).unwrap();
         until(&bridge, &mut rx, |s| s.vocabulary_ignored.is_empty()).await;
-        assert_eq!(heard(&bridge), ["非"]);
+        assert_eq!(heard(&bridge), ["非书"]);
         assert!(bridge.dispatch(UiCommand::VocabularySuggestionIgnore { heard: "同".into(), polished: "同".into() }).is_err(), "refused here");
 
         // The rules page's hints: a second rule that finds what the first finds.
@@ -2119,8 +2302,8 @@ mod tests {
         };
         let heard = |bridge: &Bridge| ready(bridge).pairs.into_iter().map(|p| p.heard).collect::<Vec<_>>();
         let first = ready(&bridge);
-        assert_eq!((first.total, first.repeated), (3, 1), "非 → 飞 twice, the other two once");
-        assert_eq!(heard(&bridge), ["非", "维他命", "库伯内特斯"]);
+        assert_eq!((first.total, first.repeated), (3, 1), "非书 → 飞书 twice, the other two once");
+        assert_eq!(heard(&bridge), ["非书", "维他命", "库伯内特斯"]);
 
         let wait = Duration::from_secs(20);
         let pick = |heard: &str, polished: &str, at: usize| SuggestionPick { heard: heard.into(), polished: polished.into(), history_id: ids[at] };
@@ -2128,11 +2311,11 @@ mod tests {
         assert!(accepted.items.iter().all(|i| matches!(i, BatchItem::Accepted { created: true, .. })), "{accepted:?}");
         until(&bridge, &mut rx, |s| s.dictionary.len() == 2).await;
         assert_eq!(bridge.state().dictionary[1].heard_as, ["库伯内特斯"], "checked and trimmed here");
-        assert_eq!(heard(&bridge), ["非"]);
+        assert_eq!(heard(&bridge), ["非书"]);
         let undo = accepted.undo.expect("an undo");
         assert_eq!(bridge.vocabulary_suggestions_undo(undo, wait).await.unwrap(), BatchUndoOutcome::Undone);
         until(&bridge, &mut rx, |s| s.dictionary.is_empty()).await;
-        assert_eq!(heard(&bridge), ["非", "维他命", "库伯内特斯"]);
+        assert_eq!(heard(&bridge), ["非书", "维他命", "库伯内特斯"]);
         assert_eq!(bridge.vocabulary_suggestions_undo(undo, wait).await.unwrap(), BatchUndoOutcome::Expired, "once");
 
         let pair = |heard: &str, polished: &str| SuggestionPair { heard: heard.into(), polished: polished.into() };
@@ -2144,7 +2327,7 @@ mod tests {
         assert_eq!(heard(&bridge), ["库伯内特斯"]);
         assert_eq!(bridge.vocabulary_suggestions_undo(undo, wait).await.unwrap(), BatchUndoOutcome::Undone);
         until(&bridge, &mut rx, |s| s.vocabulary_ignored.is_empty()).await;
-        assert_eq!(heard(&bridge), ["非", "维他命", "库伯内特斯"]);
+        assert_eq!(heard(&bridge), ["非书", "维他命", "库伯内特斯"]);
 
         // Refused here, nothing sent to the core.
         let err = String::from(bridge.vocabulary_suggestions_accept(Vec::new(), wait).await.unwrap_err());

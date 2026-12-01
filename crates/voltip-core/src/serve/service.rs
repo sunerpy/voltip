@@ -443,6 +443,11 @@ fn build_state(
 
 /// Why recognition cannot run with `engines`, when it cannot.
 pub fn not_ready(engines: &ResolvedEngines) -> Option<String> {
+    // docs/dictation.md §10.10: Google's HAI-DEF terms count serving a model to others as
+    // distributing it, so the service offers no model under terms (MedASR), installed or not.
+    if let Some(model) = engines.local_model.as_ref().filter(|m| engines.is_local() && m.terms.is_some()) {
+        return Some(format!("当前语音模型按 Google HAI-DEF 使用条款不通过语音服务提供：{}", model.name));
+    }
     match engines.asr_issue {
         None => None,
         Some(EngineIssue::ModelNotInstalled) => {
@@ -497,9 +502,14 @@ impl Service {
         not_ready(&self.state().engines).map_or(Ok(()), Err)
     }
 
-    /// Start loading what recognition needs (a local model) in the background.
+    /// Start loading what recognition needs (a local model) in the background; nothing while the
+    /// service cannot recognise ([`not_ready`]), so a model it refuses (§10.10) is never loaded.
     pub fn warm(&self) {
         let state = self.state();
+        if let Some(why) = not_ready(&state.engines) {
+            tracing::debug!(%why, "the speech service warms nothing");
+            return;
+        }
         let language = self.defaults.read().language.clone().or_else(|| state.settings.engines.language.clone());
         state.transcriber.warm(language.as_deref());
     }

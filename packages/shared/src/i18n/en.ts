@@ -115,6 +115,8 @@ export const en: Messages = {
         openai: "OpenAI",
         groq: "Groq",
         google: "Google",
+        xai: "xAI Grok",
+        mistral: "Mistral",
         siliconflow: "SiliconFlow",
         aliyun: "Model Studio",
         volcengine_speech: "Doubao Speech",
@@ -249,6 +251,7 @@ export const en: Messages = {
       finalizing: "Finishing the last sentence…",
       refining: "Polishing…",
       inserting: "Inserting…",
+      commanding: "Sending to Home Assistant…",
     },
     donePaste: "Inserted {n} chars · {via}",
     doneClipboard: "Copied {n} chars · {via}",
@@ -277,6 +280,9 @@ export const en: Messages = {
       selection: "Could not read the selection: {reason}",
       edit_unavailable: "Editing needs the AI polishing service; set its key first",
       edit_in_terminal: "Voice edit is off in terminals: a terminal's selection cannot be replaced",
+      home_unavailable:
+        "Home Assistant is not set up: enter its address and token in Settings › Smart home",
+      home: "{reason}",
       quota: "The model's quota is used up",
     },
     serviceReason: {
@@ -304,6 +310,29 @@ export const en: Messages = {
       donePaste: "Replaced with {n} chars · {via}",
       doneClipboard: "Rewrite copied, {n} chars · {via}",
       refineFailed: "Rewrite failed; the selection is unchanged: {reason}",
+    },
+    homeTake: {
+      listening: "Listening for a smart home command… {elapsed}",
+      done: "Completed",
+      noAnswer: "Home Assistant gave no answer",
+      notHandled: "Home Assistant did not handle this ({code})",
+      notHandledBare: "Home Assistant did not handle this",
+      succeeded: "Done: {names}",
+      notSucceeded: "Not done: {names}",
+      more: "{names} and {more} more",
+      separator: ", ",
+      heard: "Heard: {raw} → corrected: {text}",
+      reply: "Press the smart home shortcut again to answer",
+      withDetail: "{reason}: {detail}",
+    },
+    homeFailure: {
+      unreachable: "Could not reach Home Assistant",
+      timeout: "Home Assistant did not answer in time",
+      tls: "The TLS connection failed: the certificate is not trusted or not for this address",
+      not_home_assistant: "This address is not Home Assistant",
+      auth: "Home Assistant refused the token",
+      pipeline_not_found: "Home Assistant has no voice assistant pipeline with this ID",
+      protocol: "Home Assistant's answer could not be read",
     },
     audioFailure: {
       system: "Computer audio could not be recorded",
@@ -484,13 +513,15 @@ export const en: Messages = {
       live_inject:
         "Each sentence is typed into the current window once it settles. Polish is not available in this mode, and cancelling does not remove text already typed.",
     },
-    fallback: "Live transcription model not downloaded · running as All at once",
+    fallback: "Live preview model not downloaded · running as All at once",
     fallbackPaused:
       "The fallback model in use does not transcribe in real time · running as All at once",
+    fallbackBuiltIn: "A fallback model stands in for the built-in service · running as All at once",
     fallbackOff: "Live preview is off · running as All at once",
+    fallbackWholeTakeModel: "MedASR recognizes whole recordings only · running as All at once",
     previewOff: "Live preview off",
     streamed:
-      "The selected model is a realtime model: it transcribes while you speak, so takes run as “While you speak”, and the text is still inserted once on release.",
+      "The selected model is a realtime model: it transcribes while you speak, as in “While you speak”; while a fallback model that only takes whole recordings is in use, takes run as “All at once”.",
     effective: "In effect",
     liveError: "Live transcription stopped; the whole recording was transcribed instead: {reason}",
   },
@@ -704,6 +735,8 @@ export const en: Messages = {
       privacyText: " · text goes to {target}",
       livePreview: "Live preview",
       liveDegraded: "Live preview stopped · the final text is unaffected",
+      liveDegradedStreaming:
+        "Live transcription stopped · the rest is transcribed all at once after you release",
     },
     session: {
       saved: "Time saved",
@@ -1281,14 +1314,21 @@ export const en: Messages = {
       suggestionsCount: "Suggestions ({n})",
     },
     suggestions: {
-      explainTitle: "Learn from what AI polish changed",
+      explainTitle: "Learn from AI polish and your corrections",
       explain:
-        "Compares the recognised text of recent history entries with the polished text and lists the words recognised as A and polished to B, most frequent first. Once a pair is in the dictionary, it is corrected right after recognition. The comparison is character by character; no AI is used.",
+        "Compares the recognised text of recent history entries with the polished text, and with the text you corrected in another app and noted with Learn from selection or Track your edits in the input field, and lists the words recognised as A and changed to B, most frequent first. Once a pair is in the dictionary, it is corrected right after recognition. The comparison is character by character; no AI is used.",
+      /** The explanation card's hint while 从选中文字学习 has no shortcut (§35). */
+      hint: "After you correct a dictation in another app, leave the cursor in the change or select the corrected text, and press the Learn from selection shortcut; your corrections show here too.",
+      hintSet: "Set the shortcut",
+      /** Where a pair came from (§35). */
+      source: { polish: "Polish", edit: "Your correction", follow: "Tracked" },
       undoNote:
         "Adding or ignoring can be undone right away. Once you leave the dictionary page, adding can no longer be undone; ignored pairs can be brought back from Ignored.",
+      /** What the default 显示范围 shows (§35). */
+      filterNote: "Suggested lists the pairs seen twice or more, and the ones you corrected.",
       list: "Suggestions",
       table: "Suggestions",
-      column: { pair: "Recognised → polished", count: "Count", last: "Last seen" },
+      column: { pair: "Recognised → right spelling", count: "Count", last: "Last seen" },
       accept: "Add to dictionary",
       ignore: "Ignore",
       accepted: "Added to the dictionary",
@@ -1300,7 +1340,11 @@ export const en: Messages = {
         undo: "Undo: {heard} → {polished}",
         details: "Details: {heard} → {polished}",
       },
-      filter: { label: "Show", repeated: "Seen twice or more", all: "All" },
+      filter: {
+        label: "Show",
+        repeated: "Suggested",
+        all: "All",
+      },
       select: { all: "Select all", row: "Select: {heard} → {polished}" },
       selection: {
         count: "{n} selected",
@@ -1376,15 +1420,21 @@ export const en: Messages = {
         historyOff:
           "Suggestions come from the history. Once history is on, new dictations are compared.",
         openPrivacy: "Open privacy settings",
-        noPolishedTitle: "No dictation in recent history was polished",
+        noPolishedTitle: "No dictation in recent history was polished or corrected",
         noPolished:
-          "Suggestions compare the recognised text with the polished text. Turn on AI polish and dictate a few times, and the words it changed appear here.",
+          "Suggestions compare the recognised text with the polished text, and take in the corrections you note with Learn from selection. Turn on AI polish and dictate a few times, or press that shortcut after correcting a dictation in another app, and the words appear here.",
         noneTitle: "No suggestions",
         none: {
           one: "The last polished entry has nothing new for the dictionary.",
           other: "The last {n} polished entries have nothing new for the dictionary.",
         },
-        noneRepeatedTitle: "No pair was seen twice or more",
+        noneEdited: {
+          one: "The last entry with your corrections has nothing new for the dictionary.",
+          other: "The last {n} entries with your corrections have nothing new for the dictionary.",
+        },
+        noneBoth:
+          "The last {refined} polished entries and {edited} entries with your corrections have nothing new for the dictionary.",
+        noneRepeatedTitle: "Nothing suggested",
         noneRepeated: {
           one: "1 more pair was seen once.",
           other: "{n} more pairs were seen once.",
@@ -1396,6 +1446,7 @@ export const en: Messages = {
         other: "Last {n} entries · {refined} polished",
       },
       skipped: "{n} too long to compare",
+      edited: "{n} with your corrections",
       more: "Showing the first {shown} of {total}",
       shown: { one: "Showing 1 pair", other: "Showing {n} pairs" },
       hiddenOnce: {
@@ -1405,7 +1456,7 @@ export const en: Messages = {
       ignoredList: {
         title: "Ignored ({n})",
         table: "Ignored",
-        column: { pair: "Recognised → polished", at: "Ignored" },
+        column: { pair: "Recognised → right spelling", at: "Ignored" },
         unignore: "Stop ignoring",
         row: "Stop ignoring: {heard} → {polished}",
         showAll: "Show all ({n})",
@@ -1620,6 +1671,8 @@ export const en: Messages = {
       openai: "OpenAI",
       groq: "Groq",
       google: "Google AI Studio",
+      xai: "xAI Grok",
+      mistral: "Mistral AI",
       siliconflow: "SiliconFlow",
       aliyun: "Alibaba Cloud Model Studio",
       volcengine_speech: "Volcengine Doubao Speech",
@@ -1645,6 +1698,8 @@ export const en: Messages = {
       groq: "Whisper and open models hosted by Groq; fast.",
       google:
         "Gemini models from Google AI Studio, for polish only; on the free tier Google may use what you send to improve its products.",
+      xai: "xAI's Grok models and its speech recognition model; buy credits in the console first.",
+      mistral: "Mistral AI's chat models and its Voxtral speech recognition models.",
       siliconflow: "SenseVoice and open models hosted by SiliconFlow.",
       aliyun:
         "Model Studio's speech recognition and Qwen models; its realtime models transcribe while you speak.",
@@ -1727,10 +1782,18 @@ export const en: Messages = {
         "Recognises the whole recording after you let go; to see words while you speak, turn on “Local model preview” under Live preview in Recognition and download its model.",
       wholeLocalHelp:
         "Recognises the whole recording after you let go; the Live preview model on this computer shows a preview while you speak.",
+      streamingPreviewHelp:
+        "In “While you speak” and “Type as you speak”, the built-in service recognises each sentence once you finish it, so only the last one is left after you let go; it shows a preview while you speak, updated about every 2 seconds.",
+      streamingLocalHelp:
+        "In “While you speak” and “Type as you speak”, the built-in service recognises each sentence once you finish it, so only the last one is left after you let go; the Live preview model on this computer shows a preview while you speak.",
+      streamingHiddenHelp:
+        "In “While you speak” and “Type as you speak”, the built-in service recognises each sentence once you finish it, so only the last one is left after you let go; no words are shown while you speak.",
       hotwordsHelp: "The dictionary's terms go to the service as hot words.",
       promptHelp: "The dictionary's terms go to the service as a prompt.",
       noGlossaryHelp:
         "This service takes no terms: the dictionary corrects the text after recognition, and AI polish gets the terms when it is on.",
+      iflytekSentenceHelp:
+        "iFlytek dictation settles one sentence at a time (after a 10-second pause or 55 seconds of speech): “Type as you speak” types it when you release.",
     },
     field: {
       model: "Model",
@@ -1789,6 +1852,7 @@ export const en: Messages = {
       guide: "Full guide",
       page: {
         openai: "Add credit",
+        xai: "Buy credits",
         siliconflow: "Verify your identity",
         aliyun: "Activate Model Studio",
         volcengine_speech: "Activate the service",
@@ -1814,6 +1878,14 @@ export const en: Messages = {
         google: {
           s1: "Sign in to Google AI Studio with a Google account and accept the terms of service.",
           s2: "Copy or create a key on the API Keys page and enter it below.",
+        },
+        xai: {
+          s1: "Create an xAI account and buy credits on the console's Billing page; a key is refused until there are credits.",
+          s2: "Create a key on the API Keys page and enter it below.",
+        },
+        mistral: {
+          s1: "Create a Mistral AI account and sign in to Studio.",
+          s2: "Create a key under API Keys in your profile and enter it below.",
         },
         siliconflow: {
           s1: "Sign in to SiliconFlow and verify your identity: all the free models and top-ups need it.",
@@ -1998,7 +2070,7 @@ export const en: Messages = {
     compute: {
       title: "Compute device",
       description:
-        "Where local models run. The GPU speeds up only the two Qwen3-ASR tiers; SenseVoice, Paraformer and live preview always run on the CPU.",
+        "Where local models run. The GPU speeds up only the two Qwen3-ASR tiers and MedASR; SenseVoice, Paraformer and live preview always run on the CPU.",
       device: "Device",
       auto: "Auto",
       cpu: "CPU",
@@ -2024,22 +2096,23 @@ export const en: Messages = {
       note: "While you hold the shortcut, the overlay shows the words as you speak, with a tag saying where they come from. With both switches on, the provider's words come first; the local model is used only when the provider gives none.",
       provider: "Provider's live text",
       providerHelp:
-        "With the built-in service, the preview updates about every 2 seconds and the whole recording is still transcribed on release; with a realtime model (such as Model Studio's qwen-audio-3.1-asr-flash-streaming) the words are transcribed as you speak and release only finishes the last sentence. Off, these words are not shown: a realtime model still transcribes as you speak, with the same result and speed, and the built-in service sends no preview requests.",
+        "With the built-in service, the preview updates about every 2 seconds; with a realtime model (such as Model Studio's qwen-audio-3.1-asr-flash-streaming) the words are transcribed as you speak and release only finishes the last sentence. Off, these words are not shown and the result does not change: a realtime model still transcribes as you speak, and the built-in service sends no preview requests but still transcribes each sentence in “While you speak” and “Type as you speak”.",
       local: "Local model preview",
       localHelp:
-        "When the provider gives no live text, the Live preview model below transcribes on this computer and shows the words; download it first. The preview does not change the final text.",
+        "When the provider gives no live text, or “Provider's live text” is off, the Live preview model below transcribes on this computer and shows the words; download it first. With the built-in service or a realtime model, it is only shown and does not change the final text.",
       localModel: "Local model",
       state: {
         showing: "In use · {source}",
         hidden: "Not shown · real-time transcription continues",
         paused: "Unavailable · the fallback model does not transcribe in real time",
+        pausedBuiltIn: "Unavailable · a fallback model stands in for the built-in service",
         missing: "Model not downloaded",
         off: "Off",
       },
     },
     outputMode: {
       title: "Output mode",
-      note: "How the final text is produced and when it is inserted. The last two modes need words while you speak: a realtime model has them already; the built-in service needs “Provider's live text” on; otherwise turn on “Local model preview” and download the Live preview model. Without them they run as “All at once”.",
+      note: "How the final text is produced and when it is inserted. The last two modes need words while you speak: a realtime model and the built-in service have them already; otherwise turn on “Local model preview” and download the Live preview model. Without them they run as “All at once”.",
       label: "Output mode",
     },
     vadTrim: {
@@ -2142,6 +2215,7 @@ export const en: Messages = {
       balanced: "Balanced",
       accurate: "Accurate",
       light: "Light",
+      medical: "Medical dictation (English)",
       streaming: "Live preview",
       auxiliary: "Auxiliary",
     },
@@ -2151,6 +2225,7 @@ export const en: Messages = {
       "sense-voice-small": "SenseVoice Small",
       "paraformer-zh": "Paraformer",
       "zipformer-stream-zh-en": "Zipformer",
+      medasr: "MedASR",
     },
     name: {
       "qwen3-asr-0_6b": "Balanced",
@@ -2158,6 +2233,7 @@ export const en: Messages = {
       "sense-voice-small": "Light",
       "paraformer-zh": "Light · Chinese",
       "zipformer-stream-zh-en": "Live preview",
+      medasr: "Medical dictation",
     },
     description: {
       "qwen3-asr-0_6b":
@@ -2169,7 +2245,9 @@ export const en: Messages = {
       "paraformer-zh":
         "Paraformer, more accurate for Chinese (dialects included), mixed Chinese and English; no punctuation, turn on AI polish to add it; 227 MB",
       "zipformer-stream-zh-en":
-        "Preview model that shows words as you speak (streaming Zipformer, mixed Chinese and English, punctuation built in); the final text still comes from the selected speech model; 169 MB",
+        "Preview model that shows words as you speak (streaming Zipformer, mixed Chinese and English, punctuation built in); with the built-in service, a realtime model or “All at once” it only shows the words; 169 MB",
+      medasr:
+        "Google MedASR for medical dictation in English, English only; check what it writes, it is not for diagnosis; 128 MB",
     },
     languages: "Languages {languages}",
     size: "{size}",
@@ -2184,6 +2262,24 @@ export const en: Messages = {
     removed: "Deleted · {name}",
     activated: "Switched · local recognition · {name}",
     failedPrefix: "Reason",
+    terms: {
+      title: "Read the terms before you download",
+      lede: "MedASR is offered under Google’s Health AI Developer Foundations (HAI-DEF) terms of use. Downloading and using it means you agree to them. In short:",
+      pointUse:
+        "Do not use it for anything the prohibited use policy lists, or in a way that could make Google count as the maker of a medical device.",
+      pointOutput:
+        "You are responsible for what it writes. The model comes as is, without any warranty; check the results, they are not for diagnosis.",
+      pointShare:
+        "The terms count serving the model to others as distributing it, so Voltip uses it for dictation on this computer only and does not offer it to other programs through the local service.",
+      recorded: "Your agreement is kept on this computer only.",
+      terms: "Terms of use",
+      policy: "Prohibited use policy",
+      agree: "Agree and download",
+      decline: "Don’t agree",
+      notice: "Offered under Google’s HAI-DEF terms of use",
+      noticeAccepted: "You agreed to Google’s HAI-DEF terms of use",
+      manualAfter: "Manual download is available once you agree to the terms",
+    },
     package: {
       broken: "The model package is damaged or incomplete. Download it again.",
       missing: "Files missing from the model package: {files}",
@@ -2588,6 +2684,7 @@ export const en: Messages = {
       cloud: "Cloud",
       local: "Local",
       editTag: "Edit",
+      homeTag: "Home",
       refineTag: "AI polish",
       /** docs/dictation.md §20: a take whose audio a paired phone streams. */
       phoneTag: "Phone · {name}",
@@ -2595,6 +2692,9 @@ export const en: Messages = {
       editDoneClipboard: "Rewrite copied, {n} chars",
       /** docs/dictation.md §14.3: the window changed while the take was processed. */
       doneTargetChanged: "Window changed · text copied",
+      doneTargetChangedRest: "Window changed · remaining {n} chars copied",
+      switchedNotice: "Window changed · the rest is copied when you release",
+      streamDegradedNotice: "Live transcription stopped · the rest is added when you release",
       editDoneTargetChanged: "Window changed · rewrite copied",
       /** docs/dictation.md §14.9: GNOME's Remote Desktop window was cancelled or closed. */
       doneRemoteDenied: "Remote interaction not allowed · text copied",
@@ -2633,6 +2733,24 @@ export const en: Messages = {
       code: "Code",
       dest: "Destination",
     },
+    answer: {
+      title: "Smart home answer cards · two rows",
+      doneCommand: "Turn on the living room light",
+      doneRaw: "Turn on the living room lie",
+      doneSpeech: "Turned on the living room light",
+      livingRoom: "Living room",
+      ceilingLight: "Ceiling light",
+      lightStrip: "Light strip",
+      partialCommand: "Turn on all the lights",
+      partialSpeech: "Turned on some of the lights",
+      livingRoomLight: "Living room light",
+      bedroomLight: "Bedroom light",
+      study: "Study",
+      errorCommand: "Turn on the study light",
+      errorSpeech: "Sorry, I couldn't find a device called study light",
+      askCommand: "Turn on the air conditioner",
+      askSpeech: "What temperature should it be?",
+    },
   },
   /** docs/dictation.md §28: the insert check, the result cards and 复制上一条结果. */
   insertCheck: {
@@ -2659,6 +2777,14 @@ export const en: Messages = {
       check: "Check that the text was written",
       checkHelp:
         "Compares the input field before and after the paste, on this computer only. Nothing is saved or uploaded.",
+      /** 自动跟踪输入框里的修改 (docs/dictation.md §35.10), an experiment: off by default. */
+      follow: "Track your edits in the input field",
+      followBadge: "Experimental",
+      followHelp:
+        "After each dictation is written to an input field, keeps reading the text near it in that field (up to 200 characters on each side of the cursor, and the selected text when there is a selection). When you change a word of the dictation, the change goes to the dictionary's suggestions. Only the field the dictation went into is read, and reading stops when the focus leaves it or the next dictation starts.",
+      /** Why the switch is greyed out. */
+      followNeedsCheck: "Turn on Check that the text was written first.",
+      followNeedsHistory: "Turn on the history first.",
       stay: "Keep result cards on screen",
       stayHelp:
         "When the text wasn't written, the window changed or recognition failed, the result card stays until you close it or start the next dictation. Off, it disappears after its usual time.",
@@ -2672,6 +2798,56 @@ export const en: Messages = {
       copyLastCancelLabel: "Cancel recording · Copy last result",
       copyLastClear: "Clear",
       copyLastClearLabel: "Clear · Copy last result",
+    },
+  },
+  /** 从选中文字学习 (docs/dictation.md §35): the shortcut, the pill's notice after it, and the
+   *  correction kept with a history entry. */
+  learn: {
+    settings: {
+      label: "Learn from selection",
+      help: "After you correct a dictation in another app, leave the cursor in the change, or select the corrected text, and press this shortcut. Voltip finds the dictation and notes the change for you to confirm in the dictionary's suggestions.",
+      none: "Not set",
+      record: "Record",
+      recordLabel: "Record · Learn from selection",
+      rerecordLabel: "Record again · Learn from selection",
+      cancelLabel: "Cancel recording · Learn from selection",
+      clear: "Clear",
+      clearLabel: "Clear · Learn from selection",
+    },
+    notice: {
+      pair: "{heard} → {polished}",
+      learned: "Noted 1 change: {pair}",
+      learnedMany: "Noted {n} changes: {pair} and more",
+      added: "Added to the dictionary: {pair}",
+      addedMany: "Added {n} changes to the dictionary",
+      addedSome: {
+        one: "{added} added, {refused} couldn't be added",
+        other: "{added} added, {refused} couldn't be added",
+      },
+      refusedAll: "Couldn't add to the dictionary; the dictionary page says why",
+      undone: "Undone",
+      undoFailed: "Couldn't undo",
+      noPairs: "No change to add to the dictionary",
+      unchanged: "This text matches what was dictated",
+      noMatch: "Nothing near the cursor matches the last {n} dictations",
+      noMatchSelection: "Not found; select the words around your change too",
+      noSelection: "Nothing is selected",
+      tooLong: "The selection is too long ({max} characters at most)",
+      terminal: "Text in a terminal can't be learned from",
+      historyOff: "Turn on the history first",
+      failed: "Couldn't read the selection: {message}",
+      add: "Add to dictionary",
+      view: "View",
+      undo: "Undo",
+      openSettings: "Open settings",
+    },
+    /** The history detail's line about the user's correction. */
+    history: {
+      corrected: "Later corrected to",
+      via: "Learn from selection · {time}",
+      viaFollow: "Edited in the input field · {time}",
+      remove: "Remove",
+      removeLabel: "Remove the later correction",
     },
   },
   /** docs/dictation.md §3.14: 服务出错时也改用候补, the models of this computer in a recognition
@@ -2724,6 +2900,7 @@ export const en: Messages = {
       privacy: "Privacy and history",
       service: "Local service",
       mcp: "AI tools",
+      smart_home: "Smart home",
       network: "Network",
       appearance: "Appearance",
       about: "About",
@@ -2907,6 +3084,8 @@ export const en: Messages = {
         editCommand: "Voice edit",
         copyDictation: "Copy the dictation command",
         copyEdit: "Copy the voice-edit command",
+        homeCommand: "Smart home",
+        copyHome: "Copy the smart home command",
         copied: "Command copied",
       },
       platform: "Platform",
@@ -2951,6 +3130,17 @@ export const en: Messages = {
       editTurnOnLabel: "Turn on · Edit selected text",
       editNeedsRefine:
         "Needs the AI polishing service: set up a provider on the AI models page first",
+      homeShortcut: "Smart home",
+      homeShortcutHelp:
+        "Hold this shortcut and say a command (“turn on the living room light”, “what's the temperature in the living room”): Voltip recognises it and hands it to the Home Assistant set up under Smart home. Nothing is typed.",
+      homeNone: "Not set",
+      homeRecord: "Record",
+      homeRecordLabel: "Record · Smart home",
+      homeRerecordLabel: "Record again · Smart home",
+      homeCancelLabel: "Cancel recording · Smart home",
+      homeClear: "Clear",
+      homeClearLabel: "Clear · Smart home",
+      homeNeedsSetup: "Enter Home Assistant's address and token under Smart home first",
       solo: {
         label: "Single-key trigger",
         help: "Hold one key or mouse button to talk, no key combination needed. It works alongside the shortcut above and follows the recording mode. Pressing another key while holding it (Right Ctrl + C, say) counts as an ordinary shortcut, and that recording is cancelled.",
@@ -3056,6 +3246,8 @@ export const en: Messages = {
       statusStarting: "Starting",
       statusRunning: "Running",
       statusFailed: "Could not start: {reason}",
+      termsModel:
+        "The speech model in use, MedASR, is not offered through the local service under Google’s HAI-DEF terms: recognition requests from other programs are refused.",
       address: "API address",
       addressHelp: "Enter it as the OpenAI base URL in the other program.",
       port: "Port",
@@ -3266,6 +3458,67 @@ export const en: Messages = {
         passwordNeedsUsername: "A password needs a user name as well",
       },
     },
+    smartHome: {
+      title: "Smart home",
+      lede: "Hold the smart home shortcut and say a command: Voltip recognises it and hands it to your own Home Assistant, and the overlay shows the answer. The command is not typed into any app or kept in the dictation history.",
+      connectionTitle: "Home Assistant",
+      url: "Address",
+      urlHelp:
+        "For example http://192.168.1.20:8123. A local network IP address or localhost may use http; any other address, a name such as homeassistant.local included, needs https. A local network address always connects directly, never through a proxy.",
+      pipeline: "Voice assistant pipeline ID",
+      pipelineHelp:
+        "Optional. Left empty, Home Assistant's preferred voice assistant runs the commands.",
+      token: "Long-lived access token",
+      tokenHelp:
+        "Create one in Home Assistant under Profile › Security; a separate user without administrator rights is best for Voltip, and when Voltip connects over your local network, also turn on “Can only log in from the local network” for that user. The token is kept in the system keychain only, and the page never shows a saved one.",
+      tokenSaved: "Saved; type a new token to replace it",
+      tokenUnset: "Not set",
+      tokenClear: "Clear token",
+      tokenCleared: "Home Assistant token cleared",
+      save: "Save",
+      revert: "Revert",
+      saved: "Smart home settings saved",
+      test: "Test connection",
+      testing: "Connecting…",
+      testOk: "Connected · Home Assistant {version} · {ms} ms",
+      testOkBare: "Connected · {ms} ms",
+      testFailed: "Could not connect: {reason}",
+      shortcut: "Smart home shortcut",
+      shortcutHelp: "Hold it and say a command; set it on the Shortcuts page.",
+      shortcutNone: "Not set",
+      shortcutOpen: "Set shortcut",
+      names: "Name sync",
+      namesHelp:
+        "Reads the names and aliases of Home Assistant's areas, devices and entities so that they are recognised better. Syncs after the settings are saved and at every start.",
+      namesCount: { one: "{n} name · synced {time}", other: "{n} names · synced {time}" },
+      namesNever: "Not synced yet",
+      namesNotSetUp: "Syncs once the address and token are saved",
+      namesFailed: "The last sync failed: {reason}",
+      sync: "Sync now",
+      syncing: "Syncing…",
+      glossaryNote:
+        "The names help only recognition services that take a glossary: the built-in service and cloud services that take a prompt or hotwords. Local models take none, so the names do not help them; the personal dictionary's heard-as spellings still correct the text.",
+      overlayNote:
+        "With the overlay off, Home Assistant's answers show only in the status line on the home page.",
+      probe: {
+        unsupported: "This device cannot connect to Home Assistant",
+        urlMissing: "Enter the address",
+        tokenMissing: "Enter the token",
+      },
+      problem: {
+        urlInvalid: "The address is not valid",
+        urlScheme: "Only http and https addresses are supported",
+        urlNoHost: "The address has no host",
+        urlCredentials: "Leave the user name and password out of the address",
+        urlQuery: "Leave the query out of the address",
+        urlFragment: "Leave # and what follows it out of the address",
+        urlPlainHttp:
+          "Only a local network IP address or localhost may use http; use https for any other address",
+        pipelineInvalid: "The pipeline ID is not valid: up to 64 characters, no spaces",
+        tokenInvalid:
+          "The token is not valid: paste a long-lived access token created in Home Assistant",
+      },
+    },
     brief: {
       privacy: {
         title: "Privacy and history",
@@ -3286,6 +3539,10 @@ export const en: Messages = {
         contextApp: "App name",
         contextTitle: "Window title",
         openScenes: "Change",
+        home: "Smart home commands",
+        homeHelp:
+          "The text of a smart home command goes to your own Home Assistant; its access token is kept in the system keychain only.",
+        homeSent: "Sent to your Home Assistant",
         sentTo: "Sent to {target}",
         stays: "Stays on this computer",
         synced: "Synced to paired phones",
@@ -3659,7 +3916,10 @@ export const en: Messages = {
     promptHelp:
       "Sent only with AI polish, for example “This is a chat message: casual, no full stop at the end”.",
     promptCount: "{n} / {max}",
-    streamingNotReady: "Without the live transcription model this scene runs as All at once",
+    streamingNotReady:
+      "With no words while you speak (the Live preview model not downloaded or Live preview off), this scene runs as All at once",
+    liveInjectRefine:
+      "“Type as you speak” is never polished, so this scene's AI polish has no effect",
     saved: "Scene saved · {name}",
     error: {
       name: "Enter a name",

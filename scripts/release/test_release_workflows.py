@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 import tomllib
 import unittest
 from pathlib import Path
@@ -604,6 +605,60 @@ class ContinuousIntegration(unittest.TestCase):
         test = (ROOT / "scripts/release/test_appimage.py").read_text(encoding="utf-8")
         self.assertIn('@unittest.skipUnless(os.environ.get("CI") or squashfs_tools(),', test)
 
+    def test_regression_a_runner_lost_in_the_update_check_ends_early_and_leaves_the_machines_state(self) -> None:
+        # 2026-11-26/27 (PR runs 45843453853, 45853410576 and 46061322237, attempt 1 each): the hosted
+        # windows-2025 runner froze inside "NSIS installer — an in-app update shows no window and
+        # opens Voltip again". The step's own 15 minutes never fired, the job log answered 404, and
+        # the job ended 39 to 45 minutes later, the last one as "The hosted runner lost communication
+        # with the server". Of every job of ci.yml since 2026-10-01 only four lost their runner, all
+        # in windows-native's NSIS update steps (the fourth: the upgrade probe, run 42471046202).
+        # actions/runner-images#14938 has the same signature and ends such a job at its cap plus a
+        # five-minute grace. So the job's cap sits close to its longest run (395 s in November), each
+        # update run is a step of its own (the steps API then names the run that froze), and the
+        # machine's state before the runs is uploaded before the first one starts.
+        body = self.jobs["windows-native"]
+        self.assertIn("timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && inputs.upgrade_probe && 120 || 20 }}", body)
+        steps = re.split(r"\n      - name: ", body)
+
+        def step(script_args: str) -> int:
+            found = [i for i, s in enumerate(steps) if f"smoke-windows-update.ps1 -Setup $setup.FullName -OutDir smoke-windows-update {script_args}" in s]
+            self.assertEqual(len(found), 1, script_args)
+            return found[0]
+
+        before, passive, silent = step("-Snapshot before"), step("-Run passive"), step("-Run silent")
+        upload = next(i for i, s in enumerate(steps) if "uses: actions/upload-artifact@" in s and "smoke-windows-update/machine-before.txt" in s)
+        self.assertLess(before, upload)
+        self.assertLess(upload, passive)
+        self.assertLess(passive, silent)
+        # The silent run still gets its verdict after a failed passive one, as in one step before.
+        self.assertIn("id: update-passive", steps[passive])
+        self.assertIn("if: ${{ !cancelled() && steps.update-passive.outcome != 'skipped' }}", steps[silent])
+        # A rerun's attempt uploads its own copy (artifact names are unique within a run).
+        self.assertIn("name: windows-update-before-${{ github.run_attempt }}", steps[upload])
+        for index in (before, passive, silent):
+            limit = re.search(r"(?m)^        timeout-minutes: (\d+)$", steps[index])
+            self.assertIsNotNone(limit, steps[index].splitlines()[0])
+            self.assertLessEqual(int(limit.group(1)), 8, steps[index].splitlines()[0])
+        script = (ROOT / "scripts/smoke-windows-update.ps1").read_text(encoding="utf-8")
+        # docs/acceptance.md names the two runs; every wait in a run ends well inside its step's limit.
+        self.assertIn("'passive update run (0.1.6 and earlier)'", script)
+        self.assertIn("'silent update run (after 0.1.6)'", script)
+        self.assertIn("[int] $InstallTimeoutSec = 120", script)
+        self.assertIn("[int] $RelaunchTimeoutSec = 45", script)
+        # It asks the Restart Manager who holds the exe, as the installer does first, and never
+        # shuts anything down itself.
+        self.assertIn("RmGetList(uint session", script)
+        self.assertNotRegex(script, r"extern \w+ RmShutdown")
+        # PowerShell names are case-insensitive: a loop over `$run` assigned the -Run parameter,
+        # whose ValidateSet refused the hashtable, and the passive step failed at once (PR #274's
+        # first CI run, 46077300426). No variable the script assigns may be a validated parameter.
+        block = script[script.index("param(") : script.index("\n)\n")]
+        validated = {name.lower() for name in re.findall(r"\[Validate\w+\([^)]*\)\] \[\w+\] \$(\w+)", block)}
+        self.assertIn("run", validated)
+        assigned = re.findall(r"foreach \(\$(\w+) in|^\s*\$(\w+) = ", script, re.M)
+        clashes = sorted({(a or b) for a, b in assigned if (a or b).lower() in validated})
+        self.assertEqual(clashes, [], "variables the script assigns that are its validated parameters")
+
     def test_macos_exercises_the_preinstall_keychain_boundary(self) -> None:
         body = self.jobs["macos"]
         self.assertIn("--bin keychain_preinstall", body)
@@ -683,7 +738,7 @@ class WindowsPackageScript(unittest.TestCase):
 
 
 class GradleDownloads(unittest.TestCase):
-    """Both Android builds get the pinned Gradle distribution and eight tries per repository
+    """Both Android builds get the pinned Gradle distribution and ten tries per repository
     (.github/scripts/prepare-gradle.sh) before scripts/build-android-rn.sh runs."""
 
     def test_regression_the_candidate_s_android_leg_retries_gradle_downloads_as_ci_does(self) -> None:
@@ -701,6 +756,63 @@ class GradleDownloads(unittest.TestCase):
                 # After pnpm install (it reads Expo's template from node_modules), before the build.
                 self.assertLess(body.index("run: pnpm install --frozen-lockfile"), body.index(script))
                 self.assertLess(body.index(script), body.index("scripts/build-android-rn.sh --unsigned"))
+
+    def test_regression_gradle_waits_out_a_repository_that_answers_429_for_minutes(self) -> None:
+        # ci.yml runs 46085037772, 46357911258 and 46362311581, release-candidate.yml runs
+        # 45853362138 and 45863119416 (2026-11-26..30, each on an AWS-hosted runner): every one of
+        # the eight tries of the build's first request, the foojay settings plugin's marker, got a
+        # transient answer, and Gradle gave up 268 s after it started with "Plugin [id: …] was not
+        # found". Another runner resolved the same plugin in the same minutes.
+        script = (ROOT / ".github/scripts/prepare-gradle.sh").read_text(encoding="utf-8")
+        tries = int(re.search(r"^MAX_TENTATIVES=(\d+)$", script, re.M).group(1))
+        first_ms = int(re.search(r"^INITIAL_BACKOFF_MS=(\d+)$", script, re.M).group(1))
+        # Gradle sleeps after every try but the last, doubling each time.
+        waited_s = first_ms * (2 ** (tries - 1) - 1) / 1000
+        self.assertGreaterEqual(waited_s, 15 * 60)
+        # The android job stops at 60 minutes and takes up to 21 when it passes.
+        self.assertLess(waited_s, 25 * 60)
+
+    def test_regression_maven_central_requests_go_to_googles_mirror(self) -> None:
+        # ci.yml run 46392269076 (PR #283, 2026-11-30): Maven Central answered the foojay settings
+        # plugin's marker with HTTP 429 for all ten tries, seventeen minutes, and the build failed;
+        # the probe after it read "repo.maven.apache.org/maven2: HTTP 429" and "plugins.gradle.org/m2:
+        # HTTP 200". Gradle moves on to the next repository after a 404 only, so waiting longer
+        # does not help. Every Maven Central request of every build (settings, the included
+        # @react-native/gradle-plugin build, projects) goes to Google's mirror of it instead.
+        script = (ROOT / ".github/scripts/prepare-gradle.sh").read_text(encoding="utf-8")
+        init = ROOT / ".github/scripts/gradle/maven-central-mirror.init.gradle.kts"
+        self.assertTrue(init.is_file(), init)
+        body = init.read_text(encoding="utf-8")
+        # Both hooks, each with its own copy of the two addresses (Gradle isolates beforeProject).
+        for hook in ("beforeSettings {", "gradle.lifecycle.beforeProject {"):
+            self.assertEqual(body.count(hook), 1, hook)
+        self.assertEqual(body.count('val central = "https://repo.maven.apache.org/maven2"'), 2)
+        self.assertEqual(body.count('val mirror = "https://maven-central.storage-download.googleapis.com/maven2/"'), 2)
+        for handlers in (
+            "listOf(pluginManagement.repositories, dependencyResolutionManagement.repositories)",
+            "listOf(buildscript.repositories, repositories)",
+        ):
+            self.assertIn(handlers, body)
+        # Installed where Gradle reads init scripts by itself, for the wrapper's build and every
+        # build it includes; the probe asks the mirror too.
+        self.assertIn('cp "$here/gradle/maven-central-mirror.init.gradle.kts" "$home/init.d/"', script)
+        self.assertIn("https://maven-central.storage-download.googleapis.com/maven2", script.split('if [[ "${1:-}" == "--probe" ]]; then', 1)[1])
+
+    def test_a_failed_android_build_asks_each_repository_once_for_the_plugin_marker(self) -> None:
+        # Gradle's report names no host and no status (its plugin lookup reads a lenient view), so
+        # a failed build asks the three repositories itself, and the log says which one refused.
+        script = (ROOT / ".github/scripts/prepare-gradle.sh").read_text(encoding="utf-8")
+        self.assertIn('if [[ "${1:-}" == "--probe" ]]; then', script)
+        for repository in ("https://repo.maven.apache.org/maven2", "https://dl.google.com/dl/android/maven2", "https://plugins.gradle.org/m2"):
+            self.assertIn(repository, script)
+        for name, job, probe in (
+            ("ci.yml", "android", ".github/scripts/prepare-gradle.sh --probe"),
+            ("release-candidate.yml", "bundle-android", ".release-tooling/.github/scripts/prepare-gradle.sh --probe"),
+        ):
+            with self.subTest(workflow=name):
+                body = "\n".join(code_lines(jobs(WORKFLOWS / name)[job]))
+                # Only when the build fails, and the build's own exit code is what the step returns.
+                self.assertIn(f'scripts/build-android-rn.sh --unsigned || {{ rc=$?; {probe}; exit "$rc"; }}', body)
 
 
 class AptInstalls(unittest.TestCase):
@@ -726,8 +838,41 @@ class AptInstalls(unittest.TestCase):
         # from the downloaded files is never cut short.
         self.assertIn('sudo timeout "$deadline" apt-get "${opts[@]}" update', body)
         self.assertIn("--download-only", body)
-        self.assertIn("s#azure\\.archive\\.ubuntu\\.com#archive.ubuntu.com#g", body)
         self.assertIn('sudo apt-get "${opts[@]}" install --yes --no-install-recommends "$@"', body)
+
+    def test_regression_a_later_attempt_leaves_any_regional_mirror(self) -> None:
+        # 2026-11-18: the desktop smoke of PR #260 fetched from us-east-2.ec2.archive.ubuntu.com,
+        # which the rewrite (Azure's mirror only) left in place. All three attempts used the same
+        # slow mirror and the job failed after 30 minutes: "apt-get could not download the
+        # packages in three attempts" (run 44296737949).
+        body = (ROOT / ".github/scripts/apt-install.sh").read_text(encoding="utf-8")
+        programs = re.findall(r"sudo sed (-E )?-i '([^']+)' \"\$file\"", body)
+        self.assertEqual(len(programs), 1, "one sed program rewrites the mirrors")
+        extended, program = programs[0]
+        sources = [
+            "http://azure.archive.ubuntu.com/ubuntu/\tpriority:1",
+            "URIs: http://us-east-2.ec2.archive.ubuntu.com/ubuntu/",
+            "deb http://eu-west-1.ec2.archive.ubuntu.com/ubuntu noble main",
+            "https://archive.ubuntu.com/ubuntu/\tpriority:2",
+            "URIs: http://security.ubuntu.com/ubuntu/",
+            "URIs: http://ports.ubuntu.com/ubuntu-ports/",
+        ]
+        flags = ["-E"] if extended else []
+        rewritten = subprocess.run(
+            ["sed", *flags, program], input="\n".join(sources) + "\n", capture_output=True, text=True, check=True
+        ).stdout.splitlines()
+        self.assertEqual(
+            rewritten,
+            [
+                "http://archive.ubuntu.com/ubuntu/\tpriority:1",
+                "URIs: http://archive.ubuntu.com/ubuntu/",
+                "deb http://archive.ubuntu.com/ubuntu noble main",
+                # The main archive and the security and ports archives stay as they are.
+                "https://archive.ubuntu.com/ubuntu/\tpriority:2",
+                "URIs: http://security.ubuntu.com/ubuntu/",
+                "URIs: http://ports.ubuntu.com/ubuntu-ports/",
+            ],
+        )
 
 
 if __name__ == "__main__":

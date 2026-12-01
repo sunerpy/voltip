@@ -43,6 +43,7 @@
       "switched_window": "paste_here",
       "insert_check": false,
       "result_cards_stay": false,
+      "follow_edits": true,
       "done_dwell_ms": 500,
       "asr_fallback": {
         "enabled": true,
@@ -87,6 +88,7 @@
     },
     "edit_hotkey": "Ctrl+Alt+E",
     "copy_last_hotkey": "Ctrl+Shift+V",
+    "home_hotkey": "Ctrl+Alt+H",
     "solo_key": "right_ctrl",
     "pairing_always_on": true,
     "phone_talk": "tap",
@@ -130,6 +132,10 @@
       "read": "full",
       "history_range": "last_7_days",
       "write": "dictionary"
+    },
+    "home": {
+      "url": "http://192.168.1.20:8123",
+      "pipeline": "01jdg7xw5q2m9v4k8t3r6n1c0z"
     }
   },
   "secret_backend": "memory",
@@ -203,12 +209,15 @@
     "backend": "global-shortcut · Windows · RegisterHotKey",
     "edit_registered": "Ctrl+Alt+E",
     "copy_last_registered": "Ctrl+Shift+V",
+    "learn_registered": "Ctrl+Alt+L",
+    "home_registered": "Ctrl+Alt+H",
     "capabilities": {
       "global": true,
       "everywhere": true,
       "hold": true,
       "toggle_command": "voltip-desktop --toggle",
       "edit_toggle_command": "voltip-desktop --edit-toggle",
+      "home_toggle_command": "voltip-desktop --home-toggle",
       "solo_keys": [
         "right_ctrl",
         "right_alt",
@@ -681,10 +690,9 @@
     "asr_model": "Qwen/Qwen3-ASR-1.7B",
     "asr_host": "",
     "local_ready": false,
-    "live_ready": true,
-    "live_source": "cloud",
-    "preview_source": "cloud",
-    "preview_provider": "local",
+    "live_ready": false,
+    "live_source": "local",
+    "preview_source": "local",
     "effective_output_mode": "whole_take",
     "language": "zh",
     "refine_enabled": true,
@@ -803,6 +811,67 @@
           "presets": ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.1-flash-lite"],
           "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
           "default_base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
+        "id": "xai",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "setup": true,
+        "asr": {
+          "model": "grok-voice-transcribe-2.0",
+          "presets": ["grok-voice-transcribe-2.0"],
+          "base_url": "https://api.x.ai/v1",
+          "default_base_url": "https://api.x.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        },
+        "llm": {
+          "model": "grok-4.3",
+          "presets": ["grok-4.3", "grok-4.20-0309-non-reasoning", "grok-4.7"],
+          "base_url": "https://api.x.ai/v1",
+          "default_base_url": "https://api.x.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
+        "id": "mistral",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "asr": {
+          "model": "voxtral-mini-transcribe-latest",
+          "presets": ["voxtral-mini-transcribe-latest", "voxtral-small-transcribe-3-0"],
+          "base_url": "https://api.mistral.ai/v1",
+          "default_base_url": "https://api.mistral.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        },
+        "llm": {
+          "model": "mistral-small-latest",
+          "presets": ["mistral-small-latest", "ministral-8b-latest", "mistral-large-latest"],
+          "base_url": "https://api.mistral.ai/v1",
+          "default_base_url": "https://api.mistral.ai/v1",
           "key": {
             "set": false,
             "source": "none"
@@ -1512,7 +1581,7 @@
       "capabilities": ["streaming"],
       "languages": ["zh", "en"],
       "size_bytes": 169347218,
-      "description": "边说边出字的预览模型（Zipformer 流式，中英混读，自带标点）；最终文本仍由所选引擎识别；169 MB",
+      "description": "边说边出字的预览模型（Zipformer 流式，中英混读，自带标点）；使用内置服务、实时识别模型或「整段输出」时只用于显示；169 MB",
       "recommended": false,
       "repo": "csukuangfj/sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05",
       "dir": "C:\\Users\\me\\AppData\\Roaming\\dev.voltip.desktop\\models\\zipformer-stream-zh-en",
@@ -1554,6 +1623,37 @@
         "kind": "installed",
         "path": "C:\\Users\\me\\AppData\\Roaming\\dev.voltip.desktop\\models\\zipformer-stream-zh-en",
         "installed_at": 1758700000
+      }
+    },
+    {
+      "id": "medasr",
+      "name": "医学口述",
+      "engine": "transcribe_cpp",
+      "tier": "medical",
+      "capabilities": ["offline", "whole_take_only"],
+      "languages": ["en"],
+      "size_bytes": 127712448,
+      "description": "Google MedASR，只识别英文，面向医学口述，输出需人工核对，不能用于诊断；按 Google HAI-DEF 使用条款提供；128 MB",
+      "recommended": false,
+      "repo": "handy-computer/medasr-gguf",
+      "dir": "C:\\Users\\me\\AppData\\Roaming\\dev.voltip.desktop\\models\\medasr",
+      "files": [
+        {
+          "name": "medasr-Q8_0.gguf",
+          "size_bytes": 127712448,
+          "urls": [
+            "https://huggingface.co/handy-computer/medasr-gguf/resolve/main/medasr-Q8_0.gguf",
+            "https://hf-mirror.com/handy-computer/medasr-gguf/resolve/main/medasr-Q8_0.gguf"
+          ]
+        }
+      ],
+      "terms": {
+        "kind": "hai_def",
+        "accepted": false
+      },
+      "active": false,
+      "state": {
+        "kind": "not_installed"
       }
     }
   ],
@@ -1670,6 +1770,21 @@
       "at_ms": 1758700600000
     }
   ],
+  "learn_notice": {
+    "id": 3,
+    "outcome": {
+      "kind": "learned",
+      "pairs": [
+        {
+          "heard": "Quinn for",
+          "polished": "Qwen 4",
+          "history_id": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d"
+        }
+      ],
+      "safe": true
+    },
+    "shown": true
+  },
   "scenes": [
     {
       "id": "5c0ffee0-1a2b-4c3d-8e4f-5a6b7c8d9e0f",
@@ -1945,6 +2060,12 @@
   "network": {
     "proxy_password": true,
     "system_proxy": "http://127.0.0.1:7890"
+  },
+  "home": {
+    "token_saved": true,
+    "names_count": 42,
+    "synced_at_ms": 1758700600000,
+    "error": "unreachable"
   },
   "mcp": {
     "available": true,

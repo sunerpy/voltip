@@ -76,6 +76,8 @@ describe("Shell", () => {
       "隐私与历史",
       "本机服务",
       "AI 工具接入",
+      // docs/dictation.md §36: the user's Home Assistant, next to the other connections.
+      "智能家居",
       "网络",
       "外观",
       "关于",

@@ -183,19 +183,12 @@ impl UpdaterConfig {
     }
 }
 
-/// `url` names this computer or an address of the local network: `localhost`, a loopback address,
-/// or a private or link-local IPv4 address. Host names other than `localhost` do not count, since
-/// any name can resolve to a public address.
+/// `url` names this computer or an address of the local network, by the rule the home take's
+/// Home Assistant follows too ([`voltip_net::on_local_network`]): `localhost`, or a loopback,
+/// private or link-local IP address. Host names other than `localhost` do not count, since any
+/// name can resolve to a public address.
 fn on_this_network(url: &Url) -> bool {
-    let Some(host) = url.host_str() else { return false };
-    if host.eq_ignore_ascii_case("localhost") {
-        return true;
-    }
-    match host.trim_start_matches('[').trim_end_matches(']').parse::<std::net::IpAddr>() {
-        Ok(std::net::IpAddr::V4(ip)) => ip.is_loopback() || ip.is_private() || ip.is_link_local(),
-        Ok(std::net::IpAddr::V6(ip)) => ip.is_loopback(),
-        Err(_) => false,
-    }
+    url.host().is_some_and(|host| voltip_net::on_local_network(&host))
 }
 
 /// The interval [`UPDATE_INTERVAL_ENV`] sets, in seconds and at least
@@ -1104,6 +1097,9 @@ mod tests {
             "http://LOCALHOST/latest.json",
             "http://169.254.10.1/latest.json",
             "http://[::1]:8080/latest.json",
+            // The shared rule (`voltip_net::on_local_network`) knows the local IPv6 ranges too.
+            "http://[fd12:3456:789a::1]:8080/latest.json",
+            "http://[::ffff:192.168.1.2]/latest.json",
         ] {
             let cfg = source(local, None);
             assert!(cfg.local_http(), "{local}");
@@ -1112,9 +1108,13 @@ mod tests {
             let read: tauri_plugin_updater::Config = serde_json::from_value(cfg.plugin_config()).unwrap();
             assert!(read.dangerous_insecure_transport_protocol, "{local}");
         }
-        for public in
-            ["http://8.8.8.8/latest.json", "http://updates.example.test/latest.json", "http://code-server:8080/latest.json", "http://[2001:db8::1]/latest.json"]
-        {
+        for public in [
+            "http://8.8.8.8/latest.json",
+            "http://updates.example.test/latest.json",
+            "http://code-server:8080/latest.json",
+            "http://[2001:db8::1]/latest.json",
+            "http://[::ffff:8.8.8.8]/latest.json",
+        ] {
             let cfg = source(public, None);
             assert!(!cfg.local_http(), "{public}");
             assert_eq!(insecure(&cfg), None, "{public}");

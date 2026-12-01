@@ -1,5 +1,5 @@
 ---
-description: The dictation shortcut, the three recording modes, starting with a single key or a mouse button, the overlay, cancelling with Esc, the shortcut that copies the last result, and what and how long a dictation records.
+description: The dictation shortcut, the three recording modes, starting with a single key or a mouse button, the overlay, cancelling with Esc, the shortcuts that copy the last result and learn from a selection, and what and how long a dictation records.
 ---
 
 # Shortcuts and recording modes
@@ -54,19 +54,24 @@ These can still cover the overlay:
 
 The words the overlay shows while you record come from the provider's real-time recognition or from the local model on this computer, and a tag names where they come from, such as **Preview · Doubao Speech**, **Preview · Built-in** or **Preview · Local model**. They are a preview only; the final text follows the [output mode](/dictation/output#output-modes).
 
+Two notices can appear above the waveform while you record:
+
+- **Live transcription stopped · the rest is added when you release**: with **While you speak** or **Type as you speak**, recognition while you speak stopped, for example because the connection dropped. When you release, Voltip completes the text by recognising the recording as a whole (with **Type as you speak**, only the part not typed yet); the home page says so too. With **Provider's live text** off, the built-in service or the realtime model still recognises the dictation: when that stops, the overlay shows this notice too, and the local model's words on the overlay stop changing; when only the local model's preview stops, the result is not affected and the overlay shows no notice. With **All at once** (except on a realtime model, where it runs as **While you speak**), a stopped preview does not change the result, and the overlay shows no notice.
+- **Window changed · the rest is copied when you release**: with **Type as you speak**, another window came to the front, so the next sentences are not typed; they are copied when you release. See [Switching windows while it processes](/dictation/output#switching-windows-while-it-processes).
+
 <ScreenFigure src="/screens/overlay-live-en-light.webp" dark="/screens/overlay-live-en-dark.webp" width="1376" height="178"
   alt="The overlay while recording: the top line shows the words being spoken, Pull this logic out into a helper, followed by the tag Preview · Built-in; the bottom line shows the waveform, the timer, Microphone, Cloud and Esc Cancel."
   caption="With the built-in service, the overlay's tag reads Preview · Built-in." />
 
 **Live preview** on the Recognition tab of the **Speech models** page has two switches, both on by default:
 
-- **Provider's live text**: shows the built-in service's preview and a realtime model's words. With it off, the overlay shows none of them: a realtime model still recognises while you speak, with the same result and speed, and the built-in service sends no preview requests.
-- **Local model preview**: when the provider gives no live text, or **Provider's live text** is off, the live transcription model on this computer shows the words; download it first (169 MB, see [Local recognition](/recognition/local)).
+- **Provider's live text**: shows the built-in service's preview and a realtime model's words. With it off, the overlay shows none of them, and the text you get stays the same: a realtime model still recognises while you speak, at the same speed; the built-in service sends no preview requests, and with **While you speak** or **Type as you speak** it still recognises each sentence once you finish it.
+- **Local model preview**: when the provider gives no live text, or **Provider's live text** is off, the Live preview model on this computer shows the words; download it first (169 MB, see [Local recognition](/recognition/local)).
 
 With both on, the provider's words are shown. The status line of **Live preview** names the source in use.
 
 <ScreenFigure src="/screens/live-preview-en-light.webp" width="1440" height="900"
-  alt="Live preview on the Recognition tab of the Speech models page: the status line reads In use · Built-in service, with the Provider's live text and Local model preview switches and the live transcription model's card below."
+  alt="Live preview on the Recognition tab of the Speech models page: the status line reads In use · Built-in service, with the Provider's live text and Local model preview switches and the Live preview model's card below."
   caption="Live preview under Speech models → Recognition, with the built-in service." />
 
 ## Cancelling
@@ -77,7 +82,11 @@ On a pure Wayland session, bind a system shortcut to `voltip-desktop --cancel` i
 
 ## Copy the last result
 
-Under **Settings → Shortcuts**, **Copy last result** takes a shortcut of its own, none by default. Pressing it puts the latest result on the clipboard without opening Voltip, and the overlay says **Copied the last result**. It must differ from the dictation and voice edit shortcuts. The tray menu on Windows and macOS has the same command, see [Copy or paste a result again](/dictation/output#copy-or-paste-a-result-again).
+Under **Settings → Shortcuts**, **Copy last result** takes a shortcut of its own, none by default. Pressing it puts the latest result on the clipboard without opening Voltip, and the overlay says **Copied the last result**. It must differ from the dictation, voice edit, Learn from selection and [smart home](/dictation/smart-home) shortcuts. The tray menu on Windows and macOS has the same command, see [Copy or paste a result again](/dictation/output#copy-or-paste-a-result-again).
+
+## Learn from selection
+
+Under **Settings → Shortcuts**, **Learn from selection** takes a shortcut of its own, none by default. After you correct a dictation in another app, leave the cursor in the change or select the corrected text, and press it: Voltip finds the dictation and notes the change for the dictionary's suggestions, and the overlay shows the change it noted. It must differ from the dictation, voice edit, Copy last result and [smart home](/dictation/smart-home) shortcuts. See [Learn from selection](/recognition/dictionary#learn-from-selection) for how to use it.
 
 ## Recording source
 
@@ -115,5 +124,7 @@ A pure Wayland session does not let apps register global shortcuts or watch sing
 | `voltip-desktop --edit-toggle` | Starts or finishes a [voice edit](/dictation/voice-edit) |
 | `voltip-desktop --cancel` | Cancels the current dictation |
 | `voltip-desktop --copy-last` | Puts the latest result on the clipboard |
+| `voltip-desktop --learn-selection` | [Learns from the selected text](/recognition/dictionary#learn-from-selection) |
+| `voltip-desktop --home-toggle` | Starts a [smart home command](/dictation/smart-home), or ends it and sends it to Home Assistant <StatusTag status="building" /> |
 
 When Voltip runs as an AppImage, use the AppImage's path instead of `voltip-desktop`; Settings → Shortcuts shows the exact command. In a session that runs X11 apps through XWayland, the shortcut works only while an X11 window has the focus, so a system shortcut is the reliable choice there as well.

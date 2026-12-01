@@ -74,6 +74,8 @@ fn catalogue() -> &'static [ModelEntry] {
             package: Some(Package { path: PACKAGE_PATH, dir: FOLDER }),
             files: Box::leak(files.into_boxed_slice()),
             max_piece: Duration::ZERO,
+            terms: None,
+            markup: voltip_asr_local::catalogue::Markup::None,
         }]
         .into_boxed_slice(),
     )
@@ -506,7 +508,7 @@ fn the_command_line_download_takes_the_package_like_the_interface() {
     let root = tempfile::tempdir().unwrap();
     let store = store(root.path(), vec![Source::Base(mirror.uri()), Source::Release(release.uri())]);
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let code = voltip_asr_local::cli::download_model(&store, ID, &mut out, &mut err);
+    let code = voltip_asr_local::cli::download_model(&store, ID, voltip_asr_local::cli::TermsRule::Withheld, &mut out, &mut err);
     let (out, err) = (String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap());
     assert_eq!(code, voltip_asr_local::cli::ExitCode::Ok, "{err}");
     assert_eq!(out, format!("{ID}\tinstalled\t{}\n", root.path().join(ID).display()));
@@ -520,7 +522,7 @@ fn the_command_line_download_takes_the_package_like_the_interface() {
     let root = tempfile::tempdir().unwrap();
     let store = self::store(root.path(), vec![Source::Release(release.uri())]);
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let code = voltip_asr_local::cli::download_model(&store, ID, &mut out, &mut err);
+    let code = voltip_asr_local::cli::download_model(&store, ID, voltip_asr_local::cli::TermsRule::AgreedIn(root.path()), &mut out, &mut err);
     assert_eq!(code, voltip_asr_local::cli::ExitCode::Failed);
     assert!(out.is_empty());
     assert!(String::from_utf8(err).unwrap().ends_with(&format!("voltip: {ID}: 模型包无法使用：压缩包损坏或不完整\n")));

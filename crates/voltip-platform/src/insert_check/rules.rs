@@ -6,7 +6,10 @@
 //!
 //! A reading holds the control's length, caret and selection, the selected text and at most
 //! [`BEFORE_CARET_CHARS`] characters before the caret. It stays in memory for the few hundred
-//! milliseconds of one paste: never stored, sent or logged, and `Debug` prints no text.
+//! milliseconds of one paste: never stored, sent or logged, and `Debug` prints no text. With
+//! 自动跟踪输入框里的修改 on (docs/dictation.md §35.10, off by default), the control of a written
+//! paste is read again until the follow ends, each time a [`FocusContext`] of at most
+//! [`CONTEXT_CHARS`] characters on each side of the caret, kept in memory the same way.
 
 use std::time::{Duration, Instant};
 
@@ -220,6 +223,135 @@ impl std::fmt::Debug for FocusText {
             .field("before_caret", &self.before_caret.as_ref().map(|s| s.chars().count()))
             .finish()
     }
+}
+
+/// How many characters of its paragraph a reading for 从选中文字学习 keeps on each side of the
+/// selection, or of the caret when nothing is selected (docs/dictation.md §35; the user's choice of
+/// 2026-11-25).
+pub const CONTEXT_CHARS: usize = 200;
+
+/// What a reading for 从选中文字学习 keeps of the focused control (docs/dictation.md §35): the
+/// selected text whole, and the selection's paragraph on each side of it, at most
+/// [`CONTEXT_CHARS`] characters each, all [`normalize`]d. It stays in memory for one comparison
+/// with the history: never stored, sent or logged, and `Debug` prints only the lengths.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct FocusContext {
+    /// The paragraph's text before the selection (or the caret).
+    pub before: String,
+    /// The selected text; empty at a caret.
+    pub selected: String,
+    /// The paragraph's text after the selection (or the caret).
+    pub after: String,
+    /// Where the paragraph starts in the control, in the reader's own units (UTF-16 or
+    /// characters), when the reader saw its start (the line break before it, or the start of the
+    /// text); `None` when it did not. Two readings of one control whose paragraphs start apart and
+    /// read differently are of two paragraphs (自动跟踪输入框里的修改, §35.10: the caret moved to
+    /// another line).
+    pub paragraph_at: Option<usize>,
+}
+
+impl FocusContext {
+    /// The context from what a reader read before the selection, of it, and after it: `before`
+    /// from its paragraph's start and at most its last [`CONTEXT_CHARS`] characters, `after` to its
+    /// paragraph's end and at most its first ones. `None` for a selection longer than
+    /// [`MAX_SELECTED_CHARS`].
+    pub fn from_parts(before: &str, selected: &str, after: &str) -> Option<Self> {
+        let selected = normalize(selected);
+        if selected.chars().count() > MAX_SELECTED_CHARS {
+            return None;
+        }
+        let before = normalize(before);
+        let before = before.rsplit('\n').next().unwrap_or_default();
+        let after = normalize(after);
+        let after = after.split('\n').next().unwrap_or_default();
+        Some(Self { before: last_chars(before, CONTEXT_CHARS).to_owned(), selected, after: first_chars(after, CONTEXT_CHARS).to_owned(), paragraph_at: None })
+    }
+
+    /// [`FocusContext::from_parts`] for a reader that read `before` from `before_from` on (in its
+    /// own units: UTF-16 with `utf16`, else characters): the paragraph's start is known when
+    /// `before` holds the line break before it, or starts the text.
+    pub fn from_parts_at(before: &str, selected: &str, after: &str, before_from: usize, utf16: bool) -> Option<Self> {
+        let units = |text: &str| if utf16 { text.encode_utf16().count() } else { text.chars().count() };
+        let paragraph_at = match before.char_indices().rev().find(|&(_, c)| is_break(c)) {
+            Some((at, c)) => Some(before_from + units(&before[..at + c.len_utf8()])),
+            None => (before_from == 0).then_some(0),
+        };
+        Some(Self { paragraph_at, ..Self::from_parts(before, selected, after)? })
+    }
+
+    /// The context of `text` around `[start, end)`, in characters (as AT-SPI counts); the offsets
+    /// are put in order and held to the text.
+    pub fn around(text: &str, start: usize, end: usize) -> Option<Self> {
+        let byte = |n: usize| text.char_indices().nth(n).map_or(text.len(), |(at, _)| at);
+        let (start, end) = (byte(start.min(end)), byte(start.max(end)));
+        Self::from_parts_at(&text[..start], &text[start..end], &text[end..], 0, false)
+    }
+
+    /// The context of `units` (UTF-16, as UI Automation and the Accessibility API count) around
+    /// `[start, end)`. An offset inside a surrogate pair keeps the pair on the selection's side;
+    /// only the units near the selection are decoded on each side, enough for [`CONTEXT_CHARS`].
+    pub fn around_utf16(units: &[u16], start: usize, end: usize) -> Option<Self> {
+        let low = |at: usize| units.get(at).is_some_and(|u| (0xDC00..0xE000).contains(u));
+        let (mut start, mut end) = (start.min(end).min(units.len()), start.max(end).min(units.len()));
+        if start > 0 && low(start) {
+            start -= 1;
+        }
+        if end < units.len() && low(end) {
+            end += 1;
+        }
+        // Two units a character at most, and a few more so that a pair cut at the far end of the
+        // window falls outside the characters kept.
+        let window = 2 * CONTEXT_CHARS + 4;
+        let before = String::from_utf16_lossy(&units[start.saturating_sub(window)..start]);
+        let selected = String::from_utf16(&units[start..end]).ok()?;
+        let after = String::from_utf16_lossy(&units[end..(end + window).min(units.len())]);
+        // The paragraph's start: right after the last line break before the selection, which may
+        // lie beyond the window decoded.
+        let paragraph_at = units[..start].iter().rposition(|&u| matches!(u, 0x0A | 0x0D | 0x2028 | 0x2029)).map_or(0, |at| at + 1);
+        Some(Self { paragraph_at: Some(paragraph_at), ..Self::from_parts(&before, &selected, &after)? })
+    }
+
+    /// The context of the one place where `hint` (the copied selection) is in `value`, for a
+    /// control that tells its whole value but no caret: `None` when it is not there, there more
+    /// than once, or empty.
+    pub fn find(value: &str, hint: &str) -> Option<Self> {
+        let (value, hint) = (normalize(value), normalize(hint));
+        if hint.trim().is_empty() {
+            return None;
+        }
+        let mut places = value.match_indices(hint.as_str());
+        let (at, _) = places.next()?;
+        if places.next().is_some() {
+            return None;
+        }
+        Self::from_parts_at(&value[..at], &hint, &value[at + hint.len()..], 0, false)
+    }
+
+    /// Nothing selected, and nothing read on either side.
+    pub fn is_empty(&self) -> bool {
+        self.before.is_empty() && self.selected.is_empty() && self.after.is_empty()
+    }
+}
+
+impl std::fmt::Debug for FocusContext {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FocusContext")
+            .field("before", &self.before.chars().count())
+            .field("selected", &self.selected.chars().count())
+            .field("after", &self.after.chars().count())
+            .field("paragraph_at", &self.paragraph_at)
+            .finish()
+    }
+}
+
+/// A character that ends a paragraph as [`normalize`] sees it.
+fn is_break(c: char) -> bool {
+    matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}')
+}
+
+/// The first `n` characters of `text`.
+fn first_chars(text: &str, n: usize) -> &str {
+    text.char_indices().nth(n).map_or(text, |(at, _)| &text[..at])
 }
 
 /// One reading after the paste.
@@ -465,5 +597,95 @@ mod tests {
             Sample::OtherControl
         });
         assert_eq!((verdict, reads), (Settled::unconfirmed(UnconfirmedWhy::ControlChanged), 1));
+    }
+
+    /// docs/dictation.md §35: 从选中文字学习 keeps the selection's paragraph on each side of it, at
+    /// most `CONTEXT_CHARS` characters each, the selection whole, all normalised.
+    #[test]
+    fn a_learning_context_keeps_the_selections_paragraph_up_to_200_characters_a_side() {
+        let ctx = |before: &str, selected: &str, after: &str| FocusContext::from_parts(before, selected, after).unwrap();
+        let parts = |c: &FocusContext| (c.before.clone(), c.selected.clone(), c.after.clone());
+        // The paragraph ends at any line break: \n, \r\n, \r, U+2028, U+2029.
+        for (before, after) in [
+            ("上一段\n今天测试一下", "Max的推理能力。\n下一段"),
+            ("上一段\r\n今天测试一下", "Max的推理能力。\r\n下一段"),
+            ("上一段\u{2029}今天测试一下", "Max的推理能力。\u{2028}下一段"),
+        ] {
+            assert_eq!(parts(&ctx(before, "Qwen 4 ", after)), ("今天测试一下".into(), "Qwen 4 ".into(), "Max的推理能力。".into()), "{before:?}");
+        }
+        // At most 200 characters a side: the nearest ones.
+        let long = "字".repeat(250);
+        let c = ctx(&format!("{long}前"), "选", &format!("后{long}"));
+        assert_eq!((c.before.chars().count(), c.after.chars().count()), (CONTEXT_CHARS, CONTEXT_CHARS));
+        assert!(c.before.ends_with('前') && c.after.starts_with('后'));
+        // A selection over a line break stays whole; the caret at a paragraph's edge reads nothing there.
+        assert_eq!(parts(&ctx("开头", "第一行\r\n第二行", "")), ("开头".into(), "第一行\n第二行".into(), String::new()));
+        assert_eq!(parts(&ctx("前一段\n", "", "这一段")), (String::new(), String::new(), "这一段".into()));
+        // No-break spaces read as spaces, as the comparison sees them.
+        assert_eq!(ctx("Qwen\u{a0}4", "", "").before, "Qwen 4");
+        // A selection longer than a reader reads is not a context.
+        assert_eq!(FocusContext::from_parts("", &"字".repeat(MAX_SELECTED_CHARS + 1), ""), None);
+        assert!(ctx("", "", "").is_empty() && !ctx("前", "", "").is_empty());
+    }
+
+    #[test]
+    fn a_learning_context_cuts_the_text_at_character_or_utf16_offsets_without_splitting_a_pair() {
+        let text = "今天测试一下Qwen 4 Max的推理能力。";
+        let c = FocusContext::around(text, 6, 12).unwrap();
+        assert_eq!((c.before.as_str(), c.selected.as_str(), c.after.as_str()), ("今天测试一下", "Qwen 4", " Max的推理能力。"));
+        // Offsets out of order or past the end are put in order and held to the text.
+        assert_eq!(FocusContext::around(text, 12, 6), FocusContext::around(text, 6, 12));
+        assert_eq!(FocusContext::around(text, 6, 999).unwrap().after, "");
+        // UTF-16: an emoji is two units; an offset inside it keeps it whole on the selection's side.
+        let units: Vec<u16> = "前😀中😀后".encode_utf16().collect();
+        let c = FocusContext::around_utf16(&units, 1, 4).unwrap();
+        assert_eq!((c.before.as_str(), c.selected.as_str(), c.after.as_str()), ("前", "😀中", "😀后"));
+        let c = FocusContext::around_utf16(&units, 2, 5).unwrap();
+        assert_eq!((c.before.as_str(), c.selected.as_str(), c.after.as_str()), ("前", "😀中😀", "后"), "both ends inside a pair");
+        // A long text: only the window near the selection is decoded, and no broken pair shows.
+        let long: String = "😀".repeat(300);
+        let units: Vec<u16> = format!("{long}选{long}").encode_utf16().collect();
+        let c = FocusContext::around_utf16(&units, 600, 601).unwrap();
+        assert_eq!((c.before.chars().count(), c.selected.as_str(), c.after.chars().count()), (CONTEXT_CHARS, "选", CONTEXT_CHARS));
+        assert!(!c.before.contains('\u{fffd}') && !c.after.contains('\u{fffd}'));
+    }
+
+    /// A control that tells its whole value but no caret: the copied selection places the context
+    /// when it is there exactly once.
+    #[test]
+    fn a_learning_context_is_found_by_the_copied_selection_when_it_is_there_once() {
+        let value = "第一句。\r\n今天测试一下Qwen 4 Max的推理能力。";
+        let c = FocusContext::find(value, "Qwen 4").unwrap();
+        assert_eq!((c.before.as_str(), c.selected.as_str(), c.after.as_str()), ("今天测试一下", "Qwen 4", " Max的推理能力。"));
+        assert_eq!(FocusContext::find("Qwen 4 和 Qwen 4", "Qwen 4"), None, "twice: which one is not known");
+        assert_eq!(FocusContext::find(value, "GPT"), None);
+        assert_eq!(FocusContext::find(value, "  "), None);
+    }
+
+    /// docs/dictation.md §35.10: a reading says where its paragraph starts in the control when it
+    /// saw the start, so that the follow can tell an edit of the take's paragraph from the caret
+    /// gone to another paragraph that reads alike.
+    #[test]
+    fn a_learning_context_knows_where_its_paragraph_starts() {
+        assert_eq!(FocusContext::around("第一行\n第二行文字", 6, 6).unwrap().paragraph_at, Some(4), "after the line break, in characters");
+        assert_eq!(FocusContext::around("只有一行", 2, 2).unwrap().paragraph_at, Some(0));
+        let units: Vec<u16> = "😀\r\n选中".encode_utf16().collect();
+        assert_eq!(FocusContext::around_utf16(&units, 4, 5).unwrap().paragraph_at, Some(4), "in UTF-16 units");
+        let long: Vec<u16> = format!("{}选", "字".repeat(600)).encode_utf16().collect();
+        assert_eq!(FocusContext::around_utf16(&long, 600, 601).unwrap().paragraph_at, Some(0), "beyond the window decoded");
+        assert_eq!(FocusContext::from_parts_at("前文\r\n这一段", "", "", 10, true).unwrap().paragraph_at, Some(14));
+        assert_eq!(FocusContext::from_parts_at("前文😀\n这", "", "", 10, false).unwrap().paragraph_at, Some(14), "in characters");
+        assert_eq!(FocusContext::from_parts_at("没有换行", "", "", 10, false).unwrap().paragraph_at, None, "the start is beyond what was read");
+        assert_eq!(FocusContext::from_parts_at("没有换行", "", "", 0, false).unwrap().paragraph_at, Some(0), "the text's start");
+        assert_eq!(FocusContext::find("第一句。\r\n今天测试一下Qwen 4 Max", "Qwen 4").unwrap().paragraph_at, Some(5));
+        assert_eq!(FocusContext::from_parts("前", "", "后").unwrap().paragraph_at, None, "a reader that does not say");
+    }
+
+    #[test]
+    fn a_learning_context_never_prints_its_text() {
+        let c = FocusContext::from_parts("秘密前文", "选中", "秘密后文").unwrap();
+        let shown = format!("{c:?}");
+        assert!(!shown.contains("秘密") && !shown.contains("选中"), "{shown}");
+        assert!(shown.contains('4') && shown.contains('2'), "{shown}");
     }
 }

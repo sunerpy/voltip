@@ -145,6 +145,14 @@ pub enum DictationError {
     /// selection (program output) cannot be replaced; refused before any key is pressed.
     #[error("终端里不支持语音编辑：终端里的选区不能被替换")]
     EditInTerminal,
+    /// A home take (docs/dictation.md §36) cannot run: no Home Assistant is set up (its address or
+    /// token is missing), or this shell cannot reach one. Refused before the microphone opens.
+    #[error("home: {0}")]
+    HomeUnavailable(String),
+    /// A home take's request to Home Assistant failed, by kind ([`crate::home::HomeFailure`]). An
+    /// answer Home Assistant gave, 「没听懂」 included, is no failure.
+    #[error("home: {0}")]
+    Home(crate::home::HomeError),
     /// A start arrived while a recording or a pipeline run is in progress.
     #[error("已有听写正在进行")]
     Busy,
@@ -577,6 +585,12 @@ pub trait Transcriber: Send + Sync {
     fn streaming(&self, _glossary: &[String]) -> Option<Arc<dyn StreamingTranscriber>> {
         None
     }
+
+    /// A fallback model answers now instead of the selected one (docs/dictation.md §3.5): the
+    /// selected model's day is used up. `false` (the default) for a client of its own.
+    fn stands_in(&self) -> bool {
+        false
+    }
 }
 
 /// One sentence the streaming recogniser committed at an endpoint (docs/dictation.md §11). Times
@@ -927,7 +941,7 @@ pub struct Injection {
     pub note: Option<InjectNote>,
 }
 
-pub use voltip_platform::insert_check::rules::{CONFIRM_WITHIN, FOCUS_READ_DEADLINE, InsertCheck, Settled, UnconfirmedWhy};
+pub use voltip_platform::insert_check::rules::{CONFIRM_WITHIN, CONTEXT_CHARS, FOCUS_READ_DEADLINE, FocusContext, InsertCheck, Settled, UnconfirmedWhy};
 
 /// Reads the focused control of the application in front, once before a paste and again after it
 /// (docs/dictation.md §28): the desktop shell's UI Automation / Accessibility / AT-SPI reader. What
@@ -938,6 +952,17 @@ pub trait FocusReader: Send + Sync {
     /// says why there is nothing to compare with afterwards. Blocking, bounded by
     /// [`FOCUS_READ_DEADLINE`].
     fn watch(&self, app: &ForegroundApp, expected: &super::insert_check::Expected) -> Result<Box<dyn FocusWatch>, UnconfirmedWhy>;
+
+    /// Read the focused control of `app` for 从选中文字学习 (docs/dictation.md §35): its paragraph
+    /// around the selection or the caret, at most [`CONTEXT_CHARS`] characters on each side, with
+    /// `hint` (the copied selection) placing it in a control that tells no caret. The insert
+    /// check's rules hold (no terminal, remote desktop, virtual machine or password field). A
+    /// reader that cannot read the context says `Unreadable`. Blocking, bounded by
+    /// [`FOCUS_READ_DEADLINE`].
+    fn context(&self, app: &ForegroundApp, hint: Option<&str>) -> Result<FocusContext, UnconfirmedWhy> {
+        let _ = (app, hint);
+        Err(UnconfirmedWhy::Unreadable)
+    }
 }
 
 /// One paste's reading of the focused control, settled once the paste went out.
@@ -945,6 +970,23 @@ pub trait FocusWatch: Send {
     /// Read the control every [`super::insert_check::POLL_EVERY`] for at most `within`, and
     /// decide ([`super::insert_check::decide`]). Blocking.
     fn settle(self: Box<Self>, within: Duration) -> Settled;
+
+    /// [`FocusWatch::settle`], keeping the control for 自动跟踪输入框里的修改 (docs/dictation.md
+    /// §35.10) when the paste was written there. A reader that cannot keep a control settles and
+    /// keeps nothing. Blocking.
+    fn settle_and_keep(self: Box<Self>, within: Duration) -> (Settled, Option<Box<dyn FocusFollow>>) {
+        (self.settle(within), None)
+    }
+}
+
+/// The control a written paste went to, kept while 自动跟踪输入框里的修改 follows it
+/// (docs/dictation.md §35.10). Dropping it releases the control, without waiting.
+pub trait FocusFollow: Send + Sync {
+    /// The kept control's paragraph around its selection or caret ([`FocusContext`]) while it has
+    /// the keyboard focus: `ControlChanged` when another control has it, `Unreadable` for nothing
+    /// focused, a password field or a control that no longer answers, `Timeout` past
+    /// [`FOCUS_READ_DEADLINE`]. Blocking, bounded by that deadline.
+    fn context(&self, hint: Option<&str>) -> Result<FocusContext, UnconfirmedWhy>;
 }
 
 /// When a voice edit's copy chord can reach the foreground application (docs/dictation.md §19).
@@ -1098,6 +1140,15 @@ pub trait Injector: Send + Sync + 'static {
     fn is_terminal_app(&self, app_id: &str) -> bool {
         let _ = app_id;
         false
+    }
+
+    /// Whether `app_id` is a terminal on this host for 从选中文字学习 (docs/dictation.md §35): its
+    /// selection is program output, not a dictation the user corrected, so nothing is copied there.
+    /// Unlike [`Injector::is_terminal_app`] this includes macOS's terminals, where Cmd+C copies
+    /// without reaching the program but the text is still not a dictation. The default is the
+    /// voice edit's table.
+    fn holds_program_output(&self, app_id: &str) -> bool {
+        self.is_terminal_app(app_id)
     }
 
     /// The reader that checks whether a paste reached the focused field (docs/dictation.md §28).

@@ -8,11 +8,12 @@
 //! needs.
 //!
 //! The live preview (§11) is a second, optional path next to the recording: when something
-//! recognises the take while it is spoken (`live_ready`: the built-in service's preview, a realtime
-//! model, the library's streaming model), the capture's 16 kHz tap is decoded on a blocking thread
-//! ([`run_live`]) and its partials land in `Listening.live`; on stop the text moves to
-//! `Processing.preview`. A realtime model whose words are not shown (§11.10) still recognises the
-//! take, and the local model may show its own words from a second copy of the tap ([`tee`]).
+//! recognises the take while it is spoken (the built-in service, a realtime model, the library's
+//! streaming model), the capture's 16 kHz tap is decoded on a blocking thread ([`run_live`]) and
+//! its partials land in `Listening.live`; on stop the text moves to `Processing.preview`. A
+//! realtime model, or the built-in service in a streaming mode, whose words are not shown (§11.10)
+//! still recognises the take, and the local model may show its own words from a second copy of the
+//! tap ([`tee`]).
 //!
 //! Every recogniser's text is first brought to the configured Chinese script (§17): whole takes,
 //! the live worker's partials / sentences / flush, and the `live_inject` remainder.
@@ -45,7 +46,7 @@ use std::collections::VecDeque;
 use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use parking_lot::Mutex;
@@ -58,7 +59,7 @@ use super::fallback::{ChainPolicy, FallbackRefiner, FallbackTranscriber, Link, Q
 use super::insert_check::Expected;
 use super::long::{self, EnergySegmenter};
 use super::ports::{
-    AsrNote, AudioSource, CONFIRM_WITHIN, Capture, CaptureOptions, ClipboardCode, DWELL, DWELL_WITH_TEXT, DictationError, FocusReader, FocusWatch,
+    AsrNote, AudioSource, CONFIRM_WITHIN, Capture, CaptureOptions, ClipboardCode, DWELL, DWELL_WITH_TEXT, DictationError, FocusFollow, FocusReader, FocusWatch,
     ForegroundApp, ForegroundProbe, GateCancel, InjectNote, Injection, Injector, InsertCheck, InsertGate, InsertSession, Inserted, LIVE_CHUNK_SAMPLES,
     LevelFrame, LivePcm, MAX_EDIT_SELECTION_CHARS, MAX_RECORDING, MIN_RECORDING, PARTIAL_THROTTLE, PCM_SAMPLE_RATE_HZ, PcmStream, Receipt, Recording,
     RefineContext, RefineHints, Refiner, Segment, Segmenter, SegmenterFactory, SelectionTiming, ServiceProbe, Settled, StreamEvent, StreamFinal,
@@ -67,13 +68,14 @@ use super::ports::{
 use super::redecode::RedecodeStreaming;
 use super::tee;
 use super::{
-    DictationPhase, DictationStatus, FailureCode, LiveText, OutputMode, ProcessingStage, RefineFailure, SegmentProgress, TakeKind, TakeTiming,
-    inject_separator, join_text,
+    DictationPhase, DictationStatus, FailureCode, LiveText, OutputMode, ProcessingStage, RefineFailure, SegmentProgress, TakeKind, TakeTiming, inject_prefix,
+    join_text,
 };
 use super::{steps, wav};
 use crate::audio_cache::{KeptAudio, KeptStatus, NewRecording};
 use crate::engines::{ChineseScript, FallbackTarget, InjectMode, LivePlan, LiveSource, LiveSources, ResolvedEngines, SwitchedWindow};
 use crate::history::{EditRecord, HistoryEntry, Outcome};
+use crate::home::{HOME_CONVERSATION_KEEP, HOME_DEADLINE, HomeError, HomeFailure, HomeLink, HomeOutcome, HomeRequest, HomeRun};
 use crate::hotkey::Modifier;
 use crate::models::ModelManager;
 use crate::presets::{CustomPreset, PresetId, TakePreset, resolve};
@@ -142,7 +144,7 @@ impl LivePiece {
     }
 }
 
-/// What the local model's session next to a hidden realtime stream reports
+/// What the local model's session next to a hidden realtime stream or built-in service reports
 /// (docs/dictation.md §11.10): only the pill uses it.
 pub enum ShownEvent {
     /// The current sentence changed.
@@ -234,7 +236,8 @@ pub enum Internal {
         /// The provider.
         provider: ProviderId,
     },
-    /// The local model's session next to a realtime model whose words are not shown
+    /// The local model's session next to a realtime model or built-in service whose words are not
+    /// shown
     /// (docs/dictation.md §11.10): what the pill shows, and nothing else.
     Shown {
         /// Session.
@@ -327,6 +330,15 @@ pub enum Internal {
         /// Result.
         result: Result<PipelineOutcome, DictationError>,
     },
+    /// A home take's command came back from Home Assistant (docs/dictation.md §36), or the take
+    /// failed before or while it was sent.
+    HomeAnswered {
+        /// Session.
+        session: u64,
+        /// The command and Home Assistant's answer, or why there is none. Boxed: the answer would
+        /// make every notification this much larger.
+        result: Result<Box<HomeTakeOutcome>, DictationError>,
+    },
     /// A terminal state has been shown long enough.
     DwellOver {
         /// Session.
@@ -397,6 +409,8 @@ impl std::fmt::Debug for Internal {
             Self::AutoStop { session } => f.debug_struct("AutoStop").field("session", session).finish(),
             Self::Stage { session, stage } => f.debug_struct("Stage").field("session", session).field("stage", stage).finish(),
             Self::Finished { session, result } => f.debug_struct("Finished").field("session", session).field("result", result).finish(),
+            // The command and Home Assistant's words never reach the log: lengths and the kind only.
+            Self::HomeAnswered { session, result } => f.debug_struct("HomeAnswered").field("session", session).field("result", result).finish(),
             Self::DwellOver { session } => f.debug_struct("DwellOver").field("session", session).finish(),
         }
     }
@@ -446,6 +460,35 @@ pub struct PipelineOutcome {
     /// A voice edit's instruction and selection (docs/dictation.md §19); `None` for dictation.
     /// Boxed: two strings would make every `Internal` notification this much larger.
     pub edit: Option<Box<EditRecord>>,
+}
+
+/// What a home take's run produced once Home Assistant answered (docs/dictation.md §36). `Debug`
+/// shows the lengths and the kind of the answer, never the command or Home Assistant's words.
+#[derive(Clone, PartialEq, Eq)]
+pub struct HomeTakeOutcome {
+    /// ASR text.
+    pub raw_text: String,
+    /// The command as it went to Home Assistant (the dictionary's corrections applied).
+    pub text: String,
+    /// ASR latency.
+    pub asr_ms: u64,
+    /// The recognition request carried the glossary (docs/dictation.md §30.6): never with an
+    /// on-device model, whatever the home term pack holds.
+    pub glossary_sent: bool,
+    /// Home Assistant's answer and the conversation it belongs to.
+    pub outcome: HomeOutcome,
+}
+
+impl std::fmt::Debug for HomeTakeOutcome {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HomeTakeOutcome")
+            .field("raw_chars", &self.raw_text.chars().count())
+            .field("chars", &self.text.chars().count())
+            .field("asr_ms", &self.asr_ms)
+            .field("glossary_sent", &self.glossary_sent)
+            .field("outcome", &self.outcome)
+            .finish()
+    }
 }
 
 /// What the runtime has to do after a transition.
@@ -595,11 +638,12 @@ impl TimingMarks {
     }
 
     /// The timeline of a take that ends now: recognition is every stage up to the clean-up, the
-    /// clean-up its stage, the insert its stage until now.
+    /// clean-up its stage, the insert its stage until now; a home take's wait for Home Assistant
+    /// its stage (docs/dictation.md §36).
     fn finish(&self) -> TakeTiming {
         let now = tokio::time::Instant::now();
         let since = |at: Option<tokio::time::Instant>| at.map(|at| Self::ms(self.pressed, at));
-        let (mut asr_ms, mut refine_ms, mut insert_ms) = (0, None, 0);
+        let (mut asr_ms, mut refine_ms, mut insert_ms, mut home_ms) = (0, None, 0, None);
         for (i, (stage, began)) in self.stages.iter().enumerate() {
             let ended = self.stages.get(i + 1).map_or(now, |(_, next)| *next);
             let ms = Self::ms(*began, ended);
@@ -607,6 +651,7 @@ impl TimingMarks {
                 ProcessingStage::Transcribing | ProcessingStage::Finalizing => asr_ms += ms,
                 ProcessingStage::Refining => *refine_ms.get_or_insert(0) += ms,
                 ProcessingStage::Inserting => insert_ms += ms,
+                ProcessingStage::Commanding => *home_ms.get_or_insert(0) += ms,
             }
         }
         // A device that delivered while it opened counts as open by its first samples: the steps of
@@ -628,6 +673,7 @@ impl TimingMarks {
             asr_ms,
             refine_ms,
             insert_ms,
+            home_ms,
             done_ms: Self::ms(self.pressed, now),
         }
     }
@@ -690,6 +736,8 @@ struct LiveInject {
     pasted: usize,
     /// Characters pasted so far (`Cancelled.injected_chars`).
     pasted_chars: usize,
+    /// The text copied at the end after sentences were typed ([`DictationPhase::Done`]'s `rest`).
+    copied: Option<String>,
     /// Once a paste fell back to the clipboard (or failed): the text not pasted yet, written in
     /// one go at the end; `Some` from the fallback on.
     rest: Option<String>,
@@ -869,6 +917,9 @@ struct Take {
     scene: Option<Scene>,
     /// The voice edit's selection (docs/dictation.md §19); `None` for a dictation take.
     edit: Option<EditTake>,
+    /// A home take's Home Assistant, taken at `start` (docs/dictation.md §36): the command goes
+    /// there; `None` for the other takes.
+    home: Option<HomeLink>,
     /// Where this take's audio comes from instead of the microphone: a paired phone
     /// (docs/dictation.md §20, [`super::remote::RemoteFeed`]).
     source: Option<Arc<dyn AudioSource>>,
@@ -945,6 +996,7 @@ impl Take {
             app: None,
             scene: None,
             edit: None,
+            home: None,
             source: None,
             long_requested: false,
             long: None,
@@ -972,9 +1024,15 @@ impl Take {
 /// The state machine plus the ports it drives.
 pub struct DictationEngine {
     audio: Arc<dyn AudioSource>,
+    /// The configuration [`DictationEngine::transcriber`] and [`DictationEngine::refiner`] were
+    /// built from ([`DictationEngine::configure`]).
+    engines: ResolvedEngines,
     transcriber: Arc<dyn Transcriber>,
     refiner: Option<Arc<dyn Refiner>>,
     injector: Arc<dyn Injector>,
+    /// The dictation hotkey is down, as the runtime says at its edges ([`DictationEngine::set_key_held`]):
+    /// on X11 its grab takes every key event, so 边说边输入 holds its sentences until it is up.
+    key_held: bool,
     factory: EngineFactory,
     streaming: Option<Arc<dyn StreamingTranscriber>>,
     /// `ResolvedEngines::live_sources()` of the last configuration (docs/dictation.md §11.10): what
@@ -982,6 +1040,9 @@ pub struct DictationEngine {
     live: LiveSources,
     /// `EngineSettings.output_mode` of the last configuration; resolved per run at `start`.
     output_mode: OutputMode,
+    /// The last configuration recognises on a local model that takes whole recordings only
+    /// ([`ResolvedEngines::whole_take_model`], docs/dictation.md §10.10): every run is a whole take.
+    whole_take_model: bool,
     /// `EngineSettings.switched_window` of the last configuration (docs/dictation.md §14.3).
     switched_window: SwitchedWindow,
     /// `EngineSettings.inject` of the last configuration.
@@ -992,6 +1053,12 @@ pub struct DictationEngine {
     result_cards: bool,
     /// `EngineSettings.result_cards_stay` of the last configuration (§28).
     result_cards_stay: bool,
+    /// `EngineSettings.follow_edits` of the last configuration (docs/dictation.md §35.10).
+    follow_edits: bool,
+    /// The control of the last written paste, kept for 自动跟踪输入框里的修改 until the runtime takes
+    /// it or the engine drops it, and the generation deliveries keep under: every configuration
+    /// and every new take starts a new one ([`DictationEngine::drop_follow`]).
+    follow_slot: Arc<FollowSlot>,
     /// `EngineSettings.done_dwell_ms` of the last configuration.
     done_dwell_ms: u32,
     /// The dwell of the result card on screen while it stays (§28): armed when the setting is
@@ -1053,7 +1120,20 @@ pub struct DictationEngine {
     /// Long takes that ended before their recording thread did, by their recording file: what
     /// becomes of their copy once it reports (docs/dictation.md §26.3).
     orphans: Vec<Orphan>,
+    /// The user's Home Assistant for the home takes that start from now on (docs/dictation.md
+    /// §36; set by the runtime); `None` refuses them.
+    home: Option<HomeLink>,
+    /// The home term pack (§36; set by the runtime after each name sync): in front of the
+    /// dictionary's terms in a home take's glossary.
+    home_terms: Arc<Vec<String>>,
+    /// The conversation Home Assistant's last answer belongs to, and when it came (the tokio
+    /// clock): a home take carries it on within [`HOME_CONVERSATION_KEEP`].
+    home_conversation: Option<(String, tokio::time::Instant)>,
 }
+
+/// The message of a home take refused for want of a Home Assistant (docs/dictation.md §36): no
+/// address or no token is saved, or the shell reaches none.
+pub const HOME_NEEDS_SETUP: &str = "没有设置 Home Assistant";
 
 /// A long take that ended while its recording thread still ran.
 struct Orphan {
@@ -1071,9 +1151,34 @@ struct OrphanKeep {
 
 /// Why a scene's streaming output mode could not be honoured (docs/dictation.md §18.4); the take
 /// runs as a whole take and `Done.live_error` says so.
-const SCENE_MODE_NOT_READY: &str = "场景要求边说边识别，但实时预览未就绪（已关闭或实时识别模型未下载），本次按整段输出处理";
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SceneFallback {
+    /// Nothing recognises the take while it is spoken: the live switches are off or the local model
+    /// is not downloaded.
+    NotReady,
+    /// A fallback model taking whole recordings stands in for the realtime model (§3.5).
+    StandIn,
+    /// A fallback model, of any kind, stands in for the built-in service (§3.5, 2026-11-24).
+    BuiltInStandIn,
+    /// This shell has no streaming recogniser.
+    NoStreaming,
+    /// The local model in use takes whole recordings only (MedASR, docs/dictation.md §10.10).
+    WholeTakeModel,
+}
+
+/// The history's note for [`SceneFallback`], naming the mode the scene asks for.
+fn scene_mode_fallback(requested: OutputMode, why: SceneFallback) -> String {
+    let mode = if requested == OutputMode::LiveInject { "「边说边输入」" } else { "「边说边识别」" };
+    let reason = match why {
+        SceneFallback::NotReady => "说话时没有识别结果（实时预览已关闭或「实时预览」模型未下载）",
+        SceneFallback::StandIn => "当前使用的候补模型只能整段识别",
+        SceneFallback::BuiltInStandIn => "当前由候补模型代替内置服务",
+        SceneFallback::NoStreaming => "此设备不支持实时识别",
+        SceneFallback::WholeTakeModel => "当前的本地模型只能整段识别",
+    };
+    format!("场景要求{mode}，但{reason}，本次按整段输出处理")
+}
 /// The same, on a shell without a streaming recogniser.
-const SCENE_MODE_NO_STREAMING: &str = "场景要求边说边识别，但此设备不支持实时识别，本次按整段输出处理";
 /// `Done.live_error` of a stream that ended without any text (docs/dictation.md §12).
 const EMPTY_STREAM: &str = "实时识别未得到文本";
 
@@ -1217,6 +1322,7 @@ impl DictationEngine {
         let (transcriber, refiner) = engine_clients(&ports.factory, engines, &quota, metering.as_ref());
         let engine = Self {
             audio: ports.audio,
+            engines: engines.clone(),
             transcriber,
             refiner,
             injector: ports.injector,
@@ -1224,11 +1330,14 @@ impl DictationEngine {
             streaming: ports.streaming,
             live: engines.live_sources(),
             output_mode: engines.output_mode,
+            whole_take_model: engines.whole_take_model(),
             switched_window: engines.switched_window,
             inject_mode: engines.inject,
             insert_check: engines.insert_check,
             result_cards: false,
             result_cards_stay: engines.result_cards_stay,
+            follow_edits: engines.follow_edits,
+            follow_slot: Arc::default(),
             done_dwell_ms: engines.done_dwell_ms,
             pinned: None,
             levels,
@@ -1261,8 +1370,12 @@ impl DictationEngine {
             metering,
             keep_audio: false,
             orphans: Vec::new(),
+            key_held: false,
+            home: None,
+            home_terms: Arc::new(Vec::new()),
+            home_conversation: None,
         };
-        engine.warm_streaming();
+        engine.warm_streaming(engine.output_mode);
         engine.warm_transcriber();
         (engine, rx)
     }
@@ -1285,6 +1398,28 @@ impl DictationEngine {
         self.presets = presets;
     }
 
+    /// The user's Home Assistant for the home takes that start from now on (docs/dictation.md
+    /// §36): the shell's port and the connection the settings and the keychain make, `None` while
+    /// either is missing (the takes are refused). Another address, token or pipeline starts a new
+    /// conversation; a take already going keeps the link it started with.
+    pub fn set_home(&mut self, link: Option<HomeLink>) {
+        let same = match (&self.home, &link) {
+            (Some(now), Some(next)) => now.connection == next.connection,
+            (None, None) => true,
+            _ => false,
+        };
+        if !same && self.home_conversation.take().is_some() {
+            tracing::debug!("the Home Assistant connection changed; the conversation starts afresh");
+        }
+        self.home = link;
+    }
+
+    /// The home term pack (docs/dictation.md §36) for the home takes that start from now on: in
+    /// front of the dictionary's terms in their glossary.
+    pub fn set_home_terms(&mut self, terms: Arc<Vec<String>>) {
+        self.home_terms = terms;
+    }
+
     /// The clean-up the current configuration builds, if any: 试一试 on a preset runs through it
     /// (docs/dictation.md §21).
     pub fn refiner(&self) -> Option<Arc<dyn Refiner>> {
@@ -1295,6 +1430,13 @@ impl DictationEngine {
     /// speech service hosted by the app recognises with it (docs/dictation.md §23).
     pub fn transcriber(&self) -> Arc<dyn Transcriber> {
         self.transcriber.clone()
+    }
+
+    /// The configuration the clients were built from: what the local speech service checks a
+    /// request against (docs/dictation.md §23.6), so the check and the clients always agree, also
+    /// while the settings have changed and the clients are not built again yet (§10.10).
+    pub fn engines(&self) -> &ResolvedEngines {
+        &self.engines
     }
 
     /// The clients `engines` builds, for one take on other models than the settings' (a 重新识别,
@@ -1389,12 +1531,14 @@ impl DictationEngine {
     }
 
     /// The terminal states that are result cards (docs/dictation.md §28, D11): 没有写进去, 窗口已切换,
-    /// 未获准远程交互, a failure that kept its text, and a failure without text (but speech) whose
-    /// recording is kept.
+    /// 未获准远程交互, a failure that kept its text, a failure without text (but speech) whose
+    /// recording is kept, and of a home take (§36) an answer that Home Assistant did not carry out
+    /// and a request that failed (an answer it carried out dwells like a text).
     fn is_card(&self, phase: &DictationPhase) -> bool {
         match phase {
             DictationPhase::Done { check, clipboard_code, .. } => *check == Some(InsertCheck::NotWritten) || carded(*clipboard_code),
-            DictationPhase::Failed { text: Some(_), .. } => true,
+            DictationPhase::Answered { answer, .. } => matches!(answer.kind, crate::home::HomeAnswerKind::Error { .. }),
+            DictationPhase::Failed { text: Some(_), .. } | DictationPhase::Failed { code: FailureCode::Home, .. } => true,
             // No speech is no card (the table of §28), even with its recording kept.
             DictationPhase::Failed { text: None, code, .. } => *code != FailureCode::NoSpeech && self.status.recording.is_some(),
             DictationPhase::Idle | DictationPhase::Listening { .. } | DictationPhase::Processing { .. } | DictationPhase::Cancelled { .. } => false,
@@ -1406,6 +1550,7 @@ impl DictationEngine {
     /// started keeps its output mode.
     pub fn configure(&mut self, engines: &ResolvedEngines) {
         let (transcriber, refiner) = engine_clients(&self.factory, engines, &self.quota, self.metering.as_ref());
+        self.engines = engines.clone();
         self.transcriber = transcriber;
         self.refiner = refiner;
         self.language = engines.language.clone();
@@ -1418,10 +1563,14 @@ impl DictationEngine {
         self.refine_provider = engines.llm_provider;
         self.live = engines.live_sources();
         self.output_mode = engines.output_mode;
+        self.whole_take_model = engines.whole_take_model();
         self.switched_window = engines.switched_window;
         self.inject_mode = engines.inject;
         self.insert_check = engines.insert_check;
         self.result_cards_stay = engines.result_cards_stay;
+        self.follow_edits = engines.follow_edits;
+        // docs/dictation.md §35.10: a control kept under the old configuration is not followed.
+        self.drop_follow();
         self.done_dwell_ms = engines.done_dwell_ms;
         // docs/dictation.md §28: switched off while a card stays, it goes after its dwell from now.
         if !self.result_cards_stay
@@ -1430,23 +1579,27 @@ impl DictationEngine {
         {
             self.arm(dwell, |session| Internal::DwellOver { session });
         }
-        self.warm_streaming();
+        self.warm_streaming(self.output_mode);
         self.warm_transcriber();
     }
 
-    /// The next start's live sources (docs/dictation.md §11.10): the configuration's, as the ports
-    /// here allow — a realtime model streams when its client streams now (a fallback model taking
-    /// whole recordings may stand in for it, §3.5), the library's model needs a streaming port.
-    fn live_plan(&self) -> LivePlan {
+    /// The live sources of a take in `mode` (docs/dictation.md §11.10): the configuration's, as the
+    /// ports here allow — a realtime model streams when its client streams now (a fallback model
+    /// taking whole recordings may stand in for it, §3.5), the library's model needs a streaming
+    /// port, and the built-in service writes a streaming take's text whatever its words switch says.
+    fn live_plan(&self, mode: OutputMode) -> LivePlan {
         let stream_now = self.live.stream && self.transcriber.streaming(&[]).is_some();
-        LiveSources { local: self.live.local && self.streaming.is_some(), ..self.live }.plan(stream_now)
+        let selected_now = !self.transcriber.stands_in();
+        LiveSources { local: self.live.local && self.streaming.is_some(), ..self.live }.plan(stream_now, selected_now, mode.is_streaming())
     }
 
-    /// Whether the next start recognises the take while it is spoken: the built-in service's
-    /// preview, a realtime model whose client streams, or the library's model with a streaming port
-    /// plugged in (docs/dictation.md §11.10) — shown on the pill or not.
+    /// Whether a streaming take would be recognised while it is spoken — the streaming output
+    /// modes take effect then (`EngineStatus.live_ready`), unless the local model takes whole
+    /// recordings only (§10.10, `resolve_output_mode`): the built-in service, a realtime model whose
+    /// client streams, or the library's model with a streaming port plugged in (docs/dictation.md
+    /// §11.10) — shown on the pill or not.
     pub fn live_enabled(&self) -> bool {
-        self.live_plan().text.is_some()
+        self.live_plan(OutputMode::StreamingFinal).text.is_some()
     }
 
     /// The streaming port `source` runs on in this take (docs/dictation.md §11.8, §11.9): the
@@ -1455,9 +1608,11 @@ impl DictationEngine {
     fn live_port(&self, source: LiveSource) -> Option<Arc<dyn StreamingTranscriber>> {
         match source {
             // The streaming modes take their text from the flush; a whole take decodes it itself.
+            // §11.10: the growing sentence goes out again only for a pill that shows its words.
             LiveSource::Cloud => Some(Arc::new(
                 RedecodeStreaming::new(self.transcriber.clone(), self.take.vocabulary.glossary().to_vec())
                     .flushing(self.take.mode.is_streaming())
+                    .previewing(self.take.live_plan.shown == Some(LiveSource::Cloud))
                     .with_origin(self.take.origin.clone()),
             )),
             LiveSource::Stream => self.transcriber.streaming(self.take.vocabulary.glossary()),
@@ -1484,12 +1639,17 @@ impl DictationEngine {
     /// sentences are the take's text, and sending the whole take once more would recognise (and
     /// bill) it twice, and may take as long as the take played.
     fn resolve_output_mode(&self, mode: OutputMode) -> (OutputMode, Option<&'static str>) {
-        let text = self.live_plan().text;
+        // docs/dictation.md §10.10: MedASR's dictation marks are read over the whole take.
+        if self.whole_take_model {
+            return (OutputMode::WholeTake, (mode != OutputMode::WholeTake).then_some("the local model takes whole recordings only"));
+        }
+        let text = self.live_plan(mode).text;
         match mode {
             OutputMode::WholeTake if text == Some(LiveSource::Stream) => (OutputMode::StreamingFinal, None),
             OutputMode::WholeTake => (OutputMode::WholeTake, None),
             mode if text.is_some() => (mode, None),
             _ if !self.live.any() => (OutputMode::WholeTake, Some("live preview is not ready (switched off or streaming model not installed)")),
+            _ if self.live.stream || self.live.cloud => (OutputMode::WholeTake, Some("the fallback model standing in takes whole recordings only")),
             _ => (OutputMode::WholeTake, Some("this shell has no streaming recogniser")),
         }
     }
@@ -1500,10 +1660,10 @@ impl DictationEngine {
     }
 
     /// Preload the streaming model (2.6 s measured) so the first partial is not late. No-op when
-    /// the next take does not use it; the port itself makes it idempotent.
-    fn warm_streaming(&self) {
+    /// a take in `mode` does not use it; the port itself makes it idempotent.
+    fn warm_streaming(&self, mode: OutputMode) {
         // The built-in service and a realtime model have nothing to load.
-        let plan = self.live_plan();
+        let plan = self.live_plan(mode);
         if (plan.text == Some(LiveSource::Local) || plan.shown == Some(LiveSource::Local))
             && let Some(streaming) = &self.streaming
         {
@@ -1568,6 +1728,18 @@ impl DictationEngine {
         self.begin(TakeKind::Edit, held, None, UsageOrigin::ThisDevice)
     }
 
+    /// A home take (docs/dictation.md §36): like [`DictationEngine::start`] — the microphone opens
+    /// for the spoken command — for a command that goes to the user's Home Assistant
+    /// ([`DictationEngine::set_home`]). Without one the take fails at once with `home_unavailable`
+    /// and the microphone stays closed. The application in front is not asked and no scene
+    /// applies; the output mode does not apply either (always a whole take, with a voice edit's
+    /// cap). The command is recognised with the home term pack in front of the dictionary's terms
+    /// and corrected by the dictionary, never cleaned up, never typed, never recorded in the
+    /// history: Home Assistant's answer is the result ([`DictationPhase::Answered`]).
+    pub fn start_home(&mut self) -> Result<Vec<Effect>, DictationError> {
+        self.begin(TakeKind::Home, Vec::new(), None, UsageOrigin::ThisDevice)
+    }
+
     /// Recognise a kept recording again (docs/dictation.md §26): a dictation take without a
     /// capture that starts in `Processing`. It runs with the scene of the application the
     /// recording was made in (its output mode aside: the recording is whole), and its text goes to
@@ -1580,6 +1752,8 @@ impl DictationEngine {
         self.disarm();
         self.pinned = None;
         self.abort_pipeline();
+        // docs/dictation.md §35.10: a new take is under way; the last one's field is not followed.
+        self.drop_follow();
         self.status.session += 1;
         self.status.kind = TakeKind::Dictation;
         let session = self.status.session;
@@ -1687,6 +1861,34 @@ impl DictationEngine {
         self.injector.selection_timing()
     }
 
+    /// The dictation hotkey went down or up (docs/dictation.md §12): where its grab takes every key
+    /// event while it is down (X11, [`SelectionTiming::AfterKeyUp`]), 边说边输入 types nothing then,
+    /// and the sentences that waited go out in order once it is up. A take's stop counts as up.
+    pub fn set_key_held(&mut self, held: bool) {
+        self.key_held = held;
+        if !held {
+            self.resume_live_inject();
+        }
+    }
+
+    /// 边说边输入 must not paste now: the hotkey is down and grabs the keyboard.
+    fn paste_waits_for_key(&self) -> bool {
+        self.key_held && self.injector.selection_timing() == SelectionTiming::AfterKeyUp
+    }
+
+    /// The hotkey is up: the first sentence that waited goes out (the rest follow it in turn).
+    fn resume_live_inject(&mut self) {
+        let li = &mut self.take.inject;
+        let next = if self.take.mode == OutputMode::LiveInject && li.in_flight.is_none() && li.rest.is_none() && !li.writing_rest {
+            li.queue.pop_front()
+        } else {
+            None
+        };
+        if let Some(piece) = next {
+            self.dispatch(piece);
+        }
+    }
+
     /// Copy the selection of the current edit take now (docs/dictation.md §19); the result arrives
     /// as [`Internal::SelectionCopied`]. A no-op unless the take is an edit take that is still
     /// listening or processing and has not copied yet — the runtime may call it at the press,
@@ -1726,6 +1928,8 @@ impl DictationEngine {
         self.disarm();
         self.pinned = None;
         self.abort_pipeline();
+        // docs/dictation.md §35.10: a new take is under way; the last one's field is not followed.
+        self.drop_follow();
         self.status.session += 1;
         self.status.kind = kind;
         let session = self.status.session;
@@ -1738,8 +1942,9 @@ impl DictationEngine {
                 }
                 mode
             }
-            TakeKind::Edit => {
-                tracing::info!(session, "edit take: a whole take whatever the output mode");
+            // A voice edit's instruction and a home take's command (docs/dictation.md §36).
+            TakeKind::Edit | TakeKind::Home => {
+                tracing::info!(session, kind = kind.as_str(), "a whole take whatever the output mode");
                 OutputMode::WholeTake
             }
         };
@@ -1757,7 +1962,7 @@ impl DictationEngine {
         // docs/dictation.md §22: the pill names where the take records from.
         let recorded = match kind {
             TakeKind::Dictation => self.recording.source,
-            TakeKind::Edit => RecordingSource::Microphone,
+            TakeKind::Edit | TakeKind::Home => RecordingSource::Microphone,
         };
         self.status.source = local.then_some(recorded);
         if kind == TakeKind::Edit {
@@ -1770,17 +1975,34 @@ impl DictationEngine {
             }
             self.take.edit = Some(EditTake { held, selection: SelectionState::Pending, app_known: self.probe.is_none(), copy_wanted: false });
         }
+        if kind == TakeKind::Home {
+            let Some(link) = self.home.clone() else {
+                tracing::warn!(session, "home take refused: no Home Assistant is set up");
+                if let Mic::Open(capture) = std::mem::replace(&mut *self.mic.lock(), Mic::Closed) {
+                    release(capture);
+                }
+                return Ok(self.fail(&DictationError::HomeUnavailable(HOME_NEEDS_SETUP.to_owned()), None));
+            };
+            self.take.home = Some(link);
+            // docs/dictation.md §36: the names of the user's home in front of the dictionary's terms,
+            // for the recogniser and the live preview alike. A recogniser that takes no glossary
+            // (an on-device model) is not sent one either way.
+            if !self.home_terms.is_empty() {
+                self.take.vocabulary = Arc::new(self.take.vocabulary.with_leading_terms(self.home_terms.as_slice()));
+            }
+        }
         // A previous session's capture still open (its stop never came back) is released now.
         if let Mic::Open(capture) = std::mem::replace(&mut *self.mic.lock(), Mic::Opening { then: None }) {
             release(capture);
         }
-        self.warm_streaming();
+        self.warm_streaming(self.take.mode);
         let listening = self.set_phase(DictationPhase::Listening { started_at: now_ms(), ready: false, live: None, locked: false });
         // With a probe the scene is known once it answered (`Internal::Context`, docs/dictation.md
         // §18.4). The device opens at once when no scene can change what the take records, and
         // otherwise once the probe answered; the live worker starts after the answer either way
-        // (§30.2).
-        match self.probe.clone() {
+        // (§30.2). A home take's command goes to Home Assistant whatever is in front (§36): it asks
+        // no probe, and no scene applies.
+        match self.probe.clone().filter(|_| kind != TakeKind::Home) {
             Some(probe) => {
                 let alongside = capture_independent_of_scene(&self.take.scenes, kind);
                 self.take.probe = Some(if alongside { ProbeWait::Alongside } else { ProbeWait::First });
@@ -1791,7 +2013,8 @@ impl DictationEngine {
             }
             None => {
                 // No probe (the phone): the scene the user picked, chosen before the capture opens
-                // like a matched one (user decision 2026-10-01).
+                // like a matched one (user decision 2026-10-01). A dictation's only: a home take
+                // opens the device at once, without a scene.
                 let pinned = self.pinned_scene.and_then(|id| self.take.scenes.iter().find(|s| s.id == id)).cloned();
                 if let (TakeKind::Dictation, Some(scene)) = (self.status.kind, pinned) {
                     tracing::info!(session, scene = %scene.id, "pinned scene");
@@ -1833,11 +2056,14 @@ impl DictationEngine {
     /// `Settings.recording` (docs/dictation.md §22); a voice edit's instruction is spoken into the
     /// microphone and short; a phone's take keeps the cap of its output mode (§20).
     fn capture_options(&self) -> CaptureOptions {
-        let live = self.live_enabled();
+        // The take's own mode: a whole take with the built-in service's words off has no built-in
+        // session (the local model may still be its source).
+        let live = self.live_plan(self.take.mode).text.is_some();
         match (self.status.kind, self.take.source.is_some()) {
             (_, true) => CaptureOptions { live, max_duration: max_recording(self.take.mode), ..CaptureOptions::default() },
-            // §30.3: a voice edit's instruction is spoken into the microphone too.
-            (TakeKind::Edit, false) => CaptureOptions { live, ready_cue: self.recording.ready_sound, ..CaptureOptions::default() },
+            // §30.3: a voice edit's instruction is spoken into the microphone too, and so is a home
+            // take's command, with the same cap (§36).
+            (TakeKind::Edit | TakeKind::Home, false) => CaptureOptions { live, ready_cue: self.recording.ready_sound, ..CaptureOptions::default() },
             (TakeKind::Dictation, false) => CaptureOptions::dictation(&self.recording, live),
         }
     }
@@ -1961,7 +2187,8 @@ impl DictationEngine {
     }
 
     /// Start the take's live sessions on `pcm` (docs/dictation.md §11, §11.10): the one that
-    /// recognises the take and, next to a realtime model whose words are not shown, the local
+    /// recognises the take and, next to a realtime model or built-in service whose words are not
+    /// shown, the local
     /// model's, which only shows its own — each reading its own copy of the tap.
     fn start_live(&mut self, session: u64, pcm: Box<dyn LivePcm>) {
         let plan = self.take.live_plan;
@@ -1996,7 +2223,8 @@ impl DictationEngine {
         };
         let scene = match self.status.kind {
             TakeKind::Dictation => match_scene(&self.take.scenes, &app).cloned(),
-            TakeKind::Edit => None,
+            // A home take's command goes to Home Assistant whatever is in front (§36).
+            TakeKind::Edit | TakeKind::Home => None,
         };
         tracing::info!(session, app = %app.app_id, scene = ?scene.as_ref().map(|s| s.id), "take context");
         self.status.context = Some(TakeContext { app: AppRef { id: app.app_id.clone(), name: app.name.clone() }, scene: scene.as_ref().map(Scene::to_ref) });
@@ -2017,7 +2245,18 @@ impl DictationEngine {
             self.take.requested = requested;
             self.take.mode = mode;
             // The globals' fallback is visible on the settings page; a scene's is not: say it in `live_error`.
-            self.take.live_error = reason.map(|_| if self.live.any() { SCENE_MODE_NO_STREAMING } else { SCENE_MODE_NOT_READY }.to_owned());
+            let why = if self.whole_take_model {
+                SceneFallback::WholeTakeModel
+            } else if !self.live.any() {
+                SceneFallback::NotReady
+            } else if self.live.stream {
+                SceneFallback::StandIn
+            } else if self.live.cloud {
+                SceneFallback::BuiltInStandIn
+            } else {
+                SceneFallback::NoStreaming
+            };
+            self.take.live_error = reason.map(|_| scene_mode_fallback(requested, why));
             tracing::info!(session, requested = requested.as_str(), mode = mode.as_str(), "scene output mode");
         }
         // §18.10: a built-in scene's term pack joins this take's glossary after the dictionary's.
@@ -2051,7 +2290,36 @@ impl DictationEngine {
         self.take.gate = Some(gate.clone());
         // docs/dictation.md §28: a take that only copies has no paste to check.
         let check = (self.insert_check && self.take.inject_mode == InjectMode::Paste).then(|| self.injector.focus_reader()).flatten();
-        Delivery { injector: self.injector.clone(), gate, target: self.target(), check, probe: self.probe.clone() }
+        // §35.10: a dictation's written paste keeps its control for the runtime, under this take
+        // and generation.
+        let follow = (self.follow_edits && check.is_some() && self.status.kind == TakeKind::Dictation).then(|| FollowKeep {
+            slot: self.follow_slot.clone(),
+            session: self.status.session,
+            generation: self.follow_slot.generation(),
+        });
+        Delivery { injector: self.injector.clone(), gate, target: self.target(), check, probe: self.probe.clone(), follow }
+    }
+
+    /// The control of the take of `session` the last paste was written to, for 自动跟踪输入框里的
+    /// 修改 (docs/dictation.md §35.10): only when it was kept for that take under the current
+    /// configuration, the experiment and the insert check are on, and the take is a dictation.
+    /// Either way nothing stays kept here: what does not qualify is released.
+    pub fn take_follow(&mut self, session: u64) -> Option<Box<dyn FocusFollow>> {
+        let pending = self.follow_slot.take()?;
+        let wanted = pending.session == session
+            && pending.generation == self.follow_slot.generation()
+            && self.follow_edits
+            && self.insert_check
+            && self.status.session == session
+            && self.status.kind == TakeKind::Dictation;
+        wanted.then_some(pending.follow)
+    }
+
+    /// Release a kept control nobody took yet, and leave none for deliveries already under way
+    /// (docs/dictation.md §35.10): before a phone's text or a history paste goes into the field,
+    /// and whenever the configuration or the take changes.
+    pub fn drop_follow(&mut self) {
+        self.follow_slot.renew();
     }
 
     fn take_language(&self) -> Option<String> {
@@ -2154,6 +2422,8 @@ impl DictationEngine {
         // closes (docs/dictation.md §19).
         self.capture_selection();
         self.disarm();
+        // §12: the key is up by now too; 边说边输入's waiting sentences go out.
+        self.set_key_held(false);
         // docs/dictation.md §30.1: the release, when the runtime did not say first; the recording
         // ends now.
         TimingMarks::mark(&mut self.take.timing.released);
@@ -2255,7 +2525,9 @@ impl DictationEngine {
                 let cancelled = self.cancel_live_inject();
                 Ok(self.terminal(cancelled, DWELL))
             }
-            DictationPhase::Done { .. } | DictationPhase::Failed { .. } | DictationPhase::Cancelled { .. } => Ok(self.dismiss_now()),
+            DictationPhase::Done { .. } | DictationPhase::Answered { .. } | DictationPhase::Failed { .. } | DictationPhase::Cancelled { .. } => {
+                Ok(self.dismiss_now())
+            }
         }
     }
 
@@ -2312,13 +2584,15 @@ impl DictationEngine {
                 }
                 _ => Vec::new(),
             },
-            Internal::Partial { session, current } if session == self.status.session && !current.trim().is_empty() => {
+            // `first_text_ms` is the pill's first word (docs/dictation.md §30.1): the text session's
+            // while its words show, else the local model's next to it (`Internal::Shown`).
+            Internal::Partial { session, current } if session == self.status.session && !current.trim().is_empty() && !self.text_hidden() => {
                 TimingMarks::mark(&mut self.take.timing.first_text);
                 self.on_partial(session, current)
             }
             Internal::Partial { session, current } => self.on_partial(session, current),
             Internal::Segment { session, segment } => {
-                if session == self.status.session && !segment.text.trim().is_empty() {
+                if session == self.status.session && !segment.text.trim().is_empty() && !self.text_hidden() {
                     TimingMarks::mark(&mut self.take.timing.first_text);
                 }
                 self.on_segment(session, segment)
@@ -2343,6 +2617,17 @@ impl DictationEngine {
                 match result {
                     Ok(outcome) => self.finish(outcome),
                     Err(e) => self.fail(&e, None),
+                }
+            }
+            Internal::HomeAnswered { session, result } => {
+                if session != self.status.session || !matches!(self.status.phase, DictationPhase::Processing { .. }) {
+                    tracing::debug!(session, "home answer for a finished session dropped");
+                    return Vec::new();
+                }
+                self.pipeline = None;
+                match result {
+                    Ok(outcome) => self.finish_home(*outcome),
+                    Err(e) => self.fail_home(&e),
                 }
             }
             Internal::DwellOver { session } => {
@@ -2397,6 +2682,10 @@ impl DictationEngine {
                 }
                 // docs/dictation.md §11.10: the pill's 预览 tag names whose words these are.
                 (live.source, live.provider) = (source, provider);
+                // The pill's words are the take's text: a streaming take whose words show. Next to
+                // a hidden text session they are the local model's preview, whose failure changes
+                // nothing about the text (2026-11-24).
+                live.streaming = self.take.mode.is_streaming() && !self.text_hidden();
                 vec![self.set_phase(DictationPhase::Listening { started_at, ready, live: Some(live), locked })]
             }
             _ => Vec::new(),
@@ -2404,8 +2693,9 @@ impl DictationEngine {
     }
 
     /// The take's text session runs while its words are not shown (docs/dictation.md §11.10): a
-    /// realtime model with 服务商的实时文字 off. Its words then reach neither `Listening.live` nor
-    /// `Processing.preview`; the pill shows the local model's, or none.
+    /// realtime model, or the built-in service in a streaming mode, with 服务商的实时文字 off. Its
+    /// words then reach neither `Listening.live` nor `Processing.preview`; the pill shows the local
+    /// model's, or none.
     fn text_hidden(&self) -> bool {
         matches!(self.take.live_plan, LivePlan { text: Some(text), shown } if shown != Some(text))
     }
@@ -2434,12 +2724,18 @@ impl DictationEngine {
         Vec::new()
     }
 
-    /// The local model's session next to a hidden realtime stream (docs/dictation.md §11.10): its
+    /// The local model's session next to a hidden realtime stream or built-in service
+    /// (docs/dictation.md §11.10): its
     /// words are what the pill shows while listening and, after the flush, while processing. The
     /// take's text and output mode never depend on them.
     fn on_shown(&mut self, session: u64, event: ShownEvent) -> Vec<Effect> {
         if session != self.status.session {
             return Vec::new();
+        }
+        if let ShownEvent::Partial(text) | ShownEvent::Segment(Segment { text, .. }) = &event
+            && !text.trim().is_empty()
+        {
+            TimingMarks::mark(&mut self.take.timing.first_text);
         }
         match event {
             ShownEvent::Partial(current) => self.on_live(session, |live| {
@@ -2527,17 +2823,35 @@ impl DictationEngine {
             // Sentences of the stream were taken: they came from its model.
             self.served_by(served);
         }
-        // A hidden stream's failure is not the pill's: it shows the local model's words, or none.
-        let mut effects = if self.text_hidden() {
-            Vec::new()
-        } else {
+        // A hidden stream's failure is not the pill's words', but in a streaming mode it is the
+        // take's text: the rest is recognised whole after the release, and the pill says so.
+        let mut effects = if !self.text_hidden() {
             self.on_live(session, |live| {
                 live.degraded = Some(reason.clone());
                 true
             })
+        } else if self.take.mode.is_streaming() {
+            self.on_hidden_degraded(session, &reason)
+        } else {
+            Vec::new()
         };
         effects.extend(self.degrade(reason));
         effects
+    }
+
+    /// The hidden text session of a streaming take failed (docs/dictation.md §11.10, §12): the pill
+    /// shows its notice in place of the local model's words, which no longer matter.
+    fn on_hidden_degraded(&mut self, session: u64, reason: &str) -> Vec<Effect> {
+        match &self.status.phase {
+            DictationPhase::Listening { started_at, ready, live, locked } if session == self.status.session => {
+                let (started_at, ready, locked) = (*started_at, *ready, *locked);
+                let mut live = live.clone().unwrap_or_default();
+                live.degraded = Some(reason.to_owned());
+                live.streaming = true;
+                vec![self.set_phase(DictationPhase::Listening { started_at, ready, live: Some(live), locked })]
+            }
+            _ => Vec::new(),
+        }
     }
 
     /// Apply the §12 fallback for the current mode after the stream failed (`reason`).
@@ -2777,6 +3091,7 @@ impl DictationEngine {
         }
         let vocabulary = self.take.vocabulary.clone();
         let (processed, hits) = process_final_text(&vocabulary, &raw);
+        let waits = self.paste_waits_for_key();
         let li = &mut self.take.inject;
         li.hits.merge(hits);
         join_text(&mut li.raw_text, &raw);
@@ -2787,13 +3102,13 @@ impl DictationEngine {
             tracing::info!(session = self.status.session, "the vocabulary emptied a sentence; nothing to paste");
             return;
         }
-        let piece =
-            Piece { idx: li.next_idx, text: format!("{sentence}{}", inject_separator(sentence)), chars: sentence.chars().count(), gate: InsertGate::new() };
+        let prefix = inject_prefix(&li.text, sentence);
+        let piece = Piece { idx: li.next_idx, text: format!("{prefix}{sentence}"), chars: sentence.chars().count(), gate: InsertGate::new() };
         li.next_idx += 1;
         join_text(&mut li.text, sentence);
         match &mut li.rest {
             Some(rest) => rest.push_str(&piece.text),
-            None if li.in_flight.is_none() => self.dispatch(piece),
+            None if li.in_flight.is_none() && !waits => self.dispatch(piece),
             None => li.queue.push_back(piece),
         }
     }
@@ -2817,7 +3132,8 @@ impl DictationEngine {
                         return Ok(LivePiece::CalledOff);
                     }
                     let note = Some(InjectNote::new(ClipboardCode::TargetChanged, WINDOW_CHANGED));
-                    let out = injector.copy(&text).map(|()| LivePiece::Delivered(Injection { via: Via::Clipboard, note }));
+                    // Copied for another place: without the separator in front of it.
+                    let out = injector.copy(text.trim_start()).map(|()| LivePiece::Delivered(Injection { via: Via::Clipboard, note }));
                     gate.delivered();
                     return out;
                 }
@@ -2909,19 +3225,29 @@ impl DictationEngine {
                 li.rest = Some(rest);
             }
         }
-        let pasted = li.pasted;
+        let (pasted, switched) = (li.pasted, li.switched);
         let hidden = self.text_hidden();
         let mut effects = match &self.status.phase {
             // The pill shows the local model's words next to a hidden stream: no pasted marks there.
-            DictationPhase::Listening { started_at, ready, live: Some(live), locked } if live.injected != pasted && !hidden => {
-                let (started_at, ready, locked, mut live) = (*started_at, *ready, *locked, live.clone());
-                live.injected = pasted;
+            // A window switch shows either way (§14.3, 2026-11-23): the text stops arriving.
+            DictationPhase::Listening { started_at, ready, live, locked }
+                if (!hidden && live.as_ref().is_some_and(|l| l.injected != pasted)) || live.as_ref().is_some_and(|l| l.switched) != switched =>
+            {
+                let (started_at, ready, locked) = (*started_at, *ready, *locked);
+                let mut live = live.clone().unwrap_or_default();
+                if !hidden {
+                    live.injected = pasted;
+                }
+                live.switched = switched;
+                live.streaming = !hidden;
                 vec![self.set_phase(DictationPhase::Listening { started_at, ready, live: Some(live), locked })]
             }
             _ => Vec::new(),
         };
+        let waits = self.paste_waits_for_key();
         let li = &mut self.take.inject;
         if li.rest.is_none()
+            && !waits
             && let Some(next) = li.queue.pop_front()
         {
             self.dispatch(next);
@@ -2958,7 +3284,13 @@ impl DictationEngine {
         let fallback_note = self.take.inject.note.take();
         let (injection, undelivered) = match last {
             Ok((Injection { via: Via::Paste, note }, _)) => (Ok(Injection { via: Via::Paste, note }), None),
-            Ok((Injection { via: Via::Clipboard, note }, _)) => (Ok(Injection { via: Via::Clipboard, note: note.or(fallback_note) }), None),
+            Ok((Injection { via: Via::Clipboard, note }, copied)) => {
+                // What the result card offers: only the copied part when sentences were typed —
+                // without the separator in front only when it goes to another window.
+                let copied = if self.take.inject.switched { copied.trim() } else { copied.trim_end() };
+                self.take.inject.copied = (self.take.inject.pasted > 0 && !copied.is_empty()).then(|| copied.to_owned());
+                (Ok(Injection { via: Via::Clipboard, note: note.or(fallback_note) }), None)
+            }
             Err((e, rest)) => (Err(e), Some(rest)),
         };
         let outcome = PipelineOutcome {
@@ -3066,6 +3398,33 @@ impl DictationEngine {
         effects
     }
 
+    /// A home take whose recording is here (docs/dictation.md §36): the command goes through
+    /// recognition, the script and the dictionary, then to `link`'s Home Assistant with the
+    /// conversation of its last answer while that may still be carried on ([`run_home`]). The take's
+    /// gate decides whether a cancel still keeps the command from going out.
+    fn run_home(&mut self, recording: Recording, link: HomeLink) -> Vec<Effect> {
+        let effects = self.stage(ProcessingStage::Transcribing);
+        let gate = InsertGate::new();
+        self.take.gate = Some(gate.clone());
+        let conversation_id = self.home_conversation.as_ref().filter(|(_, at)| at.elapsed() < HOME_CONVERSATION_KEEP).map(|(id, _)| id.clone());
+        let job = HomeJob {
+            session: self.status.session,
+            wav: recording.wav,
+            language: self.take_language(),
+            transcriber: self.take_transcriber(),
+            vocabulary: self.take.vocabulary.clone(),
+            script: self.take_script(),
+            origin: self.take.origin.clone(),
+            link,
+            conversation_id,
+            gate,
+            tx: self.internal.clone(),
+        };
+        self.abort_pipeline();
+        self.pipeline = Some(tokio::spawn(run_home(job)));
+        effects
+    }
+
     fn on_capture_started(&mut self, session: u64, result: Result<Box<dyn Capture>, DictationError>, at: tokio::time::Instant) -> Vec<Effect> {
         if session != self.status.session {
             // Opened for a session that is over: release it, nothing to report.
@@ -3101,7 +3460,16 @@ impl DictationEngine {
                 None => {
                     self.take.timing.device_open.get_or_insert(at);
                     let (mut tap, mut no_tap) = (None, false);
-                    let plan = self.live_plan();
+                    let mut plan = self.live_plan(self.take.mode);
+                    // docs/dictation.md §3.5, §12: a fallback model began to stand in after the take
+                    // started (the ledger changed while the device opened), so nothing recognises a
+                    // streaming take any more: it runs whole, as the next start would. Otherwise it
+                    // waited for a flush that never came (the review of 2026-11-24).
+                    if plan.text.is_none() && self.take.mode.is_streaming() {
+                        tracing::info!(session, mode = self.take.mode.as_str(), "no live source when the device opened: a whole take");
+                        self.take.mode = OutputMode::WholeTake;
+                        plan = self.live_plan(OutputMode::WholeTake);
+                    }
                     if plan.text.is_some() {
                         // docs/dictation.md §11.10: decided once, for both of the take's sessions.
                         self.take.live_plan = plan;
@@ -3216,6 +3584,11 @@ impl DictationEngine {
             // The instruction waits for the selection when the copy is still out (§19).
             self.take.recording = Some(recording);
             return self.try_run_edit();
+        }
+        // A home take's command goes to Home Assistant (§36): no recording is kept, nothing goes
+        // out to the application in front.
+        if let Some(link) = self.take.home.clone() {
+            return self.run_home(recording, link);
         }
         let mut effects = self.keep_recording(&recording);
         effects.extend(match self.take.mode {
@@ -3752,6 +4125,7 @@ impl DictationEngine {
             preset: (refined && self.status.kind == TakeKind::Dictation).then(|| self.take_preset().to_ref()),
             origin: None,
             processed: None,
+            corrected: None,
             file: None,
             timing: Some(timing),
             glossary_sent,
@@ -3788,7 +4162,8 @@ impl DictationEngine {
                     live_error,
                     clipboard_code,
                     check,
-                    timing: Some(timing),
+                    timing: Some(Box::new(timing)),
+                    rest: self.take.inject.copied.take(),
                 };
                 let mut effects = self.terminal(phase, dwell);
                 effects.push(Effect::Record(Box::new(entry)));
@@ -3810,6 +4185,44 @@ impl DictationEngine {
     fn fail(&mut self, error: &DictationError, text: Option<String>) -> Vec<Effect> {
         let dwell = if text.is_some() { DWELL_WITH_TEXT } else { DWELL };
         self.terminal(DictationPhase::Failed { code: FailureCode::from(error), message: error.to_string(), text }, dwell)
+    }
+
+    /// Enter `Answered` with Home Assistant's answer (docs/dictation.md §36) and keep the
+    /// conversation it belongs to for the next home take — unless the settings name another
+    /// Home Assistant by now. Nothing is recorded, kept or typed: a home take writes no history
+    /// entry. An answer Home Assistant did not carry out is a result card (`is_card`); the others
+    /// dwell like a text.
+    fn finish_home(&mut self, outcome: HomeTakeOutcome) -> Vec<Effect> {
+        let HomeTakeOutcome { raw_text, text, asr_ms, glossary_sent, outcome: HomeOutcome { answer, conversation_id, latency_ms } } = outcome;
+        if matches!((&self.home, &self.take.home), (Some(now), Some(then)) if now.connection == then.connection) {
+            self.home_conversation = conversation_id.map(|id| (id, tokio::time::Instant::now()));
+        }
+        // docs/dictation.md §30.1: the timeline in one line of the log (no command, no answer).
+        let timing = self.take.timing.finish();
+        tracing::info!(
+            session = self.status.session,
+            kind = answer.kind.as_str(),
+            asr_ms,
+            glossary_sent,
+            latency_ms,
+            home_ms = ?timing.home_ms,
+            done_ms = timing.done_ms,
+            "home take answered"
+        );
+        let phase =
+            DictationPhase::Answered { text, raw_text, duration_ms: self.recording_ms, asr_ms, answer: Box::new(answer), timing: Some(Box::new(timing)) };
+        self.terminal(phase, DWELL_WITH_TEXT)
+    }
+
+    /// A home take that ended without an answer (docs/dictation.md §36): a request to Home
+    /// Assistant that failed is a result card (`is_card`) that dwells like a text; a failure before
+    /// it (the recognition, no speech) ends as any take's does.
+    fn fail_home(&mut self, error: &DictationError) -> Vec<Effect> {
+        if !matches!(error, DictationError::Home(_)) {
+            return self.fail(error, None);
+        }
+        tracing::warn!(session = self.status.session, error = %error, "the home take's request failed");
+        self.terminal(DictationPhase::Failed { code: FailureCode::from(error), message: error.to_string(), text: None }, DWELL_WITH_TEXT)
     }
 
     /// Enter a terminal phase and arm its dwell timer. A kept recording no entry was made from
@@ -3841,6 +4254,7 @@ impl DictationEngine {
             DictationPhase::Listening { .. } => "listening",
             DictationPhase::Processing { .. } => "processing",
             DictationPhase::Done { .. } => "done",
+            DictationPhase::Answered { .. } => "answered",
             DictationPhase::Failed { .. } => "failed",
             DictationPhase::Cancelled { .. } => "cancelled",
         };
@@ -3913,8 +4327,13 @@ fn unrecognised(phase: &DictationPhase) -> KeptStatus {
     match phase {
         DictationPhase::Failed { code, message, .. } => KeptStatus::Failed { code: *code, message: message.clone() },
         DictationPhase::Cancelled { .. } => KeptStatus::Cancelled,
-        // Not reached: a take that ends in `Done` made an entry.
-        DictationPhase::Idle | DictationPhase::Listening { .. } | DictationPhase::Processing { .. } | DictationPhase::Done { .. } => KeptStatus::Interrupted,
+        // Not reached: a take that ends in `Done` made an entry, and a home take that ends in
+        // `Answered` (§36) never recognises a kept recording.
+        DictationPhase::Idle
+        | DictationPhase::Listening { .. }
+        | DictationPhase::Processing { .. }
+        | DictationPhase::Done { .. }
+        | DictationPhase::Answered { .. } => KeptStatus::Interrupted,
     }
 }
 
@@ -3975,7 +4394,8 @@ enum LiveRole {
     /// The session that recognises the take: its sentences are the streaming modes' text, and
     /// the pill shows them unless they are hidden.
     Text,
-    /// The local model's next to a hidden realtime stream: only the pill uses its words.
+    /// The local model's next to a hidden realtime stream or built-in service: only the pill uses
+    /// its words.
     Shown,
 }
 
@@ -4035,12 +4455,16 @@ fn run_live(job: LiveJob) {
             if cancelled.load(Ordering::SeqCst) {
                 return Ok(());
             }
+            // Closed before the read: the samples pushed until it closed are all in the ring then,
+            // so an empty read after it is the end. Asked after the read, a chunk pushed in between
+            // (the recorder's last callback, then its stop) was left unread (2026-11-23).
+            let was_closed = pcm.is_closed();
             let n = pcm.read(&mut buf);
             pending.extend_from_slice(&buf[..n]);
             if pcm.overrun() {
                 return Err("live tap overrun: the decoder fell behind the microphone".to_owned());
             }
-            let closed = pcm.is_closed() && n == 0;
+            let closed = was_closed && n == 0;
             // Everything the session has to say, sent on: after a feed, and while no audio comes,
             // since a remote recogniser's answer arrives whenever it does (docs/dictation.md §11.8).
             let mut drain = |stream: &mut Box<dyn StreamingSession>| -> Result<(), String> {
@@ -4268,6 +4692,68 @@ struct Delivery {
     /// The foreground probe, to name the window a paste goes to when the take does not wait for
     /// its own (`switched_window = paste_here`, docs/dictation.md §28.2).
     probe: Option<Arc<dyn ForegroundProbe>>,
+    /// Where a written paste's control is kept (docs/dictation.md §35.10); `None` when edits are
+    /// not followed.
+    follow: Option<FollowKeep>,
+}
+
+/// Where a delivery keeps a written paste's control for 自动跟踪输入框里的修改, and under which
+/// take and generation of the engine it was started (docs/dictation.md §35.10).
+#[derive(Clone)]
+struct FollowKeep {
+    slot: Arc<FollowSlot>,
+    session: u64,
+    generation: u64,
+}
+
+/// Where a written paste's control is kept for 自动跟踪输入框里的修改 (docs/dictation.md §35.10):
+/// one at most, waiting for the runtime ([`DictationEngine::take_follow`]), and the generation the
+/// deliveries keep under. A new generation releases what is kept, and a delivery that started
+/// under an older one keeps nothing: the switch turned off while a take was recognised.
+#[derive(Default)]
+pub(crate) struct FollowSlot {
+    generation: AtomicU64,
+    pending: parking_lot::Mutex<Option<PendingFollow>>,
+}
+
+struct PendingFollow {
+    session: u64,
+    generation: u64,
+    follow: Box<dyn FocusFollow>,
+}
+
+impl FollowSlot {
+    fn generation(&self) -> u64 {
+        self.generation.load(Ordering::SeqCst)
+    }
+
+    /// A delivery that started under `generation` may keep its control.
+    fn wants(&self, generation: u64) -> bool {
+        self.generation() == generation
+    }
+
+    /// Keep `pending`, releasing an older one; released at once instead when a new generation
+    /// started since its delivery did.
+    fn put(&self, pending: PendingFollow) {
+        let mut slot = self.pending.lock();
+        let released = if self.wants(pending.generation) { slot.replace(pending) } else { Some(pending) };
+        drop(slot);
+        drop(released);
+    }
+
+    fn take(&self) -> Option<PendingFollow> {
+        self.pending.lock().take()
+    }
+
+    /// A new generation: what is kept is released, and the deliveries under way keep nothing.
+    fn renew(&self) {
+        let released = {
+            let mut slot = self.pending.lock();
+            self.generation.fetch_add(1, Ordering::SeqCst);
+            slot.take()
+        };
+        drop(released);
+    }
 }
 
 /// What became of a take's text on its blocking thread.
@@ -4330,7 +4816,7 @@ impl Delivery {
 
     /// This delivery without the insert check.
     fn unchecked(self) -> Self {
-        Self { check: None, ..self }
+        Self { check: None, follow: None, ..self }
     }
 
     /// The application a paste goes to, by which the check knows a terminal or a remote desktop
@@ -4350,9 +4836,18 @@ impl Delivery {
     /// [`CONFIRM_WITHIN`] after the reads.
     fn settle(&self, app: Option<&ForegroundApp>, watch: Result<Box<dyn FocusWatch>, UnconfirmedWhy>) -> InsertCheck {
         let started = Instant::now();
-        let settled = match watch {
-            Ok(watch) => watch.settle(CONFIRM_WITHIN),
-            Err(why) => Settled::unconfirmed(why),
+        let settled = match (watch, &self.follow) {
+            // docs/dictation.md §35.10: a written paste's control stays kept for the runtime, unless
+            // the engine moved on (configured again, a new take) since this delivery started.
+            (Ok(watch), Some(keep)) if keep.slot.wants(keep.generation) => {
+                let (settled, follow) = watch.settle_and_keep(CONFIRM_WITHIN);
+                if let Some(follow) = follow {
+                    keep.slot.put(PendingFollow { session: keep.session, generation: keep.generation, follow });
+                }
+                settled
+            }
+            (Ok(watch), _) => watch.settle(CONFIRM_WITHIN),
+            (Err(why), _) => Settled::unconfirmed(why),
         };
         let app = app.map_or("-", |a| a.app_id.as_str());
         let after_ms = started.elapsed().as_millis();
@@ -4566,14 +5061,84 @@ async fn run_edit(job: EditJob) {
     finish(Ok(outcome)).await;
 }
 
+struct HomeJob {
+    session: u64,
+    /// The spoken command.
+    wav: Vec<u8>,
+    language: Option<String>,
+    transcriber: Arc<dyn Transcriber>,
+    /// The take's vocabulary: the home term pack in front of the dictionary's terms (§36).
+    vocabulary: Arc<Vocabulary>,
+    script: ChineseScript,
+    /// Where the take came from, for the usage record (docs/dictation.md §27).
+    origin: UsageOrigin,
+    /// Where the command goes.
+    link: HomeLink,
+    /// The conversation it carries on, if any.
+    conversation_id: Option<String>,
+    /// The take's gate: a cancel that came before the command went out keeps it in.
+    gate: InsertGate,
+    tx: mpsc::Sender<Internal>,
+}
+
+/// The home take's pipeline (docs/dictation.md §36), off the core task: recognise the command
+/// (the glossary, the home term pack first, as the hint), bring it to the configured script (§17),
+/// correct it with the dictionary (§16) — then hand it to Home Assistant for at most
+/// [`HOME_DEADLINE`], whatever the port does inside. The gate opens only when the port asks right
+/// before the command goes out, once it has connected and signed in (§36.2): a cancel until then
+/// keeps the command in. No clean-up, no replacement rules, nothing typed or copied. Every answer
+/// Home Assistant gives is the result.
+async fn run_home(job: HomeJob) {
+    let HomeJob { session, wav, language, transcriber, vocabulary, script, origin, link, conversation_id, gate, tx } = job;
+    let finish = |result: Result<Box<HomeTakeOutcome>, DictationError>| {
+        let tx = tx.clone();
+        async move {
+            let _ = tx.send(Internal::HomeAnswered { session, result }).await;
+        }
+    };
+    let call = AsrCall::take(Some(origin));
+    let recognised = match steps::recognize(transcriber.as_ref(), &wav, language.as_deref(), vocabulary.glossary(), script, &call).await {
+        Ok(recognised) => recognised,
+        Err(e) => return finish(Err(e)).await,
+    };
+    let command = steps::correct(&vocabulary, &recognised.text).text.trim().to_owned();
+    if command.is_empty() {
+        return finish(Err(DictationError::NoSpeech)).await;
+    }
+    let _ = tx.send(Internal::Stage { session, stage: ProcessingStage::Commanding }).await;
+    let request = HomeRequest { text: command.clone(), conversation_id, pipeline: link.connection.pipeline.clone() };
+    // The port asks right before the command goes out: a cancel while it connects and signs in
+    // still keeps the command in.
+    let may_send = || gate.begin_delivery();
+    let answered = match tokio::time::timeout(HOME_DEADLINE, link.port.run_intent(&link.connection, &request, &may_send)).await {
+        Ok(answered) => answered,
+        Err(_) => {
+            tracing::warn!(session, deadline_s = HOME_DEADLINE.as_secs(), "Home Assistant's client ran past the home take's deadline");
+            Err(HomeError::new(HomeFailure::Timeout))
+        }
+    };
+    gate.delivered();
+    let outcome = match answered {
+        Ok(HomeRun::Answered(outcome)) => outcome,
+        Ok(HomeRun::Cancelled) => {
+            tracing::debug!(session, "the cancel came before the command went out");
+            return;
+        }
+        Err(e) => return finish(Err(DictationError::Home(e))).await,
+    };
+    let outcome =
+        Box::new(HomeTakeOutcome { raw_text: recognised.text, text: command, asr_ms: recognised.asr_ms, glossary_sent: recognised.glossary_sent, outcome });
+    finish(Ok(outcome)).await;
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::ports::{MAX_RECORDING, MAX_RECORDING_STREAMING, PROBE_DEADLINE};
     use super::*;
     use crate::dictation::ClipboardCode;
     use crate::dictation::fakes::{
-        FAKE_LATENCY_MS, FAKE_LIVE_WORDS, FAKE_REFINE_MODEL, FAKE_STREAMING_MODEL_ID, FAKE_TRANSCRIPT, FakeAudio, FakeInjector, FakeModels, FakeProbe,
-        FakeRefiner, FakeStreaming, FakeTranscriber, ports_with,
+        FAKE_LATENCY_MS, FAKE_LIVE_WORDS, FAKE_MEDICAL_MODEL_ID, FAKE_REFINE_MODEL, FAKE_STREAMING_MODEL_ID, FAKE_TRANSCRIPT, FakeAudio, FakeInjector,
+        FakeModels, FakeProbe, FakeRefiner, FakeStreaming, FakeTranscriber, ports_with,
     };
     use crate::engines::{BuiltIn, EngineSettings, ProviderId, ProviderSettings, ServiceKind, UserSecrets};
     use crate::history::EditRecord;
@@ -4808,6 +5373,7 @@ mod tests {
                 clipboard_code,
                 check: None,
                 timing: Some(_),
+                rest: None,
             } => {
                 assert_eq!(text, "你好，世界。");
                 assert_eq!(*clipboard_code, None, "a paste names no clipboard reason");
@@ -5571,6 +6137,45 @@ mod tests {
         assert_eq!((t.device_open_ms, t.first_audio_ms, t.released_ms), (Some(50), Some(50), Some(1_000)), "{t:?}");
     }
 
+    /// docs/dictation.md §36: a home take's wait for Home Assistant is a step of its own on the
+    /// timeline (`home_ms`), after the recognition; a take without that step has none.
+    #[tokio::test(start_paused = true)]
+    async fn a_home_take_times_its_wait_for_home_assistant() {
+        let mut marks = TimingMarks::new();
+        tokio::time::advance(Duration::from_millis(1_000)).await;
+        marks.stage(ProcessingStage::Transcribing);
+        tokio::time::advance(Duration::from_millis(400)).await;
+        assert_eq!(marks.finish().home_ms, None, "no home step yet, no home time");
+        marks.stage(ProcessingStage::Commanding);
+        tokio::time::advance(Duration::from_millis(250)).await;
+        let t = marks.finish();
+        assert_eq!((t.asr_ms, t.refine_ms, t.insert_ms, t.home_ms, t.done_ms), (400, None, 0, Some(250), 1_650), "{t:?}");
+    }
+
+    /// docs/dictation.md §36: a home take's answer that Home Assistant did not carry out is a result
+    /// card, which stays while 识别结果卡片常驻 is on; one it carried out dwells like a text. A cancel
+    /// dismisses an answer like any terminal phase.
+    #[tokio::test(start_paused = true)]
+    async fn a_home_answer_is_a_card_only_when_home_assistant_did_not_carry_it_out() {
+        use crate::dictation::fakes::answered;
+        use crate::home::HomeAnswerKind;
+        let mut r = happy();
+        r.engine.set_result_cards(true);
+        let refused = answered(HomeAnswerKind::Error { code: "no_intent_match".into() });
+        assert!(r.engine.is_card(&refused));
+        for kind in [HomeAnswerKind::ActionDone, HomeAnswerKind::QueryAnswer, HomeAnswerKind::Unknown] {
+            assert!(!r.engine.is_card(&answered(kind.clone())), "{kind:?}");
+        }
+        assert_eq!(unrecognised(&refused), KeptStatus::Interrupted, "a home take never recognises a kept recording");
+        assert_eq!(phase(&r.engine.terminal(refused.clone(), DWELL_WITH_TEXT)), &refused);
+        wait_virtual(&mut r, DWELL_WITH_TEXT + Duration::from_secs(60)).await;
+        assert!(r.nothing_pending() && r.engine.status().phase == refused, "the card stays");
+        assert_eq!(phase(&r.engine.cancel().unwrap()), &DictationPhase::Idle, "a cancel dismisses it");
+        r.engine.terminal(answered(HomeAnswerKind::ActionDone), DWELL_WITH_TEXT);
+        tokio::time::advance(DWELL_WITH_TEXT).await;
+        assert_eq!(phase(&r.next().await), &DictationPhase::Idle, "an answer carried out dwells like a text");
+    }
+
     /// docs/dictation.md §30.3: 开始录音时播放提示音 asks the capture for the ready cue — a take on
     /// this computer that records the microphone alone, a voice edit too; never a take of the
     /// computer's sound (the cue would be in it) and never a phone's take.
@@ -5622,7 +6227,7 @@ mod tests {
         r.engine.stop().unwrap();
         let fx = r.run_to_terminal().await;
         let DictationPhase::Done { timing: Some(t), .. } = phase(&fx).clone() else { panic!("{fx:?}") };
-        assert_eq!(record(&fx).expect("history").timing, Some(t), "the history keeps the same timeline");
+        assert_eq!(record(&fx).expect("history").timing, Some(*t), "the history keeps the same timeline");
         let released = t.released_ms.expect("released");
         assert!(t.device_open_ms.is_some_and(|ms| ms <= released) && t.first_audio_ms.is_some_and(|ms| ms <= released), "{t:?}");
         assert!((1_000..1_050).contains(&released), "{t:?}");
@@ -5726,6 +6331,7 @@ mod tests {
         // built-in service's (docs/dictation.md §11.10).
         let phases = r.phases_until(|p| matches!(p, DictationPhase::Listening { live: Some(l), .. } if l.current == FAKE_TRANSCRIPT)).await;
         assert!(captions(&phases).iter().all(|l| (l.source, l.provider) == (Some(LiveSource::Cloud), Some(ProviderId::Builtin))), "{phases:?}");
+        assert!(captions(&phases).iter().all(|l| !l.streaming), "a whole take's preview: {phases:?}");
         let fx = r.engine.stop().unwrap();
         assert!(matches!(phase(&fx), DictationPhase::Processing { stage: ProcessingStage::Transcribing, .. }), "{fx:?}");
         let fx = r.run_to_terminal().await;
@@ -6028,6 +6634,249 @@ mod tests {
         }
     }
 
+    /// docs/dictation.md §18.4: why a scene's streaming mode ran as a whole take names the mode the
+    /// scene asks for, and the fallback model that can only take whole recordings. Regression,
+    /// 2026-11-23 (the review of 边说边输入): every case said 「场景要求边说边识别」, also for 边说边输入,
+    /// and a fallback model standing in read 「此设备不支持实时识别」.
+    #[test]
+    fn regression_a_scenes_fallback_names_its_mode_and_the_stand_in() {
+        assert_eq!(
+            scene_mode_fallback(OutputMode::LiveInject, SceneFallback::StandIn),
+            "场景要求「边说边输入」，但当前使用的候补模型只能整段识别，本次按整段输出处理"
+        );
+        assert_eq!(
+            scene_mode_fallback(OutputMode::StreamingFinal, SceneFallback::NotReady),
+            "场景要求「边说边识别」，但说话时没有识别结果（实时预览已关闭或「实时预览」模型未下载），本次按整段输出处理"
+        );
+        assert_eq!(
+            scene_mode_fallback(OutputMode::LiveInject, SceneFallback::NoStreaming),
+            "场景要求「边说边输入」，但此设备不支持实时识别，本次按整段输出处理"
+        );
+        assert_eq!(
+            scene_mode_fallback(OutputMode::StreamingFinal, SceneFallback::BuiltInStandIn),
+            "场景要求「边说边识别」，但当前由候补模型代替内置服务，本次按整段输出处理"
+        );
+    }
+
+    /// docs/dictation.md §11.10 (2026-11-23, the user's request 「请优化这个边说边识别，能否也使用内置服务
+    /// 来实现？」): with 服务商的实时文字 off the built-in service still writes the text of a 边说边识别
+    /// or 边说边输入 take, sentence by sentence and without a preview request; the pill shows the
+    /// local model's words when its switch is on, none otherwise, and the local model writes
+    /// nothing. Regression: the take's text came from the local streaming model then (2026-11-23 on
+    /// windows-local: `asr_ms=36` after the release, poor accuracy, the last words lost).
+    #[tokio::test(start_paused = true)]
+    async fn regression_with_its_words_off_the_built_in_service_still_writes_the_streaming_text() {
+        const PREVIEWING: BuiltIn = BuiltIn { asr_live_preview: true, ..TEST_BUILT_IN };
+        for mode in [OutputMode::StreamingFinal, OutputMode::LiveInject] {
+            for local_preview in [true, false] {
+                let at = format!("{mode:?} local {local_preview}");
+                let settings = EngineSettings { refine_enabled: false, provider_preview: false, local_preview, output_mode: mode, ..EngineSettings::default() };
+                let library = FakeModels::new(1).with_installed(FAKE_STREAMING_MODEL_ID).scan();
+                let engines = ResolvedEngines::resolve_with_models(&settings, &UserSecrets::default(), &PREVIEWING, &library);
+                let local = local_words();
+                let (audio, transcriber, injector) =
+                    (Arc::new(FakeAudio::speech()), Arc::new(FakeTranscriber::ok(FAKE_TRANSCRIPT)), Arc::new(FakeInjector::paste()));
+                let (levels_tx, levels) = broadcast::channel(64);
+                let ports = DictationPorts { streaming: Some(local.clone()), ..ports_with(audio.clone(), transcriber.clone(), None, injector.clone()) };
+                let (engine, rx) = DictationEngine::new(ports, &engines, levels_tx);
+                assert_eq!(engine.effective_output_mode(), (mode, None), "{at}");
+                let mut r = Rig { engine, rx, audio, transcriber, refiner: None, injector, levels };
+                r.start_open().await;
+                if local_preview {
+                    let phases = r.phases_until(|p| matches!(p, DictationPhase::Listening { live: Some(l), .. } if !l.committed.is_empty())).await;
+                    assert!(captions(&phases).iter().all(|l| l.source == Some(LiveSource::Local)), "{at}: {phases:?}");
+                    // The local model's words are a preview next to the hidden text session: not
+                    // the take's text, so a failure of theirs is no 「实时识别中断」 (2026-11-24).
+                    assert!(captions(&phases).iter().all(|l| !l.streaming), "{at}: {phases:?}");
+                }
+                r.engine.stop().unwrap();
+                let fx = r.run_to_terminal().await;
+                assert!(
+                    matches!(phase(&fx), DictationPhase::Done { text, mode: done, .. } if text == FAKE_TRANSCRIPT && *done == mode),
+                    "{at}: the built-in service's sentence is the text: {fx:?}"
+                );
+                // The pill never shows the built-in service's words, not even its last sentence
+                // while the take is finished: the local model's, or none.
+                let previews: Vec<&str> = fx
+                    .iter()
+                    .filter_map(|e| {
+                        if let Effect::Status(s) = e {
+                            if let DictationPhase::Processing { preview: Some(p), .. } = &s.phase { Some(p.as_str()) } else { None }
+                        } else {
+                            None
+                        }
+                    })
+                    .collect();
+                assert!(previews.iter().all(|p| *p != FAKE_TRANSCRIPT), "{at}: {previews:?}");
+                if !local_preview {
+                    assert!(previews.is_empty(), "{at}: {previews:?}");
+                }
+                // The first word on the pill is the local model's; with nothing shown there is none.
+                let DictationPhase::Done { timing: Some(t), .. } = phase(&fx).clone() else { panic!("{at}: {fx:?}") };
+                assert_eq!(t.first_text_ms.is_some(), local_preview, "{at}: {t:?}");
+                // The take once, whole, as its text: no preview of the first second.
+                assert_eq!(r.transcriber.durations_ms(), [1500], "{at}");
+                assert!(r.transcriber.usage_calls().iter().all(|c| c.purpose == crate::usage::UsagePurpose::Take), "{at}: {:?}", r.transcriber.usage_calls());
+                assert_eq!((r.audio.live_requests(), local.opens()), (1, usize::from(local_preview)), "{at}");
+            }
+        }
+        // A sentence the built-in service closes while the take is still spoken (a pause of 1.5 s,
+        // past its 1.2 s) is pasted in 边说边输入 and never shown: with both switches off the pill
+        // has no words.
+        let pcm: Vec<i16> = (0..56_000)
+            .map(|i| if (16_000..40_000).contains(&i) { 0 } else { ((i as f32 / 16_000.0 * 440.0 * std::f32::consts::TAU).sin() * 16_000.0) as i16 })
+            .collect();
+        let recording =
+            crate::dictation::ports::Recording { wav: crate::dictation::wav::encode_pcm16(&pcm, 16_000), duration_ms: 3500, sample_rate_hz: 16_000 };
+        let settings = EngineSettings {
+            refine_enabled: false,
+            provider_preview: false,
+            local_preview: false,
+            output_mode: OutputMode::LiveInject,
+            ..EngineSettings::default()
+        };
+        let engines = ResolvedEngines::resolve_with_models(&settings, &UserSecrets::default(), &PREVIEWING, &FakeModels::new(1).scan());
+        let (audio, transcriber, injector) =
+            (Arc::new(FakeAudio::recording(recording)), Arc::new(FakeTranscriber::ok(FAKE_TRANSCRIPT)), Arc::new(FakeInjector::paste()));
+        let (levels_tx, levels) = broadcast::channel(64);
+        let (engine, rx) = DictationEngine::new(ports_with(audio.clone(), transcriber.clone(), None, injector.clone()), &engines, levels_tx);
+        let mut r = Rig { engine, rx, audio, transcriber, refiner: None, injector, levels };
+        r.start_open().await;
+        let mut fx = Vec::new();
+        // Fold what the live thread sends without waiting on it: the virtual clock stands still
+        // while it runs, so only a real deadline ends a wait for a sentence that never closes.
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        while r.engine.take.inject.seen == 0 {
+            assert!(std::time::Instant::now() < deadline, "the first sentence never closed: {fx:?}");
+            while let Ok(ev) = r.rx.try_recv() {
+                fx.extend(r.engine.on_internal(ev));
+            }
+            tokio::task::yield_now().await;
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        // The first sentence's paste comes back while the take is still spoken: nothing on the pill.
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        while r.engine.take.inject.pasted == 0 {
+            assert!(std::time::Instant::now() < deadline, "the first paste never came back: {fx:?}");
+            while let Ok(ev) = r.rx.try_recv() {
+                fx.extend(r.engine.on_internal(ev));
+            }
+            tokio::task::yield_now().await;
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        assert!(matches!(r.engine.status.phase, DictationPhase::Listening { live: None, .. }), "still spoken, nothing shown: {:?}", r.engine.status.phase);
+        r.engine.stop().unwrap();
+        fx.extend(r.run_to_terminal().await);
+        assert!(
+            fx.iter().all(|e| !matches!(e, Effect::Status(s) if matches!(&s.phase, DictationPhase::Listening { live: Some(_), .. } | DictationPhase::Processing { preview: Some(_), .. }))),
+            "no words on the pill: {fx:?}"
+        );
+        assert_eq!(r.injector.injected(), vec![FAKE_TRANSCRIPT.to_owned(), FAKE_TRANSCRIPT.to_owned()], "both sentences pasted");
+        // Regression, 2026-11-24 (the review of the round): a plain paste with nothing on the pill
+        // made an empty live text (`is_none_or` read no live text as a window switch).
+        assert!(r.engine.take.inject.pasted == 2 && !r.engine.take.inject.switched);
+        let DictationPhase::Done { timing: Some(t), .. } = phase(&fx).clone() else { panic!("{fx:?}") };
+        assert_eq!(t.first_text_ms, None, "nothing was shown: {t:?}");
+    }
+
+    /// The hidden text session of a 边说边识别 take failing is the take's: the pill says the rest is
+    /// recognised whole after the release, also with no words on it before. Regression, 2026-11-24
+    /// (the review of the round): a hidden session's failure reached nothing on the pill.
+    #[tokio::test(start_paused = true)]
+    async fn regression_a_hidden_text_sessions_failure_shows_the_streaming_notice() {
+        const PREVIEWING: BuiltIn = BuiltIn { asr_live_preview: true, ..TEST_BUILT_IN };
+        // 1 s of a tone, a 1.5 s pause (the sentence closes, its decode fails), 1 s more.
+        let pcm: Vec<i16> = (0..56_000)
+            .map(|i| if (16_000..40_000).contains(&i) { 0 } else { ((i as f32 / 16_000.0 * 440.0 * std::f32::consts::TAU).sin() * 16_000.0) as i16 })
+            .collect();
+        let recording =
+            crate::dictation::ports::Recording { wav: crate::dictation::wav::encode_pcm16(&pcm, 16_000), duration_ms: 3500, sample_rate_hz: 16_000 };
+        let settings = EngineSettings {
+            refine_enabled: false,
+            provider_preview: false,
+            local_preview: false,
+            output_mode: OutputMode::StreamingFinal,
+            ..EngineSettings::default()
+        };
+        let engines = ResolvedEngines::resolve_with_models(&settings, &UserSecrets::default(), &PREVIEWING, &FakeModels::new(1).scan());
+        let transcriber = Arc::new(FakeTranscriber::numbered_failing(0, &[1], DictationError::Asr("busy".into())));
+        let (audio, injector) = (Arc::new(FakeAudio::recording(recording)), Arc::new(FakeInjector::paste()));
+        let (levels_tx, levels) = broadcast::channel(64);
+        let (engine, rx) = DictationEngine::new(ports_with(audio.clone(), transcriber.clone(), None, injector.clone()), &engines, levels_tx);
+        let mut r = Rig { engine, rx, audio, transcriber, refiner: None, injector, levels };
+        r.start_open().await;
+        let phases = r.phases_until(|p| matches!(p, DictationPhase::Listening { live: Some(l), .. } if l.degraded.is_some())).await;
+        let Some(DictationPhase::Listening { live: Some(live), .. }) = phases.last() else { panic!("{phases:?}") };
+        assert!(live.streaming && live.committed.is_empty() && live.current.is_empty(), "the notice alone: {live:?}");
+        r.engine.stop().unwrap();
+        let fx = r.run_to_terminal().await;
+        assert!(matches!(phase(&fx), DictationPhase::Done { mode: OutputMode::WholeTake, live_error: Some(_), .. }), "recognised whole: {fx:?}");
+    }
+
+    /// 边说边输入 in one window whose paste fell back to the clipboard after a typed sentence: the
+    /// card offers the rest with the separator in front, so its Paste continues the typed text;
+    /// only a copy for another window (a switch) goes without it. Regression, 2026-11-24 (the review
+    /// of the round): the rest lost its separator either way, and the card's Paste ran the next
+    /// sentence into the typed one.
+    #[tokio::test(start_paused = true)]
+    async fn regression_a_rest_copied_in_the_same_window_keeps_its_separator() {
+        let mut r = rig_mode(
+            FakeAudio::speech(),
+            FakeTranscriber::ok("never"),
+            None,
+            FakeInjector::clipboard(Some("no focused window")).paste_once(),
+            english_script(),
+            OutputMode::LiveInject,
+        );
+        r.start_open().await;
+        r.phases_until(|p| matches!(p, DictationPhase::Listening { live: Some(l), .. } if l.committed.len() == 2)).await;
+        r.engine.stop().unwrap();
+        let fx = r.run_to_terminal().await;
+        match phase(&fx) {
+            DictationPhase::Done { text, via, rest, .. } => {
+                assert_eq!((text.as_str(), *via), ("Hello world. How are you. Fine", Via::Clipboard));
+                assert_eq!(rest.as_deref(), Some(" How are you. Fine"), "the separator stays in front");
+            }
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(r.injector.injected()[0], "Hello world.", "the first sentence was typed");
+    }
+
+    /// Two sessions (the built-in service writes a 边说边识别 take unseen, the local model shows its
+    /// words): the local model failing says nothing about the take's text, so the pill gives no
+    /// 「实时识别中断」 notice — only the preview stopped. Regression, 2026-11-24 (the review of the
+    /// round): the shown session's failure set `streaming` and the notice, while the text session
+    /// went on.
+    #[tokio::test(start_paused = true)]
+    async fn regression_the_local_previews_failure_next_to_a_hidden_text_session_is_no_streaming_notice() {
+        const PREVIEWING: BuiltIn = BuiltIn { asr_live_preview: true, ..TEST_BUILT_IN };
+        let settings = EngineSettings {
+            refine_enabled: false,
+            provider_preview: false,
+            local_preview: true,
+            output_mode: OutputMode::StreamingFinal,
+            ..EngineSettings::default()
+        };
+        let library = FakeModels::new(1).with_installed(FAKE_STREAMING_MODEL_ID).scan();
+        let engines = ResolvedEngines::resolve_with_models(&settings, &UserSecrets::default(), &PREVIEWING, &library);
+        let local = Arc::new(FakeStreaming::erroring_after(1));
+        let (audio, transcriber, injector) = (Arc::new(FakeAudio::speech()), Arc::new(FakeTranscriber::ok(FAKE_TRANSCRIPT)), Arc::new(FakeInjector::paste()));
+        let (levels_tx, levels) = broadcast::channel(64);
+        let ports = DictationPorts { streaming: Some(local.clone()), ..ports_with(audio.clone(), transcriber.clone(), None, injector.clone()) };
+        let (engine, rx) = DictationEngine::new(ports, &engines, levels_tx);
+        let mut r = Rig { engine, rx, audio, transcriber, refiner: None, injector, levels };
+        r.start_open().await;
+        let phases = r.phases_until(|p| matches!(p, DictationPhase::Listening { live: Some(l), .. } if l.degraded.is_some())).await;
+        let Some(DictationPhase::Listening { live: Some(live), .. }) = phases.last() else { panic!("{phases:?}") };
+        assert!(!live.streaming, "the shown session's failure is a preview's: {live:?}");
+        r.engine.stop().unwrap();
+        let fx = r.run_to_terminal().await;
+        assert!(
+            matches!(phase(&fx), DictationPhase::Done { text, mode: OutputMode::StreamingFinal, .. } if text == FAKE_TRANSCRIPT),
+            "the text session went on: {fx:?}"
+        );
+    }
+
     /// docs/dictation.md §3.5, §11.10: the 预览 tag names the provider whose model gives the words —
     /// a realtime fallback model of another vendor standing in for the selected one names that
     /// vendor, as its stream says; a fallback model taking whole recordings has no words, and the
@@ -6326,6 +7175,76 @@ mod tests {
         }
     }
 
+    /// The last chunk the audio thread pushes while the tap closes still reaches the session.
+    /// Regression, 2026-11-23 (the 边说边识别 takes on windows-local lost their last words; the
+    /// investigation of the tail found this besides the streaming model's own padding): the loop
+    /// read the tap and asked whether it was closed afterwards, so a chunk pushed in between — the
+    /// recorder's last callback, then its stop — was never fed when nothing else was pending.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn regression_the_last_chunk_that_lands_while_the_tap_closes_is_fed() {
+        /// Two chunks waiting; the first `is_closed` after an empty read pushes 800 samples more and
+        /// closes, as the audio thread's last callback and the recorder's stop would in between.
+        struct ClosingTap {
+            queue: std::collections::VecDeque<f32>,
+            emptied: std::sync::atomic::AtomicBool,
+            closed: AtomicBool,
+            last: Mutex<Option<Vec<f32>>>,
+        }
+        impl crate::dictation::LivePcm for ClosingTap {
+            fn read(&mut self, out: &mut [f32]) -> usize {
+                if let Some(last) = self.last.lock().take() {
+                    self.queue.extend(last);
+                }
+                let n = out.len().min(self.queue.len());
+                for (slot, sample) in out.iter_mut().zip(self.queue.drain(..n)) {
+                    *slot = sample;
+                }
+                self.emptied.store(n == 0, Ordering::SeqCst);
+                n
+            }
+            fn overrun(&self) -> bool {
+                false
+            }
+            fn is_closed(&self) -> bool {
+                if self.emptied.load(Ordering::SeqCst) && !self.closed.swap(true, Ordering::SeqCst) {
+                    *self.last.lock() = Some(vec![0.1; 800]);
+                }
+                self.closed.load(Ordering::SeqCst)
+            }
+        }
+        let tap = ClosingTap {
+            queue: vec![0.1; 2 * LIVE_CHUNK_SAMPLES].into(),
+            emptied: std::sync::atomic::AtomicBool::new(false),
+            closed: AtomicBool::new(false),
+            last: Mutex::new(None),
+        };
+        let streaming = Arc::new(FakeStreaming::script());
+        let (tx, mut rx) = mpsc::channel(64);
+        // Kept to stop the worker: a loop that never ends would otherwise hold the runtime's drop.
+        let stop = Arc::new(AtomicBool::new(false));
+        let job = LiveJob {
+            session: 1,
+            pcm: Box::new(tap),
+            streaming: streaming.clone(),
+            role: LiveRole::Text,
+            language: None,
+            script: ChineseScript::AsIs,
+            cancelled: stop.clone(),
+            tx,
+        };
+        let ended = tokio::time::timeout(Duration::from_secs(30), tokio::task::spawn_blocking(move || run_live(job))).await;
+        stop.store(true, Ordering::SeqCst);
+        ended.expect("the worker ends").unwrap();
+        let mut tail = None;
+        while let Ok(event) = rx.try_recv() {
+            if let Internal::StreamFinished { result: Ok(fin), .. } = event {
+                tail = Some(fin.tail);
+            }
+        }
+        assert_eq!(streaming.feeds(), 3, "the chunk pushed while the tap closed was fed");
+        assert_eq!(tail.as_deref(), Some("你好，世界"));
+    }
+
     // ---------------- output modes (docs/dictation.md §12) ----------------
 
     /// A configuration with the streaming model installed and `output_mode` set.
@@ -6481,7 +7400,7 @@ mod tests {
         r.injector.release(1);
         let phases = r.phases_until(|p| matches!(p, DictationPhase::Listening { live: Some(l), .. } if l.injected == 1 && l.current == "Fine")).await;
         assert!(matches!(phases.last().unwrap(), DictationPhase::Listening { live: Some(l), .. } if l.injected == 1 && l.committed.len() == 2), "{phases:?}");
-        assert_eq!(r.injector.injected(), vec!["Hello world. ".to_owned()], "Latin sentence + one space");
+        assert_eq!(r.injector.injected(), vec!["Hello world.".to_owned()], "the first sentence, nothing in front of it");
         wait_until(|| r.injector.waiting() == 1).await;
         assert_eq!(r.injector.waiting(), 1, "the queued sentence follows at once");
         let fx = r.engine.stop().unwrap();
@@ -6518,7 +7437,11 @@ mod tests {
             }
             other => panic!("{other:?}"),
         }
-        assert_eq!(r.injector.injected(), ["Hello world. ", "How are you. ", "Fine "].map(String::from), "in order, each with its separator");
+        // Regression, 2026-11-23 (the review of 边说边输入): each sentence carried its separator
+        // after it, so English text ended in a space and the typed text was not the history's.
+        // The separator goes in front of the next sentence now (rule changed on purpose).
+        assert_eq!(r.injector.injected(), ["Hello world.", " How are you.", " Fine"].map(String::from), "in order, each after its separator");
+        assert_eq!(r.injector.injected().concat(), "Hello world. How are you. Fine", "what was typed is the take's text");
         assert_eq!(r.transcriber.calls(), 0);
         assert_eq!(r.refiner.as_ref().unwrap().calls(), 0);
         assert_eq!(streaming.finishes(), 1);
@@ -6560,7 +7483,7 @@ mod tests {
         r.injector.release(2);
         let fx = r.run_to_terminal().await;
         assert!(matches!(phase(&fx), DictationPhase::Done { text, .. } if text == "Hello world. How are you. Fine"), "{fx:?}");
-        assert_eq!(r.injector.injected(), ["Hello world. ", "How are you. ", "Fine "].map(String::from));
+        assert_eq!(r.injector.injected(), ["Hello world.", " How are you.", " Fine"].map(String::from));
     }
 
     /// `live_inject` when a paste falls back to the clipboard (docs/dictation.md §12): the pasting
@@ -6592,7 +7515,7 @@ mod tests {
         }
         assert_eq!(
             r.injector.injected(),
-            ["Hello world. ", "Hello world. How are you. Fine "].map(String::from),
+            ["Hello world.", "Hello world. How are you. Fine"].map(String::from),
             "the first attempt, then everything not pasted in one clipboard write"
         );
         assert_eq!(record(&fx).unwrap().outcome, Outcome::Clipboard { reason: "no focused window".into(), code: Some(ClipboardCode::Other) });
@@ -6611,7 +7534,7 @@ mod tests {
         r.engine.stop().unwrap();
         let fx = r.run_to_terminal().await;
         assert!(matches!(phase(&fx), DictationPhase::Done { via: Via::Paste, text, .. } if text == "Hello world. How are you. Fine"), "{fx:?}");
-        assert_eq!(r.injector.injected(), ["Hello world. ", "Hello world. How are you. Fine "].map(String::from));
+        assert_eq!(r.injector.injected(), ["Hello world.", "Hello world. How are you. Fine"].map(String::from));
         assert_eq!(record(&fx).unwrap().outcome, Outcome::Inserted { via: Via::Paste, check: None });
         // An injection error works the same way; when the final write fails too the run is `Failed`
         // with the undelivered text, and what was pasted before stays pasted.
@@ -6624,9 +7547,9 @@ mod tests {
         let fx = r.run_to_terminal().await;
         assert_eq!(
             phase(&fx),
-            &DictationPhase::Failed { code: FailureCode::Inject, message: "inject: denied".into(), text: Some("Hello world. How are you. Fine ".into()) }
+            &DictationPhase::Failed { code: FailureCode::Inject, message: "inject: denied".into(), text: Some("Hello world. How are you. Fine".into()) }
         );
-        assert_eq!(r.injector.injected(), ["Hello world. ", "Hello world. How are you. Fine "].map(String::from));
+        assert_eq!(r.injector.injected(), ["Hello world.", "Hello world. How are you. Fine"].map(String::from));
         assert_eq!(record(&fx).unwrap().outcome, Outcome::Failed { reason: "inject: denied".into() });
         assert_eq!(record(&fx).unwrap().mode, OutputMode::LiveInject);
     }
@@ -6656,10 +7579,10 @@ mod tests {
         wait_until(|| r.injector.events().contains(&InsertEvent::Abort)).await;
         r.drain().await;
         assert_eq!(r.engine.status().phase, DictationPhase::Cancelled { injected_chars: 12 }, "the late result changes nothing");
-        assert_eq!(r.injector.injected(), ["Hello world. "].map(String::from), "the held sentence never reached the application");
+        assert_eq!(r.injector.injected(), ["Hello world."].map(String::from), "the held sentence never reached the application");
         assert_eq!(
             r.injector.events(),
-            [InsertEvent::Begin, InsertEvent::Piece("Hello world. ".into()), InsertEvent::CalledOff("How are you. ".into()), InsertEvent::Abort]
+            [InsertEvent::Begin, InsertEvent::Piece("Hello world.".into()), InsertEvent::CalledOff(" How are you.".into()), InsertEvent::Abort]
         );
         assert_eq!(r.transcriber.calls(), 0);
         tokio::time::advance(DWELL).await;
@@ -6966,6 +7889,44 @@ mod tests {
         assert_eq!(engine.take_output_mode(Some(OutputMode::LiveInject)), OutputMode::WholeTake);
     }
 
+    /// docs/dictation.md §10.10, §12, §18.4: a local model that takes whole recordings only (MedASR)
+    /// runs every take whole, in the settings' mode and in a scene's, and says why; the live preview
+    /// stays ready for the other models.
+    #[tokio::test]
+    async fn a_whole_take_only_model_takes_every_mode_whole() {
+        let library = FakeModels::new(1).with_installed(FAKE_STREAMING_MODEL_ID).with_medasr().with_installed(FAKE_MEDICAL_MODEL_ID).scan();
+        let on = |mode: OutputMode, model: &str| {
+            let settings = EngineSettings {
+                asr_provider: ProviderId::Local,
+                local_model: Some(model.into()),
+                local_preview: true,
+                output_mode: mode,
+                refine_enabled: false,
+                ..EngineSettings::default()
+            };
+            ResolvedEngines::resolve_with_models(&settings, &UserSecrets::default(), &TEST_BUILT_IN, &library)
+        };
+        let audio = Arc::new(FakeAudio::speech());
+        let transcriber = Arc::new(FakeTranscriber::ok(FAKE_TRANSCRIPT));
+        let injector = Arc::new(FakeInjector::paste());
+        let (levels_tx, _levels) = broadcast::channel(64);
+        let ports = DictationPorts { streaming: Some(Arc::new(FakeStreaming::script())), ..ports_with(audio, transcriber, None, injector) };
+        let (mut engine, _rx) = DictationEngine::new(ports, &on(OutputMode::WholeTake, FAKE_MEDICAL_MODEL_ID), levels_tx);
+        const WHY: &str = "the local model takes whole recordings only";
+        for mode in [OutputMode::WholeTake, OutputMode::StreamingFinal, OutputMode::LiveInject] {
+            engine.configure(&on(mode, FAKE_MEDICAL_MODEL_ID));
+            let reason = (mode != OutputMode::WholeTake).then_some(WHY);
+            assert_eq!(engine.effective_output_mode(), (OutputMode::WholeTake, reason), "{mode:?}");
+            for scene in [OutputMode::StreamingFinal, OutputMode::LiveInject] {
+                assert_eq!(engine.take_output_mode(Some(scene)), OutputMode::WholeTake, "{mode:?} with a scene's {scene:?}");
+            }
+        }
+        // Another local model streams as asked.
+        engine.configure(&on(OutputMode::LiveInject, crate::models::DEFAULT_LOCAL_MODEL_ID));
+        assert_eq!(engine.effective_output_mode(), (OutputMode::LiveInject, None));
+        assert_eq!(engine.take_output_mode(Some(OutputMode::StreamingFinal)), OutputMode::StreamingFinal);
+    }
+
     // ---------------- vocabulary (docs/dictation.md §16) and script (§17) ----------------
 
     fn dict_entry(term: &str, heard: &[&str]) -> crate::vocabulary::DictionaryEntry {
@@ -7142,7 +8103,7 @@ mod tests {
             }
             other => panic!("{other:?}"),
         }
-        assert_eq!(r.injector.injected(), ["Hello World. ", "How are you. ", "Fine! "].map(String::from), "each sentence pasted already corrected");
+        assert_eq!(r.injector.injected(), ["Hello World.", " How are you.", " Fine!"].map(String::from), "each sentence pasted already corrected");
         let entry = record(&fx).unwrap();
         assert_eq!(
             entry.vocabulary,
@@ -7160,7 +8121,7 @@ mod tests {
         r.engine.stop().unwrap();
         let fx = r.run_to_terminal().await;
         assert!(matches!(phase(&fx), DictationPhase::Done { text, segments: Some(s), .. } if text == "Hello world. Fine" && s.len() == 3), "{fx:?}");
-        assert_eq!(r.injector.injected(), ["Hello world. ", "Fine "].map(String::from));
+        assert_eq!(r.injector.injected(), ["Hello world.", " Fine"].map(String::from));
     }
 
     /// `streaming_final` (docs/dictation.md §16.3): the joined stream text is corrected before the
@@ -7663,6 +8624,508 @@ mod tests {
             assert_eq!(streaming.opens(), 0, "{mode:?}: no session was ever opened");
             assert_eq!(r.transcriber.calls(), 1);
         }
+    }
+
+    // ---------------- home take (docs/dictation.md §36) ----------------
+
+    /// What the recogniser hears in the home tests; the dictionary corrects it to [`COMMAND`].
+    const HEARD: &str = "打开朱灯";
+    /// The command as it goes to Home Assistant.
+    const COMMAND: &str = "打开猪灯";
+
+    /// The user's Home Assistant in the home tests: a placeholder address on the local network.
+    fn home_connection() -> crate::home::HomeConnection {
+        crate::home::HomeConnection { url: "http://192.168.1.20:8123".into(), token: "eyJ.test-token".into(), pipeline: Some("01hx".into()) }
+    }
+
+    fn home_link(home: &Arc<crate::dictation::fakes::FakeHome>) -> HomeLink {
+        HomeLink { port: home.clone(), connection: home_connection() }
+    }
+
+    /// A rig on `engines` whose microphone plays `audio` and whose recogniser is `transcriber`,
+    /// with `home` as the user's Home Assistant and a refiner present: a home take that cleaned up
+    /// its command would show in the refiner's calls.
+    fn home_rig_with(engines: &ResolvedEngines, audio: FakeAudio, transcriber: FakeTranscriber, home: &Arc<crate::dictation::fakes::FakeHome>) -> Rig {
+        let audio = Arc::new(audio);
+        let transcriber = Arc::new(transcriber);
+        let refiner = Some(Arc::new(FakeRefiner::ok("润色")));
+        let injector = Arc::new(FakeInjector::paste());
+        let (levels_tx, levels) = broadcast::channel(64);
+        let (mut engine, rx) = DictationEngine::new(ports_with(audio.clone(), transcriber.clone(), refiner.clone(), injector.clone()), engines, levels_tx);
+        engine.set_home(Some(home_link(home)));
+        Rig { engine, rx, audio, transcriber, refiner, injector, levels }
+    }
+
+    /// [`home_rig_with`] on the default engines with clean-up switched on.
+    fn home_rig(transcriber: FakeTranscriber, home: &Arc<crate::dictation::fakes::FakeHome>) -> Rig {
+        home_rig_with(&resolved(true, None), FakeAudio::speech(), transcriber, home)
+    }
+
+    /// The dictionary corrects 朱灯 to 猪灯, a rule would turn 打开 into 开启 (it never runs on a
+    /// command), and the dictionary's own term is 猪灯.
+    fn home_vocabulary() -> (Vocabulary, crate::vocabulary::DictionaryEntry) {
+        let fix = dict_entry("猪灯", &["朱灯"]);
+        let rule = vocab_rule("打开", crate::vocabulary::RuleKind::Literal, "打开", "开启");
+        (Vocabulary::compile(std::slice::from_ref(&fix), std::slice::from_ref(&rule)), fix)
+    }
+
+    impl Rig {
+        /// The home key's press: `start_home`, then fold until the microphone is open.
+        async fn start_home_open(&mut self) -> Vec<Effect> {
+            let fx = self.engine.start_home().unwrap();
+            assert!(matches!(phase(&fx), DictationPhase::Listening { ready: false, .. }), "{fx:?}");
+            assert_eq!(self.engine.status().kind, TakeKind::Home);
+            let mut all = fx;
+            while !self.mic_open() {
+                all.extend(self.next().await);
+            }
+            all
+        }
+
+        /// One home take from the press to its terminal phase.
+        async fn home_take(&mut self) -> Vec<Effect> {
+            self.start_home_open().await;
+            self.engine.stop().unwrap();
+            self.run_to_terminal().await
+        }
+    }
+
+    /// docs/dictation.md §36 end to end on the fakes: the home key opens the microphone, the
+    /// command is recognised with the home term pack in front of the dictionary's terms, corrected by
+    /// the dictionary and handed to Home Assistant over the take's connection — no clean-up, no rule,
+    /// nothing typed or copied, no history entry, no kept recording, even with the audio cache on —
+    /// and Home Assistant's answer ends the take, timed, dwelling like a text.
+    #[tokio::test(start_paused = true)]
+    async fn a_home_take_hands_the_corrected_command_to_home_assistant_and_records_nothing() {
+        let home = Arc::new(crate::dictation::fakes::FakeHome::action_done("已打开猪灯").slow(Duration::from_millis(250)));
+        let mut r = home_rig(FakeTranscriber::ok(HEARD), &home);
+        let (vocabulary, fix) = home_vocabulary();
+        r.engine.set_vocabulary(Arc::new(vocabulary));
+        r.engine.set_home_terms(Arc::new(vec!["客厅".into(), "书房灯".into()]));
+        r.engine.set_keep_audio(true);
+        let fx = r.start_home_open().await;
+        assert!(statuses(&fx).iter().all(|p| matches!(p, DictationPhase::Listening { .. })), "{fx:?}");
+        let fx = r.engine.stop().unwrap();
+        assert!(matches!(phase(&fx), DictationPhase::Processing { stage: ProcessingStage::Transcribing, .. }), "{fx:?}");
+        let fx = r.run_to_terminal().await;
+        let stages: Vec<ProcessingStage> =
+            statuses(&fx).iter().filter_map(|p| if let DictationPhase::Processing { stage, .. } = p { Some(*stage) } else { None }).collect();
+        assert_eq!(stages, [ProcessingStage::Commanding], "{fx:?}");
+        match phase(&fx) {
+            DictationPhase::Answered { text, raw_text, duration_ms, asr_ms, answer, timing } => {
+                assert_eq!((text.as_str(), raw_text.as_str()), (COMMAND, HEARD), "the dictionary corrected it, the rule did not run");
+                assert_eq!((*duration_ms, *asr_ms), (1500, FAKE_LATENCY_MS));
+                assert_eq!((&answer.kind, answer.speech.as_deref()), (&crate::home::HomeAnswerKind::ActionDone, Some("已打开猪灯")));
+                let timing = timing.as_ref().expect("timed");
+                assert_eq!((timing.home_ms, timing.refine_ms, timing.insert_ms), (Some(250), None, 0), "{timing:?}");
+            }
+            other => panic!("{other:?}"),
+        }
+        assert!(fx.iter().all(|e| matches!(e, Effect::Status(_))), "no history entry, no kept recording: {fx:?}");
+        assert_eq!(r.engine.status().recording, None);
+        assert_eq!(r.engine.status().kind, TakeKind::Home);
+        assert_eq!(home.requests(), vec![HomeRequest { text: COMMAND.into(), conversation_id: None, pipeline: Some("01hx".into()) }]);
+        assert_eq!(home.connections(), vec![home_connection()]);
+        assert_eq!(
+            r.transcriber.glossaries(),
+            vec![vec!["客厅".to_owned(), "书房灯".to_owned(), fix.term.clone()]],
+            "the home terms first, the dictionary's after them"
+        );
+        assert_eq!(r.transcriber.usage_calls(), vec![AsrCall::take(Some(UsageOrigin::ThisDevice))], "billed as a take");
+        let refiner = r.refiner.as_ref().unwrap();
+        assert_eq!((refiner.calls(), refiner.edits().len()), (0, 0), "never cleaned up");
+        assert!(r.injector.injected().is_empty() && r.injector.clipboard_copies().is_empty(), "nothing typed, nothing copied");
+        wait_virtual(&mut r, DWELL_WITH_TEXT - Duration::from_millis(1)).await;
+        assert!(r.nothing_pending(), "an answer carried out dwells like a text");
+        tokio::time::advance(Duration::from_millis(1)).await;
+        assert_eq!(phase(&r.next().await), &DictationPhase::Idle);
+        // The next dictation is a dictation again, with the dictionary's glossary alone.
+        r.start_open().await;
+        assert_eq!(r.engine.status().kind, TakeKind::Dictation);
+        r.engine.stop().unwrap();
+        r.run_to_terminal().await;
+        assert_eq!(r.transcriber.glossaries()[1], vec![fix.term.clone()], "the home terms are a home take's only");
+        assert_eq!(home.requests().len(), 1, "a dictation goes nowhere near Home Assistant");
+    }
+
+    /// The command and Home Assistant's words never reach a log line: the notification and the
+    /// outcome show lengths and the kind of the answer.
+    #[test]
+    fn a_home_answer_reaches_the_log_by_length_and_kind() {
+        let answer = crate::home::HomeAnswer {
+            kind: crate::home::HomeAnswerKind::QueryAnswer,
+            speech: Some("客厅温度 23 度".into()),
+            success: Vec::new(),
+            failed: Vec::new(),
+            continue_conversation: false,
+        };
+        let outcome = HomeTakeOutcome {
+            raw_text: "客厅温度是多少".into(),
+            text: "客厅温度是多少".into(),
+            asr_ms: 40,
+            glossary_sent: true,
+            outcome: HomeOutcome { answer, conversation_id: Some("01j0".into()), latency_ms: 300 },
+        };
+        let shown = format!("{:?}", Internal::HomeAnswered { session: 4, result: Ok(Box::new(outcome)) });
+        assert!(!shown.contains("客厅") && !shown.contains("23") && !shown.contains("01j0"), "{shown}");
+        assert!(shown.contains("chars: 7") && shown.contains("\"query_answer\"") && shown.contains("glossary_sent: true"), "{shown}");
+    }
+
+    /// No Home Assistant set up: the home key fails at once (`home_unavailable`) without opening
+    /// the microphone or asking anything; a link removed again refuses the same way, and a home
+    /// take cannot start over a running take.
+    #[tokio::test(start_paused = true)]
+    async fn a_home_take_without_home_assistant_fails_at_once_and_never_opens_the_microphone() {
+        let mut r = rig(FakeAudio::speech(), FakeTranscriber::ok(HEARD), None, FakeInjector::paste(), false);
+        let refused = DictationPhase::Failed { code: FailureCode::HomeUnavailable, message: format!("home: {HOME_NEEDS_SETUP}"), text: None };
+        assert_eq!(phase(&r.engine.start_home().unwrap()), &refused);
+        assert_eq!((r.engine.status().kind, r.engine.status().session), (TakeKind::Home, 1));
+        r.settle().await;
+        assert!(r.nothing_pending());
+        assert_eq!((r.audio.starts(), r.transcriber.calls()), (0, 0));
+        assert!(r.engine.stop().unwrap().is_empty(), "the release after the refusal is silent");
+        tokio::time::advance(DWELL).await;
+        assert_eq!(phase(&r.next().await), &DictationPhase::Idle, "it dwells like a failure without text");
+        let home = Arc::new(crate::dictation::fakes::FakeHome::action_done("好"));
+        r.engine.set_home(Some(home_link(&home)));
+        r.engine.set_home(None);
+        assert_eq!(phase(&r.engine.start_home().unwrap()), &refused, "a link removed again refuses too");
+        assert_eq!(r.audio.starts(), 0);
+        // Busy guard: a home take cannot start over a running take, nor anything over it.
+        let mut r = home_rig(FakeTranscriber::ok(HEARD), &home);
+        r.start_open().await;
+        assert_eq!(r.engine.start_home().unwrap_err(), DictationError::Busy);
+        r.engine.cancel().unwrap();
+        r.drain().await;
+        r.start_home_open().await;
+        assert_eq!(r.engine.start().unwrap_err(), DictationError::Busy);
+        assert_eq!(r.engine.start_edit(Vec::new()).unwrap_err(), DictationError::Busy);
+        assert_eq!(r.engine.start_home().unwrap_err(), DictationError::Busy);
+        // An answer for a take that is over, or for one that is still listening, changes nothing.
+        let late = |session| Internal::HomeAnswered { session, result: Err(DictationError::Home(HomeError::new(HomeFailure::Unreachable))) };
+        let session = r.engine.status().session;
+        assert!(r.engine.on_internal(late(session - 1)).is_empty(), "an earlier take's");
+        assert!(r.engine.on_internal(late(session)).is_empty(), "this take is still listening");
+        assert!(matches!(r.engine.status().phase, DictationPhase::Listening { .. }));
+    }
+
+    /// docs/dictation.md §36: a home take asks no foreground probe and runs with no scene — not the
+    /// one the application in front would match, not the pinned one — and its device opens at
+    /// once.
+    #[tokio::test(start_paused = true)]
+    async fn a_home_take_asks_no_probe_and_runs_with_no_scene() {
+        let home = Arc::new(crate::dictation::fakes::FakeHome::action_done("好"));
+        let english = crate::scenes::SceneOverrides { language: Some("en".into()), refine_enabled: Some(true), ..Default::default() };
+        let scene = scene_with("英文", &["notepad"], &[], english);
+        let probe = notepad();
+        let mut r = rig_probed_with(probe.clone(), FakeTranscriber::ok(HEARD), None, None, &resolved(false, Some("zh")), FakeInjector::paste());
+        r.engine.set_home(Some(home_link(&home)));
+        r.engine.set_scenes(Arc::new(vec![scene.clone()]));
+        let fx = r.home_take().await;
+        assert!(matches!(phase(&fx), DictationPhase::Answered { .. }), "{fx:?}");
+        assert_eq!(probe.calls(), 0, "the application in front is not asked");
+        assert_eq!(r.engine.status().context, None);
+        assert_eq!(r.transcriber.languages(), vec![Some("zh".to_owned())], "the settings' language, not the scene's");
+        // Without a probe the pinned scene applies to a dictation only.
+        let mut r = home_rig_with(&resolved(false, Some("zh")), FakeAudio::speech(), FakeTranscriber::ok(HEARD), &home);
+        r.engine.set_scenes(Arc::new(vec![scene.clone()]));
+        r.engine.set_pinned_scene(Some(scene.id));
+        r.home_take().await;
+        assert_eq!(r.transcriber.languages(), vec![Some("zh".to_owned())], "no pinned scene for a home take");
+        assert!(r.refiner.as_ref().unwrap().inputs().is_empty(), "the scene's clean-up does not apply either");
+    }
+
+    /// docs/dictation.md §36 (14a): the home terms go where the dictionary's go — in front of them
+    /// in the glossary a recogniser that takes one is sent (`glossary_sent`); an on-device model
+    /// takes none, and its command is corrected by the dictionary as before.
+    #[tokio::test(start_paused = true)]
+    async fn the_home_terms_lead_the_glossary_of_a_recogniser_that_takes_one() {
+        let (vocabulary, fix) = home_vocabulary();
+        for (transcriber, sent) in [(FakeTranscriber::ok(HEARD), true), (FakeTranscriber::ok(HEARD).ignoring_glossary(), false)] {
+            let home = Arc::new(crate::dictation::fakes::FakeHome::action_done("好"));
+            let mut r = home_rig(transcriber, &home);
+            r.engine.set_vocabulary(Arc::new(vocabulary.clone()));
+            r.engine.set_home_terms(Arc::new(vec!["猪灯".into(), "客厅".into()]));
+            r.start_home_open().await;
+            r.engine.stop().unwrap();
+            let answered = loop {
+                let ev = tokio::time::timeout(Duration::from_secs(30), r.rx.recv()).await.unwrap().unwrap();
+                if let Internal::HomeAnswered { result: Ok(outcome), .. } = &ev {
+                    break (outcome.glossary_sent, outcome.text.clone());
+                }
+                r.engine.on_internal(ev);
+            };
+            assert_eq!(answered, (sent, COMMAND.to_owned()), "sent: {sent}");
+            assert_eq!(r.transcriber.glossaries(), vec![vec!["猪灯".to_owned(), "客厅".to_owned()]], "the dictionary's 猪灯 once, in front");
+            assert_eq!(home.requests()[0].text, COMMAND);
+            assert_eq!(fix.term, "猪灯");
+        }
+        // Without names synced, the glossary is the dictionary's.
+        let home = Arc::new(crate::dictation::fakes::FakeHome::action_done("好"));
+        let mut r = home_rig(FakeTranscriber::ok(HEARD), &home);
+        r.engine.set_vocabulary(Arc::new(vocabulary));
+        r.home_take().await;
+        assert_eq!(r.transcriber.glossaries(), vec![vec!["猪灯".to_owned()]]);
+    }
+
+    /// A home take is a whole take whatever the output mode, with a voice edit's cap, and the live
+    /// preview still shows the spoken command while listening; nothing is typed.
+    #[tokio::test(start_paused = true)]
+    async fn home_takes_ignore_the_output_mode_and_preview_the_command() {
+        let audio = Arc::new(FakeAudio::speech());
+        let transcriber = Arc::new(FakeTranscriber::ok(HEARD));
+        let injector = Arc::new(FakeInjector::paste());
+        let (levels_tx, levels) = broadcast::channel(64);
+        let streaming = Arc::new(FakeStreaming::script());
+        let ports = DictationPorts { streaming: Some(streaming.clone()), ..ports_with(audio.clone(), transcriber.clone(), None, injector.clone()) };
+        let (engine, rx) = DictationEngine::new(ports, &resolved_mode(OutputMode::LiveInject, true, false), levels_tx);
+        let mut r = Rig { engine, rx, audio, transcriber, refiner: None, injector, levels };
+        let home = Arc::new(crate::dictation::fakes::FakeHome::query_answer("客厅 23 度"));
+        r.engine.set_home(Some(home_link(&home)));
+        assert_eq!(r.engine.effective_output_mode().0, OutputMode::LiveInject, "a dictation would type as it is spoken");
+        r.start_home_open().await;
+        assert_eq!(r.engine.current_mode(), OutputMode::WholeTake);
+        assert_eq!(r.audio.max_durations(), vec![MAX_RECORDING], "a voice edit's cap");
+        preview_sentence(&mut r).await;
+        r.engine.stop().unwrap();
+        let fx = r.run_to_terminal().await;
+        assert!(matches!(phase(&fx), DictationPhase::Answered { answer, .. } if answer.kind == crate::home::HomeAnswerKind::QueryAnswer), "{fx:?}");
+        assert!(r.injector.injected().is_empty(), "nothing typed");
+        assert_eq!(home.requests().len(), 1);
+    }
+
+    /// docs/dictation.md §36 (9): a cancel before the command goes out ends the take and sends
+    /// nothing; once it went out the cancel is too late — the device may have acted — and Home
+    /// Assistant's answer shows as usual.
+    #[tokio::test(start_paused = true)]
+    async fn a_cancel_before_the_command_goes_out_sends_nothing_and_one_after_it_shows_the_answer() {
+        let home = Arc::new(crate::dictation::fakes::FakeHome::action_done("已打开猪灯"));
+        let mut r = home_rig(FakeTranscriber::slow(HEARD, Duration::from_secs(5)), &home);
+        r.start_home_open().await;
+        r.engine.stop().unwrap();
+        assert!(r.next().await.is_empty(), "the recording is here and goes to the recogniser");
+        wait_until(|| r.transcriber.calls() == 1).await;
+        assert_eq!(phase(&r.engine.cancel().unwrap()), &DictationPhase::CANCELLED, "still recognising");
+        tokio::time::advance(Duration::from_secs(10)).await;
+        r.settle().await;
+        let mut after = Vec::new();
+        while let Ok(ev) = r.rx.try_recv() {
+            after.extend(r.engine.on_internal(ev));
+        }
+        assert_eq!(statuses(&after), [&DictationPhase::Idle], "only the cancel's dwell ends: no answer, no failure");
+        assert!(home.requests().is_empty(), "nothing went out");
+
+        let home = Arc::new(crate::dictation::fakes::FakeHome::action_done("已打开猪灯").slow(Duration::from_secs(5)));
+        let mut r = home_rig(FakeTranscriber::ok(HEARD), &home);
+        r.start_home_open().await;
+        r.engine.stop().unwrap();
+        r.phases_until(|p| matches!(p, DictationPhase::Processing { stage: ProcessingStage::Commanding, .. })).await;
+        wait_until(|| home.requests().len() == 1).await;
+        assert!(r.engine.cancel().unwrap().is_empty(), "too late: the command is with Home Assistant");
+        let fx = r.run_to_terminal().await;
+        assert!(matches!(phase(&fx), DictationPhase::Answered { text, .. } if text == HEARD), "the answer shows: {fx:?}");
+        assert_eq!(home.requests().len(), 1);
+    }
+
+    /// regression: a cancel while Home Assistant's client connected and signed in — the command not
+    /// yet sent — was too late. The take claimed its gate before `run_intent`, and the client opens
+    /// TCP, TLS and the WebSocket and signs in (up to 5 s + 5 s) before it sends
+    /// `assist_pipeline/run`: Esc in that window left 「正在交给 Home Assistant…」 on screen, then the
+    /// command went out and the device acted (code review of the home take, 2026-11-29). Until the
+    /// command is sent the cancel wins: `Cancelled`, nothing sent, no answer.
+    #[tokio::test(start_paused = true)]
+    async fn regression_a_cancel_while_home_assistant_is_being_connected_to_sends_nothing() {
+        let home = Arc::new(crate::dictation::fakes::FakeHome::action_done("已打开猪灯").slow_to_connect(Duration::from_secs(5)));
+        let mut r = home_rig(FakeTranscriber::ok(HEARD), &home);
+        r.start_home_open().await;
+        r.engine.stop().unwrap();
+        r.phases_until(|p| matches!(p, DictationPhase::Processing { stage: ProcessingStage::Commanding, .. })).await;
+        wait_until(|| home.connecting() == 1).await;
+        assert_eq!(home.connecting(), 1, "the client is connecting and signing in");
+        let fx = r.engine.cancel().unwrap();
+        assert_eq!(phase_opt(&fx), Some(&DictationPhase::CANCELLED), "nothing has gone out yet: the cancel wins, it is not too late");
+        r.settle().await;
+        assert_eq!(home.connecting(), 0, "the cancel ended the job at once: the connection went with it before it could finish");
+        assert_eq!(home.called_off(), 0, "the client was never asked: the job was gone before it signed in");
+        tokio::time::advance(Duration::from_secs(10)).await;
+        r.settle().await;
+        let mut after = Vec::new();
+        while let Ok(ev) = r.rx.try_recv() {
+            after.extend(r.engine.on_internal(ev));
+        }
+        assert_eq!(statuses(&after), [&DictationPhase::Idle], "only the cancel's dwell ends: no answer, no failure");
+        assert!(home.requests().is_empty(), "the command never went out");
+        assert_eq!(home.connecting(), 0, "the connection went with the take");
+    }
+
+    /// The gate closed by a cancel keeps the command in: the client, connected and signed in, asks
+    /// whether it may send it and is told no; the job sends nothing and reports nothing after the
+    /// stage (the engine has moved on).
+    #[tokio::test(start_paused = true)]
+    async fn a_command_whose_cancel_came_first_never_goes_out() {
+        let home = Arc::new(crate::dictation::fakes::FakeHome::action_done("好"));
+        let (tx, mut rx) = mpsc::channel(8);
+        let gate = InsertGate::new();
+        assert_eq!(gate.cancel(), GateCancel::Cancelled);
+        let job = HomeJob {
+            session: 3,
+            wav: crate::dictation::fakes::speech_recording(1500).wav,
+            language: None,
+            transcriber: Arc::new(FakeTranscriber::ok(HEARD)),
+            vocabulary: Arc::new(Vocabulary::empty()),
+            script: ChineseScript::default(),
+            origin: UsageOrigin::ThisDevice,
+            link: home_link(&home),
+            conversation_id: None,
+            gate,
+            tx,
+        };
+        run_home(job).await;
+        assert!(matches!(rx.recv().await, Some(Internal::Stage { session: 3, stage: ProcessingStage::Commanding })));
+        assert!(rx.recv().await.is_none(), "no answer follows");
+        assert!(home.requests().is_empty(), "nothing went out");
+        assert_eq!(home.called_off(), 1, "the client asked right before sending, and the gate said no");
+    }
+
+    /// A failed request is `home` by its kind, a failure before it ends as any take's does — the
+    /// recognition, no speech, a blank command — and none of them types, copies or records
+    /// anything; Home Assistant's own 「没听懂」 is an answer, not a failure.
+    #[tokio::test(start_paused = true)]
+    async fn home_failures_end_the_take_by_kind_and_type_nothing() {
+        use crate::dictation::fakes::FakeHome;
+        let failed = |error: HomeError| {
+            let message = DictationError::Home(error).to_string();
+            DictationPhase::Failed { code: FailureCode::Home, message, text: None }
+        };
+        let cases: Vec<(FakeAudio, FakeTranscriber, FakeHome, DictationPhase, usize)> = vec![
+            (
+                FakeAudio::speech(),
+                FakeTranscriber::ok(HEARD),
+                FakeHome::failing(HomeError::new(HomeFailure::Unreachable)),
+                DictationPhase::Failed { code: FailureCode::Home, message: "home: 连不上 Home Assistant".into(), text: None },
+                1,
+            ),
+            (
+                FakeAudio::speech(),
+                FakeTranscriber::ok(HEARD),
+                FakeHome::failing(HomeError::new(HomeFailure::Auth).with_detail("auth_invalid")),
+                DictationPhase::Failed { code: FailureCode::Home, message: "home: Home Assistant 拒绝了令牌：auth_invalid".into(), text: None },
+                1,
+            ),
+            (
+                FakeAudio::speech(),
+                FakeTranscriber::ok(HEARD),
+                FakeHome::failing(HomeError::new(HomeFailure::Timeout)),
+                failed(HomeError::new(HomeFailure::Timeout)),
+                1,
+            ),
+            (
+                FakeAudio::speech(),
+                FakeTranscriber::err("503 service unavailable"),
+                FakeHome::action_done("好"),
+                DictationPhase::Failed { code: FailureCode::Asr, message: "asr: 503 service unavailable".into(), text: None },
+                0,
+            ),
+            (
+                FakeAudio::silence(),
+                FakeTranscriber::ok(HEARD),
+                FakeHome::action_done("好"),
+                DictationPhase::Failed { code: FailureCode::NoSpeech, message: "没有听到声音".into(), text: None },
+                0,
+            ),
+            (
+                FakeAudio::speech(),
+                FakeTranscriber::ok("  \n"),
+                FakeHome::action_done("好"),
+                DictationPhase::Failed { code: FailureCode::NoSpeech, message: "没有听到声音".into(), text: None },
+                0,
+            ),
+        ];
+        for (audio, transcriber, home, expected, sent) in cases {
+            let home = Arc::new(home);
+            let mut r = home_rig_with(&resolved(true, None), audio, transcriber, &home);
+            let fx = r.home_take().await;
+            assert_eq!(phase(&fx), &expected);
+            assert_eq!(home.requests().len(), sent, "{expected:?}");
+            assert!(record(&fx).is_none(), "{expected:?}: nothing recorded");
+            assert!(r.injector.injected().is_empty() && r.injector.clipboard_copies().is_empty(), "{expected:?}");
+        }
+        let home = Arc::new(FakeHome::error_answer("no_intent_match", "抱歉，我不明白"));
+        let mut r = home_rig(FakeTranscriber::ok(HEARD), &home);
+        let fx = r.home_take().await;
+        match phase(&fx) {
+            DictationPhase::Answered { answer, .. } => {
+                assert_eq!(answer.kind, crate::home::HomeAnswerKind::Error { code: "no_intent_match".into() });
+                assert_eq!(answer.speech.as_deref(), Some("抱歉，我不明白"));
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// docs/dictation.md §36 (10b): whatever Home Assistant's client does, the engine gives up on the
+    /// command after [`HOME_DEADLINE`]: a timeout, the same failure as the client's own.
+    #[tokio::test(start_paused = true)]
+    async fn a_home_take_gives_up_on_home_assistant_after_its_deadline() {
+        let home = Arc::new(crate::dictation::fakes::FakeHome::never());
+        let mut r = home_rig(FakeTranscriber::ok(HEARD), &home);
+        r.start_home_open().await;
+        r.engine.stop().unwrap();
+        r.phases_until(|p| matches!(p, DictationPhase::Processing { stage: ProcessingStage::Commanding, .. })).await;
+        wait_until(|| home.requests().len() == 1).await;
+        tokio::time::advance(HOME_DEADLINE - Duration::from_millis(1)).await;
+        r.settle().await;
+        assert!(r.nothing_pending(), "not before the deadline");
+        tokio::time::advance(Duration::from_millis(1)).await;
+        let fx = r.next().await;
+        assert_eq!(phase(&fx), &DictationPhase::Failed { code: FailureCode::Home, message: "home: Home Assistant 没有及时回应".into(), text: None });
+    }
+
+    /// docs/dictation.md §36 (8): the conversation of Home Assistant's last answer goes with the
+    /// next home take for five minutes, and no longer; an answer without one ends it, and another
+    /// connection starts afresh — even when it changed while the command was out. The same
+    /// connection handed in again keeps it.
+    #[tokio::test(start_paused = true)]
+    async fn the_conversation_is_carried_on_for_five_minutes_and_starts_afresh_on_another_connection() {
+        use crate::dictation::fakes::{FAKE_CONVERSATION_ID, FakeHome};
+        let carried = |home: &FakeHome| home.requests().iter().map(|r| r.conversation_id.clone()).collect::<Vec<_>>();
+        let home = Arc::new(FakeHome::query_answer("要打开哪个灯？"));
+        let mut r = home_rig(FakeTranscriber::ok(HEARD), &home);
+        let ongoing = Some(FAKE_CONVERSATION_ID.to_owned());
+        r.home_take().await;
+        tokio::time::advance(HOME_CONVERSATION_KEEP - Duration::from_secs(10)).await;
+        r.home_take().await;
+        assert_eq!(carried(&home), [None, ongoing.clone()], "within five minutes");
+        tokio::time::advance(HOME_CONVERSATION_KEEP + Duration::from_secs(1)).await;
+        r.home_take().await;
+        assert_eq!(carried(&home)[2], None, "five minutes after the last answer");
+        r.engine.set_home(Some(home_link(&home)));
+        r.home_take().await;
+        assert_eq!(carried(&home)[3], ongoing, "the same connection keeps the conversation");
+        let other = crate::home::HomeConnection { token: "eyJ.another-token".into(), ..home_connection() };
+        r.engine.set_home(Some(HomeLink { port: home.clone(), connection: other.clone() }));
+        r.home_take().await;
+        assert_eq!(carried(&home)[4], None, "another token, another conversation");
+        assert_eq!(home.connections()[4], other);
+
+        // An answer that belongs to no conversation ends it.
+        let quiet = Arc::new(FakeHome::action_done("好").with_conversation(None));
+        let mut r = home_rig(FakeTranscriber::ok(HEARD), &quiet);
+        r.engine.home_conversation = Some(("01j0".into(), tokio::time::Instant::now()));
+        r.home_take().await;
+        r.home_take().await;
+        assert_eq!(carried(&quiet), [Some("01j0".to_owned()), None]);
+
+        // The connection changed while the command was out: its answer starts nothing on the new one.
+        let slow = Arc::new(FakeHome::query_answer("要打开哪个灯？").slow(Duration::from_secs(2)));
+        let mut r = home_rig(FakeTranscriber::ok(HEARD), &slow);
+        r.start_home_open().await;
+        r.engine.stop().unwrap();
+        r.phases_until(|p| matches!(p, DictationPhase::Processing { stage: ProcessingStage::Commanding, .. })).await;
+        r.engine.set_home(Some(HomeLink { port: slow.clone(), connection: other.clone() }));
+        assert!(matches!(phase(&r.run_to_terminal().await), DictationPhase::Answered { .. }));
+        r.home_take().await;
+        assert_eq!(carried(&slow), [None, None]);
+        assert_eq!(slow.connections(), [home_connection(), other], "a take keeps the link it started with");
     }
 
     // ---------------- scenes and context (docs/dictation.md §18) ----------------
@@ -8366,10 +9829,14 @@ mod tests {
         r.engine.stop().unwrap();
         let fx = r.run_to_terminal().await;
         assert!(
-            matches!(phase(&fx), DictationPhase::Done { mode: OutputMode::WholeTake, live_error: Some(e), text, .. } if e == SCENE_MODE_NOT_READY && text == FAKE_TRANSCRIPT),
+            matches!(phase(&fx), DictationPhase::Done { mode: OutputMode::WholeTake, live_error: Some(e), text, .. } if e == &scene_mode_fallback(OutputMode::LiveInject, SceneFallback::NotReady) && text == FAKE_TRANSCRIPT),
             "{fx:?}"
         );
-        assert_eq!(record(&fx).unwrap().live_error.as_deref(), Some(SCENE_MODE_NOT_READY));
+        assert_eq!(
+            record(&fx).unwrap().live_error,
+            Some(scene_mode_fallback(OutputMode::LiveInject, SceneFallback::NotReady)),
+            "the history names the mode the scene asks for"
+        );
         assert_eq!(streaming.opens(), 0);
         assert_eq!(r.transcriber.calls(), 1);
         // Ready by configuration but no streaming port: the other reason.
@@ -8384,7 +9851,42 @@ mod tests {
         r.start_probed().await;
         r.engine.stop().unwrap();
         let fx = r.run_to_terminal().await;
-        assert!(matches!(phase(&fx), DictationPhase::Done { live_error: Some(e), .. } if e == SCENE_MODE_NO_STREAMING), "{fx:?}");
+        assert!(
+            matches!(phase(&fx), DictationPhase::Done { live_error: Some(e), .. } if e == &scene_mode_fallback(OutputMode::StreamingFinal, SceneFallback::NoStreaming)),
+            "{fx:?}"
+        );
+    }
+
+    /// Regression (the branch review of 2026-11-30): on MedASR, which takes whole recordings only
+    /// (§10.10), a scene asking for 边说边输入 ran as a whole take, as it must, but the history said
+    /// 「此设备不支持实时识别」: the live preview model was ready, so the reason fell through to
+    /// the shell's. It now names the model.
+    #[tokio::test(start_paused = true)]
+    async fn regression_a_streaming_scene_on_a_whole_take_only_model_says_the_model_is_why() {
+        let library = FakeModels::new(1).with_installed(FAKE_STREAMING_MODEL_ID).with_medasr().with_installed(FAKE_MEDICAL_MODEL_ID).scan();
+        let settings = EngineSettings {
+            asr_provider: ProviderId::Local,
+            local_model: Some(FAKE_MEDICAL_MODEL_ID.into()),
+            local_preview: true,
+            refine_enabled: false,
+            ..EngineSettings::default()
+        };
+        let engines = ResolvedEngines::resolve_with_models(&settings, &UserSecrets::default(), &TEST_BUILT_IN, &library);
+        let probe = Arc::new(FakeProbe::app("slack", "Slack", None));
+        let mut r = rig_probed(probe, FakeTranscriber::ok(FAKE_TRANSCRIPT), None, Some(Arc::new(FakeStreaming::script())), &engines);
+        r.engine.set_scenes(Arc::new(vec![scene_with(
+            "实时",
+            &["slack"],
+            &[],
+            crate::scenes::SceneOverrides { output_mode: Some(OutputMode::LiveInject), ..Default::default() },
+        )]));
+        r.start_probed().await;
+        assert_eq!(r.engine.current_mode(), OutputMode::WholeTake);
+        r.engine.stop().unwrap();
+        let fx = r.run_to_terminal().await;
+        let note = "场景要求「边说边输入」，但当前的本地模型只能整段识别，本次按整段输出处理";
+        assert!(matches!(phase(&fx), DictationPhase::Done { mode: OutputMode::WholeTake, live_error: Some(e), .. } if e == note), "{fx:?}");
+        assert_eq!(record(&fx).unwrap().live_error.as_deref(), Some(note));
     }
 
     /// §18.5: the switches decide what of the context reaches the refiner (the title only when
@@ -8690,6 +10192,65 @@ mod tests {
         assert_eq!(r.injector.injected(), vec![REWRITE.to_owned()]);
     }
 
+    /// 边说边输入 on a realtime model whose day is used up, the local streaming model installed and
+    /// shown: once a model taking whole recordings stands in, the take runs whole through the chain
+    /// and the stand-in writes its text; the local model only shows its words. Regression,
+    /// 2026-11-23 (the user's decision after the review of 边说边输入 on realtime models): the local
+    /// model's sentences were the take's text then, and were typed sentence by sentence.
+    #[tokio::test(start_paused = true)]
+    async fn regression_a_whole_take_stand_in_runs_a_streaming_take_whole_not_on_the_local_model() {
+        use crate::engines::{FallbackModel, FallbackSettings};
+        let mut secrets = UserSecrets::default();
+        secrets.set(ProviderId::Aliyun, ServiceKind::Asr, Some("sk-test".into()));
+        let settings = EngineSettings {
+            asr_provider: ProviderId::Aliyun,
+            providers: [(ProviderId::Aliyun, ProviderSettings { asr_model: Some("qwen-audio-3.1-asr-flash-streaming".into()), ..Default::default() })].into(),
+            refine_enabled: false,
+            output_mode: OutputMode::LiveInject,
+            asr_fallback: FallbackSettings {
+                enabled: true,
+                on_outage: false,
+                models: vec![FallbackModel { provider: ProviderId::Aliyun, model: "qwen-audio-3.1-asr-flash".into() }],
+            },
+            ..EngineSettings::default()
+        };
+        let library = FakeModels::new(1).with_installed(FAKE_STREAMING_MODEL_ID).scan();
+        let engines = ResolvedEngines::resolve_with_models(&settings, &secrets, &TEST_BUILT_IN, &library);
+        let refused_stream = Arc::new(FakeStreaming::failing_open("task-failed: AllocationQuota.FreeTierOnly"));
+        let realtime = Arc::new(FakeTranscriber::quota().with_stream(refused_stream.clone()));
+        let whole = Arc::new(FakeTranscriber::ok("整段识别的文字"));
+        let local = local_words();
+        let (audio, injector) = (Arc::new(FakeAudio::speech()), Arc::new(FakeInjector::paste()));
+        let (levels_tx, levels) = broadcast::channel(64);
+        let unused = Arc::new(FakeTranscriber::ok("unused"));
+        let factory = crate::dictation::fakes::factory_by_model(
+            &[("qwen-audio-3.1-asr-flash-streaming", realtime.clone()), ("qwen-audio-3.1-asr-flash", whole.clone())],
+            &[],
+        );
+        let ports = DictationPorts { factory, streaming: Some(local.clone()), ..ports_with(audio.clone(), unused.clone(), None, injector.clone()) };
+        let (engine, rx) = DictationEngine::new(ports, &engines, levels_tx);
+        let mut r = Rig { engine, rx, audio, transcriber: unused, refiner: None, injector, levels };
+        assert_eq!(r.engine.effective_output_mode(), (OutputMode::LiveInject, None), "the realtime model streams");
+        // The first take finds the realtime model out of quota: recognised whole by the next model.
+        r.start_open().await;
+        r.engine.stop().unwrap();
+        r.run_to_terminal().await;
+        tokio::time::advance(DWELL).await;
+        assert_eq!(phase(&r.next().await), &DictationPhase::Idle);
+        // From now on the model taking whole recordings stands in: the streaming mode runs whole.
+        assert!(!r.engine.live_enabled(), "no source writes a streaming take now");
+        assert_eq!(r.engine.effective_output_mode(), (OutputMode::WholeTake, Some("the fallback model standing in takes whole recordings only")));
+        let pasted_before = r.injector.injected().len();
+        r.start_open().await;
+        let phases = r.phases_until(|p| matches!(p, DictationPhase::Listening { live: Some(l), .. } if !l.committed.is_empty())).await;
+        assert!(captions(&phases).iter().all(|l| l.source == Some(LiveSource::Local)), "the local model still shows its words: {phases:?}");
+        r.engine.stop().unwrap();
+        let fx = r.run_to_terminal().await;
+        assert!(matches!(phase(&fx), DictationPhase::Done { text, mode: OutputMode::WholeTake, .. } if text == "整段识别的文字"), "{fx:?}");
+        assert_eq!(r.injector.injected()[pasted_before..].to_vec(), vec!["整段识别的文字".to_owned()], "typed once, the stand-in's text");
+        assert_eq!(record(&fx).unwrap().asr_model, "qwen-audio-3.1-asr-flash");
+    }
+
     /// A realtime selected model that ran out: its stream fails, the take is recognised whole by the
     /// next model (one more refusal, which marks it), and the next take does not stream at all —
     /// the next model takes whole recordings. With quota, the stream's model is the receipt.
@@ -8852,6 +10413,111 @@ mod tests {
         );
     }
 
+    /// The built-in service's day used up and a fallback model standing in for it: 边说边输入 and
+    /// 边说边识别 run as a whole take through the chain — one request for the take, not one a
+    /// sentence. Regression, 2026-11-24 (the user's decision 「候补模型顶替时可以修改为整段识别」): the
+    /// built-in service's sentence-by-sentence recognition went on through the chain, each sentence
+    /// a request to the user's own fallback service.
+    #[tokio::test(start_paused = true)]
+    async fn regression_a_fallback_standing_in_for_the_built_in_service_runs_a_streaming_take_whole() {
+        const PREVIEWING: BuiltIn = BuiltIn { asr_live_preview: true, ..TEST_BUILT_IN };
+        let engines = resolved_fallback_with(&PREVIEWING, ProviderId::Builtin, &["qwen-audio-3.1-asr-flash"], &[], true, OutputMode::LiveInject);
+        let builtin = Arc::new(FakeTranscriber::quota());
+        let fallback = Arc::new(FakeTranscriber::ok("候补模型识别的整段。"));
+        let mut r = rig_fallback(
+            &engines,
+            &[(crate::engines::DEFAULT_ASR_MODEL, builtin.clone()), ("qwen-audio-3.1-asr-flash", fallback.clone())],
+            &[],
+            FakeInjector::paste(),
+        );
+        assert_eq!(r.engine.effective_output_mode(), (OutputMode::LiveInject, None), "the built-in service has its day");
+        // The first take finds the built-in service's day used up: the fallback model answers.
+        r.start_open().await;
+        r.engine.stop().unwrap();
+        r.run_to_terminal().await;
+        tokio::time::advance(DWELL).await;
+        assert_eq!(phase(&r.next().await), &DictationPhase::Idle);
+        // From now on the fallback model stands in: the streaming mode runs whole.
+        assert!(!r.engine.live_enabled(), "no source writes a streaming take now");
+        assert_eq!(r.engine.effective_output_mode(), (OutputMode::WholeTake, Some("the fallback model standing in takes whole recordings only")));
+        let (asked_before, pasted_before) = (fallback.calls(), r.injector.injected().len());
+        r.start_open().await;
+        r.engine.stop().unwrap();
+        let fx = r.run_to_terminal().await;
+        assert!(matches!(phase(&fx), DictationPhase::Done { text, mode: OutputMode::WholeTake, .. } if text == "候补模型识别的整段。"), "{fx:?}");
+        assert_eq!(fallback.calls() - asked_before, 1, "one request for the take");
+        assert_eq!(r.injector.injected()[pasted_before..].to_vec(), vec!["候补模型识别的整段。".to_owned()]);
+    }
+
+    /// docs/dictation.md §3.5, §18.4: a scene asking for 边说边输入 while a fallback model stands in
+    /// for the built-in service runs whole, and its note says that a fallback model stands in for
+    /// the built-in service. Regression, the review of 2026-11-24: the note said
+    /// 「当前使用的候补模型只能整段识别」, untrue when the fallback model is a realtime one.
+    #[tokio::test(start_paused = true)]
+    async fn regression_a_streaming_scene_while_a_fallback_stands_in_for_the_built_in_service_says_so() {
+        const PREVIEWING: BuiltIn = BuiltIn { asr_live_preview: true, ..TEST_BUILT_IN };
+        let engines = resolved_fallback_with(&PREVIEWING, ProviderId::Builtin, &["qwen-audio-3.1-asr-flash"], &[], true, OutputMode::WholeTake);
+        let builtin = Arc::new(FakeTranscriber::ok(FAKE_TRANSCRIPT));
+        let fallback = Arc::new(FakeTranscriber::ok("候补模型识别的整段。"));
+        let (audio, injector, unused) = (Arc::new(FakeAudio::speech()), Arc::new(FakeInjector::paste()), Arc::new(FakeTranscriber::ok("unused")));
+        let (levels_tx, levels) = broadcast::channel(64);
+        let factory = crate::dictation::fakes::factory_by_model(
+            &[(crate::engines::DEFAULT_ASR_MODEL, builtin.clone()), ("qwen-audio-3.1-asr-flash", fallback.clone())],
+            &[],
+        );
+        let probe = Arc::new(FakeProbe::app("slack", "Slack", None));
+        let ports = DictationPorts { factory, probe: Some(probe), ..ports_with(audio.clone(), unused.clone(), None, injector.clone()) };
+        let (engine, rx) = DictationEngine::new(ports, &engines, levels_tx);
+        let mut r = Rig { engine, rx, audio, transcriber: unused, refiner: None, injector, levels };
+        r.engine.set_scenes(Arc::new(vec![scene_with(
+            "实时",
+            &["slack"],
+            &[],
+            crate::scenes::SceneOverrides { output_mode: Some(OutputMode::LiveInject), ..Default::default() },
+        )]));
+        r.engine.quota().mark(&asr_key(&engines, crate::engines::DEFAULT_ASR_MODEL), SwitchReason::Quota);
+        r.start_probed().await;
+        r.engine.stop().unwrap();
+        let fx = r.run_to_terminal().await;
+        let note = "场景要求「边说边输入」，但当前由候补模型代替内置服务，本次按整段输出处理";
+        assert!(
+            matches!(phase(&fx), DictationPhase::Done { mode: OutputMode::WholeTake, live_error: Some(e), text, .. } if e == note && text == "候补模型识别的整段。"),
+            "{fx:?}"
+        );
+        assert_eq!((builtin.calls(), fallback.calls()), (0, 1));
+    }
+
+    /// docs/dictation.md §3.5, §12: whether a fallback model stands in is read when the take starts
+    /// (its output mode) and again when the device opens (its live plan). Regression, the review of
+    /// 2026-11-24: when the built-in service ran out in between (another request on the same chain,
+    /// such as 试识别 or the hosted speech service), a 边说边识别 take kept its streaming mode with
+    /// nothing recognising it: no worker, nothing flushed, and after the release it waited in
+    /// Processing until cancelled. Now it runs as a whole take through the chain.
+    #[tokio::test(start_paused = true)]
+    async fn regression_a_stand_in_that_begins_while_the_device_opens_runs_the_streaming_take_whole() {
+        const PREVIEWING: BuiltIn = BuiltIn { asr_live_preview: true, ..TEST_BUILT_IN };
+        let engines = resolved_fallback_with(&PREVIEWING, ProviderId::Builtin, &["qwen-audio-3.1-asr-flash"], &[], true, OutputMode::StreamingFinal);
+        let builtin = Arc::new(FakeTranscriber::ok(FAKE_TRANSCRIPT));
+        let fallback = Arc::new(FakeTranscriber::ok("候补模型识别的整段。"));
+        let mut r = rig_fallback(
+            &engines,
+            &[(crate::engines::DEFAULT_ASR_MODEL, builtin.clone()), ("qwen-audio-3.1-asr-flash", fallback.clone())],
+            &[],
+            FakeInjector::paste(),
+        );
+        let fx = r.engine.start().unwrap();
+        assert!(matches!(phase(&fx), DictationPhase::Listening { ready: false, .. }), "{fx:?}");
+        assert_eq!(r.engine.take.mode, OutputMode::StreamingFinal, "the built-in service had its day when the key went down");
+        // The built-in service runs out before the device has opened.
+        r.engine.quota().mark(&asr_key(&engines, crate::engines::DEFAULT_ASR_MODEL), SwitchReason::Quota);
+        r.next().await;
+        r.next().await;
+        r.engine.stop().unwrap();
+        let fx = r.run_to_terminal().await;
+        assert!(matches!(phase(&fx), DictationPhase::Done { text, mode: OutputMode::WholeTake, .. } if text == "候补模型识别的整段。"), "{fx:?}");
+        assert_eq!((builtin.calls(), fallback.calls()), (0, 1), "one whole-take request, to the fallback model");
+    }
+
     /// The built-in preview decodes the sentence again through the take's chain (docs/dictation.md
     /// §11.8): when the built-in service runs out mid-take, the fallback model answers the flush's
     /// last request, and the history names it.
@@ -8983,6 +10649,51 @@ mod tests {
         plain.transcribe(&wav, None, &[]).await.unwrap();
         assert!(seen.lock().iter().all(|(_, metered)| !*metered));
         assert_eq!(used(&notes).len(), 2, "nothing more recorded");
+    }
+
+    /// docs/dictation.md §10.10: a model under terms gets no client in a fallback chain, so a request
+    /// whose service ran out of quota is never answered by it, in the app as in the speech service
+    /// (both build their clients here); the next model of this device answers instead.
+    #[tokio::test]
+    async fn a_chain_builds_no_client_for_a_model_under_terms() {
+        let mut library = FakeModels::new(1).with_installed(crate::models::DEFAULT_LOCAL_MODEL_ID).with_medasr().with_installed(FAKE_MEDICAL_MODEL_ID).scan();
+        for m in &mut library {
+            if let Some(terms) = &mut m.terms {
+                terms.accepted = true;
+            }
+        }
+        let mut secrets = UserSecrets::default();
+        secrets.set(ProviderId::Aliyun, ServiceKind::Asr, Some("sk-test".into()));
+        let settings = EngineSettings {
+            asr_provider: ProviderId::Aliyun,
+            providers: [(ProviderId::Aliyun, ProviderSettings { asr_model: Some("qwen-audio-3.1-asr-flash".into()), ..Default::default() })].into(),
+            asr_fallback: crate::engines::FallbackSettings {
+                enabled: true,
+                on_outage: false,
+                models: vec![
+                    crate::engines::FallbackModel { provider: ProviderId::Local, model: FAKE_MEDICAL_MODEL_ID.into() },
+                    crate::engines::FallbackModel { provider: ProviderId::Local, model: crate::models::DEFAULT_LOCAL_MODEL_ID.into() },
+                ],
+            },
+            refine_enabled: false,
+            ..EngineSettings::default()
+        };
+        let engines = ResolvedEngines::resolve_with_models(&settings, &secrets, &TEST_BUILT_IN, &library);
+        let (remote, local) = (Arc::new(FakeTranscriber::quota()), Arc::new(FakeTranscriber::ok("本机模型识别的句子。")));
+        let built = Arc::new(Mutex::new(Vec::new()));
+        let factory: EngineFactory = {
+            let (built, remote, local) = (built.clone(), remote.clone(), local.clone());
+            Arc::new(move |e: &ResolvedEngines| {
+                built.lock().push(e.local_model.as_ref().map_or_else(|| format!("{:?}", e.asr_provider), |m| m.id.clone()));
+                let t: Arc<dyn Transcriber> = if e.is_local() { local.clone() } else { remote.clone() };
+                (t, None)
+            })
+        };
+        let (t, _) = engine_clients(&factory, &engines, &QuotaLedger::default(), None);
+        let out = t.transcribe(&wav::encode_pcm16(&[100; 1600], 16_000), None, &[]).await.unwrap();
+        assert_eq!(out.text, "本机模型识别的句子。");
+        assert_eq!((remote.calls(), local.calls()), (1, 1));
+        assert_eq!(*built.lock(), ["Aliyun".to_owned(), crate::models::DEFAULT_LOCAL_MODEL_ID.to_owned()], "no client for MedASR");
     }
 
     /// The engine meters its clients from the start, after a configuration change, and those of a
@@ -9513,6 +11224,43 @@ mod tests {
         }
     }
 
+    /// 边说边输入 on X11 (`SelectionTiming::AfterKeyUp`): while the hotkey is held its grab takes
+    /// every key event, the paste's Ctrl+V included, so the sentences wait and go out in order once
+    /// the key is up. Regression, 2026-11-23: they were pasted while the key was held and never
+    /// reached the field, though the take said 已输入 (voltip-inject's real_display
+    /// regression_x11_hotkey_grab_swallows_a_paste_until_the_key_is_up shows the server side).
+    #[tokio::test(start_paused = true)]
+    async fn regression_on_x11_live_inject_waits_for_the_hotkey_to_be_up_before_pasting() {
+        let mut r = rig_mode(
+            FakeAudio::speech(),
+            FakeTranscriber::ok("never"),
+            None,
+            FakeInjector::paste().with_selection("").after_key_up(),
+            english_script(),
+            OutputMode::LiveInject,
+        );
+        assert_eq!(r.engine.selection_timing(), SelectionTiming::AfterKeyUp);
+        r.start_open().await;
+        r.engine.set_key_held(true);
+        r.phases_until(|p| matches!(p, DictationPhase::Listening { live: Some(l), .. } if l.committed.len() == 2)).await;
+        r.drain().await;
+        assert!(r.injector.injected().is_empty(), "nothing goes out while the key is held: {:?}", r.injector.injected());
+        // The key comes up: the waiting sentences go out, in order.
+        r.engine.set_key_held(false);
+        r.phases_until(|p| matches!(p, DictationPhase::Listening { live: Some(l), .. } if l.injected == 2)).await;
+        assert_eq!(r.injector.injected(), ["Hello world.", " How are you."].map(String::from));
+        r.engine.stop().unwrap();
+        let fx = r.run_to_terminal().await;
+        assert!(matches!(phase(&fx), DictationPhase::Done { text, via: Via::Paste, .. } if text == "Hello world. How are you. Fine"), "{fx:?}");
+        assert_eq!(r.injector.injected(), ["Hello world.", " How are you.", " Fine"].map(String::from));
+        // Where the hotkey grabs nothing (Windows, macOS) the key does not hold the sentences back.
+        let mut r = rig_mode(FakeAudio::speech(), FakeTranscriber::ok("never"), None, FakeInjector::paste(), english_script(), OutputMode::LiveInject);
+        r.start_open().await;
+        r.engine.set_key_held(true);
+        r.phases_until(|p| matches!(p, DictationPhase::Listening { live: Some(l), .. } if l.injected == 1)).await;
+        assert_eq!(r.injector.injected(), ["Hello world."].map(String::from));
+    }
+
     /// Regression (R02, §12): `live_inject` went on pasting sentence after sentence into whatever
     /// window was in front. At the first sentence whose window changed it stops pasting; that
     /// sentence, the rest and the tail are copied in one go at the end.
@@ -9533,24 +11281,34 @@ mod tests {
         r.injector.release(1);
         r.phases_until(|p| matches!(p, DictationPhase::Listening { live: Some(l), .. } if l.injected == 1)).await;
         probe.set_window(Some(8));
-        // The second sentence, then the final copy.
-        r.injector.release(2);
+        // The second sentence finds another window in front: the pill says so while the take goes on
+        // (regression, 2026-11-23, the review of 边说边输入: it said nothing, and the text stopped
+        // arriving without a word).
+        r.injector.release(1);
+        let phases = r.phases_until(|p| matches!(p, DictationPhase::Listening { live: Some(l), .. } if l.switched)).await;
+        assert!(matches!(phases.last(), Some(DictationPhase::Listening { live: Some(l), .. }) if l.switched && l.streaming && l.injected == 1), "{phases:?}");
+        // The final copy.
+        r.injector.release(1);
         r.engine.stop().unwrap();
         let fx = r.run_to_terminal().await;
         match phase(&fx) {
-            DictationPhase::Done { text, via, clipboard_code, mode, .. } => {
+            DictationPhase::Done { text, via, clipboard_code, mode, rest, .. } => {
                 assert_eq!(text, "Hello world. How are you. Fine");
                 assert_eq!((*via, *clipboard_code, *mode), (Via::Clipboard, Some(ClipboardCode::TargetChanged), OutputMode::LiveInject));
+                // Regression, 2026-11-23 (the review of 边说边输入): the result card pasted and
+                // copied `text`, typing the sentence before the switch a second time. It offers
+                // what went to the clipboard.
+                assert_eq!(rest.as_deref(), Some("How are you. Fine"), "the card offers the copied rest");
             }
             other => panic!("{other:?}"),
         }
-        assert_eq!(r.injector.injected(), vec!["Hello world. ".to_owned()], "only the sentence before the switch was pasted");
-        assert_eq!(r.injector.clipboard_copies(), vec!["How are you. Fine ".to_owned()]);
+        assert_eq!(r.injector.injected(), vec!["Hello world.".to_owned()], "only the sentence before the switch was pasted");
+        assert_eq!(r.injector.clipboard_copies(), vec!["How are you. Fine".to_owned()], "without the separator in front, nor a space after");
         // The session ends on a blocking thread of its own once the take is over.
         wait_until(|| r.injector.events().contains(&InsertEvent::Finish)).await;
         assert_eq!(
             r.injector.events(),
-            [InsertEvent::Begin, InsertEvent::Piece("Hello world. ".into()), InsertEvent::CalledOff("How are you. ".into()), InsertEvent::Finish]
+            [InsertEvent::Begin, InsertEvent::Piece("Hello world.".into()), InsertEvent::CalledOff(" How are you.".into()), InsertEvent::Finish]
         );
         assert!(matches!(&record(&fx).unwrap().outcome, Outcome::Clipboard { code: Some(ClipboardCode::TargetChanged), .. }));
     }
@@ -9569,7 +11327,7 @@ mod tests {
         assert_eq!(phase(&fx), &DictationPhase::Cancelled { injected_chars: "Hello world.".chars().count() }, "the sentence being pasted counts");
         r.injector.release_deliveries(1);
         wait_until(|| r.injector.events().contains(&InsertEvent::Abort)).await;
-        assert_eq!(r.injector.events(), [InsertEvent::Begin, InsertEvent::Piece("Hello world. ".into()), InsertEvent::Abort]);
+        assert_eq!(r.injector.events(), [InsertEvent::Begin, InsertEvent::Piece("Hello world.".into()), InsertEvent::Abort]);
         r.wait_stops(1).await;
     }
 
@@ -9643,7 +11401,15 @@ mod tests {
         let fx = r.take().await;
         assert_eq!(done_check(&fx), Some(InsertCheck::NotWritten), "{fx:?}");
         assert_eq!(record(&fx).unwrap().outcome, Outcome::Inserted { via: Via::Paste, check: Some(InsertCheck::NotWritten) });
-        assert_eq!(reader.calls(), FocusCalls { watched: vec![("notepad".to_owned(), FAKE_TRANSCRIPT.to_owned())], settled: vec![CONFIRM_WITHIN] });
+        assert_eq!(
+            reader.calls(),
+            FocusCalls {
+                watched: vec![("notepad".to_owned(), FAKE_TRANSCRIPT.to_owned())],
+                settled: vec![CONFIRM_WITHIN],
+                order: vec!["watch"],
+                ..FocusCalls::default()
+            }
+        );
         assert_eq!(r.injector.injected(), [FAKE_TRANSCRIPT.to_owned()], "no second paste");
         assert_eq!(r.injector.events(), [InsertEvent::Begin, InsertEvent::Piece(FAKE_TRANSCRIPT.into()), InsertEvent::Finish]);
     }
@@ -9763,6 +11529,66 @@ mod tests {
         assert_eq!(reader.calls().watched, [("windowsterminal".to_owned(), FAKE_TRANSCRIPT.to_owned())]);
     }
 
+    /// docs/dictation.md §35.10: with 自动跟踪输入框里的修改 on, a written paste's control is kept for
+    /// the runtime of that take; off, the paste is settled as before and nothing is kept.
+    #[tokio::test(start_paused = true)]
+    async fn a_written_paste_keeps_its_control_only_while_edits_are_followed() {
+        let (reader, _feed) = FakeFocusReader::following("前文", &format!("前文{FAKE_TRANSCRIPT}"));
+        let reader = Arc::new(reader);
+        let on = engines_with(|s| s.follow_edits = true);
+        let mut r = rig_with(&on, FakeTranscriber::ok(FAKE_TRANSCRIPT), FakeInjector::paste().with_focus_reader(reader.clone()));
+        let fx = r.take().await;
+        assert_eq!(done_check(&fx), Some(InsertCheck::Written), "{fx:?}");
+        assert_eq!(reader.calls().kept, 1);
+        let session = r.engine.status().session;
+        assert!(r.engine.take_follow(session).is_some(), "the runtime takes it");
+        assert!(r.engine.take_follow(session).is_none(), "once");
+        r.engine.configure(&engines_with(|_| {}));
+        let fx = r.take().await;
+        assert_eq!(done_check(&fx), Some(InsertCheck::Written));
+        assert_eq!(reader.calls().kept, 1, "off: nothing kept");
+        assert!(r.engine.take_follow(r.engine.status().session).is_none());
+    }
+
+    /// A kept control nobody took is released: by a new configuration (the switch turned off while
+    /// the take was processed), by a take of another session, by `drop_follow`.
+    #[tokio::test(start_paused = true)]
+    async fn a_kept_control_that_does_not_qualify_is_released() {
+        let (reader, _feed) = FakeFocusReader::following("前文", &format!("前文{FAKE_TRANSCRIPT}"));
+        let reader = Arc::new(reader);
+        let on = engines_with(|s| s.follow_edits = true);
+        let mut r = rig_with(&on, FakeTranscriber::ok(FAKE_TRANSCRIPT), FakeInjector::paste().with_focus_reader(reader.clone()));
+        r.take().await;
+        r.engine.configure(&on);
+        assert!(r.engine.take_follow(r.engine.status().session).is_none(), "configured since");
+        assert_eq!(reader.calls().released, 1);
+        r.take().await;
+        assert!(r.engine.take_follow(r.engine.status().session + 1).is_none(), "another session's");
+        assert_eq!(reader.calls().released, 2);
+        r.take().await;
+        r.engine.drop_follow();
+        assert!(r.engine.take_follow(r.engine.status().session).is_none());
+        assert_eq!((reader.calls().kept, reader.calls().released), (3, 3));
+    }
+
+    /// docs/dictation.md §35.10: only a dictation's field is followed. A voice edit's written paste
+    /// keeps no control, whatever the switch says.
+    #[tokio::test(start_paused = true)]
+    async fn a_voice_edits_paste_keeps_no_control() {
+        let (reader, _feed) = FakeFocusReader::following("", REWRITE);
+        let reader = Arc::new(reader);
+        let on = engines_with(|s| s.follow_edits = true);
+        let injector = FakeInjector::paste().with_selection(SELECTION).with_focus_reader(reader.clone());
+        let mut r = rig_probed_with(notepad(), FakeTranscriber::ok(INSTRUCTION), Some(FakeRefiner::ok(REWRITE)), None, &on, injector);
+        r.start_edit_open(vec![Modifier::Ctrl, Modifier::Alt]).await;
+        r.engine.stop().unwrap();
+        let fx = r.run_to_terminal().await;
+        assert_eq!(done_check(&fx), Some(InsertCheck::Written), "{fx:?}");
+        assert_eq!(r.engine.status().kind, TakeKind::Edit);
+        assert_eq!(reader.calls().kept, 0);
+        assert!(r.engine.take_follow(r.engine.status().session).is_none());
+    }
+
     /// 检查文字是否写入 off (`insert_check`, from the start and after a change): the reader is never
     /// asked and nothing is recorded; switched on again, the next take is checked.
     #[tokio::test(start_paused = true)]
@@ -9792,6 +11618,7 @@ mod tests {
             target: Target::none(),
             check: Some(reader.clone() as Arc<dyn crate::dictation::FocusReader>),
             probe: Some(notepad() as Arc<dyn ForegroundProbe>),
+            follow: None,
         };
         assert!(matches!(delivery().copy("文字", None), Insertion::Done { injection: Ok(Injection { via: Via::Clipboard, .. }), check: None }));
         assert_eq!(reader.calls(), FocusCalls::default());
@@ -9887,10 +11714,23 @@ mod tests {
         FailedWithText,
         /// A failure without text whose recording is kept.
         FailedKept,
+        /// A home take's answer that Home Assistant did not carry out (docs/dictation.md §36).
+        HomeRefused,
+        /// A home take whose request to Home Assistant failed (§36).
+        HomeFailed,
     }
 
     impl Card {
-        const ALL: [Self; 6] = [Self::NotWritten, Self::WindowChanged, Self::RemoteDenied, Self::RemoteUnavailable, Self::FailedWithText, Self::FailedKept];
+        const ALL: [Self; 8] = [
+            Self::NotWritten,
+            Self::WindowChanged,
+            Self::RemoteDenied,
+            Self::RemoteUnavailable,
+            Self::FailedWithText,
+            Self::FailedKept,
+            Self::HomeRefused,
+            Self::HomeFailed,
+        ];
 
         /// How long the card stays when it does not stay: its dwell from before §28.
         fn dwell(self) -> Duration {
@@ -9906,6 +11746,8 @@ mod tests {
                 (Self::RemoteUnavailable, DictationPhase::Done { via: Via::Clipboard, clipboard_code: Some(ClipboardCode::RemoteUnavailable), .. }) => true,
                 (Self::FailedWithText, DictationPhase::Failed { text: Some(_), .. }) => true,
                 (Self::FailedKept, DictationPhase::Failed { text: None, .. }) => status.recording.is_some(),
+                (Self::HomeRefused, DictationPhase::Answered { answer, .. }) => matches!(answer.kind, crate::home::HomeAnswerKind::Error { .. }),
+                (Self::HomeFailed, DictationPhase::Failed { code: FailureCode::Home, text: None, .. }) => true,
                 _ => false,
             }
         }
@@ -9919,8 +11761,10 @@ mod tests {
     /// A rig whose take ended in `card`, with the shell's cards (`result_cards`) as `cards` says and
     /// 识别结果卡片常驻 (`result_cards_stay`) as `stay` says.
     async fn card_rig(card: Card, cards: bool, stay: bool) -> Rig {
+        use crate::dictation::fakes::FakeHome;
         let engines = engines_with(|s| s.result_cards_stay = stay);
         let probe = notepad();
+        let home = |answer: FakeHome| home_rig_with(&engines, FakeAudio::speech(), FakeTranscriber::ok(HEARD), &Arc::new(answer));
         let mut r = match card {
             Card::NotWritten => {
                 rig_with(&engines, FakeTranscriber::ok(FAKE_TRANSCRIPT), FakeInjector::paste().with_focus_reader(Arc::new(FakeFocusReader::unchanged("前文"))))
@@ -9936,15 +11780,21 @@ mod tests {
             ),
             Card::FailedWithText => rig_with(&engines, FakeTranscriber::ok(FAKE_TRANSCRIPT), FakeInjector::err("denied")),
             Card::FailedKept => rig_with(&engines, FakeTranscriber::err("401 unauthorized"), FakeInjector::paste()),
+            Card::HomeRefused => home(FakeHome::error_answer("no_valid_targets", "没有找到书房灯")),
+            Card::HomeFailed => home(FakeHome::failing(HomeError::new(HomeFailure::Unreachable))),
         };
         r.engine.set_result_cards(cards);
         r.engine.set_keep_audio(card == Card::FailedKept);
-        r.start_probed().await;
-        if card == Card::WindowChanged {
-            probe.set_window(Some(8));
-        }
-        r.engine.stop().unwrap();
-        let fx = r.run_to_terminal().await;
+        let fx = if matches!(card, Card::HomeRefused | Card::HomeFailed) {
+            r.home_take().await
+        } else {
+            r.start_probed().await;
+            if card == Card::WindowChanged {
+                probe.set_window(Some(8));
+            }
+            r.engine.stop().unwrap();
+            r.run_to_terminal().await
+        };
         assert!(card.is(status_of(&fx)), "{card:?}: {fx:?}");
         r
     }

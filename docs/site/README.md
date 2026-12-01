@@ -138,7 +138,9 @@ pnpm -C apps/desktop dev --host 127.0.0.1 --port 1430
    captures, 夜空 (Night Sky) for the `dark` ones — and the language in 设置 › 通用. The
    overlay sheet has no sidebar: go back home to switch, then return to `/overlay`. For the
    dictionary's learning suggestions, open it at `/?history=suggestions`: the sample history
-   then has older polished takes, so some pairs are seen twice or more.
+   then has older polished takes, so some pairs are seen twice or more, and takes the user
+   corrected, two with Learn from selection and one tracked in the input field, so all three
+   sources show.
 2. Page captures are viewport screenshots at device pixel ratio 1, saved as WebP at
    quality 85.
 3. The overlay pills, `overlay-<state>-<lang>-<theme>.webp`, come from `/overlay` at device
@@ -184,6 +186,17 @@ pnpm -C apps/desktop dev --host 127.0.0.1 --port 1430
 
    ```bash
    python3 docs/site/tools/crop-overlay.py --states live --width 688 --pad 20 --out docs/site/public/screens <dir>/overlay-*-*.png
+   ```
+
+   The smart home page's answer card, `overlay-answer-<lang>-<theme>.webp`, is the sheet's first
+   answer tile (`[data-testid="overlay-answer-card"][data-sample="done"]`: a corrected command
+   whose three targets were all done). It sits below the result card, so save its own viewport
+   screenshot with the tile in view, in another `<dir>`, and the rectangle of
+   `[data-testid="overlay-answer-card"][data-sample="done"] .rounded-pill` as `answer`; cut it
+   like the card and set the printed size on both languages' `dictation/smart-home.md`:
+
+   ```bash
+   python3 docs/site/tools/crop-overlay.py --states answer --width 688 --pad 20 --out docs/site/public/screens <dir>/overlay-*-*.png
    ```
 
 4. The home pages' phone panels, `phone-pair-<lang>-<theme>.webp` and

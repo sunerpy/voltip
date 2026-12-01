@@ -16,7 +16,7 @@ import type { Backend, DropListener, EventListener, FrameListener, Unsubscribe }
 import { type SampleHistoryRow, historyEntries } from "./fixtures/history";
 import builtinPresetTexts from "./fixtures/ipc/presets-builtin.json";
 import builtinSceneRows from "./fixtures/ipc/scenes-builtin.json";
-import { joinLiveText, livePreviewText, relayTooOld } from "./labels";
+import { joinLiveText, liveTextGap, livePreviewText, relayTooOld } from "./labels";
 import {
   type BuiltInService,
   type ListedModels,
@@ -25,9 +25,20 @@ import {
   resolveEngineStatus,
 } from "./providers";
 import { checkProxySettings, proxyPasswordProblem, proxyProblemCoreText } from "./proxy";
+import {
+  HOME_FAILURE_CORE_TEXT,
+  HOME_NOT_SET_UP_CORE_TEXT,
+  HOME_UNAVAILABLE_CORE_TEXT,
+  checkHomePipeline,
+  checkHomeSettings,
+  checkHomeToken,
+  checkHomeUrl,
+  homeProblemCoreText,
+} from "./home";
 import { isMcpWrite, mcpAddress } from "./mcp";
 import { type RetakeModels, applyRetakeModels } from "./audio-cache";
 import { baseName } from "./imports";
+import { wholeTakeModelInUse } from "./fallback";
 import {
   type AppRef,
   type ArgsOf,
@@ -85,12 +96,15 @@ import {
   type EngineStatus,
   type HistoryEntry,
   type IgnoredPair,
+  type LearnNotice,
   type HotkeyEdgeArgs,
   type InjectPreflight,
   type PasteFailure,
   type PasteOutcome,
   type LiveSegment,
+  type LiveSource,
   type LiveText,
+  isStreamingOutputMode,
   type ModelInstallState,
   type PackageProblem,
   type ModelState,
@@ -133,6 +147,13 @@ import {
   type ProbeResult,
   type HotkeyCapabilities,
   type HotkeyStatus,
+  type HomeAnswer,
+  type HomeFailure,
+  type HomeProbeFailure,
+  type HomeProbeReport,
+  type HomeSettings,
+  type HomeStatus,
+  emptyHomeStatus,
   SOLO_KEYS,
   type SoloKey,
   type SoloLoss,
@@ -323,6 +344,10 @@ export interface MockBackendOptions {
   providerKeys?: readonly { provider: ProviderId; kind: ServiceKind }[];
   /** Model ids `provider_probe` answers with; `false` makes every probe fail as `unreachable`. */
   probeModels?: Partial<Record<ProviderId, readonly string[]>> | false;
+  /** The preview's Home Assistant (docs/dictation.md §36): a saved token, what a home take hears
+   *  and what Home Assistant answers, what 测试连接 finds, what a name sync reads. Its address and
+   *  pipeline are `settings.home`. */
+  home?: MockHome;
   /** Initial updater status (`disabled` for a build without an update source, `failed`, …). */
   update?: UpdateStatus;
   /** The built-in service's usage and this device's record (docs/dictation.md §27); nothing
@@ -385,6 +410,29 @@ export interface MockBackendOptions {
   now?: () => number;
   /** Deterministic randomness source in [0, 1). */
   random?: () => number;
+}
+
+/** How a request of the preview's Home Assistant fails: the kind, and what the client saw. */
+export interface MockHomeFailure {
+  failure: HomeFailure;
+  detail?: string;
+}
+
+/** The preview's Home Assistant (docs/dictation.md §36); `setHome` changes it. */
+export interface MockHome {
+  /** A token is in the keychain at start (`UiState.home.token_saved`). */
+  tokenSaved?: boolean;
+  /** What a home take's recognition hears, before the dictionary; `MOCK_HOME_RAW` by default. */
+  heard?: string;
+  /** What Home Assistant answers a command with, or how the request fails; `MOCK_HOME_ANSWER` by
+   *  default. */
+  answer?: HomeAnswer | MockHomeFailure;
+  /** What 测试连接 finds once its request went out: Home Assistant, with its version, or how the
+   *  request failed; `MOCK_HOME_VERSION` answering by default. */
+  probe?: { version?: string } | MockHomeFailure;
+  /** What a name sync reads: how many names the term pack gets, or how it fails;
+   *  `MOCK_HOME_NAMES` by default. */
+  names?: number | HomeFailure;
 }
 
 /** One computer's copy on the mock phone (`mirror_history_query`, `mirror_profile`). */
@@ -579,6 +627,15 @@ export const MOCK_UPDATE_NOTES = [
 
 /** The streaming model the live preview needs (docs/dictation.md §11). */
 export const MOCK_STREAMING_MODEL_ID = "zipformer-stream-zh-en";
+/** The model under terms (docs/dictation.md §10.10). */
+export const MOCK_MEDICAL_MODEL_ID = "medasr";
+/** The core's refusal of a download or an import before the terms were agreed to. */
+export const MOCK_TERMS_FIRST = "models: 需要先同意该模型的使用条款";
+/** The pages `model_terms_open` opens (`voltip_core::model_terms::ModelTerms::HaiDef`). */
+export const MOCK_TERMS_PAGES = {
+  terms: "https://developers.google.com/health-ai-developer-foundations/terms",
+  policy: "https://developers.google.com/health-ai-developer-foundations/prohibited-use-policy",
+} as const;
 
 /** Where the preview pretends the model files land (`<app data dir>/models/<id>`). */
 export const MOCK_MODELS_ROOT = "~/.local/share/voltip/models";
@@ -605,6 +662,7 @@ const MOCK_MODEL_FILES: Record<string, readonly (readonly [string, number])[]> =
     ["model.int8.onnx", 227_330_205],
     ["tokens.txt", 75_354],
   ],
+  medasr: [["medasr-Q8_0.gguf", 127_712_448]],
   "zipformer-stream-zh-en": [
     ["encoder.int8.onnx", 155_278_641],
     ["decoder.onnx", 11_309_084],
@@ -707,9 +765,24 @@ const MOCK_MODEL_ROWS: readonly Omit<ModelState, "active" | "state" | "dir" | "f
     languages: ["zh", "en"],
     size_bytes: 169_347_218,
     description:
-      "边说边出字的预览模型（Zipformer 流式，中英混读，自带标点）；最终文本仍由所选引擎识别；169 MB",
+      "边说边出字的预览模型（Zipformer 流式，中英混读，自带标点）；使用内置服务、实时识别模型或「整段输出」时只用于显示；169 MB",
     recommended: false,
     repo: "csukuangfj/sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05",
+  },
+  // docs/dictation.md §10.10: English medical dictation under Google's HAI-DEF terms.
+  {
+    id: MOCK_MEDICAL_MODEL_ID,
+    name: "医学口述",
+    engine: "transcribe_cpp",
+    tier: "medical",
+    capabilities: ["offline", "whole_take_only"],
+    languages: ["en"],
+    size_bytes: 127_712_448,
+    description:
+      "Google MedASR，只识别英文，面向医学口述，输出需人工核对，不能用于诊断；按 Google HAI-DEF 使用条款提供；128 MB",
+    recommended: false,
+    repo: "handy-computer/medasr-gguf",
+    terms: { kind: "hai_def", accepted: false },
   },
 ];
 export const MOCK_MODEL_CATALOGUE: readonly Omit<ModelState, "active" | "state">[] =
@@ -832,10 +905,36 @@ export const MCP_UNAVAILABLE = "mcp: AI 工具接入仅在电脑上提供";
 export const MOCK_PHONE_CLIPBOARD = "https://example.test/voltip";
 /** `voltip_desktop_lib::PHONE_TEXT_UNAVAILABLE`: the desktop inserts phones' texts, it sends none. */
 export const PHONE_TEXT_UNAVAILABLE = "phone_text: 电脑接收手机发来的文字，不向其他设备发送";
-/** `live_error` of a take whose scene asked for a streaming mode the live preview cannot serve
- *  (the core's `SCENE_MODE_NOT_READY`, §18.4). */
-export const MOCK_SCENE_MODE_NOT_READY =
-  "场景要求边说边识别，但实时预览未就绪（已关闭或实时识别模型未下载），本次按整段输出处理";
+/** Why a scene's streaming output mode could not be honoured (the core's `SceneFallback`,
+ *  docs/dictation.md §18.4): nothing recognises the take while it is spoken, a fallback model
+ *  taking whole recordings stands in for the realtime model (§3.5), the shell has no streaming
+ *  recogniser, or the local model in use takes whole recordings only (MedASR, §10.10). */
+export type MockSceneFallback =
+  | "not_ready"
+  | "stand_in"
+  | "builtin_stand_in"
+  | "no_streaming"
+  | "whole_take_model";
+
+/** `live_error` of a take whose scene asked for a streaming mode it could not run in (the core's
+ *  `scene_mode_fallback`, §18.4): the mode the scene asks for, and why. */
+export function mockSceneModeFallback(requested: OutputMode, why: MockSceneFallback): string {
+  const mode = requested === "live_inject" ? "「边说边输入」" : "「边说边识别」";
+  const reason =
+    why === "not_ready"
+      ? "说话时没有识别结果（实时预览已关闭或「实时预览」模型未下载）"
+      : why === "stand_in"
+        ? "当前使用的候补模型只能整段识别"
+        : why === "builtin_stand_in"
+          ? "当前由候补模型代替内置服务"
+          : why === "whole_take_model"
+            ? "当前的本地模型只能整段识别"
+            : "此设备不支持实时识别";
+  return `场景要求${mode}，但${reason}，本次按整段输出处理`;
+}
+
+/** The note of a scene asking for 边说边识别 while nothing recognises the take as it is spoken. */
+export const MOCK_SCENE_MODE_NOT_READY = mockSceneModeFallback("streaming_final", "not_ready");
 
 /** The core's text for a take with nothing left to insert (`FailureCode::NoSpeech`). */
 export const MOCK_NO_SPEECH = "没有听到声音";
@@ -864,6 +963,27 @@ export const MOCK_DICTATION_TEXT = "把这段逻辑抽成一个 helper，然后�
 export const MOCK_EDIT_INSTRUCTION = "改得更正式一点";
 export const MOCK_EDIT_TEXT = "各位同事：会议改至周四上午十点，请准时参加。";
 export const MOCK_COPY_MS = 60;
+/** The preview's Home Assistant (docs/dictation.md §36): what a home take hears, what Home
+ *  Assistant answers by default (the light is on, in two names), its version, how many names a
+ *  sync reads, and how long a command, a 测试连接 and a name sync take. */
+export const MOCK_HOME_RAW = "打开客厅的灯";
+export const MOCK_HOME_ANSWER: HomeAnswer = {
+  kind: { type: "action_done" },
+  speech: "已打开客厅的灯",
+  success: [
+    { name: "客厅", kind: "area", id: "living_room" },
+    { name: "吸顶灯", kind: "entity", id: "light.living_room" },
+  ],
+  failed: [],
+  continue_conversation: false,
+};
+export const MOCK_HOME_VERSION = "2026.11.3";
+export const MOCK_HOME_NAMES = 42;
+export const MOCK_HOME_MS = 420;
+export const MOCK_HOME_PROBE_MS = 150;
+export const MOCK_HOME_NAMES_MS = 300;
+/** What the preview's keychain holds for a token saved before it started (never a real one). */
+const MOCK_HOME_SAVED_TOKEN = "saved";
 /** The core's texts for the edit refusals (`DictationError` display, §19.4). */
 export const MOCK_NO_SELECTION = "没有选中文本";
 export const MOCK_EDIT_UNAVAILABLE = "edit: 语音编辑需要 AI 润色服务：请先配置润色的 API 密钥";
@@ -882,23 +1002,35 @@ export const MOCK_LIVE_STEP_MS = 400;
  *  times, an endpoint commits it (with punctuation, as the streaming model emits it), then the
  *  second sentence grows. Each step is one `LiveText` the pill renders. */
 export const MOCK_LIVE_SCRIPT: readonly LiveText[] = [
-  { committed: [], current: "把这段", injected: 0 },
-  { committed: [], current: "把这段逻辑抽成", injected: 0 },
-  { committed: [], current: "把这段逻辑抽成一个 helper", injected: 0 },
+  { committed: [], current: "把这段", injected: 0, streaming: false, switched: false },
+  { committed: [], current: "把这段逻辑抽成", injected: 0, streaming: false, switched: false },
+  {
+    committed: [],
+    current: "把这段逻辑抽成一个 helper",
+    injected: 0,
+    streaming: false,
+    switched: false,
+  },
   {
     committed: [{ text: "把这段逻辑抽成一个 helper，", start_ms: 0, end_ms: 1600 }],
     current: "",
     injected: 0,
+    streaming: false,
+    switched: false,
   },
   {
     committed: [{ text: "把这段逻辑抽成一个 helper，", start_ms: 0, end_ms: 1600 }],
     current: "然后在 session",
     injected: 0,
+    streaming: false,
+    switched: false,
   },
   {
     committed: [{ text: "把这段逻辑抽成一个 helper，", start_ms: 0, end_ms: 1600 }],
     current: "然后在 session assembly 里复用",
     injected: 0,
+    streaming: false,
+    switched: false,
   },
 ];
 
@@ -994,6 +1126,7 @@ export const MOCK_HOTKEY_CAPABILITIES: HotkeyCapabilities = {
   hold: true,
   toggle_command: "voltip-desktop --toggle",
   edit_toggle_command: "voltip-desktop --edit-toggle",
+  home_toggle_command: "voltip-desktop --home-toggle",
   // A Windows session's lone keys (docs/dictation.md §13.1): no Fn, which only macOS has.
   solo_keys: SOLO_KEYS.filter((key) => key !== "fn"),
 };
@@ -1085,6 +1218,13 @@ const MOCK_MODIFIER_NAMES: Readonly<Record<string, string>> = {
   win: "meta",
 };
 
+/** A value a form typed for `home_probe`, trimmed; `undefined` when blank (the saved one stands
+ *  in, as in the core's `home_probe_target`). */
+function typedValue(value: string | null): string | undefined {
+  const trimmed = value?.trim() ?? "";
+  return trimmed === "" ? undefined : trimmed;
+}
+
 /** Mirrors `voltip_core::Hotkey::parse`: at least one modifier and exactly one key; the reason text
  *  on refusal. */
 function mockChordProblem(hotkey: string): string | undefined {
@@ -1142,9 +1282,24 @@ export class MockBackend implements Backend {
    *  characters `live_inject` has pasted so far (what a cancel reports). */
   private takeMode: OutputMode = "whole_take";
   private injectedChars = 0;
+  /** `live_inject` (§12, §14.3): the committed sentences typed so far, and whether a sentence
+   *  found another window in front — from then on nothing more is typed and the rest is copied
+   *  at the end. */
+  private takeTyped = 0;
+  private takeSwitched = false;
+  /** `live_inject` (§12, §14.9): a sentence's paste was refused (`simulatePasteRefused`,
+   *  `simulatePortalUnavailable`) and fell back to the clipboard; from then on nothing more is
+   *  typed, and the rest is written once at the end (the core's accumulated `rest`). */
+  private takeFellBack = false;
+  /** The take runs in a streaming mode, until its text session fails and the take goes whole (the
+   *  core's `degrade`). `LiveText.streaming` says so where the pill shows that session's words. */
+  private takeStreams = false;
   /** What recognises the current take while it is spoken, also when the pill shows none of it
    *  (docs/dictation.md §11.10): a streaming take's text comes from it. */
   private takeLive: LiveText | undefined;
+  /** Whose sentences a streaming take's text is (§11.10), decided at its start; absent for a whole
+   *  take. */
+  private takeTextSource: LiveSource | undefined;
   /** Voice edit (docs/dictation.md §19): what the kind of the current (or last) take is, the text
    *  the foreground application has selected (`setSelection`), and the selection the current
    *  edit take copied at its press. */
@@ -1186,6 +1341,9 @@ export class MockBackend implements Backend {
   readonly overlayPastes: string[] = [];
   /** How often the result card's 打开历史 ran (tests). */
   historyOpens = 0;
+  /** How often the learn notice's 查看 and 打开设置 ran (tests). */
+  suggestionsOpens = 0;
+  privacyOpens = 0;
   private meters = new Set<ReturnType<typeof setInterval>>();
   private permissions: PermissionReport | (() => PermissionReport);
   private readonly preflight: InjectPreflight;
@@ -1229,6 +1387,8 @@ export class MockBackend implements Backend {
   relayChecks = 0;
   /** `model_link_open` calls, the addresses opened, for tests. */
   readonly modelLinksOpened: string[] = [];
+  /** `model_terms_open` calls, the addresses opened, for tests. */
+  readonly modelTermsOpened: string[] = [];
   /** What imports find wrong per model id (`simulateImportProblems`). */
   private readonly importProblems = new Map<string, { missing: string[]; mismatched: string[] }>();
   /** Reports `feedbackSubmit` accepted, in order. */
@@ -1334,6 +1494,14 @@ export class MockBackend implements Backend {
     // samples are a computer's dictations.
     this.history = options.history ?? (this.role === "phone" ? [] : sampleHistory(this.now()));
     const settings: Settings = { ...defaultSettings(), ...options.settings };
+    // docs/dictation.md §36: the preview's Home Assistant, and the token its keychain holds.
+    this.homeOptions = {
+      heard: options.home?.heard ?? MOCK_HOME_RAW,
+      answer: options.home?.answer ?? MOCK_HOME_ANSWER,
+      probe: options.home?.probe ?? { version: MOCK_HOME_VERSION },
+      names: options.home?.names ?? MOCK_HOME_NAMES,
+    };
+    this.homeToken = options.home?.tokenSaved === true ? MOCK_HOME_SAVED_TOKEN : undefined;
     // The phone has no local models (docs/dictation.md §10): an empty catalogue, commands refused.
     const models: ModelState[] =
       this.role === "phone"
@@ -1363,6 +1531,9 @@ export class MockBackend implements Backend {
         ...(this.role === "phone" || settings.copy_last_hotkey == null
           ? {}
           : { copy_last_registered: settings.copy_last_hotkey }),
+        ...(this.role === "phone" || settings.home_hotkey == null
+          ? {}
+          : { home_registered: settings.home_hotkey }),
         backend: MOCK_HOTKEY_BACKEND,
         ...(this.role === "phone" ? {} : { capabilities: { ...MOCK_HOTKEY_CAPABILITIES } }),
       },
@@ -1424,6 +1595,9 @@ export class MockBackend implements Backend {
       phone_outbox_too_large: [],
       serve: options.serve ?? this.serveStatusFor(settings.serve),
       network: { ...(options.network ?? { proxy_password: false }) },
+      // docs/dictation.md §36: the core reads the names at start once a Home Assistant is set up;
+      // the preview has read them already.
+      home: this.startingHomeStatus(settings.home),
       mcp: options.mcp ?? this.mcpStatusFor(settings.mcp),
       usage: {
         ...emptyUsageView(),
@@ -2193,9 +2367,50 @@ export class MockBackend implements Backend {
     return Promise.resolve(structuredClone(this.pasteOutcome));
   }
 
+  /** Forget the user's correction of entry `id` (§35); its text stays. */
+  private clearCorrection(id: string): void {
+    this.setHistory(
+      this.history.map((e) => {
+        if (e.id !== id || e.corrected === undefined) return e;
+        const { corrected: _gone, ...rest } = e;
+        return rest;
+      }),
+    );
+  }
+
+  /** The learn chord (§35) is `hotkey`. */
+  private learnChordIs(hotkey: string): boolean {
+    const learn = this.state.settings.learn_hotkey;
+    return learn != null && mockSameChord(hotkey, learn);
+  }
+
+  /** The home chord (§36) is `hotkey`. */
+  private homeChordIs(hotkey: string): boolean {
+    const home = this.state.settings.home_hotkey;
+    return home != null && mockSameChord(hotkey, home);
+  }
+
+  /** Show a learn notice on the pill as the core would after a 从选中文字学习 (§35; the browser
+   *  has no selection to copy, so tests and the dev sheet hand it the notice). */
+  showLearnNotice(notice: LearnNotice | null): void {
+    this.emit({ type: "learn_notice", notice });
+  }
+
   /** `open_history` (§28): the shell would bring the main window up on the history page. */
   openHistory(): Promise<void> {
     this.historyOpens += 1;
+    return Promise.resolve();
+  }
+
+  /** `open_suggestions` (§35): the shell would bring the main window up on the learning suggestions. */
+  openSuggestions(): Promise<void> {
+    this.suggestionsOpens += 1;
+    return Promise.resolve();
+  }
+
+  /** `open_privacy` (§35): the shell would bring the main window up on 设置 › 隐私. */
+  openPrivacy(): Promise<void> {
+    this.privacyOpens += 1;
     return Promise.resolve();
   }
 
@@ -2357,6 +2572,14 @@ export class MockBackend implements Backend {
         });
         return;
       }
+      if (this.learnChordIs(hotkey)) {
+        this.emit({ type: "error", message: `hotkey: ${hotkey} 已用作「从选中文字学习」的快捷键` });
+        return;
+      }
+      if (this.homeChordIs(hotkey)) {
+        this.emit({ type: "error", message: `hotkey: ${hotkey} 已用作「家居」的快捷键` });
+        return;
+      }
       this.emit({ type: "settings", ...this.state.settings, hotkey });
       this.emit({ type: "hotkey", ...this.hotkeyStatus(false) });
     },
@@ -2440,6 +2663,17 @@ export class MockBackend implements Backend {
           });
           return;
         }
+        if (this.learnChordIs(hotkey)) {
+          this.emit({
+            type: "error",
+            message: `edit_hotkey: ${hotkey} 已用作「从选中文字学习」的快捷键`,
+          });
+          return;
+        }
+        if (this.homeChordIs(hotkey)) {
+          this.emit({ type: "error", message: `edit_hotkey: ${hotkey} 已用作「家居」的快捷键` });
+          return;
+        }
       }
       this.emit({
         type: "settings",
@@ -2470,6 +2704,20 @@ export class MockBackend implements Backend {
           });
           return;
         }
+        if (this.learnChordIs(hotkey)) {
+          this.emit({
+            type: "error",
+            message: `copy_last_hotkey: ${hotkey} 已用作「从选中文字学习」的快捷键`,
+          });
+          return;
+        }
+        if (this.homeChordIs(hotkey)) {
+          this.emit({
+            type: "error",
+            message: `copy_last_hotkey: ${hotkey} 已用作「家居」的快捷键`,
+          });
+          return;
+        }
       }
       const { copy_last_hotkey: _old, ...rest } = this.state.settings;
       this.emit({
@@ -2478,6 +2726,110 @@ export class MockBackend implements Backend {
         ...(hotkey === null ? {} : { copy_last_hotkey: hotkey }),
       });
       this.emit({ type: "hotkey", ...this.hotkeyStatus(false) });
+    },
+    settings_set_learn_hotkey: (args) => {
+      // Mirrors `SetLearnHotkey` (docs/dictation.md §35): validated like the dictation chord, never
+      // one of the other three; `null` assigns none.
+      const { hotkey } = required(args);
+      if (hotkey !== null) {
+        const problem = mockChordProblem(hotkey);
+        if (problem !== undefined) {
+          this.emit({ type: "error", message: `hotkey: ${hotkey} ${problem}` });
+          return;
+        }
+        const taken: [string | null | undefined, string][] = [
+          [this.state.settings.hotkey, "听写快捷键"],
+          [this.state.settings.edit_hotkey, "「编辑选中文本」的快捷键"],
+          [this.state.settings.copy_last_hotkey, "「复制上一条结果」的快捷键"],
+          [this.state.settings.home_hotkey, "「家居」的快捷键"],
+        ];
+        const clash = taken.find(([chord]) => chord != null && mockSameChord(hotkey, chord));
+        if (clash !== undefined) {
+          this.emit({ type: "error", message: `learn_hotkey: ${hotkey} 已用作${clash[1]}` });
+          return;
+        }
+      }
+      const { learn_hotkey: _old, ...rest } = this.state.settings;
+      this.emit({
+        type: "settings",
+        ...rest,
+        ...(hotkey === null ? {} : { learn_hotkey: hotkey }),
+      });
+      this.emit({ type: "hotkey", ...this.hotkeyStatus(false) });
+    },
+    settings_set_home_hotkey: (args) => {
+      // Mirrors `SetHomeHotkey` (docs/dictation.md §36): validated like the dictation chord, never
+      // one of the other four; `null` assigns none.
+      const { hotkey } = required(args);
+      if (hotkey !== null) {
+        const problem = mockChordProblem(hotkey);
+        if (problem !== undefined) {
+          this.emit({ type: "error", message: `hotkey: ${hotkey} ${problem}` });
+          return;
+        }
+        const taken: [string | null | undefined, string][] = [
+          [this.state.settings.hotkey, "听写快捷键"],
+          [this.state.settings.edit_hotkey, "「编辑选中文本」的快捷键"],
+          [this.state.settings.copy_last_hotkey, "「复制上一条结果」的快捷键"],
+          [this.state.settings.learn_hotkey, "「从选中文字学习」的快捷键"],
+        ];
+        const clash = taken.find(([chord]) => chord != null && mockSameChord(hotkey, chord));
+        if (clash !== undefined) {
+          this.emit({ type: "error", message: `home_hotkey: ${hotkey} 已用作${clash[1]}` });
+          return;
+        }
+      }
+      const { home_hotkey: _old, ...rest } = this.state.settings;
+      this.emit({
+        type: "settings",
+        ...rest,
+        ...(hotkey === null ? {} : { home_hotkey: hotkey }),
+      });
+      this.emit({ type: "hotkey", ...this.hotkeyStatus(false) });
+    },
+    learn_notice_accept: (args) => {
+      // Mirrors `LearnNoticeAccept` (§35): the notice's pairs through the batch 加入词典.
+      const { id } = required(args);
+      const notice = this.state.learn_notice;
+      if (notice == null || notice.id !== id || notice.accepted !== undefined) return;
+      if (notice.outcome.kind !== "learned" || !notice.outcome.safe) return;
+      void this.vocabularySuggestionsAccept(notice.outcome.pairs).then((outcome) => {
+        const added = outcome.items.filter((i) => i.kind === "accepted").length;
+        this.emit({
+          type: "learn_notice",
+          notice: {
+            ...notice,
+            accepted: {
+              added,
+              refused: outcome.items.length - added,
+              ...(outcome.undo === null ? {} : { undo: outcome.undo }),
+            },
+          },
+        });
+      });
+    },
+    learn_notice_undo: (args) => {
+      const { id } = required(args);
+      const notice = this.state.learn_notice;
+      const batch = notice?.accepted?.undo;
+      if (notice == null || notice.id !== id || notice.undone !== undefined || batch === undefined)
+        return;
+      void this.vocabularySuggestionsUndo(batch).then((undone) => {
+        this.emit({ type: "learn_notice", notice: { ...notice, undone } });
+      });
+    },
+    learn_notice_dismiss: (args) => {
+      const { id } = required(args);
+      if (this.state.learn_notice?.id === id) this.emit({ type: "learn_notice", notice: null });
+    },
+    learn_notice_keep: (args) => {
+      // Mirrors `LearnNoticeKeep` (§35): the mock's notices have no timer, so nothing changes.
+      required(args);
+    },
+    history_clear_corrected: (args) => {
+      // Mirrors `HistoryClearCorrected` (§35): the entry's correction goes, its text stays.
+      const { id } = required(args);
+      this.clearCorrection(id);
     },
     hotkey_capture: (args) => {
       // Mirrors the desktop shell: recording suspends the registration, closing restores it.
@@ -2662,7 +3014,9 @@ export class MockBackend implements Backend {
       const { session } = required(args);
       if (session !== this.state.dictation.session) return;
       const phase = this.state.dictation.phase.phase;
-      if (phase !== "done" && phase !== "failed" && phase !== "cancelled") return;
+      // The terminal phases (`DictationPhase::is_terminal`): a home take's answer is one (§36).
+      if (phase !== "done" && phase !== "answered" && phase !== "failed" && phase !== "cancelled")
+        return;
       this.clearDictationTimers();
       this.pinned = undefined;
       this.emitPhase({ phase: "idle" });
@@ -2720,6 +3074,9 @@ export class MockBackend implements Backend {
     },
     model_import: (args) => {
       this.importModel(required(args).id);
+    },
+    model_terms_accept: (args) => {
+      this.acceptModelTerms(required(args).id);
     },
     models_location_reset: () => {
       this.relocateModels(this.state.models_location.default_dir);
@@ -3363,7 +3720,167 @@ export class MockBackend implements Backend {
     network_refresh: () => {
       this.emit({ type: "network", ...this.state.network });
     },
+    settings_set_home: (args) => {
+      // Mirrors `SetHome` (docs/dictation.md §36): the address, the pipeline and a new token are
+      // checked as the core checks them, and a refusal is an `error` event that saves nothing;
+      // `null` keeps the saved token, a blank one removes it. Another address (or none set up)
+      // drops the names of the Home Assistant before; a set-up one syncs them again.
+      const { url, pipeline, token } = required(args);
+      if (this.role === "phone") {
+        this.emit({ type: "error", message: HOME_UNAVAILABLE_CORE_TEXT });
+        return;
+      }
+      const checked = checkHomeSettings({ url, pipeline });
+      if ("problem" in checked) {
+        this.emit({ type: "error", message: homeProblemCoreText(checked.problem) });
+        return;
+      }
+      let next = this.homeToken;
+      if (token !== null) {
+        const typed = checkHomeToken(token);
+        if ("problem" in typed) {
+          this.emit({ type: "error", message: homeProblemCoreText(typed.problem) });
+          return;
+        }
+        next = typed.token ?? undefined;
+      }
+      this.homeToken = next;
+      const moved = checked.home.url !== this.state.settings.home.url;
+      this.emit({ type: "settings", ...this.state.settings, home: checked.home });
+      this.clearHomeSync();
+      const configured = this.homeReady();
+      const status: HomeStatus = moved || !configured ? emptyHomeStatus() : { ...this.state.home };
+      this.emit({ type: "home", ...status, token_saved: this.homeToken !== undefined });
+      if (configured) this.syncHomeNames();
+    },
+    home_probe: (args) => {
+      const { url, token, pipeline } = required(args);
+      this.probeHome(url, token, pipeline);
+    },
+    home_sync_names: () => {
+      // Mirrors `HomeSyncNames`: refused on the phone and while no Home Assistant is set up.
+      if (this.role === "phone") {
+        this.emit({ type: "error", message: HOME_UNAVAILABLE_CORE_TEXT });
+        return;
+      }
+      if (!this.homeReady()) {
+        this.emit({ type: "error", message: HOME_NOT_SET_UP_CORE_TEXT });
+        return;
+      }
+      this.syncHomeNames();
+    },
   };
+
+  /** The preview's Home Assistant (docs/dictation.md §36), as the options and `setHome` say. */
+  private homeOptions: Required<Omit<MockHome, "tokenSaved">>;
+  /** The Home Assistant token as the preview's keychain holds it (never in the state). */
+  private homeToken: string | undefined;
+  /** The name sync in flight, if any. */
+  private homeSync: ReturnType<typeof setTimeout> | undefined;
+  /** The current home take's command went to Home Assistant: a cancel is too late (§36). */
+  private homeSent = false;
+  /** Every command a home take handed Home Assistant, in order (tests). */
+  readonly homeCommands: string[] = [];
+  /** Every 测试连接 that went out, with the address and pipeline it used (tests; never the token). */
+  readonly homeProbes: { url: string; pipeline: string | null }[] = [];
+
+  /** Tests: the token the preview's keychain holds. */
+  savedHomeToken(): string | undefined {
+    return this.homeToken;
+  }
+
+  /** Tests and the preview: what the preview's Home Assistant hears, answers and holds from now
+   *  on (`tokenSaved` is the keychain's and changes through `settings_set_home` only). */
+  setHome(change: Omit<MockHome, "tokenSaved">): void {
+    this.homeOptions = { ...this.homeOptions, ...change };
+  }
+
+  /** A home take can run: this shell reaches a Home Assistant, and its address and token are set. */
+  private homeReady(): boolean {
+    return (
+      this.role !== "phone" &&
+      this.state.settings.home.url !== undefined &&
+      this.homeToken !== undefined
+    );
+  }
+
+  /** `UiState.home` at start: the desktop has read the names of a Home Assistant set up (the core
+   *  syncs them as it starts), or says why it could not; the phone reaches none. */
+  private startingHomeStatus(home: HomeSettings): HomeStatus {
+    if (this.role === "phone") return emptyHomeStatus();
+    const token_saved = this.homeToken !== undefined;
+    if (home.url === undefined || !token_saved) return { ...emptyHomeStatus(), token_saved };
+    const names = this.homeOptions.names;
+    return typeof names === "number"
+      ? { token_saved, names_count: names, synced_at_ms: this.now() }
+      : { token_saved, names_count: 0, error: names };
+  }
+
+  private clearHomeSync() {
+    if (this.homeSync !== undefined) clearTimeout(this.homeSync);
+    this.homeSync = undefined;
+  }
+
+  /** A name sync (`HomeSyncNames`) after `MOCK_HOME_NAMES_MS`: the names the term pack gets, or why
+   *  none; a failed sync keeps the names of the last one that worked. One runs at a time. */
+  private syncHomeNames() {
+    if (this.homeSync !== undefined) return;
+    this.homeSync = setTimeout(() => {
+      this.homeSync = undefined;
+      const names = this.homeOptions.names;
+      const { error: _old, ...status } = this.state.home;
+      this.emit({
+        type: "home",
+        ...(typeof names === "number"
+          ? { ...status, names_count: names, synced_at_ms: this.now() }
+          : { ...status, error: names }),
+      });
+    }, MOCK_HOME_NAMES_MS);
+  }
+
+  /** `home_probe` (测试连接): what the core refuses before any request, by the same rules — the
+   *  form's values over the saved ones — then Home Assistant's answer after `MOCK_HOME_PROBE_MS`.
+   *  The token typed goes out with this one request and is never kept. */
+  private probeHome(url: string | null, token: string | null, pipeline: string | null) {
+    const failed = (reason: HomeProbeFailure, detail?: string) => {
+      this.emit({
+        type: "home_probe",
+        result: "failed",
+        reason,
+        ...(detail === undefined ? {} : { detail }),
+      });
+    };
+    if (this.role === "phone") return failed("unsupported");
+    const address = typedValue(url)?.replace(/\/+$/, "") ?? this.state.settings.home.url;
+    if (address === undefined) return failed("url_missing");
+    const checked = checkHomeUrl(address);
+    if ("problem" in checked)
+      return failed(checked.problem.code === "plain_http" ? "plain_http" : "invalid_url");
+    let pipe = this.state.settings.home.pipeline ?? null;
+    const typedPipeline = typedValue(pipeline);
+    if (typedPipeline !== undefined) {
+      const parsed = checkHomePipeline(typedPipeline);
+      if ("problem" in parsed) return failed("invalid_pipeline");
+      pipe = parsed.pipeline;
+    }
+    const typedToken = typedValue(token);
+    if (typedToken !== undefined && "problem" in checkHomeToken(typedToken))
+      return failed("invalid_token");
+    if (typedToken === undefined && this.homeToken === undefined) return failed("token_missing");
+    this.homeProbes.push({ url: address, pipeline: pipe });
+    const probe = this.homeOptions.probe;
+    const handle = setTimeout(() => {
+      this.probeTimers.delete(handle);
+      if ("failure" in probe) return failed(probe.failure, probe.detail);
+      const answer: HomeProbeReport = {
+        result: "ok",
+        ...(probe.version === undefined ? {} : { version: probe.version }),
+        latency_ms: MOCK_HOME_PROBE_MS,
+      };
+      this.emit({ type: "home_probe", ...answer });
+    }, MOCK_HOME_PROBE_MS);
+    this.probeTimers.add(handle);
+  }
 
   /** The manual proxy's password as the preview's keychain holds it (never in the state). */
   private proxyPassword: string | undefined;
@@ -3959,6 +4476,7 @@ export class MockBackend implements Backend {
     for (const t of this.modelTimers.values()) clearTimeout(t);
     this.modelTimers.clear();
     this.stopModelsMove();
+    this.clearHomeSync();
     this.listeners.clear();
   }
 
@@ -4009,6 +4527,38 @@ export class MockBackend implements Backend {
       this.emit({ type: "engines", ...engines });
   }
 
+  /** docs/dictation.md §10.10: a model under terms not agreed to is neither downloaded nor
+   *  imported; the core says so. */
+  private refuseUnagreedTerms(id: string): boolean {
+    const terms = this.state.models.find((m) => m.id === id)?.terms;
+    if (terms === undefined || terms.accepted) return false;
+    this.emit({ type: "error", message: MOCK_TERMS_FIRST });
+    return true;
+  }
+
+  /** `model_terms_accept`: recorded for this computer; the core scans the library again and
+   *  publishes the engines and the library. */
+  private acceptModelTerms(id: string) {
+    const model = this.state.models.find((m) => m.id === id);
+    if (model === undefined) {
+      this.emit({
+        type: "error",
+        message:
+          this.role === "phone" ? "models: 手机端不支持本地模型" : `models: 目录中没有 ${id}`,
+      });
+      return;
+    }
+    if (model.terms === undefined) {
+      this.emit({ type: "error", message: `models: ${id} 没有使用条款` });
+      return;
+    }
+    const models = this.state.models.map((m) =>
+      m.id === id && m.terms !== undefined ? { ...m, terms: { ...m.terms, accepted: true } } : m,
+    );
+    this.emit({ type: "engines", ...this.resolveEngines(this.state.settings.engines) });
+    this.emit({ type: "models", models });
+  }
+
   private downloadModel(id: string) {
     if (this.refuseWhileMoving()) return;
     const row = this.catalogueRow(id);
@@ -4027,6 +4577,7 @@ export class MockBackend implements Backend {
       current.kind === "verifying"
     )
       return;
+    if (this.refuseUnagreedTerms(id)) return;
     this.stopModelTimer(id);
     const total = row.size_bytes;
     // A model that comes as a package downloads the package (docs/dictation.md §29.12).
@@ -4099,6 +4650,7 @@ export class MockBackend implements Backend {
       current.kind === "verifying"
     )
       return;
+    if (this.refuseUnagreedTerms(id)) return;
     this.stopModelTimer(id);
     this.setModelState(id, { kind: "verifying" });
     this.laterModel(id, () => {
@@ -4401,6 +4953,15 @@ export class MockBackend implements Backend {
     if (url === undefined)
       return Promise.reject(new Error(`model_link_open: ${id} ${file} ${source}`));
     this.modelLinksOpened.push(url);
+    return Promise.resolve();
+  }
+
+  modelTermsOpen(id: string, link: "terms" | "policy"): Promise<void> {
+    const model = this.state.models.find((m) => m.id === id);
+    if (model?.terms === undefined)
+      return Promise.reject(new Error(`model_terms_open: ${id} comes under no terms`));
+    const url = MOCK_TERMS_PAGES[link];
+    this.modelTermsOpened.push(url);
     return Promise.resolve();
   }
 
@@ -5295,10 +5856,13 @@ export class MockBackend implements Backend {
     // §12: a take in 边说边输入 is never cleaned up, so neither is its trial. The mode is the take's:
     // the scene's when the live preview can serve it, the effective one otherwise.
     const sceneMode = scene?.overrides.output_mode;
+    // docs/dictation.md §10.10: on a local model that takes whole recordings only, every take
+    // runs whole.
     const mode =
       sceneMode == null
         ? engines.effective_output_mode
-        : sceneMode === "whole_take" || engines.live_ready
+        : sceneMode === "whole_take" ||
+            (engines.live_ready && !wholeTakeModelInUse(engines, this.state.models))
           ? sceneMode
           : "whole_take";
     const liveInject = wanted && mode === "live_inject";
@@ -5388,11 +5952,14 @@ export class MockBackend implements Backend {
   /** What the desktop shell reports after (re)registering both chords: the dictation chord, and the
    *  edit chord while it is on; nothing while the recorder holds the keyboard. */
   private hotkeyStatus(capturing: boolean): HotkeyStatus {
-    const { hotkey, edit_hotkey, solo_key, copy_last_hotkey } = this.state.settings;
+    const { hotkey, edit_hotkey, solo_key, copy_last_hotkey, learn_hotkey, home_hotkey } =
+      this.state.settings;
     return {
       ...(capturing ? {} : { registered: hotkey }),
       ...(capturing || edit_hotkey === null ? {} : { edit_registered: edit_hotkey }),
       ...(capturing || copy_last_hotkey == null ? {} : { copy_last_registered: copy_last_hotkey }),
+      ...(capturing || learn_hotkey == null ? {} : { learn_registered: learn_hotkey }),
+      ...(capturing || home_hotkey == null ? {} : { home_registered: home_hotkey }),
       ...(capturing ? {} : mockSoloStatus(solo_key)),
       pressed: false,
       capturing,
@@ -5447,8 +6014,9 @@ export class MockBackend implements Backend {
 
   /** A new session interrupts any dwell and starts listening at once — `ready: false` until the
    *  simulated device delivers its first samples (`MOCK_MIC_READY_MS`), then `ready: true` with a
-   *  fresh `started_at`; with `live_ready` the streaming partials follow (§11), shown in the pill
-   *  while `preview_source` names whose words they are (§11.10). */
+   *  fresh `started_at`; when something recognises this take while it is spoken the streaming
+   *  partials follow (§11), shown in the pill while `preview_source` names whose words they are
+   *  (§11.10). */
   private startDictation(kind: TakeKind) {
     this.clearDictationTimers();
     this.pinned = undefined;
@@ -5461,10 +6029,16 @@ export class MockBackend implements Backend {
     this.copiedSelection = undefined;
     // Like the core, the output mode is decided when the take starts (§12) — by the scene the
     // foreground app matches, if any (§18.4): its overrides apply to this take only. A voice edit
-    // (§19) is always one whole take and matches no scene; it keeps the app as its context.
-    this.takeMode = kind === "edit" ? "whole_take" : this.state.engines.effective_output_mode;
+    // (§19) is always one whole take and matches no scene; it keeps the app as its context. A home
+    // take (§36) is one whole take too, asks for no app and matches no scene.
+    this.takeMode = kind === "dictation" ? this.state.engines.effective_output_mode : "whole_take";
+    this.homeSent = false;
     this.injectedChars = 0;
+    this.takeTyped = 0;
+    this.takeSwitched = false;
+    this.takeFellBack = false;
     this.takeLive = undefined;
+    this.takeTextSource = undefined;
     this.takeContext = undefined;
     this.takeScene = undefined;
     this.takeModeError = undefined;
@@ -5472,8 +6046,8 @@ export class MockBackend implements Backend {
     this.takePresetId = this.state.settings.engines.refine_preset;
     this.takePresets = this.state.presets;
     this.takePreset = undefined;
-    // §22: a voice edit's instruction is spoken into the microphone.
-    this.takeSource = kind === "edit" ? "microphone" : this.state.settings.recording.source;
+    // §22: a voice edit's instruction and a home take's command are spoken into the microphone.
+    this.takeSource = kind === "dictation" ? this.state.settings.recording.source : "microphone";
     this.takeSegments = undefined;
     this.takeRecording = undefined;
     this.takeRetake = false;
@@ -5490,8 +6064,21 @@ export class MockBackend implements Backend {
       this.dwell(MOCK_DICTATION_DWELL_MS, session);
       return;
     }
-    // The core keeps the probe's answer sanitised (§18.2): a normalised id, one-line names.
-    const app = this.foregroundApp === null ? undefined : sanitizeForegroundApp(this.foregroundApp);
+    if (kind === "home" && !this.homeReady()) {
+      // §36: no Home Assistant set up — refused at the press, the microphone never opens.
+      this.emitPhase(
+        { phase: "failed", message: HOME_NOT_SET_UP_CORE_TEXT, code: "home_unavailable" },
+        session,
+      );
+      this.dwell(MOCK_DICTATION_DWELL_MS, session);
+      return;
+    }
+    // The core keeps the probe's answer sanitised (§18.2): a normalised id, one-line names. A home
+    // take does not ask.
+    const app =
+      this.foregroundApp === null || kind === "home"
+        ? undefined
+        : sanitizeForegroundApp(this.foregroundApp);
     const host = hostOsOf(this.state.identity?.platform ?? "other");
     if (kind === "edit" && app !== undefined && isTerminalApp(host, app.id)) {
       // §19.2: the copy chord is a terminal's interrupt; refused once the probe answered — no
@@ -5517,7 +6104,7 @@ export class MockBackend implements Backend {
     // (`settings.pinned_scene`) while the list still has it, like the core (user decision
     // 2026-10-01).
     const scene =
-      kind === "edit"
+      kind !== "dictation"
         ? undefined
         : app !== undefined
           ? matchScene(this.state.scenes, app)
@@ -5532,10 +6119,39 @@ export class MockBackend implements Backend {
       };
     const mode = scene?.overrides.output_mode;
     if (mode != null) {
-      const serviceable = mode === "whole_take" || this.state.engines.live_ready;
+      // docs/dictation.md §10.10: a local model that takes whole recordings only serves none of
+      // the streaming modes.
+      const serviceable =
+        mode === "whole_take" ||
+        (this.state.engines.live_ready &&
+          !wholeTakeModelInUse(this.state.engines, this.state.models));
       this.takeMode = serviceable ? mode : "whole_take";
-      if (!serviceable) this.takeModeError = MOCK_SCENE_MODE_NOT_READY;
+      // The core's `apply_scene`: with `live_ready` false, nothing recognises the take while it
+      // is spoken (no live source at all), or a fallback model stands in for the selected service
+      // (§3.5: one taking whole recordings for the realtime model, any for the built-in service;
+      // the live source then stays the selected service or is the local model's preview).
+      if (!serviceable)
+        this.takeModeError = mockSceneModeFallback(
+          mode,
+          wholeTakeModelInUse(this.state.engines, this.state.models)
+            ? "whole_take_model"
+            : this.state.engines.live_source === undefined
+              ? "not_ready"
+              : this.state.engines.asr_provider === "builtin"
+                ? "builtin_stand_in"
+                : "stand_in",
+        );
     }
+    // §11.10: whose sentences a streaming take's text is. The status resolved the configured output
+    // mode; a streaming take while the settings say 整段输出 (a scene's mode, a realtime model's
+    // stream) resolves its own: the built-in service writes a streaming take's text whether its
+    // words show or not, but recognises a whole take as it is spoken only while they do.
+    const configured = this.state.settings.engines;
+    this.takeStreams = isStreamingOutputMode(this.takeMode);
+    if (isStreamingOutputMode(this.takeMode))
+      this.takeTextSource = isStreamingOutputMode(configured.output_mode)
+        ? this.state.engines.live_source
+        : this.resolveEngines({ ...configured, output_mode: this.takeMode }).live_source;
     this.emitPhase(
       {
         phase: "listening",
@@ -5556,12 +6172,19 @@ export class MockBackend implements Backend {
         ready: true,
         locked,
       });
+      // The preview's spoken script is a dictation's; a home take shows no words while it listens.
+      if (kind === "home") return;
       const engines = this.state.engines;
-      if (!engines.live_ready) return;
-      const injecting = this.takeMode === "live_inject";
       // §11.10: the pill shows the words of `preview_source`, tagged with it; with the provider's
-      // words off, a realtime model's stream still makes the take's text, unseen.
+      // words off, a realtime model's stream or the built-in service still makes the take's text,
+      // unseen, while the pill shows the local model's words (the same script here) or none.
       const shown = engines.preview_source;
+      const hidden = this.takeTextHidden();
+      // The take's own sources decide, not `live_ready`, which says whether the streaming modes
+      // would take effect: while a fallback model taking whole recordings stands in for the
+      // realtime model it is false, and the Live preview model still previews the whole take.
+      if (shown === undefined && this.takeTextSource === undefined) return;
+      const injecting = this.takeMode === "live_inject";
       const tag = {
         ...(shown === undefined ? {} : { source: shown }),
         ...(engines.preview_provider === undefined ? {} : { provider: engines.preview_provider }),
@@ -5571,15 +6194,58 @@ export class MockBackend implements Backend {
         const phase = this.state.dictation.phase;
         if (script === undefined || !this.listeningIn(session) || phase.phase !== "listening")
           return;
-        // A degraded preview keeps what it showed and ignores later partials, like the core.
-        if (this.takeLive?.degraded !== undefined) return;
+        // A degraded preview keeps what it showed and ignores later partials, like the core; so
+        // does the pill once a streaming take's hidden text session failed (`simulateLiveDegraded`
+        // ends this loop then). Hidden text that failed in a take that no longer streams is not
+        // the pill's: the local model's words go on, while the take's text stays where it failed.
+        const failed = this.takeLive?.degraded !== undefined;
+        if (failed && !hidden) return;
         // `live_inject` pastes every committed sentence the moment it closes (§12): the mock's
-        // paste is instant, so `injected` follows `committed` and the cancel count follows both.
-        const injected = injecting ? script.committed.length : 0;
-        if (injecting) this.injectedChars = injectedChars(script.committed, injected);
-        const live: LiveText = { ...structuredClone(script), injected, ...tag };
-        this.takeLive = live;
-        if (shown !== undefined) this.emitPhase({ ...phase, live });
+        // paste is instant, so `injected` follows `committed` and the cancel count follows both —
+        // until a sentence finds another window in front (§14.3): nothing more is typed, the pill
+        // says so, and the rest is copied at the end (the core's `on_live_injected`); or until a
+        // paste is refused (§14.9) and falls back to the clipboard: nothing more is typed either,
+        // and the rest is written once at the end.
+        if (
+          injecting &&
+          !failed &&
+          !this.takeFellBack &&
+          script.committed.length > this.takeTyped
+        ) {
+          if (this.takeSwitched || this.pastesElsewhere()) this.takeSwitched = true;
+          else if (this.pasteFallsBack()) this.takeFellBack = true;
+          else this.takeTyped = script.committed.length;
+        }
+        const injected = injecting ? this.takeTyped : 0;
+        const live: LiveText = {
+          ...structuredClone(script),
+          injected,
+          // The pill's words are the take's text: a streaming take whose words show. Next to a
+          // hidden text session they are the local model's preview (the core's `on_live`).
+          streaming: this.takeStreams && !hidden,
+          switched: this.takeSwitched,
+          ...tag,
+        };
+        if (!failed) {
+          if (injecting) this.injectedChars = injectedChars(script.committed, injected);
+          this.takeLive = live;
+        }
+        // The local model's words next to hidden text carry no pasted marks (the core's
+        // `on_live_injected`); a window switch shows either way, also with no words on the pill,
+        // where a plain paste shows nothing.
+        if (shown !== undefined)
+          this.emitPhase({ ...phase, live: hidden ? { ...live, injected: 0 } : live });
+        else if (this.takeSwitched && phase.live?.switched !== true)
+          this.emitPhase({
+            ...phase,
+            live: {
+              committed: [],
+              current: "",
+              injected: 0,
+              streaming: this.takeStreams && !hidden,
+              switched: true,
+            },
+          });
         this.laterLive(MOCK_LIVE_STEP_MS, () => {
           step(n + 1);
         });
@@ -5618,6 +6284,36 @@ export class MockBackend implements Backend {
     });
   }
 
+  /** Whether the take's text comes from a session whose words the pill does not show
+   *  (docs/dictation.md §11.10): a realtime model's stream, or the built-in service in a streaming
+   *  mode, with 服务商的实时文字 off. The pill then shows the local model's words, or none. */
+  private takeTextHidden(): boolean {
+    return (
+      this.takeTextSource !== undefined && this.state.engines.preview_source !== this.takeTextSource
+    );
+  }
+
+  /** Whether a paste now would find another window in front and copy instead (docs/dictation.md
+   *  §14.3): `simulateWindowSwitch` on a desktop that pastes, with 只复制 for a switched window. */
+  private pastesElsewhere(): boolean {
+    return (
+      this.role !== "phone" &&
+      this.state.engines.inject === "paste" &&
+      this.windowSwitched &&
+      this.state.settings.engines.switched_window === "copy_only"
+    );
+  }
+
+  /** Whether a paste now would be refused and fall back to the clipboard (docs/dictation.md
+   *  §14.9): `simulatePasteRefused` or `simulatePortalUnavailable` on a desktop that pastes. */
+  private pasteFallsBack(): boolean {
+    return (
+      this.role !== "phone" &&
+      this.state.engines.inject === "paste" &&
+      (this.pasteRefused || this.portalUnavailable)
+    );
+  }
+
   /** Whether `session` is still the one listening (a stale timer must not touch a later take). */
   private listeningIn(session: number): boolean {
     return (
@@ -5625,23 +6321,48 @@ export class MockBackend implements Backend {
     );
   }
 
-  /** The core's test hook (docs/dictation.md §11 `StreamDegraded`): the streaming path failed
-   *  (model load, tap overrun, decoder error). The text shown so far stays, later partials are
-   *  ignored, and the recording continues to the whole-take result untouched. */
+  /** The core's test hook (docs/dictation.md §11 `StreamDegraded`): the streaming path that makes
+   *  the take's text failed (model load, tap overrun, decoder error). The text shown so far stays,
+   *  later partials are ignored, and the recording continues to the whole-take result untouched.
+   *  When the pill shows the local model's words next to that text (§11.10), they stop there too,
+   *  and in a streaming take the pill says that the rest comes after the release. */
   simulateLiveDegraded(reason: string) {
     const phase = this.state.dictation.phase;
     if (phase.phase !== "listening") return;
-    this.clearLiveTimers();
+    const hidden = this.takeTextHidden();
     const live: LiveText = {
       committed: [],
       current: "",
       injected: 0,
+      streaming: this.takeStreams && !hidden,
+      switched: this.takeSwitched,
       ...this.takeLive,
       degraded: reason,
     };
     this.takeLive = live;
-    // §11.10: hidden words stop unseen; the take still falls back to the whole recording.
-    if (this.state.engines.preview_source !== undefined) this.emitPhase({ ...phase, live });
+    if (!hidden) {
+      this.clearLiveTimers();
+      if (this.state.engines.preview_source !== undefined) this.emitPhase({ ...phase, live });
+    } else if (this.takeStreams) {
+      // §11.10, §12: the hidden text session of a streaming take failed, so the rest of its text
+      // comes after the release. The pill says so in place of the local model's words, which no
+      // longer matter and stop, also when it had no words yet (the core's `on_hidden_degraded`).
+      this.clearLiveTimers();
+      this.emitPhase({
+        ...phase,
+        live: {
+          committed: [],
+          current: "",
+          injected: 0,
+          switched: false,
+          ...phase.live,
+          degraded: reason,
+          streaming: true,
+        },
+      });
+    }
+    // The core's `degrade`: 边说边识别, and 边说边输入 before its first sentence, go whole from here.
+    if (this.takeMode === "streaming_final" || this.takeTyped === 0) this.takeStreams = false;
   }
 
   /** One hotkey edge into the activation machine (docs/dictation.md §13), simplified to what the
@@ -5728,6 +6449,10 @@ export class MockBackend implements Backend {
       this.finishEdit(current.started_at);
       return;
     }
+    if (this.takeKind === "home") {
+      this.finishHome(current.started_at);
+      return;
+    }
     this.clearLiveTimers();
     const startedAt = current.started_at;
     const session = this.state.dictation.session;
@@ -5761,6 +6486,15 @@ export class MockBackend implements Backend {
     const polished = refine && refineFailure === undefined;
     const asrMs = streaming ? MOCK_FINALIZE_MS : MOCK_ASR_MS;
     const raw = streaming ? preview : MOCK_DICTATION_RAW;
+    // §3.14: a streaming take the library's streaming model wrote names it and this computer, not
+    // the model the settings chose.
+    const byStreamingModel = streaming && this.takeTextSource === "local";
+    const recognisedBy = byStreamingModel
+      ? {
+          asr_model: this.catalogueRow(MOCK_STREAMING_MODEL_ID)?.name ?? MOCK_STREAMING_MODEL_ID,
+          asr_provider: "local" as const,
+        }
+      : { asr_model: engines.asr_model };
     const durationMs = Math.max(0, stoppedAt - startedAt);
     const segments = streaming && live !== undefined ? streamSegments(live, durationMs) : undefined;
     // The status names the clean-up's preset from the start of processing (§21).
@@ -5778,12 +6512,9 @@ export class MockBackend implements Backend {
     const finish = () => {
       if (this.state.dictation.session !== session) return;
       // The phone's result goes to its clipboard (docs/dictation.md §20.7), whatever the setting;
-      // another window in front copies instead of pasting (§14.3).
-      const switched =
-        this.role !== "phone" &&
-        engines.inject === "paste" &&
-        this.windowSwitched &&
-        this.state.settings.engines.switched_window === "copy_only";
+      // another window in front copies instead of pasting (§14.3), and once a sentence of
+      // 边说边输入 found one, the rest of that take is copied too.
+      const switched = this.pastesElsewhere() || (mode === "live_inject" && this.takeSwitched);
       // §14.9: the system did not allow the paste, or its portal could not be used for it; the text
       // waits on the clipboard.
       const asked = this.role !== "phone" && engines.inject === "paste" && !switched;
@@ -5804,6 +6535,24 @@ export class MockBackend implements Backend {
       const refined = polished ? vocabulary.correct(MOCK_DICTATION_TEXT).text : corrected.text;
       const ruled = vocabulary.applyRules(refined);
       const text = ruled.text;
+      // `live_inject` (§12, §14.3): what was not typed goes to the clipboard on its own when
+      // sentences were, and the result card offers only that (`done.rest`): copied for another
+      // window without the separator in front; after a refused paste, in the same window, with
+      // it, so that the card's 粘贴 continues the typed text (the core's `finish_live_inject`).
+      const typed =
+        mode === "live_inject" && (switched || refused || unavailable) ? this.takeTyped : 0;
+      const vocabularyOf = (pieces: readonly string[]) =>
+        vocabulary.applyRules(vocabulary.correct(joinLiveText(pieces)).text).text.trim();
+      const rest = (() => {
+        if (typed === 0 || live === undefined) return "";
+        const after = vocabularyOf([
+          ...live.committed.slice(typed).map((s) => s.text),
+          live.current,
+        ]);
+        if (switched || after.length === 0) return after;
+        const before = vocabularyOf(live.committed.slice(0, typed).map((s) => s.text));
+        return liveTextGap(before, after) + after;
+      })();
       if (text.trim().length === 0) {
         this.emitPhase({
           phase: "failed",
@@ -5860,6 +6609,7 @@ export class MockBackend implements Backend {
         ...(refused ? { clipboard_code: "remote_denied" as const } : {}),
         ...(unavailable ? { clipboard_code: "remote_unavailable" as const } : {}),
         ...checked,
+        ...(rest.trim().length === 0 ? {} : { rest }),
       };
       const entry: HistoryEntry = {
         id: this.uuid(),
@@ -5867,7 +6617,7 @@ export class MockBackend implements Backend {
         raw_text: raw,
         text,
         refined: polished,
-        asr_model: engines.asr_model,
+        ...recognisedBy,
         ...(polished ? { refine_model: engines.refine_model } : {}),
         ...(refineFailure === undefined ? {} : { refine_failure: refineFailure }),
         // As the core: a failed request keeps the service's words (§3.6).
@@ -6033,9 +6783,88 @@ export class MockBackend implements Backend {
     });
   }
 
+  /** A home take's pipeline (docs/dictation.md §36): transcribing (the command, the dictionary's
+   *  corrections) → commanding (with Home Assistant) → answered, or failed with code `home` when
+   *  the request fails. Nothing is polished, no replacement rule runs, nothing is typed or copied,
+   *  no recording is kept and no history entry is made; a command corrected away is no speech. */
+  private finishHome(startedAt: number) {
+    this.clearLiveTimers();
+    const session = this.state.dictation.session;
+    const stoppedAt = this.now();
+    const releasedAt = this.releasedAt ?? stoppedAt;
+    this.releasedAt = undefined;
+    const durationMs = Math.max(0, stoppedAt - startedAt);
+    this.emitPhase({
+      phase: "processing",
+      stage: "transcribing",
+      started_at: stoppedAt,
+      stage_started_at: stoppedAt,
+    });
+    this.laterDictation(MOCK_ASR_MS, () => {
+      if (this.state.dictation.session !== session) return;
+      const raw = this.homeOptions.heard;
+      const text = Vocabulary.compile(this.state.dictionary, this.state.rules).correct(raw).text;
+      if (text.trim().length === 0) {
+        this.emitPhase({ phase: "failed", message: MOCK_NO_SPEECH, code: "no_speech" });
+        this.dwell(MOCK_DICTATION_DWELL_MS, session);
+        return;
+      }
+      // From here a cancel is too late: Home Assistant may act on the command already.
+      this.homeSent = true;
+      this.homeCommands.push(text);
+      const sentAt = this.now();
+      this.emitPhase({
+        phase: "processing",
+        stage: "commanding",
+        started_at: stoppedAt,
+        stage_started_at: sentAt,
+      });
+      this.laterDictation(MOCK_HOME_MS, () => {
+        if (this.state.dictation.session !== session) return;
+        const answer = this.homeOptions.answer;
+        if ("failure" in answer) {
+          const detail = answer.detail === undefined ? "" : `：${answer.detail}`;
+          this.emitPhase({
+            phase: "failed",
+            message: `home: ${HOME_FAILURE_CORE_TEXT[answer.failure]}${detail}`,
+            code: "home",
+          });
+          // A request that failed is a result card (the core's `is_card`).
+          this.dwellOrPin(MOCK_DICTATION_FAILED_DWELL_MS, session, true);
+          return;
+        }
+        const pressedAt = this.takeStartedAt;
+        const timing: TakeTiming = {
+          pressed_at: pressedAt,
+          device_open_ms: 0,
+          first_audio_ms: Math.max(0, startedAt - pressedAt),
+          released_ms: Math.max(0, releasedAt - pressedAt),
+          tail_ms: Math.max(0, stoppedAt - releasedAt),
+          asr_ms: MOCK_ASR_MS,
+          insert_ms: 0,
+          home_ms: Math.max(0, this.now() - sentAt),
+          done_ms: Math.max(0, this.now() - pressedAt),
+        };
+        this.emitPhase({
+          phase: "answered",
+          text,
+          raw_text: raw,
+          duration_ms: durationMs,
+          asr_ms: MOCK_ASR_MS,
+          answer: structuredClone(answer),
+          timing,
+        });
+        // An answer Home Assistant did not carry out is a card; the others dwell like a text.
+        this.dwellOrPin(MOCK_DICTATION_FAILED_DWELL_MS, session, answer.kind.type === "error");
+      });
+    });
+  }
+
   private cancelDictation() {
     const current = this.state.dictation.phase.phase;
     if (current !== "listening" && current !== "processing") return;
+    // §36: once Home Assistant has a home take's command, the cancel is too late; its answer shows.
+    if (this.takeKind === "home" && this.homeSent) return;
     this.clearDictationTimers();
     this.clearLiveTimers();
     this.clearExtraStop();
@@ -6793,7 +7622,10 @@ export function sampleBackup(nowMs: number): MockBackupFile {
  *  瑞迪斯 → Redis and 泰普斯克瑞普特 → TypeScript twice) and two seen once. */
 export function sampleSuggestionTakes(nowMs: number): HistoryEntry[] {
   const newest = startOfLocalDay(nowMs) - 3 * DAY_MS + 18 * 3_600_000;
-  const takes: [string, string][] = [
+  // The third text is the take as the user corrected it in the application (docs/dictation.md
+  // §35): the learning suggestions mark those pairs 你的修改, or 自动跟踪 when the fourth says the
+  // field was followed (§35.10).
+  const takes: [string, string, string?, ("selection" | "follow")?][] = [
     ["用维他命录了一段会议纪要", "用 Voltip 录了一段会议纪要。"],
     ["库伯内提斯集群要升级", "Kubernetes 集群要升级。"],
     ["缓存先放到瑞迪斯里", "缓存先放到 Redis 里。"],
@@ -6807,12 +7639,29 @@ export function sampleSuggestionTakes(nowMs: number): HistoryEntry[] {
     ["泰普斯克瑞普特的类型检查没过", "TypeScript 的类型检查没过。"],
     ["打开格拉法纳上的曲线", "打开 Grafana 上的曲线。"],
     ["维他命的悬浮窗挡住了按钮", "Voltip 的悬浮窗挡住了按钮。"],
+    ["维他命的设置页打不开", "维他命的设置页打不开。", "Voltip 的设置页打不开。"],
+    ["我在用 Quinn for max 做测试", "我在用 Quinn for max 做测试。", "我在用 Qwen 4 max 做测试。"],
+    [
+      "今天测试一下千问四Max的推理能力",
+      "今天测试一下千问四Max的推理能力。",
+      "今天测试一下Qwen 4 Max的推理能力。",
+      "follow",
+    ],
   ];
-  return takes.map(([raw, text], i) => ({
+  return takes.map(([raw, text, corrected, via = "selection"], i) => ({
     id: `00000000-0000-4000-8000-${String(900 + i).padStart(12, "0")}`,
     at_ms: newest - i * 3 * 3_600_000,
     raw_text: raw,
     text,
+    ...(corrected === undefined
+      ? {}
+      : {
+          corrected: {
+            text: corrected,
+            at_ms: newest - i * 3 * 3_600_000 + 600_000,
+            via,
+          },
+        }),
     refined: true,
     asr_model: MOCK_ENGINE_BUILTIN.asr_model,
     refine_model: MOCK_ENGINE_BUILTIN.refine_model,

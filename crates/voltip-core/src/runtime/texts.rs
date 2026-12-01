@@ -22,7 +22,7 @@ use voltip_protocol::app::{AppMessage, MAX_PHONE_TEXT_CHARS, PhoneTextFailure, P
 use super::takes::PhoneEvent;
 use super::{CoreEvent, Runtime, now_ms};
 use crate::CoreError;
-use crate::dictation::{DictationError, DictationPhase, Injection, OutputMode, TakeKind, Via};
+use crate::dictation::{DictationError, Injection, OutputMode, TakeKind, Via};
 use crate::history::{EntryOrigin, HistoryEntry, OriginKind, Outcome};
 use crate::paste::{PasteFailure, PasteOutcome, PasteTarget, paste_blocking, valid_paste_text};
 use crate::phone::{SentText, SentTextFailure, SentTextState};
@@ -92,12 +92,9 @@ impl Runtime {
         }
     }
 
-    /// No take is running (a finished one may still be on screen).
+    /// No take is running (a finished one, a home take's answer among them, may still be on screen).
     fn take_idle(&self) -> bool {
-        matches!(
-            self.dictation.status().phase,
-            DictationPhase::Idle | DictationPhase::Done { .. } | DictationPhase::Failed { .. } | DictationPhase::Cancelled { .. }
-        )
+        crate::PhaseHint::from(&self.dictation.status().phase) == crate::PhaseHint::Idle
     }
 
     /// Hand the oldest waiting text to the injector if none is there and no take is running;
@@ -109,6 +106,8 @@ impl Runtime {
         }
         let Some(text) = self.texts.queue.pop_front() else { return false };
         self.texts.busy = true;
+        // docs/dictation.md §35.10: this text is not the user's edit of a followed take.
+        self.end_edit_follow_for_paste();
         let injector = self.dictation.injector();
         let tx = self.phone_tx.clone();
         tokio::spawn(async move {
@@ -166,6 +165,7 @@ impl Runtime {
             preset: None,
             origin: Some(EntryOrigin { device: text.name, kind: origin_kind(text.source) }),
             processed: None,
+            corrected: None,
             file: None,
             timing: None,
             glossary_sent: None,
@@ -189,6 +189,8 @@ impl Runtime {
             self.emit(CoreEvent::PasteResult { request_id, outcome: PasteOutcome::Failed { reason } });
             return;
         }
+        // docs/dictation.md §35.10: the pasted text is not the user's edit of a followed take.
+        self.end_edit_follow_for_paste();
         self.texts.busy = true;
         let (injector, probe, tx) = (self.dictation.injector(), self.dictation.probe(), self.phone_tx.clone());
         tokio::spawn(async move {

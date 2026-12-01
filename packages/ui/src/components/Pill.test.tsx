@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { type DictationPhase, type HomeAnswer, homeAnswerCard } from "@voltip/shared";
 import {
   LIVE_CAPTION_MAX_CHARS,
   LiveCaption,
@@ -161,6 +162,44 @@ describe("Pill live preview (docs/dictation.md §11)", () => {
     rerender(<Pill state="listening" readout="00:03" />);
     expect(screen.getByRole("status")).toHaveClass("h-10");
     expect(screen.queryByTestId("pill-live")).toBeNull();
+  });
+
+  it("regression: while listening a notice with a warning lamp says what happens to the rest of the text, above the waveform, also before any words (docs/dictation.md §12, §14.3)", () => {
+    // The review of 边说边输入 on realtime models, 2026-11-23: after a window switch, or when the
+    // live session of a streaming take stopped, the pill went on as if nothing had happened.
+    const { rerender } = render(
+      <Pill
+        state="listening"
+        readout="00:05"
+        live={{ committed: "你好，世界。", current: "今天" }}
+        notice="窗口已切换，余下的文字松开后复制"
+      />,
+    );
+    const pill = screen.getByRole("status");
+    expect(pill).toHaveClass("h-14");
+    expect(screen.getByTestId("pill-live-notice")).toHaveTextContent(
+      "窗口已切换，余下的文字松开后复制",
+    );
+    // The words stay, the notice takes the preview tag's place (in English the two leave no room
+    // for the words), and the waveform row is unchanged.
+    expect(screen.getByTestId("pill-live")).toHaveTextContent(/^你好，世界。今天$/);
+    expect(screen.queryByTestId("pill-live-tag")).toBeNull();
+    expect(pill).toHaveTextContent("00:05");
+    // No words yet: the notice alone above the waveform.
+    rerender(<Pill state="listening" readout="00:01" notice="实时识别中断，松开后补齐其余文字" />);
+    expect(screen.getByRole("status")).toHaveClass("h-14");
+    expect(screen.queryByTestId("pill-live")).toBeNull();
+    expect(screen.getByTestId("pill-live-notice")).toHaveTextContent(
+      "实时识别中断，松开后补齐其余文字",
+    );
+    // Without one the pill is as before: the words with their tag; other states draw none.
+    rerender(<Pill state="listening" live={{ committed: "你好，世界。", current: "今天" }} />);
+    expect(screen.getByTestId("pill-live-tag")).toHaveTextContent("预览");
+    rerender(<Pill state="listening" readout="00:01" />);
+    expect(screen.getByRole("status")).toHaveClass("h-10");
+    expect(screen.queryByTestId("pill-live-notice")).toBeNull();
+    rerender(<Pill state="processing" notice="实时识别中断，松开后补齐其余文字" />);
+    expect(screen.queryByTestId("pill-live-notice")).toBeNull();
   });
 
   it("regression: a long live caption keeps its tail — a leading ellipsis, at most 40 characters, the current sentence always visible", () => {
@@ -481,6 +520,189 @@ describe("Pill result card (docs/dictation.md §28)", () => {
     rerender(<Pill state="inserted" label="已插入 9 字" readout="粘贴" levels={[0.2]} />);
     expect(screen.getByText("粘贴")).toBeInTheDocument();
     expect(screen.queryByRole("button")).toBeNull();
+  });
+});
+
+describe("Pill answer card (docs/dictation.md §36)", () => {
+  const target = (name: string) => ({ name, kind: "entity" });
+  const answered = (
+    answer: Partial<HomeAnswer>,
+    text = "打开客厅灯",
+    raw = text,
+  ): Extract<DictationPhase, { phase: "answered" }> => ({
+    phase: "answered",
+    text,
+    raw_text: raw,
+    duration_ms: 1400,
+    asr_ms: 300,
+    answer: {
+      kind: { type: "action_done" },
+      success: [],
+      failed: [],
+      continue_conversation: false,
+      ...answer,
+    },
+  });
+  /** The card as the pill window draws it: the shared words, the error style by their rule. */
+  const renderCard = (phase: Extract<DictationPhase, { phase: "answered" }>) => {
+    const card = homeAnswerCard(phase);
+    return render(
+      <Pill
+        state={card.failed ? "error" : "inserted"}
+        tag="家居"
+        answer={card}
+        onDismiss={() => undefined}
+      />,
+    );
+  };
+
+  it("regression: plan item 10a — the command above, the sentence and the targets below, each cut to one line, the whole in the tooltip, two rows inside the 480 px window", async () => {
+    const user = userEvent.setup();
+    const dismiss = vi.fn();
+    const { container } = render(
+      <Pill
+        state="inserted"
+        tag="家居"
+        levels={[0.2, 0.8]}
+        via="VS Code"
+        readout="粘贴"
+        answer={{
+          command: "打开客厅灯",
+          speech: "已打开客厅的灯",
+          targets: "成功：客厅、吸顶灯、灯带",
+          title: "打开客厅灯\n已打开客厅的灯\n成功：客厅、吸顶灯、灯带",
+        }}
+        onDismiss={dismiss}
+      />,
+    );
+    const pill = screen.getByRole("status");
+    expect(pill.className).toContain("h-14");
+    expect(pill.className).toContain("max-w-[464px]");
+    expect(pill.className).toContain("border-accent");
+    // The kind tag leads, then the check, the two rows and ×.
+    expect(pill.firstElementChild).toBe(screen.getByTestId("pill-tag"));
+    expect(screen.getByTestId("pill-tag")).toHaveTextContent("家居");
+    expect(container.querySelector('[data-icon="check"]')).not.toBeNull();
+    const command = screen.getByTestId("pill-answer-command");
+    expect(command).toHaveTextContent("打开客厅灯");
+    for (const cls of ["min-w-0", "truncate", "text-pill-muted", "text-[12px]"])
+      expect(command.className).toContain(cls);
+    const line = screen.getByTestId("pill-answer-line");
+    expect(line).toHaveTextContent("已打开客厅的灯 · 成功：客厅、吸顶灯、灯带");
+    for (const cls of ["min-w-0", "truncate"]) expect(line.className).toContain(cls);
+    expect(screen.getByTestId("pill-answer-targets").className).toContain("text-pill-muted");
+    expect(screen.getByTestId("pill-answer")).toHaveAttribute(
+      "title",
+      "打开客厅灯\n已打开客厅的灯\n成功：客厅、吸顶灯、灯带",
+    );
+    expect(screen.getByTestId("pill-answer").className).toContain("min-w-0");
+    // No room for the inserted pill's flourishes; nothing else answers.
+    expect(container.querySelector('[role="img"][data-state]')).toBeNull();
+    expect(screen.queryByText("→ VS Code")).toBeNull();
+    expect(screen.queryByText("粘贴")).toBeNull();
+    expect(screen.queryByTestId("pill-card-text")).toBeNull();
+    expect(screen.queryByTestId("pill-answer-reply")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "关闭" }));
+    expect(dismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it("every case of plan item 10a: all done, none done, some done, no sentence, no targets, a corrected command, more than three names", () => {
+    const cases: [Extract<DictationPhase, { phase: "answered" }>, string, string, string][] = [
+      [
+        answered({ speech: "已打开", success: ["客厅", "吸顶灯", "灯带"].map(target) }),
+        "inserted",
+        "已打开 · 成功：客厅、吸顶灯、灯带",
+        "打开客厅灯\n已打开\n成功：客厅、吸顶灯、灯带",
+      ],
+      [
+        answered({ speech: "没有打开", failed: [target("卧室灯")] }),
+        "error",
+        "没有打开 · 未成功：卧室灯",
+        "打开客厅灯\n没有打开\n未成功：卧室灯",
+      ],
+      [
+        answered({ speech: "已打开部分灯", success: [target("客厅灯")], failed: [target("书房")] }),
+        "inserted",
+        "已打开部分灯 · 成功：客厅灯 · 未成功：书房",
+        "打开客厅灯\n已打开部分灯\n成功：客厅灯\n未成功：书房",
+      ],
+      [
+        answered({ success: [target("灯")] }),
+        "inserted",
+        "已完成 · 成功：灯",
+        "打开客厅灯\n已完成\n成功：灯",
+      ],
+      [
+        answered({ kind: { type: "error", code: "no_intent_match" } }),
+        "error",
+        "Home Assistant 没有处理这句话（no_intent_match）",
+        "打开客厅灯\nHome Assistant 没有处理这句话（no_intent_match）",
+      ],
+      [
+        answered({ kind: { type: "query_answer" }, speech: "客厅现在 23 度" }),
+        "inserted",
+        "客厅现在 23 度",
+        "打开客厅灯\n客厅现在 23 度",
+      ],
+      [
+        answered({ speech: "已打开" }, "打开客厅灯", "打开客厅等"),
+        "inserted",
+        "已打开",
+        "识别：打开客厅等 → 纠正后：打开客厅灯\n已打开",
+      ],
+      [
+        answered({ speech: "已关闭", success: ["A", "B", "C", "D", "E"].map(target) }),
+        "inserted",
+        "已关闭 · 成功：A、B、C 等 5 个",
+        "打开客厅灯\n已关闭\n成功：A、B、C、D、E",
+      ],
+    ];
+    for (const [phase, state, line, title] of cases) {
+      const { unmount } = renderCard(phase);
+      // Side by side, so a wrong case names its second row.
+      expect([
+        screen.getByTestId("pill-answer-line").textContent,
+        screen.getByRole("status").getAttribute("data-state"),
+        screen.getByTestId("pill-answer-command").textContent,
+        screen.getByTestId("pill-answer").getAttribute("title"),
+      ]).toEqual([line, state, phase.text, title]);
+      unmount();
+    }
+  });
+
+  it("an answer Home Assistant did not carry out reads as an error; a question it asked back says how to answer", () => {
+    const { container, unmount } = renderCard(
+      answered({ kind: { type: "error", code: "no_valid_targets" }, speech: "没有找到书房灯" }),
+    );
+    expect(screen.getByRole("status").className).toContain("border-danger");
+    expect(container.querySelector('[data-icon="alert"]')).not.toBeNull();
+    expect(screen.queryByTestId("pill-error-text")).toBeNull();
+    unmount();
+    renderCard(
+      answered({
+        kind: { type: "query_answer" },
+        speech: "要调到多少度？",
+        continue_conversation: true,
+      }),
+    );
+    expect(screen.getByTestId("pill-answer-reply")).toHaveTextContent("再按家居键回答");
+    expect(screen.getByTestId("pill-answer").getAttribute("title")?.split("\n").at(-1)).toBe(
+      "再按家居键回答",
+    );
+  });
+
+  it("only a finished take shows an answer, and a card without × has none", () => {
+    const answer = { command: "打开客厅灯", speech: "已打开", title: "打开客厅灯\n已打开" };
+    const { rerender } = render(<Pill state="processing" answer={answer} />);
+    expect(screen.queryByTestId("pill-answer")).toBeNull();
+    expect(screen.getByRole("status").className).toContain("h-10");
+    rerender(<Pill state="inserted" answer={answer} />);
+    expect(screen.getByTestId("pill-answer")).toBeInTheDocument();
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByTestId("pill-answer-targets")).toBeNull();
+    rerender(<Pill state="inserted" answer={{ ...answer, targets: "", reply: "" }} />);
+    expect(screen.queryByTestId("pill-answer-targets")).toBeNull();
+    expect(screen.queryByTestId("pill-answer-reply")).toBeNull();
   });
 });
 

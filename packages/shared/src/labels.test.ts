@@ -56,8 +56,14 @@ import {
   themeName,
   themeSubtitle,
   viaLabel,
+  HOME_CARD_NAMES,
+  homeAnswerCard,
+  homeAnswerLine,
+  homeAnswerSpeech,
+  homeAnswerTargets,
+  homeReasonText,
 } from "./labels";
-import type { DictationFailureCode, DictationPhase } from "./schema";
+import type { DictationFailureCode, DictationPhase, HomeAnswer } from "./schema";
 import { MESSAGES } from "./i18n";
 import { type MessageTree, leafPaths, lookup } from "./i18n/runtime";
 
@@ -377,6 +383,32 @@ describe("labels", () => {
     });
   });
 
+  it("regression: a finished 边说边输入 take that copied only its rest counts the copied characters, as the pill does (docs/dictation.md §12, §14.3)", () => {
+    // The review of 2026-11-24: after a window switch the pill said 「窗口已切换，余下 7 字已复制」
+    // (`doneChars` counts `rest`), while the home card's line, from this label, said 「已复制 13
+    // 字」: the whole take's `chars`, whose start was typed already.
+    const whole = {
+      phase: "done" as const,
+      text: "你好，世界。今天天气很好。",
+      raw_text: "你好，世界。今天天气很好。",
+      chars: 13,
+      via: "clipboard" as const,
+      refined: false,
+      duration_ms: 2400,
+      asr_ms: 120,
+      mode: "live_inject" as const,
+      clipboard_code: "target_changed" as const,
+    };
+    const copied = { ...whole, rest: "今天天气很好。" };
+    expect(takePhaseLabel({ phase: copied, kind: "dictation" }, 0)).toEqual({
+      text: "已复制 7 字 · 剪贴板",
+      tone: "ok",
+    });
+    expect(dictationPhaseLabel(copied, 0, "en").text).toBe("Copied 7 chars · Clipboard");
+    // Without a rest the whole take counts, as before.
+    expect(dictationPhaseLabel(whole, 0).text).toBe("已复制 13 字 · 剪贴板");
+  });
+
   it("labels history outcomes, secrets, routes and formats durations", () => {
     expect(outcomeLabel({ kind: "inserted", via: "paste" })).toEqual({
       text: "已插入 · 粘贴",
@@ -539,6 +571,28 @@ describe("labels in English", () => {
 });
 
 describe("live preview text (docs/dictation.md §11)", () => {
+  it("regression: a closing quote, an ellipsis or a dash takes the script of the character in front of it, as the core's join rule (docs/dictation.md §12)", () => {
+    // The review of 边说边输入, 2026-11-23: a Chinese sentence closing on ” or …… got a space after
+    // it in front of Latin text, and 边说边输入 typed one after it in front of Chinese too (they are
+    // not CJK code points; 」 is, and never got one). The core joins and types with one rule now
+    // (`needs_space`, mod.rs `inject_prefix_follows_the_join_rule`); the pill, the preview and the
+    // mock's counts join the same way.
+    expect(liveTextGap("他说“你好”", "Hello")).toBe("");
+    expect(liveTextGap("等一下……", "OK")).toBe("");
+    expect(liveTextGap("就这样——", "Go")).toBe("");
+    expect(liveTextGap("He said “hi”", "Then")).toBe(" ");
+    expect(liveTextGap("wait…", "then")).toBe(" ");
+    // Nothing but such marks: the mark itself decides.
+    expect(liveTextGap("“", "a")).toBe(" ");
+    expect(joinLiveText(["他说“你好”", "Hello", "world."])).toBe("他说“你好”Hello world.");
+    // As `inject_prefix`: nothing in front of the first sentence or next to CJK, one space
+    // between Latin sentences.
+    expect(liveTextGap("你好 Rust", "很好")).toBe("");
+    expect(liveTextGap("你好 Rust", "and Go")).toBe(" ");
+    expect(liveTextGap("Rust 很好", "Next")).toBe("");
+    expect(liveTextGap("123", "456")).toBe(" ");
+  });
+
   it("regression: joinLiveText mirrors LiveText::preview — no space at CJK boundaries, one space between Latin words", () => {
     expect(joinLiveText(["你好。", "hello world.", "今天"])).toBe("你好。hello world.今天");
     expect(joinLiveText(["Hello.", "How are"])).toBe("Hello. How are");
@@ -618,7 +672,11 @@ describe("local model names (docs/dictation.md §10)", () => {
       "推荐；Qwen3-ASR 0.6B，30 语种自动识别，自带标点；690 MB",
     );
     expect(modelDescription("qwen3-asr-1.7b", "core text", "en")).toMatch(/^Qwen3-ASR 1\.7B/);
-    expect(modelDescription("zipformer-stream-zh-en", "core text", "en")).toMatch(/final text/);
+    // The words changed on purpose on 2026-11-23 (in 边说边识别 / 边说边输入 with another provider
+    // the model's sentences are the text); the English is still looked up by id.
+    expect(modelDescription("zipformer-stream-zh-en", "core text", "en")).toMatch(
+      /only shows the words/,
+    );
     expect(modelDescription("future-model", "core text", "en")).toBe("core text");
     expect(modelTierLabel("balanced")).toBe("均衡");
     expect(modelTierLabel("accurate")).toBe("高精度");
@@ -844,6 +902,172 @@ describe("voice edit labels (section 19)", () => {
     expect(takeFailureText(edit(failed("selection", "selection: clipboard: busy")), "en")).toBe(
       "Could not read the selection: clipboard: busy",
     );
+  });
+});
+
+describe("home take labels (section 36)", () => {
+  const now = 10_000;
+  const home = <P extends DictationPhase>(phase: P) => ({ phase, kind: "home" as const });
+  const target = (name: string) => ({ name, kind: "entity" });
+  const answered = (
+    answer: Partial<HomeAnswer>,
+    text = "打开客厅灯",
+    raw = text,
+  ): Extract<DictationPhase, { phase: "answered" }> => ({
+    phase: "answered",
+    text,
+    raw_text: raw,
+    duration_ms: 1400,
+    asr_ms: 300,
+    answer: {
+      kind: { type: "action_done" },
+      success: [],
+      failed: [],
+      continue_conversation: false,
+      ...answer,
+    },
+  });
+
+  it("a home take listens for a command, hands it to Home Assistant and its phase line is the answer card's second row", () => {
+    expect(
+      takePhaseLabel(
+        home({ phase: "listening", started_at: now - 3000, ready: true, locked: false }),
+        now,
+      ).text,
+    ).toBe("正在听家居指令… 00:03");
+    expect(
+      takePhaseLabel(home({ phase: "processing", stage: "commanding", started_at: now }), now).text,
+    ).toBe("正在交给 Home Assistant…");
+    expect(processingStageLabel("commanding", "en")).toBe("Sending to Home Assistant…");
+    expect(
+      takePhaseLabel(
+        home(answered({ speech: "已打开客厅的灯", success: [target("客厅"), target("灯带")] })),
+        now,
+      ),
+    ).toEqual({ text: "已打开客厅的灯 · 成功：客厅、灯带", tone: "ok" });
+    // An answer Home Assistant did not carry out, or whose targets all failed, reads as an error.
+    expect(
+      takePhaseLabel(home(answered({ kind: { type: "error", code: "no_valid_targets" } })), now),
+    ).toEqual({ text: "Home Assistant 没有处理这句话（no_valid_targets）", tone: "danger" });
+    expect(takePhaseLabel(home(answered({ failed: [target("卧室灯")] })), now)).toEqual({
+      text: "已完成 · 未成功：卧室灯",
+      tone: "danger",
+    });
+    expect(homeAnswerLine(answered({ speech: "Done" }).answer, "en")).toBe("Done");
+  });
+
+  it("regression: the answer card per plan item 10a — every target summary, the fallback sentences, the first three names and the full tooltip", () => {
+    // All succeeded, three names: no count.
+    const all = homeAnswerCard(
+      answered({ speech: "已打开", success: [target("客厅"), target("吸顶灯"), target("灯带")] }),
+    );
+    expect(all).toEqual({
+      command: "打开客厅灯",
+      speech: "已打开",
+      targets: "成功：客厅、吸顶灯、灯带",
+      title: "打开客厅灯\n已打开\n成功：客厅、吸顶灯、灯带",
+      failed: false,
+    });
+    // All failed: the error style, the not-done names.
+    const none = homeAnswerCard(answered({ speech: "没有打开", failed: [target("卧室灯")] }));
+    expect([none.targets, none.failed]).toEqual(["未成功：卧室灯", true]);
+    // Some failed: both parts, the ordinary style.
+    const some = homeAnswerCard(
+      answered({ speech: "已打开部分灯", success: [target("客厅灯")], failed: [target("书房")] }),
+    );
+    expect([some.targets, some.failed]).toEqual(["成功：客厅灯 · 未成功：书房", false]);
+    // No targets: no summary at all.
+    expect(homeAnswerCard(answered({ speech: "好的" })).targets).toBeUndefined();
+    // No sentence: the card's own words, the summary still after them.
+    expect(homeAnswerCard(answered({ success: [target("灯")] }))).toMatchObject({
+      speech: "已完成",
+      targets: "成功：灯",
+    });
+    expect(homeAnswerCard(answered({ kind: { type: "query_answer" }, speech: " " })).speech).toBe(
+      "Home Assistant 没有给出回答",
+    );
+    expect(homeAnswerCard(answered({ kind: { type: "unknown" } })).speech).toBe(
+      "Home Assistant 没有给出回答",
+    );
+    expect(homeAnswerCard(answered({ kind: { type: "error", code: "" } })).speech).toBe(
+      "Home Assistant 没有处理这句话",
+    );
+    expect(
+      homeAnswerSpeech(answered({ kind: { type: "error", code: "no_intent_match" } }).answer, "en"),
+    ).toBe("Home Assistant did not handle this (no_intent_match)");
+    // More than three: the first three and how many; the tooltip lists every one.
+    const many = homeAnswerCard(
+      answered({
+        speech: "已关闭全部灯",
+        success: ["A", "B", "C", "D", "E"].map(target),
+        failed: ["X", "Y", "Z", "W"].map(target),
+      }),
+    );
+    expect(many.targets).toBe("成功：A、B、C 等 5 个 · 未成功：X、Y、Z 等 4 个");
+    expect(many.title).toBe("打开客厅灯\n已关闭全部灯\n成功：A、B、C、D、E\n未成功：X、Y、Z、W");
+    expect(
+      homeAnswerTargets(answered({ success: ["A", "B", "C", "D"].map(target) }).answer, "en"),
+    ).toBe("Done: A, B, C and 1 more");
+    expect(
+      homeAnswerTargets(answered({ failed: ["A", "B"].map(target) }).answer, "en", undefined),
+    ).toBe("Not done: A, B");
+    // The dictionary changed the command: the tooltip says what was heard and what went out.
+    const corrected = homeAnswerCard(answered({ speech: "已打开" }, "打开客厅灯", "打开客厅等"));
+    expect(corrected.command).toBe("打开客厅灯");
+    expect(corrected.title).toBe("识别：打开客厅等 → 纠正后：打开客厅灯\n已打开");
+    // Home Assistant asked something back: the card says how to answer.
+    const asked = homeAnswerCard(
+      answered({
+        kind: { type: "query_answer" },
+        speech: "要调到多少度？",
+        continue_conversation: true,
+      }),
+    );
+    expect([asked.reply, asked.title.split("\n").at(-1)]).toEqual([
+      "再按家居键回答",
+      "再按家居键回答",
+    ]);
+    expect(homeAnswerCard(answered({ speech: "x", continue_conversation: true }), "en").reply).toBe(
+      "Press the smart home shortcut again to answer",
+    );
+    expect(HOME_CARD_NAMES).toBe(3);
+  });
+
+  it("regression: an English answer without Home Assistant's sentence says Completed, not Done twice", () => {
+    // Code review 2026-11-29: homeAnswerLine of an action_done without speech whose target was
+    // done read "Done · Done: Lamp" in English, the fallback and the targets' label one word.
+    const done = answered({ success: [target("Lamp")] }).answer;
+    expect(homeAnswerLine(done, "en")).toBe("Completed · Done: Lamp");
+    expect(homeAnswerSpeech(answered({}).answer, "en")).toBe("Completed");
+    expect(homeAnswerLine(answered({ success: [target("灯")] }).answer)).toBe("已完成 · 成功：灯");
+  });
+
+  it("a failed home take says why in the interface's language; with no Home Assistant set up it says where to set one up", () => {
+    const failed = (code: DictationFailureCode, message: string) =>
+      home({ phase: "failed", code, message } as const);
+    expect(takeFailureText(failed("home_unavailable", "home: 没有设置 Home Assistant"))).toBe(
+      "没有设置 Home Assistant：请在「设置 › 智能家居」中填写地址和令牌",
+    );
+    expect(takeFailureText(failed("home", "home: 连不上 Home Assistant：connection refused"))).toBe(
+      "连不上 Home Assistant：connection refused",
+    );
+    expect(
+      takeFailureText(failed("home", "home: 连不上 Home Assistant：connection refused"), "en"),
+    ).toBe("Could not reach Home Assistant: connection refused");
+    expect(takeFailureText(failed("home", "home: Home Assistant 没有及时回应"), "en")).toBe(
+      "Home Assistant did not answer in time",
+    );
+    // The TLS sentence has a colon of its own; the detail still splits off after it.
+    expect(homeReasonText("TLS 连接失败：证书不受信任或与地址不符：handshake", "en")).toBe(
+      "The TLS connection failed: the certificate is not trusted or not for this address: handshake",
+    );
+    expect(homeReasonText("Home Assistant 拒绝了令牌")).toBe("Home Assistant 拒绝了令牌");
+    // A sentence the interface does not know stays as the core sent it.
+    expect(homeReasonText("新的原因")).toBe("新的原因");
+    expect(takePhaseLabel(failed("home", "home: 这个地址不是 Home Assistant"), now)).toEqual({
+      text: "失败 · 这个地址不是 Home Assistant",
+      tone: "danger",
+    });
   });
 });
 

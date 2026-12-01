@@ -39,17 +39,22 @@ https://github.com/user-attachments/assets/858ba275-ef2b-4864-ad8c-f189f354d6a9
 - Push-to-talk on a global hotkey (`Ctrl+Alt+Space` by default) or on a single key such as Right
   Ctrl or a mouse side button: hold to talk, press to start and press again to stop, or tap to lock
   a long take. A floating pill shows the input strength, the live transcript and the result.
-- Recognition from a cloud provider (OpenAI, Groq, SiliconFlow, Alibaba Cloud Model Studio with its
-  realtime models, or any OpenAI-compatible endpoint) or on-device: Qwen3-ASR 0.6B / 1.7B through
-  transcribe.cpp, SenseVoice and Paraformer through sherpa-onnx. Qwen3-ASR runs on the GPU when
-  there is one (Vulkan on Windows and Linux, measured on NVIDIA cards; Metal on macOS) and on the
-  CPU otherwise.
+- Recognition from a cloud provider or on-device. Cloud: OpenAI, Groq, xAI Grok, Mistral AI,
+  SiliconFlow, Alibaba Cloud Model Studio, Volcengine Doubao Speech, Tencent Cloud, iFlytek, Baidu
+  AI Cloud, StepFun, Zhipu GLM, Xiaomi MiMo, or any OpenAI-compatible endpoint; Model Studio, Doubao
+  Speech, Tencent Cloud, iFlytek, Baidu and StepFun can also recognise while you speak. On-device:
+  Qwen3-ASR 0.6B / 1.7B and Google's MedASR for English medical dictation through transcribe.cpp,
+  SenseVoice and Paraformer through sherpa-onnx. Qwen3-ASR runs on the GPU when there is one (Vulkan
+  on Windows and Linux, measured on NVIDIA cards; Metal on macOS) and on the CPU otherwise. MedASR
+  downloads after you agree to Google's HAI-DEF terms of use, and is used for your own dictation
+  only.
 - Live preview while you speak (a streaming Zipformer model), and output as one block, sentence by
   sentence, or from the stream directly.
-- Clean-up by an LLM (the same providers, plus Google AI Studio, DeepSeek, Kimi, Zhipu GLM,
-  Volcengine Ark, Tencent Hunyuan, Xiaomi MiMo, OpenRouter and a local Ollama), a personal dictionary
-  that fixes words the recogniser keeps getting wrong, literal and regex replacement rules, and
-  Simplified / Traditional Chinese normalisation.
+- Clean-up by an LLM (OpenAI, Groq, Google AI Studio, xAI Grok, Mistral AI, SiliconFlow, Alibaba
+  Cloud Model Studio, DeepSeek, Kimi, Zhipu GLM, Volcengine Ark, Tencent Hunyuan, Xiaomi MiMo,
+  OpenRouter, a local Ollama or any OpenAI-compatible endpoint), a personal dictionary that fixes
+  words the recogniser keeps getting wrong, literal and regex replacement rules, and Simplified /
+  Traditional Chinese normalisation.
 - Voice edit: select text, hold `Ctrl+Alt+E`, say "make it more formal" or "translate to English",
   and the rewrite replaces the selection.
 - Scenes: the app in focus when you start picks the polish style, output mode, language and extra

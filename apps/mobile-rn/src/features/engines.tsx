@@ -80,6 +80,8 @@ const ICONS: Readonly<Record<ProviderId, string>> = {
   openai: "cloud-outline",
   groq: "cloud-outline",
   google: "cloud-outline",
+  xai: "cloud-outline",
+  mistral: "cloud-outline",
   siliconflow: "cloud-outline",
   aliyun: "cloud-outline",
   volcengine_speech: "cloud-outline",

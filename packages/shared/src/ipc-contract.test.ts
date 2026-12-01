@@ -8,15 +8,20 @@ import { z } from "zod";
 import {
   ACTIVATIONS,
   type CommandArgs,
+  type EngineStatus,
   EDGE_SOURCES,
+  HOME_FAILURES,
+  HOME_PROBE_FAILURES,
   type MutationCommand,
   OUTPUT_MODES,
   PROVIDER_IDS,
   TAKE_KINDS,
   type UiEventType,
   activationSchema,
+  applyEvent,
   backtestDraftSchema,
   builtinSceneSchema,
+  dictationPhaseSchema,
   dictionaryDraftSchema,
   engineSettingsSchema,
   hexKeySchema,
@@ -63,7 +68,7 @@ import {
   undoOutcomeSchema,
 } from "./schema";
 import { translate } from "./i18n";
-import { PROVIDER_CATALOGUE, resolveEngineStatus } from "./providers";
+import { type EngineResolveInput, PROVIDER_CATALOGUE, resolveEngineStatus } from "./providers";
 import { TauriBackend } from "./tauri-backend";
 
 const FIXTURES = new URL("./fixtures/ipc/", import.meta.url);
@@ -78,6 +83,8 @@ const EVENT_TYPE_SET: Record<UiEventType, null> = {
   recognition_trial: null,
   serve: null,
   network: null,
+  home: null,
+  home_probe: null,
   mcp: null,
   mirrors: null,
   phone_outbox: null,
@@ -103,6 +110,7 @@ const EVENT_TYPE_SET: Record<UiEventType, null> = {
   dictionary: null,
   rules: null,
   vocabulary_ignored: null,
+  learn_notice: null,
   scenes: null,
   presets: null,
   preset_try: null,
@@ -145,6 +153,8 @@ const MUTATION_COMMAND_SET: Record<MutationCommand, null> = {
   settings_set_hotkey: null,
   settings_set_edit_hotkey: null,
   settings_set_copy_last_hotkey: null,
+  settings_set_learn_hotkey: null,
+  settings_set_home_hotkey: null,
   settings_set_solo_key: null,
   settings_set_microphone: null,
   settings_set_recording: null,
@@ -155,6 +165,10 @@ const MUTATION_COMMAND_SET: Record<MutationCommand, null> = {
   dictation_stop: null,
   dictation_cancel: null,
   dictation_dismiss: null,
+  learn_notice_accept: null,
+  learn_notice_undo: null,
+  learn_notice_dismiss: null,
+  learn_notice_keep: null,
   settings_set_engines: null,
   provider_key_set: null,
   engines_quota_reset: null,
@@ -163,6 +177,7 @@ const MUTATION_COMMAND_SET: Record<MutationCommand, null> = {
   history_delete: null,
   history_clear: null,
   history_star: null,
+  history_clear_corrected: null,
   history_process: null,
   history_process_cancel: null,
   settings_set_audio_cache: null,
@@ -189,6 +204,7 @@ const MUTATION_COMMAND_SET: Record<MutationCommand, null> = {
   model_cancel: null,
   model_remove: null,
   model_import: null,
+  model_terms_accept: null,
   models_location_reset: null,
   models_location_cancel: null,
   dictionary_add: null,
@@ -224,6 +240,9 @@ const MUTATION_COMMAND_SET: Record<MutationCommand, null> = {
   mcp_undo: null,
   settings_set_proxy: null,
   network_refresh: null,
+  settings_set_home: null,
+  home_probe: null,
+  home_sync_names: null,
   refine_notice_close: null,
   usage_refresh: null,
   usage_notice_dismiss: null,
@@ -269,6 +288,8 @@ const argSchemas = {
   settings_set_hotkey: z.object({ hotkey: z.string() }),
   settings_set_edit_hotkey: z.object({ hotkey: z.string().nullable() }).strict(),
   settings_set_copy_last_hotkey: z.object({ hotkey: z.string().nullable() }).strict(),
+  settings_set_learn_hotkey: z.object({ hotkey: z.string().nullable() }).strict(),
+  settings_set_home_hotkey: z.object({ hotkey: z.string().nullable() }).strict(),
   settings_set_solo_key: z.object({ key: soloKeySchema.nullable() }).strict(),
   settings_set_microphone: z.object({ device: z.string().nullable() }).strict(),
   settings_set_recording: z.object({ recording: recordingSettingsSchema.strict() }).strict(),
@@ -295,6 +316,7 @@ const argSchemas = {
     .strict(),
   history_delete: z.object({ id: z.string() }),
   history_star: z.object({ id: z.string(), starred: z.boolean() }),
+  history_clear_corrected: z.object({ id: z.string() }).strict(),
   history_process: z
     .object({
       requestId: z.number().int().nonnegative(),
@@ -347,6 +369,7 @@ const argSchemas = {
   model_cancel: z.object({ id: z.string() }),
   model_remove: z.object({ id: z.string() }),
   model_import: z.object({ id: z.string() }),
+  model_terms_accept: z.object({ id: z.string() }),
   dictionary_add: z
     .object({
       entry: dictionaryDraftSchema,
@@ -401,6 +424,20 @@ const argSchemas = {
       password: z.string().nullable(),
     })
     .strict(),
+  settings_set_home: z
+    .object({
+      url: z.string().nullable(),
+      pipeline: z.string().nullable(),
+      token: z.string().nullable(),
+    })
+    .strict(),
+  home_probe: z
+    .object({
+      url: z.string().nullable(),
+      token: z.string().nullable(),
+      pipeline: z.string().nullable(),
+    })
+    .strict(),
   settings_set_mcp: z
     .object({
       enabled: z.boolean(),
@@ -414,6 +451,10 @@ const argSchemas = {
   mcp_undo: z.object({ id: z.string() }).strict(),
   usage_notice_dismiss: z.object({ notice: usageNoticeSchema }).strict(),
   dictation_dismiss: z.object({ session: z.number().int().nonnegative() }).strict(),
+  learn_notice_accept: z.object({ id: z.number().int().nonnegative() }).strict(),
+  learn_notice_undo: z.object({ id: z.number().int().nonnegative() }).strict(),
+  learn_notice_dismiss: z.object({ id: z.number().int().nonnegative() }).strict(),
+  learn_notice_keep: z.object({ id: z.number().int().nonnegative() }).strict(),
 } satisfies {
   [C in MutationCommand as CommandArgs[C] extends undefined ? never : C]: z.ZodType<CommandArgs[C]>;
 };
@@ -445,6 +486,7 @@ function replay(backend: TauriBackend, name: MutationCommand, args: unknown): Pr
     case "mcp_copy_token":
     case "mcp_rotate_token":
     case "network_refresh":
+    case "home_sync_names":
     case "refine_notice_close":
     case "usage_refresh":
       if (args !== null)
@@ -452,6 +494,14 @@ function replay(backend: TauriBackend, name: MutationCommand, args: unknown): Pr
       return backend.invoke(name);
     case "dictation_dismiss":
       return backend.invoke(name, argSchemas.dictation_dismiss.parse(args));
+    case "learn_notice_accept":
+      return backend.invoke(name, argSchemas.learn_notice_accept.parse(args));
+    case "learn_notice_undo":
+      return backend.invoke(name, argSchemas.learn_notice_undo.parse(args));
+    case "learn_notice_dismiss":
+      return backend.invoke(name, argSchemas.learn_notice_dismiss.parse(args));
+    case "learn_notice_keep":
+      return backend.invoke(name, argSchemas.learn_notice_keep.parse(args));
     case "pairing_join_code":
       return backend.invoke(name, argSchemas.pairing_join_code.parse(args));
     case "pairing_join_ticket":
@@ -487,6 +537,10 @@ function replay(backend: TauriBackend, name: MutationCommand, args: unknown): Pr
       return backend.invoke(name, argSchemas.settings_set_edit_hotkey.parse(args));
     case "settings_set_copy_last_hotkey":
       return backend.invoke(name, argSchemas.settings_set_copy_last_hotkey.parse(args));
+    case "settings_set_learn_hotkey":
+      return backend.invoke(name, argSchemas.settings_set_learn_hotkey.parse(args));
+    case "settings_set_home_hotkey":
+      return backend.invoke(name, argSchemas.settings_set_home_hotkey.parse(args));
     case "settings_set_solo_key":
       return backend.invoke(name, argSchemas.settings_set_solo_key.parse(args));
     case "settings_set_microphone":
@@ -509,6 +563,8 @@ function replay(backend: TauriBackend, name: MutationCommand, args: unknown): Pr
       return backend.invoke(name, argSchemas.history_delete.parse(args));
     case "history_star":
       return backend.invoke(name, argSchemas.history_star.parse(args));
+    case "history_clear_corrected":
+      return backend.invoke(name, argSchemas.history_clear_corrected.parse(args));
     case "settings_set_locale":
       return backend.invoke(name, argSchemas.settings_set_locale.parse(args));
     case "settings_set_auto_update":
@@ -545,6 +601,8 @@ function replay(backend: TauriBackend, name: MutationCommand, args: unknown): Pr
       return backend.invoke(name, argSchemas.model_remove.parse(args));
     case "model_import":
       return backend.invoke(name, argSchemas.model_import.parse(args));
+    case "model_terms_accept":
+      return backend.invoke(name, argSchemas.model_terms_accept.parse(args));
     case "dictionary_add":
       return backend.invoke(name, argSchemas.dictionary_add.parse(args));
     case "dictionary_update":
@@ -599,6 +657,10 @@ function replay(backend: TauriBackend, name: MutationCommand, args: unknown): Pr
       return backend.invoke(name, argSchemas.settings_set_serve.parse(args));
     case "settings_set_proxy":
       return backend.invoke(name, argSchemas.settings_set_proxy.parse(args));
+    case "settings_set_home":
+      return backend.invoke(name, argSchemas.settings_set_home.parse(args));
+    case "home_probe":
+      return backend.invoke(name, argSchemas.home_probe.parse(args));
     case "settings_set_mcp":
       return backend.invoke(name, argSchemas.settings_set_mcp.parse(args));
     case "mcp_copy_setup":
@@ -653,6 +715,8 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
       solo_key: "right_ctrl",
       // docs/dictation.md §28: a 复制上一条结果 chord, none by default.
       copy_last_hotkey: "Ctrl+Shift+V",
+      // docs/dictation.md §36: a home chord, none by default.
+      home_hotkey: "Ctrl+Alt+H",
       pairing_always_on: true,
       context_sharing: { app_name: false, window_title: true },
       history: { enabled: true, keep: 200 },
@@ -692,6 +756,8 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
       audio_cache: { enabled: true, keep: 50, max_mb: 500 },
       // docs/dictation.md §4.6.1: no weekly backup, into a folder of the user's.
       backup: { weekly: false, folder: "D:\\同步盘\\Voltip 备份" },
+      // docs/dictation.md §36: a Home Assistant on the local network and its pipeline; no token.
+      home: { url: "http://192.168.1.20:8123", pipeline: "01jdg7xw5q2m9v4k8t3r6n1c0z" },
     });
     expect(parsed.app_version).toBe("0.3.0");
     // docs/dictation.md §4.6.1: the automatic backups in a folder of the user's, the newest a
@@ -755,6 +821,9 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
     expect(typeof engines.vad_trim).toBe("boolean");
     // docs/dictation.md §28: both switches off in the fixture, so Rust sends them (it omits `true`).
     expect([engines.insert_check, engines.result_cards_stay]).toEqual([false, false]);
+    // §35.10: the experiment on in the fixture, so Rust sends it (it omits `false`).
+    expect(engines.follow_edits).toBe(true);
+    expect(engineSettingsSchema.parse({}).follow_edits).toBe(false);
     expect(engines.done_dwell_ms).toBe(500);
     expect(OUTPUT_MODES).toContain(parsed.engines.effective_output_mode);
     expect(ACTIVATIONS).toContain(parsed.settings.activation);
@@ -872,8 +941,13 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
       "把 fetchUser 改成 async，然后加上错误",
     );
     // `done` names its mode; a streaming take carries the sentences, a degraded one the reason.
+    // The fixtures gained a 边说边输入 take after a window switch on purpose (2026-11-23, `rest`),
+    // so `live_inject` is among the modes, one more `check` is absent and one more
+    // `target_changed` is on the list below.
     const done = dictation.flatMap((p) => (p.phase === "done" ? [p] : []));
-    expect(new Set(done.map((p) => p.mode))).toEqual(new Set(["whole_take", "streaming_final"]));
+    expect(new Set(done.map((p) => p.mode))).toEqual(
+      new Set(["whole_take", "streaming_final", "live_inject"]),
+    );
     const streamed = done.find((p) => p.mode === "streaming_final");
     expect(streamed?.segments?.map((s) => s.text)).toEqual([
       "把 fetchUser 改成 async，",
@@ -893,11 +967,12 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
       undefined,
       undefined,
       undefined,
+      undefined,
     ]);
     // §14.3 and §14.9: why a requested paste left the text on the clipboard; an unknown code is
     // refused.
     expect(done.flatMap((p) => (p.clipboard_code === undefined ? [] : [p.clipboard_code]))).toEqual(
-      ["target_changed", "remote_denied", "remote_unavailable"],
+      ["target_changed", "remote_denied", "remote_unavailable", "target_changed"],
     );
     const refused = events.find((raw) =>
       JSON.stringify(raw).includes('"clipboard_code":"remote_denied"'),
@@ -955,6 +1030,64 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
     expect(uiEventSchema.safeParse(mutate(settingsRaw, ["hold_threshold_ms"], -5)).success).toBe(
       false,
     );
+  });
+
+  it("regression: 边说边输入's copied rest and the live text's streaming and switched flags survive parsing (docs/dictation.md §12, §14.3)", () => {
+    // The review of 边说边输入 on realtime models, 2026-11-23: after a window switch the result
+    // card pasted and copied `done.text`, the whole take, whose start was typed already; the core
+    // now sends what went to the clipboard as `rest`, and tells the pill that a take streams
+    // (`live.streaming`) and that the window changed (`live.switched`).
+    const parsed = events.flatMap((raw) => {
+      const r = uiEventSchema.safeParse(raw);
+      return r.success ? [r.data] : [];
+    });
+    const dictation = parsed.flatMap((e) => (e.type === "dictation" ? [e.phase] : []));
+    const done = dictation.flatMap((p) => (p.phase === "done" ? [p] : []));
+    const copied = done.filter((p) => p.rest !== undefined);
+    expect(copied.map((p) => [p.mode, p.clipboard_code, p.text, p.rest])).toEqual([
+      ["live_inject", "target_changed", "你好，世界。今天天气很好。", "今天天气很好。"],
+    ]);
+    // Every streaming take's live text says so; `switched` is omitted while false. A voice edit is
+    // one whole take, and its sample's live text says it does not stream: the fixtures changed on
+    // purpose in the review of 2026-11-24 (`streaming` only where the pill shows the take's text),
+    // so the dictation takes, the fixtures' streaming takes, are the ones that count here.
+    const lives = (kind: "dictation" | "edit") =>
+      parsed.flatMap((e) =>
+        e.type === "dictation" &&
+        e.kind === kind &&
+        e.phase.phase === "listening" &&
+        e.phase.live !== undefined
+          ? [e.phase.live]
+          : [],
+      );
+    const live = lives("dictation");
+    expect(live.length).toBeGreaterThan(0);
+    expect(live.every((l) => l.streaming && !l.switched)).toBe(true);
+    expect(lives("edit").map((l) => l.streaming)).toEqual([false]);
+    const flagged = dictationPhaseSchema.parse({
+      phase: "listening",
+      started_at: 1,
+      live: { committed: [], current: "", injected: 1, streaming: true, switched: true },
+    });
+    expect(
+      flagged.phase === "listening" && [flagged.live?.streaming, flagged.live?.switched],
+    ).toEqual([true, true]);
+    const older = dictationPhaseSchema.parse({
+      phase: "listening",
+      started_at: 1,
+      live: { committed: [], current: "a" },
+    });
+    expect(older.phase === "listening" && [older.live?.streaming, older.live?.switched]).toEqual([
+      false,
+      false,
+    ]);
+    const restRaw = events.find((raw) => JSON.stringify(raw).includes('"rest":'));
+    expect(uiEventSchema.safeParse(restRaw).success).toBe(true);
+    expect(uiEventSchema.safeParse(mutate(restRaw, ["phase", "rest"], 7)).success).toBe(false);
+    const streamingRaw = events.find((raw) => JSON.stringify(raw).includes('"streaming":true'));
+    expect(
+      uiEventSchema.safeParse(mutate(streamingRaw, ["phase", "live", "streaming"], "yes")).success,
+    ).toBe(false);
   });
 
   it("regression: the dictionary and rules events and the history hits and chinese_script survive parsing from the Rust fixtures", () => {
@@ -1211,17 +1344,19 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
       const r = uiEventSchema.safeParse(raw);
       return r.success ? [r.data] : [];
     });
-    // `edit_hotkey` is always serialised: the chord, and `null` once switched off.
+    // `edit_hotkey` is always serialised: the chord, and `null` once switched off. (The third
+    // settings event is the home take's sample of docs/dictation.md §36, with nothing set up.)
     const editHotkeys = parsed.flatMap((e) => (e.type === "settings" ? [e.edit_hotkey] : []));
-    expect(editHotkeys).toEqual(["Ctrl+Alt+E", null]);
+    expect(editHotkeys).toEqual(["Ctrl+Alt+E", null, "Ctrl+Alt+E"]);
     const rawSettings = events.filter(
       (raw) => uiEventSchema.safeParse(raw).data?.type === "settings",
     );
     for (const raw of rawSettings)
       expect(Object.hasOwn(z.record(z.string(), z.unknown()).parse(raw), "edit_hotkey")).toBe(true);
-    // `kind` rides on every dictation event (never defaulted) and names both kinds.
+    // `kind` rides on every dictation event (never defaulted) and names every kind (the home take
+    // of docs/dictation.md §36 joined dictation and edit).
     const kinds = parsed.flatMap((e) => (e.type === "dictation" ? [e.kind] : []));
-    expect(new Set(kinds)).toEqual(new Set(["dictation", "edit"]));
+    expect(new Set(kinds)).toEqual(new Set(["dictation", "edit", "home"]));
     const rawDictation = events.filter(
       (raw) => uiEventSchema.safeParse(raw).data?.type === "dictation",
     );
@@ -1298,6 +1433,160 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
     expect(argSchemas.hotkey_edge.safeParse({ pressed: true, purpose: "rewrite" }).success).toBe(
       false,
     );
+  });
+
+  it("regression: section 36 the home take survives parsing: its chord and Home Assistant settings, the token's presence and the name sync, 测试连接's answers, the take's phases and its commands", () => {
+    const parsedState = uiStateSchema.parse(state);
+    expect(parsedState.hotkey.home_registered).toBe("Ctrl+Alt+H");
+    expect(parsedState.hotkey.capabilities?.home_toggle_command).toBe(
+      "voltip-desktop --home-toggle",
+    );
+    // The token's presence and the names of the last sync, never the token.
+    expect(parsedState.home).toEqual({
+      token_saved: true,
+      names_count: 42,
+      synced_at_ms: 1_758_700_600_000,
+      error: "unreachable",
+    });
+    for (const fixture of [state, ...events])
+      expect(JSON.stringify(fixture)).not.toContain("example-home-assistant-token");
+    const parsed = events.flatMap((raw) => {
+      const r = uiEventSchema.safeParse(raw);
+      return r.success ? [r.data] : [];
+    });
+    // Settings: the chord only while one is set, the Home Assistant `{}` while none is set up.
+    const settings = parsed.flatMap((e) => (e.type === "settings" ? [e] : []));
+    expect(settings.map((s) => [s.home_hotkey, s.home])).toEqual([
+      ["Ctrl+Alt+H", { url: "http://192.168.1.20:8123", pipeline: "01jdg7xw5q2m9v4k8t3r6n1c0z" }],
+      ["Ctrl+Alt+H", { url: "http://192.168.1.20:8123", pipeline: "01jdg7xw5q2m9v4k8t3r6n1c0z" }],
+      [undefined, {}],
+    ]);
+    const hotkeys = parsed.flatMap((e) => (e.type === "hotkey" ? [e] : []));
+    expect(hotkeys.map((h) => h.home_registered ?? h.home_error)).toEqual([
+      "Ctrl+Alt+H",
+      "Ctrl+Alt+H 与另一个快捷键相同，未生效",
+      expect.stringContaining("voltip-desktop --home-toggle"),
+    ]);
+    // `home`: the sync's names and when, and every kind of failure; folded into the state.
+    const homes = parsed.flatMap((e) => (e.type === "home" ? [e] : []));
+    expect(homes.flatMap((h) => (h.error === undefined ? [] : [h.error]))).toEqual([
+      ...HOME_FAILURES,
+    ]);
+    const synced = homes[0];
+    expect(synced).toMatchObject({ token_saved: true, names_count: 42 });
+    const folded = synced === undefined ? parsedState : applyEvent(parsedState, synced);
+    expect(folded.home).toEqual({
+      token_saved: true,
+      names_count: 42,
+      synced_at_ms: 1_758_700_600_000,
+    });
+    // `home_probe`: the version and the time, or every reason, with what the client saw; not
+    // folded into the state.
+    const probes = parsed.flatMap((e) => (e.type === "home_probe" ? [e] : []));
+    expect(probes.filter((p) => p.result === "ok").map((p) => [p.version, p.latency_ms])).toEqual([
+      ["2026.11.3", 86],
+      [undefined, 40],
+    ]);
+    expect(new Set(probes.flatMap((p) => (p.reason === undefined ? [] : [p.reason])))).toEqual(
+      new Set(HOME_PROBE_FAILURES),
+    );
+    expect(probes.find((p) => p.detail !== undefined)).toMatchObject({
+      reason: "auth",
+      detail: "auth_invalid",
+    });
+    const probe = probes[0];
+    expect(probe === undefined ? undefined : applyEvent(parsedState, probe)).toBe(parsedState);
+    // The take: listening, commanding, every kind of answer, and the two failures.
+    const takes = parsed.flatMap((e) => (e.type === "dictation" && e.kind === "home" ? [e] : []));
+    expect(takes.map((e) => e.phase.phase)).toEqual([
+      "listening",
+      "processing",
+      "answered",
+      "answered",
+      "answered",
+      "answered",
+      "answered",
+      "answered",
+      "failed",
+      "failed",
+    ]);
+    const commanding = takes[1]?.phase;
+    expect(commanding?.phase === "processing" && commanding.stage).toBe("commanding");
+    const answers = takes.flatMap((e) => (e.phase.phase === "answered" ? [e.phase] : []));
+    expect(answers.map((a) => a.answer.kind)).toEqual([
+      { type: "action_done" },
+      { type: "query_answer" },
+      { type: "error", code: "no_valid_targets" },
+      { type: "action_done" },
+      { type: "query_answer" },
+      { type: "unknown" },
+    ]);
+    const first = answers[0];
+    expect([first?.text, first?.raw_text, first?.timing?.home_ms]).toEqual([
+      "打开客厅灯",
+      "打开客厅等",
+      420,
+    ]);
+    expect(first?.answer.success.map((t) => t.name)).toEqual(["客厅", "吸顶灯", "灯带"]);
+    // Absent parts read as empty, and `continue_conversation` as false.
+    expect(answers.map((a) => [a.answer.failed.length, a.answer.continue_conversation])).toEqual([
+      [0, false],
+      [0, false],
+      [0, false],
+      [2, false],
+      [0, true],
+      [0, false],
+    ]);
+    expect(answers.at(-1)?.answer.speech).toBeUndefined();
+    expect(
+      takes.flatMap((e) => (e.phase.phase === "failed" ? [[e.phase.code, e.phase.message]] : [])),
+    ).toEqual([
+      ["home_unavailable", "home: 没有设置 Home Assistant"],
+      ["home", "home: 连不上 Home Assistant：connection refused"],
+    ]);
+    // Commands: the chord, the settings with a token, 测试连接 with all three keys, the sync.
+    const args = (name: string) => commands.find((c) => c.name === name)?.args;
+    expect(argSchemas.settings_set_home_hotkey.parse(args("settings_set_home_hotkey"))).toEqual({
+      hotkey: "Ctrl+Alt+H",
+    });
+    expect(argSchemas.settings_set_home.parse(args("settings_set_home"))).toEqual({
+      url: "http://192.168.1.20:8123",
+      pipeline: "01jdg7xw5q2m9v4k8t3r6n1c0z",
+      token: "example-home-assistant-token",
+    });
+    expect(argSchemas.home_probe.parse(args("home_probe"))).toEqual({
+      url: "http://192.168.1.20:8123",
+      token: null,
+      pipeline: null,
+    });
+    expect(args("home_sync_names")).toBeNull();
+    // Mutations are refused; a payload from before the home take reads as nothing set up.
+    const answeredRaw = events.find((raw) => JSON.stringify(raw).includes('"answered"'));
+    expect(
+      uiEventSchema.safeParse(mutate(answeredRaw, ["phase", "answer", "kind", "type"], "maybe"))
+        .success,
+    ).toBe(false);
+    expect(uiEventSchema.safeParse(mutate(answeredRaw, ["phase", "text"], undefined)).success).toBe(
+      false,
+    );
+    const homeRaw = events.find((raw) => uiEventSchema.safeParse(raw).data?.type === "home");
+    expect(uiEventSchema.safeParse(mutate(homeRaw, ["error"], "offline")).success).toBe(false);
+    const probeRaw = events.find((raw) => uiEventSchema.safeParse(raw).data?.type === "home_probe");
+    expect(uiEventSchema.safeParse(mutate(probeRaw, ["result"], "maybe")).success).toBe(false);
+    expect(argSchemas.home_probe.safeParse({ url: "http://192.168.1.20:8123" }).success).toBe(
+      false,
+    );
+    const older = mutate(mutate(state, ["home"], undefined), ["settings", "home"], undefined);
+    const before = uiStateSchema.parse(mutate(older, ["settings", "home_hotkey"], undefined));
+    expect([before.home, before.settings.home, before.settings.home_hotkey]).toEqual([
+      { token_saved: false, names_count: 0 },
+      {},
+      undefined,
+    ]);
+    const capabilities = uiStateSchema.parse(
+      mutate(state, ["hotkey", "capabilities", "home_toggle_command"], undefined),
+    ).hotkey.capabilities;
+    expect(capabilities?.home_toggle_command).toBe("");
   });
 
   it("regression: the scenes events, the take context, the history app and scene and the context switches survive parsing from the Rust fixtures", () => {
@@ -1436,7 +1725,7 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
     const fixture = uiStateSchema.parse(loadFixture("state.json"));
     const local = fixture.models.find((m) => m.id === "qwen3-asr-0.6b");
     expect(local).toBeDefined();
-    const resolved = resolveEngineStatus({
+    const input: EngineResolveInput = {
       settings: fixture.settings.engines,
       userKeys: new Set(["provider-key.groq"]),
       builtIn: {
@@ -1455,7 +1744,8 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
           models: ["openai/gpt-oss-120b", "qwen/qwen3.8-27b"],
         },
       },
-    });
+    };
+    const resolved = resolveEngineStatus(input);
     // docs/dictation.md §3.5, §3.14: the core's ledger says when and why a model that ran out or
     // failed is tried again; the preview keeps none. Everything else about the fallback models is
     // resolved the same way.
@@ -1483,18 +1773,36 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
     // the local model, the custom one being out after its outage. Without one the preview reports
     // the selected model's (the built-in service's prompt).
     expect(fixture.engines.glossary).toBe("not_supported");
-    // §11.10: the pill names the service whose words it shows — the model standing in, which the
-    // ledger picks (here this device's model); without one, the built-in service.
-    expect([fixture.engines.preview_source, fixture.engines.preview_provider]).toEqual([
-      "cloud",
-      "local",
-    ]);
+    // §3.5, §11.10: while a model stands in for the built-in service (the ledger picks it; here
+    // this device's model), the streaming modes run whole and the built-in service does not
+    // preview: the installed streaming model shows its words. Changed on purpose 2026-11-24 (the
+    // user's decision 「候补模型顶替时可以修改为整段识别」): the built-in service's preview went on
+    // through the chain, and the pill named the model standing in. Without a ledger the built-in
+    // service previews and is named.
+    const live = (st: EngineStatus) => [
+      st.live_ready,
+      st.live_source,
+      st.preview_source,
+      st.preview_provider,
+      st.effective_output_mode,
+    ];
+    expect(live(fixture.engines)).toEqual([false, "local", "local", undefined, "whole_take"]);
     expect(resolved).toEqual({
       ...fixture.engines,
       asr_fallback: withoutLedger,
       glossary: "prompt",
+      live_ready: true,
+      live_source: "cloud",
+      preview_source: "cloud",
       preview_provider: "builtin",
     });
+    // With the built-in service's quota marked used up, the preview resolves the same live fields
+    // as the core: which fallback model stands in does not change them.
+    const standingIn = resolveEngineStatus({
+      ...input,
+      quotaOut: { asr: sample?.selected_retry_at_ms ?? 0 },
+    });
+    expect(live(standingIn)).toEqual(live(fixture.engines));
     expect(resolved.asr_fallback?.models.map((m) => m.skip ?? m.issue ?? "ready")).toEqual([
       "ready",
       "same_as_selected",
@@ -1675,12 +1983,23 @@ describe("history queries (docs/dictation.md section 4.4)", () => {
       .parse(loadFixture("vocabulary-suggestions.json"));
     const ready = suggestionsAnswerSchema.parse(fixture.ready);
     if (ready.status !== "ready") throw new Error("ready");
-    expect([ready.scanned, ready.refined, ready.skipped, ready.total, ready.repeated]).toEqual([
-      2000, 1480, 3, 41, 9,
-    ]);
-    expect(ready.pairs.map((p) => [p.heard, p.polished, p.count])).toEqual([
-      ["维他命", "Voltip", 12],
-      ["提成", "集成", 3],
+    expect([
+      ready.scanned,
+      ready.refined,
+      ready.skipped,
+      ready.total,
+      ready.repeated,
+      ready.edited,
+    ]).toEqual([2000, 1480, 3, 41, 10, 2]);
+    expect(
+      ready.pairs.map((p) => [p.heard, p.polished, p.count, p.from_edits, p.from_follow]),
+    ).toEqual([
+      ["维他命", "Voltip", 12, 0, 0],
+      ["提成", "集成", 3, 0, 0],
+      // docs/dictation.md §35: corrected by the user once.
+      ["Quinn for", "Qwen 4", 1, 1, 0],
+      // §35.10: read once by 自动跟踪输入框里的修改.
+      ["千问四", "Qwen 4", 1, 0, 1],
     ]);
     expect(ready.pairs[0]?.examples).toHaveLength(2);
     expect(suggestionsAnswerSchema.parse(fixture.history_off)).toEqual({ status: "history_off" });

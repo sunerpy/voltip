@@ -1,6 +1,6 @@
 //! The recognition services with protocols of their own (docs/dictation.md §3.15): 豆包语音,
-//! Tencent Cloud, iFlytek's dictation and realtime transcription, Baidu, StepFun, GLM-ASR and
-//! MiMo-ASR. Each is a [`VendorAsr`]: whole takes, the 测试连接 check of its credential, and, for
+//! Tencent Cloud, iFlytek's dictation and realtime transcription, Baidu, StepFun, GLM-ASR,
+//! MiMo-ASR and xAI. Each is a [`VendorAsr`]: whole takes, the 测试连接 check of its credential, and, for
 //! the services that recognise while the take is spoken, realtime sessions.
 //!
 //! The settings hold every address as `http(s)` (the engines pane checks that); a client derives
@@ -39,6 +39,10 @@ pub enum Vendor {
     Zhipu,
     /// MiMo-ASR through `/chat/completions`.
     Mimo,
+    /// xAI's `/stt`.
+    Xai,
+    /// Mistral's `/audio/transcriptions`.
+    Mistral,
 }
 
 /// What a realtime session's caller sends it.
@@ -134,6 +138,8 @@ pub fn client(vendor: Vendor, config: AsrConfig) -> Result<Arc<dyn VendorAsr>, A
         Vendor::StepfunTranscriptions | Vendor::StepfunRealtime => Arc::new(crate::stepfun::StepfunAsr::new(config)?),
         Vendor::Zhipu => Arc::new(crate::zhipu::ZhipuAsr::new(config)?),
         Vendor::Mimo => Arc::new(crate::mimo::MimoAsr::new(config)?),
+        Vendor::Xai => Arc::new(crate::xai::XaiAsr::new(config)?),
+        Vendor::Mistral => Arc::new(crate::mistral::MistralAsr::new(config)?),
     })
 }
 

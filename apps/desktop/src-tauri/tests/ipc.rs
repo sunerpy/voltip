@@ -157,27 +157,35 @@ fn with_running_app_on(
     ports: DictationPorts,
     body: impl FnOnce(&AppHandle<MockRuntime>, &WebviewWindow<MockRuntime>, &mpsc::Receiver<String>) + Send + 'static,
 ) {
-    run_app(None, ports, body);
+    run_app(None, ports, |_| {}, body);
 }
 
 /// [`with_running_app`] on a relay of the test's own, connected before `body` runs.
 fn with_running_app_on_a_relay(body: impl FnOnce(&AppHandle<MockRuntime>, &WebviewWindow<MockRuntime>, &mpsc::Receiver<String>) + Send + 'static) {
     let relay = TestRelay::start();
-    run_app(Some(&relay.url), fakes::ports(), |handle, webview, rx| {
-        wait_state(webview, |s| s.identity.is_some() && s.relay.state.is_connected());
-        body(handle, webview, rx);
-    });
+    run_app(
+        Some(&relay.url),
+        fakes::ports(),
+        |_| {},
+        |handle, webview, rx| {
+            wait_state(webview, |s| s.identity.is_some() && s.relay.state.is_connected());
+            body(handle, webview, rx);
+        },
+    );
 }
 
 fn run_app(
     relay_url: Option<&str>,
     ports: DictationPorts,
+    configure: impl FnOnce(&mut CoreConfig),
     body: impl FnOnce(&AppHandle<MockRuntime>, &WebviewWindow<MockRuntime>, &mpsc::Receiver<String>) + Send + 'static,
 ) {
     let dir = tempfile::tempdir().unwrap();
+    let mut config = core_config(dir.path(), relay_url);
+    configure(&mut config);
     let app = build_app(
         mock_builder(),
-        core_config(dir.path(), relay_url),
+        config,
         Arc::new(MemorySecretStore::new()),
         ShellOptions::HEADLESS,
         voltip_desktop_lib::dictation::ShellPorts::headless(ports),
@@ -1394,7 +1402,7 @@ fn model_commands_are_registered_and_refused_without_a_library() {
         assert!(st.models.is_empty());
         assert_eq!(st.engines.asr_provider, voltip_core::ProviderId::Custom);
         assert!(!st.engines.local_ready);
-        for cmd in ["model_download", "model_cancel", "model_remove", "model_import"] {
+        for cmd in ["model_download", "model_cancel", "model_remove", "model_import", "model_terms_accept"] {
             assert_eq!(invoke(webview, cmd, json!({ "id": "sense-voice-small" })), Ok(Value::Null), "{cmd}");
             let ev = wait_event(rx, "error (no library)", |e| e["type"] == "error");
             assert!(ev["message"].as_str().unwrap().contains("本地模型不可用"), "{cmd}: {ev}");
@@ -1434,7 +1442,7 @@ fn with_model_library_the_catalogue_is_listed_and_local_mode_reports_readiness()
             let st = wait_state(&webview, |s| s.identity.is_some() && !s.models.is_empty());
             assert_eq!(
                 st.models.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(),
-                ["qwen3-asr-0.6b", "qwen3-asr-1.7b", "sense-voice-small", "paraformer-zh", "zipformer-stream-zh-en"]
+                ["qwen3-asr-0.6b", "qwen3-asr-1.7b", "sense-voice-small", "paraformer-zh", "zipformer-stream-zh-en", "medasr"]
             );
             assert!(st.models.iter().all(|m| m.state == ModelInstallState::NotInstalled && !m.active));
             assert!(st.models[0].recommended);
@@ -1627,8 +1635,11 @@ fn overlay_pill_and_hotkey_edges_follow_the_dictation_contract() {
         clipboard_code: None,
         check: None,
         timing: None,
+        rest: None,
     };
     assert_eq!(pill_for(&done), Some("inserted"));
+    // docs/dictation.md §36: a home take's answer is a card of its own, nothing inserted.
+    assert_eq!(pill_for(&voltip_core::dictation::fakes::answered(voltip_core::home::HomeAnswerKind::ActionDone)), Some("answered"));
     let before = voltip_core::now_ms();
     for (pressed, purpose) in [(true, TakeKind::Dictation), (false, TakeKind::Edit)] {
         match voltip_desktop_lib::hotkey::edge_command(pressed, EdgeSource::Hotkey, purpose) {
@@ -1820,6 +1831,207 @@ fn a_second_instance_forwards_toggle_and_cancel_to_the_running_core() {
     });
 }
 
+// ---------------- the home take (docs/dictation.md §36) ----------------
+
+/// The user's Home Assistant: a placeholder address on the local network, and a token.
+const HOME_URL: &str = "http://192.168.1.20:8123";
+const HOME_TOKEN: &str = "example-home-token";
+/// Two presses of a real key are never closer than the activation machine's debounce and release
+/// grace (`voltip_core::dictation::activation`, 30 ms and 50 ms), as in `voltip-core`'s tests.
+const EDGE_GAP: Duration = Duration::from_millis(60);
+
+/// A home with a living room, a lamp called by an alias, and a sensor nobody named.
+fn home_names() -> voltip_core::home::HomeNames {
+    use voltip_core::home::{HomeArea, HomeEntity, HomeNames};
+    HomeNames {
+        areas: vec![HomeArea { name: "客厅".into(), aliases: vec!["起居室".into()] }],
+        devices: Vec::new(),
+        entities: vec![
+            HomeEntity { domain: "light".into(), original_name: Some("Ceiling Light".into()), aliases: vec!["猪灯".into()], ..HomeEntity::default() },
+            HomeEntity { domain: "sensor".into(), original_name: Some("Temperature".into()), ..HomeEntity::default() },
+        ],
+    }
+}
+
+/// docs/dictation.md §36: the home chord is saved through its own command — none by default, a
+/// chord canonicalised and echoed as `settings`, refused when it is one of the other chords (which
+/// refuse it in turn), `null` assigns none, a non-string is refused at the IPC layer.
+#[test]
+fn settings_set_home_hotkey_persists_and_the_five_chords_stay_apart() {
+    with_running_app(|_, webview, rx| {
+        wait_state(webview, |s| s.identity.is_some());
+        assert_eq!(core_state(webview).settings.home_hotkey, None, "none by default");
+        assert_eq!(invoke(webview, "settings_set_home_hotkey", json!({ "hotkey": "control + alt + h" })), Ok(Value::Null));
+        wait_state(webview, |s| s.settings.home_hotkey.as_deref() == Some("Ctrl+Alt+H"));
+        wait_event(rx, "settings (home chord)", |e| e["type"] == "settings" && e["home_hotkey"] == "Ctrl+Alt+H");
+        for (bad, needle) in [("H", "至少需要一个修饰键"), ("Ctrl+Alt+Space", "已用作听写快捷键"), ("Ctrl+Alt+E", "已用作「编辑选中文本」的快捷键")]
+        {
+            assert_eq!(invoke(webview, "settings_set_home_hotkey", json!({ "hotkey": bad })), Ok(Value::Null), "{bad}");
+            let ev = wait_event(rx, "error (home chord)", |e| e["type"] == "error");
+            assert!(ev["message"].as_str().is_some_and(|m| m.contains(needle)), "{bad}: {ev}");
+            assert_eq!(core_state(webview).settings.home_hotkey.as_deref(), Some("Ctrl+Alt+H"), "{bad}");
+        }
+        assert_eq!(invoke(webview, "settings_set_copy_last_hotkey", json!({ "hotkey": "Ctrl+Alt+H" })), Ok(Value::Null));
+        let ev = wait_event(rx, "error (copy-last chord = home chord)", |e| e["type"] == "error");
+        assert!(ev["message"].as_str().is_some_and(|m| m.contains("已用作「家居」的快捷键")), "{ev}");
+        assert_eq!(invoke(webview, "settings_set_home_hotkey", json!({ "hotkey": null })), Ok(Value::Null));
+        let st = wait_state(webview, |s| s.settings.home_hotkey.is_none());
+        assert_eq!(st.settings.copy_last_hotkey, None, "the refused change did not land");
+        assert!(invoke(webview, "settings_set_home_hotkey", json!({ "hotkey": 5 })).is_err());
+    });
+}
+
+/// docs/dictation.md §36, through the command layer on a fake Home Assistant: 测试连接 answers with
+/// a reason before any request (no address, plain http off the local network, no token) and with
+/// Home Assistant's version once it signs in with the form's token, which it never stores.
+/// `settings_set_home` saves the address tidy with the pipeline and the token for the keychain,
+/// and the names are read with them; `home_sync_names` reads them again, and is refused while
+/// nothing is set up. An address off the local network over plain http saves nothing, `null`
+/// keeps the token, `""` removes it. The token never reaches the state.
+#[test]
+fn home_settings_the_token_probe_and_name_sync_run_through_the_command_layer() {
+    let home = Arc::new(fakes::FakeHome::action_done("好的").with_names(home_names()));
+    let port = home.clone();
+    run_app(
+        None,
+        fakes::ports(),
+        move |cfg| cfg.home = Some(port),
+        move |_, webview, rx| {
+            let st = wait_state(webview, |s| s.identity.is_some());
+            assert_eq!((&st.settings.home, &st.home), (&voltip_core::HomeSettings::default(), &voltip_core::ui::HomeStatus::default()));
+            let probe = |args: Value| {
+                assert_eq!(invoke(webview, "home_probe", args), Ok(Value::Null));
+                wait_event(rx, "home_probe", |e| e["type"] == "home_probe")
+            };
+            assert_eq!(probe(json!({}))["reason"], "url_missing");
+            assert_eq!(probe(json!({ "url": "http://203.0.113.7:8123", "token": HOME_TOKEN }))["reason"], "plain_http");
+            assert_eq!(probe(json!({ "url": HOME_URL, "token": null, "pipeline": null }))["reason"], "token_missing");
+            let ok = probe(json!({ "url": HOME_URL, "token": HOME_TOKEN }));
+            assert_eq!((ok["result"].as_str(), ok["version"].as_str()), (Some("ok"), Some(fakes::FAKE_HOME_VERSION)), "{ok}");
+            assert_eq!(home.probes().iter().map(|c| (c.url.clone(), c.token.clone())).collect::<Vec<_>>(), [(HOME_URL.to_owned(), HOME_TOKEN.to_owned())]);
+            assert!(!core_state(webview).home.token_saved, "a probe stores no token");
+
+            assert_eq!(invoke(webview, "home_sync_names", json!({})), Ok(Value::Null));
+            let ev = wait_event(rx, "error (nothing set up)", |e| e["type"] == "error");
+            assert!(ev["message"].as_str().is_some_and(|m| m.contains("没有设置 Home Assistant")), "{ev}");
+
+            assert_eq!(
+                invoke(webview, "settings_set_home", json!({ "url": format!(" {HOME_URL}/ "), "pipeline": " 01hx3k9 ", "token": HOME_TOKEN })),
+                Ok(Value::Null)
+            );
+            let st = wait_state(webview, |s| s.home.token_saved && s.home.synced_at_ms.is_some());
+            assert_eq!(st.settings.home, voltip_core::HomeSettings { url: Some(HOME_URL.into()), pipeline: Some("01hx3k9".into()) }, "saved tidy");
+            let terms = u32::try_from(voltip_core::home::term_pack(&home_names()).len()).unwrap();
+            assert_eq!((st.home.names_count, st.home.error), (terms, None));
+            assert!(terms > 0);
+            wait_event(rx, "settings (home)", |e| e["type"] == "settings" && e["home"]["url"] == HOME_URL);
+            wait_event(rx, "home (synced)", |e| e["type"] == "home" && e["token_saved"] == true && e["names_count"] == terms);
+            let read = |n: usize| home.name_reads().get(n).map(|c| (c.url.clone(), c.token.clone(), c.pipeline.clone()));
+            assert_eq!(read(0), Some((HOME_URL.to_owned(), HOME_TOKEN.to_owned(), Some("01hx3k9".to_owned()))), "the token went to the keychain and came back");
+            assert_eq!(invoke(webview, "home_sync_names", json!({})), Ok(Value::Null));
+            wait_for(|| read(1).map(|_| ()));
+
+            assert_eq!(invoke(webview, "settings_set_home", json!({ "url": "http://ha.example.com:8123", "pipeline": null, "token": null })), Ok(Value::Null));
+            let ev = wait_event(rx, "error (plain http)", |e| e["type"] == "error");
+            assert!(ev["message"].as_str().is_some_and(|m| m.starts_with("home.url:")), "{ev}");
+            assert_eq!(core_state(webview).settings.home.url.as_deref(), Some(HOME_URL), "nothing saved");
+            assert_eq!(invoke(webview, "settings_set_home", json!({ "url": HOME_URL, "pipeline": null, "token": null })), Ok(Value::Null));
+            let st = wait_state(webview, |s| s.settings.home.pipeline.is_none());
+            assert!(st.home.token_saved, "null keeps the saved token");
+            assert!(!serde_json::to_string(&st).unwrap().contains(HOME_TOKEN), "the token never reaches the state");
+            assert_eq!(invoke(webview, "settings_set_home", json!({ "url": HOME_URL, "pipeline": null, "token": "" })), Ok(Value::Null));
+            let st = wait_state(webview, |s| !s.home.token_saved);
+            assert_eq!(st.home, voltip_core::ui::HomeStatus::default(), "no token, no names");
+            assert!(invoke(webview, "settings_set_home", json!({ "url": 8123, "pipeline": null, "token": null })).is_err(), "an address is text");
+        },
+    );
+}
+
+/// docs/dictation.md §36, through the command layer: without a Home Assistant the home key's press
+/// is refused at once (`home_unavailable`) and no microphone opens. Once one is set up through
+/// `settings_set_home`, the press (`purpose: home`) records a take (`kind: home` on the bus) and
+/// the release hands the command to Home Assistant — `commanding`, then `answered` with its
+/// answer — with nothing typed and nothing written to the history. `voltip --home-toggle` twice
+/// runs another one.
+#[test]
+fn a_home_edge_hands_the_command_to_home_assistant_through_the_command_layer() {
+    const COMMAND: &str = "打开客厅灯";
+    let home = Arc::new(fakes::FakeHome::action_done("已打开客厅灯"));
+    let audio = Arc::new(fakes::FakeAudio::speech());
+    let injector = Arc::new(fakes::FakeInjector::paste());
+    let ports = fakes::ports_with(audio.clone(), Arc::new(fakes::FakeTranscriber::ok(COMMAND)), None, injector.clone());
+    let port = home.clone();
+    run_app(
+        None,
+        ports,
+        move |cfg| cfg.home = Some(port),
+        move |app, webview, rx| {
+            wait_state(webview, |s| s.identity.is_some());
+            let edge = |pressed: bool| json!({ "pressed": pressed, "source": "hotkey", "purpose": "home" });
+            let refused_at = Instant::now();
+            assert_eq!(invoke(webview, "hotkey_edge", edge(true)), Ok(Value::Null));
+            let st = wait_state(webview, |s| s.dictation.phase.is_terminal());
+            assert!(matches!(&st.dictation.phase, DictationPhase::Failed { code: FailureCode::HomeUnavailable, .. }), "{:?}", st.dictation.phase);
+            assert_eq!((st.dictation.kind, audio.starts()), (TakeKind::Home, 0), "refused before the microphone opened");
+            assert_eq!(invoke(webview, "dictation_cancel", json!({})), Ok(Value::Null));
+            wait_state(webview, |s| s.dictation.phase == DictationPhase::Idle);
+
+            assert_eq!(invoke(webview, "settings_set_home", json!({ "url": HOME_URL, "pipeline": null, "token": HOME_TOKEN })), Ok(Value::Null));
+            wait_state(webview, |s| s.home.token_saved);
+            // The key's next press comes no sooner than a real key's could: the activation machine
+            // drops a press within its debounce of the one before.
+            std::thread::sleep(EDGE_GAP.saturating_sub(refused_at.elapsed()));
+            assert_eq!(invoke(webview, "hotkey_edge", edge(true)), Ok(Value::Null));
+            let ev = wait_event(rx, "dictation/listening (home)", |e| e["type"] == "dictation" && e["phase"]["phase"] == "listening");
+            assert_eq!(ev["kind"], "home", "{ev}");
+            wait_state(webview, |s| matches!(s.dictation.phase, DictationPhase::Listening { ready: true, .. }) && s.dictation.kind == TakeKind::Home);
+            assert_eq!(invoke(webview, "hotkey_edge", edge(false)), Ok(Value::Null));
+            wait_event(rx, "dictation/commanding", |e| e["type"] == "dictation" && e["phase"]["stage"] == "commanding");
+            let st = wait_state(webview, |s| s.dictation.phase.is_terminal());
+            let DictationPhase::Answered { text, answer, .. } = &st.dictation.phase else { panic!("{:?}", st.dictation.phase) };
+            assert_eq!((text.as_str(), answer.speech.as_deref()), (COMMAND, Some("已打开客厅灯")));
+            assert_eq!(home.requests().iter().map(|r| r.text.as_str()).collect::<Vec<_>>(), [COMMAND]);
+            assert_eq!(home.connections()[0].url, HOME_URL);
+            assert_eq!(invoke(webview, "dictation_cancel", json!({})), Ok(Value::Null));
+            wait_state(webview, |s| s.dictation.phase == DictationPhase::Idle);
+
+            // `voltip --home-toggle` twice: a CLI press starts the take, the next one hands it over.
+            let argv = |a: &[&str]| std::iter::once("voltip").chain(a.iter().copied()).map(str::to_owned).collect::<Vec<_>>();
+            voltip_desktop_lib::on_second_instance(app, &argv(&["--home-toggle"]));
+            wait_state(webview, |s| matches!(s.dictation.phase, DictationPhase::Listening { ready: true, .. }) && s.dictation.kind == TakeKind::Home);
+            voltip_desktop_lib::on_second_instance(app, &argv(&["--home-toggle"]));
+            let st = wait_state(webview, |s| matches!(s.dictation.phase, DictationPhase::Answered { .. }));
+            assert_eq!(home.requests().len(), 2);
+            assert!(injector.injected().is_empty(), "nothing is typed");
+            assert!(st.history_recent.is_empty() && st.history_total == 0, "nothing is written to the history");
+        },
+    );
+}
+
+/// docs/dictation.md §36: the shell's own client (`home_client`: voltip-home over the shell's
+/// network) answers 测试连接 through the command layer. An address on this computer where nothing
+/// listens is reached directly and refuses: unreachable, by kind, with neither the address nor the
+/// token in the answer.
+#[test]
+fn the_shells_home_client_answers_a_probe_without_a_home_assistant() {
+    let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://127.0.0.1:{}", closed.local_addr().unwrap().port());
+    drop(closed);
+    run_app(
+        None,
+        fakes::ports(),
+        |cfg| cfg.home = Some(voltip_desktop_lib::home_client(&cfg.network)),
+        move |_, webview, rx| {
+            wait_state(webview, |s| s.identity.is_some());
+            assert_eq!(invoke(webview, "home_probe", json!({ "url": url, "token": HOME_TOKEN })), Ok(Value::Null));
+            let ev = wait_event(rx, "home_probe", |e| e["type"] == "home_probe");
+            assert_eq!((ev["result"].as_str(), ev["reason"].as_str()), (Some("failed"), Some("unreachable")), "{ev}");
+            let text = ev.to_string();
+            assert!(!text.contains("127.0.0.1") && !text.contains(HOME_TOKEN), "{text}");
+        },
+    );
+}
+
 // ---------------- command list parity ----------------
 
 fn repo_root() -> PathBuf {
@@ -1958,11 +2170,14 @@ fn command_list_matches_the_handlers_the_typescript_contract_and_the_fixtures() 
             "overlay_copy",
             "overlay_paste",
             "open_history",
+            "open_suggestions",
+            "open_privacy",
             "provider_console_open",
             "project_link_open",
             "guide_open",
             "model_folder_open",
             "model_link_open",
+            "model_terms_open",
             "models_location_choose",
             "feedback_diagnostics",
             "feedback_submit",
@@ -2201,6 +2416,81 @@ fn the_copy_last_chord_is_saved_through_its_own_command() {
         assert_eq!(invoke(webview, "settings_set_copy_last_hotkey", json!({ "hotkey": null })), Ok(Value::Null));
         wait_state(webview, |s| s.settings.copy_last_hotkey.is_none());
         assert!(invoke(webview, "settings_set_copy_last_hotkey", json!({ "hotkey": 5 })).is_err());
+    });
+}
+
+/// docs/dictation.md §35, through the command layer: 从选中文字学习's chord has its own command
+/// (none by default, refused when the dictation uses it); `voltip --learn-selection` copies the
+/// selection with no key held, the correction is kept with the take and shown by `history_entry`,
+/// the notice offers the pair, 加入词典 and 撤销 change the dictionary, × closes it, the history
+/// detail's 移除 forgets the correction, and the notice's 查看 and 打开设置 ask the main window for
+/// the learning suggestions and the privacy settings.
+#[test]
+fn learning_from_the_selection_runs_through_the_command_layer() {
+    const HEARD: &str = "我在用 Quinn for max 做测试";
+    const FIXED: &str = "我在用 Qwen 4 max 做测试";
+    let injector = Arc::new(fakes::FakeInjector::paste().with_selection(FIXED));
+    let ports = fakes::ports_with(Arc::new(fakes::FakeAudio::speech()), Arc::new(fakes::FakeTranscriber::ok(HEARD)), None, injector.clone());
+    // The notice stays until the test closes it, however slow the machine.
+    let long_stay = |cfg: &mut CoreConfig| cfg.learn_notice_dwell = Duration::from_secs(600);
+    run_app(None, ports, long_stay, move |app, webview, rx| {
+        wait_state(webview, |s| s.identity.is_some());
+        assert_eq!(core_state(webview).settings.learn_hotkey, None, "none by default");
+        assert_eq!(invoke(webview, "settings_set_learn_hotkey", json!({ "hotkey": "Ctrl+Alt+L" })), Ok(Value::Null));
+        wait_state(webview, |s| s.settings.learn_hotkey.as_deref() == Some("Ctrl+Alt+L"));
+        assert_eq!(invoke(webview, "settings_set_learn_hotkey", json!({ "hotkey": "Ctrl+Alt+Space" })), Ok(Value::Null));
+        wait_event(rx, "error (learn_hotkey)", |e| e["type"] == "error" && e["message"].as_str().is_some_and(|m| m.contains("已用作听写快捷键")));
+        assert_eq!(core_state(webview).settings.learn_hotkey.as_deref(), Some("Ctrl+Alt+L"));
+        assert!(invoke(webview, "settings_set_learn_hotkey", json!({ "hotkey": 5 })).is_err());
+
+        assert_eq!(invoke(webview, "dictation_start", json!({})), Ok(Value::Null));
+        wait_state(webview, |s| matches!(s.dictation.phase, DictationPhase::Listening { ready: true, .. }));
+        assert_eq!(invoke(webview, "dictation_stop", json!({})), Ok(Value::Null));
+        wait_state(webview, |s| s.dictation.phase.is_terminal());
+        let id = wait_state(webview, |s| s.history_recent.len() == 1).history_recent[0].id.to_string();
+        assert_eq!(invoke(webview, "dictation_cancel", json!({})), Ok(Value::Null));
+        wait_state(webview, |s| s.dictation.phase == DictationPhase::Idle);
+
+        voltip_desktop_lib::learn_selection(app, EdgeSource::Cli);
+        let notice = wait_state(webview, |s| s.learn_notice.as_ref().is_some_and(|n| n.shown)).learn_notice.unwrap();
+        let voltip_core::LearnOutcome::Learned { pairs, safe } = &notice.outcome else { panic!("{notice:?}") };
+        assert_eq!(pairs.iter().map(|p| (p.heard.as_str(), p.polished.as_str())).collect::<Vec<_>>(), [("Quinn for", "Qwen 4")]);
+        assert!(safe);
+        assert_eq!(injector.copies(), [Vec::<voltip_core::Modifier>::new()], "nothing is held from the command line");
+        let entry = invoke(webview, "history_entry", json!({ "id": id })).unwrap();
+        assert_eq!(
+            (entry["text"].as_str(), entry["corrected"]["text"].as_str(), entry["corrected"]["via"].as_str()),
+            (Some(HEARD), Some(FIXED), Some("selection"))
+        );
+
+        assert_eq!(invoke(webview, "learn_notice_accept", json!({ "id": notice.id })), Ok(Value::Null));
+        let st = wait_state(webview, |s| s.learn_notice.as_ref().is_some_and(|n| n.accepted.is_some()));
+        assert_eq!(st.dictionary.iter().map(|e| (e.term.as_str(), e.heard_as.clone())).collect::<Vec<_>>(), [("Qwen 4", vec!["Quinn for".to_owned()])]);
+        assert_eq!(invoke(webview, "learn_notice_undo", json!({ "id": notice.id })), Ok(Value::Null));
+        let st = wait_state(webview, |s| s.learn_notice.as_ref().is_some_and(|n| n.undone.is_some()));
+        assert!(st.dictionary.is_empty(), "{:?}", st.dictionary);
+        // 查看 / 打开设置 keep the notice (its stay starts again); the notice is named.
+        assert_eq!(invoke(webview, "learn_notice_keep", json!({ "id": notice.id })), Ok(Value::Null));
+        assert!(invoke(webview, "learn_notice_keep", json!({})).is_err());
+        wait_state(webview, |s| s.learn_notice.as_ref().is_some_and(|n| n.id == notice.id && n.shown));
+        assert_eq!(invoke(webview, "learn_notice_dismiss", json!({ "id": notice.id + 1 })), Ok(Value::Null), "another notice: nothing changes");
+        assert!(invoke(webview, "learn_notice_dismiss", json!({})).is_err(), "the notice is named");
+        assert_eq!(invoke(webview, "learn_notice_dismiss", json!({ "id": notice.id })), Ok(Value::Null));
+        wait_state(webview, |s| s.learn_notice.is_none());
+
+        assert_eq!(invoke(webview, "history_clear_corrected", json!({ "id": id })), Ok(Value::Null));
+        wait_for(|| invoke(webview, "history_entry", json!({ "id": id })).unwrap().get("corrected").is_none_or(Value::is_null).then_some(()));
+        assert!(invoke(webview, "history_clear_corrected", json!({ "id": "not-an-id" })).is_err());
+
+        let (tx, requests) = mpsc::channel::<String>();
+        app.listen_any("voltip://tray", move |ev| {
+            let _ = tx.send(ev.payload().to_owned());
+        });
+        for (command, action) in [("open_suggestions", "suggestions"), ("open_privacy", "privacy")] {
+            assert_eq!(invoke(webview, command, json!({})), Ok(Value::Null));
+            let request: Value = serde_json::from_str(&requests.recv_timeout(STEP_TIMEOUT).expect("the main window is asked")).unwrap();
+            assert_eq!(request, json!({ "action": action }));
+        }
     });
 }
 

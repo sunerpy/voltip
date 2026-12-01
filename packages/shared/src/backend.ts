@@ -192,6 +192,11 @@ export interface Backend {
   overlayPaste(text: string): Promise<PasteOutcome>;
   /** The result card's 打开历史 (`open_history`, §28): the main window comes up on the history page. */
   openHistory(): Promise<void>;
+  /** The learn notice's 查看 (`open_suggestions`, docs/dictation.md §35): the main window comes up
+   *  on the dictionary's learning suggestions. */
+  openSuggestions(): Promise<void>;
+  /** The learn notice's 打开设置 (`open_privacy`, §35): the main window comes up on 设置 › 隐私. */
+  openPrivacy(): Promise<void>;
   /** Open the vendor's API-key page (`site`'s, for a vendor with several, docs/dictation.md
    *  §3.2), with `page: "quota"` its page of free quota and usage, or with `page: "setup"` the page
    *  where its service is activated (§3.16), in the browser (`provider_console_open`); the shell
@@ -211,6 +216,10 @@ export interface Backend {
   /** `model_link_open`: `files[file].urls[source]` of the model in the browser; the shell takes
    *  the address from the core's catalogue. */
   modelLinkOpen(id: string, file: string, source: number): Promise<void>;
+  /** `model_terms_open` (docs/dictation.md §10.10): the terms the model comes under (`terms`) or
+   *  what they prohibit (`policy`) in the browser; the shell takes the address from the core's
+   *  catalogue. */
+  modelTermsOpen(id: string, link: "terms" | "policy"): Promise<void>;
   /** 更改位置 (`models_location_choose`, docs/dictation.md §10.9): the shell's folder dialog,
    *  titled `title`, then the move of the model library into the folder chosen; `false` when the
    *  dialog was closed. The move reports through `models_location` events. */

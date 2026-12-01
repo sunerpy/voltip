@@ -100,7 +100,11 @@ impl From<&DictationPhase> for PhaseHint {
         match phase {
             DictationPhase::Listening { .. } => Self::Listening,
             DictationPhase::Processing { .. } => Self::Processing,
-            DictationPhase::Idle | DictationPhase::Done { .. } | DictationPhase::Failed { .. } | DictationPhase::Cancelled { .. } => Self::Idle,
+            DictationPhase::Idle
+            | DictationPhase::Done { .. }
+            | DictationPhase::Answered { .. }
+            | DictationPhase::Failed { .. }
+            | DictationPhase::Cancelled { .. } => Self::Idle,
         }
     }
 }
@@ -520,6 +524,8 @@ mod tests {
             PhaseHint::from(&DictationPhase::Processing { stage: super::super::ProcessingStage::Refining, started_at: 1, stage_started_at: 1, preview: None }),
             Processing
         );
+        // docs/dictation.md §36: a home take's answer card is over for the key, like `done`.
+        assert_eq!(PhaseHint::from(&super::super::fakes::answered(crate::home::HomeAnswerKind::QueryAnswer)), Idle);
     }
 
     #[test]

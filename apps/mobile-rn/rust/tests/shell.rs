@@ -21,7 +21,7 @@ use voltip_rn::update::{InstallSource, NOTHING_TO_INSTALL, PACKAGE, UpdateConfig
 const STEP_TIMEOUT: Duration = Duration::from_secs(15);
 const POLL: Duration = Duration::from_millis(20);
 /// Commands of the shared contract that only the desktop registers (docs/dictation.md §4.6.1,
-/// §16.10, §23.6, §25, §26, §28, §31).
+/// §16.10, §23.6, §25, §26, §28, §31, §35, §36).
 const DESKTOP_ONLY: &[&str] = &[
     "settings_set_serve",
     "serve_copy_token",
@@ -54,12 +54,26 @@ const DESKTOP_ONLY: &[&str] = &[
     // The dictionary's learning suggestions (docs/dictation.md §16.10) are the desktop's.
     "vocabulary_suggestion_ignore",
     "vocabulary_suggestion_unignore",
+    // 从选中文字学习 (docs/dictation.md §35): the desktop's hotkey, pill and history detail.
+    "settings_set_learn_hotkey",
+    "learn_notice_accept",
+    "learn_notice_undo",
+    "learn_notice_dismiss",
+    "learn_notice_keep",
+    "history_clear_corrected",
+    "open_suggestions",
+    "open_privacy",
     // The automatic backups (docs/dictation.md §4.6.1) are the desktop's.
     "settings_set_backup",
     "backup_folder_choose",
     "backup_folder_reset",
     "backup_folder_open",
     "backup_notice_dismiss",
+    // The home take (docs/dictation.md §36): the desktop's hotkey and its Home Assistant client.
+    "settings_set_home_hotkey",
+    "settings_set_home",
+    "home_probe",
+    "home_sync_names",
 ];
 
 fn repo_root() -> PathBuf {

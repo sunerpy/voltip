@@ -12,11 +12,19 @@ import {
   useBackend,
   useI18n,
 } from "@voltip/ui";
+import {
+  type DictationPhase,
+  type HomeAnswer,
+  type TFunction,
+  homeAnswerCard,
+} from "@voltip/shared";
 import { useEffect, useState } from "react";
 import { useAppearance } from "../app/appearance";
 import { useRouter } from "../app/router";
 import { copyWithToast, useShell } from "../app/shell-context";
 import { isPillState } from "./Overlay";
+
+type AnsweredPhase = Extract<DictationPhase, { phase: "answered" }>;
 
 // `pnpm dev` only: `App` imports this module behind `import.meta.env.DEV`, so a release build
 // carries neither the spec sheet nor its sample values (`scripts/check-web-bundle.sh`).
@@ -65,14 +73,83 @@ const READOUTS: Partial<Record<PillState, string>> = {
   processing: "0.9 s",
 };
 
-/** The pill spec sheet: the eight pill states, live caption, a result card, toasts, fallback card and failure causes. A
- *  component showcase over sample values: copying and navigation are real, the locked pill's
- *  结束收音 is the real `dictation_stop`, and the demo toasts' undo buttons do nothing. */
+/** Sample targets of a home take's answer: entities by name. */
+function sampleTargets(...names: string[]): HomeAnswer["success"] {
+  return names.map((name) => ({ name, kind: "entity" }));
+}
+
+/** A sample home take's answer (docs/dictation.md §36) to `command`, heard as `raw`. */
+function sampleAnswered(
+  command: string,
+  answer: Pick<HomeAnswer, "kind"> & Partial<HomeAnswer>,
+  raw = command,
+): AnsweredPhase {
+  return {
+    phase: "answered",
+    text: command,
+    raw_text: raw,
+    duration_ms: 1620,
+    asr_ms: 410,
+    answer: { success: [], failed: [], continue_conversation: false, ...answer },
+  };
+}
+
+/** The answer cards' sample answers, in the interface's language: a corrected command whose three
+ *  targets were all done, some done, one Home Assistant did not handle, and a question back. */
+function homeAnswerSamples(t: TFunction): { id: string; phase: AnsweredPhase }[] {
+  return [
+    {
+      id: "done",
+      phase: sampleAnswered(
+        t("overlay.answer.doneCommand"),
+        {
+          kind: { type: "action_done" },
+          speech: t("overlay.answer.doneSpeech"),
+          success: sampleTargets(
+            t("overlay.answer.livingRoom"),
+            t("overlay.answer.ceilingLight"),
+            t("overlay.answer.lightStrip"),
+          ),
+        },
+        t("overlay.answer.doneRaw"),
+      ),
+    },
+    {
+      id: "partial",
+      phase: sampleAnswered(t("overlay.answer.partialCommand"), {
+        kind: { type: "action_done" },
+        speech: t("overlay.answer.partialSpeech"),
+        success: sampleTargets(t("overlay.answer.livingRoomLight")),
+        failed: sampleTargets(t("overlay.answer.bedroomLight"), t("overlay.answer.study")),
+      }),
+    },
+    {
+      id: "error",
+      phase: sampleAnswered(t("overlay.answer.errorCommand"), {
+        kind: { type: "error", code: "no_valid_targets" },
+        speech: t("overlay.answer.errorSpeech"),
+      }),
+    },
+    {
+      id: "question",
+      phase: sampleAnswered(t("overlay.answer.askCommand"), {
+        kind: { type: "query_answer" },
+        speech: t("overlay.answer.askSpeech"),
+        continue_conversation: true,
+      }),
+    },
+  ];
+}
+
+/** The pill spec sheet: the eight pill states, live caption, a result card, the home take's
+ *  answer cards, toasts, fallback card and failure causes. A component showcase over sample
+ *  values: copying and navigation are real, the locked pill's 结束收音 is the real
+ *  `dictation_stop`, and the demo toasts' undo buttons do nothing. */
 export default function OverlaySheet({ state }: OverlaySheetProps) {
   const shell = useShell();
   const { backend } = useBackend();
   const { navigate } = useRouter();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const single = state !== undefined && isPillState(state) ? state : undefined;
   const tick = useTicker(single !== undefined);
   const levels = fakeLevels(tick);
@@ -93,6 +170,7 @@ export default function OverlaySheet({ state }: OverlaySheetProps) {
   const copyFallback = () => {
     void copyWithToast(shell, fallbackText, t("overlay.copied", { n: fallbackText.length }));
   };
+  const answerSamples = homeAnswerSamples(t);
 
   if (single !== undefined) {
     return (
@@ -186,6 +264,36 @@ export default function OverlaySheet({ state }: OverlaySheetProps) {
           />
         </div>
       </div>
+
+      {/* docs/dictation.md §36: a home take's answer cards as the overlay draws them, two rows in
+          the 480 × 64 window — a corrected command whose three targets were all done, some done,
+          one Home Assistant did not handle, and a question back; their × does nothing here.
+          docs/site's home-take captures are cut from these tiles
+          (`data-testid="overlay-answer-card"`, docs/site/README.md). */}
+      <section className="flex flex-col gap-4" data-testid="overlay-answer-cards">
+        <Eyebrow>{t("overlay.answer.title")}</Eyebrow>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          {answerSamples.map(({ id, phase }) => {
+            const card = homeAnswerCard(phase, locale);
+            return (
+              <div
+                key={id}
+                className="flex h-[100px] items-center justify-center rounded-14 bg-desktop p-3"
+                data-testid="overlay-answer-card"
+                data-sample={id}>
+                <div data-theme={pillTheme} className="contents">
+                  <Pill
+                    state={card.failed ? "error" : "inserted"}
+                    tag={t("overlay.live.homeTag")}
+                    answer={card}
+                    onDismiss={() => undefined}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
 
       <Eyebrow>{t("overlay.anatomy")}</Eyebrow>
       <p className="mono text-[11px] leading-5 text-fg-muted">{t("overlay.anatomyBody")}</p>

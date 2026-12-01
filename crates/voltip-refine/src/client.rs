@@ -150,6 +150,9 @@ enum Reasoner {
     /// Reasons unless told `thinking: {"type": "disabled"}` (GLM-4.5 to GLM-5.2, Kimi K2.5 and
     /// K2.6, Xiaomi MiMo, Tencent Hy3 and Hy4, the Doubao Seed models).
     Toggle,
+    /// Reasons unless told `reasoning_effort: "none"` (xAI's `grok-4.3`, Mistral Small 4 and
+    /// Medium 3.5).
+    Off,
 }
 
 /// What a chat completion sends for `model` at `base_url`: the vendors name their models alike
@@ -180,7 +183,8 @@ fn chat_controls(base_url: &str, model: &str) -> ChatControls {
         }
         (Reasoner::Always, false) => controls.room = Some(LONG_REASONING_TOKENS),
         (Reasoner::Toggle, false) => controls.no_thinking = true,
-        (Reasoner::Toggle, true) => controls.openrouter_effort = Some(NO_REASONING),
+        (Reasoner::Toggle | Reasoner::Off, true) => controls.openrouter_effort = Some(NO_REASONING),
+        (Reasoner::Off, false) => controls.reasoning_effort = Some(NO_REASONING),
     }
     controls
 }
@@ -222,7 +226,49 @@ fn reasoner(name: &str) -> Reasoner {
     if (name.starts_with("doubao-seed-") || name.starts_with("seed-")) && !name.contains("character") && !name.contains("translation") {
         return Reasoner::Toggle;
     }
+    if name.starts_with("grok-") {
+        return grok_reasoner(name);
+    }
+    if name.starts_with("mistral-") || name.starts_with("zai-glm-") {
+        return mistral_reasoner(name);
+    }
     Reasoner::No
+}
+
+/// The models Mistral serves (docs.mistral.ai models and reasoning, read 2026-11-30): Mistral Small 4
+/// (`mistral-small-2603`, also `mistral-small-latest` and `mistral-small-4-0-26-03`) and Mistral
+/// Medium 3.5 (`mistral-medium-3-5`, `mistral-medium-latest`) stop reasoning with `none`; Mistral
+/// Large 4 (`mistral-large-4`, `-4-0`, `-latest` and the alias `mistral-large`) always reasons, at
+/// `high` unless told less, and goes no lower than `low`, as does GLM 5.3 there (`zai-glm-5-3`,
+/// `zai-glm-5`, `zai-glm-latest`, `zai-glm-5-3-flash`). Older models, Large 3 (`mistral-large-2512`)
+/// among them, take no effort.
+fn mistral_reasoner(name: &str) -> Reasoner {
+    const OFF: [&str; 5] = ["mistral-small-2603", "mistral-small-4", "mistral-small-latest", "mistral-medium-3-5", "mistral-medium-latest"];
+    const LARGE_4: [&str; 2] = ["mistral-large-latest", "mistral-large"];
+    const GLM_5_3: [&str; 2] = ["zai-glm-5", "zai-glm-latest"];
+    if OFF.iter().any(|p| name.starts_with(p)) {
+        Reasoner::Off
+    } else if name.starts_with("mistral-large-4") || LARGE_4.contains(&name) || name.starts_with("zai-glm-5-3") || GLM_5_3.contains(&name) {
+        Reasoner::Effort(LONG_REASONING_TOKENS)
+    } else {
+        Reasoner::No
+    }
+}
+
+/// xAI's Grok models (docs.x.ai, models and reasoning, read 2026-11-30): only `grok-4.3` can stop
+/// reasoning (`none`); `grok-4.5` to `grok-4.7` take `reasoning_effort` down to `low`; the
+/// `-non-reasoning` models do not reason and `grok-4.20`'s reasoning model takes no effort. The
+/// retired ids (`grok-3`, `grok-4-fast-…`) are served by `grok-4.3` and take `low` too.
+fn grok_reasoner(name: &str) -> Reasoner {
+    if name.contains("non-reasoning") {
+        Reasoner::No
+    } else if name.starts_with("grok-4.3") {
+        Reasoner::Off
+    } else if name.starts_with("grok-4.20") {
+        Reasoner::Always
+    } else {
+        Reasoner::Effort(LONG_REASONING_TOKENS)
+    }
 }
 
 /// `glm-5.3-flash` → (5, 3), `glm-5-turbo` → (5, 0), Ark's `glm-5-3-flash-260828` → (5, 3).
@@ -341,7 +387,35 @@ struct Completion {
 #[derive(Deserialize)]
 struct ChoiceMessage {
     #[serde(default)]
-    content: Option<String>,
+    content: Option<ChatContent>,
+}
+
+/// A chat answer's `content`: a string, or a list of chunks, as Mistral's models answer when they
+/// reason (docs.mistral.ai reasoning, read 2026-11-30): the reasoning in a `thinking` chunk, the
+/// answer in `text` chunks.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum ChatContent {
+    Text(String),
+    Chunks(Vec<ContentChunk>),
+}
+
+#[derive(Deserialize)]
+struct ContentChunk {
+    #[serde(default, rename = "type")]
+    kind: String,
+    #[serde(default)]
+    text: Option<String>,
+}
+
+impl ChatContent {
+    /// The answer: the string, or the text chunks in order (never the reasoning).
+    fn into_answer(self) -> String {
+        match self {
+            Self::Text(text) => text,
+            Self::Chunks(chunks) => chunks.into_iter().filter(|chunk| chunk.kind == "text").filter_map(|chunk| chunk.text).collect(),
+        }
+    }
 }
 
 /// What a request is for, as a metered request tells the built-in service ([`PURPOSE_HEADER`]).
@@ -546,7 +620,12 @@ impl RefineClient {
         let choice = parsed.choices.into_iter().next().ok_or_else(|| RefineError::BadResponse("no choices in response".into()))?;
         let latency_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
         let model = parsed.model.filter(|m| !m.trim().is_empty()).unwrap_or_else(|| self.config.model.clone());
-        Ok(Completion { content: choice.message.content.unwrap_or_default(), finish_reason: choice.finish_reason, latency_ms, model })
+        Ok(Completion {
+            content: choice.message.content.map(ChatContent::into_answer).unwrap_or_default(),
+            finish_reason: choice.finish_reason,
+            latency_ms,
+            model,
+        })
     }
 
     /// One Responses request (docs/dictation.md §3.7): the message items' `output_text` parts, in
@@ -642,6 +721,15 @@ pub fn refine_request(config: &RefineConfig, text: &str, hints: &PromptHints<'_>
     body.ok().and_then(|bytes| serde_json::from_slice(&bytes).ok())
 }
 
+/// Whether a refusal says the key is wrong: 401 or 403, or xAI's 400 "Incorrect API key provided"
+/// (docs.x.ai, read 2026-11-30: `GET /v1/models` and the completions answer a wrong key with 400
+/// `invalid-argument`). `message` is [`voltip_reply::summary`] of the body.
+fn key_refused(status: StatusCode, message: &str) -> bool {
+    status == StatusCode::UNAUTHORIZED
+        || status == StatusCode::FORBIDDEN
+        || (status == StatusCode::BAD_REQUEST && message.to_ascii_lowercase().contains("incorrect api key"))
+}
+
 /// A refused request: a used-up quota first, whatever the status (docs/dictation.md §3.5; Model
 /// Studio answers 免费额度用完即停 with 403, which used to read as a wrong key), then by status,
 /// each with what the service said (§3.12): the pill, the history and 测试连接 show it.
@@ -651,7 +739,7 @@ fn refusal(status: StatusCode, retry_after_ms: Option<u64>, body: &str) -> Refin
         return RefineError::QuotaExhausted { code, message: voltip_reply::clean(&message), retry_at_ms: None };
     }
     let message = voltip_reply::summary(body);
-    if status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN {
+    if key_refused(status, &message) {
         return RefineError::Unauthorized { message };
     }
     if status == StatusCode::TOO_MANY_REQUESTS {
@@ -707,7 +795,7 @@ pub async fn list_models(
         // The body of a refusal is only read to say why: one that cannot be read sorts by status.
         let message = voltip_reply::summary(&response.text().await.unwrap_or_default());
         return Err(match status {
-            StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => RefineError::Unauthorized { message },
+            _ if key_refused(status, &message) => RefineError::Unauthorized { message },
             StatusCode::TOO_MANY_REQUESTS => RefineError::RateLimited { retry_after_ms, message },
             _ => RefineError::Server { status: status.as_u16(), body: message },
         });
@@ -1688,6 +1776,121 @@ mod tests {
         assert_eq!(glm_version("glm-5v-turbo"), Some((5, 0)));
         assert_eq!(glm_version("glm-4.6v"), Some((4, 6)));
         assert_eq!(glm_version("chatglm3-6b"), None);
+    }
+
+    /// Regression (2026-11-30, before xAI was added): the Grok models went out with no reasoning
+    /// field, so `grok-4.3` reasoned at its default `low` and `grok-4.7` at `high` before a
+    /// clean-up, through OpenRouter (`x-ai/grok-4.3` and `x-ai/grok-4.7` are listed there) and a
+    /// custom endpoint alike. docs.x.ai (models/text/reasoning, read 2026-11-30): `reasoning_effort`
+    /// is taken by `grok-4.7`, `grok-4.6`, `grok-4.5` and `grok-4.3`; only `grok-4.3` takes `none`,
+    /// which turns reasoning off, the others go no lower than `low`; the `-non-reasoning` models do
+    /// not reason; `grok-4.20`'s reasoning model takes no effort.
+    #[test]
+    fn regression_grok_models_are_asked_not_to_reason_or_to_reason_little() {
+        let xai = "https://api.x.ai/v1";
+        let openrouter = "https://openrouter.ai/api/v1";
+        let plain = ChatControls { temperature: true, ..ChatControls::default() };
+        let table = [
+            ("grok-4.3", ChatControls { reasoning_effort: Some("none"), ..plain }),
+            ("grok-4.3-latest", ChatControls { reasoning_effort: Some("none"), ..plain }),
+            ("grok-4.7", ChatControls { reasoning_effort: Some("low"), room: Some(1024), ..plain }),
+            ("grok-4.5", ChatControls { reasoning_effort: Some("low"), room: Some(1024), ..plain }),
+            ("grok-4.20-0309-non-reasoning", plain),
+            ("grok-4.20-0309-reasoning", ChatControls { room: Some(1024), ..plain }),
+        ];
+        for (model, want) in table {
+            assert_eq!(chat_controls(xai, model), want, "{model}");
+        }
+        let routed = |effort, room| ChatControls { openrouter_effort: Some(effort), room, ..plain };
+        let table = [("x-ai/grok-4.3", routed("none", None)), ("x-ai/grok-4.7", routed("low", Some(1024))), ("x-ai/grok-4.20-0309-non-reasoning", plain)];
+        for (model, want) in table {
+            assert_eq!(chat_controls(openrouter, model), want, "{model}");
+        }
+    }
+
+    /// docs/dictation.md §3.18: Mistral Small 4 (`mistral-small-2603`, also `mistral-small-latest`
+    /// and `mistral-small-4-0-26-03`) and Mistral Medium 3.5 (`mistral-medium-3-5`,
+    /// `mistral-medium-latest`) stop reasoning with `reasoning_effort: none`; Mistral Large 4
+    /// (`mistral-large-4`, `mistral-large-4-0`, `mistral-large-latest`, `mistral-large`) always
+    /// reasons, at `high` when told nothing, and goes no lower than `low`; so does GLM 5.3 as Mistral
+    /// serves it (`zai-glm-5-3`, `zai-glm-5`, `zai-glm-latest`, `zai-glm-5-3-flash`: `low`, `high`
+    /// and `max` only). The older models take no effort, so they are sent none, Large 3
+    /// (`mistral-large-2512`) among them (docs.mistral.ai models and reasoning, read 2026-11-30).
+    #[test]
+    fn mistral_models_are_asked_not_to_reason_or_to_reason_little() {
+        let mistral = "https://api.mistral.ai/v1";
+        let openrouter = "https://openrouter.ai/api/v1";
+        let plain = ChatControls { temperature: true, ..ChatControls::default() };
+        let off = ChatControls { reasoning_effort: Some("none"), ..plain };
+        let low = ChatControls { reasoning_effort: Some("low"), room: Some(1024), ..plain };
+        let table = [
+            ("mistral-small-latest", off),
+            ("mistral-small-2603", off),
+            ("mistral-small-4-0-26-03", off),
+            ("mistral-medium-3-5", off),
+            ("mistral-medium-latest", off),
+            ("mistral-large-4-0", low),
+            ("mistral-large-4", low),
+            ("mistral-large-latest", low),
+            ("mistral-large", low),
+            ("zai-glm-5-3", low),
+            ("zai-glm-5", low),
+            ("zai-glm-latest", low),
+            ("zai-glm-5-3-flash", low),
+            ("mistral-large-2512", plain),
+            ("mistral-small-2506", plain),
+            ("mistral-medium-2508", plain),
+            ("ministral-8b-latest", plain),
+            ("codestral-latest", plain),
+        ];
+        for (model, want) in table {
+            assert_eq!(chat_controls(mistral, model), want, "{model}");
+        }
+        let routed = ChatControls { openrouter_effort: Some("none"), ..plain };
+        assert_eq!(chat_controls(openrouter, "mistralai/mistral-small-2603"), routed);
+        assert_eq!(chat_controls(openrouter, "mistralai/mistral-small-3.2-24b-instruct"), plain);
+    }
+
+    /// docs/dictation.md §3.18: a Mistral model that reasons answers with `content` as a list of
+    /// chunks, its reasoning in a `thinking` chunk and the answer in `text` chunks (docs.mistral.ai
+    /// reasoning, read 2026-11-30); the clean-up is the text chunks, the reasoning never.
+    #[tokio::test]
+    async fn an_answer_in_chunks_is_its_text_chunks() {
+        let server = MockServer::start().await;
+        let content = json!([
+            { "type": "thinking", "thinking": [{ "type": "text", "text": "The user wants punctuation." }] },
+            { "type": "text", "text": "明天上午十点开会，" },
+            { "type": "text", "text": "请带上上周的数据。" }
+        ]);
+        mount(
+            &server,
+            ResponseTemplate::new(200)
+                .set_body_json(json!({ "choices": [{ "message": { "role": "assistant", "content": content }, "finish_reason": "stop" }] })),
+        )
+        .await;
+        let out = client(&server, Some("k")).refine("明天上午十点开会请带上上周的数据", None).await.unwrap();
+        assert_eq!(out.text, "明天上午十点开会，请带上上周的数据。");
+    }
+
+    /// Regression (2026-11-30, docs.x.ai read while adding xAI): a wrong xAI key is answered with
+    /// 400 `{"code":"invalid-argument","error":"Incorrect API key provided. …"}` by `GET /v1/models`
+    /// and the completions alike, not 401, so 测试连接 and the clean-up said "HTTP 400" instead of
+    /// that the key was refused.
+    #[tokio::test]
+    async fn regression_a_key_refused_with_400_reads_as_a_rejected_key() {
+        let body = r#"{"code":"invalid-argument","error":"Incorrect API key provided. You can obtain an API key from https://console.x.ai."}"#;
+        let server = MockServer::start().await;
+        mount(&server, ResponseTemplate::new(400).set_body_string(body)).await;
+        Mock::given(method("GET")).and(path("/v1/models")).respond_with(ResponseTemplate::new(400).set_body_string(body)).mount(&server).await;
+        assert!(matches!(client(&server, Some("xai-wrong")).refine("x", None).await.unwrap_err(), RefineError::Unauthorized { .. }));
+        assert!(matches!(
+            list_models(&server.uri(), Some("xai-wrong"), Duration::from_secs(5), &voltip_net::Network::new()).await.unwrap_err(),
+            RefineError::Unauthorized { .. }
+        ));
+        // Any other 400 stays a refused request.
+        let other = MockServer::start().await;
+        mount(&other, ResponseTemplate::new(400).set_body_string(r#"{"error":{"message":"Model not found","code":"model_not_found"}}"#)).await;
+        assert!(matches!(client(&other, Some("k")).refine("x", None).await.unwrap_err(), RefineError::Server { status: 400, .. }));
     }
 
     /// Regression (2026-10-25, before Kimi was added): every Kimi model fixes its temperature and

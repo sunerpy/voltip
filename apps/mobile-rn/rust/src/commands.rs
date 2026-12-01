@@ -17,7 +17,7 @@ use crate::shell::Shell;
 
 /// Every command the app may invoke: the Tauri phone shell's `COMMANDS`, in its order (a test reads
 /// that list and compares).
-pub const COMMANDS: [&str; 123] = [
+pub const COMMANDS: [&str; 125] = [
     "core_state",
     "pairing_start",
     "pairing_join_code",
@@ -94,6 +94,8 @@ pub const COMMANDS: [&str; 123] = [
     "model_import",
     "model_folder_open",
     "model_link_open",
+    "model_terms_accept",
+    "model_terms_open",
     "models_location_choose",
     "models_location_reset",
     "models_location_cancel",
@@ -264,6 +266,8 @@ pub async fn run(shell: &Shell, command: &str, args: Value) -> Result<Value, Str
         | "model_import"
         | "model_folder_open"
         | "model_link_open"
+        | "model_terms_accept"
+        | "model_terms_open"
         | "models_location_choose"
         | "models_location_reset"
         | "models_location_cancel" => Err(MODELS_UNAVAILABLE.to_owned()),

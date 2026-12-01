@@ -17,7 +17,8 @@
 | `voltip-asr-local` | 本地引擎（§10）：`catalogue`（6 条目录，含隐藏的 `silero-vad`）、`store`（下载 / 校验 / 安装，§12 辅助条目随首个模型下载）、`transcriber`（`LocalTranscriber`，按条目引擎分派：`gguf.rs` transcribe.cpp、`sherpa.rs` sherpa-onnx；`vad_trim` 时先经 `vad.rs` 裁剪）、`streaming`（`LocalStreamingTranscriber`，§11 实时预览）、`vad`（`VadTrimmer`，§12 Silero VAD 首尾裁剪）、`segmenter`（`VadSegmenterFactory`，§22 长录音在停顿处切段） | transcribe-cpp 0.4.1（静态，CPU；§29.11）、sherpa-onnx 1.13.8（动态）、rubato | 假加载器 / 假 VAD 单测；`tests/real.rs` 四条 `#[ignore]` 真模型测试 |
 | `voltip-core` | `dictation` 模块：状态机 + 编排（含 §11 的解码线程 `run_live` 与 `Listening.live` / `Processing.preview`，§22 长录音 `long.rs`）；`history` 模块：`history.sqlite3`（§4.3，上限 2 万条）、用 AI 预设处理与导出（§22）；`audio_cache` 模块：录音缓存（§26）；`engines` 模块：默认值解析（`option_env!`）与 `EngineSettings`；`models` 模块：模型库端口；秘密经 `SecretStore` | 只依赖 trait（`AudioSource` / `Capture` / `LivePcm` / `Transcriber` / `StreamingTranscriber` / `Refiner` / `Injector` / `ModelManager`），不依赖 cpal / rtrb / reqwest / enigo / sherpa | 假实现驱动完整状态机（`fakes.rs`：`FakeAudio` 带假 tap、`FakeStreaming` 脚本会话、`FakeModels`） |
 | `voltip-reply` | 服务拒绝请求时说了什么（§3.12）：`error_fields`（各服务商错误体的 `code` 与 `message`）、`summary`（要显示的话：消息与代码、HTML 页的标题或正文）、`clean`（合并空白、遮住密钥令牌与账号、截到 200 字） | regex、serde_json | 各服务商的错误体样本、遮盖与截断 |
-| `voltip-net` | 网络代理（§24）：`Network`（进程内的代理计划：跟随系统 / 不使用 / 手动）、`apply`（给 reqwest 客户端加一个每个请求都问计划的代理）、`connect`（为 WebSocket 打开直连、HTTP CONNECT 或 SOCKS5 的 TCP 流） | reqwest、hyper-util（`client-proxy-system`：系统代理读取，CONNECT 与 SOCKS5 连接器） | 记录请求的假 HTTP / SOCKS5 代理 |
+| `voltip-net` | 网络代理（§24）：`Network`（进程内的代理计划：跟随系统 / 不使用 / 手动）、`apply`（给 reqwest 客户端加一个每个请求都问计划的代理）、`connect`（为 WebSocket 打开直连、HTTP CONNECT 或 SOCKS5 的 TCP 流）；`on_local_network` 与 `connect_direct`（家居 take 的 Home Assistant 在局域网时直连，§36.3） | reqwest、hyper-util（`client-proxy-system`：系统代理读取，CONNECT 与 SOCKS5 连接器） | 记录请求的假 HTTP / SOCKS5 代理 |
+| `voltip-home` | 家居 take 的 Home Assistant 客户端（§36）：`HomeClient` 实现核心的 `HomeAssistant` 端口；每次调用单独连接 `/api/websocket`，用长期访问令牌登录后读 `get_config`、运行 `assist_pipeline/run`（`intent` → `intent`）或读三个注册表与实体别名；局域网地址经 `Network::connect_direct` 直连，其他地址跟随代理计划 | voltip-core、voltip-net、tokio-tungstenite（`rustls-tls-webpki-roots`）、rustls、serde_json | 纯函数单测；tokio-tungstenite 写的假 HA 与记录请求的假代理；捕获全部日志的检查；`#[ignore]` 的真机测试 |
 | `voltip-serve` | 本机语音服务的 HTTP 层（§23）：`ServeHandle`（路由、令牌、准入、边收边解码的 WAV 上传、OpenAI 的返回与错误格式）与 `HttpHost`（核心 `ServeHost` 端口的实现，桌面 App 用）；处理本身在 `voltip_core::serve` | axum 0.8（`multipart`）、hound、rubato、subtle | `tower::ServiceExt::oneshot` 加假 `SpeechService`；真实 socket |
 | `apps/server` | 无头服务端 `voltip-server`（§23.5）：命令行、读 App 的数据目录、只读钥匙串、信号与退出 | voltip-core、voltip-cloud、voltip-asr-local、voltip-serve；不依赖 voltip-audio、voltip-inject 和 Tauri | 假工厂下的各命令；真实二进制收到 SIGTERM 后的退出 |
 | `apps/desktop/src-tauri` | 把真实实现注入核心；热键按下 / 释放 → `DictationStart` / `DictationStop`；悬浮胶囊跟随 `DictationPhase` | 全部 crate | mock runtime IPC |
@@ -91,6 +92,7 @@ Idle ──DictationStart──▶ Listening{started_at, ready, live} ──Dict
 - `Done` / `Failed` / `Cancelled` 默认停留 2.5 s 后核心自动回 `Idle`（非卡片 `Done` 的停留时长由 `EngineSettings.done_dwell_ms` 配置，默认 2500 ms，范围 200–10000 ms；`Failed` 带 `text` 时停留 6 s，因窗口切换只复制了文字的 `Done` 也是 6 s，§14.3）。再次 `DictationStart` 立即打断停留。桌面上的结果卡片（确定没写进去的 `Done`、窗口已切换的 `Done`、GNOME 未获准远程交互或远程交互这次不可用的 `Done`（§14.9）、有文字的 `Failed`、录音已保留的无文字 `Failed`）默认不计时，停到 `DictationDismiss` 或下一次听写；设置「识别结果卡片常驻」关闭时按上面的时长（§28.4）。
 - `Processing` 中的 `DictationCancel` 与送出文字由这次的 `InsertGate` 决定（§14.3）：取消先到，什么都不送出，`Cancelled`；送出已经开始，取消不起作用，这次照常以同样的 `Done` 和历史结束。
 - 每次到达 `Done` 或带文本的 `Failed` 都追加一条 `HistoryEntry`。
+- 家居 take（§36）以 `Answered` 结束，停留 6 s，不追加 `HistoryEntry`；Home Assistant 没有执行的答复和请求失败是结果卡片（§36.7）。
 - `Listening.ready` 在设备送来第一批样本时变真（`CaptureReady`）。标记从音频线程经一个 oneshot 送出（`DictationEngine::open_capture`）：发送从不阻塞，也不会遇到满的队列。打开设备的任务在上报 `CaptureStarted` 之前转交已经到达的标记，否则由一个等待的任务稍后转交，转交用 `send().await`，从不 `try_send`。此前音频线程直接对核心的有界内部队列 `try_send`，队列满时标记丢失：这一次一直不就绪，悬浮窗的计时把设备的启动也算了进去（`regression_capture_ready_survives_a_full_queue`，2026-11-01，§30）。
 
 ```rust
@@ -98,10 +100,11 @@ Idle ──DictationStart──▶ Listening{started_at, ready, live} ──Dict
 pub enum DictationPhase {
     Idle,
     Listening { started_at: u64, ready: bool, live: Option<LiveText>, locked: bool },                     // ready / live 见 §11，locked 见 §13
-    Processing { stage: ProcessingStage /* transcribing | finalizing | refining | inserting */, started_at: u64, preview: Option<String> },
+    Processing { stage: ProcessingStage /* transcribing | finalizing | refining | inserting | commanding（§36） */, started_at: u64, preview: Option<String> },
     Done { text: String, raw_text: String, chars: usize, via: Via, refined: bool, duration_ms: u64, asr_ms: u64, refine_ms: Option<u64>, refine_error: Option<String>,
            mode: OutputMode /* whole_take | streaming_final | live_inject，§12 */, segments: Option<Vec<Segment>>, live_error: Option<String>,
            clipboard_code: Option<ClipboardCode> /* 文字留在剪贴板的原因，§4.2；target_changed 见 §14.3 */ },
+    Answered { text: String, raw_text: String, duration_ms: u64, asr_ms: u64, answer: Box<HomeAnswer>, timing: Option<Box<TakeTiming>> }, // §36：家居 take 的终态，Home Assistant 的答复
     Failed { code: FailureCode /* no_speech | audio | asr | refine | inject | unknown */, message: String, text: Option<String> },
     Cancelled { injected_chars: usize },                                                                   // §12：live_inject 已注入字符数，其他模式 0
 }
@@ -121,6 +124,8 @@ pub struct DictationStatus { pub phase: DictationPhase, pub session: u64 /* 递�
 | `openai`、`groq`、`siliconflow`、`aliyun` | ✓ | ✓ | 必填，同一家的两项服务共用一把 |
 | `volcengine_speech`（火山引擎豆包语音）、`tencent`（腾讯云语音识别）、`iflytek`（讯飞语音听写）、`iflytek_rtasr`（讯飞实时语音转写）、`baidu`（百度智能云）、`stepfun`（阶跃星辰），2026-11-04，§3.15 | ✓ | — | 必填；前五家是多个字段（§3.15） |
 | `google`（Google AI Studio，2026-10-08） | — | ✓（Gemini，OpenAI 兼容接口 `…/v1beta/openai`） | 必填 |
+| `xai`（xAI Grok，2026-11-30，§3.17） | ✓（`grok-voice-transcribe-2.0`，`/stt`） | ✓（Grok，OpenAI 兼容接口 `https://api.x.ai/v1`） | 必填，两项服务共用一把 |
+| `mistral`（Mistral AI，2026-11-30，§3.18） | ✓（Voxtral，`/audio/transcriptions`） | ✓（`https://api.mistral.ai/v1`） | 必填，两项服务共用一把 |
 | `deepseek` | — | ✓ | 必填 |
 | `kimi`、`glm`（智谱 / Z.ai，两家都可切换中国站与国际站，§3.2）、`volcengine`（火山方舟）、`hunyuan`（腾讯混元，经腾讯云 TokenHub）、`mimo`（小米 MiMo）、`openrouter`（2026-10-25，§3.13） | `glm`、`mimo`（2026-11-04，§3.15） | ✓ | 必填 |
 | `ollama` | — | ✓（`http://127.0.0.1:11434/v1`） | 无 |
@@ -214,8 +219,8 @@ Kimi（`api.moonshot.cn` / `api.moonshot.ai`）和智谱 GLM（智谱开放平�
 - **链与账本**（`voltip_core::dictation::fallback`，不依赖具体服务商和端口）：`QuotaLedger` 记哪些模型（`QuotaKey { kind, provider, model, url }`）何时用完，用 `tokio::sync::watch` 通知变化；`first_with_quota` 按顺序调用仍有额度的项，额度用完就记账并试下一项，其他错误原样返回，成功则清掉该项的记录；全部用完时只再试第一项（用户可能已续上）。`FallbackTranscriber` / `FallbackRefiner` 把链放在识别、润色端口后面。账本归 `DictationEngine` 所有，配置变化时客户端重建，账本不变；引擎经 `ResolvedEngines::with_candidate` 为每个候补再调一次外壳的客户端工厂，外壳不用改。
 - **重试**：用完的模型 `QUOTA_RETRY_AFTER = 24 h` 内跳过，之后再试一次（被拒的请求不计费）。记录只在内存里，重启后从第一个重新开始。命令 `engines_quota_reset { kind }`（「重新检查」）清除该服务的记录；保存或删除某服务商的密钥清除该服务商的记录（可能换了账号）。账本变化时运行时重发 `CoreEvent::Engines`（`status_with(ledger)`）。
 - **收尾**：沿用现有规则。整段识别、语音编辑的指令、一段都没识别出来的长录音以新的失败码 `quota`（「模型额度已用完」）结束；开关关闭时额度用完同样报 `quota`。已有部分文字时保留部分结果：`live_inject` 已插入句子后补齐失败，照旧以已插入的内容结束，原因写进 `live_error`；长录音某段两次都失败，照旧留下占位、交付其余文字。润色失败照旧插入原文。旧版手机把 `quota` 当普通失败解析（`take_state_for` 的 `_ => TakeFailure::Failed`）。
-- **实时识别**：边说边识别仍只在当前选择是实时模型时启用（`asr_streams` 不变，不影响「当前选择非实时 + 本地模型预览」）。录音开始用第一个仍有额度的项：实时模型就推流，否则整段识别。实时模型在录音中报额度用完时预览降级，录音结束后整段走候补链（第一次多一次被拒请求，之后跳过它）。当前选择不是实时模型时，排在后面的实时模型只做整段识别。界面看到的状态按同一顺序计算（`status_with(ledger)` 经 `open_order` 取第一个仍有额度的项，与引擎的链一致）：顶替实时模型的是整段识别模型时，本地模型能接上（「本地模型预览」打开且模型已下载）就由本地模型边说边识别；不能时 `live_ready` 为 `false`、`live_source` 仍是 `stream`、`effective_output_mode` 为整段输出，「实时预览」显示「暂不可用 · 候补模型不支持实时识别」，不提示下载模型。顶替的是另一家的实时模型时，悬浮窗的预览标签写这一家（§11.10）（goal 评审 2026-10-04：此前状态仍显示边说边识别生效，而实际按整段运行，回归测试 `regression_the_status_shows_the_mode_the_next_take_runs_with`）。
-- **历史里的模型**：记这次听写最后一段文字实际来自的模型，由实际执行识别的客户端报告：`Transcript.model`（HTTP、百炼、本机客户端都报告，候补链在为空时补上所用项的模型）、`StreamingSession::model()`（流降级时读）、`StreamFinal.model`（flush 完成后由会话填写：内置服务的边说边识别在 `finish()` 里还会发出最后几次请求）。`Take.served_asr_model` 只被带来非空文字的结果覆盖；没有回执时（fake、本机实时预览模型）沿用配置的模型。客户端仍在每一步取引擎当前的那个，录音中改了设置时记新客户端报告的模型。
+- **实时识别**：边说边识别仍只在当前选择是实时模型时启用（`asr_streams` 不变，不影响「当前选择非实时 + 本地模型预览」）。录音开始用第一个仍有额度的项：实时模型就推流，否则整段识别。实时模型在录音中报额度用完时预览降级，录音结束后整段走候补链（第一次多一次被拒请求，之后跳过它）。当前选择不是实时模型时，排在后面的实时模型只做整段识别。界面看到的状态按同一顺序计算（`status_with(ledger)` 经 `open_order` 取第一个仍有额度的项，与引擎的链一致）：顶替实时模型的是整段识别模型时，「边说边识别」「边说边输入」按整段经候补链识别：`live_ready` 为 `false`、`effective_output_mode` 为整段输出，「输出方式」写「当前使用的候补模型不支持实时识别，按整段输出运行」，不提示下载模型；`live_source` 与 `preview_source` 按整段输出计算，「本地模型预览」打开且模型已下载时为 `local`，本地模型只显示文字，「实时预览」显示「使用中 · 本地模型」，否则 `live_source` 仍是 `stream`，「实时预览」显示「暂不可用 · 候补模型不支持实时识别」。2026-11-23 之前本地模型能接上时由它写流式输出方式的文字；用户评审「边说边输入」后决定改为整段识别，因为那天在 windows-local 上本地模型的文字准确率差、句尾会丢（`engines.rs@regression_a_whole_take_fallback_standing_in_makes_the_streaming_modes_whole`、`engine.rs@regression_a_whole_take_stand_in_runs_a_streaming_take_whole_not_on_the_local_model`）。候补模型顶替内置服务时（它今天的额度用完）同样如此，不论候补模型是哪一种：「边说边识别」「边说边输入」按整段经候补链识别，「整段输出」也不再以内置服务预览，说话时不向候补模型逐句或为预览发送请求；本地模型显示文字时 `live_source` 为 `local`，否则 `live_source` 仍是 `cloud`，「实时预览」显示「暂不可用 · 候补模型正在代替内置服务」，「输出方式」和场景编辑框写「候补模型正在代替内置服务，按整段输出运行」，场景的历史备注写「当前由候补模型代替内置服务」：候补模型可能本身就能实时识别，所以不说它不支持实时识别（评审 2026-11-24）。内置服务的抽屉按设置的输出方式说明它做什么，因为顶替期间它不在使用。2026-11-24 之前内置服务的逐句识别和预览照常经候补链进行，每句话、每秒预览都是一次发给候补服务商的请求；用户决定「候补模型顶替时可以修改为整段识别」（`engines.rs@regression_a_fallback_standing_in_for_the_built_in_service_makes_the_streaming_modes_whole`、`engine.rs@regression_a_fallback_standing_in_for_the_built_in_service_runs_a_streaming_take_whole`、`EnginesPane.test.tsx@regression: a fallback model standing in for the built-in service, with no Live preview model, …`）。是否顶替在每次录音开始时判断：录音途中内置服务的额度才用完时，这次录音余下的句子与预览仍经候补链逐个识别，下一次录音起整段识别。录音开始后、设备打开前才开始顶替时（另一个请求在这之间把内置服务记为额度用完），这次录音在设备打开时改为整段识别；此前它保留流式方式却没有来源，松开后一直停在「整理中」（评审 2026-11-24，`engine.rs@regression_a_stand_in_that_begins_while_the_device_opens_runs_the_streaming_take_whole`）。顶替的是另一家的实时模型时，悬浮窗的预览标签写这一家（§11.10）（goal 评审 2026-10-04：此前状态仍显示边说边识别生效，而实际按整段运行，回归测试 `regression_the_status_shows_the_mode_the_next_take_runs_with`）。
+- **历史里的模型**：记这次听写最后一段文字实际来自的模型，由实际执行识别的客户端报告：`Transcript.model`（HTTP、百炼、本机客户端都报告，候补链在为空时补上所用项的模型）、`StreamingSession::model()`（流降级时读）、`StreamFinal.model`（flush 完成后由会话填写：内置服务的边说边识别在 `finish()` 里还会发出最后几次请求）。`Take.served_asr` 只被带来非空文字的结果覆盖；没有回执时（fake）沿用配置的模型。本机的流式模型（目录里的「实时预览」，§11）也报告回执：模型为目录名称「实时预览」，服务商为 `local`（界面显示「本机」），所以流式输出方式以它的句子为文字时，历史记的是它，而不是所选的模型和服务商（2026-11-23 起；此前它不报告，历史记成所选的模型，`regression_a_streamed_take_of_the_local_model_names_it_and_this_computer`）。客户端仍在每一步取引擎当前的那个，录音中改了设置时记新客户端报告的模型。
 - **界面**（`packages/ui` `FallbackSection`，桌面「语音模型」「AI 模型」两页与手机两页）：开关、模型顺序（当前选择在第一行）、每行的状态（使用中 / 可用 / 额度已用完 · 何时再试 / 缺少密钥等 / 与当前选择相同 / 已在列表中）、上移下移和红色文字的「移除」（读屏时为「移除 {模型}」）、与服务商和模型在同一行的「添加」（窄时换行）、「重新检查」（2026-10-26 用户要求：「添加按钮应与provider和model位于一行，且有数据时，额度池列表中的各个项自动出展示删除按钮」，原来的移除是灰色小图标）；有百炼时说明「免费额度用完即停」。「查看额度」打开百炼控制台的免费额度页（`provider_console_open { page: quota }`），百炼的服务商设置里也有这个入口和说明。「当前：服务商 · 模型」在候补顶替时注明「（候补）」；隐私说明在候补链运行时（`in_use`：开关打开且当前选择可用）列出额度用完时会收到音频或文字的其他服务商，开关关闭或当前选择不可用时不列。两者是 `packages/ui` 的 `CurrentService` / `ServicePrivacy`：桌面在服务商区块的标题旁与列表下方，手机在服务商卡片下方。
 - **不做**：读取剩余额度、替用户改控制台开关；欠费（`Arrearage`）时切换；账本持久化与同步到手机；一次听写记多个识别模型。本机模型作为候补、限流和网络错误时切换见 §3.14。
 
@@ -497,7 +502,7 @@ Kimi（`api.moonshot.cn` / `api.moonshot.ai`）和智谱 GLM（智谱开放平�
 
 **旧版手机**：手机与电脑同步设置镜像时（§20.8），旧版手机不认识新的服务商 id，丢弃这份镜像，历史记录照常同步；两端都更新后恢复（同 §3.4）。
 
-**识别能力的标注**（2026-11-04 用户要求「显示是否支持流式实时渲染」，并选定三处都显示）：语音模型页的服务商卡片列出「边说边识别」（有模型 `AsrProtocol::streams`）、「热词」（有模型收术语表，热词或提示词）；电脑上内置服务另标「实时预览」（§11.8，手机不显示预览）。识别模型的下拉框（抽屉、首次引导第 3 步、候补模型的添加行、标题栏的语音模型菜单、手机）在能边说边识别的模型后加「· 边说边识别」。抽屉里模型下方两行说明随所选模型变化：怎样识别（边说边识别；「实时预览」关闭时写明现在整段识别；整段识别时电脑上提示「实时预览」，已下载预览模型时写明由它预览；内置服务写约每 2 秒更新的预览），以及术语表作为热词、作为提示词发送还是不接收（不接收时写明词典在识别之后纠正、开启润色时交给润色）。判断用 `packages/shared` 的 `asrAbilities`：它调用目录镜像里的 `asrStreams` 与 `glossaryRoute`，两者与 `AsrProtocol::resolve`、`GlossaryRoute::for_service` 用同一组用例测试；地址取表单里填的，留空时取官方地址。卡片列出的能力看当前模型、推荐模型和服务商列出的模型，有一个支持就显示。本机的卡片不标注，它的模型卡片各自说明。
+**识别能力的标注**（2026-11-04 用户要求「显示是否支持流式实时渲染」，并选定三处都显示）：语音模型页的服务商卡片列出「边说边识别」（有模型 `AsrProtocol::streams`）、「热词」（有模型收术语表，热词或提示词）；电脑上内置服务另标「实时预览」（§11.8，手机不显示预览）。识别模型的下拉框（抽屉、首次引导第 3 步、候补模型的添加行、标题栏的语音模型菜单、手机）在能边说边识别的模型后加「· 边说边识别」。抽屉里模型下方的说明随所选模型变化，一般两行（电脑上的讯飞语音听写有三行）：怎样识别（实时识别模型写边说边识别，「服务商的实时文字」关闭时另写悬浮窗不显示服务商的文字；整段识别时电脑上提示打开「本地模型预览」并下载「实时预览」模型，两者都满足时写明由它预览；内置服务在「整段输出」时写约每 2 秒更新的预览、松开后识别整段录音，在「边说边识别」「边说边输入」时写每句话说完由内置服务识别、松开后只识别最后一句，以及说话时显示什么：「服务商的实时文字」打开时是它自己的预览，关闭时是「实时预览」模型的预览（「本地模型预览」打开且模型已下载），否则不显示文字（2026-11-23，§11.10）；输出方式取正在使用的服务商实际生效的方式（`EngineStatus.effective_output_mode`），其他服务商的抽屉取设置的方式，手机按「整段输出」），以及术语表作为热词、作为提示词发送还是不接收（不接收时写明词典在识别之后纠正、开启润色时交给润色）；电脑上的讯飞语音听写另有第三行：它一次只确定一句话（停顿 10 秒或说满 55 秒），「边说边输入」要等松开后才输入（§12；手机不显示预览，也没有这一行，`asrAbilityHelp`）。判断用 `packages/shared` 的 `asrAbilities`：它调用目录镜像里的 `asrStreams` 与 `glossaryRoute`，两者与 `AsrProtocol::resolve`、`GlossaryRoute::for_service` 用同一组用例测试；地址取表单里填的，留空时取官方地址。卡片列出的能力看当前模型、推荐模型和服务商列出的模型，有一个支持就显示。本机的卡片不标注，它的模型卡片各自说明。
 
 **界面**：卡片说明写明各家只用于识别、在哪里获取凭据、需要先在控制台开通服务；讯飞语音听写写明热词只能在控制台上传；火山写明火山方舟的密钥不能用。图标取自 LobeHub Icons 的 `doubao-color`、`tencentcloud-color`、`iflytekcloud-color`（讯飞两张卡）、`baiducloud-color`、`stepfun-color`（§3，提交 `bcdb7c8`）。
 
@@ -522,6 +527,51 @@ Kimi（`api.moonshot.cn` / `api.moonshot.ai`）和智谱 GLM（智谱开放平�
 **文档**：用户指南新增「服务商设置」页，每个服务商一节：要开通什么、凭据在哪里（直达链接）、填写到哪里、推荐的模型和注意事项、官方文档。「云端服务」页原来各服务商专属的小节（Google AI Studio、国内服务商与 OpenRouter、阿里云百炼、国内语音识别服务商）并入这一页，「云端服务」页的服务商表格链接到各节。网站的侧栏在 sunerpy/firlab 的 `voltip/src/.vitepress/config/{en,zh}.ts`，合并后需要在那里加上这一页。
 
 **测试**：`voltip-core` 的 `setup_pages_are_catalogue_addresses`、`project_links_are_pages_of_the_repository`（服务商一节的地址）；`packages/shared` 的 `setup-guide.test.ts`（除内置服务和本机外，每个服务商两种语言都有步骤、有开通页的有按钮文字，「服务商设置」页两种语言都有它的锚点）；`ProviderCard.test.tsx` 与手机 RN 的 `engines.test.tsx`（步骤、三个按钮打开的页面）；手机 RN shell 的 `pages_open_from_urls_the_shell_builds`。
+
+### 3.17 xAI Grok（2026-11-30）
+
+用户决定（2026-11-30）：接入 xAI，润色和语音识别分两个 PR，先做润色（#280）；界面名「xAI Grok」；不提供测试密钥，只用模拟服务测试。服务商 `xai`，润色与语音识别，排在 Google AI Studio 之后，密钥条目 `provider-key.xai`（本地语音服务读 `VOLTIP_KEY_XAI`，§23.5）。
+
+| 地址 | 推荐模型 | 说明 |
+|---|---|---|
+| `https://api.x.ai/v1`（OpenAI 兼容） | `grok-4.3`、`grok-4.20-0309-non-reasoning`、`grok-4.7` | 先在控制台的 Billing 购买额度，没有额度时请求被拒绝；获取密钥打开 API Keys 页，开通按钮打开 Billing 页 |
+
+以上于 2026-11-30 按 docs.x.ai（models、reasoning、quickstart、chat completions、错误码）核对。
+
+**让模型直接回答**（`voltip_refine` 的 `chat_controls`，§3.10、§3.13）：xAI 只有 `grok-4.3` 接受 `reasoning_effort: "none"`（关闭推理，它默认 `low`）；`grok-4.5` 至 `grok-4.7` 不能关闭推理，最低 `low`（默认 `high`）；`-non-reasoning` 的模型不推理；`grok-4.20` 的推理版不接受推理强度。所以 `grok-4.3*` 发 `none`；名字含 `non-reasoning` 的什么都不带；`grok-4.20*` 只加 1 024 的余量；其余 `grok-*`（包括已下线、由 `grok-4.3` 接手的旧 ID）发 `low` 并加 1 024 的余量。按模型名判断，经 OpenRouter（`x-ai/grok-4.3` 等）或自定义接口调用也一样，经 OpenRouter 时用它的 `reasoning: {"effort": …}`。此前 Grok 的请求不带任何推理字段，`grok-4.3` 按 `low`、`grok-4.7` 按 `high` 推理后才回答。
+
+**错误的密钥**（§3.12）：xAI 对错误的密钥回 400（`{"code":"invalid-argument","error":"Incorrect API key provided. …"}`），不是 401。润色和测试连接把 400 且说明里有「Incorrect API key」的回答也当作密钥被拒（`voltip_refine` 的 `key_refused`）。
+
+**模型列表**（§3.3）：xAI 还列出语音（`grok-voice-…`，语音对语音）和多智能体（`grok-4.20-multi-agent-…`）模型，润色另外去掉 ID 含 voice、multi-agent 的模型。
+
+**语音识别**（2026-11-30，第二个 PR）：`AsrProtocol::XaiStt`，`voltip_asr` 的 `XaiAsr`：`POST {base}/stt`，multipart 依次为 `model`、`language` 与 `format=true`（听写语言已知时；xAI 只在给了语言时接受 `format`，它把说出的数字和金额写成数字）、每个词条一个 `keyterm`（最多 100 个，超过 50 个字符的词条不发），文件放在最后（xAI 要求，之后的字段可能被忽略）。一次请求最大 500 MB，整段录音一次发出，不切段；回答取 `text`。只做整段识别，`wss://api.x.ai/v1/stt` 的流式识别以后再做。测试连接用 `GET /models`。错误的密钥同样回 400「Incorrect API key provided」，按密钥被拒处理；429 为限流，503 可重试。词典走热词（`GlossaryRoute::Hotwords`）。推荐模型只有 `grok-voice-transcribe-2.0`（1.0 已在 2026-10-02 停用并转到 2.0）。
+
+**未在真实账户上验证**：没有 xAI 的密钥。请求参数、地址和错误体按 docs.x.ai，用模拟服务测试。
+
+**测试**：`voltip-asr` 的 `xai::tests`（字段顺序与文件在最后、词条的限制、没有语言时不带 `format`、错误的种类、测试连接）；`voltip-core` 的 `the_provider_picks_a_vendor_protocol_whatever_the_address`、`each_vendor_takes_the_glossary_its_way`；`voltip-refine` 的 `regression_grok_models_are_asked_not_to_reason_or_to_reason_little`、`regression_a_key_refused_with_400_reads_as_a_rejected_key`；`voltip-core` 的 `each_service_offers_the_listed_models_it_can_use`、`vendor_keys_are_shared_and_custom_keys_are_per_service`；`packages/shared` 的 `provider-marks.test.ts`、`setup-guide.test.ts`；IPC 契约夹具。
+
+### 3.18 Mistral AI（2026-11-30）
+
+用户决定（2026-11-30）：接入 Mistral 的润色和语音识别，一个 PR；不提供测试密钥，只用模拟服务测试。服务商 `mistral`，界面名「Mistral AI」，排在 xAI Grok 之后，两项服务共用密钥条目 `provider-key.mistral`（本地语音服务读 `VOLTIP_KEY_MISTRAL`，§23.5）。
+
+| 服务 | 地址 | 推荐模型 |
+|---|---|---|
+| 润色 | `https://api.mistral.ai/v1`（原生 `/chat/completions`） | `mistral-small-latest`（Mistral Small 4）、`ministral-8b-latest`（Ministral 3 8B）、`mistral-large-latest`（Mistral Large 4） |
+| 语音识别 | `https://api.mistral.ai/v1`（`/audio/transcriptions`） | `voxtral-mini-transcribe-latest`（Voxtral Mini Transcribe 3）、`voxtral-small-transcribe-3-0` |
+
+获取密钥打开 Studio 个人资料里的 API Keys（`https://console.mistral.ai/home?profile_dialog=api-keys`）；新账号默认是 Free mode，没有开通页。以上于 2026-11-30 按 docs.mistral.ai（reasoning、chat completion、file transcription、context bias、languages、limits、API keys、subscription）核对。
+
+**润色的接口**：原生 `/v1/chat/completions` 接受本客户端的请求体（`model`、`messages`、`temperature`、`max_tokens`、`reasoning_effort`）；`/openai/v1` 的 OpenAI 兼容接口还是公开预览，参数和错误可能变，不用它。
+
+**让模型直接回答**（`voltip_refine` 的 `chat_controls`，§3.10、§3.13）：按 docs.mistral.ai 的模型目录（2026-11-30），Mistral Small 4（`mistral-small-2603`、`mistral-small-latest`、`mistral-small-4-0-26-03`）和 Mistral Medium 3.5（`mistral-medium-3-5`、`mistral-medium-latest`）收到 `reasoning_effort: "none"` 时不推理，回答是普通字符串；Mistral Large 4（`mistral-large-4`、`mistral-large-4-0`、`mistral-large-latest`，以及别名 `mistral-large`）总是推理，不带参数时按 `high`，最低 `low`，所以发 `low` 并加 1 024 的余量；Mistral 托管的 GLM 5.3（`zai-glm-5-3`、`zai-glm-5`、`zai-glm-latest`、`zai-glm-5-3-flash`）只接受 `low`、`high`、`max`，同样发 `low` 加余量；更早的模型（包括 Large 3 `mistral-large-2512`）不认这个参数，什么都不带。按模型名判断，经 OpenRouter（`mistralai/mistral-small-2603`）时用它的 `reasoning: {"effort": …}`。推荐模型都是正式提供的：Medium 3.5 自 2026-10-31 起已弃用（2027-04-30 停用），不再推荐。
+
+**分块的回答**：推理的 Mistral 模型把 `message.content` 回成分块的列表，推理在 `thinking` 块里，答案在 `text` 块里。润色只取 `text` 块按顺序拼接，推理从不进入结果（`voltip_refine` 的 `ChatContent`）。
+
+**语音识别**：`AsrProtocol::MistralTranscriptions`，`voltip_asr` 的 `MistralAsr`：`POST {base}/audio/transcriptions`，multipart 依次为 `model`、`language`（听写语言是两个字母的 ISO 639-1 代码时；其他值 Mistral 回 422，粤语 `yue` 不在它支持的 53 种语言里，这时不带，由模型识别语言）、每个词条一个 `context_bias`（词典已有上限，§16.3，不另外截断）、文件。音频和 `context_bias` 共用模型的上下文，超出时 Mistral 回 400 `invalid_request_prompt_too_long`，不会替你截短。Mistral 的数字不一致：限制页写 65,536 tokens，模型卡写 32K；它自己的示例里 34 秒音频计 750 个音频 token，约每秒 22 个，32K 约合 24 分钟。所以超过 20 分钟的录音按停顿切成不超过 20 分钟的几段（`split::pieces`），每段带词典，文字按顺序拼接；20 分钟约 26,400 个音频 token，两种数字下都给词典留了余量。回答取 `text`。测试连接用 `GET /models`。401 为密钥被拒；402 是包含的用量用完且余额为零（docs.mistral.ai 的 Billing 页），按额度用完处理，候补模型可以接替（§3.5）；429 为限流，5xx 可重试。词典走热词（`GlossaryRoute::Hotwords`）。只做整段识别；`voxtral-mini-transcribe-realtime-…` 走 WebSocket，以后再做，识别的模型列表不列出它。Voxtral Transcribe 3 在 Mistral 那里还是公开预览。润色的模型列表另外去掉 `voxtral-mini-latest`、`voxtral-mini-2602`：它们是只做转写的 Voxtral Mini Transcribe 2，ID 里没有 transcribe；能对话的是 `voxtral-small-…`。
+
+**未在真实账户上验证**：没有 Mistral 的密钥。请求参数、地址和错误体按 docs.mistral.ai，用模拟服务测试。
+
+**测试**：`voltip-asr` 的 `mistral::tests`（字段与 `context_bias`、两个字母以外的语言不带、长录音分段、错误的种类与 402、测试连接）；`voltip-refine` 的 `mistral_models_are_asked_not_to_reason_or_to_reason_little`、`an_answer_in_chunks_is_its_text_chunks`；`voltip-core` 的 `each_service_offers_the_listed_models_it_can_use`、`vendor_keys_are_shared_and_custom_keys_are_per_service`、`the_provider_picks_a_vendor_protocol_whatever_the_address`、`each_vendor_takes_the_glossary_its_way`；`packages/shared` 的 `provider-marks.test.ts`；IPC 契约夹具。
 
 ## 4. 历史记录（`voltip_core::history`）
 
@@ -672,7 +722,7 @@ pub struct HistoryEntry {
 | `history_star` | `HistoryStar { id, starred }` | |
 | `settings_set_locale` | `SettingsSetLocale { locale }` | `locale: "system" \| "zh-cn" \| "en"`（`Settings.locale`，默认 `system`） |
 | `settings_set_auto_update` | `SettingsSetAutoUpdate { enabled }` | `Settings.auto_update`，默认 `false` |
-| `hotkey_edge` | `HotkeyEdge { pressed, at_ms, source }` | `pressed: bool`，`atMs: number`（`voltip_core::now_ms()`，Unix 毫秒），`source: "hotkey" \| "cli" \| "ui"`；进激活状态机（§13）。桌面命令层 `atMs` / `source` 可省（默认 now / `ui`），bridge 的 `UiCommand` 三者必填 |
+| `hotkey_edge` | `HotkeyEdge { pressed, at_ms, source, purpose, chorded }` | `pressed: bool`，`atMs: number`（`voltip_core::now_ms()`，Unix 毫秒），`source: "hotkey" \| "cli" \| "ui"`；`purpose: "dictation" \| "edit" \| "home"`（`TakeKind`，`#[serde(default)]` = `dictation`）说明是哪个键：听写键、语音编辑键（§19）或家居键（§36），各进自己的激活机；`chorded: bool`（缺省 `false`，§13.1）；进激活状态机（§13）。桌面命令层 `atMs` / `source` / `purpose` / `chorded` 可省（默认 now / `ui` / `dictation` / `false`），bridge 的 `UiCommand` 前三者必填 |
 | `settings_set_activation` | `SettingsSetActivation { activation, hold_threshold_ms, extra_recording_ms }` | `activation: "hold" \| "toggle" \| "hold_or_toggle"`，`holdThresholdMs` / `extraRecordingMs: number`（≤ `MAX_ACTIVATION_MS = 5000`，超出核心以 `error` 事件拒绝，设置不变）；持久化并回发 `settings` |
 | `update_check` / `update_install` | —（桌面 shell 自己处理，见 §9） | 无参数 |
 | `update_status` | —（查询，返回 `UpdateStatus`） | 无参数 |
@@ -686,13 +736,15 @@ pub struct HistoryEntry {
 | `DictationPhase::listening` | `ready: bool`；`live?: { committed: [{ text, start_ms, end_ms }], current: string, degraded?: string }` | 设备已送出音频；流式预览（§11） |
 | `DictationPhase::processing` | `preview?: string` | 松开时带过来的 `committed + current`，终稿到达前显示 |
 | `EngineSettings` | `provider_preview: bool`、`local_preview: bool`（默认都为 `true`；旧文件的 `live_preview` 同时写入两者） | 「服务商的实时文字」「本地模型预览」两个开关（§11.10） |
-| `EngineStatus` | `live_ready: bool`、`live_source`、`preview_source`、`preview_provider` | 这次听写有没有边说边识别的来源、来源是谁、悬浮窗显示谁的文字、那是哪家服务商（§11.10） |
+| `EngineStatus` | `live_ready: bool`、`live_source`、`preview_source`、`preview_provider` | 流式听写有没有边说边识别的来源（两种流式输出方式能否生效）；按实际运行的输出方式（`effective_output_mode`），下一次听写的来源是谁、悬浮窗显示谁的文字、那是哪家服务商（§11.10） |
 | `LiveText` | `source`、`provider` | 这些文字的来源与服务商，悬浮窗的预览标签据此写明（§11.10） |
+| `LiveText` | `streaming: bool`、`switched: bool`（缺省 `false`，为假时不上线；2026-11-23） | 这次听写按流式输出方式运行，`degraded` 时余下的松开后补齐；「边说边输入」有一句发现换了窗口，余下的松开后复制。悬浮窗据此提示（§12） |
 | `ModelState` | `tier: "balanced" \| "accurate" \| "light" \| "streaming"`；`capabilities: ("offline" \| "streaming")[]` | 产品档位；能力（§10）。`silero-vad`（`tier: auxiliary`、`capabilities: ["vad"]`）**不进** `UiState.models`（§12） |
 | `DictationPhase::listening` | `live.injected: usize` | `live_inject` 已粘贴的句数（§12） |
 | `DictationPhase::processing` | `stage: "finalizing"` | 流式模式等终稿（§12） |
 | `DictationPhase::done` | `mode: "whole_take" \| "streaming_final" \| "live_inject"`；`segments?: Segment[]`；`live_error?: string` | 终稿来源、流式句子、流式降级原因（§12） |
 | `DictationPhase::cancelled` | `injected_chars: usize` | `live_inject` 取消时已注入字符数（§12） |
+| `DictationPhase::done` | `rest?: string`（2026-11-23） | `live_inject` 已经打进去句子、余下的落到剪贴板时复制的那部分；结果卡片只粘贴、复制它（§12、§14.3、§28.4） |
 | `EngineSettings` | `output_mode`（默认 `whole_take`）、`vad_trim: bool`（默认 `false`） | 输出模式与 VAD 裁剪（§12） |
 | `EngineStatus` | `effective_output_mode` | 本次 `DictationStart` 真正会走的模式（§12） |
 | `HistoryEntry` | `mode`、`segments?`、`live_error?` | 与 `done` 相同语义；旧 `history.json` 读作 `whole_take`（§12） |
@@ -734,7 +786,7 @@ pub struct HistoryEntry {
 - **Windows 静默安装**（用户 2026-10-17：应用内升级会弹出 Windows 的安装框，参考 winer 的做法改为后台安装并重启）：插件按 `plugins.updater.windows.installMode` 启动安装器（`/UPDATE /R /ARGS …`，`/R` 让安装器装完后重新打开应用）。`UpdaterConfig::plugin_config` 按二进制被打进的包设置它（`windows_install_mode(tauri::utils::platform::bundle_type())`）：NSIS 包为 `quiet`（`/S`，没有任何窗口；按用户安装，不需要提权），其他包（MSI，或打包器没有标记的 exe）保持插件默认的 `passive`（`/P`，进度窗口，需要提权的包仍能弹出提权确认）。0.1.6 及更早的版本仍以 `passive` 启动新版本的安装器，所以新安装器自带钩子 `src-tauri/nsis/installer-hooks.nsh`（`tauri.windows.conf.json` 的 `nsis.installerHooks`）：命令行同时有 `/P` 和 `/UPDATE` 时，在 MUI 初始化界面（`MUI_CUSTOMFUNCTION_GUIINIT`，第一帧之前）把窗口设为分层且完全透明（`WS_EX_LAYERED` + alpha 0）、不进任务栏（`WS_EX_TOOLWINDOW`）、不抢焦点（`WS_EX_NOACTIVATE`），再隐藏；复制文件前（`NSIS_HOOK_PREINSTALL`）再隐藏一次。用户自己运行的安装器不受影响。验证：`update.rs` 的 `regression_a_windows_update_runs_the_nsis_installer_without_a_window`（注入的配置经插件自己的 `Config` 解析为 `quiet`，参数 `/S`）、`tests/bundle.rs` 的 `windows_installer_hides_its_window_when_the_updater_runs_it`，以及 CI `windows-native` 在真实桌面上以两种参数各运行一次安装器（`scripts/smoke-windows-update.ps1`：每 5 ms 枚举安装器的顶层窗口，可见且不透明的一次也不允许；安装器退出码为 0，并重新打开已安装的 Voltip）。
 - **自动路径**（开关打开且构建带更新源）：启动 10 s 后检查，有新版本则后台下载到 `ready`，**不**安装；标题栏显示「重启以更新」，设置页显示「重启并更新」。到达 `ready` 的版本记在 app data 目录的 `update-ready.json`；用户若直接退出再启动，下次启动检查到**同一版本**时立刻下载安装并重启（这就是「重启应用即可更新」）；比记录更新的版本仍先走 `ready`，从不悄悄安装用户没见过的包。运行中把开关打开会立即检查一次（只下载）。下载好的包不跨进程保留，所以第二次启动会重新下载。
 - **运行期间再检查**（用户 2026-10-25：开启自动更新后定时检测升级并自动下载，在标题栏提示，点击后重启完成安装；做法同 Lockra 0.16.3）：常驻托盘几天的应用只在启动时检查，就要到下次启动才知道有新版本。开关打开时，每次运行结束（手动检查也算）都把下一次检查排在 `AUTO_CHECK_INTERVAL`（4 小时）之后（`update::AutoSchedule`，在 `UpdateSlot::finish` 里，先释放占用、记下最终状态，再排下一次，最后广播）；已经排好、更早到期的检查（启动后那一次）保留。规则：只有启动后那一次检查可以安装 `update-ready.json` 记下的版本，到期时用 `std::mem::take` 取走这个许可，之后的检查只下载，所以几小时后的一次检查不会在用户工作时重启应用；结果是 `ready` 或 `installing` 时不再排下一次，等用户重启（比已下载版本更新的发布，由重启后的启动检查发现）；失败后同样 4 小时后再试，不会连续重试；关掉开关时清掉已排的检查和安装许可，重新打开时立即检查一次、只下载；开关关闭时手动检查不排任何检查。一个任务（`follow_settings`）睡到下一次到期，设置变化和每次运行结束（`Notify`）都会唤醒它；到期时正在进行的运行（用户自己的）会让这次检查以 busy 被拒并丢掉，由那次运行结束时排下一次。时钟是单调时钟（`tokio::time::Instant`），电脑睡眠的时间不计入。标题栏的「重启以更新」一次点击就开始安装（打开对话框并调用 `update_install`，对话框直接显示「正在安装」），悬停提示写明版本「重启 Voltip，完成更新到 {version}」；设置页「自动更新」的说明写明两个时间。
-- **测试构建**：编译期变量 `VOLTIP_UPDATE_INTERVAL_SECS` 把运行期间的间隔改短（秒，至少 60），发布构建不设。清单地址是 `http://` 且所有 `http://` 地址都在本机或局域网（`localhost`、回环地址、私有或链路本地 IPv4，`UpdaterConfig::local_http`）时，注入的配置带 `dangerousInsecureTransportProtocol`：插件在发布构建里拒绝 http 地址，否则这样的测试构建连启动都会失败；公网主机仍必须是 https，安装包照旧验签。用于在真机上对着局域网里的清单服务器验收更新。
+- **测试构建**：编译期变量 `VOLTIP_UPDATE_INTERVAL_SECS` 把运行期间的间隔改短（秒，至少 60），发布构建不设。清单地址是 `http://` 且所有 `http://` 地址都在本机或局域网（`localhost`、回环地址、私有或链路本地 IPv4，IPv6 的 ULA 与链路本地地址，IPv4 映射地址按 IPv4 规则；`UpdaterConfig::local_http`，2026-11-28 起与家居 take 的 Home Assistant 共用 `voltip_net::on_local_network`，§36.3）时，注入的配置带 `dangerousInsecureTransportProtocol`：插件在发布构建里拒绝 http 地址，否则这样的测试构建连启动都会失败；公网主机仍必须是 https，安装包照旧验签。用于在真机上对着局域网里的清单服务器验收更新。
 - **网络与失败原因**（用户报告 2026-09-29）：清单请求与安装包下载都设了连接超时 `CONNECT_TIMEOUT`（15 s，含 TCP 与 TLS）和读取超时 `READ_TIMEOUT`（30 s，任一次读取停顿超过即失败）；插件本身不设，原先要等操作系统放弃（Windows 约 20 s，其他系统更久），连接无响应时会一直停在「正在检查更新…」。`failed` 的 `message` 是完整的原因链（`update::describe`），例如 `error sending request for url (…): client error (Connect): tcp connect error: Connection refused (os error 111)`；原先只有第一段，看不出是 DNS、连接、TLS 还是超时。服务器返回非 2xx 时插件只报 `Could not fetch a valid release JSON from the remote`，不带状态码。代理按 §24 的设置连接（`voltip_net::Network::apply`）；0.1.3 及更早的版本只认 `HTTP(S)_PROXY` 环境变量和 TUN，不读 Windows / macOS 的系统代理设置。
 - **发布侧**：产出 `.sig` 与 `latest.json` 需要 `bundle.createUpdaterArtifacts: true` 与 CI 上的 `TAURI_SIGNING_PRIVATE_KEY` / `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`；`latest.json` 是 Release 的资产，`VOLTIP_UPDATE_URL` 即 `https://github.com/<owner>/<repo>/releases/latest/download/latest.json`（`docs/runbook.md` 发布）。本机打包取 `.env.build` 的同名变量：2026-10-10 本机测试包 0.0.53 的 `.env.build` 还是早已没有文件的旧网关镜像地址，检查更新报 403（`Could not fetch a valid release JSON from the remote`）与跨境 TLS 断开，`.env.build.example` 因此写明与发布相同的地址。
 
@@ -761,8 +813,9 @@ pub struct HistoryEntry {
 | 轻量 | `sense-voice-small` | sherpa_onnx | 见下表 | 240 MB |
 | （备选）中文 | `paraformer-zh` | sherpa_onnx | 见下表 | 227 MB |
 | 实时预览 | `zipformer-stream-zh-en` | sherpa_onnx（online） | 见 §11 | 169 MB |
+| 医学口述（英文） | `medasr` | transcribe_cpp | `medasr-Q8_0.gguf`（HF `handy-computer/medasr-gguf`，127 712 448 B，sha256 `5a391a2154416b96241b829ac2c7eed8b64d197f00372512c9bbf63f4849c978`）；按 Google HAI-DEF 使用条款提供，见 §10.10 | 128 MB |
 
-目录默认 `qwen3-asr-0.6b`（`voltip_core::DEFAULT_LOCAL_MODEL_ID`）；`ModelEntry` 增加 `engine: Engine::{TranscribeCpp, SenseVoice, Paraformer, ZipformerStreaming, SileroVad}`（wire：`transcribe_cpp` / `sense_voice` / `paraformer` / `zipformer_streaming` / `silero_vad`）、`tier: Tier::{Balanced, Accurate, Light, Streaming, Auxiliary}`（wire：`balanced` / `accurate` / `light` / `streaming` / `auxiliary`；`Auxiliary` 不是卡片，`ModelStore::scan` 不列出，§12）、`capabilities: &[Capability::{Offline, Streaming, Vad}]`（wire：`offline` / `streaming` / `vad`），文件集改为 `files: &[ModelFile]`（1–5 个）。2026-09-26 起目录共六条（第六条 `silero-vad`，§12）。`LocalTranscriber::new` 用 `DefaultLoader` 按 `entry.engine` 分派到 `gguf.rs` / `sherpa.rs`；不足 1.25 s 的录音先零填充到 1.25 s 再送识别器（SenseVoice / Paraformer 对超短输入不稳；300 ms / 静音 → `NoSpeech` 的判定在核心里先于此）。`qwen3-asr-1.7b` 的 sha256 已取 HF LFS 值写进目录（`c75a961b…52e4e1`，1 692 554 208 B）。运行设备（CPU / Metal / Vulkan）、GPU 选择与线程数见 §10.6。构建主机需要 `cmake`（transcribe.cpp 源码构建；CI 的 apt 列表已加）。**Windows 静态 CRT**：transcribe.cpp 是 C++，按默认（`-MD`）编译会让 exe 新增 `MSVCP140.dll` / `VCRUNTIME140*.dll`（VC++ 运行库）依赖，而此前的包只依赖 Windows 自带 DLL + 三只 sherpa DLL；因此 `.cargo/config.toml` 对 `x86_64-pc-windows-msvc` 加 `-C target-feature=+crt-static`（Tauri 官方对 Windows 的建议），并用 `cmake/x86_64-pc-windows-msvc-toolchain.cmake` 把 `CMAKE_MSVC_RUNTIME_LIBRARY` 钉成 `MultiThreaded`（CMake ≥ 3.15 项目的运行库由该变量而非 `-MT` 决定），再链到 cargo-xwin 自己生成的 toolchain。结果：exe 只导入系统 DLL 与 `sherpa-onnx-c-api.dll`（`llvm-readobj --coff-imports` 验证），`scripts/build-windows-x64.sh` 不变。
+目录默认 `qwen3-asr-0.6b`（`voltip_core::DEFAULT_LOCAL_MODEL_ID`）；`ModelEntry` 增加 `engine: Engine::{TranscribeCpp, SenseVoice, Paraformer, ZipformerStreaming, SileroVad}`（wire：`transcribe_cpp` / `sense_voice` / `paraformer` / `zipformer_streaming` / `silero_vad`）、`tier: Tier::{Balanced, Accurate, Light, Medical, Streaming, Auxiliary}`（wire：`balanced` / `accurate` / `light` / `medical` / `streaming` / `auxiliary`；`Auxiliary` 不是卡片，`ModelStore::scan` 不列出，§12）、`capabilities: &[Capability::{Offline, Streaming, Vad}]`（wire：`offline` / `streaming` / `vad`；`ModelState` 另有 `whole_take_only`，§10.10），文件集改为 `files: &[ModelFile]`（1–5 个）。2026-09-26 起目录共六条（第六条 `silero-vad`，§12），2026-11-30 起七条（新增 `medasr`，排在 `silero-vad` 之前，§10.10）。`LocalTranscriber::new` 用 `DefaultLoader` 按 `entry.engine` 分派到 `gguf.rs` / `sherpa.rs`；不足 1.25 s 的录音先零填充到 1.25 s 再送识别器（SenseVoice / Paraformer 对超短输入不稳；300 ms / 静音 → `NoSpeech` 的判定在核心里先于此）。`qwen3-asr-1.7b` 的 sha256 已取 HF LFS 值写进目录（`c75a961b…52e4e1`，1 692 554 208 B）。运行设备（CPU / Metal / Vulkan）、GPU 选择与线程数见 §10.6。构建主机需要 `cmake`（transcribe.cpp 源码构建；CI 的 apt 列表已加）。**Windows 静态 CRT**：transcribe.cpp 是 C++，按默认（`-MD`）编译会让 exe 新增 `MSVCP140.dll` / `VCRUNTIME140*.dll`（VC++ 运行库）依赖，而此前的包只依赖 Windows 自带 DLL + 三只 sherpa DLL；因此 `.cargo/config.toml` 对 `x86_64-pc-windows-msvc` 加 `-C target-feature=+crt-static`（Tauri 官方对 Windows 的建议），并用 `cmake/x86_64-pc-windows-msvc-toolchain.cmake` 把 `CMAKE_MSVC_RUNTIME_LIBRARY` 钉成 `MultiThreaded`（CMake ≥ 3.15 项目的运行库由该变量而非 `-MT` 决定），再链到 cargo-xwin 自己生成的 toolchain。结果：exe 只导入系统 DLL 与 `sherpa-onnx-c-api.dll`（`llvm-readobj --coff-imports` 验证），`scripts/build-windows-x64.sh` 不变。
 
 **sherpa-onnx 轻量档（`voltip_asr_local::catalogue`，静态表，随二进制；显示名「轻量」/「轻量 · 中文」）**：
 
@@ -771,7 +824,7 @@ pub struct HistoryEntry {
 | `sense-voice-small` | SenseVoice（`sense_voice`） | zh / en / ja / ko / yue | 239.5 MB | `sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17`：`model.int8.onnx`（sha256 `c71f0ce0…2cd51`，239 233 841 B）、`tokens.txt`（`f449eb28…9a1dc`，315 894 B） | 自带标点与 ITN |
 | `paraformer-zh` | Paraformer（`paraformer`） | zh（含方言）/ en 混读 | 227.4 MB | `sherpa-onnx-paraformer-zh-2024-03-09`：`model.int8.onnx`（`90bc0303…d584c`，227 330 205 B）、`tokens.txt`（`6c0e3b35…7a2e2`，75 354 B） | 中文更准，**无标点**（开启 AI 润色可补） |
 
-下载源按顺序尝试：① `option_env!("VOLTIP_MODEL_BASE_URL")`（可选，自有镜像，路径 `<base>/<repo>/<file>`；GitHub secret，占位规则同其他主机名）② `https://huggingface.co/<repo>/resolve/main/<file>` ③ `https://hf-mirror.com/<repo>/resolve/main/<file>`。以发布包形式提供的模型（`ModelEntry.package`，目前只有实时预览模型）不试 ② ③，改为 ④ `https://github.com/<package path>`，一次取回整个 tar.bz2 包，从中取出目录列出的文件（§29.12）。每个文件写到 `<models_root>/<id>/<file>.part`（`Range` 续传），完成后 sha256 校验，通过才落盘（`sync_all`）、重命名、再刷新目录项（Unix），断电后不会出现名字已就位而数据块没写进磁盘的文件；全部文件就位后同样经临时文件写 `<models_root>/<id>/manifest.json`（id、文件 sha、下载时间、目录版本）。「已安装」= manifest 与目录一致且每个文件大小相符（sha256 只在下载时算）。`models_root` 默认 `<app data dir>/models`，用户可以把它换到别的文件夹（§10.9）。删除 = 整目录删除。
+下载源按顺序尝试：① `option_env!("VOLTIP_MODEL_BASE_URL")`（可选，自有镜像，路径 `<base>/<repo>/<file>`；GitHub secret，占位规则同其他主机名）② `https://huggingface.co/<repo>/resolve/main/<file>` ③ `https://hf-mirror.com/<repo>/resolve/main/<file>`。以发布包形式提供的模型（`ModelEntry.package`，目前只有实时预览模型）不试 ② ③，改为 ④ `https://github.com/<package path>`，一次取回整个 tar.bz2 包，从中取出目录列出的文件（§29.12）。有使用条款的模型（`ModelEntry.terms`，目前只有 MedASR）不试 ①，只从 ② ③ 下载（§10.10）。每个文件写到 `<models_root>/<id>/<file>.part`（`Range` 续传），完成后 sha256 校验，通过才落盘（`sync_all`）、重命名、再刷新目录项（Unix），断电后不会出现名字已就位而数据块没写进磁盘的文件；全部文件就位后同样经临时文件写 `<models_root>/<id>/manifest.json`（id、文件 sha、下载时间、目录版本）。「已安装」= manifest 与目录一致且每个文件大小相符（sha256 只在下载时算）。`models_root` 默认 `<app data dir>/models`，用户可以把它换到别的文件夹（§10.9）。删除 = 整目录删除。
 
 **磁盘空间**：下载开始前，尚缺的字节（已就位的文件不算，`.part` 已有的部分扣除）加 100 MB 余量（`DISK_HEADROOM`）放不下时直接失败，一个字节都不下载：`StoreError::NoSpace`，卡片显示「磁盘空间不足：此模型还需 X MB 空闲空间，当前可用 Y MB」。可用空间由 `fs4::available_space` 读（`statvfs` / `GetDiskFreeSpaceExW`，当前用户可用的部分）；读不到时照常下载，写满时由写入本身报错。
 
@@ -790,7 +843,7 @@ pub struct EngineStatus {                // 与本地识别有关的字段
     pub asr_ready: bool,                 // 本机识别时 = local_ready
     pub local_model: Option<String>,     // 目录 id
     pub local_ready: bool,               // 本机识别且模型文件齐全、校验通过
-    pub live_ready: bool,                // 有边说边识别的来源（§11.10；本地模型：local_preview && 流式模型已安装）
+    pub live_ready: bool,                // 流式听写有边说边识别的来源（§11.10；本地模型：local_preview && 流式模型已安装）
 }
 ```
 
@@ -834,8 +887,8 @@ pub enum ModelInstallState {
 - **构建**：macOS 打开 transcribe.cpp 的 `metal`（metallib 内嵌，无旁路文件）。Linux / Windows 的 Vulkan 在 `voltip-asr-local` 的 `vulkan` 特性（桌面壳 `gpu-vulkan`）后面：两个打包脚本和发布工作流都打开它，测试和 lint 门不打开（它们不装 Vulkan SDK）。`scripts/lib/vulkan-sdk.sh` 按版本和 SHA-256 固定 LunarG 的 Linux SDK（头文件、glslc、SPIRV-Headers、链接用的 loader）和 Windows 运行时组件（Khronos loader `vulkan-1.dll`；Windows 包在 Linux 上交叉构建，导入库 `vulkan-1.lib` 由 `llvm-dlltool` 从这个 DLL 的导出表生成），下载到 `~/.cache/voltip-vulkan`；`TRANSCRIBE_CMAKE_ARGS` 在 `.cargo/config.toml` 的 CPU 基线上加 SDK 路径，`VOLTIP_VULKAN_LIB_DIR` 告诉链接器 loader 在哪（transcribe.cpp 的链接清单只写库名）。验证门用显式特性列表（`scripts/lib/rust-features.sh`）编译除 GPU 后端外的全部特性，`scripts/check-rust-features.sh` 保证新特性不会漏掉。
 - **运行时**：loader 动态链接。Windows 包把 `vulkan-1.dll` 和它的许可证放在 exe 旁边（安装包和便携 zip 都带）；Linux 的 deb / rpm 依赖系统的 `libvulkan1` / `libvulkan.so.1()(64bit)`，AppImage 自带 `libvulkan.so.1`。没有 Vulkan 驱动时 loader 报告没有设备（ggml 的注册会捕获初始化失败），模型在 CPU 上跑；ggml 只用独立 / 集成 GPU，llvmpipe 一类 CPU 实现不算。打包脚本检查可执行文件确实链接了 loader（`vulkan-1.dll` 导入 / `NEEDED libvulkan.so.1`），并在构建机上无头运行 `--list-compute`。
 - **退出**：Linux 上 NVIDIA 驱动自己的析构（`libGLX_nvidia.so.0` → libglvnd `libEGL` 的 `eglReleaseThread`）在 Vulkan 后端初始化过、却没加载模型的进程里会重复释放内存，正常退出变成 SIGABRT（L40S、驱动 580.126 实测，换 Ubuntu 自带的 1.3.204 loader 一样）。桌面壳因此在 Linux 上刷新 stdout / stderr 后用 `_exit` 退出（`src/exit.rs`；无头命令直接退，GUI 在 Tauri 清理完之后退，更新后的重启仍走 Tauri 自己的流程）；核心的设置和历史在变化时就已写盘，不依赖退出处理。
-- **硬件报告**：桌面壳启动时在阻塞线程上枚举一次（`voltip_asr_local::hardware()`：逻辑 CPU 数 + 这次构建能驱动的 GPU），以 `UiEvent::Hardware(HardwareStatus { cpu_threads, gpus: [{ name, description, kind, memory_mb, integrated }] })` 发出，折叠进 `UiState.hardware`（手机端始终为空）。
-- **界面**：设置 › 引擎 › 本机识别 › 运行设备：自动 / CPU / GPU（没有可用 GPU 时 GPU 选项禁用，说明「没有找到本机模型能用的 GPU（Windows 和 Linux 需要支持 Vulkan 的显卡驱动）」），多块 GPU 时选择使用哪块（名称 · 显存 / 集成显卡），推理线程（自动 + 2 的幂直到本机逻辑处理器数）。
+- **硬件报告**：桌面壳启动时在阻塞线程上枚举一次（`voltip_asr_local::hardware()`：逻辑 CPU 数 + 这次构建能驱动的 GPU；处理器低于 ggml CPU 基线时 GPU 列表为空，且不进入 ggml，见 §15.5），以 `UiEvent::Hardware(HardwareStatus { cpu_threads, gpus: [{ name, description, kind, memory_mb, integrated }] })` 发出，折叠进 `UiState.hardware`（手机端始终为空）。
+- **界面**：设置 › 引擎 › 本机识别 › 运行设备：自动 / CPU / GPU（没有可用 GPU 时 GPU 选项禁用，说明「未找到本地模型可用的 GPU（Windows 和 Linux 需要支持 Vulkan 的显卡驱动），模型将在 CPU 上运行。」；处理器低于基线时也显示这条说明），多块 GPU 时选择使用哪块（名称 · 显存 / 集成显卡），推理线程（自动 + 2 的幂直到本机逻辑处理器数）。
 - **CLI**：`--list-compute`（`cpu<TAB>线程数`，每块 GPU 一行 `gpu<TAB>名称<TAB>描述<TAB>类型<TAB>MiB`）；`--transcribe-file` 接受 `--device auto|cpu|gpu`、`--gpu 名称`、`--threads N`，缺省取 `settings.json`。
 - **实测**（打包后的发行包，`docs/acceptance/gpu/`）：Linux AppImage 在 NVIDIA L40S 上，Qwen3-ASR-0.6B、16 s 中文样音：`auto` 选中 `Vulkan0`，热运行加载 0.58 s + 推理 0.16 s，CPU（8 线程）推理 2.87 s，文字一致；这台机器第一次 GPU 运行共 12.9 s（编译 Vulkan 管线，驱动随后缓存）。Windows 包在 Tesla T4 上：`auto` 选中 `Vulkan0`，热运行加载 1.6 s + 推理 0.28 s；第一次 GPU 运行加载 111 s、推理 22 s（同样是管线编译）。
 
@@ -877,6 +930,46 @@ issue #192「模型下载，不能设置保存路径？C 盘满了」。用户�
 - **界面**：设置 › 语音模型 › 本机 › 模型库顶部的「保存位置」：路径（默认 / 自定义），「复制路径」、「更改位置…」、「恢复默认」（先确认），移动时的进度条（只改名时为不确定进度）与「取消移动」，以及上次移动的结果（已移到新位置；有遗留目录时说明下次启动删除；已取消；失败原因，模型仍在原位置）。移动期间模型卡片上的下载、重试、删除、检查并导入都禁用；有模型在下载时「更改位置…」禁用。
 - **门禁**：`voltip-asr-local/tests/relocate.rs`（同一文件系统改名、跨盘复制检查提交切换删除的顺序与进度、取消与提交失败的撤销、空间不足、目标文件夹已有内容、已有完整副本、在自己文件夹里、遗留目录、与后台 VAD 下载互斥）；`voltip-core/tests/models.rs`（移到选定文件夹再移回、与下载互斥、失败与无法保存、遗留目录在下次启动删除、手机没有位置）；`models_location.rs` 单测（文件读写与容错）；IPC 夹具；`ModelsLocation.test.tsx`。
 
+### 10.10 MedASR：医学口述（英文）（2026-11-30）
+
+应用内反馈问能否下载 Google MedASR 这类面向专业工作的模型。用户决定（2026-11-30）把它做成第七个内置本地模型。
+
+- **条目**：`medasr`，显示名「医学口述」，档位 `Tier::Medical`（wire `medical`，界面「医学口述（英文）」），transcribe_cpp，`languages: ["en"]`，文件见 §10 的档位表，`max_piece` 30 s（§29.8）。transcribe-cpp 0.4.1 的 `medasr` 架构只识别英文，不检测语言，不接受语言提示，也不支持流式和词汇提示，所以 `language_for` 不给它传语言。
+- **输出转换**（`voltip_core::dictation::markup`，`ModelEntry.markup = Markup::MedAsr`）：
+  - 口述的标点 `{period}`、`{comma}`、`{colon}`、`{semicolon}`、`{question mark}`、`{exclamation point}` / `{exclamation mark}` 换成标点，贴在前一个词后面。
+  - `{new paragraph}` 空一行，`{new line}` 换行。
+  - 节标题（`[EXAM TYPE]`：大写字母、数字、空格和 `/&-`）另起一行，写成 `EXAM TYPE:`；紧跟在后面的 `{colon}` 不再重复。
+  - 不认识的 `{…}` 原样保留，留给人工核对。
+  - 转换只在 `LocalTranscriber::transcribe` 里做一次，时点在模型内分段拼好之后，所以整段、长录音的每段、重新识别、试识别和导入的每段拿到的都是转换后的文本，词典和润色读的也是它；`history.raw_text` 存转换后的文本。没有口述标点时 MedASR 直接输出普通标点，转换原样返回。
+- **整段输出**：有转换的条目在 `ModelState.capabilities` 里多一个 `whole_take_only`（`CAPABILITY_WHOLE_TAKE_ONLY`）。它是当前识别模型时，`ResolvedEngines::output_mode_with` 与 `DictationEngine::resolve_output_mode` 把任何输出方式（设置的和场景的，§18.4）都按 `whole_take` 运行，原因 `the local model takes whole recordings only`。用户的设置值不变；设置页和场景编辑器说明「MedASR 只能整段识别，当前按整段输出运行」。实时预览模型仍可在整段输出时显示文字。
+- **使用条款**（`voltip_core::model_terms`，`ModelEntry.terms = Some(ModelTerms::HaiDef)`）：MedASR 按 Google Health AI Developer Foundations（HAI-DEF）使用条款发布（developers.google.com/health-ai-developer-foundations 的 terms 与 prohibited-use-policy 两页，2026-11-30 读取）。要点：
+  - 下载和使用即表示同意条款；
+  - 不得用于禁止用途政策列出的用途，也不得以可能让 Google 被视为医疗器械制造商的方式使用；
+  - 输出由使用者自行负责，按原样提供，不附任何保证；
+  - 托管提供算作分发（§1.1(b)）。
+- **同意记录**：`<data_dir>/model-terms.json`，`{ "schema": 1, "accepted": { "hai_def": { "at": <unix 秒> } } }`，先写临时文件再改名。它和模型的保存位置（§10.9）一样属于这台电脑，不进设置，不随手机镜像，也不进备份。文件读不到、内容坏了或 schema 不对时按未同意处理；删除模型不撤销同意。
+- **状态**：`ModelState.terms: { kind: "hai_def", accepted }`，没有条款的条目没有这个字段。`ModelStore::scan` 一律写 `accepted: false`（模型库可以移到别处，它不知道数据目录）；核心在启动（`AppCore::build`，第一份引擎状态之前）和每次重新扫描（`rescan_models`）时用 `model_terms::fill` 按记录填值。
+- **强制**：
+  - `model_download`、`model_import` 在条款未同意时拒绝：「models: 需要先同意该模型的使用条款」。
+  - `model_terms_accept { id }`（`CoreCommand::ModelTermsAccept`）写记录并重新扫描，随后发出 engines 与 models 事件。条目不存在或没有条款时报错；写记录失败时报「models: 无法保存同意记录：…」，状态不变。
+  - `model_terms_open { id, link: terms | policy }` 由壳按核心目录里的条款打开页面，webview 不给地址（同 `model_link_open`）。两个手机端注册这两个命令并拒绝（本地模型不可用）。
+  - 构建镜像（`VOLTIP_MODEL_BASE_URL`）不提供有条款的条目：`Source::Base.file_url` 对它返回 `None`，只从 huggingface.co 与 hf-mirror.com 下载，两者都不是 Voltip 运营的。镜像的运维说明（`.github/README-secrets.md`、`docs/runbook.md`）写明不能把它放到镜像上：基址编进了每个发布包，放上去就等于由 Voltip 托管。
+- **界面**（设置 › 语音模型 › 本机）：
+  - 卡片上有一行「按 Google HAI-DEF 使用条款提供」（同意后为「已同意 Google HAI-DEF 使用条款」），旁边是「使用条款」「禁止用途政策」两个链接。
+  - 未同意时，「下载」先弹出「下载前请阅读使用条款」：三条要点、两个链接和「同意记录只保存在这台电脑上」，按钮「同意并下载」「不同意」。同意后依次发出 `model_terms_accept` 与 `model_download`；已同意时「下载」「重试」直接下载。
+  - 未同意时不显示手动下载区，只显示「同意使用条款后才能手动下载」。
+- **命令行**：桌面版 `voltip --download-model medasr` 读同一份记录；没有同意时退出码 1，什么都不下载，提示到「语音模型 › 本机」里同意（`cli::TermsRule::AgreedIn`）。命令行本身没有表示同意的参数。
+- **不对外提供**：
+  - 不作候补模型：`local_target` 对有条款的条目返回 `Unavailable`，候补链（§3.14）不为它建客户端。App 的听写、App 的本机服务（§23.6）和 `voltip-server`（§23.5）都一样，主模型额度用完时不会落到 MedASR。界面的候补候选（`localFallbackModels`）和额度用完时的「改用本机模型」（`installedLocalModel`）也不选它。
+  - 语音服务：识别服务商是本机、当前本地模型有条款时，`serve::not_ready` 返回「当前语音模型按 Google HAI-DEF 使用条款不通过语音服务提供：医学口述」，请求按未就绪拒绝，也不预热这个模型（`Service::warm`，`voltip-server` 默认在启动时预热）。App 的本机服务按听写引擎建客户端时用的引擎判断（§23.6），所以从 MedASR 换到别的模型的那一刻，请求也不会由 MedASR 识别；App 的设置 › 本机服务这时显示同样的说明。
+  - `voltip-server`（`cli::TermsRule::Withheld`）：`--list-models` 不列出 MedASR，`--download-model medasr` 退出码 2；`--check --local-model medasr` 显示「（medasr，不提供）」和原因，不提示下载。
+  - 托管的内置服务跑的是部署里的 vLLM，与本地目录无关。
+- **已知限制**：
+  - 超过 2 分钟的长录音（§22.3，20–45 s 一段）、导入的文件和 `--transcribe-file` 识别的文件（不加 `--srt` 的 WAV 除外；§31，3–15 s 一段）都在停顿处分段，逐段识别、逐段转换，再用空格连接（`long::assemble`）：落在分段处的节标题不另起一行，段尾的 `{new paragraph}` 也不留空行。口述者说节标题前通常会停顿，导入的分段又短，所以导入的文件常会这样（没有实测比例）。
+  - 音量低、说话人或音量前后变化大的录音，MedASR 会漏掉前面的内容（§29.8 的测量），站点文档建议贴近麦克风、保持音量平稳。
+  - 真显卡和 Metal（macOS）没有实测，Vulkan 只在 Mesa lavapipe 上跑过（§29.8）。
+- **门禁**：`dictation/markup.rs`（真实输出、句中节标题、未知记号）、`model_terms.rs`、`voltip-core/tests/models.rs`（同意前下载与导入被拒绝、写记录失败、重启后仍然有效）、`engines.rs`（`whole_take_only`、候补规则）、`dictation/engine.rs`（各种模式和场景模式按整段，场景回落的原因写明是模型；候补链不为它建客户端）、`serve/tests.rs`（拒绝及原因，不预热）、`history/export.rs`（段内换行的字幕）、`voltip-asr-local/tests/terms.rs`（构建镜像从不被请求、两种命令行规则）、`transcriber.rs`（分段拼好后再转换），以及真模型测试 `real_medasr_gguf_transcribes_a_dictation`（`#[ignore]`，样音用环境变量给出，不提交）。
+
 ## 11. 流式识别（边说边出字，2026-09-25 契约）
 
 **目标**：按住热键说话时，胶囊实时显示识别中的文字（部分结果），松开后仍走完整流水线（整段音频 → 最终识别 → 润色 → 注入 → 历史）。这一版流式只改变**听写过程中的显示**，不改变最终文本的来源：最终文本以整段识别为准（本地 SenseVoice / Paraformer 或云端），流式只是预览，流式引擎不可用时行为与之前一致。之后的流式输出方式（§12）和服务商的实时识别模型（§11.9）用实时识别的句子作为最终文本，失败时退回整段识别；悬浮窗显示谁的文字由 §11.10 的两个开关决定。
@@ -885,11 +978,11 @@ issue #192「模型下载，不能设置保存路径？C 盘满了」。用户�
 
 | id | 引擎 | 语言 | 磁盘 | 文件（HF `csukuangfj/sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05`，GitHub asr-models 同名 tar.bz2 sha256 `fa5f63d6…bf74`） | 说明 |
 |---|---|---|---|---|---|
-| `zipformer-stream-zh-en` | Zipformer 流式（`streaming`） | zh / en 混读 | 169.3 MB | `encoder.int8.onnx`（155 278 641 B）、`decoder.onnx`（11 309 084 B）、`joiner.int8.onnx`（2 581 422 B）、`tokens.txt`（58 806 B）、`bpe.model`（119 265 B） | 480 ms 块、自带标点；只用于实时预览 |
+| `zipformer-stream-zh-en` | Zipformer 流式（`streaming`） | zh / en 混读 | 169.3 MB | `encoder.int8.onnx`（155 278 641 B）、`decoder.onnx`（11 309 084 B）、`joiner.int8.onnx`（2 581 422 B）、`tokens.txt`（58 806 B）、`bpe.model`（119 265 B） | 480 ms 块、自带标点；使用内置服务、实时识别模型或「整段输出」时只用于实时预览，其余情况下「边说边识别」「边说边输入」以它识别的句子为文字（§11.10） |
 
 本机实测（2 线程，16 s 中文样音按 100 ms 块喂）：加载 2.6 s，每块解码平均 4 ms / 最大 44 ms（实时预算 100 ms），首字延迟约 0.5 s，标点随说随出。目录条目要为流式模型标 `capabilities: ["streaming"]`，普通模型标 `["offline"]`；`ModelState` 增加 `capabilities`。
 
-**音频（`voltip-audio/src/live.rs`，2026-09-25 落地形态）**：`RecorderConfig.live_tap: Option<LiveTapConfig { target_rate_hz: 16_000, buffer_ms: 2000 }>`。音频回调里下混之后追加：`StreamResampler`（rubato 5 `Async::new_sinc`，`FixedAsync::Input`，256 帧一步、持久状态，任意 chunk 大小；分块与整段结果差 < 1e-3 RMS 由单测保证）→ `rtrb::Producer<f32>`（无锁 SPSC，容量 2 s = 32 000 样本）。**音频线程不分配、不加锁**（缓冲预分配；捕获缓冲那把既有互斥锁不变）。满环**不丢样本再装没事**：置原子 `overrun`，消费侧读到后升格为 `StreamDegraded`。`Recorder::live_consumer() -> Option<LiveConsumer>` 只能取一次；生产端随 `Recorder` 停止 / 丢弃而关闭（`is_closed()`）。`Recorder::start_with_ready(.., on_ready)` 在首块样本到达时回调一次（蓝牙 / USB 麦克风开流后 100–500 ms 才出样本）。整段录音的保存路径不变（松开后整段 FFT 重采样，用于最终识别）。
+**音频（`voltip-audio/src/live.rs`，2026-09-25 落地形态）**：`RecorderConfig.live_tap: Option<LiveTapConfig { target_rate_hz: 16_000, buffer_ms: 2000 }>`。音频回调里下混之后追加：`StreamResampler`（rubato 5 `Async::new_sinc`，`FixedAsync::Input`，256 帧一步、持久状态，任意 chunk 大小；分块与整段结果差 < 1e-3 RMS 由单测保证）→ `rtrb::Producer<f32>`（无锁 SPSC，容量 2 s = 32 000 样本）。**音频线程不分配、不加锁**（缓冲预分配；捕获缓冲那把既有互斥锁不变）。满环**不丢样本再装没事**：置原子 `overrun`，消费侧读到后升格为 `StreamDegraded`。`Recorder::live_consumer() -> Option<LiveConsumer>` 只能取一次；生产端随 `Recorder` 停止 / 丢弃而关闭（`is_closed()`）。停止时先把重采样器里还没输出的尾巴（不满一步的输入和滤波器的延迟，48 kHz 设备最多约 8 ms，每次 2.6–7.9 ms）送进环里再关闭，tap 与整段录音在同一处结束（2026-11-23 起，`regression_the_live_tap_ends_where_the_take_ends`；此前这段尾巴被丢掉）。`Recorder::start_with_ready(.., on_ready)` 在首块样本到达时回调一次（蓝牙 / USB 麦克风开流后 100–500 ms 才出样本）。整段录音的保存路径不变（松开后整段 FFT 重采样，用于最终识别）。
 
 **核心端口（`voltip_core::dictation::ports`，轮询形态，替代早先草案的 `on_partial` 回调）**：
 
@@ -903,7 +996,7 @@ pub trait StreamingTranscriber: Send + Sync {
 pub trait StreamingSession: Send {
     fn feed(&mut self, pcm16k: &[f32]);                          // accept_waveform + while is_ready { decode }
     fn poll(&mut self) -> StreamEvent;                            // Partial { current } | Endpoint { text, start_ms, end_ms } | Idle | Error(String)
-    fn finish(self: Box<Self>) -> Result<StreamFinal, DictationError>; // input_finished + 排空 → { committed: Vec<Segment>, tail }
+    fn finish(self: Box<Self>) -> Result<StreamFinal, DictationError>; // 先喂 1.2 s 静音，再 input_finished + 排空 → { committed: Vec<Segment>, tail }
 }
 pub struct Segment { pub text: String, pub start_ms: u64, pub end_ms: u64 }
 pub trait LivePcm: Send { fn read(&mut self, out: &mut [f32]) -> usize; fn overrun(&self) -> bool; fn is_closed(&self) -> bool; }
@@ -911,9 +1004,11 @@ pub trait LivePcm: Send { fn read(&mut self, out: &mut [f32]) -> usize; fn overr
 
 `AudioSource::start(device_id, on_level, on_ready, live)`；`Capture::live_pcm() -> Option<Box<dyn LivePcm>>`（桌面壳把 `voltip_audio::LiveConsumer` 包成 `LiveTap`，核心不依赖 rtrb）。`DictationPorts.streaming: Option<Arc<dyn StreamingTranscriber>>`：桌面壳总是插入 `LocalStreamingTranscriber`（同一模型库根目录），手机壳为 `None`；核心只在这次听写用到本地模型时使用它（`LivePlan.text` 或 `LivePlan.shown` 为 `Local`，§11.10；本地模型可用的条件是 `ResolvedEngines::local_preview_ready()`：`local_preview && 流式模型已安装`），并在这种情况下于构造 / `configure` / 每次 `start` 时调用 `warm()`。
 
-**解码线程（`engine.rs` `run_live`，`spawn_blocking`）**：`CaptureStarted` 成功且 live 启用 → 取 `live_pcm()` → 线程内 `open()`；循环读 ≥ 1600 样本（100 ms）→ `feed` → `poll` 直到 `Idle`；`Partial` 经 `PartialThrottle` 节流 ≥ 80 ms 且文本有变才发 `Internal::Partial`，`Endpoint` 立即发 `Internal::Segment` 并重置节流；`open` 失败 / `overrun` / `Error` / 识别器 panic（`catch_unwind`）→ 一次 `Internal::StreamDegraded { reason }` 后线程结束；tap 关闭（录音停止或取消释放）→ `finish()` → `Internal::StreamFinished { result }`。
+**解码线程（`engine.rs` `run_live`，`spawn_blocking`）**：`CaptureStarted` 成功且 live 启用 → 取 `live_pcm()` → 线程内 `open()`；循环读 ≥ 1600 样本（100 ms）→ `feed` → `poll` 直到 `Idle`；`Partial` 经 `PartialThrottle` 节流 ≥ 80 ms 且文本有变才发 `Internal::Partial`，`Endpoint` 立即发 `Internal::Segment` 并重置节流；`open` 失败 / `overrun` / `Error` / 识别器 panic（`catch_unwind`）→ 一次 `Internal::StreamDegraded { reason }` 后线程结束；tap 关闭（录音停止或取消释放）→ `finish()` → `Internal::StreamFinished { result }`。每一轮先看 tap 是否已关闭，再读样本：读之前 tap 已关闭、而且这次没读到样本，线程才收尾。这样录音停止时最后推入的那一块也会喂给会话（2026-11-23 起，`regression_the_last_chunk_that_lands_while_the_tap_closes_is_fed`；此前先读后看，读完之后、查看之前推入的最后一块会被漏掉）。
 
-**sherpa 参数（`LocalStreamingTranscriber` → `sherpa.rs` `SherpaStreamingLoader`）**：`OnlineTransducerModelConfig { encoder, decoder, joiner }`、`tokens`、`num_threads = 2`、`provider = "cpu"`、`decoding_method = "greedy_search"`、`enable_endpoint = true`、**`rule1 = 2.0 s`、`rule2 = 0.8 s`、`rule3 = 20 s`**（听写节奏；探针用的 2.4 / 1.2 已弃）。endpoint 后先 `get_result()` 取本句终稿作为 committed segment（`start_ms` = 上一 endpoint 时刻，`end_ms` = 已喂样本折算的流时间），再 `reset(stream)`。`OnlineRecognizer` 常驻（`Mutex<Option<Arc<…>>>`，clone 共享，`unload()` 释放）；`warm()` 在独立线程加载，并发 `open` 竞争时保留先到者。
+**sherpa 参数（`LocalStreamingTranscriber` → `sherpa.rs` `SherpaStreamingLoader`）**：`OnlineTransducerModelConfig { encoder, decoder, joiner }`、`tokens`、`num_threads = 2`、`provider = "cpu"`、`decoding_method = "greedy_search"`、`enable_endpoint = true`、**`rule1 = 2.0 s`、`rule2 = 1.2 s`、`rule3 = 20 s`**（听写节奏；rule2 原为 0.8 s，2026-11-23 起与内置服务的断句同为 1.2 s，见 §11.8；探针用的 2.4 / 1.2 已弃）。endpoint 后先 `get_result()` 取本句终稿作为 committed segment（`start_ms` = 上一 endpoint 时刻，`end_ms` = 已喂样本折算的流时间），再 `reset(stream)`。`OnlineRecognizer` 常驻（`Mutex<Option<Arc<…>>>`，clone 共享，`unload()` 释放）；`warm()` 在独立线程加载，并发 `open` 竞争时保留先到者。
+
+**收尾的静音**（2026-11-23）：`finish()` 先喂 1.2 s 静音（`TAIL_PADDING_SAMPLES`，不计入已喂的样本，句子的时间不变），再 `input_finished()`、解码剩下的块、取最后一句。sherpa 只解码整块，而且每块要用到它之后的若干帧：说完最后一个字立即松开快捷键时，最后一块里的语音永远不会被解码。用户当天在 Windows 上反映「边说边识别」丢句尾（文字来自本地流式模型）；修复前，「今天下午三点我们在会议室讨论新版本的发布计划」得到的是「……新版本的发」。同一天实测三句中文、每句 12 种分块对齐，要补 600–1000 ms 静音才能得到完整的文字；sherpa-onnx 自己的示例只补 0.3–0.66 s（`python-api-examples/online-decode-files.py` 0.66 s，`c-api-examples/decode-file-c-api.c` 0.3 s），对这个 480 ms 块的模型不够，所以取 1.2 s。回归测试 `crates/voltip-asr-local/tests/real.rs@regression_streaming_model_keeps_the_last_words_of_a_take_released_at_once`（`#[ignore]`，需要 `VOLTIP_LOCAL_STREAM_DIR` 与 `VOLTIP_LOCAL_SAMPLE_WAV`）：在最后一个字之后立即结束的录音，与后面还有 1.5 s 静音的录音，得到相同的文字。
 
 **状态机增量**（serde 向后兼容：新增字段全部 `#[serde(default)]` / `skip_serializing_if`）：
 
@@ -928,26 +1023,26 @@ pub struct LiveText {
 Processing { stage: ProcessingStage, started_at: u64, preview: Option<String> }
 ```
 
-新 `Internal`：`CaptureReady { session }`（`ready = true` 并重新取 `started_at`，胶囊计时不含设备启动；对过期 session 或非 `Listening` 忽略）、`Partial { session, current }`、`Segment { session, segment }`（推进 `committed`、清空 `current`）、`StreamDegraded { session, reason }`（置 `live.degraded`，之后的 `Partial` 忽略，已显示文本保留）、`StreamFinished { session, result }`（仍在 `Processing` 时用 `committed + tail` 替换 `preview`，失败保留原预览）。2026-11-06 起另有 `LiveServed { session, provider }`（候补链的实时流打开时、重复识别的预览第一次回答后报告给出文字的服务商，改写 `LiveText.provider`）与 `Shown { session, event: ShownEvent }`（实时识别模型的文字不显示时，本地模型那一路的部分结果、句子、降级与收尾，只更新悬浮窗，§11.10）。`Partial / Segment / StreamDegraded` 只在 `Listening` 且 session 匹配时折叠；`DictationStop` 把 `LiveText::preview()`（`committed + current`；中日韩边界不加空格，拉丁边界加空格）作为 `Processing.preview`，最终识别完成后替换。这一版**只有 whole_take 一条终稿路径**：流式任一环节失败都只降级预览，最终文本来自整段识别（本地或云端）；流式输出方式（§12）与实时识别模型（§11.9）之后另有终稿路径。部分结果仍通过 `UiEvent::Dictation` 全量推送（≤ 12.5 Hz）；独立的 `dictation_live_subscribe` 事件流是后续增量。
+新 `Internal`：`CaptureReady { session }`（`ready = true` 并重新取 `started_at`，胶囊计时不含设备启动；对过期 session 或非 `Listening` 忽略）、`Partial { session, current }`、`Segment { session, segment }`（推进 `committed`、清空 `current`）、`StreamDegraded { session, reason }`（置 `live.degraded`，之后的 `Partial` 忽略，已显示文本保留）、`StreamFinished { session, result }`（仍在 `Processing` 时用 `committed + tail` 替换 `preview`，失败保留原预览）。2026-11-06 起另有 `LiveServed { session, provider }`（候补链的实时流打开时、重复识别的预览第一次回答后报告给出文字的服务商，改写 `LiveText.provider`）与 `Shown { session, event: ShownEvent }`（实时识别模型或内置服务的文字不显示时，本地模型那一路的部分结果、句子、降级与收尾，只更新悬浮窗，§11.10）。`Partial / Segment / StreamDegraded` 只在 `Listening` 且 session 匹配时折叠；`DictationStop` 把 `LiveText::preview()`（`committed + current`；中日韩边界不加空格，拉丁边界加空格）作为 `Processing.preview`，最终识别完成后替换。这一版**只有 whole_take 一条终稿路径**：流式任一环节失败都只降级预览，最终文本来自整段识别（本地或云端）；流式输出方式（§12）与实时识别模型（§11.9）之后另有终稿路径。部分结果仍通过 `UiEvent::Dictation` 全量推送（≤ 12.5 Hz）；独立的 `dictation_live_subscribe` 事件流是后续增量。
 
 **设置**：最初是一个开关 `EngineSettings.live_preview`；2026-11-06 起分成「服务商的实时文字」（`provider_preview`）和「本地模型预览」（`local_preview`）两个开关，规则见 §11.10。本地模型预览仅当流式模型已安装才生效，与识别服务商无关：云端识别时也可用本地 Zipformer 预览。「识别设置」的「实时预览」块里是这两个开关和流式模型的卡片（未安装时可下载）。
 
 **胶囊**：`listening` 态在波形上方渲染 `committed`（正常色）+ `current`（弱化色）两段，单行省略，最多显示末尾 40 字；`processing` 态用 `preview` 替代「转写中…」文案直到最终结果到达。
 
-**门禁**：`voltip-audio` 流式重采样单测（整段 vs 分块结果差 < 1e-3）与 tap 单测（满环 `overrun`、生产端丢弃即关闭）；`voltip-asr-local` 假流式加载器单测 + 真模型 `real_streaming_model_emits_partials`（`#[ignore]`）；core 状态机 `PartialThrottle` 节流、`CaptureReady`、`Stop` 后 `preview` 保留并被 `StreamFinished` 精化、open 失败 / 解码错误 / 溢出三种降级都不改变结果、取消关闭 tap 的回归测试；桌面 mock runtime 断言 `listening` 事件带 `live`、`processing` 事件带 `preview`；IPC 夹具再生；smoke 用 PulseAudio 回放样音断言 `live` 至少一次（待做）。
+**门禁**：`voltip-audio` 流式重采样单测（整段 vs 分块结果差 < 1e-3）与 tap 单测（满环 `overrun`、生产端丢弃即关闭、停止后 tap 与整段录音在同一处结束 `regression_the_live_tap_ends_where_the_take_ends`）；`voltip-asr-local` 假流式加载器单测、流式模型报告自己的回执 `regression_a_streamed_take_of_the_local_model_names_it_and_this_computer`（§3.5）+ 真模型 `real_streaming_model_emits_partials` 与收尾的静音 `regression_streaming_model_keeps_the_last_words_of_a_take_released_at_once`（均 `#[ignore]`）；core 状态机 `PartialThrottle` 节流、`CaptureReady`、`Stop` 后 `preview` 保留并被 `StreamFinished` 精化、open 失败 / 解码错误 / 溢出三种降级都不改变结果、取消关闭 tap 的回归测试，以及 tap 关闭时推入的最后一块仍喂给会话 `regression_the_last_chunk_that_lands_while_the_tap_closes_is_fed`；桌面 mock runtime 断言 `listening` 事件带 `live`、`processing` 事件带 `preview`；IPC 夹具再生；smoke 用 PulseAudio 回放样音断言 `live` 至少一次（待做）。
 
 ### 11.8 内置服务的实时预览（2026-10-02，M8）
 
 用户 2026-09-30 问：Qwen3-ASR 支持流式，为什么内置服务和本地模型都要借 Zipformer 做实时预览。现在内置服务自己提供预览，不需要下载实时识别模型。计划原本要在服务端流式（S1：vLLM `/v1/realtime`；S2：另起流式服务）之间选择；2026-10-03 用户确认 M8 采用下面的客户端重复识别，不改服务端。
 
-- **做法**（`dictation/redecode.rs` `RedecodeStreaming`）：正在说的这句话每多出 1 s 音频，就整句发给本次录音的识别客户端再识别一次，同一时间只有一个请求，最新的回答就是预览（`Partial`）。停顿 0.8 s（20 ms 帧的 RMS 低于 0.01），或一句满 20 s，这句话整句再识别一次，作为它的最终结果（`Endpoint`）。说话前的静音只保留 0.3 s；静音超过 0.2 s 后不再发预览请求。识别提示与本次录音相同（语言、词典）。预览请求失败只记日志，下一步再问；句子的最终识别失败则预览降级（`StreamDegraded`），整段识别不受影响。
+- **做法**（`dictation/redecode.rs` `RedecodeStreaming`）：正在说的这句话每多出 1 s 音频，就整句发给本次录音的识别客户端再识别一次，同一时间只有一个请求，最新的回答就是预览（`Partial`）。停顿 1.2 s（20 ms 帧的 RMS 低于 0.01；2026-11-23 前为 0.8 s，想一下的停顿会把一句话切成两半、各自识别，衔接处容易出错；松开时最后一句总是立即识别，所以松开后的等待不变），或一句满 20 s，这句话整句再识别一次，作为它的最终结果（`Endpoint`）。说话前的静音只保留 0.3 s；静音超过 0.2 s 后不再发预览请求。识别提示与本次录音相同（语言、词典）。预览请求失败只记日志，下一步再问；句子的最终识别失败则预览降级（`StreamDegraded`），整段识别不受影响。「服务商的实时文字」关闭时（2026-11-23 起，这时只在「边说边识别」「边说边输入」下运行，§11.10）不发预览请求：每句只在结束时（停顿 1.2 s 或满 20 s）整句识别一次，结束时还在说的那句在收尾时识别，得到的文字与开关打开时相同（`without_previews_only_the_closed_sentences_are_sent`）。
 - **读取回答**：远端的回答随时可能回来，解码线程在喂入音频之后、以及没有新音频时（每 10 ms）都读取会话的事件；只在喂入之后读取时，最后一块音频之后才回来的回答没人读，预览就停住了（`regression_an_answer_after_the_last_feed_still_reaches_the_preview`）。
 - **收尾**：「边说边识别」「边说边输入」以收尾结果作为文字：结束时还在说的那句整句识别，作为 `tail`；之前因停顿已经结束、结果还没回来的句子等它回来（上限 30 s）。「整段输出」不发收尾请求，因为整段识别本来就要识别同样的音频，最后一次预览就是 `tail`。
-- **来源**（`ResolvedEngines::live_sources`，§11.10）：「服务商的实时文字」打开时，如果用内置服务识别，而且这个构建的内置服务提供预览（`BuiltIn::asr_live_preview`，编入了内置识别的构建都开启），来源为 `cloud`；否则「本地模型预览」打开且本地流式模型已安装时为 `local`；都不满足时没有来源。内置服务优先于本地模型，因为预览来自最终识别用的同一个模型。其他云端服务商不做重复识别：每次预览都是一次计费请求。`EngineStatus.live_source` 告诉界面来源，「实时预览」显示「使用中 · 内置服务」。关闭「服务商的实时文字」后，内置服务不再发送预览请求。
+- **来源**（`ResolvedEngines::live_sources`，§11.10）：用内置服务识别，而且这个构建的内置服务提供预览（`BuiltIn::asr_live_preview`，编入了内置识别的构建都开启；`ResolvedEngines.cloud_preview`）时，「边说边识别」「边说边输入」的来源总是 `cloud`，不论两个开关（2026-11-23 起，§11.10），候补模型顶替内置服务时除外：那时两种方式按整段经候补链识别（2026-11-24，§3.5）；「整段输出」只在「服务商的实时文字」打开时以它预览。其余情况下「本地模型预览」打开且本地流式模型已安装时为 `local`；都不满足时没有来源。内置服务优先于本地模型，因为它的文字来自最终识别用的同一个模型；2026-11-23 用户在 Windows 上反映，由本地流式模型给出「边说边识别」的文字时准确率差、句尾的字会丢。其他云端服务商不做重复识别：每次预览都是一次计费请求。`EngineStatus.live_source` 告诉界面来源，开关打开时「实时预览」显示「使用中 · 内置服务」。关闭「服务商的实时文字」后，内置服务不再发送预览请求，悬浮窗也不显示它的文字：「本地模型预览」打开且模型已下载时显示本地模型的文字（流式输出方式下录音分成两份，§11.10「两路识别」；「整段输出」时说话过程中只有本地模型识别），否则不显示。
 - **手机**：手机界面不显示实时预览，`CoreConfig::shows_live_preview = false` 让内置服务在手机上不发预览请求。
-- **隐私**：开启后，说话过程中音频就会发给内置服务；以前只在松开快捷键后发送。取消这次听写时，已经发送的部分已经到达内置服务；录音中取消后不再发送任何内容，实时线程不收尾就结束（`LiveJob.cancelled`，`regression_a_cancelled_take_sends_nothing_more_to_the_recogniser`）。站点的隐私页写明了这一点，以及如何关闭。
-- **为什么不用服务端流式**（2026-10-02 只读查看 GPU 主机）：vLLM 0.29 自带 `/v1/realtime`（`Qwen3ASRRealtimeGeneration`），但它固定每 5 s 切一段、各段单独识别，预览要 5 s 才更新一次，而且要把生产的 vLLM 换成这个模型类；另起一个流式服务要再加载一份模型，而 L40S 只剩约 5.4 GB 显存。客户端重复识别不需要改服务器。实测（这台开发机经内置服务的边缘，`/tmp/voltip-sample.wav` 截取的窗口，各 3 次）：2 s 音频 1.2–2.0 s，4 s 1.5–2.5 s，8 s 1.9–2.0 s，16 s 2.4–3.2 s；相邻窗口的识别结果前缀一致。端到端（`crates/voltip-cloud/tests/real_preview.rs`，同一段 16 s 样音按麦克风的节奏输入）：说话从 0.9 s 开始，第一个预览在 3.4 s 出现，之后在 4.8、7.7、10.7、12.6、15.1 s 更新；整段没有 0.8 s 的停顿，是一句话，最后的整句识别用了 1.9 s。句子越长，每次重新识别的音频越多，间隔从 1.4 s 增加到约 3 s。
-- **负载**：每次预览是一个请求，一段 10 s 的录音大约 4–6 个，外加整段识别。
+- **隐私**：有了预览，说话过程中音频就会发给内置服务（M8 之前只在松开快捷键后发送）。「服务商的实时文字」打开时，正在说的这句话每多 1 s 音频就整句发送一次；关闭时不发预览，「边说边识别」「边说边输入」在每句结束时（停顿 1.2 s 或满 20 s）发送这一句，松开快捷键时发送最后一句（2026-11-23 起；此前开关关闭时，说话过程中不向内置服务发送任何内容）。只有这次听写按「整段输出」运行（「识别设置」的输出方式，或场景为这次听写设的输出方式，§18）且开关关闭时，内置服务才只在松开快捷键后收到录音，而且只限不超过 2 分钟的录音：更长的录音在录制过程中分段识别（§22.3），录音超过 2 分钟后各段在录制过程中就发给内置服务；「最长录音时长」设为 1 或 2 分钟时没有这样的录音。取消这次听写时，已经发送的部分已经到达内置服务；录音中取消后不再发送任何内容，实时线程不收尾就结束（`LiveJob.cancelled`，`regression_a_cancelled_take_sends_nothing_more_to_the_recogniser`）。站点的隐私页写明了这一点，以及怎样让录音只在松开快捷键后发送（2026-11-23 起包括场景的输出方式与「最长录音时长」）。
+- **为什么不用服务端流式**（2026-10-02 只读查看 GPU 主机）：vLLM 0.29 自带 `/v1/realtime`（`Qwen3ASRRealtimeGeneration`），但它固定每 5 s 切一段、各段单独识别，预览要 5 s 才更新一次，而且要把生产的 vLLM 换成这个模型类；另起一个流式服务要再加载一份模型，而 L40S 只剩约 5.4 GB 显存。客户端重复识别不需要改服务器。实测（这台开发机经内置服务的边缘，`/tmp/voltip-sample.wav` 截取的窗口，各 3 次）：2 s 音频 1.2–2.0 s，4 s 1.5–2.5 s，8 s 1.9–2.0 s，16 s 2.4–3.2 s；相邻窗口的识别结果前缀一致。端到端（`crates/voltip-cloud/tests/real_preview.rs`，同一段 16 s 样音按麦克风的节奏输入）：说话从 0.9 s 开始，第一个预览在 3.4 s 出现，之后在 4.8、7.7、10.7、12.6、15.1 s 更新；整段没有 0.8 s 的停顿（当时的断句停顿），是一句话，最后的整句识别用了 1.9 s。句子越长，每次重新识别的音频越多，间隔从 1.4 s 增加到约 3 s。
+- **负载**：每次预览是一个请求，一段 10 s 的录音大约 4–6 个，外加整段识别。关闭「服务商的实时文字」后没有预览请求，「边说边识别」「边说边输入」每句话一个请求。
 - **本地模型这样预览（M9 实验，2026-10-02，未上线）**：`RedecodeStreaming` 也能包住本机的 Qwen3-ASR（`crates/voltip-asr-local/tests/real.rs@real_qwen3_redecode_preview_timing`，`#[ignore]`，同一段 16 s 样音按麦克风的节奏输入；transcribe.cpp 的 C++ 核心在测试构建里也按 Release 编译）。每步耗时 p50 / p95：这台开发机上 0.6B 845 / 1581 ms（句长上限 20 s，68% 的时间在解码），上限 8 s 时 618 / 871 ms；1.7B 1636 / 3476 ms。Windows 主机上 0.6B 1686 / 4183 ms（20 s），上限 8 s 时 1634 / 2592 ms，录音期间 84–86% 的时间在解码，约慢 2.4 倍。计划的上线门槛是 Windows 主机上 0.6B 每步 p95 < 1.2 s，没有达到；0.6B 在这段中英混说的样音上也明显认错（「good idea」认成「固态IDR」），没有停顿时按 8–10 s 硬切还会切坏边界上的词。所以本地识别时的实时预览仍用 Zipformer，是否把本地 Qwen3 预览作为可选项由用户决定。
 
 ### 11.9 服务商的实时识别模型（2026-10-04）
@@ -957,10 +1052,11 @@ Processing { stage: ProcessingStage, started_at: u64, preview: Option<String> }
 - **来源**：`ResolvedEngines.asr_streams` 为真时 `live_source` 为 `stream`，不论两个开关（排在本地流式模型之前，不需要下载 Zipformer）；`EngineStatus.live_source = "stream"`。「服务商的实时文字」打开时悬浮窗显示它的文字，「实时预览」显示「使用中 · 阿里云百炼」一类；关闭时它照样边说边识别，悬浮窗不显示它的文字（§11.10）。
 - **端口**：`Transcriber::streaming(glossary) -> Option<Arc<dyn StreamingTranscriber>>`（默认 `None`）。`voltip_cloud::dashscope::DashscopeStreaming::open` 立即返回，在核心运行时上起一个任务连 WebSocket：`feed` 把 16-bit PCM 排进通道（任务把每次送来的音频均分成不超过 100 ms 的包立即发出，§3.15「实时会话的包长」），`poll` 读中间结果（`Partial`）和整句（`Endpoint`），`finish` 发 `finish-task` 并等 `task-finished`（上限 30 s），返回全部整句和未结束的一句（`tail`）。实时会话额外请求 `heartbeat`（停顿时不断线）和 `-message` 模型的 `intermediate_result_enabled`。会话被丢弃（取消）时任务关闭连接，不再发送任何内容。
 - **输出方式**：`effective_output_mode` 把 `whole_take` 解析为 `streaming_final`（引擎的 `resolve_output_mode` 同样，场景覆盖也一样）：实时模型的整句就是这次听写的文字，整段录音不再发第二遍（既不重复计费，也不用等它按播放速度再识别一遍）。插入仍在松开后一次完成，润色照常。流在第一句之前失败时回落整段识别（`transcribe_whole`），`live_error` 记原因。「服务商的实时文字」关闭时流照样运行，结果和速度不变（§11.10）。语音编辑的口述要求很短，始终整段识别。
-- **界面**：「输出方式」选「整段输出」而模型是实时模型时，卡片注明「按『边说边识别』运行」，「当前生效」落在「边说边识别」上。
+- **界面**：「输出方式」选「整段输出」而模型是实时模型时，卡片写「所选的是实时识别模型：说话时就识别，与「边说边识别」相同；候补模型只能整段识别时按整段输出运行。」，「当前生效」落在「边说边识别」上；场景选「整段输出」时，场景编辑框里有同一句说明（2026-11-23）。
 - **实测**（`real_dashscope.rs@real_realtime_models_stream_a_spoken_take`，16 s 样音按麦克风节奏输入）：`qwen-audio-3.1-asr-flash-streaming` 开始说话后约 1.6 s 出第一个中间结果，松开后 0.07 s 收到最后一句；`qwen-audio-3.1-asr-flash-message` 0.46 s。
 - **手机**：手机的麦克风也有实时分接，手机单独识别时同样推流。
-- **候补模型**（§3.5）：推流用第一个仍有额度的项；实时模型额度用完时预览降级，整段走候补链。
+- **候补模型**（§3.5）：推流用第一个仍有额度的项；实时模型额度用完时预览降级，整段走候补链。顶替它的是只做整段识别的模型时，「边说边识别」「边说边输入」也按整段运行，本地模型只显示文字（2026-11-23）。
+- **断句**：实时识别模型的句子由服务商自己断开，Voltip 不改它们的默认值（用户决定 2026-11-23）；1.2 s 的停顿只用于内置服务的逐句识别和本地流式模型（§11.8）。讯飞语音听写一次只确定一句话：会话在停顿 10 秒（`vad_eos`）或说满 55 秒时结束（`voltip-asr` `iflytek.rs` 的 `VAD_EOS_MS`、`SESSION_MS`），所以「边说边输入」要等松开后才输入，它的抽屉写明这一点（`engines.ability.iflytekSentenceHelp`）。
 
 ### 11.10 实时预览的两个开关与文字的来源（2026-11-06）
 
@@ -969,47 +1065,57 @@ Processing { stage: ProcessingStage, started_at: u64, preview: Option<String> }
 - 「识别设置」的「实时预览」块里有两个开关：「服务商的实时文字」（`EngineSettings.provider_preview`）和「本地模型预览」（`EngineSettings.local_preview`），默认都打开，各管各的来源。状态行写明正在用的来源。
 - 两个都开时显示服务商的文字；服务商没有实时文字时才用本地模型。「服务商的实时文字」关闭而「本地模型预览」打开时，显示本地模型的文字。
 - 悬浮窗的预览标签写明来源，例如「预览 · 豆包语音」「预览 · 本地模型」。
-- 关闭「服务商的实时文字」后，实时识别模型仍边说边识别，结果和速度不变，只是悬浮窗不显示文字；内置服务不再发送预览请求。
+- 关闭「服务商的实时文字」后，实时识别模型仍边说边识别，结果和速度不变，只是悬浮窗不显示文字；内置服务不再发送预览请求（2026-11-23 起「边说边识别」「边说边输入」仍由它逐句识别，见下）。
 - 已安装的设置升级后，两个开关都取原来的 `live_preview`（D41）。随 0.3.0 发布。
 
-**来源**（`ResolvedEngines::live_sources() -> LiveSources { cloud, stream, provider_shown, local }`，`LiveSources::plan(stream_now) -> LivePlan { text, shown }`）：
+**内置服务的流式输出方式**（2026-11-23）：用户当天在 Windows 上反映「边说边识别」准确率差、句尾的字会丢：「服务商的实时文字」关闭时，按当时的规则，这次听写的文字由本地的「实时预览」模型（`zipformer-stream-zh-en`）识别。用户要求：「请优化这个边说边识别，能否也使用内置服务来实现？」（语音输入，原文的「变量识别」即「边说边识别」）。决定：用内置服务识别、且它提供预览（§11.8）时，「边说边识别」「边说边输入」的文字总由内置服务逐句识别，不论两个开关。「服务商的实时文字」只决定悬浮窗显示不显示内置服务的文字、发不发预览请求；关闭时悬浮窗与实时识别模型的文字不显示时一样，显示本地模型的文字（「本地模型预览」打开且模型已下载），否则不显示。「整段输出」在任何设置下都不变，手机不变。同一天还修复了本地流式模型丢句尾的问题：§11 的「收尾的静音」，以及实时 tap 与解码线程在录音停止时的收尾。
+
+**来源**（`ResolvedEngines::live_sources() -> LiveSources { cloud, stream, provider_shown, local }`；`LiveSources::plan` 按实时识别模型此刻是否推流和这次听写的输出方式是否为流式，得出 `LivePlan { text, shown }`）：
 
 | 字段 | 为真的条件 |
 |---|---|
-| `cloud` | 用内置服务识别，内置服务提供预览（§11.8），且「服务商的实时文字」打开 |
+| `cloud` | 用内置服务识别，且内置服务提供预览（`ResolvedEngines.cloud_preview`，§11.8），不论两个开关（2026-11-23 之前还要求「服务商的实时文字」打开） |
 | `stream` | 当前选择是实时识别模型（§11.9），不论两个开关 |
 | `provider_shown` | 「服务商的实时文字」打开 |
 | `local` | 「本地模型预览」打开，且流式模型已安装 |
 
-- `text`：这次听写边说边识别用谁。依次是 `cloud`、`stream`（实时识别模型此刻在推流；顶替它的候补模型只做整段识别时不推流，§3.5）、`local`；都没有时为空。流式输出方式用 `text` 的整句作为文字（§12）。
-- `shown`：悬浮窗显示谁的文字。一般就是 `text`；`text` 为 `stream` 而「服务商的实时文字」关闭时，本地模型可用就显示本地模型的文字，否则不显示。
+- `text`：这次听写边说边识别用谁。依次是 `cloud`（这次听写是「边说边识别」「边说边输入」，或「服务商的实时文字」打开；候补模型顶替内置服务时没有 `cloud`，流式听写按整段经候补链识别，§3.5，2026-11-24）、`stream`（实时识别模型此刻在推流；顶替它的候补模型只做整段识别时不推流，§3.5，这时流式听写没有来源，按整段经候补链识别，2026-11-23 之前落到 `local`）、`local`；都没有时为空。流式输出方式用 `text` 的整句作为文字（§12）。所以用内置服务识别时，两种流式输出方式总以内置服务为文字来源；「整段输出」在开关关闭时没有 `cloud`，说话时不向内置服务发送任何内容。
+- `shown`：悬浮窗显示谁的文字。一般就是 `text`；`text` 为 `stream` 或 `cloud` 而「服务商的实时文字」关闭时，本地模型可用就显示本地模型的文字，否则不显示（`cloud` 只在流式输出方式下会这样）。
 
 | 服务商的实时文字 | 本地模型预览 | 内置服务（提供预览） | 实时识别模型 | 其他服务商 |
 |---|---|---|---|---|
 | 开 | 开 | 内置服务的文字 | 实时识别模型的文字 | 本地模型的文字 |
 | 开 | 关 | 内置服务的文字 | 实时识别模型的文字 | 不显示 |
-| 关 | 开 | 本地模型的文字 | 本地模型的文字；实时识别模型照常推流 | 本地模型的文字 |
-| 关 | 关 | 不显示 | 不显示；实时识别模型照常推流 | 不显示 |
+| 关 | 开 | 本地模型的文字；流式输出方式下内置服务照常逐句识别 | 本地模型的文字；实时识别模型照常推流 | 本地模型的文字 |
+| 关 | 关 | 不显示；流式输出方式下内置服务照常逐句识别 | 不显示；实时识别模型照常推流 | 不显示 |
 
-表中「本地模型的文字」都要求流式模型已下载，否则不显示。
+表中「本地模型的文字」都要求流式模型已下载，否则不显示。内置服务一列开关关闭的两行不发预览请求（§11.8）：「整段输出」说话时不发送任何内容，「边说边识别」「边说边输入」只发送结束的句子和最后一句。2026-11-23 之前，这两行的流式输出方式由本地模型给出文字，本地模型不可用时按整段输出运行。
 
-**两路识别**：实时识别模型的文字不显示、本地模型显示自己的文字时，录音的 16 kHz 分接分成两份（`dictation/tee.rs`），实时识别模型和本地模型各读一份，各在一个解码线程上。只有实时识别模型这一路决定这次听写的文字和输出方式，收尾时引擎只等它；本地模型那一路只给悬浮窗（`Internal::Shown`），它落后超过 2 s、出错或先结束都不影响另一路。这时实时识别模型的中间结果、整句和降级都不进 `Listening.live` 与 `Processing.preview`。
+**两路识别**：实时识别模型或内置服务的文字不显示、本地模型显示自己的文字时，录音的 16 kHz 分接分成两份（`dictation/tee.rs`），给出文字的那一路（实时识别模型或内置服务）和本地模型各读一份，各在一个解码线程上。只有给出文字的那一路决定这次听写的文字和输出方式，收尾时引擎只等它；本地模型那一路只给悬浮窗（`Internal::Shown`），它落后超过 2 s、出错或先结束都不影响另一路。这时给出文字的那一路的中间结果和整句不进 `Listening.live` 与 `Processing.preview`。内置服务的文字只在流式输出方式下会这样不显示（「整段输出」且开关关闭时没有 `cloud`）。两路的出错在悬浮窗上不一样（2026-11-24 起）：本地模型那一路的文字只是预览（`LiveText.streaming` 为假），它出错只是预览停止，悬浮窗不提示，首页写「实时预览已中断 · 最终文本不受影响」（`engine.rs@regression_the_local_previews_failure_next_to_a_hidden_text_session_is_no_streaming_notice`）；给出文字的那一路在流式听写中出错时，余下的文字松开后按整段识别补齐，悬浮窗提示「实时识别中断，松开后补齐其余文字」（`on_hidden_degraded`：`live` 置 `degraded`，`streaming` 为真，悬浮窗原来没有字时也一样），本地模型的文字从此不再更新。
 
 **标签**：`LiveText.source` / `provider` 写明这些文字的来源和服务商，`EngineStatus.preview_source` / `preview_provider` 写明下一次听写悬浮窗会显示谁的文字。服务商是选中的那家；候补模型的实时流顶替它时（§3.5），是候补模型的服务商（候补链的实时流在打开时、重复识别的预览在第一次回答后报 `Internal::LiveServed`，标签随之改写）。悬浮窗用短名（`ui.pill.sourceName`：「预览 · 豆包语音」「预览 · 百炼」「预览 · 内置服务」「预览 · 本地模型」），状态行用全名（「使用中 · 火山引擎豆包语音」「使用中 · 阿里云百炼」）。没有来源字段的文字（旧版本的核心）只显示「预览」。文字超过 40 个字符、只显示末尾时，标签不变（`clipLiveCaption` 保留 `tag`，`Pill.test.tsx` 的回归测试）。
 
-**状态行**（`livePreviewState`）：有 `preview_source` 时为「使用中 · 来源」；实时识别模型被只做整段识别的候补模型顶替、本地模型又接不上时为「暂不可用 · 候补模型不支持实时识别」；「本地模型预览」打开而模型没有下载时为「模型未下载」；实时识别模型照常识别、两个开关都不显示它的文字时为「不显示 · 实时识别照常进行」；其余为「已关闭」。
+**状态行**（`livePreviewState`）：有 `preview_source` 时为「使用中 · 来源」；实时识别模型被只做整段识别的候补模型顶替、本地模型也不显示文字时为「暂不可用 · 候补模型不支持实时识别」；内置服务被候补模型顶替时同样暂停，写「暂不可用 · 候补模型正在代替内置服务」（2026-11-24；「整段输出」且「服务商的实时文字」关闭时内置服务本来就不预览，仍按开关写「模型未下载」或「已关闭」）；「本地模型预览」打开而模型没有下载时为「模型未下载」；实时识别模型照常识别，或「边说边识别」「边说边输入」下内置服务照常逐句识别，而两个开关都不显示它的文字时为「不显示 · 实时识别照常进行」（内置服务的这种情况 2026-11-23 起才有，与实时识别模型相同）；其余为「已关闭」。
 
-**输出方式**（§12）：「边说边识别」「边说边输入」需要 `EngineStatus.live_ready`（`text` 不为空），与悬浮窗显示与否无关：实时识别模型（不论开关）、内置服务的预览（「服务商的实时文字」打开）、本地模型（「本地模型预览」打开且已下载）三者之一。都没有时按整段输出运行，卡片注明原因：模型未下载、实时预览已关闭、候补模型不支持实时识别。实时识别模型把「整段输出」解析为「边说边识别」（§11.9），它的文字不显示时也一样。
+**输出方式**（§12）：「边说边识别」「边说边输入」需要流式听写的 `text` 不为空，与悬浮窗显示与否无关：内置服务（提供预览时，不论开关）、实时识别模型（不论开关）、本地模型（「本地模型预览」打开且已下载）三者之一。`EngineStatus.live_ready` 就是这个条件，表示两种流式输出方式能否生效（只有一个例外：当前本地模型只能整段识别时，MedASR，§10.10，两种流式方式都按整段运行，`live_ready` 仍按这个条件计算，只说明有没有边说边识别的来源）：2026-11-23 起它按流式听写计算，不看设置的输出方式，所以用内置服务时，即使两个开关都关、设的是「整段输出」，它也为 `true`，只有候补模型顶替内置服务时为 `false`（2026-11-24，§3.5）；其他服务商的 `live_ready` 与之前相同，只是只做整段识别的候补模型顶替实时识别模型时为 `false`（本地模型不再接上，2026-11-23）。`effective_output_mode` 由设置的输出方式（`EngineSettings.output_mode`）和它的来源得出；`live_source`、`preview_source`、`preview_provider` 按 `effective_output_mode` 计算：流式模式因为没有来源按整段运行时，就是整段输出的来源（`status_with`：先按设置的方式求 `effective`，再按 `effective` 求来源）。用内置服务（提供预览）识别时：
+
+| 服务商的实时文字 | 设置的输出方式 | `live_source` | `preview_source` | `effective_output_mode` |
+|---|---|---|---|---|
+| 开 | 任一 | `cloud` | `cloud` | 设置的方式 |
+| 关 | 整段输出 | 本地模型可用时为 `local`，否则为空 | 与 `live_source` 相同 | `whole_take` |
+| 关 | 边说边识别 / 边说边输入 | `cloud` | 本地模型可用时为 `local`，否则为空 | 设置的方式 |
+
+三行的 `live_ready` 都为 `true`（没有候补模型顶替内置服务时）；`preview_provider` 只在 `preview_source` 为 `cloud` 或 `stream` 时有值：`cloud` 时是内置服务（候补模型顶替它时不预览，2026-11-24 之前写的是顶替者），`stream` 时是所选的服务商或顶替它的实时识别模型的服务商。没有来源时按整段输出运行，卡片注明原因：模型未下载、实时预览已关闭、候补模型不支持实时识别、候补模型正在代替内置服务。实时识别模型把「整段输出」解析为「边说边识别」（§11.9），它的文字不显示时也一样。
 
 **升级**（D41）：`EngineSettings` 的 `Deserialize` 先读成 JSON，旧文件里的 `live_preview` 写入缺少的两个新开关（文件里已有的新开关保留），再按派生规则读取；写出时不再有 `live_preview`。旧版本读取新文件时不认识这两个键，它的 `live_preview` 取默认值 `true`。设置不进备份（§4.6）。
 
 **手机**：手机不显示实时预览，界面和行为不变：`CoreConfig::shows_live_preview = false` 仍让内置服务在手机上不发预览请求，手机上的识别能力说明不受这两个开关影响。
 
-**测试**：核心 `the_two_switches_pick_their_own_sources_and_the_providers_words_come_first`、`the_shown_source_follows_the_model_that_stands_in`、`regression_settings_with_the_single_live_preview_switch_read_it_into_both`（`engines.rs`），`regression_with_the_providers_words_off_a_realtime_model_still_streams_unseen`、`the_local_model_shows_its_words_next_to_a_realtime_model_whose_words_are_hidden`、`with_the_providers_words_off_the_built_in_service_sends_no_preview_requests`、`the_preview_tag_names_the_model_that_stands_in`（`dictation/engine.rs`），`tee.rs` 的四个单测；桌面端到端 `live_services.rs@with_the_providers_words_off_volcengine_still_streams_and_the_pill_shows_nothing`（假服务只在 127.0.0.1）与每个实时识别服务商的来源标签；前端的开关块、状态行与悬浮窗标签（`EnginesPane.test.tsx`、`Overlay.test.tsx`、`packages/shared` 的 `livePlan` 与 `livePreviewTag`）。
+**测试**：核心 `the_two_switches_pick_their_own_sources_and_the_providers_words_come_first`（2026-11-23 起有意修改两处：内置服务两个开关都关、设为「边说边识别」的一行按新规则期望「边说边识别」生效；设为「整段输出」、两个开关都关的一行期望 `live_ready` 为 `true`，此前为 `false`）、`the_built_in_recognition_previews_itself_and_the_rest_needs_the_streaming_model`（§11.8 的测试；2026-11-23 起它对 `live_ready` 的检查与同样设置下流式听写的来源比较，此前与这次设置的来源比较，有意修改）、`the_built_in_service_writes_the_streaming_text_whatever_its_words_switch_says`、`the_shown_source_follows_the_model_that_stands_in`、`regression_a_whole_take_fallback_standing_in_makes_the_streaming_modes_whole`、`regression_settings_with_the_single_live_preview_switch_read_it_into_both`（`engines.rs`），`regression_a_whole_take_stand_in_runs_a_streaming_take_whole_not_on_the_local_model`、`regression_with_the_providers_words_off_a_realtime_model_still_streams_unseen`、`the_local_model_shows_its_words_next_to_a_realtime_model_whose_words_are_hidden`、`with_the_providers_words_off_the_built_in_service_sends_no_preview_requests`、`regression_with_its_words_off_the_built_in_service_still_writes_the_streaming_text`、`the_preview_tag_names_the_model_that_stands_in`（`dictation/engine.rs`），`without_previews_only_the_closed_sentences_are_sent`（`dictation/redecode.rs`），`tee.rs` 的四个单测；桌面端到端 `live_services.rs@with_the_providers_words_off_volcengine_still_streams_and_the_pill_shows_nothing`（假服务只在 127.0.0.1）与每个实时识别服务商的来源标签；前端的开关块、状态行与悬浮窗标签（`EnginesPane.test.tsx`、`Overlay.test.tsx`、`packages/shared` 的 `livePlan` 与 `livePreviewTag`）。
 
 ## 12. 输出模式（2026-09-25）
 
-`EngineSettings.output_mode: OutputMode`（`#[serde(default)]`，wire `"whole_take"`（默认）| `"streaming_final"` | `"live_inject"`）与 `EngineSettings.vad_trim: bool`（默认 `false`）。`EngineStatus.effective_output_mode: OutputMode` = 本次 `DictationStart` 时真正会走的模式（`streaming_final` / `live_inject` 需要 `live_ready`，即有边说边识别的来源（§11.10），否则回落 `whole_take`；实时识别模型把 `whole_take` 解析为 `streaming_final`，§11.9）。
+`EngineSettings.output_mode: OutputMode`（`#[serde(default)]`，wire `"whole_take"`（默认）| `"streaming_final"` | `"live_inject"`）与 `EngineSettings.vad_trim: bool`（默认 `false`）。`EngineStatus.effective_output_mode: OutputMode` = 本次 `DictationStart` 时真正会走的模式（`streaming_final` / `live_inject` 需要 `live_ready`，即流式听写有边说边识别的来源（§11.10；用提供预览的内置服务识别时，除候补模型顶替它的时候外总有），否则回落 `whole_take`；只做整段识别的候补模型顶替实时识别模型，或任何候补模型顶替内置服务时（2026-11-24）没有来源，流式模式按整段经候补链识别，§3.5；实时识别模型把 `whole_take` 解析为 `streaming_final`，§11.9）。当前识别模型是只能整段识别的本地模型（`whole_take_only`，MedASR，§10.10）时，三种模式都按 `whole_take` 运行，设置值不变。
 
 | 模式 | 终稿来源 | 阶段序列 | 润色 | 降级 |
 |---|---|---|---|---|
@@ -1019,14 +1125,16 @@ Processing { stage: ProcessingStage, started_at: u64, preview: Option<String> }
 
 ```rust
 pub enum ProcessingStage { Transcribing, Finalizing, Refining, Inserting }
-Listening { started_at, ready, live: Option<LiveText { committed, current, degraded, injected: usize }> }
-Done { …, mode: OutputMode, segments: Option<Vec<Segment>>, live_error: Option<String> }
+Listening { started_at, ready, live: Option<LiveText { committed, current, degraded, injected: usize, streaming: bool, switched: bool }> }
+Done { …, mode: OutputMode, segments: Option<Vec<Segment>>, live_error: Option<String>, rest: Option<String> }
 Cancelled { injected_chars: usize }                 // live_inject 取消不撤回已注入部分；其他模式为 0
 HistoryEntry { …, mode: OutputMode, segments: Option<Vec<Segment>>, live_error: Option<String> }
 Internal::LiveInjected { session, idx, result: Result<Injection, DictationError> }
 ```
 
-`live_inject` 的全部句子在同一个剪贴板会话里粘贴（§14.3：剪贴板在第一句前保存，最后一句之后放回一次）。每句粘贴前确认开始听写时的窗口仍在前台；某句发现换了窗口，这句和之后的句子不再逐句粘贴，累积到结束时的**一次**复制（`Done{via: clipboard, clipboard_code: target_changed}`，`switched_window = paste_here` 时不检查）。取消时排队的句子丢弃，正在粘贴的那句已经开始就算进 `injected_chars`。注入按 `idx` 串行（一个在飞时后续排队），每段文本后接分隔符（`inject_separator`：末字为 CJK 字符或 CJK 标点不加——注入时尚不知下一句首字，所以只看本句句尾；否则一个空格）；`Via::Clipboard` 回落（或某次注入报错）后不再逐句粘贴，后续段与 `tail` 累积到**一次**最终写入，其结果决定结局：粘贴成功 → `Done{via: paste}`，落剪贴板 → `Done{via: clipboard}` + 历史 `Outcome::Clipboard{reason}`，再失败 → `Failed{code: inject, text: 未送达文本}`。`Done.text` = 全部句子按预览规则拼接，`refined = false`、`refine_error = None`；`asr_ms` = 松开到终稿齐全的时间；`Done.segments` = committed + 以 `tail`（或补齐的 remainder）为最后一句。流式终稿为空（`committed` 与 `tail` 都无字）也按降级处理（`live_error = "实时识别未得到文本"`，会话说明了原因时附在括号里，§3.15「实时识别没有文字时」）走整段。快速点按（设备尚未打开就松开）在流式模式下没有解码线程，直接以 `live_error = "the take ended while the device was opening"` 降级到整段。`MAX_RECORDING`：`whole_take` 120 s；其他两种 10 min（`max_recording(mode)`，随 `CaptureOptions.max_duration` 传给录音机；模式在 `start` 时决定，降级不缩短已开始的上限）。
+`live_inject` 的全部句子在同一个剪贴板会话里粘贴（§14.3：剪贴板在第一句前保存，最后一句之后放回一次）。X11（`SelectionTiming::AfterKeyUp`，2026-11-23）：听写快捷键按下期间，`XGrabKey` 把所有按键事件（合成的 Ctrl+V 也在内）交给抓取它的程序，粘贴到不了输入框，注入器却照样报告已粘贴（`voltip-inject` `tests/real_display.rs@regression_x11_hotkey_grab_swallows_a_paste_until_the_key_is_up`）。所以运行时在快捷键的按下和松开时调用 `DictationEngine::set_key_held`，按住期间句子排队，键抬起后按顺序粘贴；`stop()` 也算键已抬起（`engine.rs@regression_on_x11_live_inject_waits_for_the_hotkey_to_be_up_before_pasting`）。只有开始这次听写的那次按下让句子等待：这次听写还在输入时为下一次听写按下快捷键，不会让这次的句子等待，触发键成为组合键的一部分（之后壳层不再报告松开）也算键已抬起（`runtime.rs` 的 `key_hold`，`runtime.rs@regression_only_the_press_that_starts_a_take_holds_its_pastes_and_a_chord_lets_go`，2026-11-24）。X11 上用单键或鼠标按键触发时不抓取键盘，句子同样要等松开后才粘贴，因为核心目前还分不出是哪种触发（2026-11-24 记录）。已知未覆盖：X11 上「按一下开始、再按一下结束」的那次结束按下、10 分钟自动结束，以及粘贴回落到剪贴板后余下文字的最终写入，仍可能在快捷键按下期间粘贴。Windows 上按住 Ctrl+Alt 时粘贴是否变成 Ctrl+Alt+V，还待真机测试（用户 2026-11-24 决定放到下一轮）。每句粘贴前确认开始听写时的窗口仍在前台；某句发现换了窗口，这句和之后的句子不再逐句粘贴（窗口换回来也不再粘贴），累积到结束时的**一次**复制（`Done{via: clipboard, clipboard_code: target_changed}`，`switched_window = paste_here` 时不检查），复制的文字前面不带分隔符。听写还在进行时 `LiveText.switched` 变为真，悬浮窗提示「窗口已切换，余下的文字松开后复制」。悬浮窗上没有字时（两路识别而「本地模型预览」关闭，§11.10）也一样：核心给出只有这一项的 `live`（`committed` 与 `current` 为空，`streaming` 随悬浮窗显示的是不是给出文字的那一路），普通的粘贴不产生 `live`（2026-11-24）。已经打进去句子时，`Done.rest` 是复制的这部分：结果卡片写「窗口已切换，余下 N 字已复制」，「粘贴」「复制」只用它，因为 `Done.text` 是整次听写的文字，开头已在应用里（§28.4）；一句都没打进去时没有 `rest`，与整段相同。粘贴回落到剪贴板（下文）而之前已有句子打进去时，`rest` 同样是复制的那部分，但前面保留分隔符：窗口没有变，卡片的「粘贴」接着已经打进去的文字（`finish_live_inject`：换了窗口时去掉前后的空白，否则只去掉末尾的）。取消时排队的句子丢弃，正在粘贴的那句已经开始就算进 `injected_chars`。注入按 `idx` 串行（一个在飞时后续排队），每句前面按这次听写的拼接规则加分隔符（`inject_prefix`，与 `LiveText::preview()` 的 `join_text` 用同一个 `needs_space`：前后两个字都不是 CJK 字符时加一个空格；前面以右引号、省略号或破折号结尾时按它们前面的字算，「他说“你好”」后面接 Hello 不加空格；第一句前面不加，末尾不留空格），所以打进去的就是 `Done.text`。2026-11-23 之前分隔符加在每句后面、只看本句句尾（`inject_separator`，现在只用于长录音和历史条目的处理结果，§22.3、§22.4），英文的末尾多一个空格，以 ” 或 …… 结尾的中文句后面也多一个空格，后面接中文时也是（这两个符号不是 CJK 字符；」 是，后面从不加空格；`mod.rs@inject_prefix_follows_the_join_rule`）；`Via::Clipboard` 回落（或某次注入报错）后不再逐句粘贴，后续段与 `tail` 累积到**一次**最终写入，其结果决定结局：粘贴成功 → `Done{via: paste}`，落剪贴板 → `Done{via: clipboard}` + 历史 `Outcome::Clipboard{reason}`，再失败 → `Failed{code: inject, text: 未送达文本}`。`Done.text` = 全部句子按预览规则拼接，`refined = false`、`refine_error = None`；`asr_ms` = 松开到终稿齐全的时间；`Done.segments` = committed + 以 `tail`（或补齐的 remainder）为最后一句。流式终稿为空（`committed` 与 `tail` 都无字）也按降级处理（`live_error = "实时识别未得到文本"`，会话说明了原因时附在括号里，§3.15「实时识别没有文字时」）走整段。快速点按（设备尚未打开就松开）在流式模式下没有解码线程，直接以 `live_error = "the take ended while the device was opening"` 降级到整段。`MAX_RECORDING`：`whole_take` 120 s；其他两种 10 min（`max_recording(mode)`，随 `CaptureOptions.max_duration` 传给录音机；模式在 `start` 时决定，降级不缩短已开始的上限）。
+
+**说话时的提示**（2026-11-23，评审「边说边输入」后）：`LiveText.streaming` 表示悬浮窗上的文字就是这次听写的文字：这次听写按流式输出方式运行，悬浮窗显示的是给出文字的那一路（2026-11-24 起；之前只看输出方式），所以这时的 `degraded` 意味着余下的部分松开后按整段识别补齐：悬浮窗在字幕那一行提示「实时识别中断，松开后补齐其余文字」（代替预览标签；还没有字时只显示这句提示），首页识别卡写「实时识别已中断 · 松开后改用整段识别补齐」。两路识别（§11.10）时，本地模型的文字只是预览，`streaming` 为假：它中断时只是预览停止，悬浮窗不提示；不显示文字的那一路在流式听写中中断时，核心照样给 `live` 置 `degraded` 与 `streaming`，悬浮窗给出同一句提示，之前没有字时也一样。「整段输出」的预览中断不影响最终文本：悬浮窗不提示，首页仍写「实时预览已中断 · 最终文本不受影响」。`switched` 见上；两项为假时不上线（`skip_serializing_if`）。「边说边输入」不润色：AI 模型页的「「边说边输入」模式下不进行润色」按 `effective_output_mode` 显示，它按整段运行时会润色，不显示；场景的「边说边输入」能生效（`live_ready`）而 AI 润色开着时，场景编辑框提示「「边说边输入」不进行润色，这个场景的 AI 润色不会生效」：「边说边输入」与 AI 润色都可以是场景自己设的或跟随全局的，只要场景设了其中一项。
 
 **VAD 裁剪**（`vad_trim`，仅本地整段识别前）：sherpa-onnx `VoiceActivityDetector`（Silero v4）。目录条目 `silero-vad`：HF 仓库 `csukuangfj/vad` 的 `silero_vad.onnx`（1 807 522 B，sha256 `a35ebf52fd3ce5f1469b2a36158dba761bc47b973ea3382b3186ca15b1f5af28`，2026-09-25 取 HF API `?blobs=true` 并下载校验；sherpa-onnx GitHub release 同名文件 643 854 B 是另一份导出，不是本条目钉住的版本），`engine: silero_vad`、`tier: auxiliary`、`capabilities: ["vad"]`；**不出现在 `UiState.models`**（`ModelStore::scan` 过滤 `Tier::Auxiliary`，`scan_all` 才含），作为本地模型的隐式依赖：`vad_trim` 开启时随下一次识别模型下载一并安装（`ModelStore::with_auxiliary` 共享标志，由桌面 `engine_factory` 按 `EngineSettings.vad_trim` 置位），设置后来才开启则由 `engine_factory` 触发 `spawn_auxiliary_download` 后台补下；VAD 下载失败不影响识别模型本身。参数 threshold 0.3、min_speech 60 ms、min_silence 450 ms、window 512、max_speech 20 s、前后各留 450 ms；只裁首尾（`speech_range` 取首句起点与末句终点）；`LocalTranscriber::transcribe` 在 `spawn_blocking` 内、零填充之前调用 `VadTrimmer::trim`；模型未安装 / 加载失败 / 推理失败 / 判无人声 → 回退未裁剪音频（fail-open，原因进 debug 日志）。本机实测（`real_vad_trims_silence_around_speech`，2026-09-26）：冷加载 + 检测 43–205 ms、热 11 ms；4 s 合成样本（1.5 s 静音 + 1 s 类语音 + 1.5 s 静音）裁到 1.98 s；16 s 中文样音只裁掉末尾 128 ms。
 
@@ -1070,6 +1178,7 @@ CLI（桌面 `apps/desktop/src-tauri/src/cli.rs`，`clap` 4.6.6；手机端无 C
 |---|---|---|
 | `--toggle` | 经 `tauri-plugin-single-instance` 2.5.5 转发到运行实例 → `HotkeyEdge { pressed: true, source: cli }`；无运行实例时正常启动 GUI（记日志，参数丢弃）。Wayland 无全局热键时绑定到合成器快捷键 | 第二实例由插件退出（0）；运行实例收不下参数时（不响应），Linux 上构建失败、日志记 `tauri failed to build`，退出码 1，Windows 上最多等 10 s 后退出（0） |
 | `--cancel` | 同上 → `DictationCancel` | 同上 |
+| `--home-toggle` | 同 `--toggle`，转发为 `HotkeyEdge { pressed: true, source: cli, purpose: home }`：开始一次家居 take，或结束它并把指令交给 Home Assistant（§36）；与 `--toggle`、`--edit-toggle`、`--cancel`、`--quit`、`--copy-last`、`--learn-selection` 以及 `--list-devices`、`--list-models`、`--transcribe-file` 互斥。纯 Wayland 上给它绑定合成器快捷键 | 同 `--toggle` |
 | `--start-hidden` | 启动但不显示主窗口（`tauri.conf.json` 的 `main` 声明 `visible: false`，setup 钩子在核心就绪后才 `show()`，无此参数时亦如此，避免闪窗）；无参数的第二次启动把主窗口带到前台 | — |
 | `--quit` | 让运行实例退出（与托盘的「退出 Voltip」相同），与其他参数互斥；应用照常构建，好让插件把参数转给运行实例，构建完仍在说明没有运行实例，直接退出，不起 GUI | 0（运行实例收不下参数时同 `--toggle`） |
 | `--list-devices` | `voltip_audio::list_input_devices()`，每行 `id<TAB>name[<TAB>(default)]` | 0 / 1（枚举失败） |
@@ -1173,7 +1282,7 @@ XGrabKey 覆盖面 `SessionKind::x11_grab()`：X11 全局有效；XWayland 仅�
 
 **`clipboard_after`**（`EngineSettings`，设置 · 听写「插入后剪贴板」）：`restore`（恢复原内容，默认）| `keep`（保留识别结果：不放回，文字作为普通复制留在剪贴板）。
 
-**目标窗口**（`switched_window`，设置 · 听写「处理期间切换了窗口」：`copy_only`（只复制，默认）| `paste_here`（粘贴到当前窗口））。开始听写时前台探针（§18.2）报出的应用就是这次文字的目标。插入方式为 `clipboard_only` 的听写本来只复制，不检查窗口：结局照常是 `Done{via: clipboard}`，没有 `clipboard_code`，历史 `inserted / clipboard`。每次粘贴前（文字已在剪贴板、`paste_delay` 之后、发键之前）在单独线程上再问一次探针，至多 `PROBE_DEADLINE`，用 `paste::same_target`（§4.1 的同一规则：同一应用，两边都报出窗口时还要同一窗口）比较。不同、探针没有答复或报不出应用，都按换了窗口处理：这段不粘贴，原剪贴板放回，文字作为普通复制写上剪贴板；结局 `Done{via: clipboard, clipboard_code: target_changed}`，历史 `clipboard{reason: "开始听写时的窗口已不在前台，文字只复制到剪贴板", code: target_changed}`，胶囊「窗口已切换，文字已复制」停留 6 s（`DWELL_WITH_TEXT`；桌面上默认是常驻的结果卡片，带「粘贴」「复制」，§28.4）。`paste_here` 不检查，粘贴到此刻在前台的窗口；开始时探针没有报出应用（纯 Wayland、桌面本身、超时）也无从检查。语音编辑（§19）总是检查、不看这项设置：改写结果只该替换原来的选区。
+**目标窗口**（`switched_window`，设置 · 听写「处理期间切换了窗口」：`copy_only`（只复制，默认）| `paste_here`（粘贴到当前窗口））。开始听写时前台探针（§18.2）报出的应用就是这次文字的目标。插入方式为 `clipboard_only` 的听写本来只复制，不检查窗口：结局照常是 `Done{via: clipboard}`，没有 `clipboard_code`，历史 `inserted / clipboard`。每次粘贴前（文字已在剪贴板、`paste_delay` 之后、发键之前）在单独线程上再问一次探针，至多 `PROBE_DEADLINE`，用 `paste::same_target`（§4.1 的同一规则：同一应用，两边都报出窗口时还要同一窗口）比较。不同、探针没有答复或报不出应用，都按换了窗口处理：这段不粘贴，原剪贴板放回，文字作为普通复制写上剪贴板；结局 `Done{via: clipboard, clipboard_code: target_changed}`，历史 `clipboard{reason: "开始听写时的窗口已不在前台，文字只复制到剪贴板", code: target_changed}`，胶囊「窗口已切换，文字已复制」停留 6 s（`DWELL_WITH_TEXT`；桌面上默认是常驻的结果卡片，带「粘贴」「复制」，§28.4）。`paste_here` 不检查，粘贴到此刻在前台的窗口；开始时探针没有报出应用（纯 Wayland、桌面本身、超时）也无从检查。语音编辑（§19）总是检查、不看这项设置：改写结果只该替换原来的选区。`live_inject`（§12）每句都这样检查：从发现换了窗口的那句起不再粘贴，已经打进去的句子留在原窗口，余下的在结束时一次复制，前面不带分隔符；听写还在进行时悬浮窗提示「窗口已切换，余下的文字松开后复制」（`LiveText.switched`）。已经打进去句子时，`Done.rest` 是复制的这部分，胶囊写「窗口已切换，余下 N 字已复制」，结果卡片的「粘贴」「复制」只用它，不再把开头已在应用里的整段文字再给一次（2026-11-23，评审「边说边输入」时发现）；一句都没打进去时与整段相同。
 
 **取消与送出的交接**（`InsertGate`）。每次 take 一个门，原子比较交换：送出开始 `Pending → Delivering`，取消 `Pending → Cancelled`，先到的一方决定结果。取消先到：什么都没送出，剪贴板放回，`Cancelled`，不写历史。送出先开始：取消得到 `TooLate`，这次照常结束，`Done` 和历史与没按取消时相同，只记一条 info 日志。`live_inject` 每句一个门（§12）。
 
@@ -1421,7 +1530,7 @@ fix 侧在 10.5 分钟那一步之后还有三步：在权限存储里撤销授�
 - `src-tauri/Info.plist`：`NSMicrophoneUsageDescription`。打包器自动合并，`generate_context!` 在 dev 构建里嵌入二进制，所以 `cargo run` 也带着这条说明。系统弹窗的语言跟随 macOS 系统语言。
 - Windows：`webviewInstallMode { embedBootstrapper, silent }`、`allowDowngrades false`、`nsis.installMode currentUser`（仅在 Windows 构建上覆盖 `both`）、`nsis.installerHooks ./nsis/installer-hooks.nsh`（应用内更新时安装器不显示窗口，§9）。引导程序（约 1.8 MB）打进安装包而不是安装时下载：在 Linux 上交叉构建的安装器用系统 NSIS 的 `NSISdl` 插件下载，它取不到 `https://go.microsoft.com` 的引导程序地址，没有 WebView2 的机器上静默安装会以退出码 2 中止（2026-09-26 CI `windows-native`，Windows Server 2022）。Windows 10 / 11 通常已带 WebView2，不走这条路径。
 - `resources/macos/` 不入库。`tests/bundle.rs` 用 `tauri-utils` 2.10.2 的 `config::parse::read_from` 合并各目标配置，再按 `Config` schema 解析并逐项断言。
-- ggml CPU 基线（2026-09-26）：`.cargo/config.toml` 的 `TRANSCRIBE_CMAKE_ARGS` 为所有构建钉住 `GGML_NATIVE=OFF` + x86_64 Haswell 档（SSE4.2 / AVX / AVX2 / FMA / F16C / BMI2）。此前 Linux 构建用 `-march=native`（在 CI 的 AVX-512 主机上打包会让旧处理器非法指令崩溃），Windows 交叉构建则关掉了全部 SIMD。实测 Qwen3-ASR-0.6B、16 s 中文：native 1.57 s、Haswell 档 1.77 s、仅 SSE4.2 7.3 s、无 SIMD（旧 Windows 包）14.4 s。低于该档的处理器由 `gguf.rs` 在加载前拒绝并说明原因（改用「轻量」或云端），不会崩溃；SenseVoice / Paraformer / 流式模型（ONNX Runtime 运行时分派）不受影响。aarch64 上 x86 选项无效，`GGML_NATIVE=OFF` 保留编译器默认目标（macOS 为 apple-m1）；Intel Mac 的包同样是 Haswell 档。
+- ggml CPU 基线（2026-09-26）：`.cargo/config.toml` 的 `TRANSCRIBE_CMAKE_ARGS` 为所有构建钉住 `GGML_NATIVE=OFF` + x86_64 Haswell 档（SSE4.2 / AVX / AVX2 / FMA / F16C / BMI2）。此前 Linux 构建用 `-march=native`（在 CI 的 AVX-512 主机上打包会让旧处理器非法指令崩溃），Windows 交叉构建则关掉了全部 SIMD。实测 Qwen3-ASR-0.6B、16 s 中文：native 1.57 s、Haswell 档 1.77 s、仅 SSE4.2 7.3 s、无 SIMD（旧 Windows 包）14.4 s。低于该档的处理器由 `gguf.rs` 在加载前拒绝并说明原因（改用「轻量」或云端），不会崩溃；SenseVoice / Paraformer / 流式模型（ONNX Runtime 运行时分派）不受影响。进入 ggml 的路有两条，都先查处理器：加载模型，以及列 GPU（启动时的硬件报告 §10.6 与 `--list-compute`，低于该档时列表为空）。列设备会注册 ggml 的 CPU 后端，其初始化 `ggml_cpu_init` 已经执行该档的指令（#261，2026-11-20：0.3.1 及更早版本只在加载处检查，低于该档的处理器（报告者为 Ivy Bridge 的 i5-3470）上桌面端每次启动约 2 秒后退出，Windows 报 0xC000001D；Intel SDE `-ivb` 与 `qemu-x86_64 -cpu IvyBridge` 均复现，`crates/voltip-asr-local/tests/old_cpu.rs` 在 QEMU 模拟的旧处理器上实测（`#[ignore]`，需要 qemu-x86_64；CI `smoke-desktop`））。aarch64 上 x86 选项无效，`GGML_NATIVE=OFF` 保留编译器默认目标（macOS 为 apple-m1）；Intel Mac 的包同样是 Haswell 档。
 
 ### 15.6 跨目标检查门与真机运行
 
@@ -1613,10 +1722,14 @@ Rust：`vocabulary` 单测（上限、校验、字面 vs 正则、大小写、�
 
 ### 16.10 词典学习建议（2026-10-30）
 
-**目标**：从历史记录里找出「识别成 A、被润色改成 B」的写法，按次数排好，用户一键加入词典或忽略，可以撤销；加入之前能看到对过去记录的影响。全程只做逐字比较，不调用 AI（0.3.0 计划 R08 阶段一，只做电脑端）。跨应用学习（阶段二）不在这里。
+**目标**：从历史记录里找出「识别成 A、被润色改成 B」的写法，以及「识别成 A、用户在应用里改成 B」的写法（§35），按次数排好，用户一键加入词典或忽略，可以撤销；加入之前能看到对过去记录的影响。全程只做逐字比较，不调用 AI（0.3.0 计划 R08 阶段一，只做电脑端；用户修改的来源 2026-11-18 加入）。
 
-- **来源**（`voltip_core::vocabulary::suggest::suggestions`）：`suggestions(dictionary, rules, history, ignored, limit) -> Suggestions { scanned, refined, skipped, total, repeated, pairs }`。`history` 是 `HistoryReader::recent_texts(MAX_RECENT_TEXTS)` 读到的最新 2000 条识别记录（§16.9），只有听写：语音编辑、手机发来的文字和导入的文件（§31，里面可能是别人说的话）都不算，回测也一样。比较与 MCP 的 `vocabulary_candidates` 是同一个函数（`mcp::candidates::candidates`，§25.4）：只汇总 AI 润色做的替换（与 `takePolishPairs` 相同，没有润色的记录只计入 `scanned`，`refined` 是其中润色过的条数），中文按字成对（「非书 → 飞书」汇总为「非 → 飞」），比较格超过 `MAX_DIFF_CELLS` = 100 万（TS 里是 `MAX_PAIR_DIFF_CELLS`）的记录计入 `skipped`；一次累计最多 `MAX_SCAN_CELLS` = 5000 万个比较格，到了就不再读更早的记录，`scanned` 只算读到的条数。
-- **过滤与排序**：去掉启用词条已有的曾听成写法（ASCII 大小写不敏感）和忽略列表里的组合（`heard` 与 `polished` 逐字相同）；按次数从多到少，次数相同时最近一次在前。`total` 是过滤后的组数，`repeated` 是其中出现 `REPEATED_MIN` = 2 次及以上的组数（两者都在截到 `limit` 之前统计），`pairs` 最多 `limit` 组（1–`MAX_SUGGESTIONS` = 200）；每组带 `count`、`last_at_ms` 和最多 3 个示例（`history_id`，识别原文中前后各 12 个字符的片段）。
+- **来源**（`voltip_core::vocabulary::suggest::suggestions`）：`suggestions(dictionary, rules, history, ignored, limit) -> Suggestions { scanned, refined, edited, skipped, total, repeated, pairs }`。`history` 是 `HistoryReader::recent_texts(MAX_RECENT_TEXTS)` 读到的最新 2000 条识别记录（§16.9），只有听写：语音编辑、手机发来的文字和导入的文件（§31，里面可能是别人说的话）都不算，回测也一样。两个来源，按 `heard` 与 `polished` 合并计数：
+  - 润色：AI 润色做的替换，比较与 MCP 的 `vocabulary_candidates` 相同（`mcp::candidates::scan`，§25.4）：与 `takePolishPairs` 相同，没有润色的记录只计入 `scanned`，`refined` 是其中润色过的条数。
+  - 你的修改（§35）：有 `corrected` 的记录里用户改正、而识别原文就是这个写法、词典和规则没碰过的替换（`vocabulary::learn::edit_changes`），每条记录每组算 1 次（同一条记录里改了两处相同的写法也是 1 次）；`edited` 是读到的记录里有修改的条数（比较格超出上限、被跳过的也算，与 `refined` 相同），`Suggestion.from_edits` 是一组里来自「从选中文字学习」的修改的次数，`Suggestion.from_follow` 是来自「自动跟踪输入框里的修改」（§35.10，`via: follow`）的次数（都为 0 时不写出）。
+  - 两个来源都按 `diffSegments` 的切分成对，再做单字扩展（`mcp::candidates::widen`）：`heard` 或 `polished` 只有 1 个汉字、假名或谚文时，两侧都加上同一个相邻的、没有改动的字；左右都能加时，选扩展后的 `polished` 在读到的最终文字（各记录的 `text` 和 `corrected`）里出现次数更多的一边，一样多时取右边；两边都没有可加的字时保持 1 个字。所以「非书 → 飞书」就是「非书 → 飞书」（2026-11-18 之前汇总为「非 → 飞」），「钉丁 → 钉钉」取左边，因为「钉钉」在最终文字里更常见。
+  - 比较格超过 `MAX_DIFF_CELLS` = 100 万（TS 里是 `MAX_PAIR_DIFF_CELLS`）的记录计入 `skipped`；一次累计最多 `MAX_SCAN_CELLS` = 5000 万个比较格（两个来源合计），到了就不再读更早的记录，`scanned` 只算读到的条数。
+- **过滤与排序**：去掉启用词条已有的曾听成写法（ASCII 大小写不敏感）和忽略列表里的组合（`heard` 与 `polished` 逐字相同）；扩展过的组合，扩展前的单字写法是已有的曾听成写法、或扩展前的单字组合在忽略列表里时也去掉（2026-11-18 之前忽略的单字组合继续有效）。按次数从多到少，次数相同时最近一次在前。`total` 是过滤后的组数，`repeated` 是其中「推荐」的组数：出现 `REPEATED_MIN` = 2 次及以上，或者 `from_edits`、`from_follow` 至少一个不为 0（用户决定 2026-11-18，只出现 1 次的修改也推荐；都在截到 `limit` 之前统计）。`pairs` 最多 `limit` 组（1–`MAX_SUGGESTIONS` = 200）；每组带 `count`、`from_edits`、`from_follow`、`last_at_ms` 和最多 3 个示例（`history_id`，识别原文中前后各 12 个字符的片段，两个来源合并后按新到旧取）。
 - **忽略列表**（`vocabulary::IgnoreStore`）：`<数据目录>/vocabulary-ignored.json`（`schema` 1，`IgnoredPair { heard, polished, at_ms }`），原子写入；最多 `MAX_IGNORED` = 2000 组，超出时去掉最早的，再次忽略同一组时移到末尾；文件无法使用时改名移开并在启动时提示（与 §16.1 的列表文件相同）。由运行时持有，`UiState.vocabulary_ignored` 与事件 `vocabulary_ignored { pairs }`（最早忽略的在前）把它送给界面，桌面的「已忽略」列表就是它。不进备份。
 - **加入词典**（`suggest::accept`，`vocabulary_suggestion_accept { heard, polished, historyId }`）：先看替换规则，正在执行的规则（启用且不在待确认中）会把 `polished` 改掉时拒绝（`Refusal::Rule { rule_id, name, becomes }`，加入后也不会生效）；再看词典：`heard` 是其他词条的正确写法（`heard_is_term`）或曾听成写法（`heard_taken`），或 `polished` 是其他词条的曾听成写法（`term_taken`）时拒绝。有正确写法相同（ASCII 大小写不敏感）的词条时，把 `heard` 加到它的曾听成写法，保留它的写法（它已停用时拒绝 `disabled`，已有 `MAX_HEARD_AS` = 10 个时拒绝 `too_many`）；否则新建启用的词条，来源 `EntrySource::History { history_id }`（第一个示例所在的记录），词典已满时拒绝（`Full { max }`）。拒绝是一种结果（`AcceptOutcome::Refused`），不是错误，界面按类型写出原因。
 - **撤销**：运行时在内存里记下每次加入前后的词条（`UndoLog`，最多 `MAX_UNDOS` = 100 条），返回 `SuggestionUndo { id, entry_id, term, created, previous_heard_as }`。`vocabulary_suggestion_undo { id }` 在词条仍是加入后的样子时还原（新建的删除，合并的恢复原来的曾听成写法），词条已删除时是 `gone`，之后改过时是 `changed`，没有这条记录时是 `expired`（每条只能撤销一次，重启后的旧记录也是 `expired`）。忽略的撤销是 `vocabulary_suggestion_unignore`。「加入词典」的撤销只在词典页打开期间提供；忽略的组合随时可以在「已忽略」里取消忽略（同一个命令，2026-10-31 用户决定加这个列表）。页面上写明这两点。
@@ -1626,7 +1739,7 @@ Rust：`vocabulary` 单测（上限、校验、字面 vs 正则、大小写、�
   - 整批撤销（查询 `vocabulary_suggestions_undo { id }` → `BatchUndoOutcome`）：批量加入的撤销在这一批新建或加入过的每个词条都还是这一批留下的样子时进行，新建的删除，加入的恢复原来的曾听成写法，一次写入，词典回到加入前的样子（之后改过的其他词条保持不变）；其中有词条之后被删除或修改时一个也不撤销，回答 `gone { term }` / `changed { term }`，点名第一个这样的词条；批量忽略的撤销（`IgnoreStore::remove_batch(&IgnoredBatch)`，一次写入）把日志里这一批标为已撤销，从稳定点起依次重放其余改动，列表就是这一批从没发生过时的样子：这一批加入的组合拿掉，它挤掉的组合按原来的时间回到原来的位置；之后单独取消忽略或又单独忽略的组合保持现在的样子，其余改动挤掉的仍是最早的组合。几批按任意顺序撤销都是如此，撤销过的一批不会因为撤销另一批而回到列表里（例如 11 批各 200 组、第 11 批挤掉第 1 批，按 1、11、10…2 的顺序撤销后列表与批量前相同）。稳定点之前的改动不再需要时并入稳定点：最早一个还能撤销的批次之前的改动，以及超过 `MAX_UNDOS` 批或 1 万次改动时最早的那一批（它从此不能撤销，回答 `expired`）。运行时在内存里记下每一批（`BatchLog`，最多 `MAX_UNDOS` = 100 批），每批只能撤销一次，未知或重启前的是 `expired`。一批 1–`MAX_BATCH` = 200 组；超出范围或其中有一组不是有效写法（与单组相同的校验）时，桥接层整批拒绝（`BadArgument`「vocabulary_suggestions_accept: pairs 1–200」），什么也不发给核心。
 - **规则提示**（`vocabulary::rule_warnings(rules, dictionary)`，查询 `rules_warnings`）：只看正在执行的规则和启用的词条。`Duplicate`：另一条规则的类型、匹配内容与大小写设置都相同，只有排在前面的那条会命中；`Inverse`：另一条同类型的规则正好把替换内容改回匹配内容（匹配与替换相同的规则不算）；`UndoesEntry`：这条规则单独作用于某个词条的正确写法时得到它的一个曾听成写法（ASCII 大小写不敏感），抵消词典的纠正。规则页在每条规则下面一行写出。
 - **IPC**：查询（`QUERY_COMMANDS`，只有桌面注册）`vocabulary_suggestions { limit? }` → `SuggestionsAnswer`：历史记录关闭时是 `{ status: "history_off" }`（不是空列表），否则 `{ status: "ready", scanned, refined, skipped, total, repeated, pairs }`，`limit` 越界是 `BadArgument`「vocabulary_suggestions: limit 1–200」；`vocabulary_suggestion_accept`、`vocabulary_suggestion_undo`、批量的 `vocabulary_suggestions_accept`、`vocabulary_suggestions_ignore`、`vocabulary_suggestions_undo`、`rules_warnings`。命令 `vocabulary_suggestion_ignore` / `vocabulary_suggestion_unignore { heard, polished }`。两个写法在两边都先校验（去掉首尾空白，不能为空，最多 64 个字符，不能有换行或控制字符，两者不能相同）。`Bridge::vocabulary_suggestions` 在后台线程计算并缓存结果，词典、规则、历史记录或忽略列表的事件让缓存失效（代次号在事件更新状态之后递增），同一时刻只算一次。zod：`suggestionsAnswerSchema`、`acceptOutcomeSchema`、`undoOutcomeSchema`、`batchAcceptOutcomeSchema`、`batchIgnoreOutcomeSchema`、`batchUndoOutcomeSchema`、`ruleWarningSchema`、`ignoredPairSchema`；夹具 `fixtures/ipc/vocabulary-suggestions.json`。`MockBackend` 用 `packages/shared/src/suggestions.ts` 的 `suggestVocabulary`、`acceptSuggestion`、`acceptSuggestions`、`undoSuggestions`、`ruleWarnings` 按同样语义回答。两个手机壳都不注册这些命令（`DESKTOP_ONLY`）；`UiState.vocabulary_ignored` 为空时不写出，缺省为空列表。
-- **桌面**（`apps/desktop/src/pages/Dictionary.tsx`、`pages/dictionary/`）：页头「个人词典」旁有两个视图「词条」「学习建议（n）」（`packages/ui` `Tabs`：`Segmented` 的外观加上 tab 的语义，左右方向键与 Home / End 切换），n 是当前显示范围内还没处理的组数（默认是 `repeated`，选「全部」时是 `total`），为 0 或历史记录关闭时不写；「新建词条」与 `Ctrl N` 回到词条视图。右侧的「试一试」只在词条视图里，学习建议视图占满整页宽度（2026-10-30 在 1152 × 720 的默认窗口里实测：放在「试一试」旁边时，听错的写法被截成「维… → Vol…」，表头也挤在一起），切回词条视图时「试一试」里的文字还在。学习建议视图有说明卡（只逐字比较、不调用 AI；离开词典页后「加入词典」不能再撤销，忽略的写法可以在「已忽略」中取消忽略）和一张表「识别结果 → 润色结果 · 次数 · 最近一次」，每行有「加入词典」「忽略」和展开按钮。展开后：识别原文里的示例（听错的写法高亮）；会新建哪个词条，或会加到哪个词条；`vocabulary_backtest`（§16.9，不排除任何记录，读最近 500 条）给出的「加入后，最近 N 条记录中有 x 条会被改动」，以及最终文本仍是原写法的条数；写法只有 1 个字或 1–2 个字母时提示容易误改其他词语。加入或忽略后该行留在原处，显示「已加入词典 · 撤销」或「已忽略 · 撤销」；被拒绝时原因写在这一行下面，与词条冲突时带「查看词条」（回到词条视图并选中那个词条），与规则冲突时带「打开替换规则」。表头右侧是显示范围「出现 2 次及以上」（默认）/「全部」（`Segmented`）和「全部忽略（n）」，n 是当前显示、还没处理的行数，「全部忽略」只忽略这些行；切换显示范围时，隐藏的行取消勾选。表的第一列是勾选框（`packages/ui` `Checkbox`，原生复选框，Tab 到达、空格切换，名称「选择：A → B」），表头的「全选」勾选当前显示、还没处理的全部行，只选了一部分时显示为部分选中；已处理的行没有勾选框。有勾选的行时表上方出现「已选 n 组」与「加入词典」「忽略」（名称「将所选的 n 组加入词典」「忽略所选的 n 组」）和「取消选择」。一批处理完后，这些行显示「已加入词典」或「已忽略」，没有各自的撤销；表上方按时间倒序列出每一批的结果：「已将 n 组加入词典。」「已将 n 组加入词典，m 组无法加入，原因见对应的行。」「所选的 n 组都无法加入词典，原因见对应的行。」「已忽略 n 组。」，有内容加入或忽略时带「撤销」（页面打开期间有效），撤销后这些行回到「加入词典」「忽略」；撤销不成时写明原因（「无法撤销：词条「X」已被修改。」等）；整批失败时写「操作失败：…」，这些行恢复原样可以再试。在「已忽略」里取消忽略某一组后，学习建议里那一行回到「加入词典」「忽略」，一批的行都这样取回后，这一批的结果不再显示。列表下方的统计在「最近 N 条记录 · x 条经过 AI 润色」之后写「显示 n 组」（只显示前 200 组时是「显示前 n 组 · 共 m 组」），默认范围下还有「隐藏 k 组只出现 1 次的建议」。空状态：历史记录关闭（「需要开启历史记录」，按钮打开 设置 › 隐私）、最近的记录都没有经过 AI 润色、没有新的写法可以加入；默认范围下只有出现 1 次的建议时写「没有出现 2 次及以上的建议」「另有 n 组只出现 1 次。」并带「显示全部」。表下面是「已忽略（n）」（`pages/dictionary/IgnoredList.tsx`）：忽略过的组合，最近忽略的在前，每行是「识别结果 → 润色结果 · 忽略时间」和「取消忽略」；超过 `IGNORED_SHOWN` = 5 组时先列最近 5 组，「显示全部（n）」列出全部，「收起」收回。列表就是 `UiState.vocabulary_ignored`，离开页面或重启后还在，与历史记录开关无关；没有忽略过的组合时不显示。在这里取消忽略后，学习建议里还显示「已忽略 · 撤销」的那一行回到「加入词典」「忽略」；取消忽略失败时原因写在那一组下面，组合留在列表里。词典、规则、历史记录、忽略列表或历史记录开关变化时重新查询；这些状态（连同显示范围、勾选和每一批的结果）由页面持有，切换视图不会丢掉撤销。侧栏不显示数量。手机没有这个视图。
+- **桌面**（`apps/desktop/src/pages/Dictionary.tsx`、`pages/dictionary/`）：页头「个人词典」旁有两个视图「词条」「学习建议（n）」（`packages/ui` `Tabs`：`Segmented` 的外观加上 tab 的语义，左右方向键与 Home / End 切换），n 是当前显示范围内还没处理的组数（默认是 `repeated`，选「全部」时是 `total`），为 0 或历史记录关闭时不写；「新建词条」与 `Ctrl N` 回到词条视图。右侧的「试一试」只在词条视图里，学习建议视图占满整页宽度（2026-10-30 在 1152 × 720 的默认窗口里实测：放在「试一试」旁边时，听错的写法被截成「维… → Vol…」，表头也挤在一起），切回词条视图时「试一试」里的文字还在。学习建议视图有说明卡（来自 AI 润色的改动和你在其他应用里的修改（§35）；只逐字比较、不调用 AI；离开词典页后「加入词典」不能再撤销，忽略的写法可以在「已忽略」中取消忽略；「从选中文字学习」的快捷键还没设置时带「设置快捷键」，打开 设置 › 快捷键）和一张表「识别结果 → 正确写法 · 次数 · 最近一次」，每行有「加入词典」「忽略」和展开按钮；写法后面标出来源「润色」「你的修改」「自动跟踪」（§35.10），几种都有时都标；「润色」只在次数多于两种修改之和时标。展开后：识别原文里的示例（听错的写法高亮）；会新建哪个词条，或会加到哪个词条；`vocabulary_backtest`（§16.9，不排除任何记录，读最近 500 条）给出的「加入后，最近 N 条记录中有 x 条会被改动」，以及最终文本仍是原写法的条数；写法只有 1 个字或 1–2 个字母时提示容易误改其他词语。加入或忽略后该行留在原处，显示「已加入词典 · 撤销」或「已忽略 · 撤销」；被拒绝时原因写在这一行下面，与词条冲突时带「查看词条」（回到词条视图并选中那个词条），与规则冲突时带「打开替换规则」。表头右侧是显示范围「推荐」（默认：出现 2 次及以上的，以及你改正过的）/「全部」（`Segmented`）和「全部忽略（n）」，n 是当前显示、还没处理的行数，「全部忽略」只忽略这些行；切换显示范围时，隐藏的行取消勾选。表的第一列是勾选框（`packages/ui` `Checkbox`，原生复选框，Tab 到达、空格切换，名称「选择：A → B」），表头的「全选」勾选当前显示、还没处理的全部行，只选了一部分时显示为部分选中；已处理的行没有勾选框。有勾选的行时表上方出现「已选 n 组」与「加入词典」「忽略」（名称「将所选的 n 组加入词典」「忽略所选的 n 组」）和「取消选择」。一批处理完后，这些行显示「已加入词典」或「已忽略」，没有各自的撤销；表上方按时间倒序列出每一批的结果：「已将 n 组加入词典。」「已将 n 组加入词典，m 组无法加入，原因见对应的行。」「所选的 n 组都无法加入词典，原因见对应的行。」「已忽略 n 组。」，有内容加入或忽略时带「撤销」（页面打开期间有效），撤销后这些行回到「加入词典」「忽略」；撤销不成时写明原因（「无法撤销：词条「X」已被修改。」等）；整批失败时写「操作失败：…」，这些行恢复原样可以再试。在「已忽略」里取消忽略某一组后，学习建议里那一行回到「加入词典」「忽略」，一批的行都这样取回后，这一批的结果不再显示。列表下方的统计在「最近 N 条记录 · x 条经过 AI 润色」之后写「y 条有你的修改」（有时）和「显示 n 组」（只显示前 200 组时是「显示前 n 组 · 共 m 组」），默认范围下还有「隐藏 k 组只出现 1 次的建议」。空状态：历史记录关闭（「需要开启历史记录」，按钮打开 设置 › 隐私）、最近的记录既没有经过 AI 润色也没有你的修改、没有新的写法可以加入（按比较过的记录写「最近 n 条经过 AI 润色的记录里」「最近 n 条有你修改的记录里」，两种都有时两者都写）；默认范围下只有不推荐的建议时写「没有推荐的建议」「另有 n 组只出现 1 次。」并带「显示全部」。表下面是「已忽略（n）」（`pages/dictionary/IgnoredList.tsx`）：忽略过的组合，最近忽略的在前，每行是「识别结果 → 正确写法 · 忽略时间」和「取消忽略」；超过 `IGNORED_SHOWN` = 5 组时先列最近 5 组，「显示全部（n）」列出全部，「收起」收回。列表就是 `UiState.vocabulary_ignored`，离开页面或重启后还在，与历史记录开关无关；没有忽略过的组合时不显示。在这里取消忽略后，学习建议里还显示「已忽略 · 撤销」的那一行回到「加入词典」「忽略」；取消忽略失败时原因写在那一组下面，组合留在列表里。词典、规则、历史记录、忽略列表或历史记录开关变化时重新查询；这些状态（连同显示范围、勾选和每一批的结果）由页面持有，切换视图不会丢掉撤销。侧栏不显示数量。手机没有这个视图。
 - **耗时**（2026-10-30，本机 32 核 CPU，`--release`，`voltip-tauri-bridge` 的 `timing_learning_suggestions_over_2000_takes`，运行方法见它的注释；测量时机器上还有其他进程，负载约 10）：测了两遍。2000 条约 100 字的润色记录：第一次 99 ms 与 66 ms（读出并比较全部 2000 条），之后命中缓存 9 µs；2000 条约 900 字的润色记录：比较格累计到 `MAX_SCAN_CELLS` = 5000 万时停止读更早的记录，只比较了最新的 73 条，第一次两遍都是 145 ms，`scanned` 如实写 73。计算在后台线程里进行，不占界面线程。
 - **门禁**：Rust `vocabulary::suggest` 14 条（含 `regression_a_pair_the_dictionary_already_explains_is_not_suggested`，批量 6 条：`the_repeated_suggestions_are_counted_before_the_cut`、`a_batch_goes_in_in_order_with_one_write_and_one_entry_per_spelling`、`a_batch_refuses_each_pick_in_the_way_and_takes_the_rest`、`a_batch_that_cannot_be_written_changes_nothing`、`undo_of_a_batch_puts_the_dictionary_back_while_its_entries_are_unchanged`、`the_batch_log_gives_each_batch_once_and_keeps_the_newest`；「只写一次」用单元测试里按线程计数的列表文件写入次数核对）、`vocabulary::ignored` 9 条（批量 6 条，含满额时撤销放回挤掉的组合、几批不按先后撤销、11 批各 200 组按 1、11、10…2 撤销、超过撤销上限的批次过期）、`vocabulary::tests::rule_warnings_*` 2 条、`crates/voltip-core/tests/vocabulary.rs@learning_suggestions_through_the_core`、`@the_ignored_list_holds_each_pair_with_when_it_was_ignored`、`@batches_of_suggestions_through_the_core`（一批只发一次 `Dictionary` 事件）、`@regression_undo_of_a_batch_ignore_on_a_full_list_puts_back_the_pairs_it_pushed_out`、`@regression_batches_ignored_on_a_full_list_and_taken_back_out_of_order_keep_the_oldest_first` 与 `@regression_eleven_full_batches_taken_back_out_of_order_leave_the_list_as_before`、bridge `learning_suggestions_follow_the_lists_and_the_history`、`the_ignored_list_is_in_the_state_with_its_times` 与 `batches_of_suggestions_follow_the_lists`、契约 `vocabulary_suggestions_fixture_matches_serde_output`、桌面命令层 `apps/desktop/src-tauri/tests/ipc.rs@learning_suggestions_run_through_the_command_layer` 与 `@batches_of_suggestions_run_through_the_command_layer`；TS `suggestions.test.ts` 15 条、`mock-backend.test.ts`「MockBackend learning suggestions」9 条、`ipc-contract.test.ts` 与 `tauri-backend.test.ts` 的对应用例、`packages/ui` `Tabs.test.tsx` 3 条与 `Checkbox.test.tsx` 3 条、`apps/desktop` `Dictionary.test.tsx`「learning suggestions」24 条（含 `regression: 学习建议 takes the page's whole width, and the test panel comes back with the entries`，「已忽略」3 条，批量与显示范围 9 条）与 `Rules.test.tsx`「hints」2 条。
 
@@ -1774,7 +1887,14 @@ DictationStart ─▶ Listening（立即上报，胶囊跟手）
 - 探针先于设备打开：`Internal::Context` 总在该 session 的 `CaptureStarted` 之前到达，所以解码线程（§11 的 `open(language)` 与字形）和录音上限都用覆盖后的值。代价是设备晚开探针那点时间（Windows / macOS 微秒级、本机 X11 约 1 ms、最坏 100 ms）；胶囊的 `Listening` 不等探针。2026-11-01 起（§30.2）这只用于语音编辑和有场景可能改输出方式的时候；其余听写的设备在按下时就打开，录音上限按全局的输出方式（场景改不了它），解码线程等探针回答后再开始，之前的声音留在 live tap 里。
 - 探针超时、报错、panic 或返回 `None`：没有 context，没有场景，按全局设置。探针返回前就松开（比探针还快的点按）：这一次没有场景（Context 到达时已不在 `Listening`；设备照旧打开再立即关闭，与今天的快速点按相同）。探针返回前取消：设备不再打开。
 - 覆盖只作用于这一次，从不写进设置；下一次重新探测。每次运行在 `start` 时取场景列表与隐私开关的快照（与 §16 词典快照相同），运行中的修改从下一次起生效。
-- 覆盖的解析：`refine_enabled` / `refine_preset`（§21）/ `language`（`auto` = 不给提示）/ `chinese_script` 直接替换全局值；`output_mode` 与全局设置同一套规则——流式两种要 `live_ready`（有边说边识别的来源，§11.10），否则本次按 `whole_take` 运行，并在 `Done.live_error` 与历史里写明原因（全局设置的同类回落不写 `live_error`，因为设置页一直显示「当前生效」；场景的回落没有别处可看）；运行中的降级照 §12。`live_inject` 永不润色（§12）。
+- 覆盖的解析：`refine_enabled` / `refine_preset`（§21）/ `language`（`auto` = 不给提示）/ `chinese_script` 直接替换全局值；`output_mode` 与全局设置同一套规则——流式两种要 `live_ready`（流式听写有边说边识别的来源，§11.10；用提供预览的内置服务识别时总有，不论两个开关，候补模型顶替它的时候除外），否则本次按 `whole_take` 运行，并在 `Done.live_error` 与历史里写明原因（全局设置的同类回落不写 `live_error`，因为设置页一直显示「当前生效」；场景的回落没有别处可看）。原因写明场景要的方式和情形（`scene_mode_fallback`，2026-11-23 起；此前一律写「场景要求边说边识别，但实时预览未就绪…」，「边说边输入」和候补模型顶替时也这样写，`engine.rs@regression_a_scenes_fallback_names_its_mode_and_the_stand_in`）：
+  - 没有任何来源：「场景要求「边说边识别」，但说话时没有识别结果（实时预览已关闭或「实时预览」模型未下载），本次按整段输出处理」；
+  - 只做整段识别的候补模型顶替实时识别模型（§3.5）：「…，但当前使用的候补模型只能整段识别，本次按整段输出处理」；
+  - 候补模型顶替内置服务（§3.5，2026-11-24，不论候补模型能否实时识别）：「…，但当前由候补模型代替内置服务，本次按整段输出处理」（`engine.rs@regression_a_streaming_scene_while_a_fallback_stands_in_for_the_built_in_service_says_so`）；
+  - 外壳没有流式识别器：「…，但此设备不支持实时识别，本次按整段输出处理」；
+  - 当前本地模型只能整段识别（MedASR，§10.10，2026-11-30），先于以上各条，有没有来源都一样：「…，但当前的本地模型只能整段识别，本次按整段输出处理」（`engine.rs@regression_a_streaming_scene_on_a_whole_take_only_model_says_the_model_is_why`）。
+
+  场景要的是「边说边输入」时，开头写「场景要求「边说边输入」」。运行中的降级照 §12。`live_inject` 永不润色（§12）：场景的「边说边输入」能生效而 AI 润色开着时，编辑框提示这个场景的 AI 润色不会生效（§12）；场景选「整段输出」而所选的是实时识别模型时，编辑框写明它与「边说边识别」相同（§11.9）；流式模式因为候补模型顶替而按整段运行时，编辑框写「当前使用的候补模型不支持实时识别，按整段输出运行」，顶替的是内置服务时写「候补模型正在代替内置服务，按整段输出运行」，不说实时预览。
 - 覆盖用到的地方：云端 / 本地识别的语言提示、解码线程的语言与字形、整段与 remainder 的字形、润色的开关 / 风格 / 语言提示 / 上下文块。**ASR 永远收不到上下文**：语言覆盖只是普通的语言提示。
 
 ### 18.5 发给 LLM 的上下文与隐私
@@ -1881,7 +2001,7 @@ Rust：`scenes` 单测（校验与规范形式、上限、应用 id 规范化、
 - 命令 `settings_set_edit_hotkey { hotkey: string | null }`（`UiCommand::SettingsSetEditHotkey` → `CoreCommand::SetEditHotkey(Option<String>)`）：校验、持久化、回发 `settings`；非法 / 冲突以 `error` 事件拒绝，设置不变。
 - 桌面壳（`apps/desktop/src-tauri/src/hotkey.rs`）同时注册两个组合键，边沿都进 `HotkeyEdge`，编辑键带 `purpose: "edit"`。`HotkeyStatus` 新增 `edit_registered?: string`、`edit_error?: string`（与听写键的 `registered` / `error` 同义）。纯 Wayland 两个都不注册，编辑键的 `edit_error` 给出 `--edit-toggle` 命令（§14.4 同一规则）；XWayland 照常注册并记同样的覆盖面日志。
 - CLI：`voltip --edit-toggle` 经 single-instance 转发为 `HotkeyEdge { pressed: true, source: cli, purpose: edit }`（与 `--toggle` 互斥）；`--cancel` 取消任何进行中的一次。
-- `CoreCommand::HotkeyEdge { pressed, at_ms, source, purpose }`，`purpose: "dictation" | "edit"`（`TakeKind`，与 `DictationStatus.kind` / `HistoryEntry.kind` 同一个类型；`#[serde(default)]` = `dictation`：旧壳 / 旧夹具照常解析）。运行时持有**两台** `ActivationMachine`（同一份 `activation` / `hold_threshold_ms` 配置），`hold` / `toggle` / `hold_or_toggle`、去抖、宽限、处理中 pending、`extra_recording_ms` 对编辑的一次完全相同。一次只有一个 take：另一种用途的 take 正在 `Listening` / `Processing` 时，这个键的边沿直接丢弃（不停止、不 pending）；空闲 / 停留时两台机器都看到 `Idle`。
+- `CoreCommand::HotkeyEdge { pressed, at_ms, source, purpose }`，`purpose: "dictation" | "edit"`（`TakeKind`，与 `DictationStatus.kind` / `HistoryEntry.kind` 同一个类型；`#[serde(default)]` = `dictation`：旧壳 / 旧夹具照常解析）。运行时持有**两台** `ActivationMachine`（同一份 `activation` / `hold_threshold_ms` 配置），`hold` / `toggle` / `hold_or_toggle`、去抖、宽限、处理中 pending、`extra_recording_ms` 对编辑的一次完全相同。一次只有一个 take：另一种用途的 take 正在 `Listening` / `Processing` 时，这个键的边沿直接丢弃（不停止、不 pending）；空闲 / 停留时两台机器都看到 `Idle`。（2026-11-28 起 `purpose` 还有 `home`，运行时有第三台机器，规则相同，按用途的循环都遍历 `TakeKind::ALL`，§36.2。）
 - `DictationStatus.kind: "dictation" | "edit"`（`TakeKind`，总是序列化，缺省 `dictation`）：当前（或上一次）take 的种类，胶囊与首页据此显示「编辑」。编辑的一次**不看 `output_mode`**（永远整段）；实时预览照常（胶囊显示指令的流式文字）。
 
 ### 19.2 选区采集（`crates/voltip-inject/src/selection.rs`）
@@ -2265,7 +2385,7 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 ### 22.5 导出（`voltip_core::history::export`、桌面 `src/export.rs`）
 
 - `history_export { id, format: "srt" | "txt", fileName }`（查询，桌面）：弹出系统的保存对话框（`tauri-plugin-dialog` =2.8.4，只从 Rust 调用），默认文件名是页面给的 `Voltip YYYY-MM-DD HH.mm`（去掉文件系统不接受的字符，最长 120 字），文件由 Rust 写入。结果 `saved { path }`、`cancelled` 或 `failed { code: gone | empty | write, detail }`。手机没有保存对话框：同一条命令把内容作为文件交给系统分享面板（`SharePlugin.kt` 的 `shareFile`，文件写在应用缓存里，经清单里的 FileProvider 交给目标应用，不受 intent 大小限制），结果 `shared`，面板没能打开时 `failed { code: share, detail }`（§20.7）。
-- **SRT**：按分段生成，每段的文字折成行：每行不超过 20 个汉字或 42 个英文字符（按宽度计：汉字 21、其他 10，上限 420），优先在后半行的标点之后折，其次在最后一个空格处，都没有就在满行处；每行一条字幕，这一段的时间按各行宽度比例切分。编号从 1 开始，CRLF 换行，UTF-8。没有文字的段不出字幕；没有分段的条目不能导出字幕。
+- **SRT**：按分段生成，每段的文字折成行：文字里的换行处另起一行，空行跳过（MedASR 的小节标题和段落，§10.10；字幕里的空行会让一条字幕从中间断开）；每行不超过 20 个汉字或 42 个英文字符（按宽度计：汉字 21、其他 10，上限 420），优先在后半行的标点之后折，其次在最后一个空格处，都没有就在满行处；每行一条字幕，这一段的时间按各行宽度比例切分。编号从 1 开始，CRLF 换行，UTF-8。没有文字的段不出字幕；没有分段的条目不能导出字幕。
 - **TXT**：有处理后文本就用处理后的，否则用条目的文字。
 - 导入的音视频文件（§31）：字幕可以选用逐段润色后的文字（`history_export` 的 `subtitles`，时间码不变），默认文件名是原文件名，见 §31.5。
 
@@ -2430,6 +2550,7 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 - **`--check`** 打印数据目录、地址、令牌文件、识别与润色服务（`内置服务 · <模型>`）、默认处理方式、语言与字形、上限、提示（如 Paseo 不设 `language` 时会发 `en`、所选模型是流式模型时整段上传按实时速度处理）和状态。
 - **CA 证书**（`https_unavailable`）：云端识别与润色（包括内置服务）由 rustls-platform-verifier 用系统的证书库验证，没有装 `ca-certificates` 的精简系统（如 `ubuntu:24.04` 容器镜像）上每个 HTTPS 客户端都建不起来（2026-10-04 容器验收发现：`--check` 仍说可用，每个请求都失败）。服务端启动时试建一次客户端：识别走云端时，`--check` 判定不可用（退出码 1）、服务不启动，并说明要安装 `ca-certificates`；只有润色走云端时记一条警告，识别结果按原文返回。不改信任来源：没有回退到内置的 Mozilla 根证书。
 - **退出**：收到信号后停止接收新请求，排队的请求返回 503；在途的请求最多再等 30 s，仍未结束的直接放弃（`Runtime::shutdown_timeout(1 s)` 不等无法中断的推理线程），删除 `serve/uploads/` 里剩下的临时文件，日志里记下放弃了几个请求，以退出码 0 结束。每条退出路径都先刷新 stdout 和 stderr，再调用 `exit_process`（`src/exit.rs`，与桌面壳的相同）：Linux 上是 `_exit`，不运行 C/C++ 的退出处理器，原因见 §10.6。crate 的 lint 与桌面壳相同：`unsafe_code = "deny"`，唯一的例外是这个函数。
+- **MedASR**：服务端不提供有使用条款的模型（§10.10）：`--list-models` 不列出 MedASR，`--download-model medasr` 退出码 2；`--local-model medasr` 时 `--check` 显示「（medasr，不提供）」和原因，请求按未就绪拒绝。
 - **退出码**：0 正常结束，1 启动失败或 `--check` 判定不可用，2 用法错误。
 - **版本**：`build.rs` 从根 `package.json` 注入 `VOLTIP_APP_VERSION`（Cargo 版本固定为 0.0.0），`--version` 输出 `voltip-server <版本>`。
 - **打包**（`scripts/build-server-linux-x64.sh`，Vulkan 后端）：`voltip-server-<版本>-linux-x64.tar.gz` 内有 `bin/voltip-server`；`lib/` 里的 sherpa-onnx、onnxruntime 和 Vulkan 加载器（二进制的 RUNPATH 是 `$ORIGIN:$ORIGIN/../lib`）；`LICENSE`、`THIRD-PARTY-NOTICES.txt`；`voltip-server.service.example`。从系统取的只有 `VOLTIP_SERVER_SONAMES`（`scripts/lib/artefact-checks.sh`）：C/C++ 运行库，以及构建机上有 BLAS 时的 `libblas.so.3`。脚本做提供商密钥扫描、Vulkan 链接检查和系统库检查，然后把包解到别处，在没有 `DISPLAY`、`LD_LIBRARY_PATH` 的环境里运行 `--version`、`--list-models`、`--list-compute`，并用 `LD_DEBUG` 确认这些库都从包里加载。`release-candidate.yml` 的 Linux 腿在签名步骤之前调用它，tar.gz 作为 `extra` 产物进入候选包。
@@ -2437,13 +2558,15 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 
 ### 23.6 App 内置开关
 
+当前识别模型是 MedASR 时，服务按未就绪拒绝识别请求并说明原因（§10.10），设置 › 本机服务显示同样的说明。
+
 - **设置**：`Settings.serve: ServeSettings { enabled（缺省 false）, port（缺省 47840）, preset?, scene? }`，`#[serde(default)]`，旧设置文件读作关闭。端口须在 `MIN_SERVE_PORT`（1024）–65535 之间；`preset`、`scene` 为空表示跟随全局设置、不使用场景。
 - **命令**：
   - `settings_set_serve { enabled, port, preset, scene }`（`CoreCommand::SetServe`）：校验端口和所选的预设、场景，保存，然后按设置启动、停止或换端口重启监听；只改预设或场景时不重启，下一个请求就按新的处理。
   - `serve_copy_token`：令牌由核心通过 `Injector::copy` 放进剪贴板，不经过 webview。
   - `serve_rotate_token`：原子写入新令牌，正在运行的服务立即改用它。
 - **状态**：`UiState.serve: ServeStatus { available, phase: off | starting | running | failed, address?, error? }`，变化时发 `serve` 事件。每次启动监听（打开开关、换端口、随 App 启动）先发 `starting`，再发 `running` 或 `failed`。`address` 形如 `http://127.0.0.1:47840/v1`；端口被占用时 `failed`，`error` 写明原因。
-- **宿主**：shell 通过 `CoreConfig.serve_host` 提供 `ServeHost`（桌面是 `voltip_serve::HttpHost`），只监听 127.0.0.1。服务的处理使用 App 自己的状态：设置、预设、场景、词汇和听写引擎的识别器、润色器、额度记录、切段器（`runtime/serve.rs` 在这些变化时重新推送，`PushedState`），本地模型在内存里只有一份；服务的请求与 App 自己的听写按段轮流使用它。密钥沿用运行时已读到的，不再访问钥匙串。关掉开关或退出 App 时停止监听并取消在途的请求，已开始的推理在后台跑完，结果丢弃。
+- **宿主**：shell 通过 `CoreConfig.serve_host` 提供 `ServeHost`（桌面是 `voltip_serve::HttpHost`），只监听 127.0.0.1。服务的处理使用 App 自己的状态：设置、预设、场景、词汇和听写引擎的识别器、润色器、额度记录、切段器（`runtime/serve.rs` 在这些变化时重新推送，`PushedState`），本地模型在内存里只有一份。推送的 `ServeState.engines` 是听写引擎上次建客户端时用的那份（`DictationEngine::engines`），不是按最新设置重新算的：`set_engines` 在客户端重建之前就随 `Settings` 事件推送一次，这时请求的检查和识别器仍是同一个模型的（2026-11-30，§10.10）；服务的请求与 App 自己的听写按段轮流使用它。密钥沿用运行时已读到的，不再访问钥匙串。关掉开关或退出 App 时停止监听并取消在途的请求，已开始的推理在后台跑完，结果丢弃。
 - **手机**：手机壳不注册 `settings_set_serve`、`serve_copy_token`、`serve_rotate_token`（契约测试里的 `DESKTOP_ONLY`：schema.ts 与夹具中只有桌面壳注册的命令，手机上调用是 not found，`apps/mobile/src-tauri/tests/ipc.rs`）；手机的核心没有宿主，`available` 为 false，收到这些命令也以 `SERVE_UNAVAILABLE` 拒绝。
 - **界面**：设置 › 本机服务（`/settings/service`）：标题旁的「使用指南」（`guide_open { page: service, locale }`：webview 只给页面和界面语言，shell 用 `voltip_core::ui::GUIDE_SITE` 拼出使用指南的地址，与密钥页、项目页相同，两个 shell 都注册，手机上在没有浏览器的测试环境里返回 `BROWSER_UNAVAILABLE`）；启用开关；状态（未启用 / 正在启动 / 运行中 / 无法启动：原因）和接口地址；端口与「应用」；处理方式里的预设（与全局设置相同，或某个预设）和场景（不使用场景，或某个场景）；访问令牌的「复制令牌」和「重新生成」（先确认：旧令牌立即失效）。界面不显示令牌内容。
 
@@ -2509,8 +2632,10 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 | 反馈（`feedback_submit`） | 是 | 是 | — |
 | 检查更新、下载更新包 | 是（tauri-plugin-updater 的检查与下载） | 检查更新（安装包由浏览器下载） | — |
 | 中继连接与连接自检（§20，`docs/pairing.md`） | 是 | 是 | — |
+| Home Assistant（家居 take、测试连接与名称同步，§36） | 局域网地址除外（见下） | — | — |
 
 - 这台设备自己的地址始终直连，不管哪种方式：`localhost`、`*.localhost`、`127.0.0.0/8`、`::1`、`0.0.0.0`。本机的 Ollama、本机语音服务（§23）不会被发给代理。
+- 家居 take 的 Home Assistant 客户端另有一条（2026-11-28，§36.3）：主机是局域网地址（`voltip_net::on_local_network`：`localhost`，IPv4 回环 / 私有 / 链路本地，IPv6 回环 / ULA / 链路本地）时始终经 `Network::connect_direct` 直连，不管哪种方式，也不看「不使用代理的地址」：令牌在这条连接上，而局域网上可能是明文的 `http`。其他地址照常跟随代理计划，并且必须是 `https`。这一条只用于 HA 客户端：其他连接的私有地址仍按代理计划走，上一条的通用规则不变。
 - 不在其内：浏览器打开的页面（服务商控制台、使用指南、手机安装包的下载）按浏览器自己的代理设置；Google Play 的更新由 Play 负责。
 - 一个名字解析出几个地址时（issue #193，2026-10-27）：直连的 WebSocket（中继、实时识别）按 RFC 8305 依次尝试，前一个 250 ms 内没连上或已失败就同时开始下一个（`voltip_net::ATTEMPT_DELAY`，`docs/pairing.md`「重连」）；HTTP 客户端（识别、润色、反馈、手机的更新检查；模型下载和电脑的更新早已有自己的连接时限）设置连接时限（`voltip_net::CONNECT_TIMEOUT`，10 秒），hyper 把它平分给各个地址，一个不回应的地址只占一份，不再拖到请求自己的时限。经代理时由代理解析名字。
 
@@ -2535,7 +2660,7 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 
 - `Network`：一个进程的代理计划（`ProxyPlan::{System, Off, Manual}`）加上手机交进来的平台代理，读写锁保护，`Arc` 共享。`CoreConfig::network` 由 shell 创建并交给核心，同一个 `Arc` 交给识别与润色的工厂、模型库、服务商探测、反馈、更新。客户端配置里存的是 `NetworkRef`（按指针比较，缺省是进程内一个跟随系统的计划，供工具和测试用）。
 - HTTP：`Network::apply(reqwest::ClientBuilder)` 加一个 `Proxy::custom`，每个请求都问一次计划，改设置不必重建客户端；返回的代理地址带着百分号编码的用户名和密码，reqwest 据此发 `Proxy-Authorization`（HTTP 代理）或做 SOCKS5 的用户名密码认证（RFC 1929）。加了它就不再用 reqwest 自己读环境变量的系统代理。连接池里已经打开的连接仍走旧路线，所以计划变化时核心调用 `reconfigure_engines()`（新客户端，空连接池）并重连中继；`voltip-server` 重读设置后若计划变了，重建客户端（`FileSource`）。
-- WebSocket：`Network::connect(url, timeout)` 打开到目标的 TCP 流：直连；HTTP 代理用 `CONNECT host:port`（hyper-util `Tunnel`，带 `Proxy-Authorization`）；SOCKS5 用 hyper-util `SocksV5`，`socks5` 在本机解析域名，`socks5h` 让代理解析。TLS 和 WebSocket 握手在这条流上进行（`tokio_tungstenite::client_async_tls_with_config`）。用于阿里云百炼的实时识别（`voltip-asr` `duplex.rs`）和中继链路（`voltip-transport` `link.rs`，含 `probe` 与连接自检）。系统给出的 `https://` 代理在这里不能用，连接以 `ConnectError::Unsupported` 失败。
+- WebSocket：`Network::connect(url, timeout)` 打开到目标的 TCP 流：直连；HTTP 代理用 `CONNECT host:port`（hyper-util `Tunnel`，带 `Proxy-Authorization`）；SOCKS5 用 hyper-util `SocksV5`，`socks5` 在本机解析域名，`socks5h` 让代理解析。TLS 和 WebSocket 握手在这条流上进行（`tokio_tungstenite::client_async_tls_with_config`）。用于阿里云百炼的实时识别（`voltip-asr` `duplex.rs`）和中继链路（`voltip-transport` `link.rs`，含 `probe` 与连接自检）。系统给出的 `https://` 代理在这里不能用，连接以 `ConnectError::Unsupported` 失败。`Network::connect_direct(url, timeout)` 与 `connect` 共用同一条拨号路径（`dial`），但从不问计划，只给家居 take 的 Home Assistant 客户端连局域网地址用（§24.2、§36.3）。
 - 更新：桌面的 `tauri-plugin-updater` 在它自己的客户端设置之后调用 `configure_client`，Voltip 在那里加上代理，检查和下载都经过它（`update.rs`，`UpdateSlot::with_network`）。手机的检查更新用 `voltip_cloud::http_client_builder(network)`。
 - 日志：`proxy plan` 只记方式和代理的类型（`manual socks5h (signs in)`），不记地址；连接错误的文本不含代理的主机和用户名密码（AGENTS.md：主机名不进日志）。设置页和 `voltip-server --check` 显示用户自己设置的地址，从不显示密码。
 
@@ -2609,7 +2734,7 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 - 只读（`readOnlyHint: true`、`idempotentHint: true`）：`dictionary_list`、`rules_list`（每页 100，带 cursor）、`vocabulary_preview`（文本最多 64 KiB，可带一条规则草稿）、`vocabulary_backtest`（§16.9 的 `backtest`，默认扫 500 条、最多 2000）、`vocabulary_candidates`（润色前后的替换对与次数，默认 50、最多 200，每对最多 3 个示例，片段前后各 12 字）、`history_search`（`query`、`since` / `until`（毫秒数或 RFC 3339，只写日期时按 UTC 零点）、`app`、`cursor`；每页默认 20、最多 50）、`history_get`。
 - 写入（`destructiveHint: false`）：`dictionary_add`（按正确写法 ASCII 大小写不敏感合并曾听成写法，重复调用不产生变化，`idempotentHint: true`）、`dictionary_update`（`idempotentHint: true`）、`rules_add`、`rules_update`（`idempotentHint: true`）。所有工具 `openWorldHint: false`；参数 schema 在 `crates/voltip-core/src/mcp/tools.rs`。结果里带 `activity_id`。
 - prompt `review_misrecognitions { days }`（1–3650，缺省 30）：先 `vocabulary_candidates`，再对每个草稿 `vocabulary_backtest`，把建议列给用户确认后再写入。工具与 prompt 的描述用英文（读者是模型）。
-- 替换汇总的切分与历史页的 `diffSegments` 相同（Rust 实现 `voltip_core::mcp::candidates`，夹具 `fixtures/ipc/diff.json` 让两边逐例对照），所以中文按字成对：「非书 → 飞书」汇总为「非 → 飞」。只汇总 AI 润色做的替换，与历史页的 `takePolishPairs` 相同（§16.9，含同样的局限）：没有润色的记录只计入 `scanned`，这条记录自己触发过的词条和规则能解释的替换不计入，触发过的定义已删除或在记录之后改过的记录整条不计入（`recent_texts` 为此读出 `refined` 与 `vocabulary`）。桌面词典页的「学习建议」（§16.10）调用同一个函数，再去掉忽略列表里的组合。
+- 替换汇总的切分与历史页的 `diffSegments` 相同（Rust 实现 `voltip_core::mcp::candidates`，夹具 `fixtures/ipc/diff.json` 让两边逐例对照），中文按字成对后做单字扩展（§16.10，2026-11-18）：「非书 → 飞书」汇总为「非书 → 飞书」，不再是「非 → 飞」。只汇总 AI 润色做的替换（用户在应用里的修改（§35）不进这个工具），与历史页的 `takePolishPairs` 相同（§16.9，含同样的局限）：没有润色的记录只计入 `scanned`，这条记录自己触发过的词条和规则能解释的替换不计入，触发过的定义已删除或在记录之后改过的记录整条不计入（`recent_texts` 为此读出 `refined` 与 `vocabulary`）。桌面词典页的「学习建议」（§16.10）用同样的比较，再加上用户修改的来源，去掉忽略列表里的组合。
 - `history_search` / `history_get` 的每条记录：id、时间、kind、原文、最终文本、处理后文本、是否润色、应用、场景名、预设名、识别与润色模型、时长、`outcome` 的类别、来源、`truncated`；不包含语音编辑的指令与选区、失败原因，搜索也不匹配选区。
 
 ### 25.5 写入、活动记录与撤销
@@ -2739,7 +2864,7 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 - **请求头**（只发给 `ProviderId::Builtin`，其他服务商收不到）：`X-Voltip-Device`、`X-Voltip-Client: voltip/<版本> (<平台>)`；官方构建手上有设备票据时再加 `X-Voltip-Ticket`（每次请求时读当前的票，`docs/pairing.md`「设备票据」）：网关验过的票据，以其中的设备号计数，`quota.json` 的 `require_ticket` 打开后不带有效票的请求得到 401 `ticket_required`；识别另加 `X-Voltip-Purpose: take|preview` 和 `X-Voltip-Audio-Ms`（由 WAV 头算出的音频毫秒数）；润色加 `X-Voltip-Purpose: refine|edit`。
 - **统一入口**：每个识别和润色客户端都经 `dictation::engine_clients(factory, engines, quota, meter)` 构造（引擎启动、设置变化后重建、指定模型重新识别、本机语音服务）。它把 `Metering` 放进 `ResolvedEngines.metering`，`voltip-cloud` 据此只给内置服务加请求头、读回报；再把每条链路（主链路和每个候补模型，§3.5）的客户端包进 `MeteredTranscriber` / `MeteredRefiner`，答复成功时按这条链路实际的服务商记一条用量（`UsageEvent { at_ms, provider, model, service, purpose, amount, origin }`；识别为毫秒数，润色为 1）。
 - **来源**随每次调用传递（`AsrCall`、`RefineHints.origin`），没有共享的可变状态：手机发到这台电脑的录音为该手机（`start_from_origin`），指定模型重新识别为 `retake`，本机语音服务的请求为 `serve`，其余（这台设备上的听写、历史记录的 AI 处理、预设「试一试」）为 `this_device`。
-- **实时预览不重复计数**：流式模式下预览的解码标为 `preview`（§11），服务端不计；句子关闭时为 `take`。本机记录也不记预览。预览收到额度用完时停止这次预览，不再每秒重试。手机不发预览。
+- **实时预览不重复计数**：流式模式下预览的解码标为 `preview`（§11），服务端不计；句子关闭时为 `take`。「服务商的实时文字」关闭时不发预览，流式模式只有 `take`（2026-11-23 起，§11.8）。本机记录也不记预览。预览收到额度用完时停止这次预览，不再每秒重试。手机不发预览。
 - **实时模型的听写**：实时模型（§3.15 各家、百炼的实时模型，`LiveSource::Stream`）的听写取流里的句子，不再整段识别，所以由 `MeteredTranscriber::streaming` 包住会话：会话正常结束（`finish` 成功）时按送进会话的音频时长记一条 `take`，模型取 `StreamFinal.model`；失败或取消的会话不记。流没有文字、改为整段识别时，两次都如实记下。2026-11-06 之前这类听写没有记录（回归测试 `regression_a_streamed_take_is_told_with_the_audio_it_was_fed`）。
 
 ### 27.3 服务端的回报
@@ -2826,7 +2951,7 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 | 说不出粘贴去往哪个应用（纯 Wayland、前台探针没有回答）：不读 | `unconfirmed` | `UnknownApp` |
 
 - **不检查**：插入方式为 `clipboard_only`、剪贴板兜底（`via = clipboard`）、窗口已切换后的复制、`live_inject`（逐句插入，用户看着文字出现；原路线图的「只确认最后一段」不做）、只复制的重新识别与文字太长（§22 的复制路径）、改写结果与选区相同的语音编辑，以及设置「检查文字是否写入」关闭时。
-- **接线**：核心 `Injector::focus_reader()`（默认 `None`：手机、本机语音服务、假实现都不检查）；`Delivery::insert` 在第一次写剪贴板之前 `watch`，`Inserted::Delivered` 且 `via = paste` 时 `settle`。跳过表按粘贴去往的应用判断：粘贴等听写开始时的窗口回到前台时（`Target::still_there`）是那个应用，「粘贴到当前窗口」（`switched_window = paste_here`）时是粘贴前那一刻前台探针报告的应用。探针说不出应用时（纯 Wayland、探针没有回答）不读，结论 `unconfirmed`（`UnknownApp`）：分不出终端、远程桌面与普通窗口，读到一个不变的终端就会误报「没有写进去」。所以 `FocusReader::watch` 与 `voltip_focus::Reader::watch` 只接受一个确定的应用。结论写进 `DictationPhase::Done.check` 与历史 `Outcome::Inserted.check`（都是可选字段，`#[serde(default)]`，旧版本读新记录不受影响）。
+- **接线**：核心 `Injector::focus_reader()`（默认 `None`：手机、本机语音服务、假实现都不检查）；`Delivery::insert` 在第一次写剪贴板之前 `watch`，`Inserted::Delivered` 且 `via = paste` 时 `settle`；打开「自动跟踪输入框里的修改」时改用 `settle_and_keep`，结论为 `written` 时留住这个控件（§35.10）。跳过表按粘贴去往的应用判断：粘贴等听写开始时的窗口回到前台时（`Target::still_there`）是那个应用，「粘贴到当前窗口」（`switched_window = paste_here`）时是粘贴前那一刻前台探针报告的应用。探针说不出应用时（纯 Wayland、探针没有回答）不读，结论 `unconfirmed`（`UnknownApp`）：分不出终端、远程桌面与普通窗口，读到一个不变的终端就会误报「没有写进去」。所以 `FocusReader::watch` 与 `voltip_focus::Reader::watch` 只接受一个确定的应用。结论写进 `DictationPhase::Done.check` 与历史 `Outcome::Inserted.check`（都是可选字段，`#[serde(default)]`，旧版本读新记录不受影响）。
 - **日志**：`insert check: <written|not_written|unconfirmed> after <ms> ms app=<应用标识>`，无法确认时加 `why=<原因>`；从不记文字。
 - **历史**：`not_written` 显示为「没有写进去」（提醒色），并计入「未插入」筛选（`outcome` 列存 `not_written`）；`unconfirmed` 按已插入显示，技术信息里加「未确认是否写入」。
 
@@ -2835,6 +2960,7 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 与 `voltip-hooks` 一样单独成 crate：只依赖 `voltip-platform` 和各平台的绑定，CI 不构建整个应用也能在真实桌面上跑它的测试（§28.9），本机也能为 macOS、Windows 做交叉检查。桌面壳的 `platform/focus.rs` 把它包成核心的 `FocusReader`。
 
 - **共同**：`Reader` 在自己的工作线程上打开平台接口（COM、辅助功能总线），请求经通道，每次回答至多等 `FOCUS_READ_DEADLINE`；连续 `REPLACE_AFTER` = 3 次超时就丢下这条线程另起一条（卡住的系统调用留在旧线程上结束）。打不开平台接口时这次读不到，下一次粘贴再试。粘贴前读到的控件留在工作线程上，粘贴结束即丢弃。跳过表（`voltip_platform::insert_check`）里的应用直接 `Skipped`：三个平台的终端（语音编辑的终端表，§19.2，加上 macOS 的 Terminal、iTerm2、Warp、kitty、Alacritty、WezTerm、Ghostty、Hyper、Tabby），以及远程桌面与虚拟机客户端（Windows 的 mstsc、msrdc、AnyDesk、TeamViewer、Parsec、RustDesk、VNC、VMware、VirtualBox、Hyper-V 控制台、Citrix；macOS 的 Windows App、屏幕共享、AnyDesk、TeamViewer、Parsec、RustDesk、VNC Viewer、VMware Fusion、VirtualBox、Parallels、UTM、Citrix Viewer；Linux 的 Remmina、FreeRDP、GNOME 连接、AnyDesk、TeamViewer、Parsec、RustDesk、VNC、virt-viewer、virt-manager、GNOME Boxes、VMware、VirtualBox、Citrix）。这些窗口里的「输入框」是另一台电脑或程序输出，本机读不到粘贴的结果。
+- **从选中文字学习的读取**（§35，2026-11-25）：`Reader::context(app_id, hint)` 走同一条工作线程、同样的截止时间和跳过规则，读焦点控件里选区（没有选区时为光标）所在段落的前后各至多 `CONTEXT_CHARS` = 200 个字符，截取由 `voltip_platform::insert_check::rules::FocusContext` 完成（`from_parts` 在换行处截断段落；`around_utf16` 不切开代理对，只解码选区附近的单位；`find` 用复制到的文字在只有整段值的控件里定位，正好出现一次才算）。只有截取后的三段离开工作线程。Windows：复用插入确认的 `DocumentRange` 全文与 `offset_of`，没有光标和选区时用 `hint` 在全文里定位，只有 `ValuePattern` 时在整段值里定位；macOS：`AXSelectedTextRange` 加三次 `AXStringForRange`（前文、选区、后文），只有 `AXValue` 时用 `hint`；Linux：`Text` 接口三次 `GetText`。
 - **Windows**（`windows.rs`，`windows =0.61.3`，tao 已经编译的版本与特性）：工作线程上 `CoInitializeEx(MTA)`、`CUIAutomation8`，`IUIAutomation2::SetConnectionTimeout(200)`、`SetTransactionTimeout(300)`；`GetFocusedElement` 取控件，`CompareElements` 判断是否同一个，`CurrentIsPassword` 为真时 `Skipped`；文字：有 `TextPattern2` 时 `GetCaretRange` 取光标，否则 `TextPattern` 的第一个选区的末端代表光标，`DocumentRange` 取全文（超过 1 Mi 个 UTF-16 单位不读），`GetSelection` 取选区与选中的文字；两者都没有时用 `ValuePattern.CurrentValue` 的整段值（没有光标：只能证明写入，不能证明没写进去）。第一次查询会让基于 Chromium 的应用一直开着原生辅助功能树，内容很多的页面可能变慢；「检查文字是否写入」可以关。
 - **macOS**（`macos.rs`，手写 `ApplicationServices` 声明，CF 类型用 `core-foundation =0.10.1`）：系统级元素的 `AXFocusedUIElement`，`CFEqual` 判断是否同一个，子角色 `AXSecureTextField` 时 `Skipped`；`AXNumberOfCharacters`、`AXSelectedTextRange`（选区，末端代表光标）、`AXSelectedText`、`AXStringForRange`（光标前的文字）；读不到时用 `AXValue` 的整段值；`AXUIElementSetMessagingTimeout(0.3)`。用的是粘贴本来就需要的辅助功能权限，不新增权限。进程要连上窗口服务器（应用都是），辅助功能接口才回答：没有 `NSApplication` 的命令行测量工具在第一次粘贴之前什么都读不到。
 - **Linux**（`linux.rs`，`zbus =6.2.1` 的异步接口，在读取线程上用 `zbus::block_on` 驱动，每次调用 300 ms）：会话总线的 `org.a11y.Bus.GetAddress` 连 AT-SPI 总线；`org.a11y.Status.IsEnabled` 为假时读不到——Voltip 不去打开它，打开会让所有应用开启辅助功能。注册表根下各应用里 `STATE_ACTIVE` 的顶层窗口，在它下面用 `Collection.GetMatches(STATE_FOCUSED)` 找焦点，没有 Collection 接口（GTK 4）时限深遍历（≤ 3000 个节点、≤ 150 ms）；上次找到的控件仍在焦点上时先用它。身份是（总线名，对象路径）；`ROLE_PASSWORD_TEXT` 与 `ROLE_TERMINAL` 时 `Skipped`（终端控件嵌在 IDE 等应用里、应用名不在跳过表中时也认得出）；文字来自 `Text` 接口的 `CharacterCount`、`CaretOffset`、`GetNSelections` / `GetSelection(0)`、`GetText`。X11 与 Wayland 同一套。Chromium 与 Electron 默认不开 AT-SPI，多半读不到，按无法确认处理。
@@ -2849,12 +2975,14 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 |---|---|---|
 | 确定没写进去（`check = not_written`；剪贴板已放回原内容） | 没有写进去 | 粘贴、复制 |
 | 窗口已切换（`clipboard_code = target_changed`；文字在剪贴板上） | 窗口已切换，文字已复制 | 粘贴、复制 |
+| 「边说边输入」打进去几句后窗口已切换（`target_changed` 且有 `Done.rest`；剪贴板上只有余下的文字，§12） | 窗口已切换，余下 N 字已复制 | 粘贴、复制（只用余下的文字） |
 | GNOME 未获准远程交互（`clipboard_code = remote_denied`；文字在剪贴板上，§14.9） | 未获准远程交互，文字已复制 | 粘贴、复制 |
 | GNOME 的远程交互这次不可用（`clipboard_code = remote_unavailable`；文字在剪贴板上，§14.9） | 远程交互不可用，文字已复制 | 粘贴、复制 |
 | 有文字的失败 | 失败原因 | 粘贴、复制 |
 | 没文字的失败，录音已保留 | 失败原因 · 录音已保留 | 重新识别、打开历史 |
 
 - **按钮**：
+  - 卡片的文字（下面的 `text`）是 `Failed.text`，或 `Done.rest ?? Done.text`：「边说边输入」已经打进去句子时只有复制的那部分（§12，`Overlay.tsx` 的 `resultCardText`）。
   - 「粘贴」→ `overlay_paste(text)`：悬浮胶囊不可聚焦，点它不抢前台，所以先问一次前台探针（§18.2）：是别的应用就 `PasteTarget::App`（那个窗口）粘贴，不移动任何窗口；是 Voltip 自己（macOS 上点卡片可能激活 Voltip）才走历史记录「粘贴到上一个窗口」的让位流程（`paste_text`）；纯 Wayland 或没有探针时只复制。`Pasted` 后关闭这张卡片（`dictation_dismiss` 带它的 `session`），`Copied` / `Failed` 时卡片保留，并显示与历史记录相同的说明。
   - 「复制」→ `overlay_copy(text)`：经核心的注入器写原生剪贴板（不可聚焦的 WebView 不能指望 `navigator.clipboard`），卡片里显示「已复制」或「复制失败」，不靠 toast（悬浮窗口没有 toast 区）。
   - 「重新识别」→ `audio_retake(recording)`（§26，当前模型，结果照旧只复制）；「打开历史」→ `open_history`（显示主窗口，主窗口收到 `voltip://tray {action: "history"}` 后打开历史记录页）；× → `dictation_dismiss`。悬浮窗不可聚焦，不抢 Esc。
@@ -2871,6 +2999,7 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 - `EngineSettings.insert_check`，默认真：设置 · 听写「检查文字是否写入」（说明「只在本机比较输入框前后的变化，不保存、不上传」）。
 - `EngineSettings.result_cards_stay`，默认真：设置 · 听写「识别结果卡片常驻」。
 - `Settings.copy_last_hotkey`，默认 `null`：设置 · 快捷键「复制上一条结果」，命令 `settings_set_copy_last_hotkey`。
+- `EngineSettings.follow_edits`，默认假：设置 · 听写「自动跟踪输入框里的修改」（实验，§35.10），在「检查文字是否写入」下面；「检查文字是否写入」或历史记录关着时写明原因，开关关着时不能打开，开着时仍可以关掉（§35.10）。
 - 两个开关缺省时读成真；Rust 写出时省略默认值。`schema.ts`、i18n 中英文、IPC 夹具与 mock 后端同步。
 
 ### 28.7 测量（`CONFIRM_WITHIN` 与跳过表）
@@ -2893,12 +3022,12 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 
 ### 28.8 隐私
 
-读数只在一次粘贴的几百毫秒里留在内存中比较，比较完即丢弃：不保存、不发送、不写日志。比较用的只有焦点控件的长度、光标、选区、选中的文字（≤ 8192 个单位）和光标前 64 个字符，但读进内存的可能更多：Windows 的 UI Automation 没有按位置取光标前文字的办法，读取器取整个控件的文字（`DocumentRange`，不超过 `MAX_DOCUMENT` = 1 Mi 个 UTF-16 单位，更长的不读）再从中算出这几项；只有整段值的控件（Windows 的 `ValuePattern`、macOS 的 `AXValue`）也读整段值。这些文字同样只在内存里、只用于这次比较。密码框、终端和远程桌面不读，说不出粘贴去往哪个应用时也不读。站点的隐私页写明。
+读数只在一次粘贴的几百毫秒里留在内存中比较，比较完即丢弃：不保存、不发送、不写日志。比较用的只有焦点控件的长度、光标、选区、选中的文字（≤ 8192 个单位）和光标前 64 个字符，但读进内存的可能更多：Windows 的 UI Automation 没有按位置取光标前文字的办法，读取器取整个控件的文字（`DocumentRange`，不超过 `MAX_DOCUMENT` = 1 Mi 个 UTF-16 单位，更长的不读）再从中算出这几项；只有整段值的控件（Windows 的 `ValuePattern`、macOS 的 `AXValue`）也读整段值。这些文字同样只在内存里、只用于这次比较。密码框、终端和远程桌面不读，说不出粘贴去往哪个应用时也不读。从选中文字学习（§35）按快捷键时读一次，留下的是选区与它所在段落的前后各至多 200 个字符，同样只在内存里、只用于与最近的听写比较；只有匹配到的那条听写改后的文字会保存（§35.5）。打开「自动跟踪输入框里的修改」（§35.10，默认关）时，写入成功的那个输入框会在一段时间内被反复读取：只读这一个控件，每次留下光标所在段落的前后各至多 200 个字符，有选区时还有选中的文字（至多 8192 个字符，可以跨段），最长 10 分钟，焦点离开、开始下一次听写或听写从输入框里消失时停止；同样只在内存里比较、不写日志、不发送，只保存这条听写范围内改后的文字。站点的隐私页写明。
 
 ### 28.9 门禁
 
 - Rust：`voltip-platform` 的 `insert_check::rules`（规则表 `the_verdicts_follow_the_rules_of_the_insert_check`、`regression_the_same_text_over_the_same_selection_is_unconfirmed`、`unchanged_text_that_already_ended_with_the_take_is_not_written`、`a_value_without_a_caret_can_be_written_but_never_not_written`、`line_endings_and_no_break_spaces_still_match`、`polling_stops_at_the_text_or_another_control_and_otherwise_at_the_window`）与跳过表；`voltip-focus` 的工作线程（`a_paste_is_written_not_written_or_unconfirmed_from_the_platform_readings`、`terminals_remote_screens_and_password_fields_are_never_read`、`a_reader_that_stops_answering_times_out_and_its_thread_is_replaced_after_three_deadlines`、`a_reading_that_misses_its_deadline_after_the_paste_is_a_timeout_and_never_not_written`）；核心 `dictation::engine`（`regression_a_paste_the_field_never_received_reports_not_written`、`a_paste_whose_text_shows_at_the_caret_is_written`、`regression_same_text_over_the_same_selection_is_unconfirmed`、`a_change_that_is_not_the_text_another_control_or_no_reading_is_unconfirmed`、`the_check_switched_off_never_asks_the_reader`、`live_inject_is_never_checked`、`a_retake_is_never_checked`、`a_clipboard_fallback_or_a_clipboard_only_take_is_never_checked`、`a_voice_edit_is_checked_unless_the_rewrite_equals_the_selection`、`the_reader_is_told_the_takes_application`，卡片 `result_cards_stay_until_dismissed_or_the_next_take`、`regression_result_cards_follow_the_stay_setting`、`without_result_cards_every_card_keeps_its_dwell`、`the_other_terminal_states_keep_their_dwell`）；历史 `regression_a_paste_that_was_not_written_is_found_by_the_not_inserted_filter`；runtime 的复制上一条结果与快捷键三方互斥；桌面 `tests/ipc.rs`（`the_result_card_copies_pastes_into_the_window_in_front_and_opens_the_history`、`a_result_card_stays_until_it_is_dismissed_and_the_last_result_is_copied`、`the_copy_last_chord_is_saved_through_its_own_command`）、`paste.rs`、`overlay.rs`、托盘与 `tests/cli.rs`；IPC 契约夹具；两个手机壳把五条新命令列为仅电脑。
-- 平台真测试（`#[ignore]`，文件头写运行方法）：`crates/voltip-focus/tests/focus_linux.rs`（`smoke-desktop`：`scripts/focus-check-linux.sh` 在 Xvfb 与私有 D-Bus 会话里起辅助功能总线，GTK 3 窗口：可编辑输入框 `written`、只读输入框 `not_written`、焦点换到另一个输入框 `unconfirmed`、辅助功能关闭时读不到）；`focus_windows.rs`（`hooks-windows`：记事本 `written`，测试自己的 `ES_READONLY` EDIT `not_written`，点到另一个 EDIT `unconfirmed`）；`focus_macos.rs`（`harness = false`，主线程跑 AppKit；`macos` 的 Apple 芯片腿，像 event tap 一样给测试二进制授辅助功能与发送事件权限：自建的不可编辑 `NSTextView` `not_written`，TextEdit `written`）。
+- 平台真测试（`#[ignore]`，文件头写运行方法）：`crates/voltip-focus/tests/focus_linux.rs`（`smoke-desktop`：`scripts/focus-check-linux.sh` 在 Xvfb 与私有 D-Bus 会话里起辅助功能总线，GTK 3 窗口：可编辑输入框 `written`、只读输入框 `not_written`、焦点换到另一个输入框 `unconfirmed`、辅助功能关闭时读不到）；`focus_windows.rs`（`hooks-windows`：记事本 `written`，测试自己的 `ES_READONLY` EDIT `not_written`，点到另一个 EDIT `unconfirmed`）；`focus_macos.rs`（`harness = false`，主线程跑 AppKit；`macos` 的 Apple 芯片腿，像 event tap 一样给测试二进制授辅助功能与发送事件权限：自建的不可编辑 `NSTextView` `not_written`，TextEdit `written`）。从选中文字学习的读取（§35，2026-11-25）：`focus_linux.rs@a_learning_read_gives_the_entrys_text_around_the_selection_and_the_caret`（Ctrl+Shift+Left 选中最后一个词，Home 之后读光标前后；本机在 Xvfb 下跑过）、`focus_windows.rs@a_learning_read_gives_notepads_text_around_the_selection_and_the_caret`、`focus_macos.rs` 里 TextEdit 的选区前后（Shift+Option+Left）；三处都确认终端不读（macOS 用 `com.apple.terminal`）。另外 `macos.rs` 的 `regression_a_range_cut_inside_a_pair_reads_with_a_replacement_character`：在代理对中间切开的范围读成 U+FFFD，不再让 core-foundation 的转换断言结束读取线程。
 - TS：`Overlay.test.tsx` 的卡片情形与按钮、`Pill.test.tsx` 的卡片布局、`Settings.test.tsx` 的两个开关与录制器、`history-queries.test.ts` 的「未插入」筛选、mock 后端与 schema。
 
 ### 28.10 未做与偏离
@@ -3011,6 +3140,17 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 
   最慢推理是两种语言里较慢的一次。实时率（推理 / 音频，两种语言的平均，30 s → 121 s）：SenseVoice Linux 0.021 → 0.043、Windows 0.044 → 0.087；Paraformer Linux 0.016 → 0.029、Windows 0.034 → 0.063；Qwen3-ASR 0.6B Linux 0.081 → 0.125、Windows 0.199 → 0.338；Qwen3-ASR 1.7B Linux 0.149 → 0.189。30 s 片段的最慢推理：SenseVoice Linux 0.7 s、Windows 1.4 s；Paraformer 0.5 s、1.1 s；Qwen3-ASR 0.6B 3.1 s、7.3 s；Qwen3-ASR 1.7B Linux 6.0 s（Windows 按同样的比例估算约 14 s）。
 - **结论**：四个整段识别模型的 `max_piece` 都是 30 s。SenseVoice 的长输入大量漏字（119 s 的一条中文片段只输出 134 个字，参考是 361 个）；Paraformer 与两档 Qwen3-ASR 的中文在 60 s 时仍在界限内，英文在 60 s 时都超出（漏句）；Qwen3-ASR 1.7B 的中文到 119 s 才超出。此前 120 s 以内的录音整段送进模型，30–120 s 的本机听写因此漏字或失败。`LOCK_WAIT` = 2 × 75.3 s（1.7B 在 Windows 构建机上的估算值：Linux 上最慢 28.4 s × 0.6B 的 48.2 s / 18.2 s），取整为 155 s；只测量出的值里最慢的是 0.6B 在 Windows 上的 48.2 s。分段识别比整段快（实时率随长度上升），一条接近 2 分钟的录音分成 30 s 的几段识别，用时少于整段推理的这个数。
+- **MedASR**（2026-11-30，transcribe-cpp 0.4.1，只测英文；§10.10）：
+
+  | 模型 | 语言 | 机器 | 30 s | 60 s | 90 s | 119 s | 121 s | 121 s 最慢推理 | 峰值内存（121 s） |
+  |---|---|---|---|---|---|---|---|---|---|
+  | MedASR | 英文 WER | Linux | 63.62% | 79.03% | 92.79% | 98.07% | 95.27% | 4.8 s | 294 MB |
+  | | | Windows | 63.44% | 79.12% | 92.84% | 98.11% | 95.23% | 10.7 s | 244 MB |
+
+  - 按同样的规则，`max_piece` 是 30 s：两台机器上 60 s 起都超出界限。121 s 片段最慢一次推理是 Windows 上的 10.7 s，× 2 也远低于现在的 155 s，`LOCK_WAIT` 不变。
+  - FLEURS 上的错误率高，原因在语料：片段音量很低（RMS −50 到 −63 dBFS，口述样音约 −24 dBFS），而且由不同说话人的句子拼成。MedASR 在这种输入上会漏掉前面较轻的句子：片段 `en_us-00` 的前 12 s 单独识别时第一句能识别出来，整段 30 s 时这一句丢了；把每条片段的音量调到 −24 dBFS 后，30 s 的错误率降到 47.85%（Linux）。
+  - 同一位说话人连续口述时，长度不影响识别：sherpa-onnx 的 43.8 s 放射科口述样音重复成 88 s 和 132 s，三次都从头完整识别（80、160、240 个词）。
+  - 显卡：在 Linux 上用 Mesa lavapipe（软件 Vulkan）跑真模型测试，文本与 CPU 相同；真显卡没有实测（Windows 构建机的 Tesla T4 没有 Vulkan SDK，不能在那里构建 Vulkan 版），Metal 也没有实测。
 - 30 s 的界限让 30–120 s 的输入多了几次推理：60 s 的样音拼接片段，Qwen3-ASR 0.6B 分四段共 6.3 s，SenseVoice 1.6 s（Linux，transcribe-cpp 0.2.3）。
 
 ### 29.9 门禁
@@ -3075,7 +3215,7 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 |---|---|
 | `device_open_ms` | `AudioSource::start` 返回，设备已打开；不晚于 `first_audio_ms` |
 | `first_audio_ms` | 设备送来第一批样本（`CaptureReady`）；打开期间就送来的，记作打开返回的时刻 |
-| `first_text_ms` | 实时预览的第一个字；没有实时预览时省略 |
+| `first_text_ms` | 悬浮窗显示的第一个字（文字那一路的字不显示时，取本地模型那一路的，§11.10）；悬浮窗没有显示文字时省略 |
 | `released_ms` | 松开：要求停止的时刻。按住说话时是 50 ms 的松开宽限（`release_grace_ms`，§13）过去之后；达到最长录音时长也算 |
 | `tail_ms` | 松开后麦克风又开了多久（`Settings.extra_recording_ms`，§13） |
 | `asr_ms` | 从录音结束到识别文字齐全：整段的识别、流式的最后一句（`Finalizing`）、长录音的最后几段 |
@@ -3445,3 +3585,357 @@ AppImage 目录在 C locale 下运行应用，并对截图做 OCR（`code/check-
 - 对话框没有父窗口（主窗口隐藏），位置由窗口管理器决定；没有窗口管理器时在屏幕左上角。macOS 菜单栏启动（`--start-hidden`，没有 Dock 图标）时它是否在其他窗口前面没有验证。
 - Secret Service 的解锁提示由 gnome-keyring 或 KWallet 自己显示，Voltip 等它结束才继续启动（与之前相同）；提示一直不关时 Voltip 一直等。
 - 截图在根窗口为黑色的环境里大部分是暗色，目录脚本的「默认深色主题」检查只给警告。
+
+## 35. 从修改中学习（2026-11-18）
+
+**起因**（测试用户的反馈，2026-11-18）：学习建议（§16.10）只比较识别原文和 AI 润色结果，识别和润色都没改对的错误学不到。说「Qwen 4 max」，识别和润色都写成「Quinn for max」，用户在应用里改正了，Voltip 却不知道。现在用户可以选中改好的文字，或把光标留在改过的地方，按「从选中文字学习」的快捷键，Voltip 找到对应的听写，记下改动，放进学习建议。全程只做逐字比较，不调用 AI。
+
+### 35.1 决定
+
+- 用户决定（2026-11-18）：「选中改好的文字，按快捷键学习」是主要方式（本节）。「自动跟踪输入框里的修改」做成要手动开启的实验功能，先在用户自己的电脑上实测各应用的输入框能不能读到，再单独设计。不做手机端。改动只进学习建议，不自动写进词典。中文单字的改动带上相邻的字（§16.10）。
+- 逐项回答：快捷键默认不分配，由用户自己设，与「复制上一条结果」相同。悬浮窗的通知能一键「加入词典」，改动里有 1 个字或 1–2 个字母的写法时只给「查看」。通知停 8 秒，点按钮后重新计时，下一次听写开始时消失。学习建议默认显示「推荐」：出现 2 次及以上的，加上来自你的修改的。历史详情显示保存下来的修改，并且可以移除。
+- 用户决定（2026-11-25，在 windows-local 上验证时）：只选中改好的词（「千问四Max」改成「Qwen 4 Max」后只选「Qwen 4」）时提示「最近50次听写里没有找到这段文字」——选区与听写没有相同的词；选「Qwen 4 Max」能找到却学不到改动（改动在选区最前面，判断不出它替换了原文哪一段）。用户要求「上下文感知」：按快捷键时读取光标或选区所在段落里前后各最多 200 字（`CONTEXT_CHARS`，AskUserQuestion 的回答），按这段上下文找听写；先做快捷键，之后再做「自动跟踪输入框里的修改」的实验开关（另出计划）。计划 `voltip-learn-context-2026-11-25.md` 经 Codex 方案评审第 4 轮 `PASS`。
+- 用户决定（2026-11-26）：「现在就开始；改动先进学习建议」。第 2 部分「自动跟踪输入框里的修改」按 35.10 实现，探针和测试自动执行（在 windows-local 上接管桌面，聊天软件只在「文件传输助手」里输入、不按回车）。计划 `voltip-edit-follow-2026-11-26.md` 经 Codex 方案评审第 3 轮 `PASS`。
+- 不做：托盘入口（Windows 上点托盘菜单时 Voltip 自己成为前台，复制键到不了原来的应用）；MCP 的 `history_get` / `history_search` 输出改后的文字（`vocabulary_candidates` 只受单字扩展影响，§25.4）；语音编辑的结果、手机发来的文字和导入的文件参与学习（与学习建议的范围相同）；历史记录的复制、粘贴和导出改用改后的文字（仍用当时插入的文字）。
+
+### 35.2 触发
+
+- 设置：`Settings.learn_hotkey: Option<String>`，默认没有；命令 `settings_set_learn_hotkey { hotkey }`，`null` 清除。设置 › 快捷键 有一行「从选中文字学习」，录制器的做法与「复制上一条结果」相同，五个录制器同一时间只开一个（家居见 §36.9）。
+- 五个组合键互不相同：听写、语音编辑、复制上一条结果、从选中文字学习、家居（§36.9）。核心的五个 setter 都用 `Hotkey::same_chord` 检查其余四个，冲突时报错（如「已用作「从选中文字学习」的快捷键」），设置不变。桌面的 `hotkey::apply` 遇到手改设置文件造成的重复组合同样不注册，原因写进 `HotkeyStatus.learn_error`（另有 `learn_registered`）。
+- 触发时机：`selection_timing_for(session)` 为 `AtPress` 时按下即触发；为 `AfterKeyUp` 时（X11 / XWayland：键盘抓取期间复制键到不了焦点窗口，§19）松开时触发（`hotkey::learn_fires_on`）。纯 Wayland 没有全局快捷键，设置页显示要在系统快捷键里绑定的命令 `voltip-desktop --learn-selection`。
+- 命令行 `--learn-selection`（`cli.rs`）经单实例插件交给正在运行的 Voltip，做法与 `--copy-last` 相同。
+- 核心命令 `CoreCommand::LearnSelection { source }`。复制前要松开的修饰键（`held`，§19.2）在快捷键触发时是 `learn_hotkey` 的修饰键，命令行触发时为空。
+
+### 35.3 核心流程（`crates/voltip-core/src/runtime/learn.rs`）
+
+1. 有听写还没到终态（录音、识别、润色中）：忽略，只写日志。空闲和终态（完成、失败、取消）时照常进行。
+2. 历史记录关闭：结果 `history_off`，不按任何键。
+3. 在后台任务里先问前台探针，最多等它的期限。前台是终端（`injector.holds_program_output`）时结果 `terminal`，不按任何键：终端里选中的是程序输出。这张表包括 macOS 的终端（`voltip_platform::insert_check::holds_program_output`，与插入确认跳过的终端相同）；语音编辑的表（`is_terminal_app`）在 macOS 上是空的，因为 Cmd+C 在那里不会打断程序（2026-11-18 目标评审发现学习沿用了它）。探针没有回答时（纯 Wayland、超时）照常复制，与语音编辑相同。
+4. 在阻塞线程里调用 `injector.copy_selection(&held)`（§19.2：保存剪贴板，按复制键，读出选区，放回剪贴板）。同一进程里一次只做一次复制（`voltip_inject::selection` 的进程锁，从保存到放回）：连按两次快捷键、或学习和语音编辑同时复制时，后一次等前一次放回剪贴板再开始，不会把前一次清空的剪贴板当成用户的内容保存，也不会把前一次放回的内容当成选区。复制为空时继续第 5 步，上下文也没读到才是 `no_selection`；出错是 `failed { message }`，超过 `MAX_LEARN_SELECTION_CHARS` = 8000 个字符是 `too_long { max }`。
+5. **读上下文**（2026-11-25）：探针说出了前台应用、而注入器有焦点控件的读取器（`Injector::focus_reader`，与插入确认相同，不受「检查文字是否写入」开关影响）时，在阻塞线程里调用 `FocusReader::context(app, hint)`，`hint` 是复制到的文字：读出焦点控件里选区（没有选区时为光标）所在段落的前后各至多 `CONTEXT_CHARS` = 200 个字符，选区本身完整保留（`FocusContext`，§28.3）。跳过规则、截止时间与插入确认相同；读不到时（不支持的控件、超时、纯 Wayland 说不出应用、密码框、远程桌面）只用复制到的文字。复制到的文字为空、上下文也没读到时才是 `no_selection`。读到的文字只在内存里，日志只写字数。
+6. 在阻塞线程里读最新 `LEARN_TAKES` = 50 条识别记录：运行时自己的只读 `HistoryReader` 调用 `recent_texts`，只有听写，与学习建议相同。读到上下文时按 35.4 的 `match_around` 匹配，只留光标处的听写；在光标处一条也没找到、复制到的文字又不为空时，退回只用复制到的文字匹配（`match_selection`，读到的上下文可能不是最新的）。一条也没匹配到是 `no_match { context }`，`context` 表示读到了上下文（通知的文案据此不同）；匹配到的都与插入的文字相同是 `unchanged`。任务把结果连同 `context` 交回（`Compared { corrections, context }`）。
+7. 对匹配到的每条记录：改后的整段有可学的改动时（35.4 的 `storable`）保存，`HistoryStore::set_corrected(id, Some(CorrectedText { text, at_ms, via: selection }))`；没有可学的改动、而这条记录原来有 `corrected` 时清除它（用户把修改又改回了原文）。有写入时发 `history` 事件，学习建议的缓存随之失效。
+8. 算出这几条记录给学习建议的组合（`suggest::edit_picks`：与 §16.10 的「你的修改」来源算法相同，去掉忽略的和词典已知的）。有组合时结果是 `learned { pairs, safe }`，`pairs` 是 `SuggestionPick` 列表，`safe` 为假表示其中有 1 个字或 1–2 个字母的写法；没有组合时是 `no_pairs`。然后设置通知（35.6）。
+
+只有最新一次请求的回答算数：再按一次快捷键后，前一次的回答到了也丢掉。日志只写结果种类、条数和字数，不写文字。
+
+### 35.4 匹配与可学的改动（`crates/voltip-core/src/vocabulary/learn.rs`）
+
+- **上下文**（`match_around`，2026-11-25）：把读到的前文、选区、后文连起来按下面的规则匹配，每个匹配带上它在这段文字里覆盖的字符范围（`Matched.span`）；有选区时只有覆盖范围与选区重叠的听写参加挑选，没有选区时只有包含光标或紧挨光标的听写参加，同一段里的其他听写不学，也占不了「一次最多 5 条」的名额（评审 2026-11-25：先在整段里挑满 5 条再筛，同一段里没改过的听写会把光标处那条挤掉）。有选区时，听写开头或结尾那处改动只从选区里取，不把紧挨着的前后文字算进去（评审 2026-11-25：「我们讨论一下千问四Max…」曾学成「千问四 → 下Qwen 4」）。只选改好的词、改动在选区最前面、只放光标三种情况都因此能学到（`vocabulary::learn::tests::regression_a_corrected_word_selected_alone_is_learned_from_its_paragraph`，用户的原例「今天测试一下千问四Max的推理能力。」）。
+- 比较沿用 `mcp::candidates` 的分词与 LCS（§25.4）。选区先按插入确认的规则规范化（`insert_check::normalize`）；两个词按去掉末尾空白后的样子比较（应用可能换了行尾），区分大小写，所以只改大小写的修正（「github → GitHub」）也能看到。
+- **对齐**：取两边词级 LCS 中匹配字符最多的一段；相邻两个匹配词之间，一侧比另一侧多出 `GAP_BREAK` = 3 个以上的词时从那里断开（那是多选进来的别的听写，或者少选的部分）。选区两端只属于选区的部分算多选，听写两端只属于听写的部分算少选，都不算改动。某一端两侧都有对不上的文字时（错词在听写的开头或结尾），从选区那段里紧挨匹配部分取几个整词，作为这一端的改动：词数与听写一侧相差不超过 1，字符数是它的一半到两倍，取与它逐字 LCS 最长的；一样长时先取在词的边界上起止的（文本边缘、空白或标点、汉字与其他文字交界的地方），再取词数与它最接近的，再一样时取最短的；没有合适的就不学这一端。（最初一样长时直接取最短的：冒烟测试里「Voltip 冒烟注入」改成「Voltip 冒烟测试」，「测」与「测试」和「注入」都没有相同的字，存下的是「Voltip 冒烟测」。只放光标时，段落「我们讨论一下Qwen 4 Max的推理能力」里「下Qwen 4」和「千问四」词数相同，曾学成「千问四 → 下Qwen 4」；2026-11-26 改为先看词的边界。）汉字、假名、谚文按字算一个词。
+- **相似度** =（相同词的字符数 + 每组替换内部逐字 LCS 的字符数）÷ 两侧对齐范围字符数的较大者，不计空白；某一侧超过 64 个字符的替换不做内部比较。
+- **选记录**：相似度至少 `MATCH_MIN` = 0.4，并且至少有一个相同的词；取最高的，与次高的相差 `MATCH_TIE` = 0.05 以内时取较新的。然后在选区剩下、不重叠的部分里继续找，一次最多 `MAX_TAKES_PER_SELECTION` = 5 条（选中了连续几次听写的情况）。比较格受 `MAX_DIFF_CELLS` / `MAX_SCAN_CELLS` 限制，从新到旧比较。
+- **存什么**：这条记录已有 `corrected.text` 时，与 `text`、与 `corrected.text` 都对齐，用胜出的那个：相似度较高的，一样高时覆盖选区较多的，再一样时用 `corrected.text`。胜出的是 `corrected.text`（或者没有 `corrected`）时，改后的整段是它（或 `text`）中对齐的范围换成选区里对应的文字。胜出的是 `text` 时（用户选中了原来的写法，例如撤回上次的修改），先把 `text` 中对齐的范围按两者的词级 LCS 对到 `corrected.text` 里：从范围第一个词变成的词（或它之前最后一个没改的词之后）到最后一个词变成的词（或它之后第一个没改的词之前），跨在范围两端的旧修改算在范围内；再在 `corrected.text` 里换成选区的文字，所以范围以外的旧修改照样保留（2026-11-18 目标评审第 2 轮：之前总按 `corrected.text` 的对齐重建，「red apple」只对上了第一个「red」，旧的「grape」留了下来）。选区在下一个词之前结束、没有带上那里的空格时，被换掉的范围末尾的空白保留（以前会拼成「Qwen 4 maxis great」）。改后的整段是基准中对齐的范围换成选区里对应的文字，所以没被这次选区覆盖的部分保留上次的修改，重叠的部分以这次为准。改后的整段至少有一处改动满足下面第 1、3 条时保存，替换旧值；否则清除已有的 `corrected`。改后的整段与 `text` 完全相同时结果是 `unchanged`。
+- **可学的改动**（`edit_changes`）：`text` → `corrected` 的替换里同时满足三条的。
+  1. 插入的写法是识别原文的写法：它在 `raw_text → text` 的比较里落在相同的部分。这一步不分 ASCII 大小写，润色只改了大小写的地方仍然可学。`heard` 取识别原文里的写法。
+  2. 词典和规则没碰过：重放这条记录当时触发过的词条和规则（`mcp::candidates::Replay`，与润色来源相同，§16.9）。改动与它们改过的位置重叠，或者重放直接把 `heard` 变成用户的写法，都不学；触发过的词条或规则已删除、或在这条记录之后改过时，这条记录不产生组合，改后的文字照样保存。词典或规则改错的地方，应该去改词条或规则。
+  3. 长度和内容与润色来源相同（`replacements`）：去掉首尾空白和标点后 1–64 个字符，两侧不同；只有新增、或只有删除的改动不学。
+
+  润色改过的地方已经由润色来源覆盖，这里不再算。
+- 例子都是单元测试（`vocabulary::learn::tests`）：整句「我在用 Quinn for max 做测试」改成「我在用 Qwen 4 max 做测试」，学到 Quinn for → Qwen 4；整次听写「Quinn for max」改成「Qwen 4 max」（相似度 5/11）；开头多选了「Hi, 」；末尾的「注入」改成没有相同字的「测试」，两个字都算改动；连续两次听写一起改，两条记录各存自己的整段；没有相同的词是 `no_match`；改回原文时清除修改；词典改过的「github → GitHub」又改成 GitLab，不学。
+
+### 35.5 存储与历史详情
+
+- `HistoryEntry.corrected: Option<Box<CorrectedText>>`，`CorrectedText { text, at_ms, via }`。`via` 是 `selection`（从选中文字学习）或 `follow`（自动跟踪输入框里的修改在输入框里读到的修改，§35.10）；历史详情把 `follow` 写成「在输入框中修改」。没有时不写出，旧版本读新记录不受影响，做法与 `processed` 相同。
+- `HistoryStore::set_corrected(id, Option<CorrectedText>)`：改 JSON，搜索文本加上改后的文字（`derived::search_text`），记 `revs`，所以会同步到配对手机的历史副本（手机不显示它）。`recent_texts` 读出 `HistoryText.corrected` 与 `corrected_via`（`json_extract(json, '$.corrected.text')`、`'$.corrected.via'`）。备份随历史记录一起导出；删除记录、清空历史时一起删除。
+- 历史详情（`apps/desktop/src/pages/history/DetailParts.tsx` 的 `CorrectedDetail`）：有修改时多一行「之后改成」、改后的文字、「从选中文字学习 · 时间」和「移除」。「移除」调用 `history_clear_corrected { id }`（`set_corrected(id, None)`），这条记录给学习建议的「你的修改」随之消失。
+
+### 35.6 悬浮窗通知
+
+- `UiState.learn_notice: Option<LearnNotice>`，事件 `learn_notice { notice }`。`LearnNotice { id, outcome, shown, accepted?, undone? }`：`outcome` 是 `LearnOutcome`（按 `kind` 区分：`learned { pairs, safe }`、`no_pairs`、`unchanged`、`no_match { context }`（`context` 默认 `false`，旧格式照样能读）、`no_selection`、`too_long { max }`、`terminal`、`history_off`、`failed { message }`）；`accepted` 是加入词典的结果 `{ added, refused, undo? }`；`undone` 是撤销的结果（`BatchUndoOutcome`）。
+- 悬浮窗关闭（`Settings.overlay = off`）时不创建通知：结果只写日志，改动照样保存，照样进学习建议。
+- 排队与计时由核心负责：
+  - 学习完成时听写空闲：通知立即显示（`shown`），开始计时 `LEARN_NOTICE_DWELL` = 8 秒（`CoreConfig.learn_notice_dwell`，测试里改短）。
+  - 上一次听写的终态还在悬浮窗上（常驻的结果卡片 §28，或还在停留时间内的完成提示）：通知排队，不计时；听写回到空闲时才显示，从那时开始计时。
+  - 按钮操作后重新计时；时间到了由核心清掉；新的一次听写开始时，清掉排队中和显示中的通知；再学一次时，新通知替换旧的；× 立即清掉。
+- 桌面壳（`apps/desktop/src-tauri/src/overlay.rs`）：听写空闲、通知已显示时，悬浮窗切到固定状态 `learned`（与 `copied` 共用 `show_fixed`），通知清掉后隐藏。结果卡片在屏幕上时通知不会处于已显示状态，所以不会盖住卡片。
+- 卡片（`apps/desktop/src/pages/Overlay.tsx` 的 `learnCard`）：学到、加入、撤销成功时用结果卡片「已插入」的样子，其余用「失败」的样子。
+  - 「加入词典」→ `learn_notice_accept { id }`：核心对 `pairs` 运行 `suggest::accept_batch`，检查与词典页的批量加入相同，批次记进同一个 `BatchLog`。`safe` 为假时没有这个按钮。
+  - 「撤销」→ `learn_notice_undo { id }`，即整批撤销（§16.10）。
+  - 「查看」→ 壳命令 `open_suggestions`：主窗口收到 `voltip://tray` 的 `{ action: "suggestions" }`，打开词典页的学习建议（路由 `/dictionary/suggestions`）。同时调用 `learn_notice_keep { id }`，通知重新停留 8 秒，与其他按钮相同（D3）。
+  - 「打开设置」（只在 `history_off` 时）→ 壳命令 `open_privacy`（`{ action: "privacy" }`），打开 设置 › 隐私与历史，同样调用 `learn_notice_keep { id }`。计划里写的是沿用学习建议页的按钮，但悬浮窗不能让主窗口换页，所以与「查看」一样新增了一个壳命令。
+  - × → `learn_notice_dismiss { id }`。
+- 文案（`learn.notice`）：
+
+| 情形 | 中文 | English |
+|---|---|---|
+| `learned`，1 处 / 多处 | 已记下 1 处改动：A → B / 已记下 n 处改动：A → B 等 | Noted 1 change: A → B / Noted n changes: A → B and more |
+| 加入后 | 已加入词典：A → B / 已将 n 处改动加入词典 · 撤销 | Added to the dictionary: A → B / Added n changes to the dictionary · Undo |
+| 部分加入 | a 处已加入，r 处无法加入 · 查看 · 撤销 | a added, r couldn't be added · View · Undo |
+| 都没加入 | 无法加入词典，原因见词典页 · 查看 | Couldn't add to the dictionary; the dictionary page says why · View |
+| 撤销后 | 已撤销 / 无法撤销 · 查看 | Undone / Couldn't undo · View |
+| `no_pairs` | 没有可以加入词典的改动 | No change to add to the dictionary |
+| `unchanged` | 这段文字和听写结果相同（2026-11-25 起，只放光标时也会出现） | This text matches what was dictated |
+| `no_match`，读到上下文 | 最近 50 次听写里没有找到光标附近的文字 | Nothing near the cursor matches the last 50 dictations |
+| `no_match`，只比较了选区 | 没找到这段文字，请连同前后没改的字一起选中（一行放得下，评审 2026-11-25） | Not found; select the words around your change too |
+| `no_selection` | 没有选中文字 | Nothing is selected |
+| `too_long` | 选中的文字太长，最多 8000 字 | The selection is too long (8000 characters at most) |
+| `terminal` | 终端里的文字不能用来学习 | Text in a terminal can't be learned from |
+| `history_off` | 需要先开启历史记录 · 打开设置 | Turn on the history first · Open settings |
+| `failed` | 无法读取选中的文字：原因 | Couldn't read the selection: reason |
+
+### 35.7 学习建议
+
+用户修改是学习建议的第二个来源，与单字扩展、「推荐」的显示范围一起写在 §16.10。快捷键还没设置时，学习建议的说明卡里有「设置快捷键」，打开 设置 › 快捷键。
+
+### 35.8 门禁
+
+- Rust：`vocabulary::learn::tests` 12 条（上面的例子，以及 CRLF、末尾空白、`storable`）；`vocabulary::suggest` 的新用例（两个来源合并与 `from_edits`、单字扩展选边「钉丁 → 钉钉」、通知的组合 `edit_picks`）；`history::tests` 的修改读写与搜索；`crates/voltip-core/tests/learn.rs` 4 条（四个组合键互斥；选区改正听写：保存修改、通知排队后显示、加入词典与撤销、到时清掉、复制时松开快捷键的修饰键；常驻的结果卡片关闭后才显示、新的听写清掉通知、悬浮窗关闭时没有通知；各种拒绝）；bridge 契约夹具（`commands.json`、`events.json`、`state.json`、`vocabulary-suggestions.json`）；`hotkey.rs` 的 `learn_fires_on`、`overlay.rs` 的 `learned_wanted`；桌面命令层 `apps/desktop/src-tauri/tests/ipc.rs@learning_from_the_selection_runs_through_the_command_layer`。2026-11-18 目标评审之后补的回归测试，都先在原代码上看到失败：`crates/voltip-core/tests/learn.rs@regression_a_terminal_the_voice_edit_allows_is_still_not_learned_from` 与 `crates/voltip-platform/src/insert_check.rs@regression_every_hosts_terminals_hold_program_output`（macOS 的终端）、`crates/voltip-inject/src/selection.rs@regression_two_copies_at_once_neither_read_nor_lose_the_users_clipboard`（两次复制同时进行）、`vocabulary::learn::tests::regression_the_original_wording_takes_back_a_correction_that_shares_no_word_with_it`、`history::tests::regression_a_correction_read_in_the_field_loads`（`follow`）、`vocabulary::learn::tests::regression_the_alignment_that_wins_rebuilds_the_take` 与 `regression_a_selection_that_stops_before_the_next_word_keeps_the_space`（第 2 轮）、`vocabulary::suggest::tests::regression_a_correction_counts_once_per_take_and_a_skipped_one_is_still_edited` 与 TS 的同名用例、`crates/voltip-core/tests/learn.rs@regression_view_and_open_settings_start_the_notices_stay_again`、词典页 `regression: with only corrected takes and nothing new, …`（空状态按比较过的记录写）。
+- TS：`suggestions.test.ts`、`mock-backend.test.ts` 的 §35 用例、`ipc-contract.test.ts`、`tauri-backend.test.ts`；`apps/desktop` 的 `Overlay.test.tsx`（卡片的按钮与状态）、`Settings.test.tsx`（快捷键行）、`HistoryDetail.test.tsx`（修改的一行与移除）、`Dictionary.test.tsx`（来源标记、「推荐」、设置快捷键的提示）、`tray-requests.test.tsx` 与 `router.test.tsx`（「查看」「打开设置」）。
+- 真机：
+  - Linux（CI `smoke-desktop`）：`crates/voltip-inject/tests/real_display.rs` 的 `real_copy_chord_reads_the_selection_of_an_x11_text_widget` 与 `regression_x11_hotkey_grab_swallows_the_copy_until_the_key_is_up` 现在每次都跑（需要 `python3-tk`）；`scripts/smoke-desktop-linux.sh` 在真实应用上走一遍：预先设好学习快捷键，冒烟听写之后，Tk 输入框里放改正后的文字并全选，xdotool 按下真实的组合键，检查日志的 `learn selection outcome="learned"`、`history.sqlite3` 里那条记录的 `corrected`、剪贴板放回哨兵内容、悬浮窗显示通知（截图 `*-learn-notice.png`）。
+  - Windows（CI `hooks-windows`）：`crates/voltip-focus/tests/focus_windows.rs@the_copy_reads_notepads_selection_with_the_shortcut_held_and_puts_the_clipboard_back`：记事本里粘贴文字、全选，按住 Ctrl+Alt 时复制，读到这段文字，剪贴板放回原样。
+  - macOS（CI `macos` 的 Apple 芯片一路，合并前手动触发）：`crates/voltip-focus/tests/focus_macos.rs` 在 TextEdit 里粘贴后全选，用 Cmd+C 读到这段文字，剪贴板放回原样。
+  - 计划里这两个测试是 voltip-inject 下新建的测试文件；实际放进了 voltip-focus 已有的测试，那里已经会打开记事本和 TextEdit，CI 也已经给它的测试二进制授予了辅助功能权限。
+- 上下文（2026-11-25，先看到失败再改）：
+  - `crates/voltip-core/tests/learn.rs@regression_only_the_corrected_words_selected_are_learned_from_their_paragraph`（原来是 `no_match`）；
+  - `regression_with_nothing_selected_the_paragraph_at_the_caret_is_learned`（原来是 `no_selection`）；
+  - `the_notice_says_whether_the_text_around_the_cursor_was_read`（两种 `no_match` 与退回选区）；
+  - 终端里既不按键也不读取（`regression_a_terminal_the_voice_edit_allows_is_still_not_learned_from` 加了读取器）；
+  - `vocabulary::learn::tests` 的 `regression_a_corrected_word_selected_alone_is_learned_from_its_paragraph`、`only_the_take_at_the_selection_or_the_caret_is_learned_from_a_paragraph`、`a_match_names_the_characters_of_the_selection_its_take_covers`，以及评审后补的 `regression_unchanged_takes_around_do_not_crowd_out_the_one_at_the_cursor`（同一段六条听写、连选三条改两条）与 `regression_text_glued_before_the_take_is_not_taken_into_the_change`；
+  - `voltip-platform` 的 `a_learning_context_*`（段落、200 字、代理对、`find`、`Debug` 不打印文字）；
+  - `voltip-focus` 的 `a_learning_read_*` 与 `a_value_only_control_is_placed_by_the_copied_selection`；
+  - 真机读取测试写在 §28.9 的三个 `focus_*` 文件里。
+
+### 35.9 限制
+
+- 复制靠应用响应复制键（Windows / Linux 是 Ctrl+Insert，macOS 是 Cmd+C，§19.2）；不响应的应用里复制为空，读得到上下文时照样按光标处的段落学习，读不到时结果是 `no_selection`。
+- 只比较最新 50 条听写；更早的听写改正后选中也学不到（`no_match`）。
+- 触发过的词条或规则在这条记录之后改过时，这条记录不产生「你的修改」（与润色来源相同的局限，§16.9）。
+- 手机没有这个功能；手机的历史副本带着修改，但不显示。
+- 上下文靠焦点控件的辅助功能接口（§28.3）：Linux 上的 Chromium / Electron 应用、macOS 上没有开辅助功能树的 Electron 应用、纯 Wayland（说不出应用）都读不到，只按选中的文字比较，通知请用户连同前后没改的字一起选中。Windows 读取器先读整个控件的文字（不超过 1 Mi 个 UTF-16 单位），很长的文档可能超过 300 ms 截止时间，同样退回选中的文字。
+- 段落按换行截断：一次听写里有换行、光标在另一行时，只有光标所在的那一行参与比较，仍能匹配到这次听写的那一部分。
+- 自动跟踪的限制见 35.10。
+
+### 35.10 自动跟踪输入框里的修改（实验，2026-11-26）
+
+用户在应用里直接改掉识别错的词、不按快捷键时，Voltip 也能把改动放进学习建议。Typeless 与 Wispr Flow 有同类功能（「Flow monitors the text box where it pastes text to detect any edits you made to transcribed words」），两家都不经确认直接加进词典；这里按用户决定只进学习建议，由用户确认后才加。默认关，只做电脑。
+
+**设置**：`EngineSettings.follow_edits`，`#[serde(default)]`，只在打开时写出（降级后这个键被丢掉、读作关闭，实验功能可以接受）。设置 › 听写「自动跟踪输入框里的修改」，标「实验」，在「检查文字是否写入」下面；它需要「检查文字是否写入」和历史记录都开着，任一个关着时说明原因（「需要先打开「检查文字是否写入」。」「需要先打开历史记录。」），开关关着时不能打开，开着时仍可以关掉（评审 2026-11-27：置灰之后关不掉，重新打开插入确认时又自动生效）。手机的设置页没有这一行；手机没有焦点读取器（`Injector::focus_reader()` 为 `None`），永远不跟踪。
+
+**留住控件**（`crates/voltip-focus`）：
+- `Watch::settle_and_keep(within) -> (Settled, Option<Follow>)`：结论为 `written` 时交出 `Follow`，控件留在工作线程上；其他结论照旧释放。核心端口是 `FocusWatch::settle_and_keep`（默认实现不留，手机、本机语音服务和其他假实现不用改）与 `FocusFollow`。
+- `Follow::context(hint)` 走请求 `ContextOf(token, hint)`：焦点已不在这个控件上（`same()` 为假）时回答 `ControlChanged`，读不到时回答 `Unreadable`，超过 `FOCUS_READ_DEADLINE` 时回答 `Timeout`（状态机把这两种都当作读不到，见下面的结束）；读到时与 §28.3 的学习读取相同，是光标所在段落的前后各至多 `CONTEXT_CHARS` = 200 个字符。`Follow` 被丢弃时释放控件。
+- token 全局唯一（`Inner.tokens`）：换了工作线程之后，旧 token 在新线程上找不到控件，不会读到或删掉别的控件。释放不阻塞：`end` 经单独的发送槽发 `End`，不等正在进行的读取（回归测试：旧的每线程计数器会撞号；旧的 `end` 要等一次读完才返回）。
+
+**引擎**（`dictation::engine`）：
+- 只有听写（不是语音编辑）、`follow_edits` 与 `insert_check` 都开、做了插入确认的粘贴，交付才带上留住控件的位置（`FollowKeep { session, generation }`）；结论 `written` 时控件放进 `FollowSlot`，一次一个。
+- 代次在 `FollowSlot` 里：每次 `configure`、`begin`、`retake`，以及 runtime 的 `drop_follow` 都开始新的代次，并释放槽里没被取走的控件；旧代次开始的交付不再留住控件。回归测试：识别期间关掉开关，这次听写的交付仍然留住了控件，也没人释放（`kept: 1, released: 0`）。
+- `take_follow(session)` 只交出这次听写、本代次、开关和插入确认都开、kind 为听写的控件；不合格的就地释放。
+
+**runtime**（`runtime/edit_follow.rs`）：
+- 引擎先发终态 `Status`、再发 `Record`。记录写进历史成功后，`start_edit_follow` 取走控件并开始跟踪；历史关闭或写入失败时 `drop_follow`。终态时排队的手机文字在 `Status` 里就会粘贴：粘贴之前先 `drop_follow`，所以这次听写不会被跟踪。
+- 一次只跟踪一条。跟踪任务只持有控件的弱引用，每次读取时才升级：跟踪在 runtime 里结束时，控件立即释放（正在读时等这次读完）。
+- 结束：新的一次听写开始（非空闲、非终态的阶段；家居指令（§36）不往输入框里写字，不结束跟踪）；手机文字、历史或卡片粘贴之前；关掉开关、「检查文字是否写入」或历史记录；这条记录被删除或历史清空；「移除」了这条的修改（本次运行内不再跟踪它）；用「从选中文字学习」为这条写入了修改；程序退出；以及下面状态机给出的结束。
+- 写入：`Store(text)` 写 `set_corrected(id, CorrectedText { text, at_ms, via: follow })`，与已有的修改相同时不写；这条已有 `via: selection` 的修改时不写并结束（用户自己教的不覆盖）；`Clear` 只清除 `via: follow` 的修改。写入后发 `history` 事件，学习建议的缓存随之失效。不弹悬浮窗通知，不加词典。日志只记开始、结束原因和读取次数，不记文字。
+
+**状态机**（`vocabulary/follow.rs` 的 `EditFollow`，没有 IO 和时钟，测试用虚拟时间）：
+- 听写里有换行、超过 `CONTEXT_CHARS` − `CUT_MARGIN` = 192 个字符或只有空白时不跟踪：读取窗口看不全，或者窗口里留不出判断截断所需的其他文字（2026-11-28：193–200 字的听写每次读数都被当成截断）。
+- 第一次读数（`follow_first`）：插入确认刚在光标前读到这段听写。光标前的文字仍以听写原文结尾、两端都在词的边界上时，那里就是它的位置；否则（应用改写了它，或者用户已经接着打字）按 §35.4 的 `match_around` 在段落里找。记下它在输入框里显示的样子，作为基线 B0。B0 与听写文字 A 的差异是应用自己的改写（例如 Word 把句首字母改成大写），不算用户的修改。找不到时结束（`not_found`）。只靠匹配时，听写前面的文字以听写开头的字结尾，会被算进听写（2026-11-28：「好的，」后面是以「的」开头的听写，基线成了「的，的服务…」）。
+- 之后每次读数（`follow_next`）：段落里的每个词带着它在上一次读数里的身份（`Part`）过来（`carry`）。两次读数的比较以光标为锚（`anchored_pairs`）：先从末尾往前对上光标之后没变的词，再从开头往后对上没变的词，只有中间剩下的部分用词级 LCS 比较。用户只在光标前打字、删除和替换；只用 LCS 时，两种对法一样长就取靠前的那种，于是听写的第一个字会对上用户在它前面打的同一个字（2026-11-28：在「我们明天开会」前面输入「我觉得」，存成了「我觉得我们明天开会」）。
+  - 留下的词身份不变；替换了听写里的词的文字属于听写（`Take`）；插在听写两个词之间的文字也属于听写，但不算哪个词的替换（`Added`，2026-11-28：在末词前插入「最新的」，再把末词删掉重打，插入的字被当成了末词的替换）；紧挨在听写前面或后面新打的字是听写旁边的文字（`Head`、`Tail`），不属于听写；粘贴时听写前后已有的文字（`Before`、`After`）始终是上下文。同一段插入既可以算在听写第一个（最后一个）词之后、也可以算在它之前时，算在之前（之后），不进听写（`slide_to_edges`，2026-11-28：光标已经移到末尾时读到的「我觉得我们…」）。夹在更大的改动中间、留下的一小段算碰巧相同，不算留下（diff-match-patch 的语义清理）；上下文里的词不做这项清理（2026-11-28：窗口起点在一串「好好好…」上移动时，听写前面的「，」被清理掉，前面的文字成了听写的一部分）。
+  - 位置的参照是听写在输入框里的样子：先是基线 B0，跟踪每次写入（存下或清除）之后换成写入时读到的样子（`FollowSpot::fix`）。存下的改正从此就是听写的一部分，之后紧挨着它打的字不会并进去（2026-11-28：「千问四」改成「通义」存下后，接着打「模型」，存下的又变成「通义模」）。代价是：改听写开头或结尾的词时，中途停顿超过 1 秒，停顿之前的部分先被存下，停顿之后在后面补上的新词不算进这次改正。
+  - 参照的第一个（最后一个）词还在时，听写就从它开始（到它结束），粘在它前面（后面）的文字不属于听写（「So Qwen is fast」的「So 」、「model.」的「.」：英文句号是词的一部分，读到的听写末尾的句号和空白按 B0 处理）。
+  - 参照的第一个或最后一个词不见了（删掉了，或者被换掉）时，`pick` 判断这一端新打的字里哪些是它们的替换：从听写这一侧取一段，遇到不属于词的标点就停（`joins`：数字之间的逗号「1,000」、贴着词的引号、撇号和书名号「don't」「boys'」「《三体》」都算词的一部分）。这一段在词的末尾结束：不停在属于下一个词的标点上或它之前（「1,」「I'」），不以开引号结尾，引号和书名号成对；至少两个字符（缺掉的词只有一个字符时一个），大小不超过缺掉的词的两倍或多 6（汉字算 2，其他字符算 1，空白不算）。缺掉的词两端的标点（删掉末词时一起删掉的「。」，英文末词里的「.」）不算在要替换的词里，重新打在这一段旁边时属于听写（「见面。」「boys'.」）；缺掉的只有标点时，只有在原处打的标点算替换。依次比较：不混用文字（缺掉的词本身混用时不限）、拼写最接近（编辑距离，中文数字按阿拉伯数字比，「千问四」与「Qwen 4」有共同的 4）、在词的边界上结束、大小最接近、最短。在输入框里直接替换了听写词的部分保留，直到遇到标点。那一端先是标点，说明是在接着往下写，算删除；还判断不了时（「千问四」只打了一个「Q」）是 `Typing`：这次读数只把位置带下去，候选作废，下一个候选重新等满 1 秒，跟踪在这期间结束时什么都不写（2026-11-28：中间读到过打到一半的词，之后再次出现的旧样子没有重新计时就被存下）；`Typing` 期间输入框有变化才算有改动，停着不动时照常计空闲时间（2026-11-28：停在 `Typing` 的输入框一直读到 10 分钟）。
+  - 这一段里留下的参照的词不到 `FOLLOW_MATCH_MIN` = 30% 时（按词数，不按字符：「打开微信」→「打开WeChat」留下 4 个词里的 2 个），这次读数里没有这段听写。读取窗口两侧都没满（整段都在窗口里）时，一次读数里听写的一半或更多的词不见了、而且不见的部分在两处以上，也是输入框里换成了别的文字，不是修改（2026-11-28：微信切换会话后同一个输入框里是另一段草稿，原来被当成听写改写，读到两分钟没有变化才结束；草稿碰巧有几个字与听写相同时，还被存成了修改）。一次修改只改一处，英文字母在打字过程中和后面的词粘成一个词（输入「GitHub」时出现的「Gour」）也只算一处。输入框读到空时（消息发出、全部删掉）立即结束，接着打的下一条消息不会被当成修改（2026-11-28：「好的」发出后打「好啊」，原来被存成修改）。
+  - 修复前（评审 2026-11-27）每次都用 §35.4 的匹配器在段落里重新找听写，边界规则是为手动选中设计的：边打边读时，中间状态让听写的范围缩短后再也扩不回来，听写开头或结尾的词重打时记不下，或者截短的文字覆盖了存对的更正；几个汉字换成一个英文词（「库伯内特斯 → Kubernetes」）时被当成删除；后面接着打的字里碰巧有被替换掉的字时被配进听写（2026-11-28：存成了「今天测试一下Qwen 4，我问了四」）。
+  - 两种读数不算：
+  - 段落在控件里的起点变了、内容也变了（`FocusContext.paragraph_at`，读取器看到段落起点时才有），是光标去了另一段读起来相似的文字，算作这次读数里没有这段听写（评审 2026-11-27：列表第一行是听写「周一下午三点开会」，第二行原本就是「周二下午三点开会」，光标下移一行后，1 秒后就存成了修改）。只有起点变了、内容没变，是前面的文字有增减，照常跟踪。同一个控件换了内容、段落起点不变时（例如微信切换会话复用同一个输入框）分不出来，见限制。
+  - 听写可能被读取窗口截断（窗口那一侧已满 `CONTEXT_CHARS`，而窗口边缘和读到的听写文字之间的其他文字不到 `CUT_MARGIN` = 8 个字符，读到的文字包括这次判为首词或末词替换的部分；边缘可能落在听写的某个词中间，例如「etes集群…」，也可能碰巧对上听写前面的一两个字，例如「我说的」的「的」）：这次读数看不全，跳过，既不算修改也不算找不到（评审 2026-11-27：光标离听写超过 200 字时，看得见的那一半曾被存成改后的全文；边缘落在英文词或改过的词中间时，原来的判断没有认出截断。2026-11-28：听写前面粘贴了 200 字以上时，原来的规则把之后的每次读数都当成截断）。
+- 再三方合并出要存的改后全文 C（`vocabulary::learn::follow_corrected`）：
+  1. A ↔ B0 不同的区段是应用改写，B0 ↔ Bt 不同的区段是用户修改。
+  2. 用户修改与某个应用改写真正重叠（有共同的词）时，扩大到覆盖整段改写；只相邻时不扩大。纯插入紧挨在改写之后（之前）时，放到这段改写在 A 里的末尾（开头）。
+  3. 映射回 A，用 Bt 里对应的文字替换；没被用户修改重叠到的应用改写保持 A 的写法，不学。
+  4. 复制 A 的词时，用户改了词后面的空白（例如在「GPT」后面加了空格）就用用户的空白；听写最后一个词后面的空白属于后面的文字，存下的文字两端的空白与听写原文相同；紧跟在末词后面打的英文句号属于后面的文字，除非末词换成了本身带句号的写法（「U.S.」「p.m.」；评审 2026-11-27：「测试GPT 5的能力」曾被存成「测试GPT5的能力」，学习建议给出「GPT五 → GPT5」）。
+  - 例：A=`quinn for max`，B0=`Quinn for max`，Bt=`Qwen 4 max`：C=`Qwen 4 max`，学到 `quinn for → Qwen 4`。A=`quinn foo`，B0=`Quinn foo`，Bt=`Quinn bar`：C=`quinn bar`。Bt=`Quinn new foo`：C=`quinn new foo`。
+- 存下：候选 C 连续 `FOLLOW_STABLE` = 1 s 不变才写入，打到一半的词、输入法里还没上屏的拼音都会在 1 秒内继续变化。改动的词超过听写的一半（`FOLLOW_MAX_CHANGED` = 0.5）算重写，不存，已经存下的保留。C 与听写相同（改回了原文），或者已经没有可学的改动（不满足 §35.4 的 `storable`，例如改回原文的同时又删了一个词）时，若写过就清除（评审 2026-11-27：只有一模一样地改回原文才清除，部分改回时过期的修改一直留着）。
+- 结束：焦点到了别的控件（`ControlChanged`，`focus_moved`）；读不到或超时一次（`unreadable`，不重试，不累积卡住的线程）；连续两次读数里找不到这段听写（`gone`：发送后清空、删除、撤销，或者同一个控件换了内容，例如微信切换会话）；`FOLLOW_IDLE` = 120 s 没有变化（`idle`）；从写入起满 `FOLLOW_MAX` = 600 s（`expired`）。前三种情况下，最后的候选已保持 `FOLLOW_GONE_STABLE` = 0.5 s 以上时，同一步里写入并结束，只写一次。
+- 节奏：每 `FOLLOW_EVERY` = 500 ms 读一次；读到变化之后的 `FOLLOW_FAST_FOR` = 2 s 内每 `FOLLOW_FAST` = 250 ms 读一次。这些时长都在 `CoreConfig.follow_times`，测试里缩短。
+
+**学习建议**：`HistoryText.corrected_via` 区分来源；`Suggestion.from_follow`（为 0 时不写出）；「推荐」是出现 2 次及以上的，加上 `from_edits > 0` 或 `from_follow > 0` 的。词典页的来源标记多一个「自动跟踪」，「润色」只在 `count > from_edits + from_follow` 时显示（回归测试：纯跟踪的一行曾被标成「润色」）。悬浮窗的通知（`edit_picks`）不变，跟踪不出通知。
+
+**覆盖面**（探针第二轮，2026-11-26，windows-local，Windows Server 2025，自动执行；读取器每 0.5 秒读一次焦点控件，只记字数）：
+
+| 应用 | 控件 | 读得到文字和光标 | 光标附近读取 | 打字后下一次读数可见 |
+|---|---|---|---|---|
+| 微信 4.x | Qt `Edit mmui::ChatInputField` | 是 | 是 | 在同类的搜索框里验证；聊天框没有打字（确认不了打开的是「文件传输助手」） |
+| 飞书 | Chromium `Group`（`editor-kit-container`） | 是 | 是 | 没有打字 |
+| Word | `Document _WwG` | 是 | 是 | 是 |
+| Chrome、Edge 网页 | textarea、input、contenteditable；Chrome 地址栏 | 是 | 是 | 是 |
+| 记事本 | `Document`（类名 `Edit`） | 是 | 是 | 是 |
+| 企业微信 | `Window WeWorkWindow`，没有文本模式 | 否 | 否 | 否 |
+
+读取多数 ≤ 20 ms，Word ≤ 55 ms，7 千字的文档约 60 ms，有一次 257 ms 没读到。空的 Chromium 输入框读出 1 个字符。
+
+跟踪实测（2026-11-27，windows-local，`follow_check`：像听写一样粘贴「今天测试一下千问四Max的推理能力」，留住控件，用键盘把「千问四」改成「Qwen 4 」，读到改后的段落，再按 Tab 看焦点离开时的回答）：
+
+| 应用 | 插入确认 | 留住控件 | 读到粘贴 | 读到修改 | 焦点离开 |
+|---|---|---|---|---|---|
+| 记事本 | `written` | 是 | 是 | 146 ms | 未测 |
+| Edge 网页 textarea | `written` | 是 | 是 | 182 ms | `ControlChanged` |
+| Chrome 网页 textarea | `written` | 是 | 是 | 188 ms | `ControlChanged` |
+| Word 新文档 | `unconfirmed`（`ChangedOtherwise`） | 否 | | | |
+
+Word 里插入确认读到的光标前文字与粘贴的文字对不上，结论是无法确认，所以 Word 不跟踪。微信这次打开的会话不是「文件传输助手」，按约定没有输入。驱动脚本的方向键要带扩展键标志：不带时是小键盘的键，Num Lock 开着时 Shift 不起作用，选不中字（第一次实测因此读不到修改）。
+
+**复测**：`cargo run -p voltip-focus --example focus_read_probe -- --minutes 15 --out focus-read-probe.csv`（以 Voltip 相同的权限运行，依次点进各应用的输入框打几个字；只记字数，不记文字）。`follow_check` 示例粘贴一句、留住控件、用键盘把「千问四」改成「Qwen 4」，检查读到改后的段落、焦点离开后回答 `ControlChanged`（文件头写运行方法）。
+
+**限制**：
+- 改完立刻发送（0.5 秒内）可能记不下；不为此监听回车键或辅助功能事件，只轮询。
+- 读不到的应用（企业微信）、插入确认无法确认的应用（Word，见上面的实测）、纯 Wayland（说不出应用）、Linux 上多数 Chromium / Electron 应用、macOS 上没有开辅助功能树的 Electron 应用不跟踪；macOS 与 Linux 的覆盖面没有实测。
+- 同一个控件换了内容、段落起点又没变时（微信切换会话时复用同一个输入框），另一个会话里与这次听写相似的草稿可能被当成修改；不相似时连续两次找不到就结束。
+- 多段（含换行）或超过 200 字的听写不跟踪。
+- 只保存这条听写范围内的改动；听写之前或之后用户接着打的字不算修改。
+- 在听写开头或结尾改词后紧接着往下写、中间没有标点时，只能按上面的规则猜改到哪里为止，可能猜不准，也可能判断不了而不记；改完停一下再往下写最稳。中途停顿超过 1 秒时，停顿之后补上的新词不算进这次改正。
+- 在原词前后加字的改正（「千问 → 通义千问」）在词级比较里是插入，不进学习建议，与从选中文字学习相同。
+- 把词改成与它紧挨着的词相同的写法（「today tomorrow → today today」）在词级比较里分不出是替换还是删除，不记。
+- 输入框换成别的文字、而那段文字碰巧与听写有不少相同的字时（只在很短的中文听写上见到），可能被当成修改；一次发出消息、接着在 0.25 秒内打下一条、中间没有读到空输入框时也一样。
+- 改动之后又在 0.25 秒内把光标移开时，比较以新的光标为锚，紧挨着的相同的字可能对错。
+
+**门禁**：
+- `voltip-focus`：`regression_a_watch_from_before_a_replaced_thread_does_not_end_the_new_threads_control`、`regression_releasing_a_control_does_not_wait_for_a_read_in_progress`、`a_follow_reads_the_kept_control_while_it_has_the_focus`、`only_a_written_paste_keeps_its_control_and_dropping_the_follow_releases_it`。
+- 核心：`vocabulary::follow::tests`（47 条：存一次、打字和拼音不存、发送前后、改回原文、应用改写、接着打字、重写、焦点离开与读不到、找不到、两分钟与十分钟、节奏、不跟踪的听写；评审之后的 `regression_the_caret_on_another_line_that_reads_alike_is_not_an_edit`、`a_paragraph_moved_by_text_before_it_is_still_the_takes`、`regression_a_take_cut_by_the_reading_window_is_not_stored_cut`、`regression_a_correction_taken_back_with_another_edit_clears_what_was_stored`、`regression_a_short_take_changed_into_latin_words_is_still_followed`；第一轮代码评审之后的 `regression_the_takes_first_word_retyped_key_by_key_is_stored`、`regression_the_takes_last_word_deleted_and_typed_again_is_stored`、`regression_a_last_word_typed_again_does_not_store_the_take_cut_short`、`regression_words_replaced_by_one_latin_word_are_not_read_as_deleted`、`regression_a_window_starting_inside_a_word_of_the_take_is_a_cut`、`regression_a_window_ending_inside_a_word_of_the_take_is_a_cut`、`regression_text_typed_after_the_take_is_not_matched_to_its_replaced_words`；第二轮代码评审之后的 `regression_text_typed_before_or_after_a_corrected_take_is_not_part_of_it`、`regression_marks_inside_a_replaced_first_or_last_word_stay_in_it`、`regression_text_typed_after_a_stored_last_word_correction_does_not_change_it`、`regression_a_deleted_last_word_replaced_by_a_short_one_is_stored`、`regression_readings_of_a_word_half_typed_break_the_candidates_second`、`regression_a_field_whose_text_was_replaced_whole_ends_the_follow`、`regression_the_takes_final_mark_is_not_a_word_to_replace`、`regression_a_long_paste_before_the_take_does_not_cut_every_reading`、`regression_a_window_edge_matched_by_chance_to_text_before_the_take_is_a_cut`；第三轮代码评审之后的 `regression_a_mark_inside_a_last_word_typed_key_by_key_stays_in_it`、`regression_the_last_word_and_final_mark_deleted_and_typed_again_is_stored`、`regression_text_inserted_next_to_a_last_word_is_not_its_replacement`、`regression_a_full_stop_of_an_abbreviation_typed_as_the_last_word_is_kept`、`regression_a_space_that_starts_the_text_after_the_take_is_not_stored_with_it`、`regression_text_typed_before_a_corrected_take_read_with_the_caret_at_the_end_is_not_part_of_it`、`regression_the_next_message_typed_after_a_short_take_was_sent_is_not_its_correction`、`regression_a_window_starting_inside_a_first_word_typed_again_is_a_cut`、`regression_a_field_that_stands_still_while_a_word_cannot_be_told_ends_idle`、`regression_a_short_take_whose_word_became_a_longer_latin_word_is_still_followed`、`regression_both_ends_of_a_take_replaced_in_one_reading_are_stored`、`regression_a_take_too_long_for_the_cut_margin_is_not_followed`、`regression_other_text_sharing_some_words_of_the_take_is_not_its_correction`，都先在原代码上看到失败）；`vocabulary::learn::tests` 的 `a_deleted_first_word_typed_again_is_read_once_it_can_be_told`、`regression_the_first_reading_does_not_take_text_before_the_take_that_ends_as_it_starts`、`regression_a_space_typed_after_a_kept_latin_word_is_kept`；`voltip-platform` 的 `a_learning_context_knows_where_its_paragraph_starts`；`vocabulary::learn::tests` 的三方合并（`regression_a_change_over_a_rewrite_of_the_application_takes_the_users_wording`、`regression_a_rewrite_next_to_a_change_keeps_the_takes_wording`、`an_insertion_next_to_a_rewrite_goes_beside_the_takes_part_of_it` 等）；`dictation::engine` 的 `a_written_paste_keeps_its_control_only_while_edits_are_followed`、`a_kept_control_that_does_not_qualify_is_released`、`a_voice_edits_paste_keeps_no_control`；`vocabulary::suggest::tests::a_correction_the_follow_read_is_counted_as_its_own_source`；`crates/voltip-core/tests/edit_follow.rs`（开关关；存下并改回；离开时只写一次；新的听写先释放；家居指令不结束跟踪的回归；识别期间关开关的回归；历史或插入确认关；没写进去或读不到；移除；从选中文字学习不被覆盖；历史粘贴）；`crates/voltip-core/tests/e2e.rs@a_phone_text_ends_the_follow_of_the_desktops_take`（含终态时排队的手机文字的回归）；`engines.rs` 的 `following_edits_is_off_unless_switched_on`；IPC 契约夹具。
+- TS：`suggestions.test.ts`、`ipc-contract.test.ts`、`schema.test.ts`、`mock-backend.test.ts`；`Settings.test.tsx`（开关、实验标记、置灰与原因，以及 `regression: switched on, it can still be switched off …`）、`Dictionary.test.tsx`（「自动跟踪」来源的回归与组合）。
+
+## 36. 智能家居（Home Assistant，2026-11-28）
+
+**目标**：按住（或按一下）「家居」快捷键说一句话，Voltip 识别后把这句话交给用户自己的 Home Assistant（下称 HA）执行，悬浮窗显示 HA 的回答。HA 里区域、设备和实体的名称与别名同步成家居术语包，排在个人词典前面发给识别服务，让这些名称更容易识别对。只在桌面提供。
+
+### 36.1 决定
+
+- 用户选择（2026-11-28）：「家居快捷键 + 名称同步」。计划 `voltip-home-take-2026-11-28.md` 的设计决定（第 1–18 项）在本节落地，PR 描述逐条列出供用户审。
+- 一次家居 take 只做识别和词典纠正，然后经 HA 的 WebSocket API `assist_pipeline/run`（`start_stage: intent`、`end_stage: intent`）交给 HA 的语音助手管线。听懂与执行都由 HA 负责：HA 自带的句式，或用户在 HA 里配置的对话代理。Voltip 内不做助手、对话记忆和工具调用（`docs/roadmap.md`「刻意不做」）。
+- 不做（第 18 项）：手机端、朗读回复、`voltip-server` 侧的 HA 名称（另由服务器上的同步脚本写 `voltip-server` 的词典，不改代码）、Wyoming 与语音卫星、自动重新开麦。
+
+### 36.2 一次家居 take（`DictationEngine::start_home`、`run_home`、`finish_home`）
+
+1. **开始**：家居键（`Settings.home_hotkey`）或 `voltip --home-toggle` 的边沿是 `HotkeyEdge { purpose: home }`，进运行时的第三台激活机（`ActivationState.home`）。三台机器共用同一份 `activation` / `hold_threshold_ms` / `extra_recording_ms` 配置（§13），按用途的循环和 `arm_grace` 都遍历 `TakeKind::ALL`。一次只有一个 take：其他用途的 take 在 `Listening` / `Processing` 时，家居键的边沿直接丢弃，反过来也一样（§19.1）。`Runtime::home_start` 先做与听写相同的识别器检查（`check_recogniser`），再调 `start_home`。
+2. **没有设置好就不开麦**：引擎没有 `HomeLink`（地址或令牌缺失，或壳没有 HA 端口）时，`start_home` 立即以 `Failed { code: home_unavailable }` 结束（`message` 是「home: 没有设置 Home Assistant」），麦克风不打开，做法同语音编辑的 `edit_unavailable`（§19.4）。
+3. **录音**：`TakeKind::Home`，状态的 `kind` 是 `home`。不问前台探针，不套场景（没有探针时选定的固定场景也不套）；输出方式不适用，永远整段；录音来源永远是麦克风，上限与语音编辑相同（`MAX_RECORDING`，120 s），「可以说话」提示音照常（§30.3）。有实时预览时悬浮窗照常显示说的话（§11），预览同样带着家居术语。
+4. **识别与纠正**（`run_home`，在核心任务之外）：`steps::recognize` 的术语表是 `Vocabulary::with_leading_terms(家居术语包)`，家居术语在前、个人词典在后，上限同样是 200 个 / 1000 字符；放不下的词跳过而不是截断，后面更短的词仍可能放得下。识别方式不接收术语表时照常不发（36.5）。然后统一中文字形（§17），再用词典纠正（`steps::correct`，§16）；纠正后为空即 `no_speech`。不润色，不跑替换规则。用量照一次听写记账（`AsrCall::take`，§27）。
+5. **交给 HA**：阶段变为 `ProcessingStage::Commanding`（`commanding`，界面写「正在交给 Home Assistant…」；连接和登录 HA 也在这个阶段里）。请求 `HomeRequest { text, conversation_id, pipeline }` 交给 `HomeLink.port.run_intent`，外层期限是 `HOME_DEADLINE`（36.6）。端口连上 HA 并登录（收到 `auth_ok`）之后、发出 `assist_pipeline/run` 之前调用一次 `may_send`，引擎只在这里占用 take 的 `InsertGate`（`begin_delivery`，同 §14.3 `InsertSession::piece` 的 `may_deliver`）。`may_send` 为假时端口关闭连接、什么都不发，返回 `HomeRun::Cancelled`；指令发出后的答复是 `HomeRun::Answered`。在询问之前就失败的调用（连不上、令牌被拒）不询问。
+6. **结果**：HA 给出的每一种答复都是 `DictationPhase::Answered { text, raw_text, duration_ms, asr_ms, answer, timing }`。`text` 是发给 HA 的原话（词典纠正之后），`raw_text` 是识别原文，`timing.home_ms` 是从交给 HA 到收到答复的时长（§30.1）。HA 没听懂、找不到设备时的 `error` 答复也是答复，卡片显示 HA 自己的话。只有请求本身失败（连不上、令牌被拒、超时、管线不存在、答复读不懂）才是 `Failed { code: home }`（36.8）。
+7. **什么都不留**：不生成 `HistoryEntry`，所以不进统计、学习建议和 MCP；不留录音（§26）；不输入、不复制。「复制上一条结果」（§28.5）不包括家居答复（`last_result::result_text` 对 `Answered` 为 `None`），手机也收不到它（`phone::take_state_for` 为 `None`）。不写历史的原因：旧版手机的同步和旧版备份解不了新的 `kind`（`TakeKind` 没有 `#[serde(other)]`，整批同步会被丢掉）；发过的指令在 HA 自己的记录里。`history::derived::kind_name` 只为穷举补了 `home`。
+8. **日志**：一行 `home take answered`，记答复种类、`asr_ms`、`glossary_sent`、HA 的耗时、`home_ms` 与 `done_ms`；不记指令、答复、令牌和地址（AGENTS.md「Secrets and hosts」）。
+
+**取消**（第 9 项，复用 `InsertGate`，§14.3）：指令发出之前取消，结局是 `Cancelled`，指令不发给 HA，也没有答复（取消时如果已经登录，HA 仍会记下这次登录）。这包括录音、识别、纠正期间，以及连接和登录 HA 期间：这时界面已显示「正在交给 Home Assistant…」，闸门仍未占用，取消立即中止任务，连接随之断开；HA 连不上时也不必等到连接超时。发出之后取消为时已晚（`TooLate`，设备可能已经动作），答复照常显示。
+
+**对话延续**（第 8 项）：HA 答复里的 `conversation_id` 在核心的 tokio 时钟上保留 `HOME_CONVERSATION_KEEP` = 5 分钟，只在内存里。这段时间内的下一次家居 take 带上它，HA 因此能接着上一句，例如回答它的反问。地址、令牌或管线变化（`DictationEngine::set_home` 收到不同的连接）时清除；答复里没有 `conversation_id` 时这段对话结束。`continue_conversation` 只让卡片提示「再按家居键回答」，麦克风不会自己打开。
+
+### 36.3 地址与网络
+
+- `Settings.home.url` 经 `check_home_url` 检查，原因是 `HomeUrlError`，报错写成 `home.url: <原因>`：只收 `http` 和 `https`，必须有主机，不带用户名密码、查询和片段。保存时去掉首尾空白和末尾的 `/`（`HomeSettings::checked`），留空即没有设置。路径保留：HA 在反向代理的子路径下时，WebSocket 的地址是 `<路径>/api/websocket`。
+- `http` 只允许主机是局域网地址，即 `voltip_net::on_local_network` 为真：`localhost`；IPv4 的回环、私有（RFC 1918）与链路本地地址；IPv6 的回环、ULA（`fc00::/7`）与链路本地（`fe80::/10`）地址；IPv4 映射地址按 IPv4 的规则。其余一律要 `https`，`homeassistant.local`、`code-server` 这样的名字也是：名字可能解析到任何地址，要填 IP 地址或改用 https。`100.64.0.0/10`（运营商级 NAT，Tailscale 用它）、`0.0.0.0`、组播地址都不算局域网。前端的 `packages/shared/src/home.ts` 用同样的规则在保存前提示，以核心的检查为准。
+- 连接（`crates/voltip-home`）：`http` 连 `ws://…/api/websocket`，`https` 连 `wss://…`。局域网地址经 `Network::connect_direct` 直连，从不问代理计划；其他地址经 `Network::connect` 跟随代理计划（§24），而且只能是 `wss`。公网的 `http` 在拨号之前就被拒绝（客户端的 `target` 再按 `check_home_url` 检查一次），不解析名字、不问代理，令牌不会以明文离开局域网。§24.2 的通用规则不变：其他连接的私有地址仍按代理计划走。
+- TLS：`tokio-tungstenite` 的 `rustls-tls-webpki-roots`，信任 Mozilla 的根证书，与中继连接相同。自签名证书或私有 CA 签发证书的 https HA 以 `tls` 失败；在局域网里请改用 IP 地址加 `http`。
+- 桌面 `update.rs` 的 `on_this_network`（局域网里用 `http` 的更新源，§9）改用同一个 `on_local_network`，因此也认 IPv6 的 ULA、链路本地地址和 IPv4 映射地址；原有用例不变，补了这两类。
+
+### 36.4 令牌
+
+- 只在钥匙串条目 `home-assistant-token`（`HOME_TOKEN_ENTRY`）里，做法同代理的密码（§24.3）：每次启动都读一次（`load_home_token`；设置与否都读，好让 macOS 应用内更新时随交接带给新版本，`voltip_identity::PerBuildStore`，同 §24.3），不进 `key_entries()` 与 `UserSecrets`，也不进 `settings.json`、日志、备份和手机同步。界面只知道有没有保存（`UiState.home.token_saved`）。
+- `check_home_token`：去掉首尾空白（粘贴可能带换行），最长 `MAX_HOME_TOKEN_BYTES` = 4096 字节，中间不能有空白或控制字符；HA 的长期访问令牌是约 180 个字符的 JWT。
+- `SetHome { home, token }`：`token` 为 `None` 时保留已保存的，为 `""` 时删除，其他值写进钥匙串。地址、管线、令牌全部检查通过才写；被拒时什么也不保存，`error` 事件以 `home.url:`、`home.pipeline:` 或 `home.token:` 开头。
+- 令牌只出现在发给 HA 的 `auth` 消息里。每次调用（每个连接）只登录一次，失败后不在这次调用里重试：HA 开启 IP 封禁时会封禁多次登录失败的地址。被拒的令牌不会被记住：替换或清除之前，之后的家居 take、用已保存令牌的测试连接、名称同步和下次启动仍会用它各登录一次。`HomeConnection`、`HomeLink`、`HomeRequest`、`HomeOutcome`、`HomeInfo`、`HomeNames` 与 `HomeClient` 的 `Debug` 都不显示地址、令牌、指令、答复、名称和家庭名称。
+- 建议（设置面板与站点文档）：在 HA 里为 Voltip 单独建一个非管理员用户；Voltip 在局域网里连 HA 时，打开这个用户的「只能从本地网络登录」；在这个用户的「个人资料 › 安全」里创建长期访问令牌。撤销令牌要在 HA 里删除它；Voltip 的「清除令牌」只删除本机钥匙串里的副本，令牌在 HA 里仍然有效。`get_config`、`assist_pipeline/run`、三个注册表的列表命令和 `config/entity_registry/get_entries` 都不要求管理员（HA 2026.11.3，已核对源码）。
+
+### 36.5 名称同步与家居术语包
+
+- **时机**：核心启动时（已设置好 HA）、每次 `SetHome` 之后、收到 `HomeSyncNames`（「立即同步」）时。同步在任务里运行，整体期限 `HOME_NAMES_DEADLINE`（30 s）；同一个连接的同步正在进行时不再开新的。地址变了，先丢掉上一个 HA 的名称；连接变化（`epoch`）之后才到的旧同步结果被丢弃。同步失败时保留上一次成功的名称，`UiState.home.error` 记失败的种类。
+- **读取**（`voltip-home`）：`config/area_registry/list`、`config/device_registry/list`、`config/entity_registry/list`。实体的别名只有 `config/entity_registry/get_entries` 给，按 `ALIAS_BATCH` = 500 个实体一批读；别名里的 `null`（HA 计算出的全名）跳过。
+- **术语包**（`home::term_pack`，纯函数）按以下顺序收集，放不下的跳过：① 实体的别名；② 区域名与区域的别名；③ 设备的用户命名（`name_by_user`）；④ 实体的用户命名（注册表的 `name`）；⑤ 设备名（`name`）；⑥ 「主要实体」的原始名（`original_name`）：域属于 `PRIMARY_DOMAINS`（light、switch、fan、cover、climate、humidifier、media_player、lock、vacuum、valve、water_heater、scene、script），`entity_category` 为空，未禁用，未隐藏。③–⑥ 跳过禁用的设备和实体。每项去掉首尾空白，长 1–64 个字符、不含控制字符，忽略 ASCII 大小写去重；总量与一份术语表相同：200 个、1000 个字符（含分隔符）。
+- **只用于家居 take**：听写和语音编辑的术语表里没有这些名称。名称只在内存里（`DictationEngine::set_home_terms`），不落盘，每次启动重新读取；`UiState.home` 只有条数和同步时间。
+- **生效范围**（第 14a 项）：家居术语与个人词典一样，只发给接收术语表的识别方式，即 §30.6 表中 `GlossaryRoute` 为 `prompt` 或 `hotwords` 的（内置服务、OpenAI 兼容的转写接口和收热词的几家服务商）。本地模型（Qwen3-ASR、SenseVoice、Paraformer）不接收术语表，这一版也不为它们另加纠正：HA 的名称对本地识别不起作用，`glossary_sent` 为假，只有个人词典的「曾听成」照常纠正。「智能家居」设置面板为此有一行固定说明。
+- HA 返回的名称是不可信的文本：只进识别提示，不进 AI 润色、规则和日志；日志只记区域、设备、实体和术语的条数。
+
+### 36.6 期限（常量在 `voltip_core::home`）
+
+| 步骤 | 期限 | 常量 |
+|---|---|---|
+| 打开连接：TCP（经代理时含隧道）、TLS、WebSocket 握手 | 5 s | `HOME_CONNECT_DEADLINE`（`Network::connect` / `connect_direct` 的 timeout） |
+| 握手之后到 `auth_ok` | 5 s | `HOME_AUTH_DEADLINE` |
+| `get_config`（测试连接） | 5 s | `HOME_CONFIG_DEADLINE` |
+| 每条注册表列表、每批别名 | 10 s | `HOME_LIST_DEADLINE` |
+| 名称同步整体，含连接 | 30 s | `HOME_NAMES_DEADLINE`；运行时另有同样长的外层期限 |
+| `assist_pipeline/run`，从发出到 `intent-end` | 30 s | `HOME_INTENT_DEADLINE` |
+| 引擎包住整次 `run_intent` | 45 s | `HOME_DEADLINE`：防端口的实现失控；比内层期限之和长，内层先到期并说明是哪一步 |
+| 测试连接的等待 | 20 s | `HOME_PROBE_WAIT`，与服务商的测试连接（`PROBE_WAIT_MS`）相同；界面同样等 20 s |
+| 界面等名称同步的结果 | 35 s | 前端的 `NAMES_WAIT_MS`，比核心的 30 s 长 |
+| 关闭连接 | 1 s | `voltip-home` 的 `CLOSE_WAIT`，也不超过调用自己的期限 |
+
+`const` 断言保证内层期限之和小于外层。超时一律是 `HomeFailure::Timeout`，细节写明是哪一步（`connect`、`auth`、`get_config`、`config/…/list`、`assist_pipeline/run` 等）；HA 自己报的 `timeout` 错误码也算超时。测试连接在 `HOME_PROBE_WAIT` 内没有答复时是 `timeout`。
+
+### 36.7 答复卡片（第 10、10a 项）
+
+- **悬浮窗**：`Answered` 的胶囊状态是 `answered`（`overlay.rs::pill_for`），窗口仍是 480 × 64，不改尺寸。卡片用 listening 已有的两行布局，前面是「家居」标签，后面是 ×：
+  - 第 1 行（次要色、小字）：发给 HA 的原话 `text`。HA 反问（`continue_conversation`）时后面加一个小标签「再按家居键回答」。
+  - 第 2 行：HA 的 `speech`，后面接目标摘要（次要色）「· 成功：<名称>」「· 未成功：<名称>」，每类最多 3 个名称（`HOME_CARD_NAMES`），用「、」连接，多出时写「等 N 个」；哪一类为空就省略那一段，两类都空就不加摘要。没有 `speech` 时用兜底句：`action_done` 为「已完成」，`query_answer` 与未知种类为「Home Assistant 没有给出回答」，`error` 为「Home Assistant 没有处理这句话（<错误代码>）」（没有代码时不带括号），目标摘要照样追加。
+  - 两行各自单行截断。卡片的 `title` 有完整的原话（`raw_text` 与 `text` 不同时写「识别：<识别原文> → 纠正后：<纠正结果>」）、`speech`、完整的成功与未成功目标清单，以及反问时的提示。
+  - 样式：HA 的 `error` 答复，或 `failed` 非空而 `success` 为空时为 error 态（`homeAnswerFailed`）；其余为正常态。
+  - 文字在 `packages/shared/src/labels.ts` 的 `homeAnswerCard`（`homeAnswerLine`、`homeAnswerSpeech`、`homeAnswerTargets`），画法在 `packages/ui` 的 `Pill`（`answer` 属性）。请求失败（`Failed { code: home }`）的胶囊只显示原因。
+- **停留**：`action_done`（目标全部未成功、以 error 态显示的也是）、`query_answer` 与未知种类按 `DWELL_WITH_TEXT`（6 s）停留。HA 的 `error` 答复和 `Failed { code: home }` 是结果卡片（`is_card`）：「识别结果卡片常驻」开着时停到关闭或下一次 take 开始，关着时也停 6 s（§28.4）。识别失败、没有语音和 `home_unavailable` 按普通的失败停留（2.5 s，不是卡片）。
+- **首页阶段行**（`takePhaseLabel`）：录音时「正在听家居指令… 00:03」，交给 HA 时「正在交给 Home Assistant…」，`Answered` 时是卡片的第 2 行，error 态时用危险色。悬浮窗关闭（`Settings.overlay = off`）时答复只在这里出现，「智能家居」设置面板为此有一行说明。最近的结果里没有家居答复。
+- **规格页**：`/overlay` 有四张答复卡片样例（`data-testid="overlay-answer-card"`，`data-sample` 为 `done`、`partial`、`error`、`question`：经纠正的原话、三个目标全部完成；部分完成；HA 没有处理；反问），站点的截图从这里裁（`docs/site/README.md`）。
+
+### 36.8 失败
+
+- `FailureCode::HomeUnavailable`（`home_unavailable`）：没有设置 HA，或这个壳连不了 HA；按下即失败，不开麦。界面写「没有设置 Home Assistant：请在「设置 › 智能家居」中填写地址和令牌」。
+- `FailureCode::Home`（`home`）：请求失败，按 `HomeFailure` 分 7 种。`message` 是「home: <原因>[：<细节>]」；界面按种类显示中英文原因（`dictation.homeFailure.*`），细节原样附在后面。`is_outage` 为假：候补链不因此换模型（§3.14）。
+
+| `HomeFailure` | 何时 | 界面（中文） |
+|---|---|---|
+| `unreachable` | 名字解析不了、连接被拒或断开、代理失败；公网 `http` 被拒时细节是地址规则的原因 | 连不上 Home Assistant |
+| `timeout` | 某一步超过期限（36.6），或 HA 报 `timeout` | Home Assistant 没有及时回应 |
+| `tls` | TLS 握手失败：证书不受信任，或与地址不符 | TLS 连接失败：证书不受信任或与地址不符 |
+| `not_home_assistant` | 地址上的服务不是 HA 的 WebSocket API：回了 HTTP 答复而不是升级（细节 `HTTP <状态>`），握手失败，或第一条消息不是 `auth_required` | 这个地址不是 Home Assistant |
+| `auth` | HA 拒绝了令牌（`auth_invalid`），或令牌的用户不能运行这条命令（`unauthorized`） | Home Assistant 拒绝了令牌 |
+| `pipeline_not_found` | HA 没有设置里的管线（`pipeline-not-found`） | Home Assistant 中没有设置的语音助手管线 |
+| `protocol` | 答复读不懂：不是 JSON，没有 `intent-end` 或 `response`，或 HA 的其他错误码 | Home Assistant 的回应无法识别 |
+
+- 细节都是固定的英文短词：步骤名（`connect`、`auth`、`get_config`、`config/area_registry/list`、`config/device_registry/list`、`config/entity_registry/list`、`config/entity_registry/get_entries`、`assist_pipeline/run`，超时时）、`dns`、`proxy`、I/O 错误的种类（如 `connection refused`）、`connection closed`、`HTTP <状态>`、`handshake`、`no auth_required`、`auth_invalid`、`unauthorized`、`unexpected answer`、`not json`、`websocket`、`no intent-end`、`no response`，以及过滤后的 HA 错误码（只收 1–64 个 ASCII 字母、数字和 `_-.`，其余记作 `unknown`）；地址规则拒绝时是规则的中文原因。细节不含主机、令牌、指令和答复。
+- **测试连接**（`HomeProbeOutcome`，不缓存的 `home_probe` 事件）：`ok { version?, latency_ms }`，或 `failed { reason, detail? }`。`reason` 共 14 种：请求发出前就能判断的 7 种，即 `unsupported`（壳没有 HA 端口，例如手机）、`url_missing`、`invalid_url`、`plain_http`、`invalid_pipeline`、`token_missing`、`invalid_token`；加上上表的 7 种。`HomeInfo` 还读出 HA 的界面语言和家庭名称，这一版只显示版本。
+
+### 36.9 命令、设置与状态
+
+- **设置**：`Settings.home_hotkey: Option<String>`（显示形式；默认没有，`None` 不写出，做法同 `learn_hotkey`）。`Settings.home: HomeSettings { url?, pipeline? }`（`#[serde(default)]`，没有设置时写成 `{}`）。管线 id 由 `check_home_pipeline` 检查：去掉首尾空白，留空时用 HA 的首选管线，最长 `MAX_HOME_PIPELINE_CHARS` = 64 个字符（HA 的管线 id 是 26 个字符的 ULID），中间不能有空白。误把管线的名称填进来会在保存时被拒，而不是让以后的每次 take 都失败。
+- **五个组合键两两互斥**：听写、语音编辑、复制上一条结果、从选中文字学习、家居（`Hotkey::same_chord`；核心的五个 setter、桌面的 `hotkey::apply` 与 `home_conflict`、mock 后端一致）。家居键最后注册；与前四个之一相同（手改的设置文件）时不注册，原因写进 `HotkeyStatus.home_error`，注册成功则是 `home_registered`。`hold` 下的 Esc 取消也按家居键的修饰键注册（`cancel_shortcuts`），漏掉的松开照 §29.4 对账（`held.rs`）。纯 Wayland 不注册，`home_error` 给出 `HotkeyCapabilities.home_toggle_command`（`voltip-desktop --home-toggle`，AppImage 时是它的路径）。
+- **命令**（wire 名，`UiCommand` → `CoreCommand`）：
+  - `settings_set_home_hotkey { hotkey }` → `SetHomeHotkey`：`null` 为没有；与听写键同样校验，不得与其他四个相同；持久化后回发 `settings`。
+  - `settings_set_home { url, pipeline, token }` → `SetHome { home, token }`：36.3、36.4 的检查全部通过才写。下一次家居 take 用新的 `HomeLink`；地址、令牌或管线变了时对话从头开始（同 36.2），连接没变时（例如重新粘贴同一个令牌）对话照常延续。回发 `settings` 与 `home`，并重新同步名称。
+  - `home_probe { url?, token?, pipeline? }` → `HomeProbe`：用表单里的值（省略、`null` 或空白时用已保存的）登录 HA 并读 `get_config`；令牌只用于这一次，不保存；答复是 `home_probe` 事件。
+  - `home_sync_names` → `HomeSyncNames`：立即重新读取名称；没有设置好 HA 时被拒（「home: 没有设置 Home Assistant」），结果在 `home` 事件里。
+  - `hotkey_edge` 的 `purpose` 接受 `home`（§5）。
+- **状态与事件**：`UiState.home: HomeStatus { token_saved, names_count, synced_at_ms?, error? }`，事件 `home`（启动时在有 HA 端口的壳上发一次，之后每次变化都发）；`home_probe` 事件不进 `UiState`。`HotkeyStatus.home_registered` / `home_error`，`HotkeyCapabilities.home_toggle_command`（`#[serde(default)]`，没说的壳为空）。wire 上另有 `TakeKind::Home`、`DictationPhase::Answered`、`ProcessingStage::Commanding`、`TakeTiming.home_ms`（`None` 时不写出）、`FailureCode::HomeUnavailable` 与 `Home`。旧的设置文件、状态和夹具缺省都能解析；`UiEvent::Settings` 改为 `Box<Settings>`，wire 不变。
+- **端口**：`voltip_core::home::HomeAssistant { probe, run_intent, names }`（`#[async_trait]`，`Send + Sync + Debug`），每次调用传入 `HomeConnection { url, token, pipeline }`；`run_intent` 另收 `may_send`（36.2），返回 `HomeRun`（`Answered` 或 `Cancelled`）。它放在 `CoreConfig.home: Option<Arc<dyn HomeAssistant>>`，不动 `DictationPorts`；运行时把 `HomeLink`（端口与连接）交给引擎（`set_home`），把术语包交给 `set_home_terms`。桌面壳接 `voltip-home` 的 `HomeClient`（`home_client`，用壳的 `Network`）。手机和 `voltip-server` 为 `None`：家居命令以「home: 此设备不能连接 Home Assistant」拒绝，两个手机壳不注册这四条命令（`DESKTOP_ONLY`），Tauri 手机壳对 `purpose: home` 的 `hotkey_edge` 照旧拒绝。
+- **界面**（`docs/frontend.md`）：设置里的新分组「智能家居」（id `smart_home`，不用 `home`：那是首页的名字），排在「AI 工具接入」之后：地址、语音助手管线 ID（可选）、长期访问令牌（只写不回显，去掉首尾空白后发送；空着或只有空白时保存即保留已保存的；「清除令牌」）、「测试连接」、名称同步（条数、时间、上次失败的原因、「立即同步」）、家居快捷键一行（打开快捷键页），以及第 14a、10a 项的两行说明。设置 › 快捷键多一行「家居」（录制器与「清除」、注册结果，`home_error` 时另有横幅；没设置 HA 时提示先在「智能家居」中填写）；壳给出 `home_toggle_command` 时，「本机的快捷键支持」一节的「快捷键命令」在听写、语音编辑的命令旁列出 `--home-toggle` 及复制按钮，与会话无关。设置 › 隐私与历史多一行「家居指令」：设置好 HA（地址与令牌都已保存）时显示「发送到你的 Home Assistant」，否则显示「不发送」。
+
+### 36.10 门禁
+
+- `voltip-net`：`the_local_network_is_localhost_and_the_private_addresses`、`a_direct_stream_never_asks_the_plan`；桌面 `update.rs` 的局域网更新源用例补了 ULA 与 IPv4 映射地址，原断言不变。
+- `voltip-core`：
+  - `home::tests`：答复的 wire 与未知种类、`Debug` 不含令牌地址指令和答复、失败的文字、地址规则、期限、对话的保留时长、`HomeLink` 的 `Debug`、管线与令牌的检查、测试连接的结果。
+  - `home::names::tests`：六类名称的顺序、禁用隐藏与次要的实体和设备、规整与去重、上限与跳过。
+  - `vocabulary::tests::home_terms_lead_the_glossary_inside_the_same_caps`；`settings` 的三条（旧文件、令牌只在自己的条目、检查与规整）；`ui::tests::the_home_status_folds_and_the_probe_passes_through`；`runtime::home::tests`（链接要端口、地址和令牌；测试连接与名称同步的期限）。
+  - `dictation::engine` 的家居用例：交给 HA 且什么都不记录；没设置时不开麦；不问探针、不套场景；家居术语只在识别方式接收术语表时排在最前；无视输出方式、照常预览；取消的两种结局，以及连接和登录期间的取消（`regression_a_cancel_while_home_assistant_is_being_connected_to_sends_nothing`）；失败按种类；外层期限；5 分钟的对话与换连接；答复何时是卡片；日志只有长度与种类；计时。`dictation::mod::tests::a_home_take_ends_answered_after_commanding` 与失败码表；`FakeHome` 在 `fakes_behave_as_documented` 里；`last_result`、`phone`、`history` 的穷举用例。
+  - `tests/home.rs` 8 条（真实核心任务）：家居键走完一次 take 且不写历史；没设置时不开麦；`SetHome` 检查全部字段、令牌只进钥匙串、同步名称；同步失败保留旧名称并说明原因；被替换的连接的同步被丢弃；测试连接用表单的值且什么都不保存（之后不带表单值的测试连接用已保存的连接，钥匙串与设置文件仍是已保存的值，没有 `settings` 与 `home` 事件）；五个组合键互斥；家居键跟随激活方式、CLI 切换。`tests/activation.rs@a_home_press_without_home_assistant_opens_no_microphone_and_leaves_the_keys_working`：没有设置 HA 时按家居键立即得到 `home_unavailable`，不开麦，松开后没有动作，听写键随后照常开始一次听写。
+- `voltip-home`：`src/tests.rs`（路由与地址规则、答复解析与上限、错误码、`get_config`、注册表映射、连接、握手与断开的分类、默认期限、步骤名）；`tests/client.rs`（tokio-tungstenite 写的假 HA：令牌只在 `auth` 消息里、被拒的令牌每次调用只试一次、指令在登录之后发出之前询问一次能否发出（答否时不发指令帧）、`intent-end` 即答复、HA 的 error 答复与失败的运行、测试连接与指令和名称同步每一步的期限、注册表与分批读取的别名、注册表被拒、局域网直连而其他主机经记录请求的假代理、不可路由的私有地址也不经代理、公网 `http` 在拨号前被拒、不是 HA、连接断开）；`tests/logs.rs@the_logs_hold_no_token_host_command_answer_or_name` 捕获全部日志（含一条被叫停的指令），断言不含令牌、主机、指令、答复和名称。`tests/real.rs` 是 `#[ignore]` 的真机测试，地址和令牌只从环境变量读，不打印：
+
+  ```bash
+  read -rs VOLTIP_HOME_TEST_TOKEN && export VOLTIP_HOME_TEST_TOKEN
+  VOLTIP_HOME_TEST_URL=http://192.168.1.20:8123 cargo test -p voltip-home --test real -- --ignored --nocapture
+  ```
+
+  可选的 `VOLTIP_HOME_TEST_PIPELINE` 是管线 id，`VOLTIP_HOME_TEST_COMMAND` 是指令（默认「客厅温度是多少」，期望 `query_answer`；指令会真的执行，请选不改变任何东西的）。
+- bridge：`home_commands_parse_and_translate`；契约夹具（`commands.json` 的四条新命令，`state.json` 的设置与 `UiState.home`，`events.json` 的 `home`、`home_probe` 和家居 take 的各个相位）。
+- 桌面：`hotkey.rs@the_home_chord_is_refused_when_it_is_another_chord`、`held.rs@a_held_home_chord_ends_its_own_take_only`、`tests/cli.rs@home_toggle_flag_parses_into_a_home_edge_and_conflicts_with_the_other_actions`；`tests/ipc.rs` 4 条：五个组合键互斥；设置、令牌、测试连接与名称同步经命令层；命令层的家居 take（没设置时按下即拒、设置后交给 HA、不输入、不写历史）；真实客户端对本机没有监听的端口测试连接（不可达，答复不含地址和令牌）。手机两个壳的 `DESKTOP_ONLY` 列入四条命令。
+- TS：`packages/shared` 的 `home.test.ts`、`schema.test.ts`、`ipc-contract.test.ts`、`labels.test.ts`、`mock-backend.test.ts` 的 §36 用例；`packages/ui` 的 `Pill.test.tsx`（答复卡片，宽度回归测试不变）；`apps/desktop` 的 `Overlay.test.tsx`、`Home.test.tsx`、`SmartHomePane.test.tsx`、`Settings.test.tsx`（快捷键行）、`PrivacyPane.test.tsx`。
+
+### 36.11 限制与未验证
+
+- 只在桌面；手机没有家居键，也不连 HA。
+- 不朗读 HA 的回答，不自动重新开麦：回答反问要再按一次家居键。
+- 本地模型收不到 HA 的名称（36.5）；名称多的家里，排在后面的名称放不进 200 个 / 1000 字符，会被跳过。
+- 局域网里的 `http` 是明文，同一网络里能抓包的设备看得到令牌和指令；`https` 只认公开 CA 签发的证书（`docs/threat-model.md`）。
+- 家居 take 不进历史：要查发过的指令，看 HA 自己的记录。
+- 已验证（2026-11-29）：`crates/voltip-home/tests/real.rs` 在一台 HA 2026.11.3（HAOS 18.4）上通过，用的是一个只能从本地网络登录的非管理员用户的长期令牌：测试连接拿到版本与语言；名称同步读到 9 个区域、30 台设备、690 个实体，生成 86 个术语；「客厅温度是多少」得到 query_answer，耗时 163 ms，带回了对话 id。
+- 未验证：家居键的全局注册与按键只在无头的 mock runtime 上验证，没有在 Windows、macOS 和 X11 真机上按过。

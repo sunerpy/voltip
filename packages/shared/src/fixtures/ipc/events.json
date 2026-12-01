@@ -72,7 +72,8 @@
         "read": "summary",
         "history_range": "last_30_days",
         "write": "dictionary"
-      }
+      },
+      "home": {}
     },
     "secret_backend": "",
     "app_version": "",
@@ -100,6 +101,7 @@
         "hold": false,
         "toggle_command": "",
         "edit_toggle_command": "",
+        "home_toggle_command": "",
         "solo_keys": []
       },
       "solo_pressed": false
@@ -186,6 +188,10 @@
     },
     "network": {
       "proxy_password": false
+    },
+    "home": {
+      "token_saved": false,
+      "names_count": 0
     },
     "mcp": {
       "available": false,
@@ -459,6 +465,7 @@
       "switched_window": "paste_here",
       "insert_check": false,
       "result_cards_stay": false,
+      "follow_edits": true,
       "done_dwell_ms": 500,
       "asr_fallback": {
         "enabled": true,
@@ -503,6 +510,7 @@
     },
     "edit_hotkey": "Ctrl+Alt+E",
     "copy_last_hotkey": "Ctrl+Shift+V",
+    "home_hotkey": "Ctrl+Alt+H",
     "solo_key": "right_ctrl",
     "pairing_always_on": true,
     "phone_talk": "tap",
@@ -546,6 +554,10 @@
       "read": "full",
       "history_range": "last_7_days",
       "write": "dictionary"
+    },
+    "home": {
+      "url": "http://192.168.1.20:8123",
+      "pipeline": "01jdg7xw5q2m9v4k8t3r6n1c0z"
     }
   },
   {
@@ -753,12 +765,14 @@
     "backend": "global-shortcut · Windows · RegisterHotKey",
     "edit_registered": "Ctrl+Alt+E",
     "copy_last_registered": "Ctrl+Shift+V",
+    "home_registered": "Ctrl+Alt+H",
     "capabilities": {
       "global": true,
       "everywhere": true,
       "hold": true,
       "toggle_command": "voltip-desktop --toggle",
       "edit_toggle_command": "voltip-desktop --edit-toggle",
+      "home_toggle_command": "voltip-desktop --home-toggle",
       "solo_keys": [
         "right_ctrl",
         "right_alt",
@@ -781,12 +795,15 @@
     "backend": "global-shortcut · Linux · XWayland",
     "edit_error": "Ctrl+Alt+E 注册失败：already registered",
     "copy_last_error": "Ctrl+Shift+V 注册失败：already registered",
+    "learn_error": "Ctrl+Alt+L 与另一个快捷键相同，未生效",
+    "home_error": "Ctrl+Alt+H 与另一个快捷键相同，未生效",
     "capabilities": {
       "global": true,
       "everywhere": false,
       "hold": true,
       "toggle_command": "voltip-desktop --toggle",
       "edit_toggle_command": "voltip-desktop --edit-toggle",
+      "home_toggle_command": "voltip-desktop --home-toggle",
       "solo_keys": [
         "right_ctrl",
         "right_alt",
@@ -807,12 +824,14 @@
     "pressed": false,
     "capturing": false,
     "backend": "global-shortcut · Linux · Wayland",
+    "home_error": "Ctrl+Alt+H 未能生效：纯 Wayland 会话不允许应用设置全局快捷键。请在系统设置的自定义快捷键里把 Ctrl+Alt+H 绑定到命令 `voltip-desktop --home-toggle`",
     "capabilities": {
       "global": false,
       "everywhere": false,
       "hold": false,
       "toggle_command": "voltip-desktop --toggle",
       "edit_toggle_command": "voltip-desktop --edit-toggle",
+      "home_toggle_command": "voltip-desktop --home-toggle",
       "solo_keys": []
     },
     "solo_error": "右 Ctrl 无法单独触发：纯 Wayland 会话不允许应用监听全局按键",
@@ -853,7 +872,8 @@
         ],
         "current": "然后加上错误",
         "injected": 0,
-        "source": "local"
+        "source": "local",
+        "streaming": true
       },
       "locked": false
     },
@@ -882,7 +902,8 @@
         "current": "然后加上错误",
         "degraded": "live tap overrun: the decoder fell behind the microphone",
         "injected": 0,
-        "source": "local"
+        "source": "local",
+        "streaming": true
       },
       "locked": false
     },
@@ -917,7 +938,8 @@
         "current": "然后加上错误",
         "injected": 1,
         "source": "stream",
-        "provider": "aliyun"
+        "provider": "aliyun",
+        "streaming": true
       },
       "locked": false
     },
@@ -1602,6 +1624,79 @@
     "type": "history",
     "recent": [
       {
+        "id": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
+        "at_ms": 1758700600000,
+        "raw_text": "把 fetchUser 改成 async 然后加上错误处理",
+        "text": "把 fetchUser 改成 async，然后加上错误处理。",
+        "refined": true,
+        "asr_model": "Qwen/Qwen3-ASR-1.7B",
+        "asr_note": "gpu_failed_ran_on_cpu",
+        "asr_provider": "builtin",
+        "refine_model": "qwen/qwen3.8-27b",
+        "refine_provider": "groq",
+        "duration_ms": 3200,
+        "asr_ms": 640,
+        "refine_ms": 2400,
+        "outcome": {
+          "kind": "inserted",
+          "via": "paste",
+          "check": "unconfirmed"
+        },
+        "starred": true,
+        "mode": "whole_take",
+        "vocabulary": {
+          "corrections": [
+            {
+              "id": "3b241101-e2bb-4255-8caf-4136c566a962",
+              "count": 1
+            }
+          ],
+          "rules": [
+            {
+              "id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+              "count": 2
+            }
+          ]
+        },
+        "kind": "dictation",
+        "app": {
+          "id": "code",
+          "name": "Code"
+        },
+        "scene": {
+          "id": "5c0ffee0-1a2b-4c3d-8e4f-5a6b7c8d9e0f",
+          "name": "代码评审"
+        },
+        "preset": {
+          "id": "formal",
+          "name": "书面语"
+        },
+        "corrected": {
+          "text": "我在用 Qwen 4 max 做测试",
+          "at_ms": 1758700660000,
+          "via": "selection"
+        },
+        "timing": {
+          "pressed_at": 1758700593000,
+          "device_open_ms": 38,
+          "first_audio_ms": 212,
+          "first_text_ms": 640,
+          "released_ms": 3412,
+          "tail_ms": 150,
+          "asr_ms": 655,
+          "refine_ms": 2410,
+          "insert_ms": 96,
+          "done_ms": 6731
+        },
+        "glossary_sent": true
+      }
+    ],
+    "total": 1
+  },
+  {
+    "type": "history",
+    "recent": [
+      {
         "id": "1c2d3e4f-5a6b-4c8e-9f7a-0f3f1a1e8d4b",
         "at_ms": 1758700540000,
         "raw_text": "测试一下",
@@ -1638,10 +1733,9 @@
     "asr_model": "Qwen/Qwen3-ASR-1.7B",
     "asr_host": "",
     "local_ready": false,
-    "live_ready": true,
-    "live_source": "cloud",
-    "preview_source": "cloud",
-    "preview_provider": "local",
+    "live_ready": false,
+    "live_source": "local",
+    "preview_source": "local",
     "effective_output_mode": "whole_take",
     "language": "zh",
     "refine_enabled": true,
@@ -1760,6 +1854,67 @@
           "presets": ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.1-flash-lite"],
           "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
           "default_base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
+        "id": "xai",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "setup": true,
+        "asr": {
+          "model": "grok-voice-transcribe-2.0",
+          "presets": ["grok-voice-transcribe-2.0"],
+          "base_url": "https://api.x.ai/v1",
+          "default_base_url": "https://api.x.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        },
+        "llm": {
+          "model": "grok-4.3",
+          "presets": ["grok-4.3", "grok-4.20-0309-non-reasoning", "grok-4.7"],
+          "base_url": "https://api.x.ai/v1",
+          "default_base_url": "https://api.x.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
+        "id": "mistral",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "asr": {
+          "model": "voxtral-mini-transcribe-latest",
+          "presets": ["voxtral-mini-transcribe-latest", "voxtral-small-transcribe-3-0"],
+          "base_url": "https://api.mistral.ai/v1",
+          "default_base_url": "https://api.mistral.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        },
+        "llm": {
+          "model": "mistral-small-latest",
+          "presets": ["mistral-small-latest", "ministral-8b-latest", "mistral-large-latest"],
+          "base_url": "https://api.mistral.ai/v1",
+          "default_base_url": "https://api.mistral.ai/v1",
           "key": {
             "set": false,
             "source": "none"
@@ -2486,6 +2641,67 @@
         }
       },
       {
+        "id": "xai",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "setup": true,
+        "asr": {
+          "model": "grok-voice-transcribe-2.0",
+          "presets": ["grok-voice-transcribe-2.0"],
+          "base_url": "https://api.x.ai/v1",
+          "default_base_url": "https://api.x.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        },
+        "llm": {
+          "model": "grok-4.3",
+          "presets": ["grok-4.3", "grok-4.20-0309-non-reasoning", "grok-4.7"],
+          "base_url": "https://api.x.ai/v1",
+          "default_base_url": "https://api.x.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
+        "id": "mistral",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "asr": {
+          "model": "voxtral-mini-transcribe-latest",
+          "presets": ["voxtral-mini-transcribe-latest", "voxtral-small-transcribe-3-0"],
+          "base_url": "https://api.mistral.ai/v1",
+          "default_base_url": "https://api.mistral.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        },
+        "llm": {
+          "model": "mistral-small-latest",
+          "presets": ["mistral-small-latest", "ministral-8b-latest", "mistral-large-latest"],
+          "base_url": "https://api.mistral.ai/v1",
+          "default_base_url": "https://api.mistral.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
         "id": "siliconflow",
         "key": "required",
         "on_device": false,
@@ -3030,14 +3246,10 @@
     "asr_fallback": {
       "enabled": true,
       "in_use": true,
-      "selected_retry_at_ms": 1758787000000,
-      "selected_retry_reason": "quota",
       "models": [
         {
           "provider": "custom",
-          "model": "qwen3-asr-flash",
-          "retry_at_ms": 1758700660000,
-          "retry_reason": "outage"
+          "model": "qwen3-asr-flash"
         },
         {
           "provider": "builtin",
@@ -3066,7 +3278,7 @@
         }
       ]
     },
-    "glossary": "not_supported"
+    "glossary": "prompt"
   },
   {
     "type": "engines",
@@ -3205,6 +3417,67 @@
         }
       },
       {
+        "id": "xai",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "setup": true,
+        "asr": {
+          "model": "grok-voice-transcribe-2.0",
+          "presets": ["grok-voice-transcribe-2.0"],
+          "base_url": "https://api.x.ai/v1",
+          "default_base_url": "https://api.x.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        },
+        "llm": {
+          "model": "grok-4.3",
+          "presets": ["grok-4.3", "grok-4.20-0309-non-reasoning", "grok-4.7"],
+          "base_url": "https://api.x.ai/v1",
+          "default_base_url": "https://api.x.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
+        "id": "mistral",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "asr": {
+          "model": "voxtral-mini-transcribe-latest",
+          "presets": ["voxtral-mini-transcribe-latest", "voxtral-small-transcribe-3-0"],
+          "base_url": "https://api.mistral.ai/v1",
+          "default_base_url": "https://api.mistral.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        },
+        "llm": {
+          "model": "mistral-small-latest",
+          "presets": ["mistral-small-latest", "ministral-8b-latest", "mistral-large-latest"],
+          "base_url": "https://api.mistral.ai/v1",
+          "default_base_url": "https://api.mistral.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
         "id": "siliconflow",
         "key": "required",
         "on_device": false,
@@ -3749,14 +4022,10 @@
     "asr_fallback": {
       "enabled": true,
       "in_use": true,
-      "selected_retry_at_ms": 1758787000000,
-      "selected_retry_reason": "quota",
       "models": [
         {
           "provider": "custom",
-          "model": "qwen3-asr-flash",
-          "retry_at_ms": 1758700660000,
-          "retry_reason": "outage"
+          "model": "qwen3-asr-flash"
         },
         {
           "provider": "builtin",
@@ -3785,7 +4054,7 @@
         }
       ]
     },
-    "glossary": "not_supported"
+    "glossary": "prompt"
   },
   {
     "type": "engines",
@@ -3797,7 +4066,7 @@
     "live_ready": true,
     "live_source": "cloud",
     "preview_source": "cloud",
-    "preview_provider": "local",
+    "preview_provider": "builtin",
     "effective_output_mode": "live_inject",
     "language": "zh",
     "refine_enabled": true,
@@ -3925,6 +4194,67 @@
         }
       },
       {
+        "id": "xai",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "setup": true,
+        "asr": {
+          "model": "grok-voice-transcribe-2.0",
+          "presets": ["grok-voice-transcribe-2.0"],
+          "base_url": "https://api.x.ai/v1",
+          "default_base_url": "https://api.x.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        },
+        "llm": {
+          "model": "grok-4.3",
+          "presets": ["grok-4.3", "grok-4.20-0309-non-reasoning", "grok-4.7"],
+          "base_url": "https://api.x.ai/v1",
+          "default_base_url": "https://api.x.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
+        "id": "mistral",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "asr": {
+          "model": "voxtral-mini-transcribe-latest",
+          "presets": ["voxtral-mini-transcribe-latest", "voxtral-small-transcribe-3-0"],
+          "base_url": "https://api.mistral.ai/v1",
+          "default_base_url": "https://api.mistral.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        },
+        "llm": {
+          "model": "mistral-small-latest",
+          "presets": ["mistral-small-latest", "ministral-8b-latest", "mistral-large-latest"],
+          "base_url": "https://api.mistral.ai/v1",
+          "default_base_url": "https://api.mistral.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
         "id": "siliconflow",
         "key": "required",
         "on_device": false,
@@ -4469,14 +4799,10 @@
     "asr_fallback": {
       "enabled": true,
       "in_use": true,
-      "selected_retry_at_ms": 1758787000000,
-      "selected_retry_reason": "quota",
       "models": [
         {
           "provider": "custom",
-          "model": "qwen3-asr-flash",
-          "retry_at_ms": 1758700660000,
-          "retry_reason": "outage"
+          "model": "qwen3-asr-flash"
         },
         {
           "provider": "builtin",
@@ -4505,7 +4831,7 @@
         }
       ]
     },
-    "glossary": "not_supported"
+    "glossary": "prompt"
   },
   {
     "type": "engines",
@@ -4659,6 +4985,67 @@
           "presets": ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.1-flash-lite"],
           "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
           "default_base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
+        "id": "xai",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "setup": true,
+        "asr": {
+          "model": "grok-voice-transcribe-2.0",
+          "presets": ["grok-voice-transcribe-2.0"],
+          "base_url": "https://api.x.ai/v1",
+          "default_base_url": "https://api.x.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        },
+        "llm": {
+          "model": "grok-4.3",
+          "presets": ["grok-4.3", "grok-4.20-0309-non-reasoning", "grok-4.7"],
+          "base_url": "https://api.x.ai/v1",
+          "default_base_url": "https://api.x.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
+        "id": "mistral",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "asr": {
+          "model": "voxtral-mini-transcribe-latest",
+          "presets": ["voxtral-mini-transcribe-latest", "voxtral-small-transcribe-3-0"],
+          "base_url": "https://api.mistral.ai/v1",
+          "default_base_url": "https://api.mistral.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        },
+        "llm": {
+          "model": "mistral-small-latest",
+          "presets": ["mistral-small-latest", "ministral-8b-latest", "mistral-large-latest"],
+          "base_url": "https://api.mistral.ai/v1",
+          "default_base_url": "https://api.mistral.ai/v1",
           "key": {
             "set": false,
             "source": "none"
@@ -5375,6 +5762,67 @@
           "presets": ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.1-flash-lite"],
           "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
           "default_base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
+        "id": "xai",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "setup": true,
+        "asr": {
+          "model": "grok-voice-transcribe-2.0",
+          "presets": ["grok-voice-transcribe-2.0"],
+          "base_url": "https://api.x.ai/v1",
+          "default_base_url": "https://api.x.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        },
+        "llm": {
+          "model": "grok-4.3",
+          "presets": ["grok-4.3", "grok-4.20-0309-non-reasoning", "grok-4.7"],
+          "base_url": "https://api.x.ai/v1",
+          "default_base_url": "https://api.x.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
+        "id": "mistral",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "asr": {
+          "model": "voxtral-mini-transcribe-latest",
+          "presets": ["voxtral-mini-transcribe-latest", "voxtral-small-transcribe-3-0"],
+          "base_url": "https://api.mistral.ai/v1",
+          "default_base_url": "https://api.mistral.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        },
+        "llm": {
+          "model": "mistral-small-latest",
+          "presets": ["mistral-small-latest", "ministral-8b-latest", "mistral-large-latest"],
+          "base_url": "https://api.mistral.ai/v1",
+          "default_base_url": "https://api.mistral.ai/v1",
           "key": {
             "set": false,
             "source": "none"
@@ -6482,7 +6930,7 @@
         "capabilities": ["streaming"],
         "languages": ["zh", "en"],
         "size_bytes": 169347218,
-        "description": "边说边出字的预览模型（Zipformer 流式，中英混读，自带标点）；最终文本仍由所选引擎识别；169 MB",
+        "description": "边说边出字的预览模型（Zipformer 流式，中英混读，自带标点）；使用内置服务、实时识别模型或「整段输出」时只用于显示；169 MB",
         "recommended": false,
         "repo": "csukuangfj/sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05",
         "dir": "C:\\Users\\me\\AppData\\Roaming\\dev.voltip.desktop\\models\\zipformer-stream-zh-en",
@@ -6524,6 +6972,37 @@
           "kind": "installed",
           "path": "C:\\Users\\me\\AppData\\Roaming\\dev.voltip.desktop\\models\\zipformer-stream-zh-en",
           "installed_at": 1758700000
+        }
+      },
+      {
+        "id": "medasr",
+        "name": "医学口述",
+        "engine": "transcribe_cpp",
+        "tier": "medical",
+        "capabilities": ["offline", "whole_take_only"],
+        "languages": ["en"],
+        "size_bytes": 127712448,
+        "description": "Google MedASR，只识别英文，面向医学口述，输出需人工核对，不能用于诊断；按 Google HAI-DEF 使用条款提供；128 MB",
+        "recommended": false,
+        "repo": "handy-computer/medasr-gguf",
+        "dir": "C:\\Users\\me\\AppData\\Roaming\\dev.voltip.desktop\\models\\medasr",
+        "files": [
+          {
+            "name": "medasr-Q8_0.gguf",
+            "size_bytes": 127712448,
+            "urls": [
+              "https://huggingface.co/handy-computer/medasr-gguf/resolve/main/medasr-Q8_0.gguf",
+              "https://hf-mirror.com/handy-computer/medasr-gguf/resolve/main/medasr-Q8_0.gguf"
+            ]
+          }
+        ],
+        "terms": {
+          "kind": "hai_def",
+          "accepted": false
+        },
+        "active": false,
+        "state": {
+          "kind": "not_installed"
         }
       }
     ]
@@ -6639,7 +7118,7 @@
         "capabilities": ["streaming"],
         "languages": ["zh", "en"],
         "size_bytes": 169347218,
-        "description": "边说边出字的预览模型（Zipformer 流式，中英混读，自带标点）；最终文本仍由所选引擎识别；169 MB",
+        "description": "边说边出字的预览模型（Zipformer 流式，中英混读，自带标点）；使用内置服务、实时识别模型或「整段输出」时只用于显示；169 MB",
         "recommended": false,
         "repo": "csukuangfj/sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05",
         "dir": "C:\\Users\\me\\AppData\\Roaming\\dev.voltip.desktop\\models\\zipformer-stream-zh-en",
@@ -6697,7 +7176,7 @@
         "capabilities": ["streaming"],
         "languages": ["zh", "en"],
         "size_bytes": 169347218,
-        "description": "边说边出字的预览模型（Zipformer 流式，中英混读，自带标点）；最终文本仍由所选引擎识别；169 MB",
+        "description": "边说边出字的预览模型（Zipformer 流式，中英混读，自带标点）；使用内置服务、实时识别模型或「整段输出」时只用于显示；169 MB",
         "recommended": false,
         "repo": "csukuangfj/sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05",
         "dir": "C:\\Users\\me\\AppData\\Roaming\\dev.voltip.desktop\\models\\zipformer-stream-zh-en",
@@ -6751,7 +7230,7 @@
         "capabilities": ["streaming"],
         "languages": ["zh", "en"],
         "size_bytes": 169347218,
-        "description": "边说边出字的预览模型（Zipformer 流式，中英混读，自带标点）；最终文本仍由所选引擎识别；169 MB",
+        "description": "边说边出字的预览模型（Zipformer 流式，中英混读，自带标点）；使用内置服务、实时识别模型或「整段输出」时只用于显示；169 MB",
         "recommended": false,
         "repo": "csukuangfj/sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05",
         "dir": "C:\\Users\\me\\AppData\\Roaming\\dev.voltip.desktop\\models\\zipformer-stream-zh-en",
@@ -6806,7 +7285,7 @@
         "capabilities": ["streaming"],
         "languages": ["zh", "en"],
         "size_bytes": 169347218,
-        "description": "边说边出字的预览模型（Zipformer 流式，中英混读，自带标点）；最终文本仍由所选引擎识别；169 MB",
+        "description": "边说边出字的预览模型（Zipformer 流式，中英混读，自带标点）；使用内置服务、实时识别模型或「整段输出」时只用于显示；169 MB",
         "recommended": false,
         "repo": "csukuangfj/sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05",
         "dir": "C:\\Users\\me\\AppData\\Roaming\\dev.voltip.desktop\\models\\zipformer-stream-zh-en",
@@ -6963,7 +7442,7 @@
         "capabilities": ["streaming"],
         "languages": ["zh", "en"],
         "size_bytes": 169347218,
-        "description": "边说边出字的预览模型（Zipformer 流式，中英混读，自带标点）；最终文本仍由所选引擎识别；169 MB",
+        "description": "边说边出字的预览模型（Zipformer 流式，中英混读，自带标点）；使用内置服务、实时识别模型或「整段输出」时只用于显示；169 MB",
         "recommended": false,
         "repo": "csukuangfj/sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05",
         "dir": "C:\\Users\\me\\AppData\\Roaming\\dev.voltip.desktop\\models\\zipformer-stream-zh-en",
@@ -6999,6 +7478,37 @@
           "urls": [
             "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05.tar.bz2"
           ]
+        },
+        "active": false,
+        "state": {
+          "kind": "not_installed"
+        }
+      },
+      {
+        "id": "medasr",
+        "name": "医学口述",
+        "engine": "transcribe_cpp",
+        "tier": "medical",
+        "capabilities": ["offline", "whole_take_only"],
+        "languages": ["en"],
+        "size_bytes": 127712448,
+        "description": "Google MedASR，只识别英文，面向医学口述，输出需人工核对，不能用于诊断；按 Google HAI-DEF 使用条款提供；128 MB",
+        "recommended": false,
+        "repo": "handy-computer/medasr-gguf",
+        "dir": "C:\\Users\\me\\AppData\\Roaming\\dev.voltip.desktop\\models\\medasr",
+        "files": [
+          {
+            "name": "medasr-Q8_0.gguf",
+            "size_bytes": 127712448,
+            "urls": [
+              "https://huggingface.co/handy-computer/medasr-gguf/resolve/main/medasr-Q8_0.gguf",
+              "https://hf-mirror.com/handy-computer/medasr-gguf/resolve/main/medasr-Q8_0.gguf"
+            ]
+          }
+        ],
+        "terms": {
+          "kind": "hai_def",
+          "accepted": false
         },
         "active": false,
         "state": {
@@ -7195,6 +7705,166 @@
     "pairs": []
   },
   {
+    "type": "learn_notice",
+    "notice": {
+      "id": 4,
+      "outcome": {
+        "kind": "learned",
+        "pairs": [
+          {
+            "heard": "Quinn for",
+            "polished": "Qwen 4",
+            "history_id": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d"
+          }
+        ],
+        "safe": true
+      },
+      "shown": false
+    }
+  },
+  {
+    "type": "learn_notice",
+    "notice": {
+      "id": 4,
+      "outcome": {
+        "kind": "learned",
+        "pairs": [
+          {
+            "heard": "非书",
+            "polished": "飞书",
+            "history_id": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d"
+          }
+        ],
+        "safe": true
+      },
+      "shown": true,
+      "accepted": {
+        "added": 1,
+        "refused": 0,
+        "undo": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d"
+      },
+      "undone": {
+        "kind": "undone"
+      }
+    }
+  },
+  {
+    "type": "learn_notice",
+    "notice": {
+      "id": 5,
+      "outcome": {
+        "kind": "learned",
+        "pairs": [
+          {
+            "heard": "非",
+            "polished": "飞",
+            "history_id": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d"
+          }
+        ],
+        "safe": false
+      },
+      "shown": true
+    }
+  },
+  {
+    "type": "learn_notice",
+    "notice": {
+      "id": 5,
+      "outcome": {
+        "kind": "no_pairs"
+      },
+      "shown": true
+    }
+  },
+  {
+    "type": "learn_notice",
+    "notice": {
+      "id": 5,
+      "outcome": {
+        "kind": "unchanged"
+      },
+      "shown": true
+    }
+  },
+  {
+    "type": "learn_notice",
+    "notice": {
+      "id": 5,
+      "outcome": {
+        "kind": "no_match",
+        "context": true
+      },
+      "shown": true
+    }
+  },
+  {
+    "type": "learn_notice",
+    "notice": {
+      "id": 5,
+      "outcome": {
+        "kind": "no_match",
+        "context": false
+      },
+      "shown": true
+    }
+  },
+  {
+    "type": "learn_notice",
+    "notice": {
+      "id": 5,
+      "outcome": {
+        "kind": "no_selection"
+      },
+      "shown": true
+    }
+  },
+  {
+    "type": "learn_notice",
+    "notice": {
+      "id": 5,
+      "outcome": {
+        "kind": "too_long",
+        "max": 8000
+      },
+      "shown": true
+    }
+  },
+  {
+    "type": "learn_notice",
+    "notice": {
+      "id": 5,
+      "outcome": {
+        "kind": "terminal"
+      },
+      "shown": true
+    }
+  },
+  {
+    "type": "learn_notice",
+    "notice": {
+      "id": 5,
+      "outcome": {
+        "kind": "history_off"
+      },
+      "shown": true
+    }
+  },
+  {
+    "type": "learn_notice",
+    "notice": {
+      "id": 5,
+      "outcome": {
+        "kind": "failed",
+        "message": "clipboard: 无法读取剪贴板"
+      },
+      "shown": true
+    }
+  },
+  {
+    "type": "learn_notice",
+    "notice": null
+  },
+  {
     "type": "settings",
     "schema": 1,
     "theme": "graphite",
@@ -7232,6 +7902,7 @@
       "switched_window": "paste_here",
       "insert_check": false,
       "result_cards_stay": false,
+      "follow_edits": true,
       "done_dwell_ms": 500,
       "asr_fallback": {
         "enabled": true,
@@ -7276,6 +7947,7 @@
     },
     "edit_hotkey": null,
     "copy_last_hotkey": "Ctrl+Shift+V",
+    "home_hotkey": "Ctrl+Alt+H",
     "solo_key": "right_ctrl",
     "pairing_always_on": true,
     "phone_talk": "tap",
@@ -7319,6 +7991,10 @@
       "read": "full",
       "history_range": "last_7_days",
       "write": "dictionary"
+    },
+    "home": {
+      "url": "http://192.168.1.20:8123",
+      "pipeline": "01jdg7xw5q2m9v4k8t3r6n1c0z"
     }
   },
   {
@@ -7438,6 +8114,24 @@
       "clipboard_code": "remote_unavailable"
     },
     "session": 26,
+    "kind": "dictation"
+  },
+  {
+    "type": "dictation",
+    "phase": {
+      "phase": "done",
+      "text": "你好，世界。今天天气很好。",
+      "raw_text": "你好，世界。今天天气很好。",
+      "chars": 13,
+      "via": "clipboard",
+      "refined": false,
+      "duration_ms": 3200,
+      "asr_ms": 120,
+      "mode": "live_inject",
+      "clipboard_code": "target_changed",
+      "rest": "今天天气很好。"
+    },
+    "session": 8,
     "kind": "dictation"
   },
   {
@@ -8075,6 +8769,479 @@
     "default_dir": "",
     "moving": null,
     "last": null
+  },
+  {
+    "type": "settings",
+    "schema": 1,
+    "theme": "graphite",
+    "follow_system_theme": true,
+    "relay_url": "wss://relay.example.test/ws",
+    "relay_enabled": true,
+    "hotkey": "Ctrl+Alt+Space",
+    "engines": {
+      "asr_provider": "builtin",
+      "llm_provider": "groq",
+      "refine_enabled": true,
+      "refine_preset": "7e57ab1e-0b0e-4c0d-9e5e-7e57ab1e0b0e",
+      "providers": {
+        "groq": {
+          "llm_model": "openai/gpt-oss-20b"
+        },
+        "custom": {
+          "asr_model": "Qwen/Qwen3-ASR-1.7B",
+          "asr_url": "https://asr.example.test",
+          "llm_model": "claude-opus-5-5",
+          "llm_url": "http://127.0.0.1:8787/v1",
+          "llm_api": "responses",
+          "llm_reasoning": "high"
+        }
+      },
+      "local_device": "auto",
+      "language": "zh",
+      "provider_preview": true,
+      "local_preview": true,
+      "output_mode": "whole_take",
+      "vad_trim": false,
+      "chinese_script": "simplified",
+      "inject": "paste",
+      "clipboard_after": "keep",
+      "switched_window": "paste_here",
+      "insert_check": false,
+      "result_cards_stay": false,
+      "follow_edits": true,
+      "done_dwell_ms": 500,
+      "asr_fallback": {
+        "enabled": true,
+        "on_outage": true,
+        "models": [
+          {
+            "provider": "custom",
+            "model": "qwen3-asr-flash"
+          },
+          {
+            "provider": "builtin",
+            "model": ""
+          },
+          {
+            "provider": "local",
+            "model": "qwen3-asr-0.6b"
+          },
+          {
+            "provider": "local",
+            "model": "paraformer-zh"
+          }
+        ]
+      },
+      "llm_fallback": {
+        "enabled": true,
+        "models": [
+          {
+            "provider": "openai",
+            "model": "gpt-6-luna"
+          }
+        ]
+      }
+    },
+    "locale": "zh-cn",
+    "auto_update": true,
+    "activation": "hold_or_toggle",
+    "hold_threshold_ms": 300,
+    "extra_recording_ms": 150,
+    "context_sharing": {
+      "app_name": false,
+      "window_title": true
+    },
+    "edit_hotkey": "Ctrl+Alt+E",
+    "copy_last_hotkey": "Ctrl+Shift+V",
+    "solo_key": "right_ctrl",
+    "pairing_always_on": true,
+    "phone_talk": "tap",
+    "history": {
+      "enabled": true,
+      "keep": 200
+    },
+    "audio_cache": {
+      "enabled": true,
+      "keep": 50,
+      "max_mb": 500
+    },
+    "backup": {
+      "weekly": false,
+      "folder": "D:\\同步盘\\Voltip 备份"
+    },
+    "overlay": "top",
+    "microphone": "wasapi:{0.0.1.00000000}.{c2}",
+    "recording": {
+      "source": "mixed",
+      "output_device": "wasapi:{0.0.0.00000000}.{a1}",
+      "max_minutes": 60,
+      "echo_cancel": false,
+      "ready_sound": true
+    },
+    "serve": {
+      "enabled": true,
+      "port": 47840,
+      "preset": "prompt",
+      "scene": "5c0ffee0-1a2b-4c3d-8e4f-5a6b7c8d9e0f"
+    },
+    "proxy": {
+      "mode": "manual",
+      "server": "http://proxy.example.com:3128",
+      "username": "alice",
+      "no_proxy": "corp.example.com,10.0.0.0/8"
+    },
+    "mcp": {
+      "enabled": true,
+      "port": 47841,
+      "read": "full",
+      "history_range": "last_7_days",
+      "write": "dictionary"
+    },
+    "home": {}
+  },
+  {
+    "type": "home",
+    "token_saved": true,
+    "names_count": 42,
+    "synced_at_ms": 1758700600000
+  },
+  {
+    "type": "home",
+    "token_saved": false,
+    "names_count": 0
+  },
+  {
+    "type": "home",
+    "token_saved": false,
+    "names_count": 0,
+    "error": "unreachable"
+  },
+  {
+    "type": "home",
+    "token_saved": false,
+    "names_count": 0,
+    "error": "timeout"
+  },
+  {
+    "type": "home",
+    "token_saved": false,
+    "names_count": 0,
+    "error": "tls"
+  },
+  {
+    "type": "home",
+    "token_saved": false,
+    "names_count": 0,
+    "error": "not_home_assistant"
+  },
+  {
+    "type": "home",
+    "token_saved": false,
+    "names_count": 0,
+    "error": "auth"
+  },
+  {
+    "type": "home",
+    "token_saved": false,
+    "names_count": 0,
+    "error": "pipeline_not_found"
+  },
+  {
+    "type": "home",
+    "token_saved": false,
+    "names_count": 0,
+    "error": "protocol"
+  },
+  {
+    "type": "home_probe",
+    "result": "ok",
+    "version": "2026.11.3",
+    "latency_ms": 86
+  },
+  {
+    "type": "home_probe",
+    "result": "ok",
+    "latency_ms": 40
+  },
+  {
+    "type": "home_probe",
+    "result": "failed",
+    "reason": "auth",
+    "detail": "auth_invalid"
+  },
+  {
+    "type": "home_probe",
+    "result": "failed",
+    "reason": "unsupported"
+  },
+  {
+    "type": "home_probe",
+    "result": "failed",
+    "reason": "url_missing"
+  },
+  {
+    "type": "home_probe",
+    "result": "failed",
+    "reason": "invalid_url"
+  },
+  {
+    "type": "home_probe",
+    "result": "failed",
+    "reason": "plain_http"
+  },
+  {
+    "type": "home_probe",
+    "result": "failed",
+    "reason": "invalid_pipeline"
+  },
+  {
+    "type": "home_probe",
+    "result": "failed",
+    "reason": "token_missing"
+  },
+  {
+    "type": "home_probe",
+    "result": "failed",
+    "reason": "invalid_token"
+  },
+  {
+    "type": "home_probe",
+    "result": "failed",
+    "reason": "unreachable"
+  },
+  {
+    "type": "home_probe",
+    "result": "failed",
+    "reason": "timeout"
+  },
+  {
+    "type": "home_probe",
+    "result": "failed",
+    "reason": "tls"
+  },
+  {
+    "type": "home_probe",
+    "result": "failed",
+    "reason": "not_home_assistant"
+  },
+  {
+    "type": "home_probe",
+    "result": "failed",
+    "reason": "auth"
+  },
+  {
+    "type": "home_probe",
+    "result": "failed",
+    "reason": "pipeline_not_found"
+  },
+  {
+    "type": "home_probe",
+    "result": "failed",
+    "reason": "protocol"
+  },
+  {
+    "type": "dictation",
+    "phase": {
+      "phase": "listening",
+      "started_at": 1758700600200,
+      "ready": true,
+      "live": {
+        "committed": [],
+        "current": "打开客厅等",
+        "injected": 0,
+        "source": "local"
+      },
+      "locked": false
+    },
+    "session": 30,
+    "kind": "home"
+  },
+  {
+    "type": "dictation",
+    "phase": {
+      "phase": "processing",
+      "stage": "commanding",
+      "started_at": 1758700601620,
+      "stage_started_at": 1758700602030,
+      "preview": "打开客厅等"
+    },
+    "session": 30,
+    "kind": "home"
+  },
+  {
+    "type": "dictation",
+    "phase": {
+      "phase": "answered",
+      "text": "打开客厅灯",
+      "raw_text": "打开客厅等",
+      "duration_ms": 1620,
+      "asr_ms": 410,
+      "answer": {
+        "kind": {
+          "type": "action_done"
+        },
+        "speech": "已打开客厅的灯",
+        "success": [
+          {
+            "name": "客厅",
+            "kind": "area",
+            "id": "living_room"
+          },
+          {
+            "name": "吸顶灯",
+            "kind": "entity",
+            "id": "light.living_room"
+          },
+          {
+            "name": "灯带",
+            "kind": "entity",
+            "id": "light.living_room_strip"
+          }
+        ]
+      },
+      "timing": {
+        "pressed_at": 1758700596000,
+        "device_open_ms": 35,
+        "first_audio_ms": 180,
+        "released_ms": 1620,
+        "tail_ms": 0,
+        "asr_ms": 410,
+        "insert_ms": 0,
+        "home_ms": 420,
+        "done_ms": 2450
+      }
+    },
+    "session": 30,
+    "kind": "home"
+  },
+  {
+    "type": "dictation",
+    "phase": {
+      "phase": "answered",
+      "text": "客厅温度是多少",
+      "raw_text": "客厅温度是多少",
+      "duration_ms": 1620,
+      "asr_ms": 410,
+      "answer": {
+        "kind": {
+          "type": "query_answer"
+        },
+        "speech": "客厅现在 23 度"
+      }
+    },
+    "session": 31,
+    "kind": "home"
+  },
+  {
+    "type": "dictation",
+    "phase": {
+      "phase": "answered",
+      "text": "打开书房灯",
+      "raw_text": "打开书房灯",
+      "duration_ms": 1620,
+      "asr_ms": 410,
+      "answer": {
+        "kind": {
+          "type": "error",
+          "code": "no_valid_targets"
+        },
+        "speech": "抱歉，没有找到叫书房灯的设备"
+      }
+    },
+    "session": 32,
+    "kind": "home"
+  },
+  {
+    "type": "dictation",
+    "phase": {
+      "phase": "answered",
+      "text": "打开所有的灯",
+      "raw_text": "打开所有的灯",
+      "duration_ms": 1620,
+      "asr_ms": 410,
+      "answer": {
+        "kind": {
+          "type": "action_done"
+        },
+        "speech": "已打开部分灯",
+        "success": [
+          {
+            "name": "客厅灯",
+            "kind": "entity",
+            "id": "light.living_room"
+          }
+        ],
+        "failed": [
+          {
+            "name": "卧室灯",
+            "kind": "entity",
+            "id": "light.bedroom"
+          },
+          {
+            "name": "书房",
+            "kind": "area"
+          }
+        ]
+      }
+    },
+    "session": 33,
+    "kind": "home"
+  },
+  {
+    "type": "dictation",
+    "phase": {
+      "phase": "answered",
+      "text": "把空调打开",
+      "raw_text": "把空调打开",
+      "duration_ms": 1620,
+      "asr_ms": 410,
+      "answer": {
+        "kind": {
+          "type": "query_answer"
+        },
+        "speech": "要调到多少度？",
+        "continue_conversation": true
+      }
+    },
+    "session": 34,
+    "kind": "home"
+  },
+  {
+    "type": "dictation",
+    "phase": {
+      "phase": "answered",
+      "text": "晚安",
+      "raw_text": "晚安",
+      "duration_ms": 1620,
+      "asr_ms": 410,
+      "answer": {
+        "kind": {
+          "type": "unknown"
+        }
+      }
+    },
+    "session": 35,
+    "kind": "home"
+  },
+  {
+    "type": "dictation",
+    "phase": {
+      "phase": "failed",
+      "code": "home_unavailable",
+      "message": "home: 没有设置 Home Assistant"
+    },
+    "session": 36,
+    "kind": "home"
+  },
+  {
+    "type": "dictation",
+    "phase": {
+      "phase": "failed",
+      "code": "home",
+      "message": "home: 连不上 Home Assistant：connection refused"
+    },
+    "session": 37,
+    "kind": "home"
   },
   {
     "type": "paste_result",

@@ -60,7 +60,7 @@ pub const DEV_DATA_DIR_ENV: &str = "VOLTIP_DEV_DATA_DIR";
 /// (`packages/shared/src/schema.ts` `CommandArgs`) and the IPC fixtures
 /// (`packages/shared/src/fixtures/ipc/commands.json`) must name exactly this set; `tests/ipc.rs`
 /// checks all three against each other.
-pub const COMMANDS: [&str; 161] = [
+pub const COMMANDS: [&str; 175] = [
     "core_state",
     "pairing_start",
     "pairing_join_code",
@@ -86,6 +86,8 @@ pub const COMMANDS: [&str; 161] = [
     "settings_set_hotkey",
     "settings_set_edit_hotkey",
     "settings_set_copy_last_hotkey",
+    "settings_set_learn_hotkey",
+    "settings_set_home_hotkey",
     "settings_set_solo_key",
     "settings_set_microphone",
     "settings_set_recording",
@@ -101,6 +103,10 @@ pub const COMMANDS: [&str; 161] = [
     "dictation_stop",
     "dictation_cancel",
     "dictation_dismiss",
+    "learn_notice_accept",
+    "learn_notice_undo",
+    "learn_notice_dismiss",
+    "learn_notice_keep",
     "hotkey_edge",
     "settings_set_activation",
     "settings_set_engines",
@@ -119,6 +125,7 @@ pub const COMMANDS: [&str; 161] = [
     "history_delete",
     "history_clear",
     "history_star",
+    "history_clear_corrected",
     "history_process",
     "history_process_cancel",
     "audio_cache_clear",
@@ -155,6 +162,8 @@ pub const COMMANDS: [&str; 161] = [
     "model_import",
     "model_folder_open",
     "model_link_open",
+    "model_terms_accept",
+    "model_terms_open",
     "models_location_choose",
     "models_location_reset",
     "models_location_cancel",
@@ -203,6 +212,9 @@ pub const COMMANDS: [&str; 161] = [
     "mcp_undo",
     "settings_set_proxy",
     "network_refresh",
+    "settings_set_home",
+    "home_probe",
+    "home_sync_names",
     "refine_notice_close",
     "usage_refresh",
     "usage_notice_dismiss",
@@ -221,6 +233,8 @@ pub const COMMANDS: [&str; 161] = [
     "overlay_copy",
     "overlay_paste",
     "open_history",
+    "open_suggestions",
+    "open_privacy",
     "phone_share_text",
 ];
 
@@ -236,6 +250,13 @@ pub fn data_dir() -> std::path::PathBuf {
         return path.into();
     }
     directories::ProjectDirs::from("dev", "voltip", "Voltip").map(|d| d.data_dir().to_path_buf()).unwrap_or_else(|| std::env::temp_dir().join("voltip"))
+}
+
+/// The user's Home Assistant as the core reaches it (docs/dictation.md §36): `voltip-home`'s
+/// WebSocket client over the shell's `network` (`CoreConfig::network`), so an address on the local
+/// network is reached directly and any other through the proxy plan.
+pub fn home_client(network: &Arc<voltip_net::Network>) -> Arc<dyn voltip_core::home::HomeAssistant> {
+    Arc::new(voltip_home::HomeClient::new(Arc::clone(network)))
 }
 
 /// OS keychain store scoped to the current user (nothing is touched until the first read). A macOS
@@ -416,6 +437,53 @@ fn settings_set_edit_hotkey(bridge: tauri::State<'_, Bridge>, hotkey: Option<Str
     Ok(bridge.dispatch(UiCommand::SettingsSetEditHotkey { hotkey })?)
 }
 
+/// 从选中文字学习's chord (docs/dictation.md §35): a chord, or `null` for none (`--learn-selection`
+/// keeps working). The core validates it like the dictation hotkey, refuses the other three chords,
+/// persists and re-emits `settings`; the hotkey module re-registers.
+#[tauri::command]
+fn settings_set_learn_hotkey(bridge: tauri::State<'_, Bridge>, hotkey: Option<String>) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::SettingsSetLearnHotkey { hotkey })?)
+}
+
+/// The home key's chord (docs/dictation.md §36): a chord, or `null` for none (`--home-toggle` keeps
+/// working). The core validates it like the dictation hotkey, refuses the other four chords,
+/// persists and re-emits `settings`; the hotkey module re-registers.
+#[tauri::command]
+fn settings_set_home_hotkey(bridge: tauri::State<'_, Bridge>, hotkey: Option<String>) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::SettingsSetHomeHotkey { hotkey })?)
+}
+
+/// The learn notice's 加入词典 (docs/dictation.md §35).
+#[tauri::command]
+fn learn_notice_accept(bridge: tauri::State<'_, Bridge>, id: u64) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::LearnNoticeAccept { id })?)
+}
+
+/// The learn notice's 撤销.
+#[tauri::command]
+fn learn_notice_undo(bridge: tauri::State<'_, Bridge>, id: u64) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::LearnNoticeUndo { id })?)
+}
+
+/// The learn notice's ×.
+#[tauri::command]
+fn learn_notice_dismiss(bridge: tauri::State<'_, Bridge>, id: u64) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::LearnNoticeDismiss { id })?)
+}
+
+/// The learn notice's 查看 and 打开设置 (docs/dictation.md §35): the notice stays its whole time
+/// again while the main window opens the page.
+#[tauri::command]
+fn learn_notice_keep(bridge: tauri::State<'_, Bridge>, id: u64) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::LearnNoticeKeep { id })?)
+}
+
+/// The history detail's 移除 (docs/dictation.md §35): the user's correction of the entry is forgotten.
+#[tauri::command]
+fn history_clear_corrected(bridge: tauri::State<'_, Bridge>, id: String) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::HistoryClearCorrected { id })?)
+}
+
 /// 复制上一条结果's chord (docs/dictation.md §28): a chord, or `null` for none (`--copy-last` and
 /// the tray's entry keep working). The core validates it like the dictation hotkey, refuses the
 /// other two chords, persists and re-emits `settings`; the hotkey module re-registers.
@@ -503,7 +571,7 @@ fn dictation_dismiss(bridge: tauri::State<'_, Bridge>, session: u64) -> Result<(
 /// A key transition for the core's activation machine (docs/dictation.md §13). The OS hotkey
 /// handler dispatches the same command itself; this entry exists for the webview (a `ui` edge
 /// from a test or a remote page) and stamps the core's clock when `at_ms` is absent. `purpose`
-/// picks the key (`dictation`, the default, or `edit` — docs/dictation.md §19).
+/// picks the key (`dictation`, the default; `edit`, docs/dictation.md §19; `home`, §36).
 #[tauri::command]
 fn hotkey_edge(
     bridge: tauri::State<'_, Bridge>,
@@ -959,6 +1027,21 @@ fn model_link_open(bridge: tauri::State<'_, Bridge>, id: String, file: String, s
     tauri_plugin_opener::open_url(url, None::<&str>).map_err(|e| e.to_string())
 }
 
+/// Agree, on this computer, to the terms model `id` comes under (docs/dictation.md §10.10); the
+/// library and the engines arrive again as events.
+#[tauri::command]
+fn model_terms_accept(bridge: tauri::State<'_, Bridge>, id: String) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::ModelTermsAccept { id })?)
+}
+
+/// Open the terms model `id` comes under, or what they prohibit, in the browser. The webview names
+/// the model and the page; the address comes from the core's catalogue.
+#[tauri::command]
+fn model_terms_open(bridge: tauri::State<'_, Bridge>, id: String, link: voltip_tauri_bridge::TermsLink) -> Result<(), String> {
+    let url = bridge.model_terms_link(&id, link)?;
+    tauri_plugin_opener::open_url(url, None::<&str>).map_err(|e| e.to_string())
+}
+
 /// 更改位置 (docs/dictation.md §10.9): the folder dialog, titled `title` and opening where the
 /// library is, then the move into the folder chosen; `false` when the dialog was closed. Progress
 /// and the end arrive as `models_location` events. The webview never names the folder.
@@ -1329,6 +1412,29 @@ fn network_refresh(bridge: tauri::State<'_, Bridge>) -> Result<(), String> {
     Ok(bridge.dispatch(UiCommand::NetworkRefresh)?)
 }
 
+/// The user's Home Assistant (docs/dictation.md §36): its address and Assist pipeline, and the
+/// token for the keychain (`null` keeps the saved one, `""` removes it). The core checks and
+/// persists them, re-emits `settings` and `home`, and syncs the names again; a refusal arrives as
+/// an `error` event.
+#[tauri::command]
+fn settings_set_home(bridge: tauri::State<'_, Bridge>, url: Option<String>, pipeline: Option<String>, token: Option<String>) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::SettingsSetHome { url, pipeline, token })?)
+}
+
+/// 测试连接 (docs/dictation.md §36): sign in to Home Assistant with the form's values (absent or
+/// blank: the saved ones; the token is never stored by it); answered by a `home_probe` event.
+#[tauri::command]
+fn home_probe(bridge: tauri::State<'_, Bridge>, url: Option<String>, token: Option<String>, pipeline: Option<String>) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::HomeProbe { url, token, pipeline })?)
+}
+
+/// Read the names of Home Assistant's areas, devices and entities again now (docs/dictation.md
+/// §36); a `home` event says how it went.
+#[tauri::command]
+fn home_sync_names(bridge: tauri::State<'_, Bridge>) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::HomeSyncNames)?)
+}
+
 /// Close the built-in AI polish service's notice (docs/dictation.md §3.6); it stays away a day.
 #[tauri::command]
 fn refine_notice_close(bridge: tauri::State<'_, Bridge>) -> Result<(), String> {
@@ -1539,6 +1645,34 @@ fn open_history<R: Runtime>(app: tauri::AppHandle<R>) -> Result<(), String> {
     app.emit_to(MAIN_WINDOW, MAIN_REQUEST_EVENT, serde_json::json!({ "action": "history" })).map_err(|e| e.to_string())
 }
 
+/// The learn notice's 查看 (docs/dictation.md §35): the main window comes up on the dictionary's
+/// learning suggestions.
+#[tauri::command]
+fn open_suggestions<R: Runtime>(app: tauri::AppHandle<R>) -> Result<(), String> {
+    show_main_window(&app);
+    app.emit_to(MAIN_WINDOW, MAIN_REQUEST_EVENT, serde_json::json!({ "action": "suggestions" })).map_err(|e| e.to_string())
+}
+
+/// The learn notice's 打开设置 while the history is off (docs/dictation.md §35): the main window
+/// comes up on 设置 › 隐私.
+#[tauri::command]
+fn open_privacy<R: Runtime>(app: tauri::AppHandle<R>) -> Result<(), String> {
+    show_main_window(&app);
+    app.emit_to(MAIN_WINDOW, MAIN_REQUEST_EVENT, serde_json::json!({ "action": "privacy" })).map_err(|e| e.to_string())
+}
+
+/// 从选中文字学习 (docs/dictation.md §35) from the hotkey or `--learn-selection`: the core copies the
+/// selection in front and learns from it; the pill shows the notice.
+pub fn learn_selection<R: Runtime>(app: &tauri::AppHandle<R>, source: voltip_core::EdgeSource) {
+    let Some(bridge) = app.try_state::<Bridge>() else {
+        tracing::warn!(?source, "learn selection before the core is up; dropped");
+        return;
+    };
+    if let Err(e) = bridge.learn_selection(source) {
+        tracing::warn!(error = %e, ?source, "learn selection not accepted");
+    }
+}
+
 /// What the shell wires besides the core.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ShellOptions {
@@ -1595,8 +1729,8 @@ pub fn show_main_window<R: Runtime>(app: &tauri::AppHandle<R>) {
 }
 
 /// Apply a second invocation's arguments to this (running) instance: `--quit` exits, `--toggle` /
-/// `--edit-toggle` / `--cancel` reach the core as a CLI edge of the dictation or the edit key / a
-/// cancel; anything else brings the main window to the front.
+/// `--edit-toggle` / `--home-toggle` / `--cancel` reach the core as a CLI edge of the dictation, the
+/// edit or the home key / a cancel; anything else brings the main window to the front.
 pub fn on_second_instance<R: Runtime>(app: &tauri::AppHandle<R>, args: &[String]) {
     if cli::quit_from_args(args) {
         tracing::info!("quit requested by a second invocation");
@@ -1605,6 +1739,10 @@ pub fn on_second_instance<R: Runtime>(app: &tauri::AppHandle<R>, args: &[String]
     }
     if cli::copy_last_from_args(args) {
         copy_last::run(app, "cli");
+        return;
+    }
+    if cli::learn_selection_from_args(args) {
+        learn_selection(app, voltip_core::EdgeSource::Cli);
         return;
     }
     match cli::remote_from_args(args) {
@@ -1781,6 +1919,8 @@ pub fn build_app<R: Runtime>(
             settings_set_hotkey,
             settings_set_edit_hotkey,
             settings_set_copy_last_hotkey,
+            settings_set_learn_hotkey,
+            settings_set_home_hotkey,
             settings_set_solo_key,
             settings_set_microphone,
             settings_set_recording,
@@ -1796,6 +1936,10 @@ pub fn build_app<R: Runtime>(
             dictation_stop,
             dictation_cancel,
             dictation_dismiss,
+            learn_notice_accept,
+            learn_notice_undo,
+            learn_notice_dismiss,
+            learn_notice_keep,
             hotkey_edge,
             settings_set_activation,
             settings_set_engines,
@@ -1814,6 +1958,7 @@ pub fn build_app<R: Runtime>(
             history_delete,
             history_clear,
             history_star,
+            history_clear_corrected,
             history_process,
             history_process_cancel,
             audio_cache_clear,
@@ -1850,6 +1995,8 @@ pub fn build_app<R: Runtime>(
             model_import,
             model_folder_open,
             model_link_open,
+            model_terms_accept,
+            model_terms_open,
             models_location_choose,
             models_location_reset,
             models_location_cancel,
@@ -1898,6 +2045,9 @@ pub fn build_app<R: Runtime>(
             mcp_undo,
             settings_set_proxy,
             network_refresh,
+            settings_set_home,
+            home_probe,
+            home_sync_names,
             refine_notice_close,
             usage_refresh,
             usage_notice_dismiss,
@@ -1916,6 +2066,8 @@ pub fn build_app<R: Runtime>(
             overlay_copy,
             overlay_paste,
             open_history,
+            open_suggestions,
+            open_privacy,
             phone_share_text
         ])
 }
@@ -1950,7 +2102,7 @@ pub fn run() {
     };
     let action = args.action();
     // `--quit` and `--copy-last` only reach a running instance; they never start one.
-    let forward_only = matches!(action, cli::Action::Quit | cli::Action::CopyLast);
+    let forward_only = matches!(action, cli::Action::Quit | cli::Action::CopyLast | cli::Action::LearnSelection);
     let start_hidden = match &action {
         cli::Action::Gui { start_hidden, remote } => {
             if let Some(remote) = remote {
@@ -1960,7 +2112,7 @@ pub fn run() {
         }
         // Built like the GUI below so the single-instance plugin can hand `--quit` / `--copy-last`
         // to a running instance (and end this process); getting past `build` means there is none.
-        cli::Action::Quit | cli::Action::CopyLast => true,
+        cli::Action::Quit | cli::Action::CopyLast | cli::Action::LearnSelection => true,
         headless => {
             tracing::debug!(?headless, "headless action");
             // Unlocked handles: each write takes the lock briefly. Holding `stdout().lock()` across
@@ -1981,6 +2133,9 @@ pub fn run() {
     config.app_version = APP_VERSION.to_owned();
     // docs/dictation.md §27: the usage card asks the built-in service for this device's day.
     config.usage_probe = Some(Arc::new(voltip_cloud::HttpUsageProbe::new(&config.network)));
+    // docs/dictation.md §36: the home takes, 测试连接 and the name sync reach the user's Home
+    // Assistant, directly on the local network and through the proxy plan elsewhere.
+    config.home = Some(home_client(&config.network));
     // The phones get this computer's history and settings and upload their own records
     // (docs/dictation.md §20.8).
     config.sync_role = voltip_core::sync::SyncRole::Computer;

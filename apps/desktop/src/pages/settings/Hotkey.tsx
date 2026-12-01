@@ -136,6 +136,26 @@ function SessionCapabilities({ capabilities }: { capabilities: HotkeyCapabilitie
               }}
             />
           </div>
+          {/* docs/dictation.md §36: the home key's command, from a shell that names one. */}
+          {capabilities.home_toggle_command.length > 0 && (
+            <div className="flex max-w-full min-w-0 items-center gap-2">
+              <span className="shrink-0 text-[11px] text-fg-subtle">
+                {t("settings.hotkey.capabilities.homeCommand")}
+              </span>
+              <code
+                className="mono truncate text-[11px] text-fg-muted"
+                title={capabilities.home_toggle_command}>
+                {capabilities.home_toggle_command}
+              </code>
+              <IconButton
+                icon="copy"
+                label={t("settings.hotkey.capabilities.copyHome")}
+                onClick={() => {
+                  copy(capabilities.home_toggle_command);
+                }}
+              />
+            </div>
+          )}
         </StatusRow>
       </SettingsRows>
     </SettingsSection>
@@ -288,7 +308,11 @@ function SoloKeyRow({
  *  `settings.edit_hotkey` with its own recorder (`settings_set_edit_hotkey`, `null` = off) and the
  *  shell's `edit_registered` / `edit_error`; it needs the AI refine service, which the row says.
  *  复制上一条结果 (§28) is `settings.copy_last_hotkey` with a recorder of its own
- *  (`settings_set_copy_last_hotkey`, none by default) and `copy_last_registered` / `copy_last_error`. */
+ *  (`settings_set_copy_last_hotkey`, none by default) and `copy_last_registered` / `copy_last_error`;
+ *  从选中文字学习 (§35) likewise with `settings.learn_hotkey`, `settings_set_learn_hotkey` and
+ *  `learn_registered` / `learn_error`; 家居 (§36) with `settings.home_hotkey`,
+ *  `settings_set_home_hotkey` and `home_registered` / `home_error`, and the shell's
+ *  `home_toggle_command` next to the other two commands. */
 export function Hotkey() {
   const shell = useShell();
   const { backend } = useBackend();
@@ -355,20 +379,65 @@ export function Hotkey() {
   );
   const copyLastRecorder = useChordRecorder({ onCommit: saveCopyLast, onReject: reject });
   const copyLastRecording = copyLastRecorder.recording;
+  // docs/dictation.md §35: 从选中文字学习, recorded the same way; none by default.
+  const learnHotkey = state.settings.learn_hotkey ?? null;
+  const learnRegistered = learnHotkey !== null && status.learn_registered === learnHotkey;
+  const saveLearn = useCallback(
+    (combo: string | null) => {
+      void backend.invoke("settings_set_learn_hotkey", { hotkey: combo });
+    },
+    [backend],
+  );
+  const learnRecorder = useChordRecorder({ onCommit: saveLearn, onReject: reject });
+  const learnRecording = learnRecorder.recording;
+  // docs/dictation.md §36: the home key, recorded the same way; none by default. It needs a Home
+  // Assistant set up under 智能家居, which the row says.
+  const homeHotkey = state.settings.home_hotkey ?? null;
+  const homeRegistered = homeHotkey !== null && status.home_registered === homeHotkey;
+  const homeMissing = state.settings.home.url === undefined || !state.home.token_saved;
+  const saveHome = useCallback(
+    (combo: string | null) => {
+      void backend.invoke("settings_set_home_hotkey", { hotkey: combo });
+    },
+    [backend],
+  );
+  const homeRecorder = useChordRecorder({ onCommit: saveHome, onReject: reject });
+  const homeRecording = homeRecorder.recording;
+  // One recorder at a time.
   const startRecording = () => {
     editRecorder.cancel();
     copyLastRecorder.cancel();
+    learnRecorder.cancel();
+    homeRecorder.cancel();
     recorder.start();
   };
   const startEditRecording = () => {
     recorder.cancel();
     copyLastRecorder.cancel();
+    learnRecorder.cancel();
+    homeRecorder.cancel();
     editRecorder.start();
   };
   const startCopyLastRecording = () => {
     recorder.cancel();
     editRecorder.cancel();
+    learnRecorder.cancel();
+    homeRecorder.cancel();
     copyLastRecorder.start();
+  };
+  const startLearnRecording = () => {
+    recorder.cancel();
+    editRecorder.cancel();
+    copyLastRecorder.cancel();
+    homeRecorder.cancel();
+    learnRecorder.start();
+  };
+  const startHomeRecording = () => {
+    recorder.cancel();
+    editRecorder.cancel();
+    copyLastRecorder.cancel();
+    learnRecorder.cancel();
+    homeRecorder.start();
   };
 
   const platformText = platform ? platformLabel(platform, locale) : "—";
@@ -579,6 +648,131 @@ export function Hotkey() {
             )}
           </div>
         </StatusRow>
+        {/* docs/dictation.md §35: 从选中文字学习. */}
+        <StatusRow label={t("learn.settings.label")} help={t("learn.settings.help")}>
+          <div
+            className={`flex h-11 items-center gap-3 rounded-10 bg-surface px-3 ${learnRecording ? "border-2 border-primary" : "hairline"}`}
+            data-testid="learn-hotkey-recorder"
+            data-recording={learnRecording ? "true" : "false"}>
+            {learnRecording ? (
+              learnRecorder.preview ? (
+                <Keycaps keys={learnRecorder.preview} />
+              ) : (
+                <LampText tone="ok" pulse>
+                  {t("settings.hotkey.recording")}
+                </LampText>
+              )
+            ) : learnHotkey === null ? (
+              <span className="text-[12px] text-fg-subtle" data-testid="learn-hotkey-status">
+                {t("learn.settings.none")}
+              </span>
+            ) : (
+              <>
+                <Keycaps keys={learnHotkey} />
+                <span className="text-[12px] text-fg-subtle" data-testid="learn-hotkey-status">
+                  {status.learn_error
+                    ? t("settings.hotkey.savedFailed")
+                    : learnRegistered
+                      ? t("settings.hotkey.savedOk")
+                      : t("settings.hotkey.savedWaiting")}
+                </span>
+              </>
+            )}
+            <Button
+              size="sm"
+              variant={learnRecording ? "ghost" : "primary"}
+              aria-label={
+                learnRecording
+                  ? t("learn.settings.cancelLabel")
+                  : learnHotkey === null
+                    ? t("learn.settings.recordLabel")
+                    : t("learn.settings.rerecordLabel")
+              }
+              onClick={learnRecording ? learnRecorder.cancel : startLearnRecording}>
+              {learnRecording
+                ? t("settings.hotkey.cancelRecording")
+                : learnHotkey === null
+                  ? t("learn.settings.record")
+                  : t("settings.hotkey.record")}
+            </Button>
+            {learnHotkey !== null && (
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-label={t("learn.settings.clearLabel")}
+                onClick={() => {
+                  learnRecorder.cancel();
+                  saveLearn(null);
+                }}>
+                {t("learn.settings.clear")}
+              </Button>
+            )}
+          </div>
+        </StatusRow>
+        {/* docs/dictation.md §36: 家居. */}
+        <StatusRow
+          label={t("settings.hotkey.homeShortcut")}
+          help={t("settings.hotkey.homeShortcutHelp")}
+          note={homeMissing ? t("settings.hotkey.homeNeedsSetup") : undefined}>
+          <div
+            className={`flex h-11 items-center gap-3 rounded-10 bg-surface px-3 ${homeRecording ? "border-2 border-primary" : "hairline"}`}
+            data-testid="home-hotkey-recorder"
+            data-recording={homeRecording ? "true" : "false"}>
+            {homeRecording ? (
+              homeRecorder.preview ? (
+                <Keycaps keys={homeRecorder.preview} />
+              ) : (
+                <LampText tone="ok" pulse>
+                  {t("settings.hotkey.recording")}
+                </LampText>
+              )
+            ) : homeHotkey === null ? (
+              <span className="text-[12px] text-fg-subtle" data-testid="home-hotkey-status">
+                {t("settings.hotkey.homeNone")}
+              </span>
+            ) : (
+              <>
+                <Keycaps keys={homeHotkey} />
+                <span className="text-[12px] text-fg-subtle" data-testid="home-hotkey-status">
+                  {status.home_error
+                    ? t("settings.hotkey.savedFailed")
+                    : homeRegistered
+                      ? t("settings.hotkey.savedOk")
+                      : t("settings.hotkey.savedWaiting")}
+                </span>
+              </>
+            )}
+            <Button
+              size="sm"
+              variant={homeRecording ? "ghost" : "primary"}
+              aria-label={
+                homeRecording
+                  ? t("settings.hotkey.homeCancelLabel")
+                  : homeHotkey === null
+                    ? t("settings.hotkey.homeRecordLabel")
+                    : t("settings.hotkey.homeRerecordLabel")
+              }
+              onClick={homeRecording ? homeRecorder.cancel : startHomeRecording}>
+              {homeRecording
+                ? t("settings.hotkey.cancelRecording")
+                : homeHotkey === null
+                  ? t("settings.hotkey.homeRecord")
+                  : t("settings.hotkey.record")}
+            </Button>
+            {homeHotkey !== null && (
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-label={t("settings.hotkey.homeClearLabel")}
+                onClick={() => {
+                  homeRecorder.cancel();
+                  saveHome(null);
+                }}>
+                {t("settings.hotkey.homeClear")}
+              </Button>
+            )}
+          </div>
+        </StatusRow>
       </SettingsRows>
 
       <SettingsSection
@@ -678,6 +872,30 @@ export function Hotkey() {
             </Button>
           }>
           {status.copy_last_error}
+        </Banner>
+      )}
+      {status.learn_error && (
+        <Banner
+          tone="danger"
+          marker="bar"
+          actions={
+            <Button size="sm" onClick={startLearnRecording}>
+              {t("settings.hotkey.change")}
+            </Button>
+          }>
+          {status.learn_error}
+        </Banner>
+      )}
+      {status.home_error && (
+        <Banner
+          tone="danger"
+          marker="bar"
+          actions={
+            <Button size="sm" onClick={startHomeRecording}>
+              {t("settings.hotkey.change")}
+            </Button>
+          }>
+          {status.home_error}
         </Banner>
       )}
 
