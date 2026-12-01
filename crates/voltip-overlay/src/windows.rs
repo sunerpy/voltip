@@ -12,6 +12,9 @@
 //! `HWND_TOPMOST` also makes a window topmost again when another program took that away (placed it
 //! after an ordinary window or said `HWND_NOTOPMOST`). Nothing here activates the pill or changes
 //! the window in front: the paste goes to that window.
+//!
+//! [`restore_transparency`] gives the pill back the transparency a restart of dwm.exe took from it
+//! (docs/dictation.md §37, issue #287).
 
 #![allow(unsafe_code)]
 
@@ -21,7 +24,8 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use windows_sys::Win32::Foundation::{HWND, RECT, S_OK};
-use windows_sys::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
+use windows_sys::Win32::Graphics::Dwm::{DWM_BB_BLURREGION, DWM_BB_ENABLE, DWM_BLURBEHIND, DWMWA_CLOAKED, DwmEnableBlurBehindWindow, DwmGetWindowAttribute};
+use windows_sys::Win32::Graphics::Gdi::{CreateRectRgn, DeleteObject};
 use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 use windows_sys::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -43,6 +47,28 @@ const MAX_ABOVE: usize = 1024;
 pub fn raise(hwnd: isize) -> bool {
     // SAFETY: plain Win32 call on a window handle; a stale handle makes it fail (0).
     unsafe { SetWindowPos(hwnd as HWND, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS) != 0 }
+}
+
+/// Give `hwnd` its transparency again (docs/dictation.md §37, issue #287): the blur-behind with an
+/// empty region that tao 0.37.2 applies once, when it makes a transparent window (`on_create`),
+/// with the same arguments. dwm.exe keeps that state per window, and a new dwm.exe (after a
+/// restart: a crash, a driver update) has none of it: it composes the window's transparent area
+/// black while WebView2 still draws the pill, on every show until the window is made again; a
+/// repaint does not help. Applying it again is harmless, works on a hidden window and from any
+/// thread (kirocodex's isolated run, 2026-12-01, did it from another process). `false` when DWM
+/// refused: a window that is gone, or dwm.exe not up again yet.
+pub fn restore_transparency(hwnd: isize) -> bool {
+    // SAFETY: the region is this function's own: DWM copies it during the call, and it is deleted
+    // once. A stale window handle makes the call fail.
+    unsafe {
+        let region = CreateRectRgn(0, 0, -1, -1);
+        let blur = DWM_BLURBEHIND { dwFlags: DWM_BB_ENABLE | DWM_BB_BLURREGION, fEnable: 1, hRgnBlur: region, fTransitionOnMaximized: 0 };
+        let result = DwmEnableBlurBehindWindow(hwnd as HWND, &raw const blur);
+        if !region.is_null() {
+            DeleteObject(region);
+        }
+        result == S_OK
+    }
 }
 
 thread_local! {

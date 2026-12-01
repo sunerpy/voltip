@@ -91,6 +91,56 @@ describe("the 反馈 dialog", () => {
     expect(core.linksOpened).toEqual([]);
   });
 
+  /** User report 2026-11-19 (Paseo agent smart-cougar): 「設定視窗無法自由移動」. 反馈 is a dialog
+   *  over the main window like settings, its scrim over the title bar: the header drags the main
+   *  window (`data-tauri-drag-region="deep"`, read by Tauri's drag.js), × stays a button. */
+  it("regression: the dialog's header drags the main window like the title bar (user report 2026-11-19)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    renderApp({ backend: backend() });
+    const { page } = await openFeedback();
+    const header = page.querySelector("header");
+    expect(header).toHaveAttribute("data-tauri-drag-region", "deep");
+    expect(header).toHaveClass("select-none");
+    expect(
+      within(page)
+        .getByRole("heading", { name: "反馈", level: 2 })
+        .closest("[data-tauri-drag-region]"),
+    ).toBe(header);
+    const close = within(page).getByRole("button", { name: "关闭" });
+    expect(close.tagName).toBe("BUTTON");
+    // Nothing else drags: not the scrim, the panel or the form.
+    expect(screen.getByTestId("feedback-scrim")).not.toHaveAttribute("data-tauri-drag-region");
+    expect(page).not.toHaveAttribute("data-tauri-drag-region");
+    expect(
+      within(page).getByTestId("feedback-form").closest("[data-tauri-drag-region]"),
+    ).toBeNull();
+    expect(
+      within(page).getByTestId("feedback-form").querySelector("[data-tauri-drag-region]"),
+    ).toBeNull();
+  });
+
+  /** The same report: a window drag from the header, or a text selection in the description, may
+   *  end over the scrim. Only a press and a release both on the scrim close the dialog. */
+  it("regression: a press that starts in the dialog and is released over the scrim does not close it", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    renderApp({ backend: backend() });
+    const { user, page } = await openFeedback();
+    const scrim = screen.getByTestId("feedback-scrim");
+    for (const start of [
+      page.querySelector("header") ?? page,
+      within(page).getByRole("textbox", { name: "描述" }),
+    ]) {
+      await user.pointer([
+        { keys: "[MouseLeft>]", target: start },
+        { target: scrim },
+        { keys: "[/MouseLeft]" },
+      ]);
+      expect(screen.getByRole("dialog", { name: "反馈" })).toBeInTheDocument();
+    }
+    await user.click(scrim);
+    expect(screen.queryByRole("dialog", { name: "反馈" })).toBeNull();
+  });
+
   it("regression: a failed submission says why and keeps what was written", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const core = backend({ feedback: "rate_limited" });

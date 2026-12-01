@@ -245,6 +245,73 @@ describe("Settings · 外观", () => {
 });
 
 describe("Settings · 对话框", () => {
+  /** User report 2026-11-19 (Paseo agent smart-cougar): 「設定視窗無法自由移動，當桌面同時開啟多個程式
+   *  就會減低操作便利性。」 Settings is a dialog over the main window, and its scrim covers the title
+   *  bar: while it was open, nothing moved the window. `data-tauri-drag-region="deep"` is what
+   *  Tauri's injected drag.js reads (as on the title bar, TitleBar.test.tsx): a press there drags
+   *  the main window, and the buttons in it stay buttons. */
+  it("regression: the dialog's title row drags the main window like the title bar (user report 2026-11-19)", async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByRole("heading", { name: "首页", level: 1 });
+    await user.keyboard("{Control>},{/Control}");
+    const dialog = await screen.findByRole("dialog", { name: "设置" });
+
+    const header = dialog.querySelector("header");
+    expect(header).toHaveAttribute("data-tauri-drag-region", "deep");
+    expect(header).toHaveClass("select-none");
+    const title = within(dialog).getByRole("heading", { name: "设置", level: 2 });
+    const titleRow = title.closest("[data-tauri-drag-region]");
+    expect(titleRow).toHaveAttribute("data-tauri-drag-region", "deep");
+    expect(titleRow).toHaveClass("select-none");
+    // The buttons stay buttons: × in the header, the groups below the title row.
+    const close = within(dialog).getByRole("button", { name: "关闭" });
+    expect(close.tagName).toBe("BUTTON");
+    expect(close.closest("[data-tauri-drag-region]")).toBe(header);
+    for (const tab of within(dialog).getAllByRole("tab")) {
+      expect(tab.closest("[data-tauri-drag-region]")).toBeNull();
+    }
+    // Nothing else drags: not the scrim, the panel or the content.
+    expect(screen.getByTestId("settings-scrim")).not.toHaveAttribute("data-tauri-drag-region");
+    expect(dialog).not.toHaveAttribute("data-tauri-drag-region");
+    expect(
+      within(dialog).getByTestId("settings-content").closest("[data-tauri-drag-region]"),
+    ).toBeNull();
+    expect(
+      within(dialog).getByTestId("settings-content").querySelector("[data-tauri-drag-region]"),
+    ).toBeNull();
+  });
+
+  /** The same report: a drag of the window that starts in the dialog may end with the pointer over
+   *  the scrim, and so may a text selection. Only a press and a release both on the scrim close it. */
+  it("regression: a press that starts in the dialog and is released over the scrim does not close it", async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByRole("heading", { name: "首页", level: 1 });
+    await user.keyboard("{Control>},{/Control}");
+    const dialog = await screen.findByRole("dialog", { name: "设置" });
+    const scrim = screen.getByTestId("settings-scrim");
+
+    const header = dialog.querySelector("header");
+    expect(header).not.toBeNull();
+    await user.pointer([
+      { keys: "[MouseLeft>]", target: header ?? dialog },
+      { target: scrim },
+      { keys: "[/MouseLeft]" },
+    ]);
+    expect(screen.getByRole("dialog", { name: "设置" })).toBeInTheDocument();
+    await user.pointer([
+      { keys: "[MouseLeft>]", target: within(dialog).getByTestId("settings-content") },
+      { target: scrim },
+      { keys: "[/MouseLeft]" },
+    ]);
+    expect(screen.getByRole("dialog", { name: "设置" })).toBeInTheDocument();
+
+    // A press and a release on the scrim still close it.
+    await user.click(scrim);
+    expect(screen.queryByRole("dialog", { name: "设置" })).toBeNull();
+  });
+
   it("regression: settings open as a modal dialog over the previous page and close back to it", async () => {
     const user = userEvent.setup();
     renderApp();

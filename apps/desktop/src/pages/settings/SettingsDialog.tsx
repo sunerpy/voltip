@@ -2,6 +2,7 @@ import { IconButton, Keycap, useI18n, useUiState } from "@voltip/ui";
 import { settingsGroups } from "@voltip/shared/fixtures";
 import { useCallback, useEffect } from "react";
 import { useAppearance } from "../../app/appearance";
+import { useScrimDismiss } from "../../app/scrim";
 import { type SettingsSection, isSettingsSection, useRouter } from "../../app/router";
 import { settingsReadouts } from "../../shell/page-meta";
 import { Appearance } from "./Appearance";
@@ -73,6 +74,8 @@ export function SettingsDialog({ section }: { section: SettingsSection }) {
     i18n,
   );
 
+  const scrim = useScrimDismiss(close);
+
   const moveGroup = (delta: number) => {
     const idx = settingsGroups.findIndex((g) => g.id === section);
     const next = settingsGroups[(idx + delta + settingsGroups.length) % settingsGroups.length];
@@ -82,7 +85,7 @@ export function SettingsDialog({ section }: { section: SettingsSection }) {
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center scrim"
-      onClick={close}
+      {...scrim}
       data-testid="settings-scrim">
       <div
         role="dialog"
@@ -92,8 +95,10 @@ export function SettingsDialog({ section }: { section: SettingsSection }) {
           e.stopPropagation();
         }}
         className="flex h-[min(660px,calc(100vh-48px))] w-[min(1120px,calc(100vw-48px))] overflow-hidden rounded-14 bg-surface hairline shadow-win">
-        <nav className="flex w-[200px] shrink-0 flex-col border-r border-border bg-nav py-3">
-          <div className="px-4 pb-3">
+        <nav className="flex w-[200px] shrink-0 flex-col border-r border-border bg-nav pb-3">
+          {/* The title row and the header drag the main window, as its title bar does (the scrim
+              covers that): user report 2026-11-19, docs/frontend.md. */}
+          <div data-tauri-drag-region="deep" className="select-none px-4 pb-3 pt-3">
             <h2 id={TITLE_ID} className="text-[14px] font-semibold text-fg">
               {t("settings.title")}
             </h2>
@@ -142,7 +147,9 @@ export function SettingsDialog({ section }: { section: SettingsSection }) {
           </div>
         </nav>
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="flex h-12 shrink-0 items-center gap-4 border-b border-border px-6">
+          <header
+            data-tauri-drag-region="deep"
+            className="flex h-12 shrink-0 select-none items-center gap-4 border-b border-border px-6">
             <span className="text-[16px] font-semibold text-fg">
               {t(`settings.group.${section}`)}
             </span>

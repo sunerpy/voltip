@@ -25,7 +25,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     WS_EX_NOACTIVATE, WS_EX_TOPMOST, WS_EX_WINDOWEDGE, WS_OVERLAPPEDWINDOW, WS_POPUP, WindowFromPoint,
 };
 
-mod watch;
+pub mod app;
+pub mod watch;
 
 /// How long a window may take to come up, to the front or on top.
 pub const WAIT: Duration = Duration::from_secs(5);
@@ -52,6 +53,7 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lpar
         watch::note(hwnd, msg, wparam, lparam, 1);
         return 1;
     }
+    watch::count_system(msg);
     // SAFETY: the arguments Windows passed this window procedure.
     let result = unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) };
     watch::note(hwnd, msg, wparam, lparam, result);

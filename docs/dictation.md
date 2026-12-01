@@ -3457,6 +3457,7 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
   - 不争抢（`contest.rs`，X11 的 keeper 用同一套规则）：刚把悬浮窗抬到某个窗口之上、`AGAIN_AFTER` = 500 ms 之内它又回到上面，可能是取消置顶后又立刻钉上，也可能它在外壳更高的层带（开始菜单、通知中心），或者是会自己抢回最上层的程序。这时不立即再抬，而是等 500 ms 满了再看一次（Windows 用线程计时器，X11 用 keeper 自己的闹钟线程），那时仍有窗口盖住悬浮窗就抬起。所以取消置顶后立刻又钉上的窗口，半秒之内悬浮窗也回到它上面；一直抢回最上层的程序至多每 500 ms 被抬过一次，不会来回争抢。别的窗口到前台后照常立即抬起。任意一秒内这样的抬起至多 `RAISES_PER_SECOND` = 8 次。
 - **X11 显示期间**还有 `x11::Keeper`：自己的一条连接在根窗口上选 `SubstructureNotify`，一个线程等这些事件（没有轮询）。别的窗口映射（`MapNotify`）、重新叠放（`ConfigureNotify`、`CirculateNotify`）之后，若有窗口盖住悬浮窗（在它之上、已映射、不是 override-redirect、是 InputOutput 窗口、与它相交），就再发一次 `ConfigureWindow(Above)`，规则同上（500 ms 之内同一个窗口又回到上面时，闹钟线程到时给 keeper 自己的窗口发一条客户端消息，keeper 再看一次）。菜单、提示等 override-redirect 窗口留在悬浮窗上面。悬浮窗隐藏时向它自己的一个不映射的窗口发一条客户端消息，线程结束，连接随之关闭。没有窗口管理器时立即生效；有窗口管理器时这些请求由它决定（§32.3）。
 - 隐藏前取一张显示次数的票（`OverlaySlot::hide_ticket`），一帧之后只在期间没有再显示时才隐藏（`may_hide`）。
+- Windows 上每次显示和每个新状态还会重新应用透明，dwm.exe 重启后透明区不再变黑，见 §37。
 
 ### 32.3 限制
 
@@ -3939,3 +3940,31 @@ Word 里插入确认读到的光标前文字与粘贴的文字对不上，结论
 - 家居 take 不进历史：要查发过的指令，看 HA 自己的记录。
 - 已验证（2026-11-29）：`crates/voltip-home/tests/real.rs` 在一台 HA 2026.11.3（HAOS 18.4）上通过，用的是一个只能从本地网络登录的非管理员用户的长期令牌：测试连接拿到版本与语言；名称同步读到 9 个区域、30 台设备、690 个实体，生成 86 个术语；「客厅温度是多少」得到 query_answer，耗时 163 ms，带回了对话 id。
 - 未验证：家居键的全局注册与按键只在无头的 mock runtime 上验证，没有在 Windows、macOS 和 X11 真机上按过。
+
+## 37. 悬浮窗的透明（2026-12-01，issue #287）
+
+**问题**（issue #287，Windows）：用了一段时间后，悬浮窗四周出现一块 480×64 的黑框，胶囊本身照常显示；之后每次显示都是这样，重启 Voltip 才恢复。
+
+### 37.1 原因
+
+- 悬浮窗是透明窗口（`overlay.rs` 的 `transparent(true)`）。tao 0.37.2 只在建窗时（`on_create`，`tao-0.37.2/src/platform_impl/windows/window.rs:1202-1217`）调用一次 `DwmEnableBlurBehindWindow`，参数是 `DWM_BB_ENABLE | DWM_BB_BLURREGION`、`fEnable = TRUE`、空区域 `CreateRectRgn(0, 0, -1, -1)`。这个状态记在 dwm.exe 里。dwm.exe 重启后（崩溃、显卡驱动更新等），新的 dwm.exe 对这个窗口一无所知，把透明区合成为纯黑；WebView2 照常画出胶囊。tao 自己在 `event_loop.rs:856` 留着 `FIXME: detect WM_DWMCOMPOSITIONCHANGED and call DwmEnableBlurBehindWindow if necessary`。
+- 复现（kirocodex 2026-12-01，隔离的临时 EC2：Windows Server 2025 build 26100、Microsoft Basic Display Adapter、WebView2 158.0.4370.45、官方 0.3.1 便携版；证据包 `evidence.zip`，SHA-256 `36b8b032c4d4309b59fd7911a75d712f584984492b63b82bc3c52b2c6ca03793`）：悬浮窗后面放一个洋红窗口，采样悬浮窗窗口的四角。正常时读出洋红（胶囊的阴影处略暗）。强制结束这个会话的 dwm.exe、Windows 自动启动新的之后，`overlay-repro-product-isolation.log` 第 33–132 轮四角都是 (0,0,0)，连续显示隐藏不会恢复，同一实例上重复两次都是这样。
+- 黑框期间单独 `InvalidateRect + UpdateWindow` 无效（`invalidate-only.result`）；只对同一个 HWND 重新调用一次上面那组参数的 `DwmEnableBlurBehindWindow`，透明立刻恢复（`dwm-no-invalidate.result`，第 133 轮起），没有重建窗口，也没有重设 WebView2，而且是从另一个进程调用的。200 次普通显示隐藏、结束 WebView2 的 GPU 进程、Win+Ctrl+Shift+B（图形重置）、改分辨率都没有复现。原报告的自然触发是哪一种（睡眠唤醒、远程桌面、驱动重置）没有证实。
+- 自 Windows 8 起 `WM_DWMCOMPOSITIONCHANGED` 不再发送，DWM 重启时窗口也收不到可靠的通知，所以修复不靠消息。
+
+### 37.2 修复（`crates/voltip-overlay/src/windows.rs`、`apps/desktop/src-tauri/src/overlay.rs`）
+
+- `voltip_overlay::windows::restore_transparency(hwnd)`：用 tao 那组参数再调用一次 `DwmEnableBlurBehindWindow`，之后删掉区域。幂等，任何线程都可以调用，对隐藏的窗口同样有效。
+- `overlay::reveal` 在悬浮窗从隐藏到显示时、以及显示中的状态种类变化时（例如录音中到处理中、处理中到已插入，`pill_for`，或「已复制上一条结果」、学习提示这类固定状态），在 `show()` 之前调用它。同一状态里的更新（实时预览的部分结果最多每 80 ms 一次，`PARTIAL_THROTTLE`）不重复调用。显示前的状态记在 `OverlaySlot` 里，隐藏时清掉。调用失败只记 debug 日志。
+- 只在 Windows 上调用；macOS 和 X11 的透明不归 DWM 管。调试用的不透明窗口（`VOLTIP_DEV_OPAQUE_OVERLAY=1`）不调用。
+
+### 37.3 限制
+
+- 悬浮窗显示期间 dwm.exe 重启的，要到这次听写的下一个状态（或下一次显示）才恢复透明，其间四周是黑的。
+- 修的是 dwm.exe 重启这一种已证实的原因；如果别的原因也能让透明区变黑，这次的修复不一定覆盖。
+
+### 37.4 门禁
+
+- `overlay.rs` 的单元测试，假窗口按证据表现（DWM 重启后变黑，`show()` 不能恢复，重新应用能恢复）：`regression_a_show_after_a_window_manager_restart_restores_the_transparency`、`regression_a_new_state_on_a_visible_pill_restores_the_transparency`、`updates_within_one_state_do_not_apply_the_transparency_again`、`the_opaque_debug_window_never_gets_the_transparency`。修复前（`reveal` 只在隐藏时 `show()`）前两条按「DWM 重启后透明区仍是黑的」失败。
+- `crates/voltip-overlay/tests/dwm_windows.rs`（CI `windows-native` 的最后一个测试步，便携版 exe，`#[ignore]`，只在 `VOLTIP_TEST_RESTART_DWM=1` 时运行）：洋红窗口在前，`--toggle` 显示悬浮窗，等它画出来后在 0.5 秒内 5 次读取窗口边缘的四个点（顶行距左右 10 px，左右边缘中部），都要透出洋红；然后只结束本会话的 dwm.exe，等新的 dwm.exe 出现并重新合成屏幕（测试窗口中心连续 3 次读出洋红，上限 60 s），确认悬浮窗还是同一个窗口，再显示两次，四个点都要仍是洋红，不能是黑色。顺带打印测试窗口在重启期间收到的系统广播。
+- 对照：`ci.yml` 的 `workflow_dispatch` 输入 `dwm_control` 打开时，再用官方 0.3.2 便携版（从 release 下载并核对 SHA-256）跑同一个测试，`VOLTIP_TEST_DWM_EXPECT=black`：0.3.2 的悬浮窗在重启后必须是黑边，证明这台 runner 能复现 #287。

@@ -51,6 +51,14 @@ on:
         description: Update 0.2.1 to this build on Windows and read the interface each window runs
         type: boolean
         default: false
+      # The control of the pill's transparency test (docs/dictation.md §37, issue #287): the official
+      # 0.3.2, from before the fix, through the same restart of dwm.exe; its pill must come back
+      # with a black margin, which shows the runner reproduces the issue. Off by default;
+      # `-f dwm_control=true`.
+      dwm_control:
+        description: Restart dwm.exe under the official 0.3.2 too and expect its pill's black margin
+        type: boolean
+        default: false
 
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
@@ -559,6 +567,13 @@ jobs:
           $PSVersionTable.PSVersion.ToString()
           (Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, BuildNumber | Format-List | Out-String).Trim()
           (Get-CimInstance Win32_Processor | Select-Object -First 1).Name
+          # What the pill's real tests draw on (app_windows.rs, dwm_windows.rs).
+          Add-Type -AssemblyName System.Windows.Forms
+          $screen = [System.Windows.Forms.Screen]::PrimaryScreen
+          "screen $($screen.Bounds.Width)x$($screen.Bounds.Height), work area $($screen.WorkingArea)"
+          (Get-CimInstance Win32_VideoController | ForEach-Object { "display adapter: $($_.Name) ($($_.DriverVersion))" }) -join "`n"
+          $wv2 = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          "WebView2: $((Get-ItemProperty -Path $wv2 -Name pv -ErrorAction SilentlyContinue).pv)"
 
       - name: Download dist/windows-x64
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -655,8 +670,8 @@ jobs:
           rustup toolchain install
           rustc --version && cargo --version
 
-      - name: Build the real pill's test
-        run: cargo test -p voltip-overlay --test app_windows --no-run
+      - name: Build the real pill's tests
+        run: cargo test -p voltip-overlay --test app_windows --test dwm_windows --no-run
 
       - name: Portable exe — the pill above the window in front
         timeout-minutes: 8
@@ -754,6 +769,70 @@ jobs:
         run: |
           $setup = Get-ChildItem dist-windows -Filter '*-setup.exe' | Select-Object -First 1
           ./scripts/smoke-windows-update.ps1 -Setup $setup.FullName -OutDir smoke-windows-update -Run silent
+
+      # The pill keeps its transparency when dwm.exe restarts (docs/dictation.md §37, issue #287):
+      # the portable exe's pill over a magenta window of the test's own, read at its transparent
+      # margin before and after the session's dwm.exe is ended
+      # (crates/voltip-overlay/tests/dwm_windows.rs). It ends the desktop window manager, so it is
+      # the job's last test step, runs after a failed step too (it is evidence of its own), and the
+      # summaries so far are uploaded first, in case the runner does not come back from it.
+      - name: Upload the run summaries before the window manager restarts
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-native-run-before-dwm-${{ github.run_attempt }}
+          path: |
+            smoke-native-windows/*.txt
+            smoke-windows-gui/*.txt
+            smoke-windows-overlay/*.log
+            smoke-windows-paste/*.txt
+            smoke-tray-windows/*.txt
+            smoke-windows-update/*.txt
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Portable exe — the pill keeps its transparency when dwm.exe restarts
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        run: |
+          # No Voltip of an earlier step may run: the test's instance would hand over to it.
+          Get-Process -Name voltip-desktop, 'Voltip_*-setup' -ErrorAction SilentlyContinue | ForEach-Object {
+            "stopping $($_.Name) $($_.Id)"
+            Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue
+            $_.WaitForExit(10000) | Out-Null
+          }
+          $exe = Get-ChildItem portable -Recurse -Filter 'voltip-desktop.exe' | Select-Object -First 1
+          if (-not $exe) { throw 'no voltip-desktop.exe in the portable zip' }
+          New-Item -ItemType Directory -Force smoke-windows-overlay | Out-Null
+          $env:VOLTIP_DESKTOP_EXE = $exe.FullName
+          $env:VOLTIP_OVERLAY_APP_LOG = Join-Path (Resolve-Path smoke-windows-overlay) 'dwm-app.log'
+          $env:VOLTIP_TEST_RESTART_DWM = '1'
+          cargo test -p voltip-overlay --test dwm_windows -- --ignored --test-threads=1 --nocapture
+
+      # On demand (`dwm_control`): the official 0.3.2 through the same restart; its pill must come
+      # back black (the issue), or the test above proves nothing on this runner. The digest is the
+      # release's asset digest.
+      - name: Control — the official 0.3.2 from its release
+        if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.dwm_control }}
+        shell: bash
+        run: |
+          .github/scripts/fetch-pinned.sh "https://github.com/$GITHUB_REPOSITORY/releases/download/v0.3.2/Voltip_0.3.2_x64-portable.zip" \
+            157b4524e1d7256c94f70518678ee74fd27824d26aa95fef4901960969ca7238 old-release/Voltip_0.3.2_x64-portable.zip
+
+      - name: Control — the official 0.3.2's pill turns black when dwm.exe restarts
+        if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.dwm_control }}
+        timeout-minutes: 5
+        run: |
+          Get-Process -Name voltip-desktop -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.Id -Force; $_.WaitForExit(10000) | Out-Null }
+          Expand-Archive -LiteralPath old-release/Voltip_0.3.2_x64-portable.zip -DestinationPath old-portable
+          $exe = Get-ChildItem old-portable -Recurse -Filter 'voltip-desktop.exe' | Select-Object -First 1
+          if (-not $exe) { throw 'no voltip-desktop.exe in the 0.3.2 portable zip' }
+          New-Item -ItemType Directory -Force smoke-windows-overlay | Out-Null
+          $env:VOLTIP_DESKTOP_EXE = $exe.FullName
+          $env:VOLTIP_OVERLAY_APP_LOG = Join-Path (Resolve-Path smoke-windows-overlay) 'dwm-control-app.log'
+          $env:VOLTIP_TEST_RESTART_DWM = '1'
+          $env:VOLTIP_TEST_DWM_EXPECT = 'black'
+          cargo test -p voltip-overlay --test dwm_windows -- --ignored --test-threads=1 --nocapture
 
       - name: Save the smoke test's models
         if: github.ref == 'refs/heads/main' && steps.smoke-models.outputs.cache-hit != 'true'

@@ -75,11 +75,14 @@ pub struct OverlaySlot {
     /// How many times the pill was shown: a hide waits a frame, and a show in that frame (the next
     /// take's first phase) cancels it.
     shows: AtomicU64,
+    /// The pill state the window shows since it was last revealed ([`reveal`]); `None` while it is
+    /// hidden.
+    revealed: Mutex<Option<String>>,
 }
 
 impl Default for OverlaySlot {
     fn default() -> Self {
-        Self { state: Mutex::new(LIVE_STATE.to_owned()), shows: AtomicU64::new(0) }
+        Self { state: Mutex::new(LIVE_STATE.to_owned()), shows: AtomicU64::new(0), revealed: Mutex::new(None) }
     }
 }
 
@@ -107,6 +110,78 @@ impl OverlaySlot {
     /// since (it would hide the pill of a take that has just started).
     pub fn may_hide(&self, ticket: u64) -> bool {
         self.shows.load(Ordering::SeqCst) == ticket
+    }
+
+    /// The window was hidden: the next [`reveal`] shows it anew.
+    pub fn hidden(&self) {
+        *self.revealed.lock() = None;
+    }
+}
+
+/// The pill window as the show path sees it ([`reveal`]); a fake in the tests.
+pub trait PillSurface {
+    /// Give the window its transparency again (docs/dictation.md §37); `false` when the system
+    /// refused.
+    fn restore_transparency(&self) -> bool;
+    /// Whether the window is on screen.
+    fn is_visible(&self) -> bool;
+    /// Put the window on screen, without activating it.
+    fn show(&self) -> tauri::Result<()>;
+}
+
+impl<R: Runtime> PillSurface for tauri::WebviewWindow<R> {
+    fn restore_transparency(&self) -> bool {
+        #[cfg(target_os = "windows")]
+        let restored = self.hwnd().is_ok_and(|hwnd| voltip_overlay::windows::restore_transparency(hwnd.0 as isize));
+        // macOS and X11 keep a window's transparency themselves: nothing to give back.
+        #[cfg(not(target_os = "windows"))]
+        let restored = true;
+        restored
+    }
+
+    fn is_visible(&self) -> bool {
+        tauri::WebviewWindow::is_visible(self).unwrap_or(false)
+    }
+
+    fn show(&self) -> tauri::Result<()> {
+        tauri::WebviewWindow::show(self)
+    }
+}
+
+/// Show the pill window for pill state `kind` when it is hidden. A window made transparent (all but
+/// the debug opaque one, [`DEV_OPAQUE_OVERLAY_ENV`]) gets its transparency again first, on a show
+/// and when the state changes on screen: a restart of dwm.exe took it, and the transparent area
+/// was black from then on (docs/dictation.md §37, issue #287). The live preview's updates of one
+/// state (every 80 ms at most) leave it alone.
+pub fn reveal<S: PillSurface>(surface: &S, slot: &OverlaySlot, kind: &str, transparent: bool) -> tauri::Result<()> {
+    let visible = surface.is_visible();
+    let fresh = {
+        let mut revealed = slot.revealed.lock();
+        let fresh = !visible || revealed.as_deref() != Some(kind);
+        if fresh {
+            *revealed = Some(kind.to_owned());
+        }
+        fresh
+    };
+    if transparent && fresh && !surface.restore_transparency() {
+        tracing::debug!(kind, "overlay transparency not applied again");
+    }
+    if !visible {
+        surface.show()?;
+    }
+    Ok(())
+}
+
+/// Whether the pill window is made transparent: always, but for the debug opaque one.
+fn transparent_window() -> bool {
+    !dev_opaque_overlay_requested(std::env::var(DEV_OPAQUE_OVERLAY_ENV).ok().as_deref(), cfg!(debug_assertions))
+}
+
+/// [`reveal`] the managed pill window.
+fn reveal_window<R: Runtime>(app: &AppHandle<R>, window: &tauri::WebviewWindow<R>, kind: &str) -> tauri::Result<()> {
+    match app.try_state::<OverlaySlot>() {
+        Some(slot) => reveal(window, &slot, kind, transparent_window()),
+        None => reveal(window, &OverlaySlot::default(), kind, transparent_window()),
     }
 }
 
@@ -178,6 +253,9 @@ pub fn hide<R: Runtime>(app: &AppHandle<R>) {
         if let Err(e) = window.hide() {
             tracing::warn!(error = %e, "overlay hide failed");
         }
+        if let Some(slot) = app.try_state::<OverlaySlot>() {
+            slot.hidden();
+        }
         let_go(&app);
     });
 }
@@ -202,8 +280,8 @@ pub fn pill_for(phase: &DictationPhase) -> Option<&'static str> {
 /// dismisses or the core returns to `Idle`.
 pub fn apply_phase<R: Runtime>(app: &AppHandle<R>, phase: &DictationPhase, placement: OverlayPlacement) {
     match pill_for(phase) {
-        Some(_) if placement != OverlayPlacement::Off => {
-            if let Err(e) = show_live(app, placement) {
+        Some(kind) if placement != OverlayPlacement::Off => {
+            if let Err(e) = show_live(app, placement, kind) {
                 tracing::warn!(error = %e, "overlay show failed");
             }
         }
@@ -213,8 +291,8 @@ pub fn apply_phase<R: Runtime>(app: &AppHandle<R>, phase: &DictationPhase, place
 
 /// Show the prewarmed live window (re-anchored for `placement`) without changing its route; a
 /// window that last showed a fixed state (the [`COPIED_STATE`] flash) is told to follow the take
-/// again.
-pub fn show_live<R: Runtime>(app: &AppHandle<R>, placement: OverlayPlacement) -> tauri::Result<()> {
+/// again. `kind` is the pill state of the phase ([`pill_for`]).
+pub fn show_live<R: Runtime>(app: &AppHandle<R>, placement: OverlayPlacement, kind: &str) -> tauri::Result<()> {
     prewarm(app)?;
     let Some(window) = app.get_webview_window(OVERLAY_LABEL) else { return Ok(()) };
     let Some((x, y)) = anchor(app, placement) else { return Ok(()) };
@@ -227,9 +305,7 @@ pub fn show_live<R: Runtime>(app: &AppHandle<R>, placement: OverlayPlacement) ->
     if !was_live {
         window.emit_to(OVERLAY_LABEL, OVERLAY_EVENT, OverlayState { state: LIVE_STATE })?;
     }
-    if !window.is_visible().unwrap_or(false) {
-        window.show()?;
-    }
+    reveal_window(app, &window, kind)?;
     keep_on_top(app, &window);
     Ok(())
 }
@@ -270,9 +346,7 @@ fn show_fixed<R: Runtime>(app: &AppHandle<R>, state: &'static str, placement: Ov
         slot.shown();
     }
     window.emit_to(OVERLAY_LABEL, OVERLAY_EVENT, OverlayState { state })?;
-    if !window.is_visible().unwrap_or(false) {
-        window.show()?;
-    }
+    reveal_window(app, &window, state)?;
     keep_on_top(app, &window);
     Ok(())
 }
@@ -449,8 +523,111 @@ fn anchor<R: Runtime>(app: &AppHandle<R>, placement: OverlayPlacement) -> Option
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
+    use std::cell::Cell;
+
     use super::*;
+
+    /// The pill window as Windows treated it in issue #287 (kirocodex's isolated run of the official
+    /// 0.3.1 on Windows Server 2025, 2026-12-01, `overlay-repro-product-isolation.log` and
+    /// `dwm-no-invalidate.result` in evidence.zip 36b8b032…): the window keeps its transparency
+    /// through any number of shows and hides; once dwm.exe restarted, its transparent area is black
+    /// on every later show (rounds 33–132), a repaint does not help, and the blur-behind applied again
+    /// to the same window brings the transparency back (round 133 on).
+    struct FakePill {
+        visible: Cell<bool>,
+        transparent: Cell<bool>,
+        restores: Cell<u32>,
+    }
+
+    impl FakePill {
+        fn new() -> Self {
+            Self { visible: Cell::new(false), transparent: Cell::new(true), restores: Cell::new(0) }
+        }
+
+        /// dwm.exe restarted: the new one composes the window's transparent area black.
+        fn window_manager_restarted(&self) {
+            self.transparent.set(false);
+        }
+
+        /// The shell hid the window ([`hide`]).
+        fn hide(&self, slot: &OverlaySlot) {
+            self.visible.set(false);
+            slot.hidden();
+        }
+    }
+
+    impl PillSurface for FakePill {
+        fn restore_transparency(&self) -> bool {
+            self.restores.set(self.restores.get() + 1);
+            self.transparent.set(true);
+            true
+        }
+
+        fn is_visible(&self) -> bool {
+            self.visible.get()
+        }
+
+        fn show(&self) -> tauri::Result<()> {
+            self.visible.set(true);
+            Ok(())
+        }
+    }
+
+    /// Issue #287: after dwm.exe restarted, every later show of the pill drew a black 480×64 frame
+    /// around it until Voltip restarted. A show gives the window its transparency again.
+    #[test]
+    fn regression_a_show_after_a_window_manager_restart_restores_the_transparency() {
+        let (slot, pill) = (OverlaySlot::default(), FakePill::new());
+        reveal(&pill, &slot, "listening", true).unwrap();
+        pill.hide(&slot);
+        pill.window_manager_restarted();
+        reveal(&pill, &slot, "listening", true).unwrap();
+        assert!(pill.visible.get());
+        assert!(pill.transparent.get(), "the pill shown after dwm.exe restarted has a black frame (#287)");
+        pill.hide(&slot);
+        reveal(&pill, &slot, "inserted", true).unwrap();
+        assert!(pill.transparent.get(), "and so does every later show");
+    }
+
+    /// Issue #287, dwm.exe restarting while the pill shows: the take's next state gives the window
+    /// its transparency again, without waiting for the next take.
+    #[test]
+    fn regression_a_new_state_on_a_visible_pill_restores_the_transparency() {
+        let (slot, pill) = (OverlaySlot::default(), FakePill::new());
+        reveal(&pill, &slot, "listening", true).unwrap();
+        pill.window_manager_restarted();
+        reveal(&pill, &slot, "processing", true).unwrap();
+        assert!(pill.transparent.get(), "the take's next state still has the black frame (#287)");
+    }
+
+    /// The live preview updates the listening pill up to every 80 ms (`PARTIAL_THROTTLE`): those
+    /// updates leave the window's transparency alone; each show and each new state applies it once.
+    #[test]
+    fn updates_within_one_state_do_not_apply_the_transparency_again() {
+        let (slot, pill) = (OverlaySlot::default(), FakePill::new());
+        for _ in 0..5 {
+            reveal(&pill, &slot, "listening", true).unwrap();
+        }
+        assert_eq!(pill.restores.get(), 1, "the show applies it, the updates of the same state do not");
+        reveal(&pill, &slot, "processing", true).unwrap();
+        reveal(&pill, &slot, "processing", true).unwrap();
+        assert_eq!(pill.restores.get(), 2);
+        pill.hide(&slot);
+        reveal(&pill, &slot, "processing", true).unwrap();
+        assert_eq!(pill.restores.get(), 3, "a show after a hide applies it again, in the same state too");
+    }
+
+    /// `VOLTIP_DEV_OPAQUE_OVERLAY=1` (debug builds): the window was made opaque, so it is left alone.
+    #[test]
+    fn the_opaque_debug_window_never_gets_the_transparency() {
+        let (slot, pill) = (OverlaySlot::default(), FakePill::new());
+        reveal(&pill, &slot, "listening", false).unwrap();
+        reveal(&pill, &slot, "processing", false).unwrap();
+        assert_eq!(pill.restores.get(), 0);
+        assert!(pill.visible.get());
+    }
 
     /// docs/dictation.md §28: 复制上一条结果 flashes the pill only between takes, never over a take
     /// under way or a card still on screen, and never with the pill off.
