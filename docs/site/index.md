@@ -228,6 +228,13 @@ home:
           - { name: Mistral AI, mark: mistral }
           - { name: SiliconFlow, mark: siliconflow }
           - { name: Alibaba Cloud Model Studio, mark: aliyun }
+          - { name: Doubao Speech, mark: volcengine_speech }
+          - { name: Tencent Cloud, mark: tencent }
+          - { name: iFlytek, mark: iflytek }
+          - { name: Baidu AI Cloud, mark: baidu }
+          - { name: StepFun, mark: stepfun }
+          - { name: Zhipu GLM, mark: glm }
+          - { name: Xiaomi MiMo, mark: mimo }
           - { name: OpenAI-compatible, icon: plug }
     polish:
       title: AI polish
