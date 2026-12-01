@@ -21,6 +21,7 @@ import {
   phoneTakeFinal,
   sentTextFinal,
   DEFAULT_DONE_DWELL_MS,
+  doneDwellMs,
   defaultEngineSettings,
   defaultSettings,
   dictationPhaseSchema,
@@ -592,15 +593,19 @@ describe("dictation contract (docs/dictation.md)", () => {
     expect(uiEventSchema.safeParse({ type: "engines", ...ENGINES }).success).toBe(true);
   });
 
-  it("§2: done_dwell_ms takes any positive whole number, so a settings file edited by hand still loads", () => {
+  it("§2: done_dwell_ms takes any whole number a settings file can hold, so one edited by hand still loads", () => {
     // The core checks 插入后提示显示时长 against its choices, as it checks recording.max_minutes.
     // A number outside them, edited by hand or written by a later version, must not make
     // `core_state` fail to parse: the window would fall back to placeholder settings.
     expect(engineSettingsSchema.parse({}).done_dwell_ms).toBe(DEFAULT_DONE_DWELL_MS);
     expect(engineSettingsSchema.parse({ done_dwell_ms: 100 }).done_dwell_ms).toBe(100);
     expect(engineSettingsSchema.parse({ done_dwell_ms: 500 }).done_dwell_ms).toBe(500);
-    expect(engineSettingsSchema.safeParse({ done_dwell_ms: 0 }).success).toBe(false);
+    // Rust's u32 reads 0 too, and sends it back in `core_state`.
+    expect(engineSettingsSchema.parse({ done_dwell_ms: 0 }).done_dwell_ms).toBe(0);
+    expect(engineSettingsSchema.safeParse({ done_dwell_ms: -1 }).success).toBe(false);
     expect(engineSettingsSchema.safeParse({ done_dwell_ms: 1.5 }).success).toBe(false);
+    // The notice stays as the core holds the number: within the choices' range.
+    expect([0, 100, 3000, 20_000].map(doneDwellMs)).toEqual([300, 300, 3000, 4000]);
   });
 });
 

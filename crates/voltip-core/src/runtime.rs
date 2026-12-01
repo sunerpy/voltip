@@ -2191,6 +2191,14 @@ impl Runtime {
     }
 
     fn set_engines(&mut self, engines: EngineSettings) -> Result<(), CoreError> {
+        // docs/dictation.md §2: 插入后提示显示时长 is one of the dwells the settings page offers. A
+        // number already saved stays (a settings file edited by hand loads as it is, and every engine
+        // block the window saves carries it): only a new one is checked, and here rather than in
+        // `check_engines`, which imports and 重新识别 on other models run on the saved settings.
+        if engines.done_dwell_ms != self.settings.engines.done_dwell_ms && !DONE_DWELL_MS_CHOICES.contains(&engines.done_dwell_ms) {
+            let choices = DONE_DWELL_MS_CHOICES.map(|ms| ms.to_string()).join(" / ");
+            return Err(CoreError::Invalid(format!("done_dwell_ms: 插入后提示显示时长须为 {choices} 毫秒之一")));
+        }
         self.check_engines(&engines)?;
         self.settings.engines = engines;
         self.settings_store.save(&self.settings)?;
@@ -2228,11 +2236,6 @@ impl Runtime {
             && !(1..=MAX_LOCAL_THREADS).contains(&threads)
         {
             return Err(CoreError::Invalid(format!("local_threads: 1–{MAX_LOCAL_THREADS}")));
-        }
-        // docs/dictation.md §2: one of the dwells the settings page offers.
-        if !DONE_DWELL_MS_CHOICES.contains(&engines.done_dwell_ms) {
-            let choices = DONE_DWELL_MS_CHOICES.map(|ms| ms.to_string()).join(" / ");
-            return Err(CoreError::Invalid(format!("done_dwell_ms: 插入后提示显示时长须为 {choices} 毫秒之一")));
         }
         for kind in [ServiceKind::Asr, ServiceKind::Llm] {
             check_fallback_models(kind, engines.fallback(kind), self.models.is_some().then_some(self.library.as_slice()))?;

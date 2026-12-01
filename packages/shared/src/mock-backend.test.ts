@@ -732,6 +732,23 @@ describe("MockBackend dictation pipeline (docs/dictation.md §2)", () => {
     expect(await take()).toMatchObject({ phase: "done", via: "paste" });
   });
 
+  it("regression (PR #272 review): a saved dwell outside the choices is kept when another engine setting changes", async () => {
+    // A settings file edited by hand loads as it is; every engine block the window saves carries
+    // the number, so refusing it would refuse every other engine setting too.
+    const saved = { ...defaultEngineSettings(), done_dwell_ms: 3000 };
+    const backend = new MockBackend({
+      now: () => clock,
+      history: [],
+      settings: { engines: saved },
+    });
+    const events = collect(backend);
+    await backend.invoke("settings_set_engines", { engines: { ...saved, language: "en" } });
+    expect(events.filter((e) => e.type === "error")).toEqual([]);
+    expect(backend.peek().settings.engines).toMatchObject({ language: "en", done_dwell_ms: 3000 });
+    await backend.invoke("settings_set_engines", { engines: { ...saved, done_dwell_ms: 3500 } });
+    expect(events.filter((e) => e.type === "error")).toHaveLength(1);
+  });
+
   it("docs/dictation.md §2: 插入后提示显示时长 sets how long a paste and 重新识别 stay, takes only its choices, and leaves a cancel alone", async () => {
     const backend = new MockBackend({
       now: () => clock,

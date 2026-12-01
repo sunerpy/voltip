@@ -268,6 +268,15 @@ export type FallbackSettings = z.infer<typeof fallbackSettingsSchema>;
 export const DONE_DWELL_MS_CHOICES = [300, 500, 800, 1000, 1500, 2500, 4000] as const;
 /** `voltip_core::DEFAULT_DONE_DWELL_MS`: the default of `done_dwell_ms`, the usual 2.5 s. */
 export const DEFAULT_DONE_DWELL_MS = 2500;
+/** `voltip_core::done_dwell` (docs/dictation.md §2): how long the notice stays for a saved
+ *  `done_dwell_ms`, held to the range of the choices (a settings file edited by hand may hold any
+ *  number). */
+export function doneDwellMs(saved: number): number {
+  return Math.min(
+    Math.max(...DONE_DWELL_MS_CHOICES),
+    Math.max(Math.min(...DONE_DWELL_MS_CHOICES), saved),
+  );
+}
 
 /** `Settings.engines` (`voltip_core::engines::EngineSettings`, `#[serde(default)]`): one provider
  *  per service, per-provider model / endpoint choices, the on-device runtime and the pipeline
@@ -326,10 +335,10 @@ export const engineSettingsSchema = z.object({
    *  Rust writes it only when on. */
   follow_edits: z.boolean().default(false),
   /** 插入后提示显示时长 (docs/dictation.md §2): how long the pill stays after a take was pasted,
-   *  or copied on purpose, in ms. One of `DONE_DWELL_MS_CHOICES`: the core checks it, as it
-   *  checks `recording.max_minutes`, so a settings file edited by hand still loads. Rust omits
-   *  the default. */
-  done_dwell_ms: z.number().int().positive().default(DEFAULT_DONE_DWELL_MS),
+   *  or copied on purpose, in ms. One of `DONE_DWELL_MS_CHOICES`: the core checks a new one, so
+   *  any whole number Rust's `u32` holds parses here, and a settings file edited by hand still
+   *  loads (`doneDwellMs` holds it to the choices' range). Rust omits the default. */
+  done_dwell_ms: z.number().int().nonnegative().default(DEFAULT_DONE_DWELL_MS),
   /** The recognition fallback models (docs/dictation.md §3.5); absent = off, none listed. */
   asr_fallback: fallbackSettingsSchema.optional(),
   /** The clean-up (and voice edit) fallback models; absent = off, none listed. */

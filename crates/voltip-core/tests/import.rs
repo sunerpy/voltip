@@ -124,17 +124,28 @@ struct Setup {
     fakes: Fakes,
     /// The saved fallback lists move on for failures too.
     on_outage: bool,
+    /// The saved 插入后提示显示时长 (docs/dictation.md §2).
+    done_dwell_ms: u32,
 }
 
 impl Default for Setup {
     fn default() -> Self {
-        Self { decoder: FakeMediaDecoder::new(25), built_in: BUILT_IN, imports: true, models: false, fakes: Fakes::default(), on_outage: false }
+        Self {
+            decoder: FakeMediaDecoder::new(25),
+            built_in: BUILT_IN,
+            imports: true,
+            models: false,
+            fakes: Fakes::default(),
+            on_outage: false,
+            done_dwell_ms: voltip_core::DEFAULT_DONE_DWELL_MS,
+        }
     }
 }
 
 fn start(dir: &Path, setup: Setup) -> Node {
-    SettingsStore::new(dir).save(&Settings { relay_enabled: false, engines: saved(setup.on_outage), ..Settings::default() }).unwrap();
-    let Setup { decoder, built_in, imports, models, fakes, on_outage: _ } = setup;
+    let engines = EngineSettings { done_dwell_ms: setup.done_dwell_ms, ..saved(setup.on_outage) };
+    SettingsStore::new(dir).save(&Settings { relay_enabled: false, engines, ..Settings::default() }).unwrap();
+    let Setup { decoder, built_in, imports, models, fakes, on_outage: _, done_dwell_ms: _ } = setup;
     let decoder = Arc::new(decoder);
     let mut config = CoreConfig::new(dir.to_path_buf());
     config.default_device_name = "Import Test".into();
@@ -290,6 +301,28 @@ fn usage_rows(dir: &Path) -> Vec<(String, String)> {
     let mut rows = Vec::new();
     collect(&serde_json::from_slice(&bytes).unwrap(), &mut rows);
     rows
+}
+
+/// Regression (PR #272 review, 2026-12-01): an import checks the saved engine settings again, and
+/// with 插入后提示显示时长 saved outside its choices (docs/dictation.md §2: a settings file edited by
+/// hand, which loads as it is) every import was refused with 「插入后提示显示时长须为 … 毫秒之一」,
+/// a setting it has nothing to do with.
+#[tokio::test]
+async fn regression_a_saved_dwell_outside_its_choices_does_not_refuse_an_import() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut node = start(dir.path(), Setup { done_dwell_ms: 3000, ..Setup::default() });
+    ready(&mut node).await;
+    let file = media(dir.path(), "会议录音.mp4");
+    node.handle.send(CoreCommand::ImportAdd(vec![request(&file, remote(ProviderId::Groq, GROQ_ASR), None)])).await.unwrap();
+    // Queued, not refused.
+    while node.imports.jobs.is_empty() {
+        next(&mut node).await;
+        assert!(node.errors.is_empty(), "refused: {:?}", node.errors);
+    }
+    let id = node.imports.jobs[0].id;
+    let job = finished(&mut node, id).await;
+    assert!(matches!(job.state, ImportState::Done { .. }), "{job:?}");
+    assert!(node.errors.is_empty(), "{:?}", node.errors);
 }
 
 /// docs/dictation.md §31: a file goes through the queue — waiting, decoding, its segments

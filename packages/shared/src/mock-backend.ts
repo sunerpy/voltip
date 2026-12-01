@@ -172,6 +172,7 @@ import {
   MIN_SERVE_PORT,
   MAX_MINUTES_CHOICES,
   DONE_DWELL_MS_CHOICES,
+  doneDwellMs,
   HISTORY_RECENT,
   type HistoryHits,
   type HistoryPage,
@@ -3041,8 +3042,12 @@ export class MockBackend implements Backend {
           return;
         }
       }
-      // docs/dictation.md §2: one of the dwells the settings page offers, as the core checks.
-      if (!(DONE_DWELL_MS_CHOICES as readonly number[]).includes(engines.done_dwell_ms)) {
+      // docs/dictation.md §2: one of the dwells the settings page offers, as the core checks; a
+      // number already saved (a settings file edited by hand) stays.
+      if (
+        engines.done_dwell_ms !== this.state.settings.engines.done_dwell_ms &&
+        !(DONE_DWELL_MS_CHOICES as readonly number[]).includes(engines.done_dwell_ms)
+      ) {
         this.emit({
           type: "error",
           message: `done_dwell_ms: 插入后提示显示时长须为 ${DONE_DWELL_MS_CHOICES.join(" / ")} 毫秒之一`,
@@ -6922,12 +6927,9 @@ export class MockBackend implements Backend {
     this.dwell(ms, session);
   }
 
-  /** `voltip_core::done_dwell` (docs/dictation.md §2): how long a paste, or a copy on purpose,
-   *  stays, held to the range of the choices (a stored value may come from a hand-edited file). */
+  /** How long a paste, or a copy on purpose, stays (docs/dictation.md §2, `voltip_core::done_dwell`). */
   private doneDwellMs(): number {
-    const shortest = Math.min(...DONE_DWELL_MS_CHOICES);
-    const longest = Math.max(...DONE_DWELL_MS_CHOICES);
-    return Math.min(longest, Math.max(shortest, this.state.settings.engines.done_dwell_ms));
+    return doneDwellMs(this.state.settings.engines.done_dwell_ms);
   }
 
   private dwell(ms: number, session: number) {
