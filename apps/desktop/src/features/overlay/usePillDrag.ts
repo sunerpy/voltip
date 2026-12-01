@@ -11,6 +11,8 @@ const INTERACTIVE = "a, button, input, select, textarea, label, summary, [role='
 
 /** The pill window's root, whose transparent area around the pill is not the pill. */
 const WINDOW_ROOT = '[data-testid="overlay-window"]';
+/** The root while it paints nothing: the pill went. */
+const BLANK_WINDOW = '[data-testid="overlay-window"][data-state="blank"]';
 
 export interface PillDrag {
   /** Put on the element around the pill window's content. */
@@ -79,16 +81,23 @@ export function usePillDrag(backend: Backend): PillDrag {
     let seq = 0;
     let started = false;
     let frame: number | undefined;
-    const send = (phase: OverlayDragPhase) => {
-      void backend.overlayDrag(phase, id, seq++).catch(() => {});
+    const send = (phase: OverlayDragPhase, moved?: { dx: number; dy: number }) => {
+      void backend.overlayDrag(phase, id, seq++, moved).catch(() => {});
     };
     const move = (ev: PointerEvent) => {
       if (ev.pointerId !== pointer) return;
       if (!started) {
         if (Math.hypot(ev.screenX - from.x, ev.screenY - from.y) < DRAG_THRESHOLD_PX) return;
+        // The pill went before the drag began (its notice ran out): there is nothing to drag, and
+        // the shell is not to move or keep a window the user no longer sees.
+        if (root.querySelector(BLANK_WINDOW) !== null) {
+          finish();
+          return;
+        }
         started = true;
         setDragging(true);
-        send("start");
+        // The shell holds the point that was pressed: it is told how far the pointer has come.
+        send("start", { dx: ev.screenX - from.x, dy: ev.screenY - from.y });
         return;
       }
       frame ??= requestAnimationFrame(() => {

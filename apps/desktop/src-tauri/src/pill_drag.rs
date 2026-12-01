@@ -39,12 +39,14 @@ impl Rect {
 
 /// A monitor as the drag sees it: its name and its work area (the screen without the taskbar or
 /// the dock), in physical pixels.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Screen {
     /// The name the system gives it, if any.
     pub name: Option<String>,
     /// Its work area.
     pub work_area: Rect,
+    /// Its scale: physical pixels per logical pixel (1.5 at 150 %).
+    pub scale: f64,
 }
 
 /// The room `area` leaves around a window of `size` along one axis: 0 when the window is larger.
@@ -115,10 +117,13 @@ pub struct Drag {
 }
 
 impl Drag {
-    /// A drag that starts with the cursor at `cursor` over a window of `size` at `origin`.
-    pub fn start(id: u64, seq: u64, cursor: (f64, f64), origin: (i32, i32), size: (u32, u32), now: Instant) -> Self {
-        let share = |cursor: f64, origin: i32, size: u32| if size == 0 { 0.0 } else { ((cursor - f64::from(origin)) / f64::from(size)).clamp(0.0, 1.0) };
-        Self { id, grab: (share(cursor.0, origin.0, size.0), share(cursor.1, origin.1, size.1)), seq, started: now, heard: now, origin }
+    /// A drag that starts with the cursor at `cursor` over a window of `size` at `origin`, the
+    /// pointer having moved by `moved` (physical pixels) since it was pressed: the point held is the
+    /// one pressed, so the pill does not trail the cursor by the distance the drag took to begin.
+    pub fn start(id: u64, seq: u64, cursor: (f64, f64), moved: (f64, f64), origin: (i32, i32), size: (u32, u32), now: Instant) -> Self {
+        let share = |press: f64, origin: i32, size: u32| if size == 0 { 0.0 } else { ((press - f64::from(origin)) / f64::from(size)).clamp(0.0, 1.0) };
+        let press = (cursor.0 - moved.0, cursor.1 - moved.1);
+        Self { id, grab: (share(press.0, origin.0, size.0), share(press.1, origin.1, size.1)), seq, started: now, heard: now, origin }
     }
 
     /// Where the window goes with the cursor at `cursor` and the window of `size`: the held point
@@ -230,8 +235,8 @@ mod tests {
     /// saved monitor that is not connected puts the pill on the primary one.
     #[test]
     fn the_monitor_is_the_one_under_the_centre_or_the_one_saved_else_the_primary() {
-        let primary = Screen { name: Some(r"\\.\DISPLAY1".into()), work_area: HD };
-        let right = Screen { name: Some(r"\\.\DISPLAY2".into()), work_area: Rect { x: 1920, y: 0, ..UHD } };
+        let primary = Screen { name: Some(r"\\.\DISPLAY1".into()), work_area: HD, scale: 1.0 };
+        let right = Screen { name: Some(r"\\.\DISPLAY2".into()), work_area: Rect { x: 1920, y: 0, ..UHD }, scale: 2.0 };
         let screens = [primary.clone(), right.clone()];
         assert_eq!(screen_under((1800, 500), PILL, &screens, Some(&primary)), Some(&right), "the centre is past 1920");
         assert_eq!(screen_under((1000, 500), PILL, &screens, Some(&primary)), Some(&primary));
@@ -248,7 +253,7 @@ mod tests {
     #[test]
     fn the_point_held_stays_under_the_cursor_on_a_monitor_of_another_scale() {
         let now = Instant::now();
-        let mut drag = Drag::start(1, 0, (1240.0, 1000.0), (1000, 968), PILL, now);
+        let mut drag = Drag::start(1, 0, (1240.0, 1000.0), (0.0, 0.0), (1000, 968), PILL, now);
         assert_eq!(drag.follow(1, (1300.0, 900.0), PILL, now), Some((1060, 868)));
         // Across to a 150 % monitor: the cursor is still at the window's middle.
         let origin = drag.follow(2, (2500.0, 700.0), (720, 96), now).unwrap();
@@ -256,11 +261,23 @@ mod tests {
         assert_eq!(drag.origin, origin);
     }
 
+    /// The X11 smoke of 2026-12-01: a drag of (−200, −150) left the pill at 260,590 from 400,712.
+    /// The drag begins only once the pointer has moved 4 px, and xdotool's first move was 25 px:
+    /// the point held was taken where the drag began, so the pill trailed the cursor by that much.
+    /// The point held is where the pointer was pressed.
+    #[test]
+    fn regression_the_point_held_is_where_the_pointer_was_pressed_not_where_the_drag_began() {
+        let now = Instant::now();
+        // Pressed at 640,740 on a window at 400,712; the drag begins 20 px left and 15 px up of it.
+        let mut drag = Drag::start(1, 0, (620.0, 725.0), (-20.0, -15.0), (400, 712), PILL, now);
+        assert_eq!(drag.follow(1, (440.0, 590.0), PILL, now), Some((200, 562)), "the pill trails the cursor");
+    }
+
     /// Messages that are not newer are dropped; a drag ends by itself after a silence or in all.
     #[test]
     fn an_old_message_is_dropped_and_a_drag_ends_by_itself() {
         let now = Instant::now();
-        let mut drag = Drag::start(7, 0, (10.0, 10.0), (0, 0), PILL, now);
+        let mut drag = Drag::start(7, 0, (10.0, 10.0), (0.0, 0.0), (0, 0), PILL, now);
         assert_eq!(drag.follow(2, (20.0, 10.0), PILL, now), Some((10, 0)));
         assert_eq!(drag.follow(1, (99.0, 99.0), PILL, now), None, "an older move");
         assert_eq!(drag.follow(2, (99.0, 99.0), PILL, now), None, "the same move again");
@@ -268,7 +285,7 @@ mod tests {
         assert!(!drag.expired(now + DRAG_IDLE_LIMIT - Duration::from_millis(1)));
         assert!(drag.expired(now + DRAG_IDLE_LIMIT));
         assert_eq!(drag.deadline(), now + DRAG_IDLE_LIMIT);
-        let mut long = Drag::start(8, 0, (0.0, 0.0), (0, 0), PILL, now);
+        let mut long = Drag::start(8, 0, (0.0, 0.0), (0.0, 0.0), (0, 0), PILL, now);
         for seq in 1..=12 {
             long.follow(seq, (1.0, 1.0), PILL, now + Duration::from_secs(seq * 5));
         }

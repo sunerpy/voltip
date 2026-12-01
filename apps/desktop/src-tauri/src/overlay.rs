@@ -116,9 +116,13 @@ impl OverlaySlot {
         *self.state.lock() = state.to_owned();
     }
 
-    /// A show of the pill (every phase of a take, and the copied flash).
+    /// A show of the pill (every phase of a take, and the copied flash). It also cancels a hide that
+    /// waits for a drag's end (docs/dictation.md §38): a take started while the pill is held keeps
+    /// its pill when it is let go.
     pub fn shown(&self) {
         self.shows.fetch_add(1, Ordering::SeqCst);
+        let _held = self.drag.lock();
+        self.pending_hide.store(false, Ordering::SeqCst);
     }
 
     /// Taken when a hide starts: [`OverlaySlot::may_hide`] answers whether no show came since.
@@ -152,11 +156,23 @@ impl OverlaySlot {
     /// A hide while the pill is held waits for the drag's end (docs/dictation.md §38): `true` when
     /// it was put off.
     pub fn put_off_hide(&self) -> bool {
-        let held = self.dragging();
-        if held {
+        // Under the drag's lock, so that a drag ending at the same moment sees the hide.
+        let drag = self.drag.lock();
+        if drag.is_some() {
             self.pending_hide.store(true, Ordering::SeqCst);
         }
-        held
+        drag.is_some()
+    }
+
+    /// End the drag (`id`'s, or whichever runs): its session, and whether a hide waited for it,
+    /// taken under one lock with [`OverlaySlot::put_off_hide`].
+    pub fn end_drag(&self, id: Option<u64>) -> Option<(Drag, bool)> {
+        let mut drag = self.drag.lock();
+        if id.is_some_and(|id| drag.as_ref().is_some_and(|drag| drag.id != id)) {
+            return None;
+        }
+        let session = drag.take()?;
+        Some((session, self.pending_hide.swap(false, Ordering::SeqCst)))
     }
 
     /// The place to put the pill at with `saved` in the settings: the place the last drag ended
@@ -325,6 +341,10 @@ pub fn hide<R: Runtime>(app: &AppHandle<R>) {
         if let Some(ticket) = ticket
             && app.try_state::<OverlaySlot>().is_some_and(|slot| !slot.may_hide(ticket))
         {
+            return;
+        }
+        // A drag that began within the frame keeps the pill until it is let go (docs/dictation.md §38).
+        if app.try_state::<OverlaySlot>().is_some_and(|slot| slot.put_off_hide()) {
             return;
         }
         if let Err(e) = window.hide() {
@@ -601,19 +621,55 @@ fn anchor<R: Runtime>(app: &AppHandle<R>, place: &PillPlace) -> Option<tauri::Po
         Some(slot) => slot.position_with(place.position.as_ref()),
         None => place.position.clone(),
     };
-    if let Some(position) = position
-        && let Some(size) = app.get_webview_window(OVERLAY_LABEL).and_then(|window| window.outer_size().ok())
-    {
+    if let Some(position) = position {
         let (screens, primary) = (screens(app), primary_screen(app));
         if let Some(screen) = pill_drag::screen_named(position.monitor.as_deref(), &screens, primary.as_ref()) {
-            let (x, y) = pill_drag::origin_for(&position, (size.width, size.height), screen.work_area);
+            // The window's size on that monitor, not on the one it is on now: 480×64 at 100 % is
+            // 720×96 at 150 %.
+            let (x, y) = pill_drag::origin_for(&position, pill_size_at(screen.scale), screen.work_area);
             return Some(tauri::Position::Physical(tauri::PhysicalPosition::new(x, y)));
         }
     }
-    placement_origin(app, place.placement).map(|(x, y)| tauri::Position::Logical(tauri::LogicalPosition::new(x, y)))
+    let Ok(Some(monitor)) = app.primary_monitor() else {
+        // No monitor reported (headless X server without RandR): the window's own origin.
+        return Some(tauri::Position::Physical(tauri::PhysicalPosition::new(0, 0)));
+    };
+    let area = screen_of(&monitor);
+    placement_point(area.work_area, area.scale, place.placement).map(|(x, y)| tauri::Position::Physical(tauri::PhysicalPosition::new(x, y)))
 }
 
-/// The pill's position on the primary monitor's work area for `placement`, in logical pixels.
+/// The pill window's size in physical pixels on a monitor of `scale`.
+pub fn pill_size_at(scale: f64) -> (u32, u32) {
+    let along = |logical: f64| {
+        // A window size: positive and far inside u32.
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let physical = (logical * scale).round().max(1.0) as u32;
+        physical
+    };
+    (along(OVERLAY_WIDTH), along(OVERLAY_HEIGHT))
+}
+
+/// Where the pill window goes for `placement` on a work area (physical pixels) of a monitor of
+/// `scale`, in physical pixels: the spot [`pill_origin`] gives in logical pixels, converted with
+/// that monitor's own scale. Before 2026-12-01 the logical spot was handed to the window, which
+/// converts with the scale of the monitor it is on: after a drag to a monitor of another scale,
+/// 底部 put the pill off every screen (review of 2026-12-01).
+pub fn placement_point(area: Rect, scale: f64, placement: OverlayPlacement) -> Option<(i32, i32)> {
+    let logical = WorkArea {
+        left: f64::from(area.x) / scale,
+        top: f64::from(area.y) / scale,
+        width: f64::from(area.width) / scale,
+        height: f64::from(area.height) / scale,
+    };
+    let (x, y) = pill_origin(logical, placement)?;
+    // Screen coordinates are far inside i32.
+    #[allow(clippy::cast_possible_truncation)]
+    let physical = |v: f64| (v * scale).round() as i32;
+    Some((physical(x), physical(y)))
+}
+
+/// The pill's position on the primary monitor's work area for `placement`, in logical pixels: where
+/// the prewarmed window is first made.
 fn placement_origin<R: Runtime>(app: &AppHandle<R>, placement: OverlayPlacement) -> Option<(f64, f64)> {
     let Ok(Some(monitor)) = app.primary_monitor() else {
         // No monitor reported (headless X server without RandR): the window's own origin.
@@ -643,7 +699,11 @@ fn primary_screen<R: Runtime>(app: &AppHandle<R>) -> Option<Screen> {
 
 fn screen_of(monitor: &tauri::Monitor) -> Screen {
     let area = monitor.work_area();
-    Screen { name: monitor.name().cloned(), work_area: Rect { x: area.position.x, y: area.position.y, width: area.size.width, height: area.size.height } }
+    Screen {
+        name: monitor.name().cloned(),
+        work_area: Rect { x: area.position.x, y: area.position.y, width: area.size.width, height: area.size.height },
+        scale: monitor.scale_factor(),
+    }
 }
 
 /// Whether the pill can be dragged in this session, and why (docs/dictation.md §38): on Windows,
@@ -686,8 +746,9 @@ pub enum DragPhase {
 
 /// One message of a drag of the pill (docs/dictation.md §38). The `overlay_drag` command is not
 /// async, so its messages run on the main thread in the order they come and the window moves at
-/// once. The shell reads the cursor itself (physical pixels): the webview sends no coordinates.
-pub fn drag<R: Runtime>(app: &AppHandle<R>, phase: DragPhase, id: u64, seq: u64) {
+/// once. The shell reads the cursor itself (physical pixels); the webview says only, at the start,
+/// how far the pointer had moved since it was pressed (`moved`, CSS pixels).
+pub fn drag<R: Runtime>(app: &AppHandle<R>, phase: DragPhase, id: u64, seq: u64, moved: (f64, f64)) {
     let Some(slot) = app.try_state::<OverlaySlot>() else { return };
     if !slot.movable() {
         tracing::debug!(?phase, id, seq, "overlay drag: not movable in this session");
@@ -705,8 +766,15 @@ pub fn drag<R: Runtime>(app: &AppHandle<R>, phase: DragPhase, id: u64, seq: u64)
     tracing::debug!(?phase, id, seq, ?cursor, ?size, "overlay drag");
     match phase {
         DragPhase::Start => {
+            // A pill already gone (it went blank before the drag began) is not dragged.
+            if !window.is_visible().unwrap_or(false) {
+                tracing::debug!(id, "overlay drag: the pill is not on screen");
+                return;
+            }
             let Ok(origin) = window.outer_position() else { return };
-            let watching = slot.drag.lock().replace(Drag::start(id, seq, cursor, (origin.x, origin.y), size, now)).is_some();
+            let scale = window.scale_factor().unwrap_or(1.0);
+            let moved = (moved.0 * scale, moved.1 * scale);
+            let watching = slot.drag.lock().replace(Drag::start(id, seq, cursor, moved, (origin.x, origin.y), size, now)).is_some();
             if !watching {
                 watch_drag(app.clone());
             }
@@ -729,14 +797,7 @@ pub fn drag<R: Runtime>(app: &AppHandle<R>, phase: DragPhase, id: u64, seq: u64)
 /// monitor under its centre, the place is saved, and a hide that waited for the drag happens.
 fn finish_drag<R: Runtime>(app: &AppHandle<R>, id: Option<u64>) {
     let Some(slot) = app.try_state::<OverlaySlot>() else { return };
-    let session = {
-        let mut drag = slot.drag.lock();
-        if id.is_some_and(|id| drag.as_ref().is_some_and(|drag| drag.id != id)) {
-            return;
-        }
-        drag.take()
-    };
-    let Some(session) = session else { return };
+    let Some((session, pending_hide)) = slot.end_drag(id) else { return };
     if let Some(window) = app.get_webview_window(OVERLAY_LABEL)
         && let Ok(size) = window.outer_size()
     {
@@ -760,7 +821,7 @@ fn finish_drag<R: Runtime>(app: &AppHandle<R>, id: Option<u64>) {
             }
         }
     }
-    if slot.pending_hide.swap(false, Ordering::SeqCst) {
+    if pending_hide {
         hide(app);
     }
 }
@@ -950,12 +1011,48 @@ mod tests {
         let slot = OverlaySlot::default();
         assert!(!slot.put_off_hide(), "no drag: the hide goes ahead");
         let now = std::time::Instant::now();
-        *slot.drag.lock() = Some(pill_drag::Drag::start(1, 0, (10.0, 10.0), (0, 0), (480, 64), now));
+        *slot.drag.lock() = Some(pill_drag::Drag::start(1, 0, (10.0, 10.0), (0.0, 0.0), (0, 0), (480, 64), now));
         assert!(slot.dragging());
         assert!(slot.put_off_hide(), "held: the hide waits");
         assert!(slot.pending_hide.load(Ordering::SeqCst));
         slot.drag.lock().take();
         assert!(!slot.put_off_hide(), "let go: hides go ahead again");
+    }
+
+    /// Review of 2026-12-01: a hide put off by a drag must not hide the pill of a take started while
+    /// the pill was held (it showed since), and the end of the drag takes the put-off hide with it.
+    #[test]
+    fn regression_a_show_while_the_pill_is_held_cancels_the_hide_it_put_off() {
+        let slot = OverlaySlot::default();
+        let now = std::time::Instant::now();
+        *slot.drag.lock() = Some(pill_drag::Drag::start(4, 0, (10.0, 10.0), (0.0, 0.0), (0, 0), (480, 64), now));
+        assert!(slot.put_off_hide(), "the take went idle while the pill was held");
+        slot.shown();
+        let (session, pending) = slot.end_drag(Some(4)).expect("the drag");
+        assert_eq!(session.id, 4);
+        assert!(!pending, "the new take's pill would be hidden when it is let go");
+        assert!(slot.end_drag(None).is_none(), "ended once");
+        *slot.drag.lock() = Some(pill_drag::Drag::start(5, 0, (10.0, 10.0), (0.0, 0.0), (0, 0), (480, 64), now));
+        assert!(slot.put_off_hide());
+        assert!(slot.end_drag(Some(9)).is_none(), "another drag's end leaves this one");
+        assert_eq!(slot.end_drag(Some(5)).map(|(_, pending)| pending), Some(true), "nothing showed since: the hide happens");
+    }
+
+    /// Review of 2026-12-01: after a drag to a monitor of another scale, 顶部 / 底部 handed the window
+    /// a logical spot worked out with the primary monitor's scale, and the window converted it with
+    /// its own: at 150 % on the other monitor, 底部 put the pill off every screen. The spot is
+    /// converted with the primary monitor's own scale.
+    #[test]
+    fn regression_the_placement_spot_is_in_the_primary_monitors_own_pixels() {
+        let hd = Rect { x: 0, y: 0, width: 1920, height: 1040 };
+        assert_eq!(placement_point(hd, 1.0, OverlayPlacement::Bottom), Some((720, 952)));
+        let at_150 = Rect { x: 0, y: 0, width: 2880, height: 1560 };
+        assert_eq!(placement_point(at_150, 1.5, OverlayPlacement::Bottom), Some((1080, 1428)), "720,952 logical at 150 %");
+        assert_eq!(placement_point(at_150, 1.5, OverlayPlacement::Top), Some((1080, 36)));
+        assert_eq!(placement_point(hd, 1.0, OverlayPlacement::Off), None);
+        assert_eq!(pill_size_at(1.0), (480, 64));
+        assert_eq!(pill_size_at(1.5), (720, 96));
+        assert_eq!(pill_size_at(1.25), (600, 80));
     }
 
     /// docs/dictation.md §38: the next phase after a drag comes before the core saved the place, and

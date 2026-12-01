@@ -69,7 +69,7 @@ voltip_smoke_settings "$data/data/voltip/settings.json" "$VOLTIP_SMOKE_ASR_URL" 
 # VOLTIP_DEV_OPAQUE_OVERLAY: Xvfb has no compositor, so an RGBA (transparent) window renders as a
 # black rectangle; the debug-only knob draws the pill window opaque so the capture shows the pill.
 DISPLAY=$display VOLTIP_DEV_SECRET_STORE=memory VOLTIP_DEV_OPAQUE_OVERLAY=1 XDG_DATA_HOME=$data/data XDG_CONFIG_HOME=$data/config \
-  RUST_LOG=voltip=info,voltip_inject=debug ./target/debug/voltip-desktop >"$data/app.log" 2>&1 &
+  RUST_LOG=voltip=info,voltip_inject=debug,voltip_desktop_lib::overlay=debug ./target/debug/voltip-desktop >"$data/app.log" 2>&1 &
 app_pid=$!
 
 # The window appears once the WebView is up; the core is already running by then (setup hook).
@@ -255,8 +255,14 @@ tk_pid=""
 if ! voltip_smoke_plain "$data/app.log" | grep -qF 'overlay drag availability movable=true reason="x11"'; then
   echo "smoke-desktop-linux: the shell does not offer the pill's drag on X11"; voltip_smoke_plain "$data/app.log" | grep -F 'overlay drag' || true; exit 1
 fi
+# The learn notice may still be on the pill: the press waits for this take's own pill.
+takes=$(voltip_smoke_plain "$data/app.log" | grep -c 'phase="listening"' || true)
 DISPLAY=$display xdotool keydown ctrl+alt+space
 voltip_smoke_speak "$data/tone.wav"
+if ! timeout 10 sh -c 'until [ "$(sed -E "s/\x1b\[[0-9;]*m//g" "$1" | grep -c "phase=\"listening\"")" -gt "$2" ]; do sleep 0.1; done' _ "$data/app.log" "$takes"; then
+  DISPLAY=$display xdotool keyup ctrl+alt+space
+  echo "smoke-desktop-linux: the take to drag the pill of did not start"; voltip_smoke_plain "$data/app.log" | tail -5; exit 1
+fi
 if ! timeout 10 sh -c 'until [ "$( (DISPLAY=$1 xdotool search --onlyvisible --name "^Voltip Overlay$" || true) | wc -l)" != "0" ]; do sleep 0.1; done' _ "$display"; then
   DISPLAY=$display xdotool keyup ctrl+alt+space
   echo "smoke-desktop-linux: no pill to drag"; exit 1
@@ -279,7 +285,7 @@ eval "$(DISPLAY=$display xdotool getwindowgeometry --shell "$pill")"
 DISPLAY=$display xdotool key Escape
 DISPLAY=$display xdotool keyup ctrl+alt+space
 if [ "$moved" != "yes" ]; then
-  echo "smoke-desktop-linux: the dragged pill is at $X,$Y; it was at $from_x,$from_y"; voltip_smoke_plain "$data/app.log" | grep -iE 'overlay' | tail -5; exit 1
+  echo "smoke-desktop-linux: the dragged pill is at $X,$Y; it was at $from_x,$from_y"; voltip_smoke_plain "$data/app.log" | grep -E 'overlay drag|phase=' | tail -8; exit 1
 fi
 if ! timeout 10 sh -c 'until grep -q overlay_position "$1"; do sleep 0.2; done' _ "$data/data/voltip/settings.json"; then
   echo "smoke-desktop-linux: the place the pill was dragged to was not saved"; exit 1

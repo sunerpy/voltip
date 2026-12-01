@@ -1868,6 +1868,9 @@ describe("Overlay · dragging the pill (docs/dictation.md section 38)", () => {
     expect(backend.overlayDrags).toEqual([]);
     fireEvent.pointerMove(pill, at(105, 100));
     expect(phases(backend)).toEqual(["start"]);
+    // The X11 smoke of 2026-12-01: the shell must hold the point that was pressed, not the one the
+    // drag began at, so the start says how far the pointer had moved since the press.
+    expect(backend.overlayDrags[0]?.moved).toEqual({ dx: 5, dy: 0 });
     expect(root).toHaveAttribute("data-dragging");
     // Three moves within a frame are one message: the shell reads the cursor itself.
     fireEvent.pointerMove(pill, at(140, 100));
@@ -1937,6 +1940,25 @@ describe("Overlay · dragging the pill (docs/dictation.md section 38)", () => {
     fireEvent.pointerUp(document.body, at(120, 100));
     expect(screen.queryByRole("status")).toBeNull();
     expect(screen.getByTestId("overlay-window")).toHaveAttribute("data-state", "blank");
+  });
+
+  /** Review of 2026-12-01: with 插入后提示显示时长 at 0.5 s the pill can go before the pointer has
+   *  moved 4 px. Nothing is dragged then: no start, so the shell neither brings back nor moves a
+   *  window the user no longer sees, and saves no place. */
+  it("regression: a pill that went before the drag began is not dragged", async () => {
+    const { backend, pill } = await heldCard();
+    await waitFor(() => {
+      expect(screen.getByTestId("overlay-drag")).toHaveAttribute("data-movable");
+    });
+    fireEvent.pointerDown(pill, at(100, 100));
+    await act(async () => {
+      await backend.invoke("dictation_dismiss", { session: backend.peek().dictation.session });
+    });
+    expect(screen.getByTestId("overlay-window")).toHaveAttribute("data-state", "blank");
+    fireEvent.pointerMove(document.body, at(140, 100));
+    fireEvent.pointerUp(document.body, at(140, 100));
+    expect(backend.overlayDrags).toEqual([]);
+    expect(screen.getByTestId("overlay-drag")).not.toHaveAttribute("data-dragging");
   });
 
   it("where the pill cannot be placed (macOS, a pure Wayland session) nothing drags and the cursor stays", async () => {

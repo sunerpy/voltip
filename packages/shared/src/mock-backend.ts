@@ -1345,7 +1345,12 @@ export class MockBackend implements Backend {
   readonly overlayCopies: string[] = [];
   readonly overlayPastes: string[] = [];
   /** Every message of the pill's drags, in order (docs/dictation.md §38; tests). */
-  readonly overlayDrags: { phase: OverlayDragPhase; id: number; seq: number }[] = [];
+  readonly overlayDrags: {
+    phase: OverlayDragPhase;
+    id: number;
+    seq: number;
+    moved?: { dx: number; dy: number };
+  }[] = [];
   /** `overlay_movable`'s answer (§38). */
   private readonly movable: boolean;
   /** How often the result card's 打开历史 ran (tests). */
@@ -2379,9 +2384,14 @@ export class MockBackend implements Backend {
 
   /** `overlay_drag` (docs/dictation.md §38): the drag's messages are kept; the shell, which this
    *  mock does not have, would move the window and save the place (`simulatePillDropped`). */
-  overlayDrag(phase: OverlayDragPhase, id: number, seq: number): Promise<void> {
+  overlayDrag(
+    phase: OverlayDragPhase,
+    id: number,
+    seq: number,
+    moved?: { dx: number; dy: number },
+  ): Promise<void> {
     if (this.role === "phone") return Promise.reject(new Error("overlay_drag: 手机没有悬浮窗"));
-    this.overlayDrags.push({ phase, id, seq });
+    this.overlayDrags.push(moved === undefined ? { phase, id, seq } : { phase, id, seq, moved });
     return Promise.resolve();
   }
 

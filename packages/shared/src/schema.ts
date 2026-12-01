@@ -4306,8 +4306,9 @@ export interface CommandArgs {
   overlay_paste: { text: string };
   /** The pill's drag (docs/dictation.md §38, `Backend.overlayDrag`): `start` once the pointer has
    *  moved 4 px on the pill, `move` at most once a frame, `end` when it is let go; `id` names the
-   *  drag and `seq` counts its messages. The shell reads the cursor and moves the window itself. */
-  overlay_drag: { phase: OverlayDragPhase; id: number; seq: number };
+   *  drag and `seq` counts its messages. The shell reads the cursor and moves the window itself;
+   *  `dx`, `dy` say, at the start, how far the pointer had moved since it was pressed (CSS px). */
+  overlay_drag: { phase: OverlayDragPhase; id: number; seq: number; dx?: number; dy?: number };
   /** Whether the pill can be dragged here (`Backend.overlayMovable`, §38): on Windows and X11. */
   overlay_movable: undefined;
   /** The result card's 打开历史 (`Backend.openHistory`): the main window opens on the history page. */

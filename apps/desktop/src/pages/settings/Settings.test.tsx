@@ -365,6 +365,15 @@ describe("Settings · 对话框", () => {
     ]);
     expect(screen.getByRole("dialog", { name: "设置" })).toBeInTheDocument();
 
+    // Review of 2026-12-01: the other way round, a press on the scrim released in the panel, the
+    // browser sends the click to the scrim too; it does not close either.
+    await user.pointer([
+      { keys: "[MouseLeft>]", target: scrim },
+      { target: within(dialog).getByTestId("settings-content") },
+      { keys: "[/MouseLeft]" },
+    ]);
+    expect(screen.getByRole("dialog", { name: "设置" })).toBeInTheDocument();
+
     // A press and a release on the scrim still close it.
     await user.click(scrim);
     expect(screen.queryByRole("dialog", { name: "设置" })).toBeNull();

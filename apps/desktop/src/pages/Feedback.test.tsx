@@ -137,6 +137,13 @@ describe("the 反馈 dialog", () => {
       ]);
       expect(screen.getByRole("dialog", { name: "反馈" })).toBeInTheDocument();
     }
+    // The other way round: pressed on the scrim, released in the dialog (review of 2026-12-01).
+    await user.pointer([
+      { keys: "[MouseLeft>]", target: scrim },
+      { target: page },
+      { keys: "[/MouseLeft]" },
+    ]);
+    expect(screen.getByRole("dialog", { name: "反馈" })).toBeInTheDocument();
     await user.click(scrim);
     expect(screen.queryByRole("dialog", { name: "反馈" })).toBeNull();
   });
