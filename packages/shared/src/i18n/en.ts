@@ -2927,8 +2927,10 @@ export const en: Messages = {
       /** docs/dictation.md §2: `engines.done_dwell_ms`. */
       doneDwellLabel: "Notice after inserting",
       doneDwellHelp:
-        "How long the overlay shows its notice after the text is inserted. Result cards, text left on the clipboard because it could not be pasted, no speech, failures and cancelled dictations keep their usual time.",
-      doneDwellSeconds: "{n} s",
+        "How long the overlay shows its notice after the text is inserted, from 0.3 to 10 seconds. Result cards, text left on the clipboard because it could not be pasted, no speech, failures and cancelled dictations keep their usual time.",
+      doneDwellUnit: "s",
+      doneDwellShorter: "{n} s shorter",
+      doneDwellLonger: "{n} s longer",
     },
     microphone: {
       title: "Recording source",

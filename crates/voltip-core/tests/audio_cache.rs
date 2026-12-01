@@ -267,11 +267,12 @@ async fn a_recording_is_recognised_again_on_other_models_for_that_take_only() {
 }
 
 /// Regression (PR #272 review, 2026-12-01): 重新识别 on other models checks the saved engine
-/// settings again, and with 插入后提示显示时长 saved outside its choices (docs/dictation.md §2: a
-/// settings file edited by hand, which loads as it is) the take was refused with
-/// 「插入后提示显示时长须为 … 毫秒之一」, a setting it has nothing to do with.
+/// settings again, and with 插入后提示显示时长 saved outside what the settings page takes
+/// (docs/dictation.md §2: a settings file edited by hand, which loads as it is) the take was
+/// refused with 「插入后提示显示时长须为 … 毫秒之一」, a setting it has nothing to do with. (The saved
+/// number was 3000, outside the seven choices of the time; since 2026-12-02 the page takes 0.3–10 s.)
 #[tokio::test]
-async fn regression_a_saved_dwell_outside_its_choices_does_not_refuse_a_retake_on_other_models() {
+async fn regression_a_saved_dwell_outside_its_range_does_not_refuse_a_retake_on_other_models() {
     let dir = tempfile::tempdir().unwrap();
     let failing = Arc::new(FakeTranscriber::err("503 service unavailable"));
     let other = Arc::new(FakeTranscriber::ok("换个模型识别出的文字"));
@@ -281,7 +282,7 @@ async fn regression_a_saved_dwell_outside_its_choices_does_not_refuse_a_retake_o
         asr_provider: ProviderId::Custom,
         refine_enabled: false,
         providers: [(ProviderId::Custom, custom)].into(),
-        done_dwell_ms: 3000,
+        done_dwell_ms: 20_000,
         ..EngineSettings::default()
     };
     SettingsStore::new(dir.path()).save(&Settings { relay_enabled: false, engines, ..Settings::default() }).unwrap();

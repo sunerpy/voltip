@@ -304,13 +304,14 @@ fn usage_rows(dir: &Path) -> Vec<(String, String)> {
 }
 
 /// Regression (PR #272 review, 2026-12-01): an import checks the saved engine settings again, and
-/// with 插入后提示显示时长 saved outside its choices (docs/dictation.md §2: a settings file edited by
-/// hand, which loads as it is) every import was refused with 「插入后提示显示时长须为 … 毫秒之一」,
-/// a setting it has nothing to do with.
+/// with 插入后提示显示时长 saved outside what the settings page takes (docs/dictation.md §2: a
+/// settings file edited by hand, which loads as it is) every import was refused with
+/// 「插入后提示显示时长须为 … 毫秒之一」, a setting it has nothing to do with. (The saved number was
+/// 3000, outside the seven choices of the time; since 2026-12-02 the page takes 0.3–10 s.)
 #[tokio::test]
-async fn regression_a_saved_dwell_outside_its_choices_does_not_refuse_an_import() {
+async fn regression_a_saved_dwell_outside_its_range_does_not_refuse_an_import() {
     let dir = tempfile::tempdir().unwrap();
-    let mut node = start(dir.path(), Setup { done_dwell_ms: 3000, ..Setup::default() });
+    let mut node = start(dir.path(), Setup { done_dwell_ms: 20_000, ..Setup::default() });
     ready(&mut node).await;
     let file = media(dir.path(), "会议录音.mp4");
     node.handle.send(CoreCommand::ImportAdd(vec![request(&file, remote(ProviderId::Groq, GROQ_ASR), None)])).await.unwrap();

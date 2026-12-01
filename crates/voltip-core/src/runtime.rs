@@ -26,7 +26,8 @@ use voltip_transport::{ConnectionState, LinkConfig, LinkEvent, ReconnectPolicy, 
 use crate::dictation::activation::{Activation, ActivationConfig, ActivationMachine, Edge, EdgeSource, Intent, PhaseHint};
 use crate::dictation::engine::{Effect, Internal};
 use crate::dictation::{
-    DONE_DWELL_MS_CHOICES, DictationEngine, DictationError, DictationPhase, DictationPorts, DictationStatus, LevelFrame, RefineHints, SelectionTiming, TakeKind,
+    DictationEngine, DictationError, DictationPhase, DictationPorts, DictationStatus, LevelFrame, MAX_DONE_DWELL_MS, MIN_DONE_DWELL_MS, RefineHints,
+    SelectionTiming, TakeKind,
 };
 use crate::engines::{
     BuiltIn, EngineSettings, EngineStatus, FallbackSettings, GlossaryRoute, MAX_FALLBACK_MODELS, MAX_LOCAL_THREADS, ProviderId, ResolvedEngines, ServiceKind,
@@ -2200,13 +2201,12 @@ impl Runtime {
     }
 
     fn set_engines(&mut self, engines: EngineSettings) -> Result<(), CoreError> {
-        // docs/dictation.md §2: 插入后提示显示时长 is one of the dwells the settings page offers. A
+        // docs/dictation.md §2: 插入后提示显示时长 is a number of ms the settings page takes. A
         // number already saved stays (a settings file edited by hand loads as it is, and every engine
         // block the window saves carries it): only a new one is checked, and here rather than in
         // `check_engines`, which imports and 重新识别 on other models run on the saved settings.
-        if engines.done_dwell_ms != self.settings.engines.done_dwell_ms && !DONE_DWELL_MS_CHOICES.contains(&engines.done_dwell_ms) {
-            let choices = DONE_DWELL_MS_CHOICES.map(|ms| ms.to_string()).join(" / ");
-            return Err(CoreError::Invalid(format!("done_dwell_ms: 插入后提示显示时长须为 {choices} 毫秒之一")));
+        if engines.done_dwell_ms != self.settings.engines.done_dwell_ms && !(MIN_DONE_DWELL_MS..=MAX_DONE_DWELL_MS).contains(&engines.done_dwell_ms) {
+            return Err(CoreError::Invalid(format!("done_dwell_ms: 插入后提示显示时长须在 {MIN_DONE_DWELL_MS}–{MAX_DONE_DWELL_MS} 毫秒之间")));
         }
         self.check_engines(&engines)?;
         self.settings.engines = engines;

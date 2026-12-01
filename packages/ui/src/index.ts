@@ -19,6 +19,7 @@ export * from "./components/Toggle";
 export * from "./components/Segmented";
 export * from "./components/Tabs";
 export * from "./components/Input";
+export * from "./components/NumberField";
 export * from "./components/Select";
 export * from "./components/Menu";
 export * from "./components/Popover";

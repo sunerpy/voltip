@@ -171,7 +171,7 @@ import {
   HISTORY_MIN_KEEP,
   MIN_SERVE_PORT,
   MAX_MINUTES_CHOICES,
-  DONE_DWELL_MS_CHOICES,
+  DONE_DWELL_MS_RANGE,
   doneDwellMs,
   HISTORY_RECENT,
   type HistoryHits,
@@ -3084,15 +3084,16 @@ export class MockBackend implements Backend {
           return;
         }
       }
-      // docs/dictation.md §2: one of the dwells the settings page offers, as the core checks; a
+      // docs/dictation.md §2: a number of ms the settings page takes, as the core checks; a
       // number already saved (a settings file edited by hand) stays.
       if (
         engines.done_dwell_ms !== this.state.settings.engines.done_dwell_ms &&
-        !(DONE_DWELL_MS_CHOICES as readonly number[]).includes(engines.done_dwell_ms)
+        (engines.done_dwell_ms < DONE_DWELL_MS_RANGE.min ||
+          engines.done_dwell_ms > DONE_DWELL_MS_RANGE.max)
       ) {
         this.emit({
           type: "error",
-          message: `done_dwell_ms: 插入后提示显示时长须为 ${DONE_DWELL_MS_CHOICES.join(" / ")} 毫秒之一`,
+          message: `done_dwell_ms: 插入后提示显示时长须在 ${DONE_DWELL_MS_RANGE.min}–${DONE_DWELL_MS_RANGE.max} 毫秒之间`,
         });
         return;
       }

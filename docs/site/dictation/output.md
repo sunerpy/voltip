@@ -101,7 +101,7 @@ When the text was not written, the window changed while it processed, remote int
 - **Recognise again** recognises the kept recording again with the current speech model, and copies the result. **Open history** opens the History page.
 - **×** closes the card. Starting a new dictation replaces it.
 
-A card stays until you close it or start the next dictation. To let cards disappear after their usual time instead (6 seconds, or 2.5 seconds for a failure without text), switch off **Keep result cards on screen** under **Settings → Dictation**; the buttons stay the same. Other results disappear after 2.5 seconds: text pasted, text left on the clipboard because pasting was not possible for another reason, no speech, and a cancelled dictation. For text that was pasted, or copied on purpose (with **Copy to clipboard only**, or by **Recognise again**), **Notice after inserting** under **Settings → Dictation** sets how long the notice stays, from 0.3 to 4 seconds.
+A card stays until you close it or start the next dictation. To let cards disappear after their usual time instead (6 seconds, or 2.5 seconds for a failure without text), switch off **Keep result cards on screen** under **Settings → Dictation**; the buttons stay the same. Other results disappear after 2.5 seconds: text pasted, text left on the clipboard because pasting was not possible for another reason, no speech, and a cancelled dictation. For text that was pasted, or copied on purpose (with **Copy to clipboard only**, or by **Recognise again**), **Notice after inserting** under **Settings → Dictation** sets how long the notice stays, from 0.3 to 10 seconds: type the time, or change it by 0.1 second with − and +.
 
 ## Copy or paste a result again
 

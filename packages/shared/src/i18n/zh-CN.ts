@@ -2950,8 +2950,10 @@ export const zhCN = {
       /** docs/dictation.md §2: `engines.done_dwell_ms`. */
       doneDwellLabel: "插入后提示显示时长",
       doneDwellHelp:
-        "文字插入后，悬浮窗提示显示的时长。结果卡片、因无法粘贴而留在剪贴板中的文字、没有检测到语音、失败和取消的听写仍按原来的时长。",
-      doneDwellSeconds: "{n} 秒",
+        "文字插入后，悬浮窗提示显示的时长，可设 0.3–10 秒。结果卡片、因无法粘贴而留在剪贴板中的文字、没有检测到语音、失败和取消的听写仍按原来的时长。",
+      doneDwellUnit: "秒",
+      doneDwellShorter: "减少 {n} 秒",
+      doneDwellLonger: "增加 {n} 秒",
     },
     microphone: {
       title: "录音来源",

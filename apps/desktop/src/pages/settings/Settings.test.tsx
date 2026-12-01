@@ -611,41 +611,55 @@ describe("Settings · 听写 · 插入确认与结果卡片 (docs/dictation.md s
 });
 
 describe("Settings · 听写 · 插入后提示显示时长 (docs/dictation.md section 2)", () => {
-  it("regression (PR #272 review): a saved dwell that is not one of the choices stays selectable, labelled with the time the notice stays", async () => {
-    // A settings file edited by hand loads as it is (the core holds the number to 0.3–4 s). The
-    // select showed 「0.3 秒」 for a saved 3000, its first option, while the notice stayed 3 s.
+  it("regression (PR #272 review): a saved dwell outside the range shows the time the notice stays", async () => {
+    // A settings file edited by hand loads as it is, and the core holds the number to 0.3–10 s. Before
+    // 2026-12-02 the page was a select of seven choices, and it showed 「0.3 秒」, its first option,
+    // for a saved 3000 while the notice stayed 3 s.
     const backend = new MockBackend({
-      settings: { engines: { ...defaultEngineSettings(), done_dwell_ms: 3000 } },
+      settings: { engines: { ...defaultEngineSettings(), done_dwell_ms: 20_000 } },
     });
     renderApp({ path: "/settings/dictation", backend });
     const dialog = await screen.findByRole("dialog", { name: "设置" });
     const pane = within(dialog).getByTestId("dictation-pane");
-    const dwell = within(pane).getByRole("combobox", { name: "插入后提示显示时长" });
-    expect(dwell).toHaveValue("3000");
-    expect(within(dwell).getByRole("option", { selected: true })).toHaveTextContent("3 秒");
-    expect(within(dwell).getAllByRole("option")).toHaveLength(8);
+    const dwell = within(pane).getByRole("spinbutton", { name: "插入后提示显示时长" });
+    expect(dwell).toHaveValue("10");
+    expect(within(pane).getByRole("button", { name: "增加 0.1 秒" })).toBeDisabled();
+    expect(backend.peek().settings.engines.done_dwell_ms).toBe(20_000);
   });
 
-  it("offers the seven dwells with 2.5 s picked, says what keeps its own time, and writes settings_set_engines with the rest unchanged", async () => {
+  it("takes a time of the user's own from 0.3 to 10 s: − / + change it by 0.1 s, a typed one is held to the range, written through settings_set_engines with the rest unchanged", async () => {
+    // User request 2026-12-02: 「让时长可以自定义，而不是写死；通过输入框可以加减数字调整时间」.
     const user = userEvent.setup();
     const { backend } = renderApp({ path: "/settings/dictation" });
     const dialog = await screen.findByRole("dialog", { name: "设置" });
     const pane = within(dialog).getByTestId("dictation-pane");
-    const dwell = within(pane).getByRole("combobox", { name: "插入后提示显示时长" });
-    expect(dwell).toHaveValue("2500");
-    expect(
-      within(dwell)
-        .getAllByRole("option")
-        .map((o) => o.textContent),
-    ).toEqual(["0.3 秒", "0.5 秒", "0.8 秒", "1 秒", "1.5 秒", "2.5 秒", "4 秒"]);
+    const dwell = within(pane).getByRole("spinbutton", { name: "插入后提示显示时长" });
+    expect(dwell).toHaveValue("2.5");
+    expect(dwell).toHaveAttribute("data-testid", "dictation-done-dwell");
+    expect(within(pane).getByText(/可设 0\.3–10 秒/)).toBeInTheDocument();
     expect(within(pane).getByText(/因无法粘贴而留在剪贴板中的文字/)).toBeInTheDocument();
-    await user.selectOptions(dwell, "500");
+    const engines = () => backend.peek().settings.engines;
+    await user.click(within(pane).getByRole("button", { name: "增加 0.1 秒" }));
     await waitFor(() => {
-      expect(backend.peek().settings.engines).toEqual({
-        ...defaultEngineSettings(),
-        done_dwell_ms: 500,
-      });
+      expect(engines()).toEqual({ ...defaultEngineSettings(), done_dwell_ms: 2600 });
     });
+    await user.click(within(pane).getByRole("button", { name: "减少 0.1 秒" }));
+    await user.click(within(pane).getByRole("button", { name: "减少 0.1 秒" }));
+    await waitFor(() => {
+      expect(engines().done_dwell_ms).toBe(2400);
+    });
+    await user.clear(dwell);
+    await user.type(dwell, "7.3{Enter}");
+    await waitFor(() => {
+      expect(engines().done_dwell_ms).toBe(7300);
+    });
+    await user.clear(dwell);
+    await user.type(dwell, "60{Enter}");
+    await waitFor(() => {
+      expect(engines().done_dwell_ms).toBe(10_000);
+    });
+    expect(dwell).toHaveValue("10");
+    expect(engines()).toEqual({ ...defaultEngineSettings(), done_dwell_ms: 10_000 });
   });
 });
 

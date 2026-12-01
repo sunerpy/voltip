@@ -263,19 +263,19 @@ export const fallbackSettingsSchema = z.object({
 });
 export type FallbackSettings = z.infer<typeof fallbackSettingsSchema>;
 
-/** `voltip_core::DONE_DWELL_MS_CHOICES`: the dwells 设置 › 听写「插入后提示显示时长」 offers
- *  (docs/dictation.md §2), in ms, shortest first. */
-export const DONE_DWELL_MS_CHOICES = [300, 500, 800, 1000, 1500, 2500, 4000] as const;
+/** `voltip_core::MIN_DONE_DWELL_MS` and `MAX_DONE_DWELL_MS`: the range 设置 › 听写
+ *  「插入后提示显示时长」 takes (docs/dictation.md §2), in ms. Any number in it is the user's to set
+ *  (user request 2026-12-02; until then seven fixed choices from 0.3 to 4 s). */
+export const DONE_DWELL_MS_RANGE = { min: 300, max: 10_000 } as const;
+/** What the settings page's − and + change, and the grid a typed time is rounded to, in ms. */
+export const DONE_DWELL_STEP_MS = 100;
 /** `voltip_core::DEFAULT_DONE_DWELL_MS`: the default of `done_dwell_ms`, the usual 2.5 s. */
 export const DEFAULT_DONE_DWELL_MS = 2500;
 /** `voltip_core::done_dwell` (docs/dictation.md §2): how long the notice stays for a saved
- *  `done_dwell_ms`, held to the range of the choices (a settings file edited by hand may hold any
+ *  `done_dwell_ms`, held to `DONE_DWELL_MS_RANGE` (a settings file edited by hand may hold any
  *  number). */
 export function doneDwellMs(saved: number): number {
-  return Math.min(
-    Math.max(...DONE_DWELL_MS_CHOICES),
-    Math.max(Math.min(...DONE_DWELL_MS_CHOICES), saved),
-  );
+  return Math.min(DONE_DWELL_MS_RANGE.max, Math.max(DONE_DWELL_MS_RANGE.min, saved));
 }
 
 /** `Settings.engines` (`voltip_core::engines::EngineSettings`, `#[serde(default)]`): one provider
@@ -335,9 +335,9 @@ export const engineSettingsSchema = z.object({
    *  Rust writes it only when on. */
   follow_edits: z.boolean().default(false),
   /** 插入后提示显示时长 (docs/dictation.md §2): how long the pill stays after a take was pasted,
-   *  or copied on purpose, in ms. One of `DONE_DWELL_MS_CHOICES`: the core checks a new one, so
+   *  or copied on purpose, in ms. Inside `DONE_DWELL_MS_RANGE`: the core checks a new one, so
    *  any whole number Rust's `u32` holds parses here, and a settings file edited by hand still
-   *  loads (`doneDwellMs` holds it to the choices' range). Rust omits the default. */
+   *  loads (`doneDwellMs` holds it to the range). Rust omits the default. */
   done_dwell_ms: z.number().int().nonnegative().default(DEFAULT_DONE_DWELL_MS),
   /** The recognition fallback models (docs/dictation.md §3.5); absent = off, none listed. */
   asr_fallback: fallbackSettingsSchema.optional(),

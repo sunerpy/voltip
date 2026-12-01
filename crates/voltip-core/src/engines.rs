@@ -393,8 +393,9 @@ pub struct EngineSettings {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub follow_edits: bool,
     /// 插入后提示显示时长 (docs/dictation.md §2): how long the pill stays after a take was pasted,
-    /// or copied on purpose, in ms; one of `DONE_DWELL_MS_CHOICES`. A result card and a clipboard
-    /// fallback keep their own dwell. `DEFAULT_DONE_DWELL_MS` by default and then not written.
+    /// or copied on purpose, in ms, from `MIN_DONE_DWELL_MS` to `MAX_DONE_DWELL_MS`. A result card
+    /// and a clipboard fallback keep their own dwell. `DEFAULT_DONE_DWELL_MS` by default and then
+    /// not written.
     #[serde(default = "default_done_dwell_ms", skip_serializing_if = "is_default_done_dwell_ms")]
     pub done_dwell_ms: u32,
     /// The recognition models to try after the selected one runs out of quota (docs/dictation.md §3.5).

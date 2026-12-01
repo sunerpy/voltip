@@ -732,10 +732,11 @@ describe("MockBackend dictation pipeline (docs/dictation.md §2)", () => {
     expect(await take()).toMatchObject({ phase: "done", via: "paste" });
   });
 
-  it("regression (PR #272 review): a saved dwell outside the choices is kept when another engine setting changes", async () => {
+  it("regression (PR #272 review): a saved dwell outside the range is kept when another engine setting changes", async () => {
     // A settings file edited by hand loads as it is; every engine block the window saves carries
-    // the number, so refusing it would refuse every other engine setting too.
-    const saved = { ...defaultEngineSettings(), done_dwell_ms: 3000 };
+    // the number, so refusing it would refuse every other engine setting too. (The saved number
+    // was 3000, outside the seven choices of the time; since 2026-12-02 the page takes 0.3–10 s.)
+    const saved = { ...defaultEngineSettings(), done_dwell_ms: 20_000 };
     const backend = new MockBackend({
       now: () => clock,
       history: [],
@@ -744,12 +745,19 @@ describe("MockBackend dictation pipeline (docs/dictation.md §2)", () => {
     const events = collect(backend);
     await backend.invoke("settings_set_engines", { engines: { ...saved, language: "en" } });
     expect(events.filter((e) => e.type === "error")).toEqual([]);
-    expect(backend.peek().settings.engines).toMatchObject({ language: "en", done_dwell_ms: 3000 });
+    expect(backend.peek().settings.engines).toMatchObject({
+      language: "en",
+      done_dwell_ms: 20_000,
+    });
     await backend.invoke("settings_set_engines", { engines: { ...saved, done_dwell_ms: 3500 } });
+    expect(events.filter((e) => e.type === "error")).toEqual([]);
+    expect(backend.peek().settings.engines.done_dwell_ms).toBe(3500);
+    await backend.invoke("settings_set_engines", { engines: { ...saved, done_dwell_ms: 10_500 } });
     expect(events.filter((e) => e.type === "error")).toHaveLength(1);
+    expect(backend.peek().settings.engines.done_dwell_ms).toBe(3500);
   });
 
-  it("docs/dictation.md §2: 插入后提示显示时长 sets how long a paste and 重新识别 stay, takes only its choices, and leaves a cancel alone", async () => {
+  it("docs/dictation.md §2: 插入后提示显示时长 sets how long a paste and 重新识别 stay, takes 0.3–10 s, and leaves a cancel alone", async () => {
     const backend = new MockBackend({
       now: () => clock,
       history: [],
@@ -758,19 +766,24 @@ describe("MockBackend dictation pipeline (docs/dictation.md §2)", () => {
       ],
     });
     const events = collect(backend);
-    for (const ms of [100, 3000, 10_001]) {
+    for (const ms of [0, 100, 299, 10_001]) {
       await backend.invoke("settings_set_engines", {
         engines: { ...defaultEngineSettings(), done_dwell_ms: ms },
       });
     }
     expect(events).toEqual(
-      Array.from({ length: 3 }, () => ({
+      Array.from({ length: 4 }, () => ({
         type: "error",
-        message:
-          "done_dwell_ms: 插入后提示显示时长须为 300 / 500 / 800 / 1000 / 1500 / 2500 / 4000 毫秒之一",
+        message: "done_dwell_ms: 插入后提示显示时长须在 300–10000 毫秒之间",
       })),
     );
     expect(backend.peek().settings.engines.done_dwell_ms).toBe(DEFAULT_DONE_DWELL_MS);
+    // A number of the user's own (user request 2026-12-02), past the old longest choice of 4 s.
+    await backend.invoke("settings_set_engines", {
+      engines: { ...defaultEngineSettings(), done_dwell_ms: 7300 },
+    });
+    expect(events.filter((e) => e.type === "error")).toHaveLength(4);
+    expect(backend.peek().settings.engines.done_dwell_ms).toBe(7300);
 
     await backend.invoke("settings_set_engines", {
       engines: { ...defaultEngineSettings(), done_dwell_ms: 500 },
