@@ -1,4 +1,9 @@
-import { MAX_MINUTES_CHOICES, type TFunction } from "@voltip/shared";
+import {
+  DONE_DWELL_MS_CHOICES,
+  MAX_MINUTES_CHOICES,
+  doneDwellMs,
+  type TFunction,
+} from "@voltip/shared";
 import {
   Badge,
   Segmented,
@@ -19,13 +24,27 @@ function lengthLabel(minutes: number, t: TFunction): string {
     : t("settings.dictation.minutes", { n: minutes });
 }
 
+/** The dwells to offer: the choices, and a saved one they do not hold (a settings file edited by
+ *  hand), in order. Each is labelled with how long the notice stays for it (docs/dictation.md §2). */
+function dwellOptions(saved: number, t: TFunction): { value: string; label: string }[] {
+  const choices: readonly number[] = DONE_DWELL_MS_CHOICES;
+  const dwells = choices.includes(saved)
+    ? choices
+    : [...choices.filter((ms) => ms < saved), saved, ...choices.filter((ms) => ms > saved)];
+  return dwells.map((ms) => ({
+    value: String(ms),
+    label: t("settings.dictation.doneDwellSeconds", { n: doneDwellMs(ms) / 1000 }),
+  }));
+}
+
 /** 设置 › 听写 (user feedback 2026-09-29): how a take's text reaches the app in front — pasted at
  *  the cursor (the default) or only copied — written through `settings_set_engines { inject }` with
  *  the rest of the block unchanged. It used to sit among the 语音模型 page's recognition options;
  *  this is now the only place that sets it. Next to it what the clipboard holds after a paste and
  *  what a take does when the window changed (docs/dictation.md §14.3, `clipboard_after` /
  *  `switched_window`, written the same way), whether a paste is checked and a result card stays
- *  on screen (§28, `insert_check` / `result_cards_stay`, the same way), and whether the field is
+ *  on screen (§28, `insert_check` / `result_cards_stay`, the same way), how long the notice stays
+ *  after the text is inserted (§2, `done_dwell_ms`, the same way), and whether the field is
  *  followed after the paste (§35.10, `follow_edits`, an experiment). Also the longest
  *  recording (§22, `settings_set_recording` with the rest of the recording settings unchanged). */
 export function Dictation() {
@@ -149,6 +168,22 @@ export function Dictation() {
             onChange={(result_cards_stay) => {
               void backend.invoke("settings_set_engines", {
                 engines: { ...engines, result_cards_stay },
+              });
+            }}
+          />
+        </StatusRow>
+        <StatusRow
+          label={t("settings.dictation.doneDwellLabel")}
+          help={t("settings.dictation.doneDwellHelp")}>
+          <Select
+            aria-label={t("settings.dictation.doneDwellLabel")}
+            size="sm"
+            value={String(engines.done_dwell_ms)}
+            options={dwellOptions(engines.done_dwell_ms, t)}
+            data-testid="dictation-done-dwell"
+            onChange={(value) => {
+              void backend.invoke("settings_set_engines", {
+                engines: { ...engines, done_dwell_ms: Number(value) },
               });
             }}
           />

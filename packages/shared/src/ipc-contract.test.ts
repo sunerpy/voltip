@@ -824,6 +824,7 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
     // §35.10: the experiment on in the fixture, so Rust sends it (it omits `false`).
     expect(engines.follow_edits).toBe(true);
     expect(engineSettingsSchema.parse({}).follow_edits).toBe(false);
+    expect(engines.done_dwell_ms).toBe(500);
     expect(OUTPUT_MODES).toContain(parsed.engines.effective_output_mode);
     expect(ACTIVATIONS).toContain(parsed.settings.activation);
     const rawSettings = z

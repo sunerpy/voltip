@@ -392,6 +392,11 @@ pub struct EngineSettings {
     /// history. Desktop only (the phones have no focus reader).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub follow_edits: bool,
+    /// 插入后提示显示时长 (docs/dictation.md §2): how long the pill stays after a take was pasted,
+    /// or copied on purpose, in ms; one of `DONE_DWELL_MS_CHOICES`. A result card and a clipboard
+    /// fallback keep their own dwell. `DEFAULT_DONE_DWELL_MS` by default and then not written.
+    #[serde(default = "default_done_dwell_ms", skip_serializing_if = "is_default_done_dwell_ms")]
+    pub done_dwell_ms: u32,
     /// The recognition models to try after the selected one runs out of quota (docs/dictation.md §3.5).
     #[serde(skip_serializing_if = "FallbackSettings::is_default")]
     pub asr_fallback: FallbackSettings,
@@ -450,6 +455,7 @@ impl Default for EngineSettings {
             insert_check: true,
             result_cards_stay: true,
             follow_edits: false,
+            done_dwell_ms: default_done_dwell_ms(),
             asr_fallback: FallbackSettings::default(),
             llm_fallback: FallbackSettings::default(),
         }
@@ -464,6 +470,14 @@ fn default_true() -> bool {
 /// A switch at its default (on): not written to the settings file.
 fn is_true(on: &bool) -> bool {
     *on
+}
+
+fn default_done_dwell_ms() -> u32 {
+    crate::dictation::DEFAULT_DONE_DWELL_MS
+}
+
+fn is_default_done_dwell_ms(ms: &u32) -> bool {
+    *ms == crate::dictation::DEFAULT_DONE_DWELL_MS
 }
 
 impl EngineSettings {
@@ -827,6 +841,8 @@ pub struct ResolvedEngines {
     pub result_cards_stay: bool,
     /// `EngineSettings.follow_edits` (docs/dictation.md §35.10).
     pub follow_edits: bool,
+    /// `EngineSettings.done_dwell_ms` (docs/dictation.md §2).
+    pub done_dwell_ms: u32,
     /// The recognition fallback models (docs/dictation.md §3.5).
     pub asr_fallback: FallbackPlan,
     /// The clean-up fallback models.
@@ -1170,6 +1186,7 @@ impl ResolvedEngines {
             insert_check: settings.insert_check,
             result_cards_stay: settings.result_cards_stay,
             follow_edits: settings.follow_edits,
+            done_dwell_ms: settings.done_dwell_ms,
             asr_fallback,
             refine_fallback,
             metering: None,
@@ -3218,5 +3235,18 @@ mod tests {
         let saved = serde_json::to_value(&custom(Some(LlmApi::Responses), Some(ReasoningEffort::Medium)).providers[&ProviderId::Custom]).unwrap();
         assert_eq!((saved["llm_api"].as_str(), saved["llm_reasoning"].as_str()), (Some("responses"), Some("medium")));
         assert!(serde_json::to_value(ProviderSettings::default()).unwrap().as_object().unwrap().is_empty(), "unset choices are not written");
+    }
+
+    #[test]
+    fn done_dwell_ms_defaults_omits_default_and_round_trips_custom() {
+        let empty: EngineSettings = serde_json::from_str("{}").unwrap();
+        assert_eq!(empty.done_dwell_ms, crate::dictation::DEFAULT_DONE_DWELL_MS);
+        let default_written = serde_json::to_value(&empty).unwrap();
+        assert!(default_written.get("done_dwell_ms").is_none(), "the default dwell is omitted on disk");
+        let custom: EngineSettings = serde_json::from_str(r#"{"done_dwell_ms":500}"#).unwrap();
+        assert_eq!(custom.done_dwell_ms, 500);
+        assert_eq!(serde_json::to_value(&custom).unwrap()["done_dwell_ms"], serde_json::json!(500));
+        let resolved = ResolvedEngines::resolve(&custom, &UserSecrets::default(), &BuiltIn::EMPTY);
+        assert_eq!(resolved.done_dwell_ms, 500);
     }
 }

@@ -476,6 +476,45 @@ describe("Settings · 听写 · 插入确认与结果卡片 (docs/dictation.md s
   });
 });
 
+describe("Settings · 听写 · 插入后提示显示时长 (docs/dictation.md section 2)", () => {
+  it("regression (PR #272 review): a saved dwell that is not one of the choices stays selectable, labelled with the time the notice stays", async () => {
+    // A settings file edited by hand loads as it is (the core holds the number to 0.3–4 s). The
+    // select showed 「0.3 秒」 for a saved 3000, its first option, while the notice stayed 3 s.
+    const backend = new MockBackend({
+      settings: { engines: { ...defaultEngineSettings(), done_dwell_ms: 3000 } },
+    });
+    renderApp({ path: "/settings/dictation", backend });
+    const dialog = await screen.findByRole("dialog", { name: "设置" });
+    const pane = within(dialog).getByTestId("dictation-pane");
+    const dwell = within(pane).getByRole("combobox", { name: "插入后提示显示时长" });
+    expect(dwell).toHaveValue("3000");
+    expect(within(dwell).getByRole("option", { selected: true })).toHaveTextContent("3 秒");
+    expect(within(dwell).getAllByRole("option")).toHaveLength(8);
+  });
+
+  it("offers the seven dwells with 2.5 s picked, says what keeps its own time, and writes settings_set_engines with the rest unchanged", async () => {
+    const user = userEvent.setup();
+    const { backend } = renderApp({ path: "/settings/dictation" });
+    const dialog = await screen.findByRole("dialog", { name: "设置" });
+    const pane = within(dialog).getByTestId("dictation-pane");
+    const dwell = within(pane).getByRole("combobox", { name: "插入后提示显示时长" });
+    expect(dwell).toHaveValue("2500");
+    expect(
+      within(dwell)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["0.3 秒", "0.5 秒", "0.8 秒", "1 秒", "1.5 秒", "2.5 秒", "4 秒"]);
+    expect(within(pane).getByText(/因无法粘贴而留在剪贴板中的文字/)).toBeInTheDocument();
+    await user.selectOptions(dwell, "500");
+    await waitFor(() => {
+      expect(backend.peek().settings.engines).toEqual({
+        ...defaultEngineSettings(),
+        done_dwell_ms: 500,
+      });
+    });
+  });
+});
+
 describe("Settings · 听写 · 自动跟踪输入框里的修改 (docs/dictation.md section 35.10)", () => {
   it("is off by default, marked 实验, says what it reads, and writes settings_set_engines with the rest unchanged", async () => {
     const user = userEvent.setup();

@@ -266,6 +266,56 @@ async fn a_recording_is_recognised_again_on_other_models_for_that_take_only() {
     shutdown(node).await;
 }
 
+/// Regression (PR #272 review, 2026-12-01): 重新识别 on other models checks the saved engine
+/// settings again, and with 插入后提示显示时长 saved outside its choices (docs/dictation.md §2: a
+/// settings file edited by hand, which loads as it is) the take was refused with
+/// 「插入后提示显示时长须为 … 毫秒之一」, a setting it has nothing to do with.
+#[tokio::test]
+async fn regression_a_saved_dwell_outside_its_choices_does_not_refuse_a_retake_on_other_models() {
+    let dir = tempfile::tempdir().unwrap();
+    let failing = Arc::new(FakeTranscriber::err("503 service unavailable"));
+    let other = Arc::new(FakeTranscriber::ok("换个模型识别出的文字"));
+    let injector = Arc::new(FakeInjector::paste());
+    let custom = ProviderSettings { asr_url: Some("https://asr.example.test".into()), asr_model: Some("whisper".into()), ..Default::default() };
+    let engines = EngineSettings {
+        asr_provider: ProviderId::Custom,
+        refine_enabled: false,
+        providers: [(ProviderId::Custom, custom)].into(),
+        done_dwell_ms: 3000,
+        ..EngineSettings::default()
+    };
+    SettingsStore::new(dir.path()).save(&Settings { relay_enabled: false, engines, ..Settings::default() }).unwrap();
+    let ports = DictationPorts {
+        audio: Arc::new(FakeAudio::speech()),
+        injector: injector.clone(),
+        factory: factory_by_model(&[("whisper", failing.clone()), ("whisper-2", other.clone())], &[]),
+        models: None,
+        streaming: None,
+        probe: None,
+        service_probe: None,
+        segmenter: None,
+    };
+    let (handle, events) = AppCore::start_with(CoreConfig::new(dir.path().to_path_buf()), Arc::new(MemorySecretStore::new()), ports).unwrap();
+    let mut node = Node { handle, events };
+    ready(&mut node).await;
+    assert!(matches!(take(&mut node).await, DictationPhase::Failed { text: None, .. }));
+    let cache = cache_until(&mut node, |v| v.recordings.first().is_some_and(|r| matches!(r.status, KeptStatus::Failed { .. }))).await;
+    let id = cache.recordings[0].id;
+
+    let models =
+        RetakeModels { asr: Some(RecognitionChoice::Remote { provider: ProviderId::Custom, model: "whisper-2".into() }), refine: None, vad_trim: None };
+    node.handle.send(CoreCommand::AudioRetake { id, models }).await.unwrap();
+    let done = wait(&mut node, |e| match e {
+        CoreEvent::Dictation(s) if s.phase.is_terminal() => Some(s.phase.clone()),
+        CoreEvent::Error(m) => panic!("refused: {m}"),
+        _ => None,
+    })
+    .await;
+    assert!(matches!(&done, DictationPhase::Done { text, via: Via::Clipboard, .. } if text == "换个模型识别出的文字"), "{done:?}");
+    assert_eq!(other.calls(), 1);
+    shutdown(node).await;
+}
+
 /// docs/dictation.md §30.4: 不裁剪静音重新识别 builds that take's clients with the silence kept, for
 /// that take only: the settings keep trimming, and the factory is told the clients are one take's.
 #[tokio::test]

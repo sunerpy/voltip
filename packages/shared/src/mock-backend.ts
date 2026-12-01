@@ -171,6 +171,8 @@ import {
   HISTORY_MIN_KEEP,
   MIN_SERVE_PORT,
   MAX_MINUTES_CHOICES,
+  DONE_DWELL_MS_CHOICES,
+  doneDwellMs,
   HISTORY_RECENT,
   type HistoryHits,
   type HistoryPage,
@@ -3040,6 +3042,18 @@ export class MockBackend implements Backend {
           return;
         }
       }
+      // docs/dictation.md §2: one of the dwells the settings page offers, as the core checks; a
+      // number already saved (a settings file edited by hand) stays.
+      if (
+        engines.done_dwell_ms !== this.state.settings.engines.done_dwell_ms &&
+        !(DONE_DWELL_MS_CHOICES as readonly number[]).includes(engines.done_dwell_ms)
+      ) {
+        this.emit({
+          type: "error",
+          message: `done_dwell_ms: 插入后提示显示时长须为 ${DONE_DWELL_MS_CHOICES.join(" / ")} 毫秒之一`,
+        });
+        return;
+      }
       const settings: Settings = {
         ...this.state.settings,
         engines: { ...engines },
@@ -5792,7 +5806,8 @@ export class MockBackend implements Backend {
           ? {}
           : { refine_failure: refineFailure, refine_error: MOCK_REFINE_FAILED }),
       });
-      this.dwell(MOCK_DICTATION_DWELL_MS, session);
+      // 重新识别 copies on purpose: it stays as long as 插入后提示显示时长 says (§2), as in the core.
+      this.dwell(this.doneDwellMs(), session);
     };
     this.laterDictation(MOCK_ASR_MS, () => {
       if (this.state.dictation.session !== session) return;
@@ -6641,11 +6656,7 @@ export class MockBackend implements Backend {
       if (this.role === "phone") this.phoneClipboard = text;
       this.emitPhase(done);
       const card = switched || refused || unavailable || check === "not_written";
-      this.dwellOrPin(
-        card ? MOCK_DICTATION_FAILED_DWELL_MS : MOCK_DICTATION_DWELL_MS,
-        session,
-        card,
-      );
+      this.dwellOrPin(card ? MOCK_DICTATION_FAILED_DWELL_MS : this.doneDwellMs(), session, card);
     };
     this.laterDictation(asrMs, () => {
       if (this.state.dictation.session !== session) return;
@@ -6769,7 +6780,7 @@ export class MockBackend implements Backend {
           });
           const card = check === "not_written";
           this.dwellOrPin(
-            card ? MOCK_DICTATION_FAILED_DWELL_MS : MOCK_DICTATION_DWELL_MS,
+            card ? MOCK_DICTATION_FAILED_DWELL_MS : this.doneDwellMs(),
             session,
             card,
           );
@@ -6914,6 +6925,11 @@ export class MockBackend implements Backend {
     }
     this.pinned = undefined;
     this.dwell(ms, session);
+  }
+
+  /** How long a paste, or a copy on purpose, stays (docs/dictation.md §2, `voltip_core::done_dwell`). */
+  private doneDwellMs(): number {
+    return doneDwellMs(this.state.settings.engines.done_dwell_ms);
   }
 
   private dwell(ms: number, session: number) {

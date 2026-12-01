@@ -2947,6 +2947,11 @@ export const zhCN = {
       switchedHelp:
         "识别或润色期间切换到了其他窗口时，默认只把文字复制到剪贴板，避免粘贴到错误的位置。语音编辑总是只复制。",
       switched: { copyOnly: "只复制", pasteHere: "粘贴到当前窗口" },
+      /** docs/dictation.md §2: `engines.done_dwell_ms`. */
+      doneDwellLabel: "插入后提示显示时长",
+      doneDwellHelp:
+        "文字插入后，悬浮窗提示显示的时长。结果卡片、因无法粘贴而留在剪贴板中的文字、没有检测到语音、失败和取消的听写仍按原来的时长。",
+      doneDwellSeconds: "{n} 秒",
     },
     microphone: {
       title: "录音来源",

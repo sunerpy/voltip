@@ -332,6 +332,7 @@
         "asr_provider": "local",
         "chinese_script": "traditional",
         "clipboard_after": "keep",
+        "done_dwell_ms": 500,
         "follow_edits": true,
         "inject": "paste",
         "insert_check": false,

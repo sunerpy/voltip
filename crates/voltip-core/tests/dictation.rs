@@ -180,6 +180,11 @@ async fn pipeline_history_secrets_and_engines_through_the_core() {
     wait(&mut node, |e| if let CoreEvent::Error(m) = e { m.contains("llm_provider").then_some(()) } else { None }).await;
     node.handle.send(CoreCommand::SetEngines(EngineSettings { local_threads: Some(0), ..remote_engines() })).await.unwrap();
     wait(&mut node, |e| if let CoreEvent::Error(m) = e { m.contains("local_threads").then_some(()) } else { None }).await;
+    // docs/dictation.md §2: 插入后提示显示时长 is one of the choices the settings page offers.
+    for ms in [100, 3000, 10_001] {
+        node.handle.send(CoreCommand::SetEngines(EngineSettings { done_dwell_ms: ms, ..remote_engines() })).await.unwrap();
+        wait(&mut node, |e| if let CoreEvent::Error(m) = e { m.contains("done_dwell_ms").then_some(()) } else { None }).await;
+    }
     let good = EngineSettings {
         providers: [(
             ProviderId::Custom,
@@ -189,6 +194,8 @@ async fn pipeline_history_secrets_and_engines_through_the_core() {
         language: Some("zh".into()),
         inject: InjectMode::ClipboardOnly,
         refine_enabled: false,
+        // A choice other than the default is taken and kept (docs/dictation.md §2).
+        done_dwell_ms: 800,
         ..remote_engines()
     };
     node.handle.send(CoreCommand::SetEngines(good.clone())).await.unwrap();
@@ -221,6 +228,35 @@ async fn pipeline_history_secrets_and_engines_through_the_core() {
     wait_phase(&mut node, |p| matches!(p, DictationPhase::Listening { .. })).await;
     node.handle.send(CoreCommand::DictationCancel).await.unwrap();
     assert_eq!(wait_phase(&mut node, DictationPhase::is_terminal).await, DictationPhase::CANCELLED);
+    node.handle.send(CoreCommand::Shutdown).await.unwrap();
+}
+
+/// Regression (PR #272 review, 2026-12-01): with 插入后提示显示时长 saved outside its choices (a
+/// settings file edited by hand, docs/dictation.md §2), every engine block the window saves carries
+/// that number, and each was refused, so no other engine setting could change until the dwell was
+/// picked again. The saved number is kept; a new one outside the choices is still refused.
+#[tokio::test]
+async fn regression_a_saved_dwell_outside_its_choices_does_not_refuse_the_other_engine_settings() {
+    let dir = tempfile::tempdir().unwrap();
+    let saved = EngineSettings { done_dwell_ms: 3000, ..remote_engines() };
+    SettingsStore::new(dir.path()).save(&Settings { relay_enabled: false, engines: saved.clone(), ..Settings::default() }).unwrap();
+    let mut cfg = CoreConfig::new(dir.path().to_path_buf());
+    cfg.default_device_name = "Dictation Test".into();
+    let ports = ports(Arc::new(AtomicUsize::new(0)), Arc::new(FakeInjector::paste()));
+    let (handle, events) = AppCore::start_with(cfg, Arc::new(MemorySecretStore::new()), ports).unwrap();
+    let mut node = Node { handle, events };
+
+    let other = EngineSettings { language: Some("en".into()), ..saved };
+    node.handle.send(CoreCommand::SetEngines(other.clone())).await.unwrap();
+    let settings = wait(&mut node, |e| match e {
+        CoreEvent::Settings(s) if s.engines == other => Some(s.clone()),
+        CoreEvent::Error(m) if m.contains("done_dwell_ms") => panic!("refused: {m}"),
+        _ => None,
+    })
+    .await;
+    assert_eq!(settings.engines.done_dwell_ms, 3000, "the saved number is kept");
+    node.handle.send(CoreCommand::SetEngines(EngineSettings { done_dwell_ms: 3500, ..other })).await.unwrap();
+    wait(&mut node, |e| if let CoreEvent::Error(m) = e { m.contains("done_dwell_ms").then_some(()) } else { None }).await;
     node.handle.send(CoreCommand::Shutdown).await.unwrap();
 }
 

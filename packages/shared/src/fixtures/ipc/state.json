@@ -44,6 +44,7 @@
       "insert_check": false,
       "result_cards_stay": false,
       "follow_edits": true,
+      "done_dwell_ms": 500,
       "asr_fallback": {
         "enabled": true,
         "on_outage": true,
