@@ -228,6 +228,13 @@ home:
           - { name: Mistral AI, mark: mistral }
           - { name: 硅基流动, mark: siliconflow }
           - { name: 阿里云百炼, mark: aliyun }
+          - { name: 豆包语音, mark: volcengine_speech }
+          - { name: 腾讯云, mark: tencent }
+          - { name: 讯飞, mark: iflytek }
+          - { name: 百度智能云, mark: baidu }
+          - { name: 阶跃星辰, mark: stepfun }
+          - { name: 智谱 GLM, mark: glm }
+          - { name: 小米 MiMo, mark: mimo }
           - { name: OpenAI 兼容接口, icon: plug }
     polish:
       title: AI 润色
