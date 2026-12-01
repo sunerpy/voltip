@@ -224,6 +224,8 @@ home:
         chips:
           - { name: OpenAI, mark: openai }
           - { name: Groq, mark: groq }
+          - { name: xAI Grok, mark: xai }
+          - { name: Mistral AI, mark: mistral }
           - { name: 硅基流动, mark: siliconflow }
           - { name: 阿里云百炼, mark: aliyun }
           - { name: OpenAI 兼容接口, icon: plug }
@@ -234,6 +236,8 @@ home:
         - { name: OpenAI, mark: openai }
         - { name: Groq, mark: groq }
         - { name: Google AI Studio, mark: google }
+        - { name: xAI Grok, mark: xai }
+        - { name: Mistral AI, mark: mistral }
         - { name: 硅基流动, mark: siliconflow }
         - { name: 阿里云百炼, mark: aliyun }
         - { name: DeepSeek, mark: deepseek }
