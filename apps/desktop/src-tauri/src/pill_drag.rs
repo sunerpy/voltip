@@ -43,6 +43,8 @@ impl Rect {
 pub struct Screen {
     /// The name the system gives it, if any.
     pub name: Option<String>,
+    /// The whole monitor.
+    pub bounds: Rect,
     /// Its work area.
     pub work_area: Rect,
     /// Its scale: physical pixels per logical pixel (1.5 at 150 %).
@@ -87,11 +89,11 @@ pub fn position_of(origin: (i32, i32), size: (u32, u32), area: Rect, monitor: Op
     OverlayPosition { monitor, x: share(origin.0, area.x, area.width, size.0), y: share(origin.1, area.y, area.height, size.1) }
 }
 
-/// The monitor a window of `size` at `origin` is on: the one whose work area holds its centre, else
-/// the primary one, else the first.
+/// The monitor a window of `size` at `origin` is on: the one that holds its centre (its taskbar
+/// included), else the primary one, else the first.
 pub fn screen_under<'a>(origin: (i32, i32), size: (u32, u32), screens: &'a [Screen], primary: Option<&'a Screen>) -> Option<&'a Screen> {
     let centre = (to_i32(i64::from(origin.0) + i64::from(size.0) / 2), to_i32(i64::from(origin.1) + i64::from(size.1) / 2));
-    screens.iter().find(|screen| screen.work_area.contains(centre)).or(primary).or_else(|| screens.first())
+    screens.iter().find(|screen| screen.bounds.contains(centre)).or(primary).or_else(|| screens.first())
 }
 
 /// The monitor a saved position names, else the primary one (the position keeps its name, so the
@@ -235,8 +237,13 @@ mod tests {
     /// saved monitor that is not connected puts the pill on the primary one.
     #[test]
     fn the_monitor_is_the_one_under_the_centre_or_the_one_saved_else_the_primary() {
-        let primary = Screen { name: Some(r"\\.\DISPLAY1".into()), work_area: HD, scale: 1.0 };
-        let right = Screen { name: Some(r"\\.\DISPLAY2".into()), work_area: Rect { x: 1920, y: 0, ..UHD }, scale: 2.0 };
+        let primary = Screen { name: Some(r"\\.\DISPLAY1".into()), bounds: Rect { x: 0, y: 0, width: 1920, height: 1080 }, work_area: HD, scale: 1.0 };
+        let right = Screen {
+            name: Some(r"\\.\DISPLAY2".into()),
+            bounds: Rect { x: 1920, y: 0, width: 3840, height: 2160 },
+            work_area: Rect { x: 1920, y: 0, ..UHD },
+            scale: 2.0,
+        };
         let screens = [primary.clone(), right.clone()];
         assert_eq!(screen_under((1800, 500), PILL, &screens, Some(&primary)), Some(&right), "the centre is past 1920");
         assert_eq!(screen_under((1000, 500), PILL, &screens, Some(&primary)), Some(&primary));
@@ -246,6 +253,26 @@ mod tests {
         assert_eq!(screen_named(Some(r"\\.\DISPLAY9"), &screens, Some(&primary)), Some(&primary), "not connected");
         assert_eq!(screen_named(None, &screens, Some(&primary)), Some(&primary));
         assert_eq!(screen_named(Some("x"), &[], None), None);
+    }
+
+    /// Review of 2026-12-01: a pill let go with its centre over the other monitor's taskbar is on that
+    /// monitor (inside its bounds, outside its work area): it goes inside that monitor's work area,
+    /// not over to the primary one.
+    #[test]
+    fn regression_a_drop_over_the_other_monitors_taskbar_stays_on_that_monitor() {
+        let primary = Screen { name: Some("primary".into()), bounds: Rect { x: 0, y: 0, width: 1920, height: 1080 }, work_area: HD, scale: 1.0 };
+        let right = Screen {
+            name: Some("right".into()),
+            bounds: Rect { x: 1920, y: 0, width: 1920, height: 1080 },
+            work_area: Rect { x: 1920, y: 0, width: 1920, height: 1040 },
+            scale: 1.0,
+        };
+        let screens = [primary.clone(), right.clone()];
+        // Its centre at 2400,1060: on the right monitor's taskbar.
+        let origin = (2160, 1028);
+        let under = screen_under(origin, PILL, &screens, Some(&primary));
+        assert_eq!(under, Some(&right), "the pill would jump to the primary monitor");
+        assert_eq!(clamp_origin(origin, PILL, right.work_area), (2160, 976));
     }
 
     /// The held point stays under the cursor, and on a monitor of another scale too, where Windows

@@ -27,7 +27,7 @@ mod support;
 use std::time::{Duration, Instant};
 
 use support::app::{App, CHECK, PILL, SettingsBackup, visible};
-use support::{Spec, TestWindow, foreground, mouse_down, mouse_up, move_mouse_to, rect_of, wait_until, work_area};
+use support::{Spec, TestWindow, foreground, mouse_down, move_mouse_to, rect_of, wait_until, work_area};
 use voltip_overlay::contest::AGAIN_AFTER;
 use windows_sys::Win32::Foundation::{POINT, RECT};
 
@@ -122,7 +122,8 @@ fn drag_pill(app: &App, dx: i32, dy: i32, hold: Duration) {
     let grip = POINT { x: (rect.left + rect.right) / 2, y: rect.top + (rect.bottom - rect.top) * 28 / 64 };
     assert!(visible(app.pill), "the pill went before the drag began");
     move_mouse_to(grip);
-    mouse_down();
+    // Let go when this goes: at the end, or when an assertion below fails.
+    let button = mouse_down();
     const STEPS: i32 = 20;
     for step in 1..=STEPS {
         move_mouse_to(POINT { x: grip.x + dx * step / STEPS, y: grip.y + dy * step / STEPS });
@@ -135,7 +136,7 @@ fn drag_pill(app: &App, dx: i32, dy: i32, hold: Duration) {
         // Looked at every 100 ms while it is held: the pill must stay all along.
         std::thread::sleep(Duration::from_millis(100));
     }
-    mouse_up();
+    drop(button);
 }
 
 fn near(a: i32, b: i32) -> bool {

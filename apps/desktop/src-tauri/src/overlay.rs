@@ -699,8 +699,10 @@ fn primary_screen<R: Runtime>(app: &AppHandle<R>) -> Option<Screen> {
 
 fn screen_of(monitor: &tauri::Monitor) -> Screen {
     let area = monitor.work_area();
+    let (at, size) = (monitor.position(), monitor.size());
     Screen {
         name: monitor.name().cloned(),
+        bounds: Rect { x: at.x, y: at.y, width: size.width, height: size.height },
         work_area: Rect { x: area.position.x, y: area.position.y, width: area.size.width, height: area.size.height },
         scale: monitor.scale_factor(),
     }

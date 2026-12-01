@@ -510,14 +510,21 @@ pub fn move_mouse_to(at: POINT) {
     send_mouse(MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK, scale(at.x, left, width), scale(at.y, top, height));
 }
 
-/// Press the left button where the cursor is, and hold it.
-pub fn mouse_down() {
-    send_mouse(MOUSEEVENTF_LEFTDOWN, 0, 0);
+/// The left button held down ([`mouse_down`]); let go when this is dropped, also when the test fails
+/// while it holds it, so that no later test runs with the button down.
+#[must_use = "the button is let go when this is dropped"]
+pub struct MouseHeld;
+
+impl Drop for MouseHeld {
+    fn drop(&mut self) {
+        send_mouse(MOUSEEVENTF_LEFTUP, 0, 0);
+    }
 }
 
-/// Let the left button go.
-pub fn mouse_up() {
-    send_mouse(MOUSEEVENTF_LEFTUP, 0, 0);
+/// Press the left button where the cursor is, and hold it until the guard goes.
+pub fn mouse_down() -> MouseHeld {
+    send_mouse(MOUSEEVENTF_LEFTDOWN, 0, 0);
+    MouseHeld
 }
 
 /// Whether two points are the same (`POINT` has no `PartialEq`).
