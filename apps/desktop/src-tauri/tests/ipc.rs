@@ -722,6 +722,62 @@ fn regression_the_pill_is_movable_where_the_session_can_place_it() {
     });
 }
 
+/// docs/frontend.md §6.4, user request 2026-12-02 (「让设置框可以拖拽移动，不能再与主窗口一起移动」):
+/// on Windows and Linux 设置 opens in a window of its own, once. Asked again, the same window is
+/// told to show the other group; a group the page does not have is refused; the page's word that
+/// it has painted is taken. macOS answers that 设置 stays the dialog, and makes no window.
+#[test]
+fn settings_open_in_a_window_of_their_own_once_where_the_shell_has_one() {
+    with_running_app(|app, webview, _| {
+        wait_state(webview, |s| s.identity.is_some());
+        let supported = voltip_desktop_lib::settings_window::supported();
+        assert_eq!(invoke(webview, "settings_window_supported", json!({})), Ok(Value::Bool(supported)));
+        let opened = invoke(webview, "settings_window_open", json!({ "section": "dictation", "title": "设置 - Voltip" }));
+        assert_eq!(opened, Ok(Value::Bool(supported)));
+        if !supported {
+            assert!(app.get_webview_window("settings").is_none(), "no window where 设置 is the dialog");
+            return;
+        }
+        let window = app.get_webview_window("settings").expect("the settings window");
+        let url = window.url().unwrap();
+        assert!(url.as_str().ends_with("#/settings-window/dictation"), "{url}");
+
+        let (tx, sections) = mpsc::channel::<String>();
+        app.listen_any("voltip://settings-section", move |ev| {
+            let _ = tx.send(ev.payload().to_owned());
+        });
+        assert_eq!(invoke(webview, "settings_window_open", json!({ "section": "network", "title": "设置 - Voltip" })), Ok(Value::Bool(true)));
+        let request: Value = serde_json::from_str(&sections.recv_timeout(STEP_TIMEOUT).expect("the open window is asked")).unwrap();
+        assert_eq!(request, json!({ "section": "network" }));
+        assert_eq!(app.webview_windows().keys().filter(|label| label.as_str() == "settings").count(), 1, "one settings window");
+        let refused = invoke(webview, "settings_window_open", json!({ "section": "engines", "title": "x" }));
+        assert!(refused.as_ref().is_err_and(|e| e.to_string().contains("engines")), "{refused:?}");
+        assert_eq!(invoke(webview, "settings_window_ready", json!({})), Ok(Value::Null));
+        // The mock event loop ends when its last window closes (`run_app`): this one goes first.
+        window.close().unwrap();
+    });
+}
+
+/// docs/frontend.md §6.4: a page of the main window the settings window hands over (反馈 from 关于)
+/// reaches the main window as `{ "action": "navigate" }`; anything that is not a path of its router
+/// is refused.
+#[test]
+fn the_settings_window_hands_a_page_over_to_the_main_window() {
+    with_running_app(|app, webview, _| {
+        wait_state(webview, |s| s.identity.is_some());
+        let (tx, requests) = mpsc::channel::<String>();
+        app.listen_any("voltip://tray", move |ev| {
+            let _ = tx.send(ev.payload().to_owned());
+        });
+        assert_eq!(invoke(webview, "main_window_navigate", json!({ "path": "/feedback" })), Ok(Value::Null));
+        let request: Value = serde_json::from_str(&requests.recv_timeout(STEP_TIMEOUT).expect("the main window is asked")).unwrap();
+        assert_eq!(request, json!({ "action": "navigate", "path": "/feedback" }));
+        for path in ["feedback", "/a\nb"] {
+            assert!(invoke(webview, "main_window_navigate", json!({ "path": path })).is_err(), "{path:?}");
+        }
+    });
+}
+
 /// docs/dictation.md §38: the drag's three messages on the command layer, where the mock runtime
 /// has no monitor and no cursor: nothing breaks, and nothing is saved.
 #[test]
@@ -1866,7 +1922,10 @@ fn a_second_instance_forwards_toggle_and_cancel_to_the_running_core() {
         std::thread::sleep(Duration::from_millis(100));
         assert!(core_state(webview).dictation.phase.is_terminal(), "still in the dwell: nothing was dispatched");
         assert_eq!(voltip_desktop_lib::MAIN_WINDOW, "main");
-        assert_eq!(ShellOptions::PRODUCTION.hidden(true), ShellOptions { global_hotkey: true, start_hidden: true, opens_folders: true, shows_notices: true });
+        assert_eq!(
+            ShellOptions::PRODUCTION.hidden(true),
+            ShellOptions { global_hotkey: true, start_hidden: true, opens_folders: true, shows_notices: true, owns_windows: true }
+        );
         const { assert!(!ShellOptions::HEADLESS.start_hidden && !ShellOptions::PRODUCTION.start_hidden) };
         // The tests call every command: on the mock runtime no folder opens on the desktop.
         const { assert!(!ShellOptions::HEADLESS.opens_folders) };
@@ -2218,6 +2277,10 @@ fn command_list_matches_the_handlers_the_typescript_contract_and_the_fixtures() 
             "open_history",
             "open_suggestions",
             "open_privacy",
+            "settings_window_supported",
+            "settings_window_open",
+            "settings_window_ready",
+            "main_window_navigate",
             "provider_console_open",
             "project_link_open",
             "guide_open",

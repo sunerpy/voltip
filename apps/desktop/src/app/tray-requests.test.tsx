@@ -4,6 +4,7 @@ import { renderHook } from "@testing-library/react";
 import { renderApp } from "../test/render";
 import {
   TRAY_EVENT,
+  type TrayRequest,
   type TrayRequestSource,
   trayRequestOf,
   useTrayRequests,
@@ -43,7 +44,21 @@ describe("tray requests", () => {
     // docs/dictation.md §35: the learn notice's 查看 and 打开设置.
     expect(trayRequestOf({ action: "suggestions" })).toBe("suggestions");
     expect(trayRequestOf({ action: "privacy" })).toBe("privacy");
-    for (const payload of [null, undefined, "settings", {}, { action: "quit" }, { action: 1 }])
+    // docs/frontend.md §6.4: a page 设置's own window hands over to the main window.
+    expect(trayRequestOf({ action: "navigate", path: "/feedback" })).toEqual({
+      navigate: "/feedback",
+    });
+    for (const payload of [
+      null,
+      undefined,
+      "settings",
+      {},
+      { action: "quit" },
+      { action: 1 },
+      { action: "navigate" },
+      { action: "navigate", path: "feedback" },
+      { action: "navigate", path: 7 },
+    ])
       expect(trayRequestOf(payload)).toBeUndefined();
   });
 
@@ -55,7 +70,7 @@ describe("tray requests", () => {
     expect(outside.listen).not.toHaveBeenCalled();
 
     const tray = fakeTray();
-    const seen: string[] = [];
+    const seen: TrayRequest[] = [];
     const { unmount } = renderHook(() => {
       useTrayRequests((request) => seen.push(request), tray.source);
     });

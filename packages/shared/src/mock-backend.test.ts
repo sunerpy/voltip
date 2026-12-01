@@ -5731,6 +5731,26 @@ describe("MockBackend history queries (docs/dictation.md section 4.4)", () => {
     phone.destroy();
   });
 
+  it("docs/frontend.md §6.4: 设置's own window is opened only where a test says the shell has one, and its requests are recorded", async () => {
+    const browser = new MockBackend({ history: [] });
+    expect(await browser.settingsWindowSupported()).toBe(false);
+    expect(await browser.openSettingsWindow("dictation", "设置 - Voltip")).toBe(false);
+    expect(browser.settingsWindowOpens).toEqual([]);
+    browser.destroy();
+    const desktop = new MockBackend({ history: [], settingsWindow: true });
+    expect(await desktop.settingsWindowSupported()).toBe(true);
+    expect(await desktop.openSettingsWindow("dictation", "设置 - Voltip")).toBe(true);
+    await desktop.settingsWindowReady();
+    await desktop.openInMain("/feedback");
+    expect(desktop.settingsWindowOpens).toEqual([{ section: "dictation", title: "设置 - Voltip" }]);
+    expect(desktop.settingsWindowReadies).toBe(1);
+    expect(desktop.mainNavigations).toEqual(["/feedback"]);
+    desktop.destroy();
+    const phone = new MockBackend({ role: "phone", settingsWindow: true });
+    expect(await phone.settingsWindowSupported()).toBe(false);
+    phone.destroy();
+  });
+
   it("the phone copies instead of pasting and shares through its own sheet (§20.7)", async () => {
     const phone = new MockBackend({ role: "phone" });
     expect(await phone.pasteText("今天下午三点开会。")).toEqual({

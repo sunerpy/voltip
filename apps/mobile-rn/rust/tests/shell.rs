@@ -65,6 +65,11 @@ const DESKTOP_ONLY: &[&str] = &[
     "history_clear_corrected",
     "open_suggestions",
     "open_privacy",
+    // 设置's own window (docs/frontend.md §6.4).
+    "settings_window_supported",
+    "settings_window_open",
+    "settings_window_ready",
+    "main_window_navigate",
     // The automatic backups (docs/dictation.md §4.6.1) are the desktop's.
     "settings_set_backup",
     "backup_folder_choose",

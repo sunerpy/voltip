@@ -2913,6 +2913,8 @@ export const zhCN = {
   settings: {
     title: "设置",
     groupsLabel: "设置分组",
+    /** The title of 设置's own window (docs/frontend.md §6.4), in the system's window list. */
+    windowTitle: "设置 - Voltip",
     escClose: "关闭",
     close: "关闭",
     group: {

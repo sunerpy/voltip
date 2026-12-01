@@ -333,6 +333,10 @@ export interface MockBackendOptions {
   /** Whether the pill can be dragged in this session (`overlay_movable`, docs/dictation.md §38);
    *  defaults to true on the desktop (Windows, X11) and false on the phone. */
   overlayMovable?: boolean;
+  /** Whether 设置 opens in a window of its own (`settings_window_supported`, docs/frontend.md
+   *  §6.4), as the Windows and Linux shells answer; false unless a test asks, so the browser preview
+   *  keeps the dialog. */
+  settingsWindow?: boolean;
   /** The local service's status at start, instead of the one the settings give (tests that need
    *  a status the preview passes through only for a moment, such as `starting`). */
   serve?: ServeStatus;
@@ -1353,6 +1357,14 @@ export class MockBackend implements Backend {
   }[] = [];
   /** `overlay_movable`'s answer (§38). */
   private readonly movable: boolean;
+  /** `settings_window_supported`'s answer. */
+  private readonly ownSettingsWindow: boolean;
+  /** Every `settings_window_open`, in order (tests). */
+  readonly settingsWindowOpens: { section: string; title: string }[] = [];
+  /** How often the settings window said it had painted (tests). */
+  settingsWindowReadies = 0;
+  /** Every page handed to the main window (`main_window_navigate`), in order (tests). */
+  readonly mainNavigations: string[] = [];
   /** How often the result card's 打开历史 ran (tests). */
   historyOpens = 0;
   /** How often the learn notice's 查看 and 打开设置 ran (tests). */
@@ -1467,6 +1479,7 @@ export class MockBackend implements Backend {
     this.autoPeer = options.autoPeer ?? false;
     this.role = options.role ?? "desktop";
     this.movable = this.role === "desktop" && (options.overlayMovable ?? true);
+    this.ownSettingsWindow = this.role === "desktop" && options.settingsWindow === true;
     this.expectedCode = options.expectedCode;
     this.now = options.now ?? (() => Date.now());
     this.random = options.random ?? seededRandom(0x5eed);
@@ -2398,6 +2411,30 @@ export class MockBackend implements Backend {
   /** `overlay_movable` (§38). */
   overlayMovable(): Promise<boolean> {
     return Promise.resolve(this.movable);
+  }
+
+  /** `settings_window_supported` (docs/frontend.md §6.4). */
+  settingsWindowSupported(): Promise<boolean> {
+    return Promise.resolve(this.ownSettingsWindow);
+  }
+
+  /** `settings_window_open`: recorded; false where 设置 stays a dialog. */
+  openSettingsWindow(section: string, title: string): Promise<boolean> {
+    if (!this.ownSettingsWindow) return Promise.resolve(false);
+    this.settingsWindowOpens.push({ section, title });
+    return Promise.resolve(true);
+  }
+
+  /** `settings_window_ready`. */
+  settingsWindowReady(): Promise<void> {
+    this.settingsWindowReadies += 1;
+    return Promise.resolve();
+  }
+
+  /** `main_window_navigate`. */
+  openInMain(path: string): Promise<void> {
+    this.mainNavigations.push(path);
+    return Promise.resolve();
   }
 
   /** The end of a drag as the desktop shell saves it (`SetOverlayPosition`, §38). */

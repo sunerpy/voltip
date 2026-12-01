@@ -38,6 +38,7 @@ pub mod paste;
 pub mod pill_drag;
 pub mod platform;
 pub mod restart;
+pub mod settings_window;
 pub mod solo_key;
 pub mod ui_guard;
 pub mod update;
@@ -61,7 +62,7 @@ pub const DEV_DATA_DIR_ENV: &str = "VOLTIP_DEV_DATA_DIR";
 /// (`packages/shared/src/schema.ts` `CommandArgs`) and the IPC fixtures
 /// (`packages/shared/src/fixtures/ipc/commands.json`) must name exactly this set; `tests/ipc.rs`
 /// checks all three against each other.
-pub const COMMANDS: [&str; 177] = [
+pub const COMMANDS: [&str; 181] = [
     "core_state",
     "pairing_start",
     "pairing_join_code",
@@ -238,6 +239,10 @@ pub const COMMANDS: [&str; 177] = [
     "open_history",
     "open_suggestions",
     "open_privacy",
+    "settings_window_supported",
+    "settings_window_open",
+    "settings_window_ready",
+    "main_window_navigate",
     "phone_share_text",
 ];
 
@@ -1607,6 +1612,34 @@ fn overlay_movable(slot: tauri::State<'_, overlay::OverlaySlot>) -> bool {
     slot.movable()
 }
 
+/// Whether 设置 opens in a window of its own (docs/frontend.md §6.4): on Windows and Linux.
+#[tauri::command]
+fn settings_window_supported() -> bool {
+    settings_window::supported()
+}
+
+/// Open 设置 on `section` in its own window, or bring the open one forward on it (docs/frontend.md
+/// §6.4); false where 设置 stays the dialog. Async: on Windows, a window made from a synchronous
+/// command deadlocks the event loop.
+#[tauri::command]
+async fn settings_window_open<R: Runtime>(app: tauri::AppHandle<R>, section: String, title: String) -> Result<bool, String> {
+    let owned = app.try_state::<ShellOptions>().is_some_and(|o| o.owns_windows);
+    settings_window::open(&app, &section, &title, owned)
+}
+
+/// The settings window's page has painted its state: the window shows.
+#[tauri::command]
+fn settings_window_ready<R: Runtime>(app: tauri::AppHandle<R>) {
+    settings_window::ready(&app);
+}
+
+/// A page of the main window that the settings window hands over (docs/frontend.md §6.4): 反馈
+/// from 关于, the setup guide from 通用.
+#[tauri::command]
+fn main_window_navigate<R: Runtime>(app: tauri::AppHandle<R>, path: String) -> Result<(), String> {
+    settings_window::hand_over(&app, &path)
+}
+
 /// Query (docs/dictation.md §15.1): what the OS currently grants. The onboarding step and the home
 /// page's notice poll it every second while on screen. Linux answers `not_applicable` for
 /// everything. A newly granted Accessibility also brings a lone-key trigger that failed without
@@ -1710,13 +1743,16 @@ pub struct ShellOptions {
     /// §34). Off on the mock runtime: a test run opens no window and keeps its process; the
     /// notice is then only logged and managed as [`keychain_notice::KeychainUnavailable`].
     pub shows_notices: bool,
+    /// Make the main window the owner of 设置's own window (Windows), or what it is transient for
+    /// (Linux; docs/frontend.md §6.4). Off on the mock runtime, whose windows have no native handle.
+    pub owns_windows: bool,
 }
 
 impl ShellOptions {
     /// Production wiring.
-    pub const PRODUCTION: Self = Self { global_hotkey: true, start_hidden: false, opens_folders: true, shows_notices: true };
+    pub const PRODUCTION: Self = Self { global_hotkey: true, start_hidden: false, opens_folders: true, shows_notices: true, owns_windows: true };
     /// Headless / mock-runtime wiring.
-    pub const HEADLESS: Self = Self { global_hotkey: false, start_hidden: false, opens_folders: false, shows_notices: false };
+    pub const HEADLESS: Self = Self { global_hotkey: false, start_hidden: false, opens_folders: false, shows_notices: false, owns_windows: false };
 
     /// Production wiring with `--start-hidden`.
     pub const fn hidden(self, start_hidden: bool) -> Self {
@@ -1728,8 +1764,9 @@ impl ShellOptions {
 pub const MAIN_WINDOW: &str = "main";
 
 /// Event to the main window for something its webview finishes once the window is up: the tray's
-/// 设置… and 检查更新… (`platform::tray`), and the result card's 打开历史 (`{ "action": "history" }`,
-/// docs/dictation.md §28).
+/// 设置… and 检查更新… (`platform::tray`), the result card's 打开历史 (`{ "action": "history" }`,
+/// docs/dictation.md §28), and a page 设置's own window hands over (`{ "action": "navigate", "path" }`,
+/// docs/frontend.md §6.4).
 pub const MAIN_REQUEST_EVENT: &str = "voltip://tray";
 
 /// Bring the main window to the front: a second launch without arguments, a tray click, and the
@@ -2089,6 +2126,10 @@ pub fn build_app<R: Runtime>(
             open_history,
             open_suggestions,
             open_privacy,
+            settings_window_supported,
+            settings_window_open,
+            settings_window_ready,
+            main_window_navigate,
             phone_share_text
         ])
 }

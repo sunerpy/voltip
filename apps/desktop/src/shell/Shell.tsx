@@ -3,15 +3,12 @@ import {
   Button,
   CommandPalette,
   cx,
-  Dialog,
-  floatingTheme,
   Icon,
   isThemeId,
   Lamp,
   Popover,
   type ThemeChoice,
   TitleBar,
-  ToastViewport,
   useBackend,
   useHomeStats,
   useI18n,
@@ -35,8 +32,9 @@ import {
   PolishModelMenu,
   SpeechModelMenu,
 } from "../features/switchers/SwitcherMenus";
-import { UpdateBadge, UpdateDialog } from "../features/update/UpdateDialog";
+import { UpdateBadge } from "../features/update/UpdateDialog";
 import { pageMeta } from "./page-meta";
+import { ShellOverlays } from "./ShellOverlays";
 import { RevealSidebarButton, ShellSidebar } from "./ShellSidebar";
 import { useSidebarLayout } from "./sidebar-layout";
 
@@ -259,6 +257,11 @@ export function Shell({
   const updateState = state.update.state;
   const onTray = useCallback(
     (request: TrayRequest) => {
+      // A page 设置's own window handed over (docs/frontend.md §6.4): 反馈, the setup guide.
+      if (typeof request === "object") {
+        navigate(request.navigate);
+        return;
+      }
       if (request === "settings") {
         navigate({ name: "settings", section: "general" });
         return;
@@ -402,40 +405,7 @@ export function Shell({
           } else appearance.preview(undefined);
         }}
       />
-      <Dialog
-        open={shell.pending !== undefined}
-        title={shell.pending?.title ?? ""}
-        facts={shell.pending?.facts}
-        onClose={shell.closeConfirm}
-        actions={
-          <>
-            <Button size="sm" variant="ghost" onClick={shell.closeConfirm} data-autofocus>
-              {shell.pending?.cancelLabel ?? t("common.cancel")}
-            </Button>
-            <Button
-              size="sm"
-              variant={shell.pending?.tone === "primary" ? "primary" : "danger"}
-              onClick={() => {
-                shell.pending?.onConfirm();
-                shell.closeConfirm();
-              }}>
-              {shell.pending?.confirmLabel}
-            </Button>
-          </>
-        }>
-        {shell.pending?.body}
-      </Dialog>
-      <UpdateDialog
-        open={shell.updateOpen}
-        onClose={() => {
-          shell.setUpdateOpen(false);
-        }}
-      />
-      <ToastViewport
-        toasts={shell.toasts.toasts}
-        onDismiss={shell.toasts.dismiss}
-        theme={floatingTheme(appearance.resolvedTheme)}
-      />
+      <ShellOverlays />
     </div>
   );
 }

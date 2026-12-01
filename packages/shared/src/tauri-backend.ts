@@ -451,6 +451,24 @@ export class TauriBackend implements Backend {
     await this.transport.invoke("open_privacy");
   }
 
+  async settingsWindowSupported() {
+    return z.boolean().parse(await this.transport.invoke("settings_window_supported"));
+  }
+
+  async openSettingsWindow(section: string, title: string) {
+    return z
+      .boolean()
+      .parse(await this.transport.invoke("settings_window_open", { section, title }));
+  }
+
+  async settingsWindowReady() {
+    await this.transport.invoke("settings_window_ready");
+  }
+
+  async openInMain(path: string) {
+    await this.transport.invoke("main_window_navigate", { path });
+  }
+
   async meter(deviceId: string | undefined, onFrame: FrameListener): Promise<Unsubscribe> {
     const warn = this.warn();
     const channel = (this.transport.channel ?? newChannel)();

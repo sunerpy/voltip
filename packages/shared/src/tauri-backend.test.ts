@@ -481,6 +481,35 @@ describe("TauriBackend", () => {
     await expect(broken.recentApps()).rejects.toThrow(/invalid|expected/i);
   });
 
+  it("docs/frontend.md §6.4: 设置's own window goes through its four shell commands, and the answers are checked", async () => {
+    const calls: { command: string; args: unknown }[] = [];
+    const backend = new TauriBackend({
+      ...fakeTransport().transport,
+      invoke: (command, args) => {
+        calls.push({ command, args });
+        return Promise.resolve(
+          command === "settings_window_ready" || command === "main_window_navigate" ? null : true,
+        );
+      },
+    });
+    expect(await backend.settingsWindowSupported()).toBe(true);
+    expect(await backend.openSettingsWindow("network", "设置 - Voltip")).toBe(true);
+    await backend.settingsWindowReady();
+    await backend.openInMain("/feedback");
+    expect(calls).toStrictEqual([
+      { command: "settings_window_supported", args: undefined },
+      { command: "settings_window_open", args: { section: "network", title: "设置 - Voltip" } },
+      { command: "settings_window_ready", args: undefined },
+      { command: "main_window_navigate", args: { path: "/feedback" } },
+    ]);
+    const broken = new TauriBackend({
+      ...fakeTransport().transport,
+      invoke: () => Promise.resolve("yes"),
+    });
+    await expect(broken.settingsWindowSupported()).rejects.toThrow(/invalid|expected/i);
+    await expect(broken.openSettingsWindow("general", "x")).rejects.toThrow(/invalid|expected/i);
+  });
+
   it("scenesBuiltin queries scenes_builtin without arguments and validates the packs", async () => {
     const calls: { command: string; args: unknown }[] = [];
     const packs = [{ id: "coding", terms: ["API"] }];

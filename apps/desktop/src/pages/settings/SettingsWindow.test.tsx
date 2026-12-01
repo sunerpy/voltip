@@ -1,0 +1,228 @@
+import { act, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { SettingsWindowHost } from "../../app/settings-window";
+import type { TrayRequestSource } from "../../app/tray-requests";
+import { MockBackend } from "../../test/mock";
+import { flushPromises, renderApp } from "../../test/render";
+
+/** The shell's side of the settings window, as a test holds it: what closes it, and the requests
+ *  that move it to another group (`voltip://settings-section`). */
+function fakeHost() {
+  let request: ((section: string) => void) | undefined;
+  const close = vi.fn();
+  const host: SettingsWindowHost = {
+    close,
+    onSection: (handler) => {
+      request = handler;
+      return Promise.resolve(() => {
+        request = undefined;
+      });
+    },
+  };
+  return {
+    host,
+    close,
+    ask: (section: string) => {
+      act(() => {
+        request?.(section);
+      });
+    },
+  };
+}
+
+/** The tray's channel to the main window, as a test fires it. */
+function fakeTray() {
+  let handler: ((payload: unknown) => void) | undefined;
+  const source: TrayRequestSource = {
+    available: () => true,
+    listen: (h) => {
+      handler = h;
+      return Promise.resolve(() => {
+        handler = undefined;
+      });
+    },
+  };
+  return {
+    source,
+    fire: (payload: unknown) => {
+      act(() => {
+        handler?.(payload);
+      });
+    },
+  };
+}
+
+/** Let the shell's answers (the window question, the state) arrive. */
+async function settle() {
+  await act(flushPromises);
+}
+
+describe("设置 in a window of its own (user request 2026-12-02)", () => {
+  /** User 2026-12-02: 「让设置框可以拖拽移动，不能再与主窗口一起移动。」 Settings were a dialog in the
+   *  main window: its header dragged the main window along (ed4c62d5, for the report of
+   *  2026-11-19), and in a window of the default size (1152×720) the dialog (1104×660) had about
+   *  24 px to move in. Where the shell can (Windows, Linux), settings open in a window of their own,
+   *  and the main window stays on its page, usable. */
+  it("regression: opening settings asks the shell for their own window, and the main window stays on its page", async () => {
+    const user = userEvent.setup();
+    const tray = fakeTray();
+    const backend = new MockBackend({ settingsWindow: true });
+    renderApp({ backend, traySource: tray.source });
+    await screen.findByRole("heading", { name: "首页", level: 1 });
+    await settle();
+
+    await user.keyboard("{Control>},{/Control}");
+    await waitFor(() => {
+      expect(backend.settingsWindowOpens).toEqual([
+        { section: "appearance", title: "设置 - Voltip" },
+      ]);
+    });
+    expect(screen.queryByRole("dialog", { name: "设置" })).toBeNull();
+    expect(screen.queryByTestId("page-background")).toBeNull();
+    expect(screen.getByRole("heading", { name: "首页", level: 1 })).toBeInTheDocument();
+
+    // The sidebar's 设置, the tray's 设置… and a page's link to a group open it the same way.
+    await user.click(screen.getByTestId("sidebar-settings"));
+    tray.fire({ action: "settings" });
+    await waitFor(() => {
+      expect(backend.settingsWindowOpens.map((o) => o.section)).toEqual([
+        "appearance",
+        "general",
+        "general",
+      ]);
+    });
+    expect(screen.queryByRole("dialog", { name: "设置" })).toBeNull();
+    // The main window is not held behind anything: it still takes the keyboard (Ctrl+H, history).
+    await user.keyboard("{Control>}h{/Control}");
+    expect(await screen.findByRole("heading", { name: "历史记录", level: 1 })).toBeInTheDocument();
+  });
+
+  it("where the shell cannot open the window, settings open as the dialog after all", async () => {
+    const user = userEvent.setup();
+    const backend = new MockBackend({ settingsWindow: true });
+    vi.spyOn(backend, "openSettingsWindow").mockRejectedValue(new Error("no window"));
+    renderApp({ backend });
+    await screen.findByRole("heading", { name: "首页", level: 1 });
+    await settle();
+    await user.click(screen.getByTestId("sidebar-settings"));
+    const dialog = await screen.findByRole("dialog", { name: "设置" });
+    expect(within(dialog).getByRole("tab", { name: "通用" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  it("a page the settings window hands over opens in the main window", async () => {
+    const tray = fakeTray();
+    renderApp({ traySource: tray.source });
+    await screen.findByRole("heading", { name: "首页", level: 1 });
+    tray.fire({ action: "navigate", path: "/feedback" });
+    expect(await screen.findByRole("dialog", { name: "反馈" })).toBeInTheDocument();
+  });
+
+  it("the window holds the settings alone: no scrim and no main window around them, and it shows once its state is in", async () => {
+    const { host } = fakeHost();
+    const backend = new MockBackend({ settingsWindow: true });
+    renderApp({ path: "/settings-window/dictation", backend, settingsWindowHost: host });
+    const panel = await screen.findByRole("dialog", { name: "设置" });
+    expect(panel).toHaveAttribute("data-frame", "window");
+    expect(panel).not.toHaveAttribute("aria-modal");
+    expect(within(panel).getByTestId("dictation-pane")).toBeInTheDocument();
+    expect(screen.queryByTestId("settings-scrim")).toBeNull();
+    expect(screen.queryByTestId("sidebar-settings")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "首页", level: 1 })).toBeNull();
+    await waitFor(() => {
+      expect(backend.settingsWindowReadies).toBe(1);
+    });
+  });
+
+  /** User report 2026-11-19 (Paseo agent smart-cougar): 「設定視窗無法自由移動」. In their own window,
+   *  the title row and the header drag that window (`data-tauri-drag-region="deep"`, read by Tauri's
+   *  drag.js as on the title bar), so the settings move on the desktop by themselves; × and the
+   *  groups stay buttons. */
+  it("regression: the window's title row and header drag that window; × and the groups stay buttons", async () => {
+    const { host } = fakeHost();
+    renderApp({ path: "/settings-window/general", settingsWindowHost: host });
+    const panel = await screen.findByRole("dialog", { name: "设置" });
+    const header = panel.querySelector("header");
+    expect(header).toHaveAttribute("data-tauri-drag-region", "deep");
+    expect(header).toHaveClass("select-none");
+    const titleRow = within(panel)
+      .getByRole("heading", { name: "设置", level: 2 })
+      .closest("[data-tauri-drag-region]");
+    expect(titleRow).toHaveAttribute("data-tauri-drag-region", "deep");
+    const close = within(panel).getByRole("button", { name: "关闭" });
+    expect(close.tagName).toBe("BUTTON");
+    for (const tab of within(panel).getAllByRole("tab")) {
+      expect(tab.closest("[data-tauri-drag-region]")).toBeNull();
+    }
+    expect(
+      within(panel).getByTestId("settings-content").closest("[data-tauri-drag-region]"),
+    ).toBeNull();
+    expect(
+      within(panel).getByTestId("settings-content").querySelector("[data-tauri-drag-region]"),
+    ).toBeNull();
+  });
+
+  it("switches its groups in place, follows the shell's request for another group, and × and Esc close the window", async () => {
+    const user = userEvent.setup();
+    const { host, close, ask } = fakeHost();
+    renderApp({ path: "/settings-window/general", settingsWindowHost: host });
+    const panel = await screen.findByRole("dialog", { name: "设置" });
+    await user.click(within(panel).getByRole("tab", { name: "快捷键" }));
+    expect(within(panel).getByRole("tab", { name: "快捷键" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    ask("network");
+    expect(within(panel).getByRole("tab", { name: "网络" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    // A request for a group there is not leaves the window where it is.
+    ask("engines");
+    expect(within(panel).getByRole("tab", { name: "网络" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(close).not.toHaveBeenCalled();
+    await user.click(within(panel).getByRole("button", { name: "关闭" }));
+    expect(close).toHaveBeenCalledTimes(1);
+    await user.keyboard("{Escape}");
+    expect(close).toHaveBeenCalledTimes(2);
+  });
+
+  it("hands a page of the main window over to it and closes: 反馈 from 关于, the guide from 通用", async () => {
+    const user = userEvent.setup();
+    const backend = new MockBackend({ settingsWindow: true });
+    const first = fakeHost();
+    const { unmount } = renderApp({
+      path: "/settings-window/about",
+      backend,
+      settingsWindowHost: first.host,
+    });
+    await user.click(await screen.findByTestId("about-feedback"));
+    expect(backend.mainNavigations).toEqual(["/feedback"]);
+    expect(first.close).toHaveBeenCalledTimes(1);
+    unmount();
+
+    const second = fakeHost();
+    renderApp({ path: "/settings-window/general", backend, settingsWindowHost: second.host });
+    await user.click(await screen.findByRole("button", { name: "打开向导" }));
+    expect(backend.mainNavigations).toEqual(["/feedback", "/onboarding"]);
+    expect(second.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows its own messages: a theme switched in 外观 offers its undo in the window", async () => {
+    const user = userEvent.setup();
+    const { host } = fakeHost();
+    renderApp({ path: "/settings-window/appearance", settingsWindowHost: host });
+    const panel = await screen.findByRole("dialog", { name: "设置" });
+    const tiles = within(panel).getAllByRole("radio");
+    const other = tiles.find((tile) => tile.getAttribute("aria-checked") !== "true");
+    expect(other).toBeDefined();
+    if (other !== undefined) await user.click(other);
+    const message = await screen.findByRole("status");
+    expect(within(message).getByRole("button", { name: "撤销" })).toBeInTheDocument();
+  });
+});

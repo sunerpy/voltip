@@ -8,11 +8,21 @@ import { useEffect, useRef } from "react";
  *  §35); the shell has already shown the window. */
 export const TRAY_EVENT = "voltip://tray";
 
-export type TrayRequest = "settings" | "update" | "history" | "suggestions" | "privacy";
+/** A tray entry, or `{ navigate }`: a page of the main window that 设置's own window handed over
+ *  (`main_window_navigate`, docs/frontend.md §6.4). */
+export type TrayRequest =
+  | "settings"
+  | "update"
+  | "history"
+  | "suggestions"
+  | "privacy"
+  | { navigate: string };
 
 export function trayRequestOf(payload: unknown): TrayRequest | undefined {
   if (typeof payload !== "object" || payload === null) return undefined;
-  const action = (payload as { action?: unknown }).action;
+  const { action, path } = payload as { action?: unknown; path?: unknown };
+  if (action === "navigate")
+    return typeof path === "string" && path.startsWith("/") ? { navigate: path } : undefined;
   return action === "settings" ||
     action === "update" ||
     action === "history" ||

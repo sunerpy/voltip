@@ -4319,6 +4319,17 @@ export interface CommandArgs {
   /** The learn notice's 打开设置 while the history is off (`Backend.openPrivacy`, §35): the main
    *  window opens on 设置 › 隐私. */
   open_privacy: undefined;
+  /** Whether 设置 opens in a window of its own (`Backend.settingsWindowSupported`, docs/frontend.md
+   *  §6.4): on Windows and Linux; on macOS it stays a dialog in the main window. */
+  settings_window_supported: undefined;
+  /** Open 设置 on `section` in its own window, or bring the open one forward on it
+   *  (`Backend.openSettingsWindow`); `title` is the window's, in the UI language. */
+  settings_window_open: { section: string; title: string };
+  /** The settings window has painted its state (`Backend.settingsWindowReady`): the shell shows it. */
+  settings_window_ready: undefined;
+  /** A page of the main window that the settings window hands over (`Backend.openInMain`): the
+   *  main window comes up on `path` (反馈 from 关于, the setup guide from 通用). */
+  main_window_navigate: { path: string };
 }
 export type CommandName = keyof CommandArgs;
 /** Queries and streams: called through dedicated `Backend` methods, never through `invoke`. */
@@ -4359,6 +4370,10 @@ export type QueryCommand =
   | "open_history"
   | "open_suggestions"
   | "open_privacy"
+  | "settings_window_supported"
+  | "settings_window_open"
+  | "settings_window_ready"
+  | "main_window_navigate"
   | "backup_export"
   | "backup_open"
   | "backup_import"
@@ -4418,6 +4433,10 @@ export const QUERY_COMMANDS: readonly QueryCommand[] = [
   "overlay_drag",
   "overlay_movable",
   "open_history",
+  "settings_window_supported",
+  "settings_window_open",
+  "settings_window_ready",
+  "main_window_navigate",
   "backup_export",
   "backup_open",
   "backup_import",

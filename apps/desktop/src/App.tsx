@@ -4,13 +4,28 @@ import {
   type FeatureShell,
   FeatureShellProvider,
   I18nProvider,
+  useBackend,
   useT,
   useUiState,
 } from "@voltip/ui";
-import { type ReactNode, Suspense, lazy, useCallback, useEffect, useMemo, useRef } from "react";
+import {
+  type ReactNode,
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { AppearanceProvider } from "./app/appearance";
 import { FeedbackDraftProvider } from "./app/feedback-draft";
 import { type Route, RouterProvider, isDialogRoute, routePath, useRouter } from "./app/router";
+import {
+  type SettingsWindowHost,
+  tauriSettingsWindowHost,
+  useSettingsWindowSupported,
+} from "./app/settings-window";
 import { ShellProvider, useShell } from "./app/shell-context";
 import type { TrayRequestSource } from "./app/tray-requests";
 import { Devices } from "./pages/Devices";
@@ -31,6 +46,7 @@ import {
 } from "./pages/Overlay";
 import { Rules } from "./pages/Rules";
 import { SettingsDialog } from "./pages/settings/SettingsDialog";
+import { SettingsWindow } from "./pages/settings/SettingsWindow";
 import { Usage } from "./pages/Usage";
 import { Shell } from "./shell/Shell";
 
@@ -61,13 +77,38 @@ export interface AppProps {
   systemLanguage?: string;
   /** The tray menu's requests; defaults to the desktop shell's `voltip://tray` event. */
   traySource?: TrayRequestSource;
+  /** The window 设置's own window runs in (docs/frontend.md §6.4); defaults to the Tauri window,
+   *  `null` outside one. Tests hand in a fake. */
+  settingsWindowHost?: SettingsWindowHost | null;
 }
 
 /** `/settings/:section` and `/feedback` are modals over the last page that was not a dialog
  *  (`background`), so the page beneath stays mounted; it is inert and hidden from assistive tech
- *  while the dialog is open. */
+ *  while the dialog is open. Where the shell can (Windows, Linux), `/settings/:section` opens 设置
+ *  in a window of its own instead and the main window stays on `background` (docs/frontend.md §6.4,
+ *  user request 2026-12-02); if the shell cannot open it, 设置 is the dialog from then on. */
 function Routes() {
-  const { route, background } = useRouter();
+  const { route, background, navigate } = useRouter();
+  const { backend } = useBackend();
+  const t = useT();
+  const supported = useSettingsWindowSupported(backend);
+  const [failed, setFailed] = useState(false);
+  const toWindow = supported && !failed && route.name === "settings" ? route.section : undefined;
+  const title = t("settings.windowTitle");
+  useEffect(() => {
+    if (toWindow === undefined) return;
+    navigate(background, { replace: true });
+    const asDialog = () => {
+      setFailed(true);
+      navigate({ name: "settings", section: toWindow });
+    };
+    backend.openSettingsWindow(toWindow, title).then((opened) => {
+      if (!opened) asDialog();
+    }, asDialog);
+  }, [toWindow, background, navigate, backend, title]);
+  if (toWindow !== undefined) return <Page route={background} />;
+  // That window's route is drawn by `Frame`, never in the main window.
+  if (route.name === "settings_window") return null;
   if (!isDialogRoute(route)) return <Page route={route} />;
   return (
     <>
@@ -79,7 +120,11 @@ function Routes() {
   );
 }
 
-function Page({ route }: { route: Exclude<Route, { name: "settings" | "feedback" }> }) {
+function Page({
+  route,
+}: {
+  route: Exclude<Route, { name: "settings" | "settings_window" | "feedback" }>;
+}) {
   switch (route.name) {
     case "home":
       return <Home />;
@@ -185,7 +230,13 @@ function LocaleProvider({
   );
 }
 
-export function App({ backend, initialPath, systemLanguage, traySource }: AppProps) {
+export function App({
+  backend,
+  initialPath,
+  systemLanguage,
+  traySource,
+  settingsWindowHost,
+}: AppProps) {
   const handler = useRef<((e: UiEvent) => void) | undefined>(undefined);
   const onEvent = useCallback((event: UiEvent) => {
     handler.current?.(event);
@@ -201,7 +252,7 @@ export function App({ backend, initialPath, systemLanguage, traySource }: AppPro
             <FeatureShellBridge>
               <AppearanceProvider>
                 <EventToasts onEvent={register} />
-                <Frame traySource={traySource} />
+                <Frame traySource={traySource} settingsWindowHost={settingsWindowHost} />
               </AppearanceProvider>
             </FeatureShellBridge>
           </ShellProvider>
@@ -231,9 +282,20 @@ function FeatureShellBridge({ children }: { children: ReactNode }) {
   return <FeatureShellProvider shell={feature}>{children}</FeatureShellProvider>;
 }
 
-/** The overlay window has no chrome; every other route lives inside the shell. */
-function Frame({ traySource }: { traySource?: TrayRequestSource }) {
+/** The overlay window has no chrome, 设置's own window only the settings; every other route lives
+ *  inside the shell. */
+function Frame({
+  traySource,
+  settingsWindowHost,
+}: {
+  traySource?: TrayRequestSource;
+  settingsWindowHost?: SettingsWindowHost | null;
+}) {
   const { route } = useRouter();
+  const host = useMemo(
+    () => (settingsWindowHost === undefined ? tauriSettingsWindowHost() : settingsWindowHost),
+    [settingsWindowHost],
+  );
   const overlayWindow =
     route.name === "overlay" && route.state !== undefined && isOverlayWindowState(route.state);
   // `body[data-window="overlay"]` makes the document background transparent so only the pill paints.
@@ -253,6 +315,9 @@ function Frame({ traySource }: { traySource?: TrayRequestSource }) {
     ) : (
       <OverlayPreview state={route.state} />
     );
+  }
+  if (route.name === "settings_window") {
+    return <SettingsWindow section={route.section} host={host} />;
   }
   // The 反馈 draft belongs to the main window: the overlay window never stages files.
   return (

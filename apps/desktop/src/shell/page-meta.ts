@@ -274,6 +274,9 @@ export function pageMeta(
     case "feedback":
     case "settings":
       return pageMeta(background, state, extras, HOME_ROUTE, i18n);
+    // 设置's own window has no title bar of the shell; its header names the group.
+    case "settings_window":
+      return { title: t("settings.title"), readouts: [] };
     case "onboarding": {
       const stepKey = ONBOARDING_STEP_KEYS[route.step - 1];
       return {
