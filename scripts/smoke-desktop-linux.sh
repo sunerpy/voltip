@@ -295,11 +295,12 @@ grep -iE "dictation" "$data/app.log" | sed -E 's/\x1b\[[0-9;]*m//g' | tail -4
 # 设置 in a window of its own (docs/frontend.md §6.4), user request 2026-12-02: 「让设置框可以拖拽移动，
 # 不能再与主窗口一起移动。」 Ctrl+, in the main window opens it; a drag of its title row moves that
 # window and leaves the main window where it is; Esc closes it. (Before, the settings were a dialog
-# in the main window whose header dragged the main window along.) A click on the main window's page
-# first gives it the keyboard; the bottom of the 手机 page is empty.
+# in the main window whose header dragged the main window along.) Without a window manager the
+# keyboard goes to the window under the pointer: the pointer goes over the main window's page, with
+# no click (a click there can land on one of the 手机 page's controls).
 eval "$(DISPLAY=$display xdotool getwindowgeometry --shell "$win")"
 main_x=$X main_y=$Y
-DISPLAY=$display xdotool mousemove --window "$win" $((WIDTH / 2)) $((HEIGHT - 60)) click 1
+DISPLAY=$display xdotool mousemove --window "$win" $((WIDTH / 2)) $((HEIGHT / 2))
 DISPLAY=$display xdotool key ctrl+comma
 settings_name='^(设置|Settings) - Voltip$'
 if ! timeout 20 sh -c 'until [ "$( (DISPLAY=$1 xdotool search --onlyvisible --name "$2" || true) | wc -l)" != "0" ]; do sleep 0.2; done' _ "$display" "$settings_name"; then
@@ -313,13 +314,18 @@ echo "smoke-desktop-linux: the settings window is up at $settings_x,$settings_y 
 # The title row: 设置 at the top of the groups' column (16 px in, 12 px down, 14 px text).
 grip_x=$((settings_x + 60)) grip_y=$((settings_y + 20))
 DISPLAY=$display xdotool mousemove "$grip_x" "$grip_y" mousedown 1
+# A hand's pause between the press and the move: the system's move of the window begins once the
+# press has gone through the page and the shell (2026-12-02 here: without it the window trailed
+# the pointer by the first 45 px).
+sleep 0.3
+# Right and down: the window opens centred over the main window, near the screen's top-left here.
 for step in 1 2 3 4 5 6 7 8 9 10; do
-  DISPLAY=$display xdotool mousemove "$((grip_x - 15 * step))" "$((grip_y + 8 * step))"
+  DISPLAY=$display xdotool mousemove "$((grip_x + 15 * step))" "$((grip_y + 8 * step))"
   # A hand's pace, as for the pill above.
   sleep 0.03
 done
 DISPLAY=$display xdotool mouseup 1
-settings_moved=$(timeout 5 sh -c 'until eval "$(DISPLAY=$1 xdotool getwindowgeometry --shell "$2")" && [ "$X" -le $(($3 - 140)) ] && [ "$Y" -ge $(($4 + 70)) ]; do sleep 0.1; done; echo yes' _ "$display" "$settings" "$settings_x" "$settings_y" || true)
+settings_moved=$(timeout 5 sh -c 'until eval "$(DISPLAY=$1 xdotool getwindowgeometry --shell "$2")" && [ "$X" -ge $(($3 + 75)) ] && [ "$Y" -ge $(($4 + 40)) ]; do sleep 0.1; done; echo yes' _ "$display" "$settings" "$settings_x" "$settings_y" || true)
 eval "$(DISPLAY=$display xdotool getwindowgeometry --shell "$settings")"
 settings_to="$X,$Y"
 eval "$(DISPLAY=$display xdotool getwindowgeometry --shell "$win")"
