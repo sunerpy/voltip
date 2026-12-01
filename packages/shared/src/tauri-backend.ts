@@ -6,6 +6,7 @@ import type { Backend, DropListener, EventListener, FrameListener, Unsubscribe }
 import {
   type ArgsOf,
   type AttachmentFile,
+  type OverlayDragPhase,
   type BackupParts,
   type ImportMode,
   type ConsolePage,
@@ -423,6 +424,14 @@ export class TauriBackend implements Backend {
   async overlayPaste(text: string) {
     const raw = await this.transport.invoke("overlay_paste", { text });
     return pasteOutcomeSchema.parse(raw);
+  }
+
+  async overlayDrag(phase: OverlayDragPhase, id: number, seq: number) {
+    await this.transport.invoke("overlay_drag", { phase, id, seq });
+  }
+
+  async overlayMovable() {
+    return z.boolean().parse(await this.transport.invoke("overlay_movable"));
   }
 
   async openHistory() {

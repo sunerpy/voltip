@@ -172,6 +172,64 @@ describe("Settings · 外观", () => {
     });
   });
 
+  /** docs/dictation.md §38 (user report 2026-11-19, the pill fixed at the bottom centre): a pill
+   *  the user dragged reads 自定义, selected; 顶部, 底部, 关闭 (user decision 2026-12-01) and 恢复默认
+   *  all put it back where the placement says. */
+  it("a dragged pill reads 自定义; choosing a placement or 恢复默认 puts it back", async () => {
+    const user = userEvent.setup();
+    const backend = new MockBackend({ identity: desktopIdentity() });
+    renderApp({ path: "/settings/appearance", backend });
+    const group = await screen.findByRole("radiogroup", { name: "悬浮窗位置" });
+    expect(within(group).queryByRole("radio", { name: "自定义" })).toBeNull();
+    expect(await screen.findByText(/按住悬浮窗可以拖到别处，位置会被记住/)).toBeInTheDocument();
+
+    // 关闭 last: with the pill off there is no pill to drag.
+    for (const put of ["底部", "顶部", "恢复默认", "关闭"]) {
+      act(() => {
+        backend.simulatePillDropped({ monitor: "\\\\.\\DISPLAY1", x: 2500, y: 1200 });
+      });
+      const custom = await within(group).findByRole("radio", { name: "自定义" });
+      expect(custom).toHaveAttribute("aria-checked", "true");
+      expect(
+        within(group)
+          .getAllByRole("radio")
+          .filter((radio) => radio.getAttribute("aria-checked") === "true"),
+      ).toEqual([custom]);
+      await user.click(
+        put === "恢复默认"
+          ? screen.getByRole("button", { name: "恢复默认" })
+          : within(group).getByRole("radio", { name: put }),
+      );
+      await waitFor(() => {
+        expect(within(group).queryByRole("radio", { name: "自定义" })).toBeNull();
+      });
+      expect({ put, position: backend.peek().settings.overlay_position }).toEqual({
+        put,
+        position: undefined,
+      });
+    }
+    expect(backend.peek().settings.overlay).toBe("off");
+    // Picking 自定义 itself changes nothing.
+    await user.click(within(group).getByRole("radio", { name: "底部" }));
+    act(() => {
+      backend.simulatePillDropped({ x: 1, y: 2 });
+    });
+    await user.click(await within(group).findByRole("radio", { name: "自定义" }));
+    expect(backend.peek().settings.overlay_position).toEqual({ x: 1, y: 2 });
+  });
+
+  it("where the pill cannot be dragged (macOS, a pure Wayland session) the help does not offer it", async () => {
+    renderApp({
+      path: "/settings/appearance",
+      backend: new MockBackend({ identity: desktopIdentity(), overlayMovable: false }),
+    });
+    await screen.findByRole("radiogroup", { name: "悬浮窗位置" });
+    expect(
+      await screen.findByText(/默认显示在屏幕底部居中，也可以放在顶部；关闭后/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/拖到别处/)).toBeNull();
+  });
+
   it("shows real 语音模型 / AI 模型 / 通用 / 隐私与历史 / 关于 panes without sample footnotes", async () => {
     const user = userEvent.setup();
     const { backend } = renderApp({

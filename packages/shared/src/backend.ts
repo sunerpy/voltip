@@ -1,5 +1,6 @@
 import type {
   AcceptOutcome,
+  OverlayDragPhase,
   AppRef,
   ArgsOf,
   BackupExportOutcome,
@@ -190,6 +191,12 @@ export interface Backend {
   /** The result card's 粘贴 (`overlay_paste`, §28): `text` into the window in front of Voltip, or
    *  copied; resolves with what became of it, as `pasteText` does. */
   overlayPaste(text: string): Promise<PasteOutcome>;
+  /** One message of a drag of the pill (`overlay_drag`, docs/dictation.md §38): the shell reads the
+   *  cursor and moves the pill's window; `end` saves where it was let go. */
+  overlayDrag(phase: OverlayDragPhase, id: number, seq: number): Promise<void>;
+  /** Whether the pill can be dragged in this session (`overlay_movable`, §38): on Windows and X11,
+   *  not on macOS, a pure Wayland session or the phone. */
+  overlayMovable(): Promise<boolean>;
   /** The result card's 打开历史 (`open_history`, §28): the main window comes up on the history page. */
   openHistory(): Promise<void>;
   /** The learn notice's 查看 (`open_suggestions`, docs/dictation.md §35): the main window comes up

@@ -615,6 +615,22 @@ export const OVERLAY_PLACEMENTS = ["bottom", "top", "off"] as const;
 export const overlayPlacementSchema = z.enum(OVERLAY_PLACEMENTS);
 export type OverlayPlacement = z.infer<typeof overlayPlacementSchema>;
 
+/** The largest share of an `OverlayPosition` (`voltip_core::OVERLAY_POSITION_MAX`): the right or
+ *  bottom edge. */
+export const OVERLAY_POSITION_MAX = 10_000;
+/** Where the user dragged the pill (`voltip_core::OverlayPosition`, docs/dictation.md §38): the
+ *  window's top-left corner as a share of the room its monitor's work area leaves around it. */
+export const overlayPositionSchema = z.object({
+  monitor: z.string().optional(),
+  x: z.number().int().min(0).max(OVERLAY_POSITION_MAX),
+  y: z.number().int().min(0).max(OVERLAY_POSITION_MAX),
+});
+export type OverlayPosition = z.infer<typeof overlayPositionSchema>;
+
+/** The phases of one drag of the pill (`overlay_drag`, docs/dictation.md §38). */
+export const OVERLAY_DRAG_PHASES = ["start", "move", "end"] as const;
+export type OverlayDragPhase = (typeof OVERLAY_DRAG_PHASES)[number];
+
 /** The lone-key trigger's keys (`voltip_platform::solo_key::SoloKey`, docs/dictation.md §13.1), in
  *  the order the settings page lists them. `fn` exists only on macOS. */
 export const SOLO_KEYS = [
@@ -958,6 +974,9 @@ export const settingsSchema = z.object({
   /** docs/dictation.md §4.6.1; an older `settings.json` or core reads as weekly, default folder. */
   backup: backupSettingsSchema.default(defaultBackupSettings),
   overlay: overlayPlacementSchema.default("bottom"),
+  /** docs/dictation.md §38: where the user dragged the pill. Absent when it was not dragged, or the
+   *  placement was chosen since; an older `settings.json` or core has none. */
+  overlay_position: overlayPositionSchema.optional(),
   /** The microphone takes record from: an `audio_devices` id, or `null` for the system default.
    *  Always serialised; an older `settings.json` or core reads as the default. */
   microphone: z.string().nullable().default(null),
@@ -4285,6 +4304,12 @@ export interface CommandArgs {
   /** The result card's 粘贴 (`Backend.overlayPaste`): into the window in front, or the one under
    *  Voltip when Voltip itself came to the front; answered like `paste_text`. */
   overlay_paste: { text: string };
+  /** The pill's drag (docs/dictation.md §38, `Backend.overlayDrag`): `start` once the pointer has
+   *  moved 4 px on the pill, `move` at most once a frame, `end` when it is let go; `id` names the
+   *  drag and `seq` counts its messages. The shell reads the cursor and moves the window itself. */
+  overlay_drag: { phase: OverlayDragPhase; id: number; seq: number };
+  /** Whether the pill can be dragged here (`Backend.overlayMovable`, §38): on Windows and X11. */
+  overlay_movable: undefined;
   /** The result card's 打开历史 (`Backend.openHistory`): the main window opens on the history page. */
   open_history: undefined;
   /** The learn notice's 查看 (`Backend.openSuggestions`, §35): the main window opens on the
@@ -4328,6 +4353,8 @@ export type QueryCommand =
   | "paste_text"
   | "overlay_copy"
   | "overlay_paste"
+  | "overlay_drag"
+  | "overlay_movable"
   | "open_history"
   | "open_suggestions"
   | "open_privacy"
@@ -4387,6 +4414,8 @@ export const QUERY_COMMANDS: readonly QueryCommand[] = [
   "paste_text",
   "overlay_copy",
   "overlay_paste",
+  "overlay_drag",
+  "overlay_movable",
   "open_history",
   "backup_export",
   "backup_open",

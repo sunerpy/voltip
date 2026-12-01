@@ -36,11 +36,13 @@ Windows sometimes stops Voltip from watching the single key, for example when th
 
 ## The overlay
 
-While you dictate, a small overlay at the bottom of the screen shows what is happening:
+While you dictate, a small overlay shows what is happening. It sits at the bottom centre of the screen by default:
 
 - **Recording**: the input level, the elapsed time, what is being recorded (Microphone, Computer audio or Mixed) and the [words recognised while you speak](#live-text-while-you-speak). A padlock appears when a recording is locked. After the first two minutes of a long recording, it also shows how many segments have been recognised.
 - **Processing**: the step in progress — recognition, AI polish or insertion — with the time it has taken. For a long recording, recognition shows how many of its segments are done.
 - **Done**: how many characters were inserted, or why the text stayed on the clipboard. When the text was not written, the window changed or recognition failed, the overlay keeps a [result card](/dictation/output#result-cards) with buttons to paste or copy the text.
+
+If the overlay covers the text you are writing, move it: on Windows and Linux (X11), press anywhere on the overlay except its buttons and drag it to another place on any screen. Voltip remembers the place, also after a restart, and **Settings → Appearance → Overlay position** then reads **Custom**. To centre it again, choose **Top** or **Bottom** there; **Off** and **Restore defaults** also forget the place. On a Mac and on a pure Wayland session the overlay cannot be dragged; choose **Top** or **Bottom** instead. To have the notice go sooner after the text is inserted, shorten **Notice after inserting** under **Settings → Dictation**.
 
 The overlay stays above other windows, including windows set to stay on top and programs in full screen. It comes back to the top whenever it appears or changes state, and on Windows and Mac it also stays on top while it shows, when another window comes to the front or is set to stay on top. The overlay never takes the keyboard focus, so the text still goes to the app you were using.
 

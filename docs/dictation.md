@@ -1485,7 +1485,7 @@ fix 侧在 10.5 分钟那一步之后还有三步：在权限存储里撤销授�
 
 - 激活策略 `activation_policy_plan(start_hidden, tray_available)`：只有 `--start-hidden` 且有托盘时设 `Accessory`，时机在 `Builder::build` 之后、`App::run` 之前（`platform::before_run`），其余三格保持 `Regular`。`--start-hidden` 下托盘安装失败时恢复 `Regular` 并显示主窗。`RunEvent::Reopen` 显示主窗，托盘缺失时重装（`platform::on_run_event`）。
 - Cmd+V 键码 `cmd_v_keycode(translated, layout_id)`：优先用 `UCKeyTranslate` 反查结果（> 127 视为失败）；失败时 `com.apple.keylayout.Dvorak` → 47，其余 → ANSI V = 9。修饰键在 V 之后保持 `PASTE_HOLD_MS = 100` ms。注意：enigo 0.6.1 的 `Key::Unicode('v')` 在布局里找不到产出 `v` 的键时回落键码 0（`kVK_ANSI_A`），即发出 Cmd+A。
-- 悬浮窗：`focusable(false)` 与 `visible_on_all_workspaces(true)`；每次显示后提到 `NSStatusWindowLevel`（§32）；其他应用的全屏 Space 只接受不激活的面板，`tauri-nspanel` 仍推后（§32.3，用户决定 D28）。
+- 悬浮窗：`focusable(false)` 与 `visible_on_all_workspaces(true)`；每次显示后提到 `NSStatusWindowLevel`（§32）；其他应用的全屏 Space 只接受不激活的面板，`tauri-nspanel` 仍推后（§32.3，用户决定 D28）。macOS 上这一轮不能拖动悬浮窗（§38.1）。
 
 ### 15.3 Windows 注入前预检
 
@@ -2967,6 +2967,8 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 
 ### 28.4 结果卡片
 
+卡片和胶囊一样可以按住空白处拖动（Windows、X11，§38），卡片上的按钮照常是按钮。
+
 - **两层条件**，都为真才常驻：壳的能力 `CoreConfig.result_cards`（桌面为真；手机与本机语音服务没有卡片界面，为假）和用户设置 `EngineSettings.result_cards_stay`（默认真）。都为真时下面六种终态不挂 `DwellOver`，停到 `dictation_dismiss` 或下一次听写：`Done{check: not_written}`、`Done{clipboard_code: target_changed}`、`Done{clipboard_code: remote_denied}` 与 `Done{clipboard_code: remote_unavailable}`（§14.9）、`Failed{text: Some}`、`Failed{text: None}` 且录音已保留（`status.recording`）。设置关闭时按原来的时长消失：前五种 `DWELL_WITH_TEXT`（6 s），第六种 `DWELL`（2.5 s），按钮不变。设置改动立即生效：正在常驻的卡片从关闭的那一刻按原时长计时；打开只影响之后的卡片。无语音、没有录音的失败、剪贴板兜底和其他终态时长不变。
 - `CoreCommand::DictationDismiss { session }`（`dictation_dismiss`，带卡片所属听写的 `DictationStatus.session`）：该次听写的终态回 `Idle`（与 `DwellOver` 同一处理，`recording` 清空），其他阶段不动；`session` 不是当前这次时什么都不做，例如上一张卡片的「粘贴」在下一次听写的卡片出现之后才返回。新的一次听写可以从终态直接开始，卡片随之被替换。
 - **卡片内容**（一行：一句话、按钮、关闭 ×；说明过长时省略，完整原因在历史详情）：
@@ -3458,6 +3460,7 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 - **X11 显示期间**还有 `x11::Keeper`：自己的一条连接在根窗口上选 `SubstructureNotify`，一个线程等这些事件（没有轮询）。别的窗口映射（`MapNotify`）、重新叠放（`ConfigureNotify`、`CirculateNotify`）之后，若有窗口盖住悬浮窗（在它之上、已映射、不是 override-redirect、是 InputOutput 窗口、与它相交），就再发一次 `ConfigureWindow(Above)`，规则同上（500 ms 之内同一个窗口又回到上面时，闹钟线程到时给 keeper 自己的窗口发一条客户端消息，keeper 再看一次）。菜单、提示等 override-redirect 窗口留在悬浮窗上面。悬浮窗隐藏时向它自己的一个不映射的窗口发一条客户端消息，线程结束，连接随之关闭。没有窗口管理器时立即生效；有窗口管理器时这些请求由它决定（§32.3）。
 - 隐藏前取一张显示次数的票（`OverlaySlot::hide_ticket`），一帧之后只在期间没有再显示时才隐藏（`may_hide`）。
 - Windows 上每次显示和每个新状态还会重新应用透明，dwm.exe 重启后透明区不再变黑，见 §37。
+- 悬浮窗可以拖动并记住位置（Windows、X11），拖动期间不重新定位、不隐藏，见 §38。
 
 ### 32.3 限制
 
@@ -3968,3 +3971,46 @@ Word 里插入确认读到的光标前文字与粘贴的文字对不上，结论
 - `overlay.rs` 的单元测试，假窗口按证据表现（DWM 重启后变黑，`show()` 不能恢复，重新应用能恢复）：`regression_a_show_after_a_window_manager_restart_restores_the_transparency`、`regression_a_new_state_on_a_visible_pill_restores_the_transparency`、`updates_within_one_state_do_not_apply_the_transparency_again`、`the_opaque_debug_window_never_gets_the_transparency`。修复前（`reveal` 只在隐藏时 `show()`）前两条按「DWM 重启后透明区仍是黑的」失败。
 - `crates/voltip-overlay/tests/dwm_windows.rs`（CI `windows-native` 的最后一个测试步，便携版 exe，`#[ignore]`，只在 `VOLTIP_TEST_RESTART_DWM=1` 时运行）：洋红窗口在前，`--toggle` 显示悬浮窗，等它画出来后在 0.5 秒内 5 次读取窗口边缘的四个点（顶行距左右 10 px，左右边缘中部），都要透出洋红；然后只结束本会话的 dwm.exe，等新的 dwm.exe 出现并重新合成屏幕（测试窗口中心连续 3 次读出洋红，上限 60 s），确认悬浮窗还是同一个窗口，再显示两次，四个点都要仍是洋红，不能是黑色。顺带打印测试窗口在重启期间收到的系统广播。
 - 对照：`ci.yml` 的 `workflow_dispatch` 输入 `dwm_control` 打开时，再用官方 0.3.2 便携版（从 release 下载并核对 SHA-256）跑同一个测试，`VOLTIP_TEST_DWM_EXPECT=black`：0.3.2 的悬浮窗在重启后必须是黑边，证明这台 runner 能复现 #287。
+
+## 38. 悬浮窗的位置与拖动（2026-12-01，用户 2026-11-19 报告）
+
+**问题**（用户 2026-11-19，Paseo agent `smart-cougar`）：「語音輸入提示bar會阻擋文字，提示bar固定顯示在螢幕中央偏下的位置無法自行調整顯示位置。當文字生成後，需要等提示bar消失才可以看見文字。建議允許使用者移動提示bar」。悬浮窗只能在主显示器的底部或顶部居中（`Settings.overlay`），每次显示都重新居中，正好盖住输入框里刚写进去的文字。插入后提示的停留时长可以在 设置 › 听写 里缩短到 0.3 秒（§2，`done_dwell_ms`），这一节让它可以移开。
+
+### 38.1 决定
+
+- 用户决定（2026-12-01）：这一轮不在 macOS 上提供拖动（macOS 上按住悬浮窗很可能激活 Voltip，正在打字的应用失去焦点；做好要把悬浮窗改成 NSPanel，§32.3 的 D28 推后了它）；在 设置 › 外观 › 悬浮窗位置 选「关闭」时也清掉拖动过的位置；与 #287（§37）、设置和反馈对话框的拖动放在同一个 PR，0.3.3 等它一起发。
+- 其余按推荐做法：松手不吸附边缘；拖动期间推迟隐藏；只换光标，不加看得见的把手；保存的显示器不在时用主显示器、比例不变；顶部和底部仍只在主显示器上；纯 Wayland 不提供拖动。
+
+### 38.2 存储（`voltip-core`）
+
+- `Settings.overlay_position: Option<OverlayPosition>`（`OverlayPosition { monitor, x, y }`），默认 `None` 且不写盘，旧文件读作 `None`。`x`、`y` 取 0..=`OVERLAY_POSITION_MAX`（10000），是窗口左上角在该显示器工作区「剩余空间」（工作区减去窗口的物理尺寸）里的比例：换分辨率、缩放比例或显示器后，悬浮窗仍在相对相同的地方。`monitor` 是系统给的显示器名（Windows 是 `\\.\DISPLAYn`）。
+- `OverlayPlacement` 仍只有 `bottom`、`top`、`off`：旧版本读到未知的枚举值会把整份 settings.json 隔离（§4），读到未知的键只是忽略。`overlay_position` 宽松读入：数值四舍五入并限制在 0..=10000，负数、超过范围的数、类型不对的值当作 `None` 或限制到范围内，整份文件绝不因此被隔离。
+- `CoreCommand::SetOverlayPosition(Option<…>)` 存盘并发出 Settings 事件，不是 webview 命令：桌面壳在松手时经 `Bridge::set_overlay_position`（`send().await`，不丢）发送。`SetOverlay(bottom | top | off)` 都清掉它。
+
+### 38.3 拖动
+
+- **webview**（`apps/desktop/src/features/overlay/usePillDrag.ts`、`pages/Overlay.tsx`）：在胶囊本体上按下主键（实时胶囊、「已复制上一条结果」、学习提示卡片；按钮和链接除外，窗口里胶囊两侧的透明区除外）并移动超过 4 px 才开始拖动，发 `overlay_drag { phase: "start", id, seq }`；之后每帧最多发一次 `move`；`pointerup`、`pointercancel`、`lostpointercapture` 发 `end`，在 document 上监听，胶囊元素不在了也收得到。webview 不传坐标。可拖动时光标是 `grab`，拖动中 `grabbing`，窗口根元素 `touch-action: none`。拖动期间画面要变成空白时（听写回到空闲、提示撤下），继续显示最后一个非空的状态，直到松手。
+- **壳**（`apps/desktop/src-tauri/src/overlay.rs` 的 `drag`，几何与会话在 `pill_drag.rs`）：`overlay_drag` 是同步命令，在主线程按到达顺序执行。`start` 记下按住的点在窗口尺寸里的比例；`move` 读光标（物理像素），把窗口原点设为「光标 − 比例 × 当前窗口尺寸」，跨到缩放比例不同的显示器、窗口尺寸变了，按住的点仍在光标下；`seq` 不递增或 `id` 不同的消息丢弃。`end` 按光标再定位一次，找窗口中心所在的显示器（不在任何显示器上用主显示器），把整个窗口限制在它的工作区里，换算成比例保存。
+- 拖动期间不重新定位，隐藏推迟到松手（`hide()` 里一处：听写回到空闲、复制闪现到时、学习提示撤下都经过它）；切到「关闭」时结束拖动、立即隐藏。拖动 10 s 没有任何消息（`DRAG_IDLE_LIMIT`：页面重载、webview 停了），或总长超过 60 s（`DRAG_LIMIT`），会话自行结束；页面重新拉取 `overlay_state` 时也结束。不轮询鼠标键：前台是管理员权限的窗口时，普通进程的 `GetAsyncKeyState` 读到 0。
+- 刚松手时核心可能还没保存，下一个阶段不能把悬浮窗拉回去：松手的位置在 `OverlaySlot` 里优先于设置，直到核心的 Settings 带上它，最多 5 s（`DROPPED_WINS_FOR`，保存失败时不会一直留在那里）。
+- 定位只有一个入口（`anchor`）：有拖动过的位置时按名字找显示器，找不到用主显示器（名字保留，接回那块显示器后回到它上面），用物理坐标定位；否则按 `Settings.overlay` 在主显示器上居中（逻辑坐标，与以前相同）。实时胶囊、复制闪现、学习提示都走它。
+- 焦点：Windows 上悬浮窗是 `WS_EX_NOACTIVATE`，移动用 `SWP_NOACTIVATE`，拖动不改变前台窗口；X11 上是 `accept_focus(false)`。
+
+### 38.4 平台与能力
+
+- `overlay_movable` 查询：Windows 为真；Linux 为 `!gtk_opens_wayland(WAYLAND_DISPLAY, GDK_BACKEND)`，GTK 走 X11 时为真（纯 Wayland 上应用无法放置自己的窗口）；macOS 为假（38.1）。壳建悬浮窗时算一次并记日志 `overlay drag availability movable=… reason=…`。为假时悬浮窗没有拖动手势、光标不变，外观页的说明也不提拖动。
+- 外观页（`Appearance.tsx`）：有拖动过的位置且没有关闭时，「悬浮窗位置」多出「自定义」一项并选中；选顶部、底部、关闭或点「恢复默认」都清掉它。可拖动的平台上说明文字写明可以拖动、位置会被记住、选顶部或底部回到居中。
+
+### 38.5 限制
+
+- macOS 和纯 Wayland 不能拖动（38.1、38.4）；Wayland 上「顶部」「底部」很可能也由合成器决定，没有在真实的 GNOME、KDE 上验证。
+- 显示器名不可靠：Windows 的 `\\.\DISPLAYn` 换驱动后可能重新编号，同名的显示器按第一个算；找不到时退到主显示器。
+- 套用保存的位置时用的是窗口当前的尺寸；悬浮窗从缩放比例不同的另一块显示器上第一次过去时，会差几个像素，下一次显示就准了。
+- 悬浮窗窗口 480×64，胶囊两侧透明的部分仍然接收点击；缩窄窗口或让透明区可以点穿是另一项改动。
+
+### 38.6 门禁
+
+- 核心：`settings.rs` 的 `a_file_without_an_overlay_position_reads_as_none_and_none_is_not_written`、`an_overlay_position_round_trips`、`an_overlay_position_of_the_wrong_kind_is_dropped_and_never_sets_the_file_aside`；`tests/e2e.rs@pair_by_code_message_presence_reconnect_forget` 里的保存、限制与清除。
+- 壳：`pill_drag.rs` 的几何与会话（比例与原点、限制、显示器的选择与回退、跨缩放比例时按住的点、过期与丢弃旧消息、松手位置何时让位给设置）；`overlay.rs` 的 `a_hide_while_the_pill_is_held_waits_for_the_end_of_the_drag`、`the_place_a_drag_ended_at_wins_until_the_settings_carry_it`、`the_pill_place_is_the_settings_placement_and_dragged_place`；`tests/ipc.rs` 的 `settings_set_overlay_clears_the_place_the_pill_was_dragged_to`、`overlay_drag_without_a_monitor_or_a_cursor_does_nothing`、命令一致性测试；两个手机壳的 `DESKTOP_ONLY`。
+- 界面：`Overlay.test.tsx` 的「dragging the pill」四条（阈值、每帧一条、document 上的结束、按钮和透明区不拖、按住时不消失、不可拖动时没有手势）；`Settings.test.tsx` 的「自定义」两条；`mock-backend.test.ts`、`ipc-contract.test.ts`。
+- 真机：`crates/voltip-overlay/tests/app_windows.rs@the_real_pill_can_be_dragged_and_stays_where_it_was_let_go`（CI `windows-native`，`#[ignore]`）：前台是测试窗口时用 `SendInput` 拖动真实应用的悬浮窗，按住超过 2.5 s 的停留时间，松手后悬浮窗在新位置、前台窗口不变、settings.json 有 `overlay_position`、下一次显示在同一位置，拖出左边缘后整个窗口回到工作区内；测试前后还原 settings.json。`scripts/smoke-desktop-linux.sh`（Xvfb）在最后一张截图之后用 xdotool 拖动并检查位置和保存；`scripts/smoke-wayland-linux.sh` 检查日志里 `movable=false`。

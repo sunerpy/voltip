@@ -249,6 +249,40 @@ DISPLAY=$display scrot --overwrite "${out%.png}-learn-notice.png"
 echo "smoke-desktop-linux: learned from the selection, the take keeps \"$corrected\", clipboard restored to the sentinel, the pill shows the notice"
 voltip_smoke_stop "$tk_pid"
 tk_pid=""
+# Drag the pill (docs/dictation.md §38), after the last screenshot so that none of them changes. X11
+# can place windows, so the shell offers the drag; a take's pill is pressed on its middle, moved
+# 200 px left and 150 px up and let go, and the take is cancelled with Esc (nothing is pasted).
+if ! voltip_smoke_plain "$data/app.log" | grep -qF 'overlay drag availability movable=true reason="x11"'; then
+  echo "smoke-desktop-linux: the shell does not offer the pill's drag on X11"; voltip_smoke_plain "$data/app.log" | grep -F 'overlay drag' || true; exit 1
+fi
+DISPLAY=$display xdotool keydown ctrl+alt+space
+voltip_smoke_speak "$data/tone.wav"
+if ! timeout 10 sh -c 'until [ "$( (DISPLAY=$1 xdotool search --onlyvisible --name "^Voltip Overlay$" || true) | wc -l)" != "0" ]; do sleep 0.1; done' _ "$display"; then
+  DISPLAY=$display xdotool keyup ctrl+alt+space
+  echo "smoke-desktop-linux: no pill to drag"; exit 1
+fi
+pill=$(DISPLAY=$display xdotool search --onlyvisible --name '^Voltip Overlay$' | head -1)
+eval "$(DISPLAY=$display xdotool getwindowgeometry --shell "$pill")"
+from_x=$X from_y=$Y
+grip_x=$((X + WIDTH / 2)) grip_y=$((Y + HEIGHT * 28 / 64))
+DISPLAY=$display xdotool mousemove "$grip_x" "$grip_y" mousedown 1
+for step in 1 2 3 4 5 6 7 8 9 10; do
+  DISPLAY=$display xdotool mousemove "$((grip_x - 20 * step))" "$((grip_y - 15 * step))"
+  # A hand's pace, about two frames between moves: the pill's page sends one move a frame.
+  sleep 0.03
+done
+DISPLAY=$display xdotool mouseup 1
+moved=$(timeout 5 sh -c 'until eval "$(DISPLAY=$1 xdotool getwindowgeometry --shell "$2")" && [ "$X" -le $(($3 - 190)) ] && [ "$Y" -le $(($4 - 140)) ]; do sleep 0.1; done; echo yes' _ "$display" "$pill" "$from_x" "$from_y" || true)
+eval "$(DISPLAY=$display xdotool getwindowgeometry --shell "$pill")"
+DISPLAY=$display xdotool key Escape
+DISPLAY=$display xdotool keyup ctrl+alt+space
+if [ "$moved" != "yes" ]; then
+  echo "smoke-desktop-linux: the dragged pill is at $X,$Y; it was at $from_x,$from_y"; voltip_smoke_plain "$data/app.log" | grep -iE 'overlay' | tail -5; exit 1
+fi
+if ! timeout 10 sh -c 'until grep -q overlay_position "$1"; do sleep 0.2; done' _ "$data/data/voltip/settings.json"; then
+  echo "smoke-desktop-linux: the place the pill was dragged to was not saved"; exit 1
+fi
+echo "smoke-desktop-linux: the pill was dragged from $from_x,$from_y to $X,$Y and its place saved"
 grep -iE "dictation" "$data/app.log" | sed -E 's/\x1b\[[0-9;]*m//g' | tail -4
 if ! kill -0 "$app_pid" 2>/dev/null; then
   echo "smoke-desktop-linux: app exited early"; cat "$data/app.log"; exit 1

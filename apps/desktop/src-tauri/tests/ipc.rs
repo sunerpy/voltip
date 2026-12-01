@@ -694,6 +694,37 @@ fn settings_set_overlay_persists_the_pill_placement() {
     });
 }
 
+/// docs/dictation.md §38: choosing a placement clears the place the pill was dragged to.
+#[test]
+fn settings_set_overlay_clears_the_place_the_pill_was_dragged_to() {
+    with_running_app(|app, webview, _| {
+        wait_state(webview, |s| s.identity.is_some());
+        let bridge = app.state::<voltip_tauri_bridge::Bridge>().inner().clone();
+        let dragged = voltip_core::OverlayPosition { monitor: None, x: 100, y: 200 };
+        tauri::async_runtime::block_on(bridge.set_overlay_position(Some(dragged.clone()))).unwrap();
+        wait_state(webview, |s| s.settings.overlay_position.as_ref() == Some(&dragged));
+        assert_eq!(invoke(webview, "settings_set_overlay", json!({ "placement": "bottom" })), Ok(Value::Null));
+        wait_state(webview, |s| s.settings.overlay_position.is_none());
+    });
+}
+
+/// docs/dictation.md §38: the drag's three messages on the command layer, where the mock runtime
+/// has no monitor and no cursor: nothing breaks, and nothing is saved.
+#[test]
+fn overlay_drag_without_a_monitor_or_a_cursor_does_nothing() {
+    with_running_app(|app, webview, _| {
+        wait_state(webview, |s| s.identity.is_some());
+        let movable = invoke(webview, "overlay_movable", json!({})).unwrap();
+        assert_eq!(movable, Value::Bool(app.state::<voltip_desktop_lib::overlay::OverlaySlot>().movable()));
+        for (phase, seq) in [("start", 0), ("move", 1), ("move", 1), ("end", 2)] {
+            assert_eq!(invoke(webview, "overlay_drag", json!({ "phase": phase, "id": 1, "seq": seq })), Ok(Value::Null), "{phase}");
+        }
+        assert!(invoke(webview, "overlay_drag", json!({ "phase": "fly", "id": 1, "seq": 3 })).is_err(), "an unknown phase");
+        assert!(!app.state::<voltip_desktop_lib::overlay::OverlaySlot>().dragging());
+        assert_eq!(core_state(webview).settings.overlay_position, None);
+    });
+}
+
 /// The prewarmed pill window runs on the `live` route and renders `UiState.dictation` itself; the
 /// query exists for a window that finished loading after an explicit fixed-state show.
 #[test]
@@ -2169,6 +2200,8 @@ fn command_list_matches_the_handlers_the_typescript_contract_and_the_fixtures() 
             "paste_text",
             "overlay_copy",
             "overlay_paste",
+            "overlay_drag",
+            "overlay_movable",
             "open_history",
             "open_suggestions",
             "open_privacy",

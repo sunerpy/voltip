@@ -237,6 +237,8 @@ import {
   type ProcessState,
   type RecordingSource,
   type SegmentProgress,
+  type OverlayDragPhase,
+  type OverlayPosition,
   builtinPresetTextSchema,
   isBuiltinPreset,
   type BuiltinScene,
@@ -328,6 +330,9 @@ export interface MockBackendOptions {
   /** Overrides for the resolved engine status (tests that need a status the settings cannot
    *  produce). */
   engines?: Partial<EngineStatus>;
+  /** Whether the pill can be dragged in this session (`overlay_movable`, docs/dictation.md §38);
+   *  defaults to true on the desktop (Windows, X11) and false on the phone. */
+  overlayMovable?: boolean;
   /** The local service's status at start, instead of the one the settings give (tests that need
    *  a status the preview passes through only for a moment, such as `starting`). */
   serve?: ServeStatus;
@@ -1339,6 +1344,10 @@ export class MockBackend implements Backend {
   /** Every text the result card's 复制 and 粘贴 handed on, in order (tests). */
   readonly overlayCopies: string[] = [];
   readonly overlayPastes: string[] = [];
+  /** Every message of the pill's drags, in order (docs/dictation.md §38; tests). */
+  readonly overlayDrags: { phase: OverlayDragPhase; id: number; seq: number }[] = [];
+  /** `overlay_movable`'s answer (§38). */
+  private readonly movable: boolean;
   /** How often the result card's 打开历史 ran (tests). */
   historyOpens = 0;
   /** How often the learn notice's 查看 and 打开设置 ran (tests). */
@@ -1452,6 +1461,7 @@ export class MockBackend implements Backend {
     this.ttlSecs = options.ttlSecs ?? 120;
     this.autoPeer = options.autoPeer ?? false;
     this.role = options.role ?? "desktop";
+    this.movable = this.role === "desktop" && (options.overlayMovable ?? true);
     this.expectedCode = options.expectedCode;
     this.now = options.now ?? (() => Date.now());
     this.random = options.random ?? seededRandom(0x5eed);
@@ -2365,6 +2375,28 @@ export class MockBackend implements Backend {
     if (phase === "listening" || phase === "processing") return pasteFailed("busy");
     this.overlayPastes.push(text);
     return Promise.resolve(structuredClone(this.pasteOutcome));
+  }
+
+  /** `overlay_drag` (docs/dictation.md §38): the drag's messages are kept; the shell, which this
+   *  mock does not have, would move the window and save the place (`simulatePillDropped`). */
+  overlayDrag(phase: OverlayDragPhase, id: number, seq: number): Promise<void> {
+    if (this.role === "phone") return Promise.reject(new Error("overlay_drag: 手机没有悬浮窗"));
+    this.overlayDrags.push({ phase, id, seq });
+    return Promise.resolve();
+  }
+
+  /** `overlay_movable` (§38). */
+  overlayMovable(): Promise<boolean> {
+    return Promise.resolve(this.movable);
+  }
+
+  /** The end of a drag as the desktop shell saves it (`SetOverlayPosition`, §38). */
+  simulatePillDropped(position: OverlayPosition): void {
+    this.emit({
+      type: "settings",
+      ...this.state.settings,
+      overlay_position: structuredClone(position),
+    });
   }
 
   /** Forget the user's correction of entry `id` (§35); its text stays. */
@@ -3285,11 +3317,9 @@ export class MockBackend implements Backend {
     },
     settings_set_overlay: (args) => {
       const { placement } = required(args);
-      this.emit({
-        type: "settings",
-        ...this.state.settings,
-        overlay: placement,
-      });
+      // Mirrors `SetOverlay`: a placement clears the place the pill was dragged to (§38).
+      const { overlay_position: _dropped, ...settings } = this.state.settings;
+      this.emit({ type: "settings", ...settings, overlay: placement });
     },
     hotkey_edge: (args) => {
       this.hotkeyEdge(required(args));

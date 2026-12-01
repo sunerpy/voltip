@@ -383,6 +383,8 @@ fn settings() -> Settings {
     Settings {
         history: voltip_core::HistorySettings { enabled: true, keep: 200 },
         overlay: voltip_core::OverlayPlacement::Top,
+        // Where the pill was dragged (docs/dictation.md §38).
+        overlay_position: Some(voltip_core::OverlayPosition { monitor: Some(r"\\.\DISPLAY2".into()), x: 2_500, y: 9_000 }),
         theme: ThemeId::Graphite,
         follow_system_theme: true,
         relay_url: Some(RELAY_URL.into()),

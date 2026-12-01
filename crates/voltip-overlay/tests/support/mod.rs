@@ -15,7 +15,10 @@ use windows_sys::Win32::Graphics::Gdi::{CLR_INVALID, ClientToScreen, CreateSolid
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 use windows_sys::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext};
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::{INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEINPUT, SendInput};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+    INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEEVENTF_VIRTUALDESK, MOUSEINPUT,
+    SendInput,
+};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, EnumWindows, GA_ROOT, GUITHREADINFO, GWL_EXSTYLE, GetAncestor, GetClassNameW,
     GetClientRect, GetCursorPos, GetForegroundWindow, GetGUIThreadInfo, GetMessageW, GetSystemMetrics, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId,
@@ -482,6 +485,39 @@ pub fn press() {
     let sent = unsafe { SendInput(2, clicks.as_ptr(), i32::try_from(size_of::<INPUT>()).unwrap()) };
     let at = cursor();
     assert_eq!(sent, 2, "the click at {},{}", at.x, at.y);
+}
+
+fn send_mouse(flags: u32, dx: i32, dy: i32) {
+    let input = INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT { dx, dy, mouseData: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } } };
+    // SAFETY: one INPUT that outlives the call.
+    let sent = unsafe { SendInput(1, &raw const input, i32::try_from(size_of::<INPUT>()).unwrap()) };
+    assert_eq!(sent, 1, "SendInput refused the mouse ({flags:#x})");
+}
+
+/// Move the mouse to `at` as a hand does: an absolute move over the whole virtual screen, which the
+/// window under the cursor (or the one holding the capture) hears as a mouse move.
+pub fn move_mouse_to(at: POINT) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN};
+    // SAFETY: plain metric queries.
+    let (left, top, width, height) = unsafe {
+        (GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN), GetSystemMetrics(SM_CXVIRTUALSCREEN), GetSystemMetrics(SM_CYVIRTUALSCREEN))
+    };
+    // 0..=65535 across the virtual screen, rounded to the nearest pixel's coordinate.
+    let scale = |value: i32, origin: i32, size: i32| {
+        let span = i64::from((size - 1).max(1));
+        i32::try_from((i64::from(value - origin) * 65_535 + span / 2) / span).unwrap_or(0)
+    };
+    send_mouse(MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK, scale(at.x, left, width), scale(at.y, top, height));
+}
+
+/// Press the left button where the cursor is, and hold it.
+pub fn mouse_down() {
+    send_mouse(MOUSEEVENTF_LEFTDOWN, 0, 0);
+}
+
+/// Let the left button go.
+pub fn mouse_up() {
+    send_mouse(MOUSEEVENTF_LEFTUP, 0, 0);
 }
 
 /// Whether two points are the same (`POINT` has no `PartialEq`).

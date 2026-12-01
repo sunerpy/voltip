@@ -46,6 +46,40 @@ pub fn session_of(pid: u32) -> u32 {
         .unwrap_or_else(|| panic!("tasklist named no session for pid {pid}: {text}"))
 }
 
+/// The app's settings file, as the portable build keeps it (`%APPDATA%\voltip\Voltip\data`): a
+/// release build takes no data folder of the test's.
+pub fn settings_path() -> PathBuf {
+    PathBuf::from(std::env::var_os("APPDATA").expect("APPDATA")).join("voltip").join("Voltip").join("data").join("settings.json")
+}
+
+/// The settings file as it was when the test began, put back when it ends: a test that drags the
+/// pill saves its place, which the next test must not inherit. Make it before the [`App`], so that
+/// the app has quit when it is put back.
+pub struct SettingsBackup {
+    before: Option<Vec<u8>>,
+}
+
+impl SettingsBackup {
+    pub fn take() -> Self {
+        Self { before: std::fs::read(settings_path()).ok() }
+    }
+
+    /// The settings file now, as text (empty when there is none).
+    pub fn current(&self) -> String {
+        std::fs::read_to_string(settings_path()).unwrap_or_default()
+    }
+}
+
+impl Drop for SettingsBackup {
+    fn drop(&mut self) {
+        let path = settings_path();
+        let _ = match &self.before {
+            Some(bytes) => std::fs::write(&path, bytes),
+            None => std::fs::remove_file(&path),
+        };
+    }
+}
+
 /// How long the app may take to start and to make its pill window.
 pub const START: Duration = Duration::from_secs(90);
 /// How long the pill may take to appear after `--toggle`, or to go after `--cancel`.

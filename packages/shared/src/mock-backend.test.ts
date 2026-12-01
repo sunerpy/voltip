@@ -5690,6 +5690,34 @@ describe("MockBackend history queries (docs/dictation.md section 4.4)", () => {
     phone.destroy();
   });
 
+  it("docs/dictation.md §38: the pill's drag goes to the shell, a drop is saved and a placement clears it", async () => {
+    const backend = new MockBackend({ history: [] });
+    expect(await backend.overlayMovable()).toBe(true);
+    await backend.overlayDrag("start", 1, 0);
+    await backend.overlayDrag("move", 1, 1);
+    await backend.overlayDrag("end", 1, 2);
+    expect(backend.overlayDrags).toEqual([
+      { phase: "start", id: 1, seq: 0 },
+      { phase: "move", id: 1, seq: 1 },
+      { phase: "end", id: 1, seq: 2 },
+    ]);
+    backend.simulatePillDropped({ monitor: "DELL U2720Q", x: 2500, y: 9000 });
+    expect(backend.peek().settings.overlay_position).toEqual({
+      monitor: "DELL U2720Q",
+      x: 2500,
+      y: 9000,
+    });
+    await backend.invoke("settings_set_overlay", { placement: "top" });
+    expect(backend.peek().settings.overlay).toBe("top");
+    expect(backend.peek().settings.overlay_position).toBeUndefined();
+    backend.destroy();
+    expect(await new MockBackend({ overlayMovable: false }).overlayMovable()).toBe(false);
+    const phone = new MockBackend({ role: "phone" });
+    expect(await phone.overlayMovable()).toBe(false);
+    await expect(phone.overlayDrag("start", 1, 0)).rejects.toThrow(/overlay_drag/);
+    phone.destroy();
+  });
+
   it("the phone copies instead of pasting and shares through its own sheet (§20.7)", async () => {
     const phone = new MockBackend({ role: "phone" });
     expect(await phone.pasteText("今天下午三点开会。")).toEqual({

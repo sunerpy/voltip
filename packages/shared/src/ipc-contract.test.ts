@@ -721,6 +721,7 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
       context_sharing: { app_name: false, window_title: true },
       history: { enabled: true, keep: 200 },
       overlay: "top",
+      overlay_position: { monitor: "\\\\.\\DISPLAY2", x: 2500, y: 9000 },
       microphone: "wasapi:{0.0.1.00000000}.{c2}",
       recording: {
         source: "mixed",
@@ -1206,6 +1207,20 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
       ["Surface-Laptop", true, 61],
       ["iPad", false, undefined],
     ]);
+  });
+
+  it("the place the pill was dragged to survives parsing, and an older core has none (docs/dictation.md section 38)", () => {
+    expect(uiStateSchema.parse(state).settings.overlay_position).toEqual({
+      monitor: "\\\\.\\DISPLAY2",
+      x: 2500,
+      y: 9000,
+    });
+    const settings = z.record(z.string(), z.unknown()).parse(uiStateSchema.parse(state).settings);
+    const { overlay_position: _gone, ...older } = settings;
+    expect(settingsSchema.parse(older).overlay_position).toBeUndefined();
+    expect(() => settingsSchema.parse({ ...older, overlay_position: { x: 10_001, y: 0 } })).toThrow(
+      /10000/,
+    );
   });
 
   it("regression: always-on pairing survives parsing, and an older settings file reads it off", () => {

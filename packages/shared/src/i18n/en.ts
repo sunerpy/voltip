@@ -648,7 +648,7 @@ export const en: Messages = {
       stepValue: "{n} / 4 · {name}",
       system: "System",
       position: "Position",
-      overlay: { bottom: "Bottom centre", top: "Top centre", off: "Off" },
+      overlay: { bottom: "Bottom centre", top: "Top centre", off: "Off", custom: "Custom" },
     },
     hotkeyBackend: { failed: "Not active", notReported: "Detecting…" },
     settingsReadout: {
@@ -3032,10 +3032,13 @@ export const en: Messages = {
       fontLarger: "Larger font",
       overlay: "Overlay position",
       overlayHelp:
-        "While recording, the overlay shows centred at the bottom or top of the screen; when off, the state shows in the main window and the tray only.",
+        "While recording, the overlay shows centred at the bottom of the screen by default, or at the top; when off, the state shows in the main window and the tray only.",
+      overlayHelpMovable:
+        "While recording, the overlay shows centred at the bottom of the screen by default, or at the top. Drag it anywhere and it remembers the place; choose Top or Bottom to centre it again. When off, the state shows in the main window and the tray only.",
       overlayOff: "Off",
       overlayTop: "Top",
       overlayBottom: "Bottom",
+      overlayCustom: "Custom",
       accent: "Accent colour",
       accentHelp:
         "The colour of switches, links, focus rings and selected states; “Default” follows the theme. This computer only.",

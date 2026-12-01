@@ -10,6 +10,10 @@
 //! A runner has no microphone: the take fails at once and its pill shows for the 2.5 s dwell,
 //! which every check fits into.
 //!
+//! The pill can also be dragged (docs/dictation.md §38): a drag with the mouse moves it, the
+//! window in front keeps the focus, the pill stays in the hand past its dwell, and the place is kept
+//! for the next take and saved.
+//!
 //! It starts the app and clicks windows, so it is ignored: CI runs it on windows-2025
 //! (`windows-native`) against the portable build, never on a computer someone is using:
 //! `VOLTIP_DESKTOP_EXE=<voltip-desktop.exe> cargo test -p voltip-overlay --test app_windows -- --ignored --test-threads=1 --nocapture`.
@@ -20,11 +24,12 @@
 
 mod support;
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
-use support::app::App;
-use support::{Spec, TestWindow, foreground, work_area};
+use support::app::{App, CHECK, PILL, SettingsBackup, visible};
+use support::{Spec, TestWindow, foreground, mouse_down, mouse_up, move_mouse_to, rect_of, wait_until, work_area};
 use voltip_overlay::contest::AGAIN_AFTER;
+use windows_sys::Win32::Foundation::{POINT, RECT};
 
 /// A take in front of `cover`, which the user clicked first.
 fn take_in_front_of(app: &App, cover: &TestWindow, what: &str) {
@@ -107,4 +112,83 @@ fn the_real_pill_shows_above_ordinary_and_full_screen_windows_in_front() {
     drop(ordinary);
     let full_screen = TestWindow::open(Spec::full_screen());
     take_in_front_of(&app, &full_screen, "an ordinary full-screen window in front");
+}
+
+/// Drag the pill from where it is by (`dx`, `dy`), holding it at the end for `hold`: the mouse goes
+/// down on the pill's middle (its text, no button), moves in steps at a hand's pace, and lets go.
+fn drag_pill(app: &App, dx: i32, dy: i32, hold: Duration) {
+    let rect = rect_of(app.pill);
+    // The pill is centred in its window, 8 of the window's 64 px from the top and 40 px high.
+    let grip = POINT { x: (rect.left + rect.right) / 2, y: rect.top + (rect.bottom - rect.top) * 28 / 64 };
+    assert!(visible(app.pill), "the pill went before the drag began");
+    move_mouse_to(grip);
+    mouse_down();
+    const STEPS: i32 = 20;
+    for step in 1..=STEPS {
+        move_mouse_to(POINT { x: grip.x + dx * step / STEPS, y: grip.y + dy * step / STEPS });
+        // A hand's pace, about a frame between moves: the pill's page sends one move a frame.
+        std::thread::sleep(Duration::from_millis(16));
+    }
+    let held = Instant::now();
+    while held.elapsed() < hold {
+        assert!(visible(app.pill), "the pill went while it was held ({} ms)", held.elapsed().as_millis());
+        // Looked at every 100 ms while it is held: the pill must stay all along.
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    mouse_up();
+}
+
+fn near(a: i32, b: i32) -> bool {
+    (a - b).abs() <= 2
+}
+
+/// User report 2026-11-19 (Paseo agent smart-cougar): the pill sat at the bottom centre over the
+/// text just written and could not be moved. docs/dictation.md §38: it can be dragged.
+#[test]
+#[ignore = "starts the app and drags the pill: CI's windows-2025 desktop only"]
+fn the_real_pill_can_be_dragged_and_stays_where_it_was_let_go() {
+    // Before the app: the settings come back after it has quit.
+    let settings = SettingsBackup::take();
+    let app = App::start("the_real_pill_can_be_dragged_and_stays_where_it_was_let_go");
+    let front = TestWindow::open(Spec::ordinary());
+    front.activate("an ordinary window in front");
+    app.take();
+    app.assert_on_top("before the drag");
+    let before = rect_of(app.pill);
+    let area: RECT = work_area();
+    let dx = -(300.min(before.left - area.left - 16)).max(0);
+    let dy = -(200.min(before.top - area.top - 16)).max(0);
+    // Held past the 2.5 s the failed take's pill shows (a runner has no microphone): the pill stays
+    // in the hand and goes when it is let go.
+    drag_pill(&app, dx, dy, Duration::from_secs(3));
+    let moved = wait_until(CHECK, || {
+        let now = rect_of(app.pill);
+        near(now.left, before.left + dx) && near(now.top, before.top + dy)
+    });
+    let now = rect_of(app.pill);
+    assert!(moved, "the pill should be at {},{}, is at {},{} (it was at {},{})", before.left + dx, before.top + dy, now.left, now.top, before.left, before.top);
+    assert_eq!(foreground(), front.hwnd, "the drag took the window in front's place");
+    assert!(wait_until(PILL, || !visible(app.pill)), "the pill stayed after it was let go, its take over");
+    assert!(wait_until(Duration::from_secs(10), || settings.current().contains("overlay_position")), "the place was not saved: {}", settings.current());
+    let dropped = rect_of(app.pill);
+    app.take();
+    let shown = rect_of(app.pill);
+    assert!(
+        near(shown.left, dropped.left) && near(shown.top, dropped.top),
+        "the next take's pill is at {},{}, not where it was let go ({},{})",
+        shown.left,
+        shown.top,
+        dropped.left,
+        dropped.top
+    );
+    // Past the left edge of the screen: it comes back inside, the whole window.
+    drag_pill(&app, area.left - shown.left - 200, 0, Duration::from_millis(200));
+    assert!(
+        wait_until(CHECK, || rect_of(app.pill).left == area.left),
+        "the pill let go past the left edge is at {}, not inside from {}",
+        rect_of(app.pill).left,
+        area.left
+    );
+    assert_eq!(foreground(), front.hwnd, "the drag took the window in front's place");
+    app.end();
 }

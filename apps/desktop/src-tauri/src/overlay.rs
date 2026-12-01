@@ -1,5 +1,5 @@
-//! The floating pill window: a transparent, always-on-top window at the bottom centre of
-//! the monitor that shows one pill state. It follows the core's dictation phase
+//! The floating pill window: a transparent, always-on-top window, by default at the bottom centre
+//! of the primary monitor, that shows one pill state. It follows the core's dictation phase
 //! ([`follow_dictation`]): `listening` while the microphone is open, `processing`, then
 //! `inserted` / `error` / `cancelled` for the dwell, and hidden again on `Idle`.
 //!
@@ -15,16 +15,23 @@
 //! `voltip-overlay`), and on Windows and X11 a keeper does it again while the pill shows, when
 //! another window comes to the front or over it. None of it takes the focus: the result card's 粘贴
 //! still goes to the window in front.
+//!
+//! Place (docs/dictation.md §38): `Settings.overlay` puts the pill at the bottom or the top; on
+//! Windows and X11 the user can drag it anywhere ([`drag`], through `overlay_drag`), and the place
+//! it was let go is kept per monitor (`Settings.overlay_position`) until a placement is chosen
+//! again. While it is held, the pill is neither moved back nor hidden.
 
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter as _, Manager as _, Runtime, WebviewUrl, WebviewWindowBuilder};
 use voltip_core::ui::UiEvent;
-use voltip_core::{DictationPhase, OverlayPlacement};
+use voltip_core::{DictationPhase, OverlayPlacement, OverlayPosition, Settings};
 use voltip_tauri_bridge::Bridge;
+
+use crate::pill_drag::{self, Drag, Dropped, Rect, Screen};
 
 /// Window label.
 pub const OVERLAY_LABEL: &str = "overlay";
@@ -78,11 +85,28 @@ pub struct OverlaySlot {
     /// The pill state the window shows since it was last revealed ([`reveal`]); `None` while it is
     /// hidden.
     revealed: Mutex<Option<String>>,
+    /// The drag under way (docs/dictation.md §38), if any.
+    drag: Mutex<Option<Drag>>,
+    /// A hide that came during the drag: done when the drag ends.
+    pending_hide: AtomicBool,
+    /// The place the last drag ended at, until the core's settings carry it.
+    dropped: Mutex<Option<Dropped>>,
+    /// Whether the pill can be dragged in this session ([`movable_here`]); set when the window is
+    /// made.
+    movable: AtomicBool,
 }
 
 impl Default for OverlaySlot {
     fn default() -> Self {
-        Self { state: Mutex::new(LIVE_STATE.to_owned()), shows: AtomicU64::new(0), revealed: Mutex::new(None) }
+        Self {
+            state: Mutex::new(LIVE_STATE.to_owned()),
+            shows: AtomicU64::new(0),
+            revealed: Mutex::new(None),
+            drag: Mutex::new(None),
+            pending_hide: AtomicBool::new(false),
+            dropped: Mutex::new(None),
+            movable: AtomicBool::new(false),
+        }
     }
 }
 
@@ -115,6 +139,54 @@ impl OverlaySlot {
     /// The window was hidden: the next [`reveal`] shows it anew.
     pub fn hidden(&self) {
         *self.revealed.lock() = None;
+    }
+
+    /// Whether the pill can be dragged in this session (docs/dictation.md §38).
+    pub fn movable(&self) -> bool {
+        self.movable.load(Ordering::SeqCst)
+    }
+
+    /// Whether a drag of the pill is under way.
+    pub fn dragging(&self) -> bool {
+        self.drag.lock().is_some()
+    }
+
+    /// A hide while the pill is held waits for the drag's end (docs/dictation.md §38): `true` when
+    /// it was put off.
+    pub fn put_off_hide(&self) -> bool {
+        let held = self.dragging();
+        if held {
+            self.pending_hide.store(true, Ordering::SeqCst);
+        }
+        held
+    }
+
+    /// The place to put the pill at with `saved` in the settings: the place the last drag ended
+    /// at, until the settings carry it (docs/dictation.md §38).
+    pub fn position_with(&self, saved: Option<&OverlayPosition>) -> Option<OverlayPosition> {
+        let mut dropped = self.dropped.lock();
+        let Some(pending) = dropped.as_ref() else { return saved.cloned() };
+        let (position, done) = pending.resolve(saved, Instant::now());
+        if done {
+            *dropped = None;
+        }
+        position
+    }
+}
+
+/// Where the pill goes (docs/dictation.md §38): the placement, and where the user dragged it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PillPlace {
+    /// `Settings.overlay`.
+    pub placement: OverlayPlacement,
+    /// `Settings.overlay_position`.
+    pub position: Option<OverlayPosition>,
+}
+
+impl PillPlace {
+    /// The place `settings` say.
+    pub fn of(settings: &Settings) -> Self {
+        Self { placement: settings.overlay, position: settings.overlay_position.clone() }
     }
 }
 
@@ -201,12 +273,18 @@ pub fn prewarm<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     if app.get_webview_window(OVERLAY_LABEL).is_some() {
         return Ok(());
     }
-    // Placed for the default; every show re-anchors for the saved placement.
-    let (x, y) = anchor(app, OverlayPlacement::Bottom).unwrap_or((0.0, 0.0));
+    // Placed for the default; every show re-anchors for the saved place.
+    let (x, y) = placement_origin(app, OverlayPlacement::Bottom).unwrap_or((0.0, 0.0));
     let opaque = dev_opaque_overlay_requested(std::env::var(DEV_OPAQUE_OVERLAY_ENV).ok().as_deref(), cfg!(debug_assertions));
     if opaque {
         tracing::warn!("{DEV_OPAQUE_OVERLAY_ENV}=1: pill window drawn opaque (debug smoke test)");
     }
+    let (movable, reason) = movable_here();
+    if let Some(slot) = app.try_state::<OverlaySlot>() {
+        slot.movable.store(movable, Ordering::SeqCst);
+    }
+    // The smoke tests read this line (scripts/smoke-desktop-linux.sh, smoke-wayland-linux.sh).
+    tracing::info!(movable, reason, "overlay drag availability");
     WebviewWindowBuilder::new(app, OVERLAY_LABEL, WebviewUrl::App(route_for(LIVE_STATE).into()))
         .title("Voltip Overlay")
         .inner_size(OVERLAY_WIDTH, OVERLAY_HEIGHT)
@@ -230,6 +308,10 @@ pub fn prewarm<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
 
 /// Paint nothing, then hide the window one frame later (kept alive for the next press).
 pub fn hide<R: Runtime>(app: &AppHandle<R>) {
+    // docs/dictation.md §38: the pill in the user's hand stays until it is let go.
+    if app.try_state::<OverlaySlot>().is_some_and(|slot| slot.put_off_hide()) {
+        return;
+    }
     let Some(window) = app.get_webview_window(OVERLAY_LABEL) else { return };
     // A live window paints nothing on `Idle` by itself; a fixed-state window is told to go blank.
     let live = app.try_state::<OverlaySlot>().is_some_and(|s| s.current() == LIVE_STATE);
@@ -276,12 +358,12 @@ pub fn pill_for(phase: &DictationPhase) -> Option<&'static str> {
 
 /// Apply one dictation phase to the pill window: the webview (route `state=live`) renders the phase
 /// itself from `UiState.dictation`, so the shell only decides visibility and place
-/// (`Settings.overlay`; `off` never shows it). A `Failed` that carries text stays until the user
-/// dismisses or the core returns to `Idle`.
-pub fn apply_phase<R: Runtime>(app: &AppHandle<R>, phase: &DictationPhase, placement: OverlayPlacement) {
+/// (`Settings.overlay` and `overlay_position`; `off` never shows it). A `Failed` that carries text
+/// stays until the user dismisses or the core returns to `Idle`.
+pub fn apply_phase<R: Runtime>(app: &AppHandle<R>, phase: &DictationPhase, place: &PillPlace) {
     match pill_for(phase) {
-        Some(kind) if placement != OverlayPlacement::Off => {
-            if let Err(e) = show_live(app, placement, kind) {
+        Some(kind) if place.placement != OverlayPlacement::Off => {
+            if let Err(e) = show_live(app, place, kind) {
                 tracing::warn!(error = %e, "overlay show failed");
             }
         }
@@ -289,14 +371,17 @@ pub fn apply_phase<R: Runtime>(app: &AppHandle<R>, phase: &DictationPhase, place
     }
 }
 
-/// Show the prewarmed live window (re-anchored for `placement`) without changing its route; a
-/// window that last showed a fixed state (the [`COPIED_STATE`] flash) is told to follow the take
-/// again. `kind` is the pill state of the phase ([`pill_for`]).
-pub fn show_live<R: Runtime>(app: &AppHandle<R>, placement: OverlayPlacement, kind: &str) -> tauri::Result<()> {
+/// Show the prewarmed live window (re-anchored for `place`) without changing its route; a window
+/// that last showed a fixed state (the [`COPIED_STATE`] flash) is told to follow the take again.
+/// `kind` is the pill state of the phase ([`pill_for`]).
+pub fn show_live<R: Runtime>(app: &AppHandle<R>, place: &PillPlace, kind: &str) -> tauri::Result<()> {
     prewarm(app)?;
     let Some(window) = app.get_webview_window(OVERLAY_LABEL) else { return Ok(()) };
-    let Some((x, y)) = anchor(app, placement) else { return Ok(()) };
-    window.set_position(tauri::LogicalPosition::new(x, y))?;
+    let Some(at) = anchor(app, place) else { return Ok(()) };
+    // docs/dictation.md §38: a pill in the user's hand is not moved back.
+    if !app.try_state::<OverlaySlot>().is_some_and(|slot| slot.dragging()) {
+        window.set_position(at)?;
+    }
     let was_live = app.try_state::<OverlaySlot>().is_none_or(|s| s.current() == LIVE_STATE);
     remember(app, LIVE_STATE);
     if let Some(slot) = app.try_state::<OverlaySlot>() {
@@ -318,11 +403,11 @@ pub fn copied_flash_wanted(phase: &DictationPhase, placement: OverlayPlacement) 
 
 /// Show `已复制上一条结果` for `voltip_core::dictation::DWELL`, then hide the pill, unless a take
 /// has taken it over by then.
-pub fn flash_copied<R: Runtime>(app: &AppHandle<R>, phase: &DictationPhase, placement: OverlayPlacement) {
-    if !copied_flash_wanted(phase, placement) {
+pub fn flash_copied<R: Runtime>(app: &AppHandle<R>, phase: &DictationPhase, place: &PillPlace) {
+    if !copied_flash_wanted(phase, place.placement) {
         return;
     }
-    if let Err(e) = show_fixed(app, COPIED_STATE, placement) {
+    if let Err(e) = show_fixed(app, COPIED_STATE, place) {
         tracing::warn!(error = %e, "overlay flash failed");
         return;
     }
@@ -335,12 +420,14 @@ pub fn flash_copied<R: Runtime>(app: &AppHandle<R>, phase: &DictationPhase, plac
     });
 }
 
-/// Show the window with the fixed `state`, re-anchored for `placement`.
-fn show_fixed<R: Runtime>(app: &AppHandle<R>, state: &'static str, placement: OverlayPlacement) -> tauri::Result<()> {
+/// Show the window with the fixed `state`, re-anchored for `place`.
+fn show_fixed<R: Runtime>(app: &AppHandle<R>, state: &'static str, place: &PillPlace) -> tauri::Result<()> {
     prewarm(app)?;
     let Some(window) = app.get_webview_window(OVERLAY_LABEL) else { return Ok(()) };
-    let Some((x, y)) = anchor(app, placement) else { return Ok(()) };
-    window.set_position(tauri::LogicalPosition::new(x, y))?;
+    let Some(at) = anchor(app, place) else { return Ok(()) };
+    if !app.try_state::<OverlaySlot>().is_some_and(|slot| slot.dragging()) {
+        window.set_position(at)?;
+    }
     remember(app, state);
     if let Some(slot) = app.try_state::<OverlaySlot>() {
         slot.shown();
@@ -447,8 +534,9 @@ pub fn learned_wanted(phase: &DictationPhase, notice: Option<&voltip_core::Learn
 /// Show or take away the learn notice after its state changed.
 fn apply_learned<R: Runtime>(app: &AppHandle<R>, bridge: &Bridge) {
     let state = bridge.state();
-    if learned_wanted(&state.dictation.phase, state.learn_notice.as_ref(), state.settings.overlay) {
-        if let Err(e) = show_fixed(app, LEARNED_STATE, state.settings.overlay) {
+    let place = PillPlace::of(&state.settings);
+    if learned_wanted(&state.dictation.phase, state.learn_notice.as_ref(), place.placement) {
+        if let Err(e) = show_fixed(app, LEARNED_STATE, &place) {
             tracing::warn!(error = %e, "overlay learn notice failed");
         }
     } else if app.try_state::<OverlaySlot>().is_some_and(|slot| slot.current() == LEARNED_STATE) {
@@ -462,15 +550,19 @@ pub fn follow_dictation<R: Runtime>(app: AppHandle<R>, bridge: Bridge) {
     tauri::async_runtime::spawn(async move {
         loop {
             match events.recv().await {
-                Ok(UiEvent::Dictation(status)) => apply_phase(&app, &status.phase, bridge.state().settings.overlay),
+                Ok(UiEvent::Dictation(status)) => apply_phase(&app, &status.phase, &PillPlace::of(&bridge.state().settings)),
                 Ok(UiEvent::LearnNotice { .. }) => apply_learned(&app, &bridge),
-                // Switched off while a take shows the pill: hide it now, not at the next phase.
-                Ok(UiEvent::Settings(settings)) if settings.overlay == OverlayPlacement::Off => hide(&app),
+                // Switched off while a take shows the pill: hide it now, not at the next phase, and
+                // let go of a pill in the user's hand.
+                Ok(UiEvent::Settings(settings)) if settings.overlay == OverlayPlacement::Off => {
+                    cancel_drag(&app);
+                    hide(&app);
+                }
                 Ok(_) => {}
                 Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
                     // Catch up from the cached state rather than replaying stale phases.
                     let state = bridge.state();
-                    apply_phase(&app, &state.dictation.phase, state.settings.overlay);
+                    apply_phase(&app, &state.dictation.phase, &PillPlace::of(&state.settings));
                     apply_learned(&app, &bridge);
                 }
                 Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
@@ -503,8 +595,31 @@ pub fn pill_origin(area: WorkArea, placement: OverlayPlacement) -> Option<(f64, 
     }
 }
 
+/// Where the pill window goes for `place` (docs/dictation.md §38): where it was dragged to, in
+/// physical pixels on its monitor (the primary one when that is not connected), else the
+/// placement's spot on the primary monitor; `None` for `off`.
+fn anchor<R: Runtime>(app: &AppHandle<R>, place: &PillPlace) -> Option<tauri::Position> {
+    if place.placement == OverlayPlacement::Off {
+        return None;
+    }
+    let position = match app.try_state::<OverlaySlot>() {
+        Some(slot) => slot.position_with(place.position.as_ref()),
+        None => place.position.clone(),
+    };
+    if let Some(position) = position
+        && let Some(size) = app.get_webview_window(OVERLAY_LABEL).and_then(|window| window.outer_size().ok())
+    {
+        let (screens, primary) = (screens(app), primary_screen(app));
+        if let Some(screen) = pill_drag::screen_named(position.monitor.as_deref(), &screens, primary.as_ref()) {
+            let (x, y) = pill_drag::origin_for(&position, (size.width, size.height), screen.work_area);
+            return Some(tauri::Position::Physical(tauri::PhysicalPosition::new(x, y)));
+        }
+    }
+    placement_origin(app, place.placement).map(|(x, y)| tauri::Position::Logical(tauri::LogicalPosition::new(x, y)))
+}
+
 /// The pill's position on the primary monitor's work area for `placement`, in logical pixels.
-fn anchor<R: Runtime>(app: &AppHandle<R>, placement: OverlayPlacement) -> Option<(f64, f64)> {
+fn placement_origin<R: Runtime>(app: &AppHandle<R>, placement: OverlayPlacement) -> Option<(f64, f64)> {
     let Ok(Some(monitor)) = app.primary_monitor() else {
         // No monitor reported (headless X server without RandR): the window's own origin.
         return (placement != OverlayPlacement::Off).then_some((0.0, 0.0));
@@ -520,6 +635,159 @@ fn anchor<R: Runtime>(app: &AppHandle<R>, placement: OverlayPlacement) -> Option
         },
         placement,
     )
+}
+
+/// The monitors as the drag sees them (docs/dictation.md §38).
+fn screens<R: Runtime>(app: &AppHandle<R>) -> Vec<Screen> {
+    app.available_monitors().unwrap_or_default().iter().map(screen_of).collect()
+}
+
+fn primary_screen<R: Runtime>(app: &AppHandle<R>) -> Option<Screen> {
+    app.primary_monitor().ok().flatten().as_ref().map(screen_of)
+}
+
+fn screen_of(monitor: &tauri::Monitor) -> Screen {
+    let area = monitor.work_area();
+    Screen { name: monitor.name().cloned(), work_area: Rect { x: area.position.x, y: area.position.y, width: area.size.width, height: area.size.height } }
+}
+
+/// Whether the pill can be dragged in this session, and why (docs/dictation.md §38): on Windows,
+/// and on Linux when GTK draws on X11; a pure Wayland session cannot place its windows, and on
+/// macOS a press on the pill would bring Voltip to the front (user decision 2026-12-01: not this
+/// round).
+pub fn movable_here() -> (bool, &'static str) {
+    #[cfg(target_os = "windows")]
+    let here = (true, "windows");
+    #[cfg(target_os = "linux")]
+    let here = if voltip_platform::linux::gtk_opens_wayland(std::env::var_os("WAYLAND_DISPLAY").as_deref(), std::env::var_os("GDK_BACKEND").as_deref()) {
+        (false, "wayland")
+    } else {
+        (true, "x11")
+    };
+    #[cfg(target_os = "macos")]
+    let here = (false, "macos");
+    #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+    let here = (false, "unsupported");
+    here
+}
+
+/// The phases of one drag of the pill (`overlay_drag`, docs/dictation.md §38).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DragPhase {
+    /// The pointer moved 4 px on the pill: the point under it is held.
+    Start,
+    /// The pointer moved (at most once a frame): the held point goes under it.
+    Move,
+    /// The pointer was let go: the window goes inside its monitor's work area, and the place is saved.
+    End,
+}
+
+/// One message of a drag of the pill (docs/dictation.md §38). The `overlay_drag` command is not
+/// async, so its messages run on the main thread in the order they come and the window moves at
+/// once. The shell reads the cursor itself (physical pixels): the webview sends no coordinates.
+pub fn drag<R: Runtime>(app: &AppHandle<R>, phase: DragPhase, id: u64, seq: u64) {
+    let Some(slot) = app.try_state::<OverlaySlot>() else { return };
+    if !slot.movable() {
+        return;
+    }
+    let Some(window) = app.get_webview_window(OVERLAY_LABEL) else { return };
+    let now = Instant::now();
+    let (Ok(cursor), Ok(size)) = (window.cursor_position(), window.outer_size()) else { return };
+    let (cursor, size) = ((cursor.x, cursor.y), (size.width, size.height));
+    match phase {
+        DragPhase::Start => {
+            let Ok(origin) = window.outer_position() else { return };
+            let watching = slot.drag.lock().replace(Drag::start(id, seq, cursor, (origin.x, origin.y), size, now)).is_some();
+            if !watching {
+                watch_drag(app.clone());
+            }
+        }
+        DragPhase::Move | DragPhase::End => {
+            let moved = slot.drag.lock().as_mut().filter(|drag| drag.id == id).and_then(|drag| drag.follow(seq, cursor, size, now));
+            if let Some((x, y)) = moved
+                && let Err(e) = window.set_position(tauri::PhysicalPosition::new(x, y))
+            {
+                tracing::debug!(error = %e, "overlay drag: the window did not move");
+            }
+            if phase == DragPhase::End {
+                finish_drag(app, Some(id));
+            }
+        }
+    }
+}
+
+/// End the drag (`id`'s, or whichever runs): the whole window goes inside the work area of the
+/// monitor under its centre, the place is saved, and a hide that waited for the drag happens.
+fn finish_drag<R: Runtime>(app: &AppHandle<R>, id: Option<u64>) {
+    let Some(slot) = app.try_state::<OverlaySlot>() else { return };
+    let session = {
+        let mut drag = slot.drag.lock();
+        if id.is_some_and(|id| drag.as_ref().is_some_and(|drag| drag.id != id)) {
+            return;
+        }
+        drag.take()
+    };
+    let Some(session) = session else { return };
+    if let Some(window) = app.get_webview_window(OVERLAY_LABEL)
+        && let Ok(size) = window.outer_size()
+    {
+        let size = (size.width, size.height);
+        let (screens, primary) = (screens(app), primary_screen(app));
+        if let Some(screen) = pill_drag::screen_under(session.origin, size, &screens, primary.as_ref()) {
+            let origin = pill_drag::clamp_origin(session.origin, size, screen.work_area);
+            if origin != session.origin
+                && let Err(e) = window.set_position(tauri::PhysicalPosition::new(origin.0, origin.1))
+            {
+                tracing::debug!(error = %e, "overlay drag: the window did not go back inside its monitor");
+            }
+            let position = pill_drag::position_of(origin, size, screen.work_area, screen.name.clone());
+            *slot.dropped.lock() = Some(Dropped::new(position.clone(), Instant::now()));
+            if let Some(bridge) = app.try_state::<Bridge>().map(|bridge| bridge.inner().clone()) {
+                tauri::async_runtime::spawn(async move {
+                    if let Err(e) = bridge.set_overlay_position(Some(position)).await {
+                        tracing::warn!(error = %e, "the place the pill was dragged to was not saved");
+                    }
+                });
+            }
+        }
+    }
+    if slot.pending_hide.swap(false, Ordering::SeqCst) {
+        hide(app);
+    }
+}
+
+/// Let go of a drag without keeping its place: the pill was switched off.
+fn cancel_drag<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(slot) = app.try_state::<OverlaySlot>() {
+        slot.drag.lock().take();
+        slot.pending_hide.store(false, Ordering::SeqCst);
+    }
+}
+
+/// The pill's page loaded (again): a drag it was in the middle of is over.
+pub fn page_loaded<R: Runtime>(app: &AppHandle<R>) {
+    finish_drag(app, None);
+}
+
+/// End a drag that hears nothing ([`pill_drag::DRAG_IDLE_LIMIT`], [`pill_drag::DRAG_LIMIT`]): its
+/// `end` was lost, and the pill must not stay up for good.
+fn watch_drag<R: Runtime>(app: AppHandle<R>) {
+    tauri::async_runtime::spawn(async move {
+        loop {
+            let Some((id, deadline)) = app.try_state::<OverlaySlot>().and_then(|slot| slot.drag.lock().as_ref().map(|drag| (drag.id, drag.deadline()))) else {
+                return;
+            };
+            tokio::time::sleep_until(tokio::time::Instant::from_std(deadline)).await;
+            let expired =
+                app.try_state::<OverlaySlot>().is_some_and(|slot| slot.drag.lock().as_ref().is_some_and(|drag| drag.id == id && drag.expired(Instant::now())));
+            if expired {
+                tracing::info!("overlay drag: nothing heard, the drag ends where the pill is");
+                finish_drag(&app, Some(id));
+                return;
+            }
+        }
+    });
 }
 
 #[cfg(test)]
@@ -665,6 +933,45 @@ mod tests {
         slot.shown();
         assert!(!slot.may_hide(ticket), "the next take showed the pill while the hide waited");
         assert!(slot.may_hide(slot.hide_ticket()), "a later hide, with no show after it, hides");
+    }
+
+    /// docs/dictation.md §38: the pill must not vanish in the user's hand. A hide while a drag runs
+    /// is put off and done when it ends; with no drag, a hide goes ahead.
+    #[test]
+    fn a_hide_while_the_pill_is_held_waits_for_the_end_of_the_drag() {
+        let slot = OverlaySlot::default();
+        assert!(!slot.put_off_hide(), "no drag: the hide goes ahead");
+        let now = std::time::Instant::now();
+        *slot.drag.lock() = Some(pill_drag::Drag::start(1, 0, (10.0, 10.0), (0, 0), (480, 64), now));
+        assert!(slot.dragging());
+        assert!(slot.put_off_hide(), "held: the hide waits");
+        assert!(slot.pending_hide.load(Ordering::SeqCst));
+        slot.drag.lock().take();
+        assert!(!slot.put_off_hide(), "let go: hides go ahead again");
+    }
+
+    /// docs/dictation.md §38: the next phase after a drag comes before the core saved the place, and
+    /// must not put the pill back; once the settings carry the place, they decide again.
+    #[test]
+    fn the_place_a_drag_ended_at_wins_until_the_settings_carry_it() {
+        let slot = OverlaySlot::default();
+        let saved = OverlayPosition { monitor: None, x: 1, y: 1 };
+        assert_eq!(slot.position_with(Some(&saved)), Some(saved.clone()), "no drag: the settings");
+        let dropped = OverlayPosition { monitor: Some("DELL U2720Q".into()), x: 2_500, y: 9_000 };
+        *slot.dropped.lock() = Some(Dropped::new(dropped.clone(), std::time::Instant::now()));
+        assert_eq!(slot.position_with(None), Some(dropped.clone()), "the core has not saved it yet");
+        assert_eq!(slot.position_with(Some(&saved)), Some(dropped.clone()), "an older place");
+        assert_eq!(slot.position_with(Some(&dropped)), Some(dropped.clone()), "saved");
+        assert_eq!(slot.position_with(None), None, "from then on the settings decide: a placement chosen since");
+    }
+
+    /// The place comes from the settings: the placement, and where the pill was dragged.
+    #[test]
+    fn the_pill_place_is_the_settings_placement_and_dragged_place() {
+        let position = OverlayPosition { monitor: None, x: 3, y: 4 };
+        let settings = Settings { overlay: OverlayPlacement::Top, overlay_position: Some(position.clone()), ..Settings::default() };
+        assert_eq!(PillPlace::of(&settings), PillPlace { placement: OverlayPlacement::Top, position: Some(position) });
+        assert_eq!(PillPlace::of(&Settings::default()), PillPlace::default());
     }
 
     /// Settings › 外观 › 悬浮胶囊 (2026-09-27): the saved placement decides where the shell puts

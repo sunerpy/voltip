@@ -35,6 +35,7 @@ pub mod keychain_handoff;
 pub mod keychain_notice;
 pub mod overlay;
 pub mod paste;
+pub mod pill_drag;
 pub mod platform;
 pub mod restart;
 pub mod solo_key;
@@ -60,7 +61,7 @@ pub const DEV_DATA_DIR_ENV: &str = "VOLTIP_DEV_DATA_DIR";
 /// (`packages/shared/src/schema.ts` `CommandArgs`) and the IPC fixtures
 /// (`packages/shared/src/fixtures/ipc/commands.json`) must name exactly this set; `tests/ipc.rs`
 /// checks all three against each other.
-pub const COMMANDS: [&str; 175] = [
+pub const COMMANDS: [&str; 177] = [
     "core_state",
     "pairing_start",
     "pairing_join_code",
@@ -232,6 +233,8 @@ pub const COMMANDS: [&str; 175] = [
     "paste_text",
     "overlay_copy",
     "overlay_paste",
+    "overlay_drag",
+    "overlay_movable",
     "open_history",
     "open_suggestions",
     "open_privacy",
@@ -1582,10 +1585,25 @@ fn audio_meter_stop(hub: tauri::State<'_, Arc<audio::AudioHub>>, id: u64) -> Res
     Ok(())
 }
 
-/// The state the pill window should show right now (pulled by the overlay webview on mount).
+/// The state the pill window should show right now (pulled by the overlay webview on mount). A
+/// drag the page was in the middle of before it loaded again is over.
 #[tauri::command]
-fn overlay_state(slot: tauri::State<'_, overlay::OverlaySlot>) -> String {
+fn overlay_state<R: Runtime>(app: tauri::AppHandle<R>, slot: tauri::State<'_, overlay::OverlaySlot>) -> String {
+    overlay::page_loaded(&app);
     slot.current()
+}
+
+/// One message of a drag of the pill (docs/dictation.md §38). Not async: the messages of a drag run
+/// on the main thread in the order they come, and the window moves at once.
+#[tauri::command]
+fn overlay_drag<R: Runtime>(app: tauri::AppHandle<R>, phase: overlay::DragPhase, id: u64, seq: u64) {
+    overlay::drag(&app, phase, id, seq);
+}
+
+/// Whether the pill can be dragged in this session (docs/dictation.md §38).
+#[tauri::command]
+fn overlay_movable(slot: tauri::State<'_, overlay::OverlaySlot>) -> bool {
+    slot.movable()
 }
 
 /// Query (docs/dictation.md §15.1): what the OS currently grants. The onboarding step and the home
@@ -2065,6 +2083,8 @@ pub fn build_app<R: Runtime>(
             paste_text,
             overlay_copy,
             overlay_paste,
+            overlay_drag,
+            overlay_movable,
             open_history,
             open_suggestions,
             open_privacy,

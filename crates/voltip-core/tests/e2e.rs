@@ -218,6 +218,25 @@ async fn pair_by_code_message_presence_reconnect_forget() {
     let saved = voltip_core::SettingsStore::new(&desk.dir_path).load().unwrap();
     assert!(saved.auto_update && saved.locale == voltip_core::Locale::En, "persisted to settings.json");
     assert_eq!(saved.overlay, voltip_core::OverlayPlacement::Top);
+    // Where the pill was dragged (docs/dictation.md §38): the shell saves it at the end of a drag,
+    // held to the range; choosing a placement again clears it.
+    let dragged = voltip_core::OverlayPosition { monitor: Some(r"\\.\DISPLAY1".into()), x: 12_000, y: 300 };
+    desk.handle.send(CoreCommand::SetOverlayPosition(Some(dragged))).await.unwrap();
+    let held = voltip_core::OverlayPosition { monitor: Some(r"\\.\DISPLAY1".into()), x: voltip_core::OVERLAY_POSITION_MAX, y: 300 };
+    wait(&mut desk, |e| matches!(e, CoreEvent::Settings(s) if s.overlay_position.as_ref() == Some(&held)).then_some(())).await;
+    assert_eq!(voltip_core::SettingsStore::new(&desk.dir_path).load().unwrap().overlay_position, Some(held));
+    desk.handle.send(CoreCommand::SetOverlay(voltip_core::OverlayPlacement::Bottom)).await.unwrap();
+    wait(&mut desk, |e| {
+        matches!(e, CoreEvent::Settings(s) if s.overlay == voltip_core::OverlayPlacement::Bottom && s.overlay_position.is_none()).then_some(())
+    })
+    .await;
+    desk.handle.send(CoreCommand::SetOverlayPosition(Some(voltip_core::OverlayPosition { monitor: None, x: 1, y: 2 }))).await.unwrap();
+    wait(&mut desk, |e| matches!(e, CoreEvent::Settings(s) if s.overlay_position.is_some()).then_some(())).await;
+    desk.handle.send(CoreCommand::SetOverlay(voltip_core::OverlayPlacement::Off)).await.unwrap();
+    wait(&mut desk, |e| matches!(e, CoreEvent::Settings(s) if s.overlay == voltip_core::OverlayPlacement::Off && s.overlay_position.is_none()).then_some(()))
+        .await;
+    desk.handle.send(CoreCommand::SetOverlay(voltip_core::OverlayPlacement::Top)).await.unwrap();
+    wait(&mut desk, |e| matches!(e, CoreEvent::Settings(s) if s.overlay == voltip_core::OverlayPlacement::Top).then_some(())).await;
     desk.handle.send(CoreCommand::SetRelay { url: Some("ftp://bad".into()), enabled: true }).await.unwrap();
     wait(&mut desk, |e| matches!(e, CoreEvent::Error(m) if m.contains("endpoint")).then_some(())).await;
     desk.handle.send(CoreCommand::Shutdown).await.unwrap();

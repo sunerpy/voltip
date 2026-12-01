@@ -43,6 +43,8 @@ const DESKTOP_ONLY: &[&str] = &[
     "settings_set_copy_last_hotkey",
     "overlay_copy",
     "overlay_paste",
+    "overlay_drag",
+    "overlay_movable",
     "open_history",
     // Importing audio and video files (docs/dictation.md §31) is the desktop's.
     "import_add",

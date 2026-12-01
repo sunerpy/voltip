@@ -301,7 +301,10 @@ export function pageMeta(
         readouts: [
           {
             label: t("page.readout.position"),
-            value: t(`page.readout.overlay.${state.settings.overlay}`),
+            // docs/dictation.md §38: a pill dragged somewhere reads as its own place.
+            value: t(
+              `page.readout.overlay.${state.settings.overlay !== "off" && state.settings.overlay_position !== undefined ? "custom" : state.settings.overlay}`,
+            ),
             mono: true,
           },
           engineReadout(state.engines, i18n),

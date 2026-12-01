@@ -687,7 +687,7 @@ export const zhCN = {
       stepValue: "{n} / 4 · {name}",
       system: "系统",
       position: "位置",
-      overlay: { bottom: "底部居中", top: "顶部居中", off: "关闭" },
+      overlay: { bottom: "底部居中", top: "顶部居中", off: "关闭", custom: "自定义位置" },
     },
     hotkeyBackend: { failed: "未能生效", notReported: "检测中…" },
     settingsReadout: {
@@ -3048,10 +3048,16 @@ export const zhCN = {
       fontSmaller: "减小字号",
       fontLarger: "增大字号",
       overlay: "悬浮窗位置",
-      overlayHelp: "录音时悬浮窗显示在屏幕底部或顶部居中；关闭后只在主窗口与托盘显示状态。",
+      overlayHelp:
+        "录音时悬浮窗默认显示在屏幕底部居中，也可以放在顶部；关闭后只在主窗口与托盘显示状态。",
+      /** docs/dictation.md §38: where the pill can be dragged (Windows, X11). */
+      overlayHelpMovable:
+        "录音时悬浮窗默认显示在屏幕底部居中，也可以放在顶部；按住悬浮窗可以拖到别处，位置会被记住，选「顶部」或「底部」回到居中。关闭后只在主窗口与托盘显示状态。",
       overlayOff: "关闭",
       overlayTop: "顶部",
       overlayBottom: "底部",
+      /** docs/dictation.md §38: shown and selected while the pill sits where it was dragged. */
+      overlayCustom: "自定义",
       accent: "强调色",
       accentHelp: "开关、链接、焦点框和选中状态使用的颜色；「默认」跟随主题。只影响本机。",
       accentGroup: "强调色",
