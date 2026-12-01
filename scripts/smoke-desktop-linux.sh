@@ -264,7 +264,9 @@ fi
 pill=$(DISPLAY=$display xdotool search --onlyvisible --name '^Voltip Overlay$' | head -1)
 eval "$(DISPLAY=$display xdotool getwindowgeometry --shell "$pill")"
 from_x=$X from_y=$Y
-grip_x=$((X + WIDTH / 2)) grip_y=$((Y + HEIGHT * 28 / 64))
+# The pill hangs from the window's top edge (8 px down, 40 px high): X11 without a window manager
+# can give the window more height than asked, so the press is measured from the top.
+grip_x=$((X + WIDTH / 2)) grip_y=$((Y + 28))
 DISPLAY=$display xdotool mousemove "$grip_x" "$grip_y" mousedown 1
 for step in 1 2 3 4 5 6 7 8 9 10; do
   DISPLAY=$display xdotool mousemove "$((grip_x - 20 * step))" "$((grip_y - 15 * step))"

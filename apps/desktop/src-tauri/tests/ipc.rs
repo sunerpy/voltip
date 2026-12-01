@@ -708,14 +708,26 @@ fn settings_set_overlay_clears_the_place_the_pill_was_dragged_to() {
     });
 }
 
+/// docs/dictation.md §38, the X11 smoke of 2026-12-01: the log said `overlay drag availability
+/// movable=true reason="x11"`, yet the pill could not be dragged (「the dragged pill is at 400,712;
+/// it was at 400,712」) and a probe in the page read `overlay_movable` as false. The flag was stored
+/// on the `OverlaySlot` while the window was prewarmed, before the slot was managed. The answer is
+/// the session's, whatever the order of the setup.
+#[test]
+fn regression_the_pill_is_movable_where_the_session_can_place_it() {
+    with_running_app(|_, webview, _| {
+        wait_state(webview, |s| s.identity.is_some());
+        let (here, reason) = voltip_desktop_lib::overlay::movable_here();
+        assert_eq!(invoke(webview, "overlay_movable", json!({})), Ok(Value::Bool(here)), "the session says {reason}");
+    });
+}
+
 /// docs/dictation.md §38: the drag's three messages on the command layer, where the mock runtime
 /// has no monitor and no cursor: nothing breaks, and nothing is saved.
 #[test]
 fn overlay_drag_without_a_monitor_or_a_cursor_does_nothing() {
     with_running_app(|app, webview, _| {
         wait_state(webview, |s| s.identity.is_some());
-        let movable = invoke(webview, "overlay_movable", json!({})).unwrap();
-        assert_eq!(movable, Value::Bool(app.state::<voltip_desktop_lib::overlay::OverlaySlot>().movable()));
         for (phase, seq) in [("start", 0), ("move", 1), ("move", 1), ("end", 2)] {
             assert_eq!(invoke(webview, "overlay_drag", json!({ "phase": phase, "id": 1, "seq": seq })), Ok(Value::Null), "{phase}");
         }

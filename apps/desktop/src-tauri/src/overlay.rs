@@ -91,9 +91,6 @@ pub struct OverlaySlot {
     pending_hide: AtomicBool,
     /// The place the last drag ended at, until the core's settings carry it.
     dropped: Mutex<Option<Dropped>>,
-    /// Whether the pill can be dragged in this session ([`movable_here`]); set when the window is
-    /// made.
-    movable: AtomicBool,
 }
 
 impl Default for OverlaySlot {
@@ -105,7 +102,6 @@ impl Default for OverlaySlot {
             drag: Mutex::new(None),
             pending_hide: AtomicBool::new(false),
             dropped: Mutex::new(None),
-            movable: AtomicBool::new(false),
         }
     }
 }
@@ -141,9 +137,11 @@ impl OverlaySlot {
         *self.revealed.lock() = None;
     }
 
-    /// Whether the pill can be dragged in this session (docs/dictation.md §38).
+    /// Whether the pill can be dragged in this session (docs/dictation.md §38): the session's
+    /// answer ([`movable_here`]). Before 2026-12-01 a flag stored while the window was prewarmed,
+    /// before the slot was managed, so it stayed false.
     pub fn movable(&self) -> bool {
-        self.movable.load(Ordering::SeqCst)
+        movable_here().0
     }
 
     /// Whether a drag of the pill is under way.
@@ -280,9 +278,6 @@ pub fn prewarm<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         tracing::warn!("{DEV_OPAQUE_OVERLAY_ENV}=1: pill window drawn opaque (debug smoke test)");
     }
     let (movable, reason) = movable_here();
-    if let Some(slot) = app.try_state::<OverlaySlot>() {
-        slot.movable.store(movable, Ordering::SeqCst);
-    }
     // The smoke tests read this line (scripts/smoke-desktop-linux.sh, smoke-wayland-linux.sh).
     tracing::info!(movable, reason, "overlay drag availability");
     WebviewWindowBuilder::new(app, OVERLAY_LABEL, WebviewUrl::App(route_for(LIVE_STATE).into()))
@@ -656,6 +651,12 @@ fn screen_of(monitor: &tauri::Monitor) -> Screen {
 /// macOS a press on the pill would bring Voltip to the front (user decision 2026-12-01: not this
 /// round).
 pub fn movable_here() -> (bool, &'static str) {
+    static HERE: std::sync::OnceLock<(bool, &'static str)> = std::sync::OnceLock::new();
+    *HERE.get_or_init(session_can_place_the_pill)
+}
+
+/// [`movable_here`], worked out once from the platform and, on Linux, the display GTK opens.
+fn session_can_place_the_pill() -> (bool, &'static str) {
     #[cfg(target_os = "windows")]
     let here = (true, "windows");
     #[cfg(target_os = "linux")]
@@ -689,12 +690,19 @@ pub enum DragPhase {
 pub fn drag<R: Runtime>(app: &AppHandle<R>, phase: DragPhase, id: u64, seq: u64) {
     let Some(slot) = app.try_state::<OverlaySlot>() else { return };
     if !slot.movable() {
+        tracing::debug!(?phase, id, seq, "overlay drag: not movable in this session");
         return;
     }
     let Some(window) = app.get_webview_window(OVERLAY_LABEL) else { return };
     let now = Instant::now();
-    let (Ok(cursor), Ok(size)) = (window.cursor_position(), window.outer_size()) else { return };
-    let (cursor, size) = ((cursor.x, cursor.y), (size.width, size.height));
+    let (cursor, size) = match (window.cursor_position(), window.outer_size()) {
+        (Ok(cursor), Ok(size)) => ((cursor.x, cursor.y), (size.width, size.height)),
+        (cursor, size) => {
+            tracing::debug!(?phase, cursor = ?cursor.err(), size = ?size.err(), "overlay drag: no cursor or window size");
+            return;
+        }
+    };
+    tracing::debug!(?phase, id, seq, ?cursor, ?size, "overlay drag");
     match phase {
         DragPhase::Start => {
             let Ok(origin) = window.outer_position() else { return };
