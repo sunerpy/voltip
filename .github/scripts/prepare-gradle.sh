@@ -32,6 +32,14 @@
 #      init script gradle/maven-central-mirror.init.gradle.kts goes into GRADLE_USER_HOME/init.d
 #      and points every Maven Central repository of every build at Google's mirror of it
 #      (maven-central.storage-download.googleapis.com), which serves the same artifacts.
+#   5. The plugin portal's way to Maven Central. On 2026-12-01 the android job on main failed
+#      the same way after Maven Central's HTTP 429 (ci.yml run 46606375791, the merge of #272):
+#      the jars of the settings plugins (gson, guava, javapoet, kotlin-stdlib) were asked of
+#      plugins.gradle.org, which redirects Maven Central's artifacts to repo.maven.apache.org.
+#      Expo's android/settings.gradle names no plugin repository, so Gradle used its default, the
+#      portal, and there was no Maven Central repository for step 4 to point elsewhere. The init
+#      script puts the mirror, Google's Maven and then the portal first in every build's plugin
+#      repositories.
 #
 # Usage: .github/scripts/prepare-gradle.sh APP_DIR          (apps/mobile-rn, after pnpm install)
 #        .github/scripts/prepare-gradle.sh --dist-dir URL   (prints the wrapper's <name>/<hash>)
