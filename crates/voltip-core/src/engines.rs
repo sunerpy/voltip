@@ -392,9 +392,9 @@ pub struct EngineSettings {
     /// history. Desktop only (the phones have no focus reader).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub follow_edits: bool,
-    /// How long the overlay pill stays after a successful insert without a result card, in
-    /// milliseconds (`MIN_DONE_DWELL_MS..=MAX_DONE_DWELL_MS`; `DEFAULT_DONE_DWELL_MS` by default
-    /// and then not written).
+    /// 插入后提示显示时长 (docs/dictation.md §2): how long the pill stays after a take was pasted,
+    /// or copied on purpose, in ms; one of `DONE_DWELL_MS_CHOICES`. A result card and a clipboard
+    /// fallback keep their own dwell. `DEFAULT_DONE_DWELL_MS` by default and then not written.
     #[serde(default = "default_done_dwell_ms", skip_serializing_if = "is_default_done_dwell_ms")]
     pub done_dwell_ms: u32,
     /// The recognition models to try after the selected one runs out of quota (docs/dictation.md §3.5).
@@ -841,7 +841,7 @@ pub struct ResolvedEngines {
     pub result_cards_stay: bool,
     /// `EngineSettings.follow_edits` (docs/dictation.md §35.10).
     pub follow_edits: bool,
-    /// `EngineSettings.done_dwell_ms`.
+    /// `EngineSettings.done_dwell_ms` (docs/dictation.md §2).
     pub done_dwell_ms: u32,
     /// The recognition fallback models (docs/dictation.md §3.5).
     pub asr_fallback: FallbackPlan,

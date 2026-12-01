@@ -25,7 +25,8 @@ function lengthLabel(minutes: number, t: TFunction): string {
  *  this is now the only place that sets it. Next to it what the clipboard holds after a paste and
  *  what a take does when the window changed (docs/dictation.md §14.3, `clipboard_after` /
  *  `switched_window`, written the same way), whether a paste is checked and a result card stays
- *  on screen (§28, `insert_check` / `result_cards_stay`, the same way), and whether the field is
+ *  on screen (§28, `insert_check` / `result_cards_stay`, the same way), how long the notice stays
+ *  after the text is inserted (§2, `done_dwell_ms`, the same way), and whether the field is
  *  followed after the paste (§35.10, `follow_edits`, an experiment). Also the longest
  *  recording (§22, `settings_set_recording` with the rest of the recording settings unchanged). */
 export function Dictation() {

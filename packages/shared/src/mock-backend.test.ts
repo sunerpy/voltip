@@ -97,6 +97,7 @@ import {
 } from "./mock-backend";
 import {
   DEFAULT_EXTRA_RECORDING_MS,
+  DEFAULT_DONE_DWELL_MS,
   DEFAULT_MAX_MINUTES,
   BUILTIN_PRESETS,
   BUILTIN_SCENES,
@@ -729,18 +730,63 @@ describe("MockBackend dictation pipeline (docs/dictation.md §2)", () => {
     await backend.invoke("settings_set_engines", { engines: defaultEngineSettings() });
     backend.simulateWindowSwitch(false);
     expect(await take()).toMatchObject({ phase: "done", via: "paste" });
-    tick(MOCK_DICTATION_DWELL_MS);
-    // Custom `done_dwell_ms` controls successful insert dwell; out-of-range values are refused.
-    await backend.invoke("settings_set_engines", {
-      engines: { ...defaultEngineSettings(), done_dwell_ms: 100 },
+  });
+
+  it("docs/dictation.md §2: 插入后提示显示时长 sets how long a paste and 重新识别 stay, takes only its choices, and leaves a cancel alone", async () => {
+    const backend = new MockBackend({
+      now: () => clock,
+      history: [],
+      audioCache: [
+        { id: "r1", at_ms: T0, duration_ms: 3000, bytes: 96_044, status: { kind: "cancelled" } },
+      ],
     });
-    expect(backend.peek().settings.engines.done_dwell_ms).toBe(2500);
+    const events = collect(backend);
+    for (const ms of [100, 3000, 10_001]) {
+      await backend.invoke("settings_set_engines", {
+        engines: { ...defaultEngineSettings(), done_dwell_ms: ms },
+      });
+    }
+    expect(events).toEqual(
+      Array.from({ length: 3 }, () => ({
+        type: "error",
+        message:
+          "done_dwell_ms: 插入后提示显示时长须为 300 / 500 / 800 / 1000 / 1500 / 2500 / 4000 毫秒之一",
+      })),
+    );
+    expect(backend.peek().settings.engines.done_dwell_ms).toBe(DEFAULT_DONE_DWELL_MS);
+
     await backend.invoke("settings_set_engines", {
       engines: { ...defaultEngineSettings(), done_dwell_ms: 500 },
     });
-    expect(await take()).toMatchObject({ phase: "done", via: "paste" });
+    await backend.invoke("dictation_start");
+    tick(MOCK_MIC_READY_MS + 3200);
+    await backend.invoke("dictation_stop");
+    tick(MOCK_ASR_MS + MOCK_REFINE_MS);
+    expect(backend.peek().dictation.phase).toMatchObject({ phase: "done", via: "paste" });
     tick(499);
     expect(backend.peek().dictation.phase.phase).toBe("done");
+    tick(1);
+    expect(backend.peek().dictation.phase.phase).toBe("idle");
+
+    // 重新识别 copies on purpose, so it stays the same time; without the clean-up it ends after
+    // the recognition.
+    await backend.invoke("settings_set_engines", {
+      engines: { ...defaultEngineSettings(), refine_enabled: false, done_dwell_ms: 500 },
+    });
+    await backend.invoke("audio_retake", { id: "r1" });
+    tick(MOCK_ASR_MS);
+    expect(backend.peek().dictation.phase).toMatchObject({ phase: "done", via: "clipboard" });
+    tick(499);
+    expect(backend.peek().dictation.phase.phase).toBe("done");
+    tick(1);
+    expect(backend.peek().dictation.phase.phase).toBe("idle");
+
+    // A cancel keeps its usual time.
+    await backend.invoke("dictation_start");
+    tick(MOCK_MIC_READY_MS);
+    await backend.invoke("dictation_cancel");
+    tick(MOCK_DICTATION_DWELL_MS - 1);
+    expect(backend.peek().dictation.phase.phase).toBe("cancelled");
     tick(1);
     expect(backend.peek().dictation.phase.phase).toBe("idle");
   });

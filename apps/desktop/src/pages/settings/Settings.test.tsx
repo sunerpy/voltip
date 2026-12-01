@@ -473,14 +473,27 @@ describe("Settings · 听写 · 插入确认与结果卡片 (docs/dictation.md s
       "aria-checked",
       "false",
     );
-    const dwell = within(pane).getByTestId("dictation-done-dwell");
+  });
+});
+
+describe("Settings · 听写 · 插入后提示显示时长 (docs/dictation.md section 2)", () => {
+  it("offers the seven dwells with 2.5 s picked, says what keeps its own time, and writes settings_set_engines with the rest unchanged", async () => {
+    const user = userEvent.setup();
+    const { backend } = renderApp({ path: "/settings/dictation" });
+    const dialog = await screen.findByRole("dialog", { name: "设置" });
+    const pane = within(dialog).getByTestId("dictation-pane");
+    const dwell = within(pane).getByRole("combobox", { name: "插入后提示显示时长" });
     expect(dwell).toHaveValue("2500");
+    expect(
+      within(dwell)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["0.3 秒", "0.5 秒", "0.8 秒", "1 秒", "1.5 秒", "2.5 秒", "4 秒"]);
+    expect(within(pane).getByText(/因无法粘贴而留在剪贴板中的文字/)).toBeInTheDocument();
     await user.selectOptions(dwell, "500");
     await waitFor(() => {
       expect(backend.peek().settings.engines).toEqual({
         ...defaultEngineSettings(),
-        insert_check: false,
-        result_cards_stay: false,
         done_dwell_ms: 500,
       });
     });

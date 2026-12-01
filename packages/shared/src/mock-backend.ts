@@ -171,8 +171,7 @@ import {
   HISTORY_MIN_KEEP,
   MIN_SERVE_PORT,
   MAX_MINUTES_CHOICES,
-  MIN_DONE_DWELL_MS,
-  MAX_DONE_DWELL_MS,
+  DONE_DWELL_MS_CHOICES,
   HISTORY_RECENT,
   type HistoryHits,
   type HistoryPage,
@@ -3042,10 +3041,11 @@ export class MockBackend implements Backend {
           return;
         }
       }
-      if (engines.done_dwell_ms < MIN_DONE_DWELL_MS || engines.done_dwell_ms > MAX_DONE_DWELL_MS) {
+      // docs/dictation.md §2: one of the dwells the settings page offers, as the core checks.
+      if (!(DONE_DWELL_MS_CHOICES as readonly number[]).includes(engines.done_dwell_ms)) {
         this.emit({
           type: "error",
-          message: `done_dwell_ms: ${MIN_DONE_DWELL_MS}–${MAX_DONE_DWELL_MS}`,
+          message: `done_dwell_ms: 插入后提示显示时长须为 ${DONE_DWELL_MS_CHOICES.join(" / ")} 毫秒之一`,
         });
         return;
       }
@@ -5801,7 +5801,8 @@ export class MockBackend implements Backend {
           ? {}
           : { refine_failure: refineFailure, refine_error: MOCK_REFINE_FAILED }),
       });
-      this.dwell(MOCK_DICTATION_DWELL_MS, session);
+      // 重新识别 copies on purpose: it stays as long as 插入后提示显示时长 says (§2), as in the core.
+      this.dwell(this.doneDwellMs(), session);
     };
     this.laterDictation(MOCK_ASR_MS, () => {
       if (this.state.dictation.session !== session) return;
@@ -6921,11 +6922,12 @@ export class MockBackend implements Backend {
     this.dwell(ms, session);
   }
 
+  /** `voltip_core::done_dwell` (docs/dictation.md §2): how long a paste, or a copy on purpose,
+   *  stays, held to the range of the choices (a stored value may come from a hand-edited file). */
   private doneDwellMs(): number {
-    return Math.min(
-      MAX_DONE_DWELL_MS,
-      Math.max(MIN_DONE_DWELL_MS, this.state.settings.engines.done_dwell_ms),
-    );
+    const shortest = Math.min(...DONE_DWELL_MS_CHOICES);
+    const longest = Math.max(...DONE_DWELL_MS_CHOICES);
+    return Math.min(longest, Math.max(shortest, this.state.settings.engines.done_dwell_ms));
   }
 
   private dwell(ms: number, session: number) {

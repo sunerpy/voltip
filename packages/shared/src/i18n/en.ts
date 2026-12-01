@@ -2924,9 +2924,10 @@ export const en: Messages = {
       switchedHelp:
         "If you switch to another window while the text is recognised or polished, it is only copied to the clipboard by default, so it does not land in the wrong place. Voice edits always only copy.",
       switched: { copyOnly: "Copy only", pasteHere: "Paste into current window" },
-      doneDwellLabel: "Inserted notice duration",
+      /** docs/dictation.md §2: `engines.done_dwell_ms`. */
+      doneDwellLabel: "Notice after inserting",
       doneDwellHelp:
-        "How long the overlay notice stays after text is inserted; result cards, cancelled dictations and errors are unchanged.",
+        "How long the overlay shows its notice after the text is inserted. Result cards, text left on the clipboard because it could not be pasted, no speech, failures and cancelled dictations keep their usual time.",
       doneDwellSeconds: "{n} s",
     },
     microphone: {

@@ -26,8 +26,7 @@ use voltip_transport::{ConnectionState, LinkConfig, LinkEvent, ReconnectPolicy, 
 use crate::dictation::activation::{Activation, ActivationConfig, ActivationMachine, Edge, EdgeSource, Intent, PhaseHint};
 use crate::dictation::engine::{Effect, Internal};
 use crate::dictation::{
-    DictationEngine, DictationError, DictationPhase, DictationPorts, DictationStatus, LevelFrame, MAX_DONE_DWELL_MS, MIN_DONE_DWELL_MS, RefineHints,
-    SelectionTiming, TakeKind,
+    DONE_DWELL_MS_CHOICES, DictationEngine, DictationError, DictationPhase, DictationPorts, DictationStatus, LevelFrame, RefineHints, SelectionTiming, TakeKind,
 };
 use crate::engines::{
     BuiltIn, EngineSettings, EngineStatus, FallbackSettings, GlossaryRoute, MAX_FALLBACK_MODELS, MAX_LOCAL_THREADS, ProviderId, ResolvedEngines, ServiceKind,
@@ -2230,8 +2229,10 @@ impl Runtime {
         {
             return Err(CoreError::Invalid(format!("local_threads: 1–{MAX_LOCAL_THREADS}")));
         }
-        if !(MIN_DONE_DWELL_MS..=MAX_DONE_DWELL_MS).contains(&engines.done_dwell_ms) {
-            return Err(CoreError::Invalid(format!("done_dwell_ms: {MIN_DONE_DWELL_MS}–{MAX_DONE_DWELL_MS}")));
+        // docs/dictation.md §2: one of the dwells the settings page offers.
+        if !DONE_DWELL_MS_CHOICES.contains(&engines.done_dwell_ms) {
+            let choices = DONE_DWELL_MS_CHOICES.map(|ms| ms.to_string()).join(" / ");
+            return Err(CoreError::Invalid(format!("done_dwell_ms: 插入后提示显示时长须为 {choices} 毫秒之一")));
         }
         for kind in [ServiceKind::Asr, ServiceKind::Llm] {
             check_fallback_models(kind, engines.fallback(kind), self.models.is_some().then_some(self.library.as_slice()))?;

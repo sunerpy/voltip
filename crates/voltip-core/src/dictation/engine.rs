@@ -1059,7 +1059,7 @@ pub struct DictationEngine {
     /// it or the engine drops it, and the generation deliveries keep under: every configuration
     /// and every new take starts a new one ([`DictationEngine::drop_follow`]).
     follow_slot: Arc<FollowSlot>,
-    /// `EngineSettings.done_dwell_ms` of the last configuration.
+    /// `EngineSettings.done_dwell_ms` of the last configuration (docs/dictation.md §2).
     done_dwell_ms: u32,
     /// The dwell of the result card on screen while it stays (§28): armed when the setting is
     /// switched off; `None` when no card stays.
@@ -4144,8 +4144,17 @@ impl DictationEngine {
                 // §14.3: the window changed and the text waits on the clipboard; §14.9: so it does
                 // when the system did not allow the paste; §28: the text did not reach the field.
                 // The pill says so a little longer, like a failure that kept its text (or until it
-                // is closed, `terminal`).
-                let dwell = if carded(clipboard_code) || check == Some(InsertCheck::NotWritten) { DWELL_WITH_TEXT } else { done_dwell(self.done_dwell_ms) };
+                // is closed, `terminal`). Another clipboard fallback (no permission, an elevated
+                // window, secure input, no paste tool, …) keeps the usual dwell: its 「已复制」 is
+                // what says the text was not pasted. A paste, and a copy on purpose (仅复制到剪贴板,
+                // 重新识别), stay as long as 设置 › 听写 says (§2, `done_dwell_ms`).
+                let dwell = if carded(clipboard_code) || check == Some(InsertCheck::NotWritten) {
+                    DWELL_WITH_TEXT
+                } else if clipboard_code.is_some() {
+                    DWELL
+                } else {
+                    done_dwell(self.done_dwell_ms)
+                };
                 let phase = DictationPhase::Done {
                     chars: text.chars().count(),
                     text,
@@ -5415,30 +5424,36 @@ mod tests {
         assert_eq!(r.engine.status().session, 1, "session is only bumped by start");
     }
 
+    /// docs/dictation.md §2: the terminal phase on screen leaves exactly `dwell` after it was
+    /// shown. The clock moves by hand only: `next()` would let the paused clock jump to whatever
+    /// timer comes next, and a pill that stayed the usual 2.5 s would pass for one that left at
+    /// 500 ms.
+    async fn leaves_after(r: &mut Rig, dwell: Duration, what: &str) {
+        tokio::time::advance(dwell - Duration::from_millis(1)).await;
+        r.settle().await;
+        assert!(r.nothing_pending(), "{what}: still on screen 1 ms before {dwell:?}");
+        tokio::time::advance(Duration::from_millis(1)).await;
+        r.settle().await;
+        let ev = r.rx.try_recv().unwrap_or_else(|e| panic!("{what}: nothing at {dwell:?} ({e:?})"));
+        assert_eq!(phase(&r.engine.on_internal(ev)), &DictationPhase::Idle, "{what}");
+    }
+
+    /// docs/dictation.md §2: 插入后提示显示时长, configured after the engine was built, is how
+    /// long a paste stays; a cancel keeps the usual dwell.
     #[tokio::test(start_paused = true)]
-    async fn done_dwell_ms_controls_successful_insert_dwell_and_leaves_cancel_alone() {
+    async fn a_paste_leaves_after_the_chosen_dwell_and_a_cancel_after_the_usual_one() {
         let mut r = happy();
         let custom = EngineSettings { refine_enabled: true, done_dwell_ms: 500, ..EngineSettings::default() };
         r.engine.configure(&ResolvedEngines::resolve(&custom, &UserSecrets::default(), &TEST_BUILT_IN));
         r.start_open().await;
         r.engine.stop().unwrap();
         let fx = r.run_to_terminal().await;
-        assert!(matches!(phase(&fx), DictationPhase::Done { check: None, clipboard_code: None, .. }));
+        assert!(matches!(phase(&fx), DictationPhase::Done { check: None, clipboard_code: None, .. }), "{fx:?}");
+        leaves_after(&mut r, Duration::from_millis(500), "a paste").await;
 
-        tokio::time::advance(Duration::from_millis(499)).await;
-        r.settle().await;
-        assert!(r.nothing_pending(), "still dwelling at 499 ms");
-        tokio::time::advance(Duration::from_millis(1)).await;
-        assert_eq!(phase(&r.next().await), &DictationPhase::Idle);
-
-        // Cancelled takes keep the fixed 2.5 s DWELL regardless of `done_dwell_ms`.
         r.start_open().await;
         assert_eq!(phase(&r.engine.cancel().unwrap()), &DictationPhase::CANCELLED);
-        tokio::time::advance(DWELL - Duration::from_millis(1)).await;
-        r.settle().await;
-        assert!(r.nothing_pending(), "cancelled take still dwells at DWELL - 1 ms");
-        tokio::time::advance(Duration::from_millis(1)).await;
-        assert_eq!(phase(&r.next().await), &DictationPhase::Idle);
+        leaves_after(&mut r, DWELL, "a cancel").await;
         r.wait_stops(2).await;
     }
 
@@ -11885,6 +11900,40 @@ mod tests {
             assert!(r.nothing_pending(), "{card:?}");
             tokio::time::advance(Duration::from_millis(1)).await;
             assert_eq!(phase(&r.next().await), &DictationPhase::Idle, "{card:?}");
+        }
+    }
+
+    /// docs/dictation.md §2: 插入后提示显示时长 as the engine is built with it (the saved settings
+    /// at startup) sets how long a paste and a copy on purpose (仅复制到剪贴板) stay. A clipboard
+    /// fallback that is no card keeps the usual dwell, since its 「已复制」 is what says the text
+    /// was not pasted, and a card (the window changed, §14.3) keeps its own.
+    #[tokio::test(start_paused = true)]
+    async fn the_chosen_dwell_applies_to_a_paste_and_a_copy_on_purpose_only() {
+        let engines = engines_with(|e| e.done_dwell_ms = 500);
+        let mut r = rig_with(&engines, FakeTranscriber::ok(FAKE_TRANSCRIPT), FakeInjector::paste());
+        assert!(matches!(phase(&r.take().await), DictationPhase::Done { via: Via::Paste, check: None, clipboard_code: None, .. }));
+        leaves_after(&mut r, Duration::from_millis(500), "a paste").await;
+
+        let copy_only = engines_with(|e| {
+            e.done_dwell_ms = 500;
+            e.inject = crate::InjectMode::ClipboardOnly;
+        });
+        let mut r = rig_with(&copy_only, FakeTranscriber::ok(FAKE_TRANSCRIPT), FakeInjector::clipboard(None));
+        assert!(matches!(phase(&r.take().await), DictationPhase::Done { via: Via::Clipboard, clipboard_code: None, .. }));
+        leaves_after(&mut r, Duration::from_millis(500), "a copy on purpose").await;
+
+        for (code, dwell) in [
+            (ClipboardCode::NoPermission, DWELL),
+            (ClipboardCode::ElevatedTarget, DWELL),
+            (ClipboardCode::NoTool, DWELL),
+            (ClipboardCode::TooLong, DWELL),
+            (ClipboardCode::TargetChanged, DWELL_WITH_TEXT),
+        ] {
+            let injector = FakeInjector::clipboard_with(InjectNote::new(code, "not pasted"));
+            let mut r = rig_with(&engines, FakeTranscriber::ok(FAKE_TRANSCRIPT), injector);
+            let fx = r.take().await;
+            assert!(matches!(phase(&fx), DictationPhase::Done { via: Via::Clipboard, clipboard_code: Some(c), .. } if *c == code), "{fx:?}");
+            leaves_after(&mut r, dwell, &format!("{code:?}")).await;
         }
     }
 

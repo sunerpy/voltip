@@ -20,6 +20,7 @@ import {
   applyEvent,
   phoneTakeFinal,
   sentTextFinal,
+  DEFAULT_DONE_DWELL_MS,
   defaultEngineSettings,
   defaultSettings,
   dictationPhaseSchema,
@@ -534,9 +535,6 @@ describe("dictation contract (docs/dictation.md)", () => {
       follow_edits: false,
       done_dwell_ms: 2500,
     });
-    expect(engineSettingsSchema.safeParse({ done_dwell_ms: 199 }).success).toBe(false);
-    expect(engineSettingsSchema.safeParse({ done_dwell_ms: 10_001 }).success).toBe(false);
-    expect(engineSettingsSchema.parse({ done_dwell_ms: 500 }).done_dwell_ms).toBe(500);
     // `#[serde(default)]` everywhere: an empty block is the defaults, an empty status the empty one.
     expect(engineSettingsSchema.parse({})).toEqual(defaultEngineSettings());
     expect(engineStatusSchema.parse({})).toEqual(emptyEngineStatus());
@@ -592,6 +590,17 @@ describe("dictation contract (docs/dictation.md)", () => {
     ).toBe(true);
     expect(uiEventSchema.safeParse({ type: "history", entries: "none" }).success).toBe(false);
     expect(uiEventSchema.safeParse({ type: "engines", ...ENGINES }).success).toBe(true);
+  });
+
+  it("§2: done_dwell_ms takes any positive whole number, so a settings file edited by hand still loads", () => {
+    // The core checks 插入后提示显示时长 against its choices, as it checks recording.max_minutes.
+    // A number outside them, edited by hand or written by a later version, must not make
+    // `core_state` fail to parse: the window would fall back to placeholder settings.
+    expect(engineSettingsSchema.parse({}).done_dwell_ms).toBe(DEFAULT_DONE_DWELL_MS);
+    expect(engineSettingsSchema.parse({ done_dwell_ms: 100 }).done_dwell_ms).toBe(100);
+    expect(engineSettingsSchema.parse({ done_dwell_ms: 500 }).done_dwell_ms).toBe(500);
+    expect(engineSettingsSchema.safeParse({ done_dwell_ms: 0 }).success).toBe(false);
+    expect(engineSettingsSchema.safeParse({ done_dwell_ms: 1.5 }).success).toBe(false);
   });
 });
 

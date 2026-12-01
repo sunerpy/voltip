@@ -263,14 +263,11 @@ export const fallbackSettingsSchema = z.object({
 });
 export type FallbackSettings = z.infer<typeof fallbackSettingsSchema>;
 
-/** `voltip_core::DEFAULT_DONE_DWELL_MS`: default dwell of a successful insert without a card, ms. */
-export const DEFAULT_DONE_DWELL_MS = 2500;
-/** `voltip_core::MIN_DONE_DWELL_MS`: shortest configurable dwell of a successful insert, ms. */
-export const MIN_DONE_DWELL_MS = 200;
-/** `voltip_core::MAX_DONE_DWELL_MS`: longest configurable dwell of a successful insert, ms. */
-export const MAX_DONE_DWELL_MS = 10_000;
-/** `voltip_core::DONE_DWELL_MS_CHOICES`: preset choices offered in Settings → Dictation. */
+/** `voltip_core::DONE_DWELL_MS_CHOICES`: the dwells 设置 › 听写「插入后提示显示时长」 offers
+ *  (docs/dictation.md §2), in ms, shortest first. */
 export const DONE_DWELL_MS_CHOICES = [300, 500, 800, 1000, 1500, 2500, 4000] as const;
+/** `voltip_core::DEFAULT_DONE_DWELL_MS`: the default of `done_dwell_ms`, the usual 2.5 s. */
+export const DEFAULT_DONE_DWELL_MS = 2500;
 
 /** `Settings.engines` (`voltip_core::engines::EngineSettings`, `#[serde(default)]`): one provider
  *  per service, per-provider model / endpoint choices, the on-device runtime and the pipeline
@@ -328,13 +325,11 @@ export const engineSettingsSchema = z.object({
    *  reading that field and put the user's changes of the take into the learning suggestions.
    *  Rust writes it only when on. */
   follow_edits: z.boolean().default(false),
-  /** How long the overlay notice stays after a successful insert without a card, ms; Rust omits the default. */
-  done_dwell_ms: z
-    .number()
-    .int()
-    .min(MIN_DONE_DWELL_MS)
-    .max(MAX_DONE_DWELL_MS)
-    .default(DEFAULT_DONE_DWELL_MS),
+  /** 插入后提示显示时长 (docs/dictation.md §2): how long the pill stays after a take was pasted,
+   *  or copied on purpose, in ms. One of `DONE_DWELL_MS_CHOICES`: the core checks it, as it
+   *  checks `recording.max_minutes`, so a settings file edited by hand still loads. Rust omits
+   *  the default. */
+  done_dwell_ms: z.number().int().positive().default(DEFAULT_DONE_DWELL_MS),
   /** The recognition fallback models (docs/dictation.md §3.5); absent = off, none listed. */
   asr_fallback: fallbackSettingsSchema.optional(),
   /** The clean-up (and voice edit) fallback models; absent = off, none listed. */

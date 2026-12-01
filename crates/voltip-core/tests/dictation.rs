@@ -180,8 +180,11 @@ async fn pipeline_history_secrets_and_engines_through_the_core() {
     wait(&mut node, |e| if let CoreEvent::Error(m) = e { m.contains("llm_provider").then_some(()) } else { None }).await;
     node.handle.send(CoreCommand::SetEngines(EngineSettings { local_threads: Some(0), ..remote_engines() })).await.unwrap();
     wait(&mut node, |e| if let CoreEvent::Error(m) = e { m.contains("local_threads").then_some(()) } else { None }).await;
-    node.handle.send(CoreCommand::SetEngines(EngineSettings { done_dwell_ms: 100, ..remote_engines() })).await.unwrap();
-    wait(&mut node, |e| if let CoreEvent::Error(m) = e { m.contains("done_dwell_ms").then_some(()) } else { None }).await;
+    // docs/dictation.md §2: 插入后提示显示时长 is one of the choices the settings page offers.
+    for ms in [100, 3000, 10_001] {
+        node.handle.send(CoreCommand::SetEngines(EngineSettings { done_dwell_ms: ms, ..remote_engines() })).await.unwrap();
+        wait(&mut node, |e| if let CoreEvent::Error(m) = e { m.contains("done_dwell_ms").then_some(()) } else { None }).await;
+    }
     let good = EngineSettings {
         providers: [(
             ProviderId::Custom,
@@ -191,6 +194,8 @@ async fn pipeline_history_secrets_and_engines_through_the_core() {
         language: Some("zh".into()),
         inject: InjectMode::ClipboardOnly,
         refine_enabled: false,
+        // A choice other than the default is taken and kept (docs/dictation.md §2).
+        done_dwell_ms: 800,
         ..remote_engines()
     };
     node.handle.send(CoreCommand::SetEngines(good.clone())).await.unwrap();
