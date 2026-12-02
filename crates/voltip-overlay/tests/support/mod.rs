@@ -11,7 +11,10 @@ use std::time::{Duration, Instant};
 
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, S_OK, WPARAM};
 use windows_sys::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
-use windows_sys::Win32::Graphics::Gdi::{CLR_INVALID, ClientToScreen, CreateSolidBrush, GetDC, GetPixel, ReleaseDC, ScreenToClient};
+use windows_sys::Win32::Graphics::Gdi::{
+    BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BitBlt, CLR_INVALID, ClientToScreen, CreateCompatibleBitmap, CreateCompatibleDC, CreateSolidBrush, DIB_RGB_COLORS,
+    DeleteDC, DeleteObject, GetDC, GetDIBits, GetPixel, ReleaseDC, SRCCOPY, ScreenToClient, SelectObject,
+};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 use windows_sys::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext};
@@ -715,6 +718,64 @@ pub fn pixel(at: POINT) -> u32 {
         ReleaseDC(std::ptr::null_mut(), dc);
         color
     }
+}
+
+/// The screen inside `rect` as the desktop composes it, written to `path` as a 32-bit BMP: what a
+/// failed reading of the screen saw, for the job's artifacts.
+pub fn save_screen(rect: RECT, path: &std::path::Path) -> std::io::Result<()> {
+    let (width, height) = (rect.right - rect.left, rect.bottom - rect.top);
+    let (Ok(w), Ok(h)) = (usize::try_from(width), usize::try_from(height)) else { return Err(std::io::Error::other("a rectangle the wrong way round")) };
+    if w == 0 || h == 0 {
+        return Err(std::io::Error::other("an empty rectangle"));
+    }
+    let mut pixels = vec![0u8; w * h * 4];
+    let lines = u32::try_from(height).unwrap_or(0);
+    // SAFETY: the screen's device context, and a memory context and bitmap made for this copy and
+    // released after it; the bitmap is no longer selected when its bits are read, and the buffer
+    // holds the width × height 32-bit pixels the header asks for.
+    let copied = unsafe {
+        let screen = GetDC(std::ptr::null_mut());
+        let memory = CreateCompatibleDC(screen);
+        let bitmap = CreateCompatibleBitmap(screen, width, height);
+        let old = SelectObject(memory, bitmap);
+        let blitted = BitBlt(memory, 0, 0, width, height, screen, rect.left, rect.top, SRCCOPY) != 0;
+        SelectObject(memory, old);
+        let mut info: BITMAPINFO = std::mem::zeroed();
+        info.bmiHeader.biSize = u32::try_from(std::mem::size_of::<BITMAPINFOHEADER>()).unwrap_or(40);
+        info.bmiHeader.biWidth = width;
+        // Top-down rows, as the file below says too.
+        info.bmiHeader.biHeight = -height;
+        info.bmiHeader.biPlanes = 1;
+        info.bmiHeader.biBitCount = 32;
+        info.bmiHeader.biCompression = BI_RGB;
+        let read = GetDIBits(memory, bitmap, 0, lines, pixels.as_mut_ptr().cast(), &raw mut info, DIB_RGB_COLORS);
+        DeleteObject(bitmap);
+        DeleteDC(memory);
+        ReleaseDC(std::ptr::null_mut(), screen);
+        blitted && u32::try_from(read).is_ok_and(|read| read == lines)
+    };
+    if !copied {
+        return Err(std::io::Error::other("the screen could not be copied"));
+    }
+    let data = u32::try_from(pixels.len()).map_err(std::io::Error::other)?;
+    let mut file = Vec::with_capacity(54 + pixels.len());
+    file.extend_from_slice(b"BM");
+    file.extend_from_slice(&(54 + data).to_le_bytes());
+    file.extend_from_slice(&0u32.to_le_bytes());
+    file.extend_from_slice(&54u32.to_le_bytes());
+    file.extend_from_slice(&40u32.to_le_bytes());
+    file.extend_from_slice(&width.to_le_bytes());
+    file.extend_from_slice(&(-height).to_le_bytes());
+    file.extend_from_slice(&1u16.to_le_bytes());
+    file.extend_from_slice(&32u16.to_le_bytes());
+    file.extend_from_slice(&0u32.to_le_bytes());
+    file.extend_from_slice(&data.to_le_bytes());
+    file.extend_from_slice(&2835i32.to_le_bytes());
+    file.extend_from_slice(&2835i32.to_le_bytes());
+    file.extend_from_slice(&0u32.to_le_bytes());
+    file.extend_from_slice(&0u32.to_le_bytes());
+    file.extend_from_slice(&pixels);
+    std::fs::write(path, file)
 }
 
 /// Whether two colours are the same but for rounding.

@@ -28,7 +28,7 @@ use std::time::{Duration, Instant};
 
 use support::app::{App, processes, session_of};
 use support::watch::{system_messages, system_messages_between};
-use support::{COVER_COLOR, Spec, TestWindow, center, pixel, rect_of, same_color, wait_until};
+use support::{COVER_COLOR, Spec, TestWindow, center, pixel, rect_of, same_color, save_screen, stack_at, top_at, wait_until};
 use windows_sys::Win32::Foundation::{POINT, RECT};
 
 /// How long Windows may take to have a new dwm.exe composing the screen again.
@@ -37,6 +37,9 @@ const RESTART: Duration = Duration::from_secs(60);
 /// a frame composed late cannot pass for the steady state.
 const SAMPLES: usize = 5;
 const SAMPLE_EVERY: Duration = Duration::from_millis(100);
+/// How long another window over the margin may stay before the margin is read: a notification of
+/// the system shows for about five seconds.
+const COVERED: Duration = Duration::from_secs(15);
 
 /// What a point of the pill window's transparent margin shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,9 +83,32 @@ fn rgb(color: u32) -> String {
     format!("{},{},{}", color & 0xff, (color >> 8) & 0xff, (color >> 16) & 0xff)
 }
 
-/// Read the margin [`SAMPLES`] times; every reading of every point must be `want`.
+/// The windows that show at `points` above the pill, one entry per point it is not on top at.
+fn covering(pill: isize, points: &[POINT]) -> Vec<String> {
+    points.iter().filter(|&&at| top_at(at) != pill).map(|&at| format!("({},{}):{}", at.x, at.y, stack_at(pill, at))).collect()
+}
+
+/// Where a failed check's copy of the screen goes: beside the app's log, which the job uploads.
+fn shot_path(what: &str) -> std::path::PathBuf {
+    let log = std::env::var_os("VOLTIP_OVERLAY_APP_LOG").map(std::path::PathBuf::from);
+    let dir = log.as_deref().and_then(std::path::Path::parent).map_or_else(std::env::temp_dir, std::path::Path::to_path_buf);
+    let name: String = what.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+    dir.join(format!("dwm-{name}.bmp"))
+}
+
+/// Read the margin [`SAMPLES`] times; every reading of every point must be `want`. The margin is
+/// read where the pill is what shows: another window over a point says nothing about the pill's
+/// transparency, so it is waited out first ([`COVERED`]). A wrong reading names the windows at each
+/// point that read wrong and saves the screen around the pill (CI run 46973626519, 2026-12-03,
+/// read 246,160,246 at the right point before any restart, where every other run read magenta).
 fn assert_margin(pill: isize, want: Margin, what: &str) {
     let points = margin_points(&rect_of(pill));
+    let covered = covering(pill, &points);
+    if !covered.is_empty() {
+        println!("{what}: other windows over the margin, waiting for them to go: {}", covered.join(" "));
+        let gone = wait_until(COVERED, || covering(pill, &points).is_empty());
+        assert!(gone, "{what}: the margin is still covered after {} s: {}", COVERED.as_secs(), covering(pill, &points).join(" "));
+    }
     let mut readings = Vec::with_capacity(SAMPLES);
     for sample in 0..SAMPLES {
         if sample > 0 {
@@ -94,11 +120,26 @@ fn assert_margin(pill: isize, want: Margin, what: &str) {
     let text = readings.iter().map(|colors| colors.map(rgb).join(" ")).collect::<Vec<_>>().join(" | ");
     let all = readings.iter().flatten().all(|&color| margin(color) == want);
     println!("{what}: margin {text}");
-    assert!(
-        all,
-        "{what}: the pill window's margin should read {want:?} at every point, read {text} (points {:?}; issue #287 is a black margin)",
-        points.map(|p| (p.x, p.y))
-    );
+    if !all {
+        let wrong: Vec<String> = points
+            .iter()
+            .enumerate()
+            .filter(|&(i, _)| readings.iter().any(|colors| margin(colors[i]) != want))
+            .map(|(_, &at)| format!("({},{}):{}", at.x, at.y, stack_at(pill, at)))
+            .collect();
+        let rect = rect_of(pill);
+        let around = RECT { left: rect.left - 16, top: rect.top - 16, right: rect.right + 16, bottom: rect.bottom + 16 };
+        let path = shot_path(what);
+        let shot = match save_screen(around, &path) {
+            Ok(()) => format!("the screen around the pill is in {}", path.display()),
+            Err(e) => format!("the screen around the pill was not saved: {e}"),
+        };
+        panic!(
+            "{what}: the pill window's margin should read {want:?} at every point, read {text} (points {:?}; issue #287 is a black margin). The windows at the points that read wrong: {}. {shot}",
+            points.map(|p| (p.x, p.y)),
+            wrong.join(" ")
+        );
+    }
 }
 
 /// What the control asks for: `transparent` (this build) or `black` (a build from before the fix).

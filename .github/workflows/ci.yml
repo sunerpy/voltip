@@ -857,6 +857,7 @@ jobs:
             smoke-windows-gui/*.txt
             smoke-windows-gui/*.log
             smoke-windows-overlay/*.log
+            smoke-windows-overlay/*.bmp
             smoke-windows-paste/*.txt
             smoke-windows-paste/*.log
             smoke-tray-windows/*.txt
