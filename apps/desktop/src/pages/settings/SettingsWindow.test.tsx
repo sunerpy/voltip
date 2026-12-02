@@ -84,11 +84,13 @@ describe("设置 in a window of its own (user request 2026-12-02)", () => {
     // The sidebar's 设置, the tray's 设置… and a page's link to a group open it the same way.
     await user.click(screen.getByTestId("sidebar-settings"));
     tray.fire({ action: "settings" });
+    await user.click(screen.getByTestId("home-activation"));
     await waitFor(() => {
       expect(backend.settingsWindowOpens.map((o) => o.section)).toEqual([
         "appearance",
         "general",
         "general",
+        "hotkey",
       ]);
     });
     expect(screen.queryByRole("dialog", { name: "设置" })).toBeNull();
@@ -134,6 +136,38 @@ describe("设置 in a window of its own (user request 2026-12-02)", () => {
     await waitFor(() => {
       expect(backend.settingsWindowReadies).toBe(1);
     });
+    // The system's window list names it in the UI language.
+    expect(document.title).toBe("设置 - Voltip");
+  });
+
+  /** Review of 2026-12-03: a group asked for while the window's page was still loading went to a
+   *  page that was not listening yet. The page says it has painted only once it listens, and the
+   *  shell's answer is the group asked for meanwhile. */
+  it("regression: says it has painted only once it listens for the shell, and shows the group handed back", async () => {
+    let listening: ((stop: () => void) => void) | undefined;
+    const host: SettingsWindowHost = {
+      close: vi.fn(),
+      onSection: () =>
+        new Promise((resolve) => {
+          listening = resolve;
+        }),
+    };
+    const backend = new MockBackend({ settingsWindow: true });
+    const ready = vi.spyOn(backend, "settingsWindowReady").mockResolvedValue("hotkey");
+    renderApp({ path: "/settings-window/general", backend, settingsWindowHost: host });
+    const panel = await screen.findByRole("dialog", { name: "设置" });
+    await settle();
+    expect(ready).not.toHaveBeenCalled();
+    act(() => {
+      listening?.(() => undefined);
+    });
+    await waitFor(() => {
+      expect(within(panel).getByRole("tab", { name: "快捷键" })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+    });
+    expect(ready).toHaveBeenCalledTimes(1);
   });
 
   /** User report 2026-11-19 (Paseo agent smart-cougar): 「設定視窗無法自由移動」. In their own window,

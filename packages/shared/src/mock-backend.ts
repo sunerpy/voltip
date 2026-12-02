@@ -2413,7 +2413,7 @@ export class MockBackend implements Backend {
     return Promise.resolve(this.movable);
   }
 
-  /** `settings_window_supported` (docs/frontend.md §6.4). */
+  /** `settings_window_supported` (docs/frontend.md §4). */
   settingsWindowSupported(): Promise<boolean> {
     return Promise.resolve(this.ownSettingsWindow);
   }
@@ -2425,10 +2425,10 @@ export class MockBackend implements Backend {
     return Promise.resolve(true);
   }
 
-  /** `settings_window_ready`. */
-  settingsWindowReady(): Promise<void> {
+  /** `settings_window_ready`: no group was asked for while the page loaded. */
+  settingsWindowReady(): Promise<string | null> {
     this.settingsWindowReadies += 1;
-    return Promise.resolve();
+    return Promise.resolve(null);
   }
 
   /** `main_window_navigate`. */

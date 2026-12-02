@@ -481,20 +481,19 @@ describe("TauriBackend", () => {
     await expect(broken.recentApps()).rejects.toThrow(/invalid|expected/i);
   });
 
-  it("docs/frontend.md §6.4: 设置's own window goes through its four shell commands, and the answers are checked", async () => {
+  it("docs/frontend.md §4: 设置's own window goes through its four shell commands, and the answers are checked", async () => {
     const calls: { command: string; args: unknown }[] = [];
     const backend = new TauriBackend({
       ...fakeTransport().transport,
       invoke: (command, args) => {
         calls.push({ command, args });
-        return Promise.resolve(
-          command === "settings_window_ready" || command === "main_window_navigate" ? null : true,
-        );
+        if (command === "settings_window_ready") return Promise.resolve("hotkey");
+        return Promise.resolve(command === "main_window_navigate" ? null : true);
       },
     });
     expect(await backend.settingsWindowSupported()).toBe(true);
     expect(await backend.openSettingsWindow("network", "设置 - Voltip")).toBe(true);
-    await backend.settingsWindowReady();
+    expect(await backend.settingsWindowReady()).toBe("hotkey");
     await backend.openInMain("/feedback");
     expect(calls).toStrictEqual([
       { command: "settings_window_supported", args: undefined },

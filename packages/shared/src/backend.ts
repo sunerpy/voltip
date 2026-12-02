@@ -216,8 +216,9 @@ export interface Backend {
   /** Open 设置 on `section` in its own window, or bring the open one forward on it
    *  (`settings_window_open`); false where 设置 stays a dialog. `title` is the window's title. */
   openSettingsWindow(section: string, title: string): Promise<boolean>;
-  /** The settings window has painted its state (`settings_window_ready`): the shell shows it. */
-  settingsWindowReady(): Promise<void>;
+  /** The settings window has painted its state (`settings_window_ready`): the shell shows it, and
+   *  answers the group asked for while the page was loading (`null` when none). */
+  settingsWindowReady(): Promise<string | null>;
   /** The main window comes up on `path` (`main_window_navigate`): a page the settings window hands
    *  over, such as 反馈 from 设置 › 关于. */
   openInMain(path: string): Promise<void>;

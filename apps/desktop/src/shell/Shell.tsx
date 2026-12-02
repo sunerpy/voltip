@@ -257,7 +257,7 @@ export function Shell({
   const updateState = state.update.state;
   const onTray = useCallback(
     (request: TrayRequest) => {
-      // A page 设置's own window handed over (docs/frontend.md §6.4): 反馈, the setup guide.
+      // A page 设置's own window handed over (docs/frontend.md §4): 反馈, the setup guide.
       if (typeof request === "object") {
         navigate(request.navigate);
         return;

@@ -58,7 +58,7 @@ export type Route =
   | { name: "ai"; section?: "presets" }
   | { name: "feedback" }
   | { name: "settings"; section: SettingsSection }
-  /** 设置 in a window of its own (docs/frontend.md §6.4): that window's only route. */
+  /** 设置 in a window of its own (docs/frontend.md §4): that window's only route. */
   | { name: "settings_window"; section: SettingsSection }
   | { name: "onboarding"; step: number }
   | { name: "overlay"; state?: string }
@@ -280,7 +280,7 @@ export function useRouter(): RouterValue {
 
 /** The router below it sends every `navigate` to `redirect` (with the route and its path) and
  *  goes there itself only when `redirect` returns false: the settings window keeps its groups and
- *  hands a page of the main window over to the main window (docs/frontend.md §6.4). */
+ *  hands a page of the main window over to the main window (docs/frontend.md §4). */
 export function RedirectingRouter({
   redirect,
   children,

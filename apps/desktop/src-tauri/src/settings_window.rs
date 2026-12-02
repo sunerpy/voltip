@@ -1,4 +1,4 @@
-//! 设置 in a window of its own (docs/frontend.md §6.4). User request 2026-12-02: 「让设置框可以拖拽移动，
+//! 设置 in a window of its own (docs/frontend.md §4). User request 2026-12-02: 「让设置框可以拖拽移动，
 //! 不能再与主窗口一起移动。」 Settings were a dialog in the main window: its header dragged the main
 //! window along (the report of 2026-11-19), and in a window of the default size the dialog had
 //! about 24 px to move in. On Windows and Linux they now open in a frameless window that drags by
@@ -96,8 +96,22 @@ fn reveal<R: Runtime>(window: &WebviewWindow<R>) {
     let _ = window.set_focus();
 }
 
-/// Size and place `window` over `main` on its screen. Nothing where the screen is unknown (Wayland
-/// places windows itself; the mock runtime has no screen): the builder's size stands.
+/// The size to ask for: in physical pixels on Windows, where the move to the screen comes first and
+/// the window then has that screen's scale; in that screen's logical pixels on Linux, where tao
+/// turns a physical size into logical pixels with the window's own scale, which a hidden window
+/// took from the first screen (review of 2026-12-03: too small or too large on a Wayland session
+/// whose screens have different scales).
+pub fn size_request(to: Rect, scale: f64) -> tauri::Size {
+    if cfg!(target_os = "linux") && scale.is_finite() && scale > 0.0 {
+        tauri::LogicalSize::new(f64::from(to.width) / scale, f64::from(to.height) / scale).into()
+    } else {
+        PhysicalSize::new(to.width, to.height).into()
+    }
+}
+
+/// Size and place `window` over `main` on its screen. Nothing where no screen is known (the mock
+/// runtime): the builder's size stands. On Wayland the system places the window and ignores the
+/// position; the size still applies.
 fn place<R: Runtime>(window: &WebviewWindow<R>, main: Option<&WebviewWindow<R>>) {
     let over = main.filter(|m| m.is_visible().unwrap_or(false) && !m.is_minimized().unwrap_or(false)).and_then(|m| {
         let at = m.outer_position().ok()?;
@@ -114,8 +128,182 @@ fn place<R: Runtime>(window: &WebviewWindow<R>, main: Option<&WebviewWindow<R>>)
     if let Err(e) = window.set_position(PhysicalPosition::new(to.x, to.y)) {
         tracing::warn!(error = %e, "settings window position failed");
     }
-    if let Err(e) = window.set_size(PhysicalSize::new(to.width, to.height)) {
+    if let Err(e) = window.set_size(size_request(to, monitor.scale_factor())) {
         tracing::warn!(error = %e, "settings window size failed");
+    }
+}
+
+/// What opening the settings asks of the app: the Tauri app in production ([`AppHost`]), a fake in
+/// the tests, so that the order of finding, making, asking and showing is tested without a screen.
+pub trait Host {
+    /// A window handle.
+    type Window: Clone + Send + 'static;
+    /// The settings window, when one is open.
+    fn find(&self) -> Option<Self::Window>;
+    /// Make the settings window on `section`, hidden, titled `title`, over the main window.
+    fn make(&self, section: &str, title: &str) -> Result<Self::Window, String>;
+    /// Tell the window's page to show `section` ([`SECTION_EVENT`]).
+    fn ask(&self, window: &Self::Window, section: &str) -> Result<(), String>;
+    /// Bring the window up and give it the keyboard.
+    fn reveal(&self, window: &Self::Window);
+    /// Whether the window is on screen; true when that cannot be told (a window that is gone).
+    fn visible(&self, window: &Self::Window) -> bool;
+}
+
+/// What the shell keeps about the settings window between calls (managed state).
+#[derive(Default)]
+pub struct SettingsWindowSlot {
+    /// Held by [`open_with`] from looking for the window to the end of making it: a second open waits
+    /// and finds the window the first one made (review of 2026-12-03: a double click on 设置 made
+    /// two, or had the second build refused and the page fall back to the dialog). Only `open_with`
+    /// takes it, never on the main thread, which the build waits for.
+    opening: parking_lot::Mutex<()>,
+    state: parking_lot::Mutex<PageState>,
+}
+
+#[derive(Default)]
+struct PageState {
+    /// The window's page has painted its state (`settings_window_ready`).
+    ready: bool,
+    /// The group asked for while the page had not painted: handed to it when it has.
+    pending: Option<String>,
+    /// How many settings windows were made: the fallback of one is not the next one's.
+    made: u64,
+}
+
+/// What [`open_with`] did.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Opened<W> {
+    /// It made a window, hidden until its page says it has painted.
+    Made {
+        /// The new window.
+        window: W,
+        /// Its number among the settings windows made, for its fallback ([`fallback_with`]).
+        made: u64,
+    },
+    /// The window was open already.
+    Found,
+}
+
+/// Open the settings on `section`: bring the open window forward on it, or make one. A window whose
+/// page has not painted yet is not shown early; its page is handed the group when it has
+/// ([`ready_with`]).
+pub fn open_with<H: Host>(host: &H, slot: &SettingsWindowSlot, section: &str, title: &str) -> Result<Opened<H::Window>, String> {
+    let _opening = slot.opening.lock();
+    if let Some(window) = host.find() {
+        let painted = {
+            let mut state = slot.state.lock();
+            if !state.ready {
+                state.pending = Some(section.to_owned());
+            }
+            state.ready
+        };
+        if painted {
+            host.ask(&window, section)?;
+            host.reveal(&window);
+        }
+        return Ok(Opened::Found);
+    }
+    let made = {
+        let mut state = slot.state.lock();
+        state.ready = false;
+        state.pending = None;
+        state.made += 1;
+        state.made
+    };
+    let window = host.make(section, title)?;
+    Ok(Opened::Made { window, made })
+}
+
+/// The settings page has painted its state: its window shows. The group asked for while it had not
+/// painted, for the page to show.
+pub fn ready_with<H: Host>(host: &H, slot: &SettingsWindowSlot) -> Option<String> {
+    let pending = {
+        let mut state = slot.state.lock();
+        state.ready = true;
+        state.pending.take()
+    };
+    if let Some(window) = host.find() {
+        host.reveal(&window);
+    }
+    pending
+}
+
+/// [`SHOW_AFTER`] after window number `made` was made: show that window if its page has not said it
+/// painted. A later window is not this one's to show. Whether it showed it.
+pub fn fallback_with<H: Host>(host: &H, slot: &SettingsWindowSlot, window: &H::Window, made: u64) -> bool {
+    let due = {
+        let state = slot.state.lock();
+        state.made == made && !state.ready
+    };
+    if due && !host.visible(window) {
+        host.reveal(window);
+        return true;
+    }
+    false
+}
+
+/// The settings window is gone: nothing waits for its page any more.
+pub fn closed(slot: &SettingsWindowSlot) {
+    let mut state = slot.state.lock();
+    state.ready = false;
+    state.pending = None;
+}
+
+/// The Tauri app as [`Host`].
+struct AppHost<'a, R: Runtime> {
+    app: &'a AppHandle<R>,
+    owned: bool,
+}
+
+impl<R: Runtime> Host for AppHost<'_, R> {
+    type Window = WebviewWindow<R>;
+
+    fn find(&self) -> Option<WebviewWindow<R>> {
+        self.app.get_webview_window(SETTINGS_WINDOW)
+    }
+
+    fn make(&self, section: &str, title: &str) -> Result<WebviewWindow<R>, String> {
+        let main = self.app.get_webview_window(crate::MAIN_WINDOW);
+        let make = || {
+            WebviewWindowBuilder::new(self.app, SETTINGS_WINDOW, WebviewUrl::App(route_for(section).into()))
+                .title(title_of(title))
+                .inner_size(SIZE.0, SIZE.1)
+                .min_inner_size(MIN_SIZE.0, MIN_SIZE.1)
+                .decorations(false)
+                .shadow(true)
+                .resizable(true)
+                .skip_taskbar(true)
+                .visible(false)
+                // The system's title follows the page's, which follows the UI language.
+                .on_document_title_changed(|window, title| {
+                    if let Err(e) = window.set_title(&title_of(&title)) {
+                        tracing::debug!(error = %e, "settings window title not set");
+                    }
+                })
+        };
+        let builder = match main.as_ref().filter(|_| self.owned) {
+            Some(main) => make().parent(main).unwrap_or_else(|e| {
+                tracing::warn!(error = %e, "settings window: the main window cannot own it");
+                make()
+            }),
+            None => make(),
+        };
+        let window = builder.build().map_err(|e| format!("settings_window_open: {e}"))?;
+        place(&window, main.as_ref());
+        Ok(window)
+    }
+
+    fn ask(&self, window: &WebviewWindow<R>, section: &str) -> Result<(), String> {
+        window.emit_to(SETTINGS_WINDOW, SECTION_EVENT, json!({ "section": section })).map_err(|e| e.to_string())
+    }
+
+    fn reveal(&self, window: &WebviewWindow<R>) {
+        reveal(window);
+    }
+
+    fn visible(&self, window: &WebviewWindow<R>) -> bool {
+        window.is_visible().unwrap_or(true)
     }
 }
 
@@ -131,51 +319,28 @@ pub fn open<R: Runtime>(app: &AppHandle<R>, section: &str, title: &str, owned: b
     if !SECTIONS.contains(&section) {
         return Err(format!("settings_window_open: no such group: {section:?}"));
     }
-    if let Some(window) = app.get_webview_window(SETTINGS_WINDOW) {
-        window.emit_to(SETTINGS_WINDOW, SECTION_EVENT, json!({ "section": section })).map_err(|e| e.to_string())?;
-        reveal(&window);
-        return Ok(true);
+    let Some(slot) = app.try_state::<SettingsWindowSlot>() else {
+        return Err("settings_window_open: the shell is still starting".into());
+    };
+    let host = AppHost { app, owned };
+    if let Opened::Made { window, made } = open_with(&host, &slot, section, title)? {
+        tracing::info!(section, "settings window opened");
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(SHOW_AFTER).await;
+            let Some(slot) = app.try_state::<SettingsWindowSlot>() else { return };
+            if fallback_with(&AppHost { app: &app, owned: false }, &slot, &window, made) {
+                tracing::warn!("the settings page did not say it had painted; showing its window");
+            }
+        });
     }
-    let main = app.get_webview_window(crate::MAIN_WINDOW);
-    let make = || {
-        WebviewWindowBuilder::new(app, SETTINGS_WINDOW, WebviewUrl::App(route_for(section).into()))
-            .title(title_of(title))
-            .inner_size(SIZE.0, SIZE.1)
-            .min_inner_size(MIN_SIZE.0, MIN_SIZE.1)
-            .decorations(false)
-            .shadow(true)
-            .resizable(true)
-            .skip_taskbar(true)
-            .visible(false)
-    };
-    let builder = match main.as_ref().filter(|_| owned) {
-        Some(main) => make().parent(main).unwrap_or_else(|e| {
-            tracing::warn!(error = %e, "settings window: the main window cannot own it");
-            make()
-        }),
-        None => make(),
-    };
-    let window = builder.build().map_err(|e| format!("settings_window_open: {e}"))?;
-    place(&window, main.as_ref());
-    tracing::info!(section, "settings window opened");
-    let app = app.clone();
-    tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(SHOW_AFTER).await;
-        if let Some(window) = app.get_webview_window(SETTINGS_WINDOW)
-            && !window.is_visible().unwrap_or(true)
-        {
-            tracing::warn!("the settings page did not say it had painted; showing its window");
-            reveal(&window);
-        }
-    });
     Ok(true)
 }
 
-/// The settings page has painted its state: show its window.
-pub fn ready<R: Runtime>(app: &AppHandle<R>) {
-    if let Some(window) = app.get_webview_window(SETTINGS_WINDOW) {
-        reveal(&window);
-    }
+/// The settings page has painted its state: its window shows. The group asked for meanwhile, if any.
+pub fn ready<R: Runtime>(app: &AppHandle<R>) -> Option<String> {
+    let slot = app.try_state::<SettingsWindowSlot>()?;
+    ready_with(&AppHost { app, owned: false }, &slot)
 }
 
 /// A page of the main window the settings window hands over (反馈 from 关于, the setup guide from
@@ -188,6 +353,7 @@ pub fn hand_over<R: Runtime>(app: &AppHandle<R>, path: &str) -> Result<(), Strin
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used, clippy::unwrap_used)]
 mod tests {
     use super::*;
 
@@ -246,5 +412,160 @@ mod tests {
         for path in ["feedback", "", "/a\nb", &format!("/{}", "x".repeat(300))] {
             assert!(main_path(path).is_err(), "{path:?}");
         }
+    }
+
+    /// On Linux the size goes in the screen's logical pixels; elsewhere in physical ones.
+    #[test]
+    fn the_size_is_asked_in_the_units_the_platform_keeps() {
+        let to = Rect { x: 0, y: 0, width: 2240, height: 1320 };
+        let asked = size_request(to, 2.0);
+        if cfg!(target_os = "linux") {
+            assert_eq!(asked, tauri::LogicalSize::new(1120.0, 660.0).into());
+        } else {
+            assert_eq!(asked, PhysicalSize::new(2240_u32, 1320_u32).into());
+        }
+        assert_eq!(size_request(to, f64::NAN), PhysicalSize::new(2240_u32, 1320_u32).into(), "an unknown scale");
+    }
+
+    /// The groups are the page's: `SETTINGS_SECTIONS` in router.tsx, in its order. A group added
+    /// there and not here would be refused, and 设置 would be the dialog for the rest of the run
+    /// (review of 2026-12-03).
+    #[test]
+    fn the_groups_are_the_pages() {
+        let router = include_str!("../../src/app/router.tsx");
+        let start = router.find("export const SETTINGS_SECTIONS").expect("router.tsx lists SETTINGS_SECTIONS");
+        let list = &router[start..];
+        let list = &list[..list.find("];").expect("the list closes")];
+        let groups: Vec<&str> = list.split('"').skip(1).step_by(2).collect();
+        assert_eq!(groups, SECTIONS);
+    }
+
+    /// A fake app with at most one settings window. Making one takes `make_time`, as WebView2 does,
+    /// and the window counts as open only once it is made, as Tauri registers it after the build.
+    struct FakeHost {
+        window: parking_lot::Mutex<Option<u32>>,
+        made: std::sync::atomic::AtomicU32,
+        make_time: Duration,
+        asked: parking_lot::Mutex<Vec<(u32, String)>>,
+        revealed: parking_lot::Mutex<Vec<u32>>,
+    }
+
+    impl FakeHost {
+        fn new(make_time: Duration) -> Self {
+            Self {
+                window: parking_lot::Mutex::new(None),
+                made: std::sync::atomic::AtomicU32::new(0),
+                make_time,
+                asked: parking_lot::Mutex::new(Vec::new()),
+                revealed: parking_lot::Mutex::new(Vec::new()),
+            }
+        }
+
+        fn makes(&self) -> u32 {
+            self.made.load(std::sync::atomic::Ordering::SeqCst)
+        }
+
+        /// The window closes (its ×), as the shell hears it.
+        fn close(&self, slot: &SettingsWindowSlot) {
+            *self.window.lock() = None;
+            closed(slot);
+        }
+    }
+
+    impl Host for FakeHost {
+        type Window = u32;
+
+        fn find(&self) -> Option<u32> {
+            *self.window.lock()
+        }
+
+        fn make(&self, _section: &str, _title: &str) -> Result<u32, String> {
+            let id = self.made.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+            // The build itself: the fake's own pause, the time the real one takes.
+            std::thread::sleep(self.make_time);
+            *self.window.lock() = Some(id);
+            Ok(id)
+        }
+
+        fn ask(&self, window: &u32, section: &str) -> Result<(), String> {
+            self.asked.lock().push((*window, section.to_owned()));
+            Ok(())
+        }
+
+        fn reveal(&self, window: &u32) {
+            self.revealed.lock().push(*window);
+        }
+
+        fn visible(&self, window: &u32) -> bool {
+            self.revealed.lock().contains(window)
+        }
+    }
+
+    /// Review of 2026-12-03: a double click on 设置 (or Ctrl+, held down) opened twice while
+    /// WebView2 was still making the first window. Neither call found a window, so both made one:
+    /// two native windows, or a refused second build that sent the page back to the dialog for the
+    /// rest of the run. The second open waits for the first and finds its window.
+    #[test]
+    fn regression_two_opens_at_once_make_one_window() {
+        let host = std::sync::Arc::new(FakeHost::new(Duration::from_millis(200)));
+        let slot = std::sync::Arc::new(SettingsWindowSlot::default());
+        let start = std::sync::Arc::new(std::sync::Barrier::new(2));
+        let opens: Vec<_> = ["general", "hotkey"]
+            .into_iter()
+            .map(|section| {
+                let (host, slot, start) = (host.clone(), slot.clone(), start.clone());
+                std::thread::spawn(move || {
+                    start.wait();
+                    open_with(host.as_ref(), &slot, section, "设置 - Voltip")
+                })
+            })
+            .collect();
+        let results: Vec<_> = opens.into_iter().map(|open| open.join().expect("no panic")).collect();
+        assert_eq!(host.makes(), 1, "{results:?}");
+        assert!(results.iter().all(Result::is_ok), "{results:?}");
+        assert!(host.revealed.lock().is_empty(), "nothing shows before the page has painted");
+    }
+
+    /// Review of 2026-12-03: 设置 opened again while the new window's page had not painted showed
+    /// the window at once (white in a dark theme), and the group it asked for went to a page that
+    /// was not listening yet. The window shows when the page says it has painted, and the page is
+    /// handed the group asked for meanwhile.
+    #[test]
+    fn regression_an_open_while_the_page_loads_waits_for_it_and_keeps_the_group() {
+        let host = FakeHost::new(Duration::ZERO);
+        let slot = SettingsWindowSlot::default();
+        assert_eq!(open_with(&host, &slot, "appearance", "t"), Ok(Opened::Made { window: 1, made: 1 }));
+        assert_eq!(open_with(&host, &slot, "hotkey", "t"), Ok(Opened::Found));
+        assert!(host.revealed.lock().is_empty(), "shown before the page painted");
+        assert!(host.asked.lock().is_empty(), "asked a page that is not listening yet");
+        assert_eq!(ready_with(&host, &slot), Some("hotkey".to_owned()));
+        assert_eq!(*host.revealed.lock(), vec![1]);
+        // Painted: an open asks the page and brings the window forward.
+        assert_eq!(open_with(&host, &slot, "network", "t"), Ok(Opened::Found));
+        assert_eq!(*host.asked.lock(), vec![(1, "network".to_owned())]);
+        assert_eq!(*host.revealed.lock(), vec![1, 1]);
+        assert_eq!(ready_with(&host, &slot), None, "nothing waits any more");
+    }
+
+    /// Review of 2026-12-03: the fallback of a window that was closed within two seconds took the
+    /// window opened after it by its label and showed it before its page had painted. A fallback
+    /// is for its own window only, and only while that window's page has not painted.
+    #[test]
+    fn regression_a_fallback_shows_only_its_own_window() {
+        let host = FakeHost::new(Duration::ZERO);
+        let slot = SettingsWindowSlot::default();
+        let Ok(Opened::Made { window: first, made: first_made }) = open_with(&host, &slot, "general", "t") else { panic!("made") };
+        host.close(&slot);
+        let Ok(Opened::Made { window: second, made: second_made }) = open_with(&host, &slot, "general", "t") else { panic!("made") };
+        assert!(!fallback_with(&host, &slot, &first, first_made), "the first window's fallback showed the second");
+        assert!(host.revealed.lock().is_empty());
+        // Its own fallback shows a window whose page never painted, and nothing once it has.
+        assert!(fallback_with(&host, &slot, &second, second_made));
+        assert_eq!(*host.revealed.lock(), vec![second]);
+        let host = FakeHost::new(Duration::ZERO);
+        let slot = SettingsWindowSlot::default();
+        let Ok(Opened::Made { window, made }) = open_with(&host, &slot, "general", "t") else { panic!("made") };
+        assert_eq!(ready_with(&host, &slot), None);
+        assert!(!fallback_with(&host, &slot, &window, made), "a painted page");
     }
 }

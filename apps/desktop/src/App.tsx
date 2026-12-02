@@ -77,7 +77,7 @@ export interface AppProps {
   systemLanguage?: string;
   /** The tray menu's requests; defaults to the desktop shell's `voltip://tray` event. */
   traySource?: TrayRequestSource;
-  /** The window 设置's own window runs in (docs/frontend.md §6.4); defaults to the Tauri window,
+  /** The window 设置's own window runs in (docs/frontend.md §4); defaults to the Tauri window,
    *  `null` outside one. Tests hand in a fake. */
   settingsWindowHost?: SettingsWindowHost | null;
 }
@@ -85,7 +85,7 @@ export interface AppProps {
 /** `/settings/:section` and `/feedback` are modals over the last page that was not a dialog
  *  (`background`), so the page beneath stays mounted; it is inert and hidden from assistive tech
  *  while the dialog is open. Where the shell can (Windows, Linux), `/settings/:section` opens 设置
- *  in a window of its own instead and the main window stays on `background` (docs/frontend.md §6.4,
+ *  in a window of its own instead and the main window stays on `background` (docs/frontend.md §4,
  *  user request 2026-12-02); if the shell cannot open it, 设置 is the dialog from then on. */
 function Routes() {
   const { route, background, navigate } = useRouter();

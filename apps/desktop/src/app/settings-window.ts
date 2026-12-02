@@ -5,10 +5,10 @@ import type { Backend } from "@voltip/shared";
 import { useEffect, useState } from "react";
 
 /** The event the shell sends an open settings window to show another group
- *  (`voltip_desktop_lib::settings_window::SECTION_EVENT`, docs/frontend.md §6.4). */
+ *  (`voltip_desktop_lib::settings_window::SECTION_EVENT`, docs/frontend.md §4). */
 export const SETTINGS_SECTION_EVENT = "voltip://settings-section";
 
-/** What 设置's own window asks of the window it runs in (docs/frontend.md §6.4). */
+/** What 设置's own window asks of the window it runs in (docs/frontend.md §4). */
 export interface SettingsWindowHost {
   /** Close this window. */
   close: () => void;

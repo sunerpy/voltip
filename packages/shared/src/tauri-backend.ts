@@ -462,7 +462,10 @@ export class TauriBackend implements Backend {
   }
 
   async settingsWindowReady() {
-    await this.transport.invoke("settings_window_ready");
+    return z
+      .string()
+      .nullable()
+      .parse(await this.transport.invoke("settings_window_ready"));
   }
 
   async openInMain(path: string) {

@@ -65,7 +65,7 @@ const DESKTOP_ONLY: &[&str] = &[
     "history_clear_corrected",
     "open_suggestions",
     "open_privacy",
-    // 设置's own window (docs/frontend.md §6.4).
+    // 设置's own window (docs/frontend.md §4).
     "settings_window_supported",
     "settings_window_open",
     "settings_window_ready",

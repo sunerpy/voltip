@@ -203,7 +203,13 @@ fn run_app(
             wait_for(|| handle.try_state::<Bridge>().map(|_| ()));
             body(&handle, &webview, &rx);
         }));
-        // Closing the only window ends the mock event loop, so `app.run` below returns.
+        // Closing every window ends the mock event loop, so `app.run` below returns: a test that
+        // opened another one (the settings window) and failed before closing it must not hang.
+        for (label, window) in handle.webview_windows() {
+            if label != webview.label() {
+                let _ = window.close();
+            }
+        }
         webview.close().unwrap();
         outcome
     });
@@ -610,6 +616,29 @@ fn regression_a_key_that_never_reads_as_down_does_not_stop_a_hold_take() {
     });
 }
 
+/// Review of 2026-12-03: 设置 in a window of its own (docs/frontend.md §4) closes without its page
+/// running its clean-up, so a window closed while it recorded a chord never ended the recording:
+/// every global hotkey stayed unregistered until Voltip restarted. When the window that suspended
+/// the hotkeys goes, they come back; another window going changes nothing.
+#[test]
+fn regression_a_window_closed_while_recording_a_chord_gives_the_hotkeys_back() {
+    with_running_app(|app, webview, _| {
+        wait_state(webview, |s| s.identity.is_some());
+        let registry = app.state::<Arc<voltip_desktop_lib::hotkey::HotkeyRegistry>>();
+        assert_eq!(invoke(webview, "hotkey_capture", json!({ "active": true })), Ok(Value::Null));
+        assert!(registry.capturing());
+        voltip_desktop_lib::window_gone(app, "settings");
+        assert!(registry.capturing(), "another window went: the recording goes on");
+        voltip_desktop_lib::window_gone(app, webview.label());
+        assert!(!registry.capturing(), "the window that recorded is gone, and the hotkeys stayed suspended");
+        // A recording that ended by itself is not ended again.
+        assert_eq!(invoke(webview, "hotkey_capture", json!({ "active": true })), Ok(Value::Null));
+        assert_eq!(invoke(webview, "hotkey_capture", json!({ "active": false })), Ok(Value::Null));
+        voltip_desktop_lib::window_gone(app, webview.label());
+        assert!(!registry.capturing());
+    });
+}
+
 /// The settings page suspends the OS registration while it records (otherwise the bound chord is
 /// swallowed by `RegisterHotKey` and never reaches the webview). Headless shells only track the
 /// flag, but the command must exist, accept both edges and reject a missing argument.
@@ -722,10 +751,12 @@ fn regression_the_pill_is_movable_where_the_session_can_place_it() {
     });
 }
 
-/// docs/frontend.md §6.4, user request 2026-12-02 (「让设置框可以拖拽移动，不能再与主窗口一起移动」):
-/// on Windows and Linux 设置 opens in a window of its own, once. Asked again, the same window is
-/// told to show the other group; a group the page does not have is refused; the page's word that
-/// it has painted is taken. macOS answers that 设置 stays the dialog, and makes no window.
+/// docs/frontend.md §4, user request 2026-12-02 (「让设置框可以拖拽移动，不能再与主窗口一起移动」):
+/// on Windows and Linux 设置 opens in a window of its own. Asked again while its page loads, the
+/// group waits for the page, which `settings_window_ready` hands it; asked again once it has
+/// painted, the window is told to show the other group. A group the page does not have is refused.
+/// macOS answers that 设置 stays the dialog, and makes no window. (Two opens at once make one
+/// window: `settings_window::tests::regression_two_opens_at_once_make_one_window`.)
 #[test]
 fn settings_open_in_a_window_of_their_own_once_where_the_shell_has_one() {
     with_running_app(|app, webview, _| {
@@ -746,19 +777,23 @@ fn settings_open_in_a_window_of_their_own_once_where_the_shell_has_one() {
         app.listen_any("voltip://settings-section", move |ev| {
             let _ = tx.send(ev.payload().to_owned());
         });
+        // Asked again while its page is loading: the group waits for the page, which gets it once
+        // it has painted.
         assert_eq!(invoke(webview, "settings_window_open", json!({ "section": "network", "title": "设置 - Voltip" })), Ok(Value::Bool(true)));
+        assert_eq!(invoke(webview, "settings_window_ready", json!({})), Ok(json!("network")));
+        assert_eq!(invoke(webview, "settings_window_ready", json!({})), Ok(Value::Null), "handed over once");
+        // Painted: the open window is asked for the group.
+        assert_eq!(invoke(webview, "settings_window_open", json!({ "section": "about", "title": "设置 - Voltip" })), Ok(Value::Bool(true)));
         let request: Value = serde_json::from_str(&sections.recv_timeout(STEP_TIMEOUT).expect("the open window is asked")).unwrap();
-        assert_eq!(request, json!({ "section": "network" }));
-        assert_eq!(app.webview_windows().keys().filter(|label| label.as_str() == "settings").count(), 1, "one settings window");
+        assert_eq!(request, json!({ "section": "about" }));
         let refused = invoke(webview, "settings_window_open", json!({ "section": "engines", "title": "x" }));
         assert!(refused.as_ref().is_err_and(|e| e.to_string().contains("engines")), "{refused:?}");
-        assert_eq!(invoke(webview, "settings_window_ready", json!({})), Ok(Value::Null));
         // The mock event loop ends when its last window closes (`run_app`): this one goes first.
         window.close().unwrap();
     });
 }
 
-/// docs/frontend.md §6.4: a page of the main window the settings window hands over (反馈 from 关于)
+/// docs/frontend.md §4: a page of the main window the settings window hands over (反馈 from 关于)
 /// reaches the main window as `{ "action": "navigate" }`; anything that is not a path of its router
 /// is refused.
 #[test]

@@ -606,7 +606,12 @@ describe("Settings · 听写 · 插入后提示显示时长 (docs/dictation.md s
     const pane = within(dialog).getByTestId("dictation-pane");
     const dwell = within(pane).getByRole("spinbutton", { name: "插入后提示显示时长" });
     expect(dwell).toHaveValue("10");
-    expect(within(pane).getByRole("button", { name: "增加 0.1 秒" })).toBeDisabled();
+    // At the top of the range + is marked unavailable and does nothing; it stays focusable (review
+    // of 2026-12-03, NumberField).
+    expect(within(pane).getByRole("button", { name: "增加 0.1 秒" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
     expect(backend.peek().settings.engines.done_dwell_ms).toBe(20_000);
   });
 

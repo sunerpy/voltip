@@ -9,7 +9,7 @@ import { useEffect, useRef } from "react";
 export const TRAY_EVENT = "voltip://tray";
 
 /** A tray entry, or `{ navigate }`: a page of the main window that 设置's own window handed over
- *  (`main_window_navigate`, docs/frontend.md §6.4). */
+ *  (`main_window_navigate`, docs/frontend.md §4). */
 export type TrayRequest =
   | "settings"
   | "update"

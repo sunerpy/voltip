@@ -292,7 +292,7 @@ if ! timeout 10 sh -c 'until grep -q overlay_position "$1"; do sleep 0.2; done' 
 fi
 echo "smoke-desktop-linux: the pill was dragged from $from_x,$from_y to $X,$Y and its place saved"
 grep -iE "dictation" "$data/app.log" | sed -E 's/\x1b\[[0-9;]*m//g' | tail -4
-# 设置 in a window of its own (docs/frontend.md §6.4), user request 2026-12-02: 「让设置框可以拖拽移动，
+# 设置 in a window of its own (docs/frontend.md §4), user request 2026-12-02: 「让设置框可以拖拽移动，
 # 不能再与主窗口一起移动。」 Ctrl+, in the main window opens it; a drag of its title row moves that
 # window and leaves the main window where it is; Esc closes it. (Before, the settings were a dialog
 # in the main window whose header dragged the main window along.) Without a window manager the

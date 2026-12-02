@@ -339,6 +339,9 @@ pub struct HotkeyRegistry {
     /// The settings page is recording a new chord: the OS registration is suspended so the chord
     /// reaches the webview instead of being swallowed by `RegisterHotKey` (or starting a capture).
     capturing: Mutex<bool>,
+    /// The window whose page suspended it: when that window goes without ending the recording,
+    /// the hotkeys come back (`crate::window_gone`, review of 2026-12-03).
+    capture_owner: Mutex<Option<String>>,
     cancel: Mutex<CancelKey>,
     /// The cancel shortcuts the OS accepted for the running take (what `Unregister` releases).
     cancel_registered: Mutex<Vec<String>>,
@@ -362,6 +365,16 @@ impl HotkeyRegistry {
     /// Whether registration is currently suspended for the recorder.
     pub fn capturing(&self) -> bool {
         *self.capturing.lock()
+    }
+
+    /// The window recording a chord: `Some` when a page started a recording, `None` once it ended.
+    pub fn set_capture_owner(&self, owner: Option<String>) {
+        *self.capture_owner.lock() = owner;
+    }
+
+    /// Whether window `label` started the recording that runs.
+    pub fn capture_owner_is(&self, label: &str) -> bool {
+        self.capturing() && self.capture_owner.lock().as_deref() == Some(label)
     }
 
     /// Headless shells (no global-shortcut plugin) only track the flag.

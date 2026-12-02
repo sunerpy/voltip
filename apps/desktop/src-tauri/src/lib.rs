@@ -527,6 +527,7 @@ fn settings_set_recording(bridge: tauri::State<'_, Bridge>, recording: voltip_co
 #[tauri::command]
 fn hotkey_capture<R: Runtime>(
     app: tauri::AppHandle<R>,
+    webview: tauri::Webview<R>,
     bridge: tauri::State<'_, Bridge>,
     registry: tauri::State<'_, Arc<hotkey::HotkeyRegistry>>,
     options: tauri::State<'_, ShellOptions>,
@@ -537,6 +538,8 @@ fn hotkey_capture<R: Runtime>(
     } else {
         registry.set_capturing_flag(active);
     }
+    // The window recording: should it go before the recording ends, the hotkeys come back.
+    registry.set_capture_owner(active.then(|| webview.label().to_owned()));
     Ok(())
 }
 
@@ -1575,12 +1578,14 @@ async fn audio_outputs() -> Result<audio::Outputs, String> {
 /// on `on_frame`. Returns the subscription id for `audio_meter_stop`. The hub owns the microphone:
 /// while a dictation records, frames come from the recorder instead of a second device open.
 #[tauri::command]
-async fn audio_meter_start(
+async fn audio_meter_start<R: Runtime>(
+    webview: tauri::Webview<R>,
     hub: tauri::State<'_, Arc<audio::AudioHub>>,
     device_id: Option<String>,
     on_frame: tauri::ipc::Channel<audio::Frame>,
 ) -> Result<u64, String> {
-    audio::start(hub.inner().clone(), device_id, on_frame).await
+    // Owned by the calling window: when it goes, so does the subscription (`window_gone`).
+    audio::start(hub.inner().clone(), Some(webview.label().to_owned()), device_id, on_frame).await
 }
 
 /// Remove one level subscriber; the device meter closes with the last one.
@@ -1612,7 +1617,7 @@ fn overlay_movable(slot: tauri::State<'_, overlay::OverlaySlot>) -> bool {
     slot.movable()
 }
 
-/// Whether 设置 opens in a window of its own (docs/frontend.md §6.4): on Windows and Linux.
+/// Whether 设置 opens in a window of its own (docs/frontend.md §4): on Windows and Linux.
 #[tauri::command]
 fn settings_window_supported() -> bool {
     settings_window::supported()
@@ -1627,13 +1632,14 @@ async fn settings_window_open<R: Runtime>(app: tauri::AppHandle<R>, section: Str
     settings_window::open(&app, &section, &title, owned)
 }
 
-/// The settings window's page has painted its state: the window shows.
+/// The settings window's page has painted its state: the window shows. Answers the group asked for
+/// while the page was loading (`null` when none), for the page to show.
 #[tauri::command]
-fn settings_window_ready<R: Runtime>(app: tauri::AppHandle<R>) {
-    settings_window::ready(&app);
+fn settings_window_ready<R: Runtime>(app: tauri::AppHandle<R>) -> Option<String> {
+    settings_window::ready(&app)
 }
 
-/// A page of the main window that the settings window hands over (docs/frontend.md §6.4): 反馈
+/// A page of the main window that the settings window hands over (docs/frontend.md §4): 反馈
 /// from 关于, the setup guide from 通用.
 #[tauri::command]
 fn main_window_navigate<R: Runtime>(app: tauri::AppHandle<R>, path: String) -> Result<(), String> {
@@ -1744,7 +1750,7 @@ pub struct ShellOptions {
     /// notice is then only logged and managed as [`keychain_notice::KeychainUnavailable`].
     pub shows_notices: bool,
     /// Make the main window the owner of 设置's own window (Windows), or what it is transient for
-    /// (Linux; docs/frontend.md §6.4). Off on the mock runtime, whose windows have no native handle.
+    /// (Linux; docs/frontend.md §4). Off on the mock runtime, whose windows have no native handle.
     pub owns_windows: bool,
 }
 
@@ -1763,10 +1769,36 @@ impl ShellOptions {
 /// Label of the main window in `tauri.conf.json`.
 pub const MAIN_WINDOW: &str = "main";
 
+/// Window `label` is gone (its ×, Esc, the window manager). What its page started and could no
+/// longer end ends here: 设置 in a window of its own (docs/frontend.md §4) closes without its page
+/// running its clean-up (review of 2026-12-03). A level meter it subscribed goes, so a microphone
+/// test running when it closed does not keep the device open; a chord recording it started ends, so
+/// the global hotkeys it suspended come back.
+pub fn window_gone<R: Runtime>(app: &tauri::AppHandle<R>, label: &str) {
+    if let Some(hub) = app.try_state::<Arc<audio::AudioHub>>() {
+        hub.unsubscribe_owner(label);
+    }
+    if let Some(registry) = app.try_state::<Arc<hotkey::HotkeyRegistry>>()
+        && registry.capture_owner_is(label)
+    {
+        tracing::info!(window = label, "the window recording a chord is gone; the hotkeys come back");
+        registry.set_capture_owner(None);
+        match (app.try_state::<ShellOptions>(), app.try_state::<Bridge>()) {
+            (Some(options), Some(bridge)) if options.global_hotkey => hotkey::set_capture(app, &bridge, &registry, false),
+            _ => registry.set_capturing_flag(false),
+        }
+    }
+    if label == settings_window::SETTINGS_WINDOW
+        && let Some(slot) = app.try_state::<settings_window::SettingsWindowSlot>()
+    {
+        settings_window::closed(&slot);
+    }
+}
+
 /// Event to the main window for something its webview finishes once the window is up: the tray's
 /// 设置… and 检查更新… (`platform::tray`), the result card's 打开历史 (`{ "action": "history" }`,
 /// docs/dictation.md §28), and a page 设置's own window hands over (`{ "action": "navigate", "path" }`,
-/// docs/frontend.md §6.4).
+/// docs/frontend.md §4).
 pub const MAIN_REQUEST_EVENT: &str = "voltip://tray";
 
 /// Bring the main window to the front: a second launch without arguments, a tray click, and the
@@ -1903,6 +1935,7 @@ pub fn attach_bridge<R: Runtime>(
     app.manage(options);
     app.manage(hub);
     app.manage(overlay::OverlaySlot::default());
+    app.manage(settings_window::SettingsWindowSlot::default());
     app.manage(overlay::PillStacking::default());
     app.manage(feedback::Attachments::default());
     app.manage(paste_probe);
@@ -1934,7 +1967,12 @@ pub fn build_app<R: Runtime>(
     };
     // Closing the main window hides it where the tray or the Dock brings it back and quits
     // elsewhere (`platform::on_window_event`).
-    let builder = builder.on_window_event(platform::on_window_event);
+    let builder = builder.on_window_event(|window, event| {
+        platform::on_window_event(window, event);
+        if matches!(event, tauri::WindowEvent::Destroyed) {
+            window_gone(window.app_handle(), window.label());
+        }
+    });
     builder
         .setup(move |app| match attach_bridge(app.handle(), config, store, options, ports) {
             Ok(()) => Ok(()),

@@ -44,7 +44,7 @@ describe("tray requests", () => {
     // docs/dictation.md §35: the learn notice's 查看 and 打开设置.
     expect(trayRequestOf({ action: "suggestions" })).toBe("suggestions");
     expect(trayRequestOf({ action: "privacy" })).toBe("privacy");
-    // docs/frontend.md §6.4: a page 设置's own window hands over to the main window.
+    // docs/frontend.md §4: a page 设置's own window hands over to the main window.
     expect(trayRequestOf({ action: "navigate", path: "/feedback" })).toEqual({
       navigate: "/feedback",
     });

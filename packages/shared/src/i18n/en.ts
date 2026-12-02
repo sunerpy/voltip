@@ -2889,7 +2889,7 @@ export const en: Messages = {
   settings: {
     title: "Settings",
     groupsLabel: "Settings groups",
-    /** The title of 设置's own window (docs/frontend.md §6.4), in the system's window list. */
+    /** The title of 设置's own window (docs/frontend.md §4), in the system's window list. */
     windowTitle: "Settings - Voltip",
     escClose: "Close",
     close: "Close",

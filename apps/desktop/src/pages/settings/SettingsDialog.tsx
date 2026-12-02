@@ -36,7 +36,7 @@ function tabId(section: string): string {
  *  模型 are pages of the main layout (user feedback 2026-09-28). Esc and 关闭 call `onClose`; ↑/↓
  *  move between groups.
  *
- *  `frame`: `window` is 设置's own window (Windows, Linux; docs/frontend.md §6.4), whose title row
+ *  `frame`: `window` is 设置's own window (Windows, Linux; docs/frontend.md §4), whose title row
  *  and header drag that window, so the settings move on the desktop by themselves (user reports
  *  2026-11-19 and 2026-12-02); `dialog` is the modal over the main window (macOS, the browser
  *  preview), which drags nothing: the main window never moves with it. */
@@ -106,7 +106,7 @@ export function SettingsPanel({
           : "flex h-full w-full overflow-hidden bg-surface"
       }>
       <nav className="flex w-[200px] shrink-0 flex-col border-r border-border bg-nav pb-3">
-        {/* In its own window the title row and the header drag that window (docs/frontend.md §6.4). */}
+        {/* In its own window the title row and the header drag that window (docs/frontend.md §4). */}
         <div {...drag} className="select-none px-4 pb-3 pt-3">
           <h2 id={TITLE_ID} className="text-[14px] font-semibold text-fg">
             {t("settings.title")}
@@ -206,7 +206,7 @@ export function SettingsPanel({
 
 /** Settings as a modal over the page beneath (`/settings/:section`): Esc, 关闭 and a click on the
  *  scrim close back to the router's `background`. Where the shell can, 设置 opens in a window of
- *  its own instead (`SettingsWindow`, docs/frontend.md §6.4). */
+ *  its own instead (`SettingsWindow`, docs/frontend.md §4). */
 export function SettingsDialog({ section }: { section: SettingsSection }) {
   const { navigate, background } = useRouter();
   const close = useCallback(() => {

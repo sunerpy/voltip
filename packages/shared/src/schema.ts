@@ -4325,7 +4325,8 @@ export interface CommandArgs {
   /** Open 设置 on `section` in its own window, or bring the open one forward on it
    *  (`Backend.openSettingsWindow`); `title` is the window's, in the UI language. */
   settings_window_open: { section: string; title: string };
-  /** The settings window has painted its state (`Backend.settingsWindowReady`): the shell shows it. */
+  /** The settings window has painted its state (`Backend.settingsWindowReady`): the shell shows it
+   *  and answers the group asked for while the page was loading, or `null`. */
   settings_window_ready: undefined;
   /** A page of the main window that the settings window hands over (`Backend.openInMain`): the
    *  main window comes up on `path` (反馈 from 关于, the setup guide from 通用). */

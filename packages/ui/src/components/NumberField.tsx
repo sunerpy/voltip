@@ -29,6 +29,12 @@ export interface NumberFieldProps {
  *  never answered): then the field shows what is set again, not what was asked for. */
 const PENDING_MS = 1500;
 
+/** − at the bottom of the range and + at the top: dimmed and inert, but still in the tab order
+ *  (`aria-disabled`, not `disabled`), as Pagination's ends, so a keyboard that stepped to an end
+ *  keeps its place instead of dropping the focus to the page. */
+const INERT =
+  "aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:hover:text-fg-muted";
+
 function decimalsOf(step: number): number {
   const text = String(step);
   const dot = text.indexOf(".");
@@ -84,6 +90,8 @@ export function NumberField({
   };
   const shown = pending ?? value;
   const text = String(tidy(shown));
+  const atMin = shown <= min;
+  const atMax = shown >= max;
 
   const commit = (next: number) => {
     setDraft(undefined);
@@ -126,9 +134,11 @@ export function NumberField({
         <IconButton
           icon="minus"
           label={decreaseLabel}
-          disabled={disabled || shown <= min}
+          disabled={disabled}
+          aria-disabled={atMin || undefined}
+          className={INERT}
           onClick={() => {
-            stepBy(-1);
+            if (!atMin) stepBy(-1);
           }}
         />
         <input
@@ -154,9 +164,11 @@ export function NumberField({
         <IconButton
           icon="plus"
           label={increaseLabel}
-          disabled={disabled || shown >= max}
+          disabled={disabled}
+          aria-disabled={atMax || undefined}
+          className={INERT}
           onClick={() => {
-            stepBy(1);
+            if (!atMax) stepBy(1);
           }}
         />
       </div>

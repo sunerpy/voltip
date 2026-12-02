@@ -69,20 +69,30 @@ describe("NumberField", () => {
     expect(onCommit.mock.calls.map(([n]) => n)).toEqual([2.6, 2.5, 2.4]);
   });
 
-  it("stops at its ends: the button that would pass one is disabled", async () => {
+  /** Review of 2026-12-03: at an end the button was `disabled` while it had the focus, and the
+   *  focus fell to the page, so the next Tab started from the top of the window. The button at an
+   *  end is marked unavailable (`aria-disabled`), does nothing, and keeps the focus. */
+  it("regression: stops at its ends and keeps the keyboard on the button there", async () => {
     const user = userEvent.setup();
     const onCommit = vi.fn<(n: number) => void>();
     const { unmount } = render(<Harness initial={0.4} onCommit={onCommit} />);
-    await user.click(minus());
+    minus().focus();
+    await user.keyboard("{Enter}");
     expect(field()).toHaveValue("0.3");
-    expect(minus()).toBeDisabled();
-    expect(plus()).toBeEnabled();
+    expect(minus()).toHaveFocus();
+    expect(minus()).toHaveAttribute("aria-disabled", "true");
+    expect(minus()).toBeEnabled();
+    await user.keyboard("{Enter}");
+    expect(field()).toHaveValue("0.3");
+    expect(plus()).not.toHaveAttribute("aria-disabled");
     unmount();
     render(<Harness initial={9.95} onCommit={onCommit} />);
     // A number off the grid (a settings file edited by hand) steps onto it.
     await user.click(plus());
     expect(field()).toHaveValue("10");
-    expect(plus()).toBeDisabled();
+    expect(plus()).toHaveFocus();
+    expect(plus()).toHaveAttribute("aria-disabled", "true");
+    await user.click(plus());
     expect(onCommit.mock.calls.map(([n]) => n)).toEqual([0.3, 10]);
   });
 
