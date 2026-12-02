@@ -40,6 +40,7 @@ import { useAudioMeter } from "../features/audio/useAudioMeter";
 import { useChosenMicrophone } from "../features/audio/useMicrophoneTest";
 import { useLevelHistory, useStageNow, useTickingNow } from "../features/dictation/useDictation";
 import { useOverlayWindowState } from "../features/overlay/useOverlayWindowState";
+import { usePillDrag } from "../features/overlay/usePillDrag";
 import { useAppearance } from "../app/appearance";
 import { pasteToast } from "../features/history/paste";
 
@@ -373,20 +374,78 @@ function LearnedCard({ notice, theme }: { notice: LearnNotice; theme: string }) 
 
 /** The transparent pill window. The shell loads it on `state=live` and only shows / hides it; the
  *  pill itself follows `state.dictation`, the meter channel and the live preview. */
+/** What decides what the pill window paints: the shell's window state, the take and the learn
+ *  notice. */
+interface OverlayView {
+  current: string | undefined;
+  dictation: DictationStatus;
+  notice: LearnNotice | null | undefined;
+}
+
+/** Whether `view` paints nothing: the window's blank or unknown states, a live take that is idle,
+ *  the learn notice once it went. */
+function paintsNothing(view: OverlayView): boolean {
+  if (view.current === COPIED_STATE) return false;
+  if (view.current === LEARNED_STATE) return view.notice == null;
+  if (view.current === LIVE_STATE) return pillStateFor(view.dictation.phase) === undefined;
+  return true;
+}
+
+/** The pill window. Where the pill can be placed (Windows, X11), the user drags it by its body
+ *  (docs/dictation.md §38): the cursor says so, and while it is held it keeps what it shows. */
 export function Overlay({ state }: OverlayProps) {
+  const { backend } = useBackend();
+  const drag = usePillDrag(backend);
+  return (
+    <div
+      className={[
+        "h-full",
+        drag.movable ? "touch-none [&_[data-testid='overlay-window']>*]:cursor-grab" : "",
+        drag.dragging ? "[&_*]:cursor-grabbing!" : "",
+      ].join(" ")}
+      data-testid="overlay-drag"
+      data-movable={drag.movable ? "" : undefined}
+      data-dragging={drag.dragging ? "" : undefined}
+      onPointerDown={drag.onPointerDown}>
+      <OverlayBody state={state} hold={drag.dragging} />
+    </div>
+  );
+}
+
+function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
   const pillTheme = floatingTheme(useAppearance().resolvedTheme);
   const { backend } = useBackend();
   const { t, locale } = useI18n();
   const uiState = useUiState();
   // docs/dictation.md §28: what the card's last button did, for the take it was pressed on.
   const [feedback, setFeedback] = useState<{ session: number; text: string } | undefined>();
-  const dictation = uiState.dictation;
+  // The shell drives the pill window through `voltip://overlay` events; the route's `state` is only
+  // the first frame. `blank` paints nothing (prewarmed window, and the frame before hiding).
+  const live: OverlayView = {
+    current: useOverlayWindowState(state),
+    dictation: uiState.dictation,
+    notice: uiState.learn_notice,
+  };
+  // docs/dictation.md §38: while the user holds the pill, a view that paints nothing (the take went
+  // idle, the notice went) keeps the last one that painted, until it is let go; the shell hides the
+  // window after that. The last such view is state adjusted during render (React's pattern for
+  // state that follows other values), never a ref read while rendering.
+  const [lastPainted, setLastPainted] = useState<OverlayView>(live);
+  const blankNow = paintsNothing(live);
+  if (
+    !blankNow &&
+    (lastPainted.current !== live.current ||
+      lastPainted.dictation !== live.dictation ||
+      lastPainted.notice !== live.notice)
+  ) {
+    setLastPainted(live);
+  }
+  const view = hold && blankNow && !paintsNothing(lastPainted) ? lastPainted : live;
+  const current = view.current;
+  const dictation = view.dictation;
   // The pill's mode tag names where the audio goes: a remote provider or the local model.
   const asrMode =
     uiState.engines.asr_provider === "local" ? t("overlay.live.local") : t("overlay.live.cloud");
-  // The shell drives the pill window through `voltip://overlay` events; the route's `state` is only
-  // the first frame. `blank` paints nothing (prewarmed window, and the frame before hiding).
-  const current = useOverlayWindowState(state);
   const pill = current === LIVE_STATE ? pillStateFor(dictation.phase) : undefined;
   const listening = pill !== undefined && dictation.phase.phase === "listening";
   // While the recorder is open the core broadcasts its levels through the same meter channel.
@@ -394,14 +453,13 @@ export function Overlay({ state }: OverlayProps) {
   const levels = useLevelHistory(listening ? meter.frame : undefined, LIVE_BARS);
   const now = useTickingNow(listening);
   const stageNow = useStageNow(pill !== undefined && dictation.phase.phase === "processing");
+  const blank = (
+    <div className="h-full bg-transparent" data-testid="overlay-window" data-state="blank" />
+  );
 
   if (current === LEARNED_STATE) {
-    const notice = uiState.learn_notice;
-    if (notice == null) {
-      return (
-        <div className="h-full bg-transparent" data-testid="overlay-window" data-state="blank" />
-      );
-    }
+    const notice = view.notice;
+    if (notice == null) return blank;
     return <LearnedCard notice={notice} theme={pillTheme} />;
   }
   if (current === COPIED_STATE) {
@@ -415,11 +473,7 @@ export function Overlay({ state }: OverlayProps) {
       </div>
     );
   }
-  if (pill === undefined) {
-    return (
-      <div className="h-full bg-transparent" data-testid="overlay-window" data-state="blank" />
-    );
-  }
+  if (pill === undefined) return blank;
 
   const phase = dictation.phase;
   const label = takePhaseLabel(dictation, now, locale);

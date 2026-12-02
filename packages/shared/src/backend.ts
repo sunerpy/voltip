@@ -1,5 +1,6 @@
 import type {
   AcceptOutcome,
+  OverlayDragPhase,
   AppRef,
   ArgsOf,
   BackupExportOutcome,
@@ -190,6 +191,18 @@ export interface Backend {
   /** The result card's 粘贴 (`overlay_paste`, §28): `text` into the window in front of Voltip, or
    *  copied; resolves with what became of it, as `pasteText` does. */
   overlayPaste(text: string): Promise<PasteOutcome>;
+  /** One message of a drag of the pill (`overlay_drag`, docs/dictation.md §38): the shell reads the
+   *  cursor and moves the pill's window; `end` saves where it was let go. `pressed`, at the start:
+   *  where on the pill's page the pointer was pressed, from its top-left, in device pixels. */
+  overlayDrag(
+    phase: OverlayDragPhase,
+    id: number,
+    seq: number,
+    pressed?: { x: number; y: number },
+  ): Promise<void>;
+  /** Whether the pill can be dragged in this session (`overlay_movable`, §38): on Windows and X11,
+   *  not on macOS, a pure Wayland session or the phone. */
+  overlayMovable(): Promise<boolean>;
   /** The result card's 打开历史 (`open_history`, §28): the main window comes up on the history page. */
   openHistory(): Promise<void>;
   /** The learn notice's 查看 (`open_suggestions`, docs/dictation.md §35): the main window comes up
@@ -197,6 +210,18 @@ export interface Backend {
   openSuggestions(): Promise<void>;
   /** The learn notice's 打开设置 (`open_privacy`, §35): the main window comes up on 设置 › 隐私. */
   openPrivacy(): Promise<void>;
+  /** Whether 设置 opens in a window of its own (`settings_window_supported`, docs/frontend.md
+   *  §4): on Windows and Linux, not on macOS, in the browser preview or on the phone. */
+  settingsWindowSupported(): Promise<boolean>;
+  /** Open 设置 on `section` in its own window, or bring the open one forward on it
+   *  (`settings_window_open`); false where 设置 stays a dialog. `title` is the window's title. */
+  openSettingsWindow(section: string, title: string): Promise<boolean>;
+  /** The settings window has painted its state (`settings_window_ready`): the shell shows it, and
+   *  answers the group asked for while the page was loading (`null` when none). */
+  settingsWindowReady(): Promise<string | null>;
+  /** The main window comes up on `path` (`main_window_navigate`): a page the settings window hands
+   *  over, such as 反馈 from 设置 › 关于. */
+  openInMain(path: string): Promise<void>;
   /** Open the vendor's API-key page (`site`'s, for a vendor with several, docs/dictation.md
    *  §3.2), with `page: "quota"` its page of free quota and usage, or with `page: "setup"` the page
    *  where its service is activated (§3.16), in the browser (`provider_console_open`); the shell

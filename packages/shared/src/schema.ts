@@ -263,19 +263,19 @@ export const fallbackSettingsSchema = z.object({
 });
 export type FallbackSettings = z.infer<typeof fallbackSettingsSchema>;
 
-/** `voltip_core::DONE_DWELL_MS_CHOICES`: the dwells 设置 › 听写「插入后提示显示时长」 offers
- *  (docs/dictation.md §2), in ms, shortest first. */
-export const DONE_DWELL_MS_CHOICES = [300, 500, 800, 1000, 1500, 2500, 4000] as const;
+/** `voltip_core::MIN_DONE_DWELL_MS` and `MAX_DONE_DWELL_MS`: the range 设置 › 听写
+ *  「插入后提示显示时长」 takes (docs/dictation.md §2), in ms. Any number in it is the user's to set
+ *  (user request 2026-12-02; until then seven fixed choices from 0.3 to 4 s). */
+export const DONE_DWELL_MS_RANGE = { min: 300, max: 10_000 } as const;
+/** What the settings page's − and + change, and the grid a typed time is rounded to, in ms. */
+export const DONE_DWELL_STEP_MS = 100;
 /** `voltip_core::DEFAULT_DONE_DWELL_MS`: the default of `done_dwell_ms`, the usual 2.5 s. */
 export const DEFAULT_DONE_DWELL_MS = 2500;
 /** `voltip_core::done_dwell` (docs/dictation.md §2): how long the notice stays for a saved
- *  `done_dwell_ms`, held to the range of the choices (a settings file edited by hand may hold any
+ *  `done_dwell_ms`, held to `DONE_DWELL_MS_RANGE` (a settings file edited by hand may hold any
  *  number). */
 export function doneDwellMs(saved: number): number {
-  return Math.min(
-    Math.max(...DONE_DWELL_MS_CHOICES),
-    Math.max(Math.min(...DONE_DWELL_MS_CHOICES), saved),
-  );
+  return Math.min(DONE_DWELL_MS_RANGE.max, Math.max(DONE_DWELL_MS_RANGE.min, saved));
 }
 
 /** `Settings.engines` (`voltip_core::engines::EngineSettings`, `#[serde(default)]`): one provider
@@ -335,9 +335,9 @@ export const engineSettingsSchema = z.object({
    *  Rust writes it only when on. */
   follow_edits: z.boolean().default(false),
   /** 插入后提示显示时长 (docs/dictation.md §2): how long the pill stays after a take was pasted,
-   *  or copied on purpose, in ms. One of `DONE_DWELL_MS_CHOICES`: the core checks a new one, so
+   *  or copied on purpose, in ms. Inside `DONE_DWELL_MS_RANGE`: the core checks a new one, so
    *  any whole number Rust's `u32` holds parses here, and a settings file edited by hand still
-   *  loads (`doneDwellMs` holds it to the choices' range). Rust omits the default. */
+   *  loads (`doneDwellMs` holds it to the range). Rust omits the default. */
   done_dwell_ms: z.number().int().nonnegative().default(DEFAULT_DONE_DWELL_MS),
   /** The recognition fallback models (docs/dictation.md §3.5); absent = off, none listed. */
   asr_fallback: fallbackSettingsSchema.optional(),
@@ -614,6 +614,22 @@ export function defaultRecordingSettings(): RecordingSettings {
 export const OVERLAY_PLACEMENTS = ["bottom", "top", "off"] as const;
 export const overlayPlacementSchema = z.enum(OVERLAY_PLACEMENTS);
 export type OverlayPlacement = z.infer<typeof overlayPlacementSchema>;
+
+/** The largest share of an `OverlayPosition` (`voltip_core::OVERLAY_POSITION_MAX`): the right or
+ *  bottom edge. */
+export const OVERLAY_POSITION_MAX = 10_000;
+/** Where the user dragged the pill (`voltip_core::OverlayPosition`, docs/dictation.md §38): the
+ *  window's top-left corner as a share of the room its monitor's work area leaves around it. */
+export const overlayPositionSchema = z.object({
+  monitor: z.string().optional(),
+  x: z.number().int().min(0).max(OVERLAY_POSITION_MAX),
+  y: z.number().int().min(0).max(OVERLAY_POSITION_MAX),
+});
+export type OverlayPosition = z.infer<typeof overlayPositionSchema>;
+
+/** The phases of one drag of the pill (`overlay_drag`, docs/dictation.md §38). */
+export const OVERLAY_DRAG_PHASES = ["start", "move", "end"] as const;
+export type OverlayDragPhase = (typeof OVERLAY_DRAG_PHASES)[number];
 
 /** The lone-key trigger's keys (`voltip_platform::solo_key::SoloKey`, docs/dictation.md §13.1), in
  *  the order the settings page lists them. `fn` exists only on macOS. */
@@ -958,6 +974,9 @@ export const settingsSchema = z.object({
   /** docs/dictation.md §4.6.1; an older `settings.json` or core reads as weekly, default folder. */
   backup: backupSettingsSchema.default(defaultBackupSettings),
   overlay: overlayPlacementSchema.default("bottom"),
+  /** docs/dictation.md §38: where the user dragged the pill. Absent when it was not dragged, or the
+   *  placement was chosen since; an older `settings.json` or core has none. */
+  overlay_position: overlayPositionSchema.optional(),
   /** The microphone takes record from: an `audio_devices` id, or `null` for the system default.
    *  Always serialised; an older `settings.json` or core reads as the default. */
   microphone: z.string().nullable().default(null),
@@ -4285,6 +4304,13 @@ export interface CommandArgs {
   /** The result card's 粘贴 (`Backend.overlayPaste`): into the window in front, or the one under
    *  Voltip when Voltip itself came to the front; answered like `paste_text`. */
   overlay_paste: { text: string };
+  /** The pill's drag (docs/dictation.md §38, `Backend.overlayDrag`): `start` once the pointer has
+   *  moved 4 px on the pill, `move` at most once a frame, `end` when it is let go; `id` names the
+   *  drag and `seq` counts its messages. The shell reads the cursor and moves the window itself;
+   *  `x`, `y` say, at the start, where on the pill's page the pointer was pressed (device px). */
+  overlay_drag: { phase: OverlayDragPhase; id: number; seq: number; x?: number; y?: number };
+  /** Whether the pill can be dragged here (`Backend.overlayMovable`, §38): on Windows and X11. */
+  overlay_movable: undefined;
   /** The result card's 打开历史 (`Backend.openHistory`): the main window opens on the history page. */
   open_history: undefined;
   /** The learn notice's 查看 (`Backend.openSuggestions`, §35): the main window opens on the
@@ -4293,6 +4319,18 @@ export interface CommandArgs {
   /** The learn notice's 打开设置 while the history is off (`Backend.openPrivacy`, §35): the main
    *  window opens on 设置 › 隐私. */
   open_privacy: undefined;
+  /** Whether 设置 opens in a window of its own (`Backend.settingsWindowSupported`, docs/frontend.md
+   *  §4): on Windows and Linux; on macOS it stays a dialog in the main window. */
+  settings_window_supported: undefined;
+  /** Open 设置 on `section` in its own window, or bring the open one forward on it
+   *  (`Backend.openSettingsWindow`); `title` is the window's, in the UI language. */
+  settings_window_open: { section: string; title: string };
+  /** The settings window has painted its state (`Backend.settingsWindowReady`): the shell shows it
+   *  and answers the group asked for while the page was loading, or `null`. */
+  settings_window_ready: undefined;
+  /** A page of the main window that the settings window hands over (`Backend.openInMain`): the
+   *  main window comes up on `path` (反馈 from 关于, the setup guide from 通用). */
+  main_window_navigate: { path: string };
 }
 export type CommandName = keyof CommandArgs;
 /** Queries and streams: called through dedicated `Backend` methods, never through `invoke`. */
@@ -4328,9 +4366,15 @@ export type QueryCommand =
   | "paste_text"
   | "overlay_copy"
   | "overlay_paste"
+  | "overlay_drag"
+  | "overlay_movable"
   | "open_history"
   | "open_suggestions"
   | "open_privacy"
+  | "settings_window_supported"
+  | "settings_window_open"
+  | "settings_window_ready"
+  | "main_window_navigate"
   | "backup_export"
   | "backup_open"
   | "backup_import"
@@ -4387,7 +4431,13 @@ export const QUERY_COMMANDS: readonly QueryCommand[] = [
   "paste_text",
   "overlay_copy",
   "overlay_paste",
+  "overlay_drag",
+  "overlay_movable",
   "open_history",
+  "settings_window_supported",
+  "settings_window_open",
+  "settings_window_ready",
+  "main_window_navigate",
   "backup_export",
   "backup_open",
   "backup_import",

@@ -43,8 +43,8 @@ pub mod vocabulary;
 pub use channel::{is_initiator, rendezvous_channel};
 pub use dictation::activation::{Activation, ActivationConfig, ActivationMachine, Edge, EdgeSource, Intent, PhaseHint};
 pub use dictation::{
-    AsrNote, DEFAULT_DONE_DWELL_MS, DONE_DWELL_MS_CHOICES, DictationError, DictationPhase, DictationPorts, DictationStatus, FailureCode, ForegroundApp,
-    ForegroundProbe, LiveText, LocalFailure, MAX_EDIT_SELECTION_CHARS, ProcessingStage, RefineFailure, Segment, SelectionTiming, TakeKind,
+    AsrNote, DEFAULT_DONE_DWELL_MS, DictationError, DictationPhase, DictationPorts, DictationStatus, FailureCode, ForegroundApp, ForegroundProbe, LiveText,
+    LocalFailure, MAX_DONE_DWELL_MS, MAX_EDIT_SELECTION_CHARS, MIN_DONE_DWELL_MS, ProcessingStage, RefineFailure, Segment, SelectionTiming, TakeKind,
 };
 pub use engines::{
     BuiltIn, ChineseScript, ClipboardAfter, CredentialFieldStatus, CredentialSetStatus, EngineIssue, EngineSettings, EngineStatus, FallbackModel,
@@ -75,9 +75,9 @@ pub use runtime::{
 pub use scenes::{AppRef, BuiltinScene, ContextSharing, Scene, SceneDraft, SceneError, SceneMatch, SceneOverrides, SceneRef, TakeContext};
 pub use settings::{
     AudioCacheSettings, BackupSettings, DEFAULT_EXTRA_RECORDING_MS, DEFAULT_MAX_MINUTES, HOME_TOKEN_ENTRY, HistorySettings, HomeSettings, Locale,
-    MAX_MINUTES_CHOICES, MIN_SERVE_PORT, OverlayPlacement, PROXY_PASSWORD_ENTRY, PhoneTalkMode, ProxyMode, ProxySettings, RecordingSettings, RecordingSource,
-    SETTINGS_FILE_NAME, ServeSettings, Settings, SettingsStore, ThemeId, load_home_token, load_proxy_password, peek_proxy_password, proxy_error,
-    proxy_error_text,
+    MAX_MINUTES_CHOICES, MIN_SERVE_PORT, OVERLAY_POSITION_MAX, OverlayPlacement, OverlayPosition, PROXY_PASSWORD_ENTRY, PhoneTalkMode, ProxyMode,
+    ProxySettings, RecordingSettings, RecordingSource, SETTINGS_FILE_NAME, ServeSettings, Settings, SettingsStore, ThemeId, load_home_token,
+    load_proxy_password, peek_proxy_password, proxy_error, proxy_error_text,
 };
 pub use view::{DeviceConnection, DeviceView, RelayFailure, RelaySource, RelayStatus};
 pub use vocabulary::{

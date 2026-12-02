@@ -10,6 +10,10 @@
 //! A runner has no microphone: the take fails at once and its pill shows for the 2.5 s dwell,
 //! which every check fits into.
 //!
+//! The pill can also be dragged (docs/dictation.md §38): a drag with the mouse moves it, the
+//! window in front keeps the focus, the pill stays in the hand past its dwell, and the place is kept
+//! for the next take and saved.
+//!
 //! It starts the app and clicks windows, so it is ignored: CI runs it on windows-2025
 //! (`windows-native`) against the portable build, never on a computer someone is using:
 //! `VOLTIP_DESKTOP_EXE=<voltip-desktop.exe> cargo test -p voltip-overlay --test app_windows -- --ignored --test-threads=1 --nocapture`.
@@ -20,149 +24,12 @@
 
 mod support;
 
-use std::io::Write as _;
-use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use support::{COVER_COLOR, Spec, TestWindow, above, center, describe, dpi_aware, foreground, pixel, rect_of, same_color, top_at, wait_until, work_area};
+use support::app::{App, CHECK, PILL, SettingsBackup, visible};
+use support::{Spec, TestWindow, foreground, mouse_down, move_mouse_to, rect_of, wait_until, work_area};
 use voltip_overlay::contest::AGAIN_AFTER;
-use windows_sys::Win32::Foundation::HWND;
-use windows_sys::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible};
-
-/// How long the app may take to start and to make its pill window.
-const START: Duration = Duration::from_secs(90);
-/// How long the pill may take to appear after `--toggle`, or to go after `--cancel`.
-const PILL: Duration = Duration::from_secs(20);
-/// How long a check may take once the pill shows: well inside its 2.5 s dwell.
-const CHECK: Duration = Duration::from_millis(1500);
-
-/// The pill window of process `pid` (titled "Voltip Overlay"), shown or not; 0 when none.
-fn find_pill(pid: u32) -> isize {
-    struct Search {
-        pid: u32,
-        found: isize,
-    }
-    unsafe extern "system" fn visit(hwnd: HWND, lparam: isize) -> i32 {
-        // SAFETY: `lparam` is the Search handed to EnumWindows below; the buffer has the length passed.
-        unsafe {
-            let search = &mut *(lparam as *mut Search);
-            let mut pid = 0u32;
-            GetWindowThreadProcessId(hwnd, &raw mut pid);
-            if pid != search.pid {
-                return 1;
-            }
-            let mut title = [0u16; 64];
-            let n = GetWindowTextW(hwnd, title.as_mut_ptr(), 64);
-            if String::from_utf16_lossy(&title[..usize::try_from(n).unwrap_or(0).min(64)]) == "Voltip Overlay" {
-                search.found = hwnd as isize;
-                return 0;
-            }
-            1
-        }
-    }
-    let mut search = Search { pid, found: 0 };
-    // SAFETY: the callback only touches `search`, which outlives the call.
-    unsafe { EnumWindows(Some(visit), (&raw mut search) as isize) };
-    search.found
-}
-
-fn visible(hwnd: isize) -> bool {
-    // SAFETY: plain query on a window handle.
-    unsafe { IsWindowVisible(hwnd as HWND) != 0 }
-}
-
-/// The running app; `--quit` and reaped on drop.
-struct App {
-    exe: PathBuf,
-    child: Child,
-    pill: isize,
-}
-
-impl App {
-    fn start(name: &str) -> Self {
-        dpi_aware();
-        let exe = PathBuf::from(std::env::var_os("VOLTIP_DESKTOP_EXE").expect("VOLTIP_DESKTOP_EXE: the voltip-desktop.exe to drive"));
-        let log = std::env::var_os("VOLTIP_OVERLAY_APP_LOG").map_or_else(|| std::env::temp_dir().join("voltip-overlay-app.log"), PathBuf::from);
-        let mut log = std::fs::OpenOptions::new().create(true).append(true).open(log).expect("the app's log file");
-        let _ = writeln!(log, "=== {name}");
-        let child = Command::new(&exe)
-            .arg("--start-hidden")
-            .env("RUST_LOG", "voltip=info")
-            .env("NO_COLOR", "1")
-            .stdout(Stdio::null())
-            .stderr(log)
-            .spawn()
-            .expect("voltip-desktop.exe");
-        let mut app = Self { exe, child, pill: 0 };
-        let pid = app.child.id();
-        assert!(
-            wait_until(START, || {
-                app.pill = find_pill(pid);
-                app.pill != 0
-            }),
-            "the app made no pill window"
-        );
-        // One take with nothing in front, so that the pill's page has drawn once before any check.
-        // The pill window comes up before the core does, and a `--toggle` that arrives before it
-        // is dropped ("remote control before the core is up"): ask again until a take shows.
-        let until = Instant::now() + START;
-        loop {
-            app.remote("--toggle");
-            if wait_until(Duration::from_secs(3), || visible(app.pill)) {
-                break;
-            }
-            assert!(Instant::now() < until, "no take showed a pill");
-        }
-        app.end();
-        app
-    }
-
-    /// `voltip-desktop <flag>`: the running instance does it, the second one exits.
-    fn remote(&self, flag: &str) {
-        let status = Command::new(&self.exe).arg(flag).stdout(Stdio::null()).stderr(Stdio::null()).status().expect("the second instance");
-        assert!(status.success(), "voltip-desktop {flag} exited with {status}");
-    }
-
-    /// Start a take and wait for its pill.
-    fn take(&self) {
-        self.remote("--toggle");
-        assert!(wait_until(PILL, || visible(self.pill)), "the take showed no pill");
-    }
-
-    /// End the take (or its outcome) and wait for the pill to go.
-    fn end(&self) {
-        self.remote("--cancel");
-        assert!(wait_until(PILL, || !visible(self.pill)), "the pill stayed after the take");
-    }
-
-    /// The pill is what the screen shows at its centre: on top in the Z order, and something other
-    /// than the window under it drawn there.
-    fn assert_on_top(&self, what: &str) {
-        let at = center(&rect_of(self.pill));
-        let started = Instant::now();
-        let on_top = wait_until(CHECK, || top_at(at) == self.pill);
-        assert!(on_top, "{what}: the pill is not on top. On top: {}{}", describe(top_at(at)), above(self.pill, at));
-        let painted = wait_until(CHECK, || !same_color(pixel(at), COVER_COLOR));
-        assert!(painted, "{what}: the pill is on top in the Z order, but the screen still shows the window under it at its centre");
-        println!("{what}: the pill on top and drawn after {} ms ({})", started.elapsed().as_millis(), describe(self.pill));
-    }
-}
-
-impl Drop for App {
-    fn drop(&mut self) {
-        let _ = Command::new(&self.exe).arg("--quit").stdout(Stdio::null()).stderr(Stdio::null()).status();
-        let until = Instant::now() + Duration::from_secs(30);
-        while Instant::now() < until {
-            if matches!(self.child.try_wait(), Ok(Some(_))) {
-                return;
-            }
-            std::thread::sleep(Duration::from_millis(100));
-        }
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
-}
+use windows_sys::Win32::Foundation::{POINT, RECT};
 
 /// A take in front of `cover`, which the user clicked first.
 fn take_in_front_of(app: &App, cover: &TestWindow, what: &str) {
@@ -245,4 +112,84 @@ fn the_real_pill_shows_above_ordinary_and_full_screen_windows_in_front() {
     drop(ordinary);
     let full_screen = TestWindow::open(Spec::full_screen());
     take_in_front_of(&app, &full_screen, "an ordinary full-screen window in front");
+}
+
+/// Drag the pill from where it is by (`dx`, `dy`), holding it at the end for `hold`: the mouse goes
+/// down on the pill's middle (its text, no button), moves in steps at a hand's pace, and lets go.
+fn drag_pill(app: &App, dx: i32, dy: i32, hold: Duration) {
+    let rect = rect_of(app.pill);
+    // The pill is centred in its window, 8 of the window's 64 px from the top and 40 px high.
+    let grip = POINT { x: (rect.left + rect.right) / 2, y: rect.top + (rect.bottom - rect.top) * 28 / 64 };
+    assert!(visible(app.pill), "the pill went before the drag began");
+    move_mouse_to(grip);
+    // Let go when this goes: at the end, or when an assertion below fails.
+    let button = mouse_down();
+    const STEPS: i32 = 20;
+    for step in 1..=STEPS {
+        move_mouse_to(POINT { x: grip.x + dx * step / STEPS, y: grip.y + dy * step / STEPS });
+        // A hand's pace, about a frame between moves: the pill's page sends one move a frame.
+        std::thread::sleep(Duration::from_millis(16));
+    }
+    let held = Instant::now();
+    while held.elapsed() < hold {
+        assert!(visible(app.pill), "the pill went while it was held ({} ms)", held.elapsed().as_millis());
+        // Looked at every 100 ms while it is held: the pill must stay all along.
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    drop(button);
+}
+
+fn near(a: i32, b: i32) -> bool {
+    (a - b).abs() <= 2
+}
+
+/// User report 2026-11-19 (Paseo agent smart-cougar): the pill sat at the bottom centre over the
+/// text just written and could not be moved. docs/dictation.md §38: it can be dragged.
+#[test]
+#[ignore = "starts the app and drags the pill: CI's windows-2025 desktop only"]
+fn the_real_pill_can_be_dragged_and_stays_where_it_was_let_go() {
+    // Before the app: the settings come back after it has quit.
+    let settings = SettingsBackup::take();
+    let app = App::start("the_real_pill_can_be_dragged_and_stays_where_it_was_let_go");
+    let front = TestWindow::open(Spec::ordinary());
+    front.activate("an ordinary window in front");
+    app.take();
+    app.assert_on_top("before the drag");
+    let before = rect_of(app.pill);
+    let area: RECT = work_area();
+    let dx = -(300.min(before.left - area.left - 16)).max(0);
+    let dy = -(200.min(before.top - area.top - 16)).max(0);
+    // Held past the 2.5 s the failed take's pill shows (a runner has no microphone): the pill stays
+    // in the hand and goes when it is let go.
+    drag_pill(&app, dx, dy, Duration::from_secs(3));
+    let moved = wait_until(CHECK, || {
+        let now = rect_of(app.pill);
+        near(now.left, before.left + dx) && near(now.top, before.top + dy)
+    });
+    let now = rect_of(app.pill);
+    assert!(moved, "the pill should be at {},{}, is at {},{} (it was at {},{})", before.left + dx, before.top + dy, now.left, now.top, before.left, before.top);
+    assert_eq!(foreground(), front.hwnd, "the drag took the window in front's place");
+    assert!(wait_until(PILL, || !visible(app.pill)), "the pill stayed after it was let go, its take over");
+    assert!(wait_until(Duration::from_secs(10), || settings.current().contains("overlay_position")), "the place was not saved: {}", settings.current());
+    let dropped = rect_of(app.pill);
+    app.take();
+    let shown = rect_of(app.pill);
+    assert!(
+        near(shown.left, dropped.left) && near(shown.top, dropped.top),
+        "the next take's pill is at {},{}, not where it was let go ({},{})",
+        shown.left,
+        shown.top,
+        dropped.left,
+        dropped.top
+    );
+    // Past the left edge of the screen: it comes back inside, the whole window.
+    drag_pill(&app, area.left - shown.left - 200, 0, Duration::from_millis(200));
+    assert!(
+        wait_until(CHECK, || rect_of(app.pill).left == area.left),
+        "the pill let go past the left edge is at {}, not inside from {}",
+        rect_of(app.pill).left,
+        area.left
+    );
+    assert_eq!(foreground(), front.hwnd, "the drag took the window in front's place");
+    app.end();
 }

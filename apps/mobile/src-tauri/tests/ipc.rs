@@ -803,6 +803,8 @@ const DESKTOP_ONLY: &[&str] = &[
     "settings_set_copy_last_hotkey",
     "overlay_copy",
     "overlay_paste",
+    "overlay_drag",
+    "overlay_movable",
     "open_history",
     // Importing audio and video files (docs/dictation.md §31) is the desktop's.
     "import_add",
@@ -830,6 +832,11 @@ const DESKTOP_ONLY: &[&str] = &[
     "history_clear_corrected",
     "open_suggestions",
     "open_privacy",
+    // 设置's own window (docs/frontend.md §4).
+    "settings_window_supported",
+    "settings_window_open",
+    "settings_window_ready",
+    "main_window_navigate",
     // The automatic backups (docs/dictation.md §4.6.1).
     "settings_set_backup",
     "backup_folder_choose",

@@ -648,7 +648,7 @@ export const en: Messages = {
       stepValue: "{n} / 4 · {name}",
       system: "System",
       position: "Position",
-      overlay: { bottom: "Bottom centre", top: "Top centre", off: "Off" },
+      overlay: { bottom: "Bottom centre", top: "Top centre", off: "Off", custom: "Custom" },
     },
     hotkeyBackend: { failed: "Not active", notReported: "Detecting…" },
     settingsReadout: {
@@ -2889,6 +2889,8 @@ export const en: Messages = {
   settings: {
     title: "Settings",
     groupsLabel: "Settings groups",
+    /** The title of 设置's own window (docs/frontend.md §4), in the system's window list. */
+    windowTitle: "Settings - Voltip",
     escClose: "Close",
     close: "Close",
     group: {
@@ -2927,8 +2929,10 @@ export const en: Messages = {
       /** docs/dictation.md §2: `engines.done_dwell_ms`. */
       doneDwellLabel: "Notice after inserting",
       doneDwellHelp:
-        "How long the overlay shows its notice after the text is inserted. Result cards, text left on the clipboard because it could not be pasted, no speech, failures and cancelled dictations keep their usual time.",
-      doneDwellSeconds: "{n} s",
+        "How long the overlay shows its notice after the text is inserted, from 0.3 to 10 seconds. Result cards, text left on the clipboard because it could not be pasted, no speech, failures and cancelled dictations keep their usual time.",
+      doneDwellUnit: "s",
+      doneDwellShorter: "{n} s shorter",
+      doneDwellLonger: "{n} s longer",
     },
     microphone: {
       title: "Recording source",
@@ -3032,10 +3036,13 @@ export const en: Messages = {
       fontLarger: "Larger font",
       overlay: "Overlay position",
       overlayHelp:
-        "While recording, the overlay shows centred at the bottom or top of the screen; when off, the state shows in the main window and the tray only.",
+        "While recording, the overlay shows centred at the bottom of the screen by default, or at the top; when off, the state shows in the main window and the tray only.",
+      overlayHelpMovable:
+        "While recording, the overlay shows centred at the bottom of the screen by default, or at the top. Drag it anywhere and it remembers the place; choose Top or Bottom to centre it again. When off, the state shows in the main window and the tray only.",
       overlayOff: "Off",
       overlayTop: "Top",
       overlayBottom: "Bottom",
+      overlayCustom: "Custom",
       accent: "Accent colour",
       accentHelp:
         "The colour of switches, links, focus rings and selected states; “Default” follows the theme. This computer only.",

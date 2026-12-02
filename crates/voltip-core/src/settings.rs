@@ -30,6 +30,54 @@ pub enum OverlayPlacement {
     Off,
 }
 
+/// The largest share of [`OverlayPosition`]: the right or bottom edge.
+pub const OVERLAY_POSITION_MAX: u16 = 10_000;
+
+/// Where the user dragged the dictation pill (`Settings.overlay_position`, docs/dictation.md §38):
+/// the pill window's top-left corner as a share of the room its monitor's work area leaves around
+/// the window, so that it lands at the same place on a monitor of another size or scale.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct OverlayPosition {
+    /// The monitor's name as the system gives it (`\\.\DISPLAY2`, a model name); `None` when it
+    /// had none. A monitor of that name that is not connected puts the pill on the primary monitor,
+    /// at the same shares.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub monitor: Option<String>,
+    /// From the left edge (0) to the right edge ([`OVERLAY_POSITION_MAX`]).
+    pub x: u16,
+    /// From the top edge (0) to the bottom edge ([`OVERLAY_POSITION_MAX`]).
+    pub y: u16,
+}
+
+impl OverlayPosition {
+    /// The same position with its shares held to 0..=[`OVERLAY_POSITION_MAX`].
+    #[must_use]
+    pub fn clamped(self) -> Self {
+        Self { x: self.x.min(OVERLAY_POSITION_MAX), y: self.y.min(OVERLAY_POSITION_MAX), ..self }
+    }
+
+    /// Read a saved position leniently: shares that are numbers are rounded and held to
+    /// 0..=[`OVERLAY_POSITION_MAX`]; anything else is no position. A monitor that is not a string
+    /// is none.
+    fn from_value(value: &serde_json::Value) -> Option<Self> {
+        let object = value.as_object()?;
+        let share = |key: &str| -> Option<u16> {
+            let share = object.get(key)?.as_f64().filter(|v| v.is_finite())?;
+            // Held to 0..=10 000 first, so the conversion cannot overflow.
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            Some(share.clamp(0.0, f64::from(OVERLAY_POSITION_MAX)).round() as u16)
+        };
+        Some(Self { monitor: object.get("monitor").and_then(serde_json::Value::as_str).map(str::to_owned), x: share("x")?, y: share("y")? })
+    }
+}
+
+/// `Settings.overlay_position` from a settings file: a value this build cannot read is no position,
+/// never a reason to set the whole file aside ([`SettingsStore::load_or_quarantine`]).
+fn lenient_overlay_position<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<OverlayPosition>, D::Error> {
+    let value = <serde_json::Value as serde::Deserialize>::deserialize(deserializer)?;
+    Ok(OverlayPosition::from_value(&value))
+}
+
 /// The six built-in themes of the design system.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -304,6 +352,10 @@ pub struct Settings {
     /// Where the dictation pill appears.
     #[serde(default)]
     pub overlay: OverlayPlacement,
+    /// Where the user dragged the pill (docs/dictation.md §38); `None` (the default, and files
+    /// written before it) puts it where `overlay` says. Choosing a placement clears it.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "lenient_overlay_position")]
+    pub overlay_position: Option<OverlayPosition>,
     /// The microphone takes record from: a device id of `audio_devices` (the stable
     /// `host:identifier` the audio backend hands out); `None` (the default, and files written
     /// before it) follows the system's default input. A chosen device that is not connected falls
@@ -583,6 +635,7 @@ impl Default for Settings {
             audio_cache: AudioCacheSettings::default(),
             backup: BackupSettings::default(),
             overlay: OverlayPlacement::Bottom,
+            overlay_position: None,
             microphone: None,
             recording: RecordingSettings::default(),
             serve: ServeSettings::default(),
@@ -750,6 +803,69 @@ mod tests {
         let good = Settings { theme: ThemeId::Graphite, ..Settings::default() };
         store.save(&good).unwrap();
         assert_eq!(store.load_or_quarantine().unwrap(), (good, None), "a valid file is never touched");
+    }
+
+    /// docs/dictation.md §38: a file written before the pill could be dragged has no
+    /// `overlay_position`, and reads as none; none is not written, so an older build reads the file
+    /// it always did.
+    #[test]
+    fn a_file_without_an_overlay_position_reads_as_none_and_none_is_not_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = SettingsStore::new(dir.path());
+        std::fs::write(
+            dir.path().join(SETTINGS_FILE_NAME),
+            br#"{"schema":1,"theme":"light","follow_system_theme":false,"relay_enabled":true,"overlay":"top"}"#,
+        )
+        .unwrap();
+        let settings = store.load().unwrap();
+        assert_eq!((settings.overlay, settings.overlay_position.clone()), (OverlayPlacement::Top, None));
+        store.save(&settings).unwrap();
+        let written = std::fs::read_to_string(dir.path().join(SETTINGS_FILE_NAME)).unwrap();
+        assert!(!written.contains("overlay_position"), "{written}");
+        assert_eq!(settings.schema, SETTINGS_SCHEMA);
+    }
+
+    /// docs/dictation.md §38: a dragged pill's place comes back as it was saved.
+    #[test]
+    fn an_overlay_position_round_trips() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = SettingsStore::new(dir.path());
+        for position in
+            [OverlayPosition { monitor: Some(r"\\.\DISPLAY2".into()), x: 0, y: OVERLAY_POSITION_MAX }, OverlayPosition { monitor: None, x: 2_500, y: 7_123 }]
+        {
+            let settings = Settings { overlay_position: Some(position), ..Settings::default() };
+            store.save(&settings).unwrap();
+            assert_eq!(store.load().unwrap(), settings);
+        }
+    }
+
+    /// docs/dictation.md §38: a position this build cannot read (a hand edit, a newer build's
+    /// shape) is no position, or is held to the range; it never sets the whole file aside, as an
+    /// unknown placement would (`regression_a_corrupt_settings_file_is_quarantined_…`).
+    #[test]
+    fn an_overlay_position_of_the_wrong_kind_is_dropped_and_never_sets_the_file_aside() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = SettingsStore::new(dir.path());
+        let cases: [(&str, Option<OverlayPosition>); 7] = [
+            (r#"{"x":-1,"y":1.5}"#, Some(OverlayPosition { monitor: None, x: 0, y: 2 })),
+            (r#"{"x":70000,"y":10001,"monitor":"DELL U2720Q"}"#, Some(OverlayPosition { monitor: Some("DELL U2720Q".into()), x: 10_000, y: 10_000 })),
+            (r#"{"x":10,"y":20,"monitor":5}"#, Some(OverlayPosition { monitor: None, x: 10, y: 20 })),
+            (r#"{"x":"left","y":20}"#, None),
+            (r#"{"x":10}"#, None),
+            (r#"[1,2]"#, None),
+            (r#"null"#, None),
+        ];
+        for (value, expected) in cases {
+            std::fs::write(
+                dir.path().join(SETTINGS_FILE_NAME),
+                format!(r#"{{"schema":1,"theme":"dark","follow_system_theme":false,"relay_enabled":true,"overlay_position":{value}}}"#),
+            )
+            .unwrap();
+            let (settings, note) = store.load_or_quarantine().unwrap();
+            assert_eq!(note, None, "{value}: the file was set aside");
+            assert_eq!(settings.theme, ThemeId::Dark, "{value}: the rest of the file was lost");
+            assert_eq!(settings.overlay_position, expected, "{value}");
+        }
     }
 
     /// A `settings.json` written before the dictation pipeline has no `engines` block (and no

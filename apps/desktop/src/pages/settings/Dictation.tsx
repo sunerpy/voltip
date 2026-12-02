@@ -1,11 +1,13 @@
 import {
-  DONE_DWELL_MS_CHOICES,
+  DONE_DWELL_MS_RANGE,
+  DONE_DWELL_STEP_MS,
   MAX_MINUTES_CHOICES,
   doneDwellMs,
   type TFunction,
 } from "@voltip/shared";
 import {
   Badge,
+  NumberField,
   Segmented,
   Select,
   SettingsPane,
@@ -22,19 +24,6 @@ function lengthLabel(minutes: number, t: TFunction): string {
   return minutes >= 60 && minutes % 60 === 0
     ? t("settings.dictation.hours", { n: minutes / 60 })
     : t("settings.dictation.minutes", { n: minutes });
-}
-
-/** The dwells to offer: the choices, and a saved one they do not hold (a settings file edited by
- *  hand), in order. Each is labelled with how long the notice stays for it (docs/dictation.md §2). */
-function dwellOptions(saved: number, t: TFunction): { value: string; label: string }[] {
-  const choices: readonly number[] = DONE_DWELL_MS_CHOICES;
-  const dwells = choices.includes(saved)
-    ? choices
-    : [...choices.filter((ms) => ms < saved), saved, ...choices.filter((ms) => ms > saved)];
-  return dwells.map((ms) => ({
-    value: String(ms),
-    label: t("settings.dictation.doneDwellSeconds", { n: doneDwellMs(ms) / 1000 }),
-  }));
 }
 
 /** 设置 › 听写 (user feedback 2026-09-29): how a take's text reaches the app in front — pasted at
@@ -175,15 +164,25 @@ export function Dictation() {
         <StatusRow
           label={t("settings.dictation.doneDwellLabel")}
           help={t("settings.dictation.doneDwellHelp")}>
-          <Select
-            aria-label={t("settings.dictation.doneDwellLabel")}
-            size="sm"
-            value={String(engines.done_dwell_ms)}
-            options={dwellOptions(engines.done_dwell_ms, t)}
+          {/* In seconds (user request 2026-12-02): the time the notice stays, which is the saved
+              number held to the range (a settings file edited by hand may hold any number). */}
+          <NumberField
+            label={t("settings.dictation.doneDwellLabel")}
+            value={doneDwellMs(engines.done_dwell_ms) / 1000}
+            min={DONE_DWELL_MS_RANGE.min / 1000}
+            max={DONE_DWELL_MS_RANGE.max / 1000}
+            step={DONE_DWELL_STEP_MS / 1000}
+            unit={t("settings.dictation.doneDwellUnit")}
+            decreaseLabel={t("settings.dictation.doneDwellShorter", {
+              n: DONE_DWELL_STEP_MS / 1000,
+            })}
+            increaseLabel={t("settings.dictation.doneDwellLonger", {
+              n: DONE_DWELL_STEP_MS / 1000,
+            })}
             data-testid="dictation-done-dwell"
-            onChange={(value) => {
+            onCommit={(seconds) => {
               void backend.invoke("settings_set_engines", {
-                engines: { ...engines, done_dwell_ms: Number(value) },
+                engines: { ...engines, done_dwell_ms: Math.round(seconds * 1000) },
               });
             }}
           />

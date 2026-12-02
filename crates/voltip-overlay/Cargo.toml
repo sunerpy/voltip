@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
-description = "Keeps the pill window above the other windows without taking the focus (docs/dictation.md §32): HWND_TOPMOST on every show and phase on Windows, and again while it shows whenever another window comes to the front or one that covers it appears or is put on top; the status window level on macOS; the stacking order on X11, kept while it shows as on Windows. Kept apart from the desktop shell so CI can run its tests against real windows on Windows, macOS and X11 desktops without building the app."
+description = "Keeps the pill window above the other windows without taking the focus (docs/dictation.md §32): HWND_TOPMOST on every show and phase on Windows, and again while it shows whenever another window comes to the front or one that covers it appears or is put on top; the status window level on macOS; the stacking order on X11, kept while it shows as on Windows. On Windows it also gives the pill back the transparency a restart of dwm.exe takes (§37). Kept apart from the desktop shell so CI can run its tests against real windows on Windows, macOS and X11 desktops without building the app."
 
 # Win32 and AppKit are FFI: unsafe is denied, and allowed in those two modules
 # (`#![allow(unsafe_code)]` in src/windows.rs and src/macos.rs), as in voltip-hooks.
@@ -19,12 +19,15 @@ expect_used = "warn"
 [dependencies]
 tracing.workspace = true
 
-# SetWindowPos, the keeper's WinEvent hooks and their message loop, and what it reads of the windows
-# above the pill (stacking, rectangles, DWM cloaking): the version tokio / mio already pull.
+# SetWindowPos, the keeper's WinEvent hooks and their message loop, what it reads of the windows
+# above the pill (stacking, rectangles, DWM cloaking), and the blur-behind of the pill's transparency
+# (DwmEnableBlurBehindWindow and its region, behind Win32_Graphics_Gdi): the version tokio / mio
+# already pull.
 [target.'cfg(target_os = "windows")'.dependencies]
 windows-sys = { version = "=0.61.2", features = [
     "Win32_Foundation",
     "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
     "Win32_System_Threading",
     "Win32_UI_Accessibility",
     "Win32_UI_WindowsAndMessaging",

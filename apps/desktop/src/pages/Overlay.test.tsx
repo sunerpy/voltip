@@ -27,7 +27,7 @@ import {
   MOCK_STREAMING_MODEL_ID,
 } from "@voltip/shared/mock";
 import { MockBackend } from "../test/mock";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderApp } from "../test/render";
 import { clipTail } from "@voltip/ui";
@@ -1830,5 +1830,172 @@ describe("Overlay learn notice (docs/dictation.md §35)", () => {
       backend.showLearnNotice(null);
     });
     expect(screen.getByTestId("overlay-window")).toHaveAttribute("data-state", "blank");
+  });
+});
+
+describe("Overlay · dragging the pill (docs/dictation.md section 38)", () => {
+  /** A failed take that kept its text: its card stays until it is closed, with 复制 and 粘贴. */
+  async function heldCard(options: ConstructorParameters<typeof MockBackend>[0] = {}) {
+    const backend = new MockBackend({ now: () => Date.now(), ...options });
+    renderApp({ path: "/overlay?state=live", backend });
+    await screen.findByTestId("overlay-window");
+    await act(async () => {
+      await backend.invoke("dictation_start");
+      backend.simulateDictationFailed("粘贴超时", "kept text");
+    });
+    const pill = await screen.findByRole("status");
+    return { backend, pill, root: screen.getByTestId("overlay-drag") };
+  }
+  /** The pointer at `x`, `y` on the screen, over a page whose top-left is at 60,80 on it. */
+  const at = (x: number, y: number) => ({
+    pointerId: 1,
+    isPrimary: true,
+    button: 0,
+    screenX: x,
+    screenY: y,
+    clientX: x - 60,
+    clientY: y - 80,
+  });
+  const phases = (backend: MockBackend) => backend.overlayDrags.map((d) => d.phase);
+
+  /** User report 2026-11-19 (Paseo agent smart-cougar): 「提示bar固定顯示在螢幕中央偏下的位置無法自行
+   *  調整顯示位置……建議允許使用者移動提示bar」. */
+  it("a press on the pill that moves 4 px drags it: start, at most one move a frame, and end when it is let go", async () => {
+    const { backend, pill, root } = await heldCard();
+    await waitFor(() => {
+      expect(root).toHaveAttribute("data-movable");
+    });
+    expect(root).toHaveClass("touch-none");
+    fireEvent.pointerDown(pill, at(100, 100));
+    fireEvent.pointerMove(pill, at(102, 101));
+    expect(backend.overlayDrags).toEqual([]);
+    fireEvent.pointerMove(pill, at(105, 100));
+    expect(phases(backend)).toEqual(["start"]);
+    // The shell holds the point that was pressed: the start says where on the page it was.
+    expect(backend.overlayDrags[0]?.pressed).toEqual({ x: 40, y: 20 });
+    expect(root).toHaveAttribute("data-dragging");
+    // Three moves within a frame are one message: the shell reads the cursor itself.
+    fireEvent.pointerMove(pill, at(140, 100));
+    fireEvent.pointerMove(pill, at(160, 110));
+    fireEvent.pointerMove(pill, at(180, 120));
+    await waitFor(() => {
+      expect(phases(backend)).toEqual(["start", "move"]);
+    });
+    // Let go away from the pill: the document hears it.
+    fireEvent.pointerUp(document.body, at(180, 120));
+    expect(phases(backend)).toEqual(["start", "move", "end"]);
+    expect(new Set(backend.overlayDrags.map((d) => d.id)).size).toBe(1);
+    expect(backend.overlayDrags.map((d) => d.seq)).toEqual([0, 1, 2]);
+    expect(root).not.toHaveAttribute("data-dragging");
+    // Nothing more is sent once it ended, and the next drag has a name of its own.
+    fireEvent.pointerMove(pill, at(300, 300));
+    fireEvent.pointerDown(pill, at(10, 10));
+    fireEvent.pointerMove(pill, at(30, 10));
+    fireEvent.pointerCancel(pill, at(30, 10));
+    expect(phases(backend)).toEqual(["start", "move", "end", "start", "end"]);
+    expect(backend.overlayDrags[3]?.id).not.toBe(backend.overlayDrags[0]?.id);
+  });
+
+  /** The X11 smoke on CI, 2026-12-03 (PR run 46955255353): the pill ended one xdotool step short
+   *  of the cursor. The start said how far the pointer had moved since the press, and the shell
+   *  added that to the cursor it read when it heard the start, by then one step further. The start
+   *  says where on the page the pointer was pressed, in device pixels: a number that does not
+   *  change while the message is on its way. */
+  it("regression: the start says where on the page the pointer was pressed, in device pixels", async () => {
+    const ratio = Object.getOwnPropertyDescriptor(window, "devicePixelRatio");
+    Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 1.5 });
+    try {
+      const { backend, pill, root } = await heldCard();
+      await waitFor(() => {
+        expect(root).toHaveAttribute("data-movable");
+      });
+      fireEvent.pointerDown(pill, at(300, 100));
+      fireEvent.pointerMove(pill, at(280, 85));
+      fireEvent.pointerMove(pill, at(260, 70));
+      fireEvent.pointerUp(document.body, at(260, 70));
+      expect(phases(backend)).toEqual(["start", "end"]);
+      expect(backend.overlayDrags[0]?.pressed).toEqual({ x: 240 * 1.5, y: 20 * 1.5 });
+      expect(backend.overlayDrags[1]?.pressed).toBeUndefined();
+    } finally {
+      if (ratio === undefined) Reflect.deleteProperty(window, "devicePixelRatio");
+      else Object.defineProperty(window, "devicePixelRatio", ratio);
+    }
+  });
+
+  it("a click on the pill, a press on its buttons or on the window around it, and another pointer never drag", async () => {
+    const { backend, pill, root } = await heldCard();
+    await waitFor(() => {
+      expect(root).toHaveAttribute("data-movable");
+    });
+    fireEvent.pointerDown(pill, at(100, 100));
+    fireEvent.pointerUp(pill, at(100, 100));
+    for (const name of ["复制", "粘贴"]) {
+      const button = screen.getByRole("button", { name });
+      fireEvent.pointerDown(button, at(100, 100));
+      fireEvent.pointerMove(button, at(160, 100));
+      fireEvent.pointerUp(button, at(160, 100));
+    }
+    const window = screen.getByTestId("overlay-window");
+    fireEvent.pointerDown(window, at(5, 5));
+    fireEvent.pointerMove(window, at(60, 5));
+    fireEvent.pointerUp(window, at(60, 5));
+    fireEvent.pointerDown(pill, { ...at(100, 100), button: 2 });
+    fireEvent.pointerMove(pill, at(160, 100));
+    fireEvent.pointerUp(pill, at(160, 100));
+    // A second finger's moves are not the drag's.
+    fireEvent.pointerDown(pill, at(100, 100));
+    fireEvent.pointerMove(pill, { ...at(160, 100), pointerId: 2 });
+    fireEvent.pointerUp(pill, { ...at(160, 100), pointerId: 2 });
+    expect(backend.overlayDrags).toEqual([]);
+    fireEvent.pointerUp(pill, at(100, 100));
+    expect(backend.overlayCopies).toEqual([]);
+  });
+
+  /** The pill must not vanish in the user's hand: a card closed, a take gone idle, while it is held,
+   *  keeps showing until it is let go (the shell then hides the window). */
+  it("the pill held while its take goes idle keeps showing until it is let go", async () => {
+    const { backend, pill } = await heldCard();
+    await waitFor(() => {
+      expect(screen.getByTestId("overlay-drag")).toHaveAttribute("data-movable");
+    });
+    fireEvent.pointerDown(pill, at(100, 100));
+    fireEvent.pointerMove(pill, at(120, 100));
+    await act(async () => {
+      await backend.invoke("dictation_dismiss", { session: backend.peek().dictation.session });
+    });
+    expect(backend.peek().dictation.phase.phase).toBe("idle");
+    expect(screen.getByRole("status")).toHaveTextContent("未插入 · 粘贴超时");
+    fireEvent.pointerUp(document.body, at(120, 100));
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getByTestId("overlay-window")).toHaveAttribute("data-state", "blank");
+  });
+
+  /** Review of 2026-12-01: with 插入后提示显示时长 at 0.5 s the pill can go before the pointer has
+   *  moved 4 px. Nothing is dragged then: no start, so the shell neither brings back nor moves a
+   *  window the user no longer sees, and saves no place. */
+  it("regression: a pill that went before the drag began is not dragged", async () => {
+    const { backend, pill } = await heldCard();
+    await waitFor(() => {
+      expect(screen.getByTestId("overlay-drag")).toHaveAttribute("data-movable");
+    });
+    fireEvent.pointerDown(pill, at(100, 100));
+    await act(async () => {
+      await backend.invoke("dictation_dismiss", { session: backend.peek().dictation.session });
+    });
+    expect(screen.getByTestId("overlay-window")).toHaveAttribute("data-state", "blank");
+    fireEvent.pointerMove(document.body, at(140, 100));
+    fireEvent.pointerUp(document.body, at(140, 100));
+    expect(backend.overlayDrags).toEqual([]);
+    expect(screen.getByTestId("overlay-drag")).not.toHaveAttribute("data-dragging");
+  });
+
+  it("where the pill cannot be placed (macOS, a pure Wayland session) nothing drags and the cursor stays", async () => {
+    const { backend, pill, root } = await heldCard({ overlayMovable: false });
+    fireEvent.pointerDown(pill, at(100, 100));
+    fireEvent.pointerMove(pill, at(160, 100));
+    fireEvent.pointerUp(pill, at(160, 100));
+    expect(backend.overlayDrags).toEqual([]);
+    expect(root).not.toHaveAttribute("data-movable");
+    expect(root).not.toHaveClass("touch-none");
   });
 });

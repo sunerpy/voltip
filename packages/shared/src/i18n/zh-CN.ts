@@ -687,7 +687,7 @@ export const zhCN = {
       stepValue: "{n} / 4 · {name}",
       system: "系统",
       position: "位置",
-      overlay: { bottom: "底部居中", top: "顶部居中", off: "关闭" },
+      overlay: { bottom: "底部居中", top: "顶部居中", off: "关闭", custom: "自定义位置" },
     },
     hotkeyBackend: { failed: "未能生效", notReported: "检测中…" },
     settingsReadout: {
@@ -2913,6 +2913,8 @@ export const zhCN = {
   settings: {
     title: "设置",
     groupsLabel: "设置分组",
+    /** The title of 设置's own window (docs/frontend.md §4), in the system's window list. */
+    windowTitle: "设置 - Voltip",
     escClose: "关闭",
     close: "关闭",
     group: {
@@ -2950,8 +2952,10 @@ export const zhCN = {
       /** docs/dictation.md §2: `engines.done_dwell_ms`. */
       doneDwellLabel: "插入后提示显示时长",
       doneDwellHelp:
-        "文字插入后，悬浮窗提示显示的时长。结果卡片、因无法粘贴而留在剪贴板中的文字、没有检测到语音、失败和取消的听写仍按原来的时长。",
-      doneDwellSeconds: "{n} 秒",
+        "文字插入后，悬浮窗提示显示的时长，可设 0.3–10 秒。结果卡片、因无法粘贴而留在剪贴板中的文字、没有检测到语音、失败和取消的听写仍按原来的时长。",
+      doneDwellUnit: "秒",
+      doneDwellShorter: "减少 {n} 秒",
+      doneDwellLonger: "增加 {n} 秒",
     },
     microphone: {
       title: "录音来源",
@@ -3048,10 +3052,16 @@ export const zhCN = {
       fontSmaller: "减小字号",
       fontLarger: "增大字号",
       overlay: "悬浮窗位置",
-      overlayHelp: "录音时悬浮窗显示在屏幕底部或顶部居中；关闭后只在主窗口与托盘显示状态。",
+      overlayHelp:
+        "录音时悬浮窗默认显示在屏幕底部居中，也可以放在顶部；关闭后只在主窗口与托盘显示状态。",
+      /** docs/dictation.md §38: where the pill can be dragged (Windows, X11). */
+      overlayHelpMovable:
+        "录音时悬浮窗默认显示在屏幕底部居中，也可以放在顶部；按住悬浮窗可以拖到别处，位置会被记住，选「顶部」或「底部」回到居中。关闭后只在主窗口与托盘显示状态。",
       overlayOff: "关闭",
       overlayTop: "顶部",
       overlayBottom: "底部",
+      /** docs/dictation.md §38: shown and selected while the pill sits where it was dragged. */
+      overlayCustom: "自定义",
       accent: "强调色",
       accentHelp: "开关、链接、焦点框和选中状态使用的颜色；「默认」跟随主题。只影响本机。",
       accentGroup: "强调色",

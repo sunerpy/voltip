@@ -25,6 +25,8 @@ Voltip is the same app on every desktop system. This page lists what differs bet
 - **Permissions**: the microphone, and Accessibility, which Voltip needs to paste and to use a single key as the trigger. Voltip does not need Input Monitoring. From version 0.0.7 on, releases share one signing certificate so that updates keep the permissions; the first such update has not been checked on a real Mac yet.
 - **Fn as the trigger**: set **When pressing the 🌐 key** to **Do Nothing** under System Settings → Keyboard.
 - **Scenes** recognise the app but not the window title.
+- **Overlay**: it cannot be dragged; choose **Top** or **Bottom** under **Settings → Appearance**.
+- **Settings** open as a dialog inside the Voltip window and cannot be moved on their own. On Windows and Linux they open in a window of their own: drag it by its top edge, and the Voltip window stays where it is.
 - **Tray**: a click on the menu bar icon opens the menu, and a double click opens the Voltip window. The menu appears once the double-click interval set in System Settings has passed, so that a double click does not open it. Closing the window keeps Voltip running; it can be reopened from the Dock or the menu bar.
 - **GPU**: Metal.
 - **Computer audio** needs macOS 14.6 or later; on earlier versions the option is dimmed. The first time you record it, macOS asks whether Voltip may record the audio of other apps; the choice can be changed later under System Settings → Privacy & Security.
@@ -73,6 +75,7 @@ A Wayland session without X11 support places some limits on all apps:
 - No global shortcut and no single-key trigger. Bind system shortcuts to `voltip-desktop --toggle`, `--edit-toggle` and `--cancel` instead; see [Shortcuts and recording modes](/dictation/shortcuts#linux-with-wayland).
 - Esc does not cancel; use the `--cancel` shortcut.
 - The app in front cannot be detected, so [scenes](/recognition/scenes) do not apply.
+- The overlay cannot be dragged, and the desktop decides where it appears.
 
 In a session that runs X11 apps through XWayland, the shortcut works only while an X11 window has the focus.
 

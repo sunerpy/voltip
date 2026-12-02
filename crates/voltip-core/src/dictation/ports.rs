@@ -1181,17 +1181,19 @@ pub const MIN_RECORDING: Duration = Duration::from_millis(300);
 pub const MAX_EDIT_SELECTION_CHARS: usize = 2000;
 /// How long a terminal state (`Done` / `Cancelled` / `Failed` without text) stays before `Idle`.
 pub const DWELL: Duration = Duration::from_millis(2500);
-/// The dwells 设置 › 听写「插入后提示显示时长」 offers for a `Done` that was pasted, or copied
-/// on purpose, in ms (`EngineSettings.done_dwell_ms`, docs/dictation.md §2), shortest first.
-pub const DONE_DWELL_MS_CHOICES: [u32; 7] = [300, 500, 800, 1000, 1500, 2500, 4000];
+/// The shortest 设置 › 听写「插入后提示显示时长」 takes for a `Done` that was pasted, or copied on
+/// purpose, in ms (`EngineSettings.done_dwell_ms`, docs/dictation.md §2).
+pub const MIN_DONE_DWELL_MS: u32 = 300;
+/// The longest it takes: any number of ms in between is the user's to set (user request
+/// 2026-12-02; until then seven fixed choices from 0.3 to 4 s).
+pub const MAX_DONE_DWELL_MS: u32 = 10_000;
 /// The default of `EngineSettings.done_dwell_ms`: the usual [`DWELL`].
 pub const DEFAULT_DONE_DWELL_MS: u32 = 2500;
 /// How long a `Done` that was pasted, or copied on purpose, stays (docs/dictation.md §2): `ms`,
-/// held to the range of [`DONE_DWELL_MS_CHOICES`]. `SetEngines` takes only the choices, but a
-/// settings file edited by hand may hold any number.
+/// held to [`MIN_DONE_DWELL_MS`]–[`MAX_DONE_DWELL_MS`]. `SetEngines` takes only a number in that
+/// range, but a settings file edited by hand may hold any number.
 pub fn done_dwell(ms: u32) -> Duration {
-    let (shortest, longest) = (DONE_DWELL_MS_CHOICES[0], DONE_DWELL_MS_CHOICES[DONE_DWELL_MS_CHOICES.len() - 1]);
-    Duration::from_millis(u64::from(ms.clamp(shortest, longest)))
+    Duration::from_millis(u64::from(ms.clamp(MIN_DONE_DWELL_MS, MAX_DONE_DWELL_MS)))
 }
 /// How long `Failed` with recoverable text stays before `Idle` (the pill offers "copy").
 pub const DWELL_WITH_TEXT: Duration = Duration::from_secs(6);
@@ -1209,16 +1211,19 @@ pub const PROBE_DEADLINE: Duration = Duration::from_millis(100);
 mod tests {
     use super::*;
 
-    /// docs/dictation.md §2: 插入后提示显示时长 defaults to the usual dwell, offers its choices
-    /// shortest first, and holds a number from a hand-edited settings file to their range.
+    /// docs/dictation.md §2: 插入后提示显示时长 defaults to the usual dwell and takes any number of
+    /// ms from 0.3 to 10 s (user request 2026-12-02: 「让时长可以自定义，而不是写死」); a number
+    /// from a hand-edited settings file is held to that range.
     #[test]
-    fn the_done_dwell_defaults_to_the_usual_one_and_holds_a_stored_number_to_its_choices() {
+    fn the_done_dwell_defaults_to_the_usual_one_and_holds_a_stored_number_to_its_range() {
         assert_eq!(done_dwell(DEFAULT_DONE_DWELL_MS), DWELL);
-        assert!(DONE_DWELL_MS_CHOICES.contains(&DEFAULT_DONE_DWELL_MS));
-        assert!(DONE_DWELL_MS_CHOICES.windows(2).all(|w| w[0] < w[1]), "shortest first");
+        assert!((MIN_DONE_DWELL_MS..=MAX_DONE_DWELL_MS).contains(&DEFAULT_DONE_DWELL_MS));
         assert_eq!(done_dwell(50), Duration::from_millis(300));
+        assert_eq!(done_dwell(300), Duration::from_millis(300));
         assert_eq!(done_dwell(3000), Duration::from_millis(3000));
-        assert_eq!(done_dwell(20_000), Duration::from_millis(4000));
+        assert_eq!(done_dwell(7300), Duration::from_millis(7300), "a number of the user's own, past the old longest choice");
+        assert_eq!(done_dwell(10_000), Duration::from_secs(10));
+        assert_eq!(done_dwell(20_000), Duration::from_secs(10));
     }
 
     #[test]

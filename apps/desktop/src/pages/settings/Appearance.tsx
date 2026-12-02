@@ -21,6 +21,7 @@ import {
 import { useAppearance } from "../../app/appearance";
 import { useShell } from "../../app/shell-context";
 import { entryLatencyMs } from "../../features/history/stats";
+import { useOverlayMovable } from "../../features/overlay/usePillDrag";
 
 /** Settings · Appearance: six theme tiles, follow-system, density, font size, overlay position, motion, preview. */
 export function Appearance() {
@@ -36,9 +37,12 @@ export function Appearance() {
     void backend.invoke("settings_set_theme", { theme, followSystem });
   };
   // The pill's placement is a core setting: the desktop shell places (or hides) the window.
+  // Choosing one also clears the place the pill was dragged to (docs/dictation.md §38).
   const setOverlay = (placement: OverlayPlacement) => {
     void backend.invoke("settings_set_overlay", { placement });
   };
+  const movable = useOverlayMovable(backend);
+  const dragged = settings.overlay !== "off" && settings.overlay_position !== undefined;
 
   return (
     <SettingsPane title={t("settings.appearance.title")} lede={t("settings.appearance.lede")}>
@@ -181,17 +185,23 @@ export function Appearance() {
         </StatusRow>
         <StatusRow
           label={t("settings.appearance.overlay")}
-          help={t("settings.appearance.overlayHelp")}>
-          <Segmented
+          help={t(
+            movable ? "settings.appearance.overlayHelpMovable" : "settings.appearance.overlayHelp",
+          )}>
+          <Segmented<OverlayPlacement | "custom">
             label={t("settings.appearance.overlay")}
-            value={settings.overlay}
+            value={dragged ? "custom" : settings.overlay}
             onChange={(placement) => {
-              setOverlay(placement);
+              if (placement !== "custom") setOverlay(placement);
             }}
             options={[
               { value: "off", label: t("settings.appearance.overlayOff") },
               { value: "top", label: t("settings.appearance.overlayTop") },
               { value: "bottom", label: t("settings.appearance.overlayBottom") },
+              // docs/dictation.md §38: only while the pill sits where it was dragged.
+              ...(dragged
+                ? [{ value: "custom" as const, label: t("settings.appearance.overlayCustom") }]
+                : []),
             ]}
           />
         </StatusRow>

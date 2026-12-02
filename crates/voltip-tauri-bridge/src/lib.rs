@@ -1233,6 +1233,14 @@ impl Bridge {
         Ok(())
     }
 
+    /// Where the user dragged the pill, or `None` (docs/dictation.md §38): the desktop shell saves
+    /// it when a drag ends. Not a webview command. It waits for room in the core's queue rather
+    /// than drop the user's drag; a core that has stopped is an error.
+    pub async fn set_overlay_position(&self, position: Option<voltip_core::OverlayPosition>) -> Result<(), BridgeError> {
+        self.handle.send(CoreCommand::SetOverlayPosition(position)).await?;
+        Ok(())
+    }
+
     /// 复制上一条结果 (docs/dictation.md §28; the tray's entry, the hotkey, `--copy-last`): the newest
     /// result onto the clipboard. A core that does not answer within `within`, or has stopped,
     /// counts as `failed`.

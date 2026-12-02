@@ -171,7 +171,7 @@ import {
   HISTORY_MIN_KEEP,
   MIN_SERVE_PORT,
   MAX_MINUTES_CHOICES,
-  DONE_DWELL_MS_CHOICES,
+  DONE_DWELL_MS_RANGE,
   doneDwellMs,
   HISTORY_RECENT,
   type HistoryHits,
@@ -237,6 +237,8 @@ import {
   type ProcessState,
   type RecordingSource,
   type SegmentProgress,
+  type OverlayDragPhase,
+  type OverlayPosition,
   builtinPresetTextSchema,
   isBuiltinPreset,
   type BuiltinScene,
@@ -328,6 +330,13 @@ export interface MockBackendOptions {
   /** Overrides for the resolved engine status (tests that need a status the settings cannot
    *  produce). */
   engines?: Partial<EngineStatus>;
+  /** Whether the pill can be dragged in this session (`overlay_movable`, docs/dictation.md §38);
+   *  defaults to true on the desktop (Windows, X11) and false on the phone. */
+  overlayMovable?: boolean;
+  /** Whether 设置 opens in a window of its own (`settings_window_supported`, docs/frontend.md
+   *  §4), as the Windows and Linux shells answer; false unless a test asks, so the browser preview
+   *  keeps the dialog. */
+  settingsWindow?: boolean;
   /** The local service's status at start, instead of the one the settings give (tests that need
    *  a status the preview passes through only for a moment, such as `starting`). */
   serve?: ServeStatus;
@@ -1339,6 +1348,23 @@ export class MockBackend implements Backend {
   /** Every text the result card's 复制 and 粘贴 handed on, in order (tests). */
   readonly overlayCopies: string[] = [];
   readonly overlayPastes: string[] = [];
+  /** Every message of the pill's drags, in order (docs/dictation.md §38; tests). */
+  readonly overlayDrags: {
+    phase: OverlayDragPhase;
+    id: number;
+    seq: number;
+    pressed?: { x: number; y: number };
+  }[] = [];
+  /** `overlay_movable`'s answer (§38). */
+  private readonly movable: boolean;
+  /** `settings_window_supported`'s answer. */
+  private readonly ownSettingsWindow: boolean;
+  /** Every `settings_window_open`, in order (tests). */
+  readonly settingsWindowOpens: { section: string; title: string }[] = [];
+  /** How often the settings window said it had painted (tests). */
+  settingsWindowReadies = 0;
+  /** Every page handed to the main window (`main_window_navigate`), in order (tests). */
+  readonly mainNavigations: string[] = [];
   /** How often the result card's 打开历史 ran (tests). */
   historyOpens = 0;
   /** How often the learn notice's 查看 and 打开设置 ran (tests). */
@@ -1452,6 +1478,8 @@ export class MockBackend implements Backend {
     this.ttlSecs = options.ttlSecs ?? 120;
     this.autoPeer = options.autoPeer ?? false;
     this.role = options.role ?? "desktop";
+    this.movable = this.role === "desktop" && (options.overlayMovable ?? true);
+    this.ownSettingsWindow = this.role === "desktop" && options.settingsWindow === true;
     this.expectedCode = options.expectedCode;
     this.now = options.now ?? (() => Date.now());
     this.random = options.random ?? seededRandom(0x5eed);
@@ -2367,6 +2395,59 @@ export class MockBackend implements Backend {
     return Promise.resolve(structuredClone(this.pasteOutcome));
   }
 
+  /** `overlay_drag` (docs/dictation.md §38): the drag's messages are kept; the shell, which this
+   *  mock does not have, would move the window and save the place (`simulatePillDropped`). */
+  overlayDrag(
+    phase: OverlayDragPhase,
+    id: number,
+    seq: number,
+    pressed?: { x: number; y: number },
+  ): Promise<void> {
+    if (this.role === "phone") return Promise.reject(new Error("overlay_drag: 手机没有悬浮窗"));
+    this.overlayDrags.push(
+      pressed === undefined ? { phase, id, seq } : { phase, id, seq, pressed },
+    );
+    return Promise.resolve();
+  }
+
+  /** `overlay_movable` (§38). */
+  overlayMovable(): Promise<boolean> {
+    return Promise.resolve(this.movable);
+  }
+
+  /** `settings_window_supported` (docs/frontend.md §4). */
+  settingsWindowSupported(): Promise<boolean> {
+    return Promise.resolve(this.ownSettingsWindow);
+  }
+
+  /** `settings_window_open`: recorded; false where 设置 stays a dialog. */
+  openSettingsWindow(section: string, title: string): Promise<boolean> {
+    if (!this.ownSettingsWindow) return Promise.resolve(false);
+    this.settingsWindowOpens.push({ section, title });
+    return Promise.resolve(true);
+  }
+
+  /** `settings_window_ready`: no group was asked for while the page loaded. */
+  settingsWindowReady(): Promise<string | null> {
+    this.settingsWindowReadies += 1;
+    return Promise.resolve(null);
+  }
+
+  /** `main_window_navigate`. */
+  openInMain(path: string): Promise<void> {
+    this.mainNavigations.push(path);
+    return Promise.resolve();
+  }
+
+  /** The end of a drag as the desktop shell saves it (`SetOverlayPosition`, §38). */
+  simulatePillDropped(position: OverlayPosition): void {
+    this.emit({
+      type: "settings",
+      ...this.state.settings,
+      overlay_position: structuredClone(position),
+    });
+  }
+
   /** Forget the user's correction of entry `id` (§35); its text stays. */
   private clearCorrection(id: string): void {
     this.setHistory(
@@ -3042,15 +3123,16 @@ export class MockBackend implements Backend {
           return;
         }
       }
-      // docs/dictation.md §2: one of the dwells the settings page offers, as the core checks; a
+      // docs/dictation.md §2: a number of ms the settings page takes, as the core checks; a
       // number already saved (a settings file edited by hand) stays.
       if (
         engines.done_dwell_ms !== this.state.settings.engines.done_dwell_ms &&
-        !(DONE_DWELL_MS_CHOICES as readonly number[]).includes(engines.done_dwell_ms)
+        (engines.done_dwell_ms < DONE_DWELL_MS_RANGE.min ||
+          engines.done_dwell_ms > DONE_DWELL_MS_RANGE.max)
       ) {
         this.emit({
           type: "error",
-          message: `done_dwell_ms: 插入后提示显示时长须为 ${DONE_DWELL_MS_CHOICES.join(" / ")} 毫秒之一`,
+          message: `done_dwell_ms: 插入后提示显示时长须在 ${DONE_DWELL_MS_RANGE.min}–${DONE_DWELL_MS_RANGE.max} 毫秒之间`,
         });
         return;
       }
@@ -3285,11 +3367,9 @@ export class MockBackend implements Backend {
     },
     settings_set_overlay: (args) => {
       const { placement } = required(args);
-      this.emit({
-        type: "settings",
-        ...this.state.settings,
-        overlay: placement,
-      });
+      // Mirrors `SetOverlay`: a placement clears the place the pill was dragged to (§38).
+      const { overlay_position: _dropped, ...settings } = this.state.settings;
+      this.emit({ type: "settings", ...settings, overlay: placement });
     },
     hotkey_edge: (args) => {
       this.hotkeyEdge(required(args));

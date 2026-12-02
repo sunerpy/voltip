@@ -11,11 +11,17 @@ use std::time::{Duration, Instant};
 
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, S_OK, WPARAM};
 use windows_sys::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
-use windows_sys::Win32::Graphics::Gdi::{CLR_INVALID, ClientToScreen, CreateSolidBrush, GetDC, GetPixel, ReleaseDC, ScreenToClient};
+use windows_sys::Win32::Graphics::Gdi::{
+    BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BitBlt, CLR_INVALID, ClientToScreen, CreateCompatibleBitmap, CreateCompatibleDC, CreateSolidBrush, DIB_RGB_COLORS,
+    DeleteDC, DeleteObject, GetDC, GetDIBits, GetPixel, ReleaseDC, SRCCOPY, ScreenToClient, SelectObject,
+};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 use windows_sys::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext};
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::{INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEINPUT, SendInput};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+    INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEEVENTF_VIRTUALDESK, MOUSEINPUT,
+    SendInput,
+};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, EnumWindows, GA_ROOT, GUITHREADINFO, GWL_EXSTYLE, GetAncestor, GetClassNameW,
     GetClientRect, GetCursorPos, GetForegroundWindow, GetGUIThreadInfo, GetMessageW, GetSystemMetrics, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId,
@@ -25,7 +31,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     WS_EX_NOACTIVATE, WS_EX_TOPMOST, WS_EX_WINDOWEDGE, WS_OVERLAPPEDWINDOW, WS_POPUP, WindowFromPoint,
 };
 
-mod watch;
+pub mod app;
+pub mod watch;
 
 /// How long a window may take to come up, to the front or on top.
 pub const WAIT: Duration = Duration::from_secs(5);
@@ -52,6 +59,7 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lpar
         watch::note(hwnd, msg, wparam, lparam, 1);
         return 1;
     }
+    watch::count_system(msg);
     // SAFETY: the arguments Windows passed this window procedure.
     let result = unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) };
     watch::note(hwnd, msg, wparam, lparam, result);
@@ -230,6 +238,12 @@ impl TestWindow {
 
     pub fn rect(&self) -> RECT {
         rect_of(self.hwnd)
+    }
+
+    /// Put it at the top of its band (the topmost windows for a topmost one) without activating it.
+    pub fn raise(&self) {
+        // SAFETY: a live window handle of this test.
+        unsafe { SetWindowPos(self.hwnd as HWND, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) };
     }
 
     /// A point of this window that the pill does not cover, for a click that activates it.
@@ -482,6 +496,46 @@ pub fn press() {
     assert_eq!(sent, 2, "the click at {},{}", at.x, at.y);
 }
 
+fn send_mouse(flags: u32, dx: i32, dy: i32) {
+    let input = INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT { dx, dy, mouseData: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } } };
+    // SAFETY: one INPUT that outlives the call.
+    let sent = unsafe { SendInput(1, &raw const input, i32::try_from(size_of::<INPUT>()).unwrap()) };
+    assert_eq!(sent, 1, "SendInput refused the mouse ({flags:#x})");
+}
+
+/// Move the mouse to `at` as a hand does: an absolute move over the whole virtual screen, which the
+/// window under the cursor (or the one holding the capture) hears as a mouse move.
+pub fn move_mouse_to(at: POINT) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN};
+    // SAFETY: plain metric queries.
+    let (left, top, width, height) = unsafe {
+        (GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN), GetSystemMetrics(SM_CXVIRTUALSCREEN), GetSystemMetrics(SM_CYVIRTUALSCREEN))
+    };
+    // 0..=65535 across the virtual screen, rounded to the nearest pixel's coordinate.
+    let scale = |value: i32, origin: i32, size: i32| {
+        let span = i64::from((size - 1).max(1));
+        i32::try_from((i64::from(value - origin) * 65_535 + span / 2) / span).unwrap_or(0)
+    };
+    send_mouse(MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK, scale(at.x, left, width), scale(at.y, top, height));
+}
+
+/// The left button held down ([`mouse_down`]); let go when this is dropped, also when the test fails
+/// while it holds it, so that no later test runs with the button down.
+#[must_use = "the button is let go when this is dropped"]
+pub struct MouseHeld;
+
+impl Drop for MouseHeld {
+    fn drop(&mut self) {
+        send_mouse(MOUSEEVENTF_LEFTUP, 0, 0);
+    }
+}
+
+/// Press the left button where the cursor is, and hold it until the guard goes.
+pub fn mouse_down() -> MouseHeld {
+    send_mouse(MOUSEEVENTF_LEFTDOWN, 0, 0);
+    MouseHeld
+}
+
 /// Whether two points are the same (`POINT` has no `PartialEq`).
 pub fn same_point(a: POINT, b: POINT) -> bool {
     a.x == b.x && a.y == b.y
@@ -646,6 +700,21 @@ pub fn root_at(at: POINT) -> isize {
     }
 }
 
+/// The windows that show at `at` in Z order, the one on top first, down to `bottom` (included when
+/// it shows there).
+pub fn windows_at(at: POINT, bottom: isize) -> Vec<isize> {
+    let mut found = Vec::new();
+    for hwnd in z_order() {
+        if shows_at(hwnd, at) {
+            found.push(hwnd);
+            if hwnd == bottom {
+                break;
+            }
+        }
+    }
+    found
+}
+
 /// The windows that show at `at` in Z order, the one on top first, down to `target`, for a failure
 /// message (every one there when `target` is not).
 pub fn stack_at(target: isize, at: POINT) -> String {
@@ -670,6 +739,64 @@ pub fn pixel(at: POINT) -> u32 {
         ReleaseDC(std::ptr::null_mut(), dc);
         color
     }
+}
+
+/// The screen inside `rect` as the desktop composes it, written to `path` as a 32-bit BMP: what a
+/// failed reading of the screen saw, for the job's artifacts.
+pub fn save_screen(rect: RECT, path: &std::path::Path) -> std::io::Result<()> {
+    let (width, height) = (rect.right - rect.left, rect.bottom - rect.top);
+    let (Ok(w), Ok(h)) = (usize::try_from(width), usize::try_from(height)) else { return Err(std::io::Error::other("a rectangle the wrong way round")) };
+    if w == 0 || h == 0 {
+        return Err(std::io::Error::other("an empty rectangle"));
+    }
+    let mut pixels = vec![0u8; w * h * 4];
+    let lines = u32::try_from(height).unwrap_or(0);
+    // SAFETY: the screen's device context, and a memory context and bitmap made for this copy and
+    // released after it; the bitmap is no longer selected when its bits are read, and the buffer
+    // holds the width × height 32-bit pixels the header asks for.
+    let copied = unsafe {
+        let screen = GetDC(std::ptr::null_mut());
+        let memory = CreateCompatibleDC(screen);
+        let bitmap = CreateCompatibleBitmap(screen, width, height);
+        let old = SelectObject(memory, bitmap);
+        let blitted = BitBlt(memory, 0, 0, width, height, screen, rect.left, rect.top, SRCCOPY) != 0;
+        SelectObject(memory, old);
+        let mut info: BITMAPINFO = std::mem::zeroed();
+        info.bmiHeader.biSize = u32::try_from(std::mem::size_of::<BITMAPINFOHEADER>()).unwrap_or(40);
+        info.bmiHeader.biWidth = width;
+        // Top-down rows, as the file below says too.
+        info.bmiHeader.biHeight = -height;
+        info.bmiHeader.biPlanes = 1;
+        info.bmiHeader.biBitCount = 32;
+        info.bmiHeader.biCompression = BI_RGB;
+        let read = GetDIBits(memory, bitmap, 0, lines, pixels.as_mut_ptr().cast(), &raw mut info, DIB_RGB_COLORS);
+        DeleteObject(bitmap);
+        DeleteDC(memory);
+        ReleaseDC(std::ptr::null_mut(), screen);
+        blitted && u32::try_from(read).is_ok_and(|read| read == lines)
+    };
+    if !copied {
+        return Err(std::io::Error::other("the screen could not be copied"));
+    }
+    let data = u32::try_from(pixels.len()).map_err(std::io::Error::other)?;
+    let mut file = Vec::with_capacity(54 + pixels.len());
+    file.extend_from_slice(b"BM");
+    file.extend_from_slice(&(54 + data).to_le_bytes());
+    file.extend_from_slice(&0u32.to_le_bytes());
+    file.extend_from_slice(&54u32.to_le_bytes());
+    file.extend_from_slice(&40u32.to_le_bytes());
+    file.extend_from_slice(&width.to_le_bytes());
+    file.extend_from_slice(&(-height).to_le_bytes());
+    file.extend_from_slice(&1u16.to_le_bytes());
+    file.extend_from_slice(&32u16.to_le_bytes());
+    file.extend_from_slice(&0u32.to_le_bytes());
+    file.extend_from_slice(&data.to_le_bytes());
+    file.extend_from_slice(&2835i32.to_le_bytes());
+    file.extend_from_slice(&2835i32.to_le_bytes());
+    file.extend_from_slice(&0u32.to_le_bytes());
+    file.extend_from_slice(&0u32.to_le_bytes());
+    file.extend_from_slice(&pixels);
+    std::fs::write(path, file)
 }
 
 /// Whether two colours are the same but for rounding.

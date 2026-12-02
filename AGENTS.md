@@ -7,8 +7,8 @@ How to work in this repository, for coding agents and people alike. `CONTRIBUTIN
 - `crates/` — the Rust workspace. `voltip-core` is the platform-free application core (commands in,
   events out, ports for everything native); the other crates are its adapters: audio, cloud and
   on-device recognition, clean-up, injection, the insert check's focus readers (`voltip-focus`),
-  the pill window's stacking (`voltip-overlay`), platform tables, protocol, crypto, identity,
-  pairing, transport, relay, the device tickets official builds show the hosted relay and the
+  the pill window's stacking and transparency (`voltip-overlay`), platform tables, protocol, crypto,
+  identity, pairing, transport, relay, the device tickets official builds show the hosted relay and the
   built-in service (`voltip-access`), the network proxy every connection follows (`voltip-net`), what a
   service said when it refused a request (`voltip-reply`), the local speech service's HTTP layer
   (`voltip-serve`), the Home Assistant client of the home take (`voltip-home`), the requests and

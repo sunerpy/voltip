@@ -89,7 +89,7 @@ Idle ──DictationStart──▶ Listening{started_at, ready, live} ──Dict
 - 空录音（< 300 ms 或 RMS 全静音）→ `Failed{ code: NoSpeech, message: "没有听到声音", text: None }`，不上传。
 - `Failed.code` 是机器可读的阶段码（`no_speech` / `audio` / `asr` / `refine` / `inject` / `unknown`），由 `DictationError` 的变体决定，前端据此本地化；`message` 保留中文原因给日志与兜底显示。
 - 润色失败**不**阻断：记录 `refine_error`，用 ASR 原文注入，`Done.refined = false`。
-- `Done` / `Failed` / `Cancelled` 停留 2.5 s 后核心自动回 `Idle`（`Failed` 带 `text` 时停留 6 s，因窗口切换只复制了文字的 `Done` 也是 6 s，§14.3）。粘贴的 `Done`，以及按设置仅复制到剪贴板、重新识别复制的 `Done`，停留时长由设置 › 听写「插入后提示显示时长」决定（`EngineSettings.done_dwell_ms`，300 / 500 / 800 / 1000 / 1500 / 2500 / 4000 ms 之一，默认 2500 ms 且不写入 settings.json；`SetEngines` 只拒绝新选的列表外的值；已保存的其他数值（手改的设置文件）照常读入并保留，不影响导入、换模型重新识别和其他引擎设置的保存，设置页把它作为额外一项显示，运行时截取到 300–4000 ms，`done_dwell`；PR #272）。结果卡片和其他剪贴板兜底（没有权限、管理员窗口、安全输入、没有粘贴工具、文字过长等）不跟随这个设置：兜底时悬浮窗的「已复制」是在告诉用户文字没有粘贴上。再次 `DictationStart` 立即打断停留。桌面上的结果卡片（确定没写进去的 `Done`、窗口已切换的 `Done`、GNOME 未获准远程交互或远程交互这次不可用的 `Done`（§14.9）、有文字的 `Failed`、录音已保留的无文字 `Failed`）默认不计时，停到 `DictationDismiss` 或下一次听写；设置「识别结果卡片常驻」关闭时按上面的时长（§28.4）。
+- `Done` / `Failed` / `Cancelled` 停留 2.5 s 后核心自动回 `Idle`（`Failed` 带 `text` 时停留 6 s，因窗口切换只复制了文字的 `Done` 也是 6 s，§14.3）。粘贴的 `Done`，以及按设置仅复制到剪贴板、重新识别复制的 `Done`，停留时长由设置 › 听写「插入后提示显示时长」决定（`EngineSettings.done_dwell_ms`，300–10000 ms 之间的任意整数（`MIN_DONE_DWELL_MS`、`MAX_DONE_DWELL_MS`），默认 2500 ms 且不写入 settings.json；设置页以秒显示，可直接输入，也可用 − / + 或 ↑ / ↓ 按 0.1 秒调整，输入的数按 0.1 秒取整并截取到范围内（用户 2026-12-02；PR #272 时是 0.3–4 秒的七个固定选项）；`SetEngines` 只拒绝新给的范围外数值；已保存的范围外数值（手改的设置文件）照常读入并保留，不影响导入、换模型重新识别和其他引擎设置的保存，设置页显示截取后的实际时长，运行时截取到 300–10000 ms，`done_dwell`）。结果卡片和其他剪贴板兜底（没有权限、管理员窗口、安全输入、没有粘贴工具、文字过长等）不跟随这个设置：兜底时悬浮窗的「已复制」是在告诉用户文字没有粘贴上。再次 `DictationStart` 立即打断停留。桌面上的结果卡片（确定没写进去的 `Done`、窗口已切换的 `Done`、GNOME 未获准远程交互或远程交互这次不可用的 `Done`（§14.9）、有文字的 `Failed`、录音已保留的无文字 `Failed`）默认不计时，停到 `DictationDismiss` 或下一次听写；设置「识别结果卡片常驻」关闭时按上面的时长（§28.4）。
 - `Processing` 中的 `DictationCancel` 与送出文字由这次的 `InsertGate` 决定（§14.3）：取消先到，什么都不送出，`Cancelled`；送出已经开始，取消不起作用，这次照常以同样的 `Done` 和历史结束。
 - 每次到达 `Done` 或带文本的 `Failed` 都追加一条 `HistoryEntry`。
 - 家居 take（§36）以 `Answered` 结束，停留 6 s，不追加 `HistoryEntry`；Home Assistant 没有执行的答复和请求失败是结果卡片（§36.7）。
@@ -1485,7 +1485,7 @@ fix 侧在 10.5 分钟那一步之后还有三步：在权限存储里撤销授�
 
 - 激活策略 `activation_policy_plan(start_hidden, tray_available)`：只有 `--start-hidden` 且有托盘时设 `Accessory`，时机在 `Builder::build` 之后、`App::run` 之前（`platform::before_run`），其余三格保持 `Regular`。`--start-hidden` 下托盘安装失败时恢复 `Regular` 并显示主窗。`RunEvent::Reopen` 显示主窗，托盘缺失时重装（`platform::on_run_event`）。
 - Cmd+V 键码 `cmd_v_keycode(translated, layout_id)`：优先用 `UCKeyTranslate` 反查结果（> 127 视为失败）；失败时 `com.apple.keylayout.Dvorak` → 47，其余 → ANSI V = 9。修饰键在 V 之后保持 `PASTE_HOLD_MS = 100` ms。注意：enigo 0.6.1 的 `Key::Unicode('v')` 在布局里找不到产出 `v` 的键时回落键码 0（`kVK_ANSI_A`），即发出 Cmd+A。
-- 悬浮窗：`focusable(false)` 与 `visible_on_all_workspaces(true)`；每次显示后提到 `NSStatusWindowLevel`（§32）；其他应用的全屏 Space 只接受不激活的面板，`tauri-nspanel` 仍推后（§32.3，用户决定 D28）。
+- 悬浮窗：`focusable(false)` 与 `visible_on_all_workspaces(true)`；每次显示后提到 `NSStatusWindowLevel`（§32）；其他应用的全屏 Space 只接受不激活的面板，`tauri-nspanel` 仍推后（§32.3，用户决定 D28）。macOS 上这一轮不能拖动悬浮窗（§38.1）。
 
 ### 15.3 Windows 注入前预检
 
@@ -1515,7 +1515,7 @@ fix 侧在 10.5 分钟那一步之后还有三步：在权限存储里撤销授�
 - 图标就是应用标志「声波光标」：按 `Logo.tsx` 的几何（墨蓝圆角方块、三道白色声波、青色光标）运行时渲染为 RGBA（`voltip_platform::tray::render_tray_icon`），不随包附带图标文件。几何先按图标尺寸对齐整像素（`Mark::fitted`，与 `scripts/render-icons.py` 的 `fit` 同一规则）：声波宽度、间距、高度都取整像素，直边落在像素边界上，各部分仍居中，只有圆头和方块圆角做抗锯齿（每像素 8×8 超采样）。照原样缩小时 16–36 px 的声波只有 1–3 px 宽，边缘落在像素中间，糊成灰条（2026-10-08 用户反馈「清晰度要提高下」）。Windows 画彩色标志，尺寸取系统小图标尺寸 `GetSystemMetricsForDpi(SM_CXSMICON, GetDpiForSystem())`（限定 16–64 px，读不到时 32 px），通知区不必再缩放。macOS 画模板图：只有声波和光标，放大到填满 36 px（菜单栏 18 pt 的 Retina 尺寸），明暗由菜单栏着色；换图走 `set_icon_with_as_template`，单用 `set_icon` 会丢掉模板标记。
 - 听写状态用右下角的角标表示（跟随 `UiEvent::Dictation`，`platform::glyph_for`）：空闲时没有角标（done / failed / cancelled 的停留也算空闲），录音时是红点（macOS 为实心圆点），处理中是蓝点（macOS 为圆环）。角标外有一圈白色间隔（macOS 为镂空）。提示文字同步变化：`Voltip`、`Voltip · 正在听写`、`Voltip · 正在处理`。
 - 菜单依次为：打开 Voltip、设置…、检查更新…（仅在构建带更新源时出现）、分隔线、退出 Voltip。语言跟随 `settings.locale`。设为 `system` 时按系统显示语言解析：Windows 用 `GetUserDefaultUILanguage`，macOS 用 `NSLocale.preferredLanguages` 首项，与 webview 的 `navigator.language` 同源；读不到时用中文。
-- 「设置…」和「检查更新…」先显示主窗，再向主窗发 `voltip://tray`（`{ action: "settings" | "update" }`），由界面打开设置对话框或更新对话框；更新状态为空闲、已是最新或失败时，顺带检查一次。
+- 「设置…」和「检查更新…」先显示主窗，再向主窗发 `voltip://tray`（`{ action: "settings" | "update" }`），由界面打开设置（Windows、Linux 上是设置窗口，macOS 上是设置对话框，docs/frontend.md）或更新对话框；更新状态为空闲、已是最新或失败时，顺带检查一次。
 - Windows 左键单击或双击显示主窗，右键弹出菜单。macOS 双击显示主窗而不弹菜单，单击在系统的双击间隔（`NSEvent.doubleClickInterval`，限定在 150–2000 ms）过后弹出菜单，右键立即弹出菜单（2026-09-30 用户要求）。macOS 上经辅助功能的按下（VoiceOver、用键盘进入菜单栏）也立即弹出菜单：tray-icon 0.25.1 起只在菜单弹出的那段时间把它挂到状态栏项上（tauri-apps/tray-icon#365，为了不让 macOS 27 吞掉左键单击），按下由 AppKit 转成状态栏按钮的 action，按钮既没有 action 也没有菜单，于是什么都不打开（2026-11-07 CI 的托盘冒烟等不到菜单）。现在按钮的 action 调 `show_menu()`，菜单正在显示时不再打开；鼠标单击到不了这个 action，tray-icon 盖在按钮上的视图收走了鼠标事件。tray-icon 只在 Windows 上报告双击，所以 macOS 关掉 `show_menu_on_left_click`，由 `voltip_platform::tray::ClickSeries` 按左键抬起的时刻区分单击与双击：第一次抬起后等一个间隔，期间再抬起一次即为双击；等待结束仍无第二次时在主线程调用 `show_menu()`（`performClick`，菜单关闭前不返回，因此不占用运行时的工作线程）；每次等待带代次号，过期的定时什么也不做，右键按下会取消正在等待的单击。冒烟脚本 `scripts/smoke-tray-macos.sh` 第 3–4d 步用辅助功能的按下打开菜单并选择各项；用真实鼠标事件验证：第 4e 步单击后菜单出现的时刻不早于日志里的间隔（`tray click: menu after_ms=…`）、双击后主窗出现且菜单不出现，菜单是否打开以 App 发出的 AXMenuOpened 通知为准（辅助功能树里状态栏菜单不论开没开都在）；`scripts/smoke-tray-windows.ps1` 第 4e 步双击后主窗可见，并记下系统是否报告了双击（图标在通知区溢出面板里时，主窗弹出可能先关掉面板；双击落在面板关闭的时刻时找到按钮重试，最多四次，App 日志的 `tray click: main window` 记下每次收到的单击）。
 - 关闭主窗口（标题栏 ×、Alt+F4、红色交通灯）的行为由 `main_window_close` 决定：macOS 总是隐藏，Dock 与托盘都能找回；Windows 有托盘时隐藏，没有托盘时退出；Linux 退出。此前关闭会销毁主窗口，而预热的悬浮窗仍让进程存活，托盘和二次启动都找不到窗口，也没有退出入口（2026-09-28 用户反馈）。
 
@@ -2967,6 +2967,8 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 
 ### 28.4 结果卡片
 
+卡片和胶囊一样可以按住空白处拖动（Windows、X11，§38），卡片上的按钮照常是按钮。
+
 - **两层条件**，都为真才常驻：壳的能力 `CoreConfig.result_cards`（桌面为真；手机与本机语音服务没有卡片界面，为假）和用户设置 `EngineSettings.result_cards_stay`（默认真）。都为真时下面六种终态不挂 `DwellOver`，停到 `dictation_dismiss` 或下一次听写：`Done{check: not_written}`、`Done{clipboard_code: target_changed}`、`Done{clipboard_code: remote_denied}` 与 `Done{clipboard_code: remote_unavailable}`（§14.9）、`Failed{text: Some}`、`Failed{text: None}` 且录音已保留（`status.recording`）。设置关闭时按原来的时长消失：前五种 `DWELL_WITH_TEXT`（6 s），第六种 `DWELL`（2.5 s），按钮不变。设置改动立即生效：正在常驻的卡片从关闭的那一刻按原时长计时；打开只影响之后的卡片。无语音、没有录音的失败、剪贴板兜底和其他终态时长不变。
 - `CoreCommand::DictationDismiss { session }`（`dictation_dismiss`，带卡片所属听写的 `DictationStatus.session`）：该次听写的终态回 `Idle`（与 `DwellOver` 同一处理，`recording` 清空），其他阶段不动；`session` 不是当前这次时什么都不做，例如上一张卡片的「粘贴」在下一次听写的卡片出现之后才返回。新的一次听写可以从终态直接开始，卡片随之被替换。
 - **卡片内容**（一行：一句话、按钮、关闭 ×；说明过长时省略，完整原因在历史详情）：
@@ -3457,6 +3459,8 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
   - 不争抢（`contest.rs`，X11 的 keeper 用同一套规则）：刚把悬浮窗抬到某个窗口之上、`AGAIN_AFTER` = 500 ms 之内它又回到上面，可能是取消置顶后又立刻钉上，也可能它在外壳更高的层带（开始菜单、通知中心），或者是会自己抢回最上层的程序。这时不立即再抬，而是等 500 ms 满了再看一次（Windows 用线程计时器，X11 用 keeper 自己的闹钟线程），那时仍有窗口盖住悬浮窗就抬起。所以取消置顶后立刻又钉上的窗口，半秒之内悬浮窗也回到它上面；一直抢回最上层的程序至多每 500 ms 被抬过一次，不会来回争抢。别的窗口到前台后照常立即抬起。任意一秒内这样的抬起至多 `RAISES_PER_SECOND` = 8 次。
 - **X11 显示期间**还有 `x11::Keeper`：自己的一条连接在根窗口上选 `SubstructureNotify`，一个线程等这些事件（没有轮询）。别的窗口映射（`MapNotify`）、重新叠放（`ConfigureNotify`、`CirculateNotify`）之后，若有窗口盖住悬浮窗（在它之上、已映射、不是 override-redirect、是 InputOutput 窗口、与它相交），就再发一次 `ConfigureWindow(Above)`，规则同上（500 ms 之内同一个窗口又回到上面时，闹钟线程到时给 keeper 自己的窗口发一条客户端消息，keeper 再看一次）。菜单、提示等 override-redirect 窗口留在悬浮窗上面。悬浮窗隐藏时向它自己的一个不映射的窗口发一条客户端消息，线程结束，连接随之关闭。没有窗口管理器时立即生效；有窗口管理器时这些请求由它决定（§32.3）。
 - 隐藏前取一张显示次数的票（`OverlaySlot::hide_ticket`），一帧之后只在期间没有再显示时才隐藏（`may_hide`）。
+- Windows 上每次显示和每个新状态还会重新应用透明，dwm.exe 重启后透明区不再变黑，见 §37。
+- 悬浮窗可以拖动并记住位置（Windows、X11），拖动期间不重新定位、不隐藏，见 §38。
 
 ### 32.3 限制
 
@@ -3939,3 +3943,75 @@ Word 里插入确认读到的光标前文字与粘贴的文字对不上，结论
 - 家居 take 不进历史：要查发过的指令，看 HA 自己的记录。
 - 已验证（2026-11-29）：`crates/voltip-home/tests/real.rs` 在一台 HA 2026.11.3（HAOS 18.4）上通过，用的是一个只能从本地网络登录的非管理员用户的长期令牌：测试连接拿到版本与语言；名称同步读到 9 个区域、30 台设备、690 个实体，生成 86 个术语；「客厅温度是多少」得到 query_answer，耗时 163 ms，带回了对话 id。
 - 未验证：家居键的全局注册与按键只在无头的 mock runtime 上验证，没有在 Windows、macOS 和 X11 真机上按过。
+
+## 37. 悬浮窗的透明（2026-12-01，issue #287）
+
+**问题**（issue #287，Windows）：用了一段时间后，悬浮窗四周出现一块 480×64 的黑框，胶囊本身照常显示；之后每次显示都是这样，重启 Voltip 才恢复。
+
+### 37.1 原因
+
+- 悬浮窗是透明窗口（`overlay.rs` 的 `transparent(true)`）。tao 0.37.2 只在建窗时（`on_create`，`tao-0.37.2/src/platform_impl/windows/window.rs:1202-1217`）调用一次 `DwmEnableBlurBehindWindow`，参数是 `DWM_BB_ENABLE | DWM_BB_BLURREGION`、`fEnable = TRUE`、空区域 `CreateRectRgn(0, 0, -1, -1)`。这个状态记在 dwm.exe 里。dwm.exe 重启后（崩溃、显卡驱动更新等），新的 dwm.exe 对这个窗口一无所知，把透明区合成为纯黑；WebView2 照常画出胶囊。tao 自己在 `event_loop.rs:856` 留着 `FIXME: detect WM_DWMCOMPOSITIONCHANGED and call DwmEnableBlurBehindWindow if necessary`。
+- 复现（kirocodex 2026-12-01，隔离的临时 EC2：Windows Server 2025 build 26100、Microsoft Basic Display Adapter、WebView2 158.0.4370.45、官方 0.3.1 便携版；证据包 `evidence.zip`，SHA-256 `36b8b032c4d4309b59fd7911a75d712f584984492b63b82bc3c52b2c6ca03793`）：悬浮窗后面放一个洋红窗口，采样悬浮窗窗口的四角。正常时读出洋红（胶囊的阴影处略暗）。强制结束这个会话的 dwm.exe、Windows 自动启动新的之后，`overlay-repro-product-isolation.log` 第 33–132 轮四角都是 (0,0,0)，连续显示隐藏不会恢复，同一实例上重复两次都是这样。
+- 黑框期间单独 `InvalidateRect + UpdateWindow` 无效（`invalidate-only.result`）；只对同一个 HWND 重新调用一次上面那组参数的 `DwmEnableBlurBehindWindow`，透明立刻恢复（`dwm-no-invalidate.result`，第 133 轮起），没有重建窗口，也没有重设 WebView2，而且是从另一个进程调用的。200 次普通显示隐藏、结束 WebView2 的 GPU 进程、Win+Ctrl+Shift+B（图形重置）、改分辨率都没有复现。原报告的自然触发是哪一种（睡眠唤醒、远程桌面、驱动重置）没有证实。
+- 自 Windows 8 起 `WM_DWMCOMPOSITIONCHANGED` 不再发送，DWM 重启时窗口也收不到可靠的通知，所以修复不靠消息。
+
+### 37.2 修复（`crates/voltip-overlay/src/windows.rs`、`apps/desktop/src-tauri/src/overlay.rs`）
+
+- `voltip_overlay::windows::restore_transparency(hwnd)`：用 tao 那组参数再调用一次 `DwmEnableBlurBehindWindow`，之后删掉区域。幂等，任何线程都可以调用，对隐藏的窗口同样有效。
+- `overlay::reveal` 在悬浮窗从隐藏到显示时、以及显示中的状态种类变化时（例如录音中到处理中、处理中到已插入，`pill_for`，或「已复制上一条结果」、学习提示这类固定状态），在 `show()` 之前调用它。同一状态里的更新（实时预览的部分结果最多每 80 ms 一次，`PARTIAL_THROTTLE`）不重复调用。显示前的状态记在 `OverlaySlot` 里，隐藏时清掉。调用失败只记 debug 日志。
+- 只在 Windows 上调用；macOS 和 X11 的透明不归 DWM 管。调试用的不透明窗口（`VOLTIP_DEV_OPAQUE_OVERLAY=1`）不调用。
+
+### 37.3 限制
+
+- 悬浮窗显示期间 dwm.exe 重启的，要到这次听写的下一个状态（或下一次显示）才恢复透明，其间四周是黑的。
+- 修的是 dwm.exe 重启这一种已证实的原因；如果别的原因也能让透明区变黑，这次的修复不一定覆盖。
+
+### 37.4 门禁
+
+- `overlay.rs` 的单元测试，假窗口按证据表现（DWM 重启后变黑，`show()` 不能恢复，重新应用能恢复）：`regression_a_show_after_a_window_manager_restart_restores_the_transparency`、`regression_a_new_state_on_a_visible_pill_restores_the_transparency`、`updates_within_one_state_do_not_apply_the_transparency_again`、`the_opaque_debug_window_never_gets_the_transparency`。修复前（`reveal` 只在隐藏时 `show()`）前两条按「DWM 重启后透明区仍是黑的」失败。
+- `crates/voltip-overlay/tests/dwm_windows.rs`（CI `windows-native` 的最后一个测试步，便携版 exe，`#[ignore]`，只在 `VOLTIP_TEST_RESTART_DWM=1` 时运行）：置顶的洋红窗口在前（每次显示前抬到置顶窗口的最上面，免得托盘附近的系统弹窗夹在悬浮窗和它之间），`--toggle` 显示悬浮窗，等它画出来后在 0.5 秒内 5 次读取窗口边缘的四个点（顶行距左右 10 px，左右边缘中部），都要透出洋红。读错的点上如果还有别的窗口（在悬浮窗上面，或夹在悬浮窗和洋红窗口之间），读到的是那个窗口，先等它离开（最多 15 s）再读一遍。仍然读错时，失败信息列出读错的点上从上到下直到洋红窗口的所有窗口，并把悬浮窗四周的屏幕存成 BMP，随 `windows-native-run` 产物上传（CI 运行 46973626519 和 46981681237，2026-12-03：重启前右侧那个点读到 246,160,246，画面里是一块圆角的浅色窗口，夹在悬浮窗和普通的洋红窗口之间）；然后只结束本会话的 dwm.exe，等新的 dwm.exe 出现并重新合成屏幕（测试窗口中心连续 3 次读出洋红，上限 60 s），确认悬浮窗还是同一个窗口，再显示两次，四个点都要仍是洋红，不能是黑色。顺带打印测试窗口在重启期间收到的系统广播。
+- 对照：`ci.yml` 的 `workflow_dispatch` 输入 `dwm_control` 打开时，再用官方 0.3.2 便携版（从 release 下载并核对 SHA-256）跑同一个测试，`VOLTIP_TEST_DWM_EXPECT=black`：0.3.2 的悬浮窗在重启后必须是黑边，证明这台 runner 能复现 #287。
+
+## 38. 悬浮窗的位置与拖动（2026-12-01，用户 2026-11-19 报告）
+
+**问题**（用户 2026-11-19，Paseo agent `smart-cougar`）：「語音輸入提示bar會阻擋文字，提示bar固定顯示在螢幕中央偏下的位置無法自行調整顯示位置。當文字生成後，需要等提示bar消失才可以看見文字。建議允許使用者移動提示bar」。悬浮窗只能在主显示器的底部或顶部居中（`Settings.overlay`），每次显示都重新居中，正好盖住输入框里刚写进去的文字。插入后提示的停留时长可以在 设置 › 听写 里缩短到 0.3 秒（§2，`done_dwell_ms`），这一节让它可以移开。
+
+### 38.1 决定
+
+- 用户决定（2026-12-01）：这一轮不在 macOS 上提供拖动（macOS 上按住悬浮窗很可能激活 Voltip，正在打字的应用失去焦点；做好要把悬浮窗改成 NSPanel，§32.3 的 D28 推后了它）；在 设置 › 外观 › 悬浮窗位置 选「关闭」时也清掉拖动过的位置；与 #287（§37）、设置和反馈对话框的拖动放在同一个 PR，0.3.3 等它一起发。
+- 其余按推荐做法：松手不吸附边缘；拖动期间推迟隐藏；只换光标，不加看得见的把手；保存的显示器不在时用主显示器、比例不变；顶部和底部仍只在主显示器上；纯 Wayland 不提供拖动。
+
+### 38.2 存储（`voltip-core`）
+
+- `Settings.overlay_position: Option<OverlayPosition>`（`OverlayPosition { monitor, x, y }`），默认 `None` 且不写盘，旧文件读作 `None`。`x`、`y` 取 0..=`OVERLAY_POSITION_MAX`（10000），是窗口左上角在该显示器工作区「剩余空间」（工作区减去窗口的物理尺寸）里的比例：换分辨率、缩放比例或显示器后，悬浮窗仍在相对相同的地方。`monitor` 是系统给的显示器名（Windows 是 `\\.\DISPLAYn`）。
+- `OverlayPlacement` 仍只有 `bottom`、`top`、`off`：旧版本读到未知的枚举值会把整份 settings.json 隔离（§4），读到未知的键只是忽略。`overlay_position` 宽松读入：数值四舍五入并限制在 0..=10000，负数、超过范围的数、类型不对的值当作 `None` 或限制到范围内，整份文件绝不因此被隔离。
+- `CoreCommand::SetOverlayPosition(Option<…>)` 存盘并发出 Settings 事件，不是 webview 命令：桌面壳在松手时经 `Bridge::set_overlay_position`（`send().await`，不丢）发送。`SetOverlay(bottom | top | off)` 都清掉它。
+
+### 38.3 拖动
+
+- **webview**（`apps/desktop/src/features/overlay/usePillDrag.ts`、`pages/Overlay.tsx`）：在胶囊本体上按下主键（实时胶囊、「已复制上一条结果」、学习提示卡片；按钮和链接除外，窗口里胶囊两侧的透明区除外）并移动超过 4 px 才开始拖动，发 `overlay_drag { phase: "start", id, seq, x, y }`（`x`、`y`：按下的点在页面上的位置，从页面左上角算，设备像素，即 `clientX × devicePixelRatio`）；之后每帧最多发一次 `move`；`pointerup`、`pointercancel`、`lostpointercapture` 发 `end`，在 document 上监听，胶囊元素不在了也收得到。`move` 和 `end` 不带坐标。可拖动时光标是 `grab`，拖动中 `grabbing`，窗口根元素 `touch-action: none`。拖动期间画面要变成空白时（听写回到空闲、提示撤下），继续显示最后一个非空的状态，直到松手。
+- **壳**（`apps/desktop/src-tauri/src/overlay.rs` 的 `drag`，几何与会话在 `pill_drag.rs`）：`overlay_drag` 是同步命令，在主线程按到达顺序执行。`start` 记下按下的点在窗口尺寸里的比例。按下的点是页面左上角（`inner_position`）加上 webview 给的 `x`、`y`，`start` 不读光标，所以壳什么时候收到这条消息都一样。之前 webview 给的是从按下到这时指针移动了多少（`dx`、`dy`），壳把它加在收到消息时读到的光标上；消息到得晚，指针已经走远，按住的点就差那一段（本机 X11 冒烟 2026-12-01 发现悬浮窗落后光标 25 px；CI 上的 X11 冒烟 2026-12-03 差一步 20 × 15 px）。`move` 读光标（物理像素），把窗口原点设为「光标 − 比例 × 当前窗口尺寸」，跨到缩放比例不同的显示器、窗口尺寸变了，按住的点仍在光标下；`seq` 不递增或 `id` 不同的消息丢弃。`end` 按光标再定位一次，找窗口中心所在的显示器（按整块显示器算，任务栏上也算；不在任何显示器上用主显示器），把整个窗口限制在它的工作区里，换算成比例保存。
+- 拖动期间不重新定位，隐藏推迟到松手（`hide()` 里一处：听写回到空闲、复制闪现到时、学习提示撤下都经过它；推迟与松手在同一把锁里判断；隐藏等的那一帧里开始的拖动也算）；推迟之后又有新的显示（按住时开始了下一次听写）就取消这次隐藏；切到「关闭」时结束拖动、立即隐藏。越过 4 px 时悬浮窗已经变空（提示到时了）就不开始拖动，壳也不拖不可见的窗口。拖动 10 s 没有任何消息（`DRAG_IDLE_LIMIT`：页面重载、webview 停了），或总长超过 60 s（`DRAG_LIMIT`），会话自行结束；页面重新拉取 `overlay_state` 时也结束。不轮询鼠标键：前台是管理员权限的窗口时，普通进程的 `GetAsyncKeyState` 读到 0。
+- 刚松手时核心可能还没保存，下一个阶段不能把悬浮窗拉回去：松手的位置在 `OverlaySlot` 里优先于设置，直到核心的 Settings 带上它，最多 5 s（`DROPPED_WINS_FOR`，保存失败时不会一直留在那里）。
+- 定位只有一个入口（`anchor`）：有拖动过的位置时按名字找显示器，找不到用主显示器（名字保留，接回那块显示器后回到它上面），按那块显示器的缩放算窗口尺寸（480×64 在 150 % 上是 720×96），用物理坐标定位；否则按 `Settings.overlay` 在主显示器上居中，也用主显示器自己的缩放换成物理坐标（`placement_point`）：窗口被拖到缩放比例不同的显示器上之后，逻辑坐标交给窗口会按它所在显示器的缩放换算，落到屏幕外。实时胶囊、复制闪现、学习提示都走它。
+- 焦点：Windows 上悬浮窗是 `WS_EX_NOACTIVATE`，移动用 `SWP_NOACTIVATE`，拖动不改变前台窗口；X11 上是 `accept_focus(false)`。
+
+### 38.4 平台与能力
+
+- `overlay_movable` 查询：Windows 为真；Linux 为 `!gtk_opens_wayland(WAYLAND_DISPLAY, GDK_BACKEND)`，GTK 走 X11 时为真（纯 Wayland 上应用无法放置自己的窗口）；macOS 为假（38.1）。壳建悬浮窗时算一次并记日志 `overlay drag availability movable=… reason=…`。为假时悬浮窗没有拖动手势、光标不变，外观页的说明也不提拖动。
+- 外观页（`Appearance.tsx`）：有拖动过的位置且没有关闭时，「悬浮窗位置」多出「自定义」一项并选中；选顶部、底部、关闭或点「恢复默认」都清掉它。可拖动的平台上说明文字写明可以拖动、位置会被记住、选顶部或底部回到居中。
+
+### 38.5 限制
+
+- macOS 和纯 Wayland 不能拖动（38.1、38.4）；Wayland 上「顶部」「底部」很可能也由合成器决定，没有在真实的 GNOME、KDE 上验证。
+- 显示器名不可靠：Windows 的 `\\.\DISPLAYn` 换驱动后可能重新编号，同名的显示器按第一个算；找不到时退到主显示器。
+- 窗口跨到缩放比例不同的显示器时，Windows 会改变它的尺寸，那一帧可能闪一下。
+- 悬浮窗窗口 480×64，胶囊两侧透明的部分仍然接收点击；缩窄窗口或让透明区可以点穿是另一项改动。
+
+### 38.6 门禁
+
+- 核心：`settings.rs` 的 `a_file_without_an_overlay_position_reads_as_none_and_none_is_not_written`、`an_overlay_position_round_trips`、`an_overlay_position_of_the_wrong_kind_is_dropped_and_never_sets_the_file_aside`；`tests/e2e.rs@pair_by_code_message_presence_reconnect_forget` 里的保存、限制与清除。
+- 修复前失败：本机 X11 冒烟（2026-12-01）日志写着 `movable=true`，悬浮窗却拖不动，页面读到的 `overlay_movable` 是 false：标记在预热窗口时写进 `OverlaySlot`，那时它还没有被 manage。改为每次按会话回答（`movable_here`，算一次），`tests/ipc.rs@regression_the_pill_is_movable_where_the_session_can_place_it` 修复前失败。
+- 壳：`pill_drag.rs` 的几何与会话（比例与原点、限制、显示器的选择与回退、跨缩放比例时按住的点、过期与丢弃旧消息、松手位置何时让位给设置）；`pill_drag.rs@regression_the_point_held_is_where_the_pointer_was_pressed_not_where_the_drag_began`、`pill_drag.rs@regression_the_point_held_does_not_depend_on_when_the_start_is_handled`、`regression_a_drop_over_the_other_monitors_taskbar_stays_on_that_monitor`；`overlay.rs` 的 `a_hide_while_the_pill_is_held_waits_for_the_end_of_the_drag`、`regression_a_show_while_the_pill_is_held_cancels_the_hide_it_put_off`、`regression_the_placement_spot_is_in_the_primary_monitors_own_pixels`、`the_place_a_drag_ended_at_wins_until_the_settings_carry_it`、`the_pill_place_is_the_settings_placement_and_dragged_place`；`tests/ipc.rs` 的 `settings_set_overlay_clears_the_place_the_pill_was_dragged_to`、`overlay_drag_without_a_monitor_or_a_cursor_does_nothing`、命令一致性测试；两个手机壳的 `DESKTOP_ONLY`。
+- 界面：`Overlay.test.tsx` 的「dragging the pill」六条（阈值、`start` 带上按下的点（`clientX × devicePixelRatio`，设备像素；`move` 和 `end` 不带）、每帧一条、document 上的结束、按钮和透明区不拖、按住时不消失、拖动前已变空的不拖、不可拖动时没有手势）；`Settings.test.tsx` 的「自定义」两条；`mock-backend.test.ts`、`ipc-contract.test.ts`。
+- 真机：`crates/voltip-overlay/tests/app_windows.rs@the_real_pill_can_be_dragged_and_stays_where_it_was_let_go`（CI `windows-native`，`#[ignore]`）：前台是测试窗口时用 `SendInput` 拖动真实应用的悬浮窗，按住超过 2.5 s 的停留时间，松手后悬浮窗在新位置、前台窗口不变、settings.json 有 `overlay_position`、下一次显示在同一位置，拖出左边缘后整个窗口回到工作区内；测试前后还原 settings.json。`scripts/smoke-desktop-linux.sh`（Xvfb）在最后一张截图之后用 xdotool 拖动并检查位置和保存；`scripts/smoke-wayland-linux.sh` 检查日志里 `movable=false`。

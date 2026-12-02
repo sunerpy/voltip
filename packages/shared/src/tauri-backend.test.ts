@@ -481,6 +481,53 @@ describe("TauriBackend", () => {
     await expect(broken.recentApps()).rejects.toThrow(/invalid|expected/i);
   });
 
+  it("docs/dictation.md §38: the pill's drag names the point pressed `x`, `y` (the shell's arguments), at the start only", async () => {
+    const calls: { command: string; args: unknown }[] = [];
+    const backend = new TauriBackend({
+      ...fakeTransport().transport,
+      invoke: (command, args) => {
+        calls.push({ command, args });
+        return Promise.resolve(null);
+      },
+    });
+    await backend.overlayDrag("start", 3, 0, { x: 360, y: 30 });
+    await backend.overlayDrag("move", 3, 1);
+    await backend.overlayDrag("end", 3, 2);
+    expect(calls).toStrictEqual([
+      { command: "overlay_drag", args: { phase: "start", id: 3, seq: 0, x: 360, y: 30 } },
+      { command: "overlay_drag", args: { phase: "move", id: 3, seq: 1 } },
+      { command: "overlay_drag", args: { phase: "end", id: 3, seq: 2 } },
+    ]);
+  });
+
+  it("docs/frontend.md §4: 设置's own window goes through its four shell commands, and the answers are checked", async () => {
+    const calls: { command: string; args: unknown }[] = [];
+    const backend = new TauriBackend({
+      ...fakeTransport().transport,
+      invoke: (command, args) => {
+        calls.push({ command, args });
+        if (command === "settings_window_ready") return Promise.resolve("hotkey");
+        return Promise.resolve(command === "main_window_navigate" ? null : true);
+      },
+    });
+    expect(await backend.settingsWindowSupported()).toBe(true);
+    expect(await backend.openSettingsWindow("network", "设置 - Voltip")).toBe(true);
+    expect(await backend.settingsWindowReady()).toBe("hotkey");
+    await backend.openInMain("/feedback");
+    expect(calls).toStrictEqual([
+      { command: "settings_window_supported", args: undefined },
+      { command: "settings_window_open", args: { section: "network", title: "设置 - Voltip" } },
+      { command: "settings_window_ready", args: undefined },
+      { command: "main_window_navigate", args: { path: "/feedback" } },
+    ]);
+    const broken = new TauriBackend({
+      ...fakeTransport().transport,
+      invoke: () => Promise.resolve("yes"),
+    });
+    await expect(broken.settingsWindowSupported()).rejects.toThrow(/invalid|expected/i);
+    await expect(broken.openSettingsWindow("general", "x")).rejects.toThrow(/invalid|expected/i);
+  });
+
   it("scenesBuiltin queries scenes_builtin without arguments and validates the packs", async () => {
     const calls: { command: string; args: unknown }[] = [];
     const packs = [{ id: "coding", terms: ["API"] }];

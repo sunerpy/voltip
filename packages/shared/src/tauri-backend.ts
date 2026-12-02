@@ -6,6 +6,7 @@ import type { Backend, DropListener, EventListener, FrameListener, Unsubscribe }
 import {
   type ArgsOf,
   type AttachmentFile,
+  type OverlayDragPhase,
   type BackupParts,
   type ImportMode,
   type ConsolePage,
@@ -425,6 +426,19 @@ export class TauriBackend implements Backend {
     return pasteOutcomeSchema.parse(raw);
   }
 
+  async overlayDrag(
+    phase: OverlayDragPhase,
+    id: number,
+    seq: number,
+    pressed?: { x: number; y: number },
+  ) {
+    await this.transport.invoke("overlay_drag", { phase, id, seq, ...pressed });
+  }
+
+  async overlayMovable() {
+    return z.boolean().parse(await this.transport.invoke("overlay_movable"));
+  }
+
   async openHistory() {
     await this.transport.invoke("open_history");
   }
@@ -435,6 +449,27 @@ export class TauriBackend implements Backend {
 
   async openPrivacy() {
     await this.transport.invoke("open_privacy");
+  }
+
+  async settingsWindowSupported() {
+    return z.boolean().parse(await this.transport.invoke("settings_window_supported"));
+  }
+
+  async openSettingsWindow(section: string, title: string) {
+    return z
+      .boolean()
+      .parse(await this.transport.invoke("settings_window_open", { section, title }));
+  }
+
+  async settingsWindowReady() {
+    return z
+      .string()
+      .nullable()
+      .parse(await this.transport.invoke("settings_window_ready"));
+  }
+
+  async openInMain(path: string) {
+    await this.transport.invoke("main_window_navigate", { path });
   }
 
   async meter(deviceId: string | undefined, onFrame: FrameListener): Promise<Unsubscribe> {

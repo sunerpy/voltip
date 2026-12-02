@@ -8,6 +8,7 @@
 use std::backtrace::Backtrace;
 use std::collections::VecDeque;
 use std::fmt::Write as _;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Mutex, OnceLock, mpsc};
 use std::time::{Duration, Instant};
 
@@ -18,9 +19,10 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     EVENT_SYSTEM_CAPTUREEND, EVENT_SYSTEM_CAPTURESTART, EVENT_SYSTEM_DESKTOPSWITCH, EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MENUEND, EVENT_SYSTEM_MENUPOPUPEND,
     EVENT_SYSTEM_MENUPOPUPSTART, EVENT_SYSTEM_MENUSTART, EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MOVESIZEEND,
     EVENT_SYSTEM_MOVESIZESTART, EVENT_SYSTEM_SWITCHEND, EVENT_SYSTEM_SWITCHSTART, GA_ROOT, GetAncestor, GetMessageW, MSG, OBJID_WINDOW, PostMessageW,
-    SMTO_BLOCK, SendMessageTimeoutW, TranslateMessage, WINEVENT_OUTOFCONTEXT, WM_ACTIVATE, WM_ACTIVATEAPP, WM_APP, WM_CAPTURECHANGED, WM_KILLFOCUS,
-    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_NCACTIVATE, WM_NCHITTEST, WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMOUSEMOVE, WM_PAINT,
-    WM_SETCURSOR, WM_SETFOCUS, WM_SHOWWINDOW, WM_WINDOWPOSCHANGED,
+    SMTO_BLOCK, SendMessageTimeoutW, TranslateMessage, WINEVENT_OUTOFCONTEXT, WM_ACTIVATE, WM_ACTIVATEAPP, WM_APP, WM_CAPTURECHANGED, WM_DISPLAYCHANGE,
+    WM_DWMCOLORIZATIONCOLORCHANGED, WM_DWMCOMPOSITIONCHANGED, WM_DWMNCRENDERINGCHANGED, WM_KILLFOCUS, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE,
+    WM_MOUSEMOVE, WM_NCACTIVATE, WM_NCHITTEST, WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMOUSEMOVE, WM_PAINT, WM_SETCURSOR, WM_SETFOCUS, WM_SETTINGCHANGE,
+    WM_SHOWWINDOW, WM_THEMECHANGED, WM_WINDOWPOSCHANGED,
 };
 
 /// Posted to a test window by [`posted_probe`]: handled at once by a thread that pumps its queue.
@@ -65,6 +67,38 @@ fn keep<T>(log: &Mutex<VecDeque<T>>, entry: T) {
         }
         log.push_back(entry);
     }
+}
+
+/// What the system sends every top-level window when the desktop changes under it (the window
+/// manager, the theme, the display, a setting): counted for `dwm_windows.rs`, which records what a
+/// restart of dwm.exe sends (docs/dictation.md §37: Windows 8 and later send no
+/// `WM_DWMCOMPOSITIONCHANGED`).
+const SYSTEM: [(u32, &str); 6] = [
+    (WM_DWMCOMPOSITIONCHANGED, "WM_DWMCOMPOSITIONCHANGED"),
+    (WM_DWMNCRENDERINGCHANGED, "WM_DWMNCRENDERINGCHANGED"),
+    (WM_DWMCOLORIZATIONCOLORCHANGED, "WM_DWMCOLORIZATIONCOLORCHANGED"),
+    (WM_THEMECHANGED, "WM_THEMECHANGED"),
+    (WM_DISPLAYCHANGE, "WM_DISPLAYCHANGE"),
+    (WM_SETTINGCHANGE, "WM_SETTINGCHANGE"),
+];
+static SYSTEM_SEEN: [AtomicU32; 6] = [const { AtomicU32::new(0) }; 6];
+
+/// Count `msg` if it is one of [`SYSTEM`].
+pub(super) fn count_system(msg: u32) {
+    if let Some(at) = SYSTEM.iter().position(|(system, _)| *system == msg) {
+        SYSTEM_SEEN[at].fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+/// How many of each of [`SYSTEM`] the test's windows received so far.
+pub fn system_messages() -> [u32; 6] {
+    std::array::from_fn(|at| SYSTEM_SEEN[at].load(Ordering::Relaxed))
+}
+
+/// The messages of [`SYSTEM`] that arrived between two [`system_messages`] readings.
+pub fn system_messages_between(before: [u32; 6], after: [u32; 6]) -> String {
+    let text: Vec<String> = SYSTEM.iter().zip(before.iter().zip(after)).map(|((_, name), (b, a))| format!("{name} {}", a.saturating_sub(*b))).collect();
+    text.join(", ")
 }
 
 /// Note a message a test window's procedure handled, if it tells what a click, an activation or

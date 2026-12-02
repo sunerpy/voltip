@@ -69,7 +69,7 @@ voltip_smoke_settings "$data/data/voltip/settings.json" "$VOLTIP_SMOKE_ASR_URL" 
 # VOLTIP_DEV_OPAQUE_OVERLAY: Xvfb has no compositor, so an RGBA (transparent) window renders as a
 # black rectangle; the debug-only knob draws the pill window opaque so the capture shows the pill.
 DISPLAY=$display VOLTIP_DEV_SECRET_STORE=memory VOLTIP_DEV_OPAQUE_OVERLAY=1 XDG_DATA_HOME=$data/data XDG_CONFIG_HOME=$data/config \
-  RUST_LOG=voltip=info,voltip_inject=debug ./target/debug/voltip-desktop >"$data/app.log" 2>&1 &
+  RUST_LOG=voltip=info,voltip_inject=debug,voltip_desktop_lib::overlay=debug ./target/debug/voltip-desktop >"$data/app.log" 2>&1 &
 app_pid=$!
 
 # The window appears once the WebView is up; the core is already running by then (setup hook).
@@ -249,7 +249,97 @@ DISPLAY=$display scrot --overwrite "${out%.png}-learn-notice.png"
 echo "smoke-desktop-linux: learned from the selection, the take keeps \"$corrected\", clipboard restored to the sentinel, the pill shows the notice"
 voltip_smoke_stop "$tk_pid"
 tk_pid=""
+# Drag the pill (docs/dictation.md §38), after the last screenshot so that none of them changes. X11
+# can place windows, so the shell offers the drag; a take's pill is pressed on its middle, moved
+# 200 px left and 150 px up and let go, and the take is cancelled with Esc (nothing is pasted).
+if ! voltip_smoke_plain "$data/app.log" | grep -qF 'overlay drag availability movable=true reason="x11"'; then
+  echo "smoke-desktop-linux: the shell does not offer the pill's drag on X11"; voltip_smoke_plain "$data/app.log" | grep -F 'overlay drag' || true; exit 1
+fi
+# The learn notice may still be on the pill: the press waits for this take's own pill.
+takes=$(voltip_smoke_plain "$data/app.log" | grep -c 'phase="listening"' || true)
+DISPLAY=$display xdotool keydown ctrl+alt+space
+voltip_smoke_speak "$data/tone.wav"
+if ! timeout 10 sh -c 'until [ "$(sed -E "s/\x1b\[[0-9;]*m//g" "$1" | grep -c "phase=\"listening\"")" -gt "$2" ]; do sleep 0.1; done' _ "$data/app.log" "$takes"; then
+  DISPLAY=$display xdotool keyup ctrl+alt+space
+  echo "smoke-desktop-linux: the take to drag the pill of did not start"; voltip_smoke_plain "$data/app.log" | tail -5; exit 1
+fi
+if ! timeout 10 sh -c 'until [ "$( (DISPLAY=$1 xdotool search --onlyvisible --name "^Voltip Overlay$" || true) | wc -l)" != "0" ]; do sleep 0.1; done' _ "$display"; then
+  DISPLAY=$display xdotool keyup ctrl+alt+space
+  echo "smoke-desktop-linux: no pill to drag"; exit 1
+fi
+pill=$(DISPLAY=$display xdotool search --onlyvisible --name '^Voltip Overlay$' | head -1)
+eval "$(DISPLAY=$display xdotool getwindowgeometry --shell "$pill")"
+from_x=$X from_y=$Y
+# The pill hangs from the window's top edge (8 px down, 40 px high): X11 without a window manager
+# can give the window more height than asked, so the press is measured from the top.
+grip_x=$((X + WIDTH / 2)) grip_y=$((Y + 28))
+DISPLAY=$display xdotool mousemove "$grip_x" "$grip_y" mousedown 1
+for step in 1 2 3 4 5 6 7 8 9 10; do
+  DISPLAY=$display xdotool mousemove "$((grip_x - 20 * step))" "$((grip_y - 15 * step))"
+  # A hand's pace, about two frames between moves: the pill's page sends one move a frame.
+  sleep 0.03
+done
+DISPLAY=$display xdotool mouseup 1
+moved=$(timeout 5 sh -c 'until eval "$(DISPLAY=$1 xdotool getwindowgeometry --shell "$2")" && [ "$X" -le $(($3 - 190)) ] && [ "$Y" -le $(($4 - 140)) ]; do sleep 0.1; done; echo yes' _ "$display" "$pill" "$from_x" "$from_y" || true)
+eval "$(DISPLAY=$display xdotool getwindowgeometry --shell "$pill")"
+DISPLAY=$display xdotool key Escape
+DISPLAY=$display xdotool keyup ctrl+alt+space
+if [ "$moved" != "yes" ]; then
+  echo "smoke-desktop-linux: the dragged pill is at $X,$Y; it was at $from_x,$from_y"; voltip_smoke_plain "$data/app.log" | grep -E 'overlay drag|phase=' | tail -8; exit 1
+fi
+if ! timeout 10 sh -c 'until grep -q overlay_position "$1"; do sleep 0.2; done' _ "$data/data/voltip/settings.json"; then
+  echo "smoke-desktop-linux: the place the pill was dragged to was not saved"; exit 1
+fi
+echo "smoke-desktop-linux: the pill was dragged from $from_x,$from_y to $X,$Y and its place saved"
 grep -iE "dictation" "$data/app.log" | sed -E 's/\x1b\[[0-9;]*m//g' | tail -4
+# 设置 in a window of its own (docs/frontend.md §4), user request 2026-12-02: 「让设置框可以拖拽移动，
+# 不能再与主窗口一起移动。」 Ctrl+, in the main window opens it; a drag of its title row moves that
+# window and leaves the main window where it is; Esc closes it. (Before, the settings were a dialog
+# in the main window whose header dragged the main window along.) Without a window manager the
+# keyboard goes to the window under the pointer: the pointer goes over the main window's page, with
+# no click (a click there can land on one of the 手机 page's controls).
+eval "$(DISPLAY=$display xdotool getwindowgeometry --shell "$win")"
+main_x=$X main_y=$Y
+DISPLAY=$display xdotool mousemove --window "$win" $((WIDTH / 2)) $((HEIGHT / 2))
+DISPLAY=$display xdotool key ctrl+comma
+settings_name='^(设置|Settings) - Voltip$'
+if ! timeout 20 sh -c 'until [ "$( (DISPLAY=$1 xdotool search --onlyvisible --name "$2" || true) | wc -l)" != "0" ]; do sleep 0.2; done' _ "$display" "$settings_name"; then
+  echo "smoke-desktop-linux: Ctrl+, did not open the settings in a window of their own"
+  voltip_smoke_plain "$data/app.log" | grep -E 'settings window|ui_guard' | tail -6; exit 1
+fi
+settings=$(DISPLAY=$display xdotool search --onlyvisible --name "$settings_name" | head -1)
+eval "$(DISPLAY=$display xdotool getwindowgeometry --shell "$settings")"
+settings_x=$X settings_y=$Y
+echo "smoke-desktop-linux: the settings window is up at $settings_x,$settings_y (${WIDTH}x$HEIGHT); the main window is at $main_x,$main_y"
+# The title row: 设置 at the top of the groups' column (16 px in, 12 px down, 14 px text).
+grip_x=$((settings_x + 60)) grip_y=$((settings_y + 20))
+DISPLAY=$display xdotool mousemove "$grip_x" "$grip_y" mousedown 1
+# A hand's pause between the press and the move: the system's move of the window begins once the
+# press has gone through the page and the shell (2026-12-02 here: without it the window trailed
+# the pointer by the first 45 px).
+sleep 0.3
+# Right and down: the window opens centred over the main window, near the screen's top-left here.
+for step in 1 2 3 4 5 6 7 8 9 10; do
+  DISPLAY=$display xdotool mousemove "$((grip_x + 15 * step))" "$((grip_y + 8 * step))"
+  # A hand's pace, as for the pill above.
+  sleep 0.03
+done
+DISPLAY=$display xdotool mouseup 1
+settings_moved=$(timeout 5 sh -c 'until eval "$(DISPLAY=$1 xdotool getwindowgeometry --shell "$2")" && [ "$X" -ge $(($3 + 75)) ] && [ "$Y" -ge $(($4 + 40)) ]; do sleep 0.1; done; echo yes' _ "$display" "$settings" "$settings_x" "$settings_y" || true)
+eval "$(DISPLAY=$display xdotool getwindowgeometry --shell "$settings")"
+settings_to="$X,$Y"
+eval "$(DISPLAY=$display xdotool getwindowgeometry --shell "$win")"
+if [ "$settings_moved" != "yes" ]; then
+  echo "smoke-desktop-linux: the dragged settings window is at $settings_to; it was at $settings_x,$settings_y"; exit 1
+fi
+if [ "$X" != "$main_x" ] || [ "$Y" != "$main_y" ]; then
+  echo "smoke-desktop-linux: dragging the settings window moved the main window from $main_x,$main_y to $X,$Y"; exit 1
+fi
+DISPLAY=$display xdotool key Escape
+if ! timeout 10 sh -c 'until [ "$( (DISPLAY=$1 xdotool search --name "$2" || true) | wc -l)" = "0" ]; do sleep 0.2; done' _ "$display" "$settings_name"; then
+  echo "smoke-desktop-linux: Esc did not close the settings window"; exit 1
+fi
+echo "smoke-desktop-linux: the settings window was dragged from $settings_x,$settings_y to $settings_to, the main window stayed at $main_x,$main_y, and Esc closed it"
 if ! kill -0 "$app_pid" 2>/dev/null; then
   echo "smoke-desktop-linux: app exited early"; cat "$data/app.log"; exit 1
 fi

@@ -41,6 +41,9 @@ enum Source {
 struct Inner {
     source: Source,
     subscribers: BTreeMap<u64, Sink>,
+    /// The window whose page made each subscription ([`AudioHub::subscribe_for`]): when it goes,
+    /// its subscriptions go with it ([`AudioHub::unsubscribe_owner`]).
+    owners: BTreeMap<u64, String>,
     /// Device the subscribers asked for (the last `audio_meter_start` wins); `None` = default.
     device_id: Option<String>,
     /// Frames counted per source so a switch is visible in tests / logs.
@@ -78,7 +81,11 @@ impl Default for AudioHub {
 impl AudioHub {
     /// A hub whose device meter comes from `open` (tests pass a fake backend).
     pub fn with_opener(open: Box<dyn Fn(Option<String>, Sink) -> Result<voltip_audio::Meter, String> + Send + Sync>) -> Self {
-        Self { inner: Mutex::new(Inner { source: Source::Idle, subscribers: BTreeMap::new(), device_id: None, frames: 0 }), next_id: AtomicU64::new(1), open }
+        Self {
+            inner: Mutex::new(Inner { source: Source::Idle, subscribers: BTreeMap::new(), owners: BTreeMap::new(), device_id: None, frames: 0 }),
+            next_id: AtomicU64::new(1),
+            open,
+        }
     }
 
     /// Register a subscriber; returns its id. Opens the device meter when this is the first one and
@@ -86,16 +93,25 @@ impl AudioHub {
     /// and the error returned: a caller that never received an id could never unsubscribe, and a
     /// subscriber nobody can remove would keep reopening the device after its page is gone.
     pub fn subscribe(self: &Arc<Self>, device_id: Option<String>, sink: Sink) -> Result<u64, String> {
+        self.subscribe_for(None, device_id, sink)
+    }
+
+    /// [`AudioHub::subscribe`] for the page of window `owner`.
+    pub fn subscribe_for(self: &Arc<Self>, owner: Option<String>, device_id: Option<String>, sink: Sink) -> Result<u64, String> {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let (outcome, retired) = {
             let mut inner = self.inner.lock();
             inner.subscribers.insert(id, sink);
+            if let Some(owner) = owner {
+                inner.owners.insert(id, owner);
+            }
             if device_id.is_some() {
                 inner.device_id = device_id;
             }
             let (outcome, retired) = self.reconcile(&mut inner);
             if outcome.is_err() {
                 inner.subscribers.remove(&id);
+                inner.owners.remove(&id);
                 if inner.subscribers.is_empty() {
                     inner.source = Source::Idle;
                 }
@@ -110,6 +126,26 @@ impl AudioHub {
         outcome.map(|()| id)
     }
 
+    /// Window `owner` is gone: its page's subscriptions go with it, as `audio_meter_stop` would
+    /// have ended them had the page run its clean-up (a window closed in the middle of the
+    /// microphone test, review of 2026-12-03); the device meter closes when nobody is left.
+    pub fn unsubscribe_owner(self: &Arc<Self>, owner: &str) {
+        let retired = {
+            let mut inner = self.inner.lock();
+            let gone: Vec<u64> = inner.owners.iter().filter(|(_, o)| o.as_str() == owner).map(|(id, _)| *id).collect();
+            if gone.is_empty() {
+                return;
+            }
+            for id in &gone {
+                inner.owners.remove(id);
+                inner.subscribers.remove(id);
+            }
+            tracing::info!(window = owner, removed = gone.len(), subscribers = inner.subscribers.len(), "level meter subscribers of a closed window removed");
+            self.reconcile(&mut inner).1
+        };
+        drop(retired);
+    }
+
     /// Remove a subscriber; the device meter closes with the last one.
     pub fn unsubscribe(self: &Arc<Self>, id: u64) {
         let retired = {
@@ -117,6 +153,7 @@ impl AudioHub {
             if inner.subscribers.remove(&id).is_none() {
                 return;
             }
+            inner.owners.remove(&id);
             tracing::info!(id, subscribers = inner.subscribers.len(), "level meter subscriber removed");
             self.reconcile(&mut inner).1
         };
@@ -272,14 +309,15 @@ pub async fn outputs() -> Result<Outputs, String> {
     Ok(Outputs { system_audio, devices })
 }
 
-/// Register a webview channel as a subscriber (device open happens off the UI thread).
-pub async fn start(hub: Arc<AudioHub>, device_id: Option<String>, on_frame: tauri::ipc::Channel<Frame>) -> Result<u64, String> {
+/// Register a webview channel as a subscriber for the page of window `owner` (device open happens
+/// off the UI thread).
+pub async fn start(hub: Arc<AudioHub>, owner: Option<String>, device_id: Option<String>, on_frame: tauri::ipc::Channel<Frame>) -> Result<u64, String> {
     let sink: Sink = Arc::new(move |frame| {
         if let Err(e) = on_frame.send(frame) {
             tracing::debug!(error = %e, "level frame dropped (webview gone?)");
         }
     });
-    tauri::async_runtime::spawn_blocking(move || hub.subscribe(device_id, sink)).await.map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || hub.subscribe_for(owner, device_id, sink)).await.map_err(|e| e.to_string())?
 }
 
 /// Mirror of the wire shape, kept so the contract test can pin the field names.
@@ -419,6 +457,25 @@ mod tests {
         hub.push(frame(1));
         hub.leave_capture();
         assert!(!hub.is_running(), "nobody listens, so no device meter reopens");
+    }
+
+    /// Review of 2026-12-03: 设置 in a window of its own (docs/frontend.md §4) closes without its page
+    /// running its clean-up, so a microphone test still running when the window closed never
+    /// unsubscribed, and the device stayed open (and reopened after every take) until Voltip quit.
+    /// A window's subscriptions go with the window; another window's stay.
+    #[test]
+    fn regression_a_closed_windows_level_meters_go_with_it() {
+        let hub = fake_hub(false);
+        hub.subscribe_for(Some("settings".into()), None, Arc::new(|_| {})).expect("open");
+        hub.subscribe_for(Some("settings".into()), None, Arc::new(|_| {})).expect("a second one of that page");
+        hub.subscribe_for(Some("main".into()), None, Arc::new(|_| {})).expect("the main window's");
+        hub.unsubscribe_owner("settings");
+        assert_eq!(hub.subscriber_count(), 1, "the settings window's meters went with it");
+        assert!(hub.is_running(), "the main window still listens");
+        hub.unsubscribe_owner("settings");
+        hub.unsubscribe_owner("main");
+        assert_eq!(hub.subscriber_count(), 0);
+        assert!(!hub.is_running(), "nobody listens: the device closes");
     }
 
     /// Regression: a failed device open used to leave a subscription nobody

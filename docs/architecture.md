@@ -26,10 +26,10 @@ crates/voltip-cloud      云端识别与润色（voltip-asr、voltip-refine 的�
 crates/voltip-serve      本机语音服务的 HTTP 层（axum）：OpenAI 兼容的 /v1/audio/transcriptions、令牌、准入、边收边解码的 WAV 上传；处理在 voltip-core 的 serve 模块（docs/dictation.md §23）
 crates/voltip-home       家居 take 的 Home Assistant 客户端（docs/dictation.md §36）：实现核心的 HomeAssistant 端口，每次调用单独连接 /api/websocket（tokio-tungstenite，wss 只信任 Mozilla 的根证书），用长期访问令牌登录后读 get_config、运行 assist_pipeline/run 或读三个注册表的名称；局域网地址经 voltip-net 直连，其他地址跟随代理计划
 crates/voltip-focus      插入确认的焦点控件读取（docs/dictation.md §28）：Windows UI Automation、macOS 辅助功能接口、Linux AT-SPI，各在自己的工作线程上、有读取期限；判定规则在 voltip-platform 的 insert_check::rules（核心重导出）。与 voltip-hooks 一样单独成 crate，CI 不构建整个应用也能在真实桌面上跑它的测试
-crates/voltip-overlay    悬浮窗的层级（docs/dictation.md §32）：每次显示和每个阶段把悬浮窗放回最上层而不激活它，Windows 用 SetWindowPos(HWND_TOPMOST) 并在显示期间用 WinEvent 钩子再抬起，macOS 用状态栏级别，X11 用叠放顺序。与 voltip-focus 一样单独成 crate，CI 不构建整个应用也能在真实桌面上跑它的测试
+crates/voltip-overlay    悬浮窗的层级与透明（docs/dictation.md §32、§37）：每次显示和每个阶段把悬浮窗放回最上层而不激活它，Windows 用 SetWindowPos(HWND_TOPMOST) 并在显示期间用 WinEvent 钩子再抬起，macOS 用状态栏级别，X11 用叠放顺序；Windows 上每次显示和每个新状态重新应用 blur-behind，dwm.exe 重启后透明区不再变黑。与 voltip-focus 一样单独成 crate，CI 不构建整个应用也能在真实桌面上跑它的测试
 crates/voltip-media      导入的音视频文件（docs/dictation.md §31）：Symphonia 读容器并解码（Opus 用 opus-rs），逐块混成单声道、重采样到 16 kHz，写成长录音的录音格式；作为核心的 MediaDecoder 端口，桌面壳与 --transcribe-file 共用
 crates/voltip-refine-eval  AI 润色提示词评测的请求与摘要（docs/refine-eval.md）：按应用的做法组装每条样例的润色请求，计算每个预设和场景的摘要；测试在提示词与上次评测的记录不符时失败。评测本身（Bedrock、判定、报告）只手动运行（`make refine-eval`）
-apps/desktop/src-tauri   桌面 shell：全局热键（tauri-plugin-global-shortcut）、悬浮胶囊窗口（预热、事件驱动）、无边框主窗口、音频电平 Channel；设置里打开本机服务时经 voltip-serve 监听 127.0.0.1
+apps/desktop/src-tauri   桌面 shell：全局热键（tauri-plugin-global-shortcut）、悬浮胶囊窗口（预热、事件驱动）、无边框主窗口、设置窗口（Windows、Linux，`settings_window.rs`）、音频电平 Channel；设置里打开本机服务时经 voltip-serve 监听 127.0.0.1
 apps/server              无头服务端 voltip-server（Linux x64 tar.gz）：命令行、只读地读 App 的数据目录与系统钥匙串，没有 GUI 和音频依赖
 ```
 

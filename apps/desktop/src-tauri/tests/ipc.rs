@@ -180,18 +180,20 @@ fn run_app(
     configure: impl FnOnce(&mut CoreConfig),
     body: impl FnOnce(&AppHandle<MockRuntime>, &WebviewWindow<MockRuntime>, &mpsc::Receiver<String>) + Send + 'static,
 ) {
+    run_shell(relay_url, voltip_desktop_lib::dictation::ShellPorts::headless(ports), configure, body);
+}
+
+/// [`run_app`] on the shell's own ports: a level-meter hub of the test's choosing.
+fn run_shell(
+    relay_url: Option<&str>,
+    ports: voltip_desktop_lib::dictation::ShellPorts,
+    configure: impl FnOnce(&mut CoreConfig),
+    body: impl FnOnce(&AppHandle<MockRuntime>, &WebviewWindow<MockRuntime>, &mpsc::Receiver<String>) + Send + 'static,
+) {
     let dir = tempfile::tempdir().unwrap();
     let mut config = core_config(dir.path(), relay_url);
     configure(&mut config);
-    let app = build_app(
-        mock_builder(),
-        config,
-        Arc::new(MemorySecretStore::new()),
-        ShellOptions::HEADLESS,
-        voltip_desktop_lib::dictation::ShellPorts::headless(ports),
-    )
-    .build(mock_context(noop_assets()))
-    .unwrap();
+    let app = build_app(mock_builder(), config, Arc::new(MemorySecretStore::new()), ShellOptions::HEADLESS, ports).build(mock_context(noop_assets())).unwrap();
     let webview = tauri::WebviewWindowBuilder::new(&app, "main", Default::default()).build().unwrap();
     let (tx, rx) = mpsc::channel::<String>();
     app.listen_any(UI_EVENT_NAME, move |ev| {
@@ -203,7 +205,13 @@ fn run_app(
             wait_for(|| handle.try_state::<Bridge>().map(|_| ()));
             body(&handle, &webview, &rx);
         }));
-        // Closing the only window ends the mock event loop, so `app.run` below returns.
+        // Closing every window ends the mock event loop, so `app.run` below returns: a test that
+        // opened another one (the settings window) and failed before closing it must not hang.
+        for (label, window) in handle.webview_windows() {
+            if label != webview.label() {
+                let _ = window.close();
+            }
+        }
         webview.close().unwrap();
         outcome
     });
@@ -610,6 +618,69 @@ fn regression_a_key_that_never_reads_as_down_does_not_stop_a_hold_take() {
     });
 }
 
+/// Review of 2026-12-03: 设置 in a window of its own (docs/frontend.md §4) closes without its page
+/// running its clean-up, so a window closed while it recorded a chord never ended the recording:
+/// every global hotkey stayed unregistered until Voltip restarted. When the window that suspended
+/// the hotkeys goes, they come back; another window going changes nothing.
+#[test]
+fn regression_a_window_closed_while_recording_a_chord_gives_the_hotkeys_back() {
+    with_running_app(|app, webview, _| {
+        wait_state(webview, |s| s.identity.is_some());
+        let registry = app.state::<Arc<voltip_desktop_lib::hotkey::HotkeyRegistry>>();
+        assert_eq!(invoke(webview, "hotkey_capture", json!({ "active": true })), Ok(Value::Null));
+        assert!(registry.capturing());
+        voltip_desktop_lib::window_gone(app, "settings");
+        assert!(registry.capturing(), "another window went: the recording goes on");
+        voltip_desktop_lib::window_gone(app, webview.label());
+        assert!(!registry.capturing(), "the window that recorded is gone, and the hotkeys stayed suspended");
+        // A recording that ended by itself is not ended again.
+        assert_eq!(invoke(webview, "hotkey_capture", json!({ "active": true })), Ok(Value::Null));
+        assert_eq!(invoke(webview, "hotkey_capture", json!({ "active": false })), Ok(Value::Null));
+        voltip_desktop_lib::window_gone(app, webview.label());
+        assert!(!registry.capturing());
+    });
+}
+
+/// Review of 2026-12-03 (of 5bc7848a): the clean-up above was reached only by calling
+/// `window_gone` itself, so a shell that never ran it when a window is destroyed, or that started a
+/// page's level meter without naming its window, still passed. The mock runtime sends no
+/// `Destroyed` (its windows keep no listeners), so the test hands the shell's window-event hook
+/// the event a real runtime sends when a window goes. A second window starts a level meter, on a
+/// hub that opens a fake device, and records a chord; once it is destroyed its meter is gone and
+/// the hotkeys are back, and the main window's meter goes on.
+#[test]
+fn regression_a_destroyed_window_takes_its_level_meter_and_its_chord_recording_along() {
+    let hub = Arc::new(voltip_desktop_lib::audio::AudioHub::with_opener(Box::new(|_, sink| {
+        let backend = voltip_audio::FakeBackend::new();
+        voltip_audio::Meter::start_with(&backend, voltip_audio::MeterConfig::default(), move |f| sink(f)).map_err(|e| e.to_string())
+    })));
+    let ports = voltip_desktop_lib::dictation::ShellPorts { dictation: fakes::ports(), hub: hub.clone() };
+    run_shell(
+        None,
+        ports,
+        |_| {},
+        move |app, webview, _| {
+            wait_state(webview, |s| s.identity.is_some());
+            let other = tauri::WebviewWindowBuilder::new(app, "settings", Default::default()).build().unwrap();
+            let meter = |window: &WebviewWindow<MockRuntime>, channel: u32| {
+                invoke(window, "audio_meter_start", json!({ "deviceId": null, "onFrame": format!("__CHANNEL__:{channel}") }))
+            };
+            let kept = meter(webview, 1).expect("the main window's meter");
+            meter(&other, 2).expect("the second window's meter");
+            assert_eq!(hub.subscriber_count(), 2);
+            let registry = app.state::<Arc<voltip_desktop_lib::hotkey::HotkeyRegistry>>();
+            assert_eq!(invoke(&other, "hotkey_capture", json!({ "active": true })), Ok(Value::Null));
+            assert!(registry.capturing());
+            voltip_desktop_lib::on_window_event(&other.as_ref().window(), &tauri::WindowEvent::Destroyed);
+            assert_eq!(hub.subscriber_count(), 1, "the destroyed window's meter is gone");
+            assert!(hub.is_running(), "the main window's meter goes on");
+            assert!(!registry.capturing(), "the destroyed window had suspended the hotkeys");
+            assert_eq!(invoke(webview, "audio_meter_stop", json!({ "id": kept })), Ok(Value::Null));
+            assert!(!hub.is_running());
+        },
+    );
+}
+
 /// The settings page suspends the OS registration while it records (otherwise the bound chord is
 /// swallowed by `RegisterHotKey` and never reaches the webview). Headless shells only track the
 /// flag, but the command must exist, accept both edges and reject a missing argument.
@@ -691,6 +762,112 @@ fn settings_set_overlay_persists_the_pill_placement() {
         wait_state(webview, |s| s.settings.overlay == voltip_core::OverlayPlacement::Off);
         assert!(invoke(webview, "settings_set_overlay", json!({ "placement": "left" })).is_err());
         assert_eq!(core_state(webview).settings.overlay, voltip_core::OverlayPlacement::Off);
+    });
+}
+
+/// docs/dictation.md §38: choosing a placement clears the place the pill was dragged to.
+#[test]
+fn settings_set_overlay_clears_the_place_the_pill_was_dragged_to() {
+    with_running_app(|app, webview, _| {
+        wait_state(webview, |s| s.identity.is_some());
+        let bridge = app.state::<voltip_tauri_bridge::Bridge>().inner().clone();
+        let dragged = voltip_core::OverlayPosition { monitor: None, x: 100, y: 200 };
+        tauri::async_runtime::block_on(bridge.set_overlay_position(Some(dragged.clone()))).unwrap();
+        wait_state(webview, |s| s.settings.overlay_position.as_ref() == Some(&dragged));
+        assert_eq!(invoke(webview, "settings_set_overlay", json!({ "placement": "bottom" })), Ok(Value::Null));
+        wait_state(webview, |s| s.settings.overlay_position.is_none());
+    });
+}
+
+/// docs/dictation.md §38, the X11 smoke of 2026-12-01: the log said `overlay drag availability
+/// movable=true reason="x11"`, yet the pill could not be dragged (「the dragged pill is at 400,712;
+/// it was at 400,712」) and a probe in the page read `overlay_movable` as false. The flag was stored
+/// on the `OverlaySlot` while the window was prewarmed, before the slot was managed. The answer is
+/// the session's, whatever the order of the setup.
+#[test]
+fn regression_the_pill_is_movable_where_the_session_can_place_it() {
+    with_running_app(|_, webview, _| {
+        wait_state(webview, |s| s.identity.is_some());
+        let (here, reason) = voltip_desktop_lib::overlay::movable_here();
+        assert_eq!(invoke(webview, "overlay_movable", json!({})), Ok(Value::Bool(here)), "the session says {reason}");
+    });
+}
+
+/// docs/frontend.md §4, user request 2026-12-02 (「让设置框可以拖拽移动，不能再与主窗口一起移动」):
+/// on Windows and Linux 设置 opens in a window of its own. Asked again while its page loads, the
+/// group waits for the page, which `settings_window_ready` hands it; asked again once it has
+/// painted, the window is told to show the other group. A group the page does not have is refused.
+/// macOS answers that 设置 stays the dialog, and makes no window. (Two opens at once make one
+/// window: `settings_window::tests::regression_two_opens_at_once_make_one_window`.)
+#[test]
+fn settings_open_in_a_window_of_their_own_once_where_the_shell_has_one() {
+    with_running_app(|app, webview, _| {
+        wait_state(webview, |s| s.identity.is_some());
+        let supported = voltip_desktop_lib::settings_window::supported();
+        assert_eq!(invoke(webview, "settings_window_supported", json!({})), Ok(Value::Bool(supported)));
+        let opened = invoke(webview, "settings_window_open", json!({ "section": "dictation", "title": "设置 - Voltip" }));
+        assert_eq!(opened, Ok(Value::Bool(supported)));
+        if !supported {
+            assert!(app.get_webview_window("settings").is_none(), "no window where 设置 is the dialog");
+            return;
+        }
+        let window = app.get_webview_window("settings").expect("the settings window");
+        let url = window.url().unwrap();
+        assert!(url.as_str().ends_with("#/settings-window/dictation"), "{url}");
+
+        let (tx, sections) = mpsc::channel::<String>();
+        app.listen_any("voltip://settings-section", move |ev| {
+            let _ = tx.send(ev.payload().to_owned());
+        });
+        // Asked again while its page is loading: the group waits for the page, which gets it once
+        // it has painted.
+        assert_eq!(invoke(webview, "settings_window_open", json!({ "section": "network", "title": "设置 - Voltip" })), Ok(Value::Bool(true)));
+        assert_eq!(invoke(webview, "settings_window_ready", json!({})), Ok(json!("network")));
+        assert_eq!(invoke(webview, "settings_window_ready", json!({})), Ok(Value::Null), "handed over once");
+        // Painted: the open window is asked for the group.
+        assert_eq!(invoke(webview, "settings_window_open", json!({ "section": "about", "title": "设置 - Voltip" })), Ok(Value::Bool(true)));
+        let request: Value = serde_json::from_str(&sections.recv_timeout(STEP_TIMEOUT).expect("the open window is asked")).unwrap();
+        assert_eq!(request, json!({ "section": "about" }));
+        let refused = invoke(webview, "settings_window_open", json!({ "section": "engines", "title": "x" }));
+        assert!(refused.as_ref().is_err_and(|e| e.to_string().contains("engines")), "{refused:?}");
+        // The mock event loop ends when its last window closes (`run_app`): this one goes first.
+        window.close().unwrap();
+    });
+}
+
+/// docs/frontend.md §4: a page of the main window the settings window hands over (反馈 from 关于)
+/// reaches the main window as `{ "action": "navigate" }`; anything that is not a path of its router
+/// is refused.
+#[test]
+fn the_settings_window_hands_a_page_over_to_the_main_window() {
+    with_running_app(|app, webview, _| {
+        wait_state(webview, |s| s.identity.is_some());
+        let (tx, requests) = mpsc::channel::<String>();
+        app.listen_any("voltip://tray", move |ev| {
+            let _ = tx.send(ev.payload().to_owned());
+        });
+        assert_eq!(invoke(webview, "main_window_navigate", json!({ "path": "/feedback" })), Ok(Value::Null));
+        let request: Value = serde_json::from_str(&requests.recv_timeout(STEP_TIMEOUT).expect("the main window is asked")).unwrap();
+        assert_eq!(request, json!({ "action": "navigate", "path": "/feedback" }));
+        for path in ["feedback", "/a\nb"] {
+            assert!(invoke(webview, "main_window_navigate", json!({ "path": path })).is_err(), "{path:?}");
+        }
+    });
+}
+
+/// docs/dictation.md §38: the drag's three messages on the command layer, where the mock runtime
+/// has no monitor and no cursor: nothing breaks, and nothing is saved.
+#[test]
+fn overlay_drag_without_a_monitor_or_a_cursor_does_nothing() {
+    with_running_app(|app, webview, _| {
+        wait_state(webview, |s| s.identity.is_some());
+        assert_eq!(invoke(webview, "overlay_drag", json!({ "phase": "start", "id": 1, "seq": 0, "x": 240.0, "y": 28.5 })), Ok(Value::Null), "start");
+        for (phase, seq) in [("move", 1), ("move", 1), ("end", 2)] {
+            assert_eq!(invoke(webview, "overlay_drag", json!({ "phase": phase, "id": 1, "seq": seq })), Ok(Value::Null), "{phase}");
+        }
+        assert!(invoke(webview, "overlay_drag", json!({ "phase": "fly", "id": 1, "seq": 3 })).is_err(), "an unknown phase");
+        assert!(!app.state::<voltip_desktop_lib::overlay::OverlaySlot>().dragging());
+        assert_eq!(core_state(webview).settings.overlay_position, None);
     });
 }
 
@@ -1822,7 +1999,10 @@ fn a_second_instance_forwards_toggle_and_cancel_to_the_running_core() {
         std::thread::sleep(Duration::from_millis(100));
         assert!(core_state(webview).dictation.phase.is_terminal(), "still in the dwell: nothing was dispatched");
         assert_eq!(voltip_desktop_lib::MAIN_WINDOW, "main");
-        assert_eq!(ShellOptions::PRODUCTION.hidden(true), ShellOptions { global_hotkey: true, start_hidden: true, opens_folders: true, shows_notices: true });
+        assert_eq!(
+            ShellOptions::PRODUCTION.hidden(true),
+            ShellOptions { global_hotkey: true, start_hidden: true, opens_folders: true, shows_notices: true, owns_windows: true }
+        );
         const { assert!(!ShellOptions::HEADLESS.start_hidden && !ShellOptions::PRODUCTION.start_hidden) };
         // The tests call every command: on the mock runtime no folder opens on the desktop.
         const { assert!(!ShellOptions::HEADLESS.opens_folders) };
@@ -2169,9 +2349,15 @@ fn command_list_matches_the_handlers_the_typescript_contract_and_the_fixtures() 
             "paste_text",
             "overlay_copy",
             "overlay_paste",
+            "overlay_drag",
+            "overlay_movable",
             "open_history",
             "open_suggestions",
             "open_privacy",
+            "settings_window_supported",
+            "settings_window_open",
+            "settings_window_ready",
+            "main_window_navigate",
             "provider_console_open",
             "project_link_open",
             "guide_open",

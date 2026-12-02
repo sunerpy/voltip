@@ -594,9 +594,9 @@ describe("dictation contract (docs/dictation.md)", () => {
   });
 
   it("§2: done_dwell_ms takes any whole number a settings file can hold, so one edited by hand still loads", () => {
-    // The core checks 插入后提示显示时长 against its choices, as it checks recording.max_minutes.
-    // A number outside them, edited by hand or written by a later version, must not make
-    // `core_state` fail to parse: the window would fall back to placeholder settings.
+    // The core checks a new 插入后提示显示时长 against its range (0.3–10 s), as it checks
+    // recording.max_minutes. A number outside it, edited by hand or written by a later version,
+    // must not make `core_state` fail to parse: the window would fall back to placeholder settings.
     expect(engineSettingsSchema.parse({}).done_dwell_ms).toBe(DEFAULT_DONE_DWELL_MS);
     expect(engineSettingsSchema.parse({ done_dwell_ms: 100 }).done_dwell_ms).toBe(100);
     expect(engineSettingsSchema.parse({ done_dwell_ms: 500 }).done_dwell_ms).toBe(500);
@@ -604,8 +604,8 @@ describe("dictation contract (docs/dictation.md)", () => {
     expect(engineSettingsSchema.parse({ done_dwell_ms: 0 }).done_dwell_ms).toBe(0);
     expect(engineSettingsSchema.safeParse({ done_dwell_ms: -1 }).success).toBe(false);
     expect(engineSettingsSchema.safeParse({ done_dwell_ms: 1.5 }).success).toBe(false);
-    // The notice stays as the core holds the number: within the choices' range.
-    expect([0, 100, 3000, 20_000].map(doneDwellMs)).toEqual([300, 300, 3000, 4000]);
+    // The notice stays as the core holds the number: 0.3–10 s (user request 2026-12-02).
+    expect([0, 100, 3000, 7300, 20_000].map(doneDwellMs)).toEqual([300, 300, 3000, 7300, 10_000]);
   });
 });
 

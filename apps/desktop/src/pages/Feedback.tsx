@@ -32,6 +32,7 @@ import {
 import { type ClipboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useFeedbackDraft } from "../app/feedback-draft";
 import { openProjectLink } from "../app/project-links";
+import { useScrimDismiss } from "../app/scrim";
 import { useRouter } from "../app/router";
 import { useShell } from "../app/shell-context";
 
@@ -167,6 +168,8 @@ export function FeedbackDialog() {
     setRefusal(undefined);
     void backend.feedbackAttachmentRemove(id).catch(() => undefined);
   };
+  const scrim = useScrimDismiss(close);
+
   const pasted = (e: ClipboardEvent) => {
     const list = [...e.clipboardData.files];
     if (list.length === 0) return;
@@ -177,7 +180,7 @@ export function FeedbackDialog() {
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center scrim"
-      onClick={close}
+      {...scrim}
       data-testid="feedback-scrim">
       <div
         role="dialog"
@@ -188,7 +191,11 @@ export function FeedbackDialog() {
         }}
         className="flex max-h-[calc(100vh-48px)] w-[min(960px,calc(100vw-48px))] flex-col overflow-hidden rounded-14 bg-surface hairline shadow-win"
         data-testid="feedback-dialog">
-        <header className="flex h-12 shrink-0 items-center gap-4 border-b border-border px-6">
+        {/* The header drags the main window, as its title bar does (the scrim covers that): user
+            report 2026-11-19, docs/feedback.md. */}
+        <header
+          data-tauri-drag-region="deep"
+          className="flex h-12 shrink-0 select-none items-center gap-4 border-b border-border px-6">
           <h2 id={TITLE_ID} className="text-[16px] font-semibold text-fg">
             {t("feedback.title")}
           </h2>
