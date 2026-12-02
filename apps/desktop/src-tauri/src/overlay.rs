@@ -777,8 +777,7 @@ pub fn drag<R: Runtime>(app: &AppHandle<R>, phase: DragPhase, id: u64, seq: u64,
             }
             let Ok(origin) = window.outer_position() else { return };
             let page = window.inner_position().unwrap_or(origin);
-            // Without the point pressed, the one under the cursor now.
-            let pressed = pressed.unwrap_or((cursor.0 - f64::from(page.x), cursor.1 - f64::from(page.y)));
+            let pressed = pill_drag::pressed_on_page(pressed, (page.x, page.y), cursor);
             let started = Drag::start(id, seq, pressed, (page.x, page.y), (origin.x, origin.y), size, now);
             let watching = slot.drag.lock().replace(started).is_some();
             if !watching {

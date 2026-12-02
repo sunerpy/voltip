@@ -102,6 +102,14 @@ pub fn screen_named<'a>(name: Option<&str>, screens: &'a [Screen], primary: Opti
     name.and_then(|name| screens.iter().find(|screen| screen.name.as_deref() == Some(name))).or(primary).or_else(|| screens.first())
 }
 
+/// The point of the pill's page that was pressed, from the page's top-left (`page`, on the screen),
+/// in physical pixels: the one the page said (`pressed`, device pixels), else the one under the
+/// cursor now. The cursor is what the shell reads when it handles the start, which can be any
+/// time after the press (the X11 smoke on CI, 2026-12-03), so it is only the fallback.
+pub fn pressed_on_page(pressed: Option<(f64, f64)>, page: (i32, i32), cursor: (f64, f64)) -> (f64, f64) {
+    pressed.unwrap_or((cursor.0 - f64::from(page.0), cursor.1 - f64::from(page.1)))
+}
+
 /// One drag of the pill, from its `start` to its `end` (docs/dictation.md §38).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Drag {
@@ -312,14 +320,19 @@ mod tests {
     /// The X11 smoke on CI, 2026-12-03 (PR run 46955255353): a drag of (−200, −150) left the pill
     /// at 220,577 from 400,712, one xdotool step (20, 15) short. The shell read the cursor when it
     /// handled the start (`phase=Start … cursor=(560.0, 680.0)`), one step further than where the
-    /// page had measured the move (−60, −45), so the point held was off by that step. The start
-    /// carries the point pressed on the page instead; the messages of that run, from the start the
-    /// shell heard late to the end, keep the pill's held point under the cursor.
+    /// page had measured the move (−60, −45), so the point held was off by that step (the old
+    /// start, cursor minus the page's move, gave 220,577 for these numbers in this test before the
+    /// fix). The start carries the point pressed on the page instead, and the cursor the shell
+    /// reads then is only the fallback; the messages of that run, from the start the shell heard
+    /// late to the end, keep the pill's held point under the cursor.
     #[test]
     fn regression_the_point_held_does_not_depend_on_when_the_start_is_handled() {
         let now = Instant::now();
-        // Pressed at 640,740, 240,28 into the page of the window at 400,712.
-        let mut drag = Drag::start(1, 0, (240.0, 28.0), (400, 712), (400, 712), PILL, now);
+        // Pressed at 640,740, 240,28 into the page of the window at 400,712; the shell handled the
+        // start with the cursor at 560,680.
+        let pressed = pressed_on_page(Some((240.0, 28.0)), (400, 712), (560.0, 680.0));
+        assert_eq!(pressed, (240.0, 28.0), "the cursor read late is not the point pressed");
+        let mut drag = Drag::start(1, 0, pressed, (400, 712), (400, 712), PILL, now);
         let cursors = [(560.0, 680.0), (540.0, 665.0), (520.0, 650.0), (500.0, 635.0), (480.0, 620.0), (460.0, 605.0), (440.0, 590.0)];
         for (seq, cursor) in (1..).zip(cursors) {
             #[allow(clippy::cast_possible_truncation)]
@@ -327,6 +340,8 @@ mod tests {
             assert_eq!(drag.follow(seq, cursor, PILL, now), Some(expected), "the pill trails the cursor at {cursor:?}");
         }
         assert_eq!(drag.origin, (200, 562));
+        // A start without the point: the one under the cursor when the shell handles it.
+        assert_eq!(pressed_on_page(None, (400, 712), (560.0, 680.0)), (160.0, -32.0));
     }
 
     /// Messages that are not newer are dropped; a drag ends by itself after a silence or in all.
