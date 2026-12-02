@@ -1353,7 +1353,7 @@ export class MockBackend implements Backend {
     phase: OverlayDragPhase;
     id: number;
     seq: number;
-    moved?: { dx: number; dy: number };
+    pressed?: { x: number; y: number };
   }[] = [];
   /** `overlay_movable`'s answer (§38). */
   private readonly movable: boolean;
@@ -2401,10 +2401,12 @@ export class MockBackend implements Backend {
     phase: OverlayDragPhase,
     id: number,
     seq: number,
-    moved?: { dx: number; dy: number },
+    pressed?: { x: number; y: number },
   ): Promise<void> {
     if (this.role === "phone") return Promise.reject(new Error("overlay_drag: 手机没有悬浮窗"));
-    this.overlayDrags.push(moved === undefined ? { phase, id, seq } : { phase, id, seq, moved });
+    this.overlayDrags.push(
+      pressed === undefined ? { phase, id, seq } : { phase, id, seq, pressed },
+    );
     return Promise.resolve();
   }
 

@@ -49,8 +49,9 @@ export function useOverlayMovable(backend: Backend): boolean {
 
 /** Drag the pill (docs/dictation.md §38): a press on the pill that moves 4 px starts a drag, the
  *  pointer's moves go to the shell at most once a frame, and letting go (or the pointer lost)
- *  ends it. The shell reads the cursor and moves the window itself; nothing here sends
- *  coordinates. The end is heard on the document, so it arrives even if the pill's element goes. */
+ *  ends it. The shell reads the cursor and moves the window itself; the start says only where on
+ *  the page the pointer was pressed. The end is heard on the document, so it arrives even if the
+ *  pill's element goes. */
 export function usePillDrag(backend: Backend): PillDrag {
   const movable = useOverlayMovable(backend);
   const [dragging, setDragging] = useState(false);
@@ -77,12 +78,17 @@ export function usePillDrag(backend: Backend): PillDrag {
       // A pointer that is already gone: the document still hears its end.
     }
     const from = { x: e.screenX, y: e.screenY };
+    // The point the shell holds: where on the page it was pressed, in device pixels. Not how far
+    // the pointer had moved by the start (until 2026-12-03): the shell added that to the cursor it
+    // read when the message arrived, by then further on (the X11 smoke on CI).
+    const ratio = window.devicePixelRatio || 1;
+    const pressed = { x: e.clientX * ratio, y: e.clientY * ratio };
     const id = nextDrag++;
     let seq = 0;
     let started = false;
     let frame: number | undefined;
-    const send = (phase: OverlayDragPhase, moved?: { dx: number; dy: number }) => {
-      void backend.overlayDrag(phase, id, seq++, moved).catch(() => {});
+    const send = (phase: OverlayDragPhase, at?: { x: number; y: number }) => {
+      void backend.overlayDrag(phase, id, seq++, at).catch(() => {});
     };
     const move = (ev: PointerEvent) => {
       if (ev.pointerId !== pointer) return;
@@ -96,8 +102,7 @@ export function usePillDrag(backend: Backend): PillDrag {
         }
         started = true;
         setDragging(true);
-        // The shell holds the point that was pressed: it is told how far the pointer has come.
-        send("start", { dx: ev.screenX - from.x, dy: ev.screenY - from.y });
+        send("start", pressed);
         return;
       }
       frame ??= requestAnimationFrame(() => {

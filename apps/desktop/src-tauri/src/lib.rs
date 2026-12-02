@@ -1604,11 +1604,11 @@ fn overlay_state<R: Runtime>(app: tauri::AppHandle<R>, slot: tauri::State<'_, ov
 }
 
 /// One message of a drag of the pill (docs/dictation.md §38). Not async: the messages of a drag run
-/// on the main thread in the order they come, and the window moves at once. `dx`, `dy`: at the
-/// start, how far the pointer had moved since it was pressed (CSS pixels).
+/// on the main thread in the order they come, and the window moves at once. `x`, `y`: at the start,
+/// where on the pill's page the pointer was pressed, from its top-left, in device pixels.
 #[tauri::command]
-fn overlay_drag<R: Runtime>(app: tauri::AppHandle<R>, phase: overlay::DragPhase, id: u64, seq: u64, dx: Option<f64>, dy: Option<f64>) {
-    overlay::drag(&app, phase, id, seq, (dx.unwrap_or(0.0), dy.unwrap_or(0.0)));
+fn overlay_drag<R: Runtime>(app: tauri::AppHandle<R>, phase: overlay::DragPhase, id: u64, seq: u64, x: Option<f64>, y: Option<f64>) {
+    overlay::drag(&app, phase, id, seq, x.zip(y));
 }
 
 /// Whether the pill can be dragged in this session (docs/dictation.md §38).

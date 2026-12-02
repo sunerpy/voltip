@@ -1846,12 +1846,15 @@ describe("Overlay · dragging the pill (docs/dictation.md section 38)", () => {
     const pill = await screen.findByRole("status");
     return { backend, pill, root: screen.getByTestId("overlay-drag") };
   }
+  /** The pointer at `x`, `y` on the screen, over a page whose top-left is at 60,80 on it. */
   const at = (x: number, y: number) => ({
     pointerId: 1,
     isPrimary: true,
     button: 0,
     screenX: x,
     screenY: y,
+    clientX: x - 60,
+    clientY: y - 80,
   });
   const phases = (backend: MockBackend) => backend.overlayDrags.map((d) => d.phase);
 
@@ -1868,9 +1871,8 @@ describe("Overlay · dragging the pill (docs/dictation.md section 38)", () => {
     expect(backend.overlayDrags).toEqual([]);
     fireEvent.pointerMove(pill, at(105, 100));
     expect(phases(backend)).toEqual(["start"]);
-    // The X11 smoke of 2026-12-01: the shell must hold the point that was pressed, not the one the
-    // drag began at, so the start says how far the pointer had moved since the press.
-    expect(backend.overlayDrags[0]?.moved).toEqual({ dx: 5, dy: 0 });
+    // The shell holds the point that was pressed: the start says where on the page it was.
+    expect(backend.overlayDrags[0]?.pressed).toEqual({ x: 40, y: 20 });
     expect(root).toHaveAttribute("data-dragging");
     // Three moves within a frame are one message: the shell reads the cursor itself.
     fireEvent.pointerMove(pill, at(140, 100));
@@ -1892,6 +1894,32 @@ describe("Overlay · dragging the pill (docs/dictation.md section 38)", () => {
     fireEvent.pointerCancel(pill, at(30, 10));
     expect(phases(backend)).toEqual(["start", "move", "end", "start", "end"]);
     expect(backend.overlayDrags[3]?.id).not.toBe(backend.overlayDrags[0]?.id);
+  });
+
+  /** The X11 smoke on CI, 2026-12-03 (PR run 46955255353): the pill ended one xdotool step short
+   *  of the cursor. The start said how far the pointer had moved since the press, and the shell
+   *  added that to the cursor it read when it heard the start, by then one step further. The start
+   *  says where on the page the pointer was pressed, in device pixels: a number that does not
+   *  change while the message is on its way. */
+  it("regression: the start says where on the page the pointer was pressed, in device pixels", async () => {
+    const ratio = Object.getOwnPropertyDescriptor(window, "devicePixelRatio");
+    Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 1.5 });
+    try {
+      const { backend, pill, root } = await heldCard();
+      await waitFor(() => {
+        expect(root).toHaveAttribute("data-movable");
+      });
+      fireEvent.pointerDown(pill, at(300, 100));
+      fireEvent.pointerMove(pill, at(280, 85));
+      fireEvent.pointerMove(pill, at(260, 70));
+      fireEvent.pointerUp(document.body, at(260, 70));
+      expect(phases(backend)).toEqual(["start", "end"]);
+      expect(backend.overlayDrags[0]?.pressed).toEqual({ x: 240 * 1.5, y: 20 * 1.5 });
+      expect(backend.overlayDrags[1]?.pressed).toBeUndefined();
+    } finally {
+      if (ratio === undefined) Reflect.deleteProperty(window, "devicePixelRatio");
+      else Object.defineProperty(window, "devicePixelRatio", ratio);
+    }
   });
 
   it("a click on the pill, a press on its buttons or on the window around it, and another pointer never drag", async () => {

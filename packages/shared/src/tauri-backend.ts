@@ -430,9 +430,9 @@ export class TauriBackend implements Backend {
     phase: OverlayDragPhase,
     id: number,
     seq: number,
-    moved?: { dx: number; dy: number },
+    pressed?: { x: number; y: number },
   ) {
-    await this.transport.invoke("overlay_drag", { phase, id, seq, ...moved });
+    await this.transport.invoke("overlay_drag", { phase, id, seq, ...pressed });
   }
 
   async overlayMovable() {

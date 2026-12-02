@@ -748,9 +748,11 @@ pub enum DragPhase {
 
 /// One message of a drag of the pill (docs/dictation.md §38). The `overlay_drag` command is not
 /// async, so its messages run on the main thread in the order they come and the window moves at
-/// once. The shell reads the cursor itself (physical pixels); the webview says only, at the start,
-/// how far the pointer had moved since it was pressed (`moved`, CSS pixels).
-pub fn drag<R: Runtime>(app: &AppHandle<R>, phase: DragPhase, id: u64, seq: u64, moved: (f64, f64)) {
+/// once. The shell reads the cursor itself (physical pixels) for each move and the end; the
+/// webview says only, at the start, where on its page the pointer was pressed (`pressed`, device
+/// pixels), so the point held does not depend on how far the pointer had gone by the time the
+/// shell heard of the drag (the X11 smoke on CI, 2026-12-03).
+pub fn drag<R: Runtime>(app: &AppHandle<R>, phase: DragPhase, id: u64, seq: u64, pressed: Option<(f64, f64)>) {
     let Some(slot) = app.try_state::<OverlaySlot>() else { return };
     if !slot.movable() {
         tracing::debug!(?phase, id, seq, "overlay drag: not movable in this session");
@@ -774,9 +776,11 @@ pub fn drag<R: Runtime>(app: &AppHandle<R>, phase: DragPhase, id: u64, seq: u64,
                 return;
             }
             let Ok(origin) = window.outer_position() else { return };
-            let scale = window.scale_factor().unwrap_or(1.0);
-            let moved = (moved.0 * scale, moved.1 * scale);
-            let watching = slot.drag.lock().replace(Drag::start(id, seq, cursor, moved, (origin.x, origin.y), size, now)).is_some();
+            let page = window.inner_position().unwrap_or(origin);
+            // Without the point pressed, the one under the cursor now.
+            let pressed = pressed.unwrap_or((cursor.0 - f64::from(page.x), cursor.1 - f64::from(page.y)));
+            let started = Drag::start(id, seq, pressed, (page.x, page.y), (origin.x, origin.y), size, now);
+            let watching = slot.drag.lock().replace(started).is_some();
             if !watching {
                 watch_drag(app.clone());
             }
@@ -1013,7 +1017,7 @@ mod tests {
         let slot = OverlaySlot::default();
         assert!(!slot.put_off_hide(), "no drag: the hide goes ahead");
         let now = std::time::Instant::now();
-        *slot.drag.lock() = Some(pill_drag::Drag::start(1, 0, (10.0, 10.0), (0.0, 0.0), (0, 0), (480, 64), now));
+        *slot.drag.lock() = Some(pill_drag::Drag::start(1, 0, (10.0, 10.0), (0, 0), (0, 0), (480, 64), now));
         assert!(slot.dragging());
         assert!(slot.put_off_hide(), "held: the hide waits");
         assert!(slot.pending_hide.load(Ordering::SeqCst));
@@ -1027,14 +1031,14 @@ mod tests {
     fn regression_a_show_while_the_pill_is_held_cancels_the_hide_it_put_off() {
         let slot = OverlaySlot::default();
         let now = std::time::Instant::now();
-        *slot.drag.lock() = Some(pill_drag::Drag::start(4, 0, (10.0, 10.0), (0.0, 0.0), (0, 0), (480, 64), now));
+        *slot.drag.lock() = Some(pill_drag::Drag::start(4, 0, (10.0, 10.0), (0, 0), (0, 0), (480, 64), now));
         assert!(slot.put_off_hide(), "the take went idle while the pill was held");
         slot.shown();
         let (session, pending) = slot.end_drag(Some(4)).expect("the drag");
         assert_eq!(session.id, 4);
         assert!(!pending, "the new take's pill would be hidden when it is let go");
         assert!(slot.end_drag(None).is_none(), "ended once");
-        *slot.drag.lock() = Some(pill_drag::Drag::start(5, 0, (10.0, 10.0), (0.0, 0.0), (0, 0), (480, 64), now));
+        *slot.drag.lock() = Some(pill_drag::Drag::start(5, 0, (10.0, 10.0), (0, 0), (0, 0), (480, 64), now));
         assert!(slot.put_off_hide());
         assert!(slot.end_drag(Some(9)).is_none(), "another drag's end leaves this one");
         assert_eq!(slot.end_drag(Some(5)).map(|(_, pending)| pending), Some(true), "nothing showed since: the hide happens");

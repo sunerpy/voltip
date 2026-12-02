@@ -192,13 +192,13 @@ export interface Backend {
    *  copied; resolves with what became of it, as `pasteText` does. */
   overlayPaste(text: string): Promise<PasteOutcome>;
   /** One message of a drag of the pill (`overlay_drag`, docs/dictation.md §38): the shell reads the
-   *  cursor and moves the pill's window; `end` saves where it was let go. `moved`, at the start: how
-   *  far the pointer had moved since it was pressed, in CSS pixels. */
+   *  cursor and moves the pill's window; `end` saves where it was let go. `pressed`, at the start:
+   *  where on the pill's page the pointer was pressed, from its top-left, in device pixels. */
   overlayDrag(
     phase: OverlayDragPhase,
     id: number,
     seq: number,
-    moved?: { dx: number; dy: number },
+    pressed?: { x: number; y: number },
   ): Promise<void>;
   /** Whether the pill can be dragged in this session (`overlay_movable`, §38): on Windows and X11,
    *  not on macOS, a pure Wayland session or the phone. */

@@ -119,12 +119,13 @@ pub struct Drag {
 }
 
 impl Drag {
-    /// A drag that starts with the cursor at `cursor` over a window of `size` at `origin`, the
-    /// pointer having moved by `moved` (physical pixels) since it was pressed: the point held is the
-    /// one pressed, so the pill does not trail the cursor by the distance the drag took to begin.
-    pub fn start(id: u64, seq: u64, cursor: (f64, f64), moved: (f64, f64), origin: (i32, i32), size: (u32, u32), now: Instant) -> Self {
+    /// A drag of a window of `size` at `origin` whose page was pressed at `pressed`, measured from
+    /// the top-left of the page (`page`, on the screen), all in physical pixels. The point held is
+    /// the one pressed: the cursor is not read here, so it does not matter how far the pointer had
+    /// moved by the time the shell heard of the drag.
+    pub fn start(id: u64, seq: u64, pressed: (f64, f64), page: (i32, i32), origin: (i32, i32), size: (u32, u32), now: Instant) -> Self {
         let share = |press: f64, origin: i32, size: u32| if size == 0 { 0.0 } else { ((press - f64::from(origin)) / f64::from(size)).clamp(0.0, 1.0) };
-        let press = (cursor.0 - moved.0, cursor.1 - moved.1);
+        let press = (f64::from(page.0) + pressed.0, f64::from(page.1) + pressed.1);
         Self { id, grab: (share(press.0, origin.0, size.0), share(press.1, origin.1, size.1)), seq, started: now, heard: now, origin }
     }
 
@@ -280,7 +281,7 @@ mod tests {
     #[test]
     fn the_point_held_stays_under_the_cursor_on_a_monitor_of_another_scale() {
         let now = Instant::now();
-        let mut drag = Drag::start(1, 0, (1240.0, 1000.0), (0.0, 0.0), (1000, 968), PILL, now);
+        let mut drag = Drag::start(1, 0, (240.0, 32.0), (1000, 968), (1000, 968), PILL, now);
         assert_eq!(drag.follow(1, (1300.0, 900.0), PILL, now), Some((1060, 868)));
         // Across to a 150 % monitor: the cursor is still at the window's middle.
         let origin = drag.follow(2, (2500.0, 700.0), (720, 96), now).unwrap();
@@ -291,20 +292,48 @@ mod tests {
     /// The X11 smoke of 2026-12-01: a drag of (−200, −150) left the pill at 260,590 from 400,712.
     /// The drag begins only once the pointer has moved 4 px, and xdotool's first move was 25 px:
     /// the point held was taken where the drag began, so the pill trailed the cursor by that much.
-    /// The point held is where the pointer was pressed.
+    /// The point held is where the pointer was pressed: 240,28 into the page of a window at 400,712.
     #[test]
     fn regression_the_point_held_is_where_the_pointer_was_pressed_not_where_the_drag_began() {
         let now = Instant::now();
-        // Pressed at 640,740 on a window at 400,712; the drag begins 20 px left and 15 px up of it.
-        let mut drag = Drag::start(1, 0, (620.0, 725.0), (-20.0, -15.0), (400, 712), PILL, now);
+        let mut drag = Drag::start(1, 0, (240.0, 28.0), (400, 712), (400, 712), PILL, now);
         assert_eq!(drag.follow(1, (440.0, 590.0), PILL, now), Some((200, 562)), "the pill trails the cursor");
+    }
+
+    /// Where the page does not start at the window's top-left (a frame around it), the point held
+    /// is still the one pressed on the page.
+    #[test]
+    fn the_point_held_is_measured_from_the_page() {
+        let now = Instant::now();
+        let mut drag = Drag::start(1, 0, (240.0, 28.0), (401, 713), (400, 712), PILL, now);
+        assert_eq!(drag.follow(1, (440.0, 590.0), PILL, now), Some((199, 561)));
+    }
+
+    /// The X11 smoke on CI, 2026-12-03 (PR run 46955255353): a drag of (−200, −150) left the pill
+    /// at 220,577 from 400,712, one xdotool step (20, 15) short. The shell read the cursor when it
+    /// handled the start (`phase=Start … cursor=(560.0, 680.0)`), one step further than where the
+    /// page had measured the move (−60, −45), so the point held was off by that step. The start
+    /// carries the point pressed on the page instead; the messages of that run, from the start the
+    /// shell heard late to the end, keep the pill's held point under the cursor.
+    #[test]
+    fn regression_the_point_held_does_not_depend_on_when_the_start_is_handled() {
+        let now = Instant::now();
+        // Pressed at 640,740, 240,28 into the page of the window at 400,712.
+        let mut drag = Drag::start(1, 0, (240.0, 28.0), (400, 712), (400, 712), PILL, now);
+        let cursors = [(560.0, 680.0), (540.0, 665.0), (520.0, 650.0), (500.0, 635.0), (480.0, 620.0), (460.0, 605.0), (440.0, 590.0)];
+        for (seq, cursor) in (1..).zip(cursors) {
+            #[allow(clippy::cast_possible_truncation)]
+            let expected = ((cursor.0 - 240.0) as i32, (cursor.1 - 28.0) as i32);
+            assert_eq!(drag.follow(seq, cursor, PILL, now), Some(expected), "the pill trails the cursor at {cursor:?}");
+        }
+        assert_eq!(drag.origin, (200, 562));
     }
 
     /// Messages that are not newer are dropped; a drag ends by itself after a silence or in all.
     #[test]
     fn an_old_message_is_dropped_and_a_drag_ends_by_itself() {
         let now = Instant::now();
-        let mut drag = Drag::start(7, 0, (10.0, 10.0), (0.0, 0.0), (0, 0), PILL, now);
+        let mut drag = Drag::start(7, 0, (10.0, 10.0), (0, 0), (0, 0), PILL, now);
         assert_eq!(drag.follow(2, (20.0, 10.0), PILL, now), Some((10, 0)));
         assert_eq!(drag.follow(1, (99.0, 99.0), PILL, now), None, "an older move");
         assert_eq!(drag.follow(2, (99.0, 99.0), PILL, now), None, "the same move again");
@@ -312,7 +341,7 @@ mod tests {
         assert!(!drag.expired(now + DRAG_IDLE_LIMIT - Duration::from_millis(1)));
         assert!(drag.expired(now + DRAG_IDLE_LIMIT));
         assert_eq!(drag.deadline(), now + DRAG_IDLE_LIMIT);
-        let mut long = Drag::start(8, 0, (0.0, 0.0), (0.0, 0.0), (0, 0), PILL, now);
+        let mut long = Drag::start(8, 0, (0.0, 0.0), (0, 0), (0, 0), PILL, now);
         for seq in 1..=12 {
             long.follow(seq, (1.0, 1.0), PILL, now + Duration::from_secs(seq * 5));
         }

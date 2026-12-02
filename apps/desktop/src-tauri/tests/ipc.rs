@@ -861,7 +861,7 @@ fn the_settings_window_hands_a_page_over_to_the_main_window() {
 fn overlay_drag_without_a_monitor_or_a_cursor_does_nothing() {
     with_running_app(|app, webview, _| {
         wait_state(webview, |s| s.identity.is_some());
-        assert_eq!(invoke(webview, "overlay_drag", json!({ "phase": "start", "id": 1, "seq": 0, "dx": 5.0, "dy": -2.5 })), Ok(Value::Null), "start");
+        assert_eq!(invoke(webview, "overlay_drag", json!({ "phase": "start", "id": 1, "seq": 0, "x": 240.0, "y": 28.5 })), Ok(Value::Null), "start");
         for (phase, seq) in [("move", 1), ("move", 1), ("end", 2)] {
             assert_eq!(invoke(webview, "overlay_drag", json!({ "phase": phase, "id": 1, "seq": seq })), Ok(Value::Null), "{phase}");
         }
