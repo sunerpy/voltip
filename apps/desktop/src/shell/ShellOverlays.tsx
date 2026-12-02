@@ -5,7 +5,7 @@ import { UpdateDialog } from "../features/update/UpdateDialog";
 
 /** What a window's pages ask of the shell around them and the shell draws: the confirmation, the
  *  update dialog and the messages. The main window's shell and 设置's own window (docs/frontend.md
- *  §6.4) each draw their own. */
+ *  §4) each draw their own. */
 export function ShellOverlays() {
   const shell = useShell();
   const appearance = useAppearance();

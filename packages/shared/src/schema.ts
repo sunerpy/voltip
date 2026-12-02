@@ -4320,7 +4320,7 @@ export interface CommandArgs {
    *  window opens on 设置 › 隐私. */
   open_privacy: undefined;
   /** Whether 设置 opens in a window of its own (`Backend.settingsWindowSupported`, docs/frontend.md
-   *  §6.4): on Windows and Linux; on macOS it stays a dialog in the main window. */
+   *  §4): on Windows and Linux; on macOS it stays a dialog in the main window. */
   settings_window_supported: undefined;
   /** Open 设置 on `section` in its own window, or bring the open one forward on it
    *  (`Backend.openSettingsWindow`); `title` is the window's, in the UI language. */

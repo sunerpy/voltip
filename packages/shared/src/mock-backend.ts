@@ -334,7 +334,7 @@ export interface MockBackendOptions {
    *  defaults to true on the desktop (Windows, X11) and false on the phone. */
   overlayMovable?: boolean;
   /** Whether 设置 opens in a window of its own (`settings_window_supported`, docs/frontend.md
-   *  §6.4), as the Windows and Linux shells answer; false unless a test asks, so the browser preview
+   *  §4), as the Windows and Linux shells answer; false unless a test asks, so the browser preview
    *  keeps the dialog. */
   settingsWindow?: boolean;
   /** The local service's status at start, instead of the one the settings give (tests that need

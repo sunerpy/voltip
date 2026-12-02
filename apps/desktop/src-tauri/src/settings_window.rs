@@ -9,8 +9,12 @@
 //!
 //! The window is made hidden, centred over the main window on that window's screen, and shown once
 //! its page has painted its state (`settings_window_ready`), or after [`SHOW_AFTER`] if the page
-//! never says so. Asked again while it is open, it is brought forward and told to show the group
-//! asked for ([`SECTION_EVENT`]).
+//! never says so; the page says so only once it listens for [`SECTION_EVENT`]. Asked again while it
+//! is open, it is brought forward and told to show the group asked for ([`SECTION_EVENT`]). Asked
+//! while its page has not painted, it stays hidden (unless the fallback has shown it) and the group
+//! is kept: `settings_window_ready` answers it. One open at a time makes a window
+//! ([`SettingsWindowSlot`]). When the window goes, the shell drops the level meters its page
+//! started and ends a chord recording it started (`window_gone` in lib.rs).
 
 use std::time::Duration;
 
@@ -169,6 +173,8 @@ struct PageState {
     pending: Option<String>,
     /// How many settings windows were made: the fallback of one is not the next one's.
     made: u64,
+    /// The fallback showed the window before its page said it had painted.
+    shown: bool,
 }
 
 /// What [`open_with`] did.
@@ -191,15 +197,20 @@ pub enum Opened<W> {
 pub fn open_with<H: Host>(host: &H, slot: &SettingsWindowSlot, section: &str, title: &str) -> Result<Opened<H::Window>, String> {
     let _opening = slot.opening.lock();
     if let Some(window) = host.find() {
-        let painted = {
+        let (painted, shown) = {
             let mut state = slot.state.lock();
             if !state.ready {
                 state.pending = Some(section.to_owned());
             }
-            state.ready
+            (state.ready, state.shown)
         };
         if painted {
             host.ask(&window, section)?;
+            host.reveal(&window);
+        } else if shown {
+            // The fallback showed it and its page has not said it painted (it broke, or its call
+            // failed): it still comes forward. The group stays kept for a page that paints late.
+            let _ = host.ask(&window, section);
             host.reveal(&window);
         }
         return Ok(Opened::Found);
@@ -208,6 +219,7 @@ pub fn open_with<H: Host>(host: &H, slot: &SettingsWindowSlot, section: &str, ti
         let mut state = slot.state.lock();
         state.ready = false;
         state.pending = None;
+        state.shown = false;
         state.made += 1;
         state.made
     };
@@ -238,6 +250,10 @@ pub fn fallback_with<H: Host>(host: &H, slot: &SettingsWindowSlot, window: &H::W
     };
     if due && !host.visible(window) {
         host.reveal(window);
+        let mut state = slot.state.lock();
+        if state.made == made {
+            state.shown = true;
+        }
         return true;
     }
     false
@@ -248,6 +264,7 @@ pub fn closed(slot: &SettingsWindowSlot) {
     let mut state = slot.state.lock();
     state.ready = false;
     state.pending = None;
+    state.shown = false;
 }
 
 /// The Tauri app as [`Host`].
@@ -567,5 +584,21 @@ mod tests {
         let Ok(Opened::Made { window, made }) = open_with(&host, &slot, "general", "t") else { panic!("made") };
         assert_eq!(ready_with(&host, &slot), None);
         assert!(!fallback_with(&host, &slot, &window, made), "a painted page");
+    }
+
+    /// Review of 2026-12-03 (of 5bc7848a): a window the fallback had shown, whose page never said
+    /// it had painted (it broke, or its call failed), was never brought forward again: every later
+    /// open only noted the group for a page that would not ask for it. A window on the screen is
+    /// brought forward and asked for the group; the group is still kept for a page that paints late.
+    #[test]
+    fn regression_a_window_the_fallback_showed_comes_forward_when_opened_again() {
+        let host = FakeHost::new(Duration::ZERO);
+        let slot = SettingsWindowSlot::default();
+        let Ok(Opened::Made { window, made }) = open_with(&host, &slot, "general", "t") else { panic!("made") };
+        assert!(fallback_with(&host, &slot, &window, made));
+        assert_eq!(open_with(&host, &slot, "network", "t"), Ok(Opened::Found));
+        assert_eq!(*host.revealed.lock(), vec![window, window], "brought forward again");
+        assert_eq!(*host.asked.lock(), vec![(window, "network".to_owned())]);
+        assert_eq!(ready_with(&host, &slot), Some("network".to_owned()), "a page that paints late still gets it");
     }
 }

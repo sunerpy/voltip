@@ -1624,7 +1624,7 @@ fn settings_window_supported() -> bool {
 }
 
 /// Open 设置 on `section` in its own window, or bring the open one forward on it (docs/frontend.md
-/// §6.4); false where 设置 stays the dialog. Async: on Windows, a window made from a synchronous
+/// §4); false where 设置 stays the dialog. Async: on Windows, a window made from a synchronous
 /// command deadlocks the event loop.
 #[tauri::command]
 async fn settings_window_open<R: Runtime>(app: tauri::AppHandle<R>, section: String, title: String) -> Result<bool, String> {
@@ -1792,6 +1792,16 @@ pub fn window_gone<R: Runtime>(app: &tauri::AppHandle<R>, label: &str) {
         && let Some(slot) = app.try_state::<settings_window::SettingsWindowSlot>()
     {
         settings_window::closed(&slot);
+    }
+}
+
+/// What the shell does with a window's events. Closing the main window hides it where the tray or
+/// the Dock brings it back and quits elsewhere (`platform::on_window_event`); a window that is
+/// destroyed takes along what its page started ([`window_gone`]).
+pub fn on_window_event<R: Runtime>(window: &tauri::Window<R>, event: &tauri::WindowEvent) {
+    platform::on_window_event(window, event);
+    if matches!(event, tauri::WindowEvent::Destroyed) {
+        window_gone(window.app_handle(), window.label());
     }
 }
 
@@ -1965,14 +1975,7 @@ pub fn build_app<R: Runtime>(
     } else {
         builder
     };
-    // Closing the main window hides it where the tray or the Dock brings it back and quits
-    // elsewhere (`platform::on_window_event`).
-    let builder = builder.on_window_event(|window, event| {
-        platform::on_window_event(window, event);
-        if matches!(event, tauri::WindowEvent::Destroyed) {
-            window_gone(window.app_handle(), window.label());
-        }
-    });
+    let builder = builder.on_window_event(on_window_event);
     builder
         .setup(move |app| match attach_bridge(app.handle(), config, store, options, ports) {
             Ok(()) => Ok(()),

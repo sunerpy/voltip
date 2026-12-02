@@ -180,18 +180,20 @@ fn run_app(
     configure: impl FnOnce(&mut CoreConfig),
     body: impl FnOnce(&AppHandle<MockRuntime>, &WebviewWindow<MockRuntime>, &mpsc::Receiver<String>) + Send + 'static,
 ) {
+    run_shell(relay_url, voltip_desktop_lib::dictation::ShellPorts::headless(ports), configure, body);
+}
+
+/// [`run_app`] on the shell's own ports: a level-meter hub of the test's choosing.
+fn run_shell(
+    relay_url: Option<&str>,
+    ports: voltip_desktop_lib::dictation::ShellPorts,
+    configure: impl FnOnce(&mut CoreConfig),
+    body: impl FnOnce(&AppHandle<MockRuntime>, &WebviewWindow<MockRuntime>, &mpsc::Receiver<String>) + Send + 'static,
+) {
     let dir = tempfile::tempdir().unwrap();
     let mut config = core_config(dir.path(), relay_url);
     configure(&mut config);
-    let app = build_app(
-        mock_builder(),
-        config,
-        Arc::new(MemorySecretStore::new()),
-        ShellOptions::HEADLESS,
-        voltip_desktop_lib::dictation::ShellPorts::headless(ports),
-    )
-    .build(mock_context(noop_assets()))
-    .unwrap();
+    let app = build_app(mock_builder(), config, Arc::new(MemorySecretStore::new()), ShellOptions::HEADLESS, ports).build(mock_context(noop_assets())).unwrap();
     let webview = tauri::WebviewWindowBuilder::new(&app, "main", Default::default()).build().unwrap();
     let (tx, rx) = mpsc::channel::<String>();
     app.listen_any(UI_EVENT_NAME, move |ev| {
@@ -637,6 +639,46 @@ fn regression_a_window_closed_while_recording_a_chord_gives_the_hotkeys_back() {
         voltip_desktop_lib::window_gone(app, webview.label());
         assert!(!registry.capturing());
     });
+}
+
+/// Review of 2026-12-03 (of 5bc7848a): the clean-up above was reached only by calling
+/// `window_gone` itself, so a shell that never ran it when a window is destroyed, or that started a
+/// page's level meter without naming its window, still passed. The mock runtime sends no
+/// `Destroyed` (its windows keep no listeners), so the test hands the shell's window-event hook
+/// the event a real runtime sends when a window goes. A second window starts a level meter, on a
+/// hub that opens a fake device, and records a chord; once it is destroyed its meter is gone and
+/// the hotkeys are back, and the main window's meter goes on.
+#[test]
+fn regression_a_destroyed_window_takes_its_level_meter_and_its_chord_recording_along() {
+    let hub = Arc::new(voltip_desktop_lib::audio::AudioHub::with_opener(Box::new(|_, sink| {
+        let backend = voltip_audio::FakeBackend::new();
+        voltip_audio::Meter::start_with(&backend, voltip_audio::MeterConfig::default(), move |f| sink(f)).map_err(|e| e.to_string())
+    })));
+    let ports = voltip_desktop_lib::dictation::ShellPorts { dictation: fakes::ports(), hub: hub.clone() };
+    run_shell(
+        None,
+        ports,
+        |_| {},
+        move |app, webview, _| {
+            wait_state(webview, |s| s.identity.is_some());
+            let other = tauri::WebviewWindowBuilder::new(app, "settings", Default::default()).build().unwrap();
+            let meter = |window: &WebviewWindow<MockRuntime>, channel: u32| {
+                invoke(window, "audio_meter_start", json!({ "deviceId": null, "onFrame": format!("__CHANNEL__:{channel}") }))
+            };
+            let kept = meter(webview, 1).expect("the main window's meter");
+            meter(&other, 2).expect("the second window's meter");
+            assert_eq!(hub.subscriber_count(), 2);
+            let registry = app.state::<Arc<voltip_desktop_lib::hotkey::HotkeyRegistry>>();
+            assert_eq!(invoke(&other, "hotkey_capture", json!({ "active": true })), Ok(Value::Null));
+            assert!(registry.capturing());
+            voltip_desktop_lib::on_window_event(&other.as_ref().window(), &tauri::WindowEvent::Destroyed);
+            assert_eq!(hub.subscriber_count(), 1, "the destroyed window's meter is gone");
+            assert!(hub.is_running(), "the main window's meter goes on");
+            assert!(!registry.capturing(), "the destroyed window had suspended the hotkeys");
+            assert_eq!(invoke(webview, "audio_meter_stop", json!({ "id": kept })), Ok(Value::Null));
+            assert!(!hub.is_running());
+        },
+    );
 }
 
 /// The settings page suspends the OS registration while it records (otherwise the bound chord is

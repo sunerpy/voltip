@@ -211,7 +211,7 @@ export interface Backend {
   /** The learn notice's 打开设置 (`open_privacy`, §35): the main window comes up on 设置 › 隐私. */
   openPrivacy(): Promise<void>;
   /** Whether 设置 opens in a window of its own (`settings_window_supported`, docs/frontend.md
-   *  §6.4): on Windows and Linux, not on macOS, in the browser preview or on the phone. */
+   *  §4): on Windows and Linux, not on macOS, in the browser preview or on the phone. */
   settingsWindowSupported(): Promise<boolean>;
   /** Open 设置 on `section` in its own window, or bring the open one forward on it
    *  (`settings_window_open`); false where 设置 stays a dialog. `title` is the window's title. */
