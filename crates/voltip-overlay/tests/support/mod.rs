@@ -240,6 +240,12 @@ impl TestWindow {
         rect_of(self.hwnd)
     }
 
+    /// Put it at the top of its band (the topmost windows for a topmost one) without activating it.
+    pub fn raise(&self) {
+        // SAFETY: a live window handle of this test.
+        unsafe { SetWindowPos(self.hwnd as HWND, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) };
+    }
+
     /// A point of this window that the pill does not cover, for a click that activates it.
     pub fn grip(&self) -> POINT {
         let rect = self.rect();
@@ -692,6 +698,21 @@ pub fn root_at(at: POINT) -> isize {
         let hwnd = WindowFromPoint(at);
         if hwnd.is_null() { 0 } else { GetAncestor(hwnd, GA_ROOT) as isize }
     }
+}
+
+/// The windows that show at `at` in Z order, the one on top first, down to `bottom` (included when
+/// it shows there).
+pub fn windows_at(at: POINT, bottom: isize) -> Vec<isize> {
+    let mut found = Vec::new();
+    for hwnd in z_order() {
+        if shows_at(hwnd, at) {
+            found.push(hwnd);
+            if hwnd == bottom {
+                break;
+            }
+        }
+    }
+    found
 }
 
 /// The windows that show at `at` in Z order, the one on top first, down to `target`, for a failure

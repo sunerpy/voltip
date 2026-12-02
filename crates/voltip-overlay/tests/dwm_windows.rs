@@ -28,7 +28,7 @@ use std::time::{Duration, Instant};
 
 use support::app::{App, processes, session_of};
 use support::watch::{system_messages, system_messages_between};
-use support::{COVER_COLOR, Spec, TestWindow, center, pixel, rect_of, same_color, save_screen, stack_at, top_at, wait_until};
+use support::{COVER_COLOR, Spec, TestWindow, center, describe_for, pixel, rect_of, same_color, save_screen, wait_until, windows_at};
 use windows_sys::Win32::Foundation::{POINT, RECT};
 
 /// How long Windows may take to have a new dwm.exe composing the screen again.
@@ -37,8 +37,8 @@ const RESTART: Duration = Duration::from_secs(60);
 /// a frame composed late cannot pass for the steady state.
 const SAMPLES: usize = 5;
 const SAMPLE_EVERY: Duration = Duration::from_millis(100);
-/// How long another window over the margin may stay before the margin is read: a notification of
-/// the system shows for about five seconds.
+/// How long another window at the margin, over the pill or between it and the cover, is waited
+/// out: a notification of the system or a tooltip goes after a few seconds.
 const COVERED: Duration = Duration::from_secs(15);
 
 /// What a point of the pill window's transparent margin shows.
@@ -83,9 +83,41 @@ fn rgb(color: u32) -> String {
     format!("{},{},{}", color & 0xff, (color >> 8) & 0xff, (color >> 16) & 0xff)
 }
 
-/// The windows that show at `points` above the pill, one entry per point it is not on top at.
-fn covering(pill: isize, points: &[POINT]) -> Vec<String> {
-    points.iter().filter(|&&at| top_at(at) != pill).map(|&at| format!("({},{}):{}", at.x, at.y, stack_at(pill, at))).collect()
+/// The windows at `at` from the top down to the cover, for a message: the pill and the cover named.
+fn windows_there(pill: isize, cover: isize, at: POINT) -> String {
+    let list: Vec<String> = windows_at(at, cover)
+        .into_iter()
+        .map(|hwnd| if hwnd == cover { format!("the cover {}", describe_for(hwnd, pill)) } else { describe_for(hwnd, pill) })
+        .collect();
+    format!("({},{}): {}", at.x, at.y, list.join(" > "))
+}
+
+/// Whether a window other than the pill and the cover shows at `at` above the cover: then what is
+/// read there is that window, not the pill's margin over the cover.
+fn other_window_at(pill: isize, cover: isize, at: POINT) -> bool {
+    windows_at(at, cover).into_iter().any(|hwnd| hwnd != pill && hwnd != cover)
+}
+
+/// [`SAMPLES`] readings of the four points, half a second in all.
+fn read_margin(points: &[POINT; 4]) -> Vec<[u32; 4]> {
+    let mut readings = Vec::with_capacity(SAMPLES);
+    for sample in 0..SAMPLES {
+        if sample > 0 {
+            // A pause between readings, not a wait for an event: the readings span half a second.
+            std::thread::sleep(SAMPLE_EVERY);
+        }
+        readings.push(points.map(pixel));
+    }
+    readings
+}
+
+/// The points that read other than `want` in any of `readings`.
+fn wrong_points(readings: &[[u32; 4]], want: Margin) -> Vec<usize> {
+    (0..4).filter(|&i| readings.iter().any(|colors| margin(colors[i]) != want)).collect()
+}
+
+fn readings_text(readings: &[[u32; 4]]) -> String {
+    readings.iter().map(|colors| colors.map(rgb).join(" ")).collect::<Vec<_>>().join(" | ")
 }
 
 /// Where a failed check's copy of the screen goes: beside the app's log, which the job uploads.
@@ -96,37 +128,29 @@ fn shot_path(what: &str) -> std::path::PathBuf {
     dir.join(format!("dwm-{name}.bmp"))
 }
 
-/// Read the margin [`SAMPLES`] times; every reading of every point must be `want`. The margin is
-/// read where the pill is what shows: another window over a point says nothing about the pill's
-/// transparency, so it is waited out first ([`COVERED`]). A wrong reading names the windows at each
-/// point that read wrong and saves the screen around the pill (CI run 46973626519, 2026-12-03,
-/// read 246,160,246 at the right point before any restart, where every other run read magenta).
-fn assert_margin(pill: isize, want: Margin, what: &str) {
+/// Read the margin [`SAMPLES`] times; every reading of every point must be `want`. A point that
+/// reads wrong with another window there, over the pill or between it and the cover, reads that
+/// window: such windows are waited out ([`COVERED`]) and the margin read again. CI runs 46973626519
+/// and 46981681237 (2026-12-03) read 246,160,246 at the right point before any restart: the copy of
+/// the screen showed a light window with rounded corners under the pill there, above the cover,
+/// while every other run read magenta. A wrong reading names the windows at each point that read
+/// wrong, from the top down to the cover, and saves the screen around the pill.
+fn assert_margin(pill: isize, cover: isize, want: Margin, what: &str) {
     let points = margin_points(&rect_of(pill));
-    let covered = covering(pill, &points);
-    if !covered.is_empty() {
-        println!("{what}: other windows over the margin, waiting for them to go: {}", covered.join(" "));
-        let gone = wait_until(COVERED, || covering(pill, &points).is_empty());
-        assert!(gone, "{what}: the margin is still covered after {} s: {}", COVERED.as_secs(), covering(pill, &points).join(" "));
+    let mut readings = read_margin(&points);
+    let mut wrong = wrong_points(&readings, want);
+    if wrong.iter().any(|&i| other_window_at(pill, cover, points[i])) {
+        let there: Vec<String> = wrong.iter().map(|&i| windows_there(pill, cover, points[i])).collect();
+        println!("{what}: margin {}, with other windows at the points that read wrong: {}", readings_text(&readings), there.join("; "));
+        let gone = wait_until(COVERED, || wrong.iter().all(|&i| !other_window_at(pill, cover, points[i])));
+        println!("{what}: {}", if gone { "the other windows went" } else { "the other windows stayed" });
+        readings = read_margin(&points);
+        wrong = wrong_points(&readings, want);
     }
-    let mut readings = Vec::with_capacity(SAMPLES);
-    for sample in 0..SAMPLES {
-        if sample > 0 {
-            // A pause between readings, not a wait for an event: the readings span half a second.
-            std::thread::sleep(SAMPLE_EVERY);
-        }
-        readings.push(points.map(pixel));
-    }
-    let text = readings.iter().map(|colors| colors.map(rgb).join(" ")).collect::<Vec<_>>().join(" | ");
-    let all = readings.iter().flatten().all(|&color| margin(color) == want);
+    let text = readings_text(&readings);
     println!("{what}: margin {text}");
-    if !all {
-        let wrong: Vec<String> = points
-            .iter()
-            .enumerate()
-            .filter(|&(i, _)| readings.iter().any(|colors| margin(colors[i]) != want))
-            .map(|(_, &at)| format!("({},{}):{}", at.x, at.y, stack_at(pill, at)))
-            .collect();
+    if !wrong.is_empty() {
+        let there: Vec<String> = wrong.iter().map(|&i| windows_there(pill, cover, points[i])).collect();
         let rect = rect_of(pill);
         let around = RECT { left: rect.left - 16, top: rect.top - 16, right: rect.right + 16, bottom: rect.bottom + 16 };
         let path = shot_path(what);
@@ -135,9 +159,9 @@ fn assert_margin(pill: isize, want: Margin, what: &str) {
             Err(e) => format!("the screen around the pill was not saved: {e}"),
         };
         panic!(
-            "{what}: the pill window's margin should read {want:?} at every point, read {text} (points {:?}; issue #287 is a black margin). The windows at the points that read wrong: {}. {shot}",
+            "{what}: the pill window's margin should read {want:?} at every point, read {text} (points {:?}; issue #287 is a black margin). The windows at the points that read wrong, top first: {}. {shot}",
             points.map(|p| (p.x, p.y)),
-            wrong.join(" ")
+            there.join("; ")
         );
     }
 }
@@ -193,12 +217,17 @@ fn regression_the_pill_keeps_its_transparency_after_the_window_manager_restarts(
     let after = expected_after_restart();
     let session = session_of(std::process::id());
     let app = App::start("regression_the_pill_keeps_its_transparency_after_the_window_manager_restarts");
-    let cover = TestWindow::open(Spec::ordinary());
+    // A topmost cover, raised before each take: a pop-up of the system near the tray (CI runs
+    // 46973626519 and 46981681237: a light window with rounded corners at the bottom right, above
+    // an ordinary cover) would otherwise be what the margin shows there. The pill still comes
+    // above it: a show puts the pill at the top of the topmost windows.
+    let cover = TestWindow::open(Spec::ordinary().topmost());
     cover.activate("the cover in front");
 
+    cover.raise();
     app.take();
     app.assert_on_top("before the restart");
-    assert_margin(app.pill, Margin::Through, "before the restart");
+    assert_margin(app.pill, cover.hwnd, Margin::Through, "before the restart");
     app.end();
 
     let messages = system_messages();
@@ -207,12 +236,14 @@ fn regression_the_pill_keeps_its_transparency_after_the_window_manager_restarts(
     let pill = app.pill;
     assert_eq!(support::app::find_pill(app.pid()), pill, "the app made its pill window again");
 
+    cover.raise();
     app.take();
     app.assert_on_top("after the restart");
-    assert_margin(app.pill, after, "after the restart");
+    assert_margin(app.pill, cover.hwnd, after, "after the restart");
     app.end();
+    cover.raise();
     app.take();
     app.assert_on_top("the next show after the restart");
-    assert_margin(app.pill, after, "the next show after the restart");
+    assert_margin(app.pill, cover.hwnd, after, "the next show after the restart");
     app.end();
 }
