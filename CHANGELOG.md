@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.3](https://github.com/sunerpy/voltip/compare/v0.3.2...v0.3.3) (2026-12-02)
+
+
+### Features
+
+* **desktop:** 悬浮窗可以拖动并记住位置，设置在单独窗口打开，插入后提示显示时长可自定义，Windows 上 DWM 重启后悬浮窗不再出现黑框 ([#294](https://github.com/sunerpy/voltip/issues/294)) ([2578c84](https://github.com/sunerpy/voltip/commit/2578c847033bfa4ba492ceaec9fe4bb8568e8aca))
+* **desktop:** 新增「插入后提示显示时长」设置，可调粘贴后悬浮窗提示的停留时间 ([#272](https://github.com/sunerpy/voltip/issues/272)) ([32d51fc](https://github.com/sunerpy/voltip/commit/32d51fccb357e4e58a55a36b20a167bbfa92fb98))
+
 ## [0.3.2](https://github.com/sunerpy/voltip/compare/v0.3.1...v0.3.2) (2026-11-30)
 
 
