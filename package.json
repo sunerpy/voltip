@@ -17,9 +17,9 @@
     "format:check": "pnpm -r run format:check"
   },
   "devDependencies": {
-    "oxfmt": "0.76.0",
-    "oxlint": "1.92.0",
-    "oxlint-tsgolint": "7.0.2005",
+    "oxfmt": "0.81.0",
+    "oxlint": "1.96.0",
+    "oxlint-tsgolint": "7.0.2009",
     "typescript": "7.0.2"
   },
   "engines": {
