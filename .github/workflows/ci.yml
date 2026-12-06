@@ -194,7 +194,7 @@ jobs:
           rustc --version && cargo --version && cargo clippy --version && cargo fmt --version
 
       - name: cargo-llvm-cov, cargo-nextest and cargo-deny (prebuilt, pinned)
-        uses: taiki-e/install-action@c509219cf42fba86913069efd0ade2458c59337b # v2.90.1
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
         with:
           tool: cargo-llvm-cov@${{ env.CARGO_LLVM_COV_VERSION }},cargo-nextest@${{ env.CARGO_NEXTEST_VERSION }},cargo-deny@${{ env.CARGO_DENY_VERSION }}
 
@@ -226,7 +226,7 @@ jobs:
           package_json_file: package.json
 
       - name: Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_MAJOR }}
           cache: pnpm
@@ -284,7 +284,7 @@ jobs:
           package_json_file: package.json
 
       - name: Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_MAJOR }}
           cache: pnpm
@@ -427,13 +427,13 @@ jobs:
           rustc --version && cargo --version
 
       - name: cargo-xwin (prebuilt, pinned)
-        uses: taiki-e/install-action@c509219cf42fba86913069efd0ade2458c59337b # v2.90.1
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
         with:
           tool: cargo-xwin@${{ env.CARGO_XWIN_VERSION }}
 
       # THIRD-PARTY-NOTICES.txt (scripts/release/third-party-notices.py) for the package.
       - name: cargo-about (prebuilt, pinned)
-        uses: taiki-e/install-action@c509219cf42fba86913069efd0ade2458c59337b # v2.90.1
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
         with:
           tool: cargo-about@${{ env.CARGO_ABOUT_VERSION }}
 
@@ -493,7 +493,7 @@ jobs:
           package_json_file: package.json
 
       - name: Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_MAJOR }}
           cache: pnpm
@@ -608,7 +608,7 @@ jobs:
 
       - name: Upgrade probe — Node.js (the probe's debugging client)
         if: github.event_name == 'workflow_dispatch' && inputs.upgrade_probe
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_MAJOR }}
 
@@ -1132,7 +1132,7 @@ jobs:
           package_json_file: package.json
 
       - name: Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_MAJOR }}
           cache: pnpm
@@ -1266,7 +1266,7 @@ jobs:
 
       # THIRD-PARTY-NOTICES.txt for the app (third-party-notices.py --app mobile-rn).
       - name: cargo-about (prebuilt, pinned)
-        uses: taiki-e/install-action@c509219cf42fba86913069efd0ade2458c59337b # v2.90.1
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
         with:
           tool: cargo-about@${{ env.CARGO_ABOUT_VERSION }}
 
@@ -1288,7 +1288,7 @@ jobs:
           package_json_file: package.json
 
       - name: Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_MAJOR }}
           cache: pnpm
@@ -1510,7 +1510,7 @@ jobs:
           package_json_file: package.json
 
       - name: Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_MAJOR }}
           cache: pnpm
