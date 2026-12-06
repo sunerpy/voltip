@@ -32,7 +32,7 @@ zbus = { version = "=6.2.1", default-features = false, features = ["default-rt",
 
 # UI Automation: the version tao already compiles, with the features it already enables.
 [target.'cfg(target_os = "windows")'.dependencies]
-windows = { version = "=0.62.2", features = ["Win32_Foundation", "Win32_System_Com", "Win32_System_Ole", "Win32_UI_Accessibility"] }
+windows = { version = "=0.101.0", features = ["Win32_Foundation", "Win32_System_Com", "Win32_System_Ole", "Win32_UI_Accessibility"] }
 
 # CF types for the Accessibility API, whose declarations src/macos.rs writes itself: the versions
 # the desktop shell already pulls.
@@ -47,7 +47,7 @@ voltip-inject.workspace = true
 # tests/focus_windows.rs: its own window with two EDIT controls, a message loop, and the window in
 # front; the version and features voltip-hooks already pulls, plus GDI for the window class.
 [target.'cfg(target_os = "windows")'.dev-dependencies]
-windows-sys = { version = "=0.61.2", features = [
+windows-sys = { version = "=0.101.0", features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
     "Win32_System_LibraryLoader",

@@ -42,7 +42,7 @@ voltip-tauri-bridge.workspace = true
 [target.'cfg(target_os = "android")'.dependencies]
 # `android-log`: `KeyringLog.setLog` installs a tracing subscriber that writes to logcat, which the
 # Kotlin module calls before it starts the shell. Its JNI entries (Keyring.kt) are linked in here.
-android-native-keyring-store = { version = "=1.0.0", features = ["android-log"] }
+android-native-keyring-store = { version = "=2.0.0", features = ["android-log"] }
 
 [dev-dependencies]
 tempfile.workspace = true
