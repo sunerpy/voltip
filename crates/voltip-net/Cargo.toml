@@ -27,7 +27,7 @@ url.workspace = true
 # fingerprint (`ProxyServer` can hold a user name and password). hyper-util 0.1.21 takes
 # windows-registry below 0.7, so Windows builds compile 0.6 for it beside this one.
 [target.'cfg(target_os = "windows")'.dependencies]
-windows-registry = "=0.100.0"
+windows-registry = "=0.101.0"
 
 [dev-dependencies]
 tokio.workspace = true
