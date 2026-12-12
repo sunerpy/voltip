@@ -2984,8 +2984,8 @@ export const en: Messages = {
       lede: "Interface language, the setup guide and automatic updates. The language and update settings are shared by the main window, the overlay and the phone.",
       language: "Language",
       languageHelp:
-        "“Follow system” picks by the operating system language: Simplified Chinese in a Chinese environment, English elsewhere.",
-      locale: { system: "Follow system", "zh-cn": "简体中文", en: "English" },
+        "“Follow system” picks by the operating system language: Simplified Chinese in a Simplified Chinese environment, Traditional Chinese in a Traditional Chinese environment, and English elsewhere.",
+      locale: { system: "Follow system", "zh-cn": "简体中文", "zh-tw": "繁體中文", en: "English" },
       guide: "Setup guide",
       guideHelp:
         "Step through the permissions, the shortcut and the speech model, then try one dictation. The defaults work out of the box, so it no longer opens on the first launch.",

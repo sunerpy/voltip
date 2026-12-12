@@ -36,6 +36,7 @@ describe("i18n dictionaries", () => {
   it("the English dictionary carries no CJK text except the language names themselves", () => {
     const allowed = new Set([
       "settings.general.locale.zh-cn",
+      "settings.general.locale.zh-tw",
       "language.zh",
       "language.yue",
       "language.ja",
@@ -72,10 +73,14 @@ describe("resolveLocale", () => {
     expect(resolveLocale("zh-cn", "en-US")).toBe("zh-CN");
     expect(resolveLocale("en", "zh-CN")).toBe("en");
     expect(resolveLocale("system", "zh-CN")).toBe("zh-CN");
-    expect(resolveLocale("system", "ZH-Hant-TW")).toBe("zh-CN");
+    expect(resolveLocale("zh-tw", "en-US")).toBe("zh-TW");
+    expect(resolveLocale("system", "ZH-Hant-TW")).toBe("zh-TW");
+    expect(resolveLocale("system", "zh-HK")).toBe("zh-TW");
+    expect(resolveLocale("system", "zh-Hans-CN")).toBe("zh-CN");
     expect(resolveLocale("system", "en-GB")).toBe("en");
     expect(resolveLocale("system", "")).toBe("en");
     expect(intlTag("zh-CN")).toBe("zh-CN");
+    expect(intlTag("zh-TW")).toBe("zh-TW");
     expect(intlTag("en")).toBe("en-US");
   });
 });
@@ -89,11 +94,13 @@ describe("format", () => {
 
   it("picks the plural form by locale and count", () => {
     expect(pluralForm("zh-CN", 1)).toBe("other");
+    expect(pluralForm("zh-TW", 1)).toBe("other");
     expect(pluralForm("en", 1)).toBe("one");
     expect(pluralForm("en", 2)).toBe("other");
     expect(translate("en", "count.entries", { n: 1 })).toBe("1 entry");
     expect(translate("en", "count.entries", { n: 2 })).toBe("2 entries");
     expect(translate("zh-CN", "count.entries", { n: 1 })).toBe("1 条");
+    expect(translate("zh-TW", "count.entries", { n: 1 })).toBe("1 條");
     // A plural key without a count falls back to `other`.
     expect(translate("en", "count.entries")).toBe("{n} entries");
   });

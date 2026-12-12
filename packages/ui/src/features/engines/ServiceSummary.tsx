@@ -61,9 +61,7 @@ export function ServicePrivacy({ kind }: { kind: ServiceKind }) {
         ? t("engines.privacy.textLocal")
         : t("engines.privacy.textSent", { target });
   const others = fallbackTargets(engines, kind);
-  const targets = others
-    .map((p) => t(`engines.provider.${p}`))
-    .join(locale === "zh-CN" ? "、" : ", ");
+  const targets = others.map((p) => t(`engines.provider.${p}`)).join(locale !== "en" ? "、" : ", ");
   const text =
     others.length === 0
       ? sent

@@ -223,7 +223,7 @@ function withStreamingModel() {
 function uiText(root: HTMLElement): string {
   const clone = root.cloneNode(true) as HTMLElement;
   for (const el of clone.querySelectorAll("[data-user-text], [data-endonyms]")) el.remove();
-  return (clone.textContent ?? "").replaceAll("简体中文", "");
+  return (clone.textContent ?? "").replaceAll("简体中文", "").replaceAll("繁體中文", "");
 }
 
 describe("locale", () => {

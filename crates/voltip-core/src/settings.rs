@@ -108,6 +108,8 @@ pub enum Locale {
     System,
     /// 简体中文.
     ZhCn,
+    /// 繁體中文.
+    ZhTw,
     /// English.
     En,
 }
