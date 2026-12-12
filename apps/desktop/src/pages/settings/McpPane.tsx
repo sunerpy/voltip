@@ -89,7 +89,7 @@ function rangeOptions(t: TFunction) {
 
 /** A list of names in a sentence: 「Claude Code、Codex」 / "Claude Code, Codex". */
 function joined(items: readonly string[], locale: Locale): string {
-  return items.join(locale === "zh-CN" ? "、" : ", ");
+  return items.join(locale !== "en" ? "、" : ", ");
 }
 
 /** Settings · AI 工具接入 (docs/dictation.md §25): the local MCP service the AI tools on this

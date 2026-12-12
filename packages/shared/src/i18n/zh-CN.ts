@@ -3001,8 +3001,9 @@ export const zhCN = {
       title: "通用",
       lede: "界面语言、设置向导与自动更新。语言和更新设置由主窗口、悬浮窗和手机端共用。",
       language: "语言",
-      languageHelp: "「跟随系统」按操作系统的语言选择：中文环境用简体中文，其他环境用英文。",
-      locale: { system: "跟随系统", "zh-cn": "简体中文", en: "English" },
+      languageHelp:
+        "「跟随系统」按操作系统的语言选择：简体中文环境用简体中文，繁体中文环境用繁體中文，其他环境用英文。",
+      locale: { system: "跟随系统", "zh-cn": "简体中文", "zh-tw": "繁體中文", en: "English" },
       guide: "设置向导",
       guideHelp:
         "逐步检查权限、快捷键和语音模型，再试说一句。默认设置开箱即用，首次启动不再自动打开。",

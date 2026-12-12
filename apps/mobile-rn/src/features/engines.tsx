@@ -1154,7 +1154,7 @@ export function ServicePrivacy({ kind }: { kind: ServiceKind }) {
   const text =
     others.length === 0
       ? sent
-      : `${sent}${t("engines.privacy.fallbackTargets", { targets: others.map((p) => t(`engines.provider.${p}`)).join(locale === "zh-CN" ? "、" : ", ") })}`;
+      : `${sent}${t("engines.privacy.fallbackTargets", { targets: others.map((p) => t(`engines.provider.${p}`)).join(locale !== "en" ? "、" : ", ") })}`;
   return <Mono>{text}</Mono>;
 }
 

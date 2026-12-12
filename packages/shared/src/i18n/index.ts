@@ -3,12 +3,14 @@
 import { en } from "./en";
 import { type LeafPaths, type Locale, type Params, format, intlTag } from "./runtime";
 import { type Messages, zhCN } from "./zh-CN";
+import { zhTW } from "./zh-TW";
 
 export * from "./runtime";
 export { en } from "./en";
 export { type Messages, zhCN } from "./zh-CN";
+export { zhTW } from "./zh-TW";
 
-export const MESSAGES: Readonly<Record<Locale, Messages>> = { "zh-CN": zhCN, en };
+export const MESSAGES: Readonly<Record<Locale, Messages>> = { "zh-CN": zhCN, "zh-TW": zhTW, en };
 
 /** Every leaf key of the dictionary, dot-joined (`shell.nav.home`). */
 export type MessageKey = LeafPaths<Messages>;

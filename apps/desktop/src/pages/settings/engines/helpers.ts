@@ -86,7 +86,7 @@ export function modelFailureText(
   t: TFunction = zhT.t,
   locale: Locale = DEFAULT_LOCALE,
 ): string {
-  const files = (names: readonly string[]) => names.join(locale === "zh-CN" ? "、" : ", ");
+  const files = (names: readonly string[]) => names.join(locale !== "en" ? "、" : ", ");
   switch (state.package?.kind) {
     case undefined:
       return state.message;

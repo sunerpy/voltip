@@ -402,7 +402,7 @@ export function defaultContextSharing(): ContextSharing {
 }
 
 /** UI language as persisted by the core: `system` follows the OS / webview language. */
-export const LOCALE_SETTINGS = ["system", "zh-cn", "en"] as const;
+export const LOCALE_SETTINGS = ["system", "zh-cn", "zh-tw", "en"] as const;
 export const localeSettingSchema = z.enum(LOCALE_SETTINGS);
 export type LocaleSetting = z.infer<typeof localeSettingSchema>;
 

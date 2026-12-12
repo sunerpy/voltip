@@ -129,7 +129,7 @@ function releaseSources(): string[] {
   };
   for (const root of roots) walk(resolve(repo, root));
   return out.filter(
-    (path) => !path.endsWith("OverlaySheet.tsx") && !/i18n[\\/](zh-CN|en)\.ts$/.test(path),
+    (path) => !path.endsWith("OverlaySheet.tsx") && !/i18n[\\/](zh-CN|zh-TW|en)\.ts$/.test(path),
   );
 }
 
@@ -139,7 +139,7 @@ describe("interface copy", () => {
     for (const locale of LOCALES) {
       const tree: MessageTree = MESSAGES[locale];
       const words =
-        locale === "zh-CN" ? [...ZH_JARGON, ...ZH_COLLOQUIAL] : [...EN_JARGON, ...EN_COLLOQUIAL];
+        locale !== "en" ? [...ZH_JARGON, ...ZH_COLLOQUIAL] : [...EN_JARGON, ...EN_COLLOQUIAL];
       for (const path of leafPaths(tree)) {
         if (specSheetOnly(path)) continue;
         const text = shownWords(leafText(tree, path));

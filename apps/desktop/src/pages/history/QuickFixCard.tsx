@@ -800,7 +800,7 @@ function Examples({ examples }: { examples: readonly BacktestExample[] }) {
       {examples.map((e) => {
         const [lead, hit, tail] = snippetParts(e.before, e.after);
         const when = `${formatDateTime(locale, e.at_ms, {
-          month: locale === "zh-CN" ? "long" : "short",
+          month: locale !== "en" ? "long" : "short",
           day: "numeric",
         })} ${shortClockLabel(e.at_ms)}`;
         return (

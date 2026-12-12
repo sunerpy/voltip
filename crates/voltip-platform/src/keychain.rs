@@ -11,7 +11,7 @@
 use crate::HostOs;
 use crate::tray::{TrayAction, TrayLocale};
 
-/// What the notice says, in one of the UI's two locales.
+/// What the notice says, in one of the UI's locales.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct KeychainNotice {
     /// The dialog's title.
@@ -31,12 +31,18 @@ impl KeychainNotice {
             (HostOs::Macos, TrayLocale::ZhCn) => {
                 ("Voltip 需要钥匙串", "Voltip 把密钥和设备身份保存在钥匙串中。请解锁钥匙串，并在系统询问时允许 Voltip 访问，然后重新打开 Voltip。")
             }
+            (HostOs::Macos, TrayLocale::ZhTw) => {
+                ("Voltip 需要鑰匙圈", "Voltip 把金鑰和裝置身分儲存在鑰匙圈中。請解鎖鑰匙圈，並在系統詢問時允許 Voltip 存取，然後重新開啟 Voltip。")
+            }
             (HostOs::Macos, TrayLocale::En) => (
                 "Voltip needs the keychain",
                 "Voltip keeps your keys and this device's identity in the keychain. Unlock the keychain and allow Voltip to use it when macOS asks, then open Voltip again.",
             ),
             (HostOs::Windows, TrayLocale::ZhCn) => {
                 ("Voltip 需要凭据管理器", "Voltip 把密钥和设备身份保存在 Windows 凭据管理器中。请确认凭据管理器服务正在运行，然后重新打开 Voltip。")
+            }
+            (HostOs::Windows, TrayLocale::ZhTw) => {
+                ("Voltip 需要認證管理員", "Voltip 把金鑰和裝置身分儲存在 Windows 認證管理員中。請確認認證管理員服務正在執行，然後重新開啟 Voltip。")
             }
             (HostOs::Windows, TrayLocale::En) => (
                 "Voltip needs Credential Manager",
@@ -45,6 +51,10 @@ impl KeychainNotice {
             (HostOs::Linux | HostOs::Other, TrayLocale::ZhCn) => (
                 "Voltip 需要系统钥匙串",
                 "Voltip 把密钥和设备身份保存在系统钥匙串中。请启动并解锁 GNOME Keyring 或 KWallet（Secret Service），然后重新打开 Voltip。",
+            ),
+            (HostOs::Linux | HostOs::Other, TrayLocale::ZhTw) => (
+                "Voltip 需要系統鑰匙圈",
+                "Voltip 把金鑰和裝置身分儲存在系統鑰匙圈中。請啟動並解鎖 GNOME Keyring 或 KWallet（Secret Service），然後重新開啟 Voltip。",
             ),
             (HostOs::Linux | HostOs::Other, TrayLocale::En) => (
                 "Voltip needs the system keychain",
@@ -76,7 +86,7 @@ mod tests {
     use super::*;
 
     const HOSTS: [HostOs; 4] = [HostOs::Linux, HostOs::Macos, HostOs::Windows, HostOs::Other];
-    const LOCALES: [TrayLocale; 2] = [TrayLocale::ZhCn, TrayLocale::En];
+    const LOCALES: [TrayLocale; 3] = [TrayLocale::ZhCn, TrayLocale::ZhTw, TrayLocale::En];
 
     /// What a screenshot check reads off the screen: title, text and button on one line.
     fn screen_text(notice: KeychainNotice) -> String {
