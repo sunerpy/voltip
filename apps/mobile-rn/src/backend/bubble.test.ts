@@ -13,8 +13,9 @@ describe("the bubble's bridge", () => {
     expect(zh.copied).toBe("已复制 · 长按输入框粘贴");
     // The handle of a bubble tucked into the edge, and the screen reader's way to tuck it there.
     expect([zh.expand, zh.stow]).toEqual(["展开悬浮球", "收起到屏幕边缘"]);
-    // 手势粘贴: the card while the finger can swipe to paste, in the paste position, and after.
+    // 手势粘贴 and optional 直接粘贴: the card while recording, on release, and after.
     expect(zh.recordingHoldPaste).toBe("松开复制 · 内滑粘贴 · 上下滑开取消");
+    expect(zh.recordingHoldDirectPaste).toBe("松开直接粘贴 · 滑开取消");
     expect(zh.releasePaste).toBe("松开后粘贴到输入框");
     expect([zh.pasted, zh.pasteFallback]).toEqual(["已发出粘贴请求", "未能粘贴 · 已复制到剪贴板"]);
     const en = bubbleStrings(createTranslator("en").t);
@@ -32,6 +33,7 @@ describe("the bubble's bridge", () => {
         showResult: false,
         showDiscard: true,
         pasteEnabled: true,
+        directPasteEnabled: true,
         accessibilityEnabled: false,
         autoStowSeconds: 5,
       }),
@@ -44,6 +46,7 @@ describe("the bubble's bridge", () => {
       showResult: false,
       showDiscard: true,
       pasteEnabled: true,
+      directPasteEnabled: true,
       accessibilityEnabled: false,
       autoStowSeconds: 5,
     });
