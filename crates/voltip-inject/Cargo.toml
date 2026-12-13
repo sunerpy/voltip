@@ -36,7 +36,7 @@ arboard = { workspace = true, features = ["image-data"] }
 async-io = "=2.6.0"
 futures-util.workspace = true
 reis = { version = "=0.7.1", default-features = false }
-rustix = { version = "=1.1.5", default-features = false, features = ["event", "std", "time"] }
+rustix = { version = "=1.1.6", default-features = false, features = ["event", "std", "time"] }
 xkbcommon = { version = "=0.9.0", default-features = false }
 zbus = "=5.19.0"
 
@@ -53,7 +53,7 @@ objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std
 # Windows: every raw clipboard format and the clipboard's sequence number (docs/dictation.md
 # §14.3). The version arboard already pulls.
 [target.'cfg(windows)'.dependencies]
-clipboard-win = { version = "=5.4.3", features = ["std"] }
+clipboard-win = { version = "=5.5.0", features = ["std"] }
 
 [dev-dependencies]
 # Fake paste tools on a private PATH directory (src/process.rs, src/linux.rs tests).
