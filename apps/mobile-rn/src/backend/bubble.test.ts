@@ -31,6 +31,31 @@ describe("the bubble's bridge", () => {
     expect(tw.discard).toBe("不複製");
   });
 
+  // On Xiaomi 17 Pro Max, two different apps both returned noField. The bubble should tell
+  // which part of the focus check failed, even when the transcript is hidden.
+  it("regression: each focus failure has its own copy notice in the bubble", () => {
+    for (const [locale, copied] of [
+      ["zh-CN", "已复制"],
+      ["zh-TW", "已複製"],
+      ["en", "copied"],
+    ] as const) {
+      const texts = bubbleStrings(createTranslator(locale).t);
+      const notices = [
+        texts.pasteNoWindows,
+        texts.pasteNoWindow,
+        texts.pasteNoInput,
+        texts.pasteWindowMismatch,
+        texts.pasteNoField,
+      ];
+      expect(new Set(notices).size).toBe(notices.length);
+      for (const notice of notices) {
+        expect(notice).toContain(copied);
+        expect(notice).not.toBe(texts.pasteFallback);
+        expect(notice).not.toMatch(/密码|密碼|password/i);
+      }
+    }
+  });
+
   it("reads the native side's state, and refuses one it cannot read", () => {
     const status = parseBubbleStatus(
       JSON.stringify({
@@ -67,6 +92,10 @@ describe("the bubble's bridge", () => {
       "copied",
       "limited",
       "unavailable",
+      "noWindows",
+      "noWindow",
+      "noInput",
+      "windowMismatch",
       "noField",
       "focusChanged",
       "declined",

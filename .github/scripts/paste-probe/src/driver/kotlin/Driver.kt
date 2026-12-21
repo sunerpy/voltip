@@ -6,6 +6,7 @@ import android.content.ClipboardManager
 import android.graphics.Rect
 import android.os.Bundle
 import android.view.View
+import android.view.accessibility.AccessibilityWindowInfo
 import android.view.inspector.WindowInspector
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -14,6 +15,27 @@ import kotlinx.coroutines.cancel
 import org.json.JSONObject
 import java.io.FileDescriptor
 import java.io.PrintWriter
+
+/** Only window enumeration is simulated. Android still supplies the focused node, its
+ * window and the real cross-app paste action. Record that the override actually ran. */
+class ProbePasteService : BubblePasteService() {
+    override fun getWindows(): MutableList<AccessibilityWindowInfo> {
+        if (!emptyWindows) return super.getWindows()
+        returnedEmpty = true
+        return mutableListOf()
+    }
+
+    companion object {
+        @Volatile private var emptyWindows = false
+        @Volatile var returnedEmpty = false
+            private set
+
+        fun beginCase(empty: Boolean) {
+            returnedEmpty = false
+            emptyWindows = empty
+        }
+    }
+}
 
 /** Replay a local take with a unique marker, preserving the app's copy-before-done order. */
 object VoltipRuntime {
@@ -50,10 +72,21 @@ class Driver : Activity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var bubble: BubbleOverlay
     private lateinit var prefs: BubblePrefs
+    private val labels = mapOf(
+        "pasted" to "ProbePasted",
+        "copied" to "ProbeCopied",
+        "pasteFallback" to "ProbeFallback",
+        "pasteNoField" to "ProbeNoField",
+        "pasteNoWindows" to "ProbeNoWindows",
+        "pasteNoWindow" to "ProbeNoWindow",
+        "pasteNoInput" to "ProbeNoInput",
+        "pasteWindowMismatch" to "ProbeWindowMismatch",
+    )
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         val swipe = intent.getBooleanExtra("swipe", false)
+        ProbePasteService.beginCase(intent.getBooleanExtra("emptyWindows", false))
         prefs = BubblePrefs(this)
         prefs.dock = true to 0.25f // Stay above the third-party keyboard.
         prefs.save(JSONObject().apply {
@@ -65,7 +98,7 @@ class Driver : Activity() {
         })
         // A language refresh must not undo the switches or reveal a hidden transcript.
         prefs.save(JSONObject().apply {
-            put("strings", JSONObject("""{"label":"ProbeBubble","pasted":"ProbePasted","pasteFallback":"ProbeFallback","copied":"ProbeCopied"}"""))
+            put("strings", JSONObject(labels).put("label", "ProbeBubble"))
         })
         VoltipRuntime.payload = "VoltipProbe${intent.getIntExtra("number", 0)}"
         VoltipRuntime.clipboard = getSystemService(ClipboardManager::class.java)!!
@@ -94,8 +127,9 @@ class Driver : Activity() {
         val x = point[0] + button.width / 2
         val y = point[1] + button.height / 2
         val dx = (72 * resources.displayMetrics.density).toInt()
-        val result = listOf("ProbePasted", "ProbeFallback", "ProbeCopied").find { visible(it) != null }
+        val result = labels.values.find { visible(it) != null }
         val body = visible(VoltipRuntime.payload) != null
-        out.println("PROBE ${BubblePasteService.connected} $x $y $dx $result preview=${prefs.showResult} body=$body result=${BubbleOverlay.lastPasteResult?.key}")
+        out.println("PROBE ${BubblePasteService.connected} $x $y $dx $result preview=${prefs.showResult} " +
+            "body=$body result=${BubbleOverlay.lastPasteResult?.key} returnedEmpty=${ProbePasteService.returnedEmpty}")
     }
 }

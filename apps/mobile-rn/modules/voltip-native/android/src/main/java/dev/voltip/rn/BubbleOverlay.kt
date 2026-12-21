@@ -125,7 +125,7 @@ internal class BubbleOverlay(
     /** The take was let go in the paste position, or finished with direct paste on. */
     private var pasteRequested = false
     /** The focused text field: at take start for direct paste, or when the gesture first arms. */
-    private var pasteTarget: Deferred<BubblePasteService.Target?>? = null
+    private var pasteTarget: Deferred<BubbleFocusLookup.Result<BubblePasteService.Target>>? = null
     /** A transcript hidden at completion stays hidden for the rest of the take. */
     private var showTranscript = false
     /** A finger is on the bubble, from its press to its release. */
@@ -968,10 +968,16 @@ internal class BubbleOverlay(
                 val label = when (result) {
                     PasteResult.COPIED -> "copied"
                     PasteResult.REQUESTED -> "pasted"
+                    PasteResult.NO_WINDOWS -> "pasteNoWindows"
+                    PasteResult.NO_WINDOW -> "pasteNoWindow"
+                    PasteResult.NO_INPUT -> "pasteNoInput"
+                    PasteResult.WINDOW_MISMATCH -> "pasteWindowMismatch"
+                    PasteResult.NO_FIELD -> "pasteNoField"
                     else -> "pasteFallback"
                 }
                 row.addView(resultBadge(result.warning))
-                row.addView(text(prefs.string(label, ""), 13f, Color.WHITE, bold = true).apply {
+                val fallback = if (result.warning) prefs.string("pasteFallback", "") else ""
+                row.addView(text(prefs.string(label, fallback), 13f, Color.WHITE, bold = true).apply {
                     setPadding(dp(8), 0, 0, 0)
                     setMaxWidth(cardWidth - dp(46))
                 })

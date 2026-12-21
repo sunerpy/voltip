@@ -100,11 +100,23 @@ If the final text of a long recording exceeds 5,000 characters, the bubble only 
 
 <StatusTag status="building" />
 
-With **Show the result** off, the bubble briefly shows a check mark when you copy without pasting or the app accepts a paste request. If automatic paste fails, the bubble shows an exclamation mark and a brief message, **Not pasted · copied to the clipboard**. The text and buttons stay hidden.
+With **Show the result** off, the bubble briefly shows a check mark when you copy without pasting or the app accepts a paste request. If there is a problem with automatic paste, the bubble shows an exclamation mark and a short message. The text and buttons stay hidden.
 
-If no text appears in the field, open **Settings** › **Floating bubble** before recording again. Under **Automatic paste**, check whether a paste was requested or the result could only be copied. The last result also tells you if automatic paste was unavailable, no suitable field was found, the focus changed or the app declined the request.
+If no text appears in the field, open **Settings** › **Floating bubble** and check the last result under **Automatic paste**. Starting another recording with the bubble or turning the bubble off clears this message.
 
-**Paste requested** means the app accepted the request. Check whether the text appeared before you touch and hold the field to paste manually. Starting another recording with the bubble or turning the bubble off clears the last result.
+Tap an editable field before you speak. Even if the keyboard is visible, Voltip may be unable to identify the field on its first check. With **Direct paste** on, that check happens when recording starts. With only one-gesture paste on, it happens when you first swipe to the paste position.
+
+| Message from the first check | Meaning |
+| --- | --- |
+| No window list · copied | Android provided no window list and Voltip could not verify the window separately. |
+| Input window unknown · copied | Voltip could not tell which app window had input focus. |
+| No focused field · copied | Voltip found the app window but could not identify the focused field. |
+| Window mismatch · copied | The field does not belong to the current window. |
+| Can't paste here · copied | The position is not editable or does not allow automatic paste. |
+
+On Android 13 and later, if the window list is incomplete, Voltip can also check which window owns the field. This needs no additional permissions. If Voltip cannot verify the window, it never selects a different field.
+
+Voltip may find the field at the start but be unable to confirm it still has focus when recognition finishes. Keep the same field focused until recognition finishes. Voltip sends at most one paste request. Check the field before pasting manually to avoid inserting the text twice.
 
 ## Pairing
 
