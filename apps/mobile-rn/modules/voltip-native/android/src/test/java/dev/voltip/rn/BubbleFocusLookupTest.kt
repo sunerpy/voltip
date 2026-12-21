@@ -111,6 +111,16 @@ class BubbleFocusLookupTest {
         assertEquals(0, rootQueries)
     }
 
+    // In the v0.3.3 / 0.3.4 comparison the global editor was present but its
+    // owner and the active root were both unavailable. There was no conflicting ID.
+    @Test
+    fun `regression - missing owner proof is not reported as a conflicting window`() {
+        val other = listOf(app.copy(id = 9, focused = false))
+        assertEquals(Missing(PasteResult.UNCONFIRMED_OWNER), find(other, owner = null))
+        assertEquals(1, ownerQueries)
+        assertEquals(1, activeQueries)
+    }
+
     @Test
     fun `an active window alone never proves input focus`() {
         val unmarked = listOf(app.copy(focused = false))

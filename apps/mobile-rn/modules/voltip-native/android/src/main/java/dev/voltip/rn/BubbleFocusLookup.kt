@@ -60,7 +60,8 @@ internal object BubbleFocusLookup {
         val input = byService()
         if (input != null && !input.usable) return Missing(PasteResult.NO_FIELD)
 
-        if (input != null && windows.none { it.id == input.windowId }) {
+        val ownerListed = input != null && windows.any { it.id == input.windowId }
+        if (input != null && !ownerListed) {
             // The owner may be missing from the list entirely. Keep the verified
             // node path even when the active window is the bubble being touched.
             val actual = owner(input.value)
@@ -77,9 +78,11 @@ internal object BubbleFocusLookup {
         // FOCUS_INPUT query can also miss. The active root may only nominate an
         // editor. It cannot prove focus: a touch can make any window active.
         val active = byActive()
-        val local = active?.input ?: return Missing(
-            if (input == null) PasteResult.NO_ACTIVE_INPUT else PasteResult.WINDOW_MISMATCH,
-        )
+        val local = active?.input ?: return when {
+            input == null -> Missing(PasteResult.NO_ACTIVE_INPUT)
+            ownerListed || (active != null && active.rootId != input.windowId) -> Missing(PasteResult.WINDOW_MISMATCH)
+            else -> Missing(PasteResult.UNCONFIRMED_OWNER)
+        }
         if (!local.usable || !local.visible) return Missing(PasteResult.NO_FIELD)
         if (active.rootId != local.windowId) return Missing(PasteResult.WINDOW_MISMATCH)
         if (input != null && (input.windowId != local.windowId || !same(input.value, local.value))) {
