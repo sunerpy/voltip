@@ -1357,6 +1357,18 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+      # Separate test-only apps. They do not enter either installable package or the candidate.
+      - name: Build the overlay driver and the independent text editor
+        run: .github/scripts/paste-probe/build.sh paste-apks
+
+      - name: Upload the paste test apps
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-paste-probe
+          path: paste-apks/
+          if-no-files-found: error
+          retention-days: 3
+
   # The app on a device. 0.0.18 and 0.0.19 closed at once on the user's phone (a Xiaomi HyperOS 3,
   # 2026-10-01) although every package check passed: nothing had started the app. Here the APK the
   # `android` job built runs on an Android 15 emulator (x86_64, which runs the arm64 code through
@@ -1381,6 +1393,12 @@ jobs:
           name: voltip-android-apk
           path: android-apk
 
+      - name: Download the paste test apps
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-paste-probe
+          path: paste-apks
+
       # The hosted runner has KVM; this lets the emulator use it.
       - name: Enable KVM
         run: |
@@ -1396,7 +1414,9 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: .github/scripts/android-device-smoke.sh android-apk device
+          script: |
+            .github/scripts/android-device-smoke.sh android-apk device
+            .github/scripts/paste-probe/run.sh paste-apks
 
       - name: Upload the device logs and screenshot
         if: always()

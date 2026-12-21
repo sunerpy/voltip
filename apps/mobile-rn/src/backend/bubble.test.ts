@@ -62,6 +62,24 @@ describe("the bubble's bridge", () => {
       accessibilityLabel: "Voltip 手势粘贴",
       autoStowSeconds: 5,
     });
+    // On Xiaomi 0.3.4 only the check was visible. Never show arbitrary text from the native side.
+    for (const lastPasteResult of [
+      "copied",
+      "limited",
+      "unavailable",
+      "noField",
+      "focusChanged",
+      "declined",
+      "requested",
+    ]) {
+      expect(
+        parseBubbleStatus(JSON.stringify({ ...status, lastPasteResult })).lastPasteResult,
+      ).toBe(lastPasteResult);
+    }
+    expect(
+      parseBubbleStatus(JSON.stringify({ ...status, lastPasteResult: "unexpected" }))
+        .lastPasteResult,
+    ).toBeUndefined();
     expect(grantedCount(status.permissions)).toBe(2);
     expect(() => parseBubbleStatus(JSON.stringify({ ...status, accessibilityLabel: "" }))).toThrow(
       "missing service label",

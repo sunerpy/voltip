@@ -61,7 +61,7 @@ To use it:
 - **Tap to start, tap to finish**: tap once to start recording and once more to finish; while recording, **Cancel** on the card discards it.
 - To keep the bubble out of the way, tuck it in at the side of the screen: drag it until your finger reaches the left or right side, and let go when half of the bubble slides off the screen; only a small handle stays. Tap the handle or pull it inward to bring the bubble back; drag the handle up or down to move it.
 - **Tuck away when idle** (off unless you choose a time) tucks the bubble in by itself after 5, 10 or 30 seconds without use. It never tucks while you touch it, while it records or recognises, or while it shows a result, and touching it starts the time again.
-- When the text is ready, the bubble shows *Copied · touch and hold a text field to paste* and the text for 5 seconds; **Talk again** records again. Turn on **Show “Don't copy”** to also get **Don't copy**, which clears the clipboard. With **Show the result** off, the bubble only shows a check mark for a moment.
+- With **Show the result** on, the bubble shows the text and the copy or paste status for 5 seconds. Tap **Talk again** to record again. Turn on **Show “Don't copy”** to add a **Don't copy** button that clears the clipboard. Turn off **Show the result** to hide the text and buttons.
 - **AI polish** is the same setting as on the **Talk** and AI models pages. With the built-in service, the bubble's recordings count toward this phone's [usage](/recognition/cloud#built-in-usage).
 
 The bubble keeps working after you close Voltip's screens; choose **Close** in its notification, or turn it off under **Settings** › **Floating bubble**, to stop it. Some phones (such as Xiaomi, OPPO and vivo) need Voltip allowed to start automatically or run in the background in the system settings, or the system may close the bubble; where that is depends on the phone, usually under the app management or battery settings.
@@ -75,14 +75,14 @@ With one-gesture paste, the bubble pastes the result into the text field you are
 
 If that switch is greyed out, Android 13 or later is restricting an app installed from a downloaded file, such as the APK from GitHub: open Voltip's **App info** (the **App info** button on the bubble's settings page), choose the menu at the top right, then **Allow restricted settings**, and turn the service on again. An app installed from Google Play is not restricted.
 
-To paste, first tap the text field in the other app so that it has focus. Hold the bubble and speak, and while you hold, slide your finger toward the middle of the screen (to the left when the bubble is on the right side, to the right when it is on the left) until the card says **Release to paste into the field**, then release. When the text is ready it is copied, and if the same field still has focus, Voltip asks the field to paste it once; the card says **Paste requested**. Most apps paste at once, but an app can decline the request.
+With only one-gesture paste on, tap a text field in the other app to give it focus. Hold the bubble and speak. Slide your finger toward the middle of the screen (left if the bubble is on the right, right if it is on the left). When you see **Release to paste into the field**, let go. Voltip copies the text to the clipboard and asks the same field to paste once if it still has focus. If the app accepts the request, the result card shows **Paste requested**.
 
 - With only one-gesture paste on, releasing without swiping only copies the text.
 - To cancel, swipe up or down until the bubble turns red and release. Releasing in the paste position still requests a paste, even after a long inward swipe.
-- Nothing is pasted when you switched to another app or another field while the text was recognised, if the field is a password field, if the service disconnects or if the app declines the request. The text stays on the clipboard, and the card says **Not pasted · copied to the clipboard**. A recording that failed or heard nothing pastes nothing either.
+- The text stays on the clipboard if Voltip cannot find an editable field, the focus changes, the field is a password field, the service disconnects or the app declines the request. Nothing is pasted if you cancel, recognition fails or no speech is detected.
 - Until the service is on, the bubble only copies, and sliding far in any direction cancels.
 
-The service does not read the text in fields, does not follow what you do in other apps and keeps nothing; see [Privacy](/privacy). To stop it, turn it off in Android's **Accessibility** settings, or turn off all paste switches in the bubble settings.
+The service does not read the text in fields or track what you do in other apps. See [Privacy](/privacy). To stop using it, turn it off in Android's **Accessibility** settings or turn off all paste switches in the bubble settings.
 
 ### Direct paste
 
@@ -95,6 +95,16 @@ Tap the field you want to type in. Hold the bubble to speak and release without 
 To cancel, swipe up or down until the bubble turns red and release, or choose **Cancel** in tap mode. With only **Direct paste** on, sliding far enough in any direction cancels. With both switches on, releasing in the inward paste position still requests a paste.
 
 If the final text of a long recording exceeds 5,000 characters, the bubble only copies it, even with either paste option on. Check the field before pasting manually.
+
+### Check the automatic paste result
+
+<StatusTag status="building" />
+
+With **Show the result** off, the bubble briefly shows a check mark when you copy without pasting or the app accepts a paste request. If automatic paste fails, the bubble shows an exclamation mark and a brief message, **Not pasted · copied to the clipboard**. The text and buttons stay hidden.
+
+If no text appears in the field, open **Settings** › **Floating bubble** before recording again. Under **Automatic paste**, check whether a paste was requested or the result could only be copied. The last result also tells you if automatic paste was unavailable, no suitable field was found, the focus changed or the app declined the request.
+
+**Paste requested** means the app accepted the request. Check whether the text appeared before you touch and hold the field to paste manually. Starting another recording with the bubble or turning the bubble off clears the last result.
 
 ## Pairing
 

@@ -300,22 +300,37 @@ function fakeBubble(initial: Partial<BubbleStatus> = {}) {
   const grant = (permission: keyof BubbleStatus["permissions"]) => {
     status = { ...status, permissions: { ...status.permissions, [permission]: true } };
   };
+  const listeners = new Set<() => void>();
   const control = {
     status: jest.fn(() => Promise.resolve(status)),
+    onChange: (listener: () => void) => {
+      listeners.add(listener);
+      return {
+        remove: () => {
+          listeners.delete(listener);
+        },
+      };
+    },
     configure: jest.fn((config: BubbleConfig) => {
+      const enabled = config.enabled ?? status.enabled;
+      const gesture = config.pasteEnabled ?? status.pasteEnabled;
+      const direct = config.directPasteEnabled ?? status.directPasteEnabled;
+      const confirmed =
+        config.acceptPasteDisclosure === true &&
+        (config.pasteEnabled === true || config.directPasteEnabled === true);
+      const pasteDisclosureAccepted =
+        (gesture || direct) && (confirmed || status.pasteDisclosureAccepted);
       status = {
         ...status,
-        enabled: config.enabled,
-        mode: config.mode,
-        showResult: config.showResult,
-        showDiscard: config.showDiscard,
-        pasteEnabled: config.pasteEnabled,
-        directPasteEnabled: config.directPasteEnabled,
-        pasteDisclosureAccepted:
-          (config.pasteEnabled || config.directPasteEnabled) &&
-          (config.acceptPasteDisclosure === true || status.pasteDisclosureAccepted),
-        autoStowSeconds: config.autoStowSeconds,
-        running: config.enabled && ready(),
+        enabled,
+        mode: config.mode ?? status.mode,
+        showResult: config.showResult ?? status.showResult,
+        showDiscard: config.showDiscard ?? status.showDiscard,
+        pasteEnabled: gesture && (status.pasteEnabled || pasteDisclosureAccepted),
+        directPasteEnabled: direct && pasteDisclosureAccepted,
+        pasteDisclosureAccepted,
+        autoStowSeconds: config.autoStowSeconds ?? status.autoStowSeconds,
+        running: enabled && ready(),
       };
       return Promise.resolve(status);
     }),
@@ -334,7 +349,13 @@ function fakeBubble(initial: Partial<BubbleStatus> = {}) {
     openAccessibilitySettings: jest.fn(() => Promise.resolve()),
     openAppSettings: jest.fn(() => Promise.resolve()),
   } satisfies BubbleControl;
-  return control;
+  return {
+    ...control,
+    peek: () => status,
+    changed: () => {
+      for (const listener of listeners) listener();
+    },
+  };
 }
 
 async function openBubble() {
@@ -379,7 +400,8 @@ describe("设置 › 悬浮球 (boards 18a/18b)", () => {
       expect(screen.getByTestId("bubble-toggle")).toBeChecked();
     });
     const config = bubble.configure.mock.calls[0]?.[0];
-    expect(config).toMatchObject({
+    expect(config).toEqual({ enabled: true, strings: expect.any(Object) });
+    expect(bubble.peek()).toMatchObject({
       enabled: true,
       mode: "hold",
       showResult: true,
@@ -396,15 +418,11 @@ describe("设置 › 悬浮球 (boards 18a/18b)", () => {
     );
     await fireEvent.press(screen.getByTestId("bubble-mode-tap"));
     await waitFor(() => {
-      expect(bubble.configure).toHaveBeenLastCalledWith(
-        expect.objectContaining({ enabled: true, mode: "tap", showResult: true }),
-      );
+      expect(bubble.peek()).toMatchObject({ enabled: true, mode: "tap", showResult: true });
     });
     await fireEvent.press(screen.getByTestId("bubble-show-result"));
     await waitFor(() => {
-      expect(bubble.configure).toHaveBeenLastCalledWith(
-        expect.objectContaining({ mode: "tap", showResult: false }),
-      );
+      expect(bubble.peek()).toMatchObject({ mode: "tap", showResult: false });
     });
     // AI 润色 is the same switch as 说话's and AI 模型's.
     await fireEvent.press(screen.getByTestId("bubble-refine"));
@@ -443,9 +461,7 @@ describe("设置 › 悬浮球 (boards 18a/18b)", () => {
     expect(discard).toHaveTextContent(/显示「不复制」按钮在识别结果旁显示，点一下清空剪贴板/);
     await fireEvent.press(discard);
     await waitFor(() => {
-      expect(bubble.configure).toHaveBeenLastCalledWith(
-        expect.objectContaining({ enabled: true, showResult: true, showDiscard: true }),
-      );
+      expect(bubble.peek()).toMatchObject({ enabled: true, showResult: true, showDiscard: true });
     });
     await waitFor(() => {
       expect(screen.getByTestId("bubble-show-discard")).toBeChecked();
@@ -455,9 +471,7 @@ describe("设置 › 悬浮球 (boards 18a/18b)", () => {
     await waitFor(() => {
       expect(screen.getByTestId("bubble-show-discard")).toBeDisabled();
     });
-    expect(bubble.configure).toHaveBeenLastCalledWith(
-      expect.objectContaining({ showResult: false, showDiscard: true }),
-    );
+    expect(bubble.peek()).toMatchObject({ showResult: false, showDiscard: true });
     expect(screen.getByTestId("bubble-show-discard")).toHaveTextContent(
       /打开「显示识别结果」后可用/,
     );
@@ -467,22 +481,7 @@ describe("设置 › 悬浮球 (boards 18a/18b)", () => {
     const bubble = fakeBubble({
       permissions: { microphone: true, overlay: true, notifications: true },
     });
-    bubble.configure.mockImplementationOnce((config: BubbleConfig) =>
-      Promise.resolve({
-        enabled: config.enabled,
-        running: false,
-        permissions: { microphone: true, overlay: true, notifications: true },
-        mode: config.mode,
-        showResult: config.showResult,
-        showDiscard: config.showDiscard,
-        pasteEnabled: config.pasteEnabled,
-        directPasteEnabled: config.directPasteEnabled,
-        pasteDisclosureAccepted: false,
-        accessibilityEnabled: false,
-        accessibilityLabel: "Voltip 手势粘贴",
-        autoStowSeconds: config.autoStowSeconds,
-      }),
-    );
+    bubble.configure.mockResolvedValueOnce({ ...bubble.peek(), enabled: true, running: false });
     await renderApp({ bubble });
     await openBubble();
     await fireEvent.press(await screen.findByTestId("bubble-toggle"));
@@ -501,7 +500,8 @@ describe("设置 › 悬浮球 (boards 18a/18b)", () => {
       expect(bubble.configure).toHaveBeenCalledTimes(1);
     });
     const config = bubble.configure.mock.calls[0]?.[0];
-    expect(config).toMatchObject({ enabled: true, mode: "tap", showDiscard: true });
+    expect(config).toEqual({ strings: expect.any(Object) });
+    expect(bubble.peek()).toMatchObject({ enabled: true, mode: "tap", showDiscard: true });
     expect(config?.strings.stow).toBe("Tuck in at the side of the screen");
     expect(config?.strings.bodyTap).toBe(
       "Tap the bubble to talk; the result is copied to the clipboard",
@@ -529,6 +529,116 @@ describe("设置 › 悬浮球 (boards 18a/18b)", () => {
 
 describe("设置 › 悬浮球 › 手势粘贴、直接粘贴 and 空闲时自动收起 (docs/dictation.md §20.12)", () => {
   const granted = { microphone: true, overlay: true, notifications: true };
+
+  // Xiaomi 0.3.4: direct paste did nothing and only the one-second check was seen. The next
+  // write before the first status refresh must not overwrite the new paste option.
+  it("regression: a second bubble switch preserves the first and ignores late status", async () => {
+    const bubble = fakeBubble({
+      enabled: true,
+      running: true,
+      permissions: granted,
+      showResult: false,
+      pasteEnabled: true,
+      pasteDisclosureAccepted: true,
+      accessibilityEnabled: true,
+    });
+    await renderApp({ bubble });
+    await openBubble();
+    const direct = await screen.findByTestId("bubble-direct-paste-enabled");
+    let release!: (status: BubbleStatus) => void;
+    const delayed = new Promise<BubbleStatus>((resolve) => {
+      release = resolve;
+    });
+    bubble.status.mockReturnValueOnce(delayed);
+    await fireEvent.press(direct);
+    const afterPaste = bubble.peek();
+    await fireEvent.press(screen.getByTestId("bubble-show-result"));
+    await act(async () => {
+      release(afterPaste);
+      await delayed;
+    });
+    expect(bubble.peek()).toMatchObject({
+      showResult: true,
+      pasteEnabled: true,
+      directPasteEnabled: true,
+      pasteDisclosureAccepted: true,
+    });
+    expect(screen.getByTestId("bubble-direct-paste-enabled")).toBeChecked();
+    expect(screen.getByTestId("bubble-show-result")).toBeChecked();
+  });
+
+  // A stale snapshot can arrive at startup after the notification turned the bubble off.
+  it("regression: syncing bubble strings never restores stale settings", async () => {
+    const bubble = fakeBubble({ permissions: granted });
+    const current = bubble.peek();
+    bubble.status.mockResolvedValueOnce({
+      ...current,
+      enabled: true,
+      running: true,
+      showResult: false,
+    });
+    await renderApp({ bubble });
+    await waitFor(() => expect(bubble.configure).toHaveBeenCalledTimes(1));
+    expect(bubble.peek()).toEqual(current);
+    expect(bubble.configure).toHaveBeenCalledWith({ strings: expect.any(Object) });
+  });
+
+  // Turning off the last switch revokes consent before the refreshed status reaches the page.
+  it("regression: a rejected switch asks for consent again before opening Accessibility", async () => {
+    const bubble = fakeBubble({
+      enabled: true,
+      running: true,
+      permissions: granted,
+      pasteEnabled: true,
+      pasteDisclosureAccepted: true,
+    });
+    await renderApp({ bubble });
+    await openBubble();
+    const swipe = await screen.findByTestId("bubble-paste-enabled");
+    bubble.status.mockResolvedValueOnce(bubble.peek());
+    await fireEvent.press(swipe);
+    expect(bubble.peek().pasteDisclosureAccepted).toBe(false);
+    await fireEvent.press(screen.getByTestId("bubble-direct-paste-enabled"));
+    expect(bubble.openAccessibilitySettings).not.toHaveBeenCalled();
+    expect(await screen.findByText("开启自动粘贴")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("shell-confirm"));
+    await waitFor(() => expect(bubble.openAccessibilitySettings).toHaveBeenCalledTimes(1));
+    expect(bubble.peek()).toMatchObject({ pasteEnabled: false, directPasteEnabled: true });
+  });
+
+  // On Xiaomi only a check appeared, even though manual paste worked afterwards. The result
+  // can arrive after the user returns to the settings page, or disappear on the next take.
+  it("regression: explains the previous paste without showing any dictated text", async () => {
+    const bubble = fakeBubble({
+      enabled: true,
+      running: true,
+      permissions: granted,
+      directPasteEnabled: true,
+      pasteDisclosureAccepted: true,
+      showResult: false,
+      accessibilityEnabled: true,
+    });
+    const { unmount } = await renderApp({ bubble });
+    await openBubble();
+    await screen.findByTestId("bubble-direct-paste-enabled");
+    expect(screen.queryByTestId("bubble-last-paste")).toBeNull();
+    bubble.status.mockResolvedValueOnce({ ...bubble.peek(), lastPasteResult: "noField" });
+    await act(async () => {
+      bubble.changed();
+    });
+    expect(await screen.findByTestId("bubble-last-paste")).toHaveTextContent(
+      "上次未找到可粘贴的输入框。说话前请先点一下输入框。",
+    );
+    expect(screen.queryByTestId("bubble-paste-needs-service")).toBeNull();
+    await act(async () => {
+      bubble.changed();
+    });
+    expect(screen.queryByTestId("bubble-last-paste")).toBeNull();
+    await unmount();
+    bubble.status.mockClear();
+    bubble.changed();
+    expect(bubble.status).not.toHaveBeenCalled();
+  });
 
   // PR #301: Android shows the system-localized service name even after an app language change.
   it("regression: paste instructions use the service name shown in Android settings", async () => {
@@ -575,13 +685,12 @@ describe("设置 › 悬浮球 › 手势粘贴、直接粘贴 and 空闲时自�
     await fireEvent.press(screen.getByTestId("bubble-direct-paste-enabled"));
     await fireEvent.press(await screen.findByTestId("shell-confirm"));
     await waitFor(() => expect(screen.getByTestId("bubble-direct-paste-enabled")).toBeChecked());
-    expect(bubble.configure).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        pasteEnabled: true,
-        directPasteEnabled: true,
-        acceptPasteDisclosure: true,
-      }),
-    );
+    expect(bubble.configure).toHaveBeenLastCalledWith({
+      directPasteEnabled: true,
+      acceptPasteDisclosure: true,
+      strings: expect.any(Object),
+    });
+    expect(bubble.peek()).toMatchObject({ pasteEnabled: true, directPasteEnabled: true });
     expect(bubble.openAccessibilitySettings).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByTestId("bubble-direct-paste-enabled"));
     await waitFor(() =>
@@ -635,7 +744,7 @@ describe("设置 › 悬浮球 › 手势粘贴、直接粘贴 and 空闲时自�
     await waitFor(() => {
       expect(screen.queryByText("开启自动粘贴")).toBeNull();
     });
-    // The app's start handed the bubble its options once (useBubbleSync); paste was never saved.
+    // The app's start handed the bubble its texts once (useBubbleSync). Paste was never saved.
     expect(bubble.configure).not.toHaveBeenCalledWith(
       expect.objectContaining({ pasteEnabled: true }),
     );
@@ -653,9 +762,12 @@ describe("设置 › 悬浮球 › 手势粘贴、直接粘贴 and 空闲时自�
     await waitFor(() => {
       expect(bubble.openAccessibilitySettings).toHaveBeenCalledTimes(1);
     });
-    expect(bubble.configure).toHaveBeenLastCalledWith(
-      expect.objectContaining({ enabled: true, pasteEnabled: true, autoStowSeconds: 0 }),
-    );
+    expect(bubble.configure).toHaveBeenLastCalledWith({
+      pasteEnabled: true,
+      acceptPasteDisclosure: true,
+      strings: expect.any(Object),
+    });
+    expect(bubble.peek()).toMatchObject({ enabled: true, pasteEnabled: true, autoStowSeconds: 0 });
     expect(await screen.findByTestId("bubble-paste-needs-service")).toHaveTextContent(
       /还需在系统「无障碍」设置中启用「Voltip 手势粘贴」。启用之前，识别结果只会复制。/,
     );
@@ -689,16 +801,12 @@ describe("设置 › 悬浮球 › 手势粘贴、直接粘贴 and 空闲时自�
     expect(direct).not.toBeChecked();
     await fireEvent.press(direct);
     await waitFor(() => {
-      expect(bubble.configure).toHaveBeenLastCalledWith(
-        expect.objectContaining({ pasteEnabled: true, directPasteEnabled: true }),
-      );
+      expect(bubble.peek()).toMatchObject({ pasteEnabled: true, directPasteEnabled: true });
     });
     expect(screen.getByTestId("bubble-direct-paste-enabled")).toBeChecked();
     await fireEvent.press(screen.getByTestId("bubble-paste-enabled"));
     await waitFor(() => {
-      expect(bubble.configure).toHaveBeenLastCalledWith(
-        expect.objectContaining({ pasteEnabled: false, directPasteEnabled: true }),
-      );
+      expect(bubble.peek()).toMatchObject({ pasteEnabled: false, directPasteEnabled: true });
     });
     expect(screen.getByTestId("bubble-direct-paste-enabled")).toBeChecked();
     expect(screen.queryByText("开启自动粘贴")).toBeNull();
@@ -712,9 +820,7 @@ describe("设置 › 悬浮球 › 手势粘贴、直接粘贴 and 空闲时自�
     expect(await screen.findByText("开启自动粘贴")).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId("shell-confirm"));
     await waitFor(() => {
-      expect(bubble.configure).toHaveBeenLastCalledWith(
-        expect.objectContaining({ pasteEnabled: false, directPasteEnabled: true }),
-      );
+      expect(bubble.peek()).toMatchObject({ pasteEnabled: false, directPasteEnabled: true });
     });
     expect(screen.getByTestId("bubble-paste-enabled")).not.toBeChecked();
     expect(screen.getByTestId("bubble-direct-paste-enabled")).toBeChecked();
@@ -736,15 +842,11 @@ describe("设置 › 悬浮球 › 手势粘贴、直接粘贴 and 空闲时自�
       await waitFor(() => {
         expect(screen.getByTestId(`bubble-auto-stow-${seconds}`)).toBeChecked();
       });
-      expect(bubble.configure).toHaveBeenLastCalledWith(
-        expect.objectContaining({ enabled: true, autoStowSeconds: seconds }),
-      );
+      expect(bubble.peek()).toMatchObject({ enabled: true, autoStowSeconds: seconds });
     }
     await fireEvent.press(screen.getByTestId("bubble-auto-stow-off"));
     await waitFor(() => {
-      expect(bubble.configure).toHaveBeenLastCalledWith(
-        expect.objectContaining({ autoStowSeconds: 0 }),
-      );
+      expect(bubble.peek()).toMatchObject({ autoStowSeconds: 0 });
     });
   });
 

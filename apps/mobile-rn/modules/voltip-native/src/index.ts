@@ -4,6 +4,8 @@
 import { requireNativeModule } from "expo";
 
 export type VoltipNativeEvents = {
+  /** The bubble's status changed. Read it through bubbleStatus. */
+  onBubbleChanged: () => void;
   /** One `UiEvent` as JSON (`voltip://event`). */
   onEvent: (event: { json: string }) => void;
   /** One frame of a stream (the level meter's `onFrame`) as JSON. */

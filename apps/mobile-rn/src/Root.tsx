@@ -43,6 +43,7 @@ async function askFromSettings(
 function bubbleControl(native: VoltipNativeModule): BubbleControl {
   return {
     status: async () => parseBubbleStatus(await native.bubbleStatus()),
+    onChange: (listener) => native.addListener("onBubbleChanged", listener),
     configure: async (config) =>
       parseBubbleStatus(await native.bubbleConfigure(JSON.stringify(config))),
     requestMicrophone: () => askFromSettings(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO),

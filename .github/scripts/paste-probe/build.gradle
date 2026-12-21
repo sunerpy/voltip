@@ -1,0 +1,34 @@
+// Standalone test apps. Their UIDs and windows differ so the paste goes through Android.
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies { classpath 'com.android.tools.build:gradle:9.2.1' }
+}
+apply plugin: 'com.android.application'
+
+android {
+    namespace 'dev.voltip.rn'
+    compileSdk 37
+    defaultConfig {
+        minSdk 35
+        targetSdk 35
+    }
+    flavorDimensions += 'role'
+    productFlavors {
+        driver {
+            dimension 'role'
+            applicationId 'dev.voltip.paste.driver'
+        }
+        receiver {
+            dimension 'role'
+            applicationId 'dev.voltip.paste.receiver'
+        }
+    }
+}
+
+dependencies {
+    driverImplementation 'androidx.core:core:1.17.0'
+    driverImplementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'
+}

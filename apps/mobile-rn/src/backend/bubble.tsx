@@ -24,7 +24,19 @@ export interface BubblePermissions {
   notifications: boolean;
 }
 
+/** Only this category crosses the bridge: no transcript, app, window or target identity. */
+const PASTE_RESULTS = [
+  "copied",
+  "limited",
+  "unavailable",
+  "noField",
+  "focusChanged",
+  "declined",
+  "requested",
+] as const;
+
 export interface BubbleStatus {
+  lastPasteResult?: (typeof PASTE_RESULTS)[number];
   /** The user switched it on: it comes back when the app starts. */
   enabled: boolean;
   /** Its service runs now (the bubble shows). */
@@ -83,21 +95,24 @@ export const BUBBLE_STRING_KEYS = [
 ] as const;
 export type BubbleStringKey = (typeof BUBBLE_STRING_KEYS)[number];
 
+/** Only changed options cross the bridge. A language refresh sends just the texts. */
 export interface BubbleConfig {
-  enabled: boolean;
-  mode: BubbleMode;
-  showResult: boolean;
-  showDiscard: boolean;
-  pasteEnabled: boolean;
-  directPasteEnabled: boolean;
+  enabled?: boolean;
+  mode?: BubbleMode;
+  showResult?: boolean;
+  showDiscard?: boolean;
+  pasteEnabled?: boolean;
+  directPasteEnabled?: boolean;
   /** Only sent by the disclosure's confirmation button, never by language or startup sync. */
   acceptPasteDisclosure?: true;
-  autoStowSeconds: AutoStowSeconds;
+  autoStowSeconds?: AutoStowSeconds;
   strings: BubbleStrings;
 }
 
 export interface BubbleControl {
   status(): Promise<BubbleStatus>;
+  /** Re-read status when a take completes or the last result is cleared. */
+  onChange(listener: () => void): { remove(): void };
   /** Save the options and show or hide the bubble: it shows once enabled with every permission
    *  granted. The answer is the state after. */
   configure(config: BubbleConfig): Promise<BubbleStatus>;
@@ -177,7 +192,9 @@ export function parseBubbleStatus(json: string): BubbleStatus {
   const value: unknown = JSON.parse(json);
   const permissions = isRecord(value) ? value["permissions"] : undefined;
   if (!isRecord(value) || !isRecord(permissions)) throw new Error("bubble status: not an object");
+  const lastPasteResult = PASTE_RESULTS.find((result) => result === value["lastPasteResult"]);
   return {
+    ...(lastPasteResult === undefined ? {} : { lastPasteResult }),
     enabled: flag(value, "enabled"),
     running: flag(value, "running"),
     permissions: {
@@ -232,16 +249,7 @@ export function useBubbleSync() {
       .status()
       .then((status) => {
         if (!alive || !status.enabled) return undefined;
-        return control.configure({
-          enabled: true,
-          mode: status.mode,
-          showResult: status.showResult,
-          showDiscard: status.showDiscard,
-          pasteEnabled: status.pasteEnabled,
-          directPasteEnabled: status.directPasteEnabled,
-          autoStowSeconds: status.autoStowSeconds,
-          strings: bubbleStrings(t),
-        });
+        return control.configure({ strings: bubbleStrings(t) });
       })
       .catch(() => undefined);
     return () => {
