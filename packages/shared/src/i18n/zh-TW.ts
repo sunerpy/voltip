@@ -613,6 +613,7 @@ export const zhTW: Messages = {
   },
   /** What a take records (docs/dictation.md §22, `settings.recording.source`). */
   recordingSource: {
+    home: { microphone: "麥克風", system: "系統音訊", mixed: "麥克風 + 系統音訊" },
     name: { microphone: "麥克風", system: "電腦聲音", mixed: "混合" },
   },
   /** Activation (docs/dictation.md §13): name, description, the home chip, the footer shortcut and
@@ -775,6 +776,7 @@ export const zhTW: Messages = {
     },
     blocked: {
       waitingCore: "語音模型尚未就緒 · 正在啟動",
+      retryingCore: "暫時無法讀取語音模型狀態，正在重試…",
       issue: "語音辨識服務商不可用：{issue} · 請在「語音模型」頁設定",
       noModel: "本機模型未下載 · 在「語音模型」頁下載",
       mic: "麥克風不可用 · {error}",
@@ -784,8 +786,8 @@ export const zhTW: Messages = {
       listening: "正在聽寫",
       processing: "正在處理",
       ready: "可以開始聽寫",
-      readyDetail: "麥克風、快速鍵和辨識服務已就緒",
-      readyDetailLocal: "麥克風、快速鍵和本機模型已就緒",
+      readyDetail: "{source}、快速鍵和辨識服務已就緒",
+      readyDetailLocal: "{source}、快速鍵和本機模型已就緒",
     },
     button: {
       cancel: "取消",
@@ -795,6 +797,7 @@ export const zhTW: Messages = {
       processingTitle: "上一段錄音仍在處理，請稍候",
     },
     mic: {
+      systemIdle: "閒置 · 未錄製系統音訊",
       unavailable: "不可用",
       recording: "錄音中",
       testing: "測試中 · {n} 秒",

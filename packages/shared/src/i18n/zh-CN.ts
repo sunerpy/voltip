@@ -612,6 +612,7 @@ export const zhCN = {
   },
   /** What a take records (docs/dictation.md §22, `settings.recording.source`). */
   recordingSource: {
+    home: { microphone: "麦克风", system: "系统音频", mixed: "麦克风 + 系统音频" },
     name: { microphone: "麦克风", system: "电脑声音", mixed: "混合" },
   },
   /** Activation (docs/dictation.md §13): name, description, the home chip, the footer shortcut and
@@ -774,6 +775,7 @@ export const zhCN = {
     },
     blocked: {
       waitingCore: "语音模型尚未就绪 · 正在启动",
+      retryingCore: "暂时无法读取语音模型状态，正在重试…",
       issue: "语音识别服务商不可用：{issue} · 请在「语音模型」页配置",
       noModel: "本地模型未下载 · 在「语音模型」页下载",
       mic: "麦克风不可用 · {error}",
@@ -783,8 +785,8 @@ export const zhCN = {
       listening: "正在听写",
       processing: "正在处理",
       ready: "可以开始听写",
-      readyDetail: "麦克风、快捷键和识别服务已就绪",
-      readyDetailLocal: "麦克风、快捷键和本地模型已就绪",
+      readyDetail: "{source}、快捷键和识别服务已就绪",
+      readyDetailLocal: "{source}、快捷键和本地模型已就绪",
     },
     button: {
       cancel: "取消",
@@ -794,6 +796,7 @@ export const zhCN = {
       processingTitle: "上一段录音仍在处理，请稍候",
     },
     mic: {
+      systemIdle: "空闲 · 未录制系统音频",
       unavailable: "不可用",
       recording: "录音中",
       testing: "测试中 · {n} 秒",

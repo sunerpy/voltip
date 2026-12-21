@@ -92,7 +92,7 @@ Under **Settings → Shortcuts**, **Learn from selection** takes a shortcut of i
 
 ## Recording source
 
-Under **Settings → Recording source**, or from the microphone menu under the page title (on every page but the home page), choose what a dictation records:
+Choose what to record under **Settings → Recording source**. On pages other than the home page, you can also change the source from the microphone menu under the page title.
 
 | Source | Records |
 | --- | --- |
@@ -105,6 +105,20 @@ When mixing, Voltip removes the sound of the speakers from what the microphone r
 Recording computer audio needs macOS 14.6 or later on a Mac, and a PulseAudio or PipeWire sound server on Linux; see [Platform notes](/reference/platforms). Where it is not available, the two options are dimmed and the reason is shown.
 
 **“Ready to speak” sound**, on the same page, is off by default. When it is on, a short sound of about 0.1 seconds plays when the microphone starts recording, so you know you can speak. The sound is not transcribed: Voltip silences the short stretch of the recording while it plays, which silences anything said during it too, so start speaking after the sound. It plays only when the recording source is **Microphone**, since a recording of the computer's sound would contain it. With Bluetooth headphones, the system may switch to its call mode when the sound plays.
+
+### Switch the recording source on the home page
+
+<StatusTag status="building" />
+
+On the desktop home page, the **Recognition and polish** card will offer three options above the device name. Voltip saves your choice immediately and uses it for your next dictation. The options are disabled while Voltip records, processes a dictation or tests the microphone.
+
+| Home page | Name in Settings | When to use it |
+| --- | --- | --- |
+| **Mic** | Microphone | Dictate an email |
+| **System audio** | Computer audio | Record only the meeting or video playing on your computer |
+| **Mic + system audio** | Mixed | Record your voice and the other participants in a meeting |
+
+Recording only system audio requires no microphone or microphone permission. Click the output device name to open **Recording source** settings. When you use a microphone, click its name to switch devices or click **Test microphone** to check the input.
 
 ## Recording length
 

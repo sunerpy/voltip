@@ -13,10 +13,19 @@ import {
   emptyHotkeyStatus,
   emptyMcpStatus,
   emptyUsageView,
+  enginesReported,
   idleDictation,
   idleUpdate,
 } from "@voltip/shared";
-import { type ReactNode, createContext, useContext, useEffect, useMemo, useState } from "react";
+import {
+  type ReactNode,
+  createContext,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useState,
+} from "react";
 
 export interface BackendContextValue {
   backend: Backend;
@@ -36,50 +45,97 @@ export interface BackendProviderProps {
   onEvent?: (event: UiEvent) => void;
 }
 
-/** Loads `core_state`, folds every `voltip://event` into it and shares both via context.
- *
- *  Every event that arrives before `core_state` answers is kept and folded onto the answer in
- *  arrival order (docs/dictation.md §33.2): the answer can be older than any of them, and an
- *  event dropped here would leave its part of the window as it was, for good (the relay at
- *  认证中 while it was connected, user report 2026-11-02). Each event sets whole parts of the
- *  state, so one the answer already holds folds to the same result. A whole `state` event shows
- *  at once; the events kept until the answer still decide what follows it. */
+const FIRST_RETRY_MS = 500;
+const MAX_RETRY_MS = 10_000;
+
+/** The initial placeholder is distinct from a real report of a missing key or model. */
+function reported(engines: UiState["engines"]) {
+  return enginesReported(engines) || engines.asr_ready || engines.asr_issue !== undefined;
+}
+
+/** Subscribe once. Until the core has reported its engines, retry only the local snapshot
+ *  query. Each event replaces an independent part of the state (`applyEvent`), so the latest
+ *  event of each type suffices even when a read fails or takes a long time (§33.2). */
 export function BackendProvider({ backend, children, onEvent }: BackendProviderProps) {
   const [state, setState] = useState<UiState | undefined>(undefined);
   const [lastEvent, setLastEvent] = useState<UiEvent | undefined>(undefined);
   const [error, setError] = useState<string | undefined>(undefined);
+  const notify = useEffectEvent((event: UiEvent) => onEvent?.(event));
 
   useEffect(() => {
     let alive = true;
-    /** The events since the listener started, until `core_state` answers. */
-    let early: UiEvent[] | undefined = [];
+    let current: UiState | undefined;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let delay = FIRST_RETRY_MS;
+    let generation = 0;
+    let loaded = false;
+    const pending = new Map<UiEvent["type"], UiEvent>();
+
+    function publish(next: UiState) {
+      current = next;
+      setState(next);
+      if (!loaded && reported(next.engines)) {
+        loaded = true;
+        clearTimeout(retry);
+        pending.clear();
+        setError(undefined);
+      }
+    }
+
+    async function read() {
+      const started = generation;
+      try {
+        let snapshot = await backend.getState();
+        if (!alive || loaded) return;
+        // A whole state event supersedes the read it overtook. Otherwise replay changes
+        // received during this read or while waiting for it after an earlier failure.
+        if (generation === started) {
+          for (const event of pending.values()) snapshot = applyEvent(snapshot, event);
+          publish(snapshot);
+        }
+      } catch (e: unknown) {
+        if (!alive || loaded) return;
+        if (generation === started) setError(e instanceof Error ? e.message : String(e));
+      }
+      if (!loaded) {
+        retry = setTimeout(() => void read(), delay);
+        delay = Math.min(delay * 2, MAX_RETRY_MS);
+      }
+    }
+
     const off = backend.on((event) => {
       if (!alive) return;
-      early?.push(event);
-      setState((prev) => {
-        if (prev) return applyEvent(prev, event);
-        return event.type === "state" ? applyEvent(EMPTY, event) : prev;
-      });
+      if (event.type === "state") {
+        generation += 1;
+        let snapshot = applyEvent(EMPTY, event);
+        // Ready can precede the first engine report. Do not replace a report already in hand.
+        if (!reported(snapshot.engines)) {
+          const engines = pending.get("engines");
+          if (engines) snapshot = applyEvent(snapshot, engines);
+          else if (current && loaded) snapshot = { ...snapshot, engines: current.engines };
+        }
+        pending.clear();
+        publish(snapshot);
+      } else if (event.type !== "engines" || reported(event)) {
+        const previous = current ?? EMPTY;
+        const next = applyEvent(previous, event);
+        if (next !== previous) {
+          if (!loaded) pending.set(event.type, event);
+          if (current) publish(next);
+        }
+      }
+      // Toasts and other one-off notifications always see the original stream exactly once.
       setLastEvent(event);
-      onEvent?.(event);
+      notify(event);
     });
-    backend
-      .getState()
-      .then((s) => {
-        if (!alive) return;
-        const kept = early ?? [];
-        early = undefined;
-        setState(kept.reduce(applyEvent, s));
-      })
-      .catch((e: unknown) => {
-        early = undefined;
-        if (alive) setError(e instanceof Error ? e.message : String(e));
-      });
+    if (!loaded) void read();
     return () => {
       alive = false;
+      clearTimeout(retry);
+      pending.clear();
       off();
     };
-  }, [backend, onEvent]);
+  }, [backend]);
 
   const value = useMemo(
     () => ({ backend, state, lastEvent, error }),

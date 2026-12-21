@@ -575,6 +575,7 @@ export const en: Messages = {
     liveError: "Live transcription stopped; the whole recording was transcribed instead: {reason}",
   },
   recordingSource: {
+    home: { microphone: "Mic", system: "System audio", mixed: "Mic + system audio" },
     name: {
       microphone: "Microphone",
       system: "Computer audio",
@@ -738,6 +739,7 @@ export const en: Messages = {
     },
     blocked: {
       waitingCore: "Speech model not ready · starting",
+      retryingCore: "Can't read speech model status. Retrying…",
       issue:
         "Speech recognition provider unavailable: {issue} · set it up on the Speech models page",
       noModel: "Local model not downloaded · get it on the Speech models page",
@@ -748,8 +750,8 @@ export const en: Messages = {
       listening: "Dictating",
       processing: "Processing",
       ready: "Ready to dictate",
-      readyDetail: "Microphone, shortcut and recognition ready",
-      readyDetailLocal: "Microphone, shortcut and local model ready",
+      readyDetail: "{source}, shortcut and recognition ready",
+      readyDetailLocal: "{source}, shortcut and local model ready",
     },
     button: {
       cancel: "Cancel",
@@ -759,6 +761,7 @@ export const en: Messages = {
       processingTitle: "The previous recording is still being processed",
     },
     mic: {
+      systemIdle: "Idle · no system audio capture",
       unavailable: "Unavailable",
       recording: "Recording",
       testing: "Testing · {n} s",

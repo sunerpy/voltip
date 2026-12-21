@@ -9,14 +9,17 @@ import { usePermissions } from "./usePermissions";
  *  first launch no longer opens the setup guide by itself (user feedback 2026-09-28: the defaults
  *  work out of the box), so this is where a missing grant surfaces. It reads once, and keeps
  *  polling every second only while it is shown, so it goes away as soon as the grant arrives. */
-export function PermissionNotice() {
+export function PermissionNotice({ usesMicrophone = true }: { usesMicrophone?: boolean }) {
   const { backend } = useBackend();
   const { t } = useI18n();
   const { navigate } = useRouter();
   // Poll until the first answer, then only while something blocks: the read that shows the grant
   // arrived is the last one.
   const [report, setReport] = useState<PermissionReport | undefined>(undefined);
-  const blocking = report === undefined ? [] : onboardingGate(report);
+  const blocking =
+    report === undefined
+      ? []
+      : onboardingGate(report).filter((p) => usesMicrophone || p !== "microphone");
   const permissions = usePermissions(backend, report === undefined || blocking.length > 0);
   if (permissions.report !== report) setReport(permissions.report);
   const first = blocking[0];
