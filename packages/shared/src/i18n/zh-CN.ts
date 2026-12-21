@@ -4548,7 +4548,17 @@ export const zhCN = {
         "两个开关可分别使用。Voltip 通过无障碍服务查询当前获得焦点的输入框属于哪个应用和窗口。只开「滑动松手自动粘贴」时，内滑到粘贴位置才查询。开启「直接粘贴」时，开始录音就查询。识别完成后先复制结果，若同一非密码输入框仍有焦点，再请求粘贴一次。Voltip 不读取输入框中已有的文字，也不保存或上传这些信息。请在系统「无障碍」设置中启用「{service}」，可随时在那里关闭。",
       pasteAgree: "同意并开启",
       pasteDecline: "暂不开启",
+      pasteDebug: "粘贴调试",
+      pasteDebugBody: "只在本机内存中记录粘贴步骤，不含输入内容或应用名，不上传。",
+      pasteDebugEmpty: "点一下输入框，再用悬浮球说话并尝试粘贴。回到这里查看日志，长按可选择复制。",
+      pasteDebugLifetime:
+        "下次悬浮球录音会替换日志。关闭调试、关闭悬浮球或 Voltip 停止运行时，日志会立即清除。",
       lastPaste: {
+        imeFocus: "上次焦点在输入法窗口。请先点一下应用中的输入框。",
+        systemFocus: "上次焦点在应用和输入法以外的窗口。请先回到应用中的输入框。",
+        otherDisplay: "上次输入窗口在另一块屏幕上。请在悬浮球所在的屏幕上输入。",
+        noActiveInput: "上次系统和当前窗口都未提供有焦点的输入框。请先点一下要输入的位置。",
+        unconfirmedOwner: "上次找到了输入框，但无法核实它是否属于当前获得焦点的窗口。",
         copied: "上次只复制了文字，没有触发粘贴。",
         limited: "上次的结果只能复制，请检查文字后手动粘贴。",
         unavailable: "上次自动粘贴不可用，请检查粘贴开关和无障碍服务。",
@@ -4583,6 +4593,11 @@ export const zhCN = {
       notStarted: "悬浮球未能开启，请稍后重试",
       /** What the bubble itself shows (its Kotlin service reads these from the app). */
       native: {
+        pasteImeFocus: "焦点在输入法 · 已复制",
+        pasteSystemFocus: "焦点在其他窗口 · 已复制",
+        pasteOtherDisplay: "输入窗口在另一屏幕 · 已复制",
+        pasteNoActiveInput: "未找到活动输入框 · 已复制",
+        pasteUnconfirmedOwner: "未能核实输入框归属 · 已复制",
         channel: "悬浮球",
         title: "悬浮球已开启",
         bodyHold: "按住悬浮球说话，识别结果复制到剪贴板",

@@ -6,6 +6,7 @@ import android.content.ClipboardManager
 import android.graphics.Rect
 import android.os.Bundle
 import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import android.view.inspector.WindowInspector
 import kotlinx.coroutines.CoroutineScope
@@ -16,24 +17,57 @@ import org.json.JSONObject
 import java.io.FileDescriptor
 import java.io.PrintWriter
 
-/** Only window enumeration is simulated. Android still supplies the focused node, its
- * window and the real cross-app paste action. Record that the override actually ran. */
+/** Simulate missing answers, never a synthetic target. The active root, editor and
+ * its owner must still come from Android, as must the actual cross-app paste. */
 class ProbePasteService : BubblePasteService() {
     override fun getWindows(): MutableList<AccessibilityWindowInfo> {
-        if (!emptyWindows) return super.getWindows()
-        returnedEmpty = true
-        return mutableListOf()
+        if (emptyWindows) {
+            returnedEmpty = true
+            return mutableListOf()
+        }
+        val all = super.getWindows()
+        if (!unfocused) return all
+        val retained = all.filterNot { it.isFocused }.toMutableList()
+        // Fail if the real editor window wasn't removed or no other windows
+        // remained. In either case this would test a different condition.
+        check(retained.isNotEmpty() && retained.size < all.size && retained.none { it.isFocused })
+        returnedUnfocused = true
+        return retained
+    }
+
+    override fun findFocus(focus: Int): AccessibilityNodeInfo? {
+        if (!unfocused || focus != AccessibilityNodeInfo.FOCUS_INPUT) return super.findFocus(focus)
+        hiddenInput = true
+        return null
+    }
+
+    override fun getRootInActiveWindow(prefetchingStrategy: Int): AccessibilityNodeInfo? {
+        val root = super.getRootInActiveWindow(prefetchingStrategy)
+        if (unfocused && prefetchingStrategy == 0 && root != null) usedActiveRoot = true
+        return root
     }
 
     companion object {
         @Volatile private var emptyWindows = false
+        @Volatile private var unfocused = false
+        @Volatile private var returnedUnfocused = false
+        @Volatile private var hiddenInput = false
+        @Volatile private var usedActiveRoot = false
         @Volatile var returnedEmpty = false
             private set
 
-        fun beginCase(empty: Boolean) {
+        fun beginCase(empty: Boolean, hideFocus: Boolean) {
             returnedEmpty = false
+            returnedUnfocused = false
+            hiddenInput = false
+            usedActiveRoot = false
             emptyWindows = empty
+            unfocused = hideFocus
         }
+
+        fun evidence() = if (unfocused) {
+            " returnedUnfocused=$returnedUnfocused hiddenInput=$hiddenInput usedActiveRoot=$usedActiveRoot"
+        } else ""
     }
 }
 
@@ -81,12 +115,20 @@ class Driver : Activity() {
         "pasteNoWindow" to "ProbeNoWindow",
         "pasteNoInput" to "ProbeNoInput",
         "pasteWindowMismatch" to "ProbeWindowMismatch",
+        "pasteImeFocus" to "ProbeImeFocus",
+        "pasteSystemFocus" to "ProbeSystemFocus",
+        "pasteOtherDisplay" to "ProbeOtherDisplay",
+        "pasteNoActiveInput" to "ProbeNoActiveInput",
+        "pasteUnconfirmedOwner" to "ProbeUnconfirmedOwner",
     )
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         val swipe = intent.getBooleanExtra("swipe", false)
-        ProbePasteService.beginCase(intent.getBooleanExtra("emptyWindows", false))
+        ProbePasteService.beginCase(
+            intent.getBooleanExtra("emptyWindows", false),
+            intent.getBooleanExtra("unfocused", false),
+        )
         prefs = BubblePrefs(this)
         prefs.dock = true to 0.25f // Stay above the third-party keyboard.
         prefs.save(JSONObject().apply {
@@ -95,6 +137,7 @@ class Driver : Activity() {
             put("directPasteEnabled", !swipe)
             put("pasteEnabled", swipe)
             put("showResult", intent.getBooleanExtra("preview", true))
+            put("pasteDebugEnabled", intent.getBooleanExtra("unfocused", false))
         })
         // A language refresh must not undo the switches or reveal a hidden transcript.
         prefs.save(JSONObject().apply {
@@ -110,6 +153,23 @@ class Driver : Activity() {
         bubble.close()
         scope.cancel()
         super.onDestroy()
+    }
+
+    // Only emit the verdict, never the report. The real preference, query and
+    // action must all be wired up for these three scenarios.
+    private fun debugEvidence(): String {
+        val result = BubbleOverlay.lastPasteResult
+        if (!intent.getBooleanExtra("unfocused", false) || result == null) return ""
+        val state = BubblePasteDebug.session.snapshot()
+        val log = state.log.orEmpty()
+        val expected = when (result) {
+            PasteResult.REQUESTED -> "phase=check " in log && "action=accepted" in log
+            PasteResult.NO_FIELD -> "phase=check " !in log && "action=skip" in log
+            else -> false
+        }
+        val valid = state.enabled && expected && "phase=capture " in log && "focus=none" in log &&
+            "global=none" in log && VoltipRuntime.payload !in log && "dev.voltip" !in log
+        return " debugVerified=$valid"
     }
 
     // Inspect our own views. UiAutomation would suppress the accessibility service.
@@ -130,6 +190,7 @@ class Driver : Activity() {
         val result = labels.values.find { visible(it) != null }
         val body = visible(VoltipRuntime.payload) != null
         out.println("PROBE ${BubblePasteService.connected} $x $y $dx $result preview=${prefs.showResult} " +
-            "body=$body result=${BubbleOverlay.lastPasteResult?.key} returnedEmpty=${ProbePasteService.returnedEmpty}")
+            "body=$body result=${BubbleOverlay.lastPasteResult?.key} returnedEmpty=${ProbePasteService.returnedEmpty}" +
+            ProbePasteService.evidence() + debugEvidence())
     }
 }

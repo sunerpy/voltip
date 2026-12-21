@@ -43,6 +43,11 @@ describe("the bubble's bridge", () => {
       const notices = [
         texts.pasteNoWindows,
         texts.pasteNoWindow,
+        texts.pasteImeFocus,
+        texts.pasteSystemFocus,
+        texts.pasteOtherDisplay,
+        texts.pasteNoActiveInput,
+        texts.pasteUnconfirmedOwner,
         texts.pasteNoInput,
         texts.pasteWindowMismatch,
         texts.pasteNoField,
@@ -54,6 +59,82 @@ describe("the bubble's bridge", () => {
         expect(notice).not.toMatch(/密码|密碼|password/i);
       }
     }
+  });
+
+  // HyperOS 4 returned noWindow for both Notes and chat. Only a bounded technical
+  // report should be displayed, and only while the user has opted in.
+  it("regression: paste debugging discards malformed or inactive logs", () => {
+    const record = {
+      enabled: true,
+      running: true,
+      permissions: { microphone: true, overlay: true, notifications: true },
+      mode: "hold",
+      showResult: true,
+      showDiscard: false,
+      pasteEnabled: false,
+      directPasteEnabled: true,
+      pasteDisclosureAccepted: true,
+      accessibilityEnabled: true,
+      accessibilityLabel: "Voltip",
+      autoStowSeconds: 0,
+    };
+    const report =
+      "api=37 mode=direct connected=true\nphase=capture ms=12 result=found\nwindows=3 apps=1 focus=none active=app cache=off\nglobal=none windowRoot=skip activeRoot=ok owner=focused\nresult=requested connected=true";
+    const read = (extra: Record<string, unknown>) =>
+      parseBubbleStatus(JSON.stringify({ ...record, ...extra }));
+    expect(read({}).pasteDebugEnabled).toBe(false);
+    for (const pasteDebugEnabled of [false, undefined, "true", null, 1]) {
+      const status = read({ pasteDebugEnabled, pasteDebugLog: report });
+      expect(status.pasteDebugEnabled).toBe(false);
+      expect(status.pasteDebugLog).toBeUndefined();
+    }
+    const enabled = { pasteDebugEnabled: true };
+    for (const pasteDebugLog of [
+      false,
+      null,
+      42,
+      ["text"],
+      { text: "data" },
+      "",
+      "  \n",
+      "active=内容",
+      "active=app\t",
+      "active=app\x00",
+      "active=app\x7f",
+      "active=app\u2028",
+      "active=app\u202e",
+      "active=app\u00a0",
+      "active=/",
+      "active=@abc",
+      "focus=".padEnd(1025, "a"),
+      "notes here",
+      "private=value",
+      "result=ok free text",
+      "result=",
+      "=found",
+      "result=ok=oops",
+      "windows=3 appName=sample",
+      "owner=org.example.app",
+      "api=37\nresult=bad\nraw",
+    ]) {
+      const status = read({ ...enabled, pasteDebugLog });
+      expect(status.pasteDebugEnabled).toBe(true);
+      expect(status.pasteDebugLog).toBeUndefined();
+    }
+    for (const pasteDebugLog of [
+      report,
+      report.replace("\n", "\r\n"),
+      "focus=".padEnd(1024, "a"),
+      "ms=1.2 action=not-sent result=not_ready",
+    ]) {
+      expect(read({ ...enabled, pasteDebugLog }).pasteDebugLog).toBe(pasteDebugLog);
+    }
+    expect(
+      read({ ...enabled, enabled: false, pasteDebugLog: report }).pasteDebugLog,
+    ).toBeUndefined();
+    expect(
+      read({ ...enabled, running: false, pasteDebugLog: report }).pasteDebugLog,
+    ).toBeUndefined();
   });
 
   it("reads the native side's state, and refuses one it cannot read", () => {
@@ -75,6 +156,7 @@ describe("the bubble's bridge", () => {
     );
     expect(status).toEqual({
       enabled: true,
+      pasteDebugEnabled: false,
       running: false,
       permissions: { microphone: true, overlay: false, notifications: true },
       mode: "tap",
@@ -94,6 +176,11 @@ describe("the bubble's bridge", () => {
       "unavailable",
       "noWindows",
       "noWindow",
+      "imeFocus",
+      "systemFocus",
+      "otherDisplay",
+      "noActiveInput",
+      "unconfirmedOwner",
       "noInput",
       "windowMismatch",
       "noField",

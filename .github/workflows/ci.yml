@@ -1418,6 +1418,36 @@ jobs:
             .github/scripts/android-device-smoke.sh android-apk device
             .github/scripts/paste-probe/run.sh paste-apks
 
+      # Ubuntu 24.04's cmdline-tools 12 can write target=android-0 for a major.minor
+      # image (actions/runner-images#14484). Create just this AVD with newer tools.
+      - name: Prepare the Android 17 paste AVD
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/cmdline-tools"
+          image='system-images;android-37.0;default;x86_64'
+          "$tools/latest/bin/sdkmanager" --install 'cmdline-tools;22.0'
+          "$tools/22.0/bin/sdkmanager" --install "$image"
+          echo no | "$tools/22.0/bin/avdmanager" create avd --force -n paste-api37 --package "$image"
+          grep -Fx 'target=android-37.0' "$HOME/.android/avd/paste-api37.ini"
+
+      # The two testOnly APKs have no ARM binaries. The AOSP image suffices here.
+      - name: Check cross-app paste on Android 17
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: '37.0'
+          target: default
+          arch: x86_64
+          avd-name: paste-api37
+          force-avd-creation: false
+          emulator-port: 5556
+          disable-animations: true
+          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: |
+            test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 37
+            timeout 120 adb shell am wait-for-broadcast-idle >/dev/null
+            .github/scripts/paste-probe/run.sh paste-apks
+
       - name: Upload the device logs and screenshot
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

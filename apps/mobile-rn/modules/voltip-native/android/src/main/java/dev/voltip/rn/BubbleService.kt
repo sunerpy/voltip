@@ -80,6 +80,7 @@ class BubbleService : Service() {
 
     override fun onDestroy() {
         running = false
+        BubblePasteDebug.session.configure(false)
         overlay?.close()
         overlay = null
         scope.cancel()
@@ -173,6 +174,7 @@ class BubbleService : Service() {
         fun status(context: Context): JSONObject {
             val app = context.applicationContext
             val prefs = BubblePrefs(app)
+            val debug = BubblePasteDebug.session.snapshot()
             val notifications = app.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
             val permissions = JSONObject()
                 .put("microphone", ContextCompat.checkSelfPermission(app, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
@@ -184,6 +186,8 @@ class BubbleService : Service() {
                 .put("permissions", permissions)
                 .put("mode", prefs.mode)
                 .put("showResult", prefs.showResult)
+                .put("pasteDebugEnabled", debug.enabled)
+                .put("pasteDebugLog", debug.log)
                 .put("lastPasteResult", BubbleOverlay.lastPasteResult?.key?.takeIf { running })
                 .put("pasteEnabled", prefs.pasteEnabled)
                 .put("directPasteEnabled", prefs.directPasteEnabled)

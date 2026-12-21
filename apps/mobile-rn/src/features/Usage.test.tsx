@@ -289,6 +289,7 @@ function fakeBubble(initial: Partial<BubbleStatus> = {}) {
     showDiscard: false,
     pasteEnabled: false,
     directPasteEnabled: false,
+    pasteDebugEnabled: false,
     pasteDisclosureAccepted: false,
     accessibilityEnabled: false,
     accessibilityLabel: "Voltip 手势粘贴",
@@ -329,9 +330,11 @@ function fakeBubble(initial: Partial<BubbleStatus> = {}) {
         pasteEnabled: gesture && (status.pasteEnabled || pasteDisclosureAccepted),
         directPasteEnabled: direct && pasteDisclosureAccepted,
         pasteDisclosureAccepted,
+        pasteDebugEnabled: enabled && (config.pasteDebugEnabled ?? status.pasteDebugEnabled),
         autoStowSeconds: config.autoStowSeconds ?? status.autoStowSeconds,
         running: enabled && ready(),
       };
+      if (!status.pasteDebugEnabled) delete status.pasteDebugLog;
       return Promise.resolve(status);
     }),
     requestMicrophone: jest.fn(() => {
@@ -530,6 +533,201 @@ describe("设置 › 悬浮球 (boards 18a/18b)", () => {
 describe("设置 › 悬浮球 › 手势粘贴、直接粘贴 and 空闲时自动收起 (docs/dictation.md §20.12)", () => {
   const granted = { microphone: true, overlay: true, notifications: true };
 
+  // A Xiaomi 17 Pro Max still reported noWindow with both an editor and the keyboard
+  // visible. The user should be able to opt in and copy a single report manually.
+  it("regression: paste debugging is opt-in, selectable and never written back", async () => {
+    const bubble = fakeBubble({
+      enabled: true,
+      running: true,
+      permissions: granted,
+      directPasteEnabled: true,
+      pasteDisclosureAccepted: true,
+      accessibilityEnabled: true,
+    });
+    await renderApp({ bubble });
+    await openBubble();
+    const toggle = await screen.findByTestId("bubble-paste-debug");
+    expect(toggle).not.toBeChecked();
+    expect(toggle).toHaveTextContent(/粘贴调试/);
+    expect(screen.queryByTestId("bubble-paste-debug-empty")).toBeNull();
+    expect(screen.queryByTestId("bubble-paste-debug-log")).toBeNull();
+    await fireEvent.press(toggle);
+    expect(bubble.configure).toHaveBeenLastCalledWith({
+      pasteDebugEnabled: true,
+      strings: expect.any(Object),
+    });
+    expect(await screen.findByTestId("bubble-paste-debug-empty")).toHaveTextContent(/悬浮球/);
+    expect(screen.getByTestId("bubble-paste-debug")).toBeChecked();
+    expect(screen.getByTestId("bubble-paste-debug")).toHaveTextContent(/不上传/);
+    const report =
+      "api=37 mode=direct connected=true\nphase=capture ms=12 result=found\nwindows=3 apps=1 focus=none active=app cache=off\nglobal=none windowRoot=skip activeRoot=ok owner=focused\nresult=requested connected=true";
+    bubble.status.mockResolvedValueOnce({ ...bubble.peek(), pasteDebugLog: report });
+    await act(async () => {
+      bubble.changed();
+    });
+    const log = await screen.findByTestId("bubble-paste-debug-log");
+    expect(log).toHaveProp("selectable", true);
+    expect(log).toHaveTextContent(report, { normalizer: (text) => text });
+    expect(screen.queryByTestId("bubble-paste-debug-empty")).toBeNull();
+    await act(async () => {
+      bubble.changed();
+    });
+    expect(screen.queryByTestId("bubble-paste-debug-log")).toBeNull();
+    expect(screen.getByTestId("bubble-paste-debug-empty")).toBeOnTheScreen();
+    bubble.status.mockResolvedValueOnce({ ...bubble.peek(), pasteDebugLog: report });
+    await act(async () => {
+      bubble.changed();
+    });
+    await fireEvent.press(screen.getByTestId("bubble-paste-debug"));
+    expect(bubble.configure).toHaveBeenLastCalledWith({
+      pasteDebugEnabled: false,
+      strings: expect.any(Object),
+    });
+    await waitFor(() => expect(screen.getByTestId("bubble-paste-debug")).not.toBeChecked());
+    expect(screen.queryByTestId("bubble-paste-debug-log")).toBeNull();
+    expect(screen.queryByTestId("bubble-paste-debug-empty")).toBeNull();
+    expect(bubble.openAccessibilitySettings).not.toHaveBeenCalled();
+  });
+
+  it("offers paste debugging only with the bubble and a paste mode, and always allows turning it off", async () => {
+    const bubble = fakeBubble({
+      permissions: granted,
+      pasteEnabled: true,
+      pasteDisclosureAccepted: true,
+    });
+    await renderApp({ bubble });
+    await openBubble();
+    await screen.findByTestId("bubble-paste-enabled");
+    expect(screen.queryByTestId("bubble-paste-debug")).toBeNull();
+    await fireEvent.press(screen.getByTestId("bubble-toggle"));
+    expect(await screen.findByTestId("bubble-paste-debug")).not.toBeChecked();
+    await fireEvent.press(screen.getByTestId("bubble-paste-debug"));
+    await waitFor(() => expect(screen.getByTestId("bubble-paste-debug")).toBeChecked());
+    await fireEvent.press(screen.getByTestId("bubble-paste-enabled"));
+    await waitFor(() => expect(screen.getByTestId("bubble-paste-enabled")).not.toBeChecked());
+    expect(screen.getByTestId("bubble-paste-debug")).toBeChecked();
+    await fireEvent.press(screen.getByTestId("bubble-paste-debug"));
+    await waitFor(() => expect(screen.queryByTestId("bubble-paste-debug")).toBeNull());
+  });
+
+  it("hides the paste debug log after stopping the bubble", async () => {
+    const bubble = fakeBubble({
+      enabled: true,
+      running: true,
+      permissions: granted,
+      pasteEnabled: true,
+      pasteDisclosureAccepted: true,
+      pasteDebugEnabled: true,
+      pasteDebugLog: "api=37",
+    });
+    await renderApp({ bubble });
+    await openBubble();
+    await screen.findByTestId("bubble-paste-debug-log");
+    await fireEvent.press(screen.getByTestId("bubble-toggle"));
+    await waitFor(() => expect(screen.queryByTestId("bubble-paste-debug-log")).toBeNull());
+    expect(bubble.configure).toHaveBeenLastCalledWith({
+      enabled: false,
+      strings: expect.any(Object),
+    });
+    expect(screen.queryByTestId("bubble-paste-debug")).toBeNull();
+  });
+
+  function debuggingBubble() {
+    return fakeBubble({
+      enabled: true,
+      running: true,
+      permissions: granted,
+      pasteEnabled: true,
+      pasteDisclosureAccepted: true,
+      pasteDebugEnabled: true,
+      pasteDebugLog: "api=37 mode=swipe",
+    });
+  }
+
+  // The native side has already cleared the report. A failed follow-up status call
+  // used to leave the old log visible and selectable on the settings page.
+  it.each(["bubble-paste-debug", "bubble-toggle"])(
+    "regression: switching off %s drops the log even if the next status read fails",
+    async (id) => {
+      const bubble = debuggingBubble();
+      await renderApp({ bubble });
+      await openBubble();
+      await screen.findByTestId("bubble-paste-debug-log");
+      bubble.status.mockRejectedValueOnce(new Error("status unavailable"));
+      await fireEvent.press(screen.getByTestId(id));
+      expect(bubble.peek().pasteDebugEnabled).toBe(false);
+      expect(screen.queryByTestId("bubble-paste-debug-log")).toBeNull();
+      expect(screen.getByTestId(id)).not.toBeChecked();
+    },
+  );
+
+  it("regression: a failed refresh after a bubble change cannot revive a stale debug log", async () => {
+    const bubble = debuggingBubble();
+    await renderApp({ bubble });
+    await openBubble();
+    await screen.findByTestId("bubble-paste-debug-log");
+    const previous = bubble.peek();
+    let release!: (value: BubbleStatus) => void;
+    const late = new Promise<BubbleStatus>((resolve) => {
+      release = resolve;
+    });
+    bubble.status.mockReturnValueOnce(late);
+    await act(async () => {
+      bubble.changed();
+    });
+    expect(screen.queryByTestId("bubble-paste-debug-log")).toBeNull();
+    bubble.status.mockRejectedValueOnce(new Error("status unavailable"));
+    await act(async () => {
+      bubble.changed();
+    });
+    await act(async () => {
+      release(previous);
+      await late;
+    });
+    expect(screen.queryByTestId("bubble-paste-debug-log")).toBeNull();
+    expect(screen.getByTestId("bubble-paste-debug")).toBeChecked();
+    bubble.status.mockResolvedValueOnce({ ...previous, pasteDebugLog: "api=37 result=requested" });
+    await act(async () => {
+      bubble.changed();
+    });
+    expect(screen.getByTestId("bubble-paste-debug-log")).toHaveTextContent(
+      "api=37 result=requested",
+    );
+  });
+
+  it("ignores a late stop acknowledgement after debugging has been switched back on", async () => {
+    const bubble = debuggingBubble();
+    await renderApp({ bubble });
+    await openBubble();
+    await screen.findByTestId("bubble-paste-debug-log");
+    const stopped = { ...bubble.peek(), pasteDebugEnabled: false };
+    delete stopped.pasteDebugLog;
+    let release!: (status: BubbleStatus) => void;
+    const delayed = new Promise<BubbleStatus>((resolve) => {
+      release = resolve;
+    });
+    bubble.configure.mockReturnValueOnce(delayed);
+    await fireEvent.press(screen.getByTestId("bubble-paste-debug"));
+    expect(screen.queryByTestId("bubble-paste-debug-log")).toBeNull();
+    // Native change notification precedes the response to the original request.
+    bubble.status.mockResolvedValueOnce(stopped);
+    await act(async () => {
+      bubble.changed();
+    });
+    expect(screen.getByTestId("bubble-paste-debug")).not.toBeChecked();
+    const current = "api=37 result=found";
+    bubble.status.mockResolvedValueOnce({ ...bubble.peek(), pasteDebugLog: current });
+    await fireEvent.press(screen.getByTestId("bubble-paste-debug"));
+    await screen.findByTestId("bubble-paste-debug-log");
+    bubble.status.mockRejectedValueOnce(new Error("status unavailable"));
+    await act(async () => {
+      release(stopped);
+      await delayed;
+    });
+    expect(screen.getByTestId("bubble-paste-debug")).toBeChecked();
+    expect(screen.getByTestId("bubble-paste-debug-log")).toHaveTextContent(current);
+  });
+
   // Xiaomi 0.3.4: direct paste did nothing and only the one-second check was seen. The next
   // write before the first status refresh must not overwrite the new paste option.
   it("regression: a second bubble switch preserves the first and ignores late status", async () => {
@@ -626,6 +824,12 @@ describe("设置 › 悬浮球 › 手势粘贴、直接粘贴 and 空闲时自�
     for (const [lastPasteResult, message] of [
       ["noWindows", "上次系统没有提供窗口列表，无法确认要粘贴到哪个窗口。"],
       ["noWindow", "上次未能确认哪个应用窗口正在接收输入。请先点一下输入框。"],
+      // HyperOS 4 showed noWindow in two apps, even with the keyboard visible.
+      ["imeFocus", "上次焦点在输入法窗口。请先点一下应用中的输入框。"],
+      ["systemFocus", "上次焦点在应用和输入法以外的窗口。请先回到应用中的输入框。"],
+      ["otherDisplay", "上次输入窗口在另一块屏幕上。请在悬浮球所在的屏幕上输入。"],
+      ["noActiveInput", "上次系统和当前窗口都未提供有焦点的输入框。请先点一下要输入的位置。"],
+      ["unconfirmedOwner", "上次找到了输入框，但无法核实它是否属于当前获得焦点的窗口。"],
       ["noInput", "上次找到了应用窗口，但未能确定哪个输入框有焦点。说话前请先点一下输入框。"],
       ["windowMismatch", "上次输入框与当前窗口不一致，已停止自动粘贴。"],
       ["noField", "上次选中的位置不可编辑或不允许自动粘贴。"],

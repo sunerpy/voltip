@@ -118,10 +118,20 @@ class BubblePrefs(context: Context) {
             for (key in strings.keys()) edit.putString(STRING_PREFIX + key, strings.optString(key))
         }
         edit.apply()
+        // Never persist the troubleshooting switch or its report in SharedPreferences.
+        // Keep it while changing between swipe-only and direct-only. A take with
+        // neither mode enabled never starts a debug report.
+        val debug = config.opt("pasteDebugEnabled") as? Boolean
+        if (!enabled || debug == false) {
+            BubblePasteDebug.session.configure(false)
+        } else if (debug == true && (pasteEnabled || directPasteEnabled)) {
+            BubblePasteDebug.session.configure(true)
+        }
     }
 
     /** Switched off from the notification's 关闭: it stays off until the user switches it on. */
-    fun disable() {
+    fun disable() = synchronized(saveLock) {
+        BubblePasteDebug.session.configure(false)
         prefs.edit().putBoolean(KEY_ENABLED, false).putBoolean(KEY_STOWED, false).apply()
     }
 

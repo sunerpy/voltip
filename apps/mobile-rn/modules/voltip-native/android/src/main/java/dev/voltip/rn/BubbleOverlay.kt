@@ -120,6 +120,7 @@ internal class BubbleOverlay(
     /** A held take: the finger that started it is still down. */
     private var holding = false
     private var pasteTake: BubblePasteTake? = null
+    private var debugTake: BubblePasteDebug.Take? = null
     private val slidAway get() = pasteTake?.cancel == true
     private val pasteArmed get() = pasteTake?.armed == true
     /** The take was let go in the paste position, or finished with direct paste on. */
@@ -230,6 +231,8 @@ internal class BubbleOverlay(
 
     /** Take the bubble off the screen; a take it started is cancelled. */
     fun close() {
+        BubblePasteDebug.session.configure(false)
+        debugTake = null
         lastPasteResult = null
         VoltipRuntime.removeListener(this)
         main.removeCallbacksAndMessages(null)
@@ -317,10 +320,11 @@ internal class BubbleOverlay(
                     return
                 }
                 // Both focus lookup and the paste request can block on the other app.
+                val debug = debugTake
                 scope.launch {
                     val result = try {
                         val field = target.await()
-                        BubblePasteService.pasteText(text, field) { isActive && prefs.enabled && take.available }
+                        BubblePasteService.pasteText(text, field, debug) { isActive && prefs.enabled && take.available }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: RuntimeException) {
@@ -334,7 +338,7 @@ internal class BubbleOverlay(
             "failed" -> {
                 stopMeter()
                 own = false
-                clearPaste()
+                clearPaste(abandonDebug = true)
                 showMessage(
                     when (state.optString("code")) {
                         "no_speech" -> prefs.string("noSpeech", "")
@@ -347,7 +351,7 @@ internal class BubbleOverlay(
             "cancelled" -> {
                 stopMeter()
                 own = false
-                clearPaste()
+                clearPaste(abandonDebug = true)
                 toIdle()
                 return
             }
@@ -359,6 +363,8 @@ internal class BubbleOverlay(
     /** Keep only the status code for Settings. If the user hid the transcript, the
      *  fallback must still be visible without exposing any text or actions. */
     private fun showResult(text: String, result: PasteResult) {
+        BubblePasteDebug.session.finish(debugTake, result, BubblePasteService.connected)
+        debugTake = null
         lastPasteResult = result
         showTranscript = prefs.showResult
         resultText = if (showTranscript) text else ""
@@ -375,7 +381,11 @@ internal class BubbleOverlay(
     }
 
     /** No paste for this take: a failure, a cancel, a refusal, or the paste was handed over. */
-    private fun clearPaste() {
+    private fun clearPaste(abandonDebug: Boolean = false) {
+        if (abandonDebug) {
+            BubblePasteDebug.session.abandon(debugTake)
+            debugTake = null
+        }
         pasteTarget?.cancel()
         pasteTarget = null
         pasteRequested = false
@@ -393,6 +403,10 @@ internal class BubbleOverlay(
         main.removeCallbacks(settle)
         autoStow.cancel()
         clearPaste()
+        val debug = BubblePasteDebug.session.begin(
+            Build.VERSION.SDK_INT, prefs.directPasteEnabled, prefs.pasteEnabled, BubblePasteService.connected,
+        )
+        debugTake = debug
         pasteTake = BubblePasteTake(
             gestureEnabled = { prefs.pasteEnabled },
             directEnabled = { prefs.directPasteEnabled },
@@ -400,7 +414,7 @@ internal class BubbleOverlay(
             density = density,
             cancelDistancePx = cancelDistance.toFloat(),
             connected = { BubblePasteService.connected },
-            capture = { pasteTarget = scope.async { BubblePasteService.captureTarget() } },
+            capture = { pasteTarget = scope.async { BubblePasteService.captureTarget(debug?.capture) } },
         )
         lastPasteResult = null
         resultText = ""
@@ -432,7 +446,7 @@ internal class BubbleOverlay(
     private fun refuse(reason: String) {
         own = false
         holding = false
-        clearPaste()
+        clearPaste(abandonDebug = true)
         showMessage(failed(reason))
     }
 
@@ -447,7 +461,7 @@ internal class BubbleOverlay(
 
     private fun cancelTake() {
         holding = false
-        clearPaste()
+        clearPaste(abandonDebug = true)
         haptic(confirm = false)
         invoke("dictation_cancel")
     }
@@ -970,6 +984,11 @@ internal class BubbleOverlay(
                     PasteResult.REQUESTED -> "pasted"
                     PasteResult.NO_WINDOWS -> "pasteNoWindows"
                     PasteResult.NO_WINDOW -> "pasteNoWindow"
+                    PasteResult.IME_FOCUS -> "pasteImeFocus"
+                    PasteResult.SYSTEM_FOCUS -> "pasteSystemFocus"
+                    PasteResult.OTHER_DISPLAY -> "pasteOtherDisplay"
+                    PasteResult.NO_ACTIVE_INPUT -> "pasteNoActiveInput"
+                    PasteResult.UNCONFIRMED_OWNER -> "pasteUnconfirmedOwner"
                     PasteResult.NO_INPUT -> "pasteNoInput"
                     PasteResult.WINDOW_MISMATCH -> "pasteWindowMismatch"
                     PasteResult.NO_FIELD -> "pasteNoField"

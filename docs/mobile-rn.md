@@ -398,6 +398,12 @@ scripts/build-android-rn.sh --unsigned  # 不签名：…_android_arm64-unsigned
   `BubbleControl`，由 `Root.tsx` 交给 `<App bubble>`；测试换成假的实现，没有它时设置里不显示悬浮球。
 - **上次粘贴结果** 通过 `BubbleStatus.lastPasteResult` 传递。设置页收到 `onBubbleChanged` 通知后重新读取状态。
   通知不带内容。结果只在进程内保留类别，不含正文和输入框标识。下一次悬浮球录音开始或悬浮球关闭时清除。
+- **粘贴调试**（`BubblePasteDebug.kt`）默认关闭，正式签名的候选安装包也可使用。悬浮球运行且至少一种粘贴方式开启时提供开关。
+  设置页用 `pasteDebugEnabled` 切换调试，用 `pasteDebugLog` 显示日志。开启后只汇总本次自动粘贴已有的检查结果与耗时，
+  不增加无障碍查询或事件订阅。可在设置页长按日志，选中文字手动复制。显示日志本身不改写剪贴板。
+  进程内只保留一条，下一次悬浮球录音开始时替换。关闭调试、关闭悬浮球或进程结束时清除，不落盘、不同步、不上传。
+  查看日志时，`phase=capture` 表示首次查焦，`phase=check` 表示粘贴前复核。如果首次查询失败，不再复核，`action=skip` 表示未请求粘贴。
+  日志字段和排除项见 `docs/dictation.md` §20.12。
 - **清单**：`SYSTEM_ALERT_WINDOW`、`FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_MICROPHONE`、`POST_NOTIFICATIONS` 与
   `BubbleService` 的声明在模块的 `AndroidManifest.xml`；`app.json` 列出这些权限，不再屏蔽 `SYSTEM_ALERT_WINDOW`。
 - **手势与直接粘贴共用的服务**（`BubblePasteService`，`docs/dictation.md` §20.12）：`AccessibilityService`，在模块清单里声明
@@ -405,13 +411,17 @@ scripts/build-android-rn.sh --unsigned  # 不签名：…_android_arm64-unsigned
   `res/xml/voltip_bubble_accessibility.xml`，名称与说明在 `values` / `values-zh-rCN` 的 `voltip_bubble_accessibility.xml`）。
   它不订阅无障碍事件。`BubbleOverlay` 在后台协程中调用 `captureTarget()` 和 `pasteText()`。
   `BubbleFocusLookup` 在首次查询和粘贴前都核对窗口和输入框。Android 13 起，关闭节点缓存后若窗口列表缺项，
-  可由系统返回的输入节点核对所属窗口。节点须有焦点且启用，窗口须在默认屏、有焦点、属于应用且 id 一致。出现冲突时停止。
+  可由系统返回的输入节点核对所属窗口。列表非空却未标明哪个窗口有焦点时，还可通过 `getRootInActiveWindow(0)`
+  核对活动窗口中可见的输入框和它所属的窗口。仅有活动窗口不足以确认粘贴目标。
+  节点须获焦、启用、可编辑且非密码框，所属应用窗口须在默认屏、有输入焦点且窗口 id 一致。
+  若焦点在输入法、系统窗口或其他屏幕上，或窗口和节点信息冲突，保留剪贴板。服务不遍历控件树，不读取输入框已有文字。
   关闭悬浮球时，即使查焦尚未返回，也要阻止后续粘贴。连接状态由 `BubbleService` 通过 `BubbleStatus.accessibilityEnabled` 报告。
-  判定逻辑是不依赖 Android 的纯 Kotlin（`BubbleSwipeDecision`、`BubblePasteDecision`、`BubbleAutoStow`），由模块的
+  判定逻辑是不依赖 Android 的纯 Kotlin（`BubbleSwipeDecision`、`BubbleFocusLookup`、`BubblePasteDecision`、`BubbleAutoStow`），由模块的
   JVM 测试覆盖（`build.gradle` 的 `testImplementation 'junit:junit:4.13.2'`）。
 - **模拟器验证** 用 `.github/scripts/paste-probe/` 里的两个测试应用。一个运行悬浮球和无障碍服务，用固定结果代替录音识别。
   另一个用原生 `EditText` 检查插入位置和请求次数，覆盖拒绝粘贴和密码框。测试服务可返回空窗口列表，
-  保留系统的输入焦点和节点所属窗口查询，验证两种粘贴方式和密码框保护。两个测试应用都不进入发布包。
+  也可让列表不标明焦点并让服务的 `findFocus` 返回空。后一组用系统提供的活动窗口和输入框所属窗口验证两种粘贴方式及密码框保护。
+  两个测试应用都不进入发布包。
 - **真机验证**：用户 2026-10-28 在真机上试过最初的版本，没有问题。2026-10-29 用户在自己的
   手机上覆盖安装 PR #199 头 `8c89f6c0` 的发布密钥签名包（SHA-256 `d004eefd18e981d6d5d1def27878ac3fc94ac177a37d5435c076966a2bd1dc03`，
   版本号仍显示 0.2.0；源码与合并后的 `74bd8cdd` 相同），按验收清单测过并确认没有问题：覆盖安装后配对、设置、历史都在，

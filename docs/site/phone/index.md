@@ -106,17 +106,36 @@ If no text appears in the field, open **Settings** › **Floating bubble** and c
 
 Tap an editable field before you speak. Even if the keyboard is visible, Voltip may be unable to identify the field on its first check. With **Direct paste** on, that check happens when recording starts. With only one-gesture paste on, it happens when you first swipe to the paste position.
 
-| Message from the first check | Meaning |
+| Message from the first check | What it means and what to do |
 | --- | --- |
 | No window list · copied | Android provided no window list and Voltip could not verify the window separately. |
 | Input window unknown · copied | Voltip could not tell which app window had input focus. |
+| Keyboard has focus · copied | The keyboard window has focus. Tap the text field in the app before speaking. |
+| Another window has focus · copied | A window other than the app or keyboard has focus. Return to the app you want to type in. |
+| Input on another display · copied | Tap a field on the display with the floating bubble. |
 | No focused field · copied | Voltip found the app window but could not identify the focused field. |
-| Window mismatch · copied | The field does not belong to the current window. |
+| No active field · copied | Neither Android nor the current window reported a focused field. Tap where you want to type. |
+| Field owner unknown · copied | Voltip found a field but could not verify that it belonged to the window receiving input. |
+| Window mismatch · copied | The field and window information from Android did not match. |
 | Can't paste here · copied | The position is not editable or does not allow automatic paste. |
 
-On Android 13 and later, if the window list is incomplete, Voltip can also check which window owns the field. This needs no additional permissions. If Voltip cannot verify the window, it never selects a different field.
+On Android 13 and later, if the window list is incomplete or does not indicate which window has focus, Voltip can also check the field and the window it belongs to. This needs no additional permissions. An open app or a visible keyboard alone cannot confirm where the text should go. If Voltip cannot verify the target, the text stays on the clipboard and Voltip never selects a different field.
 
 Voltip may find the field at the start but be unable to confirm it still has focus when recognition finishes. Keep the same field focused until recognition finishes. Voltip sends at most one paste request. Check the field before pasting manually to avoid inserting the text twice.
+
+### Paste debugging
+
+<StatusTag status="building" />
+
+If automatic paste keeps failing, you can check where it stopped. **Paste debugging** is off by default.
+
+1. Under **Settings** › **Floating bubble**, turn on the bubble and at least one automatic paste option. Then turn on **Paste debugging** under **Automatic paste**.
+2. Return to the app, tap a text field, dictate a short sentence with the bubble and finish recording as usual.
+3. Before you record again, return to **Settings** › **Floating bubble** to see whether Voltip found the field, how long each focus check took and whether it sent a paste request.
+
+To report a problem, first paste or save any dictated text you need. Then touch and hold the debug log to select and copy the text. Copying it replaces the dictated text on the clipboard.
+
+The next bubble recording replaces the log. Turning off **Paste debugging** or the bubble clears the log. Voltip also clears it when the app process ends. See [Privacy](/privacy#paste-debugging-on-the-phone) for what the log contains.
 
 ## Pairing
 
