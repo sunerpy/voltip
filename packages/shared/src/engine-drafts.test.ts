@@ -1,6 +1,10 @@
 import {
   choosesInterface,
   applyProviderDraft,
+  chatDraft,
+  chatDraftIssue,
+  chatReasoningWarning,
+  automaticChat,
   asrAbilities,
   asrAbilityHelp,
   asrCardAbilities,
@@ -192,6 +196,131 @@ describe("engine drafts (provider cards, desktop and phone)", () => {
       asr_provider: "builtin",
       llm_provider: "deepseek",
     });
+  });
+
+  // #311: a saved model is still service.model when the draft clears its override.
+  // The next request uses the first preset and the current draft URL instead.
+  it("regression: Chat settings follow the effective URL and model, including a cleared override", () => {
+    const llm = service({
+      model: "old",
+      presets: ["Model"],
+      default_base_url: "https://a.test/v1",
+    });
+    const vendor = provider({ llm });
+    const first = { model: "Model", base_url: "https://a.test/v1", max_tokens: 2048 };
+    const second = { model: "old", base_url: "https://a.test/v1", thinking: "off" as const };
+    const settings = {
+      ...SETTINGS,
+      providers: { groq: { asr_model: "asr", llm_model: "old", chat_options: [first, second] } },
+    };
+    const draft = providerDraft(settings, "groq", "llm");
+    const active = chatDraft(settings, vendor, "llm", draft);
+    expect(active).toMatchObject({ model: "old", thinking: "off", limit: "auto" });
+    const cleared = { ...draft, model: " ", chat: active };
+    const current = chatDraft(settings, vendor, "llm", cleared);
+    expect(current).toMatchObject({ model: "Model", limit: "custom", customTokens: "2048" });
+    expect(current?.thinking).toBeUndefined();
+    expect(chatDraft(settings, vendor, "llm", { ...draft, model: " model " })?.limit).toBe("auto");
+    expect(
+      chatDraft(settings, vendor, "llm", { ...draft, baseUrl: " https://a.test/v1/// " }),
+    ).toEqual(active);
+    expect(
+      chatDraft(settings, vendor, "llm", { ...draft, baseUrl: "https://b.test/v1" })?.thinking,
+    ).toBeUndefined();
+    expect(chatDraft(settings, provider({ id: "custom", llm }), "llm", cleared)?.limit).toBe(
+      "auto",
+    );
+    const reset = applyProviderDraft(
+      settings,
+      "groq",
+      "llm",
+      cleared,
+      current && automaticChat(current),
+    );
+    expect(reset.providers?.groq).toEqual({ asr_model: "asr", chat_options: [second] });
+    expect(settings.providers.groq.chat_options).toEqual([first, second]);
+  });
+
+  it("keeps incomplete, private and non-Chat targets out of the advanced fields", () => {
+    const custom = provider({ id: "custom", key: "optional", llm: service({ model: "old" }) });
+    const draft = { key: "test-key", model: "new", baseUrl: "https://example.test/v1" };
+    const form = (patch: Partial<typeof draft>) =>
+      chatDraft(SETTINGS, custom, "llm", { ...draft, ...patch });
+    expect(checkProviderDraft({ ...draft, model: "" }, custom, "llm", t)).toBe(
+      t("engines.check.missingModel"),
+    );
+    expect(form({ model: "" })).toBeUndefined();
+    expect(form({ model: "字".repeat(513) })).toBeUndefined();
+    expect(form({ model: "字".repeat(512) })).toBeDefined();
+    for (const baseUrl of [
+      "",
+      "ftp://a.test",
+      "https://u:p@a.test/v1",
+      "https://u@a.test",
+      "https://a.test/#x",
+      "https://a.test?key=x",
+      "https://a.test/" + "x".repeat(2048),
+    ]) {
+      expect(form({ baseUrl })).toBeUndefined();
+    }
+    expect(chatDraft(SETTINGS, custom, "llm", { ...draft, api: "responses" })).toBeUndefined();
+    expect(chatDraft(SETTINGS, custom, "asr", draft)).toBeUndefined();
+    expect(
+      chatDraft(SETTINGS, provider({ id: "builtin", llm: service() }), "llm", draft),
+    ).toBeUndefined();
+  });
+
+  it("warns only for valid low limits when the model may spend them on reasoning", () => {
+    const base = {
+      provider: "custom" as const,
+      baseUrl: "https://example.test",
+      model: "m",
+      limit: "custom",
+      customTokens: "256",
+      thinking: undefined,
+    };
+    for (const thinking of ["provider_default", "on", "low", "medium", "high", "max"] as const) {
+      const chat = { ...base, thinking };
+      expect(chatReasoningWarning(chat, [thinking])).toBe(true);
+      expect(chatDraftIssue(SETTINGS, chat, t)).toBeUndefined();
+      expect(chatReasoningWarning({ ...chat, limit: "auto" }, [thinking])).toBe(false);
+    }
+    expect(chatReasoningWarning(base, [])).toBe(false);
+    expect(chatReasoningWarning(base, ["provider_default"])).toBe(true);
+    expect(chatReasoningWarning({ ...base, thinking: "off" }, ["off", "on"])).toBe(false);
+    for (const customTokens of ["", "255", "256.5", "1e3", "2048", "65536", "65537"]) {
+      expect(chatReasoningWarning({ ...base, customTokens }, ["low"])).toBe(false);
+    }
+  });
+
+  it("only saves integer token limits within bounds, and a full list can still be edited", () => {
+    const rows = Array.from({ length: 64 }, (_, id) => ({
+      model: String(id),
+      base_url: "http://a.test/v1",
+      max_tokens: 4096,
+    }));
+    const settings = { ...SETTINGS, providers: { groq: { chat_options: rows } } };
+    const vendor = provider({ llm: service({ default_base_url: rows[0]?.base_url }) });
+    const draft = { key: "", model: "0", baseUrl: "" };
+    const active = chatDraft(settings, vendor, "llm", draft);
+    if (!active) throw new Error("missing draft");
+    for (const n of ["", "255", "65537", "50e2", "512.1", " +1024 "]) {
+      expect(chatDraftIssue(settings, { ...active, limit: "custom", customTokens: n }, t)).toBe(
+        t("engines.chat.invalidTokens"),
+      );
+    }
+    for (const n of ["256", "65536"]) {
+      const next = { ...active, limit: "custom", customTokens: n };
+      expect(chatDraftIssue(settings, next, t)).toBeUndefined();
+      const saved = applyProviderDraft(settings, "groq", "llm", draft, next).providers?.groq
+        ?.chat_options;
+      expect(saved).toHaveLength(64);
+      expect(saved?.[0]?.max_tokens).toBe(Number(n));
+    }
+    expect(chatDraftIssue(settings, { ...active, model: "new" }, t)).toBe(
+      t("engines.chat.tooMany"),
+    );
+    expect(chatDraftIssue(settings, { ...automaticChat(active), model: "new" }, t)).toBeUndefined();
   });
 
   it("offers the model in effect, the presets and the listed ones, once each", () => {

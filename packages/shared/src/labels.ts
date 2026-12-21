@@ -386,7 +386,7 @@ function failureText(
     : phase.message;
   const reason =
     code === "asr" || code === "refine"
-      ? serviceReasonText(message, locale)
+      ? serviceReasonText(message, locale, kind === "edit" && code === "refine")
       : code === "home"
         ? homeReasonText(message, locale)
         : message;
@@ -1038,13 +1038,19 @@ const CORE_KIND_PREFIX = /^(?:请求过于频繁|服务繁忙|额度已用完)�
  *  §3.12): the clients' own English words (`ASR rejected the credentials`) in the interface's
  *  language, and after them what the service said, as it said it. Text in any other shape is shown
  *  as it came, without its machine prefix. */
-export function serviceReasonText(reason: string, locale: Locale = DEFAULT_LOCALE): string {
+export function serviceReasonText(
+  reason: string,
+  locale: Locale = DEFAULT_LOCALE,
+  editing = false,
+): string {
   const text = coreMessageText(reason);
   const words = text.replace(CORE_KIND_PREFIX, "");
   for (const { pattern, read } of SERVICE_REASONS) {
     const m = pattern.exec(words);
     if (m === null) continue;
     const { key, params, said } = read(m);
+    if (editing && key === "truncated")
+      return translate(locale, "dictation.edit.refineTruncatedReason");
     const label = translate(locale, `dictation.serviceReason.${key}`, params);
     return said === undefined || said.length === 0
       ? label
@@ -1065,6 +1071,33 @@ export function hotkeyMethodText(backend: string): string {
   if (library !== "global-shortcut") return backend;
   const shown = rest.filter((part) => !HOTKEY_SYSTEM_CALLS.has(part));
   return shown.length > 0 ? shown.join(" · ") : backend;
+}
+
+export type PhoneTextView = "polished" | "raw" | "processed";
+
+/** Both phone apps copy and share the text currently displayed. An edit stores the
+ *  instruction as raw text. A take sent to a computer returns only its result.
+ *  A local dictation may have three versions even when automatic polish failed. */
+export function phoneHistoryText(
+  entry: HistoryEntry,
+  processed: HistoryEntry["processed"],
+  view: PhoneTextView,
+  locale: Locale = DEFAULT_LOCALE,
+) {
+  const localDictation = entry.kind === "dictation" && entry.origin === undefined;
+  const original = !entry.refined && entry.raw_text === entry.text;
+  const result = entry.refined ? "polished" : original ? "raw" : "inserted";
+  const views: { value: PhoneTextView; label: string }[] = [
+    { value: "polished", label: translate(locale, `history.view.${result}`) },
+  ];
+  if (localDictation && !original && entry.raw_text.trim())
+    views.push({ value: "raw", label: translate(locale, "history.view.raw") });
+  if (localDictation && processed !== undefined)
+    views.push({ value: "processed", label: translate(locale, "history.view.processed") });
+  const shown = views.some((option) => option.value === view) ? view : "polished";
+  const text =
+    shown === "raw" ? entry.raw_text : shown === "processed" ? (processed?.text ?? "") : entry.text;
+  return { views, shown, text };
 }
 
 /** History row outcome: `已插入 · 粘贴`, `仅剪贴板 · <reason>`, `失败 · <reason>`; a paste the

@@ -62,7 +62,7 @@ pub const DEV_DATA_DIR_ENV: &str = "VOLTIP_DEV_DATA_DIR";
 /// (`packages/shared/src/schema.ts` `CommandArgs`) and the IPC fixtures
 /// (`packages/shared/src/fixtures/ipc/commands.json`) must name exactly this set; `tests/ipc.rs`
 /// checks all three against each other.
-pub const COMMANDS: [&str; 181] = [
+pub const COMMANDS: [&str; 182] = [
     "core_state",
     "pairing_start",
     "pairing_join_code",
@@ -116,6 +116,7 @@ pub const COMMANDS: [&str; 181] = [
     "engines_quota_reset",
     "provider_probe",
     "provider_models_refresh",
+    "chat_thinking_options",
     "provider_console_open",
     "project_link_open",
     "guide_open",
@@ -646,6 +647,12 @@ fn provider_probe(
 #[tauri::command]
 fn provider_models_refresh(bridge: tauri::State<'_, Bridge>, provider: ProviderId, kind: ServiceKind) -> Result<(), String> {
     Ok(bridge.dispatch(UiCommand::ProviderModelsRefresh { provider, kind })?)
+}
+
+/// Local lookup for a draft. No credentials or HTTP calls.
+#[tauri::command]
+fn chat_thinking_options(base_url: String, model: String) -> Vec<voltip_core::ChatThinking> {
+    voltip_cloud::chat_thinking_options(&base_url, &model)
 }
 
 /// Open the vendor's API-key page (the given site's, docs/dictation.md §3.2), its page of free
@@ -2044,6 +2051,7 @@ pub fn build_app<R: Runtime>(
             engines_quota_reset,
             provider_probe,
             provider_models_refresh,
+            chat_thinking_options,
             provider_console_open,
             project_link_open,
             guide_open,

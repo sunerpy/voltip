@@ -9,6 +9,7 @@ import {
   type OverlayDragPhase,
   type BackupParts,
   type ImportMode,
+  chatThinkingSchema,
   type ConsolePage,
   type ExportFormat,
   type FeedbackDraft,
@@ -323,6 +324,11 @@ export class TauriBackend implements Backend {
 
   async permissionsRequest(permission: Permission): Promise<void> {
     await this.transport.invoke("permissions_request", { permission });
+  }
+
+  async chatThinkingOptions({ baseUrl, model }: { baseUrl: string; model: string }) {
+    const raw = await this.transport.invoke("chat_thinking_options", { baseUrl, model });
+    return chatThinkingSchema.array().parse(raw);
   }
 
   async providerConsoleOpen(

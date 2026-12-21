@@ -326,6 +326,12 @@ fn engine_settings() -> EngineSettings {
                     llm_model: Some("claude-opus-5-5".into()),
                     llm_api: Some(voltip_core::LlmApi::Responses),
                     llm_reasoning: Some(voltip_core::ReasoningEffort::High),
+                    chat_options: vec![voltip_core::ChatOptions {
+                        base_url: "https://example.test/v1".to_owned(),
+                        model: "example-model".to_owned(),
+                        thinking: Some(voltip_core::ChatThinking::Off),
+                        max_tokens: Some(8192),
+                    }],
                 },
             ),
         ]

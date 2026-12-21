@@ -4,9 +4,12 @@
 // the checks before a save and the probe's answer as a line. Moved here from
 // `apps/desktop/src/pages/settings/engines/helpers.ts`, which re-exports it.
 import { zhT, type Messages, type TFunction } from "./i18n";
+import type { Backend } from "./backend";
 import { asrStreams, glossaryRoute } from "./providers";
 import { isStreamingOutputMode } from "./schema";
 import type {
+  ChatOptions,
+  ChatThinking,
   EngineSettings,
   EngineStatus,
   LlmApi,
@@ -35,6 +38,8 @@ export interface ProviderDraft {
   api?: LlmApi;
   /** `undefined` sends no effort. */
   reasoning?: ReasoningEffort;
+  /** Only edits to the current Chat target travel with a save. */
+  chat?: ChatDraft;
   /** A vendor whose credential has several fields edits it here instead of `key`. */
   credential?: CredentialDraft;
 }
@@ -163,6 +168,161 @@ export function choosesInterface(provider: ProviderId, kind: ServiceKind): boole
   return provider === "custom" && kind === "llm";
 }
 
+/** An empty model field removes the old override. The next request uses the first
+ *  preset (custom endpoints and Ollama have none), even while the old model is in effect. */
+export function draftModel(
+  draft: ProviderDraft,
+  service: ServiceStatus,
+  kind: ServiceKind,
+): string {
+  return draft.model.trim() || (kind === "llm" ? (service.presets[0] ?? "") : service.model);
+}
+
+const TOKEN_LIMITS = ["4096", "8192", "16384", "32768"];
+
+/** A key-free edit for one provider, endpoint and model. Keep unvalidated input as
+ *  text until the user saves, including a custom limit that happens to equal a preset. */
+export interface ChatDraft {
+  provider: ProviderId;
+  baseUrl: string;
+  model: string;
+  thinking: ChatThinking | undefined;
+  limit: string;
+  customTokens: string;
+}
+
+function sameTarget(row: ChatOptions, chat: Pick<ChatDraft, "baseUrl" | "model">): boolean {
+  return row.base_url === chat.baseUrl && row.model === chat.model;
+}
+
+/** Read the pair the form would save, never the previous effective model or URL.
+ *  Credentials, query and fragment data do not belong in a second setting or a lookup. */
+export function chatDraft(
+  settings: EngineSettings,
+  provider: ProviderStatus,
+  kind: ServiceKind,
+  draft: ProviderDraft,
+): ChatDraft | undefined {
+  const service = provider.llm;
+  if (kind !== "llm" || !service || provider.id === "builtin" || draft.api === "responses")
+    return undefined;
+  const model = draftModel(draft, service, kind);
+  const baseUrl = (draft.baseUrl.trim() || service.default_base_url || "").replace(/\/+$/, "");
+  if (
+    !model ||
+    Array.from(model).length > 512 ||
+    Array.from(baseUrl).length > 2048 ||
+    !/^https?:\/\/[^/?#@\\\s]+(?:\/[^?#\\\s]*)?$/.test(baseUrl) ||
+    (typeof URL.canParse === "function" && !URL.canParse(baseUrl))
+  )
+    return undefined;
+  const edit = draft.chat;
+  if (edit?.provider === provider.id && edit.model === model && edit.baseUrl === baseUrl)
+    return edit;
+  const saved = settings.providers?.[provider.id]?.chat_options?.find((row) =>
+    sameTarget(row, { baseUrl, model }),
+  );
+  const limit = saved?.max_tokens?.toString();
+  const custom = limit !== undefined && !TOKEN_LIMITS.includes(limit);
+  return {
+    provider: provider.id,
+    baseUrl,
+    model,
+    thinking: saved?.thinking,
+    limit: custom ? "custom" : (limit ?? "auto"),
+    customTokens: custom ? limit : "",
+  };
+}
+
+export function automaticChat(chat: ChatDraft): ChatDraft {
+  return { ...chat, thinking: undefined, limit: "auto", customTokens: "" };
+}
+
+export function chatTokenChoices(t: TFunction) {
+  return [
+    { value: "auto", label: t("engines.chat.auto") },
+    ...TOKEN_LIMITS.map((value) => ({ value, label: value })),
+    { value: "custom", label: t("engines.chat.custom") },
+  ];
+}
+
+export function chatThinkingChoices(modes: ChatThinking[], t: TFunction) {
+  return [
+    { value: "auto" as const, label: t("engines.chat.auto") },
+    ...modes.map((value) => ({ value, label: t(`engines.chat.mode.${value}`) })),
+  ];
+}
+
+/** The local core owns model capabilities. An older answer cannot replace the
+ *  choices of a newly selected model. The provider key never enters this query. */
+export function loadChatThinking(
+  backend: Backend,
+  baseUrl: string,
+  model: string,
+  show: (modes: ChatThinking[]) => void,
+): () => void {
+  let current = true;
+  void backend.chatThinkingOptions({ baseUrl, model }).then(
+    (modes) => {
+      if (current) show(modes);
+    },
+    () => undefined,
+  );
+  return () => {
+    current = false;
+  };
+}
+
+function manualChatLimit(chat: ChatDraft): number | undefined {
+  const input = chat.limit === "custom" ? chat.customTokens.trim() : chat.limit;
+  const limit = Number(input);
+  return /^\d+$/.test(input) && limit >= 256 && limit <= 65536 ? limit : undefined;
+}
+
+/** A hint, separate from validation: the user can keep a small output budget.
+ *  In automatic mode only warn if the core recognizes reasoning controls. */
+export function chatReasoningWarning(chat: ChatDraft, modes: readonly ChatThinking[]): boolean {
+  const limit = manualChatLimit(chat);
+  const mayThink = chat.thinking === undefined ? modes.length > 0 : chat.thinking !== "off";
+  return mayThink && limit !== undefined && limit < 2048;
+}
+
+export function chatDraftIssue(
+  settings: EngineSettings,
+  chat: ChatDraft | undefined,
+  t: TFunction,
+): string | undefined {
+  if (!chat) return undefined;
+  if (chat.limit !== "auto" && manualChatLimit(chat) === undefined)
+    return t("engines.chat.invalidTokens");
+  const rows = settings.providers?.[chat.provider]?.chat_options ?? [];
+  if (
+    (chat.limit !== "auto" || chat.thinking !== undefined) &&
+    rows.length >= 64 &&
+    !rows.some((row) => sameTarget(row, chat))
+  )
+    return t("engines.chat.tooMany");
+  return undefined;
+}
+
+/** Change just this pair. An automatic pair takes up no space. */
+function setChatOptions(current: ProviderSettings, chat: ChatDraft) {
+  const rows = [...(current.chat_options ?? [])];
+  const index = rows.findIndex((row) => sameTarget(row, chat));
+  const limit = manualChatLimit(chat);
+  if (chat.thinking === undefined && limit === undefined) {
+    if (index < 0) return;
+    rows.splice(index, 1);
+  } else {
+    const row: ChatOptions = { base_url: chat.baseUrl, model: chat.model };
+    if (chat.thinking !== undefined) row.thinking = chat.thinking;
+    if (limit !== undefined) row.max_tokens = limit;
+    rows[index < 0 ? rows.length : index] = row;
+  }
+  if (rows.length > 0) current.chat_options = rows;
+  else delete current.chat_options;
+}
+
 /** The draft a card opens with: the user's saved choices (never the presets, which are the
  *  placeholders) and an empty key. */
 export function providerDraft(
@@ -190,6 +350,7 @@ export function applyProviderDraft(
   provider: ProviderId,
   kind: ServiceKind,
   draft: Pick<ProviderDraft, "model" | "baseUrl" | "api" | "reasoning">,
+  chat?: ChatDraft,
 ): EngineSettings {
   const current: ProviderSettings = { ...settings.providers?.[provider] };
   const model = draft.model.trim();
@@ -200,6 +361,8 @@ export function applyProviderDraft(
   else delete current[modelKey];
   if (url.length > 0) current[urlKey] = url;
   else delete current[urlKey];
+  if (kind === "llm" && draft.api !== "responses" && chat?.provider === provider)
+    setChatOptions(current, chat);
   if (choosesInterface(provider, kind)) {
     // Chat completions is the default and is not written; the effort goes with Responses only.
     if (draft.api === "responses") current.llm_api = "responses";
@@ -456,7 +619,7 @@ export function checkProviderDraft(
     if (issue !== undefined) return issue;
   } else if (provider.key === "required" && !service?.key.set && draft.key.trim().length === 0)
     return t("engines.check.missingKey");
-  const model = draft.model.trim().length > 0 ? draft.model : (service?.model ?? "");
+  const model = service ? draftModel(draft, service, kind) : draft.model;
   if (model.trim().length === 0) return t("engines.check.missingModel");
   return undefined;
 }

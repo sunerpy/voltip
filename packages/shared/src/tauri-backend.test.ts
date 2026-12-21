@@ -39,6 +39,24 @@ function fakeTransport() {
 }
 
 describe("TauriBackend", () => {
+  // #311: a model draft needs its own controls before the model is selected or probed.
+  it("regression: resolves Chat thinking controls locally and rejects unknown choices", async () => {
+    const t = fakeTransport();
+    const invoke = vi
+      .fn()
+      .mockResolvedValueOnce(["provider_default", "off", "low"])
+      .mockResolvedValueOnce(["bogus"]);
+    const backend = new TauriBackend({ ...t.transport, invoke });
+    const args = { baseUrl: "https://api.deepseek.com", model: "deepseek-flash" };
+    await expect(backend.chatThinkingOptions(args)).resolves.toEqual([
+      "provider_default",
+      "off",
+      "low",
+    ]);
+    expect(invoke).toHaveBeenCalledWith("chat_thinking_options", args);
+    await expect(backend.chatThinkingOptions(args)).rejects.toThrow(/Invalid option/);
+  });
+
   it("validates core_state and forwards commands with their args", async () => {
     const t = fakeTransport();
     const backend = new TauriBackend(t.transport);

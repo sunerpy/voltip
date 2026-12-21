@@ -546,7 +546,80 @@ async fn two_hours_make_240_segments() {
     node.handle.send(CoreCommand::Shutdown).await.unwrap();
 }
 
-/// Past 2000 characters the text is not cleaned up (the history's presets take it in parts); past
+/// Issue #299: a long recording was skipped even when 重新识别 chose a personal LLM for it.
+#[tokio::test]
+async fn regression_issue_299_a_long_retake_uses_its_own_llm_and_keeps_the_paste_limit() {
+    use voltip_core::audio_cache::PolishChoice;
+
+    let rewrite = "长".repeat(long::PASTE_MAX_CHARS + 1);
+    let mut node = start_with(
+        tempfile::tempdir().unwrap(),
+        FakeAudio::speech().long(150),
+        FakeTranscriber::numbered(410, &[], Duration::ZERO),
+        FakeInjector::paste(),
+        10,
+        None,
+        FakeRefiner::ok(&rewrite),
+    );
+    ready(&mut node).await;
+    node.handle.send(CoreCommand::DictationStart).await.unwrap();
+    statuses_until(&mut node, |s| listening_with(s, SegmentProgress { done: 5, total: 5 })).await;
+    let (done, _) = stop(&mut node).await;
+    assert!(matches!(done, DictationPhase::Done { refined: false, .. }));
+    let entry = newest_entry(&mut node).await;
+    let cache = cache_until(&mut node, |v| v.recordings.first().is_some_and(|r| r.status.entry() == Some(entry.id))).await;
+    let id = cache.recordings[0].id;
+    let models = RetakeModels { refine: Some(PolishChoice::Remote { provider: ProviderId::Ollama, model: "personal".into() }), ..Default::default() };
+    node.handle.send(CoreCommand::AudioRetake { id, models }).await.unwrap();
+    let seen = statuses_until(&mut node, |s| s.phase.is_terminal()).await;
+    assert!(matches!(&seen.last().unwrap().phase, DictationPhase::Done { raw_text, refined: true, via: Via::Clipboard, .. }
+        if raw_text.chars().count() > long::REFINE_MAX_CHARS));
+    assert_eq!(node.refiner.calls(), 1);
+    assert_eq!(newest_entry(&mut node).await.refine_provider, Some(ProviderId::Ollama));
+
+    // The same LLM now selected for ordinary takes: the final length still protects a paste.
+    let mut engines = fake_engines();
+    engines.llm_provider = ProviderId::Ollama;
+    engines.providers.entry(ProviderId::Ollama).or_default().llm_model = Some("personal".into());
+    node.handle.send(CoreCommand::SetEngines(engines)).await.unwrap();
+    wait(&mut node, |e| matches!(e, CoreEvent::Engines(s) if s.llm_provider == Some(ProviderId::Ollama)).then_some(())).await;
+    node.handle.send(CoreCommand::DictationStart).await.unwrap();
+    statuses_until(&mut node, |s| listening_with(s, SegmentProgress { done: 5, total: 5 })).await;
+    let (done, _) = stop(&mut node).await;
+    assert!(matches!(done, DictationPhase::Done { refined: true, clipboard_code: Some(ClipboardCode::TooLong), .. }));
+    assert_eq!(node.refiner.calls(), 2);
+    assert_eq!(node.injector.clipboard_copies(), [rewrite.clone(), rewrite]);
+    node.handle.send(CoreCommand::Shutdown).await.unwrap();
+}
+
+/// Issue #299: streaming_final and a file-backed take must agree on using the personal LLM.
+#[tokio::test]
+async fn regression_issue_299_a_long_streaming_final_is_polished_once() {
+    let text = "字".repeat(long::REFINE_MAX_CHARS + 1);
+    let streaming = FakeStreaming::words(vec![text.clone()], 1);
+    let mut node = start_streaming(FakeAudio::speech().long(150), FakeTranscriber::err("unexpected"), streaming, OutputMode::StreamingFinal);
+    ready(&mut node).await;
+    let mut engines = EngineSettings {
+        output_mode: OutputMode::StreamingFinal,
+        llm_provider: ProviderId::Ollama,
+        local_preview: true,
+        refine_enabled: true,
+        ..fake_engines()
+    };
+    engines.providers.entry(ProviderId::Ollama).or_default().llm_model = Some("personal".into());
+    node.handle.send(CoreCommand::SetEngines(engines)).await.unwrap();
+    wait(&mut node, |e| matches!(e, CoreEvent::Engines(s) if s.llm_provider == Some(ProviderId::Ollama)).then_some(())).await;
+    node.handle.send(CoreCommand::DictationStart).await.unwrap();
+    statuses_until(&mut node, |s| matches!(&s.phase, DictationPhase::Listening { live: Some(words), .. } if !words.committed.is_empty())).await;
+    wait_recorded(node.dir.path(), 150).await;
+    let (done, _) = stop(&mut node).await;
+    assert!(matches!(done, DictationPhase::Done { refined: true, mode: OutputMode::StreamingFinal, .. }));
+    assert_eq!(node.refiner.inputs(), [(text, Vec::new())]);
+    assert_eq!(node.injector.injected(), ["润色后的全文。"]);
+    node.handle.send(CoreCommand::Shutdown).await.unwrap();
+}
+
+/// Past 2000 characters the built-in service skips the clean-up (the history's presets take it in parts); past
 /// 5000 it is left on the clipboard instead of pasted, and the history says why.
 #[tokio::test]
 async fn long_texts_skip_the_clean_up_and_very_long_ones_the_paste() {

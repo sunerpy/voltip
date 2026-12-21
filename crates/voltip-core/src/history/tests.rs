@@ -898,6 +898,40 @@ fn floor(dir: &std::path::Path) -> u64 {
 
 const ALL: usize = usize::MAX;
 
+/// Issue #299: a phone's mirror serialized the full original selection of a long voice edit.
+/// Budget the bytes that actually leave the computer, on both reset and incremental sync.
+#[test]
+fn regression_issue_299_mirror_omits_only_long_edit_selections() {
+    use crate::sync::{BulkBody, cbor_len};
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = HistoryStore::open(dir.path());
+    let edit =
+        |selection| HistoryEntry { kind: TakeKind::Edit, edit: Some(EditRecord { instruction: "改成书面语".into(), selection }), ..entry("改写结果") };
+    let short = edit("😀".repeat(2000));
+    let long = edit(format!("🔒{}", "字".repeat(2000)));
+    store.push(short.clone(), MAX_ENTRIES).unwrap();
+    store.push(long.clone(), MAX_ENTRIES).unwrap();
+    let mut sent = long.clone();
+    sent.edit.as_mut().unwrap().selection.clear();
+    let batch = store.changes_since(None, 0, ALL).unwrap();
+    assert!(batch.reset && !batch.more && batch.shortened.is_empty());
+    let (epoch, since) = (batch.epoch, batch.to);
+    let wire = BulkBody::batch(1, 1, batch).encode().unwrap();
+    assert!(!String::from_utf8_lossy(&wire).contains('🔒'), "the original selection reached the phone's wire");
+    let BulkBody::MirrorBatch { upserts, .. } = BulkBody::decode(&wire).unwrap() else { panic!("not a mirror batch") };
+    let budget = cbor_len(&short) + cbor_len(&sent);
+    assert!(!store.changes_since(None, 0, budget).unwrap().more, "both entries fit without the private selection");
+    assert_eq!(upserts, [short, sent.clone()]);
+    assert_eq!(store.get(long.id).unwrap().as_ref(), Some(&long), "the original is still on the computer");
+
+    store.star(long.id, true).unwrap();
+    sent.starred = true;
+    let delta = store.changes_since(Some(epoch), since, ALL).unwrap();
+    assert!(!delta.reset && !delta.more);
+    assert_eq!(delta.upserts, [sent]);
+    assert_eq!(store.get(long.id).unwrap().unwrap().edit, long.edit);
+}
+
 #[test]
 fn every_write_takes_a_revision() {
     let dir = tempfile::tempdir().unwrap();

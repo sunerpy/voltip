@@ -20,6 +20,7 @@ import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { BackendProvider, useUiState } from "../../backend/BackendProvider";
 import { I18nProvider } from "../../i18n/I18nProvider";
+import { PresentationProvider } from "../../presentation/PresentationProvider";
 import { FeatureShellProvider } from "../shell";
 import { ProviderCards, ProviderDetail } from "./ProviderCard";
 import { PROBE_WAIT_MS, useProviderProbe } from "./useProviderProbe";
@@ -98,6 +99,189 @@ function renderCard(
 }
 
 describe("ProviderCards (desktop model pages and phone settings)", () => {
+  // #311: deepseek-flash used up a short answer's budget on reasoning. The drawer
+  // needs the model's controls and a per-request limit, independent of the key.
+  it("regression: Chat controls use the draft endpoint and model and save only that pair", async () => {
+    const user = userEvent.setup();
+    const backend = new MockBackend();
+    const lookup = vi.spyOn(backend, "chatThinkingOptions");
+    renderCard(backend, { id: "deepseek", kind: "llm" });
+    const form = within(await screen.findByTestId("provider-form"));
+    const toggle = form.getByRole("button", { name: t("engines.chat.advanced") });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(lookup).not.toHaveBeenCalled();
+    await user.type(form.getByLabelText(t("engines.field.key")), "test-key");
+    await user.click(toggle);
+    const thinking = await form.findByRole("combobox", { name: t("engines.chat.thinking") });
+    expect(lookup).toHaveBeenCalledWith({
+      baseUrl: "https://api.deepseek.com",
+      model: "deepseek-flash",
+    });
+    expect(thinking).toHaveValue("auto");
+    expect(within(thinking).queryByRole("option", { name: t("engines.chat.mode.on") })).toBeNull();
+    await user.selectOptions(thinking, "off");
+    const output = form.getByRole("combobox", { name: t("engines.chat.maxTokens") });
+    await user.selectOptions(output, "custom");
+    const input = form.getByLabelText(t("engines.chat.customTokens"));
+    await user.type(input, "255");
+    const save = form.getByRole("button", { name: t("engines.save") });
+    await user.click(toggle);
+    await user.click(save);
+    expect(backend.peek().settings.engines.providers?.deepseek).toBeUndefined();
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(form.getByRole("alert")).toHaveTextContent(t("engines.chat.invalidTokens"));
+    const custom = form.getByLabelText(t("engines.chat.customTokens"));
+    await user.clear(custom);
+    await user.type(custom, "5000");
+    await user.click(save);
+    const row = {
+      base_url: "https://api.deepseek.com",
+      model: "deepseek-flash",
+      thinking: "off",
+      max_tokens: 5000,
+    };
+    await waitFor(() =>
+      expect(backend.peek().settings.engines.providers?.deepseek?.chat_options).toEqual([row]),
+    );
+    const model = form.getByRole("combobox", { name: t("engines.field.model") });
+    await user.selectOptions(model, "deepseek-v4-pro");
+    expect(await form.findByRole("combobox", { name: t("engines.chat.thinking") })).toHaveValue(
+      "auto",
+    );
+    const limit = form.getByRole("combobox", { name: t("engines.chat.maxTokens") });
+    expect(limit).toHaveValue("auto");
+    await user.selectOptions(limit, "8192");
+    await user.click(save);
+    await waitFor(() =>
+      expect(backend.peek().settings.engines.providers?.deepseek?.chat_options).toEqual([
+        row,
+        { base_url: row.base_url, model: "deepseek-v4-pro", max_tokens: 8192 },
+      ]),
+    );
+    await user.selectOptions(model, row.model);
+    expect(form.getByLabelText(t("engines.chat.customTokens"))).toHaveValue("5000");
+    await user.click(form.getByRole("button", { name: t("engines.chat.reset") }));
+    await user.click(save);
+    expect(backend.peek().settings.engines.providers?.deepseek?.chat_options).toEqual([
+      { base_url: row.base_url, model: "deepseek-v4-pro", max_tokens: 8192 },
+    ]);
+    backend.destroy();
+  });
+
+  // #311: the provider stopped at the output limit before returning the requested text.
+  it("regression: a small reasoning budget warns without blocking the Chat save", async () => {
+    const user = userEvent.setup();
+    const backend = new MockBackend();
+    renderCard(backend, { id: "deepseek", kind: "llm" });
+    const form = within(await screen.findByTestId("provider-form"));
+    await user.type(form.getByLabelText(t("engines.field.key")), "test-key");
+    await user.click(form.getByRole("button", { name: t("engines.chat.advanced") }));
+    const thinking = await form.findByRole("combobox", { name: t("engines.chat.thinking") });
+    const output = form.getByRole("combobox", { name: t("engines.chat.maxTokens") });
+    const warning = () => form.queryByText(t("engines.chat.reasoningWarning"));
+    await user.selectOptions(thinking, "high");
+    expect(warning()).toBeNull();
+    await user.selectOptions(output, "custom");
+    const input = form.getByLabelText(t("engines.chat.customTokens"));
+    await user.type(input, "2047");
+    expect(warning()).toHaveAttribute("role", "status");
+    await user.click(form.getByRole("button", { name: t("engines.save") }));
+    expect(backend.peek().settings.engines.providers?.deepseek?.chat_options?.[0]).toMatchObject({
+      thinking: "high",
+      max_tokens: 2047,
+    });
+    await user.selectOptions(thinking, "off");
+    expect(warning()).toBeNull();
+    await user.selectOptions(thinking, "auto");
+    expect(warning()).toBeInTheDocument();
+    await user.clear(input);
+    await user.type(input, "2048");
+    expect(warning()).toBeNull();
+    backend.destroy();
+  });
+
+  it("ignores old thinking answers after changing the address and hides Chat for Responses", async () => {
+    const user = userEvent.setup();
+    const backend = new MockBackend();
+    let resolve!: (modes: ["off"]) => void;
+    const lookup = vi
+      .spyOn(backend, "chatThinkingOptions")
+      .mockImplementationOnce(
+        () =>
+          new Promise<["off"]>((done) => {
+            resolve = done;
+          }),
+      )
+      .mockResolvedValue([]);
+    renderCard(backend, { id: "custom", kind: "llm" });
+    const form = within(await screen.findByTestId("provider-form"));
+    await user.type(form.getByLabelText(t("engines.field.modelCustom")), "draft");
+    const url = form.getByLabelText(t("engines.field.baseUrl"));
+    await user.type(url, "https://api.example.test/v1/");
+    await user.click(form.getByRole("button", { name: t("engines.chat.advanced") }));
+    expect(lookup).toHaveBeenCalledWith({ baseUrl: "https://api.example.test/v1", model: "draft" });
+    await user.type(url, "new");
+    expect(lookup).toHaveBeenLastCalledWith({
+      baseUrl: "https://api.example.test/v1/new",
+      model: "draft",
+    });
+    await act(async () => {
+      resolve(["off"]);
+    });
+    expect(form.queryByRole("combobox", { name: t("engines.chat.thinking") })).toBeNull();
+    expect(form.getByRole("combobox", { name: t("engines.chat.maxTokens") })).toHaveValue("auto");
+    await user.selectOptions(
+      form.getByRole("combobox", { name: t("engines.field.api") }),
+      "responses",
+    );
+    expect(form.queryByRole("button", { name: t("engines.chat.advanced") })).toBeNull();
+    expect(form.getByRole("combobox", { name: t("engines.field.reasoning") })).toBeInTheDocument();
+    backend.destroy();
+  });
+
+  it("the touch drawer never looks up a private URL and can save a limit when thinking is unavailable", async () => {
+    const user = userEvent.setup();
+    const backend = new MockBackend({
+      role: "phone",
+      settings: {
+        engines: {
+          ...defaultEngineSettings(),
+          providers: {
+            custom: {
+              llm_url: "https://user:password@example.test/v1?key=test",
+              llm_model: "small",
+            },
+          },
+        },
+      },
+    });
+    const lookup = vi
+      .spyOn(backend, "chatThinkingOptions")
+      .mockRejectedValue(new Error("unavailable"));
+    shell(
+      backend,
+      <PresentationProvider value="touch">
+        <Detail id="custom" kind="llm" onClose={vi.fn()} />
+      </PresentationProvider>,
+    );
+    const form = within(await screen.findByTestId("provider-form"));
+    const toggle = { name: t("engines.chat.advanced") };
+    expect(form.queryByRole("button", toggle)).toBeNull();
+    const url = form.getByLabelText(t("engines.field.baseUrl"));
+    await user.clear(url);
+    await user.type(url, "https://example.test/v1");
+    await user.click(form.getByRole("button", toggle));
+    expect(lookup.mock.calls).toEqual([[{ baseUrl: "https://example.test/v1", model: "small" }]]);
+    expect(form.queryByRole("button", { name: t("engines.chat.thinking") })).toBeNull();
+    await user.click(form.getByRole("button", { name: t("engines.chat.maxTokens") }));
+    await user.click(screen.getByRole("option", { name: "32768" }));
+    await user.click(form.getByRole("button", { name: t("engines.setCurrent") }));
+    expect(backend.peek().settings.engines.providers?.custom?.chat_options).toEqual([
+      { base_url: "https://example.test/v1", model: "small", max_tokens: 32768 },
+    ]);
+    backend.destroy();
+  });
+
   it("saves a vendor's model and key, deletes the key and resets the card", async () => {
     const user = userEvent.setup();
     const backend = new MockBackend();

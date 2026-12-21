@@ -32,6 +32,8 @@ When AI polish is on, the recognised text is sent to the AI service you chose. F
 
 The switches are under **Settings → Scenes**, in **Context sent to AI polish**. With AI polish off, or in the **Type as you speak** output mode, no text is sent for polishing.
 
+Your own AI service can receive the full transcript or selection even when it exceeds 2,000 characters. Voltip excludes the built-in service as a fallback for these requests. With history on, the original selection of a long voice edit is kept in local history only. Copies synced to your phone and new backups include the instruction and rewrite, which may contain parts of the original.
+
 With Google AI Studio and a key on its free tier, Google may use the text it receives to improve its products, as its terms for unpaid services say; a key from a Google Cloud project with billing turned on is not used that way.
 
 ## The built-in service

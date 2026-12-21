@@ -47,10 +47,10 @@ pub use dictation::{
     LocalFailure, MAX_DONE_DWELL_MS, MAX_EDIT_SELECTION_CHARS, MIN_DONE_DWELL_MS, ProcessingStage, RefineFailure, Segment, SelectionTiming, TakeKind,
 };
 pub use engines::{
-    BuiltIn, ChineseScript, ClipboardAfter, CredentialFieldStatus, CredentialSetStatus, EngineIssue, EngineSettings, EngineStatus, FallbackModel,
-    FallbackModelStatus, FallbackPlan, FallbackRow, FallbackRowState, FallbackSettings, FallbackSkip, FallbackStatus, FallbackTarget, InjectMode, LiveSource,
-    LocalDevice, LocalModelRef, MAX_FALLBACK_MODELS, MAX_LOCAL_THREADS, OutputMode, ProviderSettings, ProviderStatus, RemoteService, ResolvedEngines,
-    SecretSource, SecretState, ServiceStatus, SiteStatus, SwitchedWindow, UserSecrets,
+    BuiltIn, ChatOptions, ChatThinking, ChineseScript, ClipboardAfter, CredentialFieldStatus, CredentialSetStatus, EngineIssue, EngineSettings, EngineStatus,
+    FallbackModel, FallbackModelStatus, FallbackPlan, FallbackRow, FallbackRowState, FallbackSettings, FallbackSkip, FallbackStatus, FallbackTarget,
+    InjectMode, LiveSource, LocalDevice, LocalModelRef, MAX_FALLBACK_MODELS, MAX_LOCAL_THREADS, OutputMode, ProviderSettings, ProviderStatus, RemoteService,
+    ResolvedEngines, SecretSource, SecretState, ServiceStatus, SiteStatus, SwitchedWindow, UserSecrets,
 };
 pub use history::{
     EditRecord, EntryOrigin, HistoryEntry, HistoryHits, HistoryPage, HistoryQuery, HistoryReader, HistoryStats, HistoryStatsBucket, HistoryStore, OriginKind,

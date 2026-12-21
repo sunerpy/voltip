@@ -55,6 +55,14 @@ pub use plan::{
 /// #193: about 3 s per address for the built-in services' three).
 pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
+/// One long personal polish or edit request (issue #299). Allow 30 seconds to start
+/// and one second per 25 expected output characters, rounded up. Both the client
+/// and the fallback chain estimate an answer as long as the original input.
+pub fn long_text_timeout(estimated_output_chars: usize) -> Duration {
+    let chars = u64::try_from(estimated_output_chars).unwrap_or(u64::MAX);
+    Duration::from_secs((30 + chars.div_ceil(25)).clamp(120, 600))
+}
+
 /// Resolves a name for a direct connection in tests ([`Network::set_resolver`]); a proxy resolves
 /// the names it is given itself.
 pub(crate) type Resolver = Arc<dyn Fn(&str, u16) -> std::io::Result<Vec<SocketAddr>> + Send + Sync>;

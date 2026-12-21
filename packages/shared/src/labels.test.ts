@@ -862,8 +862,14 @@ describe("voice edit labels (section 19)", () => {
     const failed = (code: DictationFailureCode, message = "x") =>
       ({ phase: "failed", code, message }) as const;
     expect(takeFailureText(edit(failed("no_selection")))).toBe("没有选中文本");
+    // #311: failed edits have no history entry. Explain how to retry in the error itself.
+    expect(
+      takeFailureText(
+        edit(failed("refine", "refine: refine answer was cut off at the output limit")),
+      ),
+    ).toContain("调高最大输出");
     expect(takeFailureText(edit(failed("selection_too_long")))).toBe(
-      "选中文本过长（上限 2000 字）",
+      "内置服务最多改写 2000 字，可切换到自己的 AI 服务",
     );
     expect(takeFailureText(edit(failed("edit_unavailable")))).toBe(
       "编辑需要 AI 润色服务，请先配置润色密钥",
@@ -1082,7 +1088,7 @@ describe("refineModelText", () => {
       "未润色 · 服务繁忙",
     );
     expect(refineModelText({ refined: false, refine_failure: "too_long" }, "en")).toBe(
-      "Not polished · over 2,000 characters",
+      "Not polished · over the built-in limit of 2,000 characters",
     );
     expect(notRefinedText("empty")).toBe("未润色 · 返回了空结果");
     // §3.12: an answer cut off at the model's output limit says what was kept, in one sentence.

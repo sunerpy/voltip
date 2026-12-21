@@ -1875,6 +1875,23 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
   });
 });
 
+describe("per-model Chat settings", () => {
+  it("regression: preserves personal output and thinking options while validating the wire values", () => {
+    const option = {
+      base_url: "https://api.deepseek.com",
+      model: "deepseek-flash",
+      max_tokens: 8192,
+      thinking: "off",
+    };
+    const parse = (row: unknown) =>
+      engineSettingsSchema.parse({ providers: { deepseek: { chat_options: [row] } } });
+    expect(parse(option).providers?.deepseek?.chat_options).toEqual([option]);
+    for (const max_tokens of [0, 255, 1.5, 65537])
+      expect(() => parse({ ...option, max_tokens })).toThrow(/max_tokens/);
+    expect(() => parse({ ...option, thinking: "unavailable" })).toThrow(/thinking/);
+  });
+});
+
 describe("history queries (docs/dictation.md section 4.4)", () => {
   it("the answers the Rust side writes parse with the schemas", () => {
     const fixture = z.record(z.string(), z.unknown()).parse(loadFixture("history-queries.json"));

@@ -1031,6 +1031,8 @@ fn provider_probe_answers_with_a_reason_or_the_model_list() {
         DictationPorts { service_probe: Some(Arc::new(voltip_desktop_lib::dictation::HttpServiceProbe::new(&voltip_net::Network::new()))), ..fakes::ports() };
     with_running_app_on(ports, |_, webview, rx| {
         wait_state(webview, |s| s.identity.is_some());
+        let controls = invoke(webview, "chat_thinking_options", json!({ "baseUrl": "https://api.deepseek.com", "model": "deepseek-flash" })).unwrap();
+        assert!(controls.as_array().unwrap().contains(&json!("off")));
         assert_eq!(invoke(webview, "provider_probe", json!({ "provider": "openai", "kind": "asr" })), Ok(Value::Null));
         wait_event(rx, "probe (no key)", |e| e["type"] == "provider_probe" && e["provider"] == "openai" && e["reason"] == "key_missing");
         assert_eq!(invoke(webview, "provider_probe", json!({ "provider": "custom", "kind": "llm" })), Ok(Value::Null));
@@ -2358,6 +2360,7 @@ fn command_list_matches_the_handlers_the_typescript_contract_and_the_fixtures() 
             "settings_window_open",
             "settings_window_ready",
             "main_window_navigate",
+            "chat_thinking_options",
             "provider_console_open",
             "project_link_open",
             "guide_open",

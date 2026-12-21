@@ -24,6 +24,16 @@ class BubblePasteDecisionTest {
         assertEquals(PASTE, outcome())
     }
 
+    // Issue #299: the core kept a 5,001-character long take on the clipboard, but the bubble
+    // still sent ACTION_PASTE. A normal phone result also has via=clipboard, with no code.
+    @Test
+    fun `regression - the bubble respects the core clipboard fallback for a long take`() {
+        assertEquals(false, BubblePasteDecision.shouldRequestPaste(true, "too_long"))
+        assertEquals(false, BubblePasteDecision.shouldRequestPaste(true, "target_changed"))
+        assertEquals(false, BubblePasteDecision.shouldRequestPaste(false, ""))
+        assertEquals(true, BubblePasteDecision.shouldRequestPaste(true, ""))
+    }
+
     @Test
     fun `a release without the gesture only copies`() {
         assertEquals(COPIED, outcome(requested = false))

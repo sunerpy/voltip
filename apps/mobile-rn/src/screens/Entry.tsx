@@ -7,6 +7,7 @@ import { usePreventRemove } from "@react-navigation/native";
 import {
   BUILTIN_PRESETS,
   type ExportFormat,
+  type PhoneTextView,
   type FixKind,
   type HistoryEntry as HistoryEntryData,
   type TextRange,
@@ -18,6 +19,7 @@ import {
   formatCount,
   formatDuration,
   outcomeLabel,
+  phoneHistoryText,
   prefillFor,
   presetLabel,
   presetRefLabel,
@@ -66,8 +68,6 @@ import {
   useAppTheme,
 } from "../ui/kit";
 import { SelectField } from "../ui/Select";
-
-type TextView = "polished" | "raw" | "processed";
 
 /** The entry `id` from the core (`history_entry`), asked again on every history event: `undefined`
  *  until the answer, `null` once it is gone. */
@@ -220,7 +220,7 @@ export function Entry() {
   const ui = useUiState();
   const tooLarge = ui.phone_outbox_too_large.includes(id);
   const process = useHistoryProcess(id);
-  const [view, setView] = useState<TextView>("polished");
+  const [view, setView] = useState<PhoneTextView>("polished");
 
   // 纠正识别错误 (§16.9 4): only for a take this phone recognised, with words in its original text.
   const scope = entry == null ? undefined : fixScope(entry, "phone");
@@ -293,9 +293,7 @@ export function Entry() {
     );
 
   const processed = process.view.state === "done" ? process.view.processed : entry.processed;
-  const shown: TextView = view === "processed" && processed === undefined ? "polished" : view;
-  const text =
-    shown === "raw" ? entry.raw_text : shown === "processed" ? (processed?.text ?? "") : entry.text;
+  const { views, shown, text } = phoneHistoryText(entry, processed, view, locale);
   const outcome = outcomeLabel(entry.outcome, locale);
   // A take a computer delivered: the phone has the text the computer reported and the length of the
   // audio; the models and timings are in the computer's history.
@@ -353,13 +351,6 @@ export function Entry() {
     setSheetOpen(false);
     navigation.navigate("Dictionary");
   };
-  const views: { value: TextView; label: string }[] = [
-    { value: "polished", label: t("history.view.polished") },
-    { value: "raw", label: t("history.view.raw") },
-    ...(processed === undefined
-      ? []
-      : [{ value: "processed" as const, label: t("history.view.processed") }]),
-  ];
 
   const header = (
     <EntryHeader
@@ -401,7 +392,7 @@ export function Entry() {
   return (
     <Page testID="phone-entry">
       {header}
-      {entry.refined && (
+      {views.length > 1 && (
         <SegmentedButtons
           value={shown}
           onValueChange={(v) => {
@@ -411,7 +402,9 @@ export function Entry() {
         />
       )}
       {shown === "processed" && processed !== undefined && (
-        <Hint>{t("history.view.processedBy", { preset: processed.preset.name })}</Hint>
+        <Hint>
+          {t("history.view.processedBy", { preset: presetRefLabel(processed.preset, locale) })}
+        </Hint>
       )}
       <EntryText text={text} testID="phone-entry-text" />
       <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
@@ -485,8 +478,12 @@ export function Entry() {
             // docs/dictation.md §3.12: why the polish failed, with what the service said.
             <FactRow
               label={t("history.refineNote.reasonLabel")}
-              value={serviceReasonText(entry.refine_error, locale)}
-              mono
+              value={
+                entry.refine_failure === "truncated"
+                  ? t("history.refineNote.truncated")
+                  : serviceReasonText(entry.refine_error, locale)
+              }
+              mono={entry.refine_failure !== "truncated"}
             />
           )}
           {!sent && entry.preset !== undefined && (

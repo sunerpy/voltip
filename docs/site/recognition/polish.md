@@ -14,6 +14,18 @@ AI polish uses the service and model chosen on the **AI models** page, or from t
 
 If the service does not answer, is busy, or its answer is cut off at the length limit, the recognised text is inserted without polish, and the dictation is not lost; once it is in, the overlay says it was not polished and why, for example **service busy**. The history's details say why too, including what the service answered, and let you [polish it again](/dictation/history#recognise-or-polish-again). For the notice the built-in service shows when it is busy, see [The built-in service](/recognition/cloud#the-built-in-service). When the selected model's quota is used up, AI polish can move on to other models in order: see **When a model's quota runs out** in [Cloud services](/recognition/cloud).
 
+## Advanced model settings
+
+<StatusTag status="building" />
+
+When using your own AI service, open the provider on **AI models**, choose a model and expand **Advanced settings**. Leave both options on **Automatic (recommended)** for everyday use. Each provider, endpoint and model has its own settings. Choose **Reset to automatic** and save to clear them for the current model. Fallback models use their own settings.
+
+- **Thinking** shows the choices available for the model. Automatic favours short waits. For example, it turns thinking off for `deepseek-flash` and `deepseek-v4-pro` when connected directly to DeepSeek. **Provider default** leaves the decision to the service. Higher reasoning effort can increase latency and usage.
+- **Maximum output** limits the number of tokens per response, including reasoning and the answer. Automatic adjusts the budget to the task and the length of the text. It requests up to 16,384 tokens on models verified to support larger outputs and up to 4,096 on other models. Check the model’s limits before working with long texts. For longer rewrites, choose a fixed limit or enter a whole number from 256 to 65,536. The provider can reject an excessive limit, and a low one may cut the answer short. A higher limit does not expand the model’s context window.
+- These settings apply to Chat Completions. For the custom Responses interface, choose **Reasoning effort** as before. Voltip sends no output limit there.
+
+For texts or selections over 2,000 characters, Voltip allows more time based on the input length, up to 10 minutes per request to your own service. A timeout leaves the transcript or selection intact. Voltip does not send it again to a fallback model or skip this service next time. The provider may still charge for work already done.
+
 ## Presets
 
 A preset tells AI polish what to do with the recognised text. Choose the one in use from the preset menu on the home page or next to the **AI Polish** switch, from **AI Polish** in the tray menu, or under **Presets** on the **AI models** page. While AI polish runs, the overlay shows the name of the preset, and each history entry records it.

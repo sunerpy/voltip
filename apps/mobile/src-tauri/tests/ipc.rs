@@ -583,6 +583,8 @@ fn hotkeys_are_refused_but_engines_secrets_and_history_work() {
         assert!(!serde_json::to_string(&st).unwrap().contains("gsk_x"));
         // These ports are the fakes, without an HTTP probe: the core answers `unsupported`, it does
         // not hang (the phone's own probe: `provider_probe_lists_the_models_through_the_http_probe`).
+        let controls = invoke(webview, "chat_thinking_options", json!({ "baseUrl": "https://api.deepseek.com", "model": "deepseek-flash" })).unwrap();
+        assert!(controls.as_array().unwrap().contains(&json!("off")));
         assert_eq!(invoke(webview, "provider_probe", json!({ "provider": "groq", "kind": "llm" })), Ok(Value::Null));
         wait_event(rx, "provider_probe", |e| e["type"] == "provider_probe" && e["reason"] == "unsupported");
         // Key pages and the repository open in the phone's browser (user decision 2026-10-01; they
@@ -904,6 +906,7 @@ fn command_list_matches_the_handlers_the_typescript_contract_and_the_fixtures() 
             "permissions_request",
             "inject_preflight",
             "paste_text",
+            "chat_thinking_options",
             "provider_console_open",
             "project_link_open",
             "guide_open",

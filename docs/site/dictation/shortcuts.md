@@ -112,7 +112,7 @@ A recording stops by itself when it reaches **Longest recording** under Settings
 
 A recording longer than 2 minutes is recognised in segments while you speak. Voltip cuts it where you pause, about every 20 to 30 seconds, and the overlay counts the segments; when you stop, only the last ones are left, so the text is ready soon after. A part that could not be recognised is marked in the text with its time, for example `[未识别 00:12:30–00:13:00]`.
 
-- AI polish runs only when the text is 2,000 characters or shorter. A longer text is inserted as recognised; in the [history](/dictation/history#long-recordings) you can process it with an AI preset in parts.
+- The built-in service polishes up to 2,000 characters of a long recording. Your own AI service can receive longer texts in full, subject to its limits. In the [history](/dictation/history#long-recordings) you can process it with an AI preset in parts.
 - A text longer than 5,000 characters is not pasted. It stays on the clipboard.
 - While a long recording runs, its audio is written to a file in Voltip's data folder. The file is deleted when the recording ends.
 

@@ -188,7 +188,7 @@ AI 润色的模型列表里推荐的第一个是 `mistral-small-latest`（Mistra
 2. 在 [API keys](https://platform.deepseek.com/api_keys) 页面创建 API key。
 3. 在「AI 模型」页 DeepSeek 的设置中填写。
 
-- 推荐模型：`deepseek-flash` 和 `deepseek-v4-pro`。
+- 推荐模型：`deepseek-flash` 和 `deepseek-v4-pro`。直连时的思考模式和最大输出见[模型高级设置](/zh/recognition/polish#模型高级设置)。
 - 官方文档：[首次调用 API](https://api-docs.deepseek.com/zh-cn/)、[错误码](https://api-docs.deepseek.com/zh-cn/quick_start/error_codes)。
 
 ## Kimi {#kimi}
@@ -288,4 +288,4 @@ AI 润色的模型列表里推荐的第一个是 `mistral-small-latest`（Mistra
 
 - 选择 Responses 后，可以设置「推理强度」（minimal、low、medium、high、xhigh）；选择「不设置」时使用服务的默认值。
 - 请求不带温度和输出长度上限：推理模型和这些网关通常不接受这两项。请求会要求服务不保存这次的内容。
-- 例如使用本机的 kiro-provider：接口地址 `http://127.0.0.1:8787/v1`，模型 `claude-opus-5-5`，接口类型 Responses，推理强度 high。推理强度越高，润色越慢；一次润色超过 30 秒时，Voltip 插入未经润色的识别结果。
+- 例如使用本机的 kiro-provider：接口地址 `http://127.0.0.1:8787/v1`，模型 `claude-opus-5-5`，接口类型 Responses，推理强度 high。推理强度越高，润色越慢；如果请求超时，Voltip 保留未经润色的识别结果。

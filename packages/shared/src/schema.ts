@@ -218,7 +218,27 @@ export const REASONING_EFFORTS = ["minimal", "low", "medium", "high", "xhigh"] a
 export const reasoningEffortSchema = z.enum(REASONING_EFFORTS);
 export type ReasoningEffort = z.infer<typeof reasoningEffortSchema>;
 
+/** A Chat Completions override. Absence means automatic sizing / controls. */
+export const chatThinkingSchema = z.enum([
+  "provider_default",
+  "off",
+  "on",
+  "low",
+  "medium",
+  "high",
+  "max",
+]);
+export type ChatThinking = z.infer<typeof chatThinkingSchema>;
+export const chatOptionsSchema = z.object({
+  base_url: z.string().min(1),
+  model: z.string().min(1),
+  thinking: chatThinkingSchema.optional(),
+  max_tokens: z.number().int().min(256).max(65536).optional(),
+});
+export type ChatOptions = z.infer<typeof chatOptionsSchema>;
+
 export const providerSettingsSchema = z.object({
+  chat_options: z.array(chatOptionsSchema).max(64).optional(),
   asr_model: z.string().optional(),
   asr_url: z.string().optional(),
   llm_model: z.string().optional(),
@@ -1016,7 +1036,7 @@ export const processingStageSchema = z.enum(PROCESSING_STAGES);
 export type ProcessingStage = z.infer<typeof processingStageSchema>;
 
 /** `voltip_core::dictation::FailureCode`: which stage of the pipeline failed. The five voice-edit
- *  codes (docs/dictation.md §19.4): nothing selected, a selection over `MAX_EDIT_SELECTION_CHARS`,
+ *  codes (docs/dictation.md §19.4): nothing selected, a selection over the built-in limit,
  *  the selection could not be read, no LLM configured, a terminal in front (the copy chord would
  *  interrupt it, §19.2). The two home-take codes (§36): no Home Assistant is set up, so the
  *  microphone never opened, and the request to Home Assistant failed. `quota`: the model's quota
@@ -1335,7 +1355,7 @@ export const TAKE_KINDS = ["dictation", "edit", "home"] as const;
 export const takeKindSchema = z.enum(TAKE_KINDS);
 export type TakeKind = z.infer<typeof takeKindSchema>;
 
-/** `voltip_core::MAX_EDIT_SELECTION_CHARS`: a longer selection is refused (`selection_too_long`). */
+/** `voltip_core::MAX_EDIT_SELECTION_CHARS`: the built-in service refuses a longer selection. */
 export const MAX_EDIT_SELECTION_CHARS = 2000;
 
 // ---- scenes and context (docs/dictation.md §18) -----------------------------------------------
@@ -4032,6 +4052,8 @@ export interface CommandArgs {
   };
   /** List a provider's models with the saved endpoint and key as a model list opens
    *  (docs/dictation.md §3.3); the list arrives in an `engines` event (`ServiceStatus.listed`). */
+  /** Local capability lookup only. No HTTP request or key. */
+  chat_thinking_options: { baseUrl: string; model: string };
   provider_models_refresh: { provider: ProviderId; kind: ServiceKind };
   /** Open the vendor's API-key page (`page` absent or `key`), its page of free quota and usage
    *  (`quota`) or the page where its service is activated (`setup`) in the browser (catalogue URLs
@@ -4382,6 +4404,7 @@ export type QueryCommand =
   | "backup_discard"
   | "backup_folder_choose"
   | "backup_folder_open"
+  | "chat_thinking_options"
   | "provider_console_open"
   | "project_link_open"
   | "guide_open"
@@ -4445,6 +4468,7 @@ export const QUERY_COMMANDS: readonly QueryCommand[] = [
   "backup_discard",
   "backup_folder_choose",
   "backup_folder_open",
+  "chat_thinking_options",
   "provider_console_open",
   "project_link_open",
   "guide_open",

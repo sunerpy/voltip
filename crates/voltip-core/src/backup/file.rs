@@ -226,6 +226,7 @@ fn list<T: Serialize>(out: &mut impl Write, name: &str, items: &[T]) -> Result<u
 
 /// `"history":[` and every entry of `db`, newest first (the history's own order), one per line. A
 /// row that does not decode is left out (and logged), as the history's own reads leave it out.
+/// Long voice edit selections stay in the local history in both manual and automatic exports.
 fn history(out: &mut impl Write, db: &Path) -> Result<u32, BackupError> {
     out.write_all(b"\"history\":[").map_err(write_err)?;
     let mut written = 0usize;
@@ -239,13 +240,14 @@ fn history(out: &mut impl Write, db: &Path) -> Result<u32, BackupError> {
                 while let Some(row) = rows.next().map_err(history_err)? {
                     let value = row.get_ref(0).map_err(history_err)?;
                     let json = value.as_str().map_err(|e| BackupError::History(e.to_string()))?;
-                    let entry: HistoryEntry = match serde_json::from_str(json) {
+                    let mut entry: HistoryEntry = match serde_json::from_str(json) {
                         Ok(entry) => entry,
                         Err(e) => {
                             tracing::warn!(error = %e, "history entry unreadable; left out of the backup");
                             continue;
                         }
                     };
+                    entry.omit_long_edit_selection();
                     out.write_all(if written == 0 { b"\n" } else { b",\n" }).map_err(write_err)?;
                     serde_json::to_writer(&mut *out, &entry).map_err(json_write_err)?;
                     written += 1;

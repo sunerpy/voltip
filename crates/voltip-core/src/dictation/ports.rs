@@ -132,7 +132,7 @@ pub enum DictationError {
     /// put no text on the clipboard).
     #[error("没有选中文本")]
     NoSelection,
-    /// Voice edit: the selection has this many characters, more than [`MAX_EDIT_SELECTION_CHARS`].
+    /// Voice edit: the selection is too long for the built-in service.
     #[error("选中文本过长：{0} 字（上限 {MAX_EDIT_SELECTION_CHARS} 字）")]
     SelectionTooLong(usize),
     /// Voice edit: the selection could not be read (no copy tool, clipboard unusable).
@@ -1176,9 +1176,9 @@ pub fn max_recording(mode: OutputMode) -> Duration {
 }
 /// Recordings shorter than this are not uploaded.
 pub const MIN_RECORDING: Duration = Duration::from_millis(300);
-/// Longest selection a voice edit sends to the LLM (docs/dictation.md §19); a longer one is refused
-/// before the request: the refine output is capped at 900 tokens, a longer rewrite would be cut off.
-pub const MAX_EDIT_SELECTION_CHARS: usize = 2000;
+/// Longest selection an edit sends to the built-in service (§19). Longer selections can go to
+/// a personal service, whose result stays on the clipboard for manual replacement.
+pub const MAX_EDIT_SELECTION_CHARS: usize = super::long::REFINE_MAX_CHARS;
 /// How long a terminal state (`Done` / `Cancelled` / `Failed` without text) stays before `Idle`.
 pub const DWELL: Duration = Duration::from_millis(2500);
 /// The shortest 设置 › 听写「插入后提示显示时长」 takes for a `Done` that was pasted, or copied on

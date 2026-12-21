@@ -96,11 +96,21 @@ pub enum RefinePlan {
     },
 }
 
-/// The plan for `text`: a long take's text past [`long::REFINE_MAX_CHARS`] is never refined
-/// (§22); a requested clean-up without a refiner says it is unconfigured. `refiner_present` is
-/// only ever true for a take that asked for the clean-up.
+/// Only a known personal LLM can accept a long transcript or selection. The user's own Groq
+/// account and endpoints such as Ollama count, whether or not the endpoint needs a key.
+pub(super) fn personal_llm(provider: Option<ProviderId>) -> bool {
+    provider.is_some_and(|p| p != ProviderId::Builtin)
+}
+
+/// The conservative plan when the caller cannot identify the LLM provider.
 pub fn plan_refine(refiner_present: bool, requested: bool, long_take: bool, text: &str) -> RefinePlan {
-    let too_long = long_take && text.chars().count() > long::REFINE_MAX_CHARS;
+    plan_refine_for(None, refiner_present, requested, long_take, text)
+}
+
+/// Only the built-in service skips the clean-up of a long recording over its limit (§22).
+/// `provider` is the selected LLM of this particular job, including a one-off retake.
+pub(crate) fn plan_refine_for(provider: Option<ProviderId>, refiner_present: bool, requested: bool, long_take: bool, text: &str) -> RefinePlan {
+    let too_long = long_take && !personal_llm(provider) && text.chars().count() > long::REFINE_MAX_CHARS;
     if too_long {
         return RefinePlan::Skip { failure: requested.then_some(RefineFailure::TooLong) };
     }
@@ -168,8 +178,9 @@ pub async fn run_refine(refiner: &dyn Refiner, text: &str, hints: &RefineHints) 
             }
         }
         Err(e) => {
-            tracing::warn!(error = %e, "refine failed; keeping the raw transcript");
-            CleanUp { text: text.to_owned(), refine_error: Some(e.to_string()), refine_failure: Some(RefineFailure::of(&e)), ..CleanUp::default() }
+            let failure = RefineFailure::of(&e);
+            tracing::warn!(?failure, "refine failed; keeping the raw transcript");
+            CleanUp { text: text.to_owned(), refine_error: Some(e.to_string()), refine_failure: Some(failure), ..CleanUp::default() }
         }
     }
 }
@@ -199,6 +210,23 @@ mod tests {
         assert_eq!(plan_refine(true, true, true, &long_text), RefinePlan::Skip { failure: Some(RefineFailure::TooLong) });
         assert_eq!(plan_refine(false, true, true, &long_text), RefinePlan::Skip { failure: Some(RefineFailure::TooLong) });
         assert_eq!(plan_refine(true, true, false, &long_text), RefinePlan::Run, "only a long take has the limit");
+    }
+
+    // Issue #299: the same corrected text is admitted for a personal provider. A personal
+    // Groq account is distinct from the shared service regardless of which model it serves.
+    #[test]
+    fn regression_issue_299_only_a_shared_long_take_is_limited() {
+        let at_limit = "😀".repeat(long::REFINE_MAX_CHARS);
+        let over = format!("{at_limit}字");
+        let builtin = Some(ProviderId::Builtin);
+        assert_eq!(plan_refine_for(builtin, true, true, true, &at_limit), RefinePlan::Run);
+        assert_eq!(plan_refine_for(builtin, true, true, true, &over), RefinePlan::Skip { failure: Some(RefineFailure::TooLong) });
+        assert_eq!(plan_refine_for(builtin, true, true, false, &over), RefinePlan::Run);
+        assert_eq!(plan_refine_for(builtin, false, false, true, &over), RefinePlan::Skip { failure: None });
+        for provider in [ProviderId::Groq, ProviderId::Custom, ProviderId::Ollama] {
+            assert_eq!(plan_refine_for(Some(provider), true, true, true, &over), RefinePlan::Run);
+            assert_eq!(plan_refine_for(Some(provider), false, true, true, &over), RefinePlan::Skip { failure: Some(RefineFailure::Unconfigured) });
+        }
     }
 
     #[tokio::test]
