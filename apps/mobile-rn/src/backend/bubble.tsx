@@ -31,6 +31,11 @@ const PASTE_RESULTS = [
   "unavailable",
   "noWindows",
   "noWindow",
+  "imeFocus",
+  "systemFocus",
+  "otherDisplay",
+  "noActiveInput",
+  "unconfirmedOwner",
   "noInput",
   "windowMismatch",
   "noField",
@@ -41,6 +46,9 @@ const PASTE_RESULTS = [
 
 export interface BubbleStatus {
   lastPasteResult?: (typeof PASTE_RESULTS)[number];
+  /** A process-local report for the latest take. Never part of the saved options. */
+  pasteDebugEnabled: boolean;
+  pasteDebugLog?: string;
   /** The user switched it on: it comes back when the app starts. */
   enabled: boolean;
   /** Its service runs now (the bubble shows). */
@@ -97,6 +105,11 @@ export const BUBBLE_STRING_KEYS = [
   "pasted",
   "pasteNoWindows",
   "pasteNoWindow",
+  "pasteImeFocus",
+  "pasteSystemFocus",
+  "pasteOtherDisplay",
+  "pasteNoActiveInput",
+  "pasteUnconfirmedOwner",
   "pasteNoInput",
   "pasteWindowMismatch",
   "pasteNoField",
@@ -112,6 +125,7 @@ export interface BubbleConfig {
   showDiscard?: boolean;
   pasteEnabled?: boolean;
   directPasteEnabled?: boolean;
+  pasteDebugEnabled?: boolean;
   /** Only sent by the disclosure's confirmation button, never by language or startup sync. */
   acceptPasteDisclosure?: true;
   autoStowSeconds?: AutoStowSeconds;
@@ -172,6 +186,11 @@ export function bubbleStrings(t: TFunction): BubbleStrings {
     pasted: s("pasted"),
     pasteNoWindows: s("pasteNoWindows"),
     pasteNoWindow: s("pasteNoWindow"),
+    pasteImeFocus: s("pasteImeFocus"),
+    pasteSystemFocus: s("pasteSystemFocus"),
+    pasteOtherDisplay: s("pasteOtherDisplay"),
+    pasteNoActiveInput: s("pasteNoActiveInput"),
+    pasteUnconfirmedOwner: s("pasteUnconfirmedOwner"),
     pasteNoInput: s("pasteNoInput"),
     pasteWindowMismatch: s("pasteWindowMismatch"),
     pasteNoField: s("pasteNoField"),
@@ -201,16 +220,55 @@ function autoStowSeconds(value: unknown): AutoStowSeconds {
   return AUTO_STOW_CHOICES.find((choice) => choice === value) ?? 0;
 }
 
+// Only the technical fields emitted by Android. Reject a malformed report in full
+// without echoing the input or preventing the user from switching debugging off.
+const PASTE_DEBUG_KEYS = new Set([
+  "api",
+  "mode",
+  "connected",
+  "phase",
+  "ms",
+  "result",
+  "windows",
+  "apps",
+  "focus",
+  "active",
+  "cache",
+  "global",
+  "windowRoot",
+  "activeRoot",
+  "owner",
+  "action",
+]);
+
+function debugLog(value: unknown): string | undefined {
+  if (typeof value !== "string" || value.length === 0 || value.length > 1024) return undefined;
+  for (const field of value.split(/[ \r\n]+/)) {
+    const split = field.indexOf("=");
+    if (split < 1 || !PASTE_DEBUG_KEYS.has(field.slice(0, split))) return undefined;
+    // A dot is only meaningful in a number. Do not accept package names.
+    if (!/^(?:[A-Za-z0-9_-]+|[0-9]+\.[0-9]+)$/.test(field.slice(split + 1))) return undefined;
+  }
+  return value;
+}
+
 /** `BubbleStatus` from the native module's JSON; a malformed answer is an error, not a guess. */
 export function parseBubbleStatus(json: string): BubbleStatus {
   const value: unknown = JSON.parse(json);
   const permissions = isRecord(value) ? value["permissions"] : undefined;
   if (!isRecord(value) || !isRecord(permissions)) throw new Error("bubble status: not an object");
   const lastPasteResult = PASTE_RESULTS.find((result) => result === value["lastPasteResult"]);
+  const enabled = flag(value, "enabled");
+  const running = flag(value, "running");
+  const pasteDebugEnabled = value["pasteDebugEnabled"] === true;
+  const pasteDebugLog =
+    enabled && running && pasteDebugEnabled ? debugLog(value["pasteDebugLog"]) : undefined;
   return {
     ...(lastPasteResult === undefined ? {} : { lastPasteResult }),
-    enabled: flag(value, "enabled"),
-    running: flag(value, "running"),
+    pasteDebugEnabled,
+    ...(pasteDebugLog === undefined ? {} : { pasteDebugLog }),
+    enabled,
+    running,
     permissions: {
       microphone: flag(permissions, "microphone"),
       overlay: flag(permissions, "overlay"),

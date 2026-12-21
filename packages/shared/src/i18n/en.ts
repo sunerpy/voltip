@@ -4570,7 +4570,24 @@ export const en: Messages = {
         "You can use either switch or both. Voltip uses an accessibility service to check which app and window the focused field belongs to. With only swipe to paste on, it checks when you swipe to the paste position. With Direct paste on, it checks when recording starts. Voltip copies the result and asks the same field to paste once if it still has focus. It skips password fields, never reads existing text and does not save or upload this information. You can turn {service} on or off in Android’s Accessibility settings.",
       pasteAgree: "Agree and turn on",
       pasteDecline: "Not now",
+      pasteDebug: "Paste debugging",
+      pasteDebugBody:
+        "Paste steps stay in memory on this device. No text or app names are logged. Nothing is uploaded.",
+      pasteDebugEmpty:
+        "Tap a text field, then use the bubble to dictate and try pasting. Return here to see the log. Touch and hold to select and copy it.",
+      pasteDebugLifetime:
+        "The next bubble recording replaces this log. It clears when you turn off debugging or the bubble, or when Voltip stops running.",
       lastPaste: {
+        imeFocus:
+          "The keyboard had focus last time. Tap the text field in the app before speaking.",
+        systemFocus:
+          "Last time, a window other than the app or keyboard had focus. Return to the text field in the app.",
+        otherDisplay:
+          "The input window was on another display last time. Use the display with the floating bubble.",
+        noActiveInput:
+          "Neither Android nor the active window reported a focused field last time. Tap where you want to type.",
+        unconfirmedOwner:
+          "Voltip found a field last time but couldn't verify that it belonged to the window with input focus.",
         copied: "Last time, the text was copied without a paste request.",
         limited: "The last result could only be copied. Review the text and paste it manually.",
         unavailable:
@@ -4613,6 +4630,11 @@ export const en: Messages = {
       failed: "The floating bubble did not turn on: {message}",
       notStarted: "The floating bubble did not turn on; try again later",
       native: {
+        pasteImeFocus: "Keyboard has focus · copied",
+        pasteSystemFocus: "Another window has focus · copied",
+        pasteOtherDisplay: "Input on another display · copied",
+        pasteNoActiveInput: "No active field · copied",
+        pasteUnconfirmedOwner: "Field owner unknown · copied",
         channel: "Floating bubble",
         title: "Floating bubble is on",
         bodyHold: "Hold the bubble to talk; the result is copied to the clipboard",

@@ -504,6 +504,36 @@ class ContinuousIntegration(unittest.TestCase):
         self.assertIn(".github/scripts/paste-probe/run.sh paste-apks", device)
         self.assertNotIn("paste-probe", (ROOT / ".github/workflows/release-candidate.yml").read_text())
 
+    def test_regression_android_17_runs_the_paste_probe_on_a_separate_avd(self) -> None:
+        # The Xiaomi 17 Pro Max still could not confirm its input window after the
+        # API 35 probe passed. Android 17 SDK packages include the minor version.
+        steps = self.jobs["android-device"].split("\n      - name: ")
+        runs = [s for s in steps if "uses: reactivecircus/android-emulator-runner@" in s]
+        self.assertEqual(len(runs), 2)
+        first, second = runs
+        self.assertEqual(
+            next(line for line in first.splitlines() if "uses: " in line),
+            next(line for line in second.splitlines() if "uses: " in line),
+        )
+        self.assertIn("api-level: 35", first)
+        self.assertIn(".github/scripts/android-device-smoke.sh android-apk device", first)
+        self.assertIn(".github/scripts/paste-probe/run.sh paste-apks", first)
+        self.assertIn("api-level: '37.0'", second)
+        self.assertIn("target: default", second)
+        self.assertIn("arch: x86_64", second)
+        self.assertIn("avd-name: paste-api37", second)
+        self.assertNotIn("avd-name: paste-api37", first)
+        self.assertIn("force-avd-creation: false", second)
+        self.assertIn("emulator-port: 5556", second)
+        self.assertRegex(second, r"adb shell getprop ro\.build\.version\.sdk .* = 37\n")
+        self.assertIn(".github/scripts/paste-probe/run.sh paste-apks", second)
+        self.assertNotIn("android-device-smoke.sh", second)
+        self.assertNotIn("continue-on-error", second)
+        prepare = steps[steps.index(second) - 1]
+        self.assertIn("cmdline-tools;22.0", prepare)
+        self.assertIn("system-images;android-37.0;default;x86_64", prepare)
+        self.assertIn("target=android-37.0", prepare)
+
     def test_regression_the_react_native_build_compiles_nothing_for_the_build_host(self) -> None:
         # PR #123's first CI run: the UniFFI bindings came from a debug build of the shell for the
         # build host, and on the Android runner, which has no ALSA headers, alsa-sys stopped it.

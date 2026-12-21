@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Disposable API 35 emulator only. UiAutomation can suppress accessibility services,
+# Disposable API 35 and 37 emulators only. UiAutomation can suppress accessibility services,
 # so each Activity reports its own visible state through Activity.dump instead.
 set -euo pipefail
 apks=${1:?usage: run.sh APK_DIRECTORY}
@@ -55,11 +55,17 @@ wait_for() {
 
 exercise() {
   local number=$1 swipe=$2 reject=$3 preview=$4 password=${5:-false} emptyWindows=${6:-false}
-  local card=ProbePasted result=requested
+  local unfocused=${7:-false} card=ProbePasted result=requested
+  local before="" after=""
+  if [[ $unfocused == true ]]; then
+    before=" returnedUnfocused=false hiddenInput=false usedActiveRoot=false"
+    after=" returnedUnfocused=true hiddenInput=true usedActiveRoot=true debugVerified=true"
+  fi
   local position x y dx
-  echo "Paste probe $number: swipe=$swipe reject=$reject preview=$preview password=$password emptyWindows=$emptyWindows"
+  echo "Paste probe $number: swipe=$swipe reject=$reject preview=$preview password=$password emptyWindows=$emptyWindows unfocused=$unfocused"
   # Start fresh tasks without force-stopping the service. Each take uses a new marker.
-  adb shell am start -W -f 0x10008000 -n "$control" --ei number "$number" --ez swipe "$swipe" --ez preview "$preview" --ez emptyWindows "$emptyWindows"
+  adb shell am start -W -f 0x10008000 -n "$control" --ei number "$number" --ez swipe "$swipe" --ez preview "$preview" \
+    --ez emptyWindows "$emptyWindows" --ez unfocused "$unfocused"
   if [[ $number == 1 ]]; then
     local service=$driver/dev.voltip.rn.ProbePasteService
     if [[ $services != null && -n $services ]]; then service="$services:$service"; fi
@@ -68,7 +74,7 @@ exercise() {
   fi
   adb shell am start -W -f 0x10008000 -n "$field" --ei number "$number" --ez reject "$reject" --ez password "$password"
   wait_for "$field" '^FIELD requests=0 accepted=0 replaced=0 inserted=false unchanged=true copied=false$'
-  position=$(wait_for "$control" "^PROBE true [1-9][0-9]* [1-9][0-9]* [1-9][0-9]* null preview=$preview body=false result=null returnedEmpty=false$")
+  position=$(wait_for "$control" "^PROBE true [1-9][0-9]* [1-9][0-9]* [1-9][0-9]* null preview=$preview body=false result=null returnedEmpty=false$before$")
   read -r _ _ x y dx _ <<<"$position"
   if [[ $swipe == true ]]; then
     # draganddrop waits the platform long-press delay before moving (the bubble arms in 180 ms).
@@ -84,7 +90,7 @@ exercise() {
     card=ProbeFallback
     result=declined
   fi
-  wait_for "$control" "^PROBE true .* $card preview=$preview body=$preview result=$result returnedEmpty=$emptyWindows$"
+  wait_for "$control" "^PROBE true .* $card preview=$preview body=$preview result=$result returnedEmpty=$emptyWindows$after$"
   if [[ $password == true ]]; then
     wait_for "$field" '^FIELD requests=0 accepted=0 replaced=0 inserted=false unchanged=true copied=true$'
   elif [[ $reject == true ]]; then
@@ -106,3 +112,8 @@ exercise 5 false false true true
 exercise 6 false false true false true
 exercise 7 true false true false true
 exercise 8 false false true true true
+# Xiaomi 17 Pro Max: NO_WINDOW with a nonempty list, a visible keyboard and no
+# focused window marker. Only the active root can supply the actual editor.
+exercise 9 false false true false false true
+exercise 10 true false true false false true
+exercise 11 false false true true false true

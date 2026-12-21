@@ -4552,7 +4552,18 @@ export const zhTW: Messages = {
         "兩個開關可分別使用。Voltip 會透過無障礙服務查詢目前取得焦點的輸入框屬於哪個應用程式和視窗。只開啟「滑動鬆手自動貼上」時，往內滑到貼上位置才會查詢。開啟「直接貼上」時，開始錄音就會查詢。辨識完成後先複製結果，若焦點仍在同一個非密碼輸入框，再要求貼上一次。Voltip 不讀取輸入框中已有的文字，也不會儲存或上傳這些資訊。請在系統的「無障礙」設定中啟用「{service}」，可隨時在那裡關閉。",
       pasteAgree: "同意並開啟",
       pasteDecline: "暫不開啟",
+      pasteDebug: "貼上偵錯",
+      pasteDebugBody: "只在本機記憶體中記錄貼上步驟，不含輸入內容或應用程式名稱，不會上傳。",
+      pasteDebugEmpty:
+        "點一下輸入框，再用懸浮球說話並嘗試貼上。回到這裡檢視記錄，長按可選取並複製。",
+      pasteDebugLifetime:
+        "下次懸浮球錄音會取代記錄。關閉偵錯、關閉懸浮球或 Voltip 停止執行時，記錄會立即清除。",
       lastPaste: {
+        imeFocus: "上次焦點在輸入法視窗。請先點一下應用程式中的輸入框。",
+        systemFocus: "上次焦點在應用程式和輸入法以外的視窗。請先回到應用程式中的輸入框。",
+        otherDisplay: "上次輸入視窗在另一個螢幕上。請在懸浮球所在的螢幕上輸入。",
+        noActiveInput: "上次系統和目前的視窗都未提供有焦點的輸入框。請先點一下要輸入的位置。",
+        unconfirmedOwner: "上次找到了輸入框，但無法確認它是否屬於目前取得焦點的視窗。",
         copied: "上次只複製了文字，沒有觸發貼上。",
         limited: "上次的結果只能複製，請檢查文字後手動貼上。",
         unavailable: "上次無法自動貼上，請檢查貼上開關和無障礙服務。",
@@ -4587,6 +4598,11 @@ export const zhTW: Messages = {
       notStarted: "懸浮球未能開啟，請稍後重試",
       /** What the bubble itself shows (its Kotlin service reads these from the app). */
       native: {
+        pasteImeFocus: "焦點在輸入法 · 已複製",
+        pasteSystemFocus: "焦點在其他視窗 · 已複製",
+        pasteOtherDisplay: "輸入視窗在另一螢幕 · 已複製",
+        pasteNoActiveInput: "未找到作用中的輸入框 · 已複製",
+        pasteUnconfirmedOwner: "未能確認輸入框歸屬 · 已複製",
         channel: "懸浮球",
         title: "懸浮球已開啟",
         bodyHold: "按住懸浮球說話，辨識結果複製到剪貼簿",

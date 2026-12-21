@@ -2275,14 +2275,18 @@ Rust：`voltip-protocol` `take_messages_roundtrip_and_are_validated`（含 `take
   - 服务配置（`res/xml/voltip_bubble_accessibility.xml`）：不订阅任何事件类型，没有 `notificationTimeout`，只有 `flagRetrieveInteractiveWindows` 和 `canRetrieveWindowContent`，`isAccessibilityTool="false"`；`onAccessibilityEvent` 不做任何事，窗口和焦点只在下面两个时刻按需查询。设置页和说明弹窗从原生状态读取系统显示的无障碍服务名称，避免手机系统与应用选用不同语言时找不到对应服务。服务是否连接由 `BubblePasteService.connected` 表示。
   - 松手判定（`BubbleSwipeDecision.decide`）：移动时预览，松手时以 `ACTION_UP` 的最终坐标重新判定。只开手势粘贴时向内至少 64 dp 且垂直偏移不超过 48 dp 才粘贴，直接松开只复制，长距离内滑位置仍粘贴而不取消。只开直接粘贴时直接松开即粘贴，不继承长距离内滑例外，离按下位置超过 88 dp 取消。两个都开时直接松开及内滑位置均粘贴。服务未连接时超过 88 dp 取消，未超过时若请求了粘贴则提示「未能粘贴 · 已复制到剪贴板」。只开直接粘贴时提示「松开直接粘贴 · 滑开取消」，两个都开且服务可用时提示「松开直接粘贴 · 上下滑开取消」。
   - 开启直接粘贴时在录音开始时确定目标。只开手势粘贴时在手势首次到达粘贴位置时确定目标。保留该输入框的 `AccessibilityNodeInfo`、包名和窗口 id，录音期间不更换目标。
-  - `BubbleFocusLookup` 在首次查询和粘贴前复核时使用同一套规则。后台线程用 `AccessibilityService.findFocus(FOCUS_INPUT)` 查找输入框。系统未返回输入节点时，才从已聚焦的应用窗口的根节点查找。窗口 id 必须一致，输入框必须可编辑、非密码框且不属于 Voltip。
-  - 仅在 Android 13 及以上版本成功关闭无障碍节点缓存后，才可在窗口列表缺失或漏项时，通过服务查到的输入节点单独核实所属窗口。两种查询路径均要求节点启用且有输入焦点，所属窗口必须是默认屏上已聚焦的 `TYPE_APPLICATION` 窗口，且 id 与节点的窗口 id 相同。信息有冲突时直接放弃，不改选其他窗口或输入框。权限、事件订阅和查询时机不变。
-  - 首次查询失败后不再选择目标。悬浮球显示原因及「已复制」，设置页提供相应说明。`noWindows` 表示未取得窗口列表且无法单独确认窗口，`noWindow` 表示未能确认哪个应用窗口有焦点，`noInput` 表示已确认窗口但未取得输入节点，`windowMismatch` 表示焦点与窗口信息冲突，`noField` 表示焦点位置不可用。
+  - `BubbleFocusLookup` 在首次查询和粘贴前复核时使用同一套规则。窗口列表明确标出一个获焦的应用窗口时，后台线程先用 `AccessibilityService.findFocus(FOCUS_INPUT)` 查找输入框。系统未返回输入节点时，再从该窗口的根节点查找。若焦点明确在输入法、系统窗口或其他屏幕上，停止查询，不改选其他窗口。
+  - 仅在 Android 13 及以上版本且已关闭无障碍节点缓存时，才可在窗口列表缺失或漏项时补查。列表为空时，须通过系统返回的输入节点单独核实所属窗口。列表非空但没有任何窗口标记为获焦时，还可用 `getRootInActiveWindow(0)` 查询活动窗口内的输入焦点，不预取后代或遍历控件树。活动窗口可能只是在接收触摸。由它提供的输入框必须可见，且根节点、输入框和所属窗口的窗口 id 必须一致。系统也提供输入节点时，两个来源须指向同一输入框。仍须独立核实窗口焦点，不能只凭活动状态粘贴。
+  - 输入框须启用、有输入焦点、可编辑、非密码框且不属于 Voltip。所属窗口须为默认屏上获焦的 `TYPE_APPLICATION` 窗口，且窗口 id 与输入节点一致。若各来源指向不同的窗口或节点，或无法确认原目标，结果只复制。补查不增加权限、事件订阅或查询时机。
+  - 首次查询失败后不再选择目标。悬浮球显示原因及「已复制」，设置页提供相应说明。`noWindows` 表示列表为空且无法单独确认窗口，`noWindow` 表示无法确认接收输入的应用窗口。`imeFocus`、`systemFocus` 和 `otherDisplay` 分别表示焦点在输入法窗口、应用和输入法以外的窗口或其他屏幕上。
+  - `noInput` 表示已确认窗口但未取得输入节点，`noActiveInput` 表示系统和活动窗口都未提供有焦点的输入框，`unconfirmedOwner` 表示找到了输入框但无法核实所属窗口。`windowMismatch` 表示焦点与窗口信息冲突，`noField` 表示焦点位置不可用。
   - 核心在 `done` 中给出 `clipboard_code` 时（如长录音最终文字超过 5000 字的 `too_long`），两个开关都遵守只复制的决定，释放目标。普通手机听写的 `via=clipboard` 本身不影响自动粘贴。
   - 成功识别、用户请求粘贴且本次已取得目标时，才再次查询输入焦点。两次的包名与窗口 id 必须相同，节点必须相等（`AccessibilityNodeInfo.equals`）。不比较屏幕位置，键盘弹出和布局变化可能移动输入框。查焦返回后，写入剪贴板和发出粘贴请求前复核任务、开关和服务连接。查询期间关闭悬浮球或断开服务时，放弃后续写入和粘贴。
   - 最多执行一次 `ACTION_PASTE`，不重试。识别失败、没有听到声音和取消时不粘贴。服务不读取输入框中的文字。目标信息只在本次录音期间保存在内存中，不写入存储，不上传。
   - `focusChanged` 表示首次查询已确定目标，但粘贴前无法确认原输入框仍有焦点。`ACTION_PASTE` 返回真时显示「已发出粘贴请求」，只表示请求被接受。无法确认是否已插入时，设置页提示先检查输入框再手动粘贴。
-  - 「设置」›「悬浮球」的「自动粘贴」分组显示上次结果，包括未触发粘贴、核心要求只复制、粘贴不可用、上述查询或复核结果以及请求状态。进程只保留结果类别，不含正文、应用、窗口或节点标识，不落盘、不同步。开始下一次悬浮球录音或停止悬浮球时清除。
+  - 「设置」›「悬浮球」的「自动粘贴」分组显示上次结果，包括未触发粘贴、核心要求只复制、粘贴不可用、上述查询或复核结果以及请求状态。上次结果只含类别，不含正文、应用、窗口或节点标识，不落盘、不同步。开始下一次悬浮球录音或停止悬浮球时清除。
+  - 「粘贴调试」（`BubblePasteDebug.kt`）默认关闭，正式签名候选也可用。悬浮球运行且开启任一自动粘贴方式时可打开调试。即使随后关掉两种粘贴方式，仍可关闭调试。开启后只记录 Android API 级别、粘贴方式、服务连接和节点缓存状态、窗口数量与类别、焦点与归属核验结果、各次查焦耗时和动作结果。只使用粘贴流程已有的查询结果，不额外查焦或订阅无障碍事件。记录不得包含包名、窗口标题、窗口标识、节点标识、设备标识、输入框文字、剪贴板内容或识别正文。
+  - 调试日志仅在本进程内保留一条。下一次悬浮球录音开始时替换，关闭调试、关闭悬浮球或进程结束时清除。已停止的调试会话即使收到迟到的结果，也不能重新写回日志。不落盘、不同步、不上传。设置页可选中文字手动复制，调试本身不写剪贴板。
 - **文字**：悬浮球和通知上的文字都在 i18n 字典里（`mobile.bubble.native`）。应用修改设置时只提交变动的选项和当前语言的文案（`BubbleConfig.strings`），由 `BubblePrefs` 合并到 SharedPreferences。启动和切换语言时只同步文案，避免用旧设置覆盖刚切换的开关。
 - **设置页**（设置 › 悬浮球，`screens/Bubble.tsx`）：开关和完成了几项权限；三项权限各自的状态和入口；全部允许后是说话方式（下方一句说明怎样收进边缘）、AI 润色（与说话页和「AI 模型」共用 `refine_enabled`）、显示识别结果、显示「不复制」按钮（`BubbleConfig.showDiscard`；关掉「显示识别结果」时不可用，说明改为「打开「显示识别结果」后可用」），以及今日的内置识别用量（§27）。页面回到前台时重新读取状态（权限是在系统设置里给的）。下方说明部分手机（小米、OPPO、vivo 等）还要允许 Voltip 后台运行，「查看设置方法」打开文档站（`GuidePage::Bubble`，docs/site/phone 的「悬浮球」一节）。
 - **用量**：悬浮球的听写就是这部手机的听写，用内置服务时计入这部手机的用量（§27），来源记为这台设备。
@@ -2294,9 +2298,10 @@ Rust：`voltip-protocol` `take_messages_roundtrip_and_are_validated`（含 `take
   - Google Play：麦克风类型的前台服务要在 Play 管理中心声明用途并附演示视频；自动粘贴的无障碍服务在上传带它的 AAB 之前另需「无障碍 API」声明（不是无障碍工具，用途为应用功能，不收集数据）和演示视频（打开应用 → 说明与同意 → 启用服务 → 滑动粘贴）。0.2.1 的两项声明在 2026-10-29 经用户同意提交，演示视频在 Device Farm 的 Pixel 8 上录制；流程见 docs/runbook.md「发布」。
 - **门禁**：
   - TS `apps/mobile-rn/src/features/Usage.test.tsx`：「设置 › 悬浮球」6 条（逐项允许权限后才能开启；开启时交出字典里的文字并保存选项，说话方式下有收进边缘的说明；「不复制」只在打开开关后出现、关掉「显示识别结果」时开关不可用；系统没让它启动时提示；应用启动时恢复已开启的悬浮球及其选项并跟随应用的语言；没有原生端时设置里不显示）；「手势粘贴、直接粘贴与空闲时自动收起」覆盖连续切换开关、同步文案时保留选项、上次粘贴结果，以及原有功能（系统服务名随设备语言；升级后首次打开直接粘贴需确认新版说明；关闭两个开关后重新询问；打开前先问，「暂不开启」不保存；同意后保存并在服务未连接时打开无障碍设置，随后显示需启用服务与受限设置的说明；服务已连接时同意只保存，关闭手势粘贴不影响直接粘贴；直接粘贴可单独开启；自动收起的四个选项与说明；英文文字）。
-  - `src/shell.test.tsx` 3 条：`shell.confirm` 不传 `cancelLabel` 时是「取消」、传了用自己的文字（两条 `regression:`），以及确认按钮的颜色。`src/backend/bubble.test.ts` 核对把手、读屏操作、两种粘贴模式和首次查询失败的五种提示，检查原生端返回的状态及自动收起的默认值。
-  - Kotlin JVM（`modules/voltip-native/android/src/test`，`scripts/build-android-rn.sh` 运行 `:voltip-native:testReleaseUnitTest`）：`BubblePasteConsentTest`（旧版升级、同意与撤销）、`BubblePasteTakeTest`（松手坐标、抓取时机、服务断开、两种模式的取消提示）、`BubbleSwipeDecisionTest` 7 条（直接松开粘贴、原内滑位置、取消距离、服务未连接时只复制）、`BubbleFocusLookupTest`（窗口列表缺失、证据冲突、输入框限制与失败分类）、`BubblePasteResultTest`（焦点查询与粘贴反馈）、`BubblePasteDecisionTest`（没要求粘贴只复制；服务断开、没有目标、窗口或包名不同、不是同一节点都不粘贴）、`BubbleAutoStowTest` 6 条（5 秒空闲收起；按下、拖动、录音、处理中、结果卡片、应用里的听写、已收起、开关关闭时不收起；触摸后重新计时；10 秒、30 秒和关闭）。
-  - Android 15 模拟器（`.github/scripts/paste-probe/run.sh`）用独立应用的 `EditText` 验证直接松开和滑动松开都只在光标处插入一次。拒绝粘贴时分别检查显示和隐藏正文的回退提示。密码框不得收到请求。让测试服务返回空窗口列表时，再检查直接粘贴、手势粘贴和密码框。
+  - `src/shell.test.tsx` 3 条：`shell.confirm` 不传 `cancelLabel` 时是「取消」、传了用自己的文字（两条 `regression:`），以及确认按钮的颜色。`src/backend/bubble.test.ts` 核对把手、读屏操作、两种粘贴模式和首次查询失败的各项提示，检查原生端返回的状态及自动收起的默认值。
+  - Kotlin JVM（`modules/voltip-native/android/src/test`，`scripts/build-android-rn.sh` 运行 `:voltip-native:testReleaseUnitTest`）：`BubblePasteConsentTest`（旧版升级、同意与撤销）、`BubblePasteTakeTest`（松手坐标、抓取时机、服务断开、两种模式的取消提示）、`BubbleSwipeDecisionTest` 7 条（直接松开粘贴、原内滑位置、取消距离、服务未连接时只复制）、`BubbleFocusLookupTest`（空列表、列表未标明焦点、活动窗口与输入节点交叉核对、信息冲突、输入框限制与失败分类）、`BubblePasteResultTest`（焦点查询与粘贴反馈）、`BubblePasteDecisionTest`（没要求粘贴只复制；服务断开、没有目标、窗口或包名不同、不是同一节点都不粘贴）、`BubbleAutoStowTest` 6 条（5 秒空闲收起；按下、拖动、录音、处理中、结果卡片、应用里的听写、已收起、开关关闭时不收起；触摸后重新计时；10 秒、30 秒和关闭）。
+  - `BubblePasteDebugTest` 检查调试默认关闭、关闭后迟到的结果不能恢复记录，以及仅保留最近一次录音中允许的状态字段。
+  - Android 15 和 Android 17 模拟器（`.github/scripts/paste-probe/run.sh`）用独立应用的 `EditText` 验证直接松开和滑动松开都只在光标处插入一次。拒绝粘贴时分别检查显示和隐藏正文的回退提示。密码框不得收到请求。第 6–8 例让测试服务返回空窗口列表。第 9–11 例返回非空列表但不标记获焦窗口，且服务的 `findFocus` 返回空，保留真实的 `getRootInActiveWindow(0)` 和节点所属窗口查询。两组分别检查直接粘贴、手势粘贴和密码框。
   - Device Farm（`apps/mobile-rn/devicefarm/acceptance.sh` 的 FLOATING BUBBLE 一段）：开启悬浮球与 5 秒自动收起；用 `settings put secure enabled_accessibility_services` 启用服务后设置页显示已连接；粘贴开与关时各录一次；空闲后窗口缩成把手宽度，按住 8 秒期间不收起；旋转后窗口仍在屏幕内；结束时恢复改过的设置。
   - Kotlin 由 `scripts/build-android-rn.sh` 编译；APK 的清单（`aapt2 dump xmltree`）含上面四项权限和 `BubbleService`（`foregroundServiceType` 0x80）。
 

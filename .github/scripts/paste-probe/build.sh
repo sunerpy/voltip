@@ -9,7 +9,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cp -R "$here"/{settings.gradle,build.gradle,src} "$work/"
 # Use the real gestures, focus lookup, service and views. The test app supplies speech
-# and can return an empty window list without changing the system input focus.
+# and can omit windows or the global focus result without changing the editor.
 cp "$native"/java/dev/voltip/rn/{BubbleAutoStow,BubbleFocusLookup,BubbleOverlay,BubblePaste*,BubblePrefs,BubbleSwipeDecision}.kt "$work/src/driver/kotlin/"
 cp -R "$native/res" "$work/src/driver/"
 "$mobile/android/gradlew" --no-daemon --max-workers=4 -p "$work" -Pandroid.useAndroidX=true assembleDebug

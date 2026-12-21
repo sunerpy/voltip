@@ -55,15 +55,21 @@ open class BubblePasteService : AccessibilityService() {
     private fun windowInfo(window: AccessibilityWindowInfo) = BubbleFocusLookup.Window(
         id = window.id,
         application = window.type == AccessibilityWindowInfo.TYPE_APPLICATION,
+        ime = window.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD,
         focused = window.isFocused,
+        active = window.isActive,
         defaultDisplay = Build.VERSION.SDK_INT < Build.VERSION_CODES.R || window.displayId == Display.DEFAULT_DISPLAY,
     )
 
     /** Bind both the window proof and the node to this service connection. No node
      * or text is retained on a failed lookup. Never enumerate the editor's children. */
-    private fun focusedField(): BubbleFocusLookup.Result<Target> {
+    private fun focusedField(trace: BubblePasteDebug.Lookup?): BubbleFocusLookup.Result<Target> {
+        trace?.begin()
         val original = connection
         val listed = windows
+        val snapshot = listed.map(::windowInfo)
+        val uncached = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !isCacheEnabled
+        trace?.windows(snapshot, uncached)
         fun input(node: AccessibilityNodeInfo): BubbleFocusLookup.Input<Target> {
             val app = node.packageName?.toString().orEmpty()
             return BubbleFocusLookup.Input(
@@ -71,22 +77,47 @@ open class BubblePasteService : AccessibilityService() {
                 windowId = node.windowId,
                 eligible = node.isEditable && !node.isPassword && app.isNotBlank() && app != packageName,
                 focusedAndEnabled = node.isFocused && node.isEnabled,
+                visible = node.isVisibleToUser,
             )
         }
 
         val result = BubbleFocusLookup.find(
-            windows = listed.map(::windowInfo),
-            uncached = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !isCacheEnabled,
-            byService = { findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.let(::input) },
-            byWindow = { id ->
-                listed.firstOrNull { it.id == id }?.root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.let(::input)
+            windows = snapshot,
+            uncached = uncached,
+            byService = {
+                findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.let(::input).also { trace?.global(it) }
             },
-            owner = { it.node.window?.let(::windowInfo) },
+            byWindow = { id ->
+                listed.firstOrNull { it.id == id }?.root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+                    ?.let(::input).also { trace?.windowRoot(it) }
+            },
+            owner = { target ->
+                target.node.window?.let(::windowInfo).also { trace?.owner(it) }
+            },
+            byActive = {
+                // API 33+ lets us request just the root, with no descendant prefetch.
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    getRootInActiveWindow(0)?.let { root ->
+                        val field = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+                        BubbleFocusLookup.Active(root.windowId, field?.let(::input))
+                    }.also { trace?.activeRoot(it) }
+                } else {
+                    null
+                }
+            },
+            same = { first, second -> first.id == second.id && first.node == second.node },
         )
-        return if (active === this && original === connection) result else BubbleFocusLookup.Missing(PasteResult.UNAVAILABLE)
+        val final = if (active === this && original === connection) result else BubbleFocusLookup.Missing(PasteResult.UNAVAILABLE)
+        trace?.complete(final)
+        return final
     }
 
-    private fun paste(text: String, original: BubbleFocusLookup.Result<Target>, enabled: () -> Boolean): PasteResult {
+    private fun paste(
+        text: String,
+        original: BubbleFocusLookup.Result<Target>,
+        debug: BubblePasteDebug.Take?,
+        enabled: () -> Boolean,
+    ): PasteResult {
         if (text.isBlank() || !enabled()) return PasteResult.UNAVAILABLE
         val target = when (original) {
             is BubbleFocusLookup.Missing -> return original.reason
@@ -94,7 +125,7 @@ open class BubblePasteService : AccessibilityService() {
         }
         fun available() = active === this && target.connection === connection && enabled()
         if (!available()) return PasteResult.UNAVAILABLE
-        val current = (focusedField() as? BubbleFocusLookup.Found)?.value
+        val current = (focusedField(debug?.check) as? BubbleFocusLookup.Found)?.value
         return BubblePasteDecision.finish(
             captured = target.id,
             current = current?.id,
@@ -106,7 +137,12 @@ open class BubblePasteService : AccessibilityService() {
                 clipboard.setPrimaryClip(ClipData.newPlainText("Voltip", text))
             },
             // An accepted request cannot confirm insertion without reading the editor.
-            request = { current?.node?.performAction(AccessibilityNodeInfo.ACTION_PASTE) == true },
+            request = {
+                debug?.action = BubblePasteDebug.Action.PENDING
+                val accepted = current?.node?.performAction(AccessibilityNodeInfo.ACTION_PASTE) == true
+                debug?.action = if (accepted) BubblePasteDebug.Action.ACCEPTED else BubblePasteDebug.Action.UNCONFIRMED
+                accepted
+            },
         )
     }
 
@@ -117,11 +153,15 @@ open class BubblePasteService : AccessibilityService() {
         val connected: Boolean get() = active != null
 
         /** Off the main thread. A failed capture carries its reason until completion. */
-        internal fun captureTarget(): BubbleFocusLookup.Result<Target> =
-            active?.focusedField() ?: BubbleFocusLookup.Missing(PasteResult.UNAVAILABLE)
+        internal fun captureTarget(trace: BubblePasteDebug.Lookup?): BubbleFocusLookup.Result<Target> =
+            active?.focusedField(trace) ?: BubbleFocusLookup.Missing(PasteResult.UNAVAILABLE)
 
         /** Off the main thread, as [captureTarget]. Never retry an ambiguous response. */
-        internal fun pasteText(text: String, original: BubbleFocusLookup.Result<Target>, enabled: () -> Boolean): PasteResult =
-            active?.paste(text, original, enabled) ?: PasteResult.UNAVAILABLE
+        internal fun pasteText(
+            text: String,
+            original: BubbleFocusLookup.Result<Target>,
+            debug: BubblePasteDebug.Take?,
+            enabled: () -> Boolean,
+        ): PasteResult = active?.paste(text, original, debug, enabled) ?: PasteResult.UNAVAILABLE
     }
 }

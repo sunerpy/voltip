@@ -56,7 +56,7 @@ The microphone is open only while you record, or for the 15 seconds of a microph
 
 With the [floating bubble](/phone/#floating-bubble) on, Voltip shows a talk button over other apps as a foreground service, with a notification that closes it always in the shade. The microphone opens only while you hold or tap the bubble to record; the result is copied to the phone's clipboard, and the bubble does not read the clipboard.
 
-[One-gesture paste](/phone/#one-gesture-paste) and [Direct paste](/phone/#direct-paste) are optional. Both need your agreement in the app and Voltip's paste service turned on in Android's Accessibility settings. Voltip checks which app and window the focused field belongs to. With only one-gesture paste on, it checks when you first swipe to the paste position. With Direct paste on, it checks when recording begins, even if both switches are on. When the text is ready, Voltip first copies it to the clipboard and, if the same field still has focus, asks that field to paste it once. The service does not follow what you do in other apps, does not read the text in fields and skips password fields. What it looks up stays in the phone's memory for that one recording; it is not saved and not uploaded. You can turn the service off in Android's Accessibility settings at any time.
+[One-gesture paste](/phone/#one-gesture-paste) and [Direct paste](/phone/#direct-paste) are optional. Both need your agreement in the app and Voltip's paste service turned on in Android's Accessibility settings. Voltip checks which app and window the focused field belongs to. With only one-gesture paste on, it checks when you first swipe to the paste position. With Direct paste on, it checks when recording begins, even if both switches are on. When the text is ready, Voltip first copies it to the clipboard and, if the same field still has focus, asks that field to paste it once. The service does not follow what you do in other apps, does not read the text in fields and skips password fields. The app, window and field identifiers used to verify the target stay in the phone's memory for that recording only. Voltip never writes them to a file or uploads them. You can turn the service off in Android's Accessibility settings at any time.
 
 While a recording longer than 2 minutes runs, its audio is written to a file in Voltip's data folder so that it can be recognised in segments; the file is deleted when the recording ends. With **Keep recordings on this computer** on, a compressed copy is written as well and moves into the recording cache when the recording ends; if Voltip was closed during the recording, the next start completes the copy from what was recorded and moves it into the recording cache. With it off, the files a closed recording left are deleted at the next start.
 
@@ -66,7 +66,17 @@ With **Keep recordings on this computer** on (the default), the recordings of di
 
 <StatusTag status="building" />
 
-To let you [check the automatic paste result](/phone/#check-the-automatic-paste-result), Voltip keeps only the last action's status in the phone's memory, such as whether it sent a paste request. The status contains no dictated text, text from the field or identifiers for the app, window or field. Voltip never writes this status to a file, syncs it or uploads it. Starting another recording with the bubble or turning the bubble off clears it.
+To let you [check the automatic paste result](/phone/#check-the-automatic-paste-result), Voltip keeps the last action's status in the phone's memory, such as whether it sent a paste request. The status contains no dictated text, text from the field or identifiers for the app, window or field. Voltip never writes this status to a file, syncs it or uploads it. Starting another recording with the bubble or turning the bubble off clears it.
+
+### Paste debugging on the phone
+
+<StatusTag status="building" />
+
+[Paste debugging](/phone/#paste-debugging) is off by default. It uses only the checks that automatic paste already performs. It makes no additional requests for windows or fields and does not subscribe to accessibility events.
+
+The log shows the Android API level, paste mode, whether the accessibility service is connected, the cache status, and the number and types of windows. It also shows the results of the focus and window checks, the time each check took and the paste request result. It contains no app package names, window titles or identifiers for the device, window or field. It excludes text in the field, clipboard contents and dictated text.
+
+Voltip keeps one log in the phone's memory. It never writes the log to a file, syncs it or uploads it. The next bubble recording replaces it. Turning off debugging or the bubble clears the log. Voltip also clears it when the app process ends. The log goes to the system clipboard only if you copy it yourself. Clearing the log in Voltip does not remove a copy from the clipboard.
 
 ## The input field after a paste
 
