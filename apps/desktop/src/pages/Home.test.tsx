@@ -139,9 +139,17 @@ async function homeStatsOf(backend: MockBackend) {
   return homeStats(await backend.historyStats(boundaries), boundaries, Date.now());
 }
 
+// CI 50765385541: the card rendered before core_state, and firstRow saw no rows.
+// Wait for the contents that need the snapshot, including before measuring the list.
+async function populatedRecentCard(): Promise<HTMLElement> {
+  const card = await screen.findByTestId("home-recent");
+  await within(card).findAllByTestId("home-row-open");
+  return card;
+}
+
 /** The recent results card and its rows, newest first. */
 async function recentRows(): Promise<HTMLElement[]> {
-  const card = await screen.findByTestId("home-recent");
+  const card = await populatedRecentCard();
   return [...card.querySelectorAll<HTMLElement>("[data-recent-row]")];
 }
 
@@ -210,7 +218,7 @@ describe("Home page", () => {
     try {
       const now = new Date(2026, 9, 11, 12).getTime();
       renderApp({ mock: { now: () => now, history: takes(now, 30) } });
-      const card = await screen.findByTestId("home-recent");
+      const card = await populatedRecentCard();
       const rows = () => card.querySelectorAll("[data-recent-row]").length;
       // One day: its heading, then as many 60 px rows as the rest of the window holds.
       layout.resize(841);
@@ -237,7 +245,7 @@ describe("Home page", () => {
       const now = new Date(2026, 9, 11, 12).getTime();
       const history = [...takes(now, 16), ...takes(now - 24 * 3_600_000, 14, 16)];
       renderApp({ mock: { now: () => now, history } });
-      const card = await screen.findByTestId("home-recent");
+      const card = await populatedRecentCard();
       const rows = () => card.querySelectorAll("[data-recent-row]").length;
       // Room for the heading, sixteen rows and 70 px: the 17th row would fit, 昨天 above it not.
       const area = RECENT_REST + 1 + RECENT_HEADING + 16 * RECENT_ROW + 70;
@@ -368,7 +376,7 @@ describe("Home page", () => {
     // Qwen3-ASR-1.7B · Built-in…」 cut: the line names no model, the 识别与润色 card does.
     renderApp({ mock: liveClock() });
     const phase = await screen.findByTestId("home-phase");
-    expect(phase).toHaveTextContent(/^麦克风、快捷键和识别服务已就绪$/);
+    await waitFor(() => expect(phase).toHaveTextContent(/^麦克风、快捷键和识别服务已就绪$/));
     expect(phase).toHaveAttribute("title", "麦克风、快捷键和识别服务已就绪");
     expect(phase).toHaveClass("truncate");
     expect(screen.getByTestId("home-readiness")).toHaveClass("min-w-0");
@@ -383,7 +391,7 @@ describe("Home page", () => {
     // The 1440 px English capture (2026-10-11) cut 「Idle · microphone closed」 to 「Idle · microphone clos…」.
     renderApp({ mock: { settings: { locale: "en" } } });
     const line = await screen.findByTestId("home-mic-state");
-    expect(line).toHaveTextContent("Idle · microphone closed");
+    await waitFor(() => expect(line).toHaveTextContent("Idle · microphone closed"));
     expect(line).toHaveAttribute("title", "Idle · microphone closed");
     expect(line).toHaveClass("line-clamp-2", "text-center");
     expect(line).not.toHaveClass("truncate");
@@ -1100,7 +1108,7 @@ describe("Home page", () => {
     expect(screen.getByTestId("home-phase")).toHaveClass("text-danger");
     expect(screen.getByRole("button", { name: "今天 节省 0 秒" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "总计 节省 0 秒" })).toBeInTheDocument();
-    expect(await recentRows()).toHaveLength(0);
+    expect(screen.getByTestId("home-recent").querySelectorAll("[data-recent-row]")).toHaveLength(0);
     expect(screen.getByText("暂无听写结果")).toBeInTheDocument();
     expect(screen.getByText("按住 Ctrl Alt Space 说一句，松开即插入")).toBeInTheDocument();
     expect(await screen.findByText("Fifine K669 USB Microphone")).toBeInTheDocument();
