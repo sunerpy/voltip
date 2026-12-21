@@ -25,7 +25,7 @@ description: Voltip 支持的每个服务商需要开通什么、在哪里获取
 
 ## Groq {#groq}
 
-用于语音识别和 AI 润色，两项服务共用一把密钥。Groq 有免费套餐，请求次数受速率限制。
+用于语音识别和 AI 润色，两项服务共用一把密钥。Groq 有免费套餐，请求次数受速率限制。用 GitHub 账号注册并设置 AI 润色的图文步骤，见[免费使用 Groq 进行 AI 润色](/zh/recognition/groq)。
 
 1. 登录 [GroqCloud 控制台](https://console.groq.com/)。
 2. 在 [API Keys](https://console.groq.com/keys) 页面创建密钥。

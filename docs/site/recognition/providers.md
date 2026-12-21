@@ -25,7 +25,7 @@ Speech recognition and AI polish, with one key for both.
 
 ## Groq {#groq}
 
-Speech recognition and AI polish, with one key for both. Groq has a free plan, with rate limits on requests.
+Speech recognition and AI polish, with one key for both. Groq has a free plan, with rate limits on requests. For step-by-step sign-up with GitHub and AI polish setup, with screenshots, see [Free AI polish with Groq](/recognition/groq).
 
 1. Sign in to the [GroqCloud console](https://console.groq.com/).
 2. Create a key on the [API Keys](https://console.groq.com/keys) page.
