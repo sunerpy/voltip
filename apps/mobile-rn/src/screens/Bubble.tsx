@@ -31,7 +31,6 @@ import { Button } from "../ui/Button";
 import {
   Hint,
   Lede,
-  Mono,
   Page,
   Rows,
   Section,
@@ -40,13 +39,6 @@ import {
   rgba,
   useAppTheme,
 } from "../ui/kit";
-
-function withoutDebugLog(status: BubbleStatus | undefined) {
-  if (!status?.pasteDebugLog) return status;
-  const next = { ...status };
-  delete next.pasteDebugLog;
-  return next;
-}
 
 /** The bubble's state, read again whenever the page comes into view or the app to the front. */
 function useBubbleStatus(control: BubbleControl) {
@@ -64,17 +56,11 @@ function useBubbleStatus(control: BubbleControl) {
   }, [control]);
   useFocusEffect(
     useCallback(() => {
-      // A new take may have cleared the report already. Hide it before the refresh,
-      // even if the request never returns. read() also supersedes pending reads.
-      const refresh = () => {
-        setStatus(withoutDebugLog);
-        read();
-      };
-      const changed = control.onChange(refresh);
+      const changed = control.onChange(read);
       const foreground = AppState.addEventListener("change", (next) => {
-        if (next === "active") refresh();
+        if (next === "active") read();
       });
-      refresh();
+      read();
       return () => {
         ++latest.current;
         ++latestSave.current;
@@ -85,25 +71,14 @@ function useBubbleStatus(control: BubbleControl) {
   );
   const configure = async (config: BubbleConfig) => {
     const save = ++latestSave.current;
-    const stopping = config.enabled === false || config.pasteDebugEnabled === false;
-    if (stopping) {
-      ++latest.current;
-      setStatus(withoutDebugLog);
-    }
+    const stopping = config.enabled === false;
+    if (stopping) ++latest.current;
     const next = await control.configure(config);
     if (stopping && save === latestSave.current) {
-      // A subsequent read may fail. Keep only the acknowledged stop, never a
-      // whole configure snapshot that could undo another switch or restore a log.
-      setStatus((previous) => {
-        if (!previous) return previous;
-        const updated = { ...previous, pasteDebugEnabled: next.pasteDebugEnabled };
-        if (config.enabled === false) {
-          updated.enabled = next.enabled;
-          updated.running = next.running;
-        }
-        delete updated.pasteDebugLog;
-        return updated;
-      });
+      // Even when the follow-up read fails, acknowledge only the stop.
+      setStatus(
+        (previous) => previous && { ...previous, enabled: next.enabled, running: next.running },
+      );
     }
     return next;
   };
@@ -241,19 +216,6 @@ function BubblePage({ control }: { control: BubbleControl }) {
           : control.openOverlaySettings().then(() => false);
     ask.then(read, read);
   };
-  const canDebug =
-    status.enabled && status.running && (status.pasteEnabled || status.directPasteEnabled);
-  const debugSwitch = (canDebug || status.pasteDebugEnabled) && (
-    <SwitchRow
-      title={t("mobile.bubble.pasteDebug")}
-      description={t("mobile.bubble.pasteDebugBody")}
-      value={status.pasteDebugEnabled}
-      onValueChange={(pasteDebugEnabled) => {
-        void save({ pasteDebugEnabled });
-      }}
-      testID="bubble-paste-debug"
-    />
-  );
   return (
     <Page testID="phone-bubble" gap={20}>
       <Lede>{t("mobile.bubble.lede")}</Lede>
@@ -299,9 +261,6 @@ function BubblePage({ control }: { control: BubbleControl }) {
           </Rows>
         </Section>
       )}
-      {!ready && status.pasteDebugEnabled && (
-        <Section title={t("mobile.bubble.gestures")}>{debugSwitch}</Section>
-      )}
       {ready && (
         <>
           <Section
@@ -343,30 +302,12 @@ function BubblePage({ control }: { control: BubbleControl }) {
                 }}
                 testID="bubble-direct-paste-enabled"
               />
-              {debugSwitch}
             </Rows>
             {status.lastPasteResult !== undefined && (
               <View style={styles.pasteService}>
                 <Hint testID="bubble-last-paste">
                   {t(`mobile.bubble.lastPaste.${status.lastPasteResult}`)}
                 </Hint>
-              </View>
-            )}
-            {status.pasteDebugEnabled && status.enabled && status.running && (
-              <View style={styles.pasteService}>
-                {status.pasteDebugLog === undefined ? (
-                  <Hint testID="bubble-paste-debug-empty">
-                    {t("mobile.bubble.pasteDebugEmpty")}
-                  </Hint>
-                ) : (
-                  <Mono
-                    selectable
-                    style={[styles.pasteLog, { backgroundColor: theme.colors.surfaceVariant }]}
-                    testID="bubble-paste-debug-log">
-                    {status.pasteDebugLog}
-                  </Mono>
-                )}
-                <Hint>{t("mobile.bubble.pasteDebugLifetime")}</Hint>
               </View>
             )}
             {(status.pasteEnabled || status.directPasteEnabled) && !status.accessibilityEnabled && (
@@ -511,6 +452,5 @@ const styles = StyleSheet.create({
   },
   granted: { fontSize: 13, lineHeight: 18, fontWeight: "500" },
   pasteService: { paddingHorizontal: 16, paddingBottom: 14, gap: 8 },
-  pasteLog: { borderRadius: 8, padding: 10, lineHeight: 18 },
   pasteButtons: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
 });

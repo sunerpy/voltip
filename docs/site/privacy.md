@@ -66,17 +66,7 @@ With **Keep recordings on this computer** on (the default), the recordings of di
 
 <StatusTag status="building" />
 
-To let you [check the automatic paste result](/phone/#check-the-automatic-paste-result), Voltip keeps the last action's status in the phone's memory, such as whether it sent a paste request. The status contains no dictated text, text from the field or identifiers for the app, window or field. Voltip never writes this status to a file, syncs it or uploads it. Starting another recording with the bubble or turning the bubble off clears it.
-
-### Paste debugging on the phone
-
-<StatusTag status="building" />
-
-[Paste debugging](/phone/#paste-debugging) is off by default. It uses only the checks that automatic paste already performs. It makes no additional requests for windows or fields and does not subscribe to accessibility events.
-
-The log shows the Android API level, paste mode, whether the accessibility service is connected, the cache status, and the number and types of windows. It also shows the results of the focus and window checks, the time each check took and the paste request result. It contains no app package names, window titles or identifiers for the device, window or field. It excludes text in the field, clipboard contents and dictated text.
-
-Voltip keeps one log in the phone's memory. It never writes the log to a file, syncs it or uploads it. The next bubble recording replaces it. Turning off debugging or the bubble clears the log. Voltip also clears it when the app process ends. The log goes to the system clipboard only if you copy it yourself. Clearing the log in Voltip does not remove a copy from the clipboard.
+To let you [check the automatic paste result](/phone/#check-the-automatic-paste-result), Voltip keeps the last action's status in the phone's memory, such as whether it sent a paste request. The status contains no dictated text, text from the field or identifiers for the app, window or field. Voltip does not write this status to a file, sync it or upload it automatically. Starting another recording with the bubble or turning the bubble off clears it. You can separately choose whether to include a [bubble paste log](#bubble-paste-log) with feedback.
 
 ## The input field after a paste
 
@@ -125,7 +115,19 @@ For a take the phone sends to a computer, the computer reports the inserted text
 
 ## Feedback
 
-The **Feedback** dialog on the computer and the **Feedback** page on the phone send only what they list before you send: your message, an optional contact, the attachments you add, and non-sensitive details such as the app version, the operating system and which kind of service is in use. It never sends dictation text, history, keys, the dictionary or the rules.
+The **Feedback** dialog on the computer and the **Feedback** page on the phone list the information that goes with your report before you send it. The report includes your description, optional contact details, any attachments you add and details such as the app version, operating system and type of service in use. Voltip never automatically includes dictated text, history, keys, your dictionary or your rules.
+
+### Bubble paste log
+
+<StatusTag status="building" />
+
+When you [report a bubble paste problem](/phone/#report-a-bubble-paste-problem), you can choose to log the paste steps for one dictation. Logging is off by default. Voltip uses the checks that automatic paste already performs. It makes no additional requests for windows or fields and does not subscribe to accessibility events.
+
+The log includes the Android API level, paste mode, service connection and cache status, window counts and types, results and timings of the focus and window checks, and the outcome of the paste request. It excludes app and package names, window titles, identifiers for the device, window or field, text in the field, clipboard contents and dictated text.
+
+Voltip keeps one log in memory on the phone. It never writes the log to a file or syncs it to other devices. Voltip clears the local record if you cancel logging, discard the log, collapse the log section, change the feedback type, leave the feedback page or turn off the bubble. It also clears the log when the report is sent successfully or the app process ends. Clearing the log leaves any copy you made on the system clipboard intact.
+
+The log is excluded from feedback by default. Voltip submits it as part of the description only after you review it, turn on **Include this log with feedback** and tap **Send feedback**. The feedback service stores the report. If the maintainer has enabled Telegram notifications, the notification includes the start of the description, which may contain some or all of the log. Voltip never fills in the log automatically when opening the GitHub issue page.
 
 ## Updates
 

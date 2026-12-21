@@ -123,19 +123,21 @@ On Android 13 and later, if the window list is incomplete or does not indicate w
 
 Voltip may find the field at the start but be unable to confirm it still has focus when recognition finishes. Keep the same field focused until recognition finishes. Voltip sends at most one paste request. Check the field before pasting manually to avoid inserting the text twice.
 
-### Paste debugging
+### Report a bubble paste problem
 
 <StatusTag status="building" />
 
-If automatic paste keeps failing, you can check where it stopped. **Paste debugging** is off by default.
+If automatic paste fails, you can include a [bubble paste log](/privacy#bubble-paste-log) with your feedback to help identify where it stopped. You choose whether to record a log and whether to send it.
 
-1. Under **Settings** › **Floating bubble**, turn on the bubble and at least one automatic paste option. Then turn on **Paste debugging** under **Automatic paste**.
-2. Return to the app, tap a text field, dictate a short sentence with the bubble and finish recording as usual.
-3. Before you record again, return to **Settings** › **Floating bubble** to see whether Voltip found the field, how long each focus check took and whether it sent a paste request.
+1. Under **Settings** › **Floating bubble**, turn on the bubble and at least one automatic paste option.
+2. Open **Settings** › **Feedback**, select **Problem**, expand **Bubble paste log** and tap **Start recording**.
+3. Leave the feedback page open and switch to the app where paste failed. Tap a text field, dictate a short sentence with the bubble and try pasting as usual.
+4. Switch back to Voltip to review the log. Logging stops after one completed dictation. Later recordings leave that log intact.
+5. Describe the problem. If you want to include the log you reviewed, turn on **Include this log with feedback**, then tap **Send feedback**. You can deselect the log before sending without losing your description.
 
-To report a problem, first paste or save any dictated text you need. Then touch and hold the debug log to select and copy the text. Copying it replaces the dictated text on the clipboard.
+An included log counts towards the description limit. If the combined text is too long, shorten your description or deselect the log. If the log changes or is no longer available before you send, review the report again.
 
-The next bubble recording replaces the log. Turning off **Paste debugging** or the bubble clears the log. Voltip also clears it when the app process ends. See [Privacy](/privacy#paste-debugging-on-the-phone) for what the log contains.
+Tap **Cancel recording** while waiting or **Clear log** after reviewing the log. Collapsing **Bubble paste log**, changing the feedback type or leaving the feedback page also clears the record. To keep a copy, touch and hold the log to select and copy it first. Copying replaces the contents of your clipboard.
 
 ## Pairing
 

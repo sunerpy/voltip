@@ -2,7 +2,13 @@
 // side, and the state that side answers with.
 import { createTranslator } from "@voltip/shared";
 
-import { BUBBLE_STRING_KEYS, bubbleStrings, grantedCount, parseBubbleStatus } from "./bubble";
+import {
+  BUBBLE_STRING_KEYS,
+  bubbleStrings,
+  grantedCount,
+  parseBubbleStatus,
+  queuePasteRecording,
+} from "./bubble";
 
 describe("the bubble's bridge", () => {
   it("hands over every text the bubble shows, in the app's language, {message} left to fill in", () => {
@@ -226,4 +232,42 @@ describe("the bubble's bridge", () => {
       ),
     ).toThrow("showDiscard is not a boolean");
   });
+});
+
+// A slow start can finish after the form was closed. Its corresponding stop
+// must be the last command received, even after a rejected bridge call.
+it("regression: a queued stop cannot be overtaken by a late recording start", async () => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const events: boolean[] = [];
+  const write = queuePasteRecording(async (enabled: boolean) => {
+    events.push(enabled);
+    if (enabled) {
+      await held;
+      throw new Error("interrupted");
+    }
+  });
+  const starting = write(true);
+  const closing = write(false);
+  await Promise.resolve();
+  expect(events).toEqual([true]);
+  release();
+  await expect(starting).rejects.toThrow("interrupted");
+  await closing;
+  expect(events).toEqual([true, false]);
+});
+
+it("regression: a transient stop error is retried before the next session", async () => {
+  const calls: boolean[] = [];
+  const write = queuePasteRecording((enabled: boolean) => {
+    calls.push(enabled);
+    return calls.length === 1 ? Promise.reject(new Error("bridge")) : Promise.resolve();
+  });
+  const stop = write(false);
+  const next = write(true);
+  await expect(stop).resolves.toBeUndefined();
+  await next;
+  expect(calls).toEqual([false, false, true]);
 });

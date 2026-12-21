@@ -387,7 +387,7 @@ scripts/build-android-rn.sh --unsigned  # 不签名：…_android_arm64-unsigned
   悬浮球关闭时发出的取消也能送到。`VoltipHost` 打开页面时用原生模块登记的当前 activity，没有就加
   `FLAG_ACTIVITY_NEW_TASK`。
 - **`BubbleService`**：前台服务（`foregroundServiceType="microphone"`，`START_NOT_STICKY`），只由应用在前台时启动
-  （Android 不允许从后台启动的前台服务使用麦克风）：原生模块的 `bubbleConfigure` 保存选项后调用 `BubbleService.apply`，
+  （Android 不允许从后台启动的前台服务使用麦克风）。原生模块的 `bubbleConfigure` 保存常规选项后调用 `BubbleService.apply`，
   开着且麦克风与「显示在其他应用上层」都已允许时启动，否则停止。服务在自己的协程作用域
   （`SupervisorJob() + Dispatchers.IO`）里调用挂起的 `invoke`，`onDestroy` 时取消；悬浮窗是 `BubbleOverlay`，
   界面在主线程更新。选项、位置、是否收进了边缘和界面文案存在 SharedPreferences（`BubblePrefs`）。
@@ -398,11 +398,13 @@ scripts/build-android-rn.sh --unsigned  # 不签名：…_android_arm64-unsigned
   `BubbleControl`，由 `Root.tsx` 交给 `<App bubble>`；测试换成假的实现，没有它时设置里不显示悬浮球。
 - **上次粘贴结果** 通过 `BubbleStatus.lastPasteResult` 传递。设置页收到 `onBubbleChanged` 通知后重新读取状态。
   通知不带内容。结果只在进程内保留类别，不含正文和输入框标识。下一次悬浮球录音开始或悬浮球关闭时清除。
-- **粘贴调试**（`BubblePasteDebug.kt`）默认关闭，正式签名的候选安装包也可使用。悬浮球运行且至少一种粘贴方式开启时提供开关。
-  设置页用 `pasteDebugEnabled` 切换调试，用 `pasteDebugLog` 显示日志。开启后只汇总本次自动粘贴已有的检查结果与耗时，
-  不增加无障碍查询或事件订阅。可在设置页长按日志，选中文字手动复制。显示日志本身不改写剪贴板。
-  进程内只保留一条，下一次悬浮球录音开始时替换。关闭调试、关闭悬浮球或进程结束时清除，不落盘、不同步、不上传。
-  查看日志时，`phase=capture` 表示首次查焦，`phase=check` 表示粘贴前复核。如果首次查询失败，不再复核，`action=skip` 表示未请求粘贴。
+- **反馈中的悬浮球粘贴日志**（`BubblePasteDebug.kt`、`screens/Feedback.tsx`、`screens/PasteFeedback.tsx`）。悬浮球设置只显示上次粘贴结果。
+  用户在「设置」›「反馈」›「问题」中展开「悬浮球粘贴日志」并开始记录后，`BubbleControl.recordPaste` 通过 `queuePasteRecording` 依次提交开始或停止请求。
+  此时 `bubbleConfigure` 只接收 `pasteDebugEnabled`，只改变内存中的采集状态，不写入偏好，也不启动或重启麦克风前台服务。
+  采集只汇总自动粘贴已有的检查结果和耗时，不增加无障碍查询或事件订阅。下一次听写完成时，`pasteDebugLog` 提供一条可预览的摘要。
+  后续录音不覆盖预览。取消记录、清除日志、收起入口、切换反馈类型、退出反馈页、关闭悬浮球、发送成功或进程结束时清除。
+  预览可长按选中复制。用户另行选择附带日志并发送后，日志才随描述提交。长度、传输和通知规则见 `docs/feedback.md`。
+  `phase=capture` 表示首次查焦，`phase=check` 表示粘贴前复核。首次查询失败时不再复核，`action=skip` 表示未请求粘贴。
   日志字段和排除项见 `docs/dictation.md` §20.12。
 - **清单**：`SYSTEM_ALERT_WINDOW`、`FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_MICROPHONE`、`POST_NOTIFICATIONS` 与
   `BubbleService` 的声明在模块的 `AndroidManifest.xml`；`app.json` 列出这些权限，不再屏蔽 `SYSTEM_ALERT_WINDOW`。
@@ -430,4 +432,5 @@ scripts/build-android-rn.sh --unsigned  # 不签名：…_android_arm64-unsigned
   左右两侧内滑后粘贴进微信、WhatsApp、Chrome、备忘录；处理中切换应用或输入框、密码框、识别失败或没有说话、滑远取消、
   不滑动松开、关闭服务后都只复制、不粘贴。0.2.1 的发布包（SHA-256 `6faea2ab…`）在 Device Farm 的 Pixel 8 · Android 15 上
   录 Play 声明视频时又走了一遍开启服务与手势粘贴（粘贴进另一个应用的输入框）。悬浮球与手势粘贴在 Device Farm 上的检查见 §7。
-  厂商系统的后台限制见 `docs/dictation.md` §20.12。
+  2026-12-22，用户在小米 17 Pro Max（HyperOS 4.0.8.0）上确认，使用正式签名的 0.3.4 候选包（主线 `93d0bad5`，PR #318）后自动粘贴恢复。
+  该次反馈未逐项区分应用、粘贴方式或实际触发的取焦分支。厂商系统的后台限制见 `docs/dictation.md` §20.12。

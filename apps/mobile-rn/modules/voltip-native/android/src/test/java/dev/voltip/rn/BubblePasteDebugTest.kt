@@ -34,6 +34,9 @@ class BubblePasteDebugTest {
         debug.configure(true)
         val old = checkNotNull(debug.begin(35, false, true, true))
         debug.finish(old, PasteResult.DECLINED, true)
+        // A new recording in Feedback explicitly replaces the previous preview.
+        debug.configure(true)
+        assertNull(debug.snapshot().log)
         val current = checkNotNull(debug.begin(37, true, true, true))
         assertNull(debug.snapshot().log)
         val app = BubbleFocusLookup.Window(793614, true, false, true, active = true)
@@ -52,6 +55,9 @@ class BubblePasteDebugTest {
         current.action = BubblePasteDebug.Action.ACCEPTED
         debug.finish(current, PasteResult.REQUESTED, true)
         val log = checkNotNull(debug.snapshot().log)
+        // paste-feedback.test.ts reads the same contract. Only the elapsed times vary.
+        val fixture = checkNotNull(javaClass.getResource("/paste-feedback.txt")).readText().removeSuffix("\n")
+        assertEquals(fixture, log.replace(Regex(" ms=[0-9]+ "), " ms=0 "))
         assertTrue(log.contains("api=37 mode=both connected=true"))
         assertTrue(log.contains("phase=capture ms="))
         assertTrue(log.contains("windows=1 apps=1 focus=none active=app cache=off"))
@@ -81,7 +87,46 @@ class BubblePasteDebugTest {
         assertTrue(log.contains("action=skip"))
         assertFalse(log.contains("phase=check"))
         assertNull(debug.begin(36, false, false, true))
+        assertEquals(log, debug.snapshot().log)
+        debug.configure(true)
+        assertNull(debug.begin(36, false, false, true))
         assertNull(debug.snapshot().log)
+    }
+
+    // Before Feedback owned the recording, a subsequent take could erase the
+    // report the user had already reviewed, even on an ordinary copy-only release.
+    @Test
+    fun `regression - feedback keeps one completed paste report until explicitly cleared`() {
+        debug.configure(true)
+        val first = checkNotNull(debug.begin(37, false, true, true))
+        assertNull(debug.begin(37, true, false, true))
+        debug.finish(first, PasteResult.COPIED, true)
+        val preview = debug.snapshot()
+        assertTrue(preview.enabled)
+        assertTrue(preview.log.orEmpty().contains("result=copied action=skip"))
+        assertNull(debug.begin(37, true, false, true))
+        debug.finish(first, PasteResult.REQUESTED, true)
+        debug.finish(null, PasteResult.DECLINED, true)
+        assertEquals(preview, debug.snapshot())
+        debug.configure(false)
+        assertFalse(debug.snapshot().enabled)
+        assertNull(debug.snapshot().log)
+    }
+
+    // Recording again must discard an old worker before the new take even starts.
+    @Test
+    fun `regression - recording again invalidates an unfinished take`() {
+        debug.configure(true)
+        val old = checkNotNull(debug.begin(37, true, false, true))
+        old.capture.begin()
+        debug.configure(true)
+        old.capture.complete(BubbleFocusLookup.Missing(PasteResult.NO_WINDOW))
+        debug.finish(old, PasteResult.NO_WINDOW, false)
+        assertNull(old.capture.line)
+        assertNull(debug.snapshot().log)
+        val next = checkNotNull(debug.begin(37, false, true, true))
+        debug.finish(next, PasteResult.DECLINED, true)
+        assertTrue(debug.snapshot().log.orEmpty().contains("result=declined"))
     }
 
     @Test

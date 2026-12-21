@@ -25,7 +25,7 @@ export interface BubblePermissions {
 }
 
 /** Only this category crosses the bridge: no transcript, app, window or target identity. */
-const PASTE_RESULTS = [
+export const PASTE_RESULTS = [
   "copied",
   "limited",
   "unavailable",
@@ -46,7 +46,7 @@ const PASTE_RESULTS = [
 
 export interface BubbleStatus {
   lastPasteResult?: (typeof PASTE_RESULTS)[number];
-  /** A process-local report for the latest take. Never part of the saved options. */
+  /** A process-local report for the take requested in Feedback. Never saved. */
   pasteDebugEnabled: boolean;
   pasteDebugLog?: string;
   /** The user switched it on: it comes back when the app starts. */
@@ -70,6 +70,28 @@ export interface BubbleStatus {
   /** The service name in Android's settings follows the system, even with an app override. */
   accessibilityLabel: string;
   autoStowSeconds: AutoStowSeconds;
+}
+
+/** The feedback form can close while the start call is still queued in Expo.
+ * Order only these ephemeral writes, including across two visits to Feedback. */
+export function queuePasteRecording<T>(write: (enabled: boolean) => Promise<T>) {
+  let last = Promise.resolve();
+  return (enabled: boolean) => {
+    const next = last.then(async () => {
+      try {
+        return await write(enabled);
+      } catch (error) {
+        // Clearing local state is idempotent. Never retry arming or submission.
+        if (enabled) throw error;
+        return write(false);
+      }
+    });
+    last = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    return next;
+  };
 }
 
 /** The texts the bubble and its notification show (`mobile.bubble.native`). */
@@ -125,7 +147,6 @@ export interface BubbleConfig {
   showDiscard?: boolean;
   pasteEnabled?: boolean;
   directPasteEnabled?: boolean;
-  pasteDebugEnabled?: boolean;
   /** Only sent by the disclosure's confirmation button, never by language or startup sync. */
   acceptPasteDisclosure?: true;
   autoStowSeconds?: AutoStowSeconds;
@@ -139,6 +160,8 @@ export interface BubbleControl {
   /** Save the options and show or hide the bubble: it shows once enabled with every permission
    *  granted. The answer is the state after. */
   configure(config: BubbleConfig): Promise<BubbleStatus>;
+  /** A one-shot, in-memory capture owned only by the open feedback form. */
+  recordPaste(enabled: boolean): Promise<BubbleStatus>;
   /** Ask for the microphone (the system dialog, or the app's settings once it was refused for
    *  good): `true` once granted. */
   requestMicrophone(): Promise<boolean>;

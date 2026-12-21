@@ -3,7 +3,7 @@ package dev.voltip.rn
 /**
  * Optional, process-local paste diagnostics. Accept typed facts only. Neither an Android
  * node nor a package, window identifier, transcript or exception is kept in a report.
- * Each lookup is produced by a single worker. Only completed summaries reach Settings.
+ * Each lookup is produced by a single worker. Feedback can preview one completed report.
  */
 internal class BubblePasteDebug {
     data class State(val enabled: Boolean, val log: String?)
@@ -114,21 +114,21 @@ internal class BubblePasteDebug {
     private var current: Take? = null
     private var log: String? = null
 
+    // Only an explicit request from Feedback starts or replaces a session.
+    // Both starting again and stopping invalidate any outstanding worker.
     @Synchronized fun configure(value: Boolean) {
+        abandon(current)
+        log = null
         enabled = value
-        if (!value) {
-            abandon(current)
-            log = null
-        }
     }
 
     @Synchronized fun snapshot() = State(enabled, log)
 
     @Synchronized fun begin(api: Int, direct: Boolean, swipe: Boolean, connected: Boolean): Take? {
-        abandon(current)
-        log = null
-        current = if (enabled && (direct || swipe)) Take(api, direct, swipe, connected) else null
-        return current
+        // A cancellation leaves the session waiting. Once a report is ready,
+        // keep the exact preview and stop collecting, even while the form is open.
+        if (!enabled || current != null || log != null || (!direct && !swipe)) return null
+        return Take(api, direct, swipe, connected).also { current = it }
     }
 
     @Synchronized fun abandon(take: Take?) {
