@@ -716,6 +716,15 @@ class WindowsPackageScript(unittest.TestCase):
     """scripts/build-windows-x64.sh (`make windows-x64`), which ci.yml's windows-cross job and the
     candidate's Windows leg run, bundles NSIS with the bundler's tools already in place."""
 
+    def test_regression_xwin_can_find_the_sdk_headers_in_a_cold_cache(self) -> None:
+        # Run 48922322622: cargo-xwin 0.20.2 cannot find x86_64 headers in the 26100
+        # manifest (forward slashes). A clean fetch of 22621 and the protocol check pass.
+        for name, job in (("ci.yml", "windows-cross"), ("release-candidate.yml", "bundle-windows")):
+            with self.subTest(workflow=name):
+                leg = jobs(WORKFLOWS / name)[job]
+                self.assertIn('XWIN_SDK_VERSION: "10.0.22621"', leg.split("    steps:")[0])
+                self.assertRegex(leg, r"key: xwin-crt-sdk-.*\$\{\{ env\.XWIN_SDK_VERSION \}\}")
+
     def test_regression_the_nsis_bundle_finds_its_tools_in_place(self) -> None:
         # Run 42567630080 (main, 2026-11-09, job 128997576493): the bundler downloaded
         # nsis_tauri_utils.dll itself, once, and the cross-build stopped on a 504. The pinned
