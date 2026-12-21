@@ -25,6 +25,22 @@ function computer(online: boolean) {
 }
 
 describe("the talk card while the phone recognises with the built-in service", () => {
+  // Candidate 50729976041: Hermes crashed in format → usageInline → TalkUsageLine
+  // when the signed APK received the first quota from the built-in service.
+  it("regression: the first built-in quota renders without Intl.PluralRules on Hermes", async () => {
+    const saved = Object.getOwnPropertyDescriptor(Intl, "PluralRules");
+    Reflect.deleteProperty(Intl, "PluralRules");
+    try {
+      await renderApp({ mock: { usage: sampleUsage("ok") } });
+      expect(await screen.findByTestId("talk-usage-text")).toHaveTextContent(
+        "内置服务 · 今日 23 / 60 分钟",
+      );
+      expect(screen.getByTestId("phone-mic-hold")).toBeEnabled();
+    } finally {
+      if (saved) Object.defineProperty(Intl, "PluralRules", saved);
+    }
+  });
+
   it("ends with today's usage and a bar", async () => {
     await renderApp({ mock: { usage: sampleUsage("ok") } });
     expect(await screen.findByTestId("talk-usage-text")).toHaveTextContent(

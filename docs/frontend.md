@@ -233,9 +233,11 @@ type UiEvent = { type: "state" } & UiState | { type: "identity" } & DeviceIdenti
 #### 新增一种界面语言
 
 1. 在 `packages/shared/src/i18n/` 复制一份带类型的词典（例如 `en.ts`），文件名用规范的 BCP 47 标签，例如 `fr.ts`。保留 `messages` 和 `language` 两个导出。键集来自 `zh-CN.ts`，繁体中文直接从简体中文翻译。
-2. 在这一个文件中翻译界面和 `language.native` 下的托盘、钥匙串、系统权限文案。保留占位符。复数使用 `Intl.PluralRules`，可在 `one`、`other` 之外填写 `zero`、`two`、`few`、`many`，未提供时用 `other`。
+2. 在这一个文件中翻译界面和 `language.native` 下的托盘、钥匙串、系统权限文案。保留占位符。复数使用 Unicode CLDR 的基数规则，可在 `one`、`other` 之外填写 `zero`、`two`、`few`、`many`，未提供时用 `other`。
 3. 填写语言自称、排列顺序、日期与列表样式、系统别名、Windows 语言 ID、Android 资源目录和 macOS 语言目录名。完整 ID 优先于 Windows 主语言 ID，区域或文字系统优先于基础语言。每个别名只能属于一种语言。选择已存在的指南语言和旧版本可读的回退值。
 4. 在仓库根执行 `pnpm locales:sync`，一并提交生成的静态注册表、原生资源、打包映射和场景名称。无需修改其他词典、语言选择页面、枚举或同步协议。用 `pnpm locales:check` 验证生成结果，`make verify` 也会执行该检查。检查跟随系统、手动选择、切换后重启、窄屏和权限提示。
+
+Android 的 Hermes 缺少 `Intl.PluralRules`。生成器根据每份词典的 `language.intl` 选择 `make-plural/cardinals` 中的 CLDR 规则，优先匹配地区（例如 `pt_PT`），再匹配基础语言。缺少对应规则时，生成器会报错。各平台共用静态选择函数，新增语言不需要在页面或原生启动代码中增加分支。
 
 桌面分段控件按空间换行，手机应用使用单选列表，手机网页视图使用两列。用户只选择本机界面语言，托盘、悬浮窗和悬浮球自动跟随。系统授权弹窗使用系统语言。同步镜像保留电脑的语言选择，手机自己的界面设置独立。
 
