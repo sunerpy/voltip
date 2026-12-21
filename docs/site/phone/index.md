@@ -55,7 +55,7 @@ To turn it on:
 
 To use it:
 
-- **Hold to talk** (the default): hold the bubble and speak, release to finish; to cancel, move the finger well away from where it pressed before releasing, and the bubble turns red. Drag the bubble right away to move it; when released, it moves to the nearer side of the screen and keeps that place.
+- **Hold to talk** (the default): hold the bubble and speak, release to finish; to cancel, swipe up or down until the bubble turns red and release. Drag the bubble right away to move it; when released, it moves to the nearer side of the screen and keeps that place.
 - **Tap to start, tap to finish**: tap once to start recording and once more to finish; while recording, **Cancel** on the card discards it.
 - To keep the bubble out of the way, tuck it in at the side of the screen: drag it until your finger reaches the left or right side, and let go when half of the bubble slides off the screen; only a small handle stays. Tap the handle or pull it inward to bring the bubble back; drag the handle up or down to move it.
 - **Tuck away when idle** (off unless you choose a time) tucks the bubble in by itself after 5, 10 or 30 seconds without use. It never tucks while you touch it, while it records or recognises, or while it shows a result, and touching it starts the time again.
@@ -64,22 +64,33 @@ To use it:
 
 The bubble keeps working after you close Voltip's screens; choose **Close** in its notification, or turn it off under **Settings** › **Floating bubble**, to stop it. Some phones (such as Xiaomi, OPPO and vivo) need Voltip allowed to start automatically or run in the background in the system settings, or the system may close the bubble; where that is depends on the phone, usually under the app management or battery settings.
 
-### One-gesture and direct paste
+### One-gesture paste
 
 With one-gesture paste, the bubble pastes the result into the text field you are typing in, so you do not need to touch and hold the field. It uses an Android accessibility service, which you turn on yourself:
 
-1. Under **Settings** › **Floating bubble**, turn on **Swipe and release to paste** or **Direct paste** (they switch independently), read the explanation and choose **Agree and turn on**.
+1. Under **Settings** › **Floating bubble**, turn on **Swipe and release to paste**, read the explanation and choose **Agree and turn on**.
 2. Android's **Accessibility** settings open. Open **Voltip one-gesture paste** and turn it on.
 
 If that switch is greyed out, Android 13 or later is restricting an app installed from a downloaded file, such as the APK from GitHub: open Voltip's **App info** (the **App info** button on the bubble's settings page), choose the menu at the top right, then **Allow restricted settings**, and turn the service on again. An app installed from Google Play is not restricted.
 
-To paste, first tap the text field in the other app so that it has focus. With **Swipe and release to paste** on, hold the bubble, speak, swipe toward the middle of the screen and release. With **Direct paste** on, simply release without the swipe; it does not depend on the other switch. When the text is ready it is first copied to the clipboard, and if the same field still has focus, Voltip asks the field to paste it once; the card says **Paste requested**. Most apps paste at once, but an app can decline the request.
+To paste, first tap the text field in the other app so that it has focus. Hold the bubble and speak, and while you hold, slide your finger toward the middle of the screen (to the left when the bubble is on the right side, to the right when it is on the left) until the card says **Release to paste into the field**, then release. When the text is ready it is copied, and if the same field still has focus, Voltip asks the field to paste it once; the card says **Paste requested**. Most apps paste at once, but an app can decline the request.
 
-- To cancel, slide well away from where you pressed and release; the bubble turns red.
-- Nothing is pasted when you switched to another app or another field while the text was recognised, or when the field is a password field: the text stays on the clipboard, and the card says **Not pasted · copied to the clipboard**. A recording that failed or heard nothing pastes nothing either.
+- With only one-gesture paste on, releasing without swiping only copies the text.
+- To cancel, swipe up or down until the bubble turns red and release. Releasing in the paste position still requests a paste, even after a long inward swipe.
+- Nothing is pasted when you switched to another app or another field while the text was recognised, if the field is a password field, if the service disconnects or if the app declines the request. The text stays on the clipboard, and the card says **Not pasted · copied to the clipboard**. A recording that failed or heard nothing pastes nothing either.
 - Until the service is on, the bubble only copies, and sliding far in any direction cancels.
 
-The service does not read the text in fields, does not follow what you do in other apps and keeps nothing; see [Privacy](/privacy). To stop it, turn it off in Android's **Accessibility** settings, or turn off both paste switches.
+The service does not read the text in fields, does not follow what you do in other apps and keeps nothing; see [Privacy](/privacy). To stop it, turn it off in Android's **Accessibility** settings, or turn off all paste switches in the bubble settings.
+
+### Direct paste
+
+<StatusTag status="building" />
+
+**Direct paste** and **Swipe and release to paste** are off by default. You can enable either or both under **Settings** › **Floating bubble**. They use the same accessibility service. Read and accept the explanation the first time you enable a switch. If you enabled swipe to paste in an earlier version, you will also see the new explanation the first time you enable **Direct paste**.
+
+Tap the field you want to type in. Hold the bubble to speak and release without swiping, or tap again to finish in tap mode. Even with both switches on, Voltip uses the field that had focus when recording began. If another field has focus when recognition finishes, the result stays on the clipboard.
+
+To cancel, swipe up or down until the bubble turns red and release, or choose **Cancel** in tap mode. With only **Direct paste** on, sliding far enough in any direction cancels. With both switches on, releasing in the inward paste position still requests a paste.
 
 ## Pairing
 

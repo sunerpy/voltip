@@ -65,7 +65,7 @@ class BubbleSwipeDecisionTest {
 
     @Test
     fun `without paste letting go copies or cancels as before`() {
-        // The switch off, or its service not connected: the overlay passes paste = false.
+        // Neither switch is on.
         assertEquals(COPY, decide(-70f, 10f, paste = false))
         assertEquals(CANCEL, decide(-120f, 0f, paste = false))
     }

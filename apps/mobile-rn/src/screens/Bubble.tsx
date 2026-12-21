@@ -1,7 +1,7 @@
 // 设置 › 悬浮球 (docs/dictation.md §20.12; Penpot 「用量与额度」 boards 18a/18b): a talk button over
 // other apps whose result goes onto the clipboard. Until the microphone, 显示在其他应用上层 and the
 // notification are granted, the page lists them with the way to each; then how to talk (and how to
-// tuck the bubble into the edge), 手势粘贴 (behind a disclosure the user agrees to, with the way to
+// tuck the bubble into the edge), 自动粘贴 (behind a disclosure the user agrees to, with the way to
 // its accessibility service), 空闲时自动收起, whether the take is polished (the same switch as 说话
 // and AI 模型), whether the result shows beside the bubble and whether 不复制 shows with it. The page
 // reads the state again whenever it comes back into view: a permission or the accessibility
@@ -162,17 +162,16 @@ function BubblePage({ control }: { control: BubbleControl }) {
         },
       );
   };
-  const enablePaste = (change: Partial<Omit<BubbleConfig, "strings">>) => {
-    const saveAndOpen = () => {
-      void save(change).then((saved) => {
+  const enablePaste = (change: { pasteEnabled: true } | { directPasteEnabled: true }) => {
+    const saveAndOpen = (options: typeof change & { acceptPasteDisclosure?: true }) => {
+      void save(options).then((saved) => {
         if (saved && !status.accessibilityEnabled)
           control.openAccessibilitySettings().catch(() => undefined);
       });
     };
-    // Either paste setting uses the same accessibility service. Disclose it before the first
-    // one is turned on; turning on the second needs no second agreement.
-    if (status.pasteEnabled || status.directPasteEnabled) {
-      saveAndOpen();
+    // An old swipe setting covers only the gesture. The new disclosure covers both modes.
+    if (status.pasteDisclosureAccepted && (status.pasteEnabled || status.directPasteEnabled)) {
+      saveAndOpen(change);
       return;
     }
     shell.confirm({
@@ -181,7 +180,7 @@ function BubblePage({ control }: { control: BubbleControl }) {
       confirmLabel: t("mobile.bubble.pasteAgree"),
       cancelLabel: t("mobile.bubble.pasteDecline"),
       tone: "primary",
-      onConfirm: saveAndOpen,
+      onConfirm: () => saveAndOpen({ ...change, acceptPasteDisclosure: true }),
     });
   };
   const grant = (id: PermissionId) => () => {

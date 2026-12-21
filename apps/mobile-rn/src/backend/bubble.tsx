@@ -39,6 +39,8 @@ export interface BubbleStatus {
   pasteEnabled: boolean;
   /** 直接粘贴: finishing a take pastes without the inward swipe (off by default). */
   directPasteEnabled: boolean;
+  /** Agreed to the disclosure covering both the swipe and recording-start lookups. */
+  pasteDisclosureAccepted: boolean;
   /** 手势粘贴's accessibility service is enabled in the system and connected. */
   accessibilityEnabled: boolean;
   autoStowSeconds: AutoStowSeconds;
@@ -57,6 +59,7 @@ export const BUBBLE_STRING_KEYS = [
   "recordingHold",
   "recordingHoldPaste",
   "recordingHoldDirectPaste",
+  "recordingHoldBothPaste",
   "recordingTap",
   "releaseCancel",
   "cancel",
@@ -85,6 +88,8 @@ export interface BubbleConfig {
   showDiscard: boolean;
   pasteEnabled: boolean;
   directPasteEnabled: boolean;
+  /** Only sent by the disclosure's confirmation button, never by language or startup sync. */
+  acceptPasteDisclosure?: true;
   autoStowSeconds: AutoStowSeconds;
   strings: BubbleStrings;
 }
@@ -121,6 +126,7 @@ export function bubbleStrings(t: TFunction): BubbleStrings {
     recordingHold: s("recordingHold"),
     recordingHoldPaste: s("recordingHoldPaste"),
     recordingHoldDirectPaste: s("recordingHoldDirectPaste"),
+    recordingHoldBothPaste: s("recordingHoldBothPaste"),
     recordingTap: s("recordingTap"),
     releaseCancel: s("releaseCancel"),
     cancel: s("cancel"),
@@ -176,6 +182,7 @@ export function parseBubbleStatus(json: string): BubbleStatus {
     showDiscard: flag(value, "showDiscard"),
     pasteEnabled: flag(value, "pasteEnabled"),
     directPasteEnabled: flag(value, "directPasteEnabled"),
+    pasteDisclosureAccepted: flag(value, "pasteDisclosureAccepted"),
     accessibilityEnabled: flag(value, "accessibilityEnabled"),
     autoStowSeconds: autoStowSeconds(value["autoStowSeconds"]),
   };

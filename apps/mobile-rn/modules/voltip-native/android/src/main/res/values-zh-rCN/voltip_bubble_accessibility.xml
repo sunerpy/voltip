@@ -2,5 +2,5 @@
 <!-- 系统「无障碍」设置中显示的手势粘贴服务名称与说明（BubblePasteService）。 -->
 <resources>
     <string name="voltip_bubble_accessibility_label">Voltip 手势粘贴</string>
-    <string name="voltip_bubble_accessibility_description">在 Voltip 悬浮球上按住录音，向屏幕内侧滑动后松开：识别完成后，Voltip 把结果粘贴到滑动时获得焦点的输入框。Voltip 只在这一手势期间查询输入框所属的应用和窗口，不读取输入框中的文字，也不保存或上传与它有关的任何信息。</string>
+    <string name="voltip_bubble_accessibility_description">Voltip 悬浮球使用此服务查询焦点输入框所属的应用和窗口。只开启滑动粘贴时，内滑到粘贴位置才查询。开启直接粘贴时，开始录音就查询。识别完成后，只有同一输入框仍有焦点时才请求粘贴一次。Voltip 跳过密码框，不读取输入框中已有的文字，也不保存或上传这些信息。</string>
 </resources>

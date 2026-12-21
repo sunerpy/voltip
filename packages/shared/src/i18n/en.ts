@@ -4477,16 +4477,16 @@ export const en: Messages = {
       modeTap: "Tap to start, tap to finish",
       stowHint:
         "Drag the bubble off the side of the screen and let go to tuck it into a small handle; tap the handle or pull it inward to bring the bubble back.",
-      gestures: "One-gesture paste",
+      gestures: "Automatic paste",
       pasteEnabled: "Swipe and release to paste",
       pasteEnabledBody:
-        "While holding to record, swipe toward the middle of the screen and release: when recognition finishes, the result is pasted into the field that had focus when you swiped. This and Direct paste can be switched independently.",
+        "While holding to record, swipe toward the middle of the screen and release to paste. To cancel, swipe up or down until the bubble turns red, then release.",
       directPasteEnabled: "Direct paste",
       directPasteEnabledBody:
-        "Paste without the inward swipe: hold to record and simply release, or tap to finish, and the result is pasted into the field that had focus when recording began. Sliding into the cancel area still cancels. This and Swipe and release to paste can be switched independently.",
+        "Release without swiping or tap to finish. The result goes to the field that had focus when recording began. You can use either switch or both.",
       pasteDisclosureTitle: "Turn on automatic paste",
       pasteDisclosure:
-        "Swipe and release to paste and Direct paste can be switched independently. With the first on, when you hold the floating bubble to record and swipe toward the middle of the screen, Voltip uses an accessibility service to check which app and window the focused text field belongs to. With Direct paste on, it checks when recording begins. When recognition finishes, Voltip first copies the result to the clipboard and, if the same field still has focus, asks it to paste the result once. Voltip does not read the text already in the field, and it does not store or upload this information. The feature needs Voltip one-gesture paste turned on in the system's Accessibility settings, where you can turn it off at any time.",
+        "You can use either switch or both. Voltip uses an accessibility service to check which app and window the focused field belongs to. With only swipe to paste on, it checks when you swipe to the paste position. With Direct paste on, it checks when recording starts. Voltip copies the result and asks the same field to paste once if it still has focus. It skips password fields, never reads existing text and does not save or upload this information. You can turn Voltip one-gesture paste on or off in Android’s Accessibility settings.",
       pasteAgree: "Agree and turn on",
       pasteDecline: "Not now",
       pasteNeedsService:
@@ -4535,6 +4535,7 @@ export const en: Messages = {
         stow: "Tuck in at the side of the screen",
         recordingHoldPaste: "Release to copy · swipe in to paste · up or down to cancel",
         recordingHoldDirectPaste: "Release to paste directly · slide away to cancel",
+        recordingHoldBothPaste: "Release to paste · swipe up or down to cancel",
         releasePaste: "Release to paste into the field",
         pasted: "Paste requested",
         pasteFallback: "Not pasted · copied to the clipboard",
