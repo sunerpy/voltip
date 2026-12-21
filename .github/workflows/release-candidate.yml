@@ -368,6 +368,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
+      # cargo-xwin 0.20.2 cannot read the header paths in the latest 26100 manifest.
+      XWIN_SDK_VERSION: "10.0.22621"
       # Compile-time defaults baked into the shell (docs/dictation.md §3); the two tokens are the
       # revocable app tokens, never provider keys (the build script scans the exe and refuses).
       VOLTIP_RELAY_URL: ${{ secrets.VOLTIP_RELAY_URL }}
@@ -488,13 +490,13 @@ jobs:
         run: .github/scripts/forget-sherpa-onnx-build.sh
 
       # The MSVC CRT + SDK cargo-xwin unpacks (~1 GB from download.visualstudio.microsoft.com) is
-      # fetched once per cargo-xwin version and restored afterwards; the download itself is
+      # fetched once per cargo-xwin and SDK version and restored afterwards; the download itself is
       # retried because that host resets connections under load (seen 2026-09-25).
       - name: Cache the xwin MSVC CRT and SDK
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/cargo-xwin/xwin
-          key: xwin-crt-sdk-${{ runner.os }}-cargo-xwin-${{ env.CARGO_XWIN_VERSION }}
+          key: xwin-crt-sdk-${{ runner.os }}-cargo-xwin-${{ env.CARGO_XWIN_VERSION }}-${{ env.XWIN_SDK_VERSION }}
 
       - name: Fetch the xwin MSVC CRT and SDK (retried)
         shell: bash

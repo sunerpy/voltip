@@ -4460,13 +4460,16 @@ export const zhCN = {
       modeHold: "按住说话",
       modeTap: "轻点开始，再点结束",
       stowHint: "将悬浮球拖出屏幕边缘后松开，可收起为一个小把手；轻点把手或将它向内拉即可恢复。",
-      gestures: "手势粘贴",
+      gestures: "自动粘贴",
       pasteEnabled: "滑动松手自动粘贴",
       pasteEnabledBody:
-        "按住录音时向屏幕内侧滑动再松开，识别完成后粘贴到滑动时获得焦点的输入框；直接松开仍只复制。",
-      pasteDisclosureTitle: "开启手势粘贴",
+        "按住说话，向屏幕内侧滑动后松开即可粘贴。要取消，请向上或向下滑到悬浮球变红再松开。",
+      directPasteEnabled: "直接粘贴",
+      directPasteEnabledBody:
+        "按住说话后直接松开，或轻点结束，即可粘贴到录音开始时的输入框。两个开关可分别使用。",
+      pasteDisclosureTitle: "开启自动粘贴",
       pasteDisclosure:
-        "开启后，在悬浮球上按住录音并向屏幕内侧滑动时，Voltip 通过无障碍服务查询当前获得焦点的输入框属于哪个应用和窗口；识别完成后，如果仍是同一个输入框，就请求它粘贴一次识别结果。Voltip 不读取输入框中已有的文字，也不保存或上传这些信息。此功能需要在系统「无障碍」设置中启用「Voltip 手势粘贴」，之后可随时在那里关闭。",
+        "两个开关可分别使用。Voltip 通过无障碍服务查询当前获得焦点的输入框属于哪个应用和窗口。只开「滑动松手自动粘贴」时，内滑到粘贴位置才查询。开启「直接粘贴」时，开始录音就查询。识别完成后先复制结果，若同一非密码输入框仍有焦点，再请求粘贴一次。Voltip 不读取输入框中已有的文字，也不保存或上传这些信息。请在系统「无障碍」设置中启用「Voltip 手势粘贴」，可随时在那里关闭。",
       pasteAgree: "同意并开启",
       pasteDecline: "暂不开启",
       pasteNeedsService:
@@ -4514,6 +4517,8 @@ export const zhCN = {
         expand: "展开悬浮球",
         stow: "收起到屏幕边缘",
         recordingHoldPaste: "松开复制 · 内滑粘贴 · 上下滑开取消",
+        recordingHoldDirectPaste: "松开直接粘贴 · 滑开取消",
+        recordingHoldBothPaste: "松开直接粘贴 · 上下滑开取消",
         releasePaste: "松开后粘贴到输入框",
         pasted: "已发出粘贴请求",
         pasteFallback: "未能粘贴 · 已复制到剪贴板",
