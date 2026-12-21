@@ -92,7 +92,7 @@ Under **Settings → Shortcuts**, **Learn from selection** takes a shortcut of i
 
 ## Recording source
 
-Under **Settings → Recording source**, or from the microphone menu under the page title (on every page but the home page), choose what a dictation records:
+Choose what to record under **Settings → Recording source**. On pages other than the home page, you can also change the source from the microphone menu under the page title.
 
 | Source | Records |
 | --- | --- |
@@ -106,13 +106,27 @@ Recording computer audio needs macOS 14.6 or later on a Mac, and a PulseAudio or
 
 **“Ready to speak” sound**, on the same page, is off by default. When it is on, a short sound of about 0.1 seconds plays when the microphone starts recording, so you know you can speak. The sound is not transcribed: Voltip silences the short stretch of the recording while it plays, which silences anything said during it too, so start speaking after the sound. It plays only when the recording source is **Microphone**, since a recording of the computer's sound would contain it. With Bluetooth headphones, the system may switch to its call mode when the sound plays.
 
+### Switch the recording source on the home page
+
+<StatusTag status="building" />
+
+On the desktop home page, the **Recognition and polish** card will offer three options above the device name. Voltip saves your choice immediately and uses it for your next dictation. The options are disabled while Voltip records, processes a dictation or tests the microphone.
+
+| Home page | Name in Settings | When to use it |
+| --- | --- | --- |
+| **Mic** | Microphone | Dictate an email |
+| **System audio** | Computer audio | Record only the meeting or video playing on your computer |
+| **Mic + system audio** | Mixed | Record your voice and the other participants in a meeting |
+
+Recording only system audio requires no microphone or microphone permission. Click the output device name to open **Recording source** settings. When you use a microphone, click its name to switch devices or click **Test microphone** to check the input.
+
 ## Recording length
 
 A recording stops by itself when it reaches **Longest recording** under Settings → Dictation: 1, 2, 5, 10 (the default) or 30 minutes, 1 hour or 2 hours.
 
 A recording longer than 2 minutes is recognised in segments while you speak. Voltip cuts it where you pause, about every 20 to 30 seconds, and the overlay counts the segments; when you stop, only the last ones are left, so the text is ready soon after. A part that could not be recognised is marked in the text with its time, for example `[未识别 00:12:30–00:13:00]`.
 
-- AI polish runs only when the text is 2,000 characters or shorter. A longer text is inserted as recognised; in the [history](/dictation/history#long-recordings) you can process it with an AI preset in parts.
+- The built-in service polishes up to 2,000 characters of a long recording. Your own AI service can receive longer texts in full, subject to its limits. In the [history](/dictation/history#long-recordings) you can process it with an AI preset in parts.
 - A text longer than 5,000 characters is not pasted. It stays on the clipboard.
 - While a long recording runs, its audio is written to a file in Voltip's data folder. The file is deleted when the recording ends.
 

@@ -2236,6 +2236,9 @@ impl Runtime {
                     check_http_url(url).map_err(|e| CoreError::Invalid(format!("{}.{}_url: {e}", provider.as_str(), kind_name(kind))))?;
                 }
             }
+            if !choice.valid_chat_options(*provider) {
+                return Err(CoreError::Invalid(format!("{}.chat_options: 模型高级设置无效或重复", provider.as_str())));
+            }
             // docs/dictation.md §3.7: only the custom provider chooses its clean-up interface.
             if *provider != ProviderId::Custom && (choice.llm_api.is_some() || choice.llm_reasoning.is_some()) {
                 return Err(CoreError::Invalid(format!("{}.llm_api: 只有自定义服务商可以选择接口类型", provider.as_str())));

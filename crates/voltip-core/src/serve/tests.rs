@@ -501,6 +501,25 @@ async fn a_long_text_past_two_thousand_characters_is_not_cleaned_up() {
     assert_eq!(r.refiner.as_ref().unwrap().calls(), 0);
 }
 
+// Issue #299: a long transcript skipped the caller's own LLM in the local service as well.
+#[tokio::test]
+async fn regression_issue_299_the_local_service_can_polish_a_long_text_on_a_personal_api() {
+    use crate::engines::{ProviderId, ProviderSettings};
+    let mut lists = Lists::new();
+    lists.settings.engines.llm_provider = ProviderId::Custom;
+    lists
+        .settings
+        .engines
+        .providers
+        .insert(ProviderId::Custom, ProviderSettings { llm_model: Some("personal".into()), llm_url: Some("https://llm.test/v1".into()), ..Default::default() });
+    let r = rig_with(lists, FakeTranscriber::numbered(500, &[], std::time::Duration::ZERO), Some(FakeRefiner::ok("整理全文")), Defaults::default());
+    let out = r.service.transcribe(&pcm(r.dir.path(), &tone(150.0, 3000.0)), &request("voltip"), &CancelToken::new()).await.unwrap();
+    assert!(out.raw_text.chars().count() > crate::dictation::long::REFINE_MAX_CHARS);
+    assert_eq!((out.refined, out.text.as_str()), (true, "整理全文"));
+    let first = &r.refiner.as_ref().unwrap().inputs()[0];
+    assert_eq!(first.0, out.raw_text);
+}
+
 #[tokio::test]
 async fn a_cancelled_long_take_starts_no_further_segment() {
     let r = rig(FakeTranscriber::numbered(0, &[], std::time::Duration::ZERO), None);

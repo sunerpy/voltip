@@ -174,6 +174,7 @@ import {
   DONE_DWELL_MS_RANGE,
   doneDwellMs,
   HISTORY_RECENT,
+  type ChatThinking,
   type HistoryHits,
   type HistoryPage,
   type MirrorEntry,
@@ -4986,6 +4987,36 @@ export class MockBackend implements Backend {
 
   // ---- providers (docs/dictation.md §3.3) ----------------------------------------------------------
 
+  // A few representative draft models for the browser preview. Packaged apps ask Rust.
+  chatThinkingOptions({
+    baseUrl,
+    model,
+  }: {
+    baseUrl: string;
+    model: string;
+  }): Promise<ChatThinking[]> {
+    let host: string;
+    try {
+      host = new URL(baseUrl).hostname;
+    } catch {
+      return Promise.resolve([]);
+    }
+    if (
+      host === "api.deepseek.com" &&
+      [
+        "deepseek-flash",
+        "deepseek-v4-pro",
+        "deepseek-v4-flash",
+        "deepseek-v4-flash-vision-exp",
+      ].includes(model)
+    ) {
+      return Promise.resolve(["provider_default", "off", "low", "high", "max"]);
+    }
+    if (model === "glm-5.2" || host.endsWith(".maas.aliyuncs.com"))
+      return Promise.resolve(["provider_default", "off", "on"]);
+    return Promise.resolve([]);
+  }
+
   providerConsoleOpen(
     provider: ProviderId,
     page: ConsolePage = "key",
@@ -6359,7 +6390,8 @@ export class MockBackend implements Backend {
         return;
       }
       const chars = Array.from(selection).length;
-      if (chars > MAX_EDIT_SELECTION_CHARS) {
+      const provider = this.state.engines.llm_provider;
+      if (chars > MAX_EDIT_SELECTION_CHARS && (provider === undefined || provider === "builtin")) {
         refuse(
           "selection_too_long",
           `选中文本过长：${chars} 字（上限 ${MAX_EDIT_SELECTION_CHARS} 字）`,
@@ -6786,6 +6818,7 @@ export class MockBackend implements Backend {
     this.laterDictation(MOCK_ASR_MS, () => {
       if (this.state.dictation.session !== session) return;
       const selection = this.copiedSelection;
+      this.copiedSelection = undefined;
       if (selection === undefined) return; // refused by the copy
       const vocabulary = Vocabulary.compile(this.state.dictionary, this.state.rules);
       const instruction = vocabulary.correct(MOCK_EDIT_INSTRUCTION);
@@ -6814,7 +6847,11 @@ export class MockBackend implements Backend {
         });
         this.laterDictation(MOCK_FINALIZE_MS, () => {
           if (this.state.dictation.session !== session) return;
-          const via = engines.inject === "clipboard_only" ? "clipboard" : "paste";
+          const requireManualPaste =
+            Array.from(selection).length > MAX_EDIT_SELECTION_CHARS ||
+            this.now() - stoppedAt > 30_000;
+          const via =
+            engines.inject === "clipboard_only" || requireManualPaste ? "clipboard" : "paste";
           const text = MOCK_EDIT_TEXT;
           // §28: a rewrite equal to the selection cannot be told from no paste; it is not checked.
           const check =

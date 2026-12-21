@@ -45,16 +45,20 @@ export function EditDetail({
           {entry.text}
         </div>
       </div>
-      <details className="hairline rounded-10 px-3 py-2" data-testid="history-edit-selection">
-        <summary className="cursor-pointer text-[12px] text-fg-muted">
-          {t("history.edit.selection", { n: textChars(edit.selection) })}
-        </summary>
-        <div
-          className="mt-2 text-[14px] leading-6 whitespace-pre-wrap text-fg-muted"
-          data-user-text>
-          {edit.selection}
-        </div>
-      </details>
+      {edit.selection ? (
+        <details className="hairline rounded-10 px-3 py-2" data-testid="history-edit-selection">
+          <summary className="cursor-pointer text-[12px] text-fg-muted">
+            {t("history.edit.selection", { n: textChars(edit.selection) })}
+          </summary>
+          <div
+            className="mt-2 text-[14px] leading-6 whitespace-pre-wrap text-fg-muted"
+            data-user-text>
+            {edit.selection}
+          </div>
+        </details>
+      ) : (
+        <p className="text-[12px] text-fg-muted">{t("history.edit.selectionOmitted")}</p>
+      )}
     </div>
   );
 }

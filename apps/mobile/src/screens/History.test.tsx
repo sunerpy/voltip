@@ -91,6 +91,7 @@ describe("the phone's history", () => {
     // What the phone does not know is not shown as empty or zero.
     expect(within(entry).queryByText("识别模型")).toBeNull();
     expect(within(entry).queryByText("耗时")).toBeNull();
+    expect(within(entry).queryByRole("radiogroup", { name: "文本视图" })).toBeNull();
     backend.destroy();
   });
 
@@ -158,6 +159,54 @@ describe("the phone's history", () => {
     await user.click((await screen.findAllByTestId("phone-history-row"))[0] as HTMLElement);
     const entry = await screen.findByTestId("phone-entry");
     expect(within(entry).getByText("未润色 · 额度已用完")).toBeInTheDocument();
+    expect(within(entry).queryByRole("radiogroup", { name: "文本视图" })).toBeNull();
+    backend.destroy();
+  });
+
+  // #299: a polish timeout left refined=false. The original and even a subsequent
+  // successful manual run were unreachable behind the hidden view switch.
+  it("regression: a timed-out long take can copy its original and its later processed text", async () => {
+    const user = userEvent.setup();
+    const long = {
+      ...LONG,
+      text: "嗯用 Voltip 听写",
+      raw_text: "嗯用维他命听写",
+      refined: false,
+      refine_model: undefined,
+      refine_ms: undefined,
+      refine_failure: "failed" as const,
+      refine_error: "refine: refine request timed out",
+    };
+    const { backend } = renderApp({ mock: { history: [long] }, initialScreen: "history" });
+    await user.click(await screen.findByTestId("phone-history-row"));
+    const entry = within(await screen.findByTestId("phone-entry"));
+    expect(entry.queryByRole("radio", { name: "润色后" })).toBeNull();
+    await user.click(entry.getByRole("radio", { name: "原文" }));
+    await user.click(entry.getByRole("button", { name: "复制" }));
+    await waitFor(() => expect(backend.phoneClipboard).toBe(long.raw_text));
+    await user.click(entry.getByRole("button", { name: "开始处理" }));
+    await user.click(await entry.findByRole("radio", { name: "处理后" }, { timeout: 5000 }));
+    expect(entry.getByTestId("phone-entry-text")).toHaveTextContent("用 Voltip 听写。");
+    await user.click(entry.getByRole("button", { name: "复制" }));
+    await waitFor(() => expect(backend.phoneClipboard).toBe("用 Voltip 听写。"));
+    await user.click(entry.getByRole("radio", { name: "插入文本" }));
+    expect(entry.getByTestId("phone-entry-text")).toHaveTextContent(long.text);
+    backend.destroy();
+  });
+
+  it("never labels an edit instruction as the original dictation", async () => {
+    const user = userEvent.setup();
+    const edit = take(1, {
+      kind: "edit",
+      raw_text: "翻译",
+      text: "Hello",
+      edit: { instruction: "翻译", selection: "你好" },
+    });
+    const { backend } = renderApp({ mock: { history: [edit] }, initialScreen: "history" });
+    await user.click(await screen.findByTestId("phone-history-row"));
+    const entry = within(await screen.findByTestId("phone-entry"));
+    expect(entry.queryByRole("radiogroup", { name: "文本视图" })).toBeNull();
+    expect(entry.getByTestId("phone-entry-text")).toHaveTextContent("Hello");
     backend.destroy();
   });
 

@@ -323,6 +323,13 @@ fn the_clipboard_and_the_share_sheet_go_through_the_host() {
     assert_eq!(refusing.invoke("phone_share_text", json!({ "text": "分享这句" })), Err("clipboard: busy".into()));
 }
 
+#[test]
+fn chat_options_resolve_before_the_user_saves_a_model() {
+    let running = Running::start(RecordingHost::default());
+    let controls = running.invoke("chat_thinking_options", json!({ "baseUrl":"https://api.deepseek.com","model":"deepseek-flash" })).unwrap();
+    assert!(controls.as_array().unwrap().contains(&json!("off")));
+}
+
 /// The app names a provider, a page or a link; the shell builds the URL (as the desktop does).
 #[test]
 fn pages_open_from_urls_the_shell_builds() {

@@ -321,7 +321,7 @@ export const zhCN = {
       rate_limited: "服务繁忙",
       quota: "额度已用完",
       unconfigured: "未配置 AI 服务",
-      too_long: "全文超过 2000 字",
+      too_long: "超过内置服务的 2000 字限制",
       empty: "返回了空结果",
       truncated: "结果不完整",
       failed: "请求失败",
@@ -336,7 +336,7 @@ export const zhCN = {
       refine: "润色失败：{reason}",
       inject: "未能插入到目标窗口",
       no_selection: "没有选中文本",
-      selection_too_long: "选中文本过长（上限 2000 字）",
+      selection_too_long: "内置服务最多改写 2000 字，可切换到自己的 AI 服务",
       selection: "读取选中文本失败：{reason}",
       edit_unavailable: "编辑需要 AI 润色服务，请先配置润色密钥",
       edit_in_terminal: "终端里不支持语音编辑：终端里的选区不能被替换",
@@ -373,6 +373,7 @@ export const zhCN = {
       refining: "改写中…",
       donePaste: "已替换 {n} 字 · {via}",
       doneClipboard: "改写结果已复制 {n} 字 · {via}",
+      refineTruncatedReason: "结果超出输出长度上限。请尝试降低思考强度、调高最大输出或换用其他模型",
       refineFailed: "改写失败，选中文本未改动：{reason}",
     },
     /** A home take (docs/dictation.md §36): its phase line, and the words of the answer card. */
@@ -611,6 +612,7 @@ export const zhCN = {
   },
   /** What a take records (docs/dictation.md §22, `settings.recording.source`). */
   recordingSource: {
+    home: { microphone: "麦克风", system: "系统音频", mixed: "麦克风 + 系统音频" },
     name: { microphone: "麦克风", system: "电脑声音", mixed: "混合" },
   },
   /** Activation (docs/dictation.md §13): name, description, the home chip, the footer shortcut and
@@ -773,6 +775,7 @@ export const zhCN = {
     },
     blocked: {
       waitingCore: "语音模型尚未就绪 · 正在启动",
+      retryingCore: "暂时无法读取语音模型状态，正在重试…",
       issue: "语音识别服务商不可用：{issue} · 请在「语音模型」页配置",
       noModel: "本地模型未下载 · 在「语音模型」页下载",
       mic: "麦克风不可用 · {error}",
@@ -782,8 +785,8 @@ export const zhCN = {
       listening: "正在听写",
       processing: "正在处理",
       ready: "可以开始听写",
-      readyDetail: "麦克风、快捷键和识别服务已就绪",
-      readyDetailLocal: "麦克风、快捷键和本地模型已就绪",
+      readyDetail: "{source}、快捷键和识别服务已就绪",
+      readyDetailLocal: "{source}、快捷键和本地模型已就绪",
     },
     button: {
       cancel: "取消",
@@ -793,6 +796,7 @@ export const zhCN = {
       processingTitle: "上一段录音仍在处理，请稍候",
     },
     mic: {
+      systemIdle: "空闲 · 未录制系统音频",
       unavailable: "不可用",
       recording: "录音中",
       testing: "测试中 · {n} 秒",
@@ -942,6 +946,8 @@ export const zhCN = {
     /** Under an entry whose clean-up request failed (docs/dictation.md §3.6): the kind in words,
      *  the service's own explanation under the technical details. */
     refineNote: {
+      truncated:
+        "可在「AI 模型」中换用其他模型。使用自己的服务时，也可以尝试降低思考强度或调高最大输出。",
       rate_limited: "润色服务繁忙，本次使用了识别原文。可以稍后再试，或在「AI 模型」页换一个模型。",
       quota: "模型额度已用完，本次使用了识别原文。可以在「AI 模型」页换一个模型或服务商。",
       failed: "润色请求失败，本次使用了识别原文。",
@@ -1083,6 +1089,7 @@ export const zhCN = {
       instruction: "指令",
       result: "改写结果",
       selection: "原选中文字 · {n} 字",
+      selectionOmitted: "同步和备份不包含超过 2000 字的原选区。",
     },
     context: {
       label: "应用与场景",
@@ -1687,6 +1694,31 @@ export const zhCN = {
     },
   },
   engines: {
+    chat: {
+      advanced: "高级设置",
+      scope: "仅用于当前服务地址和模型的润色与语音编辑。",
+      auto: "自动（推荐）",
+      thinking: "思考模式",
+      mode: {
+        provider_default: "服务商默认",
+        off: "关闭",
+        on: "开启",
+        low: "低",
+        medium: "中",
+        high: "高",
+        max: "最高",
+      },
+      maxTokens: "最大输出",
+      custom: "自定义",
+      customTokens: "自定义上限（token）",
+      reasoningWarning:
+        "如果模型启用思考，当前上限可能不足以返回完整正文。可降低思考强度或调高最大输出。",
+      tokensHelp:
+        "上限包含思考和正文。自动模式按任务和字数调整，未确认模型容量时最多请求 4096 个 token。处理长文前，可按模型支持的范围调高。",
+      invalidTokens: "请输入 256 到 65536 之间的整数。",
+      reset: "恢复自动",
+      tooMany: "每个服务商最多保存 64 组高级设置。请先将不再使用的模型恢复自动。",
+    },
     title: "语音模型",
     lede: "选择由哪家服务商或哪个本地模型把录音转成文字。密钥仅保存在系统钥匙串中，界面不显示已保存的密钥。",
     aiTitle: "AI 模型",
@@ -3189,7 +3221,7 @@ export const zhCN = {
       rejected: "未采纳：{reason}",
       editShortcut: "编辑选中文本",
       editShortcutHelp:
-        "在任意应用中选中文字，按这个快捷键说出修改指令（「改得更正式」「翻译成英文」），结束后选区会被改写结果替换。选中的文字和指令会发送给 AI 润色服务，与听写润色使用同一服务。",
+        "选中文字，按这个快捷键说出修改指令。选区和指令会发给 AI 润色服务。使用自己的服务编辑超过 2000 字时，结果只复制到剪贴板，原选区不会随历史记录同步或备份。",
       editOff: "已关闭",
       editTurnOff: "关闭",
       editTurnOn: "启用",

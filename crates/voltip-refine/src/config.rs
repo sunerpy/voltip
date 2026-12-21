@@ -8,6 +8,7 @@ use url::Url;
 use voltip_net::{Network, NetworkRef};
 
 use crate::RefineError;
+use crate::chat::{ChatThinking, policy};
 use crate::presets::BUILTIN_OUTPUT_CAP;
 
 /// Default [`RefineConfig::timeout`]. Refinement is short text in, short text out.
@@ -116,6 +117,12 @@ pub struct RefineConfig {
     /// Ceiling of `max_tokens` ([`crate::output_token_budget`]): [`BUILTIN_OUTPUT_CAP`] for the
     /// built-in service (the default), [`crate::USER_OUTPUT_CAP`] for a service the user configured.
     pub output_cap: u32,
+    /// Personal service budgets for clean-up, voice edit and long input timeouts.
+    pub personal_budgets: bool,
+    /// Chat Completions only. Each model and endpoint has its own supported choices.
+    pub chat_thinking: ChatThinking,
+    /// A personal Chat Completions request's final token limit, including reasoning.
+    pub max_tokens: Option<u32>,
     /// The request's `enable_thinking`, sent when set. Alibaba Cloud Model Studio's compatible mode
     /// answers with its Qwen3 and DeepSeek models in thinking mode by default: ten times slower
     /// for a clean-up, and a short `max_tokens` is spent on the reasoning, leaving the answer
@@ -142,6 +149,9 @@ impl RefineConfig {
             model: model.into(),
             timeout: DEFAULT_TIMEOUT,
             output_cap: BUILTIN_OUTPUT_CAP,
+            personal_budgets: false,
+            chat_thinking: ChatThinking::Auto,
+            max_tokens: None,
             enable_thinking: None,
             api: RefineApi::ChatCompletions,
             reasoning_effort: None,
@@ -180,6 +190,21 @@ impl RefineConfig {
         self
     }
 
+    /// Use the user's service limits. A long selection has its own edit budget too.
+    pub fn with_personal_budgets(mut self) -> Self {
+        self.personal_budgets = true;
+        self.output_cap = policy(&self.base_url, &self.model, self.enable_thinking.is_some()).output_cap;
+        self
+    }
+
+    /// Configure Chat Completions. A manual limit applies only to personal services and
+    /// replaces the entire estimate. Responses requests use their own effort and no limit.
+    pub fn with_chat_options(mut self, thinking: ChatThinking, max_tokens: Option<u32>) -> Self {
+        self.chat_thinking = thinking;
+        self.max_tokens = max_tokens.filter(|tokens| (256..=65_536).contains(tokens));
+        self
+    }
+
     /// Set the request's `enable_thinking` (`None` sends nothing).
     pub fn with_enable_thinking(mut self, enable_thinking: Option<bool>) -> Self {
         self.enable_thinking = enable_thinking;
@@ -207,6 +232,9 @@ impl fmt::Debug for RefineConfig {
             .field("model", &self.model)
             .field("timeout", &self.timeout)
             .field("output_cap", &self.output_cap)
+            .field("personal_budgets", &self.personal_budgets)
+            .field("chat_thinking", &self.chat_thinking)
+            .field("max_tokens", &self.max_tokens)
             .field("enable_thinking", &self.enable_thinking)
             .field("api", &self.api)
             .field("reasoning_effort", &self.reasoning_effort)

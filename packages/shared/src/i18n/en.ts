@@ -307,7 +307,7 @@ export const en: Messages = {
       rate_limited: "service busy",
       quota: "quota used up",
       unconfigured: "no AI service set up",
-      too_long: "over 2,000 characters",
+      too_long: "over the built-in limit of 2,000 characters",
       empty: "empty answer",
       truncated: "answer cut off",
       failed: "request failed",
@@ -322,7 +322,8 @@ export const en: Messages = {
       refine: "Polishing failed: {reason}",
       inject: "Could not insert into the target window",
       no_selection: "Nothing is selected",
-      selection_too_long: "The selection is too long (2,000 characters at most)",
+      selection_too_long:
+        "The built-in service can edit up to 2,000 characters. Choose your own AI service for longer text.",
       selection: "Could not read the selection: {reason}",
       edit_unavailable: "Editing needs the AI polishing service; set its key first",
       edit_in_terminal: "Voice edit is off in terminals: a terminal's selection cannot be replaced",
@@ -355,6 +356,8 @@ export const en: Messages = {
       refining: "Rewriting…",
       donePaste: "Replaced with {n} chars · {via}",
       doneClipboard: "Rewrite copied, {n} chars · {via}",
+      refineTruncatedReason:
+        "the answer was longer than the output limit. Try lower reasoning effort, a higher output limit or another model",
       refineFailed: "Rewrite failed; the selection is unchanged: {reason}",
     },
     homeTake: {
@@ -572,6 +575,7 @@ export const en: Messages = {
     liveError: "Live transcription stopped; the whole recording was transcribed instead: {reason}",
   },
   recordingSource: {
+    home: { microphone: "Mic", system: "System audio", mixed: "Mic + system audio" },
     name: {
       microphone: "Microphone",
       system: "Computer audio",
@@ -735,6 +739,7 @@ export const en: Messages = {
     },
     blocked: {
       waitingCore: "Speech model not ready · starting",
+      retryingCore: "Can't read speech model status. Retrying…",
       issue:
         "Speech recognition provider unavailable: {issue} · set it up on the Speech models page",
       noModel: "Local model not downloaded · get it on the Speech models page",
@@ -745,8 +750,8 @@ export const en: Messages = {
       listening: "Dictating",
       processing: "Processing",
       ready: "Ready to dictate",
-      readyDetail: "Microphone, shortcut and recognition ready",
-      readyDetailLocal: "Microphone, shortcut and local model ready",
+      readyDetail: "{source}, shortcut and recognition ready",
+      readyDetailLocal: "{source}, shortcut and local model ready",
     },
     button: {
       cancel: "Cancel",
@@ -756,6 +761,7 @@ export const en: Messages = {
       processingTitle: "The previous recording is still being processed",
     },
     mic: {
+      systemIdle: "Idle · no system audio capture",
       unavailable: "Unavailable",
       recording: "Recording",
       testing: "Testing · {n} s",
@@ -903,6 +909,8 @@ export const en: Messages = {
     /** Under an entry whose clean-up request failed (docs/dictation.md §3.6): the kind in words,
      *  the service's own explanation under the technical details. */
     refineNote: {
+      truncated:
+        "Try another model under AI models. With your own provider you can also try lower reasoning effort or a higher output limit.",
       rate_limited:
         "The polish service is busy, so the transcript was used as it is. Try again later, or pick another model on the AI models page.",
       quota:
@@ -1045,6 +1053,7 @@ export const en: Messages = {
       instruction: "Instruction",
       result: "Rewrite",
       selection: "Original selection · {n} chars",
+      selectionOmitted: "Sync and backups omit original selections longer than 2,000 characters.",
     },
     context: {
       label: "App and scene",
@@ -1661,6 +1670,32 @@ export const en: Messages = {
     },
   },
   engines: {
+    chat: {
+      advanced: "Advanced settings",
+      scope: "Applies to AI polish and voice edits for this endpoint and model only.",
+      auto: "Automatic (recommended)",
+      thinking: "Thinking",
+      mode: {
+        provider_default: "Provider default",
+        off: "Off",
+        on: "On",
+        low: "Low",
+        medium: "Medium",
+        high: "High",
+        max: "Maximum",
+      },
+      maxTokens: "Maximum output",
+      custom: "Custom",
+      customTokens: "Custom limit (tokens)",
+      reasoningWarning:
+        "If the model reasons before answering, this limit may cut the answer short. Try lower reasoning effort or a higher output limit.",
+      tokensHelp:
+        "The limit includes reasoning and the answer. Automatic adjusts to the task and text length. When model limits are unknown, it requests at most 4,096 tokens. For long texts, check your model’s limits before increasing this value.",
+      invalidTokens: "Enter a whole number from 256 to 65536.",
+      reset: "Reset to automatic",
+      tooMany:
+        "Each provider can store 64 sets of advanced settings. Reset an unused model to automatic first.",
+    },
     title: "Speech models",
     lede: "Choose the provider or local model that turns your recording into text. Keys are stored only in the system keychain; the app never shows a saved key.",
     aiTitle: "AI models",
@@ -3174,7 +3209,7 @@ export const en: Messages = {
       rejected: "Not accepted: {reason}",
       editShortcut: "Edit selected text",
       editShortcutHelp:
-        "Select text in any app, press this shortcut and say how to change it (“make it more formal”, “translate to English”); when you finish, the selection is replaced by the rewrite. The selection and the instruction go to the AI polish service, the same one dictation uses.",
+        "Select text, press this shortcut and say how to change it. Your AI polish service receives the selection and instruction. With your own service, edits over 2,000 characters go to the clipboard. Sync and backups omit the original selection for these edits.",
       editOff: "Off",
       editTurnOff: "Turn off",
       editTurnOn: "Turn on",

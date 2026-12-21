@@ -5,11 +5,13 @@ import {
   type UiState,
   TauriBackend,
   applyEvent,
+  emptyEngineStatus,
   notApplicablePermissions,
   uncheckedPreflight,
 } from "@voltip/shared";
 import { MockBackend, sampleDevices } from "@voltip/shared/mock";
 import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { BackendProvider, useBackend, useUiState } from "./BackendProvider";
 
 function Probe() {
@@ -26,6 +28,220 @@ function Probe() {
 }
 
 describe("BackendProvider", () => {
+  describe("recovering the initial core state", () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.clearAllTimers();
+      vi.useRealTimers();
+    });
+
+    function shell() {
+      const backend = new MockBackend();
+      const complete = backend.peek();
+      const starting = { ...complete, engines: emptyEngineStatus() };
+      const read = vi.spyOn(backend, "getState");
+      const invoke = vi.spyOn(backend, "invoke");
+      const off = vi.fn();
+      const on = vi.spyOn(backend, "on").mockReturnValue(off);
+      const onEvent = vi.fn();
+      const mount = () =>
+        renderHook(() => useBackend(), {
+          wrapper: ({ children }: { children: ReactNode }) => (
+            <BackendProvider backend={backend} onEvent={onEvent}>
+              {children}
+            </BackendProvider>
+          ),
+        });
+      const emit = (event: UiEvent) => {
+        act(() => on.mock.calls[0]?.[0](event));
+      };
+      return { complete, starting, read, invoke, off, on, onEvent, mount, emit };
+    }
+
+    async function advance(ms = 0) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(ms);
+      });
+    }
+
+    // Windows report: 正在启动 until a relaunch. A refused initial read reproduced this
+    // symptom with the production web bundle even when a valid engines event followed.
+    it("regression: retries a refused snapshot and keeps changes before and during the retry", async () => {
+      const s = shell();
+      let answer!: (state: UiState) => void;
+      s.read.mockRejectedValueOnce(new Error("not ready")).mockImplementationOnce(
+        () =>
+          new Promise<UiState>((resolve) => {
+            answer = resolve;
+          }),
+      );
+      const { result, unmount } = s.mount();
+      await advance();
+      expect(result.current.error).toBe("not ready");
+      s.emit({ type: "engines", ...s.complete.engines, asr_model: "new" });
+      await advance(499);
+      expect(s.read).toHaveBeenCalledTimes(1);
+      await advance(1);
+      expect(s.read).toHaveBeenCalledTimes(2);
+      expect(result.current.error).toBe("not ready");
+      s.emit({ type: "relay", ...s.complete.relay, state: "authenticating" });
+      s.emit({ type: "relay", ...s.complete.relay, state: "connected" });
+      await advance(30_000);
+      expect(s.read).toHaveBeenCalledTimes(2);
+      answer(s.starting);
+      await advance();
+      expect(result.current.state?.identity).toEqual(s.complete.identity);
+      expect(result.current.state?.relay.state).toBe("connected");
+      expect(result.current.state?.engines.asr_model).toBe("new");
+      expect(result.current.error).toBeUndefined();
+      await advance(30_000);
+      expect(s.read).toHaveBeenCalledTimes(2);
+      expect(s.on).toHaveBeenCalledTimes(1);
+      expect(s.onEvent).toHaveBeenCalledTimes(3);
+      expect(s.invoke).not.toHaveBeenCalled();
+      unmount();
+      expect(s.off).toHaveBeenCalledTimes(1);
+    });
+
+    // The other way to stay at 正在启动: the snapshot precedes the first engines event.
+    it("regression: refreshes an empty provider list when the engines event never arrives", async () => {
+      const s = shell();
+      s.read.mockResolvedValueOnce(s.starting);
+      const { result } = s.mount();
+      await advance();
+      expect(result.current.state?.engines.providers).toEqual([]);
+      s.emit({ type: "relay", ...s.complete.relay, state: "connected" });
+      await advance(500);
+      expect(result.current.state?.engines.providers.length).toBeGreaterThan(0);
+      expect(result.current.state?.relay.state).toBe("connected");
+      await advance(20_000);
+      expect(s.read).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps the first engine report over a late empty snapshot and ignores stale errors", async () => {
+      const s = shell();
+      let refuse!: (reason: Error) => void;
+      s.read.mockResolvedValueOnce(s.starting).mockImplementationOnce(
+        () =>
+          new Promise<UiState>((_, reject) => {
+            refuse = reject;
+          }),
+      );
+      const { result } = s.mount();
+      await advance(500);
+      expect(s.read).toHaveBeenCalledTimes(2);
+      s.emit({ type: "engines", ...s.complete.engines, asr_model: "live" });
+      refuse(new Error("late"));
+      s.emit({ type: "state", ...s.starting });
+      s.emit({ type: "engines", ...s.starting.engines });
+      await advance(20_000);
+      expect(result.current.error).toBeUndefined();
+      expect(result.current.state?.engines.asr_model).toBe("live");
+      expect(s.read).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps interim events through repeated empty reads", async () => {
+      const s = shell();
+      s.read.mockResolvedValueOnce(s.starting).mockResolvedValueOnce(s.starting);
+      const { result } = s.mount();
+      await advance();
+      s.emit({ type: "relay", ...s.complete.relay, state: "connected" });
+      await advance(1500);
+      expect(s.read).toHaveBeenCalledTimes(3);
+      expect(result.current.state?.relay.state).toBe("connected");
+    });
+
+    it("uses the first engines event if an empty state follows a failed read", async () => {
+      const s = shell();
+      s.read.mockRejectedValueOnce(new Error("transient"));
+      const { result } = s.mount();
+      await advance();
+      s.emit({ type: "engines", ...s.complete.engines });
+      s.emit({ type: "state", ...s.starting });
+      expect(result.current.state?.engines).toEqual(s.complete.engines);
+      expect(result.current.error).toBeUndefined();
+      await advance(10_000);
+      expect(s.read).toHaveBeenCalledTimes(1);
+    });
+
+    it("ignores an in-flight read and the old listener after unmount", async () => {
+      const s = shell();
+      let answer!: (state: UiState) => void;
+      s.read.mockImplementationOnce(
+        () =>
+          new Promise<UiState>((resolve) => {
+            answer = resolve;
+          }),
+      );
+      const { unmount } = s.mount();
+      unmount();
+      answer(s.starting);
+      s.emit({ type: "engines", ...s.complete.engines });
+      await advance(10_000);
+      expect(s.read).toHaveBeenCalledTimes(1);
+      expect(s.off).toHaveBeenCalledTimes(1);
+      expect(s.onEvent).not.toHaveBeenCalled();
+    });
+
+    it("stops on a complete state event and keeps newer changes over a late read", async () => {
+      const s = shell();
+      let answer!: (state: UiState) => void;
+      s.read.mockRejectedValueOnce("offline").mockImplementationOnce(
+        () =>
+          new Promise<UiState>((resolve) => {
+            answer = resolve;
+          }),
+      );
+      const { result } = s.mount();
+      await advance(500);
+      s.emit({ type: "state", ...s.complete });
+      s.emit({ type: "relay", ...s.complete.relay, state: "reconnecting" });
+      expect(result.current.error).toBeUndefined();
+      answer(s.starting);
+      await advance(20_000);
+      expect(result.current.state?.engines.providers.length).toBeGreaterThan(0);
+      expect(result.current.state?.relay.state).toBe("reconnecting");
+      expect(s.read).toHaveBeenCalledTimes(2);
+    });
+
+    it("backs off from half a second to ten seconds and stops on unmount", async () => {
+      const s = shell();
+      s.read.mockRejectedValue("offline");
+      const { unmount } = s.mount();
+      await advance();
+      let calls = 1;
+      for (const delay of [500, 1000, 2000, 4000, 8000, 10_000, 10_000]) {
+        await advance(delay - 1);
+        expect(s.read).toHaveBeenCalledTimes(calls);
+        await advance(1);
+        calls += 1;
+        expect(s.read).toHaveBeenCalledTimes(calls);
+      }
+      unmount();
+      expect(vi.getTimerCount()).toBe(0);
+      await advance(30_000);
+      expect(s.read).toHaveBeenCalledTimes(calls);
+      expect(s.off).toHaveBeenCalledTimes(1);
+      expect(s.invoke).not.toHaveBeenCalled();
+    });
+
+    it("does not poll an engine that reported why it cannot run", async () => {
+      const s = shell();
+      const engines = {
+        ...s.complete.engines,
+        asr_ready: false,
+        asr_issue: "key_missing" as const,
+      };
+      s.read.mockResolvedValue({ ...s.complete, engines });
+      const { result } = s.mount();
+      await advance(30_000);
+      expect(result.current.state?.engines.asr_issue).toBe("key_missing");
+      expect(s.read).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it("loads core_state, folds events and exposes the last event", async () => {
     const backend = new MockBackend({ devices: sampleDevices(1) });
     const onEvent = vi.fn();
@@ -105,6 +321,7 @@ describe("BackendProvider", () => {
       openSettingsWindow: inner.openSettingsWindow.bind(inner),
       settingsWindowReady: inner.settingsWindowReady.bind(inner),
       openInMain: inner.openInMain.bind(inner),
+      chatThinkingOptions: inner.chatThinkingOptions.bind(inner),
       providerConsoleOpen: inner.providerConsoleOpen.bind(inner),
       projectLinkOpen: inner.projectLinkOpen.bind(inner),
       guideOpen: inner.guideOpen.bind(inner),
@@ -406,6 +623,7 @@ describe("BackendProvider", () => {
       openSettingsWindow: () => Promise.resolve(false),
       settingsWindowReady: () => Promise.resolve(null),
       openInMain: () => Promise.resolve(),
+      chatThinkingOptions: () => Promise.resolve([]),
       providerConsoleOpen: () => Promise.resolve(),
       projectLinkOpen: () => Promise.resolve(),
       guideOpen: () => Promise.resolve(),

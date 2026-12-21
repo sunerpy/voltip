@@ -158,6 +158,26 @@ describe("format", () => {
     expect(interpolate("{missing}", { n: 1 })).toBe("{missing}");
   });
 
+  // Android candidate 50729976041 crashed on the first count in TalkUsageLine.
+  it("regression: every locale can render counts when the runtime lacks Intl.PluralRules", () => {
+    const saved = Object.getOwnPropertyDescriptor(Intl, "PluralRules");
+    const counts = [-1, 0, 1, 2, 3, 5, 10, 11, 12, 21, 60, 101, 1_000_000, 1.5];
+    const expected = LOCALES.map((locale) => {
+      const native = new Intl.PluralRules(intlTag(locale));
+      return counts.map((n) => native.select(n));
+    });
+    Reflect.deleteProperty(Intl, "PluralRules");
+    try {
+      expect(LOCALES.map((locale) => counts.map((n) => pluralForm(locale, n)))).toEqual(expected);
+      expect(translate("en", "usage.amount.llm", { n: 1 })).toBe("1 use");
+      expect(translate("en", "usage.amount.llm", { n: 2 })).toBe("2 uses");
+      expect(translate("zh-CN", "usage.amount.asr", { n: 60 })).toBe("60 分钟");
+      expect(translate("zh-TW", "usage.amount.asr", { n: 60 })).toBe("60 分鐘");
+    } finally {
+      if (saved) Object.defineProperty(Intl, "PluralRules", saved);
+    }
+  });
+
   it("picks the plural form by locale and count", () => {
     expect(pluralForm("zh-CN", 1)).toBe("other");
     expect(pluralForm("zh-TW", 1)).toBe("other");

@@ -14,6 +14,7 @@ import type {
   AudioDevice,
   AudioOutputs,
   BuiltinPresetText,
+  ChatThinking,
   ConsolePage,
   ExportFormat,
   ExportOutcome,
@@ -66,6 +67,8 @@ export type DropListener = (paths: string[]) => void;
 
 /** What the webviews talk to. Implemented by `TauriBackend` (real) and `MockBackend` (in-memory). */
 export interface Backend {
+  /** The Chat controls the draft model accepts, without contacting the provider. */
+  chatThinkingOptions(args: { baseUrl: string; model: string }): Promise<ChatThinking[]>;
   /** Everything the UI renders right now (`core_state`). */
   getState(): Promise<UiState>;
   /** Dispatch a command; resolves once the core accepted it. */

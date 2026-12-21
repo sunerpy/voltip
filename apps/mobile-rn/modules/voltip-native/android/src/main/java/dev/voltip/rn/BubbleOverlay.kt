@@ -298,7 +298,7 @@ internal class BubbleOverlay(
                 stopMeter()
                 own = false
                 val text = state.optString("text")
-                val requested = pasteRequested
+                val requested = BubblePasteDecision.shouldRequestPaste(pasteRequested, state.optString("clipboard_code", ""))
                 val take = pasteTake
                 val target = pasteTarget.takeIf { requested }
                 // Handed over to the paste below; otherwise the lookup is no longer needed.

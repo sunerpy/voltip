@@ -7,7 +7,7 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::dictation::{ClipboardCode, InjectNote, InsertCheck, OutputMode, Segment, TakeKind, Via};
+use crate::dictation::{ClipboardCode, InjectNote, InsertCheck, MAX_EDIT_SELECTION_CHARS, OutputMode, Segment, TakeKind, Via};
 use crate::presets::PresetRef;
 use crate::scenes::{AppRef, SceneRef};
 use crate::vocabulary::VocabularyHits;
@@ -86,8 +86,8 @@ impl Outcome {
 pub struct EditRecord {
     /// The instruction as sent to the LLM (after the dictionary corrections).
     pub instruction: String,
-    /// The selection it rewrote (at most `MAX_EDIT_SELECTION_CHARS` characters: a longer one is
-    /// refused before the request).
+    /// The original selection. Empty in a backup or phone mirror when the original exceeded
+    /// [`MAX_EDIT_SELECTION_CHARS`]. A voice edit cannot start from an empty selection.
     pub selection: String,
 }
 
@@ -210,6 +210,18 @@ pub struct HistoryEntry {
     /// wrote the text, and in entries written before it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub glossary_sent: Option<bool>,
+}
+
+impl HistoryEntry {
+    /// On the outgoing copy only: keep the instruction and result, but leave large selections
+    /// on this computer. An empty string also works for readers that require the field (§19.5).
+    pub(crate) fn omit_long_edit_selection(&mut self) {
+        if let Some(edit) = &mut self.edit
+            && edit.selection.chars().nth(MAX_EDIT_SELECTION_CHARS).is_some()
+        {
+            edit.selection = String::new();
+        }
+    }
 }
 
 /// The file an imported entry came from (docs/dictation.md §31): its name, never where it is.

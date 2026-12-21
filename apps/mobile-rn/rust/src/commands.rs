@@ -17,7 +17,7 @@ use crate::shell::Shell;
 
 /// Every command the app may invoke: the Tauri phone shell's `COMMANDS`, in its order (a test reads
 /// that list and compares).
-pub const COMMANDS: [&str; 125] = [
+pub const COMMANDS: [&str; 126] = [
     "core_state",
     "pairing_start",
     "pairing_join_code",
@@ -63,6 +63,7 @@ pub const COMMANDS: [&str; 125] = [
     "engines_quota_reset",
     "provider_probe",
     "provider_models_refresh",
+    "chat_thinking_options",
     "provider_console_open",
     "project_link_open",
     "guide_open",
@@ -202,6 +203,11 @@ pub async fn run(shell: &Shell, command: &str, args: Value) -> Result<Value, Str
         // The phone has no pill window.
         "overlay_state" => Ok(json!("blank")),
         "hotkey_edge" => Err(HOTKEY_UNAVAILABLE.to_owned()),
+        "chat_thinking_options" => {
+            let base_url: String = arg(command, &args, "baseUrl")?;
+            let model: String = arg(command, &args, "model")?;
+            to_json(&voltip_cloud::chat_thinking_options(&base_url, &model))
+        }
         "provider_console_open" => {
             let provider: ProviderId = arg(command, &args, "provider")?;
             let page: Option<ConsolePage> = arg(command, &args, "page")?;

@@ -209,7 +209,7 @@ pub enum FailureCode {
     Inject,
     /// Voice edit (docs/dictation.md §19): nothing was selected in the foreground application.
     NoSelection,
-    /// Voice edit: the selection is longer than [`MAX_EDIT_SELECTION_CHARS`].
+    /// Voice edit: the selection is longer than the built-in service's [`MAX_EDIT_SELECTION_CHARS`].
     SelectionTooLong,
     /// Voice edit: the selection could not be read (no copy tool, clipboard unusable).
     Selection,
@@ -270,7 +270,7 @@ pub enum RefineFailure {
     Quota,
     /// No clean-up service is configured (a key is missing).
     Unconfigured,
-    /// A long take's text is past [`long::REFINE_MAX_CHARS`] (§22).
+    /// A long take's text is past the built-in service's [`long::REFINE_MAX_CHARS`] (§22).
     TooLong,
     /// The service answered with nothing.
     Empty,

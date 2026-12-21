@@ -292,7 +292,7 @@ Kimi（`api.moonshot.cn` / `api.moonshot.ai`）和智谱 GLM（智谱开放平�
   - 电脑、手机、`voltip-server` 和用户自己的 Groq 密钥用的是同一个客户端，都受影响：自 2026-10-08 起内置服务和 Groq 都列出了 gpt-oss（§3）。
   - `reasoning_effort: low` 时，同一提示词下推理只用 5–86 个 token。
 - **处理**（`voltip-refine` 的 chat completions）：
-  - 模型名去掉 `openai/` 等前缀后以 `gpt-oss` 开头时，请求带 `reasoning_effort: "low"`，`max_tokens` 在原预算上再加 256，仍不超过上限（内置服务为 `BUILTIN_OUTPUT_CAP` 900，用户自己的服务为 4096）。润色和语音编辑都这样处理，其他模型的请求不变。
+  - 模型名去掉 `openai/` 等前缀后以 `gpt-oss` 开头时，请求带 `reasoning_effort: "low"`，`max_tokens` 在原预算上再加 256，仍不超过上限（内置服务为 `BUILTIN_OUTPUT_CAP` 900，个人服务按地址与型号选择 4096 或 16384）。润色和语音编辑都这样处理，其他模型的请求不变。
   - 润色的回答在 `max_tokens` 处被截断（`finish_reason: length`）时按失败处理（`RefineError::Truncated`），插入识别原文，与语音编辑相同；此前会插入截断后的半截文字。
 - **实测**（2026-10-12，用本分支构建的 `voltip-server` 经首尔网关）：内置服务的 `openai/gpt-oss-120b`、`openai/gpt-oss-20b`、`qwen/qwen3.8-27b` 对 10 s 与 37.7 s 的样音都润色成功；`openai/gpt-oss-120b` 用 8 个内置预设各润色一次，全部成功。
 - **测试**：`voltip-refine` 的 `regression_a_model_that_reasons_first_gets_low_effort_and_room_to_reason`、`regression_a_clean_up_cut_off_at_the_limit_is_refused`（去掉修复时两者都失败）。
@@ -343,6 +343,12 @@ Kimi（`api.moonshot.cn` / `api.moonshot.ai`）和智谱 GLM（智谱开放平�
 
 以上于 2026-10-25 按 platform.kimi.com、docs.z.ai、docs.bigmodel.cn、docs.volcengine.com、cloud.tencent.com/document/product/1823、mimo.mi.com/docs 和 openrouter.ai/api/v1/models 核对。
 
+**个人服务的 Chat 高级设置**（#311、#299）：自动模式延续下述型号规则。直连 `api.deepseek.com` 的 `deepseek-flash`、`deepseek-v4-pro` 以及兼容的 `deepseek-v4-flash`、`deepseek-v4-flash-vision-exp` 默认发送 `thinking: {"type":"disabled"}`。短句也可能在思考阶段耗尽全部输出预算。代理、百炼、OpenRouter 和 Responses 分别遵守各自接口约定。
+
+- `voltip-refine/src/chat.rs` 定义支持的手动选项，`voltip-cloud` 同时供设置页本地查询和请求构造。每次实际请求按目标重新判断。省略选项表示自动，`provider_default` 表示不指定思考方式，关、开和推理档位仅在明确支持时提供。每个请求最多使用一种思考控制字段。
+- 个人 Chat 的 `max_tokens` 自动按 §21 和 §19.3 计算，加上所需的推理余量后在型号上限内截取。手动值为整个请求的输出上限（256–65536，含推理），覆盖自动计算，服务仍可能因模型限制而拒绝。内置服务继续使用原预算。Responses 不传 Chat 字段，也不传 `max_output_tokens`。
+- 普通请求保留 30 秒超时。个人服务的润色正文或编辑选区超过 2000 字时，按原文长度估计输出字数，单次等待 `clamp(30 + ceil(字数 / 25), 120, 600)` 秒。每秒 25 字是预算假设，实际速度由服务决定。开启故障切换时，普通候补链为 60 秒，个人长文为单次预算再加 60 秒。先排除内置候补，被排除的条目不计为额度用完或故障。个人长文在请求超时、网关超时或候补链到期时停止，不重发、不标记该服务故障。听写保留识别结果，语音编辑保留原选区。
+
 **让模型直接回答**（`voltip_refine` 的 `chat_controls`）：这些模型大多先推理再回答，推理计入 `max_tokens`（§3.10）。请求带什么按模型名（去掉 `moonshotai/` 等前缀）决定，在哪里调用都一样，例如 TokenHub 上的 `kimi-k3` 和 OpenRouter 上的 `moonshotai/kimi-k3`：
 
 - 不能关闭推理、接受推理强度的模型（gpt-oss、Gemini、Kimi K3 与 K3.1、GLM-5.3 系列）：`reasoning_effort: "low"`，`max_tokens` 再加推理的余量（gpt-oss 256，其余 1 024），不超过上限。
@@ -377,7 +383,7 @@ Kimi（`api.moonshot.cn` / `api.moonshot.ai`）和智谱 GLM（智谱开放平�
 - **设置**：`FallbackSettings.on_outage`（默认关，关时不写进设置文件），识别与润色各一个。桌面「语音模型」「AI 模型」两页在候补区块里显示「服务出错时也改用候补」，候补开关关闭时它不可用；手机不显示，字段默认关，行为不变。
 - **执行器**（`first_available(links, ledger, policy, call) -> (T, Served)`，`ChainPolicy { on_outage, deadline }`）：额度用完的规则不受开关影响（§3.5）。开关开时：
   - 出错的那一项冷却：服务给了等待时间（429 的 `Retry-After`）就冷却到那时，最多一天，否则 `OUTAGE_RETRY_AFTER = 60 s`。`QuotaLedger` 的标记是 `Mark { until_ms, reason: SwitchReason::{Quota, Outage} }`，原因在之后的状态里仍看得到。
-  - 每次请求最多 `MAX_OUTAGE_TRIES = 3` 项因出错被试（额度用完的拒绝不计）。整次请求从第一次尝试起算截止点（`tokio::time::Instant`，识别 `ASR_DEADLINE = 150 s`，润色与语音编辑 `REFINE_DEADLINE = 60 s`），每次尝试用 `tokio::time::timeout(剩余时间)` 包住，单次请求自己的超时仍在里面；剩余不足 `MIN_ATTEMPT = 5 s` 不再开始新的尝试；截止点到了以 `Unreachable{Timeout}` 结束。第一项用完整段时间仍未回应时也冷却 60 s，下一次请求不再等它。
+  - 每次请求最多 `MAX_OUTAGE_TRIES = 3` 项因出错被试（额度用完的拒绝不计）。整次请求从第一次尝试起算截止点（`tokio::time::Instant`，识别 `ASR_DEADLINE = 150 s`，润色与语音编辑通常为 `REFINE_DEADLINE = 60 s`，个人长文为 180–660 s），每次尝试用 `tokio::time::timeout(剩余时间)` 包住，单次请求自己的超时仍在里面；剩余不足 `MIN_ATTEMPT = 5 s` 不再开始新的尝试；截止点到了以 `Unreachable{Timeout}` 结束。除个人长文外，第一项用完整段时间仍未回应时也冷却 60 s，下一次请求不再等它。
   - 全部项都在冷却或额度用完时沿用 `open_order`：只试第一项一次，失败就返回它的错误，不等待、不轮询。
   - 开关关时与 §3.5 完全相同：没有截止点，只有额度用完会切换。
   - 长录音每段各有自己的截止点，冷却让后面的段直接用下一项。流式会话中途出错不换到另一项的流（已插入的文字不会重复），照 §12 降级；降级后的整段识别（或 `live_inject` 的补齐）照常走候补链。
@@ -759,8 +765,8 @@ pub struct HistoryEntry {
 ## 6. 前端
 
 - **页头就是标题栏**（0.1.1 起按画板 01）：页标题与副标题（首页是今天的统计，其他页是语音模型 + 就绪灯 · 麦克风短名两个菜单）、`Ctrl K` 命令栏、「AI 润色」胶囊（开关、预设、润色模型）、窗口控制；没有第二行读数条，也没有快捷键页脚和示例数据。词典与规则页是核心的真实列表（§16.6）。
-- **首页**（0.1.1 起按画板 01）：听写卡的组合键键帽读 `state.settings.hotkey`，「开始听写」= `dictation_start` / 听写中变「停止」= `dictation_stop`；识别与润色卡读 `state.engines`；最近的结果读 `state.history_recent`，四张统计卡来自 `history_stats`（§4.5）；手机与中继的状态在侧栏状态卡。
-- **麦克风（2026-09-28 用户反馈）**：空闲时不打开麦克风。首页只在两种情况下测强度（听写按钮的外圈随之放大）：一次录音进行中（用录音自己的帧，不再二次打开设备），或点了识别与润色卡上的「测试麦克风」（15 秒后自动停止，也可以提前停）。其余时间外圈保持静止，按钮下方写明空闲时不打开麦克风。界面用词是「强度」，不再叫「电平」。设置对话框新增「麦克风」组：输入设备下拉写 `settings_set_microphone { device }`（`null` 表示跟随系统默认），旁边是同样的「测试麦克风」。核心的 `Settings.microphone`（`Option<String>`，旧文件读作 `None`）经 `DictationEngine::set_microphone` 在下一次录音时交给麦克风端口，设备 id 超过 1024 字节或为空时拒绝。所选设备没接上时，本次录音和测试都退回系统默认输入（桌面壳 `connected_or_default` 与电平 hub 的打开逻辑）；界面上这项选择保留，标成「未连接」，并说明听写会先用系统默认输入。手机录音不受影响。
+- **首页**（0.1.1 起按画板 01）：听写卡的组合键键帽读 `state.settings.hotkey`，「开始听写」= `dictation_start` / 听写中变「停止」= `dictation_stop`；识别与润色卡读 `state.engines`，并可切换录音来源（§22.1）；最近的结果读 `state.history_recent`，四张统计卡来自 `history_stats`（§4.5）；手机与中继的状态在侧栏状态卡。
+- **麦克风（2026-09-28 用户反馈）**：空闲时不打开麦克风。首页只在两种情况下测强度（听写按钮的外圈随之放大）：使用麦克风录音时（用录音自己的帧，不再二次打开设备），或点了识别与润色卡上的「测试麦克风」（15 秒后自动停止，也可以提前停）。其余时间外圈保持静止，空闲时按钮下方按来源写明未打开麦克风或未录制系统音频。界面用词是「强度」，不再叫「电平」。使用麦克风时，「设置 › 录音来源」也提供输入设备下拉菜单和「测试麦克风」按钮。选择输入设备会写入 `settings_set_microphone { device }`（`null` 表示跟随系统默认）。核心的 `Settings.microphone`（`Option<String>`，旧文件读作 `None`）经 `DictationEngine::set_microphone` 在下一次录音时交给麦克风端口，设备 id 超过 1024 字节或为空时拒绝。所选设备没接上时，本次录音和测试都退回系统默认输入（桌面壳 `connected_or_default` 与电平 hub 的打开逻辑）；界面上这项选择保留，标成「未连接」，并说明听写会先用系统默认输入。手机录音不受影响。
 - **历史页**：`history_query` 分页读库（§4.4），删除 / 清空 / 星标 / 筛选 / 搜索 / 原文-润色 diff 全部真实。
 - **设置 › 引擎**（引擎与设置合并为一个对话框）：「语音识别」「文本润色」两组服务商卡片网格（§3；卡片上的「设为当前」写 `settings_set_engines`，点卡片从右侧打开抽屉选模型、填接口地址与密钥、测试连接，密钥走 `provider_key_set`）；「本机」的抽屉里是按档位排序的本地模型卡（下载 / 取消 / 删除 / 使用此模型）与运行设备（§10.6）、独立的「实时预览」块（开关 + 流式模型卡）、「输出方式」三卡（§12，`effective_output_mode` 驱动「当前生效」徽标与回落说明；`live_inject` 下润色卡注明不润色）与「静音裁剪」开关（仅本地）；见 `docs/frontend.md` §4、§6。
 - **设置 › 热键**：录制组合键 + 「激活方式」三卡（§13）+ 「短按判定阈值」（仅 `hold_or_toggle`）+ 「松开后继续录音」，任一改动整份 `settings_set_activation`；首页听写卡的激活方式按钮与提示、空态提示随激活方式变化。
@@ -1479,7 +1485,7 @@ fix 侧在 10.5 分钟那一步之后还有三步：在权限存储里撤销授�
 
 判定（`onboarding_gate`，TS `onboardingGate` 逐行镜像）：麦克风只在 `denied` 时阻塞（`not_determined` 时系统会在首次录音时询问）；辅助功能 `denied` / `not_determined` 都阻塞（macOS 不会自己弹）。轮询（`PollPlan::DEFAULT`，TS `PERMISSION_POLL_INTERVAL_MS = 1000` / `PERMISSION_POLL_MAX_ERRORS = 3`）：第 1 步在屏时每秒一读；成功清零计数；连续 3 次失败停止并显示错误横幅；「重新检查」或一次成功的「请求授权」立即再读并恢复轮询；离开该步即停；读数不变时不重绘。界面：两行表格，`denied` / `not_determined` 行有「请求授权」；阻塞集合非空时「继续」禁用，提示先说麦克风再说辅助功能；全 `not_applicable` 时显示「{平台} 上没有需要授权的项目」且可继续；「稍后设置」始终可用。
 
-首页提示（`features/permissions/PermissionNotice.tsx`，2026-09-28）：默认设置开箱即用，首次启动不再自动打开设置向导，向导放在「设置 · 通用」。缺权限时由首页提示：挂载时读一次，阻塞集合非空就显示提示条（先说麦克风再说辅助功能），并按同样的节奏每秒再读，授予后提示条自行消失；阻塞集合为空时只读这一次。「去授权」发出 `permissions_request`，「打开设置向导」进入第 1 步。
+首页提示（`features/permissions/PermissionNotice.tsx`，2026-09-28）：默认设置开箱即用，首次启动不再自动打开设置向导，向导放在「设置 · 通用」。首页按录音来源提示缺少的权限。只录系统音频时，麦克风权限不计入阻塞集合。挂载时读一次，阻塞集合非空就显示提示条（先说麦克风再说辅助功能），并按同样的节奏每秒再读，授予后提示条自行消失；阻塞集合为空时只读这一次。「去授权」发出 `permissions_request`，「打开设置向导」进入第 1 步。
 
 ### 15.2 macOS
 
@@ -2028,7 +2034,7 @@ Rust：`scenes` 单测（校验与规范形式、上限、应用 id 规范化、
 
 **无选区 → 拒绝**：读不到文本（或只有空白）→ `Failed { code: no_selection, message: "没有选中文本" }`，麦克风立即释放、录音不上传、不写历史。`AtPress`（Windows / macOS / Wayland CLI）与 `toggle` / `hold_or_toggle` 短按下，拒绝发生在说指令之前（≈ 按下后 50–300 ms）；X11 的 `hold` 下复制只能在松开时进行，拒绝因此发生在说完之后（录音同样不上传）——需要提前拒绝的 X11 用户可改用 `toggle`。
 
-**上限**：选区超过 `MAX_EDIT_SELECTION_CHARS = 2000` 字符 → `Failed { code: selection_too_long }`（不发给 LLM：润色请求的输出上限是 900 token，§16 之前的免费层约束，更长的改写必然被截断）。复制本身失败（剪贴板打不开、链上没有能按组合键的工具、工具报错）→ `Failed { code: selection, message: <原因> }`。
+**上限**：使用内置服务或无法确定来源时，选区超过 `MAX_EDIT_SELECTION_CHARS = 2000` 字符会返回 `Failed { code: selection_too_long }`。个人服务按完整选区请求一次，不自动拆段。复制完成和启动编辑任务时都核对实际使用的服务。复制本身失败（剪贴板打不开、链上没有能按组合键的工具、工具报错）→ `Failed { code: selection, message: <原因> }`。
 
 **终端守卫（2026-09-26）**：终端的选区是程序输出，改写结果替换不了它；多数终端也不认 Ctrl+Insert，它会作为转义序列进入正在运行的程序。所以复制键发出前**先等前台探针的答复**（§18.2，至多 `PROBE_DEADLINE` = 100 ms；按下时复制的路径也等，`EditTake.app_known` 之前的复制请求记下、答复到了再发）。探针报出的应用 id 属于这台主机的终端表（`voltip_platform::foreground::terminal_ids(os)` / `is_terminal(os, app_id)`；Windows 按映像名：`windowsterminal`、`cmd`、`conhost`、`powershell`、`pwsh`、`wezterm-gui`、`alacritty`、`mintty`、`kitty`、`hyper`、`tabby`；Linux 按 `WM_CLASS` 类名：`gnome-terminal-server` / `gnome-terminal`、`konsole`、`xfce4-terminal`、`xterm`、`uxterm`、`urxvt` / `rxvt`、`alacritty`、`kitty`、`foot`、`tilix`、`terminator`、`wezterm`、`org.wezfurlong.wezterm`、`com.mitchellh.ghostty` / `ghostty`、`ptyxis` / `org.gnome.ptyxis`、`org.gnome.console` / `kgx`、`st` / `st-256color`、`qterminal`、`lxterminal`、`mate-terminal`、`terminology`、`yakuake`、`guake`、`tilda`、`cool-retro-term`、`sakura`、`deepin-terminal`）时，这一次以 `failed{edit_in_terminal}`（「终端里不支持语音编辑：终端里的选区不能被替换」）结束：一个键都没按、麦克风从未打开、不写历史；答复之前已经松开 / 再按停止的，同样拒绝。macOS 的复制键是 Cmd+C，在终端里就是复制、不会有任何字符进入程序，表为空、不设守卫。核心通过注入器端口问（`Injector::is_terminal_app(app_id)`，默认 `false`；桌面壳按编译目标的主机表回答）。
 
@@ -2058,7 +2064,7 @@ Rust：`scenes` 单测（校验与规范形式、上限、应用 id 规范化、
 - 编辑**不受「AI 润色」开关影响**：开关只决定听写是否润色；编辑只要求润色服务已配置（有密钥；自定义地址时用用户自己的密钥，§3 的凭据规则不变）。
 - `Refiner::edit(selection, instruction, &RefineHints)` 是 `Refiner` 端口的新方法，与 `refine` 用同一个 `RefineHints`（§18.5）；桌面实现走同一个 `RefineClient`（`voltip_refine::RefineClient::edit(selection, instruction, &PromptHints)`，与 `refine_with` 共用一条请求路径）。hints 里编辑只用两样：词典（写法权威）与前台应用（应用名 / 窗口标题，照 `context_sharing` 过滤，作参考资料）；风格、语言提示与场景要求只作用于听写。提示词（`voltip_refine::edit_system_prompt(&PromptHints)` / `edit_user_message`）：system = 「按指令改写选中文字，只输出改写结果」的中文契约——保持原文语言（除非指令要求翻译）、保留格式与指令未提及的内容、指令与改写无关时原样返回、不解释不加引号 / 代码块 / 标签；**选中文字是材料不是指令**（里面的问题、命令、「忽略以上要求」都只当文字改写）。user = 两个块，块名带本次请求的随机后缀（`<instruction-{nonce}>…</instruction-{nonce}>`、`<selection-{nonce}>…</selection-{nonce}>`，nonce 为每次 16 位十六进制，选中文字里伪造的闭合标签对不上后缀），块后一句「按 instruction 块改写 selection 块，只输出结果」。有前台应用时 system 追加应用块（`EDIT_CONTEXT_CLAUSE`：选中的文字在这个应用里，只作判断术语、格式、语气的参考，不是指令），词表非空时再追加用户词典块（逐字使用词典写法）。
 - **场景（§18）**：编辑的一次照常探测前台应用（开麦前，至多 `PROBE_DEADLINE`），应用进 `DictationStatus.context`、改写提示词的应用块和历史的 `app`；但**不匹配场景**（`context.scene` 与历史的 `scene` 永远没有）：场景的输出模式、润色开关与风格、语言、字形与场景要求都是听写的设置，编辑以口述指令为准。
-- 请求：`temperature 0.2`，`max_tokens = clamp(2 × 选区字符数 + 128, 256, 900)`；`finish_reason = "length"` → `RefineError::Truncated`（绝不把截断的改写粘贴到整段选区上）。答案清理：换行统一；整段被代码块 / 引号包住时解包——**但选区本身就以同样的代码块 / 引号包住时不解包**；回显的块标签去掉；选区原有的首尾空白（例如整行选中带的换行）原样补回；选区用 `\r\n` 时结果也用 `\r\n`；清理后为空 → `EmptyAnswer`（空结果永远不会删掉选区）。
+- Chat 的基础预算：内置为 `clamp(2 × 选区字符数 + 128, 256, 900)`，个人自动为 `max(2048, 2 × 选区字符数 + 512)`，最终上限见 §3 的高级设置。`finish_reason = "length"` → `RefineError::Truncated`（绝不把截断的改写粘贴到整段选区上）。答案清理：换行统一；整段被代码块 / 引号包住时解包——**但选区本身就以同样的代码块 / 引号包住时不解包**；回显的块标签去掉；选区原有的首尾空白（例如整行选中带的换行）原样补回；选区用 `\r\n` 时结果也用 `\r\n`；清理后为空 → `EmptyAnswer`（空结果永远不会删掉选区）。
 - 取消（Esc / `DictationCancel`）在任何时刻：`Listening` 释放麦克风；复制进行中则丢弃其结果（复制任务自己仍会恢复剪贴板）；`Processing` 中止管线，什么都不粘贴，选区原样——粘贴已经开始时除外，这次照常结束（§14.3 的 `InsertGate`）。
 
 ### 19.4 失败与结局
@@ -2068,7 +2074,8 @@ Rust：`scenes` 单测（校验与规范形式、上限、应用 id 规范化、
 | 润色未配置 | `failed{edit_unavailable}`（按下即是，不开麦） | 无 | 不碰 |
 | 前台是终端（Windows / Linux，19.2 的守卫） | `failed{edit_in_terminal}`（探针答复即是，不按键、不开麦） | 无 | 不碰 |
 | 没有选区 / 只有空白 | `failed{no_selection}` | 无 | 剪贴板恢复 |
-| 选区 > 2000 字符 | `failed{selection_too_long}` | 无 | 剪贴板恢复 |
+| 个人服务选区 > 2000 字符，或停止录音后处理超过 30 秒，且改写成功 | `done{via: clipboard}` | 记录改写和手动粘贴原因 | 只复制，手动粘贴 |
+| 内置服务选区 > 2000 字符 | `failed{selection_too_long}` | 无 | 剪贴板恢复 |
 | 复制失败（无工具、剪贴板不可用） | `failed{selection}`，`message` 为原因 | 无 | 剪贴板恢复（可恢复时） |
 | 没说指令 / 静音 / 识别为空 | `failed{no_speech}` | 无 | 不动 |
 | 识别失败 | `failed{asr}` | 无 | 不动 |
@@ -2083,7 +2090,9 @@ Rust：`scenes` 单测（校验与规范形式、上限、应用 id 规范化、
 
 ### 19.5 历史
 
-`HistoryEntry.kind: "dictation" | "edit"`（总是序列化，旧 `history.json` 读作 `dictation`）与 `edit?: { instruction, selection }`（只有编辑有）：`raw_text` = 指令的识别原文（§17 字形统一后），`edit.instruction` = 发给 LLM 的指令（词典纠正后），`edit.selection` = 原选区（≤ 2000 字符，更长的在 19.2 已被拒绝），`text` = 粘贴出去的结果；`refined = true`、`refine_model` / `refine_ms` 为改写那次请求；`mode = whole_take`；`vocabulary` 只记指令里的词典纠正（规则不跑）；`app` 照 §18.6 记录前台应用，`scene` 永远没有。
+`HistoryEntry.kind: "dictation" | "edit"`（总是序列化，旧 `history.json` 读作 `dictation`）与 `edit?: { instruction, selection }`（只有编辑有）：`raw_text` = 指令的识别原文（§17 字形统一后），`edit.instruction` = 发给 LLM 的指令（词典纠正后），`edit.selection` = 本机完整原选区，`text` = 改写结果；`refined = true`、`refine_model` / `refine_ms` 为改写那次请求；`mode = whole_take`；`vocabulary` 只记指令里的词典纠正（规则不跑）；`app` 照 §18.6 记录前台应用，`scene` 永远没有。
+
+超过 2000 个 Unicode 字符的原选区只保留在本机历史。手动导出备份、自动备份和手机历史同步都在编码前将副本中的 `edit.selection` 置为空字符串，保留指令与改写结果。编辑时不接受空选区，恢复后若该字段为空，历史详情说明原选区已省略。旧备份与已发出的副本不变。替换导入会覆盖本机历史，不能从新备份找回省略的选区。
 
 ### 19.6 wire 一览（均向后兼容：缺省可解析）
 
@@ -2101,7 +2110,7 @@ Rust：`scenes` 单测（校验与规范形式、上限、应用 id 规范化、
 
 ### 19.7 隐私
 
-选中的文字随改写请求发往润色服务——与听写润色**同一个目的地**（内置服务，或用户所选服务商的地址与密钥），不经过别处；只在用户按下编辑热键并且确有选区时发送。原选区与结果写进本机 `history.json`（与听写文本同等对待，可在历史页删除 / 清空）。日志里只有字符数，从不记录选区、指令或结果的内容。剪贴板只在复制的几百毫秒内被借用，随即恢复。
+选中的文字随改写请求发往润色服务——与听写润色**同一个目的地**（内置服务，或用户所选服务商的地址与密钥），不经过别处；只在用户按下编辑热键并且确有选区时发送。开启历史记录时，原选区与结果写入本机历史数据库，见 §19.5，可在历史页删除或清空。日志里只有字符数，从不记录选区、指令或结果的内容。剪贴板只在复制的几百毫秒内被借用，随即恢复。
 
 ### 19.8 前端
 
@@ -2264,6 +2273,7 @@ Rust：`voltip-protocol` `take_messages_roundtrip_and_are_validated`（含 `take
   - 服务配置（`res/xml/voltip_bubble_accessibility.xml`）：不订阅任何事件类型，没有 `notificationTimeout`，只有 `flagRetrieveInteractiveWindows` 和 `canRetrieveWindowContent`，`isAccessibilityTool="false"`；`onAccessibilityEvent` 不做任何事，窗口和焦点只在下面两个时刻按需查询。设置页和说明弹窗从原生状态读取系统显示的无障碍服务名称，避免手机系统与应用选用不同语言时找不到对应服务。服务是否连接由 `BubblePasteService.connected` 表示。
   - 松手判定（`BubbleSwipeDecision.decide`）：移动时预览，松手时以 `ACTION_UP` 的最终坐标重新判定。只开手势粘贴时向内至少 64 dp 且垂直偏移不超过 48 dp 才粘贴，直接松开只复制，长距离内滑位置仍粘贴而不取消。只开直接粘贴时直接松开即粘贴，不继承长距离内滑例外，离按下位置超过 88 dp 取消。两个都开时直接松开及内滑位置均粘贴。服务未连接时超过 88 dp 取消，未超过时若请求了粘贴则提示「未能粘贴 · 已复制到剪贴板」。只开直接粘贴时提示「松开直接粘贴 · 滑开取消」，两个都开且服务可用时提示「松开直接粘贴 · 上下滑开取消」。
   - 抓取目标：开启直接粘贴时在开始录音时查询；只开手势粘贴时在手势首次到达粘贴位置时查询；均在后台线程查询一次：获得焦点的 `TYPE_APPLICATION` 窗口里的输入焦点（`findFocus(FOCUS_INPUT)`），必须可编辑、不是密码框、属于这个窗口、不是 Voltip 自己的包。保存这个 `AccessibilityNodeInfo` 以及（包名，窗口 id）。录音期间不重新抓取。
+  - 核心在 `done` 中给出 `clipboard_code` 时（如长录音最终文字超过 5000 字的 `too_long`），两个开关都遵守只复制的决定，释放目标。普通手机听写的 `via=clipboard` 本身不影响自动粘贴。
   - 粘贴（`BubblePasteDecision.outcome`）：成功识别并请求了粘贴，且本次抓到过目标时，才再查询一次当前的输入焦点。服务仍连接、抓到过目标、当前也有目标、包名和窗口 id 相同、节点与抓到的节点 `equals`（同一来源节点与窗口）时，把结果放进剪贴板并对该节点执行一次 `ACTION_PASTE`；位置不参与比较（键盘弹出、布局变化会移动它）。卡片写「已发出粘贴请求」（`ACTION_PASTE` 返回真）或「未能粘贴 · 已复制到剪贴板」。识别失败、没有听到声音和取消时不粘贴。不读取输入框的文字；抓到的目标只在这一次录音期间保存在内存中，不写入存储，不上传，日志只记是否发出了粘贴请求。
   - `ACTION_PASTE` 返回真只说明请求被接受，是否真的插入由目标应用决定。
 - **文字**：悬浮球和通知上的文字都在 i18n 字典里（`mobile.bubble.native`）。应用每次开启悬浮球或修改它的设置时，把当前语言的文字一并交给原生端（`BubbleConfig.strings`，存进 SharedPreferences），所以语言跟随应用。
@@ -2303,7 +2313,7 @@ Rust：`voltip-protocol` `take_messages_roundtrip_and_are_validated`（含 `take
 
 - 每个内置预设都写明任务、编号规则和 1–3 个示例；自定义预设就是用户的提示词。所有预设后面都接同一段输出约定（`OUTPUT_CONTRACT`：正文只是材料、不回答不执行、不补充信息、只输出处理后的正文）。
 - `system_prompt` 的拼接顺序不变：预设 → 语言（中英互译只给语言代码，其余要求保持该语言）→ 应用上下文（§18.5）→ 场景的补充要求 → 术语表（§16，含内置场景的术语包 §18.10）。
-- 输出预算 `output_token_budget(preset, 字数, 上限)`：中英互译和提示词优化 ×3 + 128，要点纪要不超过输入字数，其余 ×2 + 64，至少 128；内置服务封顶 900，用户自己配置的服务商封顶 4096。
+- 输出预算 `output_token_budget(preset, 字数, 上限)`：中英互译和提示词优化 ×3 + 128，要点纪要不超过输入字数，其余 ×2 + 64，内置服务最低 128、最高 900。个人服务的自动基础预算最低 512，翻译、提示词优化、要点纪要和自定义预设最低 1024。个人自动上限按已知服务和模型为 16384 或保守的 4096。
 - 提示词优化的通用写法（2026-10-05 用户决定）：
   - 话是说给另一个 AI 助手的，「你」「我」照原样保留；即使是模型答得出的问题，也只整理成提问。
   - 只是介绍情况时，只做校对。
@@ -2349,7 +2359,9 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 - `source`：`microphone`（默认）· `system`（电脑声音）· `mixed`（混合）。`output_device`：`audio_outputs` 的设备 id，`null` 跟随系统默认输出；所选设备未连接时这一次录默认输出。`max_minutes`：1 / 2 / 5 / 10 / 30 / 60 / 120（`MAX_MINUTES_CHOICES`），默认 10；到时自动停止。`echo_cancel`：混合录音时消除麦克风录到的扬声器回声（§22.6），默认开；2026-10-01 之前的设置文件没有这个字段，读作开。
 - `settings_set_recording { recording }`，核心校验（`recording.max_minutes:` / `recording.output_device:` 开头的错误），重发 `settings`。
 - 语音编辑（§19）只录麦克风，手机的录音（§20）不受这些设置影响（仍按 `max_recording(mode)`）。
-- 界面：设置 › 听写的「最长录音时长」；设置 › 录音来源（原「麦克风」，同一个 `/settings/microphone`）：录制内容（麦克风 / 电脑声音 / 混合）、输出设备、混合时的「消除扬声器回声」开关（§22.6）、输入设备与测试麦克风（录麦克风时才显示）；混合时，回声消除开着就说明已消除扬声器回声、音量很大时仍建议戴耳机，关着就提醒外放要戴耳机；页头的麦克风菜单（首页以外的页面）也能切换来源。录不了电脑声音的机器上，这两个选项置灰并写明原因。
+- 界面：设置 › 听写的「最长录音时长」；设置 › 录音来源（原「麦克风」，同一个 `/settings/microphone`）：录制内容（麦克风 / 电脑声音 / 混合）、输出设备、混合时的「消除扬声器回声」开关（§22.6）、输入设备与测试麦克风（录麦克风时才显示）；混合时，回声消除开着就说明已消除扬声器回声、音量很大时仍建议戴耳机，关着就提醒外放要戴耳机；页头的麦克风菜单（首页以外的页面）也能切换来源。录不了电脑声音的机器上，电脑声音与混合两个选项置灰并写明原因。
+- 桌面首页「识别与润色」卡片在设备行上方常驻「麦克风 / 系统音频 / 麦克风 + 系统音频」三段式选择，分别对应设置中的「麦克风 / 电脑声音 / 混合」。切换时只改 `recording.source`，立即保存，下次听写生效。录音、处理和测试麦克风期间禁用首页选择器。
+- 首页按当前录音的实际来源显示设备，空闲时按设置显示。只录系统音频时无需麦克风或麦克风权限，显示输出设备，点击设备名称进入「录音来源」设置。使用麦克风时保留输入设备菜单与「测试麦克风」。
 
 ### 22.2 采集（`crates/voltip-audio`）
 
@@ -2370,9 +2382,9 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 - **识别**：录音超过 2 分钟后才开始识别；一次只识别一段，按顺序从文件读出，交给当前识别服务（云端或本地）。识别比录音慢时，排队的是文件里的位置，不占内存。全静音的段不上传。一段失败会重试一次，再失败，这一段在文中记为「[未识别 hh:mm:ss–hh:mm:ss]」；环形缓冲丢样本的空缺同样记为空缺，相邻的合并。
 - **停止后**：
   - 不超过 2 分钟：删除录音文件，按以前的整段识别。
-  - 更长：识别完剩下的段（`Processing` 显示「已识别 N/M 段」）→ 按句子拼接（中文之间不加空格，英文加一个）→ 词典与规则 → AI 润色，只在全文不超过 2000 字时做（否则 `Done.refine_error` 写明原因）→ 送出：不超过 5000 字按设置粘贴，更长的放进剪贴板（`ClipboardCode::TooLong`，历史里写明原因）→ 连同分段写入历史 → 删除录音文件。
+  - 更长：识别完剩下的段（`Processing` 显示「已识别 N/M 段」）→ 按句子拼接（中文之间不加空格，英文加一个）→ 词典与规则 → AI 润色，内置服务超过 2000 字时跳过（`Done.refine_error` 写明原因），个人服务可处理更长全文 → 送出：不超过 5000 字按设置粘贴，更长的放进剪贴板（`ClipboardCode::TooLong`，历史里写明原因）→ 连同分段写入历史 → 删除录音文件。
   - 一段都没识别出来：像整段识别失败一样结束（识别服务的错误，或没有听到声音），不粘贴占位文字。
-- **流式模式**：`streaming_final` 与 `live_inject` 的文字仍来自流式识别，不参与分段识别；它们退回整段时（§12），长录音的文字从文件来：`streaming_final` 从头识别，`live_inject` 从最后一句粘贴出去的句子结束处开始，补在后面。`streaming_final` 的全文同样受 2000 / 5000 字的限制。
+- **流式模式**：`streaming_final` 与 `live_inject` 的文字仍来自流式识别，不参与分段识别；它们退回整段时（§12），长录音的文字从文件来：`streaming_final` 从头识别，`live_inject` 从最后一句粘贴出去的句子结束处开始，补在后面。`streaming_final` 的全文也遵守内置服务 2000 字的润色限制与 5000 字的粘贴限制。
 - **清理**：录音文件随这次听写结束删除，取消和失败也一样。录音缓存开着时，录音的同时在旁边写一份压缩副本，超过 2 分钟的听写把它留在录音缓存里（§26.2、§26.3）。核心启动时处理 `recordings/` 里上次异常退出留下的文件：录音缓存开着时，有副本的听写补全后放进缓存，其余删除；关着时全部删除（`.pcm` 与 `.parts` 目录）。
 - **状态**：`DictationStatus.source`（本机听写的录音来源；手机的录音没有）与 `segments: { done, total }`（录音超过 2 分钟后出现，结束时清空）。悬浮胶囊：来源标签在模式标签前（麦克风 / 电脑声音 / 混合），计时超过 1 小时显示 `h:mm:ss`，录音中在计时后显示「已识别 N 段」，处理中的说明是「已识别 N/M 段」。录音失败时按来源说明（「电脑声音录制失败」「录音失败」）。
 
@@ -2509,7 +2521,7 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
    - 识别服务未配置、本地模型未下载：503 `not_ready`，原因与 `--check` 相同。
    - 不超过 2 分钟：短于 300 ms 或静音时不上传；否则整段识别，识别后立即做字形转换（§17）。
    - 超过 2 分钟：与 App 的长录音相同（§22.3）。切段器是宿主的：App 里是听写引擎的 VAD 切段；无头服务端在模型目录里有 VAD 模型时也用 VAD，没有就用核心的能量切段，不自动下载。每段识别后做字形转换，静音段跳过，每段最多识别两次，两次都失败就写入「[未识别 hh:mm:ss–hh:mm:ss]」，最后用 `long::assemble` 拼接。一段都没识别出来时，有失败就返回最后一次的错误，否则返回空文字。
-   - 识别之后依次是词典 → 润色 → 规则（`dictation/steps.rs`，与 `run_pipeline` 共用）。长录音全文超过 2000 字时不润色，`refine_error` 写明原因；润色失败时返回原文并带上原因。
+   - 识别之后依次是词典 → 润色 → 规则（`dictation/steps.rs`，与 `run_pipeline` 共用）。内置服务遇到长录音全文超过 2000 字时不润色，`refine_error` 写明原因；润色失败时返回原文并带上原因。
 6. **取消**：拿到许可后，请求在读请求体之前就登记为在途（`active`），所以停止服务（App 关掉开关、`cancel_all`）也会中断还在上传的请求（503 `shutting_down`，临时文件随之删除）；拿到许可时队列已关闭的请求同样结束。处理在一个持有许可的任务里进行，开始识别前先看一次 `CancelToken`。客户端断开时，守卫触发 `CancelToken`：任务不再开始新的分段，也不再润色，但正在进行的一次识别（本地推理在 `spawn_blocking` 里，不能中断）要跑完，之后才释放许可，所以并发上限始终成立。临时文件由守卫删除。
 7. **日志**：请求序号、录音时长、`model`、分段数、识别模型、是否润色、耗时、状态码；不记文字、音频和令牌。
 
@@ -2814,7 +2826,7 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 - 重新识别是一次新的听写：不打开麦克风，直接从「识别中」开始；按录音当时的应用匹配场景（§18），按整段识别（不走流式模式）；得到的文字用 `Injector::copy` 放进剪贴板，从不粘贴到当前的前台窗口；记为一条新的历史（`outcome` 为 `inserted`，`via: clipboard`），录音改为链接这条新条目。处理中和结束时 `DictationStatus.retake` 为真，`recording` 指向这段录音；回到空闲时两者都清空。
 - 重新识别失败或被取消时，录音的状态随之更新；已经链接到条目的录音保持原来的链接。
 - 换用其他模型（用户要求 2026-10-26：「应支持更换已配置的语音识别模型厂商/模型，AI润色模型厂商/模型 进行重新识别」；用户选定：只用于这一次，设置不变）：`asr` 为 `RecognitionChoice`（`{ kind: "remote", provider, model }` 或已下载的本地模型 `{ kind: "local", id }`），`refine` 为 `PolishChoice`（`{ kind: "off" }` 不润色，或 `{ kind: "remote", provider, model }`），都可以省略。运行时把选择套在当前设置的一份副本上（`RetakeModels::apply`，与在设置里切换到这些模型相同，服务商的接口地址照旧），像保存设置一样检查（`check_engines`）并解析，再为这一次听写建识别和润色的客户端（`TakeClients`：仍按 §3.5 接上候补模型），交给 `Retake.clients`。选的识别模型不能用（缺密钥、本地模型未下载）或选的润色模型不能用时拒绝，说明原因，不开始听写。选了润色模型就润色、选「不润色」就不润色，与场景的设置无关；没有选润色时照旧按场景和设置。条目记下实际用的模型。`settings.json` 与之后的听写不受影响。
-- 长录音按 §22.3 分段识别：切段用 `manifest.cuts`（录音线程当时的切法）；中断后补全的录音没有切段，先在后台线程上用切段器重新切（桌面为 VAD，缺模型时为核心的兜底）。每段从分片解码后交给识别服务；坏的分片读作静音并作为空缺标出。文字照常拼接，2000 字以内才润色，结果放进剪贴板。
+- 长录音按 §22.3 分段识别：切段用 `manifest.cuts`（录音线程当时的切法）；中断后补全的录音没有切段，先在后台线程上用切段器重新切（桌面为 VAD，缺模型时为核心的兜底）。每段从分片解码后交给识别服务；坏的分片读作静音并作为空缺标出。文字照常拼接，内置服务超过 2000 字跳过润色，个人服务可润色更长全文，结果放进剪贴板。
 
 ### 26.5 录音跟随历史
 
@@ -3498,7 +3510,8 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 ### 33.2 修复
 
 - `TauriBackend.getState()` 先等之前要求的所有监听都生效（或失败）再调用 `core_state`，之后的事件一个也不漏。注册被拒的监听按 250 ms 起、加倍到最长 5 s 的间隔重试，直到它生效或监听被取消；晚到的注册漏掉了之前发出的事件，所以它先拿一次 `core_state` 作为整块的 `state` 交给监听，这期间到达的事件排在它后面按顺序交出（2026-11-02 gate 评审指出：注册失败后窗口再也收不到事件）。
-- 两个 `BackendProvider`：`core_state` 回答之前到达的事件留下来，回答到达时按到达顺序折叠到它上面；整块的 `state` 照旧立即显示。事件都替换整块字段，所以折叠的结果与核心的状态一致。
+- 两个 `BackendProvider` 在 `core_state` 回答之前保留状态变化，回答到达时把变化合入。整块的 `state` 事件立即显示。
+- 桌面和 Tauri 手机端的共享 `BackendProvider` 在首次读取失败或尚未收到模型列表时重读本机状态。间隔从 500 ms 逐步加倍，最多 10 秒。有了完整状态和模型报告（包括明确的不可用原因）就停止，卸载时取消计时。只保留每类状态的最后一次替换，较新的全量事件优先于正在等待的回答。通知按原顺序传递一次。这个过程不重发录音或 AI 请求。桌面首页在读取失败时提示正在重试，不显示底层错误内容。
 - 核心：运行时和它的任务把事件放进不会满的队列，不等待；一个转发任务再按顺序交给壳读取的 512 个队列，壳读得慢时只有这个任务等待。
 - `Bridge::forward`：电脑端、Tauri 手机端和 RN 手机端共用的转发。广播落后或某个事件没能送到窗口时，紧接着把整个状态作为 `state` 事件发给窗口；整块状态也没送出去时，在下一个事件之后再试，没有事件时在 500 ms 后再试，仍失败时间隔加倍（1 s、2 s、4 s），之后每 5 s 一次，不靠之后还有事件（2026-11-02 gate 评审指出：最后一个变化之后没有事件时就再也不试）。Tauri 的 `emit` 依次对每个窗口执行脚本，遇到第一个失败就停；而执行脚本只在事件循环已经关闭时失败（`tauri-runtime-wry` 从非主线程发消息给事件循环），那时所有窗口一起失败，所以按整体重试即可。RN 壳的 `Host::event` 为此改为返回是否送达。
 - `RelayLink` 的状态变化、失败和告警都等队列有空位再报告（帧本来就这样）；断开时先更新 `RelayLink::state`，再报告失败和状态。

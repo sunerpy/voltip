@@ -322,7 +322,7 @@ export const zhTW: Messages = {
       rate_limited: "服務繁忙",
       quota: "額度已用完",
       unconfigured: "未設定 AI 服務",
-      too_long: "全文超過 2000 字",
+      too_long: "超過內建服務的 2000 字限制",
       empty: "回傳的結果為空",
       truncated: "結果不完整",
       failed: "請求失敗",
@@ -337,7 +337,7 @@ export const zhTW: Messages = {
       refine: "潤飾失敗：{reason}",
       inject: "未能插入到目標視窗",
       no_selection: "尚未選取文字",
-      selection_too_long: "選取的文字過長（上限 2000 字）",
+      selection_too_long: "內建服務最多可改寫 2000 字，可切換到自己的 AI 服務",
       selection: "讀取選取的文字失敗：{reason}",
       edit_unavailable: "編輯需要 AI 潤飾服務，請先設定潤飾金鑰",
       edit_in_terminal: "終端機裡不支援語音編輯：終端機裡的選區不能被取代",
@@ -374,6 +374,7 @@ export const zhTW: Messages = {
       refining: "改寫中…",
       donePaste: "已取代 {n} 字 · {via}",
       doneClipboard: "改寫結果已複製 {n} 字 · {via}",
+      refineTruncatedReason: "結果超出輸出長度上限。請嘗試降低思考強度、調高最大輸出或改用其他模型",
       refineFailed: "改寫失敗，選取的文字未改動：{reason}",
     },
     /** A home take (docs/dictation.md §36): its phase line, and the words of the answer card. */
@@ -612,6 +613,7 @@ export const zhTW: Messages = {
   },
   /** What a take records (docs/dictation.md §22, `settings.recording.source`). */
   recordingSource: {
+    home: { microphone: "麥克風", system: "系統音訊", mixed: "麥克風 + 系統音訊" },
     name: { microphone: "麥克風", system: "電腦聲音", mixed: "混合" },
   },
   /** Activation (docs/dictation.md §13): name, description, the home chip, the footer shortcut and
@@ -774,6 +776,7 @@ export const zhTW: Messages = {
     },
     blocked: {
       waitingCore: "語音模型尚未就緒 · 正在啟動",
+      retryingCore: "暫時無法讀取語音模型狀態，正在重試…",
       issue: "語音辨識服務商不可用：{issue} · 請在「語音模型」頁設定",
       noModel: "本機模型未下載 · 在「語音模型」頁下載",
       mic: "麥克風不可用 · {error}",
@@ -783,8 +786,8 @@ export const zhTW: Messages = {
       listening: "正在聽寫",
       processing: "正在處理",
       ready: "可以開始聽寫",
-      readyDetail: "麥克風、快速鍵和辨識服務已就緒",
-      readyDetailLocal: "麥克風、快速鍵和本機模型已就緒",
+      readyDetail: "{source}、快速鍵和辨識服務已就緒",
+      readyDetailLocal: "{source}、快速鍵和本機模型已就緒",
     },
     button: {
       cancel: "取消",
@@ -794,6 +797,7 @@ export const zhTW: Messages = {
       processingTitle: "上一段錄音仍在處理，請稍候",
     },
     mic: {
+      systemIdle: "閒置 · 未錄製系統音訊",
       unavailable: "不可用",
       recording: "錄音中",
       testing: "測試中 · {n} 秒",
@@ -943,6 +947,8 @@ export const zhTW: Messages = {
     /** Under an entry whose clean-up request failed (docs/dictation.md §3.6): the kind in words,
      *  the service's own explanation under the technical details. */
     refineNote: {
+      truncated:
+        "可在「AI 模型」中改用其他模型。使用自己的服務時，也可嘗試降低思考強度或調高最大輸出。",
       rate_limited: "潤飾服務繁忙，本次使用了辨識原文。可以稍後再試，或在「AI 模型」頁換一個模型。",
       quota: "模型額度已用完，本次使用了辨識原文。可以在「AI 模型」頁換一個模型或服務商。",
       failed: "潤飾請求失敗，本次使用了辨識原文。",
@@ -1084,6 +1090,7 @@ export const zhTW: Messages = {
       instruction: "指令",
       result: "改寫結果",
       selection: "原先選取的文字 · {n} 字",
+      selectionOmitted: "同步和備份不含超過 2000 字的原始選取內容。",
     },
     context: {
       label: "應用程式與情境",
@@ -1689,6 +1696,31 @@ export const zhTW: Messages = {
     },
   },
   engines: {
+    chat: {
+      advanced: "進階設定",
+      scope: "僅用於目前服務位址和模型的潤飾與語音編輯。",
+      auto: "自動（建議）",
+      thinking: "思考模式",
+      mode: {
+        provider_default: "服務商預設",
+        off: "關閉",
+        on: "開啟",
+        low: "低",
+        medium: "中",
+        high: "高",
+        max: "最高",
+      },
+      maxTokens: "最大輸出",
+      custom: "自訂",
+      customTokens: "自訂上限（token）",
+      reasoningWarning:
+        "若模型啟用思考，目前的上限可能不足以傳回完整內容。可降低思考強度或調高最大輸出。",
+      tokensHelp:
+        "上限包含思考和正文。自動模式會依工作和字數調整，未確認模型容量時最多要求 4096 個 token。處理長文前，可依模型支援的範圍調高。",
+      invalidTokens: "請輸入 256 到 65536 之間的整數。",
+      reset: "恢復自動",
+      tooMany: "每個服務商最多儲存 64 組進階設定。請先將不再使用的模型恢復自動。",
+    },
     title: "語音模型",
     lede: "選擇由哪家服務商或哪個本機模型把錄音轉成文字。金鑰僅儲存在系統鑰匙圈中，介面不顯示已儲存的金鑰。",
     aiTitle: "AI 模型",
@@ -3191,7 +3223,7 @@ export const zhTW: Messages = {
       rejected: "未採納：{reason}",
       editShortcut: "編輯選取的文字",
       editShortcutHelp:
-        "在任一應用程式中選取文字，按這個快速鍵說出修改指令（「改得更正式」「翻譯成英文」），結束後選區會被改寫結果取代。選取的文字和指令會傳送給 AI 潤飾服務，與聽寫潤飾使用同一服務。",
+        "選取文字，按這個快速鍵說出修改指令。選取的文字和指令會傳送給 AI 潤飾服務。使用自己的服務編輯超過 2000 字時，結果只會複製到剪貼簿，原始選取內容不會隨歷史紀錄同步或備份。",
       editOff: "已關閉",
       editTurnOff: "關閉",
       editTurnOn: "啟用",

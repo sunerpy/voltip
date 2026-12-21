@@ -1,6 +1,8 @@
 import {
   type HistoryEntry,
+  createTranslator,
   defaultEngineSettings,
+  defaultRecordingSettings,
   formatCount,
   formatDuration,
 } from "@voltip/shared";
@@ -137,9 +139,17 @@ async function homeStatsOf(backend: MockBackend) {
   return homeStats(await backend.historyStats(boundaries), boundaries, Date.now());
 }
 
+// CI 50765385541: the card rendered before core_state, and firstRow saw no rows.
+// Wait for the contents that need the snapshot, including before measuring the list.
+async function populatedRecentCard(): Promise<HTMLElement> {
+  const card = await screen.findByTestId("home-recent");
+  await within(card).findAllByTestId("home-row-open");
+  return card;
+}
+
 /** The recent results card and its rows, newest first. */
 async function recentRows(): Promise<HTMLElement[]> {
-  const card = await screen.findByTestId("home-recent");
+  const card = await populatedRecentCard();
   return [...card.querySelectorAll<HTMLElement>("[data-recent-row]")];
 }
 
@@ -208,7 +218,7 @@ describe("Home page", () => {
     try {
       const now = new Date(2026, 9, 11, 12).getTime();
       renderApp({ mock: { now: () => now, history: takes(now, 30) } });
-      const card = await screen.findByTestId("home-recent");
+      const card = await populatedRecentCard();
       const rows = () => card.querySelectorAll("[data-recent-row]").length;
       // One day: its heading, then as many 60 px rows as the rest of the window holds.
       layout.resize(841);
@@ -235,7 +245,7 @@ describe("Home page", () => {
       const now = new Date(2026, 9, 11, 12).getTime();
       const history = [...takes(now, 16), ...takes(now - 24 * 3_600_000, 14, 16)];
       renderApp({ mock: { now: () => now, history } });
-      const card = await screen.findByTestId("home-recent");
+      const card = await populatedRecentCard();
       const rows = () => card.querySelectorAll("[data-recent-row]").length;
       // Room for the heading, sixteen rows and 70 px: the 17th row would fit, 昨天 above it not.
       const area = RECENT_REST + 1 + RECENT_HEADING + 16 * RECENT_ROW + 70;
@@ -366,7 +376,7 @@ describe("Home page", () => {
     // Qwen3-ASR-1.7B · Built-in…」 cut: the line names no model, the 识别与润色 card does.
     renderApp({ mock: liveClock() });
     const phase = await screen.findByTestId("home-phase");
-    expect(phase).toHaveTextContent(/^麦克风、快捷键和识别服务已就绪$/);
+    await waitFor(() => expect(phase).toHaveTextContent(/^麦克风、快捷键和识别服务已就绪$/));
     expect(phase).toHaveAttribute("title", "麦克风、快捷键和识别服务已就绪");
     expect(phase).toHaveClass("truncate");
     expect(screen.getByTestId("home-readiness")).toHaveClass("min-w-0");
@@ -381,7 +391,7 @@ describe("Home page", () => {
     // The 1440 px English capture (2026-10-11) cut 「Idle · microphone closed」 to 「Idle · microphone clos…」.
     renderApp({ mock: { settings: { locale: "en" } } });
     const line = await screen.findByTestId("home-mic-state");
-    expect(line).toHaveTextContent("Idle · microphone closed");
+    await waitFor(() => expect(line).toHaveTextContent("Idle · microphone closed"));
     expect(line).toHaveAttribute("title", "Idle · microphone closed");
     expect(line).toHaveClass("line-clamp-2", "text-center");
     expect(line).not.toHaveClass("truncate");
@@ -539,6 +549,96 @@ describe("Home page", () => {
     // Nothing on the page talks about phases or sample data any more.
     expect(screen.getByTestId("page-home").textContent).not.toMatch(/第二阶段|示例数据/);
     expect(screen.queryByTestId("deferred-badge")).toBeNull();
+  });
+
+  // 2026-12-21: the home device menu only switched microphones. Changing the
+  // recording source required a trip to settings even for the very next take.
+  it("regression: the home recording switch keeps the other recording preferences", async () => {
+    const user = userEvent.setup();
+    const recording = {
+      ...defaultRecordingSettings(),
+      output_device: "Sony WH-1000XM5",
+      max_minutes: 60,
+      echo_cancel: false,
+      ready_sound: true,
+    };
+    const { backend } = renderApp({ mock: { settings: { recording } } });
+    const control = within(await screen.findByTestId("home-recording-source"));
+    const mic = control.getByRole("radio", { name: "麦克风" });
+    const system = control.getByRole("radio", { name: "系统音频" });
+    const mixed = control.getByRole("radio", { name: "麦克风 + 系统音频" });
+    expect(mic).toBeChecked();
+    await waitFor(() => expect(system).toBeEnabled());
+    await user.click(system);
+    expect(system).toBeChecked();
+    expect(backend.peek().settings.recording).toEqual({ ...recording, source: "system" });
+    expect(screen.getByTestId("home-output-device")).toHaveTextContent("Sony WH-1000XM5");
+    expect(screen.queryByTestId("home-mic-test")).toBeNull();
+    expect(screen.getByTestId("home-phase")).toHaveTextContent("系统音频");
+    await user.click(mixed);
+    expect(mixed).toBeChecked();
+    expect(backend.peek().settings.recording).toEqual({ ...recording, source: "mixed" });
+    expect(screen.getByTestId("home-mic-device")).toBeInTheDocument();
+    await user.click(screen.getByTestId("home-start"));
+    expect(backend.peek().dictation.source).toBe("mixed");
+    for (const option of [mic, system, mixed]) expect(option).toBeDisabled();
+    await user.click(mic);
+    expect(backend.peek().settings.recording.source).toBe("mixed");
+    await act(async () => {
+      await backend.invoke("dictation_cancel");
+    });
+    await user.click(mic);
+    expect(backend.peek().settings.recording).toEqual(recording);
+    expect(screen.queryByRole("dialog", { name: "设置" })).toBeNull();
+    await user.click(screen.getByTestId("home-mic-test"));
+    expect(system).toBeDisabled();
+    await user.click(screen.getByTestId("home-mic-test"));
+    expect(system).toBeEnabled();
+  });
+
+  it("regression: recording only system audio needs no microphone or microphone permission", async () => {
+    const user = userEvent.setup();
+    const backend = new MockBackend({
+      permissions: { platform: "windows", microphone: "denied", accessibility: "not_applicable" },
+    });
+    vi.spyOn(backend, "audioDevices").mockResolvedValue([]);
+    const meter = vi.spyOn(backend, "meter");
+    renderApp({ backend });
+    expect(await screen.findByTestId("permission-notice")).toBeInTheDocument();
+    expect(screen.getByTestId("home-start")).toBeDisabled();
+    const control = within(await screen.findByTestId("home-recording-source"));
+    await user.click(control.getByRole("radio", { name: "系统音频" }));
+    expect(screen.queryByTestId("permission-notice")).toBeNull();
+    expect(screen.getByTestId("home-start")).toBeEnabled();
+    await user.click(screen.getByTestId("home-start"));
+    expect(backend.peek().dictation.source).toBe("system");
+    expect(meter).not.toHaveBeenCalled();
+    await act(async () => {
+      await backend.invoke("dictation_cancel");
+    });
+    await user.click(control.getByRole("radio", { name: "麦克风 + 系统音频" }));
+    expect(screen.getByTestId("home-start")).toBeDisabled();
+    expect(await screen.findByTestId("permission-notice")).toBeInTheDocument();
+  });
+
+  it("keeps an unavailable system source visible and lets the user return to microphone", async () => {
+    const user = userEvent.setup();
+    const { backend } = renderApp({
+      mock: {
+        audioOutputs: { system_audio: { state: "no_sound_server" }, devices: [] },
+        settings: { recording: { ...defaultRecordingSettings(), source: "system" } },
+      },
+    });
+    const control = within(await screen.findByTestId("home-recording-source"));
+    const system = control.getByRole("radio", { name: "系统音频" });
+    await waitFor(() => expect(system.getAttribute("title")).toMatch(/PulseAudio/));
+    expect(system).toBeChecked();
+    expect(system).toBeDisabled();
+    expect(control.getByRole("radio", { name: "麦克风 + 系统音频" })).toBeDisabled();
+    expect(screen.getByTestId("home-start")).toBeDisabled();
+    await user.click(control.getByRole("radio", { name: "麦克风" }));
+    expect(backend.peek().settings.recording.source).toBe("microphone");
+    expect(screen.getByTestId("home-start")).toBeEnabled();
   });
 
   it("regression: the microphone stays closed while idle; 测试麦克风 meters it for 15 s, a take meters its own recording (user feedback 2026-09-28)", async () => {
@@ -952,6 +1052,37 @@ describe("Home page", () => {
     expect(screen.getByTestId("page-home").textContent).not.toContain("Ctrl Alt Space");
   });
 
+  // Windows 0.3.3 stayed at 「语音模型尚未就绪 · 正在启动」. Reproduce a refused first
+  // core_state read, then let the full state arrive with the real provider issue.
+  it.each([
+    ["zh-CN", "暂时无法读取语音模型状态，正在重试…"],
+    ["zh-TW", "暫時無法讀取語音模型狀態，正在重試…"],
+    ["en", "Can't read speech model status. Retrying…"],
+  ] as const)(
+    "regression: Home shows a safe retry message until engines arrive (%s)",
+    async (locale, retrying) => {
+      const { t } = createTranslator(locale);
+      const backend = new MockBackend({
+        settings: { engines: { ...defaultEngineSettings(), asr_provider: "groq" } },
+      });
+      vi.spyOn(backend, "getState").mockRejectedValue(
+        new Error("/private/config: sensitive-detail"),
+      );
+      const { container } = renderApp({ backend, systemLanguage: locale });
+      const phase = screen.getByTestId("home-phase");
+      expect(phase).toHaveTextContent(t("home.blocked.waitingCore"));
+      await waitFor(() => expect(phase).toHaveTextContent(retrying));
+      expect(phase).toHaveAttribute("title", retrying);
+      expect(screen.getByTestId("home-start")).toHaveAttribute("title", retrying);
+      expect(screen.getByTestId("home-start")).toBeDisabled();
+      expect(container.innerHTML).not.toMatch(/private\/config|sensitive-detail/);
+
+      act(() => backend.publish({ ...backend.peek(), type: "state" }));
+      expect(phase).toHaveTextContent(t("engines.issue.key_missing"));
+      expect(phase).not.toHaveTextContent(retrying);
+    },
+  );
+
   it("blocks dictation with a plain reason when the recognition provider has no key, and shows the empty state without history", async () => {
     renderApp({
       backend: new MockBackend({
@@ -977,7 +1108,7 @@ describe("Home page", () => {
     expect(screen.getByTestId("home-phase")).toHaveClass("text-danger");
     expect(screen.getByRole("button", { name: "今天 节省 0 秒" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "总计 节省 0 秒" })).toBeInTheDocument();
-    expect(await recentRows()).toHaveLength(0);
+    expect(screen.getByTestId("home-recent").querySelectorAll("[data-recent-row]")).toHaveLength(0);
     expect(screen.getByText("暂无听写结果")).toBeInTheDocument();
     expect(screen.getByText("按住 Ctrl Alt Space 说一句，松开即插入")).toBeInTheDocument();
     expect(await screen.findByText("Fifine K669 USB Microphone")).toBeInTheDocument();

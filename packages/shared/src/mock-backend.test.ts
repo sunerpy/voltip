@@ -4689,6 +4689,26 @@ describe("MockBackend voice edit (section 19)", () => {
     backend.destroy();
   });
 
+  // #299: the built-in limit used to reject a personal API's 2,001-character edit too.
+  it("regression: personal voice edits keep the whole long selection and copy the rewrite", async () => {
+    const backend = new MockBackend({
+      now: () => clock,
+      history: [],
+      providerKeys: [{ provider: "deepseek", kind: "llm" }],
+      settings: { engines: { ...defaultEngineSettings(), llm_provider: "deepseek" } },
+    });
+    const text = "字".repeat(MAX_EDIT_SELECTION_CHARS) + "🧭";
+    backend.setSelection(text);
+    await editEdge(backend, true);
+    tick(MOCK_COPY_MS + MOCK_MIC_READY_MS + 1000);
+    expect(backend.peek().dictation.phase.phase).toBe("listening");
+    await editEdge(backend, false);
+    tick(MOCK_ASR_MS + MOCK_REFINE_MS + MOCK_FINALIZE_MS);
+    expect(backend.peek().dictation.phase).toMatchObject({ phase: "done", via: "clipboard" });
+    expect(backend.peek().history_recent[0]?.edit?.selection).toBe(text);
+    backend.destroy();
+  });
+
   it("regression: nothing selected or a selection over the limit or a missing refine key is refused like the core before anything is recorded", async () => {
     const backend = new MockBackend({ now: () => clock, history: [] });
     // Nothing selected (the default): refused right after the copy, while still listening.

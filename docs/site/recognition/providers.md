@@ -188,7 +188,7 @@ AI polish only.
 2. Create an API key on the [API keys](https://platform.deepseek.com/api_keys) page.
 3. Enter it in the DeepSeek settings on the **AI models** page.
 
-- Suggested models: `deepseek-flash` and `deepseek-v4-pro`.
+- Suggested models: `deepseek-flash` and `deepseek-v4-pro`. See [Advanced model settings](/recognition/polish#advanced-model-settings) for thinking and output limits on a direct connection.
 - Official documentation: [Your first API call](https://api-docs.deepseek.com/zh-cn/), [Error codes](https://api-docs.deepseek.com/zh-cn/quick_start/error_codes).
 
 ## Kimi {#kimi}
@@ -288,4 +288,4 @@ For AI polish, the custom provider's **Interface** can be Chat Completions (the 
 
 - With Responses, **Reasoning effort** can be set (minimal, low, medium, high, xhigh); **Not set** leaves the service's default.
 - The request carries no temperature and no output length limit: reasoning models and these gateways usually refuse both. It asks the service not to store the text.
-- For example, a kiro-provider on this computer: endpoint `http://127.0.0.1:8787/v1`, model `claude-opus-5-5`, interface Responses, reasoning effort high. A higher effort polishes more slowly; when one polish takes longer than 30 seconds, Voltip inserts the recognised text without polish.
+- For example, a kiro-provider on this computer: endpoint `http://127.0.0.1:8787/v1`, model `claude-opus-5-5`, interface Responses, reasoning effort high. A higher effort polishes more slowly; if the request times out, Voltip keeps the original transcript.

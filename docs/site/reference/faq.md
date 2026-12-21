@@ -13,7 +13,7 @@ When dictation does not behave as expected, look for the symptom below; each ans
 Check the overlay and the latest entry in the history; they say what happened.
 
 - **The text is on the clipboard**: Voltip could not paste, and the entry says why. Paste with <kbd>Ctrl</kbd> <kbd>V</kbd>, or <kbd>⌘</kbd> <kbd>V</kbd> on a Mac. On a Mac, check that Voltip has the Accessibility permission. On Linux with Wayland, install a paste tool; see [Platform notes](/reference/platforms#pasting).
-- **"No speech detected"**: the recording was silent or shorter than about a third of a second. Press **Test microphone** on the home page and watch the ring around **Start dictation** move with your voice, and check the input device: click the microphone name on the home page, or open **Settings → Recording source**.
+- **"No speech detected"** means the recording was silent or shorter than about a third of a second. Check the [recording source](/dictation/shortcuts#recording-source). If you use a microphone, click **Test microphone** on the home page and watch the ring around **Start dictation** move with your voice. If you record computer audio, open **Settings → Recording source** and check that the selected output device is playing sound.
 - **An error**: the recognition service could not be reached, or a key or model is missing. The home page shows which service is in use and what it needs.
 
 ### The overlay shows no text while I speak {#no-live-text}
@@ -22,7 +22,7 @@ With a provider that recognises while you speak, the overlay shows the words tha
 
 Then open the entry's details in the history. If they say "Live transcription stopped; the whole recording was transcribed instead", the connection to the service dropped while you spoke, or the service returned no text; Voltip recognised the whole recording instead, so no words are lost. The reason after it names how often the service answered, how long the audio sent was and its loudest level (this part is in Chinese):
 
-- If it says the audio was nearly silent or silent (「几乎没有声音」, 「均为静音」), or the loudest level is very low, check the microphone and the recording source: press **Test microphone** on the home page.
+- If it says the audio was nearly silent or silent (「几乎没有声音」, 「均为静音」), or the loudest level is very low, check the selected input or output device under **Settings → Recording source**.
 - If the level is normal and the service returned no text, check in the provider's console that the selected model is activated and that the credentials match the model; see [Provider setup](/recognition/providers). Volcengine Doubao Speech also gives a log ID (日志 ID); give it to Volcengine's support when you contact them.
 
 ### The shortcut does nothing
@@ -43,7 +43,7 @@ Choose how Voltip connects under **Settings → Network**: it follows the system
 
 ### Does Voltip listen all the time?
 
-No. The microphone opens when you press the shortcut and closes when the recording ends. The microphone test on the home page runs for at most 15 seconds.
+No. When you use a microphone, it opens at the start of the recording and closes when the recording ends. It stays closed when you record only computer audio. The microphone test on the home page runs for at most 15 seconds.
 
 ### The text comes out in Traditional characters
 

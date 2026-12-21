@@ -28,7 +28,15 @@
           "llm_model": "claude-opus-5-5",
           "llm_url": "http://127.0.0.1:8787/v1",
           "llm_api": "responses",
-          "llm_reasoning": "high"
+          "llm_reasoning": "high",
+          "chat_options": [
+            {
+              "base_url": "https://example.test/v1",
+              "model": "example-model",
+              "thinking": "off",
+              "max_tokens": 8192
+            }
+          ]
         }
       },
       "local_device": "auto",

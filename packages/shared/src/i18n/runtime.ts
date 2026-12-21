@@ -1,5 +1,5 @@
 // Locale resolution, key paths and interpolation. Every dictionary implements Messages.
-import { LANGUAGES, LOCALES, type Locale } from "./catalog.generated";
+import { CARDINALS, LANGUAGES, LOCALES, type Locale } from "./catalog.generated";
 import type { PluralForms } from "./definition";
 import type { LocaleSetting } from "../schema";
 
@@ -60,14 +60,9 @@ export function isPlural(leaf: MessageLeaf): leaf is PluralForms {
   return typeof leaf !== "string";
 }
 
-const plurals = new Map<Locale, Intl.PluralRules>();
+/** The generated CLDR rules expect an unsigned count. Hermes lacks Intl.PluralRules. */
 export function pluralForm(locale: Locale, n: number): keyof PluralForms {
-  let rule = plurals.get(locale);
-  if (!rule) {
-    rule = new Intl.PluralRules(intlTag(locale));
-    plurals.set(locale, rule);
-  }
-  return rule.select(n);
+  return CARDINALS[locale](Math.abs(n));
 }
 
 /** `interpolate("{n} 条 · {name}", { n: 3, name: "x" })` → `3 条 · x`; unknown names stay as is. */

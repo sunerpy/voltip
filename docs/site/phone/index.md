@@ -37,6 +37,8 @@ With the built-in service, the bottom of the **Hold to talk** card shows today's
 
 **Recent results** shows the newest three of what the phone transcribed and the takes it sent to a computer, each with its time and where it went: inserted on a computer, or transcribed on the phone. Open one to see its details and share it, or copy it with the button at its end. **History** at the bottom lists everything: search it, filter it by time or by star, and see how many takes you made today, this week, this month and in total, and the time they saved, takes sent to a computer included. Open an entry to read the polished text and the transcript, and to copy, share, star or delete it; a long recording can also be processed again with an AI preset, and its subtitles (SRT) or text (TXT) shared to another app as a file. **Settings** › **History** turns saving off, sets how many entries are kept, or clears them all. These results are kept on the phone; while it syncs with a paired computer, a copy of what the phone recognised itself goes to the computer, see [The computer's history and settings](#the-computer-s-history-and-settings).
 
+If AI polish times out on the phone, open the history entry and choose **Original** to see the transcript before any dictionary or replacement rules. When you run a preset later, you can also select the processed text. Copy and share use the version on screen.
+
 **Settings** › **Feedback** reports a problem or suggests an idea, with screenshots or screen recordings from the gallery; before anything is sent, the page lists everything that goes along. See [Privacy](/privacy).
 
 **Settings** › **About Voltip** shows the version and the license, and opens the source code, the releases and the [privacy policy](/privacy) in the browser.
@@ -91,6 +93,8 @@ The service does not read the text in fields, does not follow what you do in oth
 Tap the field you want to type in. Hold the bubble to speak and release without swiping, or tap again to finish in tap mode. Even with both switches on, Voltip uses the field that had focus when recording began. If another field has focus when recognition finishes, the result stays on the clipboard.
 
 To cancel, swipe up or down until the bubble turns red and release, or choose **Cancel** in tap mode. With only **Direct paste** on, sliding far enough in any direction cancels. With both switches on, releasing in the inward paste position still requests a paste.
+
+If the final text of a long recording exceeds 5,000 characters, the bubble only copies it, even with either paste option on. Check the field before pasting manually.
 
 ## Pairing
 

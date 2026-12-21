@@ -14,7 +14,7 @@ These steps take you from a fresh install to text at your cursor, and then to re
 
 The text appears at the cursor, and the result is listed under the latest results on the home page.
 
-If nothing arrives, press **Test microphone** in the **Recognition and polish** card on the home page and say a few words: the ring around **Start dictation** should grow and shrink with your voice. To record from another microphone, click its name in that card, or under the page title on the other pages, and choose the device. [Questions and troubleshooting](/reference/faq) covers the usual causes.
+If no text appears, check the [recording source](/dictation/shortcuts#recording-source). To record your voice, select **Microphone** in Settings. Click **Test microphone** in the **Recognition and polish** card on the home page and say a few words. The ring around **Start dictation** should grow and shrink with your voice. Click the microphone name in the card to switch devices. For other causes, see [Questions and troubleshooting](/reference/faq).
 
 The setup guide under **Settings → General** walks through the shortcut, the recognition service and a test dictation.
 

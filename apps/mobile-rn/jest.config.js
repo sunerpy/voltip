@@ -10,7 +10,7 @@ module.exports = {
     "^@tauri-apps/api/(core|event)$": "<rootDir>/src/backend/tauri-stub.ts",
   },
   transformIgnorePatterns: [
-    "node_modules/(?!(?:.pnpm/[^/]+/node_modules/)?(?:(?:jest-)?react-native|@react-native(?:-community)?|expo(?:nent)?|@expo(?:nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@sentry/react-native|native-base|react-native-svg|react-native-paper|@callstack/.*|@voltip/.*|@material/material-color-utilities))",
+    "node_modules/(?!(?:.pnpm/[^/]+/node_modules/)?(?:(?:jest-)?react-native|@react-native(?:-community)?|expo(?:nent)?|@expo(?:nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@sentry/react-native|native-base|react-native-svg|react-native-paper|@callstack/.*|@voltip/.*|make-plural|@material/material-color-utilities))",
   ],
   testPathIgnorePatterns: ["/node_modules/", "/android/"],
   // The same floor as the web packages (`make web-coverage-gate`). `Root.tsx` is the native glue:

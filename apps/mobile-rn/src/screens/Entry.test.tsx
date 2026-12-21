@@ -571,6 +571,43 @@ const chars = (text: string) => Array.from(text).length;
 describe("the entry page", () => {
   const PROCESSED = "要点：流式识别的延迟降低了一半。";
 
+  // #299: the failed polish kept a corrected result. Its original was not available
+  // to copy and the result of running a preset later could not be selected either.
+  it("regression: a timed-out long take can copy its original and its later processed text", async () => {
+    const long = take(1, "嗯用维他命听写", "嗯用 Voltip 听写", {
+      refined: false,
+      refine_ms: undefined,
+      duration_ms: 180_000,
+      refine_failure: "failed",
+      refine_error: "refine: refine request timed out",
+    });
+    const { backend } = await openEntry({ history: [long] });
+    expect(screen.queryByText("润色后")).toBeNull();
+    await fireEvent.press(screen.getByText("原文"));
+    await fireEvent.press(screen.getByText("复制"));
+    await waitFor(() => expect(backend.phoneClipboard).toBe(long.raw_text));
+    await fireEvent.press(screen.getByText("开始处理"));
+    await fireEvent.press(await screen.findByText("处理后"));
+    expect(screen.getByTestId("phone-entry-text")).toHaveTextContent("用 Voltip 听写。");
+    await fireEvent.press(screen.getByText("复制"));
+    await waitFor(() => expect(backend.phoneClipboard).toBe("用 Voltip 听写。"));
+    await fireEvent.press(screen.getByText("插入文本"));
+    expect(screen.getByTestId("phone-entry-text")).toHaveTextContent(long.text);
+  });
+
+  it("never labels an edit instruction as the original dictation", async () => {
+    await openEntry({
+      history: [
+        take(1, "翻译", "Hello", {
+          kind: "edit",
+          edit: { instruction: "翻译", selection: "你好" },
+        }),
+      ],
+    });
+    expect(screen.queryByText("原文")).toBeNull();
+    expect(screen.getByTestId("phone-entry-text")).toHaveTextContent("Hello");
+  });
+
   it("shows the polished, original and processed texts with their facts; copies, shares and stars", async () => {
     const entry = take(1, RAW, TEXT, {
       processed: { text: PROCESSED, preset: { id: "notes", name: "要点纪要" }, at_ms: T },
@@ -674,6 +711,7 @@ describe("the entry page", () => {
     };
     const tools = within(screen.getByTestId("phone-entry-long"));
     expect(tools.queryByText("导出文本时使用处理后文本。")).toBeNull();
+    expect(screen.queryByText("原文")).toBeNull();
     await fireEvent.press(tools.getByLabelText("预设"));
     await fireEvent.press(await screen.findByRole("radio", { name: "要点纪要" }));
     await fireEvent.press(tools.getByText("开始处理"));
@@ -690,6 +728,10 @@ describe("the entry page", () => {
     });
     expect(await tools.findByText("重新处理")).toBeOnTheScreen();
     expect(tools.getByText("导出文本时使用处理后文本。")).toBeOnTheScreen();
+    expect(screen.getByText("原文")).toBeOnTheScreen();
+    expect(screen.queryByText("插入文本")).toBeNull();
+    await fireEvent.press(screen.getByText("处理后"));
+    expect(screen.getByTestId("phone-entry-text")).toHaveTextContent("要点：流式识别。");
 
     await fireEvent.press(tools.getByText("重新处理"));
     await fireEvent.press(await tools.findByText("取消"));
@@ -730,6 +772,7 @@ describe("the entry page", () => {
     });
     const { backend } = await openEntry({ history: [sent] });
     expect(screen.getByText("发送到 Studio")).toBeOnTheScreen();
+    expect(screen.queryByText("原文")).toBeNull();
     expect(screen.getByText("识别和润色的详细信息保存在电脑的记录中。")).toBeOnTheScreen();
     expect(screen.queryByText("识别模型")).toBeNull();
     expect(screen.queryByText("这条记录太大，没有上传到电脑。")).toBeNull();

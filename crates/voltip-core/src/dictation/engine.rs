@@ -385,7 +385,7 @@ impl std::fmt::Debug for Internal {
             Self::SelectionCopied { session, result } => f
                 .debug_struct("SelectionCopied")
                 .field("session", session)
-                .field("chars", &result.as_ref().map(|s| s.as_ref().map(|t| t.chars().count())))
+                .field("chars", &result.as_ref().map(|s| s.as_ref().map(|t| t.chars().count())).map_err(FailureCode::from))
                 .finish(),
             Self::LongSegment { session, end } => f.debug_struct("LongSegment").field("session", session).field("end", end).finish(),
             Self::LongClosed { session, total, gaps, error, archive, .. } => f
@@ -408,7 +408,8 @@ impl std::fmt::Debug for Internal {
                 .finish(),
             Self::AutoStop { session } => f.debug_struct("AutoStop").field("session", session).finish(),
             Self::Stage { session, stage } => f.debug_struct("Stage").field("session", session).field("stage", stage).finish(),
-            Self::Finished { session, result } => f.debug_struct("Finished").field("session", session).field("result", result).finish(),
+            // An edit result can contain the whole selection, and a provider error can echo it.
+            Self::Finished { session, result } => f.debug_struct("Finished").field("session", session).field("ok", &result.is_ok()).finish(),
             // The command and Home Assistant's words never reach the log: lengths and the kind only.
             Self::HomeAnswered { session, result } => f.debug_struct("HomeAnswered").field("session", session).field("result", result).finish(),
             Self::DwellOver { session } => f.debug_struct("DwellOver").field("session", session).finish(),
@@ -765,8 +766,8 @@ enum SelectionState {
     Pending,
     /// The injector is copying on a blocking thread.
     Copying,
-    /// The text to rewrite.
-    Ready(String),
+    /// The original text and its length in Unicode scalar values.
+    Ready { text: String, chars: usize },
 }
 
 /// A voice edit take's state (docs/dictation.md §19).
@@ -2349,12 +2350,13 @@ impl DictationEngine {
         self.take.clients.as_ref().map_or_else(|| self.transcriber.clone(), |c| c.transcriber.clone())
     }
 
-    /// The take's clean-up: its own (§26.4), else the engine's.
-    fn take_refiner(&self) -> Option<Arc<dyn Refiner>> {
-        match &self.take.clients {
-            Some(clients) => clients.refiner.clone(),
-            None => self.refiner.clone(),
-        }
+    /// Capture the LLM and its provider together. A retake (§26.4) may have its own choices.
+    fn take_refiner(&self, enabled: bool) -> (Option<Arc<dyn Refiner>>, Option<ProviderId>) {
+        let (refiner, provider) = match &self.take.clients {
+            Some(clients) => (&clients.refiner, clients.refine_provider),
+            None => (&self.refiner, self.refine_provider),
+        };
+        (if enabled { refiner.clone() } else { None }, provider)
     }
 
     /// The models the take's entry names when its clients report none, and whose they are.
@@ -2974,12 +2976,14 @@ impl DictationEngine {
         self.take.recording = None;
         let refine = self.take_refine_enabled();
         self.announce_preset(refine);
+        let (refiner, refine_provider) = self.take_refiner(refine);
         let job = PipelineJob {
             session: self.status.session,
             input: PipelineInput::Text { raw_text, asr_ms: self.take.asr_ms },
             language: self.take_language(),
             transcriber: self.take_transcriber(),
-            refiner: if refine { self.take_refiner() } else { None },
+            refiner,
+            refine_provider,
             refine_requested: refine,
             hints: self.refine_hints(),
             delivery: self.delivery(),
@@ -3318,9 +3322,8 @@ impl DictationEngine {
         self.finish_with(outcome, undelivered)
     }
 
-    /// The voice edit's copy came back (docs/dictation.md §19): nothing selected, a selection past
-    /// [`MAX_EDIT_SELECTION_CHARS`] or a failed copy end the take before anything is uploaded (the
-    /// microphone is released); a selection is kept until the recording is here too.
+    /// The voice edit's copy came back (§19). An empty selection, one too long for the built-in
+    /// service or a failed copy ends the take before the instruction's final ASR and the edit.
     fn on_selection_copied(&mut self, session: u64, result: Result<Option<String>, DictationError>) -> Vec<Effect> {
         let running = matches!(self.status.phase, DictationPhase::Listening { .. } | DictationPhase::Processing { .. });
         if session != self.status.session || !running || self.take.edit.is_none() {
@@ -3334,18 +3337,18 @@ impl DictationEngine {
                 return self.abort_take(&DictationError::NoSelection);
             }
             Err(e) => {
-                tracing::warn!(session, error = %e, "the selection could not be read");
+                tracing::warn!(session, "the selection could not be read");
                 return self.abort_take(&e);
             }
         };
         let chars = text.chars().count();
-        if chars > MAX_EDIT_SELECTION_CHARS {
+        if chars > MAX_EDIT_SELECTION_CHARS && !steps::personal_llm(self.refine_provider) {
             tracing::info!(session, chars, "the selection is too long for an edit");
             return self.abort_take(&DictationError::SelectionTooLong(chars));
         }
         tracing::info!(session, chars, "selection copied");
         if let Some(edit) = self.take.edit.as_mut() {
-            edit.selection = SelectionState::Ready(text);
+            edit.selection = SelectionState::Ready { text, chars };
         }
         self.try_run_edit()
     }
@@ -3372,21 +3375,30 @@ impl DictationEngine {
         if !matches!(self.status.phase, DictationPhase::Processing { .. }) || self.take.recording.is_none() {
             return Vec::new();
         }
-        let Some(EditTake { selection: SelectionState::Ready(selection), .. }) = &self.take.edit else { return Vec::new() };
-        let selection = selection.clone();
+        let Some(SelectionState::Ready { text, chars }) = self.take.edit.as_mut().map(|edit| &mut edit.selection) else { return Vec::new() };
+        let (selection, chars) = (std::mem::take(text), *chars);
+        self.take.edit = None;
         let Some(refiner) = self.refiner.clone() else {
             // The key was removed while the take ran.
             return self.abort_take(&DictationError::EditUnavailable(EDIT_NEEDS_REFINE.to_owned()));
         };
+        // The LLM can change while the user is speaking, after the copy was accepted.
+        let long_selection = chars > MAX_EDIT_SELECTION_CHARS;
+        if long_selection && !steps::personal_llm(self.refine_provider) {
+            return self.abort_take(&DictationError::SelectionTooLong(chars));
+        }
         let Some(recording) = self.take.recording.take() else { return Vec::new() };
         let effects = self.stage(ProcessingStage::Transcribing);
         let job = EditJob {
             session: self.status.session,
             wav: recording.wav,
             selection,
+            long_selection,
+            stopped: self.take.timing.stopped.unwrap_or(self.take.timing.pressed),
             language: self.take_language(),
             transcriber: self.transcriber.clone(),
             refiner,
+            refine_provider: self.refine_provider,
             hints: self.refine_hints(),
             delivery: self.delivery(),
             vocabulary: self.take.vocabulary.clone(),
@@ -3938,12 +3950,14 @@ impl DictationEngine {
             return self.close_live_inject();
         }
         let refine = self.take_refine_enabled();
+        let (refiner, refine_provider) = self.take_refiner(refine);
         let job = PipelineJob {
             session: self.status.session,
             input: PipelineInput::Text { raw_text: text, asr_ms },
             language: self.take_language(),
             transcriber: self.take_transcriber(),
-            refiner: if refine { self.take_refiner() } else { None },
+            refiner,
+            refine_provider,
             refine_requested: refine,
             hints: self.refine_hints(),
             delivery: self.delivery(),
@@ -4007,12 +4021,14 @@ impl DictationEngine {
         let refine = self.take_refine_enabled();
         self.announce_preset(refine);
         let effects = self.stage(ProcessingStage::Transcribing);
+        let (refiner, refine_provider) = self.take_refiner(refine);
         let job = PipelineJob {
             session: self.status.session,
             input: PipelineInput::Wav(recording.wav),
             language: self.take_language(),
             transcriber: self.take_transcriber(),
-            refiner: if refine { self.take_refiner() } else { None },
+            refiner,
+            refine_provider,
             refine_requested: refine,
             hints: self.refine_hints(),
             delivery: self.delivery(),
@@ -4237,6 +4253,12 @@ impl DictationEngine {
     /// Enter a terminal phase and arm its dwell timer. A kept recording no entry was made from
     /// (docs/dictation.md §26) is reported with why: the failure, or the cancel.
     fn terminal(&mut self, phase: DictationPhase, dwell: Duration) -> Vec<Effect> {
+        // A cancellation or failure before an EditJob took ownership must also drop the
+        // selection and any instruction waiting for its copy.
+        if self.status.kind == TakeKind::Edit {
+            self.take.edit = None;
+            self.take.recording = None;
+        }
         self.end_live_session(false);
         self.discard_long(&phase);
         self.status.segments = None;
@@ -4609,6 +4631,7 @@ struct PipelineJob {
     language: Option<String>,
     transcriber: Arc<dyn Transcriber>,
     refiner: Option<Arc<dyn Refiner>>,
+    refine_provider: Option<ProviderId>,
     refine_requested: bool,
     /// What the refiner is told besides the text (glossary, language, style, context; §18.5).
     hints: RefineHints,
@@ -4617,8 +4640,8 @@ struct PipelineJob {
     vocabulary: Arc<Vocabulary>,
     /// The script the transcript is normalised to before anything else (docs/dictation.md §17).
     script: ChineseScript,
-    /// A long take's text (docs/dictation.md §22): cleaned up only up to
-    /// [`long::REFINE_MAX_CHARS`], pasted only up to [`long::PASTE_MAX_CHARS`].
+    /// A long take's text (§22): the shared service has a size limit, and past
+    /// [`long::PASTE_MAX_CHARS`] every service's result stays on the clipboard.
     long: bool,
     /// A kept recording recognised again (docs/dictation.md §26): the text goes to the clipboard,
     /// never into the application in front.
@@ -4774,11 +4797,14 @@ enum Insertion {
     Cancelled,
 }
 
+const EDIT_PASTE_WINDOW: Duration = Duration::from_secs(30);
+const EDIT_WAIT_EXPIRED: &str = "语音编辑耗时超过 30 秒，改写结果已复制，请手动粘贴。";
+
 impl Delivery {
     /// The text as one piece of a session of its own: the target still in front and the gate
     /// open → pasted; the window changed → copied (`target_changed`); cancelled → nothing, and
     /// the session puts the clipboard back. Blocking.
-    fn insert(&self, text: &str) -> Insertion {
+    fn insert(&self, text: &str, edit_deadline: Option<tokio::time::Instant>) -> Insertion {
         // docs/dictation.md §28.2: the focused field is read before the clipboard is touched, and
         // judged by the application the paste goes to. Without one the check cannot tell a
         // terminal or a remote desktop from an ordinary window, so it reads nothing.
@@ -4791,10 +4817,15 @@ impl Delivery {
             (app, watch)
         });
         let mut session = Arc::clone(&self.injector).begin_insert();
-        let switched = std::cell::Cell::new(false);
+        let copy_only = std::cell::Cell::new(None);
         let may_deliver = || {
             if !self.target.still_there() {
-                switched.set(true);
+                copy_only.set(Some(InjectNote::new(ClipboardCode::TargetChanged, WINDOW_CHANGED)));
+                return false;
+            }
+            // Time spent waiting for a clipboard or foreground probe counts, too.
+            if edit_deadline.is_some_and(|deadline| tokio::time::Instant::now() > deadline) {
+                copy_only.set(Some(InjectNote::other(EDIT_WAIT_EXPIRED)));
                 return false;
             }
             self.gate.begin_delivery()
@@ -4807,14 +4838,16 @@ impl Delivery {
                 let check = watch.filter(|_| injection.via == Via::Paste).map(|(app, watch)| self.settle(app.as_ref(), watch));
                 Insertion::Done { injection: Ok(injection), check }
             }
-            Ok(Inserted::Cancelled) if switched.get() => {
-                session.finish();
-                self.copy(text, Some(InjectNote::new(ClipboardCode::TargetChanged, WINDOW_CHANGED)))
-            }
-            Ok(Inserted::Cancelled) => {
-                session.abort();
-                Insertion::Cancelled
-            }
+            Ok(Inserted::Cancelled) => match copy_only.take() {
+                Some(note) => {
+                    session.finish();
+                    self.copy(text, Some(note))
+                }
+                None => {
+                    session.abort();
+                    Insertion::Cancelled
+                }
+            },
             Err(e) => {
                 self.gate.delivered();
                 session.finish();
@@ -4896,7 +4929,8 @@ fn process_final_text(vocabulary: &Vocabulary, text: &str) -> (String, Vocabular
 /// (ASR →) dictionary → (refine) → rules → inject, off the core task (docs/dictation.md §16.3).
 /// Every step reports back with the session id.
 async fn run_pipeline(job: PipelineJob) {
-    let PipelineJob { session, input, language, transcriber, refiner, refine_requested, hints, delivery, vocabulary, script, long, copy, tx } = job;
+    let PipelineJob { session, input, language, transcriber, refiner, refine_provider, refine_requested, hints, delivery, vocabulary, script, long, copy, tx } =
+        job;
     let glossary = vocabulary.glossary();
     let (raw_text, asr_ms, recognised_by, asr_note) = match input {
         // The recogniser's text in the chosen script first (docs/dictation.md §17); a streaming
@@ -4919,7 +4953,8 @@ async fn run_pipeline(job: PipelineJob) {
         return;
     }
     let corrected = steps::correct(&vocabulary, &raw_text);
-    let cleaned = match (steps::plan_refine(refiner.is_some(), refine_requested, long, &corrected.text), refiner) {
+    let plan = steps::plan_refine_for(refine_provider, refiner.is_some(), refine_requested, long, &corrected.text);
+    let cleaned = match (plan, refiner) {
         (steps::RefinePlan::Run, Some(refiner)) => {
             let _ = tx.send(Internal::Stage { session, stage: ProcessingStage::Refining }).await;
             steps::run_refine(refiner.as_ref(), &corrected.text, &hints).await
@@ -4927,7 +4962,7 @@ async fn run_pipeline(job: PipelineJob) {
         (steps::RefinePlan::Skip { failure }, _) => steps::CleanUp::skipped(&corrected.text, failure),
         (steps::RefinePlan::Run, None) => steps::CleanUp::skipped(&corrected.text, None),
     };
-    let steps::CleanUp { text, refined, refine_ms, refine_error, refine_failure, refine_model, refine_provider, refine_fallback } = cleaned;
+    let steps::CleanUp { text, refined, refine_ms, refine_error, refine_failure, refine_model, refine_provider: served, refine_fallback } = cleaned;
     let ruled = steps::apply_rules(&vocabulary, &text);
     let text = ruled.text;
     let hits = VocabularyHits { corrections: corrected.hits, rules: ruled.hits };
@@ -4950,7 +4985,7 @@ async fn run_pipeline(job: PipelineJob) {
                 // docs/dictation.md §22: a text this long waits on the clipboard.
                 d.copy(&to_inject, Some(InjectNote::new(ClipboardCode::TooLong, long::TOO_LONG_TO_PASTE)))
             } else {
-                d.insert(&to_inject)
+                d.insert(&to_inject, None)
             }
         })
         .await;
@@ -4973,7 +5008,7 @@ async fn run_pipeline(job: PipelineJob) {
         refine_error,
         refine_failure,
         refine_model,
-        refine_provider,
+        refine_provider: served.or(refine_provider),
         refine_fallback,
         vocabulary: hits,
         injection,
@@ -4989,12 +5024,16 @@ struct EditJob {
     wav: Vec<u8>,
     /// The text to rewrite, as copied.
     selection: String,
+    /// A large selection or a long wait makes automatic replacement unsafe.
+    long_selection: bool,
+    stopped: tokio::time::Instant,
     language: Option<String>,
     transcriber: Arc<dyn Transcriber>,
     refiner: Arc<dyn Refiner>,
+    refine_provider: Option<ProviderId>,
     /// The take's hints (glossary, the app in front as the privacy switches allow; no scene).
     hints: RefineHints,
-    /// The rewrite's way out; its target is always checked (docs/dictation.md §14.3).
+    /// The rewrite's way out; a paste checks its target (docs/dictation.md §14.3).
     delivery: Delivery,
     vocabulary: Arc<Vocabulary>,
     script: ChineseScript,
@@ -5007,7 +5046,8 @@ struct EditJob {
 /// selection. The replacement rules do not run: they are for dictated text, not for the LLM's
 /// rewrite. Any failure before the paste leaves the selection untouched.
 async fn run_edit(job: EditJob) {
-    let EditJob { session, wav, selection, language, transcriber, refiner, hints, delivery, vocabulary, script, tx } = job;
+    let EditJob { session, wav, selection, long_selection, stopped, language, transcriber, refiner, refine_provider, hints, delivery, vocabulary, script, tx } =
+        job;
     let finish = |result: Result<PipelineOutcome, DictationError>| {
         let tx = tx.clone();
         async move {
@@ -5029,19 +5069,34 @@ async fn run_edit(job: EditJob) {
     let out = match refiner.edit(&selection, &instruction, &hints).await {
         Ok(out) => out,
         Err(e) => {
-            tracing::warn!(session, error = %e, "the edit failed; the selection is left as it was");
+            tracing::warn!(session, failure = ?RefineFailure::of(&e), "the edit failed; the selection is left as it was");
             return finish(Err(e)).await;
         }
     };
     if out.text.trim().is_empty() {
         return finish(Err(DictationError::Refine("改写结果为空，选中文本未改动".to_owned()))).await;
     }
+    // The window check cannot verify that the original selection is still highlighted. Never
+    // simulate a second copy to find out. Use the same cancellation gate even for manual pastes.
+    let deadline = stopped + EDIT_PASTE_WINDOW;
+    let copy_reason = if long_selection {
+        Some("原选区超过 2000 字，改写结果已复制，请手动粘贴。")
+    } else if tokio::time::Instant::now() > deadline {
+        Some(EDIT_WAIT_EXPIRED)
+    } else {
+        None
+    };
     let _ = tx.send(Internal::Stage { session, stage: ProcessingStage::Inserting }).await;
     let text = out.text;
     let to_inject = text.clone();
-    // docs/dictation.md §28: a rewrite equal to the selection leaves the field as it was either way.
-    let delivery = if Expected::of(&text).whole() == Expected::of(&selection).whole() { delivery.unchecked() } else { delivery };
-    let Insertion::Done { injection, check } = delivery.on_blocking(move |d| d.insert(&to_inject)).await else {
+    let insertion = if let Some(reason) = copy_reason {
+        delivery.on_blocking(move |d| d.copy(&to_inject, Some(InjectNote::other(reason)))).await
+    } else {
+        // docs/dictation.md §28: a rewrite equal to the selection leaves the field as it was either way.
+        let delivery = if Expected::of(&text).whole() == Expected::of(&selection).whole() { delivery.unchecked() } else { delivery };
+        delivery.on_blocking(move |d| d.insert(&to_inject, Some(deadline))).await
+    };
+    let Insertion::Done { injection, check } = insertion else {
         tracing::debug!(session, "the cancel came before the rewrite went out");
         return;
     };
@@ -5059,7 +5114,7 @@ async fn run_edit(job: EditJob) {
         refine_error: None,
         refine_failure: None,
         refine_model: Some(out.model),
-        refine_provider: out.provider,
+        refine_provider: out.provider.or(refine_provider),
         refine_fallback: out.fallback,
         // The dictionary corrected the instruction; the rules never run on an edit.
         vocabulary: VocabularyHits { corrections: corrected.hits, rules: Vec::new() },
@@ -8226,6 +8281,151 @@ mod tests {
     /// application and `refiner` the LLM; refinement is switched **off** (an edit does not need it).
     fn edit_rig(injector: FakeInjector, refiner: Option<FakeRefiner>) -> Rig {
         rig(FakeAudio::speech(), FakeTranscriber::ok(INSTRUCTION), refiner, injector, false)
+    }
+
+    fn personal_llm() -> ResolvedEngines {
+        let settings = EngineSettings {
+            llm_provider: ProviderId::Custom,
+            providers: [(
+                ProviderId::Custom,
+                ProviderSettings { llm_url: Some("https://llm.test/v1".into()), llm_model: Some("personal".into()), ..Default::default() },
+            )]
+            .into(),
+            ..EngineSettings::default()
+        };
+        ResolvedEngines::resolve(&settings, &UserSecrets::default(), &TEST_BUILT_IN)
+    }
+
+    // Issue #299: even with a personal API, a 2,001-character selection failed before the edit.
+    #[tokio::test(start_paused = true)]
+    async fn regression_issue_299_a_personal_long_edit_is_one_request_and_one_copy() {
+        let text = format!("{}😀", "字".repeat(MAX_EDIT_SELECTION_CHARS));
+        let mut r = edit_rig(FakeInjector::paste().with_selection(&text), Some(FakeRefiner::ok(REWRITE)));
+        r.engine.configure(&personal_llm());
+        let start = r.start_edit_open(Vec::new()).await;
+        assert!(matches!(phase(&start), DictationPhase::Listening { .. }), "{start:?}");
+        r.engine.stop().unwrap();
+        let fx = r.run_to_terminal().await;
+        assert!(matches!(phase(&fx), DictationPhase::Done { via: Via::Clipboard, clipboard_code: Some(ClipboardCode::Other), .. }));
+        assert_eq!(r.copies_and_edits(), (1, vec![(text.clone(), INSTRUCTION.into(), Vec::new())]));
+        assert_eq!(record(&fx).unwrap().edit.as_ref().unwrap().selection, text);
+        assert_eq!(r.injector.clipboard_copies(), [REWRITE]);
+        assert!(r.injector.injected().is_empty() && r.engine.take.edit.is_none());
+    }
+
+    // Issue #299: a slow rewrite could replace a different selection in the same application.
+    #[tokio::test(start_paused = true)]
+    async fn regression_issue_299_a_short_edit_past_thirty_seconds_is_copied() {
+        let mut r = edit_rig(FakeInjector::paste().with_selection(SELECTION), Some(FakeRefiner::slow(REWRITE, Duration::from_secs(31))));
+        r.start_edit_open(Vec::new()).await;
+        r.engine.stop().unwrap();
+        r.phases_until(|p| matches!(p, DictationPhase::Processing { stage: ProcessingStage::Refining, .. })).await;
+        tokio::time::advance(Duration::from_secs(31)).await;
+        let fx = r.run_to_terminal().await;
+        assert!(matches!(phase(&fx), DictationPhase::Done { via: Via::Clipboard, .. }));
+        assert!(r.injector.injected().is_empty());
+        assert_eq!(r.injector.clipboard_copies(), [REWRITE]);
+    }
+
+    // #299: a quick rewrite may cross the 30 s cutoff while a clipboard session waits
+    // to paste. The original selection is no longer safe to replace at that point.
+    #[tokio::test(start_paused = true)]
+    async fn regression_issue_299_check_the_edit_deadline_again_at_the_paste() {
+        let mut r = edit_rig(FakeInjector::paste().with_selection(SELECTION).gated(), Some(FakeRefiner::ok(REWRITE)));
+        r.start_edit_open(Vec::new()).await;
+        r.engine.stop().unwrap();
+        r.until_inserting().await;
+        wait_until(|| r.injector.waiting() == 1).await;
+        let waiting = r.injector.waiting();
+        tokio::time::advance(Duration::from_secs(31)).await;
+        r.injector.release(2);
+        assert_eq!(waiting, 1, "the session was waiting for the clipboard");
+        let fx = r.run_to_terminal().await;
+        assert!(matches!(phase(&fx), DictationPhase::Done { via: Via::Clipboard, .. }));
+        assert!(r.injector.injected().is_empty());
+        assert_eq!(r.injector.clipboard_copies(), [REWRITE]);
+    }
+
+    // Issue #299: a cancelled take kept a copy of its selection until the next take.
+    #[tokio::test(start_paused = true)]
+    async fn regression_issue_299_cancel_drops_the_pending_selection() {
+        let mut r = edit_rig(FakeInjector::paste().with_selection(SELECTION), Some(FakeRefiner::ok(REWRITE)));
+        r.start_edit_open(Vec::new()).await;
+        r.engine.cancel().unwrap();
+        assert!(r.engine.take.edit.is_none());
+        assert!(r.injector.clipboard_copies().is_empty() && r.injector.injected().is_empty());
+    }
+
+    // Issue #299: the active LLM can change between the copy at the press and the stop.
+    #[tokio::test(start_paused = true)]
+    async fn regression_issue_299_switching_to_builtin_cannot_upload_a_long_selection() {
+        let text = "字".repeat(MAX_EDIT_SELECTION_CHARS + 1);
+        let mut r = edit_rig(FakeInjector::paste().with_selection(&text), Some(FakeRefiner::ok(REWRITE)));
+        r.engine.configure(&personal_llm());
+        let start = r.start_edit_open(Vec::new()).await;
+        assert!(matches!(phase(&start), DictationPhase::Listening { .. }));
+        let shared = BuiltIn { refine_url: Some("https://llm.test/v1"), ..TEST_BUILT_IN };
+        let builtin = ResolvedEngines::resolve(&EngineSettings::default(), &UserSecrets::default(), &shared);
+        assert_eq!(builtin.llm_provider, Some(ProviderId::Builtin));
+        r.engine.configure(&builtin);
+        r.engine.stop().unwrap();
+        let fx = r.run_to_terminal().await;
+        assert!(matches!(phase(&fx), DictationPhase::Failed { code: FailureCode::SelectionTooLong, .. }));
+        assert_eq!(r.transcriber.calls(), 0);
+        assert!(r.refiner.unwrap().edits().is_empty() && record(&fx).is_none());
+        assert!(r.engine.take.edit.is_none() && r.engine.take.recording.is_none());
+    }
+
+    // Issue #299: changing the selected service while a long request runs does not reroute it
+    // and must not attribute a personal edit to the built-in service in the history.
+    #[tokio::test(start_paused = true)]
+    async fn regression_issue_299_an_inflight_edit_keeps_the_provider_that_accepted_it() {
+        let text = "字".repeat(MAX_EDIT_SELECTION_CHARS + 1);
+        let mut r = edit_rig(FakeInjector::paste().with_selection(&text), Some(FakeRefiner::slow(REWRITE, Duration::from_secs(1))));
+        r.engine.configure(&personal_llm());
+        r.start_edit_open(Vec::new()).await;
+        r.engine.stop().unwrap();
+        r.phases_until(|p| matches!(p, DictationPhase::Processing { stage: ProcessingStage::Refining, .. })).await;
+        let shared = BuiltIn { refine_url: Some("https://llm.test/v1"), ..TEST_BUILT_IN };
+        r.engine.configure(&ResolvedEngines::resolve(&EngineSettings::default(), &UserSecrets::default(), &shared));
+        let fx = r.run_to_terminal().await;
+        assert_eq!(record(&fx).unwrap().refine_provider, Some(ProviderId::Custom));
+        assert_eq!(r.injector.clipboard_copies(), [REWRITE]);
+    }
+
+    // Issue #299: neither a partial edit nor one cancelled during processing may replace the
+    // selection or overwrite the clipboard, even when the answer would be copy-only.
+    #[tokio::test(start_paused = true)]
+    async fn regression_issue_299_a_failed_or_cancelled_long_edit_delivers_nothing() {
+        let text = "字".repeat(MAX_EDIT_SELECTION_CHARS + 1);
+        for cancel in [false, true] {
+            let client = if cancel { FakeRefiner::slow(REWRITE, Duration::from_secs(5)) } else { FakeRefiner::truncated() };
+            let mut r = edit_rig(FakeInjector::paste().with_selection(&text), Some(client));
+            r.engine.configure(&personal_llm());
+            r.start_edit_open(Vec::new()).await;
+            r.engine.stop().unwrap();
+            if cancel {
+                r.phases_until(|p| matches!(p, DictationPhase::Processing { stage: ProcessingStage::Refining, .. })).await;
+                assert!(r.engine.take.edit.is_none(), "the selection belongs only to the pending job");
+                let fx = r.engine.cancel().unwrap();
+                assert_eq!(phase(&fx), &DictationPhase::CANCELLED);
+                tokio::time::advance(Duration::from_secs(6)).await;
+                r.drain().await;
+            } else {
+                let fx = r.run_to_terminal().await;
+                assert!(matches!(phase(&fx), DictationPhase::Failed { code: FailureCode::Refine, .. }));
+                assert!(record(&fx).is_none());
+            }
+            assert_eq!(r.refiner.unwrap().edits().len(), 1);
+            assert!(r.injector.clipboard_copies().is_empty() && r.injector.injected().is_empty());
+        }
+    }
+
+    #[test]
+    fn regression_issue_299_debug_output_does_not_echo_selection_or_provider_errors() {
+        let copied = Internal::SelectionCopied { session: 1, result: Err(DictationError::Selection("private selection".into())) };
+        let failed = Internal::Finished { session: 1, result: Err(DictationError::Refine("private reply".into())) };
+        assert!(!format!("{copied:?} {failed:?}").contains("private"));
     }
 
     impl Rig {
@@ -11638,7 +11838,7 @@ mod tests {
         assert!(matches!(delivery().copy("文字", None), Insertion::Done { injection: Ok(Injection { via: Via::Clipboard, .. }), check: None }));
         assert_eq!(reader.calls(), FocusCalls::default());
         assert!(matches!(
-            delivery().insert("文字"),
+            delivery().insert("文字", None),
             Insertion::Done { injection: Ok(Injection { via: Via::Paste, .. }), check: Some(InsertCheck::NotWritten) }
         ));
         assert_eq!(reader.calls().watched.len(), 1, "a paste does");

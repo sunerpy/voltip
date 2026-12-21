@@ -31,8 +31,8 @@ pub const BLOCK: u64 = RATE / 5;
 pub const RECORDINGS_DIR: &str = "recordings";
 /// A long take's in-memory part (the whole-take cap): a take no longer than this is a short take.
 pub const IN_MEMORY: u64 = 120 * RATE;
-/// A long take's text is cleaned up by the AI only up to this many characters (docs/dictation.md
-/// §22); a longer one is inserted as recognised, and 用 AI 预设处理 in the history takes it in parts.
+/// Long takes above this size skip the shared built-in service (docs/dictation.md §22).
+/// A personal service may polish the whole transcript.
 pub const REFINE_MAX_CHARS: usize = 2_000;
 /// A long take's text is pasted only up to this many characters; a longer one waits on the
 /// clipboard.

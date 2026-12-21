@@ -199,7 +199,7 @@ export function MicrophoneMenu({
   const { t, locale } = useI18n();
   const state = useUiState();
   const { navigate } = useRouter();
-  const source = useRecordingSource();
+  const source = useRecordingSource(withSource);
   const [devices, setDevices] = useState<AudioDevice[]>([]);
   const load = useCallback(() => {
     backend
