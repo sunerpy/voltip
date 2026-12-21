@@ -1,9 +1,9 @@
 ---
 layout: home
 markdownStyles: false
-title: Voltip — dictation for Windows, macOS, Linux and Android
+title: Voltip — open-source voice typing for Windows, macOS, Linux and Android
 titleTemplate: false
-description: Hold a shortcut, speak, and the text appears at your cursor in any app. Recognition on your computer or with a cloud service you choose, with optional AI polish.
+description: Convert speech to text at your cursor. Use a local model for offline dictation on your computer or choose a cloud service. AI polish is optional.
 
 hero:
   text: Hold to speak,<br>release to type
