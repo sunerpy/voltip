@@ -4570,6 +4570,19 @@ export const en: Messages = {
         "You can use either switch or both. Voltip uses an accessibility service to check which app and window the focused field belongs to. With only swipe to paste on, it checks when you swipe to the paste position. With Direct paste on, it checks when recording starts. Voltip copies the result and asks the same field to paste once if it still has focus. It skips password fields, never reads existing text and does not save or upload this information. You can turn {service} on or off in Android’s Accessibility settings.",
       pasteAgree: "Agree and turn on",
       pasteDecline: "Not now",
+      lastPaste: {
+        copied: "Last time, the text was copied without a paste request.",
+        limited: "The last result could only be copied. Review the text and paste it manually.",
+        unavailable:
+          "Automatic paste was unavailable last time. Check the switches and the accessibility service.",
+        noField: "No editable field was found last time. Tap the field before speaking.",
+        focusChanged:
+          "Focus changed before the last paste. Keep the same field focused until recognition finishes.",
+        declined:
+          "The app declined the last paste request. Press and hold the field to paste manually.",
+        requested:
+          "The last paste request was sent. If the text did not appear, paste it manually.",
+      },
       pasteNeedsService:
         "Turn on {service} in the system's Accessibility settings. Until then, results are only copied.",
       pasteRestricted:

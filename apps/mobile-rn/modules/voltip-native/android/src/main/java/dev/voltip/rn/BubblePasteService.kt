@@ -5,6 +5,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
@@ -21,10 +22,17 @@ import android.view.accessibility.AccessibilityWindowInfo
  */
 class BubblePasteService : AccessibilityService() {
     /** The original field for this take. */
-    class Target internal constructor(internal val node: AccessibilityNodeInfo, internal val id: PasteTargetId)
+    internal class Target(val node: AccessibilityNodeInfo, val id: PasteTargetId, val connection: Any)
+
+    @Volatile private var connection = Any()
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        // Prefer fresh answers without prefetching or retaining a window tree.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            runCatching { setCacheEnabled(false) }
+        }
+        connection = Any()
         active = this
     }
 
@@ -46,36 +54,41 @@ class BubblePasteService : AccessibilityService() {
      *  Voltip's own. */
     private fun focusedField(): AccessibilityNodeInfo? {
         val window = windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && it.isFocused } ?: return null
-        val field = window.root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return null
-        return field.takeIf {
-            it.isEditable && !it.isPassword && it.windowId == window.id && it.packageName?.toString() != packageName
-        }
+        val field = BubblePasteDecision.focusedField(
+            windowId = window.id,
+            byService = { findFocus(AccessibilityNodeInfo.FOCUS_INPUT) },
+            byWindow = { window.root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) },
+            idOf = { it.windowId },
+        ) ?: return null
+        val app = field.packageName?.toString()
+        return field.takeIf { it.isEditable && !it.isPassword && !app.isNullOrBlank() && app != packageName }
     }
 
-    private fun idOf(node: AccessibilityNodeInfo) = PasteTargetId(node.packageName?.toString().orEmpty(), node.windowId)
+    private fun idOf(node: AccessibilityNodeInfo) = PasteTargetId(node.packageName.toString(), node.windowId)
 
-    private fun capture(): Target? = focusedField()?.let { Target(it, idOf(it)) }
+    private fun capture(): Target? {
+        val original = connection
+        return focusedField()?.let { Target(it, idOf(it), original) }
+    }
 
-    private fun paste(text: String, target: Target?): Boolean {
-        if (text.isBlank()) return false
-        val current = if (target == null) null else focusedField()
-        val outcome = BubblePasteDecision.outcome(
-            requested = true,
-            connected = true,
-            captured = target?.id,
+    private fun paste(text: String, target: Target?, enabled: () -> Boolean): PasteResult {
+        if (target == null) return PasteResult.NO_FIELD
+        fun available() = active === this && target.connection === connection && enabled()
+        if (text.isBlank() || !available()) return PasteResult.UNAVAILABLE
+        val current = focusedField()
+        return BubblePasteDecision.finish(
+            captured = target.id,
             current = current?.let(::idOf),
-            sameNode = current != null && current == target?.node,
+            sameNode = current == target.node,
+            available = ::available,
+            copy = {
+                // Restore this result just before the paste without ever reading the clipboard.
+                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("Voltip", text))
+            },
+            // An accepted request cannot confirm insertion without reading the editor.
+            request = { current?.performAction(AccessibilityNodeInfo.ACTION_PASTE) == true },
         )
-        if (outcome != PasteOutcome.PASTE || current == null) return false
-        return try {
-            // The result itself, written just before the paste: the clipboard is never read.
-            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            clipboard.setPrimaryClip(ClipData.newPlainText("Voltip", text))
-            // `true` means the field accepted the request, not that the text went in.
-            current.performAction(AccessibilityNodeInfo.ACTION_PASTE)
-        } catch (_: RuntimeException) {
-            false
-        }
     }
 
     companion object {
@@ -86,10 +99,10 @@ class BubblePasteService : AccessibilityService() {
 
         /** The focused text field, or null (no service, no field, a password field). Off the main
          *  thread: the query goes to the app the field is in. */
-        fun captureTarget(): Target? = active?.capture()
+        internal fun captureTarget(): Target? = active?.capture()
 
-        /** Paste [text] into [target] if it still has focus; false when nothing was asked of it.
-         *  Off the main thread, as [captureTarget]. */
-        fun pasteText(text: String, target: Target?): Boolean = active?.paste(text, target) ?: false
+        /** Off the main thread, as [captureTarget]. Never retry an ambiguous response. */
+        internal fun pasteText(text: String, target: Target?, enabled: () -> Boolean): PasteResult =
+            active?.paste(text, target, enabled) ?: PasteResult.UNAVAILABLE
     }
 }

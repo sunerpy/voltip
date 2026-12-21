@@ -64,6 +64,10 @@ class VoltipNativeModule : Module() {
             sendEvent("onEvent", mapOf("json" to json))
         }
 
+        override fun onBubbleChanged() {
+            sendEvent("onBubbleChanged", emptyMap<String, Any>())
+        }
+
         override fun onChannel(channel: ULong, json: String) {
             sendEvent("onChannel", mapOf("id" to channel.toDouble(), "json" to json))
         }
@@ -72,7 +76,7 @@ class VoltipNativeModule : Module() {
     override fun definition() = ModuleDefinition {
         Name("VoltipNative")
 
-        Events("onEvent", "onChannel")
+        Events("onEvent", "onChannel", "onBubbleChanged")
 
         /** `null` once the shell runs, or why it could not start. */
         AsyncFunction("start") {

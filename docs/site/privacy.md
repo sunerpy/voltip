@@ -62,6 +62,12 @@ While a recording longer than 2 minutes runs, its audio is written to a file in 
 
 With **Keep recordings on this computer** on (the default), the recordings of dictations are kept in Voltip's data folder, those longer than 2 minutes compressed, so that they can be [recognised again](/dictation/history#recognise-or-polish-again) when recognition or polish fails. Voltip keeps as many as the settings allow (20 recordings and 200 MB by default) and deletes the oldest past that. They stay on this computer: they are not synced to phones, not included in backups, and [AI tools](/recognition/mcp) cannot read them. Turn them off or delete them under **Settings → Privacy and history**, in **Recording cache**; turning them off deletes the kept recordings, and deleting an entry or clearing the history deletes its recordings too.
 
+### Automatic paste result on the phone
+
+<StatusTag status="building" />
+
+To let you [check the automatic paste result](/phone/#check-the-automatic-paste-result), Voltip keeps only the last action's status in the phone's memory, such as whether it sent a paste request. The status contains no dictated text, text from the field or identifiers for the app, window or field. Voltip never writes this status to a file, syncs it or uploads it. Starting another recording with the bubble or turning the bubble off clears it.
+
 ## The input field after a paste
 
 To check that a paste arrived, Voltip reads the input field that has the focus on this computer right before and right after the paste, and compares its length, the caret and the selection, the selected text and up to 64 characters before the caret. To get them it may read more: on Windows, and in fields that only give their whole content, Voltip reads all of the field's text (up to about a million characters; longer text is not read) and works these out from it. What it reads stays in memory for the moment of the paste and is then discarded; it is never saved, uploaded or written to the log, which records only the outcome, how long the check took and the app's identifier. Password fields, terminals and remote desktops are not read, nor is a field when Voltip cannot tell which app the text went to. Switch the check off with **Check that the text was written** under **Settings → Dictation**; see [Checking that the text arrived](/dictation/output#checking-that-the-text-arrived).

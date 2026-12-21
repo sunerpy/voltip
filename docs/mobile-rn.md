@@ -390,21 +390,27 @@ scripts/build-android-rn.sh --unsigned  # 不签名：…_android_arm64-unsigned
   （Android 不允许从后台启动的前台服务使用麦克风）：原生模块的 `bubbleConfigure` 保存选项后调用 `BubbleService.apply`，
   开着且麦克风与「显示在其他应用上层」都已允许时启动，否则停止。服务在自己的协程作用域
   （`SupervisorJob() + Dispatchers.IO`）里调用挂起的 `invoke`，`onDestroy` 时取消；悬浮窗是 `BubbleOverlay`，
-  界面在主线程更新。选项、位置、是否收进了边缘和文字存在 SharedPreferences（`BubblePrefs`）。
+  界面在主线程更新。选项、位置、是否收进了边缘和界面文案存在 SharedPreferences（`BubblePrefs`）。
+  `bubbleConfigure` 只合并传入的选项。启动和切换语言时只提交文案，避免用旧值改回其他开关。
 - **原生模块的新函数**：`bubbleStatus()`、`bubbleConfigure(configJson)`（都返回 `BubbleStatus` 的 JSON）、
   `bubbleOpenOverlaySettings()`、`bubbleOpenNotificationSettings()`、`bubbleOpenAccessibilitySettings()`、
   `bubbleOpenAppSettings()`（应用信息页，放开受限设置用），以及 `setNavigationBarButtons(light)`（§5「无边框」）。JavaScript 侧是 `src/backend/bubble.tsx` 的
   `BubbleControl`，由 `Root.tsx` 交给 `<App bubble>`；测试换成假的实现，没有它时设置里不显示悬浮球。
+- **上次粘贴结果** 通过 `BubbleStatus.lastPasteResult` 传递。设置页收到 `onBubbleChanged` 通知后重新读取状态。
+  通知不带内容。结果只在进程内保留类别，不含正文和输入框标识。下一次悬浮球录音开始或悬浮球关闭时清除。
 - **清单**：`SYSTEM_ALERT_WINDOW`、`FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_MICROPHONE`、`POST_NOTIFICATIONS` 与
   `BubbleService` 的声明在模块的 `AndroidManifest.xml`；`app.json` 列出这些权限，不再屏蔽 `SYSTEM_ALERT_WINDOW`。
-- **手势粘贴的服务**（`BubblePasteService`，`docs/dictation.md` §20.12）：`AccessibilityService`，在模块清单里声明
+- **手势与直接粘贴共用的服务**（`BubblePasteService`，`docs/dictation.md` §20.12）：`AccessibilityService`，在模块清单里声明
   （`BIND_ACCESSIBILITY_SERVICE` 权限保护，`android.accessibilityservice` 元数据指向
   `res/xml/voltip_bubble_accessibility.xml`，名称与说明在 `values` / `values-zh-rCN` 的 `voltip_bubble_accessibility.xml`）。
-  它不订阅事件，只在悬浮球要抓目标和粘贴时，由 `BubbleOverlay` 在协程里调用 `captureTarget()` 与 `pasteText()`
-  （不在主线程）。是否已连接是进程里的 `connected`，`BubbleService` 把它报成 `BubbleStatus.accessibilityEnabled`。
+  它不订阅无障碍事件。`BubbleOverlay` 在后台协程中调用 `captureTarget()` 和 `pasteText()`。
+  先向服务查询输入焦点，未找到时才查询有焦点的应用窗口的根节点。两条路径都核对窗口和输入框。
+  关闭悬浮球时，即使查焦尚未返回，也要阻止后续粘贴。连接状态由 `BubbleService` 通过 `BubbleStatus.accessibilityEnabled` 报告。
   判定逻辑是不依赖 Android 的纯 Kotlin（`BubbleSwipeDecision`、`BubblePasteDecision`、`BubbleAutoStow`），由模块的
   JVM 测试覆盖（`build.gradle` 的 `testImplementation 'junit:junit:4.13.2'`）。
-- **真机验证**：本机没有模拟器（没有 KVM）。用户 2026-10-28 在真机上试过最初的版本，没有问题。2026-10-29 用户在自己的
+- **模拟器验证** 用 `.github/scripts/paste-probe/` 里的两个测试应用。一个运行悬浮球和无障碍服务，用固定结果代替录音识别。
+  另一个用原生 `EditText` 检查插入位置和请求次数，覆盖拒绝粘贴和密码框。两个测试应用都不进入发布包。
+- **真机验证**：用户 2026-10-28 在真机上试过最初的版本，没有问题。2026-10-29 用户在自己的
   手机上覆盖安装 PR #199 头 `8c89f6c0` 的发布密钥签名包（SHA-256 `d004eefd18e981d6d5d1def27878ac3fc94ac177a37d5435c076966a2bd1dc03`，
   版本号仍显示 0.2.0；源码与合并后的 `74bd8cdd` 相同），按验收清单测过并确认没有问题：覆盖安装后配对、设置、历史都在，
   检查更新显示已是最新；说话页发到电脑与在手机上识别；横屏与左侧标签栏；悬浮球照常说话复制、5 秒空闲收起而按住说话时

@@ -8,7 +8,7 @@
 // service is granted in the system's settings, outside the app.
 import { useFocusEffect } from "@react-navigation/native";
 import { usageInline } from "@voltip/shared";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { AppState, StyleSheet, View } from "react-native";
 import { Icon, Text } from "react-native-paper";
 
@@ -43,18 +43,30 @@ import {
 /** The bubble's state, read again whenever the page comes into view or the app to the front. */
 function useBubbleStatus(control: BubbleControl): [BubbleStatus | undefined, () => void] {
   const [status, setStatus] = useState<BubbleStatus | undefined>(undefined);
+  const latest = useRef(0);
   const read = useCallback(() => {
-    control.status().then(setStatus, () => undefined);
+    const request = ++latest.current;
+    control.status().then(
+      (snapshot) => {
+        if (request === latest.current) setStatus(snapshot);
+      },
+      () => undefined,
+    );
   }, [control]);
-  useFocusEffect(read);
-  useEffect(() => {
-    const subscription = AppState.addEventListener("change", (next) => {
-      if (next === "active") read();
-    });
-    return () => {
-      subscription.remove();
-    };
-  }, [read]);
+  useFocusEffect(
+    useCallback(() => {
+      const changed = control.onChange(read);
+      const foreground = AppState.addEventListener("change", (next) => {
+        if (next === "active") read();
+      });
+      read();
+      return () => {
+        ++latest.current;
+        changed.remove();
+        foreground.remove();
+      };
+    }, [control, read]),
+  );
   return [status, read];
 }
 
@@ -131,57 +143,54 @@ function BubblePage({ control }: { control: BubbleControl }) {
   if (status === undefined) return <Page testID="phone-bubble">{null}</Page>;
   const done = grantedCount(status.permissions);
   const ready = done === 3;
-  const save = (change: Partial<Omit<BubbleConfig, "strings">>) => {
-    return control
-      .configure({
-        enabled: status.enabled,
-        mode: status.mode,
-        showResult: status.showResult,
-        showDiscard: status.showDiscard,
-        pasteEnabled: status.pasteEnabled,
-        directPasteEnabled: status.directPasteEnabled,
-        autoStowSeconds: status.autoStowSeconds,
-        ...change,
-        strings: bubbleStrings(t),
-      })
-      .then(
-        (next) => {
-          if (change.enabled === true && !next.running) {
-            shell.toast(t("mobile.bubble.notStarted"), "danger");
-          }
-          read();
-          return true;
-        },
-        (e: unknown) => {
-          shell.toast(
-            t("mobile.bubble.failed", { message: e instanceof Error ? e.message : String(e) }),
-            "danger",
-          );
-          read();
-          return false;
-        },
-      );
+  const save = (change: Omit<BubbleConfig, "strings">) => {
+    return control.configure({ ...change, strings: bubbleStrings(t) }).then(
+      (next) => {
+        if (change.enabled === true && !next.running) {
+          shell.toast(t("mobile.bubble.notStarted"), "danger");
+        }
+        read();
+        return next;
+      },
+      (e: unknown) => {
+        shell.toast(
+          t("mobile.bubble.failed", { message: e instanceof Error ? e.message : String(e) }),
+          "danger",
+        );
+        read();
+        return undefined;
+      },
+    );
   };
   const enablePaste = (change: { pasteEnabled: true } | { directPasteEnabled: true }) => {
     const saveAndOpen = (options: typeof change & { acceptPasteDisclosure?: true }) => {
-      void save(options).then((saved) => {
-        if (saved && !status.accessibilityEnabled)
-          control.openAccessibilitySettings().catch(() => undefined);
+      void save(options).then((next) => {
+        if (next === undefined) return;
+        const enabled = "pasteEnabled" in change ? next.pasteEnabled : next.directPasteEnabled;
+        if (!enabled) {
+          // A fast tap turning off the last mode may already have revoked shared consent.
+          if (!options.acceptPasteDisclosure && !next.pasteDisclosureAccepted) disclose();
+          return;
+        }
+        if (!next.accessibilityEnabled) control.openAccessibilitySettings().catch(() => undefined);
+      });
+    };
+    const disclose = () => {
+      shell.confirm({
+        title: t("mobile.bubble.pasteDisclosureTitle"),
+        body: t("mobile.bubble.pasteDisclosure", { service: status.accessibilityLabel }),
+        confirmLabel: t("mobile.bubble.pasteAgree"),
+        cancelLabel: t("mobile.bubble.pasteDecline"),
+        tone: "primary",
+        onConfirm: () => saveAndOpen({ ...change, acceptPasteDisclosure: true }),
       });
     };
     // An old swipe setting covers only the gesture. The new disclosure covers both modes.
     if (status.pasteDisclosureAccepted && (status.pasteEnabled || status.directPasteEnabled)) {
       saveAndOpen(change);
-      return;
+    } else {
+      disclose();
     }
-    shell.confirm({
-      title: t("mobile.bubble.pasteDisclosureTitle"),
-      body: t("mobile.bubble.pasteDisclosure", { service: status.accessibilityLabel }),
-      confirmLabel: t("mobile.bubble.pasteAgree"),
-      cancelLabel: t("mobile.bubble.pasteDecline"),
-      tone: "primary",
-      onConfirm: () => saveAndOpen({ ...change, acceptPasteDisclosure: true }),
-    });
   };
   const grant = (id: PermissionId) => () => {
     const ask =
@@ -279,6 +288,13 @@ function BubblePage({ control }: { control: BubbleControl }) {
                 testID="bubble-direct-paste-enabled"
               />
             </Rows>
+            {status.lastPasteResult !== undefined && (
+              <View style={styles.pasteService}>
+                <Hint testID="bubble-last-paste">
+                  {t(`mobile.bubble.lastPaste.${status.lastPasteResult}`)}
+                </Hint>
+              </View>
+            )}
             {(status.pasteEnabled || status.directPasteEnabled) && !status.accessibilityEnabled && (
               <View style={styles.pasteService} testID="bubble-paste-needs-service">
                 <Hint>

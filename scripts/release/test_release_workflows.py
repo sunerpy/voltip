@@ -495,6 +495,15 @@ class ContinuousIntegration(unittest.TestCase):
         self.assertIn(".github/scripts/android-device-smoke.sh android-apk device", body)
         self.assertIn("name: voltip-android-apk", self.jobs["android"])
 
+    def test_regression_ci_exercises_paste_in_a_different_android_app(self) -> None:
+        # A check mark after recognition did not prove anything was pasted on Xiaomi.
+        build, device = self.jobs["android"], self.jobs["android-device"]
+        self.assertIn(".github/scripts/paste-probe/build.sh paste-apks", build)
+        for job in [build, device]:
+            self.assertIn("name: android-paste-probe", job)
+        self.assertIn(".github/scripts/paste-probe/run.sh paste-apks", device)
+        self.assertNotIn("paste-probe", (ROOT / ".github/workflows/release-candidate.yml").read_text())
+
     def test_regression_the_react_native_build_compiles_nothing_for_the_build_host(self) -> None:
         # PR #123's first CI run: the UniFFI bindings came from a debug build of the shell for the
         # build host, and on the Android runner, which has no ALSA headers, alsa-sys stopped it.

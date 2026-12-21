@@ -38,6 +38,8 @@ object VoltipRuntime {
         fun onEvent(json: String) {}
 
         fun onChannel(channel: ULong, json: String) {}
+
+        fun onBubbleChanged() {}
     }
 
     private val listeners = CopyOnWriteArrayList<Listener>()
@@ -98,6 +100,17 @@ object VoltipRuntime {
 
     fun removeListener(listener: Listener) {
         listeners.remove(listener)
+    }
+
+    /** Notify the settings page without sending any result or recording data. */
+    internal fun bubbleChanged() {
+        for (listener in listeners) {
+            try {
+                listener.onBubbleChanged()
+            } catch (_: Exception) {
+                Log.w(TAG, "bubble status listener unavailable")
+            }
+        }
     }
 
     private fun dispatchEvent(json: String) {

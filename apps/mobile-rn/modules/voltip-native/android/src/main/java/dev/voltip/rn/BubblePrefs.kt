@@ -9,11 +9,15 @@ internal data class BubblePasteConsent(val gesture: Boolean, private val direct:
     val accepted: Boolean get() = version == CURRENT_VERSION
     val directEnabled: Boolean get() = direct && accepted
 
-    fun update(gesture: Boolean, direct: Boolean, agreed: Boolean): BubblePasteConsent {
-        val consent = (gesture || direct) && (agreed || accepted)
+    fun update(gesture: Boolean? = null, direct: Boolean? = null, agreed: Boolean): BubblePasteConsent {
+        val nextGesture = gesture ?: this.gesture
+        // Never restore a raw direct flag that lacks the current disclosure.
+        val nextDirect = direct ?: directEnabled
+        val confirmed = agreed && (gesture == true || direct == true)
+        val consent = (nextGesture || nextDirect) && (confirmed || accepted)
         return BubblePasteConsent(
-            gesture = gesture && (this.gesture || consent),
-            direct = direct && consent,
+            gesture = nextGesture && (this.gesture || consent),
+            direct = nextDirect && consent,
             version = if (consent) CURRENT_VERSION else 0,
         )
     }
@@ -88,24 +92,28 @@ class BubblePrefs(context: Context) {
     fun string(key: String, fallback: String): String =
         prefs.getString(STRING_PREFIX + key, null)?.takeIf { it.isNotEmpty() } ?: fallback
 
-    /** Save a `BubbleConfig`. Only the disclosure's confirmation sets `acceptPasteDisclosure`. */
-    fun save(config: JSONObject) {
+    /** Merge only changed options. The app's startup and language sync send just strings. */
+    fun save(config: JSONObject) = synchronized(saveLock) {
         val edit = prefs.edit()
-        val enabled = config.optBoolean("enabled", false)
-        edit.putBoolean(KEY_ENABLED, enabled)
-        if (!enabled) edit.putBoolean(KEY_STOWED, false)
-        edit.putString(KEY_MODE, if (config.optString("mode") == MODE_TAP) MODE_TAP else MODE_HOLD)
-        edit.putBoolean(KEY_SHOW_RESULT, config.optBoolean("showResult", true))
-        val paste = pasteConsent.update(
-            gesture = config.optBoolean("pasteEnabled", false),
-            direct = config.optBoolean("directPasteEnabled", false),
-            agreed = config.optBoolean("acceptPasteDisclosure", false),
-        )
-        edit.putBoolean(KEY_PASTE_ENABLED, paste.gesture)
-        edit.putBoolean(KEY_DIRECT_PASTE_ENABLED, paste.directEnabled)
-        edit.putInt(KEY_PASTE_DISCLOSURE_VERSION, paste.version)
-        edit.putInt(KEY_AUTO_STOW_SECONDS, config.optInt("autoStowSeconds", 0).takeIf { it in BubbleAutoStow.CHOICES } ?: 0)
-        edit.putBoolean(KEY_SHOW_DISCARD, config.optBoolean("showDiscard", false))
+        if (config.has("enabled")) {
+            val enabled = config.getBoolean("enabled")
+            edit.putBoolean(KEY_ENABLED, enabled)
+            if (!enabled) edit.putBoolean(KEY_STOWED, false)
+        }
+        if (config.has("mode")) edit.putString(KEY_MODE, if (config.optString("mode") == MODE_TAP) MODE_TAP else MODE_HOLD)
+        if (config.has("showResult")) edit.putBoolean(KEY_SHOW_RESULT, config.getBoolean("showResult"))
+        val gesture = config.opt("pasteEnabled") as? Boolean
+        val direct = config.opt("directPasteEnabled") as? Boolean
+        if (gesture != null || direct != null) {
+            val paste = pasteConsent.update(gesture, direct, agreed = config.opt("acceptPasteDisclosure") == true)
+            edit.putBoolean(KEY_PASTE_ENABLED, paste.gesture)
+            edit.putBoolean(KEY_DIRECT_PASTE_ENABLED, paste.directEnabled)
+            edit.putInt(KEY_PASTE_DISCLOSURE_VERSION, paste.version)
+        }
+        if (config.has("autoStowSeconds")) {
+            edit.putInt(KEY_AUTO_STOW_SECONDS, config.optInt("autoStowSeconds", 0).takeIf { it in BubbleAutoStow.CHOICES } ?: 0)
+        }
+        if (config.has("showDiscard")) edit.putBoolean(KEY_SHOW_DISCARD, config.getBoolean("showDiscard"))
         config.optJSONObject("strings")?.let { strings ->
             for (key in strings.keys()) edit.putString(STRING_PREFIX + key, strings.optString(key))
         }
@@ -118,6 +126,9 @@ class BubblePrefs(context: Context) {
     }
 
     companion object {
+        // Each configure call opens a BubblePrefs. Keep both switches and their shared
+        // disclosure version in one read-modify-write across all instances.
+        private val saveLock = Any()
         const val MODE_HOLD = "hold"
         const val MODE_TAP = "tap"
         private const val NAME = "voltip-bubble"

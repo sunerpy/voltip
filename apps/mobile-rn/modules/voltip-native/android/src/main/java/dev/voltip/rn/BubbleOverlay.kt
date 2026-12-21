@@ -33,9 +33,11 @@ import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import dev.voltip.rn.uniffi.ShellException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import kotlin.math.abs
@@ -124,8 +126,8 @@ internal class BubbleOverlay(
     private var pasteRequested = false
     /** The focused text field: at take start for direct paste, or when the gesture first arms. */
     private var pasteTarget: Deferred<BubblePasteService.Target?>? = null
-    /** The result card's first line: copied, paste requested, or not pasted. */
-    private var resultLabel = ""
+    /** A transcript hidden at completion stays hidden for the rest of the take. */
+    private var showTranscript = false
     /** A finger is on the bubble, from its press to its release. */
     private var pressed = false
     private val autoStow = BubbleAutoStow(
@@ -228,6 +230,7 @@ internal class BubbleOverlay(
 
     /** Take the bubble off the screen; a take it started is cancelled. */
     fun close() {
+        lastPasteResult = null
         VoltipRuntime.removeListener(this)
         main.removeCallbacksAndMessages(null)
         bubble.animate().cancel()
@@ -298,30 +301,33 @@ internal class BubbleOverlay(
                 stopMeter()
                 own = false
                 val text = state.optString("text")
-                val requested = BubblePasteDecision.shouldRequestPaste(pasteRequested, state.optString("clipboard_code", ""))
+                val intended = pasteRequested
+                val requested = BubblePasteDecision.shouldRequestPaste(intended, state.optString("clipboard_code", ""))
                 val take = pasteTake
                 val target = pasteTarget.takeIf { requested }
                 // Handed over to the paste below; otherwise the lookup is no longer needed.
                 if (requested) pasteTarget = null
                 clearPaste()
                 if (!requested) {
-                    showResult(text, prefs.string("copied", ""))
+                    showResult(text, if (intended) PasteResult.LIMITED else PasteResult.COPIED)
                     return
                 }
                 if (target == null || take == null) {
-                    showResult(text, prefs.string("pasteFallback", ""))
+                    showResult(text, PasteResult.UNAVAILABLE)
                     return
                 }
-                // The field is asked off the main thread (the request goes to its app); the
-                // card keeps 正在识别… for the few milliseconds that takes. No take starts meanwhile.
+                // Both focus lookup and the paste request can block on the other app.
                 scope.launch {
-                    val pasted = runCatching {
+                    val result = try {
                         val field = target.await()
-                        take.available && BubblePasteService.pasteText(text, field)
-                    }.getOrDefault(false)
-                    // What happened, not what was said: the text is never logged.
-                    Log.i(TAG, if (pasted) "paste requested in the original field" else "not pasted; the result stays on the clipboard")
-                    main.post { showResult(text, prefs.string(if (pasted) "pasted" else "pasteFallback", "")) }
+                        BubblePasteService.pasteText(text, field) { isActive && prefs.enabled && take.available }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: RuntimeException) {
+                        PasteResult.UNAVAILABLE
+                    }
+                    Log.i(TAG, if (result == PasteResult.REQUESTED) "paste requested in the original field" else "not pasted; the result stays on the clipboard")
+                    main.post { if (shown) showResult(text, result) }
                 }
                 return
             }
@@ -350,13 +356,21 @@ internal class BubbleOverlay(
         render()
     }
 
-    /** The take's result on its card (or the check alone, a moment), under [label]. */
-    private fun showResult(text: String, label: String) {
-        resultText = text
-        resultLabel = label
-        haptic(confirm = true)
+    /** Keep only the status code for Settings. If the user hid the transcript, the
+     *  fallback must still be visible without exposing any text or actions. */
+    private fun showResult(text: String, result: PasteResult) {
+        lastPasteResult = result
+        showTranscript = prefs.showResult
+        resultText = if (showTranscript) text else ""
+        haptic(confirm = !result.warning)
         phase = Phase.RESULT
-        settleIn(if (prefs.showResult) RESULT_MS else CHECK_MS)
+        settleIn(
+            when {
+                showTranscript -> RESULT_MS
+                result.warning -> MESSAGE_MS
+                else -> CHECK_MS
+            },
+        )
         render()
     }
 
@@ -388,7 +402,8 @@ internal class BubbleOverlay(
             connected = { BubblePasteService.connected },
             capture = { pasteTarget = scope.async { BubblePasteService.captureTarget() } },
         )
-        resultLabel = ""
+        lastPasteResult = null
+        resultText = ""
         own = true
         tapTake = tap
         holding = held
@@ -489,6 +504,8 @@ internal class BubbleOverlay(
     private fun toIdle() {
         main.removeCallbacks(settle)
         phase = Phase.IDLE
+        resultText = ""
+        card.removeAllViews()
         holding = false
         render()
         autoStow.restart()
@@ -849,11 +866,19 @@ internal class BubbleOverlay(
         }
         handle.visibility = View.GONE
         bubble.visibility = View.VISIBLE
-        val showCard = phase != Phase.IDLE && !dragging && !(phase == Phase.RESULT && !prefs.showResult)
+        val result = lastPasteResult ?: PasteResult.COPIED
+        val warning = phase == Phase.RESULT && result.warning
+        if (phase == Phase.RESULT && showTranscript && !prefs.showResult) {
+            showTranscript = false
+            resultText = ""
+            card.removeAllViews()
+        }
+        val transcript = phase == Phase.RESULT && showTranscript
+        val showCard = phase != Phase.IDLE && !dragging && (phase != Phase.RESULT || result.showLabel(transcript))
         if (showCard) {
-            val key = listOf(phase, slidAway, pasteArmed, pasteRequested, tapTake, stage, message, resultText, resultLabel, prefs.showDiscard, screenWidth()).joinToString("|")
+            val key = listOf(phase, slidAway, pasteArmed, pasteRequested, tapTake, stage, message, result, transcript, prefs.showDiscard, screenWidth()).joinToString("|")
             if (key != cardKey) {
-                fillCard()
+                fillCard(result, transcript)
                 cardKey = key
             }
         } else {
@@ -863,6 +888,7 @@ internal class BubbleOverlay(
         val active = own && (phase == Phase.LISTENING || phase == Phase.PROCESSING)
         bubbleFace.setColor(
             when {
+                warning -> WARNING
                 active && slidAway -> DANGER
                 active -> ACCENT
                 else -> IDLE
@@ -870,6 +896,7 @@ internal class BubbleOverlay(
         )
         icon.setImageResource(
             when {
+                warning -> R.drawable.voltip_bubble_warning
                 active && slidAway -> R.drawable.voltip_bubble_close
                 phase == Phase.RESULT -> R.drawable.voltip_bubble_check
                 else -> R.drawable.voltip_bubble_mic
@@ -884,7 +911,7 @@ internal class BubbleOverlay(
         update()
     }
 
-    private fun fillCard() {
+    private fun fillCard(result: PasteResult, transcript: Boolean) {
         card.removeAllViews()
         wave = null
         timer = null
@@ -938,9 +965,18 @@ internal class BubbleOverlay(
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                 }
-                row.addView(checkBadge())
-                row.addView(text(resultLabel.ifEmpty { prefs.string("copied", "") }, 13f, Color.WHITE, bold = true).apply { setPadding(dp(8), 0, 0, 0) })
+                val label = when (result) {
+                    PasteResult.COPIED -> "copied"
+                    PasteResult.REQUESTED -> "pasted"
+                    else -> "pasteFallback"
+                }
+                row.addView(resultBadge(result.warning))
+                row.addView(text(prefs.string(label, ""), 13f, Color.WHITE, bold = true).apply {
+                    setPadding(dp(8), 0, 0, 0)
+                    setMaxWidth(cardWidth - dp(46))
+                })
                 card.addView(row)
+                if (!transcript) return
                 card.addView(
                     text(resultText, 14f, Color.WHITE).apply {
                         maxLines = 3
@@ -987,14 +1023,14 @@ internal class BubbleOverlay(
         layoutParams = LinearLayout.LayoutParams(dp(8), dp(8))
     }
 
-    private fun checkBadge() = FrameLayout(context).apply {
+    private fun resultBadge(warning: Boolean) = FrameLayout(context).apply {
         background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setColor(ACCENT_LIGHT)
+            setColor(if (warning) WARNING else ACCENT_LIGHT)
         }
         layoutParams = LinearLayout.LayoutParams(dp(18), dp(18))
         addView(
-            ImageView(context).apply { setImageResource(R.drawable.voltip_bubble_check) },
+            ImageView(context).apply { setImageResource(if (warning) R.drawable.voltip_bubble_warning else R.drawable.voltip_bubble_check) },
             FrameLayout.LayoutParams(dp(12), dp(12), Gravity.CENTER),
         )
     }
@@ -1065,6 +1101,13 @@ internal class BubbleOverlay(
     private fun dp(value: Int): Int = (value * density).roundToInt()
 
     companion object {
+        /** Read by the settings bridge. Never retain a transcript, node or app identifier here. */
+        @Volatile var lastPasteResult: PasteResult? = null
+            private set(value) {
+                field = value
+                VoltipRuntime.bubbleChanged()
+            }
+
         /** The bubble's stream id for the level meter: far above the ids the app's JavaScript
          *  numbers its own from (src/backend/transport.ts), so neither reads the other's frames. */
         val CHANNEL: ULong = 1uL shl 40
@@ -1095,6 +1138,7 @@ internal class BubbleOverlay(
         private val ACCENT = Color.parseColor("#1F6FEB")
         private val ACCENT_LIGHT = Color.parseColor("#4C9DFF")
         private val DANGER = Color.parseColor("#D93C3C")
+        private val WARNING = Color.parseColor("#A65309")
         private val DANGER_LIGHT = Color.parseColor("#FF8A80")
         private val CARD = Color.parseColor("#F01F2430")
         private val CHIP = Color.parseColor("#3A404D")

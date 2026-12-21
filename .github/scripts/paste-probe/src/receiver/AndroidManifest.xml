@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity android:name="dev.voltip.rn.Receiver" android:exported="true" android:windowSoftInputMode="stateAlwaysVisible" />
+    </application>
+</manifest>

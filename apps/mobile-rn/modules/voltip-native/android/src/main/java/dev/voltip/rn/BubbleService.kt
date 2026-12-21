@@ -79,10 +79,10 @@ class BubbleService : Service() {
     }
 
     override fun onDestroy() {
+        running = false
         overlay?.close()
         overlay = null
         scope.cancel()
-        running = false
         super.onDestroy()
     }
 
@@ -184,6 +184,7 @@ class BubbleService : Service() {
                 .put("permissions", permissions)
                 .put("mode", prefs.mode)
                 .put("showResult", prefs.showResult)
+                .put("lastPasteResult", BubbleOverlay.lastPasteResult?.key?.takeIf { running })
                 .put("pasteEnabled", prefs.pasteEnabled)
                 .put("directPasteEnabled", prefs.directPasteEnabled)
                 .put("pasteDisclosureAccepted", prefs.pasteDisclosureAccepted)
