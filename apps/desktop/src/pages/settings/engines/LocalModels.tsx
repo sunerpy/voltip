@@ -87,8 +87,35 @@ export function ModelCard({ model }: ModelCardProps) {
   const moving = uiState.models_location.moving !== null;
   const movingTitle = moving ? t("model.location.busyMoving") : undefined;
 
+  // docs/dictation.md §10.10: a model under terms downloads once they were agreed to here.
+  const terms = model.terms;
+  const termsPending = terms !== undefined && !terms.accepted;
+  const fail = (e: unknown) => {
+    shell.toast({
+      message: String(e instanceof Error ? e.message : e),
+      duration: 4000,
+      tone: "danger",
+    });
+  };
   const download = () => {
-    void backend.invoke("model_download", { id: model.id });
+    if (!termsPending) {
+      void backend.invoke("model_download", { id: model.id });
+      return;
+    }
+    shell.confirm({
+      title: t("model.terms.title"),
+      body: <TermsSummary model={model} onFail={fail} />,
+      confirmLabel: t("model.terms.agree"),
+      cancelLabel: t("model.terms.decline"),
+      tone: "primary",
+      onConfirm: () => {
+        // One command after the other: the core records the agreement before the download.
+        backend
+          .invoke("model_terms_accept", { id: model.id })
+          .then(() => backend.invoke("model_download", { id: model.id }))
+          .catch(fail);
+      },
+    });
   };
   const cancel = () => {
     void backend.invoke("model_cancel", { id: model.id });
@@ -207,6 +234,14 @@ export function ModelCard({ model }: ModelCardProps) {
         <Badge mono>{size}</Badge>
       </div>
       <p className="text-[12px] leading-4 text-fg-muted">{modelDescription(model, locale)}</p>
+      {terms !== undefined && (
+        <div
+          className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] leading-4 text-fg-muted"
+          data-testid="model-terms">
+          <span>{t(terms.accepted ? "model.terms.noticeAccepted" : "model.terms.notice")}</span>
+          <TermsLinks model={model} onFail={fail} />
+        </div>
+      )}
       {model.state.kind === "downloading" && (
         <div className="flex flex-col gap-1" data-testid="download-row">
           <Progress
@@ -239,9 +274,15 @@ export function ModelCard({ model }: ModelCardProps) {
           {t("model.failedPrefix")} · {modelFailureText(model.state, t, locale)}
         </p>
       )}
-      {model.state.kind !== "installed" && model.files.length > 0 && (
-        <ManualDownload model={model} />
-      )}
+      {model.state.kind !== "installed" &&
+        model.files.length > 0 &&
+        (termsPending ? (
+          <p className="text-[12px] leading-4 text-fg-subtle" data-testid="manual-after-terms">
+            {t("model.terms.manualAfter")}
+          </p>
+        ) : (
+          <ManualDownload model={model} />
+        ))}
       {model.state.kind === "installed" && (
         <div
           className="mono flex flex-col gap-0.5 text-[11px] text-fg-muted"
@@ -261,6 +302,46 @@ export function ModelCard({ model }: ModelCardProps) {
         </div>
       )}
     </OptionCard>
+  );
+}
+
+/** The two pages of a model's terms, opened by the shell from the core's catalogue
+ *  (`model_terms_open`, docs/dictation.md §10.10). */
+function TermsLinks({ model, onFail }: { model: ModelState; onFail: (e: unknown) => void }) {
+  const { backend } = useBackend();
+  const { t } = useI18n();
+  return (
+    <span className="flex flex-wrap gap-x-2">
+      {(["terms", "policy"] as const).map((link) => (
+        <button
+          key={link}
+          type="button"
+          className="text-accent underline-offset-2 hover:underline"
+          onClick={() => {
+            backend.modelTermsOpen(model.id, link).catch(onFail);
+          }}>
+          {t(link === "terms" ? "model.terms.terms" : "model.terms.policy")}
+        </button>
+      ))}
+    </span>
+  );
+}
+
+/** What the terms say, before the download (docs/dictation.md §10.10): the main points and the
+ *  two pages. */
+function TermsSummary({ model, onFail }: { model: ModelState; onFail: (e: unknown) => void }) {
+  const { t } = useI18n();
+  return (
+    <div className="flex flex-col gap-2 text-[13px] leading-5" data-testid="model-terms-summary">
+      <p>{t("model.terms.lede")}</p>
+      <ul className="flex list-disc flex-col gap-1 pl-5">
+        <li>{t("model.terms.pointUse")}</li>
+        <li>{t("model.terms.pointOutput")}</li>
+        <li>{t("model.terms.pointShare")}</li>
+      </ul>
+      <TermsLinks model={model} onFail={onFail} />
+      <p className="text-[12px] text-fg-subtle">{t("model.terms.recorded")}</p>
+    </div>
   );
 }
 

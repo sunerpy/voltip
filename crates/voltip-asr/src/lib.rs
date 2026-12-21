@@ -29,6 +29,7 @@ pub mod duplex;
 mod error;
 mod iflytek;
 mod mimo;
+mod mistral;
 mod ogg_opus;
 pub mod realtime;
 pub mod split;
@@ -36,6 +37,7 @@ mod stepfun;
 mod tencent;
 pub mod vendor;
 mod volcengine;
+mod xai;
 mod zhipu;
 
 pub use client::{AsrClient, Transcript};

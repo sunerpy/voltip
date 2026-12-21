@@ -7868,6 +7868,7 @@ dependencies = [
  "voltip-cloud",
  "voltip-core",
  "voltip-focus",
+ "voltip-home",
  "voltip-hooks",
  "voltip-identity",
  "voltip-inject",
@@ -7904,6 +7905,24 @@ dependencies = [
  "windows 0.62.2",
  "windows-sys 0.61.2",
  "zbus 6.2.1",
+]
+
+[[package]]
+name = "voltip-home"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "futures-util",
+ "parking_lot 0.13.0",
+ "rustls",
+ "serde_json",
+ "tokio",
+ "tokio-tungstenite 0.30.0",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+ "voltip-core",
+ "voltip-net",
 ]
 
 [[package]]

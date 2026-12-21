@@ -1,6 +1,7 @@
 import {
   BUILTIN_PRESETS,
   type ExportFormat,
+  type PhoneTextView,
   type HistoryEntry as Entry,
   dayLabel,
   errorText,
@@ -8,6 +9,7 @@ import {
   formatDuration,
   isBuiltinPreset,
   outcomeLabel,
+  phoneHistoryText,
   presetLabel,
   presetRefLabel,
   sceneLabel,
@@ -36,8 +38,6 @@ import {
 import { useEffect, useState } from "react";
 import { Fact, Facts, PAGE, TOUCH } from "../app/phone-ui";
 import { useMobileShell } from "../app/shell";
-
-type View = "polished" | "raw" | "processed";
 
 /** The entry `id` from the core (`history_entry`), asked again on every history event (a star, a
  *  deletion): `undefined` until the answer, `null` once it is gone. */
@@ -223,7 +223,7 @@ export function HistoryEntry() {
   const entry = useEntry(id);
   const tooLarge = useUiState().phone_outbox_too_large.includes(id);
   const process = useHistoryProcess(id);
-  const [view, setView] = useState<View>("polished");
+  const [view, setView] = useState<PhoneTextView>("polished");
 
   if (entry === undefined) return null;
   if (entry === null)
@@ -238,9 +238,7 @@ export function HistoryEntry() {
     );
 
   const processed = process.view.state === "done" ? process.view.processed : entry.processed;
-  const shown: View = view === "processed" && processed === undefined ? "polished" : view;
-  const text =
-    shown === "raw" ? entry.raw_text : shown === "processed" ? (processed?.text ?? "") : entry.text;
+  const { views, shown, text } = phoneHistoryText(entry, processed, view, locale);
   const outcome = outcomeLabel(entry.outcome, locale);
   // A take a computer delivered (docs/dictation.md §20.7): the phone has the text the computer
   // reported and the length of the audio; the models and timings are in the computer's history.
@@ -272,13 +270,6 @@ export function HistoryEntry() {
       },
     });
   };
-  const views: { value: View; label: string }[] = [
-    { value: "polished", label: t("history.view.polished") },
-    { value: "raw", label: t("history.view.raw") },
-    ...(processed === undefined
-      ? []
-      : [{ value: "processed" as const, label: t("history.view.processed") }]),
-  ];
 
   return (
     <div className={PAGE} data-testid="phone-entry">
@@ -286,7 +277,7 @@ export function HistoryEntry() {
         when={`${dayLabel(entry.at_ms, now, locale)} ${shortClockLabel(entry.at_ms)}`}
         outcome={outcome}
       />
-      {entry.refined && (
+      {views.length > 1 && (
         <Segmented
           label={t("history.view.label")}
           value={shown}
@@ -297,7 +288,7 @@ export function HistoryEntry() {
       )}
       {shown === "processed" && processed !== undefined && (
         <p className="px-1 text-[12px] leading-5 text-fg-muted" data-user-text>
-          {t("history.view.processedBy", { preset: processed.preset.name })}
+          {t("history.view.processedBy", { preset: presetRefLabel(processed.preset, locale) })}
         </p>
       )}
       <EntryText text={text} testId="phone-entry-text" />

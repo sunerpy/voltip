@@ -9,6 +9,8 @@
 //!   [`windows::Keeper`] does it again while the pill shows, whenever another window comes to the
 //!   front and whenever a window that covers it appears or is put on top (WinEvent hooks; no
 //!   polling). When a keeper raises the pill over a covering window is [`contest`]'s rule.
+//!   [`windows::restore_transparency`] gives the pill back the transparency a restart of dwm.exe
+//!   takes from it (docs/dictation.md §37).
 //! - macOS (`macos.rs`): the status window level and `orderFrontRegardless`; another application's
 //!   full-screen Space takes only a non-activating panel, which the pill is not.
 //! - Linux (`x11.rs`): the X11 stacking order, on every show and phase ([`x11::Stacker`]) and while

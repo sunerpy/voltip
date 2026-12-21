@@ -62,6 +62,8 @@ fn catalogue() -> &'static [ModelEntry] {
                 package: None,
                 files,
                 max_piece: Duration::from_secs(119),
+                terms: None,
+                markup: voltip_asr_local::catalogue::Markup::None,
             },
             ModelEntry {
                 id: "tiny-vad",
@@ -76,6 +78,8 @@ fn catalogue() -> &'static [ModelEntry] {
                 package: None,
                 files: aux_files,
                 max_piece: Duration::ZERO,
+                terms: None,
+                markup: voltip_asr_local::catalogue::Markup::None,
             },
         ]
         .into_boxed_slice(),

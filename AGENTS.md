@@ -7,12 +7,12 @@ How to work in this repository, for coding agents and people alike. `CONTRIBUTIN
 - `crates/` — the Rust workspace. `voltip-core` is the platform-free application core (commands in,
   events out, ports for everything native); the other crates are its adapters: audio, cloud and
   on-device recognition, clean-up, injection, the insert check's focus readers (`voltip-focus`),
-  the pill window's stacking (`voltip-overlay`), platform tables, protocol, crypto, identity,
-  pairing, transport, relay, the device tickets official builds show the hosted relay and the
+  the pill window's stacking and transparency (`voltip-overlay`), platform tables, protocol, crypto,
+  identity, pairing, transport, relay, the device tickets official builds show the hosted relay and the
   built-in service (`voltip-access`), the network proxy every connection follows (`voltip-net`), what a
   service said when it refused a request (`voltip-reply`), the local speech service's HTTP layer
-  (`voltip-serve`), the requests and digests of the AI polish prompt evaluation
-  (`voltip-refine-eval`), and the Tauri bridge.
+  (`voltip-serve`), the Home Assistant client of the home take (`voltip-home`), the requests and
+  digests of the AI polish prompt evaluation (`voltip-refine-eval`), and the Tauri bridge.
 - `apps/desktop`, `apps/mobile` — the Tauri 2 shells (`src-tauri/`) and their React front ends.
 - `apps/mobile-rn` — the phone app on React Native (Expo, `docs/mobile-rn.md`): its own Rust shell
   (`rust/`, UniFFI), shipped beside the Tauri phone app as `Voltip-RN_<version>_android_arm64.apk`.
@@ -59,7 +59,9 @@ make help                        # everything else
 - One wire contract: the Rust types and the zod schemas in `packages/shared/src/schema.ts` are
   checked against each other through `packages/shared/src/fixtures/ipc/`.
 - Every user-visible string goes through the typed dictionaries in `packages/shared/src/i18n/`
-  (`zh-CN.ts` defines the keys, `en.ts` must match). The UI never shows a feature as "coming soon":
+  (`zh-CN.ts` defines the keys, and Traditional Chinese is translated from Simplified Chinese).
+  For another language, add one dictionary with its metadata and run `pnpm locales:sync`
+  (`docs/frontend.md` §7.1). Commit the generated files too. The UI never shows a feature as "coming soon":
   it works, or it is not there.
 - A change a user can see updates the matching `docs/site` pages, in both languages, in the same
   pull request; a change to the interface's text or layout retakes the screenshots that show it

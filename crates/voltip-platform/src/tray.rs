@@ -6,7 +6,7 @@
 //! asset has to be shipped or kept in sync. A badge in the square's bottom-right corner shows the
 //! dictation phase. Windows gets the colour mark, the same the window icon shows; macOS gets a
 //! *template* (the bars and the cursor alone, black on transparent) that the menu bar tints for its
-//! light and dark appearance. The menu's labels come in the UI's two languages.
+//! light and dark appearance. The menu's labels come in the UI's languages.
 
 use crate::HostOs;
 
@@ -333,32 +333,7 @@ fn in_rounded_square(u: f64, v: f64) -> bool {
     dx * dx + dy * dy <= SQUARE_RADIUS * SQUARE_RADIUS
 }
 
-/// The tray menu's language: the UI's two locales (`packages/shared/src/i18n`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
-pub enum TrayLocale {
-    /// 简体中文, the product's first language: what the menu speaks until it knows better.
-    #[default]
-    ZhCn,
-    /// English.
-    En,
-}
-
-impl TrayLocale {
-    /// The locale the webview resolved (`zh-CN` / `en`, TS `Locale`).
-    pub fn from_tag(tag: &str) -> Option<Self> {
-        match tag {
-            "zh-CN" => Some(Self::ZhCn),
-            "en" => Some(Self::En),
-            _ => None,
-        }
-    }
-
-    /// What `settings.locale = "system"` resolves to for an OS language tag: Chinese for any
-    /// `zh…`, English otherwise (TS `resolveLocale`).
-    pub fn for_language(language: &str) -> Self {
-        if language.trim().to_ascii_lowercase().starts_with("zh") { Self::ZhCn } else { Self::En }
-    }
-}
+pub use crate::locale::Language as TrayLocale;
 
 /// The tray menu's entries, in menu order; a separator goes before [`TrayAction::Quit`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -400,17 +375,13 @@ impl TrayAction {
     /// The label in `locale`, worded like the UI (`docs/frontend.md` §6.4: one language per
     /// locale).
     pub const fn label(self, locale: TrayLocale) -> &'static str {
-        match (self, locale) {
-            (Self::Open, TrayLocale::ZhCn) => "打开 Voltip",
-            (Self::Open, TrayLocale::En) => "Open Voltip",
-            (Self::CopyLast, TrayLocale::ZhCn) => "复制上一条结果",
-            (Self::CopyLast, TrayLocale::En) => "Copy Last Result",
-            (Self::Settings, TrayLocale::ZhCn) => "设置…",
-            (Self::Settings, TrayLocale::En) => "Settings…",
-            (Self::CheckUpdate, TrayLocale::ZhCn) => "检查更新…",
-            (Self::CheckUpdate, TrayLocale::En) => "Check for Updates…",
-            (Self::Quit, TrayLocale::ZhCn) => "退出 Voltip",
-            (Self::Quit, TrayLocale::En) => "Quit Voltip",
+        let text = locale.native();
+        match self {
+            Self::Open => text.open,
+            Self::CopyLast => text.copy_last,
+            Self::Settings => text.settings,
+            Self::CheckUpdate => text.check_update,
+            Self::Quit => text.quit,
         }
     }
 
@@ -491,93 +462,25 @@ impl<'a> TrayPolishAction<'a> {
 
 /// The submenu's label.
 pub const fn polish_menu_label(locale: TrayLocale) -> &'static str {
-    match locale {
-        TrayLocale::ZhCn => "AI 润色",
-        TrayLocale::En => "AI Polish",
-    }
+    locale.native().polish
 }
 
 /// The switch's label (checked while the clean-up runs).
 pub const fn polish_toggle_label(locale: TrayLocale) -> &'static str {
-    match locale {
-        TrayLocale::ZhCn => "启用 AI 润色",
-        TrayLocale::En => "Enable AI Polish",
-    }
+    locale.native().polish_toggle
 }
 
-/// A built-in preset's name in the menu's language, worded like the interface (`presets.<id>.name`
-/// of `packages/shared/src/i18n`); `None` for a name that is no built-in preset's.
+/// Presets share the names in the interface dictionary.
 pub fn builtin_preset_label(id: &str, locale: TrayLocale) -> Option<&'static str> {
-    let zh = locale == TrayLocale::ZhCn;
-    Some(match id {
-        "proofread" => {
-            if zh {
-                "校对"
-            } else {
-                "Proofread"
-            }
-        }
-        "prompt" => {
-            if zh {
-                "提示词优化"
-            } else {
-                "Prompt optimizer"
-            }
-        }
-        "intent" => {
-            if zh {
-                "意图整理"
-            } else {
-                "Clarify intent"
-            }
-        }
-        "chat" => {
-            if zh {
-                "口语聊天"
-            } else {
-                "Casual chat"
-            }
-        }
-        "translate" => {
-            if zh {
-                "中英互译"
-            } else {
-                "Chinese ⇄ English"
-            }
-        }
-        "notes" => {
-            if zh {
-                "要点纪要"
-            } else {
-                "Key points"
-            }
-        }
-        "punctuation" => {
-            if zh {
-                "只加标点"
-            } else {
-                "Punctuation only"
-            }
-        }
-        "formal" => {
-            if zh {
-                "书面语"
-            } else {
-                "Formal"
-            }
-        }
-        _ => return None,
-    })
+    locale.preset_name(id)
 }
 
-/// The tray tooltip: the product name, plus the phase while one is in flight.
+/// The tray tooltip, including the phase while one is in flight.
 pub const fn tray_tooltip(glyph: TrayGlyph, locale: TrayLocale) -> &'static str {
-    match (glyph, locale) {
-        (TrayGlyph::Idle, _) => "Voltip",
-        (TrayGlyph::Listening, TrayLocale::ZhCn) => "Voltip · 正在听写",
-        (TrayGlyph::Listening, TrayLocale::En) => "Voltip · Listening",
-        (TrayGlyph::Processing, TrayLocale::ZhCn) => "Voltip · 正在处理",
-        (TrayGlyph::Processing, TrayLocale::En) => "Voltip · Processing",
+    match glyph {
+        TrayGlyph::Idle => "Voltip",
+        TrayGlyph::Listening => locale.native().listening,
+        TrayGlyph::Processing => locale.native().processing,
     }
 }
 
@@ -1072,17 +975,47 @@ mod tests {
         assert!([TrayAction::Open, TrayAction::Settings, TrayAction::CheckUpdate].into_iter().all(TrayAction::opens_window));
     }
 
+    // PR #301: masking GetUserDefaultUILanguage down to the primary language lost the region.
+    #[test]
+    fn regression_windows_display_language_preserves_traditional_chinese() {
+        for id in [0x0404, 0x0c04, 0x1404, 0x7c04] {
+            assert_eq!(TrayLocale::for_windows_language_id(id), TrayLocale::ZhTw, "{id:x}");
+        }
+        for id in [0x0804, 0x1004, 0x0004, 0x7804] {
+            assert_eq!(TrayLocale::for_windows_language_id(id), TrayLocale::ZhCn, "{id:x}");
+        }
+        assert_eq!(TrayLocale::for_windows_language_id(0x0409), TrayLocale::En);
+    }
+
+    // PR #301: substring matching picked regions in extensions and overrode explicit Hans.
+    #[test]
+    fn regression_tray_uses_the_chinese_script_then_region() {
+        assert_eq!(TrayLocale::from_tag("zh-TW"), Some(TrayLocale::ZhTw));
+        for (language, locale) in [
+            ("zh-Hans-HK", TrayLocale::ZhCn),
+            ("zh-Hant-CN", TrayLocale::ZhTw),
+            ("zh_TW.UTF-8", TrayLocale::ZhTw),
+            (" zh-MO ", TrayLocale::ZhTw),
+            ("zh-HK", TrayLocale::ZhTw),
+            ("zh-CN-x-tw", TrayLocale::ZhCn),
+            ("zh-SG", TrayLocale::ZhCn),
+            ("en-TW", TrayLocale::En),
+        ] {
+            assert_eq!(TrayLocale::for_language(language), locale, "{language}");
+        }
+    }
+
     #[test]
     fn the_menu_speaks_the_ui_language() {
         assert_eq!(TrayLocale::from_tag("zh-CN"), Some(TrayLocale::ZhCn));
         assert_eq!(TrayLocale::from_tag("en"), Some(TrayLocale::En));
-        assert_eq!(TrayLocale::from_tag("fr"), None);
+        assert_eq!(TrayLocale::from_tag("not-a-locale"), None);
         for (language, locale) in [
             ("zh-CN", TrayLocale::ZhCn),
             ("zh-Hans-CN", TrayLocale::ZhCn),
-            ("ZH-TW", TrayLocale::ZhCn),
+            ("ZH-TW", TrayLocale::ZhTw),
             ("en-US", TrayLocale::En),
-            ("de", TrayLocale::En),
+            ("und", TrayLocale::En),
             ("", TrayLocale::En),
         ] {
             assert_eq!(TrayLocale::for_language(language), locale, "{language}");

@@ -21,7 +21,7 @@ use voltip_rn::update::{InstallSource, NOTHING_TO_INSTALL, PACKAGE, UpdateConfig
 const STEP_TIMEOUT: Duration = Duration::from_secs(15);
 const POLL: Duration = Duration::from_millis(20);
 /// Commands of the shared contract that only the desktop registers (docs/dictation.md §4.6.1,
-/// §16.10, §23.6, §25, §26, §28, §31).
+/// §16.10, §23.6, §25, §26, §28, §31, §35, §36).
 const DESKTOP_ONLY: &[&str] = &[
     "settings_set_serve",
     "serve_copy_token",
@@ -43,6 +43,8 @@ const DESKTOP_ONLY: &[&str] = &[
     "settings_set_copy_last_hotkey",
     "overlay_copy",
     "overlay_paste",
+    "overlay_drag",
+    "overlay_movable",
     "open_history",
     // Importing audio and video files (docs/dictation.md §31) is the desktop's.
     "import_add",
@@ -54,12 +56,31 @@ const DESKTOP_ONLY: &[&str] = &[
     // The dictionary's learning suggestions (docs/dictation.md §16.10) are the desktop's.
     "vocabulary_suggestion_ignore",
     "vocabulary_suggestion_unignore",
+    // 从选中文字学习 (docs/dictation.md §35): the desktop's hotkey, pill and history detail.
+    "settings_set_learn_hotkey",
+    "learn_notice_accept",
+    "learn_notice_undo",
+    "learn_notice_dismiss",
+    "learn_notice_keep",
+    "history_clear_corrected",
+    "open_suggestions",
+    "open_privacy",
+    // 设置's own window (docs/frontend.md §4).
+    "settings_window_supported",
+    "settings_window_open",
+    "settings_window_ready",
+    "main_window_navigate",
     // The automatic backups (docs/dictation.md §4.6.1) are the desktop's.
     "settings_set_backup",
     "backup_folder_choose",
     "backup_folder_reset",
     "backup_folder_open",
     "backup_notice_dismiss",
+    // The home take (docs/dictation.md §36): the desktop's hotkey and its Home Assistant client.
+    "settings_set_home_hotkey",
+    "settings_set_home",
+    "home_probe",
+    "home_sync_names",
 ];
 
 fn repo_root() -> PathBuf {
@@ -300,6 +321,13 @@ fn the_clipboard_and_the_share_sheet_go_through_the_host() {
     assert_eq!(refusing.invoke("paste_text", json!({ "text": "你好" })).unwrap(), json!({ "kind": "failed", "reason": "inject" }));
     assert_eq!(refusing.invoke("phone_clipboard_read", Value::Null), Err("clipboard: busy".into()));
     assert_eq!(refusing.invoke("phone_share_text", json!({ "text": "分享这句" })), Err("clipboard: busy".into()));
+}
+
+#[test]
+fn chat_options_resolve_before_the_user_saves_a_model() {
+    let running = Running::start(RecordingHost::default());
+    let controls = running.invoke("chat_thinking_options", json!({ "baseUrl":"https://api.deepseek.com","model":"deepseek-flash" })).unwrap();
+    assert!(controls.as_array().unwrap().contains(&json!("off")));
 }
 
 /// The app names a provider, a page or a link; the shell builds the URL (as the desktop does).

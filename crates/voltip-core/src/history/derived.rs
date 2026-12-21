@@ -5,6 +5,8 @@
 
 use super::{HistoryEntry, OriginKind, Outcome};
 use crate::dictation::TakeKind;
+use crate::scenes::BuiltinScene;
+use voltip_platform::locale::Language;
 
 /// Longest run of characters compared as one piece when counting corrections. Longer texts are cut
 /// into pieces of about this size at the same proportions on both sides, which keeps the count
@@ -54,6 +56,8 @@ pub(super) const fn kind_name(kind: TakeKind) -> &'static str {
     match kind {
         TakeKind::Dictation => "dictation",
         TakeKind::Edit => "edit",
+        // Never stored: a home take writes no entry (docs/dictation.md §36).
+        TakeKind::Home => "home",
     }
 }
 
@@ -70,9 +74,10 @@ pub(super) const fn outcome_name(outcome: &Outcome) -> &'static str {
 }
 
 /// The text `history_query` searches: the fields the history page searched when it filtered in the
-/// webview — a built-in scene's name in both languages, the text, the transcript, both models, the
+/// webview — a built-in scene's original Chinese and English names, the text, the transcript, both models, the
 /// application's name and id, the scene's name, the voice edit's instruction and selection — the
-/// processed text (docs/dictation.md §22) and an imported file's name (§31), each lowercased on its
+/// processed text (docs/dictation.md §22), the user's correction (§35) and an imported file's name
+/// (§31), each lowercased on its
 /// own and joined by [`FIELD_SEPARATOR`].
 pub(super) fn search_text(entry: &HistoryEntry) -> String {
     let builtin = entry.scene.as_ref().and_then(|s| s.builtin);
@@ -89,6 +94,7 @@ pub(super) fn search_text(entry: &HistoryEntry) -> String {
         entry.edit.as_ref().map(|e| e.instruction.as_str()),
         entry.edit.as_ref().map(|e| e.selection.as_str()),
         entry.processed.as_ref().map(|p| p.text.as_str()),
+        entry.corrected.as_ref().map(|c| c.text.as_str()),
         entry.file.as_ref().map(|f| f.name.as_str()),
     ];
     let mut out = String::new();
@@ -105,4 +111,15 @@ pub(super) fn search_text(entry: &HistoryEntry) -> String {
 pub(super) fn search_needle(query: &str) -> Option<String> {
     let q = query.trim();
     (!q.is_empty()).then(|| q.to_lowercase())
+}
+
+/// Other translations are resolved at query time so adding a language also works for rows
+/// already on disk, including a phone's copy. Names indexed by `search_text` need no JSON lookup.
+pub(super) fn additional_scene_matches(needle: &str) -> Vec<&'static str> {
+    BuiltinScene::ALL
+        .into_iter()
+        .filter(|scene| !scene.display_name().contains(needle) && !scene.english_name().to_lowercase().contains(needle))
+        .map(BuiltinScene::as_str)
+        .filter(|id| Language::ALL.iter().any(|lang| lang.scene_name(id).is_some_and(|name| name.to_lowercase().contains(needle))))
+        .collect()
 }

@@ -3,6 +3,7 @@ import {
   MIN_SERVE_PORT,
   type ServeSettings,
   errorText,
+  isUnderTerms,
   presetLabel,
   sceneLabel,
 } from "@voltip/shared";
@@ -39,6 +40,11 @@ export function ServicePane() {
   const shell = useShell();
   const { t, locale } = useI18n();
   const state = useUiState();
+  // docs/dictation.md §10.10: the core refuses the service's requests while recognition runs on
+  // a model under terms (MedASR).
+  const termsModel =
+    state.engines.asr_provider === "local" &&
+    state.models.some((m) => m.id === state.engines.local_model && isUnderTerms(m));
   const serve = state.settings.serve;
   const status = state.serve;
   const [portText, setPortText] = useState(String(serve.port));
@@ -143,6 +149,11 @@ export function ServicePane() {
               </span>
             </LampText>
           </StatusRow>
+          {termsModel && (
+            <p className="text-[12px] leading-4 text-warning" data-testid="service-terms-model">
+              {t("settings.service.termsModel")}
+            </p>
+          )}
           {status.address !== undefined && status.phase === "running" && (
             <StatusRow
               label={t("settings.service.address")}

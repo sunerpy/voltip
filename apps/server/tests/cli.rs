@@ -282,6 +282,25 @@ async fn a_request_still_running_after_the_grace_period_is_abandoned() {
     let _ = request.await;
 }
 
+/// docs/dictation.md §10.10: the service offers no model under terms. `--list-models` leaves
+/// MedASR out and `--download-model medasr` refuses it as a model the service does not have, before
+/// anything is fetched, whatever was agreed to in an app on the same computer.
+#[test]
+fn the_service_neither_lists_nor_downloads_a_model_under_terms() {
+    let dir = tempfile::tempdir().unwrap();
+    voltip_core::model_terms::accept(dir.path(), voltip_core::model_terms::ModelTerms::HaiDef, 1_796_000_000).unwrap();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    assert_eq!(run(&Action::ListModels, dir.path(), &mut out, &mut err), 0);
+    let listing = String::from_utf8(out).unwrap();
+    assert!(listing.lines().any(|l| l.starts_with("qwen3-asr-0.6b\t")), "{listing}");
+    assert!(!listing.lines().any(|l| l.starts_with("medasr\t")), "{listing}");
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    assert_eq!(run(&Action::DownloadModel { id: "medasr".into() }, dir.path(), &mut out, &mut err), 2);
+    assert!(out.is_empty());
+    assert_eq!(String::from_utf8(err).unwrap(), "voltip: medasr: 按 Google HAI-DEF 使用条款，这个模型不通过语音服务提供\n");
+    assert!(!dir.path().join("models").join("medasr").exists());
+}
+
 // ---- the real binary ------------------------------------------------------------------------
 
 fn binary() -> Command {
@@ -306,6 +325,13 @@ fn the_binary_reports_its_version_usage_errors_and_its_check() {
     assert_eq!(checked.status.code(), Some(1), "{stdout}");
     assert!(stdout.contains("本地模型未下载") && stdout.contains("--download-model qwen3-asr-0.6b"), "{stdout}");
     assert!(stdout.contains("（qwen3-asr-0.6b，未下载）"), "the id --local-model takes: {stdout}");
+    // docs/dictation.md §10.10: MedASR is not offered, so the check does not say to download it.
+    let checked = binary().env("VOLTIP_DEV_DATA_DIR", dir.path()).args(["--check", "--local-model", "medasr"]).output().unwrap();
+    let stdout = String::from_utf8(checked.stdout).unwrap();
+    assert_eq!(checked.status.code(), Some(1), "{stdout}");
+    assert!(stdout.contains("（medasr，不提供）"), "{stdout}");
+    assert!(stdout.contains("状态：不可用：当前语音模型按 Google HAI-DEF 使用条款不通过语音服务提供：医学口述"), "{stdout}");
+    assert!(!stdout.contains("--download-model medasr"), "{stdout}");
 }
 
 // Linux only: there the system's store is files (rustls-native-certs, which `SSL_CERT_FILE` and

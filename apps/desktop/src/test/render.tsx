@@ -2,6 +2,7 @@ import { type MockBackendOptions, sampleDevices } from "@voltip/shared/mock";
 import { MockBackend } from "./mock";
 import { render } from "@testing-library/react";
 import { App } from "../App";
+import type { SettingsWindowHost } from "../app/settings-window";
 import type { TrayRequestSource } from "../app/tray-requests";
 
 export interface RenderAppOptions {
@@ -13,6 +14,8 @@ export interface RenderAppOptions {
   systemLanguage?: string;
   /** Stands in for the shell's tray events. */
   traySource?: TrayRequestSource;
+  /** Stands in for the window 设置's own window runs in (`/settings-window/:section`). */
+  settingsWindowHost?: SettingsWindowHost | null;
 }
 
 /** Mounts the whole desktop app on a memory route with an in-memory core. */
@@ -22,6 +25,7 @@ export function renderApp({
   mock,
   systemLanguage = "zh-CN",
   traySource,
+  settingsWindowHost,
 }: RenderAppOptions = {}) {
   const core =
     backend ??
@@ -36,6 +40,7 @@ export function renderApp({
       initialPath={path}
       systemLanguage={systemLanguage}
       traySource={traySource}
+      settingsWindowHost={settingsWindowHost}
     />,
   );
   return { ...view, backend: core };

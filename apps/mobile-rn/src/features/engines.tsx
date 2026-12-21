@@ -18,13 +18,17 @@ import {
   type ServiceStatus,
   type SiteId,
   applyProviderDraft,
+  automaticChat,
   asrAbilityHelp,
   asrCardAbilities,
   checkProbeDraft,
+  chatDraft,
+  chatDraftIssue,
   checkProviderDraft,
   choosesInterface,
   clearedSecret,
   credentialDraft,
+  draftModel,
   credentialFieldLabel,
   credentialHelp,
   credentialSetLabel,
@@ -45,6 +49,7 @@ import {
   siteOf,
   siteUrl,
   withProvider,
+  localeFormat,
 } from "@voltip/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ScrollView, View } from "react-native";
@@ -68,6 +73,7 @@ import {
 import { SelectField } from "../ui/Select";
 import { BottomSheet, sheetColor } from "../ui/Sheet";
 import { mix } from "../ui/statTile";
+import { ChatFields } from "./ChatFields";
 
 /** The model select's last option: type any other model id. */
 export const OTHER_MODEL = "__other__";
@@ -80,6 +86,8 @@ const ICONS: Readonly<Record<ProviderId, string>> = {
   openai: "cloud-outline",
   groq: "cloud-outline",
   google: "cloud-outline",
+  xai: "cloud-outline",
+  mistral: "cloud-outline",
   siliconflow: "cloud-outline",
   aliyun: "cloud-outline",
   volcengine_speech: "cloud-outline",
@@ -674,13 +682,19 @@ function ProviderForm({
   const state = useUiState();
   const name = t(`engines.provider.${provider.id}`);
   // A credential of several fields is edited field by field (docs/dictation.md §3.15).
-  const [draft, setDraft] = useState<ProviderDraft>(() => {
+  const [draft, updateDraft] = useState<ProviderDraft>(() => {
     const credential = credentialDraft(provider, service);
     const opened = providerDraft(state.settings.engines, provider.id, kind);
     return credential === undefined ? opened : { ...opened, credential };
   });
   const [showKey, setShowKey] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const chat = chatDraft(state.settings.engines, provider, kind, draft);
   const [problem, setProblem] = useState<string | undefined>(undefined);
+  const setDraft = (next: ProviderDraft) => {
+    updateDraft(next);
+    setProblem(undefined);
+  };
   const [probeIssue, setProbeIssue] = useState<string | undefined>(undefined);
   const probe = useProviderProbe(provider.id, kind);
   const probed = probe.report?.result === "ok" ? (probe.report.models ?? []) : [];
@@ -695,7 +709,7 @@ function ProviderForm({
     kind === "asr" ? realtimeModel(provider.id, url) : undefined,
   );
   const choices = options.filter((o) => o.value !== OTHER_MODEL).map((o) => o.value);
-  const effectiveModel = draft.model.length > 0 ? draft.model : service.model;
+  const effectiveModel = draftModel(draft, service, kind);
   const [typing, setTyping] = useState(() => choices.length === 0);
   const selectValue = typing || !choices.includes(effectiveModel) ? OTHER_MODEL : effectiveModel;
   const takesKey = provider.key !== "none";
@@ -709,10 +723,12 @@ function ProviderForm({
   /** Checks the draft and writes it, with `provider` serving `kind` when `use`; false when the
    *  checks refused it. The key goes to the keystore only. */
   const write = (use: boolean): string | false => {
-    const issue = checkProviderDraft(draft, provider, kind, t);
+    const chatIssue = chatDraftIssue(state.settings.engines, chat, t);
+    if (chatIssue !== undefined) setChatOpen(true);
+    const issue = chatIssue ?? checkProviderDraft(draft, provider, kind, t);
     setProblem(issue);
     if (issue !== undefined) return false;
-    const engines = applyProviderDraft(state.settings.engines, provider.id, kind, draft);
+    const engines = applyProviderDraft(state.settings.engines, provider.id, kind, draft, chat);
     const sent = [
       backend.invoke("settings_set_engines", {
         engines: use ? withProvider(engines, kind, provider.id) : engines,
@@ -742,10 +758,16 @@ function ProviderForm({
   };
   const reset = () => {
     void backend.invoke("settings_set_engines", {
-      engines: applyProviderDraft(state.settings.engines, provider.id, kind, {
-        model: "",
-        baseUrl: "",
-      }),
+      engines: applyProviderDraft(
+        state.settings.engines,
+        provider.id,
+        kind,
+        {
+          model: "",
+          baseUrl: "",
+        },
+        chat && automaticChat(chat),
+      ),
     });
     const credential = credentialDraft(provider, service);
     const cleared: ProviderDraft = choosesInterface(provider.id, kind)
@@ -753,7 +775,6 @@ function ProviderForm({
       : { model: "", baseUrl: "", key: "" };
     setDraft(credential === undefined ? cleared : { ...cleared, credential });
     setTyping(false);
-    setProblem(undefined);
     shell.toast(t("engines.resetDone", { provider: name }));
   };
   const keyTone: Tone = secret.tone === "ok" ? "ok" : secret.tone === "warn" ? "warning" : "idle";
@@ -790,7 +811,7 @@ function ProviderForm({
             mode="outlined"
             label={t("engines.field.modelCustom")}
             value={draft.model}
-            placeholder={service.model}
+            placeholder={kind === "llm" ? (service.presets[0] ?? "") : service.model}
             autoCapitalize="none"
             autoCorrect={false}
             testID="provider-model-id"
@@ -838,6 +859,28 @@ function ProviderForm({
             {t("engines.field.apiHelp")}
             {draft.api === "responses" ? ` ${t("engines.field.reasoningHelp")}` : ""}
           </Hint>
+        </View>
+      )}
+      {chat && (
+        <View style={{ gap: 8 }}>
+          <TouchableRipple
+            testID="chat-advanced"
+            accessibilityRole="button"
+            accessibilityLabel={t("engines.chat.advanced")}
+            accessibilityState={{ expanded: chatOpen }}
+            onPress={() => setChatOpen(!chatOpen)}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 48 }}>
+              <Icon source={chatOpen ? "chevron-down" : "chevron-right"} size={20} />
+              <Text variant="labelLarge">{t("engines.chat.advanced")}</Text>
+            </View>
+          </TouchableRipple>
+          {chatOpen && (
+            <ChatFields
+              key={JSON.stringify([chat.baseUrl, chat.model])}
+              chat={chat}
+              onChange={(edit) => setDraft({ ...draft, chat: edit })}
+            />
+          )}
         </View>
       )}
       <SetupGuide provider={provider} site={site} />
@@ -1152,7 +1195,7 @@ export function ServicePrivacy({ kind }: { kind: ServiceKind }) {
   const text =
     others.length === 0
       ? sent
-      : `${sent}${t("engines.privacy.fallbackTargets", { targets: others.map((p) => t(`engines.provider.${p}`)).join(locale === "zh-CN" ? "、" : ", ") })}`;
+      : `${sent}${t("engines.privacy.fallbackTargets", { targets: others.map((p) => t(`engines.provider.${p}`)).join(localeFormat(locale).separator) })}`;
   return <Mono>{text}</Mono>;
 }
 

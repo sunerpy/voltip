@@ -10,11 +10,12 @@ use async_trait::async_trait;
 use parking_lot::Mutex;
 
 use super::engine::DictationPorts;
-use super::insert_check::{Expected, FocusText, Sample, decide};
+use super::insert_check::{Expected, FocusContext, FocusText, Sample, decide};
 use super::ports::{
-    AsrNote, AudioSource, Capture, CaptureOptions, DictationError, FocusReader, FocusWatch, ForegroundApp, ForegroundProbe, InjectNote, Injection, Injector,
-    InsertSession, Inserted, LIVE_CHUNK_SAMPLES, LevelFrame, LivePcm, PCM_SAMPLE_RATE_HZ, PROBE_DEADLINE, PcmStream, Recording, RefineHints, Refined, Refiner,
-    Segment, SelectionTiming, Settled, StreamEvent, StreamFinal, StreamingSession, StreamingTranscriber, Transcriber, Transcript, UnconfirmedWhy, Via,
+    AsrNote, AudioSource, Capture, CaptureOptions, DictationError, FocusFollow, FocusReader, FocusWatch, ForegroundApp, ForegroundProbe, InjectNote, Injection,
+    Injector, InsertCheck, InsertSession, Inserted, LIVE_CHUNK_SAMPLES, LevelFrame, LivePcm, PCM_SAMPLE_RATE_HZ, PROBE_DEADLINE, PcmStream, Recording,
+    RefineHints, Refined, Refiner, Segment, SelectionTiming, Settled, StreamEvent, StreamFinal, StreamingSession, StreamingTranscriber, Transcriber,
+    Transcript, UnconfirmedWhy, Via,
 };
 use super::wav;
 use crate::hotkey::Modifier;
@@ -1074,6 +1075,9 @@ pub enum InsertEvent {
     Dropped,
 }
 
+/// A yes / no about an application id (a host's table of terminals).
+type AppIdTest = Arc<dyn Fn(&str) -> bool + Send + Sync>;
+
 /// Injector stand-in: records every text it was given. Optionally gated ([`FakeInjector::gated`]):
 /// every call then blocks until a permit is [`FakeInjector::release`]d, so a test can observe what
 /// the core does while an injection is in flight. In an insert session the gate holds a piece
@@ -1095,7 +1099,9 @@ pub struct FakeInjector {
     /// Texts put on the clipboard alone (`Injector::copy`).
     clipboard: Mutex<Vec<String>>,
     /// Which application ids are terminals (docs/dictation.md §19.2).
-    terminals: Arc<dyn Fn(&str) -> bool + Send + Sync>,
+    terminals: AppIdTest,
+    /// Which are terminals for 从选中文字学习 (§35), when it differs from `terminals` (macOS).
+    program_output: Option<AppIdTest>,
     /// Holds a session's piece once `may_deliver` agreed.
     delivery_gate: Option<Arc<Gate>>,
     /// Every insert session step.
@@ -1138,6 +1144,7 @@ impl FakeInjector {
             copy_gate: None,
             clipboard: Mutex::new(Vec::new()),
             terminals: Arc::new(|_: &str| false),
+            program_output: None,
             delivery_gate: None,
             events: Mutex::new(Vec::new()),
             focus: None,
@@ -1163,6 +1170,12 @@ impl FakeInjector {
     /// §19.2); by default nothing is.
     pub fn with_terminals(self, terminals: impl Fn(&str) -> bool + Send + Sync + 'static) -> Self {
         Self { terminals: Arc::new(terminals), ..self }
+    }
+
+    /// The applications `terminals` says yes to hold program output for 从选中文字学习
+    /// (docs/dictation.md §35) although the voice edit's table has none of them (macOS's).
+    pub fn with_program_output(self, terminals: impl Fn(&str) -> bool + Send + Sync + 'static) -> Self {
+        Self { program_output: Some(Arc::new(terminals)), ..self }
     }
 
     /// Report [`SelectionTiming::AfterKeyUp`] (an X11 session).
@@ -1195,6 +1208,12 @@ impl FakeInjector {
     /// The first call is answered with the clipboard fallback (`note`), later ones as configured.
     pub fn clipboard_once(self, note: Option<&str>) -> Self {
         self.first.lock().push_back(InjectReply::Clipboard(note.map(InjectNote::other)));
+        self
+    }
+
+    /// The next call is pasted, later ones are answered as configured.
+    pub fn paste_once(self) -> Self {
+        self.first.lock().push_back(InjectReply::Paste);
         self
     }
 
@@ -1352,6 +1371,10 @@ impl Injector for FakeInjector {
         (self.terminals)(app_id)
     }
 
+    fn holds_program_output(&self, app_id: &str) -> bool {
+        self.program_output.as_ref().map_or_else(|| (self.terminals)(app_id), |f| f(app_id))
+    }
+
     fn focus_reader(&self) -> Option<Arc<dyn FocusReader>> {
         self.focus.clone().map(|reader| reader as Arc<dyn FocusReader>)
     }
@@ -1377,6 +1400,52 @@ pub struct FocusCalls {
     pub watched: Vec<(String, String)>,
     /// `settle` calls: the window.
     pub settled: Vec<Duration>,
+    /// `context` calls (从选中文字学习, §35): the application id and the hint.
+    pub contexts: Vec<(String, Option<String>)>,
+    /// Controls kept for 自动跟踪输入框里的修改 (§35.10): `settle_and_keep` calls that kept one.
+    pub kept: usize,
+    /// Readings of a kept control.
+    pub follow_reads: usize,
+    /// Kept controls released (their [`FakeFocusFollow`] dropped).
+    pub released: usize,
+    /// `"watch"`, `"keep"` and `"release"` in the order they happened.
+    pub order: Vec<&'static str>,
+}
+
+/// The readings a kept control gives while its edits are followed (docs/dictation.md §35.10):
+/// each read takes the next one, and the last one repeats once they run out (a field left as it
+/// is). A test pushes more at any time; nothing blocks.
+#[derive(Clone, Default)]
+pub struct FollowFeed(Arc<Mutex<FeedState>>);
+
+#[derive(Default)]
+struct FeedState {
+    queue: std::collections::VecDeque<Result<FocusContext, UnconfirmedWhy>>,
+    last: Option<Result<FocusContext, UnconfirmedWhy>>,
+}
+
+impl FollowFeed {
+    /// The next reading is `answer`.
+    pub fn push(&self, answer: Result<FocusContext, UnconfirmedWhy>) {
+        self.0.lock().queue.push_back(answer);
+    }
+
+    /// The next reading is the paragraph `before` `selected` `after` (nothing selected: the caret
+    /// after `before`).
+    pub fn field(&self, before: &str, selected: &str, after: &str) {
+        self.push(FocusContext::from_parts(before, selected, after).ok_or(UnconfirmedWhy::Unreadable));
+    }
+
+    fn next(&self) -> Result<FocusContext, UnconfirmedWhy> {
+        let mut state = self.0.lock();
+        match state.queue.pop_front() {
+            Some(answer) => {
+                state.last = Some(answer.clone());
+                answer
+            }
+            None => state.last.clone().unwrap_or(Err(UnconfirmedWhy::Unreadable)),
+        }
+    }
 }
 
 /// What a [`FakeFocusReader`] reads.
@@ -1394,12 +1463,16 @@ enum FocusScript {
 pub struct FakeFocusReader {
     script: FocusScript,
     calls: Arc<Mutex<FocusCalls>>,
+    /// What `context` answers; `Unreadable` unless a test sets it ([`FakeFocusReader::with_context`]).
+    context: Result<FocusContext, UnconfirmedWhy>,
+    /// A written paste's control is kept and reads from this feed (§35.10); `None`: never kept.
+    follow: Option<FollowFeed>,
 }
 
 impl FakeFocusReader {
     /// The control reads `before`, then `after` once the paste went out.
     pub fn reading(before: FocusText, after: Vec<Sample>) -> Self {
-        Self { script: FocusScript::Reads { before, after }, calls: Arc::default() }
+        Self { script: FocusScript::Reads { before, after }, calls: Arc::default(), context: Err(UnconfirmedWhy::Unreadable), follow: None }
     }
 
     /// A field with `text` before its caret that stays exactly so: the paste never arrived.
@@ -1415,7 +1488,27 @@ impl FakeFocusReader {
 
     /// A reader that cannot read the focused control: every `watch` fails with `why`.
     pub fn refusing(why: UnconfirmedWhy) -> Self {
-        Self { script: FocusScript::Refuses(why), calls: Arc::default() }
+        Self { script: FocusScript::Refuses(why), calls: Arc::default(), context: Err(UnconfirmedWhy::Unreadable), follow: None }
+    }
+
+    /// A field with `before` before its caret that reads `after` once the paste went out, whose
+    /// control is kept when the engine asks (§35.10) and then reads from the returned feed.
+    pub fn following(before: &str, after: &str) -> (Self, FollowFeed) {
+        let feed = FollowFeed::default();
+        (Self { follow: Some(feed.clone()), ..Self::showing(before, after) }, feed)
+    }
+
+    /// A field whose paragraph reads `before`, `selected` and `after` around its selection, for
+    /// 从选中文字学习 (§35); nothing to paste into.
+    pub fn around(before: &str, selected: &str, after: &str) -> Self {
+        let context = FocusContext::from_parts(before, selected, after).ok_or(UnconfirmedWhy::Unreadable);
+        Self { context, ..Self::refusing(UnconfirmedWhy::Unreadable) }
+    }
+
+    /// The same reader, answering `context` with `answer`.
+    #[must_use]
+    pub fn with_context(self, answer: Result<FocusContext, UnconfirmedWhy>) -> Self {
+        Self { context: answer, ..self }
     }
 
     /// Every call so far.
@@ -1425,13 +1518,26 @@ impl FakeFocusReader {
 }
 
 impl FocusReader for FakeFocusReader {
+    fn context(&self, app: &ForegroundApp, hint: Option<&str>) -> Result<FocusContext, UnconfirmedWhy> {
+        self.calls.lock().contexts.push((app.app_id.clone(), hint.map(str::to_owned)));
+        self.context.clone()
+    }
+
     fn watch(&self, app: &ForegroundApp, expected: &Expected) -> Result<Box<dyn FocusWatch>, UnconfirmedWhy> {
-        self.calls.lock().watched.push((app.app_id.clone(), expected.tail().to_owned()));
+        {
+            let mut calls = self.calls.lock();
+            calls.watched.push((app.app_id.clone(), expected.tail().to_owned()));
+            calls.order.push("watch");
+        }
         match &self.script {
             FocusScript::Refuses(why) => Err(*why),
-            FocusScript::Reads { before, after } => {
-                Ok(Box::new(FakeFocusWatch { before: before.clone(), after: after.clone(), expected: expected.clone(), calls: self.calls.clone() }))
-            }
+            FocusScript::Reads { before, after } => Ok(Box::new(FakeFocusWatch {
+                before: before.clone(),
+                after: after.clone(),
+                expected: expected.clone(),
+                calls: self.calls.clone(),
+                follow: self.follow.clone(),
+            })),
         }
     }
 }
@@ -1442,12 +1548,47 @@ struct FakeFocusWatch {
     after: Vec<Sample>,
     expected: Expected,
     calls: Arc<Mutex<FocusCalls>>,
+    follow: Option<FollowFeed>,
 }
 
 impl FocusWatch for FakeFocusWatch {
     fn settle(self: Box<Self>, within: Duration) -> Settled {
         self.calls.lock().settled.push(within);
         decide(&self.before, &self.after, &self.expected)
+    }
+
+    fn settle_and_keep(self: Box<Self>, within: Duration) -> (Settled, Option<Box<dyn FocusFollow>>) {
+        let (calls, follow) = (self.calls.clone(), self.follow.clone());
+        let settled = self.settle(within);
+        let kept = follow.filter(|_| settled.check == InsertCheck::Written).map(|feed| {
+            let mut seen = calls.lock();
+            seen.kept += 1;
+            seen.order.push("keep");
+            drop(seen);
+            Box::new(FakeFocusFollow { feed, calls: calls.clone() }) as Box<dyn FocusFollow>
+        });
+        (settled, kept)
+    }
+}
+
+/// A kept control's scripted readings ([`FollowFeed`]); dropping it counts as a release.
+pub struct FakeFocusFollow {
+    feed: FollowFeed,
+    calls: Arc<Mutex<FocusCalls>>,
+}
+
+impl FocusFollow for FakeFocusFollow {
+    fn context(&self, _hint: Option<&str>) -> Result<FocusContext, UnconfirmedWhy> {
+        self.calls.lock().follow_reads += 1;
+        self.feed.next()
+    }
+}
+
+impl Drop for FakeFocusFollow {
+    fn drop(&mut self) {
+        let mut calls = self.calls.lock();
+        calls.released += 1;
+        calls.order.push("release");
     }
 }
 
@@ -1763,9 +1904,321 @@ pub fn history_entry(text: &str) -> crate::HistoryEntry {
         preset: None,
         origin: None,
         processed: None,
+        corrected: None,
         file: None,
         timing: None,
         glossary_sent: None,
+    }
+}
+
+/// A home take's answer (docs/dictation.md §36) as its `Answered` phase: the command 「打开客厅灯」 and
+/// Home Assistant's answer of `kind` with its sentence, no targets.
+pub fn answered(kind: crate::home::HomeAnswerKind) -> crate::DictationPhase {
+    let answer =
+        crate::home::HomeAnswer { kind, speech: Some("已打开客厅灯".into()), success: Vec::new(), failed: Vec::new(), continue_conversation: false };
+    crate::DictationPhase::Answered {
+        text: "打开客厅灯".into(),
+        raw_text: "打开客厅灯".into(),
+        duration_ms: 1500,
+        asr_ms: FAKE_LATENCY_MS,
+        answer: Box::new(answer),
+        timing: None,
+    }
+}
+
+/// The conversation a [`FakeHome`]'s answers belong to, unless [`FakeHome::with_conversation`].
+pub const FAKE_CONVERSATION_ID: &str = "fake-conversation";
+/// The version a [`FakeHome`]'s probe reports, unless [`FakeHome::with_probe`].
+pub const FAKE_HOME_VERSION: &str = "2026.11.3";
+
+/// What a [`FakeHome`] does with a command.
+#[derive(Clone)]
+enum HomeReply {
+    /// Answers it.
+    Answer(crate::home::HomeAnswer),
+    /// Fails the request.
+    Fail(crate::home::HomeError),
+    /// Never answers (a Home Assistant that hangs), the probe and the name sync neither: the call
+    /// stays pending until whoever awaits it gives up and drops it. No thread is held.
+    Never,
+}
+
+/// Home Assistant stand-in (docs/dictation.md §36): answers every command the same way — an
+/// answer of its kind, a failure, nothing — after [`FakeHome::slow`]'s delay (tokio time) and,
+/// when [`FakeHome::held`], once released; records every command it sends with the connection it
+/// came with, and answers the probe and the name sync as set. A command spends
+/// [`FakeHome::slow_to_connect`]'s time connecting and signing in, then asks `may_send` as a client
+/// does right before the command goes out: one called off is not sent, so not recorded either.
+pub struct FakeHome {
+    reply: HomeReply,
+    /// Every call waits this long first (tokio time).
+    delay: Duration,
+    /// Every command spends this long connecting and signing in (tokio time) before it asks
+    /// whether it may go out.
+    connect: Duration,
+    /// Commands connecting and signing in now.
+    connecting: AtomicUsize,
+    /// Commands `may_send` called off.
+    called_off: AtomicUsize,
+    /// The conversation every answer belongs to.
+    conversation: Option<String>,
+    probe: Result<crate::home::HomeInfo, crate::home::HomeError>,
+    /// What the name sync reads, replaceable while the fake is in use ([`FakeHome::set_names`]).
+    names: Mutex<Result<crate::home::HomeNames, crate::home::HomeError>>,
+    requests: Mutex<Vec<(crate::home::HomeConnection, crate::home::HomeRequest)>>,
+    probes: Mutex<Vec<crate::home::HomeConnection>>,
+    name_reads: Mutex<Vec<crate::home::HomeConnection>>,
+    /// Holds every command until released ([`FakeHome::held`]).
+    gate: Option<AsyncGate>,
+    /// Holds every name sync until released ([`FakeHome::holding_names`]).
+    names_gate: Option<AsyncGate>,
+}
+
+impl FakeHome {
+    /// Answers every command with `answer`.
+    pub fn answering(answer: crate::home::HomeAnswer) -> Self {
+        Self::with_reply(HomeReply::Answer(answer))
+    }
+
+    /// Answers every command as done (`action_done`), saying `speech`.
+    pub fn action_done(speech: &str) -> Self {
+        Self::answering(home_answer(crate::home::HomeAnswerKind::ActionDone, speech))
+    }
+
+    /// Answers every command as a question answered (`query_answer`), saying `speech`.
+    pub fn query_answer(speech: &str) -> Self {
+        Self::answering(home_answer(crate::home::HomeAnswerKind::QueryAnswer, speech))
+    }
+
+    /// Answers every command as not handled (`error` with Home Assistant's `code`), saying `speech`.
+    pub fn error_answer(code: &str, speech: &str) -> Self {
+        Self::answering(home_answer(crate::home::HomeAnswerKind::Error { code: code.to_owned() }, speech))
+    }
+
+    /// Fails every request with `error`; the probe and the name sync too.
+    pub fn failing(error: crate::home::HomeError) -> Self {
+        Self { probe: Err(error.clone()), names: Mutex::new(Err(error.clone())), ..Self::with_reply(HomeReply::Fail(error)) }
+    }
+
+    /// Never answers anything: a Home Assistant that hangs. Await it only under a deadline.
+    pub fn never() -> Self {
+        Self::with_reply(HomeReply::Never)
+    }
+
+    fn with_reply(reply: HomeReply) -> Self {
+        Self {
+            reply,
+            delay: Duration::ZERO,
+            connect: Duration::ZERO,
+            connecting: AtomicUsize::new(0),
+            called_off: AtomicUsize::new(0),
+            conversation: Some(FAKE_CONVERSATION_ID.to_owned()),
+            probe: Ok(crate::home::HomeInfo { version: Some(FAKE_HOME_VERSION.to_owned()), ..crate::home::HomeInfo::default() }),
+            names: Mutex::new(Ok(crate::home::HomeNames::default())),
+            requests: Mutex::new(Vec::new()),
+            probes: Mutex::new(Vec::new()),
+            name_reads: Mutex::new(Vec::new()),
+            gate: None,
+            names_gate: None,
+        }
+    }
+
+    /// Every call answers after `delay` (tokio time, so tests can pause it).
+    pub fn slow(self, delay: Duration) -> Self {
+        Self { delay, ..self }
+    }
+
+    /// Every command spends `connect` (tokio time) connecting and signing in before it asks
+    /// `may_send`: a client's TCP, TLS and WebSocket handshake and its `auth`. Nothing has gone out
+    /// meanwhile.
+    pub fn slow_to_connect(self, connect: Duration) -> Self {
+        Self { connect, ..self }
+    }
+
+    /// Commands connecting and signing in now ([`FakeHome::slow_to_connect`]); a call dropped
+    /// meanwhile counts no longer.
+    pub fn connecting(&self) -> usize {
+        self.connecting.load(Ordering::SeqCst)
+    }
+
+    /// Commands `may_send` called off right before they would have gone out: none was sent.
+    pub fn called_off(&self) -> usize {
+        self.called_off.load(Ordering::SeqCst)
+    }
+
+    /// Every command waits until a permit is [`FakeHome::release`]d, for at most `HOLD_LIMIT`
+    /// (real time: under a paused clock the limit passes as soon as the runtime idles).
+    pub fn held(self) -> Self {
+        Self { gate: Some(AsyncGate::new()), ..self }
+    }
+
+    /// Let `n` held commands through (those waiting first, then the next ones).
+    pub fn release(&self, n: usize) {
+        if let Some(gate) = &self.gate {
+            gate.permits.add_permits(n);
+        }
+    }
+
+    /// Commands waiting at the gate now.
+    pub fn waiting(&self) -> usize {
+        self.gate.as_ref().map_or(0, |g| g.waiting.load(Ordering::SeqCst))
+    }
+
+    /// Every name sync waits until a permit is [`FakeHome::release_names`]d, for at most
+    /// `HOLD_LIMIT` (real time), with the names the registries held when it asked.
+    pub fn holding_names(self) -> Self {
+        Self { names_gate: Some(AsyncGate::new()), ..self }
+    }
+
+    /// Let `n` held name syncs through.
+    pub fn release_names(&self, n: usize) {
+        if let Some(gate) = &self.names_gate {
+            gate.permits.add_permits(n);
+        }
+    }
+
+    /// Name syncs waiting at their gate now.
+    pub fn names_waiting(&self) -> usize {
+        self.names_gate.as_ref().map_or(0, |g| g.waiting.load(Ordering::SeqCst))
+    }
+
+    /// Its answers belong to `conversation` (`None`: Home Assistant gave none).
+    pub fn with_conversation(self, conversation: Option<&str>) -> Self {
+        Self { conversation: conversation.map(str::to_owned), ..self }
+    }
+
+    /// The probe answers `probe`.
+    pub fn with_probe(self, probe: Result<crate::home::HomeInfo, crate::home::HomeError>) -> Self {
+        Self { probe, ..self }
+    }
+
+    /// The name sync reads `names`.
+    pub fn with_names(self, names: crate::home::HomeNames) -> Self {
+        Self { names: Mutex::new(Ok(names)), ..self }
+    }
+
+    /// The name sync fails with `error`.
+    pub fn names_failing(self, error: crate::home::HomeError) -> Self {
+        Self { names: Mutex::new(Err(error)), ..self }
+    }
+
+    /// From the next name sync on it reads `names` (or fails), as Home Assistant's registries change.
+    pub fn set_names(&self, names: Result<crate::home::HomeNames, crate::home::HomeError>) {
+        *self.names.lock() = names;
+    }
+
+    /// Every command that went out, in order: none that `may_send` called off.
+    pub fn requests(&self) -> Vec<crate::home::HomeRequest> {
+        self.requests.lock().iter().map(|(_, request)| request.clone()).collect()
+    }
+
+    /// The connection every command came with, in order.
+    pub fn connections(&self) -> Vec<crate::home::HomeConnection> {
+        self.requests.lock().iter().map(|(connection, _)| connection.clone()).collect()
+    }
+
+    /// The connection of every probe, in order.
+    pub fn probes(&self) -> Vec<crate::home::HomeConnection> {
+        self.probes.lock().clone()
+    }
+
+    /// The connection of every name sync, in order.
+    pub fn name_reads(&self) -> Vec<crate::home::HomeConnection> {
+        self.name_reads.lock().clone()
+    }
+
+    /// The configured delay.
+    async fn delay(&self) {
+        if !self.delay.is_zero() {
+            tokio::time::sleep(self.delay).await;
+        }
+    }
+
+    /// The probe's and the name sync's wait: the delay, and no end for [`FakeHome::never`].
+    async fn read_wait(&self) {
+        self.delay().await;
+        if matches!(self.reply, HomeReply::Never) {
+            std::future::pending::<()>().await;
+        }
+    }
+}
+
+/// One call counted in `count` for as long as it runs: a call dropped halfway (its take cancelled)
+/// counts no longer either.
+struct Counted<'a>(&'a AtomicUsize);
+
+impl<'a> Counted<'a> {
+    fn new(count: &'a AtomicUsize) -> Self {
+        count.fetch_add(1, Ordering::SeqCst);
+        Self(count)
+    }
+}
+
+impl Drop for Counted<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// An answer of `kind` saying `speech`, with no targets.
+fn home_answer(kind: crate::home::HomeAnswerKind, speech: &str) -> crate::home::HomeAnswer {
+    crate::home::HomeAnswer { kind, speech: Some(speech.to_owned()), success: Vec::new(), failed: Vec::new(), continue_conversation: false }
+}
+
+impl std::fmt::Debug for FakeHome {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FakeHome").field("requests", &self.requests.lock().len()).finish_non_exhaustive()
+    }
+}
+
+#[async_trait]
+impl crate::home::HomeAssistant for FakeHome {
+    async fn probe(&self, connection: &crate::home::HomeConnection) -> Result<crate::home::HomeInfo, crate::home::HomeError> {
+        self.probes.lock().push(connection.clone());
+        self.read_wait().await;
+        self.probe.clone()
+    }
+
+    async fn run_intent(
+        &self,
+        connection: &crate::home::HomeConnection,
+        request: &crate::home::HomeRequest,
+        may_send: &(dyn Fn() -> bool + Send + Sync),
+    ) -> Result<crate::home::HomeRun, crate::home::HomeError> {
+        if !self.connect.is_zero() {
+            let _connecting = Counted::new(&self.connecting);
+            tokio::time::sleep(self.connect).await;
+        }
+        // Connected and signed in: the command goes out now, unless the take was cancelled.
+        if !may_send() {
+            self.called_off.fetch_add(1, Ordering::SeqCst);
+            return Ok(crate::home::HomeRun::Cancelled);
+        }
+        self.requests.lock().push((connection.clone(), request.clone()));
+        if let Some(gate) = &self.gate {
+            gate.pass().await;
+        }
+        self.delay().await;
+        match &self.reply {
+            HomeReply::Answer(answer) => Ok(crate::home::HomeRun::Answered(crate::home::HomeOutcome {
+                answer: answer.clone(),
+                conversation_id: self.conversation.clone(),
+                latency_ms: FAKE_LATENCY_MS,
+            })),
+            HomeReply::Fail(error) => Err(error.clone()),
+            HomeReply::Never => std::future::pending().await,
+        }
+    }
+
+    async fn names(&self, connection: &crate::home::HomeConnection) -> Result<crate::home::HomeNames, crate::home::HomeError> {
+        self.name_reads.lock().push(connection.clone());
+        // What the registries hold when the sync asks, whenever its answer comes.
+        let names = self.names.lock().clone();
+        if let Some(gate) = &self.names_gate {
+            gate.pass().await;
+        }
+        self.read_wait().await;
+        names
     }
 }
 
@@ -1815,6 +2268,9 @@ pub fn ports_live(streaming: Arc<FakeStreaming>) -> DictationPorts {
 
 /// Id of the fake catalogue's streaming entry (the real catalogue's `zipformer-stream-zh-en`).
 pub const FAKE_STREAMING_MODEL_ID: &str = "zipformer-stream-zh-en";
+
+/// Id of the entry [`FakeModels::with_medasr`] adds (the real catalogue's `medasr`).
+pub const FAKE_MEDICAL_MODEL_ID: &str = "medasr";
 
 /// A model library standing in for `voltip_asr_local::ModelStore`: a fixed catalogue whose
 /// downloads finish after `steps` progress reports (or fail / hang for a cancel), so the core's
@@ -1936,6 +2392,35 @@ impl FakeModels {
         self
     }
 
+    /// The catalogue plus an entry like MedASR (docs/dictation.md §10.10): the medical tier,
+    /// English only, whole takes only, under the HAI-DEF terms (not agreed to: the core fills that
+    /// in). It comes last, so the other entries keep their places.
+    pub fn with_medasr(self) -> Self {
+        use crate::models::{CAPABILITY_OFFLINE, CAPABILITY_WHOLE_TAKE_ONLY, ModelFileView, ModelInstallState, ModelState};
+        let root = self.root.lock().clone();
+        let size_bytes = 4096;
+        let urls = ["https://huggingface.co", "https://hf-mirror.com"].map(|base| format!("{base}/example/medasr/resolve/main/medasr-Q8_0.gguf"));
+        self.entries.lock().push(ModelState {
+            id: FAKE_MEDICAL_MODEL_ID.into(),
+            name: "医学口述".into(),
+            engine: "transcribe_cpp".into(),
+            tier: "medical".into(),
+            capabilities: vec![CAPABILITY_OFFLINE.into(), CAPABILITY_WHOLE_TAKE_ONLY.into()],
+            languages: vec!["en".into()],
+            size_bytes,
+            description: "fake".into(),
+            recommended: false,
+            repo: "example/medasr".into(),
+            dir: root.join(FAKE_MEDICAL_MODEL_ID).to_string_lossy().into_owned(),
+            files: vec![ModelFileView { name: "medasr-Q8_0.gguf".into(), size_bytes, urls: urls.to_vec() }],
+            package: None,
+            terms: Some(crate::model_terms::ModelTermsView { kind: crate::model_terms::ModelTerms::HaiDef, accepted: false }),
+            active: false,
+            state: ModelInstallState::NotInstalled,
+        });
+        self
+    }
+
     /// Mark `id` as installed before the core starts.
     pub fn with_installed(self, id: &str) -> Self {
         for m in self.entries.lock().iter_mut() {
@@ -1965,6 +2450,7 @@ impl FakeModels {
                 dir: String::new(),
                 files: Vec::new(),
                 package: None,
+                terms: None,
                 active: false,
                 state: ModelInstallState::NotInstalled,
             },
@@ -1982,6 +2468,7 @@ impl FakeModels {
                 dir: String::new(),
                 files: Vec::new(),
                 package: None,
+                terms: None,
                 active: false,
                 state: ModelInstallState::NotInstalled,
             },
@@ -1999,6 +2486,7 @@ impl FakeModels {
                 dir: String::new(),
                 files: Vec::new(),
                 package: None,
+                terms: None,
                 active: false,
                 state: ModelInstallState::NotInstalled,
             },
@@ -2480,6 +2968,121 @@ mod tests {
         let streaming = library.iter().find(|m| m.id == FAKE_STREAMING_MODEL_ID).unwrap();
         assert!(streaming.is_streaming() && streaming.state.is_installed());
         assert!(library.iter().filter(|m| !m.is_streaming()).all(|m| m.capabilities == ["offline"] && !m.state.is_installed()));
+
+        // docs/dictation.md §36: Home Assistant's stand-in.
+        use crate::home::{HomeAnswerKind, HomeAssistant, HomeConnection, HomeError, HomeFailure, HomeInfo, HomeNames, HomeOutcome, HomeRequest, HomeRun};
+        let connection = HomeConnection { url: "http://192.168.1.20:8123".into(), token: "token".into(), pipeline: Some("01hx".into()) };
+        let request = |text: &str| HomeRequest { text: text.into(), conversation_id: None, pipeline: Some("01hx".into()) };
+        // A take nobody cancelled lets its command out.
+        let send = || true;
+        let answered = |run: HomeRun| -> HomeOutcome {
+            match run {
+                HomeRun::Answered(outcome) => outcome,
+                HomeRun::Cancelled => panic!("called off although the take let it out"),
+            }
+        };
+        let done = FakeHome::action_done("已打开客厅灯");
+        let outcome = answered(done.run_intent(&connection, &request("打开客厅灯"), &send).await.unwrap());
+        assert_eq!((outcome.answer.kind, outcome.answer.speech.as_deref()), (HomeAnswerKind::ActionDone, Some("已打开客厅灯")));
+        assert!(outcome.answer.success.is_empty() && outcome.answer.failed.is_empty() && !outcome.answer.continue_conversation);
+        assert_eq!((outcome.conversation_id.as_deref(), outcome.latency_ms), (Some(FAKE_CONVERSATION_ID), FAKE_LATENCY_MS));
+        assert_eq!(done.requests(), vec![request("打开客厅灯")]);
+        assert_eq!(done.connections(), vec![connection.clone()]);
+        assert_eq!(done.probe(&connection).await.unwrap(), HomeInfo { version: Some(FAKE_HOME_VERSION.into()), ..HomeInfo::default() });
+        assert_eq!(done.names(&connection).await.unwrap(), HomeNames::default());
+        assert_eq!((done.probes(), done.name_reads()), (vec![connection.clone()], vec![connection.clone()]));
+        assert!(format!("{done:?}").contains("requests: 1"));
+        let asked = FakeHome::query_answer("23 度").with_conversation(None);
+        let outcome = answered(asked.run_intent(&connection, &request("客厅温度是多少"), &send).await.unwrap());
+        assert_eq!((outcome.answer.kind, outcome.conversation_id), (HomeAnswerKind::QueryAnswer, None));
+        let refused = FakeHome::error_answer("no_valid_targets", "没有找到书房灯");
+        let outcome = answered(refused.run_intent(&connection, &request("打开书房灯"), &send).await.unwrap());
+        assert_eq!(outcome.answer.kind, HomeAnswerKind::Error { code: "no_valid_targets".into() });
+        let answer = home_answer(HomeAnswerKind::Unknown, "要打开吗？");
+        assert_eq!(answered(FakeHome::answering(answer.clone()).run_intent(&connection, &request("x"), &send).await.unwrap()).answer, answer);
+        let names = HomeNames { areas: vec![crate::home::HomeArea { name: "客厅".into(), aliases: Vec::new() }], ..HomeNames::default() };
+        let named = FakeHome::action_done("好").with_names(names.clone()).with_probe(Ok(HomeInfo::default()));
+        assert_eq!(named.names(&connection).await.unwrap(), names);
+        assert_eq!(named.probe(&connection).await.unwrap(), HomeInfo::default());
+        let unnamed = FakeHome::action_done("好").names_failing(HomeError::new(HomeFailure::Protocol));
+        assert_eq!(unnamed.names(&connection).await.unwrap_err().failure, HomeFailure::Protocol);
+        unnamed.set_names(Ok(names.clone()));
+        assert_eq!(unnamed.names(&connection).await.unwrap(), names, "the registries changed");
+        let down = FakeHome::failing(HomeError::new(HomeFailure::Unreachable));
+        assert_eq!(down.run_intent(&connection, &request("x"), &send).await.unwrap_err().failure, HomeFailure::Unreachable);
+        assert_eq!(down.probe(&connection).await.unwrap_err().failure, HomeFailure::Unreachable);
+        assert_eq!(down.names(&connection).await.unwrap_err().failure, HomeFailure::Unreachable);
+        assert_eq!(down.requests().len(), 1, "a failed request is recorded too");
+        // Slow, hanging and held: a hanging one answers nothing, ever; a held one waits for a permit.
+        let slow = FakeHome::action_done("好").slow(Duration::from_millis(20));
+        let started = std::time::Instant::now();
+        slow.run_intent(&connection, &request("x"), &send).await.unwrap();
+        slow.probe(&connection).await.unwrap();
+        assert!(started.elapsed() >= Duration::from_millis(40), "each call waited out the delay");
+        // Connecting and signing in first, then the question: a command called off is not sent.
+        let shy = FakeHome::action_done("好").slow_to_connect(Duration::from_millis(20));
+        let asks = AtomicUsize::new(0);
+        let cancelled = || {
+            asks.fetch_add(1, Ordering::SeqCst);
+            false
+        };
+        let started = std::time::Instant::now();
+        assert_eq!(shy.run_intent(&connection, &request("x"), &cancelled).await.unwrap(), HomeRun::Cancelled);
+        assert!(started.elapsed() >= Duration::from_millis(20), "it connected and signed in first");
+        assert_eq!((asks.load(Ordering::SeqCst), shy.called_off(), shy.requests().len()), (1, 1, 0), "asked once, called off, nothing sent");
+        answered(shy.run_intent(&connection, &request("y"), &send).await.unwrap());
+        assert_eq!((shy.called_off(), shy.requests()), (1, vec![request("y")]), "let out, it is sent");
+        // While it connects nothing has gone out; a call dropped then (its take cancelled) is gone.
+        let distant = Arc::new(FakeHome::action_done("好").slow_to_connect(Duration::from_secs(60)));
+        let call = {
+            let (distant, connection) = (distant.clone(), connection.clone());
+            tokio::spawn(async move { distant.run_intent(&connection, &request("z"), &|| true).await })
+        };
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while distant.connecting() == 0 && std::time::Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+        assert_eq!((distant.connecting(), distant.requests().len()), (1, 0), "connecting: nothing out yet");
+        call.abort();
+        assert!(call.await.unwrap_err().is_cancelled());
+        assert_eq!((distant.connecting(), distant.called_off(), distant.requests().len()), (0, 0, 0), "dropped while connecting: never asked, never sent");
+        let hung = FakeHome::never();
+        let quick = Duration::from_millis(30);
+        assert!(tokio::time::timeout(quick, hung.run_intent(&connection, &request("x"), &send)).await.is_err());
+        assert!(tokio::time::timeout(quick, hung.probe(&connection)).await.is_err());
+        assert!(tokio::time::timeout(quick, hung.names(&connection)).await.is_err());
+        assert_eq!((hung.requests().len(), hung.probes().len(), hung.name_reads().len()), (1, 1, 1));
+        let held = Arc::new(FakeHome::action_done("好").held());
+        let call = {
+            let (held, connection) = (held.clone(), connection.clone());
+            tokio::spawn(async move { held.run_intent(&connection, &request("x"), &|| true).await })
+        };
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while held.waiting() == 0 && std::time::Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+        assert_eq!((held.waiting(), held.requests().len()), (1, 1), "recorded, and held at the gate");
+        held.release(1);
+        assert!(call.await.unwrap().is_ok());
+        assert_eq!(held.waiting(), 0);
+        let free = FakeHome::action_done("好");
+        free.release(1);
+        free.release_names(1);
+        assert_eq!((free.waiting(), free.names_waiting()), (0, 0), "nothing to hold without a gate");
+        let holding = Arc::new(FakeHome::action_done("好").with_names(names.clone()).holding_names());
+        let sync = {
+            let (holding, connection) = (holding.clone(), connection.clone());
+            tokio::spawn(async move { holding.names(&connection).await })
+        };
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while holding.names_waiting() == 0 && std::time::Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+        assert_eq!(holding.names_waiting(), 1);
+        holding.set_names(Ok(HomeNames::default()));
+        holding.release_names(1);
+        assert_eq!(sync.await.unwrap().unwrap(), names, "the names of when it asked");
+        assert_eq!(holding.names_waiting(), 0);
     }
 
     /// The scripted streaming session: one word per 100 ms chunk, an endpoint after the fourth,

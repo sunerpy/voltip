@@ -37,7 +37,7 @@ pub const KEYSTORE_SERVICE: &str = "dev.voltip.mobile";
 /// desktop-only commands (the local speech service's, the MCP service's, the recording cache's and
 /// the automatic backups', docs/dictation.md §23.6, §25, §26, §4.6.1) that `tests/ipc.rs` lists as
 /// `DESKTOP_ONLY`.
-pub const COMMANDS: [&str; 123] = [
+pub const COMMANDS: [&str; 126] = [
     "core_state",
     "pairing_start",
     "pairing_join_code",
@@ -83,6 +83,7 @@ pub const COMMANDS: [&str; 123] = [
     "engines_quota_reset",
     "provider_probe",
     "provider_models_refresh",
+    "chat_thinking_options",
     "provider_console_open",
     "project_link_open",
     "guide_open",
@@ -114,6 +115,8 @@ pub const COMMANDS: [&str; 123] = [
     "model_import",
     "model_folder_open",
     "model_link_open",
+    "model_terms_accept",
+    "model_terms_open",
     "models_location_choose",
     "models_location_reset",
     "models_location_cancel",
@@ -507,6 +510,12 @@ fn provider_models_refresh(bridge: tauri::State<'_, Bridge>, provider: ProviderI
     Ok(bridge.dispatch(UiCommand::ProviderModelsRefresh { provider, kind })?)
 }
 
+/// Local lookup for a draft. No credentials or HTTP calls.
+#[tauri::command]
+fn chat_thinking_options(base_url: String, model: String) -> Vec<voltip_core::ChatThinking> {
+    voltip_cloud::chat_thinking_options(&base_url, &model)
+}
+
 /// Open the vendor's API-key page (the given site's), its page of free quota and usage, or the page
 /// where its service is activated, in the phone's browser. Only catalogue URLs can be opened: the webview names a provider, a page and a
 /// site, never a URL (as on the desktop).
@@ -746,6 +755,16 @@ fn model_folder_open(_id: String) -> Result<(), String> {
 
 #[tauri::command]
 fn model_link_open(_id: String, _file: String, _source: usize) -> Result<(), String> {
+    Err(MODELS_UNAVAILABLE.to_owned())
+}
+
+#[tauri::command]
+fn model_terms_accept(_id: String) -> Result<(), String> {
+    Err(MODELS_UNAVAILABLE.to_owned())
+}
+
+#[tauri::command]
+fn model_terms_open(_id: String, _link: String) -> Result<(), String> {
     Err(MODELS_UNAVAILABLE.to_owned())
 }
 
@@ -1254,6 +1273,7 @@ pub fn build_app<R: Runtime>(
             engines_quota_reset,
             provider_probe,
             provider_models_refresh,
+            chat_thinking_options,
             provider_console_open,
             project_link_open,
             guide_open,
@@ -1285,6 +1305,8 @@ pub fn build_app<R: Runtime>(
             model_import,
             model_folder_open,
             model_link_open,
+            model_terms_accept,
+            model_terms_open,
             models_location_choose,
             models_location_reset,
             models_location_cancel,

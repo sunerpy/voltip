@@ -1,6 +1,10 @@
 import {
   choosesInterface,
   applyProviderDraft,
+  chatDraft,
+  chatDraftIssue,
+  chatReasoningWarning,
+  automaticChat,
   asrAbilities,
   asrAbilityHelp,
   asrCardAbilities,
@@ -192,6 +196,131 @@ describe("engine drafts (provider cards, desktop and phone)", () => {
       asr_provider: "builtin",
       llm_provider: "deepseek",
     });
+  });
+
+  // #311: a saved model is still service.model when the draft clears its override.
+  // The next request uses the first preset and the current draft URL instead.
+  it("regression: Chat settings follow the effective URL and model, including a cleared override", () => {
+    const llm = service({
+      model: "old",
+      presets: ["Model"],
+      default_base_url: "https://a.test/v1",
+    });
+    const vendor = provider({ llm });
+    const first = { model: "Model", base_url: "https://a.test/v1", max_tokens: 2048 };
+    const second = { model: "old", base_url: "https://a.test/v1", thinking: "off" as const };
+    const settings = {
+      ...SETTINGS,
+      providers: { groq: { asr_model: "asr", llm_model: "old", chat_options: [first, second] } },
+    };
+    const draft = providerDraft(settings, "groq", "llm");
+    const active = chatDraft(settings, vendor, "llm", draft);
+    expect(active).toMatchObject({ model: "old", thinking: "off", limit: "auto" });
+    const cleared = { ...draft, model: " ", chat: active };
+    const current = chatDraft(settings, vendor, "llm", cleared);
+    expect(current).toMatchObject({ model: "Model", limit: "custom", customTokens: "2048" });
+    expect(current?.thinking).toBeUndefined();
+    expect(chatDraft(settings, vendor, "llm", { ...draft, model: " model " })?.limit).toBe("auto");
+    expect(
+      chatDraft(settings, vendor, "llm", { ...draft, baseUrl: " https://a.test/v1/// " }),
+    ).toEqual(active);
+    expect(
+      chatDraft(settings, vendor, "llm", { ...draft, baseUrl: "https://b.test/v1" })?.thinking,
+    ).toBeUndefined();
+    expect(chatDraft(settings, provider({ id: "custom", llm }), "llm", cleared)?.limit).toBe(
+      "auto",
+    );
+    const reset = applyProviderDraft(
+      settings,
+      "groq",
+      "llm",
+      cleared,
+      current && automaticChat(current),
+    );
+    expect(reset.providers?.groq).toEqual({ asr_model: "asr", chat_options: [second] });
+    expect(settings.providers.groq.chat_options).toEqual([first, second]);
+  });
+
+  it("keeps incomplete, private and non-Chat targets out of the advanced fields", () => {
+    const custom = provider({ id: "custom", key: "optional", llm: service({ model: "old" }) });
+    const draft = { key: "test-key", model: "new", baseUrl: "https://example.test/v1" };
+    const form = (patch: Partial<typeof draft>) =>
+      chatDraft(SETTINGS, custom, "llm", { ...draft, ...patch });
+    expect(checkProviderDraft({ ...draft, model: "" }, custom, "llm", t)).toBe(
+      t("engines.check.missingModel"),
+    );
+    expect(form({ model: "" })).toBeUndefined();
+    expect(form({ model: "字".repeat(513) })).toBeUndefined();
+    expect(form({ model: "字".repeat(512) })).toBeDefined();
+    for (const baseUrl of [
+      "",
+      "ftp://a.test",
+      "https://u:p@a.test/v1",
+      "https://u@a.test",
+      "https://a.test/#x",
+      "https://a.test?key=x",
+      "https://a.test/" + "x".repeat(2048),
+    ]) {
+      expect(form({ baseUrl })).toBeUndefined();
+    }
+    expect(chatDraft(SETTINGS, custom, "llm", { ...draft, api: "responses" })).toBeUndefined();
+    expect(chatDraft(SETTINGS, custom, "asr", draft)).toBeUndefined();
+    expect(
+      chatDraft(SETTINGS, provider({ id: "builtin", llm: service() }), "llm", draft),
+    ).toBeUndefined();
+  });
+
+  it("warns only for valid low limits when the model may spend them on reasoning", () => {
+    const base = {
+      provider: "custom" as const,
+      baseUrl: "https://example.test",
+      model: "m",
+      limit: "custom",
+      customTokens: "256",
+      thinking: undefined,
+    };
+    for (const thinking of ["provider_default", "on", "low", "medium", "high", "max"] as const) {
+      const chat = { ...base, thinking };
+      expect(chatReasoningWarning(chat, [thinking])).toBe(true);
+      expect(chatDraftIssue(SETTINGS, chat, t)).toBeUndefined();
+      expect(chatReasoningWarning({ ...chat, limit: "auto" }, [thinking])).toBe(false);
+    }
+    expect(chatReasoningWarning(base, [])).toBe(false);
+    expect(chatReasoningWarning(base, ["provider_default"])).toBe(true);
+    expect(chatReasoningWarning({ ...base, thinking: "off" }, ["off", "on"])).toBe(false);
+    for (const customTokens of ["", "255", "256.5", "1e3", "2048", "65536", "65537"]) {
+      expect(chatReasoningWarning({ ...base, customTokens }, ["low"])).toBe(false);
+    }
+  });
+
+  it("only saves integer token limits within bounds, and a full list can still be edited", () => {
+    const rows = Array.from({ length: 64 }, (_, id) => ({
+      model: String(id),
+      base_url: "http://a.test/v1",
+      max_tokens: 4096,
+    }));
+    const settings = { ...SETTINGS, providers: { groq: { chat_options: rows } } };
+    const vendor = provider({ llm: service({ default_base_url: rows[0]?.base_url }) });
+    const draft = { key: "", model: "0", baseUrl: "" };
+    const active = chatDraft(settings, vendor, "llm", draft);
+    if (!active) throw new Error("missing draft");
+    for (const n of ["", "255", "65537", "50e2", "512.1", " +1024 "]) {
+      expect(chatDraftIssue(settings, { ...active, limit: "custom", customTokens: n }, t)).toBe(
+        t("engines.chat.invalidTokens"),
+      );
+    }
+    for (const n of ["256", "65536"]) {
+      const next = { ...active, limit: "custom", customTokens: n };
+      expect(chatDraftIssue(settings, next, t)).toBeUndefined();
+      const saved = applyProviderDraft(settings, "groq", "llm", draft, next).providers?.groq
+        ?.chat_options;
+      expect(saved).toHaveLength(64);
+      expect(saved?.[0]?.max_tokens).toBe(Number(n));
+    }
+    expect(chatDraftIssue(settings, { ...active, model: "new" }, t)).toBe(
+      t("engines.chat.tooMany"),
+    );
+    expect(chatDraftIssue(settings, { ...automaticChat(active), model: "new" }, t)).toBeUndefined();
   });
 
   it("offers the model in effect, the presets and the listed ones, once each", () => {
@@ -767,5 +896,99 @@ describe("what a recognition model does with a take and the dictionary (docs/dic
       t("engines.ability.realtimeHelp"),
       t("engines.ability.promptHelp"),
     ]);
+  });
+
+  it("regression: iFlytek dictation's drawer says it settles one sentence per session, so 边说边输入 types at the release (docs/dictation.md §3.15, §12)", () => {
+    // The review of 边说边输入 on realtime models, 2026-11-23: iFlytek's 语音听写 (`iat`) settles its
+    // words only when a session ends — a pause of `vad_eos` (10 s) or 55 seconds of speech
+    // (voltip-asr iflytek.rs `VAD_EOS_MS`, `SESSION_MS`) — so 边说边输入 typed nothing until the
+    // release, and nothing said so.
+    const desktop = { previews: true, providerPreview: true, localPreview: "missing" as const };
+    expect(asrAbilityHelp("iflytek", "", "iat", desktop, t)).toEqual([
+      t("engines.ability.realtimeHelp"),
+      t("engines.ability.noGlossaryHelp"),
+      "讯飞语音听写一次只确定一句话（停顿 10 秒或说满 55 秒）：「边说边输入」要等松开后才输入。",
+    ]);
+    expect(asrAbilityHelp("iflytek", "", "iat", desktop, en)[2]).toBe(
+      "iFlytek dictation settles one sentence at a time (after a 10-second pause or 55 seconds of speech): “Type as you speak” types it when you release.",
+    );
+    // Its realtime transcription settles sentences as they end, and the phone types nothing.
+    expect(asrAbilityHelp("iflytek_rtasr", "", "rtasr", desktop, t)).toHaveLength(2);
+    expect(
+      asrAbilityHelp(
+        "iflytek",
+        "",
+        "iat",
+        { previews: false, providerPreview: true, localPreview: "none" },
+        t,
+      ),
+    ).toHaveLength(2);
+  });
+
+  it("regression: in 边说边识别 and 边说边输入 the built-in service's line says it recognises each sentence, and what shows while you speak follows the switches (docs/dictation.md §3.15, §11.10)", () => {
+    // Review of the 2026-11-23 change (the built-in service writes the text of the streaming
+    // output modes whatever 服务商的实时文字 says): its drawer still said 「松开后识别整段录音」 in
+    // those modes, where each sentence goes to it once finished and only the last one after release.
+    const desktop = { previews: true, providerPreview: true, localPreview: "missing" as const };
+    const line = (shell: Parameters<typeof asrAbilityHelp>[3]) =>
+      asrAbilityHelp("builtin", "", "Qwen/Qwen3-ASR-1.7B", shell, t)[0];
+    for (const outputMode of ["streaming_final", "live_inject"] as const) {
+      expect(line({ ...desktop, outputMode })).toBe(
+        "使用「边说边识别」或「边说边输入」时，每句话说完由内置服务识别，松开后只识别最后一句；说话时由内置服务显示预览，约每 2 秒更新一次。",
+      );
+      // 服务商的实时文字 off: the built-in service still writes the text; the pill shows the Live
+      // preview model's words while it can, none otherwise.
+      expect(
+        line({ ...desktop, outputMode, providerPreview: false, localPreview: "installed" }),
+      ).toBe(
+        "使用「边说边识别」或「边说边输入」时，每句话说完由内置服务识别，松开后只识别最后一句；说话时由本机的「实时预览」模型显示预览。",
+      );
+      for (const localPreview of ["missing", "off"] as const)
+        expect(line({ ...desktop, outputMode, providerPreview: false, localPreview })).toBe(
+          "使用「边说边识别」或「边说边输入」时，每句话说完由内置服务识别，松开后只识别最后一句；说话时不显示文字。",
+        );
+    }
+    // 整段输出, and a caller that names no mode: the whole-take lines, as before.
+    expect(line({ ...desktop, outputMode: "whole_take" })).toBe(t("engines.ability.previewHelp"));
+    expect(line(desktop)).toBe(t("engines.ability.previewHelp"));
+    expect(
+      line({
+        ...desktop,
+        outputMode: "whole_take",
+        providerPreview: false,
+        localPreview: "installed",
+      }),
+    ).toBe(t("engines.ability.wholeLocalHelp"));
+    // The phone shows no preview, so its built-in service recognises the whole recording.
+    expect(
+      line({
+        previews: false,
+        providerPreview: true,
+        localPreview: "none",
+        outputMode: "streaming_final",
+      }),
+    ).toBe(t("engines.ability.wholeHelp"));
+    // The terms line does not change with the mode.
+    expect(
+      asrAbilityHelp(
+        "builtin",
+        "",
+        "Qwen/Qwen3-ASR-1.7B",
+        { ...desktop, outputMode: "live_inject" },
+        t,
+      )[1],
+    ).toBe(t("engines.ability.promptHelp"));
+    // The English lines name the modes as the output mode cards do.
+    expect(
+      asrAbilityHelp(
+        "builtin",
+        "",
+        "Qwen/Qwen3-ASR-1.7B",
+        { ...desktop, outputMode: "streaming_final" },
+        en,
+      )[0],
+    ).toBe(
+      "In “While you speak” and “Type as you speak”, the built-in service recognises each sentence once you finish it, so only the last one is left after you let go; it shows a preview while you speak, updated about every 2 seconds.",
+    );
   });
 });

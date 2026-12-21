@@ -41,6 +41,7 @@ pub(super) fn entry(text: &str) -> HistoryEntry {
         preset: None,
         origin: None,
         processed: None,
+        corrected: None,
         file: None,
         timing: None,
         glossary_sent: None,
@@ -288,6 +289,7 @@ fn the_timeline_and_the_glossary_mark_round_trip_and_older_entries_read_without(
         asr_ms: 655,
         refine_ms: Some(2_410),
         insert_ms: 96,
+        home_ms: None,
         done_ms: 6_731,
     };
     let timed = HistoryEntry { timing: Some(timing), glossary_sent: Some(false), ..plain };
@@ -463,12 +465,19 @@ fn corrected_chars_count_changed_characters_without_white_space() {
 fn only_dictations_count_toward_the_statistics() {
     assert!(counts_for_stats(&entry("听写")));
     assert!(!counts_for_stats(&HistoryEntry { kind: TakeKind::Edit, ..entry("编辑") }));
+    assert!(!counts_for_stats(&HistoryEntry { kind: TakeKind::Home, ..entry("家居") }), "nor a home take's command (docs/dictation.md §36)");
     let phone = |kind| HistoryEntry { origin: Some(EntryOrigin { device: "Pixel 8".into(), kind }), ..entry("手机") };
     assert!(counts_for_stats(&phone(OriginKind::Take)), "the phone as a microphone is a dictation");
     assert!(!counts_for_stats(&phone(OriginKind::Typed)));
     assert!(!counts_for_stats(&phone(OriginKind::Clipboard)));
     // docs/dictation.md §31: an imported file is no dictation (it may hold other people's words).
     assert!(!counts_for_stats(&imported(entry("导入"))));
+}
+
+/// The `kind` column names each kind by its wire name.
+#[test]
+fn the_kind_column_names_each_kind_by_its_wire_name() {
+    assert_eq!(TakeKind::ALL.map(derived::kind_name), TakeKind::ALL.map(TakeKind::as_str));
 }
 
 /// `entry` as the transcript of an imported file.
@@ -540,6 +549,32 @@ fn regression_a_paste_that_was_not_written_is_found_by_the_not_inserted_filter()
     let failed = reader.query(&page(HistoryQuery { failed: true, ..Default::default() })).unwrap();
     let texts: Vec<_> = failed.entries.iter().map(|e| e.raw_text.as_str()).collect();
     assert_eq!(texts, ["只复制", "没有写进去"]);
+}
+
+/// PR #301: the mock found 編程開發, but SQLite rows written by 0.3.3 only indexed
+/// 编程开发 and Coding. Existing entries and copies must work without a rewrite.
+#[test]
+fn regression_localized_scene_search_finds_old_rows_without_matching_user_scenes() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = HistoryStore::open(dir.path());
+    let scene = SceneRef { id: Uuid::new_v4(), name: "coding".into(), builtin: Some(BuiltinScene::Coding) };
+    let old = HistoryEntry { scene: Some(scene.clone()), ..entry("old") };
+    let user = HistoryEntry { scene: Some(SceneRef { builtin: None, ..scene.clone() }), ..entry("user") };
+    let broken = HistoryEntry { scene: Some(scene), ..entry("broken") };
+    let text = HistoryEntry { starred: true, ..entry("編程筆記") };
+    for row in [&old, &user, &broken, &text] {
+        store.push(row.clone(), MAX_ENTRIES).unwrap();
+    }
+    let conn = rusqlite::Connection::open(dir.path().join(HISTORY_DB_FILE_NAME)).unwrap();
+    conn.execute("UPDATE entries SET search = ? WHERE id = ?", ["编程开发\u{1f}coding\u{1f}old", &old.id.to_string()]).unwrap();
+    conn.execute("UPDATE entries SET json = '{' WHERE id = ?", [broken.id.to_string()]).unwrap();
+    let reader = HistoryReader::new(dir.path());
+    let find = |q: &str, starred| reader.query(&page(HistoryQuery { query: q.into(), starred, ..Default::default() })).unwrap();
+    let full = find(" 編程開發 ", false);
+    assert_eq!(full.matching, 1);
+    assert_eq!(full.entries, [old]);
+    assert_eq!(find("編程", false).matching, 2, "the translated scene and the actual text");
+    assert_eq!(find("編程", true).entries, [text], "other filters still apply to both matches");
 }
 
 /// docs/dictation.md §4.4: filters and search as the history page applied them, now in the
@@ -769,6 +804,49 @@ fn twenty_thousand_entries_open_search_and_count_in_time() {
     assert!(counted < Duration::from_millis(100), "stats {counted:?}");
 }
 
+/// 从选中文字学习 (docs/dictation.md §35): the user's correction is stored beside the entry's own
+/// text (which stays what was inserted), replaces an earlier one, is searched, read back by
+/// `recent_texts`, cleared with `None`, and absent from the JSON until it exists; an unknown id
+/// stores nothing.
+#[test]
+fn a_correction_is_stored_beside_the_entry_searched_and_read_with_the_recent_texts() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = HistoryStore::open(dir.path());
+    let take = entry("我在用 Quinn for max 做测试");
+    store.push(take.clone(), MAX_ENTRIES).unwrap();
+    assert!(!serde_json::to_string(&take).unwrap().contains("corrected"));
+    let corrected = |text: &str, at_ms| CorrectedText { text: text.into(), at_ms, via: CorrectionVia::Selection };
+    assert!(store.set_corrected(take.id, Some(corrected("我在用 Qwen max 做测试", 1))).unwrap());
+    assert!(store.set_corrected(take.id, Some(corrected("我在用 Qwen 4 max 做测试", 2))).unwrap(), "replaces the earlier one");
+    assert!(!store.set_corrected(Uuid::new_v4(), Some(corrected("x", 3))).unwrap());
+    let stored = HistoryStore::open(dir.path()).get(take.id).unwrap().unwrap();
+    assert_eq!(stored.text, take.text, "the inserted text stays");
+    assert_eq!(stored.corrected, Some(Box::new(corrected("我在用 Qwen 4 max 做测试", 2))));
+    let json = serde_json::to_value(&stored).unwrap();
+    assert_eq!(json["corrected"], serde_json::json!({ "text": "我在用 Qwen 4 max 做测试", "at_ms": 2, "via": "selection" }));
+    let reader = HistoryReader::new(dir.path());
+    assert_eq!(reader.query(&page(HistoryQuery { query: "qwen 4".into(), ..Default::default() })).unwrap().entries.len(), 1);
+    assert_eq!(reader.recent_texts(10).unwrap()[0].corrected.as_deref(), Some("我在用 Qwen 4 max 做测试"));
+    assert!(store.set_corrected(take.id, None).unwrap());
+    assert_eq!(store.get(take.id).unwrap().unwrap().corrected, None);
+    assert_eq!(reader.recent_texts(10).unwrap()[0].corrected, None);
+    assert!(reader.query(&page(HistoryQuery { query: "qwen 4".into(), ..Default::default() })).unwrap().entries.is_empty(), "cleared: not searched");
+}
+
+/// Regression (goal review of PR #260, 2026-11-18): the stored correction's `via` is the wire the
+/// experimental field tracking (docs/dictation.md §35, a later version) writes too. With only
+/// `selection` known, an entry it corrected (`follow`) — synced from a phone's copy, or read after
+/// going back a version — would not load at all.
+#[test]
+fn regression_a_correction_read_in_the_field_loads() {
+    let mut json = serde_json::to_value(entry("我在用 Quinn for max 做测试")).unwrap();
+    json["corrected"] = serde_json::json!({ "text": "我在用 Qwen 4 max 做测试", "at_ms": 5, "via": "follow" });
+    let loaded: HistoryEntry = serde_json::from_value(json).unwrap();
+    assert_eq!(loaded.corrected.map(|c| c.via), Some(CorrectionVia::Follow));
+    assert_eq!(serde_json::to_value(CorrectionVia::Follow).unwrap(), "follow");
+    assert_eq!(serde_json::to_value(CorrectionVia::Selection).unwrap(), "selection");
+}
+
 /// 用 AI 预设处理 (docs/dictation.md §22): the result is stored beside the entry's own text (the
 /// text is untouched), replaces an earlier one, is found by the search, survives a reopen and is
 /// omitted from the JSON until it exists; an unknown id stores nothing.
@@ -819,6 +897,40 @@ fn floor(dir: &std::path::Path) -> u64 {
 }
 
 const ALL: usize = usize::MAX;
+
+/// Issue #299: a phone's mirror serialized the full original selection of a long voice edit.
+/// Budget the bytes that actually leave the computer, on both reset and incremental sync.
+#[test]
+fn regression_issue_299_mirror_omits_only_long_edit_selections() {
+    use crate::sync::{BulkBody, cbor_len};
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = HistoryStore::open(dir.path());
+    let edit =
+        |selection| HistoryEntry { kind: TakeKind::Edit, edit: Some(EditRecord { instruction: "改成书面语".into(), selection }), ..entry("改写结果") };
+    let short = edit("😀".repeat(2000));
+    let long = edit(format!("🔒{}", "字".repeat(2000)));
+    store.push(short.clone(), MAX_ENTRIES).unwrap();
+    store.push(long.clone(), MAX_ENTRIES).unwrap();
+    let mut sent = long.clone();
+    sent.edit.as_mut().unwrap().selection.clear();
+    let batch = store.changes_since(None, 0, ALL).unwrap();
+    assert!(batch.reset && !batch.more && batch.shortened.is_empty());
+    let (epoch, since) = (batch.epoch, batch.to);
+    let wire = BulkBody::batch(1, 1, batch).encode().unwrap();
+    assert!(!String::from_utf8_lossy(&wire).contains('🔒'), "the original selection reached the phone's wire");
+    let BulkBody::MirrorBatch { upserts, .. } = BulkBody::decode(&wire).unwrap() else { panic!("not a mirror batch") };
+    let budget = cbor_len(&short) + cbor_len(&sent);
+    assert!(!store.changes_since(None, 0, budget).unwrap().more, "both entries fit without the private selection");
+    assert_eq!(upserts, [short, sent.clone()]);
+    assert_eq!(store.get(long.id).unwrap().as_ref(), Some(&long), "the original is still on the computer");
+
+    store.star(long.id, true).unwrap();
+    sent.starred = true;
+    let delta = store.changes_since(Some(epoch), since, ALL).unwrap();
+    assert!(!delta.reset && !delta.more);
+    assert_eq!(delta.upserts, [sent]);
+    assert_eq!(store.get(long.id).unwrap().unwrap().edit, long.edit);
+}
 
 #[test]
 fn every_write_takes_a_revision() {
@@ -1174,7 +1286,14 @@ fn recent_texts_are_the_newest_recognised_takes() {
     assert_eq!(
         texts[0],
         HistoryText {
-            id: rows[5].id, at_ms: base + 5, raw_text: "最新".into(), text: "最新。".into(), refined: true, vocabulary: VocabularyHits::default()
+            id: rows[5].id,
+            at_ms: base + 5,
+            raw_text: "最新".into(),
+            text: "最新。".into(),
+            refined: true,
+            vocabulary: VocabularyHits::default(),
+            corrected: None,
+            corrected_via: None
         }
     );
     // Whether the polish made the text, and what fired: what the correction summary leaves out (§25).

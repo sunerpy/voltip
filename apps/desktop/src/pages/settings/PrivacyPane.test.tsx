@@ -46,6 +46,33 @@ describe("Settings · 隐私与历史", () => {
     expect(document.body.textContent).not.toMatch(/示例|安全输入框/);
   });
 
+  it("docs/dictation.md section 36: says the home commands go to the user's own Home Assistant once one is set up, and nowhere before", async () => {
+    const { backend } = renderApp({
+      path: "/settings/privacy",
+      backend: new MockBackend({ now: () => NOW, home: { tokenSaved: true } }),
+    });
+    const value = await screen.findByTestId("privacy-home");
+    expect(value).toHaveTextContent("不发送");
+    expect(screen.getByText(/家居指令的文字发往你自己的 Home Assistant/)).toBeInTheDocument();
+    await backend.invoke("settings_set_home", {
+      url: "http://192.168.1.20:8123",
+      pipeline: null,
+      token: null,
+    });
+    await waitFor(() => {
+      expect(value).toHaveTextContent("发送到你的 Home Assistant");
+    });
+    // Without the token nothing can go.
+    await backend.invoke("settings_set_home", {
+      url: "http://192.168.1.20:8123",
+      pipeline: null,
+      token: "",
+    });
+    await waitFor(() => {
+      expect(value).toHaveTextContent("不发送");
+    });
+  });
+
   it("the history switch and retention write settings_set_history; a smaller retention trims at once", async () => {
     const user = userEvent.setup();
     // More entries than the smallest choice keeps (500), so choosing it trims.

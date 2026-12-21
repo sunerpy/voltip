@@ -91,6 +91,18 @@
   },
   {
     "args": {
+      "hotkey": "Ctrl+Alt+L"
+    },
+    "name": "settings_set_learn_hotkey"
+  },
+  {
+    "args": {
+      "hotkey": "Ctrl+Alt+H"
+    },
+    "name": "settings_set_home_hotkey"
+  },
+  {
+    "args": {
       "key": "mouse_back"
     },
     "name": "settings_set_solo_key"
@@ -115,7 +127,7 @@
   },
   {
     "args": {
-      "locale": "en"
+      "locale": "zh-tw"
     },
     "name": "settings_set_locale"
   },
@@ -253,6 +265,30 @@
   },
   {
     "args": {
+      "id": 4
+    },
+    "name": "learn_notice_accept"
+  },
+  {
+    "args": {
+      "id": 4
+    },
+    "name": "learn_notice_undo"
+  },
+  {
+    "args": {
+      "id": 4
+    },
+    "name": "learn_notice_dismiss"
+  },
+  {
+    "args": {
+      "id": 4
+    },
+    "name": "learn_notice_keep"
+  },
+  {
+    "args": {
       "atMs": 1758700600000,
       "pressed": true,
       "purpose": "edit",
@@ -296,6 +332,8 @@
         "asr_provider": "local",
         "chinese_script": "traditional",
         "clipboard_after": "keep",
+        "done_dwell_ms": 500,
+        "follow_edits": true,
         "inject": "paste",
         "insert_check": false,
         "language": "zh",
@@ -320,6 +358,14 @@
           "custom": {
             "asr_model": "Qwen/Qwen3-ASR-1.7B",
             "asr_url": "https://asr.example.test",
+            "chat_options": [
+              {
+                "base_url": "https://example.test/v1",
+                "max_tokens": 8192,
+                "model": "example-model",
+                "thinking": "off"
+              }
+            ],
             "llm_api": "responses",
             "llm_model": "claude-opus-5-5",
             "llm_reasoning": "high",
@@ -387,6 +433,12 @@
   },
   {
     "args": {
+      "id": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d"
+    },
+    "name": "history_clear_corrected"
+  },
+  {
+    "args": {
       "id": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
       "preset": "notes",
       "requestId": 5
@@ -422,6 +474,12 @@
       "id": "sense-voice-small"
     },
     "name": "model_import"
+  },
+  {
+    "args": {
+      "id": "medasr"
+    },
+    "name": "model_terms_accept"
   },
   {
     "args": null,
@@ -698,6 +756,26 @@
   {
     "args": null,
     "name": "network_refresh"
+  },
+  {
+    "args": {
+      "pipeline": "01jdg7xw5q2m9v4k8t3r6n1c0z",
+      "token": "example-home-assistant-token",
+      "url": "http://192.168.1.20:8123"
+    },
+    "name": "settings_set_home"
+  },
+  {
+    "args": {
+      "pipeline": null,
+      "token": null,
+      "url": "http://192.168.1.20:8123"
+    },
+    "name": "home_probe"
+  },
+  {
+    "args": null,
+    "name": "home_sync_names"
   },
   {
     "args": null,

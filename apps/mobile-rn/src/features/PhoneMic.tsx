@@ -73,6 +73,8 @@ export function phoneTakeLine(state: PhoneTakeState, elapsedMs: number, t: TFunc
 export function localTakeLine(phase: DictationPhase, elapsedMs: number, t: TFunction): string {
   switch (phase.phase) {
     case "idle":
+    // A home take's answer (docs/dictation.md §36) is a computer's: the phone runs no home take.
+    case "answered":
       return "";
     case "listening":
       return t("mobile.mic.listening", { elapsed: formatElapsed(elapsedMs) });

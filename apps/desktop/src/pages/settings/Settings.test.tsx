@@ -172,6 +172,64 @@ describe("Settings · 外观", () => {
     });
   });
 
+  /** docs/dictation.md §38 (user report 2026-11-19, the pill fixed at the bottom centre): a pill
+   *  the user dragged reads 自定义, selected; 顶部, 底部, 关闭 (user decision 2026-12-01) and 恢复默认
+   *  all put it back where the placement says. */
+  it("a dragged pill reads 自定义; choosing a placement or 恢复默认 puts it back", async () => {
+    const user = userEvent.setup();
+    const backend = new MockBackend({ identity: desktopIdentity() });
+    renderApp({ path: "/settings/appearance", backend });
+    const group = await screen.findByRole("radiogroup", { name: "悬浮窗位置" });
+    expect(within(group).queryByRole("radio", { name: "自定义" })).toBeNull();
+    expect(await screen.findByText(/按住悬浮窗可以拖到别处，位置会被记住/)).toBeInTheDocument();
+
+    // 关闭 last: with the pill off there is no pill to drag.
+    for (const put of ["底部", "顶部", "恢复默认", "关闭"]) {
+      act(() => {
+        backend.simulatePillDropped({ monitor: "\\\\.\\DISPLAY1", x: 2500, y: 1200 });
+      });
+      const custom = await within(group).findByRole("radio", { name: "自定义" });
+      expect(custom).toHaveAttribute("aria-checked", "true");
+      expect(
+        within(group)
+          .getAllByRole("radio")
+          .filter((radio) => radio.getAttribute("aria-checked") === "true"),
+      ).toEqual([custom]);
+      await user.click(
+        put === "恢复默认"
+          ? screen.getByRole("button", { name: "恢复默认" })
+          : within(group).getByRole("radio", { name: put }),
+      );
+      await waitFor(() => {
+        expect(within(group).queryByRole("radio", { name: "自定义" })).toBeNull();
+      });
+      expect({ put, position: backend.peek().settings.overlay_position }).toEqual({
+        put,
+        position: undefined,
+      });
+    }
+    expect(backend.peek().settings.overlay).toBe("off");
+    // Picking 自定义 itself changes nothing.
+    await user.click(within(group).getByRole("radio", { name: "底部" }));
+    act(() => {
+      backend.simulatePillDropped({ x: 1, y: 2 });
+    });
+    await user.click(await within(group).findByRole("radio", { name: "自定义" }));
+    expect(backend.peek().settings.overlay_position).toEqual({ x: 1, y: 2 });
+  });
+
+  it("where the pill cannot be dragged (macOS, a pure Wayland session) the help does not offer it", async () => {
+    renderApp({
+      path: "/settings/appearance",
+      backend: new MockBackend({ identity: desktopIdentity(), overlayMovable: false }),
+    });
+    await screen.findByRole("radiogroup", { name: "悬浮窗位置" });
+    expect(
+      await screen.findByText(/默认显示在屏幕底部居中，也可以放在顶部；关闭后/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/拖到别处/)).toBeNull();
+  });
+
   it("shows real 语音模型 / AI 模型 / 通用 / 隐私与历史 / 关于 panes without sample footnotes", async () => {
     const user = userEvent.setup();
     const { backend } = renderApp({
@@ -245,6 +303,65 @@ describe("Settings · 外观", () => {
 });
 
 describe("Settings · 对话框", () => {
+  /** User report 2026-11-19 (Paseo agent smart-cougar): 「設定視窗無法自由移動，當桌面同時開啟多個程式
+   *  就會減低操作便利性。」 On 2026-12-01 the dialog's title row and header became drag regions of
+   *  the main window, and the user then asked (2026-12-02): 「让设置框可以拖拽移动，不能再与主窗口一起
+   *  移动。」 Where the shell can, settings now open in a window of their own that drags by itself
+   *  (SettingsWindow.test.tsx); where it cannot (macOS, the browser preview), the dialog drags
+   *  nothing, so the main window never moves with it. */
+  it("regression: the dialog no longer drags the main window (user request 2026-12-02)", async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByRole("heading", { name: "首页", level: 1 });
+    await user.keyboard("{Control>},{/Control}");
+    const dialog = await screen.findByRole("dialog", { name: "设置" });
+    expect(dialog).toHaveAttribute("data-frame", "dialog");
+    expect(dialog).toHaveAttribute("aria-modal", "true");
+    expect(dialog.querySelector("header")).not.toBeNull();
+    expect(dialog.querySelector("[data-tauri-drag-region]")).toBeNull();
+    expect(dialog.closest("[data-tauri-drag-region]")).toBeNull();
+    expect(screen.getByTestId("settings-scrim")).not.toHaveAttribute("data-tauri-drag-region");
+  });
+
+  /** The same report: a press that starts in the dialog may end with the pointer over the scrim (a
+   *  text selection, a drag that went nowhere). Only a press and a release both on the scrim close it. */
+  it("regression: a press that starts in the dialog and is released over the scrim does not close it", async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByRole("heading", { name: "首页", level: 1 });
+    await user.keyboard("{Control>},{/Control}");
+    const dialog = await screen.findByRole("dialog", { name: "设置" });
+    const scrim = screen.getByTestId("settings-scrim");
+
+    const header = dialog.querySelector("header");
+    expect(header).not.toBeNull();
+    await user.pointer([
+      { keys: "[MouseLeft>]", target: header ?? dialog },
+      { target: scrim },
+      { keys: "[/MouseLeft]" },
+    ]);
+    expect(screen.getByRole("dialog", { name: "设置" })).toBeInTheDocument();
+    await user.pointer([
+      { keys: "[MouseLeft>]", target: within(dialog).getByTestId("settings-content") },
+      { target: scrim },
+      { keys: "[/MouseLeft]" },
+    ]);
+    expect(screen.getByRole("dialog", { name: "设置" })).toBeInTheDocument();
+
+    // Review of 2026-12-01: the other way round, a press on the scrim released in the panel, the
+    // browser sends the click to the scrim too; it does not close either.
+    await user.pointer([
+      { keys: "[MouseLeft>]", target: scrim },
+      { target: within(dialog).getByTestId("settings-content") },
+      { keys: "[/MouseLeft]" },
+    ]);
+    expect(screen.getByRole("dialog", { name: "设置" })).toBeInTheDocument();
+
+    // A press and a release on the scrim still close it.
+    await user.click(scrim);
+    expect(screen.queryByRole("dialog", { name: "设置" })).toBeNull();
+  });
+
   it("regression: settings open as a modal dialog over the previous page and close back to it", async () => {
     const user = userEvent.setup();
     renderApp();
@@ -473,6 +590,136 @@ describe("Settings · 听写 · 插入确认与结果卡片 (docs/dictation.md s
       "aria-checked",
       "false",
     );
+  });
+});
+
+describe("Settings · 听写 · 插入后提示显示时长 (docs/dictation.md section 2)", () => {
+  it("regression (PR #272 review): a saved dwell outside the range shows the time the notice stays", async () => {
+    // A settings file edited by hand loads as it is, and the core holds the number to 0.3–10 s. Before
+    // 2026-12-02 the page was a select of seven choices, and it showed 「0.3 秒」, its first option,
+    // for a saved 3000 while the notice stayed 3 s.
+    const backend = new MockBackend({
+      settings: { engines: { ...defaultEngineSettings(), done_dwell_ms: 20_000 } },
+    });
+    renderApp({ path: "/settings/dictation", backend });
+    const dialog = await screen.findByRole("dialog", { name: "设置" });
+    const pane = within(dialog).getByTestId("dictation-pane");
+    const dwell = within(pane).getByRole("spinbutton", { name: "插入后提示显示时长" });
+    expect(dwell).toHaveValue("10");
+    // At the top of the range + is marked unavailable and does nothing; it stays focusable (review
+    // of 2026-12-03, NumberField).
+    expect(within(pane).getByRole("button", { name: "增加 0.1 秒" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    expect(backend.peek().settings.engines.done_dwell_ms).toBe(20_000);
+  });
+
+  it("takes a time of the user's own from 0.3 to 10 s: − / + change it by 0.1 s, a typed one is held to the range, written through settings_set_engines with the rest unchanged", async () => {
+    // User request 2026-12-02: 「让时长可以自定义，而不是写死；通过输入框可以加减数字调整时间」.
+    const user = userEvent.setup();
+    const { backend } = renderApp({ path: "/settings/dictation" });
+    const dialog = await screen.findByRole("dialog", { name: "设置" });
+    const pane = within(dialog).getByTestId("dictation-pane");
+    const dwell = within(pane).getByRole("spinbutton", { name: "插入后提示显示时长" });
+    expect(dwell).toHaveValue("2.5");
+    expect(dwell).toHaveAttribute("data-testid", "dictation-done-dwell");
+    expect(within(pane).getByText(/可设 0\.3–10 秒/)).toBeInTheDocument();
+    expect(within(pane).getByText(/因无法粘贴而留在剪贴板中的文字/)).toBeInTheDocument();
+    const engines = () => backend.peek().settings.engines;
+    await user.click(within(pane).getByRole("button", { name: "增加 0.1 秒" }));
+    await waitFor(() => {
+      expect(engines()).toEqual({ ...defaultEngineSettings(), done_dwell_ms: 2600 });
+    });
+    await user.click(within(pane).getByRole("button", { name: "减少 0.1 秒" }));
+    await user.click(within(pane).getByRole("button", { name: "减少 0.1 秒" }));
+    await waitFor(() => {
+      expect(engines().done_dwell_ms).toBe(2400);
+    });
+    await user.clear(dwell);
+    await user.type(dwell, "7.3{Enter}");
+    await waitFor(() => {
+      expect(engines().done_dwell_ms).toBe(7300);
+    });
+    await user.clear(dwell);
+    await user.type(dwell, "60{Enter}");
+    await waitFor(() => {
+      expect(engines().done_dwell_ms).toBe(10_000);
+    });
+    expect(dwell).toHaveValue("10");
+    expect(engines()).toEqual({ ...defaultEngineSettings(), done_dwell_ms: 10_000 });
+  });
+});
+
+describe("Settings · 听写 · 自动跟踪输入框里的修改 (docs/dictation.md section 35.10)", () => {
+  it("is off by default, marked 实验, says what it reads, and writes settings_set_engines with the rest unchanged", async () => {
+    const user = userEvent.setup();
+    const { backend } = renderApp({ path: "/settings/dictation" });
+    const dialog = await screen.findByRole("dialog", { name: "设置" });
+    const pane = within(dialog).getByTestId("dictation-pane");
+    const follow = within(pane).getByRole("switch", { name: "自动跟踪输入框里的修改" });
+    expect(follow).toHaveAttribute("aria-checked", "false");
+    expect(follow).toBeEnabled();
+    const row = within(pane).getByTestId("follow-edits-row");
+    expect(within(row).getByText("实验")).toBeInTheDocument();
+    expect(row).toHaveTextContent("前后各至多 200 字");
+    expect(within(row).queryByTestId("follow-edits-needs")).toBeNull();
+    await user.click(follow);
+    await waitFor(() => {
+      expect(backend.peek().settings.engines).toEqual({
+        ...defaultEngineSettings(),
+        follow_edits: true,
+      });
+    });
+    expect(within(pane).getByRole("switch", { name: "自动跟踪输入框里的修改" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+  });
+
+  it("is greyed out with the reason while 检查文字是否写入 is off", async () => {
+    const user = userEvent.setup();
+    const { backend } = renderApp({ path: "/settings/dictation" });
+    const dialog = await screen.findByRole("dialog", { name: "设置" });
+    const pane = within(dialog).getByTestId("dictation-pane");
+    await user.click(within(pane).getByRole("switch", { name: "检查文字是否写入" }));
+    await waitFor(() => {
+      expect(within(pane).getByRole("switch", { name: "自动跟踪输入框里的修改" })).toBeDisabled();
+    });
+    expect(within(pane).getByTestId("follow-edits-needs")).toHaveTextContent("检查文字是否写入");
+    expect(backend.peek().settings.engines.follow_edits).toBe(false);
+  });
+
+  it("regression: switched on, it can still be switched off while 检查文字是否写入 is off", async () => {
+    // Review of the branch (2026-11-27): greyed out while on, it could not be switched off, and
+    // came back by itself once the check was on again.
+    const user = userEvent.setup();
+    const backend = new MockBackend({
+      settings: { engines: { ...defaultEngineSettings(), follow_edits: true } },
+    });
+    renderApp({ path: "/settings/dictation", backend });
+    const dialog = await screen.findByRole("dialog", { name: "设置" });
+    const pane = within(dialog).getByTestId("dictation-pane");
+    await user.click(within(pane).getByRole("switch", { name: "检查文字是否写入" }));
+    await waitFor(() => {
+      expect(within(pane).getByTestId("follow-edits-needs")).toHaveTextContent("检查文字是否写入");
+    });
+    const follow = within(pane).getByRole("switch", { name: "自动跟踪输入框里的修改" });
+    expect(follow).toBeEnabled();
+    await user.click(follow);
+    await waitFor(() => {
+      expect(backend.peek().settings.engines.follow_edits).toBe(false);
+    });
+    expect(within(pane).getByRole("switch", { name: "自动跟踪输入框里的修改" })).toBeDisabled();
+  });
+
+  it("is greyed out with the reason while the history is off", async () => {
+    const backend = new MockBackend({ settings: { history: { enabled: false, keep: 2000 } } });
+    renderApp({ path: "/settings/dictation", backend });
+    const dialog = await screen.findByRole("dialog", { name: "设置" });
+    const pane = within(dialog).getByTestId("dictation-pane");
+    expect(within(pane).getByRole("switch", { name: "自动跟踪输入框里的修改" })).toBeDisabled();
+    expect(within(pane).getByTestId("follow-edits-needs")).toHaveTextContent("历史记录");
   });
 });
 
@@ -706,6 +953,7 @@ describe("Settings · 热键", () => {
           hold: false,
           toggle_command: "/usr/bin/voltip-desktop --toggle",
           edit_toggle_command: "/usr/bin/voltip-desktop --edit-toggle",
+          home_toggle_command: "/usr/bin/voltip-desktop --home-toggle",
           solo_keys: [],
         },
       });
@@ -725,9 +973,12 @@ describe("Settings · 热键", () => {
     );
     await user.click(within(caps).getByRole("button", { name: "复制听写命令" }));
     await user.click(within(caps).getByRole("button", { name: "复制语音编辑命令" }));
+    // docs/dictation.md §36: the home key's command, for a compositor shortcut too.
+    await user.click(within(caps).getByRole("button", { name: "复制家居命令" }));
     expect(copied).toEqual([
       "/usr/bin/voltip-desktop --toggle",
       "/usr/bin/voltip-desktop --edit-toggle",
+      "/usr/bin/voltip-desktop --home-toggle",
     ]);
     // Still no fixture matrix: rows about this session only.
     expect(screen.queryByRole("table")).toBeNull();
@@ -1040,6 +1291,144 @@ describe("Settings · 热键", () => {
       expect(backend.peek().settings).not.toHaveProperty("copy_last_hotkey");
     });
     expect(screen.getByTestId("copy-last-hotkey-status")).toHaveTextContent("未设置");
+  });
+
+  it("docs/dictation.md section 35: 从选中文字学习 has its own recorder, none by default, and refuses the other three chords", async () => {
+    const user = userEvent.setup();
+    const { backend } = renderApp({ path: "/settings/hotkey" });
+    const learn = await screen.findByTestId("learn-hotkey-recorder");
+    const copyLast = screen.getByTestId("copy-last-hotkey-recorder");
+    expect(screen.getByText("从选中文字学习")).toBeInTheDocument();
+    // docs/dictation.md §35 (2026-11-25): the caret left in the change is enough.
+    expect(screen.getByText(/把光标留在改过的地方，或选中改好的文字/)).toBeInTheDocument();
+    expect(screen.getByTestId("learn-hotkey-status")).toHaveTextContent("未设置");
+    expect(screen.queryByRole("button", { name: "清除 · 从选中文字学习" })).toBeNull();
+    // One recorder at a time.
+    await user.click(screen.getByRole("button", { name: "录制 · 复制上一条结果" }));
+    expect(copyLast).toHaveAttribute("data-recording", "true");
+    await user.click(screen.getByRole("button", { name: "录制 · 从选中文字学习" }));
+    expect(copyLast).toHaveAttribute("data-recording", "false");
+    expect(learn).toHaveAttribute("data-recording", "true");
+    await user.keyboard("{Control>}{Alt>}{l>}");
+    await user.keyboard("{/l}{/Alt}{/Control}");
+    await waitFor(() => {
+      expect(backend.peek().settings.learn_hotkey).toBe("Ctrl+Alt+L");
+    });
+    expect(screen.getByTestId("learn-hotkey-status")).toHaveTextContent("已保存 · 快捷键已生效");
+    // The voice edit's chord is refused with the core's reason; the chord stays.
+    await user.click(screen.getByRole("button", { name: "重新录制 · 从选中文字学习" }));
+    await user.keyboard("{Control>}{Alt>}{e>}{/e}{/Alt}{/Control}");
+    await waitFor(() => {
+      expect(
+        backend.log.some(
+          (e) =>
+            e.type === "error" &&
+            e.message === "learn_hotkey: Ctrl+Alt+E 已用作「编辑选中文本」的快捷键",
+        ),
+      ).toBe(true);
+    });
+    expect(backend.peek().settings.learn_hotkey).toBe("Ctrl+Alt+L");
+    // The shell could not register it: the row says so and the banner offers a new chord.
+    act(() => {
+      backend.publish({
+        type: "hotkey",
+        registered: DEFAULT_HOTKEY,
+        learn_error: "Ctrl+Alt+L 与另一个快捷键相同，未生效",
+        pressed: false,
+        capturing: false,
+        backend: "global-shortcut · Windows · RegisterHotKey",
+      });
+    });
+    expect(await screen.findByText("Ctrl+Alt+L 与另一个快捷键相同，未生效")).toBeInTheDocument();
+    expect(screen.getByTestId("learn-hotkey-status")).toHaveTextContent("已保存 · 未能生效");
+    await user.click(screen.getByRole("button", { name: "更换快捷键" }));
+    expect(learn).toHaveAttribute("data-recording", "true");
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "清除 · 从选中文字学习" }));
+    await waitFor(() => {
+      expect(backend.peek().settings).not.toHaveProperty("learn_hotkey");
+    });
+    expect(screen.getByTestId("learn-hotkey-status")).toHaveTextContent("未设置");
+  });
+
+  it("docs/dictation.md section 36: 家居 has its own recorder, none by default, refuses the other four chords and says it needs a Home Assistant", async () => {
+    const user = userEvent.setup();
+    const { backend } = renderApp({ path: "/settings/hotkey" });
+    const home = await screen.findByTestId("home-hotkey-recorder");
+    const learn = screen.getByTestId("learn-hotkey-recorder");
+    expect(
+      screen.getByText(/Voltip 识别后交给你在「智能家居」中设置的 Home Assistant/),
+    ).toBeVisible();
+    expect(screen.getByTestId("home-hotkey-status")).toHaveTextContent("未设置");
+    // No Home Assistant set up yet: the row says where to set one up.
+    expect(
+      screen.getByText("需要先在「智能家居」中填写 Home Assistant 的地址和令牌"),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "清除 · 家居" })).toBeNull();
+    // One recorder at a time, both ways.
+    await user.click(screen.getByRole("button", { name: "录制 · 从选中文字学习" }));
+    expect(learn).toHaveAttribute("data-recording", "true");
+    await user.click(screen.getByRole("button", { name: "录制 · 家居" }));
+    expect(learn).toHaveAttribute("data-recording", "false");
+    expect(home).toHaveAttribute("data-recording", "true");
+    await user.keyboard("{Control>}{Alt>}{h>}");
+    await user.keyboard("{/h}{/Alt}{/Control}");
+    await waitFor(() => {
+      expect(backend.peek().settings.home_hotkey).toBe("Ctrl+Alt+H");
+    });
+    expect(screen.getByTestId("home-hotkey-status")).toHaveTextContent("已保存 · 快捷键已生效");
+    await user.click(screen.getByRole("button", { name: "重新录制 · 家居" }));
+    expect(home).toHaveAttribute("data-recording", "true");
+    await user.click(screen.getByRole("button", { name: "重新录制" }));
+    expect(home).toHaveAttribute("data-recording", "false");
+    await user.keyboard("{Escape}");
+    // The dictation chord is refused with the core's reason; the chord stays.
+    await user.click(screen.getByRole("button", { name: "重新录制 · 家居" }));
+    await user.keyboard("{Control>}{Alt>}{ >}{/ }{/Alt}{/Control}");
+    await waitFor(() => {
+      expect(
+        backend.log.some(
+          (e) => e.type === "error" && e.message === "home_hotkey: Ctrl+Alt+Space 已用作听写快捷键",
+        ),
+      ).toBe(true);
+    });
+    expect(backend.peek().settings.home_hotkey).toBe("Ctrl+Alt+H");
+    // The shell could not register it: the row says so and the banner offers a new chord.
+    act(() => {
+      backend.publish({
+        type: "hotkey",
+        registered: DEFAULT_HOTKEY,
+        home_error: "Ctrl+Alt+H 与另一个快捷键相同，未生效",
+        pressed: false,
+        capturing: false,
+        backend: "global-shortcut · Windows · RegisterHotKey",
+      });
+    });
+    expect(await screen.findByText("Ctrl+Alt+H 与另一个快捷键相同，未生效")).toBeInTheDocument();
+    expect(screen.getByTestId("home-hotkey-status")).toHaveTextContent("已保存 · 未能生效");
+    await user.click(screen.getByRole("button", { name: "更换快捷键" }));
+    expect(home).toHaveAttribute("data-recording", "true");
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "清除 · 家居" }));
+    await waitFor(() => {
+      expect(backend.peek().settings).not.toHaveProperty("home_hotkey");
+    });
+    expect(screen.getByTestId("home-hotkey-status")).toHaveTextContent("未设置");
+  });
+
+  it("docs/dictation.md section 36: with Home Assistant set up the home row needs nothing more, and its chord shows as registered", async () => {
+    const backend = new MockBackend({
+      settings: { home: { url: "http://192.168.1.20:8123" }, home_hotkey: "Ctrl+Alt+H" },
+      home: { tokenSaved: true },
+    });
+    renderApp({ path: "/settings/hotkey", backend });
+    await screen.findByTestId("home-hotkey-recorder");
+    expect(screen.getByTestId("home-hotkey-status")).toHaveTextContent("已保存 · 快捷键已生效");
+    expect(screen.queryByText(/需要先在「智能家居」中填写/)).toBeNull();
+    // The session's command for the home key, next to the other two.
+    expect(screen.getByTestId("capability-command")).toHaveTextContent(
+      "voltip-desktop --home-toggle",
+    );
   });
 
   it("regression: without a refine key the edit row says it needs the AI refine service (section 19)", async () => {

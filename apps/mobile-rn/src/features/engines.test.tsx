@@ -146,6 +146,67 @@ async function pick(testID: string, option: string) {
 }
 
 describe("a provider's sheet", () => {
+  // #311: even a short dictation could use the output budget on reasoning alone.
+  it("regression: Chat limits and thinking are editable for one model on the phone", async () => {
+    const { backend } = await renderApp();
+    const lookup = jest.spyOn(backend, "chatThinkingOptions");
+    const sheet = await openSheet("settings-ai", "llm", "deepseek", "DeepSeek");
+    const advanced = sheet.getByRole("button", { name: "高级设置", expanded: false });
+    expect(sheet.queryByTestId("chat-tokens")).toBeNull();
+    expect(lookup).not.toHaveBeenCalled();
+    await fireEvent.changeText(sheet.getByTestId("provider-key"), "test-key");
+    await fireEvent.press(advanced);
+    expect(sheet.getByRole("button", { name: "高级设置", expanded: true })).toBeOnTheScreen();
+    expect(lookup).toHaveBeenCalledWith({
+      baseUrl: "https://api.deepseek.com",
+      model: "deepseek-flash",
+    });
+    expect(
+      within(await sheet.findByTestId("chat-thinking")).getByText("自动（推荐）"),
+    ).toBeOnTheScreen();
+    await pick("chat-thinking", "provider_default");
+    await pick("chat-tokens", "custom");
+    await fireEvent.changeText(sheet.getByTestId("chat-custom-tokens"), "65537");
+    await fireEvent.press(sheet.getByTestId("provider-save"));
+    expect(await sheet.findByTestId("provider-problem")).toHaveTextContent(/256.*65536/);
+    expect(sheet.queryByTestId("chat-reasoning-warning")).toBeNull();
+    await fireEvent.changeText(sheet.getByTestId("chat-custom-tokens"), "256");
+    const warning = sheet.getByTestId("chat-reasoning-warning");
+    expect(warning).toHaveTextContent(zhCN.engines.chat.reasoningWarning);
+    expect(warning).toHaveProp("accessibilityLiveRegion", "polite");
+    await fireEvent.changeText(sheet.getByTestId("chat-custom-tokens"), "16385");
+    expect(sheet.queryByTestId("chat-reasoning-warning")).toBeNull();
+    await fireEvent.press(sheet.getByTestId("provider-save"));
+    await waitFor(() =>
+      expect(backend.peek().settings.engines.providers?.deepseek?.chat_options).toEqual([
+        {
+          base_url: "https://api.deepseek.com",
+          model: "deepseek-flash",
+          thinking: "provider_default",
+          max_tokens: 16385,
+        },
+      ]),
+    );
+    await pick("provider-model", "deepseek-v4-pro");
+    expect(within(sheet.getByTestId("chat-tokens")).getByText("自动（推荐）")).toBeOnTheScreen();
+    await pick("chat-tokens", "4096");
+    await fireEvent.press(sheet.getByTestId("provider-save"));
+    await waitFor(() =>
+      expect(backend.peek().settings.engines.providers?.deepseek?.chat_options).toHaveLength(2),
+    );
+    await fireEvent.press(sheet.getByTestId("chat-reset"));
+    await fireEvent.press(sheet.getByTestId("provider-save"));
+    await waitFor(() =>
+      expect(backend.peek().settings.engines.providers?.deepseek?.chat_options).toHaveLength(1),
+    );
+    await fireEvent.press(sheet.getByTestId("provider-reset"));
+    expect(sheet.getByTestId("chat-custom-tokens")).toHaveDisplayValue("16385");
+    await fireEvent.press(sheet.getByTestId("provider-reset"));
+    await waitFor(() =>
+      expect(backend.peek().settings.engines.providers?.deepseek?.chat_options).toBeUndefined(),
+    );
+  });
+
   it("the custom clean-up chooses its interface and, for Responses, the reasoning effort", async () => {
     const { backend } = await renderApp();
     const sheet = await openSheet("settings-ai", "llm", "custom", "自定义接口");

@@ -44,7 +44,7 @@ pub struct ChangeBatch {
     pub head: u64,
     /// The revision this batch reaches; the next request asks for what follows it.
     pub to: u64,
-    /// Entries written or changed, `segments` left out.
+    /// Entries written or changed, with segments and long edit selections left out.
     pub upserts: Vec<HistoryEntry>,
     /// Entries that left the history.
     pub deletes: Vec<Uuid>,
@@ -196,6 +196,7 @@ pub(super) fn changes_since(conn: &Connection, epoch: Option<Uuid>, since: u64, 
                     continue;
                 };
                 entry.segments = None;
+                entry.omit_long_edit_selection();
                 let mut size = cbor_len(&entry);
                 let shortened = size > MAX_ENTRY_BYTES;
                 if shortened {
@@ -287,6 +288,7 @@ fn shallow(entry: &HistoryEntry) -> HistoryEntry {
         preset: None,
         origin: None,
         processed: None,
+        corrected: None,
         file: None,
         timing: entry.timing,
         glossary_sent: entry.glossary_sent,

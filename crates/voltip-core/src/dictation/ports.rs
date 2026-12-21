@@ -132,7 +132,7 @@ pub enum DictationError {
     /// put no text on the clipboard).
     #[error("没有选中文本")]
     NoSelection,
-    /// Voice edit: the selection has this many characters, more than [`MAX_EDIT_SELECTION_CHARS`].
+    /// Voice edit: the selection is too long for the built-in service.
     #[error("选中文本过长：{0} 字（上限 {MAX_EDIT_SELECTION_CHARS} 字）")]
     SelectionTooLong(usize),
     /// Voice edit: the selection could not be read (no copy tool, clipboard unusable).
@@ -145,6 +145,14 @@ pub enum DictationError {
     /// selection (program output) cannot be replaced; refused before any key is pressed.
     #[error("终端里不支持语音编辑：终端里的选区不能被替换")]
     EditInTerminal,
+    /// A home take (docs/dictation.md §36) cannot run: no Home Assistant is set up (its address or
+    /// token is missing), or this shell cannot reach one. Refused before the microphone opens.
+    #[error("home: {0}")]
+    HomeUnavailable(String),
+    /// A home take's request to Home Assistant failed, by kind ([`crate::home::HomeFailure`]). An
+    /// answer Home Assistant gave, 「没听懂」 included, is no failure.
+    #[error("home: {0}")]
+    Home(crate::home::HomeError),
     /// A start arrived while a recording or a pipeline run is in progress.
     #[error("已有听写正在进行")]
     Busy,
@@ -577,6 +585,12 @@ pub trait Transcriber: Send + Sync {
     fn streaming(&self, _glossary: &[String]) -> Option<Arc<dyn StreamingTranscriber>> {
         None
     }
+
+    /// A fallback model answers now instead of the selected one (docs/dictation.md §3.5): the
+    /// selected model's day is used up. `false` (the default) for a client of its own.
+    fn stands_in(&self) -> bool {
+        false
+    }
 }
 
 /// One sentence the streaming recogniser committed at an endpoint (docs/dictation.md §11). Times
@@ -927,7 +941,7 @@ pub struct Injection {
     pub note: Option<InjectNote>,
 }
 
-pub use voltip_platform::insert_check::rules::{CONFIRM_WITHIN, FOCUS_READ_DEADLINE, InsertCheck, Settled, UnconfirmedWhy};
+pub use voltip_platform::insert_check::rules::{CONFIRM_WITHIN, CONTEXT_CHARS, FOCUS_READ_DEADLINE, FocusContext, InsertCheck, Settled, UnconfirmedWhy};
 
 /// Reads the focused control of the application in front, once before a paste and again after it
 /// (docs/dictation.md §28): the desktop shell's UI Automation / Accessibility / AT-SPI reader. What
@@ -938,6 +952,17 @@ pub trait FocusReader: Send + Sync {
     /// says why there is nothing to compare with afterwards. Blocking, bounded by
     /// [`FOCUS_READ_DEADLINE`].
     fn watch(&self, app: &ForegroundApp, expected: &super::insert_check::Expected) -> Result<Box<dyn FocusWatch>, UnconfirmedWhy>;
+
+    /// Read the focused control of `app` for 从选中文字学习 (docs/dictation.md §35): its paragraph
+    /// around the selection or the caret, at most [`CONTEXT_CHARS`] characters on each side, with
+    /// `hint` (the copied selection) placing it in a control that tells no caret. The insert
+    /// check's rules hold (no terminal, remote desktop, virtual machine or password field). A
+    /// reader that cannot read the context says `Unreadable`. Blocking, bounded by
+    /// [`FOCUS_READ_DEADLINE`].
+    fn context(&self, app: &ForegroundApp, hint: Option<&str>) -> Result<FocusContext, UnconfirmedWhy> {
+        let _ = (app, hint);
+        Err(UnconfirmedWhy::Unreadable)
+    }
 }
 
 /// One paste's reading of the focused control, settled once the paste went out.
@@ -945,6 +970,23 @@ pub trait FocusWatch: Send {
     /// Read the control every [`super::insert_check::POLL_EVERY`] for at most `within`, and
     /// decide ([`super::insert_check::decide`]). Blocking.
     fn settle(self: Box<Self>, within: Duration) -> Settled;
+
+    /// [`FocusWatch::settle`], keeping the control for 自动跟踪输入框里的修改 (docs/dictation.md
+    /// §35.10) when the paste was written there. A reader that cannot keep a control settles and
+    /// keeps nothing. Blocking.
+    fn settle_and_keep(self: Box<Self>, within: Duration) -> (Settled, Option<Box<dyn FocusFollow>>) {
+        (self.settle(within), None)
+    }
+}
+
+/// The control a written paste went to, kept while 自动跟踪输入框里的修改 follows it
+/// (docs/dictation.md §35.10). Dropping it releases the control, without waiting.
+pub trait FocusFollow: Send + Sync {
+    /// The kept control's paragraph around its selection or caret ([`FocusContext`]) while it has
+    /// the keyboard focus: `ControlChanged` when another control has it, `Unreadable` for nothing
+    /// focused, a password field or a control that no longer answers, `Timeout` past
+    /// [`FOCUS_READ_DEADLINE`]. Blocking, bounded by that deadline.
+    fn context(&self, hint: Option<&str>) -> Result<FocusContext, UnconfirmedWhy>;
 }
 
 /// When a voice edit's copy chord can reach the foreground application (docs/dictation.md §19).
@@ -1100,6 +1142,15 @@ pub trait Injector: Send + Sync + 'static {
         false
     }
 
+    /// Whether `app_id` is a terminal on this host for 从选中文字学习 (docs/dictation.md §35): its
+    /// selection is program output, not a dictation the user corrected, so nothing is copied there.
+    /// Unlike [`Injector::is_terminal_app`] this includes macOS's terminals, where Cmd+C copies
+    /// without reaching the program but the text is still not a dictation. The default is the
+    /// voice edit's table.
+    fn holds_program_output(&self, app_id: &str) -> bool {
+        self.is_terminal_app(app_id)
+    }
+
     /// The reader that checks whether a paste reached the focused field (docs/dictation.md §28).
     /// The default — the phone, the local speech service, most fakes — has none: no check runs.
     fn focus_reader(&self) -> Option<Arc<dyn FocusReader>> {
@@ -1125,11 +1176,25 @@ pub fn max_recording(mode: OutputMode) -> Duration {
 }
 /// Recordings shorter than this are not uploaded.
 pub const MIN_RECORDING: Duration = Duration::from_millis(300);
-/// Longest selection a voice edit sends to the LLM (docs/dictation.md §19); a longer one is refused
-/// before the request: the refine output is capped at 900 tokens, a longer rewrite would be cut off.
-pub const MAX_EDIT_SELECTION_CHARS: usize = 2000;
+/// Longest selection an edit sends to the built-in service (§19). Longer selections can go to
+/// a personal service, whose result stays on the clipboard for manual replacement.
+pub const MAX_EDIT_SELECTION_CHARS: usize = super::long::REFINE_MAX_CHARS;
 /// How long a terminal state (`Done` / `Cancelled` / `Failed` without text) stays before `Idle`.
 pub const DWELL: Duration = Duration::from_millis(2500);
+/// The shortest 设置 › 听写「插入后提示显示时长」 takes for a `Done` that was pasted, or copied on
+/// purpose, in ms (`EngineSettings.done_dwell_ms`, docs/dictation.md §2).
+pub const MIN_DONE_DWELL_MS: u32 = 300;
+/// The longest it takes: any number of ms in between is the user's to set (user request
+/// 2026-12-02; until then seven fixed choices from 0.3 to 4 s).
+pub const MAX_DONE_DWELL_MS: u32 = 10_000;
+/// The default of `EngineSettings.done_dwell_ms`: the usual [`DWELL`].
+pub const DEFAULT_DONE_DWELL_MS: u32 = 2500;
+/// How long a `Done` that was pasted, or copied on purpose, stays (docs/dictation.md §2): `ms`,
+/// held to [`MIN_DONE_DWELL_MS`]–[`MAX_DONE_DWELL_MS`]. `SetEngines` takes only a number in that
+/// range, but a settings file edited by hand may hold any number.
+pub fn done_dwell(ms: u32) -> Duration {
+    Duration::from_millis(u64::from(ms.clamp(MIN_DONE_DWELL_MS, MAX_DONE_DWELL_MS)))
+}
 /// How long `Failed` with recoverable text stays before `Idle` (the pill offers "copy").
 pub const DWELL_WITH_TEXT: Duration = Duration::from_secs(6);
 /// Minimum interval between two `Listening.live` updates from partial results (12.5 Hz).
@@ -1145,6 +1210,21 @@ pub const PROBE_DEADLINE: Duration = Duration::from_millis(100);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// docs/dictation.md §2: 插入后提示显示时长 defaults to the usual dwell and takes any number of
+    /// ms from 0.3 to 10 s (user request 2026-12-02: 「让时长可以自定义，而不是写死」); a number
+    /// from a hand-edited settings file is held to that range.
+    #[test]
+    fn the_done_dwell_defaults_to_the_usual_one_and_holds_a_stored_number_to_its_range() {
+        assert_eq!(done_dwell(DEFAULT_DONE_DWELL_MS), DWELL);
+        assert!((MIN_DONE_DWELL_MS..=MAX_DONE_DWELL_MS).contains(&DEFAULT_DONE_DWELL_MS));
+        assert_eq!(done_dwell(50), Duration::from_millis(300));
+        assert_eq!(done_dwell(300), Duration::from_millis(300));
+        assert_eq!(done_dwell(3000), Duration::from_millis(3000));
+        assert_eq!(done_dwell(7300), Duration::from_millis(7300), "a number of the user's own, past the old longest choice");
+        assert_eq!(done_dwell(10_000), Duration::from_secs(10));
+        assert_eq!(done_dwell(20_000), Duration::from_secs(10));
+    }
 
     #[test]
     fn errors_render_their_kind_and_via_is_snake_case() {

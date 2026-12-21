@@ -30,13 +30,17 @@ pub use voltip_platform::{HostOs, InjectDecision, InjectPreflight, Permission, P
 
 /// The tray glyph for a dictation phase (docs/dictation.md §15.4): the disc while the microphone is
 /// open, the dotted ring while the pipeline runs, the plain ring otherwise (including the `done` /
-/// `failed` / `cancelled` dwell). Compiled on every host so the match is checked against the core's
-/// enum even where no tray exists.
+/// `answered` / `failed` / `cancelled` dwell). Compiled on every host so the match is checked
+/// against the core's enum even where no tray exists.
 pub const fn glyph_for(phase: &DictationPhase) -> TrayGlyph {
     match phase {
         DictationPhase::Listening { .. } => TrayGlyph::Listening,
         DictationPhase::Processing { .. } => TrayGlyph::Processing,
-        DictationPhase::Idle | DictationPhase::Done { .. } | DictationPhase::Failed { .. } | DictationPhase::Cancelled { .. } => TrayGlyph::Idle,
+        DictationPhase::Idle
+        | DictationPhase::Done { .. }
+        | DictationPhase::Answered { .. }
+        | DictationPhase::Failed { .. }
+        | DictationPhase::Cancelled { .. } => TrayGlyph::Idle,
     }
 }
 
@@ -48,11 +52,7 @@ pub const TRAY_AVAILABLE: bool = cfg!(any(target_os = "macos", target_os = "wind
 /// resolves `navigator.language` (the OS display language: `GetUserDefaultUILanguage` on Windows,
 /// the first preferred language on macOS). Chinese when the OS cannot say.
 pub fn tray_locale(locale: Locale) -> TrayLocale {
-    match locale {
-        Locale::ZhCn => TrayLocale::ZhCn,
-        Locale::En => TrayLocale::En,
-        Locale::System => system_tray_locale().unwrap_or_default(),
-    }
+    locale.explicit().or_else(system_tray_locale).unwrap_or_default()
 }
 
 /// The OS display language for what the shell shows before the core has read the settings (the
@@ -67,7 +67,7 @@ pub fn system_locale() -> TrayLocale {
 fn system_tray_locale() -> Option<TrayLocale> {
     #[cfg(target_os = "windows")]
     {
-        Some(if windows::ui_language_is_chinese() { TrayLocale::ZhCn } else { TrayLocale::En })
+        Some(TrayLocale::for_windows_language_id(windows::ui_language_id()))
     }
     #[cfg(target_os = "macos")]
     {
@@ -336,6 +336,11 @@ mod tests {
                 serde_json::json!({ "phase": "done", "text": "x", "raw_text": "x", "chars": 1, "via": "paste", "refined": false, "duration_ms": 1, "asr_ms": 1 }),
                 TrayGlyph::Idle,
             ),
+            (serde_json::json!({ "phase": "processing", "stage": "commanding", "started_at": 1 }), TrayGlyph::Processing),
+            (
+                serde_json::json!({ "phase": "answered", "text": "x", "raw_text": "x", "duration_ms": 1, "asr_ms": 1, "answer": { "kind": { "type": "action_done" } } }),
+                TrayGlyph::Idle,
+            ),
             (serde_json::json!({ "phase": "failed", "code": "asr", "message": "x" }), TrayGlyph::Idle),
             (serde_json::json!({ "phase": "cancelled" }), TrayGlyph::Idle),
         ];
@@ -368,6 +373,9 @@ mod tests {
         for preset in BuiltinPreset::ALL {
             assert_eq!(builtin_preset_label(preset.as_str(), TrayLocale::ZhCn), Some(preset.display_name()));
         }
+        let traditional = tray_polish(&state, TrayLocale::ZhTw);
+        let names: Vec<_> = traditional.presets.iter().map(|p| p.label.as_str()).collect();
+        assert_eq!(names, ["校對", "提示詞最佳化", "意圖整理", "口語聊天", "中英互譯", "重點紀要", "只加標點", "書面語", "周报"]);
         assert_eq!(tray_polish(&state, TrayLocale::En).presets[0].label, "Proofread");
         state.settings.engines.refine_preset = PresetId::Custom(weekly.id);
         state.settings.engines.refine_enabled = false;
@@ -386,6 +394,7 @@ mod tests {
     #[test]
     fn the_tray_menu_follows_the_locale_setting() {
         assert_eq!(tray_locale(Locale::ZhCn), TrayLocale::ZhCn);
+        assert_eq!(tray_locale(Locale::ZhTw), TrayLocale::ZhTw);
         assert_eq!(tray_locale(Locale::En), TrayLocale::En);
         // `system`: the OS display language where the shell can read it; hosts without a tray
         // (Linux) fall back to Chinese.

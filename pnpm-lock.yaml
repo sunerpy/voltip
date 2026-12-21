@@ -274,6 +274,9 @@ importers:
       '@tauri-apps/api':
         specifier: 2.12.4
         version: 2.12.4
+      make-plural:
+        specifier: 8.2.0
+        version: 8.2.0
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -4133,6 +4136,9 @@ packages:
   make-dir@4.0.0:
     resolution: {integrity: sha512-hXdUTZYIVOt1Ex//jAQi+wTZZpUpwBj/0QsOzqegb3rGMMeJiSEu5xLHnYfBrRV4RH2+OCSOO95Is/7x1WJ4bw==}
     engines: {node: '>=10'}
+
+  make-plural@8.2.0:
+    resolution: {integrity: sha512-JCpE6Pu4LqF20v2tTrSE8KvinBvnUuRmo4yeU0if1y1+hvoVTVba5A8c7f8qfq2yWMjwtYQbAe6UJ/6lO8pUQw==}
 
   makeerror@1.0.12:
     resolution: {integrity: sha512-JmqCvUhmt43madlpFzG4BQzG2Z3m6tvQDNKdClZnO3VbIudJYmxsT0FNJMeiB2+JTSlTQTSbU8QdesVmwJcmLg==}
@@ -9464,6 +9470,8 @@ snapshots:
   make-dir@4.0.0:
     dependencies:
       semver: 7.8.6
+
+  make-plural@8.2.0: {}
 
   makeerror@1.0.12:
     dependencies:

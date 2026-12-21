@@ -104,6 +104,8 @@ A backup contains:
 - the whole history. The statistics on the home page, such as the time saved and the characters, are worked out from it, so they come back with it;
 - the dictionary, the rules, the scenes (with the settings of the built-in scenes) and your own AI presets.
 
+For [voice edits](/dictation/voice-edit) of more than 2,000 characters, the backup keeps the instruction and rewrite only. Save the original selection separately if you need it before replacing local history from a backup.
+
 A backup does not contain settings, API keys, paired devices or local models. On the new computer, choose the speech model and the AI model again, enter your keys and pair your phone.
 
 ### Export a backup

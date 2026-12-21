@@ -13,11 +13,13 @@ pub mod connectivity;
 pub mod dictation;
 pub mod engines;
 pub mod history;
+pub mod home;
 pub mod hotkey;
 pub mod import;
 pub mod last_result;
 mod list_file;
 pub mod mcp;
+pub mod model_terms;
 pub mod models;
 pub mod models_location;
 pub(crate) mod ogg;
@@ -41,14 +43,14 @@ pub mod vocabulary;
 pub use channel::{is_initiator, rendezvous_channel};
 pub use dictation::activation::{Activation, ActivationConfig, ActivationMachine, Edge, EdgeSource, Intent, PhaseHint};
 pub use dictation::{
-    AsrNote, DictationError, DictationPhase, DictationPorts, DictationStatus, FailureCode, ForegroundApp, ForegroundProbe, LiveText, LocalFailure,
-    MAX_EDIT_SELECTION_CHARS, ProcessingStage, RefineFailure, Segment, SelectionTiming, TakeKind,
+    AsrNote, DEFAULT_DONE_DWELL_MS, DictationError, DictationPhase, DictationPorts, DictationStatus, FailureCode, ForegroundApp, ForegroundProbe, LiveText,
+    LocalFailure, MAX_DONE_DWELL_MS, MAX_EDIT_SELECTION_CHARS, MIN_DONE_DWELL_MS, ProcessingStage, RefineFailure, Segment, SelectionTiming, TakeKind,
 };
 pub use engines::{
-    BuiltIn, ChineseScript, ClipboardAfter, CredentialFieldStatus, CredentialSetStatus, EngineIssue, EngineSettings, EngineStatus, FallbackModel,
-    FallbackModelStatus, FallbackPlan, FallbackRow, FallbackRowState, FallbackSettings, FallbackSkip, FallbackStatus, FallbackTarget, InjectMode, LiveSource,
-    LocalDevice, LocalModelRef, MAX_FALLBACK_MODELS, MAX_LOCAL_THREADS, OutputMode, ProviderSettings, ProviderStatus, RemoteService, ResolvedEngines,
-    SecretSource, SecretState, ServiceStatus, SiteStatus, SwitchedWindow, UserSecrets,
+    BuiltIn, ChatOptions, ChatThinking, ChineseScript, ClipboardAfter, CredentialFieldStatus, CredentialSetStatus, EngineIssue, EngineSettings, EngineStatus,
+    FallbackModel, FallbackModelStatus, FallbackPlan, FallbackRow, FallbackRowState, FallbackSettings, FallbackSkip, FallbackStatus, FallbackTarget,
+    InjectMode, LiveSource, LocalDevice, LocalModelRef, MAX_FALLBACK_MODELS, MAX_LOCAL_THREADS, OutputMode, ProviderSettings, ProviderStatus, RemoteService,
+    ResolvedEngines, SecretSource, SecretState, ServiceStatus, SiteStatus, SwitchedWindow, UserSecrets,
 };
 pub use history::{
     EditRecord, EntryOrigin, HistoryEntry, HistoryHits, HistoryPage, HistoryQuery, HistoryReader, HistoryStats, HistoryStatsBucket, HistoryStore, OriginKind,
@@ -56,8 +58,9 @@ pub use history::{
 };
 pub use hotkey::{DEFAULT_EDIT_HOTKEY, DEFAULT_HOTKEY, Hotkey, HotkeyError, Modifier, SoloKey, SoloLoss};
 pub use models::{
-    CAPABILITY_OFFLINE, CAPABILITY_STREAMING, CAPABILITY_VAD, CancelToken, DEFAULT_LOCAL_MODEL_ID, ModelDownloadError, ModelFileView, ModelImportError,
-    ModelInstallState, ModelManager, ModelPackageView, ModelState, PackageProblem, ProgressSink, RelocateCommit, RelocateProgress, Relocated,
+    CAPABILITY_OFFLINE, CAPABILITY_STREAMING, CAPABILITY_VAD, CAPABILITY_WHOLE_TAKE_ONLY, CancelToken, DEFAULT_LOCAL_MODEL_ID, ModelDownloadError,
+    ModelFileView, ModelImportError, ModelInstallState, ModelManager, ModelPackageView, ModelState, PackageProblem, ProgressSink, RelocateCommit,
+    RelocateProgress, Relocated,
 };
 pub use presets::{BuiltinPreset, CustomPreset, PresetDraft, PresetError, PresetId, PresetRef, PresetTrial, PresetTryOutcome, TakePreset};
 pub use providers::{
@@ -66,20 +69,22 @@ pub use providers::{
     key_env_var, load_user_secrets, merge_credentials, peek_user_secrets, stored_credential_set,
 };
 pub use runtime::{
-    AUTO_WEEKLY_DELAY, AppCore, CoreCommand, CoreConfig, CoreEvent, CoreHandle, EXTRA_RECORDING_POLL, MAX_ACTIVATION_MS, PRESET_TRY_UNCONFIGURED,
-    SERVE_UNAVAILABLE, TestHooks, now_ms,
+    AUTO_WEEKLY_DELAY, AppCore, CoreCommand, CoreConfig, CoreEvent, CoreHandle, EXTRA_RECORDING_POLL, HOME_UNAVAILABLE, LEARN_NOTICE_DWELL, LearnNotice,
+    LearnOutcome, MAX_ACTIVATION_MS, NoticeAccepted, PRESET_TRY_UNCONFIGURED, SERVE_UNAVAILABLE, TestHooks, now_ms,
 };
 pub use scenes::{AppRef, BuiltinScene, ContextSharing, Scene, SceneDraft, SceneError, SceneMatch, SceneOverrides, SceneRef, TakeContext};
 pub use settings::{
-    AudioCacheSettings, BackupSettings, DEFAULT_EXTRA_RECORDING_MS, DEFAULT_MAX_MINUTES, HistorySettings, Locale, MAX_MINUTES_CHOICES, MIN_SERVE_PORT,
-    OverlayPlacement, PROXY_PASSWORD_ENTRY, PhoneTalkMode, ProxyMode, ProxySettings, RecordingSettings, RecordingSource, SETTINGS_FILE_NAME, ServeSettings,
-    Settings, SettingsStore, ThemeId, load_proxy_password, peek_proxy_password, proxy_error, proxy_error_text,
+    AudioCacheSettings, BackupSettings, DEFAULT_EXTRA_RECORDING_MS, DEFAULT_MAX_MINUTES, HOME_TOKEN_ENTRY, HistorySettings, HomeSettings, Locale,
+    MAX_MINUTES_CHOICES, MIN_SERVE_PORT, OVERLAY_POSITION_MAX, OverlayPlacement, OverlayPosition, PROXY_PASSWORD_ENTRY, PhoneTalkMode, ProxyMode,
+    ProxySettings, RecordingSettings, RecordingSource, SETTINGS_FILE_NAME, ServeSettings, Settings, SettingsStore, ThemeId, load_home_token,
+    load_proxy_password, peek_proxy_password, proxy_error, proxy_error_text,
 };
 pub use view::{DeviceConnection, DeviceView, RelayFailure, RelaySource, RelayStatus};
 pub use vocabulary::{
     DictionaryDraft, DictionaryEntry, EntrySource, ImportMode, PreviewDraft, ReplacementRule, RuleDraft, RuleKind, Vocabulary, VocabularyError, VocabularyHit,
     VocabularyHits, VocabularyPreview,
 };
+pub use voltip_platform::locale::Language;
 pub use voltip_transport::FailureKind;
 
 /// Errors surfaced to the UI as `CoreEvent::Error` or returned from command submission.

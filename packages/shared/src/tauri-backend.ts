@@ -6,8 +6,10 @@ import type { Backend, DropListener, EventListener, FrameListener, Unsubscribe }
 import {
   type ArgsOf,
   type AttachmentFile,
+  type OverlayDragPhase,
   type BackupParts,
   type ImportMode,
+  chatThinkingSchema,
   type ConsolePage,
   type ExportFormat,
   type FeedbackDraft,
@@ -324,6 +326,11 @@ export class TauriBackend implements Backend {
     await this.transport.invoke("permissions_request", { permission });
   }
 
+  async chatThinkingOptions({ baseUrl, model }: { baseUrl: string; model: string }) {
+    const raw = await this.transport.invoke("chat_thinking_options", { baseUrl, model });
+    return chatThinkingSchema.array().parse(raw);
+  }
+
   async providerConsoleOpen(
     provider: ProviderId,
     page?: ConsolePage,
@@ -354,6 +361,10 @@ export class TauriBackend implements Backend {
 
   async modelLinkOpen(id: string, file: string, source: number): Promise<void> {
     await this.transport.invoke("model_link_open", { id, file, source });
+  }
+
+  async modelTermsOpen(id: string, link: "terms" | "policy"): Promise<void> {
+    await this.transport.invoke("model_terms_open", { id, link });
   }
 
   async modelsLocationChoose(title: string): Promise<boolean> {
@@ -421,8 +432,50 @@ export class TauriBackend implements Backend {
     return pasteOutcomeSchema.parse(raw);
   }
 
+  async overlayDrag(
+    phase: OverlayDragPhase,
+    id: number,
+    seq: number,
+    pressed?: { x: number; y: number },
+  ) {
+    await this.transport.invoke("overlay_drag", { phase, id, seq, ...pressed });
+  }
+
+  async overlayMovable() {
+    return z.boolean().parse(await this.transport.invoke("overlay_movable"));
+  }
+
   async openHistory() {
     await this.transport.invoke("open_history");
+  }
+
+  async openSuggestions() {
+    await this.transport.invoke("open_suggestions");
+  }
+
+  async openPrivacy() {
+    await this.transport.invoke("open_privacy");
+  }
+
+  async settingsWindowSupported() {
+    return z.boolean().parse(await this.transport.invoke("settings_window_supported"));
+  }
+
+  async openSettingsWindow(section: string, title: string) {
+    return z
+      .boolean()
+      .parse(await this.transport.invoke("settings_window_open", { section, title }));
+  }
+
+  async settingsWindowReady() {
+    return z
+      .string()
+      .nullable()
+      .parse(await this.transport.invoke("settings_window_ready"));
+  }
+
+  async openInMain(path: string) {
+    await this.transport.invoke("main_window_navigate", { path });
   }
 
   async meter(deviceId: string | undefined, onFrame: FrameListener): Promise<Unsubscribe> {

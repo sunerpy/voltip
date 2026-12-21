@@ -1,14 +1,14 @@
 // 外观与语言 (apps/mobile's Appearance): the interface language and the theme, the settings the
 // desktop's 通用 and 外观 write (`settings_set_locale`, `settings_set_theme`). Each theme is shown
 // as a small preview in its own colours.
-import { LOCALE_SETTINGS, THEME_IDS, type ThemeId } from "@voltip/shared";
+import { LOCALE_SETTINGS, THEME_IDS, type ThemeId, localeLabel } from "@voltip/shared";
 import { View, useColorScheme } from "react-native";
-import { Icon, SegmentedButtons, Text, TouchableRipple } from "react-native-paper";
+import { Icon, RadioButton, Text, TouchableRipple } from "react-native-paper";
 
 import { useBackend, useUiState } from "../backend/BackendProvider";
 import { useI18n } from "../backend/i18n";
 import { themeId, themePreview } from "../theme/themes";
-import { CARD_RADIUS, Hint, Page, Section, SwitchRow, useAppTheme } from "../ui/kit";
+import { CARD_RADIUS, Page, Rows, Section, SwitchRow, useAppTheme } from "../ui/kit";
 
 function ThemeTile({
   id,
@@ -89,23 +89,27 @@ export function Appearance() {
   };
   return (
     <Page testID="phone-appearance" gap={20}>
-      <View style={{ gap: 8 }}>
-        <Text variant="titleSmall" style={{ paddingHorizontal: 4 }}>
-          {t("settings.general.language")}
-        </Text>
-        <SegmentedButtons
-          value={settings.locale}
-          onValueChange={(locale) => {
-            void backend.invoke("settings_set_locale", { locale });
-          }}
-          buttons={LOCALE_SETTINGS.map((value) => ({
-            value,
-            label: t(`settings.general.locale.${value}`),
-            testID: `locale-${value}`,
-          }))}
-        />
-        <Hint>{t("settings.general.languageHelp")}</Hint>
-      </View>
+      <Section title={t("settings.general.language")} footer={t("settings.general.languageHelp")}>
+        <View
+          testID="locale-options"
+          accessibilityRole="radiogroup"
+          accessibilityLabel={t("settings.general.language")}>
+          <Rows>
+            {LOCALE_SETTINGS.map((locale) => (
+              <RadioButton.Item
+                key={locale}
+                testID={`locale-${locale}`}
+                value={locale}
+                label={localeLabel(locale, t)}
+                status={settings.locale === locale ? "checked" : "unchecked"}
+                onPress={() => {
+                  void backend.invoke("settings_set_locale", { locale });
+                }}
+              />
+            ))}
+          </Rows>
+        </View>
+      </Section>
       <Section title={t("settings.appearance.themeGroup")} padded>
         <View
           accessibilityRole="radiogroup"

@@ -372,20 +372,50 @@ pub fn refiner(engines: &ResolvedEngines, network: &Arc<Network>) -> Option<Arc<
     })
 }
 
+// Transport types are separate from the core settings. Use the same table in both
+// directions so the choices offered by all three shells round-trip to the client.
+use voltip_core::ChatThinking as Choice;
+use voltip_refine::ChatThinking as Control;
+
+const CHAT_OPTIONS: &[(Choice, Control)] = &[
+    (Choice::ProviderDefault, Control::ProviderDefault),
+    (Choice::Off, Control::Off),
+    (Choice::On, Control::On),
+    (Choice::Low, Control::Low),
+    (Choice::Medium, Control::Medium),
+    (Choice::High, Control::High),
+    (Choice::Max, Control::Max),
+];
+
+/// Thinking choices supported by a draft Chat endpoint and model. No network access.
+pub fn chat_thinking_options(base_url: &str, model: &str) -> Vec<Choice> {
+    let supported = voltip_refine::chat_thinking_options(&openai_compatible_base(base_url), model, is_dashscope(base_url));
+    CHAT_OPTIONS.iter().filter_map(|(choice, control)| supported.contains(control).then_some(*choice)).collect()
+}
+
 /// How the clean-up client reaches `remote`. The built-in service stays under its free tier's
 /// output limit; a service the user configured may answer a long translation or notes in full
 /// (docs/dictation.md §21). A Model Studio address gets its OpenAI-compatible base and
 /// `enable_thinking: false` (§3.4): its Qwen3 and DeepSeek models think by default there.
 pub fn refine_config(remote: &RemoteService, builtin: bool, network: &Arc<Network>) -> RefineConfig {
     let cap = if builtin { voltip_refine::BUILTIN_OUTPUT_CAP } else { voltip_refine::USER_OUTPUT_CAP };
-    RefineConfig::new(openai_compatible_base(&remote.url), &remote.model)
+    let config = RefineConfig::new(openai_compatible_base(&remote.url), &remote.model)
         .with_api_key(remote.key.clone())
         .with_timeout(REFINE_TIMEOUT)
         .with_output_cap(cap)
         .with_enable_thinking(is_dashscope(&remote.url).then_some(false))
         .with_api(refine_api(remote.api))
         .with_reasoning_effort(remote.reasoning.map(reasoning_effort))
-        .with_network(network)
+        .with_network(network);
+    if builtin {
+        return config;
+    }
+    let config = config.with_personal_budgets();
+    if remote.api == voltip_core::LlmApi::Responses {
+        return config;
+    }
+    let thinking = CHAT_OPTIONS.iter().find(|(choice, _)| Some(*choice) == remote.chat_thinking).map_or(Control::Auto, |(_, control)| *control);
+    config.with_chat_options(thinking, remote.max_tokens)
 }
 
 /// The core's interface choice as the refine crate's (docs/dictation.md §3.7).
@@ -1075,6 +1105,32 @@ mod tests {
 
     /// Regression (2026-10-04): a Model Studio clean-up runs without thinking, at the compatible
     /// base; every other service is asked as before.
+    // #311, #299: model settings and the real request use the same adapter and budget.
+    #[test]
+    fn regression_personal_chat_controls_are_isolated_from_builtin_and_responses() {
+        let mut remote = RemoteService {
+            url: "https://api.deepseek.com".into(),
+            model: "deepseek-flash".into(),
+            chat_thinking: Some(Choice::High),
+            max_tokens: Some(8192),
+            ..RemoteService::default()
+        };
+        let options = chat_thinking_options(&remote.url, &remote.model);
+        assert!(options.contains(&Choice::Off) && options.contains(&Choice::High));
+        let body = |r: &RemoteService, builtin| voltip_refine::refine_request(&refine_config(r, builtin, &net()), "短句", &PromptHints::default()).unwrap();
+        let user = body(&remote, false);
+        assert_eq!(user["max_tokens"], 8192);
+        assert_eq!(user["reasoning_effort"], "high");
+        assert!(user.get("thinking").is_none());
+        remote.chat_thinking = Some(Choice::ProviderDefault);
+        let default = body(&remote, false);
+        assert!(default.get("thinking").is_none() && default.get("reasoning_effort").is_none());
+        assert!(body(&remote, true)["max_tokens"].as_u64().unwrap() <= 900);
+        remote.api = voltip_core::LlmApi::Responses;
+        let responses = body(&remote, false);
+        assert!(responses.get("thinking").is_none() && responses.get("max_tokens").is_none() && responses.get("max_output_tokens").is_none());
+    }
+
     /// docs/dictation.md §3.7: the custom card's interface and effort reach the client.
     #[test]
     fn the_custom_interface_and_effort_reach_the_client() {
@@ -1084,6 +1140,7 @@ mod tests {
             key: Some("sk-test".into()),
             api: voltip_core::LlmApi::Responses,
             reasoning: Some(voltip_core::ReasoningEffort::Xhigh),
+            ..RemoteService::default()
         };
         let config = refine_config(&responses, false, &net());
         assert_eq!((config.api, config.reasoning_effort), (voltip_refine::RefineApi::Responses, Some(voltip_refine::ReasoningEffort::Xhigh)));

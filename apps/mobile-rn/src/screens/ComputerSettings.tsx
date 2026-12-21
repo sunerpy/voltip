@@ -1,7 +1,13 @@
 // 设置 › 电脑 › a computer's settings (apps/mobile's ComputerSettings, docs/dictation.md §20.8):
 // read-only — its language and theme as set there, its recognition and AI polish, its presets,
 // dictionary, rules and scenes, as the copy last received them.
-import { type MirrorProfile, mirrorStateText, presetLabel, sceneLabel } from "@voltip/shared";
+import {
+  type MirrorProfile,
+  localeLabel,
+  mirrorStateText,
+  presetLabel,
+  sceneLabel,
+} from "@voltip/shared";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { Text } from "react-native-paper";
@@ -101,10 +107,7 @@ export function ComputerSettings() {
         <>
           <Section title={t("mirror.settings.look")}>
             <Rows>
-              <FactRow
-                label={t("mirror.settings.locale")}
-                value={t(`settings.general.locale.${profile.locale}`)}
-              />
+              <FactRow label={t("mirror.settings.locale")} value={localeLabel(profile.locale, t)} />
               <FactRow
                 label={t("mirror.settings.theme")}
                 value={

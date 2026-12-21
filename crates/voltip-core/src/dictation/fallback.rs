@@ -6,6 +6,7 @@
 //! recognition and clean-up ports. The engine owns the ledger: it outlives the clients, which are
 //! rebuilt on every configuration change.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::pin::Pin;
@@ -17,7 +18,8 @@ use parking_lot::Mutex;
 use tokio::sync::watch;
 
 use super::ports::{
-    DictationError, RefineHints, Refined, Refiner, StreamEvent, StreamFinal, StreamingSession, StreamingTranscriber, SwitchReason, Transcriber, Transcript,
+    DictationError, Outage, RefineHints, Refined, Refiner, StreamEvent, StreamFinal, StreamingSession, StreamingTranscriber, SwitchReason, Transcriber,
+    Transcript,
 };
 use crate::providers::{ProviderId, ServiceKind};
 
@@ -234,17 +236,20 @@ pub struct ChainPolicy {
     pub on_outage: bool,
     /// The whole request's time while `on_outage` is on, from its first attempt.
     pub deadline: Duration,
+    /// Count timeouts as outages. A long generation may still finish and be billed on the
+    /// first service, so a timeout there ends the request without marking the model.
+    pub retry_timeouts: bool,
 }
 
 impl ChainPolicy {
     /// A recognition chain ([`ASR_DEADLINE`]).
     pub const fn asr(on_outage: bool) -> Self {
-        Self { on_outage, deadline: ASR_DEADLINE }
+        Self { on_outage, deadline: ASR_DEADLINE, retry_timeouts: true }
     }
 
     /// A clean-up and edit chain ([`REFINE_DEADLINE`]).
     pub const fn refine(on_outage: bool) -> Self {
-        Self { on_outage, deadline: REFINE_DEADLINE }
+        Self { on_outage, deadline: REFINE_DEADLINE, retry_timeouts: true }
     }
 }
 
@@ -273,7 +278,8 @@ pub type LinkCall<'a, T> = Pin<Box<dyn Future<Output = Result<T, DictationError>
 /// the last failure is the answer, and the whole request ends at `policy.deadline` from its first
 /// attempt — a link that is still at it then is cut off (and skipped like a failed one when it had
 /// the whole time), and no link is asked with less than [`MIN_ATTEMPT`] left. Any other error is
-/// the answer, and so is a success (which clears the link's mark). Returns the answer and who gave
+/// the answer. With `retry_timeouts` off neither kind of timeout marks a service or replays
+/// a request. A success clears the link's mark. Returns the answer and who gave
 /// it. With every link refused, the last refusal is returned.
 pub async fn first_available<'a, P, T, F>(links: &'a [Link<P>], ledger: &QuotaLedger, policy: ChainPolicy, mut call: F) -> Result<(T, Served), DictationError>
 where
@@ -300,7 +306,7 @@ where
                     Err(_) => {
                         tracing::warn!(kind = ?link.key.kind, provider = link.key.provider.as_str(), model = %link.key.model, "the request's time along the models ran out");
                         // It had the whole time and did not answer: the next request skips it.
-                        if refused.is_none() {
+                        if policy.retry_timeouts && refused.is_none() {
                             ledger.mark(&link.key, SwitchReason::Outage);
                         }
                         return Err(deadline_passed(link.key.kind));
@@ -328,8 +334,9 @@ where
                 }
                 refused = Some(e);
             }
+            Err(e @ DictationError::Unreachable { cause: Outage::Timeout | Outage::Server(504), .. }) if !policy.retry_timeouts => return Err(e),
             Err(e) if policy.on_outage && e.is_outage() => {
-                tracing::info!(kind = ?link.key.kind, provider = link.key.provider.as_str(), model = %link.key.model, error = %e, "the model failed; trying the next model");
+                tracing::info!(kind = ?link.key.kind, provider = link.key.provider.as_str(), model = %link.key.model, "the model failed; trying the next model");
                 // A service that said how long to wait is left alone that long (at most a day).
                 match e.retry_after_ms() {
                     Some(wait) => ledger.mark_until(&link.key, ledger.now_ms().saturating_add(wait.min(ms(QUOTA_RETRY_AFTER))), SwitchReason::Outage),
@@ -413,6 +420,10 @@ impl Transcriber for FallbackTranscriber {
         }
     }
 
+    fn stands_in(&self) -> bool {
+        self.first().is_some_and(|(_, reason)| reason.is_some())
+    }
+
     fn streaming(&self, glossary: &[String]) -> Option<Arc<dyn StreamingTranscriber>> {
         let (link, reason) = self.first()?;
         let inner = link.port.streaming(glossary)?;
@@ -486,6 +497,20 @@ impl FallbackRefiner {
     pub fn new(links: Vec<Link<dyn Refiner>>, ledger: QuotaLedger, policy: ChainPolicy) -> Self {
         Self { links, ledger, policy }
     }
+
+    /// A long text admitted for a personal provider stays on personal providers. Exclude the
+    /// shared service before applying the quota ledger: a missing candidate is not a failure,
+    /// and an exhausted chain still retries its selected model, as usual.
+    fn for_input(&self, text: &str) -> (Cow<'_, [Link<dyn Refiner>]>, ChainPolicy) {
+        let chars = text.chars().count();
+        if chars <= super::long::REFINE_MAX_CHARS || !super::steps::personal_llm(self.links.first().map(|link| link.key.provider)) {
+            return (Cow::Borrowed(&self.links), self.policy);
+        }
+        let links = self.links.iter().filter(|link| link.key.provider != ProviderId::Builtin).cloned().collect();
+        // Allow time for a quota refusal or another genuine failure before generation.
+        let deadline = voltip_net::long_text_timeout(chars) + REFINE_DEADLINE;
+        (Cow::Owned(links), ChainPolicy { deadline, retry_timeouts: false, ..self.policy })
+    }
 }
 
 /// `refined` as `served` gave it: a client that names no model is the link's.
@@ -497,11 +522,13 @@ fn served_refined((refined, served): (Refined, Served)) -> Refined {
 #[async_trait]
 impl Refiner for FallbackRefiner {
     async fn refine(&self, text: &str, hints: &RefineHints) -> Result<Refined, DictationError> {
-        first_available(&self.links, &self.ledger, self.policy, |port| port.refine(text, hints)).await.map(served_refined)
+        let (links, policy) = self.for_input(text);
+        first_available(&links, &self.ledger, policy, |port| port.refine(text, hints)).await.map(served_refined)
     }
 
     async fn edit(&self, selection: &str, instruction: &str, hints: &RefineHints) -> Result<Refined, DictationError> {
-        first_available(&self.links, &self.ledger, self.policy, |port| port.edit(selection, instruction, hints)).await.map(served_refined)
+        let (links, policy) = self.for_input(selection);
+        first_available(&links, &self.ledger, policy, |port| port.edit(selection, instruction, hints)).await.map(served_refined)
     }
 }
 
@@ -710,9 +737,144 @@ mod tests {
         assert_ne!(FAKE_REFINE_MODEL, "qwen3.8-flash");
     }
 
+    // Issue #299: the shared service must never receive a personal API's long text on fallback.
+    #[tokio::test]
+    async fn regression_issue_299_a_long_request_skips_only_the_builtin_fallback() {
+        let (ledger, _) = ledger();
+        let first = Arc::new(FakeRefiner::quota());
+        let shared = Arc::new(FakeRefiner::ok("shared"));
+        let last = Arc::new(FakeRefiner::ok("personal"));
+        let shared_key = key(ServiceKind::Llm, ProviderId::Builtin, "shared");
+        let links: Vec<Link<dyn Refiner>> = vec![
+            Link { key: key(ServiceKind::Llm, ProviderId::Groq, "first"), port: first.clone() },
+            Link { key: shared_key.clone(), port: shared.clone() },
+            Link { key: key(ServiceKind::Llm, ProviderId::Custom, "last"), port: last.clone() },
+        ];
+        let chain = FallbackRefiner::new(links, ledger.clone(), ChainPolicy::refine(false));
+        let hints = RefineHints::default();
+        let text = "字".repeat(2001);
+        let polished = chain.refine(&text, &hints).await.unwrap();
+        assert_eq!((polished.provider, polished.fallback), (Some(ProviderId::Custom), Some(SwitchReason::Quota)));
+        let edited = chain.edit(&text, "改正式", &hints).await.unwrap();
+        assert_eq!((edited.provider, edited.fallback), (Some(ProviderId::Custom), Some(SwitchReason::Quota)));
+        assert_eq!((first.calls(), shared.calls(), last.calls(), last.edits().len()), (1, 0, 1, 1));
+        assert!(shared.edits().is_empty() && ledger.retry_at(&shared_key).is_none());
+        assert_eq!(chain.edit(&"字".repeat(2000), "改正式", &hints).await.unwrap().text, "shared");
+    }
+
+    // Issue #299: a 60 s chain deadline cut off a long request before its own timeout.
+    #[tokio::test(start_paused = true)]
+    async fn regression_issue_299_a_long_personal_chain_has_time_for_an_answer() {
+        let (ledger, _) = ledger();
+        let first = Arc::new(FakeRefiner::slow("完成", Duration::from_secs(95)));
+        let links: Vec<Link<dyn Refiner>> = vec![Link { key: key(ServiceKind::Llm, ProviderId::Groq, "first"), port: first }];
+        let chain = FallbackRefiner::new(links, ledger, ChainPolicy::refine(true));
+        let answer = chain.edit(&"字".repeat(2001), "改正式", &RefineHints::default()).await.unwrap();
+        assert_eq!(answer.text, "完成");
+
+        let (ledger, _) = fresh();
+        let links: Vec<Link<dyn Refiner>> = vec![Link { key: key(ServiceKind::Llm, ProviderId::Custom, "long"), port: Arc::new(FakeRefiner::never()) }];
+        let chain = FallbackRefiner::new(links, ledger, ChainPolicy::refine(true));
+        let started = tokio::time::Instant::now();
+        let answer = tokio::time::timeout(Duration::from_secs(200), chain.refine(&"字".repeat(2001), &RefineHints::default())).await.unwrap();
+        assert!(matches!(answer, Err(DictationError::Unreachable { cause: Outage::Timeout, .. })));
+        assert_eq!(started.elapsed(), Duration::from_secs(180));
+    }
+
+    // #299: an 8,000-character rewrite can legitimately outlast a fixed 180 s chain.
+    #[tokio::test(start_paused = true)]
+    async fn regression_issue_299_a_long_answer_can_take_more_than_three_minutes() {
+        let (ledger, _) = ledger();
+        let first = Arc::new(FakeRefiner::slow("完成", Duration::from_secs(320)));
+        let links: Vec<Link<dyn Refiner>> = vec![Link { key: key(ServiceKind::Llm, ProviderId::Custom, "first"), port: first }];
+        let chain = FallbackRefiner::new(links, ledger, ChainPolicy::refine(true));
+        let answer = chain.refine(&"字".repeat(8000), &RefineHints::default()).await.unwrap();
+        assert_eq!(answer.text, "完成");
+    }
+
+    // #299: timing out after sending a long selection could bill a second model and make
+    // the next short request skip the selected service for a minute.
+    #[tokio::test]
+    async fn regression_issue_299_long_timeout_neither_replays_nor_marks_the_service() {
+        let (ledger, _) = ledger();
+        let first = Arc::new(FakeRefiner::failing(deadline_passed(ServiceKind::Llm)));
+        let second = Arc::new(FakeRefiner::ok("候补"));
+        let selected = key(ServiceKind::Llm, ProviderId::Custom, "first");
+        let links: Vec<Link<dyn Refiner>> =
+            vec![Link { key: selected.clone(), port: first.clone() }, Link { key: key(ServiceKind::Llm, ProviderId::Groq, "second"), port: second.clone() }];
+        let chain = FallbackRefiner::new(links, ledger.clone(), ChainPolicy::refine(true));
+        let hints = RefineHints::default();
+        let long = "😀".repeat(2001);
+        assert!(matches!(chain.edit(&long, "按原文改写", &hints).await, Err(DictationError::Unreachable { cause: Outage::Timeout, .. })));
+        assert!(matches!(chain.refine(&long, &hints).await, Err(DictationError::Unreachable { cause: Outage::Timeout, .. })));
+        assert_eq!((first.edits().len(), first.calls(), second.edits().len(), second.calls()), (1, 1, 0, 0));
+        assert_eq!(ledger.retry_at(&selected), None);
+        // Even if the next, short request times out too, only that one may advance the chain.
+        assert_eq!(chain.refine(&"字".repeat(2000), &hints).await.unwrap().text, "候补");
+        assert_eq!((first.calls(), second.calls()), (2, 1));
+        assert!(ledger.retry_at(&selected).is_some());
+    }
+
+    // #299: a gateway can time out while the model is still generating the long answer.
+    #[tokio::test]
+    async fn regression_issue_299_a_gateway_timeout_does_not_resend_a_long_request() {
+        let (ledger, _) = ledger();
+        let selected = key(ServiceKind::Llm, ProviderId::Custom, "first");
+        let failure = DictationError::Unreachable { service: ServiceKind::Llm, cause: Outage::Server(504), detail: "Gateway Timeout".into() };
+        let second = Arc::new(FakeRefiner::ok("候补"));
+        let links: Vec<Link<dyn Refiner>> = vec![
+            Link { key: selected.clone(), port: Arc::new(FakeRefiner::failing(failure.clone())) },
+            Link { key: key(ServiceKind::Llm, ProviderId::Groq, "second"), port: second.clone() },
+        ];
+        let chain = FallbackRefiner::new(links, ledger.clone(), ChainPolicy::refine(true));
+        assert_eq!(chain.refine(&"字".repeat(2001), &RefineHints::default()).await.unwrap_err(), failure);
+        assert_eq!(second.calls(), 0);
+        assert_eq!(ledger.retry_at(&selected), None);
+    }
+
+    // #299: cancellation at the chain deadline also leaves the first service available.
+    #[tokio::test(start_paused = true)]
+    async fn regression_issue_299_no_outage_mark_at_the_long_chain_deadline() {
+        let (ledger, _) = ledger();
+        let selected = key(ServiceKind::Llm, ProviderId::Custom, "first");
+        let links: Vec<Link<dyn Refiner>> = vec![Link { key: selected.clone(), port: Arc::new(FakeRefiner::never()) }];
+        let chain = FallbackRefiner::new(links, ledger.clone(), ChainPolicy::refine(true));
+        let started = tokio::time::Instant::now();
+        let result = tokio::time::timeout(Duration::from_secs(420), chain.edit(&"字".repeat(8000), "改写", &RefineHints::default())).await.unwrap();
+        assert!(matches!(result, Err(DictationError::Unreachable { cause: Outage::Timeout, .. })));
+        assert_eq!(ledger.retry_at(&selected), None);
+        assert_eq!(started.elapsed(), Duration::from_secs(410));
+    }
+
+    // Issue #299: an ineligible built-in link cannot consume an outage attempt or change
+    // the quota ledger. When all eligible links are marked, try the original model once.
+    #[tokio::test]
+    async fn regression_issue_299_long_edit_keeps_real_outage_and_only_retries_eligible_links() {
+        let (ledger, _) = ledger();
+        let first = Arc::new(FakeRefiner::overloaded());
+        let shared = Arc::new(FakeRefiner::ok("shared"));
+        let last = Arc::new(FakeRefiner::ok("personal"));
+        let shared_key = key(ServiceKind::Llm, ProviderId::Builtin, "shared");
+        let last_key = key(ServiceKind::Llm, ProviderId::Ollama, "last");
+        let links: Vec<Link<dyn Refiner>> = vec![
+            Link { key: key(ServiceKind::Llm, ProviderId::Custom, "first"), port: first.clone() },
+            Link { key: shared_key.clone(), port: shared.clone() },
+            Link { key: last_key.clone(), port: last },
+        ];
+        let chain = FallbackRefiner::new(links, ledger.clone(), ChainPolicy::refine(true));
+        let hints = RefineHints::default();
+        let text = "😀".repeat(2001);
+        let edited = chain.edit(&text, "改正式", &hints).await.unwrap();
+        assert_eq!((edited.provider, edited.fallback), (Some(ProviderId::Ollama), Some(SwitchReason::Outage)));
+        ledger.mark(&last_key, SwitchReason::Quota);
+        assert!(matches!(chain.edit(&text, "改正式", &hints).await, Err(DictationError::Overloaded { .. })));
+        assert_eq!(first.edits().len(), 2);
+        assert!(shared.edits().is_empty() && ledger.retry_at(&shared_key).is_none());
+    }
+
     // ---- 服务出错时也改用候补 (docs/dictation.md §3.14) ----------------------------------------
 
-    use crate::dictation::{LocalFailure, Outage};
+    use crate::dictation::LocalFailure;
 
     /// [`ledger`], under a name a test's own `ledger` does not shadow.
     fn fresh() -> (QuotaLedger, Arc<AtomicU64>) {

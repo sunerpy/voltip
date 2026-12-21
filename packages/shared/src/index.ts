@@ -18,6 +18,7 @@ export * from "./imports";
 export * from "./usage";
 export * from "./feedback-drafts";
 export * from "./proxy";
+export * from "./home";
 export * from "./mcp";
 export * from "./i18n";
 export * from "./logo";

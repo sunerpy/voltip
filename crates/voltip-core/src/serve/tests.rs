@@ -235,6 +235,38 @@ fn the_host_choices_are_checked_against_the_lists_it_starts_with() {
     assert!(DefaultChoices { language: Some("!!".into()), ..DefaultChoices::default() }.resolve(&presets, &scenes).is_err());
 }
 
+/// PR #301: choosing the Traditional Chinese label shown in the interface yielded no
+/// match for either a scene or an AI preset. A custom name still wins over a label.
+#[test]
+fn regression_localized_scene_and_preset_names_work_in_the_local_service() {
+    let coding = builtin(BuiltinScene::Coding);
+    let scenes = std::slice::from_ref(&coding);
+    assert_eq!(find_scene(" 編程開發 ", scenes).map(|s| s.id), Some(coding.id));
+    assert_eq!(find_preset(" 重點紀要 ", &[]), Some(PresetId::Builtin(BuiltinPreset::Notes)));
+
+    let mine = user_scene("編程開發", &[], SceneOverrides::default());
+    let personal = custom("重點紀要", "整理會議內容");
+    let scenes = [coding, mine];
+    assert_eq!(find_scene("編程開發", &scenes).map(|s| s.id), Some(scenes[1].id));
+    assert_eq!(find_preset("重點紀要", std::slice::from_ref(&personal)), Some(PresetId::Custom(personal.id)));
+}
+
+/// A new translation must not accidentally select a different built-in with the same label.
+#[test]
+fn every_interface_language_names_the_same_builtin_choices() {
+    let scenes = BuiltinScene::ALL.map(builtin);
+    for language in crate::Language::ALL {
+        for category in BuiltinScene::ALL {
+            let name = language.scene_name(category.as_str()).unwrap();
+            assert_eq!(find_scene(name, &scenes).and_then(|s| s.builtin), Some(category), "{language:?}: {name}");
+        }
+        for preset in BuiltinPreset::ALL {
+            let name = language.preset_name(preset.as_str()).unwrap();
+            assert_eq!(find_preset(name, &[]), Some(PresetId::Builtin(preset)), "{language:?}: {name}");
+        }
+    }
+}
+
 #[test]
 fn every_listed_model_selects_what_it_names() {
     let mut lists = Lists::new();
@@ -279,9 +311,13 @@ struct Rig {
 }
 
 fn rig_with(lists: Lists, transcriber: FakeTranscriber, refiner: Option<FakeRefiner>, defaults: Defaults) -> Rig {
+    let engines = ResolvedEngines::resolve(&lists.settings.engines, &UserSecrets::default(), &BUILT_IN);
+    rig_resolved(lists, engines, transcriber, refiner, defaults)
+}
+
+fn rig_resolved(lists: Lists, engines: ResolvedEngines, transcriber: FakeTranscriber, refiner: Option<FakeRefiner>, defaults: Defaults) -> Rig {
     let transcriber = Arc::new(transcriber);
     let refiner = refiner.map(Arc::new);
-    let engines = ResolvedEngines::resolve(&lists.settings.engines, &UserSecrets::default(), &BUILT_IN);
     let state = ServeState {
         settings: lists.settings,
         presets: Arc::new(lists.presets),
@@ -378,6 +414,58 @@ async fn recognition_that_is_not_configured_is_not_ready() {
     assert!(rig(FakeTranscriber::ok("x"), None).service.ready().is_ok());
 }
 
+/// docs/dictation.md §10.10, §23: the speech service hands its recognition to other programs, and
+/// Google's HAI-DEF terms count serving MedASR that way as distributing it: with MedASR the model
+/// in use, installed and agreed to, the service is not ready, says why (not "download it"), and
+/// recognises nothing.
+#[tokio::test]
+async fn a_local_model_under_terms_is_not_served() {
+    use crate::dictation::fakes::{FAKE_MEDICAL_MODEL_ID, FakeModels};
+    use crate::models::ModelManager as _;
+    let mut library = FakeModels::new(1).with_medasr().with_installed(FAKE_MEDICAL_MODEL_ID).scan();
+    for m in &mut library {
+        if let Some(terms) = &mut m.terms {
+            terms.accepted = true;
+        }
+    }
+    let mut lists = Lists::new();
+    lists.settings.engines.asr_provider = crate::providers::ProviderId::Local;
+    lists.settings.engines.local_model = Some(FAKE_MEDICAL_MODEL_ID.into());
+    let engines = ResolvedEngines::resolve_with_models(&lists.settings.engines, &UserSecrets::default(), &BUILT_IN, &library);
+    assert!(engines.asr_issue.is_none(), "the app itself may use it");
+    let r = rig_resolved(lists, engines, FakeTranscriber::ok("Patient is stable."), None, Defaults::default());
+    let reason = r.service.ready().unwrap_err();
+    assert_eq!(reason, "当前语音模型按 Google HAI-DEF 使用条款不通过语音服务提供：医学口述");
+    let err = r.service.transcribe(&pcm(r.dir.path(), &tone(2.0, 3000.0)), &request("voltip"), &CancelToken::new()).await.unwrap_err();
+    assert!(matches!(err, ServeError::NotReady(ref why) if *why == reason), "{err:?}");
+    assert_eq!(r.transcriber.calls(), 0);
+}
+
+/// Regression (the branch review of 2026-11-30): `voltip-server` warms the model it serves at the
+/// start unless `--no-preload` says otherwise, and the warm-up did not ask whether the service may
+/// serve it: with MedASR, which it refuses (§10.10), the model's 128 MB sat in memory (or on the
+/// GPU) for the service's whole run and answered nothing. Now a model the service refuses is not
+/// loaded; one it serves is, with the language hint.
+#[test]
+fn regression_the_service_warms_only_a_model_it_serves() {
+    use crate::dictation::fakes::{FAKE_MEDICAL_MODEL_ID, FakeModels};
+    use crate::models::ModelManager as _;
+    let library = FakeModels::new(1).with_medasr().with_installed(FAKE_MEDICAL_MODEL_ID).scan();
+    let mut lists = Lists::new();
+    lists.settings.engines.asr_provider = crate::providers::ProviderId::Local;
+    lists.settings.engines.local_model = Some(FAKE_MEDICAL_MODEL_ID.into());
+    let engines = ResolvedEngines::resolve_with_models(&lists.settings.engines, &UserSecrets::default(), &BUILT_IN, &library);
+    let refused = rig_resolved(lists, engines, FakeTranscriber::ok("Patient is stable."), None, Defaults::default());
+    assert!(refused.service.ready().is_err());
+    refused.service.warm();
+    assert_eq!(refused.transcriber.warms(), Vec::<Option<String>>::new(), "a model the service refuses is not loaded");
+
+    let served = rig_with(Lists::new(), FakeTranscriber::ok("你好。"), None, Defaults { language: Some("zh".into()), ..Defaults::default() });
+    assert!(served.service.ready().is_ok());
+    served.service.warm();
+    assert_eq!(served.transcriber.warms(), [Some("zh".to_owned())]);
+}
+
 /// 150 s: speech, a 40 s silence, speech again.
 fn long_take() -> Vec<i16> {
     let mut samples = tone(50.0, 3000.0);
@@ -411,6 +499,25 @@ async fn a_long_text_past_two_thousand_characters_is_not_cleaned_up() {
     assert!(out.raw_text.chars().count() > crate::dictation::long::REFINE_MAX_CHARS);
     assert_eq!(out.refine_error.as_deref(), Some(crate::dictation::long::REFINE_SKIPPED));
     assert_eq!(r.refiner.as_ref().unwrap().calls(), 0);
+}
+
+// Issue #299: a long transcript skipped the caller's own LLM in the local service as well.
+#[tokio::test]
+async fn regression_issue_299_the_local_service_can_polish_a_long_text_on_a_personal_api() {
+    use crate::engines::{ProviderId, ProviderSettings};
+    let mut lists = Lists::new();
+    lists.settings.engines.llm_provider = ProviderId::Custom;
+    lists
+        .settings
+        .engines
+        .providers
+        .insert(ProviderId::Custom, ProviderSettings { llm_model: Some("personal".into()), llm_url: Some("https://llm.test/v1".into()), ..Default::default() });
+    let r = rig_with(lists, FakeTranscriber::numbered(500, &[], std::time::Duration::ZERO), Some(FakeRefiner::ok("整理全文")), Defaults::default());
+    let out = r.service.transcribe(&pcm(r.dir.path(), &tone(150.0, 3000.0)), &request("voltip"), &CancelToken::new()).await.unwrap();
+    assert!(out.raw_text.chars().count() > crate::dictation::long::REFINE_MAX_CHARS);
+    assert_eq!((out.refined, out.text.as_str()), (true, "整理全文"));
+    let first = &r.refiner.as_ref().unwrap().inputs()[0];
+    assert_eq!(first.0, out.raw_text);
 }
 
 #[tokio::test]

@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use voltip_asr_local::cli::TermsRule;
 use voltip_asr_local::{Compute, LocalTranscriber, ModelStore, VadSegmenterFactory};
 use voltip_core::dictation::{EngineFactory, Refiner, SegmenterFactory, Transcriber};
 use voltip_core::serve::{
@@ -320,7 +321,17 @@ pub fn check(options: &ServeOptions, data_dir: &Path, wiring: Wiring, out: &mut 
     let _ = writeln!(out, "地址：http://{}/v1{}", options.listen, if options.listen.ip().is_loopback() { "（仅本机）" } else { "（允许其他电脑访问）" });
     let _ = writeln!(out, "令牌文件：{}", prepared.token_file.display());
     let asr = match &engines.local_model {
-        Some(m) => format!("{} · {}（{}，{}）", provider(engines.asr_provider), m.name, m.id, if m.installed { "已下载" } else { "未下载" }),
+        // docs/dictation.md §10.10: a model under terms is not offered, downloaded or not.
+        Some(m) => {
+            let state = if m.terms.is_some() {
+                "不提供"
+            } else if m.installed {
+                "已下载"
+            } else {
+                "未下载"
+            };
+            format!("{} · {}（{}，{state}）", provider(engines.asr_provider), m.name, m.id)
+        }
         None => format!("{} · {}", provider(engines.asr_provider), engines.asr_model),
     };
     let _ = writeln!(out, "语音识别：{asr}");
@@ -529,7 +540,8 @@ pub async fn signal() {
 pub fn run(action: &Action, data_dir: &Path, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let models_root = CoreConfig::new(data_dir.to_path_buf()).models_root;
     match action {
-        Action::ListModels => voltip_asr_local::cli::list_models(&models_root, out).code(),
+        // docs/dictation.md §10.10: the service offers no model under terms (MedASR).
+        Action::ListModels => voltip_asr_local::cli::list_models(&models_root, TermsRule::Withheld, out).code(),
         Action::DownloadModel { id } => {
             // The download follows the settings' proxy like the service's own (docs/dictation.md §24).
             let wiring = production_wiring(data_dir);
@@ -540,7 +552,7 @@ pub fn run(action: &Action, data_dir: &Path, out: &mut dyn Write, err: &mut dyn 
                 }
                 wiring.network.set(plan);
             }
-            voltip_asr_local::cli::download_model(&ModelStore::new(models_root).with_network(&wiring.network), id, out, err).code()
+            voltip_asr_local::cli::download_model(&ModelStore::new(models_root).with_network(&wiring.network), id, TermsRule::Withheld, out, err).code()
         }
         Action::ListCompute => voltip_asr_local::cli::list_compute(out).code(),
         Action::PrintToken { token_file } => {

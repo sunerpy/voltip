@@ -9,13 +9,17 @@ import {
   REASONING_EFFORTS,
   type ReasoningEffort,
   applyProviderDraft,
+  automaticChat,
   asrAbilityHelp,
   asrCardAbilities,
   checkProbeDraft,
+  chatDraft,
+  chatDraftIssue,
   checkProviderDraft,
   choosesInterface,
   clearedSecret,
   credentialDraft,
+  draftModel,
   draftSecret,
   isStreamingModel,
   modelDisplayName,
@@ -32,6 +36,7 @@ import {
   siteOf,
   siteUrl,
   withProvider,
+  standInTakesWhole,
 } from "@voltip/shared";
 import { type ReactNode, useEffect, useState } from "react";
 import { useBackend, useUiState } from "../../backend/BackendProvider";
@@ -50,6 +55,7 @@ import { useI18n } from "../../i18n/I18nProvider";
 import { useFeatureShell } from "../shell";
 import { BuiltinUsage, UsageInline, useServiceUsage } from "../usage/Usage";
 import { CredentialFields } from "./CredentialFields";
+import { ChatFields } from "./ChatFields";
 import { ProviderMark, hasProviderMark } from "./ProviderMark";
 import { useModelRefresh } from "./useModelRefresh";
 import { useProviderProbe } from "./useProviderProbe";
@@ -68,6 +74,8 @@ const ICONS: Readonly<Record<ProviderId, IconName>> = {
   openai: "cloud",
   groq: "cloud",
   google: "cloud",
+  xai: "cloud",
+  mistral: "cloud",
   siliconflow: "cloud",
   aliyun: "cloud",
   volcengine_speech: "cloud",
@@ -513,11 +521,22 @@ function AbilityHelp({
         : preview.state.kind === "installed"
           ? "installed"
           : "missing";
+  // §11.10: the built-in service writes the text of the streaming output modes itself, so its line
+  // follows the mode a take with this provider runs in: the one in effect for the provider in
+  // use, the one the settings choose for another (on a computer the built-in service runs both
+  // streaming modes, while a realtime model runs 整段输出 as 边说边识别).
+  // While a fallback model stands in and the streaming modes run whole, the selected service is
+  // not in use: its line says what it does in the mode the settings choose (the review of
+  // 2026-11-24).
+  const outputMode =
+    provider === state.engines.asr_provider && !standInTakesWhole(state.engines)
+      ? state.engines.effective_output_mode
+      : engines.output_mode;
   const lines = asrAbilityHelp(
     provider,
     url,
     model,
-    { previews, providerPreview: engines.provider_preview, localPreview },
+    { previews, providerPreview: engines.provider_preview, localPreview, outputMode },
     t,
   );
   return (
@@ -661,9 +680,15 @@ function ProviderForm({
     const draft = providerDraft(state.settings.engines, provider.id, kind);
     return credential === undefined ? draft : { ...draft, credential };
   };
-  const [draft, setDraft] = useState(opened);
+  const [draft, updateDraft] = useState(opened);
+  const [chatOpen, setChatOpen] = useState(false);
+  const chat = chatDraft(state.settings.engines, provider, kind, draft);
   const [showKey, setShowKey] = useState(false);
   const [problem, setProblem] = useState<string | undefined>(undefined);
+  const setDraft = (next: ProviderDraft) => {
+    updateDraft(next);
+    setProblem(undefined);
+  };
   const [probeIssue, setProbeIssue] = useState<string | undefined>(undefined);
   const probe = useProviderProbe(provider.id, kind);
   const probed = probe.report?.result === "ok" ? (probe.report.models ?? []) : [];
@@ -678,7 +703,7 @@ function ProviderForm({
     kind === "asr" ? realtimeModel(provider.id, url) : undefined,
   );
   const choices = options.filter((o) => o.value !== OTHER_MODEL).map((o) => o.value);
-  const effectiveModel = draft.model.length > 0 ? draft.model : service.model;
+  const effectiveModel = draftModel(draft, service, kind);
   const [typing, setTyping] = useState(() => choices.length === 0);
   const selectValue = typing || !choices.includes(effectiveModel) ? OTHER_MODEL : effectiveModel;
   const takesKey = provider.key !== "none";
@@ -698,10 +723,12 @@ function ProviderForm({
   /** Checks the draft and writes it, with `provider` serving `kind` when `use`; false when the
    *  checks refused it. The key goes to the keychain only. */
   const write = (use: boolean): string | false => {
-    const issue = checkProviderDraft(draft, provider, kind, t);
+    const chatIssue = chatDraftIssue(state.settings.engines, chat, t);
+    if (chatIssue !== undefined) setChatOpen(true);
+    const issue = chatIssue ?? checkProviderDraft(draft, provider, kind, t);
     setProblem(issue);
     if (issue !== undefined) return false;
-    const engines = applyProviderDraft(state.settings.engines, provider.id, kind, draft);
+    const engines = applyProviderDraft(state.settings.engines, provider.id, kind, draft, chat);
     const sent = [
       backend.invoke("settings_set_engines", {
         engines: use ? withProvider(engines, kind, provider.id) : engines,
@@ -731,10 +758,16 @@ function ProviderForm({
   };
   const reset = () => {
     void backend.invoke("settings_set_engines", {
-      engines: applyProviderDraft(state.settings.engines, provider.id, kind, {
-        model: "",
-        baseUrl: "",
-      }),
+      engines: applyProviderDraft(
+        state.settings.engines,
+        provider.id,
+        kind,
+        {
+          model: "",
+          baseUrl: "",
+        },
+        chat && automaticChat(chat),
+      ),
     });
     const credential = credentialDraft(provider, service);
     const cleared: ProviderDraft = choosesInterface(provider.id, kind)
@@ -742,7 +775,6 @@ function ProviderForm({
       : { model: "", baseUrl: "", key: "" };
     setDraft(credential === undefined ? cleared : { ...cleared, credential });
     setTyping(false);
-    setProblem(undefined);
     notify(t("engines.resetDone", { provider: name }));
   };
 
@@ -777,7 +809,7 @@ function ProviderForm({
               label={t("engines.field.modelCustom")}
               mono
               value={draft.model}
-              placeholder={service.model}
+              placeholder={kind === "llm" ? (service.presets[0] ?? "") : service.model}
               onChange={(e) => {
                 setDraft({ ...draft, model: e.target.value });
               }}
@@ -830,6 +862,26 @@ function ProviderForm({
                 {t("engines.field.apiHelp")}
                 {draft.api === "responses" ? ` ${t("engines.field.reasoningHelp")}` : ""}
               </Help>
+            </>
+          )}
+          {chat && (
+            <>
+              <Button
+                variant="text-muted"
+                size="sm"
+                className="self-start"
+                aria-expanded={chatOpen}
+                icon={chatOpen ? "chevronDown" : "chevronRight"}
+                onClick={() => setChatOpen(!chatOpen)}>
+                {t("engines.chat.advanced")}
+              </Button>
+              {chatOpen && (
+                <ChatFields
+                  key={JSON.stringify([chat.baseUrl, chat.model])}
+                  chat={chat}
+                  onChange={(edit) => setDraft({ ...draft, chat: edit })}
+                />
+              )}
             </>
           )}
         </Group>

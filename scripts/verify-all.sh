@@ -60,6 +60,7 @@ gate rust cargo-deny      cargo deny check bans licenses sources
 gate rust ipc-e2e         make e2e-ipc
 # The build key's build-time contract with a throwaway key (docs/pairing.md 「设备票据」).
 gate rust build-key       ./scripts/check-build-key.sh
+gate web locale-catalog  pnpm locales:check
 gate web web-lint        pnpm -r run lint
 gate web web-typecheck   pnpm -r run typecheck
 gate web web-format      pnpm -r run format:check

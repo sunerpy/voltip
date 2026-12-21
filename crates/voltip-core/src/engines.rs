@@ -89,11 +89,13 @@ pub enum LiveSource {
 /// shows (docs/dictation.md §11.10): the input of [`LiveSources::plan`].
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct LiveSources {
-    /// The built-in service previews ([`BuiltIn::asr_live_preview`]) and 服务商的实时文字 is on.
+    /// The built-in service recognises and can decode the take again as it is spoken
+    /// ([`BuiltIn::asr_live_preview`]): the streaming modes' text whatever 服务商的实时文字 says,
+    /// a whole take's preview only while the switch is on (§11.10, 2026-11-23).
     pub cloud: bool,
     /// The recognition service in use is a realtime model ([`AsrProtocol::streams`]).
     pub stream: bool,
-    /// 服务商的实时文字 is on: the pill shows the realtime model's words.
+    /// 服务商的实时文字 is on: the pill shows the built-in service's or the realtime model's words.
     pub provider_shown: bool,
     /// 本地模型预览 is on and the library's streaming model is installed.
     pub local: bool,
@@ -107,21 +109,35 @@ impl LiveSources {
 
     /// The sources of the next take (docs/dictation.md §11.10). `stream_now`: the realtime model's
     /// client streams now — a fallback model taking whole recordings may stand in for it (§3.5).
-    /// The take recognises with the built-in service's preview, else the realtime model, else the
-    /// local model; the pill shows that source's words, except a realtime model's with
-    /// 服务商的实时文字 off: the local model shows its own words then, when its switch allows.
-    pub fn plan(self, stream_now: bool) -> LivePlan {
-        let text = if self.cloud {
+    /// `selected_now`: no fallback model stands in for the selected one. `streaming`: the take runs
+    /// in a streaming output mode. The take recognises with the built-in
+    /// service — a streaming take whatever 服务商的实时文字 says, a whole take only for the preview
+    /// with the switch on (2026-11-23: with it off, the local model wrote the streaming text,
+    /// poorly) — else the realtime model, else the local model; the pill shows that source's
+    /// words, except the built-in service's or a realtime model's with 服务商的实时文字 off: the
+    /// local model shows its own words then, when its switch allows.
+    pub fn plan(self, stream_now: bool, selected_now: bool, streaming: bool) -> LivePlan {
+        let text = if self.cloud && selected_now && (streaming || self.provider_shown) {
             Some(LiveSource::Cloud)
+        } else if self.cloud && streaming {
+            // A fallback model stands in for the built-in service, whose day is used up: a
+            // streaming take runs whole through the chain, one request, not one a sentence
+            // (2026-11-24, the user's decision).
+            None
         } else if self.stream && stream_now {
             Some(LiveSource::Stream)
+        } else if self.stream && streaming {
+            // A fallback model taking whole recordings stands in for the realtime model (§3.5): a
+            // streaming take runs whole through the chain, not on the local model's words
+            // (2026-11-23, the user's decision).
+            None
         } else if self.local {
             Some(LiveSource::Local)
         } else {
             None
         };
         let shown = match text {
-            Some(LiveSource::Stream) if !self.provider_shown => self.local.then_some(LiveSource::Local),
+            Some(LiveSource::Cloud | LiveSource::Stream) if !self.provider_shown => self.local.then_some(LiveSource::Local),
             other => other,
         };
         LivePlan { text, shown }
@@ -133,8 +149,8 @@ impl LiveSources {
 pub struct LivePlan {
     /// What recognises the take while it is spoken: its sentences are the streaming modes' text.
     pub text: Option<LiveSource>,
-    /// Whose words the pill shows: `text`'s, or the local model's next to a realtime model whose
-    /// words are not shown (a second session on the same audio).
+    /// Whose words the pill shows: `text`'s, or the local model's next to a realtime model or the
+    /// built-in service whose words are not shown (a second session on the same audio), or none.
     pub shown: Option<LiveSource>,
 }
 
@@ -211,6 +227,70 @@ pub enum LocalDevice {
 /// Most inference threads a setting may ask for.
 pub const MAX_LOCAL_THREADS: u16 = 256;
 
+/// Manual controls for a Chat Completions model. An absent choice uses Voltip's
+/// automatic policy. ProviderDefault omits the control even for known models.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ChatThinking {
+    /// Send no reasoning controls.
+    ProviderDefault,
+    /// Disable reasoning.
+    Off,
+    /// Enable reasoning at the provider's default strength.
+    On,
+    /// Low reasoning effort.
+    Low,
+    /// Medium reasoning effort.
+    Medium,
+    /// High reasoning effort.
+    High,
+    /// Maximum reasoning effort.
+    Max,
+}
+
+/// Overrides belong to one model at one endpoint inside a provider's Chat interface.
+/// Responses keeps its own reasoning settings.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChatOptions {
+    /// Effective base URL, without trailing slashes or credentials.
+    pub base_url: String,
+    /// Exact model ID, including any vendor prefix.
+    pub model: String,
+    /// Manual reasoning choice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thinking: Option<ChatThinking>,
+    /// Requested total output budget, including reasoning.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_tokens: Option<u32>,
+}
+
+impl std::fmt::Debug for ChatOptions {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ChatOptions").field("thinking", &self.thinking).field("max_tokens", &self.max_tokens).finish_non_exhaustive()
+    }
+}
+
+impl ChatOptions {
+    fn valid(&self) -> bool {
+        let base = &self.base_url;
+        !self.model.is_empty()
+            && self.model.trim() == self.model
+            && self.model.chars().count() <= 512
+            && base.chars().count() <= 2048
+            && base.trim().trim_end_matches('/') == base
+            && url::Url::parse(base).is_ok_and(|url| {
+                matches!(url.scheme(), "http" | "https")
+                    && url.host_str().is_some()
+                    && url.username().is_empty()
+                    && url.password().is_none()
+                    && url.query().is_none()
+                    && url.fragment().is_none()
+            })
+            && (self.thinking.is_some() || self.max_tokens.is_some())
+            && self.max_tokens.is_none_or(|n| (256..=65536).contains(&n))
+    }
+}
+
 /// One provider's choices (`EngineSettings.providers`); every `None` means the catalogue preset.
 #[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -234,9 +314,23 @@ pub struct ProviderSettings {
     /// The custom provider's reasoning effort for the Responses interface; `None` sends none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub llm_reasoning: Option<ReasoningEffort>,
+    /// Per-endpoint and per-model controls, only for personal Chat Completions.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub chat_options: Vec<ChatOptions>,
 }
 
 impl ProviderSettings {
+    pub(crate) fn valid_chat_options(&self, provider: ProviderId) -> bool {
+        if self.chat_options.is_empty() {
+            return true;
+        }
+        if provider == ProviderId::Builtin || !provider.spec().offers(ServiceKind::Llm) || self.chat_options.len() > 64 {
+            return false;
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        self.chat_options.iter().all(|o| o.valid() && seen.insert((&o.base_url, &o.model)))
+    }
+
     /// The model chosen for `kind`, trimmed; `None` when blank.
     pub fn model(&self, kind: ServiceKind) -> Option<&str> {
         let value = match kind {
@@ -370,6 +464,18 @@ pub struct EngineSettings {
     /// dwell. On by default and then not written; files written before it read as on.
     #[serde(default = "default_true", skip_serializing_if = "is_true")]
     pub result_cards_stay: bool,
+    /// 自动跟踪输入框里的修改 (docs/dictation.md §35.10), an experiment: after a take is written to
+    /// a field, keep reading that field for a while and put the user's corrections of the take into
+    /// the learning suggestions. Off by default and then not written; needs `insert_check` and the
+    /// history. Desktop only (the phones have no focus reader).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub follow_edits: bool,
+    /// 插入后提示显示时长 (docs/dictation.md §2): how long the pill stays after a take was pasted,
+    /// or copied on purpose, in ms, from `MIN_DONE_DWELL_MS` to `MAX_DONE_DWELL_MS`. A result card
+    /// and a clipboard fallback keep their own dwell. `DEFAULT_DONE_DWELL_MS` by default and then
+    /// not written.
+    #[serde(default = "default_done_dwell_ms", skip_serializing_if = "is_default_done_dwell_ms")]
+    pub done_dwell_ms: u32,
     /// The recognition models to try after the selected one runs out of quota (docs/dictation.md §3.5).
     #[serde(skip_serializing_if = "FallbackSettings::is_default")]
     pub asr_fallback: FallbackSettings,
@@ -427,6 +533,8 @@ impl Default for EngineSettings {
             switched_window: SwitchedWindow::CopyOnly,
             insert_check: true,
             result_cards_stay: true,
+            follow_edits: false,
+            done_dwell_ms: default_done_dwell_ms(),
             asr_fallback: FallbackSettings::default(),
             llm_fallback: FallbackSettings::default(),
         }
@@ -441,6 +549,14 @@ fn default_true() -> bool {
 /// A switch at its default (on): not written to the settings file.
 fn is_true(on: &bool) -> bool {
     *on
+}
+
+fn default_done_dwell_ms() -> u32 {
+    crate::dictation::DEFAULT_DONE_DWELL_MS
+}
+
+fn is_default_done_dwell_ms(ms: &u32) -> bool {
+    *ms == crate::dictation::DEFAULT_DONE_DWELL_MS
 }
 
 impl EngineSettings {
@@ -647,7 +763,7 @@ impl std::fmt::Debug for UserSecrets {
 }
 
 /// The local model the settings point at, as far as the core can tell from the model library.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct LocalModelRef {
     /// Catalogue id.
     pub id: String,
@@ -655,6 +771,24 @@ pub struct LocalModelRef {
     pub name: String,
     /// Every file is on disk and verified.
     pub installed: bool,
+    /// It takes whole recordings only (`capabilities` has `whole_take_only`, docs/dictation.md
+    /// §10.10): every take on it runs whole.
+    pub whole_take_only: bool,
+    /// The terms it comes under (§10.10): never a fallback model, never the speech service's.
+    pub terms: Option<crate::model_terms::ModelTerms>,
+}
+
+impl LocalModelRef {
+    /// The library's entry `m` as a reference.
+    fn of(m: &ModelState) -> Self {
+        Self {
+            id: m.id.clone(),
+            name: m.name.clone(),
+            installed: m.state.is_installed(),
+            whole_take_only: m.capabilities.iter().any(|c| c == crate::models::CAPABILITY_WHOLE_TAKE_ONLY),
+            terms: m.terms.map(|t| t.kind),
+        }
+    }
 }
 
 /// A remote service in effect: where requests go, the model, the key. Holds the real key;
@@ -673,6 +807,10 @@ pub struct RemoteService {
     pub api: LlmApi,
     /// The Responses interface's reasoning effort, when set.
     pub reasoning: Option<ReasoningEffort>,
+    /// Explicit reasoning policy on this Chat endpoint.
+    pub chat_thinking: Option<ChatThinking>,
+    /// Final Chat output limit on this model.
+    pub max_tokens: Option<u32>,
 }
 
 impl std::fmt::Debug for RemoteService {
@@ -784,6 +922,10 @@ pub struct ResolvedEngines {
     pub insert_check: bool,
     /// `EngineSettings.result_cards_stay` (docs/dictation.md §28).
     pub result_cards_stay: bool,
+    /// `EngineSettings.follow_edits` (docs/dictation.md §35.10).
+    pub follow_edits: bool,
+    /// `EngineSettings.done_dwell_ms` (docs/dictation.md §2).
+    pub done_dwell_ms: u32,
     /// The recognition fallback models (docs/dictation.md §3.5).
     pub asr_fallback: FallbackPlan,
     /// The clean-up fallback models.
@@ -962,11 +1104,14 @@ struct Primary {
 }
 
 /// A local fallback entry `id` as the library `models` sees it (docs/dictation.md §3.14): an
-/// installed whole-take model of the library, or why it cannot run.
+/// installed whole-take model of the library, or why it cannot run. A model under terms is never
+/// one (§10.10): a take that falls back would land on an English-only medical model, and the speech
+/// service may not hand its recognition to others.
 fn local_target(kind: ServiceKind, id: &str, models: &[ModelState]) -> Result<LocalModelRef, EngineIssue> {
     let entry = models.iter().find(|m| m.id == id && m.capabilities.iter().any(|c| c == crate::models::CAPABILITY_OFFLINE));
     match entry {
-        Some(m) if kind == ServiceKind::Asr && m.state.is_installed() => Ok(LocalModelRef { id: m.id.clone(), name: m.name.clone(), installed: true }),
+        Some(m) if m.terms.is_some() => Err(EngineIssue::Unavailable),
+        Some(m) if kind == ServiceKind::Asr && m.state.is_installed() => Ok(LocalModelRef::of(m)),
         Some(_) if kind == ServiceKind::Asr => Err(EngineIssue::ModelNotInstalled),
         _ => Err(EngineIssue::Unavailable),
     }
@@ -1079,8 +1224,7 @@ impl ResolvedEngines {
                 Err((issue, model)) => (None, Some(issue), model),
             },
         };
-        let streaming_model =
-            models.iter().find(|m| m.is_streaming()).map(|m| LocalModelRef { id: m.id.clone(), name: m.name.clone(), installed: m.state.is_installed() });
+        let streaming_model = models.iter().find(|m| m.is_streaming()).map(LocalModelRef::of);
         let providers = provider_statuses(settings, secrets, built_in, &local, asr_provider, llm_provider);
         let cloud_preview = asr_provider == ProviderId::Builtin && asr_remote.is_some() && built_in.asr_live_preview;
         let asr_streams = asr_remote.as_ref().is_some_and(|r| AsrProtocol::resolve(asr_provider, &r.url, &r.model).streams());
@@ -1124,6 +1268,8 @@ impl ResolvedEngines {
             switched_window: settings.switched_window,
             insert_check: settings.insert_check,
             result_cards_stay: settings.result_cards_stay,
+            follow_edits: settings.follow_edits,
+            done_dwell_ms: settings.done_dwell_ms,
             asr_fallback,
             refine_fallback,
             metering: None,
@@ -1176,17 +1322,14 @@ impl ResolvedEngines {
 
     /// What this configuration can recognise a take with while it is spoken (docs/dictation.md
     /// §11.8–§11.10): the built-in service when it recognises and previews (user request
-    /// 2026-09-30: Qwen3-ASR previews itself) with 服务商的实时文字 on, a realtime model of the
-    /// service in use whatever the switches say (it recognises while the take is spoken anyway), the
-    /// library's streaming model when 本地模型预览 is on and it is installed. Other cloud services do
-    /// not preview: each preview is another request, which their owners pay for.
+    /// 2026-09-30: Qwen3-ASR previews itself), for a whole take with 服务商的实时文字 on and for a
+    /// streaming take whatever it says (user request 2026-11-23, [`LiveSources::plan`]); a realtime
+    /// model of the service in use whatever the switches say (it recognises while the take is
+    /// spoken anyway), the library's streaming model when 本地模型预览 is on and it is installed.
+    /// Other cloud services do not preview: each preview is another request, which their owners pay
+    /// for.
     pub fn live_sources(&self) -> LiveSources {
-        LiveSources {
-            cloud: self.provider_preview && self.cloud_preview,
-            stream: self.asr_streams,
-            provider_shown: self.provider_preview,
-            local: self.local_preview_ready(),
-        }
+        LiveSources { cloud: self.cloud_preview, stream: self.asr_streams, provider_shown: self.provider_preview, local: self.local_preview_ready() }
     }
 
     /// 本地模型预览 is on and the library's streaming model is installed.
@@ -1197,18 +1340,19 @@ impl ResolvedEngines {
     /// What recognises the next take while it is spoken ([`LivePlan::text`]), as long as no fallback
     /// model stands in for the selected one (that is [`ResolvedEngines::status_with`]'s).
     pub fn live_source(&self) -> Option<LiveSource> {
-        self.live_sources().plan(true).text
+        self.live_sources().plan(true, true, self.output_mode.is_streaming()).text
     }
 
     /// Whose words the pill shows while the next take is spoken ([`LivePlan::shown`]).
     pub fn preview_source(&self) -> Option<LiveSource> {
-        self.live_sources().plan(true).shown
+        self.live_sources().plan(true, true, self.output_mode.is_streaming()).shown
     }
 
-    /// Something recognises the next take while it is spoken: the engine opens a streaming session
-    /// next to the recording (docs/dictation.md §11), and the streaming output modes take effect.
+    /// The streaming output modes take effect: something would recognise a streaming take while
+    /// it is spoken (docs/dictation.md §11.10, §12). Asked as if the take streamed, so the built-in
+    /// service counts with 服务商的实时文字 off while a whole take is set too.
     pub fn live_ready(&self) -> bool {
-        self.live_source().is_some()
+        self.live_sources().plan(true, true, true).text.is_some()
     }
 
     /// The output mode a `DictationStart` would run with now (docs/dictation.md §12): the two
@@ -1221,12 +1365,23 @@ impl ResolvedEngines {
     }
 
     /// [`ResolvedEngines::effective_output_mode`] with `text` recognising the take as it is spoken.
+    /// A local model that takes whole recordings only runs every take whole (docs/dictation.md
+    /// §10.10).
     fn output_mode_with(&self, text: Option<LiveSource>) -> OutputMode {
+        if self.whole_take_model() {
+            return OutputMode::WholeTake;
+        }
         match self.output_mode {
             OutputMode::WholeTake if text == Some(LiveSource::Stream) => OutputMode::StreamingFinal,
             mode if mode.is_streaming() && text.is_none() => OutputMode::WholeTake,
             mode => mode,
         }
+    }
+
+    /// Recognition runs on a local model that takes whole recordings only (docs/dictation.md
+    /// §10.10, MedASR).
+    pub fn whole_take_model(&self) -> bool {
+        self.asr_provider == ProviderId::Local && self.local_model.as_ref().is_some_and(|m| m.whole_take_only)
     }
 
     /// The recognition fallback model that takes the next request in the selected model's place,
@@ -1263,11 +1418,21 @@ impl ResolvedEngines {
         };
         // §3.5, §11.9: a realtime model's stream comes from the first model with quota left. While
         // a model that takes whole recordings only stands in for it, the take does not stream (the
-        // engine's `live_plan`): the local model takes over when it can, otherwise nothing
-        // recognises while the take is spoken and the live source stays the realtime model.
+        // engine's `live_plan`): a streaming mode runs as a whole take through the chain
+        // (2026-11-23), the local model only previews when it can, and with nothing previewing the
+        // live source stays the realtime model.
         let stand_in = self.asr_stand_in(ledger);
-        let plan = self.live_sources().plan(stand_in.is_none_or(FallbackTarget::streams));
-        let live_source = plan.text.or_else(|| self.asr_streams.then_some(LiveSource::Stream));
+        let stream_now = stand_in.is_none_or(FallbackTarget::streams);
+        let selected_now = stand_in.is_none();
+        // §12: a streaming mode without a source runs as a whole take, and its sources are then a
+        // whole take's.
+        let effective = self.output_mode_with(self.live_sources().plan(stream_now, selected_now, self.output_mode.is_streaming()).text);
+        let plan = self.live_sources().plan(stream_now, selected_now, effective.is_streaming());
+        // With nothing previewing while a fallback model stands in, the live source stays the
+        // selected service: the realtime model, or the built-in service (2026-11-24), so the
+        // settings page names the fallback model as the reason.
+        let live_source =
+            plan.text.or_else(|| if self.asr_streams { Some(LiveSource::Stream) } else { (self.cloud_preview && !selected_now).then_some(LiveSource::Cloud) });
         // §11.10: the provider whose words the pill shows — the one standing in, if one does.
         let preview_provider = match plan.shown {
             Some(LiveSource::Cloud | LiveSource::Stream) => Some(stand_in.map_or(self.asr_provider, |target| target.provider)),
@@ -1281,11 +1446,12 @@ impl ResolvedEngines {
             asr_host: user_host(self.asr_provider, &self.asr_remote),
             local_model: self.local_model.as_ref().map(|m| m.id.clone()),
             local_ready: self.local_model.as_ref().is_some_and(|m| m.installed),
-            live_ready: plan.text.is_some(),
+            // §11.10: a streaming take would have a source (the streaming modes take effect).
+            live_ready: self.live_sources().plan(stream_now, selected_now, true).text.is_some(),
             live_source,
             preview_source: plan.shown,
             preview_provider,
-            effective_output_mode: self.output_mode_with(plan.text),
+            effective_output_mode: effective,
             language: self.language.clone(),
             refine_enabled: self.refine_enabled,
             llm_provider: self.llm_provider,
@@ -1318,8 +1484,7 @@ impl std::fmt::Debug for ResolvedEngines {
 
 fn local_model_ref(settings: &EngineSettings, models: &[ModelState]) -> LocalModelRef {
     let id = trimmed(settings.local_model.as_deref()).unwrap_or(DEFAULT_LOCAL_MODEL_ID).to_owned();
-    let known = models.iter().find(|m| m.id == id);
-    LocalModelRef { name: known.map_or_else(|| id.clone(), |m| m.name.clone()), installed: known.is_some_and(|m| m.state.is_installed()), id }
+    models.iter().find(|m| m.id == id).map_or_else(|| LocalModelRef { name: id.clone(), id, ..LocalModelRef::default() }, LocalModelRef::of)
 }
 
 /// The endpoint, model and key `provider` uses for `kind`, or why it cannot run (with the model
@@ -1369,7 +1534,11 @@ fn service_target_for(
         _ => LlmApi::ChatCompletions,
     };
     let reasoning = if api == LlmApi::Responses { choice.and_then(|c| c.llm_reasoning) } else { None };
-    Ok(RemoteService { url, model, key, api, reasoning })
+    // Resolve after selecting the model, including a one-off retry or a fallback.
+    let chat = choice
+        .filter(|_| kind == ServiceKind::Llm && api == LlmApi::ChatCompletions)
+        .and_then(|c| c.chat_options.iter().find(|o| o.model == model && o.base_url == url.trim_end_matches('/') && o.valid()));
+    Ok(RemoteService { url, model, key, api, reasoning, chat_thinking: chat.and_then(|o| o.thinking), max_tokens: chat.and_then(|o| o.max_tokens) })
 }
 
 fn provider_statuses(
@@ -1599,11 +1768,16 @@ pub struct EngineStatus {
     pub local_model: Option<String>,
     /// On-device and the model's files are on disk and verified.
     pub local_ready: bool,
-    /// The next take recognises while it is spoken ([`EngineStatus::live_source`], docs/dictation.md
-    /// §11.10), so the streaming output modes take effect; whether the pill shows its words is
-    /// [`EngineStatus::preview_source`]. `false` with the source `stream` while a fallback model
-    /// that takes whole recordings only stands in for the realtime model (§3.5) and the local model
-    /// cannot take over.
+    /// A streaming take would be recognised while it is spoken (docs/dictation.md §11.10), so the
+    /// streaming output modes take effect, except on a local model that takes whole recordings
+    /// only (MedASR, §10.10): every mode runs whole then, and this only says whether something
+    /// would recognise the take as it is spoken ([`EngineStatus::effective_output_mode`] says how
+    /// the next take runs). Asked as if the take streamed, so the built-in service
+    /// counts with 服务商的实时文字 off while a whole take is set too (2026-11-23). What recognises
+    /// the next take is [`EngineStatus::live_source`], whose words the pill shows
+    /// [`EngineStatus::preview_source`]. `false` while a fallback model that takes whole recordings
+    /// only stands in for the realtime model, or any fallback model for the built-in service
+    /// (§3.5, 2026-11-24): the streaming modes run whole then, whatever the local model previews.
     pub live_ready: bool,
     /// What recognises the next take while it is spoken; `None` when nothing does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1806,6 +1980,23 @@ mod tests {
             .map(|r| serde_json::to_string(r).unwrap())
             .collect();
         assert_eq!(names, [r#""prompt""#, r#""hotwords""#, r#""not_supported""#, r#""empty""#]);
+    }
+
+    /// docs/dictation.md §35.10: the experiment is off unless switched on, and written only then.
+    #[test]
+    fn following_edits_is_off_unless_switched_on() {
+        let s = EngineSettings::default();
+        assert!(!s.follow_edits);
+        assert!(!serde_json::to_string(&s).unwrap().contains("follow_edits"), "off is not written");
+        let on = EngineSettings { follow_edits: true, ..EngineSettings::default() };
+        let json = serde_json::to_string(&on).unwrap();
+        assert!(json.contains(r#""follow_edits":true"#), "{json}");
+        let back: EngineSettings = serde_json::from_str(&json).unwrap();
+        assert!(back.follow_edits);
+        let old: EngineSettings = serde_json::from_str("{}").unwrap();
+        assert!(!old.follow_edits, "a file from before reads as off");
+        let resolved = ResolvedEngines::resolve(&on, &UserSecrets::default(), &BuiltIn::EMPTY);
+        assert!(resolved.follow_edits, "resolved as configured");
     }
 
     /// docs/dictation.md §28 (D13): 检查文字是否写入 and 识别结果卡片常驻 are on by default, read as on
@@ -2091,6 +2282,7 @@ mod tests {
                 dir: String::new(),
                 files: Vec::new(),
                 package: None,
+                terms: None,
                 active: false,
                 state: state.clone(),
             },
@@ -2108,6 +2300,7 @@ mod tests {
                 dir: String::new(),
                 files: Vec::new(),
                 package: None,
+                terms: None,
                 active: false,
                 state: ModelInstallState::Failed { message: "x".into(), package: None },
             },
@@ -2125,6 +2318,7 @@ mod tests {
                 dir: String::new(),
                 files: Vec::new(),
                 package: None,
+                terms: None,
                 active: false,
                 state,
             },
@@ -2141,7 +2335,7 @@ mod tests {
         let r = ResolvedEngines::resolve_with_models(&local, &secrets, &BUILT, &library(true));
         assert!(r.is_local() && r.asr_remote.is_none(), "no endpoint on-device");
         assert_eq!(r.asr_model, "均衡");
-        assert_eq!(r.local_model, Some(LocalModelRef { id: DEFAULT_LOCAL_MODEL_ID.into(), name: "均衡".into(), installed: true }));
+        assert_eq!(r.local_model, Some(LocalModelRef { id: DEFAULT_LOCAL_MODEL_ID.into(), name: "均衡".into(), installed: true, ..LocalModelRef::default() }));
         assert_eq!(r.refine.as_ref().and_then(|s| s.key.as_deref()), Some("built-refine-key"), "the clean-up is untouched");
         let st = r.status();
         assert_eq!((st.asr_provider, st.asr_host.as_str()), (ProviderId::Local, ""));
@@ -2154,7 +2348,7 @@ mod tests {
         assert_eq!(r.asr_issue, Some(EngineIssue::ModelNotInstalled), "a failed download is not ready");
         let unknown = EngineSettings { local_model: Some("ghost".into()), ..local };
         let r = ResolvedEngines::resolve(&unknown, &secrets, &BUILT);
-        assert_eq!(r.local_model, Some(LocalModelRef { id: "ghost".into(), name: "ghost".into(), installed: false }));
+        assert_eq!(r.local_model, Some(LocalModelRef { id: "ghost".into(), name: "ghost".into(), ..LocalModelRef::default() }));
         // A remote provider never reports a local model.
         let st = ResolvedEngines::resolve_with_models(&EngineSettings::default(), &secrets, &BUILT, &library(true)).status();
         assert_eq!(st.local_model, None);
@@ -2187,7 +2381,11 @@ mod tests {
         let (streaming, none) = (library(true), library(false));
         let source = |settings: &EngineSettings, built_in: &BuiltIn, models: &[ModelState]| {
             let e = ResolvedEngines::resolve_with_models(settings, &UserSecrets::default(), built_in, models);
-            assert_eq!(e.live_ready(), e.live_source().is_some());
+            // `live_ready`: a streaming take would have a source (§11.10; since 2026-11-23 the
+            // built-in service is one whatever 服务商的实时文字 says, also while a whole take is set).
+            let streaming = EngineSettings { output_mode: OutputMode::StreamingFinal, ..settings.clone() };
+            let s = ResolvedEngines::resolve_with_models(&streaming, &UserSecrets::default(), built_in, models);
+            assert_eq!(e.live_ready(), s.live_source().is_some());
             assert_eq!(e.status().live_source, e.live_source());
             e.live_source()
         };
@@ -2282,7 +2480,10 @@ mod tests {
         let cloud = EngineSettings::default();
         let r = ResolvedEngines::resolve_with_models(&cloud, &secrets, &BUILT, &library(true));
         assert!(r.local_preview && r.live_ready());
-        assert_eq!(r.streaming_model, Some(LocalModelRef { id: "zipformer-stream-zh-en".into(), name: "实时预览".into(), installed: true }));
+        assert_eq!(
+            r.streaming_model,
+            Some(LocalModelRef { id: "zipformer-stream-zh-en".into(), name: "实时预览".into(), installed: true, ..LocalModelRef::default() })
+        );
         assert!(r.status().live_ready, "remote ASR + installed streaming model: the pill previews");
         let r = ResolvedEngines::resolve_with_models(&cloud, &secrets, &BUILT, &library(false));
         assert!(!r.live_ready() && !r.status().live_ready, "streaming model not installed");
@@ -2347,43 +2548,93 @@ mod tests {
             ..EngineSettings::default()
         };
         use LiveSource::{Cloud, Local, Stream};
-        // (settings, provider switch, local switch) → (live source, shown source, shown provider, output mode)
+        // (settings, provider switch, local switch) → (live source, shown source, shown provider,
+        // output mode, live_ready). `live_ready` says whether a streaming take would have a source:
+        // since 2026-11-23 the built-in service always is one (§11.10), so a whole take with both
+        // switches off reads `true` there, where it read `false` before.
         let cases = [
-            (&builtin, true, true, Some(Cloud), Some(Cloud), Some(ProviderId::Builtin), OutputMode::WholeTake),
-            (&builtin, false, true, Some(Local), Some(Local), None, OutputMode::WholeTake),
-            (&builtin, true, false, Some(Cloud), Some(Cloud), Some(ProviderId::Builtin), OutputMode::WholeTake),
-            (&builtin, false, false, None, None, None, OutputMode::WholeTake),
-            (&realtime, true, true, Some(Stream), Some(Stream), Some(ProviderId::Aliyun), OutputMode::StreamingFinal),
-            (&realtime, false, true, Some(Stream), Some(Local), None, OutputMode::StreamingFinal),
-            (&realtime, true, false, Some(Stream), Some(Stream), Some(ProviderId::Aliyun), OutputMode::StreamingFinal),
-            (&realtime, false, false, Some(Stream), None, None, OutputMode::StreamingFinal),
-            (&whole, true, true, Some(Local), Some(Local), None, OutputMode::WholeTake),
-            (&whole, false, true, Some(Local), Some(Local), None, OutputMode::WholeTake),
-            (&whole, true, false, None, None, None, OutputMode::WholeTake),
+            (&builtin, true, true, Some(Cloud), Some(Cloud), Some(ProviderId::Builtin), OutputMode::WholeTake, true),
+            (&builtin, false, true, Some(Local), Some(Local), None, OutputMode::WholeTake, true),
+            (&builtin, true, false, Some(Cloud), Some(Cloud), Some(ProviderId::Builtin), OutputMode::WholeTake, true),
+            (&builtin, false, false, None, None, None, OutputMode::WholeTake, true),
+            (&realtime, true, true, Some(Stream), Some(Stream), Some(ProviderId::Aliyun), OutputMode::StreamingFinal, true),
+            (&realtime, false, true, Some(Stream), Some(Local), None, OutputMode::StreamingFinal, true),
+            (&realtime, true, false, Some(Stream), Some(Stream), Some(ProviderId::Aliyun), OutputMode::StreamingFinal, true),
+            (&realtime, false, false, Some(Stream), None, None, OutputMode::StreamingFinal, true),
+            (&whole, true, true, Some(Local), Some(Local), None, OutputMode::WholeTake, true),
+            (&whole, false, true, Some(Local), Some(Local), None, OutputMode::WholeTake, true),
+            (&whole, true, false, None, None, None, OutputMode::WholeTake, false),
         ];
-        for (settings, provider_preview, local_preview, live, shown, provider, mode) in cases {
+        for (settings, provider_preview, local_preview, live, shown, provider, mode, ready) in cases {
             let settings = EngineSettings { provider_preview, local_preview, ..settings.clone() };
             let e = ResolvedEngines::resolve_with_models(&settings, &secrets, &PREVIEWING, &library(true));
             let at = format!("{:?} provider {provider_preview} local {local_preview}", settings.asr_provider);
             assert_eq!((e.live_source(), e.preview_source(), e.effective_output_mode()), (live, shown, mode), "{at}");
             let st = e.status();
-            assert_eq!((st.live_source, st.live_ready, st.preview_source, st.preview_provider), (live, live.is_some(), shown, provider), "{at}");
+            assert_eq!((st.live_source, st.live_ready, st.preview_source, st.preview_provider), (live, ready, shown, provider), "{at}");
         }
         // The local model not downloaded: its switch shows nothing yet.
         let off = EngineSettings { provider_preview: false, ..builtin.clone() };
         let e = ResolvedEngines::resolve_with_models(&off, &secrets, &PREVIEWING, &library(false));
         assert_eq!((e.live_source(), e.preview_source()), (None, None));
-        // A streaming mode runs on whatever recognises while the take is spoken, shown or not.
+        // A streaming mode runs on whatever recognises while the take is spoken, shown or not, and
+        // falls back to a whole take when nothing does. Since 2026-11-23 the built-in service
+        // recognises a streaming take with both switches off too (it was a whole take before).
         for (settings, provider_preview, local_preview, mode) in [
             (&realtime, false, false, OutputMode::LiveInject),
             (&builtin, false, true, OutputMode::StreamingFinal),
-            (&builtin, false, false, OutputMode::WholeTake),
+            (&builtin, false, false, OutputMode::StreamingFinal),
+            (&whole, false, false, OutputMode::WholeTake),
         ] {
             let settings = EngineSettings { provider_preview, local_preview, output_mode: OutputMode::LiveInject, ..settings.clone() };
             let settings = EngineSettings { output_mode: if mode == OutputMode::WholeTake { OutputMode::StreamingFinal } else { mode }, ..settings };
             let e = ResolvedEngines::resolve_with_models(&settings, &secrets, &PREVIEWING, &library(true));
             assert_eq!(e.effective_output_mode(), mode, "{:?} provider {provider_preview} local {local_preview}", settings.asr_provider);
         }
+    }
+
+    /// docs/dictation.md §11.10 (2026-11-23, the user's request 「请优化这个边说边识别，能否也使用内置服务
+    /// 来实现？」): in 边说边识别 and 边说边输入 the built-in service writes the take's text, sentence by
+    /// sentence, whatever 服务商的实时文字 says; the switch only decides whether the pill shows its
+    /// words, and the local model shows its own then when it can. Regression: with the switch off
+    /// the take's text came from the local streaming model (2026-11-23 on windows-local: poor
+    /// accuracy, the last words lost, while the same speech as a whole take was right).
+    #[test]
+    fn the_built_in_service_writes_the_streaming_text_whatever_its_words_switch_says() {
+        const PREVIEWING: BuiltIn = BuiltIn { asr_live_preview: true, ..BUILT };
+        use LiveSource::{Cloud, Local};
+        for mode in [OutputMode::StreamingFinal, OutputMode::LiveInject] {
+            // (provider switch, local switch, local model installed) → (shown source, shown provider)
+            for (provider_preview, local_preview, installed, shown, provider) in [
+                (true, true, true, Some(Cloud), Some(ProviderId::Builtin)),
+                (true, false, true, Some(Cloud), Some(ProviderId::Builtin)),
+                (false, true, true, Some(Local), None),
+                (false, false, true, None, None),
+                (false, true, false, None, None),
+            ] {
+                let settings = EngineSettings { provider_preview, local_preview, output_mode: mode, ..EngineSettings::default() };
+                let e = ResolvedEngines::resolve_with_models(&settings, &UserSecrets::default(), &PREVIEWING, &library(installed));
+                let at = format!("{mode:?} provider {provider_preview} local {local_preview} installed {installed}");
+                assert_eq!((e.live_source(), e.preview_source(), e.effective_output_mode(), e.live_ready()), (Some(Cloud), shown, mode, true), "{at}");
+                let st = e.status();
+                assert_eq!(
+                    (st.live_source, st.live_ready, st.preview_source, st.preview_provider, st.effective_output_mode),
+                    (Some(Cloud), true, shown, provider, mode),
+                    "{at}"
+                );
+            }
+        }
+        // A whole take is as before: with the switch off nothing of the built-in service runs while
+        // it is spoken, and the local model previews when it can.
+        for (local_preview, live) in [(false, None), (true, Some(Local))] {
+            let whole = EngineSettings { provider_preview: false, local_preview, ..EngineSettings::default() };
+            let e = ResolvedEngines::resolve_with_models(&whole, &UserSecrets::default(), &PREVIEWING, &library(true));
+            assert_eq!((e.live_source(), e.preview_source(), e.effective_output_mode(), e.live_ready()), (live, live, OutputMode::WholeTake, true));
+        }
+        // A built-in service that does not decode again (a phone's) still needs the local model.
+        let off = EngineSettings { provider_preview: false, local_preview: false, output_mode: OutputMode::StreamingFinal, ..EngineSettings::default() };
+        let e = ResolvedEngines::resolve_with_models(&off, &UserSecrets::default(), &BUILT, &library(true));
+        assert_eq!((e.live_source(), e.effective_output_mode(), e.live_ready()), (None, OutputMode::WholeTake, false));
     }
 
     /// The output mode (docs/dictation.md §12) rides on the live preview: a streaming mode is
@@ -2589,6 +2840,68 @@ mod tests {
         assert_eq!(serde_json::to_value(FallbackStatus::default()).unwrap(), serde_json::json!({ "enabled": false, "in_use": false }));
     }
 
+    /// [`library_installed`] with the streaming model installed and an installed model like MedASR
+    /// (docs/dictation.md §10.10): whole takes only, under terms already agreed to.
+    fn library_with_medasr() -> Vec<ModelState> {
+        let mut models = library_installed();
+        let mut medasr = models[0].clone();
+        medasr.id = "medasr".into();
+        medasr.name = "医学口述".into();
+        medasr.tier = "medical".into();
+        medasr.capabilities = vec![crate::models::CAPABILITY_OFFLINE.into(), crate::models::CAPABILITY_WHOLE_TAKE_ONLY.into()];
+        medasr.languages = vec!["en".into()];
+        medasr.recommended = false;
+        medasr.terms = Some(crate::model_terms::ModelTermsView { kind: crate::model_terms::ModelTerms::HaiDef, accepted: true });
+        models.push(medasr);
+        models
+    }
+
+    /// docs/dictation.md §10.10, §12: a model that takes whole recordings only runs every take
+    /// whole, whatever output mode the settings ask for and whatever previews; the settings keep
+    /// their value. The local model's reference carries what the library says of it.
+    #[test]
+    fn a_whole_take_only_model_runs_every_take_whole() {
+        let models = library_with_medasr();
+        for mode in [OutputMode::WholeTake, OutputMode::StreamingFinal, OutputMode::LiveInject] {
+            let settings =
+                EngineSettings { asr_provider: ProviderId::Local, local_model: Some("medasr".into()), output_mode: mode, ..EngineSettings::default() };
+            let r = ResolvedEngines::resolve_with_models(&settings, &UserSecrets::default(), &BUILT, &models);
+            let local = r.local_model.clone().unwrap();
+            assert!(local.installed && local.whole_take_only, "{local:?}");
+            assert_eq!(local.terms, Some(crate::model_terms::ModelTerms::HaiDef));
+            assert!(r.local_preview_ready(), "the streaming model still previews: {mode:?}");
+            assert_eq!(r.effective_output_mode(), OutputMode::WholeTake, "{mode:?}");
+            assert_eq!(r.status().effective_output_mode, OutputMode::WholeTake, "{mode:?}");
+            assert_eq!(r.output_mode, mode, "the setting itself is kept");
+            // Another local model streams as the settings say.
+            let other = EngineSettings { local_model: Some(DEFAULT_LOCAL_MODEL_ID.into()), ..settings };
+            let r = ResolvedEngines::resolve_with_models(&other, &UserSecrets::default(), &BUILT, &models);
+            assert!(!r.local_model.as_ref().unwrap().whole_take_only && r.local_model.as_ref().unwrap().terms.is_none());
+            assert_eq!(r.effective_output_mode(), mode);
+        }
+    }
+
+    /// docs/dictation.md §10.10: a model under terms is never a fallback model, so a take that runs
+    /// out of quota on a service never lands on it (nor does the speech service's): its row cannot
+    /// run, the other models of this device still can.
+    #[test]
+    fn a_model_under_terms_is_never_a_fallback_model() {
+        let (mut settings, secrets) = studio_with_fallbacks();
+        settings.asr_fallback.models = vec![fallback_entry(ProviderId::Local, "medasr"), fallback_entry(ProviderId::Local, "qwen3-asr-0.6b")];
+        let resolved = ResolvedEngines::resolve_with_models(&settings, &secrets, &BUILT, &library_with_medasr());
+        let plan = &resolved.asr_fallback;
+        assert_eq!(row_states(plan), vec![(ProviderId::Local, "medasr", "unavailable"), (ProviderId::Local, "qwen3-asr-0.6b", "ready")]);
+        assert!(plan.targets().all(|t| t.key.model != "medasr"), "{plan:?}");
+        // The same with recognition on this device and 服务出错时也改用候补 on.
+        settings.asr_provider = ProviderId::Local;
+        settings.local_model = Some(DEFAULT_LOCAL_MODEL_ID.into());
+        settings.asr_fallback.on_outage = true;
+        settings.asr_fallback.models = vec![fallback_entry(ProviderId::Local, "medasr")];
+        let resolved = ResolvedEngines::resolve_with_models(&settings, &secrets, &BUILT, &library_with_medasr());
+        assert_eq!(row_states(&resolved.asr_fallback), vec![(ProviderId::Local, "medasr", "unavailable")]);
+        assert!(!resolved.asr_fallback.in_use, "nothing to stand in");
+    }
+
     /// [`library`] with both whole-take models installed.
     fn library_installed() -> Vec<ModelState> {
         use crate::models::ModelInstallState;
@@ -2622,7 +2935,10 @@ mod tests {
         );
         assert_eq!(plan.rows[1].state, FallbackRowState::Issue(EngineIssue::ModelNotInstalled), "not downloaded yet");
         let target = plan.targets().next().unwrap().clone();
-        assert_eq!(target.service, FallbackService::Local(LocalModelRef { id: "qwen3-asr-0.6b".into(), name: "均衡".into(), installed: true }));
+        assert_eq!(
+            target.service,
+            FallbackService::Local(LocalModelRef { id: "qwen3-asr-0.6b".into(), name: "均衡".into(), installed: true, ..LocalModelRef::default() })
+        );
         assert_eq!(target.key, QuotaKey { kind: ServiceKind::Asr, provider: ProviderId::Local, model: "qwen3-asr-0.6b".into(), url: String::new() });
         assert!(target.is_local() && !target.streams() && target.remote().is_none());
         let view = resolved.with_candidate(ServiceKind::Asr, &target);
@@ -2816,8 +3132,8 @@ mod tests {
 
     /// docs/dictation.md §3.5, §11.10: the words the pill shows name the model that gives them. A
     /// realtime fallback model standing in shows its own provider; one taking whole recordings has
-    /// no words to show, and the local model takes over when its switch is on and it is installed —
-    /// then its words are also what a streaming mode uses.
+    /// no words to show, and the local model shows its own when its switch is on and it is
+    /// installed — only shows them: a streaming mode runs whole then (2026-11-23).
     #[test]
     fn the_shown_source_follows_the_model_that_stands_in() {
         let (settings, mut secrets) = studio_with_fallbacks();
@@ -2834,7 +3150,9 @@ mod tests {
         ledger.mark(&keys[0], SwitchReason::Quota);
         assert_eq!(shown(&resolved, &ledger), aliyun, "-message is Model Studio's realtime model too");
         ledger.mark(&keys[1], SwitchReason::Quota);
-        let local = (Some(LiveSource::Local), true, Some(LiveSource::Local), None);
+        // Since 2026-11-23 the streaming modes run whole then (`live_ready` false, it was true:
+        // the local model wrote their text).
+        let local = (Some(LiveSource::Local), false, Some(LiveSource::Local), None);
         assert_eq!(shown(&resolved, &ledger), local, "Groq takes whole recordings: the local model shows the words");
         assert_eq!(resolved.status_with(&ledger).effective_output_mode, OutputMode::WholeTake);
         let no_local = ResolvedEngines::resolve_with_models(&EngineSettings { local_preview: false, ..settings.clone() }, &secrets, &BUILT, &library(true));
@@ -2851,6 +3169,70 @@ mod tests {
         let ledger = QuotaLedger::with_clock(|| 1_000);
         ledger.mark(resolved.asr_fallback.selected.as_ref().unwrap(), SwitchReason::Quota);
         assert_eq!(shown(&resolved, &ledger), (Some(LiveSource::Stream), true, Some(LiveSource::Stream), Some(ProviderId::Stepfun)));
+    }
+
+    /// A fallback model that takes whole recordings standing in for the realtime model (its day is
+    /// used up): 边说边识别 and 边说边输入 run as a whole take through the fallback chain, and the local
+    /// model only shows its words, as in any whole take. Regression, 2026-11-23 (the user's decision
+    /// after the review of 边说边输入 on realtime models): the local streaming model wrote their text
+    /// then — the model whose words were poor and lost their ends on windows-local that day.
+    #[test]
+    fn regression_a_whole_take_fallback_standing_in_makes_the_streaming_modes_whole() {
+        let (settings, secrets) = studio_with_fallbacks();
+        for mode in [OutputMode::StreamingFinal, OutputMode::LiveInject] {
+            let settings = EngineSettings { output_mode: mode, ..settings.clone() };
+            let resolved = ResolvedEngines::resolve_with_models(&settings, &secrets, &BUILT, &library(true));
+            let keys: Vec<QuotaKey> =
+                std::iter::once(resolved.asr_fallback.selected.clone().unwrap()).chain(resolved.asr_fallback.targets().map(|t| t.key.clone())).collect();
+            let ledger = QuotaLedger::with_clock(|| 1_000);
+            let st = resolved.status_with(&ledger);
+            assert_eq!((st.live_source, st.live_ready, st.effective_output_mode), (Some(LiveSource::Stream), true, mode), "{mode:?}: the realtime model");
+            // The selected model and -message are out: Groq, which takes whole recordings, stands in.
+            ledger.mark(&keys[0], SwitchReason::Quota);
+            ledger.mark(&keys[1], SwitchReason::Quota);
+            let st = resolved.status_with(&ledger);
+            assert_eq!(st.effective_output_mode, OutputMode::WholeTake, "{mode:?}: a whole take through the chain");
+            assert!(!st.live_ready, "{mode:?}: the streaming modes are paused");
+            assert_eq!((st.live_source, st.preview_source), (Some(LiveSource::Local), Some(LiveSource::Local)), "{mode:?}: the whole take's preview");
+        }
+    }
+
+    /// docs/dictation.md §3.5, §11.10: a fallback model standing in for the built-in service (its
+    /// day used up) makes the streaming modes whole, as one standing in for a realtime model does;
+    /// a whole take's preview falls to the local model. Regression, 2026-11-24 (the user's decision
+    /// 「候补模型顶替时可以修改为整段识别」): the built-in service's sentence-by-sentence recognition
+    /// went on through the chain, a request a sentence to the fallback service.
+    #[test]
+    fn regression_a_fallback_standing_in_for_the_built_in_service_makes_the_streaming_modes_whole() {
+        const PREVIEWING: BuiltIn = BuiltIn { asr_live_preview: true, ..BUILT };
+        let mut secrets = UserSecrets::default();
+        secrets.set(ProviderId::Groq, ServiceKind::Asr, Some("gsk-groq".into()));
+        for mode in [OutputMode::StreamingFinal, OutputMode::LiveInject] {
+            let settings = EngineSettings {
+                output_mode: mode,
+                asr_fallback: FallbackSettings { enabled: true, on_outage: false, models: vec![fallback_entry(ProviderId::Groq, "whisper-large-v3")] },
+                ..EngineSettings::default()
+            };
+            let resolved = ResolvedEngines::resolve_with_models(&settings, &secrets, &PREVIEWING, &library(true));
+            let ledger = QuotaLedger::with_clock(|| 1_000);
+            let st = resolved.status_with(&ledger);
+            assert_eq!((st.live_source, st.live_ready, st.effective_output_mode), (Some(LiveSource::Cloud), true, mode), "{mode:?}: the built-in service");
+            ledger.mark(resolved.asr_fallback.selected.as_ref().unwrap(), SwitchReason::Quota);
+            let st = resolved.status_with(&ledger);
+            assert_eq!(st.effective_output_mode, OutputMode::WholeTake, "{mode:?}: a whole take through the chain");
+            assert!(!st.live_ready, "{mode:?}: the streaming modes are paused");
+            assert_eq!((st.live_source, st.preview_source, st.preview_provider), (Some(LiveSource::Local), Some(LiveSource::Local), None), "{mode:?}");
+            // Without the local model nothing previews, and the live source stays the built-in
+            // service, as it stays the realtime model there: the settings page names the fallback
+            // model as the reason, not a preview switch or a model to download.
+            let bare = ResolvedEngines::resolve_with_models(&settings, &secrets, &PREVIEWING, &library(false));
+            let st = bare.status_with(&ledger);
+            assert_eq!(
+                (st.effective_output_mode, st.live_ready, st.live_source, st.preview_source),
+                (OutputMode::WholeTake, false, Some(LiveSource::Cloud), None),
+                "{mode:?}: no local model"
+            );
+        }
     }
 
     /// The view the engine hands the client factory for one fallback model: only that service changes.
@@ -2879,6 +3261,69 @@ mod tests {
         assert_eq!((view.llm_provider, view.refine_model.as_str(), view.refine_issue), (Some(ProviderId::Groq), "llama-3.3-70b-versatile", None));
         assert_eq!(view.refine.as_ref(), llm.remote());
         assert_eq!((view.asr_provider, view.asr_remote.as_ref()), (resolved.asr_provider, resolved.asr_remote.as_ref()), "the recognition stays");
+    }
+
+    // #311: previously settings silently dropped overrides aimed at an individual model.
+    #[test]
+    fn regression_chat_options_survive_a_settings_round_trip() {
+        let json = serde_json::json!({
+            "llm_model": "deepseek-flash",
+            "chat_options": [
+                {"base_url": "https://api.deepseek.com", "model": "deepseek-flash", "thinking":"off", "max_tokens":8192},
+                {"base_url": "https://api.deepseek.com", "model": "deepseek-v4-pro", "thinking":"low"}
+            ]
+        });
+        let saved: ProviderSettings = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&saved).unwrap(), json);
+    }
+
+    #[test]
+    fn chat_options_are_scoped_to_a_provider_endpoint_interface_and_model() {
+        let mut settings = EngineSettings {
+            llm_provider: ProviderId::Custom,
+            providers: with_provider(
+                ProviderId::Custom,
+                ProviderSettings {
+                    llm_model: Some("first".into()),
+                    llm_url: Some("https://example.test/v1/".into()),
+                    chat_options: vec![
+                        ChatOptions {
+                            base_url: "https://example.test/v1".into(),
+                            model: "first".into(),
+                            thinking: Some(ChatThinking::Off),
+                            max_tokens: Some(8192),
+                        },
+                        ChatOptions { base_url: "https://example.test/v1".into(), model: "second".into(), thinking: Some(ChatThinking::Low), max_tokens: None },
+                    ],
+                    ..Default::default()
+                },
+            ),
+            ..Default::default()
+        };
+        let resolve = |s: &EngineSettings, model: Option<&str>| {
+            let r = service_target_for(ProviderId::Custom, ServiceKind::Llm, model, s, &UserSecrets::default(), &BuiltIn::EMPTY).unwrap();
+            (r.chat_thinking, r.max_tokens)
+        };
+        assert_eq!(resolve(&settings, None), (Some(ChatThinking::Off), Some(8192)));
+        assert_eq!(resolve(&settings, Some("second")), (Some(ChatThinking::Low), None));
+        assert_eq!(resolve(&settings, Some("First")), (None, None));
+        settings.providers.get_mut(&ProviderId::Custom).unwrap().llm_api = Some(LlmApi::Responses);
+        assert_eq!(resolve(&settings, None), (None, None));
+        let c = settings.providers.get_mut(&ProviderId::Custom).unwrap();
+        c.llm_api = None;
+        c.llm_url = Some("https://other.example.test/v1".into());
+        assert_eq!(resolve(&settings, None), (None, None));
+        let c = settings.providers.get_mut(&ProviderId::Custom).unwrap();
+        assert!(c.valid_chat_options(ProviderId::Custom));
+        assert!(!c.valid_chat_options(ProviderId::Builtin));
+        let mut invalid = c.clone();
+        invalid.chat_options[0].base_url = "https://user:password@example.test/v1".into();
+        assert!(!invalid.valid_chat_options(ProviderId::Custom));
+        invalid.chat_options[0] = c.chat_options[0].clone();
+        invalid.chat_options[0].max_tokens = Some(255);
+        assert!(!invalid.valid_chat_options(ProviderId::Custom));
+        c.chat_options.push(c.chat_options[0].clone());
+        assert!(!c.valid_chat_options(ProviderId::Custom));
     }
 
     /// Settings files from before fallback models parse, and the new fields round-trip.
@@ -2940,5 +3385,18 @@ mod tests {
         let saved = serde_json::to_value(&custom(Some(LlmApi::Responses), Some(ReasoningEffort::Medium)).providers[&ProviderId::Custom]).unwrap();
         assert_eq!((saved["llm_api"].as_str(), saved["llm_reasoning"].as_str()), (Some("responses"), Some("medium")));
         assert!(serde_json::to_value(ProviderSettings::default()).unwrap().as_object().unwrap().is_empty(), "unset choices are not written");
+    }
+
+    #[test]
+    fn done_dwell_ms_defaults_omits_default_and_round_trips_custom() {
+        let empty: EngineSettings = serde_json::from_str("{}").unwrap();
+        assert_eq!(empty.done_dwell_ms, crate::dictation::DEFAULT_DONE_DWELL_MS);
+        let default_written = serde_json::to_value(&empty).unwrap();
+        assert!(default_written.get("done_dwell_ms").is_none(), "the default dwell is omitted on disk");
+        let custom: EngineSettings = serde_json::from_str(r#"{"done_dwell_ms":500}"#).unwrap();
+        assert_eq!(custom.done_dwell_ms, 500);
+        assert_eq!(serde_json::to_value(&custom).unwrap()["done_dwell_ms"], serde_json::json!(500));
+        let resolved = ResolvedEngines::resolve(&custom, &UserSecrets::default(), &BuiltIn::EMPTY);
+        assert_eq!(resolved.done_dwell_ms, 500);
     }
 }

@@ -6,7 +6,8 @@
 
 use std::ops::Range;
 
-use crate::realtime::BYTES_PER_MS;
+use crate::dashscope::wav_format;
+use crate::realtime::{BYTES_PER_MS, SAMPLE_RATE};
 
 /// Bytes of one 200 ms block of 16 kHz 16-bit mono PCM.
 const BLOCK: usize = 200 * BYTES_PER_MS;
@@ -33,6 +34,19 @@ pub fn quiet_cuts(pcm: &[u8], max_ms: u64) -> Vec<Range<usize>> {
         pieces.push(start..len);
     }
     pieces
+}
+
+/// A take (a WAV) within one request's size as it is; a longer one at 16 kHz in pieces of at most
+/// `max_ms` cut in its pauses ([`quiet_cuts`]), each a WAV of its own. Anything else goes whole,
+/// for the service to judge.
+pub(crate) fn pieces(wav: &[u8], max_ms: u64) -> Vec<Vec<u8>> {
+    match wav_format(wav) {
+        Ok(format) if format.sample_rate == SAMPLE_RATE && ((format.data.1 - format.data.0) / BYTES_PER_MS) as u64 > max_ms => {
+            let pcm = &wav[format.data.0..format.data.1];
+            quiet_cuts(pcm, max_ms).into_iter().map(|range| self::wav(&pcm[range], SAMPLE_RATE)).collect()
+        }
+        _ => vec![wav.to_vec()],
+    }
 }
 
 /// `pcm` (16-bit little-endian mono at `sample_rate`) as a WAV file, for a service that takes a

@@ -12,6 +12,7 @@ import {
   formatDateTime,
   translate,
   zhT,
+  localeFormat,
 } from "./i18n";
 import {
   HISTORY_LIMIT,
@@ -215,9 +216,9 @@ export function shortClockLabel(ms: number): string {
  *  through `Intl.DateTimeFormat` in the locale, today / yesterday from the dictionary. */
 export function dayLabel(ms: number, now: number, locale: Locale = DEFAULT_LOCALE): string {
   const date = formatDateTime(locale, ms, {
-    month: locale === "zh-CN" ? "long" : "short",
+    month: localeFormat(locale).dateStyle,
     day: "numeric",
-    weekday: locale === "zh-CN" ? "long" : "short",
+    weekday: localeFormat(locale).dateStyle,
   });
   const diff = dayDiff(now, ms);
   if (diff === 0) return `${translate(locale, "time.today")} · ${date}`;

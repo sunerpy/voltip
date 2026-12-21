@@ -441,6 +441,10 @@ describe("History page", () => {
     await user.click(await screen.findByText(/这一段很长的会议记录/, { selector: "li *" }));
     expect(await screen.findByText("润色结果不完整，已保留识别原文")).toBeInTheDocument();
     expect(screen.getByText("润色 — · 结果不完整")).toBeInTheDocument();
+    // #311: a truncated response used to show only the symptom, with no recovery hint.
+    expect(screen.getByTestId("history-refine-note")).toHaveTextContent(
+      "降低思考强度或调高最大输出",
+    );
   });
 
   it("regression: section 3.6 a clean-up the service turned down says so in the timings and keeps the service's words", async () => {
@@ -816,6 +820,30 @@ describe("History page", () => {
       expect(within(log).queryByRole("button", { name: /加一个重试/ })).toBeNull();
     });
     expect(within(log).getByRole("button", { name: /今晚开会/ })).toBeInTheDocument();
+  });
+
+  // #299: a restored long edit carries an empty selection, not a zero-character source.
+  it("regression: a restored long edit explains why the original selection was omitted", async () => {
+    const entry: HistoryEntry = {
+      id: "restored",
+      asr_model: "Qwen/Qwen3-ASR-1.7B",
+      at_ms: Date.now() - 60_000,
+      kind: "edit",
+      raw_text: "缩写",
+      text: "简短的摘要。",
+      edit: { instruction: "缩写", selection: "" },
+      refined: true,
+      duration_ms: 1200,
+      asr_ms: 320,
+      outcome: { kind: "clipboard", reason: "手动粘贴" },
+      starred: false,
+      mode: "whole_take",
+    };
+    renderApp({ path: "/history", backend: new MockBackend({ ...liveClock(), history: [entry] }) });
+    expect(await screen.findByTestId("history-edit-instruction")).toHaveTextContent("缩写");
+    expect(screen.getByTestId("entry-text")).toHaveTextContent("简短的摘要。");
+    expect(screen.queryByTestId("history-edit-selection")).toBeNull();
+    expect(screen.getByText("同步和备份不包含超过 2000 字的原选区。")).toBeInTheDocument();
   });
 
   it("regression: a voice edit is badged and reads instruction then rewrite in the row and its detail shows the instruction and the rewrite and the original selection behind a disclosure and copies the rewrite and search finds it by instruction and selection (section 19)", async () => {

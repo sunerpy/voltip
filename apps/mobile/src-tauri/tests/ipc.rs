@@ -462,6 +462,9 @@ fn hotkeys_are_refused_but_engines_secrets_and_history_work() {
         // Voice edit (docs/dictation.md §19): the edit key's edge is refused the same way, its
         // chord is a shared setting the phone edits through the core like the desktop does.
         assert_eq!(invoke(webview, "hotkey_edge", json!({ "pressed": true, "purpose": "edit" })), Err(Value::String(HOTKEY_UNAVAILABLE.into())));
+        // The home take (docs/dictation.md §36) is the desktop's: its key's edge is refused the same
+        // way, and its commands are not registered here (`DESKTOP_ONLY`).
+        assert_eq!(invoke(webview, "hotkey_edge", json!({ "pressed": true, "purpose": "home" })), Err(Value::String(HOTKEY_UNAVAILABLE.into())));
         assert_eq!(invoke(webview, "settings_set_edit_hotkey", json!({ "hotkey": "ctrl+alt+shift+e" })), Ok(Value::Null));
         wait_state(webview, |s| s.settings.edit_hotkey.as_deref() == Some("Ctrl+Alt+Shift+E"));
         assert_eq!(invoke(webview, "settings_set_edit_hotkey", json!({ "hotkey": null })), Ok(Value::Null));
@@ -506,13 +509,14 @@ fn hotkeys_are_refused_but_engines_secrets_and_history_work() {
         // docs/dictation.md §20.9).
         assert_eq!(wait_state(webview, |_| true).update, voltip_core::ui::UpdateStatus::Idle);
         // No local models on a phone: the library verbs refuse and the state carries an empty list.
-        for cmd in ["model_download", "model_cancel", "model_remove", "model_import", "model_folder_open"] {
+        for cmd in ["model_download", "model_cancel", "model_remove", "model_import", "model_folder_open", "model_terms_accept"] {
             assert_eq!(invoke(webview, cmd, json!({ "id": "sense-voice-small" })), Err(Value::String(MODELS_UNAVAILABLE.into())), "{cmd}");
         }
         assert_eq!(
             invoke(webview, "model_link_open", json!({ "id": "sense-voice-small", "file": "tokens.txt", "source": 0 })),
             Err(Value::String(MODELS_UNAVAILABLE.into()))
         );
+        assert_eq!(invoke(webview, "model_terms_open", json!({ "id": "medasr", "link": "terms" })), Err(Value::String(MODELS_UNAVAILABLE.into())));
         // …and there is no library folder to move (docs/dictation.md §10.9).
         assert_eq!(invoke(webview, "models_location_choose", json!({ "title": "x" })), Err(Value::String(MODELS_UNAVAILABLE.into())));
         for cmd in ["models_location_reset", "models_location_cancel"] {
@@ -579,6 +583,8 @@ fn hotkeys_are_refused_but_engines_secrets_and_history_work() {
         assert!(!serde_json::to_string(&st).unwrap().contains("gsk_x"));
         // These ports are the fakes, without an HTTP probe: the core answers `unsupported`, it does
         // not hang (the phone's own probe: `provider_probe_lists_the_models_through_the_http_probe`).
+        let controls = invoke(webview, "chat_thinking_options", json!({ "baseUrl": "https://api.deepseek.com", "model": "deepseek-flash" })).unwrap();
+        assert!(controls.as_array().unwrap().contains(&json!("off")));
         assert_eq!(invoke(webview, "provider_probe", json!({ "provider": "groq", "kind": "llm" })), Ok(Value::Null));
         wait_event(rx, "provider_probe", |e| e["type"] == "provider_probe" && e["reason"] == "unsupported");
         // Key pages and the repository open in the phone's browser (user decision 2026-10-01; they
@@ -799,6 +805,8 @@ const DESKTOP_ONLY: &[&str] = &[
     "settings_set_copy_last_hotkey",
     "overlay_copy",
     "overlay_paste",
+    "overlay_drag",
+    "overlay_movable",
     "open_history",
     // Importing audio and video files (docs/dictation.md §31) is the desktop's.
     "import_add",
@@ -817,12 +825,31 @@ const DESKTOP_ONLY: &[&str] = &[
     "vocabulary_suggestions_ignore",
     "vocabulary_suggestions_undo",
     "rules_warnings",
+    // 从选中文字学习 (docs/dictation.md §35): the desktop's hotkey, pill and history detail.
+    "settings_set_learn_hotkey",
+    "learn_notice_accept",
+    "learn_notice_undo",
+    "learn_notice_dismiss",
+    "learn_notice_keep",
+    "history_clear_corrected",
+    "open_suggestions",
+    "open_privacy",
+    // 设置's own window (docs/frontend.md §4).
+    "settings_window_supported",
+    "settings_window_open",
+    "settings_window_ready",
+    "main_window_navigate",
     // The automatic backups (docs/dictation.md §4.6.1).
     "settings_set_backup",
     "backup_folder_choose",
     "backup_folder_reset",
     "backup_folder_open",
     "backup_notice_dismiss",
+    // The home take (docs/dictation.md §36): the desktop's hotkey and its Home Assistant client.
+    "settings_set_home_hotkey",
+    "settings_set_home",
+    "home_probe",
+    "home_sync_names",
 ];
 
 #[test]
@@ -879,11 +906,13 @@ fn command_list_matches_the_handlers_the_typescript_contract_and_the_fixtures() 
             "permissions_request",
             "inject_preflight",
             "paste_text",
+            "chat_thinking_options",
             "provider_console_open",
             "project_link_open",
             "guide_open",
             "model_folder_open",
             "model_link_open",
+            "model_terms_open",
             "models_location_choose",
             "feedback_diagnostics",
             "feedback_submit",

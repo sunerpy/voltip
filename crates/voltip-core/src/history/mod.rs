@@ -7,7 +7,7 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::dictation::{ClipboardCode, InjectNote, InsertCheck, OutputMode, Segment, TakeKind, Via};
+use crate::dictation::{ClipboardCode, InjectNote, InsertCheck, MAX_EDIT_SELECTION_CHARS, OutputMode, Segment, TakeKind, Via};
 use crate::presets::PresetRef;
 use crate::scenes::{AppRef, SceneRef};
 use crate::vocabulary::VocabularyHits;
@@ -86,8 +86,8 @@ impl Outcome {
 pub struct EditRecord {
     /// The instruction as sent to the LLM (after the dictionary corrections).
     pub instruction: String,
-    /// The selection it rewrote (at most `MAX_EDIT_SELECTION_CHARS` characters: a longer one is
-    /// refused before the request).
+    /// The original selection. Empty in a backup or phone mirror when the original exceeded
+    /// [`MAX_EDIT_SELECTION_CHARS`]. A voice edit cannot start from an empty selection.
     pub selection: String,
 }
 
@@ -189,6 +189,12 @@ pub struct HistoryEntry {
     /// was. Absent until it ran. Boxed: most entries have none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub processed: Option<Box<ProcessedText>>,
+    /// What the user corrected the inserted text to in the application it went to, as 从选中文字学习
+    /// read it (docs/dictation.md §35): the whole take with the user's wording where they changed
+    /// it. The learning suggestions learn from it; `text` stays what was inserted. Absent until the
+    /// user taught it, and in entries written before it. Boxed: most entries have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub corrected: Option<Box<CorrectedText>>,
     /// The audio or video file the entry was transcribed from (docs/dictation.md §31); absent for
     /// takes and in entries written before it. Such an entry is no dictation of the user's: it
     /// counts toward no statistics and teaches the dictionary nothing.
@@ -204,6 +210,18 @@ pub struct HistoryEntry {
     /// wrote the text, and in entries written before it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub glossary_sent: Option<bool>,
+}
+
+impl HistoryEntry {
+    /// On the outgoing copy only: keep the instruction and result, but leave large selections
+    /// on this computer. An empty string also works for readers that require the field (§19.5).
+    pub(crate) fn omit_long_edit_selection(&mut self) {
+        if let Some(edit) = &mut self.edit
+            && edit.selection.chars().nth(MAX_EDIT_SELECTION_CHARS).is_some()
+        {
+            edit.selection = String::new();
+        }
+    }
 }
 
 /// The file an imported entry came from (docs/dictation.md §31): its name, never where it is.
@@ -224,6 +242,29 @@ pub struct ProcessedText {
     pub preset: PresetRef,
     /// Unix time in milliseconds.
     pub at_ms: u64,
+}
+
+/// The user's correction of a take (docs/dictation.md §35): the take's whole text as they left it,
+/// when it was read, and how.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct CorrectedText {
+    /// The take's text with the user's wording.
+    pub text: String,
+    /// Unix time in milliseconds.
+    pub at_ms: u64,
+    /// How Voltip read it.
+    pub via: CorrectionVia,
+}
+
+/// How a correction was read (docs/dictation.md §35).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CorrectionVia {
+    /// The user selected the corrected text and asked Voltip to learn from it (从选中文字学习).
+    Selection,
+    /// Read from the text field the take went to after the paste, by 自动跟踪输入框里的修改
+    /// (docs/dictation.md §35.10, experimental).
+    Follow,
 }
 
 /// The other device of an entry: on a computer the phone it came from (`take`, `typed`,

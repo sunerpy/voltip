@@ -15,7 +15,8 @@ const ZH_JARGON: ReadonlyArray<readonly [RegExp, string]> = [
   [/边沿/, "按下 / 松开"],
   [/注入|投递/, "送出 / 粘贴到光标处"],
   [/(?<![A-Za-z])LLM/, "AI"],
-  [/(?<!Qwen3-)ASR/, "语音识别"],
+  // A model's own name may carry it (Qwen3-ASR; MedASR, user decision 2026-11-30).
+  [/(?<!Qwen3-)(?<!Med)ASR/, "语音识别"],
   [/握手/, "建立加密连接"],
   [/对端/, "对方设备"],
   [/票据/, "配对信息"],
@@ -91,6 +92,8 @@ const SPEC_SHEET_ONLY: readonly string[] = [
   "overlay.fallback.",
   "overlay.failures.",
   "overlay.causes.",
+  // docs/dictation.md §36: the sample answers of the home take's answer cards.
+  "overlay.answer.",
 ];
 
 function specSheetOnly(path: string): boolean {
@@ -99,7 +102,7 @@ function specSheetOnly(path: string): boolean {
 
 function leafText(tree: MessageTree, path: string): string {
   const leaf = lookup(tree, path);
-  return typeof leaf === "string" ? leaf : `${leaf?.one ?? ""} ${leaf?.other ?? ""}`;
+  return typeof leaf === "string" ? leaf : Object.values(leaf ?? {}).join(" ");
 }
 
 /** The words a reader sees: `{hotkey}` is filled in by the code, not read as the word. */
@@ -126,7 +129,9 @@ function releaseSources(): string[] {
   };
   for (const root of roots) walk(resolve(repo, root));
   return out.filter(
-    (path) => !path.endsWith("OverlaySheet.tsx") && !/i18n[\\/](zh-CN|en)\.ts$/.test(path),
+    (path) =>
+      !path.endsWith("OverlaySheet.tsx") &&
+      !LOCALES.some((tag) => path.endsWith(join("i18n", tag + ".ts"))),
   );
 }
 
@@ -135,8 +140,11 @@ describe("interface copy", () => {
     const offenders: string[] = [];
     for (const locale of LOCALES) {
       const tree: MessageTree = MESSAGES[locale];
-      const words =
-        locale === "zh-CN" ? [...ZH_JARGON, ...ZH_COLLOQUIAL] : [...EN_JARGON, ...EN_COLLOQUIAL];
+      const words = locale.startsWith("zh-")
+        ? [...ZH_JARGON, ...ZH_COLLOQUIAL]
+        : locale === "en"
+          ? [...EN_JARGON, ...EN_COLLOQUIAL]
+          : [];
       for (const path of leafPaths(tree)) {
         if (specSheetOnly(path)) continue;
         const text = shownWords(leafText(tree, path));
@@ -154,6 +162,7 @@ describe("interface copy", () => {
   it("the technical-details lines say so", () => {
     for (const path of TECHNICAL_KEYS) {
       expect(leafText(MESSAGES["zh-CN"], path)).toMatch(/^技术细节：/);
+      expect(leafText(MESSAGES["zh-TW"], path)).toMatch(/^技術細節：/);
       expect(leafText(MESSAGES.en, path)).toMatch(/^Technical details: /);
     }
   });

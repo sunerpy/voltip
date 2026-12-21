@@ -42,7 +42,7 @@ function backendKey(name: string): MessageKey {
 }
 
 /** Settings · 隐私: what leaves this computer right now (from `state.engines`, the context
- *  switches and the phones' sync switches), the history switch and retention (`settings_set_history`), 清空历史 (with a confirm),
+ *  switches, the phones' sync switches and the user's Home Assistant, docs/dictation.md §36), the history switch and retention (`settings_set_history`), 清空历史 (with a confirm),
  *  备份与迁移 and 自动备份 (`BackupSection`, docs/dictation.md §4.6, §4.6.1) and where the provider keys live (`state.secret_backend`). */
 export function PrivacyPane() {
   const { backend } = useBackend();
@@ -61,6 +61,8 @@ export function PrivacyPane() {
   const textSent = engines.refine_enabled && engines.llm_provider !== undefined;
   // A phone with Sync on gets the history and the settings (docs/dictation.md §20.8).
   const synced = syncsToPhones(state.devices);
+  // A Home Assistant set up gets the home takes' commands (docs/dictation.md §36).
+  const homeSent = state.settings.home.url !== undefined && state.home.token_saved;
   const contextParts = [
     ...(sharing.app_name ? [t("settings.brief.privacy.contextApp")] : []),
     ...(sharing.window_title ? [t("settings.brief.privacy.contextTitle")] : []),
@@ -137,6 +139,18 @@ export function PrivacyPane() {
                 {t("settings.brief.privacy.openScenes")}
               </Button>
             </div>
+          </StatusRow>
+          {/* docs/dictation.md §36: a home take's command goes to the user's own Home Assistant. */}
+          <StatusRow
+            label={t("settings.brief.privacy.home")}
+            help={t("settings.brief.privacy.homeHelp")}>
+            <LampText tone={homeSent ? "warn" : "ok"} size="sm">
+              <span data-testid="privacy-home">
+                {homeSent
+                  ? t("settings.brief.privacy.homeSent")
+                  : t("settings.brief.privacy.notSent")}
+              </span>
+            </LampText>
           </StatusRow>
           <StatusRow
             label={t("settings.brief.privacy.history")}

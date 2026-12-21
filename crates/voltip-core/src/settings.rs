@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+pub use voltip_platform::locale::Locale;
 
 use crate::CoreError;
 use crate::dictation::activation::{Activation, DEFAULT_HOLD_THRESHOLD_MS};
@@ -30,6 +31,54 @@ pub enum OverlayPlacement {
     Off,
 }
 
+/// The largest share of [`OverlayPosition`]: the right or bottom edge.
+pub const OVERLAY_POSITION_MAX: u16 = 10_000;
+
+/// Where the user dragged the dictation pill (`Settings.overlay_position`, docs/dictation.md §38):
+/// the pill window's top-left corner as a share of the room its monitor's work area leaves around
+/// the window, so that it lands at the same place on a monitor of another size or scale.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct OverlayPosition {
+    /// The monitor's name as the system gives it (`\\.\DISPLAY2`, a model name); `None` when it
+    /// had none. A monitor of that name that is not connected puts the pill on the primary monitor,
+    /// at the same shares.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub monitor: Option<String>,
+    /// From the left edge (0) to the right edge ([`OVERLAY_POSITION_MAX`]).
+    pub x: u16,
+    /// From the top edge (0) to the bottom edge ([`OVERLAY_POSITION_MAX`]).
+    pub y: u16,
+}
+
+impl OverlayPosition {
+    /// The same position with its shares held to 0..=[`OVERLAY_POSITION_MAX`].
+    #[must_use]
+    pub fn clamped(self) -> Self {
+        Self { x: self.x.min(OVERLAY_POSITION_MAX), y: self.y.min(OVERLAY_POSITION_MAX), ..self }
+    }
+
+    /// Read a saved position leniently: shares that are numbers are rounded and held to
+    /// 0..=[`OVERLAY_POSITION_MAX`]; anything else is no position. A monitor that is not a string
+    /// is none.
+    fn from_value(value: &serde_json::Value) -> Option<Self> {
+        let object = value.as_object()?;
+        let share = |key: &str| -> Option<u16> {
+            let share = object.get(key)?.as_f64().filter(|v| v.is_finite())?;
+            // Held to 0..=10 000 first, so the conversion cannot overflow.
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            Some(share.clamp(0.0, f64::from(OVERLAY_POSITION_MAX)).round() as u16)
+        };
+        Some(Self { monitor: object.get("monitor").and_then(serde_json::Value::as_str).map(str::to_owned), x: share("x")?, y: share("y")? })
+    }
+}
+
+/// `Settings.overlay_position` from a settings file: a value this build cannot read is no position,
+/// never a reason to set the whole file aside ([`SettingsStore::load_or_quarantine`]).
+fn lenient_overlay_position<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<OverlayPosition>, D::Error> {
+    let value = <serde_json::Value as serde::Deserialize>::deserialize(deserializer)?;
+    Ok(OverlayPosition::from_value(&value))
+}
+
 /// The six built-in themes of the design system.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -48,20 +97,6 @@ pub enum ThemeId {
     Glass,
     /// 夜空 · 玻璃: the dark glass twin of 澄空, which following the system picks for dark.
     GlassDark,
-}
-
-/// UI language. `System` follows the OS / webview language; the webview does the resolution,
-/// the core only persists the choice so every window (main, pill, phone) reads the same value.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum Locale {
-    /// Follow the operating system (default).
-    #[default]
-    System,
-    /// 简体中文.
-    ZhCn,
-    /// English.
-    En,
 }
 
 /// How the phone's talk button records (`Settings.phone_talk`, docs/dictation.md §20.11).
@@ -261,6 +296,15 @@ pub struct Settings {
     /// files written before it) assigns none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub copy_last_hotkey: Option<String>,
+    /// The 从选中文字学习 hotkey (docs/dictation.md §35) in display form; `None` (the default, and
+    /// files written before it) assigns none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub learn_hotkey: Option<String>,
+    /// The home hotkey (docs/dictation.md §36) in display form: a spoken command for the user's
+    /// Home Assistant. `None` (the default, and files written before it) assigns none: the key is
+    /// of use only once a Home Assistant is set up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub home_hotkey: Option<String>,
     /// The lone-key trigger (docs/dictation.md §13.1): a right-hand modifier, Fn or a mouse button
     /// that drives a take on its own, next to [`Settings::hotkey`]; `None` (the default, and files
     /// written before it) = off.
@@ -295,6 +339,10 @@ pub struct Settings {
     /// Where the dictation pill appears.
     #[serde(default)]
     pub overlay: OverlayPlacement,
+    /// Where the user dragged the pill (docs/dictation.md §38); `None` (the default, and files
+    /// written before it) puts it where `overlay` says. Choosing a placement clears it.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "lenient_overlay_position")]
+    pub overlay_position: Option<OverlayPosition>,
     /// The microphone takes record from: a device id of `audio_devices` (the stable
     /// `host:identifier` the audio backend hands out); `None` (the default, and files written
     /// before it) follows the system's default input. A chosen device that is not connected falls
@@ -317,10 +365,66 @@ pub struct Settings {
     /// (docs/dictation.md §25); off by default, and in files written before it.
     #[serde(default)]
     pub mcp: crate::mcp::McpSettings,
+    /// The user's Home Assistant (docs/dictation.md §36): its address and Assist pipeline; absent
+    /// in files written before it (none set up). The token is in the keychain
+    /// ([`HOME_TOKEN_ENTRY`]), never here.
+    #[serde(default)]
+    pub home: HomeSettings,
 }
 
 /// The keychain entry of the manual proxy's password (docs/dictation.md §24).
 pub const PROXY_PASSWORD_ENTRY: &str = "network-proxy-password";
+
+/// The keychain entry of the Home Assistant token (docs/dictation.md §36): the key to the whole
+/// house, kept apart from the providers' keys and never in the settings, a log, a backup or the
+/// sync.
+pub const HOME_TOKEN_ENTRY: &str = "home-assistant-token";
+
+/// `Settings.home` (docs/dictation.md §36): where the user's Home Assistant is and which of its
+/// Assist pipelines runs the commands. The token is in the keychain ([`HOME_TOKEN_ENTRY`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct HomeSettings {
+    /// Home Assistant's address, `http(s)://host[:port]` ([`crate::home::check_home_url`]); `None`:
+    /// none set up.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// The Assist pipeline's id; `None`: Home Assistant's preferred pipeline.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pipeline: Option<String>,
+}
+
+impl HomeSettings {
+    /// These settings checked and tidied as they are saved: the address trimmed, without a
+    /// trailing `/`, by the address rule ([`crate::home::check_home_url`]: plain `http` only on the
+    /// local network); the pipeline trimmed ([`crate::home::check_home_pipeline`]). A blank one of
+    /// either is none. The error names the field, as the settings pane shows it (`home.url: …`).
+    pub fn checked(&self) -> Result<Self, String> {
+        let url = match self.url.as_deref().map(|url| url.trim().trim_end_matches('/')).filter(|url| !url.is_empty()) {
+            Some(url) => {
+                crate::home::check_home_url(url).map_err(|e| format!("home.url: {e}"))?;
+                Some(url.to_owned())
+            }
+            None => None,
+        };
+        let pipeline = crate::home::check_home_pipeline(self.pipeline.as_deref().unwrap_or_default()).map_err(|e| format!("home.pipeline: {e}"))?;
+        Ok(Self { url, pipeline })
+    }
+}
+
+/// The Home Assistant token from the keychain ([`HOME_TOKEN_ENTRY`]). The app reads it at every
+/// start, whether a Home Assistant is set up or not, so that an update hands it to the next build
+/// like the provider keys (`voltip_identity::PerBuildStore`). A store that cannot be read leaves it
+/// unset (and logs, without the token).
+pub fn load_home_token(store: &dyn voltip_identity::SecretStore) -> Option<String> {
+    match store.get(HOME_TOKEN_ENTRY) {
+        Ok(value) => value.and_then(|bytes| String::from_utf8(bytes.to_vec()).ok()).filter(|token| !token.is_empty()),
+        Err(e) => {
+            tracing::warn!(error = %e, secret = HOME_TOKEN_ENTRY, backend = store.backend_name(), "secret store read failed; treating as unset");
+            None
+        }
+    }
+}
 
 /// `Settings.proxy` (docs/dictation.md §24): how recognition, AI polish, model downloads,
 /// feedback, update checks and downloads, and the WebSocket connections reach the network. The
@@ -508,6 +612,8 @@ impl Default for Settings {
             context_sharing: ContextSharing::default(),
             edit_hotkey: default_edit_hotkey(),
             copy_last_hotkey: None,
+            learn_hotkey: None,
+            home_hotkey: None,
             solo_key: None,
             pairing_always_on: false,
             pinned_scene: None,
@@ -516,13 +622,35 @@ impl Default for Settings {
             audio_cache: AudioCacheSettings::default(),
             backup: BackupSettings::default(),
             overlay: OverlayPlacement::Bottom,
+            overlay_position: None,
             microphone: None,
             recording: RecordingSettings::default(),
             serve: ServeSettings::default(),
             proxy: ProxySettings::default(),
             mcp: crate::mcp::McpSettings::default(),
+            home: HomeSettings::default(),
         }
     }
+}
+
+/// Consume both locale keys before decoding Settings, so a newer language cannot cause
+/// quarantine. The in-memory settings and the IPC contract keep their typed locale.
+#[derive(Deserialize)]
+struct StoredSettings {
+    #[serde(default)]
+    locale: serde_json::Value,
+    #[serde(default)]
+    preferred_locale: serde_json::Value,
+    #[serde(flatten)]
+    settings: Settings,
+}
+
+/// Older versions only know the fallback in `settings.locale` and ignore the extra field.
+#[derive(Serialize)]
+struct CompatibleSettings {
+    #[serde(flatten)]
+    settings: Settings,
+    preferred_locale: &'static str,
 }
 
 /// Loads / saves [`Settings`].
@@ -541,7 +669,11 @@ impl SettingsStore {
     pub fn load(&self) -> Result<Settings, CoreError> {
         match std::fs::read(&self.path) {
             Ok(bytes) => {
-                let s: Settings = serde_json::from_slice(&bytes).map_err(|e| CoreError::Settings(e.to_string()))?;
+                let StoredSettings { settings: mut s, locale, preferred_locale } =
+                    serde_json::from_slice(&bytes).map_err(|e| CoreError::Settings(e.to_string()))?;
+                let fallback = locale.as_str().and_then(Locale::from_setting).unwrap_or_default();
+                // An older build or a manual edit may have changed the fallback since the save.
+                s.locale = preferred_locale.as_str().and_then(Locale::from_setting).filter(|p| p.legacy() == fallback).unwrap_or(fallback);
                 if s.schema != SETTINGS_SCHEMA {
                     return Err(CoreError::Settings(format!("unsupported settings schema {}", s.schema)));
                 }
@@ -575,7 +707,14 @@ impl SettingsStore {
         if let Some(dir) = self.path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| CoreError::Settings(e.to_string()))?;
         }
-        let bytes = serde_json::to_vec_pretty(settings).map_err(|e| CoreError::Settings(e.to_string()))?;
+        let fallback = settings.locale.legacy();
+        let bytes = if settings.locale != fallback {
+            let compatible = Settings { locale: fallback, ..settings.clone() };
+            serde_json::to_vec_pretty(&CompatibleSettings { settings: compatible, preferred_locale: settings.locale.setting() })
+        } else {
+            serde_json::to_vec_pretty(settings)
+        }
+        .map_err(|e| CoreError::Settings(e.to_string()))?;
         let tmp = self.path.with_extension("json.tmp");
         std::fs::write(&tmp, bytes).map_err(|e| CoreError::Settings(e.to_string()))?;
         std::fs::rename(&tmp, &self.path).map_err(|e| CoreError::Settings(e.to_string()))
@@ -607,7 +746,12 @@ mod tests {
             let text = std::fs::read_to_string(root.join(script)).unwrap();
             let start = text.find("{\n  \"schema\": 1").unwrap_or_else(|| panic!("{script}: no settings heredoc"));
             let len = text[start..].find("\n}\n").unwrap() + 2;
-            let json = text[start..start + len].replace("$2", "http://127.0.0.1:9").replace("${4:-false}", "false").replace("${3:-paste}", "paste");
+            // `${learn}`: smoke-dictation.sh's optional 从选中文字学习 shortcut (docs/dictation.md §35).
+            let json = text[start..start + len]
+                .replace("$2", "http://127.0.0.1:9")
+                .replace("${4:-false}", "false")
+                .replace("${3:-paste}", "paste")
+                .replace("${learn}", r#""learn_hotkey": "Ctrl+Alt+L","#);
             let written: serde_json::Value = serde_json::from_str(&json).unwrap_or_else(|e| panic!("{script}: {e}"));
             let settings: Settings = serde_json::from_value(written.clone()).unwrap();
             assert_eq!(settings.engines.asr_provider, provider, "{script}");
@@ -679,6 +823,69 @@ mod tests {
         assert_eq!(store.load_or_quarantine().unwrap(), (good, None), "a valid file is never touched");
     }
 
+    /// docs/dictation.md §38: a file written before the pill could be dragged has no
+    /// `overlay_position`, and reads as none; none is not written, so an older build reads the file
+    /// it always did.
+    #[test]
+    fn a_file_without_an_overlay_position_reads_as_none_and_none_is_not_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = SettingsStore::new(dir.path());
+        std::fs::write(
+            dir.path().join(SETTINGS_FILE_NAME),
+            br#"{"schema":1,"theme":"light","follow_system_theme":false,"relay_enabled":true,"overlay":"top"}"#,
+        )
+        .unwrap();
+        let settings = store.load().unwrap();
+        assert_eq!((settings.overlay, settings.overlay_position.clone()), (OverlayPlacement::Top, None));
+        store.save(&settings).unwrap();
+        let written = std::fs::read_to_string(dir.path().join(SETTINGS_FILE_NAME)).unwrap();
+        assert!(!written.contains("overlay_position"), "{written}");
+        assert_eq!(settings.schema, SETTINGS_SCHEMA);
+    }
+
+    /// docs/dictation.md §38: a dragged pill's place comes back as it was saved.
+    #[test]
+    fn an_overlay_position_round_trips() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = SettingsStore::new(dir.path());
+        for position in
+            [OverlayPosition { monitor: Some(r"\\.\DISPLAY2".into()), x: 0, y: OVERLAY_POSITION_MAX }, OverlayPosition { monitor: None, x: 2_500, y: 7_123 }]
+        {
+            let settings = Settings { overlay_position: Some(position), ..Settings::default() };
+            store.save(&settings).unwrap();
+            assert_eq!(store.load().unwrap(), settings);
+        }
+    }
+
+    /// docs/dictation.md §38: a position this build cannot read (a hand edit, a newer build's
+    /// shape) is no position, or is held to the range; it never sets the whole file aside, as an
+    /// unknown placement would (`regression_a_corrupt_settings_file_is_quarantined_…`).
+    #[test]
+    fn an_overlay_position_of_the_wrong_kind_is_dropped_and_never_sets_the_file_aside() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = SettingsStore::new(dir.path());
+        let cases: [(&str, Option<OverlayPosition>); 7] = [
+            (r#"{"x":-1,"y":1.5}"#, Some(OverlayPosition { monitor: None, x: 0, y: 2 })),
+            (r#"{"x":70000,"y":10001,"monitor":"DELL U2720Q"}"#, Some(OverlayPosition { monitor: Some("DELL U2720Q".into()), x: 10_000, y: 10_000 })),
+            (r#"{"x":10,"y":20,"monitor":5}"#, Some(OverlayPosition { monitor: None, x: 10, y: 20 })),
+            (r#"{"x":"left","y":20}"#, None),
+            (r#"{"x":10}"#, None),
+            (r#"[1,2]"#, None),
+            (r#"null"#, None),
+        ];
+        for (value, expected) in cases {
+            std::fs::write(
+                dir.path().join(SETTINGS_FILE_NAME),
+                format!(r#"{{"schema":1,"theme":"dark","follow_system_theme":false,"relay_enabled":true,"overlay_position":{value}}}"#),
+            )
+            .unwrap();
+            let (settings, note) = store.load_or_quarantine().unwrap();
+            assert_eq!(note, None, "{value}: the file was set aside");
+            assert_eq!(settings.theme, ThemeId::Dark, "{value}: the rest of the file was lost");
+            assert_eq!(settings.overlay_position, expected, "{value}");
+        }
+    }
+
     /// A `settings.json` written before the dictation pipeline has no `engines` block (and no
     /// `hotkey`): it must load with the defaults, not fail or reset the user's other settings.
     #[test]
@@ -726,6 +933,50 @@ mod tests {
         assert_eq!(serde_json::to_string(&Locale::En).unwrap(), r#""en""#);
         assert_eq!(serde_json::from_str::<Locale>(r#""system""#).unwrap(), Locale::System);
         assert!(serde_json::from_str::<Locale>(r#""zh_cn""#).is_err(), "only the kebab-case form is on the wire");
+    }
+
+    // PR #301: 0.3.3 quarantines the entire settings file on an unknown locale.
+    #[test]
+    fn regression_traditional_chinese_survives_restart_and_older_readers_keep_other_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = SettingsStore::new(dir.path());
+        let settings = Settings { locale: Locale::ZhTw, relay_enabled: false, auto_update: true, ..Settings::default() };
+        assert_eq!(serde_json::to_value(&settings).unwrap()["locale"], "zh-tw");
+        store.save(&settings).unwrap();
+        let bytes = std::fs::read(&store.path).unwrap();
+        // A pre-zh-TW reader ignores extra keys and must see a locale it knows.
+        let legacy: Settings = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(legacy, Settings { locale: Locale::ZhCn, ..settings.clone() });
+        assert_eq!(serde_json::from_slice::<serde_json::Value>(&bytes).unwrap()["preferred_locale"], "zh-tw");
+        assert_eq!(store.load().unwrap(), settings);
+        for locale in [Locale::ZhCn, Locale::En, Locale::System] {
+            let other = Settings { locale, ..settings.clone() };
+            store.save(&other).unwrap();
+            assert_eq!(store.load().unwrap(), other);
+            assert_eq!(std::fs::read(&store.path).unwrap(), serde_json::to_vec_pretty(&other).unwrap());
+        }
+    }
+
+    // PR #301: a closed enum quarantined the entire file on the next language addition.
+    #[test]
+    fn regression_unknown_stored_locales_keep_other_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = SettingsStore::new(dir.path());
+        let settings = Settings { relay_enabled: false, auto_update: true, theme: ThemeId::Warm, ..Settings::default() };
+        for (locale, preferred, expected) in [
+            ("zh-cn", "zh-tw", Locale::ZhTw),
+            ("en", "future-locale", Locale::En),
+            ("future-locale", "another-new-language", Locale::System),
+            ("en", "zh-tw", Locale::En), // A manual change of the fallback supersedes a stale preference.
+        ] {
+            let mut file = serde_json::to_value(&settings).unwrap();
+            file["locale"] = locale.into();
+            file["preferred_locale"] = preferred.into();
+            std::fs::write(&store.path, serde_json::to_vec(&file).unwrap()).unwrap();
+            let (read, warning) = store.load_or_quarantine().unwrap();
+            assert!(warning.is_none(), "{warning:?}");
+            assert_eq!(read, Settings { locale: expected, ..settings.clone() });
+        }
     }
 
     /// A `settings.json` written before scenes (docs/dictation.md §18.5) has no `context_sharing`:
@@ -900,5 +1151,77 @@ mod tests {
             serde_json::from_str::<Settings>(r#"{"schema":1,"theme":"light","follow_system_theme":false,"relay_enabled":true,"solo_key":"caps_lock"}"#)
                 .is_err()
         );
+    }
+
+    /// docs/dictation.md §36: a file written before the home take reads with no home hotkey and no
+    /// Home Assistant; neither is written while unset, a chosen hotkey and Home Assistant
+    /// round-trip, and the token never reaches the file.
+    #[test]
+    fn settings_without_home_assistant_read_none_and_a_chosen_one_round_trips() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = SettingsStore::new(dir.path());
+        std::fs::write(dir.path().join(SETTINGS_FILE_NAME), br#"{"schema":1,"theme":"light","follow_system_theme":false,"relay_enabled":true}"#).unwrap();
+        let old = store.load().unwrap();
+        assert_eq!((old.home_hotkey.as_deref(), &old.home), (None, &HomeSettings::default()));
+        assert_eq!(Settings::default().home_hotkey, None, "unassigned by default");
+        store.save(&Settings::default()).unwrap();
+        let text = std::fs::read_to_string(dir.path().join(SETTINGS_FILE_NAME)).unwrap();
+        assert!(!text.contains("home_hotkey"), "unassigned is not written: {text}");
+        assert!(text.contains(r#""home": {}"#), "nothing set up: {text}");
+        let chosen = Settings {
+            home_hotkey: Some("Ctrl+Alt+H".into()),
+            home: HomeSettings { url: Some("http://192.168.1.20:8123".into()), pipeline: Some("01hx3k9".into()) },
+            ..Settings::default()
+        };
+        store.save(&chosen).unwrap();
+        assert_eq!(store.load().unwrap(), chosen);
+        let text = std::fs::read_to_string(dir.path().join(SETTINGS_FILE_NAME)).unwrap();
+        assert!(text.contains(r#""home_hotkey": "Ctrl+Alt+H""#) && text.contains(r#""url": "http://192.168.1.20:8123""#), "{text}");
+        assert!(!text.contains("token"), "the token lives in the keychain only: {text}");
+    }
+
+    /// docs/dictation.md §36: the address is trimmed and loses a trailing `/`, plain http off the
+    /// local network is refused, and a blank address or pipeline is none; every refusal names its
+    /// field.
+    #[test]
+    fn home_settings_are_checked_and_tidied_as_they_are_saved() {
+        let tidy = HomeSettings { url: Some("  http://192.168.1.20:8123/ ".into()), pipeline: Some(" 01hx3k9 ".into()) }.checked().unwrap();
+        assert_eq!(tidy, HomeSettings { url: Some("http://192.168.1.20:8123".into()), pipeline: Some("01hx3k9".into()) });
+        let blank = HomeSettings { url: Some("  ".into()), pipeline: Some("".into()) }.checked().unwrap();
+        assert_eq!(blank, HomeSettings::default());
+        assert_eq!(HomeSettings::default().checked().unwrap(), HomeSettings::default());
+        let remote = HomeSettings { url: Some("https://ha.example.com/".into()), pipeline: None }.checked().unwrap();
+        assert_eq!(remote.url.as_deref(), Some("https://ha.example.com"));
+        for (settings, error) in [
+            (
+                HomeSettings { url: Some("http://ha.example.com:8123".into()), pipeline: None },
+                "home.url: 只有局域网 IP 地址和 localhost 可以使用 http，其他地址请使用 https",
+            ),
+            (HomeSettings { url: Some("ws://192.168.1.20:8123".into()), pipeline: None }, "home.url: 只支持 http 和 https 地址"),
+            (HomeSettings { url: Some("not a url".into()), pipeline: None }, "home.url: 地址无效"),
+            (HomeSettings { url: None, pipeline: Some("Home Assistant".into()) }, "home.pipeline: 管线 ID 无效：最多 64 个字符，不含空格"),
+        ] {
+            assert_eq!(settings.checked().unwrap_err(), error);
+        }
+    }
+
+    /// docs/dictation.md §36: the token is read from its own entry, apart from the providers'
+    /// keys; an empty entry, one that is not text, or a store that cannot be read, is no token.
+    #[test]
+    fn the_home_token_is_read_from_its_own_entry() {
+        use voltip_identity::SecretStore as _;
+        let store = voltip_identity::MemorySecretStore::new();
+        assert_eq!(load_home_token(&store), None);
+        store.set(HOME_TOKEN_ENTRY, b"eyJ.token").unwrap();
+        assert_eq!(load_home_token(&store).as_deref(), Some("eyJ.token"));
+        assert_eq!(HOME_TOKEN_ENTRY, "home-assistant-token");
+        assert!(!crate::providers::key_entries().contains(&HOME_TOKEN_ENTRY), "not one of the providers' keys");
+        store.set(HOME_TOKEN_ENTRY, b"").unwrap();
+        assert_eq!(load_home_token(&store), None, "an empty entry is none");
+        store.set(HOME_TOKEN_ENTRY, &[0xff, 0xfe]).unwrap();
+        assert_eq!(load_home_token(&store), None, "not text");
+        store.set(HOME_TOKEN_ENTRY, b"eyJ.token").unwrap();
+        store.set_unavailable(true);
+        assert_eq!(load_home_token(&store), None, "a locked keychain is no token");
     }
 }

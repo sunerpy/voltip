@@ -1,9 +1,9 @@
 ---
 layout: home
 markdownStyles: false
-title: Voltip：开源的语音输入与听写工具，支持 Windows、macOS、Linux 和 Android
+title: Voltip 开源语音输入工具，支持 Windows、macOS、Linux 和 Android
 titleTemplate: false
-description: 在任意应用的光标处语音转文字。按住快捷键说话，松开即输入；可以用本地模型在电脑上离线识别，也可以使用你选择的云端服务，并可选 AI 润色。
+description: 听写时，文字会插入光标处。你可以用电脑上的本地模型离线完成语音转文字，也可以选择云端服务。AI 润色可按需开启。
 
 hero:
   text: 按住说话，<br>松开即输入
@@ -189,14 +189,15 @@ home:
         assure: 音频不离开这台电脑
         specs:
           - { term: 费用, text: 免费 }
-          - { term: 准备, text: 下载一个模型，最小 227 MB }
-          - { term: 显卡, text: Qwen3-ASR 在 Windows 和 Linux 上使用 Vulkan，在 macOS 上使用 Metal；没有显卡时使用处理器 }
+          - { term: 准备, text: 下载一个模型，128 MB 到 1.7 GB }
+          - { term: 显卡, text: Qwen3-ASR 和 MedASR 在 Windows 和 Linux 上使用 Vulkan，在 macOS 上使用 Metal；没有显卡时使用处理器 }
         chipsLabel: 可选模型
         chips:
           - name: Qwen3-ASR 0.6B
           - name: Qwen3-ASR 1.7B
           - name: SenseVoice Small
           - name: Paraformer
+          - name: MedASR
       - icon: cloud
         label: 内置服务
         badge: 默认
@@ -223,8 +224,17 @@ home:
         chips:
           - { name: OpenAI, mark: openai }
           - { name: Groq, mark: groq }
+          - { name: xAI Grok, mark: xai }
+          - { name: Mistral AI, mark: mistral }
           - { name: 硅基流动, mark: siliconflow }
           - { name: 阿里云百炼, mark: aliyun }
+          - { name: 豆包语音, mark: volcengine_speech }
+          - { name: 腾讯云, mark: tencent }
+          - { name: 讯飞, mark: iflytek }
+          - { name: 百度智能云, mark: baidu }
+          - { name: 阶跃星辰, mark: stepfun }
+          - { name: 智谱 GLM, mark: glm }
+          - { name: 小米 MiMo, mark: mimo }
           - { name: OpenAI 兼容接口, icon: plug }
     polish:
       title: AI 润色
@@ -233,6 +243,8 @@ home:
         - { name: OpenAI, mark: openai }
         - { name: Groq, mark: groq }
         - { name: Google AI Studio, mark: google }
+        - { name: xAI Grok, mark: xai }
+        - { name: Mistral AI, mark: mistral }
         - { name: 硅基流动, mark: siliconflow }
         - { name: 阿里云百炼, mark: aliyun }
         - { name: DeepSeek, mark: deepseek }

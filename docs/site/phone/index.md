@@ -26,7 +26,7 @@ The phone has settings of its own, under **Settings** at the bottom:
 
 - **Speech models** and **AI models and presets**: the recognition service and the AI polish service. Use the built-in services, or enter your own provider, endpoint, model and API key. Keys are stored only in the phone's system keystore. The phone does not run local models.
 - Whether AI polish runs, which preset it uses, the recognition language and the Chinese script.
-- **Appearance and language** and **Recording**: the interface language, the theme and the longest take.
+- **Appearance and language** and **Recording**: the interface language, the theme and the longest take. You can [choose the language](/guide/quick-start#use-traditional-chinese) separately on your phone. The floating bubble follows the phone app.
 - **Dictionary**, **Replacement rules** and **Scenes**: correct the spellings recognition tends to get wrong, make fixed replacements in the text, and adjust AI polish, the preset, the language, the Chinese script and the extra instruction for the AI by scene. Rules can be imported by pasting a TOML file, and the exported TOML can be copied or shared.
 
 The phone cannot tell which app you are typing in, so scenes are not matched by app. Choose one under **Scene** above **Hold to talk**, and the recordings the phone recognises follow it; choose **No scene** to stop.
@@ -36,6 +36,8 @@ These settings apply to recordings the phone recognises itself. A recording sent
 With the built-in service, the bottom of the **Hold to talk** card shows today's use, and **Settings** › **Usage** has both services in detail. The built-in service counts each device's use by day: recordings the phone recognises itself count toward the phone, recordings sent to a computer toward the computer; see [Built-in usage](/recognition/cloud#built-in-usage). Once today's built-in recognition is used up, **Hold to talk** is unavailable for the day: send the recording to a computer that is online instead, or choose another provider under **Speech models**.
 
 **Recent results** shows the newest three of what the phone transcribed and the takes it sent to a computer, each with its time and where it went: inserted on a computer, or transcribed on the phone. Open one to see its details and share it, or copy it with the button at its end. **History** at the bottom lists everything: search it, filter it by time or by star, and see how many takes you made today, this week, this month and in total, and the time they saved, takes sent to a computer included. Open an entry to read the polished text and the transcript, and to copy, share, star or delete it; a long recording can also be processed again with an AI preset, and its subtitles (SRT) or text (TXT) shared to another app as a file. **Settings** › **History** turns saving off, sets how many entries are kept, or clears them all. These results are kept on the phone; while it syncs with a paired computer, a copy of what the phone recognised itself goes to the computer, see [The computer's history and settings](#the-computer-s-history-and-settings).
+
+If AI polish times out on the phone, open the history entry and choose **Original** to see the transcript before any dictionary or replacement rules. When you run a preset later, you can also select the processed text. Copy and share use the version on screen.
 
 **Settings** › **Feedback** reports a problem or suggests an idea, with screenshots or screen recordings from the gallery; before anything is sent, the page lists everything that goes along. See [Privacy](/privacy).
 
@@ -55,7 +57,7 @@ To turn it on:
 
 To use it:
 
-- **Hold to talk** (the default): hold the bubble and speak, release to finish; to cancel, move the finger well away from where it pressed before releasing, and the bubble turns red. Drag the bubble right away to move it; when released, it moves to the nearer side of the screen and keeps that place.
+- **Hold to talk** (the default): hold the bubble and speak, release to finish; to cancel, swipe up or down until the bubble turns red and release. Drag the bubble right away to move it; when released, it moves to the nearer side of the screen and keeps that place.
 - **Tap to start, tap to finish**: tap once to start recording and once more to finish; while recording, **Cancel** on the card discards it.
 - To keep the bubble out of the way, tuck it in at the side of the screen: drag it until your finger reaches the left or right side, and let go when half of the bubble slides off the screen; only a small handle stays. Tap the handle or pull it inward to bring the bubble back; drag the handle up or down to move it.
 - **Tuck away when idle** (off unless you choose a time) tucks the bubble in by itself after 5, 10 or 30 seconds without use. It never tucks while you touch it, while it records or recognises, or while it shows a result, and touching it starts the time again.
@@ -75,12 +77,24 @@ If that switch is greyed out, Android 13 or later is restricting an app installe
 
 To paste, first tap the text field in the other app so that it has focus. Hold the bubble and speak, and while you hold, slide your finger toward the middle of the screen (to the left when the bubble is on the right side, to the right when it is on the left) until the card says **Release to paste into the field**, then release. When the text is ready it is copied, and if the same field still has focus, Voltip asks the field to paste it once; the card says **Paste requested**. Most apps paste at once, but an app can decline the request.
 
-- Release without sliding, and the text is only copied, as before.
-- To cancel, slide up, down or toward the side of the screen, away from where you pressed, and release; the bubble turns red.
-- Nothing is pasted when you switched to another app or another field while the text was recognised, or when the field is a password field: the text stays on the clipboard, and the card says **Not pasted · copied to the clipboard**. A recording that failed or heard nothing pastes nothing either.
+- With only one-gesture paste on, releasing without swiping only copies the text.
+- To cancel, swipe up or down until the bubble turns red and release. Releasing in the paste position still requests a paste, even after a long inward swipe.
+- Nothing is pasted when you switched to another app or another field while the text was recognised, if the field is a password field, if the service disconnects or if the app declines the request. The text stays on the clipboard, and the card says **Not pasted · copied to the clipboard**. A recording that failed or heard nothing pastes nothing either.
 - Until the service is on, the bubble only copies, and sliding far in any direction cancels.
 
-The service does not read the text in fields, does not follow what you do in other apps and keeps nothing; see [Privacy](/privacy). To stop it, turn it off in Android's **Accessibility** settings, or turn off **Swipe and release to paste**.
+The service does not read the text in fields, does not follow what you do in other apps and keeps nothing; see [Privacy](/privacy). To stop it, turn it off in Android's **Accessibility** settings, or turn off all paste switches in the bubble settings.
+
+### Direct paste
+
+<StatusTag status="building" />
+
+**Direct paste** and **Swipe and release to paste** are off by default. You can enable either or both under **Settings** › **Floating bubble**. They use the same accessibility service. Read and accept the explanation the first time you enable a switch. If you enabled swipe to paste in an earlier version, you will also see the new explanation the first time you enable **Direct paste**.
+
+Tap the field you want to type in. Hold the bubble to speak and release without swiping, or tap again to finish in tap mode. Even with both switches on, Voltip uses the field that had focus when recording began. If another field has focus when recognition finishes, the result stays on the clipboard.
+
+To cancel, swipe up or down until the bubble turns red and release, or choose **Cancel** in tap mode. With only **Direct paste** on, sliding far enough in any direction cancels. With both switches on, releasing in the inward paste position still requests a paste.
+
+If the final text of a long recording exceeds 5,000 characters, the bubble only copies it, even with either paste option on. Check the field before pasting manually.
 
 ## Pairing
 

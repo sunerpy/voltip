@@ -1,7 +1,7 @@
 // 设置 › 悬浮球 (docs/dictation.md §20.12; Penpot 「用量与额度」 boards 18a/18b): a talk button over
 // other apps whose result goes onto the clipboard. Until the microphone, 显示在其他应用上层 and the
 // notification are granted, the page lists them with the way to each; then how to talk (and how to
-// tuck the bubble into the edge), 手势粘贴 (behind a disclosure the user agrees to, with the way to
+// tuck the bubble into the edge), 自动粘贴 (behind a disclosure the user agrees to, with the way to
 // its accessibility service), 空闲时自动收起, whether the take is polished (the same switch as 说话
 // and AI 模型), whether the result shows beside the bubble and whether 不复制 shows with it. The page
 // reads the state again whenever it comes back into view: a permission or the accessibility
@@ -139,6 +139,7 @@ function BubblePage({ control }: { control: BubbleControl }) {
         showResult: status.showResult,
         showDiscard: status.showDiscard,
         pasteEnabled: status.pasteEnabled,
+        directPasteEnabled: status.directPasteEnabled,
         autoStowSeconds: status.autoStowSeconds,
         ...change,
         strings: bubbleStrings(t),
@@ -160,6 +161,27 @@ function BubblePage({ control }: { control: BubbleControl }) {
           return false;
         },
       );
+  };
+  const enablePaste = (change: { pasteEnabled: true } | { directPasteEnabled: true }) => {
+    const saveAndOpen = (options: typeof change & { acceptPasteDisclosure?: true }) => {
+      void save(options).then((saved) => {
+        if (saved && !status.accessibilityEnabled)
+          control.openAccessibilitySettings().catch(() => undefined);
+      });
+    };
+    // An old swipe setting covers only the gesture. The new disclosure covers both modes.
+    if (status.pasteDisclosureAccepted && (status.pasteEnabled || status.directPasteEnabled)) {
+      saveAndOpen(change);
+      return;
+    }
+    shell.confirm({
+      title: t("mobile.bubble.pasteDisclosureTitle"),
+      body: t("mobile.bubble.pasteDisclosure", { service: status.accessibilityLabel }),
+      confirmLabel: t("mobile.bubble.pasteAgree"),
+      cancelLabel: t("mobile.bubble.pasteDecline"),
+      tone: "primary",
+      onConfirm: () => saveAndOpen({ ...change, acceptPasteDisclosure: true }),
+    });
   };
   const grant = (id: PermissionId) => () => {
     const ask =
@@ -241,32 +263,27 @@ function BubblePage({ control }: { control: BubbleControl }) {
                 description={t("mobile.bubble.pasteEnabledBody")}
                 value={status.pasteEnabled}
                 onValueChange={(enabled) => {
-                  if (!enabled) {
-                    void save({ pasteEnabled: false });
-                    return;
-                  }
-                  // Google Play's prominent disclosure: what the service looks at and when, before
-                  // the user turns it on (docs/dictation.md §20.12).
-                  shell.confirm({
-                    title: t("mobile.bubble.pasteDisclosureTitle"),
-                    body: t("mobile.bubble.pasteDisclosure"),
-                    confirmLabel: t("mobile.bubble.pasteAgree"),
-                    cancelLabel: t("mobile.bubble.pasteDecline"),
-                    tone: "primary",
-                    onConfirm: () => {
-                      void save({ pasteEnabled: true }).then((saved) => {
-                        if (saved && !status.accessibilityEnabled)
-                          control.openAccessibilitySettings().catch(() => undefined);
-                      });
-                    },
-                  });
+                  if (enabled) enablePaste({ pasteEnabled: true });
+                  else void save({ pasteEnabled: false });
                 }}
                 testID="bubble-paste-enabled"
               />
+              <SwitchRow
+                title={t("mobile.bubble.directPasteEnabled")}
+                description={t("mobile.bubble.directPasteEnabledBody")}
+                value={status.directPasteEnabled}
+                onValueChange={(enabled) => {
+                  if (enabled) enablePaste({ directPasteEnabled: true });
+                  else void save({ directPasteEnabled: false });
+                }}
+                testID="bubble-direct-paste-enabled"
+              />
             </Rows>
-            {status.pasteEnabled && !status.accessibilityEnabled && (
+            {(status.pasteEnabled || status.directPasteEnabled) && !status.accessibilityEnabled && (
               <View style={styles.pasteService} testID="bubble-paste-needs-service">
-                <Hint>{t("mobile.bubble.pasteNeedsService")}</Hint>
+                <Hint>
+                  {t("mobile.bubble.pasteNeedsService", { service: status.accessibilityLabel })}
+                </Hint>
                 <Hint testID="bubble-paste-restricted">{t("mobile.bubble.pasteRestricted")}</Hint>
                 <View style={styles.pasteButtons}>
                   <Button

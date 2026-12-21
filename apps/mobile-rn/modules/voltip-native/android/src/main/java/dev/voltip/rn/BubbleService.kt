@@ -185,7 +185,10 @@ class BubbleService : Service() {
                 .put("mode", prefs.mode)
                 .put("showResult", prefs.showResult)
                 .put("pasteEnabled", prefs.pasteEnabled)
+                .put("directPasteEnabled", prefs.directPasteEnabled)
+                .put("pasteDisclosureAccepted", prefs.pasteDisclosureAccepted)
                 .put("accessibilityEnabled", BubblePasteService.connected)
+                .put("accessibilityLabel", app.getString(R.string.voltip_bubble_accessibility_label))
                 .put("autoStowSeconds", prefs.autoStowSeconds)
                 .put("showDiscard", prefs.showDiscard)
         }

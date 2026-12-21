@@ -190,6 +190,7 @@ if wait_log "$log" 'no global hotkey on this session.* purpose="edit"' 90; then
   check "HotkeyStatus.error names the --toggle binding" log_has "$log" 'purpose="dictation" .*error=.*纯 Wayland.*--toggle'
   check "HotkeyStatus.edit_error names the --edit-toggle binding" log_has "$log" 'purpose="edit" .*error=.*纯 Wayland.*--edit-toggle'
   check "injector judged the session (text injection backend backend=Wayland · …)" log_has "$log" 'text injection backend backend=Wayland · '
+  check "the pill cannot be dragged on a pure Wayland session (docs/dictation.md §38)" log_has "$log" 'overlay drag availability movable=false reason="wayland"'
   check_graphics "$log"
   note "  info  $(voltip_smoke_plain "$log" | grep -oE 'text injection backend backend=[^=]*options' | sed 's/ options$//' | head -1)"
   # No screenshot here: weston-screenshooter 13 aborts on the headless output

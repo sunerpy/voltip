@@ -22,6 +22,11 @@ internal enum class PasteOutcome {
 }
 
 internal object BubblePasteDecision {
+    /** The phone always copies to the clipboard first. An explicit `done.clipboard_code`
+     * (notably `too_long`, §22) means the core requires the text to stay there. */
+    fun shouldRequestPaste(requested: Boolean, clipboardCode: String): Boolean =
+        requested && clipboardCode.isEmpty()
+
     /**
      * [requested]: the finger let go in the paste position; [connected]: the accessibility service
      * is connected; [captured]: the field focused when the gesture was first armed; [current]: the

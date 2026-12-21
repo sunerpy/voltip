@@ -25,6 +25,9 @@ pub const CAPABILITY_OFFLINE: &str = "offline";
 /// `ModelState.capabilities` entry of the voice activity detector (docs/dictation.md §12): an
 /// auxiliary entry the settings dialog never shows as a card.
 pub const CAPABILITY_VAD: &str = "vad";
+/// A whole-take model whose text carries markup (docs/dictation.md §10.10, MedASR): it must hear
+/// the whole take, so the streaming output modes run as whole takes while it recognises.
+pub const CAPABILITY_WHOLE_TAKE_ONLY: &str = "whole_take_only";
 
 /// Where one catalogue entry is on disk (`ModelState.state`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -182,6 +185,10 @@ pub struct ModelState {
     /// download fetches the package instead of the files. `None`: each file downloads on its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub package: Option<ModelPackageView>,
+    /// The terms the model comes under (docs/dictation.md §10.10): a download waits for them to be
+    /// agreed to on this computer. `None`: no terms beyond its licence.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terms: Option<crate::model_terms::ModelTermsView>,
     /// Selected by the current `EngineSettings` in local mode.
     pub active: bool,
     /// Where it is on disk.
@@ -348,6 +355,7 @@ mod tests {
             dir: String::new(),
             files: Vec::new(),
             package: None,
+            terms: None,
             active: false,
             state: ModelInstallState::NotInstalled,
         };

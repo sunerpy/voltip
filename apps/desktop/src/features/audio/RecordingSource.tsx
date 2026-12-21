@@ -34,12 +34,13 @@ export interface RecordingSourceState {
   setReadySound: (on: boolean) => void;
 }
 
-export function useRecordingSource(): RecordingSourceState {
+export function useRecordingSource(loadOutputs = true): RecordingSourceState {
   const { backend } = useBackend();
   const { locale } = useI18n();
   const { recording } = useUiState().settings;
   const [outputs, setOutputs] = useState<AudioOutputs | undefined>(undefined);
   useEffect(() => {
+    if (!loadOutputs) return;
     let alive = true;
     backend
       .audioOutputs()
@@ -53,7 +54,7 @@ export function useRecordingSource(): RecordingSourceState {
     return () => {
       alive = false;
     };
-  }, [backend]);
+  }, [backend, loadOutputs]);
   const set = (next: Partial<RecordingSettings>) => {
     void backend.invoke("settings_set_recording", { recording: { ...recording, ...next } });
   };
@@ -85,25 +86,34 @@ export function useRecordingSource(): RecordingSourceState {
 
 /** 麦克风 / 电脑声音 / 混合. The two that record the computer's sound are off, with the reason as
  *  their title, until `audio_outputs` says it works here; the setting stays as saved. */
-export function SourceSwitch({ state, testId }: { state: RecordingSourceState; testId: string }) {
+export function SourceSwitch({
+  state,
+  testId,
+  home = false,
+  disabled = false,
+}: {
+  state: RecordingSourceState;
+  testId: string;
+  home?: boolean;
+  disabled?: boolean;
+}) {
   const { t, locale } = useI18n();
   const ready = state.outputs !== undefined && state.unavailable === undefined;
   return (
-    <span className="inline-flex" data-testid={testId}>
+    <span className={home ? "flex min-w-0" : "inline-flex"} data-testid={testId}>
       <Segmented
         size="sm"
+        className={home ? "w-full [&_button]:grow [&_button]:px-1.5" : undefined}
         label={t("settings.microphone.source")}
         value={state.recording.source}
-        onChange={state.setSource}
+        onChange={(source) => {
+          if (source !== state.recording.source) state.setSource(source);
+        }}
         options={RECORDING_SOURCES.map((source) => ({
           value: source,
-          label: recordingSourceLabel(source, locale),
-          ...(source === "microphone" || ready
-            ? {}
-            : {
-                disabled: true,
-                ...(state.unavailable === undefined ? {} : { reason: state.unavailable }),
-              }),
+          label: home ? t(`recordingSource.home.${source}`) : recordingSourceLabel(source, locale),
+          disabled: disabled || (source !== "microphone" && !ready),
+          reason: source !== "microphone" ? state.unavailable : undefined,
         }))}
       />
     </span>

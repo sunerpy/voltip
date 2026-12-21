@@ -51,6 +51,14 @@ on:
         description: Update 0.2.1 to this build on Windows and read the interface each window runs
         type: boolean
         default: false
+      # The control of the pill's transparency test (docs/dictation.md §37, issue #287): the official
+      # 0.3.2, from before the fix, through the same restart of dwm.exe; its pill must come back
+      # with a black margin, which shows the runner reproduces the issue. Off by default;
+      # `-f dwm_control=true`.
+      dwm_control:
+        description: Restart dwm.exe under the official 0.3.2 too and expect its pill's black margin
+        type: boolean
+        default: false
 
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
@@ -387,6 +395,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
+      # cargo-xwin 0.20.2 cannot read the header paths in the latest 26100 manifest.
+      XWIN_SDK_VERSION: "10.0.22621"
       # An engine-less package on purpose: CI proves the build, the release bakes the defaults in.
       VOLTIP_ALLOW_NO_BUILTIN_ENGINES: "1"
     steps:
@@ -457,13 +467,13 @@ jobs:
         run: .github/scripts/fetch-sherpa-onnx-archives.sh "$RUNNER_TEMP/sherpa-onnx-archives" win-x64
 
       # The MSVC CRT + SDK cargo-xwin unpacks (~1 GB from download.visualstudio.microsoft.com) is
-      # fetched once per cargo-xwin version and restored afterwards; the download itself is
+      # fetched once per cargo-xwin and SDK version and restored afterwards; the download itself is
       # retried because that host resets connections under load.
       - name: Cache the xwin MSVC CRT and SDK
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/cargo-xwin/xwin
-          key: xwin-crt-sdk-${{ runner.os }}-cargo-xwin-${{ env.CARGO_XWIN_VERSION }}
+          key: xwin-crt-sdk-${{ runner.os }}-cargo-xwin-${{ env.CARGO_XWIN_VERSION }}-${{ env.XWIN_SDK_VERSION }}
 
       - name: Fetch the xwin MSVC CRT and SDK (retried)
         shell: bash
@@ -539,8 +549,12 @@ jobs:
     name: windows-x64 · native run (Windows Server)
     needs: [windows-cross]
     runs-on: windows-2025
+    # A run takes about three minutes (2026-10-01 to 11-27: median 169 s, longest 395 s of 428). The
+    # cap stays close to that because a runner the platform loses ends at the cap plus five minutes
+    # (actions/runner-images#14938), not 45 minutes after it froze; see the in-app update steps.
+    # The price: a models cache miss on a slow huggingface.co can now run out of time.
     # The upgrade probe (on demand) adds its rounds and the relay's build.
-    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && inputs.upgrade_probe && 120 || 60 }}
+    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && inputs.upgrade_probe && 120 || 20 }}
     defaults:
       run:
         shell: pwsh
@@ -555,6 +569,13 @@ jobs:
           $PSVersionTable.PSVersion.ToString()
           (Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, BuildNumber | Format-List | Out-String).Trim()
           (Get-CimInstance Win32_Processor | Select-Object -First 1).Name
+          # What the pill's real tests draw on (app_windows.rs, dwm_windows.rs).
+          Add-Type -AssemblyName System.Windows.Forms
+          $screen = [System.Windows.Forms.Screen]::PrimaryScreen
+          "screen $($screen.Bounds.Width)x$($screen.Bounds.Height), work area $($screen.WorkingArea)"
+          (Get-CimInstance Win32_VideoController | ForEach-Object { "display adapter: $($_.Name) ($($_.DriverVersion))" }) -join "`n"
+          $wv2 = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          "WebView2: $((Get-ItemProperty -Path $wv2 -Name pv -ErrorAction SilentlyContinue).pv)"
 
       - name: Download dist/windows-x64
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -651,8 +672,8 @@ jobs:
           rustup toolchain install
           rustc --version && cargo --version
 
-      - name: Build the real pill's test
-        run: cargo test -p voltip-overlay --test app_windows --no-run
+      - name: Build the real pill's tests
+        run: cargo test -p voltip-overlay --test app_windows --test dwm_windows --no-run
 
       - name: Portable exe — the pill above the window in front
         timeout-minutes: 8
@@ -716,11 +737,104 @@ jobs:
       # window): the installer run the way the updater runs it, passively as 0.1.6 and earlier do and
       # silently as later releases do. On this desktop each run's windows are sampled, none may be on
       # the screen, and the installer opens Voltip again (scripts/smoke-windows-update.ps1).
-      - name: NSIS installer — an in-app update shows no window and opens Voltip again
-        timeout-minutes: 15
+      # The hosted runner froze inside this check three times (PR runs 45843453853, 45853410576 and
+      # 46061322237, 2026-11-26/27): the step's own limit never fired, the job log was lost (404) and
+      # the job ended 40 to 45 minutes later. Of every ci.yml job since 2026-10-01 only four lost
+      # their runner, all in this job's NSIS update steps (the fourth in the upgrade probe, run
+      # 42471046202). So the machine's state is uploaded before the runs, each run is a step of its
+      # own (the steps API then names the run that froze), and the job's cap is short.
+      - name: NSIS installer — the machine before the in-app update runs
+        timeout-minutes: 2
         run: |
           $setup = Get-ChildItem dist-windows -Filter '*-setup.exe' | Select-Object -First 1
-          ./scripts/smoke-windows-update.ps1 -Setup $setup.FullName -OutDir smoke-windows-update
+          ./scripts/smoke-windows-update.ps1 -Setup $setup.FullName -OutDir smoke-windows-update -Snapshot before
+
+      - name: Upload the machine before the in-app update runs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-update-before-${{ github.run_attempt }}
+          path: smoke-windows-update/machine-before.txt
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: NSIS installer — an in-app update shows no window and opens Voltip again (passive, as 0.1.6 and earlier run it)
+        id: update-passive
+        timeout-minutes: 6
+        run: |
+          $setup = Get-ChildItem dist-windows -Filter '*-setup.exe' | Select-Object -First 1
+          ./scripts/smoke-windows-update.ps1 -Setup $setup.FullName -OutDir smoke-windows-update -Run passive
+
+      # After a failed passive run too, as when both ran in one step: each run gets its verdict.
+      - name: NSIS installer — an in-app update shows no window and opens Voltip again (silent, as later releases run it)
+        if: ${{ !cancelled() && steps.update-passive.outcome != 'skipped' }}
+        timeout-minutes: 6
+        run: |
+          $setup = Get-ChildItem dist-windows -Filter '*-setup.exe' | Select-Object -First 1
+          ./scripts/smoke-windows-update.ps1 -Setup $setup.FullName -OutDir smoke-windows-update -Run silent
+
+      # The pill keeps its transparency when dwm.exe restarts (docs/dictation.md §37, issue #287):
+      # the portable exe's pill over a magenta window of the test's own, read at its transparent
+      # margin before and after the session's dwm.exe is ended
+      # (crates/voltip-overlay/tests/dwm_windows.rs). It ends the desktop window manager, so it is
+      # the job's last test step, runs after a failed step too (it is evidence of its own), and the
+      # summaries so far are uploaded first, in case the runner does not come back from it.
+      - name: Upload the run summaries before the window manager restarts
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-native-run-before-dwm-${{ github.run_attempt }}
+          path: |
+            smoke-native-windows/*.txt
+            smoke-windows-gui/*.txt
+            smoke-windows-overlay/*.log
+            smoke-windows-paste/*.txt
+            smoke-tray-windows/*.txt
+            smoke-windows-update/*.txt
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Portable exe — the pill keeps its transparency when dwm.exe restarts
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        run: |
+          # No Voltip of an earlier step may run: the test's instance would hand over to it.
+          Get-Process -Name voltip-desktop, 'Voltip_*-setup' -ErrorAction SilentlyContinue | ForEach-Object {
+            "stopping $($_.Name) $($_.Id)"
+            Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue
+            $_.WaitForExit(10000) | Out-Null
+          }
+          $exe = Get-ChildItem portable -Recurse -Filter 'voltip-desktop.exe' | Select-Object -First 1
+          if (-not $exe) { throw 'no voltip-desktop.exe in the portable zip' }
+          New-Item -ItemType Directory -Force smoke-windows-overlay | Out-Null
+          $env:VOLTIP_DESKTOP_EXE = $exe.FullName
+          $env:VOLTIP_OVERLAY_APP_LOG = Join-Path (Resolve-Path smoke-windows-overlay) 'dwm-app.log'
+          $env:VOLTIP_TEST_RESTART_DWM = '1'
+          cargo test -p voltip-overlay --test dwm_windows -- --ignored --test-threads=1 --nocapture
+
+      # On demand (`dwm_control`): the official 0.3.2 through the same restart; its pill must come
+      # back black (the issue), or the test above proves nothing on this runner. The digest is the
+      # release's asset digest.
+      - name: Control — the official 0.3.2 from its release
+        if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.dwm_control }}
+        shell: bash
+        run: |
+          .github/scripts/fetch-pinned.sh "https://github.com/$GITHUB_REPOSITORY/releases/download/v0.3.2/Voltip_0.3.2_x64-portable.zip" \
+            157b4524e1d7256c94f70518678ee74fd27824d26aa95fef4901960969ca7238 old-release/Voltip_0.3.2_x64-portable.zip
+
+      - name: Control — the official 0.3.2's pill turns black when dwm.exe restarts
+        if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.dwm_control }}
+        timeout-minutes: 5
+        run: |
+          Get-Process -Name voltip-desktop -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.Id -Force; $_.WaitForExit(10000) | Out-Null }
+          Expand-Archive -LiteralPath old-release/Voltip_0.3.2_x64-portable.zip -DestinationPath old-portable
+          $exe = Get-ChildItem old-portable -Recurse -Filter 'voltip-desktop.exe' | Select-Object -First 1
+          if (-not $exe) { throw 'no voltip-desktop.exe in the 0.3.2 portable zip' }
+          New-Item -ItemType Directory -Force smoke-windows-overlay | Out-Null
+          $env:VOLTIP_DESKTOP_EXE = $exe.FullName
+          $env:VOLTIP_OVERLAY_APP_LOG = Join-Path (Resolve-Path smoke-windows-overlay) 'dwm-control-app.log'
+          $env:VOLTIP_TEST_RESTART_DWM = '1'
+          $env:VOLTIP_TEST_DWM_EXPECT = 'black'
+          cargo test -p voltip-overlay --test dwm_windows -- --ignored --test-threads=1 --nocapture
 
       - name: Save the smoke test's models
         if: github.ref == 'refs/heads/main' && steps.smoke-models.outputs.cache-hit != 'true'
@@ -745,6 +859,7 @@ jobs:
             smoke-windows-gui/*.txt
             smoke-windows-gui/*.log
             smoke-windows-overlay/*.log
+            smoke-windows-overlay/*.bmp
             smoke-windows-paste/*.txt
             smoke-windows-paste/*.log
             smoke-tray-windows/*.txt
@@ -771,6 +886,18 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      # scripts/install.ps1 against fake web and process cmdlets, in both PowerShell editions. It
+      # needs no toolchain and no package, so it runs first here and does not wait for windows-cross.
+      - name: Install script regressions (Windows PowerShell 5.1)
+        timeout-minutes: 2
+        shell: powershell
+        run: ./scripts/release/test_install_windows.ps1
+
+      - name: Install script regressions (PowerShell 7)
+        timeout-minutes: 2
+        shell: pwsh
+        run: ./scripts/release/test_install_windows.ps1
 
       - name: Rust toolchain (rust-toolchain.toml)
         shell: bash
@@ -810,7 +937,9 @@ jobs:
 
       # The insert check's UI Automation reader on this desktop (docs/dictation.md §28): a paste
       # into Notepad is written, the test's own read-only EDIT stays not written, the focus moving
-      # to its other EDIT is unconfirmed. Only the small voltip-focus crate is built.
+      # to its other EDIT is unconfirmed. And the copy that reads the selection (§19, §35):
+      # Notepad's selection comes back while Ctrl+Alt of the shortcut is held, the clipboard put
+      # back. Only the small voltip-focus crate is built.
       - name: Build the insert check's reader test
         run: cargo test -p voltip-focus --test focus_windows --no-run
 
@@ -962,12 +1091,14 @@ jobs:
             libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev libdbus-1-dev \
             libayatana-appindicator3-dev librsvg2-dev libasound2-dev libssl-dev \
             libx11-dev libxtst-dev libxcb1-dev patchelf pkg-config cmake \
-            xvfb xdotool scrot x11-utils python3-pil \
+            xvfb xdotool scrot x11-utils python3-pil python3-tk \
             xclip pulseaudio pulseaudio-utils libasound2-plugins \
             weston sway wtype wl-clipboard grim dbus \
-            at-spi2-core libglib2.0-bin python3-gi gir1.2-gtk-3.0
-          command -v Xvfb xdotool scrot xclip pulseaudio pactl paplay weston sway wtype wl-copy grim dbus-daemon gdbus
+            at-spi2-core libglib2.0-bin python3-gi gir1.2-gtk-3.0 \
+            qemu-user
+          command -v Xvfb xdotool scrot xclip pulseaudio pactl paplay weston sway wtype wl-copy grim dbus-daemon gdbus qemu-x86_64
           /usr/bin/python3 -c 'import PIL; print("PIL", PIL.__version__)'
+          /usr/bin/python3 -c 'import tkinter; print("Tk", tkinter.TkVersion)'
 
       - name: Rust toolchain (rust-toolchain.toml)
         run: |
@@ -1021,9 +1152,15 @@ jobs:
         run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" cargo test -p voltip-hooks --lib -- --ignored --test-threads=1 --nocapture
 
       # The whole clipboard across a paste on a real X server (docs/dictation.md §14.3): an image
-      # and HTML xclip copied come back, and the dictation is marked for clipboard managers.
-      - name: Real clipboard under Xvfb (cargo test -p voltip-inject --test real_display -- --ignored)
-        run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" cargo test -p voltip-inject --test real_display real_an_image -- --ignored --test-threads=1 --nocapture
+      # and HTML xclip copied come back, and the dictation is marked for clipboard managers. The
+      # copy that reads the selection (§19, 从选中文字学习 §35): a Tk entry's selection comes back
+      # with Ctrl+Insert, a modifier still held from the shortcut let go first, the clipboard put
+      # back; while a grabbed hotkey key is down the copy never reaches the entry.
+      - name: Real clipboard and selection copy under Xvfb (cargo test -p voltip-inject --test real_display -- --ignored)
+        run: >-
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" cargo test -p voltip-inject --test real_display --
+          --ignored --test-threads=1 --nocapture
+          real_an_image real_copy_chord_reads_the_selection_of_an_x11_text_widget regression_x11_hotkey_grab_swallows_the_copy_until_the_key_is_up
 
       # The insert check's AT-SPI reader against a GTK 3 window on a real X server, in a private
       # D-Bus session with the accessibility bus switched on (docs/dictation.md §28): a typed text
@@ -1040,6 +1177,17 @@ jobs:
       - name: Real pill stacking under Xvfb (cargo test -p voltip-overlay --test stacking_x11 -- --ignored)
         timeout-minutes: 10
         run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" cargo test -p voltip-overlay --test stacking_x11 -- --ignored --test-threads=1 --nocapture
+
+      # Processors below the CPU baseline ggml is built for (issue #261: 0.3.1 died at every start on
+      # an Ivy Bridge), emulated by qemu-user: the hardware probe has to return there, and ggml itself
+      # has to die there, or the emulation proves nothing. Built first, outside the timed step: no
+      # earlier step of this job builds voltip-asr-local's test dependencies.
+      - name: Build the old-processor test (cargo test -p voltip-asr-local --test old_cpu --no-run)
+        run: cargo test -p voltip-asr-local --test old_cpu --no-run
+
+      - name: Real old processors under QEMU (cargo test -p voltip-asr-local --test old_cpu -- --ignored)
+        timeout-minutes: 10
+        run: cargo test -p voltip-asr-local --test old_cpu -- --ignored --test-threads=1 --nocapture
 
       - name: make smoke-desktop (build, start under Xvfb, hotkey → overlay → outcome, screenshots)
         run: make smoke-desktop
@@ -1156,7 +1304,7 @@ jobs:
       # The wrapper's Gradle distribution and some of the build's dependencies come from GitHub's
       # releases (services.gradle.org and Maven Central redirect there): read timeouts failed this
       # job three times on 2026-11-08. The distribution comes pinned and retried, and Gradle tries
-      # a repository eight times instead of three (.github/scripts/prepare-gradle.sh says how).
+      # a repository ten times instead of three (.github/scripts/prepare-gradle.sh says how).
       - name: Gradle distribution (pinned SHA-256, retried) and repository retries
         run: .github/scripts/prepare-gradle.sh apps/mobile-rn
 
@@ -1169,7 +1317,8 @@ jobs:
         run: |
           set -euo pipefail
           [ -x "${JAVA_HOME_17_X64:-}/bin/java" ] || { echo "::error::the runner image has no JDK 17 (JAVA_HOME_17_X64)"; exit 1; }
-          JAVA_TOOLCHAINS=$JAVA_HOME_17_X64 scripts/build-android-rn.sh --unsigned
+          # On a failure, which repository refused the plugin lookup (prepare-gradle.sh, 3.).
+          JAVA_TOOLCHAINS=$JAVA_HOME_17_X64 scripts/build-android-rn.sh --unsigned || { rc=$?; .github/scripts/prepare-gradle.sh --probe; exit "$rc"; }
 
       # The candidate's signing step with a key made here (PKCS12: one password for the store and
       # the key). Its certificate's SHA-256 is what the checks expect, as the candidate expects the
@@ -1400,8 +1549,10 @@ jobs:
 
       # The insert check's Accessibility reader (docs/dictation.md §28): a paste into the test's own
       # text view, which can be selected but not edited, stays not written; a paste into a TextEdit
-      # document is written. The test has its own main (AppKit runs on the main thread); its
-      # binary is granted Accessibility and event posting as the event tap's is.
+      # document is written, and the copy that reads the selection (§19, §35) brings TextEdit's
+      # selection back with Cmd+C and puts the pasteboard back. The test has its own main (AppKit
+      # runs on the main thread); its binary is granted Accessibility and event posting as the
+      # event tap's is.
       - name: Real insert check (Accessibility granted to the test binary)
         if: matrix.arch == 'aarch64'
         timeout-minutes: 15

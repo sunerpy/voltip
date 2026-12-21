@@ -2,11 +2,14 @@ import { type HistoryEntry, serviceReasonText } from "@voltip/shared";
 import { Button, useI18n } from "@voltip/ui";
 
 /** The kinds of failure whose entry keeps the service's explanation (docs/dictation.md §3.6). */
-type RequestFailure = "rate_limited" | "quota" | "failed";
+type RequestFailure = "rate_limited" | "quota" | "failed" | "truncated";
 
 function requestFailure(entry: HistoryEntry): RequestFailure | undefined {
   const failure = entry.refine_failure;
-  return failure === "rate_limited" || failure === "quota" || failure === "failed"
+  return failure === "rate_limited" ||
+    failure === "quota" ||
+    failure === "failed" ||
+    failure === "truncated"
     ? failure
     : undefined;
 }

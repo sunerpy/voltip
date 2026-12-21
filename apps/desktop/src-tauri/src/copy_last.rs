@@ -25,7 +25,7 @@ pub fn run<R: Runtime>(app: &AppHandle<R>, source: &'static str) {
         tracing::info!(source, ?outcome, "copy of the last result");
         if outcome == CopyLastOutcome::Copied {
             let state = bridge.state();
-            crate::overlay::flash_copied(&app, &state.dictation.phase, state.settings.overlay);
+            crate::overlay::flash_copied(&app, &state.dictation.phase, &crate::overlay::PillPlace::of(&state.settings));
         }
     });
 }

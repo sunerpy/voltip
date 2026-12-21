@@ -305,7 +305,7 @@ async fn build_clients_local_mode_selects_the_model_and_needs_no_endpoint() {
     let models = ports.dictation.models.as_ref().expect("the desktop wires a model library").scan();
     assert_eq!(
         models.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(),
-        ["qwen3-asr-0.6b", "qwen3-asr-1.7b", "sense-voice-small", "paraformer-zh", "zipformer-stream-zh-en"]
+        ["qwen3-asr-0.6b", "qwen3-asr-1.7b", "sense-voice-small", "paraformer-zh", "zipformer-stream-zh-en", "medasr"]
     );
     assert!(models.iter().all(|m| !m.state.is_installed()));
     assert_eq!(models.iter().filter(|m| m.is_streaming()).map(|m| m.id.as_str()).collect::<Vec<_>>(), ["zipformer-stream-zh-en"]);

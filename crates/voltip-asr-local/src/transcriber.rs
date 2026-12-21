@@ -577,6 +577,10 @@ impl Transcriber for LocalTranscriber {
         let (text, backend_note) = outcome
             .map_err(|e| DictationError::Asr(format!("本地识别任务失败：{e}")))?
             .map_err(|e| DictationError::LocalFailed { failure: e.kind, detail: format!("本地识别失败：{}", e.message) })?;
+        // docs/dictation.md §10.10: what the model writes besides words (MedASR's `{period}`,
+        // `[EXAM TYPE]`) becomes typed text once its pieces are put together, so a header that
+        // opens a piece still starts a line.
+        let text = voltip_core::dictation::markup::convert(entry.markup, &text);
         let latency_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
         // docs/dictation.md §3.5: the catalogue entry's name is the model the history records.
         Ok(Transcript {
@@ -600,8 +604,9 @@ pub fn pad_to_min(samples: &mut Vec<f32>, sample_rate: u32) {
 }
 
 /// The language the recogniser is told: SenseVoice takes one of its five codes (anything else is
-/// `auto`); Paraformer takes nothing; the Qwen3 GGUF models detect the language themselves and
-/// refuse a hint (transcribe.cpp upstream); the streaming model has no language switch.
+/// `auto`); Paraformer takes nothing; of the transcribe.cpp models, the Qwen3 ones detect the
+/// language themselves and refuse a hint, and MedASR knows English only and takes none either
+/// (transcribe.cpp upstream); the streaming model has no language switch.
 pub fn language_for(engine: Engine, hint: Option<&str>) -> Option<&'static str> {
     match engine {
         Engine::Paraformer | Engine::TranscribeCpp | Engine::ZipformerStreaming | Engine::SileroVad => None,
@@ -675,7 +680,7 @@ mod tests {
         assert!(decode_wav(b"not a wav").unwrap_err().starts_with("wav:"));
         assert!(decode_wav(&[]).is_err());
         assert_eq!(language_for(Engine::Paraformer, Some("en")), None);
-        assert_eq!(language_for(Engine::TranscribeCpp, Some("zh")), None, "Qwen3 takes no hint");
+        assert_eq!(language_for(Engine::TranscribeCpp, Some("zh")), None, "Qwen3 and MedASR take no hint");
         assert_eq!(language_for(Engine::ZipformerStreaming, Some("zh")), None);
         assert_eq!(language_for(Engine::SileroVad, Some("zh")), None);
         let mut short = vec![0.5; 1600];
@@ -767,6 +772,8 @@ mod tests {
         /// A call whose take was cancelled by the time it runs stops with the cancel, as
         /// transcribe.cpp's check before a Qwen3-ASR run does; otherwise it runs to its end.
         stop_on_cancel: std::sync::atomic::AtomicBool,
+        /// The next calls answer these texts, in order, instead of the echo.
+        texts: Mutex<std::collections::VecDeque<String>>,
     }
 
     impl Script {
@@ -799,6 +806,10 @@ mod tests {
 
         fn stop_on_cancel(&self, on: bool) {
             self.stop_on_cancel.store(on, Ordering::SeqCst);
+        }
+
+        fn answer(&self, texts: &[&str]) {
+            self.texts.lock().extend(texts.iter().map(|t| (*t).to_owned()));
         }
     }
 
@@ -857,6 +868,9 @@ mod tests {
             }
             if samples.iter().all(|s| *s == 0.0) {
                 return Err(RecognizeError::other("all zero"));
+            }
+            if let Some(text) = script.texts.lock().pop_front() {
+                return Ok(text);
             }
             Ok(format!(" {}:{}:{sample_rate}:{} ", self.id, self.language.as_deref().unwrap_or("-"), samples.len()))
         }
@@ -1417,13 +1431,41 @@ mod tests {
         assert_eq!(loader.script.lengths().len(), 1, "the first piece only");
     }
 
-    /// The real catalogue with SenseVoice and Qwen3-ASR 0.6B taking at most 30 s at a time and
-    /// Paraformer 119 s, whatever the measured values are.
+    /// docs/dictation.md §10.10: MedASR's dictated marks and section headers reach the take as typed
+    /// text, converted once the pieces are put together, so a header that opens a piece still
+    /// starts a line. A model without markup keeps the very same text as the model wrote it.
+    #[tokio::test]
+    async fn a_medasr_take_reads_as_typed_across_its_pieces() {
+        let dir = tempfile::tempdir().unwrap();
+        install_all(dir.path());
+        let loader = FakeLoader::new();
+        let t = LocalTranscriber::with_loader(dir.path(), short_pieces(), loader.clone()).select("medasr");
+        // 70 s: three pieces of at most 30 s, each answered with what MedASR wrote for it.
+        loader.script.answer(&[
+            " [EXAM TYPE] CT chest PE protocol {period} [INDICATION] Shortness of breath {period} ",
+            "[FINDINGS] {colon} The main PA is patent {period} {new paragraph}",
+            " [IMPRESSION] {colon} No acute PE {period}",
+        ]);
+        let out = t.transcribe(&pcm16(&talk(70), 16_000), Some("en"), &[]).await.unwrap();
+        assert_eq!(loader.script.lengths().len(), 3, "{:?}", loader.script.lengths());
+        assert_eq!(
+            out.text,
+            "EXAM TYPE: CT chest PE protocol.\nINDICATION: Shortness of breath.\nFINDINGS: The main PA is patent.\n\nIMPRESSION: No acute PE."
+        );
+        assert_eq!(out.model.as_deref(), Some("医学口述"));
+        // The same marks from a model without markup are its text, as written.
+        loader.script.answer(&["Dose {period} [ICU] note"]);
+        let plain = t.select("sense-voice-small").transcribe(&pcm16(&[1000; 24_000], 16_000), None, &[]).await.unwrap();
+        assert_eq!(plain.text, "Dose {period} [ICU] note");
+    }
+
+    /// The real catalogue with SenseVoice, Qwen3-ASR 0.6B and MedASR taking at most 30 s at a time
+    /// and Paraformer 119 s, whatever the measured values are.
     fn short_pieces() -> &'static [ModelEntry] {
         let entries: Vec<ModelEntry> = CATALOGUE
             .iter()
             .map(|e| match e.id {
-                "sense-voice-small" | "qwen3-asr-0.6b" => ModelEntry { max_piece: Duration::from_secs(30), ..*e },
+                "sense-voice-small" | "qwen3-asr-0.6b" | "medasr" => ModelEntry { max_piece: Duration::from_secs(30), ..*e },
                 "paraformer-zh" => ModelEntry { max_piece: Duration::from_secs(119), ..*e },
                 _ => *e,
             })

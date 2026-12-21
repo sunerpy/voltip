@@ -274,6 +274,9 @@ export function pageMeta(
     case "feedback":
     case "settings":
       return pageMeta(background, state, extras, HOME_ROUTE, i18n);
+    // 设置's own window has no title bar of the shell; its header names the group.
+    case "settings_window":
+      return { title: t("settings.title"), readouts: [] };
     case "onboarding": {
       const stepKey = ONBOARDING_STEP_KEYS[route.step - 1];
       return {
@@ -301,7 +304,10 @@ export function pageMeta(
         readouts: [
           {
             label: t("page.readout.position"),
-            value: t(`page.readout.overlay.${state.settings.overlay}`),
+            // docs/dictation.md §38: a pill dragged somewhere reads as its own place.
+            value: t(
+              `page.readout.overlay.${state.settings.overlay !== "off" && state.settings.overlay_position !== undefined ? "custom" : state.settings.overlay}`,
+            ),
             mono: true,
           },
           engineReadout(state.engines, i18n),

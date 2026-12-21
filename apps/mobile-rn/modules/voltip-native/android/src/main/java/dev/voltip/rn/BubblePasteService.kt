@@ -10,18 +10,17 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 
 /**
- * 手势粘贴 (docs/dictation.md §20.12): the accessibility service behind the floating bubble's
- * optional paste gesture, off until the user switches the gesture on in Voltip, agrees to what it
- * does and enables this service in the system's Accessibility settings. It takes no events
- * (res/xml/voltip_bubble_accessibility.xml names none) and reads nothing on its own: the bubble
- * asks it twice per take, both from a background thread. Once, when the held finger first reaches
- * the paste position, for the focused text field (its node, app and window; not its text). Again
+ * 手势粘贴 and 直接粘贴 (docs/dictation.md §20.12) share this optional service. It takes no
+ * events (res/xml/voltip_bubble_accessibility.xml names none) and reads nothing on its own.
+ * The bubble asks it at most twice per take, both from a background thread. Once at the start
+ * for direct paste or on the first inward swipe to the paste position for gesture paste alone,
+ * for the focused text field (its node, app and window). Again
  * when the result arrives: if that same field still has focus, the result goes onto the clipboard
  * and the field is asked to paste it (`ACTION_PASTE`; never `ACTION_SET_TEXT`, which would replace
  * what the field holds). Password fields and Voltip's own windows are never a target.
  */
 class BubblePasteService : AccessibilityService() {
-    /** The field the gesture was armed over. */
+    /** The original field for this take. */
     class Target internal constructor(internal val node: AccessibilityNodeInfo, internal val id: PasteTargetId)
 
     override fun onServiceConnected() {

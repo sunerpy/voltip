@@ -13,13 +13,22 @@ describe("the bubble's bridge", () => {
     expect(zh.copied).toBe("已复制 · 长按输入框粘贴");
     // The handle of a bubble tucked into the edge, and the screen reader's way to tuck it there.
     expect([zh.expand, zh.stow]).toEqual(["展开悬浮球", "收起到屏幕边缘"]);
-    // 手势粘贴: the card while the finger can swipe to paste, in the paste position, and after.
+    // 手势粘贴 and optional 直接粘贴: the card while recording, on release, and after.
     expect(zh.recordingHoldPaste).toBe("松开复制 · 内滑粘贴 · 上下滑开取消");
+    expect(zh.recordingHoldDirectPaste).toBe("松开直接粘贴 · 滑开取消");
+    expect(zh.recordingHoldBothPaste).toBe("松开直接粘贴 · 上下滑开取消");
     expect(zh.releasePaste).toBe("松开后粘贴到输入框");
     expect([zh.pasted, zh.pasteFallback]).toEqual(["已发出粘贴请求", "未能粘贴 · 已复制到剪贴板"]);
     const en = bubbleStrings(createTranslator("en").t);
     expect(en.close).toBe("Close");
     expect(en.pasted).toBe("Paste requested");
+  });
+
+  it("hands the native bubble its recording and clipboard hints in Traditional Chinese", () => {
+    const tw = bubbleStrings(createTranslator("zh-TW").t);
+    expect(tw.recordingHoldBothPaste).toBe("鬆開直接貼上 · 上下滑開取消");
+    expect(tw.pasteFallback).toBe("未能貼上 · 已複製到剪貼簿");
+    expect(tw.discard).toBe("不複製");
   });
 
   it("reads the native side's state, and refuses one it cannot read", () => {
@@ -32,7 +41,10 @@ describe("the bubble's bridge", () => {
         showResult: false,
         showDiscard: true,
         pasteEnabled: true,
+        directPasteEnabled: true,
+        pasteDisclosureAccepted: true,
         accessibilityEnabled: false,
+        accessibilityLabel: "Voltip 手势粘贴",
         autoStowSeconds: 5,
       }),
     );
@@ -44,10 +56,16 @@ describe("the bubble's bridge", () => {
       showResult: false,
       showDiscard: true,
       pasteEnabled: true,
+      directPasteEnabled: true,
+      pasteDisclosureAccepted: true,
       accessibilityEnabled: false,
+      accessibilityLabel: "Voltip 手势粘贴",
       autoStowSeconds: 5,
     });
     expect(grantedCount(status.permissions)).toBe(2);
+    expect(() => parseBubbleStatus(JSON.stringify({ ...status, accessibilityLabel: "" }))).toThrow(
+      "missing service label",
+    );
     // 空闲时自动收起: a value the settings page does not offer reads as off, as the native side
     // reads it.
     expect(

@@ -40,7 +40,7 @@ import {
   useUiState,
   useUsageNow,
 } from "@voltip/ui";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { AI_ROUTE, SPEECH_ROUTE, useRouter } from "../app/router";
 import {
   UsageNotices,
@@ -49,6 +49,7 @@ import {
 } from "../features/usage/UsageNotices";
 import { useShell } from "../app/shell-context";
 import { serviceTarget } from "./settings/engines/helpers";
+import { SourceSwitch, useRecordingSource } from "../features/audio/RecordingSource";
 import { levelFraction, useAudioMeter } from "../features/audio/useAudioMeter";
 import { useChosenMicrophone, useMicrophoneTest } from "../features/audio/useMicrophoneTest";
 import { useDictation, useTickingNow } from "../features/dictation/useDictation";
@@ -153,7 +154,7 @@ function OutcomeChip({ outcome }: { outcome: HistoryOutcome }) {
 export function Home() {
   const { navigate } = useRouter();
   const state = useUiState();
-  const { backend } = useBackend();
+  const { backend, error: stateError } = useBackend();
   const shell = useShell();
   const { t, locale } = useI18n();
   const dictation = useDictation();
@@ -161,7 +162,22 @@ export function Home() {
   // The microphone stays closed while idle (user feedback 2026-09-28): it meters only during a
   // take (the recorder's own frames) or a 测试麦克风 run, on the device the settings choose.
   const micTest = useMicrophoneTest();
-  const meter = useAudioMeter(micTest.testing || dictation.listening, useChosenMicrophone());
+  const source = useRecordingSource();
+  const busy = dictation.listening || dictation.processing;
+  const input = busy
+    ? (dictation.status.source ?? source.recording.source)
+    : source.recording.source;
+  const usesMicrophone = input !== "system";
+  // A loopback take must not open a separate microphone stream, even if the source
+  // changed in the settings window during a mic test.
+  const meter = useAudioMeter(
+    usesMicrophone && (micTest.testing || dictation.listening),
+    useChosenMicrophone(),
+  );
+  const { stop: stopTest } = micTest;
+  useEffect(() => {
+    if (!usesMicrophone) stopTest();
+  }, [usesMicrophone, stopTest]);
   const engines = state.engines;
   const hotkey = state.settings.hotkey;
   // docs/dictation.md §13: how the chord drives a take.
@@ -178,8 +194,9 @@ export function Home() {
   // docs/dictation.md §3 / §10: the core says whether recognition can run (a local model installed,
   // a provider with its key and endpoint).
   const engineReady = engineReadiness(engines);
-  const micReady = meter.error === undefined;
-  const ready = engineReady && micReady;
+  const unavailable = input === "microphone" ? undefined : source.unavailable;
+  const micError = usesMicrophone ? meter.error : undefined;
+  const ready = engineReady && micError === undefined && unavailable === undefined;
   const phase = dictation.phase;
   const idle = phase.phase === "idle";
   // docs/dictation.md §19: a voice edit reads as one (编辑指令 / 改写中 / 已替换).
@@ -188,24 +205,29 @@ export function Home() {
   const asrModel = local
     ? modelDisplayName(engines.local_model ?? "", engines.asr_model, locale)
     : shortModel(engines.asr_model);
-  // docs/dictation.md §11: the streaming path stopped following the audio this take; the final
-  // text is unaffected, so this is a one-line note, not an error.
-  const liveDegraded = phase.phase === "listening" ? phase.live?.degraded : undefined;
+  // docs/dictation.md §11: the streaming path stopped following the audio this take: a one-line
+  // note, not an error. A whole take's text is unaffected; a streaming take's (§12) is recognised
+  // whole from there after the release.
+  const live = phase.phase === "listening" ? phase.live : undefined;
+  const liveDegraded = live?.degraded;
   const blockedReason = !engineReady
     ? !reported
-      ? t("home.blocked.waitingCore")
+      ? t(stateError === undefined ? "home.blocked.waitingCore" : "home.blocked.retryingCore")
       : engines.asr_issue === "model_not_installed"
         ? t("home.blocked.noModel")
         : t("home.blocked.issue", {
             issue: t(`engines.issue.${engines.asr_issue ?? "unavailable"}`),
           })
-    : t("home.blocked.mic", { error: meter.error ?? "" });
+    : (unavailable ?? t("home.blocked.mic", { error: micError ?? "" }));
   const phaseText = !ready
     ? blockedReason
     : idle
-      ? local
-        ? t("home.status.readyDetailLocal")
-        : t("home.status.readyDetail")
+      ? t(local ? "home.status.readyDetailLocal" : "home.status.readyDetail", {
+          source:
+            input === "microphone"
+              ? t("recordingSource.name.microphone")
+              : t(`recordingSource.home.${input}`),
+        })
       : phaseLabel.text;
   const textTarget = serviceTarget(engines.llm_provider, engines.refine_host, t);
   const openEngines = () => {
@@ -336,15 +358,16 @@ export function Home() {
     target:
       engines.inject === "paste" ? t("home.hero.target.paste") : t("home.hero.target.clipboard"),
   });
-  const micState = meter.error
-    ? t("home.mic.unavailable")
-    : usedUp && !micTest.testing
-      ? t("usage.hero.mic")
-      : dictation.listening
-        ? t("home.mic.recording")
-        : micTest.testing
-          ? t("home.mic.testing", { n: micTest.remaining })
-          : t("home.mic.idle");
+  const micState =
+    micError || unavailable
+      ? t("home.mic.unavailable")
+      : usedUp && !micTest.testing
+        ? t("usage.hero.mic")
+        : dictation.listening
+          ? t("home.mic.recording")
+          : micTest.testing
+            ? t("home.mic.testing", { n: micTest.remaining })
+            : t(usesMicrophone ? "home.mic.idle" : "home.mic.systemIdle");
   const micDevice = meter.device;
 
   return (
@@ -352,7 +375,7 @@ export function Home() {
       ref={pageRef}
       className="mx-auto flex w-full max-w-[1600px] flex-col gap-4 p-6"
       data-testid="page-home">
-      <PermissionNotice />
+      <PermissionNotice usesMicrophone={usesMicrophone} />
       <BackupNotice />
       {/* The usage notice says it when the built-in clean-up's day is used up. */}
       {!(refineOut && state.refine_notice?.failure === "quota") && (
@@ -480,7 +503,7 @@ export function Home() {
                   onClick={dictation.start}
                   data-testid="home-start"
                   className="relative grid size-16 place-items-center rounded-full bg-primary text-primary-fg shadow-primary transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50">
-                  <Icon name="mic" size={26} />
+                  <Icon name={usesMicrophone ? "mic" : "monitor"} size={26} />
                 </button>
               )}
             </div>
@@ -583,7 +606,9 @@ export function Home() {
                   className="truncate text-[11px] text-warning"
                   title={liveDegraded}
                   data-testid="home-live-degraded">
-                  {t("home.engine.liveDegraded")}
+                  {live?.streaming === true
+                    ? t("home.engine.liveDegradedStreaming")
+                    : t("home.engine.liveDegraded")}
                 </div>
               )}
             </div>
@@ -641,43 +666,75 @@ export function Home() {
               />
             </span>
           </div>
-          <div className="mt-auto flex min-w-0 items-center gap-2.5 pt-3">
-            <Icon name="mic" size={16} className="shrink-0 text-fg-muted" />
-            <div className="min-w-0 flex-1">
-              <div className="flex min-w-0 items-center gap-1 text-[13px] text-fg">
-                <MicrophoneMenu
-                  data-testid="home-mic-device"
-                  triggerClassName="-mx-1 inline-flex min-w-0 items-center gap-1 rounded-control px-1 text-[13px] text-fg transition-colors hover:bg-inset"
-                  trigger={
-                    <ReadoutTrigger
-                      value={micDevice?.name ?? meter.error ?? t("home.mic.enumerating")}
-                    />
-                  }
-                />
-                {micDevice?.sample_rate_hz ? (
-                  <span className="shrink-0 text-fg-muted">
-                    · {micDevice.sample_rate_hz / 1000} kHz
-                  </span>
-                ) : null}
-              </div>
-              {meter.missing && (
-                <div className="truncate text-[11px] text-warning" data-testid="home-mic-missing">
-                  {t("home.mic.missing")}
+          <div className="mt-auto pt-3">
+            <SourceSwitch
+              state={source}
+              testId="home-recording-source"
+              home
+              disabled={!reported || busy || micTest.testing}
+            />
+          </div>
+          {usesMicrophone ? (
+            <div className="flex min-w-0 items-center gap-2.5 pt-2">
+              <Icon name="mic" size={16} className="shrink-0 text-fg-muted" />
+              <div className="min-w-0 flex-1">
+                <div className="flex min-w-0 items-center gap-1 text-[13px] text-fg">
+                  <MicrophoneMenu
+                    data-testid="home-mic-device"
+                    triggerClassName="-mx-1 inline-flex min-w-0 items-center gap-1 rounded-control px-1 text-[13px] text-fg transition-colors hover:bg-inset"
+                    trigger={
+                      <ReadoutTrigger
+                        value={micDevice?.name ?? meter.error ?? t("home.mic.enumerating")}
+                      />
+                    }
+                  />
+                  {micDevice?.sample_rate_hz ? (
+                    <span className="shrink-0 text-fg-muted">
+                      · {micDevice.sample_rate_hz / 1000} kHz
+                    </span>
+                  ) : null}
                 </div>
+                {meter.missing && (
+                  <div className="truncate text-[11px] text-warning" data-testid="home-mic-missing">
+                    {t("home.mic.missing")}
+                  </div>
+                )}
+              </div>
+              {!dictation.listening && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  icon={micTest.testing ? "stop" : undefined}
+                  disabled={meter.error !== undefined || dictation.processing}
+                  data-testid="home-mic-test"
+                  onClick={micTest.testing ? micTest.stop : micTest.start}>
+                  {micTest.testing ? t("home.mic.stopTest") : t("home.mic.test")}
+                </Button>
               )}
             </div>
-            {!dictation.listening && (
-              <Button
-                size="sm"
-                variant="outline"
-                icon={micTest.testing ? "stop" : undefined}
-                disabled={meter.error !== undefined || dictation.processing}
-                data-testid="home-mic-test"
-                onClick={micTest.testing ? micTest.stop : micTest.start}>
-                {micTest.testing ? t("home.mic.stopTest") : t("home.mic.test")}
-              </Button>
-            )}
-          </div>
+          ) : (
+            <div className="flex min-w-0 flex-col gap-1 pt-2">
+              <button
+                type="button"
+                data-testid="home-output-device"
+                className="flex h-7 min-w-0 items-center gap-2.5 rounded-control text-left text-[13px] text-fg hover:bg-inset"
+                title={t("switchers.microphone.manage")}
+                onClick={() => {
+                  navigate({ name: "settings", section: "microphone" });
+                }}>
+                <Icon name="monitor" size={16} className="shrink-0 text-fg-muted" />
+                <span className="truncate" data-user-text>
+                  {source.output?.name ?? t("settings.microphone.outputDefaultNone")}
+                </span>
+                <Icon name="chevronRight" size={12} className="shrink-0 text-fg-subtle" />
+              </button>
+              {source.outputMissing && (
+                <span className="text-[11px] text-warning">
+                  {t("settings.microphone.outputMissingNote")}
+                </span>
+              )}
+            </div>
+          )}
         </Card>
       </div>
 
