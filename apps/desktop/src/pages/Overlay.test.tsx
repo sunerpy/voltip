@@ -1875,12 +1875,18 @@ describe("Overlay · dragging the pill (docs/dictation.md section 38)", () => {
     expect(backend.overlayDrags[0]?.pressed).toEqual({ x: 40, y: 20 });
     expect(root).toHaveAttribute("data-dragging");
     // Three moves within a frame are one message: the shell reads the cursor itself.
-    fireEvent.pointerMove(pill, at(140, 100));
-    fireEvent.pointerMove(pill, at(160, 110));
-    fireEvent.pointerMove(pill, at(180, 120));
-    await waitFor(() => {
+    // Drive the frame explicitly: jsdom 31's scheduler can stall after earlier fake timers.
+    vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame"] });
+    try {
+      fireEvent.pointerMove(pill, at(140, 100));
+      fireEvent.pointerMove(pill, at(160, 110));
+      fireEvent.pointerMove(pill, at(180, 120));
+      expect(phases(backend)).toEqual(["start"]);
+      vi.advanceTimersToNextFrame();
       expect(phases(backend)).toEqual(["start", "move"]);
-    });
+    } finally {
+      vi.useRealTimers();
+    }
     // Let go away from the pill: the document hears it.
     fireEvent.pointerUp(document.body, at(180, 120));
     expect(phases(backend)).toEqual(["start", "move", "end"]);

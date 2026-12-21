@@ -60,7 +60,7 @@ describe("设置 › 历史记录", () => {
     await waitFor(() => {
       expect(page.getByText("0 / 500 条")).toBeOnTheScreen();
     });
-    expect(page.getByText("清空历史")).toBeDisabled();
+    expect(page.getByRole("button", { name: "清空历史" })).toBeDisabled();
   });
 
   it("offers a kept count set elsewhere among the choices, and says why a change did not go through", async () => {
@@ -69,7 +69,7 @@ describe("设置 › 历史记录", () => {
     });
     const page = await openFromHistory();
     expect(page.getByText("0 / 777 条")).toBeOnTheScreen();
-    expect(page.getByText("清空历史")).toBeDisabled();
+    expect(page.getByRole("button", { name: "清空历史" })).toBeDisabled();
     await fireEvent.press(page.getByRole("button", { name: /保留最近/ }));
     const choices = (await screen.findAllByRole("radio")).map(
       (r) => r.props.accessibilityLabel as string,

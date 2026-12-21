@@ -29,16 +29,19 @@ voltip-platform = { path = "../voltip-platform" }
 [target.'cfg(target_os = "linux")'.dependencies]
 arboard = { workspace = true, features = ["image-data"] }
 # GNOME's remote-desktop portal as the paste keyboard (src/portal, docs/dictation.md §14.9): its
-# D-Bus calls through zbus's async API under async-io (the zbus 5 and async-io that keyring's Secret
-# Service store and the Tauri plugins already pull; voltip-focus is on zbus 6), the EIS keyboard
+# D-Bus calls through zbus 6 (the same runtime as voltip-focus), the EIS keyboard
 # through reis (MIT, pure Rust, no unsafe code), its keymap through xkbcommon (the version enigo
 # already links), poll and the monotonic clock through rustix.
 async-io = "=2.6.0"
 futures-util.workspace = true
 reis = { version = "=0.7.1", default-features = false }
-rustix = { version = "=1.1.5", default-features = false, features = ["event", "std", "time"] }
+rustix = { version = "=1.1.6", default-features = false, features = ["event", "std", "time"] }
 xkbcommon = { version = "=0.9.0", default-features = false }
-zbus = "=5.19.0"
+zbus = { version = "=6.2.1", default-features = false, features = ["default-rt", "ibus", "proxy", "tracing", "unixexec"] }
+
+# Only the test double exports D-Bus interfaces.
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+zbus = { version = "=6.2.1", default-features = false, features = ["service"] }
 
 # macOS: the current keyboard layout's input source id, read per keystroke from the HIToolbox
 # preference domain (`mac_layout_id`). NSUserDefaults is thread-safe, unlike the TIS calls behind
@@ -53,7 +56,7 @@ objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std
 # Windows: every raw clipboard format and the clipboard's sequence number (docs/dictation.md
 # §14.3). The version arboard already pulls.
 [target.'cfg(windows)'.dependencies]
-clipboard-win = { version = "=5.4.3", features = ["std"] }
+clipboard-win = { version = "=5.5.0", features = ["std"] }
 
 [dev-dependencies]
 # Fake paste tools on a private PATH directory (src/process.rs, src/linux.rs tests).

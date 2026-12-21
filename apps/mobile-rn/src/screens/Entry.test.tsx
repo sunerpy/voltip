@@ -754,7 +754,7 @@ describe("the entry page", () => {
     const backend = new MockBackend({ role: "phone", now: () => T, history: [long], builtIn: {} });
     await openOn(backend);
     const tools = within(await screen.findByTestId("phone-entry-long"));
-    expect(tools.getByText("分享字幕（SRT）")).toBeDisabled();
+    expect(tools.getByRole("button", { name: /分享字幕（SRT）$/ })).toBeDisabled();
     await fireEvent.press(tools.getByText("开始处理"));
     expect(
       await tools.findByText("处理失败：尚未配置 AI 润色服务，无法用预设处理"),

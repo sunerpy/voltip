@@ -38,6 +38,7 @@ pub mod keymap;
 
 use std::collections::HashMap;
 use std::future::Future;
+use std::num::NonZeroUsize;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -46,8 +47,7 @@ use futures_util::StreamExt as _;
 use futures_util::future::{Either, select};
 use zbus::message::Type;
 use zbus::names::OwnedUniqueName;
-use zbus::zvariant::{ObjectPath, OwnedFd, OwnedObjectPath, OwnedValue, Value};
-use zbus::{MatchRule, MessageStream};
+use zbus::{DBusError as _, MatchRule, MessageStream, ObjectPath, OwnedFd, OwnedObjectPath, OwnedVariant, Variant};
 
 pub use keymap::{KeyEvent, KeyLookup};
 
@@ -157,6 +157,8 @@ enum Unread {
 impl Unread {
     fn of(e: &zbus::Error) -> Self {
         match e {
+            // zbus 6 decodes standard error replies into their typed variants.
+            zbus::Error::FDO(error) if ABSENT.contains(&error.name().as_str()) => Self::Absent(e.to_string()),
             zbus::Error::MethodError(name, _, _) if ABSENT.contains(&name.as_str()) => Self::Absent(e.to_string()),
             _ => Self::Unknown(e.to_string()),
         }
@@ -242,7 +244,6 @@ impl RemoteDesktop {
             Some(address) => zbus::connection::Builder::address(address.as_str()),
             None => zbus::connection::Builder::session(),
         }
-        .map_err(|e| PortalError::Unavailable(format!("session bus: {e}")))?
         .method_timeout(self.limits.call);
         within(self.limits.call, builder.build())
             .await
@@ -277,7 +278,7 @@ impl RemoteDesktop {
 
     async fn create_session(&self, bus: &zbus::Connection, answers: &mut Answers) -> Result<OwnedObjectPath, PortalError> {
         let handle = handle_token();
-        let options = HashMap::from([("handle_token", Value::from(handle.as_str())), ("session_handle_token", Value::from(handle_token()))]);
+        let options = HashMap::from([("handle_token", Variant::from(handle.as_str())), ("session_handle_token", Variant::from(handle_token()))]);
         let request = call_request(bus, "CreateSession", &(options,)).await.map_err(PortalError::Broken)?;
         let (code, results) = answers.wait(bus, &handle, &request, self.limits.call).await.map_err(PortalError::Broken)?;
         if code != 0 {
@@ -297,9 +298,9 @@ impl RemoteDesktop {
         // SelectDevices: the keyboard only, remembered, restored from `token`.
         let handle = handle_token();
         let mut options =
-            HashMap::from([("handle_token", Value::from(handle.as_str())), ("types", Value::from(KEYBOARD)), ("persist_mode", Value::from(PERSISTENT))]);
+            HashMap::from([("handle_token", Variant::from(handle.as_str())), ("types", Variant::from(KEYBOARD)), ("persist_mode", Variant::from(PERSISTENT))]);
         if let Some(token) = token {
-            options.insert("restore_token", Value::from(token));
+            options.insert("restore_token", Variant::from(token));
         }
         let selected = match call_request(bus, "SelectDevices", &(session, options)).await {
             Ok(request) => answers.wait(bus, &handle, &request, self.limits.call).await,
@@ -316,7 +317,7 @@ impl RemoteDesktop {
         // Start: the dialog, unless the grant is restored. The portal has taken an offered token out
         // of its store by now; it is good again only when Start hands it back.
         let handle = handle_token();
-        let options = HashMap::from([("handle_token", Value::from(handle.as_str()))]);
+        let options = HashMap::from([("handle_token", Variant::from(handle.as_str()))]);
         let started = match call_request(bus, "Start", &(session, "", options)).await {
             Ok(request) => answers.wait(bus, &handle, &request, self.limits.answer).await,
             Err(e) => Err(e),
@@ -355,7 +356,7 @@ impl RemoteDesktop {
 
         // The keyboard.
         let reply = bus
-            .call_method(Some(PORTAL), PORTAL_PATH, Some(REMOTE_DESKTOP), "ConnectToEIS", &(session, HashMap::<&str, Value<'_>>::new()))
+            .call_method(Some(PORTAL), PORTAL_PATH, Some(REMOTE_DESKTOP), "ConnectToEIS", &(session, HashMap::<&str, Variant<'_>>::new()))
             .await
             .map_err(|e| PortalError::Broken(format!("ConnectToEIS: {e}")))?;
         let fd: OwnedFd = reply.body().deserialize().map_err(|e| PortalError::Broken(format!("ConnectToEIS: {e}")))?;
@@ -371,26 +372,26 @@ impl RemoteDesktop {
 const NO_ANSWER: &str = "no answer within";
 
 /// A property of the RemoteDesktop interface.
-async fn property<T: TryFrom<OwnedValue>>(bus: &zbus::Connection, name: &str) -> Result<T, Unread> {
+async fn property<T: TryFrom<OwnedVariant>>(bus: &zbus::Connection, name: &str) -> Result<T, Unread> {
     let reply = bus.call_method(Some(PORTAL), PORTAL_PATH, Some(PROPERTIES), "Get", &(REMOTE_DESKTOP, name)).await.map_err(|e| Unread::of(&e))?;
-    let value: OwnedValue = reply.body().deserialize().map_err(|e| Unread::Absent(format!("{name}: {e}")))?;
+    let value: OwnedVariant = reply.body().deserialize().map_err(|e| Unread::Absent(format!("{name}: {e}")))?;
     T::try_from(value).map_err(|_| Unread::Absent(format!("{name}: unexpected type")))
 }
 
 /// A RemoteDesktop method that returns a request object.
 async fn call_request<B>(bus: &zbus::Connection, method: &str, body: &B) -> Result<OwnedObjectPath, String>
 where
-    B: zbus::export::serde::Serialize + zbus::zvariant::DynamicType,
+    B: zbus::export::serde::Serialize + zbus::DynamicType,
 {
     let reply = bus.call_method(Some(PORTAL), PORTAL_PATH, Some(REMOTE_DESKTOP), method, body).await.map_err(|e| format!("{method}: {e}"))?;
     reply.body().deserialize::<OwnedObjectPath>().map_err(|e| format!("{method}: {e}"))
 }
 
 /// The session handle of `CreateSession`'s answer: an object path, or a string in older portals.
-fn session_handle(results: &HashMap<String, OwnedValue>) -> Option<OwnedObjectPath> {
+fn session_handle(results: &HashMap<String, OwnedVariant>) -> Option<OwnedObjectPath> {
     match &**results.get("session_handle")? {
-        Value::ObjectPath(path) => Some(path.clone().into()),
-        Value::Str(path) => OwnedObjectPath::try_from(path.as_str()).ok(),
+        Variant::ObjectPath(path) => Some(path.clone().into()),
+        Variant::Str(path) => OwnedObjectPath::try_from(path.as_str()).ok(),
         _ => None,
     }
 }
@@ -419,11 +420,11 @@ impl Answers {
         let rule = MatchRule::builder()
             .msg_type(Type::Signal)
             .interface(REQUEST)
-            .and_then(|b| b.member("Response"))
-            .and_then(|b| b.path_namespace(REQUESTS))
-            .map(zbus::match_rule::Builder::build)
+            .member("Response")
+            .path_namespace(REQUESTS)
+            .build()
             .map_err(|e| PortalError::Broken(format!("match rule: {e}")))?;
-        let stream = MessageStream::for_match_rule(rule, bus, Some(64)).await.map_err(|e| PortalError::Broken(format!("AddMatch: {e}")))?;
+        let stream = MessageStream::for_match_rule(rule, bus, NonZeroUsize::new(64)).await.map_err(|e| PortalError::Broken(format!("AddMatch: {e}")))?;
         let portal = match zbus::fdo::DBusProxy::new(bus).await {
             Ok(proxy) => match zbus::names::BusName::try_from(PORTAL) {
                 Ok(name) => proxy.get_name_owner(name).await.ok(),
@@ -442,7 +443,7 @@ impl Answers {
         token: &str,
         returned: &OwnedObjectPath,
         limit: Duration,
-    ) -> Result<(u32, HashMap<String, OwnedValue>), String> {
+    ) -> Result<(u32, HashMap<String, OwnedVariant>), String> {
         let expected = request_path(bus, token);
         let ours = |path: &ObjectPath<'_>| path.as_str() == returned.as_str() || expected.as_deref() == Some(path.as_str());
         let portal = self.portal.clone();
@@ -459,7 +460,7 @@ impl Answers {
                 {
                     continue;
                 }
-                return message.body().deserialize::<(u32, HashMap<String, OwnedValue>)>().map_err(|e| format!("Response: {e}"));
+                return message.body().deserialize::<(u32, HashMap<String, OwnedVariant>)>().map_err(|e| format!("Response: {e}"));
             }
             Err("the session bus connection closed".to_string())
         };
@@ -489,6 +490,25 @@ async fn within<T>(limit: Duration, future: impl Future<Output = T>) -> Option<T
 mod tests {
     use super::*;
 
+    // zbus 6 maps standard names to Error::FDO. The private-bus tests saw UnknownInterface
+    // and ServiceUnknown classified as Broken, even when there was no portal to try.
+    #[test]
+    fn regression_standard_errors_keep_absent_portals_out_of_the_paste_chain() {
+        use zbus::fdo::Error as Fdo;
+        for error in [
+            Fdo::ServiceUnknown(String::new()),
+            Fdo::NameHasNoOwner(String::new()),
+            Fdo::UnknownObject(String::new()),
+            Fdo::UnknownInterface(String::new()),
+            Fdo::UnknownProperty(String::new()),
+            Fdo::UnknownMethod(String::new()),
+            Fdo::InvalidArgs(String::new()),
+        ] {
+            assert!(matches!(Unread::of(&error.into()), Unread::Absent(_)));
+        }
+        assert!(matches!(Unread::of(&Fdo::Failed(String::new()).into()), Unread::Unknown(_)));
+    }
+
     #[test]
     fn handle_tokens_are_unique_object_path_elements() {
         let (a, b) = (handle_token(), handle_token());
@@ -501,13 +521,13 @@ mod tests {
         let path = |p: &str| OwnedObjectPath::try_from(p).unwrap();
         let as_path = HashMap::from([(
             "session_handle".to_string(),
-            OwnedValue::try_from(Value::from(path("/org/freedesktop/portal/desktop/session/1_2/t").into_inner())).unwrap(),
+            OwnedVariant::try_from(Variant::from(path("/org/freedesktop/portal/desktop/session/1_2/t").into_inner())).unwrap(),
         )]);
         assert_eq!(session_handle(&as_path), Some(path("/org/freedesktop/portal/desktop/session/1_2/t")));
         let as_string =
-            HashMap::from([("session_handle".to_string(), OwnedValue::try_from(Value::from("/org/freedesktop/portal/desktop/session/1_2/t")).unwrap())]);
+            HashMap::from([("session_handle".to_string(), OwnedVariant::try_from(Variant::from("/org/freedesktop/portal/desktop/session/1_2/t")).unwrap())]);
         assert_eq!(session_handle(&as_string), Some(path("/org/freedesktop/portal/desktop/session/1_2/t")));
-        let wrong = HashMap::from([("session_handle".to_string(), OwnedValue::from(7u32))]);
+        let wrong = HashMap::from([("session_handle".to_string(), OwnedVariant::from(7u32))]);
         assert_eq!(session_handle(&wrong), None);
         assert_eq!(session_handle(&HashMap::new()), None);
     }

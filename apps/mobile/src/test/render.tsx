@@ -1,4 +1,4 @@
-import { type MockBackendOptions } from "@voltip/shared/mock";
+import type { MockBackend as SharedMockBackend, MockBackendOptions } from "@voltip/shared/mock";
 import { MockBackend } from "./mock";
 import { render } from "@testing-library/react";
 import { App, type AppProps } from "../App";
@@ -6,7 +6,7 @@ import type { SystemBack } from "../app/back";
 import type { Scanner } from "../app/scanner";
 
 export interface RenderOptions {
-  backend?: MockBackend;
+  backend?: SharedMockBackend;
   mock?: MockBackendOptions;
   scanner?: Scanner | undefined;
   initialScreen?: AppProps["initialScreen"];

@@ -559,7 +559,7 @@ fn real_qwen3_gguf_takes_no_whisper_initial_prompt() {
     let [initial, vocabulary, context] = [Feature::InitialPrompt, Feature::Vocabulary, Feature::ContextPrompt].map(|f| model.supports(f));
     println!("arch={} variant={} initial_prompt={initial} vocabulary={vocabulary} context_prompt={context}", model.arch(), model.variant());
     assert!(!initial, "Qwen3-ASR takes no Whisper initial prompt");
-    assert!(vocabulary && context, "transcribe.cpp 0.4.1 advertises a vocabulary and a context prompt for Qwen3-ASR");
+    assert!(vocabulary && context, "transcribe.cpp advertises a vocabulary and a context prompt for Qwen3-ASR");
     let (samples, _) = voltip_asr_local::decode_wav(&sample_wav()).unwrap();
     let mut session = model.session().unwrap();
     let options = transcribe_cpp::RunOptions {
@@ -994,7 +994,7 @@ fn real_a_loaded_gguf_model_leaves_its_file_free_to_move_and_delete() {
     assert_eq!(first, again, "the model in memory recognises as before");
 }
 
-/// docs/dictation.md §29: transcribe.cpp 0.4.1 looks at a cancel only before a Qwen3-ASR run, so a
+/// docs/dictation.md §29: transcribe.cpp 0.6.0 looks at a cancel only before a Qwen3-ASR run, so a
 /// cancelled take's piece in progress ends as it would have; a cancelled take starts no further
 /// piece, though, and the next take gets the model right after that piece, long before the rest of
 /// the cancelled take would have been recognised.

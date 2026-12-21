@@ -14,7 +14,7 @@
 | `voltip-asr` | `AsrClient::transcribe(wav, language) -> Transcript`：OpenAI 兼容 `POST {base}/v1/audio/transcriptions` multipart（`file`, `model`, `language?`），Bearer token；`AsrConfig.upload = OggOpus` 时 `file` 是 Ogg Opus（`ogg_opus.rs`，§3.9）；`DashscopeClient`：阿里云百炼的 chat / multimodal / 实时 WebSocket 三种协议（§3.4，`duplex` 模块供流式会话用）；错误分类 `Unauthorized / RateLimited / Server / Service / FreeQuotaExhausted / Network / Timeout / BadResponse / Audio` | reqwest 0.13（rustls，multipart，json）、tokio-tungstenite（Mozilla 根证书）、opus-rs | wiremock；本地 WebSocket 假服务 |
 | `voltip-refine` | `RefineClient::refine_with(text, PromptHints) -> Refined`：OpenAI 兼容 `POST {base}/chat/completions`，系统提示词 = 这一次的预设（§21，默认「校对」）+ 语言 + 应用上下文 + 场景要求 + 术语表；`temperature 0.2`；结果去掉包裹引号/代码块 | reqwest | wiremock |
 | `voltip-inject` | `inject(text) -> Injection` 与一次听写一个的剪贴板会话（`begin_session`，§14.3）：保存整个剪贴板（全部格式）→ 写入文本 → 发 `Ctrl+V`（macOS `Cmd+V`）→ 最后一次粘贴后放回原剪贴板；粘贴不可用时把文本留在剪贴板并返回 `Via::Clipboard` + 原因；`Injector` trait + `FakeInjector` | arboard 3.6、enigo 0.6（x11rb / SendInput / CGEvent） | trait 假实现；真实实现只在有显示器时冒烟 |
-| `voltip-asr-local` | 本地引擎（§10）：`catalogue`（6 条目录，含隐藏的 `silero-vad`）、`store`（下载 / 校验 / 安装，§12 辅助条目随首个模型下载）、`transcriber`（`LocalTranscriber`，按条目引擎分派：`gguf.rs` transcribe.cpp、`sherpa.rs` sherpa-onnx；`vad_trim` 时先经 `vad.rs` 裁剪）、`streaming`（`LocalStreamingTranscriber`，§11 实时预览）、`vad`（`VadTrimmer`，§12 Silero VAD 首尾裁剪）、`segmenter`（`VadSegmenterFactory`，§22 长录音在停顿处切段） | transcribe-cpp 0.4.1（静态，CPU；§29.11）、sherpa-onnx 1.13.8（动态）、rubato | 假加载器 / 假 VAD 单测；`tests/real.rs` 四条 `#[ignore]` 真模型测试 |
+| `voltip-asr-local` | 本地引擎（§10）：`catalogue`（6 条目录，含隐藏的 `silero-vad`）、`store`（下载 / 校验 / 安装，§12 辅助条目随首个模型下载）、`transcriber`（`LocalTranscriber`，按条目引擎分派：`gguf.rs` transcribe.cpp、`sherpa.rs` sherpa-onnx；`vad_trim` 时先经 `vad.rs` 裁剪）、`streaming`（`LocalStreamingTranscriber`，§11 实时预览）、`vad`（`VadTrimmer`，§12 Silero VAD 首尾裁剪）、`segmenter`（`VadSegmenterFactory`，§22 长录音在停顿处切段） | transcribe-cpp 0.6.0（静态，CPU；§29.11）、sherpa-onnx 1.13.8（动态）、rubato | 假加载器 / 假 VAD 单测；`tests/real.rs` 四条 `#[ignore]` 真模型测试 |
 | `voltip-core` | `dictation` 模块：状态机 + 编排（含 §11 的解码线程 `run_live` 与 `Listening.live` / `Processing.preview`，§22 长录音 `long.rs`）；`history` 模块：`history.sqlite3`（§4.3，上限 2 万条）、用 AI 预设处理与导出（§22）；`audio_cache` 模块：录音缓存（§26）；`engines` 模块：默认值解析（`option_env!`）与 `EngineSettings`；`models` 模块：模型库端口；秘密经 `SecretStore` | 只依赖 trait（`AudioSource` / `Capture` / `LivePcm` / `Transcriber` / `StreamingTranscriber` / `Refiner` / `Injector` / `ModelManager`），不依赖 cpal / rtrb / reqwest / enigo / sherpa | 假实现驱动完整状态机（`fakes.rs`：`FakeAudio` 带假 tap、`FakeStreaming` 脚本会话、`FakeModels`） |
 | `voltip-reply` | 服务拒绝请求时说了什么（§3.12）：`error_fields`（各服务商错误体的 `code` 与 `message`）、`summary`（要显示的话：消息与代码、HTML 页的标题或正文）、`clean`（合并空白、遮住密钥令牌与账号、截到 200 字） | regex、serde_json | 各服务商的错误体样本、遮盖与截断 |
 | `voltip-net` | 网络代理（§24）：`Network`（进程内的代理计划：跟随系统 / 不使用 / 手动）、`apply`（给 reqwest 客户端加一个每个请求都问计划的代理）、`connect`（为 WebSocket 打开直连、HTTP CONNECT 或 SOCKS5 的 TCP 流）；`on_local_network` 与 `connect_direct`（家居 take 的 Home Assistant 在局域网时直连，§36.3） | reqwest、hyper-util（`client-proxy-system`：系统代理读取，CONNECT 与 SOCKS5 连接器） | 记录请求的假 HTTP / SOCKS5 代理 |
@@ -805,7 +805,7 @@ pub struct HistoryEntry {
 
 | 引擎 | crate | 链接 | 用途 | 实测（本机 CPU，16 s 中文样音） |
 |---|---|---|---|---|
-| `transcribe_cpp`（ggml，GGUF） | `transcribe-cpp = 0.4.1`（2026-10-30 起，此前 0.2.3，§29.11；MIT；`default-features = false`；macOS 打开 `metal`，Linux / Windows 的 `vulkan` 在 `vulkan` 特性后面，§10.6；权重复制进内存，不映射文件） | 源码 cmake 静态链接，**无 DLL**；cargo-xwin 交叉编译已验证 | **默认本地引擎**：Qwen3-ASR 0.6B / 1.7B GGUF，整段识别（VAD 划分的 utterance），30 语种自动检测，自带标点 | 0.6B Q6_K：加载 0.64 s，推理 1.56 s；文本质量最接近云端 1.7B |
+| `transcribe_cpp`（ggml，GGUF） | `transcribe-cpp = 0.6.0`（加载识别权重时显式设置 `metadata_only = false`，0.4.1 的评测见 §29.11；MIT；`default-features = false`；macOS 打开 `metal`，Linux / Windows 的 `vulkan` 在 `vulkan` 特性后面，§10.6；权重复制进内存，不映射文件） | 源码 cmake 静态链接，**无 DLL**；cargo-xwin 交叉编译已验证 | **默认本地引擎**：Qwen3-ASR 0.6B / 1.7B GGUF，整段识别（VAD 划分的 utterance），30 语种自动检测，自带标点 | 0.6B Q6_K：加载 0.64 s，推理 1.56 s；文本质量最接近云端 1.7B |
 | `sherpa_onnx`（ONNX Runtime） | `sherpa-onnx = 1.13.8`（Apache-2.0，`shared`） | 预编译动态库 | **流式预览**（Zipformer transducer，§11）与轻量离线（SenseVoice / Paraformer） | SenseVoice-small：0.20–0.34 s；流式每 100 ms 块 4 ms |
 
 选择理由：Qwen3-ASR 在 transcribe.cpp 里不支持流式（它接受语言提示，Voltip 不传，让模型自己识别语言，§17），但整段质量最好、体积 590–850 MB 可接受、且不依赖任何运行时 DLL；sherpa-onnx 是目前唯一在 CPU 上做到实时部分结果的离线路径。两者都在 `RecognizerLoader` 后面，UI 只看到产品档位，不看到 GGUF / Q6_K / ONNX 这些词。手机端**不**编译任何本地引擎，自己也不识别：它把麦克风经端到端加密通道流给配对的电脑，由电脑识别并插入（§20）。
@@ -940,7 +940,7 @@ issue #192「模型下载，不能设置保存路径？C 盘满了」。用户�
 
 应用内反馈问能否下载 Google MedASR 这类面向专业工作的模型。用户决定（2026-11-30）把它做成第七个内置本地模型。
 
-- **条目**：`medasr`，显示名「医学口述」，档位 `Tier::Medical`（wire `medical`，界面「医学口述（英文）」），transcribe_cpp，`languages: ["en"]`，文件见 §10 的档位表，`max_piece` 30 s（§29.8）。transcribe-cpp 0.4.1 的 `medasr` 架构只识别英文，不检测语言，不接受语言提示，也不支持流式和词汇提示，所以 `language_for` 不给它传语言。
+- **条目**：`medasr`，显示名「医学口述」，档位 `Tier::Medical`（wire `medical`，界面「医学口述（英文）」），transcribe_cpp，`languages: ["en"]`，文件见 §10 的档位表，`max_piece` 30 s（§29.8）。transcribe-cpp 的 `medasr` 架构只识别英文，不检测语言，不接受语言提示，也不支持流式和词汇提示，所以 `language_for` 不给它传语言。
 - **输出转换**（`voltip_core::dictation::markup`，`ModelEntry.markup = Markup::MedAsr`）：
   - 口述的标点 `{period}`、`{comma}`、`{colon}`、`{semicolon}`、`{question mark}`、`{exclamation point}` / `{exclamation mark}` 换成标点，贴在前一个词后面。
   - `{new paragraph}` 空一行，`{new line}` 换行。
@@ -1504,7 +1504,7 @@ fix 侧在 10.5 分钟那一步之后还有三步：在权限存储里撤销授�
 | 否 / 未知 | s | t ≤ s | `proceed` |
 | 否 / 未知 | 任一未知 | | `unknown`（照常注入，如实报告） |
 
-取数链路：`GetForegroundWindow` → `GetWindowThreadProcessId` → `OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION)` → `OpenProcessToken(TOKEN_QUERY)` → `GetTokenInformation(TokenIntegrityLevel)`，取 SID 的最后一个子权限。`OpenInputDesktop` + `GetUserObjectInformationW(UOI_NAME)` 的名字不是 `Default` 即为安全桌面。进程名来自 `QueryFullProcessImageNameW`。`windows-sys` =0.61.2，与 tokio / mio 已引入的版本相同。`unsafe` 只在 `platform/windows.rs`：crate 在 Windows 上 `deny(unsafe_code)`、其它目标 `forbid`，该模块 `#![allow(unsafe_code)]`，每块带 SAFETY 注释，句柄 RAII 关闭。
+取数链路：`GetForegroundWindow` → `GetWindowThreadProcessId` → `OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION)` → `OpenProcessToken(TOKEN_QUERY)` → `GetTokenInformation(TokenIntegrityLevel)`，取 SID 的最后一个子权限。`OpenInputDesktop` + `GetUserObjectInformationW(UOI_NAME)` 的名字不是 `Default` 即为安全桌面。进程名来自 `QueryFullProcessImageNameW`。`windows-sys` 0.101.0。`unsafe` 只在 `platform/windows.rs`：crate 在 Windows 上 `deny(unsafe_code)`、其它目标 `forbid`，该模块 `#![allow(unsafe_code)]`，每块带 SAFETY 注释，句柄 RAII 关闭。
 
 麦克风优先级（`microphone_consent`，先命中先赢）：
 1. 组策略 `HKLM\SOFTWARE\Policies\Microsoft\Windows\AppPrivacy\LetAppsAccessMicrophone`：2 → `denied`，1 → `granted`。
@@ -2406,7 +2406,7 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 
 - **起因**（用户 2026-09-30）：混合录制时，扬声器播放的电脑声音会被麦克风再次录入，几十毫秒后带着房间的混响出现在麦克风里，合成后同一段声音出现两次。用户要求在程序里解决，而不是只提示「外放时请佩戴耳机」；选定的做法（2026-09-30 AskUserQuestion）是只用于混合模式、默认开启、设置里可关、指标达标后才替换耳机提示。
 - **设置**：`RecordingSettings.echo_cancel`，只对混合录音生效：`CaptureOptions::dictation` 只在 `source = mixed` 时置位，壳层映射为 `CaptureSource::Mixed { output_id, echo_cancel }`。
-- **算法**：`sonora` 0.2.0（WebRTC 音频处理模块的纯 Rust 移植）的 AEC3，只开回声消除，保留 WebRTC 对 AEC3 强制的高通滤波，不开降噪和自动增益，以免改变识别听到的人声。参考信号就是混音器配对后的同一批 16 kHz 电脑声音。AEC3 自己估计回声的延迟；参考信号只需不晚于回声，混音器的配对（误差不超过 20 ms）保证了这一点。
+- **算法**：`sonora` 0.3.0（WebRTC 音频处理模块的纯 Rust 移植）的 AEC3，只开回声消除，保留 WebRTC 对 AEC3 强制的高通滤波，不开降噪和自动增益，以免改变识别听到的人声。参考信号就是混音器配对后的同一批 16 kHz 电脑声音。AEC3 自己估计回声的延迟；参考信号只需不晚于回声，混音器的配对（误差不超过 20 ms）保证了这一点。
 - **分帧**（`echo.rs` `EchoCanceller`）：AEC3 一帧 10 ms（160 个样本）。不足一帧的样本留到下一块；交出的样本数与收到的相同，整体晚一帧（开头一帧是静音），AEC3 自身再晚约 8 ms。混音里的人声因此比电脑声音晚约 18 ms，识别察觉不到。
 - **线程**：实测 sonora 每处理一帧要分配约 35 次内存（aec3 0.4.0 约 68 次），音频回调线程里不能这样做。开着回声消除时：
   - 麦克风回调只做配对（`Mixer::pair`，不分配），把配好的样本对推进 2 秒的无锁环形队列，再唤醒混音线程；

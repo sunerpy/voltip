@@ -1,4 +1,5 @@
 import {
+  type Backend,
   type HistoryEntry,
   createTranslator,
   defaultEngineSettings,
@@ -134,7 +135,7 @@ function liveClock() {
 }
 
 /** What the home page shows for the backend's history: the core's answer, turned into tiles. */
-async function homeStatsOf(backend: MockBackend) {
+async function homeStatsOf(backend: Backend) {
   const boundaries = statsBoundaries(Date.now());
   return homeStats(await backend.historyStats(boundaries), boundaries, Date.now());
 }
@@ -653,13 +654,15 @@ describe("Home page", () => {
         );
       });
       const halo = screen.getByTestId("home-halo");
+      // jsdom 31 serializes scale(0.860) as scale(0.86). Check the exact scale.
+      const haloScale = () => Number(/^scale\(([\d.]+)\)$/.exec(halo.style.transform)?.[1]);
       // Idle: nothing opens the microphone, the rings rest and the line says why.
       act(() => {
         vi.advanceTimersByTime(MOCK_METER_INTERVAL_MS * 5);
       });
       expect(backend.activeMeters()).toBe(0);
       expect(screen.getByTestId("home-mic-state")).toHaveTextContent("空闲 · 未打开麦克风");
-      expect(halo.style.transform).toBe("scale(0.860)");
+      expect(haloScale()).toBe(0.86);
       // No 电平 anywhere.
       expect(screen.getByTestId("page-home").textContent).not.toMatch(/电平/);
       // 测试麦克风: the meter runs, the rings follow it, and it closes by itself after 15 s.
@@ -671,7 +674,7 @@ describe("Home page", () => {
         vi.advanceTimersByTime(MOCK_METER_INTERVAL_MS * 2 + 1);
       });
       await waitFor(() => {
-        expect(Number(/scale\(([\d.]+)\)/.exec(halo.style.transform)?.[1])).toBeGreaterThan(0.86);
+        expect(haloScale()).toBeGreaterThan(0.86);
       });
       expect(screen.getByTestId("home-mic-state")).toHaveTextContent(/测试中 · 1[45] 秒/);
       expect(screen.getByTestId("home-mic-test")).toHaveTextContent("停止测试");

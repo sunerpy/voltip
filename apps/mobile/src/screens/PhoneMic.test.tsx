@@ -128,8 +128,9 @@ describe("Phone as microphone (docs/dictation.md §20)", () => {
     await advance(0);
     expect(screen.getByTestId("phone-mic-state")).toHaveTextContent("已取消");
     // Press and release at once: the stop waits for the start and reaches the same take.
-    fireEvent.pointerDown(hold, { pointerId: 2, clientX: 10, clientY: 10 });
-    fireEvent.pointerUp(hold, { pointerId: 2, clientX: 10, clientY: 10 });
+    // jsdom 31 implements pointer capture for its single active mouse pointer (id 1).
+    fireEvent.pointerDown(hold, { pointerId: 1, clientX: 10, clientY: 10 });
+    fireEvent.pointerUp(hold, { pointerId: 1, clientX: 10, clientY: 10 });
     await advance(0);
     const take = backend.peek().phone_take;
     expect(take?.take).toBe(2);
@@ -254,9 +255,9 @@ describe("Phone as microphone (docs/dictation.md §20)", () => {
     await advance(0);
     expect(backend.peek().phone_take?.state.state).toBe("processing");
     await advance(MOCK_ASR_MS + MOCK_REFINE_MS);
-    fireEvent.pointerDown(hold, { pointerId: 3 });
+    fireEvent.pointerDown(hold, { pointerId: 1 });
     await advance(0);
-    fireEvent.pointerCancel(hold, { pointerId: 3 });
+    fireEvent.pointerCancel(hold, { pointerId: 1 });
     await advance(0);
     expect(backend.peek().phone_take?.state.state).toBe("cancelled");
   });

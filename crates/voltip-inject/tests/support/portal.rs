@@ -22,7 +22,7 @@ use reis::eis;
 use reis::event::DeviceCapability;
 use reis::request::EisRequest;
 use xkbcommon::xkb;
-use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue, Value};
+use zbus::{ObjectPath, OwnedObjectPath, OwnedVariant, Variant};
 
 /// `types` bit of a keyboard (xdg-desktop-portal's `org.freedesktop.portal.RemoteDesktop`).
 pub const KEYBOARD: u32 = 1;
@@ -263,7 +263,7 @@ fn lock(state: &Shared) -> MutexGuard<'_, State> {
 /// The fake portal: `org.freedesktop.portal.Desktop` on `bus` while the value lives.
 pub struct FakePortal {
     state: Shared,
-    _conn: zbus::blocking::Connection,
+    _conn: zbus::Connection,
 }
 
 impl FakePortal {
@@ -296,13 +296,14 @@ impl FakePortal {
             fault: Fault::None,
             record: Record::default(),
         }));
-        let builder = zbus::blocking::connection::Builder::address(bus.address.as_str()).and_then(|b| b.name("org.freedesktop.portal.Desktop"));
+        let builder = zbus::connection::Builder::address(bus.address.as_str()).name("org.freedesktop.portal.Desktop");
         let builder = if remote_desktop {
-            builder.and_then(|b| b.serve_at("/org/freedesktop/portal/desktop", RemoteDesktopIface { state: state.clone() }))
+            builder.serve_at("/org/freedesktop/portal/desktop", RemoteDesktopIface { state: state.clone() })
         } else {
-            builder.and_then(|b| b.serve_at("/org/freedesktop/portal/desktop", SettingsIface))
+            builder.serve_at("/org/freedesktop/portal/desktop", SettingsIface)
         };
-        let conn = builder.and_then(zbus::blocking::connection::Builder::build).expect("fake portal on the private bus");
+        // zbus's default runtime keeps serving requests after async_io::block_on returns.
+        let conn = async_io::block_on(builder.build()).expect("fake portal on the private bus");
         Self { state, _conn: conn }
     }
 
@@ -344,18 +345,18 @@ impl FakePortal {
 
 /// `/org/freedesktop/portal/desktop/<kind>/<sender>/<token>`, `sender` without the colon and with
 /// dots as underscores — the path a client can predict before its call.
-fn handle(header: &zbus::message::Header<'_>, kind: &str, options: &HashMap<String, OwnedValue>, key: &str) -> zbus::fdo::Result<OwnedObjectPath> {
+fn handle(header: &zbus::message::Header<'_>, kind: &str, options: &HashMap<String, OwnedVariant>, key: &str) -> zbus::fdo::Result<OwnedObjectPath> {
     let sender = header.sender().ok_or_else(|| zbus::fdo::Error::Failed("no sender".into()))?;
     let sender = sender.as_str().trim_start_matches(':').replace('.', "_");
     let token = string_option(options, key).ok_or_else(|| zbus::fdo::Error::InvalidArgs(format!("{key} missing")))?;
     OwnedObjectPath::try_from(format!("/org/freedesktop/portal/desktop/{kind}/{sender}/{token}")).map_err(|e| zbus::fdo::Error::InvalidArgs(e.to_string()))
 }
 
-fn string_option(options: &HashMap<String, OwnedValue>, key: &str) -> Option<String> {
+fn string_option(options: &HashMap<String, OwnedVariant>, key: &str) -> Option<String> {
     options.get(key).and_then(|v| v.downcast_ref::<&str>().ok().map(str::to_owned))
 }
 
-fn u32_option(options: &HashMap<String, OwnedValue>, key: &str) -> Option<u32> {
+fn u32_option(options: &HashMap<String, OwnedVariant>, key: &str) -> Option<u32> {
     options.get(key).and_then(|v| v.downcast_ref::<u32>().ok())
 }
 
@@ -365,7 +366,7 @@ async fn respond(
     header: &zbus::message::Header<'_>,
     request: &OwnedObjectPath,
     code: u32,
-    results: HashMap<&str, Value<'_>>,
+    results: HashMap<&str, Variant<'_>>,
 ) -> zbus::fdo::Result<()> {
     conn.emit_signal(header.sender().map(|s| s.as_str()), request.as_str(), "org.freedesktop.portal.Request", "Response", &(code, results))
         .await
@@ -380,7 +381,7 @@ struct RemoteDesktopIface {
 impl RemoteDesktopIface {
     async fn create_session(
         &self,
-        options: HashMap<String, OwnedValue>,
+        options: HashMap<String, OwnedVariant>,
         #[zbus(header)] header: zbus::message::Header<'_>,
         #[zbus(connection)] conn: &zbus::Connection,
         #[zbus(object_server)] server: &zbus::ObjectServer,
@@ -408,7 +409,7 @@ impl RemoteDesktopIface {
             state.record.sessions += 1;
             state.sessions.insert(session.to_string(), SessionState::default());
         }
-        let results = HashMap::from([("session_handle", Value::from(session.as_str()))]);
+        let results = HashMap::from([("session_handle", Variant::from(session.as_str()))]);
         respond(conn, &header, &request, 0, results).await?;
         Ok(request)
     }
@@ -416,7 +417,7 @@ impl RemoteDesktopIface {
     async fn select_devices(
         &self,
         session_handle: ObjectPath<'_>,
-        options: HashMap<String, OwnedValue>,
+        options: HashMap<String, OwnedVariant>,
         #[zbus(header)] header: zbus::message::Header<'_>,
         #[zbus(connection)] conn: &zbus::Connection,
         #[zbus(object_server)] server: &zbus::ObjectServer,
@@ -454,14 +455,14 @@ impl RemoteDesktopIface {
         &self,
         session_handle: ObjectPath<'_>,
         _parent_window: &str,
-        options: HashMap<String, OwnedValue>,
+        options: HashMap<String, OwnedVariant>,
         #[zbus(header)] header: zbus::message::Header<'_>,
         #[zbus(connection)] conn: &zbus::Connection,
         #[zbus(object_server)] server: &zbus::ObjectServer,
     ) -> zbus::fdo::Result<OwnedObjectPath> {
         let request = handle(&header, "request", &options, "handle_token")?;
         server.at(request.as_ref(), RequestIface { state: self.state.clone() }).await?;
-        let mut results: HashMap<&str, Value<'_>> = HashMap::new();
+        let mut results: HashMap<&str, Variant<'_>> = HashMap::new();
         let code = {
             let mut state = lock(&self.state);
             let device_types = state.device_types;
@@ -488,9 +489,9 @@ impl RemoteDesktopIface {
                         };
                         state.granted.insert(token.clone());
                         state.record.issued.push(token.clone());
-                        results.insert("restore_token", Value::from(token));
+                        results.insert("restore_token", Variant::from(token));
                     }
-                    results.insert("devices", Value::from(select.types & device_types));
+                    results.insert("devices", Variant::from(select.types & device_types));
                     if let Some(session) = state.sessions.get_mut(session_handle.as_str()) {
                         session.started = true;
                     }
@@ -518,7 +519,7 @@ impl RemoteDesktopIface {
     }
 
     #[zbus(name = "ConnectToEIS")]
-    async fn connect_to_eis(&self, session_handle: ObjectPath<'_>, _options: HashMap<String, OwnedValue>) -> zbus::fdo::Result<zbus::zvariant::OwnedFd> {
+    async fn connect_to_eis(&self, session_handle: ObjectPath<'_>, _options: HashMap<String, OwnedVariant>) -> zbus::fdo::Result<zbus::OwnedFd> {
         let (layout, fault, index) = {
             let mut state = lock(&self.state);
             if state.version < 2 {

@@ -31,9 +31,9 @@ x11rb = { version = "=0.14.0", features = ["xinput"] }
 
 # The low-level keyboard / mouse hooks, their message loop, and SendInput (the mask key; the tests'
 # input); the watch window's class (Gdi), Raw Input, and the wake and unlock notifications
-# (docs/dictation.md §29): the version tokio / mio already pull.
+# (docs/dictation.md §29).
 [target.'cfg(target_os = "windows")'.dependencies]
-windows-sys = { version = "=0.61.2", features = [
+windows-sys = { version = "=0.101.0", features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
     "Win32_System_LibraryLoader",
