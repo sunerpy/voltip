@@ -156,6 +156,10 @@ gh attestation verify Voltip_0.0.4_amd64.deb --repo sunerpy/voltip \
   <img src="./docs/readme/media/voltip-dictation-en.webp" width="720" alt="A note editor with the cursor in it: holding Ctrl+Alt+Space brings up Voltip's overlay, which listens, transcribes and polishes, and the spoken sentence appears at the cursor" />
 </p>
 
+For AI polish you can rely on, sign up for Groq with your GitHub account and enter a free API key
+under Groq on the AI models page. It takes about 3 minutes; see
+[Free AI polish with Groq](https://voltip.firlab.app/recognition/groq) for the steps with screenshots.
+
 For on-device recognition, open Speech models in the sidebar, choose This device and download a
 model: Qwen3-ASR 0.6B (690 MB) is the recommended one, SenseVoice-small (240 MB) the lightest.
 After that no audio leaves the machine.
