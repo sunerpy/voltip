@@ -1,7 +1,10 @@
+import { LOCALE_SETTINGS, localeSettingSchema } from "../schema";
 import { dictationFailureText, dictationPhaseLabel } from "../labels";
 import {
   DEFAULT_LOCALE,
   LOCALES,
+  localeLabel,
+  localeFormat,
   MESSAGES,
   type MessageTree,
   createTranslator,
@@ -53,15 +56,28 @@ describe("i18n dictionaries", () => {
     }
   });
 
+  it("validates interpolation names for every registered language", () => {
+    // A singular can spell out one. The home summary offers the total and remaining
+    // counts so languages can choose either when naming a truncated list.
+    const tokens = (text: string) => new Set(text.match(/\{\w+\}/g) ?? []);
+    for (const path of leafPaths(zhCN)) {
+      const source = lookup(zhCN, path);
+      const expected = tokens(typeof source === "string" ? source : (source?.other ?? ""));
+      for (const locale of LOCALES) {
+        const leaf = lookup(MESSAGES[locale], path);
+        const forms = typeof leaf === "string" ? { text: leaf } : leaf;
+        for (const [form, text] of Object.entries(forms ?? {})) {
+          const found = tokens(text);
+          if (form === "one" && expected.has("{n}")) found.add("{n}");
+          if (path === "dictation.homeTake.more" && found.delete("{more}")) found.add("{n}");
+          expect({ locale, path, form, found }).toEqual({ locale, path, form, found: expected });
+        }
+      }
+    }
+  });
+
   it("the English dictionary carries no CJK text except the language names themselves", () => {
-    const allowed = new Set([
-      "settings.general.locale.zh-cn",
-      "settings.general.locale.zh-tw",
-      "language.zh",
-      "language.yue",
-      "language.ja",
-      "language.ko",
-    ]);
+    const allowed = new Set(["language.zh", "language.yue", "language.ja", "language.ko"]);
     const tree: MessageTree = en;
     const offenders = leafPaths(tree).filter((path) => {
       if (allowed.has(path)) return false;
@@ -85,6 +101,25 @@ describe("i18n dictionaries", () => {
         ),
       ).toEqual([]);
     }
+  });
+});
+
+// PR #301 originally required editing every dictionary, consumer and native language switch.
+describe("the language catalog", () => {
+  it("regression: every dictionary registers one setting and one stable endonym", () => {
+    expect(LOCALE_SETTINGS).toEqual(["system", ...LOCALES.map((tag) => tag.toLowerCase())]);
+    for (const tag of LOCALES) {
+      const setting = localeSettingSchema.parse(tag.toLowerCase());
+      expect(resolveLocale(setting, "und")).toBe(tag);
+      expect(resolveLocale("system", tag)).toBe(tag);
+      expect(localeLabel(setting, createTranslator("en").t)).toBe(localeLabel(setting, zhT.t));
+      expect(localeLabel(setting, zhT.t)).not.toBe("");
+    }
+    expect(localeLabel("zh-cn", createTranslator("zh-TW").t)).toBe("简体中文");
+    expect(localeLabel("zh-tw", zhT.t)).toBe("繁體中文");
+    expect(localeLabel("system", createTranslator("zh-TW").t)).toBe("跟隨系統");
+    expect(localeFormat("zh-TW").separator).toBe("、");
+    expect(localeFormat("en").separator).toBe(", ");
   });
 });
 

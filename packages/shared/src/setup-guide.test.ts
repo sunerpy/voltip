@@ -6,16 +6,11 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { setupPageLabel, setupSteps } from "./engine-drafts";
-import { LOCALES, MESSAGES } from "./i18n";
+import { LOCALES, MESSAGES, localeFormat } from "./i18n";
 import { providerSpec } from "./providers";
 import { PROVIDER_IDS, type ProviderId } from "./schema";
 
 const repo = resolve(import.meta.dirname, "../../..");
-const PAGES = {
-  "zh-CN": "docs/site/zh/recognition/providers.md",
-  "zh-TW": "docs/site/zh/recognition/providers.md",
-  en: "docs/site/recognition/providers.md",
-} as const;
 /** Nothing to set up: the built-in service comes with the app, this device's models are cards of
  *  their own. */
 const SETTLED: readonly ProviderId[] = ["builtin", "local"];
@@ -51,7 +46,15 @@ describe("setup guide (docs/dictation.md §3.16)", () => {
 
   it("has a section for every provider on the providers page, in every language", () => {
     for (const locale of LOCALES) {
-      const page = readFileSync(resolve(repo, PAGES[locale]), "utf8");
+      const page = readFileSync(
+        resolve(
+          repo,
+          "docs/site",
+          localeFormat(locale).guide === "zh" ? "zh" : "",
+          "recognition/providers.md",
+        ),
+        "utf8",
+      );
       const headings = page.split("\n").filter((line) => line.startsWith("## "));
       const unmarked = vendors.filter(
         (id) => headings.filter((line) => line.trimEnd().endsWith(`{#${anchor(id)}}`)).length !== 1,

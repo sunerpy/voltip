@@ -43,6 +43,8 @@ export interface BubbleStatus {
   pasteDisclosureAccepted: boolean;
   /** 手势粘贴's accessibility service is enabled in the system and connected. */
   accessibilityEnabled: boolean;
+  /** The service name in Android's settings follows the system, even with an app override. */
+  accessibilityLabel: string;
   autoStowSeconds: AutoStowSeconds;
 }
 
@@ -158,6 +160,12 @@ function flag(record: Record<string, unknown>, key: string): boolean {
   return v;
 }
 
+function serviceLabel(value: unknown): string {
+  if (typeof value !== "string" || !value.trim())
+    throw new Error("bubble status: missing service label");
+  return value;
+}
+
 /** 空闲时自动收起's seconds; a value the settings page does not offer reads as off, as the native
  *  side reads it (BubblePrefs.autoStowSeconds). */
 function autoStowSeconds(value: unknown): AutoStowSeconds {
@@ -184,6 +192,7 @@ export function parseBubbleStatus(json: string): BubbleStatus {
     directPasteEnabled: flag(value, "directPasteEnabled"),
     pasteDisclosureAccepted: flag(value, "pasteDisclosureAccepted"),
     accessibilityEnabled: flag(value, "accessibilityEnabled"),
+    accessibilityLabel: serviceLabel(value["accessibilityLabel"]),
     autoStowSeconds: autoStowSeconds(value["autoStowSeconds"]),
   };
 }

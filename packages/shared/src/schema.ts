@@ -2,6 +2,7 @@
 // serde output documented in docs/frontend.md §3; events that fail validation are
 // dropped by the backends rather than half-applied.
 import { z } from "zod";
+import { LOCALE_SETTINGS } from "./i18n/catalog.generated";
 
 /** The built-in themes, in the order 设置 › 外观 and the theme menu list them: 澄空 (the default
  *  since 0.1.1) and its dark twin 夜空 first. */
@@ -402,7 +403,7 @@ export function defaultContextSharing(): ContextSharing {
 }
 
 /** UI language as persisted by the core: `system` follows the OS / webview language. */
-export const LOCALE_SETTINGS = ["system", "zh-cn", "zh-tw", "en"] as const;
+export { LOCALE_SETTINGS };
 export const localeSettingSchema = z.enum(LOCALE_SETTINGS);
 export type LocaleSetting = z.infer<typeof localeSettingSchema>;
 

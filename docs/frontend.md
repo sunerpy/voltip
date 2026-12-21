@@ -220,12 +220,21 @@ type UiEvent = { type: "state" } & UiState | { type: "identity" } & DeviceIdenti
 ### 7.1 语言
 
 - **来源**：`state.settings.locale`（`"system" | "zh-cn" | "zh-tw" | "en"`，核心持久化）。`resolveLocale(setting, navigator.language)`（`packages/shared/src/i18n/runtime.ts`）：中文优先按文字系统解析，`zh-Hant` 为繁体，`zh-Hans` 为简体。未指定文字系统时，`zh-TW`、`zh-HK`、`zh-MO` 用繁体，其他中文环境用简体。其余语言回落到英文。主窗口和悬浮窗共用本机设置，手机独立选择，指南的两种中文界面均打开 `/zh/`。`<html lang>` 跟随解析结果（`zh-CN` / `zh-TW` / `en-US`）。
-- **字典**：`packages/shared/src/i18n/zh-CN.ts`（键集的唯一真相，`Messages = typeof zhCN`）、从简体翻译的 `zh-TW.ts` 与 `en.ts`（后两份都满足 `Messages`，缺键或多键都会报类型错误）。嵌套键，叶子是字符串（`{name}` 插值）或 `{ one, other }` 复数对（`{n} 条` vs `{n} entry` / `{n} entries`，中文永远取 `other`）。`t(key, params?)` 的 `key` 是 `MessageKey`（`LeafPaths<Messages>`），拼错编译不过；运行时缺键返回键名本身，肉眼可见而不是空白。
+- **字典**：`packages/shared/src/i18n/zh-CN.ts`（键集的唯一真相，`Messages = Dictionary<typeof zhCN>`）、从简体翻译的 `zh-TW.ts` 与 `en.ts`（后两份都满足 `Messages`，缺键或多键都会报类型错误）。嵌套键，叶子是字符串（`{name}` 插值）或 `{ one, other }` 复数对（`{n} 条` vs `{n} entry` / `{n} entries`，中文永远取 `other`）。`t(key, params?)` 的 `key` 是 `MessageKey`（`LeafPaths<Messages>`），拼错编译不过；运行时缺键返回键名本身，肉眼可见而不是空白。
 - **接入**：`packages/ui` 导出 `I18nProvider` / `useI18n()`（`{ locale, tag, t, messages }`）/ `useT()` / `useLocale()`；没有 provider 时一律 `zh-CN`，所以组件默认文案不变、既有测试不变。桌面 `App.tsx` 与手机 `App.tsx` 在 `BackendProvider` 内挂 `LocaleProvider`（`systemLanguage` prop 供测试注入 OS 语言；`renderApp` 默认 `zh-CN`，因为 jsdom 自报 `en-US`）。
 - **覆盖范围**：`packages/ui` 内含文案的组件（TitleBar 搜索 tooltip 与窗口控制、Sidebar、Dialog `Esc 取消`、CommandPalette、Pill / LiveCaption、Banner、各可视化组件的 aria 默认名、ThemeTile 主题名）；`apps/desktop` 全部页面、shell、对话框、命令菜单、页脚快捷键、引导、胶囊文案、toast、`page-meta` 标题与读数标签、`labels.ts` 助手；`apps/mobile` 全部屏幕。设置分组、权限表、触发方式、后端矩阵备注等原 fixture 文案迁入字典，fixture 只剩 id / 状态 / 深链。日期：`Intl.DateTimeFormat(locale)`（`features/history/stats.ts` `dayLabel` / `todayLabel`；今天 / 昨天 → Today / Yesterday）。
 - **不翻译的东西**：模型 id、主机名、命令名、`settings.json` 键、keycaps、`voltip://` 链接、示例词条 / 规则 / 历史文本等用户或核心产生的数据（历史文本节点带 `data-user-text`）；语言选项以各自语言书写（`简体中文` / `繁體中文` / `English`）。
 - **失败码**：`DictationPhase.failed.code`（`no_speech | audio | asr | refine | inject | no_selection | selection_too_long | selection | edit_unavailable | edit_in_terminal | unknown`）由 `dictationFailureText` / `takeFailureText` 映射为本地化短句，`unknown` 或缺 `code` 回落到核心的 `message`。
 - **语音编辑（`docs/dictation.md` §19）**：设置 › 热键的「编辑选中文本」行（第二个 `useChordRecorder`，与听写录制器互斥；「关闭 / 启用」；`edit_registered` / `edit_error`；没有润色密钥时注明需要 AI 润色服务）；胶囊 `tag="编辑"`（`KindTag`，listening / locked / processing / inserted / error / cancel-armed 前导）；首页阶段行与最近结果表、历史页的编辑行（「编辑」徽标、「指令 → 结果」、详情里可展开的原选区，复制取改写结果，搜索匹配指令与原选区）。
+
+#### 新增一种界面语言
+
+1. 在 `packages/shared/src/i18n/` 复制一份带类型的词典（例如 `en.ts`），文件名用规范的 BCP 47 标签，例如 `fr.ts`。保留 `messages` 和 `language` 两个导出。键集来自 `zh-CN.ts`，繁体中文直接从简体中文翻译。
+2. 在这一个文件中翻译界面和 `language.native` 下的托盘、钥匙串、系统权限文案。保留占位符。复数使用 `Intl.PluralRules`，可在 `one`、`other` 之外填写 `zero`、`two`、`few`、`many`，未提供时用 `other`。
+3. 填写语言自称、排列顺序、日期与列表样式、系统别名、Windows 语言 ID、Android 资源目录和 macOS 语言目录名。完整 ID 优先于 Windows 主语言 ID，区域或文字系统优先于基础语言。每个别名只能属于一种语言。选择已存在的指南语言和旧版本可读的回退值。
+4. 在仓库根执行 `pnpm locales:sync`，一并提交生成的静态注册表、原生资源、打包映射和场景名称。无需修改其他词典、语言选择页面、枚举或同步协议。用 `pnpm locales:check` 验证生成结果，`make verify` 也会执行该检查。检查跟随系统、手动选择、切换后重启、窄屏和权限提示。
+
+桌面分段控件按空间换行，手机应用使用单选列表，手机网页视图使用两列。用户只选择本机界面语言，托盘、悬浮窗和悬浮球自动跟随。系统授权弹窗使用系统语言。同步镜像保留电脑的语言选择，手机自己的界面设置独立。
 
 ### 7.2 自动更新
 
@@ -243,7 +252,7 @@ type UiEvent = { type: "state" } & UiState | { type: "identity" } & DeviceIdenti
 - 一个概念只用一个词，用下表的写法。「本地」指在这台电脑上处理（本地模型、本地识别），「本机」指这台设备本身（本机指纹、仅保存在本机）。中文界面不夹英文术语，产品名、模型名、按键名和平台名除外（Voltip、Qwen3-ASR、Ctrl、Windows）。
 - 密码学名称（X25519、ChaCha20-Poly1305、Noise XX）只出现在以「技术细节：」开头的一行里（`devices.syncPanel.crypto`）。
 - 核心和壳层的报错原文带有 `scenes:`、`phone text:` 这类机器前缀，界面显示前由 `coreMessageText`（`packages/shared/src/labels.ts`）去掉。
-- 守卫：`packages/shared/src/i18n/copy.test.ts` 用下表左栏和一张口语词表扫描两种语言的全部叶子。只有胶囊规格页（`/overlay`，只在开发构建里加载）读取的键豁免，同一测试确认发行代码不读取这些键。
+- 守卫：`packages/shared/src/i18n/copy.test.ts` 用下表左栏和一张口语词表扫描每种语言的全部叶子。只有胶囊规格页（`/overlay`，只在开发构建里加载）读取的键豁免，同一测试确认发行代码不读取这些键。
 
 | 内部词 | 中文界面 | English UI |
 |---|---|---|

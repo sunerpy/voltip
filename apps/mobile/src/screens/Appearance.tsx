@@ -1,4 +1,10 @@
-import { LOCALE_SETTINGS, type LocaleSetting, THEME_IDS, type ThemeId } from "@voltip/shared";
+import {
+  LOCALE_SETTINGS,
+  type LocaleSetting,
+  THEME_IDS,
+  type ThemeId,
+  localeLabel,
+} from "@voltip/shared";
 import {
   Card,
   Segmented,
@@ -37,11 +43,8 @@ export function Appearance() {
           onChange={(locale) => {
             void backend.invoke("settings_set_locale", { locale });
           }}
-          options={LOCALE_SETTINGS.map((value) => ({
-            value,
-            label: t(`settings.general.locale.${value}`),
-          }))}
-          className="grid! h-auto! w-full grid-cols-2 gap-1 [&>button]:min-h-11 [&>button]:whitespace-normal"
+          options={LOCALE_SETTINGS.map((value) => ({ value, label: localeLabel(value, t) }))}
+          className="grid! h-auto! w-full grid-cols-2 gap-1 [&>button]:min-h-11 [&>button]:wrap-anywhere [&>button]:whitespace-normal"
         />
       </SettingsSection>
       <SettingsSection title={t("settings.appearance.themeGroup")}>

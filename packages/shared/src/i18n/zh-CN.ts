@@ -1,6 +1,51 @@
 // Simplified Chinese: the source of truth for the key set (`Messages = typeof zhCN`). Every
-// user-visible string of the webviews lives here or in `en.ts`; code identifiers, hosts, model ids
+// locale implements these keys. Code identifiers, hosts, model ids
 // and keycaps stay literal in the components.
+import type { Dictionary, LanguageDefinition } from "./definition";
+
+export const language = {
+  order: 10,
+  name: "简体中文",
+  intl: "zh-CN",
+  aliases: ["zh", "zh-Hans"],
+  legacy: "zh-cn",
+  guide: "zh",
+  separator: "、",
+  dateStyle: "long",
+  windows: [],
+  primary: 4,
+  mac: "zh-Hans",
+  android: "values-zh-rCN",
+  native: {
+    open: "打开 Voltip",
+    copyLast: "复制上一条结果",
+    settings: "设置…",
+    checkUpdate: "检查更新…",
+    quit: "退出 Voltip",
+    listening: "Voltip · 正在听写",
+    processing: "Voltip · 正在处理",
+    polish: "AI 润色",
+    polishToggle: "启用 AI 润色",
+    macKeychain: [
+      "Voltip 需要钥匙串",
+      "Voltip 把密钥和设备身份保存在钥匙串中。请解锁钥匙串，并在系统询问时允许 Voltip 访问，然后重新打开 Voltip。",
+    ],
+    windowsKeychain: [
+      "Voltip 需要凭据管理器",
+      "Voltip 把密钥和设备身份保存在 Windows 凭据管理器中。请确认凭据管理器服务正在运行，然后重新打开 Voltip。",
+    ],
+    linuxKeychain: [
+      "Voltip 需要系统钥匙串",
+      "Voltip 把密钥和设备身份保存在系统钥匙串中。请启动并解锁 GNOME Keyring 或 KWallet（Secret Service），然后重新打开 Voltip。",
+    ],
+    microphone: "Voltip 只在你听写时录音，用来把语音转成文字。",
+    audioCapture: "Voltip 只在你选择录制电脑声音并开始听写时，录制电脑播放的声音。",
+    accessibilityLabel: "Voltip 手势粘贴",
+    accessibilityDescription:
+      "Voltip 悬浮球使用此服务查询焦点输入框所属的应用和窗口。只开启滑动粘贴时，内滑到粘贴位置才查询。开启直接粘贴时，开始录音就查询。识别完成后，只有同一输入框仍有焦点时才请求粘贴一次。Voltip 跳过密码框，不读取输入框中已有的文字，也不保存或上传这些信息。",
+  },
+} satisfies LanguageDefinition;
+
 export const zhCN = {
   common: {
     cancel: "取消",
@@ -3001,9 +3046,8 @@ export const zhCN = {
       title: "通用",
       lede: "界面语言、设置向导与自动更新。主窗口和悬浮窗共用语言和更新设置，手机可单独设置。",
       language: "语言",
-      languageHelp:
-        "「跟随系统」按操作系统的语言选择：简体中文环境用简体中文，繁体中文环境用繁體中文，其他环境用英文。",
-      locale: { system: "跟随系统", "zh-cn": "简体中文", "zh-tw": "繁體中文", en: "English" },
+      languageHelp: "「跟随系统」使用设备的显示语言。暂不支持的语言会显示为英文。",
+      locale: { system: "跟随系统" },
       guide: "设置向导",
       guideHelp:
         "逐步检查权限、快捷键和语音模型，再试说一句。默认设置开箱即用，首次启动不再自动打开。",
@@ -4469,11 +4513,11 @@ export const zhCN = {
         "按住说话后直接松开，或轻点结束，即可粘贴到录音开始时的输入框。两个开关可分别使用。",
       pasteDisclosureTitle: "开启自动粘贴",
       pasteDisclosure:
-        "两个开关可分别使用。Voltip 通过无障碍服务查询当前获得焦点的输入框属于哪个应用和窗口。只开「滑动松手自动粘贴」时，内滑到粘贴位置才查询。开启「直接粘贴」时，开始录音就查询。识别完成后先复制结果，若同一非密码输入框仍有焦点，再请求粘贴一次。Voltip 不读取输入框中已有的文字，也不保存或上传这些信息。请在系统「无障碍」设置中启用「Voltip 手势粘贴」，可随时在那里关闭。",
+        "两个开关可分别使用。Voltip 通过无障碍服务查询当前获得焦点的输入框属于哪个应用和窗口。只开「滑动松手自动粘贴」时，内滑到粘贴位置才查询。开启「直接粘贴」时，开始录音就查询。识别完成后先复制结果，若同一非密码输入框仍有焦点，再请求粘贴一次。Voltip 不读取输入框中已有的文字，也不保存或上传这些信息。请在系统「无障碍」设置中启用「{service}」，可随时在那里关闭。",
       pasteAgree: "同意并开启",
       pasteDecline: "暂不开启",
       pasteNeedsService:
-        "还需在系统「无障碍」设置中启用「Voltip 手势粘贴」。启用之前，识别结果只会复制。",
+        "还需在系统「无障碍」设置中启用「{service}」。启用之前，识别结果只会复制。",
       pasteRestricted:
         "从 GitHub 下载安装的 Voltip 在 Android 13 及以上版本中，无障碍开关默认受限：请先在「应用信息」右上角的菜单中选择「允许受限制的设置」。从 Google Play 安装不受此限制。",
       openAppInfo: "应用信息",
@@ -4601,4 +4645,6 @@ export const zhCN = {
   },
 };
 
-export type Messages = typeof zhCN;
+export type Messages = Dictionary<typeof zhCN>;
+
+export { zhCN as messages };

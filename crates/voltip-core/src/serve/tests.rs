@@ -235,6 +235,38 @@ fn the_host_choices_are_checked_against_the_lists_it_starts_with() {
     assert!(DefaultChoices { language: Some("!!".into()), ..DefaultChoices::default() }.resolve(&presets, &scenes).is_err());
 }
 
+/// PR #301: choosing the Traditional Chinese label shown in the interface yielded no
+/// match for either a scene or an AI preset. A custom name still wins over a label.
+#[test]
+fn regression_localized_scene_and_preset_names_work_in_the_local_service() {
+    let coding = builtin(BuiltinScene::Coding);
+    let scenes = std::slice::from_ref(&coding);
+    assert_eq!(find_scene(" 編程開發 ", scenes).map(|s| s.id), Some(coding.id));
+    assert_eq!(find_preset(" 重點紀要 ", &[]), Some(PresetId::Builtin(BuiltinPreset::Notes)));
+
+    let mine = user_scene("編程開發", &[], SceneOverrides::default());
+    let personal = custom("重點紀要", "整理會議內容");
+    let scenes = [coding, mine];
+    assert_eq!(find_scene("編程開發", &scenes).map(|s| s.id), Some(scenes[1].id));
+    assert_eq!(find_preset("重點紀要", std::slice::from_ref(&personal)), Some(PresetId::Custom(personal.id)));
+}
+
+/// A new translation must not accidentally select a different built-in with the same label.
+#[test]
+fn every_interface_language_names_the_same_builtin_choices() {
+    let scenes = BuiltinScene::ALL.map(builtin);
+    for language in crate::Language::ALL {
+        for category in BuiltinScene::ALL {
+            let name = language.scene_name(category.as_str()).unwrap();
+            assert_eq!(find_scene(name, &scenes).and_then(|s| s.builtin), Some(category), "{language:?}: {name}");
+        }
+        for preset in BuiltinPreset::ALL {
+            let name = language.preset_name(preset.as_str()).unwrap();
+            assert_eq!(find_preset(name, &[]), Some(PresetId::Builtin(preset)), "{language:?}: {name}");
+        }
+    }
+}
+
 #[test]
 fn every_listed_model_selects_what_it_names() {
     let mut lists = Lists::new();

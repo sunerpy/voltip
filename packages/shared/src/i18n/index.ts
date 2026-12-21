@@ -1,22 +1,28 @@
 // Public i18n surface: dictionaries, `MessageKey`, `createTranslator(locale)` and the plain
 // `translate(locale, key, params)` used by the label helpers in `labels.ts`.
-import { en } from "./en";
+import { LANGUAGES, MESSAGES } from "./catalog.generated";
+import type { LocaleSetting } from "../schema";
 import { type LeafPaths, type Locale, type Params, format, intlTag } from "./runtime";
-import { type Messages, zhCN } from "./zh-CN";
-import { zhTW } from "./zh-TW";
+import type { Messages } from "./zh-CN";
 
 export * from "./runtime";
 export { en } from "./en";
 export { type Messages, zhCN } from "./zh-CN";
 export { zhTW } from "./zh-TW";
 
-export const MESSAGES: Readonly<Record<Locale, Messages>> = { "zh-CN": zhCN, "zh-TW": zhTW, en };
+export { MESSAGES };
 
 /** Every leaf key of the dictionary, dot-joined (`shell.nav.home`). */
 export type MessageKey = LeafPaths<Messages>;
 
 /** `t("count.entries", { n: 3 })` → `3 条` / `3 entries`. */
 export type TFunction = (key: MessageKey, params?: Params) => string;
+
+/** The system option follows the UI language. Each language names itself. */
+export function localeLabel(setting: LocaleSetting, t: TFunction): string {
+  if (setting === "system") return t("settings.general.locale.system");
+  return Object.values(LANGUAGES).find((item) => item.setting === setting)?.name ?? setting;
+}
 
 export interface Translator {
   locale: Locale;

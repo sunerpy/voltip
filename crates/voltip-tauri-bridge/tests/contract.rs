@@ -3806,6 +3806,10 @@ fn builtin_scenes_fixture_matches_the_core() {
     let rows: Vec<Value> = BuiltinScene::ALL
         .into_iter()
         .map(|scene| {
+            let names: std::collections::BTreeMap<_, _> = voltip_core::Language::ALL
+                .iter()
+                .map(|lang| (lang.tag(), lang.scene_name(scene.as_str()).expect("each language names every built-in scene")))
+                .collect();
             json!({
                 "id": scene,
                 "templates": {
@@ -3816,7 +3820,7 @@ fn builtin_scenes_fixture_matches_the_core() {
                 },
                 "terms": voltip_core::vocabulary::packs::terms(scene),
                 // The names the history's search finds it by; the dictionaries must say the same.
-                "names": { "zh-CN": scene.display_name(), "en": scene.english_name() },
+                "names": names,
             })
         })
         .collect();

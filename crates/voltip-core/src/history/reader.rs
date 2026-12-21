@@ -210,8 +210,18 @@ impl HistoryReader {
             filter.push_str(" AND outcome <> 'inserted'");
         }
         if let Some(needle) = derived::search_needle(&query.query) {
-            filter.push_str(" AND instr(search, ?) > 0");
+            let scenes = derived::additional_scene_matches(&needle);
+            filter.push_str(" AND (instr(search, ?) > 0");
             args.push(Value::Text(needle));
+            if !scenes.is_empty() {
+                // scene_id is a per-device UUID. Only the category in the stored scene is
+                // stable across devices. A malformed row must not abort the whole search.
+                filter.push_str(" OR CASE WHEN scene_id IS NOT NULL AND json_valid(json) THEN json_extract(json, '$.scene.builtin') END IN (");
+                filter.push_str(&vec!["?"; scenes.len()].join(","));
+                filter.push(')');
+                args.extend(scenes.into_iter().map(|id| Value::Text(id.to_owned())));
+            }
+            filter.push(')');
         }
         let page = self.read(|conn| {
             let total = count(conn, "SELECT COUNT(*) FROM entries", [])?;

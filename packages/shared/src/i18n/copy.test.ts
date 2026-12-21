@@ -102,7 +102,7 @@ function specSheetOnly(path: string): boolean {
 
 function leafText(tree: MessageTree, path: string): string {
   const leaf = lookup(tree, path);
-  return typeof leaf === "string" ? leaf : `${leaf?.one ?? ""} ${leaf?.other ?? ""}`;
+  return typeof leaf === "string" ? leaf : Object.values(leaf ?? {}).join(" ");
 }
 
 /** The words a reader sees: `{hotkey}` is filled in by the code, not read as the word. */
@@ -129,7 +129,9 @@ function releaseSources(): string[] {
   };
   for (const root of roots) walk(resolve(repo, root));
   return out.filter(
-    (path) => !path.endsWith("OverlaySheet.tsx") && !/i18n[\\/](zh-CN|zh-TW|en)\.ts$/.test(path),
+    (path) =>
+      !path.endsWith("OverlaySheet.tsx") &&
+      !LOCALES.some((tag) => path.endsWith(join("i18n", tag + ".ts"))),
   );
 }
 
@@ -138,8 +140,11 @@ describe("interface copy", () => {
     const offenders: string[] = [];
     for (const locale of LOCALES) {
       const tree: MessageTree = MESSAGES[locale];
-      const words =
-        locale !== "en" ? [...ZH_JARGON, ...ZH_COLLOQUIAL] : [...EN_JARGON, ...EN_COLLOQUIAL];
+      const words = locale.startsWith("zh-")
+        ? [...ZH_JARGON, ...ZH_COLLOQUIAL]
+        : locale === "en"
+          ? [...EN_JARGON, ...EN_COLLOQUIAL]
+          : [];
       for (const path of leafPaths(tree)) {
         if (specSheetOnly(path)) continue;
         const text = shownWords(leafText(tree, path));

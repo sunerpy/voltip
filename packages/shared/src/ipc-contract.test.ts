@@ -67,7 +67,7 @@ import {
   suggestionsAnswerSchema,
   undoOutcomeSchema,
 } from "./schema";
-import { translate } from "./i18n";
+import { LOCALES, translate } from "./i18n";
 import { type EngineResolveInput, PROVIDER_CATALOGUE, resolveEngineStatus } from "./providers";
 import { TauriBackend } from "./tauri-backend";
 
@@ -2126,19 +2126,20 @@ describe("history queries (docs/dictation.md section 4.4)", () => {
     );
   });
 
-  it("the built-in scenes' names in both dictionaries are the ones the core's search finds", () => {
+  it("the built-in scenes' names in every dictionary are the ones the core's search finds", () => {
     const rows = z
       .array(
         z.object({
           id: builtinSceneSchema,
-          names: z.object({ "zh-CN": z.string(), en: z.string() }),
+          names: z.record(z.enum(LOCALES), z.string().min(1)),
         }),
       )
       .parse(loadFixture("scenes-builtin.json"));
     expect(rows).toHaveLength(7);
     for (const row of rows) {
-      expect(translate("zh-CN", `builtinScenes.${row.id}.name`)).toBe(row.names["zh-CN"]);
-      expect(translate("en", `builtinScenes.${row.id}.name`)).toBe(row.names.en);
+      for (const locale of LOCALES) {
+        expect(translate(locale, `builtinScenes.${row.id}.name`)).toBe(row.names[locale]);
+      }
     }
   });
 });

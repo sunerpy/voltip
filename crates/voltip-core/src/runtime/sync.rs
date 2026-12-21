@@ -42,8 +42,13 @@ struct Pending {
     epoch: Option<Uuid>,
     since: u64,
     profile: Option<[u8; 32]>,
-    supports_zh_tw: bool,
+    supported_locales: Vec<String>,
     at: Instant,
+}
+
+/// The original locale names are understood by every phone and need no advertisement.
+fn extra_locales() -> Vec<String> {
+    Locale::ALL.iter().copied().filter(|locale| locale.legacy() != *locale).map(|locale| locale.setting().to_owned()).collect()
 }
 
 /// The phone's view of one computer that is online.
@@ -113,7 +118,7 @@ pub(super) struct SyncState {
     told: Option<(u64, [u8; 32])>,
     /// The settings now, rebuilt when they change.
     profile: Option<(Profile, [u8; 32])>,
-    /// Built only when a zh-tw computer answers an older phone. Its tag must name what the
+    /// Built only when a phone cannot read the computer's locale. Its tag must name what the
     /// phone actually stores, so the first request after an upgrade gets the real locale.
     legacy_profile: Option<(Profile, [u8; 32])>,
     // ---- phone ----
@@ -347,7 +352,15 @@ impl Runtime {
 
     // ---------------- computer ----------------
 
-    pub(super) async fn on_mirror_request(&mut self, key: PublicKey, req: u32, epoch: Option<Uuid>, since: u64, profile: Option<&[u8]>, supports_zh_tw: bool) {
+    pub(super) async fn on_mirror_request(
+        &mut self,
+        key: PublicKey,
+        req: u32,
+        epoch: Option<Uuid>,
+        since: u64,
+        profile: Option<&[u8]>,
+        supported_locales: Vec<String>,
+    ) {
         if self.sync_role() != SyncRole::Computer {
             return;
         }
@@ -358,12 +371,13 @@ impl Runtime {
         }
         self.cancel_bulk(&key, BulkKind::Reply);
         let phone = self.sync.phones.entry(key).or_default();
-        phone.pending = Some(Pending { req, epoch, since, profile: profile.and_then(|t| <[u8; 32]>::try_from(t).ok()), supports_zh_tw, at: Instant::now() });
+        phone.pending = Some(Pending { req, epoch, since, profile: profile.and_then(|t| <[u8; 32]>::try_from(t).ok()), supported_locales, at: Instant::now() });
         phone.told = false;
     }
 
-    /// The settings this phone can read, with the tag of that exact profile.
-    fn current_profile(&mut self, supports_zh_tw: bool) -> (&Profile, [u8; 32]) {
+    /// The settings this phone can read, with the tag of that exact profile. An older phone
+    /// advertises an empty list. The computer itself (`None`) tracks every change.
+    fn current_profile(&mut self, phone_locales: Option<&[String]>) -> (&Profile, [u8; 32]) {
         if self.profile_dirty.swap(false, Ordering::Relaxed) || self.sync.profile.is_none() {
             let engines = self.resolved_engines().status();
             let profile = Profile::new(&self.settings, &engines, self.presets.presets(), self.dictionary.entries(), self.rules.rules(), self.scenes.scenes());
@@ -372,9 +386,10 @@ impl Runtime {
             self.sync.legacy_profile = None;
         }
         let Some((profile, tag)) = &self.sync.profile else { unreachable!("set above") };
-        if !supports_zh_tw && profile.locale == Locale::ZhTw {
+        let fallback = profile.locale.legacy();
+        if fallback != profile.locale && phone_locales.is_some_and(|tags| !tags.iter().any(|tag| tag == profile.locale.setting())) {
             let (legacy, legacy_tag) = self.sync.legacy_profile.get_or_insert_with(|| {
-                let legacy = Profile { locale: Locale::ZhCn, ..profile.clone() };
+                let legacy = Profile { locale: fallback, ..profile.clone() };
                 let tag = legacy.tag();
                 (legacy, tag)
             });
@@ -394,7 +409,7 @@ impl Runtime {
         for (key, req) in due {
             let Some(record) = self.trusted.get_by_key(&key) else { continue };
             let generation = record.sync_gen;
-            let (profile, tag) = self.current_profile(req.supports_zh_tw);
+            let (profile, tag) = self.current_profile(Some(&req.supported_locales));
             if req.profile != Some(tag) {
                 let mut body =
                     BulkBody::MirrorProfile { req: req.req, generation, tag: serde_bytes::ByteBuf::from(tag.to_vec()), profile: Box::new(profile.clone()) };
@@ -426,7 +441,7 @@ impl Runtime {
             return;
         }
         let head = self.history.head();
-        let (_, tag) = self.current_profile(true);
+        let (_, tag) = self.current_profile(None);
         if self.sync.told == Some((head, tag)) {
             return;
         }
@@ -563,7 +578,7 @@ impl Runtime {
             epoch: state.epoch,
             since: state.applied,
             profile: state.profile_tag.map(|t| serde_bytes::ByteBuf::from(t.to_vec())),
-            supports_zh_tw: true,
+            supported_locales: extra_locales(),
         };
         if let Err(e) = self.send_app(key, &msg).await {
             tracing::debug!(error = %e, "sync request not sent; asked again later");
@@ -863,24 +878,38 @@ mod tests {
         let store = Arc::new(voltip_identity::MemorySecretStore::new());
         let (mut rt, _inbox, _handle, _events) = AppCore::build(CoreConfig::new(dir.path().to_path_buf()), store, crate::dictation::fakes::ports()).unwrap();
         rt.settings.locale = Locale::ZhTw;
-        let (profile, tag) = rt.current_profile(false);
+        let (profile, tag) = rt.current_profile(Some(&[]));
         let body = BulkBody::MirrorProfile { req: 1, generation: 0, tag: serde_bytes::ByteBuf::from(tag.to_vec()), profile: Box::new(profile.to_owned()) };
         let bytes = body.encode().unwrap();
         let old: OldReply = ciborium::from_reader(bytes.as_slice()).expect("0.3.3 must be able to decode the settings");
         assert!(matches!(old.profile.locale, OldLocale::ZhCn));
         assert_eq!(tag, profile.tag(), "the tag belongs to the settings sent");
 
-        let (current, current_tag) = rt.current_profile(true);
+        let supported = super::extra_locales();
+        let (current, current_tag) = rt.current_profile(Some(&supported));
         assert_eq!(current.locale, Locale::ZhTw);
         assert_eq!(current_tag, current.tag());
         assert_ne!(tag, current_tag, "an upgraded phone holding the compatibility copy must fetch again");
-        assert_eq!(rt.current_profile(false).1, tag, "the two phones can sync side by side");
+        assert_eq!(rt.current_profile(None).1, current_tag, "notifications track the actual desktop settings");
+        assert_eq!(rt.current_profile(Some(&[])).1, tag, "the two phones can sync side by side");
+        assert_eq!(rt.current_profile(Some(&["future-locale".into()])).1, tag, "the phone must list this particular locale");
 
         rt.settings.locale = Locale::En;
         rt.profile_dirty.store(true, std::sync::atomic::Ordering::Relaxed);
-        let (updated, updated_tag) = rt.current_profile(false);
+        let (updated, updated_tag) = rt.current_profile(Some(&[]));
         assert_eq!(updated.locale, Locale::En);
-        assert_eq!(updated_tag, rt.current_profile(true).1);
+        assert_eq!(updated_tag, rt.current_profile(Some(&supported)).1);
+    }
+
+    #[test]
+    fn a_mirror_request_lists_only_extra_locales_within_the_protocol_limits() {
+        use super::{AppMessage, Locale, ProtocolVersion, extra_locales};
+        let tags = extra_locales();
+        for locale in Locale::ALL {
+            assert_eq!(tags.iter().any(|tag| tag == locale.setting()), !matches!(locale, Locale::System | Locale::ZhCn | Locale::En));
+        }
+        let req = AppMessage::MirrorRequest { version: ProtocolVersion::CURRENT, req: 1, epoch: None, since: 0, profile: None, supported_locales: tags };
+        assert_eq!(AppMessage::decode(&req.encode().unwrap()).unwrap(), req);
     }
 
     /// regression (plan gate, M7 design): the switch messages travel on whichever path is best at

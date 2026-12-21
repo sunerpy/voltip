@@ -15,6 +15,7 @@ import {
   modelDescription as sharedModelDescription,
   previewSourceName,
   zhT,
+  localeFormat,
 } from "@voltip/shared";
 import type { BadgeTone } from "@voltip/ui";
 
@@ -86,7 +87,7 @@ export function modelFailureText(
   t: TFunction = zhT.t,
   locale: Locale = DEFAULT_LOCALE,
 ): string {
-  const files = (names: readonly string[]) => names.join(locale !== "en" ? "、" : ", ");
+  const files = (names: readonly string[]) => names.join(localeFormat(locale).separator);
   switch (state.package?.kind) {
     case undefined:
       return state.message;

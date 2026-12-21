@@ -1,7 +1,7 @@
 // 外观与语言 (apps/mobile's Appearance): the interface language and the theme, the settings the
 // desktop's 通用 and 外观 write (`settings_set_locale`, `settings_set_theme`). Each theme is shown
 // as a small preview in its own colours.
-import { LOCALE_SETTINGS, THEME_IDS, type ThemeId } from "@voltip/shared";
+import { LOCALE_SETTINGS, THEME_IDS, type ThemeId, localeLabel } from "@voltip/shared";
 import { View, useColorScheme } from "react-native";
 import { Icon, RadioButton, Text, TouchableRipple } from "react-native-paper";
 
@@ -100,7 +100,7 @@ export function Appearance() {
                 key={locale}
                 testID={`locale-${locale}`}
                 value={locale}
-                label={t(`settings.general.locale.${locale}`)}
+                label={localeLabel(locale, t)}
                 status={settings.locale === locale ? "checked" : "unchecked"}
                 onPress={() => {
                   void backend.invoke("settings_set_locale", { locale });

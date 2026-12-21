@@ -52,12 +52,7 @@ pub const TRAY_AVAILABLE: bool = cfg!(any(target_os = "macos", target_os = "wind
 /// resolves `navigator.language` (the OS display language: `GetUserDefaultUILanguage` on Windows,
 /// the first preferred language on macOS). Chinese when the OS cannot say.
 pub fn tray_locale(locale: Locale) -> TrayLocale {
-    match locale {
-        Locale::ZhCn => TrayLocale::ZhCn,
-        Locale::ZhTw => TrayLocale::ZhTw,
-        Locale::En => TrayLocale::En,
-        Locale::System => system_tray_locale().unwrap_or_default(),
-    }
+    locale.explicit().or_else(system_tray_locale).unwrap_or_default()
 }
 
 /// The OS display language for what the shell shows before the core has read the settings (the

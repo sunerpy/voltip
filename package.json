@@ -6,6 +6,8 @@
   "description": "Voltip web workspace: UI kit, IPC contract, desktop and mobile webviews.",
   "type": "module",
   "scripts": {
+    "locales:sync": "node scripts/sync-locales.mjs",
+    "locales:check": "node scripts/sync-locales.mjs --check",
     "dev": "pnpm --filter @voltip/desktop dev",
     "dev:mobile": "pnpm --filter @voltip/mobile dev",
     "build": "pnpm -r run build",

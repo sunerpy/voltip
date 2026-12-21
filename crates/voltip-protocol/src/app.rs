@@ -44,6 +44,10 @@ pub const MAX_PHONE_RECORDS_ACK: usize = 200;
 /// Length of the tag that names a computer's settings in a [`AppMessage::MirrorRequest`]
 /// (a SHA-256).
 pub const MIRROR_PROFILE_TAG_BYTES: usize = 32;
+/// Most extra UI locales a phone can advertise in a mirror request.
+pub const MAX_SUPPORTED_LOCALES: usize = 64;
+/// Maximum length in bytes of a setting name in that list.
+pub const MAX_LOCALE_TAG_BYTES: usize = 32;
 
 /// Where a phone's text came from (docs/dictation.md §20.6).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -341,10 +345,10 @@ pub enum AppMessage {
         /// The tag of the settings the phone holds ([`MIRROR_PROFILE_TAG_BYTES`] bytes), if any.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         profile: Option<serde_bytes::ByteBuf>,
-        /// The phone can decode `zh-tw` in the computer's settings. Earlier phones only read
-        /// `system`, `zh-cn` and `en`, and reject the whole profile for any other locale.
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        supports_zh_tw: bool,
+        /// UI locale settings the phone can read beyond `system`, `zh-cn` and `en`.
+        /// Older phones reject the entire profile on an unknown setting.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        supported_locales: Vec<String>,
     },
     /// Computer → phone: the history or the settings changed.
     MirrorChanged {
@@ -480,6 +484,15 @@ impl AppMessage {
             }
             Self::MirrorRequest { profile: Some(tag), .. } if tag.len() != MIRROR_PROFILE_TAG_BYTES => {
                 return Err(CodecError::InvalidField { field: "profile", reason: format!("{} bytes, expected {MIRROR_PROFILE_TAG_BYTES}", tag.len()) });
+            }
+            Self::MirrorRequest { supported_locales, .. }
+                if supported_locales.len() > MAX_SUPPORTED_LOCALES
+                    || supported_locales.iter().any(|tag| tag.is_empty() || tag.len() > MAX_LOCALE_TAG_BYTES) =>
+            {
+                return Err(CodecError::InvalidField {
+                    field: "supported_locales",
+                    reason: format!("expected at most {MAX_SUPPORTED_LOCALES} locale tags, each 1..={MAX_LOCALE_TAG_BYTES} bytes"),
+                });
             }
             Self::PhoneRecordsAck { ids, .. } if ids.len() > MAX_PHONE_RECORDS_ACK => {
                 return Err(CodecError::InvalidField { field: "ids", reason: format!("{} ids, at most {MAX_PHONE_RECORDS_ACK}", ids.len()) });
@@ -696,14 +709,14 @@ mod tests {
         let v = ProtocolVersion::CURRENT;
         let epoch = uuid::Uuid::from_u128(7);
         for m in [
-            AppMessage::MirrorRequest { version: v, req: 1, epoch: None, since: 0, profile: None, supports_zh_tw: false },
+            AppMessage::MirrorRequest { version: v, req: 1, epoch: None, since: 0, profile: None, supported_locales: Vec::new() },
             AppMessage::MirrorRequest {
                 version: v,
                 req: 9,
                 epoch: Some(epoch),
                 since: 1234,
                 profile: Some(serde_bytes::ByteBuf::from(vec![7; MIRROR_PROFILE_TAG_BYTES])),
-                supports_zh_tw: true,
+                supported_locales: vec!["zh-tw".into()],
             },
             AppMessage::MirrorChanged { version: v, head: 99, generation: 3 },
             AppMessage::MirrorRevoke { version: v, generation: 4 },
@@ -730,7 +743,7 @@ mod tests {
                     epoch: None,
                     since: 0,
                     profile: Some(serde_bytes::ByteBuf::from(vec![0; 31])),
-                    supports_zh_tw: false,
+                    supported_locales: Vec::new(),
                 },
                 "profile",
             ),
@@ -752,9 +765,32 @@ mod tests {
         let old = OldRequest::MirrorRequest { version, req: 3, since: 0 };
         let mut bytes = Vec::new();
         ciborium::into_writer(&old, &mut bytes).unwrap();
-        assert!(matches!(AppMessage::decode(&bytes).unwrap(), AppMessage::MirrorRequest { supports_zh_tw: false, .. }));
-        let new = AppMessage::MirrorRequest { version, req: 3, epoch: None, since: 0, profile: None, supports_zh_tw: true };
+        let decoded = AppMessage::decode(&bytes).unwrap();
+        assert!(matches!(&decoded, AppMessage::MirrorRequest { supported_locales, .. } if supported_locales.is_empty()));
+        assert_eq!(decoded.encode().unwrap(), bytes, "no extra locales leaves the older request unchanged");
+        let new = AppMessage::MirrorRequest { version, req: 3, epoch: None, since: 0, profile: None, supported_locales: vec!["zh-tw".into()] };
         assert_eq!(ciborium::from_reader::<OldRequest, _>(new.encode().unwrap().as_slice()).unwrap(), old);
+    }
+
+    // PR #301 initially had one boolean per language, so a later capability list was ignored.
+    #[test]
+    fn regression_mirror_requests_preserve_bounded_locale_capabilities() {
+        let decode = |tags: Vec<&str>| {
+            let req = serde_json::json!({
+                "type": "mirror_request", "version": ProtocolVersion::CURRENT, "req": 3, "since": 0, "supported_locales": tags
+            });
+            let mut bytes = Vec::new();
+            ciborium::into_writer(&req, &mut bytes).unwrap();
+            AppMessage::decode(&bytes)
+        };
+        let tags = ["zh-tw", "future-locale"];
+        let decoded = decode(tags.to_vec()).unwrap();
+        assert_eq!(serde_json::to_value(decoded).unwrap()["supported_locales"], serde_json::json!(tags));
+        let longest = "a".repeat(32);
+        assert!(decode(vec![&longest; 64]).is_ok());
+        for tags in [vec![""; 1], vec!["zh-tw"; 65], vec!["abcdefghijklmnopqrstuvwxyz-abcdef"]] {
+            assert!(matches!(decode(tags), Err(CodecError::InvalidField { field: "supported_locales", .. })));
+        }
     }
 
     /// docs/dictation.md §20.8: a computer says it syncs through `mirror` in its device info. The

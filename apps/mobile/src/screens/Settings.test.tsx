@@ -1,3 +1,4 @@
+import { LOCALE_SETTINGS, localeLabel, zhT } from "@voltip/shared";
 import { MockBackend, sampleDevices } from "@voltip/shared/mock";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -175,7 +176,11 @@ describe("the phone's settings", () => {
     await user.click(within(await openSettings(user)).getByTestId("settings-appearance"));
     const languages = screen.getByRole("radiogroup", { name: "语言" });
     expect(languages).toHaveClass("grid-cols-2");
-    expect(within(languages).getAllByRole("radio")).toHaveLength(4);
+    expect(
+      within(languages)
+        .getAllByRole("radio")
+        .map((choice) => choice.textContent),
+    ).toEqual(LOCALE_SETTINGS.map((locale) => localeLabel(locale, zhT.t)));
     await user.click(within(languages).getByRole("radio", { name: "繁體中文" }));
     expect(
       await screen.findByRole("heading", { name: "外觀與語言", level: 1 }),

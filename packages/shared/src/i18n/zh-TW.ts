@@ -3,6 +3,50 @@
 // literal in the components.
 import type { Messages } from "./zh-CN";
 
+import type { LanguageDefinition } from "./definition";
+
+export const language = {
+  order: 20,
+  name: "繁體中文",
+  intl: "zh-TW",
+  aliases: ["zh-Hant", "zh-HK", "zh-MO"],
+  legacy: "zh-cn",
+  guide: "zh",
+  separator: "、",
+  dateStyle: "long",
+  windows: [1028, 3076, 5124, 31748],
+  mac: "zh-Hant",
+  android: "values-b+zh+Hant",
+  native: {
+    open: "開啟 Voltip",
+    copyLast: "複製上一筆結果",
+    settings: "設定…",
+    checkUpdate: "檢查更新…",
+    quit: "結束 Voltip",
+    listening: "Voltip · 正在聽寫",
+    processing: "Voltip · 正在處理",
+    polish: "AI 潤飾",
+    polishToggle: "啟用 AI 潤飾",
+    macKeychain: [
+      "Voltip 需要鑰匙圈",
+      "Voltip 把金鑰和裝置身分儲存在鑰匙圈中。請解鎖鑰匙圈，並在系統詢問時允許 Voltip 存取，然後重新開啟 Voltip。",
+    ],
+    windowsKeychain: [
+      "Voltip 需要認證管理員",
+      "Voltip 把金鑰和裝置身分儲存在 Windows 認證管理員中。請確認認證管理員服務正在執行，然後重新開啟 Voltip。",
+    ],
+    linuxKeychain: [
+      "Voltip 需要系統鑰匙圈",
+      "Voltip 把金鑰和裝置身分儲存在系統鑰匙圈中。請啟動並解鎖 GNOME Keyring 或 KWallet（Secret Service），然後重新開啟 Voltip。",
+    ],
+    microphone: "Voltip 只在您聽寫時錄音，將語音轉換為文字。",
+    audioCapture: "Voltip 只在您選擇錄製電腦音訊並開始聽寫時，才會錄製電腦播放的聲音。",
+    accessibilityLabel: "Voltip 手勢貼上",
+    accessibilityDescription:
+      "Voltip 懸浮球會使用這項服務查詢焦點輸入框所屬的應用程式和視窗。只開啟滑動貼上時，往內滑到貼上位置才會查詢。開啟直接貼上時，開始錄音就會查詢。辨識完成後，只有焦點仍在同一個輸入框時才會要求貼上一次。Voltip 會略過密碼欄位，不讀取輸入框中已有的文字，也不會儲存或上傳這些資訊。",
+  },
+} satisfies LanguageDefinition;
+
 export const zhTW: Messages = {
   common: {
     cancel: "取消",
@@ -3004,9 +3048,8 @@ export const zhTW: Messages = {
       title: "通用",
       lede: "設定介面語言、執行設定精靈及管理自動更新。主視窗和懸浮窗共用語言與更新設定，手機可另行設定。",
       language: "語言",
-      languageHelp:
-        "選擇「跟隨系統」後，介面會依系統語言顯示繁體中文或簡體中文。其他語言環境則顯示英文。",
-      locale: { system: "跟隨系統", "zh-cn": "简体中文", "zh-tw": "繁體中文", en: "English" },
+      languageHelp: "「跟隨系統」會使用裝置的顯示語言。尚未支援的語言會顯示為英文。",
+      locale: { system: "跟隨系統" },
       guide: "設定精靈",
       guideHelp:
         "逐步檢查權限、快速鍵和語音模型，再試說一句。使用預設值即可開始聽寫，首次啟動時不會自動開啟精靈。",
@@ -4474,11 +4517,11 @@ export const zhTW: Messages = {
         "按住說話後直接放開，或輕點結束，即可貼上到開始錄音時的輸入框。兩個開關可分別使用。",
       pasteDisclosureTitle: "開啟自動貼上",
       pasteDisclosure:
-        "兩個開關可分別使用。Voltip 會透過無障礙服務查詢目前取得焦點的輸入框屬於哪個應用程式和視窗。只開啟「滑動鬆手自動貼上」時，往內滑到貼上位置才會查詢。開啟「直接貼上」時，開始錄音就會查詢。辨識完成後先複製結果，若焦點仍在同一個非密碼輸入框，再要求貼上一次。Voltip 不讀取輸入框中已有的文字，也不會儲存或上傳這些資訊。請在系統的「無障礙」設定中啟用「Voltip 手勢貼上」，可隨時在那裡關閉。",
+        "兩個開關可分別使用。Voltip 會透過無障礙服務查詢目前取得焦點的輸入框屬於哪個應用程式和視窗。只開啟「滑動鬆手自動貼上」時，往內滑到貼上位置才會查詢。開啟「直接貼上」時，開始錄音就會查詢。辨識完成後先複製結果，若焦點仍在同一個非密碼輸入框，再要求貼上一次。Voltip 不讀取輸入框中已有的文字，也不會儲存或上傳這些資訊。請在系統的「無障礙」設定中啟用「{service}」，可隨時在那裡關閉。",
       pasteAgree: "同意並開啟",
       pasteDecline: "暫不開啟",
       pasteNeedsService:
-        "還需在系統「無障礙」設定中啟用「Voltip 手勢貼上」。啟用之前，辨識結果只會複製。",
+        "還需在系統「無障礙」設定中啟用「{service}」。啟用之前，辨識結果只會複製。",
       pasteRestricted:
         "從 GitHub 下載安裝的 Voltip 在 Android 13 及以上版本中，無障礙開關預設受限：請先在「應用程式資訊」右上角的選單中選擇「允許受限制的設定」。從 Google Play 安裝不受此限制。",
       openAppInfo: "應用程式資訊",
@@ -4605,3 +4648,5 @@ export const zhTW: Messages = {
     },
   },
 };
+
+export { zhTW as messages };

@@ -1,4 +1,4 @@
-import { createTranslator, zhT } from "@voltip/shared";
+import { LOCALE_SETTINGS, createTranslator, localeLabel, resolveLocale, zhT } from "@voltip/shared";
 import {
   MOCK_AVAILABLE_VERSION,
   MOCK_UPDATE_CHECK_MS,
@@ -27,27 +27,28 @@ describe("Settings · 通用", () => {
     const { backend } = renderApp({ path: "/settings/general" });
     const dialog = await screen.findByRole("dialog", { name: "设置" });
     expect(within(dialog).getByRole("heading", { name: "通用", level: 2 })).toBeInTheDocument();
+    const group = within(dialog).getByRole("radiogroup", { name: "语言" });
+    // PR #301: the settings control has only 60% of a row. New endonyms must be able to wrap.
+    expect(group).toHaveClass("max-w-full", "flex-wrap");
+    const choices = within(group).getAllByRole("radio");
+    expect(choices.map((choice) => choice.textContent)).toEqual(
+      LOCALE_SETTINGS.map((locale) => localeLabel(locale, zhT.t)),
+    );
+    // Visit every language, ending back on the first option (Follow system).
+    const [system, ...languages] = LOCALE_SETTINGS;
+    const order = [...languages, system];
     const before = backend.log.length;
-    await user.click(screen.getByRole("radio", { name: "English" }));
-    await waitFor(() => {
-      expect(backend.peek().settings.locale).toBe("en");
-    });
-    await user.click(screen.getByRole("radio", { name: "简体中文" }));
-    await waitFor(() => {
-      expect(backend.peek().settings.locale).toBe("zh-cn");
-    });
-    await user.click(screen.getByRole("radio", { name: "跟随系统" }));
-    await waitFor(() => {
-      expect(backend.peek().settings.locale).toBe("system");
-    });
+    for (const locale of order) {
+      const { t } = createTranslator(resolveLocale(backend.peek().settings.locale, "zh-CN"));
+      const choice = within(group).getByRole("radio", { name: localeLabel(locale, t) });
+      await user.click(choice);
+      await waitFor(() => expect(backend.peek().settings.locale).toBe(locale));
+      expect(choice).toBeChecked();
+    }
     // Each click is one settings event from the core; nothing else fires.
     const events = backend.log.slice(before);
-    expect(events.map((e) => e.type)).toEqual(["settings", "settings", "settings"]);
-    expect(events.map((e) => (e.type === "settings" ? e.locale : ""))).toEqual([
-      "en",
-      "zh-cn",
-      "system",
-    ]);
+    expect(events.map((e) => e.type)).toEqual(order.map(() => "settings"));
+    expect(events.map((e) => (e.type === "settings" ? e.locale : ""))).toEqual(order);
   });
 
   it("regression: the auto-update toggle writes settings_set_auto_update and reflects the core", async () => {

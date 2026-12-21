@@ -101,7 +101,7 @@ mod tests {
     fn only_an_unavailable_keychain_is_explained() {
         let locked =
             BridgeError::Core(CoreError::Identity(IdentityError::StoreUnavailable("Couldn't access platform storage: SS error: prompt dismissed".into())));
-        for locale in [TrayLocale::ZhCn, TrayLocale::ZhTw, TrayLocale::En] {
+        for &locale in TrayLocale::ALL {
             let notice = KeychainNotice::new(HostOs::current(), locale);
             assert_eq!(KeychainUnavailable::for_error(&locked, locale), Some(KeychainUnavailable { notice, exit_code: EXIT_CODE }));
         }

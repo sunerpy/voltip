@@ -331,7 +331,7 @@ impl GuidePage {
             Self::Bubble => ("phone/#floating-bubble", "phone/#悬浮球"),
             Self::Providers => ("recognition/providers", "recognition/providers"),
         };
-        let (prefix, path) = if locale.trim().to_ascii_lowercase().starts_with("zh") { ("zh/", zh) } else { ("", en) };
+        let (prefix, path) = if crate::Language::for_language(locale).guide() == "zh" { ("zh/", zh) } else { ("", en) };
         let page = match path.split_once('#') {
             Some((page, section)) => format!("{page}#{}", percent_encode(section)),
             None => path.to_owned(),

@@ -551,6 +551,32 @@ fn regression_a_paste_that_was_not_written_is_found_by_the_not_inserted_filter()
     assert_eq!(texts, ["只复制", "没有写进去"]);
 }
 
+/// PR #301: the mock found 編程開發, but SQLite rows written by 0.3.3 only indexed
+/// 编程开发 and Coding. Existing entries and copies must work without a rewrite.
+#[test]
+fn regression_localized_scene_search_finds_old_rows_without_matching_user_scenes() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = HistoryStore::open(dir.path());
+    let scene = SceneRef { id: Uuid::new_v4(), name: "coding".into(), builtin: Some(BuiltinScene::Coding) };
+    let old = HistoryEntry { scene: Some(scene.clone()), ..entry("old") };
+    let user = HistoryEntry { scene: Some(SceneRef { builtin: None, ..scene.clone() }), ..entry("user") };
+    let broken = HistoryEntry { scene: Some(scene), ..entry("broken") };
+    let text = HistoryEntry { starred: true, ..entry("編程筆記") };
+    for row in [&old, &user, &broken, &text] {
+        store.push(row.clone(), MAX_ENTRIES).unwrap();
+    }
+    let conn = rusqlite::Connection::open(dir.path().join(HISTORY_DB_FILE_NAME)).unwrap();
+    conn.execute("UPDATE entries SET search = ? WHERE id = ?", ["编程开发\u{1f}coding\u{1f}old", &old.id.to_string()]).unwrap();
+    conn.execute("UPDATE entries SET json = '{' WHERE id = ?", [broken.id.to_string()]).unwrap();
+    let reader = HistoryReader::new(dir.path());
+    let find = |q: &str, starred| reader.query(&page(HistoryQuery { query: q.into(), starred, ..Default::default() })).unwrap();
+    let full = find(" 編程開發 ", false);
+    assert_eq!(full.matching, 1);
+    assert_eq!(full.entries, [old]);
+    assert_eq!(find("編程", false).matching, 2, "the translated scene and the actual text");
+    assert_eq!(find("編程", true).entries, [text], "other filters still apply to both matches");
+}
+
 /// docs/dictation.md §4.4: filters and search as the history page applied them, now in the
 /// database.
 #[test]

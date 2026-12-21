@@ -44,6 +44,7 @@ describe("the bubble's bridge", () => {
         directPasteEnabled: true,
         pasteDisclosureAccepted: true,
         accessibilityEnabled: false,
+        accessibilityLabel: "Voltip 手势粘贴",
         autoStowSeconds: 5,
       }),
     );
@@ -58,9 +59,13 @@ describe("the bubble's bridge", () => {
       directPasteEnabled: true,
       pasteDisclosureAccepted: true,
       accessibilityEnabled: false,
+      accessibilityLabel: "Voltip 手势粘贴",
       autoStowSeconds: 5,
     });
     expect(grantedCount(status.permissions)).toBe(2);
+    expect(() => parseBubbleStatus(JSON.stringify({ ...status, accessibilityLabel: "" }))).toThrow(
+      "missing service label",
+    );
     // 空闲时自动收起: a value the settings page does not offer reads as off, as the native side
     // reads it.
     expect(

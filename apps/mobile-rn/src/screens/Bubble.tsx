@@ -176,7 +176,7 @@ function BubblePage({ control }: { control: BubbleControl }) {
     }
     shell.confirm({
       title: t("mobile.bubble.pasteDisclosureTitle"),
-      body: t("mobile.bubble.pasteDisclosure"),
+      body: t("mobile.bubble.pasteDisclosure", { service: status.accessibilityLabel }),
       confirmLabel: t("mobile.bubble.pasteAgree"),
       cancelLabel: t("mobile.bubble.pasteDecline"),
       tone: "primary",
@@ -281,7 +281,9 @@ function BubblePage({ control }: { control: BubbleControl }) {
             </Rows>
             {(status.pasteEnabled || status.directPasteEnabled) && !status.accessibilityEnabled && (
               <View style={styles.pasteService} testID="bubble-paste-needs-service">
-                <Hint>{t("mobile.bubble.pasteNeedsService")}</Hint>
+                <Hint>
+                  {t("mobile.bubble.pasteNeedsService", { service: status.accessibilityLabel })}
+                </Hint>
                 <Hint testID="bubble-paste-restricted">{t("mobile.bubble.pasteRestricted")}</Hint>
                 <View style={styles.pasteButtons}>
                   <Button

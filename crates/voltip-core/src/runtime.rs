@@ -4138,8 +4138,8 @@ impl Runtime {
                     }
                 }
                 Ok(AppMessage::BulkAck { received, .. }) => sc.bulk.on_ack(received),
-                Ok(AppMessage::MirrorRequest { req, epoch, since, profile, supports_zh_tw, .. }) => {
-                    self.on_mirror_request(key, req, epoch, since, profile.as_ref().map(|t| t.as_slice()), supports_zh_tw).await
+                Ok(AppMessage::MirrorRequest { req, epoch, since, profile, supported_locales, .. }) => {
+                    self.on_mirror_request(key, req, epoch, since, profile.as_ref().map(|t| t.as_slice()), supported_locales).await
                 }
                 Ok(AppMessage::MirrorChanged { generation, .. }) => self.on_mirror_changed(key, generation).await,
                 Ok(AppMessage::MirrorRevoke { generation, .. }) => self.on_mirror_revoke(key, generation).await,

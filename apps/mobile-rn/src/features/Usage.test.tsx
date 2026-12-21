@@ -275,6 +275,7 @@ function fakeBubble(initial: Partial<BubbleStatus> = {}) {
     directPasteEnabled: false,
     pasteDisclosureAccepted: false,
     accessibilityEnabled: false,
+    accessibilityLabel: "Voltip 手势粘贴",
     autoStowSeconds: 0,
     ...initial,
   };
@@ -462,6 +463,7 @@ describe("设置 › 悬浮球 (boards 18a/18b)", () => {
         directPasteEnabled: config.directPasteEnabled,
         pasteDisclosureAccepted: false,
         accessibilityEnabled: false,
+        accessibilityLabel: "Voltip 手势粘贴",
         autoStowSeconds: config.autoStowSeconds,
       }),
     );
@@ -511,6 +513,25 @@ describe("设置 › 悬浮球 (boards 18a/18b)", () => {
 
 describe("设置 › 悬浮球 › 手势粘贴、直接粘贴 and 空闲时自动收起 (docs/dictation.md §20.12)", () => {
   const granted = { microphone: true, overlay: true, notifications: true };
+
+  // PR #301: Android shows the system-localized service name even after an app language change.
+  it("regression: paste instructions use the service name shown in Android settings", async () => {
+    const bubble = fakeBubble({
+      enabled: true,
+      running: true,
+      permissions: granted,
+      accessibilityLabel: "Voltip one-gesture paste",
+    });
+    await renderApp({ bubble, language: "zh-Hant" });
+    await openBubble();
+    await fireEvent.press(await screen.findByTestId("bubble-direct-paste-enabled"));
+    expect(await screen.findByText("開啟自動貼上")).toBeOnTheScreen();
+    expect(screen.getByText(/啟用「Voltip one-gesture paste」/)).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("shell-confirm"));
+    expect(await screen.findByTestId("bubble-paste-needs-service")).toHaveTextContent(
+      /啟用「Voltip one-gesture paste」/,
+    );
+  });
 
   // PR #300 initially inferred consent to a lookup at recording start from the old swipe switch.
   it("regression: upgrading from gesture paste asks once before the first direct paste", async () => {

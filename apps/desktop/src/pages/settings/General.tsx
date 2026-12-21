@@ -4,6 +4,7 @@ import {
   type TFunction,
   type UpdateStatus,
   formatDateTime,
+  localeLabel,
 } from "@voltip/shared";
 import {
   Button,
@@ -158,17 +159,17 @@ export function General() {
     <SettingsPane title={t("settings.general.title")} lede={t("settings.general.lede")}>
       <SettingsRows>
         <StatusRow label={t("settings.general.language")} help={t("settings.general.languageHelp")}>
-          <Segmented
-            label={t("settings.general.language")}
-            value={settings.locale}
-            onChange={(locale: LocaleSetting) => {
-              void backend.invoke("settings_set_locale", { locale });
-            }}
-            options={LOCALE_SETTINGS.map((value) => ({
-              value,
-              label: t(`settings.general.locale.${value}`),
-            }))}
-          />
+          <div data-endonyms="" className="flex max-w-full">
+            <Segmented
+              label={t("settings.general.language")}
+              value={settings.locale}
+              onChange={(locale: LocaleSetting) => {
+                void backend.invoke("settings_set_locale", { locale });
+              }}
+              options={LOCALE_SETTINGS.map((value) => ({ value, label: localeLabel(value, t) }))}
+              className="h-auto! max-w-full flex-wrap gap-y-0.5 [&>button]:h-auto [&>button]:max-w-full [&>button]:min-h-[calc(1.75rem-2px)] [&>button]:grow [&>button]:wrap-anywhere [&>button]:whitespace-normal"
+            />
+          </div>
         </StatusRow>
         <StatusRow label={t("settings.general.guide")} help={t("settings.general.guideHelp")}>
           <Button

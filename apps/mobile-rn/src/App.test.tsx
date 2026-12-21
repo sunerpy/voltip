@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 import { DeviceEventEmitter, type StyleProp, StyleSheet, type ViewStyle } from "react-native";
-import { historyEntrySchema } from "@voltip/shared";
+import { LOCALE_SETTINGS, createTranslator, historyEntrySchema, localeLabel } from "@voltip/shared";
 import { MockBackend } from "@voltip/shared/mock";
 
 import state from "../../../packages/shared/src/fixtures/ipc/state.json";
@@ -43,8 +43,12 @@ describe("the phone app on React Native", () => {
     expect(await screen.findByTestId("locale-system")).toBeChecked();
     expect(screen.getByTestId("locale-options")).toHaveProp("accessibilityRole", "radiogroup");
     expect(screen.getByTestId("locale-options")).toHaveAccessibleName("語言");
-    expect(screen.getByTestId("locale-zh-cn")).toHaveAccessibleName("简体中文");
-    expect(screen.getByTestId("locale-zh-tw")).toHaveAccessibleName("繁體中文");
+    const { t } = createTranslator("zh-TW");
+    for (const locale of LOCALE_SETTINGS) {
+      const row = screen.getByTestId(`locale-${locale}`);
+      expect(row).toHaveProp("accessibilityRole", "radio");
+      expect(row).toHaveAccessibleName(localeLabel(locale, t));
+    }
     await fireEvent.press(screen.getByTestId("locale-en"));
     expect(await screen.findByText("Language")).toBeOnTheScreen();
     expect(backend.peek().settings.locale).toBe("en");

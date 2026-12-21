@@ -87,10 +87,14 @@ fn macos_bundle_carries_the_dylibs_entitlements_minimum_version_and_microphone_s
     let usage = plist_value(&info, "NSMicrophoneUsageDescription").expect("NSMicrophoneUsageDescription");
     assert!(usage.len() > 20, "{usage}");
     assert!(mac.info_plist.is_none(), "the Info.plist next to tauri.conf.json is picked up without a path");
-    // Localised prompt strings: English and Simplified Chinese, copied into Contents/Resources/.
+    // Every language has its own prompt strings in Contents/Resources/.
     let mut localised: Vec<_> = mac.files.iter().collect();
     localised.sort();
-    assert_eq!(localised.len(), 2, "{localised:?}");
+    assert_eq!(localised.len(), voltip_platform::locale::Language::ALL.len(), "{localised:?}");
+    for lang in voltip_platform::locale::Language::ALL {
+        let path = PathBuf::from(format!("Resources/{}.lproj/InfoPlist.strings", lang.mac_resource()));
+        assert!(mac.files.contains_key(&path), "{path:?}");
+    }
     for (dest, src) in localised {
         assert!(dest.starts_with("Resources") && dest.ends_with("InfoPlist.strings"), "{dest:?}");
         let strings = read(&tauri_dir().join(src));
@@ -100,7 +104,7 @@ fn macos_bundle_carries_the_dylibs_entitlements_minimum_version_and_microphone_s
 
 /// docs/dictation.md §22: recording the computer's sound on macOS goes through a Core Audio process
 /// tap, which TCC allows only with a usage string; like the microphone's it is in `Info.plist` and
-/// localised in both prompt languages.
+/// localised in every prompt language.
 #[test]
 fn macos_bundle_asks_before_recording_the_computers_sound() {
     let mac = merged(Target::MacOS).bundle.macos;

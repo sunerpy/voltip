@@ -3,7 +3,8 @@
     "id": "coding",
     "names": {
       "en": "Coding",
-      "zh-CN": "编程开发"
+      "zh-CN": "编程开发",
+      "zh-TW": "編程開發"
     },
     "templates": {
       "android": {
@@ -198,7 +199,8 @@
     "id": "office",
     "names": {
       "en": "Office writing",
-      "zh-CN": "办公写作"
+      "zh-CN": "办公写作",
+      "zh-TW": "辦公寫作"
     },
     "templates": {
       "android": {
@@ -316,7 +318,8 @@
     "id": "chat",
     "names": {
       "en": "Chat",
-      "zh-CN": "即时聊天"
+      "zh-CN": "即时聊天",
+      "zh-TW": "即時聊天"
     },
     "templates": {
       "android": {
@@ -406,7 +409,8 @@
     "id": "legal",
     "names": {
       "en": "Legal",
-      "zh-CN": "法律"
+      "zh-CN": "法律",
+      "zh-TW": "法律"
     },
     "templates": {
       "android": {
@@ -515,7 +519,8 @@
     "id": "medical",
     "names": {
       "en": "Medical",
-      "zh-CN": "医疗"
+      "zh-CN": "医疗",
+      "zh-TW": "醫療"
     },
     "templates": {
       "android": {
@@ -628,7 +633,8 @@
     "id": "finance",
     "names": {
       "en": "Finance",
-      "zh-CN": "金融"
+      "zh-CN": "金融",
+      "zh-TW": "金融"
     },
     "templates": {
       "android": {
@@ -742,7 +748,8 @@
     "id": "academic",
     "names": {
       "en": "Academic",
-      "zh-CN": "学术"
+      "zh-CN": "学术",
+      "zh-TW": "學術"
     },
     "templates": {
       "android": {

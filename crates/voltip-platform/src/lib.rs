@@ -37,6 +37,7 @@ pub mod held_key;
 pub mod insert_check;
 pub mod keychain;
 pub mod linux;
+pub mod locale;
 pub mod macos;
 pub mod permissions;
 pub mod solo_key;
