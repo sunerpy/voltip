@@ -84,6 +84,7 @@ pub use vocabulary::{
     DictionaryDraft, DictionaryEntry, EntrySource, ImportMode, PreviewDraft, ReplacementRule, RuleDraft, RuleKind, Vocabulary, VocabularyError, VocabularyHit,
     VocabularyHits, VocabularyPreview,
 };
+pub use voltip_platform::locale::Language;
 pub use voltip_transport::FailureKind;
 
 /// Errors surfaced to the UI as `CoreEvent::Error` or returned from command submission.

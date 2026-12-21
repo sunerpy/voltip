@@ -24,6 +24,13 @@ describe("the bubble's bridge", () => {
     expect(en.pasted).toBe("Paste requested");
   });
 
+  it("hands the native bubble its recording and clipboard hints in Traditional Chinese", () => {
+    const tw = bubbleStrings(createTranslator("zh-TW").t);
+    expect(tw.recordingHoldBothPaste).toBe("鬆開直接貼上 · 上下滑開取消");
+    expect(tw.pasteFallback).toBe("未能貼上 · 已複製到剪貼簿");
+    expect(tw.discard).toBe("不複製");
+  });
+
   it("reads the native side's state, and refuses one it cannot read", () => {
     const status = parseBubbleStatus(
       JSON.stringify({
@@ -37,6 +44,7 @@ describe("the bubble's bridge", () => {
         directPasteEnabled: true,
         pasteDisclosureAccepted: true,
         accessibilityEnabled: false,
+        accessibilityLabel: "Voltip 手势粘贴",
         autoStowSeconds: 5,
       }),
     );
@@ -51,9 +59,13 @@ describe("the bubble's bridge", () => {
       directPasteEnabled: true,
       pasteDisclosureAccepted: true,
       accessibilityEnabled: false,
+      accessibilityLabel: "Voltip 手势粘贴",
       autoStowSeconds: 5,
     });
     expect(grantedCount(status.permissions)).toBe(2);
+    expect(() => parseBubbleStatus(JSON.stringify({ ...status, accessibilityLabel: "" }))).toThrow(
+      "missing service label",
+    );
     // 空闲时自动收起: a value the settings page does not offer reads as off, as the native side
     // reads it.
     expect(

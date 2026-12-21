@@ -1,4 +1,10 @@
-import { type MirrorProfile, mirrorStateText, presetLabel, sceneLabel } from "@voltip/shared";
+import {
+  type MirrorProfile,
+  localeLabel,
+  mirrorStateText,
+  presetLabel,
+  sceneLabel,
+} from "@voltip/shared";
 import {
   Card,
   EmptyState,
@@ -118,9 +124,7 @@ export function ComputerSettings() {
         <>
           <Section title={t("mirror.settings.look")}>
             <dl>
-              <Fact label={t("mirror.settings.locale")}>
-                {t(`settings.general.locale.${profile.locale}`)}
-              </Fact>
+              <Fact label={t("mirror.settings.locale")}>{localeLabel(profile.locale, t)}</Fact>
               <Fact label={t("mirror.settings.theme")}>
                 {profile.follow_system_theme
                   ? t("theme.followSystem")

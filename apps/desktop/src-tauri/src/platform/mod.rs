@@ -52,11 +52,7 @@ pub const TRAY_AVAILABLE: bool = cfg!(any(target_os = "macos", target_os = "wind
 /// resolves `navigator.language` (the OS display language: `GetUserDefaultUILanguage` on Windows,
 /// the first preferred language on macOS). Chinese when the OS cannot say.
 pub fn tray_locale(locale: Locale) -> TrayLocale {
-    match locale {
-        Locale::ZhCn => TrayLocale::ZhCn,
-        Locale::En => TrayLocale::En,
-        Locale::System => system_tray_locale().unwrap_or_default(),
-    }
+    locale.explicit().or_else(system_tray_locale).unwrap_or_default()
 }
 
 /// The OS display language for what the shell shows before the core has read the settings (the
@@ -71,7 +67,7 @@ pub fn system_locale() -> TrayLocale {
 fn system_tray_locale() -> Option<TrayLocale> {
     #[cfg(target_os = "windows")]
     {
-        Some(if windows::ui_language_is_chinese() { TrayLocale::ZhCn } else { TrayLocale::En })
+        Some(TrayLocale::for_windows_language_id(windows::ui_language_id()))
     }
     #[cfg(target_os = "macos")]
     {
@@ -377,6 +373,9 @@ mod tests {
         for preset in BuiltinPreset::ALL {
             assert_eq!(builtin_preset_label(preset.as_str(), TrayLocale::ZhCn), Some(preset.display_name()));
         }
+        let traditional = tray_polish(&state, TrayLocale::ZhTw);
+        let names: Vec<_> = traditional.presets.iter().map(|p| p.label.as_str()).collect();
+        assert_eq!(names, ["校對", "提示詞最佳化", "意圖整理", "口語聊天", "中英互譯", "重點紀要", "只加標點", "書面語", "周报"]);
         assert_eq!(tray_polish(&state, TrayLocale::En).presets[0].label, "Proofread");
         state.settings.engines.refine_preset = PresetId::Custom(weekly.id);
         state.settings.engines.refine_enabled = false;
@@ -395,6 +394,7 @@ mod tests {
     #[test]
     fn the_tray_menu_follows_the_locale_setting() {
         assert_eq!(tray_locale(Locale::ZhCn), TrayLocale::ZhCn);
+        assert_eq!(tray_locale(Locale::ZhTw), TrayLocale::ZhTw);
         assert_eq!(tray_locale(Locale::En), TrayLocale::En);
         // `system`: the OS display language where the shell can read it; hosts without a tray
         // (Linux) fall back to Chinese.

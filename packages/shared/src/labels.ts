@@ -890,7 +890,7 @@ export function modelDictionaryKey(id: string): ModelDictionaryKey | undefined {
 }
 
 /** A model's display name for the locale: the core sends the Chinese tier names (`均衡`), so
- *  under `zh-CN` the core's `name` is shown as is; under `en` the dictionary's name by id wins,
+ *  under `zh-CN` the core's `name` is shown as is; in other locales the dictionary's name by id wins,
  *  falling back to the core's name for an id the dictionary does not know. */
 export function modelDisplayName(
   id: string,
@@ -898,7 +898,7 @@ export function modelDisplayName(
   locale: Locale = DEFAULT_LOCALE,
 ): string {
   const key = modelDictionaryKey(id);
-  if (locale === "zh-CN" || key === undefined) return name;
+  if (locale === DEFAULT_LOCALE || key === undefined) return name;
   return translate(locale, `model.name.${key}`);
 }
 

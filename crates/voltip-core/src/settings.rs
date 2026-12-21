@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+pub use voltip_platform::locale::Locale;
 
 use crate::CoreError;
 use crate::dictation::activation::{Activation, DEFAULT_HOLD_THRESHOLD_MS};
@@ -96,20 +97,6 @@ pub enum ThemeId {
     Glass,
     /// 夜空 · 玻璃: the dark glass twin of 澄空, which following the system picks for dark.
     GlassDark,
-}
-
-/// UI language. `System` follows the OS / webview language; the webview does the resolution,
-/// the core only persists the choice so every window (main, pill, phone) reads the same value.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum Locale {
-    /// Follow the operating system (default).
-    #[default]
-    System,
-    /// 简体中文.
-    ZhCn,
-    /// English.
-    En,
 }
 
 /// How the phone's talk button records (`Settings.phone_talk`, docs/dictation.md §20.11).
@@ -646,6 +633,26 @@ impl Default for Settings {
     }
 }
 
+/// Consume both locale keys before decoding Settings, so a newer language cannot cause
+/// quarantine. The in-memory settings and the IPC contract keep their typed locale.
+#[derive(Deserialize)]
+struct StoredSettings {
+    #[serde(default)]
+    locale: serde_json::Value,
+    #[serde(default)]
+    preferred_locale: serde_json::Value,
+    #[serde(flatten)]
+    settings: Settings,
+}
+
+/// Older versions only know the fallback in `settings.locale` and ignore the extra field.
+#[derive(Serialize)]
+struct CompatibleSettings {
+    #[serde(flatten)]
+    settings: Settings,
+    preferred_locale: &'static str,
+}
+
 /// Loads / saves [`Settings`].
 #[derive(Debug)]
 pub struct SettingsStore {
@@ -662,7 +669,11 @@ impl SettingsStore {
     pub fn load(&self) -> Result<Settings, CoreError> {
         match std::fs::read(&self.path) {
             Ok(bytes) => {
-                let s: Settings = serde_json::from_slice(&bytes).map_err(|e| CoreError::Settings(e.to_string()))?;
+                let StoredSettings { settings: mut s, locale, preferred_locale } =
+                    serde_json::from_slice(&bytes).map_err(|e| CoreError::Settings(e.to_string()))?;
+                let fallback = locale.as_str().and_then(Locale::from_setting).unwrap_or_default();
+                // An older build or a manual edit may have changed the fallback since the save.
+                s.locale = preferred_locale.as_str().and_then(Locale::from_setting).filter(|p| p.legacy() == fallback).unwrap_or(fallback);
                 if s.schema != SETTINGS_SCHEMA {
                     return Err(CoreError::Settings(format!("unsupported settings schema {}", s.schema)));
                 }
@@ -696,7 +707,14 @@ impl SettingsStore {
         if let Some(dir) = self.path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| CoreError::Settings(e.to_string()))?;
         }
-        let bytes = serde_json::to_vec_pretty(settings).map_err(|e| CoreError::Settings(e.to_string()))?;
+        let fallback = settings.locale.legacy();
+        let bytes = if settings.locale != fallback {
+            let compatible = Settings { locale: fallback, ..settings.clone() };
+            serde_json::to_vec_pretty(&CompatibleSettings { settings: compatible, preferred_locale: settings.locale.setting() })
+        } else {
+            serde_json::to_vec_pretty(settings)
+        }
+        .map_err(|e| CoreError::Settings(e.to_string()))?;
         let tmp = self.path.with_extension("json.tmp");
         std::fs::write(&tmp, bytes).map_err(|e| CoreError::Settings(e.to_string()))?;
         std::fs::rename(&tmp, &self.path).map_err(|e| CoreError::Settings(e.to_string()))
@@ -915,6 +933,50 @@ mod tests {
         assert_eq!(serde_json::to_string(&Locale::En).unwrap(), r#""en""#);
         assert_eq!(serde_json::from_str::<Locale>(r#""system""#).unwrap(), Locale::System);
         assert!(serde_json::from_str::<Locale>(r#""zh_cn""#).is_err(), "only the kebab-case form is on the wire");
+    }
+
+    // PR #301: 0.3.3 quarantines the entire settings file on an unknown locale.
+    #[test]
+    fn regression_traditional_chinese_survives_restart_and_older_readers_keep_other_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = SettingsStore::new(dir.path());
+        let settings = Settings { locale: Locale::ZhTw, relay_enabled: false, auto_update: true, ..Settings::default() };
+        assert_eq!(serde_json::to_value(&settings).unwrap()["locale"], "zh-tw");
+        store.save(&settings).unwrap();
+        let bytes = std::fs::read(&store.path).unwrap();
+        // A pre-zh-TW reader ignores extra keys and must see a locale it knows.
+        let legacy: Settings = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(legacy, Settings { locale: Locale::ZhCn, ..settings.clone() });
+        assert_eq!(serde_json::from_slice::<serde_json::Value>(&bytes).unwrap()["preferred_locale"], "zh-tw");
+        assert_eq!(store.load().unwrap(), settings);
+        for locale in [Locale::ZhCn, Locale::En, Locale::System] {
+            let other = Settings { locale, ..settings.clone() };
+            store.save(&other).unwrap();
+            assert_eq!(store.load().unwrap(), other);
+            assert_eq!(std::fs::read(&store.path).unwrap(), serde_json::to_vec_pretty(&other).unwrap());
+        }
+    }
+
+    // PR #301: a closed enum quarantined the entire file on the next language addition.
+    #[test]
+    fn regression_unknown_stored_locales_keep_other_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = SettingsStore::new(dir.path());
+        let settings = Settings { relay_enabled: false, auto_update: true, theme: ThemeId::Warm, ..Settings::default() };
+        for (locale, preferred, expected) in [
+            ("zh-cn", "zh-tw", Locale::ZhTw),
+            ("en", "future-locale", Locale::En),
+            ("future-locale", "another-new-language", Locale::System),
+            ("en", "zh-tw", Locale::En), // A manual change of the fallback supersedes a stale preference.
+        ] {
+            let mut file = serde_json::to_value(&settings).unwrap();
+            file["locale"] = locale.into();
+            file["preferred_locale"] = preferred.into();
+            std::fs::write(&store.path, serde_json::to_vec(&file).unwrap()).unwrap();
+            let (read, warning) = store.load_or_quarantine().unwrap();
+            assert!(warning.is_none(), "{warning:?}");
+            assert_eq!(read, Settings { locale: expected, ..settings.clone() });
+        }
     }
 
     /// A `settings.json` written before scenes (docs/dictation.md §18.5) has no `context_sharing`:

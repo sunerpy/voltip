@@ -127,7 +127,7 @@
   },
   {
     "args": {
-      "locale": "en"
+      "locale": "zh-tw"
     },
     "name": "settings_set_locale"
   },

@@ -59,7 +59,9 @@ make help                        # everything else
 - One wire contract: the Rust types and the zod schemas in `packages/shared/src/schema.ts` are
   checked against each other through `packages/shared/src/fixtures/ipc/`.
 - Every user-visible string goes through the typed dictionaries in `packages/shared/src/i18n/`
-  (`zh-CN.ts` defines the keys, `en.ts` must match). The UI never shows a feature as "coming soon":
+  (`zh-CN.ts` defines the keys, and Traditional Chinese is translated from Simplified Chinese).
+  For another language, add one dictionary with its metadata and run `pnpm locales:sync`
+  (`docs/frontend.md` §7.1). Commit the generated files too. The UI never shows a feature as "coming soon":
   it works, or it is not there.
 - A change a user can see updates the matching `docs/site` pages, in both languages, in the same
   pull request; a change to the interface's text or layout retakes the screenshots that show it

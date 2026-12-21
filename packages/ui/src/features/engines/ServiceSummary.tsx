@@ -5,6 +5,7 @@ import {
   fallbackTargets,
   serviceTarget,
   shortModel,
+  localeFormat,
 } from "@voltip/shared";
 import { useUiState } from "../../backend/BackendProvider";
 import { LampText } from "../../components/LampText";
@@ -63,7 +64,7 @@ export function ServicePrivacy({ kind }: { kind: ServiceKind }) {
   const others = fallbackTargets(engines, kind);
   const targets = others
     .map((p) => t(`engines.provider.${p}`))
-    .join(locale === "zh-CN" ? "、" : ", ");
+    .join(localeFormat(locale).separator);
   const text =
     others.length === 0
       ? sent

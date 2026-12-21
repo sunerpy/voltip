@@ -1,16 +1,14 @@
-// Locale resolution, key paths and interpolation. The dictionaries (`zh-CN.ts`, `en.ts`) share one
-// nested shape (`Messages`, derived from zh-CN); a leaf is either a plain string with `{name}`
-// placeholders or a `{ one, other }` pair picked by the `n` parameter (`{n} 条` vs `{n} entries`).
+// Locale resolution, key paths and interpolation. Every dictionary implements Messages.
+import { LANGUAGES, LOCALES, type Locale } from "./catalog.generated";
+import type { PluralForms } from "./definition";
 import type { LocaleSetting } from "../schema";
 
-export const LOCALES = ["zh-CN", "en"] as const;
-export type Locale = (typeof LOCALES)[number];
-
-/** A count-sensitive leaf; `one` is used for `n === 1` in English, never in Chinese. */
-export interface PluralForms {
-  one: string;
-  other: string;
+export { LOCALES, type Locale };
+export function localeFormat(locale: Locale) {
+  return LANGUAGES[locale];
 }
+
+export type { PluralForms } from "./definition";
 
 export type MessageLeaf = string | PluralForms;
 export interface MessageTree {
@@ -28,32 +26,48 @@ export type LeafPaths<T, Prefix extends string = ""> = {
 
 export type Params = Readonly<Record<string, string | number>>;
 
-/** `resolveLocale("system", "zh-CN")` → `zh-CN`; `"system"` follows the OS / webview language and
- *  falls back to English for anything that is not Chinese. */
-export function resolveLocale(setting: LocaleSetting, navigatorLanguage: string): Locale {
-  switch (setting) {
-    case "zh-cn":
-      return "zh-CN";
-    case "en":
-      return "en";
-    case "system":
-      return navigatorLanguage.toLowerCase().startsWith("zh") ? "zh-CN" : "en";
-  }
+// Same order as Language::for_language: match the script or region first, then the
+// base language. A private-use extension does not select a different UI.
+const systemLanguages = new Map<string, Locale>();
+for (const tag of LOCALES) {
+  for (const key of [tag, ...LANGUAGES[tag].aliases]) systemLanguages.set(key.toLowerCase(), tag);
 }
 
-/** BCP 47 tag for `Intl` (`Intl.DateTimeFormat`, `toLocaleString`). */
+export function resolveLocale(setting: LocaleSetting, navigatorLanguage: string): Locale {
+  if (setting !== "system")
+    return LOCALES.find((tag) => LANGUAGES[tag].setting === setting) ?? "en";
+  let tag = navigatorLanguage
+    .trim()
+    .toLowerCase()
+    .replaceAll("_", "-")
+    .replace(/[.@].*$/, "");
+  while (tag.length > 0) {
+    const found = systemLanguages.get(tag);
+    if (found !== undefined) return found;
+    const end = tag.lastIndexOf("-");
+    if (end < 0) break;
+    tag = tag.slice(0, end);
+  }
+  return "en";
+}
+
+/** BCP 47 tag for Intl formatters. */
 export function intlTag(locale: Locale): string {
-  return locale === "zh-CN" ? "zh-CN" : "en-US";
+  return LANGUAGES[locale].intl;
 }
 
 export function isPlural(leaf: MessageLeaf): leaf is PluralForms {
   return typeof leaf !== "string";
 }
 
-/** Which plural form a count selects; Chinese has no singular. */
+const plurals = new Map<Locale, Intl.PluralRules>();
 export function pluralForm(locale: Locale, n: number): keyof PluralForms {
-  if (locale === "zh-CN") return "other";
-  return n === 1 ? "one" : "other";
+  let rule = plurals.get(locale);
+  if (!rule) {
+    rule = new Intl.PluralRules(intlTag(locale));
+    plurals.set(locale, rule);
+  }
+  return rule.select(n);
 }
 
 /** `interpolate("{n} 条 · {name}", { n: 3, name: "x" })` → `3 条 · x`; unknown names stay as is. */
@@ -108,7 +122,7 @@ export function format(
   if (isPlural(leaf)) {
     const n = params?.n;
     const form = typeof n === "number" ? pluralForm(locale, n) : "other";
-    return interpolate(leaf[form], params);
+    return interpolate(leaf[form] ?? leaf.other, params);
   }
   return interpolate(leaf, params);
 }

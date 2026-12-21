@@ -50,7 +50,7 @@ Tauri command 名与参数（`invoke(name, args)`），返回值 JSON：
 | `provider_console_open` | `{ provider, page?: "key" \| "quota" \| "setup", site? }` | `null`（在浏览器里打开该服务商的密钥页（`site` 的，§3.2）；`page: "quota"` 时打开额度页，目前只有阿里云百炼，§3.5；`page: "setup"` 时打开开通服务、创建应用等的页面，`ProviderStatus.setup`，§3.16；`docs/dictation.md`） |
 | `history_delete` / `history_star` | `{ id }` / `{ id, starred }` | `null` |
 | `history_clear` | — | `null` |
-| `settings_set_locale` | `{ locale: "system" \| "zh-cn" \| "en" }` | `null`（核心持久化并回发 `settings`，所有窗口与手机同步换语言，§7） |
+| `settings_set_locale` | `{ locale: "system" \| "zh-cn" \| "zh-tw" \| "en" }` | `null`（核心持久化并回发 `settings`，本机所有窗口同步换语言，§7） |
 | `settings_set_auto_update` | `{ enabled: boolean }` | `null` |
 | `hotkey_edge` | `{ pressed: boolean, atMs?: number, source?: "hotkey" \| "cli" \| "ui", purpose?: "dictation" \| "edit" \| "home", chorded?: boolean }` | `null`（一个热键边沿进核心的激活状态机，`docs/dictation.md` §13；界面只传 `pressed`，壳层补 now / `ui` / `dictation`；`purpose: "edit"` 是语音编辑键，§19；`purpose: "home"` 是家居键，§36） |
 | `settings_set_edit_hotkey` | `{ hotkey: string \| null }` | `null`（§19：语音编辑热键；与听写键同样校验、不得与听写键相同，`null` 关闭；持久化 `Settings.edit_hotkey` 并回发 `settings`，拒绝为 `error` 事件） |
@@ -93,7 +93,7 @@ type OutputMode = "whole_take" | "streaming_final" | "live_inject"; // docs/dict
 type Activation = "hold" | "toggle" | "hold_or_toggle";               // docs/dictation.md §13
 type ProviderId = "builtin" | "local" | "openai" | "groq" | "google" | "siliconflow" | "aliyun" | "deepseek" | "kimi" | "glm" | "volcengine" | "hunyuan" | "mimo" | "openrouter" | "ollama" | "custom"; // docs/dictation.md §3
 interface EngineSettings { asr_provider: ProviderId /* default "builtin" */; llm_provider: ProviderId /* default "builtin" */; refine_enabled: boolean; providers: Partial<Record<ProviderId, { asr_model?: string; asr_url?: string; llm_model?: string; llm_url?: string }>>; local_model?: string | null; local_device: "auto" | "cpu" | "gpu"; local_gpu?: string | null; local_threads?: number | null /* §10.6 */; language?: string; provider_preview: boolean /* 服务商的实时文字，default true, §11.10 */; local_preview: boolean /* 本地模型预览，default true, §11.10 */; output_mode: OutputMode /* default "whole_take" */; vad_trim: boolean /* default false */; chinese_script: "simplified" | "traditional" | "as_is" /* default "simplified", §17 */; inject: "paste" | "clipboard_only" }
-interface Settings { schema: 1; theme: ThemeId; follow_system_theme: boolean; relay_url?: string; relay_enabled: boolean; hotkey: string; engines: EngineSettings; locale: "system" | "zh-cn" | "en" /* default "system" */; auto_update: boolean /* default false */; activation: Activation /* default "hold" */; hold_threshold_ms: number /* default 300 */; extra_recording_ms: number /* new installs 150, absent 0 (docs/dictation.md §30.4) */; edit_hotkey: string | null /* §19，default "Ctrl+Alt+E"，null = 关闭 */; solo_key: SoloKey | null /* §13.1，default null = 关闭 */; pairing_always_on: boolean /* docs/pairing.md「常开配对」，default false */ }
+interface Settings { schema: 1; theme: ThemeId; follow_system_theme: boolean; relay_url?: string; relay_enabled: boolean; hotkey: string; engines: EngineSettings; locale: "system" | "zh-cn" | "zh-tw" | "en" /* default "system" */; auto_update: boolean /* default false */; activation: Activation /* default "hold" */; hold_threshold_ms: number /* default 300 */; extra_recording_ms: number /* new installs 150, absent 0 (docs/dictation.md §30.4) */; edit_hotkey: string | null /* §19，default "Ctrl+Alt+E"，null = 关闭 */; solo_key: SoloKey | null /* §13.1，default null = 关闭 */; pairing_always_on: boolean /* docs/pairing.md「常开配对」，default false */ }
 interface DeviceIdentityPublic { device_id: string; name: string; platform: Platform; public_key: string /* 64 hex */; fingerprint: string /* "A7:C4:19:8E · 3D:F2:61:09" */ }
 interface RelayStatus { endpoint?: string; state: ConnectionState; attempts: number }
 type PairingState = { state: "idle" | "creating_session" | "waiting_for_peer" | "key_exchange" | "awaiting_verification" | "trusted" | "expired" | "rejected" }
@@ -197,7 +197,7 @@ type UiEvent = { type: "state" } & UiState | { type: "identity" } & DeviceIdenti
 | `/settings/hotkey` | **真实**：`settings.hotkey` + `settings.edit_hotkey` + `settings.home_hotkey` + `settings.solo_key` + `state.hotkey`（含 `edit_registered` / `edit_error` / `home_registered` / `home_error` / `solo_registered` / `solo_error` / `solo_loss` / `solo_recovered_at` / `solo_pressed` / `capabilities.solo_keys` / `capabilities.home_toggle_command`）+ `settings.activation / hold_threshold_ms / extra_recording_ms` | 录制走 `useChordRecorder`；「编辑选中文本」一行是第二个录制器（`settings_set_edit_hotkey`，与听写录制器互斥，「关闭 / 启用」，没有润色密钥时注明需要 AI 润色服务，§19）；「家居」一行是家居键的录制器（`settings_set_home_hotkey`，默认未设置，可清除，拒绝其他四个组合键；`home_error` 时状态写失败，页底另有横幅；没有设置 Home Assistant 时注明需要先在「智能家居」中填写地址和令牌，§36）；「本机的快捷键支持」一节的「快捷键命令」在听写、语音编辑命令旁列出 `--home-toggle` 及复制按钮（`capabilities.home_toggle_command` 不为空时，与会话无关）；「激活方式」三张 `OptionCard`（按住说话 / 按一下开始，再按一下结束 / 按住或按一下，`role="listbox"`）写 `settings_set_activation`（三值一起）；「短按判定阈值」只在 按住或按一下 下显示（50–5000 ms，步进 50），「松开后继续录音」始终显示（0–5000 ms，0 = 立即停止）；两个数字框本地起草、失焦 / 回车时吸附到 50 ms 网格并夹到范围内再下发（`clampActivationMs`）；卡片下一行 mono 提示随模式与组合键（`activation-hint`） |
 | `/feedback` 反馈页 | **真实**（`feedback_diagnostics` / `feedback_submit`） | 左边是类型、描述、可选联系方式与发送；右边列出随附的诊断；发送后清空并提示；没有反馈地址的构建改为在 GitHub 上反馈 |
 | `/settings/scene` 场景 | **真实**：`state.scenes`（`scenes.json`，上限 50，按匹配顺序）+ `settings.context_sharing` + `recent_apps` | 顶部「发送给 AI 润色的上下文」两个 `Toggle`（应用名称默认开 / 窗口标题默认关，`settings_set_context_sharing`）；场景卡片（`role="article"`，序号 / 名称 / 启用开关 / 上移下移 = `scenes_reorder` / 编辑 / 删除确认 = `scenes_remove`；应用 id chip、标题关键词或「任何窗口」、覆盖摘要或「全部跟随全局设置」）；`SceneEditor` 对话框：名称、应用 chip（输入 id 回车规范化，或点「最近的应用」）、标题关键词 chip、五个覆盖 `Select` 以「跟随全局」开头、补充要求带字数；缺项在第一次保存后提示、重名与超限输入时提示，核心拒绝原文留在对话框里，`Ctrl S` 保存、Esc 只关编辑器；标题栏读数「场景 N 个 · 启用 M · 上下文 应用名称 开 · 窗口标题 关」 |
-| `/settings/general` 通用 | **真实**：`settings.locale`（`settings_set_locale`）、`settings.auto_update`（`settings_set_auto_update`）、`state.update`（`update_check` / `update_install`） | 语言 `Segmented`（跟随系统 / 简体中文 / English）+ 自动更新 `Toggle` + 更新状态行与唯一允许的动作按钮（§7） |
+| `/settings/general` 通用 | **真实**：`settings.locale`（`settings_set_locale`）、`settings.auto_update`（`settings_set_auto_update`）、`state.update`（`update_check` / `update_install`） | 语言 `Segmented`（跟随系统 / 简体中文 / 繁體中文 / English）+ 自动更新 `Toggle` + 更新状态行与唯一允许的动作按钮（§7） |
 | `/settings/about` 关于 | **真实**：版本来自 `state.app_version`，许可 AGPL-3.0-or-later（`APP_LICENSE`），模型来源，更新行读 `state.update` | 只读读数行 + 同一条更新状态行（紧凑）+「源代码」「反馈问题」（`project_link_open`，壳层用浏览器打开仓库地址） |
 | `/settings/smart_home` 智能家居 | **真实**：`settings.home`（`url`、`pipeline`）+ `state.home`（`token_saved` / `names_count` / `synced_at_ms` / `error`）+ `settings.home_hotkey` 与 `state.hotkey.home_registered`；命令 `settings_set_home`、`home_probe`（`features/home/useHomeProbe.ts`）、`home_sync_names` | `pages/settings/SmartHomePane.tsx`（docs/dictation.md §36）：地址、语音助手管线 ID（可选）、长期访问令牌（只写不回显，去掉首尾空白后发送；空着或只有空白时保存即保留已保存的；「清除令牌」发 `""`）；输入时用 `packages/shared/src/home.ts` 的 `checkHomeSettings` / `checkHomeToken` 就地提示（规则同核心，以核心为准）；「保存」「还原」；「测试连接」等 20 s，显示版本与耗时或原因与细节；名称同步显示条数与时间、上次失败的原因，「立即同步」等 `NAMES_WAIT_MS`（35 s，长于核心的 30 s）；家居快捷键一行，「设置快捷键」打开快捷键页；两行固定说明：名称只对接收术语表的识别服务起作用，悬浮窗关闭时答复只在首页状态行显示。文案键在 `settings.smartHome.*`、`dictation.homeTake.*`、`dictation.homeFailure.*` |
 | `/settings/privacy` 隐私 | **真实**：`state.engines` 与上下文开关推出的「现在离开这台电脑的内容」、`settings.history`（`settings_set_history`：开关与保留条数）、`state.secret_backend`、`settings.home.url` 与 `state.home.token_saved` | 读数行（其中「家居指令」一行：地址与令牌都已保存时为「发送到你的 Home Assistant」，否则「不发送」，docs/dictation.md §36）+ 历史开关与保留条数（改小立即裁剪）+「清空历史」（确认） |
@@ -219,13 +219,22 @@ type UiEvent = { type: "state" } & UiState | { type: "identity" } & DeviceIdenti
 
 ### 7.1 语言
 
-- **来源**：`state.settings.locale`（`"system" | "zh-cn" | "en"`，核心持久化）。`resolveLocale(setting, navigator.language)`（`packages/shared/src/i18n/runtime.ts`）：`system` 在浏览器 / OS 语言以 `zh` 开头时解析为 `zh-CN`，否则 `en`；主窗口、悬浮胶囊窗口和手机端读同一字段，改一处全部跟随。`<html lang>` 跟随解析结果（`zh-CN` / `en-US`）。
-- **字典**：`packages/shared/src/i18n/zh-CN.ts`（键集的唯一真相，`Messages = typeof zhCN`）与 `en.ts`（`const en: Messages`，缺键 / 多键都是类型错误）。嵌套键，叶子是字符串（`{name}` 插值）或 `{ one, other }` 复数对（`{n} 条` vs `{n} entry` / `{n} entries`，中文永远取 `other`）。`t(key, params?)` 的 `key` 是 `MessageKey`（`LeafPaths<Messages>`），拼错编译不过；运行时缺键返回键名本身，肉眼可见而不是空白。
+- **来源**：`state.settings.locale`（`"system" | "zh-cn" | "zh-tw" | "en"`，核心持久化）。`resolveLocale(setting, navigator.language)`（`packages/shared/src/i18n/runtime.ts`）：中文优先按文字系统解析，`zh-Hant` 为繁体，`zh-Hans` 为简体。未指定文字系统时，`zh-TW`、`zh-HK`、`zh-MO` 用繁体，其他中文环境用简体。其余语言回落到英文。主窗口和悬浮窗共用本机设置，手机独立选择，指南的两种中文界面均打开 `/zh/`。`<html lang>` 跟随解析结果（`zh-CN` / `zh-TW` / `en-US`）。
+- **字典**：`packages/shared/src/i18n/zh-CN.ts`（键集的唯一真相，`Messages = Dictionary<typeof zhCN>`）、从简体翻译的 `zh-TW.ts` 与 `en.ts`（后两份都满足 `Messages`，缺键或多键都会报类型错误）。嵌套键，叶子是字符串（`{name}` 插值）或 `{ one, other }` 复数对（`{n} 条` vs `{n} entry` / `{n} entries`，中文永远取 `other`）。`t(key, params?)` 的 `key` 是 `MessageKey`（`LeafPaths<Messages>`），拼错编译不过；运行时缺键返回键名本身，肉眼可见而不是空白。
 - **接入**：`packages/ui` 导出 `I18nProvider` / `useI18n()`（`{ locale, tag, t, messages }`）/ `useT()` / `useLocale()`；没有 provider 时一律 `zh-CN`，所以组件默认文案不变、既有测试不变。桌面 `App.tsx` 与手机 `App.tsx` 在 `BackendProvider` 内挂 `LocaleProvider`（`systemLanguage` prop 供测试注入 OS 语言；`renderApp` 默认 `zh-CN`，因为 jsdom 自报 `en-US`）。
 - **覆盖范围**：`packages/ui` 内含文案的组件（TitleBar 搜索 tooltip 与窗口控制、Sidebar、Dialog `Esc 取消`、CommandPalette、Pill / LiveCaption、Banner、各可视化组件的 aria 默认名、ThemeTile 主题名）；`apps/desktop` 全部页面、shell、对话框、命令菜单、页脚快捷键、引导、胶囊文案、toast、`page-meta` 标题与读数标签、`labels.ts` 助手；`apps/mobile` 全部屏幕。设置分组、权限表、触发方式、后端矩阵备注等原 fixture 文案迁入字典，fixture 只剩 id / 状态 / 深链。日期：`Intl.DateTimeFormat(locale)`（`features/history/stats.ts` `dayLabel` / `todayLabel`；今天 / 昨天 → Today / Yesterday）。
-- **不翻译的东西**：模型 id、主机名、命令名、`settings.json` 键、keycaps、`voltip://` 链接、示例词条 / 规则 / 历史文本等用户或核心产生的数据（历史文本节点带 `data-user-text`）；语言选项以各自语言书写（`简体中文` / `English`）。
+- **不翻译的东西**：模型 id、主机名、命令名、`settings.json` 键、keycaps、`voltip://` 链接、示例词条 / 规则 / 历史文本等用户或核心产生的数据（历史文本节点带 `data-user-text`）；语言选项以各自语言书写（`简体中文` / `繁體中文` / `English`）。
 - **失败码**：`DictationPhase.failed.code`（`no_speech | audio | asr | refine | inject | no_selection | selection_too_long | selection | edit_unavailable | edit_in_terminal | unknown`）由 `dictationFailureText` / `takeFailureText` 映射为本地化短句，`unknown` 或缺 `code` 回落到核心的 `message`。
 - **语音编辑（`docs/dictation.md` §19）**：设置 › 热键的「编辑选中文本」行（第二个 `useChordRecorder`，与听写录制器互斥；「关闭 / 启用」；`edit_registered` / `edit_error`；没有润色密钥时注明需要 AI 润色服务）；胶囊 `tag="编辑"`（`KindTag`，listening / locked / processing / inserted / error / cancel-armed 前导）；首页阶段行与最近结果表、历史页的编辑行（「编辑」徽标、「指令 → 结果」、详情里可展开的原选区，复制取改写结果，搜索匹配指令与原选区）。
+
+#### 新增一种界面语言
+
+1. 在 `packages/shared/src/i18n/` 复制一份带类型的词典（例如 `en.ts`），文件名用规范的 BCP 47 标签，例如 `fr.ts`。保留 `messages` 和 `language` 两个导出。键集来自 `zh-CN.ts`，繁体中文直接从简体中文翻译。
+2. 在这一个文件中翻译界面和 `language.native` 下的托盘、钥匙串、系统权限文案。保留占位符。复数使用 `Intl.PluralRules`，可在 `one`、`other` 之外填写 `zero`、`two`、`few`、`many`，未提供时用 `other`。
+3. 填写语言自称、排列顺序、日期与列表样式、系统别名、Windows 语言 ID、Android 资源目录和 macOS 语言目录名。完整 ID 优先于 Windows 主语言 ID，区域或文字系统优先于基础语言。每个别名只能属于一种语言。选择已存在的指南语言和旧版本可读的回退值。
+4. 在仓库根执行 `pnpm locales:sync`，一并提交生成的静态注册表、原生资源、打包映射和场景名称。无需修改其他词典、语言选择页面、枚举或同步协议。用 `pnpm locales:check` 验证生成结果，`make verify` 也会执行该检查。检查跟随系统、手动选择、切换后重启、窄屏和权限提示。
+
+桌面分段控件按空间换行，手机应用使用单选列表，手机网页视图使用两列。用户只选择本机界面语言，托盘、悬浮窗和悬浮球自动跟随。系统授权弹窗使用系统语言。同步镜像保留电脑的语言选择，手机自己的界面设置独立。
 
 ### 7.2 自动更新
 
@@ -243,7 +252,7 @@ type UiEvent = { type: "state" } & UiState | { type: "identity" } & DeviceIdenti
 - 一个概念只用一个词，用下表的写法。「本地」指在这台电脑上处理（本地模型、本地识别），「本机」指这台设备本身（本机指纹、仅保存在本机）。中文界面不夹英文术语，产品名、模型名、按键名和平台名除外（Voltip、Qwen3-ASR、Ctrl、Windows）。
 - 密码学名称（X25519、ChaCha20-Poly1305、Noise XX）只出现在以「技术细节：」开头的一行里（`devices.syncPanel.crypto`）。
 - 核心和壳层的报错原文带有 `scenes:`、`phone text:` 这类机器前缀，界面显示前由 `coreMessageText`（`packages/shared/src/labels.ts`）去掉。
-- 守卫：`packages/shared/src/i18n/copy.test.ts` 用下表左栏和一张口语词表扫描两种语言的全部叶子。只有胶囊规格页（`/overlay`，只在开发构建里加载）读取的键豁免，同一测试确认发行代码不读取这些键。
+- 守卫：`packages/shared/src/i18n/copy.test.ts` 用下表左栏和一张口语词表扫描每种语言的全部叶子。只有胶囊规格页（`/overlay`，只在开发构建里加载）读取的键豁免，同一测试确认发行代码不读取这些键。
 
 | 内部词 | 中文界面 | English UI |
 |---|---|---|

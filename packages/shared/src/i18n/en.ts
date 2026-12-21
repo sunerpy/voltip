@@ -2,6 +2,52 @@
 // `regression: every locale dictionary has the same key set` compares the leaf paths at runtime.
 import type { Messages } from "./zh-CN";
 
+import type { LanguageDefinition } from "./definition";
+
+export const language = {
+  order: 30,
+  name: "English",
+  intl: "en-US",
+  aliases: [],
+  legacy: "en",
+  guide: "en",
+  separator: ", ",
+  dateStyle: "short",
+  windows: [],
+  primary: 9,
+  mac: "en",
+  android: "values",
+  native: {
+    open: "Open Voltip",
+    copyLast: "Copy Last Result",
+    settings: "Settings…",
+    checkUpdate: "Check for Updates…",
+    quit: "Quit Voltip",
+    listening: "Voltip · Listening",
+    processing: "Voltip · Processing",
+    polish: "AI Polish",
+    polishToggle: "Enable AI Polish",
+    macKeychain: [
+      "Voltip needs the keychain",
+      "Voltip keeps your keys and this device's identity in the keychain. Unlock the keychain and allow Voltip to use it when macOS asks, then open Voltip again.",
+    ],
+    windowsKeychain: [
+      "Voltip needs Credential Manager",
+      "Voltip keeps your keys and this device's identity in Windows Credential Manager. Make sure the Credential Manager service is running, then open Voltip again.",
+    ],
+    linuxKeychain: [
+      "Voltip needs the system keychain",
+      "Voltip keeps your keys and this device's identity in the system keychain. Start and unlock GNOME Keyring or KWallet (Secret Service), then open Voltip again.",
+    ],
+    microphone: "Voltip records only while you dictate, to turn your speech into text.",
+    audioCapture:
+      "Voltip records the sound your computer plays only while you dictate with computer audio chosen as the source.",
+    accessibilityLabel: "Voltip one-gesture paste",
+    accessibilityDescription:
+      "The Voltip bubble checks which app and window the focused field belongs to. With only swipe to paste on, it checks when you swipe to the paste position. With Direct paste on, it checks when recording starts. When the result is ready, Voltip asks the same field to paste once if it still has focus. It skips password fields, never reads existing text and does not save or upload this information.",
+  },
+} satisfies LanguageDefinition;
+
 export const en: Messages = {
   common: {
     cancel: "Cancel",
@@ -2981,11 +3027,11 @@ export const en: Messages = {
     },
     general: {
       title: "General",
-      lede: "Interface language, the setup guide and automatic updates. The language and update settings are shared by the main window, the overlay and the phone.",
+      lede: "Interface language, the setup guide and automatic updates. The main window and overlay share these settings. Your phone has its own settings.",
       language: "Language",
       languageHelp:
-        "“Follow system” picks by the operating system language: Simplified Chinese in a Chinese environment, English elsewhere.",
-      locale: { system: "Follow system", "zh-cn": "简体中文", en: "English" },
+        "Follow system uses your device’s display language. If it is unavailable, Voltip uses English.",
+      locale: { system: "Follow system" },
       guide: "Setup guide",
       guideHelp:
         "Step through the permissions, the shortcut and the speech model, then try one dictation. The defaults work out of the box, so it no longer opens on the first launch.",
@@ -4486,11 +4532,11 @@ export const en: Messages = {
         "Release without swiping or tap to finish. The result goes to the field that had focus when recording began. You can use either switch or both.",
       pasteDisclosureTitle: "Turn on automatic paste",
       pasteDisclosure:
-        "You can use either switch or both. Voltip uses an accessibility service to check which app and window the focused field belongs to. With only swipe to paste on, it checks when you swipe to the paste position. With Direct paste on, it checks when recording starts. Voltip copies the result and asks the same field to paste once if it still has focus. It skips password fields, never reads existing text and does not save or upload this information. You can turn Voltip one-gesture paste on or off in Android’s Accessibility settings.",
+        "You can use either switch or both. Voltip uses an accessibility service to check which app and window the focused field belongs to. With only swipe to paste on, it checks when you swipe to the paste position. With Direct paste on, it checks when recording starts. Voltip copies the result and asks the same field to paste once if it still has focus. It skips password fields, never reads existing text and does not save or upload this information. You can turn {service} on or off in Android’s Accessibility settings.",
       pasteAgree: "Agree and turn on",
       pasteDecline: "Not now",
       pasteNeedsService:
-        "Turn on Voltip one-gesture paste in the system's Accessibility settings. Until then, results are only copied.",
+        "Turn on {service} in the system's Accessibility settings. Until then, results are only copied.",
       pasteRestricted:
         "If you installed Voltip from GitHub, Android 13 and later restrict its accessibility switch: first choose Allow restricted settings from the menu at the top right of App info. Installs from Google Play are not restricted.",
       openAppInfo: "App info",
@@ -4614,3 +4660,5 @@ export const en: Messages = {
     },
   },
 };
+
+export { en as messages };

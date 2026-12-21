@@ -1,6 +1,7 @@
 import {
   type TFunction,
   formatCount,
+  localeLabel,
   mirrorStateText,
   presetLabel,
   sceneLabel,
@@ -115,7 +116,7 @@ export function Settings() {
         <Row
           icon="globe"
           title={t("mobile.title.appearance")}
-          detail={`${t(`settings.general.locale.${settings.locale}`)} · ${theme}`}
+          detail={`${localeLabel(settings.locale, t)} · ${theme}`}
           to="appearance"
         />
         <Row

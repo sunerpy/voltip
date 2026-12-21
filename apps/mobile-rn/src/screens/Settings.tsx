@@ -6,6 +6,7 @@ import { useFocusEffect } from "@react-navigation/native";
 import {
   type TFunction,
   formatCount,
+  localeLabel,
   mirrorStateText,
   presetLabel,
   sceneLabel,
@@ -159,7 +160,7 @@ export function Settings() {
           <NavRow
             icon="palette-outline"
             title={t("mobile.title.appearance")}
-            description={`${t(`settings.general.locale.${settings.locale}`)} · ${theme}`}
+            description={`${localeLabel(settings.locale, t)} · ${theme}`}
             onPress={open("Appearance")}
             testID="settings-appearance"
           />

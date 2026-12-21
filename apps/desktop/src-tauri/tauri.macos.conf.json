@@ -12,7 +12,10 @@
         "decorations": true,
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,
-        "trafficLightPosition": { "x": 32, "y": 42 }
+        "trafficLightPosition": {
+          "x": 32,
+          "y": 42
+        }
       }
     ]
   },
@@ -27,8 +30,9 @@
       "signingIdentity": "-",
       "hardenedRuntime": false,
       "files": {
-        "Resources/en.lproj/InfoPlist.strings": "./macos/en.lproj/InfoPlist.strings",
-        "Resources/zh-Hans.lproj/InfoPlist.strings": "./macos/zh-Hans.lproj/InfoPlist.strings"
+        "Resources/zh-Hans.lproj/InfoPlist.strings": "./macos/zh-Hans.lproj/InfoPlist.strings",
+        "Resources/zh-Hant.lproj/InfoPlist.strings": "./macos/zh-Hant.lproj/InfoPlist.strings",
+        "Resources/en.lproj/InfoPlist.strings": "./macos/en.lproj/InfoPlist.strings"
       }
     }
   }
