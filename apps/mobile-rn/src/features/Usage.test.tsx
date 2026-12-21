@@ -272,6 +272,8 @@ function fakeBubble(initial: Partial<BubbleStatus> = {}) {
     showResult: true,
     showDiscard: false,
     pasteEnabled: false,
+    directPasteEnabled: false,
+    pasteDisclosureAccepted: false,
     accessibilityEnabled: false,
     autoStowSeconds: 0,
     ...initial,
@@ -291,6 +293,10 @@ function fakeBubble(initial: Partial<BubbleStatus> = {}) {
         showResult: config.showResult,
         showDiscard: config.showDiscard,
         pasteEnabled: config.pasteEnabled,
+        directPasteEnabled: config.directPasteEnabled,
+        pasteDisclosureAccepted:
+          (config.pasteEnabled || config.directPasteEnabled) &&
+          (config.acceptPasteDisclosure === true || status.pasteDisclosureAccepted),
         autoStowSeconds: config.autoStowSeconds,
         running: config.enabled && ready(),
       };
@@ -453,6 +459,8 @@ describe("设置 › 悬浮球 (boards 18a/18b)", () => {
         showResult: config.showResult,
         showDiscard: config.showDiscard,
         pasteEnabled: config.pasteEnabled,
+        directPasteEnabled: config.directPasteEnabled,
+        pasteDisclosureAccepted: false,
         accessibilityEnabled: false,
         autoStowSeconds: config.autoStowSeconds,
       }),
@@ -501,8 +509,76 @@ describe("设置 › 悬浮球 (boards 18a/18b)", () => {
   });
 });
 
-describe("设置 › 悬浮球 › 手势粘贴 and 空闲时自动收起 (docs/dictation.md §20.12)", () => {
+describe("设置 › 悬浮球 › 手势粘贴、直接粘贴 and 空闲时自动收起 (docs/dictation.md §20.12)", () => {
   const granted = { microphone: true, overlay: true, notifications: true };
+
+  // PR #300 initially inferred consent to a lookup at recording start from the old swipe switch.
+  it("regression: upgrading from gesture paste asks once before the first direct paste", async () => {
+    const bubble = fakeBubble({
+      enabled: true,
+      running: true,
+      permissions: granted,
+      accessibilityEnabled: true,
+      pasteEnabled: true,
+    });
+    await renderApp({ bubble });
+    await openBubble();
+    expect(await screen.findByTestId("bubble-paste-enabled")).toBeChecked();
+    // Restoring the old settings and synchronizing the app's language cannot grant consent.
+    expect(bubble.configure).toHaveBeenCalledTimes(1);
+    expect(bubble.configure.mock.calls[0]?.[0]).not.toHaveProperty("acceptPasteDisclosure");
+    await fireEvent.press(screen.getByTestId("bubble-direct-paste-enabled"));
+    expect(await screen.findByText("开启自动粘贴")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("shell-confirm-cancel"));
+    await waitFor(() => expect(screen.queryByTestId("shell-confirm")).toBeNull());
+    expect(bubble.configure).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("bubble-paste-enabled")).toBeChecked();
+    expect(screen.getByTestId("bubble-direct-paste-enabled")).not.toBeChecked();
+
+    await fireEvent.press(screen.getByTestId("bubble-direct-paste-enabled"));
+    await fireEvent.press(await screen.findByTestId("shell-confirm"));
+    await waitFor(() => expect(screen.getByTestId("bubble-direct-paste-enabled")).toBeChecked());
+    expect(bubble.configure).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        pasteEnabled: true,
+        directPasteEnabled: true,
+        acceptPasteDisclosure: true,
+      }),
+    );
+    expect(bubble.openAccessibilitySettings).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByTestId("bubble-direct-paste-enabled"));
+    await waitFor(() =>
+      expect(screen.getByTestId("bubble-direct-paste-enabled")).not.toBeChecked(),
+    );
+    await fireEvent.press(screen.getByTestId("bubble-direct-paste-enabled"));
+    await waitFor(() => expect(screen.getByTestId("bubble-direct-paste-enabled")).toBeChecked());
+    expect(bubble.configure.mock.lastCall?.[0]).not.toHaveProperty("acceptPasteDisclosure");
+  });
+
+  // Revoke the shared permission when both switches are off, even if Android is still connected.
+  it("regression: switching both paste modes off requires disclosure again", async () => {
+    const bubble = fakeBubble({
+      enabled: true,
+      running: true,
+      permissions: granted,
+      accessibilityEnabled: true,
+    });
+    await renderApp({ bubble });
+    await openBubble();
+    await fireEvent.press(await screen.findByTestId("bubble-direct-paste-enabled"));
+    await fireEvent.press(await screen.findByTestId("shell-confirm"));
+    await waitFor(() => expect(screen.getByTestId("bubble-direct-paste-enabled")).toBeChecked());
+    await fireEvent.press(screen.getByTestId("bubble-paste-enabled"));
+    await waitFor(() => expect(screen.getByTestId("bubble-paste-enabled")).toBeChecked());
+    await fireEvent.press(screen.getByTestId("bubble-direct-paste-enabled"));
+    await waitFor(() =>
+      expect(screen.getByTestId("bubble-direct-paste-enabled")).not.toBeChecked(),
+    );
+    await fireEvent.press(screen.getByTestId("bubble-paste-enabled"));
+    await waitFor(() => expect(screen.getByTestId("bubble-paste-enabled")).not.toBeChecked());
+    await fireEvent.press(screen.getByTestId("bubble-paste-enabled"));
+    expect(await screen.findByText("开启自动粘贴")).toBeOnTheScreen();
+  });
 
   it("asks before turning paste on, and 暂不开启 leaves it off", async () => {
     const bubble = fakeBubble({ enabled: true, running: true, permissions: granted });
@@ -511,15 +587,16 @@ describe("设置 › 悬浮球 › 手势粘贴 and 空闲时自动收起 (docs/
     const paste = await screen.findByTestId("bubble-paste-enabled");
     expect(paste).not.toBeChecked();
     expect(paste).toHaveTextContent(/滑动松手自动粘贴/);
+    expect(screen.getByTestId("bubble-direct-paste-enabled")).toHaveTextContent(/直接粘贴/);
     await fireEvent.press(paste);
     // Google Play's prominent disclosure: what the service looks at, when, and what it never does.
-    expect(await screen.findByText("开启手势粘贴")).toBeOnTheScreen();
+    expect(await screen.findByText("开启自动粘贴")).toBeOnTheScreen();
     expect(screen.getByText(/查询当前获得焦点的输入框属于哪个应用和窗口/)).toBeOnTheScreen();
     expect(screen.getByText(/不读取输入框中已有的文字，也不保存或上传这些信息/)).toBeOnTheScreen();
     expect(screen.getByTestId("shell-confirm")).toHaveTextContent("同意并开启");
     await fireEvent.press(screen.getByTestId("shell-confirm-cancel"));
     await waitFor(() => {
-      expect(screen.queryByText("开启手势粘贴")).toBeNull();
+      expect(screen.queryByText("开启自动粘贴")).toBeNull();
     });
     // The app's start handed the bubble its options once (useBubbleSync); paste was never saved.
     expect(bubble.configure).not.toHaveBeenCalledWith(
@@ -571,13 +648,41 @@ describe("设置 › 悬浮球 › 手势粘贴 and 空闲时自动收起 (docs/
     });
     expect(bubble.openAccessibilitySettings).not.toHaveBeenCalled();
     expect(screen.queryByTestId("bubble-paste-needs-service")).toBeNull();
+    const direct = screen.getByTestId("bubble-direct-paste-enabled");
+    expect(direct).not.toBeChecked();
+    await fireEvent.press(direct);
+    await waitFor(() => {
+      expect(bubble.configure).toHaveBeenLastCalledWith(
+        expect.objectContaining({ pasteEnabled: true, directPasteEnabled: true }),
+      );
+    });
+    expect(screen.getByTestId("bubble-direct-paste-enabled")).toBeChecked();
     await fireEvent.press(screen.getByTestId("bubble-paste-enabled"));
     await waitFor(() => {
       expect(bubble.configure).toHaveBeenLastCalledWith(
-        expect.objectContaining({ pasteEnabled: false }),
+        expect.objectContaining({ pasteEnabled: false, directPasteEnabled: true }),
       );
     });
-    expect(screen.queryByText("开启手势粘贴")).toBeNull();
+    expect(screen.getByTestId("bubble-direct-paste-enabled")).toBeChecked();
+    expect(screen.queryByText("开启自动粘贴")).toBeNull();
+  });
+
+  it("direct paste can be turned on without gesture paste", async () => {
+    const bubble = fakeBubble({ enabled: true, running: true, permissions: granted });
+    await renderApp({ bubble });
+    await openBubble();
+    await fireEvent.press(await screen.findByTestId("bubble-direct-paste-enabled"));
+    expect(await screen.findByText("开启自动粘贴")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("shell-confirm"));
+    await waitFor(() => {
+      expect(bubble.configure).toHaveBeenLastCalledWith(
+        expect.objectContaining({ pasteEnabled: false, directPasteEnabled: true }),
+      );
+    });
+    expect(screen.getByTestId("bubble-paste-enabled")).not.toBeChecked();
+    expect(screen.getByTestId("bubble-direct-paste-enabled")).toBeChecked();
+    expect(await screen.findByTestId("bubble-paste-needs-service")).toBeOnTheScreen();
+    expect(bubble.openAccessibilitySettings).toHaveBeenCalledTimes(1);
   });
 
   it("tucks away when idle only when asked, after the time chosen", async () => {
@@ -615,7 +720,7 @@ describe("设置 › 悬浮球 › 手势粘贴 and 空闲时自动收起 (docs/
     );
     expect(screen.getByTestId("bubble-auto-stow-30")).toHaveTextContent("30 s");
     await fireEvent.press(screen.getByTestId("bubble-paste-enabled"));
-    expect(await screen.findByText("Turn on one-gesture paste")).toBeOnTheScreen();
+    expect(await screen.findByText("Turn on automatic paste")).toBeOnTheScreen();
     expect(screen.getByTestId("shell-confirm-cancel")).toHaveTextContent("Not now");
   });
 });

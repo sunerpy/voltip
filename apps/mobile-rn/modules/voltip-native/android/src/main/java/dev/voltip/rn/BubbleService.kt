@@ -185,6 +185,8 @@ class BubbleService : Service() {
                 .put("mode", prefs.mode)
                 .put("showResult", prefs.showResult)
                 .put("pasteEnabled", prefs.pasteEnabled)
+                .put("directPasteEnabled", prefs.directPasteEnabled)
+                .put("pasteDisclosureAccepted", prefs.pasteDisclosureAccepted)
                 .put("accessibilityEnabled", BubblePasteService.connected)
                 .put("autoStowSeconds", prefs.autoStowSeconds)
                 .put("showDiscard", prefs.showDiscard)
