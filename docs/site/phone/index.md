@@ -26,7 +26,7 @@ The phone has settings of its own, under **Settings** at the bottom:
 
 - **Speech models** and **AI models and presets**: the recognition service and the AI polish service. Use the built-in services, or enter your own provider, endpoint, model and API key. Keys are stored only in the phone's system keystore. The phone does not run local models.
 - Whether AI polish runs, which preset it uses, the recognition language and the Chinese script.
-- **Appearance and language** and **Recording**: the interface language, the theme and the longest take.
+- **Appearance and language** and **Recording**: the interface language, the theme and the longest take. You can [choose the language](/guide/quick-start#use-traditional-chinese) separately on your phone. The floating bubble follows the phone app.
 - **Dictionary**, **Replacement rules** and **Scenes**: correct the spellings recognition tends to get wrong, make fixed replacements in the text, and adjust AI polish, the preset, the language, the Chinese script and the extra instruction for the AI by scene. Rules can be imported by pasting a TOML file, and the exported TOML can be copied or shared.
 
 The phone cannot tell which app you are typing in, so scenes are not matched by app. Choose one under **Scene** above **Hold to talk**, and the recordings the phone recognises follow it; choose **No scene** to stop.

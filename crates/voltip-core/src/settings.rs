@@ -648,6 +648,16 @@ impl Default for Settings {
     }
 }
 
+/// Older versions quarantine the whole file on an unknown locale. Store the script
+/// alongside a locale they can read. IPC and in-memory settings still use `zh-tw`.
+#[derive(Serialize, Deserialize)]
+struct StoredSettings {
+    #[serde(flatten)]
+    settings: Settings,
+    #[serde(default)]
+    traditional_chinese: bool,
+}
+
 /// Loads / saves [`Settings`].
 #[derive(Debug)]
 pub struct SettingsStore {
@@ -664,7 +674,10 @@ impl SettingsStore {
     pub fn load(&self) -> Result<Settings, CoreError> {
         match std::fs::read(&self.path) {
             Ok(bytes) => {
-                let s: Settings = serde_json::from_slice(&bytes).map_err(|e| CoreError::Settings(e.to_string()))?;
+                let StoredSettings { settings: mut s, traditional_chinese } = serde_json::from_slice(&bytes).map_err(|e| CoreError::Settings(e.to_string()))?;
+                if s.locale == Locale::ZhCn && traditional_chinese {
+                    s.locale = Locale::ZhTw;
+                }
                 if s.schema != SETTINGS_SCHEMA {
                     return Err(CoreError::Settings(format!("unsupported settings schema {}", s.schema)));
                 }
@@ -698,7 +711,13 @@ impl SettingsStore {
         if let Some(dir) = self.path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| CoreError::Settings(e.to_string()))?;
         }
-        let bytes = serde_json::to_vec_pretty(settings).map_err(|e| CoreError::Settings(e.to_string()))?;
+        let bytes = if settings.locale == Locale::ZhTw {
+            let compatible = Settings { locale: Locale::ZhCn, ..settings.clone() };
+            serde_json::to_vec_pretty(&StoredSettings { settings: compatible, traditional_chinese: true })
+        } else {
+            serde_json::to_vec_pretty(settings)
+        }
+        .map_err(|e| CoreError::Settings(e.to_string()))?;
         let tmp = self.path.with_extension("json.tmp");
         std::fs::write(&tmp, bytes).map_err(|e| CoreError::Settings(e.to_string()))?;
         std::fs::rename(&tmp, &self.path).map_err(|e| CoreError::Settings(e.to_string()))
@@ -917,6 +936,27 @@ mod tests {
         assert_eq!(serde_json::to_string(&Locale::En).unwrap(), r#""en""#);
         assert_eq!(serde_json::from_str::<Locale>(r#""system""#).unwrap(), Locale::System);
         assert!(serde_json::from_str::<Locale>(r#""zh_cn""#).is_err(), "only the kebab-case form is on the wire");
+    }
+
+    // PR #301: 0.3.3 quarantines the entire settings file on an unknown locale.
+    #[test]
+    fn regression_traditional_chinese_survives_restart_and_older_readers_keep_other_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = SettingsStore::new(dir.path());
+        let settings = Settings { locale: Locale::ZhTw, relay_enabled: false, auto_update: true, ..Settings::default() };
+        assert_eq!(serde_json::to_value(&settings).unwrap()["locale"], "zh-tw");
+        store.save(&settings).unwrap();
+        let bytes = std::fs::read(&store.path).unwrap();
+        // A pre-zh-TW reader ignores extra keys and must see a locale it knows.
+        let legacy: Settings = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(legacy, Settings { locale: Locale::ZhCn, ..settings.clone() });
+        assert_eq!(store.load().unwrap(), settings);
+        for locale in [Locale::ZhCn, Locale::En, Locale::System] {
+            let other = Settings { locale, ..settings.clone() };
+            store.save(&other).unwrap();
+            assert_eq!(store.load().unwrap(), other);
+            assert_eq!(std::fs::read(&store.path).unwrap(), serde_json::to_vec_pretty(&other).unwrap());
+        }
     }
 
     /// A `settings.json` written before scenes (docs/dictation.md §18.5) has no `context_sharing`:

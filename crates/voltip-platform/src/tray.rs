@@ -333,7 +333,7 @@ fn in_rounded_square(u: f64, v: f64) -> bool {
     dx * dx + dy * dy <= SQUARE_RADIUS * SQUARE_RADIUS
 }
 
-/// The tray menu's language: the UI's two locales (`packages/shared/src/i18n`).
+/// The tray menu's language: the UI's locales (`packages/shared/src/i18n`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub enum TrayLocale {
     /// 简体中文, the product's first language: what the menu speaks until it knows better.
@@ -356,17 +356,30 @@ impl TrayLocale {
         }
     }
 
+    /// Map a Windows display language ID (MS-LCID) before the webview is ready.
+    pub const fn for_windows_language_id(id: u16) -> Self {
+        match id {
+            // Taiwan, Hong Kong, Macao and neutral Traditional Chinese (zh-Hant).
+            0x0404 | 0x0c04 | 0x1404 | 0x7c04 => Self::ZhTw,
+            _ if id & 0x3ff == 0x04 => Self::ZhCn,
+            _ => Self::En,
+        }
+    }
+
     /// What `settings.locale = "system"` resolves to for an OS language tag: Traditional Chinese
     /// for Hant/TW/HK/MO, Simplified Chinese for other `zh…`, English otherwise (TS
     /// `resolveLocale`).
     pub fn for_language(language: &str) -> Self {
-        let language = language.trim().to_ascii_lowercase().replace('_', "-");
-        if !language.starts_with("zh") {
-            Self::En
-        } else if ["-hant", "-tw", "-hk", "-mo"].iter().any(|part| language.contains(part)) {
-            Self::ZhTw
-        } else {
-            Self::ZhCn
+        // The script, when present, wins over the region. Ignore private-use subtags
+        // and POSIX codeset/modifier suffixes, just as in the webview.
+        let language = language.trim().to_ascii_lowercase();
+        let mut parts = language.split(['-', '_', '.', '@']);
+        if parts.next() != Some("zh") {
+            return Self::En;
+        }
+        match parts.next() {
+            Some("hant" | "tw" | "hk" | "mo") => Self::ZhTw,
+            _ => Self::ZhCn,
         }
     }
 }
@@ -1057,6 +1070,36 @@ mod tests {
         assert!(!TrayAction::CopyLast.opens_window());
         assert!(!TrayAction::Quit.opens_window());
         assert!([TrayAction::Open, TrayAction::Settings, TrayAction::CheckUpdate].into_iter().all(TrayAction::opens_window));
+    }
+
+    // PR #301: masking GetUserDefaultUILanguage down to the primary language lost the region.
+    #[test]
+    fn regression_windows_display_language_preserves_traditional_chinese() {
+        for id in [0x0404, 0x0c04, 0x1404, 0x7c04] {
+            assert_eq!(TrayLocale::for_windows_language_id(id), TrayLocale::ZhTw, "{id:x}");
+        }
+        for id in [0x0804, 0x1004, 0x0004, 0x7804] {
+            assert_eq!(TrayLocale::for_windows_language_id(id), TrayLocale::ZhCn, "{id:x}");
+        }
+        assert_eq!(TrayLocale::for_windows_language_id(0x0409), TrayLocale::En);
+    }
+
+    // PR #301: substring matching picked regions in extensions and overrode explicit Hans.
+    #[test]
+    fn regression_tray_uses_the_chinese_script_then_region() {
+        assert_eq!(TrayLocale::from_tag("zh-TW"), Some(TrayLocale::ZhTw));
+        for (language, locale) in [
+            ("zh-Hans-HK", TrayLocale::ZhCn),
+            ("zh-Hant-CN", TrayLocale::ZhTw),
+            ("zh_TW.UTF-8", TrayLocale::ZhTw),
+            (" zh-MO ", TrayLocale::ZhTw),
+            ("zh-HK", TrayLocale::ZhTw),
+            ("zh-CN-x-tw", TrayLocale::ZhCn),
+            ("zh-SG", TrayLocale::ZhCn),
+            ("en-TW", TrayLocale::En),
+        ] {
+            assert_eq!(TrayLocale::for_language(language), locale, "{language}");
+        }
     }
 
     #[test]

@@ -467,6 +467,24 @@ describe("locale", () => {
     expect(screen.getByRole("dialog", { name: "设置" })).toBeInTheDocument();
   });
 
+  it("shows Traditional Chinese on a Hong Kong system and persists the explicit choice", async () => {
+    const user = userEvent.setup();
+    const { backend } = renderApp({ path: "/settings/general", systemLanguage: "zh-HK" });
+    const dialog = await screen.findByRole("dialog", { name: "設定" });
+    await waitFor(() => expect(document.documentElement.lang).toBe("zh-TW"));
+    const group = within(dialog).getByRole("radiogroup", { name: "語言" });
+    expect(within(group).getByRole("radio", { name: "跟隨系統" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await user.click(within(group).getByRole("radio", { name: "简体中文" }));
+    await waitFor(() => expect(document.documentElement.lang).toBe("zh-CN"));
+    await user.click(screen.getByRole("radio", { name: "繁體中文" }));
+    await waitFor(() => expect(document.documentElement.lang).toBe("zh-TW"));
+    expect(backend.peek().settings.locale).toBe("zh-tw");
+    expect(screen.getByRole("radio", { name: "繁體中文" })).toHaveAttribute("aria-checked", "true");
+  });
+
   it("system locale follows the OS language", async () => {
     renderApp({ systemLanguage: "en-GB" });
     expect(await screen.findByRole("heading", { name: "Home", level: 1 })).toBeInTheDocument();

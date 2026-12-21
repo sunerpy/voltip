@@ -157,6 +157,7 @@ describe("interface copy", () => {
   it("the technical-details lines say so", () => {
     for (const path of TECHNICAL_KEYS) {
       expect(leafText(MESSAGES["zh-CN"], path)).toMatch(/^技术细节：/);
+      expect(leafText(MESSAGES["zh-TW"], path)).toMatch(/^技術細節：/);
       expect(leafText(MESSAGES.en, path)).toMatch(/^Technical details: /);
     }
   });

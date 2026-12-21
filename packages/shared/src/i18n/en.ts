@@ -2981,7 +2981,7 @@ export const en: Messages = {
     },
     general: {
       title: "General",
-      lede: "Interface language, the setup guide and automatic updates. The language and update settings are shared by the main window, the overlay and the phone.",
+      lede: "Interface language, the setup guide and automatic updates. The main window and overlay share these settings. Your phone has its own settings.",
       language: "Language",
       languageHelp:
         "“Follow system” picks by the operating system language: Simplified Chinese in a Simplified Chinese environment, Traditional Chinese in a Traditional Chinese environment, and English elsewhere.",

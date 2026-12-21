@@ -341,6 +341,10 @@ pub enum AppMessage {
         /// The tag of the settings the phone holds ([`MIRROR_PROFILE_TAG_BYTES`] bytes), if any.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         profile: Option<serde_bytes::ByteBuf>,
+        /// The phone can decode `zh-tw` in the computer's settings. Earlier phones only read
+        /// `system`, `zh-cn` and `en`, and reject the whole profile for any other locale.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        supports_zh_tw: bool,
     },
     /// Computer → phone: the history or the settings changed.
     MirrorChanged {
@@ -692,13 +696,14 @@ mod tests {
         let v = ProtocolVersion::CURRENT;
         let epoch = uuid::Uuid::from_u128(7);
         for m in [
-            AppMessage::MirrorRequest { version: v, req: 1, epoch: None, since: 0, profile: None },
+            AppMessage::MirrorRequest { version: v, req: 1, epoch: None, since: 0, profile: None, supports_zh_tw: false },
             AppMessage::MirrorRequest {
                 version: v,
                 req: 9,
                 epoch: Some(epoch),
                 since: 1234,
                 profile: Some(serde_bytes::ByteBuf::from(vec![7; MIRROR_PROFILE_TAG_BYTES])),
+                supports_zh_tw: true,
             },
             AppMessage::MirrorChanged { version: v, head: 99, generation: 3 },
             AppMessage::MirrorRevoke { version: v, generation: 4 },
@@ -718,11 +723,38 @@ mod tests {
             (AppMessage::bulk(0, true, Vec::new()), "bytes"),
             (AppMessage::bulk(0, true, vec![0; BULK_PART_BYTES + 1]), "bytes"),
             (AppMessage::PhoneRecordsAck { version: v, ids: vec![epoch; MAX_PHONE_RECORDS_ACK + 1] }, "ids"),
-            (AppMessage::MirrorRequest { version: v, req: 1, epoch: None, since: 0, profile: Some(serde_bytes::ByteBuf::from(vec![0; 31])) }, "profile"),
+            (
+                AppMessage::MirrorRequest {
+                    version: v,
+                    req: 1,
+                    epoch: None,
+                    since: 0,
+                    profile: Some(serde_bytes::ByteBuf::from(vec![0; 31])),
+                    supports_zh_tw: false,
+                },
+                "profile",
+            ),
         ] {
             let bytes = m.encode().unwrap();
             assert!(matches!(AppMessage::decode(&bytes).unwrap_err(), CodecError::InvalidField { field: f, .. } if f == field), "{field}");
         }
+    }
+
+    #[test]
+    fn mirror_request_locale_support_is_optional_in_both_directions() {
+        // A first request (no epoch or tag) as understood by a phone or computer before zh-tw.
+        #[derive(Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+        #[serde(tag = "type", rename_all = "snake_case")]
+        enum OldRequest {
+            MirrorRequest { version: ProtocolVersion, req: u32, since: u64 },
+        }
+        let version = ProtocolVersion::CURRENT;
+        let old = OldRequest::MirrorRequest { version, req: 3, since: 0 };
+        let mut bytes = Vec::new();
+        ciborium::into_writer(&old, &mut bytes).unwrap();
+        assert!(matches!(AppMessage::decode(&bytes).unwrap(), AppMessage::MirrorRequest { supports_zh_tw: false, .. }));
+        let new = AppMessage::MirrorRequest { version, req: 3, epoch: None, since: 0, profile: None, supports_zh_tw: true };
+        assert_eq!(ciborium::from_reader::<OldRequest, _>(new.encode().unwrap().as_slice()).unwrap(), old);
     }
 
     /// docs/dictation.md §20.8: a computer says it syncs through `mirror` in its device info. The

@@ -40,11 +40,14 @@ export function resolveLocale(setting: LocaleSetting, navigatorLanguage: string)
     case "en":
       return "en";
     case "system": {
-      const language = navigatorLanguage.toLowerCase();
-      if (!language.startsWith("zh")) return "en";
-      return /(^|-)hant(-|$)|(^|-)tw(-|$)|(^|-)hk(-|$)|(^|-)mo(-|$)/.test(language)
-        ? "zh-TW"
-        : "zh-CN";
+      // Match TrayLocale::for_language. An explicit Hans/Hant script takes precedence
+      // over the region. Private-use subtags are not a language preference.
+      const [language, scriptOrRegion] = navigatorLanguage
+        .trim()
+        .toLowerCase()
+        .split(/[-_.@]/, 2);
+      if (language !== "zh") return "en";
+      return ["hant", "tw", "hk", "mo"].includes(scriptOrRegion ?? "") ? "zh-TW" : "zh-CN";
     }
   }
 }

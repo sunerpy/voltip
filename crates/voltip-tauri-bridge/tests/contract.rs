@@ -3089,7 +3089,7 @@ fn all_commands() -> Vec<(&'static str, Value, &'static str)> {
             }),
             "SettingsSetRecording",
         ),
-        ("settings_set_locale", json!({ "locale": "en" }), "SettingsSetLocale"),
+        ("settings_set_locale", json!({ "locale": "zh-tw" }), "SettingsSetLocale"),
         ("settings_set_auto_update", json!({ "enabled": true }), "SettingsSetAutoUpdate"),
         ("settings_set_history", json!({ "enabled": false, "keep": 100 }), "SettingsSetHistory"),
         // docs/dictation.md §26: the audio cache.

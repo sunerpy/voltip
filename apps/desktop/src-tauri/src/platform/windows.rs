@@ -38,15 +38,10 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
 };
 
-/// `PRIMARYLANGID` of a Chinese `LANGID` (`LANG_CHINESE`).
-const LANG_CHINESE: u16 = 0x04;
-
-/// Whether the display language is Chinese (`GetUserDefaultUILanguage`), which is what WebView2
-/// reports as `navigator.language` and so what `settings.locale = "system"` resolves with.
-pub fn ui_language_is_chinese() -> bool {
+/// The full display language ID, including the region used by Traditional Chinese.
+pub fn ui_language_id() -> u16 {
     // SAFETY: no arguments; returns the calling user's UI language id.
-    let langid = unsafe { GetUserDefaultUILanguage() };
-    langid & 0x3ff == LANG_CHINESE
+    unsafe { GetUserDefaultUILanguage() }
 }
 
 /// The small-icon size (`SM_CXSMICON`) at the system DPI: what the notification area draws a tray

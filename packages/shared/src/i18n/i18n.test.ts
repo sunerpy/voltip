@@ -33,6 +33,26 @@ describe("i18n dictionaries", () => {
     }
   });
 
+  it("keeps every interpolation parameter in the Traditional Chinese translation", () => {
+    const tokens = (text: string) => {
+      const counts = new Map<string, number>();
+      for (const [name] of text.matchAll(/\{\w+\}/g)) counts.set(name, (counts.get(name) ?? 0) + 1);
+      return counts;
+    };
+    const params = (tree: MessageTree, path: string) => {
+      const message = lookup(tree, path);
+      return typeof message === "string"
+        ? tokens(message)
+        : [tokens(message?.one ?? ""), tokens(message?.other ?? "")];
+    };
+    for (const path of leafPaths(zhCN)) {
+      expect({ path, params: params(MESSAGES["zh-TW"], path) }).toEqual({
+        path,
+        params: params(zhCN, path),
+      });
+    }
+  });
+
   it("the English dictionary carries no CJK text except the language names themselves", () => {
     const allowed = new Set([
       "settings.general.locale.zh-cn",
@@ -69,6 +89,17 @@ describe("i18n dictionaries", () => {
 });
 
 describe("resolveLocale", () => {
+  // PR #301 matched HK even with an explicit Hans script, and tags in private use.
+  it("regression: the Chinese script takes precedence over region and extensions", () => {
+    expect(resolveLocale("system", "zh-Hans-HK")).toBe("zh-CN");
+    expect(resolveLocale("system", "zh-Hant-CN")).toBe("zh-TW");
+    expect(resolveLocale("system", "zh_TW.UTF-8")).toBe("zh-TW");
+    expect(resolveLocale("system", " zh-MO ")).toBe("zh-TW");
+    expect(resolveLocale("system", "zh-CN-x-tw")).toBe("zh-CN");
+    expect(resolveLocale("system", "zh-SG")).toBe("zh-CN");
+    expect(resolveLocale("system", "en-TW")).toBe("en");
+  });
+
   it("follows the explicit setting and the browser language for system", () => {
     expect(resolveLocale("zh-cn", "en-US")).toBe("zh-CN");
     expect(resolveLocale("en", "zh-CN")).toBe("en");

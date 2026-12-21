@@ -41,7 +41,7 @@ export function Appearance() {
             value,
             label: t(`settings.general.locale.${value}`),
           }))}
-          className="h-11 w-full [&>button]:flex-1"
+          className="grid! h-auto! w-full grid-cols-2 gap-1 [&>button]:min-h-11 [&>button]:whitespace-normal"
         />
       </SettingsSection>
       <SettingsSection title={t("settings.appearance.themeGroup")}>

@@ -18,6 +18,14 @@ If nothing arrives, press **Test microphone** in the **Recognition and polish** 
 
 The setup guide under **Settings → General** walks through the shortcut, the recognition service and a test dictation.
 
+## Use Traditional Chinese
+
+<StatusTag status="building" />
+
+On your computer, open **Settings** › **General** › **Language** and choose **繁體中文**. The main window, floating overlay and tray menu change together. On your phone, choose the language separately under **Settings** › **Appearance and language**.
+
+**Follow system** uses Simplified Chinese, Traditional Chinese or English according to the system language. Both Chinese options open the same Chinese guide.
+
 ## Recognise on your own computer
 
 To keep the audio on your computer:

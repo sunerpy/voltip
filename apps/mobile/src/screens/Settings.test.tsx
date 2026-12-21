@@ -168,6 +168,27 @@ describe("the phone's settings", () => {
     backend.destroy();
   });
 
+  it("regression: the four phone languages fit two columns and update the current page in Traditional Chinese", async () => {
+    // PR #301: four unbreakable labels on one line exceeded the space on a narrow phone.
+    const user = userEvent.setup();
+    const { backend } = renderApp();
+    await user.click(within(await openSettings(user)).getByTestId("settings-appearance"));
+    const languages = screen.getByRole("radiogroup", { name: "语言" });
+    expect(languages).toHaveClass("grid-cols-2");
+    expect(within(languages).getAllByRole("radio")).toHaveLength(4);
+    await user.click(within(languages).getByRole("radio", { name: "繁體中文" }));
+    expect(
+      await screen.findByRole("heading", { name: "外觀與語言", level: 1 }),
+    ).toBeInTheDocument();
+    expect(backend.peek().settings.locale).toBe("zh-tw");
+    await waitFor(() => expect(document.documentElement.lang).toBe("zh-TW"));
+    expect(within(languages).getByRole("radio", { name: "繁體中文" })).toBeChecked();
+    await user.click(within(languages).getByRole("radio", { name: "跟隨系統" }));
+    await waitFor(() => expect(document.documentElement.lang).toBe("zh-CN"));
+    expect(backend.peek().settings.locale).toBe("system");
+    backend.destroy();
+  });
+
   it("the appearance page sets the language and the theme", async () => {
     const user = userEvent.setup();
     const { backend } = renderApp();

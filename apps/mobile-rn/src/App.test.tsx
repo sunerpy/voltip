@@ -7,7 +7,7 @@ import state from "../../../packages/shared/src/fixtures/ipc/state.json";
 
 import { appTheme } from "./theme/themes";
 import { statTileColors } from "./ui/statTile";
-import { openTab, renderApp } from "./test/render";
+import { METRICS, openTab, renderApp } from "./test/render";
 
 /** Press and release the hold-to-talk button, the finger staying on it. */
 async function holdAndRelease(button: ReturnType<typeof screen.getByTestId>) {
@@ -29,6 +29,35 @@ describe("the phone app on React Native", () => {
   it("speaks English when the phone does and the setting follows the system", async () => {
     await renderApp({ language: "en-US" });
     expect(await screen.findByText("Hold to talk")).toBeOnTheScreen();
+  });
+
+  it("regression: a narrow phone follows Traditional Chinese and lets each language be selected by row", async () => {
+    // PR #301: four 76 dp segments needed 304 dp in the 288 dp left by the page insets.
+    const { backend } = await renderApp({
+      language: "zh-Hant-HK",
+      metrics: { ...METRICS, frame: { ...METRICS.frame, width: 320 } },
+    });
+    expect(await screen.findByText("按住說話")).toBeOnTheScreen();
+    await openTab("settings");
+    await fireEvent.press(await screen.findByTestId("settings-appearance"));
+    expect(await screen.findByTestId("locale-system")).toBeChecked();
+    expect(screen.getByTestId("locale-options")).toHaveProp("accessibilityRole", "radiogroup");
+    expect(screen.getByTestId("locale-options")).toHaveAccessibleName("語言");
+    expect(screen.getByTestId("locale-zh-cn")).toHaveAccessibleName("简体中文");
+    expect(screen.getByTestId("locale-zh-tw")).toHaveAccessibleName("繁體中文");
+    await fireEvent.press(screen.getByTestId("locale-en"));
+    expect(await screen.findByText("Language")).toBeOnTheScreen();
+    expect(backend.peek().settings.locale).toBe("en");
+    await fireEvent.press(screen.getByTestId("locale-zh-tw"));
+    expect(await screen.findByText("語言")).toBeOnTheScreen();
+    expect(backend.peek().settings.locale).toBe("zh-tw");
+    expect(screen.getByTestId("locale-zh-tw")).toBeChecked();
+    expect(screen.getByTestId("locale-system")).not.toBeChecked();
+    await fireEvent.press(screen.getByTestId("locale-zh-cn"));
+    expect(await screen.findByText("语言")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("locale-system"));
+    expect(await screen.findByText("語言")).toBeOnTheScreen();
+    expect(backend.peek().settings.locale).toBe("system");
   });
 
   it("holding the button starts a take on the phone and releasing stops it", async () => {
