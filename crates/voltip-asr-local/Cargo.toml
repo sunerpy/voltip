@@ -32,7 +32,7 @@ sherpa-onnx.workspace = true
 # that this crate's build script provides, and Cargo runs a dependency's build script first only for
 # an immediate dependency with a `links` key.
 sherpa-onnx-sys.workspace = true
-tar = "=0.4.46"
+tar = "=0.4.47"
 thiserror.workspace = true
 # transcribe.cpp (ggml, static) for the Qwen3-ASR GGUF tiers; see the workspace manifest. CPU
 # everywhere, plus Metal on macOS below and Vulkan behind the `vulkan` feature (docs/dictation.md §10.6),

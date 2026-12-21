@@ -20,12 +20,17 @@ function geometry(svg: Element): number[][] {
 /** Lays every element out at (left, top), plus the relative offset the mark writes on itself, as
  *  a browser's getBoundingClientRect does. */
 function placeAt(left: number, top: number) {
+  // jsdom 31 rounds CSSOM readbacks to six decimals (-1/6 px becomes -0.166667px).
+  // Lay out the mark using the full precision of the offsets the component actually wrote.
+  const offsets: CSSStyleDeclaration = Object.getPrototypeOf(document.documentElement.style);
+  const setLeft = vi.spyOn(offsets, "left", "set");
+  const setTop = vi.spyOn(offsets, "top", "set");
   return vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
     this: Element,
   ) {
     const style = (this as HTMLElement).style;
-    const x = left + (Number.parseFloat(style?.left ?? "") || 0);
-    const y = top + (Number.parseFloat(style?.top ?? "") || 0);
+    const x = left + (style?.left ? Number.parseFloat(setLeft.mock.lastCall?.[0] ?? "") : 0);
+    const y = top + (style?.top ? Number.parseFloat(setTop.mock.lastCall?.[0] ?? "") : 0);
     return {
       x,
       y,

@@ -171,8 +171,8 @@ describe("记录 › a computer's copy", () => {
     );
     expect(page.getByText("未润色")).toBeOnTheScreen();
     expect(page.getByText("超过 5 万字，无法整段复制或分享。")).toBeOnTheScreen();
-    expect(page.getByText("复制")).toBeDisabled();
-    expect(page.getByText("分享")).toBeDisabled();
+    expect(page.getByRole("button", { name: /复制$/ })).toBeDisabled();
+    expect(page.getByRole("button", { name: /分享$/ })).toBeDisabled();
   });
 
   it("says when copying or sharing failed, and that an entry the computer deleted is gone", async () => {

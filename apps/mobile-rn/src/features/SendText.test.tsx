@@ -54,9 +54,10 @@ describe("发送文字到电脑", () => {
     ).toBeOnTheScreen();
     // One computer: nothing to choose.
     expect(card.queryByLabelText("发送到")).toBeNull();
-    const send = card.getByText("发送到 Studio");
+    const send = card.getByRole("button", { name: /发送到 Studio$/ });
     expect(send).toBeDisabled();
     await fireEvent.changeText(card.getByTestId("send-text-draft"), "会议改到三点");
+    expect(send).toBeEnabled();
     expect(card.getByText(`6/${MAX_PHONE_TEXT_CHARS} 字`)).toBeOnTheScreen();
     await fireEvent.press(send);
     await waitFor(() => {
@@ -103,7 +104,7 @@ describe("发送文字到电脑", () => {
     expect(
       card.getByText(`${MAX_PHONE_TEXT_CHARS + 1}/${MAX_PHONE_TEXT_CHARS} 字`),
     ).toBeOnTheScreen();
-    expect(card.getByText("发送到 Studio")).toBeDisabled();
+    expect(card.getByRole("button", { name: /发送到 Studio$/ })).toBeDisabled();
     await fireEvent.changeText(card.getByTestId("send-text-draft"), "你好");
     // Only the online ones are offered.
     await fireEvent.press(card.getByLabelText("发送到"));

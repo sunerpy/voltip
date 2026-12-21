@@ -21,10 +21,9 @@ tracing.workspace = true
 
 # SetWindowPos, the keeper's WinEvent hooks and their message loop, what it reads of the windows
 # above the pill (stacking, rectangles, DWM cloaking), and the blur-behind of the pill's transparency
-# (DwmEnableBlurBehindWindow and its region, behind Win32_Graphics_Gdi): the version tokio / mio
-# already pull.
+# (DwmEnableBlurBehindWindow and its region, behind Win32_Graphics_Gdi).
 [target.'cfg(target_os = "windows")'.dependencies]
-windows-sys = { version = "=0.61.2", features = [
+windows-sys = { version = "=0.101.0", features = [
     "Win32_Foundation",
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
@@ -45,7 +44,7 @@ x11rb = "=0.14.0"
 # tests/stacking_windows.rs: windows of the test's own (a pill made the way tao makes Voltip's, and
 # the windows that cover it), a message loop, clicks, the Z order and the screen's pixels.
 [target.'cfg(target_os = "windows")'.dev-dependencies]
-windows-sys = { version = "=0.61.2", features = [
+windows-sys = { version = "=0.101.0", features = [
     "Win32_Foundation",
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",

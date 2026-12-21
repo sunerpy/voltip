@@ -1,7 +1,7 @@
 //! The [`RecognizerLoader`] for [`Engine::TranscribeCpp`]: transcribe.cpp (ggml) over a Qwen3-ASR
 //! GGUF, through the `transcribe-cpp` crate. The only module that names that binding.
 //!
-//! `transcribe-cpp = "=0.4.1"` (docs/dictation.md §10, §29) with `default-features = false` builds
+//! `transcribe-cpp = "=0.6.0"` (docs/dictation.md §10, §29) with `default-features = false` builds
 //! from source with cmake and cross-compiles to `x86_64-pc-windows-msvc` under cargo-xwin,
 //! statically — no runtime DLL. `Model::load_with` then `Model::session_with()`;
 //! `Session::run(&[f32] /* 16 kHz mono */, &RunOptions)` returns the `Transcript`. The `Session`
@@ -108,7 +108,7 @@ fn model_options(compute: &Compute) -> Option<ModelOptions> {
 /// as it is loaded. The model folder may be on another disk (the store's chosen location): if that
 /// disk goes away, a page the system reads again faults the process, where a copy keeps working.
 const fn load_options(backend: Backend, device: Option<transcribe_cpp::Device>) -> ModelOptions {
-    ModelOptions { backend, device, no_mmap: true }
+    ModelOptions { backend, device, no_mmap: true, metadata_only: false }
 }
 
 const CPU_ONLY: ModelOptions = load_options(Backend::Cpu, None);
@@ -164,7 +164,7 @@ impl Recognizer for Gguf {
             resampled = resample_to_model_rate(samples, sample_rate)?;
             &resampled
         };
-        // docs/dictation.md §29: a cancelled take's token. transcribe.cpp (0.4.1 as 0.2.3) looks at
+        // docs/dictation.md §29: a cancelled take's token. transcribe.cpp 0.6 looks at
         // it before a Qwen3-ASR run only (that family runs in one shot); a family that polls it
         // between decode steps stops there.
         let token = CancelToken::new();
@@ -302,12 +302,14 @@ mod tests {
         }
     }
 
-    /// transcribe-cpp 0.4.1 maps the GGUF unless told not to; every load copies the weights, as
+    /// transcribe-cpp maps the GGUF unless told not to; every load copies the weights, as
     /// 0.2.3 always did (docs/dictation.md §29.11), so a loaded model does not depend on its file.
     #[test]
     fn every_load_copies_the_weights_into_memory() {
         for device in [LocalDevice::Auto, LocalDevice::Cpu] {
             let options = model_options(&Compute { device, ..Compute::default() }).unwrap();
+            // transcribe-cpp 0.6 separates metadata inspection from a load usable for inference.
+            assert!(!options.metadata_only, "{device:?} skipped the weights");
             assert!(options.no_mmap, "{device:?} maps the model file");
         }
         assert!(CPU_ONLY.no_mmap && load_options(Backend::Auto, None).no_mmap);

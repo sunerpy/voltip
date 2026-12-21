@@ -66,7 +66,7 @@ JS ◀──sendEvent("voltip://event")── Kotlin VoltipHost（PlatformHost�
   - 外壳（`shell.rs`、`commands.rs`，与平台无关，可在 Linux 上测试）：`Shell` 持有 `Bridge`、tokio 运行时、
     电平订阅、反馈附件；`Shell::invoke(command, args)` 的答复是 `Result<Value, String>`。平台能力经 `Host`
     trait 注入（剪贴板读写、分享文本/文件、打开网址），测试用假实现。
-  - 对外接口（`ffi.rs`，UniFFI 0.32 的 proc-macro，2026-10-08 由手写 JNI 改来）：
+  - 对外接口（`ffi.rs`，UniFFI 0.33 的 proc-macro，2026-10-08 由手写 JNI 改来）：
     - `VoltipShell`：`start(dataDir, appVersion, host)` 每个进程只启动一次，JS 重新加载后再调用会交回正在运行的
       外壳并换上新的 host；`invoke(command, args)` 是异步方法，在 Kotlin 里是挂起函数（Expo 的 `Coroutine`
       异步函数直接调用），命令在外壳自己的 tokio 运行时上执行，返回 JSON 或与 Tauri 版相同的错误文本

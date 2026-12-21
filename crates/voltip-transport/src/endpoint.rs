@@ -71,12 +71,22 @@ mod tests {
     /// provider, so a binary that did not also link reqwest panicked on the first `wss://` dial
     /// ("Could not automatically determine the process-level CryptoProvider"). The transport crate
     /// now pins `rustls` with exactly one provider; building a client config must not panic here.
-    #[test]
-    fn regression_wss_dial_has_exactly_one_crypto_provider() {
-        // `builder()` resolves the process provider from crate features and panics when zero or two are enabled.
-        let config = rustls::ClientConfig::builder().with_root_certificates(rustls::RootCertStore::empty()).with_no_client_auth();
+    #[tokio::test]
+    async fn regression_wss_dial_has_exactly_one_crypto_provider() {
+        // Exercise the WSS client's own provider selection before passing that provider
+        // to rustls's explicit builder. The closed in-memory peer stops the handshake.
+        let (socket, peer) = tokio::io::duplex(64);
+        drop(peer);
+        let dial = tokio_tungstenite::client_async_tls("wss://localhost/", socket).await;
+        assert!(matches!(dial, Err(tokio_tungstenite::tungstenite::Error::Io(_))));
+        let provider = rustls::crypto::CryptoProvider::get_default();
+        assert!(provider.is_some(), "the WSS client installed the single provider as the default");
+        let config = rustls::ClientConfig::builder_with_provider(provider.unwrap().clone())
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_root_certificates(rustls::RootCertStore::empty())
+            .with_no_client_auth();
         assert!(!config.crypto_provider().cipher_suites.is_empty());
-        assert!(rustls::crypto::CryptoProvider::get_default().is_some(), "builder() installed the single provider as the default");
     }
 
     #[test]

@@ -350,11 +350,8 @@ describe("BackendProvider", () => {
     act(() => {
       inner.simulateError("x");
     });
+    expect(screen.getByTestId("name")).toHaveTextContent("loading");
     const full = inner.peek();
-    act(() => {
-      for (const l of [backend]) void l;
-      inner.on(() => undefined);
-    });
     await act(async () => {
       resolve?.({ ...full, secret_backend: "late" });
       await Promise.resolve();

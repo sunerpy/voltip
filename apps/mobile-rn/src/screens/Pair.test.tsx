@@ -110,7 +110,7 @@ describe("扫码", () => {
     const field = screen.getByTestId("pair-link");
     await fireEvent.changeText(field, "https://example.test/");
     expect(screen.getByText("不是 Voltip 配对链接")).toBeOnTheScreen();
-    expect(screen.getByText("加入")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "加入" })).toBeDisabled();
     await fireEvent.changeText(field, ` ${LINK}`);
     expect(screen.queryByText("不是 Voltip 配对链接")).toBeNull();
     await fireEvent.press(screen.getByText("加入"));
