@@ -44,25 +44,31 @@ wait_for() {
     fi
     sleep 0.2
   done
-  echo "Timed out waiting for $1 ($2), last state: $state" >&2
+  # A foreground Activity can lack input focus (e.g. a system dialog covers it).
+  # Never include a UI dump or clipboard contents in the failure log.
+  local focus
+  focus=$(adb shell dumpsys activity "$field" | tr -d '\r' |
+    sed -nE 's/^[[:space:]]*(FOCUS window=(true|false) editor=(true|false))$/\1/p' || true)
+  echo "Timed out waiting for $1 ($2), ${focus:-focus unavailable}" >&2
   return 1
 }
 
 exercise() {
-  local number=$1 swipe=$2 reject=$3 preview=$4 password=${5:-false} card=ProbePasted result=requested
+  local number=$1 swipe=$2 reject=$3 preview=$4 password=${5:-false} emptyWindows=${6:-false}
+  local card=ProbePasted result=requested
   local position x y dx
-  echo "Paste probe $number: swipe=$swipe reject=$reject preview=$preview password=$password"
+  echo "Paste probe $number: swipe=$swipe reject=$reject preview=$preview password=$password emptyWindows=$emptyWindows"
   # Start fresh tasks without force-stopping the service. Each take uses a new marker.
-  adb shell am start -W -f 0x10008000 -n "$control" --ei number "$number" --ez swipe "$swipe" --ez preview "$preview"
+  adb shell am start -W -f 0x10008000 -n "$control" --ei number "$number" --ez swipe "$swipe" --ez preview "$preview" --ez emptyWindows "$emptyWindows"
   if [[ $number == 1 ]]; then
-    local service=$driver/dev.voltip.rn.BubblePasteService
+    local service=$driver/dev.voltip.rn.ProbePasteService
     if [[ $services != null && -n $services ]]; then service="$services:$service"; fi
     adb shell settings put secure enabled_accessibility_services "$service"
     adb shell settings put secure accessibility_enabled 1
   fi
   adb shell am start -W -f 0x10008000 -n "$field" --ei number "$number" --ez reject "$reject" --ez password "$password"
   wait_for "$field" '^FIELD requests=0 accepted=0 replaced=0 inserted=false unchanged=true copied=false$'
-  position=$(wait_for "$control" "^PROBE true [1-9][0-9]* [1-9][0-9]* [1-9][0-9]* null preview=$preview body=false result=null$")
+  position=$(wait_for "$control" "^PROBE true [1-9][0-9]* [1-9][0-9]* [1-9][0-9]* null preview=$preview body=false result=null returnedEmpty=false$")
   read -r _ _ x y dx _ <<<"$position"
   if [[ $swipe == true ]]; then
     # draganddrop waits the platform long-press delay before moving (the bubble arms in 180 ms).
@@ -72,13 +78,13 @@ exercise() {
   fi
 
   if [[ $password == true ]]; then
-    card=ProbeFallback
+    card=ProbeNoField
     result=noField
   elif [[ $reject == true ]]; then
     card=ProbeFallback
     result=declined
   fi
-  wait_for "$control" "^PROBE true .* $card preview=$preview body=$preview result=$result$"
+  wait_for "$control" "^PROBE true .* $card preview=$preview body=$preview result=$result returnedEmpty=$emptyWindows$"
   if [[ $password == true ]]; then
     wait_for "$field" '^FIELD requests=0 accepted=0 replaced=0 inserted=false unchanged=true copied=true$'
   elif [[ $reject == true ]]; then
@@ -95,3 +101,8 @@ exercise 3 false true true
 exercise 4 false true false
 # A focused password field must not receive even a paste request.
 exercise 5 false false true true
+# Xiaomi regression: a missing window list can still leave a verifiable input focus.
+# Both modes must insert exactly once. The password field remains off limits.
+exercise 6 false false true false true
+exercise 7 true false true false true
+exercise 8 false false true true true

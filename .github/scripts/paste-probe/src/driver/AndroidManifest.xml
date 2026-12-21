@@ -4,7 +4,7 @@
     <application>
         <activity android:name="dev.voltip.rn.Driver" android:exported="true" />
         <service
-            android:name="dev.voltip.rn.BubblePasteService"
+            android:name="dev.voltip.rn.ProbePasteService"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
             android:exported="true">
             <intent-filter>

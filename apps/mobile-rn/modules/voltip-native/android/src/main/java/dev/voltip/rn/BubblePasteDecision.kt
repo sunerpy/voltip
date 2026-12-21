@@ -26,6 +26,10 @@ internal enum class PasteResult(val key: String) {
     COPIED("copied"),
     LIMITED("limited"),
     UNAVAILABLE("unavailable"),
+    NO_WINDOWS("noWindows"),
+    NO_WINDOW("noWindow"),
+    NO_INPUT("noInput"),
+    WINDOW_MISMATCH("windowMismatch"),
     NO_FIELD("noField"),
     FOCUS_CHANGED("focusChanged"),
     DECLINED("declined"),
@@ -39,18 +43,6 @@ internal enum class PasteResult(val key: String) {
 }
 
 internal object BubblePasteDecision {
-    /** Prefer input focus from the service. Only fall back for a missing node. A
-     * mismatch is not an invitation to try a different field. */
-    fun <T : Any> focusedField(
-        windowId: Int?,
-        byService: () -> T?,
-        byWindow: () -> T?,
-        idOf: (T) -> Int,
-    ): T? {
-        if (windowId == null) return null
-        return (byService() ?: byWindow())?.takeIf { idOf(it) == windowId }
-    }
-
     fun finish(
         captured: PasteTargetId?,
         current: PasteTargetId?,

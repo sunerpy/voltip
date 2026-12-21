@@ -4575,11 +4575,19 @@ export const en: Messages = {
         limited: "The last result could only be copied. Review the text and paste it manually.",
         unavailable:
           "Automatic paste was unavailable last time. Check the switches and the accessibility service.",
-        noField: "No editable field was found last time. Tap the field before speaking.",
+        noWindows:
+          "Android provided no window list last time, so Voltip couldn't confirm where to paste.",
+        noWindow:
+          "Voltip couldn't confirm which app window had input focus last time. Tap the field first.",
+        noInput:
+          "Voltip found the app window last time but couldn't identify the focused field. Tap the field before speaking.",
+        windowMismatch:
+          "Last time, the focused field and the active window didn't match, so Voltip stopped the paste.",
+        noField: "The last position wasn't editable or didn't allow automatic paste.",
         focusChanged:
-          "Focus changed before the last paste. Keep the same field focused until recognition finishes.",
+          "Voltip could not confirm the original field still had focus. Keep the same field focused until recognition finishes.",
         declined:
-          "The app declined the last paste request. Press and hold the field to paste manually.",
+          "Voltip couldn't confirm the last paste. Check the field and paste manually only if the text is missing.",
         requested:
           "The last paste request was sent. If the text did not appear, paste it manually.",
       },
@@ -4632,6 +4640,11 @@ export const en: Messages = {
         recordingHoldBothPaste: "Release to paste · swipe up or down to cancel",
         releasePaste: "Release to paste into the field",
         pasted: "Paste requested",
+        pasteNoWindows: "No window list · copied",
+        pasteNoWindow: "Input window unknown · copied",
+        pasteNoInput: "No focused field · copied",
+        pasteWindowMismatch: "Window mismatch · copied",
+        pasteNoField: "Can't paste here · copied",
         pasteFallback: "Not pasted · copied to the clipboard",
       },
     },

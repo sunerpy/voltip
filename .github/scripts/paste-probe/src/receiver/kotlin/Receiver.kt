@@ -43,7 +43,10 @@ class Receiver : Activity() {
     }
 
     override fun dump(prefix: String, fd: FileDescriptor?, out: PrintWriter, args: Array<out String>?) {
-        if (!hasWindowFocus() || !editor.hasFocus()) return
+        val windowFocused = hasWindowFocus()
+        val editorFocused = ::editor.isInitialized && editor.hasFocus()
+        out.println("FOCUS window=$windowFocused editor=$editorFocused")
+        if (!windowFocused || !editorFocused) return
         val payload = "VoltipProbe${intent.getIntExtra("number", 0)}"
         val clipboard = getSystemService(ClipboardManager::class.java)!!.primaryClip
         val copied = clipboard?.getItemAt(0)?.text?.toString() == payload

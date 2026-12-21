@@ -622,13 +622,21 @@ describe("设置 › 悬浮球 › 手势粘贴、直接粘贴 and 空闲时自�
     await openBubble();
     await screen.findByTestId("bubble-direct-paste-enabled");
     expect(screen.queryByTestId("bubble-last-paste")).toBeNull();
-    bubble.status.mockResolvedValueOnce({ ...bubble.peek(), lastPasteResult: "noField" });
-    await act(async () => {
-      bubble.changed();
-    });
-    expect(await screen.findByTestId("bubble-last-paste")).toHaveTextContent(
-      "上次未找到可粘贴的输入框。说话前请先点一下输入框。",
-    );
+    // Xiaomi 17 Pro Max reported noField across apps. Distinguish where the lookup stopped.
+    for (const [lastPasteResult, message] of [
+      ["noWindows", "上次系统没有提供窗口列表，无法确认要粘贴到哪个窗口。"],
+      ["noWindow", "上次未能确认哪个应用窗口正在接收输入。请先点一下输入框。"],
+      ["noInput", "上次找到了应用窗口，但未能确定哪个输入框有焦点。说话前请先点一下输入框。"],
+      ["windowMismatch", "上次输入框与当前窗口不一致，已停止自动粘贴。"],
+      ["noField", "上次选中的位置不可编辑或不允许自动粘贴。"],
+      ["declined", "上次无法确认是否已粘贴。请先查看输入框，确认文字未插入后再手动粘贴。"],
+    ] as const) {
+      bubble.status.mockResolvedValueOnce({ ...bubble.peek(), lastPasteResult });
+      await act(async () => {
+        bubble.changed();
+      });
+      expect(await screen.findByTestId("bubble-last-paste")).toHaveTextContent(message);
+    }
     expect(screen.queryByTestId("bubble-paste-needs-service")).toBeNull();
     await act(async () => {
       bubble.changed();

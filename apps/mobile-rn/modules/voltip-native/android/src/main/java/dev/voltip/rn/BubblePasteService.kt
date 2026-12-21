@@ -6,6 +6,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
@@ -19,8 +20,9 @@ import android.view.accessibility.AccessibilityWindowInfo
  * when the result arrives: if that same field still has focus, the result goes onto the clipboard
  * and the field is asked to paste it (`ACTION_PASTE`; never `ACTION_SET_TEXT`, which would replace
  * what the field holds). Password fields and Voltip's own windows are never a target.
+ * The separate emulator test app subclasses this service to simulate a missing window list.
  */
-class BubblePasteService : AccessibilityService() {
+open class BubblePasteService : AccessibilityService() {
     /** The original field for this take. */
     internal class Target(val node: AccessibilityNodeInfo, val id: PasteTargetId, val connection: Any)
 
@@ -50,36 +52,53 @@ class BubblePasteService : AccessibilityService() {
         super.onDestroy()
     }
 
-    /** The text field with input focus in the focused app window, unless it is a password field or
-     *  Voltip's own. */
-    private fun focusedField(): AccessibilityNodeInfo? {
-        val window = windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && it.isFocused } ?: return null
-        val field = BubblePasteDecision.focusedField(
-            windowId = window.id,
-            byService = { findFocus(AccessibilityNodeInfo.FOCUS_INPUT) },
-            byWindow = { window.root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) },
-            idOf = { it.windowId },
-        ) ?: return null
-        val app = field.packageName?.toString()
-        return field.takeIf { it.isEditable && !it.isPassword && !app.isNullOrBlank() && app != packageName }
-    }
+    private fun windowInfo(window: AccessibilityWindowInfo) = BubbleFocusLookup.Window(
+        id = window.id,
+        application = window.type == AccessibilityWindowInfo.TYPE_APPLICATION,
+        focused = window.isFocused,
+        defaultDisplay = Build.VERSION.SDK_INT < Build.VERSION_CODES.R || window.displayId == Display.DEFAULT_DISPLAY,
+    )
 
-    private fun idOf(node: AccessibilityNodeInfo) = PasteTargetId(node.packageName.toString(), node.windowId)
-
-    private fun capture(): Target? {
+    /** Bind both the window proof and the node to this service connection. No node
+     * or text is retained on a failed lookup. Never enumerate the editor's children. */
+    private fun focusedField(): BubbleFocusLookup.Result<Target> {
         val original = connection
-        return focusedField()?.let { Target(it, idOf(it), original) }
+        val listed = windows
+        fun input(node: AccessibilityNodeInfo): BubbleFocusLookup.Input<Target> {
+            val app = node.packageName?.toString().orEmpty()
+            return BubbleFocusLookup.Input(
+                value = Target(node, PasteTargetId(app, node.windowId), original),
+                windowId = node.windowId,
+                eligible = node.isEditable && !node.isPassword && app.isNotBlank() && app != packageName,
+                focusedAndEnabled = node.isFocused && node.isEnabled,
+            )
+        }
+
+        val result = BubbleFocusLookup.find(
+            windows = listed.map(::windowInfo),
+            uncached = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !isCacheEnabled,
+            byService = { findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.let(::input) },
+            byWindow = { id ->
+                listed.firstOrNull { it.id == id }?.root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.let(::input)
+            },
+            owner = { it.node.window?.let(::windowInfo) },
+        )
+        return if (active === this && original === connection) result else BubbleFocusLookup.Missing(PasteResult.UNAVAILABLE)
     }
 
-    private fun paste(text: String, target: Target?, enabled: () -> Boolean): PasteResult {
-        if (target == null) return PasteResult.NO_FIELD
+    private fun paste(text: String, original: BubbleFocusLookup.Result<Target>, enabled: () -> Boolean): PasteResult {
+        if (text.isBlank() || !enabled()) return PasteResult.UNAVAILABLE
+        val target = when (original) {
+            is BubbleFocusLookup.Missing -> return original.reason
+            is BubbleFocusLookup.Found -> original.value
+        }
         fun available() = active === this && target.connection === connection && enabled()
-        if (text.isBlank() || !available()) return PasteResult.UNAVAILABLE
-        val current = focusedField()
+        if (!available()) return PasteResult.UNAVAILABLE
+        val current = (focusedField() as? BubbleFocusLookup.Found)?.value
         return BubblePasteDecision.finish(
             captured = target.id,
-            current = current?.let(::idOf),
-            sameNode = current == target.node,
+            current = current?.id,
+            sameNode = current?.node == target.node,
             available = ::available,
             copy = {
                 // Restore this result just before the paste without ever reading the clipboard.
@@ -87,7 +106,7 @@ class BubblePasteService : AccessibilityService() {
                 clipboard.setPrimaryClip(ClipData.newPlainText("Voltip", text))
             },
             // An accepted request cannot confirm insertion without reading the editor.
-            request = { current?.performAction(AccessibilityNodeInfo.ACTION_PASTE) == true },
+            request = { current?.node?.performAction(AccessibilityNodeInfo.ACTION_PASTE) == true },
         )
     }
 
@@ -97,12 +116,12 @@ class BubblePasteService : AccessibilityService() {
         /** The user enabled the service and the system connected it. */
         val connected: Boolean get() = active != null
 
-        /** The focused text field, or null (no service, no field, a password field). Off the main
-         *  thread: the query goes to the app the field is in. */
-        internal fun captureTarget(): Target? = active?.capture()
+        /** Off the main thread. A failed capture carries its reason until completion. */
+        internal fun captureTarget(): BubbleFocusLookup.Result<Target> =
+            active?.focusedField() ?: BubbleFocusLookup.Missing(PasteResult.UNAVAILABLE)
 
         /** Off the main thread, as [captureTarget]. Never retry an ambiguous response. */
-        internal fun pasteText(text: String, target: Target?, enabled: () -> Boolean): PasteResult =
-            active?.paste(text, target, enabled) ?: PasteResult.UNAVAILABLE
+        internal fun pasteText(text: String, original: BubbleFocusLookup.Result<Target>, enabled: () -> Boolean): PasteResult =
+            active?.paste(text, original, enabled) ?: PasteResult.UNAVAILABLE
     }
 }

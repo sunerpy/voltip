@@ -29,6 +29,10 @@ const PASTE_RESULTS = [
   "copied",
   "limited",
   "unavailable",
+  "noWindows",
+  "noWindow",
+  "noInput",
+  "windowMismatch",
   "noField",
   "focusChanged",
   "declined",
@@ -91,6 +95,11 @@ export const BUBBLE_STRING_KEYS = [
   "stow",
   "releasePaste",
   "pasted",
+  "pasteNoWindows",
+  "pasteNoWindow",
+  "pasteNoInput",
+  "pasteWindowMismatch",
+  "pasteNoField",
   "pasteFallback",
 ] as const;
 export type BubbleStringKey = (typeof BUBBLE_STRING_KEYS)[number];
@@ -161,6 +170,11 @@ export function bubbleStrings(t: TFunction): BubbleStrings {
     stow: s("stow"),
     releasePaste: s("releasePaste"),
     pasted: s("pasted"),
+    pasteNoWindows: s("pasteNoWindows"),
+    pasteNoWindow: s("pasteNoWindow"),
+    pasteNoInput: s("pasteNoInput"),
+    pasteWindowMismatch: s("pasteWindowMismatch"),
+    pasteNoField: s("pasteNoField"),
     pasteFallback: s("pasteFallback"),
   };
 }

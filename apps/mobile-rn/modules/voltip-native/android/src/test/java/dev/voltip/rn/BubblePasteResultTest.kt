@@ -71,9 +71,20 @@ class BubblePasteResultTest {
     @Test
     fun `regression - an unavailable window root still allows a verified focused editor`() {
         var lookups = 0
-        fun find(window: Int?, direct: Int?, root: Int?) = BubblePasteDecision.focusedField(
-            window, { direct }, { lookups++; root }, { it },
-        )
+        fun input(id: Int) = BubbleFocusLookup.Input(id, id, eligible = true, focusedAndEnabled = true)
+        fun find(window: Int?, direct: Int?, root: Int?): Int? {
+            val windows = listOfNotNull(window?.let {
+                BubbleFocusLookup.Window(it, application = true, focused = true, defaultDisplay = true)
+            })
+            val result = BubbleFocusLookup.find(
+                windows,
+                uncached = false,
+                byService = { direct?.let(::input) },
+                byWindow = { lookups++; root?.let(::input) },
+                owner = { error("no uncached window lookup on this path") },
+            )
+            return (result as? BubbleFocusLookup.Found)?.value
+        }
         assertEquals(7, find(7, 7, null))
         assertNull(find(7, 8, 7))
         assertNull(find(null, 7, 7))

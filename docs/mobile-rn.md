@@ -404,12 +404,14 @@ scripts/build-android-rn.sh --unsigned  # 不签名：…_android_arm64-unsigned
   （`BIND_ACCESSIBILITY_SERVICE` 权限保护，`android.accessibilityservice` 元数据指向
   `res/xml/voltip_bubble_accessibility.xml`，名称与说明在 `values` / `values-zh-rCN` 的 `voltip_bubble_accessibility.xml`）。
   它不订阅无障碍事件。`BubbleOverlay` 在后台协程中调用 `captureTarget()` 和 `pasteText()`。
-  先向服务查询输入焦点，未找到时才查询有焦点的应用窗口的根节点。两条路径都核对窗口和输入框。
+  `BubbleFocusLookup` 在首次查询和粘贴前都核对窗口和输入框。Android 13 起，关闭节点缓存后若窗口列表缺项，
+  可由系统返回的输入节点核对所属窗口。节点须有焦点且启用，窗口须在默认屏、有焦点、属于应用且 id 一致。出现冲突时停止。
   关闭悬浮球时，即使查焦尚未返回，也要阻止后续粘贴。连接状态由 `BubbleService` 通过 `BubbleStatus.accessibilityEnabled` 报告。
   判定逻辑是不依赖 Android 的纯 Kotlin（`BubbleSwipeDecision`、`BubblePasteDecision`、`BubbleAutoStow`），由模块的
   JVM 测试覆盖（`build.gradle` 的 `testImplementation 'junit:junit:4.13.2'`）。
 - **模拟器验证** 用 `.github/scripts/paste-probe/` 里的两个测试应用。一个运行悬浮球和无障碍服务，用固定结果代替录音识别。
-  另一个用原生 `EditText` 检查插入位置和请求次数，覆盖拒绝粘贴和密码框。两个测试应用都不进入发布包。
+  另一个用原生 `EditText` 检查插入位置和请求次数，覆盖拒绝粘贴和密码框。测试服务可返回空窗口列表，
+  保留系统的输入焦点和节点所属窗口查询，验证两种粘贴方式和密码框保护。两个测试应用都不进入发布包。
 - **真机验证**：用户 2026-10-28 在真机上试过最初的版本，没有问题。2026-10-29 用户在自己的
   手机上覆盖安装 PR #199 头 `8c89f6c0` 的发布密钥签名包（SHA-256 `d004eefd18e981d6d5d1def27878ac3fc94ac177a37d5435c076966a2bd1dc03`，
   版本号仍显示 0.2.0；源码与合并后的 `74bd8cdd` 相同），按验收清单测过并确认没有问题：覆盖安装后配对、设置、历史都在，
