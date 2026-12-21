@@ -4294,6 +4294,26 @@ export const en: Messages = {
       clearBody: "The {n} entries on this phone will be deleted. This cannot be undone.",
     },
     feedback: {
+      pasteLog: "Bubble paste log",
+      pasteAbout:
+        "Record the paste steps for one bubble dictation on this phone. The log contains no input text or app names. Review it before deciding whether to include it.",
+      pasteStart: "Start recording",
+      pasteWaiting:
+        "Switch to the app where you want to type. Use the bubble to reproduce the issue, then return here. Recording stops after one result.",
+      pasteReady:
+        "Recording stopped. Press and hold to select and copy. Collapsing this section, changing the feedback type or leaving this page clears the log.",
+      pasteCancel: "Cancel recording",
+      pasteClear: "Clear log",
+      pasteInclude: "Include this log with feedback",
+      pasteConsent:
+        "The log above will be appended to your description. It may appear in notifications sent to maintainers.",
+      pasteLimit:
+        "Your description and log exceed {max} characters. Shorten the description or turn off log sharing.",
+      pasteChanged:
+        "The log changed or is no longer available. Feedback was not sent. Review it before sending again.",
+      pasteFailed: "Could not read the paste log. Check that the bubble is on and try again.",
+      pasteIncluded:
+        "Your description, selected paste log, contact details and any attachments will be sent along with the information above.",
       lede: "Describe the problem, or what you would like improved. What goes along with the report is listed below, to check before you send it.",
       attachHelp:
         "Up to {count}: images (PNG, JPEG, GIF, WebP) up to {image}, videos (MP4, WebM, MOV) up to {video}, {total} in all.",
@@ -4570,13 +4590,6 @@ export const en: Messages = {
         "You can use either switch or both. Voltip uses an accessibility service to check which app and window the focused field belongs to. With only swipe to paste on, it checks when you swipe to the paste position. With Direct paste on, it checks when recording starts. Voltip copies the result and asks the same field to paste once if it still has focus. It skips password fields, never reads existing text and does not save or upload this information. You can turn {service} on or off in Android’s Accessibility settings.",
       pasteAgree: "Agree and turn on",
       pasteDecline: "Not now",
-      pasteDebug: "Paste debugging",
-      pasteDebugBody:
-        "Paste steps stay in memory on this device. No text or app names are logged. Nothing is uploaded.",
-      pasteDebugEmpty:
-        "Tap a text field, then use the bubble to dictate and try pasting. Return here to see the log. Touch and hold to select and copy it.",
-      pasteDebugLifetime:
-        "The next bubble recording replaces this log. It clears when you turn off debugging or the bubble, or when Voltip stops running.",
       lastPaste: {
         imeFocus:
           "The keyboard had focus last time. Tap the text field in the app before speaking.",

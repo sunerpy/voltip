@@ -24,7 +24,7 @@ import {
 } from "@voltip/shared";
 import { File } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { Icon, IconButton, SegmentedButtons, Text, TextInput } from "react-native-paper";
 
@@ -34,6 +34,7 @@ import { useRootNavigation } from "../routes";
 import { useShell } from "../shell";
 import { Button } from "../ui/Button";
 import { Hint, Lede, Mono, Page, RowDivider, Section, useAppTheme } from "../ui/kit";
+import { PasteFeedback, usePasteFeedback } from "./PasteFeedback";
 
 /** A file the picker handed over, as the shared checks read one. */
 interface Picked {
@@ -56,7 +57,7 @@ export function Feedback() {
   const [info, setInfo] = useState<FeedbackInfo | undefined>(undefined);
   const [sending, setSending] = useState(false);
   const [adding, setAdding] = useState(false);
-  const [error, setError] = useState<FeedbackError | undefined>(undefined);
+  const [error, setError] = useState<FeedbackError | "pasteChanged" | undefined>(undefined);
   const [refusal, setRefusal] = useState<
     { reason: FeedbackAttachmentError; name: string } | undefined
   >(undefined);
@@ -79,34 +80,59 @@ export function Feedback() {
   }, [backend, locale]);
 
   const configured = info?.configured ?? true;
+  const paste = usePasteFeedback(kind === "bug");
+  const included = info?.configured ? paste.included : undefined;
+  const body =
+    included === undefined
+      ? message
+      : `${message.trim()}\n\n[${t("mobile.feedback.pasteLog")}]\n${included}`;
+  const tooLong = body.length > FEEDBACK_MESSAGE_MAX;
+  const submitting = useRef(false);
   const empty = message.trim().length === 0;
   const submit = async () => {
-    if (empty || sending || adding || !configured) return;
+    if (
+      empty ||
+      sending ||
+      submitting.current ||
+      adding ||
+      !info?.configured ||
+      tooLong ||
+      paste.refreshing
+    )
+      return;
+    submitting.current = true;
     setSending(true);
     setError(undefined);
     setRefusal(undefined);
     const trimmed = contact.trim();
     try {
+      if (included !== undefined && !(await paste.confirm(included))) {
+        setError("pasteChanged");
+        return;
+      }
       await backend.feedbackSubmit({
         kind,
-        message,
+        message: body,
         contact: trimmed.length > 0 ? trimmed : null,
         locale,
         ...(files.length > 0 ? { attachments: files.map((f) => f.id) } : {}),
       });
     } catch (e: unknown) {
       const reason = feedbackError(e);
-      setSending(false);
       setError(reason);
       // The report went out; only a file did not follow. Sending again would send it twice.
       if (reason === "attachments") {
+        paste.reset();
         setMessage("");
         setContact("");
         setFiles([]);
       }
       return;
+    } finally {
+      submitting.current = false;
+      setSending(false);
     }
-    setSending(false);
+    paste.reset();
     shell.toast(t("feedback.sent"));
     navigation.goBack();
   };
@@ -169,9 +195,11 @@ export function Feedback() {
           value={kind}
           onValueChange={(value) => {
             setKind(value);
+            if (error === "pasteChanged") setError(undefined);
           }}
           buttons={FEEDBACK_KINDS.map((k) => ({
             value: k,
+            disabled: sending,
             label: t(`feedback.kind.${k}`),
             testID: `feedback-kind-${k}`,
           }))}
@@ -182,6 +210,7 @@ export function Feedback() {
             label={t("feedback.messageLabel")}
             placeholder={t("feedback.messagePlaceholder")}
             value={message}
+            editable={!sending}
             maxLength={FEEDBACK_MESSAGE_MAX}
             multiline
             numberOfLines={6}
@@ -191,7 +220,7 @@ export function Feedback() {
           <Mono
             testID="feedback-count"
             style={{ alignSelf: "flex-end", color: theme.voltip.subtle }}>
-            {t("feedback.count", { n: message.length, max: FEEDBACK_MESSAGE_MAX })}
+            {t("feedback.count", { n: body.length, max: FEEDBACK_MESSAGE_MAX })}
           </Mono>
         </View>
         <TextInput
@@ -199,6 +228,7 @@ export function Feedback() {
           label={t("feedback.contactLabel")}
           placeholder={t("feedback.contactPlaceholder")}
           value={contact}
+          editable={!sending}
           maxLength={FEEDBACK_CONTACT_MAX}
           autoCapitalize="none"
           onChangeText={setContact}
@@ -275,18 +305,28 @@ export function Feedback() {
           )}
         </Section>
       )}
+      <PasteFeedback model={paste} disabled={sending} configured={info?.configured === true} />
+      {tooLong && (
+        <Hint testID="feedback-paste-limit" tone="danger">
+          {t("mobile.feedback.pasteLimit", { max: FEEDBACK_MESSAGE_MAX })}
+        </Hint>
+      )}
       {!configured && <Hint>{t("feedback.notConfigured")}</Hint>}
-      {error !== undefined && (
+      {error === "pasteChanged" ? (
+        <Hint tone="danger" testID="feedback-paste-changed">
+          {t("mobile.feedback.pasteChanged")}
+        </Hint>
+      ) : error !== undefined ? (
         <Hint tone="danger" testID="feedback-error">
           {t(`feedback.error.${error}`, { max: FEEDBACK_MESSAGE_MAX })}
         </Hint>
-      )}
+      ) : null}
       {configured ? (
         <Button
           mode="contained"
           icon="send"
           loading={sending}
-          disabled={empty || sending || adding || info === undefined}
+          disabled={empty || sending || adding || info === undefined || tooLong || paste.refreshing}
           onPress={() => void submit()}
           testID="feedback-send">
           {sending ? t("feedback.sending") : t("feedback.send")}
@@ -310,7 +350,9 @@ export function Feedback() {
       <Section
         title={t("feedback.attached")}
         testID="feedback-attached"
-        footer={t("feedback.attachedHelp")}>
+        footer={
+          included === undefined ? t("feedback.attachedHelp") : t("mobile.feedback.pasteIncluded")
+        }>
         {info === undefined ? (
           <Text variant="bodyMedium" style={{ padding: 16, color: theme.colors.onSurfaceVariant }}>
             {t("feedback.loading")}

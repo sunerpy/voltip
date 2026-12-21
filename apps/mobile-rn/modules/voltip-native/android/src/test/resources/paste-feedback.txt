@@ -1,0 +1,8 @@
+api=37 mode=both connected=true
+phase=capture ms=0 result=found
+windows=1 apps=1 focus=none active=app cache=off
+global=none windowRoot=skip activeRoot=ok owner=focused
+phase=check ms=0 result=found
+windows=1 apps=1 focus=app active=app cache=off
+global=ok windowRoot=skip activeRoot=skip owner=skip
+result=requested action=accepted connected=true

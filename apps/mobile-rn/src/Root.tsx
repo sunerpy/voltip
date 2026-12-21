@@ -14,7 +14,7 @@ import {
 
 import { type VoltipNativeModule, loadVoltipNative } from "../modules/voltip-native/src";
 import { App } from "./App";
-import { type BubbleControl, parseBubbleStatus } from "./backend/bubble";
+import { type BubbleControl, parseBubbleStatus, queuePasteRecording } from "./backend/bubble";
 import { createTransport } from "./backend/transport";
 
 /** Ask Android for the microphone (the system dialog) unless it is granted already. */
@@ -46,6 +46,9 @@ function bubbleControl(native: VoltipNativeModule): BubbleControl {
     onChange: (listener) => native.addListener("onBubbleChanged", listener),
     configure: async (config) =>
       parseBubbleStatus(await native.bubbleConfigure(JSON.stringify(config))),
+    recordPaste: queuePasteRecording(async (pasteDebugEnabled) =>
+      parseBubbleStatus(await native.bubbleConfigure(JSON.stringify({ pasteDebugEnabled }))),
+    ),
     requestMicrophone: () => askFromSettings(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO),
     // Android 13 brought the notification permission; before it, notifications switched off are
     // switched on again in the app's notification settings.
