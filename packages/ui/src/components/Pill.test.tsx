@@ -149,6 +149,18 @@ describe("Pill live preview (docs/dictation.md §11)", () => {
     expect(screen.getByTestId("pill-live-tag")).toHaveTextContent(/^预览$/);
   });
 
+  // The row read 「麦克风 · 云端 · 预览·内置服务」: the tag's own dot stood in the narrow spaces of its text.
+  it("regression: the dot inside the preview's tag has the room of the other dots of its row", () => {
+    render(
+      <Pill state="listening" live={{ committed: "", current: "你好", tag: "预览 · 本地模型" }} />,
+    );
+    const tag = screen.getByTestId("pill-live-tag");
+    const dot = within(tag).getByText("·");
+    expect(dot).not.toBe(tag);
+    expect(dot).toHaveClass("mx-[0.2em]");
+    expect(tag.textContent).toBe("预览 · 本地模型");
+  });
+
   it("regression: a caption clipped to its tail keeps the preview tag that names its source (docs/dictation.md §11.10)", () => {
     const long = "把这段逻辑抽成一个 helper，然后在 session assembly 里复用，再补一个回归测试";
     expect(Array.from(long).length).toBeGreaterThan(LIVE_CAPTION_MAX_CHARS);

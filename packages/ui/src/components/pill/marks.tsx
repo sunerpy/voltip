@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { cx } from "../../cx";
 import { useT } from "../../i18n/I18nProvider";
 import { Icon } from "../Icon";
@@ -30,6 +30,23 @@ export function Dotted({ children, className }: { children: ReactNode; className
       )}>
       {children}
     </span>
+  );
+}
+
+/** A text that holds a dot of its own (`预览 · 本地模型`) within a [`Dotted`] row: its dot has the
+ *  room the row's have, not the narrow spaces of the text. */
+export function DottedText({ text }: { text: string }) {
+  const [first = "", ...rest] = text.split(" · ");
+  return (
+    <>
+      {first}
+      {rest.map((part) => (
+        <Fragment key={part}>
+          <span className="mx-[0.2em]"> · </span>
+          {part}
+        </Fragment>
+      ))}
+    </>
   );
 }
 

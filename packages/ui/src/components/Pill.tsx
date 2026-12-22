@@ -48,6 +48,7 @@ import {
 } from "./pill/look";
 import {
   Dotted,
+  DottedText,
   KeyHint,
   KindTag,
   ModeTag,
@@ -388,7 +389,7 @@ function TakeBox({
       <SceneTag name={scene} />
       {worded && listening && warned === undefined && (
         <span className="shrink-0" data-testid="pill-live-tag">
-          {live?.tag ?? t("ui.pill.livePreview")}
+          <DottedText text={live?.tag ?? t("ui.pill.livePreview")} />
         </span>
       )}
     </Dotted>
