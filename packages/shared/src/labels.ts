@@ -2,8 +2,9 @@
 // secondary mono text. Everything here is pure; the words come from the i18n dictionaries and every
 // helper takes the locale last, defaulting to Simplified Chinese so callers without a provider (and
 // the existing tests) keep their wording.
+import { outputLanguageShortName } from "./engine-drafts";
 import { HOME_FAILURE_CORE_TEXT, homeAnswerFailed } from "./home";
-import { type Locale, DEFAULT_LOCALE, type MessageKey, translate } from "./i18n";
+import { type Locale, DEFAULT_LOCALE, type MessageKey, createTranslator, translate } from "./i18n";
 import { HOME_FAILURES, MAX_SYNC_PEERS, isBuiltinPreset } from "./schema";
 import type {
   HomeAnswer,
@@ -1134,24 +1135,47 @@ export function hotkeyMethodText(backend: string): string {
 
 export type PhoneTextView = "polished" | "raw" | "processed";
 
-/** What an entry's two texts are called: a question and its answer, a translation and its
- *  original, the instruction and the text of a rewrite, or what was recognised and what became of
- *  it (docs/dictation.md §39.2, §39.3). */
+/** The badge of an entry that is no dictation; a dictation is the usual thing and has none. */
+export function historyKindLabel(
+  kind: TakeKind,
+  locale: Locale = DEFAULT_LOCALE,
+): string | undefined {
+  if (kind === "dictation") return undefined;
+  return kind === "edit" ? translate(locale, "history.edit.badge") : takeKindLabel(kind, locale);
+}
+
+/** The answer to a question was written over the selected text (docs/dictation.md §39.3). */
+export function replacedSelection(entry: Pick<HistoryEntry, "kind" | "edit" | "outcome">): boolean {
+  return (
+    entry.kind === "ask" &&
+    entry.edit !== undefined &&
+    entry.outcome.kind === "inserted" &&
+    entry.outcome.check !== "not_written"
+  );
+}
+
+/** What an entry's two texts are called: a question and its answer, what was recognised and its
+ *  translation with the language it is in, the instruction and the text of a rewrite, or what was
+ *  recognised and what became of it (docs/dictation.md §39.2, §39.3). */
 export function historyTextLabels(
-  entry: Pick<HistoryEntry, "kind" | "edit" | "refined" | "raw_text" | "text">,
+  entry: Pick<HistoryEntry, "kind" | "refined" | "raw_text" | "text" | "output_language">,
   locale: Locale = DEFAULT_LOCALE,
 ): { raw: string; text: string } {
   const t = (key: MessageKey) => translate(locale, key);
-  if (entry.kind === "edit" || (entry.kind === "ask" && entry.edit !== undefined))
+  if (entry.kind === "edit")
     return { raw: t("history.edit.instruction"), text: t("history.edit.result") };
   if (entry.kind === "ask")
     return { raw: t("history.ask.question"), text: t("history.ask.answer") };
+  if (entry.kind === "translate") {
+    const raw = t("history.view.recognised");
+    // Without a translation the text is what was recognised, corrected by the dictionary.
+    if (!entry.refined) return { raw, text: raw };
+    if (entry.output_language === undefined) return { raw, text: t("history.view.translated") };
+    const language = outputLanguageShortName(entry.output_language, createTranslator(locale).t);
+    return { raw, text: translate(locale, "history.view.translatedTo", { language }) };
+  }
   const raw = t("history.view.raw");
-  if (entry.refined)
-    return {
-      raw,
-      text: t(entry.kind === "translate" ? "history.view.translated" : "history.view.polished"),
-    };
+  if (entry.refined) return { raw, text: t("history.view.polished") };
   return { raw, text: entry.raw_text === entry.text ? raw : t("history.view.inserted") };
 }
 

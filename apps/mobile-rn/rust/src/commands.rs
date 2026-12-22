@@ -387,6 +387,7 @@ fn history_query(command: &str, args: &Args) -> Result<HistoryQuery, String> {
         since_ms: arg(command, args, "sinceMs")?,
         starred: arg::<Option<bool>>(command, args, "starred")?.unwrap_or(false),
         failed: arg::<Option<bool>>(command, args, "failed")?.unwrap_or(false),
+        kind: arg(command, args, "kind")?,
         query: arg::<Option<String>>(command, args, "query")?.unwrap_or_default(),
         offset: arg::<Option<u32>>(command, args, "offset")?.unwrap_or(0),
         limit: arg(command, args, "limit")?,

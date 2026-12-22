@@ -4177,7 +4177,15 @@ fn history_queries_fixture_matches_serde_output() {
         latency_ms: 1231 * u64::from(count),
     };
     let answers = json!({
-        "query": HistoryQuery { since_ms: Some(AT_MS - 3_600_000), starred: false, failed: true, query: "会议".into(), offset: 100, limit: 100 },
+        "query": HistoryQuery {
+            since_ms: Some(AT_MS - 3_600_000),
+            starred: false,
+            failed: true,
+            kind: Some(TakeKind::Translate),
+            query: "会议".into(),
+            offset: 100,
+            limit: 100,
+        },
         "page": HistoryPage { entries: vec![entry.clone()], matching: 12, total: 312 },
         "entry": entry,
         // docs/dictation.md §21.7: a take the clean-up wrote in English.

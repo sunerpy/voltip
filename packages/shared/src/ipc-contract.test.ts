@@ -2140,6 +2140,7 @@ describe("history queries (docs/dictation.md section 4.4)", () => {
         await backend.historyQuery({
           sinceMs: 5,
           failed: true,
+          kind: "translate",
           query: "会议",
           limit: 100,
         })
@@ -2151,7 +2152,7 @@ describe("history queries (docs/dictation.md section 4.4)", () => {
     expect(calls).toStrictEqual([
       {
         command: "history_query",
-        args: { sinceMs: 5, failed: true, query: "会议", limit: 100 },
+        args: { sinceMs: 5, failed: true, kind: "translate", query: "会议", limit: 100 },
       },
       {
         command: "history_entry",

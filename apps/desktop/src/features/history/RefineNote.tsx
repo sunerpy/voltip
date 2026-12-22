@@ -44,7 +44,10 @@ export function RefineNote({
       data-testid="history-refine-note"
       data-failure={failure}>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <p>{t(`history.refineNote.${failure}`)}</p>
+        <p>
+          {/* §39.2: a translation that failed used nothing in its place. */}
+          {t(`history.refineNote.${entry.kind === "translate" ? "translation" : failure}`)}
+        </p>
         {request !== undefined && entry.refine_error !== undefined && (
           <p className="break-words text-fg-muted" data-testid="history-refine-detail">
             {t("history.refineNote.reason")}

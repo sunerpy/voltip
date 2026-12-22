@@ -4,6 +4,7 @@ import {
   type Locale,
   type TFunction,
   baseName,
+  emptyFilterHint,
   formatCount,
   activationHint,
   formatMs,
@@ -23,6 +24,7 @@ import {
   EmptyState,
   Input,
   Lamp,
+  KindBadge,
   LampText,
   Panel,
   Readout,
@@ -56,7 +58,7 @@ import { ImportQueue } from "../features/history/ImportQueue";
 import { UnrecognisedRecordings } from "../features/history/Recordings";
 import { ResultActions } from "../features/history/ResultActions";
 import { shortModel } from "../shell/page-meta";
-import { HistoryDetail, type View } from "./history/HistoryDetail";
+import { HistoryDetail, type View, shownView } from "./history/HistoryDetail";
 import { HistoryPager } from "./history-list/HistoryPager";
 import {
   SPLIT_FILLS,
@@ -246,8 +248,8 @@ export function History({ initialFilter }: HistoryProps) {
   const starLabel = (entry: HistoryEntry) =>
     entry.starred ? t("history.unstar") : t("history.star");
   const copy = (entry: HistoryEntry) => {
-    // A voice edit copies its rewrite (the detail shows no raw / diff views).
-    const text = view === "raw" && entry.kind !== "edit" ? entry.raw_text : entry.text;
+    // The text the detail shows: a voice edit's rewrite, an answer.
+    const text = shownView(entry, view) === "raw" ? entry.raw_text : entry.text;
     void copyWithToast(shell, text, t("history.detail.copied", { n: textChars(text) }));
   };
 
@@ -389,6 +391,8 @@ export function History({ initialFilter }: HistoryProps) {
             size="sm"
             value={filter}
             onChange={setFilter}
+            // A narrow log puts the last ones on a second line.
+            className="h-auto! max-w-full flex-wrap [&>button]:h-[22px]"
             options={HISTORY_FILTERS.map((f) => ({ value: f, label: historyFilterLabel(f, t) }))}
           />
           {total === 0 && (
@@ -444,7 +448,7 @@ export function History({ initialFilter }: HistoryProps) {
                   : t("history.empty.noMatchInFilterBody")
                 : filter === "starred"
                   ? t("history.empty.starHint")
-                  : t("history.empty.rangeHint")}
+                  : emptyFilterHint(filter, t)}
             </EmptyState>
           )}
           <ul
@@ -485,13 +489,14 @@ export function History({ initialFilter }: HistoryProps) {
                             {clockLabel(e.at_ms).slice(0, 5)}
                           </span>
                           <span className="min-w-0 flex-1">
-                            {e.kind === "edit" && e.edit !== undefined ? (
-                              // docs/dictation.md §19.5: instruction → result.
+                            {e.kind === "ask" || (e.kind === "edit" && e.edit !== undefined) ? (
+                              // docs/dictation.md §19.5, §39.3: instruction → result, question →
+                              // answer.
                               <span
                                 className="block truncate text-[14px] text-fg"
-                                data-testid="history-edit-row">
+                                data-testid={`history-${e.kind}-row`}>
                                 <span className="text-fg-muted" data-user-text>
-                                  {e.edit.instruction}
+                                  {e.edit?.instruction ?? e.raw_text}
                                 </span>
                                 <span className="px-1 text-fg-subtle" aria-hidden>
                                   →
@@ -504,11 +509,7 @@ export function History({ initialFilter }: HistoryProps) {
                               </span>
                             )}
                             <span className="mono flex items-center gap-1.5 truncate text-[11px] text-fg-subtle">
-                              {e.kind === "edit" && (
-                                <span data-testid="history-kind" data-kind={e.kind}>
-                                  <Badge tone="accent">{t("history.edit.badge")}</Badge>
-                                </span>
-                              )}
+                              <KindBadge kind={e.kind} testId="history-kind" />
                               {e.file !== undefined && (
                                 // docs/dictation.md §31: an imported file, by its name.
                                 <span
@@ -630,11 +631,7 @@ export function History({ initialFilter }: HistoryProps) {
           right={
             selected && (
               <span className="flex items-center gap-2">
-                {selected.kind === "edit" && (
-                  <span data-testid="history-detail-kind" data-kind={selected.kind}>
-                    <Badge tone="accent">{t("history.edit.badge")}</Badge>
-                  </span>
-                )}
+                <KindBadge kind={selected.kind} testId="history-detail-kind" />
                 {selected.origin !== undefined && (
                   <span data-testid="history-detail-origin" data-origin={selected.origin.kind}>
                     <Badge>

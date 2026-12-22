@@ -10,6 +10,7 @@ import {
   outcomeLabel,
   outputLanguageName,
   presetRefLabel,
+  replacedSelection,
   sceneLabel,
   shortClockLabel,
   takeKindLabel,
@@ -159,6 +160,9 @@ export function MirrorEntry() {
         </p>
       )}
       <EntryText text={text} testId="phone-mirror-entry-text" />
+      {replacedSelection(entry) && (
+        <p className="px-1 text-[12px] leading-5 text-fg-muted">{t("history.ask.replaced")}</p>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <Button icon="copy" className={TOUCH} disabled={tooLong} onClick={copy}>
           {t("mobile.recent.copy")}

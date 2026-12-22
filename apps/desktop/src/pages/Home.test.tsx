@@ -840,10 +840,8 @@ describe("Home page", () => {
       const rows = await recentRows();
       const newest = firstRow(rows);
       expect(newest).toHaveTextContent(MOCK_EDIT_TEXT);
-      expect(within(newest).getByTestId("home-edit-badge")).toHaveTextContent("编辑");
-      expect(
-        within(screen.getByTestId("home-recent")).getAllByTestId("home-edit-badge"),
-      ).toHaveLength(1);
+      expect(within(newest).getByTestId("home-kind")).toHaveTextContent("编辑");
+      expect(within(screen.getByTestId("home-recent")).getAllByTestId("home-kind")).toHaveLength(1);
       await act(async () => {
         await vi.advanceTimersByTimeAsync(MOCK_DICTATION_DWELL_MS);
       });

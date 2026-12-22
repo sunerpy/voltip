@@ -973,6 +973,9 @@ export const zhTW: Messages = {
       month: "本月",
       starred: "已收藏",
       failed: "未插入",
+      /** Takes of one kind (docs/dictation.md §39). */
+      translate: "翻譯",
+      ask: "提問",
       label: "篩選",
     },
     banner: {
@@ -998,6 +1001,10 @@ export const zhTW: Messages = {
       searchAll: "在全部紀錄中尋找",
       starHint: "在任意一條上點 ★ 收藏。",
       rangeHint: "可選擇其他時間範圍。",
+      kindHint: {
+        translate: "翻譯的結果會出現在這裡。",
+        ask: "提問和回答會出現在這裡。",
+      },
       pick: "從左側選擇一條結果",
       pickHint: "↑ ↓ 切換 · ↵ 開啟",
     },
@@ -1038,6 +1045,8 @@ export const zhTW: Messages = {
       failed: "潤飾請求失敗，本次使用了辨識原文。",
       /** docs/dictation.md §3.19: no request was made. */
       unconfigured: "未設定 AI 服務，本次使用了辨識原文。",
+      /** A translation that did not come (docs/dictation.md §39.2). */
+      translation: "沒有得到譯文，未寫入任何文字。",
       /** Before the reason the core reported, the service's words included (§3.12). */
       reason: "原因：",
       /** The phone's fact row of the same reason. */
@@ -1179,7 +1188,12 @@ export const zhTW: Messages = {
       selectionOmitted: "同步和備份不含超過 2000 字的原始選取內容。",
     },
     /** A question's entry (docs/dictation.md §39.3): the two texts it holds. */
-    ask: { question: "問題", answer: "回答" },
+    ask: {
+      question: "問題",
+      answer: "回答",
+      /** The answer was written over the text the question was about. */
+      replaced: "已取代選取的文字",
+    },
     context: {
       label: "應用程式與情境",
       app: "應用程式",
@@ -1304,10 +1318,13 @@ export const zhTW: Messages = {
       polished: "潤飾後",
       inserted: "插入文字",
       translated: "譯文",
+      translatedTo: "譯文（{language}）",
+      recognised: "辨識的原文",
       diff: "對比",
       deleted: "刪除",
       added: "新增",
       rawOutput: "語音辨識原始結果：{text}",
+      recognisedText: "辨識的原文：{text}",
       /** docs/dictation.md §22: 用 AI 預設處理's result. */
       processed: "處理後",
       processedBy: "由「{preset}」處理 · 原文保留",

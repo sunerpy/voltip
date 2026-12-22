@@ -15,6 +15,7 @@ use uuid::Uuid;
 use super::store::{BUSY_TIMEOUT, NEWEST_FIRST, decode, int};
 use super::{CorrectionVia, HISTORY_DB_FILE_NAME, HistoryEntry, derived};
 use crate::CoreError;
+use crate::dictation::TakeKind;
 use crate::scenes::AppRef;
 use crate::vocabulary::VocabularyHits;
 
@@ -36,6 +37,9 @@ pub struct HistoryQuery {
     /// Entries whose text was not inserted (left on the clipboard, or failed).
     #[serde(default)]
     pub failed: bool,
+    /// Entries of this kind only (docs/dictation.md §39: the translations, the questions).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<TakeKind>,
     /// Case-insensitive text the entry contains (the fields the page's search always used).
     #[serde(default)]
     pub query: String,
@@ -211,6 +215,10 @@ impl HistoryReader {
         }
         if query.failed {
             filter.push_str(" AND outcome NOT IN ('inserted', 'answered')");
+        }
+        if let Some(kind) = query.kind {
+            filter.push_str(" AND kind = ?");
+            args.push(Value::Text(derived::kind_name(kind).to_owned()));
         }
         if let Some(needle) = derived::search_needle(&query.query) {
             let scenes = derived::additional_scene_matches(&needle);

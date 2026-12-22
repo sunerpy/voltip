@@ -708,13 +708,13 @@ pub struct HistoryEntry {
 
 | 命令 | 参数 | 结果 |
 |---|---|---|
-| `history_query` | `sinceMs?`、`starred`、`failed`、`query`、`offset`、`limit`（1–`HISTORY_QUERY_LIMIT = 200`） | `{ entries, matching, total }`：按时间倒序的一页、符合条件的条数、全部条数 |
+| `history_query` | `sinceMs?`、`starred`、`failed`、`kind?`、`query`、`offset`、`limit`（1–`HISTORY_QUERY_LIMIT = 200`） | `{ entries, matching, total }`：按时间倒序的一页、符合条件的条数、全部条数 |
 | `history_entry` | `id` | 条目，或不存在时 `null` |
 | `history_stats` | `boundaries: number[]`（严格递增，2–43 个） | `{ buckets, total }`（§4.5） |
 | `history_hits` | — | `{ dictionary: { id: n }, rules: { id: n } }`：全部历史里每个词典条目与规则的触发次数（§16.3） |
 | `recent_apps` | — | 历史里出现过的应用（§18.6），同样读库 |
 
-- **筛选**：`sinceMs`（页面按本地时间算好的零点）、收藏、失败（留在剪贴板或失败，即 `outcome` 不是 `inserted`）都用 SQL 过滤。
+- **筛选**：`sinceMs`（页面按本地时间算好的零点）、收藏、失败（留在剪贴板或失败，即 `outcome` 不是 `inserted`；提问只显示过的回答不算，§39.3）、用途（`kind`，一种 `TakeKind`；页面提供「翻译」和「提问」）都用 SQL 过滤。
 - **搜索**：关键词去掉首尾空白、转小写后，在 `search` 列里做子串匹配。`search` 列在写入时拼成：内置场景的中英文名、`text`、`raw_text`、两个模型、应用名和 id、场景名、编辑指令、选区、处理后文本（§22.4，保存结果时重算），各自 `to_lowercase` 后以 U+001F 分隔，所以一次匹配不会跨两个字段。
 - **状态与事件**：`UiState.history_recent`（最新 `RECENT_ENTRIES = 30` 条，2026-10-01 之前为 20 条）与 `history_total` 取代原来的 `UiState.history`；`UiEvent::History { recent, total }`。复制上一条、侧栏计数、规则与词典页的「用最近一次听写」读 `history_recent`。首页「最近的结果」至少显示 6 行，窗口更高时按页面下方的空白增加行数，直到页面底部不再留空，最多显示 `history_recent` 的全部条目（`useRowsThatFit`，2026-10-01 用户要求：高分辨率下表格下方空白一大片）。
 - **历史页**（桌面，2026-10-13 用户要求起分页显示，`apps/desktop/src/pages/history-list/`）：每页 10 / 20 / 50 / 100 / 200 条（`HISTORY_PAGE_SIZES`），默认 10 条（2026-10-26 用户要求「默认听写记录页面占用视窗高度，也就是比如默认10条」；之前默认 50 条，已经选过的条数照旧）：一页大约是窗口高度能显示的行数，翻页按钮就在行的下面。每页条数是这个窗口的浏览方式，与侧栏、外观的本地选项一样存在 webview 的 `localStorage`（`voltip.historyPage`），不进 `Settings`，所以不随手机镜像的设置与备份走。一页就是一次 `history_query`（`offset` = (页码 − 1) × 每页条数，`limit` = 每页条数，都不超过 `HISTORY_QUERY_LIMIT`）。日志底部写「第 X / Y 页 · 共 N 条」，有搜索时写「找到 N 条」，旁边是每页条数；多于一页时还有第一页、上一页、页码、下一页、最后一页（`@voltip/ui` 的 `Pagination`：首末页与当前页前后各一页，其余为省略号，超过 7 页时始终 7 个位置，按钮不随翻页移动；当前页 `aria-current="page"`；到头的按钮用 `aria-disabled` 变暗、留在 Tab 顺序里，按着回车翻到最后一页时焦点不丢；日志窄于 19rem 时收起第一页与最后一页按钮）。换筛选、搜索或每页条数都回到第 1 页（清除搜索也是）；从长页面底部翻页或换每页条数时，日志顶端回到视野里。收到历史事件时重新取当前这一页，停在原来的页码：新听写只把各页的行往后推一条，第 1 页最前面是最新的一条；当前页的条目全部删除后改为显示最后一页，中间不出现空页。搜索在停止输入 200 ms 后发出，与筛选（时间范围、已收藏、未插入）一起在核心里执行；新结果回来之前保留原来的行，第一次结果回来之前不显示空状态；在某个筛选里搜索不到时，空状态写明在哪个筛选里找过，可以清除搜索或改为在全部记录中查找。选中的条目在当前页上时保持选中；翻到别的页、换筛选、搜索或每页条数之后，它不在新的一页上时，详情改为这一页的第一条；新听写不改变选中。首页表格点开的条目不在当前页时，详情用 `history_entry` 取，直到列表换页。宽度达到 `lg` 时，日志和详情并排占满窗口在它们上方内容以下的高度（2026-10-26 用户要求「右侧的记录详情也要占据视窗高度而不是仅仅一部分」）：两栏网格的高度 = 滚动区域（外壳的 `<main>`）的高度 − 网格在页面里的位置 − 页面下内边距 1.5rem，至少 480 px（页面把两者写在 `--scroll-area-h`、`--split-top` 上，随窗口大小和上方内容的高度更新；位置向上取整，页面不会多出零点几像素的滚动条），更矮的窗口改为整页滚动。日志的行在日志里滚动，页码和每页条数留在行的下面；换页、换筛选、搜索或每页条数时行从顶端开始。详情整体在卡片里滚动，换一条记录时从顶端开始。窄于 `lg` 时两栏上下排列，各自随内容变高。（2026-10-13 至 0.1.8：详情栏粘在 `<main>` 顶部下方，日志随页面滚动。）
@@ -722,7 +722,7 @@ pub struct HistoryEntry {
 
 ### 4.5 统计（2026-09-30）
 
-- **计入范围**：只算听写（`kind = dictation`）。手机发来的录音在本机识别，计入；手机发来的打字和剪贴板文字不计入；语音编辑不计入。
+- **计入范围**：只算听写和翻译（`kind` 为 `dictation` 或 `translate`）。手机发来的录音在本机识别，计入；手机发来的打字和剪贴板文字不计入；语音编辑和提问不计入。
 - **每条的数字**：说话时长 = `duration_ms`；转录字数 = `raw_text` 的 Unicode 标量数；修正字数 = 去掉空白后 `raw_text` → `text` 的 Levenshtein 距离，按 Unicode 标量计（`strsim::generic_levenshtein`），超过 `CORRECTION_PIECE_CHARS = 2 000` 字时两边按相同比例切成同样多段，逐段相加；延迟 = `asr_ms + refine_ms`。
 - **分桶**：页面用 `statsBoundaries` 按本地时间算出零点，从本周一往前 5 周到明天零点，共 37–43 个；夏令时 23 或 25 小时的日子也按本地零点算。核心按 `[bᵢ, bᵢ₊₁)` 分桶，每个区间和总计都给出次数、转录字数、修正字数、说话时长和延迟合计。页面用这些区间拼出今天、本周和本月（本月的开头总在这 6 周里）。
 - **节省时间** = 说话时长 × 1.9（`SAVED_TIME_FACTOR`）。依据：Ruan 等 2016（arXiv:1608.07323）的实验里，说话输入比手机打字快约 2.9 倍（英文 153 vs 52 词/分，中文 123 vs 43），打出同样的字要多花约 1.9 倍的说话时长。首页的「依据」弹层写的是同一段说明。
@@ -4206,6 +4206,8 @@ Word 里插入确认读到的光标前文字与粘贴的文字对不上，结论
 - **目标语言优先**：`Settings.translate_target` 在场景的输出语言和全局的「输出语言」之前。它在录音结束时读取，所以录音过程中切换目标语言对正在录的这一段有效；识别开始后不再变。
 - **没有译文就不写入**：请求失败、返回空文本、因长度上限截断，或超过内置服务的长度时，结果是 `Failed { code: translate, message, text: Some(识别文字) }`。识别出来的文字放在结果卡片上，可以手动粘贴或复制，不会自动写进应用，因为用户要的不是这段文字。历史照样留下一条，`outcome` 为 `failed`。截断的译文不会写入。
 
+历史里翻译的条目带「翻译」标识，两份文字叫「识别的原文」和「译文（目标语言）」（`historyTextLabels`，语言取条目的 `output_language`）。两者不是同一种语言，所以没有「对比」。失败的条目只有「识别的原文」（经词典纠正，与结果卡片上的一样），说明写「没有得到译文，未写入任何文字」，不提供「重新润色」；录音还在时用「重新识别」重新翻译。
+
 设置（`voltip_core::translation`）：
 
 - `translate_targets: Vec<String>`：可选的目标语言，1–`MAX_TRANSLATE_TARGETS`（8）种，按用户排的顺序。每个代码按输出语言的规则检查（`clean_output_language`），不接受 `source` 和 `auto`；重复的只留一个。
@@ -4246,7 +4248,9 @@ Word 里插入确认读到的光标前文字与粘贴的文字对不上，结论
 - 复制：`overlay_copy`。
 - 请求失败：`Failed { code: refine }`，写明服务给出的原因；没有可以粘贴的文字。
 
-历史条目的 `raw_text` 是问题，`text` 是回答；`outcome` 为 `answered`（只显示过），「未插入」的筛选不列出它。替换了选区的条目带 `edit { instruction, selection }`，同步和备份对过长原选区的处理与语音编辑相同（§19.5）；只作回答的条目不保存选中的文字。问题、选中的文字和回答都不写进日志。
+历史条目的 `raw_text` 是问题，`text` 是回答；`outcome` 为 `answered`（只显示过），「未插入」的筛选不列出它。替换了选区的条目带 `edit { instruction, selection }`，同步和备份对过长原选区的处理与语音编辑相同（§19.5）；只作回答的条目不保存选中的文字。历史里提问的条目带「提问」标识，列表写「问题 → 回答」，详情把「问题」和「回答」分开写；回答确实写进了选区时（`replacedSelection`：有 `edit`、`outcome` 为 `inserted`，且没有被判定为没有写进去）另写「已替换选中的文字」。
+
+翻译和提问的标识（`KindBadge`、`historyKindLabel`）在电脑的历史列表、详情和首页最近的结果，以及手机上那台电脑的记录里都有；「翻译」和「提问」两个筛选也在这两处。手机自己的记录都是听写，不提供这两个筛选。导出的 TXT 和 SRT 只有文字，不写类型。问题、选中的文字和回答都不写进日志。
 
 ### 39.4 第二键、独立快捷键与切换用途
 
@@ -4329,6 +4333,7 @@ Word 里插入确认读到的光标前文字与粘贴的文字对不上，结论
 
 - 同一段录音切换用途：`crates/voltip-core/src/dictation/engine/tests/modes.rs@a_take_that_turns_into_another_kind_keeps_every_sample_of_its_one_recording`（假麦克风的样本逐个核对，设备只打开一次，没有 `Cancelled`）、`@turning_a_take_keeps_its_clock_and_the_same_kind_again_says_nothing`、`@only_a_recording_dictation_translation_or_question_turns`、`@a_take_that_typed_a_sentence_stays_a_dictation`、`@the_selection_is_copied_for_a_question_and_forgotten_after_it`、`@a_copy_that_comes_back_after_the_turn_is_dropped`。
 - 翻译：同一文件的 `@regression_a_translation_that_failed_never_types_the_original`、`@the_target_language_can_change_while_the_take_records`、`@a_kept_translation_is_translated_again`。
+- 历史里的翻译与提问：`crates/voltip-core/src/history/tests.rs@the_history_lists_one_kind_of_take`，桌面 `HistoryKinds.test.tsx`，`packages/shared/src/history-stats.test.ts@regression: translations and questions can be listed on their own`，两个手机应用的 `Mirror.test.tsx`。
 - 悬浮窗关闭时的回答：`apps/desktop/src-tauri/src/overlay.rs@regression_a_pill_that_is_off_shows_a_questions_answer_and_nothing_else`，真实窗口见 `apps/desktop/src-tauri/tests/pill_window.rs`。
 - 提问：`@a_question_about_nothing_selected_is_answered_and_the_answer_stays`、`@regression_a_cut_off_replacement_leaves_the_selection_alone`、`@a_question_in_a_terminal_copies_nothing_and_goes_on`；`crates/voltip-refine/src/ask.rs` 与 `client.rs` 的提示词、首行解析和请求。
 - 按键：`crates/voltip-core/src/dictation/activation.rs@a_second_key_is_about_the_run_of_its_own_press`、`@a_second_key_gives_the_waiting_start_its_kind`，`crates/voltip-core/src/mode_keys.rs`，`crates/voltip-core/tests/modes.rs`（真实核心：三种激活方式、主键结束、等待中的开始与它的选区、录音时松开的其他键、没有 AI 服务时的第二键、互斥、新安装与已有设置）。

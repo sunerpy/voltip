@@ -962,11 +962,13 @@ async fn history_read<T: Send + 'static>(
 /// streamed to a desktop is that desktop's. Read as on the desktop (§4.4): filtered, searched and
 /// paged in the database.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 async fn history_query(
     bridge: tauri::State<'_, Bridge>,
     since_ms: Option<u64>,
     starred: Option<bool>,
     failed: Option<bool>,
+    kind: Option<voltip_core::TakeKind>,
     query: Option<String>,
     offset: Option<u32>,
     limit: u32,
@@ -975,6 +977,7 @@ async fn history_query(
         since_ms,
         starred: starred.unwrap_or(false),
         failed: failed.unwrap_or(false),
+        kind,
         query: query.unwrap_or_default(),
         offset: offset.unwrap_or(0),
         limit,
@@ -998,6 +1001,7 @@ async fn mirror_history_query(
     since_ms: Option<u64>,
     starred: Option<bool>,
     failed: Option<bool>,
+    kind: Option<voltip_core::TakeKind>,
     query: Option<String>,
     offset: Option<u32>,
     limit: u32,
@@ -1006,6 +1010,7 @@ async fn mirror_history_query(
         since_ms,
         starred: starred.unwrap_or(false),
         failed: failed.unwrap_or(false),
+        kind,
         query: query.unwrap_or_default(),
         offset: offset.unwrap_or(0),
         limit,

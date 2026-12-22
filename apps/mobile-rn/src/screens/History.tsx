@@ -5,12 +5,16 @@
 import { type RouteProp, useRoute } from "@react-navigation/native";
 import {
   HISTORY_FILTERS,
+  OWN_PHONE_HISTORY_FILTERS,
   type HistoryBucket,
   type HistoryFilter,
+  type TakeKind,
   durationParts,
+  emptyFilterHint,
   formatCount,
   groupByDay,
   historyFilterLabel,
+  historyKindLabel,
   mirrorStateText,
   outcomeLabel,
   sceneLabel,
@@ -58,6 +62,32 @@ function Saved({ ms, ink, quiet }: { ms: number; ink: string; quiet: string }) {
         </Text>
       ))}
     </Text>
+  );
+}
+
+const KIND_ICONS: Record<TakeKind, string> = {
+  dictation: "microphone-outline",
+  edit: "pencil-outline",
+  home: "home-outline",
+  translate: "translate",
+  ask: "chat-question-outline",
+};
+
+/** What a computer's take was for (docs/dictation.md §19.5, §39); a dictation says nothing. */
+function KindLabel({ kind }: { kind: TakeKind }) {
+  const theme = useAppTheme();
+  const { locale } = useI18n();
+  const label = historyKindLabel(kind, locale);
+  if (label === undefined) return null;
+  return (
+    <View
+      testID="phone-history-kind"
+      style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+      <Icon source={KIND_ICONS[kind]} size={14} color={theme.colors.primary} />
+      <Text variant="bodySmall" style={{ color: theme.colors.primary }}>
+        {label}
+      </Text>
+    </View>
   );
 }
 
@@ -169,7 +199,11 @@ export function History() {
   const now = useNow() * 1000;
   const stats = useHomeStats(now);
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<HistoryFilter>("all");
+  const [chosen, setFilter] = useState<HistoryFilter>("all");
+  // docs/dictation.md §39: translations and questions are the computer's takes; a filter chosen
+  // there does not follow back to this phone's own.
+  const filters = desktop === undefined ? OWN_PHONE_HISTORY_FILTERS : HISTORY_FILTERS;
+  const filter = filters.includes(chosen) ? chosen : "all";
   const search = useDebounced(query, SEARCH_DEBOUNCE_MS);
   const list = useHistoryList(filter, search, now, desktop);
   const groups = useMemo(() => groupByDay(list.entries, now, locale), [list.entries, now, locale]);
@@ -272,7 +306,7 @@ export function History() {
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={{ gap: 8 }}
         accessibilityLabel={t("history.filter.label")}>
-        {HISTORY_FILTERS.map((f) => (
+        {filters.map((f) => (
           <Chip
             key={f}
             selected={filter === f}
@@ -305,7 +339,7 @@ export function History() {
               ? t("history.empty.noMatchBody", { n: formatCount(total) })
               : filter === "starred" && copy === undefined
                 ? t("mobile.history.starHint")
-                : t("history.empty.rangeHint")}
+                : emptyFilterHint(filter, t)}
           </EmptyState>
           {search.length > 0 && (
             <Button
@@ -340,6 +374,7 @@ export function History() {
                       <Mono style={{ color: theme.voltip.subtle }}>
                         {shortClockLabel(entry.at_ms)}
                       </Mono>
+                      <KindLabel kind={entry.kind} />
                       <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
                         {outcome.text}
                       </Text>

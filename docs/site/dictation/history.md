@@ -10,7 +10,7 @@ The latest results are also listed on the home page: four, or more when the wind
 
 ## What an entry shows
 
-- The text that was inserted and the text that was recognised, with a view of what changed between them.
+- The text that was inserted and the text that was recognised, with a view of what changed between them. A translation shows the recognised text and the translation with the language it is in; a question shows the question and the answer, and says when the answer replaced the selected text.
 - Which dictionary corrections and replacement rules applied, and the app and [scene](/recognition/scenes) the dictation was for.
 - The [AI preset](/recognition/polish#presets) that AI polish used, when it ran.
 - The models used and how long each step took; when a local model was moved to the processor because the graphics card failed, **Recognised on** says so. On the computer the entry also names the provider of the recognition and of the polish; when a fallback model did the work, it says whether the selected model's quota was used up or the model failed (see [When a model's quota runs out](/recognition/cloud#when-a-model-s-quota-runs-out)).
@@ -24,7 +24,7 @@ From an entry you can:
 - recognise it again while its recording is still kept, or polish it again when AI polish failed, see [Recognise or polish again](#recognise-or-polish-again);
 - delete it.
 
-The search box finds text, apps, scenes, models and the names of imported files, and works together with the filters, which narrow the list to today, this week or this month, to starred entries, or to entries whose text was not inserted, pastes marked **Not written** included. After a search or a filter the list starts again at its first page, and the foot of the list shows how many entries were found.
+The search box finds text, apps, scenes, models and the names of imported files, and works together with the filters, which narrow the list to today, this week or this month, to starred entries, to entries whose text was not inserted, pastes marked **Not written** included, or to translations or questions alone. After a search or a filter the list starts again at its first page, and the foot of the list shows how many entries were found.
 
 On the computer the list is shown in pages. Choose 10, 20, 50, 100 or 200 entries per page at the foot of the list (10 at first; the page remembers your choice) and move between pages with the buttons beside it. A new dictation does not change the page you are on. The list and the details of the selected entry fill the window's height side by side, and each scrolls on its own when it holds more; another page starts at the top of the list. On a phone the list shows 100 entries at a time; scroll to the end, or tap **Load more**, to see the next ones.
 

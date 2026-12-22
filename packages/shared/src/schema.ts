@@ -2696,12 +2696,13 @@ export const historyHitsSchema = z.object({
 export type HistoryHits = z.infer<typeof historyHitsSchema>;
 
 /** `history_query` arguments (docs/dictation.md §4.4): entries at or after `sinceMs` (a local
- *  midnight), starred ones, ones whose text was not inserted, ones containing `query`; newest
- *  first, `limit` (≤ `HISTORY_QUERY_LIMIT`) of them after `offset`. */
+ *  midnight), starred ones, ones whose text was not inserted, takes of one `kind`, ones containing
+ *  `query`; newest first, `limit` (≤ `HISTORY_QUERY_LIMIT`) of them after `offset`. */
 export type HistoryQueryArgs = {
   sinceMs?: number | null;
   starred?: boolean;
   failed?: boolean;
+  kind?: TakeKind | null;
   query?: string;
   offset?: number;
   limit: number;

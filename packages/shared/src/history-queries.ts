@@ -123,6 +123,7 @@ export function historyPageOf(
         (e.outcome.kind === "inserted"
           ? e.outcome.check === "not_written"
           : e.outcome.kind !== "answered")) &&
+      (args.kind == null || e.kind === args.kind) &&
       matchesHistoryQuery(e, args.query ?? ""),
   );
   const offset = args.offset ?? 0;

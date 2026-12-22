@@ -667,6 +667,27 @@ fn the_reader_pages_filters_and_searches_like_the_page_did() {
     assert!(reader.entry(rows[0].id).unwrap().unwrap().starred);
 }
 
+/// The translations and the questions are filters of their own, beside the others and the search;
+/// a query that names no kind, as older interfaces send it, has every entry.
+#[test]
+fn the_history_lists_one_kind_of_take() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = HistoryStore::open(dir.path());
+    let reader = HistoryReader::new(dir.path());
+    let kinds = [TakeKind::Dictation, TakeKind::Translate, TakeKind::Ask, TakeKind::Edit, TakeKind::Translate];
+    for (i, kind) in kinds.into_iter().enumerate() {
+        store.push(HistoryEntry { at_ms: 1_000 + i as u64, kind, starred: i == 1, ..entry(&format!("第{i}句")) }, MAX_ENTRIES).unwrap();
+    }
+    let raw = |q: HistoryQuery| reader.query(&page(q)).unwrap().entries.iter().map(|e| e.raw_text.clone()).collect::<Vec<_>>();
+    assert_eq!(raw(HistoryQuery { kind: Some(TakeKind::Translate), ..Default::default() }), ["第4句", "第1句"]);
+    assert_eq!(raw(HistoryQuery { kind: Some(TakeKind::Ask), ..Default::default() }), ["第2句"]);
+    assert_eq!(raw(HistoryQuery { kind: Some(TakeKind::Translate), starred: true, ..Default::default() }), ["第1句"]);
+    assert_eq!(raw(HistoryQuery { kind: Some(TakeKind::Translate), query: "第4".into(), ..Default::default() }), ["第4句"]);
+    assert_eq!(raw(serde_json::from_str(r#"{"limit":10}"#).unwrap()).len(), kinds.len());
+    let page = reader.query(&HistoryQuery { kind: Some(TakeKind::Translate), limit: 1, ..Default::default() }).unwrap();
+    assert_eq!((page.entries.len(), page.matching, page.total), (1, 2, 5), "counted on every page");
+}
+
 /// docs/dictation.md §4.5: the page sends local midnights (a 23 h and a 25 h day included); the
 /// core adds up the dictations between them, and the total, leaving out what does not count.
 #[test]

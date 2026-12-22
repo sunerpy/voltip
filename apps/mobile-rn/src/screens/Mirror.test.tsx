@@ -187,10 +187,56 @@ describe("记录 › a computer's copy", () => {
     await renderApp({ mock: { mirrors: [mirror([translation])] } });
     const page = within(await openEntry());
     expect(page.getByText("翻译")).toBeOnTheScreen();
-    expect(page.getByText("译文")).toBeOnTheScreen();
+    expect(page.getByText("译文（English）")).toBeOnTheScreen();
     expect(page.getByText("English · en")).toBeOnTheScreen();
-    await fireEvent.press(page.getByText("原文"));
+    await fireEvent.press(page.getByText("识别的原文"));
     expect(page.getByTestId("phone-mirror-entry-text")).toHaveTextContent("十点开会");
+  });
+
+  it("regression: the computer's translations and questions are named in the list and have their filters, this phone's own have not", async () => {
+    const history = [
+      entry(1),
+      entry(2, { kind: "translate", refined: true, text: "Ten.", output_language: "en" }),
+      entry(3, { kind: "ask", refined: true, text: "十点。", outcome: { kind: "answered" } }),
+    ];
+    await renderApp({ mock: { mirrors: [mirror(history)] } });
+    await openTab("history");
+    expect(await screen.findByTestId("history-filter-failed")).toBeOnTheScreen();
+    expect(screen.queryByTestId("history-filter-ask")).toBeNull();
+    await openCopy();
+    const kinds = () => screen.getAllByTestId("phone-history-kind");
+    await waitFor(() => {
+      expect(kinds()).toHaveLength(2);
+    });
+    expect(kinds()[0]).toHaveTextContent(/翻译$/);
+    expect(kinds()[1]).toHaveTextContent(/提问$/);
+    await fireEvent.press(screen.getByTestId("history-filter-translate"));
+    await waitFor(() => {
+      expect(screen.getAllByTestId("phone-history-row")).toHaveLength(1);
+    });
+    expect(screen.getByText("Ten.")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("history-filter-ask"));
+    expect(await screen.findByText("十点。")).toBeOnTheScreen();
+    // Back to this phone: the filter it does not have is off.
+    await fireEvent.press(screen.getByText("这部手机"));
+    await waitFor(() => {
+      expect(screen.queryByTestId("history-filter-ask")).toBeNull();
+    });
+    expect(screen.getByTestId("history-filter-all")).toBeSelected();
+  });
+
+  it("regression: an answer that replaced the selection says so in its entry", async () => {
+    const replaced = entry(1, {
+      kind: "ask",
+      refined: true,
+      raw_text: "译成英文",
+      text: "See you.",
+      edit: { instruction: "译成英文", selection: "周四见" },
+    });
+    await renderApp({ mock: { mirrors: [mirror([replaced])] } });
+    const page = within(await openEntry());
+    expect(page.getByText("已替换选中的文字")).toBeOnTheScreen();
+    expect(page.getByText("问题")).toBeOnTheScreen();
   });
 
   it("an entry not cleaned up says so; one that arrived shortened or past the paste limit says why it cannot go whole", async () => {

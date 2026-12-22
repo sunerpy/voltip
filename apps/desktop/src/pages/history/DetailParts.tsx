@@ -2,42 +2,39 @@
 // dictionary corrections and rules that fired, and the timing bar; and the user's correction of a
 // take (docs/dictation.md §35).
 import {
-  type EditRecord,
   type HistoryEntry,
   type TakeTiming,
   type TFunction,
   type VocabularyHit,
   formatCount,
   formatDateTime,
+  historyTextLabels,
   isImported,
+  replacedSelection,
 } from "@voltip/shared";
 import { Button, Lamp, type LampTone, useBackend, useI18n, useUiState } from "@voltip/ui";
 import { textChars } from "../../features/history/stats";
 
-/** A voice edit's detail (docs/dictation.md §19.5): the instruction as sent to the LLM, the
- *  rewrite that was pasted, and the original selection behind a disclosure. */
-export function EditDetail({
-  entry,
-  edit,
-  t,
-}: {
-  entry: HistoryEntry;
-  edit: EditRecord;
-  t: TFunction;
-}) {
+/** The detail of a voice edit (docs/dictation.md §19.5) and of a question (§39.3): what was said as
+ *  sent to the LLM, the rewrite that was pasted or the answer, and the selection it was about
+ *  behind a disclosure. A question about no selection, or only answered, keeps none. */
+export function EditDetail({ entry }: { entry: HistoryEntry }) {
+  const { t, locale } = useI18n();
+  const labels = historyTextLabels(entry, locale);
+  const edit = entry.edit;
   return (
-    <div className="flex flex-col gap-3" data-testid="history-edit">
+    <div className="flex flex-col gap-3" data-testid={`history-${entry.kind}`}>
       <div>
-        <div className="eyebrow mb-1">{t("history.edit.instruction")}</div>
+        <div className="eyebrow mb-1">{labels.raw}</div>
         <div
           className="rounded-10 bg-inset px-4 py-2 text-[14px] leading-6 text-fg"
           data-testid="history-edit-instruction"
           data-user-text>
-          {edit.instruction}
+          {edit?.instruction ?? entry.raw_text}
         </div>
       </div>
       <div>
-        <div className="eyebrow mb-1">{t("history.edit.result")}</div>
+        <div className="eyebrow mb-1">{labels.text}</div>
         <div
           className="min-h-[96px] rounded-10 bg-inset p-4 text-[15px] leading-7 whitespace-pre-wrap text-fg"
           data-testid="entry-text"
@@ -45,7 +42,12 @@ export function EditDetail({
           {entry.text}
         </div>
       </div>
-      {edit.selection ? (
+      {replacedSelection(entry) && (
+        <p className="text-[12px] text-fg-muted" data-testid="history-ask-replaced">
+          {t("history.ask.replaced")}
+        </p>
+      )}
+      {edit === undefined ? null : edit.selection ? (
         <details className="hairline rounded-10 px-3 py-2" data-testid="history-edit-selection">
           <summary className="cursor-pointer text-[12px] text-fg-muted">
             {t("history.edit.selection", { n: textChars(edit.selection) })}

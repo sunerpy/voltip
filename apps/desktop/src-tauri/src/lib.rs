@@ -1571,14 +1571,16 @@ async fn recent_apps(bridge: tauri::State<'_, Bridge>) -> Result<Vec<AppRef>, St
 }
 
 /// A page of the history (docs/dictation.md §4.4), filtered, searched and paged in the database:
-/// the entries at or after `since_ms` (a local midnight), starred ones, ones not inserted, ones
-/// containing `query`; `limit` ≤ 200.
+/// the entries at or after `since_ms` (a local midnight), starred ones, ones not inserted, ones of
+/// one `kind`, ones containing `query`; `limit` ≤ 200.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 async fn history_query(
     bridge: tauri::State<'_, Bridge>,
     since_ms: Option<u64>,
     starred: Option<bool>,
     failed: Option<bool>,
+    kind: Option<voltip_core::TakeKind>,
     query: Option<String>,
     offset: Option<u32>,
     limit: u32,
@@ -1587,6 +1589,7 @@ async fn history_query(
         since_ms,
         starred: starred.unwrap_or(false),
         failed: failed.unwrap_or(false),
+        kind,
         query: query.unwrap_or_default(),
         offset: offset.unwrap_or(0),
         limit,
@@ -1623,6 +1626,7 @@ async fn mirror_history_query(
     since_ms: Option<u64>,
     starred: Option<bool>,
     failed: Option<bool>,
+    kind: Option<voltip_core::TakeKind>,
     query: Option<String>,
     offset: Option<u32>,
     limit: u32,
@@ -1631,6 +1635,7 @@ async fn mirror_history_query(
         since_ms,
         starred: starred.unwrap_or(false),
         failed: failed.unwrap_or(false),
+        kind,
         query: query.unwrap_or_default(),
         offset: offset.unwrap_or(0),
         limit,

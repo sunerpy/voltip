@@ -921,6 +921,9 @@ export const en: Messages = {
       month: "This month",
       starred: "Starred",
       failed: "Not inserted",
+      /** Takes of one kind (docs/dictation.md §39). */
+      translate: "Translations",
+      ask: "Questions",
       label: "Filter",
     },
     banner: {
@@ -948,6 +951,10 @@ export const en: Messages = {
       searchAll: "Search all entries",
       starHint: "Click ★ on any entry to star it.",
       rangeHint: "Try another range.",
+      kindHint: {
+        translate: "Translations will appear here.",
+        ask: "Questions and their answers will appear here.",
+      },
       pick: "Pick a result on the left",
       pickHint: "↑ ↓ Move · ↵ Open",
     },
@@ -993,6 +1000,8 @@ export const en: Messages = {
       failed: "The polish request failed, so the transcript was used as it is.",
       /** docs/dictation.md §3.19: no request was made. */
       unconfigured: "No AI service is set up, so the transcript was used as it is.",
+      /** A translation that did not come (docs/dictation.md §39.2). */
+      translation: "There was no translation, so nothing was inserted.",
       /** Before the reason the core reported, the service's words included (§3.12). */
       reason: "Reason: ",
       /** The phone's fact row of the same reason. */
@@ -1132,7 +1141,12 @@ export const en: Messages = {
       selection: "Original selection · {n} chars",
       selectionOmitted: "Sync and backups omit original selections longer than 2,000 characters.",
     },
-    ask: { question: "Question", answer: "Answer" },
+    ask: {
+      question: "Question",
+      answer: "Answer",
+      /** The answer was written over the text the question was about. */
+      replaced: "Replaced the selected text",
+    },
     context: {
       label: "App and scene",
       app: "App",
@@ -1258,10 +1272,13 @@ export const en: Messages = {
       polished: "Polished",
       inserted: "Inserted text",
       translated: "Translation",
+      translatedTo: "Translation ({language})",
+      recognised: "Recognised text",
       diff: "Compare",
       deleted: "Removed",
       added: "Added",
       rawOutput: "Raw transcription: {text}",
+      recognisedText: "Recognised text: {text}",
       processed: "Processed",
       processedBy: "Processed with “{preset}” · the original is kept",
     },

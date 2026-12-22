@@ -753,6 +753,14 @@ export function outputLanguageName(code: string | null | undefined, t: TFunction
   return code;
 }
 
+/** The same name inside a sentence or a label, without its code: 中文, English. */
+export function outputLanguageShortName(
+  code: string | null | undefined,
+  t: TFunction = zhT.t,
+): string {
+  return outputLanguageName(code, t).split(" · ")[0] ?? "";
+}
+
 /** 输出语言 choices: 跟随原文 (`""`, no setting), then the listed languages, and `current` when the
  *  settings hold another code (a settings file edited by hand) so the select still shows it. */
 export function outputLanguageOptions(

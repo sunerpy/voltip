@@ -14,6 +14,7 @@ import {
   outputLanguageName,
   presetRefLabel,
   refineModelText,
+  replacedSelection,
   sceneLabel,
   shortClockLabel,
   takeKindLabel,
@@ -137,6 +138,7 @@ export function MirrorEntry() {
       )}
       {shortened && <Notice testID="phone-mirror-entry-shortened">{t("mirror.shortened")}</Notice>}
       <EntryText text={text} testID="phone-mirror-entry-text" />
+      {replacedSelection(entry) && <Hint>{t("history.ask.replaced")}</Hint>}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
         <Button mode="contained-tonal" icon="content-copy" disabled={tooLong} onPress={copy}>
           {t("mobile.recent.copy")}

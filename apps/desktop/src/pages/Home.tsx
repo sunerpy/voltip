@@ -27,6 +27,7 @@ import {
   Icon,
   type IconName,
   IconButton,
+  KindBadge,
   Lamp,
   RefineNotice,
   RefineRetired,
@@ -826,14 +827,9 @@ export function Home() {
                         </span>
                         <span className="pointer-events-none relative flex min-w-0 flex-1 flex-col">
                           <span className="flex min-w-0 items-center gap-2">
-                            {r.kind === "edit" && (
-                              // docs/dictation.md §19.5: a voice edit's row is its rewrite, badged.
-                              <span
-                                className="mono shrink-0 rounded-6 border border-accent px-1 text-[10px] text-accent-text"
-                                data-testid="home-edit-badge">
-                                {t("history.edit.badge")}
-                              </span>
-                            )}
+                            {/* docs/dictation.md §19.5, §39: a voice edit's row is its rewrite, a
+                                question's its answer, named. */}
+                            <KindBadge kind={r.kind} testId="home-kind" />
                             <span
                               className="truncate text-[14px] font-medium text-fg"
                               data-user-text>

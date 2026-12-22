@@ -5,9 +5,11 @@ import { countsForStats, historyPageOf } from "./history-queries";
 import { LOCALES, type Locale } from "./i18n";
 import {
   errorEventText,
+  historyKindLabel,
   historyTextLabels,
   outcomeLabel,
   phoneHistoryText,
+  replacedSelection,
   switchRefusedText,
   takeFailureText,
   takePhaseLabel,
@@ -612,16 +614,61 @@ describe("what the takes and their entries are called", () => {
   it("a question's entry shows the question and the answer, a translation's both languages", () => {
     expect(outcomeLabel(question.outcome)).toEqual({ text: "已显示回答", tone: "ok" });
     expect(historyTextLabels(question)).toEqual({ raw: "问题", text: "回答" });
-    expect(historyTextLabels(translation)).toEqual({ raw: "原文", text: "译文" });
+    // A question that changed the selection is still a question: what was asked, what came of it.
     expect(
-      historyTextLabels({ ...question, edit: { instruction: "译成英文", selection: "十点" } }),
-    ).toEqual({ raw: "指令", text: "改写结果" });
+      historyTextLabels(
+        entry({ ...question, edit: { instruction: "译成英文", selection: "十点" } }),
+      ),
+    ).toEqual({ raw: "问题", text: "回答" });
+    expect(historyTextLabels(translation)).toEqual({
+      raw: "识别的原文",
+      text: "译文（English）",
+    });
+    // An entry without its target, and a language this build has no name for.
+    expect(historyTextLabels({ ...translation, output_language: undefined }).text).toBe("译文");
+    expect(historyTextLabels({ ...translation, output_language: "eo" }, "en").text).toBe(
+      "Translation (eo)",
+    );
+    // A translation that came to nothing has only what was recognised.
+    expect(historyTextLabels({ ...translation, refined: false, text: "十点，开会" })).toEqual({
+      raw: "识别的原文",
+      text: "识别的原文",
+    });
     expect(historyTextLabels(entry({ refined: false, raw_text: "一", text: "一" }))).toEqual({
       raw: "原文",
       text: "原文",
     });
     const shown = phoneHistoryText(question, undefined, "raw");
     expect([shown.text, shown.views.map((v) => v.label)]).toEqual(["几点开会", ["回答", "问题"]]);
+  });
+
+  it("regression: a translation and a question are named in the history, a dictation is not", () => {
+    expect(TAKE_KINDS.map((kind) => historyKindLabel(kind))).toEqual([
+      undefined,
+      "编辑",
+      "家居指令",
+      "翻译",
+      "提问",
+    ]);
+    expect(historyKindLabel("ask", "en")).toBe("Question");
+  });
+
+  it("an answer replaced the selection only when it was written over it", () => {
+    const edit = { instruction: "译成英文", selection: "十点" };
+    const pasted = { kind: "inserted", via: "paste" } as const;
+    expect(replacedSelection({ ...question, edit, outcome: pasted })).toBe(true);
+    expect(
+      replacedSelection({ ...question, edit, outcome: { ...pasted, check: "unconfirmed" } }),
+    ).toBe(true);
+    // Not written into the field, copied for another window, only shown, and a voice edit.
+    expect(
+      [
+        { ...question, edit, outcome: { ...pasted, check: "not_written" as const } },
+        { ...question, edit, outcome: { kind: "clipboard" as const, reason: "x" } },
+        question,
+        { ...question, kind: "edit" as const, edit, outcome: pasted },
+      ].map(replacedSelection),
+    ).toEqual([false, false, false, false]);
   });
 
   it("a translation counts as a dictation, a question does not; neither is 未插入 for being shown", () => {

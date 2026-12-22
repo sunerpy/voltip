@@ -368,6 +368,7 @@
   },
   "query": {
     "failed": true,
+    "kind": "translate",
     "limit": 100,
     "offset": 100,
     "query": "会议",

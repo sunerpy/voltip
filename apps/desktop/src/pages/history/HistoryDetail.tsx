@@ -15,6 +15,7 @@ import {
   fixScope,
   fixTarget,
   formatTakeLength,
+  historyTextLabels,
   isBuiltinPreset,
   outcomeDetailText,
   prefillFor,
@@ -60,6 +61,17 @@ import { type FloatBox, boxOf, useFloatingStyle } from "./floating";
 import { boundaryOffset, selectOffsets, selectionIn } from "./text-offsets";
 
 export type View = "raw" | "polished" | "diff" | "processed";
+
+/** The view the detail shows for the one chosen, which stays from entry to entry: a voice edit and a
+ *  question show both their texts at once; a translation is in another language than what was
+ *  recognised, so there is nothing to compare, and one that failed has one text. */
+export function shownView(entry: HistoryEntry, view: View, processed = entry.processed): View {
+  if (entry.kind === "edit" || entry.kind === "ask") return "polished";
+  if (view === "processed" && processed === undefined) return "polished";
+  if (entry.kind === "translate" && (view === "diff" || (view === "raw" && !entry.refined)))
+    return "polished";
+  return view;
+}
 
 /** How long the saved toast offers 撤销 (§16.9 3.6). */
 export const UNDO_MS = 5000;
@@ -148,7 +160,20 @@ export function HistoryDetail({
   // docs/dictation.md §22: 用 AI 预设处理 on the entry in the detail, and its result.
   const process = useHistoryProcess(entry.id);
   const processed = process.view.state === "done" ? process.view.processed : entry.processed;
-  const shown: View = view === "processed" && processed === undefined ? "polished" : view;
+  const shown = shownView(entry, view, processed);
+  const translation = entry.kind === "translate";
+  const labels = historyTextLabels(entry, locale);
+  const textViews: { value: View; label: string }[] = [
+    ...(translation && !entry.refined ? [] : [{ value: "raw" as const, label: labels.raw }]),
+    {
+      value: "polished",
+      label: translation || entry.refined ? labels.text : t("history.view.inserted"),
+    },
+    ...(translation ? [] : [{ value: "diff" as const, label: t("history.view.diff") }]),
+    ...(processed === undefined
+      ? []
+      : [{ value: "processed" as const, label: t("history.view.processed") }]),
+  ];
   const scope = fixScope(entry, "desktop");
   const fixing = scope.kind === "fix";
   // §3.6, §3.19: the note under a take that was not polished; without an AI service it offers to
@@ -499,28 +524,24 @@ export function HistoryDetail({
 
   return (
     <div className="flex h-full flex-col gap-4">
-      {entry.kind === "edit" && entry.edit !== undefined ? (
-        <EditDetail entry={entry} edit={entry.edit} t={t} />
+      {entry.kind === "ask" || (entry.kind === "edit" && entry.edit !== undefined) ? (
+        <EditDetail entry={entry} />
       ) : (
         <>
           <div className="flex items-center justify-between">
-            <Segmented
-              label={t("history.view.label")}
-              size="sm"
-              value={shown}
-              onChange={onView}
-              options={[
-                { value: "raw", label: t("history.view.raw") },
-                {
-                  value: "polished",
-                  label: entry.refined ? t("history.view.polished") : t("history.view.inserted"),
-                },
-                { value: "diff", label: t("history.view.diff") },
-                ...(processed === undefined
-                  ? []
-                  : [{ value: "processed" as const, label: t("history.view.processed") }]),
-              ]}
-            />
+            {textViews.length === 1 ? (
+              <span className="eyebrow" data-testid="history-text-label">
+                {labels.text}
+              </span>
+            ) : (
+              <Segmented
+                label={t("history.view.label")}
+                size="sm"
+                value={shown}
+                onChange={onView}
+                options={textViews}
+              />
+            )}
             {shown === "diff" && (
               <span className="flex gap-2">
                 <Badge tone="danger">{t("history.view.deleted")}</Badge>
@@ -583,7 +604,9 @@ export function HistoryDetail({
             ) : (
               shown !== "raw" && (
                 <div className="mt-3 text-[12px] text-fg-subtle">
-                  {t("history.view.rawOutput", { text: entry.raw_text })}
+                  {t(translation ? "history.view.recognisedText" : "history.view.rawOutput", {
+                    text: entry.raw_text,
+                  })}
                 </div>
               )
             )}
@@ -612,7 +635,8 @@ export function HistoryDetail({
           setup={noteOffersSetup}
           retrying={processView.state === "running"}
           onRetry={
-            state.engines.refine_ready && !isLongEntry(entry)
+            // A translation is made again from its recording (重新识别), not by the polish.
+            state.engines.refine_ready && !isLongEntry(entry) && !translation
               ? () => {
                   refineRetry.current = true;
                   process.start(retryPreset);
@@ -825,7 +849,7 @@ export function HistoryDetail({
           onClick={onStar}
           className={entry.starred ? "text-fg" : ""}
         />
-        {(fixing || entry.kind === "edit") && (
+        {(fixing || entry.kind === "edit" || entry.kind === "ask") && (
           <Button
             size="sm"
             icon="book"

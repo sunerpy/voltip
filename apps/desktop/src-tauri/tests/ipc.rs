@@ -2297,6 +2297,14 @@ fn a_translation_and_a_question_run_through_the_command_layer() {
         assert_eq!(injector.injected().len(), 1, "an answer is not inserted by itself");
         let outcome = invoke(webview, "ask_insert", json!({})).unwrap();
         assert_ne!(outcome, json!({ "kind": "failed", "reason": "invalid" }), "the answer is what goes to the paste path");
+
+        // The history lists each kind on its own.
+        wait_state(webview, |s| s.history_total == 2);
+        for (kind, raw) in [("translate", "几点开会"), ("ask", "几点开会")] {
+            let page = invoke(webview, "history_query", json!({ "kind": kind, "limit": 10 })).unwrap();
+            assert_eq!((&page["matching"], &page["total"]), (&json!(1), &json!(2)), "{page}");
+            assert_eq!((&page["entries"][0]["kind"], &page["entries"][0]["raw_text"]), (&json!(kind), &json!(raw)));
+        }
     });
 }
 

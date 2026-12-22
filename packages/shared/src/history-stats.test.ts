@@ -3,8 +3,10 @@ import { formatDuration } from "./labels";
 import { MockBackend } from "./mock-backend";
 import type { HistoryEntry } from "./schema";
 import {
+  HISTORY_FILTERS,
   HISTORY_FILTER_LABELS,
   type HistoryFilter,
+  OWN_PHONE_HISTORY_FILTERS,
   SAVED_TIME_FACTOR,
   clockLabel,
   dayDiff,
@@ -120,8 +122,34 @@ describe("history stats", () => {
     });
     expect(historyQueryArgs("all", "  ", NOW)).toEqual({});
     expect(isHistoryFilter("today")).toBe(true);
+    expect(isHistoryFilter("ask")).toBe(true);
     expect(isHistoryFilter("r1")).toBe(false);
     expect(isHistoryFilter(undefined)).toBe(false);
+    backend.destroy();
+  });
+
+  it("regression: translations and questions can be listed on their own", async () => {
+    const backend = new MockBackend({
+      history: [
+        entry({ at_ms: NOW, id: "dictation" }),
+        entry({ at_ms: NOW - 1, id: "translate", kind: "translate", output_language: "en" }),
+        entry({ at_ms: NOW - 2, id: "ask", kind: "ask", outcome: { kind: "answered" } }),
+      ],
+    });
+    const ids = async (f: HistoryFilter, query = "") => {
+      const page = await backend.historyQuery({ ...historyQueryArgs(f, query, NOW), limit: 100 });
+      return [page.matching, ...page.entries.map((e) => e.id)];
+    };
+    expect(await ids("translate")).toEqual([1, "translate"]);
+    expect(await ids("ask")).toEqual([1, "ask"]);
+    expect(await ids("ask", "不在里面")).toEqual([0]);
+    expect(["translate", "ask"].map((f) => HISTORY_FILTER_LABELS[f as HistoryFilter])).toEqual([
+      "翻译",
+      "提问",
+    ]);
+    // A phone's own takes are dictations: the two are offered for a computer's history only.
+    expect(HISTORY_FILTERS.slice(-2)).toEqual(["translate", "ask"]);
+    expect(OWN_PHONE_HISTORY_FILTERS).toEqual(HISTORY_FILTERS.slice(0, -2));
     backend.destroy();
   });
 

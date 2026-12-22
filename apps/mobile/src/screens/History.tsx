@@ -1,8 +1,10 @@
 import {
   HISTORY_FILTERS,
+  OWN_PHONE_HISTORY_FILTERS,
   type HistoryBucket,
   type HistoryFilter,
   durationParts,
+  emptyFilterHint,
   formatCount,
   groupByDay,
   historyFilterLabel,
@@ -17,6 +19,7 @@ import {
   EmptyState,
   Icon,
   Input,
+  KindBadge,
   Segmented,
   Select,
   useDebounced,
@@ -95,7 +98,11 @@ export function History() {
   const now = useNow() * 1000;
   const stats = useHomeStats(now);
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<HistoryFilter>("all");
+  const [chosen, setFilter] = useState<HistoryFilter>("all");
+  // docs/dictation.md §39: translations and questions are the computer's takes; a filter chosen
+  // there does not follow back to this phone's own.
+  const filters = desktop === undefined ? OWN_PHONE_HISTORY_FILTERS : HISTORY_FILTERS;
+  const filter = filters.includes(chosen) ? chosen : "all";
   const search = useDebounced(query, SEARCH_DEBOUNCE_MS);
   const list = useHistoryList(filter, search, now, desktop);
   const groups = useMemo(() => groupByDay(list.entries, now, locale), [list.entries, now, locale]);
@@ -168,7 +175,7 @@ export function History() {
         <Select
           aria-label={t("history.filter.label")}
           value={filter}
-          options={HISTORY_FILTERS.map((f) => ({ value: f, label: filterLabel(f) }))}
+          options={filters.map((f) => ({ value: f, label: filterLabel(f) }))}
           onChange={setFilter}
         />
       </div>
@@ -206,7 +213,7 @@ export function History() {
               ? t("history.empty.noMatchBody", { n: formatCount(total) })
               : filter === "starred" && copy === undefined
                 ? t("mobile.history.starHint")
-                : t("history.empty.rangeHint")}
+                : emptyFilterHint(filter, t)}
           </EmptyState>
         </Card>
       )}
@@ -240,6 +247,7 @@ export function History() {
                           <span className="mono shrink-0 text-[11px] text-fg-subtle">
                             {shortClockLabel(entry.at_ms)}
                           </span>
+                          <KindBadge kind={entry.kind} testId="phone-history-kind" />
                           <span className="shrink-0">{outcome.text}</span>
                           {entry.origin !== undefined && (
                             <span

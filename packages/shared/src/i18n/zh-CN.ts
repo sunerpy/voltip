@@ -977,6 +977,9 @@ export const zhCN = {
       month: "本月",
       starred: "已收藏",
       failed: "未插入",
+      /** Takes of one kind (docs/dictation.md §39). */
+      translate: "翻译",
+      ask: "提问",
       label: "筛选",
     },
     banner: {
@@ -1002,6 +1005,10 @@ export const zhCN = {
       searchAll: "在全部记录中查找",
       starHint: "在任意一条上点 ★ 收藏。",
       rangeHint: "可选择其他时间范围。",
+      kindHint: {
+        translate: "翻译的结果会出现在这里。",
+        ask: "提问和回答会出现在这里。",
+      },
       pick: "从左侧选择一条结果",
       pickHint: "↑ ↓ 切换 · ↵ 打开",
     },
@@ -1042,6 +1049,8 @@ export const zhCN = {
       failed: "润色请求失败，本次使用了识别原文。",
       /** docs/dictation.md §3.19: no request was made. */
       unconfigured: "未配置 AI 服务，本次使用了识别原文。",
+      /** A translation that did not come (docs/dictation.md §39.2). */
+      translation: "没有得到译文，未写入任何文字。",
       /** Before the reason the core reported, the service's words included (§3.12). */
       reason: "原因：",
       /** The phone's fact row of the same reason. */
@@ -1183,7 +1192,12 @@ export const zhCN = {
       selectionOmitted: "同步和备份不包含超过 2000 字的原选区。",
     },
     /** A question's entry (docs/dictation.md §39.3): the two texts it holds. */
-    ask: { question: "问题", answer: "回答" },
+    ask: {
+      question: "问题",
+      answer: "回答",
+      /** The answer was written over the text the question was about. */
+      replaced: "已替换选中的文字",
+    },
     context: {
       label: "应用与场景",
       app: "应用",
@@ -1309,10 +1323,13 @@ export const zhCN = {
       inserted: "插入文本",
       /** A translation's text (docs/dictation.md §39.2); its original is the raw view. */
       translated: "译文",
+      translatedTo: "译文（{language}）",
+      recognised: "识别的原文",
       diff: "对比",
       deleted: "删除",
       added: "新增",
       rawOutput: "语音识别原始结果：{text}",
+      recognisedText: "识别的原文：{text}",
       /** docs/dictation.md §22: 用 AI 预设处理's result. */
       processed: "处理后",
       processedBy: "由「{preset}」处理 · 原文保留",

@@ -56,14 +56,30 @@ export interface HomeStats {
   total: HistoryBucket;
 }
 
-export type HistoryFilter = "today" | "week" | "month" | "all" | "starred" | "failed";
-export const HISTORY_FILTERS: readonly HistoryFilter[] = [
+/** The takes the history lists on their own besides the dictations (docs/dictation.md §39). */
+export type HistoryKindFilter = "translate" | "ask";
+export type HistoryFilter =
+  | "today"
+  | "week"
+  | "month"
+  | "all"
+  | "starred"
+  | "failed"
+  | HistoryKindFilter;
+/** The filters of a phone's own history: its takes are all dictations. */
+export const OWN_PHONE_HISTORY_FILTERS: readonly HistoryFilter[] = [
   "all",
   "today",
   "week",
   "month",
   "starred",
   "failed",
+];
+/** The filters of a computer's history, there and in its copy on a phone. */
+export const HISTORY_FILTERS: readonly HistoryFilter[] = [
+  ...OWN_PHONE_HISTORY_FILTERS,
+  "translate",
+  "ask",
 ];
 export function historyFilterLabel(filter: HistoryFilter, t: TFunction = zhT.t): string {
   return t(`history.filter.${filter}`);
@@ -77,7 +93,16 @@ export const HISTORY_FILTER_LABELS: Readonly<Record<HistoryFilter, string>> = {
   month: historyFilterLabel("month"),
   starred: historyFilterLabel("starred"),
   failed: historyFilterLabel("failed"),
+  translate: historyFilterLabel("translate"),
+  ask: historyFilterLabel("ask"),
 };
+
+/** What an empty list says under a filter: another span to look in, or what the list is for. */
+export function emptyFilterHint(filter: HistoryFilter, t: TFunction = zhT.t): string {
+  return filter === "translate" || filter === "ask"
+    ? t(`history.empty.kindHint.${filter}`)
+    : t("history.empty.rangeHint");
+}
 
 export function isHistoryFilter(value: string | undefined): value is HistoryFilter {
   return value !== undefined && (HISTORY_FILTERS as readonly string[]).includes(value);
@@ -196,6 +221,9 @@ export function historyQueryArgs(
       return { ...q, starred: true };
     case "failed":
       return { ...q, failed: true };
+    case "translate":
+    case "ask":
+      return { ...q, kind: filter };
   }
 }
 

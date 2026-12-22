@@ -320,8 +320,56 @@ describe("a computer's history on the phone", () => {
       expect(fact(screen.getByTestId("phone-mirror-entry"), "类型")).toBe("翻译");
     });
     const second = screen.getByTestId("phone-mirror-entry");
-    expect(within(second).getByRole("radio", { name: "译文" })).toBeInTheDocument();
+    expect(within(second).getByRole("radio", { name: "译文（English）" })).toBeInTheDocument();
+    expect(within(second).getByRole("radio", { name: "识别的原文" })).toBeInTheDocument();
     expect(fact(second, "输出语言")).toBe("English · en");
+    backend.destroy();
+  });
+
+  it("regression: a computer's translations and questions are named in the list, have their filters and say when an answer replaced the selection", async () => {
+    const user = userEvent.setup();
+    const edit = { instruction: "译成英文", selection: "周四见" };
+    const history = [
+      take(1, { text: "听写的一条。" }),
+      take(2, { kind: "translate", text: "Ten o'clock.", output_language: "en" }),
+      take(3, { kind: "ask", text: "上午十点。", outcome: { kind: "answered" } }),
+      take(4, { kind: "ask", raw_text: "译成英文", text: "See you.", edit }),
+    ];
+    const backend = phone([mirror({ history })]);
+    renderApp({ backend, initialScreen: "history" });
+    const page = await screen.findByTestId("phone-history");
+    const options = () =>
+      within(page)
+        .getAllByTestId("phone-history-kind")
+        .map((b) => b.textContent);
+    // This phone's own takes are dictations: it does not offer the two.
+    await user.click(selectTrigger("筛选", page));
+    expect(await screen.findByRole("option", { name: "已收藏" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "提问" })).toBeNull();
+    await user.keyboard("{Escape}");
+    await user.click(await within(page).findByRole("radio", { name: "MacBook Pro" }));
+    expect(await within(page).findByText("听写的一条。")).toBeInTheDocument();
+    expect(options()).toEqual(["翻译", "提问", "提问"]);
+    await chooseOption(user, selectTrigger("筛选", page), "translate");
+    await waitFor(() => {
+      expect(options()).toEqual(["翻译"]);
+    });
+    await chooseOption(user, selectTrigger("筛选", page), "ask");
+    await waitFor(() => {
+      expect(options()).toEqual(["提问", "提问"]);
+    });
+    await user.click(within(page).getByText("上午十点。"));
+    const answered = await screen.findByTestId("phone-mirror-entry");
+    expect(within(answered).queryByText("已替换选中的文字")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "返回" }));
+    await user.click(await screen.findByText("See you."));
+    expect(await screen.findByText("已替换选中的文字")).toBeInTheDocument();
+    // Back to this phone: the filter it does not have is off.
+    await user.click(screen.getByRole("button", { name: "返回" }));
+    await user.click(await screen.findByRole("radio", { name: "这部手机" }));
+    await waitFor(() => {
+      expect(selectTrigger("筛选", screen.getByTestId("phone-history"))).toHaveTextContent("全部");
+    });
     backend.destroy();
   });
 
