@@ -5,6 +5,7 @@ import {
   type DictationPhase,
   type DictationStatus,
   type HomeAnswer,
+  type HotkeyEdgeArgs,
   type LearnNotice,
   type PasteOutcome,
 } from "@voltip/shared";
@@ -42,6 +43,7 @@ import {
   resultCardText,
   stageStart,
 } from "./Overlay";
+import { SWITCH_NOTICE_MS } from "../features/overlay/useSwitchRefusal";
 import { fakeLevels } from "./OverlaySheet";
 
 /** Fixed pixel panel sizes and two-fixed-column grids broke the 1440 / 1920 px windows (Windows
@@ -1493,6 +1495,104 @@ describe("Overlay translation and question (docs/dictation.md §39)", () => {
       // The reason alone: "not inserted" would say it twice.
       expect(screen.getByTestId("pill-card-text").textContent).toMatch(/^翻译失败：/);
       expect(screen.getByRole("button", { name: "粘贴" })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("Overlay · a refused switch (docs/dictation.md §39.4)", () => {
+  const edge = async (backend: MockBackend, args: HotkeyEdgeArgs) => {
+    await act(async () => {
+      await backend.invoke("hotkey_edge", { source: "hotkey", ...args });
+    });
+  };
+  const pass = async (ms: number) => {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  };
+
+  it("regression: the pill says why a second key changed nothing, records on, and the line goes after a few seconds", async () => {
+    // With the main window hidden nobody saw why: the reason went to its toasts alone, and every
+    // refusal but the missing AI service was not said at all.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const backend = new MockBackend({
+        now: () => Date.now(),
+        settings: {
+          activation: "hold",
+          engines: { ...defaultEngineSettings(), llm_provider: "groq" },
+        },
+      });
+      renderApp({ path: "/overlay?state=live", backend });
+      await screen.findByTestId("overlay-window");
+      await edge(backend, { pressed: true });
+      await pass(MOCK_MIC_READY_MS);
+      expect(screen.queryByTestId("pill-live-notice")).toBeNull();
+      await edge(backend, { pressed: true, joined: "translate" });
+      expect(screen.getByTestId("pill-live-notice")).toHaveTextContent(
+        "翻译需要 AI 服务，这一段仍按听写处理",
+      );
+      expect(screen.getByRole("status")).toHaveAttribute("data-state", "listening");
+      await pass(SWITCH_NOTICE_MS - 500);
+      // Another key, another reason: it has its own few seconds.
+      await edge(backend, { pressed: true, joined: "ask" });
+      await pass(SWITCH_NOTICE_MS - 500);
+      expect(screen.getByTestId("pill-live-notice")).toHaveTextContent("提问需要 AI 服务");
+      await pass(1_000);
+      expect(screen.queryByTestId("pill-live-notice")).toBeNull();
+      expect(screen.getByRole("status")).toHaveAttribute("data-state", "listening");
+      // The pill's window has no toasts: the main window says it there.
+      expect(screen.queryByRole("alert")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a reason belongs to its take: gone with it, and one for a start that still waits shows once that take records", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const backend = new MockBackend({ now: () => Date.now(), settings: { activation: "hold" } });
+      renderApp({ path: "/overlay?state=live", backend });
+      await screen.findByTestId("overlay-window");
+      const take = async () => {
+        await edge(backend, { pressed: true });
+        await pass(MOCK_MIC_READY_MS);
+      };
+      await take();
+      act(() => {
+        backend.simulateSwitchRefused("typed");
+      });
+      expect(screen.getByTestId("pill-live-notice")).toHaveTextContent(
+        "已经写入了一部分文字，不能再切换用途",
+      );
+      await act(async () => {
+        await backend.invoke("dictation_cancel");
+      });
+      await edge(backend, { pressed: false });
+      await take();
+      expect(screen.queryByTestId("pill-live-notice")).toBeNull();
+      await act(async () => {
+        await backend.invoke("dictation_cancel");
+      });
+      await edge(backend, { pressed: false });
+      // Nothing records yet: a start is waiting (`Joined::Pending` in the core).
+      act(() => {
+        backend.simulateSwitchRefused("ask_unavailable");
+      });
+      await take();
+      expect(screen.getByTestId("pill-live-notice")).toHaveTextContent("提问需要 AI 服务");
+      // Asked while nothing records at all: there is no take to say it on.
+      await act(async () => {
+        await backend.invoke("dictation_cancel");
+      });
+      await edge(backend, { pressed: false });
+      await act(async () => {
+        await backend.invoke("take_switch_kind", { kind: "ask" });
+      });
+      await take();
+      expect(screen.queryByTestId("pill-live-notice")).toBeNull();
     } finally {
       vi.useRealTimers();
     }

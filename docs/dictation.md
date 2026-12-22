@@ -4254,7 +4254,7 @@ Word 里插入确认读到的光标前文字与粘贴的文字对不上，结论
 - `Settings.translate_combo`、`Settings.ask_combo`：`Option<SoloCombo>`，`SoloCombo`（`voltip_platform::solo_key`）为 `space`、`left_shift`、`right_shift`、`right_ctrl`、`comma`、`period`、`slash`。没有时不写出。
 - 壳层发 `HotkeyEdge { purpose: 主键的用途, joined: 目标用途 }`，此时不看 `pressed`；主键照旧报告自己的松开。同一次按住里再按另一个第二键，再切换一次。
 - 第二键不算 §13.1 的「组合即取消」。按过第二键之后又按下别的键，仍然是组合，照旧取消。
-- `ActivationMachine::joined` 只处理由这一次按下开始的录音。按下时上一段还在处理，则把等待中的开始改成新用途；这次按下是用来停止上一段的，不受影响。
+- `ActivationMachine::joined` 只切换由这一次按下开始的录音。按下时上一段还在处理，则把等待中的开始改成新用途；这次按下是用来停止上一段的，不受影响。
 - 能否看到第二键由会话决定：`HotkeyCapabilities.solo_combos` 是这个会话认得的第二键，为空表示不支持。
 
 **独立快捷键**：`Settings.translate_hotkey`、`Settings.ask_hotkey`，默认没有。七个组合键（听写、语音编辑、复制上一条结果、从选中文字学习、家居、翻译、提问）两两不同（`voltip_core::mode_keys::Chord`）。
@@ -4274,8 +4274,10 @@ Word 里插入确认读到的光标前文字与粘贴的文字对不上，结论
 - 会话、录音设备、样本、开始时间、前台应用和锁定都不变，设备不重新打开，不发出 `Cancelled`。
 - 按新用途重新匹配场景。设备打开之后再切换时，识别方式改为整段；切回听写也保持整段，不会从中途开始边说边输入。
 - 切换到提问时读取选中的文字；切走时丢掉它，晚到的复制结果也不用。第二键把录音或等待中的开始变成提问时，主键和第二键都还按着，复制前先松开它们的修饰键（§19.2）。
-- 有这些情况时不能切换，录音照旧：没有在录音、语音编辑和家居指令、来自手机的听写、录音超过 2 分钟（长录音开始写入磁盘，§22.3）、边说边输入已经写入了文字、没有 AI 服务。`take_switch_kind` 被拒绝时由 `error` 事件说明原因。
-- 用第二键切换时，没有 AI 服务同样由 `error` 事件说明原因，已经录下的声音不丢，这一段仍按听写处理；等待中的开始也仍是听写。其他原因的拒绝忽略这次按键。用翻译或提问自己的快捷键开始时还没有录音，不打开麦克风，直接以 `translate_unavailable` 或 `ask_unavailable` 结束（§39.2、§39.3）。
+- 有这些情况时不能切换，录音照旧（`SwitchRefusal`，括号里是 wire 名）：没有在录音（`not_listening`）、语音编辑和家居指令（`other_kind`）、来自手机的听写（`phone`）、录音超过 2 分钟（`long`，长录音开始写入磁盘，§22.3）、边说边输入已经写入了文字（`typed`）、没有 AI 服务（`translate_unavailable`、`ask_unavailable`）。
+- 被拒绝时，已经录下的声音不丢，这一段仍是原来的用途；等待中的开始也仍是听写。第二键和 `take_switch_kind` 说明原因的方式相同：发一次 `error { message, switch_refused }`，`switch_refused` 是上面的代码，`message` 是写进日志的中文。界面按代码用三种语言显示：主窗口是一条提示（`errorEventText`），悬浮窗是录音那一行上方的一行短提示（`switchRefusedText`，5 秒后消失），所以主窗口隐藏时也看得到。等待中的开始被拒绝时，提示在它开始录音后显示。
+- 不是由这一次按下开始的录音不受第二键影响；它继续录音而又不能切换时（`hold` 下按住主键，正在录的是手机发来的听写），同样说明原因。
+- 用翻译或提问自己的快捷键开始时还没有录音，不打开麦克风，直接以 `translate_unavailable` 或 `ask_unavailable` 结束（§39.2、§39.3）。
 
 `HotkeyStatus` 另有 `translate_registered` / `translate_error`、`ask_registered` / `ask_error`、`combos_error`；`HotkeyCapabilities` 另有 `translate_toggle_command`、`ask_toggle_command`、`solo_combos` 与 `altgr`（键盘布局用右 Alt 输入字符）。壳没有报告的为空或假。
 
@@ -4328,6 +4330,7 @@ Word 里插入确认读到的光标前文字与粘贴的文字对不上，结论
 - 翻译：同一文件的 `@regression_a_translation_that_failed_never_types_the_original`、`@the_target_language_can_change_while_the_take_records`、`@a_kept_translation_is_translated_again`。
 - 提问：`@a_question_about_nothing_selected_is_answered_and_the_answer_stays`、`@regression_a_cut_off_replacement_leaves_the_selection_alone`、`@a_question_in_a_terminal_copies_nothing_and_goes_on`；`crates/voltip-refine/src/ask.rs` 与 `client.rs` 的提示词、首行解析和请求。
 - 按键：`crates/voltip-core/src/dictation/activation.rs@a_second_key_is_about_the_run_of_its_own_press`、`@a_second_key_gives_the_waiting_start_its_kind`，`crates/voltip-core/src/mode_keys.rs`，`crates/voltip-core/tests/modes.rs`（真实核心：三种激活方式、主键结束、等待中的开始与它的选区、录音时松开的其他键、没有 AI 服务时的第二键、互斥、新安装与已有设置）。
+- 不能切换的原因：`crates/voltip-core/tests/long.rs@regression_a_second_key_a_long_or_typed_take_refuses_says_why`、`crates/voltip-core/tests/e2e.rs@regression_a_second_key_during_a_phones_take_says_why`、`crates/voltip-core/tests/modes.rs@a_refused_switch_is_told_once_with_its_code`；桌面 `Overlay.test.tsx` 的「a refused switch」一组。
 - 兼容：`crates/voltip-core/src/sync/wire.rs@regression_a_phone_that_knows_no_translation_still_reads_the_history`。
 - 壳与契约：桌面 `tests/ipc.rs@a_translation_and_a_question_run_through_the_command_layer`、`@the_translation_question_and_pill_settings_persist_through_the_command_layer`，`tests/cli.rs`；`packages/shared/src/modes.test.ts`、`ipc-contract.test.ts` 的 §39 用例；桌面 `Overlay.test.tsx`，两个手机应用的 `Mirror.test.tsx`。
 

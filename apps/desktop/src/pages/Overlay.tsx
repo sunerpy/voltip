@@ -19,6 +19,7 @@ import {
   recordingSourceLabel,
   sceneLabel,
   segmentsDoneLabel,
+  switchRefusedText,
   takeFailureText,
   takeKindLabel,
   takePhaseLabel,
@@ -42,6 +43,7 @@ import { useChosenMicrophone } from "../features/audio/useMicrophoneTest";
 import { useLevelHistory, useStageNow, useTickingNow } from "../features/dictation/useDictation";
 import { useOverlayWindowState } from "../features/overlay/useOverlayWindowState";
 import { usePillDrag } from "../features/overlay/usePillDrag";
+import { useSwitchRefusal } from "../features/overlay/useSwitchRefusal";
 import { useAppearance } from "../app/appearance";
 import { pasteToast } from "../features/history/paste";
 
@@ -468,6 +470,7 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
     uiState.engines.asr_provider === "local" ? t("overlay.live.local") : t("overlay.live.cloud");
   const pill = current === LIVE_STATE ? pillStateFor(dictation.phase) : undefined;
   const listening = pill !== undefined && dictation.phase.phase === "listening";
+  const refused = useSwitchRefusal(backend, dictation);
   // While the recorder is open the core broadcasts its levels through the same meter channel.
   const meter = useAudioMeter(listening, useChosenMicrophone());
   const levels = useLevelHistory(listening ? meter.frame : undefined, LIVE_BARS);
@@ -632,8 +635,15 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
         // docs/dictation.md §13: a short press under hold_or_toggle locked the take.
         locked={phase.phase === "listening" && phase.locked}
         live={phase.phase === "listening" ? pillLiveCaption(phase.live, locale) : undefined}
-        // docs/dictation.md §12, §14.3: what happens to the rest of the text from now on.
-        notice={liveNotice === undefined ? undefined : t(liveNotice)}
+        // docs/dictation.md §39.4: for a few seconds, why a second key changed nothing. §12, §14.3:
+        // what happens to the rest of the text from now on.
+        notice={
+          refused !== undefined
+            ? switchRefusedText(refused, locale)
+            : liveNotice === undefined
+              ? undefined
+              : t(liveNotice)
+        }
         preview={phase.phase === "processing" ? phase.preview : undefined}
         label={
           phase.phase === "processing"
