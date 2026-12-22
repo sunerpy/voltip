@@ -38,7 +38,7 @@ function renderSection(backend: MockBackend) {
   return { notify, confirms };
 }
 
-describe("PresetsSection (desktop AI 模型 page and phone settings, docs/dictation.md section 21)", () => {
+describe("PresetsSection (desktop 润色与问答模型 page and phone settings, docs/dictation.md section 21)", () => {
   it("uses a built-in preset and saves refine_preset with the rest of the engine settings", async () => {
     const user = userEvent.setup();
     const backend = new MockBackend();

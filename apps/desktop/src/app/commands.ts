@@ -137,7 +137,7 @@ export function buildCommands(deps: CommandDeps): CommandItem[] {
     {
       id: "check-update",
       group: action,
-      label: t("commands.checkUpdate"),
+      label: t("settings.general.checkUpdate"),
       keywords: t("commands.keywords.update"),
       icon: "download",
       hint: state.app_version,
@@ -196,7 +196,7 @@ export function buildCommands(deps: CommandDeps): CommandItem[] {
     {
       id: "onboarding",
       group: t("settingsSearch.group"),
-      label: t("commands.setupGuide"),
+      label: t("settings.general.guide"),
       icon: "play",
       run: () => {
         navigate({ name: "onboarding", step: 1 });

@@ -75,7 +75,7 @@ export function phonesState(
 }
 
 /** Sidebar groups: the content, and what turns the voice into text with the phones it may come from
- *  (语音模型 and AI 模型 are two views of AI 与模型, docs/frontend.md §4). The history, dictionary and
+ *  (语音模型 and 润色与问答模型 are two views of AI 与模型, docs/frontend.md §4). The history, dictionary and
  *  rule counts are the core's lists, never a fixture; rules an AI tool created that wait for
  *  approval put an amber dot before the rule count (docs/dictation.md §25). */
 export function navGroups(

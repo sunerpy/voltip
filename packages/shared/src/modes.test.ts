@@ -671,7 +671,7 @@ describe("what the takes and their entries are called", () => {
     ).toEqual([false, false, false, false]);
   });
 
-  it("a translation counts as a dictation, a question does not; neither is 未插入 for being shown", () => {
+  it("a translation counts as a dictation, a question does not; neither is 未写入 for being shown", () => {
     expect([translation, question].map(countsForStats)).toEqual([true, false]);
     const failed = entry({ id: "f", kind: "translate", outcome: { kind: "failed", reason: "x" } });
     const page = historyPageOf([question, translation, failed], { limit: 10, failed: true });

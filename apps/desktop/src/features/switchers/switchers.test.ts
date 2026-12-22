@@ -150,7 +150,7 @@ describe("the AI 润色模型 menu", () => {
     });
     // OpenAI, SiliconFlow, DeepSeek, Ollama and the custom endpoint are not set up: not listed.
     expect(rows(sections).map((s) => s.label)).toEqual(["内置服务", "Groq", undefined]);
-    expect(rows(sections).at(-1)).toEqual({ label: undefined, items: ["> 管理 AI 模型…"] });
+    expect(rows(sections).at(-1)).toEqual({ label: undefined, items: ["> 管理润色与问答模型…"] });
   });
 });
 

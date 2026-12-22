@@ -63,22 +63,21 @@ export const SETTINGS_PARTS = {
 export type SettingsPartId = keyof typeof SETTINGS_PARTS;
 
 /** The pages below a part. `settings`: a second-level page inside the settings; `main`: a page of
- *  its own (the desktop's main window), which the part only leads to. `phone`: what the phone calls
- *  it, where that differs. */
+ *  its own (the desktop's main window), which the part only leads to. */
 export const SETTINGS_PAGES = {
   service: { part: "integrations", kind: "settings", label: "settings.page.service" },
   mcp: { part: "integrations", kind: "settings", label: "settings.page.mcp" },
   smart_home: { part: "integrations", kind: "settings", label: "settings.page.smart_home" },
   speech: { part: "services", kind: "main", label: "page.title.speech" },
   speech_local: { part: "services", kind: "main", label: "settings.page.speech_local" },
-  ai: { part: "services", kind: "main", label: "page.title.aiTab", phone: "page.title.ai" },
+  ai: { part: "services", kind: "main", label: "page.title.ai" },
   usage: { part: "services", kind: "main", label: "page.title.usage" },
   dictionary: { part: "words", kind: "main", label: "page.title.dictionary" },
   rules: { part: "words", kind: "main", label: "page.title.rules" },
   phones: { part: "phones", kind: "main", label: "page.title.devices" },
 } as const satisfies Record<
   string,
-  { part: SettingsPartId; kind: "settings" | "main"; label: MessageKey; phone?: MessageKey }
+  { part: SettingsPartId; kind: "settings" | "main"; label: MessageKey }
 >;
 export type SettingsPageId = keyof typeof SETTINGS_PAGES;
 
@@ -102,6 +101,7 @@ export function sectionOfPage(page: SettingsPageId): SettingsSectionId {
 }
 
 export type SettingPlatform = "desktop" | "phone";
+
 /** The app's own shortcuts do not reach every window of this session (Wayland, docs/dictation.md
  *  §14): the settings then say what they can do and give the commands a desktop shortcut can run.
  *  Where they always work there is nothing to say. */
@@ -490,8 +490,7 @@ export const SETTINGS_CATALOG: readonly SettingEntry[] = [
     part: "services",
     page: "ai",
     anchor: "providers",
-    label: "page.title.aiTab",
-    phone: "page.title.ai",
+    label: "page.title.ai",
     platforms: BOTH,
     names: [
       "engines.llmSection.title",

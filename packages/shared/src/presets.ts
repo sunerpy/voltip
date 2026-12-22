@@ -110,7 +110,7 @@ export function resolvePreset(
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** What one 试一试 runs: a saved preset, or the instruction being edited. */
+/** What one 试运行 runs: a saved preset, or the instruction being edited. */
 export type PresetTrial = { preset: PresetId } | { prompt: string };
 
 /** The bridge's `preset_trial`: exactly one of a preset id (`PresetId::parse`: a built-in name,
@@ -124,7 +124,7 @@ export function presetTrial(preset: string | null, prompt: string | null): Prese
     throw presetErr(`没有名为「${preset}」的预设`);
   }
   if (preset === null && prompt !== null) return { prompt: cleanPresetPrompt(prompt) };
-  throw presetErr("试一试需要一个预设或一段预设内容");
+  throw presetErr("试运行需要一个预设或一段预设内容");
 }
 
 /** The bridge's `preset_try_text`: the sample trimmed, 1–`MAX_PRESET_TRY_CHARS` characters. */

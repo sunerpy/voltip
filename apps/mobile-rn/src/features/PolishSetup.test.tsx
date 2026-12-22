@@ -1,5 +1,5 @@
 // The AI polish on the phone without the built-in one (docs/dictation.md §3.19): the notice on 说话
-// and each way on from it, the AI 模型 page while the polish is to be set up, 试润色, and what the
+// and each way on from it, the 润色与问答模型 page while the polish is to be set up, 试润色, and what the
 // talk card, 设置, 悬浮球, 用量 and the fallback list say then.
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 import { type ProviderId, type UsageView, defaultEngineSettings, zhT } from "@voltip/shared";
@@ -93,7 +93,7 @@ describe("the notice that the built-in polish stopped", () => {
     expect(engines(backend).llm_provider).toBe("builtin");
   });
 
-  it("opens the AI 模型 page alone for another service, and the tutorial in the app's language", async () => {
+  it("opens the 润色与问答模型 page alone for another service, and the tutorial in the app's language", async () => {
     const { backend } = await renderApp({ mock: retired(), language: "en-US" });
     await fireEvent.press(await screen.findByTestId("refine-retired-guide"));
     expect(backend.guidesOpened).toEqual([{ page: "groq", locale: "en" }]);
@@ -234,14 +234,14 @@ describe("the notice that the built-in polish stopped", () => {
   });
 });
 
-/** 设置 › AI 与模型 › AI 模型. */
+/** 设置 › AI 与模型 › 润色与问答模型. */
 async function openAi() {
   await openTab("settings");
   await openSettingsRow("settings-ai");
   return screen.findByTestId("phone-ai");
 }
 
-describe("AI 模型 without the built-in polish", () => {
+describe("润色与问答模型 without the built-in polish", () => {
   it("says why the polish does not run and what to do, and has no card of the built-in service", async () => {
     const { backend } = await renderApp({ mock: retired() });
     await openTab("settings");

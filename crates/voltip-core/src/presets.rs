@@ -18,7 +18,7 @@ pub const MAX_PRESETS: usize = 30;
 pub const MAX_PRESET_NAME_CHARS: usize = 24;
 /// Longest custom instruction, in characters.
 pub const MAX_PRESET_PROMPT_CHARS: usize = 4000;
-/// Longest sample text 试一试 sends, in characters.
+/// Longest sample text 试运行 sends, in characters.
 pub const MAX_PRESET_TRY_CHARS: usize = 2000;
 /// File name of the custom presets inside the app data directory.
 pub const PRESETS_FILE_NAME: &str = "presets.json";
@@ -196,7 +196,7 @@ fn invalid(message: impl Into<String>) -> PresetError {
     PresetError::Invalid(message.into())
 }
 
-/// The instruction of a draft (or of 试一试) normalised: line endings, trimmed ends, length, no
+/// The instruction of a draft (or of 试运行) normalised: line endings, trimmed ends, length, no
 /// control characters but the newline and the tab.
 pub fn clean_preset_prompt(raw: &str) -> Result<String, PresetError> {
     let text = raw.replace("\r\n", "\n").replace('\r', "\n");
@@ -297,7 +297,7 @@ pub fn resolve(id: PresetId, presets: &[CustomPreset]) -> (TakePreset, bool) {
     }
 }
 
-/// What 试一试 runs (docs/dictation.md §21): a saved preset, or the instruction being edited.
+/// What 试运行 runs (docs/dictation.md §21): a saved preset, or the instruction being edited.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PresetTrial {
     /// A built-in or saved custom preset.
@@ -316,7 +316,7 @@ impl PresetTrial {
     }
 }
 
-/// The answer to one 试一试 (not cached: the dialog that asked shows it).
+/// The answer to one 试运行 (not cached: the dialog that asked shows it).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum PresetTryOutcome {

@@ -811,13 +811,13 @@ struct EditTake {
 }
 
 /// The message of an edit take refused for want of an LLM.
-pub const EDIT_NEEDS_REFINE: &str = concat!("语音编辑需要 AI 服务，目前尚未配置。请在", crate::engines::models_page!("AI 模型"), "添加并设为当前");
+pub const EDIT_NEEDS_REFINE: &str = concat!("语音编辑需要 AI 服务，目前尚未配置。请在", crate::engines::models_page!("润色与问答模型"), "添加并设为当前");
 
 /// The message of a translation refused for want of an LLM (docs/dictation.md §39.2).
-pub const TRANSLATE_NEEDS_AI: &str = concat!("翻译需要 AI 服务，目前尚未配置。请在", crate::engines::models_page!("AI 模型"), "添加并设为当前");
+pub const TRANSLATE_NEEDS_AI: &str = concat!("翻译需要 AI 服务，目前尚未配置。请在", crate::engines::models_page!("润色与问答模型"), "添加并设为当前");
 
 /// The message of a question refused for want of an LLM (docs/dictation.md §39.3).
-pub const ASK_NEEDS_AI: &str = concat!("提问需要 AI 服务，目前尚未配置。请在", crate::engines::models_page!("AI 模型"), "添加并设为当前");
+pub const ASK_NEEDS_AI: &str = concat!("提问需要 AI 服务，目前尚未配置。请在", crate::engines::models_page!("润色与问答模型"), "添加并设为当前");
 
 /// The message of a translation the service answered with nothing (docs/dictation.md §39.2).
 const TRANSLATION_EMPTY: &str = "没有得到译文";
@@ -1508,7 +1508,7 @@ impl DictationEngine {
         self.home_terms = terms;
     }
 
-    /// The clean-up the current configuration builds, if any: 试一试 on a preset runs through it
+    /// The clean-up the current configuration builds, if any: 试运行 on a preset runs through it
     /// (docs/dictation.md §21).
     pub fn refiner(&self) -> Option<Arc<dyn Refiner>> {
         self.refiner.clone()

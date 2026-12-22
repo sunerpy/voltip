@@ -152,7 +152,7 @@ describe("History · 导入音频或视频", () => {
     expect(backend.peek().history_total).toBe(2);
   });
 
-  it("turns the polish on with the user's own AI model only, and with none leads to AI 模型", async () => {
+  it("turns the polish on with the user's own AI model only, and with none leads to 润色与问答模型", async () => {
     const user = withTimers();
     const backend = core();
     backend.simulateImportPick(["/home/you/Videos/talk.webm"]);
@@ -174,7 +174,7 @@ describe("History · 导入音频或视频", () => {
     expect(entry?.segments?.every((s) => s.refined !== undefined)).toBe(true);
   });
 
-  it("without an AI key of the user's own there is no polish to turn on: the dialog leads to AI 模型", async () => {
+  it("without an AI key of the user's own there is no polish to turn on: the dialog leads to 润色与问答模型", async () => {
     const user = withTimers();
     // A vendor's two services share one key: the recognition here is an installed local model.
     const id = "sense-voice-small";
@@ -194,7 +194,7 @@ describe("History · 导入音频或视频", () => {
     await user.click(within(dialog).getByRole("switch", { name: "AI 润色" }));
     expect(screen.getByTestId("import-start")).toBeEnabled();
     await user.click(within(dialog).getByRole("switch", { name: "AI 润色" }));
-    await user.click(within(dialog).getByRole("button", { name: "管理 AI 模型" }));
+    await user.click(within(dialog).getByRole("button", { name: "管理润色与问答模型" }));
     expect(screen.queryByTestId("import-dialog")).toBeNull();
     expect(
       await screen.findByRole("tab", { name: "润色与问答模型", selected: true }),

@@ -10,7 +10,7 @@ import {
 } from "@voltip/shared";
 import type { MenuSection } from "@voltip/ui";
 
-/** The menu row that opens the 预设 section of AI 模型 (no preset has this id: built-in ones have
+/** The menu row that opens the 预设 section of 润色与问答模型 (no preset has this id: built-in ones have
  *  their names, custom ones a UUID). */
 export const MANAGE_PRESETS = "manage";
 

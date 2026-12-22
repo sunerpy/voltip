@@ -115,7 +115,7 @@ describe("the phone app on React Native", () => {
     expect(screen.queryByTestId("provider-asr-local")).toBeNull();
   });
 
-  it("AI 模型 picks one of the built-in service's models", async () => {
+  it("润色与问答模型 picks one of the built-in service's models", async () => {
     // User request 2026-10-08: the built-in AI polish offers several models.
     const { backend } = await renderApp();
     const invoke = jest.spyOn(backend, "invoke");
@@ -806,7 +806,7 @@ describe("说话 (Penpot 「澄空 Glass · Voltip」 boards 03/04)", () => {
     });
     // While the take runs its route stays.
     expect(screen.getByTestId("phone-route-phone")).toBeDisabled();
-    expect(await screen.findByText(/^已插入电脑：/)).toBeOnTheScreen();
+    expect(await screen.findByText(/^已写入电脑：/)).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId("phone-route-phone"));
     expect(screen.getByTestId("phone-route-phone")).toBeChecked();
     expect(screen.getByTestId("phone-mic-route")).toHaveTextContent(
@@ -875,7 +875,7 @@ describe("说话 (Penpot 「澄空 Glass · Voltip」 boards 03/04)", () => {
     const rows = await screen.findAllByTestId("phone-recent-row");
     expect(rows).toHaveLength(3);
     const meta = screen.getAllByTestId("phone-recent-meta");
-    expect(meta[0]).toHaveTextContent(/ · 已插入 Studio$/);
+    expect(meta[0]).toHaveTextContent(/ · 已写入 Studio$/);
     expect(meta[1]).toHaveTextContent(/ · 在手机上识别$/);
     const first = rows[0];
     if (first === undefined) throw new Error("no row");

@@ -840,8 +840,7 @@ export const zhTW: Messages = {
       rules: "規則",
       devices: "手機",
       speech: "語音模型",
-      ai: "AI 模型",
-      aiTab: "潤飾與問答模型",
+      ai: "潤飾與問答模型",
       feedback: "意見回饋",
       onboarding: "設定精靈 / 第 {n} 步",
       overlay: "懸浮窗",
@@ -980,13 +979,6 @@ export const zhTW: Messages = {
       /** The title and the way out while the microphone may not be used. */
       permission: "需要麥克風權限",
       openSystem: "開啟系統設定",
-      /** What the chosen recognition service lacks, as the button that leads to its form. */
-      fix: {
-        key_missing: "填寫金鑰",
-        url_missing: "填寫介面位址",
-        model_missing: "選擇模型",
-        model_not_installed: "下載模型",
-      },
       waitingCore: "語音模型尚未就緒 · 正在啟動",
       retryingCore: "暫時無法讀取語音模型狀態，正在重試…",
       issue: "語音辨識服務商不可用：{issue} · 請在「AI 與模型」的「語音模型」頁設定",
@@ -1026,8 +1018,6 @@ export const zhTW: Messages = {
       refineOn: "AI 潤飾 開 · {model}",
       refineOff: "AI 潤飾 關",
       refineOnUnset: "AI 潤飾 開 · 待設定",
-      /** Nothing can run the polish yet: the row leads to a service. */
-      polishUnset: "未設定",
       privacyText: " · 文字傳送到{target}",
       livePreview: "即時預覽",
       liveDegraded: "即時預覽已中斷 · 最終文字不受影響",
@@ -1280,7 +1270,7 @@ export const zhTW: Messages = {
         manageSpeech: "管理語音模型",
         noPolish:
           "沒有可以用於匯入的潤飾模型。請為 AI 服務商填寫自己的金鑰，或設定 Ollama 或自訂介面。",
-        manageAi: "管理 AI 模型",
+        manageAi: "管理潤飾與問答模型",
         start: "開始匯入",
       },
       queue: {
@@ -3026,7 +3016,7 @@ export const zhTW: Messages = {
         hold_or_toggle: "按住或按一下 {hotkey}，或點下面的按鈕，說：{sentence}",
       },
       sentence: "今天下午三點把 issue 128 的修復合併到 main",
-      heard: "聽到了 · {refined} · 文字也已按「{via}」送到當時游標所在的位置。",
+      heard: "聽到了 · {refined} · 文字也已按「{via}」寫入當時游標所在的位置。",
       refined: "已潤飾",
       notRefined: "未潤飾",
       pending: "辨識 {model} · {provider}{refine}；結果會顯示在上面的框裡，也會寫入游標處。",
@@ -3057,7 +3047,7 @@ export const zhTW: Messages = {
     polish: {
       label: "AI 潤飾模型",
       trigger: "AI 潤飾模型：{name}",
-      manage: "管理 AI 模型…",
+      manage: "管理潤飾與問答模型…",
     },
     microphone: {
       label: "麥克風",
@@ -3073,7 +3063,7 @@ export const zhTW: Messages = {
   overlay: {
     causes: {
       uipi: "提權視窗（UIPI）",
-      uipiDest: "歷史 + 暫存區 · 可重新送出",
+      uipiDest: "歷史 + 暫存區 · 可重新寫入",
       secure: "密碼框 / 安全輸入",
       secureDest: "不落盤 · 不儲存文字",
       focus: "目標視窗失焦",
@@ -3090,7 +3080,7 @@ export const zhTW: Messages = {
     label: {
       processing: "潤飾中",
       inserted: "已寫入 42 字",
-      error: "未送出 · 目標視窗沒有焦點",
+      error: "未寫入 · 目標視窗沒有焦點",
     },
     live: {
       donePaste: "已寫入 {n} 字",
@@ -3142,7 +3132,7 @@ export const zhTW: Messages = {
     expanded: "expanded · 即時字幕 · 420×88 · 僅串流模型可用",
     anatomy: "膠囊解剖",
     anatomyBody:
-      "高 40 · 全圓角 · 螢幕底部中央距底 24 px · 不接受焦點與激活 · 寬度按狀態在 52 / 260–340 / 420 之間以 240 ms cubic-bezier(.16,1,.3,1) 連續變形。波形：2 px 細條 · 2 px 間距 · 圓頭 · 以中線鏡像；最近 45% 用狀態色，更早的尾跡用 subtle 55% 透明；處理中凍結為 ledOff 並 shimmer；已插入時坍縮為一條 2 px 直線。狀態燈 8 px：強調色 = 收音 / 已插入，空心灰 = 待命，danger = 取消 / 錯誤 / 被阻止。",
+      "高 40 · 全圓角 · 螢幕底部中央距底 24 px · 不接受焦點與激活 · 寬度按狀態在 52 / 260–340 / 420 之間以 240 ms cubic-bezier(.16,1,.3,1) 連續變形。波形：2 px 細條 · 2 px 間距 · 圓頭 · 以中線鏡像；最近 45% 用狀態色，更早的尾跡用 subtle 55% 透明；處理中凍結為 ledOff 並 shimmer；已寫入時坍縮為一條 2 px 直線。狀態燈 8 px：強調色 = 收音 / 已寫入，空心灰 = 待命，danger = 取消 / 錯誤 / 被阻止。",
     toastTitle: "瞬態提示 · 320×44",
     toast: {
       cancelled: "已取消 · 錄音已丟棄",
@@ -3151,7 +3141,7 @@ export const zhTW: Messages = {
       copied: "已複製到剪貼簿 · 42 字",
     },
     fallback: {
-      title: "送入失敗兜底卡片",
+      title: "未寫入時的結果卡片",
       heading: "文字沒有送進目標視窗",
       body: "UIPI 拒絕向提權視窗投遞；Voltip 不申請管理員權限。",
       stored: "已存入歷史與暫存區 · 20:41:07",
@@ -4630,10 +4620,8 @@ export const zhTW: Messages = {
     /** A page, and the other way to ask for it (never shown). */
     goTo: "前往 {page}",
     openPage: "開啟{page}",
-    checkUpdate: "檢查更新",
     guide: "使用教學",
-    setupGuide: "設定精靈",
-    historyAll: "在歷史記錄中檢視全部",
+    historyAll: "在歷史紀錄中檢視全部",
     /** Other words two of the entries answer to; never shown. */
     keywords: { update: "更新 升級 新版本", guide: "說明 教學 入門 文件" },
   },
@@ -4710,7 +4698,7 @@ export const zhTW: Messages = {
       devices: "已配對裝置",
       settings: "設定",
       speech: "語音模型",
-      ai: "AI 模型與預設",
+      ai: "潤飾與問答模型、預設",
       appearance: "外觀與語言",
       recording: "錄音",
       about: "關於 Voltip",
@@ -4730,7 +4718,7 @@ export const zhTW: Messages = {
     settings: {
       /** 試一試 on the phone without an AI service; the desktop's is `presets.editor.trial`. */
       trialUnavailable:
-        "尚未設定 AI 服務，無法試執行。請在「設定 › AI 與模型」的「AI 模型」頁新增並設為目前。",
+        "尚未設定 AI 服務，無法試執行。請在「設定 › AI 與模型」的「潤飾與問答模型」頁新增並設為目前。",
       part: {
         talk: "說話方式",
         recording: "錄音",
@@ -4829,7 +4817,7 @@ export const zhTW: Messages = {
         "辨識和潤飾之後、複製到剪貼簿之前，依清單順序取代文字。一般文字逐字比對，英文等語言以完整單字為準；正規表示式的取代內容裡可用 $1 和 ${name}。",
       emptyBody: "沒有規則時，文字按原樣複製。可以新增規則，或匯入一份 TOML。",
       editTitle: "編輯規則",
-      test: "試一試",
+      test: "試執行",
       testPlaceholder: "輸入一段文字，檢視規則取代後的結果",
       share: "分享",
     },
@@ -5018,10 +5006,10 @@ export const zhTW: Messages = {
       starting: "正在開啟麥克風…",
       listening: "正在錄音 · {elapsed}",
       processing: "電腦正在辨識…",
-      donePasted: "已插入電腦：{text}",
+      donePasted: "已寫入電腦：{text}",
       doneClipboard: "已放到電腦剪貼簿：{text}",
       /** Recognised on the computer, not inserted (2026-10-13): a notice, not a failure. */
-      notInserted: "未能插入電腦目前的視窗，文字已儲存在電腦的歷史紀錄中：{text}",
+      notInserted: "未能寫入電腦目前的視窗，文字已儲存在電腦的歷史紀錄中：{text}",
       cancelled: "已取消",
       local: {
         transcribing: "正在辨識…",
@@ -5034,7 +5022,7 @@ export const zhTW: Messages = {
         busy: "電腦正在聽寫，稍後再試",
         unavailable: "電腦無法接收：{message}",
         no_speech: "沒有聽到聲音",
-        failed: "未插入：{message}",
+        failed: "未寫入：{message}",
         microphone: "無法開啟麥克風：{message}",
         offline: "電腦已離線",
       },
@@ -5128,7 +5116,7 @@ export const zhTW: Messages = {
         windowMismatch: "上次輸入框與目前的視窗不一致，已停止自動貼上。",
         noField: "上次選取的位置無法編輯或不允許自動貼上。",
         focusChanged: "上次貼上前無法確認原輸入框仍有焦點。請在辨識完成前留在同一個輸入框。",
-        declined: "上次無法確認是否已貼上。請先查看輸入框，確認文字未插入後再手動貼上。",
+        declined: "上次無法確認是否已貼上。請先查看輸入框，確認沒有這段文字後再手動貼上。",
         requested: "上次已送出貼上要求。若沒有出現文字，請手動貼上。",
       },
       pasteNeedsService:
@@ -5201,7 +5189,7 @@ export const zhTW: Messages = {
       copied: "已複製",
       copyFailed: "複製失敗",
       /** Where a result went (board 03's line under it). */
-      inserted: "已插入 {name}",
+      inserted: "已寫入 {name}",
       sent: "已傳送到 {name}",
       onPhone: "在手機上辨識",
       share: "分享",
@@ -5212,7 +5200,7 @@ export const zhTW: Messages = {
     },
     send: {
       title: "傳送文字到電腦",
-      body: "輸入或貼上一段文字，電腦會把它插入游標位置；也可以直接傳送剪貼簿。電腦正在聽寫時，文字排隊等聽寫結束。",
+      body: "輸入或貼上一段文字，電腦會把它寫入游標位置；也可以直接傳送剪貼簿。電腦正在聽寫時，文字排隊等聽寫結束。",
       noDesktop: "已配對的電腦上線後，可以在這裡把文字發過去。",
       target: "傳送到",
       draft: "要傳送的文字",
@@ -5227,13 +5215,13 @@ export const zhTW: Messages = {
       source: { typed: "輸入", clipboard: "剪貼簿" },
       state: {
         sending: "傳送中…",
-        queued: "{name} 正在聽寫，結束後插入",
-        pasted: "已插入 {name}",
+        queued: "{name} 正在聽寫，結束後寫入",
+        pasted: "已寫入 {name}",
         clipboard: "已放到 {name} 的剪貼簿",
         failed: {
           busy: "電腦上排隊的文字太多：{message}",
           unavailable: "對方不接收文字：{message}",
-          failed: "插入失敗：{message}",
+          failed: "未寫入：{message}",
           offline: "電腦已離線：{message}",
           no_answer: "{message}",
         },
@@ -5249,17 +5237,14 @@ export const zhTW: Messages = {
         trusted: "信任於",
       },
       identityChanged:
-        "這台電腦出示了不同的身分金鑰（{fingerprint}），未自動信任；如果重裝了系統，請忘記後重新配對。",
+        "這台電腦出示了不同的身分金鑰（{fingerprint}），未自動信任；如果重裝了系統，請解除配對後重新配對。",
       /** This phone is below the relay's minimum version (board 20a). */
       tooOld: "無法連線 · 需要更新這部手機",
       testBody: "來自手機的測試訊息",
       sendTest: "傳送測試訊息",
-      forget: "忘記 {name}",
-      forgetTitle: "忘記「{name}」？",
+      forget: "與 {name} 解除配對",
       forgetBody:
-        "忘記後需要重新掃描 QR 碼並核對安全碼才能再連線；如果電腦已連線，也會同時忘記這部手機。這台電腦同步到手機的紀錄和設定也會刪除。",
-      forgetConfirm: "忘記",
-      forgotten: "已忘記 {name}",
+        "解除配對後，需要重新掃描 QR 碼並核對安全碼才能再次連線；如果電腦已連線，也會同時解除與這部手機的配對。這台電腦同步到手機的紀錄和設定也會刪除。",
       count: "{paired} 台已配對 · {online} 線上",
       relay: "中繼 · {state}",
       /** The line under 說話 (board 03). */

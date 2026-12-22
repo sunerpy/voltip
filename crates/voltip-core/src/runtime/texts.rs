@@ -253,7 +253,7 @@ impl Runtime {
                 Some(SentTextState::Failed { code: SentTextFailure::NoAnswer, message: "电脑没有回应（两边的版本可能不同）".into() })
             }
             SentTextState::Queued if waited(t.sent_at, QUEUED_GIVE_UP) => {
-                Some(SentTextState::Failed { code: SentTextFailure::NoAnswer, message: "电脑一直没有插入这段文字".into() })
+                Some(SentTextState::Failed { code: SentTextFailure::NoAnswer, message: "电脑一直没有写入这段文字".into() })
             }
             _ => None,
         });

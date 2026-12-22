@@ -1231,7 +1231,7 @@ describe("presets (docs/dictation.md section 21)", () => {
     expect(engineSettingsSchema.parse(old).refine_preset).toBe("proofread");
   });
 
-  it("carries the custom presets in the state and as an event, and 试一试 answers by id", () => {
+  it("carries the custom presets in the state and as an event, and 试运行 answers by id", () => {
     const { presets: _p, ...old } = baseState();
     expect(uiStateSchema.parse(old).presets).toEqual([]);
     const state = uiStateSchema.parse({ ...baseState(), presets: [custom] });

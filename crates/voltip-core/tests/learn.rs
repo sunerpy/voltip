@@ -162,7 +162,7 @@ async fn a_selection_corrects_the_take_and_the_notice_offers_its_pair() {
     ready(&mut node).await;
     node.handle.send(CoreCommand::SetLearnHotkey(Some("Ctrl+Alt+L".into()))).await.unwrap();
     dictate(&mut node).await;
-    // The take's 已插入 is still on the pill: the notice waits. The correction is kept first.
+    // The take's 已写入 is still on the pill: the notice waits. The correction is kept first.
     learn(&node).await;
     let entry = history_with(&mut node, |e| e.corrected.is_some()).await;
     assert_eq!(entry.corrected.as_ref().unwrap().text, FIXED);

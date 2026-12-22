@@ -34,7 +34,7 @@ describe("the phone's settings", () => {
     expect(within(settings).queryByTestId("settings-devices")).toBeNull();
     for (const [row, heading] of [
       ["settings-speech", "语音模型"],
-      ["settings-ai", "AI 模型与预设"],
+      ["settings-ai", "润色与问答模型、预设"],
       ["settings-appearance", "外观与语言"],
       ["settings-recording", "录音"],
       ["settings-about", "关于 Voltip"],

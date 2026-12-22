@@ -170,10 +170,10 @@ describe("the talk card", () => {
         0,
         t,
       ),
-    ).toBe("未能插入电脑当前的窗口，文字已保存在电脑的历史记录中：把 fetchUser 改成 async");
+    ).toBe("未能写入电脑当前的窗口，文字已保存在电脑的历史记录中：把 fetchUser 改成 async");
     // A failure with nothing recognised still says what went wrong.
     expect(phoneTakeLine({ state: "failed", code: "failed", message: "asr: 401" }, 0, t)).toBe(
-      "未插入：asr: 401",
+      "未写入：asr: 401",
     );
   });
 });
@@ -225,7 +225,7 @@ describe("the talk card's lines", () => {
     expect(phoneTakeLine({ state: "listening" }, 65_000, t)).toBe("正在录音 · 01:05");
     expect(phoneTakeLine({ state: "processing" }, 0, t)).toBe("电脑正在识别…");
     expect(phoneTakeLine({ state: "done", text: "好的", pasted: true }, 0, t)).toBe(
-      "已插入电脑：好的",
+      "已写入电脑：好的",
     );
     expect(phoneTakeLine({ state: "done", text: "好的", pasted: false }, 0, t)).toBe(
       "已放到电脑剪贴板：好的",
@@ -395,7 +395,7 @@ describe("the talk card on the page", () => {
     expect(await screen.findByText("已放到电脑剪贴板：会议改到三点")).toBeOnTheScreen();
     expect(screen.queryByText("Opus 压缩传输 · 约 24 kbit/s")).toBeNull();
     await take(backend, { state: "failed", code: "failed", message: "x", text: "会议改到三点" });
-    expect(await screen.findByText(/^未能插入电脑当前的窗口/)).toBeOnTheScreen();
+    expect(await screen.findByText(/^未能写入电脑当前的窗口/)).toBeOnTheScreen();
     await take(backend, { state: "failed", code: "offline", message: "" });
     expect(await screen.findByText("电脑已离线")).toBeOnTheScreen();
     await take(backend, { state: "cancelled" });

@@ -838,7 +838,7 @@ pub enum CoreCommand {
     },
     /// Delete a custom preset (settings and scenes that name it refine with 校对 from then on).
     PresetRemove(Uuid),
-    /// 试一试: run `text` through the current clean-up with a preset, save nothing, answer with
+    /// 试运行: run `text` through the current clean-up with a preset, save nothing, answer with
     /// [`CoreEvent::PresetTry`] carrying `id`.
     PresetTry {
         /// The request's id, echoed in the answer.
@@ -918,8 +918,8 @@ pub enum CoreCommand {
     Shutdown,
 }
 
-/// 试一试 without an AI service (docs/dictation.md §21).
-pub const PRESET_TRY_UNCONFIGURED: &str = concat!("尚未配置 AI 服务，无法试运行预设。请在", crate::engines::models_page!("AI 模型"), "添加并设为当前");
+/// 试运行 without an AI service (docs/dictation.md §21).
+pub const PRESET_TRY_UNCONFIGURED: &str = concat!("尚未配置 AI 服务，无法试运行预设。请在", crate::engines::models_page!("润色与问答模型"), "添加并设为当前");
 
 /// Everything the actor loop listens to.
 struct Inbox {
@@ -3487,7 +3487,7 @@ impl Runtime {
         Ok(())
     }
 
-    /// 试一试: `text` through the current clean-up with the trial's preset and the engines'
+    /// 试运行: `text` through the current clean-up with the trial's preset and the engines'
     /// language and output language (docs/dictation.md §21.7), its Chinese in the engines' script,
     /// on a task; the answer is [`CoreEvent::PresetTry`] with `id`. Nothing is saved, and no
     /// history entry is written.

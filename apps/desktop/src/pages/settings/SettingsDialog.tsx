@@ -139,7 +139,7 @@ function VersionLine({ current, onOpen }: { current: boolean; onOpen: () => void
  *  the page's name with 关闭, and a fluid scrolling form. Every setting has its full control in one place, listed in
  *  the settings catalogue (docs/frontend.md §4). A page is read in parts (`SETTINGS_PARTS`), each
  *  with its few common rows first and 更多选项 last. Three of 连接's services are second-level pages
- *  with a way back in the header; 语音模型, AI 模型, 用量, 词典 and 规则 are pages of the main layout,
+ *  with a way back in the header; 语音模型, 润色与问答模型, 用量, 词典 and 规则 are pages of the main layout,
  *  which their part leads to. Typing in the search puts the results in the page's place; opening one
  *  brings its row into view (`place.anchor`). One language per locale: no English eyebrows or key
  *  suffixes. Esc clears the search, then closes; ↑/↓ move between groups.

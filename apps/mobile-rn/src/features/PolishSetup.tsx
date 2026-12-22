@@ -61,7 +61,7 @@ export function PolishGap({ testID, children }: { testID: string; children: Reac
   );
 }
 
-/** 「配置 AI 服务」: the settings of the service chosen, which lacks something, or the AI 模型 page
+/** 「配置 AI 服务」: the settings of the service chosen, which lacks something, or the 润色与问答模型 page
  *  while none is chosen. */
 export function ConfigurePolish({ testID }: { testID: string }) {
   const { t } = useI18n();

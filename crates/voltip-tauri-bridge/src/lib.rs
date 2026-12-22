@@ -600,7 +600,7 @@ pub enum UiCommand {
         /// UUID.
         id: String,
     },
-    /// 试一试: run `text` through the current clean-up with a saved preset (`preset`) or an unsaved
+    /// 试运行: run `text` through the current clean-up with a saved preset (`preset`) or an unsaved
     /// instruction (`prompt`), exactly one of them; the answer is a `preset_try` event with `id`.
     PresetsTry {
         /// Echoed in the answer.
@@ -982,7 +982,7 @@ fn preset_trial(preset: Option<String>, prompt: Option<String>) -> Result<Preset
     match (preset, prompt) {
         (Some(id), None) => PresetId::parse(&id).map(PresetTrial::Preset).ok_or_else(|| BridgeError::BadArgument(format!("presets: 没有名为「{id}」的预设"))),
         (None, Some(prompt)) => clean_preset_prompt(&prompt).map(PresetTrial::Prompt).map_err(bad_preset),
-        _ => Err(BridgeError::BadArgument("presets: 试一试需要一个预设或一段预设内容".into())),
+        _ => Err(BridgeError::BadArgument("presets: 试运行需要一个预设或一段预设内容".into())),
     }
 }
 
@@ -1925,7 +1925,7 @@ mod tests {
         assert!(matches!(c.into_core().unwrap(), CoreCommand::SceneRemove(_)));
         let c: UiCommand = serde_json::from_str(&format!(r#"{{"command":"scenes_reorder","ids":["{hid}"]}}"#)).unwrap();
         assert!(matches!(c.into_core().unwrap(), CoreCommand::SceneReorder(ids) if ids.len() == 1));
-        // Presets (docs/dictation.md §21): drafts validated here, 试一试 takes exactly one source.
+        // Presets (docs/dictation.md §21): drafts validated here, 试运行 takes exactly one source.
         let c: UiCommand = serde_json::from_str(r#"{"command":"presets_add","preset":{"name":" 周报 ","prompt":" 整理成周报 "}}"#).unwrap();
         assert!(matches!(c.into_core().unwrap(), CoreCommand::PresetAdd(d) if d.name == "周报" && d.prompt == "整理成周报"));
         let c: UiCommand = serde_json::from_str(r#"{"command":"presets_add","preset":{"name":"","prompt":"x"}}"#).unwrap();
@@ -1943,8 +1943,8 @@ mod tests {
         let c: UiCommand = serde_json::from_str(r#"{"command":"presets_try","id":8,"prompt":" 改写成邮件 \r\n","text":"x"}"#).unwrap();
         assert!(matches!(c.into_core().unwrap(), CoreCommand::PresetTry { trial: PresetTrial::Prompt(p), .. } if p == "改写成邮件"));
         for (json, want) in [
-            (r#"{"command":"presets_try","id":1,"text":"x"}"#.to_owned(), "presets: 试一试需要一个预设或一段预设内容"),
-            (r#"{"command":"presets_try","id":1,"preset":"notes","prompt":"x","text":"x"}"#.to_owned(), "presets: 试一试需要一个预设或一段预设内容"),
+            (r#"{"command":"presets_try","id":1,"text":"x"}"#.to_owned(), "presets: 试运行需要一个预设或一段预设内容"),
+            (r#"{"command":"presets_try","id":1,"preset":"notes","prompt":"x","text":"x"}"#.to_owned(), "presets: 试运行需要一个预设或一段预设内容"),
             (r#"{"command":"presets_try","id":1,"preset":"casual","text":"x"}"#.to_owned(), "presets: 没有名为「casual」的预设"),
             (r#"{"command":"presets_try","id":1,"preset":"notes","text":"  "}"#.to_owned(), "presets: 请输入要试运行的文字"),
             (

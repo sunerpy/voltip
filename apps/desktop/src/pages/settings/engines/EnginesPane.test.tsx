@@ -95,7 +95,7 @@ async function openOptions(user: User) {
   await screen.findByTestId("speak-pane");
 }
 
-/** 设置 › AI 与模型, where the switch, the output language and the presets are: AI 模型 leads there. */
+/** 设置 › AI 与模型, where the switch, the output language and the presets are: 润色与问答模型 leads there. */
 async function openPolish(user: User) {
   await openTab(user, "润色与问答模型");
   await user.click(await screen.findByTestId("ai-polish-link"));
@@ -118,7 +118,7 @@ async function openLocalCard(user: User) {
   await screen.findByTestId("local-models");
 }
 
-describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
+describe("Settings · 语音模型 / 润色与问答模型（服务商卡片）", () => {
   it("regression: the local card's 运行设备 writes device, GPU and threads through settings_patch_engines, and offers a GPU only when the build has one (docs/dictation.md section 10.6)", async () => {
     const user = userEvent.setup();
     const backend = new MockBackend({ hardware: MOCK_GPU_HARDWARE });
@@ -208,7 +208,7 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
     }
   });
 
-  it("regression: the old /settings/refine deep link lands on the AI 模型 page", async () => {
+  it("regression: the old /settings/refine deep link lands on the 润色与问答模型 page", async () => {
     for (const path of ["/settings/refine", "/ai"]) {
       const { unmount } = renderApp({ path });
       const page = await screen.findByTestId("page-ai");

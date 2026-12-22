@@ -1,4 +1,4 @@
-// 试润色 on the AI 模型 page (docs/dictation.md §3.19): the service that polishes now, tried on a
+// 试润色 on the 润色与问答模型 page (docs/dictation.md §3.19): the service that polishes now, tried on a
 // sentence of the app's own with the preset in use, so that the user sees what it does before the
 // next take. Nothing of the history or the clipboard is sent, and nothing is saved.
 import { type ProviderId, fallbackRows, formatMs } from "@voltip/shared";

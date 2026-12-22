@@ -153,7 +153,7 @@ describe("设置 › AI 与模型 › 预设", () => {
     const editor = await screen.findByTestId("preset-editor");
     expect(
       within(editor).getByText(
-        "尚未配置 AI 服务，无法试运行。请在「设置 › AI 与模型」的「AI 模型」页添加并设为当前。",
+        "尚未配置 AI 服务，无法试运行。请在「设置 › AI 与模型」的「润色与问答模型」页添加并设为当前。",
       ),
     ).toBeOnTheScreen();
     expect(within(editor).getByTestId("preset-try")).toBeDisabled();

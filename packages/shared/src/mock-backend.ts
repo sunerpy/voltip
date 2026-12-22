@@ -832,7 +832,7 @@ export const MOCK_MODEL_TICK_MS = 200;
 export const MOCK_MODEL_TICKS = 4;
 export const MOCK_MODEL_FILE = "model.int8.onnx";
 
-/** `voltip_core::PRESET_TRY_UNCONFIGURED`: a 试一试 while no clean-up is configured. */
+/** `voltip_core::PRESET_TRY_UNCONFIGURED`: a 试运行 while no clean-up is configured. */
 export const PRESET_TRY_UNCONFIGURED =
   "尚未配置 AI 服务，无法试运行预设。请在「AI 与模型」的「润色与问答模型」页添加并设为当前";
 /** The built-in presets' texts (`presets_builtin`), the bytes the desktop shell answers with (the
@@ -858,7 +858,7 @@ export const MOCK_BUILTIN_SCENES = z
   )
   .parse(builtinSceneRows);
 
-/** What the preview's clean-up answers 试一试 with for the examples of docs/dictation.md §21. */
+/** What the preview's clean-up answers 试运行 with for the examples of docs/dictation.md §21. */
 export const MOCK_PRESET_SAMPLES: Readonly<
   Partial<Record<BuiltinPreset, { input: string; output: string }>>
 > = {
@@ -4442,7 +4442,7 @@ export class MockBackend implements Backend {
     };
   }
 
-  /** 试一试 (`presets_try`): refused at once without a clean-up, like the core; otherwise the
+  /** 试运行 (`presets_try`): refused at once without a clean-up, like the core; otherwise the
    *  canned clean-up answers after `MOCK_REFINE_MS`. Nothing is saved or recorded. */
   /** `CoreCommand::HistoryProcess` (docs/dictation.md §22): a part every `MOCK_REFINE_MS`, 要点纪要
    *  one request more when it has several parts, then the result stored with the entry. */
@@ -4492,9 +4492,7 @@ export class MockBackend implements Backend {
   /** The core names the page as the platform's app does: a phone has it under its settings. */
   private aiPageNamed(message: string): string {
     return this.role === "phone"
-      ? message
-          .replace("「AI 与模型」的", "「设置 › AI 与模型」的")
-          .replace("的「润色与问答模型」页", "的「AI 模型」页")
+      ? message.replace("「AI 与模型」的", "「设置 › AI 与模型」的")
       : message;
   }
 
@@ -8026,7 +8024,7 @@ function pasteFailed(reason: PasteFailure): Promise<PasteOutcome> {
   return Promise.resolve({ kind: "failed", reason });
 }
 
-/** The canned clean-up of 试一试: the examples of the built-in presets give their outputs, any other
+/** The canned clean-up of 试运行: the examples of the built-in presets give their outputs, any other
  *  text comes back without its fillers and with a closing full stop. */
 function mockPresetOutput(preset: PresetId | undefined, text: string): string {
   // An unsaved instruction (`preset` undefined) answers any example with its output.
@@ -8208,7 +8206,7 @@ export type SampleUsageState = "ok" | "near" | "out" | "count" | "unknown";
 /** The parameters of a dev page's address that shape its preview (docs/dictation.md §3.19), as
  *  options for the `MockBackend` it opens with; the ones not named keep the preview's own:
  *  - `refine=retired`: the built-in recognition without the built-in clean-up, as the official
- *    builds carry it: the notice, the reason on the AI 模型 page, the row of the fallback models;
+ *    builds carry it: the notice, the reason on the 润色与问答模型 page, the row of the fallback models;
  *  - `keys=groq,aliyun`: these providers' keys are saved already;
  *  - `llm=groq`: the clean-up is set to this provider;
  *  - `polish=off`: the AI polish is off;

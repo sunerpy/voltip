@@ -24,7 +24,7 @@ import { PresetEditor } from "./PresetEditor";
 
 type Editing = { preset: CustomPreset } | { initial?: PresetDraft };
 
-/** 预设 on the AI 润色 page (the phone's AI 模型 page) (docs/dictation.md §21): the built-in presets (use, 复制为自定义) and
+/** 预设 on the AI 润色 page (the phone's 润色与问答模型 page) (docs/dictation.md §21): the built-in presets (use, 复制为自定义) and
  *  the custom ones (use, edit, delete after a confirmation), with the editor dialog. Choosing a card
  *  saves `refine_preset` through `settings_patch_engines`. */
 export function PresetsSection() {

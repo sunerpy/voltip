@@ -50,7 +50,7 @@ function draftOf(rule: ReplacementRule): RuleDraft {
 }
 
 /** Creates or edits one rule. The core checks the draft itself (`vocabulary_preview` with it), so
- *  a regex is judged by the Rust dialect the pipeline runs; 试一试 shows a text after the
+ *  a regex is judged by the Rust dialect the pipeline runs; 试运行 shows a text after the
  *  dictionary and every enabled rule, this draft included. An existing rule also moves in the
  *  order or is deleted after a confirm. */
 function RuleDialog({ rule, onClose }: { rule?: ReplacementRule; onClose: () => void }) {

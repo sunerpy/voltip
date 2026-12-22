@@ -139,7 +139,7 @@ export function usePolishModelName(): string {
   return polishNeedsSetup(status) ? i18n.t("polish.unset") : polishStatusText(status, i18n).label;
 }
 
-/** The AI 润色模型 menu: the LLM providers' models, picked in place; 管理 AI 模型… opens the page. */
+/** The AI 润色模型 menu: the LLM providers' models, picked in place; 管理润色与问答模型… opens the page. */
 export function PolishModelMenu({
   trigger,
   triggerClassName,

@@ -461,7 +461,7 @@ describe("Settings · 外观", () => {
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog", { name: "反馈" })).toBeNull();
     await user.click(screen.getByTestId("sidebar-settings"));
-    // 语音模型 and AI 模型 are pages since 2026-09-28: no group of the dialog is one of them, and
+    // 语音模型 and 润色与问答模型 are pages since 2026-09-28: no group of the dialog is one of them, and
     // AI 与模型 only leads there.
     expect(screen.queryByRole("tab", { name: /语音模型|润色与问答模型/ })).toBeNull();
     await user.click(screen.getByRole("tab", { name: "AI 与模型" }));
@@ -469,7 +469,7 @@ describe("Settings · 外观", () => {
     expect(within(screen.getByTestId("part-services")).queryByRole("article")).toBeNull();
     await user.keyboard("{Escape}");
     // The 语音模型 page is the recognition half of the former engines pane: the provider cards
-    // read the core's engines, the local model manager sits underneath; the LLM half is AI 模型.
+    // read the core's engines, the local model manager sits underneath; the LLM half is 润色与问答模型.
     await user.click(screen.getByRole("button", { name: /^AI 与模型$/ }));
     const pane = await screen.findByTestId("page-speech");
     expect(screen.getByRole("heading", { name: "AI 与模型", level: 1 })).toBeInTheDocument();

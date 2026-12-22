@@ -637,7 +637,7 @@ describe("the phone's other sync surfaces", () => {
     renderApp({ backend, initialScreen: "devices" });
     const card = await screen.findByTestId("device-card");
     expect(within(card).getByTestId("device-sync")).toHaveTextContent("已同步 2 条 · 刚刚");
-    await user.click(within(card).getByRole("button", { name: "忘记 MacBook Pro" }));
+    await user.click(within(card).getByRole("button", { name: "与 MacBook Pro 解除配对" }));
     expect(await screen.findByText(/这台电脑同步到手机的记录和设置也会删除/)).toBeInTheDocument();
     backend.destroy();
   });

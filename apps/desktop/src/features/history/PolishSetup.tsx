@@ -2,7 +2,7 @@ import { polishNeedsSetup, polishService, polishStatus, polishStatusText } from 
 import { Button, useI18n, useUiState } from "@voltip/ui";
 import { polishSetupRoute, useRouter } from "../../app/router";
 
-/** 配置 AI 服务: the AI 模型 page (`polishSetupRoute`), from where something was to be polished and no service can run
+/** 配置 AI 服务: the 润色与问答模型 page (`polishSetupRoute`), from where something was to be polished and no service can run
  *  it (docs/dictation.md §3.19). */
 export function PolishSetupButton({ testId }: { testId: string }) {
   const { t } = useI18n();

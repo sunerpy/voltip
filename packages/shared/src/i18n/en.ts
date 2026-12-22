@@ -796,8 +796,7 @@ export const en: Messages = {
       rules: "Rules",
       devices: "Phone",
       speech: "Speech models",
-      ai: "AI models",
-      aiTab: "Polish and answer models",
+      ai: "Polish and answer models",
       feedback: "Feedback",
       onboarding: "Setup guide / step {n}",
       overlay: "Overlay",
@@ -961,13 +960,6 @@ export const en: Messages = {
       /** The title and the way out while the microphone may not be used. */
       permission: "Microphone access needed",
       openSystem: "Open system settings",
-      /** What the chosen recognition service lacks, as the button that leads to its form. */
-      fix: {
-        key_missing: "Enter the key",
-        url_missing: "Enter the address",
-        model_missing: "Choose a model",
-        model_not_installed: "Download the model",
-      },
       waitingCore: "Speech model not ready · starting",
       retryingCore: "Can't read speech model status. Retrying…",
       issue:
@@ -1008,8 +1000,6 @@ export const en: Messages = {
       refineOn: "AI polish on · {model}",
       refineOff: "AI polish off",
       refineOnUnset: "AI polish on · not set up",
-      /** Nothing can run the polish yet: the row leads to a service. */
-      polishUnset: "Not set up",
       privacyText: " · text goes to {target}",
       livePreview: "Live preview",
       liveDegraded: "Live preview stopped · the final text is unaffected",
@@ -1260,7 +1250,7 @@ export const en: Messages = {
         manageSpeech: "Manage speech models",
         noPolish:
           "No polish model can be used for imports. Enter your own key for an AI provider, or set up Ollama or a custom endpoint.",
-        manageAi: "Manage AI models",
+        manageAi: "Manage polish and answer models",
         start: "Import",
       },
       queue: {
@@ -3063,7 +3053,7 @@ export const en: Messages = {
     polish: {
       label: "AI Polish model",
       trigger: "AI Polish model: {name}",
-      manage: "Manage AI models…",
+      manage: "Manage polish and answer models…",
     },
     microphone: {
       label: "Microphone",
@@ -3079,7 +3069,7 @@ export const en: Messages = {
   overlay: {
     causes: {
       uipi: "Elevated window (UIPI)",
-      uipiDest: "History + staging · can be resent",
+      uipiDest: "History + staging · can be inserted again",
       secure: "Password / secure field",
       secureDest: "Not stored · text not kept",
       focus: "Target window lost focus",
@@ -3096,7 +3086,7 @@ export const en: Messages = {
     label: {
       processing: "Polishing",
       inserted: "Inserted 42 chars",
-      error: "Not delivered · target window lost focus",
+      error: "Not inserted · target window lost focus",
     },
     live: {
       donePaste: "Inserted {n} chars",
@@ -3155,7 +3145,7 @@ export const en: Messages = {
       copied: "Copied to clipboard · 42 chars",
     },
     fallback: {
-      title: "Delivery failure card",
+      title: "Result card when not inserted",
       heading: "The text did not reach the target window",
       body: "UIPI refused delivery to an elevated window; Voltip does not ask for administrator rights.",
       stored: "Saved to history and staging · 20:41:07",
@@ -4704,9 +4694,7 @@ export const en: Messages = {
     /** A page, and the other way to ask for it (never shown). */
     goTo: "Go to {page}",
     openPage: "Open {page}",
-    checkUpdate: "Check for updates",
     guide: "User guide",
-    setupGuide: "Setup guide",
     historyAll: "Show all in History",
     /** Other words two of the entries answer to; never shown. */
     keywords: {
@@ -4788,7 +4776,7 @@ export const en: Messages = {
       devices: "Paired devices",
       settings: "Settings",
       speech: "Speech models",
-      ai: "AI models and presets",
+      ai: "Polish and answer models, presets",
       appearance: "Appearance and language",
       recording: "Recording",
       about: "About Voltip",
@@ -4812,7 +4800,7 @@ export const en: Messages = {
     },
     settings: {
       trialUnavailable:
-        "No AI service is set up, so the trial run is not available. Add one under Settings › AI and models › AI models and set it as current.",
+        "No AI service is set up, so the trial run is not available. Add one under Settings › AI and models › Polish and answer models and set it as current.",
       part: {
         talk: "Talk button",
         recording: "Recording",
@@ -5316,7 +5304,7 @@ export const en: Messages = {
         failed: {
           busy: "Too many texts are waiting on the computer: {message}",
           unavailable: "That device takes no text: {message}",
-          failed: "Could not insert: {message}",
+          failed: "Not inserted: {message}",
           offline: "The computer is offline: {message}",
           no_answer: "{message}",
         },
@@ -5332,16 +5320,13 @@ export const en: Messages = {
         trusted: "Trusted",
       },
       identityChanged:
-        "This computer presented a different identity key ({fingerprint}). Not trusted automatically; if you reinstalled the system, forget it and pair again.",
+        "This computer presented a different identity key ({fingerprint}). Not trusted automatically; if you reinstalled the system, unpair it and pair again.",
       tooOld: "Cannot connect · update this phone",
       testBody: "Test message from the phone",
       sendTest: "Send test message",
-      forget: "Forget {name}",
-      forgetTitle: "Forget “{name}”?",
+      forget: "Unpair {name}",
       forgetBody:
-        "It will have to scan again and compare the safety code before reconnecting; a computer that is online forgets this phone too. The computer's history and settings synced to this phone are deleted as well.",
-      forgetConfirm: "Forget",
-      forgotten: "Forgot {name}",
+        "It will have to scan again and compare the safety code before it can reconnect; if the computer is online, it unpairs from this phone too. The computer's history and settings synced to this phone are deleted as well.",
       count: "{paired} paired · {online} online",
       relay: "Relay · {state}",
       status: "{paired} paired · {online} online · Relay: {state}",

@@ -1,6 +1,7 @@
 import {
   engineReady as engineReadiness,
   enginesReported,
+  missingField,
   resetLabel,
   takeKeys,
   usableFallback,
@@ -113,13 +114,7 @@ export function Home() {
     </Button>
   );
   // What the chosen service lacks is a press away; the page with all of them stays beside it.
-  const lacks =
-    engines.asr_issue === "key_missing" ||
-    engines.asr_issue === "url_missing" ||
-    engines.asr_issue === "model_missing" ||
-    engines.asr_issue === "model_not_installed"
-      ? engines.asr_issue
-      : undefined;
+  const lacks = missingField({ issue: engines.asr_issue });
   const fixSpeech =
     lacks === undefined ? (
       openSpeech
@@ -132,7 +127,7 @@ export function Home() {
           onClick={() => {
             navigate(speechSetupRoute(engines.asr_provider));
           }}>
-          {t(`home.blocked.fix.${lacks}`)}
+          {t(`engines.fill.${lacks}`)}
         </Button>
         {openSpeech}
       </span>

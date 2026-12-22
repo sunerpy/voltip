@@ -59,7 +59,7 @@ pub(super) const fn kind_name(kind: TakeKind) -> &'static str {
 
 /// How the entry ended, as its `outcome` column stores it: the wire's `outcome.kind`, except that a
 /// paste the insert check found not written (docs/dictation.md §28) is `not_written`, so the
-/// 未插入 filter lists it. An answer (`answered`) was never meant to be written: the filter leaves
+/// 未写入 filter lists it. An answer (`answered`) was never meant to be written: the filter leaves
 /// it out.
 pub(super) const fn outcome_name(outcome: &Outcome) -> &'static str {
     match outcome {

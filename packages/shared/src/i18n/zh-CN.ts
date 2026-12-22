@@ -848,9 +848,7 @@ export const zhCN = {
       rules: "规则",
       devices: "手机",
       speech: "语音模型",
-      ai: "AI 模型",
-      /** The tab of the same models on a computer. */
-      aiTab: "润色与问答模型",
+      ai: "润色与问答模型",
       feedback: "反馈",
       onboarding: "设置向导 / 第 {n} 步",
       overlay: "悬浮窗",
@@ -993,13 +991,6 @@ export const zhCN = {
       /** The title and the way out while the microphone may not be used. */
       permission: "需要麦克风权限",
       openSystem: "打开系统设置",
-      /** What the chosen recognition service lacks, as the button that leads to its form. */
-      fix: {
-        key_missing: "填写密钥",
-        url_missing: "填写接口地址",
-        model_missing: "选择模型",
-        model_not_installed: "下载模型",
-      },
       waitingCore: "语音模型尚未就绪 · 正在启动",
       retryingCore: "暂时无法读取语音模型状态，正在重试…",
       issue: "语音识别服务商不可用：{issue} · 请在「AI 与模型」的「语音模型」页配置",
@@ -1040,8 +1031,6 @@ export const zhCN = {
       refineOff: "AI 润色 关",
       /** On, and nothing to run it yet. */
       refineOnUnset: "AI 润色 开 · 待配置",
-      /** Nothing can run the polish yet: the row leads to a service. */
-      polishUnset: "未配置",
       privacyText: " · 文本发送到{target}",
       livePreview: "实时预览",
       liveDegraded: "实时预览已中断 · 最终文本不受影响",
@@ -1294,7 +1283,7 @@ export const zhCN = {
         manageSpeech: "管理语音模型",
         noPolish:
           "没有可以用于导入的润色模型。请为 AI 服务商填写自己的密钥，或设置 Ollama 或自定义接口。",
-        manageAi: "管理 AI 模型",
+        manageAi: "管理润色与问答模型",
         start: "开始导入",
       },
       queue: {
@@ -3051,7 +3040,7 @@ export const zhCN = {
         hold_or_toggle: "按住或按一下 {hotkey}，或点下面的按钮，说：{sentence}",
       },
       sentence: "今天下午三点把 issue 128 的修复合并到 main",
-      heard: "听到了 · {refined} · 文本也已按「{via}」送到当时光标所在的位置。",
+      heard: "听到了 · {refined} · 文字也已按「{via}」写入当时光标所在的位置。",
       refined: "已润色",
       notRefined: "未润色",
       pending: "识别 {model} · {provider}{refine}；结果会显示在上面的框里，也会写入光标处。",
@@ -3082,7 +3071,7 @@ export const zhCN = {
     polish: {
       label: "AI 润色模型",
       trigger: "AI 润色模型：{name}",
-      manage: "管理 AI 模型…",
+      manage: "管理润色与问答模型…",
     },
     microphone: {
       label: "麦克风",
@@ -3098,7 +3087,7 @@ export const zhCN = {
   overlay: {
     causes: {
       uipi: "提权窗口（UIPI）",
-      uipiDest: "历史 + 暂存区 · 可重新送出",
+      uipiDest: "历史 + 暂存区 · 可重新写入",
       secure: "密码框 / 安全输入",
       secureDest: "不落盘 · 不保存文本",
       focus: "目标窗口失焦",
@@ -3115,7 +3104,7 @@ export const zhCN = {
     label: {
       processing: "润色中",
       inserted: "已写入 42 字",
-      error: "未送出 · 目标窗口没有焦点",
+      error: "未写入 · 目标窗口没有焦点",
     },
     live: {
       donePaste: "已写入 {n} 字",
@@ -3170,7 +3159,7 @@ export const zhCN = {
     expanded: "expanded · 实时字幕 · 420×88 · 仅流式模型可用",
     anatomy: "胶囊解剖",
     anatomyBody:
-      "高 40 · 全圆角 · 屏幕底部居中距底 24 px · 不接受焦点与激活 · 宽度按状态在 52 / 260–340 / 420 之间以 240 ms cubic-bezier(.16,1,.3,1) 连续变形。波形：2 px 细条 · 2 px 间距 · 圆头 · 以中线镜像；最近 45% 用状态色，更早的尾迹用 subtle 55% 透明；处理中冻结为 ledOff 并 shimmer；已插入时坍缩为一条 2 px 直线。状态灯 8 px：强调色 = 收音 / 已插入，空心灰 = 待命，danger = 取消 / 错误 / 被阻止。",
+      "高 40 · 全圆角 · 屏幕底部居中距底 24 px · 不接受焦点与激活 · 宽度按状态在 52 / 260–340 / 420 之间以 240 ms cubic-bezier(.16,1,.3,1) 连续变形。波形：2 px 细条 · 2 px 间距 · 圆头 · 以中线镜像；最近 45% 用状态色，更早的尾迹用 subtle 55% 透明；处理中冻结为 ledOff 并 shimmer；已写入时坍缩为一条 2 px 直线。状态灯 8 px：强调色 = 收音 / 已写入，空心灰 = 待命，danger = 取消 / 错误 / 被阻止。",
     toastTitle: "瞬态提示 · 320×44",
     toast: {
       cancelled: "已取消 · 录音已丢弃",
@@ -3179,7 +3168,7 @@ export const zhCN = {
       copied: "已复制到剪贴板 · 42 字",
     },
     fallback: {
-      title: "送入失败兜底卡片",
+      title: "未写入时的结果卡片",
       heading: "文字没有送进目标窗口",
       body: "UIPI 拒绝向提权窗口投递；Voltip 不申请管理员权限。",
       stored: "已存入历史与暂存区 · 20:41:07",
@@ -4665,9 +4654,7 @@ export const zhCN = {
     /** A page, and the other way to ask for it (never shown). */
     goTo: "前往 {page}",
     openPage: "打开{page}",
-    checkUpdate: "检查更新",
     guide: "使用教程",
-    setupGuide: "设置向导",
     historyAll: "在历史记录中查看全部",
     /** Other words two of the entries answer to; never shown. */
     keywords: { update: "更新 升级 新版本", guide: "帮助 教程 入门 文档" },
@@ -4745,7 +4732,7 @@ export const zhCN = {
       devices: "已配对设备",
       settings: "设置",
       speech: "语音模型",
-      ai: "AI 模型与预设",
+      ai: "润色与问答模型、预设",
       appearance: "外观与语言",
       recording: "录音",
       about: "关于 Voltip",
@@ -4763,9 +4750,9 @@ export const zhCN = {
     },
     tab: { label: "主导航", talk: "说话", history: "记录", settings: "设置" },
     settings: {
-      /** 试一试 on the phone without an AI service; the desktop's is `presets.editor.trial`. */
+      /** 试运行 on the phone without an AI service; the desktop's is `presets.editor.trial`. */
       trialUnavailable:
-        "尚未配置 AI 服务，无法试运行。请在「设置 › AI 与模型」的「AI 模型」页添加并设为当前。",
+        "尚未配置 AI 服务，无法试运行。请在「设置 › AI 与模型」的「润色与问答模型」页添加并设为当前。",
       part: {
         talk: "说话方式",
         recording: "录音",
@@ -4864,7 +4851,7 @@ export const zhCN = {
         "识别和润色之后、复制到剪贴板之前，按列表顺序替换文字。普通文字按字面匹配，英文等语言按完整单词匹配；正则表达式的替换内容里可用 $1 和 ${name}。",
       emptyBody: "没有规则时，文本按原样复制。可以新建一条，或导入一份 TOML。",
       editTitle: "编辑规则",
-      test: "试一试",
+      test: "试运行",
       testPlaceholder: "输入一段文字，查看规则替换后的结果",
       share: "分享",
     },
@@ -5054,10 +5041,10 @@ export const zhCN = {
       starting: "正在打开麦克风…",
       listening: "正在录音 · {elapsed}",
       processing: "电脑正在识别…",
-      donePasted: "已插入电脑：{text}",
+      donePasted: "已写入电脑：{text}",
       doneClipboard: "已放到电脑剪贴板：{text}",
       /** Recognised on the computer, not inserted (2026-10-13): a notice, not a failure. */
-      notInserted: "未能插入电脑当前的窗口，文字已保存在电脑的历史记录中：{text}",
+      notInserted: "未能写入电脑当前的窗口，文字已保存在电脑的历史记录中：{text}",
       cancelled: "已取消",
       local: {
         transcribing: "正在识别…",
@@ -5070,7 +5057,7 @@ export const zhCN = {
         busy: "电脑正在听写，稍后再试",
         unavailable: "电脑无法接收：{message}",
         no_speech: "没有听到声音",
-        failed: "未插入：{message}",
+        failed: "未写入：{message}",
         microphone: "麦克风打不开：{message}",
         offline: "电脑已离线",
       },
@@ -5164,7 +5151,7 @@ export const zhCN = {
         windowMismatch: "上次输入框与当前窗口不一致，已停止自动粘贴。",
         noField: "上次选中的位置不可编辑或不允许自动粘贴。",
         focusChanged: "上次粘贴前无法确认原输入框仍有焦点。请在识别完成前留在同一输入框。",
-        declined: "上次无法确认是否已粘贴。请先查看输入框，确认文字未插入后再手动粘贴。",
+        declined: "上次无法确认是否已粘贴。请先查看输入框，确认没有这段文字后再手动粘贴。",
         requested: "上次已发出粘贴请求。若文字没有出现，请手动粘贴。",
       },
       pasteNeedsService:
@@ -5237,7 +5224,7 @@ export const zhCN = {
       copied: "已复制",
       copyFailed: "复制失败",
       /** Where a result went (board 03's line under it). */
-      inserted: "已插入 {name}",
+      inserted: "已写入 {name}",
       sent: "已发送到 {name}",
       onPhone: "在手机上识别",
       share: "分享",
@@ -5248,7 +5235,7 @@ export const zhCN = {
     },
     send: {
       title: "发送文字到电脑",
-      body: "输入或粘贴一段文字，电脑会把它插入光标处；也可以直接发送剪贴板。电脑正在听写时，文字排队等听写结束。",
+      body: "输入或粘贴一段文字，电脑会把它写入光标处；也可以直接发送剪贴板。电脑正在听写时，文字排队等听写结束。",
       noDesktop: "已配对的电脑上线后，可以在这里把文字发过去。",
       target: "发送到",
       draft: "要发送的文字",
@@ -5263,13 +5250,13 @@ export const zhCN = {
       source: { typed: "输入", clipboard: "剪贴板" },
       state: {
         sending: "发送中…",
-        queued: "{name} 正在听写，结束后插入",
-        pasted: "已插入 {name}",
+        queued: "{name} 正在听写，结束后写入",
+        pasted: "已写入 {name}",
         clipboard: "已放到 {name} 的剪贴板",
         failed: {
           busy: "电脑上排队的文字太多：{message}",
           unavailable: "对方不接收文字：{message}",
-          failed: "插入失败：{message}",
+          failed: "未写入：{message}",
           offline: "电脑不在线：{message}",
           no_answer: "{message}",
         },
@@ -5285,17 +5272,14 @@ export const zhCN = {
         trusted: "信任于",
       },
       identityChanged:
-        "这台电脑出示了不同的身份密钥（{fingerprint}），未自动信任；如果重装了系统，请忘记后重新配对。",
+        "这台电脑出示了不同的身份密钥（{fingerprint}），未自动信任；如果重装了系统，请解除配对后重新配对。",
       /** This phone is below the relay's minimum version (board 20a). */
       tooOld: "无法连接 · 需要更新这部手机",
       testBody: "来自手机的测试消息",
       sendTest: "发测试消息",
-      forget: "忘记 {name}",
-      forgetTitle: "忘记「{name}」？",
+      forget: "与 {name} 解除配对",
       forgetBody:
-        "忘记后需要重新扫码并核对安全码才能再连接；电脑在线的话也会同时忘记这部手机。这台电脑同步到手机的记录和设置也会删除。",
-      forgetConfirm: "忘记",
-      forgotten: "已忘记 {name}",
+        "解除配对后，需要重新扫码并核对安全码才能再次连接；如果电脑在线，也会同时解除与这部手机的配对。这台电脑同步到手机的记录和设置也会删除。",
       count: "{paired} 台已配对 · {online} 在线",
       relay: "中继 · {state}",
       /** The line under 说话 (board 03). */

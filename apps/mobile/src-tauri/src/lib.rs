@@ -1067,7 +1067,7 @@ fn presets_remove(bridge: tauri::State<'_, Bridge>, id: String) -> Result<(), St
     Ok(bridge.dispatch(UiCommand::PresetsRemove { id })?)
 }
 
-/// 试一试: the answer arrives as a `preset_try` event carrying `id`.
+/// 试运行: the answer arrives as a `preset_try` event carrying `id`.
 #[tauri::command]
 fn presets_try(bridge: tauri::State<'_, Bridge>, id: u64, preset: Option<String>, prompt: Option<String>, text: String) -> Result<(), String> {
     Ok(bridge.dispatch(UiCommand::PresetsTry { id, preset, prompt, text })?)

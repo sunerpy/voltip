@@ -1,4 +1,4 @@
-// AI 模型, a page of 设置 › AI 与模型 (docs/mobile-rn.md §5): the LLM providers as cards, the model in
+// 润色与问答模型, a page of 设置 › AI 与模型 (docs/mobile-rn.md §5): the LLM providers as cards, the model in
 // use, who gets the text and what it makes of a sample, and the fallback models. Whether takes are
 // polished, in which language and with which preset is set in the group itself; here it is only
 // shown, with what to do while no service can polish (docs/dictation.md §3.19). A route naming a

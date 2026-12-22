@@ -1,4 +1,4 @@
-// 额度用完后改用备用模型 on the phone's 语音模型 and AI 模型 pages (docs/dictation.md §3.5): the switch,
+// 额度用完后改用备用模型 on the phone's 语音模型 and 润色与问答模型 pages (docs/dictation.md §3.5): the switch,
 // the chain with what became of each model, moving, removing and adding models, 重新检查 once the
 // selected model ran out, and why the chain is not used.
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";

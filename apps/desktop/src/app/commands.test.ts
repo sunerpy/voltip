@@ -56,7 +56,7 @@ describe("buildCommands", () => {
       label: "前往 设置",
       keys: "Ctrl ,",
     });
-    // regression (2026-09-28): 语音模型, AI 模型 and 反馈 are pages, each with its own entry.
+    // regression (2026-09-28): 语音模型, 润色与问答模型 and 反馈 are pages, each with its own entry.
     expect(d.navigate).toHaveBeenCalledWith(SPEECH_ROUTE);
     expect(d.navigate).toHaveBeenCalledWith(AI_ROUTE);
     expect(d.navigate).toHaveBeenCalledWith({ name: "feedback" });
@@ -65,7 +65,7 @@ describe("buildCommands", () => {
       icon: "wave",
     });
     expect(items.find((i) => i.id === "nav-ai")).toMatchObject({
-      label: "前往 AI 模型",
+      label: "前往 润色与问答模型",
       icon: "sparkles",
     });
     expect(items.find((i) => i.id === "nav-feedback")).toMatchObject({

@@ -17,13 +17,9 @@ pub use crate::providers::{AsrProtocol, GlossaryRoute, KeyPolicy, LlmApi, Provid
 use crate::providers::{PROVIDERS, SiteId, key_entry};
 
 /// The interface's page of the models named `$tab`, as a message sends the user to it: on a
-/// computer a tab of 「AI 与模型」 in the sidebar, where the one of the AI services says what its
-/// models are for; on a phone a page under 设置 › AI 与模型.
+/// computer a tab of 「AI 与模型」 in the sidebar, on a phone a page under 设置 › AI 与模型.
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 macro_rules! models_page {
-    ("AI 模型") => {
-        "「AI 与模型」的「润色与问答模型」页"
-    };
     ($tab:literal) => {
         concat!("「AI 与模型」的「", $tab, "」页")
     };
@@ -894,15 +890,15 @@ impl EngineIssue {
             (Self::Unavailable, ServiceKind::Asr) => "此服务商不提供语音识别",
             (Self::Unavailable, ServiceKind::Llm) => "此服务商不提供 AI 润色",
             (Self::KeyMissing, ServiceKind::Asr) => concat!("服务商缺少 API 密钥（在", models_page!("语音模型"), "填写）"),
-            (Self::KeyMissing, ServiceKind::Llm) => concat!("服务商缺少 API 密钥（在", models_page!("AI 模型"), "填写）"),
+            (Self::KeyMissing, ServiceKind::Llm) => concat!("服务商缺少 API 密钥（在", models_page!("润色与问答模型"), "填写）"),
             (Self::UrlMissing, ServiceKind::Asr) => concat!("自定义接口缺少接口地址（在", models_page!("语音模型"), "填写）"),
-            (Self::UrlMissing, ServiceKind::Llm) => concat!("自定义接口缺少接口地址（在", models_page!("AI 模型"), "填写）"),
+            (Self::UrlMissing, ServiceKind::Llm) => concat!("自定义接口缺少接口地址（在", models_page!("润色与问答模型"), "填写）"),
             (Self::ModelMissing, ServiceKind::Asr) => concat!("未选择模型（在", models_page!("语音模型"), "选择）"),
-            (Self::ModelMissing, ServiceKind::Llm) => concat!("未选择模型（在", models_page!("AI 模型"), "选择）"),
+            (Self::ModelMissing, ServiceKind::Llm) => concat!("未选择模型（在", models_page!("润色与问答模型"), "选择）"),
             (Self::ModelNotInstalled, _) => "本地模型未下载",
-            (Self::NoProvider, _) => concat!("尚未配置 AI 服务。请在", models_page!("AI 模型"), "添加并设为当前"),
+            (Self::NoProvider, _) => concat!("尚未配置 AI 服务。请在", models_page!("润色与问答模型"), "添加并设为当前"),
             (Self::BuiltinRetired, _) => {
-                concat!("内置 AI 润色已停止提供，语音识别不受影响。请在", models_page!("AI 模型"), "添加自己的 AI 服务并设为当前")
+                concat!("内置 AI 润色已停止提供，语音识别不受影响。请在", models_page!("润色与问答模型"), "添加自己的 AI 服务并设为当前")
             }
         }
     }

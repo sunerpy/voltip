@@ -132,30 +132,6 @@ const ABOUT_HOLDING: readonly string[] = [
 /** Where the English "release" is a version. */
 const EN_RELEASES: readonly string[] = ["settings.brief.about.", "update.", "mobile.about."];
 
-/** The texts of the settings, the engines' pages, the history, the dictionary and the rules. */
-const SETTINGS_AND_RECORDS: readonly string[] = [
-  "activation.",
-  "commands.",
-  "dictionary.",
-  "engines.",
-  "fallbackOutage.",
-  "history.",
-  "insertCheck.settings.",
-  "learn.",
-  "onboarding.",
-  "outcome.",
-  "outputMode.",
-  "polish.",
-  "presets.",
-  "refineNotice.",
-  "refineRetired.",
-  "rules.",
-  "sceneEditor.",
-  "settings.",
-  "settingsSearch.label.",
-  "usage.",
-];
-
 /** The help under each row of 设置 › 说话. */
 const SPEAK_HELP: readonly string[] = [
   "settings.hotkey.shortcutHelp",
@@ -255,21 +231,24 @@ describe("interface copy", () => {
 
   it("regression: one result and one action have one name each in Chinese: 写入, 备用模型, 润色预设, 新建规则, 试运行", () => {
     // 「没有写进去」「未插入」「未送出」 and 「失败」 all stood for text that did not reach the window,
-    // 「AI 预设」「润色预设」 for one list and 「候补」「其他模型」 for one kind of model.
+    // 「AI 预设」「润色预设」 for one list, 「候补」「其他模型」 for one kind of model, 「AI 模型」 for the
+    // page the computer calls 润色与问答模型, and 「忘记」 for unpairing on the phone.
     const words: ReadonlyArray<readonly [RegExp, string]> = [
-      [/插入|(?<![发傳])送出|写进去|寫進去/, "写入"],
+      // In Traditional Chinese a report and a request are 送出 too.
+      [/插入|写进|寫進|(?<![发傳])送出(?!貼上要求|，謝謝)/, "写入"],
       [/候补|候補/, "备用模型"],
       [/AI 预设|AI 預設/, "润色预设"],
       [/^新规则$|^新規則$/, "新建规则"],
       [/试一试|試一試/, "试运行"],
       [/^音频时长$|^音訊時長$/, "录音时长"],
+      [/AI 模型/, "润色与问答模型"],
+      [/忘记|忘記/, "解除配对"],
     ];
     const offenders: string[] = [];
     for (const locale of LOCALES) {
       if (!locale.startsWith("zh-")) continue;
       const tree: MessageTree = MESSAGES[locale];
       for (const path of leafPaths(tree)) {
-        if (!SETTINGS_AND_RECORDS.some((key) => path.startsWith(key))) continue;
         if (path.startsWith(SEARCH_KEYWORDS)) continue;
         const text = leafText(tree, path);
         for (const [word, instead] of words) {

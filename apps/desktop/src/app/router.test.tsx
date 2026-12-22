@@ -33,7 +33,7 @@ describe("parseRoute / routePath", () => {
     expect(routePath({ name: "dictionary", view: "suggestions" })).toBe("/dictionary/suggestions");
     expect(routePath({ name: "dictionary" })).toBe("/dictionary");
     expect(parseRoute("/rules")).toEqual({ name: "rules" });
-    // regression (2026-09-28): 语音模型 and AI 模型 are pages of the main layout, no longer settings
+    // regression (2026-09-28): 语音模型 and 润色与问答模型 are pages of the main layout, no longer settings
     // groups; every older link (the `/engines` page, the `/settings/engine`, `/settings/speech` and
     // `/settings/refine` groups) lands on its page. `/settings/ai`, once such a link too, is the
     // group AI 与模型 now, which leads to both pages. 反馈 is a dialog like 设置

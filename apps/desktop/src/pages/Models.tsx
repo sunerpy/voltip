@@ -39,7 +39,7 @@ export function Models({ route }: { route: ModelsRoute }) {
             id: tabId("speech"),
             panelId: PANEL_ID,
           },
-          { value: "ai", label: t("page.title.aiTab"), id: tabId("ai"), panelId: PANEL_ID },
+          { value: "ai", label: t("page.title.ai"), id: tabId("ai"), panelId: PANEL_ID },
         ]}
         className="self-start"
       />

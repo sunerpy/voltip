@@ -163,7 +163,7 @@ export function speechMenuSections(
   return sections;
 }
 
-/** The AI 润色模型 menu: the LLM providers' models, then 管理 AI 模型…. */
+/** The AI 润色模型 menu: the LLM providers' models, then 管理润色与问答模型…. */
 export function polishMenuSections(status: EngineStatus, t: TFunction = zhT.t): MenuSection[] {
   const sections = providerSections(status, "llm", t);
   sections.push({

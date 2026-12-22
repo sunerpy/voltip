@@ -4574,7 +4574,7 @@ export interface CommandArgs {
   presets_add: { preset: PresetDraft };
   presets_update: PresetsUpdateArgs;
   presets_remove: { id: string };
-  /** 试一试 on a preset: nothing is saved; the answer is a `preset_try` event. */
+  /** 试运行 on a preset: nothing is saved; the answer is a `preset_try` event. */
   presets_try: PresetsTryArgs;
   /** 用润色预设处理 (§22): progress and the end arrive as `history_process` events. */
   history_process: { requestId: number; id: string; preset: string };

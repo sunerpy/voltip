@@ -139,7 +139,7 @@ export function GuideCard({
   const held = status.kind !== "dictation" || heldIn === status.session;
   const target = t(`home.guide.target.${state.engines.inject === "paste" ? "paste" : "clipboard"}`);
   const label = takePhaseLabel(status, now, locale);
-  // The end of a take (`已插入 12 字`) takes the explanation's place for as long as it stands.
+  // The end of a take (`已写入 12 字`) takes the explanation's place for as long as it stands.
   const ended = !busy && phase.phase !== "idle";
   const how =
     problem?.text ?? t(`home.guide.how.${talk === undefined ? "noKey" : activation}`, { target });

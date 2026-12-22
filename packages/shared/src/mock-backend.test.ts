@@ -4579,7 +4579,7 @@ describe("MockBackend presets (docs/dictation.md section 21)", () => {
     backend.destroy();
   });
 
-  it("试一试 answers by id with the canned clean-up, refuses arguments the bridge refuses, and fails at once without a clean-up", async () => {
+  it("试运行 answers by id with the canned clean-up, refuses arguments the bridge refuses, and fails at once without a clean-up", async () => {
     const backend = new MockBackend({ now: () => clock, history: [] });
     const events = collect(backend);
     const answers = () => events.flatMap((e) => (e.type === "preset_try" ? [e] : []));
@@ -4620,11 +4620,11 @@ describe("MockBackend presets (docs/dictation.md section 21)", () => {
     const refusals: [PresetsTryArgs, string][] = [
       [
         { id: 3, preset: null, prompt: null, text: "x" },
-        "presets: 试一试需要一个预设或一段预设内容",
+        "presets: 试运行需要一个预设或一段预设内容",
       ],
       [
         { id: 3, preset: "notes", prompt: "x", text: "x" },
-        "presets: 试一试需要一个预设或一段预设内容",
+        "presets: 试运行需要一个预设或一段预设内容",
       ],
       [{ id: 3, preset: "casual", prompt: null, text: "x" }, "presets: 没有名为「casual」的预设"],
       [{ id: 3, preset: null, prompt: " ", text: "x" }, "presets: 预设内容不能为空"],

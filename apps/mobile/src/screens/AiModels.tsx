@@ -16,9 +16,9 @@ import {
 } from "@voltip/ui";
 import { Lede, TOUCH_TOGGLE } from "../app/phone-ui";
 
-/** AI 模型与预设 on the phone (user decision 2026-10-01): whether a take the phone recognises is
- *  cleaned up and in which language (§21.7), the presets (the desktop's section, `@voltip/ui`) and
- *  the LLM providers. */
+/** 润色与问答模型、预设 on the phone: whether a take the phone recognises is cleaned up and in which
+ *  language (docs/dictation.md §21.7), the presets (the desktop's section, `@voltip/ui`) and the LLM
+ *  providers. */
 export function AiModels() {
   const { backend } = useBackend();
   const i18n = useI18n();

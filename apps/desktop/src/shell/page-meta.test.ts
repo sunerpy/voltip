@@ -233,7 +233,7 @@ describe("pageMeta in English", () => {
   });
 });
 
-describe("pageMeta for 语音模型 and AI 模型", () => {
+describe("pageMeta for 语音模型 and 润色与问答模型", () => {
   it("describes the page: the recognition with its lamp and the injection; the polish state", () => {
     const state = stateWith();
     expect(pageMeta({ name: "speech" }, state, extras).readouts).toEqual([

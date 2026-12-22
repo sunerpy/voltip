@@ -132,7 +132,7 @@ function PolishRow() {
   const reported = enginesReported(engines);
   // Until the core has reported there is nothing to ask for.
   const setup = reported && polishNeedsSetup(status);
-  const label = setup ? t("home.engine.polishUnset") : text.label;
+  const label = setup ? t("engines.notSetUp") : text.label;
   const service = engines.refine_ready || !reported;
   const on = engines.refine_enabled;
   const presetId = state.settings.engines.refine_preset;

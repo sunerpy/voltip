@@ -551,7 +551,7 @@ fn an_imported_entry_is_found_by_its_file_name() {
 }
 
 /// Regression (docs/dictation.md §28): a paste the insert check found not written is not
-/// inserted, so the history's 未插入 filter lists it; written and unconfirmed pastes stay out.
+/// inserted, so the history's 未写入 filter lists it; written and unconfirmed pastes stay out.
 #[test]
 fn regression_a_paste_that_was_not_written_is_found_by_the_not_inserted_filter() {
     let dir = tempfile::tempdir().unwrap();

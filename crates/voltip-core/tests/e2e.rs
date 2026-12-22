@@ -1608,7 +1608,7 @@ async fn held(refiner: &voltip_core::dictation::fakes::FakeRefiner, n: usize) {
 /// Regression guard (plan review 2026-10-27): the usage record names where each request came
 /// from per call, never from a shared "current take". While a phone's take on the computer is
 /// being cleaned up (a held clean-up keeps it there), the history's AI processing and a preset's
-/// 试一试 start alongside it, the three held at once; the phone's clean-up is recorded as the
+/// 试运行 start alongside it, the three held at once; the phone's clean-up is recorded as the
 /// phone's, the other two as this computer's own.
 #[tokio::test]
 async fn regression_clean_ups_running_together_are_each_recorded_with_their_own_origin() {

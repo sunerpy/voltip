@@ -1157,7 +1157,7 @@ describe("Onboarding wizard", () => {
       });
       expect(box).toHaveValue(MOCK_DICTATION_TEXT);
       expect(screen.getByTestId("trial-note")).toHaveTextContent(
-        "听到了 · 已润色 · 文本也已按「粘贴」送到当时光标所在的位置。",
+        "听到了 · 已润色 · 文字也已按「粘贴」写入当时光标所在的位置。",
       );
       expect(screen.getByText(/已写入 \d+ 字 · 已润色/)).toBeInTheDocument();
       expect(backend.activeMeters()).toBe(0);

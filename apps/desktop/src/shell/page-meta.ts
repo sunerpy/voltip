@@ -76,7 +76,7 @@ function speechReadouts(engines: EngineStatus, i18n: Translator): ToolbarReadout
   ];
 }
 
-/** AI 与模型 › AI 模型's readouts: whether the clean-up runs, and on which model, or what a take gets
+/** AI 与模型 › 润色与问答模型's readouts: whether the clean-up runs, and on which model, or what a take gets
  *  instead (`polishStatus`, docs/dictation.md §3.19). */
 function aiReadouts(state: UiState, i18n: Translator): ToolbarReadout[] {
   const { t } = i18n;

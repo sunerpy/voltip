@@ -3074,7 +3074,7 @@ fn all_events() -> Vec<UiEvent> {
         scenes_event(Vec::new()),
         presets_event(custom_presets()),
         presets_event(Vec::new()),
-        // 试一试 (docs/dictation.md §21): a text, and a refusal without an AI service.
+        // 试运行 (docs/dictation.md §21): a text, and a refusal without an AI service.
         UiEvent::PresetTry {
             id: 3,
             outcome: PresetTryOutcome::Ok { text: "Meeting at 10 a.m. tomorrow.".into(), latency_ms: 820, model: REFINE_MODEL.into() },
@@ -3501,7 +3501,7 @@ fn all_commands() -> Vec<(&'static str, Value, &'static str)> {
         ("scenes_remove", json!({ "id": SCENE_ID_2 }), "ScenesRemove"),
         ("scenes_reorder", json!({ "ids": [SCENE_ID_2, SCENE_ID, SCENE_ID_3] }), "ScenesReorder"),
         ("scenes_restore", json!({ "id": SCENE_ID_3 }), "ScenesRestore"),
-        // Presets (docs/dictation.md §21): 试一试 on a saved preset and on the instruction being edited.
+        // Presets (docs/dictation.md §21): 试运行 on a saved preset and on the instruction being edited.
         ("presets_add", json!({ "preset": PresetDraft::from(&custom_presets()[0]) }), "PresetsAdd"),
         ("presets_update", json!({ "id": PRESET_ID, "preset": PresetDraft { name: "周报（短）".into(), prompt: "三句话以内。".into() } }), "PresetsUpdate"),
         ("presets_remove", json!({ "id": PRESET_ID }), "PresetsRemove"),

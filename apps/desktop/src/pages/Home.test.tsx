@@ -371,7 +371,7 @@ describe("Home page", () => {
     expect(screen.getByTestId("polish-model")).toHaveTextContent("qwen3.8-27b");
   });
 
-  it("docs/dictation.md section 3.6: the built-in AI polish service's notice leads to AI 模型 and closes", async () => {
+  it("docs/dictation.md section 3.6: the built-in AI polish service's notice leads to 润色与问答模型 and closes", async () => {
     const user = userEvent.setup();
     const { backend } = renderApp({ mock: liveClock() });
     await screen.findByTestId("home-engine");
@@ -1364,7 +1364,7 @@ describe("Home page", () => {
       "title",
       "AI 润色 关",
     );
-    // 管理预设… opens the presets of the AI 模型 page.
+    // 管理预设… opens the presets of the 润色与问答模型 page.
     await user.click(within(card).getByRole("button", { name: "润色预设：周报" }));
     await user.click(within(card).getByRole("menuitem", { name: "管理预设…" }));
     expect(await screen.findByTestId("presets-section")).toBeInTheDocument();

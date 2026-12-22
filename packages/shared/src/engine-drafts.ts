@@ -736,7 +736,9 @@ export type MissingField = "key" | "url" | "model" | "local_model";
 
 /** The field to fill in before `service` can serve; `undefined` when it can, or when nothing in its
  *  form would help (a service this build does not carry). */
-export function missingField(service: ServiceStatus | undefined): MissingField | undefined {
+export function missingField(
+  service: Pick<ServiceStatus, "issue"> | undefined,
+): MissingField | undefined {
   switch (service?.issue) {
     case "key_missing":
       return "key";

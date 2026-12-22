@@ -352,7 +352,7 @@ describe("设置 › 连接 › 悬浮球", () => {
     await waitFor(() => {
       expect(bubble.peek()).toMatchObject({ mode: "tap", showResult: false });
     });
-    // AI 润色 is the same switch as 说话's and AI 模型's.
+    // AI 润色 is the same switch as 说话's and 润色与问答模型's.
     await fireEvent.press(screen.getByTestId("bubble-refine"));
     await waitFor(() => {
       expect(backend.peek().settings.engines.refine_enabled).toBe(false);
@@ -624,7 +624,7 @@ describe("设置 › 连接 › 悬浮球 › 手势粘贴、直接粘贴 and �
       ["noInput", "上次找到了应用窗口，但未能确定哪个输入框有焦点。说话前请先点一下输入框。"],
       ["windowMismatch", "上次输入框与当前窗口不一致，已停止自动粘贴。"],
       ["noField", "上次选中的位置不可编辑或不允许自动粘贴。"],
-      ["declined", "上次无法确认是否已粘贴。请先查看输入框，确认文字未插入后再手动粘贴。"],
+      ["declined", "上次无法确认是否已粘贴。请先查看输入框，确认没有这段文字后再手动粘贴。"],
     ] as const) {
       bubble.status.mockResolvedValueOnce({ ...bubble.peek(), lastPasteResult });
       await act(async () => {

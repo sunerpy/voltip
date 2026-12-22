@@ -158,7 +158,7 @@ impl QuotaLedger {
         }
     }
 
-    /// Forget every model of `kind` that was skipped (重新检查 on the 语音模型 or AI 模型 page).
+    /// Forget every model of `kind` that was skipped (重新检查 on the 语音模型 or 润色与问答模型 page).
     pub fn clear(&self, kind: ServiceKind) {
         self.forget(|key, _| key.kind == kind);
     }

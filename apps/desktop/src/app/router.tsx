@@ -36,7 +36,7 @@ export interface SettingsPlace {
 
 /** AI 与模型 › 语音模型 (recognition providers, local models): a page of the main layout. */
 export const SPEECH_ROUTE: Route = { name: "speech" };
-/** AI 与模型 › AI 模型: the LLM providers behind the clean-up and voice edit. */
+/** AI 与模型 › 润色与问答模型: the LLM providers behind the clean-up and voice edit. */
 export const AI_ROUTE: Route = { name: "ai" };
 /** 设置 as `Ctrl ,`, the sidebar and the tray open it. */
 export const SETTINGS_ROUTE: Route = { name: "settings", section: DEFAULT_SETTINGS_GROUP };
@@ -50,7 +50,7 @@ export function speechSetupRoute(provider: ProviderId): Route {
 }
 
 /** Where 「配置 AI 服务」 leads (docs/dictation.md §3.19): the form of the service chosen, which lacks
- *  something, or the AI 模型 page while none is chosen. */
+ *  something, or the 润色与问答模型 page while none is chosen. */
 export function polishSetupRoute({ provider }: Pick<PolishStatus, "provider">): Route {
   return provider === undefined ? AI_ROUTE : { name: "ai", provider };
 }
@@ -87,7 +87,7 @@ function partPlace(part: SettingsPartId): SettingsPlace {
 }
 
 /** Where the former groups are now; links, notes and the shell may still name them. (`general` and
- *  `about` kept their names. `ai`, which once led to the AI 模型 page, is a group now, with the way
+ *  `about` kept their names. `ai`, which once led to the 润色与问答模型 page, is a group now, with the way
  *  to that page in it.) */
 const FORMER_SECTIONS: ReadonlyMap<string, SettingsPlace> = new Map([
   ["recording", partPlace("keys")],
@@ -173,7 +173,7 @@ export function settingRoute(entry: Pick<SettingEntry, "part" | "page" | "anchor
 
 /** `/settings/general?focus=theme` or `#/overlay?state=listening` → Route. `/engines`,
  *  `/settings/engine` and `/settings/speech` (the former engines page and settings groups) land on
- *  the 语音模型 page, `/settings/refine` on AI 模型, `/ai/presets` on the presets under 设置 › AI 与
+ *  the 语音模型 page, `/settings/refine` on 润色与问答模型, `/ai/presets` on the presets under 设置 › AI 与
  *  模型, and the former settings groups where their settings went, so old links keep working. */
 export function parseRoute(path: string): Route {
   const clean = path.startsWith("#") ? path.slice(1) : path;

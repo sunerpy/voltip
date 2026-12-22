@@ -1430,7 +1430,7 @@ fn presets_remove(bridge: tauri::State<'_, Bridge>, id: String) -> Result<(), St
     Ok(bridge.dispatch(UiCommand::PresetsRemove { id })?)
 }
 
-/// 试一试: `text` through the current clean-up with a saved preset or the instruction being
+/// 试运行: `text` through the current clean-up with a saved preset or the instruction being
 /// edited; the answer arrives as a `preset_try` event carrying `id`.
 #[tauri::command]
 fn presets_try(bridge: tauri::State<'_, Bridge>, id: u64, preset: Option<String>, prompt: Option<String>, text: String) -> Result<(), String> {

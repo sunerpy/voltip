@@ -43,7 +43,7 @@ import { ShellOverlays } from "./ShellOverlays";
 import { RevealSidebarButton, ShellSidebar } from "./ShellSidebar";
 import { narrowWindowWidth, useNarrowWindow, useSidebarLayout } from "./sidebar-layout";
 
-/** The 润色 switch on the title bar: wand icon + a short text label (`AI 润色` / `AI Polish`) +
+/** The 润色 switch on the title bar: the sparkles of AI polish + a short text label (`AI 润色` / `AI Polish`) +
  *  lamp (the icon alone does not read as a switch). It is the real LLM pass: a click writes
  *  `settings_patch_engines { refine_enabled }`, and `aria-pressed` follows what the core reports
  *  back. Next to it, the current preset opens the same preset menu as the home page

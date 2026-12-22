@@ -183,12 +183,12 @@ describe("Mobile app flow", () => {
       await screen.findByText(/出示了不同的身份密钥（00:11:22:33 · 44:55:66:77）/),
     ).toBeInTheDocument();
     expect(screen.getAllByText("身份已变化")).toHaveLength(2);
-    await user.click(screen.getByRole("button", { name: "忘记 MacBook Pro" }));
+    await user.click(screen.getByRole("button", { name: "与 MacBook Pro 解除配对" }));
     await user.click(screen.getByRole("button", { name: "取消" }));
-    await user.click(screen.getByRole("button", { name: "忘记 MacBook Pro" }));
-    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "忘记" }));
+    await user.click(screen.getByRole("button", { name: "与 MacBook Pro 解除配对" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "解除配对" }));
     expect(await screen.findByText("尚未配对电脑")).toBeInTheDocument();
-    expect(await screen.findByText("已忘记 MacBook Pro")).toBeInTheDocument();
+    expect(await screen.findByText("已与 MacBook Pro 解除配对")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "配对新电脑" }));
     expect(screen.getByRole("heading", { name: "配对电脑" })).toBeInTheDocument();
     // 2026-10-01 (the phone's own settings, with a tab bar): 返回 leads back to the screen the

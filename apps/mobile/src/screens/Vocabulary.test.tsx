@@ -139,7 +139,7 @@ describe("the phone's rules", () => {
     await user.type(within(dialog).getByLabelText("名称"), "去掉嗯");
     await user.type(within(dialog).getByLabelText("匹配"), "嗯");
     expect(await within(dialog).findByText("✓ 规则有效")).toBeInTheDocument();
-    await user.type(within(dialog).getByLabelText("试一试"), "嗯你好");
+    await user.type(within(dialog).getByLabelText("试运行"), "嗯你好");
     // The core is asked again once the typing pauses: the draft rule takes the 嗯 out.
     await waitFor(() => {
       expect(within(dialog).getByTestId("rule-test-result")).toHaveTextContent("你好");

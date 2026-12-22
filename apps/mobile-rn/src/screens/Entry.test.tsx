@@ -561,7 +561,7 @@ describe("a take whose polish failed", () => {
 
 describe("a take no AI service could polish (docs/dictation.md §3.19)", () => {
   const UNCONFIGURED =
-    "尚未配置 AI 服务，已保留原文。请在「设置 › AI 与模型」的「AI 模型」页添加并设为当前";
+    "尚未配置 AI 服务，已保留原文。请在「设置 › AI 与模型」的「润色与问答模型」页添加并设为当前";
   const NOTE = "这次识别时没有可用的 AI 服务，保留了识别原文。";
   const unpolished = (extra: Partial<HistoryEntry> = {}) =>
     take(1, RAW, RAW, {
@@ -812,7 +812,7 @@ describe("the entry page", () => {
     await fireEvent.press(tools.getByText("开始处理"));
     expect(
       await tools.findByText(
-        "处理失败：尚未配置 AI 服务，无法用预设处理。请在「设置 › AI 与模型」的「AI 模型」页添加并设为当前",
+        "处理失败：尚未配置 AI 服务，无法用预设处理。请在「设置 › AI 与模型」的「润色与问答模型」页添加并设为当前",
       ),
     ).toBeOnTheScreen();
     jest

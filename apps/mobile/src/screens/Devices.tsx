@@ -117,12 +117,12 @@ function DeviceRow({ view, now }: { view: DeviceView; now: number }) {
           className={cx(TOUCH_ICON, "ml-auto")}
           onClick={() => {
             shell.confirm({
-              title: t("mobile.devices.forgetTitle", { name: view.device.name }),
+              title: t("devices.confirm.forgetTitle", { name: view.device.name }),
               body: t("mobile.devices.forgetBody"),
-              confirmLabel: t("mobile.devices.forgetConfirm"),
+              confirmLabel: t("devices.confirm.forget"),
               onConfirm: () => {
                 void backend.invoke("device_forget", { publicKey: view.device.public_key });
-                shell.toast(t("mobile.devices.forgotten", { name: view.device.name }));
+                shell.toast(t("devices.confirm.forgotten", { name: view.device.name }));
               },
             });
           }}
