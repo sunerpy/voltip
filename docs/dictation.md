@@ -89,7 +89,7 @@ Idle ──DictationStart──▶ Listening{started_at, ready, live} ──Dict
 - 空录音（< 300 ms 或 RMS 全静音）→ `Failed{ code: NoSpeech, message: "没有听到声音", text: None }`，不上传。
 - `Failed.code` 是机器可读的阶段码（`no_speech` / `audio` / `asr` / `refine` / `inject` / `unknown`），由 `DictationError` 的变体决定，前端据此本地化；`message` 保留中文原因给日志与兜底显示。
 - 润色失败**不**阻断：记录 `refine_error`，用 ASR 原文注入，`Done.refined = false`。
-- `Done` / `Failed` / `Cancelled` 停留 2.5 s 后核心自动回 `Idle`（`Failed` 带 `text` 时停留 6 s，因窗口切换只复制了文字的 `Done` 也是 6 s，§14.3）。粘贴的 `Done`，以及按设置仅复制到剪贴板、重新识别复制的 `Done`，停留时长由设置 › 说话「插入后提示显示时长」决定（`EngineSettings.done_dwell_ms`，300–10000 ms 之间的任意整数（`MIN_DONE_DWELL_MS`、`MAX_DONE_DWELL_MS`），默认 1500 ms 且不写入 settings.json，从没改过这一项的设置文件读作默认值，改过的数值不变；设置页以秒显示，可直接输入，也可用 − / + 或 ↑ / ↓ 按 0.1 秒调整，输入的数按 0.1 秒取整并截取到范围内（PR #272 时是 0.3–4 秒的七个固定选项）；`SetEngines` 只拒绝新给的范围外数值；已保存的范围外数值（手改的设置文件）照常读入并保留，不影响导入、换模型重新识别和其他引擎设置的保存，设置页显示截取后的实际时长，运行时截取到 300–10000 ms，`done_dwell`）。结果卡片和其他剪贴板兜底（没有权限、管理员窗口、安全输入、没有粘贴工具、文字过长等）不跟随这个设置：兜底时悬浮窗的「已复制」是在告诉用户文字没有粘贴上。再次 `DictationStart` 立即打断停留。桌面上的结果卡片（确定没写进去的 `Done`、窗口已切换的 `Done`、GNOME 未获准远程交互或远程交互这次不可用的 `Done`（§14.9）、有文字的 `Failed`、录音已保留的无文字 `Failed`）默认不计时，停到 `DictationDismiss` 或下一次听写；设置「识别结果卡片常驻」关闭时按上面的时长（§28.4）。
+- `Done` / `Failed` / `Cancelled` 停留 2.5 s 后核心自动回 `Idle`（`Failed` 带 `text` 时停留 6 s，因窗口切换只复制了文字的 `Done` 也是 6 s，§14.3；没有 AI 服务而不能编辑、翻译或提问的 `Failed` 也是 6 s，`FailureCode::needs_ai`，§28.4）。粘贴的 `Done`，以及按设置仅复制到剪贴板、重新识别复制的 `Done`，停留时长由设置 › 说话「插入后提示显示时长」决定（`EngineSettings.done_dwell_ms`，300–10000 ms 之间的任意整数（`MIN_DONE_DWELL_MS`、`MAX_DONE_DWELL_MS`），默认 1500 ms 且不写入 settings.json，从没改过这一项的设置文件读作默认值，改过的数值不变；设置页以秒显示，可直接输入，也可用 − / + 或 ↑ / ↓ 按 0.1 秒调整，输入的数按 0.1 秒取整并截取到范围内（PR #272 时是 0.3–4 秒的七个固定选项）；`SetEngines` 只拒绝新给的范围外数值；已保存的范围外数值（手改的设置文件）照常读入并保留，不影响导入、换模型重新识别和其他引擎设置的保存，设置页显示截取后的实际时长，运行时截取到 300–10000 ms，`done_dwell`）。文字已写入但没有润色、提示里写着原因时（§3.6），停留 2.5 s 与所选时长中较长的一个；没有配置 AI 服务的原因一次运行只写一次（§3.19），之后的提示仍按所选时长。结果卡片和其他剪贴板兜底（没有权限、管理员窗口、安全输入、没有粘贴工具、文字过长等）不跟随这个设置：兜底时悬浮窗的「已复制」是在告诉用户文字没有粘贴上。再次 `DictationStart` 立即打断停留。桌面上的结果卡片（确定没写进去的 `Done`、窗口已切换的 `Done`、GNOME 未获准远程交互或远程交互这次不可用的 `Done`（§14.9）、有文字的 `Failed`、录音已保留的无文字 `Failed`）默认不计时，停到 `DictationDismiss` 或下一次听写；设置「识别结果卡片常驻」关闭时按上面的时长（§28.4）。
 - `Processing` 中的 `DictationCancel` 与送出文字由这次的 `InsertGate` 决定（§14.3）：取消先到，什么都不送出，`Cancelled`；送出已经开始，取消不起作用，这次照常以同样的 `Done` 和历史结束。
 - 每次到达 `Done` 或带文本的 `Failed` 都追加一条 `HistoryEntry`。
 - 家居 take（§36）以 `Answered` 结束，停留 6 s，不追加 `HistoryEntry`；Home Assistant 没有执行的答复和请求失败是结果卡片（§36.7）。
@@ -243,7 +243,7 @@ Kimi（`api.moonshot.cn` / `api.moonshot.ai`）和智谱 GLM（智谱开放平�
 - **界面**：
   - `packages/ui` 的 `RefineNotice` 横幅显示在桌面首页（权限提示下方）和手机的两个说话页（说话卡片下方），按钮「打开 AI 模型」进入 AI 模型页（桌面上是「AI 与模型」的 AI 模型页签），Groq 卡片上有「获取密钥」。
   - `dictationPhaseLabel`（首次设置的试听写结果行）在要求润色但未生效时加上「· 未润色」。
-  - 悬浮窗：插入后的胶囊在标签后注明「未润色 · 服务繁忙」等原因（`Pill` 的 `note`，带黄色指示灯，文字用胶囊自己的颜色），与胶囊一起消失：默认 1.5 秒后，或按「插入后提示显示时长」（§2）。
+  - 悬浮窗：插入后的胶囊在标签后注明「未润色 · 服务繁忙」等原因（`Pill` 的 `note`，带黄色指示灯，警告色文字），与胶囊一起消失：至少停留 2.5 秒，所选的「插入后提示显示时长」更长时按所选的（§2）。字数和原因都完整显示，一行放不下时原因换到第二行。
   - 历史详情的「润色模型」显示「未润色 · 服务繁忙」等原因（`refineModelText`），桌面与手机相同。
   - 桌面历史详情：耗时一行写「润色 — · 服务繁忙」等原因，只有没有要求润色时才写「未启用」；有 `refine_error` 的记录在下方显示一句说明和「原因：…」（`RefineNote`，含服务返回的话，§3.12）；手机的记录详情多一行「润色失败原因」。
 - **Groq 预设模型**：`llama-3.3-70b-versatile` 已只对企业账号开放（console.groq.com/docs/models，2026-10-05），列表改为 `qwen/qwen3.8-27b`、`openai/gpt-oss-120b`、`openai/gpt-oss-20b`。
@@ -1247,7 +1247,7 @@ impl ActivationMachine {
 - `Listening.locked` 由运行时在发出状态时盖上（引擎不知道锁），离开 `Listening` 即清零。
 - `extra_recording_ms > 0`：Stop（热键或 UI 按钮）不立刻关麦，运行时起一个 25 ms 轮询（`EXTRA_RECORDING_POLL`）的可取消任务，到点才 `engine.stop()`；窗口内 `DictationCancel` 连同录音一起丢弃，第二次 Stop 立即关麦；窗口对机器呈现为 `Processing`（此时按键记为 pending）。
 - `DictationStart / Stop / Cancel` 保留给 UI 按钮与旧路径。
-- **Esc 取消**（2026-09-27，`apps/desktop/src-tauri/src/hotkey.rs` `CancelKey` / `cancel_shortcuts`）：只在一次录音处于 `Listening` / `Processing` 时注册全局 `Escape`，按下即 `DictationCancel`，结束（含停留）即注销，平时不占用其他应用的 Esc。各后端按修饰键精确匹配，`hold` 下取消时热键仍按着，所以同时注册「热键修饰键 + Escape」（`Ctrl+Alt+Space` → `Control+Alt+Escape`）。系统保留的组合不注册：Windows 的 `Ctrl+Shift+Esc`（任务管理器）、macOS 的 `Cmd+Option+Esc`（强制退出），这两种热键在 `hold` 下按着热键时 Esc 不取消，松开后或 `toggle` 下照常可用。纯 Wayland 不注册（用 `--cancel` 绑定合成器快捷键）。热键录制器打开时让出 Esc；设置变更重注册全部热键后自动补回。冒烟：`scripts/smoke-desktop-linux.sh` 第二次录音按住热键按 Escape，断言 `cancelled`、ASR 没有收到请求、键已释放。
+- **Esc 取消**（2026-09-27，`apps/desktop/src-tauri/src/hotkey.rs` `CancelKey` / `cancel_shortcuts`）：只在一次录音处于 `Listening` / `Processing` 时注册全局 `Escape`，按下即 `DictationCancel`，结束（含停留）即注销，平时不占用其他应用的 Esc。各后端按修饰键精确匹配，`hold` 下取消时热键仍按着，所以同时注册「热键修饰键 + Escape」（`Ctrl+Alt+Space` → `Control+Alt+Escape`）。系统保留的组合不注册：Windows 的 `Ctrl+Shift+Esc`（任务管理器）、macOS 的 `Cmd+Option+Esc`（强制退出），这两种热键在 `hold` 下按着热键时 Esc 不取消，松开后或 `toggle` 下照常可用。纯 Wayland 不注册（用 `--cancel` 绑定合成器快捷键）。`HotkeyStatus.cancel_key_active` 写明 Esc 能不能取消：纯 Wayland、系统拒绝注册或快捷键录制器打开时为假，界面这时不写 Esc，「取消」按钮照常可用；没有这个字段的旧状态，悬浮窗按可用处理。热键录制器打开时让出 Esc；设置变更重注册全部热键后自动补回。冒烟：`scripts/smoke-desktop-linux.sh` 第二次录音按住热键按 Escape，断言 `cancelled`、ASR 没有收到请求、键已释放。
 
 CLI（桌面 `apps/desktop/src-tauri/src/cli.rs`，`clap` 4.6.6；手机端无 CLI）：
 
@@ -3116,7 +3116,7 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 - **不检查**：插入方式为 `clipboard_only`、剪贴板兜底（`via = clipboard`）、窗口已切换后的复制、`live_inject`（逐句插入，用户看着文字出现；原路线图的「只确认最后一段」不做）、只复制的重新识别与文字太长（§22 的复制路径）、改写结果与选区相同的语音编辑，以及设置「检查文字是否写入」关闭时。
 - **接线**：核心 `Injector::focus_reader()`（默认 `None`：手机、本机语音服务、假实现都不检查）；`Delivery::insert` 在第一次写剪贴板之前 `watch`，`Inserted::Delivered` 且 `via = paste` 时 `settle`；打开「自动跟踪输入框里的修改」时改用 `settle_and_keep`，结论为 `written` 时留住这个控件（§35.10）。跳过表按粘贴去往的应用判断：粘贴等听写开始时的窗口回到前台时（`Target::still_there`）是那个应用，「粘贴到当前窗口」（`switched_window = paste_here`）时是粘贴前那一刻前台探针报告的应用。探针说不出应用时（纯 Wayland、探针没有回答）不读，结论 `unconfirmed`（`UnknownApp`）：分不出终端、远程桌面与普通窗口，读到一个不变的终端就会误报「没有写进去」。所以 `FocusReader::watch` 与 `voltip_focus::Reader::watch` 只接受一个确定的应用。结论写进 `DictationPhase::Done.check` 与历史 `Outcome::Inserted.check`（都是可选字段，`#[serde(default)]`，旧版本读新记录不受影响）。
 - **日志**：`insert check: <written|not_written|unconfirmed> after <ms> ms app=<应用标识>`，无法确认时加 `why=<原因>`；从不记文字。
-- **历史**：`not_written` 显示为「没有写进去」（提醒色），并计入「未插入」筛选（`outcome` 列存 `not_written`）；`unconfirmed` 按已插入显示，技术信息里加「未确认是否写入」。
+- **历史**：`not_written` 显示为「未写入」（提醒色），并计入「未插入」筛选（`outcome` 列存 `not_written`）；`unconfirmed` 按已插入显示，技术信息里加「未确认是否写入」。
 
 ### 28.3 平台读取（`crates/voltip-focus`）
 
@@ -3134,24 +3134,26 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 
 - **两层条件**，都为真才常驻：壳的能力 `CoreConfig.result_cards`（桌面为真；手机与本机语音服务没有卡片界面，为假）和用户设置 `EngineSettings.result_cards_stay`（默认真）。都为真时下面六种终态不挂 `DwellOver`，停到 `dictation_dismiss` 或下一次听写：`Done{check: not_written}`、`Done{clipboard_code: target_changed}`、`Done{clipboard_code: remote_denied}` 与 `Done{clipboard_code: remote_unavailable}`（§14.9）、`Failed{text: Some}`、`Failed{text: None}` 且录音已保留（`status.recording`）。设置关闭时按原来的时长消失：前五种 `DWELL_WITH_TEXT`（6 s），第六种 `DWELL`（2.5 s），按钮不变。设置改动立即生效：正在常驻的卡片从关闭的那一刻按原时长计时；打开只影响之后的卡片。无语音、没有录音的失败、剪贴板兜底和其他终态时长不变。
 - `CoreCommand::DictationDismiss { session }`（`dictation_dismiss`，带卡片所属听写的 `DictationStatus.session`）：该次听写的终态回 `Idle`（与 `DwellOver` 同一处理，`recording` 清空），其他阶段不动；`session` 不是当前这次时什么都不做，例如上一张卡片的「粘贴」在下一次听写的卡片出现之后才返回。新的一次听写可以从终态直接开始，卡片随之被替换。
-- **卡片内容**（一行：一句话、按钮、关闭 ×；说明过长时省略，完整原因在历史详情）：
+- **卡片内容**（一句话、按钮、关闭 ×；文字放不下时换行，按钮不收缩）：
 
 | 情形 | 一句话 | 按钮 |
 |---|---|---|
-| 确定没写进去（`check = not_written`；剪贴板已放回原内容） | 没有写进去 | 粘贴、复制 |
+| 确定没写进去（`check = not_written`；剪贴板已放回原内容） | 未写入 | 粘贴、复制 |
 | 窗口已切换（`clipboard_code = target_changed`；文字在剪贴板上） | 窗口已切换，文字已复制 | 粘贴、复制 |
 | 「边说边输入」打进去几句后窗口已切换（`target_changed` 且有 `Done.rest`；剪贴板上只有余下的文字，§12） | 窗口已切换，余下 N 字已复制 | 粘贴、复制（只用余下的文字） |
 | GNOME 未获准远程交互（`clipboard_code = remote_denied`；文字在剪贴板上，§14.9） | 未获准远程交互，文字已复制 | 粘贴、复制 |
 | GNOME 的远程交互这次不可用（`clipboard_code = remote_unavailable`；文字在剪贴板上，§14.9） | 远程交互不可用，文字已复制 | 粘贴、复制 |
 | 有文字的失败 | 失败原因 | 粘贴、复制 |
 | 没文字的失败，录音已保留 | 失败原因 · 录音已保留 | 重新识别、打开历史 |
+| 没有 AI 服务，不能编辑、翻译或提问（`edit_unavailable`、`translate_unavailable`、`ask_unavailable`） | 「提问需要 AI 服务」等，说明「尚未配置可用的 AI 服务」 | 去配置 |
 
 - **按钮**：
   - 卡片的文字（下面的 `text`）是 `Failed.text`，或 `Done.rest ?? Done.text`：「边说边输入」已经打进去句子时只有复制的那部分（§12，`Overlay.tsx` 的 `resultCardText`）。
   - 「粘贴」→ `overlay_paste(text)`：悬浮胶囊不可聚焦，点它不抢前台，所以先问一次前台探针（§18.2）：是别的应用就 `PasteTarget::App`（那个窗口）粘贴，不移动任何窗口；是 Voltip 自己（macOS 上点卡片可能激活 Voltip）才走历史记录「粘贴到上一个窗口」的让位流程（`paste_text`）；纯 Wayland 或没有探针时只复制。`Pasted` 后关闭这张卡片（`dictation_dismiss` 带它的 `session`），`Copied` / `Failed` 时卡片保留，并显示与历史记录相同的说明。
   - 「复制」→ `overlay_copy(text)`：经核心的注入器写原生剪贴板（不可聚焦的 WebView 不能指望 `navigator.clipboard`），卡片里显示「已复制」或「复制失败」，不靠 toast（悬浮窗口没有 toast 区）。
   - 「重新识别」→ `audio_retake(recording)`（§26，当前模型，结果照旧只复制）；「打开历史」→ `open_history`（显示主窗口，主窗口收到 `voltip://tray {action: "history"}` 后打开历史记录页）；× → `dictation_dismiss`。悬浮窗不可聚焦，不抢 Esc。
-- 无法确认（`unconfirmed`）按已插入处理，不出卡片。
+  - 「去配置」→ `main_window_navigate`，打开所选服务商要填写的表单，没有选择服务商时打开 AI 模型页（`polishSetupRoute`，与首页的「去设置」相同），并关闭卡片。这张卡片不常驻，停留 6 s；悬浮窗位置为「关闭」时，翻译和提问的这张卡片同样显示、停留同样长。
+- 无法确认（`unconfirmed`）按已写入处理，不出卡片。
 
 ### 28.5 复制上一条结果
 
@@ -3199,7 +3201,7 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 
 - 计划把读取器放在桌面 crate 里；实际放进单独的 `voltip-focus`，判定规则放进 `voltip-platform`：桌面 crate 的测试要构建整个应用，在托管的 Windows 与 macOS 上原生编译太慢，`voltip-hooks` 单独成 crate 也是这个原因（§28.3）。
 - `focus_macos` 只在 Apple 芯片腿上跑（event tap 自 §29 起两台 Mac 都跑），Intel 腿的时长离发版候选的 45 分钟门槛不远。
-- 粘贴之前还不判断焦点控件能否编辑（docs/roadmap.md 第 2 条）；不可编辑时照常粘贴，再由插入确认报「没有写进去」。
+- 粘贴之前还不判断焦点控件能否编辑（docs/roadmap.md 第 2 条）；不可编辑时照常粘贴，再由插入确认报「未写入」。
 - Linux 上基于 Chromium 的应用和没有开启辅助功能的会话读不到，Windows 与 macOS 上只提供整段值的控件只能证明写入：这些情形都是「无法确认」，不出卡片。
 
 ## 29. 热键健康与本机推理恢复（2026-10-30）
@@ -4036,14 +4038,23 @@ Word 里插入确认读到的光标前文字与粘贴的文字对不上，结论
 
 ### 36.7 答复卡片（第 10、10a 项）
 
-- **悬浮窗**：`Answered` 的胶囊状态是 `answered`（`overlay.rs::pill_for`），窗口仍是 480 × 64，不改尺寸。卡片用 listening 已有的两行布局，前面是「家居」标签，后面是 ×：
-  - 第 1 行（次要色、小字）：发给 HA 的原话 `text`。HA 反问（`continue_conversation`）时后面加一个小标签「再按家居键回答」。
-  - 第 2 行：HA 的 `speech`，后面接目标摘要（次要色）「· 成功：<名称>」「· 未成功：<名称>」，每类最多 3 个名称（`HOME_CARD_NAMES`），用「、」连接，多出时写「等 N 个」；哪一类为空就省略那一段，两类都空就不加摘要。没有 `speech` 时用兜底句：`action_done` 为「已完成」，`query_answer` 与未知种类为「Home Assistant 没有给出回答」，`error` 为「Home Assistant 没有处理这句话（<错误代码>）」（没有代码时不带括号），目标摘要照样追加。
-  - 两行各自单行截断。卡片的 `title` 有完整的原话（`raw_text` 与 `text` 不同时写「识别：<识别原文> → 纠正后：<纠正结果>」）、`speech`、完整的成功与未成功目标清单，以及反问时的提示。
-  - 样式：HA 的 `error` 答复，或 `failed` 非空而 `success` 为空时为 error 态（`homeAnswerFailed`）；其余为正常态。
+- **悬浮窗**：`Answered` 的胶囊状态是 `answered`（`overlay.rs::pill_for`）。文字框里是「家居」标签和下面几行，胶囊写结果，右边是 ×：
+  - 第 1 行（次要色、小字）：发给 HA 的原话 `text`，单行截断。HA 反问（`continue_conversation`）时后面加一个小标签「再按 <家居键> 回答」（`homeKey`；没有设置家居键时写「再按家居键回答」），放不下时换到下一行。
+  - 第 2 行：HA 的 `speech`，后面接成功的目标（次要色）「· 成功：<名称>」。没有 `speech` 时用兜底句：`action_done` 为「已完成」，`query_answer` 与未知种类为「Home Assistant 没有给出回答」，`error` 为「Home Assistant 没有处理这句话（<错误代码>）」（没有代码时不带括号），目标照样追加。
+  - 有未成功的目标时另起一行，用警告色：「未成功：<名称>」。两行的名称每类最多 3 个（`HOME_CARD_NAMES`），用「、」连接，多出时写「等 N 个」；没有名称的一类省略。
+  - 卡片的 `title` 有完整的原话（`raw_text` 与 `text` 不同时写「识别：<识别原文> → 纠正后：<纠正结果>」）、`speech`、完整的成功与未成功目标清单，以及反问时的提示。
+  - 结果分四种（`homeAnswerOutcome`）：
+
+    | 结果 | 何时 | 胶囊 | 颜色与图标 |
+    |---|---|---|---|
+    | `done` | 全部完成 | 已完成 | 绿色对勾 |
+    | `partial` | 有成功的目标，也有未成功的 | 部分完成 | 警告色，警告图标 |
+    | `asking` | HA 反问，等用户回答 | 等待回答 | 提问的颜色，提问图标 |
+    | `failed` | HA 的 `error` 答复，或 `failed` 非空而 `success` 为空（`homeAnswerFailed`） | 未完成 | error 态 |
+
   - 文字在 `packages/shared/src/labels.ts` 的 `homeAnswerCard`（`homeAnswerLine`、`homeAnswerSpeech`、`homeAnswerTargets`），画法在 `packages/ui` 的 `Pill`（`answer` 属性）。请求失败（`Failed { code: home }`）的胶囊只显示原因。
 - **停留**：`action_done`（目标全部未成功、以 error 态显示的也是）、`query_answer` 与未知种类按 `DWELL_WITH_TEXT`（6 s）停留。HA 的 `error` 答复和 `Failed { code: home }` 是结果卡片（`is_card`）：「识别结果卡片常驻」开着时停到关闭或下一次 take 开始，关着时也停 6 s（§28.4）。识别失败、没有语音和 `home_unavailable` 按普通的失败停留（2.5 s，不是卡片）。
-- **首页阶段行**（`takePhaseLabel`）：录音时「正在听家居指令… 00:03」，交给 HA 时「正在交给 Home Assistant…」，`Answered` 时是卡片的第 2 行，error 态时用警告色。悬浮窗关闭（`Settings.overlay = off`）时答复只在这里出现，「智能家居」设置面板为此有一行说明。最近记录里没有家居答复。
+- **首页阶段行**（`takePhaseLabel`）：录音时「正在听家居指令… 00:03」，交给 HA 时「正在交给 Home Assistant…」，`Answered` 时是 HA 的话与成功、未成功的目标，部分完成和 error 态时用警告色；麦克风按钮在全部完成时是对勾，部分完成和 error 态时是警告图标，等待回答时是麦克风。悬浮窗关闭（`Settings.overlay = off`）时答复只在这里出现，「智能家居」设置面板为此有一行说明。最近记录里没有家居答复。
 - **规格页**：`/overlay` 有四张答复卡片样例（`data-testid="overlay-answer-card"`，`data-sample` 为 `done`、`partial`、`error`、`question`：经纠正的原话、三个目标全部完成；部分完成；HA 没有处理；反问），站点的截图从这里裁（`docs/site/README.md`）。
 
 ### 36.8 失败
@@ -4257,7 +4268,9 @@ Word 里插入确认读到的光标前文字与粘贴的文字对不上，结论
 **`DictationPhase::Replied { question, text, truncated }`** 是提问的终态。回答没有写进任何应用，剪贴板不变。它不像其他终态那样自己消失，一直显示到用户关闭（`dictation_dismiss`）或开始下一次录音。`truncated` 表示回答在输出上限处停下，只有前一部分。
 
 - 「悬浮窗位置」设为「关闭」（`Settings.overlay` 为 `off`）时，回答仍显示在悬浮窗里：它不写进任何应用，没有卡片就只能去历史里找。规则在壳层（`overlay.rs` 的 `shown_at`）：`off` 时显示悬浮窗的只有 `Replied` 和下一条的失败提示，位置是底部居中，或用户拖到的地方；关闭卡片、插入成功或开始下一次录音后恢复隐藏。录音、处理中、写入结果和取消在 `off` 时都不显示，听写、语音编辑和家居指令的失败、已复制上一条结果与学习通知也一样。页面按同一条规则绘制（`Overlay.tsx` 的 `takePill`）：窗口为回答出现和随后隐藏时，里面都不会有前一步或下一次录音的胶囊。回答显示期间改动设置（包括拖动后保存位置）不会关掉它。
-- `off` 时，提问和翻译失败显示一条短提示（`hint_wanted`）：这两种用途什么都没有写进应用，不提示就看不出已经结束。提示只有一行原因，没有按钮，`HINT_FOR`（4 秒）后自己消失；一次录音只提示一次，识别出的文字在历史里。显示着失败卡片时把悬浮窗关掉，卡片直接消失，不再补一条提示。
+- `off` 时，提问和翻译失败显示一条短提示（`hint_wanted`）：这两种用途什么都没有写进应用，不提示就看不出已经结束。提示只有一行原因，没有按钮，`HINT_FOR`（4 秒）后自己消失；因为没有 AI 服务而失败时是带「去配置」的卡片（§28.4），停留 6 秒；一次录音只提示一次，识别出的文字在历史里。显示着失败卡片时把悬浮窗关掉，卡片直接消失，不再补一条提示。
+- 排版：悬浮窗的卡片和历史详情把回答里的几种格式画出来（`packages/ui` 的 `RichText`，解析在 `rich-text.ts`）：粗体、有序和无序列表（可以嵌套）、行内代码、代码块（放不下时左右滚动）、标题（与正文同样大小，加粗）和链接。其余写法原样显示。文字解析成元素，不经过 HTML。替换选区的文字（带 `edit` 的条目）按写入的样子显示。「粘贴」和「复制」用的都是原文。
+- 链接：只有 `http` 和 `https` 的地址是链接，其他地址照原样显示。点击时才由系统浏览器打开（`link_open`，壳再检查一次地址，不合格的拒绝），悬浮窗和主窗口自己不跳转；鼠标停在链接上时显示完整地址。
 - 插入：`ask_insert`（返回 `PasteOutcome`）把屏幕上的回答写进悬浮窗后面的窗口，走 `overlay_paste` 的路径和安全检查（§4.1、§28）。文字取自核心的状态，界面不传。没有回答时返回 `failed { reason: "invalid" }`。
 - 复制：`overlay_copy`。
 - 请求失败：`Failed { code: refine }`，写明服务给出的原因；没有可以粘贴的文字。
@@ -4354,11 +4367,13 @@ Word 里插入确认读到的光标前文字与粘贴的文字对不上，结论
 | `medium` | 208 × 44 | 102 × 30 | 440 | 15 |
 | `large` | 232 × 49 | 112 × 34 | 460 | 16.5 |
 
-- 从开始录音到识别结束，胶囊的位置和大小都不变：左边是用途的图标，中间是波形，右边是「取消」和「完成」。文字、用途、去向、来源和计时都在文字框里。没有按钮的结果只有胶囊，按文字的长短变宽；带按钮的结果、回答和通知是文字框加胶囊。
+- 从开始录音到识别结束，胶囊的位置和大小都不变：左边是用途的图标，中间是波形，右边是「取消」（×）和「完成」。取消只有这一处，悬停和读屏的名称是「取消（Esc）」，Esc 不能取消时（§13）只写「取消」。文字、用途、去向、来源和计时都在文字框里：用途、去向、来源和计时在第一行，放不下时换行，计时的位置不变。没有按钮的结果只有胶囊，按文字的长短变宽；带按钮的结果、回答和通知是文字框加胶囊。
 - 文字框里的实时文字最多四行，更早的从开头省略；`text` 为 `line` 时只留最后一行，为 `off` 时文字框里只剩用途、来源和计时。提问的回答完整显示，超过窗口的上限（§39.10）时在框内滚动。
+- 去向由首页和悬浮窗共用的 `takeTarget` 决定：写入时是「写入 <应用>」（没有名称时用应用的标识）；写入方式为「仅复制到剪贴板」和重新识别时是「复制到剪贴板」；提问时是「针对选中的文字」，没有选中文字时不写；家居指令不写。
+- 识别和润色期间，第一行只写正在做的一步和用时；润色时另写预设的名称，翻译时另写目标语言。润色时图标和细线用润色的颜色。
 - 图标、波形和「完成」跟随用途的颜色；完成用绿色，失败用琥珀色，拒绝和取消用红色。「再次粘贴」总是说话的蓝色。
 - 录音来源只写正在用的一种：「麦克风」「系统音频」或「麦克风 + 系统音频」。
-- 松开按键后仍在继续的录音（`toggle`，或 `hold_or_toggle` 锁定之后），前 5 次在文字框里写明怎样结束和取消（「再按 … 结束」「Esc 取消」，`usePressHint`）。次数记在这台电脑的界面存储里；按住说话的录音不提示。
+- 松开按键后仍在继续的录音（`toggle`，或 `hold_or_toggle` 锁定之后），前 5 次在文字框里写明怎样结束和取消（「再按 … 结束」「Esc 取消」，`usePressHint`）。次数记在这台电脑的界面存储里，只算提示真的显示出来的录音，悬浮窗关闭时不算；按住说话的录音不提示。
 - 波形由响度的历史算出（约 30 次每秒，保留最近约 3 秒），直接画在画布上，不经过 React。不在录音、窗口看不见或画面已经静止时不再逐帧绘制；系统或设置要求减少动态效果时，每根条只显示当前的响度。`heat` 的颜色随音量从用途的颜色过渡到玫红（提问到黄绿），不经过橙色。`liuli`、`plumgold`、`prism` 的条内有自己的光，亮度跟随最近一秒左右的声音，停止说话后约一秒消失；减少动态效果时，光停在一处。
 - 录音结束后，波形收成一条细线（`packages/ui/src/wave/{settle,useSettledWave}.ts`），每种样式都有，颜色取自波形自己的条：
 
@@ -4413,6 +4428,7 @@ Word 里插入确认读到的光标前文字与粘贴的文字对不上，结论
 悬浮窗只有胶囊时是 480 × 64（逻辑像素），胶囊在这 64 的正中。胶囊上方或下方要显示文字框时，页面（`usePillExtent.ts`）量出内容的高度，调用 `overlay_resize { height, areas }`，窗口从胶囊向外变高，胶囊自己不动。规则在 `apps/desktop/src-tauri/src/pill_extent.rs`，窗口在 `overlay.rs`。
 
 - **高度**：限制在 64–460，向上取整；不是有限数时按 64。工作区放不下时更矮，但不低于 64。有文字框的样式从 280 起，放得下四行文字，说话时窗口不会一行一行变高；窗口隐藏时页面也按这个高度请求，下一次录音开始时文字框已经有位置。同一段录音里只变高，不变矮；要的高度超过 460 或工作区放不下时，文字在框内滚动。
+- **宽度**：窗口总是 480，胶囊、文字框和面板最宽到窗口两侧各留 8。Windows 的「文字大小」调大时页面变窄（125 % 时是 384，150 % 时是 320），它们随之变窄，文字换行，波形先收缩，按钮不收缩。
 - **方向**：在底部时底边不动，向上长；在顶部时顶边不动，向下长；拖动过的胶囊按设置里的「顶部」「底部」取首选方向。首选的一侧放不下最高的面板（460）就用另一侧，两侧都放不下用空间大的一侧。判断用的是最高的面板，不是这一次要的高度，所以面板变高时不会从胶囊的一侧跳到另一侧。
 - **回答**：`{ height, grows }`，窗口此后的高度，以及它长在胶囊的哪一侧（`up` 时胶囊在窗口底部，`down` 时在顶部）。悬浮窗还没显示时，回答的是显示时会有的尺寸。
 - **事件**：壳自己改变了尺寸或方向时（换了显示位置、松手、隐藏），向悬浮窗发 `voltip://overlay-extent { height, grows }`。页面自己的请求只有回答，没有事件。页面需要的高度与收到的不同时，再请求一次。
@@ -4430,5 +4446,7 @@ Word 里插入确认读到的光标前文字与粘贴的文字对不上，结论
 - **macOS**：`setFrame:display:`，坐标从主显示器左下角算起，单位是点。
 - **X11**：窗口的最小和最大尺寸总是等于当前尺寸，用户不能拉伸，平铺窗口管理器也让它浮动。内容容器要写明尺寸：GTK 3 的内容没有自己的尺寸时，固定大小的窗口按 200 高建，悬浮窗显示出来是 480 × 200，下半截伸到屏幕外（`tests/pill_window.rs` 在 Xvfb 上量到）。
 - **纯 Wayland**：窗口由合成器摆放，壳不知道它在哪里，尺寸从左上角向下长，`grows` 总是 `down`。
+
+**画不出来时**：悬浮窗的内容各有一层错误边界（`ErrorBoundary`）。文字框画不出来时只去掉文字框，胶囊照常；整个悬浮窗画不出来时换成一个写着「悬浮窗显示出错」的胶囊，× 取消正在进行的录音或关闭结果。原因经 `page_error` 写进日志，下一次录音重新画。
 
 测试：`pill_extent.rs` 的单元测试（方向、放不下时换侧、工作区限制、150 % 缩放、位置未知、高度范围、何时通知页面）；桌面 `tests/ipc.rs@overlay_resize_answers_with_a_height_inside_the_limits`；真窗口 `tests/pill_window.rs@the_real_window_grows_from_the_pill_and_a_drag_keeps_the_pills_own_place`（X11，`#[ignore]`，CI 的 `smoke-desktop` 在 Xvfb 下运行，包括输入区域和指针落在哪个窗口）；点击 `pill_clicks.rs` 的单元测试与 `crates/voltip-overlay/tests/app_windows.rs@a_click_beside_the_real_pill_goes_to_the_window_behind`（`#[ignore]`，CI 的 Windows）；页面 `usePillExtent.test.tsx`；`crates/voltip-overlay/tests/stacking_windows.rs@the_pills_window_changes_size_without_taking_the_focus_or_another_place_in_the_order`、`crates/voltip-overlay/tests/stacking_macos.rs@the_pills_window_changes_size_over_the_pill_without_activating_anything`（`#[ignore]`，CI 的 Windows 与 macOS）；`crates/voltip-overlay/src/macos.rs@a_frame_counts_from_the_bottom_of_the_primary_screen`；`mock-backend.test.ts`、`tauri-backend.test.ts` 的 §39.10 两条。
