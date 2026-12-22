@@ -127,13 +127,13 @@ export function CloseButton({ size, onDismiss }: { size: number; onDismiss: () =
 export function AnswerRows({ answer, size }: { answer: PillAnswer; size: PillMetrics }) {
   return (
     <div className="flex min-w-0 flex-col gap-1" title={answer.title} data-testid="pill-answer">
-      <span className="flex min-w-0 items-center gap-2">
+      <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         <span className="min-w-0 truncate text-pill-muted" data-testid="pill-answer-command">
           {answer.command}
         </span>
         {answer.reply !== undefined && answer.reply.length > 0 && (
           <span
-            className="shrink-0 rounded-tag bg-(--pill-soft) px-2 py-0.5 text-(--pill-ink)"
+            className="min-w-0 rounded-tag bg-(--pill-soft) px-2 py-0.5 text-(--pill-ink)"
             data-testid="pill-answer-reply">
             {answer.reply}
           </span>

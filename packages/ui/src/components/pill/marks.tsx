@@ -25,7 +25,7 @@ export function Dotted({ children, className }: { children: ReactNode; className
     <span
       className={cx(
         "flex min-w-0 flex-wrap items-center text-pill-muted",
-        "[&>*+*]:before:mx-[0.45em] [&>*+*]:before:content-['·']",
+        "[&>*:not(:last-child)]:after:mx-[0.45em] [&>*:not(:last-child)]:after:content-['·']",
         className,
       )}>
       {children}

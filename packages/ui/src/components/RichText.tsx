@@ -45,7 +45,7 @@ function Blocks({ blocks, onLink }: LinkProps & { blocks: readonly RichBlock[] }
         return (
           <pre
             key={key}
-            className="mono max-w-full overflow-x-auto rounded-10 bg-inset px-3 py-2 text-[0.88em] leading-normal whitespace-pre">
+            className="mono max-w-full overflow-x-auto rounded-10 border border-line bg-inset px-3 py-2 text-[0.88em] leading-normal whitespace-pre">
             <code>{block.text}</code>
           </pre>
         );
@@ -61,7 +61,8 @@ function Blocks({ blocks, onLink }: LinkProps & { blocks: readonly RichBlock[] }
           </li>
         ));
         return block.start === undefined ? (
-          <ul key={key} className="list-disc space-y-1.5 pl-4">
+          // The room the dot needs grows with the text; an answer's scroll area would cut it.
+          <ul key={key} className="list-disc space-y-1.5 pl-[1.35em]">
             {items}
           </ul>
         ) : (

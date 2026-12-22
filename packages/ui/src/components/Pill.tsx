@@ -522,7 +522,7 @@ function CardBox({
       data-testid="pill-head">
       <CardMark mark={markOf(state, answer?.outcome)} size={size} />
       {hasText(tag) && <KindTag label={tag} />}
-      <span className="min-w-0 flex-1 truncate font-medium" style={{ fontSize: size.text - 1.5 }}>
+      <span className="min-w-0 flex-1 font-medium" style={{ fontSize: size.text - 1.5 }}>
         {title ?? (failed ? t("ui.pill.unfinished") : t("ui.pill.finished"))}
       </span>
     </span>
