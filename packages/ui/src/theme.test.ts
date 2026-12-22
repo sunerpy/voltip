@@ -417,11 +417,13 @@ describe("text over the lights", () => {
           lowest(color(theme, role), [...solid, ...canvases, ...panels, ...inners]),
           `${theme} ${role}`,
         ).toBeGreaterThanOrEqual(4.5);
-      // The faintest text (a placeholder, a unit) sits on panels and solid surfaces.
-      expect(
-        lowest(color(theme, "fg-subtle"), [...solid, ...panels]),
-        `${theme} fg-subtle`,
-      ).toBeGreaterThanOrEqual(4.5);
+      // The faintest text (a caption, a unit) sits on panels and solid surfaces; a placeholder, in a
+      // field on them, may fall a little under where the light is strongest.
+      const faint = color(theme, "fg-subtle");
+      expect(lowest(faint, [...solid, ...panels]), `${theme} fg-subtle`).toBeGreaterThanOrEqual(
+        4.5,
+      );
+      expect(lowest(faint, inners), `${theme} placeholder`).toBeGreaterThanOrEqual(3.8);
     },
   );
 
