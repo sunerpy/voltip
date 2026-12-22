@@ -415,12 +415,13 @@ describe("what the pill says of a take", () => {
     reported.mockRestore();
   });
 
-  it("粘贴 has dictation's blue in every other card, whatever became of the take", () => {
+  it("粘贴 has the theme's accent in every other card, whatever became of the take", () => {
     render(<Pill {...card} kind="translate" />);
     expect(screen.getByRole("status")).toHaveAttribute("data-tone", "warn");
-    expect(
-      screen.getByRole("button", { name: "粘贴" }).style.getPropertyValue("--accent-soft"),
-    ).toBe("var(--fn-talk-soft)");
+    const paste = screen.getByRole("button", { name: "粘贴" });
+    expect(paste).toHaveAttribute("data-variant", "soft");
+    for (const name of ["--accent", "--accent-soft", "--accent-text"])
+      expect(paste.style.getPropertyValue(name)).toBe("");
   });
 });
 

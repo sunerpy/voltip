@@ -746,7 +746,7 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
     {
       label: t("insertCheck.card.paste"),
       primary: true,
-      tone: phase.phase === "replied" ? "ask" : "talk",
+      ...(phase.phase === "replied" ? { tone: "ask" } : {}),
       onClick: () => {
         // The core has the answer it shows (docs/dictation.md §39.3), so no text goes along.
         const pasting =

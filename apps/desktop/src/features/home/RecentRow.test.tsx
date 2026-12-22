@@ -137,6 +137,43 @@ describe("a recent entry", () => {
     expect(screen.getByTestId("home-row-detail")).toHaveTextContent("未翻译 · 请求失败");
   });
 
+  it("regression: an opened entry draws its text in the colour of what was done with it", async () => {
+    // An answer and a translation stood on the clean-up's indigo.
+    const user = userEvent.setup();
+    const colours: string[] = [];
+    for (const over of [
+      { kind: "ask", raw_text: "几点了", text: "现在三点。" },
+      { kind: "ask", text: "现在四点。", refined: false },
+      { kind: "translate", text: "See you tomorrow." },
+      {},
+      { kind: "translate", refined: false },
+    ] satisfies Partial<HistoryEntry>[]) {
+      const { unmount } = app([entry("a", over)]);
+      await user.click(within(await row()).getByTestId("home-row-open"));
+      const box = screen.getByTestId("home-row-text").parentElement;
+      const label = box?.querySelector("span");
+      const used = `${box?.className ?? ""} ${label?.className ?? ""}`;
+      colours.push([...new Set(used.match(/(?<=(bg|text)-fn-)\w+/g) ?? ["plain"])].join());
+      unmount();
+    }
+    expect(colours).toEqual(["ask", "ask", "translate", "polish", "plain"]);
+  });
+
+  it("regression: 再次粘贴 is a button in the theme's accent, not in the blue of 说话", async () => {
+    const user = userEvent.setup();
+    app([entry("a", { outcome: { kind: "clipboard", reason: "目标窗口没有焦点" } })]);
+    const first = await row();
+    const plain = within(first).getByRole("button", { name: "再次粘贴" });
+    expect(plain).toHaveAttribute("data-variant", "soft");
+    expect(plain.className).not.toMatch(/-fn-/);
+    await user.click(within(first).getByTestId("home-row-open"));
+    const opened = within(screen.getByTestId("home-row-detail")).getByRole("button", {
+      name: "再次粘贴",
+    });
+    expect(opened).toHaveAttribute("data-variant", "soft");
+    expect(opened.className).not.toMatch(/-fn-/);
+  });
+
   // At 1440 px 「Visual Studio Code」 was cut although the row had room.
   it("regression: the column of applications is wider where the list is", async () => {
     app([entry("a", { app: { id: "com.microsoft.VSCode", name: "Visual Studio Code" } })]);

@@ -36,8 +36,8 @@ export interface PillAction {
   onClick: () => void;
   /** The card's main action, drawn in colour. */
   primary?: boolean;
-  /** The colour of a main action: dictation's blue, unless it is a question's own. */
-  tone?: "talk" | "ask";
+  /** A question's own colour for a main action; the others have the theme's accent. */
+  tone?: "ask";
 }
 
 /** The part of a box that scrolls once it is taller than the room there is. */
@@ -98,7 +98,9 @@ export function CardFoot({
           size="sm"
           variant={action.primary === true ? "soft" : "outline"}
           onClick={action.onClick}
-          style={action.primary === true ? accentOf(action.tone ?? "talk") : undefined}>
+          style={
+            action.primary === true && action.tone !== undefined ? accentOf(action.tone) : undefined
+          }>
           {action.label}
         </Button>
       ))}

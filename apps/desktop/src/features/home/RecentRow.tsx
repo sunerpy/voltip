@@ -41,8 +41,27 @@ import { pasteWithToast } from "../history/paste";
 import { AppTile } from "./AppTile";
 import { ROW_PAD } from "./row-pad";
 
-const PASTE_AGAIN =
-  "inline-flex h-control-sm shrink-0 items-center gap-1.5 rounded-control border border-fn-talk/35 bg-fn-talk-soft px-3 text-control font-medium text-fn-talk-text transition-colors hover:border-fn-talk/60 disabled:cursor-not-allowed disabled:opacity-50";
+/** What a text box holds, in the colour of what was done with it: a question's answer, a
+ *  translation, or what the clean-up wrote; a text left as it was has none. */
+const BOX_TONE = {
+  plain: { box: "border-line bg-inner", label: "text-fg-muted" },
+  polish: {
+    box: "border-fn-polish/25 bg-fn-polish-soft",
+    label: "font-medium text-fn-polish-text",
+  },
+  translate: {
+    box: "border-fn-translate/25 bg-fn-translate-soft",
+    label: "font-medium text-fn-translate-text",
+  },
+  ask: { box: "border-fn-ask/25 bg-fn-ask-soft", label: "font-medium text-fn-ask-text" },
+} as const;
+type BoxTone = keyof typeof BOX_TONE;
+
+function textTone(entry: HistoryEntry): BoxTone {
+  if (isAnswer(entry)) return "ask";
+  if (!entry.refined) return "plain";
+  return entry.kind === "translate" ? "translate" : "polish";
+}
 
 /** What was said, as it was sent on: an edit's instruction and a question as the service got them. */
 function spokenText(entry: HistoryEntry): string {
@@ -93,15 +112,15 @@ type Polishing = ReturnType<typeof useHistoryProcess>;
 function PasteAgain({ actions }: { actions: EntryActions }) {
   const { t } = useI18n();
   return (
-    <button
-      type="button"
-      className={PASTE_AGAIN}
+    <Button
+      variant="soft"
+      size="sm"
+      icon="paste"
       disabled={actions.empty || actions.pasting}
       data-testid="home-paste-again"
       onClick={actions.paste}>
-      <Icon name="paste" size={15} className="shrink-0" />
       {t("home.recent.pasteAgain")}
-    </button>
+    </Button>
   );
 }
 
@@ -138,7 +157,7 @@ function TextBox({
   label: string;
   text: string;
   answer?: boolean;
-  tone?: "plain" | "result";
+  tone?: BoxTone;
   aside?: ReactNode;
   testId: string;
 }) {
@@ -147,12 +166,10 @@ function TextBox({
     <div
       className={cx(
         "flex min-w-0 flex-col gap-1.5 rounded-inner border px-3.5 py-3",
-        tone === "result" ? "border-fn-polish/25 bg-fn-polish-soft" : "border-line bg-inner",
+        BOX_TONE[tone].box,
       )}>
       <div className="flex min-h-[1.9em] items-center justify-between gap-2 text-caption">
-        <span className={tone === "result" ? "font-medium text-fn-polish-text" : "text-fg-muted"}>
-          {label}
-        </span>
+        <span className={BOX_TONE[tone].label}>{label}</span>
         {aside}
       </div>
       <div
@@ -164,7 +181,7 @@ function TextBox({
         data-user-text>
         {answer ? (
           <RichText
-            className="[&_pre]:bg-surface"
+            className="[&_code]:bg-surface [&_pre]:bg-surface"
             text={text}
             onLink={(url) => {
               void backend.openLink(url).catch(() => undefined);
@@ -232,11 +249,15 @@ function EntryDetail({
           label={labels.text}
           text={entry.text}
           answer={isAnswer(entry)}
-          tone={entry.refined ? "result" : "plain"}
+          tone={textTone(entry)}
           testId="home-row-text"
           aside={
             entry.preset === undefined || !entry.refined ? undefined : (
-              <span className="truncate rounded-tag bg-float px-2 py-0.5 font-medium text-fn-polish-text">
+              <span
+                className={cx(
+                  "truncate rounded-tag bg-float px-2 py-0.5",
+                  BOX_TONE[textTone(entry)].label,
+                )}>
                 {presetLabel(entry.preset.id, presets, locale)}
               </span>
             )
@@ -254,7 +275,7 @@ function EntryDetail({
             preset: presetLabel(again.preset.id, presets, locale),
           })}
           text={again.text}
-          tone="result"
+          tone="polish"
           testId="home-row-processed"
           aside={
             <IconButton

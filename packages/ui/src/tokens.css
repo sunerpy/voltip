@@ -2188,6 +2188,7 @@
   --pill-border: var(--line);
   --key-face: #141a30;
   --key-ground: #05070f;
+  --accent-soft: color-mix(in srgb, var(--accent) 20%, #0b0e1a);
   --fn-talk-soft: #1b2745;
   --fn-translate-soft: #282647;
   --fn-ask-soft: #10302f;
