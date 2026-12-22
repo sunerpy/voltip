@@ -561,6 +561,7 @@ function ProviderTile({
           mode="text"
           style={foot}
           testID={`provider-${kind}-${provider.id}-fill`}
+          accessibilityLabel={`${t(`engines.fill.${missing}`)} · ${name}`}
           onPress={() => {
             onOpen(true);
           }}>
@@ -573,6 +574,7 @@ function ProviderTile({
             mode="text"
             style={foot}
             testID={`provider-${kind}-${provider.id}-use`}
+            accessibilityLabel={`${t("engines.setCurrent")} · ${name}`}
             busy={busy !== undefined}
             onPress={() => void use()}>
             {t("engines.setCurrent")}

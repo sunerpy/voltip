@@ -283,8 +283,11 @@ describe("the action on a provider's card", () => {
     await page("asr");
     const openai = await card("asr", "openai");
     const { asr_ready: ready } = backend.peek().engines;
-    expect(openai.queryByRole("button", { name: "设为当前" })).toBeNull();
-    await fireEvent.press(openai.getByRole("button", { name: "填写密钥" }));
+    expect(openai.queryByRole("button", { name: /设为当前/ })).toBeNull();
+    // The cards' buttons all say 填写密钥: read aloud, each has its provider's name with it.
+    const fill = openai.getByRole("button", { name: "填写密钥 · OpenAI" });
+    expect(fill).toHaveTextContent("填写密钥");
+    await fireEvent.press(fill);
     const sheet = within(await screen.findByTestId("provider-sheet-sheet"));
     expect(sheet.getByTestId("provider-key")).toHaveProp("autoFocus", true);
     expect(writes(invoke)).toEqual([]);
@@ -306,9 +309,9 @@ describe("the action on a provider's card", () => {
   });
 
   it.each([
-    ["custom", "asr", "填写接口地址", "provider-url"],
-    ["ollama", "llm", "选择模型", "provider-model-id"],
-    ["tencent", "asr", "填写密钥", "credential-app_id"],
+    ["custom", "asr", "填写接口地址 · 自定义接口", "provider-url"],
+    ["ollama", "llm", "选择模型 · Ollama", "provider-model-id"],
+    ["tencent", "asr", "填写密钥 · 腾讯云语音识别", "credential-app_id"],
   ] as const)("%s's card opens its form on what it still needs", async (id, kind, name, field) => {
     await renderApp();
     await page(kind);
@@ -327,12 +330,12 @@ describe("the action on a provider's card", () => {
     const { backend } = await renderApp({ mock: { providerKeys: GROQ_KEY } });
     await page("asr");
     const groq = await card("asr", "groq");
-    await fireEvent.press(groq.getByRole("button", { name: "设为当前" }));
+    await fireEvent.press(groq.getByRole("button", { name: "设为当前 · Groq" }));
     expect(await screen.findByText("已切换到 Groq")).toBeOnTheScreen();
     expect(engines(backend).asr_provider).toBe("groq");
     expect(screen.queryByTestId("provider-sheet-sheet")).toBeNull();
     // In use, it has nothing to switch to.
-    expect(groq.queryByRole("button", { name: "设为当前" })).toBeNull();
+    expect(groq.queryByRole("button", { name: /设为当前/ })).toBeNull();
     await fireEvent.press(screen.getByText("撤销"));
     await waitFor(() => {
       expect(engines(backend).asr_provider).toBe("builtin");
@@ -345,7 +348,9 @@ describe("the action on a provider's card", () => {
       mock: { providerKeys: GROQ_KEY, settingsFailure: MOCK_SETTINGS_FAILURE },
     });
     await page("asr");
-    await fireEvent.press((await card("asr", "groq")).getByRole("button", { name: "设为当前" }));
+    await fireEvent.press(
+      (await card("asr", "groq")).getByRole("button", { name: "设为当前 · Groq" }),
+    );
     expect(await screen.findByText(/^设置未保存：.*。当前服务商未更改。$/)).toBeOnTheScreen();
     expect(engines(backend).asr_provider).toBe("builtin");
   });

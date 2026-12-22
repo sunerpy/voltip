@@ -61,6 +61,7 @@ export function ActionButton({
   danger = false,
   style,
   testID,
+  accessibilityLabel,
 }: {
   mode?: "contained" | "outlined" | "text";
   icon?: string;
@@ -72,6 +73,8 @@ export function ActionButton({
   danger?: boolean;
   style?: StyleProp<ViewStyle>;
   testID?: string;
+  /** Read aloud instead of the words on it, where several buttons have the same. */
+  accessibilityLabel?: string;
 }) {
   const theme = useAppTheme();
   const off = disabled || busy;
@@ -87,7 +90,7 @@ export function ActionButton({
     <TouchableRipple
       testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={children}
+      accessibilityLabel={accessibilityLabel ?? children}
       accessibilityState={{ disabled: off, busy }}
       disabled={off}
       onPress={onPress}
