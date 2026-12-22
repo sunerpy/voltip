@@ -406,9 +406,12 @@ async fn a_failed_clean_up_keeps_the_text_and_recognition_errors_are_typed() {
     let out = r.service.transcribe(&pcm(r.dir.path(), &tone(2.0, 3000.0)), &request("voltip"), &CancelToken::new()).await.unwrap();
     assert_eq!((out.text.as_str(), out.refined), ("你好", false));
     assert!(out.refine_error.is_some());
+    // docs/dictation.md §3.19: this build carries the built-in recognition alone; recognition
+    // answers as before, and the reason says why no clean-up ran and what to do.
     let unconfigured = rig(FakeTranscriber::ok("你好"), None);
     let out = unconfigured.service.transcribe(&pcm(unconfigured.dir.path(), &tone(2.0, 3000.0)), &request("voltip"), &CancelToken::new()).await.unwrap();
-    assert_eq!(out.refine_error.as_deref(), Some(crate::dictation::steps::REFINE_UNCONFIGURED));
+    assert_eq!((out.text.as_str(), out.refine_failure), ("你好", Some(crate::dictation::RefineFailure::Unconfigured)));
+    assert_eq!(out.refine_error.as_deref(), Some(crate::EngineIssue::BuiltinRetired.message(crate::ServiceKind::Llm)));
     let quota = rig(FakeTranscriber::quota(), None);
     let err = quota.service.transcribe(&pcm(quota.dir.path(), &tone(2.0, 3000.0)), &request("voltip"), &CancelToken::new()).await.unwrap_err();
     assert!(matches!(err, ServeError::Quota(_)), "{err:?}");

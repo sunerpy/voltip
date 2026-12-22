@@ -31,8 +31,8 @@ use voltip_core::phone::{PhoneTextSource, SentText, SentTextFailure, SentTextSta
 use voltip_core::presets::{BuiltinPreset, CustomPreset, PresetDraft, PresetId, PresetRef, PresetTryOutcome};
 use voltip_core::trial::{TrialFailure, TrialResult, TrialView};
 use voltip_core::ui::{
-    GpuDevice, HardwareStatus, HomeStatus, HotkeyCapabilities, HotkeyStatus, NetworkStatus, RefineNotice, ServePhase, ServeStatus, UiEvent, UiState,
-    UpdateStatus,
+    GpuDevice, HardwareStatus, HomeStatus, HotkeyCapabilities, HotkeyStatus, NetworkStatus, RefineNotice, RefineRetired, ServePhase, ServeStatus, UiEvent,
+    UiState, UpdateStatus,
 };
 use voltip_core::vocabulary::{BatchUndoOutcome, SuggestionPick};
 use voltip_core::{
@@ -1470,6 +1470,28 @@ fn engine_status_unmarked() -> EngineStatus {
     status
 }
 
+/// The status of a build whose built-in clean-up stopped (docs/dictation.md §3.19): recognition
+/// runs on the built-in service, the clean-up set to it reads `builtin_retired`, and so does its
+/// row among the fallback models.
+fn engine_status_refine_retired() -> EngineStatus {
+    let recognition_only = BuiltIn { refine_url: None, refine_api_key: None, ..BUILT };
+    let engines = EngineSettings {
+        llm_provider: ProviderId::Builtin,
+        llm_fallback: FallbackSettings {
+            enabled: true,
+            on_outage: false,
+            models: vec![
+                FallbackModel { provider: ProviderId::Builtin, model: String::new() },
+                FallbackModel { provider: ProviderId::Groq, model: "qwen/qwen3.8-27b".into() },
+            ],
+        },
+        ..engine_settings()
+    };
+    let status = ResolvedEngines::resolve_with_models(&engines, &user_keys(), &recognition_only, &models_installed_and_downloading()).status();
+    assert_eq!(status.refine_issue, Some(voltip_core::EngineIssue::BuiltinRetired));
+    status
+}
+
 fn devices() -> Vec<DeviceView> {
     vec![
         DeviceView { device: phone_device(), connection: DeviceConnection::Online },
@@ -1667,6 +1689,9 @@ fn full_state() -> UiState {
         mcp: mcp_status(),
         // docs/dictation.md §3.6: the built-in clean-up service turned a take down.
         refine_notice: Some(RefineNotice { failure: RefineFailure::RateLimited, at_ms: 1_727_400_000_000 }),
+        // docs/dictation.md §3.19: the notice of a build whose built-in clean-up stopped, with the
+        // scenes that turn clean-up on by themselves.
+        refine_retired: Some(RefineRetired { scenes: 1 }),
         // docs/dictation.md §27: the built-in service's day and this device's record.
         usage: usage_view(),
     }
@@ -1681,6 +1706,7 @@ fn usage_view() -> voltip_core::usage::UsageView {
     };
     UsageView {
         builtin: true,
+        builtin_refine: true,
         quota: Some(QuotaReport {
             mode: QuotaMode::Limit,
             basis: QuotaBasis::Device,
@@ -1771,11 +1797,12 @@ fn event_tag(event: &UiEvent) -> &'static str {
         UiEvent::Mirrors { .. } => "mirrors",
         UiEvent::PhoneOutbox { .. } => "phone_outbox",
         UiEvent::RefineNotice { .. } => "refine_notice",
+        UiEvent::RefineRetired { .. } => "refine_retired",
         UiEvent::Usage(_) => "usage",
     }
 }
 
-const ALL_EVENT_TAGS: [&str; 36] = [
+const ALL_EVENT_TAGS: [&str; 37] = [
     "state",
     "identity",
     "settings",
@@ -1804,6 +1831,7 @@ const ALL_EVENT_TAGS: [&str; 36] = [
     "mirrors",
     "phone_outbox",
     "refine_notice",
+    "refine_retired",
     "network",
     "mcp",
     "usage",
@@ -1937,6 +1965,8 @@ fn all_events() -> Vec<UiEvent> {
         UiEvent::PhoneOutbox { too_large: vec![uuid(HISTORY_ID)] },
         UiEvent::RefineNotice { notice: Some(RefineNotice { failure: RefineFailure::Quota, at_ms: 1_727_400_000_000 }) },
         UiEvent::RefineNotice { notice: None },
+        UiEvent::RefineRetired { notice: Some(RefineRetired { scenes: 0 }) },
+        UiEvent::RefineRetired { notice: None },
         UiEvent::Usage(usage_view()),
         // A build without the built-in service: nothing reported, nothing recorded.
         UiEvent::Usage(voltip_core::usage::UsageView::default()),
@@ -2480,6 +2510,9 @@ fn all_events() -> Vec<UiEvent> {
         // by sentence and the pill shows its words, naming it.
         UiEvent::Engines(EngineStatus { effective_output_mode: OutputMode::LiveInject, ..engine_status_unmarked() }),
         UiEvent::Engines(EngineStatus::default()),
+        // docs/dictation.md §3.19: a build that has the built-in recognition and no built-in
+        // clean-up, with the clean-up still set to it and listed once more in the fallback models.
+        UiEvent::Engines(engine_status_refine_retired()),
         // Local mode: `asr_host` reads `local`, the token is absent, readiness comes from the library.
         UiEvent::Engines(local_engine_status(true)),
         UiEvent::Engines(local_engine_status(false)),
@@ -2633,7 +2666,8 @@ fn all_events() -> Vec<UiEvent> {
         UiEvent::LearnNotice { notice: None },
         // Voice edit (docs/dictation.md §19): the edit hotkey switched off, and an edit take in every
         // phase the pill discriminates on, with the four refusals.
-        UiEvent::Settings(Box::new(Settings { edit_hotkey: None, ..settings() })),
+        // The notice of the built-in clean-up closed (docs/dictation.md §3.19), left out while false.
+        UiEvent::Settings(Box::new(Settings { edit_hotkey: None, refine_retired_seen: true, ..settings() })),
         UiEvent::Dictation(DictationStatus {
             phase: DictationPhase::Listening {
                 started_at: AT_MS + 180,
@@ -2742,7 +2776,7 @@ fn all_events() -> Vec<UiEvent> {
         UiEvent::Dictation(DictationStatus {
             phase: DictationPhase::Failed {
                 code: FailureCode::EditUnavailable,
-                message: "edit: 语音编辑需要 AI 润色服务：请先配置润色的 API 密钥".into(),
+                message: "edit: 语音编辑需要 AI 服务，目前尚未配置。请在「AI 模型」页添加并设为当前".into(),
                 text: None,
             },
             session: 24,
@@ -3057,6 +3091,7 @@ fn command_variant(cmd: &UiCommand) -> &'static str {
         UiCommand::HomeProbe { .. } => "HomeProbe",
         UiCommand::HomeSyncNames => "HomeSyncNames",
         UiCommand::RefineNoticeClose => "RefineNoticeClose",
+        UiCommand::RefineRetiredClose => "RefineRetiredClose",
         UiCommand::UsageRefresh => "UsageRefresh",
         UiCommand::UsageNoticeDismiss { .. } => "UsageNoticeDismiss",
         UiCommand::ImportAdd { .. } => "ImportAdd",
@@ -3267,6 +3302,8 @@ fn all_commands() -> Vec<(&'static str, Value, &'static str)> {
         ("home_sync_names", Value::Null, "HomeSyncNames"),
         // docs/dictation.md §3.6.
         ("refine_notice_close", Value::Null, "RefineNoticeClose"),
+        // docs/dictation.md §3.19.
+        ("refine_retired_close", Value::Null, "RefineRetiredClose"),
         // docs/dictation.md §27.
         ("usage_refresh", Value::Null, "UsageRefresh"),
         ("usage_notice_dismiss", json!({ "notice": "asr_near" }), "UsageNoticeDismiss"),
@@ -3288,7 +3325,7 @@ fn all_commands() -> Vec<(&'static str, Value, &'static str)> {
     ]
 }
 
-/// Commands a shell answers itself, without a `UiCommand` (the desktop's recorder suspends the OS
+/// Commands a shell answers itself, without a `UiCommand` of that name (the desktop's recorder suspends the OS
 /// hotkey registration; its updater checks / downloads / installs; the phone opens its share
 /// sheet). They are part of the wire contract the webview sees, so they are in the fixture, but
 /// they never reach the bridge.
@@ -3299,6 +3336,8 @@ fn shell_only_commands() -> Vec<(&'static str, Value)> {
         ("update_install", Value::Null),
         // docs/dictation.md §20.7: the phone's share sheet.
         ("phone_share_text", json!({ "text": "今天下午三点开会。" })),
+        // docs/dictation.md §3.19: a provider's form saves its key and waits for the answer.
+        ("core_commit", json!({ "command": { "command": "provider_key_set", "provider": "groq", "kind": "llm", "value": "gsk_example_not_a_real_key" } })),
     ]
 }
 
@@ -3641,6 +3680,17 @@ fn events_fixture_covers_every_variant_and_matches_serde_output() {
     let settings_json: Vec<Value> = events.iter().filter(|e| matches!(e, UiEvent::Settings(_))).map(|e| serde_json::to_value(e).unwrap()).collect();
     assert_eq!(settings_json[0]["edit_hotkey"], "Ctrl+Alt+E");
     assert_eq!(settings_json[1]["edit_hotkey"], Value::Null, "switched off is serialised, not omitted");
+
+    // docs/dictation.md §3.19 on the wire: the notice with its scenes, then gone; the clean-up and
+    // its row among the fallback models name why they cannot run.
+    assert_eq!((settings_json[0].get("refine_retired_seen"), &settings_json[1]["refine_retired_seen"]), (None, &json!(true)));
+    let retired: Vec<Value> =
+        events.iter().filter(|e| matches!(e, UiEvent::RefineRetired { .. })).map(|e| serde_json::to_value(e).unwrap()["notice"].clone()).collect();
+    assert_eq!(retired, [json!({ "scenes": 0 }), Value::Null]);
+    let engines = events.iter().filter(|e| matches!(e, UiEvent::Engines(_))).map(|e| serde_json::to_value(e).unwrap());
+    let stopped: Vec<Value> = engines.filter(|e| e["refine_issue"] == "builtin_retired").collect();
+    assert_eq!((stopped.len(), &stopped[0]["asr_ready"], stopped[0].get("llm_provider")), (1, &json!(true), None));
+    assert_eq!(stopped[0]["llm_fallback"]["models"][0]["issue"], "builtin_retired");
     let hotkeys: Vec<Value> = events.iter().filter(|e| matches!(e, UiEvent::Hotkey(_))).map(|e| serde_json::to_value(e).unwrap()).collect();
     assert_eq!((hotkeys[0]["edit_registered"].as_str(), hotkeys[1]["edit_error"].as_str().is_some()), (Some("Ctrl+Alt+E"), true));
 

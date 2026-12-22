@@ -671,6 +671,8 @@ pub enum UiCommand {
     HomeSyncNames,
     /// Close the built-in clean-up service's notice (docs/dictation.md §3.6).
     RefineNoticeClose,
+    /// Close the notice that the built-in clean-up stopped, for good (docs/dictation.md §3.19).
+    RefineRetiredClose,
     /// Ask the built-in service for this device's usage now (docs/dictation.md §27); answered by a
     /// `usage` event.
     UsageRefresh,
@@ -884,6 +886,7 @@ impl UiCommand {
             Self::HomeProbe { url, token, pipeline } => CoreCommand::HomeProbe { url, token, pipeline },
             Self::HomeSyncNames => CoreCommand::HomeSyncNames,
             Self::RefineNoticeClose => CoreCommand::RefineNoticeClose,
+            Self::RefineRetiredClose => CoreCommand::RefineRetiredClose,
             Self::UsageRefresh => CoreCommand::UsageRefresh,
             Self::UsageNoticeDismiss { notice } => CoreCommand::UsageNoticeDismiss(notice),
         })
@@ -967,7 +970,16 @@ pub enum BridgeError {
     /// Core failure.
     #[error(transparent)]
     Core(#[from] CoreError),
+    /// The core refused a command a form waited for ([`Bridge::commit`]), in the words its `error`
+    /// event would have carried.
+    #[error("{0}")]
+    Refused(String),
 }
+
+/// How long [`Bridge::commit`] waits: a keychain may ask the user before it takes a key.
+pub const COMMIT_WAIT: Duration = Duration::from_secs(120);
+/// What a form shows when [`COMMIT_WAIT`] passes: the command may still end well.
+const COMMIT_UNKNOWN: &str = "保存没有在规定时间内完成。请稍后查看是否已保存";
 
 impl From<BridgeError> for String {
     fn from(value: BridgeError) -> Self {
@@ -1194,6 +1206,27 @@ impl Bridge {
         let core_cmd = cmd.into_core_for(self.scenes_need_apps)?;
         self.handle.try_send(core_cmd)?;
         Ok(())
+    }
+
+    /// `core_commit` (docs/dictation.md §3.19): run a command that saves what a form holds and wait
+    /// at most `within` for how it ended. A refusal is this call's error and no `error` event, so
+    /// the form alone says what was saved and what was not. For the commands of a provider's form;
+    /// every other one goes through [`Bridge::dispatch`].
+    pub async fn commit(&self, cmd: UiCommand, within: Duration) -> Result<(), BridgeError> {
+        if !matches!(cmd, UiCommand::SettingsSetEngines { .. } | UiCommand::ProviderKeySet { .. }) {
+            return Err(BridgeError::BadArgument("core_commit: 只用于保存服务商的设置与密钥".into()));
+        }
+        let command = Box::new(cmd.into_core_for(self.scenes_need_apps)?);
+        let (reply, answer) = Reply::channel();
+        self.handle.send(CoreCommand::Answered { command, reply }).await?;
+        match tokio::time::timeout(within, answer).await {
+            Ok(Ok(result)) => result.map_err(BridgeError::Refused),
+            Ok(Err(_)) => Err(CoreError::NotRunning.into()),
+            Err(_) => {
+                tracing::warn!("no answer to a saved form in time");
+                Err(BridgeError::Refused(COMMIT_UNKNOWN.into()))
+            }
+        }
     }
 
     /// `paste_text` (the history's 「粘贴到上一个窗口」, `voltip_core::paste`): hand `text` to the
@@ -1986,6 +2019,55 @@ mod tests {
         assert!(bridge.model_link(&id, "evil.txt", 0).is_err(), "only the catalogue's files");
         assert!(bridge.model_link("nope", &file, 0).is_err());
         assert!(bridge.model_folder("nope").is_err());
+        bridge.shutdown();
+    }
+
+    /// docs/dictation.md §3.19: a provider's form learns how each of its commands ended — a key the
+    /// store refused and settings that could not be written are the call's error, in the core's
+    /// words, and no `error` event says it a second time.
+    #[tokio::test]
+    async fn a_commit_answers_with_what_the_core_said() {
+        let dir = tempfile::tempdir().unwrap();
+        voltip_core::SettingsStore::new(dir.path())
+            .save(&voltip_core::Settings { relay_enabled: false, engines: voltip_core::dictation::fakes::fake_engines(), ..Default::default() })
+            .unwrap();
+        let store = Arc::new(MemorySecretStore::new());
+        let bridge = Bridge::start(CoreConfig::new(dir.path().to_path_buf()), store.clone()).unwrap();
+        let mut rx = bridge.events();
+        let key = || UiCommand::ProviderKeySet { provider: ProviderId::Groq, kind: ServiceKind::Llm, value: Some("gsk_example_not_a_real_key".into()) };
+        let engines =
+            || UiCommand::SettingsSetEngines { engines: EngineSettings { llm_provider: ProviderId::Groq, ..voltip_core::dictation::fakes::fake_engines() } };
+
+        store.set_unavailable(true);
+        let refused = bridge.commit(key(), COMMIT_WAIT).await.unwrap_err();
+        assert!(matches!(&refused, BridgeError::Refused(reason) if reason.contains("secret store unavailable")), "{refused}");
+        store.set_unavailable(false);
+        bridge.commit(key(), COMMIT_WAIT).await.unwrap();
+        assert!(store.get("provider-key.groq").unwrap().is_some());
+
+        let blocked = dir.path().join("settings.json.tmp");
+        std::fs::create_dir(&blocked).unwrap();
+        let refused = bridge.commit(engines(), COMMIT_WAIT).await.unwrap_err();
+        assert!(refused.to_string().starts_with("settings: "), "{refused}");
+        assert_ne!(bridge.state().settings.engines.llm_provider, ProviderId::Groq);
+        std::fs::remove_dir(&blocked).unwrap();
+        bridge.commit(engines(), COMMIT_WAIT).await.unwrap();
+
+        // A command with an answer of its own, or none worth waiting for, is not one of these.
+        assert!(matches!(bridge.commit(UiCommand::HistoryClear, COMMIT_WAIT).await, Err(BridgeError::BadArgument(_))));
+        // The first `error` event is the one of a command nobody waits for.
+        let bad = EngineSettings { local_threads: Some(0), ..voltip_core::dictation::fakes::fake_engines() };
+        bridge.dispatch(UiCommand::SettingsSetEngines { engines: bad }).unwrap();
+        let first = tokio::time::timeout(Duration::from_secs(10), async {
+            loop {
+                if let UiEvent::Error { message } = rx.recv().await.unwrap() {
+                    return message;
+                }
+            }
+        })
+        .await
+        .unwrap();
+        assert!(first.contains("local_threads"), "{first}");
         bridge.shutdown();
     }
 

@@ -62,7 +62,7 @@ pub const DEV_DATA_DIR_ENV: &str = "VOLTIP_DEV_DATA_DIR";
 /// (`packages/shared/src/schema.ts` `CommandArgs`) and the IPC fixtures
 /// (`packages/shared/src/fixtures/ipc/commands.json`) must name exactly this set; `tests/ipc.rs`
 /// checks all three against each other.
-pub const COMMANDS: [&str; 182] = [
+pub const COMMANDS: [&str; 184] = [
     "core_state",
     "pairing_start",
     "pairing_join_code",
@@ -113,6 +113,7 @@ pub const COMMANDS: [&str; 182] = [
     "settings_set_activation",
     "settings_set_engines",
     "provider_key_set",
+    "core_commit",
     "engines_quota_reset",
     "provider_probe",
     "provider_models_refresh",
@@ -219,6 +220,7 @@ pub const COMMANDS: [&str; 182] = [
     "home_probe",
     "home_sync_names",
     "refine_notice_close",
+    "refine_retired_close",
     "usage_refresh",
     "usage_notice_dismiss",
     "recent_apps",
@@ -620,6 +622,13 @@ fn settings_set_engines(bridge: tauri::State<'_, Bridge>, engines: EngineSetting
 #[tauri::command]
 fn provider_key_set(bridge: tauri::State<'_, Bridge>, provider: ProviderId, kind: ServiceKind, value: Option<String>) -> Result<(), String> {
     Ok(bridge.dispatch(UiCommand::ProviderKeySet { provider, kind, value })?)
+}
+
+/// `settings_set_engines` or `provider_key_set` for a form that has to know how it ended
+/// (docs/dictation.md §3.19): an error is why nothing was saved, and no `error` event follows.
+#[tauri::command]
+async fn core_commit(bridge: tauri::State<'_, Bridge>, command: UiCommand) -> Result<(), String> {
+    Ok(bridge.commit(command, voltip_tauri_bridge::COMMIT_WAIT).await?)
 }
 
 /// 重新检查 (docs/dictation.md §3.5): forget which models of `kind` ran out of quota; the core
@@ -1459,6 +1468,13 @@ fn refine_notice_close(bridge: tauri::State<'_, Bridge>) -> Result<(), String> {
     Ok(bridge.dispatch(UiCommand::RefineNoticeClose)?)
 }
 
+/// Close the notice that the built-in clean-up stopped (docs/dictation.md §3.19); the core answers
+/// with a `refine_retired` event.
+#[tauri::command]
+fn refine_retired_close(bridge: tauri::State<'_, Bridge>) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::RefineRetiredClose)?)
+}
+
 /// Ask the built-in service for this device's usage now (docs/dictation.md §27).
 #[tauri::command]
 fn usage_refresh(bridge: tauri::State<'_, Bridge>) -> Result<(), String> {
@@ -2048,6 +2064,7 @@ pub fn build_app<R: Runtime>(
             settings_set_activation,
             settings_set_engines,
             provider_key_set,
+            core_commit,
             engines_quota_reset,
             provider_probe,
             provider_models_refresh,
@@ -2154,6 +2171,7 @@ pub fn build_app<R: Runtime>(
             home_probe,
             home_sync_names,
             refine_notice_close,
+            refine_retired_close,
             usage_refresh,
             usage_notice_dismiss,
             recent_apps,

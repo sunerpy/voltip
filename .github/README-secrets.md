@@ -19,7 +19,7 @@ signatures before it publishes.
 # pass --body-file <(printf '%s' "$value"); keep values out of shell history.
 repo=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
 for name in VOLTIP_PRODUCTION_HOSTS VOLTIP_RELAY_URL VOLTIP_AUTH_URL VOLTIP_ASR_URL VOLTIP_ASR_MODEL VOLTIP_ASR_TOKEN \
-            VOLTIP_REFINE_URL VOLTIP_REFINE_MODEL VOLTIP_REFINE_API_KEY CODECOV_TOKEN; do
+            CODECOV_TOKEN; do
   gh secret set "$name" --repo "$repo"
 done
 # Optional: the updater (both or neither) and the model mirror.
@@ -68,11 +68,15 @@ no-built-in state.
 | `VOLTIP_ACCESS_MASTER` | The master secret (64 hex characters) the build key of each version is derived from. Only the 「Derive the build key」 step of each leg reads it; the derived key is masked, baked in split, and the package's scan refuses a binary that holds it whole. Set it with `gh secret set VOLTIP_ACCESS_MASTER --repo "$repo" < ~/.config/voltip/access/master.key`. | `voltip-auth`'s `/etc/voltip/auth-keys.env` holds the same value |
 | `VOLTIP_ASR_URL` | Base URL of the built-in recognition endpoint (without `/v1`). | your ASR edge |
 | `VOLTIP_ASR_MODEL` | Model name the built-in endpoint serves. | your ASR edge |
-| `VOLTIP_ASR_TOKEN` | Application token the edge checks before forwarding. Revocable at the edge; never a provider key. | your ASR edge |
-| `VOLTIP_REFINE_URL` | Base URL of the built-in clean-up endpoint (OpenAI-compatible, `…/v1`). | your edge |
-| `VOLTIP_REFINE_MODEL` | Clean-up model name, or several separated by commas: the built-in card offers them all and the first is the default (`BuiltIn::models`). | your edge |
-| `VOLTIP_REFINE_API_KEY` | Credential for the clean-up endpoint: an application token, never a provider key. The Windows build script and the Linux release leg scan the binary and refuse `gsk_…` / `sk-…` keys. | your edge |
+| `VOLTIP_ASR_TOKEN` | Application token the edge checks before forwarding. Revocable at the edge; never a provider key: the packaging scripts and the release legs scan the binaries and refuse `gsk_…` / `sk-…`. | your ASR edge |
 | `VOLTIP_MODEL_BASE_URL` | Optional first download source for the local models (`<base>/<hf-repo>/<file>`); without it the app uses huggingface.co, then hf-mirror.com, and for the live preview model its release package on GitHub (`docs/dictation.md` §29.12). A model under terms (`ModelEntry.terms`: MedASR, under Google's HAI-DEF terms) is never asked of the mirror and must not be put on it: the terms count hosting the model for others as distributing it (`docs/dictation.md` §10.10). | your mirror |
+
+The packages carry no built-in AI polish (`docs/dictation.md` §3.19): no workflow reads
+`VOLTIP_REFINE_URL`, `VOLTIP_REFINE_MODEL` or `VOLTIP_REFINE_API_KEY`. A repository that still holds
+the three secrets can delete them once a release without the built-in polish is out:
+`gh secret delete <name> --repo "$repo"`. A fork that builds its own app around its own polish
+service sets them in its `.env.build` with `VOLTIP_WITH_BUILTIN_REFINE=1` (`.env.build.example`) and
+packages locally.
 
 ## Feedback endpoint (release only, optional)
 

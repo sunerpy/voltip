@@ -370,6 +370,10 @@ pub struct Settings {
     /// ([`HOME_TOKEN_ENTRY`]), never here.
     #[serde(default)]
     pub home: HomeSettings,
+    /// The user closed the notice that the built-in clean-up stopped (docs/dictation.md §3.19): it
+    /// does not come back. Off, and not written, until then.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub refine_retired_seen: bool,
 }
 
 /// The keychain entry of the manual proxy's password (docs/dictation.md §24).
@@ -629,6 +633,7 @@ impl Default for Settings {
             proxy: ProxySettings::default(),
             mcp: crate::mcp::McpSettings::default(),
             home: HomeSettings::default(),
+            refine_retired_seen: false,
         }
     }
 }
@@ -699,6 +704,19 @@ impl SettingsStore {
                 Ok((Settings::default(), Some(format!("{reason}; the file was moved to {}", quarantine.display()))))
             }
             Err(e) => Err(e),
+        }
+    }
+
+    /// Nothing was ever saved here: no settings file, and none set aside by
+    /// [`Self::load_or_quarantine`] in an earlier run. A directory that cannot be read counts as used.
+    pub fn never_saved(&self) -> bool {
+        let Some(dir) = self.path.parent() else { return false };
+        match std::fs::read_dir(dir) {
+            Ok(entries) => {
+                !self.path.exists()
+                    && !entries.flatten().any(|e| e.file_name().to_str().is_some_and(|name| name.starts_with(&format!("{SETTINGS_FILE_NAME}."))))
+            }
+            Err(e) => e.kind() == std::io::ErrorKind::NotFound,
         }
     }
 
@@ -790,6 +808,38 @@ mod tests {
         std::fs::write(dir.path().join(SETTINGS_FILE_NAME), br#"{"schema":1,"theme":"glass_dark","follow_system_theme":true,"relay_enabled":true}"#).unwrap();
         let s = store.load().unwrap();
         assert_eq!((s.theme, s.follow_system_theme), (ThemeId::GlassDark, true));
+    }
+
+    /// docs/dictation.md §3.19: a file from before the notice existed reads as not closed, and the
+    /// flag is written only once it is set.
+    #[test]
+    fn the_closed_notice_of_the_stopped_clean_up_is_kept_and_absent_until_then() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = SettingsStore::new(dir.path());
+        let path = dir.path().join(SETTINGS_FILE_NAME);
+        std::fs::write(&path, br#"{"schema":1,"theme":"warm","follow_system_theme":true,"relay_enabled":false}"#).unwrap();
+        let old = store.load().unwrap();
+        assert!(!old.refine_retired_seen);
+        assert!(old.engines.refine_enabled, "what an older file means does not change");
+        store.save(&old).unwrap();
+        assert!(!std::fs::read_to_string(&path).unwrap().contains("refine_retired_seen"));
+        store.save(&Settings { refine_retired_seen: true, ..old }).unwrap();
+        assert!(store.load().unwrap().refine_retired_seen);
+    }
+
+    /// Only a directory no settings were ever saved in is a new one: a saved file, and a corrupt one
+    /// set aside by an earlier run, are not.
+    #[test]
+    fn a_directory_without_a_settings_file_was_never_saved_unless_one_was_set_aside() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(SettingsStore::new(&dir.path().join("not-there-yet")).never_saved());
+        let store = SettingsStore::new(dir.path());
+        std::fs::write(dir.path().join("identity.json"), b"{}").unwrap();
+        assert!(store.never_saved(), "other files say nothing about the settings");
+        std::fs::write(dir.path().join(SETTINGS_FILE_NAME), b"{").unwrap();
+        assert!(!store.never_saved());
+        store.load_or_quarantine().unwrap();
+        assert!(!dir.path().join(SETTINGS_FILE_NAME).exists() && !store.never_saved(), "a corrupt file was set aside: an existing user");
     }
 
     /// A `settings.json` the app cannot parse (a hand edit, a crash mid-write, a value from a newer

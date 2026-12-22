@@ -1699,7 +1699,7 @@ describe("History page · long entries (docs/dictation.md section 22)", () => {
     const shown = await screen.findByTestId("history-long-tools");
     await clicks.click(within(shown).getByTestId("history-long-start"));
     expect(await within(shown).findByTestId("history-long-failed")).toHaveTextContent(
-      "处理失败：尚未配置 AI 润色服务，无法用预设处理",
+      "处理失败：尚未配置 AI 服务，无法用预设处理。请在「AI 模型」页添加并设为当前",
     );
   });
 });

@@ -338,7 +338,7 @@ export const zhCN = {
       no_selection: "没有选中文本",
       selection_too_long: "内置服务最多改写 2000 字，可切换到自己的 AI 服务",
       selection: "读取选中文本失败：{reason}",
-      edit_unavailable: "编辑需要 AI 润色服务，请先配置润色密钥",
+      edit_unavailable: "编辑需要 AI 服务，请在「AI 模型」页添加并设为当前",
       edit_in_terminal: "终端里不支持语音编辑：终端里的选区不能被替换",
       /** docs/dictation.md §36: the home key with no Home Assistant set up; no recording ran. */
       home_unavailable: "没有设置 Home Assistant：请在「设置 › 智能家居」中填写地址和令牌",
@@ -433,6 +433,54 @@ export const zhCN = {
     },
     body: "最近一次听写未经 AI 润色，插入的是识别结果。可以在「AI 模型」中改用自己的服务商，例如申请一个免费的 Groq 密钥。",
     open: "打开 AI 模型",
+  },
+  /** docs/dictation.md §3.19: the built-in AI polish stopped; the home pages of both apps show it
+   *  (`UiState.refine_retired`) until a service of the user's own is chosen or it is closed. */
+  refineRetired: {
+    title: "内置 AI 润色已停止，语音识别照常使用",
+    body: "如需自动整理文字或使用语音编辑，请选择自己的 AI 服务。",
+    /** One service is ready to use: the main button. */
+    useConfigured: "使用已配置的 {provider}",
+    /** Several are: the button opens a menu of them, one line each. */
+    chooseConfigured: "使用已配置的服务",
+    configured: "{provider} · {model}",
+    configureOther: "配置其他服务",
+    configureGroq: "配置 Groq",
+    chooseOther: "选择其他服务",
+    recognitionOnly: "仅使用语音识别",
+    turnedOff: "已关闭 AI 润色，之后直接插入识别原文",
+    guide: "查看教程",
+    scenes: {
+      one: "另有 {n} 个场景单独开启了 AI 润色",
+      other: "另有 {n} 个场景单独开启了 AI 润色",
+    },
+    openScenes: "前往场景",
+    close: "关闭提示",
+  },
+  /** docs/dictation.md §3.19: what the AI polish does now (`polishStatus`), on the home pages and
+   *  the AI 模型 pages of both apps. */
+  polish: {
+    state: {
+      ready: "就绪",
+      off: "已关闭",
+      unconfigured: "待配置 · 仅识别",
+      builtin_retired: "待配置 · 仅识别",
+      live_inject: "边说边输入时不润色",
+      stand_in: "候补模型接替中",
+    },
+    detail: {
+      ready: "{provider} · {model}",
+      off: "直接插入识别原文",
+      unconfigured: "{provider}：{issue}",
+      noProvider: "尚未选择 AI 服务，直接插入识别原文",
+      builtin_retired: "内置 AI 润色已停止提供，语音识别不受影响。请添加自己的 AI 服务并设为当前。",
+      live_inject: "需要润色时，请将输出方式改为整段输出",
+      stand_in: {
+        quota: "{selected}的额度已用完，当前使用 {provider} · {model}",
+        outage: "{selected}出错，当前使用 {provider} · {model}",
+      },
+    },
+    configure: "配置 AI 服务",
   },
   /** The built-in service's daily usage (docs/dictation.md §27; Penpot 「用量与额度」 boards 11–18):
    *  the sidebar card, the 用量 page, the home lines and notices, the drawers and the phone. */
@@ -1760,6 +1808,8 @@ export const zhCN = {
     inUse: "使用中",
     /** The provider cards (user decision 2026-10-10): switch to this one, or it is the one. */
     setCurrent: "设为当前",
+    /** A provider's form while the AI polish is off: both at once (docs/dictation.md §3.19). */
+    setCurrentAndPolish: "设为当前并开启润色",
     isCurrent: "当前使用",
     useTitle: "用{provider}做{service}",
     used: "已切换到{provider}",
@@ -1871,6 +1921,7 @@ export const zhCN = {
       model_missing: "未选择模型",
       model_not_installed: "模型未下载",
       no_provider: "未选择服务商",
+      builtin_retired: "内置服务已停止提供",
     },
     /** docs/dictation.md §3.15: what a recognition model does with a take and with the dictionary,
      *  on the provider cards and under the model in their drawers. */
@@ -1943,6 +1994,9 @@ export const zhCN = {
       keyState: "密钥",
       showKey: "显示密钥",
       hideKey: "隐藏密钥",
+      /** docs/dictation.md §3.19: a key saved for the vendor's other service serves this one too. */
+      keyUseSaved: "使用本机已保存的密钥",
+      keyUseSavedHelp: "{service}已在使用这个密钥，无需重新填写。",
     },
     builtinBody: "内置服务的地址和密钥已包含在应用中，此处不显示，也无需填写。",
     model: "模型 {model}",
@@ -2077,10 +2131,25 @@ export const zhCN = {
       },
     },
     save: "保存",
+    saving: "正在保存…",
     saved: "已保存 · {provider}",
     savedKey: " · 密钥已写入系统钥匙串",
+    /** What a provider's form says once both writes ended (docs/dictation.md §3.19): the key goes
+     *  first, the settings second, and the provider is switched with the settings. */
+    saveResult: {
+      usedAndPolish: "已切换到{provider}，并开启 AI 润色",
+      keyFailed: "密钥未保存：{reason}。设置和当前服务商均未更改。",
+      settingsFailed: "设置未保存：{reason}。当前服务商未更改。",
+      keyOnly: "密钥已保存，但设置未保存：{reason}。当前服务商未更改，可以重试。",
+    },
     deleteKey: "删除密钥",
+    deleteKeyConfirm: {
+      title: "删除{provider}的密钥？",
+      selected: "{service}正在使用同一个密钥，删除后{service}将无法使用，直到重新填写密钥。",
+      fallback: "{service}的候补模型正在使用同一个密钥，删除后这些候补模型将无法使用。",
+    },
     keyDeleted: "已删除{provider}的密钥",
+    keyDeleteFailed: "密钥未删除：{reason}",
     reset: "恢复默认",
     resetDone: "已恢复{provider}的默认设置",
     probe: "测试连接",
@@ -2114,6 +2183,17 @@ export const zhCN = {
     refineOff: "已关闭 · 直接插入识别原文",
     refineNotReady: "AI 润色服务商不可用：{issue}",
     refineLiveInject: "「边说边输入」模式下不进行润色",
+    /** 试润色 (docs/dictation.md §3.19): the preset in use on a fixed sentence, once a service is
+     *  the current one (`presets_try`). */
+    tryPolish: {
+      run: "试润色",
+      running: "正在润色…",
+      help: "用一段固定的示例文字试一次，会消耗{provider}账号的额度；不发送历史记录和剪贴板内容。",
+      sample: "嗯那个明天上午十点我们开个会吧然后把上周的数据带过来啊不对是上上周的",
+      before: "原文",
+      after: "润色后",
+      failed: "试润色失败：{reason}",
+    },
     privacy: {
       audioLocal: "音频不离开本机",
       audioSent: "音频发送到{target}",
@@ -2139,6 +2219,8 @@ export const zhCN = {
         exhausted: "额度已用完 · {time} 再试",
         same: "与当前选择相同，不会用到",
         duplicate: "已在列表中，不会用到",
+        /** docs/dictation.md §3.19: the built-in AI polish, still listed. */
+        retired: "已停止提供",
       },
       notInUse: {
         local: "当前选择的是本机模型，不会用到候补模型。",
@@ -3241,7 +3323,7 @@ export const zhCN = {
       editCancelLabel: "取消录制 · 编辑选中文本",
       editTurnOffLabel: "关闭 · 编辑选中文本",
       editTurnOnLabel: "启用 · 编辑选中文本",
-      editNeedsRefine: "需要 AI 润色服务：先在「AI 模型」页配置服务商",
+      editNeedsRefine: "需要 AI 服务：请在「AI 模型」页添加并设为当前",
       /** docs/dictation.md §36: the home key. */
       homeShortcut: "家居",
       homeShortcutHelp:
@@ -3914,7 +3996,7 @@ export const zhCN = {
         running: "正在处理…",
         result: "结果 · {model} · {time}",
         failed: "试运行失败：{reason}",
-        unavailable: "尚未配置 AI 润色服务，无法试运行。",
+        unavailable: "尚未配置 AI 服务，无法试运行。请在「AI 模型」页添加并设为当前。",
         timeout: "等待超时，请稍后重试",
       },
       error: {

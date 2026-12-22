@@ -90,6 +90,7 @@ const EVENT_TYPE_SET: Record<UiEventType, null> = {
   mirrors: null,
   phone_outbox: null,
   refine_notice: null,
+  refine_retired: null,
   usage: null,
   identity: null,
   settings: null,
@@ -245,6 +246,8 @@ const MUTATION_COMMAND_SET: Record<MutationCommand, null> = {
   home_probe: null,
   home_sync_names: null,
   refine_notice_close: null,
+  refine_retired_close: null,
+  core_commit: null,
   usage_refresh: null,
   usage_notice_dismiss: null,
 };
@@ -259,6 +262,16 @@ const commandEntrySchema = z.object({
   args: z.record(z.string(), z.unknown()).nullable(),
 });
 const commandsFileSchema = z.array(commandEntrySchema);
+
+/** The two commands a provider's form saves with, on their own and inside `core_commit`. */
+const setEnginesArgs = z.object({ engines: engineSettingsSchema });
+const providerKeyArgs = z
+  .object({
+    provider: providerIdSchema,
+    kind: serviceKindSchema,
+    value: z.string().nullable(),
+  })
+  .strict();
 
 /** Argument shapes as `CommandArgs` declares them (camelCase, the Tauri wire form). */
 const argSchemas = {
@@ -295,12 +308,14 @@ const argSchemas = {
   settings_set_microphone: z.object({ device: z.string().nullable() }).strict(),
   settings_set_recording: z.object({ recording: recordingSettingsSchema.strict() }).strict(),
   hotkey_capture: z.object({ active: z.boolean() }),
-  settings_set_engines: z.object({ engines: engineSettingsSchema }),
-  provider_key_set: z
+  settings_set_engines: setEnginesArgs,
+  provider_key_set: providerKeyArgs,
+  core_commit: z
     .object({
-      provider: providerIdSchema,
-      kind: serviceKindSchema,
-      value: z.string().nullable(),
+      command: z.discriminatedUnion("command", [
+        setEnginesArgs.extend({ command: z.literal("settings_set_engines") }),
+        providerKeyArgs.extend({ command: z.literal("provider_key_set") }),
+      ]),
     })
     .strict(),
   engines_quota_reset: z.object({ kind: serviceKindSchema }).strict(),
@@ -489,6 +504,7 @@ function replay(backend: TauriBackend, name: MutationCommand, args: unknown): Pr
     case "network_refresh":
     case "home_sync_names":
     case "refine_notice_close":
+    case "refine_retired_close":
     case "usage_refresh":
       if (args !== null)
         throw new Error(`${name} takes no args, fixture has ${JSON.stringify(args)}`);
@@ -670,6 +686,8 @@ function replay(backend: TauriBackend, name: MutationCommand, args: unknown): Pr
       return backend.invoke(name, argSchemas.mcp_undo.parse(args));
     case "usage_notice_dismiss":
       return backend.invoke(name, argSchemas.usage_notice_dismiss.parse(args));
+    case "core_commit":
+      return backend.invoke(name, argSchemas.core_commit.parse(args));
   }
 }
 
@@ -1353,6 +1371,33 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
       key: "mouse_back",
     });
     expect(argSchemas.hotkey_edge.parse({ pressed: false, chorded: true }).chorded).toBe(true);
+  });
+
+  // docs/dictation.md §3.19: what the pages read about the built-in clean-up that stopped.
+  it("the notice of the built-in clean-up, its reason and the commands of a waiting form survive parsing", () => {
+    const parsed = events.flatMap((raw) => {
+      const r = uiEventSchema.safeParse(raw);
+      return r.success ? [r.data] : [];
+    });
+    expect(uiStateSchema.parse(state).refine_retired).toEqual({ scenes: 1 });
+    expect(uiStateSchema.parse(state).usage.builtin_refine).toBe(true);
+    const notices = parsed.flatMap((e) => (e.type === "refine_retired" ? [e.notice] : []));
+    expect(notices).toEqual([{ scenes: 0 }, null]);
+    const engines = parsed.flatMap((e) =>
+      e.type === "engines" && e.refine_issue === "builtin_retired" ? [e] : [],
+    );
+    expect(engines).toHaveLength(1);
+    expect(engines[0]?.llm_provider).toBeUndefined();
+    expect(engines[0]?.llm_fallback?.models[0]?.issue).toBe("builtin_retired");
+    const seen = parsed.flatMap((e) => (e.type === "settings" ? [e.refine_retired_seen] : []));
+    expect(seen.slice(0, 2)).toEqual([undefined, true]);
+    const commit = commands.find((c) => c.name === "core_commit");
+    expect(argSchemas.core_commit.parse(commit?.args).command).toEqual({
+      command: "provider_key_set",
+      provider: "groq",
+      kind: "llm",
+      value: "gsk_example_not_a_real_key",
+    });
   });
 
   it("regression: section 19 voice edit fields survive parsing: the edit hotkey and the take kind and the edit record and the four failure codes and the edit registration and the edge purpose", () => {

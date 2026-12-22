@@ -35,18 +35,18 @@ make desktop-vnc-stop
 |---|---|
 | `VOLTIP_RELAY_URL` | 中继 `wss://<relay-host>/ws`；release 构建没有它就没有中继，手机无法配对和连接（除非用户在设置里填自己的中继），debug 默认 `ws://127.0.0.1:47830/ws` |
 | `VOLTIP_ASR_URL` / `VOLTIP_ASR_TOKEN` / `VOLTIP_ASR_MODEL` | 内置识别服务：`https://<asr-host>`、应用令牌、模型名 |
-| `VOLTIP_REFINE_URL` / `VOLTIP_REFINE_API_KEY` / `VOLTIP_REFINE_MODEL` | 内置润色服务：OpenAI 兼容基址、应用令牌、模型名 |
+| `VOLTIP_REFINE_URL` / `VOLTIP_REFINE_API_KEY` / `VOLTIP_REFINE_MODEL` | 自建时可选的内置润色服务：OpenAI 兼容基址、应用令牌、模型名。官方包不带（`docs/dictation.md` §3.19）：`build-env.sh` 读完 `.env.build` 后去掉这三个值，设 `VOLTIP_WITH_BUILTIN_REFINE=1` 才保留 |
 | `VOLTIP_UPDATE_PUBKEY` | 更新器公钥；发布工作流据此打开更新器，更新地址由仓库推出（`docs/dictation.md` §9） |
 | `VOLTIP_UPDATE_URL` | 本机构建的更新清单地址，与发布相同：`https://github.com/<owner>/<repo>/releases/latest/download/latest.json`（发布构建由工作流算出） |
 | `VOLTIP_UPDATE_MIRROR` | 可选：文档站更新通道的根地址（`https://voltip.firlab.app/updates`），桌面与手机都先问它、再问 GitHub；发布构建取仓库变量 `vars.VOLTIP_UPDATE_MIRROR` |
 | `VOLTIP_MODEL_BASE_URL` | 可选：本地模型的第一下载源。有使用条款的模型（`ModelEntry.terms`，目前是 MedASR，Google HAI-DEF 条款）从不向它请求，也不能放到上面：条款把替他人托管模型算作分发（`docs/dictation.md` §10.10） |
 | `VOLTIP_MODEL_RELEASE_BASE_URL` | 可选：模型发布包的主机，默认 `https://github.com`（`docs/dictation.md` §29.12）；发布构建不设，测试时可指向本机服务 |
 
-打包脚本（`make windows-x64` / `make linux-x64` / `make android-apk`）与发布候选（`release-candidate.yml` 的 `prepare`）在任一内置引擎值为空时拒绝出包（`scripts/lib/require-builtin-engines.sh`），显式 `VOLTIP_ALLOW_NO_BUILTIN_ENGINES=1` 才放行，CI 的打包 job 就是这样出无内置服务的包。客户端里唯一的凭据是应用令牌；`scripts/build-windows-x64.sh`、release 的 Linux 腿与 Android 包检查（`.github/scripts/check-android-package.sh`）用 `strings` 扫描二进制，出现 `gsk_…` / `sk-…` 即拒绝出包。生产主机名守卫（`.github/scripts/check-no-production-hosts.sh`）从 `VOLTIP_PRODUCTION_HOSTS` 读要找的词，扫描整棵树，命中时只打印 `文件:行号`。
+打包脚本（`make windows-x64` / `make linux-x64` / `make android-apk`）与发布候选（`release-candidate.yml` 的 `prepare`）在内置识别或中继的任一值为空时拒绝出包（`scripts/lib/require-builtin-engines.sh`；候选另要设备票据的两个值，都不要求内置润色），显式 `VOLTIP_ALLOW_NO_BUILTIN_ENGINES=1` 才放行，CI 的打包 job 就是这样出无内置服务的包。客户端里唯一的凭据是应用令牌；`scripts/build-windows-x64.sh`、release 的 Linux 腿与 Android 包检查（`.github/scripts/check-android-package.sh`）用 `strings` 扫描二进制，出现 `gsk_…` / `sk-…` 即拒绝出包。生产主机名守卫（`.github/scripts/check-no-production-hosts.sh`）从 `VOLTIP_PRODUCTION_HOSTS` 读要找的词，扫描整棵树，命中时只打印 `文件:行号`。
 
 ## 自建内置服务
 
-内置服务只需要两个 OpenAI 兼容端点：`POST /v1/audio/transcriptions`（识别）与 `POST …/chat/completions`（润色，基址由 `VOLTIP_REFINE_URL` 决定）。推荐在前面放一个自己的网关：
+内置服务只需要一个 OpenAI 兼容端点 `POST /v1/audio/transcriptions`（识别）；想让自己的构建也带内置润色时，再加 `POST …/chat/completions`（基址由 `VOLTIP_REFINE_URL` 决定），打包时设 `VOLTIP_WITH_BUILTIN_REFINE=1`。推荐在前面放一个自己的网关：
 
 - 网关校验 `Authorization: Bearer <应用令牌>`，通过后换成真正后端的凭据再转发：识别转给模型服务（例如 vLLM 上的 `Qwen/Qwen3-ASR-1.7B`），润色转给 LLM 服务商。服务商密钥只存在网关上。
 - 上传体积上限至少 32 MB，读超时至少 120 s（长录音）；`GET /v1/models` 要能用应用令牌访问，引擎页的「测试连接」用它。

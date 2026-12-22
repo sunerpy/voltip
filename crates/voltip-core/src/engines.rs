@@ -659,6 +659,12 @@ impl BuiltIn {
         }
     }
 
+    /// The build carries the built-in recognition and no built-in clean-up, as the official builds do
+    /// (docs/dictation.md §3.19). A build without any built-in service never had one to stop.
+    pub fn refine_retired(&self) -> bool {
+        self.offers(ServiceKind::Asr) && !self.offers(ServiceKind::Llm)
+    }
+
     /// The models the built-in `kind` service offers, the default first: the build's variable may
     /// list several, separated by commas (user request 2026-10-08: the built-in clean-up offers
     /// Qwen and the GPT-OSS models its gateway serves).
@@ -855,6 +861,9 @@ pub enum EngineIssue {
     ModelNotInstalled,
     /// Clean-up has no provider (the default in a build without the built-in service).
     NoProvider,
+    /// The built-in clean-up is selected (or listed as a fallback model) and this build no longer
+    /// carries it ([`BuiltIn::refine_retired`], docs/dictation.md §3.19). The settings keep the choice.
+    BuiltinRetired,
 }
 
 impl EngineIssue {
@@ -868,7 +877,8 @@ impl EngineIssue {
             (Self::UrlMissing, _) => "自定义接口缺少接口地址（在「语音模型」或「AI 模型」页填写）",
             (Self::ModelMissing, _) => "未选择模型（在「语音模型」或「AI 模型」页选择）",
             (Self::ModelNotInstalled, _) => "本地模型未下载",
-            (Self::NoProvider, _) => "未选择 AI 润色服务商",
+            (Self::NoProvider, _) => "尚未配置 AI 服务。请在「AI 模型」页添加并设为当前",
+            (Self::BuiltinRetired, _) => "内置 AI 润色已停止提供，语音识别不受影响。请在「AI 模型」页添加自己的 AI 服务并设为当前",
         }
     }
 }
@@ -1177,6 +1187,10 @@ fn fallback_plan(
             }
             let row = match service_target_for(entry.provider, kind, asked, settings, secrets, built_in) {
                 Err((issue, model)) => {
+                    // docs/dictation.md §3.19: the row says the service stopped, not that this
+                    // provider never offered it.
+                    let stopped = kind == ServiceKind::Llm && entry.provider == ProviderId::Builtin && built_in.refine_retired();
+                    let issue = if stopped { EngineIssue::BuiltinRetired } else { issue };
                     FallbackRow { provider: entry.provider, model: asked.map_or(model, str::to_owned), state: FallbackRowState::Issue(issue) }
                 }
                 Ok(remote) => {
@@ -1233,7 +1247,7 @@ impl ResolvedEngines {
             provider => Some(provider),
         };
         let (refine, refine_issue, refine_model) = match llm_provider {
-            None => (None, Some(EngineIssue::NoProvider), String::new()),
+            None => (None, Some(if built_in.refine_retired() { EngineIssue::BuiltinRetired } else { EngineIssue::NoProvider }), String::new()),
             Some(provider) => match service_target(provider, ServiceKind::Llm, settings, secrets, built_in) {
                 Ok(remote) => {
                     let model = remote.model.clone();
@@ -2223,6 +2237,76 @@ mod tests {
         let r = ResolvedEngines::resolve_with_models(&EngineSettings::default(), &UserSecrets::default(), &BuiltIn::EMPTY, &library(false));
         assert_eq!(r.asr_issue, Some(EngineIssue::ModelNotInstalled));
         assert!(!r.status().asr_ready);
+    }
+
+    /// docs/dictation.md §3.19: a build that carries the built-in recognition and no built-in
+    /// clean-up says the clean-up stopped, not that no provider was chosen; recognition is untouched,
+    /// and the settings keep what they hold.
+    #[test]
+    fn a_build_whose_built_in_clean_up_stopped_says_so_and_keeps_recognising() {
+        let retired = BuiltIn { refine_url: None, refine_api_key: None, ..BUILT };
+        assert!(retired.refine_retired());
+        assert!(!BUILT.refine_retired(), "a self-built app that carries its own clean-up");
+        assert!(!BuiltIn::EMPTY.refine_retired(), "a source build never had one to stop");
+        assert!(!BuiltIn { refine_url: BUILT.refine_url, ..BuiltIn::EMPTY }.refine_retired());
+
+        let settings = EngineSettings::default();
+        let r = ResolvedEngines::resolve(&settings, &UserSecrets::default(), &retired);
+        assert_eq!((r.llm_provider, r.refine_issue), (None, Some(EngineIssue::BuiltinRetired)));
+        assert!(r.refine.is_none() && r.refine_enabled, "the switch stays as it was");
+        assert_eq!((r.asr_provider, r.asr_issue), (ProviderId::Builtin, None));
+        let st = r.status();
+        assert!(st.asr_ready && !st.refine_ready);
+        let builtin = st.providers.iter().find(|p| p.id == ProviderId::Builtin).unwrap();
+        assert!(builtin.asr.is_some() && builtin.llm.is_none(), "no built-in clean-up card");
+        assert_eq!(serde_json::to_value(&st).unwrap()["refine_issue"], "builtin_retired");
+        assert!(EngineIssue::BuiltinRetired.message(ServiceKind::Llm).contains("「AI 模型」"));
+
+        // A provider of the user's own is used as before, whatever the build carries.
+        let mut secrets = UserSecrets::default();
+        secrets.set(ProviderId::Groq, ServiceKind::Llm, Some("gsk_mine".into()));
+        let own = EngineSettings { llm_provider: ProviderId::Groq, ..EngineSettings::default() };
+        let r = ResolvedEngines::resolve(&own, &secrets, &retired);
+        assert_eq!((r.llm_provider, r.refine_issue), (Some(ProviderId::Groq), None));
+        let without_key = ResolvedEngines::resolve(&own, &UserSecrets::default(), &retired);
+        assert_eq!(without_key.refine_issue, Some(EngineIssue::KeyMissing), "its own problem, not the built-in service's");
+        // A key stored for it changes nothing by itself: the selection stays the user's.
+        let r = ResolvedEngines::resolve(&EngineSettings::default(), &secrets, &retired);
+        assert_eq!((r.llm_provider, r.refine_issue), (None, Some(EngineIssue::BuiltinRetired)));
+    }
+
+    /// docs/dictation.md §3.19: the built-in clean-up in the fallback list reads as stopped and is
+    /// passed over; the rows keep their order and the chain its conditions.
+    #[test]
+    fn a_stopped_built_in_clean_up_in_the_fallback_list_is_named_and_skipped() {
+        let retired = BuiltIn { refine_url: None, refine_api_key: None, ..BUILT };
+        let mut secrets = UserSecrets::default();
+        secrets.set(ProviderId::Groq, ServiceKind::Llm, Some("gsk_mine".into()));
+        secrets.set(ProviderId::Openai, ServiceKind::Llm, Some("sk-mine".into()));
+        let models = vec![fallback_entry(ProviderId::Builtin, ""), fallback_entry(ProviderId::Openai, "gpt-5-mini"), fallback_entry(ProviderId::Local, "x")];
+        let settings = EngineSettings {
+            llm_provider: ProviderId::Groq,
+            llm_fallback: FallbackSettings { enabled: true, on_outage: false, models },
+            ..EngineSettings::default()
+        };
+        let r = ResolvedEngines::resolve(&settings, &secrets, &retired);
+        let plan = &r.refine_fallback;
+        assert!(plan.in_use);
+        assert_eq!(plan.rows.iter().map(|row| row.provider).collect::<Vec<_>>(), [ProviderId::Builtin, ProviderId::Openai, ProviderId::Local]);
+        assert_eq!(plan.rows[0].state, FallbackRowState::Issue(EngineIssue::BuiltinRetired));
+        assert_eq!(plan.rows[2].state, FallbackRowState::Issue(EngineIssue::Unavailable), "the others keep their own reasons");
+        assert_eq!(plan.targets().map(|t| t.provider).collect::<Vec<_>>(), [ProviderId::Openai]);
+        // In a build that carries it, and in one that never had a built-in service, as before.
+        assert!(matches!(ResolvedEngines::resolve(&settings, &secrets, &BUILT).refine_fallback.rows[0].state, FallbackRowState::Ready(_)));
+        assert_eq!(
+            ResolvedEngines::resolve(&settings, &secrets, &BuiltIn::EMPTY).refine_fallback.rows[0].state,
+            FallbackRowState::Issue(EngineIssue::Unavailable)
+        );
+        // The stopped service selected: nothing of the list takes its place, no text goes to
+        // a provider the user listed for another case.
+        let on_builtin = EngineSettings { llm_provider: ProviderId::Builtin, ..settings };
+        let r = ResolvedEngines::resolve(&on_builtin, &secrets, &retired);
+        assert!(!r.refine_fallback.in_use && r.refine.is_none());
     }
 
     #[test]

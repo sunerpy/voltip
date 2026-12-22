@@ -757,7 +757,9 @@ describe("the entry page", () => {
     expect(tools.getByRole("button", { name: /分享字幕（SRT）$/ })).toBeDisabled();
     await fireEvent.press(tools.getByText("开始处理"));
     expect(
-      await tools.findByText("处理失败：尚未配置 AI 润色服务，无法用预设处理"),
+      await tools.findByText(
+        "处理失败：尚未配置 AI 服务，无法用预设处理。请在「AI 模型」页添加并设为当前",
+      ),
     ).toBeOnTheScreen();
     jest
       .spyOn(backend, "historyExport")

@@ -151,7 +151,9 @@ describe("预设 on the AI 模型 page", () => {
     );
     await fireEvent.press(within(section).getByTestId("presets-add"));
     const editor = await screen.findByTestId("preset-editor");
-    expect(within(editor).getByText("尚未配置 AI 润色服务，无法试运行。")).toBeOnTheScreen();
+    expect(
+      within(editor).getByText("尚未配置 AI 服务，无法试运行。请在「AI 模型」页添加并设为当前。"),
+    ).toBeOnTheScreen();
     expect(within(editor).getByTestId("preset-try")).toBeDisabled();
   });
 

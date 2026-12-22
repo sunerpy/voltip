@@ -145,6 +145,10 @@ pub enum UsageNote {
 pub struct UsageView {
     /// The build carries the built-in service: the usage card and page are there.
     pub builtin: bool,
+    /// The build carries the built-in clean-up: its count is worth showing. Off in a build whose
+    /// built-in clean-up stopped (docs/dictation.md §3.19); the service's report and this device's
+    /// record keep their clean-up part.
+    pub builtin_refine: bool,
     /// Today as the service last reported it; `None` before its first report.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub quota: Option<QuotaReport>,

@@ -339,7 +339,7 @@ export const zhTW: Messages = {
       no_selection: "尚未選取文字",
       selection_too_long: "內建服務最多可改寫 2000 字，可切換到自己的 AI 服務",
       selection: "讀取選取的文字失敗：{reason}",
-      edit_unavailable: "編輯需要 AI 潤飾服務，請先設定潤飾金鑰",
+      edit_unavailable: "編輯需要 AI 服務，請在「AI 模型」頁新增並設為目前",
       edit_in_terminal: "終端機裡不支援語音編輯：終端機裡的選區不能被取代",
       /** docs/dictation.md §36: the home key with no Home Assistant set up; no recording ran. */
       home_unavailable: "沒有設定 Home Assistant：請在「設定 › 智慧家居」中填寫位址和權杖",
@@ -434,6 +434,54 @@ export const zhTW: Messages = {
     },
     body: "最近一次聽寫未經 AI 潤飾，插入的是辨識結果。可以在「AI 模型」中改用自己的服務商，例如申請一個免費的 Groq 金鑰。",
     open: "開啟 AI 模型",
+  },
+  /** docs/dictation.md §3.19: the built-in AI polish stopped; the home pages of both apps show it
+   *  (`UiState.refine_retired`) until a service of the user's own is chosen or it is closed. */
+  refineRetired: {
+    title: "內建 AI 潤飾已停止，語音辨識照常使用",
+    body: "如需自動整理文字或使用語音編輯，請選擇自己的 AI 服務。",
+    /** One service is ready to use: the main button. */
+    useConfigured: "使用已設定的 {provider}",
+    /** Several are: the button opens a menu of them, one line each. */
+    chooseConfigured: "使用已設定的服務",
+    configured: "{provider} · {model}",
+    configureOther: "設定其他服務",
+    configureGroq: "設定 Groq",
+    chooseOther: "選擇其他服務",
+    recognitionOnly: "僅使用語音辨識",
+    turnedOff: "已關閉 AI 潤飾，之後直接插入辨識原文",
+    guide: "檢視教學",
+    scenes: {
+      one: "另有 {n} 個場景單獨開啟了 AI 潤飾",
+      other: "另有 {n} 個場景單獨開啟了 AI 潤飾",
+    },
+    openScenes: "前往場景",
+    close: "關閉提示",
+  },
+  /** docs/dictation.md §3.19: what the AI polish does now (`polishStatus`), on the home pages and
+   *  the AI 模型 pages of both apps. */
+  polish: {
+    state: {
+      ready: "就緒",
+      off: "已關閉",
+      unconfigured: "待設定 · 僅辨識",
+      builtin_retired: "待設定 · 僅辨識",
+      live_inject: "邊說邊輸入時不潤飾",
+      stand_in: "候補模型接替中",
+    },
+    detail: {
+      ready: "{provider} · {model}",
+      off: "直接插入辨識原文",
+      unconfigured: "{provider}：{issue}",
+      noProvider: "尚未選擇 AI 服務，直接插入辨識原文",
+      builtin_retired: "內建 AI 潤飾已停止提供，語音辨識不受影響。請新增自己的 AI 服務並設為目前。",
+      live_inject: "需要潤飾時，請將輸出方式改為整段輸出",
+      stand_in: {
+        quota: "{selected}的額度已用完，目前使用 {provider} · {model}",
+        outage: "{selected}發生錯誤，目前使用 {provider} · {model}",
+      },
+    },
+    configure: "設定 AI 服務",
   },
   /** The built-in service's daily usage (docs/dictation.md §27; Penpot 「用量與額度」 boards 11–18):
    *  the sidebar card, the 用量 page, the home lines and notices, the drawers and the phone. */
@@ -1761,6 +1809,8 @@ export const zhTW: Messages = {
     inUse: "使用中",
     /** The provider cards (user decision 2026-10-10): switch to this one, or it is the one. */
     setCurrent: "設為目前",
+    /** A provider's form while the AI polish is off: both at once (docs/dictation.md §3.19). */
+    setCurrentAndPolish: "設為目前並開啟潤飾",
     isCurrent: "目前使用",
     useTitle: "用{provider}做{service}",
     used: "已切換到{provider}",
@@ -1873,6 +1923,7 @@ export const zhTW: Messages = {
       model_missing: "未選擇模型",
       model_not_installed: "模型未下載",
       no_provider: "未選擇服務商",
+      builtin_retired: "內建服務已停止提供",
     },
     /** docs/dictation.md §3.15: what a recognition model does with a take and with the dictionary,
      *  on the provider cards and under the model in their drawers. */
@@ -1945,6 +1996,9 @@ export const zhTW: Messages = {
       keyState: "金鑰",
       showKey: "顯示金鑰",
       hideKey: "隱藏金鑰",
+      /** docs/dictation.md §3.19: a key saved for the vendor's other service serves this one too. */
+      keyUseSaved: "使用本機已儲存的金鑰",
+      keyUseSavedHelp: "{service}已在使用這個金鑰，無需重新填寫。",
     },
     builtinBody: "內建服務的位址和金鑰已包含在應用程式中，此處不顯示，也無需填寫。",
     model: "模型 {model}",
@@ -2079,10 +2133,25 @@ export const zhTW: Messages = {
       },
     },
     save: "儲存",
+    saving: "正在儲存…",
     saved: "已儲存 · {provider}",
     savedKey: " · 金鑰已寫入系統鑰匙圈",
+    /** What a provider's form says once both writes ended (docs/dictation.md §3.19): the key goes
+     *  first, the settings second, and the provider is switched with the settings. */
+    saveResult: {
+      usedAndPolish: "已切換到{provider}，並開啟 AI 潤飾",
+      keyFailed: "金鑰未儲存：{reason}。設定和目前的服務商均未變更。",
+      settingsFailed: "設定未儲存：{reason}。目前的服務商未變更。",
+      keyOnly: "金鑰已儲存，但設定未儲存：{reason}。目前的服務商未變更，可以重試。",
+    },
     deleteKey: "刪除金鑰",
+    deleteKeyConfirm: {
+      title: "刪除{provider}的金鑰？",
+      selected: "{service}正在使用同一個金鑰，刪除後{service}將無法使用，直到重新填寫金鑰。",
+      fallback: "{service}的候補模型正在使用同一個金鑰，刪除後這些候補模型將無法使用。",
+    },
     keyDeleted: "已刪除{provider}的金鑰",
+    keyDeleteFailed: "金鑰未刪除：{reason}",
     reset: "還原預設",
     resetDone: "已還原{provider}的預設值",
     probe: "測試連線",
@@ -2116,6 +2185,17 @@ export const zhTW: Messages = {
     refineOff: "已關閉 · 直接插入辨識原文",
     refineNotReady: "AI 潤飾服務商不可用：{issue}",
     refineLiveInject: "「邊說邊輸入」模式下不進行潤飾",
+    /** 试润色 (docs/dictation.md §3.19): the preset in use on a fixed sentence, once a service is
+     *  the current one (`presets_try`). */
+    tryPolish: {
+      run: "試潤飾",
+      running: "正在潤飾…",
+      help: "用一段固定的範例文字試一次，會消耗{provider}帳號的額度；不傳送歷史紀錄和剪貼簿內容。",
+      sample: "嗯那個明天上午十點我們開個會吧然後把上週的資料帶過來啊不對是上上週的",
+      before: "原文",
+      after: "潤飾後",
+      failed: "試潤飾失敗：{reason}",
+    },
     privacy: {
       audioLocal: "音訊不離開本機",
       audioSent: "音訊傳送到{target}",
@@ -2141,6 +2221,8 @@ export const zhTW: Messages = {
         exhausted: "額度已用完 · {time} 再試",
         same: "與目前選擇相同，不會用到",
         duplicate: "已在清單中，不會用到",
+        /** docs/dictation.md §3.19: the built-in AI polish, still listed. */
+        retired: "已停止提供",
       },
       notInUse: {
         local: "目前選擇的是本機模型，不會用到候補模型。",
@@ -3241,7 +3323,7 @@ export const zhTW: Messages = {
       editCancelLabel: "取消錄製 · 編輯選取的文字",
       editTurnOffLabel: "關閉 · 編輯選取的文字",
       editTurnOnLabel: "啟用 · 編輯選取的文字",
-      editNeedsRefine: "需要 AI 潤飾服務：先在「AI 模型」頁設定服務商",
+      editNeedsRefine: "需要 AI 服務：請在「AI 模型」頁新增並設為目前",
       /** docs/dictation.md §36: the home key. */
       homeShortcut: "家居",
       homeShortcutHelp:
@@ -3916,7 +3998,7 @@ export const zhTW: Messages = {
         running: "正在處理…",
         result: "結果 · {model} · {time}",
         failed: "試執行失敗：{reason}",
-        unavailable: "尚未設定 AI 潤飾服務，無法試執行。",
+        unavailable: "尚未設定 AI 服務，無法試執行。請在「AI 模型」頁新增並設為目前。",
         timeout: "等待逾時，請稍後重試",
       },
       error: {

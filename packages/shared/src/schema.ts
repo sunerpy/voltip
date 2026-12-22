@@ -92,7 +92,8 @@ export type LocalDevice = z.infer<typeof localDeviceSchema>;
 /** `voltip_core::engines::MAX_LOCAL_THREADS`. */
 export const MAX_LOCAL_THREADS = 256;
 
-/** Why a service cannot run (`voltip_core::engines::EngineIssue`). */
+/** Why a service cannot run (`voltip_core::engines::EngineIssue`). `builtin_retired`: the clean-up
+ *  is set to the built-in service, which the app no longer carries (docs/dictation.md §3.19). */
 export const ENGINE_ISSUES = [
   "unavailable",
   "key_missing",
@@ -100,6 +101,7 @@ export const ENGINE_ISSUES = [
   "model_missing",
   "model_not_installed",
   "no_provider",
+  "builtin_retired",
 ] as const;
 export const engineIssueSchema = z.enum(ENGINE_ISSUES);
 export type EngineIssue = z.infer<typeof engineIssueSchema>;
@@ -440,7 +442,15 @@ export const projectLinkSchema = z.enum(PROJECT_LINKS);
 export type ProjectLink = z.infer<typeof projectLinkSchema>;
 /** Pages of the user guide the shell opens (`voltip_core::ui::GuidePage`), in the language the
  *  webview names. */
-export const GUIDE_PAGES = ["service", "privacy", "mcp", "usage", "bubble", "providers"] as const;
+export const GUIDE_PAGES = [
+  "service",
+  "privacy",
+  "mcp",
+  "usage",
+  "bubble",
+  "providers",
+  "groq",
+] as const;
 export const guidePageSchema = z.enum(GUIDE_PAGES);
 export type GuidePage = z.infer<typeof guidePageSchema>;
 
@@ -1015,6 +1025,9 @@ export const settingsSchema = z.object({
   mcp: mcpSettingsSchema.default(defaultMcpSettings),
   /** docs/dictation.md §36; an older `settings.json` or core reads as no Home Assistant set up. */
   home: homeSettingsSchema.default(() => ({})),
+  /** The user closed the notice that the built-in clean-up stopped (docs/dictation.md §3.19); the
+   *  core leaves it out while false. */
+  refine_retired_seen: z.boolean().optional(),
 });
 export type Settings = z.infer<typeof settingsSchema>;
 
@@ -1089,6 +1102,15 @@ export const refineNoticeSchema = z.object({
 });
 export type RefineNotice = z.infer<typeof refineNoticeSchema>;
 
+/** The built-in clean-up stopped while the takes are set to it (docs/dictation.md §3.19): the
+ *  interface asks for a provider of the user's own (`voltip_core::ui::RefineRetired`). */
+export const refineRetiredSchema = z.object({
+  /** The enabled scenes that switch the clean-up on by themselves: they ask for it even with the
+   *  global switch off. */
+  scenes: z.number().int().nonnegative(),
+});
+export type RefineRetired = z.infer<typeof refineRetiredSchema>;
+
 /** The built-in service's usage (docs/dictation.md §27, `voltip_core::usage`). */
 export const quotaModeSchema = z.enum(["count", "limit"]);
 export type QuotaMode = z.infer<typeof quotaModeSchema>;
@@ -1142,6 +1164,9 @@ export type ProviderUse = z.infer<typeof providerUseSchema>;
 export const usageViewSchema = z.object({
   /** The build carries the built-in service: the usage card and page are there. */
   builtin: z.boolean().default(false),
+  /** The build carries the built-in clean-up as well (docs/dictation.md §3.19): without it the
+   *  clean-up's share of the day is nothing to show. */
+  builtin_refine: z.boolean().default(false),
   quota: quotaReportSchema.optional(),
   /** When `quota` was reported, Unix milliseconds. */
   reported_at: z.number().nonnegative().optional(),
@@ -3707,6 +3732,9 @@ export const uiStateSchema = z.object({
   /** The built-in clean-up service's notice (docs/dictation.md §3.6); absent when there is
    *  nothing to say. */
   refine_notice: refineNoticeSchema.optional(),
+  /** The notice that the built-in clean-up stopped (docs/dictation.md §3.19); absent when there is
+   *  nothing to say, or once the user closed it. */
+  refine_retired: refineRetiredSchema.optional(),
   /** The built-in service's usage today and this device's record (docs/dictation.md §27). */
   usage: usageViewSchema.default(emptyUsageView),
 });
@@ -3808,6 +3836,8 @@ export const uiEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("phone_outbox"), too_large: z.array(z.string()) }),
   /** The built-in clean-up service's notice came or went (§3.6). */
   z.object({ type: z.literal("refine_notice"), notice: refineNoticeSchema.nullable() }),
+  /** The notice that the built-in clean-up stopped came, changed or went (§3.19). */
+  z.object({ type: z.literal("refine_retired"), notice: refineRetiredSchema.nullable() }),
   /** The built-in service's usage and this device's record, whole (§27). */
   usageViewSchema.extend({ type: z.literal("usage") }),
   /** What the local models can run on (§10.6), reported once by the desktop shell. */
@@ -4050,6 +4080,11 @@ export interface CommandArgs {
     kind: ServiceKind;
     value: string | null;
   };
+  /** Run `settings_set_engines` or `provider_key_set` and wait for how it ended (docs/dictation.md
+   *  §3.19): the call rejects with the core's reason when nothing was saved, and no `error` event
+   *  repeats it. The commands themselves resolve once the core has them, saved or not. The forms go
+   *  through `saveProvider` (provider-save.ts). */
+  core_commit: { command: CommittedCommand };
   /** 重新检查 (docs/dictation.md §3.5): forget which models of `kind` ran out of quota; answered
    *  by an `engines` event. */
   engines_quota_reset: { kind: ServiceKind };
@@ -4302,6 +4337,8 @@ export interface CommandArgs {
   home_sync_names: undefined;
   /** Close the built-in clean-up service's notice (§3.6); it stays away a day. */
   refine_notice_close: undefined;
+  /** Close the notice that the built-in clean-up stopped (§3.19), for good. */
+  refine_retired_close: undefined;
   /** Ask the built-in service for this device's usage now (§27); answered by a `usage` event. */
   usage_refresh: undefined;
   /** Close a usage notice for the rest of the day (§27). */
@@ -4508,6 +4545,11 @@ export type ArgsOf<C extends CommandName> = CommandArgs[C] extends undefined
   ? []
   : [args: CommandArgs[C]];
 
+/** The commands a form waits for (`core_commit`), in the tagged form the bridge reads. */
+export type CommittedCommand =
+  | ({ command: "settings_set_engines" } & CommandArgs["settings_set_engines"])
+  | ({ command: "provider_key_set" } & CommandArgs["provider_key_set"]);
+
 /** The idle pairing snapshot the core starts with. */
 export function idleSnapshot(): Snapshot {
   return {
@@ -4672,6 +4714,13 @@ export function applyEvent(state: UiState, event: UiEvent): UiState {
         return rest;
       }
       return { ...state, refine_notice: event.notice };
+    }
+    case "refine_retired": {
+      if (event.notice === null) {
+        const { refine_retired: _gone, ...rest } = state;
+        return rest;
+      }
+      return { ...state, refine_retired: event.notice };
     }
     case "usage": {
       const { type: _type, ...usage } = event;

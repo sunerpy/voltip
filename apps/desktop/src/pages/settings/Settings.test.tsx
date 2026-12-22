@@ -1167,7 +1167,7 @@ describe("Settings · 热键", () => {
     expect(within(edit).getByText("E")).toBeInTheDocument();
     expect(screen.getByTestId("edit-hotkey-status")).toHaveTextContent("已保存 · 快捷键已生效");
     // The built-in refine key is there: no warning.
-    expect(screen.queryByText(/需要 AI 润色服务/)).toBeNull();
+    expect(screen.queryByText(/需要 AI 服务/)).toBeNull();
     // Recording the edit chord closes the dictation recorder (one recorder at a time).
     await user.click(screen.getByRole("button", { name: "重新录制" }));
     expect(dictation).toHaveAttribute("data-recording", "true");
@@ -1437,6 +1437,6 @@ describe("Settings · 热键", () => {
     });
     renderApp({ path: "/settings/hotkey", backend });
     await screen.findByTestId("edit-hotkey-recorder");
-    expect(screen.getByText("需要 AI 润色服务：先在「AI 模型」页配置服务商")).toBeInTheDocument();
+    expect(screen.getByText("需要 AI 服务：请在「AI 模型」页添加并设为当前")).toBeInTheDocument();
   });
 });

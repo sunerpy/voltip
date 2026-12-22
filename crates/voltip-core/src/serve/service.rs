@@ -17,7 +17,7 @@ use super::profile::{Catalog, Defaults, ModelInfo, ProfileError, Recipe, model_l
 use crate::dictation::fallback::QuotaLedger;
 use crate::dictation::long::{self, EnergySegmenter, SEGMENT_ATTEMPTS};
 use crate::dictation::ports::{DictationError, MIN_RECORDING, PCM_SAMPLE_RATE_HZ, Refiner, Segmenter, SegmenterFactory, Transcriber};
-use crate::dictation::{EngineFactory, engine_clients, steps, wav};
+use crate::dictation::{EngineFactory, RefineFailure, engine_clients, steps, wav};
 use crate::engines::{BuiltIn, EngineIssue, EngineSettings, LocalDevice, ResolvedEngines, UserSecrets};
 use crate::models::{CancelToken, ModelManager, ModelState};
 use crate::presets::{CustomPreset, PresetRef, PresetStore};
@@ -458,6 +458,16 @@ pub fn not_ready(engines: &ResolvedEngines) -> Option<String> {
     }
 }
 
+/// `cleaned`, a clean-up that did not run, with the reason its caller can act on when no service
+/// was there to run it: the provider's missing key or model, or that the built-in clean-up
+/// stopped (docs/dictation.md §3.19). The failure's kind stays what it was.
+fn not_cleaned(engines: &ResolvedEngines, cleaned: steps::CleanUp) -> steps::CleanUp {
+    match (cleaned.refine_failure, engines.refine_issue) {
+        (Some(RefineFailure::Unconfigured), Some(issue)) => steps::CleanUp { refine_error: Some(issue.message(ServiceKind::Llm).to_owned()), ..cleaned },
+        _ => cleaned,
+    }
+}
+
 /// The local speech service: the defaults a host started with over a [`StateSource`].
 pub struct Service {
     source: Arc<dyn StateSource>,
@@ -544,7 +554,7 @@ impl Service {
                 Some(refiner) => steps::run_refine(refiner.as_ref(), &corrected.text, &recipe.hints, recipe.script).await,
                 None => steps::CleanUp::skipped(&corrected.text, None),
             },
-            steps::RefinePlan::Skip { failure } => steps::CleanUp::skipped(&corrected.text, failure),
+            steps::RefinePlan::Skip { failure } => not_cleaned(&state.engines, steps::CleanUp::skipped(&corrected.text, failure)),
         };
         let ruled = steps::apply_rules(&recipe.vocabulary, &cleaned.text);
         let text = if ruled.text.trim().is_empty() { String::new() } else { ruled.text };

@@ -16,6 +16,7 @@ async function createBackend(): Promise<Backend> {
     const {
       MOCK_ENGINE_BUILTIN,
       MockBackend,
+      mockOptionsFromQuery,
       sampleDevices,
       sampleHistory,
       sampleSuggestionTakes,
@@ -51,6 +52,9 @@ async function createBackend(): Promise<Backend> {
           ? usageState
           : "ok",
       ),
+      // `?refine=retired&keys=groq&keystore=fail…`: a build without the built-in clean-up, services
+      // set up already, writes that fail; `mockOptionsFromQuery` lists the parameters.
+      ...mockOptionsFromQuery(query),
     });
   }
   return new TauriBackend();

@@ -119,7 +119,7 @@ pub struct DictationStatus { pub phase: DictationPhase, pub session: u64 /* 递�
 
 | id | 识别 | 润色 | 密钥 |
 |---|---|---|---|
-| `builtin` | ✓ | ✓ | 构建时写入，界面看不到也改不了 |
+| `builtin` | ✓ | 仅自建构建（官方包不带，§3.19） | 构建时写入，界面看不到也改不了 |
 | `local` | ✓（§10） | — | 无 |
 | `openai`、`groq`、`siliconflow`、`aliyun` | ✓ | ✓ | 必填，同一家的两项服务共用一把 |
 | `volcengine_speech`（火山引擎豆包语音）、`tencent`（腾讯云语音识别）、`iflytek`（讯飞语音听写）、`iflytek_rtasr`（讯飞实时语音转写）、`baidu`（百度智能云）、`stepfun`（阶跃星辰），2026-11-04，§3.15 | ✓ | — | 必填；前五家是多个字段（§3.15） |
@@ -136,8 +136,8 @@ pub struct DictationStatus { pub phase: DictationPhase, pub session: u64 /* 递�
 ```rust
 pub struct EngineSettings {                                  // Settings.engines，#[serde(default)]
     pub asr_provider: ProviderId,                            // 默认 builtin；构建里没有内置服务时回落到 local
-    pub llm_provider: ProviderId,                            // 默认 builtin；没有内置服务时为「未选择」
-    pub refine_enabled: bool,                                // 默认 true（场景可按次覆盖，§18）
+    pub llm_provider: ProviderId,                            // 默认 builtin；构建里没有内置润色时状态里为「未选择」（§3.19）
+    pub refine_enabled: bool,                                // 缺省 true；没有内置润色的构建全新安装时写成 false（§3.19；场景可按次覆盖，§18）
     pub providers: BTreeMap<ProviderId, ProviderSettings>,   // 每家的 asr_model / asr_url / llm_model / llm_url
     pub local_model: Option<String>,                         // §10
     pub local_device: LocalDevice, pub local_gpu: Option<String>, pub local_threads: Option<u16>, // §10.6
@@ -151,14 +151,14 @@ pub struct EngineSettings {                                  // Settings.engines
 }
 ```
 
-没有填写的模型与地址取目录里的预设。每家服务商的每项服务只带一到三个推荐模型（只有一个识别模型的服务商，如讯飞、智谱、MiMo 的识别，只带一个），第一个是默认（2026-10-25 用户决定：「所有的provider不需要带内置列表 而是填写了key测试通过后拉取model」「每家留2-3个模型吧」）；其余模型在保存密钥后从服务商自己的模型列表获取（§3.3），推荐模型保证填好密钥就能用，也让没有选过模型的老用户照常使用。`ResolvedEngines::resolve` 把设置、用户密钥和内置服务合成出客户端真正用的配置；识别或润色跑不了时给出 `EngineIssue`（`unavailable` / `key_missing` / `url_missing` / `model_missing` / `model_not_installed` / `no_provider`），界面按它提示，首页按钮在识别就绪前禁用。
+没有填写的模型与地址取目录里的预设。每家服务商的每项服务只带一到三个推荐模型（只有一个识别模型的服务商，如讯飞、智谱、MiMo 的识别，只带一个），第一个是默认（2026-10-25 起）；其余模型在保存密钥后从服务商自己的模型列表获取（§3.3），推荐模型保证填好密钥就能用，也让没有选过模型的老用户照常使用。`ResolvedEngines::resolve` 把设置、用户密钥和内置服务合成出客户端真正用的配置；识别或润色跑不了时给出 `EngineIssue`（`unavailable` / `key_missing` / `url_missing` / `model_missing` / `model_not_installed` / `no_provider` / `builtin_retired`，§3.19），界面按它提示，首页按钮在识别就绪前禁用。
 
 **内置服务**（`voltip_core::engines::BuiltIn`）全部来自编译期 `option_env!`，源码与文档不出现它的主机名（`.github/scripts/check-no-production-hosts.sh` 扫描整棵树；真实值只在 CI secrets 与本机 git 忽略的 `.env.build`）：
 
 | 变量 | 含义 |
 |---|---|
 | `VOLTIP_ASR_URL` / `VOLTIP_ASR_TOKEN` / `VOLTIP_ASR_MODEL` | 识别接口基址（不含 `/v1`）、应用令牌、模型（缺省 `Qwen/Qwen3-ASR-1.7B`） |
-| `VOLTIP_REFINE_URL` / `VOLTIP_REFINE_API_KEY` / `VOLTIP_REFINE_MODEL` | 润色接口基址（OpenAI 兼容）、应用令牌、模型（缺省 `qwen/qwen3.8-27b`）；可用逗号列出多个，第一个是默认 |
+| `VOLTIP_REFINE_URL` / `VOLTIP_REFINE_API_KEY` / `VOLTIP_REFINE_MODEL` | 润色接口基址（OpenAI 兼容）、应用令牌、模型（缺省 `qwen/qwen3.8-27b`）；可用逗号列出多个，第一个是默认。官方包不注入，自建时用 `VOLTIP_WITH_BUILTIN_REFINE=1` 保留（§3.19） |
 
 **内置服务的多个模型**（2026-10-08 用户要求：内置润色提供 Qwen 与 GPT-OSS 等多个模型）：`VOLTIP_REFINE_MODEL`（识别的 `VOLTIP_ASR_MODEL` 同理）可以是逗号分隔的列表，`BuiltIn::models` 按顺序给出，第一个是默认。内置服务卡片在列表多于一个时显示模型下拉框，选中的存为 `providers.builtin.llm_model`；选回第一个时不保存，以后的构建换了默认也跟着走。设置里的模型不在本构建的列表中时用默认模型。候补模型（§3.5）可以是内置服务的另一个模型；内置服务的候补项模型为空时指它卡片上选的那个。内置网关把请求原样转给 Groq，列表里的模型由网关所在账户的免费层提供（2026-10-08 经首尔网关实测 `qwen/qwen3.8-27b`、`openai/gpt-oss-120b`、`openai/gpt-oss-20b` 都回 200）。
 
@@ -229,8 +229,10 @@ Kimi（`api.moonshot.cn` / `api.moonshot.ai`）和智谱 GLM（智谱开放平�
 
 用户需求（2026-10-05）：内置润色服务限流时，界面要有提示，并引导用户改用自己的服务商（例如免费的 Groq 密钥）。此前润色失败只是少了「· 已润色」，原因只以英文字符串存在 `refine_error` 里，界面不显示。内置润色服务用 Groq 免费层，限额按组织计算（`qwen/qwen3.8-27b` 每天 20 万 token），所有用户共用。2026-10-25 起网关在 Groq 拒绝一个内置模型时改用内置列表中的下一个模型（三个模型的额度各自计算），三个都被拒时应用才收到 429；回答里的 `model` 是实际回答的模型，历史记录据此显示（`docs/runbook.md`「自建内置服务」）。这与客户端的候补模型（§3.5，只在额度用完时切换）无关，客户端不需要改动。
 
+官方包不再带内置润色（§3.19），下面的提示只会出现在自带内置润色的自建构建里；原因分类与记录对所有服务商都适用。
+
 - **原因分类**：`voltip_core::RefineFailure { rate_limited, quota, unconfigured, too_long, empty, failed }`，是 `refine_error` 的类别，`refine_error` 仍保留详细说明。`DictationError::RateLimited { service, detail }` 表示服务暂时拒绝（HTTP 429），由 `voltip_cloud::refine_error` 从 `RefineError::RateLimited` 转换而来（识别的 429 不变，仍为 `Asr`）。`DictationError::Overloaded`（「服务繁忙：…」）表示服务暂时处理不过来（HTTP 503，`RefineError::Overloaded`），类别同为 `rate_limited`。两者都不是额度用完，候补模型列表不会因它们切换（§3.5）。失败码对应 `asr` / `refine`。`steps::run_refine` 按错误给出类别，`RefinePlan::Skip` 携带 `unconfigured` / `too_long`，空结果为 `empty`。
-- **记录**：`DictationPhase::Done.refine_failure`、`HistoryEntry.refine_failure`、本机服务的 `ServeOutcome.refine_failure`（`verbose_json` 的 `voltip` 对象），均可省略；旧记录没有这一项。请求失败时（`rate_limited`、`quota`、`failed`），`HistoryEntry.refine_error` 保存客户端报告的原因；没有发出请求（`unconfigured`、`too_long`）和空结果只有类别，不保存。
+- **记录**：`DictationPhase::Done.refine_failure`、`HistoryEntry.refine_failure`、本机服务的 `ServeOutcome.refine_failure`（`verbose_json` 的 `voltip` 对象），均可省略；旧记录没有这一项。请求失败时（`rate_limited`、`quota`、`failed`），`HistoryEntry.refine_error` 保存客户端报告的原因；没有发出请求（`unconfigured`、`too_long`）和空结果只有类别，不保存；本机服务的答复例外，`unconfigured` 时 `refine_error` 写明原因（§3.19）。
 - **提示**（`runtime/notice.rs`，`UiState.refine_notice: Option<RefineNotice { failure, at_ms }>`，事件 `refine_notice { notice }`）：
   - 出现：一次听写结束为 `Done`，`refine_failure` 为 `rate_limited` 或 `quota`，且润色服务商是内置服务。同一类别再次出现时不重复发事件。
   - 消失：之后有一次听写润色成功；润色服务商改为内置服务以外的服务商；用户关闭（命令 `refine_notice_close`，两个壳都注册）。关闭后 `REFINE_NOTICE_SNOOZE_MS = 24 h` 内不再出现，这一记录只在内存里，重启后可能再次出现。
@@ -580,6 +582,48 @@ Kimi（`api.moonshot.cn` / `api.moonshot.ai`）和智谱 GLM（智谱开放平�
 
 **测试**：`voltip-asr` 的 `mistral::tests`（字段与 `context_bias`、两个字母以外的语言不带、长录音分段、错误的种类与 402、测试连接）；`voltip-refine` 的 `mistral_models_are_asked_not_to_reason_or_to_reason_little`、`an_answer_in_chunks_is_its_text_chunks`；`voltip-core` 的 `each_service_offers_the_listed_models_it_can_use`、`vendor_keys_are_shared_and_custom_keys_are_per_service`、`the_provider_picks_a_vendor_protocol_whatever_the_address`、`each_vendor_takes_the_glossary_its_way`；`packages/shared` 的 `provider-marks.test.ts`；IPC 契约夹具。
 
+### 3.19 官方包不带内置润色（2026-12-22）
+
+应用的内置 AI 润色已停止：它由所有用户共用一份额度，用户增多后已无法保证正常使用。识别不受影响，仍由内置识别服务或用户所选的服务完成；网站的在线体验（识别与润色）也不受影响。需要润色、语音编辑或用预设处理历史时，用户设置自己的 AI 服务。
+
+**判定**：`BuiltIn::refine_retired()` = 构建带内置识别、不带内置润色。官方包不注入 `VOLTIP_REFINE_*`，正好是这种形状。源码构建两样都没有，不算停止，照旧是「未选择服务商」；自建构建带着自己的润色时，行为与以前相同。
+
+**设置不改写**：`llm_provider: builtin`、`refine_enabled`、预设和候补列表原样保留，也不会因为已经存有某家的密钥就自动切换：文字只发给用户自己选择的服务。
+
+- `llm_provider` 是 `builtin` 时，`EngineStatus.llm_provider` 为空，`refine_issue` 为 `builtin_retired`（`EngineIssue::BuiltinRetired`），不再是 `no_provider`；选了别家的，仍报那一家自己的问题（如 `key_missing`）。
+- 候补列表里的内置润色显示为 `builtin_retired`，运行时跳过，其余候补的顺序和启用条件不变。当前选择是内置润色时候补不启用（§3.5：候补只替可用的选择接手）。
+- 听写照常插入识别文字，`refine_failure` 为 `unconfigured`；语音编辑按下即以 `edit_unavailable` 失败，不开麦克风、不动选区。
+- 没有可用服务时，核心的说明都写出去向（「请在「AI 模型」页添加并设为当前」）：`REFINE_UNCONFIGURED`、`EDIT_NEEDS_REFINE`、`PRESET_TRY_UNCONFIGURED`、`PROCESS_UNCONFIGURED`。失败码不变。
+
+**全新安装**：没有保存过 `settings.json`（包括没有被隔离的损坏文件）、历史为空、构建不带内置润色时，核心把 `refine_enabled` 写成 `false` 并立即保存，下次启动就不会被当成老用户。`EngineSettings::default()` 与缺省解析仍为 `true`：没有这一项的旧文件，含义不变。
+
+**提示**：`UiState.refine_retired: Option<RefineRetired { scenes }>`（没有时不上 wire），事件 `refine_retired { notice }`。`scenes` 是启用着、并且单独开启润色的场景数。
+
+- 出现：上面的判定成立，`llm_provider` 是 `builtin`，用户没有关闭过，并且全局开关打开或 `scenes > 0`。
+- 消失：选了别的润色服务商；全局关闭且没有场景单独开启；用户关闭（`refine_retired_close`，写入 `Settings.refine_retired_seen`，重启后也不再出现；为假时不写出）。
+- 设置和场景变化时重新计算（`runtime/notice.rs` 的 `retired`），有变化才发事件。§3.6 的繁忙提示逻辑不变，官方包不会再触发。
+
+**保存服务商的结果**：命令默认不等核心，拒绝以 `error` 事件回来，所以表单曾在写入之前就提示成功；它还先写设置、后写密钥，密钥没存进去时服务商已经切换。
+
+- `core_commit { command }` 执行 `provider_key_set` 或 `settings_set_engines` 并等待结果（`Bridge::commit`，最多 `COMMIT_WAIT = 120 s`，因为系统钥匙串可能要用户确认）。拒绝就是这次调用的错误，不再另发 `error` 事件。其他命令不能用它。
+- `packages/shared/src/provider-save.ts` 是两端共用的流程：先写密钥，成功后再写设置（切换服务商、开启润色在同一次写入里），任一步失败就停下，返回已保存到哪一步和原因。表单只在两步都成功后提示成功；密钥已保存、设置没有写入时，表单保留并说明。
+- `Runtime::set_engines` 先写文件再生效：没有写入的设置不会在内存里先用起来（`regression_engines_that_could_not_be_written_are_not_used`）。
+- `otherKeyUse`：删除密钥前，另一项服务正在用同一把密钥时先说明影响。
+
+**界面共用的归纳**（`packages/shared/src/polish.ts`）：`configuredPolishServices` 按目录顺序列出凭据与模型都就绪的个人服务及文字的去向；`polishStatus` 归纳润色现在的状态（就绪、已关闭、待配置、内置已停止、边说边输入时不润色、候补接替）。
+
+**用量**：`UsageView.builtin_refine` 为假时界面不显示内置润色的次数和提醒（§27.6）。
+
+**教程**：`guide_open { page: "groq" }` 打开使用指南的「用 Groq 识别与润色」（`GuidePage::Groq`）。
+
+**本机服务**：识别照常。请求要求润色而没有可用的服务时，`refine_failure` 仍为 `unconfigured`，`refine_error` 写明原因；`voltip-server --check` 的「AI 润色」一行写「未配置（内置 AI 润色已停止提供，语音识别不受影响）」（§23.5）。
+
+**构建**：`scripts/lib/build-env.sh` 读完 `.env.build` 后去掉所有 `VOLTIP_REFINE_*` 并打印一行说明（不含值），打包脚本和 `make desktop-dev` 都经过它，以前填好的文件不会把内置润色带回来；自建时设 `VOLTIP_WITH_BUILTIN_REFINE=1` 保留。`require-builtin-engines.sh` 与发布候选的 `prepare` 只要求识别与中继（候选另要设备票据），`release-candidate.yml` 不出现 `VOLTIP_REFINE_`。二进制的密钥扫描不变。
+
+**开发预览**：`MockBackend` 的 `builtinRefine: false`（或 `setBuiltinRefine(false)`）换成不带内置润色的形状。电脑和手机的开发页面用地址参数打开：`?refine=retired`，可再加 `keys=groq,aliyun`（已保存的密钥）、`llm=groq`（当前润色服务商）、`polish=off`（关闭润色）、`scenes=polish`（一个单独开启润色的场景）、`keystore=fail` 与 `settings=fail`（密钥或设置写不进去）。
+
+**测试**：`engines.rs@a_build_whose_built_in_clean_up_stopped_says_so_and_keeps_recognising`、`a_stopped_built_in_clean_up_in_the_fallback_list_is_named_and_skipped`；`crates/voltip-core/tests/refine_retired.rs`（全新安装与老用户、听写与语音编辑、提示随开关和场景变化、关闭后重启、其他构建没有提示、`Answered` 的答复、写不进去的设置）；`voltip-tauri-bridge` 的 `a_commit_answers_with_what_the_core_said` 与 IPC 契约夹具；`packages/shared/src/{provider-save,polish,refine-retired}.test.ts`；`scripts/release/test_build_env.py`、`scripts/release/test_release_workflows.py@test_the_packages_carry_the_built_in_recognition_and_no_built_in_clean_up`。
+
 ## 4. 历史记录（`voltip_core::history`）
 
 ```rust
@@ -723,6 +767,8 @@ pub struct HistoryEntry {
 | `dictation_cancel` | `DictationCancel` | — |
 | `settings_set_engines` | `SettingsSetEngines { engines }` | `EngineSettings` 全量（含 `asr_provider` / `local_model` / `provider_preview` / `local_preview`，§3 §10 §11.10；`output_mode` / `vad_trim`，§12） |
 | `provider_key_set` | `ProviderKeySet { provider, kind, value }` | `kind: "asr" \| "llm"`，`value: string \| null`（§3） |
+| `core_commit` | —（`Bridge::commit`） | `command: { command: "provider_key_set" \| "settings_set_engines", … }`：执行并等待结果，拒绝是这次调用的错误，不发 `error` 事件（§3.19） |
+| `refine_retired_close` | `RefineRetiredClose` | —：关闭「内置 AI 润色已停止」的提示，持久化（§3.19） |
 | `provider_probe` | `ProviderProbe { provider, kind, base_url, key, model }` | 测试连接，结果为 `provider_probe` 事件（§3） |
 | `history_delete` | `HistoryDelete { id }` | uuid |
 | `history_clear` | `HistoryClear` | — |
@@ -763,6 +809,9 @@ pub struct HistoryEntry {
 | `EngineSettings` | `output_language?: string`（语言代码或 `source`；缺省 = 跟随原文，不写出） | AI 润色写出的语言（§21.7） |
 | `SceneOverrides` | `output_language?: string \| null`（语言代码或 `source`） | 场景的输出语言（§21.7） |
 | `HistoryEntry` | `output_language?: string` | 这条是按这种语言写出的译文（§21.7）；学习建议不从它学习 |
+| `UiState`、`refine_retired` 事件 | `refine_retired?: { scenes: number }`；事件载荷 `{ notice: { scenes } \| null }` | 内置润色已停止的提示（§3.19） |
+| `Settings` | `refine_retired_seen: bool`（缺省 `false`，为假时不写出） | 用户关闭过上面的提示（§3.19） |
+| `UsageView` | `builtin_refine: bool`（缺省 `false`） | 构建里有没有内置润色（§3.19、§27.6） |
 
 桌面 shell：热键的每个 press / release 都作为 `HotkeyEdge { source: "hotkey" }` 送核心（§13；UI 按钮仍走 `dictation_start/stop/cancel`）；悬浮胶囊状态映射 `Listening→listening`、`Processing→processing`、`Done→inserted`、`Failed→error`、`Cancelled→cancelled`，`Idle` → 隐藏。录音期间 `audio_meter_start` 订阅核心的电平广播（`CoreHandle::levels()`），不再第二次打开设备。`settings_set_microphone { device: string | null }` 选择录音设备（§6「麦克风」）。
 
@@ -779,7 +828,7 @@ pub struct HistoryEntry {
 
 ## 7. 内置服务的部署
 
-内置服务是任何提供 OpenAI 兼容 `/v1/audio/transcriptions` 与 `/v1/chat/completions` 的端点。发行构建通常把它指向一个自己运营的网关：网关校验应用令牌，再转发到真正的识别模型（例如 vLLM 上的 Qwen3-ASR）和润色服务商，服务商密钥只留在网关。做法与注意事项见 `docs/runbook.md`。
+内置服务是任何提供 OpenAI 兼容 `/v1/audio/transcriptions` 与 `/v1/chat/completions` 的端点。官方包只带其中的识别，润色由用户自己的服务完成（§3.19）；自建时可以两样都带。发行构建通常把它指向一个自己运营的网关：网关校验应用令牌，再转发到真正的识别模型（例如 vLLM 上的 Qwen3-ASR）和润色服务商，服务商密钥只留在网关。做法与注意事项见 `docs/runbook.md`。
 
 ## 8. 尚未实现
 
@@ -2121,7 +2170,7 @@ Rust：`scenes` 单测（校验与规范形式、上限、应用 id 规范化、
 
 ### 19.8 前端
 
-设置 › 热键：听写组合键下方一行「编辑选中文本」录制器（复用 `useChordRecorder`，写 `settings_set_edit_hotkey`，可关闭）+ 一句说明 + 注册状态（`edit_registered` / `edit_error`）；润色未配置时注明「需要 AI 润色服务」。胶囊：`kind = edit` 时状态 tag 为「编辑」，有实时预览时字幕是指令；处理中 `refining` 显示「改写中…」，完成显示「已替换 N 字」；五个新失败码本地化。历史页：编辑条目带「编辑」徽标，行文为「指令 → 结果」，详情里原选区可展开。`MockBackend`：`setSelection(text | null)` 模拟前台选区，`hotkey_edge { purpose: "edit" }` 按同一语义走 listening → transcribing → refining → inserting → done 并写一条 `kind: edit` 的历史；无选区 / 润色密钥缺失 / 过长 / 前台是终端（假探针 `foregroundApp` 的 id 属于身份平台的终端表，`isTerminalApp`，与 Rust 同一份表）按 19.4 失败。中英字典同步。
+设置 › 热键：听写组合键下方一行「编辑选中文本」录制器（复用 `useChordRecorder`，写 `settings_set_edit_hotkey`，可关闭）+ 一句说明 + 注册状态（`edit_registered` / `edit_error`）；润色未配置时注明「需要 AI 服务：请在「AI 模型」页添加并设为当前」。胶囊：`kind = edit` 时状态 tag 为「编辑」，有实时预览时字幕是指令；处理中 `refining` 显示「改写中…」，完成显示「已替换 N 字」；五个新失败码本地化。历史页：编辑条目带「编辑」徽标，行文为「指令 → 结果」，详情里原选区可展开。`MockBackend`：`setSelection(text | null)` 模拟前台选区，`hotkey_edge { purpose: "edit" }` 按同一语义走 listening → transcribing → refining → inserting → done 并写一条 `kind: edit` 的历史；无选区 / 润色密钥缺失 / 过长 / 前台是终端（假探针 `foregroundApp` 的 id 属于身份平台的终端表，`isTerminalApp`，与 Rust 同一份表）按 19.4 失败。中英字典同步。
 
 ### 19.9 门禁
 
@@ -2538,7 +2587,7 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 - 返回格式：
   - `json`（缺省）：只有 `{"text"}`。
   - `text`：`text/plain; charset=utf-8`。
-  - `verbose_json`：`{"task":"transcribe","language","duration","text","segments":[],"voltip":{…}}`。`language` 是实际用的语言提示（没有时为 null），`duration` 是秒数；`voltip` 是这一次的处理详情 `ServeOutcome`：`text`、`raw_text`（识别和字形转换之后、词典之前）、`refined`、`refine_error`、`preset { id, name }`、`scene { id, name, builtin? }`、`language`、`asr_model`、`refine_model`、`asr_ms`、`refine_ms`、`duration_ms`、`segments`（分段数：整段为 1，长录音为切出的段数，没听到说话为 0）。不提供时间戳，`segments` 总是空数组，`srt`、`vtt` 返回 400。
+  - `verbose_json`：`{"task":"transcribe","language","duration","text","segments":[],"voltip":{…}}`。`language` 是实际用的语言提示（没有时为 null），`duration` 是秒数；`voltip` 是这一次的处理详情 `ServeOutcome`：`text`、`raw_text`（识别和字形转换之后、词典之前）、`refined`、`refine_error`、`refine_failure`（要求润色而没有可用的服务时为 `unconfigured`，`refine_error` 写明原因，§3.19）、`preset { id, name }`、`scene { id, name, builtin? }`、`language`、`asr_model`、`refine_model`、`asr_ms`、`refine_ms`、`duration_ms`、`segments`（分段数：整段为 1，长录音为切出的段数，没听到说话为 0）。不提供时间戳，`segments` 总是空数组，`srt`、`vtt` 返回 400。
 - 没听到说话（短于 300 ms、静音、识别为空、规则执行后为空）：200，文字为空，不算错误。
 - 错误用 OpenAI 的格式 `{"error":{"message","type","code"}}`，`message` 是中文说明：
 
@@ -2627,7 +2676,7 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
   - **报告**：`--check` 列出用到的变量名，启动日志只记变量名，从不打印密钥。
   - 两种方式都没有提供密钥时，需要密钥的服务商按未配置处理，内置服务不受影响。
   - App 本身仍只读钥匙串。用户文档建议用 systemd 的 `EnvironmentFile=` 加 0600 文件，并说明同一用户的其他进程能读到服务进程的环境变量。
-- **`--check`** 打印数据目录、地址、令牌文件、识别与润色服务（`内置服务 · <模型>`）、默认处理方式、语言与字形、上限、提示（如 Paseo 不设 `language` 时会发 `en`、所选模型是流式模型时整段上传按实时速度处理）和状态。
+- **`--check`** 打印数据目录、地址、令牌文件、识别与润色服务（`内置服务 · <模型>`；润色设为内置服务而构建不带内置润色时写「未配置（内置 AI 润色已停止提供，语音识别不受影响）」，§3.19）、默认处理方式、语言与字形、上限、提示（如 Paseo 不设 `language` 时会发 `en`、所选模型是流式模型时整段上传按实时速度处理）和状态。
 - **CA 证书**（`https_unavailable`）：云端识别与润色（包括内置服务）由 rustls-platform-verifier 用系统的证书库验证，没有装 `ca-certificates` 的精简系统（如 `ubuntu:24.04` 容器镜像）上每个 HTTPS 客户端都建不起来（2026-10-04 容器验收发现：`--check` 仍说可用，每个请求都失败）。服务端启动时试建一次客户端：识别走云端时，`--check` 判定不可用（退出码 1）、服务不启动，并说明要安装 `ca-certificates`；只有润色走云端时记一条警告，识别结果按原文返回。不改信任来源：没有回退到内置的 Mozilla 根证书。
 - **退出**：收到信号后停止接收新请求，排队的请求返回 503；在途的请求最多再等 30 s，仍未结束的直接放弃（`Runtime::shutdown_timeout(1 s)` 不等无法中断的推理线程），删除 `serve/uploads/` 里剩下的临时文件，日志里记下放弃了几个请求，以退出码 0 结束。每条退出路径都先刷新 stdout 和 stderr，再调用 `exit_process`（`src/exit.rs`，与桌面壳的相同）：Linux 上是 `_exit`，不运行 C/C++ 的退出处理器，原因见 §10.6。crate 的 lint 与桌面壳相同：`unsafe_code = "deny"`，唯一的例外是这个函数。
 - **MedASR**：服务端不提供有使用条款的模型（§10.10）：`--list-models` 不列出 MedASR，`--download-model medasr` 退出码 2；`--local-model medasr` 时 `--check` 显示「（medasr，不提供）」和原因，请求按未就绪拒绝。
@@ -2967,7 +3016,7 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 
 ### 27.6 状态、命令与事件
 
-- `UiState.usage: UsageView { builtin, quota?, reported_at?, unavailable, days, asr_origins, refine_purposes, others, others_today, dismissed }`；变化时发 `usage` 事件。`builtin` 为假（构建里没有内置服务）时界面不显示用量。
+- `UiState.usage: UsageView { builtin, builtin_refine, quota?, reported_at?, unavailable, days, asr_origins, refine_purposes, others, others_today, dismissed }`；变化时发 `usage` 事件。`builtin` 为假（构建里没有内置服务）时界面不显示用量；`builtin_refine` 为假（构建里没有内置润色，§3.19）时界面不显示内置润色的次数和提醒，服务端的回报与本机记录仍带润色这一部分。
 - 命令：`usage_refresh`（马上查询）、`usage_notice_dismiss { notice }`（当天不再显示这条提醒）。桌面与两个手机壳的命令表、IPC 契约与夹具同步。
 - `GuidePage::Usage` 打开文档站 recognition/cloud 的「内置服务的用量」一节（英文页为 Built-in usage）。站点不支持自定义锚点，链接用各语言标题自己的锚点。
 

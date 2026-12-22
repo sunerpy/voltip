@@ -785,6 +785,10 @@
   },
   {
     "args": null,
+    "name": "refine_retired_close"
+  },
+  {
+    "args": null,
     "name": "usage_refresh"
   },
   {
@@ -846,5 +850,16 @@
       "text": "今天下午三点开会。"
     },
     "name": "phone_share_text"
+  },
+  {
+    "args": {
+      "command": {
+        "command": "provider_key_set",
+        "kind": "llm",
+        "provider": "groq",
+        "value": "gsk_example_not_a_real_key"
+      }
+    },
+    "name": "core_commit"
   }
 ]

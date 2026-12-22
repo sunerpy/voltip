@@ -783,7 +783,7 @@ struct EditTake {
 }
 
 /// The message of an edit take refused for want of an LLM.
-pub const EDIT_NEEDS_REFINE: &str = "语音编辑需要 AI 润色服务：请先配置润色的 API 密钥";
+pub const EDIT_NEEDS_REFINE: &str = "语音编辑需要 AI 服务，目前尚未配置。请在「AI 模型」页添加并设为当前";
 
 /// Where one segment of a long take is (docs/dictation.md §22).
 #[derive(Clone, Debug, PartialEq, Eq)]

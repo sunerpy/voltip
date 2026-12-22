@@ -568,8 +568,8 @@ impl Injector for NativeInjector {
 /// [`LocalTranscriber`] pointed at the selected model (the loaded recogniser survives settings
 /// changes that keep the model) with `vad_trim` applied (docs/dictation.md §12); the cloud services
 /// come from `voltip-cloud`, which reports a provider that is not ready, or a configuration the
-/// client refuses, on use. No ready clean-up provider means no refiner (the core then explains
-/// "润色未配置").
+/// client refuses, on use. No ready clean-up provider means no refiner (the core then says that no
+/// AI service is set up, `steps::REFINE_UNCONFIGURED`).
 pub fn build_clients(
     engines: &ResolvedEngines,
     local: &LocalTranscriber,

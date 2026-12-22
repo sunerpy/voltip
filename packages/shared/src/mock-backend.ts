@@ -22,6 +22,7 @@ import {
   type ListedModels,
   keyEntry,
   providerSpec,
+  refineRetired,
   resolveEngineStatus,
 } from "./providers";
 import { checkProxySettings, proxyPasswordProblem, proxyProblemCoreText } from "./proxy";
@@ -50,6 +51,7 @@ import {
   type KeptRecording,
   type KeptStatus,
   type CommandArgs,
+  type CommittedCommand,
   type ConsolePage,
   type SiteId,
   type DeviceConnection,
@@ -71,6 +73,7 @@ import {
   type VocabularyHits,
   DEFAULT_PRESET,
   type PreviewDraft,
+  type RefineRetired,
   type RefineFailure,
   type ReplacementRule,
   type RuleDraft,
@@ -247,6 +250,8 @@ import {
   builtinSceneSchema,
   isPhone,
   sceneDraftSchema,
+  defaultEngineSettings,
+  providerIdSchema,
 } from "./schema";
 import {
   type PresetTrial,
@@ -351,6 +356,13 @@ export interface MockBackendOptions {
   /** Which built-in services the preview pretends were compiled in (default: both, with keys);
    *  `{}` is a build without them. */
   builtIn?: { asr?: BuiltInService; llm?: BuiltInService };
+  /** `false`: the built-in recognition alone, as the official builds carry it (docs/dictation.md
+   *  §3.19), whatever `builtIn.llm` says; `setBuiltinRefine` switches it while the preview runs. */
+  builtinRefine?: boolean;
+  /** Why the secret store refuses every key written, from the start (`simulateKeyStoreFailure`). */
+  keyStoreFailure?: string;
+  /** Why no engine setting can be written, from the start (`simulateSettingsFailure`). */
+  settingsFailure?: string;
   /** Providers whose key is already stored (`provider_key_set` adds / removes more). */
   providerKeys?: readonly { provider: ProviderId; kind: ServiceKind }[];
   /** Model ids `provider_probe` answers with; `false` makes every probe fail as `unreachable`. */
@@ -805,7 +817,8 @@ export const MOCK_MODEL_TICKS = 4;
 export const MOCK_MODEL_FILE = "model.int8.onnx";
 
 /** `voltip_core::PRESET_TRY_UNCONFIGURED`: a 试一试 while no clean-up is configured. */
-export const PRESET_TRY_UNCONFIGURED = "尚未配置 AI 润色服务，无法试运行预设";
+export const PRESET_TRY_UNCONFIGURED =
+  "尚未配置 AI 服务，无法试运行预设。请在「AI 模型」页添加并设为当前";
 /** The built-in presets' texts (`presets_builtin`), the bytes the desktop shell answers with (the
  *  Rust side keeps the fixture equal to them). */
 export const MOCK_BUILTIN_PRESET_TEXTS: readonly BuiltinPresetText[] = builtinPresetTextSchema
@@ -997,7 +1010,8 @@ export const MOCK_HOME_NAMES_MS = 300;
 const MOCK_HOME_SAVED_TOKEN = "saved";
 /** The core's texts for the edit refusals (`DictationError` display, §19.4). */
 export const MOCK_NO_SELECTION = "没有选中文本";
-export const MOCK_EDIT_UNAVAILABLE = "edit: 语音编辑需要 AI 润色服务：请先配置润色的 API 密钥";
+export const MOCK_EDIT_UNAVAILABLE =
+  "edit: 语音编辑需要 AI 服务，目前尚未配置。请在「AI 模型」页添加并设为当前";
 export const MOCK_EDIT_IN_TERMINAL = "终端里不支持语音编辑：终端里的选区不能被替换";
 
 /** Simulated device start-up (docs/dictation.md §11 `CaptureReady`): the first samples arrive this
@@ -1384,7 +1398,7 @@ export class MockBackend implements Backend {
   private readonly userKeys = new Set<string>();
   /** For a credential of several fields, the set each stored one is of (docs/dictation.md §3.15). */
   private readonly credentialSets: Record<string, string> = {};
-  private readonly builtIn: { asr?: BuiltInService; llm?: BuiltInService };
+  private builtIn: { asr?: BuiltInService; llm?: BuiltInService };
   private readonly probeModels: Partial<Record<ProviderId, readonly string[]>> | false;
   private readonly engineOverrides: Partial<EngineStatus>;
   /** docs/dictation.md §3.5: the selected model of a service that ran out of quota, and when it
@@ -1496,6 +1510,10 @@ export class MockBackend implements Backend {
         key: true,
       },
     };
+    this.builtinLlm = this.builtIn.llm;
+    if (options.builtinRefine === false) this.builtIn = withoutRefine(this.builtIn);
+    this.keyStoreFailure = options.keyStoreFailure;
+    this.settingsFailure = options.settingsFailure;
     for (const { provider, kind } of options.providerKeys ?? []) {
       const entry = keyEntry(provider, kind);
       if (entry !== undefined) this.userKeys.add(entry);
@@ -1632,6 +1650,7 @@ export class MockBackend implements Backend {
       usage: {
         ...emptyUsageView(),
         builtin: this.builtIn.asr !== undefined || this.builtIn.llm !== undefined,
+        builtin_refine: this.builtIn.llm !== undefined,
         ...structuredClone(options.usage ?? {}),
       },
     };
@@ -1641,6 +1660,29 @@ export class MockBackend implements Backend {
     this.state.models = this.modelsFor(settings.engines);
     this.state.scenes = this.withBuiltinScenes(this.state.scenes);
     this.ignoredBase = [...this.state.vocabulary_ignored];
+    const retired = this.retiredNotice();
+    if (retired !== null) this.state.refine_retired = retired;
+  }
+
+  /** `UiState.refine_retired` (docs/dictation.md §3.19), as the core works it out: the build has the
+   *  built-in recognition without the clean-up, the clean-up is set to it, something asks for it
+   *  (the switch, or a scene that turns it on by itself), and the user did not close the notice. */
+  private retiredNotice(): RefineRetired | null {
+    const { settings } = this.state;
+    if (!refineRetired(this.builtIn) || settings.engines.llm_provider !== "builtin") return null;
+    if (settings.refine_retired_seen === true) return null;
+    const scenes = this.state.scenes.filter(
+      (s) => s.enabled && s.overrides.refine_enabled === true,
+    ).length;
+    return settings.engines.refine_enabled || scenes > 0 ? { scenes } : null;
+  }
+
+  /** Says the notice came, changed or went, once. */
+  private checkRefineRetired() {
+    const notice = this.retiredNotice();
+    const shown = this.state.refine_retired;
+    if (notice?.scenes === shown?.scenes) return;
+    this.emit({ type: "refine_retired", notice });
   }
 
   getState(): Promise<UiState> {
@@ -2241,6 +2283,23 @@ export class MockBackend implements Backend {
    *  core reports `message` and keeps what it had (tests and the dev pages). */
   simulateKeyStoreFailure(message: string | null) {
     this.keyStoreFailure = message ?? undefined;
+  }
+
+  /** From now on no engine setting can be written (`null`: they are written again): the core reports
+   *  `message` and keeps what it had (tests and the dev pages). */
+  simulateSettingsFailure(message: string | null) {
+    this.settingsFailure = message ?? undefined;
+  }
+
+  /** The preview becomes a build with (`true`) or without the built-in clean-up, as an update to or
+   *  from an official build does (tests and the dev pages, docs/dictation.md §3.19). */
+  setBuiltinRefine(on: boolean) {
+    const { llm: _was, ...asr } = this.builtIn;
+    const llm = this.builtinLlm ?? { model: MOCK_ENGINE_BUILTIN.refine_model, key: true };
+    this.builtIn = on ? { ...asr, llm } : asr;
+    this.emit({ type: "usage", ...this.state.usage, builtin_refine: on });
+    this.emit({ type: "engines", ...this.resolveEngines(this.state.settings.engines) });
+    this.checkRefineRetired();
   }
 
   /** From now on another window is in front when a take's text is ready (`false`: the same one
@@ -3106,6 +3165,10 @@ export class MockBackend implements Backend {
     },
     settings_set_engines: (args) => {
       const { engines } = required(args);
+      if (this.settingsFailure !== undefined) {
+        this.emit({ type: "error", message: this.settingsFailure });
+        return;
+      }
       // Mirrors `SetEngines`: an unknown local model id is refused, nothing changes.
       if (engines.local_model != null && !this.catalogueRow(engines.local_model)) {
         this.emit({
@@ -3784,6 +3847,15 @@ export class MockBackend implements Backend {
       if (this.state.refine_notice !== undefined)
         this.emit({ type: "refine_notice", notice: null });
     },
+    // docs/dictation.md §3.19: closed for good, in `settings.json`; nothing to close otherwise.
+    refine_retired_close: () => {
+      if (this.state.refine_retired === undefined) return;
+      this.emit({ type: "settings", ...this.state.settings, refine_retired_seen: true });
+    },
+    // docs/dictation.md §3.19: run by `invoke`, which rejects with what the core refused.
+    core_commit: (args) => {
+      this.committing = required(args).command;
+    },
     // docs/dictation.md §27: the preview's service answers at once with what it has.
     usage_refresh: () => {
       this.emit({ type: "usage", ...this.state.usage });
@@ -3992,6 +4064,14 @@ export class MockBackend implements Backend {
   /** `simulateRefineFailure`: how the next takes' clean-up fails, if it does. */
   private refineFailure: RefineFailure | undefined;
   private keyStoreFailure: string | undefined;
+  private settingsFailure: string | undefined;
+  /** The built-in clean-up `setBuiltinRefine(true)` brings back. */
+  private readonly builtinLlm: BuiltInService | undefined;
+  /** What the command a form waits for was refused with (`core_commit`): said by the form, not by
+   *  an `error` event. */
+  private refusals: string[] | undefined;
+  /** The command `core_commit` carried, until `invoke` runs it. */
+  private committing: CommittedCommand | undefined;
   private windowSwitched = false;
   private pasteRefused = false;
   private portalUnavailable = false;
@@ -4442,7 +4522,29 @@ export class MockBackend implements Backend {
     if (this.role === "desktop" && name === "phone_share_text") throw new Error(SHARE_UNAVAILABLE);
     const payload: CommandArgs[C] | undefined = args[0];
     this.handlers[name](payload);
+    const { committing } = this;
+    this.committing = undefined;
+    if (committing !== undefined) await this.commit(committing);
     await Promise.resolve();
+  }
+
+  /** `Bridge::commit` (docs/dictation.md §3.19): the command runs through `invoke` (so a test sees
+   *  it there), and what the core refused it with is this call's error. */
+  private async commit(command: CommittedCommand): Promise<void> {
+    const refusals: string[] = [];
+    this.refusals = refusals;
+    try {
+      if (command.command === "provider_key_set") {
+        const { command: name, ...args } = command;
+        await this.invoke(name, args);
+      } else {
+        const { command: name, ...args } = command;
+        await this.invoke(name, args);
+      }
+    } finally {
+      this.refusals = undefined;
+    }
+    if (refusals[0] !== undefined) throw new Error(refusals[0]);
   }
 
   // ---- remote-side simulation ------------------------------------------------------------------
@@ -7334,6 +7436,10 @@ export class MockBackend implements Backend {
   }
 
   private emit(event: UiEvent) {
+    if (event.type === "error" && this.refusals !== undefined) {
+      this.refusals.push(event.message);
+      return;
+    }
     const glossaryInput = event.type === "dictionary" || event.type === "scenes";
     const hadGlossary = glossaryInput && this.hasGlossary();
     this.state = applyEvent(this.state, event);
@@ -7344,7 +7450,16 @@ export class MockBackend implements Backend {
     if (glossaryInput && hadGlossary !== this.hasGlossary()) {
       this.emit({ type: "engines", ...this.resolveEngines(this.state.settings.engines) });
     }
+    // docs/dictation.md §3.19: the settings and the scenes decide whether the notice is there.
+    if (event.type === "settings" || event.type === "scenes") this.checkRefineRetired();
   }
+}
+
+/** `builtIn` with the recognition alone (docs/dictation.md §3.19). */
+function withoutRefine(builtIn: { asr?: BuiltInService; llm?: BuiltInService }): {
+  asr?: BuiltInService;
+} {
+  return builtIn.asr === undefined ? {} : { asr: builtIn.asr };
 }
 
 /** What an import job was asked for and how far it got (docs/dictation.md §31). */
@@ -7401,7 +7516,8 @@ function mockPresetOutput(preset: PresetId | undefined, text: string): string {
 }
 
 /** `voltip_core::history::process::PROCESS_UNCONFIGURED`. */
-export const MOCK_PROCESS_UNCONFIGURED = "尚未配置 AI 润色服务，无法用预设处理";
+export const MOCK_PROCESS_UNCONFIGURED =
+  "尚未配置 AI 服务，无法用预设处理。请在「AI 模型」页添加并设为当前";
 /** `voltip_core::history::process::PROCESS_ENTRY_GONE`. */
 export const MOCK_PROCESS_ENTRY_GONE = "这条记录已删除";
 
@@ -7561,6 +7677,65 @@ export function sampleDevices(now = Math.floor(Date.now() / 1000)): DeviceView[]
 /** The built-in service's states the previews show (docs/dictation.md §27; Penpot 「用量与额度」
  *  board 11): under 80 %, from 80 % on, at the limit, the counting period, unknown. */
 export type SampleUsageState = "ok" | "near" | "out" | "count" | "unknown";
+
+/** The parameters of a dev page's address that shape its preview (docs/dictation.md §3.19), as
+ *  options for the `MockBackend` it opens with; the ones not named keep the preview's own:
+ *  - `refine=retired`: the built-in recognition without the built-in clean-up, as the official
+ *    builds carry it: the notice, the reason on the AI 模型 page, the row of the fallback models;
+ *  - `keys=groq,aliyun`: these providers' keys are saved already;
+ *  - `llm=groq`: the clean-up is set to this provider;
+ *  - `polish=off`: the AI polish is off;
+ *  - `scenes=polish`: one enabled scene turns the AI polish on by itself;
+ *  - `keystore=fail`: the secret store refuses every key;
+ *  - `settings=fail`: no engine setting can be written. */
+export function mockOptionsFromQuery(
+  query: Pick<URLSearchParams, "get">,
+): Pick<
+  MockBackendOptions,
+  "builtinRefine" | "providerKeys" | "settings" | "scenes" | "keyStoreFailure" | "settingsFailure"
+> {
+  const named = (query.get("keys") ?? "")
+    .split(",")
+    .flatMap((id) => providerIdSchema.safeParse(id.trim()).data ?? []);
+  const llm = providerIdSchema.safeParse(query.get("llm")).data;
+  const off = query.get("polish") === "off";
+  const engines = {
+    ...defaultEngineSettings(),
+    ...(llm === undefined ? {} : { llm_provider: llm }),
+    ...(off ? { refine_enabled: false } : {}),
+  };
+  return {
+    ...(query.get("refine") === "retired" ? { builtinRefine: false } : {}),
+    ...(named.length === 0
+      ? {}
+      : {
+          providerKeys: named.flatMap((provider) => BOTH_KINDS.map((kind) => ({ provider, kind }))),
+        }),
+    ...(llm === undefined && !off ? {} : { settings: { engines } }),
+    ...(query.get("scenes") === "polish" ? { scenes: [polishingScene()] } : {}),
+    ...(query.get("keystore") === "fail" ? { keyStoreFailure: MOCK_KEY_STORE_FAILURE } : {}),
+    ...(query.get("settings") === "fail" ? { settingsFailure: MOCK_SETTINGS_FAILURE } : {}),
+  };
+}
+
+const BOTH_KINDS: readonly ServiceKind[] = ["asr", "llm"];
+/** What a locked keychain makes the core say (`IdentityError::StoreUnavailable`). */
+export const MOCK_KEY_STORE_FAILURE = "secret store unavailable: the keychain is locked";
+/** What a full disk makes the core say (`CoreError::Settings`). */
+export const MOCK_SETTINGS_FAILURE = "settings: No space left on device (os error 28)";
+
+/** An enabled scene that turns the AI polish on by itself. */
+function polishingScene(): Scene {
+  return {
+    id: "9d3c1f52-6b7a-4e0c-9a51-2f8e4c7b1a90",
+    name: "邮件",
+    enabled: true,
+    match: { apps: ["thunderbird"], title_contains: [] },
+    overrides: { refine_enabled: true },
+    created_at_ms: 0,
+    updated_at_ms: 0,
+  };
+}
 
 /** A week of built-in use on this computer and today's report in `state`, for demos and screenshots:
  *  recognition in minutes and clean-ups, against 60 minutes and 100 a day. */

@@ -2128,8 +2128,12 @@
     "failure": "rate_limited",
     "at_ms": 1727400000000
   },
+  "refine_retired": {
+    "scenes": 1
+  },
   "usage": {
     "builtin": true,
+    "builtin_refine": true,
     "quota": {
       "mode": "limit",
       "basis": "device",

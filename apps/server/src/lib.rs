@@ -20,7 +20,7 @@ use voltip_core::serve::{
     Defaults, FileSource, FileSourceConfig, ListenConfig, MAX_CONCURRENCY, Service, StateSource, default_token_path, load_or_create_token, not_ready,
     uploads_dir,
 };
-use voltip_core::{BuiltIn, CoreConfig, ModelManager, ProviderId, ResolvedEngines, UserSecrets};
+use voltip_core::{BuiltIn, CoreConfig, EngineIssue, ModelManager, ProviderId, ResolvedEngines, UserSecrets};
 use voltip_identity::SecretStore;
 use voltip_serve::ServeHandle;
 
@@ -337,6 +337,8 @@ pub fn check(options: &ServeOptions, data_dir: &Path, wiring: Wiring, out: &mut 
     let _ = writeln!(out, "语音识别：{asr}");
     let llm = match (&engines.refine, engines.llm_provider) {
         (Some(remote), Some(id)) => format!("{} · {}{}", provider(id), remote.model, interface(remote)),
+        // docs/dictation.md §3.19.
+        _ if engines.refine_issue == Some(EngineIssue::BuiltinRetired) => "未配置（内置 AI 润色已停止提供，语音识别不受影响）".to_owned(),
         _ => "未配置".to_owned(),
     };
     let _ = writeln!(out, "AI 润色：{llm}");

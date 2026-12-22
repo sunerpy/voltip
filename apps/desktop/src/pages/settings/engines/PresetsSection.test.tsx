@@ -169,7 +169,9 @@ describe("AI 模型 · 预设 (docs/dictation.md section 21)", () => {
     const trial = within(await screen.findByRole("dialog", { name: "新建预设" })).getByTestId(
       "preset-trial",
     );
-    expect(trial).toHaveTextContent("尚未配置 AI 润色服务，无法试运行。");
+    expect(trial).toHaveTextContent(
+      "尚未配置 AI 服务，无法试运行。请在「AI 模型」页添加并设为当前。",
+    );
     expect(within(trial).getByRole("button", { name: "运行" })).toBeDisabled();
   });
 

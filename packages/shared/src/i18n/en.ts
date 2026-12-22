@@ -325,7 +325,8 @@ export const en: Messages = {
       selection_too_long:
         "The built-in service can edit up to 2,000 characters. Choose your own AI service for longer text.",
       selection: "Could not read the selection: {reason}",
-      edit_unavailable: "Editing needs the AI polishing service; set its key first",
+      edit_unavailable:
+        "Editing needs an AI service: add one under AI models and set it as current",
       edit_in_terminal: "Voice edit is off in terminals: a terminal's selection cannot be replaced",
       home_unavailable:
         "Home Assistant is not set up: enter its address and token in Settings › Smart home",
@@ -407,6 +408,49 @@ export const en: Messages = {
     },
     body: "Your last dictation was not polished: the recognised text went in. Under AI models you can use a provider of your own, for example with a free Groq key.",
     open: "Open AI models",
+  },
+  refineRetired: {
+    title: "The built-in AI polish has stopped; speech recognition works as before",
+    body: "To have your text tidied up or to edit by voice, choose an AI service of your own.",
+    useConfigured: "Use {provider}, already set up",
+    chooseConfigured: "Use a service already set up",
+    configured: "{provider} · {model}",
+    configureOther: "Set up another service",
+    configureGroq: "Set up Groq",
+    chooseOther: "Choose another service",
+    recognitionOnly: "Use speech recognition only",
+    turnedOff: "AI polish is off; the recognised text goes in as it is",
+    guide: "Read the guide",
+    scenes: {
+      one: "{n} scene turns on AI polish by itself",
+      other: "{n} scenes turn on AI polish by themselves",
+    },
+    openScenes: "Go to scenes",
+    close: "Close this notice",
+  },
+  polish: {
+    state: {
+      ready: "Ready",
+      off: "Off",
+      unconfigured: "To be set up · recognition only",
+      builtin_retired: "To be set up · recognition only",
+      live_inject: "No polish while typing as you speak",
+      stand_in: "A fallback model is standing in",
+    },
+    detail: {
+      ready: "{provider} · {model}",
+      off: "The recognised text goes in as it is",
+      unconfigured: "{provider}: {issue}",
+      noProvider: "No AI service chosen; the recognised text goes in as it is",
+      builtin_retired:
+        "The built-in AI polish is no longer offered; speech recognition is not affected. Add an AI service of your own and set it as current.",
+      live_inject: "To have text polished, set the output to “All at once”",
+      stand_in: {
+        quota: "{selected} has used up its quota; {provider} · {model} is in use",
+        outage: "{selected} failed; {provider} · {model} is in use",
+      },
+    },
+    configure: "Set up an AI service",
   },
   usage: {
     title: "Today's usage",
@@ -1736,6 +1780,7 @@ export const en: Messages = {
     currentNone: "Now: none",
     inUse: "In use",
     setCurrent: "Set as current",
+    setCurrentAndPolish: "Set as current and turn on polish",
     isCurrent: "Current",
     useTitle: "Use {provider} for {service}",
     used: "Switched to {provider}",
@@ -1848,6 +1893,7 @@ export const en: Messages = {
       model_missing: "No model selected",
       model_not_installed: "Model not downloaded",
       no_provider: "No provider selected",
+      builtin_retired: "The built-in service is no longer offered",
     },
     ability: {
       realtime: "Realtime",
@@ -1920,6 +1966,8 @@ export const en: Messages = {
       keyState: "Key",
       showKey: "Show key",
       hideKey: "Hide key",
+      keyUseSaved: "Use the key saved on this device",
+      keyUseSavedHelp: "{service} already uses this key; there is no need to enter it again.",
     },
     builtinBody:
       "The built-in service's address and key are included in the app; they are not shown here and need no input.",
@@ -2051,10 +2099,26 @@ export const en: Messages = {
       },
     },
     save: "Save",
+    saving: "Saving…",
     saved: "Saved · {provider}",
     savedKey: " · key written to the system keychain",
+    saveResult: {
+      usedAndPolish: "Switched to {provider} and turned on AI polish",
+      keyFailed: "Key not saved: {reason}. The settings and the current provider are unchanged.",
+      settingsFailed: "Settings not saved: {reason}. The current provider is unchanged.",
+      keyOnly:
+        "The key was saved, but the settings were not: {reason}. The current provider is unchanged; you can try again.",
+    },
     deleteKey: "Delete key",
+    deleteKeyConfirm: {
+      title: "Delete the {provider} key?",
+      selected:
+        "{service} uses the same key. Once it is deleted, {service} will not work until a key is entered again.",
+      fallback:
+        "The fallback models for {service} use the same key. Once it is deleted, they will not work.",
+    },
     keyDeleted: "Deleted the {provider} key",
+    keyDeleteFailed: "Key not deleted: {reason}",
     reset: "Reset",
     resetDone: "{provider} is back to its defaults",
     probe: "Test connection",
@@ -2089,6 +2153,16 @@ export const en: Messages = {
     refineOff: "Off · inserts the transcription as is",
     refineNotReady: "AI polish provider unavailable: {issue}",
     refineLiveInject: "No polish in “Type as you speak” mode",
+    tryPolish: {
+      run: "Try the polish",
+      running: "Polishing…",
+      help: "Runs a fixed sample text once, on your {provider} account's quota. Nothing from your history or clipboard is sent.",
+      sample:
+        "so um can we uh meet tomorrow at ten and and bring last week's numbers no wait the week before that",
+      before: "Before",
+      after: "After",
+      failed: "The trial failed: {reason}",
+    },
     privacy: {
       audioLocal: "Audio stays on this computer",
       audioSent: "Audio goes to {target}",
@@ -2113,6 +2187,7 @@ export const en: Messages = {
         exhausted: "Quota used up · tried again {time}",
         same: "Same as the selected model, not used",
         duplicate: "Already in the list, not used",
+        retired: "No longer offered",
       },
       notInUse: {
         local: "The selected model runs on this computer, so fallback models are not used.",
@@ -3228,8 +3303,7 @@ export const en: Messages = {
       editCancelLabel: "Cancel recording · Edit selected text",
       editTurnOffLabel: "Turn off · Edit selected text",
       editTurnOnLabel: "Turn on · Edit selected text",
-      editNeedsRefine:
-        "Needs the AI polishing service: set up a provider on the AI models page first",
+      editNeedsRefine: "Needs an AI service: add one on the AI models page and set it as current",
       homeShortcut: "Smart home",
       homeShortcutHelp:
         "Hold this shortcut and say a command (“turn on the living room light”, “what's the temperature in the living room”): Voltip recognises it and hands it to the Home Assistant set up under Smart home. Nothing is typed.",
@@ -3935,7 +4009,8 @@ export const en: Messages = {
         running: "Processing…",
         result: "Result · {model} · {time}",
         failed: "Trial run failed: {reason}",
-        unavailable: "No AI polish service is set up, so the trial run is not available.",
+        unavailable:
+          "No AI service is set up, so the trial run is not available. Add one under AI models and set it as current.",
         timeout: "No answer in time. Try again later.",
       },
       error: {

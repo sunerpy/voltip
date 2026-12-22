@@ -187,6 +187,12 @@ pub enum UiEvent {
         /// The notice; `None` once it is gone.
         notice: Option<RefineNotice>,
     },
+    /// The notice that the built-in clean-up stopped came, changed or went (docs/dictation.md
+    /// §3.19).
+    RefineRetired {
+        /// The notice; `None` once it is gone.
+        notice: Option<RefineRetired>,
+    },
     /// The built-in service's usage and this device's record (docs/dictation.md §27), full
     /// replacement.
     Usage(crate::usage::UsageView),
@@ -315,6 +321,9 @@ pub enum GuidePage {
     /// 服务商设置 (docs/site/recognition/providers.md): what each provider needs, at the section of
     /// the provider `guide_open` names (docs/dictation.md §3.16).
     Providers,
+    /// 用 Groq 识别与润色 (docs/site/recognition/groq.md): signing up, making a key and filling it
+    /// in, step by step (docs/dictation.md §3.19).
+    Groq,
 }
 
 impl GuidePage {
@@ -330,6 +339,7 @@ impl GuidePage {
             Self::Usage => ("recognition/cloud#built-in-usage", "recognition/cloud#内置服务的用量"),
             Self::Bubble => ("phone/#floating-bubble", "phone/#悬浮球"),
             Self::Providers => ("recognition/providers", "recognition/providers"),
+            Self::Groq => ("recognition/groq", "recognition/groq"),
         };
         let (prefix, path) = if crate::Language::for_language(locale).guide() == "zh" { ("zh/", zh) } else { ("", en) };
         let page = match path.split_once('#') {
@@ -657,6 +667,10 @@ pub struct UiState {
     /// §3.6); `None` when there is nothing to say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refine_notice: Option<RefineNotice>,
+    /// The clean-up is set to the built-in service, which this build no longer carries
+    /// (docs/dictation.md §3.19); `None` when there is nothing to say, or once the user closed it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refine_retired: Option<RefineRetired>,
     /// The built-in service's usage today and this device's record (docs/dictation.md §27).
     #[serde(default)]
     pub usage: crate::usage::UsageView,
@@ -671,6 +685,15 @@ pub struct RefineNotice {
     pub failure: RefineFailure,
     /// When the take ended, Unix milliseconds.
     pub at_ms: u64,
+}
+
+/// The built-in clean-up stopped while this user's takes are set to it (docs/dictation.md §3.19):
+/// recognition goes on, and the interface asks for a provider of the user's own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RefineRetired {
+    /// The enabled scenes that switch the clean-up on by themselves: they ask for it even with the
+    /// global switch off.
+    pub scenes: u32,
 }
 
 impl Default for UiState {
@@ -718,6 +741,7 @@ impl Default for UiState {
             home: HomeStatus::default(),
             mcp: crate::mcp::McpStatus::default(),
             refine_notice: None,
+            refine_retired: None,
             usage: crate::usage::UsageView::default(),
         }
     }
@@ -854,6 +878,10 @@ impl UiState {
                 self.refine_notice = notice;
                 UiEvent::RefineNotice { notice }
             }
+            CoreEvent::RefineRetired(notice) => {
+                self.refine_retired = notice;
+                UiEvent::RefineRetired { notice }
+            }
             CoreEvent::Usage(usage) => {
                 self.usage = usage.clone();
                 UiEvent::Usage(usage)
@@ -944,6 +972,9 @@ mod tests {
         assert_eq!(GuidePage::Providers.url_for("en", None), "https://voltip.firlab.app/recognition/providers");
         assert_eq!(GuidePage::Privacy.url_for("en", Some(ProviderId::Groq)), GuidePage::Privacy.url("en"));
         assert_eq!(serde_json::to_string(&GuidePage::Providers).unwrap(), r#""providers""#);
+        assert_eq!(GuidePage::Groq.url("zh-CN"), "https://voltip.firlab.app/zh/recognition/groq");
+        assert_eq!(GuidePage::Groq.url("en"), "https://voltip.firlab.app/recognition/groq");
+        assert_eq!(serde_json::to_string(&GuidePage::Groq).unwrap(), r#""groq""#);
         assert_eq!(serde_json::to_string(&ProjectLink::Feedback).unwrap(), r#""feedback""#);
         assert_eq!(serde_json::from_str::<ProjectLink>(r#""source""#).unwrap(), ProjectLink::Source);
     }

@@ -835,6 +835,18 @@ pub enum CoreCommand {
     RefreshNetwork,
     /// Close the built-in clean-up service's notice (docs/dictation.md §3.6); it stays away a day.
     RefineNoticeClose,
+    /// Close the notice that the built-in clean-up stopped (docs/dictation.md §3.19) for good
+    /// ([`Settings::refine_retired_seen`]).
+    RefineRetiredClose,
+    /// Run a command and tell the caller how it ended (docs/dictation.md §3.19), for a form that
+    /// has to know what was saved: a refusal goes to `reply` in the words of [`CoreEvent::Error`]
+    /// and is not sent as one.
+    Answered {
+        /// The command; one that already has a reply of its own is not meant here.
+        command: Box<CoreCommand>,
+        /// `Ok` once the command did its work, its error text otherwise.
+        reply: crate::vocabulary::Reply<Result<(), String>>,
+    },
     /// Ask the built-in service for this device's day now (docs/dictation.md §27).
     UsageRefresh,
     /// Close a usage notice for the rest of the day (docs/dictation.md §27).
@@ -855,7 +867,7 @@ pub enum CoreCommand {
 }
 
 /// 试一试 without an AI service (docs/dictation.md §21).
-pub const PRESET_TRY_UNCONFIGURED: &str = "尚未配置 AI 润色服务，无法试运行预设";
+pub const PRESET_TRY_UNCONFIGURED: &str = "尚未配置 AI 服务，无法试运行预设。请在「AI 模型」页添加并设为当前";
 
 /// Everything the actor loop listens to.
 struct Inbox {
@@ -1013,6 +1025,9 @@ pub enum CoreEvent {
     HomeProbe(crate::home::HomeProbeOutcome),
     /// The built-in clean-up service's notice came (`Some`) or went (docs/dictation.md §3.6).
     RefineNotice(Option<crate::ui::RefineNotice>),
+    /// The notice that the built-in clean-up stopped came, changed (`Some`) or went
+    /// (docs/dictation.md §3.19).
+    RefineRetired(Option<crate::ui::RefineRetired>),
     /// The built-in service's usage and this device's record (docs/dictation.md §27); on `Ready`
     /// and after every change.
     Usage(crate::usage::UsageView),
@@ -1094,7 +1109,8 @@ impl AppCore {
         let identity = manager.load_or_create(&config.default_device_name)?;
         let trusted = TrustedDeviceStore::open(&config.data_dir)?;
         let settings_store = SettingsStore::new(&config.data_dir);
-        let (settings, quarantined) = settings_store.load_or_quarantine()?;
+        let never_saved = settings_store.never_saved();
+        let (mut settings, quarantined) = settings_store.load_or_quarantine()?;
         if let Some(reason) = quarantined {
             tracing::warn!(%reason, "settings.json could not be read; starting with the defaults");
         }
@@ -1114,6 +1130,9 @@ impl AppCore {
         let (presets, presets_notice) = PresetStore::open(&config.data_dir);
         let mut built_in = config.test_hooks.built_in.unwrap_or_else(BuiltIn::from_build);
         built_in.asr_live_preview &= config.shows_live_preview;
+        if never_saved && history.is_open() && history.total() == 0 {
+            start_without_refine(&mut settings, &settings_store, &built_in);
+        }
         let user_secrets = load_user_secrets(secrets.as_ref());
         // docs/dictation.md §24: in force before the relay connects and the first client runs.
         let proxy_password = crate::settings::load_proxy_password(secrets.as_ref());
@@ -1298,6 +1317,20 @@ fn forward_events(mut from: mpsc::UnboundedReceiver<CoreEvent>) -> mpsc::Receive
         }
     });
     events
+}
+
+/// A new install of a build without the built-in clean-up starts with the clean-up off
+/// (docs/dictation.md §3.19): there is nothing to run it, and the user who sets a provider up
+/// switches it on. Saved at once, so that the next start does not read as an existing user's
+/// ([`EngineSettings::default`] keeps meaning on: a file without the field was written by one).
+fn start_without_refine(settings: &mut Settings, store: &SettingsStore, built_in: &BuiltIn) {
+    if built_in.offers(ServiceKind::Llm) {
+        return;
+    }
+    settings.engines.refine_enabled = false;
+    if let Err(e) = store.save(settings) {
+        tracing::warn!(error = %e, "the new install's settings could not be saved");
+    }
 }
 
 /// An endpoint the user entered must be an http(s) URL with a host.
@@ -1775,6 +1808,7 @@ impl Runtime {
             self.emit_home();
             self.sync_home_names();
         }
+        self.check_refine_retired();
         self.emit_usage();
         self.emit_imports();
         self.emit_auto_backup();
@@ -1848,6 +1882,10 @@ impl Runtime {
     }
 
     async fn handle_command(&mut self, cmd: CoreCommand) {
+        let (cmd, reply) = match cmd {
+            CoreCommand::Answered { command, reply } => (*command, Some(reply)),
+            cmd => (cmd, None),
+        };
         let result = match cmd {
             CoreCommand::StartPairing => self.start_pairing().await,
             CoreCommand::JoinWithCode(code) => self.join(JoinSpec::Code(code)).await,
@@ -2145,6 +2183,8 @@ impl Runtime {
                 self.close_refine_notice();
                 Ok(())
             }
+            CoreCommand::RefineRetiredClose => self.close_refine_retired(),
+            CoreCommand::Answered { .. } => Err(CoreError::Invalid("an answered command holds another".into())),
             CoreCommand::UsageRefresh => {
                 self.usage.probe_soon();
                 self.usage_tick();
@@ -2159,9 +2199,14 @@ impl Runtime {
             CoreCommand::ImportRetry(id) => self.import_retry(id),
             CoreCommand::Shutdown => Ok(()),
         };
-        if let Err(e) = result {
+        if let Err(e) = &result {
             tracing::warn!(error = %e, "command failed");
-            self.emit(CoreEvent::Error(e.to_string()));
+        }
+        match (result, reply) {
+            // Whoever waits says it; the interface is not told a second time.
+            (result, Some(reply)) => reply.send(result.map_err(|e| e.to_string())),
+            (Err(e), None) => self.emit(CoreEvent::Error(e.to_string())),
+            (Ok(()), None) => {}
         }
     }
 
@@ -2177,6 +2222,7 @@ impl Runtime {
         self.dictation.configure(&resolved);
         self.emit(CoreEvent::Engines(self.engine_status_of(&resolved)));
         self.check_refine_notice_provider();
+        self.check_refine_retired();
     }
 
     /// `UiState.engines`: the configuration, which fallback models ran out of quota
@@ -2216,8 +2262,10 @@ impl Runtime {
             crate::scenes::clean_output_language(raw).map_err(|e| CoreError::Invalid(format!("output_language: {e}")))?;
         }
         self.check_engines(&engines)?;
-        self.settings.engines = engines;
-        self.settings_store.save(&self.settings)?;
+        // Written before it is used: engines that could not be saved are not run with either.
+        let next = Settings { engines, ..self.settings.clone() };
+        self.settings_store.save(&next)?;
+        self.settings = next;
         self.emit(CoreEvent::Settings(self.settings.clone()));
         self.reconfigure_engines();
         // docs/dictation.md §35.10: the switch or the insert check off ends the follow.
@@ -3108,6 +3156,8 @@ impl Runtime {
         self.emit(CoreEvent::Scenes(scenes));
         // §30.6: a built-in scene switched on or off may bring its term pack or take it away.
         self.refresh_glossary_empty();
+        // §3.19: a scene may ask for the clean-up by itself.
+        self.check_refine_retired();
         Ok(())
     }
 

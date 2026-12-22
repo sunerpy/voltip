@@ -17,7 +17,7 @@ use crate::shell::Shell;
 
 /// Every command the app may invoke: the Tauri phone shell's `COMMANDS`, in its order (a test reads
 /// that list and compares).
-pub const COMMANDS: [&str; 126] = [
+pub const COMMANDS: [&str; 128] = [
     "core_state",
     "pairing_start",
     "pairing_join_code",
@@ -60,6 +60,7 @@ pub const COMMANDS: [&str; 126] = [
     "settings_set_activation",
     "settings_set_engines",
     "provider_key_set",
+    "core_commit",
     "engines_quota_reset",
     "provider_probe",
     "provider_models_refresh",
@@ -129,6 +130,7 @@ pub const COMMANDS: [&str; 126] = [
     "settings_set_proxy",
     "network_refresh",
     "refine_notice_close",
+    "refine_retired_close",
     "usage_refresh",
     "usage_notice_dismiss",
     "recent_apps",
@@ -339,6 +341,12 @@ pub async fn run(shell: &Shell, command: &str, args: Value) -> Result<Value, Str
         // The phone injects nothing: `proceed`, unchecked.
         "inject_preflight" => to_json(&voltip_platform::InjectPreflight::not_applicable(voltip_platform::HostOs::current())),
         "paste_text" => paste_text(shell, command, &args).await,
+        // docs/dictation.md §3.19: a provider's form waits for how each of its commands ended.
+        "core_commit" => {
+            let command: UiCommand = arg(command, &args, "command")?;
+            bridge.commit(command, voltip_tauri_bridge::COMMIT_WAIT).await.map_err(String::from)?;
+            Ok(Value::Null)
+        }
         "phone_share_text" => {
             let text: String = arg(command, &args, "text")?;
             if !voltip_core::paste::valid_paste_text(&text) {
