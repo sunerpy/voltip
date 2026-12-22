@@ -562,6 +562,23 @@ describe("TauriBackend", () => {
     }
   });
 
+  it("docs/dictation.md §39.3, docs/frontend.md §4: a link of an answer goes to the shell, which opens the browser, and so does what a page could not draw, for the log", async () => {
+    const calls: { command: string; args: unknown }[] = [];
+    const backend = new TauriBackend({
+      ...fakeTransport().transport,
+      invoke: (command, args) => {
+        calls.push({ command, args });
+        return Promise.resolve(null);
+      },
+    });
+    await backend.openLink("https://docs.example.com/guide");
+    await backend.pageError("TypeError: x is undefined");
+    expect(calls).toStrictEqual([
+      { command: "link_open", args: { url: "https://docs.example.com/guide" } },
+      { command: "page_error", args: { message: "TypeError: x is undefined" } },
+    ]);
+  });
+
   it("docs/frontend.md §4: 设置's own window goes through its four shell commands, and the answers are checked", async () => {
     const calls: { command: string; args: unknown }[] = [];
     const backend = new TauriBackend({

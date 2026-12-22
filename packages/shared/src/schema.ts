@@ -3495,6 +3495,10 @@ export const hotkeyStatusSchema = z.object({
   /** When the lone key's input hook last came back by itself after the system took it away
    *  (docs/dictation.md §29), in ms since the epoch; absent until it has. */
   solo_recovered_at: z.number().int().nonnegative().optional(),
+  /** Esc cancels a running take here (docs/dictation.md §5). `false` where the shell cannot take
+   *  the key from the system (a pure Wayland session), and once the system refused it: the pages
+   *  name Esc only while this is true. Rust always sends it; absent in old payloads. */
+  cancel_key_active: z.boolean().optional(),
 });
 export type HotkeyStatus = z.infer<typeof hotkeyStatusSchema>;
 
@@ -4690,6 +4694,12 @@ export interface CommandArgs {
   /** A page of the main window that the settings window hands over (`Backend.openInMain`): the
    *  main window comes up on `path` (反馈 from 关于, the setup guide from 通用). */
   main_window_navigate: { path: string };
+  /** Open a link of an answer in the system's browser (`Backend.openLink`, docs/dictation.md
+   *  §39.3); the shell refuses anything but http and https. */
+  link_open: { url: string };
+  /** A page could not draw a part of itself (`Backend.pageError`, docs/frontend.md §4): what was
+   *  thrown, for the shell's log. */
+  page_error: { message: string };
 }
 export type CommandName = keyof CommandArgs;
 /** Queries and streams: called through dedicated `Backend` methods, never through `invoke`. */
@@ -4736,6 +4746,8 @@ export type QueryCommand =
   | "settings_window_open"
   | "settings_window_ready"
   | "main_window_navigate"
+  | "link_open"
+  | "page_error"
   | "backup_export"
   | "backup_open"
   | "backup_import"
@@ -4802,6 +4814,8 @@ export const QUERY_COMMANDS: readonly QueryCommand[] = [
   "settings_window_open",
   "settings_window_ready",
   "main_window_navigate",
+  "link_open",
+  "page_error",
   "backup_export",
   "backup_open",
   "backup_import",

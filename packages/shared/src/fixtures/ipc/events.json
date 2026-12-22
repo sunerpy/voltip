@@ -111,7 +111,8 @@
         "translate_toggle_command": "",
         "ask_toggle_command": ""
       },
-      "solo_pressed": false
+      "solo_pressed": false,
+      "cancel_key_active": false
     },
     "dictation": {
       "phase": {
@@ -856,7 +857,8 @@
     },
     "solo_registered": "mouse_back",
     "solo_pressed": true,
-    "solo_recovered_at": 1758700600000
+    "solo_recovered_at": 1758700600000,
+    "cancel_key_active": true
   },
   {
     "type": "hotkey",
@@ -895,7 +897,8 @@
     },
     "solo_registered": "right_alt",
     "solo_loss": "display",
-    "solo_pressed": false
+    "solo_pressed": false,
+    "cancel_key_active": true
   },
   {
     "type": "hotkey",
@@ -920,7 +923,8 @@
       "ask_toggle_command": "voltip-desktop --ask-toggle"
     },
     "solo_error": "右 Ctrl 无法单独触发：纯 Wayland 会话不允许应用监听全局按键",
-    "solo_pressed": false
+    "solo_pressed": false,
+    "cancel_key_active": true
   },
   {
     "type": "hotkey",
@@ -957,7 +961,8 @@
       "translate_toggle_command": "voltip-desktop --translate-toggle",
       "ask_toggle_command": "voltip-desktop --ask-toggle"
     },
-    "solo_pressed": false
+    "solo_pressed": false,
+    "cancel_key_active": false
   },
   {
     "type": "hotkey",
@@ -998,7 +1003,8 @@
       "translate_toggle_command": "voltip-desktop --translate-toggle",
       "ask_toggle_command": "voltip-desktop --ask-toggle"
     },
-    "solo_pressed": false
+    "solo_pressed": false,
+    "cancel_key_active": false
   },
   {
     "type": "hotkey",
@@ -1040,7 +1046,8 @@
       "translate_toggle_command": "voltip-desktop --translate-toggle",
       "ask_toggle_command": "voltip-desktop --ask-toggle"
     },
-    "solo_pressed": false
+    "solo_pressed": false,
+    "cancel_key_active": false
   },
   {
     "type": "hotkey",
@@ -1081,7 +1088,8 @@
       "translate_toggle_command": "voltip-desktop --translate-toggle",
       "ask_toggle_command": "voltip-desktop --ask-toggle"
     },
-    "solo_pressed": false
+    "solo_pressed": false,
+    "cancel_key_active": false
   },
   {
     "type": "dictation",

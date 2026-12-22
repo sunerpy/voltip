@@ -24,7 +24,8 @@ use voltip_core::{
 use voltip_desktop_lib::keychain_notice::{self, KeychainUnavailable, MainWindow};
 use voltip_desktop_lib::update::{NOT_CONFIGURED, UpdateSlot};
 use voltip_desktop_lib::{
-    COMMANDS, DEV_SECRET_STORE_ENV, KEYCHAIN_SERVICE, MAIN_WINDOW, ShellOptions, build_app, data_dir, dev_memory_store_requested, secret_store,
+    COMMANDS, DEV_SECRET_STORE_ENV, KEYCHAIN_SERVICE, MAIN_WINDOW, PAGE_ERROR_MAX, ShellOptions, build_app, data_dir, dev_memory_store_requested,
+    page_error_line, secret_store, web_link,
 };
 use voltip_identity::{IdentityError, MemorySecretStore, SecretStore};
 use voltip_pairing::PairingState;
@@ -893,6 +894,44 @@ fn the_settings_window_hands_a_page_over_to_the_main_window() {
         for path in ["feedback", "/a\nb"] {
             assert!(invoke(webview, "main_window_navigate", json!({ "path": path })).is_err(), "{path:?}");
         }
+    });
+}
+
+/// docs/dictation.md §39.3: a link of an answer opens in the browser, and nothing but a web address
+/// does: the text comes from an AI service.
+#[test]
+fn a_link_of_an_answer_is_a_web_address_or_it_is_refused() {
+    for url in ["https://docs.example.com/a?b=c#d", "http://127.0.0.1:8080/", "HTTPS://example.com"] {
+        assert!(web_link(url).is_ok(), "{url}");
+    }
+    let refused = [
+        "file:///etc/passwd",
+        "javascript:alert(1)",
+        "ms-settings:privacy",
+        "data:text/html,x",
+        "smb://host/share",
+        "example.com",
+        "/usr/bin/env",
+        "https://",
+        "",
+    ];
+    for url in refused {
+        assert!(web_link(url).is_err(), "{url}");
+    }
+    with_running_app(move |_, webview, _| {
+        for url in refused {
+            assert!(invoke(webview, "link_open", json!({ "url": url })).is_err(), "{url}");
+        }
+    });
+}
+
+/// docs/frontend.md §4: what a page could not draw reaches the log on one line of a bounded length.
+#[test]
+fn a_page_that_failed_to_draw_says_so_in_the_log() {
+    assert_eq!(page_error_line("TypeError: x\n    at Pill\r\n"), "TypeError: x     at Pill  ");
+    assert_eq!(page_error_line(&"字".repeat(PAGE_ERROR_MAX + 1)).chars().count(), PAGE_ERROR_MAX);
+    with_running_app(|_, webview, _| {
+        assert_eq!(invoke(webview, "page_error", json!({ "message": "TypeError: x is undefined" })), Ok(Value::Null));
     });
 }
 
@@ -2525,6 +2564,8 @@ fn command_list_matches_the_handlers_the_typescript_contract_and_the_fixtures() 
             "settings_window_open",
             "settings_window_ready",
             "main_window_navigate",
+            "link_open",
+            "page_error",
             "chat_thinking_options",
             "provider_console_open",
             "project_link_open",

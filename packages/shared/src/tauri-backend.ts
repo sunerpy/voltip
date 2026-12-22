@@ -492,6 +492,14 @@ export class TauriBackend implements Backend {
     await this.transport.invoke("main_window_navigate", { path });
   }
 
+  async openLink(url: string) {
+    await this.transport.invoke("link_open", { url });
+  }
+
+  async pageError(message: string) {
+    await this.transport.invoke("page_error", { message });
+  }
+
   meter(deviceId: string | undefined, onFrame: FrameListener): Promise<Unsubscribe> {
     return this.levels({ deviceId: deviceId ?? null }, onFrame);
   }

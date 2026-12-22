@@ -64,7 +64,7 @@ pub const DEV_DATA_DIR_ENV: &str = "VOLTIP_DEV_DATA_DIR";
 /// (`packages/shared/src/schema.ts` `CommandArgs`) and the IPC fixtures
 /// (`packages/shared/src/fixtures/ipc/commands.json`) must name exactly this set; `tests/ipc.rs`
 /// checks all three against each other.
-pub const COMMANDS: [&str; 194] = [
+pub const COMMANDS: [&str; 196] = [
     "core_state",
     "pairing_start",
     "pairing_join_code",
@@ -258,6 +258,8 @@ pub const COMMANDS: [&str; 194] = [
     "settings_window_open",
     "settings_window_ready",
     "main_window_navigate",
+    "link_open",
+    "page_error",
     "phone_share_text",
 ];
 
@@ -762,6 +764,35 @@ fn project_link_open(link: ProjectLink) -> Result<(), String> {
 #[tauri::command]
 fn guide_open(page: GuidePage, locale: String, provider: Option<ProviderId>) -> Result<(), String> {
     tauri_plugin_opener::open_url(page.url_for(&locale, provider), None::<&str>).map_err(|e| e.to_string())
+}
+
+/// A link of an answer (docs/dictation.md §39.3) as the browser gets it: the address in full, http or
+/// https only. The text comes from an AI service, so nothing else is handed to the system: a `file:`
+/// or an application's own scheme would open more than a page.
+pub fn web_link(url: &str) -> Result<tauri::Url, String> {
+    let link = tauri::Url::parse(url).map_err(|e| format!("link_open: {e}"))?;
+    if matches!(link.scheme(), "http" | "https") { Ok(link) } else { Err(format!("link_open: {}: is not a web address", link.scheme())) }
+}
+
+/// Open a link the user clicked in an answer in the system's browser ([`web_link`]).
+#[tauri::command]
+fn link_open(url: String) -> Result<(), String> {
+    tauri_plugin_opener::open_url(web_link(&url)?.as_str(), None::<&str>).map_err(|e| e.to_string())
+}
+
+/// The longest message of `page_error` that goes into the log, in characters.
+pub const PAGE_ERROR_MAX: usize = 2_000;
+
+/// A page's error on one line of the log, at most [`PAGE_ERROR_MAX`] characters of it.
+pub fn page_error_line(message: &str) -> String {
+    message.chars().map(|c| if c.is_control() { ' ' } else { c }).take(PAGE_ERROR_MAX).collect()
+}
+
+/// A page could not draw a part of itself and shows something simpler in its place
+/// (docs/frontend.md §4): the webview has no log of its own, so the shell writes down what was thrown.
+#[tauri::command]
+fn page_error<R: Runtime>(window: tauri::WebviewWindow<R>, message: String) {
+    tracing::error!(window = window.label(), error = %page_error_line(&message), "a page failed to draw");
 }
 
 /// What a 反馈 report would carry, and whether this build can send one (docs/feedback.md).
@@ -2304,6 +2335,8 @@ pub fn build_app<R: Runtime>(
             settings_window_open,
             settings_window_ready,
             main_window_navigate,
+            link_open,
+            page_error,
             phone_share_text
         ])
 }

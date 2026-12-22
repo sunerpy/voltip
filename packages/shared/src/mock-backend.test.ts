@@ -872,6 +872,32 @@ describe("MockBackend dictation pipeline (docs/dictation.md §2)", () => {
     expect(backend.peek().dictation.phase.phase).toBe("idle");
   });
 
+  it("regression: a take that says why it was not polished stays the usual dwell at least, as in the core (§2, §3.6)", async () => {
+    const backend = new MockBackend({ now: () => clock, history: [] });
+    const take = async () => {
+      await backend.invoke("dictation_start");
+      tick(MOCK_MIC_READY_MS + 3200);
+      await backend.invoke("dictation_stop");
+      tick(MOCK_ASR_MS + MOCK_REFINE_MS);
+      expect(backend.peek().dictation.phase).toMatchObject({ phase: "done", refined: false });
+    };
+    const staysFor = (ms: number) => {
+      tick(ms - 1);
+      expect(backend.peek().dictation.phase.phase).toBe("done");
+      tick(1);
+      expect(backend.peek().dictation.phase.phase).toBe("idle");
+    };
+    backend.simulateRefineFailure("quota");
+    await take();
+    staysFor(MOCK_DICTATION_DWELL_MS);
+    // A longer time of the user's own stands.
+    await backend.invoke("settings_set_engines", {
+      engines: { ...defaultEngineSettings(), done_dwell_ms: 4000 },
+    });
+    await take();
+    staysFor(4000);
+  });
+
   it("regression: 开始听写 starts a real session and shows the phase; 停止 finishes with the inserted text", async () => {
     const backend = new MockBackend({ now: () => clock, history: [] });
     const events = collect(backend);

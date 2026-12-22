@@ -558,6 +558,12 @@ pub struct HotkeyStatus {
     /// back), milliseconds since the epoch.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub solo_recovered_at: Option<u64>,
+    /// Esc cancels a running take here (docs/dictation.md §5): the shell takes the key from the
+    /// system for every take, so the pages can name it. `false` on a pure Wayland session, where no
+    /// key can be taken, while new keys are recorded, once the system refused it to a take, and
+    /// until the shell reports.
+    #[serde(default)]
+    pub cancel_key_active: bool,
 }
 
 /// What the global hotkey can do in the session the desktop runs in (docs/dictation.md §13, §14),

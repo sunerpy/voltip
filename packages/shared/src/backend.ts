@@ -239,6 +239,12 @@ export interface Backend {
   /** The main window comes up on `path` (`main_window_navigate`): a page the settings window hands
    *  over, such as 反馈 from 设置 › 关于与更新. */
   openInMain(path: string): Promise<void>;
+  /** Open a link the user clicked in an answer (docs/dictation.md §39.3) in the system's browser
+   *  (`link_open`): http and https only, the shell refuses anything else. */
+  openLink(url: string): Promise<void>;
+  /** A part of a page could not be drawn and something simpler stands in its place
+   *  (`page_error`, docs/frontend.md §4): `message` goes into the app's log. */
+  pageError(message: string): Promise<void>;
   /** Open the vendor's API-key page (`site`'s, for a vendor with several, docs/dictation.md
    *  §3.2), with `page: "quota"` its page of free quota and usage, or with `page: "setup"` the page
    *  where its service is activated (§3.16), in the browser (`provider_console_open`); the shell

@@ -851,6 +851,10 @@ const DESKTOP_ONLY: &[&str] = &[
     "settings_window_open",
     "settings_window_ready",
     "main_window_navigate",
+    // A link of an answer (docs/dictation.md §39.3): the desktop's cards and history detail.
+    "link_open",
+    // A page that failed to draw (docs/frontend.md §4): the desktop's windows.
+    "page_error",
     // The automatic backups (docs/dictation.md §4.6.1).
     "settings_set_backup",
     "backup_folder_choose",

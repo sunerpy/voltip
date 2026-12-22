@@ -1550,6 +1550,10 @@ export class MockBackend implements Backend {
   settingsWindowReadies = 0;
   /** Every page handed to the main window (`main_window_navigate`), in order (tests). */
   readonly mainNavigations: string[] = [];
+  /** Every link of an answer handed to the browser (`link_open`), in order (tests). */
+  readonly openedLinks: string[] = [];
+  /** What the pages said they could not draw (`page_error`), in order (tests). */
+  readonly pageErrors: string[] = [];
   /** How often the result card's 打开历史 ran (tests). */
   historyOpens = 0;
   /** How often the learn notice's 查看 and 打开设置 ran (tests). */
@@ -1761,7 +1765,9 @@ export class MockBackend implements Backend {
           ? {}
           : { ask_registered: settings.ask_hotkey }),
         backend: MOCK_HOTKEY_BACKEND,
-        ...(this.role === "phone" ? {} : { capabilities: { ...MOCK_HOTKEY_CAPABILITIES } }),
+        ...(this.role === "phone"
+          ? {}
+          : { capabilities: { ...MOCK_HOTKEY_CAPABILITIES }, cancel_key_active: true }),
       },
       dictation: idleDictation(),
       sent_texts: [],
@@ -2719,6 +2725,20 @@ export class MockBackend implements Backend {
   /** `main_window_navigate`. */
   openInMain(path: string): Promise<void> {
     this.mainNavigations.push(path);
+    return Promise.resolve();
+  }
+
+  /** `link_open`: the shell opens the system's browser, and refuses what is not a web address. */
+  openLink(url: string): Promise<void> {
+    if (!/^https?:\/\/./i.test(url))
+      return Promise.reject(new Error("link_open: not a web address"));
+    this.openedLinks.push(url);
+    return Promise.resolve();
+  }
+
+  /** `page_error`. */
+  pageError(message: string): Promise<void> {
+    this.pageErrors.push(message);
     return Promise.resolve();
   }
 
@@ -4108,6 +4128,8 @@ export class MockBackend implements Backend {
 
   /** `simulateRefineFailure`: how the next takes' clean-up fails, if it does. */
   private refineFailure: RefineFailure | undefined;
+  /** A take of this run said that no AI service is set up (`DictationEngine::setup_told`). */
+  private setupTold = false;
   private keyStoreFailure: string | undefined;
   private settingsFailure: string | undefined;
   private unanswered: CommittedCommand["command"] | undefined;
@@ -6182,7 +6204,7 @@ export class MockBackend implements Backend {
             }),
       });
       // 重新识别 copies on purpose: it stays as long as 插入后提示显示时长 says (§2), as in the core.
-      this.dwell(this.doneDwellMs(), session);
+      this.dwell(this.doneDwellMs(refineFailure), session);
     };
     this.laterDictation(MOCK_ASR_MS, () => {
       if (this.state.dictation.session !== session) return;
@@ -6398,6 +6420,7 @@ export class MockBackend implements Backend {
       backend: MOCK_HOTKEY_BACKEND,
       capabilities: { ...MOCK_HOTKEY_CAPABILITIES },
       solo_pressed: false,
+      cancel_key_active: !capturing,
     };
   }
 
@@ -6494,7 +6517,8 @@ export class MockBackend implements Backend {
       // §19.4, §39: no LLM, no edit, translation or answer — refused at the press, the microphone
       // never opens.
       this.emitPhase({ phase: "failed", ...unavailable }, session);
-      this.dwell(MOCK_DICTATION_DWELL_MS, session);
+      // The pill's card has a button that opens the page where one is set up (§28).
+      this.dwell(MOCK_DICTATION_FAILED_DWELL_MS, session);
       return;
     }
     if (kind === "home" && !this.homeReady()) {
@@ -7210,7 +7234,11 @@ export class MockBackend implements Backend {
       if (this.role === "phone") this.phoneClipboard = text;
       this.emitPhase(done);
       const card = switched || refused || unavailable || check === "not_written";
-      this.dwellOrPin(card ? MOCK_DICTATION_FAILED_DWELL_MS : this.doneDwellMs(), session, card);
+      this.dwellOrPin(
+        card ? MOCK_DICTATION_FAILED_DWELL_MS : this.doneDwellMs(refineFailure),
+        session,
+        card,
+      );
     };
     this.laterDictation(asrMs, () => {
       if (this.state.dictation.session !== session) return;
@@ -7621,9 +7649,15 @@ export class MockBackend implements Backend {
     this.dwell(ms, session);
   }
 
-  /** How long a paste, or a copy on purpose, stays (docs/dictation.md §2, `voltip_core::done_dwell`). */
-  private doneDwellMs(): number {
-    return doneDwellMs(this.state.settings.engines.done_dwell_ms);
+  /** How long a paste, or a copy on purpose, stays (docs/dictation.md §2, `voltip_core::done_dwell`):
+   *  the usual dwell at least when the pill also says why the text was not polished — once in a run
+   *  when no AI service is set up (§3.19). */
+  private doneDwellMs(refineFailure?: RefineFailure): number {
+    const chosen = doneDwellMs(this.state.settings.engines.done_dwell_ms);
+    if (refineFailure === undefined) return chosen;
+    const told = refineFailure === "unconfigured" && this.setupTold;
+    if (refineFailure === "unconfigured") this.setupTold = true;
+    return told ? chosen : Math.max(chosen, MOCK_DICTATION_DWELL_MS);
   }
 
   private dwell(ms: number, session: number) {

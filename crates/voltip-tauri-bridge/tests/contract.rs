@@ -1745,6 +1745,7 @@ fn full_state() -> UiState {
             solo_loss: None,
             solo_pressed: false,
             solo_recovered_at: None,
+            cancel_key_active: true,
         },
         presets: custom_presets(),
         dictation: DictationStatus {
@@ -2167,6 +2168,7 @@ fn all_events() -> Vec<UiEvent> {
             solo_loss: None,
             solo_pressed: true,
             solo_recovered_at: Some(AT_MS),
+            cancel_key_active: true,
         })),
         UiEvent::Hotkey(Box::new(HotkeyStatus {
             registered: None,
@@ -2197,6 +2199,7 @@ fn all_events() -> Vec<UiEvent> {
             solo_loss: Some(SoloLoss::Display),
             solo_pressed: false,
             solo_recovered_at: None,
+            cancel_key_active: true,
         })),
         UiEvent::Hotkey(Box::new(HotkeyStatus {
             registered: None,
@@ -2228,6 +2231,7 @@ fn all_events() -> Vec<UiEvent> {
             solo_loss: None,
             solo_pressed: false,
             solo_recovered_at: None,
+            cancel_key_active: true,
         })),
         // The recorder (docs/dictation.md §39.9): everything is off while it listens, and the input
         // hook says which of the three kinds of keys it heard.

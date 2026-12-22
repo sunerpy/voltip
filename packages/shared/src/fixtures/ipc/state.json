@@ -272,7 +272,8 @@
       "ask_toggle_command": "voltip-desktop --ask-toggle"
     },
     "solo_registered": "right_ctrl",
-    "solo_pressed": false
+    "solo_pressed": false,
+    "cancel_key_active": true
   },
   "dictation": {
     "phase": {

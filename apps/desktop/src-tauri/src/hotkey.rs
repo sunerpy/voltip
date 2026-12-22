@@ -415,6 +415,8 @@ pub enum CancelKeyStep {
 pub struct CancelKey {
     wanted: bool,
     registered: bool,
+    /// The system did not give the key to the last take that asked for it.
+    refused: bool,
 }
 
 impl CancelKey {
@@ -442,6 +444,13 @@ impl CancelKey {
     /// take, never in a loop.
     pub fn done(&mut self, step: CancelKeyStep) {
         self.registered = step == CancelKeyStep::Register;
+    }
+
+    /// Whether Esc cancels a take of this session (`HotkeyStatus.cancel_key_active`), so that the
+    /// pages may name it: not on pure Wayland, where [`sync_cancel_key`] takes no key, and not once
+    /// the system refused it.
+    pub fn works(&self, session: Option<SessionKind>) -> bool {
+        session != Some(SessionKind::Wayland) && !self.refused
     }
 }
 
@@ -584,6 +593,13 @@ impl HotkeyRegistry {
         })
     }
 
+    /// What the system said when a take asked for the cancel key: the pages name Esc only where it
+    /// works.
+    fn cancel_answered(&self, publish: Publish<'_>, taken: bool) -> Option<HotkeyStatus> {
+        self.cancel.lock().refused = !taken;
+        self.change(publish, |st| std::mem::replace(&mut st.cancel_key_active, taken) != taken)
+    }
+
     /// A release sent for a key that read as up: the settings page no longer shows it held.
     pub fn released_by_reading(&self, bridge: &Bridge, source: held::Source) {
         self.change(&|event| bridge.publish(event), |st| {
@@ -667,8 +683,9 @@ pub fn apply<R: Runtime>(app: &AppHandle<R>, bridge: &Bridge, registry: &Arc<Hot
     }
     registry.cancel.lock().dropped();
     registry.cancel_registered.lock().clear();
-    let mut status = HotkeyStatus { backend: backend_name(), capabilities: capabilities(), ..HotkeyStatus::default() };
     let session = linux_session().map(|s| s.kind);
+    let cancel_key_active = registry.cancel.lock().works(session);
+    let mut status = HotkeyStatus { backend: backend_name(), capabilities: capabilities(), cancel_key_active, ..HotkeyStatus::default() };
     match register(app, bridge, registry, &chords.hotkey, TakeKind::Dictation, session) {
         Ok(label) => status.registered = Some(label),
         Err(e) => status.error = Some(e),
@@ -915,6 +932,7 @@ fn sync_cancel_key<R: Runtime>(app: &AppHandle<R>, bridge: &Bridge, registry: &A
                 }
             }
             tracing::info!(shortcuts = ?accepted, "cancel key registered for the take");
+            registry.cancel_answered(&|event| bridge.publish(event), accepted.iter().any(|shortcut| shortcut == CANCEL_KEY));
             *registry.cancel_registered.lock() = accepted;
         }
         CancelKeyStep::Unregister => {
@@ -1289,6 +1307,31 @@ mod tests {
         assert!(!solo_retry_wanted(Some(Denied), Granted, key, true, false), "its hook runs");
         assert!(!solo_retry_wanted(Some(Denied), Granted, key, false, true), "the recorder owns the keys");
         assert!(!solo_retry_wanted(None, NotApplicable, key, false, false), "Windows / Linux: no such permission");
+    }
+
+    /// A pure Wayland session gives no application a global key, so Esc never cancelled a take
+    /// there while the pill and the home page both named it. The status says whether it works, and
+    /// follows what the system answers to each take.
+    #[test]
+    fn regression_the_status_names_esc_only_where_it_cancels() {
+        for (session, works) in [(None, true), (Some(SessionKind::X11), true), (Some(SessionKind::XWayland), true), (Some(SessionKind::Wayland), false)] {
+            assert_eq!(CancelKey::default().works(session), works, "{session:?}");
+        }
+        let registry = HotkeyRegistry::default();
+        assert!(!registry.status().cancel_key_active, "nothing is known before the shell reports");
+        let published = Mutex::new(Vec::new());
+        let publish = |event: UiEvent| {
+            if let UiEvent::Hotkey(status) = event {
+                published.lock().push(status.cancel_key_active);
+            }
+        };
+        registry.store_applied(&publish, HotkeyStatus { cancel_key_active: registry.cancel.lock().works(None), ..HotkeyStatus::default() }, false);
+        registry.cancel_answered(&publish, true);
+        registry.cancel_answered(&publish, false);
+        assert!(!registry.cancel.lock().works(None), "a settings change keeps what the system said");
+        registry.cancel_answered(&publish, false);
+        registry.cancel_answered(&publish, true);
+        assert_eq!(*published.lock(), [true, false, true], "told once each time it changes");
     }
 
     /// docs/dictation.md §5: Esc cancels at any moment of a take, and only then is it taken from
