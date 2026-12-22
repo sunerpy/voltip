@@ -86,7 +86,7 @@ describe("switcher choices", () => {
 });
 
 describe("the 语音模型 menu", () => {
-  it("regression: lists the built-in service and the installed local models with their product, leaves out the providers not set up (user decision 2026-10-01), and ends with the page", async () => {
+  it("regression: lists the built-in service and the installed local models with their product, leaves out the providers not set up, and ends with the page", async () => {
     const ui = await state(defaultEngineSettings());
     const sections = speechMenuSections(ui.engines, ui.models);
     expect(rows(sections)).toEqual([

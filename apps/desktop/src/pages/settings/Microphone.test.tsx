@@ -19,7 +19,7 @@ async function openPane() {
 }
 
 describe("Settings · 麦克风与录音 (was 录音, 录音来源, 麦克风)", () => {
-  it("regression: the input device is chosen here and written through settings_set_microphone; 跟随系统默认 writes null (user feedback 2026-09-28)", async () => {
+  it("regression: the input device is chosen here and written through settings_set_microphone; 跟随系统默认 writes null", async () => {
     const user = userEvent.setup();
     const { backend } = renderApp({ path: "/settings/microphone" });
     const pane = await openPane();
