@@ -271,7 +271,7 @@ export interface UsageWeekChartProps {
 }
 
 /** The last seven days of one service (board 14): bars against a dashed line at the day's limit,
- *  amber from 80 %, red at the limit, today in the accent. */
+ *  amber from 80 %, a soft red with a full edge at the limit, today in the accent. */
 export function UsageWeekChart({ kind, limit, height = 112, className }: UsageWeekChartProps) {
   const { t, locale } = useI18n();
   const { usage } = useUiState();
@@ -322,7 +322,7 @@ export function UsageWeekChart({ kind, limit, height = 112, className }: UsageWe
                 className={cx(
                   "w-[min(28px,46%)] max-w-7 rounded-t-[5px]",
                   full
-                    ? "bg-danger"
+                    ? "border-t-2 border-danger bg-danger/40"
                     : near
                       ? "bg-warning-fill"
                       : d.today

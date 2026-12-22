@@ -172,7 +172,7 @@ describe("UsageMeter", () => {
 });
 
 describe("UsageWeekChart", () => {
-  it("charts seven days against the limit, today in the accent and a full day in red", async () => {
+  it("charts seven days against the limit, today in the accent and a full day in soft red", async () => {
     const backend = new MockBackend({ usage: sampleUsage("ok") });
     shell(
       backend,
@@ -184,7 +184,8 @@ describe("UsageWeekChart", () => {
     const asr = screen.getByTestId("usage-week-asr");
     const bars = await within(asr).findAllByTestId("usage-week-bar");
     expect(bars).toHaveLength(7);
-    expect(bars[3]).toHaveClass("bg-danger");
+    // A solid red bar outweighed everything else on the page: the edge alone is in full colour.
+    expect(bars[3]).toHaveClass("bg-danger/40", "border-t-2", "border-danger");
     expect(bars[6]).toHaveClass("bg-accent");
     expect(bars[0]).toHaveClass("bg-accent/35");
     expect(asr).toHaveTextContent("60");
