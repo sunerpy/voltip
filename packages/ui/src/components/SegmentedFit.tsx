@@ -35,7 +35,8 @@ export function SegmentedFit<V extends string>({
     const el = box.current;
     if (el === null) return undefined;
     const measure = () => {
-      const segments = el.querySelector<HTMLElement>("[role=radiogroup]");
+      // While the dropdown stands there, what the segments took before counts.
+      const segments = narrow ? null : el.querySelector<HTMLElement>("[role=radiogroup]");
       const rem = rootFontSize();
       const room = el.clientWidth / rem;
       setNeed((was) => {

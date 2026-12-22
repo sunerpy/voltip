@@ -926,7 +926,7 @@ describe("Shell", () => {
     expect(counts()).toEqual(["词典7", "规则4"]);
     for (const page of ["历史记录", "AI 与模型", "手机", "规则", "词典", "首页"]) {
       await user.click(item(page));
-      expect(counts(), page).toEqual(["词典7", "规则4"]);
+      expect([page, ...counts()]).toEqual([page, "词典7", "规则4"]);
     }
     await act(async () => {
       await backend.invoke("dictionary_add", {

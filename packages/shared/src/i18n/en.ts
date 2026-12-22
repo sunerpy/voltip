@@ -901,7 +901,7 @@ export const en: Messages = {
         today: "Today",
         week: "7 days",
         month: "30 days",
-        all: "All time",
+        all: "All",
       },
       saved: "Time saved",
       spoken: "Time spoken",

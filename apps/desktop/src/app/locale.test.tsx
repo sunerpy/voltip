@@ -435,14 +435,15 @@ describe("locale", () => {
       // The tag stands above the caption, in the same box.
       expect(screen.getByTestId("pill-box")).toContainElement(screen.getByTestId("pill-live"));
       expect(screen.getByTestId("pill-box")).toContainElement(screen.getByTestId("pill-live-tag"));
-      expect(screen.getByTestId("pill-live-tag")).toHaveTextContent(/^Preview · Local model$/);
+      expect(screen.getByTestId("pill-live-tag")).toHaveTextContent(/^Preview: This computer$/);
       expect(screen.getByTestId("pill-live-current")).toHaveTextContent(
         MOCK_LIVE_SCRIPT[0]?.current ?? "",
       );
       // The sample sentence is user text; everything else on the pill is English.
       const pill = screen.getByRole("status");
       expect(pill.textContent?.replace(MOCK_LIVE_SCRIPT[0]?.current ?? "", "")).not.toMatch(CJK);
-      expect(pill).toHaveTextContent("Cloud");
+      // Another service recognises the take than writes the preview: each is named once.
+      expect(within(pill).getByText("Built-in")).toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }
