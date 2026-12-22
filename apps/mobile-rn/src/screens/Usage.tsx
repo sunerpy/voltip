@@ -6,13 +6,13 @@ import { useEffect } from "react";
 
 import { useBackend, useUiState } from "../backend/BackendProvider";
 import { useI18n } from "../backend/i18n";
-import { OthersCard, ServiceUsageCard, useUsageNow } from "../features/Usage";
+import { OthersCard, RefineHistoryCard, ServiceUsageCard, useUsageNow } from "../features/Usage";
 import { Hint, Lede, Page } from "../ui/kit";
 
 export function Usage() {
   const { t, locale } = useI18n();
   const { backend } = useBackend();
-  const { devices } = useUiState();
+  const { devices, usage } = useUiState();
   const now = useUsageNow();
   useEffect(() => {
     void backend.invoke("usage_refresh").catch(() => undefined);
@@ -21,7 +21,7 @@ export function Usage() {
     <Page testID="phone-usage" gap={16}>
       <Lede>{t("mobile.usage.intro", { reset: dailyResetLine(now, locale) })}</Lede>
       <ServiceUsageCard kind="asr" />
-      <ServiceUsageCard kind="llm" />
+      {usage.builtin_refine ? <ServiceUsageCard kind="llm" /> : <RefineHistoryCard />}
       <OthersCard />
       {devices.length > 0 && (
         <Hint testID="usage-computer-note">{t("mobile.usage.computerNote")}</Hint>

@@ -7,6 +7,7 @@ import {
   useRoute,
 } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import type { ProviderId } from "@voltip/shared";
 
 export type TabParams = {
   Talk: undefined;
@@ -22,7 +23,8 @@ export type RootParams = {
   Verify: undefined;
   Scanner: undefined;
   Speech: undefined;
-  Ai: undefined;
+  /** `provider`: the service whose settings open with the page (docs/dictation.md §3.19). */
+  Ai: { provider?: ProviderId } | undefined;
   Appearance: undefined;
   Recording: undefined;
   About: undefined;

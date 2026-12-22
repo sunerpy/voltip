@@ -2,11 +2,12 @@
 // CurrentService, ServicePrivacy and ChineseScript on native views: the providers as cards two to a
 // row that name each one, whether it can run and the model in effect; a tap opens a sheet from the
 // bottom where the built-in service explains itself and every other provider is the form for its
-// model, endpoint and key plus 测试连接, with 保存 and 设为当前. The drafts, checks and labels are
-// `@voltip/shared`'s, as on the desktop.
+// model, endpoint and key plus 测试连接, with 保存 and 设为当前. The drafts, checks, labels and the
+// writes themselves (docs/dictation.md §3.19) are `@voltip/shared`'s, as on the desktop.
 import {
   CHINESE_SCRIPTS,
   type CredentialDraft,
+  type GuidePage,
   PROVIDER_MARKS,
   type ProbeReport,
   type ProviderDraft,
@@ -14,10 +15,10 @@ import {
   type ProviderId,
   type ProviderStatus,
   REASONING_EFFORTS,
+  type SaveMode,
   type ServiceKind,
   type ServiceStatus,
   type SiteId,
-  applyProviderDraft,
   automaticChat,
   asrAbilityHelp,
   asrCardAbilities,
@@ -32,15 +33,19 @@ import {
   credentialFieldLabel,
   credentialHelp,
   credentialSetLabel,
+  deleteProviderKey,
   draftSecret,
   fallbackRows,
   fallbackTargets,
   modelListHelp,
   modelOptions,
+  otherKeyUse,
   probeText,
   providerBadges,
   providerDraft,
   realtimeModel,
+  saveProvider,
+  saveResultText,
   secretStateLabel,
   serviceTarget,
   setupPageLabel,
@@ -48,7 +53,7 @@ import {
   shortModel,
   siteOf,
   siteUrl,
-  withProvider,
+  switchProvider,
   localeFormat,
 } from "@voltip/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -58,8 +63,10 @@ import { Icon, SegmentedButtons, Text, TextInput, TouchableRipple } from "react-
 
 import { useBackend, useUiState } from "../backend/BackendProvider";
 import { useI18n } from "../backend/i18n";
+import { useWriting } from "../hooks/useWriting";
 import { useShell } from "../shell";
-import { Button } from "../ui/Button";
+import { ActionButton, Button } from "../ui/Button";
+import { ConfirmSheet } from "../ui/ConfirmSheet";
 import {
   CARD_RADIUS,
   Hint,
@@ -306,37 +313,95 @@ function ProviderIcon({
   );
 }
 
-/** Switches `kind` to `provider`. */
-function useSwitch(provider: ProviderStatus, kind: ServiceKind) {
-  const { backend } = useBackend();
+/** What a sheet says about its last write: over its buttons, or under the key's row for a key that
+ *  was deleted (or could not be). */
+interface WriteNote {
+  at: "key" | "form";
+  tone: "ok" | "danger";
+  text: string;
+}
+
+/** What a provider's sheet writes, one write at a time, and what it says about it. A page's toast
+ *  lies behind the sheet, so an open sheet says it itself; one closed meanwhile leaves it to the
+ *  toast. */
+function useSheetWrites(open: boolean) {
   const shell = useShell();
-  const { t } = useI18n();
-  const state = useUiState();
-  return () => {
-    void backend.invoke("settings_set_engines", {
-      engines: withProvider(state.settings.engines, kind, provider.id),
-    });
-    shell.toast(t("engines.used", { provider: t(`engines.provider.${provider.id}`) }));
+  const { busy, write } = useWriting<SaveMode | "reset" | "delete">();
+  const [note, setNote] = useState<WriteNote | undefined>(undefined);
+  const shown = useRef(open);
+  useEffect(() => {
+    shown.current = open;
+    return () => {
+      shown.current = false;
+    };
+  }, [open]);
+  const say = (next: WriteNote) => {
+    if (shown.current) setNote(next);
+    else shell.toast(next.text, next.tone === "danger" ? "danger" : "neutral");
   };
+  /** The sheet did what it was opened for: it closes (unless it is closed already), and the page
+   *  says so. */
+  const finish = (text: string, close: () => void) => {
+    shell.toast(text);
+    if (shown.current) close();
+  };
+  return { busy, write, note, setNote, say, finish };
+}
+
+function SheetNote({ note, at }: { note: WriteNote | undefined; at: WriteNote["at"] }) {
+  const theme = useAppTheme();
+  if (note?.at !== at) return null;
+  return note.tone === "danger" ? (
+    <Text
+      variant="bodySmall"
+      accessibilityRole="alert"
+      testID="provider-problem"
+      style={{ color: theme.colors.error }}>
+      {note.text}
+    </Text>
+  ) : (
+    <View testID="provider-done" accessibilityLiveRegion="polite">
+      <StateLine tone="ok" small>
+        {note.text}
+      </StateLine>
+    </View>
+  );
 }
 
 /** The providers of one service (docs/dictation.md §3) as cards two to a row (user decision
  *  2026-10-10, Penpot 「Voltip 服务商设置」): each names the provider, whether it can run and the
- *  model in effect; a tap opens its settings in a sheet from the bottom. The on-device provider is
- *  never listed: a phone has no local models. */
+ *  model in effect; a tap opens its settings in a sheet from the bottom, and so does `link`, the
+ *  page's route naming a provider (one that is not listed opens nothing). The on-device provider
+ *  is never listed: a phone has no local models. */
 export function ProviderCards({
   kind,
   providers,
   label,
+  link,
 }: {
   kind: ServiceKind;
   providers: readonly ProviderStatus[];
   label: string;
+  /** Each navigation hands over a new object: the same provider opens again. */
+  link?: { provider?: ProviderId } | undefined;
 }) {
   const [openId, setOpenId] = useState<ProviderId | undefined>(undefined);
   // The provider the sheet shows: it stays while the sheet slides away, and each opening is a
   // fresh form.
   const [shown, setShown] = useState<{ id: ProviderId; opening: number } | undefined>(undefined);
+  const openSheet = (id: ProviderId) => {
+    setOpenId(id);
+    setShown((prev) => ({ id, opening: (prev?.opening ?? 0) + 1 }));
+  };
+  const close = useCallback(() => {
+    setOpenId(undefined);
+  }, []);
+  const [followed, setFollowed] = useState<typeof link>(undefined);
+  if (link !== followed) {
+    setFollowed(link);
+    const linked = providers.find((p) => p.id === link?.provider);
+    if (linked !== undefined) openSheet(linked.id);
+  }
   const rows: ProviderStatus[][] = [];
   for (let at = 0; at < providers.length; at += 2) rows.push(providers.slice(at, at + 2));
   const provider = providers.find((p) => p.id === shown?.id);
@@ -351,8 +416,7 @@ export function ProviderCards({
               kind={kind}
               open={p.id === openId}
               onOpen={() => {
-                setOpenId(p.id);
-                setShown((prev) => ({ id: p.id, opening: (prev?.opening ?? 0) + 1 }));
+                openSheet(p.id);
               }}
             />
           ))}
@@ -365,9 +429,7 @@ export function ProviderCards({
           provider={provider}
           kind={kind}
           open={openId !== undefined}
-          onClose={() => {
-            setOpenId(undefined);
-          }}
+          onClose={close}
         />
       )}
     </View>
@@ -492,12 +554,17 @@ function AbilityHints({
   );
 }
 
+/** The providers whose setup the guide shows step by step with pictures, on a page of its own. */
+const TUTORIALS: Partial<Readonly<Record<ProviderId, GuidePage>>> = { groq: "groq" };
+
 /** 配置方法 (docs/dictation.md §3.16): what to do at the vendor before the form works, with its
- *  pages, as on the desktop; the shell opens the catalogue's addresses. */
+ *  pages and its illustrated tutorial where there is one, as on the desktop; the shell opens the
+ *  catalogue's addresses. */
 function SetupGuide({ provider, site }: { provider: ProviderStatus; site: SiteId | undefined }) {
   const { backend } = useBackend();
   const { t, locale, messages } = useI18n();
   const steps = setupSteps(provider.id, messages);
+  const tutorial = TUTORIALS[provider.id];
   return (
     <View style={{ gap: 4 }} testID="provider-setup-guide">
       <SectionTitle style={{ paddingHorizontal: 4 }}>{t("engines.setup.title")}</SectionTitle>
@@ -507,6 +574,17 @@ function SetupGuide({ provider, site }: { provider: ProviderStatus; site: SiteId
         ))}
       </View>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+        {tutorial !== undefined && (
+          <Button
+            compact
+            icon="open-in-new"
+            testID="provider-tutorial"
+            onPress={() => {
+              backend.guideOpen(tutorial, locale).catch(() => undefined);
+            }}>
+            {t("engines.setup.tutorial")}
+          </Button>
+        )}
         {provider.setup === true && (
           <Button
             compact
@@ -591,42 +669,67 @@ function ProviderSheet({
         contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 8, paddingBottom: 8, gap: 16 }}>
         <Hint>{t(`engines.providerNote.${provider.id}`)}</Hint>
         {provider.id === "builtin" ? (
-          <BuiltinBody provider={provider} kind={kind} service={service} onClose={onClose} />
+          <BuiltinBody
+            provider={provider}
+            kind={kind}
+            service={service}
+            open={open}
+            onClose={onClose}
+          />
         ) : (
-          <ProviderForm provider={provider} kind={kind} service={service} onClose={onClose} />
+          <ProviderForm
+            provider={provider}
+            kind={kind}
+            service={service}
+            open={open}
+            onClose={onClose}
+          />
         )}
       </ScrollView>
     </BottomSheet>
   );
 }
 
-function BuiltinBody({
-  provider,
-  kind,
-  service,
-  onClose,
-}: {
+/** What a sheet's body is about, and whether the sheet is open (it slides away with its body). */
+interface SheetBody {
   provider: ProviderStatus;
   kind: ServiceKind;
   service: ServiceStatus;
+  open: boolean;
   onClose: () => void;
-}) {
+}
+
+function BuiltinBody({ provider, kind, service, open, onClose }: SheetBody) {
   const { backend } = useBackend();
-  const shell = useShell();
   const { t } = useI18n();
-  const state = useUiState();
   const probe = useProviderProbe(provider.id, kind);
-  const use = useSwitch(provider, kind);
+  const { busy, write, note, setNote, say, finish } = useSheetWrites(open);
   // The build may offer several models (user request 2026-10-08); the first is its default, kept
   // as no choice at all so that a newer build's default follows.
-  const choose = (model: string) => {
-    void backend.invoke("settings_set_engines", {
-      engines: applyProviderDraft(state.settings.engines, provider.id, kind, {
-        model: model === service.presets[0] ? "" : model,
-        baseUrl: "",
+  const choose = async (model: string) => {
+    setNote(undefined);
+    const result = await write("save", () =>
+      saveProvider(backend, {
+        provider: provider.id,
+        kind,
+        draft: { model: model === service.presets[0] ? "" : model, baseUrl: "", key: "" },
+        mode: "save",
       }),
+    );
+    if (result === undefined) return;
+    say({
+      at: "form",
+      tone: result.ok ? "ok" : "danger",
+      text: saveResultText(result, { provider: provider.id, mode: "save" }, t),
     });
-    shell.toast(t("engines.saved", { provider: t(`engines.provider.${provider.id}`) }));
+  };
+  const use = async () => {
+    setNote(undefined);
+    const result = await write("use", () => switchProvider(backend, kind, provider.id));
+    if (result === undefined) return;
+    const text = saveResultText(result, { provider: provider.id, mode: "use" }, t);
+    if (result.ok) finish(text, onClose);
+    else say({ at: "form", tone: "danger", text });
   };
   return (
     <View style={{ gap: 16 }}>
@@ -635,7 +738,8 @@ function BuiltinBody({
         <SelectField
           label={t("engines.field.model")}
           value={service.model}
-          onChange={choose}
+          onChange={(model) => void choose(model)}
+          disabled={busy !== undefined}
           options={service.presets.map((m) => ({ value: m, label: m }))}
           testID={`builtin-${kind}-model`}
         />
@@ -649,35 +753,27 @@ function BuiltinBody({
           probe.run({});
         }}
       />
+      <SheetNote note={note} at="form" />
       {!service.active && (
-        <Button
+        <ActionButton
           mode="contained"
           testID="provider-use"
-          onPress={() => {
-            use();
-            onClose();
-          }}>
-          {t("engines.setCurrent")}
-        </Button>
+          busy={busy === "use"}
+          disabled={busy !== undefined}
+          onPress={() => void use()}>
+          {busy === "use" ? t("engines.saving") : t("engines.setCurrent")}
+        </ActionButton>
       )}
     </View>
   );
 }
 
-function ProviderForm({
-  provider,
-  kind,
-  service,
-  onClose,
-}: {
-  provider: ProviderStatus;
-  kind: ServiceKind;
-  service: ServiceStatus;
-  onClose: () => void;
-}) {
+/** The form of every provider but the built-in one (docs/dictation.md §3.19). A button writes the
+ *  key first and the settings second, says so and closes the sheet once both are written; what
+ *  failed stays on the form, with what was typed and what was saved. */
+function ProviderForm({ provider, kind, service, open, onClose }: SheetBody) {
   const theme = useAppTheme();
   const { backend } = useBackend();
-  const shell = useShell();
   const { t, locale } = useI18n();
   const state = useUiState();
   const name = t(`engines.provider.${provider.id}`);
@@ -690,10 +786,10 @@ function ProviderForm({
   const [showKey, setShowKey] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const chat = chatDraft(state.settings.engines, provider, kind, draft);
-  const [problem, setProblem] = useState<string | undefined>(undefined);
+  const { busy, write, note, setNote, say, finish } = useSheetWrites(open);
   const setDraft = (next: ProviderDraft) => {
     updateDraft(next);
-    setProblem(undefined);
+    setNote(undefined);
   };
   const [probeIssue, setProbeIssue] = useState<string | undefined>(undefined);
   const probe = useProviderProbe(provider.id, kind);
@@ -720,63 +816,96 @@ function ProviderForm({
   const sites = service.sites ?? [];
   const site = siteOf(service, draft.baseUrl);
 
-  /** Checks the draft and writes it, with `provider` serving `kind` when `use`; false when the
-   *  checks refused it. The key goes to the keystore only. */
-  const write = (use: boolean): string | false => {
+  /** 保存, 设为当前 or 设为当前并开启润色: the draft checked, then written as `mode` asks. */
+  const save = async (mode: SaveMode) => {
     const chatIssue = chatDraftIssue(state.settings.engines, chat, t);
     if (chatIssue !== undefined) setChatOpen(true);
     const issue = chatIssue ?? checkProviderDraft(draft, provider, kind, t);
-    setProblem(issue);
-    if (issue !== undefined) return false;
-    const engines = applyProviderDraft(state.settings.engines, provider.id, kind, draft, chat);
-    const sent = [
-      backend.invoke("settings_set_engines", {
-        engines: use ? withProvider(engines, kind, provider.id) : engines,
-      }),
-    ];
-    const typed = draftSecret(draft);
-    if (typed !== undefined)
-      sent.push(backend.invoke("provider_key_set", { provider: provider.id, kind, value: typed }));
-    // The list for the endpoint and key just saved, once the core has them.
-    Promise.all(sent).then(refreshModels, () => undefined);
-    setDraft(clearedSecret(draft));
-    return typed !== undefined ? t("engines.savedKey") : "";
+    setNote(issue === undefined ? undefined : { at: "form", tone: "danger", text: issue });
+    if (issue !== undefined) return;
+    const result = await write(mode, () =>
+      saveProvider(backend, { provider: provider.id, kind, draft, chat, mode }),
+    );
+    if (result === undefined) return;
+    // A key that was stored leaves the form, unless the fields were edited meanwhile.
+    if (result.saved.includes("key"))
+      updateDraft((now) => (now === draft ? clearedSecret(now) : now));
+    const text = saveResultText(result, { provider: provider.id, mode }, t);
+    if (!result.ok) {
+      say({ at: "form", tone: "danger", text });
+      return;
+    }
+    // The list for the endpoint and key just saved.
+    refreshModels();
+    finish(text, onClose);
   };
-  const save = () => {
-    const keyNote = write(false);
-    if (keyNote !== false) shell.toast(`${t("engines.saved", { provider: name })}${keyNote}`);
+  // docs/dictation.md §3.2: the vendor's other service may run on the same key.
+  const elsewhere = otherKeyUse(state.engines, provider.id, kind);
+  const [asked, setAsked] = useState<{ open: boolean; use: typeof elsewhere }>({
+    open: false,
+    use: undefined,
+  });
+  const closeAsked = useCallback(() => {
+    setAsked((was) => ({ ...was, open: false }));
+  }, []);
+  const deleteKey = async () => {
+    setNote(undefined);
+    const result = await write("delete", () => deleteProviderKey(backend, provider.id, kind));
+    if (result === undefined) return;
+    say(
+      result.ok
+        ? { at: "key", tone: "ok", text: t("engines.keyDeleted", { provider: name }) }
+        : {
+            at: "key",
+            tone: "danger",
+            text: t("engines.keyDeleteFailed", { reason: result.reason }),
+          },
+    );
   };
-  const saveAndUse = () => {
-    const keyNote = write(true);
-    if (keyNote === false) return;
-    shell.toast(`${t("engines.used", { provider: name })}${keyNote}`);
-    onClose();
-  };
-  const deleteKey = () => {
-    void backend.invoke("provider_key_set", { provider: provider.id, kind, value: null });
-    shell.toast(t("engines.keyDeleted", { provider: name }));
-  };
-  const reset = () => {
-    void backend.invoke("settings_set_engines", {
-      engines: applyProviderDraft(
-        state.settings.engines,
-        provider.id,
+  const reset = async () => {
+    setNote(undefined);
+    const result = await write("reset", () =>
+      saveProvider(backend, {
+        provider: provider.id,
         kind,
-        {
-          model: "",
-          baseUrl: "",
-        },
-        chat && automaticChat(chat),
-      ),
-    });
+        draft: { model: "", baseUrl: "", key: "" },
+        chat: chat && automaticChat(chat),
+        mode: "save",
+      }),
+    );
+    if (result === undefined) return;
+    if (!result.ok) {
+      const text = saveResultText(result, { provider: provider.id, mode: "save" }, t);
+      say({ at: "form", tone: "danger", text });
+      return;
+    }
     const credential = credentialDraft(provider, service);
     const cleared: ProviderDraft = choosesInterface(provider.id, kind)
       ? { model: "", baseUrl: "", key: "", api: "chat_completions" }
       : { model: "", baseUrl: "", key: "" };
     setDraft(credential === undefined ? cleared : { ...cleared, credential });
     setTyping(false);
-    shell.toast(t("engines.resetDone", { provider: name }));
+    say({ at: "form", tone: "ok", text: t("engines.resetDone", { provider: name }) });
   };
+  // docs/dictation.md §3.19: with the AI polish off, choosing its service may turn it on as well.
+  const offersPolish = kind === "llm" && !service.active && !state.settings.engines.refine_enabled;
+  const action = (
+    mode: SaveMode,
+    look: "contained" | "outlined",
+    label: string,
+    testID: string,
+    grow: boolean,
+  ) => (
+    <ActionButton
+      mode={look}
+      testID={testID}
+      busy={busy === mode}
+      disabled={busy !== undefined}
+      onPress={() => void save(mode)}
+      style={grow ? { flex: 1 } : undefined}>
+      {busy === mode ? t("engines.saving") : label}
+    </ActionButton>
+  );
   const keyTone: Tone = secret.tone === "ok" ? "ok" : secret.tone === "warn" ? "warning" : "idle";
   // docs/dictation.md §3.3: the provider's latest models as the sheet opens, and again each time
   // the model list opens.
@@ -975,11 +1104,27 @@ function ProviderForm({
                   />
                 }
               />
-              <Hint>
-                {shared
-                  ? t("engines.field.keyShared", { provider: name })
-                  : t("engines.field.keyHelp")}
-              </Hint>
+              {/* A saved key the vendor's other service runs on already needs no second typing. */}
+              {shared && service.key.set && draft.key.length === 0 ? (
+                <View style={{ gap: 2 }} testID="provider-key-saved">
+                  <Text variant="labelMedium" style={{ paddingHorizontal: 4 }}>
+                    {t("engines.field.keyUseSaved")}
+                  </Text>
+                  <Hint>
+                    {elsewhere === undefined
+                      ? t("engines.field.keyShared", { provider: name })
+                      : t("engines.field.keyUseSavedHelp", {
+                          service: t(`engines.service.${elsewhere.service}`),
+                        })}
+                  </Hint>
+                </View>
+              ) : (
+                <Hint>
+                  {shared
+                    ? t("engines.field.keyShared", { provider: name })
+                    : t("engines.field.keyHelp")}
+                </Hint>
+              )}
             </>
           )}
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
@@ -1005,16 +1150,38 @@ function ProviderForm({
                 compact
                 icon="trash-can-outline"
                 textColor={theme.colors.error}
-                onPress={deleteKey}
+                loading={busy === "delete"}
+                disabled={busy !== undefined}
+                onPress={() => {
+                  if (elsewhere === undefined) void deleteKey();
+                  else setAsked({ open: true, use: elsewhere });
+                }}
                 testID="provider-delete-key">
                 {t("engines.deleteKey")}
               </Button>
             )}
           </View>
+          <SheetNote note={note} at="key" />
           {provider.quota === true && (
             <Hint testID="provider-quota-help">{t("engines.quotaHelp")}</Hint>
           )}
         </View>
+      )}
+      {asked.use !== undefined && (
+        <ConfirmSheet
+          open={asked.open}
+          title={t("engines.deleteKeyConfirm.title", { provider: name })}
+          body={t(`engines.deleteKeyConfirm.${asked.use.as}`, {
+            service: t(`engines.service.${asked.use.service}`),
+          })}
+          confirmLabel={t("engines.deleteKey")}
+          onConfirm={() => {
+            closeAsked();
+            void deleteKey();
+          }}
+          onCancel={closeAsked}
+          testID="provider-delete-confirm"
+        />
       )}
       <ProbePanel
         probe={probe}
@@ -1027,32 +1194,42 @@ function ProviderForm({
             probe.run({ baseUrl: draft.baseUrl, key: draftSecret(draft), model: draft.model });
         }}
       />
-      {problem !== undefined && (
-        <Text
-          variant="bodySmall"
-          accessibilityRole="alert"
-          testID="provider-problem"
-          style={{ color: theme.colors.error }}>
-          {problem}
-        </Text>
-      )}
+      {/* Over the buttons, where the press that caused it was. */}
+      <SheetNote note={note} at="form" />
       <View style={{ gap: 8 }}>
-        <Button compact onPress={reset} style={{ alignSelf: "flex-end" }} testID="provider-reset">
+        <Button
+          compact
+          loading={busy === "reset"}
+          disabled={busy !== undefined}
+          onPress={() => void reset()}
+          style={{ alignSelf: "flex-end" }}
+          testID="provider-reset">
           {t("engines.reset")}
         </Button>
-        <View style={{ flexDirection: "row", gap: 12 }}>
-          <Button
-            mode={service.active ? "contained" : "outlined"}
-            onPress={save}
-            testID="provider-save"
-            style={{ flex: 1 }}>
-            {t("engines.save")}
-          </Button>
-          {!service.active && (
-            <Button mode="contained" onPress={saveAndUse} testID="provider-use" style={{ flex: 1 }}>
-              {t("engines.setCurrent")}
-            </Button>
+        {offersPolish &&
+          action(
+            "use_and_polish",
+            "contained",
+            t("engines.setCurrentAndPolish"),
+            "provider-use-polish",
+            false,
           )}
+        <View style={{ flexDirection: "row", gap: 12 }}>
+          {action(
+            "save",
+            service.active ? "contained" : "outlined",
+            t("engines.save"),
+            "provider-save",
+            true,
+          )}
+          {!service.active &&
+            action(
+              "use",
+              offersPolish ? "outlined" : "contained",
+              t("engines.setCurrent"),
+              "provider-use",
+              true,
+            )}
         </View>
       </View>
     </View>

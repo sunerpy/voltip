@@ -8,9 +8,11 @@ import {
   formatCount,
   localeLabel,
   mirrorStateText,
+  polishNeedsSetup,
+  polishStatus,
+  polishStatusText,
   presetLabel,
   sceneLabel,
-  usageSummary,
 } from "@voltip/shared";
 import { useCallback, useState } from "react";
 
@@ -18,6 +20,7 @@ import { useUiState } from "../backend/BackendProvider";
 import { type BubbleControl, useBubble } from "../backend/bubble";
 import { useI18n } from "../backend/i18n";
 import { useNow } from "../backend/useNow";
+import { phoneUsageSummary } from "../features/Usage";
 import { type RootParams, useRootNavigation } from "../routes";
 import { Lede, NavRow, Page, Rows, Section, TabTitle } from "../ui/kit";
 
@@ -28,8 +31,9 @@ export function lengthLabel(minutes: number, t: TFunction): string {
     : t("settings.dictation.minutes", { n: minutes });
 }
 
+/** The pages that open without saying anything more. */
 type Plain = {
-  [K in keyof RootParams]: RootParams[K] extends undefined ? K : never;
+  [K in keyof RootParams]: undefined extends RootParams[K] ? K : never;
 }[keyof RootParams];
 
 /** Whether the bubble shows, read again whenever 设置 comes into view. */
@@ -69,13 +73,18 @@ export function Settings() {
     provider: t(`engines.provider.${engines.asr_provider}`),
     model: engines.asr_model.length > 0 ? engines.asr_model : "—",
   });
-  const ai = settings.engines.refine_enabled
-    ? t("mobile.settings.aiDetail", {
-        provider:
-          engines.llm_provider === undefined ? "—" : t(`engines.provider.${engines.llm_provider}`),
-        preset: presetLabel(settings.engines.refine_preset, presets, locale),
-      })
-    : t("mobile.settings.aiOff");
+  const polish = polishStatus(engines);
+  const ai = polishNeedsSetup(polish)
+    ? polishStatusText(polish, t).label
+    : settings.engines.refine_enabled
+      ? t("mobile.settings.aiDetail", {
+          provider:
+            engines.llm_provider === undefined
+              ? "—"
+              : t(`engines.provider.${engines.llm_provider}`),
+          preset: presetLabel(settings.engines.refine_preset, presets, locale),
+        })
+      : t("mobile.settings.aiOff");
   const theme = settings.follow_system_theme
     ? t("theme.followSystem")
     : t(`theme.name.${settings.theme}`);
@@ -103,7 +112,7 @@ export function Settings() {
             <NavRow
               icon="gauge"
               title={t("mobile.title.usage")}
-              description={usageSummary(state.usage, now * 1000, locale)}
+              description={phoneUsageSummary(state.usage, now * 1000, locale)}
               onPress={open("Usage")}
               testID="settings-usage"
             />

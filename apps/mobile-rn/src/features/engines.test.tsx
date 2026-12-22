@@ -140,6 +140,22 @@ async function openSheet(
   return within(await screen.findByTestId("provider-sheet-sheet"));
 }
 
+/** 保存 closes the sheet once everything is written; its card opens it again on what was saved. */
+async function saveAndReopen(
+  sheet: { getByTestId: typeof screen.getByTestId },
+  kind: "asr" | "llm",
+  provider: string,
+  name: string,
+) {
+  await fireEvent.press(sheet.getByTestId("provider-save"));
+  await waitFor(() => {
+    expect(screen.queryByTestId("provider-sheet-sheet")).toBeNull();
+  });
+  const card = screen.getByTestId(`provider-${kind}-${provider}`);
+  await fireEvent.press(within(card).getByRole("button", { name }));
+  return within(await screen.findByTestId("provider-sheet-sheet"));
+}
+
 async function pick(testID: string, option: string) {
   await fireEvent.press(screen.getByTestId(testID));
   await fireEvent.press(await screen.findByTestId(`${testID}-option-${option}`));
@@ -150,7 +166,7 @@ describe("a provider's sheet", () => {
   it("regression: Chat limits and thinking are editable for one model on the phone", async () => {
     const { backend } = await renderApp();
     const lookup = jest.spyOn(backend, "chatThinkingOptions");
-    const sheet = await openSheet("settings-ai", "llm", "deepseek", "DeepSeek");
+    let sheet = await openSheet("settings-ai", "llm", "deepseek", "DeepSeek");
     const advanced = sheet.getByRole("button", { name: "高级设置", expanded: false });
     expect(sheet.queryByTestId("chat-tokens")).toBeNull();
     expect(lookup).not.toHaveBeenCalled();
@@ -176,31 +192,34 @@ describe("a provider's sheet", () => {
     expect(warning).toHaveProp("accessibilityLiveRegion", "polite");
     await fireEvent.changeText(sheet.getByTestId("chat-custom-tokens"), "16385");
     expect(sheet.queryByTestId("chat-reasoning-warning")).toBeNull();
-    await fireEvent.press(sheet.getByTestId("provider-save"));
-    await waitFor(() =>
-      expect(backend.peek().settings.engines.providers?.deepseek?.chat_options).toEqual([
-        {
-          base_url: "https://api.deepseek.com",
-          model: "deepseek-flash",
-          thinking: "provider_default",
-          max_tokens: 16385,
-        },
-      ]),
-    );
+    const options = () => backend.peek().settings.engines.providers?.deepseek?.chat_options;
+    const again = async () => {
+      sheet = await saveAndReopen(sheet, "llm", "deepseek", "DeepSeek");
+      await fireEvent.press(sheet.getByTestId("chat-advanced"));
+    };
+    await again();
+    expect(options()).toEqual([
+      {
+        base_url: "https://api.deepseek.com",
+        model: "deepseek-flash",
+        thinking: "provider_default",
+        max_tokens: 16385,
+      },
+    ]);
     await pick("provider-model", "deepseek-v4-pro");
-    expect(within(sheet.getByTestId("chat-tokens")).getByText("自动（推荐）")).toBeOnTheScreen();
+    expect(
+      within(await sheet.findByTestId("chat-tokens")).getByText("自动（推荐）"),
+    ).toBeOnTheScreen();
     await pick("chat-tokens", "4096");
-    await fireEvent.press(sheet.getByTestId("provider-save"));
-    await waitFor(() =>
-      expect(backend.peek().settings.engines.providers?.deepseek?.chat_options).toHaveLength(2),
-    );
-    await fireEvent.press(sheet.getByTestId("chat-reset"));
-    await fireEvent.press(sheet.getByTestId("provider-save"));
-    await waitFor(() =>
-      expect(backend.peek().settings.engines.providers?.deepseek?.chat_options).toHaveLength(1),
-    );
+    await again();
+    expect(options()).toHaveLength(2);
+    await fireEvent.press(await sheet.findByTestId("chat-reset"));
+    await again();
+    expect(options()).toHaveLength(1);
     await fireEvent.press(sheet.getByTestId("provider-reset"));
-    expect(sheet.getByTestId("chat-custom-tokens")).toHaveDisplayValue("16385");
+    await waitFor(() => {
+      expect(sheet.getByTestId("chat-custom-tokens")).toHaveDisplayValue("16385");
+    });
     await fireEvent.press(sheet.getByTestId("provider-reset"));
     await waitFor(() =>
       expect(backend.peek().settings.engines.providers?.deepseek?.chat_options).toBeUndefined(),
@@ -209,26 +228,22 @@ describe("a provider's sheet", () => {
 
   it("the custom clean-up chooses its interface and, for Responses, the reasoning effort", async () => {
     const { backend } = await renderApp();
-    const sheet = await openSheet("settings-ai", "llm", "custom", "自定义接口");
+    let sheet = await openSheet("settings-ai", "llm", "custom", "自定义接口");
     expect(sheet.queryByTestId("provider-reasoning")).toBeNull();
     await fireEvent.press(sheet.getByText("Responses"));
     expect(sheet.getByText(/只随 Responses 请求发送/)).toBeOnTheScreen();
     await pick("provider-reasoning", "high");
     await fireEvent.changeText(sheet.getByTestId("provider-model-id"), "gpt-6-luna");
     await fireEvent.changeText(sheet.getByTestId("provider-url"), "http://192.168.1.20:8000/v1");
-    await fireEvent.press(sheet.getByTestId("provider-save"));
-    await waitFor(() => {
-      expect(backend.peek().settings.engines.providers?.custom).toMatchObject({
-        llm_api: "responses",
-        llm_reasoning: "high",
-      });
+    sheet = await saveAndReopen(sheet, "llm", "custom", "自定义接口");
+    expect(backend.peek().settings.engines.providers?.custom).toMatchObject({
+      llm_api: "responses",
+      llm_reasoning: "high",
     });
     // No effort: none is sent; Chat Completions again drops both.
     await pick("provider-reasoning", "");
-    await fireEvent.press(sheet.getByTestId("provider-save"));
-    await waitFor(() => {
-      expect(backend.peek().settings.engines.providers?.custom?.llm_reasoning).toBeUndefined();
-    });
+    sheet = await saveAndReopen(sheet, "llm", "custom", "自定义接口");
+    expect(backend.peek().settings.engines.providers?.custom?.llm_reasoning).toBeUndefined();
     await fireEvent.press(sheet.getByText("Chat Completions"));
     expect(sheet.queryByTestId("provider-reasoning")).toBeNull();
     await fireEvent.press(sheet.getByTestId("provider-save"));
@@ -239,7 +254,7 @@ describe("a provider's sheet", () => {
 
   it("shows or hides a key, saves it with a note, deletes it, and 恢复默认 forgets the draft", async () => {
     await renderApp();
-    const sheet = await openSheet("settings-speech", "asr", "groq", "Groq");
+    let sheet = await openSheet("settings-speech", "asr", "groq", "Groq");
     const key = sheet.getByTestId("provider-key");
     expect(key).toHaveProp("secureTextEntry", true);
     await fireEvent.press(sheet.getByLabelText("显示密钥"));
@@ -247,7 +262,7 @@ describe("a provider's sheet", () => {
     await fireEvent.press(sheet.getByLabelText("隐藏密钥"));
     expect(sheet.getByTestId("provider-key")).toHaveProp("secureTextEntry", true);
     await fireEvent.changeText(sheet.getByTestId("provider-key"), "gsk_saved");
-    await fireEvent.press(sheet.getByTestId("provider-save"));
+    sheet = await saveAndReopen(sheet, "asr", "groq", "Groq");
     expect(await screen.findByText("已保存 · Groq · 密钥已写入系统钥匙串")).toBeOnTheScreen();
     expect(sheet.getByTestId("provider-key")).toHaveDisplayValue("");
     await fireEvent.press(await sheet.findByTestId("provider-delete-key"));
@@ -263,12 +278,7 @@ describe("a provider's sheet", () => {
   it("docs/dictation.md §3.15: a credential of several fields is saved as one value; 豆包语音 switches its set", async () => {
     const { backend } = await renderApp();
     const invoke = jest.spyOn(backend, "invoke");
-    const sheet = await openSheet(
-      "settings-speech",
-      "asr",
-      "volcengine_speech",
-      "火山引擎豆包语音",
-    );
+    let sheet = await openSheet("settings-speech", "asr", "volcengine_speech", "火山引擎豆包语音");
     expect(sheet.queryByTestId("provider-key")).toBeNull();
     expect(sheet.getByTestId("credential-help")).toHaveTextContent(/豆包语音控制台/);
     expect(sheet.getByTestId("credential-api_key")).toHaveProp("secureTextEntry", true);
@@ -281,13 +291,11 @@ describe("a provider's sheet", () => {
     await fireEvent.press(sheet.getByTestId("provider-save"));
     expect(await sheet.findByTestId("provider-problem")).toHaveTextContent("请填写 Access Token");
     await fireEvent.changeText(sheet.getByTestId("credential-access_token"), "volc-token");
-    await fireEvent.press(sheet.getByTestId("provider-save"));
-    await waitFor(() => {
-      expect(invoke).toHaveBeenCalledWith("provider_key_set", {
-        provider: "volcengine_speech",
-        kind: "asr",
-        value: '{"set":"app_token","app_id":"volc-app","access_token":"volc-token"}',
-      });
+    sheet = await saveAndReopen(sheet, "asr", "volcengine_speech", "火山引擎豆包语音");
+    expect(invoke).toHaveBeenCalledWith("provider_key_set", {
+      provider: "volcengine_speech",
+      kind: "asr",
+      value: '{"set":"app_token","app_id":"volc-app","access_token":"volc-token"}',
     });
     await waitFor(() => {
       expect(sheet.getByTestId("credential-app_id")).toHaveProp(

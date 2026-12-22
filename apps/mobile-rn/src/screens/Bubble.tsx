@@ -7,7 +7,7 @@
 // reads the state again whenever it comes back into view: a permission or the accessibility
 // service is granted in the system's settings, outside the app.
 import { useFocusEffect } from "@react-navigation/native";
-import { usageInline } from "@voltip/shared";
+import { polishNeedsSetup, polishStatus, polishStatusText, usageInline } from "@voltip/shared";
 import { useCallback, useRef, useState } from "react";
 import { AppState, StyleSheet, View } from "react-native";
 import { Icon, Text } from "react-native-paper";
@@ -26,8 +26,9 @@ import {
 } from "../backend/bubble";
 import { useI18n } from "../backend/i18n";
 import { useBuiltinInUse, useServiceUsage, useUsageNow } from "../features/Usage";
+import { useRootNavigation } from "../routes";
 import { useShell } from "../shell";
-import { Button } from "../ui/Button";
+import { ActionButton, Button } from "../ui/Button";
 import {
   Hint,
   Lede,
@@ -35,10 +36,34 @@ import {
   Rows,
   Section,
   Segmented,
+  StateLine,
   SwitchRow,
   rgba,
   useAppTheme,
 } from "../ui/kit";
+
+/** Under the switch while it is on and no service can polish (docs/dictation.md §3.19): the state,
+ *  and the way to choose one. */
+function PolishSetup() {
+  const { t } = useI18n();
+  const navigation = useRootNavigation();
+  const polish = polishStatus(useUiState().engines);
+  if (!polishNeedsSetup(polish)) return null;
+  return (
+    <View style={styles.setup} testID="bubble-refine-setup">
+      <StateLine tone="warning" small>
+        {polishStatusText(polish, t).label}
+      </StateLine>
+      <ActionButton
+        testID="bubble-configure-ai"
+        onPress={() => {
+          navigation.navigate("Ai");
+        }}>
+        {t("polish.configure")}
+      </ActionButton>
+    </View>
+  );
+}
 
 /** The bubble's state, read again whenever the page comes into view or the app to the front. */
 function useBubbleStatus(control: BubbleControl) {
@@ -364,17 +389,20 @@ function BubblePage({ control }: { control: BubbleControl }) {
           </Section>
           <Section title={t("mobile.bubble.result")}>
             <Rows>
-              <SwitchRow
-                title={t("mobile.bubble.refine")}
-                description={t("mobile.bubble.refineBody")}
-                value={settings.engines.refine_enabled}
-                onValueChange={(refine_enabled) => {
-                  void backend.invoke("settings_set_engines", {
-                    engines: { ...settings.engines, refine_enabled },
-                  });
-                }}
-                testID="bubble-refine"
-              />
+              <View>
+                <SwitchRow
+                  title={t("mobile.bubble.refine")}
+                  description={t("mobile.bubble.refineBody")}
+                  value={settings.engines.refine_enabled}
+                  onValueChange={(refine_enabled) => {
+                    void backend.invoke("settings_set_engines", {
+                      engines: { ...settings.engines, refine_enabled },
+                    });
+                  }}
+                  testID="bubble-refine"
+                />
+                <PolishSetup />
+              </View>
               <SwitchRow
                 title={t("mobile.bubble.showResult")}
                 description={t("mobile.bubble.showResultBody")}
@@ -452,5 +480,6 @@ const styles = StyleSheet.create({
   },
   granted: { fontSize: 13, lineHeight: 18, fontWeight: "500" },
   pasteService: { paddingHorizontal: 16, paddingBottom: 14, gap: 8 },
+  setup: { alignItems: "flex-start", paddingHorizontal: 16, paddingBottom: 14, gap: 8 },
   pasteButtons: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
 });

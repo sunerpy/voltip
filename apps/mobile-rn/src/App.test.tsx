@@ -181,7 +181,7 @@ describe("the phone app on React Native", () => {
     expect(within(screen.getByTestId("provider-asr-builtin")).queryByText("使用中")).toBeNull();
   });
 
-  it("a provider's sheet saves its model and stays, Android's back closes it, and it opens afresh", async () => {
+  it("a provider's sheet saves its model and closes, Android's back closes it unsaved, and it opens afresh", async () => {
     const { backend } = await renderApp();
     const invoke = jest.spyOn(backend, "invoke");
     await openTab("settings");
@@ -209,11 +209,19 @@ describe("the phone app on React Native", () => {
     expect(invoke).not.toHaveBeenCalledWith("settings_set_engines", {
       engines: expect.objectContaining({ asr_provider: "custom" }),
     });
-    expect(screen.getByTestId("provider-sheet-sheet")).toBeOnTheScreen();
+    // Once it is written the sheet closes, and the page says so.
+    expect(await screen.findByText("已保存 · 自定义接口")).toBeOnTheScreen();
     await waitFor(() => {
-      expect(within(screen.getByTestId("provider-asr-custom")).getByText("就绪")).toBeOnTheScreen();
+      expect(screen.queryByTestId("provider-sheet-sheet")).toBeNull();
     });
-    await fireEvent.changeText(within(sheet).getByTestId("provider-url"), "draft");
+    expect(within(screen.getByTestId("provider-asr-custom")).getByText("就绪")).toBeOnTheScreen();
+    await fireEvent.press(
+      within(screen.getByTestId("provider-asr-custom")).getByRole("button", { name: "自定义接口" }),
+    );
+    await fireEvent.changeText(
+      within(await screen.findByTestId("provider-sheet-sheet")).getByTestId("provider-url"),
+      "draft",
+    );
     await act(async () => {
       DeviceEventEmitter.emit("hardwareBackPress");
       await Promise.resolve();

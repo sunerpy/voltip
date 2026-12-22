@@ -54,7 +54,7 @@ import {
 import { exportName, isLongEntry, useHistoryProcess } from "../hooks/useHistoryProcess";
 import { useRootNavigation, useRootRoute } from "../routes";
 import { useShell } from "../shell";
-import { Button } from "../ui/Button";
+import { ActionButton, Button } from "../ui/Button";
 import {
   EmptyState,
   FactRow,
@@ -126,6 +126,24 @@ export function EntryText({ text, testID }: { text: string; testID: string }) {
   );
 }
 
+/** 「配置 AI 服务」, while no service can polish (docs/dictation.md §3.19). */
+function ConfigureAi({ testID }: { testID: string }) {
+  const { t } = useI18n();
+  const navigation = useRootNavigation();
+  const { engines } = useUiState();
+  if (engines.refine_ready) return null;
+  return (
+    <ActionButton
+      testID={testID}
+      style={{ alignSelf: "flex-start" }}
+      onPress={() => {
+        navigation.navigate("Ai");
+      }}>
+      {t("polish.configure")}
+    </ActionButton>
+  );
+}
+
 function LongTools({
   entry,
   process,
@@ -186,7 +204,10 @@ function LongTools({
         </View>
       )}
       {view.state === "failed" && (
-        <Hint tone="danger">{t("history.long.failed", { reason: view.reason })}</Hint>
+        <>
+          <Hint tone="danger">{t("history.long.failed", { reason: view.reason })}</Hint>
+          <ConfigureAi testID="entry-long-configure-ai" />
+        </>
       )}
       {view.state === "cancelled" && <Hint>{t("history.long.cancelled")}</Hint>}
       <Text variant="bodySmall" style={{ color: theme.voltip.subtle }}>
@@ -299,6 +320,9 @@ export function Entry() {
   // A take a computer delivered: the phone has the text the computer reported and the length of the
   // audio; the models and timings are in the computer's history.
   const sent = entry.origin?.kind === "sent";
+  // docs/dictation.md §3.19: no service could polish it. Said beside the text, with the way on,
+  // instead of among the facts.
+  const unconfigured = !sent && !entry.refined && entry.refine_failure === "unconfigured";
   const fail = (e: unknown) => {
     shell.toast(t("mobile.toast.error", { message: errorText(e) }), "danger");
   };
@@ -445,6 +469,12 @@ export function Entry() {
           {t("common.delete")}
         </Button>
       </View>
+      {unconfigured && (
+        <View style={{ gap: 8 }} testID="entry-unpolished">
+          <Hint>{t("mobile.entry.unpolished")}</Hint>
+          <ConfigureAi testID="entry-configure-ai" />
+        </View>
+      )}
       {tooLarge && <Hint>{t("mobile.entry.tooLarge")}</Hint>}
       {scope?.kind === "note" && (
         <Hint testID="entry-fix-note">{t(`history.fix.notHere.${scope.note}`)}</Hint>
@@ -475,7 +505,7 @@ export function Entry() {
               mono={entry.refine_model !== undefined}
             />
           )}
-          {!sent && !entry.refined && entry.refine_error !== undefined && (
+          {!sent && !entry.refined && !unconfigured && entry.refine_error !== undefined && (
             // docs/dictation.md §3.12: why the polish failed, with what the service said.
             <FactRow
               label={t("history.refineNote.reasonLabel")}

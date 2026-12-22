@@ -286,6 +286,8 @@ export function FallbackSection({ kind }: { kind: ServiceKind }) {
       case "not_for_local":
         return t("fallbackOutage.state.notForLocal");
       case "issue":
+        // docs/dictation.md §3.19: nothing of it can be put right; the row can be removed.
+        if (row.issue === "builtin_retired") return t("engines.fallback.state.retired");
         return t(`engines.issue.${row.issue ?? "unavailable"}`);
       default:
         return t(`engines.fallback.state.${row.state}`);

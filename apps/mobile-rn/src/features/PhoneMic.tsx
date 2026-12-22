@@ -13,6 +13,7 @@ import {
   type PhoneTalkMode,
   type PhoneTakeState,
   type TFunction,
+  type UiState,
   coreMessageText,
   errorText,
   formatElapsed,
@@ -285,6 +286,7 @@ function TalkCard({
   level,
   levels,
   after,
+  afterNote,
   releaseLabel,
   tapLabel,
   codec,
@@ -303,6 +305,8 @@ function TalkCard({
   levels: readonly number[];
   /** What releasing does (board 03's first line of the hint). */
   after: string;
+  /** A line under it: whose settings apply to a take sent to a computer. */
+  afterNote?: string;
   releaseLabel: string;
   /** What the next tap does while a tapped take records. */
   tapLabel: string;
@@ -494,7 +498,15 @@ function TalkCard({
           accessible
           accessibilityRole="button"
           accessibilityLabel={label}
-          accessibilityHint={held ? (tap ? tapLabel : t("mobile.mic.slideCancel")) : after}
+          accessibilityHint={
+            held
+              ? tap
+                ? tapLabel
+                : t("mobile.mic.slideCancel")
+              : afterNote === undefined
+                ? after
+                : `${after}\n${afterNote}`
+          }
           accessibilityState={{ disabled, selected: held }}
           onStartShouldSetResponder={() => !disabled}
           onResponderTerminationRequest={() => false}
@@ -557,6 +569,13 @@ function TalkCard({
                 testID="phone-mic-route"
                 style={[styles.hintText, { color: theme.voltip.subtle }]}>
                 {after}
+              </Text>
+            )}
+            {!held && afterNote !== undefined && (
+              <Text
+                testID="phone-mic-config"
+                style={[styles.hintText, { color: theme.voltip.subtle }]}>
+                {afterNote}
               </Text>
             )}
             <Text style={[styles.hintText, { color: theme.voltip.subtle }]}>
@@ -638,6 +657,7 @@ function ComputerTalk({ target }: { target: DeviceView }) {
       level={frame === undefined ? 0 : levelFraction(frame.rms_dbfs)}
       levels={levels}
       after={t("mobile.mic.afterComputer")}
+      afterNote={t("mobile.mic.computerConfig")}
       releaseLabel={t("mobile.mic.releaseTo", { name: target.device.name })}
       tapLabel={t("mobile.mic.tapTo", { name: target.device.name })}
       codec={streaming && mine.opus === true ? t("mobile.mic.codecOpus") : undefined}
@@ -659,15 +679,26 @@ function ComputerTalk({ target }: { target: DeviceView }) {
   );
 }
 
-/** The phone recognises the take itself (docs/dictation.md §20.7): the built-in service
- *  transcribes and polishes it, and the result lands on the phone's clipboard. While the built-in
+/** Whether the phone's next take is polished: the scene chosen may turn it on or off over the
+ *  switch, and a service that cannot run leaves the text as it was recognised (§3.19). */
+export function polishesPhoneTakes({ engines, scenes, settings }: UiState): boolean {
+  const scene = scenes.find((s) => s.id === settings.pinned_scene);
+  return (
+    engines.refine_ready && (scene?.overrides.refine_enabled ?? settings.engines.refine_enabled)
+  );
+}
+
+/** The phone recognises the take itself (docs/dictation.md §20.7): the recognition service
+ *  transcribes it, the AI polish cleans it up when it can (the card says which), and the result
+ *  lands on the phone's clipboard. While the built-in
  *  recognition is used up and nothing stands in, no take starts (the phone keeps no recordings to
  *  recognise again); the card says when the day starts again and offers `desktop`, the computer
  *  online, and another model (docs/dictation.md §27). */
 function PhoneTalk({ desktop }: { desktop?: { name: string; choose: () => void } | undefined }) {
   const { backend } = useBackend();
   const { t } = useI18n();
-  const { dictation } = useUiState();
+  const state = useUiState();
+  const { dictation } = state;
   const begin = useStart();
   const phase = dictation.phase;
   const running = phase.phase === "listening" || phase.phase === "processing";
@@ -690,7 +721,7 @@ function PhoneTalk({ desktop }: { desktop?: { name: string; choose: () => void }
       starting={false}
       level={frame === undefined ? 0 : levelFraction(frame.rms_dbfs)}
       levels={levels}
-      after={t("mobile.mic.afterPhone")}
+      after={polishesPhoneTakes(state) ? t("mobile.mic.afterPhone") : t("mobile.mic.afterPhoneRaw")}
       releaseLabel={t("mobile.mic.releaseLocal")}
       tapLabel={t("mobile.mic.tapLocal")}
       start={() => begin(() => backend.invoke("dictation_start"))}

@@ -5,13 +5,16 @@
 // as on the desktop; the phone counts its own takes (a take sent to a computer is the computer's).
 import {
   type ServiceKind,
+  type Locale,
   type ServiceUsage,
   type UsageNotice,
   type UsageTone,
+  type UsageView,
   providerUseAmount,
   resetCountdown,
   resetLabel,
   serviceUsage,
+  translate,
   usableFallback,
   usageAmount,
   usageDayLabel,
@@ -19,6 +22,7 @@ import {
   usageLeft,
   usageNotice,
   usageOf,
+  usageSummary,
   usageValue,
   usageWeek,
   usesBuiltin,
@@ -51,6 +55,21 @@ export function useServiceUsage(kind: ServiceKind): ServiceUsage {
 export function useBuiltinInUse(kind: ServiceKind): boolean {
   const { usage, engines } = useUiState();
   return usage.builtin && usesBuiltin(engines, kind);
+}
+
+/** 设置 › 用量's line: both services' day, or the recognition's alone in a build without the built-in
+ *  AI polish, which has nothing left to count down (docs/dictation.md §3.19). */
+export function phoneUsageSummary(view: UsageView, nowMs: number, locale: Locale): string {
+  const asr = serviceUsage(view, "asr", nowMs);
+  if (view.builtin_refine || asr.tone === "unknown" || asr.tone === "pending")
+    return usageSummary(view, nowMs, locale);
+  return translate(
+    locale,
+    asr.tone === "ok" || asr.tone === "unlimited"
+      ? "usage.card.compactNumbers"
+      : "usage.card.compactValue",
+    { service: translate(locale, "usage.short.asr"), value: usageValue(asr, locale) },
+  );
 }
 
 /** The icon of each service, as 设置 shows them. */
@@ -247,9 +266,10 @@ function ServiceNotice({ kind, online }: { kind: ServiceKind; online: boolean })
   const state = useUiState();
   const now = useUsageNow();
   const usage = serviceUsage(state.usage, kind, now);
-  // The clean-up counts only while it runs on the phone's takes.
+  // The clean-up counts only while it runs on the phone's takes, in a build that still has it.
   const inUse =
-    usesBuiltin(state.engines, kind) && (kind === "asr" || state.engines.refine_enabled);
+    usesBuiltin(state.engines, kind) &&
+    (kind === "asr" || (state.engines.refine_enabled && state.usage.builtin_refine));
   const notice: UsageNotice | undefined = usageNotice(usage, state.usage, inUse);
   if (notice === undefined) return null;
   const resetAt = usage.resetAtMs ?? now;
@@ -437,6 +457,37 @@ export function ServiceUsageCard({ kind }: { kind: ServiceKind }) {
           })}
         </Text>
       )}
+    </View>
+  );
+}
+
+/** The built-in AI polish on 设置 › 用量 once the build no longer has it (docs/dictation.md §3.19):
+ *  what this phone used of it in the last seven days, without a limit or anything left; nothing
+ *  when it was not used in them. */
+export function RefineHistoryCard() {
+  const theme = useAppTheme();
+  const { t } = useI18n();
+  const { usage } = useUiState();
+  if (!usage.days.some((d) => d.refine > 0)) return null;
+  return (
+    <View
+      testID="usage-card-llm-history"
+      style={[
+        styles.card,
+        {
+          backgroundColor: theme.voltip.card,
+          borderColor: theme.voltip.cardEdge,
+          borderRadius: theme.voltip.radius.card,
+        },
+      ]}>
+      <View style={styles.cardHead}>
+        <Icon source={USAGE_ICON.llm} size={18} color={theme.voltip.subtle} />
+        <Text style={[styles.cardTitle, { color: theme.colors.onSurface }]}>
+          {t("usage.service.llm")}
+        </Text>
+      </View>
+      <WeekChart kind="llm" />
+      <Text style={[styles.small, { color: theme.voltip.subtle }]}>{t("usage.view.stopped")}</Text>
     </View>
   );
 }

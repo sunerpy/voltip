@@ -92,6 +92,8 @@ interface Setup {
   history?: HistoryEntry[];
   dictionary?: DictionaryEntry[];
   rules?: ReplacementRule[];
+  /** `false`: a build without the built-in AI polish. */
+  builtinRefine?: boolean;
 }
 
 /** The app on the phone's in-memory core, at the first entry of 记录. */
@@ -102,6 +104,7 @@ async function openEntry(options: Setup = {}) {
     history: options.history ?? [SAMPLE, ...OTHERS],
     dictionary: options.dictionary ?? [],
     rules: options.rules ?? [],
+    ...(options.builtinRefine === undefined ? {} : { builtinRefine: options.builtinRefine }),
   });
   await renderApp({ backend });
   await openTab("history");
@@ -553,6 +556,56 @@ describe("a take whose polish failed", () => {
       screen.getByText("服务繁忙：This model is currently experiencing high demand."),
     ).toBeOnTheScreen();
     expect(screen.queryByText(/refine service/)).toBeNull();
+  });
+});
+
+describe("a take no AI service could polish (docs/dictation.md §3.19)", () => {
+  const UNCONFIGURED = "尚未配置 AI 服务，已保留原文。请在「AI 模型」页添加并设为当前";
+  const NOTE = "这次识别时没有可用的 AI 服务，保留了识别原文。";
+  const unpolished = (extra: Partial<HistoryEntry> = {}) =>
+    take(1, RAW, RAW, {
+      refined: false,
+      refine_ms: undefined,
+      refine_failure: "unconfigured",
+      refine_error: UNCONFIGURED,
+      ...extra,
+    });
+
+  it("says why beside the text and leads to the AI services", async () => {
+    await openEntry({ builtinRefine: false, history: [unpolished()] });
+    expect(within(screen.getByTestId("entry-unpolished")).getByText(NOTE)).toBeOnTheScreen();
+    // Once, not again among the facts.
+    expect(screen.queryByText("润色失败原因")).toBeNull();
+    expect(screen.getByTestId("phone-entry-text")).toHaveTextContent(RAW);
+    await fireEvent.press(screen.getByRole("button", { name: "配置 AI 服务" }));
+    expect(await screen.findByTestId("phone-ai")).toBeOnTheScreen();
+  });
+
+  it("offers nothing to set up once a service can polish", async () => {
+    await openEntry({ history: [unpolished()] });
+    expect(screen.getByText(NOTE)).toBeOnTheScreen();
+    expect(screen.queryByTestId("entry-configure-ai")).toBeNull();
+  });
+
+  it.each([
+    [
+      "the polish was off for",
+      take(1, RAW, RAW, { refined: false, refine_ms: undefined, refine_failure: undefined }),
+    ],
+    ["a computer delivered", unpolished({ origin: { kind: "sent", device: "Studio" } })],
+  ])("says nothing of it for a take %s", async (_name, entry) => {
+    await openEntry({ builtinRefine: false, history: [entry] });
+    expect(screen.queryByTestId("entry-unpolished")).toBeNull();
+  });
+
+  it("leads there from a long entry whose preset could not run", async () => {
+    await openEntry({ builtinRefine: false, history: [unpolished({ duration_ms: 180_000 })] });
+    const tools = within(screen.getByTestId("phone-entry-long"));
+    expect(tools.queryByTestId("entry-long-configure-ai")).toBeNull();
+    await fireEvent.press(tools.getByText("开始处理"));
+    expect(await tools.findByText(/尚未配置 AI 服务，无法用预设处理/)).toBeOnTheScreen();
+    await fireEvent.press(tools.getByTestId("entry-long-configure-ai"));
+    expect(await screen.findByTestId("phone-ai")).toBeOnTheScreen();
   });
 });
 

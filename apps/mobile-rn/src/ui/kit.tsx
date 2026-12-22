@@ -563,7 +563,8 @@ export function SwitchRow({
       title={title}
       titleNumberOfLines={2}
       description={description}
-      descriptionNumberOfLines={4}
+      // The system's largest text takes about twice the lines.
+      descriptionNumberOfLines={8}
       disabled={disabled}
       onPress={() => {
         onValueChange(!value);
