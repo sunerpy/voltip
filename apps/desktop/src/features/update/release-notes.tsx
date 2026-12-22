@@ -1,3 +1,5 @@
+import type { Locale } from "@voltip/shared";
+import { useI18n } from "@voltip/ui";
 import type { ReactNode } from "react";
 
 /** One block of release notes as release-please writes them. */
@@ -15,10 +17,30 @@ export interface InlinePart {
 const HEADING = /^(#{1,6})\s+(.*)$/;
 const BULLET = /^\s*[*-]\s+(.*)$/;
 
+/** The headings the notes of a release put over each language's part. */
+const NOTES_LANGUAGES = { zh: "中文", en: "English" } as const;
+
+/** The part of `blocks` in the language of `locale`, without the heading that names it, when the
+ *  notes have a part for each language; all of them otherwise. What precedes the first part stays;
+ *  the other language is one click away, on the release page. */
+function inLanguage(blocks: NotesBlock[], locale: Locale): NotesBlock[] {
+  const start = (name: string) =>
+    blocks.findIndex((block) => block.kind === "heading" && block.text === name);
+  const zh = start(NOTES_LANGUAGES.zh);
+  const en = start(NOTES_LANGUAGES.en);
+  if (zh < 0 || en < 0) return blocks;
+  const own = locale.startsWith("zh") ? zh : en;
+  const other = own === zh ? en : zh;
+  return [
+    ...blocks.slice(0, Math.min(zh, en)),
+    ...blocks.slice(own + 1, other > own ? other : blocks.length),
+  ];
+}
+
 /** The markdown of a release's notes as blocks: headings, bullet lists and paragraphs. Anything
  *  else stays text. A leading heading that repeats `version` is dropped: the dialog's title says
- *  it already. */
-export function parseNotes(markdown: string, version?: string): NotesBlock[] {
+ *  it already. With `locale`, notes written in several languages give the one it reads. */
+export function parseNotes(markdown: string, version?: string, locale?: Locale): NotesBlock[] {
   const blocks: NotesBlock[] = [];
   let paragraph: string[] = [];
   let list: string[] | undefined;
@@ -58,7 +80,7 @@ export function parseNotes(markdown: string, version?: string): NotesBlock[] {
     first.text.replace(/^\[|\]$|^v/gu, "").startsWith(version)
   )
     blocks.shift();
-  return blocks;
+  return locale === undefined ? blocks : inLanguage(blocks, locale);
 }
 
 /** Inline markup: `**bold**`, `` `code` ``, and `[text](url)` as its text (the webview opens
@@ -99,7 +121,8 @@ function Inline({ text }: { text: string }): ReactNode {
 
 /** Release notes drawn as React elements. Nothing is interpreted as HTML. */
 export function ReleaseNotes({ markdown, version }: { markdown: string; version?: string }) {
-  const blocks = parseNotes(markdown, version);
+  const { locale } = useI18n();
+  const blocks = parseNotes(markdown, version, locale);
   return (
     <div
       className="flex flex-col gap-2 text-body leading-normal text-fg-muted"

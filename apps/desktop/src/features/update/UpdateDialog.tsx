@@ -124,7 +124,14 @@ export function UpdateDialog({ open, onClose }: UpdateDialogProps) {
   );
 
   return (
-    <Dialog open={open} title={title} width={600} onClose={onClose} actions={actions}>
+    <Dialog
+      open={open}
+      title={title}
+      width={600}
+      onClose={onClose}
+      // The button says 稍后 or 关闭; Esc does the same.
+      hint=""
+      actions={actions}>
       <div className="flex flex-col gap-4" data-testid="update-dialog" data-state={update.state}>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-aux text-fg-muted">
           {current.length > 0 && (

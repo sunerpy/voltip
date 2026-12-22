@@ -12,7 +12,7 @@ export interface DialogProps {
   facts?: ReactNode;
   actions: ReactNode;
   onClose: () => void;
-  /** Footer hint, defaults to `Esc 取消`. */
+  /** Footer hint, defaults to `Esc 取消`; `""` for none. */
   hint?: ReactNode;
   width?: number;
 }

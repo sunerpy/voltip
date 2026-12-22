@@ -47,6 +47,40 @@ describe("release notes", () => {
     ]);
   });
 
+  it("regression: notes written in Chinese and in English show only the interface's language", () => {
+    const notes = [
+      "## [0.3.3](https://example.test/compare) (2026-12-02)",
+      "",
+      "### 中文",
+      "",
+      "#### 新功能",
+      "",
+      "* 悬浮窗可以拖动",
+      "",
+      "### English",
+      "",
+      "#### Features",
+      "",
+      "* The pill can be dragged",
+    ].join("\n");
+    const zh = parseNotes(notes, "0.3.3", "zh-CN");
+    expect(zh).toEqual([
+      { kind: "heading", level: 4, text: "新功能" },
+      { kind: "list", items: ["悬浮窗可以拖动"] },
+    ]);
+    expect(parseNotes(notes, "0.3.3", "zh-TW")).toEqual(zh);
+    expect(parseNotes(notes, "0.3.3", "en")).toEqual([
+      { kind: "heading", level: 4, text: "Features" },
+      { kind: "list", items: ["The pill can be dragged"] },
+    ]);
+    // Notes in one language, or in none of its own, show whole.
+    expect(parseNotes("### 中文\n\n* 一", "0.3.3", "en")).toEqual([
+      { kind: "heading", level: 3, text: "中文" },
+      { kind: "list", items: ["一"] },
+    ]);
+    expect(parseNotes("### Features\n\n* one", "0.3.3", "zh-CN")).toHaveLength(2);
+  });
+
   it("regression: inline markup is text, a link is only its text, and nothing is HTML", () => {
     expect(inlineParts("**a:** b `c` ([d1](https://x.test)) [e](https://y.test)")).toEqual([
       { kind: "bold", text: "a:" },
@@ -125,11 +159,18 @@ describe("UpdateDialog", () => {
     expect(notes).toHaveTextContent("engines: a faster recognition path (a1b2c3d)");
     expect(notes).not.toHaveTextContent("0.0.2 (2026-09-25)");
     expect(notes.querySelector("a")).toBeNull();
+    // 稍后 is the one way out on show; Esc does the same without a second label for it.
+    expect(dialog).not.toHaveTextContent("Esc");
+    expect(within(dialog).getByRole("button", { name: "稍后" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await user.click(badge);
     // The release page opens through the shell, which builds the URL.
-    await user.click(within(dialog).getByRole("button", { name: "查看发布页" }));
+    const again = screen.getByRole("dialog", { name: `发现新版本 ${MOCK_AVAILABLE_VERSION}` });
+    await user.click(within(again).getByRole("button", { name: "查看发布页" }));
     expect(core.linksOpened).toEqual(["releases"]);
     // 立即更新: the download, with its progress and, after a second reading, its speed.
-    await user.click(within(dialog).getByRole("button", { name: "立即更新" }));
+    await user.click(within(again).getByRole("button", { name: "立即更新" }));
     await waitFor(() => {
       expect(screen.getByTestId("update-dialog")).toHaveAttribute("data-state", "downloading");
     });
