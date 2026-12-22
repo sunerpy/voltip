@@ -1,5 +1,5 @@
 // What the phone recognised itself and the takes it sent to a computer (docs/dictation.md §20.7),
-// newest first, each on a card of its own (Penpot 「澄空 Glass · Voltip」 board 03): the text on one
+// newest first, each on a card of its own (docs/mobile-rn.md §5): the text on one
 // line over when and where it went; the card opens its entry's page, the button at its end copies
 // the result and says so for a moment. Sharing is on the entry's page. Nothing to show, no section.
 import { type HistoryEntry, type TFunction, relativeTime } from "@voltip/shared";
@@ -14,7 +14,7 @@ import { useRootNavigation } from "../routes";
 import { useShell } from "../shell";
 import { cardShadow, useAppTheme } from "../ui/kit";
 
-/** How many of the phone's newest results the list shows (board 03); 记录 has the rest. */
+/** How many of the phone's newest results the list shows; 记录 has the rest. */
 export const RECENT_SHOWN = 3;
 
 /** How long a row says 已复制 after its button copied it. */
@@ -79,7 +79,7 @@ export function RecentResults() {
           accessibilityRole="link"
           testID="phone-recent-all"
           borderless
-          hitSlop={12}
+          hitSlop={14}
           onPress={() => {
             navigation.navigate("Tabs", { screen: "History" });
           }}>
@@ -164,7 +164,7 @@ export function RecentResults() {
 
 const styles = StyleSheet.create({
   head: { flexDirection: "row", alignItems: "center", paddingHorizontal: 4, minHeight: 24 },
-  title: { flex: 1, fontSize: 15, lineHeight: 20, fontWeight: "500" },
+  title: { flex: 1, fontSize: 17, lineHeight: 24, fontWeight: "600" },
   all: { flexDirection: "row", alignItems: "center", gap: 2 },
   allText: { fontSize: 13, lineHeight: 18, fontWeight: "500" },
   row: { borderWidth: 1, minHeight: 64, overflow: "hidden" },
@@ -181,7 +181,7 @@ const styles = StyleSheet.create({
   copy: {
     width: 36,
     height: 36,
-    borderRadius: 12,
+    borderRadius: 11,
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",

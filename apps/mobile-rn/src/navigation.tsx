@@ -70,7 +70,7 @@ function StackHeader({ navigation, options, back }: NativeStackHeaderProps) {
           />
         )}
         {/* As Android's own app bars: a title grows with the font size, up to what its bar holds. */}
-        <Appbar.Content title={title} titleMaxFontSizeMultiplier={1.3} />
+        <Appbar.Content title={title} titleStyle={styles.title} titleMaxFontSizeMultiplier={1.3} />
         {options.headerRight?.({ canGoBack: back !== undefined })}
       </Appbar.Header>
     </View>
@@ -225,6 +225,7 @@ function Tabs() {
 }
 
 const styles = StyleSheet.create({
+  title: { fontSize: 20, lineHeight: 28, fontWeight: "600" },
   dockWrap: { position: "absolute", left: 0, right: 0, bottom: 0 },
   dock: {
     width: "100%",

@@ -6,6 +6,9 @@ import { type DictationPhase, type PhoneTakeState, idleDictation, zhT } from "@v
 import type { MockBackend } from "@voltip/shared/mock";
 
 import { hold, openTab, renderApp } from "../test/render";
+import type { FunctionHue } from "../theme/functions";
+import { appTheme } from "../theme/themes";
+import { liveBall, micBall } from "../ui/mic";
 import { CANCEL_DISTANCE, levelFraction, localTakeLine, phoneTakeLine } from "./PhoneMic";
 
 /** A press at a point on the page; `at` is where the finger is over the child it touches. */
@@ -416,5 +419,69 @@ describe("the talk card on the page", () => {
     expect(await screen.findByText(/电脑正忙/)).toBeOnTheScreen();
     await fireEvent(button, "responderRelease", touch({ x: 200, y: 500 }));
     expect(invoke).not.toHaveBeenCalledWith("phone_take_stop");
+  });
+});
+
+describe("the talk button on the card", () => {
+  const theme = appTheme("glass");
+  const ball = () => screen.getByTestId("phone-mic-ball");
+  const drawn = (hue: FunctionHue) => ({ backgroundColor: micBall(theme, hue).mid });
+  const DONE = {
+    phase: "done",
+    text: "好的",
+    raw_text: "好的",
+    chars: 2,
+    via: "clipboard",
+    refined: true,
+    duration_ms: 1_000,
+    asr_ms: 100,
+    mode: "whole_take",
+  } as const;
+
+  it("shows what a take the phone recognises is at, how it ended for a moment, then rests", async () => {
+    const { backend } = await renderApp();
+    await screen.findByTestId("phone-mic-hold");
+    expect(ball()).toHaveStyle(drawn("talk"));
+    expect(screen.queryByTestId("phone-mic-band")).toBeNull();
+    await phase(backend, {
+      phase: "listening",
+      started_at: Date.now(),
+      ready: true,
+      locked: false,
+    });
+    expect(ball()).toHaveStyle({ backgroundColor: liveBall(theme).mid });
+    await phase(backend, { phase: "processing", stage: "transcribing", started_at: Date.now() });
+    expect(ball()).toHaveStyle(drawn("talk"));
+    expect(screen.getByTestId("phone-mic-band")).toBeOnTheScreen();
+    expect(screen.getByTestId("phone-mic-hold")).toBeBusy();
+    await phase(backend, { phase: "processing", stage: "refining", started_at: Date.now() });
+    expect(ball()).toHaveStyle(drawn("polish"));
+    await phase(backend, DONE);
+    expect(ball()).toHaveStyle(drawn("ok"));
+    // The button is ready again; the line with the text stays.
+    await waitFor(() => {
+      expect(ball()).toHaveStyle(drawn("talk"));
+    });
+    expect(screen.getByText("已复制到剪贴板：好的")).toBeOnTheScreen();
+  });
+
+  it("shows that a take sent to a computer failed, and rests at once after a cancelled one", async () => {
+    const { backend } = await renderApp({ mock: { devices: [STUDIO] } });
+    await screen.findByTestId("phone-route");
+    await take(backend, { state: "processing" });
+    expect(screen.getByTestId("phone-mic-band")).toBeOnTheScreen();
+    await take(backend, { state: "failed", code: "offline", message: "" });
+    expect(ball()).toHaveStyle(drawn("warn"));
+    await take(backend, { state: "starting" });
+    expect(ball()).toHaveStyle({ backgroundColor: liveBall(theme).mid });
+    await take(backend, { state: "cancelled" });
+    expect(ball()).toHaveStyle(drawn("talk"));
+  });
+
+  it("rests on a page opened after a take ended", async () => {
+    const { backend } = await renderApp();
+    await screen.findByTestId("phone-mic-hold");
+    await phase(backend, DONE);
+    expect(ball()).toHaveStyle(drawn("talk"));
   });
 });

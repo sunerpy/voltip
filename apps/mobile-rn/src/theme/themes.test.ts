@@ -10,22 +10,10 @@ import {
   isGlassTheme,
 } from "@voltip/shared";
 
+import { contrast } from "../test/contrast";
+import { liveBall, micBall } from "../ui/mic";
+import { FUNCTION_HUES } from "./functions";
 import { appTheme, auroraOf, themeId, themePreview, themeSeed } from "./themes";
-
-/** WCAG 2's relative luminance of a `#rrggbb` colour. */
-function luminance(hex: string): number {
-  const channel = (i: number) => {
-    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
-}
-
-/** WCAG 2's contrast ratio of two `#rrggbb` colours. */
-function contrast(a: string, b: string): number {
-  const [la, lb] = [luminance(a), luminance(b)];
-  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
-}
 
 const hct = (hex: string) => Hct.fromInt(argbFromHex(hex));
 
@@ -95,7 +83,8 @@ describe("the phone's themes", () => {
         expect(contrast(c.onPrimary, c.primary)).toBeGreaterThanOrEqual(4.5);
         expect(contrast(c.primary, c.primaryContainer)).toBeGreaterThanOrEqual(4.5);
         expect(contrast(t.voltip.okText, t.voltip.okSoft)).toBeGreaterThanOrEqual(4.4);
-        expect(contrast(t.voltip.onHero, t.voltip.hero)).toBeGreaterThanOrEqual(3);
+        // What the app does keeps its colour: the talk button and the icon blocks.
+        expect(t.voltip.fn).toBe(own.voltip.fn);
       }
     },
   );
@@ -159,12 +148,14 @@ describe("the phone's themes", () => {
     },
   );
 
+  // The glyph covers the middle of the ball: from about a third of the way down to two thirds.
   it.each(THEME_IDS)("%s: the talk button's icon keeps 3:1 on it, held or not", (id) => {
     const t = appTheme(id);
-    expect(contrast(t.voltip.onHero, t.voltip.hero)).toBeGreaterThanOrEqual(3);
-    expect(contrast(t.voltip.onHero, t.voltip.heroPressed)).toBeGreaterThan(
-      contrast(t.voltip.onHero, t.voltip.hero),
-    );
+    for (const ball of [liveBall(t), ...FUNCTION_HUES.map((hue) => micBall(t, hue))])
+      expect(contrast(ball.glyph, ball.mid)).toBeGreaterThanOrEqual(3);
+    // Held, the ball is solid: it stands off the card and off the ball at rest.
+    expect(contrast(liveBall(t).mid, t.colors.surface)).toBeGreaterThanOrEqual(2.9);
+    expect(liveBall(t).mid).not.toBe(micBall(t, "talk").mid);
   });
 
   it.each(THEME_IDS)(
@@ -176,7 +167,7 @@ describe("the phone's themes", () => {
         translucent: isGlassTheme(id),
         opaque: !isGlassTheme(id),
       });
-      expect(t.voltip.radius).toEqual({ card: 18, hero: 28 });
+      expect(t.voltip.radius).toEqual({ card: 22, hero: 28, inner: 14 });
       // Regression (Pixel 8): nothing blurs what scrolls under the dock, and at 96 % the text under
       // it showed through.
       expect(t.voltip.dock).toMatch(/^#[0-9a-f]{6}$/);

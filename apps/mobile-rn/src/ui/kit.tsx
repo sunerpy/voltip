@@ -36,23 +36,28 @@ import {
   AnimatedFAB,
   Icon,
   List,
+  Searchbar,
   Surface,
-  Switch,
   Text,
   TouchableRipple,
-  useTheme,
 } from "react-native-paper";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, Ellipse, RadialGradient, Stop } from "react-native-svg";
 
-import type { AppTheme, AuroraSpot } from "../theme/themes";
+import { type AppTheme, type AuroraSpot, RADIUS } from "../theme/themes";
+import { useAppTheme } from "../theme/useAppTheme";
 import { AnchorsContext, type PageFocus } from "./anchors";
+import { RowTile, TILE_ROW_TEXT, type TileHue } from "./IconTile";
+import { useReducedMotion } from "./motion";
 import { besideRail, isRailWindow } from "./rail";
+import { ToggleMark } from "./Toggle";
 
-export const useAppTheme = () => useTheme<AppTheme>();
+export { useAppTheme };
 
 /** The corner of a card (Sections, tiles, notices). */
-export const CARD_RADIUS = 18;
+export const CARD_RADIUS = RADIUS.card;
+/** The corner of a block inside a card. */
+export const INNER_RADIUS = RADIUS.inner;
 
 /** The bar over a pushed page (navigation.tsx): its height below the status bar. */
 export const HEADER_HEIGHT = 64;
@@ -436,6 +441,89 @@ export function Chip({
   );
 }
 
+/** Filters in a row that scrolls sideways, one of them chosen. */
+export function FilterChips<T extends string>({
+  options,
+  value,
+  onChange,
+  label,
+}: {
+  options: readonly SegmentOption<T>[];
+  value: T;
+  onChange: (value: T) => void;
+  label: string;
+}) {
+  const theme = useAppTheme();
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={styles.filters}
+      contentContainerStyle={styles.filtersInner}
+      accessibilityLabel={label}>
+      {options.map((option) => {
+        const chosen = option.value === value;
+        const ink = chosen ? theme.colors.primary : theme.colors.onSurfaceVariant;
+        return (
+          <TouchableRipple
+            key={option.value}
+            testID={option.testID}
+            accessibilityRole="button"
+            accessibilityLabel={option.label}
+            accessibilityState={{ selected: chosen }}
+            borderless
+            // The list clips what reaches past it: its own padding has the room for this.
+            hitSlop={{ top: 4, bottom: 4 }}
+            onPress={() => {
+              onChange(option.value);
+            }}
+            style={[
+              styles.filter,
+              chosen
+                ? {
+                    backgroundColor: theme.colors.primaryContainer,
+                    borderColor: rgba(theme.colors.primary, 0.3),
+                  }
+                : {
+                    backgroundColor: theme.voltip.control,
+                    borderColor: theme.voltip.controlEdge,
+                  },
+            ]}>
+            <View style={styles.chipInner}>
+              {option.icon !== undefined && <Icon source={option.icon} size={16} color={ink} />}
+              <Text style={{ fontSize: 13, lineHeight: 18, fontWeight: "500", color: ink }}>
+                {option.label}
+              </Text>
+            </View>
+          </TouchableRipple>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
+/** The field that searches the page it is on: a card's glass, the whole width. */
+export function SearchField({ style, ...props }: ComponentProps<typeof Searchbar>) {
+  const theme = useAppTheme();
+  return (
+    <Searchbar
+      mode="bar"
+      // By name, as every other icon of the app: from its own copy of the set (App.tsx).
+      icon="magnify"
+      clearIcon="close"
+      autoCapitalize="none"
+      autoCorrect={false}
+      {...props}
+      style={[
+        styles.search,
+        { backgroundColor: theme.voltip.card, borderColor: theme.voltip.cardEdge },
+        style,
+      ]}
+      inputStyle={styles.searchText}
+    />
+  );
+}
+
 /** The sentence under a screen's title, before its first block. */
 export function Lede({ children }: { children: ReactNode }) {
   const theme = useAppTheme();
@@ -555,18 +643,26 @@ export function Section({
   );
 }
 
-/** The hairline between two rows of a [Section]. */
-export function RowDivider() {
+/** The hairline between two rows of a [Section]; past the tile of the row under it. */
+export function RowDivider({ inset = 16 }: { inset?: number }) {
   const theme = useAppTheme();
   return (
     <View
+      testID="row-divider"
       style={{
         height: StyleSheet.hairlineWidth,
         backgroundColor: theme.colors.outlineVariant,
-        marginLeft: 16,
+        marginLeft: inset,
       }}
     />
   );
+}
+
+/** Whether a row leads with a tile: its own `icon`, or that of the row an anchor wraps. */
+function leadsWithTile(child: ReactNode): boolean {
+  if (!isValidElement<{ icon?: unknown; children?: ReactNode }>(child)) return false;
+  if (child.props.icon !== undefined) return true;
+  return Children.toArray(child.props.children).slice(0, 1).some(leadsWithTile);
 }
 
 /** Rows with a divider between each two (arrays and conditional rows flattened first). */
@@ -576,7 +672,7 @@ export function Rows({ children }: { children: ReactNode }) {
     <>
       {shown.map((child, i) => (
         <View key={isValidElement(child) && child.key !== null ? child.key : i}>
-          {i > 0 && <RowDivider />}
+          {i > 0 && <RowDivider {...(leadsWithTile(child) ? { inset: TILE_ROW_TEXT } : {})} />}
           {child}
         </View>
       ))}
@@ -584,14 +680,16 @@ export function Rows({ children }: { children: ReactNode }) {
   );
 }
 
-type ListIcon = ComponentProps<typeof List.Icon>["icon"];
-
 /** A row's text is never cut: at a large font size it takes the lines it needs. */
 const ALL_LINES = 0;
 
-/** A row that opens a page: icon, title, what the page is set to, a chevron. */
+/** A row's title, a little heavier than what it is set to. */
+export const ROW_TITLE: TextStyle = { fontWeight: "500" };
+
+/** A row that opens a page: its tile, title, what the page is set to, a chevron. */
 export function NavRow({
   icon,
+  hue,
   title,
   description,
   note,
@@ -599,7 +697,8 @@ export function NavRow({
   testID,
   disabled,
 }: {
-  icon?: ListIcon;
+  icon?: string;
+  hue?: TileHue;
   title: string;
   description?: string | undefined;
   /** Something that needs attention there, in the warning colour. */
@@ -613,6 +712,7 @@ export function NavRow({
     <List.Item
       testID={testID}
       title={title}
+      titleStyle={ROW_TITLE}
       titleNumberOfLines={ALL_LINES}
       description={
         note === undefined
@@ -632,15 +732,21 @@ export function NavRow({
       disabled={disabled}
       onPress={onPress}
       accessibilityRole="button"
-      left={icon === undefined ? undefined : (p) => <List.Icon {...p} icon={icon} />}
-      right={(p) => <List.Icon {...p} icon="chevron-right" />}
+      left={icon === undefined ? undefined : () => <RowTile icon={icon} hue={hue} />}
+      right={(p) => <RowEnd {...p} icon="chevron-right" />}
     />
   );
+}
+
+/** What a row does, at its end and in its middle however many lines its text takes. */
+export function RowEnd({ style, ...props }: ComponentProps<typeof List.Icon>) {
+  return <List.Icon {...props} style={[style, { alignSelf: "center" }]} />;
 }
 
 /** A row with a switch: the whole row toggles it. */
 export function SwitchRow({
   icon,
+  hue,
   title,
   description,
   value,
@@ -648,7 +754,8 @@ export function SwitchRow({
   disabled,
   testID,
 }: {
-  icon?: ListIcon;
+  icon?: string;
+  hue?: TileHue;
   title: string;
   description?: string;
   value: boolean;
@@ -660,6 +767,7 @@ export function SwitchRow({
     <List.Item
       testID={testID}
       title={title}
+      titleStyle={ROW_TITLE}
       titleNumberOfLines={ALL_LINES}
       description={description}
       descriptionNumberOfLines={ALL_LINES}
@@ -669,14 +777,10 @@ export function SwitchRow({
       }}
       accessibilityRole="switch"
       accessibilityState={{ checked: value, disabled: disabled === true }}
-      left={icon === undefined ? undefined : (p) => <List.Icon {...p} icon={icon} />}
+      left={icon === undefined ? undefined : () => <RowTile icon={icon} hue={hue} />}
       right={() => (
         <View style={styles.switchWrap} pointerEvents="none">
-          <Switch
-            value={value}
-            disabled={disabled}
-            importantForAccessibility="no-hide-descendants"
-          />
+          <ToggleMark value={value} {...(disabled === undefined ? {} : { disabled })} />
         </View>
       )}
     />
@@ -756,7 +860,8 @@ export function toneColor(theme: AppTheme, tone: Tone): string {
   }
 }
 
-/** A status dot; `pulse` breathes while something is under way. */
+/** A status dot; `pulse` breathes while something is under way, unless the system asks for less
+ *  motion. */
 export function Lamp({
   tone,
   pulse = false,
@@ -770,8 +875,9 @@ export function Lamp({
 }) {
   const theme = useAppTheme();
   const [opacity] = useState(() => new Animated.Value(1));
+  const still = useReducedMotion();
   useEffect(() => {
-    if (!pulse) {
+    if (!pulse || still) {
       opacity.setValue(1);
       return;
     }
@@ -785,7 +891,7 @@ export function Lamp({
     return () => {
       loop.stop();
     };
-  }, [pulse, opacity]);
+  }, [pulse, still, opacity]);
   return (
     <Animated.View
       testID={testID}
@@ -833,6 +939,33 @@ export function StateLine({
         variant={small ? "bodySmall" : "bodyMedium"}
         numberOfLines={numberOfLines}
         style={{ flexShrink: 1, color: theme.colors.onSurface }}>
+        {children}
+      </Text>
+    </View>
+  );
+}
+
+/** A small label in a soft shade beside a name: a state (使用中, 就绪, a provider's problem), or a
+ *  neutral one for a kind (内置) or an ability (边说边识别, 热词; docs/dictation.md §3.15). */
+export function Tag({
+  tone,
+  children,
+}: {
+  tone: "accent" | "ok" | "warn" | "neutral";
+  children: string;
+}) {
+  const theme = useAppTheme();
+  const shades = {
+    accent: [theme.colors.primaryContainer, theme.colors.onPrimaryContainer],
+    ok: [theme.voltip.okSoft, theme.voltip.okText],
+    warn: [theme.voltip.warningSoft, theme.colors.onSurface],
+    neutral: [theme.colors.surfaceVariant, theme.colors.onSurfaceVariant],
+  } as const;
+  const [bg, fg] = shades[tone];
+  return (
+    <View
+      style={{ backgroundColor: bg, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 2 }}>
+      <Text variant="labelSmall" style={{ color: fg }}>
         {children}
       </Text>
     </View>
@@ -1041,6 +1174,13 @@ export const styles = StyleSheet.create({
     justifyContent: "center",
   },
   chipInner: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12 },
+  /** The room above and below a filter is for its touches, not a gap. */
+  filters: { marginVertical: -4 },
+  filtersInner: { gap: 8, paddingVertical: 4 },
+  filter: { minHeight: 36, borderRadius: 18, borderWidth: 1, justifyContent: "center" },
+  search: { height: 50, borderRadius: 25, borderWidth: 1 },
+  /** Paper's field keeps 56 dp of its own. */
+  searchText: { fontSize: 15, minHeight: 0, paddingLeft: 0 },
   sectionHead: { flexDirection: "row", alignItems: "center", paddingHorizontal: 4, minHeight: 24 },
   group: { borderRadius: CARD_RADIUS, overflow: "hidden", borderWidth: 1 },
   groupPadded: { padding: 16, gap: 12 },

@@ -4,14 +4,15 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 import { PaperProvider } from "react-native-paper";
 
-import { ActionButton, Button } from "./Button";
+import { appTheme } from "../theme/themes";
+import { ActionButton, Button, IconButton } from "./Button";
 
 const LABEL = "使用已配置的一个名称相当长的自定义服务商";
 
 describe("the buttons", () => {
   it("take at least 44 dp to touch, and the wide one's label wraps instead of being cut", async () => {
     await render(
-      <PaperProvider>
+      <PaperProvider theme={appTheme("light")}>
         <Button testID="paper">保存</Button>
         <ActionButton testID="wide" onPress={jest.fn()}>
           {LABEL}
@@ -29,10 +30,24 @@ describe("the buttons", () => {
     expect(screen.getByText(LABEL).props.numberOfLines).toBeUndefined();
   });
 
+  it("an icon alone takes 44 dp too", async () => {
+    await render(
+      <PaperProvider theme={appTheme("light")}>
+        <IconButton testID="icon" icon="pencil-outline" accessibilityLabel="编辑" />
+      </PaperProvider>,
+    );
+    const box = StyleSheet.flatten(screen.getByTestId("icon-container").props.style) as {
+      width?: number;
+      height?: number;
+    };
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+  });
+
   it("the wide one is pressed once it is neither busy nor disabled", async () => {
     const onPress = jest.fn();
     const view = (props: { busy?: boolean; disabled?: boolean }) => (
-      <PaperProvider>
+      <PaperProvider theme={appTheme("light")}>
         <ActionButton mode="contained" icon="check" onPress={onPress} {...props}>
           保存
         </ActionButton>

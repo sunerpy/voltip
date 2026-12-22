@@ -1,6 +1,7 @@
 // The 记录 tab's stat tile colours.
 import { THEME_IDS } from "@voltip/shared";
 
+import { contrast } from "../test/contrast";
 import { appTheme } from "../theme/themes";
 import { alpha, mix, statTileColors } from "./statTile";
 
@@ -29,29 +30,22 @@ describe("stat tile colours", () => {
     }
   });
 
-  it("makes the total the lit ink card in a light theme and the accent-washed card in a dark one", () => {
-    for (const id of ["light", "warm", "glass", "dawn", "mint"] as const) {
+  it("makes the total the accent's soft card, light and dark, and its text reads on it", () => {
+    for (const id of THEME_IDS) {
       const theme = appTheme(id);
       const total = statTileColors(theme, "total");
       expect(total.background).toBeUndefined();
-      expect(total.gradient).toEqual({
-        from: mix(theme.colors.inverseSurface, theme.colors.primary, 0.12),
-        to: theme.colors.inverseSurface,
-        glow: theme.colors.primary,
-        glowOpacity: 0.55,
-      });
-      expect(total.fg).toBe(theme.colors.inverseOnSurface);
-      expect(total.icon).toBe(theme.colors.inversePrimary);
-    }
-    for (const id of ["dark", "graphite", "glass_dark", "dusk", "deepsea"] as const) {
-      const theme = appTheme(id);
-      const total = statTileColors(theme, "total");
       expect(total.gradient?.from).toBe(theme.colors.primaryContainer);
       expect(total.gradient?.to).toBe(theme.colors.surface);
       // A soft accent block, never a solid one.
-      expect(total.chip).toBe(alpha(theme.colors.primary, 0.22));
+      expect(total.chip).toBe(alpha(theme.colors.primary, theme.dark ? 0.22 : 0.12));
       expect(total.icon).toBe(theme.colors.primary);
       expect(total.fg).toBe(theme.colors.onSurface);
+      for (const ground of [theme.colors.primaryContainer, theme.colors.surface]) {
+        expect(contrast(total.fg, ground)).toBeGreaterThanOrEqual(7);
+        expect(contrast(total.muted, ground)).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(total.icon, ground)).toBeGreaterThanOrEqual(3);
+      }
     }
   });
 });

@@ -20,6 +20,7 @@ import {
 import { type Settings, type ThemeId, resolveTheme } from "@voltip/shared";
 import { MD3DarkTheme, MD3LightTheme, type MD3Theme } from "react-native-paper";
 
+import { FUNCTION_COLOURS, type FunctionColours } from "./functions";
 import { LIGHT_PLACES, PALETTES, type Palette } from "./palettes";
 
 /** One soft light behind the pages: a radial gradient from `color` at `opacity` in its centre to
@@ -42,8 +43,8 @@ export function auroraOf(id: ThemeId): readonly AuroraSpot[] {
   });
 }
 
-/** The corners of every theme: a card, and the talk card. */
-const RADIUS = { card: 18, hero: 28 } as const;
+/** The corners of every theme: a card, the talk card, and a block inside a card. */
+export const RADIUS = { card: 22, hero: 28, inner: 14 } as const;
 
 /** The colours the screens use beyond MD3's roles (status lamps, the meter, notices). */
 export interface VoltipColors {
@@ -77,14 +78,12 @@ export interface VoltipColors {
    *  the text under it showed through on a Pixel 8). */
   dock: string;
   dockEdge: string;
-  /** The tint of the soft shadows under cards, the dock and the talk button. */
+  /** The tint of the soft shadows under cards and the dock. */
   shadow: string;
-  /** The talk button and its icon; darker while held. */
-  hero: string;
-  heroPressed: string;
-  onHero: string;
+  /** What the app does and how a take stands (functions.ts); the wallpaper leaves them alone. */
+  fn: FunctionColours;
   /** Corner radii. */
-  radius: { card: number; hero: number };
+  radius: { card: number; hero: number; inner: number };
 }
 
 export type AppTheme = MD3Theme & { voltip: VoltipColors; id: ThemeId };
@@ -143,15 +142,11 @@ function accentRoles(p: Palette, seed: string | null) {
     hexFromArgb(pick(roles).getArgb(scheme));
   const inversePrimary = role((m) => m.inversePrimary());
   if (seed === null) {
-    // A white icon needs a mid tone on a dark page: the accent there is too pale for it.
-    const hero = p.dark ? tone(55) : p.accent;
     return {
       mark: p.accent,
       primary: p.accentText,
       container: p.accentSoft,
       onContainer: p.accentText,
-      hero,
-      heroPressed: tone(hct(hero).tone - 10),
       thumb: p.thumb,
       inversePrimary,
     };
@@ -161,14 +156,11 @@ function accentRoles(p: Palette, seed: string | null) {
   const reads = (t: number) => under.every((u) => Contrast.ratioOfTones(t, u) >= 4.6);
   let t = roles.primary().getTone(scheme);
   while (!reads(t) && t > 0 && t < 100) t += p.dark ? 1 : -1;
-  const hero = tone(p.dark ? 55 : t);
   return {
     mark: tone(t),
     primary: tone(t),
     container,
     onContainer: tone(p.dark ? 90 : 10),
-    hero,
-    heroPressed: tone(hct(hero).tone - 10),
     // The chosen segment is white on a light glass page, the accent's soft ground elsewhere.
     thumb: p.thumb === p.accentSoft ? container : p.thumb,
     inversePrimary,
@@ -279,9 +271,7 @@ export function appTheme(id: ThemeId, seed: string | null = null): AppTheme {
       dock: p.dock,
       dockEdge: p.cardEdge,
       shadow: p.shadow,
-      hero: accent.hero,
-      heroPressed: accent.heroPressed,
-      onHero: "#ffffff",
+      fn: FUNCTION_COLOURS[id],
       radius: RADIUS,
     },
   };

@@ -43,7 +43,7 @@ export interface Palette {
   thumb: string;
   /** The tab dock floating over the page. Opaque: nothing blurs what scrolls under it. */
   dock: string;
-  /** The tint of the soft shadows under cards, the dock and the talk button. */
+  /** The tint of the soft shadows under cards and the dock. */
   shadow: string;
   /** The lights behind the page and their strength, in the order of [LIGHT_PLACES]. */
   lights: readonly (readonly [colour: string, opacity: number])[];

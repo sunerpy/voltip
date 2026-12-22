@@ -1,6 +1,6 @@
-// The phone's talk card (docs/dictation.md §20, §20.7; Penpot 「澄空 Glass · Voltip」 boards 03/04):
+// The phone's talk card (docs/dictation.md §20, §20.7):
 // hold to talk, release to finish, slide well away from where the finger pressed before releasing
-// to cancel; or, with 点按说话 chosen under the button (user request 2026-10-13), tap to start, tap
+// to cancel; or, with 点按说话 chosen under the button, tap to start, tap
 // again to finish, and a button below to cancel. With a paired
 // computer online the take streams to it, and the computer recognises and inserts the text; the
 // phone can recognise it itself instead (the 识别方式 segment), and does when no computer is
@@ -9,7 +9,6 @@
 import {
   type DeviceView,
   type DictationPhase,
-  type LevelFrame,
   type PhoneTalkMode,
   type PhoneTakeState,
   type TFunction,
@@ -21,9 +20,9 @@ import {
   sceneLabel,
 } from "@voltip/shared";
 import * as Haptics from "expo-haptics";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Animated, type GestureResponderEvent, StyleSheet, View } from "react-native";
-import { Icon, Text } from "react-native-paper";
+import { Text } from "react-native-paper";
 
 import { useBackend, useUiState } from "../backend/BackendProvider";
 import { useI18n } from "../backend/i18n";
@@ -37,10 +36,13 @@ import {
   StateLine,
   type Tone,
   cardShadow,
-  rgba,
   useAppTheme,
 } from "../ui/kit";
+import { MicButton, type MicState } from "../ui/MicButton";
+import { useReducedMotion } from "../ui/motion";
 import { SelectChip } from "../ui/Select";
+import { Wave } from "../ui/Wave";
+import { type LevelSample, WAVE_MEMORY_MS } from "../ui/waveBars";
 import { RecognitionUsedUp, TalkUsageLine, UsageNotices, useRecognitionUsedUp } from "./Usage";
 
 /** How often the listening timer redraws. */
@@ -128,15 +130,18 @@ export function levelFraction(dbfs: number): number {
   return Math.min(1, Math.max(0, (dbfs + 60) / 60));
 }
 
-/** Bars of board 04's wave: 2 dp wide, 4 dp apart, across 198 dp. */
-export const WAVE_BARS = 50;
+/** How loud the phone's own take is while it records: `level` for the rings around the button, and
+ *  the last seconds for the wave. The take's capture feeds it, so the meter never opens the
+ *  microphone by itself. Neither draws the card anew: a level comes 30 times a second. */
+interface TakeLevel {
+  level: Animated.Value;
+  samples: () => readonly LevelSample[];
+}
 
-/** The level of the phone's own take while it records, and the last [WAVE_BARS] of it for the
- *  wave: the take's capture feeds it, so the meter never opens the microphone by itself. */
-function useTakeLevel(active: boolean): { frame: LevelFrame | undefined; levels: number[] } {
+function useTakeLevel(active: boolean): TakeLevel {
   const { backend } = useBackend();
-  const [frame, setFrame] = useState<LevelFrame | undefined>(undefined);
-  const [levels, setLevels] = useState<number[]>([]);
+  const samples = useRef<LevelSample[]>([]);
+  const [level] = useState(() => new Animated.Value(0));
   useEffect(() => {
     if (!active) return;
     let alive = true;
@@ -144,8 +149,13 @@ function useTakeLevel(active: boolean): { frame: LevelFrame | undefined; levels:
     backend
       .meter(undefined, (f) => {
         if (!alive) return;
-        setFrame(f);
-        setLevels((l) => [...l.slice(1 - WAVE_BARS), levelFraction(f.rms_dbfs)]);
+        const at = { t: Date.now(), level: levelFraction(f.rms_dbfs) };
+        samples.current = [...samples.current.filter((s) => s.t > at.t - WAVE_MEMORY_MS), at];
+        Animated.timing(level, {
+          toValue: at.level,
+          duration: 90,
+          useNativeDriver: true,
+        }).start();
       })
       .then(
         (unsubscribe) => {
@@ -158,11 +168,35 @@ function useTakeLevel(active: boolean): { frame: LevelFrame | undefined; levels:
     return () => {
       alive = false;
       stop?.();
-      setFrame(undefined);
-      setLevels([]);
+      samples.current = [];
+      level.stopAnimation();
+      level.setValue(0);
     };
-  }, [backend, active]);
-  return { frame, levels };
+  }, [backend, active, level]);
+  return useMemo(() => ({ level, samples: () => samples.current }), [level]);
+}
+
+/** How long the button shows how a take ended before it is ready for the next one. The line under
+ *  it stays. */
+const OUTCOME_MS = 2500;
+
+/** Whether a take ended a moment ago, on this page. */
+function useJustEnded(busy: boolean): boolean {
+  const [ended, setEnded] = useState(false);
+  const was = useRef(busy);
+  useEffect(() => {
+    const before = was.current;
+    was.current = busy;
+    if (busy || !before) return;
+    setEnded(true);
+    const id = setTimeout(() => {
+      setEnded(false);
+    }, OUTCOME_MS);
+    return () => {
+      clearTimeout(id);
+    };
+  }, [busy]);
+  return ended && !busy;
 }
 
 function useTicking(active: boolean): number {
@@ -199,11 +233,11 @@ function useStart(): (run: () => Promise<void>) => Promise<boolean> {
     );
 }
 
-/** The talk button (board 03): 120 dp. */
+/** The talk button: 120 dp. */
 const BUTTON = 120;
 /** How far the finger may move from where it pressed before letting go cancels (dp): the button's
  *  own width, past its edge and its rings from the middle, so a finger that slips while holding
- *  does not cancel the take (user report 2026-10-13: releases cancelled that did not mean to). */
+ *  does not cancel the take. */
 export const CANCEL_DISTANCE = BUTTON;
 
 /** Where a touch is on the page. `locationX` is relative to whichever child the finger is over
@@ -216,52 +250,8 @@ function touchPoint(e: GestureResponderEvent): { x: number; y: number } {
     y: Number.isFinite(pageY) ? pageY : locationY,
   };
 }
-/** The rings around it: two at rest, three while it records, swelling with the level (board 04). */
-const HALOS_IDLE = [
-  { size: 180, opacity: 0.07 },
-  { size: 156, opacity: 0.11 },
-] as const;
-const HALOS_HELD = [
-  { size: 216, opacity: 0.06 },
-  { size: 176, opacity: 0.1 },
-  { size: 142, opacity: 0.16 },
-] as const;
-/** The stage the button sits on (board 03: its centre 150 dp into the card, the label at 246); the
- *  outer ring may reach past it. */
-const STAGE = 192;
-
-/** The take's level over its last seconds (board 04): the newer half in the accent, the older
- *  half faint. */
-function Wave({ levels }: { levels: readonly number[] }) {
-  const theme = useAppTheme();
-  const { t } = useI18n();
-  const last = levels.at(-1) ?? 0;
-  return (
-    <View
-      testID="phone-mic-wave"
-      accessibilityRole="progressbar"
-      accessibilityLabel={t("mobile.mic.level")}
-      accessibilityValue={{ min: 0, max: 100, now: Math.round(last * 100) }}
-      style={styles.wave}>
-      {Array.from({ length: WAVE_BARS }, (_, i) => {
-        const level = levels[levels.length - WAVE_BARS + i] ?? 0;
-        const hot = i >= WAVE_BARS / 2;
-        return (
-          <View
-            key={i}
-            style={{
-              width: 2,
-              height: Math.max(2, Math.round(level * 14) * 2),
-              borderRadius: 1,
-              backgroundColor: hot ? theme.colors.primary : theme.voltip.subtle,
-              opacity: hot ? 1 : 0.45,
-            }}
-          />
-        );
-      })}
-    </View>
-  );
-}
+/** The stage the button sits on: room for its rings at speech; the outermost may reach past it. */
+const STAGE = 204;
 
 /** Where a take stands once it is past listening: a status line that wraps. */
 function TakeState({ state, tone, line }: { state: string; tone: Tone; line: string }) {
@@ -274,8 +264,8 @@ function TakeState({ state, tone, line }: { state: string; tone: Tone; line: str
   );
 }
 
-/** The talk card both routes share (boards 03/04): its eyebrow (用手机说话, or the recording's
- *  time), the talk button in its rings, the wave while it records, what releasing does and how to
+/** The talk card both routes share: its eyebrow (用手机说话, or the recording's
+ *  time), the talk button, the wave while it records, what releasing does and how to
  *  cancel, and under it the choice between holding and tapping (`Settings.phone_talk`). `start`
  *  resolves whether the take started; a release waits for it, so a quick tap still stops the take
  *  it started. Held: the button keeps the gesture while held (neither the page's scroll view nor
@@ -285,8 +275,9 @@ function TalkCard({
   busy,
   recording,
   starting,
-  level,
-  levels,
+  working,
+  outcome,
+  sound,
   after,
   afterNote,
   releaseLabel,
@@ -303,9 +294,12 @@ function TalkCard({
   /** The recording's time while it records. */
   recording: string | undefined;
   starting: boolean;
-  level: number;
-  levels: readonly number[];
-  /** What releasing does (board 03's first line of the hint). */
+  /** What the app does with the take once it is past listening. */
+  working: "transcribing" | "polishing" | undefined;
+  /** How the last take ended; the button shows it for a moment. */
+  outcome: "done" | "error" | undefined;
+  sound: TakeLevel;
+  /** What releasing does: the first line of the hint. */
   after: string;
   /** A line under it: whose settings apply to a take sent to a computer. */
   afterNote?: string;
@@ -319,9 +313,9 @@ function TalkCard({
   /** The take's state line once it is past listening. */
   children?: ReactNode;
   /** Why no take can start now and the ways on, in place of the label and the hint (the built-in
-   *  recognition used up, Penpot 「用量与额度」 board 15c); the button stays greyed. */
+   *  recognition used up); the button stays greyed. */
   blocked?: ReactNode;
-  /** The card's last line (today's usage of the built-in recognition, board 15a). */
+  /** The card's last line (today's usage of the built-in recognition). */
   footer?: ReactNode;
 }) {
   const theme = useAppTheme();
@@ -337,23 +331,21 @@ function TalkCard({
   const origin = useRef<{ x: number; y: number } | null>(null);
   const running = useRef(false);
   const [scale] = useState(() => new Animated.Value(1));
-  const [swell] = useState(() => new Animated.Value(0));
+  const still = useReducedMotion();
+  const ended = useJustEnded(busy);
 
   useEffect(() => {
+    if (still) {
+      scale.setValue(1);
+      return;
+    }
     Animated.spring(scale, {
       toValue: held ? 1.06 : 1,
       useNativeDriver: true,
       speed: 30,
       bounciness: 6,
     }).start();
-  }, [held, scale]);
-  useEffect(() => {
-    Animated.timing(swell, {
-      toValue: held ? level : 0,
-      duration: 90,
-      useNativeDriver: true,
-    }).start();
-  }, [held, level, swell]);
+  }, [held, scale, still]);
 
   // A tapped take that ends on its own (the computer went offline, the longest recording was
   // reached) lets go of the button, as no finger will.
@@ -422,24 +414,13 @@ function TalkCard({
       : offButton
         ? t("mobile.mic.releaseCancel")
         : releaseLabel;
-  // The page's one solid accent, darker while held; over a release that cancels, the danger shade.
-  const fill =
-    blocked !== undefined
-      ? rgba(theme.voltip.subtle, 0.4)
-      : offButton
-        ? theme.voltip.dangerSoft
-        : held
-          ? theme.voltip.heroPressed
-          : theme.voltip.hero;
-  const ink = offButton ? theme.voltip.danger : theme.voltip.onHero;
-  const glow =
-    blocked !== undefined
-      ? theme.voltip.subtle
-      : offButton
-        ? theme.voltip.danger
-        : theme.colors.primary;
   const disabled = blocked !== undefined || (busy && !held);
-  const halos = held ? HALOS_HELD : HALOS_IDLE;
+  const mic: MicState =
+    blocked !== undefined
+      ? "idle"
+      : held || recording !== undefined || starting
+        ? "recording"
+        : (working ?? (ended ? outcome : undefined) ?? "idle");
   return (
     <View
       testID="phone-mic"
@@ -473,87 +454,54 @@ function TalkCard({
         )}
       </View>
       <View style={styles.stage}>
-        {halos.map((halo) => (
-          <Animated.View
-            key={halo.size}
-            pointerEvents="none"
-            testID="phone-mic-halo"
-            style={{
-              position: "absolute",
-              width: halo.size,
-              height: halo.size,
-              borderRadius: halo.size / 2,
-              backgroundColor: glow,
-              opacity: halo.opacity,
-              transform: [
-                {
-                  scale: held
-                    ? swell.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1.04] })
-                    : 1,
-                },
-              ],
+        <Animated.View style={{ transform: [{ scale }] }}>
+          <MicButton
+            testID="phone-mic-hold"
+            state={mic}
+            level={sound.level}
+            size={BUTTON}
+            discard={offButton}
+            off={disabled && mic === "idle"}
+            accessible
+            accessibilityRole="button"
+            accessibilityLabel={label}
+            accessibilityHint={
+              held
+                ? tap
+                  ? tapLabel
+                  : t("mobile.mic.slideCancel")
+                : afterNote === undefined
+                  ? after
+                  : `${after}\n${afterNote}`
+            }
+            accessibilityState={{ disabled, selected: held, busy: working !== undefined }}
+            onStartShouldSetResponder={() => !disabled}
+            onResponderTerminationRequest={() => false}
+            onResponderGrant={(e) => {
+              // Tapped: the first tap starts the take and the next one finishes it.
+              if (tap && started.current !== null) finish(false);
+              else begin(e);
+              // `true` keeps native responders off the gesture (Android). Without it the page's
+              // scroll view, once the page can scroll, takes a finger that moves up or down while
+              // holding: the page scrolls, the button's gesture is terminated, and the take is
+              // cancelled (2026-10-13).
+              return true;
+            }}
+            onResponderMove={(e) => {
+              if (held && !tap) setOffButton(outside(e));
+            }}
+            onResponderRelease={(e) => {
+              if (!tap) finish(outside(e));
+            }}
+            onResponderTerminate={() => {
+              if (!tap) finish(true);
             }}
           />
-        ))}
-        <Animated.View
-          testID="phone-mic-hold"
-          accessible
-          accessibilityRole="button"
-          accessibilityLabel={label}
-          accessibilityHint={
-            held
-              ? tap
-                ? tapLabel
-                : t("mobile.mic.slideCancel")
-              : afterNote === undefined
-                ? after
-                : `${after}\n${afterNote}`
-          }
-          accessibilityState={{ disabled, selected: held }}
-          onStartShouldSetResponder={() => !disabled}
-          onResponderTerminationRequest={() => false}
-          onResponderGrant={(e) => {
-            // Tapped: the first tap starts the take and the next one finishes it.
-            if (tap && started.current !== null) finish(false);
-            else begin(e);
-            // `true` keeps native responders off the gesture (Android). Without it the page's
-            // scroll view, once the page can scroll, takes a finger that moves up or down while
-            // holding: the page scrolls, the button's gesture is terminated, and the take is
-            // cancelled (2026-10-13).
-            return true;
-          }}
-          onResponderMove={(e) => {
-            if (held && !tap) setOffButton(outside(e));
-          }}
-          onResponderRelease={(e) => {
-            if (!tap) finish(outside(e));
-          }}
-          onResponderTerminate={() => {
-            if (!tap) finish(true);
-          }}
-          style={{
-            width: BUTTON,
-            height: BUTTON,
-            borderRadius: BUTTON / 2,
-            backgroundColor: fill,
-            borderWidth: 1,
-            borderColor: "rgba(255, 255, 255, 0.22)",
-            alignItems: "center",
-            justifyContent: "center",
-            opacity: disabled && blocked === undefined ? 0.5 : 1,
-            // A glow in the accent's own colour (board 03: 0 16 32, 45 %; held 0 10 28, 55 %).
-            boxShadow:
-              blocked !== undefined
-                ? "none"
-                : held
-                  ? `0 10px 28px ${rgba(glow, 0.55)}`
-                  : `0 16px 32px ${rgba(glow, 0.45)}`,
-            transform: [{ scale }],
-          }}>
-          <Icon source={offButton ? "close" : "microphone"} size={44} color={ink} />
         </Animated.View>
       </View>
-      {held && recording !== undefined && <Wave levels={levels} />}
+      {held && recording !== undefined && (
+        <Wave testID="phone-mic-wave" label={t("mobile.mic.level")} samples={sound.samples} />
+      )}
       {blocked ?? (
         <>
           <Text
@@ -646,7 +594,7 @@ function ComputerTalk({ target }: { target: DeviceView }) {
   const begin = useStart();
   const listening = take?.state.state === "listening";
   const now = useTicking(listening);
-  const { frame, levels } = useTakeLevel(listening);
+  const sound = useTakeLevel(listening);
   const mine = take !== undefined && take.device === target.device.public_key ? take : undefined;
   const streaming = mine !== undefined && !phoneTakeFinal(mine.state);
   return (
@@ -656,8 +604,11 @@ function ComputerTalk({ target }: { target: DeviceView }) {
         mine?.state.state === "listening" ? formatElapsed(now - mine.started_at) : undefined
       }
       starting={mine?.state.state === "starting"}
-      level={frame === undefined ? 0 : levelFraction(frame.rms_dbfs)}
-      levels={levels}
+      working={mine?.state.state === "processing" ? "transcribing" : undefined}
+      outcome={
+        mine?.state.state === "done" ? "done" : mine?.state.state === "failed" ? "error" : undefined
+      }
+      sound={sound}
       after={t("mobile.mic.afterComputer")}
       afterNote={t("mobile.mic.computerConfig")}
       releaseLabel={t("mobile.mic.releaseTo", { name: target.device.name })}
@@ -706,7 +657,7 @@ function PhoneTalk({ desktop }: { desktop?: { name: string; choose: () => void }
   const running = phase.phase === "listening" || phase.phase === "processing";
   const listening = phase.phase === "listening";
   const now = useTicking(listening);
-  const { frame, levels } = useTakeLevel(listening);
+  const sound = useTakeLevel(listening);
   const elapsed = listening && phase.ready ? now - phase.started_at : 0;
   const line = localTakeLine(phase, elapsed, t);
   const usedUp = useRecognitionUsedUp();
@@ -721,8 +672,15 @@ function PhoneTalk({ desktop }: { desktop?: { name: string; choose: () => void }
       busy={running}
       recording={listening ? formatElapsed(elapsed) : undefined}
       starting={false}
-      level={frame === undefined ? 0 : levelFraction(frame.rms_dbfs)}
-      levels={levels}
+      working={
+        phase.phase !== "processing"
+          ? undefined
+          : phase.stage === "refining"
+            ? "polishing"
+            : "transcribing"
+      }
+      outcome={phase.phase === "done" ? "done" : phase.phase === "failed" ? "error" : undefined}
+      sound={sound}
       after={polishesPhoneTakes(state) ? t("mobile.mic.afterPhone") : t("mobile.mic.afterPhoneRaw")}
       releaseLabel={t("mobile.mic.releaseLocal")}
       tapLabel={t("mobile.mic.tapLocal")}
@@ -866,13 +824,6 @@ const styles = StyleSheet.create({
   eyebrow: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 18 },
   eyebrowText: { fontSize: 12, lineHeight: 16, fontWeight: "500" },
   stage: { height: STAGE, alignItems: "center", justifyContent: "center" },
-  wave: {
-    flexDirection: "row",
-    alignItems: "center",
-    alignSelf: "center",
-    gap: 2,
-    height: 28,
-  },
   label: { fontSize: 17, lineHeight: 23, fontWeight: "500", textAlign: "center" },
   hint: { gap: 2, alignItems: "center" },
   hintText: { fontSize: 12, lineHeight: 18, textAlign: "center" },

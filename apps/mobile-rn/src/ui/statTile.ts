@@ -1,8 +1,7 @@
 // The colours of the 记录 tab's stat tiles, the phone's side of the desktop's `stat-tile-*`
 // (packages/ui/src/tokens.css): today, this week and this month mix their own hue (the accent, ok,
-// warning) into the card; the total is the inverse (ink) surface lit by the accent in a light
-// theme, and the accent's container fading into the card in a dark one. Everything comes from the
-// theme, so every theme and the wallpaper's colour carry through.
+// warning) into the card; the total is the accent's soft shade fading into the card, lit in its
+// corner. Everything comes from the theme, so every theme and the wallpaper's colour carry through.
 import type { AppTheme } from "../theme/themes";
 
 export type StatSpan = "today" | "week" | "month" | "total";
@@ -51,30 +50,19 @@ export function statTileColors(theme: AppTheme, span: StatSpan): StatTileColors 
   const c = theme.colors;
   const v = theme.voltip;
   if (span === "total") {
-    if (theme.dark) {
-      return {
-        border: mix(c.surface, c.primary, 0.35),
-        // A soft accent block, never a solid one.
-        chip: alpha(c.primary, 0.22),
-        icon: c.primary,
-        fg: c.onSurface,
-        muted: c.onSurfaceVariant,
-        subtle: v.subtle,
-        gradient: { from: c.primaryContainer, to: c.surface, glow: c.primary, glowOpacity: 0.45 },
-      };
-    }
     return {
-      border: c.inverseSurface,
-      chip: alpha(c.inverseOnSurface, 0.12),
-      icon: c.inversePrimary,
-      fg: c.inverseOnSurface,
-      muted: mix(c.inverseOnSurface, c.inverseSurface, 0.3),
-      subtle: mix(c.inverseOnSurface, c.inverseSurface, 0.45),
+      border: mix(c.surface, c.primary, 0.35),
+      // A soft accent block, never a solid one.
+      chip: alpha(c.primary, theme.dark ? 0.22 : 0.12),
+      icon: c.primary,
+      fg: c.onSurface,
+      muted: c.onSurfaceVariant,
+      subtle: v.subtle,
       gradient: {
-        from: mix(c.inverseSurface, c.primary, 0.12),
-        to: c.inverseSurface,
+        from: c.primaryContainer,
+        to: c.surface,
         glow: c.primary,
-        glowOpacity: 0.55,
+        glowOpacity: theme.dark ? 0.45 : 0.16,
       },
     };
   }

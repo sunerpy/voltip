@@ -1,10 +1,12 @@
 // The kit's building blocks on their own (the screens' tests cover them in place).
-import { render, screen } from "@testing-library/react-native";
-import { View } from "react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import type { ReactNode } from "react";
+import { AccessibilityInfo, Animated, StyleSheet, View, type ViewStyle } from "react-native";
 import { Provider as PaperProvider, Text } from "react-native-paper";
 
 import { appTheme } from "../theme/themes";
-import { StateLine } from "./kit";
+import { TILE_ROW_TEXT } from "./IconTile";
+import { FilterChips, Lamp, NavRow, Rows, StateLine, SwitchRow } from "./kit";
 
 describe("StateLine", () => {
   it("regression: beside a title that takes the rest of a row, it leaves the title its room", async () => {
@@ -28,4 +30,88 @@ describe("StateLine", () => {
     expect(text).toHaveStyle({ flexShrink: 1 });
     expect(screen.getByTestId("line")).toHaveStyle({ flexShrink: 1 });
   });
+});
+
+describe("a filter row", () => {
+  it("says which filter is chosen, asks for another, and leaves each 44 dp to touch", async () => {
+    const change = jest.fn();
+    await render(
+      <PaperProvider theme={appTheme("light")}>
+        <FilterChips
+          label="筛选"
+          value="all"
+          onChange={change}
+          options={[
+            { value: "all", label: "全部", testID: "filter-all" },
+            { value: "starred", label: "收藏", icon: "star-outline", testID: "filter-starred" },
+          ]}
+        />
+      </PaperProvider>,
+    );
+    expect(screen.getByRole("button", { name: "全部" })).toBeSelected();
+    const starred = screen.getByRole("button", { name: "收藏" });
+    expect(starred).not.toBeSelected();
+    await fireEvent.press(starred);
+    expect(change).toHaveBeenCalledWith("starred");
+    const { minHeight } = StyleSheet.flatten(starred.props.style as ViewStyle) ?? {};
+    const { top, bottom } = starred.props.hitSlop as { top: number; bottom: number };
+    expect(Number(minHeight) + top + bottom).toBeGreaterThanOrEqual(44);
+  });
+});
+
+describe("a card's rows", () => {
+  const rows = (children: ReactNode) =>
+    render(
+      <PaperProvider theme={appTheme("light")}>
+        <Rows>{children}</Rows>
+      </PaperProvider>,
+    );
+
+  it("start the line between them where their text starts, past an icon block", async () => {
+    const view = await rows([
+      <NavRow key="a" icon="translate" title="识别语言" onPress={jest.fn()} />,
+      <SwitchRow
+        key="b"
+        icon="star"
+        hue="polish"
+        title="AI 润色"
+        value
+        onValueChange={jest.fn()}
+      />,
+    ]);
+    expect(screen.getByTestId("row-divider")).toHaveStyle({ marginLeft: TILE_ROW_TEXT });
+    await view.unmount();
+    await rows([
+      <NavRow key="a" title="识别语言" onPress={jest.fn()} />,
+      <NavRow key="b" title="中文字形" onPress={jest.fn()} />,
+    ]);
+    expect(screen.getByTestId("row-divider")).toHaveStyle({ marginLeft: 16 });
+  });
+});
+
+describe("a lamp", () => {
+  it.each([false, true])(
+    "breathes unless the system asks for less motion (%s)",
+    async (reduced) => {
+      jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(reduced);
+      const loop = jest.spyOn(Animated, "loop");
+      const { unmount } = await render(
+        <PaperProvider theme={appTheme("light")}>
+          <Lamp tone="accent" pulse />
+        </PaperProvider>,
+      );
+      await act(async () => {
+        await Promise.resolve();
+      });
+      loop.mockClear();
+      await unmount();
+      await render(
+        <PaperProvider theme={appTheme("light")}>
+          <Lamp tone="accent" pulse />
+        </PaperProvider>,
+      );
+      expect(loop.mock.calls.length > 0).toBe(!reduced);
+      jest.restoreAllMocks();
+    },
+  );
 });

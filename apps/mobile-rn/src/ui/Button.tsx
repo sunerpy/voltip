@@ -1,27 +1,50 @@
-// Paper's Button with the app's corner (docs/mobile-rn.md §5, the "简约中性" style): 12 dp, like
-// the cards and fields, instead of Material's full pill. Everything else is Paper's.
+// Paper's Button with the app's corner (docs/mobile-rn.md §5): 11 dp instead of Material's full
+// pill. Everything else is Paper's.
 import type { ComponentProps } from "react";
 import { type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
 import {
   ActivityIndicator,
   Icon,
   Button as PaperButton,
+  IconButton as PaperIconButton,
   Text,
   TouchableRipple,
 } from "react-native-paper";
 
-import { useAppTheme } from "./kit";
+import type { AppTheme } from "../theme/themes";
+import { rgba, useAppTheme } from "./kit";
 
 /** The corner of a button. */
-export const BUTTON_RADIUS = 12;
+export const BUTTON_RADIUS = 11;
 
 /** Paper draws a button 40 dp high; it takes 48 dp to touch. */
 const TOUCH = { top: 4, bottom: 4 };
 
+/** An outlined button's edge: a line in the accent, lighter than a field's, which has to show where
+ *  to type. */
+function edge(theme: AppTheme): ViewStyle {
+  return { backgroundColor: theme.voltip.control, borderColor: rgba(theme.colors.primary, 0.32) };
+}
+
 export function Button({ style, ...props }: ComponentProps<typeof PaperButton>) {
+  const theme = useAppTheme();
   return (
-    <PaperButton hitSlop={TOUCH} {...props} style={[{ borderRadius: BUTTON_RADIUS }, style]} />
+    <PaperButton
+      hitSlop={TOUCH}
+      {...props}
+      style={[
+        { borderRadius: BUTTON_RADIUS },
+        props.mode === "outlined" && props.disabled !== true && edge(theme),
+        style,
+      ]}
+    />
   );
+}
+
+/** A button that is only an icon: 44 dp to touch. Paper's is 40, less for a smaller icon, and clips
+ *  the touches past it. */
+export function IconButton({ style, ...props }: ComponentProps<typeof PaperIconButton>) {
+  return <PaperIconButton {...props} style={[styles.icon, style]} />;
 }
 
 /** A button as wide as its place whose label wraps, for the actions stacked in a card or at the end
@@ -74,7 +97,7 @@ export function ActionButton({
         mode === "contained" && {
           backgroundColor: disabled && !busy ? theme.colors.surfaceDisabled : theme.colors.primary,
         },
-        mode === "outlined" && { borderWidth: 1, borderColor: theme.colors.outline },
+        mode === "outlined" && [{ borderWidth: 1 }, edge(theme)],
         style,
       ]}>
       <View style={styles.actionInner}>
@@ -92,6 +115,7 @@ export function ActionButton({
 }
 
 const styles = StyleSheet.create({
+  icon: { width: 44, height: 44, margin: 4 },
   action: {
     minHeight: 48,
     maxWidth: "100%",

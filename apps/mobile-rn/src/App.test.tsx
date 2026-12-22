@@ -1,11 +1,18 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 import { DeviceEventEmitter, type StyleProp, StyleSheet, type ViewStyle } from "react-native";
-import { LOCALE_SETTINGS, createTranslator, historyEntrySchema, localeLabel } from "@voltip/shared";
+import {
+  LOCALE_SETTINGS,
+  type ThemeId,
+  createTranslator,
+  historyEntrySchema,
+  localeLabel,
+} from "@voltip/shared";
 import { MockBackend } from "@voltip/shared/mock";
 
 import state from "../../../packages/shared/src/fixtures/ipc/state.json";
 
 import { appTheme } from "./theme/themes";
+import { micBall } from "./ui/mic";
 import { statTileColors } from "./ui/statTile";
 import { METRICS, openSettingsGroup, openSettingsRow, openTab, renderApp } from "./test/render";
 
@@ -386,22 +393,25 @@ describe("the phone app on React Native", () => {
   it("takes the wallpaper's colour while the appearance follows the system, Voltip's otherwise", async () => {
     const wallpaper = "#4c8b5f";
     const { backend } = await renderApp({ accent: wallpaper });
-    const hold = await screen.findByTestId("phone-mic-hold");
+    // The chosen tab's block is the accent's; the talk button keeps the colour of talking.
+    const chosen = () => screen.getByTestId("tab-talk");
+    const ball = () => within(screen.getByTestId("phone-mic-hold")).getByTestId("phone-mic-ball");
+    await screen.findByTestId("phone-mic-hold");
     await act(async () => {
       await backend.invoke("settings_set_theme", { theme: "light", followSystem: true });
     });
+    const soft = (id: ThemeId, seed?: string) => appTheme(id, seed).colors.primaryContainer;
     await waitFor(() => {
-      expect(hold).toHaveStyle({ backgroundColor: appTheme("glass", wallpaper).voltip.hero });
+      expect(chosen()).toHaveStyle({ backgroundColor: soft("glass", wallpaper) });
     });
+    expect(ball()).toHaveStyle({ backgroundColor: micBall(appTheme("glass"), "talk").mid });
     await act(async () => {
       await backend.invoke("settings_set_theme", { theme: "light", followSystem: false });
     });
     await waitFor(() => {
-      expect(screen.getByTestId("phone-mic-hold")).toHaveStyle({
-        backgroundColor: appTheme("light").voltip.hero,
-      });
+      expect(chosen()).toHaveStyle({ backgroundColor: soft("light") });
     });
-    expect(appTheme("light").voltip.hero).not.toBe(appTheme("glass", wallpaper).voltip.hero);
+    expect(soft("light")).not.toBe(soft("glass", wallpaper));
   });
 
   it("gives the navigation bar's buttons the theme's contrast, with no bar colour of its own", async () => {
@@ -639,8 +649,7 @@ describe("the phone app on React Native", () => {
     expect(await screen.findByTestId("phone-entry-text")).toHaveTextContent(history[0]?.text ?? "");
   });
 
-  it("regression: each stat tile takes its span's hue and the total is the lit ink card", async () => {
-    // User decision 2026-10-10 (Penpot 「Voltip 统计卡」, option C with total ①).
+  it("regression: each stat tile takes its span's hue and the total is the accent's lit card", async () => {
     const history = historyEntrySchema.array().parse(state.history_recent);
     await renderApp({ backend: new MockBackend({ role: "phone", history }) });
     await openTab("history");
