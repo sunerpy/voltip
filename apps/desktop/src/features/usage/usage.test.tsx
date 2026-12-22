@@ -294,14 +294,40 @@ describe("usage of the built-in service (docs/dictation.md section 27)", () => {
       ).toBeInTheDocument();
       // Still a take: the recording is kept to recognise again.
       expect(within(hero).getByTestId("home-start")).toBeEnabled();
-      expect(screen.getByTestId("usage-notice-asr_out")).toHaveTextContent(/录音保留在本机/);
-      await userEvent.click(screen.getByRole("button", { name: "还有 1 条提示" }));
-      await userEvent.click(screen.getByRole("button", { name: /^内置 AI 润色今日额度已用完/ }));
+      expect(within(hero).getByTestId("home-phase")).toHaveTextContent(/录音保留在本机/);
+      expect(within(hero).getByTestId("home-phase").textContent).not.toMatch(/[。；] /);
+      // Said once: the notice above the card is the clean-up's alone.
       expect(screen.getByTestId("usage-notice-refine_out")).toBeInTheDocument();
       expect(screen.queryByTestId("usage-notice-asr_out")).toBeNull();
+      expect(screen.queryByRole("button", { name: /^还有 \d 条提示$/ })).toBeNull();
       // Nothing on-device yet: 下载本机模型 opens the on-device models' drawer.
       await userEvent.click(within(hero).getByTestId("home-use-local"));
       expect(await screen.findByTestId("provider-asr-local-detail")).toBeInTheDocument();
+    });
+
+    // With the microphone refused the card says that, and nothing else says the day is used up.
+    it("regression: keeps the used-up notice while the card says something else, and while a take runs neither comes nor goes", async () => {
+      const refused = renderApp({
+        mock: {
+          builtIn: BUILT_IN,
+          usage: sampleUsage("out"),
+          permissions: {
+            platform: "windows",
+            microphone: "denied",
+            accessibility: "not_applicable",
+          },
+        },
+      });
+      expect(await screen.findByTestId("home-open-permission")).toBeInTheDocument();
+      expect(screen.getByTestId("usage-notice-asr_out")).toBeInTheDocument();
+      refused.unmount();
+
+      withUsage("out");
+      await userEvent.click(await screen.findByTestId("home-start"));
+      await waitFor(() => {
+        expect(screen.queryByTestId("home-usage-out")).toBeNull();
+      });
+      expect(screen.queryByTestId("usage-notice-asr_out")).toBeNull();
     });
 
     it("switches recognition to an installed on-device model", async () => {
@@ -505,7 +531,9 @@ describe("usage in a build without the built-in clean-up (docs/dictation.md sect
 
   it("home shows no notice and no line about the clean-up's quota", async () => {
     renderApp({ mock: stopped("out", { recorded: true }) });
-    expect(await screen.findByTestId("usage-notice-asr_out")).toBeInTheDocument();
+    // The recognition's day is used up too, and the card says so.
+    expect(await screen.findByTestId("home-usage-out")).toBeInTheDocument();
+    expect(screen.queryByTestId("usage-notice-asr_out")).toBeNull();
     expect(screen.queryByTestId("usage-notice-refine_out")).toBeNull();
     expect(screen.queryByTestId("home-refine-usage")).toBeNull();
   });

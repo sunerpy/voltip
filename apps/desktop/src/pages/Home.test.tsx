@@ -298,6 +298,34 @@ describe("Home page", () => {
     }
   });
 
+  // Opening a long entry stretched the statistics beside it to the same height, and their chart
+  // with it.
+  it("regression: the column beside the list keeps its height while an entry is open", async () => {
+    const user = userEvent.setup();
+    const layout = recentLayout({ aside: 640 });
+    try {
+      const now = new Date(2026, 9, 11, 12).getTime();
+      renderApp({ mock: { now: () => now, history: takes(now, 30) } });
+      await populatedRecentCard();
+      const aside = screen.getByTestId("home-aside");
+      const held = () => aside.style.getPropertyValue("--held-h");
+      expect(held()).toBe("");
+      const [first, second] = await recentRows();
+      if (first === undefined || second === undefined) throw new Error("rows");
+      await user.click(within(first).getByTestId("home-row-open"));
+      expect(held()).toBe("640px");
+      expect(aside).toHaveClass("@min-[60rem]:self-start");
+      // Another one in its place: still the height from before the first.
+      await user.click(within(second).getByTestId("home-row-open"));
+      expect(held()).toBe("640px");
+      await user.click(within(second).getByTestId("home-row-open"));
+      expect(held()).toBe("");
+      expect(aside).not.toHaveClass("@min-[60rem]:self-start");
+    } finally {
+      layout.restore();
+    }
+  });
+
   it("in a low window the recent results reach down to the end of the column beside them, and only count the window when it moves under them", async () => {
     const now = new Date(2026, 9, 11, 12).getTime();
     for (const [stacked, gained, count] of [
@@ -1278,6 +1306,8 @@ describe("Home page", () => {
     renderApp();
     const page = await screen.findByTestId("page-home");
     expect(page).toHaveClass("mx-auto", "w-full", "max-w-[1600px]", "p-6");
+    // With few entries the two columns still end where the window does.
+    expect(page).toHaveClass("min-h-full");
     expect(fixedSizeOffenders(page)).toEqual([]);
     for (const grid of page.querySelectorAll<HTMLElement>(".grid"))
       expect(grid.className).not.toMatch(/(?:^|\s)(?:lg:|xl:)?grid-cols-\[[^\]]*\d+px/);

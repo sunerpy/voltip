@@ -11,12 +11,15 @@ export function RecentCard({
   list,
   rows,
   now,
+  onOpenChange,
 }: {
   card: RefObject<HTMLDivElement | null>;
   list: RefObject<HTMLDivElement | null>;
   /** How many of the newest entries there is room for. */
   rows: number;
   now: number;
+  /** Before an entry opens, and before the last one closes. */
+  onOpenChange: (open: boolean) => void;
 }) {
   const { t, locale } = useI18n();
   const { navigate } = useRouter();
@@ -30,7 +33,7 @@ export function RecentCard({
     <Card
       ref={card}
       padding="none"
-      className="@container relative z-10 min-w-0 flex-1 pt-[var(--card-pad)] pb-3 has-[button[aria-expanded=true]]:z-40"
+      className="@container relative z-10 flex min-w-0 flex-1 flex-col pt-[var(--card-pad)] pb-3 has-[button[aria-expanded=true]]:z-40"
       data-testid="home-recent">
       <div className="flex items-center justify-between gap-3 px-[var(--card-pad)]">
         <h2 className="text-section font-semibold text-fg">{t("home.recent.title")}</h2>
@@ -46,7 +49,14 @@ export function RecentCard({
           <Icon name="chevronRight" size={14} />
         </Button>
       </div>
-      <div ref={list} className={cx("mt-1", LIST_PAD)} data-testid="home-recent-list">
+      <div
+        ref={list}
+        className={cx(
+          "mt-1",
+          LIST_PAD,
+          entries.length === 0 && "flex flex-1 flex-col justify-center",
+        )}
+        data-testid="home-recent-list">
         {entries.length === 0 ? (
           <EmptyState icon="mic" title={t("home.recent.emptyTitle")} className="min-h-[160px]">
             {t("home.recent.emptyBody")}
@@ -73,6 +83,7 @@ export function RecentCard({
                     open={open === entry.id}
                     origins={origins}
                     onToggle={(next) => {
+                      onOpenChange(next);
                       setOpen(next ? entry.id : undefined);
                     }}
                   />

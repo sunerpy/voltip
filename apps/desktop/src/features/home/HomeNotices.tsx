@@ -6,14 +6,18 @@ import { PermissionNotice } from "../permissions/PermissionNotice";
 import { UsageNotices } from "../usage/UsageNotices";
 
 /** What needs the user's attention, above everything else on the page, the weightiest first: a day's
- *  quota that is used up, a missing permission (what stops a take itself is the guide card's to say),
+ *  quota that is used up (the recognition's only where the guide card says something else), a missing
+ *  permission (what stops a take itself is the guide card's to say),
  *  a quota near its end, the built-in polish that ended (docs/dictation.md §3.19) or turned takes
  *  down, a backup that was not written. The first one stands there, the others behind one line. */
 export function HomeNotices({
   permissions,
+  speechUsedUp,
   onRequest,
 }: {
   permissions: readonly Permission[];
+  /** The guide card says that the built-in recognition's day is used up: not said here again. */
+  speechUsedUp: boolean;
   onRequest: (permission: Permission) => void;
 }) {
   const { navigate } = useRouter();
@@ -36,12 +40,13 @@ export function HomeNotices({
       }}
     />
   );
-  const usedUp = usage.tone === "out" || speech.tone === "out";
+  const usedUp = usage.tone === "out" || (speech.tone === "out" && !speechUsedUp);
   return (
     <BannerStack>
       {!usedUp && permission}
       <UsageNotices
         key="usage"
+        speechOutShown={speechUsedUp}
         openSpeech={() => {
           navigate(SPEECH_ROUTE);
         }}

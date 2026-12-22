@@ -1,6 +1,7 @@
 import {
   engineReady as engineReadiness,
   enginesReported,
+  joinSentences,
   missingField,
   resetLabel,
   takeKeys,
@@ -8,6 +9,7 @@ import {
 } from "@voltip/shared";
 import {
   Button,
+  cx,
   useBackend,
   useI18n,
   useLevels,
@@ -15,7 +17,7 @@ import {
   useUiState,
   useUsageNow,
 } from "@voltip/ui";
-import { useEffect, useRef } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { useAppearance } from "../app/appearance";
 import { SPEECH_ROUTE, speechSetupRoute, useRouter } from "../app/router";
 import { useRecordingSource } from "../features/audio/RecordingSource";
@@ -35,6 +37,12 @@ import { narrowWindowWidth, useNarrowWindow } from "../shell/sidebar-layout";
 
 /** The fewest recent rows; a taller window, or a taller column beside them, has more. */
 const ROWS_MIN = 4;
+
+function heldHeight(height: number | undefined) {
+  if (height === undefined) return undefined;
+  const style: CSSProperties & Record<"--held-h", string> = { "--held-h": `${height}px` };
+  return style;
+}
 
 /** Home: the guide card (how a take starts, what it records, the take itself while it runs), then
  *  the recent entries beside the statistics and the services at work, which move under them in a
@@ -95,7 +103,6 @@ export function Home() {
   const usage = useServiceUsage("asr");
   const usedUp =
     ready &&
-    !busy &&
     state.usage.builtin &&
     engines.asr_provider === "builtin" &&
     usage.tone === "out" &&
@@ -178,12 +185,15 @@ export function Home() {
           actions: !engineReady && reported ? fixSpeech : undefined,
           blocking: true,
         }
-      : usedUp
+      : usedUp && !busy
         ? {
             title: t("usage.hero.title"),
-            text: `${t("usage.hero.body", {
-              reset: resetLabel(usage.resetAtMs ?? usageNow, usageNow, locale),
-            })} ${t("usage.hero.note")}`,
+            text: joinSentences(
+              t("usage.hero.body", {
+                reset: resetLabel(usage.resetAtMs ?? usageNow, usageNow, locale),
+              }),
+              t("usage.hero.note"),
+            ),
             actions: (
               <span className="flex flex-wrap items-center gap-2" data-testid="home-usage-out">
                 <Button
@@ -227,6 +237,9 @@ export function Home() {
   const aside = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  // The column beside the list as tall as it was before an entry was opened: the entry's text makes
+  // the list longer, and the statistics must not stretch along with it.
+  const [held, setHeld] = useState<number | undefined>(undefined);
   const rows = useRowsThatFit(
     { page, card, list, aside },
     ROWS_MIN,
@@ -236,10 +249,11 @@ export function Home() {
     <div
       ref={page}
       // The shell keeps the scroll bar's room on the right.
-      className="@container mx-auto flex w-full max-w-[1600px] flex-col gap-4 p-6 pt-0 pr-3.5 pb-4"
+      className="@container mx-auto flex min-h-full w-full max-w-[1600px] flex-col gap-4 p-6 pt-0 pr-3.5 pb-4"
       data-testid="page-home">
       <HomeNotices
         permissions={permissions.blocking.filter((p) => !(refused && p === "microphone"))}
+        speechUsedUp={usedUp}
         onRequest={permissions.request}
       />
       <GuideCard
@@ -252,17 +266,31 @@ export function Home() {
         readiness={readiness}
         compact={compact}
       />
-      {/* Side by side, the two columns end on one line, whichever has more. */}
-      <div className="grid grid-cols-1 gap-4 @min-[60rem]:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]">
+      {/* Side by side, the two columns end on one line, whichever has more, and no higher than the
+          window. */}
+      <div className="grid grid-cols-1 gap-4 @min-[60rem]:flex-1 @min-[60rem]:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-4">
           {/* docs/dictation.md §26: the recordings no text came from, for 重新识别 in place. */}
           <HomeRecordings />
-          <RecentCard card={card} list={list} rows={rows} now={now} />
+          <RecentCard
+            card={card}
+            list={list}
+            rows={rows}
+            now={now}
+            onOpenChange={(open) => {
+              const height = aside.current?.getBoundingClientRect().height;
+              setHeld((was) => (open ? (was ?? height) : undefined));
+            }}
+          />
         </div>
         <div
           ref={aside}
           data-testid="home-aside"
-          className="grid min-w-0 grid-cols-1 gap-4 @min-[44rem]:grid-cols-2 @min-[60rem]:flex @min-[60rem]:flex-col">
+          className={cx(
+            "grid min-w-0 grid-cols-1 gap-4 @min-[44rem]:grid-cols-2 @min-[60rem]:flex @min-[60rem]:flex-col",
+            held !== undefined && "@min-[60rem]:min-h-(--held-h) @min-[60rem]:self-start",
+          )}
+          style={heldHeight(held)}>
           <StatsCard now={now} />
           <ServicesCard
             source={source}
