@@ -167,7 +167,8 @@ pub struct ActivationMachine {
     active: bool,
     /// `hold_or_toggle`: the run is locked; the next press stops it.
     locked: bool,
-    /// The press that started the current run (hold length).
+    /// The press that started the current run (hold length); `None` for a run no key of this machine
+    /// started: the interface, a phone or the command line did.
     pressed_at: Option<u64>,
     /// Physical key state as far as the edges say.
     key_down: bool,
@@ -346,12 +347,12 @@ impl ActivationMachine {
         match self.config.mode {
             Activation::Hold if !cli && !self.key_down => Vec::new(),
             Activation::HoldOrToggle if !cli && !self.key_down => {
-                self.begin(at_ms);
+                self.begin(Some(at_ms));
                 self.locked = true;
                 vec![start, Intent::Lock]
             }
             Activation::Hold | Activation::Toggle | Activation::HoldOrToggle => {
-                self.begin(at_ms);
+                self.begin((!cli).then_some(at_ms));
                 vec![start]
             }
         }
@@ -382,10 +383,11 @@ impl ActivationMachine {
         self.pending_start = if self.pending_start.is_some() { None } else { Some(PendingStart { at_ms, cli, kind: None }) };
     }
 
-    fn begin(&mut self, at_ms: u64) {
+    /// A run begins, with the press of the key that started it.
+    fn begin(&mut self, pressed_at: Option<u64>) {
         self.active = true;
         self.locked = false;
-        self.pressed_at = Some(at_ms);
+        self.pressed_at = pressed_at;
         self.pending_release = None;
     }
 
@@ -425,7 +427,7 @@ impl ActivationMachine {
                 vec![Intent::Stop]
             }
             Activation::Hold | Activation::Toggle | Activation::HoldOrToggle => {
-                self.begin(at_ms);
+                self.begin(Some(at_ms));
                 vec![Intent::Start]
             }
         }
@@ -441,7 +443,9 @@ impl ActivationMachine {
             }
             return vec![Intent::Ignore];
         }
-        if !self.active || self.locked {
+        // Letting go ends the run this key began. One the interface, a phone or the command line
+        // began goes on (docs/dictation.md §39.4).
+        if !self.active || self.locked || self.pressed_at.is_none() {
             return vec![Intent::Ignore];
         }
         match self.config.mode {
@@ -471,7 +475,7 @@ impl ActivationMachine {
             self.end();
             vec![Intent::Stop]
         } else {
-            self.begin(at_ms);
+            self.begin(None);
             vec![Intent::Start]
         }
     }
@@ -666,9 +670,9 @@ mod tests {
                 poll(3_050, Listening, vec![Stop]),
                 phase(Processing, vec![]),
                 phase(Idle, vec![]),
-                // A UI-started run is stopped by a hold press / release too.
+                // The next hold after a run is a run of its own.
+                press(9_000, Idle, vec![Start]),
                 phase(Listening, vec![]),
-                press(9_000, Listening, vec![Ignore]),
                 release(9_400, Listening, vec![Ignore]),
                 poll(9_450, Listening, vec![Stop]),
             ],
@@ -692,6 +696,70 @@ mod tests {
         );
         // docs/dictation.md §36: a home take's answer card is over for the key, like `done`.
         assert_eq!(PhaseHint::from(&super::super::fakes::answered(crate::home::HomeAnswerKind::QueryAnswer)), Idle);
+    }
+
+    /// docs/dictation.md §39.4: in `hold` only the key that started a recording ends it. A press and
+    /// release of the main key stopped a recording the interface, a phone or the command line had
+    /// started, while the user was still speaking.
+    #[test]
+    fn regression_hold_leaves_a_run_the_key_did_not_start() {
+        // The interface's button, or a phone: the engine listens and no key of this machine began it.
+        let m = run(
+            Hold,
+            vec![
+                phase(Listening, vec![]),
+                press(1_000, Listening, vec![Ignore]),
+                release(1_400, Listening, vec![Ignore]),
+                poll(1_450, Listening, vec![]),
+                // Held longer, and once more: still not this key's run.
+                press(2_000, Listening, vec![Ignore]),
+                release(9_000, Listening, vec![Ignore]),
+                poll(9_050, Listening, vec![]),
+            ],
+        );
+        assert!(m.is_active() && m.deadline_ms().is_none());
+        // The command line started it, and the command line ends it.
+        run(
+            Hold,
+            vec![
+                cli(true, 1_000, Idle, vec![Start]),
+                phase(Listening, vec![]),
+                press(2_000, Listening, vec![Ignore]),
+                release(2_400, Listening, vec![Ignore]),
+                poll(2_450, Listening, vec![]),
+                cli(true, 3_000, Listening, vec![Stop]),
+            ],
+        );
+        // A key already held when the interface starts one: letting go says nothing about it, and
+        // `hold_or_toggle` does not lock it; there the next press ends it.
+        run(
+            HoldOrToggle,
+            vec![
+                press(1_000, Idle, vec![Start]),
+                phase(Listening, vec![]),
+                phase(Processing, vec![]),
+                phase(Idle, vec![]),
+                phase(Listening, vec![]),
+                release(1_800, Listening, vec![Ignore]),
+                poll(1_850, Listening, vec![]),
+                press(4_000, Listening, vec![Stop]),
+            ],
+        );
+        // The key's own run right after one it did not start.
+        run(
+            Hold,
+            vec![
+                phase(Listening, vec![]),
+                press(1_000, Listening, vec![Ignore]),
+                release(1_400, Listening, vec![Ignore]),
+                phase(Processing, vec![]),
+                phase(Idle, vec![]),
+                press(3_000, Idle, vec![Start]),
+                phase(Listening, vec![]),
+                release(4_000, Listening, vec![Ignore]),
+                poll(4_050, Listening, vec![Stop]),
+            ],
+        );
     }
 
     #[test]
@@ -863,7 +931,13 @@ mod tests {
                 Step::Edge(false, 1_003, cli, Idle, vec![Ignore]),
                 Step::Edge(true, 1_004, cli, Idle, vec![Start]),
                 phase(Listening, vec![]),
-                press(1_005, Listening, vec![Ignore]),
+                // The key's first press after two CLI edges is not a bounce of theirs: once nothing
+                // runs it starts a take.
+                Step::Edge(true, 1_005, cli, Listening, vec![Stop]),
+                phase(Processing, vec![]),
+                phase(Idle, vec![]),
+                press(1_006, Idle, vec![Start]),
+                phase(Listening, vec![]),
                 release(1_400, Listening, vec![Ignore]),
                 poll(1_450, Listening, vec![Stop]),
                 phase(Processing, vec![]),

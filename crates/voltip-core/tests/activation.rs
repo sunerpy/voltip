@@ -200,6 +200,47 @@ async fn hotkey_edges_drive_hold_toggle_and_lock_through_the_core() {
     node.handle.send(CoreCommand::Shutdown).await.unwrap();
 }
 
+/// docs/dictation.md §39.4: in `hold` only the key that started a recording ends it. A press and
+/// release of the main key while a recording the interface or the command line had started was
+/// running stopped it.
+#[tokio::test]
+async fn regression_in_hold_a_press_of_the_main_key_leaves_a_take_it_did_not_start() {
+    for source in [EdgeSource::Ui, EdgeSource::Cli] {
+        let audio = Arc::new(FakeAudio::speech());
+        let mut node = start(audio.clone(), Arc::new(FakeTranscriber::ok(FAKE_TRANSCRIPT)));
+        wait(&mut node, |e| matches!(e, CoreEvent::Ready { .. }).then_some(())).await;
+        set_activation(&mut node, Activation::Hold, 300, 0).await;
+        // The button of the interface sends `DictationStart`; `voltip --toggle` is an edge.
+        if source == EdgeSource::Ui {
+            node.handle.send(CoreCommand::DictationStart).await.unwrap();
+        } else {
+            edge(&node, true, EdgeSource::Cli).await;
+        }
+        wait_phase(&mut node, |p| matches!(p, DictationPhase::Listening { ready: true, .. })).await;
+        edge(&node, true, EdgeSource::Hotkey).await;
+        edge(&node, false, EdgeSource::Hotkey).await;
+        let what = format!("{source:?}: the main key ended a recording it did not start");
+        assert_no_phase(&mut node, Duration::from_millis(300), |p| !matches!(p, DictationPhase::Listening { .. }), &what).await;
+        // What started it ends it.
+        if source == EdgeSource::Ui {
+            node.handle.send(CoreCommand::DictationStop).await.unwrap();
+        } else {
+            edge(&node, true, EdgeSource::Cli).await;
+        }
+        let done = wait_phase(&mut node, DictationPhase::is_terminal).await;
+        assert!(matches!(&done, DictationPhase::Done { text, .. } if text == FAKE_TRANSCRIPT), "{source:?}: {done:?}");
+        // The key's own take, begun while the last result still shows: letting go ends it.
+        edge(&node, true, EdgeSource::Hotkey).await;
+        wait_phase(&mut node, |p| matches!(p, DictationPhase::Listening { ready: true, .. })).await;
+        edge(&node, false, EdgeSource::Hotkey).await;
+        wait_phase(&mut node, |p| matches!(p, DictationPhase::Processing { .. })).await;
+        let done = wait_phase(&mut node, DictationPhase::is_terminal).await;
+        assert!(matches!(done, DictationPhase::Done { .. }), "{source:?}: {done:?}");
+        assert_eq!(audio.starts(), 2);
+        node.handle.send(CoreCommand::Shutdown).await.unwrap();
+    }
+}
+
 /// docs/dictation.md §30.1: the extra recording shows in the take's timeline — from the release (the
 /// stop asked for) to the microphone closing — before recognition starts.
 #[tokio::test]

@@ -1096,7 +1096,15 @@ async fn regression_a_second_key_during_a_phones_take_says_why() {
     })
     .await;
     assert_eq!(told, Ok(SwitchRefusal::Phone));
+    // Nor does letting go of the main key end it (docs/dictation.md §39.4): in `hold` only the key
+    // that started a recording does, and a phone started this one.
     desk.handle.send(edge(false, None)).await.unwrap();
+    let quiet = tokio::time::Instant::now() + Duration::from_millis(300);
+    while let Ok(Some(event)) = tokio::time::timeout_at(quiet, desk.events.recv()).await {
+        if let CoreEvent::Dictation(s) = event {
+            assert!(matches!(s.phase, DictationPhase::Listening { .. }), "the main key ended the phone's take: {:?}", s.phase);
+        }
+    }
     phone.handle.send(CoreCommand::PhoneTakeStop).await.unwrap();
     let done = wait(&mut phone, |e| phone_take(e).filter(PhoneTakeState::is_final)).await;
     assert!(matches!(done, PhoneTakeState::Done { .. }), "{done:?}");

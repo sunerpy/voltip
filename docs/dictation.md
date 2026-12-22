@@ -1232,6 +1232,7 @@ impl ActivationMachine {
 规则（`crates/voltip-core/src/dictation/activation.rs`）：
 
 - `hold`：press → Start；release 进入 50 ms 宽限（`release_grace_ms`），到点 → Stop。宽限内再来 press 视为 X11 自动重复 / 抖动，取消待决 release、继续录音。
+- release 只结束由这个键的按下开始的录音。界面、手机或命令行开始的录音，这个键松开时不受影响（§39.4）。
 - `toggle`：press 切换 Start / Stop，release 忽略；release 后 50 ms 内的 press 同样视为自动重复而忽略（否则自动重复会把 toggle 翻回去）。
 - `hold_or_toggle`：press → Start；release 到点时按住时长 ≥ `hold_threshold_ms` → Stop，否则 **Lock**（继续录音，`Listening.locked = true`，胶囊显示锁标）；锁定期间 release 忽略，下一次 press → Stop。
 - 去抖：与上一次被接受的 press 间隔 < 30 ms 的 press 丢弃（`Ignore`）。**CLI 边沿豁免**去抖与宽限、不改热键的按键状态：CLI press 在任何模式下都是「切换」（运行中 → Stop，空闲 → Start），CLI release = Cancel（`voltip --cancel` 的边沿写法；`--cancel` 本身直接发 `DictationCancel`）。
