@@ -1,11 +1,4 @@
-import {
-  type OverlayPlacement,
-  type ThemeId,
-  defaultOverlayStyle,
-  overlayStyleRows,
-  overlayStyleSchema,
-  themeName,
-} from "@voltip/shared";
+import { type ThemeId, defaultOverlayStyle, themeName } from "@voltip/shared";
 import {
   ACCENT_IDS,
   Button,
@@ -18,7 +11,6 @@ import {
   LampText,
   SYSTEM_THEMES,
   Segmented,
-  Select,
   SettingsAdvanced,
   SettingsPart,
   SettingsRows,
@@ -35,7 +27,6 @@ import {
 import { useAppearance } from "../../app/appearance";
 import { useShell } from "../../app/shell-context";
 import { entryLatencyMs } from "../../features/history/stats";
-import { useOverlayMovable } from "../../features/overlay/usePillDrag";
 
 /** The theme: 跟随系统, then every theme side by side with its counterpart, or, while following the
  *  system, the pair to switch between (`settings_set_theme`, `settings_set_system_theme_pair`); the
@@ -288,66 +279,6 @@ export function DisplayPart() {
           </Button>
         </div>
       </SettingsAdvanced>
-    </SettingsPart>
-  );
-}
-
-/** 悬浮窗: where the pill shows, or that it does not. The placement is a core setting: the desktop
- *  shell places (or hides) the window. Choosing one also clears the place the pill was dragged to
- *  (docs/dictation.md §38). */
-export function OverlayPart() {
-  const { backend } = useBackend();
-  const { settings } = useUiState();
-  const { t } = useI18n();
-  const movable = useOverlayMovable(backend);
-  const dragged = settings.overlay !== "off" && settings.overlay_position !== undefined;
-  const style = settings.overlay_style ?? defaultOverlayStyle();
-  const setOverlay = (placement: OverlayPlacement) => {
-    void backend.invoke("settings_set_overlay", { placement });
-  };
-  return (
-    <SettingsPart id="overlay" title={t("settings.part.overlay")}>
-      <SettingsRows>
-        <StatusRow
-          anchor="overlay"
-          label={t("settings.appearance.overlay")}
-          help={t(
-            movable ? "settings.appearance.overlayHelpMovable" : "settings.appearance.overlayHelp",
-          )}>
-          <Segmented<OverlayPlacement | "custom">
-            label={t("settings.appearance.overlay")}
-            value={dragged ? "custom" : settings.overlay}
-            onChange={(placement) => {
-              if (placement !== "custom") setOverlay(placement);
-            }}
-            options={[
-              { value: "off", label: t("settings.appearance.overlayOff") },
-              { value: "top", label: t("settings.appearance.overlayTop") },
-              { value: "bottom", label: t("settings.appearance.overlayBottom") },
-              // docs/dictation.md §38: only while the pill sits where it was dragged.
-              ...(dragged
-                ? [{ value: "custom" as const, label: t("settings.appearance.overlayCustom") }]
-                : []),
-            ]}
-          />
-        </StatusRow>
-        {/* docs/dictation.md §39.6: the look is saved as a whole. */}
-        {overlayStyleRows(style, t).map(({ field, label, options }) => (
-          <StatusRow key={field} anchor={`overlay_${field}`} label={t(label)}>
-            <Select
-              size="sm"
-              aria-label={t(label)}
-              options={options}
-              value={style[field]}
-              onChange={(value) => {
-                void backend.invoke("settings_set_overlay_style", {
-                  style: overlayStyleSchema.parse({ ...style, [field]: value }),
-                });
-              }}
-            />
-          </StatusRow>
-        ))}
-      </SettingsRows>
     </SettingsPart>
   );
 }

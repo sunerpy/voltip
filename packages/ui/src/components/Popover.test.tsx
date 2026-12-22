@@ -187,4 +187,41 @@ describe("Popover", () => {
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).toBeNull();
   });
+
+  it("a panel with fields starts in the first one, Tab goes through it, and it closes when the focus leaves or it is told to", async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <Popover fields trigger="自定义颜色" label="自定义颜色">
+          {(close) => (
+            <>
+              <input aria-label="颜色值" />
+              <button type="button" onClick={close}>
+                使用
+              </button>
+            </>
+          )}
+        </Popover>
+        <button type="button">elsewhere</button>
+      </>,
+    );
+    const button = screen.getByRole("button", { name: "自定义颜色" });
+    await user.click(button);
+    expect(screen.getByRole("textbox", { name: "颜色值" })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole("button", { name: "使用" })).toHaveFocus();
+    // Told to close: the focus goes back to what opened it.
+    await user.keyboard("{Enter}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(button).toHaveFocus();
+
+    await user.click(button);
+    // The window losing the focus is not leaving the panel.
+    fireEvent.blur(screen.getByRole("textbox", { name: "颜色值" }), { relatedTarget: null });
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    await user.tab();
+    await user.tab();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("button", { name: "elsewhere" })).toHaveFocus();
+  });
 });

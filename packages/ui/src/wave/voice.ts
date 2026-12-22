@@ -24,6 +24,8 @@ function phrase(
 
 /** How long the example voice runs before it starts over. */
 export const EXAMPLE_VOICE_MS = 12_000;
+/** A moment in its loudest phrase. */
+export const EXAMPLE_LOUD_MS = 6000;
 const FLOOR_DBFS = -63;
 
 /** Five phrases with pauses between them: ordinary, soft, loud, ordinary, soft. */

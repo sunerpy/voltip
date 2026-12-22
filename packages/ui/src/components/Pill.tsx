@@ -59,7 +59,7 @@ export {
   clipLiveCaption,
   clipTail,
 } from "./pill/caption";
-export { PILL_GAP, PILL_METRICS, type PillKind, type PillMetrics } from "./pill/look";
+export { PILL_GAP, PILL_METRICS, type PillKind, type PillMetrics, waveColorOf } from "./pill/look";
 
 export const PILL_STATES = [
   "armed",

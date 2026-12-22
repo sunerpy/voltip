@@ -3431,10 +3431,10 @@ export const zhTW: Messages = {
       fontLarger: "放大字型",
       overlay: "懸浮窗位置",
       overlayHelp:
-        "錄音時懸浮窗預設顯示在螢幕底部中央，也可以放在頂部；關閉後只在主視窗與系統匣顯示狀態，提問的回答仍會顯示。",
+        "錄音時懸浮窗預設顯示在螢幕底部中央，也可以放在頂部；關閉後只在主視窗與系統匣顯示狀態，提問的回答仍會顯示，提問或翻譯失敗時會短暫提示。",
       /** docs/dictation.md §38: where the pill can be dragged (Windows, X11). */
       overlayHelpMovable:
-        "錄音時懸浮窗預設顯示在螢幕底部中央，也可以放在頂部；按住懸浮窗可以拖到別處，位置會被記住，選「頂部」或「底部」回到中央。關閉後只在主視窗與系統匣顯示狀態，提問的回答仍會顯示。",
+        "錄音時懸浮窗預設顯示在螢幕底部中央，也可以放在頂部；按住懸浮窗可以拖到別處，位置會被記住，選「頂部」或「底部」回到中央。關閉後只在主視窗與系統匣顯示狀態，提問的回答仍會顯示，提問或翻譯失敗時會短暫提示。",
       overlayOff: "關閉",
       overlayTop: "頂部",
       overlayBottom: "底部",
@@ -3449,7 +3449,7 @@ export const zhTW: Messages = {
           minimal: "只有波形",
         },
         layoutHelp: {
-          split: "波形膠囊的位置固定，文字顯示在膠囊旁的文字框中",
+          split: "膠囊位置固定，文字顯示在旁邊的文字框中",
           panel: "波形和文字在同一塊面板中",
           minimal: "只顯示膠囊，不顯示辨識的文字",
         },
@@ -3482,6 +3482,33 @@ export const zhTW: Messages = {
         sizes: { small: "小", medium: "中", large: "大" },
         text: "懸浮窗文字",
         texts: { full: "完整顯示", line: "只顯示一行", off: "不顯示" },
+        waveHelp:
+          "指向一種波形，可以預覽它隨音量變化的效果。自帶配色的波形不使用下面的「懸浮窗顏色」。",
+        colorHelp: "「跟隨模式」下，說話用藍色，翻譯用紫色，提問用綠色。",
+        /** A colour of the user's own. */
+        own: {
+          open: "自訂顏色",
+          pick: "選取顏色",
+          field: "顏色值",
+          invalid: "請輸入 #RRGGBB 格式的顏色值，例如 #2583FF",
+          help: "過淺或過深的顏色會自動調整，確保波形清晰可見。",
+          use: "使用此顏色",
+        },
+        /** The preview over a light and a dark window: what is said in it. */
+        preview: {
+          label: "懸浮窗預覽",
+          kind: "預覽內容",
+          kinds: { dictation: "說話", translate: "翻譯", ask: "提問" },
+          dictation: {
+            committed: "下週三之前把安裝檔傳給測試同事，重點看舊電腦能不能正常開啟。",
+            current: "如果還有閃退，先把日誌留下來",
+          },
+          translate: {
+            committed: "明天的會改到下午三點，",
+            current: "請提前十分鐘到會議室",
+          },
+          ask: { committed: "", current: "把這段話改得更簡短一些" },
+        },
       },
       accent: "強調色",
       accentHelp: "開關、連結、焦點框和選取狀態使用的顏色；「預設」跟隨主題。只影響本機。",

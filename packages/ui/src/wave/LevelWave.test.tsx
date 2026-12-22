@@ -5,7 +5,8 @@ import { BackendProvider } from "../backend/BackendProvider";
 import { I18nProvider } from "../i18n/I18nProvider";
 import { LevelHistory } from "./history";
 import { LevelWave } from "./LevelWave";
-import { useExampleLevels, useLevels } from "./useLevels";
+import { exampleMoment, useExampleLevels, useLevels } from "./useLevels";
+import { EXAMPLE_LOUD_MS } from "./voice";
 
 /** What the canvases drew: one entry for each time a canvas was cleared, with its bars. */
 let frames: { width: number; bars: number }[] = [];
@@ -169,6 +170,16 @@ describe("LevelWave", () => {
     expect(frames).toHaveLength(settled);
   });
 
+  it("draws one moment of a voice as a picture, and nothing runs", () => {
+    const { history, moment } = exampleMoment();
+    expect(Math.max(...history.points.map((p) => p.level))).toBeGreaterThan(0.6);
+    render(<LevelWave history={history} moment={moment} width={102} />);
+    expect(frames).toEqual([{ width: 126, bars: 15 }]);
+    history.push(0.2, moment + 40);
+    tick(2000);
+    expect(frames).toHaveLength(1);
+  });
+
   it("fills its parent when it has no width, follows its size, and can go without a name", () => {
     let resized: (() => void) | undefined;
     vi.stubGlobal(
@@ -262,5 +273,18 @@ describe("the levels a waveform draws", () => {
     expect(history.points.at(-1)?.t ?? 0).toBeGreaterThan((history.points[0]?.t ?? 0) + 2000);
     view.rerender({ active: false });
     expect(history.points).toHaveLength(0);
+  });
+
+  it("useExampleLevels holds one loudness with less motion", () => {
+    document.documentElement.dataset.reduceMotion = "true";
+    const { result } = renderHook(() => useExampleLevels(true));
+    act(() => {
+      vi.advanceTimersByTime(4000);
+    });
+    const { points } = result.current;
+    expect(new Set(points.slice(-20).map((p) => p.level)).size).toBe(1);
+    expect(points.at(-1)?.level).toBe(exampleMoment(EXAMPLE_LOUD_MS).history.points.at(-1)?.level);
+    // Said again often enough that the voice does not read as over.
+    expect(performance.now() - (points.at(-1)?.t ?? 0)).toBeLessThanOrEqual(100);
   });
 });

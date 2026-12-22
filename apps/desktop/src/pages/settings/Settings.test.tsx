@@ -286,19 +286,25 @@ describe("Settings · 外观", () => {
         settings: { overlay_style: { ...defaultOverlayStyle(), color: "#0a84ff" } },
       }),
     });
-    const layout = await screen.findByRole("combobox", { name: "悬浮窗样式" });
-    expect(layout).toHaveDisplayValue("分离式");
-    expect(screen.getByRole("combobox", { name: "悬浮窗颜色" })).toHaveDisplayValue(
-      "自定义 · #0a84ff",
+    const layout = await screen.findByRole("radiogroup", { name: "悬浮窗样式" });
+    expect(within(layout).getByRole("radio", { name: "分离式" })).toBeChecked();
+    expect(
+      within(screen.getByRole("radiogroup", { name: "悬浮窗颜色" })).getByRole("radio", {
+        name: "自定义 · #0a84ff",
+      }),
+    ).toBeChecked();
+    await user.click(
+      within(screen.getByRole("radiogroup", { name: "悬浮窗文字" })).getByRole("radio", {
+        name: "不显示",
+      }),
     );
-    await user.selectOptions(screen.getByRole("combobox", { name: "悬浮窗文字" }), "不显示");
     await waitFor(() => {
       expect(backend.peek().settings.overlay_style).toMatchObject({
         layout: "split",
         text: "off",
       });
     });
-    await user.selectOptions(layout, "只有波形");
+    await user.click(within(layout).getByRole("radio", { name: "只有波形" }));
     await waitFor(() => {
       expect(backend.peek().settings.overlay_style).toEqual({
         ...defaultOverlayStyle(),
@@ -308,7 +314,7 @@ describe("Settings · 外观", () => {
       });
     });
     // The capsule alone shows no text, so there is no choice about it.
-    expect(screen.queryByRole("combobox", { name: "悬浮窗文字" })).toBeNull();
+    expect(screen.queryByRole("radiogroup", { name: "悬浮窗文字" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "恢复默认" }));
     await waitFor(() => {
       expect(backend.peek().settings.overlay_style ?? defaultOverlayStyle()).toEqual(

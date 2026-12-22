@@ -3433,9 +3433,9 @@ export const en: Messages = {
       fontLarger: "Larger font",
       overlay: "Overlay position",
       overlayHelp:
-        "While recording, the overlay shows centred at the bottom of the screen by default, or at the top; when off, the state shows in the main window and the tray only, but the answer to a question still appears.",
+        "While recording, the overlay shows centred at the bottom of the screen by default, or at the top; when off, the state shows in the main window and the tray only, but the answer to a question still appears, and a question or a translation that fails is reported briefly.",
       overlayHelpMovable:
-        "While recording, the overlay shows centred at the bottom of the screen by default, or at the top. Drag it anywhere and it remembers the place; choose Top or Bottom to centre it again. When off, the state shows in the main window and the tray only, but the answer to a question still appears.",
+        "While recording, the overlay shows centred at the bottom of the screen by default, or at the top. Drag it anywhere and it remembers the place; choose Top or Bottom to centre it again. When off, the state shows in the main window and the tray only, but the answer to a question still appears, and a question or a translation that fails is reported briefly.",
       overlayOff: "Off",
       overlayTop: "Top",
       overlayBottom: "Bottom",
@@ -3448,7 +3448,7 @@ export const en: Messages = {
           minimal: "Waveform only",
         },
         layoutHelp: {
-          split: "The waveform capsule stays in place, with the text in a box next to it",
+          split: "The capsule stays in place, with the text in a box next to it",
           panel: "The waveform and the text in one panel",
           minimal: "The capsule alone, without the recognised text",
         },
@@ -3481,6 +3481,35 @@ export const en: Messages = {
         sizes: { small: "Small", medium: "Medium", large: "Large" },
         text: "Overlay text",
         texts: { full: "In full", line: "One line", off: "None" },
+        waveHelp:
+          "Point at a waveform to preview how it follows the voice. The ones with colours of their own do not use the overlay colour below.",
+        colorHelp:
+          "“Same as the mode”: blue for dictation, purple for translation, green for questions.",
+        /** A colour of the user's own. */
+        own: {
+          open: "Custom colour",
+          pick: "Pick a colour",
+          field: "Colour code",
+          invalid: "Enter a colour as #RRGGBB, such as #2583FF",
+          help: "A colour that is too light or too dark is adjusted so that the waveform stays clear.",
+          use: "Use this colour",
+        },
+        /** The preview over a light and a dark window: what is said in it. */
+        preview: {
+          label: "Overlay preview",
+          kind: "What the preview shows",
+          kinds: { dictation: "Dictation", translate: "Translation", ask: "Question" },
+          dictation: {
+            committed:
+              "Send the installer to the testers before Wednesday and check it on the old laptop. ",
+            current: "If it still crashes, keep the log",
+          },
+          translate: {
+            committed: "Tomorrow's meeting moves to three in the afternoon, ",
+            current: "please be there ten minutes early",
+          },
+          ask: { committed: "", current: "Make this paragraph shorter" },
+        },
       },
       accent: "Accent colour",
       accentHelp:

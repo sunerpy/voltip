@@ -20,7 +20,8 @@ import {
 } from "@voltip/ui";
 import { useRouter } from "../../app/router";
 import { useShell } from "../../app/shell-context";
-import { DisplayPart, OverlayPart, ThemeRows } from "./Appearance";
+import { DisplayPart, ThemeRows } from "./Appearance";
+import { OverlayPart } from "./OverlayPart";
 
 /** `12582912 / 48000000` → `26%`; without a total, the received megabytes. */
 export function downloadProgress(received: number, total: number | undefined): string {

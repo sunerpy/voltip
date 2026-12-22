@@ -22,6 +22,8 @@ export interface LevelWaveProps {
   dark?: boolean;
   /** Recording: otherwise the bars rest, and nothing runs. */
   active?: boolean;
+  /** Draws `history` as it stood at this time, and nothing runs: a picture of the style. */
+  moment?: number;
   /** The box in px; without a width it fills its parent. */
   width?: number;
   height?: number;
@@ -69,6 +71,7 @@ export function LevelWave({
   color = "mode",
   dark = false,
   active = true,
+  moment,
   width,
   height = WAVE_HEIGHT,
   label,
@@ -94,7 +97,7 @@ export function LevelWave({
       if (wide <= 0) return false;
       const bars = sampleWave(wave, {
         history: active ? history.points : [],
-        now: performance.now(),
+        now: moment ?? performance.now(),
         mode,
         color,
         theme: dark ? "dark" : "light",
@@ -107,7 +110,8 @@ export function LevelWave({
       draw(surface, wide, height, bars);
       return true;
     };
-    const watched = (): boolean => active && inView && document.visibilityState !== "hidden";
+    const watched = (): boolean =>
+      active && moment === undefined && inView && document.visibilityState !== "hidden";
     const run = (): void => {
       frame = undefined;
       if (watched() && paint()) frame = requestAnimationFrame(run);
@@ -157,7 +161,7 @@ export function LevelWave({
       sized?.disconnect();
       seen?.disconnect();
     };
-  }, [history, wave, mode, color, dark, active, width, height, still]);
+  }, [history, wave, mode, color, dark, active, moment, width, height, still]);
 
   return (
     <span

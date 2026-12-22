@@ -488,11 +488,11 @@ describe("setting values", () => {
       const rows = overlayStyleRows({ ...defaultOverlayStyle(), ...style }, zh.t).map(
         (row) => `overlay_${row.field}`,
       );
-      const found = SETTINGS_CATALOG.filter(
+      const listed = SETTINGS_CATALOG.filter(
         (e) => e.id.startsWith("overlay_") && e.available?.(state) !== false,
       ).map((e) => e.id);
-      expect(rows).toEqual(found);
-      return found;
+      expect(rows).toEqual(listed);
+      return listed;
     };
     expect(shown({})).toContain("overlay_color");
     expect(shown({})).toContain("overlay_text");

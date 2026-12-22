@@ -24,5 +24,5 @@ export {
 } from "./styles";
 export { type WaveContext, paintWave } from "./paint";
 export { LevelWave, type LevelWaveProps, WAVE_BLEED } from "./LevelWave";
-export { useExampleLevels, useLevels } from "./useLevels";
-export { EXAMPLE_VOICE_MS, exampleLevel } from "./voice";
+export { exampleMoment, useExampleLevels, useLevels } from "./useLevels";
+export { EXAMPLE_LOUD_MS, EXAMPLE_VOICE_MS, exampleLevel } from "./voice";

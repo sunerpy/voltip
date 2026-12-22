@@ -42,6 +42,7 @@ export * from "./components/Sparkline";
 export * from "./components/Progress";
 export * from "./components/Table";
 export * from "./components/QrCode";
+export * from "./components/PreviewTile";
 export * from "./components/ThemeTile";
 export * from "./components/Dialog";
 export * from "./components/Drawer";

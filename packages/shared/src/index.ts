@@ -40,6 +40,7 @@ export {
   overlayStyleRows,
   soloKeyLabel,
 } from "./settings-values";
+export type { OverlayStyleRow } from "./settings-values";
 export * from "./i18n";
 export * from "./logo";
 export * from "./provider-marks";

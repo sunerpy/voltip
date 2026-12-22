@@ -3447,10 +3447,10 @@ export const zhCN = {
       fontLarger: "增大字号",
       overlay: "悬浮窗位置",
       overlayHelp:
-        "录音时悬浮窗默认显示在屏幕底部居中，也可以放在顶部；关闭后只在主窗口与托盘显示状态，提问的回答仍会显示。",
+        "录音时悬浮窗默认显示在屏幕底部居中，也可以放在顶部；关闭后只在主窗口与托盘显示状态，提问的回答仍会显示，提问或翻译失败时会短暂提示。",
       /** docs/dictation.md §38: where the pill can be dragged (Windows, X11). */
       overlayHelpMovable:
-        "录音时悬浮窗默认显示在屏幕底部居中，也可以放在顶部；按住悬浮窗可以拖到别处，位置会被记住，选「顶部」或「底部」回到居中。关闭后只在主窗口与托盘显示状态，提问的回答仍会显示。",
+        "录音时悬浮窗默认显示在屏幕底部居中，也可以放在顶部；按住悬浮窗可以拖到别处，位置会被记住，选「顶部」或「底部」回到居中。关闭后只在主窗口与托盘显示状态，提问的回答仍会显示，提问或翻译失败时会短暂提示。",
       overlayOff: "关闭",
       overlayTop: "顶部",
       overlayBottom: "底部",
@@ -3465,7 +3465,7 @@ export const zhCN = {
           minimal: "只有波形",
         },
         layoutHelp: {
-          split: "波形胶囊的位置固定，文字显示在胶囊旁的文字框中",
+          split: "胶囊位置固定，文字显示在旁边的文字框中",
           panel: "波形和文字在同一块面板中",
           minimal: "只显示胶囊，不显示识别的文字",
         },
@@ -3498,6 +3498,33 @@ export const zhCN = {
         sizes: { small: "小", medium: "中", large: "大" },
         text: "悬浮窗文字",
         texts: { full: "完整显示", line: "只显示一行", off: "不显示" },
+        waveHelp:
+          "指向一种波形，可以预览它随音量变化的效果。自带配色的波形不使用下面的「悬浮窗颜色」。",
+        colorHelp: "「跟随模式」下，说话用蓝色，翻译用紫色，提问用绿色。",
+        /** A colour of the user's own. */
+        own: {
+          open: "自定义颜色",
+          pick: "选取颜色",
+          field: "颜色值",
+          invalid: "请输入 #RRGGBB 格式的颜色值，例如 #2583FF",
+          help: "过浅或过深的颜色会自动调整，保证波形清晰可见。",
+          use: "使用此颜色",
+        },
+        /** The preview over a light and a dark window: what is said in it. */
+        preview: {
+          label: "悬浮窗预览",
+          kind: "预览内容",
+          kinds: { dictation: "说话", translate: "翻译", ask: "提问" },
+          dictation: {
+            committed: "下周三之前把安装包发给测试同学，重点看旧电脑能不能正常打开。",
+            current: "如果还有闪退，先把日志留下来",
+          },
+          translate: {
+            committed: "明天的会改到下午三点，",
+            current: "请提前十分钟到会议室",
+          },
+          ask: { committed: "", current: "把这段话改得更简短一些" },
+        },
       },
       accent: "强调色",
       accentHelp: "开关、链接、焦点框和选中状态使用的颜色；「默认」跟随主题。只影响本机。",

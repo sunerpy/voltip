@@ -1,0 +1,188 @@
+import { OVERLAY_WAVES, defaultOverlayStyle } from "@voltip/shared";
+import { MockBackend } from "@voltip/shared/mock";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { renderApp } from "../../test/render";
+import { ownColor } from "./OverlayPart";
+
+const group = (name: string) => screen.findByRole("radiogroup", { name });
+const radio = async (name: string, choice: string) =>
+  within(await group(name)).getByRole("radio", { name: choice });
+
+/** The section, with the look a test starts from. */
+function open(style: Partial<ReturnType<typeof defaultOverlayStyle>> = {}, overlay?: "top") {
+  return renderApp({
+    path: "/settings/appearance",
+    backend: new MockBackend({
+      settings: {
+        overlay_style: { ...defaultOverlayStyle(), ...style },
+        ...(overlay === undefined ? {} : { overlay }),
+      },
+    }),
+  });
+}
+
+const pill = () => within(screen.getByTestId("overlay-preview-pill"));
+
+describe("Settings · 悬浮窗", () => {
+  it("previews the pill itself in the chosen look, for each of the three things a take is for", async () => {
+    const user = userEvent.setup();
+    const { backend } = open();
+    const preview = await screen.findByTestId("overlay-preview");
+    expect(preview).toHaveAccessibleName("悬浮窗预览");
+    const shown = screen.getByTestId("overlay-preview-pill");
+    expect(pill().getByText(/下周三之前把安装包发给测试同学/)).toBeInTheDocument();
+    expect(pill().getByTestId("pill-box")).toBeInTheDocument();
+    // A picture: nothing in it takes the focus or a click, and a reader does not read it.
+    expect(shown).toHaveAttribute("inert");
+    expect(shown).toHaveAttribute("aria-hidden", "true");
+
+    await user.click(await radio("预览内容", "翻译"));
+    expect(pill().getByText(/明天的会改到下午三点/)).toBeInTheDocument();
+    await user.click(await radio("预览内容", "提问"));
+    expect(pill().getByText(/把这段话改得更简短一些/)).toBeInTheDocument();
+    // What the preview shows is not a setting.
+    expect(backend.peek().settings.overlay_style).toEqual(defaultOverlayStyle());
+
+    await user.click(await radio("悬浮窗样式", "只有波形"));
+    await waitFor(() => {
+      expect(pill().queryByTestId("pill-box")).toBeNull();
+    });
+    expect(pill().getByTestId("pill-capsule")).toBeInTheDocument();
+  });
+
+  it("the preview hangs from the top when the pill does", async () => {
+    open({}, "top");
+    expect(await screen.findByTestId("overlay-preview-pill")).toHaveClass("top-5");
+  });
+
+  it("a waveform is chosen by its picture; one with colours of its own leaves no colour to choose", async () => {
+    const user = userEvent.setup();
+    const { backend } = open({ color: "green" });
+    const waves = await group("悬浮窗波形");
+    expect(within(waves).getAllByRole("radio")).toHaveLength(OVERLAY_WAVES.length);
+    expect(within(waves).getByRole("radio", { name: "随声变色" })).toBeChecked();
+    await user.click(within(waves).getByRole("radio", { name: "日落" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("radiogroup", { name: "悬浮窗颜色" })).toBeNull();
+    });
+    expect(screen.queryByTestId("overlay-own-color")).toBeNull();
+    // The colour is kept for a waveform that takes one.
+    expect(backend.peek().settings.overlay_style).toMatchObject({ wave: "sunset", color: "green" });
+    await user.click(within(waves).getByRole("radio", { name: "细密条" }));
+    expect(await radio("悬浮窗颜色", "绿色")).toBeChecked();
+  });
+
+  it("only the chosen waveform and the one pointed at move", async () => {
+    const drawn = new Map<Element, number>();
+    const nothing = () => undefined;
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (
+      this: HTMLCanvasElement,
+    ) {
+      const context = {
+        setTransform: nothing,
+        getTransform: () => ({ a: 1 }),
+        clearRect: () => drawn.set(this, (drawn.get(this) ?? 0) + 1),
+        beginPath: nothing,
+        roundRect: nothing,
+        fill: nothing,
+      };
+      return context as unknown as null;
+    });
+    const user = userEvent.setup();
+    open();
+    const waves = await group("悬浮窗波形");
+    const frames = (name: string) => {
+      const canvas = within(waves).getByRole("radio", { name }).querySelector("canvas");
+      return canvas === null ? 0 : (drawn.get(canvas) ?? 0);
+    };
+    await waitFor(() => {
+      expect(frames("随声变色")).toBeGreaterThan(5);
+    });
+    expect(frames("细密条")).toBe(1);
+    await user.hover(within(waves).getByRole("radio", { name: "细密条" }));
+    await waitFor(() => {
+      expect(frames("细密条")).toBeGreaterThan(5);
+    });
+    expect(frames("粗圆条")).toBe(1);
+  });
+
+  it("a colour of one's own is typed or picked, checked, and stays at hand", async () => {
+    const user = userEvent.setup();
+    const { backend } = open();
+    await user.click(await screen.findByRole("button", { name: "自定义颜色" }));
+    const panel = screen.getByRole("dialog", { name: "自定义颜色" });
+    const field = within(panel).getByRole("textbox", { name: "颜色值" });
+    expect(field).toHaveFocus();
+    await user.clear(field);
+    await user.type(field, "红色{Enter}");
+    expect(within(panel).getByText(/请输入 #RRGGBB 格式的颜色值/)).toBeInTheDocument();
+    expect(field).toBeInvalid();
+    expect(backend.peek().settings.overlay_style).toEqual(defaultOverlayStyle());
+
+    await user.clear(field);
+    expect(within(panel).queryByText(/请输入 #RRGGBB/)).toBeNull();
+    await user.type(field, "E7B{Enter}");
+    await waitFor(() => {
+      expect(backend.peek().settings.overlay_style?.color).toBe("#ee77bb");
+    });
+    expect(screen.queryByRole("dialog", { name: "自定义颜色" })).toBeNull();
+    expect(await radio("悬浮窗颜色", "自定义 · #ee77bb")).toBeChecked();
+
+    // Another colour, and back: the panel opens with the last one.
+    await user.click(await radio("悬浮窗颜色", "蓝色"));
+    await waitFor(() => {
+      expect(screen.queryByRole("radio", { name: /自定义 · / })).toBeNull();
+    });
+    await user.click(screen.getByRole("button", { name: "自定义颜色" }));
+    expect(screen.getByRole("textbox", { name: "颜色值" })).toHaveValue("#ee77bb");
+    fireEvent.change(screen.getByLabelText("选取颜色"), { target: { value: "#12a594" } });
+    expect(screen.getByRole("textbox", { name: "颜色值" })).toHaveValue("#12a594");
+    await user.click(screen.getByRole("button", { name: "使用此颜色" }));
+    await waitFor(() => {
+      expect(backend.peek().settings.overlay_style?.color).toBe("#12a594");
+    });
+  });
+
+  it("the arrow keys choose among the colours", async () => {
+    const user = userEvent.setup();
+    const { backend } = open({ color: "purple" });
+    (await radio("悬浮窗颜色", "紫色")).focus();
+    await user.keyboard("{ArrowRight}");
+    await waitFor(() => {
+      expect(backend.peek().settings.overlay_style?.color).toBe("green");
+    });
+    expect(await radio("悬浮窗颜色", "绿色")).toHaveFocus();
+  });
+
+  it("background, size and text are saved with the rest of the look", async () => {
+    const user = userEvent.setup();
+    const { backend } = open({ wave: "fine" });
+    await user.click(await radio("悬浮窗底色", "深色"));
+    await user.click(await radio("悬浮窗大小", "大"));
+    await user.click(await radio("悬浮窗文字", "只显示一行"));
+    await waitFor(() => {
+      expect(backend.peek().settings.overlay_style).toEqual({
+        ...defaultOverlayStyle(),
+        wave: "fine",
+        surface: "dark",
+        size: "large",
+        text: "line",
+      });
+    });
+    // The pill has the ground of 深色, whatever the theme.
+    expect(screen.getByTestId("overlay-preview-pill")).toHaveAttribute("data-theme", "glass_dark");
+  });
+
+  it("ownColor reads six or three digits, with or without the #", () => {
+    expect(["#12A594", " 12a594 ", "#1af", "1AF"].map(ownColor)).toEqual([
+      "#12a594",
+      "#12a594",
+      "#11aaff",
+      "#11aaff",
+    ]);
+    expect(["", "#", "#12", "#12345", "red", "#gggggg", "#12a59400"].map(ownColor)).toEqual(
+      Array.from({ length: 7 }, () => undefined),
+    );
+  });
+});

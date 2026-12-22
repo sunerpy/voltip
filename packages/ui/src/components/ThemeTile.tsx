@@ -5,11 +5,11 @@ import {
   themeName,
   themeSubtitle,
 } from "@voltip/shared";
-import type { ReactNode } from "react";
 import { cx } from "../cx";
 import { useI18n } from "../i18n/I18nProvider";
 import { SYSTEM_THEMES, isDarkTheme } from "../theme";
 import { Icon } from "./Icon";
+import { PreviewTile } from "./PreviewTile";
 
 /** A small window painted with `theme`'s own tokens (`data-theme` on it): its canvas with the
  *  lights, the floating sidebar and a panel. It takes the width of what holds it. */
@@ -45,63 +45,6 @@ export function ThemePreview({ theme, className }: { theme: ThemeId; className?:
   );
 }
 
-interface TileFrameProps {
-  name: string;
-  caption: ReactNode;
-  selected: boolean;
-  disabled?: boolean;
-  onSelect: () => void;
-  /** What stands before the name: a sun, a moon, or both for a pair. */
-  glyph: ReactNode;
-  children: ReactNode;
-}
-
-/** One radio: the preview in a frame, the accent's ring and a check while it is chosen, and the
- *  name with its caption under it. */
-function TileFrame({
-  name,
-  caption,
-  selected,
-  disabled = false,
-  onSelect,
-  glyph,
-  children,
-}: TileFrameProps) {
-  return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={selected}
-      aria-label={name}
-      disabled={disabled}
-      onClick={onSelect}
-      className={cx(
-        "group flex w-full min-w-0 flex-col gap-2 rounded-inner text-left",
-        disabled && "cursor-not-allowed opacity-50",
-      )}>
-      <span
-        className={cx(
-          "relative flex w-full overflow-hidden rounded-inner border transition-colors",
-          selected
-            ? "border-accent-text ring-1 ring-accent-text"
-            : "border-line group-enabled:group-hover:border-fg-subtle",
-        )}>
-        {children}
-        {selected && (
-          <span className="absolute top-2 right-2 flex size-4 items-center justify-center rounded-full bg-primary text-primary-fg">
-            <Icon name="check" size={10} strokeWidth={3} />
-          </span>
-        )}
-      </span>
-      <span className="flex w-full min-w-0 items-center gap-1.5 px-0.5">
-        <span className="flex shrink-0 text-fg-muted">{glyph}</span>
-        <span className="min-w-0 truncate text-control font-medium text-fg">{name}</span>
-        <span className="ml-auto shrink-0 text-caption text-fg-muted">{caption}</span>
-      </span>
-    </button>
-  );
-}
-
 export interface ThemeTileProps {
   theme: ThemeId;
   selected: boolean;
@@ -115,7 +58,7 @@ export interface ThemeTileProps {
 export function ThemeTile({ theme, selected, onSelect, disabled, caption }: ThemeTileProps) {
   const { locale } = useI18n();
   return (
-    <TileFrame
+    <PreviewTile
       name={themeName(theme, locale)}
       caption={caption ?? themeSubtitle(theme, locale)}
       selected={selected}
@@ -125,7 +68,7 @@ export function ThemeTile({ theme, selected, onSelect, disabled, caption }: Them
       }}
       glyph={<Icon name={isDarkTheme(theme) ? "moon" : "sun"} size={14} />}>
       <ThemePreview theme={theme} className="flex-1" />
-    </TileFrame>
+    </PreviewTile>
   );
 }
 
@@ -141,7 +84,7 @@ export function ThemePairTile({ pair, selected, onSelect, caption }: ThemePairTi
   const { t, locale } = useI18n();
   const { light, dark } = SYSTEM_THEMES[pair];
   return (
-    <TileFrame
+    <PreviewTile
       name={t("settings.appearance.pairName", {
         light: themeName(light, locale),
         dark: themeName(dark, locale),
@@ -159,7 +102,7 @@ export function ThemePairTile({ pair, selected, onSelect, caption }: ThemePairTi
       }>
       <ThemePreview theme={light} className="flex-1" />
       <ThemePreview theme={dark} className="flex-1" />
-    </TileFrame>
+    </PreviewTile>
   );
 }
 

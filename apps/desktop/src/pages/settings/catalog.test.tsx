@@ -73,8 +73,14 @@ function controls(): string[] {
 }
 
 /** Controls that go by what they hold or by their state, not by a setting's name: the switch of each
- *  scene, the text the presets are tried on, and the clean-up's switch, whose row has the name. */
-const NAMED_OTHERWISE = [/^启用 /, zh.t("presets.editor.trial.sample"), zh.t("engines.refineOn")];
+ *  scene, the text the presets are tried on, what the pill's preview shows, and the clean-up's
+ *  switch, whose row has the name. */
+const NAMED_OTHERWISE = [
+  /^启用 /,
+  zh.t("presets.editor.trial.sample"),
+  zh.t("settings.appearance.overlayStyle.preview.kind"),
+  zh.t("engines.refineOn"),
+];
 
 async function openPage(path: string) {
   const { backend } = renderApp({ path, backend: everything() });
