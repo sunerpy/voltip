@@ -158,9 +158,9 @@ mod platform {
         // SAFETY: a valid element; unsupported properties and patterns are errors.
         unsafe {
             let app = element.CurrentProcessId().map_or_else(|_| "-".into(), app_of);
-            let framework = element.CurrentFrameworkId().map_or_else(|_| "-".into(), |b| b.to_string());
+            let framework = element.CurrentFrameworkId().map_or_else(|_| "-".into(), |b| b.display().to_string());
             let control = element.CurrentControlType().map_or_else(|_| "-".into(), |t| control_name(t.0));
-            let class = element.CurrentClassName().map_or_else(|_| "-".into(), |b| b.to_string());
+            let class = element.CurrentClassName().map_or_else(|_| "-".into(), |b| b.display().to_string());
             let mut patterns = Vec::new();
             if element.GetCurrentPatternAs::<IUIAutomationTextPattern2>(UIA_TextPattern2Id).is_ok() {
                 patterns.push("text2");
