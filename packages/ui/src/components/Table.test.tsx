@@ -27,7 +27,6 @@ describe("Table", () => {
         id: "state",
         header: "状态",
         align: "right",
-        mono: false,
         cell: (r) => ({
           type: "lamp",
           tone: r.online ? "ok" : "idle",
@@ -66,6 +65,8 @@ describe("Table", () => {
       "data-selected",
       "true",
     );
+    expect(within(table).getByText("Pixel 8").closest("tr")).toHaveClass("*:row-selected");
+    expect(rowB).not.toHaveClass("*:row-selected");
 
     render(<Table columns={columns} rows={[]} rowKey={(r) => r.id} empty={<div>空</div>} />);
     expect(screen.getByText("空")).toBeInTheDocument();

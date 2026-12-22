@@ -67,7 +67,7 @@ export function PresetTrialForm({ source, blocked = false, ...rest }: PresetTria
       )}
       {outcome?.status === "ok" && (
         <div className="flex flex-col gap-1" data-testid="preset-trial-result">
-          <span className="mono text-caption text-fg-subtle">
+          <span className="tabular-nums text-caption text-fg-subtle">
             {t("presets.editor.trial.result", {
               model: outcome.model,
               time: formatMs(outcome.latency_ms),

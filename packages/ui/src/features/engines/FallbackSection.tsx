@@ -346,7 +346,7 @@ function Row({
     <li
       className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2"
       data-state={state ?? "pending"}>
-      <span className="mono w-4 text-aux text-fg-subtle">{n}</span>
+      <span className="tabular-nums w-4 text-aux text-fg-subtle">{n}</span>
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
         <span className="text-body text-fg">{provider}</span>
         <span className="mono min-w-0 truncate text-aux text-fg-muted">{model}</span>

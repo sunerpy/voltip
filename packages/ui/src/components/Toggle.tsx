@@ -65,7 +65,9 @@ export function Toggle({
         />
       </button>
       {label !== undefined && <span>{label}</span>}
-      {readout !== undefined && <span className="mono text-caption text-fg-muted">{readout}</span>}
+      {readout !== undefined && (
+        <span className="tabular-nums text-caption text-fg-muted">{readout}</span>
+      )}
     </label>
   );
 }

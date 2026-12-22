@@ -62,6 +62,7 @@ export interface TableColumn<Row> {
   /** Lower bound for a flexible (no `width`) column, so truncation never eats the whole cell. */
   minWidth?: number;
   align?: "left" | "right" | "center";
+  /** The cells hold identifiers, addresses or code. */
   mono?: boolean;
   cell: (row: Row, index: number) => CellSpec | ReactNode;
 }
@@ -79,6 +80,9 @@ export interface TableProps<Row> {
   /** Renders a full-width row right after the given row (download progress). */
   expandRow?: (row: Row) => ReactNode;
   dense?: boolean;
+  /** In a card: the cells' own padding runs into the card's, so that the table's text starts where
+   *  the card's heading does. */
+  bleed?: boolean;
   label?: string;
   className?: string;
 }
@@ -117,7 +121,7 @@ export function renderCell(spec: CellSpec): ReactNode {
           </span>
           <span
             className={cx(
-              "mono text-caption text-fg-subtle",
+              "tabular-nums text-caption text-fg-subtle",
               spec.strikeSecondary && "line-through",
               spec.wrapSecondary ? "whitespace-normal" : "truncate",
             )}
@@ -145,6 +149,7 @@ export function renderCell(spec: CellSpec): ReactNode {
     case "toggle":
       return (
         <span
+          className="inline-flex align-middle"
           onClick={(e) => {
             e.stopPropagation();
           }}>
@@ -161,7 +166,7 @@ export function renderCell(spec: CellSpec): ReactNode {
         <span className="flex items-center gap-2">
           <Progress value={spec.value} className="w-20" />
           {spec.text !== undefined && (
-            <span className="mono text-caption text-fg-muted">{spec.text}</span>
+            <span className="tabular-nums text-caption text-fg-muted">{spec.text}</span>
           )}
         </span>
       );
@@ -235,6 +240,7 @@ export function Table<Row>({
   rowClassName,
   expandRow,
   dense = false,
+  bleed = false,
   label,
   className,
 }: TableProps<Row>) {
@@ -251,8 +257,10 @@ export function Table<Row>({
       : c.width === undefined
         ? { width: `${100 / flexible}%`, maxWidth: 0, minWidth: c.minWidth }
         : { width: c.width, maxWidth: c.width };
-  return (
-    <table aria-label={label} className={cx("w-full border-collapse text-body", className)}>
+  const table = (
+    <table
+      aria-label={label}
+      className={cx("w-full border-collapse text-body tabular-nums", className)}>
       <colgroup>
         {columns.map((c) => (
           <col
@@ -270,7 +278,6 @@ export function Table<Row>({
               style={flexStyle(c)}
               className={cx(
                 "h-7 px-2 text-caption font-normal whitespace-nowrap text-fg-subtle",
-                c.mono !== false && "mono",
                 c.align === "right"
                   ? "text-right"
                   : c.align === "center"
@@ -321,9 +328,9 @@ export function Table<Row>({
                     : undefined
                 }
                 className={cx(
-                  "border-b border-border last:border-b-0",
-                  onSelect && "cursor-pointer hover:bg-canvas",
-                  selected && "bg-canvas shadow-[inset_2px_0_0_var(--primary)]",
+                  "border-b border-border last:border-b-0 *:first:rounded-l-control *:last:rounded-r-control",
+                  onSelect && "cursor-pointer",
+                  selected ? "*:row-selected" : onSelect && "hover:*:bg-inset",
                   rowClassName?.(row),
                 )}>
                 {columns.map((c) => {
@@ -353,6 +360,7 @@ export function Table<Row>({
       </tbody>
     </table>
   );
+  return bleed ? <div className="-mx-2">{table}</div> : table;
 }
 
 function RowGroup({

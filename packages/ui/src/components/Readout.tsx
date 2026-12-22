@@ -7,6 +7,8 @@ export interface ReadoutProps {
   unit?: ReactNode;
   size?: "sm" | "md" | "lg";
   align?: "left" | "right";
+  /** The value is an identifier (a model, an id): in the code face, broken where it must. */
+  mono?: boolean;
   /** Muted value (e.g. `—` when history is off). */
   muted?: boolean;
   className?: string;
@@ -14,13 +16,14 @@ export interface ReadoutProps {
 
 const VALUE_CLASS = { sm: "text-aux", md: "text-body", lg: "text-section" } as const;
 
-/** Mono label-over-value readout used in dashboard panels and detail sheets. */
+/** Label-over-value readout used in dashboard panels and detail sheets. */
 export function Readout({
   label,
   value,
   unit,
   size = "md",
   align = "left",
+  mono = false,
   muted = false,
   className,
 }: ReadoutProps) {
@@ -34,7 +37,8 @@ export function Readout({
       <span className="text-caption text-fg-subtle">{label}</span>
       <span
         className={cx(
-          "mono leading-tight",
+          "leading-tight",
+          mono ? "mono break-all" : "tabular-nums",
           VALUE_CLASS[size],
           muted ? "text-fg-subtle" : "text-fg",
         )}>

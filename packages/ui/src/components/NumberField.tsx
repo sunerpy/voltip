@@ -159,7 +159,7 @@ export function NumberField({
           }}
           onBlur={commitDraft}
           onKeyDown={onKeyDown}
-          className="mono h-full w-12 bg-transparent text-center text-aux text-fg outline-none disabled:cursor-not-allowed"
+          className="tabular-nums h-full w-12 bg-transparent text-center text-aux text-fg outline-none disabled:cursor-not-allowed"
         />
         <IconButton
           icon="plus"

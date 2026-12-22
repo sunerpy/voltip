@@ -2193,6 +2193,15 @@
 }
 /* The window's backdrop: the canvas colour and the theme's lights, painted as radial gradients (cheap
    to composite: no filter, fixed to the window so they do not move on scroll). */
+/* The chosen row of a list, a table or the command palette: the accent's soft tint, whatever the
+   theme. The fainter texts are mixed from the ink and that tint there, so that they still read on
+   it with every accent. */
+@utility row-selected {
+  --fg-muted: color-mix(in srgb, var(--fg) 76%, var(--accent-soft));
+  --fg-subtle: var(--fg-muted);
+  background-color: var(--accent-soft);
+}
+
 @utility app-canvas {
   background-color: var(--canvas);
   background-image: var(--canvas-image);

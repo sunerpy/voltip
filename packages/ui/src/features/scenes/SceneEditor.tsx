@@ -520,7 +520,7 @@ export function SceneEditor({
                 {shown(problems.prompt) ?? t("sceneEditor.promptHelp")}
               </span>
               <span
-                className={`mono shrink-0 text-caption ${chars > MAX_SCENE_PROMPT_CHARS ? "text-danger" : "text-fg-subtle"}`}
+                className={`tabular-nums shrink-0 text-caption ${chars > MAX_SCENE_PROMPT_CHARS ? "text-danger" : "text-fg-subtle"}`}
                 data-testid="scene-prompt-count">
                 {t("sceneEditor.promptCount", { n: chars, max: MAX_SCENE_PROMPT_CHARS })}
               </span>

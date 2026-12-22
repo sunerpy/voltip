@@ -59,6 +59,9 @@ export function Popover({
     notify.current?.(false);
     if (refocus) button.current?.focus();
   }, []);
+  const dismiss = useCallback(() => {
+    close(true);
+  }, [close]);
 
   useEffect(() => {
     if (!open) return;
@@ -130,13 +133,19 @@ export function Popover({
             fit?.side === "top" ? "bottom-full mb-1" : "top-full mt-1",
             align === "end" ? "right-0" : "left-0",
           )}>
-          {typeof children === "function"
-            ? children(() => {
-                close(true);
-              })
-            : children}
+          <PanelContent close={dismiss}>{children}</PanelContent>
         </div>
       )}
     </div>
   );
+}
+
+function PanelContent({
+  children,
+  close,
+}: {
+  children: PopoverProps["children"];
+  close: () => void;
+}) {
+  return typeof children === "function" ? children(close) : children;
 }

@@ -36,7 +36,14 @@ export function BannerStack({ children, className }: { children: ReactNode; clas
   // What the user chose: a notice, or none of them. Until then, the first.
   const [chosen, setChosen] = useState<string | null | undefined>(undefined);
   const register = useCallback((id: string, element: HTMLElement) => {
-    setEntries((list) => [...list.filter((e) => e.id !== id), { id, element }].sort(inPageOrder));
+    setEntries((list) => {
+      const others = list.filter((e) => e.id !== id);
+      const added = { id, element };
+      const after = others.findIndex((e) => inPageOrder(added, e) < 0);
+      return after < 0
+        ? [...others, added]
+        : [...others.slice(0, after), added, ...others.slice(after)];
+    });
     setChosen(undefined);
     return () => {
       setEntries((list) => list.filter((e) => e.id !== id));

@@ -41,7 +41,11 @@ export function Chip({
       {lamp && <Lamp tone={lamp} size={6} />}
       <span>{children}</span>
       {count !== undefined && (
-        <span className={cx("mono text-caption", active ? "text-accent-text" : "text-fg-muted")}>
+        <span
+          className={cx(
+            "tabular-nums text-caption",
+            active ? "text-accent-text" : "text-fg-muted",
+          )}>
           {count}
         </span>
       )}

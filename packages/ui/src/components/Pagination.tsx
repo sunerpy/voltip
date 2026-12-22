@@ -81,7 +81,7 @@ export function Pagination({ page, pages, onPage, className }: PaginationProps) 
               key={i < 3 ? "gap-start" : "gap-end"}
               aria-hidden="true"
               data-page-gap=""
-              className="mono inline-flex h-7 w-5 items-center justify-center text-aux text-fg-subtle select-none">
+              className="tabular-nums inline-flex h-7 w-5 items-center justify-center text-aux text-fg-subtle select-none">
               …
             </span>
           ) : (
@@ -94,7 +94,7 @@ export function Pagination({ page, pages, onPage, className }: PaginationProps) 
                 go(item);
               }}
               className={cx(
-                "mono inline-flex h-7 min-w-7 shrink-0 items-center justify-center rounded-control px-1.5 text-aux tabular-nums transition-colors",
+                "tabular-nums inline-flex h-7 min-w-7 shrink-0 items-center justify-center rounded-control px-1.5 text-aux transition-colors",
                 item === page
                   ? "bg-accent-soft font-medium text-accent-text"
                   : "text-fg-muted hover:bg-inset hover:text-fg",

@@ -186,10 +186,16 @@ function PaletteBody({ items, search, onClose, onHighlight, placeholder }: Comma
                         }}
                         className={cx(
                           "mx-2 flex h-10 cursor-pointer items-center gap-3 rounded-control px-2 text-body",
-                          active && "bg-canvas shadow-[inset_2px_0_0_var(--primary)]",
+                          active && "row-selected",
                           item.disabled ? "cursor-not-allowed text-fg-subtle" : "text-fg",
                         )}>
-                        {item.icon && <Icon name={item.icon} size={15} className="text-fg-muted" />}
+                        {item.icon && (
+                          <Icon
+                            name={item.icon}
+                            size={15}
+                            className={active ? "text-accent-text" : "text-fg-muted"}
+                          />
+                        )}
                         {/* One line; cut with an ellipsis only when the palette is too narrow,
                             the whole label on hover. */}
                         <span className="min-w-0 flex-1 truncate" title={item.label}>

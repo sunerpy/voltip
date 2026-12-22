@@ -310,6 +310,9 @@ const DEFAULT_ACCENTS: Readonly<Record<ThemeId, string>> = {
   graphite: "#5aa8ff",
 };
 
+/** How much ink the fainter texts of a chosen row have; the rest is its tint. */
+const CHOSEN_INK = 0.76;
+
 describe("accent colours", () => {
   it("each theme has an accent of its own while 默认 is chosen", () => {
     for (const theme of THEME_IDS)
@@ -359,6 +362,14 @@ describe("accent colours", () => {
       ];
       for (const role of ["accent-text", "accent-text-hover"])
         expect(lowest(c(role), on), `${at} ${role}`).toBeGreaterThanOrEqual(4.5);
+      // The chosen row of a list, whichever accent tints it: its words, and the fainter ones mixed
+      // from the ink and the tint.
+      const chosen = c("accent-soft");
+      expect(lowest(c("fg"), [chosen]), `${at} fg on a chosen row`).toBeGreaterThanOrEqual(7);
+      expect(
+        lowest(over(rgbOf(c("fg")), CHOSEN_INK, chosen), [chosen]),
+        `${at} a caption on a chosen row`,
+      ).toBeGreaterThanOrEqual(4.5);
       // The accent as a figure (a switch, a slider, a bar), on the glass over each light too: 3:1.
       expect(
         lowest(c("accent-fill"), [c("surface"), c("inset"), c("inset2"), ...panels, ...inners]),
@@ -376,6 +387,15 @@ describe("accent colours", () => {
         `${at} glyph on nav-active`,
       ).toBeGreaterThanOrEqual(3);
     }
+  });
+
+  it("a chosen row is the accent's soft tint, with its fainter texts mixed from the ink", () => {
+    const chosen = rule("@utility row-selected");
+    expect(declaration(chosen, "fg-muted")).toBe(
+      `color-mix(in srgb, var(--fg) ${CHOSEN_INK * 100}%, var(--accent-soft))`,
+    );
+    expect(declaration(chosen, "fg-subtle")).toBe("var(--fg-muted)");
+    expect(chosen).toContain("background-color: var(--accent-soft);");
   });
 
   it("regression: a focus mark takes accent-text in full; at 40 % it was under 3:1 on every panel", () => {

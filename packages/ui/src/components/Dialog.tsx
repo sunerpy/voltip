@@ -99,9 +99,11 @@ export function Dialog({
         {children !== undefined && (
           <div className="text-body leading-normal text-fg-muted">{children}</div>
         )}
-        {facts !== undefined && <div className="mono text-caption text-fg-subtle">{facts}</div>}
+        {facts !== undefined && (
+          <div className="tabular-nums text-caption text-fg-subtle">{facts}</div>
+        )}
         <div className="flex items-center justify-between gap-3">
-          <span className="mono flex items-center gap-1.5 text-caption text-fg-subtle">
+          <span className="tabular-nums flex items-center gap-1.5 text-caption text-fg-subtle">
             {hint ?? (
               <>
                 <Keycap size="sm">Esc</Keycap> {t("ui.dialog.escCancel")}

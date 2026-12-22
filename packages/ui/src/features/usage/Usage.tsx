@@ -300,7 +300,7 @@ export function UsageWeekChart({ kind, limit, height = 112, className }: UsageWe
             />
             <span
               aria-hidden
-              className="mono absolute right-0 text-caption text-fg-subtle"
+              className="tabular-nums absolute right-0 text-caption text-fg-subtle"
               style={{ bottom: `calc(${(limit / top) * 100}% + 2px)` }}>
               {limit}
             </span>

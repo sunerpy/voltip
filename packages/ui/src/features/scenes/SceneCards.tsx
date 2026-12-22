@@ -67,7 +67,7 @@ function SceneCard({
       className={cx("flex flex-col gap-2", matchApps && !scene.enabled && "opacity-60")}>
       <div className="flex items-center gap-2">
         {matchApps && (
-          <span className="mono w-5 shrink-0 text-right text-caption text-fg-subtle">
+          <span className="tabular-nums w-5 shrink-0 text-right text-caption text-fg-subtle">
             {index + 1}
           </span>
         )}

@@ -38,6 +38,8 @@ describe("CommandPalette", () => {
     expect(screen.getByText("5 条结果")).toBeInTheDocument();
     await user.keyboard("{ArrowDown}");
     expect(screen.getByRole("option", { name: /暗黑/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("option", { name: /暗黑/ })).toHaveClass("row-selected");
+    expect(screen.getByRole("option", { name: /明亮/ })).not.toHaveClass("row-selected");
     await user.keyboard("{ArrowUp}{ArrowUp}");
     expect(screen.getByRole("option", { name: /打开设置/ })).toHaveAttribute(
       "aria-selected",

@@ -1,12 +1,11 @@
 import type { ReactNode } from "react";
 import { cx } from "../cx";
 import { Icon, type IconName } from "./Icon";
-import { Lamp } from "./Lamp";
 
 export interface EmptyStateProps {
   title: ReactNode;
   children?: ReactNode;
-  /** Mono facts line (`history.sqlite3 · 未创建 · 默认 500 条 / 30 d`). */
+  /** A line of identifiers under the text: a path, a file name. */
   mono?: ReactNode;
   icon?: IconName;
   actions?: ReactNode;
@@ -32,10 +31,15 @@ export function EmptyState({
         className,
       )}>
       {icon ? (
-        <Icon name={icon} size={compact ? 20 : 24} className="text-fg-subtle" />
-      ) : (
-        <Lamp tone="off" size={10} />
-      )}
+        <span
+          aria-hidden
+          className={cx(
+            "grid place-items-center rounded-full bg-accent-soft text-accent-text",
+            compact ? "size-10" : "size-12",
+          )}>
+          <Icon name={icon} size={compact ? 18 : 22} />
+        </span>
+      ) : null}
       <div className={cx("font-medium text-fg", compact ? "text-body" : "text-section")}>
         {title}
       </div>

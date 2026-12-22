@@ -6,7 +6,7 @@ export interface StatusRowProps {
   help?: ReactNode;
   /** Right column: the control or readout. */
   children?: ReactNode;
-  /** Extra line under the control (mono readout such as `prefers-color-scheme: light`). */
+  /** Extra line under the control (a readout such as `prefers-color-scheme: light`). */
   note?: ReactNode;
   className?: string;
   /** The setting's anchor in the catalogue (`data-setting`, docs/frontend.md §4). */
@@ -48,7 +48,9 @@ export function StatusRow({
           truncate inside it instead of squeezing the label away. */}
       <div className="flex min-w-0 max-w-[60%] flex-col items-end gap-1">
         {children}
-        {note !== undefined && <span className="mono text-caption text-fg-subtle">{note}</span>}
+        {note !== undefined && (
+          <span className="tabular-nums text-caption text-fg-subtle">{note}</span>
+        )}
       </div>
     </div>
   );
