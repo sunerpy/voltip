@@ -675,7 +675,7 @@ export function ActivationCards() {
   );
 }
 
-/** The rows of the two timings: 短按判定阈值 (hold-or-toggle only) and 松开后继续录音. */
+/** The rows of the two timings: 短按判定阈值 (hold-or-toggle only) and 停止后继续录音. */
 export function ActivationTimings() {
   const { t } = useI18n();
   const [activation, setActivation] = useActivation();

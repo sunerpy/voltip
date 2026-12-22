@@ -698,7 +698,7 @@ describe("output modes and activation labels (docs/dictation.md §12–§13)", (
     expect(outputModeLabel("whole_take")).toBe("整段输出");
     expect(outputModeLabel("streaming_final")).toBe("边说边识别");
     expect(outputModeLabel("live_inject")).toBe("边说边输入");
-    expect(outputModeDescription("whole_take")).toBe("松开快捷键后一次性完成识别、润色和插入。");
+    expect(outputModeDescription("whole_take")).toBe("录音结束后一次性完成识别、润色和插入。");
     expect(outputModeDescription("live_inject")).toMatch(/不进行润色/);
     expect(outputModeDescription("streaming_final")).toMatch(/只补最后一句/);
     expect(outputModeLabel("live_inject", "en")).toBe("Type as you speak");

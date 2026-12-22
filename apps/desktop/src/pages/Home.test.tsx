@@ -960,7 +960,7 @@ describe("Home page", () => {
         backend.simulateLiveDegraded("live tap overrun");
       });
       expect(await within(engine).findByTestId("home-live-degraded")).toHaveTextContent(
-        "实时识别已中断 · 松开后改用整段识别补齐",
+        "实时识别已中断 · 录音结束后改用整段识别补齐",
       );
       await act(async () => {
         await backend.invoke("dictation_cancel");

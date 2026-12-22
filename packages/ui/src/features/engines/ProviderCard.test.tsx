@@ -593,7 +593,7 @@ describe("ProviderCards (desktop model pages and phone settings)", () => {
     shell(backend, <Detail id="builtin" kind="asr" previews onClose={() => undefined} />);
     const builtin = await screen.findByTestId("provider-asr-builtin-detail");
     const help = within(builtin).getByTestId("provider-abilities-help");
-    expect(help).not.toHaveTextContent("松开后识别整段录音");
+    expect(help).not.toHaveTextContent("录音结束后识别整段录音");
     expect(help).toHaveTextContent(t("engines.ability.streamingPreviewHelp"));
     const set = async (engines: Partial<ReturnType<typeof defaultEngineSettings>>) => {
       await act(async () => {
@@ -642,7 +642,7 @@ describe("ProviderCards (desktop model pages and phone settings)", () => {
       expect(backend.peek().engines.effective_output_mode).toBe("whole_take");
     });
     expect(help).toHaveTextContent(t("engines.ability.streamingPreviewHelp"));
-    expect(help).not.toHaveTextContent("松开后识别整段录音");
+    expect(help).not.toHaveTextContent("录音结束后识别整段录音");
     backend.destroy();
   });
 

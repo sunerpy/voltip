@@ -1530,9 +1530,7 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
     );
     expect(within(block()).getByTestId("output-mode-state")).toHaveTextContent("整段输出");
     expect(within(block()).getAllByText("当前生效")).toHaveLength(1);
-    expect(
-      within(modes()).getByText("松开快捷键后一次性完成识别、润色和插入。"),
-    ).toBeInTheDocument();
+    expect(within(modes()).getByText("录音结束后一次性完成识别、润色和插入。")).toBeInTheDocument();
     expect(
       within(modes()).getByText(/此方式不进行润色，取消后已输入的文字不会撤回/),
     ).toBeInTheDocument();

@@ -428,7 +428,7 @@ describe("History page", () => {
         done_ms: 1_360,
       }),
     ).toEqual({ open: 50, wait: 0, record: 950, tail: 150, asr: 200, insert: 10 });
-    // They came after the release, while 松开后继续录音 kept the microphone open.
+    // They came after the release, while 停止后继续录音 kept the microphone open.
     expect(
       ms({
         pressed_at: 0,

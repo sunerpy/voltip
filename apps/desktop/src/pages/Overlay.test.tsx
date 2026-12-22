@@ -1078,7 +1078,7 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
         await vi.advanceTimersByTimeAsync(MOCK_LIVE_STEP_MS * 2);
       });
       expect(screen.getByTestId("pill-live-notice")).toHaveTextContent(
-        "窗口已切换，余下的文字松开后复制",
+        "窗口已切换，余下的文字录音结束后复制",
       );
       await act(async () => {
         await backend.invoke("dictation_cancel");
@@ -1097,7 +1097,7 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
         backend.simulateLiveDegraded("live tap overrun");
       });
       expect(screen.getByTestId("pill-live-notice")).toHaveTextContent(
-        "实时识别中断，松开后补齐其余文字",
+        "实时识别中断，录音结束后补齐其余文字",
       );
       await act(async () => {
         await backend.invoke("dictation_cancel");

@@ -13,7 +13,7 @@ describe("Settings · 更多选项", () => {
     // Every part has its own.
     const keys = await screen.findByTestId("keys-advanced");
     expect(keys).not.toHaveAttribute("open");
-    expect(keys.querySelector("summary")).toHaveTextContent(/松开后继续录音 0 毫秒/);
+    expect(keys.querySelector("summary")).toHaveTextContent(/停止后继续录音 0 毫秒/);
     const advanced = screen.getByTestId("recording-advanced");
     expect(advanced).not.toHaveAttribute("open");
     const summary = advanced.querySelector("summary") as HTMLElement;

@@ -2458,7 +2458,7 @@ impl DictationEngine {
 
     /// Whether the probe's answer may still pick this take's scene: it is listening and the key was
     /// not released yet. The release settles the take (docs/dictation.md §30.2), also while
-    /// 松开后继续录音 keeps the microphone open after it.
+    /// 停止后继续录音 keeps the microphone open after it.
     fn scene_still_open(&self) -> bool {
         matches!(self.status.phase, DictationPhase::Listening { .. }) && self.take.timing.released.is_none()
     }
@@ -10593,7 +10593,7 @@ mod tests {
 
     /// regression (docs/dictation.md §30.2, completion review 2026-11-01): the release settles the
     /// take's scene where the device waits for the probe too. A release noted before the answer
-    /// (松开后继续录音 keeps the take listening) leaves the take on the global settings.
+    /// (停止后继续录音 keeps the take listening) leaves the take on the global settings.
     #[tokio::test(start_paused = true)]
     async fn regression_an_answer_after_the_release_applies_no_scene_where_the_device_waited() {
         let probe = Arc::new(FakeProbe::app_when_released("slack", "Slack"));

@@ -202,7 +202,7 @@ fn speech_end(samples: &[f32]) -> usize {
     (last + 480).min(samples.len())
 }
 
-/// One take through the streaming session: `samples`, then `silence` of zeros (as 松开后继续录音
+/// One take through the streaming session: `samples`, then `silence` of zeros (as 停止后继续录音
 /// records after the release), in the live tap's 100 ms chunks; the take's text with punctuation
 /// and spaces dropped.
 fn streamed_take(t: &LocalStreamingTranscriber, samples: &[f32], silence: Duration) -> String {
@@ -217,7 +217,7 @@ fn streamed_take(t: &LocalStreamingTranscriber, samples: &[f32], silence: Durati
     text.chars().filter(|c| c.is_alphanumeric()).collect()
 }
 
-/// A take whose hotkey is released right after its last word (松开后继续录音 at 0, the default)
+/// A take whose hotkey is released right after its last word (停止后继续录音 at 0, the default)
 /// keeps that word in the streaming Zipformer's text: the same as when a second and a half of
 /// silence follows it. Regression, 2026-11-23 on windows-local: 边说边识别 with
 /// zipformer-stream-zh-en lost the last words of its takes (the log: `asr_ms=36`, the text from the

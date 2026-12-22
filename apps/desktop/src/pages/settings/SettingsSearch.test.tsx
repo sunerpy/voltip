@@ -102,14 +102,14 @@ describe("Settings · 搜索", () => {
   it("a click opens a hit, too; a setting folded into 更多选项 is unfolded, one on a second-level page opens that page, one of the main window's opens it", async () => {
     const user = userEvent.setup();
     await openSettings();
-    await user.type(field(), "松开后继续录音");
+    await user.type(field(), "停止后继续录音");
     await user.click(results()[0] as HTMLElement);
     expect(screen.getByRole("tab", { name: "说话", selected: true })).toBeInTheDocument();
     await waitFor(() => {
       expect(row("extra_recording")).toHaveAttribute("data-setting-shown");
     });
     expect(screen.getByTestId("keys-advanced")).toHaveAttribute("open");
-    // The same setting again shows it again.
+    // The same setting again, by the name it had before, shows it again.
     act(() => {
       delete (row("extra_recording") as HTMLElement).dataset.settingShown;
     });

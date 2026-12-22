@@ -1120,7 +1120,7 @@ export function settingHit(
   };
 }
 
-/** `松开后继续录音 200 毫秒 · 「可以说话」提示音 开`: the settings named and their values now, for a
+/** `停止后继续录音 200 毫秒 · 「可以说话」提示音 开`: the settings named and their values now, for a
  *  folded 更多选项 (docs/frontend.md §4). */
 export function settingsSummary(
   ids: readonly SettingEntry["id"][],

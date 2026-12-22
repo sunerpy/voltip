@@ -134,8 +134,8 @@ export const zhTW: Messages = {
       stop: "結束錄音",
       copyText: "複製文字",
       label: {
-        armed: "就緒 · 按住說話",
-        listening: "正在錄音 · 鬆開結束",
+        armed: "就緒 · 按快速鍵說話",
+        listening: "正在錄音",
         locked: "持續錄音 · 再按一次結束",
         processing: "正在辨識",
         inserted: "已插入",
@@ -145,7 +145,7 @@ export const zhTW: Messages = {
       },
       caption: {
         armed: "armed · 就緒 · 快速鍵已生效",
-        listening: "listening · 正在錄音 · 鬆開結束",
+        listening: "listening · 正在錄音",
         locked: "locked · 持續錄音 · 再按一次結束",
         processing: "processing · 辨識中 → 潤飾中 · 波形凍結褪色 + 微光",
         inserted: "inserted · 已插入 · 邊框強調色閃一幀 · 600 ms 後淡出",
@@ -685,8 +685,8 @@ export const zhTW: Messages = {
       live_inject: "邊說邊輸入",
     },
     description: {
-      whole_take: "鬆開快速鍵後一次完成辨識、潤飾和插入。",
-      streaming_final: "邊說邊確定句子，鬆開後只補最後一句；最後再統一潤飾。",
+      whole_take: "錄音結束後一次完成辨識、潤飾和插入。",
+      streaming_final: "邊說邊確定句子，錄音結束後只補最後一句；最後再統一潤飾。",
       live_inject: "每句確定後立即輸入到目前的視窗；此方式不進行潤飾，取消後已輸入的文字不會撤回。",
     },
     fallback: "「即時預覽」模型未下載，目前按整段輸出執行",
@@ -908,7 +908,7 @@ export const zhTW: Messages = {
       livePreview: "即時預覽",
       liveDegraded: "即時預覽已中斷 · 最終文字不受影響",
       /** docs/dictation.md §12: the live session that writes a streaming take's text stopped. */
-      liveDegradedStreaming: "即時辨識已中斷 · 鬆開後改用整段辨識補齊",
+      liveDegradedStreaming: "即時辨識已中斷 · 錄音結束後改用整段辨識補齊",
     },
     session: {
       saved: "節省時間",
@@ -1380,7 +1380,7 @@ export const zhTW: Messages = {
     },
     timing: {
       none: "未紀錄耗時",
-      title: "耗時 · 從鬆開快速鍵到插入",
+      title: "耗時 · 從結束錄音到插入",
       /** An imported audio or video file (docs/dictation.md §31): recognising and polishing it. */
       titleImport: "耗時 · 匯入這個檔案",
       label: "耗時拆解",
@@ -1987,30 +1987,30 @@ export const zhTW: Messages = {
       realtime: "邊說邊辨識",
       preview: "即時預覽",
       hotwords: "熱詞",
-      realtimeHelp: "邊說邊辨識：說話時就開始辨識，鬆開後只等最後一句。",
+      realtimeHelp: "邊說邊辨識：說話時就開始辨識，錄音結束後只等最後一句。",
       realtimeHiddenHelp:
-        "邊說邊辨識：說話時就開始辨識，鬆開後只等最後一句；「服務商的即時文字」已關閉，懸浮窗不顯示服務商的文字。",
-      previewHelp: "說話時由內建服務顯示預覽，約每 2 秒更新一次；鬆開後辨識整段錄音。",
-      wholeHelp: "鬆開後辨識整段錄音。",
+        "邊說邊辨識：說話時就開始辨識，錄音結束後只等最後一句；「服務商的即時文字」已關閉，懸浮窗不顯示服務商的文字。",
+      previewHelp: "說話時由內建服務顯示預覽，約每 2 秒更新一次；錄音結束後辨識整段錄音。",
+      wholeHelp: "錄音結束後辨識整段錄音。",
       wholePreviewHelp:
-        "鬆開後辨識整段錄音；想在說話時看到文字，可在「設定 › 說話」中開啟「本機模型預覽」並下載它的模型。",
-      wholeLocalHelp: "鬆開後辨識整段錄音；說話時由本機的「即時預覽」模型顯示預覽。",
+        "錄音結束後辨識整段錄音；想在說話時看到文字，可在「設定 › 說話」中開啟「本機模型預覽」並下載它的模型。",
+      wholeLocalHelp: "錄音結束後辨識整段錄音；說話時由本機的「即時預覽」模型顯示預覽。",
       /** docs/dictation.md §3.15, §11.10: the built-in service in 邊說邊辨識 / 邊說邊輸入 recognises
        *  each sentence whatever 服務商的即時文字 says; the switch decides what the pill shows: its
        *  preview, the Live preview model's words, or none. */
       streamingPreviewHelp:
-        "使用「邊說邊辨識」或「邊說邊輸入」時，每句話說完由內建服務辨識，鬆開後只辨識最後一句；說話時由內建服務顯示預覽，約每 2 秒更新一次。",
+        "使用「邊說邊辨識」或「邊說邊輸入」時，每句話說完由內建服務辨識，錄音結束後只辨識最後一句；說話時由內建服務顯示預覽，約每 2 秒更新一次。",
       streamingLocalHelp:
-        "使用「邊說邊辨識」或「邊說邊輸入」時，每句話說完由內建服務辨識，鬆開後只辨識最後一句；說話時由本機的「即時預覽」模型顯示預覽。",
+        "使用「邊說邊辨識」或「邊說邊輸入」時，每句話說完由內建服務辨識，錄音結束後只辨識最後一句；說話時由本機的「即時預覽」模型顯示預覽。",
       streamingHiddenHelp:
-        "使用「邊說邊辨識」或「邊說邊輸入」時，每句話說完由內建服務辨識，鬆開後只辨識最後一句；說話時不顯示文字。",
+        "使用「邊說邊辨識」或「邊說邊輸入」時，每句話說完由內建服務辨識，錄音結束後只辨識最後一句；說話時不顯示文字。",
       hotwordsHelp: "詞典的詞條作為熱詞傳送給辨識服務。",
       promptHelp: "詞典的詞條作為提示詞傳送給辨識服務。",
       noGlossaryHelp:
         "這個服務不接收詞典的詞條：詞典在辨識之後糾正文字，開啟 AI 潤飾時也交給潤飾。",
       /** docs/dictation.md §3.15: iFlytek dictation settles a sentence only when its session ends. */
       iflytekSentenceHelp:
-        "訊飛語音聽寫一次只確定一句話（停頓 10 秒或說滿 55 秒）：「邊說邊輸入」要等鬆開後才輸入。",
+        "訊飛語音聽寫一次只確定一句話（停頓 10 秒或說滿 55 秒）：「邊說邊輸入」要等錄音結束後才輸入。",
     },
     field: {
       model: "模型",
@@ -2340,11 +2340,11 @@ export const zhTW: Messages = {
     installedCount: "{installed} / {total} 已安裝",
     livePreview: {
       title: "即時預覽",
-      note: "按住快速鍵說話時，懸浮窗即時顯示辨識的文字，標籤寫明文字的來源。兩項都開啟時優先顯示服務商的文字，服務商沒有即時文字時才使用本機模型。",
+      note: "說話時，懸浮窗即時顯示辨識的文字，標籤寫明文字的來源。兩項都開啟時優先顯示服務商的文字，服務商沒有即時文字時才使用本機模型。",
       /** docs/dictation.md §11.10: the provider's words (`provider_preview`). */
       provider: "服務商的即時文字",
       providerHelp:
-        "使用內建服務時，預覽約每 2 秒更新一次；使用即時辨識模型（如阿里雲百鍊的 qwen-audio-3.1-asr-flash-streaming）時，說話時就已辨識，鬆開後只補最後一句。關閉後不顯示這些文字，辨識結果不變：即時辨識模型仍邊說邊辨識；內建服務不再傳送預覽請求，在「邊說邊辨識」和「邊說邊輸入」中仍逐句辨識。",
+        "使用內建服務時，預覽約每 2 秒更新一次；使用即時辨識模型（如阿里雲百鍊的 qwen-audio-3.1-asr-flash-streaming）時，說話時就已辨識，錄音結束後只補最後一句。關閉後不顯示這些文字，辨識結果不變：即時辨識模型仍邊說邊辨識；內建服務不再傳送預覽請求，在「邊說邊辨識」和「邊說邊輸入」中仍逐句辨識。",
       /** The library's streaming model (`local_preview`). */
       local: "本機模型預覽",
       localHelp:
@@ -2967,9 +2967,9 @@ export const zhTW: Messages = {
       /** §12, §14.3: 邊說邊輸入 typed sentences before the window changed; the rest was copied. */
       doneTargetChangedRest: "視窗已切換，餘下 {n} 字已複製",
       /** §12, §14.3: while listening, a sentence of 邊說邊輸入 found another window in front. */
-      switchedNotice: "視窗已切換，餘下的文字鬆開後複製",
+      switchedNotice: "視窗已切換，餘下的文字錄音結束後複製",
       /** §12: the live session that writes a streaming take's text stopped while listening. */
-      streamDegradedNotice: "即時辨識中斷，鬆開後補齊其餘文字",
+      streamDegradedNotice: "即時辨識中斷，錄音結束後補齊其餘文字",
       editDoneTargetChanged: "視窗已切換，改寫結果已複製",
       /** docs/dictation.md §14.9: GNOME's 遠程桌面 window was cancelled or closed. */
       doneRemoteDenied: "未獲準遠端互動，文字已複製",
@@ -3416,7 +3416,7 @@ export const zhTW: Messages = {
       activationHelp: "設定按下與鬆開快速鍵時如何開始和結束錄音。",
       holdThreshold: "短按判定閾值",
       holdThresholdHelp: "鬆開時按住不足這個時長算短按，錄音鎖定繼續；範圍 50–5000 毫秒。",
-      extraRecording: "鬆開後繼續錄音",
+      extraRecording: "停止後繼續錄音",
       extraRecordingHelp:
         "停止後繼續錄音的時長，用於錄全最後幾個字；0 為立即停止；範圍 0–5000 毫秒。",
       immediateStop: "立即停止",
@@ -3436,7 +3436,7 @@ export const zhTW: Messages = {
       editNeedsRefine: "需要 AI 服務：請在「模型與服務」的「AI 模型」頁新增並設為目前",
       /** docs/dictation.md §36: the home key. */
       homeShortcutHelp:
-        "按住這個快速鍵說一句話（「開啟客廳燈」「客廳溫度是多少」），Voltip 辨識後交給你在「智慧家居」中設定的 Home Assistant，不輸入任何文字。",
+        "用這個快速鍵說一句話（「開啟客廳燈」「客廳溫度是多少」），Voltip 辨識後交給你在「智慧家居」中設定的 Home Assistant，不輸入任何文字。",
       homeNone: "未設定",
       homeRecord: "錄製",
       homeRecordLabel: "錄製 · 家居",
@@ -3500,7 +3500,7 @@ export const zhTW: Messages = {
       },
       solo: {
         label: "單鍵觸發",
-        help: "按住一個鍵或滑鼠鍵即可說話，無需組合鍵。它與上面的快速鍵同時有效，並遵循錄音方式。按住它時再按第二鍵以外的鍵（例如右 Ctrl + C）會被視為普通快速鍵，本次錄音將取消。",
+        help: "只用一個鍵或滑鼠鍵即可說話，無需組合鍵。它與上面的快速鍵同時有效，並遵循錄音方式。按住它時再按第二鍵以外的鍵（例如右 Ctrl + C）會被視為普通快速鍵，本次錄音將取消。",
         select: "單鍵觸發的按鍵",
         off: "關閉",
         watching: "已生效",
@@ -3796,7 +3796,7 @@ export const zhTW: Messages = {
     },
     /** 智慧家居 (docs/dictation.md §36): the user's Home Assistant. */
     smartHome: {
-      lede: "按住「家居」快速鍵說一句話，Voltip 辨識後交給你自己的 Home Assistant 執行，懸浮窗顯示它的回答。指令不會輸入到任何應用程式，也不儲存到聽寫歷史。",
+      lede: "用「家居」快速鍵說一句話，Voltip 辨識後交給你自己的 Home Assistant 執行，懸浮窗顯示它的回答。指令不會輸入到任何應用程式，也不儲存到聽寫歷史。",
       connectionTitle: "Home Assistant",
       url: "位址",
       urlHelp:
@@ -3819,7 +3819,7 @@ export const zhTW: Messages = {
       testOkBare: "已連線 · {ms} ms",
       testFailed: "未能連線：{reason}",
       shortcut: "家居快速鍵",
-      shortcutHelp: "按住它說出指令；在「說話」中設定。",
+      shortcutHelp: "用它說出指令；在「說話」中設定。",
       shortcutNone: "未設定",
       shortcutOpen: "設定快速鍵",
       names: "名稱同步",
@@ -5099,7 +5099,7 @@ export const zhTW: Messages = {
       copy_last_hotkey: "快速鍵 熱鍵 剪貼簿 上次結果 最近一次",
       learn_hotkey: "快速鍵 熱鍵 糾錯 改正 學習 記住改動 詞典",
       home_hotkey: "快速鍵 熱鍵 智慧家居 Home Assistant 開燈",
-      extra_recording: "尾音 延遲停止 多錄 最後幾個字 截斷",
+      extra_recording: "鬆開後繼續錄音 尾音 延遲停止 多錄 最後幾個字 截斷",
       hold_threshold: "短按 長按 判定 鎖定 毫秒",
       ready_sound: "就緒音 提示音 開始提示 聲音 嗶聲 藍牙耳機",
       shortcut_support: "快速鍵命令 命令列 Wayland X11 合成器 全域快速鍵 快速鍵無效 熱鍵",

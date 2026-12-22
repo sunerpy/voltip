@@ -133,8 +133,8 @@ export const zhCN = {
       stop: "结束录音",
       copyText: "复制文本",
       label: {
-        armed: "就绪 · 按住说话",
-        listening: "正在录音 · 松开结束",
+        armed: "就绪 · 按快捷键说话",
+        listening: "正在录音",
         locked: "持续录音 · 再按一次结束",
         processing: "正在识别",
         inserted: "已插入",
@@ -144,7 +144,7 @@ export const zhCN = {
       },
       caption: {
         armed: "armed · 就绪 · 快捷键已生效",
-        listening: "listening · 正在录音 · 松开结束",
+        listening: "listening · 正在录音",
         locked: "locked · 持续录音 · 再按一次结束",
         processing: "processing · 识别中 → 润色中 · 波形冻结褪色 + 微光",
         inserted: "inserted · 已插入 · 边框强调色闪一帧 · 600 ms 后淡出",
@@ -687,8 +687,8 @@ export const zhCN = {
       live_inject: "边说边输入",
     },
     description: {
-      whole_take: "松开快捷键后一次性完成识别、润色和插入。",
-      streaming_final: "边说边确定句子，松开后只补最后一句；润色仍在最后一次做。",
+      whole_take: "录音结束后一次性完成识别、润色和插入。",
+      streaming_final: "边说边确定句子，录音结束后只补最后一句；润色仍在最后一次做。",
       live_inject: "每句确定后立即输入到当前窗口；此方式不进行润色，取消后已输入的文字不会撤回。",
     },
     fallback: "「实时预览」模型未下载，当前按整段输出运行",
@@ -912,7 +912,7 @@ export const zhCN = {
       livePreview: "实时预览",
       liveDegraded: "实时预览已中断 · 最终文本不受影响",
       /** docs/dictation.md §12: the live session that writes a streaming take's text stopped. */
-      liveDegradedStreaming: "实时识别已中断 · 松开后改用整段识别补齐",
+      liveDegradedStreaming: "实时识别已中断 · 录音结束后改用整段识别补齐",
     },
     session: {
       saved: "节省时间",
@@ -1386,7 +1386,7 @@ export const zhCN = {
     },
     timing: {
       none: "未记录耗时",
-      title: "耗时 · 从松开快捷键到插入",
+      title: "耗时 · 从结束录音到插入",
       /** An imported audio or video file (docs/dictation.md §31): recognising and polishing it. */
       titleImport: "耗时 · 导入这个文件",
       label: "耗时拆解",
@@ -1991,30 +1991,30 @@ export const zhCN = {
       realtime: "边说边识别",
       preview: "实时预览",
       hotwords: "热词",
-      realtimeHelp: "边说边识别：说话时就开始识别，松开后只等最后一句。",
+      realtimeHelp: "边说边识别：说话时就开始识别，录音结束后只等最后一句。",
       realtimeHiddenHelp:
-        "边说边识别：说话时就开始识别，松开后只等最后一句；「服务商的实时文字」已关闭，悬浮窗不显示服务商的文字。",
-      previewHelp: "说话时由内置服务显示预览，约每 2 秒更新一次；松开后识别整段录音。",
-      wholeHelp: "松开后识别整段录音。",
+        "边说边识别：说话时就开始识别，录音结束后只等最后一句；「服务商的实时文字」已关闭，悬浮窗不显示服务商的文字。",
+      previewHelp: "说话时由内置服务显示预览，约每 2 秒更新一次；录音结束后识别整段录音。",
+      wholeHelp: "录音结束后识别整段录音。",
       wholePreviewHelp:
-        "松开后识别整段录音；想在说话时看到文字，可在「设置 › 说话」中打开「本地模型预览」并下载它的模型。",
-      wholeLocalHelp: "松开后识别整段录音；说话时由本机的「实时预览」模型显示预览。",
+        "录音结束后识别整段录音；想在说话时看到文字，可在「设置 › 说话」中打开「本地模型预览」并下载它的模型。",
+      wholeLocalHelp: "录音结束后识别整段录音；说话时由本机的「实时预览」模型显示预览。",
       /** docs/dictation.md §3.15, §11.10: the built-in service in 边说边识别 / 边说边输入 recognises
        *  each sentence whatever 服务商的实时文字 says; the switch decides what the pill shows: its
        *  preview, the Live preview model's words, or none. */
       streamingPreviewHelp:
-        "使用「边说边识别」或「边说边输入」时，每句话说完由内置服务识别，松开后只识别最后一句；说话时由内置服务显示预览，约每 2 秒更新一次。",
+        "使用「边说边识别」或「边说边输入」时，每句话说完由内置服务识别，录音结束后只识别最后一句；说话时由内置服务显示预览，约每 2 秒更新一次。",
       streamingLocalHelp:
-        "使用「边说边识别」或「边说边输入」时，每句话说完由内置服务识别，松开后只识别最后一句；说话时由本机的「实时预览」模型显示预览。",
+        "使用「边说边识别」或「边说边输入」时，每句话说完由内置服务识别，录音结束后只识别最后一句；说话时由本机的「实时预览」模型显示预览。",
       streamingHiddenHelp:
-        "使用「边说边识别」或「边说边输入」时，每句话说完由内置服务识别，松开后只识别最后一句；说话时不显示文字。",
+        "使用「边说边识别」或「边说边输入」时，每句话说完由内置服务识别，录音结束后只识别最后一句；说话时不显示文字。",
       hotwordsHelp: "词典的词条作为热词发给识别服务。",
       promptHelp: "词典的词条作为提示词发给识别服务。",
       noGlossaryHelp:
         "这个服务不接收词典的词条：词典在识别之后纠正文字，开启 AI 润色时也交给润色。",
       /** docs/dictation.md §3.15: iFlytek dictation settles a sentence only when its session ends. */
       iflytekSentenceHelp:
-        "讯飞语音听写一次只确定一句话（停顿 10 秒或说满 55 秒）：「边说边输入」要等松开后才输入。",
+        "讯飞语音听写一次只确定一句话（停顿 10 秒或说满 55 秒）：「边说边输入」要等录音结束后才输入。",
     },
     field: {
       model: "模型",
@@ -2346,11 +2346,11 @@ export const zhCN = {
     installedCount: "{installed} / {total} 已安装",
     livePreview: {
       title: "实时预览",
-      note: "按住快捷键说话时，悬浮窗实时显示识别的文字，标签写明文字的来源。两项都打开时优先显示服务商的文字，服务商没有实时文字时才使用本地模型。",
+      note: "说话时，悬浮窗实时显示识别的文字，标签写明文字的来源。两项都打开时优先显示服务商的文字，服务商没有实时文字时才使用本地模型。",
       /** docs/dictation.md §11.10: the provider's words (`provider_preview`). */
       provider: "服务商的实时文字",
       providerHelp:
-        "使用内置服务时，预览约每 2 秒更新一次；使用实时识别模型（如阿里云百炼的 qwen-audio-3.1-asr-flash-streaming）时，说话时就已识别，松开后只补最后一句。关闭后不显示这些文字，识别结果不变：实时识别模型仍边说边识别；内置服务不再发送预览请求，在「边说边识别」和「边说边输入」中仍逐句识别。",
+        "使用内置服务时，预览约每 2 秒更新一次；使用实时识别模型（如阿里云百炼的 qwen-audio-3.1-asr-flash-streaming）时，说话时就已识别，录音结束后只补最后一句。关闭后不显示这些文字，识别结果不变：实时识别模型仍边说边识别；内置服务不再发送预览请求，在「边说边识别」和「边说边输入」中仍逐句识别。",
       /** The library's streaming model (`local_preview`). */
       local: "本地模型预览",
       localHelp:
@@ -2978,9 +2978,9 @@ export const zhCN = {
       /** §12, §14.3: 边说边输入 typed sentences before the window changed; the rest was copied. */
       doneTargetChangedRest: "窗口已切换，余下 {n} 字已复制",
       /** §12, §14.3: while listening, a sentence of 边说边输入 found another window in front. */
-      switchedNotice: "窗口已切换，余下的文字松开后复制",
+      switchedNotice: "窗口已切换，余下的文字录音结束后复制",
       /** §12: the live session that writes a streaming take's text stopped while listening. */
-      streamDegradedNotice: "实时识别中断，松开后补齐其余文字",
+      streamDegradedNotice: "实时识别中断，录音结束后补齐其余文字",
       editDoneTargetChanged: "窗口已切换，改写结果已复制",
       /** docs/dictation.md §14.9: GNOME's 远程桌面 window was cancelled or closed. */
       doneRemoteDenied: "未获准远程交互，文字已复制",
@@ -3428,7 +3428,7 @@ export const zhCN = {
       activationHelp: "设置按下与松开快捷键时如何开始和结束录音。",
       holdThreshold: "短按判定阈值",
       holdThresholdHelp: "松开时按住不足这个时长算短按，录音锁定继续；范围 50–5000 毫秒。",
-      extraRecording: "松开后继续录音",
+      extraRecording: "停止后继续录音",
       extraRecordingHelp:
         "停止后继续录音的时长，用于录全最后几个字；0 为立即停止；范围 0–5000 毫秒。",
       immediateStop: "立即停止",
@@ -3448,7 +3448,7 @@ export const zhCN = {
       editNeedsRefine: "需要 AI 服务：请在「模型与服务」的「AI 模型」页添加并设为当前",
       /** docs/dictation.md §36: the home key. */
       homeShortcutHelp:
-        "按住这个快捷键说一句话（「打开客厅灯」「客厅温度是多少」），Voltip 识别后交给你在「智能家居」中设置的 Home Assistant，不输入任何文字。",
+        "用这个快捷键说一句话（「打开客厅灯」「客厅温度是多少」），Voltip 识别后交给你在「智能家居」中设置的 Home Assistant，不输入任何文字。",
       homeNone: "未设置",
       homeRecord: "录制",
       homeRecordLabel: "录制 · 家居",
@@ -3512,7 +3512,7 @@ export const zhCN = {
       },
       solo: {
         label: "单键触发",
-        help: "按住一个键或鼠标键即可说话，无需组合键。它与上面的快捷键同时有效，并遵循录音方式。按住它时再按第二键以外的键（例如右 Ctrl + C）会被视为普通快捷键，本次录音将取消。",
+        help: "只用一个键或鼠标键即可说话，无需组合键。它与上面的快捷键同时有效，并遵循录音方式。按住它时再按第二键以外的键（例如右 Ctrl + C）会被视为普通快捷键，本次录音将取消。",
         select: "单键触发的按键",
         off: "关闭",
         watching: "已生效",
@@ -3807,7 +3807,7 @@ export const zhCN = {
     },
     /** 智能家居 (docs/dictation.md §36): the user's Home Assistant. */
     smartHome: {
-      lede: "按住「家居」快捷键说一句话，Voltip 识别后交给你自己的 Home Assistant 执行，悬浮窗显示它的回答。指令不会输入到任何应用，也不保存到听写历史。",
+      lede: "用「家居」快捷键说一句话，Voltip 识别后交给你自己的 Home Assistant 执行，悬浮窗显示它的回答。指令不会输入到任何应用，也不保存到听写历史。",
       connectionTitle: "Home Assistant",
       url: "地址",
       urlHelp:
@@ -3830,7 +3830,7 @@ export const zhCN = {
       testOkBare: "已连接 · {ms} ms",
       testFailed: "未能连接：{reason}",
       shortcut: "家居快捷键",
-      shortcutHelp: "按住它说出指令；在「说话」中设置。",
+      shortcutHelp: "用它说出指令；在「说话」中设置。",
       shortcutNone: "未设置",
       shortcutOpen: "设置快捷键",
       names: "名称同步",
@@ -5110,7 +5110,7 @@ export const zhCN = {
       copy_last_hotkey: "快捷键 热键 剪贴板 上次结果 最近一次",
       learn_hotkey: "快捷键 热键 纠错 改正 学习 记住改动 词典",
       home_hotkey: "快捷键 热键 智能家居 Home Assistant 开灯",
-      extra_recording: "尾音 延迟停止 多录 最后几个字 截断",
+      extra_recording: "松开后继续录音 尾音 延迟停止 多录 最后几个字 截断",
       hold_threshold: "短按 长按 判定 锁定 毫秒",
       ready_sound: "就绪音 提示音 开始提示 声音 蜂鸣 蓝牙耳机",
       shortcut_support: "快捷键命令 命令行 Wayland X11 合成器 全局快捷键 快捷键无效 热键",

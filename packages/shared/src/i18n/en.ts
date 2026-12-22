@@ -133,8 +133,8 @@ export const en: Messages = {
       stop: "Stop recording",
       copyText: "Copy text",
       label: {
-        armed: "Ready · hold to talk",
-        listening: "Recording · release to finish",
+        armed: "Ready · press the shortcut to talk",
+        listening: "Recording",
         locked: "Hands-free · press again to finish",
         processing: "Transcribing",
         inserted: "Inserted",
@@ -144,7 +144,7 @@ export const en: Messages = {
       },
       caption: {
         armed: "armed · ready · shortcut active",
-        listening: "listening · recording · release to finish",
+        listening: "listening · recording",
         locked: "locked · hands-free · press again to finish",
         processing: "processing · transcribing → polishing · waveform frozen and faded + shimmer",
         inserted: "inserted · accent border flashes one frame · fades after 600 ms",
@@ -641,10 +641,9 @@ export const en: Messages = {
       live_inject: "Type as you speak",
     },
     description: {
-      whole_take:
-        "After you release the shortcut, the whole recording is transcribed, polished and inserted at once.",
+      whole_take: "When the recording ends, it is transcribed, polished and inserted at once.",
       streaming_final:
-        "Sentences settle while you speak; release only finishes the last one. Polish still runs once at the end.",
+        "Sentences settle while you speak, so only the last one is left when the recording ends. Polish still runs once at the end.",
       live_inject:
         "Each sentence is typed into the current window once it settles. Polish is not available in this mode, and cancelling does not remove text already typed.",
     },
@@ -863,7 +862,7 @@ export const en: Messages = {
       livePreview: "Live preview",
       liveDegraded: "Live preview stopped · the final text is unaffected",
       liveDegradedStreaming:
-        "Live transcription stopped · the rest is transcribed all at once after you release",
+        "Live transcription stopped · the rest is transcribed all at once when the recording ends",
     },
     session: {
       saved: "Time saved",
@@ -1334,7 +1333,7 @@ export const en: Messages = {
     },
     timing: {
       none: "Timing not recorded",
-      title: "Timing · from releasing the shortcut to insertion",
+      title: "Timing · from the end of recording to insertion",
       /** An imported audio or video file (docs/dictation.md §31): recognising and polishing it. */
       titleImport: "Timing · importing this file",
       label: "Timing breakdown",
@@ -1949,28 +1948,28 @@ export const en: Messages = {
       preview: "Live preview",
       hotwords: "Hot words",
       realtimeHelp:
-        "Realtime: it recognises while you speak, so only the last sentence is left after you let go.",
+        "Realtime: it recognises while you speak, so only the last sentence is left when the recording ends.",
       realtimeHiddenHelp:
-        "Realtime: it recognises while you speak, so only the last sentence is left after you let go; “Provider's live text” is off, so the overlay does not show the provider's words.",
+        "Realtime: it recognises while you speak, so only the last sentence is left when the recording ends; “Provider's live text” is off, so the overlay does not show the provider's words.",
       previewHelp:
-        "The built-in service shows a preview while you speak, updated about every 2 seconds, and recognises the whole recording after you let go.",
-      wholeHelp: "Recognises the whole recording after you let go.",
+        "The built-in service shows a preview while you speak, updated about every 2 seconds, and recognises the whole recording when it ends.",
+      wholeHelp: "Recognises the whole recording when it ends.",
       wholePreviewHelp:
-        "Recognises the whole recording after you let go; to see words while you speak, turn on “Local model preview” under Settings › Speaking and download its model.",
+        "Recognises the whole recording when it ends; to see words while you speak, turn on “Local model preview” under Settings › Speaking and download its model.",
       wholeLocalHelp:
-        "Recognises the whole recording after you let go; the Live preview model on this computer shows a preview while you speak.",
+        "Recognises the whole recording when it ends; the Live preview model on this computer shows a preview while you speak.",
       streamingPreviewHelp:
-        "In “While you speak” and “Type as you speak”, the built-in service recognises each sentence once you finish it, so only the last one is left after you let go; it shows a preview while you speak, updated about every 2 seconds.",
+        "In “While you speak” and “Type as you speak”, the built-in service recognises each sentence once you finish it, so only the last one is left when the recording ends; it shows a preview while you speak, updated about every 2 seconds.",
       streamingLocalHelp:
-        "In “While you speak” and “Type as you speak”, the built-in service recognises each sentence once you finish it, so only the last one is left after you let go; the Live preview model on this computer shows a preview while you speak.",
+        "In “While you speak” and “Type as you speak”, the built-in service recognises each sentence once you finish it, so only the last one is left when the recording ends; the Live preview model on this computer shows a preview while you speak.",
       streamingHiddenHelp:
-        "In “While you speak” and “Type as you speak”, the built-in service recognises each sentence once you finish it, so only the last one is left after you let go; no words are shown while you speak.",
+        "In “While you speak” and “Type as you speak”, the built-in service recognises each sentence once you finish it, so only the last one is left when the recording ends; no words are shown while you speak.",
       hotwordsHelp: "The dictionary's terms go to the service as hot words.",
       promptHelp: "The dictionary's terms go to the service as a prompt.",
       noGlossaryHelp:
         "This service takes no terms: the dictionary corrects the text after recognition, and AI polish gets the terms when it is on.",
       iflytekSentenceHelp:
-        "iFlytek dictation settles one sentence at a time (after a 10-second pause or 55 seconds of speech): “Type as you speak” types it when you release.",
+        "iFlytek dictation settles one sentence at a time (after a 10-second pause or 55 seconds of speech): “Type as you speak” types it when the recording ends.",
     },
     field: {
       model: "Model",
@@ -2303,10 +2302,10 @@ export const en: Messages = {
     installedCount: "{installed} / {total} installed",
     livePreview: {
       title: "Live preview",
-      note: "While you hold the shortcut, the overlay shows the words as you speak, with a tag saying where they come from. With both switches on, the provider's words come first; the local model is used only when the provider gives none.",
+      note: "While you speak, the overlay shows the words as you say them, with a tag saying where they come from. With both switches on, the provider's words come first; the local model is used only when the provider gives none.",
       provider: "Provider's live text",
       providerHelp:
-        "With the built-in service, the preview updates about every 2 seconds; with a realtime model (such as Model Studio's qwen-audio-3.1-asr-flash-streaming) the words are transcribed as you speak and release only finishes the last sentence. Off, these words are not shown and the result does not change: a realtime model still transcribes as you speak, and the built-in service sends no preview requests but still transcribes each sentence in “While you speak” and “Type as you speak”.",
+        "With the built-in service, the preview updates about every 2 seconds; with a realtime model (such as Model Studio's qwen-audio-3.1-asr-flash-streaming) the words are transcribed as you speak and only the last sentence is left when the recording ends. Off, these words are not shown and the result does not change: a realtime model still transcribes as you speak, and the built-in service sends no preview requests but still transcribes each sentence in “While you speak” and “Type as you speak”.",
       local: "Local model preview",
       localHelp:
         "When the provider gives no live text, or “Provider's live text” is off, the Live preview model below transcribes on this computer and shows the words; download it first. With the built-in service or a realtime model, it is only shown and does not change the final text.",
@@ -2936,8 +2935,9 @@ export const en: Messages = {
       /** docs/dictation.md §14.3: the window changed while the take was processed. */
       doneTargetChanged: "Window changed · text copied",
       doneTargetChangedRest: "Window changed · remaining {n} chars copied",
-      switchedNotice: "Window changed · the rest is copied when you release",
-      streamDegradedNotice: "Live transcription stopped · the rest is added when you release",
+      switchedNotice: "Window changed · the rest is copied when the recording ends",
+      streamDegradedNotice:
+        "Live transcription stopped · the rest is added when the recording ends",
       editDoneTargetChanged: "Window changed · rewrite copied",
       /** docs/dictation.md §14.9: GNOME's Remote Desktop window was cancelled or closed. */
       doneRemoteDenied: "Remote interaction not allowed · text copied",
@@ -3392,7 +3392,7 @@ export const en: Messages = {
       holdThreshold: "Short-press threshold",
       holdThresholdHelp:
         "A release before holding this long counts as a short press and locks the take; 50–5000 ms.",
-      extraRecording: "Keep recording after release",
+      extraRecording: "Keep recording after stopping",
       extraRecordingHelp:
         "Keep the microphone open this long after the stop to catch the tail; 0 stops at once; 0–5000 ms.",
       immediateStop: "Stop at once",
@@ -3412,7 +3412,7 @@ export const en: Messages = {
       editNeedsRefine:
         "Needs an AI service: add one under Models and services › AI models and set it as current",
       homeShortcutHelp:
-        "Hold this shortcut and say a command (“turn on the living room light”, “what's the temperature in the living room”): Voltip recognises it and hands it to the Home Assistant set up under Smart home. Nothing is typed.",
+        "Use this shortcut to say a command (“turn on the living room light”, “what's the temperature in the living room”): Voltip recognises it and hands it to the Home Assistant set up under Smart home. Nothing is typed.",
       homeNone: "Not set",
       homeRecord: "Record",
       homeRecordLabel: "Record · Smart home",
@@ -3479,7 +3479,7 @@ export const en: Messages = {
       },
       solo: {
         label: "Single-key trigger",
-        help: "Hold one key or mouse button to talk, no key combination needed. It works alongside the shortcut above and follows the recording mode. Pressing a key other than a second key while holding it (Right Ctrl + C, say) counts as an ordinary shortcut, and that recording is cancelled.",
+        help: "Talk with a single key or mouse button, no key combination needed. It works alongside the shortcut above and follows the recording mode. Pressing a key other than a second key while holding it (Right Ctrl + C, say) counts as an ordinary shortcut, and that recording is cancelled.",
         select: "Single-key trigger",
         off: "Off",
         watching: "Active",
@@ -3791,7 +3791,7 @@ export const en: Messages = {
       },
     },
     smartHome: {
-      lede: "Hold the smart home shortcut and say a command: Voltip recognises it and hands it to your own Home Assistant, and the overlay shows the answer. The command is not typed into any app or kept in the dictation history.",
+      lede: "Say a command with the smart home shortcut: Voltip recognises it and hands it to your own Home Assistant, and the overlay shows the answer. The command is not typed into any app or kept in the dictation history.",
       connectionTitle: "Home Assistant",
       url: "Address",
       urlHelp:
@@ -3815,7 +3815,7 @@ export const en: Messages = {
       testOkBare: "Connected · {ms} ms",
       testFailed: "Could not connect: {reason}",
       shortcut: "Smart home shortcut",
-      shortcutHelp: "Hold it and say the command; set it in Speaking.",
+      shortcutHelp: "Say the command with it; set it in Speaking.",
       shortcutNone: "Not set",
       shortcutOpen: "Set shortcut",
       names: "Name sync",
@@ -5132,7 +5132,7 @@ export const en: Messages = {
       copy_last_hotkey: "shortcut hotkey clipboard latest result",
       learn_hotkey: "shortcut hotkey correct learn from edits fix dictionary",
       home_hotkey: "shortcut hotkey smart home assistant lights",
-      extra_recording: "tail delay stop last words cut off",
+      extra_recording: "keep recording after release tail delay stop last words cut off",
       hold_threshold: "short press long press lock milliseconds",
       ready_sound: "ready tone beep start sound cue bluetooth headset",
       shortcut_support:

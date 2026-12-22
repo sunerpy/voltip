@@ -101,6 +101,34 @@ const SPEC_SHEET_ONLY: readonly string[] = [
  *  words other programs use. Only the catalogue reads them, and only to compare. */
 const SEARCH_KEYWORDS = "settingsSearch.keywords.";
 
+/** What may speak of holding and releasing: the ways to start and stop a take that hold the key, a
+ *  key held for its second key, the recorder and the check of the keys, the pill dragged by hand,
+ *  and the phone's button. Everything else is read under every way (按一下开始，再按一下结束 is a
+ *  new install's), where a release ends nothing: it says 录音结束后. */
+const ABOUT_HOLDING: readonly string[] = [
+  "activation.",
+  "home.hero.hint.hold",
+  "onboarding.lede.trial.hold",
+  "onboarding.trial.placeholder.hold",
+  "onboarding.hotkey.edge",
+  "settings.hotkey.capabilities.hold",
+  "settings.hotkey.recording",
+  "settings.hotkey.activationHelp",
+  "settings.hotkey.holdThresholdHelp",
+  "settings.hotkey.modes.lede",
+  "settings.hotkey.solo.help",
+  "settings.appearance.overlayHelpMovable",
+  "ui.pill.label.cancel-armed",
+  "ui.pill.caption.cancel-armed",
+  "devices.live.",
+  "mobile.welcome.intro",
+  "mobile.mic.",
+  "mobile.bubble.",
+  "mobile.feedback.pasteReady",
+];
+/** Where the English "release" is a version. */
+const EN_RELEASES: readonly string[] = ["settings.brief.about.", "update.", "mobile.about."];
+
 function specSheetOnly(path: string): boolean {
   return SPEC_SHEET_ONLY.some((key) => (key.endsWith(".") ? path.startsWith(key) : path === key));
 }
@@ -159,6 +187,26 @@ describe("interface copy", () => {
         if (CRYPTO.test(text) && !TECHNICAL_KEYS.has(path)) {
           offenders.push(`${locale} ${path}: cipher names belong in a technical-details line`);
         }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it("regression: only the texts about holding a key speak of holding and releasing it", () => {
+    const offenders: string[] = [];
+    for (const locale of LOCALES) {
+      const chinese = locale.startsWith("zh-");
+      if (!chinese && locale !== "en") continue;
+      const holding = chinese
+        ? /按住|松开|松手|放开|鬆開|鬆手|放開/
+        : /\b(?:hold|holding|release|releasing|let go|letting go)\b/i;
+      const exempt = chinese ? ABOUT_HOLDING : [...ABOUT_HOLDING, ...EN_RELEASES];
+      const tree: MessageTree = MESSAGES[locale];
+      for (const path of leafPaths(tree)) {
+        if (specSheetOnly(path) || path.startsWith(SEARCH_KEYWORDS)) continue;
+        if (exempt.some((key) => path.startsWith(key))) continue;
+        const text = leafText(tree, path);
+        if (holding.test(text)) offenders.push(`${locale} ${path}: ${text}`);
       }
     }
     expect(offenders).toEqual([]);

@@ -360,7 +360,7 @@ describe("a provider's sheet", () => {
     const sheet = await openSheet("settings-speech", "asr", "stepfun", "阶跃星辰");
     // The two lines: how the model hears a take, then where the dictionary's terms go.
     expect(sheet.getByTestId("provider-abilities-help")).toHaveTextContent(
-      "松开后识别整段录音。词典的词条作为热词发给识别服务。",
+      "录音结束后识别整段录音。词典的词条作为热词发给识别服务。",
     );
     await fireEvent.press(sheet.getByTestId("provider-model"));
     const list = await screen.findByTestId("provider-model-sheet");
@@ -369,7 +369,7 @@ describe("a provider's sheet", () => {
     await fireEvent.press(stream);
     await waitFor(() => {
       expect(sheet.getByTestId("provider-abilities-help")).toHaveTextContent(
-        "边说边识别：说话时就开始识别，松开后只等最后一句。词典的词条作为提示词发给识别服务。",
+        "边说边识别：说话时就开始识别，录音结束后只等最后一句。词典的词条作为提示词发给识别服务。",
       );
     });
   });
