@@ -96,6 +96,15 @@ export const zhCN = {
       pin: "固定侧栏",
       edge: "显示侧栏",
     },
+    /** `MicButton`: what pressing it does, or what is running. */
+    mic: {
+      idle: "开始录音",
+      recording: "结束录音",
+      transcribing: "正在识别",
+      polishing: "正在润色",
+      done: "已完成，再次录音",
+      error: "出错，重新录音",
+    },
     themeSwitch: { label: "主题" },
     dialog: { escCancel: "取消" },
     drawer: { close: "关闭" },

@@ -1,0 +1,138 @@
+import { act, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MIC_BUTTON_STATES, MicButton } from "./MicButton";
+
+const rings = () => [...document.querySelectorAll<HTMLElement>("[data-ring]")];
+const ringSizes = () => rings().map((ring) => ring.style.transform);
+const turning = () => document.querySelectorAll('[class*="vt-spin"]');
+
+describe("MicButton", () => {
+  afterEach(() => {
+    delete document.documentElement.dataset["reduceMotion"];
+  });
+
+  it("names what pressing it does in each state, with a glyph for each outcome", () => {
+    const names: string[] = [];
+    const glyphs: (string | undefined)[] = [];
+    for (const state of MIC_BUTTON_STATES) {
+      const { unmount } = render(<MicButton state={state} />);
+      const button = screen.getByRole("button");
+      expect(button).toHaveAttribute("data-state", state);
+      expect(button.getAttribute("aria-busy")).toBe(
+        state === "transcribing" || state === "polishing" ? "true" : null,
+      );
+      names.push(button.getAttribute("aria-label") ?? "");
+      glyphs.push(button.querySelector<SVGElement>("svg[data-icon]")?.dataset["icon"]);
+      unmount();
+    }
+    expect(names).toEqual([
+      "开始录音",
+      "结束录音",
+      "正在识别",
+      "正在润色",
+      "已完成，再次录音",
+      "出错，重新录音",
+    ]);
+    expect(glyphs).toEqual(["mic", "mic", "mic", "sparkles", "check", "alert"]);
+  });
+
+  it("is a button for the mouse and the keyboard, in the size it is given", async () => {
+    const user = userEvent.setup();
+    const onClick = vi.fn();
+    const { rerender } = render(
+      <MicButton state="idle" size={72} label="开始说话" className="extra" onClick={onClick} />,
+    );
+    const button = screen.getByRole("button", { name: "开始说话" });
+    expect(button).toHaveStyle({ width: "72px", height: "72px" });
+    expect(button.style.getPropertyValue("--mic")).toBe("72px");
+    expect(button).toHaveClass("extra", "focus-visible:ring-4");
+    await user.click(button);
+    await user.tab({ shift: true });
+    await user.tab();
+    expect(button).toHaveFocus();
+    await user.keyboard("{Enter} ");
+    expect(onClick).toHaveBeenCalledTimes(3);
+    rerender(<MicButton state="idle" disabled onClick={onClick} />);
+    await user.click(screen.getByRole("button"));
+    expect(onClick).toHaveBeenCalledTimes(3);
+  });
+
+  it("its rings follow the loudness while recording, and stay apart from the ball in a pause", () => {
+    const { rerender } = render(<MicButton state="idle" level={0.8} />);
+    expect(rings()).toHaveLength(0);
+    rerender(<MicButton state="recording" level={0} />);
+    const quiet = ringSizes();
+    expect(quiet).toHaveLength(3);
+    for (const size of quiet)
+      expect(Number(/scale\(([\d.]+)\)/.exec(size)?.[1])).toBeGreaterThan(1.1);
+    rerender(<MicButton state="recording" level={0.9} />);
+    const loud = ringSizes();
+    expect(loud).not.toEqual(quiet);
+    // A level out of range is held to it.
+    rerender(<MicButton state="recording" level={7} />);
+    const clipped = ringSizes();
+    rerender(<MicButton state="recording" level={1} />);
+    expect(ringSizes()).toEqual(clipped);
+  });
+
+  it("an arc turns while recognising and a band of colour while polishing", () => {
+    const { rerender } = render(<MicButton state="transcribing" />);
+    expect(turning()).toHaveLength(1);
+    expect(document.querySelector("svg.mic-orbit circle")).not.toBeNull();
+    rerender(<MicButton state="polishing" />);
+    expect(turning()).toHaveLength(1);
+    expect(document.querySelector(".mic-flow")).not.toBeNull();
+    for (const state of ["idle", "recording", "done", "error"] as const) {
+      rerender(<MicButton state={state} />);
+      expect(turning(), `turning while ${state}`).toHaveLength(0);
+    }
+  });
+
+  it("stands still with 减少动态效果, also when it is turned on while recording", async () => {
+    const { rerender } = render(<MicButton state="recording" level={0.1} />);
+    await act(async () => {
+      document.documentElement.dataset["reduceMotion"] = "true";
+      await Promise.resolve();
+    });
+    const still = ringSizes();
+    expect(still).toHaveLength(3);
+    rerender(<MicButton state="recording" level={1} />);
+    expect(ringSizes()).toEqual(still);
+    for (const ring of rings()) expect(ring).not.toHaveClass("transition-transform");
+    rerender(<MicButton state="transcribing" />);
+    expect(document.querySelector("svg.mic-orbit")).not.toBeNull();
+    expect(turning()).toHaveLength(0);
+    rerender(<MicButton state="polishing" />);
+    expect(turning()).toHaveLength(0);
+  });
+
+  it("stands still when the system asks for less motion, and follows a change of it", () => {
+    const original = Object.getOwnPropertyDescriptor(window, "matchMedia");
+    let matches = true;
+    const listeners = new Set<() => void>();
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      value: (query: string) => ({
+        get matches() {
+          return matches && query === "(prefers-reduced-motion: reduce)";
+        },
+        addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+        removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+      }),
+    });
+    try {
+      const { unmount } = render(<MicButton state="transcribing" />);
+      expect(turning()).toHaveLength(0);
+      act(() => {
+        matches = false;
+        for (const listener of listeners) listener();
+      });
+      expect(turning()).toHaveLength(1);
+      unmount();
+      expect(listeners.size).toBe(0);
+    } finally {
+      if (original === undefined) delete (window as { matchMedia?: unknown }).matchMedia;
+      else Object.defineProperty(window, "matchMedia", original);
+    }
+  });
+});

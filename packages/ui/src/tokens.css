@@ -90,6 +90,12 @@
   --key-base: 40%;
   --key-rim: 26%;
   --key-cast: rgb(58 76 140 / 0.16);
+  --mic-base: #ffffff;
+  --mic-top: 0%;
+  --mic-mid: 6%;
+  --mic-bottom: 24%;
+  --mic-shine: 0.9;
+  --mic-on: initial;
   --scrim: #181d36;
   --mark: #ffefb0;
   --float: #ffffff;
@@ -185,6 +191,12 @@
   --key-base: 30%;
   --key-rim: 20%;
   --key-cast: rgb(0 0 0 / 0.4);
+  --mic-base: var(--surface);
+  --mic-top: 42%;
+  --mic-mid: 55%;
+  --mic-bottom: 72%;
+  --mic-shine: 0.22;
+  --mic-on: #ffffff;
   --scrim: #000000;
   --mark: #4a3f16;
   --float: #212636;
@@ -280,6 +292,12 @@
   --key-base: 40%;
   --key-rim: 26%;
   --key-cast: rgb(140 74 58 / 0.16);
+  --mic-base: #ffffff;
+  --mic-top: 0%;
+  --mic-mid: 6%;
+  --mic-bottom: 24%;
+  --mic-shine: 0.9;
+  --mic-on: initial;
   --scrim: #2b1d2a;
   --mark: #ffefb0;
   --float: #ffffff;
@@ -375,6 +393,12 @@
   --key-base: 30%;
   --key-rim: 20%;
   --key-cast: rgb(0 0 0 / 0.4);
+  --mic-base: var(--surface);
+  --mic-top: 42%;
+  --mic-mid: 55%;
+  --mic-bottom: 72%;
+  --mic-shine: 0.22;
+  --mic-on: #ffffff;
   --scrim: #000000;
   --mark: #4a3f16;
   --float: #2c2538;
@@ -470,6 +494,12 @@
   --key-base: 40%;
   --key-rim: 26%;
   --key-cast: rgb(31 102 112 / 0.16);
+  --mic-base: #ffffff;
+  --mic-top: 0%;
+  --mic-mid: 6%;
+  --mic-bottom: 24%;
+  --mic-shine: 0.9;
+  --mic-on: initial;
   --scrim: #10282f;
   --mark: #ffefb0;
   --float: #ffffff;
@@ -565,6 +595,12 @@
   --key-base: 30%;
   --key-rim: 20%;
   --key-cast: rgb(0 0 0 / 0.4);
+  --mic-base: var(--surface);
+  --mic-top: 42%;
+  --mic-mid: 55%;
+  --mic-bottom: 72%;
+  --mic-shine: 0.22;
+  --mic-on: #ffffff;
   --scrim: #000000;
   --mark: #4a3f16;
   --float: #1d2b32;
@@ -660,6 +696,12 @@
   --key-base: 40%;
   --key-rim: 26%;
   --key-cast: rgb(58 76 140 / 0.16);
+  --mic-base: #ffffff;
+  --mic-top: 0%;
+  --mic-mid: 6%;
+  --mic-bottom: 24%;
+  --mic-shine: 0.9;
+  --mic-on: initial;
   --scrim: #181d36;
   --mark: #ffefb0;
   --float: #ffffff;
@@ -753,6 +795,12 @@
   --key-base: 30%;
   --key-rim: 20%;
   --key-cast: rgb(0 0 0 / 0.4);
+  --mic-base: var(--surface);
+  --mic-top: 42%;
+  --mic-mid: 55%;
+  --mic-bottom: 72%;
+  --mic-shine: 0.22;
+  --mic-on: #ffffff;
   --scrim: #000000;
   --mark: #4a3f16;
   --float: #1e202a;
@@ -846,6 +894,12 @@
   --key-base: 40%;
   --key-rim: 26%;
   --key-cast: rgb(122 85 52 / 0.16);
+  --mic-base: #ffffff;
+  --mic-top: 0%;
+  --mic-mid: 6%;
+  --mic-bottom: 24%;
+  --mic-shine: 0.9;
+  --mic-on: initial;
   --scrim: #2c231c;
   --mark: #ffefb0;
   --float: #fffcf6;
@@ -940,6 +994,12 @@
   --key-base: 30%;
   --key-rim: 20%;
   --key-cast: rgb(0 0 0 / 0.4);
+  --mic-base: var(--surface);
+  --mic-top: 42%;
+  --mic-mid: 55%;
+  --mic-bottom: 72%;
+  --mic-shine: 0.22;
+  --mic-on: #ffffff;
   --scrim: #000000;
   --mark: #4a3f16;
   --float: #2d3344;
@@ -997,6 +1057,8 @@
   /* A shadow that is not there is `0 0 #0000`, never `none`, which would void Tailwind's list. */
   --field-shadow: 0 0 #0000;
   --primary-glow: 0 8px 20px 0 color-mix(in srgb, var(--primary) 28%, transparent);
+  /* The microphone button while recording: white reads on it in every theme. */
+  --mic-live: color-mix(in srgb, var(--fn-talk) 82%, #0a3fb0);
   /* Stat tiles (docs/dictation.md §4.5): how much of a span's hue a tile takes, and what lights the
    * total. */
   --tile-tint: 8%;
@@ -2179,6 +2241,89 @@
     0 0.3em 0.5em 0 var(--key-cast);
   margin-bottom: 0.18em;
 }
+/* The microphone button (`MicButton`): `--mic` is its diameter. A state sets the hue; the glyph takes
+   the shade of that hue that reads on the ball, white on the dark themes. */
+@utility mic-talk {
+  --mic-hue: var(--fn-talk);
+  --mic-glyph: var(--mic-on, var(--fn-talk-icon));
+}
+@utility mic-polish {
+  --mic-hue: var(--fn-polish);
+  --mic-glyph: var(--mic-on, var(--fn-polish-icon));
+}
+@utility mic-ok {
+  --mic-hue: var(--fn-ok);
+  --mic-glyph: var(--mic-on, var(--fn-ok-icon));
+}
+@utility mic-warn {
+  --mic-hue: var(--fn-warn);
+  --mic-glyph: var(--mic-on, var(--fn-warn-icon));
+}
+@utility mic-glyph {
+  color: var(--mic-glyph);
+}
+@utility mic-ball {
+  border: max(1px, calc(var(--mic) * 0.0133)) solid
+    color-mix(in srgb, var(--mic-hue) 62%, transparent);
+  border-radius: 50%;
+  background:
+    radial-gradient(
+      ellipse 32% 18% at 50% 20%,
+      rgb(255 255 255 / var(--mic-shine)),
+      transparent 100%
+    ),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--mic-hue) var(--mic-top), var(--mic-base)),
+      color-mix(in srgb, var(--mic-hue) var(--mic-mid), var(--mic-base)) 45%,
+      color-mix(in srgb, var(--mic-hue) var(--mic-bottom), var(--mic-base))
+    );
+  box-shadow:
+    0 calc(var(--mic) * 0.1) calc(var(--mic) * 0.217) 0
+      color-mix(in srgb, var(--mic-hue) 28%, transparent),
+    inset 0 calc(var(--mic) * -0.066) calc(var(--mic) * 0.133) 0
+      color-mix(in srgb, var(--mic-hue) 16%, transparent);
+}
+/* Recording: solid, the one place the talking blue fills a control. */
+@utility mic-ball-live {
+  border-radius: 50%;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--fn-talk) 68%, #ffffff),
+    var(--mic-live) 42%,
+    color-mix(in srgb, var(--mic-live) 78%, #000000)
+  );
+  box-shadow: 0 calc(var(--mic) * 0.1) calc(var(--mic) * 0.25) 0
+    color-mix(in srgb, var(--fn-talk) 42%, transparent);
+}
+@utility mic-glyph-live {
+  color: #ffffff;
+}
+@utility mic-halo {
+  inset: calc(var(--mic) * -0.108);
+  border: 1px solid color-mix(in srgb, var(--mic-hue) 20%, transparent);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--mic-hue) 8%, transparent);
+}
+@utility mic-ring {
+  border-radius: 50%;
+  border: 1.5px solid var(--fn-talk);
+  background: color-mix(in srgb, var(--fn-talk) 22%, transparent);
+}
+/* The band a working ball wears: an arc while recognising, a flow of colours while polishing. */
+@utility mic-orbit {
+  inset: calc(var(--mic) * -0.092);
+}
+@utility mic-flow {
+  border-radius: 50%;
+  background: conic-gradient(
+    var(--fn-polish),
+    var(--fn-translate),
+    color-mix(in srgb, var(--fn-polish) 60%, #ffffff),
+    var(--fn-polish)
+  );
+  mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000000 calc(100% - 4.5px));
+}
 /* A range input drawn as a track filled up to a white thumb; `--filled` is how far. */
 @utility slider {
   height: 24px;
@@ -2252,6 +2397,11 @@
   50% {
     transform: scale(0.85);
     opacity: 0.6;
+  }
+}
+@keyframes vt-spin {
+  to {
+    transform: rotate(360deg);
   }
 }
 @keyframes vt-indeterminate {

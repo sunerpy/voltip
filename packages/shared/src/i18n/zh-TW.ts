@@ -97,6 +97,15 @@ export const zhTW: Messages = {
       pin: "固定側欄",
       edge: "顯示側欄",
     },
+    /** `MicButton`: what pressing it does, or what is running. */
+    mic: {
+      idle: "開始錄音",
+      recording: "結束錄音",
+      transcribing: "正在辨識",
+      polishing: "正在潤飾",
+      done: "已完成，再次錄音",
+      error: "發生錯誤，重新錄音",
+    },
     themeSwitch: { label: "主題" },
     dialog: { escCancel: "取消" },
     drawer: { close: "關閉" },

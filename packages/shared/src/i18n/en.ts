@@ -98,6 +98,15 @@ export const en: Messages = {
       pin: "Pin the sidebar",
       edge: "Show the sidebar",
     },
+    /** `MicButton`: what pressing it does, or what is running. */
+    mic: {
+      idle: "Start recording",
+      recording: "Stop recording",
+      transcribing: "Recognizing",
+      polishing: "Polishing",
+      done: "Done, record again",
+      error: "Failed, record again",
+    },
     themeSwitch: { label: "Theme" },
     dialog: { escCancel: "Cancel" },
     drawer: { close: "Close" },

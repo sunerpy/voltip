@@ -455,6 +455,25 @@ describe("text over the lights", () => {
         `${theme} ${role}`,
       ).toBeGreaterThanOrEqual(4.5);
   });
+
+  it.each(THEME_IDS)("the microphone's glyph reads on its ball in every state in %s", (theme) => {
+    const share = (name: string) => Number.parseFloat(value(theme, name)) / 100;
+    const ball = value(theme, "mic-base");
+    for (const name of ["talk", "polish", "ok", "warn"]) {
+      const on = value(theme, "mic-on");
+      const glyph = on === "initial" ? color(theme, `fn-${name}-icon`) : on;
+      const hue = rgbOf(color(theme, `fn-${name}`));
+      // The glyph spans the middle of the ball: from 45 % of its height to about 70 %.
+      const middle = [share("mic-mid"), (share("mic-mid") + share("mic-bottom")) / 2];
+      expect(
+        lowest(
+          glyph,
+          middle.map((part) => over(hue, part, ball)),
+        ),
+        `${theme} ${name} mic`,
+      ).toBeGreaterThanOrEqual(3);
+    }
+  });
 });
 
 const appearance = {
