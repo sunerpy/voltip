@@ -1,5 +1,6 @@
 import { Button, FunctionIcon, type FunctionKind, Icon, Popover, cx, useT } from "@voltip/ui";
 import type { ReactNode } from "react";
+import { ROW_PAD } from "./row-pad";
 
 export interface ServiceRowProps {
   kind: FunctionKind;
@@ -8,10 +9,10 @@ export interface ServiceRowProps {
   name: string;
   /** The model or the device in use, for the row's accessible name. */
   value: string;
-  /** Short tags after the name. */
-  tags?: ReactNode;
-  /** The line under the name. */
+  /** What stands after the name: the model, the device. */
   children: ReactNode;
+  /** Short tags at the end of the line. */
+  tags?: ReactNode;
   /** What the row switches without opening. */
   controls?: ReactNode;
   /** The panel that opens under the row. */
@@ -24,6 +25,16 @@ export interface ServiceRowProps {
 }
 
 const GLYPH = "bg-fn-talk-soft text-fn-talk-icon";
+
+/** The parts of a row's line. The first is cut when it is too long; a later one that has no room
+ *  beside it is left out whole, and the panel says it. */
+export function ServiceLine({ children }: { children: ReactNode }) {
+  return (
+    <span className="flex h-[1.5em] min-w-0 flex-wrap content-start items-center gap-x-1 overflow-hidden leading-normal [&>*]:max-w-full [&>*]:truncate">
+      {children}
+    </span>
+  );
+}
 
 /** One of the services at work: a press anywhere on the row opens its panel, except on the switches
  *  that stand in it. */
@@ -43,7 +54,10 @@ export function ServiceRow({
   const t = useT();
   return (
     <div
-      className="group relative flex min-h-[3.6rem] items-center gap-3 rounded-row px-2.5 py-1.5 transition-colors hover:bg-nav-active hover:shadow-row"
+      className={cx(
+        "group relative flex min-h-[2.65rem] items-center gap-3 rounded-row py-1 transition-colors hover:bg-nav-active hover:shadow-row",
+        ROW_PAD,
+      )}
       data-testid={testId}
       data-state={state}>
       <Popover
@@ -52,7 +66,10 @@ export function ServiceRow({
         label={name}
         triggerLabel={t("home.services.open", { name, value })}
         className="absolute! inset-0"
-        triggerClassName="absolute inset-0 flex items-center justify-end rounded-row pr-2.5 text-fg-subtle"
+        triggerClassName={cx(
+          "absolute inset-0 flex items-center justify-end rounded-row text-fg-subtle",
+          ROW_PAD,
+        )}
         trigger={<Icon name="chevronDown" size={16} />}
         data-testid={`${testId}-open`}>
         {(close) => (
@@ -75,23 +92,24 @@ export function ServiceRow({
         )}
       </Popover>
       {icon === undefined ? (
-        <FunctionIcon kind={kind} size={32} className="pointer-events-none relative" />
+        <FunctionIcon kind={kind} size={30} className="pointer-events-none relative" />
       ) : (
         <span
           aria-hidden
           className={cx(
-            "pointer-events-none relative grid size-[32px] shrink-0 place-items-center rounded-[10px]",
+            "pointer-events-none relative grid size-[30px] shrink-0 place-items-center rounded-[10px]",
             GLYPH,
           )}>
           <Icon name={icon} size={16} />
         </span>
       )}
-      <div className="pointer-events-none relative flex min-w-0 flex-1 flex-col gap-0.5">
-        <div className="flex min-w-0 items-center gap-2">
-          <h3 className="shrink-0 text-body font-medium whitespace-nowrap text-fg">{name}</h3>
-          {tags}
-        </div>
-        <div className="flex min-w-0 items-center text-aux text-fg-muted">{children}</div>
+      <div className="pointer-events-none relative flex min-w-0 flex-1 items-center gap-2.5">
+        {/* Names of up to four characters leave what follows them in one column. */}
+        <h3 className="min-w-[4.2em] shrink-0 text-body font-medium whitespace-nowrap text-fg">
+          {name}
+        </h3>
+        <div className="min-w-0 flex-1 text-aux text-fg-muted">{children}</div>
+        {tags}
       </div>
       {controls !== undefined && (
         <div className="relative flex shrink-0 items-center gap-2">{controls}</div>

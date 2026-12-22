@@ -252,6 +252,10 @@ describe("usage of the built-in service (docs/dictation.md section 27)", () => {
         "内置服务 · 今日剩余 8 分钟",
       );
       expect(screen.getByTestId("home-refine-usage")).toHaveTextContent("· 今日剩余 14 次");
+      // The row has room for one line; the panel under it always says it.
+      await userEvent.click(screen.getByTestId("home-polish-open"));
+      expect(screen.getByTestId("home-polish-usage")).toHaveTextContent(/^今日剩余 14 次$/);
+      await userEvent.keyboard("{Escape}");
       expect(screen.getByTestId("usage-notice-asr_near")).toHaveTextContent(
         /^明天 00:00 重置。用完后可以改用本机模型|重置。用完后可以改用本机模型/,
       );

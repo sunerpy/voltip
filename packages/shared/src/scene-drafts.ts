@@ -237,6 +237,11 @@ export function languageName(code: string, t: TFunction = zhT.t): string {
   return code;
 }
 
+/** The same name inside a sentence, without its code: 中文, English. */
+export function languageShortName(code: string, t: TFunction = zhT.t): string {
+  return languageName(code, t).split(" · ")[0] ?? code;
+}
+
 /** 跟随全局, 自动检测, the engines dialog's languages, and `current` when it is none of them. */
 export function sceneLanguageChoices(current: string, t: TFunction = zhT.t): SceneChoice<string>[] {
   const out: SceneChoice<string>[] = [

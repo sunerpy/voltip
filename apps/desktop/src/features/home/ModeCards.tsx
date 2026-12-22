@@ -132,7 +132,7 @@ export function ModeCards({ take, compact }: { take: TakeKind | undefined; compa
               running === mode && ACTIVE[mode],
               take !== undefined && running !== mode && "opacity-50",
             )}>
-            <FunctionIcon kind={mode} size={compact ? 32 : 40} className="bg-float!" />
+            <FunctionIcon kind={mode} size={compact ? 32 : 40} className="tile-tinted!" />
             <div className="flex min-w-0 flex-1 flex-col gap-1">
               <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                 <h3 className="flex items-center gap-2 text-body font-semibold text-fg">

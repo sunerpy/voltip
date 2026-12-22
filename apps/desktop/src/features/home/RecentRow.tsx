@@ -34,6 +34,7 @@ import { polishSetupRoute, useRouter } from "../../app/router";
 import { copyWithToast, useShell } from "../../app/shell-context";
 import { pasteWithToast } from "../history/paste";
 import { AppTile } from "./AppTile";
+import { ROW_PAD } from "./row-pad";
 
 const PASTE_AGAIN =
   "inline-flex h-control-sm shrink-0 items-center gap-1.5 rounded-control border border-fn-talk/35 bg-fn-talk-soft px-3 text-control font-medium text-fn-talk-text transition-colors hover:border-fn-talk/60 disabled:cursor-not-allowed disabled:opacity-50";
@@ -200,7 +201,7 @@ function EntryDetail({
     { label: t("home.recent.outcome"), value: outcomeDetailText(entry.outcome, locale) },
   ];
   return (
-    <div className="flex flex-col gap-3 px-3 pb-3" data-testid="home-row-detail">
+    <div className={cx("flex flex-col gap-3 pb-3", ROW_PAD)} data-testid="home-row-detail">
       <div className={cx("grid gap-3", spoken !== entry.text && "@min-[40rem]:grid-cols-2")}>
         {spoken !== entry.text && (
           <TextBox label={labels.raw} text={spoken} testId="home-row-raw" />
@@ -375,10 +376,10 @@ function Origin({ entry }: { entry: HistoryEntry }) {
     (entry.origin === undefined
       ? undefined
       : t(`history.origin.${entry.origin.kind}`, { device: entry.origin.device }));
-  if (name === undefined) return <span className="hidden w-[8rem] shrink-0 @min-[44rem]:block" />;
+  if (name === undefined) return <span className="hidden w-[7rem] shrink-0 @min-[44rem]:block" />;
   return (
     <span
-      className="pointer-events-none relative flex shrink-0 items-center gap-2 text-aux text-fg-muted @min-[44rem]:w-[8rem]"
+      className="pointer-events-none relative flex shrink-0 items-center gap-2 text-aux text-fg-muted @min-[44rem]:w-[7rem]"
       title={name}
       data-testid="home-row-app">
       {entry.app === undefined ? (
@@ -433,7 +434,8 @@ export function RecentRow({
       <div
         data-recent-row
         className={cx(
-          "group relative flex min-h-[3.4rem] items-center gap-3 rounded-row px-3 py-1.5 transition-colors",
+          "group relative flex min-h-[3.4rem] items-center gap-3 rounded-row py-1.5 transition-colors",
+          ROW_PAD,
           !open && "hover:bg-nav-active hover:shadow-row",
         )}>
         <button

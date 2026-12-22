@@ -172,6 +172,55 @@ describe("the services at work, each opened in place", () => {
     },
   };
 
+  it("regression: the recognition row names the language spoken, not its code", async () => {
+    // With 中文 chosen the row read 「语言 zh」.
+    const user = userEvent.setup();
+    renderApp({ backend: new MockBackend() });
+    const detail = await screen.findByTestId("home-engine-detail");
+    await waitFor(() => {
+      expect(detail).toHaveTextContent(/语言 自动$/);
+    });
+    const panel = await open(user, "speech");
+    await user.selectOptions(panel.getByTestId("home-speech-language"), "zh");
+    await waitFor(() => {
+      expect(screen.getByTestId("home-engine-detail")).toHaveTextContent(/语言 中文$/);
+    });
+  });
+
+  it("AI 润色's panel says where the text goes", async () => {
+    const user = userEvent.setup();
+    renderApp({ backend: retired("&llm=groq&keys=groq") });
+    await screen.findByTestId("home-privacy");
+    const panel = await open(user, "polish");
+    expect(panel.getByTestId("home-polish-privacy")).toHaveTextContent(
+      /^文本发送到 ?api\.groq\.com$/,
+    );
+    // Off, nothing is sent.
+    await user.click(within(await row()).getByRole("switch", { name: /AI 润色 开/ }));
+    await waitFor(() => {
+      expect(screen.queryByTestId("home-polish-privacy")).toBeNull();
+    });
+  });
+
+  it("a local model that is not downloaded says so in the row's tag, which is never left out", async () => {
+    renderApp({
+      backend: new MockBackend({
+        settings: {
+          engines: {
+            ...defaultEngineSettings(),
+            asr_provider: "local",
+            local_model: "qwen3-asr-0.6b",
+          },
+        },
+      }),
+    });
+    const tag = await screen.findByTestId("home-engine-missing");
+    expect(tag).toHaveTextContent(/^模型未下载$/);
+    expect(tag).toHaveClass("shrink-0", "text-warning");
+    expect(within(screen.getByTestId("home-speech")).queryByText("本地")).toBeNull();
+    expect(screen.getByTestId("home-engine-detail")).not.toHaveTextContent("已就绪");
+  });
+
   it("语音识别 switches the model, the language and the words shown while speaking", async () => {
     const user = userEvent.setup();
     const { backend } = renderApp({ backend: new MockBackend(installed) });

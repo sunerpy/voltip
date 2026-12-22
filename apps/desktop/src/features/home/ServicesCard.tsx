@@ -1,6 +1,7 @@
 import {
   enginesReported,
   isBuiltinPreset,
+  languageShortName,
   modelDisplayName,
   polishNeedsSetup,
   polishStatus,
@@ -26,10 +27,11 @@ import type { AudioMeterState } from "../audio/useAudioMeter";
 import { PresetMenu } from "../presets/PresetMenu";
 import { usePolishModelName } from "../switchers/SwitcherMenus";
 import { MicrophonePanel, PolishPanel, SpeechPanel } from "./ServicePanels";
-import { ServiceRow } from "./ServiceRow";
+import { ServiceLine, ServiceRow } from "./ServiceRow";
+import { LIST_PAD, ROW_PAD } from "./row-pad";
 
-const TAG =
-  "truncate rounded-tag bg-accent-soft px-1.5 py-0.5 text-caption leading-tight font-medium text-accent-text";
+const TAG = "shrink-0 rounded-tag px-1.5 py-0.5 text-caption leading-tight font-medium";
+const ACCENT_TAG = cx(TAG, "bg-accent-soft text-accent-text");
 
 function SpeechRow() {
   const { t, locale } = useI18n();
@@ -45,7 +47,8 @@ function SpeechRow() {
       ? modelDisplayName(engines.local_model ?? "", engines.asr_model, locale)
       : shortModel(engines.asr_model);
   const provider = t(`engines.provider.${engines.asr_provider}`);
-  const language = engines.language ?? t("home.engine.auto");
+  const language =
+    engines.language == null ? t("home.engine.auto") : languageShortName(engines.language, t);
   const metered =
     state.usage.builtin && engines.asr_provider === "builtin" && usage.tone !== "pending";
   return (
@@ -58,10 +61,19 @@ function SpeechRow() {
       tags={
         reported && (
           <>
-            {local && <span className={TAG}>{t("home.engine.local")}</span>}
+            {local &&
+              (engines.asr_ready ? (
+                <span className={ACCENT_TAG}>{t("home.engine.local")}</span>
+              ) : (
+                <span
+                  className={cx(TAG, "bg-warning-soft text-warning")}
+                  data-testid="home-engine-missing">
+                  {t("home.engine.localMissing")}
+                </span>
+              ))}
             {/* docs/dictation.md §11.10: the words show while the take is spoken. */}
             {engines.preview_source !== undefined && (
-              <span className={TAG} data-testid="home-live-preview">
+              <span className={ACCENT_TAG} data-testid="home-live-preview">
                 {t("home.engine.livePreview")}
               </span>
             )}
@@ -72,37 +84,28 @@ function SpeechRow() {
       onMore={() => {
         navigate(SPEECH_ROUTE);
       }}>
-      <span className="min-w-0 truncate" title={model} data-testid="home-engine-model">
-        {model}
-      </span>
-      {metered ? (
-        <UsageInline
-          usage={usage}
-          prefix={`· ${provider} · `}
-          barWidth={0}
-          className="ml-1 min-w-[3rem]! shrink-[99]"
-          data-testid="home-engine-usage"
-        />
-      ) : (
-        reported && (
-          <span
-            className={cx(
-              "ml-1 min-w-[3rem] shrink-[99] truncate",
-              local && !engines.asr_ready && "text-warning",
-            )}
-            data-testid="home-engine-detail">
-            ·{" "}
-            {local
-              ? t("home.engine.detailLocal", {
-                  state: engines.asr_ready
-                    ? t("home.engine.localReady")
-                    : t("home.engine.localMissing"),
-                  language,
-                })
-              : t("home.engine.detail", { provider, language })}
-          </span>
-        )
-      )}
+      <ServiceLine>
+        <span title={model} data-testid="home-engine-model">
+          {model}
+        </span>
+        {metered ? (
+          <UsageInline
+            usage={usage}
+            prefix={`· ${provider} · `}
+            barWidth={0}
+            data-testid="home-engine-usage"
+          />
+        ) : (
+          reported && (
+            <span data-testid="home-engine-detail">
+              ·{" "}
+              {local && engines.asr_ready
+                ? t("home.engine.detailLocal", { state: t("home.engine.localReady"), language })
+                : t("home.engine.detail", { provider, language })}
+            </span>
+          )
+        )}
+      </ServiceLine>
     </ServiceRow>
   );
 }
@@ -130,6 +133,11 @@ function PolishRow() {
   const target = serviceTarget(engines.llm_provider, engines.refine_host, t);
   const metered =
     on && state.usage.builtin && engines.llm_provider === "builtin" && usage.tone !== "pending";
+  const warns = status.state === "live_inject" || status.state === "stand_in";
+  const sentTo =
+    on && !setup && !warns && target !== undefined
+      ? t("engines.privacy.textSent", { target })
+      : undefined;
   return (
     <ServiceRow
       kind="polish"
@@ -176,7 +184,15 @@ function PolishRow() {
           />
         </span>
       }
-      panel={<PolishPanel status={status} setup={setup} detail={text.detail} />}
+      panel={
+        <PolishPanel
+          status={status}
+          setup={setup}
+          detail={text.detail}
+          privacy={sentTo}
+          usage={metered ? usage : undefined}
+        />
+      }
       onMore={() => {
         navigate(AI_ROUTE);
       }}>
@@ -199,45 +215,33 @@ function PolishRow() {
           </button>
         </span>
       ) : (
-        <>
-          {status.state === "off" && (
-            <span className="mr-1 shrink-0" title={text.detail} data-testid="home-polish-state">
+        <ServiceLine>
+          {/* What the polish does now stands first: a line without room leaves out the rest. */}
+          {(status.state === "off" || warns) && (
+            <span
+              className={cx(warns && "text-warning")}
+              title={text.detail}
+              data-testid="home-polish-state">
               {text.label}
               {service && " ·"}
             </span>
           )}
           {service && (
-            <span className="min-w-0 truncate" title={model} data-testid="home-refine-model">
+            <span title={model} data-testid="home-refine-model">
               {model}
             </span>
           )}
-          {status.state === "live_inject" || status.state === "stand_in" ? (
-            <span
-              className="ml-1 min-w-0 truncate text-warning"
-              title={text.detail}
-              data-testid="home-polish-state">
-              · {text.label}
-            </span>
-          ) : metered ? (
-            <UsageInline
-              usage={usage}
-              prefix="· "
-              barWidth={0}
-              className="ml-1 min-w-[3rem]! shrink-[99]"
-              data-testid="home-refine-usage"
-            />
+          {warns ? null : metered ? (
+            <UsageInline usage={usage} prefix="· " barWidth={0} data-testid="home-refine-usage" />
           ) : (
             on &&
             target !== undefined && (
-              <span
-                className="ml-1 min-w-[3rem] shrink-[99] truncate"
-                title={t("engines.privacy.textSent", { target })}
-                data-testid="home-privacy">
+              <span title={sentTo} data-testid="home-privacy">
                 {t("home.engine.privacyText", { target }).trim()}
               </span>
             )
           )}
-        </>
+        </ServiceLine>
       )}
     </ServiceRow>
   );
@@ -298,18 +302,17 @@ function MicrophoneRow({
         navigate({ name: "settings", section: "speak", anchor: "source" });
       }}>
       <span className="flex min-w-0 flex-col">
-        <span className="flex min-w-0">
+        <ServiceLine>
           <span
-            className="truncate"
             title={name}
             data-testid={usesMicrophone ? "home-mic-device" : "home-output-device"}
             data-user-text>
             {name}
           </span>
           {usesMicrophone && device?.sample_rate_hz ? (
-            <span className="ml-1 shrink-0">· {device.sample_rate_hz / 1000} kHz</span>
+            <span>· {device.sample_rate_hz / 1000} kHz</span>
           ) : null}
-        </span>
+        </ServiceLine>
         {note !== undefined && (
           <span
             className="truncate text-caption text-warning"
@@ -336,9 +339,12 @@ export function ServicesCard(props: {
   return (
     <Card
       padding="none"
-      className="relative z-10 min-w-0 px-2.5 pt-[var(--card-pad)] pb-3 has-[button[aria-expanded=true]]:z-40"
+      className={cx(
+        "relative z-10 min-w-0 pt-[var(--card-pad)] pb-2.5 has-[button[aria-expanded=true]]:z-40",
+        LIST_PAD,
+      )}
       data-testid="home-engine">
-      <h2 className="px-[calc(var(--card-pad)-0.625rem)] pb-1.5 text-section font-semibold text-fg">
+      <h2 className={cx("pb-1 text-section font-semibold text-fg", ROW_PAD)}>
         {t("home.services.title")}
       </h2>
       <SpeechRow />

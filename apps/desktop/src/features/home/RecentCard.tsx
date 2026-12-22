@@ -1,9 +1,10 @@
 import { activationHint, groupByDay, startOfDay, takeKeys } from "@voltip/shared";
-import { Button, Card, EmptyState, Icon, useI18n, useUiState } from "@voltip/ui";
+import { Button, Card, EmptyState, Icon, cx, useI18n, useUiState } from "@voltip/ui";
 import { type RefObject, useRef, useState } from "react";
 import { useRouter } from "../../app/router";
 import { useRowsThatFit } from "../history/recent-rows";
 import { RecentRow, hasOrigin } from "./RecentRow";
+import { LIST_PAD, ROW_PAD } from "./row-pad";
 
 /** The fewest rows; a taller window, or a taller column beside them, has more. */
 const ROWS_MIN = 4;
@@ -45,6 +46,8 @@ export function RecentCard({
         <Button
           variant="text"
           size="sm"
+          // Its arrow ends where the rows under it do.
+          className="-mr-2.5"
           onClick={() => {
             navigate({ name: "history" });
           }}>
@@ -52,7 +55,7 @@ export function RecentCard({
           <Icon name="chevronRight" size={14} />
         </Button>
       </div>
-      <div ref={list} className="mt-1 px-2.5" data-testid="home-recent-list">
+      <div ref={list} className={cx("mt-1", LIST_PAD)} data-testid="home-recent-list">
         {entries.length === 0 ? (
           <EmptyState icon="mic" title={t("home.recent.emptyTitle")} className="min-h-[160px]">
             {t("home.recent.emptyBody")}
@@ -65,7 +68,9 @@ export function RecentCard({
         ) : (
           groupByDay(shown, now, locale).map((group) => (
             <section key={group.day} aria-label={group.day}>
-              <h3 data-recent-day className="px-3 pt-2.5 pb-1 text-aux font-medium text-fg-subtle">
+              <h3
+                data-recent-day
+                className={cx("pt-2.5 pb-1 text-aux font-medium text-fg-subtle", ROW_PAD)}>
                 {group.day}
               </h3>
               <ul className="flex flex-col">

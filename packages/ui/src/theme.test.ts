@@ -499,6 +499,25 @@ describe("text over the lights", () => {
       ).toBeGreaterThanOrEqual(4.5);
   });
 
+  it.each(THEME_IDS)(
+    "the block on a card of a function's colour is no hole in it in %s",
+    (theme) => {
+      // On a dark theme the bare block was darker than the card around it and read as a black square.
+      const tint = Number.parseFloat(value(theme, "tile-tint")) / 100;
+      for (const name of ["talk", "translate", "ask"]) {
+        const glyph = color(theme, `fn-${name}-icon`);
+        const block = over(rgbOf(glyph), tint, value(theme, "float"));
+        expect(contrast(glyph, block), `${theme} ${name} glyph`).toBeGreaterThanOrEqual(3);
+        const card = color(theme, `fn-${name}-soft`);
+        // Lighter than the card, or as light as it to the eye.
+        expect(
+          luminance(block) > luminance(card) || contrast(block, card) < 1.05,
+          `${theme} ${name} block`,
+        ).toBe(true);
+      }
+    },
+  );
+
   it.each(THEME_IDS)("the microphone's glyph reads on its ball in every state in %s", (theme) => {
     const share = (name: string) => Number.parseFloat(value(theme, name)) / 100;
     const ball = value(theme, "mic-base");

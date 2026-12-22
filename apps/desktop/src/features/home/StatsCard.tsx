@@ -105,7 +105,7 @@ function SavedChart({ stats, now }: { stats: PeriodStats; now: number }) {
         onPointerLeave={() => {
           setPointed(undefined);
         }}
-        className={cx("flex h-[5rem] items-stretch", bars.length > 12 ? "gap-[2px]" : "gap-1.5")}>
+        className={cx("flex h-[4.5rem] items-stretch", bars.length > 12 ? "gap-[2px]" : "gap-1.5")}>
         {bars.map((bar, i) => (
           <span
             key={bar.from}
@@ -295,7 +295,7 @@ export function StatsCard({ now }: { now: number }) {
   const speed = total === undefined ? undefined : charsPerMinute(total);
   return (
     <Card
-      className="relative z-20 flex min-w-0 flex-col gap-4 has-[button[aria-expanded=true]]:z-40"
+      className="relative z-20 flex min-w-0 flex-col gap-3 has-[button[aria-expanded=true]]:z-40"
       data-testid="home-stats">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <h2 className="text-section font-semibold text-fg">{t("home.stats.title")}</h2>

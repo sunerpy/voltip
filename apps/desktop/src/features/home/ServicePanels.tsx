@@ -1,6 +1,7 @@
 import {
   BUILTIN_PRESETS,
   type PolishStatus,
+  type ServiceUsage,
   isBuiltinPreset,
   languageOptions,
   presetLabel,
@@ -184,12 +185,18 @@ export function PolishPanel({
   status,
   setup,
   detail,
+  privacy,
+  usage,
 }: {
   status: PolishStatus;
   /** Nothing can run the polish yet. */
   setup: boolean;
   /** What the polish does now, in a sentence. */
   detail: string;
+  /** Where the text goes, while it goes anywhere. */
+  privacy: string | undefined;
+  /** The built-in service's day, while it does the polish. */
+  usage: ServiceUsage | undefined;
 }) {
   const { t } = useI18n();
   const { navigate } = useRouter();
@@ -239,6 +246,14 @@ export function PolishPanel({
             onChange={choose}
           />
         </PanelRow>
+      )}
+      {(privacy !== undefined || usage !== undefined) && (
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-aux text-fg-muted">
+          {privacy !== undefined && <span data-testid="home-polish-privacy">{privacy}</span>}
+          {usage !== undefined && (
+            <UsageInline usage={usage} barWidth={0} data-testid="home-polish-usage" />
+          )}
+        </div>
       )}
       <div className="flex flex-col gap-1.5">
         <Heading
