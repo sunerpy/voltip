@@ -1,5 +1,5 @@
 // The recording's wave on the talk card (waveBars.ts).
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { useAppTheme } from "./kit";
@@ -13,10 +13,11 @@ const STILL_MS = 500;
 /** The phone draws it larger than the desktop's floating panel does. */
 const SCALE = 1.5;
 
-/** The time, on the screen's own clock and at most every `ms`. */
-function useFrame(ms: number): number {
+/** The time, on the screen's own clock and at most every `ms`; it stands while `paused`. */
+function useFrame(ms: number, paused: boolean): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
+    if (paused) return;
     let id = requestAnimationFrame(function frame() {
       const at = Date.now();
       setNow((last) => (at - last >= ms ? at : last));
@@ -25,23 +26,27 @@ function useFrame(ms: number): number {
     return () => {
       cancelAnimationFrame(id);
     };
-  }, [ms]);
+  }, [ms, paused]);
   return now;
 }
 
-/** `samples` is read at every frame: the levels come faster than the page around it should draw. */
-export function Wave({
+/** `samples` is read at every frame: the levels come faster than the page around it should draw.
+ *  `paused` while nothing shows it: another tab or page is in front. Only its own frames draw it, not
+ *  the card's: paused, it stands. */
+export const Wave = memo(function Wave({
   samples,
   label,
+  paused = false,
   testID,
 }: {
   samples: () => readonly LevelSample[];
   label: string;
+  paused?: boolean;
   testID?: string;
 }) {
   const theme = useAppTheme();
   const still = useReducedMotion();
-  const now = useFrame(still ? STILL_MS : FRAME_MS);
+  const now = useFrame(still ? STILL_MS : FRAME_MS, paused);
   const history = samples();
   const bars = still ? stillBars(theme.dark) : waveBars(history, now, theme.dark);
   return (
@@ -69,7 +74,7 @@ export function Wave({
       ))}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   wave: {

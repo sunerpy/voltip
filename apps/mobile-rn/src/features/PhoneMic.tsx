@@ -19,6 +19,7 @@ import {
   phoneTakeFinal,
   sceneLabel,
 } from "@voltip/shared";
+import { useIsFocused } from "@react-navigation/native";
 import * as Haptics from "expo-haptics";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Animated, type GestureResponderEvent, StyleSheet, View } from "react-native";
@@ -343,6 +344,7 @@ function TalkCard({
   const [scale] = useState(() => new Animated.Value(1));
   const still = useReducedMotion();
   const ended = useJustEnded(busy);
+  const focused = useIsFocused();
   const capturing = recording !== undefined || starting;
 
   useEffect(() => {
@@ -511,7 +513,12 @@ function TalkCard({
         </Animated.View>
       </View>
       {held && recording !== undefined && (
-        <Wave testID="phone-mic-wave" label={t("mobile.mic.level")} samples={sound.samples} />
+        <Wave
+          testID="phone-mic-wave"
+          label={t("mobile.mic.level")}
+          samples={sound.samples}
+          paused={!focused}
+        />
       )}
       {blocked ?? (
         <>

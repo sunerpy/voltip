@@ -2,11 +2,18 @@
 // how far a held finger may slip before letting go cancels, and how a take the computer recognised
 // but could not insert reads.
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
-import { type DictationPhase, type PhoneTakeState, idleDictation, zhT } from "@voltip/shared";
+import {
+  type DictationPhase,
+  type LevelFrame,
+  type PhoneTakeState,
+  idleDictation,
+  zhT,
+} from "@voltip/shared";
 import type { MockBackend } from "@voltip/shared/mock";
+import { StyleSheet, type ViewStyle } from "react-native";
 
 import { fakeBubble } from "../test/fakeBubble";
-import { hold, openTab, renderApp } from "../test/render";
+import { hold, openSettingsGroup, openTab, renderApp } from "../test/render";
 import type { FunctionHue } from "../theme/functions";
 import { appTheme } from "../theme/themes";
 import { liveBall, micBall } from "../ui/mic";
@@ -638,6 +645,83 @@ describe("the talk button on the card", () => {
     await phase(backend, DONE);
     expect(label()).toHaveTextContent("按住说话");
     expect(label()).toHaveStyle({ color: theme.colors.onSurface });
+  });
+
+  it("regression: the wave stops drawing while another page covers the card, and goes on after", async () => {
+    // A tapped take goes on while the user looks elsewhere; the hidden wave drew all its frames.
+    const { backend } = await renderApp();
+    let hear: ((frame: LevelFrame) => void) | undefined;
+    jest.spyOn(backend, "meter").mockImplementation((_device, onLevel) => {
+      hear = onLevel;
+      return Promise.resolve(() => undefined);
+    });
+    await fireEvent.press(await screen.findByTestId("phone-talk-mode-tap"));
+    await waitFor(() => {
+      expect(backend.peek().settings.phone_talk).toBe("tap");
+    });
+    hold(backend, "dictation_start", "dictation_stop", "dictation_cancel");
+    await fireEvent(
+      screen.getByTestId("phone-mic-hold"),
+      "responderGrant",
+      touch({ x: 200, y: 500 }),
+    );
+    await phase(backend, LISTENING());
+    const level = (rms_dbfs: number) =>
+      act(async () => {
+        hear?.({
+          rms_dbfs,
+          peak_dbfs: rms_dbfs,
+          clipping: false,
+          sample_rate_hz: 16_000,
+          channels: 1,
+          seq: 0,
+        });
+        await Promise.resolve();
+      });
+    const heights = () =>
+      screen
+        .getByTestId("phone-mic-wave", { includeHiddenElements: true })
+        .children.map((bar) =>
+          typeof bar === "string"
+            ? 0
+            : Number(StyleSheet.flatten(bar.props.style as ViewStyle)?.height),
+        );
+    const tallest = () => Math.max(...heights());
+    /** Ten of the wave's own frames: enough for a level to show, were it drawing. */
+    const frames = () =>
+      act(
+        () =>
+          new Promise<void>((done) => {
+            const until = Date.now() + 320;
+            requestAnimationFrame(function frame() {
+              if (Date.now() < until) requestAnimationFrame(frame);
+              else done();
+            });
+          }),
+      );
+    await level(-50);
+    await waitFor(() => {
+      expect(tallest()).toBeGreaterThan(0);
+    });
+    const low = tallest();
+
+    await openTab("settings");
+    let shown = heights();
+    await level(-6);
+    await frames();
+    expect(heights()).toEqual(shown);
+    await openSettingsGroup("general");
+    shown = heights();
+    await level(-6);
+    await frames();
+    expect(heights()).toEqual(shown);
+
+    // The levels heard meanwhile are there: the wave stands where it would have.
+    await fireEvent.press(await screen.findByTestId("header-back"));
+    await openTab("talk");
+    await waitFor(() => {
+      expect(tallest()).toBeGreaterThan(low * 2);
+    });
   });
 
   it("rests on a page opened after a take ended", async () => {
