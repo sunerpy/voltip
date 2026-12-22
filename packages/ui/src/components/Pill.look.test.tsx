@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import {
   OVERLAY_LAYOUTS,
   OVERLAY_SIZES,
+  OVERLAY_WAVES,
   type OverlayStyle,
   defaultOverlayStyle,
 } from "@voltip/shared";
@@ -368,5 +369,45 @@ describe("the pill's colours", () => {
     expect(tone({ state: "error" })).toBe("warn");
     expect(tone({ state: "cancel-armed" })).toBe("danger");
     expect(tone({ state: "blocked" })).toBe("danger");
+  });
+});
+
+describe("the pill on ink", () => {
+  const surfaces = () =>
+    [...document.querySelectorAll("[data-pill-surface]")].map((el) => [...el.classList]);
+
+  it("capsule, box and panel are on ink together, with every waveform", () => {
+    for (const layout of OVERLAY_LAYOUTS)
+      for (const wave of OVERLAY_WAVES) {
+        const look = looks({ layout, wave, surface: "ink" });
+        const { unmount } = render(<Pill state="listening" live={live} look={look} dark />);
+        expect(screen.getByRole("status")).toHaveClass("pill-ink-tokens");
+        expect(screen.getByRole("status")).not.toHaveClass("pill-tokens");
+        const found = surfaces();
+        expect(found.length, `the surfaces of ${layout}`).toBe(layout === "split" ? 2 : 1);
+        for (const classes of found) {
+          expect(classes.some((c) => c === "pill-ink" || c === "pill-ink-box")).toBe(true);
+          expect(classes).not.toContain("pill-glass");
+        }
+        // The colours of the prism run along the edge under that waveform only.
+        expect(
+          found.some((classes) => classes.includes("pill-ink-prism")),
+          `${layout} ${wave}`,
+        ).toBe(wave === "prism");
+        unmount();
+      }
+  });
+
+  it("a card on ink, and the theme's own ground otherwise", () => {
+    const { rerender } = render(<Pill {...card} look={looks({ surface: "ink" })} dark />);
+    expect(screen.getByTestId("pill-box")).toHaveClass("pill-ink-box");
+    for (const surface of ["auto", "light", "dark"] as const) {
+      rerender(<Pill {...card} look={looks({ surface, wave: "prism" })} />);
+      expect(screen.getByRole("status")).toHaveClass("pill-tokens");
+      for (const classes of surfaces()) {
+        expect(classes).toContain("pill-glass");
+        expect(classes.filter((c) => c.startsWith("pill-ink"))).toEqual([]);
+      }
+    }
   });
 });

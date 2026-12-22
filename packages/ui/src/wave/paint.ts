@@ -1,5 +1,5 @@
 import { clamp01 } from "./loudness";
-import type { ColourStop, WaveBar } from "./styles";
+import type { ColourStop, WaveBar } from "./row";
 
 /** The part of a canvas context the waveform uses. */
 export type WaveContext = Pick<

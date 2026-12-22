@@ -618,7 +618,14 @@ describe("dictation contract (docs/dictation.md)", () => {
     // A waveform this version has not got changes the waveform alone.
     const known = { ...defaultOverlayStyle(), layout: "panel", color: "#0a84ff" } as const;
     expect(overlayStyleSchema.parse({ ...known, wave: "a_later_one" })).toEqual(known);
-    expect(OVERLAY_WAVES).toContain(defaultOverlayStyle().wave);
+    // So does a background.
+    const inked = { ...defaultOverlayStyle(), wave: "prism", surface: "ink" } as const;
+    expect(overlayStyleSchema.parse(inked)).toEqual(inked);
+    expect(overlayStyleSchema.parse({ ...inked, surface: "a_later_one" })).toEqual({
+      ...inked,
+      surface: "auto",
+    });
+    expect(OVERLAY_WAVES[0]).toBe(defaultOverlayStyle().wave);
   });
 
   it("§2: done_dwell_ms takes any whole number a settings file can hold, so one edited by hand still loads", () => {

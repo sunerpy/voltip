@@ -31,6 +31,7 @@ import {
   type PillKind,
   type PillMetrics,
   type PillTone,
+  surfaceClass,
   takeHues,
   toneHues,
   waveColorOf,
@@ -244,7 +245,7 @@ export function Pill(props: PillProps) {
       className={cx(
         "relative flex min-w-0 flex-col",
         strip && !joined ? "gap-1.5 px-[15px] py-2" : "gap-1.5 px-5 py-3",
-        !joined && "pill-glass shadow-pill",
+        !joined && `shadow-pill ${surfaceClass(look, true)}`,
       )}
       style={joined ? undefined : boxStyle}
       data-pill-surface={joined ? undefined : ""}
@@ -263,12 +264,13 @@ export function Pill(props: PillProps) {
       tabIndex={-1}
       style={{ ...hues, "--type-scale": size.scale, gap: joined ? 0 : PILL_GAP } as CSSProperties}
       className={cx(
-        "pill-tokens flex max-w-[464px] flex-col items-center text-pill-fg select-none",
+        "flex max-w-[464px] flex-col items-center text-pill-fg select-none",
+        look.surface === "ink" ? "pill-ink-tokens" : "pill-tokens",
         className,
       )}>
       {joined && boxed ? (
         <div
-          className="pill-glass flex max-w-full flex-col shadow-pill"
+          className={cx("flex max-w-full flex-col shadow-pill", surfaceClass(look))}
           style={boxStyle}
           data-pill-surface=""
           data-testid="pill-panel">
@@ -642,7 +644,7 @@ function Capsule({
     <div
       className={cx(
         "flex max-w-full items-center whitespace-nowrap",
-        !wide && "rounded-pill pill-glass shadow-pill",
+        !wide && `rounded-pill shadow-pill ${surfaceClass(look)}`,
         running ? "shrink-0" : "gap-2.5",
       )}
       style={{

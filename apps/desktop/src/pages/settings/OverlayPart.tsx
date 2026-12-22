@@ -1,5 +1,6 @@
 import {
   OVERLAY_COLORS,
+  OVERLAY_FIXED_WAVES,
   OVERLAY_WAVES,
   type OverlayLayout,
   type OverlayPlacement,
@@ -105,20 +106,20 @@ function WavePicture({
   history?: LevelHistory;
 }) {
   return (
-    <span
-      aria-hidden
-      data-theme={theme}
-      className="flex h-[64px] w-full items-center justify-center bg-float">
-      <LevelWave
-        wave={wave}
-        mode={mode}
-        color={waveColorOf(look.color)}
-        dark={isDarkTheme(theme)}
-        width={92}
-        height={30}
-        label={null}
-        {...(history === undefined ? STILL : { history })}
-      />
+    <span aria-hidden data-theme={theme} className="flex w-full">
+      <span
+        className={`flex h-[64px] w-full items-center justify-center bg-float ${look.surface === "ink" ? "pill-ink-tokens" : ""}`}>
+        <LevelWave
+          wave={wave}
+          mode={mode}
+          color={waveColorOf(look.color)}
+          dark={isDarkTheme(theme)}
+          width={92}
+          height={30}
+          label={null}
+          {...(history === undefined ? STILL : { history })}
+        />
+      </span>
     </span>
   );
 }
@@ -343,7 +344,7 @@ export function OverlayPart() {
         anchor="overlay_wave">
         <PreviewTiles<OverlayWave>
           label={t("settings.appearance.overlayStyle.wave")}
-          min={132}
+          min={112}
           value={style.wave}
           onChange={(wave) => {
             setStyle("wave", wave);
@@ -351,6 +352,13 @@ export function OverlayPart() {
           options={OVERLAY_WAVES.map((value) => ({
             value,
             name: t(`settings.appearance.overlayStyle.waves.${value}`),
+            caption:
+              value === defaultOverlayStyle().wave
+                ? t("settings.appearance.defaultCaption")
+                : undefined,
+            group: t(
+              `settings.appearance.overlayStyle.waveGroups.${OVERLAY_FIXED_WAVES.includes(value) ? "own" : "color"}`,
+            ),
           }))}
           preview={(wave, playing) => (
             <WavePicture

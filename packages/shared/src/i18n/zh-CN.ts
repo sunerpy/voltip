@@ -3486,7 +3486,11 @@ export const zhCN = {
           flow: "向左流动",
           sunset: "日落",
           mint: "薄荷倒影",
+          liuli: "琉璃",
+          plumgold: "紫金",
+          prism: "棱光",
         },
+        waveGroups: { color: "可选颜色", own: "自带配色" },
         color: "悬浮窗颜色",
         colors: {
           mode: "跟随模式",
@@ -3497,13 +3501,12 @@ export const zhCN = {
         },
         customColor: "自定义 · {color}",
         surface: "悬浮窗底色",
-        surfaces: { auto: "跟随主题", light: "浅色", dark: "深色" },
+        surfaces: { auto: "跟随主题", light: "浅色", dark: "深色", ink: "墨色" },
         size: "悬浮窗大小",
         sizes: { small: "小", medium: "中", large: "大" },
         text: "悬浮窗文字",
         texts: { full: "完整显示", line: "只显示一行", off: "不显示" },
-        waveHelp:
-          "指向一种波形，可以预览它随音量变化的效果。自带配色的波形不使用下面的「悬浮窗颜色」。",
+        waveHelp: "指向一种波形，可以预览它随音量变化的效果。自带配色的波形不使用「悬浮窗颜色」。",
         colorHelp: "「跟随模式」下，说话用蓝色，翻译用紫色，提问用绿色。",
         /** A colour of the user's own. */
         own: {
@@ -5361,7 +5364,7 @@ export const zhCN = {
       overlay_layout: "外观 悬浮窗 胶囊 面板 形式 布局 分离 一体 极简",
       overlay_wave: "外观 悬浮窗 胶囊 声波 条形 音量 动画",
       overlay_color: "外观 悬浮窗 胶囊 配色 色彩 自定义",
-      overlay_surface: "外观 悬浮窗 胶囊 背景 深色 浅色 透明",
+      overlay_surface: "外观 悬浮窗 胶囊 背景 深色 浅色 墨色 黑色 透明",
       overlay_size: "外观 悬浮窗 胶囊 尺寸 放大 缩小",
       overlay_text: "外观 悬浮窗 胶囊 字幕 实时文字 隐藏文字",
       guide: "引导 新手引导 首次设置 重新运行引导 权限检查",

@@ -1,4 +1,10 @@
-import { OVERLAY_WAVES, defaultOverlayStyle } from "@voltip/shared";
+import {
+  OVERLAY_FIXED_WAVES,
+  OVERLAY_WAVES,
+  type OverlayWave,
+  defaultOverlayStyle,
+  zhT,
+} from "@voltip/shared";
 import { MockBackend } from "@voltip/shared/mock";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -73,6 +79,66 @@ describe("Settings · 悬浮窗", () => {
     expect(await radio("悬浮窗颜色", "绿色")).toBeChecked();
   });
 
+  it("the waveforms stand in two groups, those that take a colour and those with their own, the default first", async () => {
+    const user = userEvent.setup();
+    const { backend } = open({ color: "green" });
+    const waves = await group("悬浮窗波形");
+    const names = (title: string) =>
+      within(within(waves).getByRole("group", { name: title }))
+        .getAllByRole("radio")
+        .map((tile) => tile.getAttribute("aria-label"));
+    const named = (list: readonly OverlayWave[]) =>
+      list.map((wave) => zhT.t(`settings.appearance.overlayStyle.waves.${wave}`));
+    const takes = OVERLAY_WAVES.filter((wave) => !OVERLAY_FIXED_WAVES.includes(wave));
+    expect(names("可选颜色")).toEqual(named(takes));
+    expect(names("自带配色")).toEqual(named(OVERLAY_FIXED_WAVES));
+    expect(names("可选颜色")[0]).toBe("随声变色");
+    expect(within(waves).getByRole("radio", { name: "随声变色" })).toHaveTextContent("默认");
+    expect(within(waves).getAllByText("默认")).toHaveLength(1);
+    // Glass, metal and the prism have their own: there is no colour to choose, and it is kept.
+    for (const [name, wave] of [
+      ["琉璃", "liuli"],
+      ["紫金", "plumgold"],
+      ["棱光", "prism"],
+    ] as const) {
+      await user.click(within(waves).getByRole("radio", { name }));
+      await waitFor(() => {
+        expect(backend.peek().settings.overlay_style).toMatchObject({ wave, color: "green" });
+      });
+      expect(screen.queryByRole("radiogroup", { name: "悬浮窗颜色" })).toBeNull();
+      expect(pill().getByTestId("level-wave")).toHaveAttribute("data-wave", wave);
+    }
+  });
+
+  it("ink is one of the grounds: the preview and the pictures of the waveforms are on it", async () => {
+    const user = userEvent.setup();
+    const { backend } = open({ wave: "prism" });
+    const grounds = await group("悬浮窗底色");
+    expect(
+      within(grounds)
+        .getAllByRole("radio")
+        .map((choice) => choice.textContent),
+    ).toEqual(["跟随主题", "浅色", "深色", "墨色"]);
+    await user.click(within(grounds).getByRole("radio", { name: "墨色" }));
+    await waitFor(() => {
+      expect(backend.peek().settings.overlay_style).toEqual({
+        ...defaultOverlayStyle(),
+        wave: "prism",
+        surface: "ink",
+      });
+    });
+    expect(screen.getByTestId("overlay-preview-pill")).toHaveAttribute("data-theme", "glass_dark");
+    expect(pill().getByTestId("pill-capsule")).toHaveClass("pill-ink", "pill-ink-prism");
+    expect(pill().getByTestId("pill-box")).toHaveClass("pill-ink-box");
+    const waves = await group("悬浮窗波形");
+    for (const tile of within(waves).getAllByRole("radio"))
+      expect(tile.querySelector(".pill-ink-tokens")).not.toBeNull();
+    await user.click(within(grounds).getByRole("radio", { name: "浅色" }));
+    await waitFor(() => {
+      expect(document.querySelector(".pill-ink-tokens")).toBeNull();
+    });
+  });
+
   it("only the chosen waveform and the one pointed at move", async () => {
     const drawn = new Map<Element, number>();
     const nothing = () => undefined;
@@ -86,6 +152,7 @@ describe("Settings · 悬浮窗", () => {
         beginPath: nothing,
         roundRect: nothing,
         fill: nothing,
+        createLinearGradient: () => ({ addColorStop: nothing }),
       };
       return context as unknown as null;
     });

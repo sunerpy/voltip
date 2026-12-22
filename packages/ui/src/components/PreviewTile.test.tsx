@@ -92,6 +92,46 @@ describe("PreviewTiles", () => {
     expect(playing()).toEqual(["round"]);
   });
 
+  it("in groups they stand under the groups' names, and are still one choice", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <PreviewTiles
+        label="形状"
+        min={100}
+        value="square"
+        onChange={onChange}
+        options={[
+          { value: "round", name: "圆形", group: "常用" },
+          { value: "star", name: "星形", group: "更多" },
+          { value: "square", name: "方形", group: "常用" },
+        ]}
+        preview={() => <span />}
+      />,
+    );
+    const all = screen.getByRole("radiogroup", { name: "形状" });
+    const names = (group: string) =>
+      within(within(all).getByRole("group", { name: group }))
+        .getAllByRole("radio")
+        .map((radio) => radio.getAttribute("aria-label"));
+    expect(names("常用")).toEqual(["圆形", "方形"]);
+    expect(names("更多")).toEqual(["星形"]);
+    expect(screen.getByText("常用")).toBeVisible();
+    // One stop for Tab, and the arrow keys go from one group into the next.
+    await user.tab();
+    expect(screen.getByRole("radio", { name: "方形" })).toHaveFocus();
+    await user.keyboard("{ArrowRight}");
+    expect(screen.getByRole("radio", { name: "星形" })).toHaveFocus();
+    expect(onChange).toHaveBeenLastCalledWith("star");
+    await user.keyboard("{ArrowRight}");
+    expect(onChange).toHaveBeenLastCalledWith("round");
+  });
+
+  it("one group alone needs no name over it", () => {
+    render(<Shapes />);
+    expect(screen.queryByRole("group")).toBeNull();
+  });
+
   it("with a value it does not list, Tab still reaches the first one", async () => {
     const user = userEvent.setup();
     render(<Shapes start={"triangle" as Shape} />);

@@ -3468,7 +3468,11 @@ export const zhTW: Messages = {
           flow: "向左流動",
           sunset: "日落",
           mint: "薄荷倒影",
+          liuli: "琉璃",
+          plumgold: "紫金",
+          prism: "稜光",
         },
+        waveGroups: { color: "可選顏色", own: "自帶配色" },
         color: "懸浮窗顏色",
         colors: {
           mode: "跟隨模式",
@@ -3479,13 +3483,12 @@ export const zhTW: Messages = {
         },
         customColor: "自訂 · {color}",
         surface: "懸浮窗底色",
-        surfaces: { auto: "跟隨主題", light: "淺色", dark: "深色" },
+        surfaces: { auto: "跟隨主題", light: "淺色", dark: "深色", ink: "墨色" },
         size: "懸浮窗大小",
         sizes: { small: "小", medium: "中", large: "大" },
         text: "懸浮窗文字",
         texts: { full: "完整顯示", line: "只顯示一行", off: "不顯示" },
-        waveHelp:
-          "指向一種波形，可以預覽它隨音量變化的效果。自帶配色的波形不使用下面的「懸浮窗顏色」。",
+        waveHelp: "指向一種波形，可以預覽它隨音量變化的效果。自帶配色的波形不使用「懸浮窗顏色」。",
         colorHelp: "「跟隨模式」下，說話用藍色，翻譯用紫色，提問用綠色。",
         /** A colour of the user's own. */
         own: {
@@ -5344,7 +5347,7 @@ export const zhTW: Messages = {
       overlay_layout: "外觀 懸浮窗 膠囊 面板 形式 版面 分離 一體 極簡",
       overlay_wave: "外觀 懸浮窗 膠囊 聲波 條形 音量 動畫",
       overlay_color: "外觀 懸浮窗 膠囊 配色 色彩 自訂",
-      overlay_surface: "外觀 懸浮窗 膠囊 背景 深色 淺色 透明",
+      overlay_surface: "外觀 懸浮窗 膠囊 背景 深色 淺色 墨色 黑色 透明",
       overlay_size: "外觀 懸浮窗 膠囊 尺寸 放大 縮小",
       overlay_text: "外觀 懸浮窗 膠囊 字幕 即時文字 隱藏文字",
       guide: "引導 新手引導 首次設定 重新執行引導 權限檢查",

@@ -128,9 +128,9 @@
     },
     "overlay_style": {
       "layout": "minimal",
-      "wave": "aurora",
+      "wave": "prism",
       "color": "#0a84ff",
-      "surface": "dark",
+      "surface": "ink",
       "size": "small",
       "text": "line"
     },

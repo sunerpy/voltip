@@ -44,6 +44,12 @@ pub enum OverlayWave {
     Sunset,
     /// Green to cyan with a reflection, in its own colours.
     Mint,
+    /// Blue and green glass by turns with gold ends, in its own colours.
+    Liuli,
+    /// Violet bars with a band of gold winding through them: its own colours.
+    Plumgold,
+    /// Thin bars from green over blue to rose that light up from the middle, in their own colours.
+    Prism,
 }
 
 /// The colour of the waveform, the mode's icon and the capsule's edge.
@@ -119,6 +125,8 @@ pub enum OverlaySurface {
     Dark,
     /// Light.
     Light,
+    /// Nearly black, whatever the theme is.
+    Ink,
 }
 
 /// The pill's size.
@@ -216,9 +224,13 @@ mod tests {
         for name in ["mode", "blue", "purple", "green", "pink"] {
             assert_eq!(OverlayColor::parse(name).unwrap().to_string(), name);
         }
-        for wave in ["mode", "aurora", "heat", "echo", "fine", "bold", "glow", "dots", "flow", "sunset", "mint"] {
+        for wave in ["mode", "aurora", "heat", "echo", "fine", "bold", "glow", "dots", "flow", "sunset", "mint", "liuli", "plumgold", "prism"] {
             let read: OverlayWave = serde_json::from_value(wave.into()).unwrap();
             assert_eq!(serde_json::to_value(read).unwrap(), wave);
+        }
+        for surface in ["auto", "dark", "light", "ink"] {
+            let read: OverlaySurface = serde_json::from_value(surface.into()).unwrap();
+            assert_eq!(serde_json::to_value(read).unwrap(), surface);
         }
         for bad in ["", "red", "orange", "theme", "#fff", "#12345g", "0a84ff", "#0a84ff0"] {
             assert_eq!(OverlayColor::parse(bad), None, "{bad}");
@@ -240,6 +252,11 @@ mod tests {
         assert_eq!(
             read(r##"{"layout":"panel","wave":"a_later_one","color":"#0a84ff","size":"large"}"##),
             OverlayStyle { layout: OverlayLayout::Panel, color: OverlayColor::Custom([0x0a, 0x84, 0xff]), size: OverlaySize::Large, ..OverlayStyle::default() }
+        );
+        // So is a background: the pill is as the theme is again.
+        assert_eq!(
+            read(r##"{"wave":"prism","color":"#0a84ff","surface":"a_later_one","size":"large"}"##),
+            OverlayStyle { wave: OverlayWave::Prism, color: OverlayColor::Custom([0x0a, 0x84, 0xff]), size: OverlaySize::Large, ..OverlayStyle::default() }
         );
         for other in ["null", "[]", r#""panel""#, "3"] {
             assert_eq!(read(other), OverlayStyle::default(), "{other}");

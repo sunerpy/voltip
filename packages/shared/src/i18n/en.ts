@@ -3467,7 +3467,11 @@ export const en: Messages = {
           flow: "Flowing left",
           sunset: "Sunset",
           mint: "Mint reflection",
+          liuli: "Glass and gold",
+          plumgold: "Violet and gold",
+          prism: "Prism",
         },
+        waveGroups: { color: "Takes the overlay colour", own: "Colours of its own" },
         color: "Overlay colour",
         colors: {
           mode: "Same as the mode",
@@ -3478,13 +3482,13 @@ export const en: Messages = {
         },
         customColor: "Custom · {color}",
         surface: "Overlay background",
-        surfaces: { auto: "Same as the theme", light: "Light", dark: "Dark" },
+        surfaces: { auto: "Same as the theme", light: "Light", dark: "Dark", ink: "Ink" },
         size: "Overlay size",
         sizes: { small: "Small", medium: "Medium", large: "Large" },
         text: "Overlay text",
         texts: { full: "In full", line: "One line", off: "None" },
         waveHelp:
-          "Point at a waveform to preview how it follows the voice. The ones with colours of their own do not use the overlay colour below.",
+          "Point at a waveform to preview how it follows the voice. The ones with colours of their own do not use the overlay colour.",
         colorHelp:
           "“Same as the mode”: blue for dictation, purple for translation, green for questions.",
         /** A colour of the user's own. */
@@ -5411,7 +5415,7 @@ export const en: Messages = {
       overlay_layout: "appearance overlay pill look layout panel split capsule minimal",
       overlay_wave: "appearance overlay pill sound wave bars loudness animation",
       overlay_color: "appearance overlay pill color palette custom",
-      overlay_surface: "appearance overlay pill backdrop dark light transparent",
+      overlay_surface: "appearance overlay pill backdrop dark light ink black transparent",
       overlay_size: "appearance overlay pill bigger smaller scale",
       overlay_text: "appearance overlay pill captions live text hide",
       guide: "onboarding first run setup wizard permissions",

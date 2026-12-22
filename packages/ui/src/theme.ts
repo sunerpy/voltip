@@ -75,8 +75,10 @@ export function floatingTheme(theme: ThemeId): ThemeId {
 }
 
 /** The theme the dictation pill is drawn in: the page's own, or with a light or dark ground chosen
- *  for it (`Settings.overlay_style.surface`) the other one of the pair the theme belongs to. */
+ *  for it (`Settings.overlay_style.surface`) the other one of the pair the theme belongs to. Ink is
+ *  the same in every theme: 夜空's colours on a ground of its own (`pill-ink`). */
 export function overlayTheme(theme: ThemeId, surface: OverlaySurface): ThemeId {
+  if (surface === "ink") return "glass_dark";
   if (surface === "auto" || isDarkTheme(theme) === (surface === "dark")) return theme;
   const pair =
     Object.values(SYSTEM_THEMES).find((p) => p.light === theme || p.dark === theme) ??

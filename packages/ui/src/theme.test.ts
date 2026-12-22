@@ -582,6 +582,43 @@ const appearance = {
   reduceMotion: false,
 } as const;
 
+describe("the ink pill", () => {
+  const ink = rule("@utility pill-ink-tokens");
+  const inkOf = (name: string): string =>
+    (declaration(ink, name) ?? color("glass_dark", name)).toLowerCase();
+  /** Every colour its two surfaces run through. */
+  const surfaces = ["pill-ink", "pill-ink-box"].map((name) => [
+    ...new Set(rule(`@utility ${name}`).match(/#[0-9a-f]{6}/g)),
+  ]);
+
+  it("is nearly black in every theme, and its words and marks read on it", () => {
+    for (const [capsule = "", ...rest] of surfaces) {
+      expect(luminance(capsule)).toBeLessThan(0.01);
+      expect(rest.length).toBeGreaterThan(0);
+    }
+    const under = [inkOf("float"), ...surfaces.flat()];
+    for (const name of ["fg", "pill-muted"])
+      expect(lowest(inkOf(name), under), `${name} on ink`).toBeGreaterThanOrEqual(4.5);
+    for (const name of FUNCTIONS) {
+      const soft = declaration(ink, `fn-${name}-soft`) ?? "";
+      expect(soft, `${name} has a tint of its own on ink`).toMatch(HEX);
+      expect(
+        lowest(inkOf(`fn-${name}-text`), [soft, ...under]),
+        `${name} text`,
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        lowest(inkOf(`fn-${name}-icon`), [soft, ...under]),
+        `${name} glyph`,
+      ).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it("stands in for every token the pill reads from its theme", () => {
+    const names = (block: string) => [...block.matchAll(/\s--([a-z-]+):/g)].map((m) => m[1] ?? "");
+    expect(names(ink)).toEqual(expect.arrayContaining(names(rule("@utility pill-tokens"))));
+  });
+});
+
 describe("theme helpers", () => {
   it("resolves follow-system and writes data attributes on <html>", () => {
     const warm = { theme: "warm", system_theme_pair: "glass" } as const;
@@ -689,6 +726,9 @@ describe("theme helpers", () => {
       "warm",
       "light",
     ]);
+    expect(new Set(THEME_IDS.map((theme) => overlayTheme(theme, "ink")))).toEqual(
+      new Set(["glass_dark"]),
+    );
   });
 
   it("reads system preferences defensively", () => {

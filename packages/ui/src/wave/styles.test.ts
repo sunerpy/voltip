@@ -49,7 +49,7 @@ function meanHeight(id: string, dbfs: number, width: number, height: number): nu
 }
 
 describe("the waveform styles", () => {
-  it("lists eleven, the default among them, and draws an unknown name as the default", () => {
+  it("lists fourteen, the default among them, and draws an unknown name as the default", () => {
     expect(WAVE_STYLES.map((s) => s.id)).toEqual([
       "mode",
       "aurora",
@@ -62,6 +62,9 @@ describe("the waveform styles", () => {
       "flow",
       "sunset",
       "mint",
+      "liuli",
+      "plumgold",
+      "prism",
     ]);
     expect(isWaveId(DEFAULT_WAVE)).toBe(true);
     // The setting and the drawings name the same styles, with the same default and the same ones
@@ -141,6 +144,23 @@ describe("the waveform styles", () => {
     expect(thickness(580, 48)).toBe(4);
   });
 
+  it("moves the light in the glass and the metal only while there is a voice", () => {
+    for (const id of ["liuli", "plumgold", "prism"]) {
+      const inside = (now: number, still = false, history = talking(-25)) =>
+        sampleWave(id, { history, now, still }).map((b) =>
+          (b.fill ?? []).map(([at, colour]) => [Math.round(at * 100), colour]),
+        );
+      expect(inside(12_900), `${id} moves`).not.toEqual(inside(13_300));
+      // It is out about a second after the last word.
+      const after = [...talking(-25), { t: 13_100, level: 0 }];
+      expect(inside(17_000, false, after), `${id} rests`).toEqual(inside(17_900, false, after));
+      // With less motion the light stands in one place, as bright as the voice.
+      const steady: LevelPoint[] = [{ t: 0, level: 0.62 }];
+      expect(inside(4000, false, steady), `${id} moves`).not.toEqual(inside(5300, false, steady));
+      expect(inside(4000, true, steady), `${id} stands`).toEqual(inside(5300, true, steady));
+    }
+  });
+
   it("reads as what is heard now with less motion, the same at every moment", () => {
     const history: LevelPoint[] = [{ t: 0, level: 0.7 }];
     for (const { id } of WAVE_STYLES) {
@@ -152,16 +172,27 @@ describe("the waveform styles", () => {
 });
 
 describe("the waveform's colours", () => {
-  /** What a style may stand on: the panels' lightest and warmest whites, and every dark one. */
+  /** What a style may stand on: the panels' lightest and warmest whites, and every dark one with the
+   *  lightest and the darkest of ink (`pill-ink`). */
   const GROUNDS = {
     light: ["#ffffff", "#fffcf6", "#fbfcfe"],
-    dark: ["#212636", "#2c2538", "#1d2b32", "#1e202a", "#2d3344"],
+    dark: ["#212636", "#2c2538", "#1d2b32", "#1e202a", "#2d3344", "#10142a", "#090b15"],
   } as const;
   const OWN: readonly WaveColor[] = ["#ffff00", "#000000", "#ffffff", "#e65a00", "#8d8d8d"];
 
   /** The colours of what is drawn in full; a bar that fades out at an end is not one of them. */
   function colours(bars: readonly WaveBar[]): string[] {
     return bars.filter((b) => b.layer === "front" && b.alpha > 0.99).map((b) => b.color);
+  }
+
+  /** The light a colour gives, 0 to 1: its contrast to black, taken back. */
+  const luminance = (colour: string): number => contrast(colour, "#000000") * 0.05 - 0.05;
+
+  /** A bar's colour at `p` of its height, 0 at the top. */
+  function colourAt(bar: WaveBar, p: number): string {
+    const fill = bar.fill ?? [[0, bar.color] as const];
+    const next = fill.findIndex(([at]) => at >= p);
+    return (fill[Math.max(0, next)] ?? fill.at(-1))?.[1] ?? bar.color;
   }
 
   it.each(WAVE_STYLES)("$id stands out from light and dark panels by 3:1", ({ id }) => {
@@ -182,6 +213,27 @@ describe("the waveform's colours", () => {
                   contrast(colour, ground),
                   `${id} ${theme} ${mode} ${color} ${dbfs}: ${colour} on ${ground}`,
                 ).toBeGreaterThanOrEqual(2.98);
+          }
+  });
+
+  it("the shaded styles stand out by 3:1 with everything inside a bar taken together", () => {
+    // Glass and metal have dark edges: what the eye sees of a thin bar is the light of all of it.
+    for (const id of ["liuli", "plumgold", "prism"])
+      for (const theme of THEMES)
+        for (const dbfs of VOLUMES)
+          for (const now of [12_500, 12_900]) {
+            const bars = sampleWave(id, { history: talking(dbfs), now, theme });
+            for (const ground of GROUNDS[theme])
+              for (const bar of bars) {
+                const parts = Array.from({ length: 21 }, (_, i) => colourAt(bar, i / 20));
+                const light = parts.reduce((sum, c) => sum + luminance(c), 0) / parts.length;
+                const under = luminance(ground);
+                const [high, low] = [Math.max(light, under), Math.min(light, under)];
+                expect(
+                  (high + 0.05) / (low + 0.05),
+                  `${id} ${theme} ${dbfs} on ${ground}`,
+                ).toBeGreaterThanOrEqual(2.98);
+              }
           }
   });
 

@@ -480,9 +480,9 @@ fn settings() -> Settings {
         // docs/dictation.md §39.6: a pill of the user's own look.
         overlay_style: OverlayStyle {
             layout: OverlayLayout::Minimal,
-            wave: OverlayWave::Aurora,
+            wave: OverlayWave::Prism,
             color: OverlayColor::parse("#0a84ff").unwrap(),
-            surface: OverlaySurface::Dark,
+            surface: OverlaySurface::Ink,
             size: OverlaySize::Small,
             text: OverlayText::Line,
         },

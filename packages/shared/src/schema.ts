@@ -674,28 +674,40 @@ export type OverlayPlacement = z.infer<typeof overlayPlacementSchema>;
 export const OVERLAY_LAYOUTS = ["split", "panel", "minimal"] as const;
 export type OverlayLayout = (typeof OVERLAY_LAYOUTS)[number];
 /** The waveforms by id, in the order the settings offer them (`WAVE_STYLES` in `@voltip/ui` draws
- *  them). */
+ *  them): first those that take a colour, the default one leading, then those with their own. */
 export const OVERLAY_WAVES = [
   "heat",
   "mode",
-  "aurora",
   "echo",
   "fine",
-  "bold",
   "glow",
   "dots",
   "flow",
+  "aurora",
+  "bold",
   "sunset",
   "mint",
+  "liuli",
+  "plumgold",
+  "prism",
 ] as const;
 export type OverlayWave = (typeof OVERLAY_WAVES)[number];
 /** The waveforms with colours of their own: `color` does not change them. */
-export const OVERLAY_FIXED_WAVES: readonly OverlayWave[] = ["aurora", "bold", "sunset", "mint"];
+export const OVERLAY_FIXED_WAVES: readonly OverlayWave[] = [
+  "aurora",
+  "bold",
+  "sunset",
+  "mint",
+  "liuli",
+  "plumgold",
+  "prism",
+];
 /** The named colours; `mode` is the take's own (dictation blue, translation purple, a question
  *  green), and any other colour is `#rrggbb`. */
 export const OVERLAY_COLORS = ["mode", "blue", "purple", "green", "pink"] as const;
 export type OverlayColorName = (typeof OVERLAY_COLORS)[number];
-export const OVERLAY_SURFACES = ["auto", "dark", "light"] as const;
+/** `ink` is nearly black, whatever the theme is. */
+export const OVERLAY_SURFACES = ["auto", "light", "dark", "ink"] as const;
 export type OverlaySurface = (typeof OVERLAY_SURFACES)[number];
 export const OVERLAY_SIZES = ["small", "medium", "large"] as const;
 export type OverlaySize = (typeof OVERLAY_SIZES)[number];

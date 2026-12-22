@@ -124,6 +124,8 @@ export interface PreviewTileOption<V extends string> {
   name: string;
   caption?: ReactNode;
   description?: string;
+  /** The name of the group it belongs to; the options of one stand together under it. */
+  group?: string;
 }
 
 export interface PreviewTilesProps<V extends string> {
@@ -151,31 +153,48 @@ export function PreviewTiles<V extends string>({
 }: PreviewTilesProps<V>) {
   const [watched, setWatched] = useState<V>();
   const known = options.some((option) => option.value === value);
+  const first = options[0]?.value;
+  const groups = [...new Set(options.map((option) => option.group))];
+  const grid = {
+    className: "grid gap-x-3 gap-y-4",
+    style: { gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, ${min}px), 1fr))` },
+  };
+  const tile = ({ group: _, ...option }: PreviewTileOption<V>) => {
+    const selected = option.value === value;
+    return (
+      <PreviewTile
+        key={option.value}
+        {...option}
+        selected={selected}
+        tabIndex={selected || (!known && option.value === first) ? 0 : -1}
+        onSelect={() => {
+          onChange(option.value);
+        }}
+        onWatch={(on) => {
+          setWatched((now) => (on ? option.value : now === option.value ? undefined : now));
+        }}>
+        {preview(option.value, selected || watched === option.value)}
+      </PreviewTile>
+    );
+  };
+  const radios = { role: "radiogroup", "aria-label": label, onKeyDown: moveInRadioGroup } as const;
+  if (groups.length < 2) {
+    return (
+      <div {...radios} className={cx(grid.className, className)} style={grid.style}>
+        {options.map(tile)}
+      </div>
+    );
+  }
   return (
-    <div
-      role="radiogroup"
-      aria-label={label}
-      onKeyDown={moveInRadioGroup}
-      className={cx("grid gap-x-3 gap-y-4", className)}
-      style={{ gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, ${min}px), 1fr))` }}>
-      {options.map((option, i) => {
-        const selected = option.value === value;
-        return (
-          <PreviewTile
-            key={option.value}
-            {...option}
-            selected={selected}
-            tabIndex={selected || (!known && i === 0) ? 0 : -1}
-            onSelect={() => {
-              onChange(option.value);
-            }}
-            onWatch={(on) => {
-              setWatched((now) => (on ? option.value : now === option.value ? undefined : now));
-            }}>
-            {preview(option.value, selected || watched === option.value)}
-          </PreviewTile>
-        );
-      })}
+    <div {...radios} className={cx("flex flex-col gap-5", className)}>
+      {groups.map((group) => (
+        <div key={group} role="group" aria-label={group} className="flex flex-col gap-2">
+          <span aria-hidden className="text-aux font-medium text-fg-muted">
+            {group}
+          </span>
+          <div {...grid}>{options.filter((option) => option.group === group).map(tile)}</div>
+        </div>
+      ))}
     </div>
   );
 }

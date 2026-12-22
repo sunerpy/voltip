@@ -2182,6 +2182,65 @@
     0 4px 10px -3px color-mix(in srgb, var(--pill-hue) 34%, transparent),
     0 1px 5px 0 rgb(11 16 34 / 0.16);
 }
+/* The ink pill: 夜空's colours on nearly black. What stands on the ground follows it. */
+@utility pill-ink-tokens {
+  --float: #0b0e1a;
+  --line: rgb(196 208 255 / 0.15);
+  --pill-fg: var(--fg);
+  --pill-muted: #aeb9d4;
+  --pill-border: var(--line);
+  --key-face: #141a30;
+  --key-ground: #05070f;
+  --fn-talk-soft: #1b2745;
+  --fn-translate-soft: #282647;
+  --fn-ask-soft: #10302f;
+  --fn-polish-soft: #222643;
+  --fn-ok-soft: #0f2f26;
+  --fn-warn-soft: #352817;
+  --fn-danger-soft: #37202a;
+  --shadow-pill: 0 4px 10px -2px rgb(6 8 20 / 0.5), 0 1px 4px 0 rgb(6 8 20 / 0.36);
+}
+/* Its capsule, or the one panel: a faint edge that takes the take's colour at two corners, or the
+   colours of the prism under that waveform. */
+@utility pill-ink {
+  border: 1px solid transparent;
+  background:
+    radial-gradient(
+        120px 60px at 0% 0%,
+        color-mix(in srgb, var(--pill-hue) 7%, transparent),
+        transparent 100%
+      )
+      padding-box,
+    linear-gradient(#10142a, #0b0e1a 46%, #090b15) padding-box,
+    var(
+        --ink-edge,
+        linear-gradient(
+          104deg,
+          color-mix(in srgb, var(--pill-hue) 44%, transparent),
+          rgb(196 208 255 / 0.15) 42%,
+          rgb(196 208 255 / 0.13) 70%,
+          color-mix(in srgb, var(--pill-hue) 30%, transparent)
+        )
+      )
+      border-box,
+    linear-gradient(#0b0e1a, #0b0e1a) border-box;
+}
+@utility pill-ink-prism {
+  --ink-edge: linear-gradient(
+    100deg,
+    rgb(92 208 96 / 0.58),
+    rgb(18 203 205 / 0.44) 16%,
+    rgb(110 185 254 / 0.24) 38%,
+    rgb(155 173 254 / 0.22) 58%,
+    rgb(193 157 254 / 0.32) 78%,
+    rgb(254 132 189 / 0.6)
+  );
+}
+/* The box beside the capsule, with an even edge. */
+@utility pill-ink-box {
+  border: 1px solid rgb(196 208 255 / 0.15);
+  background: linear-gradient(#10142a, #0b0e1a 40%, #090b15);
+}
 /* A surface of the pill: the ground with a breath of the take's colour, inside an edge that takes the
    same colour at two corners. */
 @utility pill-glass {

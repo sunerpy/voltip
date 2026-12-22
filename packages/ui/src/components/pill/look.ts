@@ -150,6 +150,14 @@ export function takeHues(style: OverlayStyle, kind: PillKind, dark: boolean): Hu
   };
 }
 
+/** What a surface of the pill is drawn with: the theme's ground, or ink. `box` is the text box beside
+ *  the capsule. */
+export function surfaceClass(style: OverlayStyle, box = false): string {
+  if (style.surface !== "ink") return "pill-glass";
+  if (box) return "pill-ink-box";
+  return style.wave === "prism" ? "pill-ink pill-ink-prism" : "pill-ink";
+}
+
 /** The shared controls inside the pill in one tone: `Button`'s soft look reads the accent. */
 export function accentOf(
   tone: WaveMode,
