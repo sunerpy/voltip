@@ -1,11 +1,10 @@
 import { Icon, type IconName, cx, useI18n, useUiState } from "@voltip/ui";
 import { useMobileShell } from "../app/shell";
 
-/** The bottom tab bar on the tab roots (user decision 2026-10-01: the phone has its own settings
- *  and history): 说话 is the welcome screen until a computer is paired, the device list after;
+/** The bottom tab bar on the tab roots: 说话 is the welcome screen until a computer is paired, the device list after;
  *  记录 what the phone recognised itself; 设置 the phone's own settings. The tab in view is marked
- *  as the desktop's sidebar marks its page: ink text on the nav-active shade, the others muted.
- *  The bar runs under the navigation bar. */
+ *  in the accent's soft ground, which reads on the bar in every theme; the others are muted. The bar
+ *  runs under the navigation bar. */
 export function TabBar() {
   const shell = useMobileShell();
   const { t } = useI18n();
@@ -52,12 +51,12 @@ export function TabBar() {
           onClick={tab.open}
           className={cx(
             "group flex h-14 flex-1 flex-col items-center justify-center gap-0.5 text-caption font-medium transition-colors",
-            tab.active ? "text-fg" : "text-fg-muted active:text-fg",
+            tab.active ? "text-accent-text" : "text-fg-muted active:text-fg",
           )}>
           <span
             className={cx(
               "flex h-7 w-14 items-center justify-center rounded-pill transition-colors",
-              tab.active ? "bg-nav-active" : "group-active:bg-inset",
+              tab.active ? "bg-accent-soft" : "group-active:bg-inset",
             )}>
             <Icon name={tab.icon} size={18} />
           </span>

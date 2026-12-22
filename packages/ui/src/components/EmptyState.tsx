@@ -28,7 +28,7 @@ export function EmptyState({
       role="status"
       className={cx(
         "flex flex-col items-center justify-center text-center",
-        compact ? "gap-2 py-6" : "gap-3 py-12",
+        compact ? "gap-2 px-4 py-6" : "gap-3 px-4 py-12",
         className,
       )}>
       {icon ? (
