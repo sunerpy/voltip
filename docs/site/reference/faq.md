@@ -8,7 +8,7 @@ When dictation does not behave as expected, look for the symptom below; each ans
 
 ## Dictation
 
-### Nothing is typed after I release the shortcut
+### Nothing is typed when the recording ends
 
 Check the overlay and the latest entry in the history; they say what happened.
 

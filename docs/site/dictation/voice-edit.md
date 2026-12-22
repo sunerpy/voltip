@@ -4,7 +4,7 @@ description: Rewrite selected text by voice in any app with Ctrl+Alt+E, what it 
 
 # Voice edit
 
-Voice edit rewrites text you have selected. Select a passage in any app, hold <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>E</kbd>, say what to change, and release. Short edits normally replace the selection. Longer edits go to the clipboard.
+Voice edit rewrites text you have selected. Select a passage in any app, hold <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>E</kbd>, say what to change, and release; with **Press to start, again to stop**, press it once before and once after (see [Recording modes](/dictation/shortcuts#recording-modes)). Short edits normally replace the selection. Longer edits go to the clipboard.
 
 Instructions can be anything you would ask an editor, for example:
 

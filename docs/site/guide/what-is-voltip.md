@@ -4,7 +4,7 @@ description: What Voltip is, how a dictation works from the shortcut to the curs
 
 # What is Voltip
 
-Voltip is a dictation app for Windows, macOS and Linux. You hold a shortcut, speak and release it, and the text appears at your cursor in whatever app you are using.
+Voltip is a dictation app for Windows, macOS and Linux. You press a shortcut and speak, and when the recording ends the text appears at your cursor in whatever app you are using.
 
 ## Watch the tutorial
 
@@ -27,9 +27,9 @@ In the video, AI polish and voice edit run on the AI service that was built into
 
 ## How a dictation works
 
-1. **Hold the shortcut**, Ctrl+Alt+Space by default. Voltip opens the microphone and shows a small overlay, at the bottom of the screen by default, with the input level.
+1. **Press the shortcut**, Ctrl+Alt+Space by default. Voltip opens the microphone and shows a small overlay, at the bottom of the screen by default, with the input level.
 2. **Speak.** With the built-in service, a realtime model or the downloaded live transcription model, the words appear in the overlay as you say them, with a tag naming where they come from.
-3. **Release the keys.** The recording is recognised, either on your computer with a downloaded model or by a cloud service. Voltip then applies your dictionary, AI polish if it is on, and your replacement rules.
+3. **End the recording.** Release the keys or press the shortcut again, depending on your [recording mode](/dictation/shortcuts#recording-modes). The recording is recognised, either on your computer with a downloaded model or by a cloud service. Voltip then applies your dictionary, AI polish if it is on, and your replacement rules.
 4. **The text is pasted at your cursor** in the app you were using, and a copy is saved in the history on your computer.
 
 Press Esc at any point during a dictation to cancel it.

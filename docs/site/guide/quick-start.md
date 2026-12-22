@@ -10,7 +10,7 @@ These steps take you from a fresh install to text at your cursor, and then to re
 
 1. **Start Voltip.** It opens on the home page, ready to dictate with the built-in speech recognition.
 2. **Grant the permissions it asks for.** A missing permission — the microphone, and on macOS also Accessibility, which Voltip needs to paste — appears on the home page with a button that opens the right setting.
-3. **Put the cursor in any text field**, hold <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Space</kbd>, speak, and release.
+3. **Put the cursor in any text field**, hold <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Space</kbd>, speak, and release; with **Press to start, again to stop**, press it once before and once after (see [Recording modes](/dictation/shortcuts#recording-modes)).
 
 The text appears at the cursor, and the result is listed under the latest results on the home page.
 
