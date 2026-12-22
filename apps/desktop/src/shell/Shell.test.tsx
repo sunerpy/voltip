@@ -1,6 +1,12 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MOCK_ASR_MS, MOCK_REFINE_MS, sampleDevices, sampleVocabulary } from "@voltip/shared/mock";
+import {
+  MOCK_ASR_MS,
+  MOCK_REFINE_MS,
+  sampleDevices,
+  sampleUsage,
+  sampleVocabulary,
+} from "@voltip/shared/mock";
 import { defaultEngineSettings } from "@voltip/shared";
 import { MockBackend } from "../test/mock";
 import { TITLE_BAR_SEARCH_LABEL, TRAFFIC_LIGHTS_BRAND_INSET } from "@voltip/ui";
@@ -120,6 +126,31 @@ describe("Shell", () => {
     expect(backend.linksOpened).toEqual([]);
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog", { name: "反馈" })).toBeNull();
+  });
+
+  it("regression: 反馈 and the theme stay in the icon rail at any height; only the ring of 今日用量 leaves", async () => {
+    // At 960×600 with the rail both were hidden while a third of the rail stood empty.
+    const user = userEvent.setup();
+    renderApp({
+      mock: {
+        builtIn: { asr: { model: "qwen3-asr", key: true }, llm: { model: "qwen", key: true } },
+        usage: sampleUsage("ok"),
+      },
+    });
+    await user.click(await screen.findByTestId("sidebar-collapse"));
+    const nav = screen.getByRole("navigation", { name: "主导航" });
+    expect(nav).toHaveAttribute("data-collapsed", "true");
+    for (const id of ["sidebar-feedback", "theme-switch", "sidebar-settings", "sidebar-collapse"]) {
+      let at: HTMLElement | null = screen.getByTestId(id);
+      while (at !== null && at !== nav) {
+        expect(at.className).not.toMatch(/(^|\s)hidden(\s|$)/);
+        at = at.parentElement;
+      }
+    }
+    expect(screen.getByTestId("sidebar-usage-rail")).toHaveClass(
+      "hidden",
+      "[@container_sidebar_(min-height:36rem)]:flex",
+    );
   });
 
   it("regression: the foot of the sidebar says 反馈 and 设置 by name, and one button alone makes the sidebar narrower", async () => {

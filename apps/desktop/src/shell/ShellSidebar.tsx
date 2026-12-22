@@ -2,7 +2,6 @@ import {
   Button,
   IconButton,
   Lamp,
-  SIDEBAR_RAIL_TALL_ONLY,
   SIDEBAR_TALL_ONLY,
   Sidebar,
   SidebarButton,
@@ -307,9 +306,9 @@ export function ShellSidebar({
           }}
         />
       }
-      // 反馈 and the theme leave a low sidebar: both are in 设置 and in the command menu as well.
+      // The line for 反馈 leaves a low panel: the command menu has it as well. The rail keeps it.
       aside={
-        <span className={cx(collapsed ? SIDEBAR_RAIL_TALL_ONLY : cx(SIDEBAR_TALL_ONLY, "w-full"))}>
+        <span className={collapsed ? "flex" : cx(SIDEBAR_TALL_ONLY, "w-full")}>
           <SidebarButton
             icon="chat"
             label={t("shell.nav.feedback")}
@@ -338,7 +337,7 @@ export function ShellSidebar({
               setPreview(false);
             }}
           />
-          <span className={cx(collapsed ? SIDEBAR_RAIL_TALL_ONLY : "flex", "shrink-0")}>
+          <span className="flex shrink-0">
             <ThemeSwitch
               value={settings.follow_system_theme ? "system" : settings.theme}
               onChange={onTheme}

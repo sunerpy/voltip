@@ -147,7 +147,8 @@ const FULL_ONLY = "hidden [@container_sidebar_(min-height:45rem)]:flex";
 /** Lower than this the entries need the room more: the numbers are on the home page and on 用量. */
 const COMPACT_ONLY =
   "hidden [@container_sidebar_(min-height:33rem)]:flex [@container_sidebar_(min-height:45rem)]:hidden";
-const RAIL_ONLY = "hidden [@container_sidebar_(min-height:40rem)]:flex";
+/** The rail closes up its rows and its foot first; the rings are the one thing it leaves out. */
+const RAIL_ONLY = "hidden [@container_sidebar_(min-height:36rem)]:flex";
 
 function gaugeTone(card: UsageCard): string {
   const tone = card.worst?.tone;

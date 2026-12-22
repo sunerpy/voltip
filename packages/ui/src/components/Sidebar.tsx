@@ -49,19 +49,23 @@ export const TRAFFIC_LIGHTS_BRAND_INSET = "pl-[72px]";
 /** The collapsed rail on macOS holds the lights with 16 px on either side. */
 export const SIDEBAR_RAIL_WIDTH_TRAFFIC_LIGHTS = 84;
 
-/** One 40 px sidebar row, shared by the nav items so their glyphs and labels line up; 34 px where
- *  the sidebar is too low for all of them. */
+/** One 40 px sidebar row, shared by the nav items so their glyphs and labels line up. */
 export const SIDEBAR_ROW_CLASS =
-  "flex h-nav w-full items-center rounded-row text-body font-medium transition-colors [@container_sidebar_(max-height:37rem)]:h-[2.45rem]";
+  "flex h-nav w-full items-center rounded-row text-body font-medium transition-colors";
+/** Rows of 34 px where the sidebar is too low for all of them. The rail stacks the buttons of its
+ *  foot, so it runs out of room at a greater height than the panel does. */
+const LOW_ROW = "[@container_sidebar_(max-height:37rem)]:h-[2.45rem]";
+const LOW_ROW_RAIL = "[@container_sidebar_(max-height:45rem)]:h-[2.45rem]";
 /** An expanded row: the glyph 12 px from the edge, the label 12 px after the 18 px glyph. */
 export const SIDEBAR_ROW_EXPANDED_CLASS = "gap-3 px-3";
 /** The icon buttons of the footer (反馈, the theme menu, 收起): 30 px squares, in px so that 设置
  *  beside them keeps the room for its name at the largest 字号. */
 export const SIDEBAR_FOOTER_BUTTON_CLASS =
   "flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-control text-fg-muted transition-colors hover:bg-inset hover:text-fg disabled:cursor-not-allowed disabled:opacity-40";
-/** What the footer leaves out in a low window (反馈 and the theme are in 设置 and in the command
- *  menu too): shown from these heights of the sidebar, container queries on its `nav`. The rail
- *  stacks its footer, so it runs out of room first. */
+/** What the foot leaves out in a low window, shown from these heights of the sidebar (container
+ *  queries on its `nav`): the panel its line for 反馈, which the command menu has too, and the rail
+ *  the layout controls. 反馈 and the theme stay in the rail, which closes up its rows, its brand
+ *  row and its foot for them. */
 export const SIDEBAR_RAIL_TALL_ONLY = "hidden [@container_sidebar_(min-height:44rem)]:flex";
 export const SIDEBAR_TALL_ONLY = "hidden [@container_sidebar_(min-height:39rem)]:flex";
 
@@ -164,6 +168,7 @@ export function SidebarEntry({
       data-testid={testId}
       className={cx(
         SIDEBAR_ROW_CLASS,
+        collapsed ? LOW_ROW_RAIL : LOW_ROW,
         collapsed ? "justify-center" : SIDEBAR_ROW_EXPANDED_CLASS,
         current ? "bg-nav-active text-fg shadow-row" : "text-fg-muted hover:bg-inset hover:text-fg",
         disabled && "cursor-not-allowed opacity-40 hover:bg-transparent hover:text-fg-muted",
@@ -283,8 +288,9 @@ function useMoreBelow(list: RefObject<HTMLElement | null>): boolean {
 /** The nav panel, floating 16 px from the window's edges: a brand row (part of the window's drag
  *  area), the search field, the grouped 40 px items, then at the bottom an optional status card,
  *  a new version, the day's usage and the footer. 232 px wide, or the 72 px icon rail when
- *  `collapsed`. In a low window the usage goes first, then the rows stand closer, and a list that
- *  is still cut fades out at its lower edge. */
+ *  `collapsed`. In a low window the panel's usage goes first and then its rows stand closer; the
+ *  rail closes up first and gives its usage up last. A list that is still cut fades out at its
+ *  lower edge. */
 export function Sidebar({
   groups,
   activeId,
@@ -337,7 +343,7 @@ export function Sidebar({
         className={cx(
           "flex h-16 shrink-0 items-center gap-2.5 select-none",
           collapsed
-            ? "justify-center"
+            ? "justify-center [@container_sidebar_(max-height:39rem)]:h-12"
             : trafficLights
               ? cx(TRAFFIC_LIGHTS_BRAND_INSET, "pr-1")
               : "px-2",
@@ -392,13 +398,21 @@ export function Sidebar({
         data-testid="sidebar-nav"
         data-more={more || undefined}
         className={cx(
-          "mt-3 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto [@container_sidebar_(max-height:37rem)]:gap-2",
-          collapsed && "[scrollbar-width:none]",
+          "mt-3 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto",
+          collapsed
+            ? "[scrollbar-width:none] [@container_sidebar_(max-height:39rem)]:mt-1.5 [@container_sidebar_(max-height:45rem)]:gap-2"
+            : "[@container_sidebar_(max-height:37rem)]:gap-2",
           more && "[mask-image:linear-gradient(to_bottom,#000_calc(100%-16px),transparent)]",
         )}>
         {groups.map((g) => (
           <div key={g.title} role="group" aria-label={g.title}>
-            <ul className="flex flex-col gap-1 [@container_sidebar_(max-height:37rem)]:gap-0.5">
+            <ul
+              className={cx(
+                "flex flex-col gap-1",
+                collapsed
+                  ? "[@container_sidebar_(max-height:45rem)]:gap-0.5"
+                  : "[@container_sidebar_(max-height:37rem)]:gap-0.5",
+              )}>
               {g.items.map((item) => (
                 <li key={item.id}>
                   <SidebarEntry
@@ -443,7 +457,9 @@ export function Sidebar({
           data-testid="sidebar-footer"
           className={cx(
             "mt-3 flex border-t border-line pt-2.5",
-            collapsed ? "flex-col items-center gap-1" : "flex-wrap items-center gap-0.5",
+            collapsed
+              ? "flex-col items-center gap-1 [@container_sidebar_(max-height:39rem)]:mt-2 [@container_sidebar_(max-height:39rem)]:gap-0 [@container_sidebar_(max-height:39rem)]:pt-1.5"
+              : "flex-wrap items-center gap-0.5",
           )}>
           {aside !== undefined && (
             <div className={cx("flex", collapsed ? "flex-col items-center" : "w-full")}>

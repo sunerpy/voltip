@@ -130,6 +130,34 @@ describe("Sidebar", () => {
       expect(screen.getByTestId("sidebar-controls")).toHaveClass(cls);
   });
 
+  it("closes up the icon rail in a low window instead of leaving its buttons out", () => {
+    render(
+      <Sidebar
+        activeId="home"
+        onNavigate={vi.fn()}
+        groups={groups}
+        collapsed
+        aside={<SidebarButton icon="chat" label="反馈" onClick={vi.fn()} />}
+        footer={<SidebarButton icon="settings" label="设置" onClick={vi.fn()} />}
+      />,
+    );
+    // Lower rows and gaps first, then the brand row and the footer.
+    const low = "[@container_sidebar_(max-height:45rem)]:";
+    const lower = "[@container_sidebar_(max-height:39rem)]:";
+    expect(screen.getByRole("button", { name: "首页" })).toHaveClass(`${low}h-[2.45rem]`);
+    expect(screen.getByTestId("sidebar-nav")).toHaveClass(`${low}gap-2`, `${lower}mt-1.5`);
+    expect(screen.getByTestId("sidebar-brand")).toHaveClass(`${lower}h-12`);
+    expect(screen.getByTestId("sidebar-footer")).toHaveClass(`${lower}gap-0`);
+    // Nothing on the way from the panel to 反馈 hides it.
+    for (const name of ["反馈", "设置"]) {
+      let at: HTMLElement | null = screen.getByRole("button", { name });
+      while (at !== null && at.tagName !== "NAV") {
+        expect(at).not.toHaveClass("hidden");
+        at = at.parentElement;
+      }
+    }
+  });
+
   it("opens the command menu from a search field under the brand row, a square button in the rail", async () => {
     const user = userEvent.setup();
     const onSearch = vi.fn();
