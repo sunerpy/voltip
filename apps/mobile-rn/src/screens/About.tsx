@@ -263,7 +263,7 @@ export function About() {
           title={t("mobile.title.feedback")}
           description={t("mobile.settings.feedbackDetail")}
           onPress={() => {
-            navigation.push("Feedback");
+            navigation.navigate("Feedback");
           }}
           testID="settings-feedback"
         />

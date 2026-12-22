@@ -7,7 +7,7 @@ import { useUiState } from "../../backend/BackendProvider";
 import { useBubble, useBubbleRunning } from "../../backend/bubble";
 import { useI18n } from "../../backend/i18n";
 import { useNow } from "../../backend/useNow";
-import { type FocusParams, useRootNavigation } from "../../routes";
+import { type FocusParams, backToTalk, useRootNavigation } from "../../routes";
 import { Anchor } from "../../ui/anchors";
 import { NavRow, Page, Part, Rows, Section } from "../../ui/kit";
 import { ProxyForm } from "./Proxy";
@@ -29,7 +29,7 @@ export function Connect({ focus }: FocusParams) {
               title={t("mobile.settings.device")}
               description={identity?.name}
               onPress={() => {
-                navigation.push("ThisDevice");
+                navigation.navigate("ThisDevice");
               }}
               testID="settings-device"
             />
@@ -43,8 +43,8 @@ export function Connect({ focus }: FocusParams) {
                     : t("mobile.settings.devicesDetail", { n: devices.length })
                 }
                 onPress={() => {
-                  if (devices.length === 0) navigation.push("Pair");
-                  else navigation.navigate("Tabs", { screen: "Talk" });
+                  if (devices.length === 0) navigation.navigate("Pair");
+                  else backToTalk(navigation);
                 }}
                 testID="settings-devices"
               />
@@ -56,7 +56,7 @@ export function Connect({ focus }: FocusParams) {
                 title={t("mirror.settingsRow", { name: m.name })}
                 description={mirrorStateText(m, now, locale)}
                 onPress={() => {
-                  navigation.push("ComputerSettings", { desktop: m.desktop });
+                  navigation.navigate("ComputerSettings", { desktop: m.desktop });
                 }}
                 testID={`settings-computerSettings-${m.desktop}`}
               />
@@ -75,7 +75,7 @@ export function Connect({ focus }: FocusParams) {
                   bubbleRunning ? t("mobile.settings.bubbleOn") : t("mobile.settings.bubbleOff")
                 }
                 onPress={() => {
-                  navigation.push("Bubble");
+                  navigation.navigate("Bubble");
                 }}
                 testID="settings-bubble"
               />

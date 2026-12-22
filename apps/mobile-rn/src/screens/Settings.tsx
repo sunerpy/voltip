@@ -164,7 +164,7 @@ function Groups({ bubble }: { bubble: boolean }) {
             update.state === "available" ? ` · ${t("settings.versionLine.available")}` : ""
           }`}
           onPress={() => {
-            navigation.push("About");
+            navigation.navigate("About");
           }}
           testID="settings-group-about"
         />

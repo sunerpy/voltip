@@ -11,7 +11,7 @@ import {
   settingLabel,
   translate,
 } from "@voltip/shared";
-import { MockBackend } from "@voltip/shared/mock";
+import { MockBackend, sampleDevices } from "@voltip/shared/mock";
 import { AccessibilityInfo, DeviceEventEmitter, ScrollView, View } from "react-native";
 
 import { fakeBubble } from "../test/fakeBubble";
@@ -302,6 +302,47 @@ describe("the way to a setting", () => {
   });
 });
 
+describe("two taps before the page has come up", () => {
+  // The second tap lands on the row beneath the page that is sliding in.
+  it.each([
+    ["a group", undefined, "settings-group-speak", "phone-settings-speak"],
+    ["关于与更新", undefined, "settings-group-about", "phone-about"],
+    ["a page of AI 与模型", "ai", "settings-speech", "phone-speech"],
+    ["a page of 连接", "connect", "settings-device", "phone-device"],
+  ] as const)("regression: open %s once", async (_name, from, row, page) => {
+    await renderApp();
+    await openTab("settings");
+    if (from !== undefined) await openSettingsGroup(from);
+    const target = await screen.findByTestId(row);
+    await fireEvent.press(target);
+    await fireEvent.press(target);
+    expect(await screen.findByTestId(page)).toBeOnTheScreen();
+    await back();
+    await waitFor(() => {
+      expect(screen.queryByTestId(page)).toBeNull();
+    });
+    expect(screen.getByTestId(row)).toBeOnTheScreen();
+  });
+
+  it.each([
+    ["chinese_script", "中文字形", "phone-settings-speak"],
+    ["dictionary", "词典", "phone-dictionary"],
+  ])("regression: open the page of the hit %s once", async (id, query, page) => {
+    await renderApp();
+    await openTab("settings");
+    await search(query);
+    const hit = await screen.findByTestId(`settings-hit-${id}`);
+    await fireEvent.press(hit);
+    await fireEvent.press(hit);
+    expect(await screen.findByTestId(page)).toBeOnTheScreen();
+    await back();
+    await waitFor(() => {
+      expect(screen.queryByTestId(page)).toBeNull();
+    });
+    expect(screen.getByTestId("settings-search")).toHaveProp("value", query);
+  });
+});
+
 describe("设置 › 说话", () => {
   it("sets how the talk button works, the language and the Chinese script, one field at a time", async () => {
     const { backend } = await renderApp();
@@ -408,5 +449,35 @@ describe("设置 › 连接", () => {
     expect(screen.getByTestId("settings-devices")).toHaveTextContent(/尚未配对，点按开始配对/);
     await fireEvent.press(screen.getByTestId("settings-devices"));
     expect(await screen.findByTestId("phone-pair")).toBeOnTheScreen();
+  });
+
+  // Another set of tabs over 连接 would leave it behind 说话: the second back, which leaves the app
+  // there, would come back to it.
+  it.each([
+    ["已配对的电脑", async () => {}],
+    [
+      "本机与配对",
+      async () => {
+        await fireEvent.press(screen.getByTestId("settings-device"));
+        await screen.findByTestId("phone-device");
+      },
+    ],
+  ])("regression: goes back to 说话 from %s rather than putting it on top", async (from, open) => {
+    await renderApp({ mock: { devices: sampleDevices(1_758_700_000) } });
+    await openTab("settings");
+    await openSettingsGroup("connect");
+    await open();
+    await fireEvent.press(
+      from === "已配对的电脑"
+        ? screen.getByTestId("settings-devices")
+        : screen.getByText("查看已配对设备"),
+    );
+    await waitFor(() => {
+      expect(
+        screen.queryByTestId("phone-settings-connect", { includeHiddenElements: true }),
+      ).toBeNull();
+    });
+    expect(screen.getAllByTestId("tab-dock", { includeHiddenElements: true })).toHaveLength(1);
+    expect(screen.getByTestId("tab-talk")).toBeSelected();
   });
 });

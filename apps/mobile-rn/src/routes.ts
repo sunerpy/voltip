@@ -1,9 +1,9 @@
 // The phone's routes and the hooks screens use to move between them, apart from the navigator
 // itself (navigation.tsx), which imports every screen.
 import {
+  CommonActions,
   type NavigatorScreenParams,
   type RouteProp,
-  StackActions,
   useNavigation,
   useRoute,
 } from "@react-navigation/native";
@@ -71,8 +71,16 @@ function focusOn(anchor: string): FocusParams {
   return { focus: { anchor, visit: visits } };
 }
 
+/** Goes back to 说话, the first tab. The tabs are below every other page: `navigate` would put a
+ *  second set of them on top. */
+export function backToTalk(navigation: RootNavigation): void {
+  navigation.popTo("Tabs", { screen: "Talk" });
+}
+
 /** Opens a group of the settings, at a row of it when `anchor` names one. A page that was opened
- *  from the group itself goes back to it rather than piling it up once more. */
+ *  from the group itself goes back to it rather than piling it up once more. As every row of the
+ *  settings does, it opens the page with `navigate`: a second tap before the page has covered the
+ *  row finds it open. */
 export function openSettingsGroup(
   navigation: RootNavigation,
   group: SettingsGroupId,
@@ -88,7 +96,7 @@ export function openSettingsGroup(
     below.params.group === group
   )
     navigation.popTo("SettingsGroup", params);
-  else navigation.push("SettingsGroup", params);
+  else navigation.navigate("SettingsGroup", params);
 }
 
 /** The settings that are a page of their own on the phone, under the part their location names. */
@@ -114,5 +122,5 @@ export function openSetting(navigation: RootNavigation, entry: SettingEntry): vo
   const page = OWN_PAGES[entry.id] ?? (entry.page === undefined ? undefined : PAGES[entry.page]);
   if (page === undefined && section !== "about")
     openSettingsGroup(navigation, section, entry.anchor);
-  else navigation.dispatch(StackActions.push(page ?? "About", focusOn(entry.anchor)));
+  else navigation.dispatch(CommonActions.navigate(page ?? "About", focusOn(entry.anchor)));
 }

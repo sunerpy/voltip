@@ -49,7 +49,7 @@ function SceneNotice() {
             compact
             mode="outlined"
             onPress={() => {
-              navigation.push("Scenes");
+              navigation.navigate("Scenes");
             }}>
             {t("settings.polish.openScene")}
           </Button>
@@ -125,7 +125,7 @@ function Polish() {
           title={t("presets.section.title")}
           description={settingValues.preset(state, i18n)}
           onPress={() => {
-            navigation.push("Presets");
+            navigation.navigate("Presets");
           }}
           testID="settings-presets"
         />
@@ -155,7 +155,7 @@ export function Ai({ focus }: FocusParams) {
               description={settingValues.speechService(state, i18n)}
               note={serviceNote(state, "asr", i18n)}
               onPress={() => {
-                navigation.push("Speech");
+                navigation.navigate("Speech");
               }}
               testID="settings-speech"
             />
@@ -166,7 +166,7 @@ export function Ai({ focus }: FocusParams) {
                 description={settingValues.refineService(state, i18n)}
                 note={serviceNote(state, "llm", i18n)}
                 onPress={() => {
-                  navigation.push("Ai");
+                  navigation.navigate("Ai");
                 }}
                 testID="settings-ai"
               />
@@ -178,7 +178,7 @@ export function Ai({ focus }: FocusParams) {
                 title={t("page.title.usage")}
                 description={phoneUsageSummary(state.usage, now, locale)}
                 onPress={() => {
-                  navigation.push("Usage");
+                  navigation.navigate("Usage");
                 }}
                 testID="settings-usage"
               />
@@ -199,7 +199,7 @@ export function Ai({ focus }: FocusParams) {
                   : t("mobile.settings.pinnedDetail", { name: sceneLabel(pinned, locale) })
               }
               onPress={() => {
-                navigation.push("Scenes");
+                navigation.navigate("Scenes");
               }}
               testID="settings-scenes"
             />
@@ -216,7 +216,7 @@ export function Ai({ focus }: FocusParams) {
                 n: state.dictionary.filter((e) => e.enabled).length,
               })}
               onPress={() => {
-                navigation.push("Dictionary");
+                navigation.navigate("Dictionary");
               }}
               testID="settings-dictionary"
             />
@@ -227,7 +227,7 @@ export function Ai({ focus }: FocusParams) {
                 n: state.rules.filter((r) => r.enabled).length,
               })}
               onPress={() => {
-                navigation.push("Rules");
+                navigation.navigate("Rules");
               }}
               testID="settings-rules"
             />

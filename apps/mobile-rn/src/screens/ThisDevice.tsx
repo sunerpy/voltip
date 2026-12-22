@@ -7,7 +7,7 @@ import { Text, TextInput } from "react-native-paper";
 
 import { useBackend, useUiState } from "../backend/BackendProvider";
 import { useI18n } from "../backend/i18n";
-import { useRootNavigation, useRootRoute } from "../routes";
+import { backToTalk, useRootNavigation, useRootRoute } from "../routes";
 import { useShell } from "../shell";
 import { Anchor } from "../ui/anchors";
 import { Button } from "../ui/Button";
@@ -122,7 +122,7 @@ export function ThisDevice() {
       <Button
         mode="outlined"
         onPress={() => {
-          navigation.navigate("Tabs", { screen: "Talk" });
+          backToTalk(navigation);
         }}>
         {t("mobile.device.viewDevices")}
       </Button>
