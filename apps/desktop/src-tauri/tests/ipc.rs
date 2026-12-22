@@ -2248,7 +2248,7 @@ fn the_translation_question_and_pill_settings_persist_through_the_command_layer(
         wait_state(webview, |s| s.settings.translate_target == "ja");
         wait_event(rx, "settings (target)", |e| e["type"] == "settings" && e["translate_target"] == "ja");
 
-        let style = json!({ "layout": "minimal", "wave": "bars", "color": "#12ab34", "surface": "dark", "size": "large", "text": "off" });
+        let style = json!({ "layout": "minimal", "wave": "dots", "color": "#12ab34", "surface": "dark", "size": "large", "text": "off" });
         assert_eq!(invoke(webview, "settings_set_overlay_style", json!({ "style": style })), Ok(Value::Null));
         wait_state(webview, |s| serde_json::to_value(s.settings.overlay_style).unwrap() == style);
 
