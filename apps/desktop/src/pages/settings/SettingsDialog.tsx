@@ -91,11 +91,14 @@ function VersionLine({ current, onOpen }: { current: boolean; onOpen: () => void
       className={`mx-2 mt-auto flex min-h-9 items-center gap-1.5 rounded-row px-3 text-left text-aux transition-colors ${
         current ? "bg-nav-active shadow-row" : "hover:bg-inset"
       }`}>
-      <span className="mono shrink-0 text-fg-muted">
+      {/* On the current page's surface only the full ink reads in every theme. */}
+      <span className={`mono shrink-0 ${current ? "text-fg" : "text-fg-muted"}`}>
         {version.length > 0 ? `Voltip ${version}` : "Voltip"}
       </span>
       {news !== undefined && (
-        <span className="min-w-0 truncate text-accent-text" data-testid="settings-version-news">
+        <span
+          className={`min-w-0 truncate ${current ? "text-fg" : "text-accent-text"}`}
+          data-testid="settings-version-news">
           · {news}
         </span>
       )}

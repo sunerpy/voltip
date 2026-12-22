@@ -35,9 +35,9 @@ export interface SwitcherMenuProps {
   "data-testid"?: string;
 }
 
-/** The title bar's readout look, as a button: mono 11 px, subtle until hovered. */
+/** The title bar's readout look, as a button: small mono text, muted until hovered. */
 export const BAR_TRIGGER =
-  "inline-flex h-6 min-w-0 max-w-[220px] items-center gap-1.5 rounded-control px-1.5 text-fg-subtle transition-colors hover:bg-inset hover:text-fg";
+  "inline-flex h-6 min-w-0 max-w-[220px] items-center gap-1.5 rounded-control px-1.5 text-fg-muted transition-colors hover:bg-inset hover:text-fg";
 
 /** A readout's value with its lamp, tag and the menu chevron. */
 export function ReadoutTrigger({

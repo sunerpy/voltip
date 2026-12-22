@@ -24,6 +24,8 @@ describe("switcher menus", () => {
     });
     const trigger = await screen.findByTestId("title-bar-speech");
     expect(trigger).toHaveAccessibleName("语音模型：Qwen3-ASR-1.7B");
+    // It sits on the bare page, where the faintest text falls under 4.5:1.
+    expect(trigger).toHaveClass("text-fg-muted");
     await user.click(trigger);
     await user.click(
       within(menuOf("title-bar-speech")).getByRole("menuitemradio", {

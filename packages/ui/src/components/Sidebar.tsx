@@ -144,7 +144,9 @@ export function SidebarEntry({
           <span className="flex-1 truncate text-left">{label}</span>
           {attention !== undefined && <Lamp tone="warn" size={6} label={attention} />}
           {trailing !== undefined && (
-            <span className="text-aux font-medium text-fg-subtle">{trailing}</span>
+            <span className={cx("text-aux font-medium", !current && "text-fg-subtle")}>
+              {trailing}
+            </span>
           )}
         </>
       )}

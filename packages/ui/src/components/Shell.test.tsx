@@ -64,6 +64,17 @@ describe("Sidebar", () => {
     expect(screen.getByRole("navigation", { name: "主导航" })).toHaveStyle({ width: "232px" });
   });
 
+  it("regression: the current row's count takes the row's own ink: the faintest text is under 4.5:1 there", () => {
+    const sidebar = (activeId: string) => (
+      <Sidebar activeId={activeId} onNavigate={vi.fn()} groups={groups} />
+    );
+    const { rerender } = render(sidebar("home"));
+    expect(screen.getByText("128")).toHaveClass("text-fg-subtle");
+    rerender(sidebar("history"));
+    expect(screen.getByText("128")).not.toHaveClass("text-fg-subtle");
+    expect(screen.getByText("128").closest("button")).toHaveClass("text-fg");
+  });
+
   it("regression: the collapsed rail is 72 px of glyphs whose labels stay as names and tooltips", () => {
     render(
       <Sidebar

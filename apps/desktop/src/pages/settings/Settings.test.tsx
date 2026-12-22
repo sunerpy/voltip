@@ -609,10 +609,14 @@ describe("Settings · 版本行", () => {
       backend.publish({ type: "update", state: "ready", version: "9.9.9" });
     });
     expect(line()).toHaveTextContent(zhT.t("settings.versionLine.ready"));
+    expect(line().firstElementChild).toHaveClass("text-fg-muted");
 
     await user.click(line());
     expect(line()).toHaveFocus();
     expect(line()).toHaveAttribute("aria-current", "page");
+    // On the surface of the current page the muted text and the accent's fall under 4.5:1.
+    expect(line().firstElementChild).toHaveClass("text-fg");
+    expect(screen.getByTestId("settings-version-news")).toHaveClass("text-fg");
     expect(within(dialog).getByRole("heading", { name: "关于与更新", level: 2 })).toBeVisible();
     // It is no group: none is lit, and the keys go on from the groups above it.
     expect(within(dialog).queryByRole("tab", { selected: true })).toBeNull();
