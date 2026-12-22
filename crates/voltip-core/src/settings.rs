@@ -128,8 +128,9 @@ impl ThemeId {
 
     /// The theme a build that knows only the first six shows in this one's place: the glass theme
     /// of the same brightness for the four added later, the theme itself otherwise. What a paired
-    /// device of another version reads goes through here (docs/dictation.md §20.8): one theme name
-    /// it does not know makes everything sent with it unreadable.
+    /// device of another version reads goes through here (docs/dictation.md §20.8), and so does the
+    /// settings file (docs/frontend.md §1): one theme name such a build does not know makes
+    /// everything beside it unreadable.
     pub fn legacy(self) -> Self {
         match self {
             Self::Dawn | Self::Mint => Self::Glass,
@@ -763,23 +764,29 @@ impl Default for Settings {
 }
 
 /// Consume both locale keys before decoding Settings, so a newer language cannot cause
-/// quarantine. The in-memory settings and the IPC contract keep their typed locale.
+/// quarantine. The in-memory settings and the IPC contract keep their typed locale and theme.
 #[derive(Deserialize)]
 struct StoredSettings {
     #[serde(default)]
     locale: serde_json::Value,
     #[serde(default)]
     preferred_locale: serde_json::Value,
+    #[serde(default)]
+    preferred_theme: serde_json::Value,
     #[serde(flatten)]
     settings: Settings,
 }
 
-/// Older versions only know the fallback in `settings.locale` and ignore the extra field.
+/// Older versions only know the fallbacks in `settings.locale` and `settings.theme` and ignore the
+/// extra fields; a choice they know has none.
 #[derive(Serialize)]
 struct CompatibleSettings {
     #[serde(flatten)]
     settings: Settings,
-    preferred_locale: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    preferred_locale: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    preferred_theme: Option<ThemeId>,
 }
 
 /// Loads / saves [`Settings`].
@@ -798,11 +805,17 @@ impl SettingsStore {
     pub fn load(&self) -> Result<Settings, CoreError> {
         match std::fs::read(&self.path) {
             Ok(bytes) => {
-                let StoredSettings { settings: mut s, locale, preferred_locale } =
+                let StoredSettings { settings: mut s, locale, preferred_locale, preferred_theme } =
                     serde_json::from_slice(&bytes).map_err(|e| CoreError::Settings(e.to_string()))?;
                 let fallback = locale.as_str().and_then(Locale::from_setting).unwrap_or_default();
                 // An older build or a manual edit may have changed the fallback since the save.
                 s.locale = preferred_locale.as_str().and_then(Locale::from_setting).filter(|p| p.legacy() == fallback).unwrap_or(fallback);
+                // The same for the theme.
+                if let Ok(theme) = serde_json::from_value::<ThemeId>(preferred_theme)
+                    && theme.legacy() == s.theme
+                {
+                    s.theme = theme;
+                }
                 if s.schema != SETTINGS_SCHEMA {
                     return Err(CoreError::Settings(format!("unsupported settings schema {}", s.schema)));
                 }
@@ -850,10 +863,13 @@ impl SettingsStore {
         if let Some(dir) = self.path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| CoreError::Settings(e.to_string()))?;
         }
-        let fallback = settings.locale.legacy();
-        let bytes = if settings.locale != fallback {
-            let compatible = Settings { locale: fallback, ..settings.clone() };
-            serde_json::to_vec_pretty(&CompatibleSettings { settings: compatible, preferred_locale: settings.locale.setting() })
+        let (locale, theme) = (settings.locale.legacy(), settings.theme.legacy());
+        let bytes = if (locale, theme) != (settings.locale, settings.theme) {
+            serde_json::to_vec_pretty(&CompatibleSettings {
+                settings: Settings { locale, theme, ..settings.clone() },
+                preferred_locale: (locale != settings.locale).then(|| settings.locale.setting()),
+                preferred_theme: (theme != settings.theme).then_some(settings.theme),
+            })
         } else {
             serde_json::to_vec_pretty(settings)
         }
@@ -952,7 +968,7 @@ mod tests {
         assert_eq!(ThemeId::Warm.legacy(), ThemeId::Warm);
     }
 
-    /// docs/frontend.md §0: a file written before the pairs follows the system between 澄空 and 夜空 as
+    /// docs/frontend.md §1: a file written before the pairs follows the system between 澄空 and 夜空 as
     /// it did; that pair is not written, another one is, and one this build does not know falls back
     /// to it without losing the rest of the file.
     #[test]
@@ -1193,6 +1209,60 @@ mod tests {
             let (read, warning) = store.load_or_quarantine().unwrap();
             assert!(warning.is_none(), "{warning:?}");
             assert_eq!(read, Settings { locale: expected, ..settings.clone() });
+        }
+    }
+
+    /// 0.3.3 sets the whole settings file aside when it names a theme it does not know: going back to
+    /// it after choosing 晨曦 lost the hotkey, the services and everything else.
+    #[test]
+    fn regression_a_newer_theme_survives_restart_and_older_readers_keep_other_settings() {
+        #[derive(Deserialize, Clone, Copy, PartialEq, Debug)]
+        #[serde(rename_all = "snake_case")]
+        enum OldTheme {
+            Light,
+            Dark,
+            Warm,
+            Graphite,
+            Glass,
+            GlassDark,
+        }
+        #[derive(Deserialize)]
+        struct OldSettings {
+            theme: OldTheme,
+            relay_enabled: bool,
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let store = SettingsStore::new(dir.path());
+        for (theme, shown) in [
+            (ThemeId::Dawn, OldTheme::Glass),
+            (ThemeId::Mint, OldTheme::Glass),
+            (ThemeId::Dusk, OldTheme::GlassDark),
+            (ThemeId::Deepsea, OldTheme::GlassDark),
+            (ThemeId::Warm, OldTheme::Warm),
+        ] {
+            // Together with a newer language: each keeps its own stand-in.
+            for locale in [Locale::System, Locale::ZhTw] {
+                let settings = Settings { theme, locale, relay_enabled: false, ..Settings::default() };
+                store.save(&settings).unwrap();
+                let old: OldSettings = serde_json::from_slice(&std::fs::read(&store.path).unwrap()).unwrap();
+                assert_eq!((old.theme, old.relay_enabled), (shown, false));
+                assert_eq!(store.load().unwrap(), settings);
+            }
+        }
+        // A theme picked in the older build since then wins over the one kept beside it, and a name
+        // this build does not know leaves the stand-in.
+        for (theme, preferred, expected) in [
+            ("warm", "dawn", ThemeId::Warm),
+            ("glass_dark", "dawn", ThemeId::GlassDark),
+            ("glass", "a-later-theme", ThemeId::Glass),
+            ("dawn", "dawn", ThemeId::Dawn),
+        ] {
+            let mut file = serde_json::to_value(Settings { relay_enabled: false, ..Settings::default() }).unwrap();
+            file["theme"] = theme.into();
+            file["preferred_theme"] = preferred.into();
+            std::fs::write(&store.path, serde_json::to_vec(&file).unwrap()).unwrap();
+            let read = store.load().unwrap();
+            assert_eq!((read.theme, read.relay_enabled), (expected, false), "{theme} / {preferred}");
         }
     }
 

@@ -22,6 +22,8 @@
 
 「跟随系统」在其中一对之间切换（`SYSTEM_THEMES[settings.system_theme_pair]`，默认澄空与夜空，`resolveTheme`）；暖纸和石墨没有对应的另一套，选它们就不再跟随系统。
 
+`settings.json` 的 `theme` 只写所有版本都认识的名字：晨曦、青岚写成 `glass`，暮霞、深海写成 `glass_dark`，真正的主题写在旁边的 `preferred_theme`（`ThemeId::legacy`，`SettingsStore::save`）。旧版本遇到不认识的主题名会把整个设置文件当作损坏移走，这样装回旧版本时其余设置都还在，只是主题显示成最接近的一套。
+
 角色：`canvas surface inset inset2 border borderStrong fg fgMuted fgSubtle primary primaryFg accent accentFg accentFill accentSoft accentText accentTextHover thumb ok okSoft okText danger dangerSoft warning warningSoft info infoSoft nav navActive ledOff ledOn ledPeak pillBg pillBorder pillFg pillMuted wave desktop desktopField scrim diffAdd diffDel mark` + 三组阴影 `shadowPop shadowPill shadowWin`。
 
 - 实现为 `packages/ui/src/tokens.css`：每套主题一段（`:root[data-theme="…"], [data-theme="…"]`，裸 `:root` 是澄空；写在任意元素上的 `data-theme` 给那一块换主题）；Tailwind 4 用 `@theme inline { --color-canvas: var(--canvas); … }` 暴露为 `bg-canvas text-fg border-border` 等工具类。组件里不写十六进制颜色（`theme.test.ts`）。

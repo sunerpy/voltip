@@ -414,7 +414,7 @@ fn settings() -> Settings {
         overlay: voltip_core::OverlayPlacement::Top,
         // Where the pill was dragged (docs/dictation.md §38).
         overlay_position: Some(voltip_core::OverlayPosition { monitor: Some(r"\\.\DISPLAY2".into()), x: 2_500, y: 9_000 }),
-        // docs/frontend.md §0: one of the later themes, and following the system between a pair away
+        // docs/frontend.md §1: one of the later themes, and following the system between a pair away
         // from the default.
         theme: ThemeId::Dawn,
         follow_system_theme: true,
