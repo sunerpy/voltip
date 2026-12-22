@@ -1597,6 +1597,60 @@ describe("Overlay · a refused switch (docs/dictation.md §39.4)", () => {
       vi.useRealTimers();
     }
   });
+
+  it("regression: a reason never shows on another take: not when its take ended at once, not when the start that waited was given up", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const backend = new MockBackend({ now: () => Date.now(), settings: { activation: "hold" } });
+      renderApp({ path: "/overlay?state=live", backend });
+      await screen.findByTestId("overlay-window");
+      const take = async () => {
+        await edge(backend, { pressed: true });
+        await pass(MOCK_MIC_READY_MS);
+      };
+      const stop = async () => {
+        await edge(backend, { pressed: false });
+        await act(async () => {
+          await backend.invoke("dictation_stop");
+        });
+      };
+      // The key goes up right after the second key: both events are there before the page paints.
+      await take();
+      await act(async () => {
+        backend.simulateSwitchRefused("typed");
+        await backend.invoke("dictation_cancel");
+      });
+      await edge(backend, { pressed: false });
+      await take();
+      expect(screen.getByRole("status")).toHaveAttribute("data-state", "listening");
+      expect(screen.queryByTestId("pill-live-notice")).toBeNull();
+
+      // A start waits for this take, is refused, and its key goes up before the take is done.
+      await stop();
+      expect(screen.getByRole("status")).toHaveAttribute("data-state", "processing");
+      act(() => {
+        backend.simulateSwitchRefused("ask_unavailable");
+      });
+      await pass(10_000);
+      expect(screen.getByTestId("overlay-window")).toHaveAttribute("data-state", "blank");
+      await take();
+      expect(screen.getByRole("status")).toHaveAttribute("data-state", "listening");
+      expect(screen.queryByTestId("pill-live-notice")).toBeNull();
+
+      // One that does start when the take is done says it, for its few seconds.
+      await stop();
+      act(() => {
+        backend.simulateSwitchRefused("ask_unavailable");
+      });
+      while (backend.peek().dictation.phase.phase === "processing") await pass(50);
+      await take();
+      expect(screen.getByTestId("pill-live-notice")).toHaveTextContent("提问需要 AI 服务");
+      await pass(SWITCH_NOTICE_MS);
+      expect(screen.queryByTestId("pill-live-notice")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe("Overlay result cards (docs/dictation.md §28)", () => {
