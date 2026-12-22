@@ -45,7 +45,9 @@ describe("MicButton", () => {
     const button = screen.getByRole("button", { name: "开始说话" });
     expect(button).toHaveStyle({ width: "72px", height: "72px" });
     expect(button.style.getPropertyValue("--mic")).toBe("72px");
-    expect(button).toHaveClass("extra", "focus-visible:ring-4");
+    // The focus mark is the app's own outline, clear of the halo around the ball.
+    expect(button).toHaveClass("extra", "focus-visible:outline-offset-[calc(var(--mic)*0.13)]");
+    expect(button).not.toHaveClass("outline-none");
     await user.click(button);
     await user.tab({ shift: true });
     await user.tab();

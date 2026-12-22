@@ -96,6 +96,7 @@
   --mic-bottom: 24%;
   --mic-shine: 0.9;
   --mic-on: initial;
+  --mic-solid: 82%;
   --scrim: #181d36;
   --mark: #ffefb0;
   --float: #ffffff;
@@ -197,6 +198,7 @@
   --mic-bottom: 72%;
   --mic-shine: 0.22;
   --mic-on: #ffffff;
+  --mic-solid: 58%;
   --scrim: #000000;
   --mark: #4a3f16;
   --float: #212636;
@@ -298,6 +300,7 @@
   --mic-bottom: 24%;
   --mic-shine: 0.9;
   --mic-on: initial;
+  --mic-solid: 82%;
   --scrim: #2b1d2a;
   --mark: #ffefb0;
   --float: #ffffff;
@@ -399,6 +402,7 @@
   --mic-bottom: 72%;
   --mic-shine: 0.22;
   --mic-on: #ffffff;
+  --mic-solid: 58%;
   --scrim: #000000;
   --mark: #4a3f16;
   --float: #2c2538;
@@ -500,6 +504,7 @@
   --mic-bottom: 24%;
   --mic-shine: 0.9;
   --mic-on: initial;
+  --mic-solid: 82%;
   --scrim: #10282f;
   --mark: #ffefb0;
   --float: #ffffff;
@@ -601,6 +606,7 @@
   --mic-bottom: 72%;
   --mic-shine: 0.22;
   --mic-on: #ffffff;
+  --mic-solid: 58%;
   --scrim: #000000;
   --mark: #4a3f16;
   --float: #1d2b32;
@@ -702,6 +708,7 @@
   --mic-bottom: 24%;
   --mic-shine: 0.9;
   --mic-on: initial;
+  --mic-solid: 82%;
   --scrim: #181d36;
   --mark: #ffefb0;
   --float: #ffffff;
@@ -790,7 +797,7 @@
   --key-face: #1e202a;
   --key-ground: #0a0c14;
   --key-hue: #c4d0ff;
-  --key-lit: 19%;
+  --key-lit: 14%;
   --key-shade: 7%;
   --key-base: 30%;
   --key-rim: 20%;
@@ -801,6 +808,7 @@
   --mic-bottom: 72%;
   --mic-shine: 0.22;
   --mic-on: #ffffff;
+  --mic-solid: 82%;
   --scrim: #000000;
   --mark: #4a3f16;
   --float: #1e202a;
@@ -900,6 +908,7 @@
   --mic-bottom: 24%;
   --mic-shine: 0.9;
   --mic-on: initial;
+  --mic-solid: 82%;
   --scrim: #2c231c;
   --mark: #ffefb0;
   --float: #fffcf6;
@@ -989,7 +998,7 @@
   --key-face: #2d3344;
   --key-ground: #1a2032;
   --key-hue: #c4d0ff;
-  --key-lit: 19%;
+  --key-lit: 14%;
   --key-shade: 7%;
   --key-base: 30%;
   --key-rim: 20%;
@@ -1000,6 +1009,7 @@
   --mic-bottom: 72%;
   --mic-shine: 0.22;
   --mic-on: #ffffff;
+  --mic-solid: 82%;
   --scrim: #000000;
   --mark: #4a3f16;
   --float: #2d3344;
@@ -1057,8 +1067,9 @@
   /* A shadow that is not there is `0 0 #0000`, never `none`, which would void Tailwind's list. */
   --field-shadow: 0 0 #0000;
   --primary-glow: 0 8px 20px 0 color-mix(in srgb, var(--primary) 28%, transparent);
-  /* The microphone button while recording: white reads on it in every theme. */
-  --mic-live: color-mix(in srgb, var(--fn-talk) 82%, #0a3fb0);
+  /* The microphone button while recording: deep enough for the white glyph in every theme, so it
+   * takes more of the dark blue where the talking blue is a pale one. */
+  --mic-live: color-mix(in srgb, var(--fn-talk) var(--mic-solid), #0a3fb0);
   /* Stat tiles (docs/dictation.md §4.5): how much of a span's hue a tile takes, and what lights the
    * total. */
   --tile-tint: 8%;
@@ -2368,7 +2379,8 @@
     background: var(--thumb);
   }
   &:focus-visible::-webkit-slider-thumb {
-    outline: 3px solid color-mix(in srgb, var(--accent-text) 40%, transparent);
+    outline: 3px solid var(--accent-text);
+    outline-offset: 1px;
   }
 }
 @utility mono {

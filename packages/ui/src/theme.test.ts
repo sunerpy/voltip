@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { SYSTEM_THEME_PAIRS, THEME_IDS, type ThemeId } from "@voltip/shared";
 import {
@@ -374,6 +374,22 @@ describe("accent colours", () => {
     }
   });
 
+  it("regression: a focus mark takes accent-text in full; at 40 % it was under 3:1 on every panel", () => {
+    const sources = readdirSync(__dirname, { recursive: true, encoding: "utf8" }).filter(
+      (file) => file.endsWith(".tsx") && !file.endsWith(".test.tsx"),
+    );
+    expect(sources.length).toBeGreaterThan(40);
+    for (const file of sources)
+      expect(
+        readFileSync(resolve(__dirname, file), "utf8").match(
+          /focus(?:-visible)?:[a-z-]*(?:ring|outline|border)-[a-z-]+\/\d+/g,
+        ),
+        `focus classes in ${file}`,
+      ).toBeNull();
+    const thumb = /&:focus-visible::-webkit-slider-thumb \{([^}]*)\}/.exec(tokens)?.[1];
+    expect(thumb).toContain("outline: 3px solid var(--accent-text);");
+  });
+
   it("an element that names its own accent is not overridden by the page's", () => {
     // The appearance swatches carry data-accent + data-theme; nested theme previews only data-theme.
     for (const accent of ACCENT_IDS.filter((a) => a !== "default")) {
@@ -472,6 +488,41 @@ describe("text over the lights", () => {
         ),
         `${theme} ${name} mic`,
       ).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it.each(THEME_IDS)(
+    "regression: the white glyph reads on the ball while recording in %s",
+    (theme) => {
+      const css = rule("@utility mic-ball-live");
+      const lit = Number(/var\(--fn-talk\) (\d+)%, #ffffff\),/.exec(css)?.[1]) / 100;
+      const solidAt = Number(/var\(--mic-live\) (\d+)%,/.exec(css)?.[1]) / 100;
+      const talk = rgbOf(color(theme, "fn-talk"));
+      const deep =
+        /^color-mix\(in srgb, var\(--fn-talk\) var\(--mic-solid\), (#[0-9a-f]{6})\)$/.exec(
+          value(theme, "mic-live"),
+        )?.[1];
+      if (deep === undefined) throw new Error(`${theme} --mic-live: ${value(theme, "mic-live")}`);
+      const solid = over(talk, Number.parseFloat(value(theme, "mic-solid")) / 100, deep);
+      // The glyph is 38 % of the ball's height, in its middle: its top is on the lightest ground.
+      const top = over(rgbOf(solid), Math.min(1, 0.31 / solidAt), over(talk, lit, "#ffffff"));
+      expect(lowest("#ffffff", [top, solid]), `${theme} recording`).toBeGreaterThanOrEqual(3);
+    },
+  );
+
+  it.each(THEME_IDS)("a keycap's letters read on its face in every tone in %s", (theme) => {
+    const share = (name: string) => Number.parseFloat(value(theme, name)) / 100;
+    for (const [words, hue] of [
+      ["fg", "key-hue"],
+      ["danger", "fn-danger"],
+      ["fn-talk-text", "fn-talk"],
+      ["fn-translate-text", "fn-translate"],
+      ["fn-ask-text", "fn-ask"],
+    ] as const) {
+      const face = [share("key-lit"), share("key-shade")].map((part) =>
+        over(rgbOf(color(theme, hue)), part, color(theme, "key-face")),
+      );
+      expect(lowest(color(theme, words), face), `${theme} ${words}`).toBeGreaterThanOrEqual(4.5);
     }
   });
 });

@@ -85,8 +85,9 @@ export function MicButton({
       aria-busy={busy || undefined}
       data-state={state}
       className={cx(
-        "relative inline-flex shrink-0 items-center justify-center rounded-full outline-none select-none",
-        "focus-visible:ring-4 focus-visible:ring-accent-text/40",
+        "relative inline-flex shrink-0 items-center justify-center rounded-full select-none",
+        // The app's focus outline, clear of the halo.
+        "focus-visible:outline-offset-[calc(var(--mic)*0.13)]",
         "transition-transform enabled:active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60",
         HUE[state],
         className,
