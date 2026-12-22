@@ -32,6 +32,9 @@ function writes(invoke: jest.SpyInstance): string[] {
 
 const engines = (backend: MockBackend) => backend.peek().settings.engines;
 
+/** All that is said of a write without an answer in time. */
+const PENDING = /^保存尚未完成，可能正在等待系统钥匙串确认。请稍后查看是否已保存。$/;
+
 describe("saving a provider", () => {
   it("regression: the key is written before the settings that switch to its provider", async () => {
     // The sheet sent both at once, the settings first: a key the secret store refused left the
@@ -96,6 +99,52 @@ describe("saving a provider", () => {
   });
 });
 
+const GROQ_KEY = [
+  { provider: "groq", kind: "asr" },
+  { provider: "groq", kind: "llm" },
+] as const;
+
+describe("a write the core does not answer in time", () => {
+  // The core stops waiting while the secret store is still busy: 「密钥未保存」 was said, and the key
+  // was stored a moment later.
+  it("regression: a key without an answer keeps the form and the key, and claims neither", async () => {
+    const { backend } = await renderApp({ mock: { unanswered: "provider_key_set" } });
+    const sheet = await openSheet("asr", "groq", "Groq");
+    const invoke = jest.spyOn(backend, "invoke");
+    await fireEvent.changeText(sheet.getByTestId("provider-key"), "gsk_test");
+    await fireEvent.press(sheet.getByTestId("provider-use"));
+    expect(await sheet.findByTestId("provider-problem")).toHaveTextContent(PENDING);
+    expect(sheet.getByTestId("provider-key")).toHaveDisplayValue("gsk_test");
+    expect(writes(invoke)).toEqual([]);
+    expect(engines(backend).asr_provider).toBe("builtin");
+    await act(async () => {
+      backend.simulateUnanswered(null);
+      await Promise.resolve();
+    });
+    await fireEvent.press(sheet.getByTestId("provider-use"));
+    expect(await screen.findByText("已切换到Groq · 密钥已写入系统钥匙串")).toBeOnTheScreen();
+  });
+
+  it("regression: settings without an answer are not said to be unchanged after the key was saved", async () => {
+    await renderApp({ mock: { unanswered: "settings_set_engines" } });
+    const sheet = await openSheet("asr", "groq", "Groq");
+    await fireEvent.changeText(sheet.getByTestId("provider-key"), "gsk_test");
+    await fireEvent.press(sheet.getByTestId("provider-use"));
+    expect(await sheet.findByTestId("provider-problem")).toHaveTextContent(PENDING);
+    // The key was saved for certain: it leaves the field.
+    expect(sheet.getByTestId("provider-key")).toHaveDisplayValue("");
+  });
+
+  it("regression: a deletion without an answer does not say that the key is still there", async () => {
+    await renderApp({ mock: { providerKeys: GROQ_KEY, unanswered: "provider_key_set" } });
+    const sheet = await openSheet("llm", "groq", "Groq");
+    await fireEvent.press(sheet.getByTestId("provider-delete-key"));
+    expect(await sheet.findByTestId("provider-problem")).toHaveTextContent(
+      /^删除尚未完成，可能正在等待系统钥匙串确认。请稍后查看密钥是否已删除。$/,
+    );
+  });
+});
+
 /** The next `core_commit` waits until `release` is called: the core has not answered yet. */
 function holdCommit(backend: MockBackend) {
   const original = backend.invoke.bind(backend);
@@ -134,11 +183,6 @@ const gone = async (testID: string) => {
     expect(screen.queryByTestId(testID)).toBeNull();
   });
 };
-
-const GROQ_KEY = [
-  { provider: "groq", kind: "asr" },
-  { provider: "groq", kind: "llm" },
-] as const;
 
 describe("while a write runs", () => {
   it("says so on the button, refuses every other one, and writes once however often it is pressed", async () => {

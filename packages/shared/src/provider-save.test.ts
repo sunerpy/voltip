@@ -6,7 +6,9 @@ import { createTranslator } from "./i18n";
 import { MockBackend, type MockBackendOptions } from "./mock-backend";
 import {
   type SaveMode,
+  type SaveResult,
   deleteProviderKey,
+  keyDeletedText,
   otherKeyUse,
   saveProvider,
   saveResultText,
@@ -139,6 +141,76 @@ describe("saveProvider", () => {
       failed: "settings",
       reason: "the core is not running",
     });
+  });
+});
+
+describe("a write the core does not answer in time", () => {
+  const zh = createTranslator("zh-CN").t;
+  const PENDING = "保存尚未完成，可能正在等待系统钥匙串确认。请稍后查看是否已保存。";
+  const text = (result: SaveResult) =>
+    saveResultText(result, { provider: "groq", mode: "use" }, zh);
+
+  // macOS asks before the key is stored, and the core stops waiting before the user has answered:
+  // the form said 「密钥未保存 … 均未更改」, and the key was stored once the question was allowed.
+  it("regression: a key without an answer is neither saved nor refused, and no settings follow it", async () => {
+    const backend = new MockBackend({ unanswered: "provider_key_set" });
+    const invoke = vi.spyOn(backend, "invoke");
+    const result = await save(backend, "use");
+    expect(result).toEqual({ ok: false, saved: [], failed: "key", unknown: true });
+    expect(text(result)).toBe(PENDING);
+    // The provider is not switched while its key may be missing.
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(backend.peek().settings.engines.llm_provider).toBe("builtin");
+    backend.simulateUnanswered(null);
+    expect(await save(backend, "use")).toEqual({ ok: true, saved: ["key", "settings"] });
+  });
+
+  it("regression: settings without an answer are not reported as unchanged after the key was saved", async () => {
+    const backend = new MockBackend({ unanswered: "settings_set_engines" });
+    const result = await save(backend, "use");
+    expect(result).toEqual({ ok: false, saved: ["key"], failed: "settings", unknown: true });
+    expect(text(result)).toBe(PENDING);
+    const switched = await switchProvider(backend, "llm", "groq");
+    expect(switched).toEqual({ ok: false, saved: [], failed: "settings", unknown: true });
+    expect(text(switched)).toBe(PENDING);
+  });
+
+  it("regression: a key whose deletion is not answered is not reported as kept", async () => {
+    const backend = new MockBackend({
+      providerKeys: [{ provider: "groq", kind: "llm" }],
+      unanswered: "provider_key_set",
+    });
+    const result = await deleteProviderKey(backend, "groq", "llm");
+    expect(result).toEqual({ ok: false, saved: [], failed: "key", unknown: true });
+    expect(keyDeletedText(result, "groq", zh)).toBe(
+      "删除尚未完成，可能正在等待系统钥匙串确认。请稍后查看密钥是否已删除。",
+    );
+  });
+
+  it("only the opening of the text makes it unknown: anything else is a refusal with its reason", async () => {
+    const backend = new MockBackend({ keyStoreFailure: "secret store: unanswered: no" });
+    expect(await save(backend, "use")).toEqual({
+      ok: false,
+      saved: [],
+      failed: "key",
+      reason: "unanswered: no",
+    });
+    const deleted = await deleteProviderKey(backend, "groq", "llm");
+    expect(keyDeletedText(deleted, "groq", zh)).toBe("密钥未删除：unanswered: no");
+    expect(keyDeletedText({ ok: true, saved: ["key"] }, "groq", zh)).toBe("已删除Groq的密钥");
+  });
+
+  it("is said in every language without a word about what was saved or not", () => {
+    for (const locale of ["zh-TW", "en"] as const) {
+      const { t } = createTranslator(locale);
+      const said = saveResultText(
+        { ok: false, saved: ["key"], failed: "settings", unknown: true },
+        { provider: "groq", mode: "use" },
+        t,
+      );
+      expect(said).toBe(t("engines.saveResult.unknown"));
+      expect(said).not.toMatch(/未儲存|未變更|not saved|unchanged|Groq/);
+    }
   });
 });
 

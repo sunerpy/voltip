@@ -2156,6 +2156,8 @@ export const zhTW: Messages = {
       keyFailed: "金鑰未儲存：{reason}。設定和目前的服務商均未變更。",
       settingsFailed: "設定未儲存：{reason}。目前的服務商未變更。",
       keyOnly: "金鑰已儲存，但設定未儲存：{reason}。目前的服務商未變更，可以重試。",
+      unknown: "儲存尚未完成，可能正在等待系統鑰匙圈確認。請稍後查看是否已儲存。",
+      deleteUnknown: "刪除尚未完成，可能正在等待系統鑰匙圈確認。請稍後查看金鑰是否已刪除。",
     },
     deleteKey: "刪除金鑰",
     deleteKeyConfirm: {

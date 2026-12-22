@@ -974,12 +974,14 @@ pub enum BridgeError {
     /// event would have carried.
     #[error("{0}")]
     Refused(String),
+    /// No answer to a command a form waited for ([`Bridge::commit`]): how it ends is not known, and
+    /// it may still be saved. The interface tells it from a failure by `unanswered: `.
+    #[error("unanswered: 保存没有在规定时间内完成")]
+    Unanswered,
 }
 
 /// How long [`Bridge::commit`] waits: a keychain may ask the user before it takes a key.
 pub const COMMIT_WAIT: Duration = Duration::from_secs(120);
-/// What a form shows when [`COMMIT_WAIT`] passes: the command may still end well.
-const COMMIT_UNKNOWN: &str = "保存没有在规定时间内完成。请稍后查看是否已保存";
 
 impl From<BridgeError> for String {
     fn from(value: BridgeError) -> Self {
@@ -1210,21 +1212,25 @@ impl Bridge {
 
     /// `core_commit` (docs/dictation.md §3.19): run a command that saves what a form holds and wait
     /// at most `within` for how it ended. A refusal is this call's error and no `error` event, so
-    /// the form alone says what was saved and what was not. For the commands of a provider's form;
-    /// every other one goes through [`Bridge::dispatch`].
+    /// the form alone says what was saved and what was not; no answer in time, the queue's wait
+    /// included, is [`BridgeError::Unanswered`]. For the commands of a provider's form; every other
+    /// one goes through [`Bridge::dispatch`].
     pub async fn commit(&self, cmd: UiCommand, within: Duration) -> Result<(), BridgeError> {
         if !matches!(cmd, UiCommand::SettingsSetEngines { .. } | UiCommand::ProviderKeySet { .. }) {
             return Err(BridgeError::BadArgument("core_commit: 只用于保存服务商的设置与密钥".into()));
         }
         let command = Box::new(cmd.into_core_for(self.scenes_need_apps)?);
         let (reply, answer) = Reply::channel();
-        self.handle.send(CoreCommand::Answered { command, reply }).await?;
-        match tokio::time::timeout(within, answer).await {
+        let ended = async {
+            self.handle.send(CoreCommand::Answered { command, reply }).await?;
+            answer.await.map_err(|_| CoreError::NotRunning)
+        };
+        match tokio::time::timeout(within, ended).await {
             Ok(Ok(result)) => result.map_err(BridgeError::Refused),
-            Ok(Err(_)) => Err(CoreError::NotRunning.into()),
+            Ok(Err(e)) => Err(e.into()),
             Err(_) => {
                 tracing::warn!("no answer to a saved form in time");
-                Err(BridgeError::Refused(COMMIT_UNKNOWN.into()))
+                Err(BridgeError::Unanswered)
             }
         }
     }
@@ -2068,6 +2074,43 @@ mod tests {
         .await
         .unwrap();
         assert!(first.contains("local_threads"), "{first}");
+        bridge.shutdown();
+    }
+
+    /// A keychain that is still asking the user when the wait ends was reported as a refusal, and a
+    /// form told that nothing was saved while the key went in a moment later. No answer in time has
+    /// an error of its own, which the interface knows by its first word; so does a command that
+    /// found the core's queue full and never got in.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn regression_a_commit_nobody_answered_in_time_is_unanswered_not_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        voltip_core::SettingsStore::new(dir.path())
+            .save(&voltip_core::Settings { relay_enabled: false, engines: voltip_core::dictation::fakes::fake_engines(), ..Default::default() })
+            .unwrap();
+        let store = Arc::new(MemorySecretStore::new());
+        let bridge = Bridge::start(CoreConfig::new(dir.path().to_path_buf()), store.clone()).unwrap();
+        let within = Duration::from_millis(200);
+        let key = || UiCommand::ProviderKeySet { provider: ProviderId::Groq, kind: ServiceKind::Llm, value: Some("gsk_example_not_a_real_key".into()) };
+
+        store.set_held(true);
+        let waited = bridge.commit(key(), within).await.unwrap_err();
+        assert!(matches!(waited, BridgeError::Unanswered), "{waited}");
+        assert_eq!(waited.to_string(), "unanswered: 保存没有在规定时间内完成");
+        assert!(store.get("provider-key.groq").unwrap().is_none(), "the store has not answered yet");
+        while bridge.dispatch(UiCommand::RefineRetiredClose).is_ok() {}
+        let queued = tokio::time::timeout(Duration::from_secs(10), bridge.commit(key(), within)).await.expect("the wait covers a full queue").unwrap_err();
+        assert!(matches!(queued, BridgeError::Unanswered), "{queued}");
+
+        // The first command still ends well: its result was unknown, not a refusal.
+        store.set_held(false);
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while store.get("provider-key.groq").unwrap().is_none() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .expect("the key is saved after all");
+        bridge.commit(key(), COMMIT_WAIT).await.unwrap();
         bridge.shutdown();
     }
 

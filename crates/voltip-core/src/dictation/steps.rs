@@ -107,17 +107,18 @@ pub fn plan_refine(refiner_present: bool, requested: bool, long_take: bool, text
     plan_refine_for(None, refiner_present, requested, long_take, text)
 }
 
-/// Only the built-in service skips the clean-up of a long recording over its limit (§22).
-/// `provider` is the selected LLM of this particular job, including a one-off retake.
+/// Without a refiner the reason is that none is set up, at any length (§3.19). With one, only the
+/// built-in service skips the clean-up of a long recording over its limit (§22). `provider` is the
+/// selected LLM of this particular job, including a one-off retake.
 pub(crate) fn plan_refine_for(provider: Option<ProviderId>, refiner_present: bool, requested: bool, long_take: bool, text: &str) -> RefinePlan {
+    if !refiner_present {
+        return RefinePlan::Skip { failure: requested.then_some(RefineFailure::Unconfigured) };
+    }
     let too_long = long_take && !personal_llm(provider) && text.chars().count() > long::REFINE_MAX_CHARS;
     if too_long {
         return RefinePlan::Skip { failure: requested.then_some(RefineFailure::TooLong) };
     }
-    if refiner_present {
-        return RefinePlan::Run;
-    }
-    RefinePlan::Skip { failure: requested.then_some(RefineFailure::Unconfigured) }
+    RefinePlan::Run
 }
 
 /// What the clean-up did to a text.
@@ -305,8 +306,19 @@ mod tests {
         assert_eq!(plan_refine(false, false, false, "短"), RefinePlan::Skip { failure: None });
         let long_text = "字".repeat(long::REFINE_MAX_CHARS + 1);
         assert_eq!(plan_refine(true, true, true, &long_text), RefinePlan::Skip { failure: Some(RefineFailure::TooLong) });
-        assert_eq!(plan_refine(false, true, true, &long_text), RefinePlan::Skip { failure: Some(RefineFailure::TooLong) });
+        assert_eq!(plan_refine(false, true, true, &long_text), RefinePlan::Skip { failure: Some(RefineFailure::Unconfigured) });
         assert_eq!(plan_refine(true, true, false, &long_text), RefinePlan::Run, "only a long take has the limit");
+    }
+
+    /// docs/dictation.md §3.19: the length was looked at before whether anything could clean the
+    /// text up, so a long take with no service was told of the built-in service's limit.
+    #[test]
+    fn regression_without_a_service_a_long_text_is_unconfigured_not_too_long() {
+        let over = "字".repeat(long::REFINE_MAX_CHARS + 1);
+        for provider in [None, Some(ProviderId::Builtin), Some(ProviderId::Groq)] {
+            assert_eq!(plan_refine_for(provider, false, true, true, &over), RefinePlan::Skip { failure: Some(RefineFailure::Unconfigured) }, "{provider:?}");
+            assert_eq!(plan_refine_for(provider, false, false, true, &over), RefinePlan::Skip { failure: None }, "{provider:?}: nothing was asked for");
+        }
     }
 
     // Issue #299: the same corrected text is admitted for a personal provider. A personal

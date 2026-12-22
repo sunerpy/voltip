@@ -77,7 +77,7 @@ Polishing one dictation is one request, and so is one voice edit. One model poli
   alt="Groq's settings: a key in the API key field, and Connected next to Test connection."
   caption="Enter the key and test the connection." />
 
-3. If AI polish is off, choose **Use and turn on polish** at the bottom right: Groq becomes the current service and AI polish is turned on. If AI polish is already on, choose **Set as current**. The Groq card says **In use**, and the line above the provider list reads **Now: Groq · qwen3.8-27b**.
+3. If AI polish is off, choose **Set as current and turn on polish** at the bottom right: Groq becomes the current service and AI polish is turned on. If AI polish is already on, choose **Set as current**. The Groq card says **In use**, and the line above the provider list reads **Now: Groq · qwen3.8-27b**.
 
 <ScreenFigure src="/screens/groq-current-en-light.webp" width="1440" height="900"
   alt="The AI models page: the Groq card says In use and Current, and the line above the list reads Now: Groq · qwen3.8-27b."

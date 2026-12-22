@@ -31,6 +31,7 @@ import {
   type PolishDraft,
   type RecognitionPick,
   polishProvider,
+  polishService,
 } from "./OnboardingPolish";
 import { providerDraft, providersFor } from "./settings/engines/helpers";
 import { ModelCard } from "./settings/engines/LocalModels";
@@ -96,7 +97,7 @@ export type StepResult =
       /** The part that failed; the recognition is saved already when it is the polish. */
       part: "asr" | "llm";
       provider: ProviderId;
-      result: SaveResult;
+      result: Extract<SaveResult, { ok: false }>;
     };
 
 /** Writes step 3 (docs/dictation.md §3.19): the recognition's key and settings, then the AI polish
@@ -110,7 +111,15 @@ export async function saveEngineStep(
     draft,
     polish,
     engines,
-  }: { choice: EngineChoice; draft: EngineDraft; polish: PolishDraft; engines: EngineStatus },
+    settings,
+  }: {
+    choice: EngineChoice;
+    draft: EngineDraft;
+    polish: PolishDraft;
+    engines: EngineStatus;
+    /** What is saved: the values of a polish service shown without being edited. */
+    settings: EngineSettings;
+  },
 ): Promise<StepResult> {
   const asr = choice === "provider" ? draft.provider : choice;
   const recognition =
@@ -120,6 +129,7 @@ export async function saveEngineStep(
   if (!recognition.ok) return { ok: false, part: "asr", provider: asr, result: recognition };
   const llm = polishProvider(polish, recognitionPick(choice, draft), engines);
   if (polish.choice === "skip" || llm === undefined) return { ok: true };
+  const service = polishService(polish, llm, settings);
   const failed = (result: SaveResult): StepResult =>
     result.ok ? { ok: true } : { ok: false, part: "llm", provider: llm, result };
   if (!polish.on) {
@@ -129,7 +139,7 @@ export async function saveEngineStep(
       await saveProvider(backend, {
         provider: llm,
         kind: "llm",
-        draft: polish.service,
+        draft: service,
         mode: "save",
       }),
     );
@@ -140,7 +150,7 @@ export async function saveEngineStep(
       : await saveProvider(backend, {
           provider: llm,
           kind: "llm",
-          draft: polish.service,
+          draft: service,
           mode: "use_and_polish",
         }),
   );

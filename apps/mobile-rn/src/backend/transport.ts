@@ -24,6 +24,9 @@ const NEEDS_MICROPHONE: ReadonlySet<string> = new Set(["phone_take_start", "dict
 /** How `audio_meter_start`'s `onFrame` is sent: the stream's id (`commands::CHANNEL_KEY`). */
 export const CHANNEL_KEY = "__voltipChannel";
 
+/** What Expo puts before the text of an error a native function threw (`FunctionCallException`). */
+const EXPO_REJECTION = /^Call to function '[^']*' has been rejected\.\s*→ Caused by: /;
+
 export interface TransportOptions {
   /** Ask Android for the microphone; `true` once it is granted. */
   askMicrophone: () => Promise<boolean>;
@@ -72,9 +75,10 @@ export function createTransport(native: NativeBridge, options: TransportOptions)
     try {
       answer = await native.invoke(command, JSON.stringify(args ?? null));
     } catch (e) {
-      // Tauri rejects with the command's error text; so does this transport.
+      // Tauri rejects with the command's error text and nothing before it; so does this transport.
+      const text = e instanceof Error ? e.message : String(e);
       // oxlint-disable-next-line no-throw-literal
-      throw e instanceof Error ? e.message : String(e);
+      throw text.replace(EXPO_REJECTION, "");
     }
     return answer === "" ? null : (JSON.parse(answer) as unknown);
   };

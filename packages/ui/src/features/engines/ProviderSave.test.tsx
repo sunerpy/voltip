@@ -21,6 +21,8 @@ import { ProviderCards } from "./ProviderCard";
 
 const t = zhT.t;
 const GROQ = t("engines.provider.groq");
+/** All that is said of a write without an answer in time. */
+const PENDING = /^保存尚未完成，可能正在等待系统钥匙串确认。请稍后查看是否已保存。$/;
 
 /** The cards of `kind`, with `id`'s drawer open; closing it takes the drawer away, as on a page. */
 function Page({ kind, id }: { kind: ServiceKind; id?: ProviderId }) {
@@ -160,6 +162,29 @@ describe("saving a provider's form (docs/dictation.md §3.19)", () => {
     await waitFor(() => {
       expect(notify).toHaveBeenLastCalledWith(t("engines.used", { provider: GROQ }));
     });
+    backend.destroy();
+  });
+
+  // The core stops waiting while the system still asks about the keychain: 「密钥未保存」 was said,
+  // and the key was stored a moment later.
+  it("regression: a key without an answer in time keeps the form and the key, and claims neither", async () => {
+    const user = userEvent.setup();
+    const { backend, invoke, notify } = open("llm", "groq", { unanswered: "provider_key_set" });
+    const fields = await form();
+    await user.type(fields.getByLabelText(t("engines.field.key")), "gsk_test");
+    await user.click(fields.getByRole("button", { name: t("engines.setCurrent") }));
+    expect(await screen.findByTestId("provider-problem")).toHaveTextContent(PENDING);
+    expect(fields.getByLabelText(t("engines.field.key"))).toHaveValue("gsk_test");
+    expect(written(invoke)).toEqual(["provider_key_set"]);
+    expect(notify).not.toHaveBeenCalled();
+    act(() => {
+      backend.simulateUnanswered(null);
+    });
+    await user.click(fields.getByRole("button", { name: t("engines.setCurrent") }));
+    await waitFor(() => {
+      expect(screen.queryByTestId("provider-form")).toBeNull();
+    });
+    expect(backend.peek().settings.engines.llm_provider).toBe("groq");
     backend.destroy();
   });
 
@@ -320,6 +345,22 @@ describe("saving a provider's form (docs/dictation.md §3.19)", () => {
     await user.click(fields.getByRole("button", { name: t("engines.deleteKey") }));
     await waitFor(() => {
       expect(notify).toHaveBeenLastCalledWith(t("engines.keyDeleted", { provider: GROQ }));
+    });
+    backend.destroy();
+  });
+
+  it("regression: a deletion without an answer in time does not say that the key is still there", async () => {
+    const user = userEvent.setup();
+    const { backend, notify } = open("llm", "groq", {
+      providerKeys: [{ provider: "groq", kind: "llm" }],
+      unanswered: "provider_key_set",
+    });
+    await user.click((await form()).getByRole("button", { name: t("engines.deleteKey") }));
+    await waitFor(() => {
+      expect(notify).toHaveBeenLastCalledWith(
+        "删除尚未完成，可能正在等待系统钥匙串确认。请稍后查看密钥是否已删除。",
+        "danger",
+      );
     });
     backend.destroy();
   });

@@ -523,6 +523,17 @@ async fn a_long_text_past_two_thousand_characters_is_not_cleaned_up() {
     assert_eq!(r.refiner.as_ref().unwrap().calls(), 0);
 }
 
+/// A long text with no service to clean it up was said to be over the built-in service's 2000
+/// characters, which this build does not have: the caller could not tell that one has to be set up.
+#[tokio::test]
+async fn regression_a_long_text_without_a_service_says_the_built_in_clean_up_stopped() {
+    let r = rig(FakeTranscriber::numbered(500, &[], std::time::Duration::ZERO), None);
+    let out = r.service.transcribe(&pcm(r.dir.path(), &tone(150.0, 3000.0)), &request("voltip"), &CancelToken::new()).await.unwrap();
+    assert!(out.raw_text.chars().count() > crate::dictation::long::REFINE_MAX_CHARS);
+    assert_eq!((out.refined, out.refine_failure), (false, Some(crate::dictation::RefineFailure::Unconfigured)));
+    assert_eq!(out.refine_error.as_deref(), Some(crate::EngineIssue::BuiltinRetired.message(crate::ServiceKind::Llm)));
+}
+
 // Issue #299: a long transcript skipped the caller's own LLM in the local service as well.
 #[tokio::test]
 async fn regression_issue_299_the_local_service_can_polish_a_long_text_on_a_personal_api() {

@@ -37,6 +37,7 @@ import {
   draftSecret,
   fallbackRows,
   fallbackTargets,
+  keyDeletedText,
   modelListHelp,
   modelOptions,
   otherKeyUse,
@@ -852,15 +853,11 @@ function ProviderForm({ provider, kind, service, open, onClose }: SheetBody) {
     setNote(undefined);
     const result = await write("delete", () => deleteProviderKey(backend, provider.id, kind));
     if (result === undefined) return;
-    say(
-      result.ok
-        ? { at: "key", tone: "ok", text: t("engines.keyDeleted", { provider: name }) }
-        : {
-            at: "key",
-            tone: "danger",
-            text: t("engines.keyDeleteFailed", { reason: result.reason }),
-          },
-    );
+    say({
+      at: "key",
+      tone: result.ok ? "ok" : "danger",
+      text: keyDeletedText(result, provider.id, t),
+    });
   };
   const reset = async () => {
     setNote(undefined);

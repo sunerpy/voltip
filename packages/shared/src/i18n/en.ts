@@ -2122,6 +2122,10 @@ export const en: Messages = {
       settingsFailed: "Settings not saved: {reason}. The current provider is unchanged.",
       keyOnly:
         "The key was saved, but the settings were not: {reason}. The current provider is unchanged; you can try again.",
+      unknown:
+        "Saving has not finished and may be waiting for a system keychain confirmation. Check again later to see whether it was saved.",
+      deleteUnknown:
+        "Deleting has not finished and may be waiting for a system keychain confirmation. Check again later to see whether the key was deleted.",
     },
     deleteKey: "Delete key",
     deleteKeyConfirm: {

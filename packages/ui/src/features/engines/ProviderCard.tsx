@@ -25,6 +25,7 @@ import {
   draftModel,
   draftSecret,
   isStreamingModel,
+  keyDeletedText,
   modelDisplayName,
   modelListHelp,
   modelOptions,
@@ -829,8 +830,7 @@ function ProviderForm({
     setBusy("delete");
     const result = await deleteProviderKey(backend, provider.id, kind);
     setBusy(undefined);
-    if (result.ok) notify(t("engines.keyDeleted", { provider: name }));
-    else notify(t("engines.keyDeleteFailed", { reason: result.reason }), "danger");
+    notify(keyDeletedText(result, provider.id, t), ...failureTone(result));
   };
   // The vendor's other service may run on the same key (docs/dictation.md §3.2).
   const elsewhere = otherKeyUse(state.engines, provider.id, kind);

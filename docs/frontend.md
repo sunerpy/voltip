@@ -44,7 +44,7 @@ Tauri command 名与参数（`invoke(name, args)`），返回值 JSON：
 | `dictation_start` / `dictation_stop` / `dictation_cancel` | — | `null`（`docs/dictation.md` §5） |
 | `settings_set_engines` | `{ engines: EngineSettings }`（全量） | `null` |
 | `provider_key_set` | `{ provider: ProviderId, kind: "asr" \| "llm", value: string \| null }` | `null`（值永不回传；`docs/dictation.md` §3） |
-| `core_commit` | `{ command: { command: "provider_key_set" \| "settings_set_engines", …参数 } }` | `null`（等核心做完再返回；拒绝时 reject 核心原文，不再发 `error` 事件；表单经 `packages/shared` 的 `saveProvider` 等使用，`docs/dictation.md` §3.19） |
+| `core_commit` | `{ command: { command: "provider_key_set" \| "settings_set_engines", …参数 } }` | `null`（等核心做完再返回；拒绝时 reject 核心原文，不再发 `error` 事件；等不到答复时 reject 的文字以 `unanswered: ` 开头，表示结果未知，不是拒绝；表单经 `packages/shared` 的 `saveProvider` 等使用，`docs/dictation.md` §3.19） |
 | `refine_retired_close` | — | `null`（关闭「内置 AI 润色已停止」的提示，持久化 `Settings.refine_retired_seen` 并回发 `settings`、`refine_retired`；`docs/dictation.md` §3.19） |
 | `provider_probe` | `{ provider, kind, baseUrl?, key? }` | `null`（结果为 `provider_probe` 事件：模型列表或不含主机名的失败原因） |
 | `chat_thinking_options` | `{ baseUrl, model }` | 纯本机查询，返回该地址和模型支持的 Chat 手动选项。不收密钥，不发网络请求，不保存草稿。 |

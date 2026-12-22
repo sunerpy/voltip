@@ -25,40 +25,49 @@ export type SaveMode = "save" | "use" | "use_and_polish";
 /** What is written, in this order. */
 export type SaveStep = "key" | "settings";
 
-/** How a save ended: everything written, or what was written before `failed` and the core's reason
- *  for it, without its machine prefix. A form whose key was `saved` clears it from its draft
- *  (`clearedSecret`) and stays open on a failure. */
+/** Why a write is not known to be done: it was refused, and the core's `reason` without its machine
+ *  prefix says why; or the core did not answer in time (`unknown`), because the system may still be
+ *  asking about its keychain, and the write may yet happen. */
+type Unwritten = { unknown?: never; reason: string } | { unknown: true };
+
+/** How a save ended: everything written, or what was written before `failed`, the step it stopped
+ *  at, and why. Nothing is written after that step. The form then stays open with what was typed;
+ *  only a key that was `saved` leaves its draft (`clearedSecret`), not one that may be stored. */
 export type SaveResult =
   | { ok: true; saved: SaveStep[] }
-  | { ok: false; saved: SaveStep[]; failed: SaveStep; reason: string };
+  | ({ ok: false; saved: SaveStep[]; failed: SaveStep } & Unwritten);
 
-/** The error text of a refused call: the desktop's shell rejects with the text, the phone's bridge
- *  and the preview with an `Error`. */
-function reasonOf(error: unknown): string {
-  return coreMessageText(error instanceof Error ? error.message : String(error));
+/** How the text of `BridgeError::Unanswered` begins; every other error is a refusal. */
+const UNANSWERED = "unanswered: ";
+
+/** What an error of `core_commit` means. The desktop's shell and the phone's transport reject with
+ *  the text itself, the preview with an `Error`. */
+function unwritten(error: unknown): Unwritten {
+  const text = error instanceof Error ? error.message : String(error);
+  return text.startsWith(UNANSWERED) ? { unknown: true } : { reason: coreMessageText(text) };
 }
 
 /** Store (`value`) or delete (`null`) a provider's key and wait for the secret store's answer:
- *  why it refused, or `undefined` once it is done. */
+ *  why it is not known to be done, or `undefined` once it is. */
 async function commitKey(
   backend: SaveBackend,
   args: CommandArgs["provider_key_set"],
-): Promise<string | undefined> {
+): Promise<Unwritten | undefined> {
   try {
     await backend.invoke("core_commit", { command: { command: "provider_key_set", ...args } });
     return undefined;
   } catch (error) {
-    return reasonOf(error);
+    return unwritten(error);
   }
 }
 
-/** Change the engines' settings as they are now and wait until they are written: why they were not,
- *  or `undefined`. `change` gets the core's latest block, so a change made elsewhere since the page
- *  was drawn is kept. */
+/** Change the engines' settings as they are now and wait until they are written: why they are not
+ *  known to be, or `undefined`. `change` gets the core's latest block, so a change made elsewhere
+ *  since the page was drawn is kept. */
 async function commitEngines(
   backend: SaveBackend,
   change: (engines: EngineSettings) => EngineSettings,
-): Promise<string | undefined> {
+): Promise<Unwritten | undefined> {
   try {
     const { settings } = await backend.getState();
     await backend.invoke("core_commit", {
@@ -66,14 +75,15 @@ async function commitEngines(
     });
     return undefined;
   } catch (error) {
-    return reasonOf(error);
+    return unwritten(error);
   }
 }
 
-function settingsResult(saved: SaveStep[], reason: string | undefined): SaveResult {
-  return reason === undefined
-    ? { ok: true, saved: [...saved, "settings"] }
-    : { ok: false, saved, failed: "settings", reason };
+/** The result once `step` has ended, `saved` before it. */
+function stepResult(saved: SaveStep[], step: SaveStep, problem: Unwritten | undefined): SaveResult {
+  return problem === undefined
+    ? { ok: true, saved: [...saved, step] }
+    : { ok: false, saved, failed: step, ...problem };
 }
 
 /** `engines` with `provider` serving `kind` as `mode` asks. */
@@ -100,7 +110,8 @@ export interface ProviderSave {
 }
 
 /** 保存 / 设为当前 / 设为当前并开启润色: the key typed (none typed keeps the saved one), then the
- *  settings with the switch in the same write. It stops at the first step that fails. */
+ *  settings with the switch in the same write. It stops at the first step that is not known to be
+ *  done. */
 export async function saveProvider(
   backend: SaveBackend,
   { provider, kind, draft, chat, mode }: ProviderSave,
@@ -108,14 +119,14 @@ export async function saveProvider(
   const saved: SaveStep[] = [];
   const secret = draftSecret(draft);
   if (secret !== undefined) {
-    const refused = await commitKey(backend, { provider, kind, value: secret });
-    if (refused !== undefined) return { ok: false, saved, failed: "key", reason: refused };
+    const problem = await commitKey(backend, { provider, kind, value: secret });
+    if (problem !== undefined) return stepResult(saved, "key", problem);
     saved.push("key");
   }
-  const refused = await commitEngines(backend, (engines) =>
+  const problem = await commitEngines(backend, (engines) =>
     switched(applyProviderDraft(engines, provider, kind, draft, chat), kind, provider, mode),
   );
-  return settingsResult(saved, refused);
+  return stepResult(saved, "settings", problem);
 }
 
 /** Make a provider that is set up already the current one (「使用已配置的 …」, 设为当前 on a card);
@@ -126,16 +137,18 @@ export async function switchProvider(
   provider: ProviderId,
   mode: Exclude<SaveMode, "save"> = "use",
 ): Promise<SaveResult> {
-  return settingsResult(
+  return stepResult(
     [],
+    "settings",
     await commitEngines(backend, (engines) => switched(engines, kind, provider, mode)),
   );
 }
 
 /** Turn the AI polish on or off for every take (「仅使用语音识别」); the service chosen stays. */
 export async function setPolishEnabled(backend: SaveBackend, on: boolean): Promise<SaveResult> {
-  return settingsResult(
+  return stepResult(
     [],
+    "settings",
     await commitEngines(backend, (engines) => ({ ...engines, refine_enabled: on })),
   );
 }
@@ -147,10 +160,19 @@ export async function deleteProviderKey(
   provider: ProviderId,
   kind: ServiceKind,
 ): Promise<SaveResult> {
-  const refused = await commitKey(backend, { provider, kind, value: null });
-  return refused === undefined
-    ? { ok: true, saved: ["key"] }
-    : { ok: false, saved: [], failed: "key", reason: refused };
+  return stepResult([], "key", await commitKey(backend, { provider, kind, value: null }));
+}
+
+/** What the page says after 删除密钥 (`deleteProviderKey`). */
+export function keyDeletedText(
+  result: SaveResult,
+  provider: ProviderId,
+  t: TFunction = zhT.t,
+): string {
+  if (result.ok) return t("engines.keyDeleted", { provider: t(`engines.provider.${provider}`) });
+  return result.unknown === true
+    ? t("engines.saveResult.deleteUnknown")
+    : t("engines.keyDeleteFailed", { reason: result.reason });
 }
 
 /** How the vendor's other service uses the key `kind`'s form shows: it is the current one
@@ -175,7 +197,8 @@ export function otherKeyUse(
 }
 
 /** What the page says after a save: the toast of a success, or the form's line on a failure, which
- *  names what was saved and what was not. */
+ *  names what was saved and what was not. For a write without an answer that is one sentence of its
+ *  own: neither 已保存 nor 未保存 is known to be true. */
 export function saveResultText(
   result: SaveResult,
   { provider, mode }: { provider: ProviderId; mode: SaveMode },
@@ -191,6 +214,7 @@ export function saveResultText(
           : t("engines.saveResult.usedAndPolish", { provider: name });
     return result.saved.includes("key") ? `${done}${t("engines.savedKey")}` : done;
   }
+  if (result.unknown === true) return t("engines.saveResult.unknown");
   // The core's sentence goes into one of ours, which ends it.
   const reason = result.reason.replace(/[。.]+$/u, "");
   if (result.failed === "key") return t("engines.saveResult.keyFailed", { reason });

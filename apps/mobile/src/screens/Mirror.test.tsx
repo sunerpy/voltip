@@ -467,6 +467,23 @@ describe("a computer's settings on the phone", () => {
   });
 });
 
+describe("the state of a computer's AI polish", () => {
+  // A computer with no polish service chosen sends no provider: 「已开启」 beside a model of 「— · —」.
+  it("regression: on without a service, it says that it still has to be set up", async () => {
+    const user = userEvent.setup();
+    const profile = { ...mockMirrorProfile(), refine_enabled: true, refine_model: "" };
+    delete profile.llm_provider;
+    const backend = phone([mirror({ profile })]);
+    renderApp({ backend, initialScreen: "settings" });
+    await user.click(await screen.findByTestId(`settings-computerSettings-${DESK}`));
+    const page = await screen.findByTestId("phone-computer-settings");
+    const polish = within(page).getByRole("region", { name: "AI 润色" });
+    expect(fact(polish, "状态")).toBe("待配置 · 仅识别");
+    expect(fact(polish, "润色模型")).toBe("— · —");
+    backend.destroy();
+  });
+});
+
 describe("the phone's other sync surfaces", () => {
   it("the computer's card says how its copy stands, and forgetting it says the copy goes", async () => {
     const user = userEvent.setup();

@@ -592,10 +592,10 @@ Kimi（`api.moonshot.cn` / `api.moonshot.ai`）和智谱 GLM（智谱开放平�
 
 - `llm_provider` 是 `builtin` 时，`EngineStatus.llm_provider` 为空，`refine_issue` 为 `builtin_retired`（`EngineIssue::BuiltinRetired`），不再是 `no_provider`；选了别家的，仍报那一家自己的问题（如 `key_missing`）。
 - 候补列表里的内置润色显示为 `builtin_retired`，运行时跳过，其余候补的顺序和启用条件不变。当前选择是内置润色时候补不启用（§3.5：候补只替可用的选择接手）。
-- 听写照常插入识别文字，`refine_failure` 为 `unconfigured`；语音编辑按下即以 `edit_unavailable` 失败，不开麦克风、不动选区。
+- 听写照常插入识别文字，`refine_failure` 为 `unconfigured`，录音超过两分钟、文字超过 2000 字时也一样：那是内置服务的上限，`steps::plan_refine_for` 先看有没有可用的服务，有服务时才看字数（§22.3）。语音编辑按下即以 `edit_unavailable` 失败，不开麦克风、不动选区。
 - 没有可用服务时，核心的说明都写出去向（「请在「AI 模型」页添加并设为当前」）：`REFINE_UNCONFIGURED`、`EDIT_NEEDS_REFINE`、`PRESET_TRY_UNCONFIGURED`、`PROCESS_UNCONFIGURED`。失败码不变。
 
-**全新安装**：没有保存过 `settings.json`（包括没有被隔离的损坏文件）、历史为空、构建不带内置润色时，核心把 `refine_enabled` 写成 `false` 并立即保存，下次启动就不会被当成老用户。`EngineSettings::default()` 与缺省解析仍为 `true`：没有这一项的旧文件，含义不变。
+**全新安装**：没有保存过 `settings.json`（包括没有被隔离的损坏文件）、历史为空、没有用量记录、构建不带内置润色时，核心把 `refine_enabled` 写成 `false` 并立即保存，下次启动就不会被当成老用户。用量记录是数据目录里的 `usage.json`，读不出来而改名的也算（`usage::has_record`，§27.4）：第一次识别后写入，启动本身不建，清空历史也不删，所以从没改过设置、又清空了历史的老用户仍按老用户处理，开关保持打开，并看到停用提示。核心在创建 `UsageRuntime` 之前判断。`EngineSettings::default()` 与缺省解析仍为 `true`：没有这一项的旧文件，含义不变。
 
 **提示**：`UiState.refine_retired: Option<RefineRetired { scenes }>`（没有时不上 wire），事件 `refine_retired { notice }`。`scenes` 是启用着、并且单独开启润色的场景数。
 
@@ -605,8 +605,8 @@ Kimi（`api.moonshot.cn` / `api.moonshot.ai`）和智谱 GLM（智谱开放平�
 
 **保存服务商的结果**：命令默认不等核心，拒绝以 `error` 事件回来，所以表单曾在写入之前就提示成功；它还先写设置、后写密钥，密钥没存进去时服务商已经切换。
 
-- `core_commit { command }` 执行 `provider_key_set` 或 `settings_set_engines` 并等待结果（`Bridge::commit`，最多 `COMMIT_WAIT = 120 s`，因为系统钥匙串可能要用户确认）。拒绝就是这次调用的错误，不再另发 `error` 事件。其他命令不能用它。
-- `packages/shared/src/provider-save.ts` 是两端共用的流程：先写密钥，成功后再写设置（切换服务商、开启润色在同一次写入里），任一步失败就停下，返回已保存到哪一步和原因。表单只在两步都成功后提示成功；密钥已保存、设置没有写入时，表单保留并说明。
+- `core_commit { command }` 执行 `provider_key_set` 或 `settings_set_engines` 并等待结果（`Bridge::commit`，最多 `COMMIT_WAIT = 120 s`，因为系统钥匙串可能要用户确认）。拒绝就是这次调用的错误，不再另发 `error` 事件。到时间还没有答复时，错误是 `BridgeError::Unanswered`，文字固定为「unanswered: 保存没有在规定时间内完成」：开头的 `unanswered: ` 表示结果未知，命令之后仍可能写入成功，不是拒绝；其他错误都表示没有保存。其他命令不能用它。
+- `packages/shared/src/provider-save.ts` 是两端共用的流程：先写密钥，成功后再写设置（切换服务商、开启润色在同一次写入里），任一步失败就停下，返回已保存到哪一步和原因。表单只在两步都成功后提示成功；密钥已保存、设置没有写入时，表单保留并说明。错误以 `unanswered: ` 开头时结果是 `unknown`：同样停在这一步，界面只提示尚未完成、请稍后查看，不说已保存或未保存，没有确认存入的密钥留在表单里。
 - `Runtime::set_engines` 先写文件再生效：没有写入的设置不会在内存里先用起来（`regression_engines_that_could_not_be_written_are_not_used`）。
 - `otherKeyUse`：删除密钥前，另一项服务正在用同一把密钥时先说明影响。
 
@@ -616,13 +616,13 @@ Kimi（`api.moonshot.cn` / `api.moonshot.ai`）和智谱 GLM（智谱开放平�
 
 **教程**：`guide_open { page: "groq" }` 打开使用指南的「用 Groq 识别与润色」（`GuidePage::Groq`）。
 
-**本机服务**：识别照常。请求要求润色而没有可用的服务时，`refine_failure` 仍为 `unconfigured`，`refine_error` 写明原因；`voltip-server --check` 的「AI 润色」一行写「未配置（内置 AI 润色已停止提供，语音识别不受影响）」（§23.5）。
+**本机服务**：识别照常。请求要求润色而没有可用的服务时，`refine_failure` 仍为 `unconfigured`（超过 2000 字的长录音也是），`refine_error` 写明原因；`voltip-server --check` 的「AI 润色」一行写「未配置（内置 AI 润色已停止提供，语音识别不受影响）」（§23.5）。
 
 **构建**：`scripts/lib/build-env.sh` 读完 `.env.build` 后去掉所有 `VOLTIP_REFINE_*` 并打印一行说明（不含值），打包脚本和 `make desktop-dev` 都经过它，以前填好的文件不会把内置润色带回来；自建时设 `VOLTIP_WITH_BUILTIN_REFINE=1` 保留。`require-builtin-engines.sh` 与发布候选的 `prepare` 只要求识别与中继（候选另要设备票据），`release-candidate.yml` 不出现 `VOLTIP_REFINE_`。二进制的密钥扫描不变。
 
 **开发预览**：`MockBackend` 的 `builtinRefine: false`（或 `setBuiltinRefine(false)`）换成不带内置润色的形状。电脑和手机的开发页面用地址参数打开：`?refine=retired`，可再加 `keys=groq,aliyun`（已保存的密钥）、`llm=groq`（当前润色服务商）、`polish=off`（关闭润色）、`scenes=polish`（一个单独开启润色的场景）、`keystore=fail` 与 `settings=fail`（密钥或设置写不进去）。
 
-**测试**：`engines.rs@a_build_whose_built_in_clean_up_stopped_says_so_and_keeps_recognising`、`a_stopped_built_in_clean_up_in_the_fallback_list_is_named_and_skipped`；`crates/voltip-core/tests/refine_retired.rs`（全新安装与老用户、听写与语音编辑、提示随开关和场景变化、关闭后重启、其他构建没有提示、`Answered` 的答复、写不进去的设置）；`voltip-tauri-bridge` 的 `a_commit_answers_with_what_the_core_said` 与 IPC 契约夹具；`packages/shared/src/{provider-save,polish,refine-retired}.test.ts`；`scripts/release/test_build_env.py`、`scripts/release/test_release_workflows.py@test_the_packages_carry_the_built_in_recognition_and_no_built_in_clean_up`。
+**测试**：`engines.rs@a_build_whose_built_in_clean_up_stopped_says_so_and_keeps_recognising`、`a_stopped_built_in_clean_up_in_the_fallback_list_is_named_and_skipped`；`crates/voltip-core/tests/refine_retired.rs`（全新安装与老用户、清空过历史的老用户、听写与语音编辑、超过 2000 字的长录音、提示随开关和场景变化、关闭后重启、其他构建没有提示、`Answered` 的答复、写不进去的设置）；`serve/tests.rs@regression_a_long_text_without_a_service_says_the_built_in_clean_up_stopped`；`voltip-tauri-bridge` 的 `a_commit_answers_with_what_the_core_said`、`regression_a_commit_nobody_answered_in_time_is_unanswered_not_refused` 与 IPC 契约夹具；`packages/shared/src/{provider-save,polish,refine-retired}.test.ts`；`scripts/release/test_build_env.py`、`scripts/release/test_release_workflows.py@test_the_packages_carry_the_built_in_recognition_and_no_built_in_clean_up`。
 
 ## 4. 历史记录（`voltip_core::history`）
 
@@ -767,7 +767,7 @@ pub struct HistoryEntry {
 | `dictation_cancel` | `DictationCancel` | — |
 | `settings_set_engines` | `SettingsSetEngines { engines }` | `EngineSettings` 全量（含 `asr_provider` / `local_model` / `provider_preview` / `local_preview`，§3 §10 §11.10；`output_mode` / `vad_trim`，§12） |
 | `provider_key_set` | `ProviderKeySet { provider, kind, value }` | `kind: "asr" \| "llm"`，`value: string \| null`（§3） |
-| `core_commit` | —（`Bridge::commit`） | `command: { command: "provider_key_set" \| "settings_set_engines", … }`：执行并等待结果，拒绝是这次调用的错误，不发 `error` 事件（§3.19） |
+| `core_commit` | —（`Bridge::commit`） | `command: { command: "provider_key_set" \| "settings_set_engines", … }`：执行并等待结果，拒绝是这次调用的错误，不发 `error` 事件；等不到答复时错误以 `unanswered: ` 开头，表示结果未知，不是拒绝（§3.19） |
 | `refine_retired_close` | `RefineRetiredClose` | —：关闭「内置 AI 润色已停止」的提示，持久化（§3.19） |
 | `provider_probe` | `ProviderProbe { provider, kind, base_url, key, model }` | 测试连接，结果为 `provider_probe` 事件（§3） |
 | `history_delete` | `HistoryDelete { id }` | uuid |
@@ -2497,7 +2497,7 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 - **识别**：录音超过 2 分钟后才开始识别；一次只识别一段，按顺序从文件读出，交给当前识别服务（云端或本地）。识别比录音慢时，排队的是文件里的位置，不占内存。全静音的段不上传。一段失败会重试一次，再失败，这一段在文中记为「[未识别 hh:mm:ss–hh:mm:ss]」；环形缓冲丢样本的空缺同样记为空缺，相邻的合并。
 - **停止后**：
   - 不超过 2 分钟：删除录音文件，按以前的整段识别。
-  - 更长：识别完剩下的段（`Processing` 显示「已识别 N/M 段」）→ 按句子拼接（中文之间不加空格，英文加一个）→ 词典与规则 → AI 润色，内置服务超过 2000 字时跳过（`Done.refine_error` 写明原因），个人服务可处理更长全文 → 送出：不超过 5000 字按设置粘贴，更长的放进剪贴板（`ClipboardCode::TooLong`，历史里写明原因）→ 连同分段写入历史 → 删除录音文件。
+  - 更长：识别完剩下的段（`Processing` 显示「已识别 N/M 段」）→ 按句子拼接（中文之间不加空格，英文加一个）→ 词典与规则 → AI 润色，内置服务超过 2000 字时跳过（`Done.refine_error` 写明原因），个人服务可处理更长全文，没有可用的服务时按 `unconfigured` 说明，不提字数 → 送出：不超过 5000 字按设置粘贴，更长的放进剪贴板（`ClipboardCode::TooLong`，历史里写明原因）→ 连同分段写入历史 → 删除录音文件。
   - 一段都没识别出来：像整段识别失败一样结束（识别服务的错误，或没有听到声音），不粘贴占位文字。
 - **流式模式**：`streaming_final` 与 `live_inject` 的文字仍来自流式识别，不参与分段识别；它们退回整段时（§12），长录音的文字从文件来：`streaming_final` 从头识别，`live_inject` 从最后一句粘贴出去的句子结束处开始，补在后面。`streaming_final` 的全文也遵守内置服务 2000 字的润色限制与 5000 字的粘贴限制。
 - **清理**：录音文件随这次听写结束删除，取消和失败也一样。录音缓存开着时，录音的同时在旁边写一份压缩副本，超过 2 分钟的听写把它留在录音缓存里（§26.2、§26.3）。核心启动时处理 `recordings/` 里上次异常退出留下的文件：录音缓存开着时，有副本的听写补全后放进缓存，其余删除；关着时全部删除（`.pcm` 与 `.parts` 目录）。
@@ -2637,7 +2637,7 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
    - 识别服务未配置、本地模型未下载：503 `not_ready`，原因与 `--check` 相同。
    - 不超过 2 分钟：短于 300 ms 或静音时不上传；否则整段识别，识别后立即做字形转换（§17）。
    - 超过 2 分钟：与 App 的长录音相同（§22.3）。切段器是宿主的：App 里是听写引擎的 VAD 切段；无头服务端在模型目录里有 VAD 模型时也用 VAD，没有就用核心的能量切段，不自动下载。每段识别后做字形转换，静音段跳过，每段最多识别两次，两次都失败就写入「[未识别 hh:mm:ss–hh:mm:ss]」，最后用 `long::assemble` 拼接。一段都没识别出来时，有失败就返回最后一次的错误，否则返回空文字。
-   - 识别之后依次是词典 → 润色 → 规则（`dictation/steps.rs`，与 `run_pipeline` 共用）。内置服务遇到长录音全文超过 2000 字时不润色，`refine_error` 写明原因；润色失败时返回原文并带上原因。
+   - 识别之后依次是词典 → 润色 → 规则（`dictation/steps.rs`，与 `run_pipeline` 共用）。内置服务遇到长录音全文超过 2000 字时不润色，`refine_error` 写明原因；没有可用的服务时，不论长短都是 `unconfigured`（§3.19）；润色失败时返回原文并带上原因。
 6. **取消**：拿到许可后，请求在读请求体之前就登记为在途（`active`），所以停止服务（App 关掉开关、`cancel_all`）也会中断还在上传的请求（503 `shutting_down`，临时文件随之删除）；拿到许可时队列已关闭的请求同样结束。处理在一个持有许可的任务里进行，开始识别前先看一次 `CancelToken`。客户端断开时，守卫触发 `CancelToken`：任务不再开始新的分段，也不再润色，但正在进行的一次识别（本地推理在 `spawn_blocking` 里，不能中断）要跑完，之后才释放许可，所以并发上限始终成立。临时文件由守卫删除。
 7. **日志**：请求序号、录音时长、`model`、分段数、识别模型、是否润色、耗时、状态码；不记文字、音频和令牌。
 
@@ -3004,7 +3004,7 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 
 ### 27.4 本机记录（`usage.json`）
 
-- `<数据目录>/usage.json`，按北京日期记每天每个服务商、服务、模型、用途和来源的用量，保留 35 天（`LEDGER_DAYS`）；读不出来时改名为 `usage.json.corrupt-<时间>`，从空记录开始。当天关闭过的提醒（`asr_near`、`asr_out`、`refine_near`、`refine_out`）也记在这里，第二天失效。
+- `<数据目录>/usage.json`，按北京日期记每天每个服务商、服务、模型、用途和来源的用量，保留 35 天（`LEDGER_DAYS`）；读不出来时改名为 `usage.json.corrupt-<时间>`，从空记录开始。文件在第一次识别或润色之后（或第一次关闭用量提醒时）才创建，启动不创建，清空历史不删除；有没有它是判断全新安装的条件之一（§3.19）。当天关闭过的提醒（`asr_near`、`asr_out`、`refine_near`、`refine_out`）也记在这里，第二天失效。
 - 视图（`LedgerView`）：近 7 天的内置识别秒数和润色次数（`days`）、今日内置识别的来源（`asr_origins`）与润色的用途（`refine_purposes`）、本月其他服务商的用量（`others`）、今天其他服务商的用量（`others_today`）。今天的数字以服务端的回报为准，往日与明细来自本机记录。
 
 ### 27.5 刷新（`runtime/usage.rs`）

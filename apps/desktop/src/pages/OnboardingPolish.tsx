@@ -22,6 +22,7 @@ export interface PolishDraft {
   choice: PolishChoice;
   /** The service to set up; `undefined` until one is picked (`polishProvider`). */
   provider?: ProviderId | undefined;
+  /** The form's fields for `provider`; read them with `polishService`. */
   service: ProviderDraft;
   /** Send every take's text to it: the user's own switch, off until they turn it on. */
   on: boolean;
@@ -62,6 +63,18 @@ export function polishProvider(
   );
 }
 
+/** What the form of `id`, the service shown, holds: the draft while it is that service's, else what
+ *  is saved for it. The form may show another service than the draft's (the one in the settings is
+ *  no longer offered, or another recognition vendor was picked above), and saving a draft writes
+ *  its empty fields too. */
+export function polishService(
+  polish: PolishDraft,
+  id: ProviderId,
+  settings: EngineSettings,
+): ProviderDraft {
+  return polish.provider === id ? polish.service : providerDraft(settings, id, "llm");
+}
+
 /** The key typed for the recognition serves the clean-up too: a vendor's two services share one,
  *  the custom endpoint's do not. */
 function sharesKey(provider: ProviderId, picked: RecognitionPick): boolean {
@@ -73,13 +86,15 @@ export function polishProblem(
   polish: PolishDraft,
   picked: RecognitionPick,
   engines: EngineStatus,
+  settings: EngineSettings,
   t: TFunction,
 ): string | undefined {
   if (polish.choice === "skip") return undefined;
   const id = polishProvider(polish, picked, engines);
   const provider = id === undefined ? undefined : providerStatus(engines, id);
   if (id === undefined || provider === undefined || id === "builtin") return undefined;
-  const draft = sharesKey(id, picked) ? { ...polish.service, key: "shared" } : polish.service;
+  const service = polishService(polish, id, settings);
+  const draft = sharesKey(id, picked) ? { ...service, key: "shared" } : service;
   const issue = checkProviderDraft(draft, provider, "llm", t);
   return issue === undefined ? undefined : t("onboarding.polish.problem", { issue });
 }
@@ -150,7 +165,7 @@ function PolishService({
   const provider = providerStatus(engines, id);
   const service = provider?.llm;
   if (provider === undefined || service === undefined) return null;
-  const draft = polish.service;
+  const draft = polishService(polish, id, settings.engines);
   const edit = (change: Partial<ProviderDraft>) => {
     onPolish({ ...polish, provider: id, service: { ...draft, ...change } });
   };
@@ -272,7 +287,7 @@ function PolishService({
         <Toggle
           checked={polish.on}
           onChange={(on) => {
-            onPolish({ ...polish, provider: id, on });
+            onPolish({ ...polish, provider: id, service: draft, on });
           }}
           ariaLabel={t("onboarding.polish.enable")}
         />

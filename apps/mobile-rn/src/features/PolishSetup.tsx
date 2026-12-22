@@ -157,11 +157,16 @@ export function RefineRetired() {
   const recognitionOnly = async () => {
     const result = await write("off", () => setPolishEnabled(backend, false));
     if (result === undefined) return;
+    if (result.ok) {
+      shell.toast(t("mobile.refineRetired.turnedOff"), "neutral");
+      return;
+    }
+    // Without an answer in time it is no error yet: the polish may be off already.
     shell.toast(
-      result.ok
-        ? t("mobile.refineRetired.turnedOff")
+      result.unknown === true
+        ? t("engines.saveResult.unknown")
         : t("mobile.toast.error", { message: result.reason }),
-      result.ok ? "neutral" : "danger",
+      "danger",
     );
   };
   return (

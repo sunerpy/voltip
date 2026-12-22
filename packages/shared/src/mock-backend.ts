@@ -363,6 +363,8 @@ export interface MockBackendOptions {
   keyStoreFailure?: string;
   /** Why no engine setting can be written, from the start (`simulateSettingsFailure`). */
   settingsFailure?: string;
+  /** The command a form waits for in vain, from the start (`simulateUnanswered`). */
+  unanswered?: CommittedCommand["command"];
   /** Providers whose key is already stored (`provider_key_set` adds / removes more). */
   providerKeys?: readonly { provider: ProviderId; kind: ServiceKind }[];
   /** Model ids `provider_probe` answers with; `false` makes every probe fail as `unreachable`. */
@@ -1514,6 +1516,7 @@ export class MockBackend implements Backend {
     if (options.builtinRefine === false) this.builtIn = withoutRefine(this.builtIn);
     this.keyStoreFailure = options.keyStoreFailure;
     this.settingsFailure = options.settingsFailure;
+    this.unanswered = options.unanswered;
     for (const { provider, kind } of options.providerKeys ?? []) {
       const entry = keyEntry(provider, kind);
       if (entry !== undefined) this.userKeys.add(entry);
@@ -2289,6 +2292,13 @@ export class MockBackend implements Backend {
    *  `message` and keeps what it had (tests and the dev pages). */
   simulateSettingsFailure(message: string | null) {
     this.settingsFailure = message ?? undefined;
+  }
+
+  /** From now on `core_commit` gets no answer in time for `command` (`null`: every one is answered
+   *  again), as while the system asks about the keychain: whether it was written stays unknown. Here
+   *  it never is (tests and the dev pages). */
+  simulateUnanswered(command: CommittedCommand["command"] | null) {
+    this.unanswered = command ?? undefined;
   }
 
   /** The preview becomes a build with (`true`) or without the built-in clean-up, as an update to or
@@ -4065,6 +4075,7 @@ export class MockBackend implements Backend {
   private refineFailure: RefineFailure | undefined;
   private keyStoreFailure: string | undefined;
   private settingsFailure: string | undefined;
+  private unanswered: CommittedCommand["command"] | undefined;
   /** The built-in clean-up `setBuiltinRefine(true)` brings back. */
   private readonly builtinLlm: BuiltInService | undefined;
   /** What the command a form waits for was refused with (`core_commit`): said by the form, not by
@@ -4537,6 +4548,7 @@ export class MockBackend implements Backend {
   /** `Bridge::commit` (docs/dictation.md §3.19): the command runs through `invoke` (so a test sees
    *  it there), and what the core refused it with is this call's error. */
   private async commit(command: CommittedCommand): Promise<void> {
+    if (command.command === this.unanswered) throw new Error(MOCK_UNANSWERED);
     const refusals: string[] = [];
     this.refusals = refusals;
     try {
@@ -7733,6 +7745,8 @@ const BOTH_KINDS: readonly ServiceKind[] = ["asr", "llm"];
 export const MOCK_KEY_STORE_FAILURE = "secret store unavailable: the keychain is locked";
 /** What a full disk makes the core say (`CoreError::Settings`). */
 export const MOCK_SETTINGS_FAILURE = "settings: No space left on device (os error 28)";
+/** What a write without an answer in time is reported with (`BridgeError::Unanswered`). */
+export const MOCK_UNANSWERED = "unanswered: 保存没有在规定时间内完成";
 
 /** An enabled scene that turns the AI polish on by itself. */
 function polishingScene(): Scene {

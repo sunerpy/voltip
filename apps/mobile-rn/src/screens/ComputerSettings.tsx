@@ -132,9 +132,11 @@ export function ComputerSettings() {
               <FactRow
                 label={t("mirror.settings.polishState")}
                 value={
-                  profile.refine_enabled
-                    ? t("mirror.settings.polishOn")
-                    : t("mirror.settings.polishOff")
+                  !profile.refine_enabled
+                    ? t("mirror.settings.polishOff")
+                    : profile.llm_provider === undefined
+                      ? t("polish.state.unconfigured")
+                      : t("mirror.settings.polishOn")
                 }
               />
               <FactRow

@@ -145,9 +145,11 @@ export function ComputerSettings() {
           <Section title={t("mirror.settings.polish")}>
             <dl>
               <Fact label={t("mirror.settings.polishState")}>
-                {profile.refine_enabled
-                  ? t("mirror.settings.polishOn")
-                  : t("mirror.settings.polishOff")}
+                {!profile.refine_enabled
+                  ? t("mirror.settings.polishOff")
+                  : profile.llm_provider === undefined
+                    ? t("polish.state.unconfigured")
+                    : t("mirror.settings.polishOn")}
               </Fact>
               <Fact label={t("mirror.settings.polishModel")}>
                 {t("mobile.settings.serviceDetail", {

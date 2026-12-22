@@ -299,6 +299,17 @@ describe("设置 › a computer's settings", () => {
     expect(page.getAllByText("无")).toHaveLength(4);
   });
 
+  // A computer with no polish service chosen sends no provider: 「已开启」 beside a model of 「— · —」.
+  it("regression: a polish that is on without a service says that it still has to be set up", async () => {
+    const profile = { ...mockMirrorProfile(), refine_enabled: true, refine_model: "" };
+    delete profile.llm_provider;
+    await renderApp({ mock: { mirrors: [mirror([entry(1)], { profile })] } });
+    const page = within(await openSettings());
+    expect(page.getByText("待配置 · 仅识别")).toBeOnTheScreen();
+    expect(page.queryByText("已开启")).toBeNull();
+    expect(page.getByText("— · —")).toBeOnTheScreen();
+  });
+
   it("settings that cannot be read show as not received", async () => {
     const { backend } = await renderApp({ mock: { mirrors: [mirror([entry(1)])] } });
     jest.spyOn(backend, "mirrorProfile").mockRejectedValueOnce(new Error("副本损坏"));

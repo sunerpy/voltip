@@ -22,7 +22,9 @@ use crate::dictation::{
 };
 use crate::providers::{ProviderId, ServiceKind};
 
-pub use ledger::{CHART_DAYS, LEDGER_DAYS, LEDGER_FILE_NAME, LedgerView, OriginUse, ProviderUse, PurposeUse, UsageDayView, UsageLedger, UsageNotice};
+pub use ledger::{
+    CHART_DAYS, LEDGER_DAYS, LEDGER_FILE_NAME, LedgerView, OriginUse, ProviderUse, PurposeUse, UsageDayView, UsageLedger, UsageNotice, has_record,
+};
 pub use report::{AsrQuota, QuotaBasis, QuotaMode, QuotaReport, RefineQuota};
 
 /// Headers computed for each request (the ticket).

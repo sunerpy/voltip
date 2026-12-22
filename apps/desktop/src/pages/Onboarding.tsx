@@ -221,11 +221,17 @@ export function Onboarding({ step }: OnboardingProps) {
 
   const engineProblem =
     engineDraftProblem(choice, engineDraft, engines, t) ??
-    polishProblem(polish, recognitionPick(choice, engineDraft), engines, t);
+    polishProblem(polish, recognitionPick(choice, engineDraft), engines, state.settings.engines, t);
   const saveEngine = async () => {
     setSaving(true);
     setSaveProblem(undefined);
-    const outcome = await saveEngineStep(backend, { choice, draft: engineDraft, polish, engines });
+    const outcome = await saveEngineStep(backend, {
+      choice,
+      draft: engineDraft,
+      polish,
+      engines,
+      settings: state.settings.engines,
+    });
     setSaving(false);
     // What was typed stays for another try; a key that is stored leaves the form.
     const stored = (part: "asr" | "llm") =>
@@ -233,9 +239,11 @@ export function Onboarding({ step }: OnboardingProps) {
     if (stored("asr")) setEngineDraft({ ...engineDraft, ...clearedSecret(engineDraft) });
     if (stored("llm")) setPolish({ ...polish, service: clearedSecret(polish.service) });
     if (!outcome.ok) {
-      const text = t(`onboarding.engine.failed.${outcome.part}`, {
-        problem: saveResultText(outcome.result, { provider: outcome.provider, mode: "use" }, t),
-      });
+      const { part, provider, result } = outcome;
+      const problem = saveResultText(result, { provider, mode: "use" }, t);
+      // Without an answer in time the part may be saved after all: the sentence stands alone.
+      const text =
+        result.unknown === true ? problem : t(`onboarding.engine.failed.${part}`, { problem });
       if (shownStep.current === 3) setSaveProblem(text);
       else shell.toast({ message: text, tone: "danger" });
       return;

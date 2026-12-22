@@ -1130,7 +1130,9 @@ impl AppCore {
         let (presets, presets_notice) = PresetStore::open(&config.data_dir);
         let mut built_in = config.test_hooks.built_in.unwrap_or_else(BuiltIn::from_build);
         built_in.asr_live_preview &= config.shows_live_preview;
-        if never_saved && history.is_open() && history.total() == 0 {
+        // Asked before `UsageRuntime` below, which may set an unreadable record aside.
+        let never_used = never_saved && !crate::usage::has_record(&config.data_dir) && history.is_open() && history.total() == 0;
+        if never_used {
             start_without_refine(&mut settings, &settings_store, &built_in);
         }
         let user_secrets = load_user_secrets(secrets.as_ref());
@@ -1319,10 +1321,11 @@ fn forward_events(mut from: mpsc::UnboundedReceiver<CoreEvent>) -> mpsc::Receive
     events
 }
 
-/// A new install of a build without the built-in clean-up starts with the clean-up off
-/// (docs/dictation.md §3.19): there is nothing to run it, and the user who sets a provider up
-/// switches it on. Saved at once, so that the next start does not read as an existing user's
-/// ([`EngineSettings::default`] keeps meaning on: a file without the field was written by one).
+/// A new install (no settings, no history and no usage record) of a build without the built-in
+/// clean-up starts with the clean-up off (docs/dictation.md §3.19): there is nothing to run it, and
+/// the user who sets a provider up switches it on. Saved at once, so that the next start does not
+/// read as an existing user's ([`EngineSettings::default`] keeps meaning on: a file without the
+/// field was written by one).
 fn start_without_refine(settings: &mut Settings, store: &SettingsStore, built_in: &BuiltIn) {
     if built_in.offers(ServiceKind::Llm) {
         return;

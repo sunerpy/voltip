@@ -1,4 +1,5 @@
 import {
+  type EngineSettings,
   type InjectPreflight,
   PERMISSION_POLL_INTERVAL_MS,
   type PermissionReport,
@@ -672,6 +673,7 @@ describe("Onboarding wizard", () => {
         draft: { ...draft, ...edit },
         polish,
         engines: backend.peek().engines,
+        settings: backend.peek().settings.engines,
       });
       expect(saved).toEqual({ ok: true });
       return backend.peek().settings.engines;
@@ -848,6 +850,120 @@ describe("Onboarding wizard", () => {
         llm_provider: "builtin",
       });
       expect(part().getByLabelText("API 密钥")).toHaveValue("gsk_guide");
+    });
+
+    /** An update from a build whose built-in service polished: that service is still the one in the
+     *  settings, and `providers` holds what was saved for the user's own. */
+    const updated = (
+      providers: EngineSettings["providers"],
+      engines: Partial<EngineSettings> = {},
+    ): MockBackendOptions => ({
+      builtinRefine: false,
+      providerKeys: (["groq", "siliconflow", "custom"] as const).flatMap((provider) =>
+        (["asr", "llm"] as const).map((kind) => ({ provider, kind })),
+      ),
+      settings: { engines: { ...defaultEngineSettings(), ...engines, providers } },
+    });
+
+    // The form showed Groq with the model saved for it, over the empty draft of the built-in
+    // service the build no longer has; saving that draft deleted the model and the address.
+    for (const on of [true, false])
+      it(`regression: what was saved for the service shown by default is kept, with the polish switched ${on ? "on" : "off"}`, async () => {
+        const groq = { llm_model: "openai/gpt-oss-120b", llm_url: "https://gateway.example/v1" };
+        const { user, backend } = await step3(updated({ groq }));
+        await user.click(part().getByRole("radio", { name: "配置 AI 润色" }));
+        expect(part().getByLabelText("服务商")).toHaveValue("groq");
+        expect(part().getByLabelText("模型")).toHaveValue("openai/gpt-oss-120b");
+        if (on) await user.click(part().getByRole("switch"));
+        await user.click(next());
+        expect(await screen.findByTestId("trial-note")).toBeInTheDocument();
+        const { settings } = backend.peek();
+        expect(settings.engines.providers).toEqual({ groq });
+        expect(settings.engines.refine_enabled).toBe(on);
+        expect(settings.engines.llm_provider).toBe(on ? "groq" : "builtin");
+      });
+
+    it("regression: the custom service shown by default keeps its address, interface and effort", async () => {
+      const custom = {
+        asr_model: "whisper-1",
+        asr_url: "http://192.168.1.20:8000/v1",
+        llm_model: "gpt-5.6",
+        llm_url: "https://gateway.example/v1",
+        llm_api: "responses" as const,
+        llm_reasoning: "low" as const,
+      };
+      const { user, backend } = await step3(updated({ custom }, { asr_provider: "custom" }));
+      await user.click(part().getByRole("radio", { name: "配置 AI 润色" }));
+      expect(part().getByLabelText("服务商")).toHaveValue("custom");
+      expect(next()).toBeEnabled();
+      expect(part().getByLabelText("接口地址")).toHaveValue("https://gateway.example/v1");
+      // One field changed: the others go with it.
+      await user.clear(part().getByLabelText("模型"));
+      await user.type(part().getByLabelText("模型"), "gpt-5.7");
+      await user.click(part().getByRole("switch"));
+      await user.click(next());
+      expect(await screen.findByTestId("trial-note")).toBeInTheDocument();
+      expect(backend.peek().settings.engines.providers).toEqual({
+        custom: { ...custom, llm_model: "gpt-5.7" },
+      });
+    });
+
+    it("regression: another recognition vendor brings its own saved polish settings, not the last one's", async () => {
+      const providers = {
+        groq: { llm_model: "openai/gpt-oss-120b", llm_url: "https://groq.example/v1" },
+        siliconflow: { llm_model: "mine", llm_url: "https://sf.example/v1" },
+      };
+      const { user, backend } = await step3(updated(providers, { asr_provider: "groq" }));
+      await user.click(part().getByRole("radio", { name: "配置 AI 润色" }));
+      expect(part().getByTestId("onboarding-polish-target")).toHaveTextContent("groq.example");
+      await user.selectOptions(
+        within(screen.getByTestId("onboarding-provider")).getByLabelText("服务商"),
+        "siliconflow",
+      );
+      expect(part().getByLabelText("服务商")).toHaveValue("siliconflow");
+      expect(part().getByTestId("onboarding-polish-target")).toHaveTextContent("sf.example");
+      // Switched on for this one: the choice and its values stay with it from here on.
+      await user.click(part().getByRole("switch"));
+      await user.selectOptions(
+        within(screen.getByTestId("onboarding-provider")).getByLabelText("服务商"),
+        "groq",
+      );
+      expect(part().getByLabelText("服务商")).toHaveValue("siliconflow");
+      await user.click(next());
+      expect(await screen.findByTestId("trial-note")).toBeInTheDocument();
+      expect(backend.peek().settings.engines).toMatchObject({
+        asr_provider: "groq",
+        llm_provider: "siliconflow",
+        providers,
+      });
+    });
+
+    // The core stops waiting while the system still asks about the keychain: 「语音识别未保存。密钥未
+    // 保存 …」 was said, and the key was stored a moment later.
+    it("regression: a key without an answer in time keeps the step and the key, and claims neither", async () => {
+      const pending = /^保存尚未完成，可能正在等待系统钥匙串确认。请稍后查看是否已保存。$/;
+      const { user, backend } = await step3({
+        ...fresh("&polish=off"),
+        unanswered: "provider_key_set",
+      });
+      await user.click(part().getByRole("radio", { name: "配置 AI 润色" }));
+      await user.type(part().getByLabelText("API 密钥"), "gsk_guide");
+      await user.click(next());
+      // The recognition was saved; the polish is the part that is not known.
+      expect(await screen.findByTestId("onboarding-save-problem")).toHaveTextContent(pending);
+      expect(part().getByLabelText("API 密钥")).toHaveValue("gsk_guide");
+      expect(backend.peek().settings.engines.llm_provider).toBe("builtin");
+      await user.click(screen.getByRole("radio", { name: /其他服务商/ }));
+      const recognition = within(screen.getByTestId("onboarding-provider"));
+      await user.selectOptions(recognition.getByLabelText("服务商"), "groq");
+      await user.type(recognition.getByLabelText("API 密钥"), "gsk_guide");
+      await user.click(next());
+      await waitFor(() => {
+        expect(next()).toBeEnabled();
+      });
+      expect(screen.getByTestId("onboarding-save-problem")).toHaveTextContent(pending);
+      expect(recognition.getByLabelText("API 密钥")).toHaveValue("gsk_guide");
+      expect(backend.peek().settings.engines.asr_provider).toBe("builtin");
     });
 
     it("a guide left while it saves reports the failure as a toast", async () => {

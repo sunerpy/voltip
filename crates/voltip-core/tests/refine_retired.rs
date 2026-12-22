@@ -10,10 +10,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::sync::mpsc;
+use voltip_core::audio_cache::RetakeModels;
 use voltip_core::dictation::fakes::{FAKE_TRANSCRIPT, FakeAudio, FakeInjector, FakeRefiner, FakeTranscriber, history_entry};
-use voltip_core::dictation::{DictationPorts, Refiner, Transcriber};
+use voltip_core::dictation::steps::REFINE_UNCONFIGURED;
+use voltip_core::dictation::{DictationPorts, Refiner, SegmentProgress, Transcriber, long};
 use voltip_core::history::HistoryStore;
 use voltip_core::ui::RefineRetired;
+use voltip_core::usage::LEDGER_FILE_NAME;
 use voltip_core::vocabulary::Reply;
 use voltip_core::{
     AppCore, BuiltIn, CoreCommand, CoreConfig, CoreEvent, CoreHandle, DictationPhase, EngineIssue, EngineSettings, EngineStatus, ProviderId, RefineFailure,
@@ -21,7 +24,9 @@ use voltip_core::{
 };
 use voltip_identity::{MemorySecretStore, SecretStore as _};
 
-const STEP: Duration = Duration::from_secs(10);
+/// How long one step may take: a debug build on a busy machine writes, compresses and reads back a
+/// long take's recording in one of them.
+const STEP: Duration = Duration::from_secs(60);
 /// What the official builds carry.
 const RETIRED: BuiltIn = BuiltIn { asr_url: Some("https://asr.test"), asr_token: Some("t"), ..BuiltIn::EMPTY };
 /// What they carried before, and what a self-built app may carry.
@@ -41,16 +46,22 @@ struct Node {
 impl Node {
     /// A core of `build` over `dir`, read up to its import queue (sent after the notice).
     async fn start(dir: &Path, build: BuiltIn) -> Self {
+        Self::start_on(dir, build, FakeAudio::speech(), FakeTranscriber::ok(FAKE_TRANSCRIPT)).await
+    }
+
+    /// [`Node::start`] recording `audio`, recognised by `transcriber`.
+    async fn start_on(dir: &Path, build: BuiltIn, audio: FakeAudio, transcriber: FakeTranscriber) -> Self {
         let mut config = CoreConfig::new(dir.to_path_buf());
         config.default_device_name = "Retired Test".into();
         config.builtin_scenes = false;
         config.test_hooks.built_in = Some(build);
+        let transcriber = Arc::new(transcriber);
         let ports = DictationPorts {
-            audio: Arc::new(FakeAudio::speech()),
+            audio: Arc::new(audio),
             injector: Arc::new(FakeInjector::paste()),
-            factory: Arc::new(|engines: &ResolvedEngines| {
+            factory: Arc::new(move |engines: &ResolvedEngines| {
                 let refiner = engines.refine.as_ref().map(|_| Arc::new(FakeRefiner::ok("你好，世界。")) as Arc<dyn Refiner>);
-                (Arc::new(FakeTranscriber::ok(FAKE_TRANSCRIPT)) as Arc<dyn Transcriber>, refiner)
+                (transcriber.clone() as Arc<dyn Transcriber>, refiner)
             }),
             models: None,
             streaming: None,
@@ -67,7 +78,7 @@ impl Node {
 
     async fn wait<T>(&mut self, mut pick: impl FnMut(&CoreEvent) -> Option<T>) -> T {
         loop {
-            let ev = tokio::time::timeout(STEP, self.events.recv()).await.expect("event within 10 s").expect("core alive");
+            let ev = tokio::time::timeout(STEP, self.events.recv()).await.expect("event in time").expect("core alive");
             match &ev {
                 CoreEvent::Ready { settings, .. } | CoreEvent::Settings(settings) => self.settings = settings.clone(),
                 CoreEvent::Engines(status) => self.engines = Some(status.clone()),
@@ -101,6 +112,12 @@ impl Node {
         })
         .await;
         (result, errors)
+    }
+
+    /// Stop the running take; the phase it ends in.
+    async fn stop_take(&mut self) -> DictationPhase {
+        self.send(CoreCommand::DictationStop).await;
+        self.wait(|e| if let CoreEvent::Dictation(s) = e { s.phase.is_terminal().then(|| s.phase.clone()) } else { None }).await
     }
 
     async fn stop(self) {
@@ -137,6 +154,7 @@ async fn a_new_install_starts_with_the_clean_up_off_and_saves_that_at_once() {
     let saved = SettingsStore::new(dir.path()).load().unwrap();
     assert!(dir.path().join(SETTINGS_FILE_NAME).is_file() && !saved.engines.refine_enabled);
     assert_eq!(saved, Settings { engines: EngineSettings { refine_enabled: false, ..EngineSettings::default() }, ..Settings::default() });
+    assert!(!dir.path().join(LEDGER_FILE_NAME).exists(), "a start alone uses nothing");
     node.stop().await;
 
     let node = Node::start(dir.path(), RETIRED).await;
@@ -193,6 +211,50 @@ async fn an_existing_install_keeps_its_switch_and_gets_the_notice() {
     }
 }
 
+/// A user who dictated without ever changing a setting and then cleared the history left neither a
+/// settings file nor an entry, and the start that no longer had the built-in clean-up took them for
+/// a new one: the switch went off without a word. Clearing the history leaves the usage record,
+/// which every recognition writes; one that could not be read and was set aside says the same.
+#[tokio::test]
+async fn regression_a_cleared_history_does_not_make_a_new_install() {
+    let dir = tempfile::tempdir().unwrap();
+    let usage = dir.path().join(LEDGER_FILE_NAME);
+    let mut node = Node::start(dir.path(), BOTH).await;
+    assert!(!usage.exists(), "a start alone uses nothing");
+    node.send(CoreCommand::DictationStart).await;
+    node.wait(|e| matches!(e, CoreEvent::Dictation(s) if matches!(s.phase, DictationPhase::Listening { .. })).then_some(())).await;
+    assert!(matches!(node.stop_take().await, DictationPhase::Done { refined: true, .. }));
+    node.wait(|e| matches!(e, CoreEvent::History { total: 1, .. }).then_some(())).await;
+    node.send(CoreCommand::HistoryClear).await;
+    node.wait(|e| matches!(e, CoreEvent::History { total: 0, .. }).then_some(())).await;
+    // What the take used reaches the core on a queue of its own.
+    let recorded = async {
+        while !usage.is_file() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    tokio::time::timeout(STEP, recorded).await.expect("the use is recorded");
+    node.stop().await;
+    assert!(usage.is_file() && !dir.path().join(SETTINGS_FILE_NAME).exists());
+
+    let kept_on = |node: &Node, start: &str| {
+        assert!(node.settings.engines.refine_enabled, "{start}");
+        assert_eq!(node.notice, Some(RefineRetired { scenes: 0 }), "{start}");
+        assert!(!dir.path().join(SETTINGS_FILE_NAME).exists(), "{start}: nothing is written for the user");
+    };
+    let node = Node::start(dir.path(), RETIRED).await;
+    kept_on(&node, "after the history was cleared");
+    node.stop().await;
+
+    std::fs::write(&usage, "{ not json").unwrap();
+    for start in ["the start that sets the record aside", "the next one"] {
+        let node = Node::start(dir.path(), RETIRED).await;
+        kept_on(&node, start);
+        assert!(!usage.exists(), "{start}");
+        node.stop().await;
+    }
+}
+
 /// The takes of an existing user: recognised and inserted as before, not cleaned up, with the
 /// reason; a voice edit is refused before the microphone opens, and says where to go.
 #[tokio::test]
@@ -202,18 +264,7 @@ async fn takes_are_recognised_without_the_clean_up_and_a_voice_edit_says_where_t
     let mut node = Node::start(dir.path(), RETIRED).await;
     node.send(CoreCommand::DictationStart).await;
     node.wait(|e| matches!(e, CoreEvent::Dictation(s) if matches!(s.phase, DictationPhase::Listening { .. })).then_some(())).await;
-    node.send(CoreCommand::DictationStop).await;
-    let done = node
-        .wait(|e| {
-            if let CoreEvent::Dictation(s) = e
-                && s.phase.is_terminal()
-            {
-                Some(s.phase.clone())
-            } else {
-                None
-            }
-        })
-        .await;
+    let done = node.stop_take().await;
     let DictationPhase::Done { text, refined, refine_failure, refine_error, .. } = done else { panic!("{done:?}") };
     assert_eq!((text.as_str(), refined, refine_failure), (FAKE_TRANSCRIPT, false, Some(RefineFailure::Unconfigured)));
     assert!(refine_error.unwrap().contains("「AI 模型」"));
@@ -238,6 +289,36 @@ async fn takes_are_recognised_without_the_clean_up_and_a_voice_edit_says_where_t
     assert_eq!(failed.0, voltip_core::FailureCode::EditUnavailable);
     assert!(failed.1.contains("请在「AI 模型」页添加并设为当前"), "{}", failed.1);
     assert!(!listened, "the microphone never opened");
+    node.stop().await;
+}
+
+/// A recording past two minutes with more than 2000 characters, and no service to clean it up: it
+/// was reported as over the built-in service's limit, a service this build does not have, so
+/// nothing said that one has to be set up. The kept recording recognised again says the same.
+#[tokio::test]
+async fn regression_a_long_take_without_a_service_says_none_is_set_up() {
+    let dir = tempfile::tempdir().unwrap();
+    existing(dir.path(), EngineSettings::default());
+    let mut node = Node::start_on(dir.path(), RETIRED, FakeAudio::speech().long(150), FakeTranscriber::numbered(500, &[], Duration::ZERO)).await;
+    node.send(CoreCommand::DictationStart).await;
+    let recognised = SegmentProgress { done: 5, total: 5 };
+    node.wait(|e| matches!(e, CoreEvent::Dictation(s) if s.segments == Some(recognised)).then_some(())).await;
+    let unconfigured = |phase: DictationPhase| {
+        let DictationPhase::Done { text, raw_text, refined, refine_failure, refine_error, .. } = phase else { panic!("{phase:?}") };
+        assert!(raw_text.chars().count() > long::REFINE_MAX_CHARS && text == raw_text);
+        assert_eq!((refined, refine_failure, refine_error.as_deref()), (false, Some(RefineFailure::Unconfigured), Some(REFINE_UNCONFIGURED)));
+    };
+    unconfigured(node.stop_take().await);
+    let entry = node.wait(|e| if let CoreEvent::History { recent, .. } = e { recent.first().cloned() } else { None }).await;
+    assert_eq!(entry.refine_failure, Some(RefineFailure::Unconfigured));
+
+    let kept =
+        |e: &CoreEvent| if let CoreEvent::AudioCache(v) = e { v.recordings.first().filter(|r| r.status.entry() == Some(entry.id)).map(|r| r.id) } else { None };
+    let id = node.wait(kept).await;
+    node.send(CoreCommand::AudioRetake { id, models: RetakeModels::default() }).await;
+    node.wait(|e| matches!(e, CoreEvent::Dictation(s) if matches!(s.phase, DictationPhase::Processing { .. })).then_some(())).await;
+    let again = node.wait(|e| if let CoreEvent::Dictation(s) = e { s.phase.is_terminal().then(|| s.phase.clone()) } else { None }).await;
+    unconfigured(again);
     node.stop().await;
 }
 
@@ -357,9 +438,9 @@ async fn an_answered_command_says_whether_it_was_saved_and_tells_nobody_else() {
     node.stop().await;
 }
 
-/// Found while writing the provider form's saving (2026-12-22): the core took the new engine block
-/// over before it was written, so a full disk left a provider the user was told was not saved in
-/// use from the next change on, and the next save of anything else wrote it.
+/// The core took the new engine block over before it was written, so a full disk left a provider
+/// the user was told was not saved in use from the next change on, and the next save of anything
+/// else wrote it.
 #[tokio::test]
 async fn regression_engines_that_could_not_be_written_are_not_used() {
     let dir = tempfile::tempdir().unwrap();

@@ -161,6 +161,24 @@ describe("the notice that the built-in polish stopped", () => {
     await gone("refine-retired");
   });
 
+  // 「出错了 · 保存没有在规定时间内完成」 read as a failure while the polish may be off already.
+  it("regression: a switch or 仅使用语音识别 without an answer in time says that it is not known yet", async () => {
+    const { backend } = await renderApp({
+      mock: retired(["groq"], { unanswered: "settings_set_engines" }),
+    });
+    const pending = "保存尚未完成，可能正在等待系统钥匙串确认。请稍后查看是否已保存。";
+    await fireEvent.press(await screen.findByTestId("refine-retired-off"));
+    expect(await screen.findByText(pending)).toBeOnTheScreen();
+    expect(screen.queryByText(/^出错了/)).toBeNull();
+    expect(screen.getByTestId("refine-retired")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("polish-use"));
+    await waitFor(() => {
+      expect(screen.getByTestId("polish-use")).toBeEnabled();
+    });
+    expect(screen.queryByText(/未更改|未保存/)).toBeNull();
+    expect(engines(backend).llm_provider).toBe("builtin");
+  });
+
   it("names the scenes that ask for the polish by themselves, and leads to them", async () => {
     const { backend } = await renderApp({
       mock: retired([], engineSettings({ refine_enabled: false })),

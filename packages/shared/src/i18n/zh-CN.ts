@@ -2158,6 +2158,9 @@ export const zhCN = {
       keyFailed: "密钥未保存：{reason}。设置和当前服务商均未更改。",
       settingsFailed: "设置未保存：{reason}。当前服务商未更改。",
       keyOnly: "密钥已保存，但设置未保存：{reason}。当前服务商未更改，可以重试。",
+      /** No answer in time: shown alone, whatever was saved before it. */
+      unknown: "保存尚未完成，可能正在等待系统钥匙串确认。请稍后查看是否已保存。",
+      deleteUnknown: "删除尚未完成，可能正在等待系统钥匙串确认。请稍后查看密钥是否已删除。",
     },
     deleteKey: "删除密钥",
     deleteKeyConfirm: {
