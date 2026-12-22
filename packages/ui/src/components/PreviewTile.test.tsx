@@ -51,6 +51,15 @@ describe("PreviewTiles", () => {
     expect(round).not.toBeChecked();
   });
 
+  it("regression: a tile with a caption keeps its name on the line of the others", () => {
+    // 「默认」 beside the first name set it in a taller line: the name and what stands under it came
+    // 3 px lower than in the next tiles.
+    render(<Shapes />);
+    const line = (name: string) =>
+      [...screen.getByText(name).classList].filter((c) => c.startsWith("leading-"));
+    expect(line("圆形")).toEqual(line("方形"));
+  });
+
   it("is one stop for Tab; the arrow keys, Home and End choose, around the ends", async () => {
     const user = userEvent.setup();
     render(<Shapes start="square" />);

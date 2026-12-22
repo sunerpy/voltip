@@ -74,9 +74,9 @@ export function PreviewTile({
         {glyph !== undefined && <span className="flex shrink-0 text-fg-muted">{glyph}</span>}
         <span
           className={cx(
-            "min-w-0 text-control font-medium text-fg",
+            "min-w-0 text-control leading-snug font-medium text-fg",
             // A caption keeps its place beside the name; alone, a long name takes a second line.
-            caption === undefined ? "leading-snug wrap-break-word" : "truncate",
+            caption === undefined ? "wrap-break-word" : "truncate",
           )}>
           {name}
         </span>
