@@ -422,7 +422,15 @@ describe("Card / Panel / Eyebrow / Readout / StatusRow / EmptyState / Banner", (
         <Banner>neutral</Banner>
       </>,
     );
-    expect(screen.getByRole("alert")).toHaveClass("border-l-danger", "bg-danger-soft");
+    // On its tone's soft ground with the tone's own icon; no bar, which bent around the corners.
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveClass("bg-danger-soft", "rounded-inner");
+    expect(alert.className).not.toContain("border-l");
+    expect(alert.querySelector("svg[data-icon='alert']")).not.toBeNull();
+    expect(screen.getByText("info").closest("[role]")?.querySelector("svg")).toHaveAttribute(
+      "data-icon",
+      "info",
+    );
     await user.click(screen.getByRole("button", { name: "关闭" }));
     expect(onDismiss).toHaveBeenCalled();
     expect(screen.getAllByRole("status")).toHaveLength(4);

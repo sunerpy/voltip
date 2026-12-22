@@ -541,18 +541,23 @@ describe("text over the lights", () => {
     "regression: the white glyph reads on the ball while recording in %s",
     (theme) => {
       const css = rule("@utility mic-ball-live");
-      const lit = Number(/var\(--fn-talk\) (\d+)%, #ffffff\),/.exec(css)?.[1]) / 100;
+      const lit = Number(/var\(--mic-hue\) (\d+)%, #ffffff\),/.exec(css)?.[1]) / 100;
       const solidAt = Number(/var\(--mic-live\) (\d+)%,/.exec(css)?.[1]) / 100;
-      const talk = rgbOf(color(theme, "fn-talk"));
-      const deep =
-        /^color-mix\(in srgb, var\(--fn-talk\) var\(--mic-solid\), (#[0-9a-f]{6})\)$/.exec(
-          value(theme, "mic-live"),
-        )?.[1];
-      if (deep === undefined) throw new Error(`${theme} --mic-live: ${value(theme, "mic-live")}`);
-      const solid = over(talk, Number.parseFloat(value(theme, "mic-solid")) / 100, deep);
-      // The glyph is 38 % of the ball's height, in its middle: its top is on the lightest ground.
-      const top = over(rgbOf(solid), Math.min(1, 0.31 / solidAt), over(talk, lit, "#ffffff"));
-      expect(lowest("#ffffff", [top, solid]), `${theme} recording`).toBeGreaterThanOrEqual(3);
+      expect(css).toContain(
+        "--mic-live: color-mix(in srgb, var(--mic-hue) var(--mic-solid), var(--mic-deep));",
+      );
+      for (const mode of ["talk", "translate", "ask"]) {
+        const hue = rgbOf(color(theme, `fn-${mode}`));
+        const deep = declaration(rule(`@utility mic-${mode}`), "mic-deep");
+        if (deep === undefined) throw new Error(`mic-${mode} names no --mic-deep`);
+        const solid = over(hue, Number.parseFloat(value(theme, "mic-solid")) / 100, deep);
+        // The glyph is 38 % of the ball's height, in its middle: its top is on the lightest ground.
+        const top = over(rgbOf(solid), Math.min(1, 0.31 / solidAt), over(hue, lit, "#ffffff"));
+        expect(
+          lowest("#ffffff", [top, solid]),
+          `${theme} recording, ${mode}`,
+        ).toBeGreaterThanOrEqual(3);
+      }
     },
   );
 

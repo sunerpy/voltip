@@ -127,7 +127,12 @@ export const en: Messages = {
       footer: "↑↓ Select · ↵ Run · Tab Next group · Esc Close",
       results: { one: "{n} result", other: "{n} results" },
     },
-    banner: { close: "Close" },
+    banner: {
+      close: "Close",
+      /** The line that stands for the notices behind the first one, and folds them again. */
+      more: { one: "{n} more notice", other: "{n} more notices" },
+      less: "Fewer notices",
+    },
     a11y: {
       level: "Strength",
       sparkline: "Trend",
@@ -849,6 +854,9 @@ export const en: Messages = {
         release: "Let go to finish",
         click: "Click to finish",
       },
+      /** While the take is processed, and while none can start. */
+      cancel: "{key} to cancel",
+      unavailable: "Unavailable",
       source: "Record",
       openSpeech: "Open Speech model",
       complete: "Finish",
@@ -948,6 +956,16 @@ export const en: Messages = {
       guide: "Open the setup guide",
     },
     blocked: {
+      /** The title and the way out while the microphone may not be used. */
+      permission: "Microphone access needed",
+      openSystem: "Open system settings",
+      /** What the chosen recognition service lacks, as the button that leads to its form. */
+      fix: {
+        key_missing: "Enter the key",
+        url_missing: "Enter the address",
+        model_missing: "Choose a model",
+        model_not_installed: "Download the model",
+      },
       waitingCore: "Speech model not ready · starting",
       retryingCore: "Can't read speech model status. Retrying…",
       issue:
@@ -970,7 +988,7 @@ export const en: Messages = {
       systemIdle: "Not recording",
       unavailable: "Unavailable",
       recording: "Recording",
-      idle: "Not in use",
+      idle: "Idle",
       enumerating: "Detecting microphones…",
       missing: "The chosen microphone is not connected · using the system default",
       test: "Test microphone",
@@ -988,6 +1006,8 @@ export const en: Messages = {
       refineOn: "AI polish on · {model}",
       refineOff: "AI polish off",
       refineOnUnset: "AI polish on · not set up",
+      /** Nothing can run the polish yet: the row leads to a service. */
+      polishUnset: "Not set up",
       privacyText: " · text goes to {target}",
       livePreview: "Live preview",
       liveDegraded: "Live preview stopped · the final text is unaffected",

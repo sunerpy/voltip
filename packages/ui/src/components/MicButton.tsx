@@ -2,6 +2,7 @@ import type { ButtonHTMLAttributes, CSSProperties } from "react";
 import { cx } from "../cx";
 import { useReducedMotion } from "../hooks/useReducedMotion";
 import { useT } from "../i18n/I18nProvider";
+import type { WaveMode } from "../wave/palette";
 import { Icon, type IconName } from "./Icon";
 import { clamp01 } from "./LedMeter";
 
@@ -21,10 +22,12 @@ export interface MicButtonProps extends Omit<
   "children" | "aria-label"
 > {
   state: MicButtonState;
+  /** What the take is for: the ball, its rings and its arc take that colour. */
+  mode?: WaveMode;
   /** How loud the microphone is, 0 to 1; read while recording. */
   level?: number;
-  /** The ball's diameter in px. Its ring and halo reach about a third further on each side (the
-   *  recording rings up to two thirds), which the caller leaves room for. */
+  /** The ball's diameter in px. What is around it reaches up to a fifth of that further on each
+   *  side (`RINGS`), which the caller leaves room for. */
   size?: number;
   /** Its accessible name, when the state's own does not fit. */
   label?: string;
@@ -39,26 +42,31 @@ const GLYPH: Readonly<Record<MicButtonState, IconName>> = {
   error: "alert",
 };
 
-/** The colour each state is drawn in. */
-const HUE: Readonly<Record<MicButtonState, string>> = {
-  idle: "mic-talk",
-  recording: "mic-talk",
-  transcribing: "mic-talk",
-  polishing: "mic-polish",
-  done: "mic-ok",
-  error: "mic-warn",
+const MODE_HUE: Readonly<Record<WaveMode, string>> = {
+  talk: "mic-talk",
+  translate: "mic-translate",
+  ask: "mic-ask",
 };
 
-/** How far the three rings around a recording ball reach, and how strongly each is drawn. */
+/** The colour each state is drawn in: the take's own, that of the polish while a dictation is
+ *  polished, and that of how it ended. */
+function hue(state: MicButtonState, mode: WaveMode): string {
+  if (state === "done") return "mic-ok";
+  if (state === "error") return "mic-warn";
+  return state === "polishing" && mode === "talk" ? "mic-polish" : MODE_HUE[mode];
+}
+
+/** How much wider than the ball the three rings of a recording one are at full loudness, and how
+ *  strongly each is drawn. */
 const RINGS = [
-  { reach: 0.32, opacity: 0.46 },
-  { reach: 0.63, opacity: 0.28 },
-  { reach: 0.93, opacity: 0.16 },
+  { reach: 0.14, opacity: 0.46 },
+  { reach: 0.27, opacity: 0.28 },
+  { reach: 0.4, opacity: 0.16 },
 ] as const;
 
 /** The rings' size for a level: they never close on the ball, so recording shows in a pause too. */
 function spread(level: number): number {
-  return 0.35 + 0.65 * clamp01(level);
+  return 0.5 + 0.5 * clamp01(level);
 }
 
 /** The microphone: the app's main button. A glass ball that turns solid while recording, with rings
@@ -66,6 +74,7 @@ function spread(level: number): number {
  *  colour while it is polished. With reduced motion the rings keep one size and nothing turns. */
 export function MicButton({
   state,
+  mode = "talk",
   level = 0,
   size = 120,
   label,
@@ -89,7 +98,7 @@ export function MicButton({
         // The app's focus outline, clear of the halo.
         "focus-visible:outline-offset-[calc(var(--mic)*0.13)]",
         "transition-transform enabled:active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60",
-        HUE[state],
+        hue(state, mode),
         className,
       )}
       style={{ ...style, width: size, height: size, "--mic": `${size}px` } as CSSProperties}
@@ -114,7 +123,7 @@ export function MicButton({
           fill="none"
           className={cx(
             layer,
-            "mic-orbit text-fn-talk",
+            "mic-orbit mic-arc",
             !still && "[animation:vt-spin_1.4s_linear_infinite]",
           )}>
           <circle
@@ -145,7 +154,7 @@ export function MicButton({
       />
       <Icon
         name={GLYPH[state]}
-        size={Math.round(size * 0.38)}
+        size={Math.round(size * 0.368)}
         strokeWidth={state === "done" ? 2.4 : 1.9}
         className={cx("relative", state === "recording" ? "mic-glyph-live" : "mic-glyph")}
       />

@@ -59,14 +59,45 @@ describe("MicButton", () => {
     expect(onClick).toHaveBeenCalledTimes(3);
   });
 
+  /** How far out each ring is, as a part of the ball's diameter. */
+  const scales = () => ringSizes().map((size) => Number(/scale\(([\d.]+)\)/.exec(size)?.[1]));
+
+  // At full loudness the outermost ring was nearly twice as wide as the ball: on the home page it
+  // left the card at the top and ran through the caption below.
+  it("regression: the loudest rings stay close to the ball", () => {
+    render(<MicButton state="recording" level={1} />);
+    expect(Math.max(...scales())).toBeCloseTo(1.4);
+    // They are still told apart.
+    expect(new Set(scales()).size).toBe(3);
+  });
+
+  it("is drawn in the colour of what the take is for", () => {
+    const { rerender } = render(<MicButton state="recording" />);
+    const button = screen.getByRole("button");
+    expect(button).toHaveClass("mic-talk");
+    for (const mode of ["translate", "ask"] as const) {
+      for (const state of ["recording", "transcribing", "polishing"] as const) {
+        rerender(<MicButton state={state} mode={mode} />);
+        expect(button, `${mode} ${state}`).toHaveClass(`mic-${mode}`);
+      }
+      // How it ended has a colour of its own.
+      rerender(<MicButton state="done" mode={mode} />);
+      expect(button).toHaveClass("mic-ok");
+    }
+    rerender(<MicButton state="polishing" />);
+    expect(button).toHaveClass("mic-polish");
+  });
+
   it("its rings follow the loudness while recording, and stay apart from the ball in a pause", () => {
     const { rerender } = render(<MicButton state="idle" level={0.8} />);
     expect(rings()).toHaveLength(0);
     rerender(<MicButton state="recording" level={0} />);
     const quiet = ringSizes();
     expect(quiet).toHaveLength(3);
-    for (const size of quiet)
-      expect(Number(/scale\(([\d.]+)\)/.exec(size)?.[1])).toBeGreaterThan(1.1);
+    // The nearest one leaves a gap of a few pixels, the others more.
+    const [near = 0, , far = 0] = scales();
+    expect(near).toBeGreaterThan(1.05);
+    expect(far).toBeGreaterThan(1.15);
     rerender(<MicButton state="recording" level={0.9} />);
     const loud = ringSizes();
     expect(loud).not.toEqual(quiet);

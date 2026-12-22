@@ -13,13 +13,39 @@ function notice(name: string, onDismiss?: () => void) {
   );
 }
 
+/** The notices that are open among folded ones. */
 const titles = () =>
-  screen.queryAllByRole("button", { expanded: true }).map((button) => button.textContent);
+  screen
+    .queryAllByRole("button", { expanded: true })
+    .filter((button) => button.closest("[data-tone]") !== null)
+    .map((button) => button.textContent);
 
 describe("BannerStack", () => {
+  it("shows the first notice alone, and the others behind one line that names how many wait", async () => {
+    const user = userEvent.setup();
+    render(<BannerStack>{["权限", "用量", "备份"].map((name) => notice(name))}</BannerStack>);
+    // The first one stands there whole, with nothing to fold.
+    expect(screen.getByText("权限的说明")).toBeVisible();
+    expect(screen.getByRole("button", { name: "处理权限" })).toBeVisible();
+    expect(titles()).toEqual([]);
+    expect(screen.queryByRole("button", { name: "用量" })).toBeNull();
+    expect(screen.queryByText("备份")).not.toBeVisible();
+    const more = screen.getByRole("button", { name: "还有 2 条提示" });
+    expect(more).toHaveAttribute("aria-expanded", "false");
+    await user.click(more);
+    expect(screen.getByRole("button", { name: "用量" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "备份" }));
+    expect(screen.getByText("备份的说明")).toBeVisible();
+    // Together again: the first one, whole.
+    await user.click(screen.getByRole("button", { name: "收起提示" }));
+    expect(screen.getByText("权限的说明")).toBeVisible();
+    expect(screen.queryByText("备份")).not.toBeVisible();
+  });
+
   it("opens one notice at a time, the first to begin with", async () => {
     const user = userEvent.setup();
     render(<BannerStack>{["权限", "用量", "备份"].map((name) => notice(name))}</BannerStack>);
+    await user.click(screen.getByRole("button", { name: "还有 2 条提示" }));
     expect(titles()).toEqual(["权限"]);
     expect(screen.getByText("权限的说明")).toBeInTheDocument();
     expect(screen.queryByText("用量的说明")).toBeNull();
@@ -60,6 +86,7 @@ describe("BannerStack", () => {
       );
     }
     render(<Page />);
+    await user.click(screen.getByRole("button", { name: "还有 1 条提示" }));
     await user.click(screen.getByRole("button", { name: "备份" }));
     expect(titles()).toEqual(["备份"]);
     await user.click(screen.getByRole("button", { name: "出现" }));

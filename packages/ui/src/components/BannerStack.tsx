@@ -1,5 +1,8 @@
 import { type ReactNode, createContext, useCallback, useContext, useMemo, useState } from "react";
 import { cx } from "../cx";
+import { useT } from "../i18n/I18nProvider";
+import { Button } from "./Button";
+import { Icon } from "./Icon";
 
 interface Entry {
   id: string;
@@ -9,6 +12,10 @@ interface Entry {
 export interface BannerStackValue {
   /** How many notices there are. */
   count: number;
+  /** The one that stands for all of them until the user asks for the others. */
+  first: string | undefined;
+  /** The others are shown too. */
+  all: boolean;
   /** The one that shows all of itself. */
   open: string | undefined;
   toggle: (id: string) => void;
@@ -28,11 +35,15 @@ function inPageOrder(a: Entry, b: Entry): number {
   return (where & Node.DOCUMENT_POSITION_FOLLOWING) !== 0 ? -1 : 1;
 }
 
-/** Notices one above another, of which at most one is open: the others show their title alone, and
- *  a press opens one in its place. The first is open to begin with, and again when another notice
- *  comes. One notice by itself looks as it does outside a stack; with none there is no box. */
+/** Notices in the order of their weight. The first stands there whole and the others wait behind one
+ *  line that says how many they are. Once that line is pressed they are listed one above another, of
+ *  which at most one is open: the others show their title alone, and a press opens one in its place.
+ *  The first is open to begin with, and again when another notice comes. One notice by itself looks
+ *  as it does outside a stack; with none there is no box. */
 export function BannerStack({ children, className }: { children: ReactNode; className?: string }) {
+  const t = useT();
   const [entries, setEntries] = useState<readonly Entry[]>([]);
+  const [all, setAll] = useState(false);
   // What the user chose: a notice, or none of them. Until then, the first.
   const [chosen, setChosen] = useState<string | null | undefined>(undefined);
   const register = useCallback((id: string, element: HTMLElement) => {
@@ -55,17 +66,35 @@ export function BannerStack({ children, className }: { children: ReactNode; clas
   const value = useMemo<BannerStackValue>(
     () => ({
       count: entries.length,
+      first,
+      all,
       open,
       toggle: (id) => {
         setChosen(open === id ? null : id);
       },
       register,
     }),
-    [entries.length, open, register],
+    [entries.length, first, all, open, register],
   );
   return (
     <BannerStackContext.Provider value={value}>
-      <div className={cx("flex flex-col gap-2 empty:hidden", className)}>{children}</div>
+      <div className={cx("flex flex-col gap-2 empty:hidden", className)}>
+        {children}
+        {entries.length > 1 && (
+          <Button
+            variant="text"
+            size="sm"
+            aria-expanded={all}
+            className="-my-1 self-start"
+            onClick={() => {
+              setAll(!all);
+              setChosen(undefined);
+            }}>
+            {all ? t("ui.banner.less") : t("ui.banner.more", { n: entries.length - 1 })}
+            <Icon name={all ? "chevronUp" : "chevronDown"} size={14} />
+          </Button>
+        )}
+      </div>
     </BannerStackContext.Provider>
   );
 }

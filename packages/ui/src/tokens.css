@@ -1029,9 +1029,6 @@
   --primary-glow: 0 8px 20px 0 color-mix(in srgb, var(--primary) 28%, transparent);
   /* The knob of a switch that is on; the accents too pale for a white one name a dark one. */
   --thumb-on: var(--thumb);
-  /* The microphone button while recording: deep enough for the white glyph in every theme, so it
-   * takes more of the dark blue where the talking blue is a pale one. */
-  --mic-live: color-mix(in srgb, var(--fn-talk) var(--mic-solid), #0a3fb0);
 }
 
 /* Without a blurred backdrop, or when the system asks for less transparency, glass is the same
@@ -2299,11 +2296,65 @@
     0 0.3em 0.5em 0 var(--key-cast);
   margin-bottom: 0.18em;
 }
-/* The microphone button (`MicButton`): `--mic` is its diameter. A state sets the hue; the glyph takes
-   the shade of that hue that reads on the ball, white on the dark themes. */
+/* The card of one thing a take can be for: its colour runs in from the corner, and while the take is
+   that one it has an edge of the full colour and a glow. */
+@utility mode-talk {
+  --mode-hue: var(--fn-talk);
+  --mode-soft: var(--fn-talk-soft);
+}
+@utility mode-translate {
+  --mode-hue: var(--fn-translate);
+  --mode-soft: var(--fn-translate-soft);
+}
+@utility mode-ask {
+  --mode-hue: var(--fn-ask);
+  --mode-soft: var(--fn-ask-soft);
+}
+@utility mode-card {
+  border: 1px solid color-mix(in srgb, var(--mode-hue) 24%, transparent);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--mode-soft) 35%, var(--surface)),
+    var(--mode-soft)
+  );
+  &:hover {
+    border-color: color-mix(in srgb, var(--mode-hue) 45%, transparent);
+  }
+}
+@utility mode-card-live {
+  border-color: var(--mode-hue);
+  box-shadow:
+    inset 0 0 0 1px var(--mode-hue),
+    0 8px 24px color-mix(in srgb, var(--mode-hue) 18%, transparent);
+  &:hover {
+    border-color: var(--mode-hue);
+  }
+}
+/* A starred entry's star: gold with an edge that is seen on the light themes too. */
+@utility star-on {
+  color: var(--fn-warn-text);
+  fill: var(--fn-warn);
+  & svg {
+    fill: var(--fn-warn);
+  }
+}
+/* The microphone button (`MicButton`): `--mic` is its diameter. A state or what the take is for sets
+   the hue; the glyph takes the shade of that hue that reads on the ball, white on the dark themes.
+   `--mic-deep` is the dark shade the recording ball is mixed with. */
 @utility mic-talk {
   --mic-hue: var(--fn-talk);
+  --mic-deep: #0a3fb0;
   --mic-glyph: var(--mic-on, var(--fn-talk-icon));
+}
+@utility mic-translate {
+  --mic-hue: var(--fn-translate);
+  --mic-deep: #4a1fa8;
+  --mic-glyph: var(--mic-on, var(--fn-translate-icon));
+}
+@utility mic-ask {
+  --mic-hue: var(--fn-ask);
+  --mic-deep: #034a40;
+  --mic-glyph: var(--mic-on, var(--fn-ask-icon));
 }
 @utility mic-polish {
   --mic-hue: var(--fn-polish);
@@ -2342,17 +2393,20 @@
     inset 0 calc(var(--mic) * -0.066) calc(var(--mic) * 0.133) 0
       color-mix(in srgb, var(--mic-hue) 16%, transparent);
 }
-/* Recording: solid, the one place the talking blue fills a control. */
+/* Recording: solid, the one place the colour of a take fills a control, and deep enough for the white
+   glyph in every theme: `--mic-solid` takes more of the dark shade where the hue is a pale one. */
 @utility mic-ball-live {
+  --mic-live: color-mix(in srgb, var(--mic-hue) var(--mic-solid), var(--mic-deep));
+
   border-radius: 50%;
   background: linear-gradient(
     180deg,
-    color-mix(in srgb, var(--fn-talk) 68%, #ffffff),
+    color-mix(in srgb, var(--mic-hue) 68%, #ffffff),
     var(--mic-live) 42%,
     color-mix(in srgb, var(--mic-live) 78%, #000000)
   );
   box-shadow: 0 calc(var(--mic) * 0.1) calc(var(--mic) * 0.25) 0
-    color-mix(in srgb, var(--fn-talk) 42%, transparent);
+    color-mix(in srgb, var(--mic-hue) 42%, transparent);
 }
 @utility mic-glyph-live {
   color: #ffffff;
@@ -2365,20 +2419,23 @@
 }
 @utility mic-ring {
   border-radius: 50%;
-  border: 1.5px solid var(--fn-talk);
-  background: color-mix(in srgb, var(--fn-talk) 22%, transparent);
+  border: 1.5px solid var(--mic-hue);
+  background: color-mix(in srgb, var(--mic-hue) 22%, transparent);
 }
 /* The band a working ball wears: an arc while recognising, a flow of colours while polishing. */
 @utility mic-orbit {
   inset: calc(var(--mic) * -0.092);
 }
+@utility mic-arc {
+  color: var(--mic-hue);
+}
 @utility mic-flow {
   border-radius: 50%;
   background: conic-gradient(
-    var(--fn-polish),
+    var(--mic-hue),
     var(--fn-translate),
-    color-mix(in srgb, var(--fn-polish) 60%, #ffffff),
-    var(--fn-polish)
+    color-mix(in srgb, var(--mic-hue) 60%, #ffffff),
+    var(--mic-hue)
   );
   mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000000 calc(100% - 4.5px));
 }

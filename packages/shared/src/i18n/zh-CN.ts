@@ -127,7 +127,12 @@ export const zhCN = {
       footer: "↑↓ 选择 · ↵ 执行 · Tab 切换分组 · Esc 关闭",
       results: { one: "{n} 条结果", other: "{n} 条结果" },
     },
-    banner: { close: "关闭" },
+    banner: {
+      close: "关闭",
+      /** The line that stands for the notices behind the first one, and folds them again. */
+      more: { one: "还有 {n} 条提示", other: "还有 {n} 条提示" },
+      less: "收起提示",
+    },
     a11y: {
       level: "强度",
       sparkline: "趋势",
@@ -892,6 +897,9 @@ export const zhCN = {
       press: "点击或按 {key}",
       click: "点击开始",
       finish: { again: "再按一下结束", release: "松开结束", click: "点一下结束" },
+      /** While the take is processed, and while none can start. */
+      cancel: "{key} 取消",
+      unavailable: "暂不可用",
       source: "录音来源",
       openSpeech: "打开「语音模型」",
       complete: "完成",
@@ -977,6 +985,16 @@ export const zhCN = {
       guide: "打开设置向导",
     },
     blocked: {
+      /** The title and the way out while the microphone may not be used. */
+      permission: "需要麦克风权限",
+      openSystem: "打开系统设置",
+      /** What the chosen recognition service lacks, as the button that leads to its form. */
+      fix: {
+        key_missing: "填写密钥",
+        url_missing: "填写接口地址",
+        model_missing: "选择模型",
+        model_not_installed: "下载模型",
+      },
       waitingCore: "语音模型尚未就绪 · 正在启动",
       retryingCore: "暂时无法读取语音模型状态，正在重试…",
       issue: "语音识别服务商不可用：{issue} · 请在「AI 与模型」的「语音模型」页配置",
@@ -998,7 +1016,7 @@ export const zhCN = {
       systemIdle: "未录制",
       unavailable: "不可用",
       recording: "录音中",
-      idle: "未打开",
+      idle: "空闲",
       enumerating: "正在检测麦克风…",
       missing: "所选麦克风未连接 · 使用系统默认",
       test: "测试麦克风",
@@ -1017,6 +1035,8 @@ export const zhCN = {
       refineOff: "AI 润色 关",
       /** On, and nothing to run it yet. */
       refineOnUnset: "AI 润色 开 · 待配置",
+      /** Nothing can run the polish yet: the row leads to a service. */
+      polishUnset: "未配置",
       privacyText: " · 文本发送到{target}",
       livePreview: "实时预览",
       liveDegraded: "实时预览已中断 · 最终文本不受影响",

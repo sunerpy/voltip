@@ -128,7 +128,12 @@ export const zhTW: Messages = {
       footer: "↑↓ 選擇 · ↵ 執行 · Tab 切換分組 · Esc 關閉",
       results: { one: "{n} 條結果", other: "{n} 條結果" },
     },
-    banner: { close: "關閉" },
+    banner: {
+      close: "關閉",
+      /** The line that stands for the notices behind the first one, and folds them again. */
+      more: { one: "還有 {n} 則提示", other: "還有 {n} 則提示" },
+      less: "收合提示",
+    },
     a11y: {
       level: "強度",
       sparkline: "趨勢",
@@ -886,6 +891,9 @@ export const zhTW: Messages = {
       press: "點擊或按 {key}",
       click: "點擊開始",
       finish: { again: "再按一下結束", release: "放開結束", click: "點一下結束" },
+      /** While the take is processed, and while none can start. */
+      cancel: "{key} 取消",
+      unavailable: "暫時無法使用",
       source: "錄音來源",
       openSpeech: "開啟「語音模型」",
       complete: "完成",
@@ -968,6 +976,16 @@ export const zhTW: Messages = {
       guide: "開啟設定精靈",
     },
     blocked: {
+      /** The title and the way out while the microphone may not be used. */
+      permission: "需要麥克風權限",
+      openSystem: "開啟系統設定",
+      /** What the chosen recognition service lacks, as the button that leads to its form. */
+      fix: {
+        key_missing: "填寫金鑰",
+        url_missing: "填寫介面位址",
+        model_missing: "選擇模型",
+        model_not_installed: "下載模型",
+      },
       waitingCore: "語音模型尚未就緒 · 正在啟動",
       retryingCore: "暫時無法讀取語音模型狀態，正在重試…",
       issue: "語音辨識服務商不可用：{issue} · 請在「AI 與模型」的「語音模型」頁設定",
@@ -989,7 +1007,7 @@ export const zhTW: Messages = {
       systemIdle: "未錄製",
       unavailable: "不可用",
       recording: "錄音中",
-      idle: "未開啟",
+      idle: "閒置",
       enumerating: "正在偵測麥克風…",
       missing: "所選麥克風未連線 · 使用系統預設",
       test: "測試麥克風",
@@ -1007,6 +1025,8 @@ export const zhTW: Messages = {
       refineOn: "AI 潤飾 開 · {model}",
       refineOff: "AI 潤飾 關",
       refineOnUnset: "AI 潤飾 開 · 待設定",
+      /** Nothing can run the polish yet: the row leads to a service. */
+      polishUnset: "未設定",
       privacyText: " · 文字傳送到{target}",
       livePreview: "即時預覽",
       liveDegraded: "即時預覽已中斷 · 最終文字不受影響",
