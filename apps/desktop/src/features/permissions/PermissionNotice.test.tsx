@@ -1,6 +1,6 @@
-import { type PermissionReport, translate } from "@voltip/shared";
+import { type PermissionReport, defaultEngineSettings, translate } from "@voltip/shared";
 import { MockBackend, desktopIdentity, sampleDevices } from "@voltip/shared/mock";
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderApp } from "../../test/render";
 
@@ -49,17 +49,53 @@ describe("the home page's permission notice", () => {
     }
   });
 
-  it("names a denied microphone first and opens the setup guide on request", async () => {
+  // The notice said that nothing could be recorded, and the card under it 「点击麦克风开始说话」, to
+  // a screen reader 「可以开始听写」.
+  it("regression: a denied microphone stops the page itself: its title, what a screen reader hears and the way out agree", async () => {
     const user = userEvent.setup();
-    renderApp({
+    const { backend } = renderApp({
       mock: {
         identity: mac(),
         permissions: macReport({ microphone: "denied", accessibility: "denied" }),
       },
     });
-    expect(await screen.findByTestId("permission-notice")).toHaveTextContent("麦克风权限已被拒绝");
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "需要麦克风权限" }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("home-readiness")).toHaveTextContent(/^需要麦克风权限$/);
+    expect(screen.getByTestId("home-phase")).toHaveTextContent("麦克风权限已被拒绝");
+    expect(screen.getByRole("button", { name: "开始录音" })).toBeDisabled();
+    expect(screen.getByTestId("home-mic-caption")).toHaveTextContent("暂不可用");
+    expect(screen.getByTestId("home-mic-state")).toHaveTextContent("不可用");
+    // The notice above is about the other permission, and says nothing twice.
+    expect(screen.getByTestId("permission-notice")).toHaveTextContent("辅助功能");
+    const guide = within(screen.getByTestId("home-guide"));
+    await user.click(guide.getByRole("button", { name: "打开系统设置" }));
+    expect(backend.permissionRequests).toEqual(["microphone"]);
+    await waitFor(() => {
+      expect(screen.getByTestId("home-readiness")).toHaveTextContent(/^可以开始听写/);
+    });
+    expect(screen.getByRole("button", { name: "开始录音" })).toBeEnabled();
+  });
+
+  it("the card leads to the setup guide as well, and a missing service is said before the permission", async () => {
+    const user = userEvent.setup();
+    const permissions = macReport({ microphone: "denied" });
+    const { unmount } = renderApp({ mock: { identity: mac(), permissions } });
+    await screen.findByRole("heading", { level: 2, name: "需要麦克风权限" });
+    expect(screen.queryByTestId("permission-notice")).toBeNull();
     await user.click(screen.getByRole("button", { name: "打开设置向导" }));
     expect(await screen.findByRole("heading", { name: "系统权限", level: 2 })).toBeInTheDocument();
+    unmount();
+    renderApp({
+      mock: {
+        identity: mac(),
+        permissions,
+        settings: { engines: { ...defaultEngineSettings(), asr_provider: "groq" } },
+      },
+    });
+    await screen.findByRole("button", { name: "填写密钥" });
+    expect(screen.getByTestId("permission-notice")).toHaveTextContent("麦克风权限已被拒绝");
   });
 
   it("stays away where nothing blocks: granted macOS, Windows, Linux", async () => {

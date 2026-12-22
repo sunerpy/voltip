@@ -1,4 +1,5 @@
-import { type RefObject, useEffect, useState } from "react";
+import { startOfDay } from "@voltip/shared";
+import { type RefObject, useLayoutEffect, useState } from "react";
 
 /** A row of the home page's recent results, and the heading of each day they are grouped by. */
 export const RECENT_ROW_SELECTOR = "[data-recent-row]";
@@ -61,11 +62,22 @@ export interface RecentBoxes {
   aside: RefObject<HTMLElement | null>;
 }
 
+/** What a stretched column gained: the room of its parts that grow (`data-grow`) over the least they
+ *  have by themselves. */
+function stretched(column: Element): number {
+  return [...column.querySelectorAll("[data-grow]")].reduce(
+    (sum, el) =>
+      sum + Math.max(0, height(el) - (Number.parseFloat(getComputedStyle(el).minHeight) || 0)),
+    0,
+  );
+}
+
 const pad = (el: Element) => Number.parseFloat(getComputedStyle(el).paddingBottom) || 0;
 
 /** The height the list may take: down to where the page ends in the window, or, in a window too
  *  short for that, down to where the column beside the card ends, so that neither column stops
- *  long before the other. Nothing in it depends on how tall the list is now. */
+ *  long before the other. The two columns are stretched to one height, so what the other one gained
+ *  by that does not count: nothing in it depends on how tall the list is now. */
 function listBudget(
   area: HTMLElement,
   root: HTMLElement,
@@ -82,14 +94,24 @@ function listBudget(
   const stacked = beside !== undefined && beside.height > 0 && beside.top >= own.bottom;
   const below = page.bottom - (stacked ? own.bottom : Math.max(own.bottom, beside?.bottom ?? 0));
   const window = area.clientHeight - (top - page.top) - under - below;
-  if (stacked || beside === undefined) return window;
-  return Math.max(window, beside.bottom - top - under);
+  if (stacked || side === null || beside === undefined) return window;
+  return Math.max(window, beside.bottom - stretched(side) - top - under);
+}
+
+/** `starts` of `rowsThatFit`: whether each of the entries, newest first, opens a new day. */
+export function dayStarts(entries: readonly { at_ms: number }[]): boolean[] {
+  return entries.map(
+    (entry, i) => i === 0 || startOfDay(entry.at_ms) !== startOfDay(entries[i - 1]?.at_ms ?? 0),
+  );
 }
 
 /** `rowsThatFit` for the list `list`, measured once the page is there and again whenever the window, the
  *  scroll area or anything on the page changes size. The heights are rounded up and the budget
  *  down, with a pixel to spare: a page that ran a fraction of a pixel past the bottom would bring up
- *  a scroll bar, whose width could rewrap the page and start over. */
+ *  a scroll bar, whose width could rewrap the page and start over.
+ *
+ *  For the component that renders the page itself: one inside it would run before the page has its
+ *  ref, with nothing to measure and nothing to observe. */
 export function useRowsThatFit(
   { page, card, list, aside }: RecentBoxes,
   min: number,
@@ -98,9 +120,7 @@ export function useRowsThatFit(
   const [rows, setRows] = useState(() => Math.min(min, starts.length));
   // The days the entries open, as a value: a new array every render must not measure again.
   const days = starts.map((opens) => (opens ? "1" : "0")).join("");
-  // Not a layout effect: the page around the list gets its ref after the list's own effects have
-  // run, so on the way back to the page there would be nothing to measure and nothing to observe.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = page.current;
     const area = root === null ? null : scrollArea(root);
     if (root === null || area === null) return undefined;

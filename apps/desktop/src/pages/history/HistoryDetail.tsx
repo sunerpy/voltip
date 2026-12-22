@@ -849,7 +849,7 @@ export function HistoryDetail({
           icon="star"
           label={starLabel}
           onClick={onStar}
-          className={entry.starred ? "text-warning! [&_svg]:fill-current" : undefined}
+          className={entry.starred ? "star-on!" : undefined}
         />
         {(fixing || entry.kind === "edit" || entry.kind === "ask") && (
           <Button

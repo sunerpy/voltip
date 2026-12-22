@@ -11,6 +11,7 @@ import {
 import {
   Card,
   Icon,
+  Lamp,
   Toggle,
   UsageInline,
   cx,
@@ -61,16 +62,20 @@ function SpeechRow() {
       tags={
         reported && (
           <>
-            {local &&
-              (engines.asr_ready ? (
-                <span className={ACCENT_TAG}>{t("home.engine.local")}</span>
-              ) : (
-                <span
-                  className={cx(TAG, "bg-warning-soft text-warning")}
-                  data-testid="home-engine-missing">
-                  {t("home.engine.localMissing")}
-                </span>
-              ))}
+            {!engines.asr_ready ? (
+              <span
+                className={cx(TAG, "inline-flex items-center gap-1.5 bg-warning-soft text-warning")}
+                data-testid="home-engine-missing">
+                <Lamp size={6} tone="warn" />
+                {t(
+                  local
+                    ? "home.engine.localMissing"
+                    : `engines.issue.${engines.asr_issue ?? "unavailable"}`,
+                )}
+              </span>
+            ) : (
+              local && <span className={ACCENT_TAG}>{t("home.engine.local")}</span>
+            )}
             {/* docs/dictation.md §11.10: the words show while the take is spoken. */}
             {engines.preview_source !== undefined && (
               <span className={ACCENT_TAG} data-testid="home-live-preview">
@@ -111,7 +116,8 @@ function SpeechRow() {
 }
 
 /** AI 润色 (docs/dictation.md §3.19): its switch and preset stand in the row; with nothing to run it
- *  the row says so and leads to the services. */
+ *  the row says so and leads to the services, and has neither, for a switch that is on would say that
+ *  takes are polished. */
 function PolishRow() {
   const { backend } = useBackend();
   const i18n = useI18n();
@@ -126,6 +132,7 @@ function PolishRow() {
   const reported = enginesReported(engines);
   // Until the core has reported there is nothing to ask for.
   const setup = reported && polishNeedsSetup(status);
+  const label = setup ? t("home.engine.polishUnset") : text.label;
   const service = engines.refine_ready || !reported;
   const on = engines.refine_enabled;
   const presetId = state.settings.engines.refine_preset;
@@ -142,11 +149,12 @@ function PolishRow() {
     <ServiceRow
       kind="polish"
       name={t("shell.polish.label")}
-      value={setup || status.state === "off" ? text.label : model}
+      value={setup || status.state === "off" ? label : model}
       testId="home-polish"
       state={status.state}
       tags={
-        service && (
+        service &&
+        !setup && (
           <span className="pointer-events-auto flex min-w-0">
             <PresetMenu
               data-testid="home-preset"
@@ -168,21 +176,23 @@ function PolishRow() {
         )
       }
       controls={
-        <span data-testid="home-refine-toggle" className="flex">
-          <Toggle
-            checked={on}
-            onChange={(refine_enabled) => {
-              void backend.invoke("settings_patch_engines", { patch: { refine_enabled } });
-            }}
-            ariaLabel={
-              !on
-                ? t("home.engine.refineOff")
-                : engines.refine_model.length > 0
-                  ? t("home.engine.refineOn", { model: shortModel(engines.refine_model) })
-                  : t("home.engine.refineOnUnset")
-            }
-          />
-        </span>
+        setup ? undefined : (
+          <span data-testid="home-refine-toggle" className="flex">
+            <Toggle
+              checked={on}
+              onChange={(refine_enabled) => {
+                void backend.invoke("settings_patch_engines", { patch: { refine_enabled } });
+              }}
+              ariaLabel={
+                !on
+                  ? t("home.engine.refineOff")
+                  : engines.refine_model.length > 0
+                    ? t("home.engine.refineOn", { model: shortModel(engines.refine_model) })
+                    : t("home.engine.refineOnUnset")
+              }
+            />
+          </span>
+        )
       }
       panel={
         <PolishPanel
@@ -202,7 +212,7 @@ function PolishRow() {
             className="truncate text-warning"
             title={text.detail}
             data-testid="home-polish-state">
-            {text.label}
+            {label}
           </span>
           <button
             type="button"
@@ -253,6 +263,7 @@ function MicrophoneRow({
   meter,
   busy,
   recording,
+  refused,
 }: {
   source: RecordingSourceState;
   usesMicrophone: boolean;
@@ -260,11 +271,13 @@ function MicrophoneRow({
   busy: boolean;
   /** A take records now. */
   recording: boolean;
+  /** The system does not let the app use the microphone. */
+  refused: boolean;
 }) {
   const { t } = useI18n();
   const { navigate } = useRouter();
   const { device, error, missing } = meter;
-  const failed = usesMicrophone ? error !== undefined : source.unavailable !== undefined;
+  const failed = usesMicrophone ? refused || error !== undefined : source.unavailable !== undefined;
   const name = usesMicrophone
     ? (device?.name ?? error ?? t("home.mic.enumerating"))
     : (source.output?.name ?? t("settings.microphone.outputDefaultNone"));
@@ -334,6 +347,7 @@ export function ServicesCard(props: {
   meter: AudioMeterState;
   busy: boolean;
   recording: boolean;
+  refused: boolean;
 }) {
   const { t } = useI18n();
   return (

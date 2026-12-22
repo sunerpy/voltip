@@ -10,6 +10,7 @@ import {
 import {
   Button,
   Card,
+  Keycap,
   type LevelHistory,
   MicButton,
   type MicButtonProps,
@@ -23,9 +24,10 @@ import { useRouter } from "../../app/router";
 import { type RecordingSourceState, SourceSwitch } from "../audio/RecordingSource";
 import type { DictationControls } from "../dictation/useDictation";
 import { KeyCaps } from "./KeyCaps";
-import { LiveTake } from "./LiveTake";
+import { LiveTake, escCancels } from "./LiveTake";
 import { ModeCards } from "./ModeCards";
 import { SLOT, Sentence } from "./Sentence";
+import { takeMode } from "./take-modes";
 
 /** Something that keeps a take from starting, or from being recognised, and the way out. */
 export interface GuideProblem {
@@ -77,6 +79,9 @@ function buttonState(phase: DictationPhase, blocked: boolean): MicButtonState {
   }
 }
 
+const CAPTION =
+  "flex min-h-[2em] flex-wrap items-center content-start justify-center gap-x-2 gap-y-1.5 text-center";
+
 /** The microphone with the rings that follow `history`: only it renders with the levels. */
 function LiveMicButton({
   history,
@@ -93,9 +98,17 @@ function LiveMicButton({
   return <MicButton level={level} {...props} />;
 }
 
+/** The microphone's size and the room around it, in px: the ring of a loud voice, 1.4 times as wide as
+ *  the ball, stays inside the card, whose own padding comes on top of `ABOVE`, and clear of the
+ *  caption. */
+const BALL = { wide: 108, compact: 88 } as const;
+const ABOVE = 14;
+const BELOW = 30;
+
 /** How a take starts, in one sentence with the key that starts it, what it records, the microphone,
  *  and what a take can be for. During a take the sentence gives way to the take itself, in the same
- *  room, so the page does not move. */
+ *  room, and every line that a take changes keeps the room of the one it stands in for, so the page
+ *  does not move. */
 export function GuideCard({
   dictation,
   now,
@@ -127,10 +140,17 @@ export function GuideCard({
   const label = takePhaseLabel(status, now, locale);
   // The end of a take (`已插入 12 字`) takes the explanation's place for as long as it stands.
   const ended = !busy && phase.phase !== "idle";
-  const detail = ended
-    ? label.text
-    : (problem?.text ??
-      t(`home.guide.how.${talk === undefined ? "noKey" : activation}`, { target }));
+  const how =
+    problem?.text ?? t(`home.guide.how.${talk === undefined ? "noKey" : activation}`, { target });
+  const cancelled = escCancels(state.hotkey);
+  const start =
+    talk === undefined ? (
+      t("home.guide.click")
+    ) : (
+      <Sentence text={t("home.guide.press", { key: SLOT })}>
+        <KeyCaps caps={talk} size={compact || talk.length > 1 ? "sm" : "md"} />
+      </Sentence>
+    );
   const caption = listening
     ? t(
         `home.guide.finish.${
@@ -144,8 +164,15 @@ export function GuideCard({
         }`,
       )
     : processing
-      ? label.text
-      : undefined;
+      ? // What it does is said beside the wave; here is what can be done about it.
+        cancelled && (
+          <Sentence text={t("home.guide.cancel", { key: SLOT })}>
+            <Keycap size="sm">Esc</Keycap>
+          </Sentence>
+        )
+      : blocked
+        ? t("home.guide.unavailable")
+        : undefined;
   return (
     <Card
       className="relative z-30 flex flex-col gap-4 has-[button[aria-expanded=true]]:z-50"
@@ -154,7 +181,7 @@ export function GuideCard({
         {readiness}
       </p>
       <div className="flex items-stretch gap-6">
-        <div className="relative flex min-h-[11rem] min-w-0 flex-1 flex-col">
+        <div className="relative flex min-h-[12rem] min-w-0 flex-1 flex-col">
           {/* It keeps its room while a take covers it. */}
           <div
             inert={busy}
@@ -176,24 +203,18 @@ export function GuideCard({
                 </Sentence>
               )}
             </h2>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body leading-normal">
-              <span
-                className={cx(
-                  "min-w-0",
-                  ended
-                    ? label.tone === "danger" || label.tone === "warn"
-                      ? "text-fn-warn-text"
-                      : "font-medium text-fg"
-                    : blocked
-                      ? "text-fn-warn-text"
-                      : "text-fg-muted",
-                )}
-                title={detail}
-                data-testid={busy ? undefined : "home-phase"}>
-                {detail}
-              </span>
-              {!ended &&
-                (problem !== undefined ? (
+            <div className="relative text-body leading-normal">
+              <div
+                data-room
+                inert={ended}
+                className={cx("flex flex-wrap items-center gap-x-3 gap-y-1", ended && "invisible")}>
+                <span
+                  className={cx("min-w-0", blocked ? "text-fn-warn-text" : "text-fg-muted")}
+                  title={how}
+                  data-testid={busy || ended ? undefined : "home-phase"}>
+                  {how}
+                </span>
+                {problem !== undefined ? (
                   problem.actions
                 ) : (
                   <Button
@@ -210,7 +231,21 @@ export function GuideCard({
                     }}>
                     {t(talk === undefined ? "home.guide.setKey" : "home.guide.changeActivation")}
                   </Button>
-                ))}
+                )}
+              </div>
+              {ended && (
+                <p
+                  className={cx(
+                    "absolute inset-x-0 top-0 line-clamp-2",
+                    label.tone === "danger" || label.tone === "warn"
+                      ? "text-fn-warn-text"
+                      : "font-medium text-fg",
+                  )}
+                  title={label.text}
+                  data-testid="home-phase">
+                  {label.text}
+                </p>
+              )}
             </div>
             <div className="mt-auto flex min-w-0 items-center gap-3">
               <span className="shrink-0 text-aux text-fg-muted">{t("home.guide.source")}</span>
@@ -233,11 +268,14 @@ export function GuideCard({
             />
           )}
         </div>
-        <div className="flex w-[13rem] shrink-0 flex-col items-center justify-center gap-6 @max-[60rem]:w-[10.5rem]">
+        <div
+          className="flex w-[13rem] shrink-0 flex-col items-center @max-[60rem]:w-[10.5rem]"
+          style={{ paddingTop: ABOVE, gap: BELOW }}>
           <LiveMicButton
             history={history}
             state={buttonState(phase, blocked)}
-            size={compact ? 80 : 92}
+            mode={(busy ? takeMode(status.kind) : undefined) ?? "talk"}
+            size={compact ? BALL.compact : BALL.wide}
             label={blocked && !busy ? t("ui.mic.idle") : undefined}
             title={
               blocked && !busy
@@ -257,21 +295,23 @@ export function GuideCard({
               dictation.start();
             }}
           />
-          <span
-            className="relative flex min-h-[2em] max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-1.5 text-center text-aux text-fg-muted"
-            data-testid="home-mic-caption">
-            {caption ??
-              (talk === undefined ? (
-                t("home.guide.click")
-              ) : (
-                <Sentence text={t("home.guide.press", { key: SLOT })}>
-                  <KeyCaps caps={talk} size={compact || talk.length > 1 ? "sm" : "md"} />
-                </Sentence>
-              ))}
-          </span>
+          <div className="grid max-w-full text-aux text-fg-muted [&>*]:[grid-area:1/1]">
+            {caption !== undefined && (
+              <span data-room aria-hidden className={cx(CAPTION, "invisible")}>
+                {start}
+              </span>
+            )}
+            <span
+              key="caption"
+              data-room={caption === undefined || undefined}
+              className={CAPTION}
+              data-testid="home-mic-caption">
+              {caption ?? start}
+            </span>
+          </div>
         </div>
       </div>
-      <ModeCards take={busy ? status.kind : undefined} compact={compact} />
+      <ModeCards take={busy ? status.kind : undefined} idle={blocked && !busy} compact={compact} />
     </Card>
   );
 }

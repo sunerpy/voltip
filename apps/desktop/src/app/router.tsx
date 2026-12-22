@@ -43,6 +43,12 @@ export const SETTINGS_ROUTE: Route = { name: "settings", section: DEFAULT_SETTIN
 /** 设置 › AI 与模型 at its presets (the preset menus' 管理预设…). */
 export const PRESETS_ROUTE: Route = { name: "settings", section: "ai", anchor: "presets" };
 
+/** Where a home page that cannot recognise leads (docs/dictation.md §3): the form of the recognition
+ *  service chosen, which lacks something, or the models of this computer. */
+export function speechSetupRoute(provider: ProviderId): Route {
+  return provider === "local" ? { name: "speech", section: "local" } : { name: "speech", provider };
+}
+
 /** Where 「配置 AI 服务」 leads (docs/dictation.md §3.19): the form of the service chosen, which lacks
  *  something, or the AI 模型 page while none is chosen. */
 export function polishSetupRoute({ provider }: Pick<PolishStatus, "provider">): Route {
@@ -60,8 +66,9 @@ export type Route =
   /** The built-in service's usage today (docs/dictation.md §27), from the sidebar's card. */
   | { name: "usage" }
   /** `section: "local"`: open the on-device models' drawer (a notice's 下载本机模型); `anchor`:
-   *  bring that row into view. */
-  | { name: "speech"; section?: "local"; anchor?: string }
+   *  bring that row into view. `provider`: open that provider's settings (`/speech/provider/<id>`,
+   *  the home page's 填写密钥). */
+  | { name: "speech"; section?: "local"; anchor?: string; provider?: ProviderId }
   /** `anchor`: bring that part of the page into view. `provider`: open that provider's settings
    *  (`/ai/provider/<id>`, docs/dictation.md §3.19). */
   | { name: "ai"; anchor?: string; provider?: ProviderId }
@@ -190,12 +197,13 @@ export function parseRoute(path: string): Route {
       return params.get("new") === "1" ? { name: "rules", compose: true } : { name: "rules" };
     case "engines":
     case "speech":
+      if (second === "provider") return providerRoute("speech", third);
       return second === "local"
         ? { name: "speech", section: "local", ...anchor }
         : { name: "speech", ...anchor };
     case "ai":
       if (second === "presets") return PRESETS_ROUTE;
-      return second === "provider" ? providerRoute(third) : { name: "ai", ...anchor };
+      return second === "provider" ? providerRoute("ai", third) : { name: "ai", ...anchor };
     case "feedback":
       return { name: "feedback" };
     case "devices":
@@ -230,10 +238,10 @@ export function parseRoute(path: string): Route {
   }
 }
 
-/** `/ai/provider/<id>`; an id the app does not know is the page itself. */
-function providerRoute(id: string | undefined): Route {
+/** `/speech/provider/<id>` and `/ai/provider/<id>`; an id the app does not know is the page itself. */
+function providerRoute(name: "speech" | "ai", id: string | undefined): Route {
   const provider = providerIdSchema.safeParse(id);
-  return provider.success ? { name: "ai", provider: provider.data } : AI_ROUTE;
+  return provider.success ? { name, provider: provider.data } : { name };
 }
 
 export function routePath(route: Route): string {
@@ -263,6 +271,7 @@ export function routePath(route: Route): string {
         ? `/ai${focusQuery(route.anchor)}`
         : `/ai/provider/${route.provider}`;
     case "speech":
+      if (route.provider !== undefined) return `/speech/provider/${route.provider}`;
       return `/speech${route.section === undefined ? "" : `/${route.section}`}${focusQuery(route.anchor)}`;
     case "dictionary":
       return route.view === undefined ? "/dictionary" : `/dictionary/${route.view}`;

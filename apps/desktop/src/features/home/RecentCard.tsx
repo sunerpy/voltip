@@ -1,37 +1,28 @@
-import { activationHint, groupByDay, startOfDay, takeKeys } from "@voltip/shared";
+import { activationHint, groupByDay, takeKeys } from "@voltip/shared";
 import { Button, Card, EmptyState, Icon, cx, useI18n, useUiState } from "@voltip/ui";
-import { type RefObject, useRef, useState } from "react";
+import { type RefObject, useState } from "react";
 import { useRouter } from "../../app/router";
-import { useRowsThatFit } from "../history/recent-rows";
 import { RecentRow, hasOrigin } from "./RecentRow";
 import { LIST_PAD, ROW_PAD } from "./row-pad";
 
-/** The fewest rows; a taller window, or a taller column beside them, has more. */
-const ROWS_MIN = 4;
-
 /** The newest entries of the history by day, each opened in place; 全部历史 has the rest. */
 export function RecentCard({
-  page,
-  aside,
+  card,
+  list,
+  rows,
   now,
 }: {
-  page: RefObject<HTMLElement | null>;
-  /** The column beside the list, or under it in a narrow window. */
-  aside: RefObject<HTMLElement | null>;
+  card: RefObject<HTMLDivElement | null>;
+  list: RefObject<HTMLDivElement | null>;
+  /** How many of the newest entries there is room for. */
+  rows: number;
   now: number;
 }) {
   const { t, locale } = useI18n();
   const { navigate } = useRouter();
   const state = useUiState();
   const entries = state.history_recent;
-  const card = useRef<HTMLDivElement>(null);
-  const list = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState<string | undefined>(undefined);
-  // The entries that begin a day bring its heading with them.
-  const starts = entries.map(
-    (entry, i) => i === 0 || startOfDay(entry.at_ms) !== startOfDay(entries[i - 1]?.at_ms ?? 0),
-  );
-  const rows = useRowsThatFit({ page, card, list, aside }, ROWS_MIN, starts);
   const { talk } = takeKeys(state, t);
   const shown = entries.slice(0, rows);
   const origins = shown.some(hasOrigin);
@@ -39,7 +30,7 @@ export function RecentCard({
     <Card
       ref={card}
       padding="none"
-      className="@container relative z-10 min-w-0 pt-[var(--card-pad)] pb-3 has-[button[aria-expanded=true]]:z-40"
+      className="@container relative z-10 min-w-0 flex-1 pt-[var(--card-pad)] pb-3 has-[button[aria-expanded=true]]:z-40"
       data-testid="home-recent">
       <div className="flex items-center justify-between gap-3 px-[var(--card-pad)]">
         <h2 className="text-section font-semibold text-fg">{t("home.recent.title")}</h2>

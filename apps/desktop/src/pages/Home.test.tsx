@@ -52,8 +52,12 @@ const RECENT_TOP = 440;
 
 /** Stubs the scroll area's height and the page's boxes; `resize` sets the area and measures.
  *  `aside` is the height of the column of the statistics and the services, beside the list or,
- *  `stacked`, under it. */
-function recentLayout({ aside = 0, stacked = false }: { aside?: number; stacked?: boolean } = {}) {
+ *  `stacked`, under it; `gained` is what stretching it to the list's height added. */
+function recentLayout({
+  aside = 0,
+  stacked = false,
+  gained = 0,
+}: { aside?: number; stacked?: boolean; gained?: number } = {}) {
   let area = 0;
   const observers = new Set<() => void>();
   vi.stubGlobal(
@@ -88,11 +92,16 @@ function recentLayout({ aside = 0, stacked = false }: { aside?: number; stacked?
     const el = this as HTMLElement;
     const under = stacked ? aside : 0;
     const box = (top: number, height: number) => new DOMRect(0, top, 1000, height);
-    if (el.dataset.testid === "page-home") return box(0, RECENT_REST + under + list());
+    // The page ends 60 px under the longer of the two columns.
+    const beside = stacked ? 0 : RECENT_TOP - 40 + aside + gained;
+    if (el.dataset.testid === "page-home")
+      return box(0, Math.max(RECENT_REST + under + list(), beside + RECENT_REST - RECENT_TOP));
     if (el.dataset.testid === "home-recent") return box(RECENT_TOP - 40, 40 + list());
     if (el.dataset.testid === "home-recent-list") return box(RECENT_TOP, list());
     if (el.dataset.testid === "home-aside")
-      return stacked ? box(RECENT_TOP + list(), aside) : box(RECENT_TOP - 40, aside);
+      return stacked ? box(RECENT_TOP + list(), aside) : box(RECENT_TOP - 40, aside + gained);
+    if (el.hasAttribute("data-grow"))
+      return box(0, el === document.querySelector("[data-grow]") ? gained : 0);
     if (el.hasAttribute("data-recent-row")) return box(0, RECENT_ROW);
     return box(0, el.hasAttribute("data-recent-day") ? RECENT_HEADING : 0);
   });
@@ -291,13 +300,16 @@ describe("Home page", () => {
 
   it("in a low window the recent results reach down to the end of the column beside them, and only count the window when it moves under them", async () => {
     const now = new Date(2026, 9, 11, 12).getTime();
-    for (const [stacked, count] of [
+    for (const [stacked, gained, count] of [
       // 640 px beside a list that begins 40 px lower: the heading and nine rows end above it.
-      [false, 9],
+      [false, 0, 9],
+      // The columns end on one line. What the other one gained by that is not its own height, or
+      // each row more would make room for the next.
+      [false, 600, 9],
       // Under the list it takes room away instead: the fewest rows.
-      [true, 4],
+      [true, 0, 4],
     ] as const) {
-      const layout = recentLayout({ aside: 640, stacked });
+      const layout = recentLayout({ aside: 640, stacked, gained });
       const { unmount } = renderApp({ mock: { now: () => now, history: takes(now, 30) } });
       try {
         const card = await populatedRecentCard();
@@ -546,7 +558,7 @@ describe("Home page", () => {
       /^松开即结束，文字会写到光标所在的位置。$/,
     );
     expect(screen.getByTestId("home-activation")).toHaveTextContent("更改说话方式");
-    expect(screen.getByTestId("home-mic-state")).toHaveTextContent("未打开");
+    expect(screen.getByTestId("home-mic-state")).toHaveTextContent("空闲");
     // The services read state.engines, not a fixture.
     const engine = screen.getByTestId("home-engine");
     expect(within(engine).getByRole("heading", { name: "当前服务" })).toBeInTheDocument();
@@ -649,11 +661,12 @@ describe("Home page", () => {
     vi.spyOn(backend, "audioDevices").mockResolvedValue([]);
     const meter = vi.spyOn(backend, "meter");
     renderApp({ backend });
-    expect(await screen.findByTestId("permission-notice")).toBeInTheDocument();
+    const refused = { level: 2, name: "需要麦克风权限" };
+    expect(await screen.findByRole("heading", refused)).toBeInTheDocument();
     expect(screen.getByTestId("home-start")).toBeDisabled();
     const control = within(await screen.findByTestId("home-recording-source"));
     await user.click(control.getByRole("radio", { name: "系统音频" }));
-    expect(screen.queryByTestId("permission-notice")).toBeNull();
+    expect(screen.queryByRole("heading", refused)).toBeNull();
     expect(screen.getByTestId("home-start")).toBeEnabled();
     await user.click(screen.getByTestId("home-start"));
     expect(backend.peek().dictation.source).toBe("system");
@@ -663,7 +676,7 @@ describe("Home page", () => {
     });
     await user.click(control.getByRole("radio", { name: "麦克风 + 系统音频" }));
     expect(screen.getByTestId("home-start")).toBeDisabled();
-    expect(await screen.findByTestId("permission-notice")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", refused)).toBeInTheDocument();
   });
 
   it("keeps an unavailable system source visible and lets the user return to microphone", async () => {
@@ -702,7 +715,7 @@ describe("Home page", () => {
         vi.advanceTimersByTime(MOCK_METER_INTERVAL_MS * 5);
       });
       expect(backend.activeMeters()).toBe(0);
-      expect(screen.getByTestId("home-mic-state")).toHaveTextContent("未打开");
+      expect(screen.getByTestId("home-mic-state")).toHaveTextContent("空闲");
       expect(screen.getByTestId("home-start").querySelector("[data-ring]")).toBeNull();
       // No 电平 anywhere.
       expect(screen.getByTestId("page-home").textContent).not.toMatch(/电平/);
@@ -1171,11 +1184,41 @@ describe("Home page", () => {
     });
     expect(screen.getByTestId("home-phase")).toHaveTextContent("缺少密钥");
     expect(screen.getByTestId("home-phase")).toHaveClass("text-fn-warn-text");
+    // Nothing on the card invites a take that cannot start, and the service that is at fault says so.
+    expect(screen.getByTestId("home-mic-caption")).toHaveTextContent("暂不可用");
+    for (const mode of ["talk", "translate", "ask"])
+      expect(screen.getByTestId(`home-mode-${mode}`)).toHaveAttribute("data-idle", "true");
+    const speech = within(screen.getByTestId("home-speech"));
+    expect(speech.getByTestId("home-engine-missing")).toHaveTextContent("缺少密钥");
+    expect(
+      speech.getByTestId("home-engine-missing").querySelector("[data-tone='warn']"),
+    ).not.toBeNull();
     expect(await screen.findByTestId("home-stats-empty")).toHaveTextContent("暂无记录");
     expect(screen.getByTestId("home-recent").querySelectorAll("[data-recent-row]")).toHaveLength(0);
     expect(within(screen.getByTestId("home-recent")).getByText("暂无记录")).toBeInTheDocument();
     expect(screen.getByText("按住 Ctrl Alt Space 说一句，松开即插入")).toBeInTheDocument();
     expect(await screen.findByText("Fifine K669 USB Microphone")).toBeInTheDocument();
+  });
+
+  it("regression: a service without its key is one press from the form that asks for it", async () => {
+    const user = userEvent.setup();
+    const settings = { engines: { ...defaultEngineSettings(), asr_provider: "groq" as const } };
+    const { unmount } = renderApp({ mock: { settings } });
+    await user.click(await screen.findByRole("button", { name: "填写密钥" }));
+    expect(await screen.findByTestId("provider-asr-groq-detail")).toBeInTheDocument();
+    unmount();
+    // The page with every service is still there to choose another one.
+    const second = renderApp({ mock: { settings } });
+    await user.click(await screen.findByRole("button", { name: "打开「语音模型」" }));
+    expect(await screen.findByTestId("speech-pane")).toBeInTheDocument();
+    expect(screen.queryByTestId("provider-asr-groq-detail")).toBeNull();
+    second.unmount();
+    // A model on this computer that is not there is downloaded in its own drawer.
+    renderApp({
+      mock: { settings: { engines: { ...defaultEngineSettings(), asr_provider: "local" } } },
+    });
+    await user.click(await screen.findByRole("button", { name: "下载模型" }));
+    expect(await screen.findByTestId("provider-asr-local-detail")).toBeInTheDocument();
   });
 
   it("regression: the title, the line under it and the empty-state hint follow settings.activation (docs/dictation.md §13)", async () => {

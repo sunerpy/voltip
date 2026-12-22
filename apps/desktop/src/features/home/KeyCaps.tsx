@@ -1,6 +1,12 @@
 import type { KeyCaps as Caps } from "@voltip/shared";
 import { Keycap, type KeycapSize, type KeycapTone, cx } from "@voltip/ui";
 
+/** 「Right Alt」 as 「R Alt」; the languages that write the side in one character have nothing to
+ *  shorten. */
+export function shortKey(cap: string): string {
+  return cap.replace(/^(Right|Left) (?=\S)/, (side) => `${side.charAt(0)} `);
+}
+
 /** The keys of one shortcut, pressed together: 「右 Alt」 + 「右 Shift」. */
 export function KeyCaps({
   caps,
@@ -19,12 +25,13 @@ export function KeyCaps({
   return (
     <span
       className={cx(
-        "inline-flex items-center gap-[0.35em]",
+        "inline-flex items-center",
+        size === "sm" ? "gap-1" : "gap-[0.35em]",
         wrap ? "min-w-0 flex-wrap" : "shrink-0",
         className,
       )}>
       {caps.map((cap, i) => (
-        <span key={`${cap}-${i}`} className="inline-flex items-center gap-[0.35em]">
+        <span key={`${cap}-${i}`} className="inline-flex items-center gap-[inherit]">
           {i > 0 && (
             <span aria-hidden className="text-aux font-normal text-fg-subtle">
               +

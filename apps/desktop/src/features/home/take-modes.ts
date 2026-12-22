@@ -16,6 +16,10 @@ export const MODE_LAMP: Readonly<Record<TakeMode, string>> = {
   ask: "bg-fn-ask!",
 };
 
+/** The colour of the polish, while a dictation is polished. */
+export const POLISH_TEXT = "text-fn-polish-text";
+export const POLISH_LAMP = "bg-fn-polish!";
+
 /** The mode of a take of this kind; an edit and a home command have none. */
 export function takeMode(kind: TakeKind): TakeMode | undefined {
   if (kind === "dictation") return "talk";

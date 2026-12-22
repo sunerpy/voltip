@@ -16,19 +16,24 @@ import {
 } from "@voltip/ui";
 import { useEffect, useRef } from "react";
 import { useAppearance } from "../app/appearance";
-import { SPEECH_ROUTE, useRouter } from "../app/router";
+import { SPEECH_ROUTE, speechSetupRoute, useRouter } from "../app/router";
 import { useRecordingSource } from "../features/audio/RecordingSource";
 import { useAudioMeter } from "../features/audio/useAudioMeter";
 import { useChosenMicrophone } from "../features/audio/useMicrophoneTest";
 import { useDictation, useTickingNow } from "../features/dictation/useDictation";
 import { HomeRecordings } from "../features/history/Recordings";
+import { dayStarts, useRowsThatFit } from "../features/history/recent-rows";
 import { GuideCard, type GuideProblem } from "../features/home/GuideCard";
 import { HomeNotices } from "../features/home/HomeNotices";
 import { RecentCard } from "../features/home/RecentCard";
 import { ServicesCard } from "../features/home/ServicesCard";
 import { StatsCard } from "../features/home/StatsCard";
+import { usePermissionGate } from "../features/permissions/usePermissionGate";
 import { installedLocalModel, useSwitchToLocal } from "../features/usage/UsageNotices";
 import { narrowWindowWidth, useNarrowWindow } from "../shell/sidebar-layout";
+
+/** The fewest recent rows; a taller window, or a taller column beside them, has more. */
+const ROWS_MIN = 4;
 
 /** Home: the guide card (how a take starts, what it records, the take itself while it runs), then
  *  the recent entries beside the statistics and the services at work, which move under them in a
@@ -77,7 +82,11 @@ export function Home() {
   const engineReady = engineReadiness(engines);
   const unavailable = input === "microphone" ? undefined : source.unavailable;
   const micError = usesMicrophone ? meter.error : undefined;
-  const ready = engineReady && micError === undefined && unavailable === undefined;
+  // docs/dictation.md §15.1: without it nothing is recorded, so the card says it, and a missing
+  // service before it.
+  const permissions = usePermissionGate(usesMicrophone);
+  const refused = engineReady && permissions.blocking.includes("microphone");
+  const ready = engineReady && !refused && micError === undefined && unavailable === undefined;
 
   // docs/dictation.md §27: used up with nothing to stand in for it: the card says so and offers the
   // way out; the shortcut and the button still record, and the recording is kept to recognise again.
@@ -103,47 +112,103 @@ export function Home() {
       {t("home.guide.openSpeech")}
     </Button>
   );
-  const problem: GuideProblem | undefined = !ready
+  // What the chosen service lacks is a press away; the page with all of them stays beside it.
+  const lacks =
+    engines.asr_issue === "key_missing" ||
+    engines.asr_issue === "url_missing" ||
+    engines.asr_issue === "model_missing" ||
+    engines.asr_issue === "model_not_installed"
+      ? engines.asr_issue
+      : undefined;
+  const fixSpeech =
+    lacks === undefined ? (
+      openSpeech
+    ) : (
+      <span className="flex flex-wrap items-center gap-2">
+        <Button
+          size="sm"
+          variant="primary"
+          data-testid="home-fix-speech"
+          onClick={() => {
+            navigate(speechSetupRoute(engines.asr_provider));
+          }}>
+          {t(`home.blocked.fix.${lacks}`)}
+        </Button>
+        {openSpeech}
+      </span>
+    );
+  const problem: GuideProblem | undefined = refused
     ? {
-        title: t("home.status.notReady"),
-        text: !engineReady
-          ? !reported
-            ? t(stateError === undefined ? "home.blocked.waitingCore" : "home.blocked.retryingCore")
-            : engines.asr_issue === "model_not_installed"
-              ? t("home.blocked.noModel")
-              : t("home.blocked.issue", {
-                  issue: t(`engines.issue.${engines.asr_issue ?? "unavailable"}`),
-                })
-          : (unavailable ?? t("home.blocked.mic", { error: micError ?? "" })),
-        actions: !engineReady && reported ? openSpeech : undefined,
+        title: t("home.blocked.permission"),
+        text: t("home.permission.microphone"),
+        actions: (
+          <span className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              variant="primary"
+              data-testid="home-open-permission"
+              onClick={() => {
+                permissions.request("microphone");
+              }}>
+              {t("home.blocked.openSystem")}
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                navigate({ name: "onboarding", step: 1 });
+              }}>
+              {t("home.permission.guide")}
+            </Button>
+          </span>
+        ),
         blocking: true,
       }
-    : usedUp
+    : !ready
       ? {
-          title: t("usage.hero.title"),
-          text: `${t("usage.hero.body", {
-            reset: resetLabel(usage.resetAtMs ?? usageNow, usageNow, locale),
-          })} ${t("usage.hero.note")}`,
-          actions: (
-            <span className="flex flex-wrap items-center gap-2" data-testid="home-usage-out">
-              <Button
-                size="sm"
-                variant="primary"
-                data-testid="home-use-local"
-                onClick={() => {
-                  if (localModel === undefined) navigate({ name: "speech", section: "local" });
-                  else switchToLocal(localModel);
-                }}>
-                {localModel === undefined
-                  ? t("usage.notice.downloadLocal")
-                  : t("usage.notice.useLocal")}
-              </Button>
-              {openSpeech}
-            </span>
-          ),
-          blocking: false,
+          title: t("home.status.notReady"),
+          text: !engineReady
+            ? !reported
+              ? t(
+                  stateError === undefined
+                    ? "home.blocked.waitingCore"
+                    : "home.blocked.retryingCore",
+                )
+              : engines.asr_issue === "model_not_installed"
+                ? t("home.blocked.noModel")
+                : t("home.blocked.issue", {
+                    issue: t(`engines.issue.${engines.asr_issue ?? "unavailable"}`),
+                  })
+            : (unavailable ?? t("home.blocked.mic", { error: micError ?? "" })),
+          actions: !engineReady && reported ? fixSpeech : undefined,
+          blocking: true,
         }
-      : undefined;
+      : usedUp
+        ? {
+            title: t("usage.hero.title"),
+            text: `${t("usage.hero.body", {
+              reset: resetLabel(usage.resetAtMs ?? usageNow, usageNow, locale),
+            })} ${t("usage.hero.note")}`,
+            actions: (
+              <span className="flex flex-wrap items-center gap-2" data-testid="home-usage-out">
+                <Button
+                  size="sm"
+                  variant="primary"
+                  data-testid="home-use-local"
+                  onClick={() => {
+                    if (localModel === undefined) navigate({ name: "speech", section: "local" });
+                    else switchToLocal(localModel);
+                  }}>
+                  {localModel === undefined
+                    ? t("usage.notice.downloadLocal")
+                    : t("usage.notice.useLocal")}
+                </Button>
+                {openSpeech}
+              </span>
+            ),
+            blocking: false,
+          }
+        : undefined;
   const readiness = listening
     ? t("home.status.listening")
     : processing
@@ -165,12 +230,22 @@ export function Home() {
 
   const page = useRef<HTMLDivElement>(null);
   const aside = useRef<HTMLDivElement>(null);
+  const card = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const rows = useRowsThatFit(
+    { page, card, list, aside },
+    ROWS_MIN,
+    dayStarts(state.history_recent),
+  );
   return (
     <div
       ref={page}
       className="@container mx-auto flex w-full max-w-[1600px] flex-col gap-4 p-6 pt-0 pb-4"
       data-testid="page-home">
-      <HomeNotices usesMicrophone={usesMicrophone} />
+      <HomeNotices
+        permissions={permissions.blocking.filter((p) => !(refused && p === "microphone"))}
+        onRequest={permissions.request}
+      />
       <GuideCard
         dictation={dictation}
         now={now}
@@ -181,16 +256,17 @@ export function Home() {
         readiness={readiness}
         compact={compact}
       />
-      <div className="grid grid-cols-1 items-start gap-4 @min-[60rem]:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]">
+      {/* Side by side, the two columns end on one line, whichever has more. */}
+      <div className="grid grid-cols-1 gap-4 @min-[60rem]:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-4">
           {/* docs/dictation.md §26: the recordings no text came from, for 重新识别 in place. */}
           <HomeRecordings />
-          <RecentCard page={page} aside={aside} now={now} />
+          <RecentCard card={card} list={list} rows={rows} now={now} />
         </div>
         <div
           ref={aside}
           data-testid="home-aside"
-          className="grid min-w-0 grid-cols-1 items-start gap-4 @min-[44rem]:grid-cols-2 @min-[60rem]:grid-cols-1">
+          className="grid min-w-0 grid-cols-1 items-start gap-4 @min-[44rem]:grid-cols-2 @min-[60rem]:flex @min-[60rem]:flex-col @min-[60rem]:items-stretch">
           <StatsCard now={now} />
           <ServicesCard
             source={source}
@@ -198,6 +274,7 @@ export function Home() {
             meter={meter}
             busy={busy}
             recording={listening}
+            refused={permissions.blocking.includes("microphone")}
           />
         </div>
       </div>

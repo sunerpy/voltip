@@ -9,19 +9,15 @@ import {
 import { FunctionIcon, Icon, Lamp, Menu, cx, useBackend, useI18n, useUiState } from "@voltip/ui";
 import type { ReactNode } from "react";
 import { type Route, polishSetupRoute, useRouter } from "../../app/router";
-import { KeyCaps } from "./KeyCaps";
+import { KeyCaps, shortKey } from "./KeyCaps";
 import { SLOT, Sentence } from "./Sentence";
 import { MODE_LAMP, MODE_TEXT, TAKE_MODES, type TakeMode, takeMode } from "./take-modes";
 
+/** The colours of `mode-card` (tokens.css). */
 const CARD: Readonly<Record<TakeMode, string>> = {
-  talk: "border-fn-talk/30 bg-fn-talk-soft",
-  translate: "border-fn-translate/30 bg-fn-translate-soft",
-  ask: "border-fn-ask/30 bg-fn-ask-soft",
-};
-const ACTIVE: Readonly<Record<TakeMode, string>> = {
-  talk: "border-fn-talk inset-ring-1 inset-ring-fn-talk",
-  translate: "border-fn-translate inset-ring-1 inset-ring-fn-translate",
-  ask: "border-fn-ask inset-ring-1 inset-ring-fn-ask",
+  talk: "mode-talk",
+  translate: "mode-translate",
+  ask: "mode-ask",
 };
 const PILL =
   "inline-flex h-[1.9em] items-center gap-1 rounded-tag border border-line bg-float px-2 font-medium transition-colors hover:border-border-strong disabled:opacity-60";
@@ -68,8 +64,17 @@ function LanguageMenu({ disabled }: { disabled: boolean }) {
 
 /** The three things a take can be for, each with the keys that start it now. A key leads to where
  *  it is set. Without an AI service the translation and the question say so and lead to one.
- *  While a take runs its own card is lit and the others step back. */
-export function ModeCards({ take, compact }: { take: TakeKind | undefined; compact: boolean }) {
+ *  While a take runs its own card is lit and the others step back; all three do while none can start
+ *  (`idle`). In a narrow window the keys are written short. */
+export function ModeCards({
+  take,
+  idle,
+  compact,
+}: {
+  take: TakeKind | undefined;
+  idle: boolean;
+  compact: boolean;
+}) {
   const state = useUiState();
   const { t } = useI18n();
   const { navigate } = useRouter();
@@ -120,49 +125,61 @@ export function ModeCards({ take, compact }: { take: TakeKind | undefined; compa
       {TAKE_MODES.map((mode) => {
         const name = t(`home.modes.${mode}.name`);
         const caps = keys[mode];
+        const change =
+          caps === undefined
+            ? t("home.modes.changeKey", { name })
+            : `${t("home.modes.changeKey", { name })} · ${caps.join(" + ")}`;
         return (
           <section
             key={mode}
             aria-label={name}
             data-testid={`home-mode-${mode}`}
             data-active={running === mode || undefined}
+            data-idle={idle || undefined}
             className={cx(
-              "flex min-w-0 items-center gap-3 rounded-inner border px-3.5 py-3 transition-opacity",
+              "mode-card @container/mode min-w-0 rounded-inner transition-[border-color,opacity]",
               CARD[mode],
-              running === mode && ACTIVE[mode],
-              take !== undefined && running !== mode && "opacity-50",
+              running === mode && "mode-card-live",
+              (idle || (take !== undefined && running !== mode)) && "opacity-55",
             )}>
-            <FunctionIcon kind={mode} size={compact ? 32 : 40} className="tile-tinted!" />
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                <h3 className="flex items-center gap-2 text-body font-semibold text-fg">
-                  {name}
-                  {running === mode && <Lamp size={8} pulse className={MODE_LAMP[mode]} />}
-                </h3>
-                <button
-                  type="button"
-                  aria-label={
-                    caps === undefined
-                      ? `${name} · ${t("home.modes.noKey")}`
-                      : `${t("home.modes.changeKey", { name })} · ${caps.join(" + ")}`
-                  }
-                  title={t("home.modes.changeKey", { name })}
-                  data-testid={`home-mode-keys-${mode}`}
-                  className={cx(
-                    "rounded-key transition-opacity hover:opacity-80",
-                    caps === undefined && "text-aux font-medium text-accent-text",
-                  )}
-                  onClick={() => {
-                    navigate(keySetting[mode]);
-                  }}>
-                  {caps === undefined ? (
-                    t("home.modes.noKey")
-                  ) : (
-                    <KeyCaps caps={caps} size="sm" wrap />
-                  )}
-                </button>
+            <div className="flex h-full items-center gap-3 px-3.5 py-3">
+              <FunctionIcon
+                kind={mode}
+                size={compact ? 32 : 40}
+                className="tile-tinted! shadow-row"
+              />
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 @max-[17rem]/mode:flex-col @max-[17rem]/mode:items-start">
+                  <h3 className="flex items-center gap-2 text-body font-semibold text-fg">
+                    {name}
+                    {/* It keeps its room while it is out, so that the keys stay on their line. */}
+                    <Lamp
+                      size={8}
+                      pulse={running === mode}
+                      className={cx(MODE_LAMP[mode], running !== mode && "invisible")}
+                    />
+                  </h3>
+                  <button
+                    type="button"
+                    aria-label={caps === undefined ? `${name} · ${t("home.modes.noKey")}` : change}
+                    title={change}
+                    data-testid={`home-mode-keys-${mode}`}
+                    className={cx(
+                      "rounded-key transition-opacity hover:opacity-80",
+                      caps === undefined && "text-aux font-medium text-accent-text",
+                    )}
+                    onClick={() => {
+                      navigate(keySetting[mode]);
+                    }}>
+                    {caps === undefined ? (
+                      t("home.modes.noKey")
+                    ) : (
+                      <KeyCaps caps={compact ? caps.map(shortKey) : caps} size="sm" wrap />
+                    )}
+                  </button>
+                </div>
+                <div className="text-aux leading-normal text-fg-muted">{note(mode)}</div>
               </div>
-              <div className="text-aux leading-normal text-fg-muted">{note(mode)}</div>
             </div>
           </section>
         );

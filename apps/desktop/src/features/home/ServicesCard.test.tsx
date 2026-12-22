@@ -26,12 +26,15 @@ describe("home without the built-in AI polish (docs/dictation.md §3.19)", () =>
     renderApp({ backend: retired() });
     const polish = await row();
     await waitFor(() => {
-      expect(within(polish).getByTestId("home-polish-state")).toHaveTextContent("待配置 · 仅识别");
+      expect(within(polish).getByTestId("home-polish-state")).toHaveTextContent(/^未配置$/);
     });
+    // No switch that looks on beside it, and no preset for a polish that does not run.
+    expect(within(polish).queryByRole("switch")).toBeNull();
+    expect(within(polish).queryByTestId("home-preset")).toBeNull();
     expect(within(polish).queryByTestId("home-refine-usage")).toBeNull();
     expect(within(polish).queryByTestId("home-privacy")).toBeNull();
     expect(within(polish).getByTestId("home-polish-open")).toHaveAccessibleName(
-      "AI 润色：待配置 · 仅识别，展开",
+      "AI 润色：未配置，展开",
     );
     // The title bar of the other pages says the same.
     await user.click(screen.getByRole("button", { name: /^历史记录/ }));

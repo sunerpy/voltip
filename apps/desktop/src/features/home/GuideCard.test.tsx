@@ -138,8 +138,8 @@ describe("the guide card", () => {
       ]);
       await user.click(finish);
       expect(backend.peek().dictation.phase.phase).toBe("processing");
-      // Nothing left to cancel or to finish; the text heard so far stays.
-      expect(within(live).queryByTestId("home-cancel")).toBeNull();
+      // Nothing left to finish; it can still be cancelled, and the text heard so far stays.
+      expect(within(live).getByTestId("home-cancel")).toBeEnabled();
       expect(within(live).queryByTestId("home-finish")).toBeNull();
       await act(async () => {
         await vi.advanceTimersByTimeAsync(MOCK_ASR_MS + MOCK_REFINE_MS);
@@ -304,6 +304,131 @@ describe("the guide card", () => {
     await act(async () => {
       await backend.invoke("dictation_cancel");
     });
+  });
+
+  // The lamp in the running card's title pushed its keys onto a second line, and the line under the
+  // button came and went with its height: everything below the card moved by up to 38 px. A lamp and
+  // a caption that are not shown keep their room now (the pixels are measured in the browser).
+  it("regression: what a take shows takes no room of its own, so the card keeps its height", async () => {
+    const user = userEvent.setup();
+    const { backend } = renderApp({
+      mock: { settings: { activation: "toggle", translate_hotkey: "Ctrl+Alt+T" } },
+      systemLanguage: "en",
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId("home-readiness")).toHaveTextContent(/^Ready to dictate/);
+    });
+    const lamps = () =>
+      ["talk", "translate", "ask"].map((mode) => {
+        const lamp = screen.getByTestId(`home-mode-${mode}`).querySelector("h3 [data-tone]");
+        if (lamp === null) throw new Error(`${mode}: no room for the lamp`);
+        return lamp.classList.contains("invisible") ? "" : mode;
+      });
+    const caption = () => screen.getByTestId("home-mic-caption");
+    /** What holds the caption's height: the way to start a take, seen or not. */
+    const room = () => caption().parentElement?.querySelector("[data-room]");
+    const hint = () => screen.getByTestId("home-guide").querySelector("[data-room]");
+    expect(lamps()).toEqual(["", "", ""]);
+    const idle = room()?.textContent;
+    const how = hint()?.textContent;
+    expect(idle).toMatch(/Ctrl\+Alt\+Space/);
+    expect(how).not.toBe("");
+    await user.click(screen.getByTestId("home-start"));
+    expect(lamps()).toEqual(["talk", "", ""]);
+    expect(room()?.textContent).toBe(idle);
+    expect(room()).toHaveClass("invisible");
+    act(() => {
+      backend.simulateDictationFailed("no speech");
+    });
+    // How it ended lies over the explanation, which keeps its lines.
+    expect(screen.queryByTestId("home-live")).toBeNull();
+    expect(hint()?.textContent).toBe(how);
+    expect(hint()).toHaveClass("invisible");
+    expect(screen.getByTestId("home-phase")).toBeVisible();
+  });
+
+  it("regression: at its loudest the microphone's rings stay inside the card and off the caption", async () => {
+    renderApp();
+    await ready();
+    const button = screen.getByTestId("home-start");
+    const column = button.parentElement;
+    if (column === null) throw new Error("no column");
+    const size = Number.parseFloat(button.style.width);
+    // The outermost ring is 1.4 times as wide as the ball (`MicButton`), and the card has 16 px and
+    // more of its own around the column (`--card-pad`).
+    const reach = (size * 0.4) / 2;
+    expect(size).toBe(108);
+    expect(Number.parseFloat(column.style.paddingTop) + 16).toBeGreaterThan(reach + 4);
+    expect(Number.parseFloat(column.style.gap)).toBeGreaterThanOrEqual(30);
+  });
+
+  it("regression: the polish has one colour, is named once and can be cancelled", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
+    try {
+      const { backend } = renderApp({
+        backend: new MockBackend({ now: () => Date.now(), settings: { activation: "toggle" } }),
+      });
+      await ready();
+      const kept = backend.peek().history_total;
+      const hotkey = { type: "hotkey", ...backend.peek().hotkey, cancel_key_active: true } as const;
+      act(() => {
+        backend.publish(hotkey);
+      });
+      await user.click(screen.getByTestId("home-start"));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MOCK_MIC_READY_MS + 1000);
+      });
+      await user.click(screen.getByTestId("home-finish"));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MOCK_ASR_MS + 10);
+      });
+      expect(backend.peek().dictation.phase).toMatchObject({ stage: "refining" });
+      expect(screen.getByTestId("home-start")).toHaveClass("mic-polish");
+      expect(screen.getByTestId("home-phase")).toHaveClass("text-fn-polish-text");
+      expect(screen.getByTestId("home-phase")).toHaveTextContent(/^正在润色/);
+      // Beside it what can be done, not the same words again.
+      expect(screen.getByTestId("home-mic-caption")).toHaveTextContent(/^Esc ?取消$/);
+      await user.click(screen.getByTestId("home-cancel"));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MOCK_REFINE_MS * 2);
+      });
+      expect(backend.peek().history_total).toBe(kept);
+      expect(screen.queryByTestId("home-live")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("the microphone takes the colour of a translation and of a question", async () => {
+    const { backend } = renderApp({ mock: { settings: LONE_KEY } });
+    await ready();
+    for (const purpose of ["translate", "ask"] as const) {
+      await act(async () => {
+        await backend.invoke("hotkey_edge", { pressed: true, source: "hotkey", purpose });
+      });
+      expect(screen.getByTestId("home-stop")).toHaveClass(`mic-${purpose}`);
+      await act(async () => {
+        await backend.invoke("dictation_cancel");
+      });
+    }
+  });
+
+  it("the keys of a mode are written short in a narrow window, and in full for a screen reader and on hover", async () => {
+    const width = window.innerWidth;
+    window.innerWidth = 960;
+    try {
+      renderApp({ mock: { settings: LONE_KEY }, systemLanguage: "en" });
+      await screen.findByTestId("home-hotkey");
+      await waitFor(() => {
+        expect(caps("home-mode-keys-translate")).toEqual(["R Alt", "R Shift"]);
+      });
+      const keys = screen.getByTestId("home-mode-keys-translate");
+      expect(keys).toHaveAccessibleName(/Right Alt \+ Right Shift$/);
+      expect(keys).toHaveAttribute("title", expect.stringMatching(/Right Alt \+ Right Shift$/));
+    } finally {
+      window.innerWidth = width;
+    }
   });
 
   // A take of the computer's sound alone drew a flat line here, as if nothing were heard: the page

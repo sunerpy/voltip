@@ -615,9 +615,7 @@ export function History({ initialFilter }: HistoryProps) {
                             <IconButton
                               icon="star"
                               label={starLabel(e)}
-                              className={
-                                e.starred ? "text-warning! [&_svg]:fill-current" : undefined
-                              }
+                              className={e.starred ? "star-on!" : undefined}
                               onClick={() => {
                                 star(e);
                               }}

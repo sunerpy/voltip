@@ -357,7 +357,7 @@ function StarButton({ entry, onStar }: { entry: HistoryEntry; onStar: () => void
       size={28}
       label={t(entry.starred ? "history.unstar" : "history.star")}
       aria-pressed={entry.starred}
-      className={entry.starred ? "text-warning! [&_svg]:fill-current" : undefined}
+      className={entry.starred ? "star-on!" : undefined}
       onClick={onStar}
     />
   );
@@ -481,13 +481,7 @@ export function RecentRow({
             data-user-text>
             {entry.text}
           </span>
-          {entry.starred && (
-            <Icon
-              name="star"
-              size={13}
-              className="shrink-0 self-center fill-current text-warning"
-            />
-          )}
+          {entry.starred && <Icon name="star" size={13} className="star-on shrink-0 self-center" />}
         </span>
         <span className="relative flex shrink-0 items-center gap-1.5">
           <span

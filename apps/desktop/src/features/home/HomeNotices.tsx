@@ -1,26 +1,47 @@
+import type { Permission } from "@voltip/shared";
 import { BannerStack, RefineNotice, RefineRetired, useServiceUsage, useUiState } from "@voltip/ui";
 import { AI_ROUTE, SPEECH_ROUTE, useRouter } from "../../app/router";
 import { BackupNotice } from "../backup/BackupNotice";
 import { PermissionNotice } from "../permissions/PermissionNotice";
 import { UsageNotices } from "../usage/UsageNotices";
 
-/** What needs the user's attention, above everything else on the page: a missing permission, a day's
- *  quota near its end or at it, the built-in polish that ended (docs/dictation.md §3.19) or turned
- *  takes down, a backup that was not written. One of them is open at a time. */
-export function HomeNotices({ usesMicrophone }: { usesMicrophone: boolean }) {
+/** What needs the user's attention, above everything else on the page, the weightiest first: a day's
+ *  quota that is used up, a missing permission (what stops a take itself is the guide card's to say),
+ *  a quota near its end, the built-in polish that ended (docs/dictation.md §3.19) or turned takes
+ *  down, a backup that was not written. The first one stands there, the others behind one line. */
+export function HomeNotices({
+  permissions,
+  onRequest,
+}: {
+  permissions: readonly Permission[];
+  onRequest: (permission: Permission) => void;
+}) {
   const { navigate } = useRouter();
   const state = useUiState();
   const usage = useServiceUsage("llm");
+  const speech = useServiceUsage("asr");
   // The usage notice says it when the built-in polish's day is used up.
   const polishOut =
     state.usage.builtin && state.engines.llm_provider === "builtin" && usage.tone === "out";
   const openAi = () => {
     navigate(AI_ROUTE);
   };
+  const first = permissions[0];
+  const permission = first !== undefined && (
+    <PermissionNotice
+      key="permission"
+      permission={first}
+      onRequest={() => {
+        onRequest(first);
+      }}
+    />
+  );
+  const usedUp = usage.tone === "out" || speech.tone === "out";
   return (
     <BannerStack>
-      <PermissionNotice usesMicrophone={usesMicrophone} />
+      {!usedUp && permission}
       <UsageNotices
+        key="usage"
         openSpeech={() => {
           navigate(SPEECH_ROUTE);
         }}
@@ -29,6 +50,7 @@ export function HomeNotices({ usesMicrophone }: { usesMicrophone: boolean }) {
         }}
         openAi={openAi}
       />
+      {usedUp && permission}
       <RefineRetired
         onConfigure={(provider) => {
           navigate(

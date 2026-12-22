@@ -190,8 +190,8 @@ describe("Settings · AI 润色", () => {
     expect(detail).toContain("内置 AI 润色已停止提供");
     expect(within(pane).getByTestId("polish-needs-setup")).toHaveTextContent(detail);
     expect(service).toHaveTextContent(detail);
-    // The home page under the settings says it in the polish's own row.
-    expect(screen.getByTestId("home-polish-state")).toHaveTextContent(label);
+    // The home page under the settings says it in the polish's own row, shorter.
+    expect(screen.getByTestId("home-polish-state")).toHaveTextContent(/^未配置$/);
     await user.click(
       within(within(pane).getByTestId("polish-needs-setup")).getByRole("button", {
         name: "配置 AI 服务",

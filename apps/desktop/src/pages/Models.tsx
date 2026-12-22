@@ -56,18 +56,24 @@ export function Models({ route }: { route: ModelsRoute }) {
 }
 
 /** 语音模型. `/speech/local` (a notice's 下载本机模型, a setting in there) opens the on-device
- *  provider's drawer, then becomes `/speech`, so that asking again opens it again. */
+ *  provider's drawer and `/speech/provider/<id>` (the home page's 填写密钥) that provider's, then
+ *  they become `/speech`, so that asking again opens it again. */
 function SpeechPanel({ route }: { route: Extract<ModelsRoute, { name: "speech" }> }) {
   const { navigate } = useRouter();
-  const local = route.section === "local";
-  const [asked, setAsked] = useState({ local, times: local ? 1 : 0 });
-  if (asked.local !== local) setAsked({ local, times: asked.times + (local ? 1 : 0) });
+  const wanted = route.section === "local" ? "local" : route.provider;
+  const [asked, setAsked] = useState({ wanted, open: wanted, times: 0 });
+  if (asked.wanted !== wanted)
+    setAsked(
+      wanted === undefined
+        ? { ...asked, wanted }
+        : { wanted, open: wanted, times: asked.times + 1 },
+    );
   const { anchor } = route;
   useEffect(() => {
-    if (!local) return;
+    if (wanted === undefined) return;
     navigate(anchor === undefined ? SPEECH_ROUTE : { name: "speech", anchor }, { replace: true });
-  }, [local, anchor, navigate]);
-  return <SpeechModelsPane key={asked.times} openLocal={asked.times > 0} />;
+  }, [wanted, anchor, navigate]);
+  return <SpeechModelsPane key={asked.times} provider={asked.open} />;
 }
 
 /** AI 模型. `/ai/provider/<id>` (「配置 AI 服务」 anywhere) opens that provider's settings, and closing

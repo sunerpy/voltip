@@ -259,7 +259,9 @@ describe("usage of the built-in service (docs/dictation.md section 27)", () => {
       expect(screen.getByTestId("usage-notice-asr_near")).toHaveTextContent(
         /^明天 00:00 重置。用完后可以改用本机模型|重置。用完后可以改用本机模型/,
       );
-      // One notice at a time is open; the other shows its title.
+      // The other notice waits behind a line, and shows its title once that is pressed.
+      expect(screen.queryByRole("button", { name: /^内置 AI 润色今日剩余 14 次/ })).toBeNull();
+      await userEvent.click(screen.getByRole("button", { name: "还有 1 条提示" }));
       expect(screen.getByRole("button", { name: /^内置 AI 润色今日剩余 14 次/ })).toHaveAttribute(
         "aria-expanded",
         "false",
@@ -293,6 +295,7 @@ describe("usage of the built-in service (docs/dictation.md section 27)", () => {
       // Still a take: the recording is kept to recognise again.
       expect(within(hero).getByTestId("home-start")).toBeEnabled();
       expect(screen.getByTestId("usage-notice-asr_out")).toHaveTextContent(/录音保留在本机/);
+      await userEvent.click(screen.getByRole("button", { name: "还有 1 条提示" }));
       await userEvent.click(screen.getByRole("button", { name: /^内置 AI 润色今日额度已用完/ }));
       expect(screen.getByTestId("usage-notice-refine_out")).toBeInTheDocument();
       expect(screen.queryByTestId("usage-notice-asr_out")).toBeNull();

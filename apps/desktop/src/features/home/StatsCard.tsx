@@ -14,7 +14,7 @@ import {
   translate,
 } from "@voltip/shared";
 import { Card, Icon, type IconName, Popover, Segmented, cx, useI18n, useUiState } from "@voltip/ui";
-import { Fragment, type ReactNode, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useRouter } from "../../app/router";
 import { SLOT } from "./Sentence";
 import { usePeriodStats, useStatsPeriod } from "./usePeriodStats";
@@ -29,6 +29,10 @@ const HISTORY_SPAN: Readonly<Record<StatsPeriod, HistoryFilter | undefined>> = {
 
 /** The fewest hours today's chart shows. */
 const HOURS_MIN = 6;
+
+/** What stands in `data-grow` takes what room is left when the column is stretched to the height of
+ *  the one beside it; its least height is what it has by itself (`useRowsThatFit` counts on both). */
+const CHART_MIN = "min-h-[4rem]";
 
 type Bar = PeriodStats["bars"][number];
 
@@ -92,7 +96,9 @@ function SavedChart({ stats, now }: { stats: PeriodStats; now: number }) {
   const title = t(`home.stats.chart.${STATS_BAR_SPAN[stats.period]}`);
   const said = bars[pointed ?? bars.length - 1];
   return (
-    <figure className="flex flex-col gap-1.5" data-testid="home-stats-chart">
+    <figure
+      className="flex max-h-[14rem] flex-[1000] flex-col gap-1.5"
+      data-testid="home-stats-chart">
       <figcaption className="flex items-baseline justify-between gap-3 text-aux text-fg-muted">
         <span className="truncate">{title}</span>
         {said !== undefined && (
@@ -104,43 +110,46 @@ function SavedChart({ stats, now }: { stats: PeriodStats; now: number }) {
           </span>
         )}
       </figcaption>
-      <div
-        role="img"
-        aria-label={`${title} · ${bars
-          .filter((bar) => bar.savedMs > 0)
-          .map(
-            (bar) => `${barName(bar, stats.period, locale)} ${formatDuration(bar.savedMs, locale)}`,
-          )
-          .join(" · ")}`}
-        onPointerLeave={() => {
-          setPointed(undefined);
-        }}
-        className={cx("flex h-[4.5rem] items-stretch", bars.length > 12 ? "gap-[2px]" : "gap-1.5")}>
-        {bars.map((bar, i) => (
-          <span
-            key={bar.from}
-            data-bar
-            data-saved={bar.savedMs}
-            className="flex min-w-0 flex-1 items-end"
-            onPointerEnter={() => {
-              setPointed(i);
-            }}>
+      <div data-grow className={cx("flex flex-1 flex-col justify-end", CHART_MIN)}>
+        <div
+          role="img"
+          aria-label={`${title} · ${bars
+            .filter((bar) => bar.savedMs > 0)
+            .map(
+              (bar) =>
+                `${barName(bar, stats.period, locale)} ${formatDuration(bar.savedMs, locale)}`,
+            )
+            .join(" · ")}`}
+          onPointerLeave={() => {
+            setPointed(undefined);
+          }}
+          className={cx("flex flex-1 items-stretch", bars.length > 12 ? "gap-[2px]" : "gap-1.5")}>
+          {bars.map((bar, i) => (
             <span
-              className={cx(
-                "w-full rounded-t-[0.3em] rounded-b-[2px] transition-colors",
-                bar.savedMs === 0
-                  ? "bg-led-off"
-                  : i === (pointed ?? bars.length - 1)
-                    ? "bg-accent"
-                    : "bg-accent/40",
-              )}
-              style={{
-                height:
-                  bar.savedMs === 0 ? 2 : `${Math.max(5, (bar.savedMs / top) * 100).toFixed(1)}%`,
-              }}
-            />
-          </span>
-        ))}
+              key={bar.from}
+              data-bar
+              data-saved={bar.savedMs}
+              className="relative min-w-0 flex-1"
+              onPointerEnter={() => {
+                setPointed(i);
+              }}>
+              <span
+                className={cx(
+                  "absolute inset-x-0 bottom-0 rounded-t-[0.3em] rounded-b-[2px] transition-colors",
+                  bar.savedMs === 0
+                    ? "bg-led-off"
+                    : i === (pointed ?? bars.length - 1)
+                      ? "bg-accent"
+                      : "bg-accent/40",
+                )}
+                style={{
+                  height:
+                    bar.savedMs === 0 ? 2 : `${Math.max(5, (bar.savedMs / top) * 100).toFixed(1)}%`,
+                }}
+              />
+            </span>
+          ))}
+        </div>
       </div>
       <div
         aria-hidden
@@ -173,33 +182,34 @@ function SavedChart({ stats, now }: { stats: PeriodStats; now: number }) {
   );
 }
 
+/** A number and its unit stand close together, and one pair further from the next. */
+const PAIR = "inline-flex items-baseline gap-[3px]";
+const UNIT = "text-aux font-medium text-fg-muted";
+
 /** A number of the dictionary's sentence large, the words around it smaller: `240` 字/分钟. */
-function Amount({ text, value, large = false }: { text: string; value: string; large?: boolean }) {
+function Amount({ text, value }: { text: string; value: string }) {
   const [before = "", after = ""] = text.split(SLOT);
-  const unit = cx("font-medium text-fg", large ? "text-control" : "text-aux");
   return (
-    <>
-      {before !== "" && <span className={unit}>{before}</span>}
+    <span className={PAIR}>
+      {before !== "" && <span className={UNIT}>{before}</span>}
       {value}
-      {after !== "" && <span className={unit}>{after}</span>}
-    </>
+      {after !== "" && <span className={UNIT}>{after}</span>}
+    </span>
   );
 }
 
-function Duration({ ms, large = false }: { ms: number; large?: boolean }) {
+function Duration({ ms }: { ms: number }) {
   const { locale } = useI18n();
   return (
-    <>
+    <span className="inline-flex items-baseline gap-2">
+      {/* The spaces are for a screen reader and a copy: the gaps are the ones of the boxes. */}
       {durationParts(ms, locale).map((part, i) => (
-        <Fragment key={part.unit}>
+        <span key={part.unit} className={PAIR}>
           {i > 0 && " "}
-          {part.value}{" "}
-          <span className={cx("font-medium text-fg", large ? "text-control" : "text-aux")}>
-            {part.unit}
-          </span>
-        </Fragment>
+          {part.value} <span className={UNIT}>{part.unit}</span>
+        </span>
       ))}
-    </>
+    </span>
   );
 }
 
@@ -305,7 +315,7 @@ export function StatsCard({ now }: { now: number }) {
   const speed = total === undefined ? undefined : charsPerMinute(total);
   return (
     <Card
-      className="relative z-20 flex min-w-0 flex-col gap-3 has-[button[aria-expanded=true]]:z-40"
+      className="relative z-20 flex min-w-0 flex-1 flex-col gap-3 has-[button[aria-expanded=true]]:z-40"
       data-testid="home-stats">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <h2 className="text-section font-semibold text-fg">{t("home.stats.title")}</h2>
@@ -322,10 +332,11 @@ export function StatsCard({ now }: { now: number }) {
         />
       </div>
       {stats === undefined || total === undefined ? (
-        <div aria-busy className="min-h-[15rem]" />
+        <div aria-busy data-grow className="min-h-[15rem] flex-1" />
       ) : total.count === 0 ? (
         <div
-          className="flex min-h-[9rem] flex-col items-center justify-center gap-1 text-center"
+          data-grow
+          className="flex min-h-[9rem] flex-1 flex-col items-center justify-center gap-1 text-center"
           data-testid="home-stats-empty">
           <p className="text-body font-medium text-fg">{t("home.stats.empty")}</p>
           <p className="text-aux text-fg-muted">{t("home.stats.emptyBody")}</p>
@@ -342,7 +353,7 @@ export function StatsCard({ now }: { now: number }) {
               <span
                 className="text-title leading-tight font-bold whitespace-nowrap text-fg tabular-nums"
                 data-testid="home-stat-saved">
-                <Duration ms={total.savedMs} large />
+                <Duration ms={total.savedMs} />
               </span>
               <span className="flex items-center gap-1 text-aux text-fg-muted">
                 {t("home.stats.saved")}
@@ -391,6 +402,8 @@ export function StatsCard({ now }: { now: number }) {
               />
             </Figure>
           </div>
+          {/* The chart grows first; a window taller than that leaves the rest above it. */}
+          <div aria-hidden data-grow className="-mt-3 flex-1" />
           <SavedChart stats={stats} now={now} />
         </>
       )}

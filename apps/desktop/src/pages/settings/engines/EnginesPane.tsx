@@ -22,8 +22,8 @@ import { RecognitionTrial } from "./RecognitionTrial";
  *  as a grid of cards (the one in use tinted and marked 使用中; 设为当前 switches, a click opens the
  *  drawer that configures model, endpoint and key, and 本机's holds the model library),
  *  the trial and the fallback models.
- *  `openLocal`: the on-device drawer is open at first. */
-export function SpeechModelsPane({ openLocal = false }: { openLocal?: boolean }) {
+ *  `provider`'s drawer is open at first. */
+export function SpeechModelsPane({ provider }: { provider?: ProviderId | undefined }) {
   const { navigate } = useRouter();
   const i18n = useI18n();
   const { t } = i18n;
@@ -41,7 +41,7 @@ export function SpeechModelsPane({ openLocal = false }: { openLocal?: boolean })
           }}
         />
       </SettingsRows>
-      <Providers kind="asr" initialOpen={openLocal ? "local" : undefined} />
+      <Providers kind="asr" initialOpen={provider} />
     </SettingsPane>
   );
 }

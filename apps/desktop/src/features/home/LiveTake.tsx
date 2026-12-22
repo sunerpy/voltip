@@ -25,7 +25,7 @@ import { useAppearance } from "../../app/appearance";
 import { SOURCE_ICONS } from "../audio/RecordingSource";
 import { takeTarget } from "../dictation/take-target";
 import { KeyCaps } from "./KeyCaps";
-import { MODE_LAMP, MODE_TEXT, takeMode } from "./take-modes";
+import { MODE_LAMP, MODE_TEXT, POLISH_LAMP, POLISH_TEXT, takeMode } from "./take-modes";
 
 export interface LiveTakeProps {
   status: DictationStatus;
@@ -40,9 +40,12 @@ export interface LiveTakeProps {
 
 /** Whether Esc cancels a take whichever window is in front: a pure Wayland session does not let the
  *  shell take the key (docs/dictation.md §13). */
-function escCancels(hotkey: HotkeyStatus & { cancel_key_active?: boolean }): boolean {
+export function escCancels(hotkey: HotkeyStatus & { cancel_key_active?: boolean }): boolean {
   return hotkey.cancel_key_active === true;
 }
+
+/** The waveform's own base for a polish: the canvas takes no variable of the theme. */
+const POLISH_WAVE = { light: "#6366f1", dark: "#8b96fe" } as const;
 
 /** What a take is doing, in the place of the card's title: what it listens for and for how long,
  *  where it records from and writes to, its words as they come (the last two lines), the voice, and
@@ -54,6 +57,9 @@ export function LiveTake({ status, now, history, finishKey, onCancel, onFinish }
   const { phase, kind } = status;
   const listening = phase.phase === "listening";
   const mode: WaveMode = takeMode(kind) ?? "talk";
+  // A translation and a question keep their colour to the end; a dictation is polished in another.
+  const polishing = phase.phase === "processing" && phase.stage === "refining" && mode === "talk";
+  const dark = isDarkTheme(resolvedTheme);
   const label = takePhaseLabel(status, now, locale);
   const live = listening ? phase.live : undefined;
   const caption = live === undefined ? undefined : liveCaptionParts(live);
@@ -76,11 +82,11 @@ export function LiveTake({ status, now, history, finishKey, onCancel, onFinish }
         {/* What it does and for how long is never cut: in a narrow card the application and the note
             about the preview give way. */}
         <span className="inline-flex shrink-0 items-center gap-2">
-          <Lamp size={8} pulse className={MODE_LAMP[mode]} />
+          <Lamp size={8} pulse className={polishing ? POLISH_LAMP : MODE_LAMP[mode]} />
           <span
             className={cx(
               "shrink-0 text-body font-semibold whitespace-nowrap tabular-nums",
-              MODE_TEXT[mode],
+              polishing ? POLISH_TEXT : MODE_TEXT[mode],
             )}
             title={label.text}
             data-testid="home-phase">
@@ -140,24 +146,22 @@ export function LiveTake({ status, now, history, finishKey, onCancel, onFinish }
           history={history}
           wave={style.wave}
           mode={mode}
-          color={waveColorOf(style.color)}
-          dark={isDarkTheme(resolvedTheme)}
+          color={polishing ? POLISH_WAVE[dark ? "dark" : "light"] : waveColorOf(style.color)}
+          dark={dark}
           active={listening}
           height={36}
           label={null}
           className="min-w-0 flex-1"
         />
+        <Button data-testid="home-cancel" onClick={onCancel}>
+          {t("common.cancel")}
+          {escCancels(state.hotkey) && <Keycap size="sm">Esc</Keycap>}
+        </Button>
         {listening && (
-          <>
-            <Button data-testid="home-cancel" onClick={onCancel}>
-              {t("common.cancel")}
-              {escCancels(state.hotkey) && <Keycap size="sm">Esc</Keycap>}
-            </Button>
-            <Button variant="soft" data-testid="home-finish" onClick={onFinish}>
-              {t("home.guide.complete")}
-              {finishKey !== undefined && <KeyCaps caps={finishKey} size="sm" />}
-            </Button>
-          </>
+          <Button variant="soft" data-testid="home-finish" onClick={onFinish}>
+            {t("home.guide.complete")}
+            {finishKey !== undefined && <KeyCaps caps={finishKey} size="sm" />}
+          </Button>
         )}
       </div>
     </div>
