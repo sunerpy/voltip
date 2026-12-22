@@ -268,7 +268,7 @@ make windows-remote                       # 以上四步依次执行
 ## 排障
 
 - 桌面端日志：`RUST_LOG=voltip=debug`；日志绝不打印私钥、token、明文（`SecretKey`/`PairCode` 的 `Debug` 已脱敏）。
-- 「身份已变化」横幅：对端换了设备身份（重装或攻击）。先在两端「忘记设备」，再重新配对并核对 Safety Code。
+- 「身份已变化」横幅：对端换了设备身份（重装或攻击）。先在两端解除配对（电脑「解除配对」，手机「忘记」），再重新配对并核对 Safety Code。
 - 配对总是过期：核对两端时钟（票据 `expires_at` 用 Unix 秒）。
 - CI / Release 的 Windows 包报 ``resource path `resources/windows/onnxruntime_providers_shared.dll` doesn't exist``、Linux 包缺 `libsherpa-onnx-c-api.so`：rust-cache 恢复 `target/` 时保留了 sherpa-onnx-sys 的指纹，却删掉了它的构建脚本下载的运行时（`target/sherpa-onnx-prebuilt/`）和拷到二进制旁边的副本，cargo 认为构建脚本不用再跑。每个 rust-cache 步骤后的 `.github/scripts/forget-sherpa-onnx-build.sh` 删掉它的指纹与下载目录，让它重新下载（约 10 MB）。
 - 已配对设备一直显示离线：先在两端看中继状态（「手机」页 / 设置），未连上时检查网络或中继地址；都已连上却不在线时点「连接自检」，它会让中继连接立即检查一次；日志里反复出现 `the relay refused an attach` 说明中继还留着旧连接，最多约半分钟后会放开。

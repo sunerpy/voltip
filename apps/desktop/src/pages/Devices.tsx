@@ -10,6 +10,7 @@ import {
   formatDate,
   formatElapsed,
   isPhone,
+  phoneInstallUrl,
   platformLabel,
   relativeTime,
   relayTooOld,
@@ -20,13 +21,12 @@ import {
   Banner,
   Button,
   IconButton,
-  Card,
   ConnectivityCheck,
   EmptyState,
+  Icon,
   LampText,
   LedMeter,
   Panel,
-  Readout,
   Table,
   type TableColumn,
   Toggle,
@@ -50,6 +50,9 @@ const PAIRING_TTL_SECS = 120;
 const SYNC_ROWS = ["text", "audio", "result", "history", "upload", "unpair"] as const;
 
 const LIVE_METER_SEGMENTS = 28;
+
+/** How long the core takes at most to refuse a message it cannot send. */
+const SEND_REFUSAL_MS = 300;
 
 /** The phone microphone panel's line: a phone's take by its phase, else who is online. */
 export function phoneTakeText(
@@ -99,7 +102,8 @@ export function phoneTakeText(
 
 const LIMITS = ["notIme", "relayBlind", "identityAlert", "oneMic"] as const;
 
-/** Phone microphone: pairing panel + device table (left), live / sync / limits (right). */
+/** Phone microphone: pairing panel + device table (left), what a phone records now and the
+ *  connection check (right); what travels between the two and the limits, folded away, below. */
 export function Devices() {
   const { backend } = useBackend();
   const state = useUiState();
@@ -145,6 +149,34 @@ export function Devices() {
         });
       },
     });
+  };
+
+  // The core takes the message without an answer; one it could not send comes back as an `error`
+  // event, whose own message says why (`App`), so only its absence is told here.
+  const sendTest = (view: DeviceView) => {
+    let refused = false;
+    const stop = backend.on((event) => {
+      if (event.type === "error") refused = true;
+    });
+    backend
+      .invoke("send_text", {
+        publicKey: view.device.public_key,
+        body: t("devices.action.testBody"),
+      })
+      .catch((e: unknown) => {
+        refused = true;
+        shell.toast({ message: errorText(e), duration: 5000, tone: "danger" });
+      })
+      .finally(() => {
+        setTimeout(() => {
+          stop();
+          if (refused) return;
+          shell.toast({
+            message: t("devices.action.testSent", { name: view.device.name }),
+            duration: 3000,
+          });
+        }, SEND_REFUSAL_MS);
+      });
   };
 
   const online = state.devices.filter((d) => d.connection.state === "online");
@@ -231,14 +263,11 @@ export function Devices() {
             label={t("devices.action.sendTest")}
             disabled={r.connection.state !== "online"}
             onClick={() => {
-              invoke("send_text", {
-                publicKey: r.device.public_key,
-                body: t("devices.action.testBody"),
-              });
+              sendTest(r);
             }}
           />
           <IconButton
-            icon="trash"
+            icon="unlink"
             label={t("devices.action.forget")}
             tone="danger"
             onClick={() => {
@@ -250,6 +279,9 @@ export function Devices() {
     },
   ];
 
+  const canStart =
+    relayTooOld(state.relay) === undefined &&
+    (["idle", "failed", "rejected"] as const).some((phase) => phase === state.pairing.state.state);
   const startPairing = () => {
     invoke("pairing_start");
   };
@@ -317,6 +349,15 @@ export function Devices() {
           )}
           <PairingPanel
             pairing={state.pairing}
+            firstPhone={!state.devices.some(isPhone)}
+            install={{
+              url: phoneInstallUrl(locale),
+              onOpen: () => {
+                backend.guideOpen("phone", locale).catch((e: unknown) => {
+                  shell.toast({ message: errorText(e), duration: 5000, tone: "danger" });
+                });
+              },
+            }}
             identity={state.identity}
             relay={state.relay}
             ttlSecs={PAIRING_TTL_SECS}
@@ -359,6 +400,7 @@ export function Devices() {
                   <Button
                     size="sm"
                     variant="danger"
+                    data-testid="identity-unpair"
                     onClick={() => {
                       forget(c.device);
                     }}>
@@ -383,6 +425,7 @@ export function Devices() {
 
           <Panel
             eyebrow={t("devices.panel.paired")}
+            data-testid="paired-devices"
             right={
               <div className="flex flex-wrap items-center justify-end gap-2">
                 <span className="tabular-nums whitespace-nowrap text-fg-muted">
@@ -403,8 +446,20 @@ export function Devices() {
                 r.connection.state === "identity_changed" ? "*:bg-danger-soft/40" : undefined
               }
               empty={
-                <EmptyState compact icon="phone" title={t("devices.panel.emptyTitle")}>
-                  {t("devices.panel.emptyBody")}
+                <EmptyState
+                  compact
+                  icon="phone"
+                  title={t("devices.panel.emptyTitle")}
+                  actions={
+                    canStart ? (
+                      <Button size="sm" onClick={startPairing}>
+                        {t("pairing.start")}
+                      </Button>
+                    ) : undefined
+                  }>
+                  {state.pairing.state.state === "waiting_for_peer"
+                    ? t("devices.panel.emptyScan")
+                    : undefined}
                 </EmptyState>
               }
             />
@@ -440,36 +495,15 @@ export function Devices() {
             <LampText tone={live.tone} pulse={phoneListening}>
               {live.text}
             </LampText>
-            <LedMeter
-              level={phoneListening && meter.frame ? levelFraction(meter.frame.rms_dbfs) : 0}
-              segments={LIVE_METER_SEGMENTS}
-              size="md"
-              className="mt-3"
-              disabled={!phoneListening}
-              label={t("devices.live.meter")}
-            />
-            <div className="tabular-nums mt-1 flex justify-between text-caption text-fg-subtle">
-              <span>-60</span>
-              <span>-40</span>
-              <span>-20</span>
-              <span>-12</span>
-              <span>-6</span>
-              <span>0 dBFS</span>
-            </div>
-            <div className="mt-3 grid grid-cols-2 gap-2">
-              <Readout
-                label={t("devices.live.audio")}
-                value={t("devices.live.audioValue")}
-                size="sm"
+            {phoneListening && (
+              <LedMeter
+                level={meter.frame ? levelFraction(meter.frame.rms_dbfs) : 0}
+                segments={LIVE_METER_SEGMENTS}
+                size="md"
+                className="mt-3"
+                label={t("devices.live.meter")}
               />
-              <Readout
-                label={t("devices.live.phone")}
-                value={phone?.device.name ?? "—"}
-                size="sm"
-                muted={phone === undefined}
-              />
-            </div>
-            <p className="mt-3 text-aux text-fg-muted">{t("devices.live.note")}</p>
+            )}
           </Panel>
 
           <Panel eyebrow={t("connectivity.title")}>
@@ -480,50 +514,56 @@ export function Devices() {
               }}
             />
           </Panel>
-
-          <Panel
-            eyebrow={t("devices.syncPanel.title")}
-            right={
-              <span className="tabular-nums text-fg-subtle">
-                {online.length > 0
-                  ? t("devices.syncPanel.inSync")
-                  : t("devices.syncPanel.localOnly")}
-              </span>
-            }>
-            <p className="text-aux leading-normal text-fg-muted">{t("devices.syncPanel.body")}</p>
-            <table className="mt-2 w-full text-aux">
-              <tbody>
-                {SYNC_ROWS.map((row) => (
-                  <tr key={row} className="border-t border-border">
-                    <td className="py-1.5 text-fg">{t(`devices.sync.${row}`)}</td>
-                    <td className="tabular-nums py-1.5 text-fg-muted">
-                      {t(`devices.sync.${row}Dir`)}
-                    </td>
-                    <td className="tabular-nums py-1.5 text-right text-fg-subtle">
-                      {t(`devices.sync.${row}How`)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <div className="tabular-nums mt-2 text-caption text-fg-subtle">
-              {t("devices.syncPanel.crypto")}
-            </div>
-          </Panel>
-
-          <Card>
-            <div className="eyebrow mb-2">{t("devices.limitsTitle")}</div>
-            <ul className="flex flex-col gap-1.5 text-aux leading-normal text-fg-muted">
-              {LIMITS.map((l) => (
-                <li key={l} className="flex gap-2">
-                  <span className="text-fg-subtle">×</span>
-                  <span>{t(`devices.limits.${l}`)}</span>
-                </li>
-              ))}
-            </ul>
-          </Card>
         </div>
       </div>
+      <PrivacyAndLimits />
     </div>
+  );
+}
+
+/** 隐私与限制: what travels between the phone and this computer, what the phone is not, and the
+ *  technical details, for who asks. */
+function PrivacyAndLimits() {
+  const { t } = useI18n();
+  return (
+    <details
+      className="group mt-4 rounded-panel border border-panel-edge bg-panel px-5 shadow-panel"
+      data-testid="devices-privacy">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 rounded-control py-2 select-none [&::-webkit-details-marker]:hidden">
+        <Icon
+          name="chevronRight"
+          size={14}
+          className="shrink-0 text-fg-muted transition-transform group-open:rotate-90"
+        />
+        <span className="text-section font-semibold text-fg">{t("devices.privacyTitle")}</span>
+      </summary>
+      <div className="grid grid-cols-1 gap-x-8 gap-y-5 border-t border-border py-4 text-aux leading-normal text-fg-muted @min-[56rem]:grid-cols-2">
+        <section className="flex min-w-0 flex-col gap-2">
+          <h3 className="text-body font-medium text-fg">{t("devices.syncPanel.title")}</h3>
+          <p>{t("devices.syncPanel.body")}</p>
+          <ul className="flex list-disc flex-col gap-1.5 pl-5 marker:text-fg-subtle">
+            {SYNC_ROWS.map((row) => (
+              <li key={row}>
+                <span className="text-fg">{t(`devices.sync.${row}`)}</span>
+                {t("devices.sync.row", {
+                  direction: t(`devices.sync.${row}Dir`),
+                  how: t(`devices.sync.${row}How`),
+                })}
+              </li>
+            ))}
+          </ul>
+        </section>
+        <section className="flex min-w-0 flex-col gap-2">
+          <h3 className="text-body font-medium text-fg">{t("devices.limitsTitle")}</h3>
+          <ul className="flex list-disc flex-col gap-1.5 pl-5 marker:text-fg-subtle">
+            {LIMITS.map((l) => (
+              <li key={l}>{t(`devices.limits.${l}`)}</li>
+            ))}
+          </ul>
+          <p>{t("devices.live.note")}</p>
+          <p className="text-caption text-fg-subtle">{t("devices.syncPanel.crypto")}</p>
+        </section>
+      </div>
+    </details>
   );
 }

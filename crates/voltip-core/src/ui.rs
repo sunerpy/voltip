@@ -337,6 +337,9 @@ pub enum GuidePage {
     /// 用 Groq 识别与润色 (docs/site/recognition/groq.md): signing up, making a key and filling it
     /// in, step by step (docs/dictation.md §3.19).
     Groq,
+    /// Installing the phone app (docs/site/guide/install.md, its 「Android」 section): the 手机 page
+    /// opens it and shows its address as a QR code (`@voltip/shared`'s `phoneInstallUrl`).
+    Phone,
 }
 
 impl GuidePage {
@@ -354,6 +357,7 @@ impl GuidePage {
             Self::Bubble => ("phone/#floating-bubble", "phone/#悬浮球"),
             Self::Providers => ("recognition/providers", "recognition/providers"),
             Self::Groq => ("recognition/groq", "recognition/groq"),
+            Self::Phone => ("guide/install#android", "guide/install#android"),
         };
         let (prefix, path) = if crate::Language::for_language(locale).guide() == "zh" { ("zh/", zh) } else { ("", en) };
         let page = match path.split_once('#') {
@@ -1050,6 +1054,9 @@ mod tests {
         assert_eq!(GuidePage::Groq.url("zh-CN"), "https://voltip.firlab.app/zh/recognition/groq");
         assert_eq!(GuidePage::Groq.url("en"), "https://voltip.firlab.app/recognition/groq");
         assert_eq!(serde_json::to_string(&GuidePage::Groq).unwrap(), r#""groq""#);
+        assert_eq!(GuidePage::Phone.url("zh-CN"), "https://voltip.firlab.app/zh/guide/install#android");
+        assert_eq!(GuidePage::Phone.url("en"), "https://voltip.firlab.app/guide/install#android");
+        assert_eq!(serde_json::to_string(&GuidePage::Phone).unwrap(), r#""phone""#);
         assert_eq!(serde_json::to_string(&ProjectLink::Feedback).unwrap(), r#""feedback""#);
         assert_eq!(serde_json::from_str::<ProjectLink>(r#""source""#).unwrap(), ProjectLink::Source);
     }

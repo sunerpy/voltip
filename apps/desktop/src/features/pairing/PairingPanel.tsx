@@ -22,6 +22,7 @@ import {
   SafetyCodeView,
   useI18n,
 } from "@voltip/ui";
+import type { ReactNode } from "react";
 import { copyText } from "../../app/shell-context";
 
 export interface PairingPanelProps {
@@ -44,11 +45,33 @@ export interface PairingPanelProps {
   onReject: () => void;
   /** `ok` is false when the clipboard refused or is unavailable; nothing was copied then. */
   onCopied?: (what: string, ok: boolean) => void;
+  /** Where the phone app is installed from: its page, and the address behind the QR code of it. */
+  install?: { url: string; onOpen: () => void };
+  /** No phone was ever paired: the introduction is the three steps, the installation first. */
+  firstPhone?: boolean;
   /** The update, below the relay's minimum version (docs/pairing.md 「最低版本」). */
   onUpdate?: () => void;
 }
 
-/** PAIRING panel: QR + six-digit code + countdown, then safety-code verification. */
+/** One of the numbered steps to the first pairing. */
+function Step({ n, title, children }: { n: number; title: string; children?: ReactNode }) {
+  return (
+    <li className="flex gap-3">
+      <span
+        aria-hidden
+        className="flex size-6 shrink-0 items-center justify-center rounded-full bg-accent-soft text-aux font-semibold text-accent-text">
+        {n}
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+        <span className="leading-6 text-body font-medium text-fg">{title}</span>
+        {children}
+      </div>
+    </li>
+  );
+}
+
+/** PAIRING panel: QR + six-digit code, how long they last in the corner, then safety-code
+ *  verification. */
 export function PairingPanel({
   pairing,
   identity,
@@ -63,6 +86,8 @@ export function PairingPanel({
   onConfirm,
   onReject,
   onCopied,
+  install,
+  firstPhone = false,
   onUpdate,
 }: PairingPanelProps) {
   const { t, locale } = useI18n();
@@ -72,9 +97,11 @@ export function PairingPanel({
   const headerRight =
     phase === "waiting_for_peer" ? (
       <LampText tone="ok">
-        {alwaysOn
-          ? t("pairing.alwaysOnOpen", { remaining: formatRemaining(remaining) })
-          : t("pairing.windowOpen", { remaining: formatRemaining(remaining) })}
+        <span className="tabular-nums" data-testid="pairing-countdown">
+          {t(alwaysOn ? "pairing.alwaysOnOpen" : "pairing.windowOpen", {
+            remaining: formatRemaining(remaining),
+          })}
+        </span>
       </LampText>
     ) : (
       <LampText tone={label.tone === "neutral" ? "idle" : label.tone}>{label.text}</LampText>
@@ -89,6 +116,17 @@ export function PairingPanel({
   // why, and the update. A pairing already under way finishes as it would.
   const tooOld = relayTooOld(relayStatus);
   const blocked = tooOld !== undefined && (phase === "idle" || phase === "failed");
+
+  const start = (
+    <Button variant="primary" onClick={onStart} icon="qr" keys="Ctrl R">
+      {t("pairing.start")}
+    </Button>
+  );
+  const alwaysOnIdle = (
+    <LampText tone="idle" pulse>
+      {t("pairing.alwaysOnIdle")}
+    </LampText>
+  );
 
   return (
     <Panel
@@ -120,17 +158,51 @@ export function PairingPanel({
 
       {phase === "idle" && !blocked && (
         <div className="flex flex-col items-start gap-3 py-2">
-          <p className="text-body leading-normal text-fg-muted">
-            {t("pairing.intro", { ttl: ttlSecs })}
-          </p>
-          {alwaysOn && (
-            <LampText tone="idle" pulse>
-              {t("pairing.alwaysOnIdle")}
-            </LampText>
+          {firstPhone && install !== undefined ? (
+            <ol className="flex w-full flex-col gap-5" data-testid="pairing-steps">
+              <Step n={1} title={t("pairing.steps.install")}>
+                <div className="flex flex-wrap items-center gap-4">
+                  <QrCode value={install.url} size={120} label={t("pairing.steps.installQr")} />
+                  <div className="flex min-w-[180px] flex-1 flex-col items-start gap-2">
+                    <p className="text-aux leading-normal text-fg-muted">
+                      {t("pairing.steps.installHelp")}
+                    </p>
+                    <Button size="sm" icon="external" onClick={install.onOpen}>
+                      {t("pairing.openInstall")}
+                    </Button>
+                  </div>
+                </div>
+              </Step>
+              <Step n={2} title={t("pairing.steps.open")} />
+              <Step n={3} title={t("pairing.steps.scan")}>
+                <div className="flex flex-col items-start gap-3">
+                  {alwaysOn && alwaysOnIdle}
+                  {start}
+                  <p className="text-aux leading-normal text-fg-muted">
+                    {t("pairing.intro", { ttl: ttlSecs })}
+                  </p>
+                </div>
+              </Step>
+            </ol>
+          ) : (
+            <>
+              <p className="text-body leading-normal text-fg-muted">
+                {t("pairing.intro", { ttl: ttlSecs })}
+              </p>
+              {alwaysOn && alwaysOnIdle}
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                {start}
+                {install !== undefined && (
+                  <span className="flex items-center gap-2 text-aux text-fg-muted">
+                    {t("pairing.installHint")}
+                    <Button size="sm" variant="text" onClick={install.onOpen}>
+                      {t("pairing.openInstall")}
+                    </Button>
+                  </span>
+                )}
+              </div>
+            </>
           )}
-          <Button variant="primary" onClick={onStart} icon="qr" keys="Ctrl R">
-            {t("pairing.start")}
-          </Button>
         </div>
       )}
 
@@ -148,16 +220,12 @@ export function PairingPanel({
       {(phase === "waiting_for_peer" || phase === "expired") && (
         <div className="flex flex-wrap gap-6">
           {/* The QR keeps its 168 px module size (scannability); everything else is fluid. */}
-          <div className="flex shrink-0 flex-col gap-1.5">
-            <QrCode
-              value={pairing.ticket_uri ?? "voltip://pair"}
-              dimmed={phase === "expired"}
-              overlay={phase === "expired" ? <Chip round>{t("pairing.expired")}</Chip> : undefined}
-            />
-            <span className="tabular-nums text-caption text-fg-subtle">
-              {t("pairing.qrMeta", { ttl: ttlSecs })}
-            </span>
-          </div>
+          <QrCode
+            className="shrink-0"
+            value={pairing.ticket_uri ?? "voltip://pair"}
+            dimmed={phase === "expired"}
+            overlay={phase === "expired" ? <Chip round>{t("pairing.expired")}</Chip> : undefined}
+          />
           <div className="flex min-w-[200px] flex-1 flex-col gap-3">
             <div>
               <div className="text-caption text-fg-subtle">{t("pairing.code")}</div>
@@ -180,19 +248,6 @@ export function PairingPanel({
                 )}
               </div>
               <div className="mt-0.5 text-caption text-fg-muted">{t("pairing.scanNote")}</div>
-            </div>
-            <div>
-              <div className="text-caption text-fg-subtle">{t("pairing.validity")}</div>
-              <div className="flex items-center gap-3">
-                <span
-                  className="mono text-body whitespace-nowrap text-fg"
-                  data-testid="pairing-countdown">
-                  {formatRemaining(remaining)} / {formatRemaining(ttlSecs)}
-                </span>
-                <div className="min-w-0 max-w-[240px] flex-1">
-                  <Progress value={remaining / ttlSecs} />
-                </div>
-              </div>
             </div>
             <div className="flex items-center gap-1.5 text-aux text-fg-muted">
               <Icon name="alert" size={13} className="text-danger" />

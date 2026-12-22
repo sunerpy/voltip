@@ -532,7 +532,6 @@ const SAFETY_WORDS = [
 const CREATE_SESSION_MS = 300;
 const KEY_EXCHANGE_MS = 400;
 const RELAY_CONNECT_MS = 500;
-const MESSAGE_ECHO_MS = 150;
 
 /** Simulated pipeline timings (docs/dictation.md §2): ASR, then the optional LLM pass, then the
  *  dwell before the phase returns to idle. */
@@ -1593,6 +1592,8 @@ export class MockBackend implements Backend {
   modelRefreshes = 0;
   /** `project_link_open` calls, for tests. */
   readonly linksOpened: ProjectLink[] = [];
+  /** What `send_text` sent, for tests. */
+  readonly textsSent: { publicKey: string; body: string }[] = [];
   /** `guide_open` calls (page, language and the provider whose section), for tests. */
   readonly guidesOpened: { page: GuidePage; locale: string; provider?: ProviderId }[] = [];
   /** `model_folder_open` calls (model ids), for tests. */
@@ -2897,9 +2898,7 @@ export class MockBackend implements Backend {
         this.emit({ type: "error", message: "设备当前不在线，消息未发送" });
         return;
       }
-      this.later(MESSAGE_ECHO_MS, () => {
-        this.emit({ type: "message", from: publicKey, body });
-      });
+      this.textsSent.push({ publicKey, body });
     },
     settings_set_relay: (args) => {
       const { url, enabled } = required(args);

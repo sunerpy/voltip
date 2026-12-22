@@ -1,4 +1,6 @@
+import { readFileSync } from "node:fs";
 import {
+  phoneInstallUrl,
   CHINESE_SCRIPTS,
   DEFAULT_EDIT_HOTKEY,
   DEFAULT_HOLD_THRESHOLD_MS,
@@ -1488,7 +1490,6 @@ describe("the home take (section 36)", () => {
 
 describe("release facts", () => {
   it("regression: the About pane's license is the one package.json and LICENSE publish", async () => {
-    const { readFileSync } = await import("node:fs");
     const root = new URL("../../../", import.meta.url);
     const pkg: unknown = JSON.parse(readFileSync(new URL("package.json", root), "utf8"));
     const license = typeof pkg === "object" && pkg !== null && "license" in pkg ? pkg.license : "";
@@ -1536,5 +1537,20 @@ describe("release facts", () => {
         last: { ...view.last, kind: "daily" },
       }).success,
     ).toBe(false);
+  });
+});
+
+describe("the phone app's page (docs/pairing.md)", () => {
+  it("the address in the QR code is the page the shell opens", () => {
+    const shell = readFileSync(
+      new URL("../../../crates/voltip-core/src/ui.rs", import.meta.url),
+      "utf8",
+    );
+    const site = /GUIDE_SITE: &str = "([^"]+)"/.exec(shell)?.[1];
+    const page = /Self::Phone => \("([^"]+)", "([^"]+)"\)/.exec(shell);
+    expect(page).not.toBeNull();
+    expect(phoneInstallUrl("en")).toBe(`${site}/${page?.[1]}`);
+    expect(phoneInstallUrl("zh-CN")).toBe(`${site}/zh/${page?.[2]}`);
+    expect(phoneInstallUrl("zh-TW")).toBe(`${site}/zh/${page?.[2]}`);
   });
 });

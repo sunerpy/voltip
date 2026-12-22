@@ -2695,6 +2695,7 @@ export const zhTW: Messages = {
   devices: {
     sync: {
       text: "文字訊息",
+      row: "：{direction} · {how}",
       textDir: "手機 ⇄ 電腦",
       textHow: "端到端加密",
       audio: "手機錄音",
@@ -2720,14 +2721,15 @@ export const zhTW: Messages = {
       oneMic: "同一時刻只進行一次錄音：手機錄音時，電腦上的快速鍵錄音需等待其結束。",
     },
     confirm: {
-      forgetTitle: "忘記「{name}」？",
+      forgetTitle: "與「{name}」解除配對？",
       forgetBody:
-        "忘記後，此裝置需要重新掃描 QR 碼並核對安全碼才能再次連線。目前連線會立即斷開；如果對方已連線，也會同時忘記這台電腦。",
+        "解除配對後，此裝置需要重新掃描 QR 碼並核對安全碼才能再次連線。目前連線會立即斷開；如果對方已連線，也會同時解除與這台電腦的配對。",
       forgetFacts: "{fingerprint} · 信任於 {date}",
-      forget: "忘記裝置",
-      forgotten: "已忘記 {name}",
+      forget: "解除配對",
+      forgotten: "已與 {name} 解除配對",
       /** docs/dictation.md §20.8: the phone cannot be told, so its copy stays. */
-      forgetOffline: "這部手機目前離線。若要刪除手機上保留的電腦紀錄，請在手機上忘記這台電腦。",
+      forgetOffline:
+        "這部手機目前離線。若要刪除手機上保留的電腦紀錄，請在手機上解除與這台電腦的配對。",
     },
     column: {
       device: "裝置",
@@ -2744,7 +2746,8 @@ export const zhTW: Messages = {
     action: {
       sendTest: "傳送測試訊息",
       testBody: "來自電腦的測試訊息",
-      forget: "忘記",
+      testSent: "已向 {name} 傳送測試訊息",
+      forget: "解除配對",
     },
     copied: "已複製{what}",
     /** Below the relay's minimum version (docs/pairing.md 「最低版本」, board 20). */
@@ -2758,9 +2761,9 @@ export const zhTW: Messages = {
     },
     identityBanner: {
       title: "「{name}」出示了不同的身分金鑰",
-      forget: "忘記裝置",
+      forget: "解除配對",
       later: "稍後處理",
-      body: "紀錄中的指紋為 {recorded}，本次出示的是 {presented}。Voltip 不會自動信任此裝置；如果更換了手機，請忘記它後重新配對。",
+      body: "紀錄中的指紋為 {recorded}，本次出示的是 {presented}。Voltip 不會自動信任此裝置；如果更換了手機，請解除配對後重新配對。",
     },
     panel: {
       paired: "已配對裝置",
@@ -2768,8 +2771,8 @@ export const zhTW: Messages = {
       builtinRelay: "內建中繼",
       count: "{paired} 台已配對 · {online} 線上",
       emptyTitle: "尚未配對手機",
-      emptyBody: "用上方 QR 碼開始配對。",
-      note: "忘記後，此裝置需要重新掃描 QR 碼並核對安全碼；身分金鑰變更的裝置會標為紅色，直到處理為止。",
+      emptyScan: "用手機掃描上方的 QR 碼。",
+      note: "解除配對後，此裝置需要重新掃描 QR 碼並核對安全碼；身分金鑰變更的裝置會標為紅色，直到處理為止。",
       relayOffNote: "關閉中繼後，手機無法與這台電腦配對或連線。",
       syncNote:
         "與這部手機同步紀錄：歷史紀錄和模型、詞典等設定同步到這部手機，手機上只能檢視；手機單獨辨識的紀錄會把副本上傳到這台電腦。關閉後，手機上這台電腦的紀錄會被刪除。",
@@ -2780,23 +2783,19 @@ export const zhTW: Messages = {
       none: "目前沒有手機連線",
       listening: "{name} · 正在錄音 {elapsed}",
       processing: "{name} · 正在辨識",
-      done: "{name} · 已插入 {n} 字",
-      failed: "{name} · 未插入：{reason}",
+      done: "{name} · 已寫入 {n} 字",
+      failed: "{name} · 未寫入：{reason}",
       cancelled: "{name} · 已取消",
       meter: "來自手機的聲音強度",
-      audio: "音訊",
-      audioValue: "Opus · 16 kHz 單聲道",
-      phone: "手機",
-      note: "在手機上按住說話：音訊經端到端加密通道即時傳到這台電腦，由這台電腦的語音模型轉寫，文字插入這台電腦的游標位置，結果同時回傳給手機。",
+      note: "在手機上按住說話時，錄音即時傳到這台電腦，由這台電腦的語音模型辨識；文字寫入這台電腦的游標位置，結果同時回傳給手機。",
     },
     syncPanel: {
       title: "手機與電腦之間傳輸的內容",
-      inSync: "已連線",
-      localOnly: "未連線",
       body: "只有下面幾項會經端到端加密通道在手機與電腦之間傳輸。歷史紀錄和設定只同步到開啟「同步」的手機，在手機上只能檢視。一方解除配對時，如果另一方已連線，也會同時刪除這台裝置的紀錄。",
       crypto: "技術細節：Noise XX · X25519 · ChaCha20-Poly1305；中繼無法讀取明文",
     },
-    limitsTitle: "限制",
+    limitsTitle: "使用限制",
+    privacyTitle: "隱私與限制",
   },
   connectivity: {
     title: "連線自檢",
@@ -2834,10 +2833,18 @@ export const zhTW: Messages = {
     intro:
       "產生一次性 QR 碼和 6 位驗證碼。手機掃描 QR 碼後只需在手機上確認。輸入驗證碼時，兩邊核對同一組安全碼並確認。配對碼將在 {ttl} 秒後失效。",
     start: "開始配對",
+    openInstall: "開啟下載頁",
+    installHint: "手機上尚未安裝 Voltip？",
+    steps: {
+      install: "在手機上安裝 Voltip",
+      installHelp: "用手機相機掃描 QR 碼，或在電腦上開啟下載頁。",
+      installQr: "手機應用程式下載頁的 QR 碼",
+      open: "開啟手機上的 Voltip，點「連接電腦」",
+      scan: "點擊「開始配對」，用手機掃描 QR 碼",
+    },
     generating: "正在產生 QR 碼",
     creating: "正在準備配對…",
     expired: "已過期",
-    qrMeta: "有效期 {ttl} 秒",
     code: "驗證碼",
     fingerprint: "本機指紋",
     copyFingerprint: "複製指紋",
@@ -2849,7 +2856,6 @@ export const zhTW: Messages = {
     alwaysOnOpen: "常開 · 本碼剩餘 {remaining}",
     alwaysOnIdle: "常開配對已開啟，連上中繼後自動開始。",
     alwaysOnNext: "常開配對：稍後自動開始下一次配對。",
-    validity: "有效期",
     warning: "掃到這個 QR 碼的手機無需在這裡確認即可配對：不要截圖，也不要在共享螢幕上展示。",
     regenerate: "重新產生",
     regenerateQr: "重新產生 QR 碼",

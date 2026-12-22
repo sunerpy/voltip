@@ -492,12 +492,13 @@ describe("MockBackend devices, relay, identity and messages", () => {
     expect(backend.peek().relay.state).toBe("disconnected");
   });
 
-  it("echoes messages to online devices and errors for offline ones", async () => {
+  it("sends messages to online devices, which answer nothing by themselves, and errors for offline ones", async () => {
     const backend = new MockBackend({ devices: sampleDevices(1_700_000_000) });
     const events = collect(backend);
     await backend.invoke("send_text", { publicKey: MOCK_PUBLIC_KEYS.phone, body: "hi" });
-    vi.advanceTimersByTime(150);
-    expect(events.at(-1)).toEqual({ type: "message", from: MOCK_PUBLIC_KEYS.phone, body: "hi" });
+    vi.advanceTimersByTime(1000);
+    expect(backend.textsSent).toEqual([{ publicKey: MOCK_PUBLIC_KEYS.phone, body: "hi" }]);
+    expect(events).toEqual([]);
     await backend.invoke("send_text", { publicKey: MOCK_PUBLIC_KEYS.laptop, body: "hi" });
     expect(events.at(-1)?.type).toBe("error");
     backend.simulateMessage("abc", "manual");

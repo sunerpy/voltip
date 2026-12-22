@@ -2682,23 +2682,24 @@ export const en: Messages = {
   devices: {
     sync: {
       text: "Text messages",
-      textDir: "phone ⇄ computer",
+      row: ": {direction} · {how}",
+      textDir: "Phone ⇄ PC",
       textHow: "End-to-end encrypted",
       audio: "Phone audio",
-      audioDir: "phone → computer",
+      audioDir: "Phone → PC",
       audioHow: "Opus audio · end-to-end encrypted",
       result: "Recognised text",
-      resultDir: "computer → phone",
+      resultDir: "PC → Phone",
       resultHow: "End-to-end encrypted",
       history: "History and settings",
-      historyDir: "computer → phone",
+      historyDir: "PC → Phone",
       historyHow: "End-to-end encrypted · read-only",
       upload: "Phone's own results",
-      uploadDir: "phone → computer",
+      uploadDir: "Phone → PC",
       uploadHow: "End-to-end encrypted · a copy",
       unpair: "Unpairing",
-      unpairDir: "phone ⇄ computer",
-      unpairHow: "both sides forget",
+      unpairDir: "Phone ⇄ PC",
+      unpairHow: "both sides delete the record",
     },
     limits: {
       notIme:
@@ -2710,14 +2711,14 @@ export const en: Messages = {
         "One recording at a time: while the phone is recording, a shortcut recording on the computer waits for it.",
     },
     confirm: {
-      forgetTitle: "Forget “{name}”?",
+      forgetTitle: "Unpair “{name}”?",
       forgetBody:
-        "The device will have to scan again and compare the safety code before it can reconnect. Its current connection is closed at once; if it is online, it forgets this computer too.",
+        "The device will have to scan again and compare the safety code before it can reconnect. Its current connection is closed at once; if it is online, it unpairs from this computer too.",
       forgetFacts: "{fingerprint} · trusted on {date}",
-      forget: "Forget device",
-      forgotten: "Forgot {name}",
+      forget: "Unpair",
+      forgotten: "Unpaired {name}",
       forgetOffline:
-        "This phone is offline: this computer's history stays on it until the computer is forgotten on the phone.",
+        "This phone is offline: this computer's history stays on it until the computer is unpaired on the phone.",
     },
     column: {
       device: "Device",
@@ -2733,7 +2734,8 @@ export const en: Messages = {
     action: {
       sendTest: "Send test message",
       testBody: "Test message from the computer",
-      forget: "Forget",
+      testSent: "Test message sent to {name}",
+      forget: "Unpair",
     },
     copied: "Copied {what}",
     tooOld: {
@@ -2746,9 +2748,9 @@ export const en: Messages = {
     },
     identityBanner: {
       title: "“{name}” presented a different identity key",
-      forget: "Forget device",
+      forget: "Unpair",
       later: "Later",
-      body: "Recorded fingerprint {recorded}, presented {presented}. Voltip will not trust it automatically; if you changed phones, forget it and pair again.",
+      body: "Recorded fingerprint {recorded}, presented {presented}. Voltip will not trust it automatically; if you changed phones, unpair it and pair again.",
     },
     panel: {
       paired: "Paired devices",
@@ -2756,8 +2758,8 @@ export const en: Messages = {
       builtinRelay: "Built-in relay",
       count: "{paired} paired · {online} online",
       emptyTitle: "No phone paired yet",
-      emptyBody: "Start with the QR code above.",
-      note: "A forgotten device has to scan again and compare the safety code; a device whose identity key changed is marked red here until you deal with it.",
+      emptyScan: "Scan the QR code above with the phone.",
+      note: "An unpaired device has to scan again and compare the safety code; a device whose identity key changed is marked red here until you deal with it.",
       relayOffNote: "With the relay off, phones cannot pair with or connect to this computer.",
       syncNote:
         "Sync history with a phone: the history and the settings such as models and the dictionary go to the phone, read-only there; what the phone transcribes on its own is copied to this computer. Turned off, this computer's history is deleted from the phone.",
@@ -2768,24 +2770,20 @@ export const en: Messages = {
       none: "No phone online",
       listening: "{name} · recording {elapsed}",
       processing: "{name} · transcribing",
-      done: "{name} · inserted {n} characters",
-      failed: "{name} · not inserted: {reason}",
+      done: "{name} · {n} characters written",
+      failed: "{name} · not written: {reason}",
       cancelled: "{name} · cancelled",
       meter: "Strength from the phone",
-      audio: "Audio",
-      audioValue: "Opus · 16 kHz mono",
-      phone: "Phone",
-      note: "Hold to talk on the phone: the audio reaches this computer live over the end-to-end encrypted channel, this computer's recognition transcribes it, the text lands at its cursor, and the result goes back to the phone.",
+      note: "When you hold to talk on the phone, the recording reaches this computer live and is recognised here; the text is written at this computer's cursor, and the result goes back to the phone.",
     },
     syncPanel: {
-      title: "What travels between phone and computer",
-      inSync: "Connected",
-      localOnly: "Not connected",
+      title: "What is transferred",
       body: "Only these travel between the phone and this computer, end to end encrypted. History and settings go only to phones with Sync on, where they are read-only. Unpairing on one side removes the record on the other too when it is online.",
       crypto:
         "Technical details: Noise XX · X25519 · ChaCha20-Poly1305; the relay never sees plaintext",
     },
     limitsTitle: "Limits",
+    privacyTitle: "Privacy and limits",
   },
   connectivity: {
     title: "Connection check",
@@ -2823,10 +2821,19 @@ export const en: Messages = {
     intro:
       "Generates a one-time QR code and a 6-digit code. After a scan, you confirm on the phone only; with the 6-digit code, both sides compare the same safety code and confirm. The pairing expires after {ttl} seconds.",
     start: "Start pairing",
+    openInstall: "Open the download page",
+    installHint: "No Voltip on the phone yet?",
+    steps: {
+      install: "Install Voltip on the phone",
+      installHelp:
+        "Scan the QR code with the phone's camera, or open the download page on this computer.",
+      installQr: "QR code of the phone app's download page",
+      open: "Open Voltip on the phone and tap “Connect a computer”",
+      scan: "Click “Start pairing” and scan the code with the phone",
+    },
     generating: "Generating QR code",
     creating: "Preparing to pair…",
     expired: "Expired",
-    qrMeta: "Valid for {ttl} s",
     code: "Code",
     fingerprint: "This computer's fingerprint",
     copyFingerprint: "Copy fingerprint",
@@ -2838,7 +2845,6 @@ export const en: Messages = {
     alwaysOnOpen: "Always on · this code {remaining}",
     alwaysOnIdle: "Always-on pairing is on; it starts once the relay is connected.",
     alwaysOnNext: "Always-on pairing: the next pairing opens in a moment.",
-    validity: "Valid for",
     warning:
       "A phone that scans this QR code pairs without a confirmation here: do not screenshot it or show it on a shared screen.",
     regenerate: "Regenerate",

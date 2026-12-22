@@ -2715,6 +2715,7 @@ export const zhCN = {
   devices: {
     sync: {
       text: "文本消息",
+      row: "：{direction} · {how}",
       textDir: "手机 ⇄ 电脑",
       textHow: "端到端加密",
       audio: "手机录音",
@@ -2740,15 +2741,15 @@ export const zhCN = {
       oneMic: "同一时刻只进行一次录音：手机录音时，电脑上的快捷键录音需等待其结束。",
     },
     confirm: {
-      forgetTitle: "忘记「{name}」？",
+      forgetTitle: "与「{name}」解除配对？",
       forgetBody:
-        "忘记后，此设备需要重新扫码并核对安全码才能再次连接。当前连接会立即断开；如果对方在线，也会同时忘记这台电脑。",
+        "解除配对后，此设备需要重新扫码并核对安全码才能再次连接。当前连接会立即断开；如果对方在线，也会同时解除与这台电脑的配对。",
       forgetFacts: "{fingerprint} · 信任于 {date}",
-      forget: "忘记设备",
-      forgotten: "已忘记 {name}",
+      forget: "解除配对",
+      forgotten: "已与 {name} 解除配对",
       /** docs/dictation.md §20.8: the phone cannot be told, so its copy stays. */
       forgetOffline:
-        "这部手机现在不在线，它上面这台电脑的记录不会删除，要在手机上忘记这台电脑才会删除。",
+        "这部手机现在不在线，它上面这台电脑的记录不会删除，要在手机上解除与这台电脑的配对才会删除。",
     },
     column: {
       device: "设备",
@@ -2765,7 +2766,8 @@ export const zhCN = {
     action: {
       sendTest: "发测试消息",
       testBody: "来自电脑的测试消息",
-      forget: "忘记",
+      testSent: "已向 {name} 发送测试消息",
+      forget: "解除配对",
     },
     copied: "已复制{what}",
     /** Below the relay's minimum version (docs/pairing.md 「最低版本」, board 20). */
@@ -2779,9 +2781,9 @@ export const zhCN = {
     },
     identityBanner: {
       title: "「{name}」出示了不同的身份密钥",
-      forget: "忘记设备",
+      forget: "解除配对",
       later: "稍后处理",
-      body: "记录中的指纹为 {recorded}，本次出示的是 {presented}。Voltip 不会自动信任此设备；如果更换了手机，请忘记它后重新配对。",
+      body: "记录中的指纹为 {recorded}，本次出示的是 {presented}。Voltip 不会自动信任此设备；如果更换了手机，请解除配对后重新配对。",
     },
     panel: {
       paired: "已配对设备",
@@ -2789,8 +2791,8 @@ export const zhCN = {
       builtinRelay: "内置中继",
       count: "{paired} 台已配对 · {online} 在线",
       emptyTitle: "尚未配对手机",
-      emptyBody: "用上方二维码开始配对。",
-      note: "忘记后，此设备需要重新扫码并核对安全码；身份密钥发生变化的设备会标为红色，直到处理为止。",
+      emptyScan: "用手机扫描上方的二维码。",
+      note: "解除配对后，此设备需要重新扫码并核对安全码；身份密钥发生变化的设备会标为红色，直到处理为止。",
       relayOffNote: "关闭中继后，手机无法与这台电脑配对或连接。",
       syncNote:
         "与这部手机同步记录：历史记录和模型、词典等设置同步到这部手机，手机上只能查看；手机单独识别的记录会把副本上传到这台电脑。关闭后，手机上这台电脑的记录会被删除。",
@@ -2801,23 +2803,19 @@ export const zhCN = {
       none: "当前没有手机在线",
       listening: "{name} · 正在录音 {elapsed}",
       processing: "{name} · 正在识别",
-      done: "{name} · 已插入 {n} 字",
-      failed: "{name} · 未插入：{reason}",
+      done: "{name} · 已写入 {n} 字",
+      failed: "{name} · 未写入：{reason}",
       cancelled: "{name} · 已取消",
       meter: "来自手机的声音强度",
-      audio: "音频",
-      audioValue: "Opus · 16 kHz 单声道",
-      phone: "手机",
-      note: "在手机上按住说话：音频经端到端加密通道实时传到这台电脑，由这台电脑的语音模型转写，文字插入这台电脑的光标处，结果同时回传给手机。",
+      note: "在手机上按住说话时，录音实时传到这台电脑，由这台电脑的语音模型识别；文字写入这台电脑的光标处，结果同时回传给手机。",
     },
     syncPanel: {
       title: "手机与电脑之间传输的内容",
-      inSync: "已连接",
-      localOnly: "未连接",
       body: "只有下面几项会经端到端加密通道在手机与电脑之间传输。历史记录和设置只同步到开启「同步」的手机，在手机上只能查看。一方解除配对时，如果另一方在线，也会同时删除这台设备的记录。",
       crypto: "技术细节：Noise XX · X25519 · ChaCha20-Poly1305；中继无法读取明文",
     },
-    limitsTitle: "限制",
+    limitsTitle: "使用限制",
+    privacyTitle: "隐私与限制",
   },
   connectivity: {
     title: "连接自检",
@@ -2855,10 +2853,18 @@ export const zhCN = {
     intro:
       "生成一次性二维码和 6 位验证码。手机扫码后只需在手机上确认；输入验证码时，两边核对同一组安全码并确认。配对 {ttl} 秒后失效。",
     start: "开始配对",
+    openInstall: "打开下载页",
+    installHint: "手机上尚未安装 Voltip？",
+    steps: {
+      install: "在手机上安装 Voltip",
+      installHelp: "用手机相机扫描二维码，或在电脑上打开下载页。",
+      installQr: "手机应用下载页的二维码",
+      open: "打开手机上的 Voltip，点「连接电脑」",
+      scan: "点击「开始配对」，用手机扫码",
+    },
     generating: "正在生成二维码",
     creating: "正在准备配对…",
     expired: "已过期",
-    qrMeta: "有效期 {ttl} 秒",
     code: "验证码",
     fingerprint: "本机指纹",
     copyFingerprint: "复制指纹",
@@ -2870,7 +2876,6 @@ export const zhCN = {
     alwaysOnOpen: "常开 · 本码剩余 {remaining}",
     alwaysOnIdle: "常开配对已打开，连上中继后自动开始。",
     alwaysOnNext: "常开配对：稍后自动开始下一次配对。",
-    validity: "有效期",
     warning: "扫到这个二维码的手机无需在这里确认即可配对：不要截图，也不要在共享屏幕上展示。",
     regenerate: "重新生成",
     regenerateQr: "重新生成二维码",

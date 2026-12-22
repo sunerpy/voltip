@@ -470,9 +470,17 @@ export const GUIDE_PAGES = [
   "bubble",
   "providers",
   "groq",
+  "phone",
 ] as const;
 export const guidePageSchema = z.enum(GUIDE_PAGES);
 export type GuidePage = z.infer<typeof guidePageSchema>;
+
+/** Where the phone app is installed from, for the QR code of the 手机 page: the address the shell
+ *  opens for `guide_open { page: "phone" }` (`GuidePage::Phone`; a test keeps them equal). */
+export function phoneInstallUrl(locale: string): string {
+  const chinese = /^zh\b/i.test(locale);
+  return `https://voltip.firlab.app/${chinese ? "zh/" : ""}guide/install#android`;
+}
 
 // ---- in-app feedback (docs/feedback.md; the shell's src/feedback.rs) -------------------------
 
