@@ -2106,7 +2106,7 @@ Rust：`scenes` 单测（校验与规范形式、上限、应用 id 规范化、
 
 **复制键不用 Ctrl+C（2026-09-26）**：Windows 与 Linux 上 Ctrl+C 是终端的中断键，发进终端会打断正在运行的程序（构建、REPL、ssh 会话）；而前台应用并不总能认出（纯 Wayland 没有探针答复，探针也会超时），编辑器内置的终端面板（VS Code、JetBrains）又属于编辑器进程——按应用名守卫挡不全。所以 Windows / Linux 的复制键是 **Ctrl+Insert**：IBM CUA 的复制键，Win32 / WPF / WinUI 输入框、Chromium 与 Electron、Firefox、Office、GTK、Qt 与 Tk 控件、VS Code、JetBrains、Windows Terminal、Konsole 都把它当复制，且与键盘布局无关（原先为西里尔布局专门按虚拟键码发 `VK_C` 的处理随之去掉）。不认它的终端（GNOME Terminal、xterm、foot 等）收到的是一段转义序列，不是信号。真实 X 服务器上的用例 `real_copy_chord_reads_the_selection_of_an_x11_text_widget`（Xvfb + Tk 输入框）按下 Ctrl+Insert 读到选区并恢复剪贴板。macOS 仍是 Cmd+C。
 
-**采集时机（决定）**：选区是**按下时**选中的那段；复制键在按下时发出，**只有 X11 / XWayland 例外，改为热键的键抬起后 50 ms（`release_grace_ms`）发出**。原因（本机 Xvfb 实测，2026-09-26）：`XGrabKey` 的被动抓取在键按下时变成整个键盘的主动抓取，直到该键抬起为止；期间 XTEST 合成的复制键被送进抓取者（global-hotkey 的根窗口）而不是焦点窗口——实测 `xdotool keydown ctrl alt e` 后 `xdotool key --clearmodifiers ctrl+c` 剪贴板不变，`keyup e` 之后同样的命令立刻复制成功（当时的复制键是 Ctrl+C；换成 Ctrl+Insert 后同一用例照样通过）。Windows `RegisterHotKey` 与 macOS Carbon 热键不抓键盘，按下时复制即可。壳层按会话报告 `SelectionTiming::{AtPress, AfterKeyUp}`；CLI 边沿（没有键）与 UI 边沿在 `AtPress` 下都立即复制。按下到抬起之间选区不会变（焦点不离开目标应用：胶囊 `focusable(false)`，X11 抓取期间的按键也到不了应用），所以两种时机复制到的是同一段文字。`AfterKeyUp` 下：键抬起后起一个 50 ms 定时器，宽限内再次按下（自动重复）取消它；停止（松开 / 再按 / UI / 120 s 自动停止）时若还没复制，核心先复制再关麦。
+**采集时机（决定）**：选区是**按下时**选中的那段；复制键在按下时发出，**只有 X11 / XWayland 例外，改为热键的键抬起后 50 ms（`release_grace_ms`）发出**。原因（本机 Xvfb 实测，2026-09-26）：`XGrabKey` 的被动抓取在键按下时变成整个键盘的主动抓取，直到该键抬起为止；期间 XTEST 合成的复制键被送进抓取者（global-hotkey 的根窗口）而不是焦点窗口——实测 `xdotool keydown ctrl alt e` 后 `xdotool key --clearmodifiers ctrl+c` 剪贴板不变，`keyup e` 之后同样的命令立刻复制成功（当时的复制键是 Ctrl+C；换成 Ctrl+Insert 后同一用例照样通过）。Windows `RegisterHotKey` 与 macOS Carbon 热键不抓键盘，按下时复制即可。壳层按会话报告 `SelectionTiming::{AtPress, AfterKeyUp}`；CLI 边沿（没有键）与 UI 边沿在 `AtPress` 下都立即复制。按下到抬起之间选区不会变（焦点不离开目标应用：胶囊 `focusable(false)`，X11 抓取期间的按键也到不了应用），所以两种时机复制到的是同一段文字。`AfterKeyUp` 下：键抬起后起一个 50 ms 定时器，宽限内再次按下（自动重复）取消它；停止（松开 / 再按 / UI / 120 s 自动停止）时若还没复制，核心先复制再关麦。上一段还在处理时按下的键要等它结束才开始录音；那时键已经松开，就在开始时立即复制（`crates/voltip-core/tests/modes.rs@regression_a_question_that_waited_copies_at_once_when_its_key_is_up`）。
 
 **无选区 → 拒绝**：读不到文本（或只有空白）→ `Failed { code: no_selection, message: "没有选中文本" }`，麦克风立即释放、录音不上传、不写历史。`AtPress`（Windows / macOS / Wayland CLI）与 `toggle` / `hold_or_toggle` 短按下，拒绝发生在说指令之前（≈ 按下后 50–300 ms）；X11 的 `hold` 下复制只能在松开时进行，拒绝因此发生在说完之后（录音同样不上传）——需要提前拒绝的 X11 用户可改用 `toggle`。
 
@@ -4266,14 +4266,14 @@ Word 里插入确认读到的光标前文字与粘贴的文字对不上，结论
 - `toggle`：不管这一段由哪个键开始、现在是什么用途，按一下主键就结束并处理。
 - `hold_or_toggle`：没有键按着的录音（短按锁定的、命令行或界面开始的）同样由主键结束；还按着的由松开结束。
 - `hold`：只由开始它的那个键结束。
-- 一段录音切换用途后，新用途自己的快捷键也能结束它。其他功能的键在录音时不起作用。
+- 一段录音切换用途后，新用途自己的快捷键也能结束它。其他功能的键在录音时不起作用；它的松开仍会记下，之后不会被当成还按着。
 - 开始录音的键一直驱动这一段（`Activations` 的驱动键），切换用途不改变按住、锁定和 `extra_recording_ms` 的规则。
 
 **切换用途**：`take_switch_kind { kind }`（悬浮窗上的选择）与第二键都走 `DictationEngine::retarget`。可以互相切换的是 `TakeKind::SWITCHABLE`：听写、翻译、提问。
 
 - 会话、录音设备、样本、开始时间、前台应用和锁定都不变，设备不重新打开，不发出 `Cancelled`。
 - 按新用途重新匹配场景。设备打开之后再切换时，识别方式改为整段；切回听写也保持整段，不会从中途开始边说边输入。
-- 切换到提问时读取选中的文字；切走时丢掉它，晚到的复制结果也不用。
+- 切换到提问时读取选中的文字；切走时丢掉它，晚到的复制结果也不用。第二键把录音或等待中的开始变成提问时，主键和第二键都还按着，复制前先松开它们的修饰键（§19.2）。
 - 有这些情况时不能切换，录音照旧：没有在录音、语音编辑和家居指令、来自手机的听写、录音超过 2 分钟（长录音开始写入磁盘，§22.3）、边说边输入已经写入了文字、没有 AI 服务。`take_switch_kind` 被拒绝时由 `error` 事件说明原因，第二键的切换不成立时忽略这次按键。
 - 例外：没有 AI 服务时用第二键切换，这一段以 `translate_unavailable` 或 `ask_unavailable` 结束：用户按的键已经说明要的不是听写。
 
@@ -4325,7 +4325,7 @@ Word 里插入确认读到的光标前文字与粘贴的文字对不上，结论
 - 同一段录音切换用途：`crates/voltip-core/src/dictation/engine/tests/modes.rs@a_take_that_turns_into_another_kind_keeps_every_sample_of_its_one_recording`（假麦克风的样本逐个核对，设备只打开一次，没有 `Cancelled`）、`@turning_a_take_keeps_its_clock_and_the_same_kind_again_says_nothing`、`@only_a_recording_dictation_translation_or_question_turns`、`@a_take_that_typed_a_sentence_stays_a_dictation`、`@the_selection_is_copied_for_a_question_and_forgotten_after_it`、`@a_copy_that_comes_back_after_the_turn_is_dropped`。
 - 翻译：同一文件的 `@regression_a_translation_that_failed_never_types_the_original`、`@the_target_language_can_change_while_the_take_records`、`@a_kept_translation_is_translated_again`。
 - 提问：`@a_question_about_nothing_selected_is_answered_and_the_answer_stays`、`@regression_a_cut_off_replacement_leaves_the_selection_alone`、`@a_question_in_a_terminal_copies_nothing_and_goes_on`；`crates/voltip-refine/src/ask.rs` 与 `client.rs` 的提示词、首行解析和请求。
-- 按键：`crates/voltip-core/src/dictation/activation.rs@a_second_key_is_about_the_run_of_its_own_press`、`@a_second_key_gives_the_waiting_start_its_kind`，`crates/voltip-core/src/mode_keys.rs`，`crates/voltip-core/tests/modes.rs`（真实核心：三种激活方式、主键结束、等待中的开始、互斥、新安装与已有设置）。
+- 按键：`crates/voltip-core/src/dictation/activation.rs@a_second_key_is_about_the_run_of_its_own_press`、`@a_second_key_gives_the_waiting_start_its_kind`，`crates/voltip-core/src/mode_keys.rs`，`crates/voltip-core/tests/modes.rs`（真实核心：三种激活方式、主键结束、等待中的开始与它的选区、录音时松开的其他键、互斥、新安装与已有设置）。
 - 兼容：`crates/voltip-core/src/sync/wire.rs@regression_a_phone_that_knows_no_translation_still_reads_the_history`。
 - 壳与契约：桌面 `tests/ipc.rs@a_translation_and_a_question_run_through_the_command_layer`、`@the_translation_question_and_pill_settings_persist_through_the_command_layer`，`tests/cli.rs`；`packages/shared/src/modes.test.ts`、`ipc-contract.test.ts` 的 §39 用例；桌面 `Overlay.test.tsx`，两个手机应用的 `Mirror.test.tsx`。
 

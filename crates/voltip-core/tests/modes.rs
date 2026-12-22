@@ -52,6 +52,7 @@ struct Node {
 struct Start {
     injector: FakeInjector,
     transcriber: FakeTranscriber,
+    refiner: FakeRefiner,
     llm: bool,
     host: Option<HostKeys>,
     language: Option<Language>,
@@ -59,7 +60,14 @@ struct Start {
 
 impl Default for Start {
     fn default() -> Self {
-        Self { injector: FakeInjector::paste(), transcriber: FakeTranscriber::ok(FAKE_TRANSCRIPT), llm: true, host: Some(WINDOWS), language: None }
+        Self {
+            injector: FakeInjector::paste(),
+            transcriber: FakeTranscriber::ok(FAKE_TRANSCRIPT),
+            refiner: FakeRefiner::ok(WRITTEN),
+            llm: true,
+            host: Some(WINDOWS),
+            language: None,
+        }
     }
 }
 
@@ -67,7 +75,7 @@ impl Start {
     /// A core over `dir`, read up to its first import list (sent last).
     async fn over(self, dir: &Path) -> Node {
         let (audio, injector) = (Arc::new(FakeAudio::speech()), Arc::new(self.injector));
-        let (refiner, transcriber) = (Arc::new(FakeRefiner::ok(WRITTEN)), Arc::new(self.transcriber));
+        let (refiner, transcriber) = (Arc::new(self.refiner), Arc::new(self.transcriber));
         let (factory_refiner, llm) = (refiner.clone(), self.llm);
         let ports = DictationPorts {
             audio: audio.clone(),
@@ -185,10 +193,15 @@ impl Node {
         let (reply, answer) = Reply::channel();
         self.send(CoreCommand::Answered { command: Box::new(command), reply }).await;
         let result = tokio::time::timeout(STEP, answer).await.expect("an answer").expect("core alive");
-        // The answer comes after the command's events: a marker behind it folds them all.
+        // The answer comes after the command's events.
+        self.settled().await;
+        result
+    }
+
+    /// Everything sent so far is done, and its events are folded: a marker behind it came back.
+    async fn settled(&mut self) {
         self.send(CoreCommand::RefreshDevices).await;
         self.wait(|e| matches!(e, CoreEvent::Devices(_)).then_some(())).await;
-        result
     }
 
     /// The newest entry of `kind`; it may come after the status that ended the take.
@@ -379,6 +392,52 @@ async fn a_press_that_waits_becomes_what_the_second_key_says() {
     assert_eq!(node.audio.starts(), 3);
 }
 
+/// A take of `kind` is being processed until the AI service is let go on; the next press of its
+/// key waits for it.
+async fn processing(kind: TakeKind, injector: FakeInjector) -> Node {
+    let start = Start { injector: injector.with_selection(SELECTION), refiner: FakeRefiner::held(WRITTEN), ..Start::default() };
+    let mut node = start.existing(Activation::Toggle).await;
+    node.press(kind).await;
+    node.recording(kind).await;
+    node.release(kind).await;
+    node.press(kind).await;
+    node.release(kind).await;
+    node.status(|s| matches!(s.phase, DictationPhase::Processing { .. })).await;
+    node
+}
+
+/// A press that waited and became a question copies the selection with the keys of that press let
+/// go of first, as a question made of a recording take does: with the lone key still down, the
+/// copy would go out as another shortcut and the question would lose what it is about.
+#[tokio::test]
+async fn regression_a_question_that_waited_copies_with_the_held_keys_released() {
+    let mut node = processing(DICTATE, FakeInjector::paste()).await;
+    node.press(DICTATE).await;
+    node.join(ASK).await;
+    node.settled().await;
+    node.refiner.release(1);
+    let end = node.ended().await;
+    node.check_end(DICTATE, &end, "the take being processed stays what it is");
+    node.status(|s| s.kind == ASK && s.has_selection).await;
+    assert_eq!(node.injector.copies(), [vec![Modifier::Alt]]);
+}
+
+/// Where the copy waits for the key to come up (X11), a question whose key is up again before it
+/// starts has nothing to wait for: the selection is copied as the recording starts, not when it
+/// ends.
+#[tokio::test]
+async fn regression_a_question_that_waited_copies_at_once_when_its_key_is_up() {
+    let mut node = processing(ASK, FakeInjector::paste().after_key_up()).await;
+    node.press(ASK).await;
+    node.release(ASK).await;
+    node.settled().await;
+    node.refiner.release(1);
+    let end = node.ended().await;
+    node.check_end(ASK, &end, "the question being processed");
+    let asking = node.status(|s| s.session > end.session && s.has_selection).await;
+    assert!(matches!(asking.phase, DictationPhase::Listening { .. }), "{asking:?}");
+}
+
 // ---------------- the main key ends everything (§39.4) ----------------
 
 /// In `toggle`, and in `hold_or_toggle` once a short press locked the take, the main key ends
@@ -412,6 +471,30 @@ async fn the_main_key_ends_a_take_of_any_kind() {
     node.press(DICTATE).await;
     let end = node.ended().await;
     node.check_end(TRANSLATE, &end, "from the command line");
+}
+
+/// A key that is let go of while another key's take is recording is up all the same: a take that
+/// starts from the command line afterwards has no key held, so the main key ends it.
+#[tokio::test]
+async fn regression_a_release_during_another_take_is_remembered() {
+    let mut node = Start::default().existing(Activation::HoldOrToggle).await;
+    node.press(TRANSLATE).await;
+    node.recording(TRANSLATE).await;
+    node.send(CoreCommand::DictationStop).await;
+    node.ended().await;
+    node.press(DICTATE).await;
+    node.recording(DICTATE).await;
+    node.release(TRANSLATE).await;
+    // Held for longer than the threshold: the dictation ends with its key.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    node.release(DICTATE).await;
+    let end = node.ended().await;
+    node.check_end(DICTATE, &end, "the dictation in between");
+    node.key(true, EdgeSource::Cli, TRANSLATE, false, None).await;
+    node.recording(TRANSLATE).await;
+    node.press(DICTATE).await;
+    let end = node.ended().await;
+    node.check_end(TRANSLATE, &end, "no key holds it");
 }
 
 /// The other chords say nothing about a take they did not start; and while a key is held, the take

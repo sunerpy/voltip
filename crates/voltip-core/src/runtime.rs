@@ -2462,20 +2462,22 @@ impl Runtime {
         }
     }
 
-    /// A voice edit (docs/dictation.md §19) or a question (§39.3) started by its key or from the
-    /// command line: the microphone opens for the instruction and the selection is copied — at
-    /// once where the platform allows it and for a keyless (CLI) edge, otherwise after the key is up
-    /// ([`Runtime::selection_key_edge`]). A key edge passes the hotkey's modifiers along: the user
-    /// may still hold them when the copy chord goes out.
-    fn selection_take_start(&mut self, kind: TakeKind, source: EdgeSource) -> Result<(), CoreError> {
+    /// A voice edit (docs/dictation.md §19) or a question (§39.3) started by `driver`'s key or from
+    /// the command line: the microphone opens for the instruction and the selection is copied — at
+    /// once where the platform allows it, for a keyless (CLI) edge and when the key is up again (the
+    /// press waited for the last take), otherwise after the key is up
+    /// ([`Runtime::selection_key_edge`]). A key edge passes the modifiers of the press along: the
+    /// user may still hold them when the copy chord goes out.
+    fn selection_take_start(&mut self, kind: TakeKind, driver: TakeKind, source: EdgeSource) -> Result<(), CoreError> {
         self.check_recogniser()?;
         let held = match source {
             EdgeSource::Cli => Vec::new(),
+            EdgeSource::Hotkey | EdgeSource::Ui if kind != driver => self.second_key_modifiers(kind),
             EdgeSource::Hotkey | EdgeSource::Ui => self.chord_modifiers(kind),
         };
         let fx = if kind == TakeKind::Edit { self.dictation.start_edit(held)? } else { self.dictation.start_ask(held)? };
         self.apply_dictation(fx);
-        if source == EdgeSource::Cli || self.dictation.selection_timing() == SelectionTiming::AtPress {
+        if source == EdgeSource::Cli || self.dictation.selection_timing() == SelectionTiming::AtPress || !self.activation.machine_ref(driver).is_held() {
             self.dictation.capture_selection();
         }
         Ok(())
@@ -2609,6 +2611,14 @@ impl Runtime {
         }
         let Some(phase) = self.phase_for_edge(purpose, edge) else {
             tracing::info!(purpose = purpose.as_str(), pressed = edge.pressed, "hotkey edge dropped: a take of another kind is running");
+            if !edge.pressed && edge.source != EdgeSource::Cli {
+                // It says nothing about the take, but the key is up: a machine that missed it would
+                // hold on to a press that is over.
+                self.activation.machine(purpose).feed(edge, PhaseHint::Processing);
+                if purpose == TakeKind::Dictation {
+                    self.dictation.set_key_held(false);
+                }
+            }
             return Ok(());
         };
         let intents = self.activation.machine(purpose).feed(edge, phase);
@@ -2659,14 +2669,7 @@ impl Runtime {
         if joined != Joined::Run {
             return Ok(());
         }
-        // Both keys are down: a copy of the selection lets their modifiers go first (§19.1).
-        let combo = match kind {
-            TakeKind::Translate => self.settings.translate_combo,
-            TakeKind::Ask => self.settings.ask_combo,
-            TakeKind::Dictation | TakeKind::Edit | TakeKind::Home => None,
-        };
-        let held = self.settings.solo_key.and_then(solo_modifier).into_iter().chain(combo.and_then(combo_modifier)).collect();
-        match self.retarget(kind, held) {
+        match self.retarget(kind, self.second_key_modifiers(kind)) {
             // The key asked for this kind of take, so the dictation it began is not what it meant:
             // the take ends and says what is missing, as it does when a chord starts it.
             Err(e @ (DictationError::TranslateUnavailable(_) | DictationError::AskUnavailable(_))) => {
@@ -2726,6 +2729,17 @@ impl Runtime {
             held.push(solo);
         }
         held
+    }
+
+    /// The modifiers that are down while `kind`'s second key is held next to the lone key: a copy of
+    /// the selection lets them go first (docs/dictation.md §19.1).
+    fn second_key_modifiers(&self, kind: TakeKind) -> Vec<Modifier> {
+        let combo = match kind {
+            TakeKind::Translate => self.settings.translate_combo,
+            TakeKind::Ask => self.settings.ask_combo,
+            TakeKind::Dictation | TakeKind::Edit | TakeKind::Home => None,
+        };
+        self.settings.solo_key.and_then(solo_modifier).into_iter().chain(combo.and_then(combo_modifier)).collect()
     }
 
     /// The copy side of an edge of the key that drives a voice edit or a question (docs/
@@ -2812,7 +2826,7 @@ impl Runtime {
         let before = self.activation.driver.replace(driver);
         let started = match kind {
             TakeKind::Dictation => self.dictation_start(),
-            TakeKind::Edit | TakeKind::Ask => self.selection_take_start(kind, source),
+            TakeKind::Edit | TakeKind::Ask => self.selection_take_start(kind, driver, source),
             TakeKind::Home => self.home_start(),
             TakeKind::Translate => self.translate_start(),
         };
