@@ -48,7 +48,7 @@ pub mod solo_key;
 pub mod tray;
 pub mod windows;
 
-pub use permissions::{Permission, PermissionReport, PermissionState, PollPlan, PollStep, Poller, onboarding_gate};
+pub use permissions::{Permission, PermissionReport, PermissionState, PollPlan, PollStep, Poller, av_refused, onboarding_gate};
 pub use windows::{InjectDecision, InjectPreflight, IntegrityLevel};
 
 /// The operating system this binary was compiled for, as the wire names it.

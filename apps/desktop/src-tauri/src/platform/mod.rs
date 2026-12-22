@@ -177,8 +177,8 @@ pub async fn permissions_status() -> PermissionReport {
     }
 }
 
-/// Ask the OS for `permission`: on macOS the system prompt (microphone) or the Accessibility prompt
-/// that opens System Settings; on Windows the microphone privacy page
+/// Ask the OS for `permission`: on macOS the system prompt (microphone; its settings page after a
+/// refusal) or the Accessibility prompt that opens System Settings; on Windows the microphone privacy page
 /// of Settings (Windows never prompts a desktop app). Everything else is an accepted no-op, so the
 /// webview needs no platform branch.
 pub async fn permissions_request(permission: Permission) -> Result<(), String> {

@@ -296,6 +296,14 @@ describe("the services at work, each opened in place", () => {
     expect(await screen.findByTestId("page-ai")).toBeInTheDocument();
   });
 
+  it("regression: a line with room for a letter or two of the model leaves it out", async () => {
+    // At a large text size the row read 「AI 润色 q…」: a letter, and nothing it could stand for.
+    renderApp();
+    const model = await screen.findByTestId("home-engine-model");
+    expect(model.parentElement).toHaveClass("hidden", "@min-[4em]/line:flex");
+    expect(model.parentElement?.parentElement).toHaveClass("@container/line", "flex-1");
+  });
+
   it("系统音频 takes the microphone's place with the output it records", async () => {
     const user = userEvent.setup();
     const { backend } = renderApp({

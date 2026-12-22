@@ -73,6 +73,13 @@ impl PermissionState {
     }
 }
 
+/// Whether an `AVAuthorizationStatus` is an answer already given against the app (1 `restricted`,
+/// 2 `denied`; 0 is "never asked", 3 `authorized`). macOS shows its prompt once: after that, a
+/// request does nothing at all, and only System Settings can change the answer.
+pub const fn av_refused(status: isize) -> bool {
+    matches!(status, 1 | 2)
+}
+
 /// The `permissions_status` answer: one state per permission plus the host it was measured on.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PermissionReport {
@@ -285,6 +292,14 @@ mod tests {
         let r = mac.with(Permission::Accessibility, Granted);
         assert_eq!(r.get(Permission::Accessibility), Granted);
         assert_eq!(r.get(Permission::Microphone), NotDetermined);
+    }
+
+    #[test]
+    fn regression_a_refused_microphone_is_told_from_one_never_asked_about() {
+        // "Open system settings" asked macOS for its prompt again after a refusal: nothing came.
+        assert_eq!([0, 1, 2, 3].map(av_refused), [false, true, true, false]);
+        // An answer this program does not know is not a refusal: the system decides what to show.
+        assert!(!av_refused(4));
     }
 
     #[test]

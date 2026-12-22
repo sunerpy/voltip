@@ -267,7 +267,7 @@ export function Home() {
         <div
           ref={aside}
           data-testid="home-aside"
-          className="grid min-w-0 grid-cols-1 items-start gap-4 @min-[44rem]:grid-cols-2 @min-[60rem]:flex @min-[60rem]:flex-col @min-[60rem]:items-stretch">
+          className="grid min-w-0 grid-cols-1 gap-4 @min-[44rem]:grid-cols-2 @min-[60rem]:flex @min-[60rem]:flex-col">
           <StatsCard now={now} />
           <ServicesCard
             source={source}

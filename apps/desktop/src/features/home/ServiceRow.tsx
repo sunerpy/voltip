@@ -27,10 +27,11 @@ export interface ServiceRowProps {
 const GLYPH = "bg-fn-talk-soft text-fn-talk-icon";
 
 /** The parts of a row's line. The first is cut when it is too long; a later one that has no room
- *  beside it is left out whole, and the panel says it. */
+ *  beside it is left out whole, and so is all of it where only a letter or two would show: the panel
+ *  says it. */
 export function ServiceLine({ children }: { children: ReactNode }) {
   return (
-    <span className="flex h-[1.5em] min-w-0 flex-wrap content-start items-center gap-x-1 overflow-hidden leading-normal [&>*]:max-w-full [&>*]:truncate">
+    <span className="hidden h-[1.5em] min-w-0 flex-wrap content-start items-center gap-x-1 overflow-hidden leading-normal [&>*]:max-w-full [&>*]:truncate @min-[4em]/line:flex">
       {children}
     </span>
   );
@@ -108,7 +109,7 @@ export function ServiceRow({
         <h3 className="min-w-[4.2em] shrink-0 text-body font-medium whitespace-nowrap text-fg">
           {name}
         </h3>
-        <div className="min-w-0 flex-1 text-aux text-fg-muted">{children}</div>
+        <div className="@container/line min-w-0 flex-1 text-aux text-fg-muted">{children}</div>
         {tags}
       </div>
       {controls !== undefined && (
