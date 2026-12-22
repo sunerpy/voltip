@@ -227,6 +227,26 @@ describe("Toggle / Segmented / Select", () => {
     expect([...both].map((icon) => icon.getAttribute("data-icon"))).toEqual(["mic", "speaker"]);
   });
 
+  it("regression: a field for a key or an address sets a placeholder of words in the interface's font", () => {
+    // 「已保存 · 留空则不改」 stood far apart in the code font's wide blanks.
+    render(
+      <>
+        <Input mono placeholder="已保存 · 留空则不改" />
+        <Input mono placeholder="Saved; leave blank to keep it" />
+        <Textarea mono placeholder="输入文字" />
+        <Input mono placeholder="http://127.0.0.1:8000/v1" />
+        <Input mono placeholder="localhost, corp.example.com, 10.0.0.0/8" />
+      </>,
+    );
+    for (const words of ["已保存 · 留空则不改", "Saved; leave blank to keep it", "输入文字"])
+      expect(screen.getByPlaceholderText(words)).toHaveClass("mono", "placeholder:font-ui");
+    // What it is an example of is set as it will be typed.
+    for (const value of ["http://127.0.0.1:8000/v1", "localhost, corp.example.com, 10.0.0.0/8"]) {
+      expect(screen.getByPlaceholderText(value)).toHaveClass("mono");
+      expect(screen.getByPlaceholderText(value)).not.toHaveClass("placeholder:font-ui");
+    }
+  });
+
   it("select emits typed values", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();

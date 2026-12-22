@@ -29,6 +29,13 @@ const SIZE_CLASS = {
   lg: "h-11 text-body",
 } as const;
 
+/** The fonts of a field that takes a key, an address or an id: what is typed in the code font, and
+ *  its placeholder too when that is an example of it. A placeholder of words is read, not typed. */
+function monoClass(placeholder: string | undefined): string {
+  const words = placeholder !== undefined && /\p{Script=Han}|\p{L} \p{L}/u.test(placeholder);
+  return words ? "mono placeholder:font-ui" : "mono";
+}
+
 export function Input({
   icon,
   keys,
@@ -82,7 +89,7 @@ export function Input({
           aria-describedby={error ? errorId : undefined}
           className={cx(
             "min-w-0 flex-1 bg-transparent outline-none placeholder:text-fg-subtle",
-            mono && "mono",
+            mono && monoClass(rest.placeholder),
             // Over the field's touch target, so a tap on the text still places the caret.
             touch && "relative",
           )}
@@ -125,7 +132,7 @@ export function Textarea({ mono = false, label, className, id, ...rest }: Textar
         className={cx(
           "w-full resize-none rounded-inner border border-field-edge bg-field p-3 text-body leading-normal outline-none",
           "placeholder:text-fg-subtle focus:border-accent-text focus:shadow-[0_0_0_3px_var(--accent-soft)]",
-          mono && "mono",
+          mono && monoClass(rest.placeholder),
           touch && "touch-manipulation",
         )}
         {...rest}
