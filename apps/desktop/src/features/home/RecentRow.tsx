@@ -1,6 +1,5 @@
 import {
   type HistoryEntry,
-  type TakeKind,
   clockLabel,
   dayLabel,
   formatCount,
@@ -19,11 +18,11 @@ import {
 import {
   Button,
   FunctionIcon,
-  type FunctionKind,
   Icon,
   IconButton,
   Menu,
   Progress,
+  TAKE_FUNCTIONS,
   cx,
   useBackend,
   useHistoryProcess,
@@ -35,14 +34,6 @@ import { polishSetupRoute, useRouter } from "../../app/router";
 import { copyWithToast, useShell } from "../../app/shell-context";
 import { pasteWithToast } from "../history/paste";
 import { AppTile } from "./AppTile";
-
-const FUNCTION: Readonly<Record<TakeKind, FunctionKind>> = {
-  dictation: "talk",
-  translate: "translate",
-  ask: "ask",
-  edit: "edit",
-  home: "home",
-};
 
 const PASTE_AGAIN =
   "inline-flex h-control-sm shrink-0 items-center gap-1.5 rounded-control border border-fn-talk/35 bg-fn-talk-soft px-3 text-control font-medium text-fn-talk-text transition-colors hover:border-fn-talk/60 disabled:cursor-not-allowed disabled:opacity-50";
@@ -467,7 +458,7 @@ export function RecentRow({
           data-testid="home-kind"
           data-kind={entry.kind}>
           <FunctionIcon
-            kind={FUNCTION[entry.kind]}
+            kind={TAKE_FUNCTIONS[entry.kind]}
             size={32}
             {...(kind === undefined ? {} : { label: kind })}
           />

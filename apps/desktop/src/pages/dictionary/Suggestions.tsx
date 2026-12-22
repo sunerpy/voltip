@@ -412,7 +412,6 @@ export function SuggestionsPanel({ view, onShowEntry }: SuggestionsPanelProps) {
       ),
       width: 32,
       align: "center",
-      mono: false,
       cell: (s) => {
         const key = suggestionKey(s);
         const action = actions.get(key);
@@ -445,7 +444,6 @@ export function SuggestionsPanel({ view, onShowEntry }: SuggestionsPanelProps) {
     {
       id: "pair",
       header: t("dictionary.suggestions.column.pair"),
-      mono: false,
       // The header and a short pair stay whole when the window is narrow.
       minWidth: 160,
       cell: (s) => (
@@ -472,13 +470,12 @@ export function SuggestionsPanel({ view, onShowEntry }: SuggestionsPanelProps) {
       header: t("dictionary.suggestions.column.count"),
       width: 56,
       align: "right",
-      cell: (s) => ({ type: "mono", text: String(s.count) }),
+      cell: (s) => ({ type: "text", text: String(s.count) }),
     },
     {
       id: "last",
       header: t("dictionary.suggestions.column.last"),
       fit: true,
-      mono: false,
       cell: (s) => ({
         type: "text",
         text: relativeTime(Math.floor(s.last_at_ms / 1000), now, locale),
@@ -490,7 +487,6 @@ export function SuggestionsPanel({ view, onShowEntry }: SuggestionsPanelProps) {
       header: "",
       fit: true,
       align: "right",
-      mono: false,
       cell: (s) => {
         const key = suggestionKey(s);
         return (
@@ -562,10 +558,12 @@ export function SuggestionsPanel({ view, onShowEntry }: SuggestionsPanelProps) {
     ) : load.kind === "failed" ? (
       <EmptyState
         compact
+        icon="alert"
         title={t("dictionary.suggestions.loadFailed", { message: load.message })}
       />
     ) : load.answer.status === "history_off" ? (
       <EmptyState
+        icon="history"
         title={t("dictionary.suggestions.empty.historyOffTitle")}
         actions={
           <Button
@@ -580,11 +578,12 @@ export function SuggestionsPanel({ view, onShowEntry }: SuggestionsPanelProps) {
         {t("dictionary.suggestions.empty.historyOff")}
       </EmptyState>
     ) : load.answer.refined === 0 && load.answer.edited === 0 ? (
-      <EmptyState title={t("dictionary.suggestions.empty.noPolishedTitle")}>
+      <EmptyState icon="sparkles" title={t("dictionary.suggestions.empty.noPolishedTitle")}>
         {t("dictionary.suggestions.empty.noPolished")}
       </EmptyState>
     ) : load.answer.total > 0 && view.filter === "repeated" ? (
       <EmptyState
+        icon="book"
         title={t("dictionary.suggestions.empty.noneRepeatedTitle")}
         actions={
           <Button
@@ -598,7 +597,7 @@ export function SuggestionsPanel({ view, onShowEntry }: SuggestionsPanelProps) {
         {t("dictionary.suggestions.empty.noneRepeated", { n: load.answer.total })}
       </EmptyState>
     ) : (
-      <EmptyState title={t("dictionary.suggestions.empty.noneTitle")}>
+      <EmptyState icon="book" title={t("dictionary.suggestions.empty.noneTitle")}>
         {load.answer.edited === 0
           ? t("dictionary.suggestions.empty.none", { n: load.answer.refined })
           : load.answer.refined === 0
@@ -653,7 +652,7 @@ export function SuggestionsPanel({ view, onShowEntry }: SuggestionsPanelProps) {
 
   return (
     <>
-      <Card padding="sm" className="flex flex-col" data-testid="suggestions-explain">
+      <Card className="flex flex-col" data-testid="suggestions-explain">
         <div className="text-body font-medium text-fg">
           {t("dictionary.suggestions.explainTitle")}
         </div>
@@ -681,13 +680,14 @@ export function SuggestionsPanel({ view, onShowEntry }: SuggestionsPanelProps) {
           </div>
         )}
       </Card>
-      <Panel eyebrow={t("dictionary.suggestions.list")} padding="sm" right={tools}>
+      <Panel eyebrow={t("dictionary.suggestions.list")} right={tools}>
         <SelectionBar view={view} />
         <BatchNotices view={view} />
         {visible.length === 0 ? (
           empty
         ) : (
           <Table
+            bleed
             label={t("dictionary.suggestions.table")}
             columns={columns}
             rows={visible}
@@ -696,7 +696,9 @@ export function SuggestionsPanel({ view, onShowEntry }: SuggestionsPanelProps) {
           />
         )}
         {footer !== undefined && (
-          <div className="mono mt-2 text-caption text-fg-subtle" data-testid="suggestions-footer">
+          <div
+            className="tabular-nums mt-2 text-caption text-fg-subtle"
+            data-testid="suggestions-footer">
             {footer}
           </div>
         )}

@@ -56,8 +56,13 @@ describe("Devices page", () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
     mount();
     const page = await screen.findByTestId("page-devices");
-    expect(page).toHaveClass("mx-auto", "w-full", "max-w-[1440px]", "p-6", "grid-cols-1");
-    expect(page.className).toMatch(/lg:grid-cols-\[minmax\(0,1fr\)_minmax\(300px,380px\)\]/);
+    expect(page).toHaveClass("mx-auto", "w-full", "max-w-[1440px]", "p-6");
+    // Two columns where the page has room for them, whatever the text size.
+    const split = page.querySelector(".grid");
+    expect(split).toHaveClass("grid-cols-1");
+    expect(split?.className).toMatch(
+      /@min-\[56rem\]:grid-cols-\[minmax\(0,1fr\)_minmax\(300px,380px\)\]/,
+    );
     expect(fixedSizeOffenders(page)).toEqual([]);
     // The pairing panel's QR / code / countdown state and the key-exchange state are fluid too.
     await user.click(screen.getByRole("button", { name: /^开始配对/ }));

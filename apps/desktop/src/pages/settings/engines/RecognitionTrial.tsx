@@ -56,7 +56,7 @@ export function RecognitionTrial() {
       </div>
       <p className="text-aux text-fg-muted">{blocked ?? t("engines.trial.help")}</p>
       {newest !== undefined && blocked === undefined && (
-        <span className="mono text-caption text-fg-subtle">
+        <span className="tabular-nums text-caption text-fg-subtle">
           {t("engines.trial.recording", { length: formatTakeLength(newest.duration_ms, locale) })}
         </span>
       )}

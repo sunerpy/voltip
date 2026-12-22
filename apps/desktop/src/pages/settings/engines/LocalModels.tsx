@@ -51,7 +51,7 @@ export function LocalModels() {
       anchor="local_models"
       data-testid="local-models"
       aside={
-        <span className="mono text-caption text-fg-muted">
+        <span className="tabular-nums text-caption text-fg-muted">
           {t("engines.installedCount", { installed, total: models.length })}
         </span>
       }>
@@ -260,15 +260,13 @@ export function ModelCard({ model }: ModelCardProps) {
               {t("model.action.remove")}
             </Button>
           )}
-          <span className="mono ml-auto truncate text-caption text-fg-subtle">{size}</span>
+          <span className="tabular-nums ml-auto truncate text-caption text-fg-subtle">{size}</span>
         </>
       }>
       <div className="flex flex-wrap gap-1.5">
-        <Badge mono>{engineLabel}</Badge>
-        <Badge mono title={languages.title}>
-          {languages.text}
-        </Badge>
-        <Badge mono>{size}</Badge>
+        <Badge>{engineLabel}</Badge>
+        <Badge title={languages.title}>{languages.text}</Badge>
+        <Badge>{size}</Badge>
       </div>
       <p className="text-aux leading-normal text-fg-muted">{modelDescription(model, locale)}</p>
       {terms !== undefined && (
@@ -301,7 +299,7 @@ export function ModelCard({ model }: ModelCardProps) {
       {model.state.kind === "verifying" && (
         <div className="flex flex-col gap-1" data-testid="verifying-row">
           <Progress indeterminate size={6} label={t("model.state.verifying")} />
-          <div className="mono text-caption text-fg-subtle">{t("model.verifyingNote")}</div>
+          <div className="tabular-nums text-caption text-fg-subtle">{t("model.verifyingNote")}</div>
         </div>
       )}
       {model.state.kind === "failed" && (
@@ -322,7 +320,7 @@ export function ModelCard({ model }: ModelCardProps) {
         ))}
       {model.state.kind === "installed" && (
         <div
-          className="mono flex flex-col gap-0.5 text-caption text-fg-muted"
+          className="tabular-nums flex flex-col gap-0.5 text-caption text-fg-muted"
           data-testid="model-installed">
           <span>
             {t("model.installedAt", {

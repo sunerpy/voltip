@@ -200,7 +200,9 @@ export function DisplayPart() {
                 appearance.setLocal({ fontSizePx: appearance.local.fontSizePx - 1 });
               }}
             />
-            <span className="mono w-14 text-center text-body text-fg" data-testid="font-size">
+            <span
+              className="tabular-nums w-14 text-center text-body text-fg"
+              data-testid="font-size">
               {appearance.local.fontSizePx} px
             </span>
             <IconButton
@@ -257,7 +259,9 @@ export function DisplayPart() {
             {engines.asr_ready ? t("settings.appearance.ready") : t("settings.appearance.notReady")}
           </LampText>
           <Keycaps keys={settings.hotkey.replaceAll("+", " ")} />
-          <span className="mono ml-auto text-caption text-fg-muted" data-testid="preview-latency">
+          <span
+            className="tabular-nums ml-auto text-caption text-fg-muted"
+            data-testid="preview-latency">
             {last === undefined
               ? t("settings.appearance.previewNoLatency")
               : t("settings.appearance.previewLatency", { ms: entryLatencyMs(last) })}

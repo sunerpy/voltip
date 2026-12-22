@@ -51,7 +51,7 @@ export function ScenesPart() {
             setEditing({ scene });
           }}
         />
-        <div className="mono text-caption text-fg-subtle">
+        <div className="tabular-nums text-caption text-fg-subtle">
           {t("settings.scenes.footnote", { limit: MAX_SCENES })}
         </div>
       </SettingsPart>

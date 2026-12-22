@@ -696,7 +696,7 @@ function ActivityRow({
         title={text}>
         {text}
       </span>
-      <span className="mono shrink-0 text-caption text-fg-subtle">
+      <span className="tabular-nums shrink-0 text-caption text-fg-subtle">
         {relativeTime(Math.floor(activity.at_ms / 1000), now, locale)}
       </span>
       {activity.undone ? (

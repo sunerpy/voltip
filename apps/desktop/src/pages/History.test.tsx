@@ -162,7 +162,11 @@ describe("History page keys and retention", () => {
     expect(await screen.findByText("已粘贴到上一个窗口")).toBeInTheDocument();
     await user.click(within(secondRow).getByRole("button", { name: "复制这条结果" }));
     expect(writeText).toHaveBeenCalledWith(second.text);
-    // The selection stayed on the newest row.
+    // The selection stayed on the newest row, which alone has the chosen row's tint.
+    const chosen = within(log)
+      .getAllByTestId("history-row")
+      .filter((row) => row.classList.contains("row-selected"));
+    expect(chosen.map((row) => row.dataset.entryId)).toEqual([newest.id]);
     expect(within(log).getByRole("button", { pressed: true })).toHaveTextContent(newest.text);
   });
 
@@ -621,7 +625,12 @@ describe("History page", () => {
     await user.click(screen.getByRole("radio", { name: "未插入" }));
     // The clipboard row says so in two words; its reason is only in the entry's note.
     const unsent = screen.getByRole("list", { name: "听写记录" });
-    expect(await within(unsent).findByText(/· 已复制到剪贴板$/)).toBeInTheDocument();
+    expect(await within(unsent).findByText("已复制到剪贴板")).toBeInTheDocument();
+    expect(
+      within(unsent)
+        .getAllByTestId("history-row-meta")
+        .some((meta) => meta.textContent.endsWith("· 已复制到剪贴板")),
+    ).toBe(true);
     expect(within(unsent).queryByText(/目标窗口没有焦点/)).toBeNull();
     expect(screen.getByText(/失败 · 目标窗口已丢失/)).toBeInTheDocument();
     await user.click(screen.getByRole("radio", { name: "已收藏" }));

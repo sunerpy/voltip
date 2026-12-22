@@ -110,7 +110,7 @@ export function LongEntryTools({
             size={2}
             className="w-[160px]"
           />
-          <span className="mono text-caption text-fg-muted">
+          <span className="tabular-nums text-caption text-fg-muted">
             {t("history.long.running", { done: view.done, total: view.total })}
           </span>
         </div>

@@ -879,7 +879,9 @@ export function KnownCard({ mark, anchor, onClose, onOpenDictionary }: KnownCard
           {entry.heard_as.join(HEARD_AS_JOINER)}
         </dd>
         <dt className="text-fg-muted">{t("history.fix.known.hits")}</dt>
-        <dd className="mono">{t("history.fix.known.hitsValue", { n: hits.get(entry.id) ?? 0 })}</dd>
+        <dd className="tabular-nums">
+          {t("history.fix.known.hitsValue", { n: hits.get(entry.id) ?? 0 })}
+        </dd>
       </dl>
       <div className="mt-4 flex justify-end">
         <Button size="md" icon="book" data-autofocus="" onClick={onOpenDictionary}>

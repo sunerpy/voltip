@@ -54,16 +54,13 @@ export function RecentCard({
       </div>
       <div ref={list} className="mt-1 px-2.5" data-testid="home-recent-list">
         {entries.length === 0 ? (
-          <EmptyState
-            icon="mic"
-            title={t("home.recent.emptyTitle")}
-            mono={
-              talk === undefined
-                ? undefined
-                : activationHint(state.settings.activation, talk.join("+"), locale)
-            }
-            className="min-h-[160px]">
+          <EmptyState icon="mic" title={t("home.recent.emptyTitle")} className="min-h-[160px]">
             {t("home.recent.emptyBody")}
+            {talk !== undefined && (
+              <span className="mt-1 block text-aux">
+                {activationHint(state.settings.activation, talk.join("+"), locale)}
+              </span>
+            )}
           </EmptyState>
         ) : (
           groupByDay(shown, now, locale).map((group) => (

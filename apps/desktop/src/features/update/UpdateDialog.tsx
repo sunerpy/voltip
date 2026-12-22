@@ -128,7 +128,7 @@ export function UpdateDialog({ open, onClose }: UpdateDialogProps) {
       <div className="flex flex-col gap-4" data-testid="update-dialog" data-state={update.state}>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-aux text-fg-muted">
           {current.length > 0 && (
-            <span className="mono" data-testid="update-current">
+            <span className="tabular-nums" data-testid="update-current">
               {t("update.current", { version: current })}
             </span>
           )}
@@ -173,7 +173,7 @@ export function UpdateDialog({ open, onClose }: UpdateDialogProps) {
                 progress: downloadProgress(update.received, update.total),
               })}
             />
-            <div className="mono flex flex-wrap gap-x-3 text-caption text-fg-muted">
+            <div className="tabular-nums flex flex-wrap gap-x-3 text-caption text-fg-muted">
               <span>{downloadProgress(update.received, update.total)}</span>
               {update.total !== undefined && (
                 <span>

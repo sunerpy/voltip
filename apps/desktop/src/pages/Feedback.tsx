@@ -199,7 +199,7 @@ export function FeedbackDialog() {
           <h2 id={TITLE_ID} className="text-section font-semibold text-fg">
             {t("feedback.title")}
           </h2>
-          <span className="mono ml-auto flex items-center gap-1.5 text-caption text-fg-subtle">
+          <span className="tabular-nums ml-auto flex items-center gap-1.5 text-caption text-fg-subtle">
             <Keycap size="sm">Esc</Keycap> {t("settings.escClose")}
           </span>
           <IconButton icon="close" label={t("settings.close")} onClick={close} />
@@ -234,7 +234,7 @@ export function FeedbackDialog() {
                   }}
                 />
                 <span
-                  className="mono self-end text-caption text-fg-subtle"
+                  className="tabular-nums self-end text-caption text-fg-subtle"
                   data-testid="feedback-count">
                   {t("feedback.count", { n: message.length, max: FEEDBACK_MESSAGE_MAX })}
                 </span>
@@ -298,7 +298,7 @@ export function FeedbackDialog() {
                             <span className="min-w-0 flex-1 truncate text-fg" title={file.name}>
                               {file.name}
                             </span>
-                            <span className="mono shrink-0 text-fg-subtle">
+                            <span className="tabular-nums shrink-0 text-fg-subtle">
                               {attachmentSize(file.size)}
                             </span>
                             <IconButton

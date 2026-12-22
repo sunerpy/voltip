@@ -12,7 +12,7 @@ import {
   isImported,
   replacedSelection,
 } from "@voltip/shared";
-import { Button, Lamp, type LampTone, useBackend, useI18n, useUiState } from "@voltip/ui";
+import { Button, cx, useBackend, useI18n, useUiState } from "@voltip/ui";
 import { textChars } from "../../features/history/stats";
 
 /** The detail of a voice edit (docs/dictation.md §19.5) and of a question (§39.3): what was said as
@@ -119,12 +119,12 @@ export function VocabularyHits({
   );
 }
 
-/** One step of a take's timeline: its words, how long it took, its colour in the bar. */
+/** One step of a take's timeline: its words, how long it took, its colour in the bar and
+ *  beside its words. */
 interface TimelineStep {
   key: "open" | "wait" | "record" | "tail" | "asr" | "refine" | "insert";
   ms: number;
   bar: string;
-  lamp: LampTone;
 }
 
 /** The steps of a take's timeline in order (docs/dictation.md §30.1): the microphone's opening,
@@ -134,8 +134,8 @@ interface TimelineStep {
  *  a device that delivered while it opened counts as open by its first samples. */
 export function timelineSteps(timing: TakeTiming): TimelineStep[] {
   const steps: TimelineStep[] = [];
-  const add = (key: TimelineStep["key"], ms: number, bar: string, lamp: LampTone) => {
-    steps.push({ key, ms: Math.max(0, ms), bar, lamp });
+  const add = (key: TimelineStep["key"], ms: number, bar: string) => {
+    steps.push({ key, ms: Math.max(0, ms), bar });
   };
   let at = 0;
   const until = (end: number) => {
@@ -145,17 +145,23 @@ export function timelineSteps(timing: TakeTiming): TimelineStep[] {
   };
   const { device_open_ms: open, first_audio_ms: audio, released_ms: released } = timing;
   if (open !== undefined)
-    add("open", until(audio === undefined ? open : Math.min(open, audio)), "bg-fg-subtle", "idle");
-  if (open !== undefined && audio !== undefined) add("wait", until(audio), "bg-led-off", "off");
+    add("open", until(audio === undefined ? open : Math.min(open, audio)), "bg-fg-subtle");
+  if (open !== undefined && audio !== undefined) add("wait", until(audio), "bg-led-off");
   if (released !== undefined) {
-    add("record", until(released), "bg-accent/35", "accent");
-    add("tail", until(released + timing.tail_ms), "bg-accent-soft", "accent");
+    add("record", until(released), "bg-fn-ok");
+    add("tail", until(released + timing.tail_ms), "bg-fn-ok/45");
   }
-  add("asr", timing.asr_ms, "bg-primary", "neutral");
-  if (timing.refine_ms !== undefined) add("refine", timing.refine_ms, "bg-accent", "accent");
-  add("insert", timing.insert_ms, "bg-warning-fill", "warn");
+  add("asr", timing.asr_ms, "bg-fn-talk");
+  if (timing.refine_ms !== undefined) add("refine", timing.refine_ms, "bg-fn-polish");
+  add("insert", timing.insert_ms, "bg-warning-fill");
   return steps;
 }
+
+function Swatch({ color }: { color: string }) {
+  return <span aria-hidden className={cx("size-1.5 shrink-0 rounded-full", color)} />;
+}
+
+const BAR = "mt-2 flex h-3 w-full gap-0.5 overflow-hidden rounded-pill bg-inset";
 
 /** 时间线 (docs/dictation.md §30.1): where a take's time went, from the key press (or a 重新识别's
  *  start) to the result, as a bar and the steps' milliseconds. */
@@ -176,18 +182,15 @@ function Timeline({ timing, t }: { timing: TakeTiming; t: TFunction }) {
             : "history.timing.timeline",
         )}
       </div>
-      <div
-        className="mt-2 flex h-3 w-full overflow-hidden rounded-pill bg-inset"
-        role="img"
-        aria-label={t("history.timing.label")}>
+      <div className={BAR} role="img" aria-label={t("history.timing.label")}>
         {steps.map((step) => (
           <span key={step.key} className={step.bar} style={{ width: pct(step.ms) }} />
         ))}
       </div>
-      <div className="mono mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-caption text-fg-muted">
+      <div className="mt-1.5 tabular-nums flex flex-wrap items-center gap-x-4 gap-y-1 text-caption text-fg-muted">
         {steps.map((step) => (
           <span key={step.key} className="flex items-center gap-1.5">
-            <Lamp tone={step.lamp} size={6} />
+            <Swatch color={step.bar} />
             {t(`history.timing.step.${step.key}`, { n: formatCount(step.ms) })}
           </span>
         ))}
@@ -209,32 +212,28 @@ export function TimingBar({ entry, t }: { entry: HistoryEntry; t: TFunction }) {
   const refine = entry.refine_ms ?? 0;
   const total = asr + refine;
   if (total === 0)
-    return <div className="mono text-caption text-fg-subtle">{t("history.timing.none")}</div>;
+    return <div className="text-caption text-fg-subtle">{t("history.timing.none")}</div>;
   const pct = (n: number) => `${(n / total) * 100}%`;
   return (
     <div>
       <div className="eyebrow">
         {t(isImported(entry) ? "history.timing.titleImport" : "history.timing.title")}
       </div>
-      <div
-        className="mt-2 flex h-3 w-full overflow-hidden rounded-pill bg-led-off"
-        role="img"
-        aria-label={t("history.timing.label")}>
-        <span className="bg-primary" style={{ width: pct(asr) }} />
-        {refine > 0 && <span className="bg-accent" style={{ width: pct(refine) }} />}
+      <div className={BAR} role="img" aria-label={t("history.timing.label")}>
+        <span className="bg-fn-talk" style={{ width: pct(asr) }} />
+        {refine > 0 && <span className="bg-fn-polish" style={{ width: pct(refine) }} />}
       </div>
-      <div className="mono mt-1.5 flex items-center gap-4 text-caption text-fg-muted">
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 tabular-nums text-caption text-fg-muted">
         <span className="flex items-center gap-1.5">
-          <Lamp tone="neutral" size={6} />
+          <Swatch color="bg-fn-talk" />
           {t("history.timing.asr", { n: formatCount(asr) })}
         </span>
         <span className="flex items-center gap-1.5">
-          <Lamp tone="accent" size={6} />
+          <Swatch color="bg-fn-polish" />
           {entry.refined
             ? t("history.timing.refine", { n: formatCount(refine) })
             : entry.refine_failure !== undefined
-              ? // §3.6: a clean-up was asked for and failed; it was not off (2026-10-24: the row
-                // said 未启用 for a request the service turned down).
+              ? // §3.6: a clean-up was asked for and failed; it was not off.
                 t("history.timing.refineFailed", {
                   reason: t(`dictation.refineFailure.${entry.refine_failure}`),
                 })

@@ -693,7 +693,7 @@ export function HistoryDetail({
       {entry.vocabulary !== undefined && <VocabularyHits hits={entry.vocabulary} t={t} />}
       {!sentAsText(entry) && <TimingBar entry={entry} t={t} />}
       <div className="grid grid-cols-2 gap-x-6 gap-y-2 border-t border-border pt-3">
-        <Readout label={t("history.detail.asrModel")} value={entry.asr_model} size="sm" />
+        <Readout label={t("history.detail.asrModel")} value={entry.asr_model} mono size="sm" />
         {entry.asr_provider !== undefined && (
           // docs/dictation.md §3.14: whose model wrote the text, and why a fallback model did.
           <Readout
@@ -737,6 +737,7 @@ export function HistoryDetail({
         <Readout
           label={t("history.detail.refineModel")}
           value={refineModelText(entry, locale)}
+          mono={entry.refined}
           size="sm"
           muted={!entry.refined}
         />
@@ -808,7 +809,7 @@ export function HistoryDetail({
           value={t("count.chars", { n: textChars(entry.text) })}
           size="sm"
         />
-        <Readout label={t("history.detail.id")} value={entry.id} size="sm" />
+        <Readout label={t("history.detail.id")} value={entry.id} mono size="sm" />
         {entry.app !== undefined && (
           <>
             <Readout
@@ -848,7 +849,7 @@ export function HistoryDetail({
           icon="star"
           label={starLabel}
           onClick={onStar}
-          className={entry.starred ? "text-fg" : ""}
+          className={entry.starred ? "text-warning! [&_svg]:fill-current" : undefined}
         />
         {(fixing || entry.kind === "edit" || entry.kind === "ask") && (
           <Button

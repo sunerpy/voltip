@@ -279,7 +279,6 @@ export function Onboarding({ step }: OnboardingProps) {
     {
       id: "perm",
       header: t("onboarding.permission.column.permission"),
-      mono: false,
       cell: (r) => ({
         type: "two",
         primary: t(`onboarding.permission.row.${r.id}.name`),
@@ -291,7 +290,6 @@ export function Onboarding({ step }: OnboardingProps) {
       id: "status",
       header: t("onboarding.permission.column.status"),
       fit: true,
-      mono: false,
       cell: (r) => {
         if (r.state === undefined)
           return (
@@ -316,7 +314,6 @@ export function Onboarding({ step }: OnboardingProps) {
       header: t("onboarding.permission.column.action"),
       width: 136,
       align: "right",
-      mono: false,
       cell: (r) =>
         r.state === "denied" || r.state === "not_determined" ? (
           <Button
@@ -396,7 +393,7 @@ export function Onboarding({ step }: OnboardingProps) {
                         <Icon name="check" size={9} strokeWidth={3} />
                       </span>
                     ) : (
-                      <span className="mono text-caption text-fg-subtle">0{n}</span>
+                      <span className="tabular-nums text-caption text-fg-subtle">0{n}</span>
                     )}
                     <span className={active ? "text-fg" : "text-fg-muted"}>
                       {t(`onboarding.steps.${key}`)}
@@ -431,7 +428,7 @@ export function Onboarding({ step }: OnboardingProps) {
             {current === 1 && (
               <span className="flex shrink-0 items-center gap-2">
                 <span
-                  className="mono text-caption whitespace-nowrap text-fg-subtle"
+                  className="tabular-nums text-caption whitespace-nowrap text-fg-subtle"
                   data-testid="permission-poll"
                   data-stopped={permissions.stopped}>
                   {permissions.stopped
@@ -544,7 +541,7 @@ export function Onboarding({ step }: OnboardingProps) {
                     </div>
                   </div>
                   <span
-                    className="mono text-caption text-fg-subtle"
+                    className="tabular-nums text-caption text-fg-subtle"
                     data-testid="onboarding-hotkey-backend">
                     {withMethod(
                       platform ? platformLabel(platform, locale) : "—",
@@ -581,7 +578,7 @@ export function Onboarding({ step }: OnboardingProps) {
                       {edges === "passed" && t("onboarding.hotkey.edgePassed")}
                       {edges === "skipped" && t("onboarding.hotkey.edge.skipped")}
                     </LampText>
-                    <span className="mono text-caption text-fg-subtle">
+                    <span className="tabular-nums text-caption text-fg-subtle">
                       {edges === "passed"
                         ? t("onboarding.hotkey.edgesDone")
                         : t("onboarding.hotkey.edgesWaiting")}
@@ -647,7 +644,7 @@ export function Onboarding({ step }: OnboardingProps) {
                 </Card>
                 {preflightText !== undefined && (
                   <span
-                    className="mono text-caption text-fg-muted"
+                    className="tabular-nums text-caption text-fg-muted"
                     data-testid="trial-preflight"
                     data-decision={preflight?.decision}>
                     {preflightText}
@@ -711,7 +708,7 @@ export function Onboarding({ step }: OnboardingProps) {
         )}
         <div className="mt-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-t border-border px-6 py-4">
           <span
-            className="mono min-w-0 flex-1 basis-32 truncate text-caption text-fg-subtle"
+            className="tabular-nums min-w-0 flex-1 basis-32 truncate text-caption text-fg-subtle"
             title={footerPlatform}
             data-testid="onboarding-footer-platform">
             {footerPlatform}

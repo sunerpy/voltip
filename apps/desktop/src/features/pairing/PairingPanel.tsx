@@ -71,15 +71,13 @@ export function PairingPanel({
   const label = pairingStateLabel(pairing.state, locale);
   const headerRight =
     phase === "waiting_for_peer" ? (
-      <LampText tone="ok" mono>
+      <LampText tone="ok">
         {alwaysOn
           ? t("pairing.alwaysOnOpen", { remaining: formatRemaining(remaining) })
           : t("pairing.windowOpen", { remaining: formatRemaining(remaining) })}
       </LampText>
     ) : (
-      <LampText tone={label.tone === "neutral" ? "idle" : label.tone} mono>
-        {label.text}
-      </LampText>
+      <LampText tone={label.tone === "neutral" ? "idle" : label.tone}>{label.text}</LampText>
     );
 
   const copy = async (what: string, text: string) => {
@@ -112,7 +110,7 @@ export function PairingPanel({
               {t("pairing.tooOld.update")}
             </Button>
           )}
-          <span className="mono text-caption text-fg-subtle">
+          <span className="tabular-nums text-caption text-fg-subtle">
             {tooOld.min_version === undefined
               ? t("pairing.tooOld.codeAny")
               : t("pairing.tooOld.code", { min: tooOld.min_version })}
@@ -143,7 +141,7 @@ export function PairingPanel({
             aria-label={t("pairing.generating")}
             role="img"
           />
-          <span className="mono text-caption text-fg-muted">{t("pairing.creating")}</span>
+          <span className="tabular-nums text-caption text-fg-muted">{t("pairing.creating")}</span>
         </div>
       )}
 
@@ -156,7 +154,7 @@ export function PairingPanel({
               dimmed={phase === "expired"}
               overlay={phase === "expired" ? <Chip round>{t("pairing.expired")}</Chip> : undefined}
             />
-            <span className="mono text-caption text-fg-subtle">
+            <span className="tabular-nums text-caption text-fg-subtle">
               {t("pairing.qrMeta", { ttl: ttlSecs })}
             </span>
           </div>
@@ -335,7 +333,7 @@ export function PairingPanel({
         data-testid="pairing-connect">
         <div className="flex items-center justify-between gap-2">
           <span className="eyebrow">{t("pairing.connectTitle")}</span>
-          <LampText tone={relay.tone === "neutral" ? "idle" : relay.tone} mono>
+          <LampText tone={relay.tone === "neutral" ? "idle" : relay.tone}>
             {t("pairing.relay", { state: relay.text })}
           </LampText>
         </div>

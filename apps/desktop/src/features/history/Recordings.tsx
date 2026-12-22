@@ -203,7 +203,9 @@ function Heading({
       <div className="min-w-0">
         <div className="flex items-baseline gap-2">
           <span className="text-body font-medium text-fg">{t("history.recordings.title")}</span>
-          <span className="mono text-caption text-fg-muted" data-testid={`${testPrefix}-count`}>
+          <span
+            className="tabular-nums text-caption text-fg-muted"
+            data-testid={`${testPrefix}-count`}>
             {t("history.recordings.count", { n: formatCount(list.rows.length) })}
           </span>
         </div>

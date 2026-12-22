@@ -92,7 +92,7 @@ function VersionLine({ current, onOpen }: { current: boolean; onOpen: () => void
         current ? "bg-nav-active shadow-row" : "hover:bg-inset"
       }`}>
       {/* On the current page's surface only the full ink reads in every theme. */}
-      <span className={`mono shrink-0 ${current ? "text-fg" : "text-fg-muted"}`}>
+      <span className={`tabular-nums shrink-0 ${current ? "text-fg" : "text-fg-muted"}`}>
         {version.length > 0 ? `Voltip ${version}` : "Voltip"}
       </span>
       {news !== undefined && (
@@ -322,7 +322,7 @@ export function SettingsPanel({
             </span>
           )}
           {/* While searching, Esc clears the search first: the line under the results says so. */}
-          <span className="mono ml-auto flex shrink-0 items-center gap-1.5 text-caption text-fg-subtle">
+          <span className="tabular-nums ml-auto flex shrink-0 items-center gap-1.5 text-caption text-fg-subtle">
             {!searching && (
               <>
                 <Keycap size="sm">Esc</Keycap> {t("settings.escClose")}

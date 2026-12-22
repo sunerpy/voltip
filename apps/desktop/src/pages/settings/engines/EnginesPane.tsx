@@ -122,7 +122,7 @@ function Providers({
         )}
         <ServicePrivacy kind={kind} />
         {/* docs/dictation.md §30.6: whether the dictionary's terms reach the recogniser. */}
-        {kind === "asr" && <GlossaryNote className="mono text-caption text-fg-subtle" />}
+        {kind === "asr" && <GlossaryNote className="tabular-nums text-caption text-fg-subtle" />}
         {/* docs/dictation.md §30.5: the newest kept recording, recognised with these settings. */}
         {kind === "asr" && <RecognitionTrial />}
       </SettingsSection>

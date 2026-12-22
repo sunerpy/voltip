@@ -33,7 +33,7 @@ export function MicrophoneStrength({
       />
       <div
         className={cx(
-          "mono text-aux leading-tight text-fg",
+          "tabular-nums text-aux leading-tight text-fg",
           stacked ? "flex justify-between gap-3" : "text-right",
         )}>
         <div>{frame ? `${frame.rms_dbfs.toFixed(1)} dBFS` : "— dBFS"}</div>

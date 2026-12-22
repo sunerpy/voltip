@@ -73,7 +73,7 @@ function ImportRow({ job, onView }: { job: ImportJob; onView: (entry: string) =>
           <span className="truncate text-body text-fg" title={job.name} data-user-text>
             {job.name}
           </span>
-          <span className="mono shrink-0 text-caption text-fg-subtle">{facts}</span>
+          <span className="tabular-nums shrink-0 text-caption text-fg-subtle">{facts}</span>
         </div>
         <div
           className={`text-aux ${state.kind === "failed" ? "text-danger" : "text-fg-muted"}`}

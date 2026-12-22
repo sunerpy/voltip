@@ -188,7 +188,7 @@ export function SettingsSearchResults({
           );
         })}
       </ul>
-      <div className="mono shrink-0 border-t border-border px-6 py-2 text-caption text-fg-subtle">
+      <div className="tabular-nums shrink-0 border-t border-border px-6 py-2 text-caption text-fg-subtle">
         {t("settingsSearch.footer")}
       </div>
     </>

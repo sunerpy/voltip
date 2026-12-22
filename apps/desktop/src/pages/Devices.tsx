@@ -162,7 +162,6 @@ export function Devices() {
       id: "device",
       header: t("devices.column.device"),
       minWidth: 112,
-      mono: false,
       cell: (r) => ({
         type: "two",
         primary: `${r.device.name} · ${platformLabel(r.device.platform, locale)}`,
@@ -178,7 +177,7 @@ export function Devices() {
       fit: true,
       align: "right",
       cell: (r) => ({
-        type: "mono",
+        type: "text",
         text: relativeTime(r.device.last_seen, now, locale),
         muted: true,
       }),
@@ -187,7 +186,6 @@ export function Devices() {
       id: "state",
       header: t("devices.column.state"),
       fit: true,
-      mono: false,
       cell: (r) => {
         const l = connectionLabel(r.connection, locale);
         return {
@@ -202,9 +200,8 @@ export function Devices() {
       id: "sync",
       header: t("devices.column.sync"),
       fit: true,
-      mono: false,
       cell: (r) => {
-        if (!isPhone(r)) return { type: "mono", text: "—", muted: true };
+        if (!isPhone(r)) return { type: "text", text: "—", muted: true };
         const full = !r.device.sync && syncing >= MAX_SYNC_PEERS;
         return (
           <span
@@ -227,7 +224,6 @@ export function Devices() {
       header: "",
       width: 68,
       align: "right",
-      mono: false,
       cell: (r) => (
         <span className="inline-flex gap-0.5">
           <IconButton
@@ -283,239 +279,250 @@ export function Devices() {
       ? undefined
       : online.find((d) => d.device.name === dictation.remote)) ?? online[0];
   const live = phoneTakeText(dictation, phone?.device.name, tick, t, locale);
-  // Below the relay's minimum version (docs/pairing.md 「最低版本」, board 20).
+  // Below the relay's minimum version (docs/pairing.md 「最低版本」).
   const tooOld = relayTooOld(state.relay);
   const update = useUpdateAction();
 
   return (
-    // pairing + device table left, LIVE / SYNC / LIMITS right. The right column follows
-    // the window between 300 and 380 px (designed at 336); below `lg` it drops under the table.
-    <div
-      className="mx-auto grid w-full max-w-[1440px] grid-cols-1 gap-6 p-6 lg:grid-cols-[minmax(0,1fr)_minmax(300px,380px)]"
-      data-testid="page-devices">
-      <div className="flex min-w-0 flex-col gap-4">
-        {tooOld && (
-          <div data-testid="devices-too-old">
+    // Pairing and the device table on the left, what the phone does on the right. The right column
+    // follows the window between 300 and 380 px; where the device table would be cut short, it
+    // drops under the table.
+    <div className="@container mx-auto w-full max-w-[1440px] p-6" data-testid="page-devices">
+      <div className="grid grid-cols-1 gap-4 @min-[56rem]:grid-cols-[minmax(0,1fr)_minmax(300px,380px)]">
+        <div className="flex min-w-0 flex-col gap-4">
+          {tooOld && (
+            <div data-testid="devices-too-old">
+              <Banner
+                tone="warn"
+                marker="bar"
+                title={t("devices.tooOld.title")}
+                actions={
+                  <>
+                    <Button size="sm" variant="primary" icon="download" onClick={update.install}>
+                      {t("devices.tooOld.update")}
+                    </Button>
+                    <Button size="sm" onClick={update.open}>
+                      {t("devices.tooOld.notes")}
+                    </Button>
+                  </>
+                }>
+                {tooOld.min_version === undefined
+                  ? t("devices.tooOld.bodyAny", { current: state.app_version })
+                  : t("devices.tooOld.body", {
+                      min: tooOld.min_version,
+                      current: state.app_version,
+                    })}
+              </Banner>
+            </div>
+          )}
+          <PairingPanel
+            pairing={state.pairing}
+            identity={state.identity}
+            relay={state.relay}
+            ttlSecs={PAIRING_TTL_SECS}
+            alwaysOn={state.settings.pairing_always_on}
+            onAlwaysOnSettings={() => {
+              navigate({ name: "settings", section: "connect", anchor: "pairing_always_on" });
+            }}
+            onStart={startPairing}
+            onCancel={() => {
+              invoke("pairing_cancel");
+            }}
+            onRegenerate={regeneratePairing}
+            onUpdate={update.install}
+            onDone={() => {
+              invoke("pairing_reset");
+            }}
+            onConfirm={() => {
+              invoke("pairing_confirm");
+            }}
+            onReject={() => {
+              invoke("pairing_reject");
+            }}
+            onCopied={(what, ok) => {
+              shell.toast(
+                ok
+                  ? { message: t("devices.copied", { what }), duration: 2000 }
+                  : { message: t("common.clipboardUnavailable"), duration: 3000, tone: "danger" },
+              );
+            }}
+          />
+
+          {changed.map((c) => (
             <Banner
-              tone="warn"
+              key={c.device.device.public_key}
+              tone="danger"
               marker="bar"
-              title={t("devices.tooOld.title")}
+              title={t("devices.identityBanner.title", { name: c.device.device.name })}
               actions={
                 <>
-                  <Button size="sm" variant="primary" icon="download" onClick={update.install}>
-                    {t("devices.tooOld.update")}
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    onClick={() => {
+                      forget(c.device);
+                    }}>
+                    {t("devices.identityBanner.forget")}
                   </Button>
-                  <Button size="sm" onClick={update.open}>
-                    {t("devices.tooOld.notes")}
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                      setDismissed((prev) => [...prev, c.device.device.public_key]);
+                    }}>
+                    {t("devices.identityBanner.later")}
                   </Button>
                 </>
               }>
-              {tooOld.min_version === undefined
-                ? t("devices.tooOld.bodyAny", { current: state.app_version })
-                : t("devices.tooOld.body", { min: tooOld.min_version, current: state.app_version })}
+              {t("devices.identityBanner.body", {
+                recorded: c.device.device.fingerprint,
+                presented: c.presented,
+              })}
             </Banner>
-          </div>
-        )}
-        <PairingPanel
-          pairing={state.pairing}
-          identity={state.identity}
-          relay={state.relay}
-          ttlSecs={PAIRING_TTL_SECS}
-          alwaysOn={state.settings.pairing_always_on}
-          onAlwaysOnSettings={() => {
-            navigate({ name: "settings", section: "connect", anchor: "pairing_always_on" });
-          }}
-          onStart={startPairing}
-          onCancel={() => {
-            invoke("pairing_cancel");
-          }}
-          onRegenerate={regeneratePairing}
-          onUpdate={update.install}
-          onDone={() => {
-            invoke("pairing_reset");
-          }}
-          onConfirm={() => {
-            invoke("pairing_confirm");
-          }}
-          onReject={() => {
-            invoke("pairing_reject");
-          }}
-          onCopied={(what, ok) => {
-            shell.toast(
-              ok
-                ? { message: t("devices.copied", { what }), duration: 2000 }
-                : { message: t("common.clipboardUnavailable"), duration: 3000, tone: "danger" },
-            );
-          }}
-        />
+          ))}
 
-        {changed.map((c) => (
-          <Banner
-            key={c.device.device.public_key}
-            tone="danger"
-            marker="bar"
-            title={t("devices.identityBanner.title", { name: c.device.device.name })}
-            actions={
-              <>
-                <Button
-                  size="sm"
-                  variant="danger"
-                  onClick={() => {
-                    forget(c.device);
-                  }}>
-                  {t("devices.identityBanner.forget")}
-                </Button>
+          <Panel
+            eyebrow={t("devices.panel.paired")}
+            right={
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <span className="tabular-nums whitespace-nowrap text-fg-muted">
+                  {t("devices.panel.count", {
+                    paired: state.devices.length,
+                    online: online.length,
+                  })}
+                </span>
+              </div>
+            }>
+            <Table
+              bleed
+              label={t("devices.panel.paired")}
+              columns={columns}
+              rows={state.devices}
+              rowKey={(r) => r.device.public_key}
+              rowClassName={(r) =>
+                r.connection.state === "identity_changed" ? "*:bg-danger-soft/40" : undefined
+              }
+              empty={
+                <EmptyState compact icon="phone" title={t("devices.panel.emptyTitle")}>
+                  {t("devices.panel.emptyBody")}
+                </EmptyState>
+              }
+            />
+            <p className="mt-2 text-caption text-fg-subtle">{t("devices.panel.note")}</p>
+            {!state.settings.relay_enabled && (
+              <div
+                className="mt-1 flex flex-wrap items-center gap-x-2 text-caption text-warning"
+                data-testid="devices-relay-off-note">
+                <span>{t("devices.panel.relayOffNote")}</span>
                 <Button
                   size="sm"
                   variant="ghost"
                   onClick={() => {
-                    setDismissed((prev) => [...prev, c.device.device.public_key]);
+                    navigate({ name: "settings", section: "connect", anchor: "relay" });
                   }}>
-                  {t("devices.identityBanner.later")}
+                  {t("settings.devices.openSettings")}
                 </Button>
-              </>
-            }>
-            {t("devices.identityBanner.body", {
-              recorded: c.device.device.fingerprint,
-              presented: c.presented,
-            })}
-          </Banner>
-        ))}
+              </div>
+            )}
+            <p className="mt-1 text-caption text-fg-subtle" data-testid="devices-sync-note">
+              {t("devices.panel.syncNote")}
+              {syncing >= MAX_SYNC_PEERS &&
+                ` ${t("devices.syncSwitch.limit", { max: MAX_SYNC_PEERS })}`}
+            </p>
+          </Panel>
+        </div>
 
-        <Panel
-          eyebrow={t("devices.panel.paired")}
-          right={
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              <span className="mono whitespace-nowrap text-fg-muted">
-                {t("devices.panel.count", { paired: state.devices.length, online: online.length })}
-              </span>
+        <div className="flex min-w-0 flex-col gap-4">
+          <Panel
+            eyebrow={t("devices.live.title")}
+            data-testid="live-panel"
+            data-remote={dictation.remote}>
+            <LampText tone={live.tone} pulse={phoneListening}>
+              {live.text}
+            </LampText>
+            <LedMeter
+              level={phoneListening && meter.frame ? levelFraction(meter.frame.rms_dbfs) : 0}
+              segments={LIVE_METER_SEGMENTS}
+              size="md"
+              className="mt-3"
+              disabled={!phoneListening}
+              label={t("devices.live.meter")}
+            />
+            <div className="tabular-nums mt-1 flex justify-between text-caption text-fg-subtle">
+              <span>-60</span>
+              <span>-40</span>
+              <span>-20</span>
+              <span>-12</span>
+              <span>-6</span>
+              <span>0 dBFS</span>
             </div>
-          }
-          padding="sm">
-          <Table
-            label={t("devices.panel.paired")}
-            columns={columns}
-            rows={state.devices}
-            rowKey={(r) => r.device.public_key}
-            rowClassName={(r) =>
-              r.connection.state === "identity_changed" ? "bg-danger-soft/40" : undefined
-            }
-            empty={
-              <EmptyState compact icon="phone" title={t("devices.panel.emptyTitle")}>
-                {t("devices.panel.emptyBody")}
-              </EmptyState>
-            }
-          />
-          <p className="mt-2 text-caption text-fg-subtle">{t("devices.panel.note")}</p>
-          {!state.settings.relay_enabled && (
-            <div
-              className="mt-1 flex flex-wrap items-center gap-x-2 text-caption text-warning"
-              data-testid="devices-relay-off-note">
-              <span>{t("devices.panel.relayOffNote")}</span>
-              <Button
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <Readout
+                label={t("devices.live.audio")}
+                value={t("devices.live.audioValue")}
                 size="sm"
-                variant="ghost"
-                onClick={() => {
-                  navigate({ name: "settings", section: "connect", anchor: "relay" });
-                }}>
-                {t("settings.devices.openSettings")}
-              </Button>
+              />
+              <Readout
+                label={t("devices.live.phone")}
+                value={phone?.device.name ?? "—"}
+                size="sm"
+                muted={phone === undefined}
+              />
             </div>
-          )}
-          <p className="mt-1 text-caption text-fg-subtle" data-testid="devices-sync-note">
-            {t("devices.panel.syncNote")}
-            {syncing >= MAX_SYNC_PEERS &&
-              ` ${t("devices.syncSwitch.limit", { max: MAX_SYNC_PEERS })}`}
-          </p>
-        </Panel>
-      </div>
+            <p className="mt-3 text-aux text-fg-muted">{t("devices.live.note")}</p>
+          </Panel>
 
-      <div className="flex min-w-0 flex-col gap-4">
-        <Panel
-          eyebrow={t("devices.live.title")}
-          data-testid="live-panel"
-          data-remote={dictation.remote}>
-          <LampText tone={live.tone} pulse={phoneListening}>
-            {live.text}
-          </LampText>
-          <LedMeter
-            level={phoneListening && meter.frame ? levelFraction(meter.frame.rms_dbfs) : 0}
-            segments={LIVE_METER_SEGMENTS}
-            size="md"
-            className="mt-3"
-            disabled={!phoneListening}
-            label={t("devices.live.meter")}
-          />
-          <div className="mono mt-1 flex justify-between text-caption text-fg-subtle">
-            <span>-60</span>
-            <span>-40</span>
-            <span>-20</span>
-            <span>-12</span>
-            <span>-6</span>
-            <span>0 dBFS</span>
-          </div>
-          <div className="mt-3 grid grid-cols-2 gap-2">
-            <Readout
-              label={t("devices.live.audio")}
-              value={t("devices.live.audioValue")}
-              size="sm"
+          <Panel eyebrow={t("connectivity.title")}>
+            <ConnectivityCheck
+              status={state.connectivity}
+              onRun={() => {
+                void backend.invoke("connectivity_check");
+              }}
             />
-            <Readout
-              label={t("devices.live.phone")}
-              value={phone?.device.name ?? "—"}
-              size="sm"
-              muted={phone === undefined}
-            />
-          </div>
-          <p className="mt-3 text-aux text-fg-muted">{t("devices.live.note")}</p>
-        </Panel>
+          </Panel>
 
-        <Panel eyebrow={t("connectivity.title")}>
-          <ConnectivityCheck
-            status={state.connectivity}
-            onRun={() => {
-              void backend.invoke("connectivity_check");
-            }}
-          />
-        </Panel>
+          <Panel
+            eyebrow={t("devices.syncPanel.title")}
+            right={
+              <span className="tabular-nums text-fg-subtle">
+                {online.length > 0
+                  ? t("devices.syncPanel.inSync")
+                  : t("devices.syncPanel.localOnly")}
+              </span>
+            }>
+            <p className="text-aux leading-normal text-fg-muted">{t("devices.syncPanel.body")}</p>
+            <table className="mt-2 w-full text-aux">
+              <tbody>
+                {SYNC_ROWS.map((row) => (
+                  <tr key={row} className="border-t border-border">
+                    <td className="py-1.5 text-fg">{t(`devices.sync.${row}`)}</td>
+                    <td className="tabular-nums py-1.5 text-fg-muted">
+                      {t(`devices.sync.${row}Dir`)}
+                    </td>
+                    <td className="tabular-nums py-1.5 text-right text-fg-subtle">
+                      {t(`devices.sync.${row}How`)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div className="tabular-nums mt-2 text-caption text-fg-subtle">
+              {t("devices.syncPanel.crypto")}
+            </div>
+          </Panel>
 
-        <Panel
-          eyebrow={t("devices.syncPanel.title")}
-          right={
-            <span className="mono text-fg-subtle">
-              {online.length > 0 ? t("devices.syncPanel.inSync") : t("devices.syncPanel.localOnly")}
-            </span>
-          }>
-          <p className="text-aux leading-normal text-fg-muted">{t("devices.syncPanel.body")}</p>
-          <table className="mt-2 w-full text-aux">
-            <tbody>
-              {SYNC_ROWS.map((row) => (
-                <tr key={row} className="border-t border-border">
-                  <td className="py-1.5 text-fg">{t(`devices.sync.${row}`)}</td>
-                  <td className="mono py-1.5 text-fg-muted">{t(`devices.sync.${row}Dir`)}</td>
-                  <td className="mono py-1.5 text-right text-fg-subtle">
-                    {t(`devices.sync.${row}How`)}
-                  </td>
-                </tr>
+          <Card>
+            <div className="eyebrow mb-2">{t("devices.limitsTitle")}</div>
+            <ul className="flex flex-col gap-1.5 text-aux leading-normal text-fg-muted">
+              {LIMITS.map((l) => (
+                <li key={l} className="flex gap-2">
+                  <span className="text-fg-subtle">×</span>
+                  <span>{t(`devices.limits.${l}`)}</span>
+                </li>
               ))}
-            </tbody>
-          </table>
-          <div className="mono mt-2 text-caption text-fg-subtle">
-            {t("devices.syncPanel.crypto")}
-          </div>
-        </Panel>
-
-        <Card>
-          <div className="eyebrow mb-2">{t("devices.limitsTitle")}</div>
-          <ul className="flex flex-col gap-1.5 text-aux leading-normal text-fg-muted">
-            {LIMITS.map((l) => (
-              <li key={l} className="flex gap-2">
-                <span className="text-fg-subtle">×</span>
-                <span>{t(`devices.limits.${l}`)}</span>
-              </li>
-            ))}
-          </ul>
-        </Card>
+            </ul>
+          </Card>
+        </div>
       </div>
     </div>
   );

@@ -104,7 +104,7 @@ export function DataPane() {
         id="history"
         title={t("settings.part.history")}
         aside={
-          <span className="mono text-caption text-fg-muted" data-testid="history-count">
+          <span className="tabular-nums text-caption text-fg-muted" data-testid="history-count">
             {t("settings.brief.privacy.historyCount", {
               n: formatCount(state.history_total),
               keep: formatCount(keep),

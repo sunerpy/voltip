@@ -96,7 +96,16 @@ describe("Rules page", () => {
     expect(fixedSizeOffenders(page)).toEqual([]);
     const split = page.querySelector(".grid");
     expect(split?.className).toContain("grid-cols-1");
-    expect(split?.className).toMatch(/lg:grid-cols-\[minmax\(0,3fr\)_minmax\(320px,2fr\)\]/);
+    expect(split?.className).toMatch(
+      /@min-\[72rem\]:grid-cols-\[minmax\(0,1fr\)_minmax\(300px,24rem\)\]/,
+    );
+    // A rule's name, its pattern and its replacement keep a readable width.
+    for (const [name, width] of [
+      ["名称", "96px"],
+      ["匹配", "96px"],
+      ["替换", "72px"],
+    ] as const)
+      expect(screen.getByRole("columnheader", { name }).style.minWidth).toBe(width);
     await user.click(screen.getByRole("button", { name: /新规则/ }));
     await user.click(screen.getByRole("button", { name: /运行/ }));
     expect(fixedSizeOffenders(page)).toEqual([]);

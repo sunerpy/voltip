@@ -106,7 +106,9 @@ describe("Dictionary page", () => {
     expect(fixedSizeOffenders(page)).toEqual([]);
     const split = page.querySelector(".grid");
     expect(split?.className).toContain("grid-cols-1");
-    expect(split?.className).toMatch(/lg:grid-cols-\[minmax\(0,1fr\)_minmax\(280px,360px\)\]/);
+    expect(split?.className).toMatch(
+      /@min-\[66rem\]:grid-cols-\[minmax\(0,1fr\)_minmax\(280px,360px\)\]/,
+    );
     await user.click(screen.getByRole("button", { name: /新建词条/ }));
     await user.click(screen.getByRole("button", { name: "编辑 Voltip" }));
     expect(fixedSizeOffenders(page)).toEqual([]);
@@ -610,7 +612,7 @@ describe("Dictionary page · learning suggestions (docs/dictation.md §16.10)", 
     await openSuggestions(user, /^学习建议（1）$/);
     const page = screen.getByTestId("page-dictionary");
     expect(screen.queryByLabelText("识别文本")).toBeNull();
-    expect(page.querySelector(".grid")?.className).not.toMatch(/lg:grid-cols-/);
+    expect(page.querySelector(".grid")?.className).not.toMatch(/:grid-cols-/);
     expect(fixedSizeOffenders(page)).toEqual([]);
     const header = within(suggestionTable()).getByRole("columnheader", {
       name: "识别结果 → 正确写法",
@@ -619,7 +621,7 @@ describe("Dictionary page · learning suggestions (docs/dictation.md §16.10)", 
     await user.click(screen.getByRole("tab", { name: "词条" }));
     expect(screen.getByLabelText("识别文本")).toHaveValue("又是非书");
     expect(page.querySelector(".grid")?.className).toMatch(
-      /lg:grid-cols-\[minmax\(0,1fr\)_minmax\(280px,360px\)\]/,
+      /@min-\[66rem\]:grid-cols-\[minmax\(0,1fr\)_minmax\(280px,360px\)\]/,
     );
   });
 

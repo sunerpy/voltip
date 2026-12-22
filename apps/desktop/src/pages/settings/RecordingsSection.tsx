@@ -62,7 +62,7 @@ export function RecordingsPart() {
       id="recordings"
       title={t("settings.part.recordings")}
       aside={
-        <span className="mono text-caption text-fg-muted" data-testid="recordings-count">
+        <span className="tabular-nums text-caption text-fg-muted" data-testid="recordings-count">
           {t("settings.brief.privacy.recordings.count", { n: formatCount(n), size })}
         </span>
       }>
