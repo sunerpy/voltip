@@ -51,6 +51,13 @@ describe("PreviewTiles", () => {
     expect(round).not.toBeChecked();
   });
 
+  it("regression: a name cut short by its caption reads whole on hover", () => {
+    // 「Warms with the voice」 beside 「Default」, in a narrow window with large text.
+    render(<Shapes />);
+    expect(screen.getByText("圆形")).toHaveAttribute("title", "圆形");
+    expect(screen.getByText("方形")).not.toHaveAttribute("title");
+  });
+
   it("regression: a tile with a caption keeps its name on the line of the others", () => {
     // 「默认」 beside the first name set it in a taller line: the name and what stands under it came
     // 3 px lower than in the next tiles.

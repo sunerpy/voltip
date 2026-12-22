@@ -77,7 +77,8 @@ export function PreviewTile({
             "min-w-0 text-control leading-snug font-medium text-fg",
             // A caption keeps its place beside the name; alone, a long name takes a second line.
             caption === undefined ? "wrap-break-word" : "truncate",
-          )}>
+          )}
+          title={caption === undefined ? undefined : name}>
           {name}
         </span>
         {caption !== undefined && (
