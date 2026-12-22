@@ -61,6 +61,7 @@ export function Appearance() {
             <Toggle
               checked={settings.follow_system_theme}
               className={TOUCH_TOGGLE}
+              ariaLabel={t("settings.appearance.followSystem")}
               onChange={(follow) => {
                 setTheme(settings.theme, follow);
               }}

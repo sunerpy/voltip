@@ -212,7 +212,8 @@ describe("the phone's settings", () => {
     });
     // Following the system, a pair is chosen; off again, a tile chooses the theme.
     expect(backend.peek().settings.follow_system_theme).toBe(false);
-    await user.click(within(page).getByRole("switch"));
+    // The switch is named whether it is on or off: a screen reader read only 「开关，关」 before.
+    await user.click(within(page).getByRole("switch", { name: "跟随系统" }));
     await waitFor(() => {
       expect(backend.peek().settings.follow_system_theme).toBe(true);
     });
@@ -221,7 +222,7 @@ describe("the phone's settings", () => {
       expect(backend.peek().settings.system_theme_pair).toBe("mint");
     });
     expect(document.documentElement.dataset.theme).toBe("mint");
-    await user.click(within(page).getByRole("switch"));
+    await user.click(within(page).getByRole("switch", { name: "跟随系统" }));
     await waitFor(() => {
       expect(backend.peek().settings.follow_system_theme).toBe(false);
     });
