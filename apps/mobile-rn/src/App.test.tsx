@@ -268,6 +268,37 @@ describe("the phone app on React Native", () => {
     });
   });
 
+  it("外观 offers the pairs while the system is followed, and 暖纸 or 石墨 ends that", async () => {
+    const { backend } = await renderApp({
+      mock: { settings: { follow_system_theme: true, theme: "glass", system_theme_pair: "glass" } },
+    });
+    const invoke = jest.spyOn(backend, "invoke");
+    await openTab("settings");
+    await openSettingsGroup("general");
+    const dawn = await screen.findByTestId("theme-pair-dawn");
+    expect(screen.getByTestId("theme-pair-glass")).toBeChecked();
+    expect(screen.queryByTestId("theme-dawn")).toBeNull();
+    await fireEvent.press(dawn);
+    await waitFor(() => {
+      expect(invoke).toHaveBeenCalledWith("settings_set_system_theme_pair", { pair: "dawn" });
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId("theme-pair-dawn")).toBeChecked();
+    });
+    // The help line names the pair in use.
+    expect(screen.getByText(/系统为浅色时用「晨曦」，深色时用「暮霞」/)).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("theme-warm"));
+    await waitFor(() => {
+      expect(invoke).toHaveBeenCalledWith("settings_set_theme", {
+        theme: "warm",
+        followSystem: false,
+      });
+    });
+    // Every theme by itself again, 暖纸 chosen.
+    expect(await screen.findByTestId("theme-dawn")).toBeOnTheScreen();
+    expect(screen.getByTestId("theme-warm")).toBeChecked();
+  });
+
   it("录音 picks the longest take from a bottom sheet, not a dialog of radio buttons", async () => {
     const { backend } = await renderApp();
     const invoke = jest.spyOn(backend, "invoke");
@@ -360,17 +391,17 @@ describe("the phone app on React Native", () => {
       await backend.invoke("settings_set_theme", { theme: "light", followSystem: true });
     });
     await waitFor(() => {
-      expect(hold).toHaveStyle({ backgroundColor: appTheme("light", wallpaper).colors.primary });
+      expect(hold).toHaveStyle({ backgroundColor: appTheme("glass", wallpaper).voltip.hero });
     });
     await act(async () => {
       await backend.invoke("settings_set_theme", { theme: "light", followSystem: false });
     });
     await waitFor(() => {
       expect(screen.getByTestId("phone-mic-hold")).toHaveStyle({
-        backgroundColor: appTheme("light").colors.primary,
+        backgroundColor: appTheme("light").voltip.hero,
       });
     });
-    expect(appTheme("light").colors.primary).not.toBe(appTheme("light", wallpaper).colors.primary);
+    expect(appTheme("light").voltip.hero).not.toBe(appTheme("glass", wallpaper).voltip.hero);
   });
 
   it("gives the navigation bar's buttons the theme's contrast, with no bar colour of its own", async () => {
@@ -850,18 +881,24 @@ describe("说话 (Penpot 「澄空 Glass · Voltip」 boards 03/04)", () => {
     expect(await screen.findByTestId("phone-history")).toBeOnTheScreen();
   });
 
-  it("draws the aurora behind the tab pages on 澄空 and 夜空 only", async () => {
+  it("shows every theme's lights behind the tab pages, the pushed pages and the bar over them", async () => {
     const { backend } = await renderApp();
     expect(await screen.findByTestId("aurora")).toBeOnTheScreen();
-    await act(async () => {
-      await backend.invoke("settings_set_theme", { theme: "glass_dark", followSystem: false });
-    });
-    expect(screen.getByTestId("aurora")).toBeOnTheScreen();
-    await act(async () => {
-      await backend.invoke("settings_set_theme", { theme: "light", followSystem: false });
-    });
-    await waitFor(() => {
-      expect(screen.queryByTestId("aurora")).toBeNull();
-    });
+    // A tab's page starts at the window's top and has no bar.
+    expect(screen.queryByTestId("header-aurora")).toBeNull();
+    await openTab("settings");
+    await openSettingsGroup("general");
+    const page = await screen.findByTestId("phone-settings-general");
+    expect(page).toBeOnTheScreen();
+    for (const theme of ["glass_dark", "light", "warm"] as const) {
+      await act(async () => {
+        await backend.invoke("settings_set_theme", { theme, followSystem: false });
+      });
+      const { background } = appTheme(theme).colors;
+      expect(screen.getByTestId("header-aurora").parent).toHaveStyle({
+        backgroundColor: background,
+      });
+      expect(screen.getAllByTestId("aurora").length).toBeGreaterThan(0);
+    }
   });
 });

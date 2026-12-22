@@ -11,11 +11,12 @@ import { useBackend, useUiState } from "../backend/BackendProvider";
 import { useI18n } from "../backend/i18n";
 import { backToTalk, useRootNavigation } from "../routes";
 import { Button } from "../ui/Button";
-import { Page, Section, StateLine, useAppTheme } from "../ui/kit";
+import { Aurora, Page, Section, StateLine, useAppTheme, useBelowHeader } from "../ui/kit";
 import { SafetyCodeView } from "../ui/SafetyCode";
 
 export function Verify() {
   const theme = useAppTheme();
+  const belowHeader = useBelowHeader();
   const { backend } = useBackend();
   const { pairing } = useUiState();
   const navigation = useRootNavigation();
@@ -45,6 +46,7 @@ export function Verify() {
           padding: 24,
           backgroundColor: theme.colors.background,
         }}>
+        <Aurora top={belowHeader} />
         <StateLine tone={phase === "idle" ? "idle" : "danger"}>
           {phase === "rejected"
             ? t("mobile.verify.rejected")

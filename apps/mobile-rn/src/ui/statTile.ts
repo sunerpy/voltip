@@ -1,9 +1,8 @@
 // The colours of the 记录 tab's stat tiles, the phone's side of the desktop's `stat-tile-*`
-// (packages/ui/src/tokens.css; user decision 2026-10-10, Penpot 「Voltip 统计卡」 option C with
-// total ①): today, this week and this month mix their own hue (the accent, ok, warning) into the
-// card; the total is the inverse (ink) surface lit by the accent in a light theme, and the accent's
-// container fading into the card in a dark one. Everything comes from the theme, so the four
-// themes, the chosen accent and the wallpaper's colour all carry through.
+// (packages/ui/src/tokens.css): today, this week and this month mix their own hue (the accent, ok,
+// warning) into the card; the total is the inverse (ink) surface lit by the accent in a light
+// theme, and the accent's container fading into the card in a dark one. Everything comes from the
+// theme, so every theme and the wallpaper's colour carry through.
 import type { AppTheme } from "../theme/themes";
 
 export type StatSpan = "today" | "week" | "month" | "total";
@@ -55,7 +54,7 @@ export function statTileColors(theme: AppTheme, span: StatSpan): StatTileColors 
     if (theme.dark) {
       return {
         border: mix(c.surface, c.primary, 0.35),
-        // A soft accent block, never a solid one (user feedback 2026-10-10 on the provider drafts).
+        // A soft accent block, never a solid one.
         chip: alpha(c.primary, 0.22),
         icon: c.primary,
         fg: c.onSurface,

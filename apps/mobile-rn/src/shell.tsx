@@ -141,7 +141,9 @@ export function ShellProvider({
           wrapperStyle={{ bottom: bottomInset }}
           style={current?.tone === "danger" ? { backgroundColor: theme.voltip.danger } : undefined}
           theme={
-            current?.tone === "danger" ? { colors: { inverseOnSurface: "#ffffff" } } : undefined
+            current?.tone === "danger"
+              ? { colors: { inverseOnSurface: theme.colors.onError } }
+              : undefined
           }>
           {current?.message ?? ""}
         </Snackbar>

@@ -1,7 +1,7 @@
 // The phone's building blocks on Material Design 3 (docs/mobile-rn.md §5): react-native-paper's
-// components in Voltip's palette (theme/themes.ts), in the "简约中性" style: grouped lists of rows
-// on white cards with a hairline, a quiet grey title above each group, 16 dp from the edges; the
-// accent is kept for what can be pressed or is selected. Every touch target is at least 48 dp
+// components in the theme's palette (theme/themes.ts): grouped lists of rows on cards over the
+// theme's page and its lights, a quiet title above each group, 16 dp from the edges; the accent is
+// kept for what can be pressed or is selected. Every touch target is at least 48 dp
 // (Paper's list rows and buttons already are).
 import {
   Children,
@@ -45,51 +45,82 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, Ellipse, RadialGradient, Stop } from "react-native-svg";
 
-import type { AppTheme } from "../theme/themes";
+import type { AppTheme, AuroraSpot } from "../theme/themes";
 import { AnchorsContext, type PageFocus } from "./anchors";
 import { besideRail, isRailWindow } from "./rail";
 
 export const useAppTheme = () => useTheme<AppTheme>();
 
 /** The corner of a card (Sections, tiles, notices). */
-export const CARD_RADIUS = 14;
+export const CARD_RADIUS = 18;
 
-/** The glass pair's aurora (themes.ts `auroraOf`): soft lights fixed behind a tab page, as wide and
- *  tall as the window. Nothing on the other themes. */
-export function Aurora() {
+/** The bar over a pushed page (navigation.tsx): its height below the status bar. */
+export const HEADER_HEIGHT = 64;
+
+/** The theme's lights (themes.ts `auroraOf`), as wide and tall as the window and fixed behind what
+ *  scrolls. A view that does not start at the window's top says how far down it starts (`top`), so
+ *  the bar over a page and the page itself show one continuous picture. */
+export function Aurora({ top = 0, testID = "aurora" }: { top?: number; testID?: string }) {
   const theme = useAppTheme();
   const { width, height } = useWindowDimensions();
-  const spots = theme.voltip.aurora;
-  if (spots.length === 0) return null;
   return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFill} testID="aurora">
-      <Svg width={width} height={height}>
-        <Defs>
-          {spots.map((spot, i) => (
-            <RadialGradient key={spot.color} id={`aurora-${i}`} cx="50%" cy="50%" r="50%">
-              <Stop offset="0" stopColor={spot.color} stopOpacity={spot.opacity} />
-              <Stop offset="1" stopColor={spot.color} stopOpacity={0} />
-            </RadialGradient>
-          ))}
-        </Defs>
-        {spots.map((spot, i) => (
-          <Ellipse
-            key={spot.color}
-            cx={spot.cx * width}
-            cy={spot.cy * height}
-            rx={spot.rx * width}
-            ry={spot.ry * height}
-            fill={`url(#aurora-${i})`}
-          />
-        ))}
-      </Svg>
+    <View
+      pointerEvents="none"
+      style={[StyleSheet.absoluteFill, { overflow: "hidden" }]}
+      testID={testID}>
+      <Lights
+        spots={theme.voltip.aurora}
+        width={width}
+        height={height}
+        style={{ position: "absolute", left: 0, top: -top }}
+      />
     </View>
   );
 }
 
-/** A soft shadow under a card on the glass pair (board 03); the flat themes draw none. */
+/** Radial lights in a box of `width` × `height`. */
+export function Lights({
+  spots,
+  width,
+  height,
+  style,
+}: {
+  spots: readonly AuroraSpot[];
+  width: number;
+  height: number;
+  style?: StyleProp<ViewStyle>;
+}) {
+  return (
+    <Svg width={width} height={height} style={style}>
+      <Defs>
+        {spots.map((spot, i) => (
+          <RadialGradient key={spot.color} id={`aurora-${i}`} cx="50%" cy="50%" r="50%">
+            <Stop offset="0" stopColor={spot.color} stopOpacity={spot.opacity} />
+            <Stop offset="1" stopColor={spot.color} stopOpacity={0} />
+          </RadialGradient>
+        ))}
+      </Defs>
+      {spots.map((spot, i) => (
+        <Ellipse
+          key={spot.color}
+          cx={spot.cx * width}
+          cy={spot.cy * height}
+          rx={spot.rx * width}
+          ry={spot.ry * height}
+          fill={`url(#aurora-${i})`}
+        />
+      ))}
+    </Svg>
+  );
+}
+
+/** How far below the window's top a pushed page starts: under the status bar and its bar. */
+export function useBelowHeader(): number {
+  return useSafeAreaInsets().top + HEADER_HEIGHT;
+}
+
+/** A soft shadow under a card. */
 export function cardShadow(theme: AppTheme, y = 8, blur = 24, opacity = 0.07): ViewStyle {
-  if (!theme.voltip.glass) return {};
   const alpha = theme.dark ? Math.min(0.45, opacity * 3.5) : opacity;
   return { boxShadow: `0 ${y}px ${blur}px ${rgba(theme.voltip.shadow, alpha)}` };
 }
@@ -109,10 +140,9 @@ const REVEAL_ABOVE = 72;
 
 /** A screen's scrolling body: 16 dp from the edges and from the system's side insets (a phone on
  *  its side has its navigation bar and camera cutout there), its blocks 16 dp apart in a column at
- *  most [PAGE_MAX_WIDTH] wide, scrolled clear of the keyboard. A tab's page (board 03) starts under
- *  the status bar with its own title, runs under the floating tab dock, and on the glass pair shows
- *  the aurora behind it; on a phone on its side the tabs are a rail at the left ([isRailWindow]),
- *  and the page starts beside it. Opened with `focus`, it scrolls to that row (`Anchor`). */
+ *  most [PAGE_MAX_WIDTH] wide, over the theme's lights, scrolled clear of the keyboard. A tab's page
+ *  starts under the status bar with its own title and runs under the floating tab dock; on a phone
+ *  on its side the tabs are a rail at the left ([isRailWindow]), and the page starts beside it. Opened with `focus`, it scrolls to that row (`Anchor`). */
 export function Page({
   children,
   testID,
@@ -137,6 +167,7 @@ export function Page({
   const dock = useContext(BottomTabBarHeightContext);
   const inTabs = dock !== undefined;
   const insets = useSafeAreaInsets();
+  const belowHeader = useBelowHeader();
   const window = useWindowDimensions();
   const rail = inTabs && isRailWindow(window.width, window.height);
   // Beside the rail the end stays above the navigation bar, as on a pushed page.
@@ -157,7 +188,7 @@ export function Page({
     <KeyboardAvoidingView
       style={{ flex: 1, backgroundColor: theme.colors.background }}
       behavior={Platform.OS === "ios" ? "padding" : undefined}>
-      {inTabs && <Aurora />}
+      <Aurora top={inTabs ? 0 : belowHeader} />
       <ScrollView
         ref={scroll}
         testID={testID}
@@ -319,8 +350,7 @@ export function Segmented<T extends string>({
             style={[
               styles.segment,
               chosen && { backgroundColor: theme.voltip.thumb },
-              chosen && (theme.voltip.glass ? cardShadow(theme, 2, 8, 0.12) : styles.thumbFlat),
-              chosen && !theme.voltip.glass && { borderColor: theme.voltip.controlEdge },
+              chosen && theme.voltip.glass && !theme.dark && cardShadow(theme, 2, 8, 0.12),
               off && !chosen && { opacity: 0.5 },
             ]}>
             <View style={styles.segmentInner}>
@@ -339,7 +369,7 @@ export function Segmented<T extends string>({
                   lineHeight: 18,
                   fontWeight: "500",
                   textAlign: "center",
-                  color: chosen ? theme.colors.onSurface : theme.colors.onSurfaceVariant,
+                  color: chosen ? theme.colors.primary : theme.colors.onSurfaceVariant,
                 }}>
                 {option.label}
               </Text>
@@ -991,7 +1021,6 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 6,
   },
-  thumbFlat: { borderWidth: StyleSheet.hairlineWidth },
   chip: {
     alignSelf: "flex-start",
     minHeight: 32,

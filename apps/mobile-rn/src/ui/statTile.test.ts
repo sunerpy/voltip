@@ -1,4 +1,6 @@
-// The 记录 tab's stat tile colours (user decision 2026-10-10, option C with total ①).
+// The 记录 tab's stat tile colours.
+import { THEME_IDS } from "@voltip/shared";
+
 import { appTheme } from "../theme/themes";
 import { alpha, mix, statTileColors } from "./statTile";
 
@@ -12,7 +14,7 @@ describe("stat tile colours", () => {
   });
 
   it("mixes today's, this week's and this month's hue into the card, more in a dark theme", () => {
-    for (const id of ["light", "warm", "dark", "graphite"] as const) {
+    for (const id of THEME_IDS) {
       const theme = appTheme(id);
       const [tint, edge] = theme.dark ? [0.08, 0.28] : [0.05, 0.22];
       const today = statTileColors(theme, "today");
@@ -28,7 +30,7 @@ describe("stat tile colours", () => {
   });
 
   it("makes the total the lit ink card in a light theme and the accent-washed card in a dark one", () => {
-    for (const id of ["light", "warm"] as const) {
+    for (const id of ["light", "warm", "glass", "dawn", "mint"] as const) {
       const theme = appTheme(id);
       const total = statTileColors(theme, "total");
       expect(total.background).toBeUndefined();
@@ -41,7 +43,7 @@ describe("stat tile colours", () => {
       expect(total.fg).toBe(theme.colors.inverseOnSurface);
       expect(total.icon).toBe(theme.colors.inversePrimary);
     }
-    for (const id of ["dark", "graphite"] as const) {
+    for (const id of ["dark", "graphite", "glass_dark", "dusk", "deepsea"] as const) {
       const theme = appTheme(id);
       const total = statTileColors(theme, "total");
       expect(total.gradient?.from).toBe(theme.colors.primaryContainer);
