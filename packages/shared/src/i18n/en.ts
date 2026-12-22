@@ -5080,6 +5080,8 @@ export const en: Messages = {
       transcribing: "Transcribing",
       polishing: "Polishing",
       bubble: "Recording from the bubble",
+      /** Under the button while it says one of those: the service or the computer, then this. */
+      elapsed: "{elapsed} so far",
       starting: "Opening the microphone…",
       listening: "Recording · {elapsed}",
       processing: "The computer is transcribing…",

@@ -5040,6 +5040,8 @@ export const zhCN = {
       transcribing: "正在识别",
       polishing: "正在润色",
       bubble: "正在用悬浮球录音",
+      /** Under the button while it says one of those: the service or the computer, then this. */
+      elapsed: "已用时 {elapsed}",
       starting: "正在打开麦克风…",
       listening: "正在录音 · {elapsed}",
       processing: "电脑正在识别…",

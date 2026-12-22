@@ -12,12 +12,14 @@ import {
   type PhoneTalkMode,
   type PhoneTakeState,
   type TFunction,
+  type Translator,
   type UiState,
   coreMessageText,
   errorText,
   formatElapsed,
   phoneTakeFinal,
   sceneLabel,
+  settingValues,
 } from "@voltip/shared";
 import { useIsFocused } from "@react-navigation/native";
 import * as Haptics from "expo-haptics";
@@ -50,15 +52,28 @@ import { RecognitionUsedUp, TalkUsageLine, UsageNotices, useRecognitionUsedUp } 
 /** How often the listening timer redraws. */
 const TICK_MS = 250;
 
-/** The line under the card's hint once a take sent to a computer is past listening. */
-export function phoneTakeLine(state: PhoneTakeState, elapsedMs: number, t: TFunction): string {
+/** What the line adds to the button's 正在识别 or 正在润色: which service or computer does it, and
+ *  for how long. */
+function workingLine(where: string | undefined, elapsedMs: number, t: TFunction): string {
+  const time = t("mobile.mic.elapsed", { elapsed: formatElapsed(elapsedMs) });
+  return where === undefined ? time : `${where} · ${time}`;
+}
+
+/** The line under the card's hint once a take sent to a computer (`computer`, by its name) is past
+ *  listening. */
+export function phoneTakeLine(
+  state: PhoneTakeState,
+  elapsedMs: number,
+  t: TFunction,
+  computer?: string,
+): string {
   switch (state.state) {
     case "starting":
       return t("mobile.mic.starting");
     case "listening":
       return t("mobile.mic.listening", { elapsed: formatElapsed(elapsedMs) });
     case "processing":
-      return t("mobile.mic.processing");
+      return workingLine(computer, elapsedMs, t);
     case "done":
       return t(state.pasted ? "mobile.mic.donePasted" : "mobile.mic.doneClipboard", {
         text: state.text,
@@ -74,8 +89,14 @@ export function phoneTakeLine(state: PhoneTakeState, elapsedMs: number, t: TFunc
   }
 }
 
-/** The line for a take the phone recognises itself (docs/dictation.md §20.7). */
-export function localTakeLine(phase: DictationPhase, elapsedMs: number, t: TFunction): string {
+/** The line for a take the phone recognises itself (docs/dictation.md §20.7), with `service` at
+ *  work on it. */
+export function localTakeLine(
+  phase: DictationPhase,
+  elapsedMs: number,
+  t: TFunction,
+  service?: string,
+): string {
   switch (phase.phase) {
     case "idle":
     // A home take's answer (docs/dictation.md §36) and a question's (§39.3) are a computer's: the
@@ -86,9 +107,7 @@ export function localTakeLine(phase: DictationPhase, elapsedMs: number, t: TFunc
     case "listening":
       return t("mobile.mic.listening", { elapsed: formatElapsed(elapsedMs) });
     case "processing":
-      if (phase.stage === "transcribing") return t("mobile.mic.local.transcribing");
-      if (phase.stage === "refining") return t("mobile.mic.local.refining");
-      return t("mobile.mic.local.processing");
+      return workingLine(service, elapsedMs, t);
     case "done":
       return t("mobile.mic.local.copied", { text: phase.text });
     case "failed":
@@ -218,6 +237,23 @@ function useTicking(active: boolean): number {
     };
   }, [active]);
   return now;
+}
+
+/** How long `active` has been so; 0 while it is not. */
+function useElapsed(active: boolean): number {
+  const [ms, setMs] = useState(0);
+  useEffect(() => {
+    if (!active) return;
+    const from = Date.now();
+    const id = setInterval(() => {
+      setMs(Date.now() - from);
+    }, TICK_MS);
+    return () => {
+      clearInterval(id);
+      setMs(0);
+    };
+  }, [active]);
+  return ms;
 }
 
 /** A start the app refused before the core saw it (the microphone permission was denied): a
@@ -625,6 +661,7 @@ function ComputerTalk({ target }: { target: DeviceView }) {
   const sound = useTakeLevel(listening);
   const mine = take !== undefined && take.device === target.device.public_key ? take : undefined;
   const streaming = mine !== undefined && !phoneTakeFinal(mine.state);
+  const working = useElapsed(mine?.state.state === "processing");
   return (
     <TalkCard
       busy={take !== undefined && !phoneTakeFinal(take.state)}
@@ -653,7 +690,7 @@ function ComputerTalk({ target }: { target: DeviceView }) {
           <TakeState
             state={mine.state.state}
             tone={takeTone(mine.state)}
-            line={phoneTakeLine(mine.state, now - mine.started_at, t)}
+            line={phoneTakeLine(mine.state, working, t, target.device.name)}
           />
         )}
     </TalkCard>
@@ -677,17 +714,18 @@ export function polishesPhoneTakes({ engines, scenes, settings }: UiState): bool
  *  online, and another model (docs/dictation.md §27). */
 function PhoneTalk({ desktop }: { desktop?: { name: string; choose: () => void } | undefined }) {
   const { backend } = useBackend();
-  const { t } = useI18n();
+  const i18n = useI18n();
+  const { t } = i18n;
   const state = useUiState();
   const { dictation } = state;
   const begin = useStart();
   const phase = dictation.phase;
   const running = phase.phase === "listening" || phase.phase === "processing";
   const listening = phase.phase === "listening";
-  const now = useTicking(listening);
+  const now = useTicking(running);
   const sound = useTakeLevel(listening);
   const elapsed = listening && phase.ready ? now - phase.started_at : 0;
-  const line = localTakeLine(phase, elapsed, t);
+  const line = takeStep(state, now, i18n);
   const usedUp = useRecognitionUsedUp();
   const bubble = useBubbleRunning(useBubble());
   return (
@@ -722,6 +760,22 @@ function PhoneTalk({ desktop }: { desktop?: { name: string; choose: () => void }
       )}
     </TalkCard>
   );
+}
+
+/** The line under the button for the phone's own take: the step it is in counts its own time. */
+function takeStep(state: UiState, now: number, i18n: Translator): string {
+  const { phase } = state.dictation;
+  if (phase.phase !== "processing") return localTakeLine(phase, 0, i18n.t);
+  const service =
+    phase.stage === "refining"
+      ? settingValues.refineService(state, i18n)
+      : phase.stage === "inserting"
+        ? undefined
+        : settingValues.speechService(state, i18n);
+  // Absent or 0 from a core that does not send it.
+  const began = phase.stage_started_at;
+  const from = began === undefined || began === 0 ? phase.started_at : began;
+  return localTakeLine(phase, now - from, i18n.t, service);
 }
 
 /** The scene the phone's takes run with (docs/dictation.md §18; user decision 2026-10-01): the

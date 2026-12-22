@@ -5005,6 +5005,8 @@ export const zhTW: Messages = {
       transcribing: "正在辨識",
       polishing: "正在潤飾",
       bubble: "正在用懸浮球錄音",
+      /** Under the button while it says one of those: the service or the computer, then this. */
+      elapsed: "已用時 {elapsed}",
       starting: "正在開啟麥克風…",
       listening: "正在錄音 · {elapsed}",
       processing: "電腦正在辨識…",

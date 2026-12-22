@@ -6,6 +6,7 @@ import {
   type DictationPhase,
   type LevelFrame,
   type PhoneTakeState,
+  defaultEngineSettings,
   idleDictation,
   zhT,
 } from "@voltip/shared";
@@ -223,7 +224,10 @@ describe("the talk card's lines", () => {
   it("words every state of a take sent to a computer", () => {
     expect(phoneTakeLine({ state: "starting" }, 0, t)).toBe("正在打开麦克风…");
     expect(phoneTakeLine({ state: "listening" }, 65_000, t)).toBe("正在录音 · 01:05");
-    expect(phoneTakeLine({ state: "processing" }, 0, t)).toBe("电脑正在识别…");
+    // The button says 正在识别: the line adds where, and for how long.
+    expect(phoneTakeLine({ state: "processing" }, 3_000, t, "Studio")).toBe(
+      "Studio · 已用时 00:03",
+    );
     expect(phoneTakeLine({ state: "done", text: "好的", pasted: true }, 0, t)).toBe(
       "已写入电脑：好的",
     );
@@ -242,10 +246,13 @@ describe("the talk card's lines", () => {
       localTakeLine({ phase: "listening", started_at: 0, ready: true, locked: false }, 3_000, t),
     ).toBe("正在录音 · 00:03");
     const processing = (stage: "transcribing" | "refining" | "inserting") =>
-      localTakeLine({ phase: "processing", stage, started_at: 0 }, 0, t);
-    expect(processing("transcribing")).toBe("正在识别…");
-    expect(processing("refining")).toBe("正在润色…");
-    expect(processing("inserting")).toBe("正在处理…");
+      localTakeLine({ phase: "processing", stage, started_at: 0 }, 2_000, t, "Groq");
+    // The button says what goes on; the line adds the service and the time, and no word of it twice.
+    expect(processing("transcribing")).toBe("Groq · 已用时 00:02");
+    expect(processing("refining")).toBe("Groq · 已用时 00:02");
+    expect(
+      localTakeLine({ phase: "processing", stage: "inserting", started_at: 0 }, 2_000, t),
+    ).toBe("已用时 00:02");
     expect(
       localTakeLine(
         {
@@ -302,7 +309,7 @@ describe("the talk card on the page", () => {
       expect(invoke).toHaveBeenCalledWith("dictation_stop");
     });
     await phase(backend, { phase: "processing", stage: "refining", started_at: Date.now() });
-    expect(await screen.findByText("正在润色…")).toBeOnTheScreen();
+    expect(await screen.findByText("正在润色")).toBeOnTheScreen();
     expect(stateLine()).toHaveAccessibleName("processing");
     await phase(backend, { phase: "failed", message: "", code: "no_speech" });
     expect(await screen.findByText("没有听到声音")).toBeOnTheScreen();
@@ -390,7 +397,7 @@ describe("the talk card on the page", () => {
     expect(await screen.findByText("Opus 压缩传输 · 约 24 kbit/s")).toBeOnTheScreen();
     expect(screen.getByTestId("phone-mic-eyebrow")).toHaveTextContent(/^正在录音 · 00:0\d$/);
     await take(backend, { state: "processing" }, true);
-    expect(await screen.findByText("电脑正在识别…")).toBeOnTheScreen();
+    expect(await screen.findByText(/^Studio · 已用时 00:0\d$/)).toBeOnTheScreen();
     await take(backend, { state: "done", text: "会议改到三点", pasted: false });
     expect(await screen.findByText("已放到电脑剪贴板：会议改到三点")).toBeOnTheScreen();
     expect(screen.queryByText("Opus 压缩传输 · 约 24 kbit/s")).toBeNull();
@@ -645,6 +652,41 @@ describe("the talk button on the card", () => {
     await phase(backend, DONE);
     expect(label()).toHaveTextContent("按住说话");
     expect(label()).toHaveStyle({ color: theme.colors.onSurface });
+  });
+
+  it("regression: the line under 正在识别 adds the service and the time instead of saying it again", async () => {
+    // The button said 正在识别 and the lamp right under it 「正在识别…」.
+    const { backend } = await renderApp({
+      mock: {
+        settings: {
+          engines: { ...defaultEngineSettings(), asr_provider: "groq", llm_provider: "groq" },
+        },
+      },
+    });
+    await screen.findByTestId("phone-mic-hold");
+    const line = () => screen.getByTestId("phone-mic-line");
+    const began = Date.now() - 65_000;
+    await phase(backend, {
+      phase: "processing",
+      stage: "transcribing",
+      started_at: began,
+      stage_started_at: Date.now() - 4_000,
+    });
+    expect(screen.getByTestId("phone-mic-label")).toHaveTextContent("正在识别");
+    // The step's own time, not the take's.
+    await waitFor(() => {
+      expect(line()).toHaveTextContent(/^Groq · whisper-large-v3-turbo · 已用时 00:0[4-9]$/);
+    });
+    expect(screen.getAllByText(/正在识别/)).toHaveLength(1);
+    await phase(backend, {
+      phase: "processing",
+      stage: "refining",
+      started_at: began,
+      stage_started_at: Date.now(),
+    });
+    expect(screen.getByTestId("phone-mic-label")).toHaveTextContent("正在润色");
+    expect(line()).toHaveTextContent(/^Groq · \S.* · 已用时 00:0\d$/);
+    expect(screen.getAllByText(/正在润色/)).toHaveLength(1);
   });
 
   it("regression: how to press the button goes while it cannot be pressed", async () => {
