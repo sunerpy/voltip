@@ -553,6 +553,15 @@ impl Refiner for Switchable {
     ) -> Result<voltip_core::dictation::Refined, voltip_core::DictationError> {
         self.refine(selection, hints).await
     }
+
+    async fn ask(
+        &self,
+        _question: &str,
+        _selection: Option<&str>,
+        _hints: &voltip_core::dictation::RefineHints,
+    ) -> Result<voltip_core::dictation::Asked, voltip_core::DictationError> {
+        unreachable!("a dictation never asks")
+    }
 }
 
 /// One take start to finish, and every event on the way.

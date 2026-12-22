@@ -330,6 +330,11 @@ export const en: Messages = {
         "Home Assistant is not set up: enter its address and token under Smart home in Settings",
       home: "{reason}",
       quota: "The model's quota is used up",
+      translate_unavailable:
+        "Translation needs an AI service: add one under AI models and set it as current",
+      ask_unavailable:
+        "Questions need an AI service: add one under AI models and set it as current",
+      translate: "Translation failed: {reason}",
     },
     serviceReason: {
       unauthorized: "the key was refused",
@@ -358,6 +363,23 @@ export const en: Messages = {
       refineTruncatedReason:
         "the answer was longer than the output limit. Try lower reasoning effort, a higher output limit or another model",
       refineFailed: "Rewrite failed; the selection is unchanged: {reason}",
+    },
+    translate: {
+      listening: "Listening for text to translate… {elapsed}",
+      refining: "Translating…",
+      doneSuffix: " · translated",
+      empty: "the service returned no translation",
+      tooLong: "the text is too long for the built-in service",
+    },
+    ask: {
+      listening: "Listening for a question… {elapsed}",
+      refining: "Writing the answer…",
+      replied: "Answered",
+      empty: "the service returned no answer",
+      failed: "Could not answer: {reason}",
+      truncated: "Cut off at the length limit",
+      selectionTooLong:
+        "The selection is longer than 2,000 characters, the built-in service's limit. Choose your own AI service for longer text.",
     },
     homeTake: {
       listening: "Listening for a smart home command… {elapsed}",
@@ -398,6 +420,14 @@ export const en: Messages = {
     inserted: "Inserted · {via}",
     clipboard: "Copied to clipboard",
     failed: "Failed · {reason}",
+    answered: "Answer shown",
+  },
+  takeKind: {
+    dictation: "Dictation",
+    edit: "Voice edit",
+    home: "Smart home",
+    translate: "Translation",
+    ask: "Question",
   },
   refineNotice: {
     title: {
@@ -516,11 +546,15 @@ export const en: Messages = {
       serve: "Other apps through the local speech service",
       import: "Imported audio and video files",
     },
-    purpose: { refine: "AI polish", edit: "Voice edit" },
-    purposeNote: { refine: "Cleaning up dictated text", edit: "Changing selected text by voice" },
+    purpose: { refine: "AI polish", edit: "Voice edit", ask: "Questions" },
+    purposeNote: {
+      refine: "Cleaning up or translating dictated text",
+      edit: "Changing selected text by voice",
+      ask: "Answering spoken questions",
+    },
     view: {
       intro: "This computer's usage · {reset}",
-      basis: { asr: "By audio length", llm: "Polish and voice edits" },
+      basis: { asr: "By audio length", llm: "Polish, voice edits, questions" },
       week: "Last 7 days",
       weekUnit: { asr: "min · dashed line: daily limit", llm: "uses · dashed line: daily limit" },
       weekUnitNoLimit: { asr: "min", llm: "uses" },
@@ -549,7 +583,7 @@ export const en: Messages = {
       title: "Today's usage",
       body: {
         asr: "Counted for this computer. {reset}. Recordings a paired phone sends here for recognition count too; the live preview of a recording isn't counted twice.",
-        llm: "Counted for this computer. {reset}. Each AI polish and voice edit counts once; a retry on another model isn't counted again.",
+        llm: "Counted for this computer. {reset}. Each AI polish, translation, voice edit or question counts once; a retry on another model isn't counted again.",
       },
       origins: "Today's sources",
       purposes: "Today's purposes",
@@ -1091,6 +1125,7 @@ export const en: Messages = {
       selection: "Original selection · {n} chars",
       selectionOmitted: "Sync and backups omit original selections longer than 2,000 characters.",
     },
+    ask: { question: "Question", answer: "Answer" },
     context: {
       label: "App and scene",
       app: "App",
@@ -1215,6 +1250,7 @@ export const en: Messages = {
       raw: "Original",
       polished: "Polished",
       inserted: "Inserted text",
+      translated: "Translation",
       diff: "Compare",
       deleted: "Removed",
       added: "Added",
@@ -1245,6 +1281,7 @@ export const en: Messages = {
       },
     },
     detail: {
+      kind: "Type",
       asrModel: "Transcription model",
       /** docs/dictation.md §29: how the local engine recognised a take, when worth telling. */
       asrNote: {

@@ -85,6 +85,7 @@ function baseState(): UiState {
     pairing: idleSnapshot(),
     devices: sampleDevices(1_700_000_000),
     hotkey: emptyHotkeyStatus(),
+    recommended_keys: true,
     dictation: idleDictation(),
     audio_cache: { available: true, recordings: [], bytes: 0 },
     history_recent: [],
@@ -1264,8 +1265,9 @@ describe("voice edit (section 19)", () => {
   };
 
   it("regression: the take kind rides on the status and the history and an old payload reads as dictation and an edit row carries its record", () => {
-    // The home take of docs/dictation.md §36 is the third kind.
-    expect(TAKE_KINDS).toEqual(["dictation", "edit", "home"]);
+    // The home take of docs/dictation.md §36 is the third kind, the translation and the question
+    // of §39 are the fourth and the fifth.
+    expect(TAKE_KINDS).toEqual(["dictation", "edit", "home", "translate", "ask"]);
     expect(dictationStatusSchema.parse({ session: 1, phase: { phase: "idle" } }).kind).toBe(
       "dictation",
     );

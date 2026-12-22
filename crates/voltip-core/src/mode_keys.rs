@@ -1,0 +1,325 @@
+//! The keys that start each kind of take (docs/dictation.md §13.1, §39.4, §39.5): the check that no
+//! two of them are the same, and the keys this app recommends on the computer it runs on.
+
+use serde::{Deserialize, Serialize};
+
+use crate::dictation::activation::Activation;
+use crate::hotkey::{Hotkey, SoloCombo, SoloKey};
+use crate::settings::Settings;
+use crate::{CoreError, Modifier};
+
+/// One of the app's global chords, by the setting it is kept in.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Chord {
+    Dictation,
+    Edit,
+    CopyLast,
+    Learn,
+    Home,
+    Translate,
+    Ask,
+}
+
+impl Chord {
+    /// Every chord, in the order a clash is looked for.
+    const ALL: [Self; 7] = [Self::Dictation, Self::Edit, Self::CopyLast, Self::Learn, Self::Home, Self::Translate, Self::Ask];
+
+    /// Its setting, as an error names it.
+    const fn field(self) -> &'static str {
+        match self {
+            Self::Dictation => "hotkey",
+            Self::Edit => "edit_hotkey",
+            Self::CopyLast => "copy_last_hotkey",
+            Self::Learn => "learn_hotkey",
+            Self::Home => "home_hotkey",
+            Self::Translate => "translate_hotkey",
+            Self::Ask => "ask_hotkey",
+        }
+    }
+
+    /// What it is, as an error names it.
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Dictation => "听写快捷键",
+            Self::Edit => "「编辑选中文本」的快捷键",
+            Self::CopyLast => "「复制上一条结果」的快捷键",
+            Self::Learn => "「从选中文字学习」的快捷键",
+            Self::Home => "「家居」的快捷键",
+            Self::Translate => "「翻译」的快捷键",
+            Self::Ask => "「提问」的快捷键",
+        }
+    }
+
+    /// The chord as it is set, if one is.
+    fn of(self, settings: &Settings) -> Option<&str> {
+        match self {
+            Self::Dictation => Some(&settings.hotkey),
+            Self::Edit => settings.edit_hotkey.as_deref(),
+            Self::CopyLast => settings.copy_last_hotkey.as_deref(),
+            Self::Learn => settings.learn_hotkey.as_deref(),
+            Self::Home => settings.home_hotkey.as_deref(),
+            Self::Translate => settings.translate_hotkey.as_deref(),
+            Self::Ask => settings.ask_hotkey.as_deref(),
+        }
+    }
+}
+
+/// `text` as the chord `owner` would hold: parsed, in its display form, and no other chord of
+/// `settings`.
+pub(crate) fn checked_chord(settings: &Settings, owner: Chord, text: &str) -> Result<String, CoreError> {
+    let chord = Hotkey::parse(text)?.display();
+    match Chord::ALL.into_iter().find(|other| *other != owner && other.of(settings).is_some_and(|set| Hotkey::same_chord(&chord, set))) {
+        Some(other) => Err(CoreError::Invalid(format!("{}: {chord} 已用作{}", owner.field(), other.name()))),
+        None => Ok(chord),
+    }
+}
+
+/// The keys of the translation and of the question, set together (`SetModeKeys`): the second key
+/// pressed while the lone key is held, and a chord of their own. `None` assigns none.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ModeKeys {
+    /// The second key that makes a take a translation.
+    #[serde(default)]
+    pub translate_combo: Option<SoloCombo>,
+    /// The second key that makes a take a question.
+    #[serde(default)]
+    pub ask_combo: Option<SoloCombo>,
+    /// The translation's own chord.
+    #[serde(default)]
+    pub translate_hotkey: Option<String>,
+    /// The question's own chord.
+    #[serde(default)]
+    pub ask_hotkey: Option<String>,
+}
+
+impl ModeKeys {
+    /// The keys as `settings` hold them.
+    pub fn of(settings: &Settings) -> Self {
+        Self {
+            translate_combo: settings.translate_combo,
+            ask_combo: settings.ask_combo,
+            translate_hotkey: settings.translate_hotkey.clone(),
+            ask_hotkey: settings.ask_hotkey.clone(),
+        }
+    }
+
+    /// `settings` with these keys: the two second keys differ, neither is the lone key itself, and
+    /// each chord is no other chord of the app. Checked as a whole, so a clash changes nothing.
+    pub(crate) fn put_into(self, settings: &Settings) -> Result<Settings, CoreError> {
+        let mut next = Settings {
+            translate_combo: self.translate_combo,
+            ask_combo: self.ask_combo,
+            translate_hotkey: self.translate_hotkey,
+            ask_hotkey: self.ask_hotkey,
+            ..settings.clone()
+        };
+        check_combos(&next, "ask_combo")?;
+        let checked = |settings: &Settings, owner: Chord| owner.of(settings).map(|text| checked_chord(settings, owner, text)).transpose();
+        next.translate_hotkey = checked(&next, Chord::Translate)?;
+        next.ask_hotkey = checked(&next, Chord::Ask)?;
+        Ok(next)
+    }
+}
+
+/// The second keys of `settings` work with its lone key: they differ from each other (`field`
+/// names the setting being changed), and neither is the lone key itself, which cannot join itself.
+pub(crate) fn check_combos(settings: &Settings, field: &str) -> Result<(), CoreError> {
+    if settings.translate_combo.is_some() && settings.translate_combo == settings.ask_combo {
+        return Err(CoreError::Invalid(format!("{field}: 「翻译」和「提问」不能使用同一个第二键")));
+    }
+    for (combo, name) in [(settings.translate_combo, "翻译"), (settings.ask_combo, "提问")] {
+        if combo.and_then(SoloCombo::solo_key).is_some_and(|key| Some(key) == settings.solo_key) {
+            return Err(CoreError::Invalid(format!("{field}: 「{name}」的第二键与主键相同")));
+        }
+    }
+    Ok(())
+}
+
+/// The modifier a lone key or a second key is, if it is one: what a program sees held while the
+/// key is down.
+pub(crate) const fn solo_modifier(key: SoloKey) -> Option<Modifier> {
+    match key {
+        SoloKey::RightCtrl => Some(Modifier::Ctrl),
+        SoloKey::RightAlt => Some(Modifier::Alt),
+        SoloKey::RightShift => Some(Modifier::Shift),
+        SoloKey::RightMeta => Some(Modifier::Meta),
+        SoloKey::Fn | SoloKey::MouseMiddle | SoloKey::MouseBack | SoloKey::MouseForward => None,
+    }
+}
+
+/// See [`solo_modifier`].
+pub(crate) const fn combo_modifier(key: SoloCombo) -> Option<Modifier> {
+    match key {
+        SoloCombo::LeftShift | SoloCombo::RightShift => Some(Modifier::Shift),
+        SoloCombo::RightCtrl => Some(Modifier::Ctrl),
+        SoloCombo::Space | SoloCombo::Comma | SoloCombo::Period | SoloCombo::Slash => None,
+    }
+}
+
+/// The desktop the app runs on, as far as its keys are concerned.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum KeyHost {
+    /// Windows.
+    Windows,
+    /// macOS.
+    Macos,
+    /// Linux with an X server.
+    X11,
+    /// Linux with Wayland alone: no program sees the keyboard; the compositor's shortcuts run the
+    /// app's command line (`--toggle`, `--translate-toggle`, `--ask-toggle`).
+    Wayland,
+}
+
+/// What the shell says about this computer's keyboard ([`crate::CoreConfig::host_keys`]); the
+/// recommended keys follow it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct HostKeys {
+    /// The desktop.
+    pub host: KeyHost,
+    /// A second key can join the lone key here ([`crate::ui::HotkeyCapabilities::solo_combos`]).
+    pub solo_combos: bool,
+    /// The keyboard layout types characters with the right Alt key (AltGr), so that key is no lone
+    /// key.
+    pub altgr: bool,
+}
+
+/// The chord of the translation where no second key can join the lone key.
+pub const RECOMMENDED_TRANSLATE_HOTKEY: &str = "Ctrl+Alt+Y";
+/// The chord of the question there.
+pub const RECOMMENDED_ASK_HOTKEY: &str = "Ctrl+Alt+Q";
+
+/// The keys a new install starts with, and `ApplyRecommendedKeys` puts back (docs/dictation.md
+/// §39.5): press once to start and again to stop, one lone key for all three kinds of take.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecommendedKeys {
+    /// How a key drives a take.
+    pub activation: Activation,
+    /// The lone key.
+    pub solo_key: Option<SoloKey>,
+    /// The keys of the translation and of the question.
+    pub modes: ModeKeys,
+}
+
+impl RecommendedKeys {
+    /// The keys for `host`.
+    pub fn for_host(host: HostKeys) -> Self {
+        let solo_key = match host.host {
+            KeyHost::Wayland => None,
+            // Option on macOS always types nothing on its own.
+            KeyHost::Macos => Some(SoloKey::RightAlt),
+            KeyHost::Windows | KeyHost::X11 => Some(if host.altgr { SoloKey::RightCtrl } else { SoloKey::RightAlt }),
+        };
+        let modes = if solo_key.is_none() {
+            ModeKeys::default()
+        } else if host.solo_combos {
+            ModeKeys { translate_combo: Some(SoloCombo::RightShift), ask_combo: Some(SoloCombo::Space), ..ModeKeys::default() }
+        } else {
+            ModeKeys {
+                translate_hotkey: Some(RECOMMENDED_TRANSLATE_HOTKEY.to_owned()),
+                ask_hotkey: Some(RECOMMENDED_ASK_HOTKEY.to_owned()),
+                ..ModeKeys::default()
+            }
+        };
+        Self { activation: Activation::Toggle, solo_key, modes }
+    }
+
+    /// `settings` hold these keys already.
+    pub fn in_force(&self, settings: &Settings) -> bool {
+        settings.activation == self.activation && settings.solo_key == self.solo_key && ModeKeys::of(settings) == self.modes
+    }
+
+    /// `settings` with these keys, every other setting as it was. A chord another function of the
+    /// app uses is refused, and nothing changes.
+    pub(crate) fn put_into(&self, settings: &Settings) -> Result<Settings, CoreError> {
+        let next = Settings { activation: self.activation, solo_key: self.solo_key, ..settings.clone() };
+        self.modes.clone().put_into(&next)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const WINDOWS: HostKeys = HostKeys { host: KeyHost::Windows, solo_combos: true, altgr: false };
+
+    fn modes(translate: Option<SoloCombo>, ask: Option<SoloCombo>, translate_hotkey: Option<&str>, ask_hotkey: Option<&str>) -> ModeKeys {
+        ModeKeys {
+            translate_combo: translate,
+            ask_combo: ask,
+            translate_hotkey: translate_hotkey.map(str::to_owned),
+            ask_hotkey: ask_hotkey.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn the_recommended_keys_follow_the_computer() {
+        let combos = modes(Some(SoloCombo::RightShift), Some(SoloCombo::Space), None, None);
+        let chords = modes(None, None, Some("Ctrl+Alt+Y"), Some("Ctrl+Alt+Q"));
+        let table = [
+            (WINDOWS, Some(SoloKey::RightAlt), combos.clone()),
+            (HostKeys { altgr: true, ..WINDOWS }, Some(SoloKey::RightCtrl), combos.clone()),
+            (HostKeys { host: KeyHost::Macos, ..WINDOWS }, Some(SoloKey::RightAlt), combos),
+            (HostKeys { host: KeyHost::X11, solo_combos: false, altgr: false }, Some(SoloKey::RightAlt), chords.clone()),
+            (HostKeys { host: KeyHost::X11, solo_combos: false, altgr: true }, Some(SoloKey::RightCtrl), chords),
+            (HostKeys { host: KeyHost::Wayland, solo_combos: false, altgr: false }, None, ModeKeys::default()),
+        ];
+        for (host, solo_key, modes) in table {
+            let keys = RecommendedKeys::for_host(host);
+            assert_eq!(keys, RecommendedKeys { activation: Activation::Toggle, solo_key, modes }, "{host:?}");
+            assert!(!keys.in_force(&Settings::default()), "{host:?}: an older install keeps what it has");
+            let set = keys.put_into(&Settings::default()).unwrap();
+            assert!(keys.in_force(&set), "{host:?}");
+            let untouched = Settings { activation: Activation::Hold, solo_key: None, ..ModeKeys::default().put_into(&set).unwrap() };
+            assert_eq!(untouched, Settings::default(), "{host:?}: nothing but the keys changed, both chords of a new install among what stayed");
+        }
+    }
+
+    #[test]
+    fn the_mode_keys_are_checked_as_a_whole() {
+        let settings = Settings { solo_key: Some(SoloKey::RightCtrl), learn_hotkey: Some("Ctrl+Alt+L".into()), ..Settings::default() };
+        let refused = |keys: ModeKeys| keys.put_into(&settings).unwrap_err().to_string();
+        assert_eq!(refused(modes(Some(SoloCombo::Space), Some(SoloCombo::Space), None, None)), "ask_combo: 「翻译」和「提问」不能使用同一个第二键");
+        assert_eq!(refused(modes(Some(SoloCombo::RightCtrl), None, None, None)), "ask_combo: 「翻译」的第二键与主键相同");
+        assert_eq!(refused(modes(None, Some(SoloCombo::RightCtrl), None, None)), "ask_combo: 「提问」的第二键与主键相同");
+        assert_eq!(refused(modes(None, None, Some("alt+ctrl+space"), None)), "translate_hotkey: Ctrl+Alt+Space 已用作听写快捷键");
+        assert_eq!(refused(modes(None, None, None, Some("Ctrl+Alt+E"))), "ask_hotkey: Ctrl+Alt+E 已用作「编辑选中文本」的快捷键");
+        assert_eq!(refused(modes(None, None, Some("Ctrl+Alt+L"), None)), "translate_hotkey: Ctrl+Alt+L 已用作「从选中文字学习」的快捷键");
+        assert_eq!(refused(modes(None, None, Some("Ctrl+Alt+Y"), Some("alt+ctrl+y"))), "translate_hotkey: Ctrl+Alt+Y 已用作「提问」的快捷键");
+        assert!(refused(modes(None, None, Some("Y"), None)).contains("修饰键"));
+        let set = modes(Some(SoloCombo::LeftShift), Some(SoloCombo::Slash), Some("alt+ctrl+y"), Some("Ctrl+Alt+Q")).put_into(&settings).unwrap();
+        assert_eq!(ModeKeys::of(&set), modes(Some(SoloCombo::LeftShift), Some(SoloCombo::Slash), Some("Ctrl+Alt+Y"), Some("Ctrl+Alt+Q")));
+        assert_eq!(set.learn_hotkey, settings.learn_hotkey);
+    }
+
+    #[test]
+    fn a_chord_is_refused_for_every_function_that_has_it() {
+        let settings = Settings {
+            copy_last_hotkey: Some("Ctrl+Alt+C".into()),
+            learn_hotkey: Some("Ctrl+Alt+L".into()),
+            home_hotkey: Some("Ctrl+Alt+H".into()),
+            translate_hotkey: Some("Ctrl+Alt+Y".into()),
+            ask_hotkey: Some("Ctrl+Alt+Q".into()),
+            ..Settings::default()
+        };
+        for owner in Chord::ALL {
+            for other in Chord::ALL {
+                let chord = other.of(&settings).unwrap();
+                let checked = checked_chord(&settings, owner, chord);
+                if owner == other {
+                    assert_eq!(checked.unwrap(), chord, "its own chord again");
+                } else {
+                    assert_eq!(checked.unwrap_err().to_string(), format!("{}: {chord} 已用作{}", owner.field(), other.name()));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_modifier_among_the_keys_is_known() {
+        assert_eq!(solo_modifier(SoloKey::RightAlt), Some(Modifier::Alt));
+        assert_eq!(solo_modifier(SoloKey::RightMeta), Some(Modifier::Meta));
+        assert_eq!((solo_modifier(SoloKey::RightCtrl), solo_modifier(SoloKey::RightShift)), (Some(Modifier::Ctrl), Some(Modifier::Shift)));
+        assert_eq!((solo_modifier(SoloKey::Fn), solo_modifier(SoloKey::MouseBack)), (None, None));
+        assert_eq!(SoloCombo::ALL.map(combo_modifier), [None, Some(Modifier::Shift), Some(Modifier::Shift), Some(Modifier::Ctrl), None, None, None]);
+    }
+}

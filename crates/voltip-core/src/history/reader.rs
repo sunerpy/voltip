@@ -210,7 +210,7 @@ impl HistoryReader {
             filter.push_str(" AND starred = 1");
         }
         if query.failed {
-            filter.push_str(" AND outcome <> 'inserted'");
+            filter.push_str(" AND outcome NOT IN ('inserted', 'answered')");
         }
         if let Some(needle) = derived::search_needle(&query.query) {
             let scenes = derived::additional_scene_matches(&needle);
@@ -303,8 +303,9 @@ impl HistoryReader {
     }
 
     /// The newest `limit` (1..=[`MAX_RECENT_TEXTS`]) recognised takes, newest first: dictations
-    /// only — no voice edits, none of the texts a phone sent as text, which nothing recognised, and
-    /// no imported file (docs/dictation.md §31), which may hold other people's words.
+    /// and translations only — no voice edits, no questions, none of the texts a phone sent as text,
+    /// which nothing recognised, and no imported file (docs/dictation.md §31), which may hold other
+    /// people's words.
     pub fn recent_texts(&self, limit: usize) -> Result<Vec<HistoryText>, CoreError> {
         if !(1..=MAX_RECENT_TEXTS).contains(&limit) {
             return Err(CoreError::Invalid(format!("recent_texts: limit 1–{MAX_RECENT_TEXTS}")));
@@ -314,7 +315,7 @@ impl HistoryReader {
                 "SELECT id, at_ms, json_extract(json, '$.raw_text'), json_extract(json, '$.text'), json_extract(json, '$.refined'), \
                  json_extract(json, '$.vocabulary'), json_extract(json, '$.corrected.text'), \
                  json_extract(json, '$.corrected.via'), json_extract(json, '$.output_language') FROM entries \
-                 WHERE kind = 'dictation' AND COALESCE(json_extract(json, '$.origin.kind'), '') NOT IN ('typed', 'clipboard') \
+                 WHERE kind IN ('dictation', 'translate') AND COALESCE(json_extract(json, '$.origin.kind'), '') NOT IN ('typed', 'clipboard') \
                  AND json_extract(json, '$.file') IS NULL {NEWEST_FIRST} LIMIT ?1"
             ))?;
             let rows = stmt.query_map([i64::try_from(limit).unwrap_or(i64::MAX)], |row| {

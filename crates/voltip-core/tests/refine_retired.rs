@@ -276,6 +276,7 @@ async fn takes_are_recognised_without_the_clean_up_and_a_voice_edit_says_where_t
         source: voltip_core::EdgeSource::Cli,
         purpose: voltip_core::TakeKind::Edit,
         chorded: false,
+        joined: None,
     })
     .await;
     let mut listened = false;

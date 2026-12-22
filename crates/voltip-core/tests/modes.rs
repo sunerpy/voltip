@@ -1,0 +1,693 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+//! Dictation, translation and question on one key (docs/dictation.md §39) through the real core
+//! task: a second key that turns the take the main key started, in every activation mode; the main
+//! key that ends whatever records; the switch in the interface; the target languages; the keys a
+//! new install starts with and the command that puts them back — on the dictation fakes. That the
+//! recording goes on sample by sample is the engine's own test (`dictation::engine::tests::modes`).
+
+use std::path::Path;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use tokio::sync::mpsc;
+use voltip_core::dictation::fakes::{FAKE_TRANSCRIPT, FakeAudio, FakeInjector, FakeRefiner, FakeTranscriber};
+use voltip_core::dictation::{DictationPorts, Refiner, Transcriber};
+use voltip_core::history::Outcome;
+use voltip_core::ui::UiState;
+use voltip_core::vocabulary::Reply;
+use voltip_core::{
+    Activation, AppCore, CoreCommand, CoreConfig, CoreEvent, CoreHandle, DictationPhase, DictationStatus, EdgeSource, FailureCode, HistoryEntry, HostKeys,
+    KeyHost, Language, ModeKeys, Modifier, ResolvedEngines, SETTINGS_FILE_NAME, Settings, SettingsStore, SoloCombo, SoloKey, TakeKind, now_ms,
+};
+use voltip_identity::MemorySecretStore;
+
+const STEP: Duration = Duration::from_secs(10);
+/// See `tests/activation.rs`: edges of a real key are never closer than the debounce / grace.
+const EDGE_GAP: Duration = Duration::from_millis(60);
+/// What the AI service answers, whatever it was asked for.
+const WRITTEN: &str = "Hello, world.";
+const SELECTION: &str = "大家好，会议改到周四十点哈";
+const DICTATE: TakeKind = TakeKind::Dictation;
+const TRANSLATE: TakeKind = TakeKind::Translate;
+const ASK: TakeKind = TakeKind::Ask;
+
+const WINDOWS: HostKeys = HostKeys { host: KeyHost::Windows, solo_combos: true, altgr: false };
+
+struct Node {
+    handle: CoreHandle,
+    events: mpsc::Receiver<CoreEvent>,
+    audio: Arc<FakeAudio>,
+    injector: Arc<FakeInjector>,
+    refiner: Arc<FakeRefiner>,
+    /// What the interface shows, folded from the events so far.
+    ui: UiState,
+    /// Every status so far.
+    seen: Vec<DictationStatus>,
+    history: Vec<HistoryEntry>,
+    _dir: Option<tempfile::TempDir>,
+}
+
+/// What a core runs with; [`Start::default`] is a machine with a second key, an AI service and
+/// nothing selected.
+struct Start {
+    injector: FakeInjector,
+    transcriber: FakeTranscriber,
+    llm: bool,
+    host: Option<HostKeys>,
+    language: Option<Language>,
+}
+
+impl Default for Start {
+    fn default() -> Self {
+        Self { injector: FakeInjector::paste(), transcriber: FakeTranscriber::ok(FAKE_TRANSCRIPT), llm: true, host: Some(WINDOWS), language: None }
+    }
+}
+
+impl Start {
+    /// A core over `dir`, read up to its first import list (sent last).
+    async fn over(self, dir: &Path) -> Node {
+        let (audio, injector) = (Arc::new(FakeAudio::speech()), Arc::new(self.injector));
+        let (refiner, transcriber) = (Arc::new(FakeRefiner::ok(WRITTEN)), Arc::new(self.transcriber));
+        let (factory_refiner, llm) = (refiner.clone(), self.llm);
+        let ports = DictationPorts {
+            audio: audio.clone(),
+            injector: injector.clone(),
+            factory: Arc::new(move |_: &ResolvedEngines| {
+                (transcriber.clone() as Arc<dyn Transcriber>, llm.then(|| factory_refiner.clone() as Arc<dyn Refiner>))
+            }),
+            models: None,
+            streaming: None,
+            probe: None,
+            service_probe: None,
+            segmenter: None,
+        };
+        let mut config = CoreConfig::new(dir.to_path_buf());
+        config.default_device_name = "Modes Test".into();
+        config.host_keys = self.host;
+        config.system_language = self.language;
+        let (handle, events) = AppCore::start_with(config, Arc::new(MemorySecretStore::new()), ports).unwrap();
+        let (ui, seen, history) = (UiState::default(), Vec::new(), Vec::new());
+        let mut node = Node { handle, events, audio, injector, refiner, ui, seen, history, _dir: None };
+        node.wait(|e| matches!(e, CoreEvent::Imports(_)).then_some(())).await;
+        node
+    }
+
+    /// A core of someone who used the app before, in `activation`.
+    async fn existing(self, activation: Activation) -> Node {
+        let dir = tempfile::tempdir().unwrap();
+        SettingsStore::new(dir.path()).save(&existing(activation)).unwrap();
+        let node = self.over(dir.path()).await;
+        Node { _dir: Some(dir), ..node }
+    }
+}
+
+/// The settings of someone who used the app before, with the keys the tests press.
+fn existing(activation: Activation) -> Settings {
+    Settings {
+        relay_enabled: false,
+        engines: voltip_core::dictation::fakes::fake_engines(),
+        activation,
+        extra_recording_ms: 0,
+        solo_key: Some(SoloKey::RightAlt),
+        translate_combo: Some(SoloCombo::RightShift),
+        ask_combo: Some(SoloCombo::Space),
+        ..Settings::default()
+    }
+}
+
+impl Node {
+    async fn wait<T>(&mut self, mut pick: impl FnMut(&CoreEvent) -> Option<T>) -> T {
+        loop {
+            let event = tokio::time::timeout(STEP, self.events.recv()).await.expect("event within 10 s").expect("core alive");
+            if let Some(picked) = self.fold(event, &mut pick) {
+                return picked;
+            }
+        }
+    }
+
+    fn fold<T>(&mut self, event: CoreEvent, pick: &mut impl FnMut(&CoreEvent) -> Option<T>) -> Option<T> {
+        match &event {
+            CoreEvent::Dictation(status) => self.seen.push(status.clone()),
+            CoreEvent::History { recent, .. } => self.history = recent.clone(),
+            _ => {}
+        }
+        let picked = pick(&event);
+        self.ui.apply(event);
+        picked
+    }
+
+    async fn status(&mut self, mut pred: impl FnMut(&DictationStatus) -> bool) -> DictationStatus {
+        self.wait(|e| if let CoreEvent::Dictation(s) = e { pred(s).then(|| s.clone()) } else { None }).await
+    }
+
+    /// The microphone delivers for a take of `kind`.
+    async fn recording(&mut self, kind: TakeKind) -> DictationStatus {
+        self.status(|s| s.kind == kind && matches!(s.phase, DictationPhase::Listening { ready: true, .. })).await
+    }
+
+    async fn ended(&mut self) -> DictationStatus {
+        self.status(|s| s.phase.is_terminal()).await
+    }
+
+    /// No status arrives for `within`.
+    async fn quiet(&mut self, within: Duration, what: &str) {
+        let deadline = Instant::now() + within;
+        while let Ok(event) = tokio::time::timeout(deadline.saturating_duration_since(Instant::now()), self.events.recv()).await {
+            let status = self.fold(event.expect("core alive"), &mut |e| if let CoreEvent::Dictation(s) = e { Some(s.clone()) } else { None });
+            assert!(status.is_none(), "{what}: {status:?}");
+        }
+    }
+
+    async fn send(&self, command: CoreCommand) {
+        self.handle.send(command).await.unwrap();
+    }
+
+    async fn key(&self, pressed: bool, source: EdgeSource, purpose: TakeKind, chorded: bool, joined: Option<TakeKind>) {
+        tokio::time::sleep(EDGE_GAP).await;
+        self.send(CoreCommand::HotkeyEdge { pressed, at_ms: now_ms(), source, purpose, chorded, joined }).await;
+    }
+
+    async fn press(&self, purpose: TakeKind) {
+        self.key(true, EdgeSource::Hotkey, purpose, false, None).await;
+    }
+
+    async fn release(&self, purpose: TakeKind) {
+        self.key(false, EdgeSource::Hotkey, purpose, false, None).await;
+    }
+
+    /// The second key of `kind` goes down while the main key is held.
+    async fn join(&self, kind: TakeKind) {
+        self.key(true, EdgeSource::Hotkey, DICTATE, false, Some(kind)).await;
+    }
+
+    /// `command` answered: how it ended.
+    async fn answered(&mut self, command: CoreCommand) -> Result<(), String> {
+        let (reply, answer) = Reply::channel();
+        self.send(CoreCommand::Answered { command: Box::new(command), reply }).await;
+        let result = tokio::time::timeout(STEP, answer).await.expect("an answer").expect("core alive");
+        // The answer comes after the command's events: a marker behind it folds them all.
+        self.send(CoreCommand::RefreshDevices).await;
+        self.wait(|e| matches!(e, CoreEvent::Devices(_)).then_some(())).await;
+        result
+    }
+
+    /// The newest entry of `kind`; it may come after the status that ended the take.
+    async fn entry(&mut self, kind: TakeKind) -> HistoryEntry {
+        let of = |entries: &[HistoryEntry]| entries.iter().find(|e| e.kind == kind).cloned();
+        match of(&self.history) {
+            Some(entry) => entry,
+            None => self.wait(|e| if let CoreEvent::History { recent, .. } = e { of(recent) } else { None }).await,
+        }
+    }
+
+    /// The card is closed, and the next take has its own statuses.
+    async fn dismiss(&mut self) {
+        if self.ui.dictation.phase != DictationPhase::Idle {
+            self.send(CoreCommand::DictationCancel).await;
+            self.status(|s| s.phase == DictationPhase::Idle).await;
+        }
+        self.seen.clear();
+    }
+
+    /// Nobody was told of a cancel, and every status since the last [`Node::dismiss`] is of one
+    /// session.
+    fn went_on(&self, what: &str) {
+        assert!(!self.seen.iter().any(|s| matches!(s.phase, DictationPhase::Cancelled { .. })), "{what}: {:?}", self.seen);
+        let session = self.seen[0].session;
+        assert!(self.seen.iter().all(|s| s.session == session), "{what}: one session: {:?}", self.seen);
+    }
+
+    /// `end` is how a take of `kind` ends: written into the application, or shown.
+    fn check_end(&self, kind: TakeKind, end: &DictationStatus, what: &str) {
+        assert_eq!(end.kind, kind, "{what}");
+        match (kind, &end.phase) {
+            (TakeKind::Dictation, DictationPhase::Done { text, .. }) => assert_eq!(text, WRITTEN, "{what}"),
+            (TakeKind::Translate, DictationPhase::Done { text, raw_text, .. }) => {
+                assert_eq!((text.as_str(), raw_text.as_str()), (WRITTEN, FAKE_TRANSCRIPT), "{what}")
+            }
+            (TakeKind::Ask, DictationPhase::Replied { question, text, .. }) => {
+                assert_eq!((question.as_str(), text.as_str()), (FAKE_TRANSCRIPT, WRITTEN), "{what}")
+            }
+            other => panic!("{what}: {other:?}"),
+        }
+    }
+}
+
+// ---------------- the second key (§39.4) ----------------
+
+/// The three kinds in the three activation modes: the main key starts the take, a second key makes
+/// it a translation or a question while it records, and the main key ends it as the mode has it.
+/// One device open, one session, no cancel.
+#[tokio::test]
+async fn the_main_key_and_a_second_key_drive_all_three_kinds_in_every_mode() {
+    for activation in [Activation::Hold, Activation::Toggle, Activation::HoldOrToggle] {
+        let mut node = Start::default().existing(activation).await;
+        for (round, kind) in [DICTATE, TRANSLATE, ASK].into_iter().enumerate() {
+            let what = format!("{activation:?} × {kind:?}");
+            node.press(DICTATE).await;
+            node.recording(DICTATE).await;
+            if kind != DICTATE {
+                node.join(kind).await;
+                node.recording(kind).await;
+            }
+            node.release(DICTATE).await;
+            match activation {
+                Activation::Hold => {}
+                Activation::Toggle => {
+                    node.quiet(Duration::from_millis(150), &what).await;
+                    node.press(DICTATE).await;
+                    node.release(DICTATE).await;
+                }
+                Activation::HoldOrToggle => {
+                    let locked = node.status(|s| matches!(s.phase, DictationPhase::Listening { locked: true, .. })).await;
+                    assert_eq!(locked.kind, kind, "{what}: locked as what it became");
+                    node.press(DICTATE).await;
+                    node.release(DICTATE).await;
+                }
+            }
+            let end = node.ended().await;
+            node.check_end(kind, &end, &what);
+            node.went_on(&what);
+            assert_eq!((node.audio.starts(), node.audio.stops()), (round + 1, round + 1), "{what}: the device opened once per take");
+            node.dismiss().await;
+        }
+        // hold_or_toggle held for longer than the threshold ends with the key; the second key does
+        // not start the hold again.
+        if activation == Activation::HoldOrToggle {
+            node.press(DICTATE).await;
+            node.recording(DICTATE).await;
+            node.join(TRANSLATE).await;
+            node.recording(TRANSLATE).await;
+            tokio::time::sleep(Duration::from_millis(250)).await;
+            node.release(DICTATE).await;
+            let end = node.ended().await;
+            node.check_end(TRANSLATE, &end, "a long hold");
+            assert!(!node.seen.iter().any(|s| matches!(s.phase, DictationPhase::Listening { locked: true, .. })), "{:?}", node.seen);
+        }
+        for kind in [DICTATE, TRANSLATE, ASK] {
+            node.entry(kind).await;
+        }
+    }
+}
+
+/// Within one hold a second key after another switches again; the same one again says nothing.
+#[tokio::test]
+async fn another_second_key_within_the_hold_switches_again() {
+    let mut node = Start { injector: FakeInjector::paste().with_selection(SELECTION), ..Start::default() }.existing(Activation::Hold).await;
+    node.press(DICTATE).await;
+    node.recording(DICTATE).await;
+    node.join(TRANSLATE).await;
+    node.recording(TRANSLATE).await;
+    assert!(node.injector.copies().is_empty());
+    node.join(ASK).await;
+    node.status(|s| s.kind == ASK && s.has_selection).await;
+    assert_eq!(node.injector.copies(), [vec![Modifier::Alt]], "the keys that are down: the main key; the space bar is no modifier");
+    node.join(ASK).await;
+    node.quiet(Duration::from_millis(150), "the same kind again").await;
+    node.join(TRANSLATE).await;
+    let back = node.recording(TRANSLATE).await;
+    assert!(!back.has_selection);
+    node.release(DICTATE).await;
+    let end = node.ended().await;
+    node.check_end(TRANSLATE, &end, "the last one pressed counts");
+    node.went_on("two switches");
+    assert_eq!((node.audio.starts(), node.injector.copies().len()), (1, 1));
+}
+
+/// A second key says something about the press it joins only: a press that ended a take, and one of
+/// a released key, change nothing — and start nothing afterwards.
+#[tokio::test]
+async fn a_second_key_next_to_a_press_that_ended_the_take_is_ignored() {
+    let mut node = Start::default().existing(Activation::Toggle).await;
+    node.press(DICTATE).await;
+    node.recording(DICTATE).await;
+    node.release(DICTATE).await;
+    node.join(TRANSLATE).await;
+    node.quiet(Duration::from_millis(150), "no press is held").await;
+    node.press(DICTATE).await;
+    node.join(TRANSLATE).await;
+    let end = node.ended().await;
+    node.check_end(DICTATE, &end, "the take that ended");
+    node.dismiss().await;
+    node.quiet(Duration::from_millis(150), "nothing was waiting").await;
+    assert_eq!(node.audio.starts(), 1);
+}
+
+/// Any other key still makes a shortcut of the press, also after a second key.
+#[tokio::test]
+async fn another_key_after_the_second_one_cancels_the_take() {
+    let mut node = Start::default().existing(Activation::Hold).await;
+    node.press(DICTATE).await;
+    node.recording(DICTATE).await;
+    node.join(TRANSLATE).await;
+    node.recording(TRANSLATE).await;
+    node.key(false, EdgeSource::Hotkey, DICTATE, true, None).await;
+    let end = node.ended().await;
+    assert!(matches!(end.phase, DictationPhase::Cancelled { .. }), "{end:?}");
+    assert!(node.history.is_empty() && node.injector.injected().is_empty());
+}
+
+/// A press while the last take is processed waits, and a second key gives what waits its kind.
+/// Between two keys that both wait, the last one pressed starts.
+#[tokio::test]
+async fn a_press_that_waits_becomes_what_the_second_key_says() {
+    let slow = || FakeTranscriber::slow(FAKE_TRANSCRIPT, Duration::from_millis(700));
+    let mut node = Start { transcriber: slow(), ..Start::default() }.existing(Activation::Toggle).await;
+    node.press(DICTATE).await;
+    node.recording(DICTATE).await;
+    node.release(DICTATE).await;
+    node.press(DICTATE).await;
+    node.release(DICTATE).await;
+    node.status(|s| matches!(s.phase, DictationPhase::Processing { .. })).await;
+    node.press(DICTATE).await;
+    node.join(TRANSLATE).await;
+    node.release(DICTATE).await;
+    let end = node.ended().await;
+    node.check_end(DICTATE, &end, "the take being processed stays what it is");
+    let next = node.recording(TRANSLATE).await;
+    assert_eq!(next.session, end.session + 1);
+    // The main key ends it, and while it is processed the question's own key waits, then the main
+    // key: one take follows, a dictation.
+    node.press(DICTATE).await;
+    node.release(DICTATE).await;
+    node.status(|s| matches!(s.phase, DictationPhase::Processing { .. })).await;
+    node.press(DICTATE).await;
+    node.release(DICTATE).await;
+    let end = node.ended().await;
+    node.check_end(TRANSLATE, &end, "the translation that waited");
+    node.recording(DICTATE).await;
+    assert_eq!(node.audio.starts(), 3);
+}
+
+// ---------------- the main key ends everything (§39.4) ----------------
+
+/// In `toggle`, and in `hold_or_toggle` once a short press locked the take, the main key ends
+/// whatever is recording, whichever key started it. It starts nothing.
+#[tokio::test]
+async fn the_main_key_ends_a_take_of_any_kind() {
+    for activation in [Activation::Toggle, Activation::HoldOrToggle] {
+        let mut node = Start { injector: FakeInjector::paste().with_selection(SELECTION), ..Start::default() }.existing(activation).await;
+        for (round, kind) in [TRANSLATE, ASK, TakeKind::Edit].into_iter().enumerate() {
+            let what = format!("{activation:?} × {kind:?}");
+            node.press(kind).await;
+            node.recording(kind).await;
+            node.release(kind).await;
+            if activation == Activation::HoldOrToggle {
+                node.status(|s| matches!(s.phase, DictationPhase::Listening { locked: true, .. })).await;
+            }
+            node.press(DICTATE).await;
+            node.release(DICTATE).await;
+            let end = node.ended().await;
+            assert_eq!(end.kind, kind, "{what}");
+            assert!(matches!(end.phase, DictationPhase::Done { .. } | DictationPhase::Replied { .. }), "{what}: {end:?}");
+            node.dismiss().await;
+            node.quiet(Duration::from_millis(150), "the press ended a take, so it starts none").await;
+            assert_eq!(node.audio.starts(), round + 1, "{what}");
+        }
+    }
+    // A translation toggled from the command line has no key: the main key ends it too.
+    let mut node = Start::default().existing(Activation::HoldOrToggle).await;
+    node.key(true, EdgeSource::Cli, TRANSLATE, false, None).await;
+    node.recording(TRANSLATE).await;
+    node.press(DICTATE).await;
+    let end = node.ended().await;
+    node.check_end(TRANSLATE, &end, "from the command line");
+}
+
+/// The other chords say nothing about a take they did not start; and while a key is held, the take
+/// is that key's.
+#[tokio::test]
+async fn the_other_chords_leave_a_running_take_alone() {
+    let mut node = Start::default().existing(Activation::Toggle).await;
+    node.press(DICTATE).await;
+    node.recording(DICTATE).await;
+    node.release(DICTATE).await;
+    for other in [TRANSLATE, ASK, TakeKind::Edit] {
+        node.press(other).await;
+        node.release(other).await;
+    }
+    node.quiet(Duration::from_millis(200), "a dictation is running").await;
+    node.press(DICTATE).await;
+    let end = node.ended().await;
+    node.check_end(DICTATE, &end, "the dictation");
+    node.dismiss().await;
+    node.quiet(Duration::from_millis(150), "none of them was waiting").await;
+
+    let mut node = Start::default().existing(Activation::Hold).await;
+    node.press(TRANSLATE).await;
+    node.recording(TRANSLATE).await;
+    node.press(DICTATE).await;
+    node.release(DICTATE).await;
+    node.quiet(Duration::from_millis(200), "the translation's key is held").await;
+    node.release(TRANSLATE).await;
+    let end = node.ended().await;
+    node.check_end(TRANSLATE, &end, "its own key ends it");
+}
+
+/// The key of the kind a take turned into ends that take, too.
+#[tokio::test]
+async fn the_key_of_what_the_take_became_ends_it() {
+    let mut node = Start::default().existing(Activation::Toggle).await;
+    node.key(true, EdgeSource::Cli, DICTATE, false, None).await;
+    node.recording(DICTATE).await;
+    node.answered(CoreCommand::SwitchTakeKind(ASK)).await.unwrap();
+    node.key(true, EdgeSource::Cli, ASK, false, None).await;
+    let end = node.ended().await;
+    node.check_end(ASK, &end, "voltip --ask-toggle");
+    assert_eq!(node.audio.starts(), 1);
+}
+
+// ---------------- the switch in the interface (§39.4) ----------------
+
+/// The interface switches a recording take whenever it wants, also long after the press and for a
+/// take no key started; outside a recording it says why not. The main key goes on driving it.
+#[tokio::test]
+async fn the_interface_switches_a_recording_take() {
+    let mut node = Start { injector: FakeInjector::paste().with_selection(SELECTION), ..Start::default() }.existing(Activation::Toggle).await;
+    let refused = node.answered(CoreCommand::SwitchTakeKind(TRANSLATE)).await.unwrap_err();
+    assert!(refused.contains("没有正在进行的录音") || refused.contains("录音"), "{refused}");
+    node.press(DICTATE).await;
+    node.recording(DICTATE).await;
+    node.release(DICTATE).await;
+    node.answered(CoreCommand::SwitchTakeKind(ASK)).await.unwrap();
+    if !node.ui.dictation.has_selection {
+        node.status(|s| s.has_selection).await;
+    }
+    assert_eq!(node.injector.copies(), [Vec::<Modifier>::new()], "no key is down");
+    node.answered(CoreCommand::SwitchTakeKind(TRANSLATE)).await.unwrap();
+    assert!(node.ui.dictation.kind == TRANSLATE && !node.ui.dictation.has_selection);
+    for kind in [TakeKind::Edit, TakeKind::Home] {
+        assert!(node.answered(CoreCommand::SwitchTakeKind(kind)).await.is_err(), "{kind:?}");
+    }
+    assert_eq!(node.ui.dictation.kind, TRANSLATE, "a refusal changes nothing");
+    node.press(DICTATE).await;
+    let end = node.ended().await;
+    node.check_end(TRANSLATE, &end, "switched twice");
+    node.went_on("switched twice");
+    assert_eq!(node.audio.starts(), 1);
+}
+
+/// With no AI service a take the second key asks to turn ends and says what is missing, as the
+/// kind's own key does without opening the microphone. The switch in the interface is refused and
+/// the recording goes on.
+#[tokio::test]
+async fn without_an_ai_service_the_take_says_what_is_missing() {
+    let mut node = Start { llm: false, ..Start::default() }.existing(Activation::Toggle).await;
+    for (kind, code) in [(TRANSLATE, FailureCode::TranslateUnavailable), (ASK, FailureCode::AskUnavailable)] {
+        node.press(kind).await;
+        let end = node.ended().await;
+        assert!(matches!(&end.phase, DictationPhase::Failed { code: c, text: None, .. } if *c == code), "{end:?}");
+        node.release(kind).await;
+        assert_eq!(node.audio.starts(), 0, "{kind:?}: the microphone stays closed");
+        node.dismiss().await;
+    }
+    node.press(DICTATE).await;
+    node.recording(DICTATE).await;
+    let why = node.answered(CoreCommand::SwitchTakeKind(TRANSLATE)).await.unwrap_err();
+    assert!(why.contains("「AI 模型」"), "{why}");
+    assert!(matches!(node.ui.dictation.phase, DictationPhase::Listening { .. }) && node.ui.dictation.kind == DICTATE);
+    node.join(ASK).await;
+    let end = node.ended().await;
+    assert!(matches!(end.phase, DictationPhase::Failed { code: FailureCode::AskUnavailable, .. }), "{end:?}");
+    assert!(node.history.is_empty() && node.injector.injected().is_empty() && node.refiner.calls() == 0);
+}
+
+// ---------------- what is kept (§39.2, §39.3) ----------------
+
+/// The entries of a translation and of a question.
+#[tokio::test]
+async fn the_history_keeps_what_each_take_was() {
+    let mut node = Start::default().existing(Activation::Toggle).await;
+    for kind in [TRANSLATE, ASK] {
+        node.press(kind).await;
+        node.recording(kind).await;
+        node.release(kind).await;
+        node.press(kind).await;
+        node.release(kind).await;
+        node.ended().await;
+        node.entry(kind).await;
+        node.dismiss().await;
+    }
+    let translated = node.entry(TRANSLATE).await;
+    assert_eq!((translated.raw_text.as_str(), translated.text.as_str(), translated.output_language.as_deref()), (FAKE_TRANSCRIPT, WRITTEN, Some("en")));
+    let asked = node.entry(ASK).await;
+    assert_eq!((asked.raw_text.as_str(), asked.text.as_str(), asked.outcome.clone()), (FAKE_TRANSCRIPT, WRITTEN, Outcome::Answered));
+}
+
+/// The list of target languages is checked and saved with the current one, and the target chosen
+/// while a translation records is that translation's and the next one's.
+#[tokio::test]
+async fn the_target_language_is_checked_saved_and_applies_to_the_recording_take() {
+    let mut node = Start::default().existing(Activation::Toggle).await;
+    assert_eq!((node.ui.settings.translate_targets.clone(), node.ui.settings.translate_target.as_str()), (vec!["en".to_owned(), "zh".to_owned()], "en"));
+    let set = |targets: &[&str], current: &str| CoreCommand::SetTranslateTargets {
+        targets: targets.iter().map(|t| (*t).to_owned()).collect(),
+        current: current.to_owned(),
+    };
+    for (targets, current) in [(vec![], "en"), (vec!["en"], "ja"), (vec!["en", "source"], "en"), (vec!["en", "英语"], "en")] {
+        assert!(node.answered(set(&targets, current)).await.is_err(), "{targets:?}");
+    }
+    assert!(node.answered(CoreCommand::SetTranslateTarget("ja".into())).await.is_err(), "not in the list");
+    assert_eq!(node.ui.settings.translate_target, "en");
+    node.answered(set(&["ja", "en", "fr"], "ja")).await.unwrap();
+    node.press(TRANSLATE).await;
+    node.recording(TRANSLATE).await;
+    node.release(TRANSLATE).await;
+    node.answered(CoreCommand::SetTranslateTarget("fr".into())).await.unwrap();
+    node.press(TRANSLATE).await;
+    node.ended().await;
+    assert_eq!(node.refiner.hints()[0].output_language.as_deref(), Some("fr"));
+    let saved = SettingsStore::new(node._dir.as_ref().unwrap().path()).load().unwrap();
+    assert_eq!((saved.translate_targets, saved.translate_target.as_str()), (vec!["ja".to_owned(), "en".to_owned(), "fr".to_owned()], "fr"));
+}
+
+// ---------------- the keys (§39.4, §39.5) ----------------
+
+/// A chord, a second key and the lone key are each refused for a second purpose, from both sides,
+/// and nothing of a refused set is kept.
+#[tokio::test]
+async fn no_two_functions_share_a_key() {
+    let mut node = Start::default().existing(Activation::Toggle).await;
+    let before = node.ui.settings.clone();
+    let keys = |translate: Option<&str>, ask: Option<&str>| {
+        CoreCommand::SetModeKeys(ModeKeys {
+            translate_combo: Some(SoloCombo::LeftShift),
+            ask_combo: Some(SoloCombo::Slash),
+            translate_hotkey: translate.map(str::to_owned),
+            ask_hotkey: ask.map(str::to_owned),
+        })
+    };
+    let refused = node.answered(keys(Some("Ctrl+Alt+Y"), Some("Ctrl+Alt+E"))).await.unwrap_err();
+    assert!(refused.contains("ask_hotkey") && refused.contains("编辑选中文本"), "{refused}");
+    assert_eq!(node.ui.settings, before, "the translation's keys of the refused set are not kept either");
+    node.answered(keys(Some("alt+ctrl+y"), Some("Ctrl+Alt+Q"))).await.unwrap();
+    assert_eq!((node.ui.settings.translate_combo, node.ui.settings.translate_hotkey.as_deref()), (Some(SoloCombo::LeftShift), Some("Ctrl+Alt+Y")));
+    for taken in [
+        CoreCommand::SetHotkey("Ctrl+Alt+Y".into()),
+        CoreCommand::SetEditHotkey(Some("Ctrl+Alt+Q".into())),
+        CoreCommand::SetHomeHotkey(Some("Ctrl+Alt+Y".into())),
+        CoreCommand::SetCopyLastHotkey(Some("Ctrl+Alt+Q".into())),
+        CoreCommand::SetLearnHotkey(Some("Ctrl+Alt+Y".into())),
+    ] {
+        let refused = node.answered(taken.clone()).await.unwrap_err();
+        assert!(refused.contains("翻译") || refused.contains("提问"), "{taken:?}: {refused}");
+    }
+    let mut keys = ModeKeys::of(&node.ui.settings);
+    keys.ask_combo = Some(SoloCombo::RightCtrl);
+    node.answered(CoreCommand::SetModeKeys(keys)).await.unwrap();
+    let refused = node.answered(CoreCommand::SetSoloKey(Some(SoloKey::RightCtrl))).await.unwrap_err();
+    assert!(refused.contains("solo_key") && refused.contains("提问"), "{refused}");
+    assert_eq!(node.ui.settings.solo_key, Some(SoloKey::RightAlt));
+}
+
+/// The settings of a new install on `host`, whose interface language is `language`.
+async fn new_install(host: Option<HostKeys>, language: Option<Language>) -> (Settings, bool) {
+    let dir = tempfile::tempdir().unwrap();
+    let node = Start { host, language, ..Start::default() }.over(dir.path()).await;
+    assert_eq!(SettingsStore::new(dir.path()).load().unwrap(), node.ui.settings, "saved at once, or nothing differs from the defaults");
+    (node.ui.settings.clone(), node.ui.recommended_keys)
+}
+
+/// A new install starts with the keys recommended for its computer; everything else is the default,
+/// the two chords a new install always had among it. Without word of the computer (a phone) no key
+/// is chosen.
+#[tokio::test]
+async fn a_new_install_starts_with_the_keys_for_its_computer() {
+    let combos = ModeKeys { translate_combo: Some(SoloCombo::RightShift), ask_combo: Some(SoloCombo::Space), ..ModeKeys::default() };
+    let chords = ModeKeys { translate_hotkey: Some("Ctrl+Alt+Y".into()), ask_hotkey: Some("Ctrl+Alt+Q".into()), ..ModeKeys::default() };
+    let x11 = HostKeys { host: KeyHost::X11, solo_combos: false, altgr: false };
+    let table = [
+        (WINDOWS, Some(SoloKey::RightAlt), combos.clone()),
+        (HostKeys { altgr: true, ..WINDOWS }, Some(SoloKey::RightCtrl), combos.clone()),
+        (HostKeys { host: KeyHost::Macos, ..WINDOWS }, Some(SoloKey::RightAlt), combos),
+        (x11, Some(SoloKey::RightAlt), chords.clone()),
+        (HostKeys { altgr: true, ..x11 }, Some(SoloKey::RightCtrl), chords),
+        (HostKeys { host: KeyHost::Wayland, ..x11 }, None, ModeKeys::default()),
+    ];
+    for (host, solo_key, modes) in table {
+        let (settings, recommended) = new_install(Some(host), None).await;
+        assert_eq!((settings.activation, settings.solo_key, ModeKeys::of(&settings)), (Activation::Toggle, solo_key, modes), "{host:?}");
+        assert!(recommended, "{host:?}");
+        assert_eq!((settings.hotkey.as_str(), settings.edit_hotkey.as_deref()), ("Ctrl+Alt+Space", Some("Ctrl+Alt+E")), "{host:?}");
+        let rest = Settings { activation: Settings::default().activation, solo_key: None, ..settings.clone() };
+        let rest = Settings { translate_combo: None, ask_combo: None, translate_hotkey: None, ask_hotkey: None, ..rest };
+        let engines = settings.engines.clone();
+        assert_eq!(rest, Settings { engines, ..Settings::default() }, "{host:?}: nothing else");
+    }
+    let (settings, recommended) = new_install(None, None).await;
+    assert_eq!((settings.activation, settings.solo_key, ModeKeys::of(&settings)), (Settings::default().activation, None, ModeKeys::default()));
+    assert!(recommended, "nothing is recommended, so nothing differs");
+}
+
+/// A new install with an English interface translates into Chinese first; with any other language,
+/// or none known, into English.
+#[tokio::test]
+async fn a_new_install_translates_into_the_other_language() {
+    for (language, targets, current) in [
+        (Some(Language::En), ["zh", "en"], "zh"),
+        (Some(Language::ZhCn), ["en", "zh"], "en"),
+        (Some(Language::ZhTw), ["en", "zh"], "en"),
+        (None, ["en", "zh"], "en"),
+    ] {
+        let (settings, _) = new_install(Some(WINDOWS), language).await;
+        assert_eq!((settings.translate_targets, settings.translate_target.as_str()), (targets.map(str::to_owned).to_vec(), current), "{language:?}");
+    }
+}
+
+/// Someone who used the app before keeps every key and language, whatever is recommended; asking
+/// for the recommended keys changes the keys alone, and the interface is told both ways.
+#[tokio::test]
+async fn an_existing_install_keeps_its_keys_until_it_asks_for_the_recommended_ones() {
+    let dir = tempfile::tempdir().unwrap();
+    // A settings file from before any of these settings existed.
+    let old = Settings { hotkey: "Ctrl+Shift+D".into(), solo_key: None, translate_combo: None, ask_combo: None, ..existing(Activation::Hold) };
+    let mut file = serde_json::to_value(&old).unwrap();
+    file.as_object_mut().unwrap().retain(|key, _| !key.starts_with("translate_"));
+    std::fs::write(dir.path().join(SETTINGS_FILE_NAME), file.to_string()).unwrap();
+    let mut node = Start { language: Some(Language::En), ..Start::default() }.over(dir.path()).await;
+    let before = node.ui.settings.clone();
+    assert_eq!(before, old, "every key as it was, and English first whatever the interface speaks");
+    assert!(!node.ui.recommended_keys);
+
+    node.answered(CoreCommand::ApplyRecommendedKeys).await.unwrap();
+    let after = node.ui.settings.clone();
+    assert!(node.ui.recommended_keys);
+    assert_eq!((after.activation, after.solo_key), (Activation::Toggle, Some(SoloKey::RightAlt)));
+    assert_eq!((after.translate_combo, after.ask_combo), (Some(SoloCombo::RightShift), Some(SoloCombo::Space)));
+    let restored = Settings { activation: before.activation, solo_key: None, translate_combo: None, ask_combo: None, ..after };
+    assert_eq!(restored, before, "nothing but the keys");
+    // The mode is in force at once: a press toggles.
+    node.press(DICTATE).await;
+    node.recording(DICTATE).await;
+    node.release(DICTATE).await;
+    node.quiet(Duration::from_millis(150), "toggle").await;
+    node.press(DICTATE).await;
+    node.release(DICTATE).await;
+    node.ended().await;
+
+    node.answered(CoreCommand::SetSoloKey(None)).await.unwrap();
+    assert!(!node.ui.recommended_keys, "a key of the user's own choice");
+
+    let mut node = Start { host: None, ..Start::default() }.existing(Activation::Hold).await;
+    assert!(node.answered(CoreCommand::ApplyRecommendedKeys).await.is_err(), "no computer to recommend keys for");
+}

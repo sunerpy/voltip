@@ -197,6 +197,24 @@ pub async fn overlay_paste<R: Runtime>(app: &AppHandle<R>, text: String) -> Past
     }
 }
 
+/// The `ask_insert` command (docs/dictation.md §39.3): the answer on screen, as the core has it,
+/// through [`overlay_paste`]; refused when no answer is shown any more.
+pub async fn ask_insert<R: Runtime>(app: &AppHandle<R>) -> PasteOutcome {
+    let answer = app.try_state::<Bridge>().and_then(|bridge| shown_answer(&bridge.state().dictation.phase).map(str::to_owned));
+    match answer {
+        Some(text) => overlay_paste(app, text).await,
+        None => PasteOutcome::Failed { reason: PasteFailure::Invalid },
+    }
+}
+
+/// The answer a question's card shows, if one is on screen.
+pub fn shown_answer(phase: &DictationPhase) -> Option<&str> {
+    match phase {
+        DictationPhase::Replied { text, .. } => Some(text),
+        _ => None,
+    }
+}
+
 /// The `overlay_copy` command (docs/dictation.md §28): the text onto the clipboard through the
 /// core's injector — the native clipboard, which the pill's unfocusable webview cannot rely on.
 pub async fn overlay_copy<R: Runtime>(app: &AppHandle<R>, text: String) -> Result<(), PasteFailure> {
@@ -260,6 +278,16 @@ mod tests {
         assert!(!take_running(&DictationPhase::Idle));
         assert!(!take_running(&DictationPhase::CANCELLED), "a finished take still on screen");
         assert!(take_running(&DictationPhase::Listening { started_at: 1, ready: true, live: None, locked: false }));
+    }
+
+    /// docs/dictation.md §39.3: only an answer on screen can be inserted, and it is no running take.
+    #[test]
+    fn the_answer_on_screen_is_what_is_inserted() {
+        let replied = DictationPhase::Replied { question: "几点开会".into(), text: "十点。".into(), truncated: false };
+        assert_eq!(shown_answer(&replied), Some("十点。"));
+        assert!(!take_running(&replied), "the card's own paste is not refused as busy");
+        assert_eq!(shown_answer(&DictationPhase::Idle), None);
+        assert_eq!(shown_answer(&DictationPhase::Listening { started_at: 1, ready: true, live: None, locked: false }), None);
     }
 
     /// docs/dictation.md §28: the result card's 粘贴 pastes into the window in front without moving

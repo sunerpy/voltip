@@ -71,6 +71,8 @@ pub enum Outcome {
         /// Why.
         reason: String,
     },
+    /// A question's answer, shown and not written anywhere (docs/dictation.md §39.3).
+    Answered,
 }
 
 impl Outcome {

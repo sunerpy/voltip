@@ -334,9 +334,9 @@ pub fn take_state_for(phase: &DictationPhase) -> Option<TakeState> {
             Some(TakeState::failed(failure, message))
         }
         DictationPhase::Cancelled { .. } => Some(TakeState::Cancelled),
-        // Not a phone's: a home take (docs/dictation.md §36) records this computer's microphone and
-        // reports nothing to a phone.
-        DictationPhase::Answered { .. } => None,
+        // Not a phone's: a home take (docs/dictation.md §36) and a question (§39.3) record this
+        // computer's microphone and report nothing to a phone.
+        DictationPhase::Answered { .. } | DictationPhase::Replied { .. } => None,
     }
 }
 

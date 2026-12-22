@@ -30,7 +30,7 @@ pub use voltip_platform::{HostOs, InjectDecision, InjectPreflight, Permission, P
 
 /// The tray glyph for a dictation phase (docs/dictation.md §15.4): the disc while the microphone is
 /// open, the dotted ring while the pipeline runs, the plain ring otherwise (including the `done` /
-/// `answered` / `failed` / `cancelled` dwell). Compiled on every host so the match is checked
+/// `answered` / `failed` / `cancelled` dwell and a question's answer on screen). Compiled on every host so the match is checked
 /// against the core's enum even where no tray exists.
 pub const fn glyph_for(phase: &DictationPhase) -> TrayGlyph {
     match phase {
@@ -39,6 +39,7 @@ pub const fn glyph_for(phase: &DictationPhase) -> TrayGlyph {
         DictationPhase::Idle
         | DictationPhase::Done { .. }
         | DictationPhase::Answered { .. }
+        | DictationPhase::Replied { .. }
         | DictationPhase::Failed { .. }
         | DictationPhase::Cancelled { .. } => TrayGlyph::Idle,
     }
@@ -60,8 +61,13 @@ pub fn tray_locale(locale: Locale) -> TrayLocale {
 /// environment's message locale as gettext reads it ([`posix_message_language`]); English when the
 /// OS names none, as in the C locale.
 pub fn system_locale() -> TrayLocale {
-    system_tray_locale()
-        .unwrap_or_else(|| posix_message_language(|name| std::env::var(name).ok()).map_or(TrayLocale::En, |language| TrayLocale::for_language(&language)))
+    system_language().unwrap_or(TrayLocale::En)
+}
+
+/// The same, also for what a new install starts with (docs/dictation.md §39.5); `None` when the OS
+/// names no language.
+pub fn system_language() -> Option<TrayLocale> {
+    system_tray_locale().or_else(|| posix_message_language(|name| std::env::var(name).ok()).map(|language| TrayLocale::for_language(&language)))
 }
 
 fn system_tray_locale() -> Option<TrayLocale> {

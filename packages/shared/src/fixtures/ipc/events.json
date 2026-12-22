@@ -32,6 +32,8 @@
       },
       "edit_hotkey": "Ctrl+Alt+E",
       "solo_key": null,
+      "translate_targets": ["en", "zh"],
+      "translate_target": "en",
       "pairing_always_on": false,
       "phone_talk": "hold",
       "history": {
@@ -102,7 +104,11 @@
         "toggle_command": "",
         "edit_toggle_command": "",
         "home_toggle_command": "",
-        "solo_keys": []
+        "solo_keys": [],
+        "solo_combos": [],
+        "altgr": false,
+        "translate_toggle_command": "",
+        "ask_toggle_command": ""
       },
       "solo_pressed": false
     },
@@ -199,6 +205,7 @@
       "clients": [],
       "activity": []
     },
+    "recommended_keys": true,
     "usage": {
       "builtin": false,
       "builtin_refine": false,
@@ -327,6 +334,10 @@
   {
     "type": "refine_retired",
     "notice": null
+  },
+  {
+    "type": "recommended_keys",
+    "in_force": true
   },
   {
     "type": "usage",
@@ -533,7 +544,12 @@
     "edit_hotkey": "Ctrl+Alt+E",
     "copy_last_hotkey": "Ctrl+Shift+V",
     "home_hotkey": "Ctrl+Alt+H",
+    "ask_hotkey": "Ctrl+Alt+Q",
     "solo_key": "right_ctrl",
+    "translate_combo": "right_shift",
+    "ask_combo": "space",
+    "translate_targets": ["en", "zh", "ja"],
+    "translate_target": "ja",
     "pairing_always_on": true,
     "phone_talk": "tap",
     "history": {
@@ -554,6 +570,14 @@
       "monitor": "\\\\.\\DISPLAY2",
       "x": 2500,
       "y": 9000
+    },
+    "overlay_style": {
+      "layout": "minimal",
+      "wave": "bars",
+      "color": "#0a84ff",
+      "surface": "dark",
+      "size": "small",
+      "text": "line"
     },
     "microphone": "wasapi:{0.0.1.00000000}.{c2}",
     "recording": {
@@ -792,6 +816,8 @@
     "backend": "global-shortcut · Windows · RegisterHotKey",
     "edit_registered": "Ctrl+Alt+E",
     "copy_last_registered": "Ctrl+Shift+V",
+    "translate_registered": "Ctrl+Alt+Y",
+    "ask_registered": "Ctrl+Alt+Q",
     "home_registered": "Ctrl+Alt+H",
     "capabilities": {
       "global": true,
@@ -808,7 +834,19 @@
         "mouse_middle",
         "mouse_back",
         "mouse_forward"
-      ]
+      ],
+      "solo_combos": [
+        "space",
+        "left_shift",
+        "right_shift",
+        "right_ctrl",
+        "comma",
+        "period",
+        "slash"
+      ],
+      "altgr": false,
+      "translate_toggle_command": "voltip-desktop --translate-toggle",
+      "ask_toggle_command": "voltip-desktop --ask-toggle"
     },
     "solo_registered": "mouse_back",
     "solo_pressed": true,
@@ -823,6 +861,9 @@
     "edit_error": "Ctrl+Alt+E 注册失败：already registered",
     "copy_last_error": "Ctrl+Shift+V 注册失败：already registered",
     "learn_error": "Ctrl+Alt+L 与另一个快捷键相同，未生效",
+    "translate_error": "Ctrl+Alt+Y 注册失败：already registered",
+    "ask_error": "Ctrl+Alt+Q 与另一个快捷键相同，未生效",
+    "combos_error": "此设备不支持主键加第二键",
     "home_error": "Ctrl+Alt+H 与另一个快捷键相同，未生效",
     "capabilities": {
       "global": true,
@@ -839,7 +880,11 @@
         "mouse_middle",
         "mouse_back",
         "mouse_forward"
-      ]
+      ],
+      "solo_combos": [],
+      "altgr": true,
+      "translate_toggle_command": "voltip-desktop --translate-toggle",
+      "ask_toggle_command": "voltip-desktop --ask-toggle"
     },
     "solo_registered": "right_alt",
     "solo_loss": "display",
@@ -851,6 +896,7 @@
     "pressed": false,
     "capturing": false,
     "backend": "global-shortcut · Linux · Wayland",
+    "translate_error": "Ctrl+Alt+Y 未能生效：纯 Wayland 会话不允许应用设置全局快捷键",
     "home_error": "Ctrl+Alt+H 未能生效：纯 Wayland 会话不允许应用设置全局快捷键。请在系统设置的自定义快捷键里把 Ctrl+Alt+H 绑定到命令 `voltip-desktop --home-toggle`",
     "capabilities": {
       "global": false,
@@ -859,7 +905,11 @@
       "toggle_command": "voltip-desktop --toggle",
       "edit_toggle_command": "voltip-desktop --edit-toggle",
       "home_toggle_command": "voltip-desktop --home-toggle",
-      "solo_keys": []
+      "solo_keys": [],
+      "solo_combos": [],
+      "altgr": false,
+      "translate_toggle_command": "voltip-desktop --translate-toggle",
+      "ask_toggle_command": "voltip-desktop --ask-toggle"
     },
     "solo_error": "右 Ctrl 无法单独触发：纯 Wayland 会话不允许应用监听全局按键",
     "solo_pressed": false
@@ -8755,7 +8805,12 @@
     "edit_hotkey": null,
     "copy_last_hotkey": "Ctrl+Shift+V",
     "home_hotkey": "Ctrl+Alt+H",
+    "ask_hotkey": "Ctrl+Alt+Q",
     "solo_key": "right_ctrl",
+    "translate_combo": "right_shift",
+    "ask_combo": "space",
+    "translate_targets": ["en", "zh", "ja"],
+    "translate_target": "ja",
     "pairing_always_on": true,
     "phone_talk": "tap",
     "history": {
@@ -8776,6 +8831,14 @@
       "monitor": "\\\\.\\DISPLAY2",
       "x": 2500,
       "y": 9000
+    },
+    "overlay_style": {
+      "layout": "minimal",
+      "wave": "bars",
+      "color": "#0a84ff",
+      "surface": "dark",
+      "size": "small",
+      "text": "line"
     },
     "microphone": "wasapi:{0.0.1.00000000}.{c2}",
     "recording": {
@@ -9145,6 +9208,7 @@
       {
         "id": "1c2d3e4f-5a6b-4c8e-9f7a-0f3f1a1e8d4b",
         "format": "opus",
+        "kind": "translate",
         "at_ms": 1758700360000,
         "duration_ms": 3725000,
         "bytes": 10057500,
@@ -9677,6 +9741,8 @@
     "edit_hotkey": "Ctrl+Alt+E",
     "copy_last_hotkey": "Ctrl+Shift+V",
     "solo_key": "right_ctrl",
+    "translate_targets": ["en", "zh", "ja"],
+    "translate_target": "ja",
     "pairing_always_on": true,
     "phone_talk": "tap",
     "history": {
@@ -10070,6 +10136,225 @@
     },
     "session": 37,
     "kind": "home"
+  },
+  {
+    "type": "dictation",
+    "phase": {
+      "phase": "listening",
+      "started_at": 1758700600200,
+      "ready": true,
+      "locked": false
+    },
+    "session": 40,
+    "kind": "translate",
+    "source": "microphone"
+  },
+  {
+    "type": "dictation",
+    "phase": {
+      "phase": "listening",
+      "started_at": 1758700600200,
+      "ready": true,
+      "locked": false
+    },
+    "session": 41,
+    "kind": "ask",
+    "source": "microphone",
+    "has_selection": true
+  },
+  {
+    "type": "dictation",
+    "phase": {
+      "phase": "replied",
+      "question": "听写和语音编辑有什么区别",
+      "text": "- **听写**：把说的话写进应用。\n- **语音编辑**：按口头要求改写选中的文字。"
+    },
+    "session": 41,
+    "kind": "ask",
+    "source": "microphone"
+  },
+  {
+    "type": "dictation",
+    "phase": {
+      "phase": "replied",
+      "question": "听写和语音编辑有什么区别",
+      "text": "听写是",
+      "truncated": true
+    },
+    "session": 42,
+    "kind": "ask",
+    "source": "microphone"
+  },
+  {
+    "type": "dictation",
+    "phase": {
+      "phase": "failed",
+      "code": "translate",
+      "message": "translate: 没有得到译文",
+      "text": "明天下午三点开会"
+    },
+    "session": 43,
+    "kind": "translate",
+    "source": "microphone"
+  },
+  {
+    "type": "dictation",
+    "phase": {
+      "phase": "failed",
+      "code": "translate_unavailable",
+      "message": "translate: 翻译需要 AI 服务，目前尚未配置。请在「AI 模型」页添加并设为当前"
+    },
+    "session": 44,
+    "kind": "translate",
+    "source": "microphone"
+  },
+  {
+    "type": "dictation",
+    "phase": {
+      "phase": "failed",
+      "code": "ask_unavailable",
+      "message": "ask: 提问需要 AI 服务，目前尚未配置。请在「AI 模型」页添加并设为当前"
+    },
+    "session": 45,
+    "kind": "ask",
+    "source": "microphone"
+  },
+  {
+    "type": "history",
+    "recent": [
+      {
+        "id": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
+        "at_ms": 1758700600000,
+        "raw_text": "明天下午三点开会",
+        "text": "The meeting is at 3 p.m. tomorrow.",
+        "refined": true,
+        "asr_model": "Qwen/Qwen3-ASR-1.7B",
+        "asr_note": "gpu_failed_ran_on_cpu",
+        "asr_provider": "builtin",
+        "refine_model": "qwen/qwen3.8-27b",
+        "refine_provider": "groq",
+        "duration_ms": 3200,
+        "asr_ms": 640,
+        "refine_ms": 2400,
+        "outcome": {
+          "kind": "inserted",
+          "via": "paste",
+          "check": "unconfirmed"
+        },
+        "starred": true,
+        "mode": "whole_take",
+        "kind": "translate",
+        "app": {
+          "id": "code",
+          "name": "Code"
+        },
+        "scene": {
+          "id": "5c0ffee0-1a2b-4c3d-8e4f-5a6b7c8d9e0f",
+          "name": "代码评审"
+        },
+        "preset": {
+          "id": "formal",
+          "name": "书面语"
+        },
+        "output_language": "en",
+        "timing": {
+          "pressed_at": 1758700593000,
+          "device_open_ms": 38,
+          "first_audio_ms": 212,
+          "first_text_ms": 640,
+          "released_ms": 3412,
+          "tail_ms": 150,
+          "asr_ms": 655,
+          "refine_ms": 2410,
+          "insert_ms": 96,
+          "done_ms": 6731
+        },
+        "glossary_sent": true
+      },
+      {
+        "id": "1c2d3e4f-5a6b-4c8e-9f7a-0f3f1a1e8d4b",
+        "at_ms": 1758700600000,
+        "raw_text": "听写和语音编辑有什么区别",
+        "text": "- **听写**：把说的话写进应用。\n- **语音编辑**：按口头要求改写选中的文字。",
+        "refined": true,
+        "asr_model": "Qwen/Qwen3-ASR-1.7B",
+        "asr_note": "gpu_failed_ran_on_cpu",
+        "asr_provider": "builtin",
+        "refine_model": "qwen/qwen3.8-27b",
+        "refine_provider": "groq",
+        "duration_ms": 3200,
+        "asr_ms": 640,
+        "refine_ms": 2400,
+        "outcome": {
+          "kind": "answered"
+        },
+        "starred": true,
+        "mode": "whole_take",
+        "kind": "ask",
+        "app": {
+          "id": "code",
+          "name": "Code"
+        },
+        "output_language": "en",
+        "timing": {
+          "pressed_at": 1758700593000,
+          "device_open_ms": 38,
+          "first_audio_ms": 212,
+          "first_text_ms": 640,
+          "released_ms": 3412,
+          "tail_ms": 150,
+          "asr_ms": 655,
+          "refine_ms": 2410,
+          "insert_ms": 96,
+          "done_ms": 6731
+        },
+        "glossary_sent": true
+      },
+      {
+        "id": "2d3e4f5a-6b7c-4d8e-9f0a-1b2c3d4e5f6a",
+        "at_ms": 1758700600000,
+        "raw_text": "改得更正式",
+        "text": "各位同事：会议改至周四上午十点。",
+        "refined": true,
+        "asr_model": "Qwen/Qwen3-ASR-1.7B",
+        "asr_note": "gpu_failed_ran_on_cpu",
+        "asr_provider": "builtin",
+        "refine_model": "qwen/qwen3.8-27b",
+        "refine_provider": "groq",
+        "duration_ms": 3200,
+        "asr_ms": 640,
+        "refine_ms": 2400,
+        "outcome": {
+          "kind": "inserted",
+          "via": "paste"
+        },
+        "starred": true,
+        "mode": "whole_take",
+        "kind": "ask",
+        "edit": {
+          "instruction": "改得更正式",
+          "selection": "大家好，会议改到周四十点哈"
+        },
+        "app": {
+          "id": "code",
+          "name": "Code"
+        },
+        "timing": {
+          "pressed_at": 1758700593000,
+          "device_open_ms": 38,
+          "first_audio_ms": 212,
+          "first_text_ms": 640,
+          "released_ms": 3412,
+          "tail_ms": 150,
+          "asr_ms": 655,
+          "refine_ms": 2410,
+          "insert_ms": 96,
+          "done_ms": 6731
+        },
+        "glossary_sent": true
+      }
+    ],
+    "total": 3
   },
   {
     "type": "paste_result",

@@ -17,7 +17,7 @@ use crate::audio_cache::{
 };
 use crate::dictation::archive::{self, ArchiveReport, Leftover};
 use crate::dictation::long;
-use crate::dictation::{FailureCode, Retake, RetakeAudio, TakeClients};
+use crate::dictation::{FailureCode, Retake, RetakeAudio, TakeClients, TakeKind};
 use crate::engines::{OutputMode, ResolvedEngines, ServiceKind};
 use crate::history::HistoryStore;
 use crate::serve::{Catalog, Defaults, Profile, resolve_recipe};
@@ -144,7 +144,8 @@ impl Runtime {
             KeptRead::Wav(wav) => RetakeAudio::Wav(wav),
             KeptRead::Long(kept) => RetakeAudio::Long(kept),
         };
-        let effects = self.dictation.retake(Retake { recording: id, audio, duration_ms: recording.duration_ms, app: recording.app, clients })?;
+        let effects =
+            self.dictation.retake(Retake { recording: id, kind: recording.kind, audio, duration_ms: recording.duration_ms, app: recording.app, clients })?;
         self.apply_dictation(effects);
         Ok(())
     }
@@ -288,6 +289,8 @@ impl Runtime {
         let id = Uuid::new_v4();
         let new = NewRecording {
             id,
+            // The directory does not say what the take was for: the words are what it is kept for.
+            kind: TakeKind::Dictation,
             at_ms,
             duration_ms: report.manifest.total * 1000 / long::RATE,
             audio: KeptAudio::Parts { dir: report.dir.clone(), bytes: report.bytes },

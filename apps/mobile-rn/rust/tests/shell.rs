@@ -21,7 +21,7 @@ use voltip_rn::update::{InstallSource, NOTHING_TO_INSTALL, PACKAGE, UpdateConfig
 const STEP_TIMEOUT: Duration = Duration::from_secs(15);
 const POLL: Duration = Duration::from_millis(20);
 /// Commands of the shared contract that only the desktop registers (docs/dictation.md §4.6.1,
-/// §16.10, §23.6, §25, §26, §28, §31, §35, §36).
+/// §16.10, §23.6, §25, §26, §28, §31, §35, §36, §39).
 const DESKTOP_ONLY: &[&str] = &[
     "settings_set_serve",
     "serve_copy_token",
@@ -81,6 +81,14 @@ const DESKTOP_ONLY: &[&str] = &[
     "settings_set_home",
     "home_probe",
     "home_sync_names",
+    // Translation and question (docs/dictation.md §39): the desktop's keys, pill and answer card.
+    "settings_set_mode_keys",
+    "settings_apply_recommended_keys",
+    "settings_set_translate_targets",
+    "translate_target_set",
+    "take_switch_kind",
+    "settings_set_overlay_style",
+    "ask_insert",
 ];
 
 fn repo_root() -> PathBuf {

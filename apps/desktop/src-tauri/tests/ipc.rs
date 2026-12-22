@@ -1833,10 +1833,13 @@ fn overlay_pill_and_hotkey_edges_follow_the_dictation_contract() {
     assert_eq!(pill_for(&done), Some("inserted"));
     // docs/dictation.md §36: a home take's answer is a card of its own, nothing inserted.
     assert_eq!(pill_for(&voltip_core::dictation::fakes::answered(voltip_core::home::HomeAnswerKind::ActionDone)), Some("answered"));
+    // docs/dictation.md §39.3: a question's answer, likewise.
+    let replied = DictationPhase::Replied { question: "几点开会".into(), text: "十点。".into(), truncated: false };
+    assert_eq!(pill_for(&replied), Some("replied"));
     let before = voltip_core::now_ms();
     for (pressed, purpose) in [(true, TakeKind::Dictation), (false, TakeKind::Edit)] {
         match voltip_desktop_lib::hotkey::edge_command(pressed, EdgeSource::Hotkey, purpose) {
-            voltip_tauri_bridge::UiCommand::HotkeyEdge { pressed: p, at_ms, source: EdgeSource::Hotkey, purpose: q, chorded: false } => {
+            voltip_tauri_bridge::UiCommand::HotkeyEdge { pressed: p, at_ms, source: EdgeSource::Hotkey, purpose: q, chorded: false, joined: None } => {
                 assert_eq!((p, q), (pressed, purpose));
                 assert!(at_ms >= before && at_ms <= voltip_core::now_ms(), "stamped with the core's clock: {at_ms}");
             }
@@ -2204,6 +2207,85 @@ fn a_home_edge_hands_the_command_to_home_assistant_through_the_command_layer() {
     );
 }
 
+/// The settings of the translation, the question and the pill (docs/dictation.md §39) through the
+/// command layer: named arguments arrive as the page sends them, each lands in `settings`, an
+/// unknown name is refused at the IPC layer, and a refusal of the core is an `error` event.
+#[test]
+fn the_translation_question_and_pill_settings_persist_through_the_command_layer() {
+    with_running_app(|_, webview, rx| {
+        wait_state(webview, |s| s.identity.is_some());
+        assert_eq!(invoke(webview, "settings_set_solo_key", json!({ "key": "right_ctrl" })), Ok(Value::Null));
+        let keys = json!({ "translateCombo": "right_shift", "askCombo": null, "translateHotkey": "alt+control+t", "askHotkey": "Ctrl+Alt+A" });
+        assert_eq!(invoke(webview, "settings_set_mode_keys", keys), Ok(Value::Null));
+        let st = wait_state(webview, |s| s.settings.translate_combo.is_some());
+        assert_eq!((st.settings.translate_combo, st.settings.ask_combo), (Some(voltip_core::SoloCombo::RightShift), None));
+        assert_eq!((st.settings.translate_hotkey.as_deref(), st.settings.ask_hotkey.as_deref()), (Some("Ctrl+Alt+T"), Some("Ctrl+Alt+A")));
+        assert!(invoke(webview, "settings_set_mode_keys", json!({ "translateCombo": "caps_lock" })).is_err());
+
+        assert_eq!(invoke(webview, "settings_set_translate_targets", json!({ "targets": ["en", "ja"], "current": "en" })), Ok(Value::Null));
+        wait_state(webview, |s| s.settings.translate_targets == ["en", "ja"] && s.settings.translate_target == "en");
+        assert_eq!(invoke(webview, "translate_target_set", json!({ "target": "ja" })), Ok(Value::Null));
+        wait_state(webview, |s| s.settings.translate_target == "ja");
+        wait_event(rx, "settings (target)", |e| e["type"] == "settings" && e["translate_target"] == "ja");
+
+        let style = json!({ "layout": "minimal", "wave": "bars", "color": "#12ab34", "surface": "dark", "size": "large", "text": "off" });
+        assert_eq!(invoke(webview, "settings_set_overlay_style", json!({ "style": style })), Ok(Value::Null));
+        wait_state(webview, |s| serde_json::to_value(s.settings.overlay_style).unwrap() == style);
+
+        // This shell has named no keys to recommend, and nothing is recording: both are said.
+        assert_eq!(invoke(webview, "settings_apply_recommended_keys", json!({})), Ok(Value::Null));
+        wait_event(rx, "error (no recommended keys)", |e| e["type"] == "error");
+        assert_eq!(invoke(webview, "take_switch_kind", json!({ "kind": "ask" })), Ok(Value::Null));
+        wait_event(rx, "error (nothing recording)", |e| e["type"] == "error");
+        assert!(invoke(webview, "take_switch_kind", json!({ "kind": "sing" })).is_err());
+    });
+}
+
+/// docs/dictation.md §39: `voltip --translate-toggle` twice records and inserts a translation; a
+/// recording the pill turns into a question keeps going, and its answer stays on screen as
+/// `replied` until it is closed. 插入 pastes that answer and nothing else, and without an answer
+/// it is refused.
+#[test]
+fn a_translation_and_a_question_run_through_the_command_layer() {
+    const ANSWER: &str = "十点开会。";
+    let audio = Arc::new(fakes::FakeAudio::speech());
+    let injector = Arc::new(fakes::FakeInjector::paste());
+    let refiner = Arc::new(fakes::FakeRefiner::ok(ANSWER));
+    let ports = fakes::ports_with(audio.clone(), Arc::new(fakes::FakeTranscriber::ok("几点开会")), Some(refiner), injector.clone());
+    with_running_app_on(ports, move |app, webview, _| {
+        wait_state(webview, |s| s.identity.is_some());
+        let argv = |a: &[&str]| std::iter::once("voltip").chain(a.iter().copied()).map(str::to_owned).collect::<Vec<_>>();
+        let recording = |kind: TakeKind| {
+            wait_state(webview, move |s| matches!(s.dictation.phase, DictationPhase::Listening { ready: true, .. }) && s.dictation.kind == kind)
+        };
+        assert_eq!(invoke(webview, "ask_insert", json!({})), Ok(json!({ "kind": "failed", "reason": "invalid" })), "no answer on screen");
+        voltip_desktop_lib::on_second_instance(app, &argv(&["--translate-toggle"]));
+        recording(TakeKind::Translate);
+        std::thread::sleep(EDGE_GAP);
+        voltip_desktop_lib::on_second_instance(app, &argv(&["--translate-toggle"]));
+        let st = wait_state(webview, |s| matches!(s.dictation.phase, DictationPhase::Done { .. }));
+        assert_eq!(st.dictation.kind, TakeKind::Translate);
+        assert_eq!(injector.injected().len(), 1, "the translation is inserted");
+        assert_eq!(invoke(webview, "dictation_cancel", json!({})), Ok(Value::Null));
+        wait_state(webview, |s| s.dictation.phase == DictationPhase::Idle);
+
+        std::thread::sleep(EDGE_GAP);
+        voltip_desktop_lib::on_second_instance(app, &argv(&["--toggle"]));
+        let session = recording(TakeKind::Dictation).dictation.session;
+        assert_eq!(invoke(webview, "take_switch_kind", json!({ "kind": "ask" })), Ok(Value::Null));
+        assert_eq!(recording(TakeKind::Ask).dictation.session, session, "the same take");
+        assert_eq!(audio.starts(), 2, "one microphone per take");
+        std::thread::sleep(EDGE_GAP);
+        voltip_desktop_lib::on_second_instance(app, &argv(&["--ask-toggle"]));
+        let st = wait_state(webview, |s| matches!(s.dictation.phase, DictationPhase::Replied { .. }));
+        let DictationPhase::Replied { question, text, .. } = &st.dictation.phase else { unreachable!() };
+        assert_eq!((question.as_str(), text.as_str()), ("几点开会", ANSWER));
+        assert_eq!(injector.injected().len(), 1, "an answer is not inserted by itself");
+        let outcome = invoke(webview, "ask_insert", json!({})).unwrap();
+        assert_ne!(outcome, json!({ "kind": "failed", "reason": "invalid" }), "the answer is what goes to the paste path");
+    });
+}
+
 /// docs/dictation.md §36: the shell's own client (`home_client`: voltip-home over the shell's
 /// network) answers 测试连接 through the command layer. An address on this computer where nothing
 /// listens is reached directly and refuses: unreachable, by kind, with neither the address nor the
@@ -2366,6 +2448,7 @@ fn command_list_matches_the_handlers_the_typescript_contract_and_the_fixtures() 
             "paste_text",
             "overlay_copy",
             "overlay_paste",
+            "ask_insert",
             "overlay_drag",
             "overlay_movable",
             "open_history",

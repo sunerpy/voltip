@@ -62,7 +62,7 @@ pub const DEV_DATA_DIR_ENV: &str = "VOLTIP_DEV_DATA_DIR";
 /// (`packages/shared/src/schema.ts` `CommandArgs`) and the IPC fixtures
 /// (`packages/shared/src/fixtures/ipc/commands.json`) must name exactly this set; `tests/ipc.rs`
 /// checks all three against each other.
-pub const COMMANDS: [&str; 185] = [
+pub const COMMANDS: [&str; 192] = [
     "core_state",
     "pairing_start",
     "pairing_join_code",
@@ -91,6 +91,12 @@ pub const COMMANDS: [&str; 185] = [
     "settings_set_learn_hotkey",
     "settings_set_home_hotkey",
     "settings_set_solo_key",
+    "settings_set_mode_keys",
+    "settings_apply_recommended_keys",
+    "settings_set_translate_targets",
+    "translate_target_set",
+    "take_switch_kind",
+    "settings_set_overlay_style",
     "settings_set_microphone",
     "settings_set_recording",
     "hotkey_capture",
@@ -238,6 +244,7 @@ pub const COMMANDS: [&str; 185] = [
     "paste_text",
     "overlay_copy",
     "overlay_paste",
+    "ask_insert",
     "overlay_drag",
     "overlay_movable",
     "open_history",
@@ -511,6 +518,52 @@ fn settings_set_solo_key(bridge: tauri::State<'_, Bridge>, key: Option<voltip_co
     Ok(bridge.dispatch(UiCommand::SettingsSetSoloKey { key })?)
 }
 
+/// The keys of the translation and the question (docs/dictation.md §39.4): the second key next to
+/// the lone key and a chord of its own for each, `null` for none. The core checks the four as a
+/// whole, persists and re-emits `settings`.
+#[tauri::command]
+fn settings_set_mode_keys(
+    bridge: tauri::State<'_, Bridge>,
+    translate_combo: Option<voltip_core::SoloCombo>,
+    ask_combo: Option<voltip_core::SoloCombo>,
+    translate_hotkey: Option<String>,
+    ask_hotkey: Option<String>,
+) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::SettingsSetModeKeys { translate_combo, ask_combo, translate_hotkey, ask_hotkey })?)
+}
+
+/// The keys recommended for this computer (docs/dictation.md §39.5); every other setting stays.
+#[tauri::command]
+fn settings_apply_recommended_keys(bridge: tauri::State<'_, Bridge>) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::SettingsApplyRecommendedKeys)?)
+}
+
+/// The languages a translation can be written in and the one in use (docs/dictation.md §39.2).
+#[tauri::command]
+fn settings_set_translate_targets(bridge: tauri::State<'_, Bridge>, targets: Vec<String>, current: String) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::SettingsSetTranslateTargets { targets, current })?)
+}
+
+/// The language of the list translations are written in from now on, the one still recording
+/// included (docs/dictation.md §39.2).
+#[tauri::command]
+fn translate_target_set(bridge: tauri::State<'_, Bridge>, target: String) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::TranslateTargetSet { target })?)
+}
+
+/// Turn the take that is recording into a dictation, a translation or a question (docs/dictation.md
+/// §39.4); the core says why when it cannot.
+#[tauri::command]
+fn take_switch_kind(bridge: tauri::State<'_, Bridge>, kind: TakeKind) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::TakeSwitchKind { kind })?)
+}
+
+/// What the pill looks like (docs/dictation.md §39.6), sent whole.
+#[tauri::command]
+fn settings_set_overlay_style(bridge: tauri::State<'_, Bridge>, style: voltip_core::OverlayStyle) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::SettingsSetOverlayStyle { style })?)
+}
+
 /// The microphone takes record from: a device id of `audio_devices`, or `null` for the system
 /// default. The core validates and persists it.
 #[tauri::command]
@@ -586,7 +639,8 @@ fn dictation_dismiss(bridge: tauri::State<'_, Bridge>, session: u64) -> Result<(
 /// A key transition for the core's activation machine (docs/dictation.md §13). The OS hotkey
 /// handler dispatches the same command itself; this entry exists for the webview (a `ui` edge
 /// from a test or a remote page) and stamps the core's clock when `at_ms` is absent. `purpose`
-/// picks the key (`dictation`, the default; `edit`, docs/dictation.md §19; `home`, §36).
+/// picks the key (`dictation`, the default; `edit`, docs/dictation.md §19; `home`, §36; `translate`,
+/// `ask`, §39), `joined` the kind of the second key that joined it (§39.4).
 #[tauri::command]
 fn hotkey_edge(
     bridge: tauri::State<'_, Bridge>,
@@ -595,6 +649,7 @@ fn hotkey_edge(
     source: Option<EdgeSource>,
     purpose: Option<TakeKind>,
     chorded: Option<bool>,
+    joined: Option<TakeKind>,
 ) -> Result<(), String> {
     Ok(bridge.dispatch(UiCommand::HotkeyEdge {
         pressed,
@@ -602,6 +657,7 @@ fn hotkey_edge(
         source: source.unwrap_or(EdgeSource::Ui),
         purpose: purpose.unwrap_or_default(),
         chorded: chorded.unwrap_or(false),
+        joined,
     })?)
 }
 
@@ -1727,6 +1783,13 @@ async fn overlay_paste<R: Runtime>(app: tauri::AppHandle<R>, text: String) -> vo
     paste::overlay_paste(&app, text).await
 }
 
+/// The answer card's 插入 (docs/dictation.md §39.3, `paste::ask_insert`): the answer on screen goes
+/// the way of the result card's 粘贴; answered like `paste_text`.
+#[tauri::command]
+async fn ask_insert<R: Runtime>(app: tauri::AppHandle<R>) -> voltip_core::paste::PasteOutcome {
+    paste::ask_insert(&app).await
+}
+
 /// The result card's 打开历史 (docs/dictation.md §28): the main window comes up on its history page.
 #[tauri::command]
 fn open_history<R: Runtime>(app: tauri::AppHandle<R>) -> Result<(), String> {
@@ -1858,8 +1921,8 @@ pub fn show_main_window<R: Runtime>(app: &tauri::AppHandle<R>) {
 }
 
 /// Apply a second invocation's arguments to this (running) instance: `--quit` exits, `--toggle` /
-/// `--edit-toggle` / `--home-toggle` / `--cancel` reach the core as a CLI edge of the dictation, the
-/// edit or the home key / a cancel; anything else brings the main window to the front.
+/// `--edit-toggle` / `--home-toggle` / `--translate-toggle` / `--ask-toggle` / `--cancel` reach the
+/// core as a CLI edge of the key they name / a cancel; anything else brings the main window to the front.
 pub fn on_second_instance<R: Runtime>(app: &tauri::AppHandle<R>, args: &[String]) {
     if cli::quit_from_args(args) {
         tracing::info!("quit requested by a second invocation");
@@ -2050,6 +2113,12 @@ pub fn build_app<R: Runtime>(
             settings_set_learn_hotkey,
             settings_set_home_hotkey,
             settings_set_solo_key,
+            settings_set_mode_keys,
+            settings_apply_recommended_keys,
+            settings_set_translate_targets,
+            translate_target_set,
+            take_switch_kind,
+            settings_set_overlay_style,
             settings_set_microphone,
             settings_set_recording,
             hotkey_capture,
@@ -2197,6 +2266,7 @@ pub fn build_app<R: Runtime>(
             paste_text,
             overlay_copy,
             overlay_paste,
+            ask_insert,
             overlay_drag,
             overlay_movable,
             open_history,
@@ -2277,6 +2347,8 @@ pub fn run() {
     // The phones get this computer's history and settings and upload their own records
     // (docs/dictation.md §20.8).
     config.sync_role = voltip_core::sync::SyncRole::Computer;
+    // docs/dictation.md §39.5: what a new install translates into follows the system's language.
+    config.system_language = platform::system_language();
     // docs/dictation.md §23.6: the local speech service listens through the HTTP layer when it is
     // switched on in the settings.
     config.serve_host = Some(std::sync::Arc::new(voltip_serve::HttpHost));

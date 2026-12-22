@@ -153,6 +153,22 @@ pub enum DictationError {
     /// answer Home Assistant gave, 「没听懂」 included, is no failure.
     #[error("home: {0}")]
     Home(crate::home::HomeError),
+    /// A translation (docs/dictation.md §39.2) cannot run: no AI service is configured. Refused
+    /// before the microphone opens.
+    #[error("translate: {0}")]
+    TranslateUnavailable(String),
+    /// A translation came to nothing: the AI service failed, answered nothing or was cut off; the
+    /// service's own words. The text that was said is never inserted instead.
+    #[error("translate: {0}")]
+    Translate(String),
+    /// A question (docs/dictation.md §39.3) cannot run: no AI service is configured. Refused before
+    /// the microphone opens.
+    #[error("ask: {0}")]
+    AskUnavailable(String),
+    /// The running take cannot turn into another kind (docs/dictation.md §39.4), and why. It goes on
+    /// as it was.
+    #[error("{0}")]
+    Switch(&'static str),
     /// A start arrived while a recording or a pipeline run is in progress.
     #[error("已有听写正在进行")]
     Busy,
@@ -791,6 +807,33 @@ pub trait Refiner: Send + Sync {
     /// spoken instruction decides how the selection changes). The answer replaces the selection as
     /// it is: an empty or cut-off answer must be an error, never an empty `text`.
     async fn edit(&self, selection: &str, instruction: &str, hints: &RefineHints) -> Result<Refined, DictationError>;
+
+    /// Answer the spoken `question` (docs/dictation.md §39.3; already corrected by the dictionary),
+    /// about `selection` when the user selected something. Of the hints only the application in
+    /// front is used. The model says whether the text replaces the selection or is shown
+    /// ([`AskRoute`]); without a selection it is always shown. A replacement that was cut off must
+    /// be an error; an answer that was says so in [`Asked::truncated`].
+    async fn ask(&self, question: &str, selection: Option<&str>, hints: &RefineHints) -> Result<Asked, DictationError>;
+}
+
+/// Where the answer to a question goes (docs/dictation.md §39.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AskRoute {
+    /// The user asked to change the selected text: the answer takes its place.
+    Replace,
+    /// Everything else: the answer is shown.
+    Answer,
+}
+
+/// What [`Refiner::ask`] returns.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Asked {
+    /// Where the text goes.
+    pub route: AskRoute,
+    /// The answer stopped at the model's output limit; never set for [`AskRoute::Replace`].
+    pub truncated: bool,
+    /// The text (never empty) with the round trip and the model that wrote it.
+    pub answer: Refined,
 }
 
 /// The application that had the focus when a take started (docs/dictation.md §18.2). `Debug`

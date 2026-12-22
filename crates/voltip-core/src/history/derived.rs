@@ -17,13 +17,11 @@ pub const CORRECTION_PIECE_CHARS: usize = 2_000;
 /// match never spans two fields.
 const FIELD_SEPARATOR: char = '\u{1f}';
 
-/// Whether an entry counts toward the statistics: dictations only. A voice edit does not, nor a
-/// text or the clipboard a phone sent, nor an imported file (docs/dictation.md §31); a phone's take
-/// (its audio recognised here) does.
+/// Whether an entry counts toward the statistics: dictations, a translation among them. A voice
+/// edit and a question do not, nor a text or the clipboard a phone sent, nor an imported file
+/// (docs/dictation.md §31); a phone's take (its audio recognised here) does.
 pub fn counts_for_stats(entry: &HistoryEntry) -> bool {
-    entry.kind == TakeKind::Dictation
-        && entry.file.is_none()
-        && !matches!(entry.origin.as_ref().map(|o| o.kind), Some(OriginKind::Typed | OriginKind::Clipboard))
+    entry.kind.is_dictated() && entry.file.is_none() && !matches!(entry.origin.as_ref().map(|o| o.kind), Some(OriginKind::Typed | OriginKind::Clipboard))
 }
 
 /// The characters the transcript has (Unicode scalar values).
@@ -54,22 +52,22 @@ pub(super) fn latency_ms(entry: &HistoryEntry) -> u64 {
 /// The entry's kind as its `kind` column stores it.
 pub(super) const fn kind_name(kind: TakeKind) -> &'static str {
     match kind {
-        TakeKind::Dictation => "dictation",
-        TakeKind::Edit => "edit",
-        // Never stored: a home take writes no entry (docs/dictation.md §36).
-        TakeKind::Home => "home",
+        // A home take is never stored (docs/dictation.md §36), but it has its name.
+        TakeKind::Dictation | TakeKind::Edit | TakeKind::Home | TakeKind::Translate | TakeKind::Ask => kind.as_str(),
     }
 }
 
 /// How the entry ended, as its `outcome` column stores it: the wire's `outcome.kind`, except that a
 /// paste the insert check found not written (docs/dictation.md §28) is `not_written`, so the
-/// 未插入 filter (`outcome <> 'inserted'`) lists it.
+/// 未插入 filter lists it. An answer (`answered`) was never meant to be written: the filter leaves
+/// it out.
 pub(super) const fn outcome_name(outcome: &Outcome) -> &'static str {
     match outcome {
         Outcome::Inserted { check: Some(crate::dictation::InsertCheck::NotWritten), .. } => "not_written",
         Outcome::Inserted { .. } => "inserted",
         Outcome::Clipboard { .. } => "clipboard",
         Outcome::Failed { .. } => "failed",
+        Outcome::Answered => "answered",
     }
 }
 

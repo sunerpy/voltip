@@ -467,6 +467,8 @@ fn only_dictations_count_toward_the_statistics() {
     assert!(counts_for_stats(&entry("听写")));
     assert!(!counts_for_stats(&HistoryEntry { kind: TakeKind::Edit, ..entry("编辑") }));
     assert!(!counts_for_stats(&HistoryEntry { kind: TakeKind::Home, ..entry("家居") }), "nor a home take's command (docs/dictation.md §36)");
+    assert!(counts_for_stats(&HistoryEntry { kind: TakeKind::Translate, ..entry("翻译") }), "what was said was typed, in another language (§39.2)");
+    assert!(!counts_for_stats(&HistoryEntry { kind: TakeKind::Ask, outcome: Outcome::Answered, ..entry("提问") }), "a question types nothing (§39.3)");
     let phone = |kind| HistoryEntry { origin: Some(EntryOrigin { device: "Pixel 8".into(), kind }), ..entry("手机") };
     assert!(counts_for_stats(&phone(OriginKind::Take)), "the phone as a microphone is a dictation");
     assert!(!counts_for_stats(&phone(OriginKind::Typed)));
@@ -562,10 +564,14 @@ fn regression_a_paste_that_was_not_written_is_found_by_the_not_inserted_filter()
         HistoryEntry { at_ms: base + 1, outcome: pasted(InsertCheck::Unconfirmed), ..entry("未确认") },
         HistoryEntry { at_ms: base + 2, outcome: pasted(InsertCheck::NotWritten), ..entry("没有写进去") },
         HistoryEntry { at_ms: base + 3, outcome: Outcome::Clipboard { reason: "x".into(), code: None }, ..entry("只复制") },
+        // docs/dictation.md §39.3: an answer is shown, as it was meant to be.
+        HistoryEntry { at_ms: base + 4, kind: TakeKind::Ask, outcome: Outcome::Answered, ..entry("只显示") },
     ];
     for row in &rows {
         store.push(row.clone(), MAX_ENTRIES).unwrap();
     }
+    assert_eq!(serde_json::to_value(&rows[4]).unwrap()["outcome"], serde_json::json!({ "kind": "answered" }));
+    assert_eq!(reader.query(&page(HistoryQuery::default())).unwrap().entries[0], rows[4], "read back as it was");
     let failed = reader.query(&page(HistoryQuery { failed: true, ..Default::default() })).unwrap();
     let texts: Vec<_> = failed.entries.iter().map(|e| e.raw_text.as_str()).collect();
     assert_eq!(texts, ["只复制", "没有写进去"]);
@@ -1297,12 +1303,16 @@ fn recent_texts_are_the_newest_recognised_takes() {
         HistoryEntry { at_ms: base + 3, origin: phone(OriginKind::Clipboard), ..entry("手机剪贴板") },
         HistoryEntry { at_ms: base + 4, origin: phone(OriginKind::Take), refined: false, vocabulary: Some(fired.clone()), ..entry("手机录音") },
         HistoryEntry { at_ms: base + 5, ..entry("最新") },
+        // docs/dictation.md §39: a translation is a recognised take like any other, a question is not.
+        HistoryEntry { at_ms: base - 1, kind: TakeKind::Translate, output_language: Some("en".into()), ..entry("翻译") },
+        HistoryEntry { at_ms: base - 2, kind: TakeKind::Ask, outcome: Outcome::Answered, ..entry("提问") },
     ];
     for row in &rows {
         store.push(row.clone(), MAX_ENTRIES).unwrap();
     }
     let texts = reader.recent_texts(10).unwrap();
-    assert_eq!(texts.iter().map(|t| t.raw_text.as_str()).collect::<Vec<_>>(), vec!["最新", "手机录音", "最早"]);
+    assert_eq!(texts.iter().map(|t| t.raw_text.as_str()).collect::<Vec<_>>(), vec!["最新", "手机录音", "最早", "翻译"]);
+    assert!(texts[3].translated, "its text is no correction of what was heard");
     assert_eq!(
         texts[0],
         HistoryText {

@@ -1421,6 +1421,84 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
   });
 });
 
+describe("Overlay translation and question (docs/dictation.md §39)", () => {
+  /** A take of `purpose`, started and ended with its command, to the end of its run. */
+  async function run(backend: MockBackend, purpose: "translate" | "ask") {
+    const press = async () => {
+      await act(async () => {
+        await backend.invoke("hotkey_edge", { pressed: true, source: "cli", purpose });
+      });
+    };
+    await press();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(MOCK_COPY_MS + MOCK_MIC_READY_MS);
+    });
+    const tag = screen.getByTestId("pill-tag").textContent;
+    await press();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(
+        backend.peek().settings.extra_recording_ms + MOCK_ASR_MS + MOCK_REFINE_MS,
+      );
+      await vi.advanceTimersByTimeAsync(MOCK_FINALIZE_MS);
+    });
+    return tag;
+  }
+
+  it("the answer stays on the card: 粘贴 puts it into the window in front, 复制 copies it, × closes it", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      const backend = new MockBackend({ now: () => Date.now() });
+      backend.setAskReply({ text: "十点。" });
+      renderApp({ path: "/overlay?state=live", backend });
+      await screen.findByTestId("overlay-window");
+      expect(await run(backend, "ask")).toBe("提问");
+      expect(screen.getByRole("status")).toHaveAttribute("data-state", "inserted");
+      expect(screen.getByTestId("pill-card-text")).toHaveTextContent("十点。");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10 * 60_000);
+      });
+      await user.click(screen.getByRole("button", { name: "复制" }));
+      expect(await screen.findByTestId("pill-feedback")).toHaveTextContent("已复制");
+      await user.click(screen.getByRole("button", { name: "粘贴" }));
+      expect(backend.overlayPastes).toEqual(["十点。"]);
+      await waitFor(() => {
+        expect(screen.getByTestId("overlay-window")).toHaveAttribute("data-state", "blank");
+      });
+      // Only the beginning of an answer came: the card says so.
+      backend.setAskReply({ text: "十", truncated: true });
+      await run(backend, "ask");
+      expect(screen.getByRole("status")).toHaveTextContent("回答超出长度上限，未完整显示");
+      await user.click(screen.getByRole("button", { name: "关闭" }));
+      expect(backend.peek().dictation.phase).toEqual({ phase: "idle" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("an answer in the selection's place is a replacement; a translation that failed keeps what was said", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const backend = new MockBackend({ now: () => Date.now() });
+      renderApp({ path: "/overlay?state=live", backend });
+      await screen.findByTestId("overlay-window");
+      backend.setSelection("会议改到周四");
+      backend.setAskReply({ text: "周四开会", replace: true });
+      await run(backend, "ask");
+      expect(screen.getByRole("status")).toHaveTextContent("已替换 4 字");
+      backend.simulateRefineFailure("rate_limited");
+      expect(await run(backend, "translate")).toBe("翻译");
+      const failed = screen.getByRole("status");
+      expect(failed).toHaveAttribute("data-state", "error");
+      // The reason alone: "not inserted" would say it twice.
+      expect(screen.getByTestId("pill-card-text").textContent).toMatch(/^翻译失败：/);
+      expect(screen.getByRole("button", { name: "粘贴" })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe("Overlay result cards (docs/dictation.md §28)", () => {
   /** A take to its end: start, the device ready, stop, and the run. */
   async function finishTake(backend: MockBackend) {

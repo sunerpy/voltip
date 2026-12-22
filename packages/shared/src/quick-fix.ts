@@ -900,7 +900,7 @@ export function excerptSegments(before: string, after: string): DiffSegment[] {
 
 /** Whether a history entry gets the quick fix (§16.9 3.8): `fix` for a take this device
  *  recognised, `note` with the line to show instead, `none` for what was not recognised here and
- *  needs no word (a text a phone sent) or is not offered yet (a voice edit). */
+ *  needs no word (a text a phone sent) or is not what the user typed (a voice edit, a question). */
 export type FixScope =
   | { kind: "fix" }
   | { kind: "note"; note: "phone" | "computer" }
@@ -910,7 +910,7 @@ export function fixScope(
   entry: Pick<HistoryEntry, "kind" | "origin">,
   device: "desktop" | "phone",
 ): FixScope {
-  if (entry.kind === "edit") return { kind: "none" };
+  if (entry.kind === "edit" || entry.kind === "ask") return { kind: "none" };
   const origin = entry.origin?.kind;
   if (origin === "typed" || origin === "clipboard") return { kind: "none" };
   if (device === "desktop") {

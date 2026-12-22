@@ -9,8 +9,11 @@ pub use voltip_platform::locale::Locale;
 use crate::CoreError;
 use crate::dictation::activation::{Activation, DEFAULT_HOLD_THRESHOLD_MS};
 use crate::engines::EngineSettings;
-use crate::hotkey::SoloKey;
+use crate::hotkey::{SoloCombo, SoloKey};
+pub use crate::overlay_style::{OverlayColor, OverlayLayout, OverlaySize, OverlayStyle, OverlaySurface, OverlayText, OverlayWave};
 use crate::scenes::ContextSharing;
+use crate::translation::default_translate_targets;
+pub use crate::translation::{DEFAULT_TRANSLATE_TARGET, MAX_TRANSLATE_TARGETS};
 
 /// File name inside the app data directory.
 pub const SETTINGS_FILE_NAME: &str = "settings.json";
@@ -77,6 +80,17 @@ impl OverlayPosition {
 fn lenient_overlay_position<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<OverlayPosition>, D::Error> {
     let value = <serde_json::Value as serde::Deserialize>::deserialize(deserializer)?;
     Ok(OverlayPosition::from_value(&value))
+}
+
+/// A second key from a settings file (`Settings.translate_combo`, `Settings.ask_combo`): one this
+/// build does not know is none.
+fn lenient_combo<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<SoloCombo>, D::Error> {
+    let value = <serde_json::Value as serde::Deserialize>::deserialize(deserializer)?;
+    Ok(serde_json::from_value(value).ok())
+}
+
+fn default_translate_target() -> String {
+    DEFAULT_TRANSLATE_TARGET.to_owned()
 }
 
 /// The six built-in themes of the design system.
@@ -305,11 +319,34 @@ pub struct Settings {
     /// of use only once a Home Assistant is set up.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub home_hotkey: Option<String>,
+    /// The translation's own chord (docs/dictation.md §39.4) in display form; `None` (the default,
+    /// and files written before it) assigns none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub translate_hotkey: Option<String>,
+    /// The question's own chord, likewise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask_hotkey: Option<String>,
     /// The lone-key trigger (docs/dictation.md §13.1): a right-hand modifier, Fn or a mouse button
     /// that drives a take on its own, next to [`Settings::hotkey`]; `None` (the default, and files
     /// written before it) = off.
     #[serde(default)]
     pub solo_key: Option<SoloKey>,
+    /// The second key that makes a take the lone key started a translation (docs/dictation.md
+    /// §13.1, §39.4); `None` (the default, and files written before it) assigns none. A key this
+    /// build does not know counts as none.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "lenient_combo")]
+    pub translate_combo: Option<SoloCombo>,
+    /// The second key that makes it a question, likewise.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "lenient_combo")]
+    pub ask_combo: Option<SoloCombo>,
+    /// The languages a translation can be written in (docs/dictation.md §39.2), in the user's
+    /// order: one to eight language codes, none twice. Files written before it, and what is no
+    /// language in an edited one: English and Chinese.
+    #[serde(default = "default_translate_targets", deserialize_with = "crate::translation::lenient_targets")]
+    pub translate_targets: Vec<String>,
+    /// The one the next translation is written in; one of the list.
+    #[serde(default = "default_translate_target", deserialize_with = "crate::translation::lenient_target")]
+    pub translate_target: String,
     // Builds before 0.1.0 also wrote `lan_discovery` (docs/pairing.md 「只走中继」): ignored on load.
     /// Keep a pairing open on this desktop until turned off (docs/pairing.md 「常开配对」): a
     /// session always waits for a phone and is renewed before it lapses. Off by default.
@@ -343,6 +380,10 @@ pub struct Settings {
     /// written before it) puts it where `overlay` says. Choosing a placement clears it.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "lenient_overlay_position")]
     pub overlay_position: Option<OverlayPosition>,
+    /// What the pill looks like (docs/dictation.md §39.6); not written while nothing differs from
+    /// the default. Each of its values this build does not know reads as that value's default.
+    #[serde(default, skip_serializing_if = "OverlayStyle::is_default", deserialize_with = "crate::overlay_style::lenient")]
+    pub overlay_style: OverlayStyle,
     /// The microphone takes record from: a device id of `audio_devices` (the stable
     /// `host:identifier` the audio backend hands out); `None` (the default, and files written
     /// before it) follows the system's default input. A chosen device that is not connected falls
@@ -618,7 +659,13 @@ impl Default for Settings {
             copy_last_hotkey: None,
             learn_hotkey: None,
             home_hotkey: None,
+            translate_hotkey: None,
+            ask_hotkey: None,
             solo_key: None,
+            translate_combo: None,
+            ask_combo: None,
+            translate_targets: default_translate_targets(),
+            translate_target: default_translate_target(),
             pairing_always_on: false,
             pinned_scene: None,
             phone_talk: PhoneTalkMode::Hold,
@@ -627,6 +674,7 @@ impl Default for Settings {
             backup: BackupSettings::default(),
             overlay: OverlayPlacement::Bottom,
             overlay_position: None,
+            overlay_style: OverlayStyle::default(),
             microphone: None,
             recording: RecordingSettings::default(),
             serve: ServeSettings::default(),
@@ -682,6 +730,7 @@ impl SettingsStore {
                 if s.schema != SETTINGS_SCHEMA {
                     return Err(CoreError::Settings(format!("unsupported settings schema {}", s.schema)));
                 }
+                crate::translation::tidy(&mut s);
                 Ok(s)
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Settings::default()),
@@ -1201,6 +1250,66 @@ mod tests {
             serde_json::from_str::<Settings>(r#"{"schema":1,"theme":"light","follow_system_theme":false,"relay_enabled":true,"solo_key":"caps_lock"}"#)
                 .is_err()
         );
+    }
+
+    /// docs/dictation.md §39: a file written before translation and question reads every setting it
+    /// holds as it was, with no second key, no chord for either and the default target languages;
+    /// the interface's look is the default. None of the unset ones is written.
+    #[test]
+    fn regression_a_file_from_before_translation_reads_unchanged_field_by_field() {
+        const NEW: [&str; 7] = ["translate_combo", "ask_combo", "translate_hotkey", "ask_hotkey", "translate_targets", "translate_target", "overlay_style"];
+        let dir = tempfile::tempdir().unwrap();
+        let (store, path) = (SettingsStore::new(dir.path()), dir.path().join(SETTINGS_FILE_NAME));
+        let old = Settings {
+            theme: ThemeId::Dark,
+            relay_enabled: false,
+            hotkey: "Ctrl+Shift+D".into(),
+            edit_hotkey: None,
+            learn_hotkey: Some("Ctrl+Alt+L".into()),
+            copy_last_hotkey: Some("Ctrl+Alt+C".into()),
+            home_hotkey: Some("Ctrl+Alt+H".into()),
+            solo_key: Some(SoloKey::MouseBack),
+            activation: Activation::Hold,
+            extra_recording_ms: 300,
+            microphone: Some("mic".into()),
+            engines: EngineSettings { refine_enabled: false, output_language: Some("ja".into()), ..EngineSettings::default() },
+            ..Settings::default()
+        };
+        store.save(&old).unwrap();
+        let mut file: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        let written: Vec<&str> = NEW.into_iter().filter(|key| file.get(key).is_some()).collect();
+        assert_eq!(written, ["translate_targets", "translate_target"], "an unset key and the default look are not written");
+        for key in NEW {
+            file.as_object_mut().unwrap().remove(key);
+        }
+        std::fs::write(&path, serde_json::to_vec(&file).unwrap()).unwrap();
+        let (read, quarantined) = store.load_or_quarantine().unwrap();
+        assert_eq!((read, quarantined), (old, None));
+    }
+
+    /// What this build does not know among the new settings — a second key or a look of a newer
+    /// build, a hand-edited list — falls back by itself; the rest of the file is read.
+    #[test]
+    fn an_unknown_second_key_look_or_language_never_sets_the_file_aside() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = SettingsStore::new(dir.path());
+        std::fs::write(
+            dir.path().join(SETTINGS_FILE_NAME),
+            r##"{"schema":1,"theme":"dark","follow_system_theme":false,"relay_enabled":false,"solo_key":"right_alt","translate_combo":"f13","ask_combo":"space",
+                "translate_targets":["JA","ja","source",7,"en"],"translate_target":"ko","ask_hotkey":"Ctrl+Alt+Q",
+                "overlay_style":{"layout":"round","wave":"bars","color":"#0a84ff","size":4}}"##,
+        )
+        .unwrap();
+        let (read, quarantined) = store.load_or_quarantine().unwrap();
+        assert_eq!(quarantined, None);
+        assert_eq!((read.theme, read.relay_enabled, read.solo_key), (ThemeId::Dark, false, Some(SoloKey::RightAlt)));
+        assert_eq!((read.translate_combo, read.ask_combo, read.ask_hotkey.as_deref()), (None, Some(SoloCombo::Space), Some("Ctrl+Alt+Q")));
+        assert_eq!((read.translate_targets.clone(), read.translate_target.as_str()), (vec!["ja".to_owned(), "en".to_owned()], "ja"));
+        assert_eq!(read.overlay_style.wave, OverlayWave::Bars);
+        assert_eq!(read.overlay_style.color, OverlayColor::parse("#0a84ff").unwrap());
+        assert_eq!((read.overlay_style.layout, read.overlay_style.size), (OverlayLayout::default(), OverlaySize::default()));
+        store.save(&read).unwrap();
+        assert_eq!(store.load().unwrap(), read, "and it round-trips");
     }
 
     /// docs/dictation.md §36: a file written before the home take reads with no home hotkey and no

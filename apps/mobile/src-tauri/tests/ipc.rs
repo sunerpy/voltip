@@ -465,6 +465,12 @@ fn hotkeys_are_refused_but_engines_secrets_and_history_work() {
         // The home take (docs/dictation.md §36) is the desktop's: its key's edge is refused the same
         // way, and its commands are not registered here (`DESKTOP_ONLY`).
         assert_eq!(invoke(webview, "hotkey_edge", json!({ "pressed": true, "purpose": "home" })), Err(Value::String(HOTKEY_UNAVAILABLE.into())));
+        // Nor a translation's, a question's or a second key (docs/dictation.md §39).
+        for edge in
+            [json!({ "pressed": true, "purpose": "translate" }), json!({ "pressed": true, "purpose": "ask" }), json!({ "pressed": true, "joined": "ask" })]
+        {
+            assert_eq!(invoke(webview, "hotkey_edge", edge.clone()), Err(Value::String(HOTKEY_UNAVAILABLE.into())), "{edge}");
+        }
         assert_eq!(invoke(webview, "settings_set_edit_hotkey", json!({ "hotkey": "ctrl+alt+shift+e" })), Ok(Value::Null));
         wait_state(webview, |s| s.settings.edit_hotkey.as_deref() == Some("Ctrl+Alt+Shift+E"));
         assert_eq!(invoke(webview, "settings_set_edit_hotkey", json!({ "hotkey": null })), Ok(Value::Null));
@@ -855,6 +861,14 @@ const DESKTOP_ONLY: &[&str] = &[
     "settings_set_home",
     "home_probe",
     "home_sync_names",
+    // Translation and question (docs/dictation.md §39): the desktop's keys, pill and answer card.
+    "settings_set_mode_keys",
+    "settings_apply_recommended_keys",
+    "settings_set_translate_targets",
+    "translate_target_set",
+    "take_switch_kind",
+    "settings_set_overlay_style",
+    "ask_insert",
 ];
 
 #[test]

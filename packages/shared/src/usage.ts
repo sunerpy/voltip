@@ -270,16 +270,18 @@ export function usageOriginNote(origin: UsageOrigin, locale: Locale = DEFAULT_LO
   return translate(locale, `usage.originNote.${origin.kind}`);
 }
 
+/** A purpose as the page groups it: whatever is no edit and no question is the clean-up. */
+function purposeKey(purpose: UsagePurpose): "refine" | "edit" | "ask" {
+  return purpose === "edit" || purpose === "ask" ? purpose : "refine";
+}
+
 /** A clean-up purpose's name and what it is. */
 export function usagePurposeName(purpose: UsagePurpose, locale: Locale = DEFAULT_LOCALE): string {
-  return translate(locale, purpose === "edit" ? "usage.purpose.edit" : "usage.purpose.refine");
+  return translate(locale, `usage.purpose.${purposeKey(purpose)}`);
 }
 
 export function usagePurposeNote(purpose: UsagePurpose, locale: Locale = DEFAULT_LOCALE): string {
-  return translate(
-    locale,
-    purpose === "edit" ? "usage.purposeNote.edit" : "usage.purposeNote.refine",
-  );
+  return translate(locale, `usage.purposeNote.${purposeKey(purpose)}`);
 }
 
 /** Seconds of audio as the usage page names them: `38 分钟` under an hour, `2 小时 10 分` from

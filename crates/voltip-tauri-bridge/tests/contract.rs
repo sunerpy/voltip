@@ -45,6 +45,7 @@ use voltip_core::{
     SwitchedWindow, TakeContext, TakeKind, ThemeId, UserSecrets, VocabularyHit, VocabularyHits,
 };
 use voltip_core::{EntryOrigin, FailureKind, LearnNotice, LearnOutcome, NoticeAccepted, OriginKind, RelayFailure};
+use voltip_core::{OverlayColor, OverlayLayout, OverlaySize, OverlayStyle, OverlaySurface, OverlayText, OverlayWave, SoloCombo};
 use voltip_crypto::{PublicKey, SafetyCode};
 use voltip_identity::{DeviceIdentityPublic, TrustedDevice};
 use voltip_pairing::{FailureReason, PairingState, Snapshot};
@@ -72,6 +73,9 @@ const MCP_SETUP_FILE: &str = "mcp-setup.json";
 /// summary computes it in Rust (docs/dictation.md §25).
 const DIFF_FILE: &str = "diff.json";
 
+/// A spoken question and its answer, in the Markdown the pill shows (docs/dictation.md §39.3).
+const ASK_QUESTION: &str = "听写和语音编辑有什么区别";
+const ASK_ANSWER: &str = "- **听写**：把说的话写进应用。\n- **语音编辑**：按口头要求改写选中的文字。";
 const DESKTOP_KEY: PublicKey = PublicKey([0x11; 32]);
 const PHONE_KEY: PublicKey = PublicKey([0x22; 32]);
 const TABLET_KEY: PublicKey = PublicKey([0x33; 32]);
@@ -199,6 +203,8 @@ fn capabilities(global: bool, everywhere: bool) -> HotkeyCapabilities {
         toggle_command: "voltip-desktop --toggle".into(),
         edit_toggle_command: "voltip-desktop --edit-toggle".into(),
         home_toggle_command: "voltip-desktop --home-toggle".into(),
+        translate_toggle_command: "voltip-desktop --translate-toggle".into(),
+        ask_toggle_command: "voltip-desktop --ask-toggle".into(),
         // A registering session watches lone keys too (docs/dictation.md §13.1); pure Wayland none.
         solo_keys: if global {
             vec![
@@ -213,6 +219,9 @@ fn capabilities(global: bool, everywhere: bool) -> HotkeyCapabilities {
         } else {
             Vec::new()
         },
+        // docs/dictation.md §39.4: a keyboard hook sees the second keys, an X11 poll does not.
+        solo_combos: if everywhere { SoloCombo::ALL.to_vec() } else { Vec::new() },
+        altgr: global && !everywhere,
     }
 }
 
@@ -446,6 +455,22 @@ fn settings() -> Settings {
         // on the local network with an Assist pipeline. The token is in the keychain, never here.
         home_hotkey: Some("Ctrl+Alt+H".into()),
         home: HomeSettings { url: Some(HOME_URL.into()), pipeline: Some(HOME_PIPELINE.into()) },
+        // docs/dictation.md §39.4: a second key for the translation and for the question, and a chord
+        // of the question's own; §39.2: three target languages, the last one in use.
+        translate_combo: Some(SoloCombo::RightShift),
+        ask_combo: Some(SoloCombo::Space),
+        ask_hotkey: Some("Ctrl+Alt+Q".into()),
+        translate_targets: vec!["en".into(), "zh".into(), "ja".into()],
+        translate_target: "ja".into(),
+        // docs/dictation.md §39.6: a pill of the user's own look.
+        overlay_style: OverlayStyle {
+            layout: OverlayLayout::Minimal,
+            wave: OverlayWave::Bars,
+            color: OverlayColor::parse("#0a84ff").unwrap(),
+            surface: OverlaySurface::Dark,
+            size: OverlaySize::Small,
+            text: OverlayText::Line,
+        },
         ..Settings::default()
     }
 }
@@ -486,6 +511,7 @@ fn home_status(phase: DictationPhase, session: u64) -> DictationStatus {
         segments: None,
         recording: None,
         retake: false,
+        has_selection: false,
     }
 }
 
@@ -550,7 +576,16 @@ fn home_probe_failures() -> Vec<HomeProbeFailure> {
 /// part, a question back, a kind this build does not know — with the two failures.
 fn home_events() -> Vec<UiEvent> {
     let mut events = vec![
-        UiEvent::Settings(Box::new(Settings { home_hotkey: None, home: HomeSettings::default(), ..settings() })),
+        UiEvent::Settings(Box::new(Settings {
+            home_hotkey: None,
+            home: HomeSettings::default(),
+            // docs/dictation.md §39.4, §39.6: no second keys, and the pill as it comes.
+            translate_combo: None,
+            ask_combo: None,
+            ask_hotkey: None,
+            overlay_style: OverlayStyle::default(),
+            ..settings()
+        })),
         UiEvent::Home(HomeStatus { token_saved: true, names_count: 42, synced_at_ms: Some(AT_MS), error: None }),
         UiEvent::Home(HomeStatus::default()),
     ];
@@ -634,6 +669,67 @@ fn home_events() -> Vec<UiEvent> {
         )),
     ]);
     events
+}
+
+/// A translation and a question on the wire (docs/dictation.md §39): recording, answered, refused
+/// and kept in the history.
+fn mode_events() -> Vec<UiEvent> {
+    let status = |kind: TakeKind, session: u64, phase: DictationPhase| DictationStatus {
+        kind,
+        source: Some(voltip_core::RecordingSource::Microphone),
+        ..DictationStatus::dictation(phase, session)
+    };
+    let listening = |started_at: u64| DictationPhase::Listening { started_at, ready: true, live: None, locked: false };
+    let failed = |code: FailureCode, message: &str, text: Option<&str>| DictationPhase::Failed { code, message: message.into(), text: text.map(str::to_owned) };
+    let translated = HistoryEntry {
+        kind: TakeKind::Translate,
+        raw_text: "明天下午三点开会".into(),
+        text: "The meeting is at 3 p.m. tomorrow.".into(),
+        output_language: Some("en".into()),
+        vocabulary: None,
+        ..history_entries().remove(0)
+    };
+    let asked = HistoryEntry {
+        id: uuid(HISTORY_ID_2),
+        kind: TakeKind::Ask,
+        raw_text: ASK_QUESTION.into(),
+        text: ASK_ANSWER.into(),
+        outcome: Outcome::Answered,
+        scene: None,
+        preset: None,
+        ..translated.clone()
+    };
+    // The answer the user asked to have in the selection's place.
+    let replaced = HistoryEntry {
+        id: uuid(HISTORY_ID_3),
+        raw_text: EDIT_INSTRUCTION.into(),
+        text: EDIT_REWRITE.into(),
+        outcome: Outcome::Inserted { via: Via::Paste, check: None },
+        edit: Some(EditRecord { instruction: EDIT_INSTRUCTION.into(), selection: EDIT_SELECTION.into() }),
+        output_language: None,
+        ..asked.clone()
+    };
+    vec![
+        // No key for either, and the pill as a new install has it.
+        UiEvent::Dictation(status(TakeKind::Translate, 40, listening(AT_MS + 200))),
+        // The question is about the selected text; the text itself is not in the status.
+        UiEvent::Dictation(DictationStatus { has_selection: true, ..status(TakeKind::Ask, 41, listening(AT_MS + 200)) }),
+        UiEvent::Dictation(status(TakeKind::Ask, 41, DictationPhase::Replied { question: ASK_QUESTION.into(), text: ASK_ANSWER.into(), truncated: false })),
+        UiEvent::Dictation(status(TakeKind::Ask, 42, DictationPhase::Replied { question: ASK_QUESTION.into(), text: "听写是".into(), truncated: true })),
+        // Nothing was inserted: the original is on the card, to be pasted or copied by hand.
+        UiEvent::Dictation(status(TakeKind::Translate, 43, failed(FailureCode::Translate, "translate: 没有得到译文", Some("明天下午三点开会")))),
+        UiEvent::Dictation(status(
+            TakeKind::Translate,
+            44,
+            failed(FailureCode::TranslateUnavailable, "translate: 翻译需要 AI 服务，目前尚未配置。请在「AI 模型」页添加并设为当前", None),
+        )),
+        UiEvent::Dictation(status(
+            TakeKind::Ask,
+            45,
+            failed(FailureCode::AskUnavailable, "ask: 提问需要 AI 服务，目前尚未配置。请在「AI 模型」页添加并设为当前", None),
+        )),
+        history_event(vec![translated, asked, replaced]),
+    ]
 }
 
 /// The scenes (docs/dictation.md §18.1): one with every override and a title keyword, one plain
@@ -1505,6 +1601,7 @@ fn audio_cache() -> AudioCacheView {
     let app = Some(AppRef { id: "code".into(), name: "Visual Studio Code".into() });
     let recording = |id: &str, ago: u64, status: KeptStatus| KeptRecording {
         id: uuid(id),
+        kind: TakeKind::Dictation,
         at_ms: AT_MS - ago,
         duration_ms: 6_800,
         bytes: 217_644,
@@ -1519,6 +1616,8 @@ fn audio_cache() -> AudioCacheView {
         recording(RECORDING_ID_4, 180_000, KeptStatus::Cancelled),
         KeptRecording {
             app: None,
+            // docs/dictation.md §39.2: a translation that failed can be translated again.
+            kind: TakeKind::Translate,
             duration_ms: 3_725_000,
             bytes: 10_057_500,
             format: KeptFormat::Opus,
@@ -1614,6 +1713,12 @@ fn full_state() -> UiState {
             // docs/dictation.md §36: the home key.
             home_registered: Some("Ctrl+Alt+H".into()),
             home_error: None,
+            // docs/dictation.md §39.4: the chords of the translation and the question.
+            translate_registered: Some("Ctrl+Alt+Y".into()),
+            translate_error: None,
+            ask_registered: Some("Ctrl+Alt+Q".into()),
+            ask_error: None,
+            combos_error: None,
             capabilities: capabilities(true, true),
             solo_registered: Some(SoloKey::RightCtrl),
             solo_error: None,
@@ -1634,6 +1739,7 @@ fn full_state() -> UiState {
             // docs/dictation.md §26: a take recognising a kept recording again.
             recording: Some(uuid(RECORDING_ID)),
             retake: true,
+            has_selection: false,
         },
         history_recent: history_entries(),
         audio_cache: audio_cache(),
@@ -1692,6 +1798,8 @@ fn full_state() -> UiState {
         // docs/dictation.md §3.19: the notice of a build whose built-in clean-up stopped, with the
         // scenes that turn clean-up on by themselves.
         refine_retired: Some(RefineRetired { scenes: 1 }),
+        // docs/dictation.md §39.5: this computer's recommended keys are not all in force.
+        recommended_keys: false,
         // docs/dictation.md §27: the built-in service's day and this device's record.
         usage: usage_view(),
     }
@@ -1798,11 +1906,12 @@ fn event_tag(event: &UiEvent) -> &'static str {
         UiEvent::PhoneOutbox { .. } => "phone_outbox",
         UiEvent::RefineNotice { .. } => "refine_notice",
         UiEvent::RefineRetired { .. } => "refine_retired",
+        UiEvent::RecommendedKeys { .. } => "recommended_keys",
         UiEvent::Usage(_) => "usage",
     }
 }
 
-const ALL_EVENT_TAGS: [&str; 37] = [
+const ALL_EVENT_TAGS: [&str; 38] = [
     "state",
     "identity",
     "settings",
@@ -1841,6 +1950,8 @@ const ALL_EVENT_TAGS: [&str; 37] = [
     // docs/dictation.md §36.
     "home",
     "home_probe",
+    // docs/dictation.md §39.5.
+    "recommended_keys",
 ];
 
 /// The computer's settings as a phone shows them (docs/dictation.md §20.8): every `Option` set.
@@ -1967,6 +2078,7 @@ fn all_events() -> Vec<UiEvent> {
         UiEvent::RefineNotice { notice: None },
         UiEvent::RefineRetired { notice: Some(RefineRetired { scenes: 0 }) },
         UiEvent::RefineRetired { notice: None },
+        UiEvent::RecommendedKeys { in_force: true },
         UiEvent::Usage(usage_view()),
         // A build without the built-in service: nothing reported, nothing recorded.
         UiEvent::Usage(voltip_core::usage::UsageView::default()),
@@ -2020,6 +2132,12 @@ fn all_events() -> Vec<UiEvent> {
             // docs/dictation.md §36: the home chord.
             home_registered: Some("Ctrl+Alt+H".into()),
             home_error: None,
+            // docs/dictation.md §39.4: the chords of the translation and the question.
+            translate_registered: Some("Ctrl+Alt+Y".into()),
+            translate_error: None,
+            ask_registered: Some("Ctrl+Alt+Q".into()),
+            ask_error: None,
+            combos_error: None,
             capabilities: capabilities(true, true),
             solo_registered: Some(SoloKey::MouseBack),
             solo_error: None,
@@ -2041,6 +2159,12 @@ fn all_events() -> Vec<UiEvent> {
             learn_error: Some("Ctrl+Alt+L 与另一个快捷键相同，未生效".into()),
             home_registered: None,
             home_error: Some("Ctrl+Alt+H 与另一个快捷键相同，未生效".into()),
+            translate_registered: None,
+            translate_error: Some("Ctrl+Alt+Y 注册失败：already registered".into()),
+            ask_registered: None,
+            ask_error: Some("Ctrl+Alt+Q 与另一个快捷键相同，未生效".into()),
+            // A second key was chosen where none can be watched.
+            combos_error: Some("此设备不支持主键加第二键".into()),
             capabilities: capabilities(true, false),
             solo_registered: Some(SoloKey::RightAlt),
             solo_error: None,
@@ -2066,6 +2190,11 @@ fn all_events() -> Vec<UiEvent> {
             home_error: Some(
                 "Ctrl+Alt+H 未能生效：纯 Wayland 会话不允许应用设置全局快捷键。请在系统设置的自定义快捷键里把 Ctrl+Alt+H 绑定到命令 `voltip-desktop --home-toggle`".into(),
             ),
+            translate_registered: None,
+            translate_error: Some("Ctrl+Alt+Y 未能生效：纯 Wayland 会话不允许应用设置全局快捷键".into()),
+            ask_registered: None,
+            ask_error: None,
+            combos_error: None,
             capabilities: capabilities(false, false),
             solo_registered: None,
             solo_error: Some("右 Ctrl 无法单独触发：纯 Wayland 会话不允许应用监听全局按键".into()),
@@ -2087,6 +2216,7 @@ fn all_events() -> Vec<UiEvent> {
             segments: None,
             recording: None,
             retake: false,
+            has_selection: false,
         }),
         UiEvent::Dictation(DictationStatus {
             phase: DictationPhase::Listening { started_at: AT_MS, ready: false, live: None, locked: false },
@@ -2099,6 +2229,7 @@ fn all_events() -> Vec<UiEvent> {
             segments: None,
             recording: None,
             retake: false,
+            has_selection: false,
         }),
         // docs/dictation.md §22: a long take from the microphone and the computer's sound, past its
         // first two minutes, with segments recognised as it goes.
@@ -2113,6 +2244,7 @@ fn all_events() -> Vec<UiEvent> {
             segments: Some(voltip_core::dictation::SegmentProgress { done: 5, total: 6 }),
             recording: None,
             retake: false,
+            has_selection: false,
         }),
         UiEvent::Dictation(DictationStatus {
             phase: DictationPhase::Listening {
@@ -2130,6 +2262,7 @@ fn all_events() -> Vec<UiEvent> {
             segments: None,
             recording: None,
             retake: false,
+            has_selection: false,
         }),
         // `hold_or_toggle` locked by a short press (docs/dictation.md §13): the pill shows a lock.
         UiEvent::Dictation(DictationStatus {
@@ -2143,6 +2276,7 @@ fn all_events() -> Vec<UiEvent> {
             segments: None,
             recording: None,
             retake: false,
+            has_selection: false,
         }),
         // `live_inject` (docs/dictation.md §12): the first committed sentence is already pasted.
         UiEvent::Dictation(DictationStatus {
@@ -2162,6 +2296,7 @@ fn all_events() -> Vec<UiEvent> {
             segments: None,
             recording: None,
             retake: false,
+            has_selection: false,
         }),
         // The streaming modes wait for the flush first (§12 `finalizing`).
         UiEvent::Dictation(DictationStatus {
@@ -2180,6 +2315,7 @@ fn all_events() -> Vec<UiEvent> {
             segments: None,
             recording: None,
             retake: false,
+            has_selection: false,
         }),
         UiEvent::Dictation(DictationStatus {
             phase: DictationPhase::Processing {
@@ -2197,6 +2333,7 @@ fn all_events() -> Vec<UiEvent> {
             segments: None,
             recording: None,
             retake: false,
+            has_selection: false,
         }),
         UiEvent::Dictation(DictationStatus {
             phase: DictationPhase::Processing { stage: ProcessingStage::Transcribing, started_at: AT_MS + 3200, stage_started_at: AT_MS + 3200, preview: None },
@@ -2209,6 +2346,7 @@ fn all_events() -> Vec<UiEvent> {
             segments: None,
             recording: None,
             retake: false,
+            has_selection: false,
         }),
         UiEvent::Dictation(DictationStatus {
             phase: DictationPhase::Processing {
@@ -2227,6 +2365,7 @@ fn all_events() -> Vec<UiEvent> {
             segments: None,
             recording: None,
             retake: false,
+            has_selection: false,
         }),
         UiEvent::Dictation(DictationStatus {
             phase: DictationPhase::Processing { stage: ProcessingStage::Inserting, started_at: AT_MS + 3200, stage_started_at: AT_MS + 3200, preview: None },
@@ -2239,6 +2378,7 @@ fn all_events() -> Vec<UiEvent> {
             segments: None,
             recording: None,
             retake: false,
+            has_selection: false,
         }),
         UiEvent::Dictation(DictationStatus {
             phase: done_phase(),
@@ -2251,6 +2391,7 @@ fn all_events() -> Vec<UiEvent> {
             segments: None,
             recording: None,
             retake: false,
+            has_selection: false,
         }),
         UiEvent::Dictation(DictationStatus {
             phase: DictationPhase::Done {
@@ -2282,6 +2423,7 @@ fn all_events() -> Vec<UiEvent> {
             segments: None,
             recording: None,
             retake: false,
+            has_selection: false,
         }),
         // docs/dictation.md §14.9: the system did not allow the paste (GNOME's 远程桌面 window
         // cancelled), so the text was copied — the 未获准远程交互 card.
@@ -2314,6 +2456,7 @@ fn all_events() -> Vec<UiEvent> {
             segments: None,
             recording: None,
             retake: false,
+            has_selection: false,
         }),
         // docs/dictation.md §28: the insert check found the field as it was — the 没有写进去 card.
         UiEvent::Dictation(DictationStatus {
@@ -2345,6 +2488,7 @@ fn all_events() -> Vec<UiEvent> {
             segments: None,
             recording: None,
             retake: false,
+            has_selection: false,
         }),
         // `streaming_final`: the stream's sentences are the text; a streaming mode that fell back to
         // the whole take says why in `live_error` (docs/dictation.md §12).
@@ -2359,6 +2503,7 @@ fn all_events() -> Vec<UiEvent> {
             segments: None,
             recording: None,
             retake: false,
+            has_selection: false,
         }),
         UiEvent::Dictation(DictationStatus {
             phase: fallen_back_done_phase(),
@@ -2371,6 +2516,7 @@ fn all_events() -> Vec<UiEvent> {
             segments: None,
             recording: None,
             retake: false,
+            has_selection: false,
         }),
         UiEvent::Dictation(DictationStatus {
             phase: DictationPhase::Failed { code: FailureCode::NoSpeech, message: "没有听到声音".into(), text: None },
@@ -2383,6 +2529,7 @@ fn all_events() -> Vec<UiEvent> {
             segments: None,
             recording: None,
             retake: false,
+            has_selection: false,
         }),
         UiEvent::Dictation(DictationStatus {
             phase: DictationPhase::Failed { code: FailureCode::Inject, message: "inject: 前台窗口拒绝了粘贴".into(), text: Some(REFINED_TEXT.into()) },
@@ -2395,6 +2542,7 @@ fn all_events() -> Vec<UiEvent> {
             segments: None,
             recording: None,
             retake: false,
+            has_selection: false,
         }),
         UiEvent::Dictation(DictationStatus {
             phase: DictationPhase::Failed { code: FailureCode::Asr, message: "asr: 401 unauthorized".into(), text: None },
@@ -2407,6 +2555,7 @@ fn all_events() -> Vec<UiEvent> {
             segments: None,
             recording: None,
             retake: false,
+            has_selection: false,
         }),
         UiEvent::Dictation(DictationStatus {
             phase: DictationPhase::Failed { code: FailureCode::Audio, message: "audio: no input device".into(), text: None },
@@ -2419,6 +2568,7 @@ fn all_events() -> Vec<UiEvent> {
             segments: None,
             recording: None,
             retake: false,
+            has_selection: false,
         }),
         UiEvent::Dictation(DictationStatus {
             phase: DictationPhase::CANCELLED,
@@ -2431,6 +2581,7 @@ fn all_events() -> Vec<UiEvent> {
             segments: None,
             recording: None,
             retake: false,
+            has_selection: false,
         }),
         // `live_inject` cancelled after one sentence was pasted: it stays pasted (§12).
         UiEvent::Dictation(DictationStatus {
@@ -2444,6 +2595,7 @@ fn all_events() -> Vec<UiEvent> {
             segments: None,
             recording: None,
             retake: false,
+            has_selection: false,
         }),
         // docs/dictation.md §18.6: the probe named the app and a scene matched (the pill shows it);
         // an app no scene names carries no `scene`.
@@ -2458,6 +2610,7 @@ fn all_events() -> Vec<UiEvent> {
             segments: None,
             recording: None,
             retake: false,
+            has_selection: false,
         }),
         UiEvent::Dictation(DictationStatus {
             phase: DictationPhase::Processing { stage: ProcessingStage::Transcribing, started_at: AT_MS + 3200, stage_started_at: AT_MS + 3200, preview: None },
@@ -2470,6 +2623,7 @@ fn all_events() -> Vec<UiEvent> {
             segments: None,
             recording: None,
             retake: false,
+            has_selection: false,
         }),
         history_event(history_entries()),
         history_event(vec![live_inject_history_entry()]),
@@ -2685,6 +2839,7 @@ fn all_events() -> Vec<UiEvent> {
             segments: None,
             recording: None,
             retake: false,
+            has_selection: false,
         }),
         UiEvent::Dictation(DictationStatus {
             phase: DictationPhase::Processing {
@@ -2702,6 +2857,7 @@ fn all_events() -> Vec<UiEvent> {
             segments: None,
             recording: None,
             retake: false,
+            has_selection: false,
         }),
         UiEvent::Dictation(DictationStatus {
             phase: DictationPhase::Done {
@@ -2732,6 +2888,7 @@ fn all_events() -> Vec<UiEvent> {
             segments: None,
             recording: None,
             retake: false,
+            has_selection: false,
         }),
         UiEvent::Dictation(DictationStatus {
             phase: DictationPhase::Failed { code: FailureCode::NoSelection, message: "没有选中文本".into(), text: None },
@@ -2744,6 +2901,7 @@ fn all_events() -> Vec<UiEvent> {
             segments: None,
             recording: None,
             retake: false,
+            has_selection: false,
         }),
         UiEvent::Dictation(DictationStatus {
             phase: DictationPhase::Failed {
@@ -2758,6 +2916,7 @@ fn all_events() -> Vec<UiEvent> {
             segments: None,
             recording: None,
             retake: false,
+            has_selection: false,
         }),
         UiEvent::Dictation(DictationStatus {
             phase: DictationPhase::Failed {
@@ -2772,6 +2931,7 @@ fn all_events() -> Vec<UiEvent> {
             segments: None,
             recording: None,
             retake: false,
+            has_selection: false,
         }),
         UiEvent::Dictation(DictationStatus {
             phase: DictationPhase::Failed {
@@ -2788,6 +2948,7 @@ fn all_events() -> Vec<UiEvent> {
             segments: None,
             recording: None,
             retake: false,
+            has_selection: false,
         }),
         // §19.2: a terminal in front — refused before the copy chord and the microphone.
         UiEvent::Dictation(DictationStatus {
@@ -2803,6 +2964,7 @@ fn all_events() -> Vec<UiEvent> {
             segments: None,
             recording: None,
             retake: false,
+            has_selection: false,
         }),
         // docs/dictation.md §14.9: GNOME's remote-desktop portal could not be used for the paste,
         // so the text was copied — the 远程交互不可用 card.
@@ -2835,6 +2997,7 @@ fn all_events() -> Vec<UiEvent> {
             segments: None,
             recording: None,
             retake: false,
+            has_selection: false,
         }),
         // docs/dictation.md §12, §14.3: 边说边输入 typed the first sentence, then another window came
         // to the front; the rest was copied, and the card offers only that (`rest`).
@@ -2867,6 +3030,7 @@ fn all_events() -> Vec<UiEvent> {
             segments: None,
             recording: None,
             retake: false,
+            has_selection: false,
         }),
         // The scenes (docs/dictation.md §18.6), full and empty.
         scenes_event(scenes()),
@@ -2962,6 +3126,7 @@ fn all_events() -> Vec<UiEvent> {
         UiEvent::ModelsLocation(ModelsLocationView::default()),
     ]);
     events.extend(home_events());
+    events.extend(mode_events());
     events.extend(paste_results());
     events
 }
@@ -3003,6 +3168,12 @@ fn command_variant(cmd: &UiCommand) -> &'static str {
         UiCommand::SettingsSetLearnHotkey { .. } => "SettingsSetLearnHotkey",
         UiCommand::SettingsSetHomeHotkey { .. } => "SettingsSetHomeHotkey",
         UiCommand::SettingsSetSoloKey { .. } => "SettingsSetSoloKey",
+        UiCommand::SettingsSetModeKeys { .. } => "SettingsSetModeKeys",
+        UiCommand::SettingsApplyRecommendedKeys => "SettingsApplyRecommendedKeys",
+        UiCommand::SettingsSetTranslateTargets { .. } => "SettingsSetTranslateTargets",
+        UiCommand::TranslateTargetSet { .. } => "TranslateTargetSet",
+        UiCommand::TakeSwitchKind { .. } => "TakeSwitchKind",
+        UiCommand::SettingsSetOverlayStyle { .. } => "SettingsSetOverlayStyle",
         UiCommand::SettingsSetMicrophone { .. } => "SettingsSetMicrophone",
         UiCommand::SettingsSetRecording { .. } => "SettingsSetRecording",
         UiCommand::SettingsSetLocale { .. } => "SettingsSetLocale",
@@ -3130,6 +3301,25 @@ fn all_commands() -> Vec<(&'static str, Value, &'static str)> {
         ("settings_set_home_hotkey", json!({ "hotkey": "Ctrl+Alt+H" }), "SettingsSetHomeHotkey"),
         // docs/dictation.md §13.1: the lone-key trigger (`null` switches it off).
         ("settings_set_solo_key", json!({ "key": "mouse_back" }), "SettingsSetSoloKey"),
+        // docs/dictation.md §39.4: the second keys and the chords of the translation and the
+        // question, set together (`null` assigns none); then the keys recommended for this computer.
+        (
+            "settings_set_mode_keys",
+            json!({ "translateCombo": "right_shift", "askCombo": "space", "translateHotkey": null, "askHotkey": "Ctrl+Alt+Q" }),
+            "SettingsSetModeKeys",
+        ),
+        ("settings_apply_recommended_keys", Value::Null, "SettingsApplyRecommendedKeys"),
+        // docs/dictation.md §39.2: the languages a translation is written in, and the one in use.
+        ("settings_set_translate_targets", json!({ "targets": ["en", "zh", "ja"], "current": "ja" }), "SettingsSetTranslateTargets"),
+        ("translate_target_set", json!({ "target": "zh" }), "TranslateTargetSet"),
+        // docs/dictation.md §39.4: the recording take becomes a question.
+        ("take_switch_kind", json!({ "kind": "ask" }), "TakeSwitchKind"),
+        // docs/dictation.md §39.6: what the pill looks like, sent whole.
+        (
+            "settings_set_overlay_style",
+            json!({ "style": { "layout": "minimal", "wave": "bars", "color": "#0a84ff", "surface": "dark", "size": "small", "text": "line" } }),
+            "SettingsSetOverlayStyle",
+        ),
         ("settings_set_microphone", json!({ "device": "wasapi:{0.0.1.00000000}.{c2}" }), "SettingsSetMicrophone"),
         // docs/dictation.md §22: the source, the output device, the longest length of a take, the
         // echo cancellation of a mixed one (§22.6) and the ready sound (§30.3).
@@ -3578,9 +3768,9 @@ fn events_fixture_covers_every_variant_and_matches_serde_output() {
         .filter(|e| matches!(e, UiEvent::Dictation(s) if matches!(s.phase, DictationPhase::Listening { .. })))
         .map(|e| serde_json::to_value(e).unwrap()["phase"].clone())
         .collect();
-    // The dictation's six shapes, then the voice edit's (docs/dictation.md §19) and the home take's
-    // (§36).
-    assert_eq!(listening.len(), 8);
+    // The dictation's six shapes, then the voice edit's (docs/dictation.md §19), the home take's
+    // (§36), the translation's and the question's (§39).
+    assert_eq!(listening.len(), 10);
     assert_eq!(listening[5].get("context"), None, "the context sits next to the phase, not inside it");
     assert_eq!(listening[4]["live"]["injected"], 1, "live_inject counts the pasted sentences");
     assert_eq!(listening[1]["live"]["injected"], 0);
@@ -3674,15 +3864,26 @@ fn events_fixture_covers_every_variant_and_matches_serde_output() {
     assert_eq!(tiers, ["balanced", "light", "medical", "streaming"].map(String::from).into_iter().collect());
     assert_eq!(capabilities, ["offline", "streaming", "whole_take_only"].map(String::from).into_iter().collect());
     // docs/dictation.md §19 on the wire: every status says its kind; the edit samples say `edit`,
-    // the home take's `home` (§36); every failure code is sampled; the switched-off edit hotkey is
+    // the home take's `home` (§36), `translate` and `ask` theirs (§39); every failure code is sampled; the switched-off edit hotkey is
     // an explicit `null`.
     let kinds: std::collections::BTreeSet<String> = events
         .iter()
         .filter_map(|e| if let UiEvent::Dictation(_) = e { Some(serde_json::to_value(e).unwrap()["kind"].as_str().unwrap().to_owned()) } else { None })
         .collect();
-    assert_eq!(kinds, ["dictation", "edit", "home"].map(String::from).into_iter().collect());
+    assert_eq!(kinds, TakeKind::ALL.map(|kind| kind.as_str().to_owned()).into_iter().collect());
     let codes: std::collections::BTreeSet<String> = phases.iter().filter(|p| p["phase"] == "failed").map(|p| p["code"].as_str().unwrap().to_owned()).collect();
-    for code in ["no_selection", "selection_too_long", "selection", "edit_unavailable", "edit_in_terminal", "home_unavailable", "home"] {
+    for code in [
+        "no_selection",
+        "selection_too_long",
+        "selection",
+        "edit_unavailable",
+        "edit_in_terminal",
+        "home_unavailable",
+        "home",
+        "translate",
+        "translate_unavailable",
+        "ask_unavailable",
+    ] {
         assert!(codes.contains(code), "events fixture lacks the `{code}` failure");
     }
     let settings_json: Vec<Value> = events.iter().filter(|e| matches!(e, UiEvent::Settings(_))).map(|e| serde_json::to_value(e).unwrap()).collect();
@@ -3748,6 +3949,33 @@ fn events_fixture_covers_every_variant_and_matches_serde_output() {
     assert_eq!(answers[3]["answer"]["failed"][1], json!({ "name": "书房", "kind": "area" }), "a target without an id omits it");
     assert_eq!(answers[4]["answer"]["continue_conversation"], true);
     assert!(answers[5]["answer"].get("speech").is_none(), "Home Assistant said nothing: {}", answers[5]);
+
+    // docs/dictation.md §39 on the wire: a question's answer, whole and cut off; that the question
+    // is about a selection; the entries of a translation and of both kinds of answer; the second
+    // keys with where they work; the keys nobody assigned left out.
+    let replies: Vec<&Value> = phases.iter().filter(|p| p["phase"] == "replied").collect();
+    assert_eq!(replies[0], &json!({ "phase": "replied", "question": ASK_QUESTION, "text": ASK_ANSWER }));
+    assert_eq!(replies[1]["truncated"], true);
+    let statuses: Vec<Value> = events.iter().filter(|e| matches!(e, UiEvent::Dictation(_))).map(|e| serde_json::to_value(e).unwrap()).collect();
+    assert_eq!(statuses.iter().filter(|s| s["has_selection"] == true).count(), 1, "omitted when false");
+    let entries: Vec<Value> = events
+        .iter()
+        .filter_map(|e| if let UiEvent::History { recent, .. } = e { Some(recent) } else { None })
+        .flatten()
+        .filter(|e| matches!(e.kind, TakeKind::Translate | TakeKind::Ask))
+        .map(|e| serde_json::to_value(e).unwrap())
+        .collect();
+    assert_eq!((entries[0]["kind"].as_str(), entries[0]["output_language"].as_str()), (Some("translate"), Some("en")));
+    assert_eq!((entries[1]["kind"].as_str(), &entries[1]["outcome"]), (Some("ask"), &json!({ "kind": "answered" })));
+    assert_eq!(entries[2]["outcome"]["kind"], "inserted");
+    assert_eq!(settings_json[0]["translate_targets"], json!(["en", "zh", "ja"]));
+    assert_eq!((settings_json[0]["translate_combo"].as_str(), settings_json[0]["ask_combo"].as_str()), (Some("right_shift"), Some("space")));
+    assert_eq!(settings_json[0]["overlay_style"]["color"], "#0a84ff");
+    for unset in ["translate_combo", "ask_combo", "translate_hotkey", "ask_hotkey", "overlay_style"] {
+        assert!(settings_json[2].get(unset).is_none(), "{unset}: {}", settings_json[2]);
+    }
+    assert_eq!(hotkeys[0]["capabilities"]["solo_combos"], json!(["space", "left_shift", "right_shift", "right_ctrl", "comma", "period", "slash"]));
+    assert_eq!((&hotkeys[1]["capabilities"]["solo_combos"], &hotkeys[1]["capabilities"]["altgr"]), (&json!([]), &json!(true)));
 }
 
 #[test]
@@ -3791,6 +4019,12 @@ fn commands_fixture_is_the_wire_form_and_parses_into_every_variant() {
         "SettingsSetLearnHotkey",
         "SettingsSetHomeHotkey",
         "SettingsSetSoloKey",
+        "SettingsSetModeKeys",
+        "SettingsApplyRecommendedKeys",
+        "SettingsSetTranslateTargets",
+        "TranslateTargetSet",
+        "TakeSwitchKind",
+        "SettingsSetOverlayStyle",
         "SettingsSetMicrophone",
         "SettingsSetRecording",
         "SettingsSetLocale",

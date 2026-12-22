@@ -20,10 +20,12 @@ pub mod import;
 pub mod last_result;
 mod list_file;
 pub mod mcp;
+pub mod mode_keys;
 pub mod model_terms;
 pub mod models;
 pub mod models_location;
 pub(crate) mod ogg;
+mod overlay_style;
 pub mod paste;
 mod peer;
 pub mod phone;
@@ -35,6 +37,7 @@ pub mod script;
 pub mod serve;
 mod settings;
 pub mod sync;
+mod translation;
 pub mod trial;
 pub mod ui;
 pub mod usage;
@@ -58,7 +61,8 @@ pub use history::{
     EditRecord, EntryOrigin, HistoryEntry, HistoryHits, HistoryPage, HistoryQuery, HistoryReader, HistoryStats, HistoryStatsBucket, HistoryStore, OriginKind,
     Outcome,
 };
-pub use hotkey::{DEFAULT_EDIT_HOTKEY, DEFAULT_HOTKEY, Hotkey, HotkeyError, Modifier, SoloKey, SoloLoss};
+pub use hotkey::{DEFAULT_EDIT_HOTKEY, DEFAULT_HOTKEY, Hotkey, HotkeyError, Modifier, SoloCombo, SoloKey, SoloLoss};
+pub use mode_keys::{HostKeys, KeyHost, ModeKeys, RecommendedKeys};
 pub use models::{
     CAPABILITY_OFFLINE, CAPABILITY_STREAMING, CAPABILITY_VAD, CAPABILITY_WHOLE_TAKE_ONLY, CancelToken, DEFAULT_LOCAL_MODEL_ID, ModelDownloadError,
     ModelFileView, ModelImportError, ModelInstallState, ModelManager, ModelPackageView, ModelState, PackageProblem, ProgressSink, RelocateCommit,
@@ -76,10 +80,11 @@ pub use runtime::{
 };
 pub use scenes::{AppRef, BuiltinScene, ContextSharing, Scene, SceneDraft, SceneError, SceneMatch, SceneOverrides, SceneRef, TakeContext};
 pub use settings::{
-    AudioCacheSettings, BackupSettings, DEFAULT_EXTRA_RECORDING_MS, DEFAULT_MAX_MINUTES, HOME_TOKEN_ENTRY, HistorySettings, HomeSettings, Locale,
-    MAX_MINUTES_CHOICES, MIN_SERVE_PORT, OVERLAY_POSITION_MAX, OverlayPlacement, OverlayPosition, PROXY_PASSWORD_ENTRY, PhoneTalkMode, ProxyMode,
-    ProxySettings, RecordingSettings, RecordingSource, SETTINGS_FILE_NAME, ServeSettings, Settings, SettingsStore, ThemeId, load_home_token,
-    load_proxy_password, peek_proxy_password, proxy_error, proxy_error_text,
+    AudioCacheSettings, BackupSettings, DEFAULT_EXTRA_RECORDING_MS, DEFAULT_MAX_MINUTES, DEFAULT_TRANSLATE_TARGET, HOME_TOKEN_ENTRY, HistorySettings,
+    HomeSettings, Locale, MAX_MINUTES_CHOICES, MAX_TRANSLATE_TARGETS, MIN_SERVE_PORT, OVERLAY_POSITION_MAX, OverlayColor, OverlayLayout, OverlayPlacement,
+    OverlayPosition, OverlaySize, OverlayStyle, OverlaySurface, OverlayText, OverlayWave, PROXY_PASSWORD_ENTRY, PhoneTalkMode, ProxyMode, ProxySettings,
+    RecordingSettings, RecordingSource, SETTINGS_FILE_NAME, ServeSettings, Settings, SettingsStore, ThemeId, load_home_token, load_proxy_password,
+    peek_proxy_password, proxy_error, proxy_error_text,
 };
 pub use view::{DeviceConnection, DeviceView, RelayFailure, RelaySource, RelayStatus};
 pub use vocabulary::{

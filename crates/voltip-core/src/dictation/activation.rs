@@ -10,7 +10,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::DictationPhase;
+use super::{DictationPhase, TakeKind};
 
 /// How the hotkey drives a dictation (`Settings.activation`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -103,6 +103,7 @@ impl From<&DictationPhase> for PhaseHint {
             DictationPhase::Idle
             | DictationPhase::Done { .. }
             | DictationPhase::Answered { .. }
+            | DictationPhase::Replied { .. }
             | DictationPhase::Failed { .. }
             | DictationPhase::Cancelled { .. } => Self::Idle,
         }
@@ -114,6 +115,9 @@ impl From<&DictationPhase> for PhaseHint {
 pub enum Intent {
     /// Open the microphone (`DictationStart`).
     Start,
+    /// [`Intent::Start`] for this kind instead of the key's own: a second key joined the press that
+    /// was waiting for the last take (docs/dictation.md §39.4).
+    StartAs(TakeKind),
     /// Close it and run the pipeline (`DictationStop`).
     Stop,
     /// Discard the recording or the pending result (`DictationCancel`): a CLI release edge, the
@@ -124,6 +128,17 @@ pub enum Intent {
     /// The edge was consumed without effect (bounce, auto-repeat, a release in `toggle`, a press
     /// remembered as pending).
     Ignore,
+}
+
+/// What a second key that joined the held key is about ([`ActivationMachine::joined`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Joined {
+    /// The recording this press started: the runtime turns it into the second key's kind.
+    Run,
+    /// The start this press left waiting: it became one of the second key's kind.
+    Pending,
+    /// Nothing this press began: it stopped a take, or the key is up.
+    Ignored,
 }
 
 /// A release whose effect waits out the grace window.
@@ -139,6 +154,8 @@ struct PendingStart {
     at_ms: u64,
     /// From the CLI: starts whatever the key state (there is no key).
     cli: bool,
+    /// The kind a second key gave it (docs/dictation.md §39.4); `None` for the key's own.
+    kind: Option<TakeKind>,
 }
 
 /// The activation state machine.
@@ -215,6 +232,16 @@ impl ActivationMachine {
         self.pending_start.is_some()
     }
 
+    /// Forget the press that waits: another key's press, made later, is the one that starts.
+    pub fn drop_pending_start(&mut self) {
+        self.pending_start = None;
+    }
+
+    /// The key is down, or was let go too recently to tell from an auto-repeat.
+    pub fn is_held(&self) -> bool {
+        self.key_down || self.pending_release.is_some()
+    }
+
     /// When [`ActivationMachine::poll`] must be called next, if a release is waiting.
     pub fn deadline_ms(&self) -> Option<u64> {
         self.pending_release.map(|p| p.deadline_ms)
@@ -253,6 +280,26 @@ impl ActivationMachine {
         vec![Intent::Ignore]
     }
 
+    /// One of the second keys joined the held key (docs/dictation.md §39.4): the press is about a
+    /// take of `kind`. The recording it started stays the machine's run, with the press, the lock
+    /// and the hold length it has; a start it left waiting becomes one of `kind`; a press that
+    /// began neither says nothing about the take that is running. A further second key within the
+    /// same hold is about the same press again.
+    pub fn joined(&mut self, kind: TakeKind, phase: PhaseHint) -> Joined {
+        self.sync(phase);
+        let Some(own) = self.last_press_ms.filter(|_| self.key_down) else { return Joined::Ignored };
+        if phase == PhaseHint::Processing {
+            return match &mut self.pending_start {
+                Some(pending) if !pending.cli && pending.at_ms == own => {
+                    pending.kind = Some(kind);
+                    Joined::Pending
+                }
+                _ => Joined::Ignored,
+            };
+        }
+        if self.active && self.pressed_at == Some(own) { Joined::Run } else { Joined::Ignored }
+    }
+
     /// Resolve a release whose grace window has passed (`now_ms >= deadline_ms`). Nothing happens
     /// before the deadline or when no release is pending.
     pub fn poll(&mut self, now_ms: u64, phase: PhaseHint) -> Vec<Intent> {
@@ -288,22 +335,24 @@ impl ActivationMachine {
     /// auto-stop or a failure is no longer `active`) and fires a pending start once the phase is
     /// `Idle` again: `Start`, plus `Lock` in `hold_or_toggle` when the key was already released
     /// (a tap). In `hold` a pending press whose key is already up is dropped: nobody is holding.
+    /// A start a second key gave its kind is `StartAs` ([`ActivationMachine::joined`]).
     pub fn on_phase(&mut self, phase: PhaseHint) -> Vec<Intent> {
         self.sync(phase);
         if phase != PhaseHint::Idle {
             return Vec::new();
         }
-        let Some(PendingStart { at_ms, cli }) = self.pending_start.take() else { return Vec::new() };
+        let Some(PendingStart { at_ms, cli, kind }) = self.pending_start.take() else { return Vec::new() };
+        let start = kind.map_or(Intent::Start, Intent::StartAs);
         match self.config.mode {
             Activation::Hold if !cli && !self.key_down => Vec::new(),
             Activation::HoldOrToggle if !cli && !self.key_down => {
                 self.begin(at_ms);
                 self.locked = true;
-                vec![Intent::Start, Intent::Lock]
+                vec![start, Intent::Lock]
             }
             Activation::Hold | Activation::Toggle | Activation::HoldOrToggle => {
                 self.begin(at_ms);
-                vec![Intent::Start]
+                vec![start]
             }
         }
     }
@@ -330,7 +379,7 @@ impl ActivationMachine {
     }
 
     fn toggle_pending(&mut self, at_ms: u64, cli: bool) {
-        self.pending_start = if self.pending_start.is_some() { None } else { Some(PendingStart { at_ms, cli }) };
+        self.pending_start = if self.pending_start.is_some() { None } else { Some(PendingStart { at_ms, cli, kind: None }) };
     }
 
     fn begin(&mut self, at_ms: u64) {
@@ -443,6 +492,7 @@ mod tests {
         Poll(u64, PhaseHint, Vec<Intent>),
         Phase(PhaseHint, Vec<Intent>),
         Chord(PhaseHint, Vec<Intent>),
+        Join(TakeKind, PhaseHint, Joined),
     }
 
     fn press(at_ms: u64, phase: PhaseHint, expect: Vec<Intent>) -> Step {
@@ -472,6 +522,10 @@ mod tests {
     fn run(mode: Activation, script: Vec<Step>) -> ActivationMachine {
         let mut m = ActivationMachine::new(ActivationConfig { mode, ..ActivationConfig::default() });
         for (i, step) in script.into_iter().enumerate() {
+            if let Step::Join(kind, phase, want) = step {
+                assert_eq!(m.joined(kind, phase), want, "{mode:?} step {i}: join {kind:?} {phase:?}\n{m:?}");
+                continue;
+            }
             let (got, want, what) = match step {
                 Step::Edge(pressed, at_ms, source, phase, want) => {
                     (m.feed(Edge { pressed, at_ms, source }, phase), want, format!("edge pressed={pressed} at={at_ms} {source:?} {phase:?}"))
@@ -479,10 +533,122 @@ mod tests {
                 Step::Poll(at_ms, phase, want) => (m.poll(at_ms, phase), want, format!("poll at={at_ms} {phase:?}")),
                 Step::Phase(phase, want) => (m.on_phase(phase), want, format!("phase {phase:?}")),
                 Step::Chord(phase, want) => (m.chorded(phase), want, format!("chord {phase:?}")),
+                Step::Join(..) => unreachable!("handled above"),
             };
             assert_eq!(got, want, "{mode:?} step {i}: {what}\n{m:?}");
         }
         m
+    }
+
+    fn join(kind: TakeKind, phase: PhaseHint, expect: Joined) -> Step {
+        Step::Join(kind, phase, expect)
+    }
+
+    /// docs/dictation.md §39.4: a second key is about the recording its press started, in every
+    /// mode; the press goes on driving the run as if no key had joined.
+    #[test]
+    fn a_second_key_is_about_the_run_of_its_own_press() {
+        use TakeKind::{Ask, Translate};
+        let m = run(
+            Hold,
+            vec![
+                press(1_000, Idle, vec![Start]),
+                phase(Listening, vec![]),
+                join(Translate, Listening, Joined::Run),
+                // Another second key within the same hold: the same run again.
+                join(Ask, Listening, Joined::Run),
+                release(3_000, Listening, vec![Ignore]),
+                poll(3_050, Listening, vec![Stop]),
+                // The key is up: nothing to join.
+                join(Ask, Processing, Joined::Ignored),
+            ],
+        );
+        assert!(!m.has_pending_start());
+        run(
+            Toggle,
+            vec![
+                press(1_000, Idle, vec![Start]),
+                phase(Listening, vec![]),
+                join(Translate, Listening, Joined::Run),
+                release(1_200, Listening, vec![Ignore]),
+                // Released: the next second key belongs to no press.
+                join(Ask, Listening, Joined::Ignored),
+                // The main key ends the take whatever it is for now; a key joining that press is
+                // not about the take it ended.
+                press(4_000, Listening, vec![Stop]),
+                join(Ask, Listening, Joined::Ignored),
+                join(Ask, Processing, Joined::Ignored),
+            ],
+        );
+        let m = run(
+            HoldOrToggle,
+            vec![
+                press(1_000, Idle, vec![Start]),
+                join(Ask, Listening, Joined::Run),
+                // A short press locks, measured from the press that started the run.
+                release(1_200, Listening, vec![Ignore]),
+                poll(1_250, Listening, vec![Lock]),
+                press(5_000, Listening, vec![Stop]),
+            ],
+        );
+        assert!(!m.is_locked());
+        run(
+            HoldOrToggle,
+            vec![
+                press(1_000, Idle, vec![Start]),
+                join(Ask, Listening, Joined::Run),
+                // The join does not restart the hold: 400 ms from the press is a hold.
+                release(1_400, Listening, vec![Ignore]),
+                poll(1_450, Listening, vec![Stop]),
+            ],
+        );
+        // A run the press did not start (the UI button, another key) is not its own.
+        run(Hold, vec![phase(Listening, vec![]), press(1_000, Listening, vec![Ignore]), join(Ask, Listening, Joined::Ignored)]);
+        // The key that joins next to a second key still makes a shortcut of the press.
+        run(Hold, vec![press(1_000, Idle, vec![Start]), join(Ask, Listening, Joined::Run), chord(Listening, vec![Cancel])]);
+    }
+
+    /// docs/dictation.md §39.4: a press during the last take's processing waits; a second key turns
+    /// what waits into its kind.
+    #[test]
+    fn a_second_key_gives_the_waiting_start_its_kind() {
+        use TakeKind::{Ask, Translate};
+        run(
+            Hold,
+            vec![
+                press(1_000, Processing, vec![Ignore]),
+                join(Translate, Processing, Joined::Pending),
+                join(Ask, Processing, Joined::Pending),
+                phase(Idle, vec![Intent::StartAs(Ask)]),
+                // It is this press's run: a further second key reaches it.
+                join(Translate, Listening, Joined::Run),
+                release(3_000, Listening, vec![Ignore]),
+                poll(3_050, Listening, vec![Stop]),
+            ],
+        );
+        run(
+            HoldOrToggle,
+            vec![
+                press(1_000, Processing, vec![Ignore]),
+                join(Translate, Processing, Joined::Pending),
+                release(1_100, Processing, vec![Ignore]),
+                phase(Idle, vec![Intent::StartAs(Translate), Lock]),
+            ],
+        );
+        run(
+            Toggle,
+            vec![
+                press(1_000, Processing, vec![Ignore]),
+                join(Translate, Processing, Joined::Pending),
+                release(1_100, Processing, vec![Ignore]),
+                // The same key again takes the waiting start back, whatever its kind.
+                press(2_000, Processing, vec![Ignore]),
+                join(Ask, Processing, Joined::Ignored),
+                phase(Idle, vec![]),
+            ],
+        );
+        // A start the CLI left waiting is not the key's.
+        run(Hold, vec![cli(true, 900, Processing, vec![Ignore]), join(Ask, Processing, Joined::Ignored), phase(Idle, vec![Start])]);
     }
 
     #[test]

@@ -432,6 +432,11 @@ export class TauriBackend implements Backend {
     return pasteOutcomeSchema.parse(raw);
   }
 
+  async askInsert() {
+    const raw = await this.transport.invoke("ask_insert");
+    return pasteOutcomeSchema.parse(raw);
+  }
+
   async overlayDrag(
     phase: OverlayDragPhase,
     id: number,

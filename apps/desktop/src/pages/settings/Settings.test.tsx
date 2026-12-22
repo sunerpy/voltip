@@ -994,7 +994,11 @@ describe("Settings · 热键", () => {
           toggle_command: "/usr/bin/voltip-desktop --toggle",
           edit_toggle_command: "/usr/bin/voltip-desktop --edit-toggle",
           home_toggle_command: "/usr/bin/voltip-desktop --home-toggle",
+          translate_toggle_command: "/usr/bin/voltip-desktop --translate-toggle",
+          ask_toggle_command: "/usr/bin/voltip-desktop --ask-toggle",
           solo_keys: [],
+          solo_combos: [],
+          altgr: false,
         },
       });
     });

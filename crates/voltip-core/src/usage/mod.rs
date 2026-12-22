@@ -17,7 +17,7 @@ use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
 use crate::dictation::{
-    DictationError, LIVE_SAMPLE_RATE_HZ, RefineHints, Refined, Refiner, StreamEvent, StreamFinal, StreamingSession, StreamingTranscriber, SwitchReason,
+    Asked, DictationError, LIVE_SAMPLE_RATE_HZ, RefineHints, Refined, Refiner, StreamEvent, StreamFinal, StreamingSession, StreamingTranscriber, SwitchReason,
     Transcriber, Transcript,
 };
 use crate::providers::{ProviderId, ServiceKind};
@@ -56,6 +56,8 @@ pub enum UsagePurpose {
     Refine,
     /// A voice edit's rewrite.
     Edit,
+    /// A spoken question's answer (docs/dictation.md §39.3).
+    Ask,
 }
 
 impl UsagePurpose {
@@ -66,6 +68,7 @@ impl UsagePurpose {
             Self::Preview => "preview",
             Self::Refine => "refine",
             Self::Edit => "edit",
+            Self::Ask => "ask",
         }
     }
 }
@@ -397,6 +400,12 @@ impl Refiner for MeteredRefiner {
         self.metering.used(self.provider, Some(refined.model.clone()), ServiceKind::Llm, UsagePurpose::Edit, 1, hints.origin.clone());
         Ok(refined)
     }
+
+    async fn ask(&self, question: &str, selection: Option<&str>, hints: &RefineHints) -> Result<Asked, DictationError> {
+        let asked = self.inner.ask(question, selection, hints).await?;
+        self.metering.used(self.provider, Some(asked.answer.model.clone()), ServiceKind::Llm, UsagePurpose::Ask, 1, hints.origin.clone());
+        Ok(asked)
+    }
 }
 
 /// The built-in service's quota for one device, asked directly (docs/dictation.md §27): the usage
@@ -564,6 +573,7 @@ mod tests {
         r.refine("好的", &RefineHints::default()).await.unwrap();
         let hints = RefineHints { origin: Some(UsageOrigin::Retake), ..RefineHints::default() };
         r.edit("你好", "改成英文", &hints).await.unwrap();
+        r.ask("现在几点", None, &hints).await.unwrap();
         let used: Vec<(UsagePurpose, UsageOrigin, u64)> = notes
             .lock()
             .iter()
@@ -572,7 +582,10 @@ mod tests {
                 UsageNote::Quota(_) => panic!("{n:?}"),
             })
             .collect();
-        assert_eq!(used, [(UsagePurpose::Refine, UsageOrigin::Serve, 1), (UsagePurpose::Edit, UsageOrigin::Retake, 1)]);
+        assert_eq!(
+            used,
+            [(UsagePurpose::Refine, UsageOrigin::Serve, 1), (UsagePurpose::Edit, UsageOrigin::Retake, 1), (UsagePurpose::Ask, UsageOrigin::Retake, 1)]
+        );
     }
 
     #[test]

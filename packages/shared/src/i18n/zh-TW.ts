@@ -345,6 +345,12 @@ export const zhTW: Messages = {
       /** The request to Home Assistant failed: the reason names it (`dictation.homeFailure`). */
       home: "{reason}",
       quota: "模型額度已用完",
+      /** docs/dictation.md §39: a translation or a question without an AI service; no recording
+       *  ran. */
+      translate_unavailable: "翻譯需要 AI 服務，請在「AI 模型」頁新增並設為目前",
+      ask_unavailable: "提問需要 AI 服務，請在「AI 模型」頁新增並設為目前",
+      /** What was said could not be translated; the text is kept, never inserted instead. */
+      translate: "翻譯失敗：{reason}",
     },
     /** docs/dictation.md §3.12: the recognition and polish clients' own words before what the
      *  service said (`serviceReasonText`); the service's words follow as they are. */
@@ -375,6 +381,24 @@ export const zhTW: Messages = {
       doneClipboard: "改寫結果已複製 {n} 字 · {via}",
       refineTruncatedReason: "結果超出輸出長度上限。請嘗試降低思考強度、調高最大輸出或改用其他模型",
       refineFailed: "改寫失敗，選取的文字未改動：{reason}",
+    },
+    /** A translation (docs/dictation.md §39.2): its phase line, and why nothing came of it. */
+    translate: {
+      listening: "正在聽要翻譯的內容… {elapsed}",
+      refining: "翻譯中…",
+      doneSuffix: " · 已翻譯",
+      empty: "沒有得到譯文",
+      tooLong: "文字過長，內建服務無法翻譯",
+    },
+    /** A question (docs/dictation.md §39.3): its phase line, and why it was not answered. */
+    ask: {
+      listening: "正在聽問題… {elapsed}",
+      refining: "正在產生回答…",
+      replied: "已回答",
+      empty: "沒有得到回答",
+      failed: "未能回答：{reason}",
+      truncated: "回答超出長度上限，未完整顯示",
+      selectionTooLong: "選取的文字超過 2000 字，內建服務無法處理，可切換到自己的 AI 服務",
     },
     /** A home take (docs/dictation.md §36): its phase line, and the words of the answer card. */
     homeTake: {
@@ -422,6 +446,16 @@ export const zhTW: Messages = {
     inserted: "已插入 · {via}",
     clipboard: "已複製到剪貼簿",
     failed: "失敗 · {reason}",
+    /** A question's answer, shown and not inserted (docs/dictation.md §39.3). */
+    answered: "已顯示回答",
+  },
+  /** What a take was for (`TakeKind`), as a history entry and the pill name it. */
+  takeKind: {
+    dictation: "聽寫",
+    edit: "語音編輯",
+    home: "家居指令",
+    translate: "翻譯",
+    ask: "提問",
   },
   /** Output modes (docs/dictation.md §12): name, one-line description, and the fallback note. */
   /** docs/dictation.md §3.6: the built-in AI polish service turned a take down; the home pages
@@ -551,12 +585,16 @@ export const zhTW: Messages = {
       serve: "其他應用程式透過本機語音服務",
       import: "匯入的音訊或影片檔案",
     },
-    purpose: { refine: "AI 潤飾", edit: "語音編輯" },
-    purposeNote: { refine: "聽寫後整理文字", edit: "用語音修改選取的文字" },
+    purpose: { refine: "AI 潤飾", edit: "語音編輯", ask: "提問" },
+    purposeNote: {
+      refine: "聽寫後整理或翻譯文字",
+      edit: "用語音修改選取的文字",
+      ask: "回答用語音提出的問題",
+    },
     /** The 用量 page (board 14). */
     view: {
       intro: "這台電腦的用量 · {reset}",
-      basis: { asr: "按音訊時長", llm: "潤飾與語音編輯" },
+      basis: { asr: "按音訊時長", llm: "潤飾、語音編輯與提問" },
       week: "近 7 天",
       weekUnit: { asr: "分鐘 · 虛線為每日上限", llm: "次 · 虛線為每日上限" },
       weekUnitNoLimit: { asr: "分鐘", llm: "次" },
@@ -585,7 +623,7 @@ export const zhTW: Messages = {
       title: "今日用量",
       body: {
         asr: "按這台電腦計算，{reset}。已配對手機發到這台電腦辨識的錄音也計入這裡；同一段錄音的即時預覽不重複計算。",
-        llm: "按這台電腦計算，{reset}。每次 AI 潤飾和語音編輯計 1 次；換模型重試不重複計算。",
+        llm: "按這台電腦計算，{reset}。每次 AI 潤飾、翻譯、語音編輯或提問計 1 次；換模型重試不重複計算。",
       },
       origins: "今日來源",
       purposes: "今日用途",
@@ -1131,6 +1169,8 @@ export const zhTW: Messages = {
       selection: "原先選取的文字 · {n} 字",
       selectionOmitted: "同步和備份不含超過 2000 字的原始選取內容。",
     },
+    /** A question's entry (docs/dictation.md §39.3): the two texts it holds. */
+    ask: { question: "問題", answer: "回答" },
     context: {
       label: "應用程式與情境",
       app: "應用程式",
@@ -1254,6 +1294,7 @@ export const zhTW: Messages = {
       raw: "原文",
       polished: "潤飾後",
       inserted: "插入文字",
+      translated: "譯文",
       diff: "對比",
       deleted: "刪除",
       added: "新增",
@@ -1286,6 +1327,8 @@ export const zhTW: Messages = {
       },
     },
     detail: {
+      /** What the take was for (`takeKind`), when it was no dictation. */
+      kind: "類型",
       asrModel: "辨識模型",
       /** docs/dictation.md §29: how the local engine recognised a take, when worth telling. */
       asrNote: {

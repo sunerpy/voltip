@@ -158,6 +158,41 @@ describe("记录 › a computer's copy", () => {
     });
   });
 
+  it("a question of the computer says what it is and names its texts", async () => {
+    const question = entry(1, {
+      kind: "ask",
+      refined: true,
+      raw_text: "几点开会",
+      text: "上午十点。",
+      outcome: { kind: "answered" },
+    });
+    await renderApp({ mock: { mirrors: [mirror([question])] } });
+    const page = within(await openEntry());
+    expect(page.getByText("提问")).toBeOnTheScreen();
+    expect(page.getByText("已显示回答")).toBeOnTheScreen();
+    await fireEvent.press(page.getByText("问题"));
+    expect(page.getByTestId("phone-mirror-entry-text")).toHaveTextContent("几点开会");
+    await fireEvent.press(page.getByText("回答"));
+    expect(page.getByTestId("phone-mirror-entry-text")).toHaveTextContent("上午十点。");
+  });
+
+  it("a translation of the computer reads as its translation and its original", async () => {
+    const translation = entry(1, {
+      kind: "translate",
+      refined: true,
+      raw_text: "十点开会",
+      text: "The meeting is at ten.",
+      output_language: "en",
+    });
+    await renderApp({ mock: { mirrors: [mirror([translation])] } });
+    const page = within(await openEntry());
+    expect(page.getByText("翻译")).toBeOnTheScreen();
+    expect(page.getByText("译文")).toBeOnTheScreen();
+    expect(page.getByText("English · en")).toBeOnTheScreen();
+    await fireEvent.press(page.getByText("原文"));
+    expect(page.getByTestId("phone-mirror-entry-text")).toHaveTextContent("十点开会");
+  });
+
   it("an entry not cleaned up says so; one that arrived shortened or past the paste limit says why it cannot go whole", async () => {
     const long = "长".repeat(MAX_PASTE_TEXT_CHARS + 1);
     const plain = entry(1, { text: long, raw_text: long });

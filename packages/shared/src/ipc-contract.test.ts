@@ -69,6 +69,10 @@ import {
   ruleWarningSchema,
   suggestionsAnswerSchema,
   undoOutcomeSchema,
+  overlayStyleSchema,
+  soloComboSchema,
+  SOLO_COMBOS,
+  defaultOverlayStyle,
 } from "./schema";
 import { LOCALES, translate } from "./i18n";
 import { type EngineResolveInput, PROVIDER_CATALOGUE, resolveEngineStatus } from "./providers";
@@ -105,6 +109,7 @@ const EVENT_TYPE_SET: Record<UiEventType, null> = {
   message: null,
   error: null,
   hotkey: null,
+  recommended_keys: null,
   dictation: null,
   history: null,
   engines: null,
@@ -160,6 +165,12 @@ const MUTATION_COMMAND_SET: Record<MutationCommand, null> = {
   settings_set_learn_hotkey: null,
   settings_set_home_hotkey: null,
   settings_set_solo_key: null,
+  settings_set_mode_keys: null,
+  settings_apply_recommended_keys: null,
+  settings_set_translate_targets: null,
+  translate_target_set: null,
+  take_switch_kind: null,
+  settings_set_overlay_style: null,
   settings_set_microphone: null,
   settings_set_recording: null,
   hotkey_capture: null,
@@ -385,7 +396,22 @@ const argSchemas = {
     source: z.enum(EDGE_SOURCES).optional(),
     purpose: z.enum(TAKE_KINDS).optional(),
     chorded: z.boolean().optional(),
+    joined: z.enum(TAKE_KINDS).nullable().optional(),
   }),
+  settings_set_mode_keys: z
+    .object({
+      translateCombo: soloComboSchema.nullable(),
+      askCombo: soloComboSchema.nullable(),
+      translateHotkey: z.string().nullable(),
+      askHotkey: z.string().nullable(),
+    })
+    .strict(),
+  settings_set_translate_targets: z
+    .object({ targets: z.array(z.string()), current: z.string() })
+    .strict(),
+  translate_target_set: z.object({ target: z.string() }).strict(),
+  take_switch_kind: z.object({ kind: z.enum(TAKE_KINDS) }).strict(),
+  settings_set_overlay_style: z.object({ style: overlayStyleSchema.strict() }).strict(),
   settings_set_activation: z.object({
     activation: activationSchema,
     holdThresholdMs: z.number().int().nonnegative(),
@@ -516,6 +542,7 @@ function replay(backend: TauriBackend, name: MutationCommand, args: unknown): Pr
     case "refine_notice_close":
     case "refine_retired_close":
     case "usage_refresh":
+    case "settings_apply_recommended_keys":
       if (args !== null)
         throw new Error(`${name} takes no args, fixture has ${JSON.stringify(args)}`);
       return backend.invoke(name);
@@ -570,6 +597,16 @@ function replay(backend: TauriBackend, name: MutationCommand, args: unknown): Pr
       return backend.invoke(name, argSchemas.settings_set_home_hotkey.parse(args));
     case "settings_set_solo_key":
       return backend.invoke(name, argSchemas.settings_set_solo_key.parse(args));
+    case "settings_set_mode_keys":
+      return backend.invoke(name, argSchemas.settings_set_mode_keys.parse(args));
+    case "settings_set_translate_targets":
+      return backend.invoke(name, argSchemas.settings_set_translate_targets.parse(args));
+    case "translate_target_set":
+      return backend.invoke(name, argSchemas.translate_target_set.parse(args));
+    case "take_switch_kind":
+      return backend.invoke(name, argSchemas.take_switch_kind.parse(args));
+    case "settings_set_overlay_style":
+      return backend.invoke(name, argSchemas.settings_set_overlay_style.parse(args));
     case "settings_set_microphone":
       return backend.invoke(name, argSchemas.settings_set_microphone.parse(args));
     case "settings_set_recording":
@@ -790,6 +827,22 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
       backup: { weekly: false, folder: "D:\\同步盘\\Voltip 备份" },
       // docs/dictation.md §36: a Home Assistant on the local network and its pipeline; no token.
       home: { url: "http://192.168.1.20:8123", pipeline: "01jdg7xw5q2m9v4k8t3r6n1c0z" },
+      // docs/dictation.md §39.2, §39.4: the target languages with the one in use, a second key for
+      // the translation and for the question, and a chord of the question's own.
+      translate_targets: ["en", "zh", "ja"],
+      translate_target: "ja",
+      translate_combo: "right_shift",
+      ask_combo: "space",
+      ask_hotkey: "Ctrl+Alt+Q",
+      // docs/dictation.md §39.6: the pill the way the user likes it.
+      overlay_style: {
+        layout: "minimal",
+        wave: "bars",
+        color: "#0a84ff",
+        surface: "dark",
+        size: "small",
+        text: "line",
+      },
     });
     expect(parsed.app_version).toBe("0.3.0");
     // docs/dictation.md §4.6.1: the automatic backups in a folder of the user's, the newest a
@@ -1385,6 +1438,70 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
     expect(argSchemas.hotkey_edge.parse({ pressed: false, chorded: true }).chorded).toBe(true);
   });
 
+  // docs/dictation.md §39: translating and asking with the dictation key.
+  it("docs/dictation.md §39: the translation and the question survive parsing: their keys, the answer, the refusals, the history rows and their commands", () => {
+    const parsed = events.flatMap((raw) => {
+      const r = uiEventSchema.safeParse(raw);
+      return r.success ? [r.data] : [];
+    });
+    const parsedState = uiStateSchema.parse(state);
+    expect(parsedState.recommended_keys).toBe(false);
+    expect(parsed.flatMap((e) => (e.type === "recommended_keys" ? [e.in_force] : []))).toEqual([
+      true,
+    ]);
+    const settings = parsed.flatMap((e) => (e.type === "settings" ? [e] : []));
+    // The Rust side leaves out what nobody set; the pill's look falls back to the default one.
+    expect(settings.at(-1)).not.toHaveProperty("translate_combo");
+    expect(settings.at(-1)?.overlay_style ?? defaultOverlayStyle()).toEqual(defaultOverlayStyle());
+    // The keyboard hook sees every second key; the X11 one sees none and tells of its AltGr.
+    const hotkeys = parsed.flatMap((e) => (e.type === "hotkey" ? [e] : []));
+    expect(hotkeys[0]?.capabilities?.solo_combos).toEqual([...SOLO_COMBOS]);
+    expect(hotkeys[1]?.capabilities?.solo_combos).toEqual([]);
+    expect(hotkeys[1]?.capabilities?.altgr).toBe(true);
+    expect(hotkeys[0]?.capabilities?.translate_toggle_command).toBe(
+      "voltip-desktop --translate-toggle",
+    );
+    const takes = parsed.flatMap((e) =>
+      e.type === "dictation" && (e.kind === "translate" || e.kind === "ask") ? [e] : [],
+    );
+    expect(
+      takes.flatMap(({ phase }) =>
+        phase.phase === "replied" ? [[phase.question, phase.truncated]] : [],
+      ),
+    ).toEqual([
+      ["听写和语音编辑有什么区别", false],
+      ["听写和语音编辑有什么区别", true],
+    ]);
+    expect(takes.filter((d) => d.has_selection)).toHaveLength(1);
+    expect(takes.flatMap(({ phase }) => (phase.phase === "failed" ? [phase.code] : []))).toEqual([
+      "translate",
+      "translate_unavailable",
+      "ask_unavailable",
+    ]);
+    const rows = parsed
+      .flatMap((e) => (e.type === "history" ? e.recent : []))
+      .filter((r) => r.kind === "translate" || r.kind === "ask");
+    expect(rows.map((r) => [r.kind, r.outcome.kind])).toEqual([
+      ["translate", "inserted"],
+      ["ask", "answered"],
+      ["ask", "inserted"],
+    ]);
+    expect(rows[0]?.output_language).toBe("en");
+    // The commands, and what a page must not send.
+    const args = (name: string) => commands.find((c) => c.name === name)?.args;
+    expect(argSchemas.settings_set_mode_keys.parse(args("settings_set_mode_keys"))).toEqual({
+      translateCombo: "right_shift",
+      askCombo: "space",
+      translateHotkey: null,
+      askHotkey: "Ctrl+Alt+Q",
+    });
+    expect(argSchemas.take_switch_kind.parse(args("take_switch_kind"))).toEqual({ kind: "ask" });
+    expect(argSchemas.hotkey_edge.parse({ pressed: true, joined: "translate" }).joined).toBe(
+      "translate",
+    );
+    expect(argSchemas.take_switch_kind.safeParse({ kind: "rewrite" }).success).toBe(false);
+  });
+
   // docs/dictation.md §3.19: what the pages read about the built-in clean-up that stopped.
   it("the notice of the built-in clean-up, its reason and the commands of a waiting form survive parsing", () => {
     const parsed = events.flatMap((raw) => {
@@ -1432,9 +1549,10 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
     for (const raw of rawSettings)
       expect(Object.hasOwn(z.record(z.string(), z.unknown()).parse(raw), "edit_hotkey")).toBe(true);
     // `kind` rides on every dictation event (never defaulted) and names every kind (the home take
-    // of docs/dictation.md §36 joined dictation and edit).
+    // of docs/dictation.md §36 joined dictation and edit, the translation and the question of §39
+    // after it).
     const kinds = parsed.flatMap((e) => (e.type === "dictation" ? [e.kind] : []));
-    expect(new Set(kinds)).toEqual(new Set(["dictation", "edit", "home"]));
+    expect(new Set(kinds)).toEqual(new Set(["dictation", "edit", "home", "translate", "ask"]));
     const rawDictation = events.filter(
       (raw) => uiEventSchema.safeParse(raw).data?.type === "dictation",
     );

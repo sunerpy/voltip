@@ -25,8 +25,8 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::CoreError;
-use crate::dictation::FailureCode;
 use crate::dictation::archive::{self, KeptLong};
+use crate::dictation::{FailureCode, TakeKind};
 use crate::engines::EngineSettings;
 use crate::providers::ProviderId;
 use crate::scenes::AppRef;
@@ -207,6 +207,10 @@ pub struct KeptRecording {
     /// How it is stored; a WAV unless it was a long take.
     #[serde(default, skip_serializing_if = "KeptFormat::is_wav")]
     pub format: KeptFormat,
+    /// What it was recorded for: a translation's recording is translated again. Dictation when the
+    /// index does not say.
+    #[serde(default, skip_serializing_if = "TakeKind::is_dictation")]
+    pub kind: TakeKind,
     /// When it was recorded, Unix milliseconds.
     pub at_ms: u64,
     /// Its length.
@@ -252,6 +256,8 @@ pub enum KeptAudio {
 pub struct NewRecording {
     /// Its id.
     pub id: Uuid,
+    /// What it was recorded for.
+    pub kind: TakeKind,
     /// When it was recorded (its start), Unix milliseconds.
     pub at_ms: u64,
     /// Its length.
@@ -270,6 +276,7 @@ impl std::fmt::Debug for NewRecording {
         };
         f.debug_struct("NewRecording")
             .field("id", &self.id)
+            .field("kind", &self.kind)
             .field("at_ms", &self.at_ms)
             .field("duration_ms", &self.duration_ms)
             .field("audio", &audio)
@@ -390,7 +397,16 @@ impl AudioCache {
         };
         let before = self.recordings.clone();
         self.recordings.retain(|r| r.id != new.id);
-        let recording = KeptRecording { id: new.id, format, at_ms: new.at_ms, duration_ms: new.duration_ms, bytes, app: new.app, status: KeptStatus::Pending };
+        let recording = KeptRecording {
+            id: new.id,
+            format,
+            kind: new.kind,
+            at_ms: new.at_ms,
+            duration_ms: new.duration_ms,
+            bytes,
+            app: new.app,
+            status: KeptStatus::Pending,
+        };
         self.recordings.insert(0, recording.clone());
         self.recordings.sort_by_key(|r| std::cmp::Reverse(r.at_ms));
         let evicted = self.evict(limits);
@@ -704,6 +720,7 @@ mod tests {
     fn new(at_ms: u64, bytes: usize) -> NewRecording {
         NewRecording {
             id: Uuid::new_v4(),
+            kind: TakeKind::Dictation,
             at_ms,
             duration_ms: 1_000,
             audio: KeptAudio::Wav(vec![7u8; bytes]),
@@ -757,6 +774,7 @@ mod tests {
         let mut cache = AudioCache::open(dir.path());
         let long = NewRecording {
             id: Uuid::new_v4(),
+            kind: TakeKind::Dictation,
             at_ms: 5_000,
             duration_ms: 31_000,
             audio: KeptAudio::Parts { dir: parts.clone(), bytes: report.bytes },
@@ -787,7 +805,14 @@ mod tests {
         let mut writer = ArchiveWriter::create(&parts).unwrap();
         writer.push(&[0i16; 160]);
         let report = writer.finish(Vec::new(), Vec::new());
-        let lost = NewRecording { id: Uuid::new_v4(), at_ms: 7_000, duration_ms: 10, audio: KeptAudio::Parts { dir: parts, bytes: report.bytes }, app: None };
+        let lost = NewRecording {
+            id: Uuid::new_v4(),
+            kind: TakeKind::Dictation,
+            at_ms: 7_000,
+            duration_ms: 10,
+            audio: KeptAudio::Parts { dir: parts, bytes: report.bytes },
+            app: None,
+        };
         cache.keep(lost.clone(), LIMITS).unwrap();
         let cache_dir = dir.path().join(AUDIO_CACHE_DIR);
         std::fs::remove_file(cache_dir.join(lost.id.to_string()).join(MANIFEST)).unwrap();
@@ -803,12 +828,22 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut cache = AudioCache::open(dir.path());
         let missing = dir.path().join("recordings").join("take-2-2.parts");
-        let new = NewRecording { id: Uuid::new_v4(), at_ms: 1, duration_ms: 1, audio: KeptAudio::Parts { dir: missing, bytes: 1 }, app: None };
+        let new = NewRecording {
+            id: Uuid::new_v4(),
+            kind: TakeKind::Dictation,
+            at_ms: 1,
+            duration_ms: 1,
+            audio: KeptAudio::Parts { dir: missing, bytes: 1 },
+            app: None,
+        };
         assert!(cache.keep(new, LIMITS).is_err());
         assert!(cache.recordings().is_empty());
         assert!(
-            format!("{:?}", NewRecording { id: Uuid::nil(), at_ms: 1, duration_ms: 1, audio: KeptAudio::Wav(vec![1, 2, 3]), app: None })
-                .contains("wav: 3 bytes")
+            format!(
+                "{:?}",
+                NewRecording { id: Uuid::nil(), kind: TakeKind::Dictation, at_ms: 1, duration_ms: 1, audio: KeptAudio::Wav(vec![1, 2, 3]), app: None }
+            )
+            .contains("wav: 3 bytes")
         );
     }
 
@@ -1019,10 +1054,17 @@ mod tests {
             app: None,
             status: KeptStatus::Failed { code: FailureCode::Asr, message: "网络超时".into() },
             format: KeptFormat::Wav,
+            kind: TakeKind::Dictation,
         };
         let json = serde_json::to_value(&recording).unwrap();
         assert_eq!(json["status"], serde_json::json!({ "kind": "failed", "code": "asr", "message": "网络超时" }));
         assert!(json.get("app").is_none());
+        assert!(json.get("kind").is_none(), "a dictation's index entry is written as it always was");
+        assert_eq!(serde_json::from_value::<KeptRecording>(json.clone()).unwrap().kind, TakeKind::Dictation, "and an older index reads as one");
+        let translated = KeptRecording { kind: TakeKind::Translate, ..recording.clone() };
+        let json = serde_json::to_value(&translated).unwrap();
+        assert_eq!(json["kind"], "translate");
+        assert_eq!(serde_json::from_value::<KeptRecording>(json.clone()).unwrap(), translated);
         assert!(json.get("format").is_none(), "a WAV recording is written as before");
         let long = KeptRecording { format: KeptFormat::Opus, ..recording };
         assert_eq!(serde_json::to_value(&long).unwrap()["format"], "opus");

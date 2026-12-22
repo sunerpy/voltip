@@ -289,6 +289,42 @@ describe("a computer's history on the phone", () => {
     backend.destroy();
   });
 
+  it("a question and a translation of a computer say what they are and name their texts", async () => {
+    const user = userEvent.setup();
+    const question = take(4, {
+      kind: "ask",
+      raw_text: "几点开会",
+      text: "上午十点。",
+      outcome: { kind: "answered" },
+    });
+    const translation = take(5, {
+      kind: "translate",
+      raw_text: "十点开会",
+      text: "The meeting is at ten.",
+      output_language: "en",
+    });
+    const backend = phone([mirror({ history: [question, translation] })]);
+    renderApp({ backend, initialScreen: "history" });
+    await user.click(await screen.findByRole("radio", { name: "MacBook Pro" }));
+    await user.click(await screen.findByText("上午十点。"));
+    const entry = await screen.findByTestId("phone-mirror-entry");
+    expect(fact(entry, "类型")).toBe("提问");
+    expect(entry).toHaveTextContent("已显示回答");
+    await user.click(within(entry).getByRole("radio", { name: "问题" }));
+    expect(within(entry).getByTestId("phone-mirror-entry-text")).toHaveTextContent("几点开会");
+    expect(within(entry).getByRole("radio", { name: "回答" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "返回" }));
+    await user.click(await screen.findByText("The meeting is at ten."));
+    await waitFor(() => {
+      expect(fact(screen.getByTestId("phone-mirror-entry"), "类型")).toBe("翻译");
+    });
+    const second = screen.getByTestId("phone-mirror-entry");
+    expect(within(second).getByRole("radio", { name: "译文" })).toBeInTheDocument();
+    expect(fact(second, "输出语言")).toBe("English · en");
+    backend.destroy();
+  });
+
   it("a copy or a share of a computer's entry that fails says so", async () => {
     const user = userEvent.setup();
     const backend = phone();

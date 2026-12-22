@@ -8,7 +8,8 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use super::{MAX_BATCH_DELETES, MAX_BATCH_UPSERTS, MAX_BULK_BYTES, MAX_UPLOAD_RECORDS};
-use crate::history::{ChangeBatch, HistoryEntry, SHORTENED_FIELD_CHARS};
+use crate::dictation::{TakeKind, Via};
+use crate::history::{ChangeBatch, HistoryEntry, Outcome, SHORTENED_FIELD_CHARS};
 use crate::presets::{CustomPreset, PresetId};
 use crate::providers::ProviderId;
 use crate::scenes::Scene;
@@ -108,6 +109,54 @@ impl Profile {
     }
 }
 
+/// What an entry of a batch really is, where a phone released before that kind of take cannot read
+/// it (docs/dictation.md §20.8): the entry itself goes out as a dictation, and this restores it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EntryKind {
+    /// The entry in `upserts`.
+    id: Uuid,
+    /// [`TakeKind::as_str`]; a kind the reader does not know leaves the entry a dictation.
+    kind: String,
+    /// Its outcome is [`Outcome::Answered`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    answered: bool,
+}
+
+/// `entries` as every phone can read them: one value of `kind` or `outcome` a phone does not know
+/// would make the whole batch unreadable, and its copy would stay behind for good. What was
+/// replaced comes back as the second list.
+fn readable_everywhere(entries: &mut [HistoryEntry]) -> Vec<EntryKind> {
+    let mut kinds = Vec::new();
+    for entry in entries {
+        let kind = match entry.kind {
+            TakeKind::Dictation | TakeKind::Edit | TakeKind::Home => continue,
+            kind @ (TakeKind::Translate | TakeKind::Ask) => kind,
+        };
+        let answered = entry.outcome == Outcome::Answered;
+        entry.kind = TakeKind::Dictation;
+        if answered {
+            // The text was shown and nothing went wrong: of the outcomes a phone has always known
+            // the one without a warning.
+            entry.outcome = Outcome::Inserted { via: Via::Clipboard, check: None };
+        }
+        kinds.push(EntryKind { id: entry.id, kind: kind.as_str().to_owned(), answered });
+    }
+    kinds
+}
+
+/// The other way round, on the phone.
+fn restore_kinds(entries: &mut [HistoryEntry], kinds: Vec<EntryKind>) {
+    for EntryKind { id, kind, answered } in kinds {
+        let Some(kind) = TakeKind::ALL.into_iter().find(|known| known.as_str() == kind) else { continue };
+        if let Some(entry) = entries.iter_mut().find(|entry| entry.id == id) {
+            entry.kind = kind;
+            if answered {
+                entry.outcome = Outcome::Answered;
+            }
+        }
+    }
+}
+
 /// A body put back together from parts.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -145,6 +194,9 @@ pub enum BulkBody {
         shortened: Vec<Uuid>,
         /// More follow.
         more: bool,
+        /// The entries of `upserts` that are more than the dictation they are sent as.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        kinds: Vec<EntryKind>,
     },
     /// Phone → computer: records the phone recognised on its own.
     PhoneRecords {
@@ -155,7 +207,8 @@ pub enum BulkBody {
 
 impl BulkBody {
     /// A batch of history changes answering request `req`.
-    pub fn batch(req: u32, generation: u32, batch: ChangeBatch) -> Self {
+    pub fn batch(req: u32, generation: u32, mut batch: ChangeBatch) -> Self {
+        let kinds = readable_everywhere(&mut batch.upserts);
         Self::MirrorBatch {
             req,
             generation,
@@ -167,6 +220,7 @@ impl BulkBody {
             deletes: batch.deletes,
             shortened: batch.shortened,
             more: batch.more,
+            kinds,
         }
     }
 
@@ -182,12 +236,13 @@ impl BulkBody {
 
     /// Read a body and check its limits: the size, at most [`MAX_BATCH_UPSERTS`] entries,
     /// [`MAX_BATCH_DELETES`] deletions and [`MAX_UPLOAD_RECORDS`] records, a 32-byte tag, and
-    /// `shortened` naming entries of `upserts` only.
+    /// `shortened` naming entries of `upserts` only. The entries come back as what they are
+    /// ([`EntryKind`]).
     pub fn decode(bytes: &[u8]) -> Result<Self, CoreError> {
         if bytes.len() > MAX_BULK_BYTES {
             return Err(CoreError::Invalid(format!("sync body of {} bytes exceeds {MAX_BULK_BYTES}", bytes.len())));
         }
-        let body: Self = ciborium::from_reader(bytes).map_err(|e| CoreError::Invalid(format!("sync body: {e}")))?;
+        let mut body: Self = ciborium::from_reader(bytes).map_err(|e| CoreError::Invalid(format!("sync body: {e}")))?;
         match &body {
             Self::MirrorProfile { tag, .. } if tag.len() != 32 => return Err(CoreError::Invalid("sync body: settings tag".into())),
             Self::MirrorBatch { upserts, deletes, shortened, .. } => {
@@ -202,6 +257,9 @@ impl BulkBody {
                 return Err(CoreError::Invalid(format!("sync body: {} records", records.len())));
             }
             _ => {}
+        }
+        if let Self::MirrorBatch { upserts, kinds, .. } = &mut body {
+            restore_kinds(upserts, std::mem::take(kinds));
         }
         Ok(body)
     }
@@ -325,6 +383,81 @@ mod tests {
         assert!(!bytes.windows(b"output_language".len()).any(|w| w == b"output_language"), "no new key on the wire");
     }
 
+    /// A phone released before translation and question reads `kind` and `outcome` as closed lists:
+    /// the entries reach it as dictations, so the batch, and every batch after it, stays readable. A
+    /// phone that knows the kinds has them back, and one of a kind it does not know as a dictation.
+    #[test]
+    fn regression_a_phone_that_knows_no_translation_still_reads_the_history() {
+        /// The values an entry had before.
+        #[derive(Deserialize)]
+        #[serde(rename_all = "snake_case")]
+        enum OldKind {
+            Dictation,
+            Edit,
+        }
+        #[derive(Deserialize)]
+        #[serde(tag = "kind", rename_all = "snake_case")]
+        enum OldOutcome {
+            Inserted { via: Via },
+            Clipboard,
+            Failed,
+        }
+        #[derive(Deserialize)]
+        struct OldEntry {
+            #[serde(default = "dictation")]
+            kind: OldKind,
+            outcome: OldOutcome,
+            text: String,
+        }
+        #[derive(Deserialize)]
+        struct OldBatch {
+            upserts: Vec<OldEntry>,
+        }
+        fn dictation() -> OldKind {
+            OldKind::Dictation
+        }
+
+        let of = |kind, outcome| HistoryEntry { kind, outcome, ..entry("说的话") };
+        let pasted = || Outcome::Inserted { via: Via::Paste, check: None };
+        let entries = vec![
+            of(TakeKind::Dictation, pasted()),
+            of(TakeKind::Edit, pasted()),
+            of(TakeKind::Translate, pasted()),
+            of(TakeKind::Translate, Outcome::Failed { reason: "没有得到译文".into() }),
+            of(TakeKind::Ask, Outcome::Answered),
+            of(TakeKind::Ask, pasted()),
+        ];
+        let sent = BulkBody::batch(1, 0, ChangeBatch { upserts: entries.clone(), ..empty_batch() });
+        let bytes = sent.encode().unwrap();
+
+        let old: OldBatch = ciborium::from_reader(bytes.as_slice()).expect("an older phone reads the batch");
+        assert_eq!(old.upserts.len(), entries.len());
+        assert!(old.upserts.iter().all(|e| e.text == "说的话"));
+        assert_eq!(old.upserts.iter().filter(|e| matches!(e.kind, OldKind::Edit)).count(), 1, "what it knows is sent as it is");
+        assert_eq!(old.upserts.iter().filter(|e| matches!(e.outcome, OldOutcome::Failed)).count(), 1);
+        assert!(matches!(old.upserts[4].outcome, OldOutcome::Inserted { via: Via::Clipboard }));
+        assert!(!old.upserts.iter().any(|e| matches!(e.outcome, OldOutcome::Clipboard)));
+
+        let BulkBody::MirrorBatch { upserts, kinds, .. } = BulkBody::decode(&bytes).unwrap() else { panic!("a batch") };
+        assert_eq!((upserts, kinds), (entries.clone(), Vec::new()), "a phone that knows them has every entry as it is");
+
+        // A kind of a later computer.
+        let BulkBody::MirrorBatch { req, generation, epoch, reset, head, to, upserts, deletes, shortened, more, .. } = sent else { panic!("a batch") };
+        let kinds = vec![EntryKind { id: entries[2].id, kind: "summary".into(), answered: true }];
+        let later = BulkBody::MirrorBatch { req, generation, epoch, reset, head, to, upserts, deletes, shortened, more, kinds };
+        let BulkBody::MirrorBatch { upserts, .. } = BulkBody::decode(&later.encode().unwrap()).unwrap() else { panic!("a batch") };
+        assert_eq!(upserts[2], HistoryEntry { kind: TakeKind::Dictation, ..entries[2].clone() });
+
+        // Nothing new on the wire while there is nothing to restore.
+        let plain = ChangeBatch { upserts: vec![entries[0].clone(), entries[1].clone()], ..empty_batch() };
+        let bytes = BulkBody::batch(1, 0, plain).encode().unwrap();
+        assert!(!bytes.windows(b"kinds".len()).any(|w| w == b"kinds"));
+    }
+
+    fn empty_batch() -> ChangeBatch {
+        ChangeBatch { epoch: Uuid::nil(), reset: false, head: 0, to: 0, upserts: Vec::new(), deletes: Vec::new(), shortened: Vec::new(), more: false }
+    }
+
     #[test]
     fn the_tag_names_the_content() {
         let a = largest_profile();
@@ -352,6 +485,7 @@ mod tests {
                 deletes: vec![Uuid::new_v4()],
                 shortened: vec![e.id],
                 more: false,
+                kinds: Vec::new(),
             },
             BulkBody::PhoneRecords { records: vec![e.clone(); 3] },
         ] {
@@ -368,6 +502,7 @@ mod tests {
             deletes: Vec::new(),
             shortened: vec![Uuid::new_v4()],
             more: false,
+            kinds: Vec::new(),
         };
         assert!(BulkBody::decode(&stray.encode().unwrap()).is_err(), "shortened must name entries of the batch");
         let many = BulkBody::PhoneRecords { records: vec![e.clone(); MAX_UPLOAD_RECORDS + 1] };
@@ -383,6 +518,7 @@ mod tests {
             deletes: Vec::new(),
             shortened: Vec::new(),
             more: false,
+            kinds: Vec::new(),
         };
         assert!(BulkBody::decode(&too_many.encode().unwrap()).is_err());
         let bad_tag = BulkBody::MirrorProfile {

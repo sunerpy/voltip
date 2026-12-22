@@ -95,14 +95,21 @@ const EDGE_GAP: Duration = Duration::from_millis(60);
 
 async fn edge(node: &Node, pressed: bool, source: EdgeSource) {
     tokio::time::sleep(EDGE_GAP).await;
-    node.handle.send(CoreCommand::HotkeyEdge { pressed, at_ms: now_ms(), source, purpose: TakeKind::Dictation, chorded: false }).await.unwrap();
+    node.handle.send(CoreCommand::HotkeyEdge { pressed, at_ms: now_ms(), source, purpose: TakeKind::Dictation, chorded: false, joined: None }).await.unwrap();
 }
 
 /// The shell's report that another key joined the held lone-key trigger (docs/dictation.md §13.1).
 async fn chord(node: &Node) {
     tokio::time::sleep(EDGE_GAP).await;
     node.handle
-        .send(CoreCommand::HotkeyEdge { pressed: false, at_ms: now_ms(), source: EdgeSource::Hotkey, purpose: TakeKind::Dictation, chorded: true })
+        .send(CoreCommand::HotkeyEdge {
+            pressed: false,
+            at_ms: now_ms(),
+            source: EdgeSource::Hotkey,
+            purpose: TakeKind::Dictation,
+            chorded: true,
+            joined: None,
+        })
         .await
         .unwrap();
 }
@@ -351,7 +358,8 @@ async fn a_home_press_without_home_assistant_opens_no_microphone_and_leaves_the_
     let audio = Arc::new(FakeAudio::speech());
     let mut node = start(audio.clone(), Arc::new(FakeTranscriber::ok(FAKE_TRANSCRIPT)));
     wait(&mut node, |e| matches!(e, CoreEvent::Ready { .. }).then_some(())).await;
-    let home = |pressed| CoreCommand::HotkeyEdge { pressed, at_ms: now_ms(), source: EdgeSource::Hotkey, purpose: TakeKind::Home, chorded: false };
+    let home =
+        |pressed| CoreCommand::HotkeyEdge { pressed, at_ms: now_ms(), source: EdgeSource::Hotkey, purpose: TakeKind::Home, chorded: false, joined: None };
     tokio::time::sleep(EDGE_GAP).await;
     node.handle.send(home(true)).await.unwrap();
     let refused = wait(&mut node, |e| match e {

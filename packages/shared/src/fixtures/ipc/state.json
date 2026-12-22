@@ -98,7 +98,12 @@
     "edit_hotkey": "Ctrl+Alt+E",
     "copy_last_hotkey": "Ctrl+Shift+V",
     "home_hotkey": "Ctrl+Alt+H",
+    "ask_hotkey": "Ctrl+Alt+Q",
     "solo_key": "right_ctrl",
+    "translate_combo": "right_shift",
+    "ask_combo": "space",
+    "translate_targets": ["en", "zh", "ja"],
+    "translate_target": "ja",
     "pairing_always_on": true,
     "phone_talk": "tap",
     "history": {
@@ -119,6 +124,14 @@
       "monitor": "\\\\.\\DISPLAY2",
       "x": 2500,
       "y": 9000
+    },
+    "overlay_style": {
+      "layout": "minimal",
+      "wave": "bars",
+      "color": "#0a84ff",
+      "surface": "dark",
+      "size": "small",
+      "text": "line"
     },
     "microphone": "wasapi:{0.0.1.00000000}.{c2}",
     "recording": {
@@ -224,6 +237,8 @@
     "edit_registered": "Ctrl+Alt+E",
     "copy_last_registered": "Ctrl+Shift+V",
     "learn_registered": "Ctrl+Alt+L",
+    "translate_registered": "Ctrl+Alt+Y",
+    "ask_registered": "Ctrl+Alt+Q",
     "home_registered": "Ctrl+Alt+H",
     "capabilities": {
       "global": true,
@@ -240,7 +255,19 @@
         "mouse_middle",
         "mouse_back",
         "mouse_forward"
-      ]
+      ],
+      "solo_combos": [
+        "space",
+        "left_shift",
+        "right_shift",
+        "right_ctrl",
+        "comma",
+        "period",
+        "slash"
+      ],
+      "altgr": false,
+      "translate_toggle_command": "voltip-desktop --translate-toggle",
+      "ask_toggle_command": "voltip-desktop --ask-toggle"
     },
     "solo_registered": "right_ctrl",
     "solo_pressed": false
@@ -483,6 +510,7 @@
       {
         "id": "1c2d3e4f-5a6b-4c8e-9f7a-0f3f1a1e8d4b",
         "format": "opus",
+        "kind": "translate",
         "at_ms": 1758700360000,
         "duration_ms": 3725000,
         "bytes": 10057500,
@@ -2131,6 +2159,7 @@
   "refine_retired": {
     "scenes": 1
   },
+  "recommended_keys": false,
   "usage": {
     "builtin": true,
     "builtin_refine": true,

@@ -651,6 +651,39 @@ export const OVERLAY_PLACEMENTS = ["bottom", "top", "off"] as const;
 export const overlayPlacementSchema = z.enum(OVERLAY_PLACEMENTS);
 export type OverlayPlacement = z.infer<typeof overlayPlacementSchema>;
 
+/** What the dictation pill looks like (`voltip_core::OverlayStyle`, docs/dictation.md §39.6). A
+ *  value this interface does not know reads as that field's default, as in the core. */
+export const OVERLAY_LAYOUTS = ["panel", "minimal", "detailed"] as const;
+export type OverlayLayout = (typeof OVERLAY_LAYOUTS)[number];
+export const OVERLAY_WAVES = ["cursor", "bars", "dots", "line"] as const;
+export type OverlayWave = (typeof OVERLAY_WAVES)[number];
+/** The waveform's named colours; any other colour is `#rrggbb`. */
+export const OVERLAY_COLORS = ["theme", "mono", "blue", "green", "orange", "pink"] as const;
+export type OverlayColorName = (typeof OVERLAY_COLORS)[number];
+export const OVERLAY_SURFACES = ["auto", "dark", "light"] as const;
+export type OverlaySurface = (typeof OVERLAY_SURFACES)[number];
+export const OVERLAY_SIZES = ["small", "medium", "large"] as const;
+export type OverlaySize = (typeof OVERLAY_SIZES)[number];
+export const OVERLAY_TEXTS = ["full", "line", "off"] as const;
+export type OverlayText = (typeof OVERLAY_TEXTS)[number];
+export const overlayStyleSchema = z.object({
+  layout: z.enum(OVERLAY_LAYOUTS).catch("panel"),
+  wave: z.enum(OVERLAY_WAVES).catch("cursor"),
+  color: z.union([z.enum(OVERLAY_COLORS), z.string().regex(/^#[0-9a-f]{6}$/)]).catch("theme"),
+  surface: z.enum(OVERLAY_SURFACES).catch("auto"),
+  size: z.enum(OVERLAY_SIZES).catch("medium"),
+  text: z.enum(OVERLAY_TEXTS).catch("full"),
+});
+export type OverlayStyle = z.infer<typeof overlayStyleSchema>;
+export const defaultOverlayStyle = (): OverlayStyle => ({
+  layout: "panel",
+  wave: "cursor",
+  color: "theme",
+  surface: "auto",
+  size: "medium",
+  text: "full",
+});
+
 /** The largest share of an `OverlayPosition` (`voltip_core::OVERLAY_POSITION_MAX`): the right or
  *  bottom edge. */
 export const OVERLAY_POSITION_MAX = 10_000;
@@ -681,6 +714,21 @@ export const SOLO_KEYS = [
 ] as const;
 export const soloKeySchema = z.enum(SOLO_KEYS);
 export type SoloKey = z.infer<typeof soloKeySchema>;
+
+/** The second key pressed while the lone key is held (`voltip_platform::solo_key::SoloCombo`,
+ *  docs/dictation.md §13.1, §39.4): it makes the take a translation or a question. In the order
+ *  the settings page lists them. */
+export const SOLO_COMBOS = [
+  "space",
+  "left_shift",
+  "right_shift",
+  "right_ctrl",
+  "comma",
+  "period",
+  "slash",
+] as const;
+export const soloComboSchema = z.enum(SOLO_COMBOS);
+export type SoloCombo = z.infer<typeof soloComboSchema>;
 
 /** Why the lone key's input hook is gone while the shell brings it back
  *  (`voltip_platform::solo_key::SoloLoss`, docs/dictation.md §29): Windows refused the hook, macOS
@@ -954,6 +1002,12 @@ export const homeAnswerSchema = z.object({
 });
 export type HomeAnswer = z.infer<typeof homeAnswerSchema>;
 
+/** `voltip_core::MAX_TRANSLATE_TARGETS`: the most languages `translate_targets` holds. */
+export const MAX_TRANSLATE_TARGETS = 8;
+/** `voltip_core::DEFAULT_TRANSLATE_TARGET`. */
+export const DEFAULT_TRANSLATE_TARGET = "en";
+export const defaultTranslateTargets = (): string[] => [DEFAULT_TRANSLATE_TARGET, "zh"];
+
 /** How the phone's talk button records (`voltip_core::PhoneTalkMode`, docs/dictation.md §20.11). */
 export const PHONE_TALK_MODES = ["hold", "tap"] as const;
 export type PhoneTalkMode = (typeof PHONE_TALK_MODES)[number];
@@ -992,6 +1046,17 @@ export const settingsSchema = z.object({
   learn_hotkey: z.string().nullable().optional(),
   /** The home key (docs/dictation.md §36): its chord, or none (absent, the default). */
   home_hotkey: z.string().nullable().optional(),
+  /** The chords of the translation and of the question (docs/dictation.md §39.4), or none (absent). */
+  translate_hotkey: z.string().nullable().optional(),
+  ask_hotkey: z.string().nullable().optional(),
+  /** The second keys next to `solo_key` that make a take a translation or a question (§13.1,
+   *  §39.4); absent = none. */
+  translate_combo: soloComboSchema.nullable().optional(),
+  ask_combo: soloComboSchema.nullable().optional(),
+  /** The languages a translation can be written in, in the user's order, and the one in use, one
+   *  of them (docs/dictation.md §39.2); an older core reads as English and Chinese. */
+  translate_targets: z.array(z.string()).default(defaultTranslateTargets),
+  translate_target: z.string().default(DEFAULT_TRANSLATE_TARGET),
   /** Keep a pairing open on this desktop until turned off (docs/pairing.md 「常开配对」); off by
    *  default and in an older `settings.json`. */
   pairing_always_on: z.boolean().default(false),
@@ -1013,6 +1078,8 @@ export const settingsSchema = z.object({
   /** docs/dictation.md §38: where the user dragged the pill. Absent when it was not dragged, or the
    *  placement was chosen since; an older `settings.json` or core has none. */
   overlay_position: overlayPositionSchema.optional(),
+  /** docs/dictation.md §39.6: what the pill looks like; absent = the default look. */
+  overlay_style: overlayStyleSchema.optional(),
   /** The microphone takes record from: an `audio_devices` id, or `null` for the system default.
    *  Always serialised; an older `settings.json` or core reads as the default. */
   microphone: z.string().nullable().default(null),
@@ -1058,7 +1125,9 @@ export type ProcessingStage = z.infer<typeof processingStageSchema>;
  *  the selection could not be read, no LLM configured, a terminal in front (the copy chord would
  *  interrupt it, §19.2). The two home-take codes (§36): no Home Assistant is set up, so the
  *  microphone never opened, and the request to Home Assistant failed. `quota`: the model's quota
- *  is used up and no fallback model had any left (§3.5). */
+ *  is used up and no fallback model had any left (§3.5). `translate_unavailable` and
+ *  `ask_unavailable` (§39): no AI service is configured, so the microphone never opened;
+ *  `translate`: what was said could not be translated, and it is in `text`. */
 export const DICTATION_FAILURE_CODES = [
   "no_speech",
   "audio",
@@ -1073,6 +1142,9 @@ export const DICTATION_FAILURE_CODES = [
   "home_unavailable",
   "home",
   "quota",
+  "translate_unavailable",
+  "translate",
+  "ask_unavailable",
   "unknown",
 ] as const;
 export const dictationFailureCodeSchema = z.enum(DICTATION_FAILURE_CODES);
@@ -1135,7 +1207,7 @@ export const quotaReportSchema = z.object({
 });
 export type QuotaReport = z.infer<typeof quotaReportSchema>;
 
-export const usagePurposeSchema = z.enum(["take", "preview", "refine", "edit"]);
+export const usagePurposeSchema = z.enum(["take", "preview", "refine", "edit", "ask"]);
 export type UsagePurpose = z.infer<typeof usagePurposeSchema>;
 
 /** Where a take came from (`UsageOrigin`). */
@@ -1362,6 +1434,16 @@ export const dictationPhaseSchema = z.discriminatedUnion("phase", [
     answer: homeAnswerSchema,
     timing: takeTimingSchema.optional(),
   }),
+  /** A question's answer (§39.3): the question as it was sent and the answer in the Markdown the
+   *  prompt allows, on screen until the user closes it or starts the next take. Nothing was typed
+   *  or copied. */
+  z.object({
+    phase: z.literal("replied"),
+    question: z.string(),
+    text: z.string(),
+    /** The answer stopped at the model's output limit; absent otherwise. */
+    truncated: z.boolean().default(false),
+  }),
   z.object({
     phase: z.literal("failed"),
     message: z.string(),
@@ -1378,10 +1460,18 @@ export const dictationPhaseSchema = z.discriminatedUnion("phase", [
 export type DictationPhase = z.infer<typeof dictationPhaseSchema>;
 export type DictationPhaseName = DictationPhase["phase"];
 
-/** What a take is for (`voltip_core::TakeKind`, docs/dictation.md §19, §36): dictating text,
- *  rewriting the text selected in the foreground application by a spoken instruction, or a spoken
- *  command for the user's Home Assistant. */
-export const TAKE_KINDS = ["dictation", "edit", "home"] as const;
+/** What a take is for (`voltip_core::TakeKind`, docs/dictation.md §19, §36, §39): dictating text,
+ *  rewriting the text selected in the foreground application by a spoken instruction, a spoken
+ *  command for the user's Home Assistant, dictating in one language and inserting another, or
+ *  asking a question. */
+export const TAKE_KINDS = ["dictation", "edit", "home", "translate", "ask"] as const;
+/** The kinds a take can turn into while it records (`TakeKind::SWITCHABLE`, §39.4), in the order
+ *  the interface lists them. */
+export const SWITCHABLE_TAKE_KINDS = [
+  "dictation",
+  "translate",
+  "ask",
+] as const satisfies readonly TakeKind[];
 export const takeKindSchema = z.enum(TAKE_KINDS);
 export type TakeKind = z.infer<typeof takeKindSchema>;
 
@@ -1533,6 +1623,8 @@ export const dictationStatusSchema = z.object({
   /** The take recognises a kept recording again (§26): no capture, the text goes to the
    *  clipboard. Always sent by the core; an older one reads as `false`. */
   retake: z.boolean().optional(),
+  /** A question about the text the user selected (§39.3), once it was read; absent otherwise. */
+  has_selection: z.boolean().optional(),
 });
 export type DictationStatus = z.infer<typeof dictationStatusSchema>;
 
@@ -1568,6 +1660,9 @@ export const keptRecordingSchema = z.object({
   status: keptStatusSchema,
   /** Absent for a WAV, as the core writes it. */
   format: keptFormatSchema.optional(),
+  /** What it was recorded for: a translation's recording is translated again (docs/dictation.md
+   *  §39.2). Absent for a dictation. */
+  kind: takeKindSchema.optional(),
 });
 export type KeptRecording = z.infer<typeof keptRecordingSchema>;
 
@@ -1760,6 +1855,8 @@ export const historyOutcomeSchema = z.discriminatedUnion("kind", [
     code: clipboardCodeSchema.optional(),
   }),
   z.object({ kind: z.literal("failed"), reason: z.string() }),
+  /** A question's answer, shown and not written anywhere (docs/dictation.md §39.3). */
+  z.object({ kind: z.literal("answered") }),
 ]);
 export type HistoryOutcome = z.infer<typeof historyOutcomeSchema>;
 
@@ -2274,8 +2371,9 @@ export const historyEntrySchema = z.object({
   live_error: z.string().optional(),
   /** Dictionary corrections and rules that fired (§16); absent when none did. */
   vocabulary: vocabularyHitsSchema.optional(),
-  /** Dictation or voice edit (§19.5; always serialised, an older `history.json` reads as
-   *  `dictation`); `edit` only on a voice edit. */
+  /** Dictation, voice edit (§19.5), translation or question (§39; always serialised, an older
+   *  `history.json` reads as `dictation`). `edit` holds the instruction and the selection of a
+   *  voice edit, and of a question whose answer took the selection's place. */
   kind: takeKindSchema.default("dictation"),
   edit: editRecordSchema.optional(),
   /** The app in front when the take started and the scene it ran with (§18.6); absent when the
@@ -3227,8 +3325,16 @@ export const hotkeyCapabilitiesSchema = z.object({
   edit_toggle_command: z.string(),
   /** The same for the home key (docs/dictation.md §36); empty from a shell that did not say. */
   home_toggle_command: z.string().default(""),
+  /** The same for the translation and the question (docs/dictation.md §39.4). */
+  translate_toggle_command: z.string().default(""),
+  ask_toggle_command: z.string().default(""),
   /** The lone keys the shell can watch here (§13.1); empty without an input hook (pure Wayland). */
   solo_keys: z.array(soloKeySchema).default(() => []),
+  /** The second keys that can join the lone key here (§13.1); empty where the shell cannot keep
+   *  them from the application in front. */
+  solo_combos: z.array(soloComboSchema).default(() => []),
+  /** The keyboard layout types characters with the right Alt key (AltGr): it is no lone key. */
+  altgr: z.boolean().default(false),
 });
 export type HotkeyCapabilities = z.infer<typeof hotkeyCapabilitiesSchema>;
 
@@ -3267,6 +3373,15 @@ export const hotkeyStatusSchema = z.object({
    *  is set. */
   home_registered: z.string().optional(),
   home_error: z.string().optional(),
+  /** The chords of the translation and of the question (docs/dictation.md §39.4): registered, or
+   *  why not; both absent while none is set. */
+  translate_registered: z.string().optional(),
+  translate_error: z.string().optional(),
+  ask_registered: z.string().optional(),
+  ask_error: z.string().optional(),
+  /** Why the second keys of the translation and the question do not work (§13.1): this platform
+   *  cannot watch them, or no lone key is watched. */
+  combos_error: z.string().optional(),
   /** When the lone key's input hook last came back by itself after the system took it away
    *  (docs/dictation.md §29), in ms since the epoch; absent until it has. */
   solo_recovered_at: z.number().int().nonnegative().optional(),
@@ -3738,6 +3853,9 @@ export const uiStateSchema = z.object({
   refine_retired: refineRetiredSchema.optional(),
   /** The built-in service's usage today and this device's record (docs/dictation.md §27). */
   usage: usageViewSchema.default(emptyUsageView),
+  /** The settings hold the keys recommended for this computer (docs/dictation.md §39.5); `true`
+   *  also where none are recommended (the phone) and from an older core. */
+  recommended_keys: z.boolean().default(true),
 });
 export type UiState = z.infer<typeof uiStateSchema>;
 
@@ -3771,6 +3889,8 @@ export const uiEventSchema = z.discriminatedUnion("type", [
     presented_fingerprint: z.string(),
   }),
   z.object({ type: z.literal("message"), from: z.string(), body: z.string() }),
+  /** The settings came to hold, or stopped holding, the recommended keys (§39.5). */
+  z.object({ type: z.literal("recommended_keys"), in_force: z.boolean() }),
   z.object({ type: z.literal("error"), message: z.string() }),
   hotkeyStatusSchema.extend({ type: z.literal("hotkey") }),
   dictationStatusSchema.extend({ type: z.literal("dictation") }),
@@ -3903,9 +4023,11 @@ export const EDGE_SOURCES = ["hotkey", "cli", "ui"] as const;
 export type EdgeSource = (typeof EDGE_SOURCES)[number];
 
 /** `hotkey_edge` arguments: `atMs` is Unix milliseconds (`voltip_core::now_ms()`); the optional
- *  fields default on the Rust side (now / `ui` / `dictation` / not chorded); `purpose: "edit"` is
- *  the voice-edit key (docs/dictation.md §19), `purpose: "home"` the home key (§36); `chorded` is
- *  the desktop input hook's report that another key joined the held lone-key trigger (§13.1).
+ *  fields default on the Rust side (now / `ui` / `dictation` / not chorded / none joined);
+ *  `purpose: "edit"` is the voice-edit key (docs/dictation.md §19), `purpose: "home"` the home key
+ *  (§36), `"translate"` and `"ask"` the keys of §39; `chorded` is the desktop input hook's report
+ *  that another key joined the held lone-key trigger (§13.1), `joined` that one of the second keys
+ *  did, with the kind of take it asks for (§39.4).
  *  Declared apart from `CommandArgs` so the Rust contract test, which reads that interface line by
  *  line, sees one key per line. */
 export type HotkeyEdgeArgs = {
@@ -3914,6 +4036,17 @@ export type HotkeyEdgeArgs = {
   source?: EdgeSource;
   purpose?: TakeKind;
   chorded?: boolean;
+  joined?: TakeKind | null;
+};
+
+/** `settings_set_mode_keys` arguments (docs/dictation.md §39.4): the second key next to the lone
+ *  key and a chord of its own, for the translation and for the question; `null` for none. The core
+ *  checks all four together: a clash changes none of them and comes back as an `error` event. */
+export type SetModeKeysArgs = {
+  translateCombo: SoloCombo | null;
+  askCombo: SoloCombo | null;
+  translateHotkey: string | null;
+  askHotkey: string | null;
 };
 
 /** `settings_set_activation` arguments (docs/dictation.md §13). */
@@ -4044,6 +4177,21 @@ export interface CommandArgs {
   history_clear_corrected: { id: string };
   /** The lone-key trigger (docs/dictation.md §13.1), or `null` to switch it off. */
   settings_set_solo_key: { key: SoloKey | null };
+  /** The keys of the translation and the question (docs/dictation.md §39.4), all four at once. */
+  settings_set_mode_keys: SetModeKeysArgs;
+  /** Put the keys recommended for this computer in force (§39.5); every other setting stays. */
+  settings_apply_recommended_keys: undefined;
+  /** The languages a translation can be written in, 1–`MAX_TRANSLATE_TARGETS` codes in the user's
+   *  order, and the one in use (§39.2). */
+  settings_set_translate_targets: { targets: string[]; current: string };
+  /** Write translations in this language of the list from now on, the one still recording
+   *  included (§39.2). */
+  translate_target_set: { target: string };
+  /** Turn the take that is recording into a dictation, a translation or a question (§39.4); a
+   *  refusal is an `error` event and the take goes on as it was. */
+  take_switch_kind: { kind: TakeKind };
+  /** What the pill looks like (§39.6), whole; the core re-emits `settings`. */
+  settings_set_overlay_style: { style: OverlayStyle };
   /** The microphone takes record from (an `audio_devices` id), or `null` for the system default. */
   settings_set_microphone: { device: string | null };
   /** A dictation take's source, output device and longest length (docs/dictation.md §22). */
@@ -4383,6 +4531,10 @@ export interface CommandArgs {
   /** The result card's 粘贴 (`Backend.overlayPaste`): into the window in front, or the one under
    *  Voltip when Voltip itself came to the front; answered like `paste_text`. */
   overlay_paste: { text: string };
+  /** The answer card's 插入 (`Backend.askInsert`, docs/dictation.md §39.3): the answer on screen
+   *  into the window in front, the way `overlay_paste` goes; answered like `paste_text`, with
+   *  `failed { invalid }` when no answer is on screen any more. */
+  ask_insert: undefined;
   /** The pill's drag (docs/dictation.md §38, `Backend.overlayDrag`): `start` once the pointer has
    *  moved 4 px on the pill, `move` at most once a frame, `end` when it is let go; `id` names the
    *  drag and `seq` counts its messages. The shell reads the cursor and moves the window itself;
@@ -4445,6 +4597,7 @@ export type QueryCommand =
   | "paste_text"
   | "overlay_copy"
   | "overlay_paste"
+  | "ask_insert"
   | "overlay_drag"
   | "overlay_movable"
   | "open_history"
@@ -4511,6 +4664,7 @@ export const QUERY_COMMANDS: readonly QueryCommand[] = [
   "paste_text",
   "overlay_copy",
   "overlay_paste",
+  "ask_insert",
   "overlay_drag",
   "overlay_movable",
   "open_history",
@@ -4582,6 +4736,8 @@ export function defaultSettings(): Settings {
     context_sharing: defaultContextSharing(),
     edit_hotkey: DEFAULT_EDIT_HOTKEY,
     solo_key: null,
+    translate_targets: defaultTranslateTargets(),
+    translate_target: DEFAULT_TRANSLATE_TARGET,
     pairing_always_on: false,
     phone_talk: "hold",
     history: { enabled: true, keep: 20_000 },
@@ -4731,6 +4887,8 @@ export function applyEvent(state: UiState, event: UiEvent): UiState {
       const { type: _type, ...usage } = event;
       return { ...state, usage };
     }
+    case "recommended_keys":
+      return { ...state, recommended_keys: event.in_force };
     case "trusted":
     case "unpaired":
     case "identity_changed":

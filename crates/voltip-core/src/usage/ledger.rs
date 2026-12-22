@@ -90,7 +90,7 @@ pub struct OriginUse {
 /// Today's built-in clean-up for one purpose.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PurposeUse {
-    /// [`UsagePurpose::Refine`] or [`UsagePurpose::Edit`].
+    /// [`UsagePurpose::Refine`], [`UsagePurpose::Edit`] or [`UsagePurpose::Ask`].
     pub purpose: UsagePurpose,
     /// Requests.
     pub count: u64,

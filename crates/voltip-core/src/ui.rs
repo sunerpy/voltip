@@ -193,6 +193,12 @@ pub enum UiEvent {
         /// The notice; `None` once it is gone.
         notice: Option<RefineRetired>,
     },
+    /// The settings came to hold, or stopped holding, the keys recommended for this computer
+    /// (docs/dictation.md §39.5).
+    RecommendedKeys {
+        /// They hold them.
+        in_force: bool,
+    },
     /// The built-in service's usage and this device's record (docs/dictation.md §27), full
     /// replacement.
     Usage(crate::usage::UsageView),
@@ -494,6 +500,22 @@ pub struct HotkeyStatus {
     /// Why the 从选中文字学习 chord is not registered (conflict, pure Wayland, another chord's).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub learn_error: Option<String>,
+    /// The translation's chord actually registered (docs/dictation.md §39.4), if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub translate_registered: Option<String>,
+    /// Why the translation's chord is not registered (conflict, pure Wayland, another chord's).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub translate_error: Option<String>,
+    /// The question's chord actually registered (docs/dictation.md §39.4), if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask_registered: Option<String>,
+    /// Why the question's chord is not registered (conflict, pure Wayland, another chord's).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask_error: Option<String>,
+    /// Why the second keys of the translation and the question do not work (docs/dictation.md
+    /// §13.1): this platform cannot watch them, or no lone key is watched.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub combos_error: Option<String>,
     /// The home chord actually registered (docs/dictation.md §36), if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub home_registered: Option<String>,
@@ -548,6 +570,20 @@ pub struct HotkeyCapabilities {
     /// exists (a pure Wayland session, the phone).
     #[serde(default)]
     pub solo_keys: Vec<crate::SoloKey>,
+    /// The second keys that can join the lone key here (docs/dictation.md §13.1); empty where the
+    /// shell cannot keep them from the application in front.
+    #[serde(default)]
+    pub solo_combos: Vec<crate::SoloCombo>,
+    /// The keyboard layout types characters with the right Alt key (AltGr): it is no lone key.
+    #[serde(default)]
+    pub altgr: bool,
+    /// What a desktop or compositor shortcut runs for a translation (`… --translate-toggle`); empty
+    /// from a shell that did not say.
+    #[serde(default)]
+    pub translate_toggle_command: String,
+    /// The same for a question (`… --ask-toggle`).
+    #[serde(default)]
+    pub ask_toggle_command: String,
 }
 
 /// Snapshot of everything the UI renders.
@@ -671,9 +707,17 @@ pub struct UiState {
     /// (docs/dictation.md §3.19); `None` when there is nothing to say, or once the user closed it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refine_retired: Option<RefineRetired>,
+    /// The settings hold the keys recommended for this computer (docs/dictation.md §39.5); also
+    /// where none are recommended (the phone).
+    #[serde(default = "yes")]
+    pub recommended_keys: bool,
     /// The built-in service's usage today and this device's record (docs/dictation.md §27).
     #[serde(default)]
     pub usage: crate::usage::UsageView,
+}
+
+const fn yes() -> bool {
+    true
 }
 
 /// The built-in clean-up service turned a take's clean-up down for want of capacity
@@ -742,6 +786,7 @@ impl Default for UiState {
             mcp: crate::mcp::McpStatus::default(),
             refine_notice: None,
             refine_retired: None,
+            recommended_keys: true,
             usage: crate::usage::UsageView::default(),
         }
     }
@@ -881,6 +926,10 @@ impl UiState {
             CoreEvent::RefineRetired(notice) => {
                 self.refine_retired = notice;
                 UiEvent::RefineRetired { notice }
+            }
+            CoreEvent::RecommendedKeys(in_force) => {
+                self.recommended_keys = in_force;
+                UiEvent::RecommendedKeys { in_force }
             }
             CoreEvent::Usage(usage) => {
                 self.usage = usage.clone();

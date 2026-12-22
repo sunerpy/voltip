@@ -34,6 +34,12 @@
 //! selection by it, and the injector pastes the result over the selection. Edit takes ignore the
 //! output mode (always a whole take) and refuse to start without a refiner.
 //!
+//! A translation (§39.2, [`TakeKind::Translate`]) is a dictation whose clean-up always runs and
+//! writes in the target language; a question (§39.3, [`TakeKind::Ask`]) reads the selection like a
+//! voice edit when there is one, and its answer is shown or replaces the selection. While a take
+//! records it can turn from one of the three into another ([`DictationEngine::retarget`], §39.4):
+//! the capture, the recording and the timeline go on, only what happens to the text changes.
+//!
 //! The output mode (§12) decides where the final text comes from. `whole_take` (the default):
 //! every failure on the live path degrades the preview and nothing else, the text comes from the
 //! whole take. `streaming_final`: the flushed stream (committed sentences + tail) *is* the text and
@@ -59,11 +65,11 @@ use super::fallback::{ChainPolicy, FallbackRefiner, FallbackTranscriber, Link, Q
 use super::insert_check::Expected;
 use super::long::{self, EnergySegmenter};
 use super::ports::{
-    AsrNote, AudioSource, CONFIRM_WITHIN, Capture, CaptureOptions, ClipboardCode, DWELL, DWELL_WITH_TEXT, DictationError, FocusFollow, FocusReader, FocusWatch,
-    ForegroundApp, ForegroundProbe, GateCancel, InjectNote, Injection, Injector, InsertCheck, InsertGate, InsertSession, Inserted, LIVE_CHUNK_SAMPLES,
-    LevelFrame, LivePcm, MAX_EDIT_SELECTION_CHARS, MAX_RECORDING, MIN_RECORDING, PARTIAL_THROTTLE, PCM_SAMPLE_RATE_HZ, PcmStream, Receipt, Recording,
-    RefineContext, RefineHints, Refiner, Segment, Segmenter, SegmenterFactory, SelectionTiming, ServiceProbe, Settled, StreamEvent, StreamFinal,
-    StreamingSession, StreamingTranscriber, SwitchReason, Transcriber, Transcript, UnconfirmedWhy, Via, done_dwell, max_recording,
+    AskRoute, Asked, AsrNote, AudioSource, CONFIRM_WITHIN, Capture, CaptureOptions, ClipboardCode, DWELL, DWELL_WITH_TEXT, DictationError, FocusFollow,
+    FocusReader, FocusWatch, ForegroundApp, ForegroundProbe, GateCancel, InjectNote, Injection, Injector, InsertCheck, InsertGate, InsertSession, Inserted,
+    LIVE_CHUNK_SAMPLES, LevelFrame, LivePcm, MAX_EDIT_SELECTION_CHARS, MAX_RECORDING, MIN_RECORDING, PARTIAL_THROTTLE, PCM_SAMPLE_RATE_HZ, PcmStream, Receipt,
+    Recording, RefineContext, RefineHints, Refined, Refiner, Segment, Segmenter, SegmenterFactory, SelectionTiming, ServiceProbe, Settled, StreamEvent,
+    StreamFinal, StreamingSession, StreamingTranscriber, SwitchReason, Transcriber, Transcript, UnconfirmedWhy, Via, done_dwell, max_recording,
 };
 use super::redecode::RedecodeStreaming;
 use super::tee;
@@ -454,13 +460,28 @@ pub struct PipelineOutcome {
     pub refine_fallback: Option<SwitchReason>,
     /// Which dictionary entries and rules fired (docs/dictation.md §16.3).
     pub vocabulary: VocabularyHits,
-    /// Injection outcome.
-    pub injection: Result<Injection, DictationError>,
+    /// What became of the text.
+    pub delivered: Delivered,
     /// What the insert check found after the paste (docs/dictation.md §28); `None` when none ran.
     pub check: Option<InsertCheck>,
-    /// A voice edit's instruction and selection (docs/dictation.md §19); `None` for dictation.
+    /// The spoken instruction and the selection a rewrite replaced: a voice edit's (docs/dictation.md
+    /// §19), or a question's that asked for one (§39.3); `None` otherwise.
     /// Boxed: two strings would make every `Internal` notification this much larger.
     pub edit: Option<Box<EditRecord>>,
+}
+
+/// What became of a pipeline's text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Delivered {
+    /// It went to the injector, or was kept from it: the injection outcome.
+    Sent(Result<Injection, DictationError>),
+    /// A question's answer (docs/dictation.md §39.3): shown, neither typed nor copied.
+    Shown {
+        /// The question as it was asked (the dictionary's corrections applied).
+        question: String,
+        /// The answer stopped at the model's output limit.
+        truncated: bool,
+    },
 }
 
 /// What a home take's run produced once Home Assistant answered (docs/dictation.md §36). `Debug`
@@ -521,6 +542,9 @@ pub struct Retake {
     pub duration_ms: u64,
     /// The application it was recorded in, when known.
     pub app: Option<AppRef>,
+    /// What it was recorded for: a translation is translated again (docs/dictation.md §39.2),
+    /// anything else is recognised as a dictation.
+    pub kind: TakeKind,
     /// Other models than the settings', for this take only (§26.4; [`DictationEngine::clients_for`]).
     pub clients: Option<TakeClients>,
 }
@@ -760,7 +784,7 @@ struct LiveInject {
     seen: usize,
 }
 
-/// Where a voice edit's selection is (docs/dictation.md §19).
+/// Where the selection of a voice edit (docs/dictation.md §19) or a question (§39.3) is.
 enum SelectionState {
     /// Not copied yet: the copy waits for the hotkey's key to come up ([`SelectionTiming::AfterKeyUp`]).
     Pending,
@@ -768,11 +792,15 @@ enum SelectionState {
     Copying,
     /// The original text and its length in Unicode scalar values.
     Ready { text: String, chars: usize },
+    /// A question about nothing selected: no selection, one that could not be read, or a terminal
+    /// in front, whose selection is not copied. A voice edit ends there instead.
+    Absent,
 }
 
-/// A voice edit take's state (docs/dictation.md §19).
+/// The selection of a take that works on one: a voice edit's (docs/dictation.md §19) or a
+/// question's (§39.3).
 struct EditTake {
-    /// The edit hotkey's modifiers the user may still hold when the copy chord goes out.
+    /// The hotkey's modifiers the user may still hold when the copy chord goes out.
     held: Vec<Modifier>,
     selection: SelectionState,
     /// The foreground probe answered (or there is none): the terminal guard (§19.2) has had its
@@ -784,6 +812,32 @@ struct EditTake {
 
 /// The message of an edit take refused for want of an LLM.
 pub const EDIT_NEEDS_REFINE: &str = concat!("语音编辑需要 AI 服务，目前尚未配置。请在", crate::engines::models_page!("AI 模型"), "添加并设为当前");
+
+/// The message of a translation refused for want of an LLM (docs/dictation.md §39.2).
+pub const TRANSLATE_NEEDS_AI: &str = "翻译需要 AI 服务，目前尚未配置。请在「AI 模型」页添加并设为当前";
+
+/// The message of a question refused for want of an LLM (docs/dictation.md §39.3).
+pub const ASK_NEEDS_AI: &str = "提问需要 AI 服务，目前尚未配置。请在「AI 模型」页添加并设为当前";
+
+/// The message of a translation the service answered with nothing (docs/dictation.md §39.2).
+const TRANSLATION_EMPTY: &str = "没有得到译文";
+
+/// The message of a translation over the built-in service's limit (docs/dictation.md §22, §39.2).
+const TRANSLATION_TOO_LONG: &str = "文字过长，内置服务无法翻译";
+
+/// Why a running take cannot turn into another kind (docs/dictation.md §39.4).
+pub mod switch {
+    /// Nothing is recording.
+    pub const NOT_LISTENING: &str = "没有正在进行的录音，无法切换用途";
+    /// The take, or what was asked for, is a voice edit or a home command.
+    pub const OTHER_KIND: &str = "语音编辑和家居指令不能切换用途";
+    /// The take comes from a paired phone.
+    pub const PHONE: &str = "来自手机的听写不能切换用途";
+    /// The take is past the part of a recording that stays in memory.
+    pub const LONG: &str = "录音已超过 2 分钟，不能切换用途";
+    /// 边说边输入 typed a part of the text already.
+    pub const TYPED: &str = "已经输入了一部分文字，不能再切换用途";
+}
 
 /// Where one segment of a long take is (docs/dictation.md §22).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -902,8 +956,18 @@ struct Take {
     /// `asr_ms` once the streaming text is complete.
     asr_ms: u64,
     inject: LiveInject,
-    /// The dictionary / rules snapshot this run uses from start to finish (docs/dictation.md §16.3).
+    /// The dictionary / rules snapshot this run uses from start to finish (docs/dictation.md §16.3),
+    /// with the scene's terms.
     vocabulary: Arc<Vocabulary>,
+    /// The snapshot without a scene's terms: what the take goes back to when it turns into another
+    /// kind (docs/dictation.md §39.4).
+    base_vocabulary: Arc<Vocabulary>,
+    /// The device was asked to open: what the take records and how it is recognised is settled, a
+    /// scene's or another kind's output mode no longer changes it.
+    opened: bool,
+    /// A translation's target language, as it stood when the recording ended (docs/dictation.md
+    /// §39.2); `None` while it may still change.
+    translate_target: Option<String>,
     /// The scene list this run matches against (docs/dictation.md §18), taken at `start`.
     scenes: Arc<Vec<Scene>>,
     /// The engines' preset and the custom presets (docs/dictation.md §21), taken at `start`: a
@@ -918,8 +982,14 @@ struct Take {
     app: Option<ForegroundApp>,
     /// The scene the run matched; its overrides apply to this run only.
     scene: Option<Scene>,
-    /// The voice edit's selection (docs/dictation.md §19); `None` for a dictation take.
+    /// The selection of a voice edit (docs/dictation.md §19) or a question (§39.3); `None` for the
+    /// other takes.
     edit: Option<EditTake>,
+    /// The injector is copying a selection for this take. A question that turned into something
+    /// else and back takes that copy instead of asking for another.
+    copying: bool,
+    /// A question's recording or text, until its selection is settled too (docs/dictation.md §39.3).
+    question: Option<PipelineInput>,
     /// A home take's Home Assistant, taken at `start` (docs/dictation.md §36): the command goes
     /// there; `None` for the other takes.
     home: Option<HomeLink>,
@@ -991,7 +1061,10 @@ impl Take {
             finalize_started: None,
             asr_ms: 0,
             inject: LiveInject::default(),
+            base_vocabulary: vocabulary.clone(),
             vocabulary,
+            opened: false,
+            translate_target: None,
             scenes,
             preset,
             presets,
@@ -1000,6 +1073,8 @@ impl Take {
             app: None,
             scene: None,
             edit: None,
+            copying: false,
+            question: None,
             home: None,
             source: None,
             long_requested: false,
@@ -1081,6 +1156,9 @@ pub struct DictationEngine {
     chinese_script: ChineseScript,
     /// `EngineSettings.output_language` of the last configuration (docs/dictation.md §21.7).
     output_language: Option<String>,
+    /// `Settings.translate_target` (docs/dictation.md §39.2; set by the runtime): the language of
+    /// the translations whose recording has not ended yet.
+    translate_target: String,
     refine_enabled: bool,
     /// `EngineSettings.refine_preset` of the last configuration (docs/dictation.md §21).
     refine_preset: PresetId,
@@ -1152,6 +1230,7 @@ struct OrphanKeep {
     id: Uuid,
     at_ms: u64,
     app: Option<AppRef>,
+    kind: TakeKind,
     status: KeptStatus,
 }
 
@@ -1282,10 +1361,15 @@ pub fn engine_clients(
 /// Whether a take of `kind` records the same whatever scene the application in front matches
 /// (docs/dictation.md §30.2), so its device may open while the foreground probe still runs: a
 /// dictation, while no enabled scene may change the output mode (which decides the capture of a
-/// phone's take and the streaming path of every take). A voice edit's device waits: a terminal in
-/// front refuses the take before anything is opened (§19.2).
+/// phone's take and the streaming path of every take). A translation is always recognised whole and
+/// a question matches no scene (§39), so theirs open at once. A voice edit's device waits: a
+/// terminal in front refuses the take before anything is opened (§19.2).
 pub fn capture_independent_of_scene(scenes: &[Scene], kind: TakeKind) -> bool {
-    kind == TakeKind::Dictation && !scenes.iter().any(|scene| scene.enabled && scene.overrides.output_mode.is_some())
+    match kind {
+        TakeKind::Dictation => !scenes.iter().any(|scene| scene.enabled && scene.overrides.output_mode.is_some()),
+        TakeKind::Translate | TakeKind::Ask => true,
+        TakeKind::Edit | TakeKind::Home => false,
+    }
 }
 
 /// Stop a capture nobody wants any more (device release), off the core task.
@@ -1355,6 +1439,7 @@ impl DictationEngine {
             language: engines.language.clone(),
             chinese_script: engines.chinese_script,
             output_language: engines.output_language.clone(),
+            translate_target: crate::settings::DEFAULT_TRANSLATE_TARGET.to_owned(),
             refine_enabled: engines.refine_enabled,
             refine_preset: engines.refine_preset,
             asr_model: engines.asr_model.clone(),
@@ -1397,6 +1482,12 @@ impl DictationEngine {
     /// already going keeps the list it started with.
     pub fn set_scenes(&mut self, scenes: Arc<Vec<Scene>>) {
         self.scenes = scenes;
+    }
+
+    /// `Settings.translate_target` (docs/dictation.md §39.2): the language translations are written
+    /// in, the running one included as long as its recording has not ended.
+    pub fn set_translate_target(&mut self, target: String) {
+        self.translate_target = target;
     }
 
     /// The custom presets the runs that start from now on resolve against (docs/dictation.md §21);
@@ -1548,6 +1639,9 @@ impl DictationEngine {
             DictationPhase::Failed { text: Some(_), .. } | DictationPhase::Failed { code: FailureCode::Home, .. } => true,
             // No speech is no card (the table of §28), even with its recording kept.
             DictationPhase::Failed { text: None, code, .. } => *code != FailureCode::NoSpeech && self.status.recording.is_some(),
+            // A question's answer stays by itself (docs/dictation.md §39.3), whatever 识别结果卡片
+            // 常驻 says.
+            DictationPhase::Replied { .. } => false,
             DictationPhase::Idle | DictationPhase::Listening { .. } | DictationPhase::Processing { .. } | DictationPhase::Cancelled { .. } => false,
         }
     }
@@ -1748,6 +1842,176 @@ impl DictationEngine {
         self.begin(TakeKind::Home, Vec::new(), None, UsageOrigin::ThisDevice)
     }
 
+    /// A translation (docs/dictation.md §39.2): [`DictationEngine::start`] for a dictation inserted
+    /// in the target language ([`DictationEngine::set_translate_target`]). The AI service writes it
+    /// whatever the clean-up switches say, over the whole take; when it cannot, nothing is inserted
+    /// and the take fails with what was said. Without a refiner the take fails at once with
+    /// `translate_unavailable` and the microphone stays closed.
+    pub fn start_translate(&mut self) -> Result<Vec<Effect>, DictationError> {
+        self.begin(TakeKind::Translate, Vec::new(), None, UsageOrigin::ThisDevice)
+    }
+
+    /// A question (docs/dictation.md §39.3): the microphone opens for it, and the foreground
+    /// application's selection is copied as for a voice edit ([`DictationEngine::start_edit`], the
+    /// same `held` and [`DictationEngine::capture_selection`]) — nothing selected, or a terminal in
+    /// front, makes it a question about nothing selected. Without a refiner the take fails at once
+    /// with `ask_unavailable` and the microphone stays closed.
+    pub fn start_ask(&mut self, held: Vec<Modifier>) -> Result<Vec<Effect>, DictationError> {
+        self.begin(TakeKind::Ask, held, None, UsageOrigin::ThisDevice)
+    }
+
+    /// Turn the take that is recording into one of `kind` (docs/dictation.md §39.4): the same
+    /// session goes on with the same capture, so not a sample is lost; the application in front,
+    /// the timeline and the lock stay. What changes is what happens to the text, for which the
+    /// scene is matched again. A question copies the selection once the runtime asks
+    /// ([`DictationEngine::capture_selection`], with `held` as in [`DictationEngine::start_ask`]);
+    /// turning away from one forgets it. The same kind again changes nothing.
+    ///
+    /// Refused, with the take going on as it was: outside `Listening`; for a voice edit, a home
+    /// command and a paired phone's take; past the first two minutes of a long recording; once
+    /// 边说边输入 typed something; and without the AI service `kind` needs
+    /// ([`DictationError::TranslateUnavailable`], [`DictationError::AskUnavailable`]).
+    pub fn retarget(&mut self, kind: TakeKind, held: Vec<Modifier>) -> Result<Vec<Effect>, DictationError> {
+        if !matches!(self.status.phase, DictationPhase::Listening { .. }) {
+            return Err(DictationError::Switch(switch::NOT_LISTENING));
+        }
+        let from = self.status.kind;
+        if from == kind {
+            return Ok(Vec::new());
+        }
+        if !from.is_switchable() || !kind.is_switchable() {
+            return Err(DictationError::Switch(switch::OTHER_KIND));
+        }
+        if self.take.source.is_some() {
+            return Err(DictationError::Switch(switch::PHONE));
+        }
+        if self.take.long.as_ref().is_some_and(LongTake::past_in_memory) {
+            return Err(DictationError::Switch(switch::LONG));
+        }
+        if self.typed_live() {
+            return Err(DictationError::Switch(switch::TYPED));
+        }
+        self.check_ai(kind)?;
+        let session = self.status.session;
+        self.status.kind = kind;
+        self.take.edit = None;
+        self.status.has_selection = false;
+        self.take.scene = None;
+        self.take.vocabulary = self.take.base_vocabulary.clone();
+        let effects = self.switch_mode(kind);
+        if kind == TakeKind::Ask {
+            self.take.edit = Some(EditTake { held, selection: SelectionState::Pending, app_known: false, copy_wanted: false });
+            if self.take.probe.is_none() {
+                // The probe answered before (or there is none): what is in front is known.
+                let app = self.take.app.clone();
+                let _ = self.guard_selection(app.as_ref());
+            }
+        } else if let Some(scene) = self.matched_scene() {
+            self.apply_scene(scene);
+        }
+        if let Some(context) = &mut self.status.context {
+            context.scene = self.take.scene.as_ref().map(Scene::to_ref);
+        }
+        // The words on the pill are the take's text only while its stream writes it.
+        let streaming = self.take.mode.is_streaming() && !self.text_hidden();
+        if let DictationPhase::Listening { live: Some(live), .. } = &mut self.status.phase {
+            (live.streaming, live.injected, live.switched) = (streaming, 0, false);
+        }
+        tracing::info!(session, from = from.as_str(), to = kind.as_str(), mode = self.take.mode.as_str(), "the take goes on for another purpose");
+        let mut out = vec![Effect::Status(Box::new(self.status.clone()))];
+        out.extend(effects);
+        Ok(out)
+    }
+
+    /// End the recording take with `error`, as when a second key asked for a kind that cannot run
+    /// (docs/dictation.md §39.4): the microphone closes, nothing is recognised.
+    pub fn refuse(&mut self, error: &DictationError) -> Vec<Effect> {
+        if matches!(self.status.phase, DictationPhase::Listening { .. }) { self.abort_take(error) } else { Vec::new() }
+    }
+
+    /// 边说边输入 typed a sentence, is typing one, or lost its stream after some: the text of this
+    /// take is spoken for.
+    fn typed_live(&self) -> bool {
+        let li = &self.take.inject;
+        self.take.mode == OutputMode::LiveInject && (li.pasted > 0 || li.in_flight.is_some() || (self.take.live_error.is_some() && !li.segments.is_empty()))
+    }
+
+    /// The LLM `kind` cannot do without is configured.
+    fn check_ai(&self, kind: TakeKind) -> Result<(), DictationError> {
+        if self.refiner.is_some() {
+            return Ok(());
+        }
+        match kind {
+            TakeKind::Dictation | TakeKind::Home => Ok(()),
+            TakeKind::Edit => Err(DictationError::EditUnavailable(EDIT_NEEDS_REFINE.to_owned())),
+            TakeKind::Translate => Err(DictationError::TranslateUnavailable(TRANSLATE_NEEDS_AI.to_owned())),
+            TakeKind::Ask => Err(DictationError::AskUnavailable(ASK_NEEDS_AI.to_owned())),
+        }
+    }
+
+    /// The output mode of a take that turns into `kind` while it records. Before the device opens it
+    /// is `kind`'s own. After that a translation and a question take their text from the whole
+    /// recording, which is complete whatever was streamed so far (a realtime model's stream is its
+    /// text either way, as for a whole take, §11.9); a take that turns back into a dictation keeps
+    /// that and never begins to type.
+    fn switch_mode(&mut self, kind: TakeKind) -> Vec<Effect> {
+        if !self.take.opened {
+            let mode = if kind == TakeKind::Dictation { self.effective_output_mode().0 } else { self.whole_mode() };
+            (self.take.requested, self.take.mode, self.take.live_error) = (mode, mode, None);
+            return Vec::new();
+        }
+        if kind == TakeKind::Dictation || !self.take.mode.is_streaming() {
+            return Vec::new();
+        }
+        if self.take.mode == OutputMode::LiveInject {
+            // Nothing was typed: sentences that waited for the key are dropped with the mode.
+            self.end_live_session(true);
+            self.take.inject = LiveInject::default();
+        }
+        let mode = self.whole_mode();
+        (self.take.requested, self.take.mode, self.take.live_error) = (mode, mode, None);
+        if mode == OutputMode::WholeTake && self.take.long.is_some() { self.long_fallback(0) } else { Vec::new() }
+    }
+
+    /// What `whole_take` runs as now (docs/dictation.md §11.9).
+    fn whole_mode(&self) -> OutputMode {
+        self.resolve_output_mode(OutputMode::WholeTake).0
+    }
+
+    /// The scene the take runs with, as far as its application is known: the one it matches, or on a
+    /// shell without a probe the one the user picked. A question matches none (docs/dictation.md
+    /// §39.3).
+    fn matched_scene(&self) -> Option<Scene> {
+        if !self.status.kind.is_dictated() {
+            return None;
+        }
+        match (&self.take.app, &self.probe) {
+            (Some(app), _) => match_scene(&self.take.scenes, app).cloned(),
+            (None, None) => self.pinned_scene.and_then(|id| self.take.scenes.iter().find(|s| s.id == id)).cloned(),
+            (None, Some(_)) => None,
+        }
+    }
+
+    /// `app` is in front, as the probe answered (`None`: nothing it can name): a take that works on
+    /// a selection may copy it from now on — but not from a terminal, whose selection is program
+    /// output (docs/dictation.md §19.2). A voice edit cannot run there; a question goes on without
+    /// a selection (§39.3).
+    fn guard_selection(&mut self, app: Option<&ForegroundApp>) -> Result<(), DictationError> {
+        let session = self.status.session;
+        let terminal = app.filter(|a| self.injector.is_terminal_app(&a.app_id)).map(|a| a.app_id.clone());
+        let Some(edit) = self.take.edit.as_mut() else { return Ok(()) };
+        if let Some(terminal) = terminal {
+            if self.status.kind == TakeKind::Edit {
+                tracing::warn!(session, app = %terminal, "edit take refused: a terminal is in front");
+                return Err(DictationError::EditInTerminal);
+            }
+            tracing::info!(session, app = %terminal, "a terminal is in front: the question goes without a selection");
+            edit.selection = SelectionState::Absent;
+        }
+        edit.app_known = true;
+        Ok(())
+    }
+
     /// Recognise a kept recording again (docs/dictation.md §26): a dictation take without a
     /// capture that starts in `Processing`. It runs with the scene of the application the
     /// recording was made in (its output mode aside: the recording is whole), and its text goes to
@@ -1763,7 +2027,11 @@ impl DictationEngine {
         // docs/dictation.md §35.10: a new take is under way; the last one's field is not followed.
         self.drop_follow();
         self.status.session += 1;
-        self.status.kind = TakeKind::Dictation;
+        // §39.2: a translation is translated again, unless this retake was asked for without the
+        // AI service: then it is what was said.
+        let translate = retake.kind == TakeKind::Translate && retake.clients.as_ref().and_then(|c| c.refine) != Some(false);
+        self.status.kind = if translate { TakeKind::Translate } else { TakeKind::Dictation };
+        self.status.has_selection = false;
         let session = self.status.session;
         self.take = Take::with_presets(
             OutputMode::WholeTake,
@@ -1773,6 +2041,7 @@ impl DictationEngine {
             self.context_sharing,
         );
         self.take.output_language = self.output_language.clone();
+        self.take.translate_target = Some(self.translate_target.clone());
         self.take.kept = Some(retake.recording);
         self.take.retake = true;
         self.take.clients = retake.clients;
@@ -1898,8 +2167,8 @@ impl DictationEngine {
         }
     }
 
-    /// Copy the selection of the current edit take now (docs/dictation.md §19); the result arrives
-    /// as [`Internal::SelectionCopied`]. A no-op unless the take is an edit take that is still
+    /// Copy the selection of the current edit take or question now (docs/dictation.md §19, §39.3);
+    /// the result arrives as [`Internal::SelectionCopied`]. A no-op unless the take is one that is still
     /// listening or processing and has not copied yet — the runtime may call it at the press,
     /// after the key-up and before a stop without keeping count.
     pub fn capture_selection(&mut self) {
@@ -1917,6 +2186,10 @@ impl DictationEngine {
             return;
         }
         edit.selection = SelectionState::Copying;
+        if std::mem::replace(&mut self.take.copying, true) {
+            // The copy an earlier turn of this take asked for is still out: its answer serves.
+            return;
+        }
         let held = edit.held.clone();
         let (session, injector, tx) = (self.status.session, self.injector.clone(), self.internal.clone());
         tracing::debug!(session, ?held, "copying the selection");
@@ -1956,6 +2229,12 @@ impl DictationEngine {
                 tracing::info!(session, kind = kind.as_str(), "a whole take whatever the output mode");
                 OutputMode::WholeTake
             }
+            // §39: a whole take as a dictation has it, so a realtime model's stream is the text.
+            TakeKind::Translate | TakeKind::Ask => {
+                let mode = self.whole_mode();
+                tracing::info!(session, kind = kind.as_str(), mode = mode.as_str(), "a whole take whatever the output mode");
+                mode
+            }
         };
         self.take = Take::with_presets(mode, self.vocabulary.clone(), self.scenes.clone(), (self.refine_preset, self.presets.clone()), self.context_sharing);
         self.take.output_language = self.output_language.clone();
@@ -1969,20 +2248,18 @@ impl DictationEngine {
         self.status.segments = None;
         self.status.recording = None;
         self.status.retake = false;
+        self.status.has_selection = false;
         // docs/dictation.md §22: the pill names where the take records from.
-        let recorded = match kind {
-            TakeKind::Dictation => self.recording.source,
-            TakeKind::Edit | TakeKind::Home => RecordingSource::Microphone,
-        };
+        let recorded = if kind.is_dictated() { self.recording.source } else { RecordingSource::Microphone };
         self.status.source = local.then_some(recorded);
-        if kind == TakeKind::Edit {
-            if self.refiner.is_none() {
-                tracing::warn!(session, "edit take refused: no LLM is configured");
-                if let Mic::Open(capture) = std::mem::replace(&mut *self.mic.lock(), Mic::Closed) {
-                    release(capture);
-                }
-                return Ok(self.fail(&DictationError::EditUnavailable(EDIT_NEEDS_REFINE.to_owned()), None));
+        if let Err(e) = self.check_ai(kind) {
+            tracing::warn!(session, kind = kind.as_str(), "take refused: no LLM is configured");
+            if let Mic::Open(capture) = std::mem::replace(&mut *self.mic.lock(), Mic::Closed) {
+                release(capture);
             }
+            return Ok(self.fail(&e, None));
+        }
+        if kind.reads_selection() {
             self.take.edit = Some(EditTake { held, selection: SelectionState::Pending, app_known: self.probe.is_none(), copy_wanted: false });
         }
         if kind == TakeKind::Home {
@@ -2023,10 +2300,9 @@ impl DictationEngine {
             }
             None => {
                 // No probe (the phone): the scene the user picked, chosen before the capture opens
-                // like a matched one (user decision 2026-10-01). A dictation's only: a home take
-                // opens the device at once, without a scene.
-                let pinned = self.pinned_scene.and_then(|id| self.take.scenes.iter().find(|s| s.id == id)).cloned();
-                if let (TakeKind::Dictation, Some(scene)) = (self.status.kind, pinned) {
+                // like a matched one. A dictation's only, translated or not: a home take opens the
+                // device at once, without a scene.
+                if let Some(scene) = self.matched_scene() {
                     tracing::info!(session, scene = %scene.id, "pinned scene");
                     self.apply_scene(scene);
                 }
@@ -2072,15 +2348,18 @@ impl DictationEngine {
         match (self.status.kind, self.take.source.is_some()) {
             (_, true) => CaptureOptions { live, max_duration: max_recording(self.take.mode), ..CaptureOptions::default() },
             // §30.3: a voice edit's instruction is spoken into the microphone too, and so is a home
-            // take's command, with the same cap (§36).
-            (TakeKind::Edit | TakeKind::Home, false) => CaptureOptions { live, ready_cue: self.recording.ready_sound, ..CaptureOptions::default() },
-            (TakeKind::Dictation, false) => CaptureOptions::dictation(&self.recording, live),
+            // take's command, with the same cap (§36), and a question (§39.3).
+            (TakeKind::Edit | TakeKind::Home | TakeKind::Ask, false) => {
+                CaptureOptions { live, ready_cue: self.recording.ready_sound, ..CaptureOptions::default() }
+            }
+            (TakeKind::Dictation | TakeKind::Translate, false) => CaptureOptions::dictation(&self.recording, live),
         }
     }
 
     /// Open the device for the current session on a blocking thread ([`Internal::CaptureStarted`]
     /// follows), with the take's capture options, and arm the auto-stop while listening.
     fn open_capture(&mut self) {
+        self.take.opened = true;
         let session = self.status.session;
         let levels = self.levels.clone();
         let on_level: Box<dyn Fn(LevelFrame) + Send> = Box::new(move |frame| {
@@ -2139,9 +2418,16 @@ impl DictationEngine {
             // Not waiting for a probe (a duplicate answer): nothing to do.
             None => return Vec::new(),
             Some(ProbeWait::Alongside) => {
+                if !matches!(self.status.phase, DictationPhase::Listening { .. } | DictationPhase::Processing { .. }) {
+                    return self.start_waiting_preview();
+                }
+                if let Err(e) = self.guard_selection(app.clone().and_then(ForegroundApp::sanitized).as_ref()) {
+                    return self.abort_take(&e);
+                }
                 // A release that came before the answer runs without a scene, as below.
                 let mut effects = if self.scene_still_open() { self.apply_context(app) } else { Vec::new() };
                 effects.extend(self.start_waiting_preview());
+                effects.extend(self.selection_guarded());
                 return effects;
             }
             Some(ProbeWait::First) => {}
@@ -2156,26 +2442,27 @@ impl DictationEngine {
             *self.mic.lock() = Mic::Closed;
             return Vec::new();
         }
-        if let Some(edit) = self.take.edit.as_mut() {
-            // §19.2: a terminal's selection is program output, nothing a rewrite can replace. In a
-            // terminal the take ends here — no key pressed, the device never opened — whether it is
-            // still listening or a quick stop came first.
-            let terminal = app.clone().and_then(ForegroundApp::sanitized).filter(|a| self.injector.is_terminal_app(&a.app_id));
-            if let Some(terminal) = terminal {
-                tracing::warn!(session, app = %terminal.app_id, "edit take refused: a terminal is in front");
-                *self.mic.lock() = Mic::Closed;
-                return self.fail(&DictationError::EditInTerminal, None);
-            }
-            edit.app_known = true;
+        // §19.2: a terminal's selection is program output, nothing a rewrite can replace. In a
+        // terminal a voice edit ends here — no key pressed, the device never opened — whether it is
+        // still listening or a quick stop came first.
+        if let Err(e) = self.guard_selection(app.clone().and_then(ForegroundApp::sanitized).as_ref()) {
+            *self.mic.lock() = Mic::Closed;
+            return self.fail(&e, None);
         }
         // A release that came before the answer (a tap quicker than the probe) runs without a scene.
-        let effects = if self.scene_still_open() { self.apply_context(app) } else { Vec::new() };
+        let mut effects = if self.scene_still_open() { self.apply_context(app) } else { Vec::new() };
         self.open_capture();
+        effects.extend(self.selection_guarded());
+        effects
+    }
+
+    /// The probe answered ([`DictationEngine::guard_selection`]): the copy asked for while it ran
+    /// goes out now, and a question that needs none and has its text goes on.
+    fn selection_guarded(&mut self) -> Vec<Effect> {
         if self.take.edit.as_ref().is_some_and(|e| e.copy_wanted) {
-            // The copy asked for while the probe ran goes out now.
             self.capture_selection();
         }
-        effects
+        self.try_run_ask()
     }
 
     /// Whether the probe's answer may still pick this take's scene: it is listening and the key was
@@ -2231,14 +2518,12 @@ impl DictationEngine {
             tracing::debug!(session, "no foreground application; the take runs with the global settings");
             return Vec::new();
         };
-        let scene = match self.status.kind {
-            TakeKind::Dictation => match_scene(&self.take.scenes, &app).cloned(),
-            // A home take's command goes to Home Assistant whatever is in front (§36).
-            TakeKind::Edit | TakeKind::Home => None,
-        };
+        self.take.app = Some(app.clone());
+        // A home take's command goes to Home Assistant whatever is in front (§36), a question's
+        // answer is no dictated text (§39.3).
+        let scene = self.matched_scene();
         tracing::info!(session, app = %app.app_id, scene = ?scene.as_ref().map(|s| s.id), "take context");
         self.status.context = Some(TakeContext { app: AppRef { id: app.app_id.clone(), name: app.name.clone() }, scene: scene.as_ref().map(Scene::to_ref) });
-        self.take.app = Some(app);
         if let Some(scene) = scene {
             self.apply_scene(scene);
         }
@@ -2246,11 +2531,14 @@ impl DictationEngine {
     }
 
     /// Apply `scene` to this take: the output mode now (it decides the capture), the built-in
-    /// scene's term pack, the rest where it is used.
+    /// scene's term pack, the rest where it is used. The mode is a dictation's (a translation is a
+    /// whole take, docs/dictation.md §39.2), and only before the device opened: one that turned back
+    /// into a dictation while it records keeps what it records with (§39.4).
     fn apply_scene(&mut self, scene: Scene) {
         let session = self.status.session;
         let scene = Some(scene);
-        if let Some(requested) = scene.as_ref().and_then(|s| s.overrides.output_mode) {
+        let takes_mode = self.status.kind == TakeKind::Dictation && !self.take.opened;
+        if let Some(requested) = scene.as_ref().filter(|_| takes_mode).and_then(|s| s.overrides.output_mode) {
             let (mode, reason) = self.resolve_output_mode(requested);
             self.take.requested = requested;
             self.take.mode = mode;
@@ -2279,14 +2567,13 @@ impl DictationEngine {
         self.take.scene = scene;
     }
 
-    /// The take's language hint: the scene's (`auto` = none), else the engines'.
     /// The window this take's text must still go to (docs/dictation.md §14.3): the one in front
-    /// at its start, checked for a voice edit always and for a dictation that pastes unless the
+    /// at its start, checked for a rewrite of the selection always and for a dictation that pastes unless the
     /// take runs with `switched_window = paste_here`. A dictation with `inject = clipboard_only`
     /// only copies, whatever window is in front.
     fn target(&self) -> Target {
         let pastes = self.take.inject_mode == InjectMode::Paste && self.take.switched_window == SwitchedWindow::CopyOnly;
-        let check = self.status.kind == TakeKind::Edit || pastes;
+        let check = self.status.kind.reads_selection() || pastes;
         match (&self.take.app, &self.probe) {
             (Some(app), Some(probe)) if check => Target { expected: Some(app.clone()), probe: Some(probe.clone()) },
             _ => Target::none(),
@@ -2302,7 +2589,7 @@ impl DictationEngine {
         let check = (self.insert_check && self.take.inject_mode == InjectMode::Paste).then(|| self.injector.focus_reader()).flatten();
         // §35.10: a dictation's written paste keeps its control for the runtime, under this take
         // and generation.
-        let follow = (self.follow_edits && check.is_some() && self.status.kind == TakeKind::Dictation).then(|| FollowKeep {
+        let follow = (self.follow_edits && check.is_some() && self.status.kind.is_dictated()).then(|| FollowKeep {
             slot: self.follow_slot.clone(),
             session: self.status.session,
             generation: self.follow_slot.generation(),
@@ -2321,7 +2608,7 @@ impl DictationEngine {
             && self.follow_edits
             && self.insert_check
             && self.status.session == session
-            && self.status.kind == TakeKind::Dictation;
+            && self.status.kind.is_dictated();
         wanted.then_some(pending.follow)
     }
 
@@ -2332,6 +2619,7 @@ impl DictationEngine {
         self.follow_slot.renew();
     }
 
+    /// The take's language hint: the scene's (`auto` = none), else the engines'.
     fn take_language(&self) -> Option<String> {
         match self.take.scene.as_ref().and_then(|s| s.overrides.language.as_deref()) {
             Some(LANGUAGE_AUTO) => None,
@@ -2346,8 +2634,15 @@ impl DictationEngine {
     }
 
     /// The language the take's clean-up writes in (docs/dictation.md §21.7): the scene's
-    /// (`source` = the speaker's own), else the engines' as of `start`.
+    /// (`source` = the speaker's own), else the engines' as of `start`; a translation's target
+    /// language before either (§39.2). A question is answered in its own language, or the one it
+    /// names (§39.3).
     fn take_output_language(&self) -> Option<String> {
+        match self.status.kind {
+            TakeKind::Translate => return Some(self.take.translate_target.clone().unwrap_or_else(|| self.translate_target.clone())),
+            TakeKind::Ask => return None,
+            TakeKind::Dictation | TakeKind::Edit | TakeKind::Home => {}
+        }
         match self.take.scene.as_ref().and_then(|s| s.overrides.output_language.as_deref()) {
             Some(code) => crate::engines::output_language_code(Some(code)),
             None => self.take.output_language.clone(),
@@ -2355,8 +2650,11 @@ impl DictationEngine {
     }
 
     /// Whether the take refines: the choice made for it (a 重新识别 on other models), else the
-    /// scene's switch, else the engines'.
+    /// scene's switch, else the engines'. A translation always does (docs/dictation.md §39.2).
     fn take_refine_enabled(&self) -> bool {
+        if self.status.kind == TakeKind::Translate {
+            return true;
+        }
         if let Some(refine) = self.take.clients.as_ref().and_then(|c| c.refine) {
             return refine;
         }
@@ -2445,6 +2743,8 @@ impl DictationEngine {
         self.disarm();
         // §12: the key is up by now too; 边说边输入's waiting sentences go out.
         self.set_key_held(false);
+        // §39.2: the recording ends: what it is translated into is settled.
+        self.take.translate_target = Some(self.translate_target.clone());
         // docs/dictation.md §30.1: the release, when the runtime did not say first; the recording
         // ends now.
         TimingMarks::mark(&mut self.take.timing.released);
@@ -2546,9 +2846,11 @@ impl DictationEngine {
                 let cancelled = self.cancel_live_inject();
                 Ok(self.terminal(cancelled, DWELL))
             }
-            DictationPhase::Done { .. } | DictationPhase::Answered { .. } | DictationPhase::Failed { .. } | DictationPhase::Cancelled { .. } => {
-                Ok(self.dismiss_now())
-            }
+            DictationPhase::Done { .. }
+            | DictationPhase::Answered { .. }
+            | DictationPhase::Replied { .. }
+            | DictationPhase::Failed { .. }
+            | DictationPhase::Cancelled { .. } => Ok(self.dismiss_now()),
         }
     }
 
@@ -2993,22 +3295,35 @@ impl DictationEngine {
         self.take.inject.segments = segments;
         self.take.asr_ms = self.take.finalize_ms();
         self.take.recording = None;
+        let long = self.take.long.as_ref().is_some_and(LongTake::is_long);
+        self.run_text(PipelineInput::Text { raw_text, asr_ms: self.take.asr_ms }, long)
+    }
+
+    /// The take's text, or the recording it is recognised from, is here: it goes through the
+    /// pipeline (docs/dictation.md §2, [`run_pipeline`]) — a question once its selection is settled
+    /// (§39.3). `long`: the text of a long take (§22).
+    fn run_text(&mut self, input: PipelineInput, long: bool) -> Vec<Effect> {
+        if self.status.kind == TakeKind::Ask {
+            self.take.question = Some(input);
+            return self.try_run_ask();
+        }
         let refine = self.take_refine_enabled();
         self.announce_preset(refine);
         let (refiner, refine_provider) = self.take_refiner(refine);
         let job = PipelineJob {
             session: self.status.session,
-            input: PipelineInput::Text { raw_text, asr_ms: self.take.asr_ms },
+            input,
             language: self.take_language(),
             transcriber: self.take_transcriber(),
             refiner,
             refine_provider,
             refine_requested: refine,
+            translate: self.status.kind == TakeKind::Translate,
             hints: self.refine_hints(),
             delivery: self.delivery(),
             vocabulary: self.take.vocabulary.clone(),
             script: self.take_script(),
-            long: self.take.long.as_ref().is_some_and(LongTake::is_long),
+            long,
             copy: self.take.retake,
             tx: self.internal.clone(),
         };
@@ -3333,7 +3648,7 @@ impl DictationEngine {
             refine_provider: None,
             refine_fallback: None,
             vocabulary,
-            injection,
+            delivered: Delivered::Sent(injection),
             // docs/dictation.md §28: the user watches live_inject's sentences arrive; no check.
             check: None,
             edit: None,
@@ -3341,16 +3656,29 @@ impl DictationEngine {
         self.finish_with(outcome, undelivered)
     }
 
-    /// The voice edit's copy came back (§19). An empty selection, one too long for the built-in
-    /// service or a failed copy ends the take before the instruction's final ASR and the edit.
+    /// The copy of a voice edit's or a question's selection came back (§19, §39.3). An empty
+    /// selection or a failed copy ends a voice edit before the instruction's final ASR, and makes a
+    /// question one about nothing selected; a selection too long for the built-in service ends both.
     fn on_selection_copied(&mut self, session: u64, result: Result<Option<String>, DictationError>) -> Vec<Effect> {
         let running = matches!(self.status.phase, DictationPhase::Listening { .. } | DictationPhase::Processing { .. });
-        if session != self.status.session || !running || self.take.edit.is_none() {
+        if session == self.status.session {
+            self.take.copying = false;
+        }
+        let copying = self.take.edit.as_ref().is_some_and(|e| matches!(e.selection, SelectionState::Copying));
+        if session != self.status.session || !running || !copying {
             tracing::debug!(session, "selection for a finished take dropped");
             return Vec::new();
         }
+        let ask = self.status.kind == TakeKind::Ask;
         let text = match result {
             Ok(Some(text)) if !text.trim().is_empty() => text,
+            Ok(_) | Err(_) if ask => {
+                tracing::info!(session, read = result.is_ok(), "no selection for the question");
+                if let Some(edit) = self.take.edit.as_mut() {
+                    edit.selection = SelectionState::Absent;
+                }
+                return self.try_run_ask();
+            }
             Ok(_) => {
                 tracing::info!(session, "nothing is selected; the edit take ends");
                 return self.abort_take(&DictationError::NoSelection);
@@ -3368,6 +3696,12 @@ impl DictationEngine {
         tracing::info!(session, chars, "selection copied");
         if let Some(edit) = self.take.edit.as_mut() {
             edit.selection = SelectionState::Ready { text, chars };
+        }
+        if ask {
+            self.status.has_selection = true;
+            let mut effects = vec![Effect::Status(Box::new(self.status.clone()))];
+            effects.extend(self.try_run_ask());
+            return effects;
         }
         self.try_run_edit()
     }
@@ -3427,6 +3761,51 @@ impl DictationEngine {
         self.abort_pipeline();
         self.pipeline = Some(tokio::spawn(run_edit(job)));
         effects
+    }
+
+    /// A question whose text (or the recording it is recognised from) is here and whose selection
+    /// is settled, in either order: it is recognised, brought to the script, corrected by the
+    /// dictionary and asked; the answer is shown, or replaces the selection ([`run_ask`],
+    /// docs/dictation.md §39.3).
+    fn try_run_ask(&mut self) -> Vec<Effect> {
+        if !matches!(self.status.phase, DictationPhase::Processing { .. }) || self.take.question.is_none() {
+            return Vec::new();
+        }
+        let selection = match self.take.edit.as_mut().map(|edit| &mut edit.selection) {
+            Some(SelectionState::Ready { text, chars }) => Some((std::mem::take(text), *chars)),
+            Some(SelectionState::Absent) => None,
+            Some(SelectionState::Pending | SelectionState::Copying) | None => return Vec::new(),
+        };
+        self.take.edit = None;
+        let Some(refiner) = self.refiner.clone() else {
+            // The key was removed while the take ran.
+            return self.abort_take(&DictationError::AskUnavailable(ASK_NEEDS_AI.to_owned()));
+        };
+        // The LLM can change while the user is speaking, after the copy was accepted.
+        let long_selection = selection.as_ref().is_some_and(|(_, chars)| *chars > MAX_EDIT_SELECTION_CHARS);
+        if let Some((_, chars)) = selection.as_ref().filter(|_| long_selection && !steps::personal_llm(self.refine_provider)) {
+            return self.abort_take(&DictationError::SelectionTooLong(*chars));
+        }
+        let Some(input) = self.take.question.take() else { return Vec::new() };
+        let job = AskJob {
+            session: self.status.session,
+            input,
+            selection: selection.map(|(text, _)| text),
+            long_selection,
+            stopped: self.take.timing.stopped.unwrap_or(self.take.timing.pressed),
+            language: self.take_language(),
+            transcriber: self.take_transcriber(),
+            refiner,
+            refine_provider: self.refine_provider,
+            hints: self.refine_hints(),
+            delivery: self.delivery(),
+            vocabulary: self.take.vocabulary.clone(),
+            script: self.take_script(),
+            tx: self.internal.clone(),
+        };
+        self.abort_pipeline();
+        self.pipeline = Some(tokio::spawn(run_ask(job)));
+        Vec::new()
     }
 
     /// A home take whose recording is here (docs/dictation.md §36): the command goes through
@@ -3637,11 +4016,12 @@ impl DictationEngine {
     }
 
     /// Keep the take's recording in the audio cache (docs/dictation.md §26) when the runtime
-    /// asks for it: a dictation take about to be recognised — not a voice edit, not a long take
+    /// asks for it: a dictation take about to be recognised, translated or not — not a voice edit, a
+    /// question, or a long take
     /// (its file is its own), not a recording recognised again — under a new id the status names.
     /// What became of it follows when the take ends.
     fn keep_recording(&mut self, recording: &Recording) -> Vec<Effect> {
-        if !self.keep_audio || self.status.kind != TakeKind::Dictation || self.take.retake || self.take.long.is_some() {
+        if !self.keep_audio || !self.status.kind.is_dictated() || self.take.retake || self.take.long.is_some() {
             return Vec::new();
         }
         let id = Uuid::new_v4();
@@ -3650,16 +4030,18 @@ impl DictationEngine {
         let app = self.take.app.as_ref().map(|a| AppRef { id: a.app_id.clone(), name: a.name.clone() });
         tracing::debug!(session = self.status.session, recording = %id, "keeping the take's recording");
         let at_ms = now_ms().saturating_sub(recording.duration_ms);
-        vec![Effect::Keep(Box::new(NewRecording { id, at_ms, duration_ms: recording.duration_ms, audio: KeptAudio::Wav(recording.wav.clone()), app }))]
+        let audio = KeptAudio::Wav(recording.wav.clone());
+        vec![Effect::Keep(Box::new(NewRecording { id, at_ms, duration_ms: recording.duration_ms, audio, app, kind: self.status.kind }))]
     }
 
     /// Hand a long take's copy to the audio cache (docs/dictation.md §26.3), once its recording
     /// thread finished: under a new id the status names. What became of it follows when the take
     /// ends. Nothing for a take without a copy, or one recognised again.
     fn keep_long(&mut self) -> Vec<Effect> {
-        if self.take.retake || self.status.kind != TakeKind::Dictation {
+        if self.take.retake || !self.status.kind.is_dictated() {
             return Vec::new();
         }
+        let kind = self.status.kind;
         let app = self.take.app.as_ref().map(|a| AppRef { id: a.app_id.clone(), name: a.name.clone() });
         let Some(l) = self.take.long.as_mut() else { return Vec::new() };
         let Some(report) = l.archive.as_ref().filter(|r| !l.archive_kept && r.manifest.parts > 0) else { return Vec::new() };
@@ -3670,6 +4052,7 @@ impl DictationEngine {
             duration_ms: report.manifest.total * 1000 / long::RATE,
             audio: KeptAudio::Parts { dir: report.dir.clone(), bytes: report.bytes },
             app,
+            kind,
         };
         l.archive_kept = true;
         self.take.kept = Some(id);
@@ -3715,7 +4098,7 @@ impl DictationEngine {
             None => Box::new(EnergySegmenter::new()),
         };
         // docs/dictation.md §26.2: a dictation take the cache keeps writes its copy as it records.
-        let archive = (self.keep_audio && self.status.kind == TakeKind::Dictation)
+        let archive = (self.keep_audio && self.status.kind.is_dictated())
             .then(|| match ArchiveWriter::create(&archive::parts_dir(&path)) {
                 Ok(writer) => Some(writer),
                 Err(e) => {
@@ -3865,6 +4248,7 @@ impl DictationEngine {
                         duration_ms: report.manifest.total * 1000 / long::RATE,
                         audio: KeptAudio::Parts { dir: report.dir, bytes: report.bytes },
                         app: keep.app,
+                        kind: keep.kind,
                     };
                     vec![Effect::Keep(Box::new(new)), Effect::Kept { recording: keep.id, status: keep.status }]
                 }
@@ -3896,7 +4280,7 @@ impl DictationEngine {
         let Some(l) = self.take.long.as_mut() else { return Vec::new() };
         l.recognizing = true;
         l.finishing = true;
-        let refine = self.take_refine_enabled() && self.take.mode == OutputMode::WholeTake;
+        let refine = self.status.kind.is_dictated() && self.take_refine_enabled() && self.take.mode == OutputMode::WholeTake;
         self.announce_preset(refine);
         let mut effects = self.stage(ProcessingStage::Transcribing);
         effects.extend(self.recognize_next());
@@ -3968,27 +4352,7 @@ impl DictationEngine {
             }
             return self.close_live_inject();
         }
-        let refine = self.take_refine_enabled();
-        let (refiner, refine_provider) = self.take_refiner(refine);
-        let job = PipelineJob {
-            session: self.status.session,
-            input: PipelineInput::Text { raw_text: text, asr_ms },
-            language: self.take_language(),
-            transcriber: self.take_transcriber(),
-            refiner,
-            refine_provider,
-            refine_requested: refine,
-            hints: self.refine_hints(),
-            delivery: self.delivery(),
-            vocabulary: self.take.vocabulary.clone(),
-            script: self.take_script(),
-            long: true,
-            copy: self.take.retake,
-            tx: self.internal.clone(),
-        };
-        self.abort_pipeline();
-        self.pipeline = Some(tokio::spawn(run_pipeline(job)));
-        Vec::new()
+        self.run_text(PipelineInput::Text { raw_text: text, asr_ms }, true)
     }
 
     /// The status's segment count (docs/dictation.md §22): while the take's segments are
@@ -4026,39 +4390,22 @@ impl DictationEngine {
             return;
         }
         let ended = matches!(phase, DictationPhase::Cancelled { .. } | DictationPhase::Failed { .. });
-        let keep = (l.archiving && ended && self.keep_audio).then(|| {
+        // A question's recording is not kept, whatever the take was when it began (§39.3).
+        let keep = (l.archiving && ended && self.keep_audio && self.status.kind.is_dictated()).then(|| {
             let id = Uuid::new_v4();
             self.status.recording = Some(id);
             let app = self.take.app.as_ref().map(|a| AppRef { id: a.app_id.clone(), name: a.name.clone() });
-            OrphanKeep { id, at_ms: l.at_ms, app, status: unrecognised(phase) }
+            OrphanKeep { id, at_ms: l.at_ms, app, kind: self.status.kind, status: unrecognised(phase) }
         });
         self.orphans.push(Orphan { path: path.clone(), keep });
     }
 
     /// The whole take goes to the transcriber (docs/dictation.md §2).
     fn run_whole_take(&mut self, recording: Recording) -> Vec<Effect> {
-        let refine = self.take_refine_enabled();
+        let refine = self.status.kind.is_dictated() && self.take_refine_enabled();
         self.announce_preset(refine);
-        let effects = self.stage(ProcessingStage::Transcribing);
-        let (refiner, refine_provider) = self.take_refiner(refine);
-        let job = PipelineJob {
-            session: self.status.session,
-            input: PipelineInput::Wav(recording.wav),
-            language: self.take_language(),
-            transcriber: self.take_transcriber(),
-            refiner,
-            refine_provider,
-            refine_requested: refine,
-            hints: self.refine_hints(),
-            delivery: self.delivery(),
-            vocabulary: self.take.vocabulary.clone(),
-            script: self.take_script(),
-            long: false,
-            copy: self.take.retake,
-            tx: self.internal.clone(),
-        };
-        self.abort_pipeline();
-        self.pipeline = Some(tokio::spawn(run_pipeline(job)));
+        let mut effects = self.stage(ProcessingStage::Transcribing);
+        effects.extend(self.run_text(PipelineInput::Wav(recording.wav), false));
         effects
     }
 
@@ -4086,7 +4433,7 @@ impl DictationEngine {
             refine_provider,
             refine_fallback,
             vocabulary,
-            injection,
+            delivered,
             check,
             edit,
         } = outcome;
@@ -4156,11 +4503,15 @@ impl DictationEngine {
             edit: edit.map(|e| *e),
             app: self.take.app.as_ref().map(|a| AppRef { id: a.app_id.clone(), name: a.name.clone() }),
             scene: self.take.scene.as_ref().map(Scene::to_ref),
-            // A voice edit rewrites with its own instruction (§19), never a preset.
-            preset: (refined && self.status.kind == TakeKind::Dictation).then(|| self.take_preset().to_ref()),
+            // A voice edit rewrites with its own instruction (§19), never a preset; a question's
+            // answer has none either.
+            preset: (refined && self.status.kind.is_dictated()).then(|| self.take_preset().to_ref()),
             // §21.7: a translation's differences from the recognised text teach the dictionary
             // nothing; a take already in the output language was not translated and still does.
-            output_language: if refined && self.status.kind == TakeKind::Dictation {
+            // §39.2: what the user asked to translate always says into what.
+            output_language: if self.status.kind == TakeKind::Translate {
+                self.take_output_language()
+            } else if refined && self.status.kind == TakeKind::Dictation {
                 let spoken = self.take_language();
                 self.take_output_language().filter(|code| crate::script::translates(&raw_text, spoken.as_deref(), code))
             } else {
@@ -4174,6 +4525,17 @@ impl DictationEngine {
             glossary_sent,
         };
         let linked = kept.map(|recording| Effect::Kept { recording, status: KeptStatus::Recognized { entry: entry.id } });
+        let injection = match delivered {
+            Delivered::Sent(injection) => injection,
+            Delivered::Shown { question, truncated } => {
+                // docs/dictation.md §39.3: the answer is read, not inserted.
+                entry.outcome = Outcome::Answered;
+                let mut effects = self.terminal(DictationPhase::Replied { question, text, truncated }, DWELL);
+                effects.push(Effect::Record(Box::new(entry)));
+                effects.extend(linked);
+                return effects;
+            }
+        };
         match injection {
             Ok(Injection { via, note }) => {
                 let clipboard_code = note.as_ref().filter(|_| via == Via::Clipboard).map(|n| n.code);
@@ -4280,11 +4642,12 @@ impl DictationEngine {
     /// Enter a terminal phase and arm its dwell timer. A kept recording no entry was made from
     /// (docs/dictation.md §26) is reported with why: the failure, or the cancel.
     fn terminal(&mut self, phase: DictationPhase, dwell: Duration) -> Vec<Effect> {
-        // A cancellation or failure before an EditJob took ownership must also drop the
-        // selection and any instruction waiting for its copy.
-        if self.status.kind == TakeKind::Edit {
+        // A cancellation or failure before an EditJob or an AskJob took ownership must also drop the
+        // selection and any instruction or question waiting for its copy.
+        if self.status.kind.reads_selection() {
             self.take.edit = None;
             self.take.recording = None;
+            self.take.question = None;
         }
         self.end_live_session(false);
         self.discard_long(&phase);
@@ -4293,7 +4656,11 @@ impl DictationEngine {
         // docs/dictation.md §28: a result card stays until it is closed or the next take starts,
         // when the shell shows cards and 识别结果卡片常驻 is on; the dwell is kept for the moment
         // the setting is switched off.
-        if self.result_cards && self.is_card(&phase) && self.result_cards_stay {
+        if matches!(phase, DictationPhase::Replied { .. }) {
+            // docs/dictation.md §39.3: an answer is read at the user's pace. It stays until it is
+            // closed or the next take starts, whatever the settings say.
+            self.pinned = None;
+        } else if self.result_cards && self.is_card(&phase) && self.result_cards_stay {
             self.pinned = Some(dwell);
         } else {
             self.pinned = None;
@@ -4313,6 +4680,7 @@ impl DictationEngine {
             DictationPhase::Processing { .. } => "processing",
             DictationPhase::Done { .. } => "done",
             DictationPhase::Answered { .. } => "answered",
+            DictationPhase::Replied { .. } => "replied",
             DictationPhase::Failed { .. } => "failed",
             DictationPhase::Cancelled { .. } => "cancelled",
         };
@@ -4328,6 +4696,7 @@ impl DictationEngine {
             self.status.segments = None;
             self.status.recording = None;
             self.status.retake = false;
+            self.status.has_selection = false;
         }
         self.status.phase = phase;
         Effect::Status(Box::new(self.status.clone()))
@@ -4385,13 +4754,14 @@ fn unrecognised(phase: &DictationPhase) -> KeptStatus {
     match phase {
         DictationPhase::Failed { code, message, .. } => KeptStatus::Failed { code: *code, message: message.clone() },
         DictationPhase::Cancelled { .. } => KeptStatus::Cancelled,
-        // Not reached: a take that ends in `Done` made an entry, and a home take that ends in
-        // `Answered` (§36) never recognises a kept recording.
+        // Not reached: a take that ends in `Done` made an entry, and neither a home take that ends in
+        // `Answered` (§36) nor a question that ends in `Replied` (§39.3) keeps a recording.
         DictationPhase::Idle
         | DictationPhase::Listening { .. }
         | DictationPhase::Processing { .. }
         | DictationPhase::Done { .. }
-        | DictationPhase::Answered { .. } => KeptStatus::Interrupted,
+        | DictationPhase::Answered { .. }
+        | DictationPhase::Replied { .. } => KeptStatus::Interrupted,
     }
 }
 
@@ -4652,6 +5022,38 @@ enum PipelineInput {
     Text { raw_text: String, asr_ms: u64 },
 }
 
+/// What was said, as a pipeline starts from it.
+struct Heard {
+    text: String,
+    asr_ms: u64,
+    /// Who recognised it; nothing for a text that came with its own receipt.
+    by: Receipt,
+    note: Option<AsrNote>,
+}
+
+impl PipelineInput {
+    /// The raw text: the recording recognised (with the glossary as the hint) and brought to the
+    /// chosen script first (docs/dictation.md §17). A streaming final text was normalised by the
+    /// live worker already, and its model came with it.
+    async fn hear(
+        self,
+        transcriber: &dyn Transcriber,
+        language: Option<&str>,
+        vocabulary: &Vocabulary,
+        script: ChineseScript,
+        origin: Option<UsageOrigin>,
+    ) -> Result<Heard, DictationError> {
+        match self {
+            Self::Wav(wav) => {
+                let r = steps::recognize(transcriber, &wav, language, vocabulary.glossary(), script, &AsrCall::take(origin)).await?;
+                let by = Receipt { model: r.model, provider: r.provider, fallback: r.fallback, glossary_sent: Some(r.glossary_sent) };
+                Ok(Heard { text: r.text, asr_ms: r.asr_ms, by, note: r.note })
+            }
+            Self::Text { raw_text, asr_ms } => Ok(Heard { text: raw_text.trim().to_owned(), asr_ms, by: Receipt::default(), note: None }),
+        }
+    }
+}
+
 struct PipelineJob {
     session: u64,
     input: PipelineInput,
@@ -4660,6 +5062,9 @@ struct PipelineJob {
     refiner: Option<Arc<dyn Refiner>>,
     refine_provider: Option<ProviderId>,
     refine_requested: bool,
+    /// The clean-up writes the text in the language the user asked for (docs/dictation.md §39.2):
+    /// without it there is nothing to insert, what was said never goes out instead.
+    translate: bool,
     /// What the refiner is told besides the text (glossary, language, style, context; §18.5).
     hints: RefineHints,
     /// How the text goes out: the injector, the take's gate, the window it must still go to.
@@ -4826,6 +5231,11 @@ enum Insertion {
 
 const EDIT_PASTE_WINDOW: Duration = Duration::from_secs(30);
 const EDIT_WAIT_EXPIRED: &str = "语音编辑耗时超过 30 秒，改写结果已复制，请手动粘贴。";
+const LONG_SELECTION_COPIED: &str = "原选区超过 2000 字，改写结果已复制，请手动粘贴。";
+/// A question the service answered with nothing (docs/dictation.md §39.3).
+const ANSWER_EMPTY: &str = "没有得到回答";
+/// A rewrite that stopped at the output limit.
+const ANSWER_CUT: &str = "refine answer was cut off at the output limit";
 
 impl Delivery {
     /// The text as one piece of a session of its own: the target still in front and the gate
@@ -4956,25 +5366,31 @@ fn process_final_text(vocabulary: &Vocabulary, text: &str) -> (String, Vocabular
 /// (ASR →) dictionary → (refine, its Chinese in the take's script) → rules → inject, off the core
 /// task (docs/dictation.md §16.3, §21.7). Every step reports back with the session id.
 async fn run_pipeline(job: PipelineJob) {
-    let PipelineJob { session, input, language, transcriber, refiner, refine_provider, refine_requested, hints, delivery, vocabulary, script, long, copy, tx } =
-        job;
-    let glossary = vocabulary.glossary();
-    let (raw_text, asr_ms, recognised_by, asr_note) = match input {
-        // The recogniser's text in the chosen script first (docs/dictation.md §17); a streaming
-        // final text (`Text`) was normalised by the live worker already, and its model came with it.
-        PipelineInput::Wav(wav) => {
-            match steps::recognize(transcriber.as_ref(), &wav, language.as_deref(), glossary, script, &AsrCall::take(hints.origin.clone())).await {
-                Ok(r) => {
-                    (r.text, r.asr_ms, Receipt { model: r.model, provider: r.provider, fallback: r.fallback, glossary_sent: Some(r.glossary_sent) }, r.note)
-                }
-                Err(e) => {
-                    let _ = tx.send(Internal::Finished { session, result: Err(e) }).await;
-                    return;
-                }
-            }
+    let PipelineJob {
+        session,
+        input,
+        language,
+        transcriber,
+        refiner,
+        refine_provider,
+        refine_requested,
+        translate,
+        hints,
+        delivery,
+        vocabulary,
+        script,
+        long,
+        copy,
+        tx,
+    } = job;
+    let heard = match input.hear(transcriber.as_ref(), language.as_deref(), &vocabulary, script, hints.origin.clone()).await {
+        Ok(heard) => heard,
+        Err(e) => {
+            let _ = tx.send(Internal::Finished { session, result: Err(e) }).await;
+            return;
         }
-        PipelineInput::Text { raw_text, asr_ms } => (raw_text.trim().to_owned(), asr_ms, Receipt::default(), None),
     };
+    let Heard { text: raw_text, asr_ms, by: recognised_by, note: asr_note } = heard;
     if raw_text.is_empty() {
         let _ = tx.send(Internal::Finished { session, result: Err(DictationError::NoSpeech) }).await;
         return;
@@ -4999,27 +5415,35 @@ async fn run_pipeline(job: PipelineJob) {
         let _ = tx.send(Internal::Finished { session, result: Err(DictationError::NoSpeech) }).await;
         return;
     }
-    let _ = tx.send(Internal::Stage { session, stage: ProcessingStage::Inserting }).await;
-    let to_inject = text.clone();
-    let too_long_to_paste = long && text.chars().count() > long::PASTE_MAX_CHARS;
-    let insertion = delivery
-        .on_blocking(move |d| {
-            if copy {
-                // docs/dictation.md §26: the window in front is Voltip's own; the text waits on the
-                // clipboard for wherever the user takes it.
-                d.copy(&to_inject, None)
-            } else if too_long_to_paste {
-                // docs/dictation.md §22: a text this long waits on the clipboard.
-                d.copy(&to_inject, Some(InjectNote::new(ClipboardCode::TooLong, long::TOO_LONG_TO_PASTE)))
-            } else {
-                d.insert(&to_inject, None)
-            }
-        })
-        .await;
-    let Insertion::Done { injection, check } = insertion else {
-        // Cancelled before anything went out (docs/dictation.md §14.3): the engine has moved on.
-        tracing::debug!(session, "the cancel came before the text went out");
-        return;
+    let (injection, check) = if translate && !refined {
+        // docs/dictation.md §39.2: a text in the wrong language is not what was asked for. It is
+        // shown to be pasted or copied by hand; nothing goes out by itself.
+        tracing::warn!(session, failure = ?refine_failure, "the translation came to nothing; nothing is inserted");
+        (Err(DictationError::Translate(translation_failure(refine_failure, refine_error.as_deref()))), None)
+    } else {
+        let _ = tx.send(Internal::Stage { session, stage: ProcessingStage::Inserting }).await;
+        let to_inject = text.clone();
+        let too_long_to_paste = long && text.chars().count() > long::PASTE_MAX_CHARS;
+        let insertion = delivery
+            .on_blocking(move |d| {
+                if copy {
+                    // docs/dictation.md §26: the window in front is Voltip's own; the text waits on the
+                    // clipboard for wherever the user takes it.
+                    d.copy(&to_inject, None)
+                } else if too_long_to_paste {
+                    // docs/dictation.md §22: a text this long waits on the clipboard.
+                    d.copy(&to_inject, Some(InjectNote::new(ClipboardCode::TooLong, long::TOO_LONG_TO_PASTE)))
+                } else {
+                    d.insert(&to_inject, None)
+                }
+            })
+            .await;
+        let Insertion::Done { injection, check } = insertion else {
+            // Cancelled before anything went out (docs/dictation.md §14.3): the engine has moved on.
+            tracing::debug!(session, "the cancel came before the text went out");
+            return;
+        };
+        (injection, check)
     };
     let outcome = PipelineOutcome {
         raw_text,
@@ -5038,11 +5462,26 @@ async fn run_pipeline(job: PipelineJob) {
         refine_provider: served.or(refine_provider),
         refine_fallback,
         vocabulary: hits,
-        injection,
+        delivered: Delivered::Sent(injection),
         check,
         edit: None,
     };
     let _ = tx.send(Internal::Finished { session, result: Ok(outcome) }).await;
+}
+
+/// Why there is no translation to insert (docs/dictation.md §39.2). The clean-up's own sentences
+/// say the original was used, which it was not: only a service's words are passed on.
+fn translation_failure(failure: Option<RefineFailure>, error: Option<&str>) -> String {
+    match failure {
+        Some(RefineFailure::Unconfigured) => TRANSLATE_NEEDS_AI.to_owned(),
+        Some(RefineFailure::TooLong) => TRANSLATION_TOO_LONG.to_owned(),
+        Some(failure) if failure.has_service_words() => match error {
+            // The error names its stage already; the failure is the translation's.
+            Some(words) => words.strip_prefix("refine: ").unwrap_or(words).to_owned(),
+            None => TRANSLATION_EMPTY.to_owned(),
+        },
+        _ => TRANSLATION_EMPTY.to_owned(),
+    }
 }
 
 struct EditJob {
@@ -5081,13 +5520,12 @@ async fn run_edit(job: EditJob) {
             let _ = tx.send(Internal::Finished { session, result }).await;
         }
     };
-    let glossary = vocabulary.glossary();
-    let call = AsrCall::take(hints.origin.clone());
-    let (raw_text, asr_ms, recognised_by, asr_note) = match steps::recognize(transcriber.as_ref(), &wav, language.as_deref(), glossary, script, &call).await {
-        Ok(r) => (r.text, r.asr_ms, Receipt { model: r.model, provider: r.provider, fallback: r.fallback, glossary_sent: Some(r.glossary_sent) }, r.note),
+    let input = PipelineInput::Wav(wav);
+    let heard = match input.hear(transcriber.as_ref(), language.as_deref(), &vocabulary, script, hints.origin.clone()).await {
+        Ok(heard) => heard,
         Err(e) => return finish(Err(e)).await,
     };
-    let corrected = steps::correct(&vocabulary, &raw_text);
+    let corrected = steps::correct(&vocabulary, &heard.text);
     let instruction = corrected.text.trim().to_owned();
     if instruction.is_empty() {
         return finish(Err(DictationError::NoSpeech)).await;
@@ -5103,53 +5541,162 @@ async fn run_edit(job: EditJob) {
     if out.text.trim().is_empty() {
         return finish(Err(DictationError::Refine("改写结果为空，选中文本未改动".to_owned()))).await;
     }
-    // The window check cannot verify that the original selection is still highlighted. Never
-    // simulate a second copy to find out. Use the same cancellation gate even for manual pastes.
-    let deadline = stopped + EDIT_PASTE_WINDOW;
-    let copy_reason = if long_selection {
-        Some("原选区超过 2000 字，改写结果已复制，请手动粘贴。")
-    } else if tokio::time::Instant::now() > deadline {
-        Some(EDIT_WAIT_EXPIRED)
-    } else {
-        None
-    };
     let _ = tx.send(Internal::Stage { session, stage: ProcessingStage::Inserting }).await;
-    let text = out.text;
-    let to_inject = text.clone();
-    let insertion = if let Some(reason) = copy_reason {
-        delivery.on_blocking(move |d| d.copy(&to_inject, Some(InjectNote::other(reason)))).await
-    } else {
-        // docs/dictation.md §28: a rewrite equal to the selection leaves the field as it was either way.
-        let delivery = if Expected::of(&text).whole() == Expected::of(&selection).whole() { delivery.unchecked() } else { delivery };
-        delivery.on_blocking(move |d| d.insert(&to_inject, Some(deadline))).await
-    };
-    let Insertion::Done { injection, check } = insertion else {
+    let rewrite = Rewrite { text: out.text.clone(), selection: selection.clone(), long_selection, stopped };
+    let Insertion::Done { injection, check } = rewrite.deliver(delivery).await else {
         tracing::debug!(session, "the cancel came before the rewrite went out");
         return;
     };
-    let outcome = PipelineOutcome {
+    let edit = Some(Box::new(EditRecord { instruction, selection }));
+    // The dictionary corrected the instruction; the rules never run on an edit.
+    let vocabulary = VocabularyHits { corrections: corrected.hits, rules: Vec::new() };
+    let raw_text = heard.text.clone();
+    finish(Ok(answered(heard, raw_text, out, refine_provider, vocabulary, Delivered::Sent(injection), check, edit))).await;
+}
+
+/// A rewrite on its way over the selection it was made from (docs/dictation.md §19, §39.3).
+struct Rewrite {
+    text: String,
+    selection: String,
+    /// A large selection makes automatic replacement unsafe.
+    long_selection: bool,
+    /// When the recording ended: so does a long wait.
+    stopped: tokio::time::Instant,
+}
+
+impl Rewrite {
+    /// Paste the rewrite over the selection, or copy it where that is not safe any more. The window
+    /// check cannot verify that the original selection is still highlighted; never simulate a second
+    /// copy to find out. The same cancellation gate holds for what is pasted by hand.
+    async fn deliver(self, delivery: Delivery) -> Insertion {
+        let Self { text, selection, long_selection, stopped } = self;
+        let deadline = stopped + EDIT_PASTE_WINDOW;
+        let copy_reason = if long_selection {
+            Some(LONG_SELECTION_COPIED)
+        } else if tokio::time::Instant::now() > deadline {
+            Some(EDIT_WAIT_EXPIRED)
+        } else {
+            None
+        };
+        if let Some(reason) = copy_reason {
+            return delivery.on_blocking(move |d| d.copy(&text, Some(InjectNote::other(reason)))).await;
+        }
+        // docs/dictation.md §28: a rewrite equal to the selection leaves the field as it was either way.
+        let delivery = if Expected::of(&text).whole() == Expected::of(&selection).whole() { delivery.unchecked() } else { delivery };
+        delivery.on_blocking(move |d| d.insert(&text, Some(deadline))).await
+    }
+}
+
+/// The outcome of a request whose answer is the take's text: a voice edit's rewrite or the answer
+/// to a question.
+#[allow(clippy::too_many_arguments)]
+fn answered(
+    heard: Heard,
+    raw_text: String,
+    answer: Refined,
+    provider: Option<ProviderId>,
+    vocabulary: VocabularyHits,
+    delivered: Delivered,
+    check: Option<InsertCheck>,
+    edit: Option<Box<EditRecord>>,
+) -> PipelineOutcome {
+    PipelineOutcome {
         raw_text,
-        text,
+        text: answer.text,
         refined: true,
-        asr_ms,
-        asr_model: recognised_by.model,
-        asr_note,
-        asr_provider: recognised_by.provider,
-        asr_fallback: recognised_by.fallback,
-        asr_glossary_sent: recognised_by.glossary_sent,
-        refine_ms: Some(out.latency_ms),
+        asr_ms: heard.asr_ms,
+        asr_model: heard.by.model,
+        asr_note: heard.note,
+        asr_provider: heard.by.provider,
+        asr_fallback: heard.by.fallback,
+        asr_glossary_sent: heard.by.glossary_sent,
+        refine_ms: Some(answer.latency_ms),
         refine_error: None,
         refine_failure: None,
-        refine_model: Some(out.model),
-        refine_provider: out.provider.or(refine_provider),
-        refine_fallback: out.fallback,
-        // The dictionary corrected the instruction; the rules never run on an edit.
-        vocabulary: VocabularyHits { corrections: corrected.hits, rules: Vec::new() },
-        injection,
+        refine_model: Some(answer.model),
+        refine_provider: answer.provider.or(provider),
+        refine_fallback: answer.fallback,
+        vocabulary,
+        delivered,
         check,
-        edit: Some(Box::new(EditRecord { instruction, selection })),
+        edit,
+    }
+}
+
+struct AskJob {
+    session: u64,
+    /// The spoken question.
+    input: PipelineInput,
+    /// The text it may be about, as copied.
+    selection: Option<String>,
+    long_selection: bool,
+    stopped: tokio::time::Instant,
+    language: Option<String>,
+    transcriber: Arc<dyn Transcriber>,
+    refiner: Arc<dyn Refiner>,
+    refine_provider: Option<ProviderId>,
+    /// Of the take's hints only the app in front goes out, as the privacy switches allow.
+    hints: RefineHints,
+    /// The way out of an answer that replaces the selection.
+    delivery: Delivery,
+    vocabulary: Arc<Vocabulary>,
+    script: ChineseScript,
+    tx: mpsc::Sender<Internal>,
+}
+
+/// The question's pipeline (docs/dictation.md §39.3), off the core task: recognise it (glossary as
+/// the hint), bring it to the configured script (§17), correct it with the dictionary (§16), then
+/// ask. An answer that replaces the selection goes the way of a voice edit's rewrite; every other
+/// answer is shown, with nothing typed and the clipboard untouched. The replacement rules do not
+/// run: they are for dictated text. A failure leaves the selection as it was.
+async fn run_ask(job: AskJob) {
+    let AskJob { session, input, selection, long_selection, stopped, language, transcriber, refiner, refine_provider, hints, delivery, vocabulary, script, tx } =
+        job;
+    let finish = |result: Result<PipelineOutcome, DictationError>| {
+        let tx = tx.clone();
+        async move {
+            let _ = tx.send(Internal::Finished { session, result }).await;
+        }
     };
-    finish(Ok(outcome)).await;
+    let heard = match input.hear(transcriber.as_ref(), language.as_deref(), &vocabulary, script, hints.origin.clone()).await {
+        Ok(heard) => heard,
+        Err(e) => return finish(Err(e)).await,
+    };
+    let corrected = steps::correct(&vocabulary, &heard.text);
+    let question = corrected.text.trim().to_owned();
+    if question.is_empty() {
+        return finish(Err(DictationError::NoSpeech)).await;
+    }
+    let _ = tx.send(Internal::Stage { session, stage: ProcessingStage::Refining }).await;
+    let Asked { route, truncated, answer } = match refiner.ask(&question, selection.as_deref(), &hints).await {
+        Ok(asked) => asked,
+        Err(e) => {
+            tracing::warn!(session, failure = ?RefineFailure::of(&e), "the question got no answer; nothing changed");
+            return finish(Err(e)).await;
+        }
+    };
+    if answer.text.trim().is_empty() {
+        return finish(Err(DictationError::Refine(ANSWER_EMPTY.to_owned()))).await;
+    }
+    let vocabulary = VocabularyHits { corrections: corrected.hits, rules: Vec::new() };
+    let (delivered, check, edit) = match (route, selection) {
+        (AskRoute::Replace, Some(_)) if truncated => {
+            // The adapter refuses these itself; half a rewrite never replaces a whole selection.
+            return finish(Err(DictationError::RefineTruncated { detail: ANSWER_CUT.to_owned() })).await;
+        }
+        (AskRoute::Replace, Some(selection)) => {
+            let _ = tx.send(Internal::Stage { session, stage: ProcessingStage::Inserting }).await;
+            let rewrite = Rewrite { text: answer.text.clone(), selection: selection.clone(), long_selection, stopped };
+            let Insertion::Done { injection, check } = rewrite.deliver(delivery).await else {
+                tracing::debug!(session, "the cancel came before the answer went out");
+                return;
+            };
+            // The text that was replaced stays with the entry, as a voice edit's does.
+            (Delivered::Sent(injection), check, Some(Box::new(EditRecord { instruction: question.clone(), selection })))
+        }
+        _ => (Delivered::Shown { question: question.clone(), truncated }, None, None),
+    };
+    finish(Ok(answered(heard, question, answer, refine_provider, vocabulary, delivered, check, edit))).await;
 }
 
 struct HomeJob {
@@ -5235,6 +5782,8 @@ mod tests {
     use crate::history::EditRecord;
     use crate::settings::RecordingSource;
     use std::sync::atomic::{AtomicUsize, Ordering};
+
+    mod modes;
 
     struct Rig {
         engine: DictationEngine,
@@ -5879,7 +6428,7 @@ mod tests {
                 refine_provider: None,
                 refine_fallback: None,
                 vocabulary: VocabularyHits::default(),
-                injection: Ok(Injection { via: Via::Paste, note: None }),
+                delivered: Delivered::Sent(Ok(Injection { via: Via::Paste, note: None })),
                 check: None,
                 edit: None,
                 asr_glossary_sent: None,
@@ -11100,7 +11649,9 @@ mod tests {
         r.drain().await;
 
         let wav = crate::dictation::fakes::speech_recording(1500).wav;
-        r.engine.retake(Retake { recording: Uuid::new_v4(), audio: RetakeAudio::Wav(wav), duration_ms: 1500, app: None, clients: None }).unwrap();
+        r.engine
+            .retake(Retake { recording: Uuid::new_v4(), kind: TakeKind::Dictation, audio: RetakeAudio::Wav(wav), duration_ms: 1500, app: None, clients: None })
+            .unwrap();
         assert!(matches!(phase(&r.run_to_terminal().await), DictationPhase::Done { .. }));
 
         let origins: Vec<_> = notes
@@ -11254,7 +11805,8 @@ mod tests {
         r.engine.set_keep_audio(true);
         let id = Uuid::new_v4();
         let recording = crate::dictation::fakes::speech_recording(2400);
-        let retake = Retake { recording: id, audio: RetakeAudio::Wav(recording.wav), duration_ms: 2400, app: Some(slack()), clients: None };
+        let retake =
+            Retake { recording: id, kind: TakeKind::Dictation, audio: RetakeAudio::Wav(recording.wav), duration_ms: 2400, app: Some(slack()), clients: None };
         assert!(!format!("{retake:?}").contains("RIFF"), "the debug form names the size only");
         let fx = r.engine.retake(retake).unwrap();
         assert!(matches!(phase(&fx), DictationPhase::Processing { stage: ProcessingStage::Transcribing, preview: None, .. }), "{fx:?}");
@@ -11263,7 +11815,7 @@ mod tests {
         assert_eq!(status.context.map(|c| c.app), Some(slack()));
         // A second take is refused while it runs.
         assert!(matches!(r.engine.start(), Err(DictationError::Busy)));
-        let again = Retake { recording: id, audio: RetakeAudio::Wav(Vec::new()), duration_ms: 1, app: None, clients: None };
+        let again = Retake { recording: id, kind: TakeKind::Dictation, audio: RetakeAudio::Wav(Vec::new()), duration_ms: 1, app: None, clients: None };
         assert!(matches!(r.engine.retake(again), Err(DictationError::Busy)));
         let fx = r.run_to_terminal().await;
         assert_eq!(r.audio.starts(), 0, "no capture");
@@ -11317,8 +11869,14 @@ mod tests {
             refine_provider: Some(ProviderId::Deepseek),
         };
         let wav = crate::dictation::fakes::speech_recording(1500).wav;
-        let retake =
-            |clients: Option<TakeClients>| Retake { recording: Uuid::new_v4(), audio: RetakeAudio::Wav(wav.clone()), duration_ms: 1500, app: None, clients };
+        let retake = |clients: Option<TakeClients>| Retake {
+            recording: Uuid::new_v4(),
+            kind: TakeKind::Dictation,
+            audio: RetakeAudio::Wav(wav.clone()),
+            duration_ms: 1500,
+            app: None,
+            clients,
+        };
         assert!(format!("{:?}", retake(Some(clients(None)))).contains("other-asr"), "the debug form names the models");
         r.engine.retake(retake(Some(clients(Some(true))))).unwrap();
         let fx = r.run_to_terminal().await;
@@ -11359,7 +11917,9 @@ mod tests {
         let mut r = rig(FakeAudio::speech(), FakeTranscriber::err("503 service unavailable"), None, FakeInjector::paste(), false);
         let id = Uuid::new_v4();
         let wav = crate::dictation::fakes::speech_recording(1500).wav;
-        r.engine.retake(Retake { recording: id, audio: RetakeAudio::Wav(wav.clone()), duration_ms: 1500, app: None, clients: None }).unwrap();
+        r.engine
+            .retake(Retake { recording: id, kind: TakeKind::Dictation, audio: RetakeAudio::Wav(wav.clone()), duration_ms: 1500, app: None, clients: None })
+            .unwrap();
         let fx = r.run_to_terminal().await;
         assert!(matches!(phase(&fx), DictationPhase::Failed { code: FailureCode::Asr, text: None, .. }), "{fx:?}");
         assert!(record(&fx).is_none());
@@ -11367,7 +11927,9 @@ mod tests {
         assert!(r.engine.status().retake, "the failed pill still belongs to the retake");
 
         let mut r = rig(FakeAudio::speech(), FakeTranscriber::slow("late", Duration::from_secs(5)), None, FakeInjector::paste(), false);
-        r.engine.retake(Retake { recording: id, audio: RetakeAudio::Wav(wav), duration_ms: 1500, app: None, clients: None }).unwrap();
+        r.engine
+            .retake(Retake { recording: id, kind: TakeKind::Dictation, audio: RetakeAudio::Wav(wav), duration_ms: 1500, app: None, clients: None })
+            .unwrap();
         let fx = r.engine.cancel().unwrap();
         assert_eq!(kept_statuses(&fx), vec![(id, KeptStatus::Cancelled)]);
         tokio::time::advance(Duration::from_secs(10)).await;
@@ -11992,7 +12554,9 @@ mod tests {
         let reader = Arc::new(FakeFocusReader::unchanged(""));
         let mut r = checked_rig(FAKE_TRANSCRIPT, &reader);
         let wav = crate::dictation::fakes::speech_recording(1500).wav;
-        r.engine.retake(Retake { recording: Uuid::new_v4(), audio: RetakeAudio::Wav(wav), duration_ms: 1500, app: None, clients: None }).unwrap();
+        r.engine
+            .retake(Retake { recording: Uuid::new_v4(), kind: TakeKind::Dictation, audio: RetakeAudio::Wav(wav), duration_ms: 1500, app: None, clients: None })
+            .unwrap();
         let fx = r.run_to_terminal().await;
         assert!(matches!(phase(&fx), DictationPhase::Done { via: Via::Clipboard, check: None, .. }), "{fx:?}");
         assert_eq!(reader.calls(), FocusCalls::default());

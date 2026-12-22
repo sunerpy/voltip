@@ -22,7 +22,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use voltip_asr::{AsrClient, AsrConfig, AudioUpload, DashscopeMode};
-use voltip_core::dictation::{DictationError, RefineHints, Refined, Refiner, ServiceProbe, Transcriber, Transcript};
+use voltip_core::dictation::{AskRoute, Asked, DictationError, RefineHints, Refined, Refiner, ServiceProbe, Transcriber, Transcript};
 use voltip_core::providers::is_dashscope;
 use voltip_core::usage::{AUDIO_MS_HEADER, AsrCall, Metering, PURPOSE_HEADER, QuotaReport, UsageProbe};
 use voltip_core::{AsrProtocol, BuiltinPreset, ProbeError, ProbeFailure, ProviderId, RemoteService, ResolvedEngines, ServiceKind, TakePreset};
@@ -184,6 +184,19 @@ impl Refiner for HttpRefiner {
         let r = self.client.edit(selection, instruction, &prompt_hints(hints)).await.map_err(refine_error)?;
         Ok(Refined { text: r.text, latency_ms: r.latency_ms, model: r.model, provider: None, fallback: None })
     }
+
+    /// A spoken question (docs/dictation.md §39.3) through the same client: the ask prompt uses the
+    /// app block of the hints alone; a rewrite that was cut off is an error, an answer that was is
+    /// marked.
+    async fn ask(&self, question: &str, selection: Option<&str>, hints: &RefineHints) -> Result<Asked, DictationError> {
+        let r = self.client.ask(question, selection, &prompt_hints(hints)).await.map_err(refine_error)?;
+        let route = match r.route {
+            voltip_refine::AskRoute::Replace => AskRoute::Replace,
+            voltip_refine::AskRoute::Answer => AskRoute::Answer,
+        };
+        let answer = Refined { text: r.text, latency_ms: r.latency_ms, model: r.model, provider: None, fallback: None };
+        Ok(Asked { route, truncated: r.truncated, answer })
+    }
 }
 
 /// The core's error for a failed recognition (docs/dictation.md §3.5, §3.14): a used-up quota, a
@@ -243,6 +256,10 @@ impl Refiner for Unconfigured {
     }
 
     async fn edit(&self, _selection: &str, _instruction: &str, _hints: &RefineHints) -> Result<Refined, DictationError> {
+        Err(DictationError::Refine(self.0.clone()))
+    }
+
+    async fn ask(&self, _question: &str, _selection: Option<&str>, _hints: &RefineHints) -> Result<Asked, DictationError> {
         Err(DictationError::Refine(self.0.clone()))
     }
 }

@@ -8,7 +8,8 @@ import { useBackend } from "../backend/BackendProvider";
  *  clean-up takes at once, is a long entry — the one the tools below are for. */
 export function isLongEntry(entry: HistoryEntry): boolean {
   return (
-    entry.kind === "dictation" && (entry.duration_ms > 120_000 || textChars(entry.text) > 2000)
+    (entry.kind === "dictation" || entry.kind === "translate") &&
+    (entry.duration_ms > 120_000 || textChars(entry.text) > 2000)
   );
 }
 

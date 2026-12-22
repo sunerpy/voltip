@@ -18,7 +18,7 @@ use parking_lot::Mutex;
 use tokio::sync::watch;
 
 use super::ports::{
-    DictationError, Outage, RefineHints, Refined, Refiner, StreamEvent, StreamFinal, StreamingSession, StreamingTranscriber, SwitchReason, Transcriber,
+    Asked, DictationError, Outage, RefineHints, Refined, Refiner, StreamEvent, StreamFinal, StreamingSession, StreamingTranscriber, SwitchReason, Transcriber,
     Transcript,
 };
 use crate::providers::{ProviderId, ServiceKind};
@@ -530,6 +530,12 @@ impl Refiner for FallbackRefiner {
         let (links, policy) = self.for_input(selection);
         first_available(&links, &self.ledger, policy, |port| port.edit(selection, instruction, hints)).await.map(served_refined)
     }
+
+    async fn ask(&self, question: &str, selection: Option<&str>, hints: &RefineHints) -> Result<Asked, DictationError> {
+        let (links, policy) = self.for_input(selection.unwrap_or(question));
+        let (asked, served) = first_available(&links, &self.ledger, policy, |port| port.ask(question, selection, hints)).await?;
+        Ok(Asked { answer: served_refined((asked.answer, served)), ..asked })
+    }
 }
 
 #[cfg(test)]
@@ -733,6 +739,12 @@ mod tests {
         assert_eq!(edited.model, "qwen3.8-flash");
         assert_eq!((first.calls(), second.calls()), (1, 1), "the edit skipped the used-up model");
         assert_eq!(second.edits().len(), 1);
+        let asked = r.ask("这段话有错吗", Some("选中的文字"), &RefineHints::default()).await.unwrap();
+        assert_eq!(
+            (asked.answer.model.as_str(), asked.answer.provider, asked.answer.fallback),
+            ("qwen3.8-flash", Some(ProviderId::Aliyun), Some(SwitchReason::Quota))
+        );
+        assert_eq!((first.asks().len(), second.asks().len()), (0, 1), "a question too");
         assert!(ledger.retry_at(&refine_key("a")).is_some());
         assert_ne!(FAKE_REFINE_MODEL, "qwen3.8-flash");
     }

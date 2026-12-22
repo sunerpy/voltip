@@ -358,8 +358,28 @@ export function dictationFailureText(phase: FailedPhase, locale: Locale = DEFAUL
   return failureText(phase, "dictation", locale);
 }
 
-/** [`dictationFailureText`] for a take of either kind: a failed rewrite says the selection was left
- *  alone (docs/dictation.md §19.4). */
+/** The name of a take's kind (`voltip_core::TakeKind`). */
+export function takeKindLabel(kind: TakeKind, locale: Locale = DEFAULT_LOCALE): string {
+  return translate(locale, `takeKind.${kind}`);
+}
+
+/** The core's own sentences for a translation and an answer that came to nothing
+ *  (`dictation::engine`, docs/dictation.md §39.2, §39.3; keep them in step). */
+const MODE_FAILURE_TEXTS = {
+  没有得到译文: "dictation.translate.empty",
+  "文字过长，内置服务无法翻译": "dictation.translate.tooLong",
+  没有得到回答: "dictation.ask.empty",
+} as const satisfies Record<string, MessageKey>;
+
+/** Why a translation or an answer came to nothing: the core's own sentence in the interface's
+ *  language, or what the service said. */
+function modeFailureReason(message: string, locale: Locale): string {
+  const key = (MODE_FAILURE_TEXTS as Record<string, MessageKey | undefined>)[message];
+  return key === undefined ? serviceReasonText(message, locale) : translate(locale, key);
+}
+
+/** [`dictationFailureText`] for a take of any kind: a failed rewrite says the selection was left
+ *  alone (docs/dictation.md §19.4), a question that it was not answered (§39.3). */
 export function takeFailureText(
   status: { phase: FailedPhase; kind: TakeKind; source?: RecordingSource },
   locale: Locale = DEFAULT_LOCALE,
@@ -384,6 +404,16 @@ function failureText(
   const message = phase.message.startsWith(prefix)
     ? phase.message.slice(prefix.length)
     : phase.message;
+  if (kind === "ask" && code === "refine")
+    return translate(locale, "dictation.ask.failed", {
+      reason: modeFailureReason(message, locale),
+    });
+  if (kind === "ask" && code === "selection_too_long")
+    return translate(locale, "dictation.ask.selectionTooLong");
+  if (code === "translate")
+    return translate(locale, "dictation.failureCode.translate", {
+      reason: modeFailureReason(message, locale),
+    });
   const reason =
     code === "asr" || code === "refine"
       ? serviceReasonText(message, locale, kind === "edit" && code === "refine")
@@ -556,7 +586,9 @@ export function dictationPhaseLabel(
 /** [`dictationPhaseLabel`] for the core's status (`state.dictation`): a voice edit
  *  (docs/dictation.md §19, `kind: "edit"`) listens for an instruction, rewrites instead of
  *  polishing and reports the replaced text; a home take (§36, `kind: "home"`) listens for a
- *  command and ends with Home Assistant's answer, as the answer card's second row says it. */
+ *  command and ends with Home Assistant's answer, as the answer card's second row says it; a
+ *  translation (§39.2) translates instead of polishing, and a question (§39.3) is answered or
+ *  replaces the selection. */
 export function takePhaseLabel(
   status: Pick<DictationStatus, "phase" | "kind" | "segments" | "source">,
   now: number,
@@ -607,18 +639,19 @@ function phaseLabel(
   segments?: SegmentProgress,
   source?: RecordingSource,
 ): Labelled {
-  const edit = kind === "edit";
+  // A question whose answer took the selection's place ends as a voice edit does.
+  const edit = kind === "edit" || kind === "ask";
   switch (phase.phase) {
     case "idle":
       return { text: translate(locale, "dictation.idle"), tone: "idle" };
     case "listening": {
       const line = translate(
         locale,
-        edit
-          ? "dictation.edit.listening"
-          : kind === "home"
-            ? "dictation.homeTake.listening"
-            : "dictation.listening",
+        kind === "home"
+          ? "dictation.homeTake.listening"
+          : kind === "dictation"
+            ? "dictation.listening"
+            : `dictation.${kind}.listening`,
         { elapsed: formatElapsed(now - phase.started_at) },
       );
       return {
@@ -629,8 +662,8 @@ function phaseLabel(
     case "processing":
       return {
         text:
-          edit && phase.stage === "refining"
-            ? translate(locale, "dictation.edit.refining")
+          kind !== "dictation" && kind !== "home" && phase.stage === "refining"
+            ? translate(locale, `dictation.${kind}.refining`)
             : phase.stage === "transcribing" && segments !== undefined
               ? translate(locale, "dictation.segments.processing", {
                   done: segments.done,
@@ -662,7 +695,10 @@ function phaseLabel(
             },
           ) +
           (phase.refined
-            ? translate(locale, "dictation.refinedSuffix")
+            ? translate(
+                locale,
+                kind === "translate" ? "dictation.translate.doneSuffix" : "dictation.refinedSuffix",
+              )
             : phase.refine_failure !== undefined
               ? translate(locale, "dictation.notRefinedSuffix")
               : ""),
@@ -674,6 +710,8 @@ function phaseLabel(
         text: homeAnswerLine(phase.answer, locale),
         tone: homeAnswerFailed(phase.answer) ? "danger" : "ok",
       };
+    case "replied":
+      return { text: translate(locale, "dictation.ask.replied"), tone: "ok" };
     case "failed":
       return {
         text: translate(
@@ -1075,6 +1113,27 @@ export function hotkeyMethodText(backend: string): string {
 
 export type PhoneTextView = "polished" | "raw" | "processed";
 
+/** What an entry's two texts are called: a question and its answer, a translation and its
+ *  original, the instruction and the text of a rewrite, or what was recognised and what became of
+ *  it (docs/dictation.md §39.2, §39.3). */
+export function historyTextLabels(
+  entry: Pick<HistoryEntry, "kind" | "edit" | "refined" | "raw_text" | "text">,
+  locale: Locale = DEFAULT_LOCALE,
+): { raw: string; text: string } {
+  const t = (key: MessageKey) => translate(locale, key);
+  if (entry.kind === "edit" || (entry.kind === "ask" && entry.edit !== undefined))
+    return { raw: t("history.edit.instruction"), text: t("history.edit.result") };
+  if (entry.kind === "ask")
+    return { raw: t("history.ask.question"), text: t("history.ask.answer") };
+  const raw = t("history.view.raw");
+  if (entry.refined)
+    return {
+      raw,
+      text: t(entry.kind === "translate" ? "history.view.translated" : "history.view.polished"),
+    };
+  return { raw, text: entry.raw_text === entry.text ? raw : t("history.view.inserted") };
+}
+
 /** Both phone apps copy and share the text currently displayed. An edit stores the
  *  instruction as raw text. A take sent to a computer returns only its result.
  *  A local dictation may have three versions even when automatic polish failed. */
@@ -1084,14 +1143,15 @@ export function phoneHistoryText(
   view: PhoneTextView,
   locale: Locale = DEFAULT_LOCALE,
 ) {
-  const localDictation = entry.kind === "dictation" && entry.origin === undefined;
+  const localDictation =
+    entry.kind !== "edit" && entry.kind !== "home" && entry.origin === undefined;
   const original = !entry.refined && entry.raw_text === entry.text;
-  const result = entry.refined ? "polished" : original ? "raw" : "inserted";
+  const labels = historyTextLabels(entry, locale);
   const views: { value: PhoneTextView; label: string }[] = [
-    { value: "polished", label: translate(locale, `history.view.${result}`) },
+    { value: "polished", label: labels.text },
   ];
   if (localDictation && !original && entry.raw_text.trim())
-    views.push({ value: "raw", label: translate(locale, "history.view.raw") });
+    views.push({ value: "raw", label: labels.raw });
   if (localDictation && processed !== undefined)
     views.push({ value: "processed", label: translate(locale, "history.view.processed") });
   const shown = views.some((option) => option.value === view) ? view : "polished";
@@ -1120,6 +1180,8 @@ export function outcomeLabel(outcome: HistoryOutcome, locale: Locale = DEFAULT_L
         text: translate(locale, "outcome.failed", { reason: outcome.reason }),
         tone: "danger",
       };
+    case "answered":
+      return { text: translate(locale, "outcome.answered"), tone: "ok" };
   }
 }
 

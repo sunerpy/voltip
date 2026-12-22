@@ -194,6 +194,9 @@ export interface Backend {
   /** The result card's 粘贴 (`overlay_paste`, §28): `text` into the window in front of Voltip, or
    *  copied; resolves with what became of it, as `pasteText` does. */
   overlayPaste(text: string): Promise<PasteOutcome>;
+  /** The answer card's 插入 (`ask_insert`, docs/dictation.md §39.3): the answer on screen, the way
+   *  `overlayPaste` goes; `failed { invalid }` when none is on screen any more. */
+  askInsert(): Promise<PasteOutcome>;
   /** One message of a drag of the pill (`overlay_drag`, docs/dictation.md §38): the shell reads the
    *  cursor and moves the pill's window; `end` saves where it was let go. `pressed`, at the start:
    *  where on the pill's page the pointer was pressed, from its top-left, in device pixels. */

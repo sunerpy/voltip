@@ -9,11 +9,14 @@ import {
   errorText,
   formatCount,
   formatDuration,
+  historyTextLabels,
   outcomeLabel,
+  outputLanguageName,
   presetRefLabel,
   refineModelText,
   sceneLabel,
   shortClockLabel,
+  takeKindLabel,
   textChars,
 } from "@voltip/shared";
 import { useEffect, useState } from "react";
@@ -102,9 +105,14 @@ export function MirrorEntry() {
       },
     );
   };
+  // docs/dictation.md §39: a question and its answer, a translation and its original.
+  const labels = historyTextLabels(entry, locale);
   const views: { value: TextView; label: string }[] = [
-    { value: "polished", label: t("history.view.polished") },
-    { value: "raw", label: t("history.view.raw") },
+    {
+      value: "polished",
+      label: entry.kind === "dictation" ? t("history.view.polished") : labels.text,
+    },
+    { value: "raw", label: labels.raw },
     ...(processed === undefined
       ? []
       : [{ value: "processed" as const, label: t("history.view.processed") }]),
@@ -145,6 +153,9 @@ export function MirrorEntry() {
       <Hint>{t("mirror.readOnly")}</Hint>
       <Section>
         <Rows>
+          {entry.kind !== "dictation" && (
+            <FactRow label={t("history.detail.kind")} value={takeKindLabel(entry.kind, locale)} />
+          )}
           {entry.origin !== undefined && (
             <FactRow
               label={t("history.detail.origin")}
@@ -168,6 +179,13 @@ export function MirrorEntry() {
             <FactRow
               label={t("history.detail.preset")}
               value={presetRefLabel(entry.preset, locale)}
+            />
+          )}
+          {/* docs/dictation.md §21.7, §39.2: the language the text was written in. */}
+          {entry.output_language !== undefined && (
+            <FactRow
+              label={t("history.detail.outputLanguage")}
+              value={outputLanguageName(entry.output_language, t)}
             />
           )}
           {entry.app !== undefined && (

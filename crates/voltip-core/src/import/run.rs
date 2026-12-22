@@ -411,7 +411,7 @@ mod tests {
 
     use super::*;
     use crate::dictation::fakes::{FakeMediaDecoder, FakeTranscriber, FixedSegmenterFactory};
-    use crate::dictation::{DictationError, RefineHints, Refined, Refiner, Transcriber, Via};
+    use crate::dictation::{Asked, DictationError, RefineHints, Refined, Refiner, Transcriber, Via};
     use crate::history::{ImportedFile, Outcome as Delivered};
     use crate::import::{ImportFailure, MediaError};
     use crate::presets::TakePreset;
@@ -454,6 +454,10 @@ mod tests {
 
         async fn edit(&self, _selection: &str, _instruction: &str, _hints: &RefineHints) -> Result<Refined, DictationError> {
             unreachable!("an import never edits")
+        }
+
+        async fn ask(&self, _question: &str, _selection: Option<&str>, _hints: &RefineHints) -> Result<Asked, DictationError> {
+            unreachable!("an import never asks")
         }
     }
 

@@ -460,10 +460,17 @@ fn dictation_cancel(bridge: tauri::State<'_, Bridge>) -> Result<(), String> {
 /// the button. Honest error, not a silent no-op.
 pub const HOTKEY_UNAVAILABLE: &str = "hotkey: 手机端没有快捷键";
 
-/// No hotkey on the phone: a key edge (dictation or voice edit) is refused.
+/// No hotkey on the phone: a key edge of any kind is refused.
 #[tauri::command]
-fn hotkey_edge(pressed: bool, at_ms: Option<u64>, source: Option<EdgeSource>, purpose: Option<TakeKind>, chorded: Option<bool>) -> Result<(), String> {
-    tracing::debug!(pressed, ?at_ms, ?source, ?purpose, ?chorded, "hotkey_edge refused on mobile");
+fn hotkey_edge(
+    pressed: bool,
+    at_ms: Option<u64>,
+    source: Option<EdgeSource>,
+    purpose: Option<TakeKind>,
+    chorded: Option<bool>,
+    joined: Option<TakeKind>,
+) -> Result<(), String> {
+    tracing::debug!(pressed, ?at_ms, ?source, ?purpose, ?chorded, ?joined, "hotkey_edge refused on mobile");
     Err(HOTKEY_UNAVAILABLE.to_owned())
 }
 

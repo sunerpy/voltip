@@ -18,11 +18,11 @@ import {
 /** `voltip_core::history::derived::CORRECTION_PIECE_CHARS`. */
 export const CORRECTION_PIECE_CHARS = 2000;
 
-/** Dictations count; voice edits, texts or the clipboard a phone sent, and imported files
- *  (docs/dictation.md §31) do not. */
+/** Dictations and translations count; voice edits, questions, texts or the clipboard a phone sent,
+ *  and imported files (docs/dictation.md §31) do not. */
 export function countsForStats(entry: HistoryEntry): boolean {
   return (
-    entry.kind === "dictation" &&
+    (entry.kind === "dictation" || entry.kind === "translate") &&
     entry.file === undefined &&
     entry.origin?.kind !== "typed" &&
     entry.origin?.kind !== "clipboard"
@@ -117,10 +117,12 @@ export function historyPageOf(
     (e) =>
       (since === undefined || e.at_ms >= since) &&
       (args.starred !== true || e.starred) &&
-      // docs/dictation.md §28: a paste the insert check found not written was not inserted.
+      // docs/dictation.md §28: a paste the insert check found not written was not inserted; an
+      // answer that was shown was never meant to be (§39.3).
       (args.failed !== true ||
-        e.outcome.kind !== "inserted" ||
-        e.outcome.check === "not_written") &&
+        (e.outcome.kind === "inserted"
+          ? e.outcome.check === "not_written"
+          : e.outcome.kind !== "answered")) &&
       matchesHistoryQuery(e, args.query ?? ""),
   );
   const offset = args.offset ?? 0;

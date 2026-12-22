@@ -59,7 +59,7 @@ use crate::solo_key::{self, SoloHook};
 /// The core command for a key transition of the `purpose` key: a `HotkeyEdge` stamped with the
 /// core's clock. The activation machine (`Settings.activation`) turns it into start / stop / lock.
 pub fn edge_command(pressed: bool, source: EdgeSource, purpose: TakeKind) -> UiCommand {
-    UiCommand::HotkeyEdge { pressed, at_ms: now_ms(), source, purpose, chorded: false }
+    UiCommand::HotkeyEdge { pressed, at_ms: now_ms(), source, purpose, chorded: false, joined: None }
 }
 
 /// What the shell registers: the dictation hotkey, the voice-edit hotkey (`None` = off), the
@@ -148,22 +148,17 @@ pub fn backend_name_for(os: &str, session: Option<SessionKind>) -> String {
 
 /// [`HotkeyCapabilities`] of this binary in the session it runs in.
 pub fn capabilities() -> HotkeyCapabilities {
-    capabilities_for(std::env::consts::OS, linux_session().map(|s| s.kind), toggle_command(), edit_toggle_command(), home_toggle_command())
+    capabilities_for(std::env::consts::OS, linux_session().map(|s| s.kind), remote_command)
 }
 
 /// [`capabilities`] as a pure function: every backend that registers (RegisterHotKey on Windows,
 /// Carbon on macOS, the X11 key grab) reports both edges, so press-and-hold works; XWayland's grab
 /// fires only while an X11 window has the focus; a pure Wayland session registers nothing, and the
 /// compositor shortcut that replaces it runs `--toggle` on the press only. Linux without a detected
-/// session is taken as X11, like [`backend_name_for`]. The commands are the dictation's, the voice
-/// edit's and the home key's (docs/dictation.md §36).
-pub fn capabilities_for(
-    os: &str,
-    session: Option<SessionKind>,
-    toggle_command: String,
-    edit_toggle_command: String,
-    home_toggle_command: String,
-) -> HotkeyCapabilities {
+/// session is taken as X11, like [`backend_name_for`]. `command` is what a compositor shortcut runs
+/// for a flag of each take's key. The input hook does not tell a second key from any other
+/// (docs/dictation.md §39.4), so none is offered.
+pub fn capabilities_for(os: &str, session: Option<SessionKind>, command: impl Fn(&str) -> String) -> HotkeyCapabilities {
     let grab = if os == "linux" { session.map(SessionKind::x11_grab) } else { None };
     let (global, everywhere) = match grab {
         Some(X11Grab::Unavailable) => (false, false),
@@ -174,10 +169,14 @@ pub fn capabilities_for(
         global,
         everywhere,
         hold: global,
-        toggle_command,
-        edit_toggle_command,
-        home_toggle_command,
+        toggle_command: command("--toggle"),
+        edit_toggle_command: command("--edit-toggle"),
+        home_toggle_command: command("--home-toggle"),
+        translate_toggle_command: command("--translate-toggle"),
+        ask_toggle_command: command("--ask-toggle"),
         solo_keys: solo_key::available(os, session),
+        solo_combos: Vec::new(),
+        altgr: false,
     }
 }
 
@@ -200,6 +199,16 @@ pub fn edit_toggle_command() -> String {
 /// The same for the home key (docs/dictation.md §36): `voltip-desktop --home-toggle`.
 pub fn home_toggle_command() -> String {
     remote_command("--home-toggle")
+}
+
+/// The same for the translation's key (docs/dictation.md §39.2): `voltip-desktop --translate-toggle`.
+pub fn translate_toggle_command() -> String {
+    remote_command("--translate-toggle")
+}
+
+/// The same for the question's key (docs/dictation.md §39.3): `voltip-desktop --ask-toggle`.
+pub fn ask_toggle_command() -> String {
+    remote_command("--ask-toggle")
 }
 
 /// The same for 复制上一条结果 (docs/dictation.md §28): `voltip-desktop --copy-last`.
@@ -460,7 +469,7 @@ impl HotkeyRegistry {
             match source {
                 held::Source::Chord(TakeKind::Dictation) => st.pressed = false,
                 held::Source::Solo => st.solo_pressed = false,
-                held::Source::Chord(TakeKind::Edit | TakeKind::Home) => return false,
+                held::Source::Chord(TakeKind::Edit | TakeKind::Home | TakeKind::Translate | TakeKind::Ask) => return false,
             }
             true
         });
@@ -691,7 +700,7 @@ fn solo_sink(bridge: Bridge, registry: Weak<HotkeyRegistry>, key: SoloKey) -> im
 
 /// The core command for "another key joined the held lone-key trigger" (docs/dictation.md §13.1).
 pub fn chorded_command() -> UiCommand {
-    UiCommand::HotkeyEdge { pressed: false, at_ms: now_ms(), source: EdgeSource::Hotkey, purpose: TakeKind::Dictation, chorded: true }
+    UiCommand::HotkeyEdge { pressed: false, at_ms: now_ms(), source: EdgeSource::Hotkey, purpose: TakeKind::Dictation, chorded: true, joined: None }
 }
 
 /// Arm the cancel key for a take in `phase`, or release it once the take can no longer be cancelled.
@@ -757,6 +766,8 @@ fn register<R: Runtime>(
         TakeKind::Dictation => toggle_command(),
         TakeKind::Edit => edit_toggle_command(),
         TakeKind::Home => home_toggle_command(),
+        TakeKind::Translate => translate_toggle_command(),
+        TakeKind::Ask => ask_toggle_command(),
     };
     // Pure Wayland: nothing to grab from, and the plugin would answer `Ok` anyway (§14).
     if let Some(blocked) = session_block(session, &label, &remote) {
@@ -883,6 +894,8 @@ pub fn follow_settings<R: Runtime>(app: AppHandle<R>, bridge: Bridge, registry: 
             toggle = %toggle_command(),
             edit_toggle = %edit_toggle_command(),
             home_toggle = %home_toggle_command(),
+            translate_toggle = %translate_toggle_command(),
+            ask_toggle = %ask_toggle_command(),
             selection_timing = ?selection_timing_for(Some(session.kind)),
             "linux session"
         );
@@ -1196,7 +1209,7 @@ mod tests {
     #[test]
     fn capabilities_follow_the_session() {
         let cmd = |flag: &str| format!("voltip-desktop {flag}");
-        let caps = |os: &str, session| capabilities_for(os, session, cmd("--toggle"), cmd("--edit-toggle"), cmd("--home-toggle"));
+        let caps = |os: &str, session| capabilities_for(os, session, cmd);
         for (os, session) in [("windows", None), ("macos", None), ("linux", Some(SessionKind::X11)), ("linux", None), ("windows", Some(SessionKind::Wayland))] {
             let c = caps(os, session);
             assert!(c.global && c.everywhere && c.hold, "{os} {session:?}: {c:?}");
@@ -1213,6 +1226,11 @@ mod tests {
         assert_eq!((wayland.toggle_command.as_str(), wayland.edit_toggle_command.as_str()), ("voltip-desktop --toggle", "voltip-desktop --edit-toggle"));
         // docs/dictation.md §36: the home key's command, for the compositor shortcut.
         assert_eq!(wayland.home_toggle_command, "voltip-desktop --home-toggle");
+        // docs/dictation.md §39: the translation's and the question's.
+        assert_eq!(
+            (wayland.translate_toggle_command.as_str(), wayland.ask_toggle_command.as_str()),
+            ("voltip-desktop --translate-toggle", "voltip-desktop --ask-toggle")
+        );
         assert!(capabilities().toggle_command.ends_with("--toggle"));
         assert!(capabilities().home_toggle_command.ends_with(" --home-toggle"));
     }
@@ -1276,6 +1294,8 @@ mod tests {
         assert!(toggle_command().ends_with(" --toggle"));
         assert!(edit_toggle_command().ends_with(" --edit-toggle"));
         assert!(home_toggle_command().ends_with(" --home-toggle"));
+        assert!(translate_toggle_command().ends_with(" --translate-toggle"));
+        assert!(ask_toggle_command().ends_with(" --ask-toggle"));
         let edit = session_block(Some(SessionKind::Wayland), "Ctrl+Alt+E", "voltip-desktop --edit-toggle").unwrap();
         assert!(edit.contains("Ctrl+Alt+E") && edit.contains("`voltip-desktop --edit-toggle`"), "{edit}");
         if !cfg!(target_os = "linux") {

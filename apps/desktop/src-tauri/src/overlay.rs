@@ -366,6 +366,8 @@ pub fn pill_for(phase: &DictationPhase) -> Option<&'static str> {
         DictationPhase::Done { .. } => Some("inserted"),
         // A home take's answer card (docs/dictation.md §36): nothing was inserted.
         DictationPhase::Answered { .. } => Some("answered"),
+        // A question's answer (§39.3), on screen until it is closed.
+        DictationPhase::Replied { .. } => Some("replied"),
         DictationPhase::Failed { .. } => Some("error"),
         DictationPhase::Cancelled { .. } => Some("cancelled"),
     }

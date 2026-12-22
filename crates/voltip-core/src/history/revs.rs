@@ -237,6 +237,7 @@ pub fn bounded(entry: &HistoryEntry) -> HistoryEntry {
             Outcome::Inserted { via, check } => Outcome::Inserted { via: *via, check: *check },
             Outcome::Clipboard { reason, code } => Outcome::Clipboard { reason: short(reason), code: *code },
             Outcome::Failed { reason } => Outcome::Failed { reason: short(reason) },
+            Outcome::Answered => Outcome::Answered,
         },
         segments: None,
         live_error: entry.live_error.as_deref().map(short),

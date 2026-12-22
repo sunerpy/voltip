@@ -7,7 +7,7 @@ import { useBackend } from "../../backend/BackendProvider";
  *  file of any length (§31): its subtitles are what it was imported for. */
 export function isLongEntry(entry: HistoryEntry): boolean {
   return (
-    entry.kind === "dictation" &&
+    (entry.kind === "dictation" || entry.kind === "translate") &&
     (entry.file !== undefined || entry.duration_ms > 120_000 || textChars(entry.text) > 2000)
   );
 }

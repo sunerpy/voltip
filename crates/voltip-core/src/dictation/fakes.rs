@@ -3,7 +3,7 @@
 //! or a network, but nothing here belongs in a production wiring.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -12,10 +12,10 @@ use parking_lot::Mutex;
 use super::engine::DictationPorts;
 use super::insert_check::{Expected, FocusContext, FocusText, Sample, decide};
 use super::ports::{
-    AsrNote, AudioSource, Capture, CaptureOptions, DictationError, FocusFollow, FocusReader, FocusWatch, ForegroundApp, ForegroundProbe, InjectNote, Injection,
-    Injector, InsertCheck, InsertSession, Inserted, LIVE_CHUNK_SAMPLES, LevelFrame, LivePcm, PCM_SAMPLE_RATE_HZ, PROBE_DEADLINE, PcmStream, Recording,
-    RefineHints, Refined, Refiner, Segment, SelectionTiming, Settled, StreamEvent, StreamFinal, StreamingSession, StreamingTranscriber, Transcriber,
-    Transcript, UnconfirmedWhy, Via,
+    AskRoute, Asked, AsrNote, AudioSource, Capture, CaptureOptions, DictationError, FocusFollow, FocusReader, FocusWatch, ForegroundApp, ForegroundProbe,
+    InjectNote, Injection, Injector, InsertCheck, InsertSession, Inserted, LIVE_CHUNK_SAMPLES, LevelFrame, LivePcm, PCM_SAMPLE_RATE_HZ, PROBE_DEADLINE,
+    PcmStream, Recording, RefineHints, Refined, Refiner, Segment, SelectionTiming, Settled, StreamEvent, StreamFinal, StreamingSession, StreamingTranscriber,
+    Transcriber, Transcript, UnconfirmedWhy, Via,
 };
 use super::wav;
 use crate::hotkey::Modifier;
@@ -203,6 +203,72 @@ impl FakeAudio {
     /// The device id every start asked for, in order (`None` = the default input).
     pub fn devices(&self) -> Vec<Option<String>> {
         self.devices.lock().clone()
+    }
+}
+
+/// A microphone that numbers its samples: the recording of a capture holds the numbers of the
+/// samples spoken while it was open, so that a test sees one that is missing, doubled or out of
+/// order, and a device that was opened a second time.
+#[derive(Clone, Default)]
+pub struct NumberedAudio {
+    spoken: Arc<AtomicU64>,
+    starts: Arc<AtomicUsize>,
+    stops: Arc<AtomicUsize>,
+    lost: Arc<AtomicUsize>,
+}
+
+impl NumberedAudio {
+    /// The user speaks for `ms`.
+    pub fn speak(&self, ms: u64) {
+        self.spoken.fetch_add(ms * u64::from(SAMPLE_RATE_HZ) / 1000, Ordering::SeqCst);
+    }
+
+    /// Captures opened, captures stopped, and captures dropped with their audio.
+    pub fn captures(&self) -> (usize, usize, usize) {
+        (self.starts.load(Ordering::SeqCst), self.stops.load(Ordering::SeqCst), self.lost.load(Ordering::SeqCst))
+    }
+
+    /// Sample number `i` as the recording holds it.
+    pub fn sample(i: u64) -> i16 {
+        i16::try_from(i % 30_011).unwrap_or(i16::MAX)
+    }
+}
+
+impl AudioSource for NumberedAudio {
+    fn start(
+        &self,
+        _device_id: Option<&str>,
+        _on_level: Box<dyn Fn(LevelFrame) + Send>,
+        on_ready: Box<dyn FnOnce() + Send>,
+        _options: CaptureOptions,
+    ) -> Result<Box<dyn Capture>, DictationError> {
+        self.starts.fetch_add(1, Ordering::SeqCst);
+        on_ready();
+        Ok(Box::new(NumberedCapture { audio: self.clone(), from: self.spoken.load(Ordering::SeqCst), stopped: false }))
+    }
+}
+
+struct NumberedCapture {
+    audio: NumberedAudio,
+    from: u64,
+    stopped: bool,
+}
+
+impl Capture for NumberedCapture {
+    fn stop(mut self: Box<Self>) -> Result<Recording, DictationError> {
+        self.stopped = true;
+        self.audio.stops.fetch_add(1, Ordering::SeqCst);
+        let samples: Vec<i16> = (self.from..self.audio.spoken.load(Ordering::SeqCst)).map(NumberedAudio::sample).collect();
+        let duration_ms = samples.len() as u64 * 1000 / u64::from(SAMPLE_RATE_HZ);
+        Ok(Recording { wav: wav::encode_pcm16(&samples, SAMPLE_RATE_HZ), duration_ms, sample_rate_hz: SAMPLE_RATE_HZ })
+    }
+}
+
+impl Drop for NumberedCapture {
+    fn drop(&mut self) {
+        if !self.stopped {
+            self.audio.lost.fetch_add(1, Ordering::SeqCst);
+        }
     }
 }
 
@@ -686,6 +752,11 @@ pub struct FakeRefiner {
     calls: AtomicUsize,
     inputs: Mutex<Vec<(String, RefineHints)>>,
     edits: Mutex<Vec<(String, String, RefineHints)>>,
+    asks: Mutex<Vec<(String, Option<String>, RefineHints)>>,
+    /// An answer about a selection replaces it ([`FakeRefiner::replacing`]).
+    replaces: bool,
+    /// Its answers to questions stop at the output limit ([`FakeRefiner::cutting_answers`]).
+    cut_answers: bool,
     /// The model its answers report ([`FAKE_REFINE_MODEL`] unless [`FakeRefiner::with_model`]).
     model: String,
     /// Holds every call until released ([`FakeRefiner::held`]).
@@ -738,6 +809,9 @@ impl FakeRefiner {
             calls: AtomicUsize::new(0),
             inputs: Mutex::new(Vec::new()),
             edits: Mutex::new(Vec::new()),
+            asks: Mutex::new(Vec::new()),
+            replaces: false,
+            cut_answers: false,
             model: FAKE_REFINE_MODEL.to_owned(),
             gate: None,
         }
@@ -845,6 +919,22 @@ impl FakeRefiner {
         self.edits.lock().iter().map(|(selection, instruction, hints)| (selection.clone(), instruction.clone(), hints.glossary.clone())).collect()
     }
 
+    /// Its answers to questions about a selection replace it (docs/dictation.md §39.3); they are
+    /// shown otherwise.
+    pub fn replacing(self) -> Self {
+        Self { replaces: true, ..self }
+    }
+
+    /// Its answers to questions stop at the output limit (docs/dictation.md §39.3).
+    pub fn cutting_answers(self) -> Self {
+        Self { cut_answers: true, ..self }
+    }
+
+    /// Every `(question, selection, hints)` it was asked, in order.
+    pub fn asks(&self) -> Vec<(String, Option<String>, RefineHints)> {
+        self.asks.lock().clone()
+    }
+
     /// Every hints struct an edit was given, in order (docs/dictation.md §19).
     pub fn edit_hints(&self) -> Vec<RefineHints> {
         self.edits.lock().iter().map(|(_, _, hints)| hints.clone()).collect()
@@ -888,6 +978,16 @@ impl Refiner for FakeRefiner {
             gate.pass().await;
         }
         self.answer().await
+    }
+
+    async fn ask(&self, question: &str, selection: Option<&str>, hints: &RefineHints) -> Result<Asked, DictationError> {
+        self.asks.lock().push((question.to_owned(), selection.map(str::to_owned), hints.clone()));
+        if let Some(gate) = &self.gate {
+            gate.pass().await;
+        }
+        let answer = self.answer().await?;
+        let route = if self.replaces && selection.is_some() { AskRoute::Replace } else { AskRoute::Answer };
+        Ok(Asked { route, truncated: self.cut_answers, answer })
     }
 }
 

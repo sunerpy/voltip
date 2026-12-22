@@ -226,12 +226,12 @@ describe("BuiltinUsage", () => {
     const section = await screen.findByTestId("builtin-usage-llm");
     expect(section).toHaveTextContent("今日用途");
     expect(section).toHaveTextContent("共 41 次");
-    expect(section).toHaveTextContent("每次 AI 润色和语音编辑计 1 次");
+    expect(section).toHaveTextContent("每次 AI 润色、翻译、语音编辑或提问计 1 次");
     expect(
       within(section)
         .getAllByTestId("usage-share")
         .map((r) => r.textContent),
-    ).toEqual(["AI 润色听写后整理文字36 次", "语音编辑用语音修改选中的文字5 次"]);
+    ).toEqual(["AI 润色听写后整理或翻译文字36 次", "语音编辑用语音修改选中的文字5 次"]);
     unmount();
     const empty = new MockBackend({
       usage: { ...sampleUsage("unknown"), asr_origins: [], refine_purposes: [] },

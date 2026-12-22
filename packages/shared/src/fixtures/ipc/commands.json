@@ -109,6 +109,51 @@
   },
   {
     "args": {
+      "askCombo": "space",
+      "askHotkey": "Ctrl+Alt+Q",
+      "translateCombo": "right_shift",
+      "translateHotkey": null
+    },
+    "name": "settings_set_mode_keys"
+  },
+  {
+    "args": null,
+    "name": "settings_apply_recommended_keys"
+  },
+  {
+    "args": {
+      "current": "ja",
+      "targets": ["en", "zh", "ja"]
+    },
+    "name": "settings_set_translate_targets"
+  },
+  {
+    "args": {
+      "target": "zh"
+    },
+    "name": "translate_target_set"
+  },
+  {
+    "args": {
+      "kind": "ask"
+    },
+    "name": "take_switch_kind"
+  },
+  {
+    "args": {
+      "style": {
+        "color": "#0a84ff",
+        "layout": "minimal",
+        "size": "small",
+        "surface": "dark",
+        "text": "line",
+        "wave": "bars"
+      }
+    },
+    "name": "settings_set_overlay_style"
+  },
+  {
+    "args": {
       "device": "wasapi:{0.0.1.00000000}.{c2}"
     },
     "name": "settings_set_microphone"

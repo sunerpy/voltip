@@ -49,11 +49,13 @@ impl std::fmt::Debug for CopyLastReply {
 }
 
 /// The text a terminal phase leaves for 复制上一条结果, if any: the delivered text of `Done`, the
-/// recoverable text of `Failed`; a home take's answer (`Answered`, docs/dictation.md §36) leaves none.
+/// recoverable text of `Failed`, a question's answer (`Replied`, §39.3); a home take's answer
+/// (`Answered`, docs/dictation.md §36) leaves none.
 pub fn result_text(phase: &DictationPhase) -> Option<&str> {
     match phase {
         DictationPhase::Done { text, .. } => Some(text.as_str()),
         DictationPhase::Failed { text: Some(text), .. } => Some(text.as_str()),
+        DictationPhase::Replied { text, .. } => Some(text.as_str()),
         _ => None,
     }
     .filter(|text| !text.trim().is_empty())
@@ -72,6 +74,8 @@ mod tests {
         assert_eq!(result_text(&failed(None)), None);
         assert_eq!(result_text(&failed(Some("  "))), None, "nothing to copy");
         assert_eq!(result_text(&DictationPhase::Idle), None);
+        let answer = DictationPhase::Replied { question: "几点开会".into(), text: "十点。".into(), truncated: false };
+        assert_eq!(result_text(&answer), Some("十点。"), "a question's answer, not the question");
         assert_eq!(result_text(&DictationPhase::CANCELLED), None);
         // docs/dictation.md §36: a home take's answer is not a result to copy.
         assert_eq!(result_text(&crate::dictation::fakes::answered(crate::home::HomeAnswerKind::ActionDone)), None);

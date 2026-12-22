@@ -174,6 +174,43 @@ pub enum UiCommand {
         /// Key or `null`.
         key: Option<voltip_core::SoloKey>,
     },
+    /// The keys of the translation and the question (docs/dictation.md §39.4), all four at once:
+    /// checked as a whole, so a clash changes none of them.
+    SettingsSetModeKeys {
+        /// The second key of the translation, or `null`.
+        translate_combo: Option<voltip_core::SoloCombo>,
+        /// The second key of the question, or `null`.
+        ask_combo: Option<voltip_core::SoloCombo>,
+        /// The translation's own chord, or `null`.
+        translate_hotkey: Option<String>,
+        /// The question's own chord, or `null`.
+        ask_hotkey: Option<String>,
+    },
+    /// Put the keys recommended for this computer in force (docs/dictation.md §39.5).
+    SettingsApplyRecommendedKeys,
+    /// The languages a translation can be written in and the one in use (docs/dictation.md §39.2).
+    SettingsSetTranslateTargets {
+        /// Language codes in the user's order (1–8).
+        targets: Vec<String>,
+        /// The one in use, one of `targets`.
+        current: String,
+    },
+    /// Write translations in this language of the list from now on, the one still recording
+    /// included (docs/dictation.md §39.2).
+    TranslateTargetSet {
+        /// Language code.
+        target: String,
+    },
+    /// Turn the take that is recording into one of this kind (docs/dictation.md §39.4).
+    TakeSwitchKind {
+        /// `dictation` | `translate` | `ask`.
+        kind: TakeKind,
+    },
+    /// What the dictation pill looks like (docs/dictation.md §39.6).
+    SettingsSetOverlayStyle {
+        /// The whole setting.
+        style: voltip_core::OverlayStyle,
+    },
     /// The microphone takes record from: a device id of `audio_devices`, or `null` for the system
     /// default; persisted, used from the next take on.
     SettingsSetMicrophone {
@@ -302,13 +339,17 @@ pub enum UiCommand {
         /// `hotkey` | `cli` | `ui`.
         source: EdgeSource,
         /// `dictation` (default: shells and fixtures from before voice edit) | `edit` | `home`
-        /// (docs/dictation.md §36).
+        /// (docs/dictation.md §36) | `translate` | `ask` (§39.4).
         #[serde(default)]
         purpose: TakeKind,
         /// Another key joined the held lone-key trigger (docs/dictation.md §13.1); only the desktop
         /// shell's input hook sets it.
         #[serde(default)]
         chorded: bool,
+        /// One of the second keys joined the held lone key (docs/dictation.md §39.4): what the press
+        /// began becomes a take of this kind. Only the desktop shell's input hook sets it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        joined: Option<TakeKind>,
     },
     /// How the hotkey drives a dictation (`hold` | `toggle` | `hold_or_toggle`) plus its timings.
     SettingsSetActivation {
@@ -756,6 +797,14 @@ impl UiCommand {
             Self::SettingsSetLearnHotkey { hotkey } => CoreCommand::SetLearnHotkey(hotkey),
             Self::SettingsSetHomeHotkey { hotkey } => CoreCommand::SetHomeHotkey(hotkey),
             Self::SettingsSetSoloKey { key } => CoreCommand::SetSoloKey(key),
+            Self::SettingsSetModeKeys { translate_combo, ask_combo, translate_hotkey, ask_hotkey } => {
+                CoreCommand::SetModeKeys(voltip_core::ModeKeys { translate_combo, ask_combo, translate_hotkey, ask_hotkey })
+            }
+            Self::SettingsApplyRecommendedKeys => CoreCommand::ApplyRecommendedKeys,
+            Self::SettingsSetTranslateTargets { targets, current } => CoreCommand::SetTranslateTargets { targets, current },
+            Self::TranslateTargetSet { target } => CoreCommand::SetTranslateTarget(target),
+            Self::TakeSwitchKind { kind } => CoreCommand::SwitchTakeKind(kind),
+            Self::SettingsSetOverlayStyle { style } => CoreCommand::SetOverlayStyle(style),
             Self::SettingsSetMicrophone { device } => CoreCommand::SetMicrophone(device),
             Self::SettingsSetRecording { recording } => CoreCommand::SetRecording(recording),
             Self::SettingsSetLocale { locale } => CoreCommand::SetLocale(locale),
@@ -791,7 +840,9 @@ impl UiCommand {
             Self::LearnNoticeUndo { id } => CoreCommand::LearnNoticeUndo { id },
             Self::LearnNoticeDismiss { id } => CoreCommand::LearnNoticeDismiss { id },
             Self::LearnNoticeKeep { id } => CoreCommand::LearnNoticeKeep { id },
-            Self::HotkeyEdge { pressed, at_ms, source, purpose, chorded } => CoreCommand::HotkeyEdge { pressed, at_ms, source, purpose, chorded },
+            Self::HotkeyEdge { pressed, at_ms, source, purpose, chorded, joined } => {
+                CoreCommand::HotkeyEdge { pressed, at_ms, source, purpose, chorded, joined }
+            }
             Self::SettingsSetActivation { activation, hold_threshold_ms, extra_recording_ms } => {
                 CoreCommand::SetActivation { activation, hold_threshold_ms, extra_recording_ms }
             }
@@ -1677,12 +1728,23 @@ mod tests {
         let c: UiCommand = serde_json::from_str(r#"{"command":"hotkey_edge","pressed":true,"atMs":1758700600000,"source":"cli"}"#).unwrap();
         assert!(matches!(
             c.into_core().unwrap(),
-            CoreCommand::HotkeyEdge { pressed: true, at_ms: 1_758_700_600_000, source: EdgeSource::Cli, purpose: TakeKind::Dictation, chorded: false }
+            CoreCommand::HotkeyEdge {
+                pressed: true,
+                at_ms: 1_758_700_600_000,
+                source: EdgeSource::Cli,
+                purpose: TakeKind::Dictation,
+                chorded: false,
+                joined: None
+            }
         ));
         // docs/dictation.md §19: the edit key says so; the purpose defaults to dictation.
         let c: UiCommand = serde_json::from_str(r#"{"command":"hotkey_edge","pressed":false,"atMs":1,"source":"hotkey","purpose":"edit"}"#).unwrap();
         assert!(matches!(c.into_core().unwrap(), CoreCommand::HotkeyEdge { pressed: false, purpose: TakeKind::Edit, .. }));
-        assert!(serde_json::from_str::<UiCommand>(r#"{"command":"hotkey_edge","pressed":true,"atMs":1,"source":"cli","purpose":"translate"}"#).is_err());
+        assert!(serde_json::from_str::<UiCommand>(r#"{"command":"hotkey_edge","pressed":true,"atMs":1,"source":"cli","purpose":"summarize"}"#).is_err());
+        // docs/dictation.md §39.4: the second key that joined the held key.
+        let c: UiCommand =
+            serde_json::from_str(r#"{"command":"hotkey_edge","pressed":true,"atMs":1,"source":"hotkey","purpose":"dictation","joined":"ask"}"#).unwrap();
+        assert!(matches!(c.into_core().unwrap(), CoreCommand::HotkeyEdge { purpose: TakeKind::Dictation, joined: Some(TakeKind::Ask), .. }));
         let c: UiCommand = serde_json::from_str(r#"{"command":"settings_set_edit_hotkey","hotkey":"Ctrl+Shift+E"}"#).unwrap();
         assert!(matches!(c.into_core().unwrap(), CoreCommand::SetEditHotkey(Some(h)) if h == "Ctrl+Shift+E"));
         let c: UiCommand = serde_json::from_str(r#"{"command":"settings_set_edit_hotkey","hotkey":null}"#).unwrap();

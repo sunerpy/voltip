@@ -20,6 +20,7 @@ import {
   sceneLabel,
   segmentsDoneLabel,
   takeFailureText,
+  takeKindLabel,
   takePhaseLabel,
   viaLabel,
   notRefinedText,
@@ -83,7 +84,8 @@ export function isOverlayWindowState(value: string, dev: boolean = import.meta.e
  *  whose recording is kept — the terminal states the core keeps on screen until 关闭 or the next
  *  take. A home take's answer (§36) is a card with its 关闭 whatever Home Assistant answered (the
  *  core keeps one it did not carry out on screen, the others dwell), and so is a request to Home
- *  Assistant that failed. */
+ *  Assistant that failed. A question's answer (§39.3) is one too: it is read here and goes nowhere
+ *  until the user says so. */
 export type ResultCard =
   | "not_written"
   | "window_changed"
@@ -92,6 +94,7 @@ export type ResultCard =
   | "failed_text"
   | "failed_kept"
   | "answer"
+  | "replied"
   | "home_failed";
 
 export function resultCardFor(dictation: DictationStatus): ResultCard | undefined {
@@ -103,6 +106,7 @@ export function resultCardFor(dictation: DictationStatus): ResultCard | undefine
     return phase.clipboard_code === "remote_unavailable" ? "remote_unavailable" : undefined;
   }
   if (phase.phase === "answered") return "answer";
+  if (phase.phase === "replied") return "replied";
   if (phase.phase !== "failed") return undefined;
   if (phase.code === "home") return "home_failed";
   if (phase.text !== undefined) return "failed_text";
@@ -141,11 +145,12 @@ function doneChars(phase: Extract<DictationPhase, { phase: "done" }>): number {
   return phase.rest === undefined ? phase.chars : Array.from(phase.rest).length;
 }
 
-/** What a result card's 粘贴 and 复制 take (docs/dictation.md §28): a failure's kept text, or a
- *  finished take's text — only the copied rest when 边说边输入 typed its start already (§12,
- *  §14.3); nothing for any other state. */
+/** What a result card's 粘贴 and 复制 take (docs/dictation.md §28): a failure's kept text, a
+ *  question's answer (§39.3), or a finished take's text — only the copied rest when 边说边输入
+ *  typed its start already (§12, §14.3); nothing for any other state. */
 export function resultCardText(phase: DictationPhase): string | undefined {
   if (phase.phase === "done") return phase.rest ?? phase.text;
+  if (phase.phase === "replied") return phase.text;
   return phase.phase === "failed" ? phase.text : undefined;
 }
 
@@ -184,6 +189,8 @@ export function pillStateFor(phase: DictationPhase): PillState | undefined {
       // docs/dictation.md §36: an answer Home Assistant did not carry out, or whose targets all
       // failed, reads as an error.
       return homeAnswerFailed(phase.answer) ? "error" : "inserted";
+    case "replied":
+      return "inserted";
     case "failed":
       return "error";
     case "cancelled":
@@ -491,8 +498,12 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
   const phase = dictation.phase;
   const label = takePhaseLabel(dictation, now, locale);
   const liveNotice = phase.phase === "listening" ? pillLiveNotice(phase.live) : undefined;
-  // docs/dictation.md §19: a voice edit says so, and says what it replaced.
+  // docs/dictation.md §19: a voice edit says so, and says what it replaced; a question whose
+  // answer took the selection's place (§39.3) replaced it the same way.
   const edit = dictation.kind === "edit";
+  const replaces = edit || dictation.kind === "ask";
+  // docs/dictation.md §39: what these takes failed at is in the reason itself.
+  const mode = dictation.kind === "translate" || dictation.kind === "ask";
   // docs/dictation.md §36: a home take says so too; Home Assistant's answer is a two-row card.
   const home = dictation.kind === "home";
   const answer = phase.phase === "answered" ? homeAnswerCard(phase, locale) : undefined;
@@ -530,7 +541,10 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
       label: t("insertCheck.card.paste"),
       primary: true,
       onClick: () => {
-        void backend.overlayPaste(text).then(
+        // The core has the answer it shows (docs/dictation.md §39.3), so no text goes along.
+        const pasting =
+          phase.phase === "replied" ? backend.askInsert() : backend.overlayPaste(text);
+        void pasting.then(
           (outcome) => {
             if (outcome.kind === "pasted") dismiss();
             else say(pasteFeedback(outcome, t));
@@ -624,32 +638,34 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
         label={
           phase.phase === "processing"
             ? label.text
-            : card === "not_written"
-              ? t("insertCheck.notWritten")
-              : card === "failed_kept" && failure !== undefined
-                ? t("insertCheck.failedKept", { reason: failure })
-                : phase.phase === "done"
-                  ? t(doneLabelKey(phase, edit), { n: doneChars(phase) })
-                  : builtinAsrOut
-                    ? t("usage.pill.asrOut")
-                    : phase.phase === "failed" && home
-                      ? // §36: a home take inserts nothing, so its failure is the reason alone.
-                        failure
-                      : phase.phase === "failed"
-                        ? t("overlay.live.failed", {
-                            reason: takeFailureText(
-                              { phase, kind: dictation.kind, source: dictation.source },
-                              locale,
-                            ),
-                          })
-                        : phase.phase === "cancelled"
-                          ? phase.injected_chars > 0
-                            ? // §12: live_inject does not take back what it already pasted.
-                              t("overlay.live.cancelledKept", { n: phase.injected_chars })
-                            : kept
-                              ? t("overlay.live.cancelledRecording")
-                              : t("overlay.live.cancelled")
-                          : undefined
+            : phase.phase === "replied"
+              ? phase.text
+              : card === "not_written"
+                ? t("insertCheck.notWritten")
+                : card === "failed_kept" && failure !== undefined
+                  ? t("insertCheck.failedKept", { reason: failure })
+                  : phase.phase === "done"
+                    ? t(doneLabelKey(phase, replaces), { n: doneChars(phase) })
+                    : builtinAsrOut
+                      ? t("usage.pill.asrOut")
+                      : phase.phase === "failed" && (home || mode)
+                        ? // §36: a home take inserts nothing, so its failure is the reason alone.
+                          failure
+                        : phase.phase === "failed"
+                          ? t("overlay.live.failed", {
+                              reason: takeFailureText(
+                                { phase, kind: dictation.kind, source: dictation.source },
+                                locale,
+                              ),
+                            })
+                          : phase.phase === "cancelled"
+                            ? phase.injected_chars > 0
+                              ? // §12: live_inject does not take back what it already pasted.
+                                t("overlay.live.cancelledKept", { n: phase.injected_chars })
+                              : kept
+                                ? t("overlay.live.cancelledRecording")
+                                : t("overlay.live.cancelled")
+                            : undefined
         }
         // The tag names where the audio goes; while refining it is the preset the clean-up runs
         // with (§21; AI 润色 when the status names none), while a streaming mode waits for its
@@ -659,9 +675,11 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
         mode={
           phase.phase === "processing"
             ? phase.stage === "refining"
-              ? dictation.preset === undefined
-                ? t("overlay.live.refineTag")
-                : presetRefLabel(dictation.preset, locale)
+              ? mode
+                ? label.text
+                : dictation.preset === undefined
+                  ? t("overlay.live.refineTag")
+                  : presetRefLabel(dictation.preset, locale)
               : phase.stage === "finalizing" ||
                   (phase.stage === "commanding" && (phase.preview ?? "").length > 0)
                 ? label.text
@@ -681,9 +699,11 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
             ? t("overlay.live.editTag")
             : home
               ? t("overlay.live.homeTag")
-              : dictation.remote === undefined
-                ? undefined
-                : t("overlay.live.phoneTag", { name: dictation.remote })
+              : mode
+                ? takeKindLabel(dictation.kind, locale)
+                : dictation.remote === undefined
+                  ? undefined
+                  : t("overlay.live.phoneTag", { name: dictation.remote })
         }
         // docs/dictation.md §22: what the take records, and how far a long take's recognition got
         // while it records (the processing line counts on its own, `takePhaseLabel`).
@@ -701,18 +721,20 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
         // §26: a failed take whose recording is kept says where to recognise it again (a card
         // says it in its sentence, §28).
         note={
-          builtinRefineOut
-            ? t("usage.pill.refineOut")
-            : phase.phase === "done" &&
-                !phase.refined &&
-                phase.refine_failure !== undefined &&
-                (!notSetUp(phase) || setupTake === session)
-              ? notRefinedText(phase.refine_failure, locale)
-              : phase.phase === "failed" && phase.text === undefined && kept && card === undefined
-                ? builtinAsrOut
-                  ? t("usage.pill.kept")
-                  : t("overlay.live.keptNote")
-                : undefined
+          phase.phase === "replied" && phase.truncated
+            ? t("dictation.ask.truncated")
+            : builtinRefineOut
+              ? t("usage.pill.refineOut")
+              : phase.phase === "done" &&
+                  !phase.refined &&
+                  phase.refine_failure !== undefined &&
+                  (!notSetUp(phase) || setupTake === session)
+                ? notRefinedText(phase.refine_failure, locale)
+                : phase.phase === "failed" && phase.text === undefined && kept && card === undefined
+                  ? builtinAsrOut
+                    ? t("usage.pill.kept")
+                    : t("overlay.live.keptNote")
+                  : undefined
         }
         // docs/dictation.md §28: a result card's buttons, what the last one did, and 关闭.
         actions={actions}

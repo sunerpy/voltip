@@ -5,12 +5,14 @@ import {
   errorText,
   formatCount,
   formatDuration,
+  historyTextLabels,
   isBuiltinPreset,
   outcomeLabel,
   outputLanguageName,
   presetRefLabel,
   sceneLabel,
   shortClockLabel,
+  takeKindLabel,
   textChars,
   refineModelText,
 } from "@voltip/shared";
@@ -115,9 +117,14 @@ export function MirrorEntry() {
       },
     );
   };
+  // docs/dictation.md §39: a question and its answer, a translation and its original.
+  const labels = historyTextLabels(entry, locale);
   const views: { value: View; label: string }[] = [
-    { value: "polished", label: t("history.view.polished") },
-    { value: "raw", label: t("history.view.raw") },
+    {
+      value: "polished",
+      label: entry.kind === "dictation" ? t("history.view.polished") : labels.text,
+    },
+    { value: "raw", label: labels.raw },
     ...(processed === undefined
       ? []
       : [{ value: "processed" as const, label: t("history.view.processed") }]),
@@ -175,6 +182,13 @@ export function MirrorEntry() {
       )}
       <p className="px-1 text-[12px] leading-5 text-fg-subtle">{t("mirror.readOnly")}</p>
       <Facts>
+        {entry.kind !== "dictation" && (
+          <Fact label={t("history.detail.kind")}>
+            <span data-testid="phone-mirror-entry-kind" data-kind={entry.kind}>
+              {takeKindLabel(entry.kind, locale)}
+            </span>
+          </Fact>
+        )}
         {entry.origin !== undefined && (
           <Fact label={t("history.detail.origin")}>
             <span data-user-text data-origin={entry.origin.kind}>

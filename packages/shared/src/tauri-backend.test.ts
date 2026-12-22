@@ -499,6 +499,22 @@ describe("TauriBackend", () => {
     await expect(broken.recentApps()).rejects.toThrow(/invalid|expected/i);
   });
 
+  it("docs/dictation.md §39.3: 插入 sends no text along, and its answer is checked", async () => {
+    const calls: { command: string; args: unknown }[] = [];
+    let answer: unknown = { kind: "pasted" };
+    const backend = new TauriBackend({
+      ...fakeTransport().transport,
+      invoke: (command, args) => {
+        calls.push({ command, args });
+        return Promise.resolve(answer);
+      },
+    });
+    expect(await backend.askInsert()).toEqual({ kind: "pasted" });
+    expect(calls).toStrictEqual([{ command: "ask_insert", args: undefined }]);
+    answer = { kind: "done" };
+    await expect(backend.askInsert()).rejects.toThrow(/invalid|expected/i);
+  });
+
   it("docs/dictation.md §38: the pill's drag names the point pressed `x`, `y` (the shell's arguments), at the start only", async () => {
     const calls: { command: string; args: unknown }[] = [];
     const backend = new TauriBackend({
