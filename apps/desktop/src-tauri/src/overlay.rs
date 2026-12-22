@@ -20,18 +20,25 @@
 //! Windows and X11 the user can drag it anywhere ([`drag`], through `overlay_drag`), and the place
 //! it was let go is kept per monitor (`Settings.overlay_position`) until a placement is chosen
 //! again. While it is held, the pill is neither moved back nor hidden.
+//!
+//! Height (docs/dictation.md §39.10): the window has the pill's own height until the page asks for
+//! more ([`resize`], through `overlay_resize`); it then grows away from the pill, which stays where
+//! it is. Place and height are set in one step ([`put_window`]), and hiding gives the window its own
+//! height back.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
+use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Emitter as _, Manager as _, Runtime, WebviewUrl, WebviewWindowBuilder};
 use voltip_core::ui::UiEvent;
 use voltip_core::{DictationPhase, OverlayPlacement, OverlayPosition, Settings};
 use voltip_tauri_bridge::Bridge;
 
 use crate::pill_drag::{self, Drag, Dropped, Rect, Screen};
+use crate::pill_extent::{self, Extent, Grows, OVERLAY_MAX_HEIGHT, PillExtent, Spot};
 
 /// Window label.
 pub const OVERLAY_LABEL: &str = "overlay";
@@ -43,6 +50,10 @@ pub const OVERLAY_HEIGHT: f64 = 64.0;
 pub const OVERLAY_EDGE_MARGIN: f64 = 24.0;
 /// Event carrying the pill state to the overlay webview (`{ "state": "listening" }`).
 pub const OVERLAY_EVENT: &str = "voltip://overlay";
+/// Event telling the overlay webview the height of its window and the side it grew on
+/// ([`PillExtent`]), when that is not what its last `overlay_resize` was answered: the pill was
+/// dragged or placed where there is less room, or the window was hidden.
+pub const OVERLAY_EXTENT_EVENT: &str = "voltip://overlay-extent";
 /// The state that paints nothing: what the prewarmed window shows, and what is painted before hiding.
 pub const BLANK_STATE: &str = "blank";
 /// The route state in which the pill follows `UiState.dictation` on its own (the webview maps the
@@ -91,6 +102,10 @@ pub struct OverlaySlot {
     pending_hide: AtomicBool,
     /// The place the last drag ended at, until the core's settings carry it.
     dropped: Mutex<Option<Dropped>>,
+    /// The height the page asked for and where the window goes for it (docs/dictation.md §39.10).
+    extent: Mutex<Extent>,
+    /// The place the pill was shown at last.
+    place: Mutex<PillPlace>,
 }
 
 impl Default for OverlaySlot {
@@ -102,6 +117,8 @@ impl Default for OverlaySlot {
             drag: Mutex::new(None),
             pending_hide: AtomicBool::new(false),
             dropped: Mutex::new(None),
+            extent: Mutex::new(Extent::default()),
+            place: Mutex::new(PillPlace::default()),
         }
     }
 }
@@ -296,11 +313,14 @@ pub fn prewarm<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     let (movable, reason) = movable_here();
     // The smoke tests read this line (scripts/smoke-desktop-linux.sh, smoke-wayland-linux.sh).
     tracing::info!(movable, reason, "overlay drag availability");
+    // How far the window may grow. On Linux [`put_window`] gives each height limits of its own: a
+    // window whose smallest and largest size are the same floats under a tiling window manager.
+    let tallest = if cfg!(target_os = "linux") { OVERLAY_HEIGHT } else { OVERLAY_MAX_HEIGHT };
     WebviewWindowBuilder::new(app, OVERLAY_LABEL, WebviewUrl::App(route_for(LIVE_STATE).into()))
         .title("Voltip Overlay")
         .inner_size(OVERLAY_WIDTH, OVERLAY_HEIGHT)
         .min_inner_size(OVERLAY_WIDTH, OVERLAY_HEIGHT)
-        .max_inner_size(OVERLAY_WIDTH, OVERLAY_HEIGHT)
+        .max_inner_size(OVERLAY_WIDTH, tallest)
         .position(x, y)
         .decorations(false)
         .transparent(!opaque)
@@ -312,6 +332,13 @@ pub fn prewarm<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         .focusable(false)
         .visible(false)
         .visible_on_all_workspaces(true)
+        .on_page_load(|window, load| {
+            // A page that starts over starts with the pill alone. Before its scripts run, so that
+            // what it asks for itself comes after.
+            if load.event() == PageLoadEvent::Started {
+                resize(window.app_handle(), OVERLAY_HEIGHT);
+            }
+        })
         .build()?;
     tracing::info!("overlay window prewarmed");
     Ok(())
@@ -352,6 +379,12 @@ pub fn hide<R: Runtime>(app: &AppHandle<R>) {
         }
         if let Some(slot) = app.try_state::<OverlaySlot>() {
             slot.hidden();
+            // The next show starts with the pill alone; a page that needs more asks again.
+            slot.extent.lock().ask(OVERLAY_HEIGHT);
+            let place = slot.place.lock().clone();
+            if let Some(spot) = spot(&app, &place) {
+                settle(&app, &window, &spot);
+            }
         }
         let_go(&app);
     });
@@ -394,10 +427,8 @@ pub fn apply_phase<R: Runtime>(app: &AppHandle<R>, phase: &DictationPhase, place
 pub fn show_live<R: Runtime>(app: &AppHandle<R>, place: &PillPlace, kind: &str) -> tauri::Result<()> {
     prewarm(app)?;
     let Some(window) = app.get_webview_window(OVERLAY_LABEL) else { return Ok(()) };
-    let Some(at) = anchor(app, place) else { return Ok(()) };
-    // docs/dictation.md §38: a pill in the user's hand is not moved back.
-    if !app.try_state::<OverlaySlot>().is_some_and(|slot| slot.dragging()) {
-        window.set_position(at)?;
+    if !put_pill(app, &window, place) {
+        return Ok(());
     }
     let was_live = app.try_state::<OverlaySlot>().is_none_or(|s| s.current() == LIVE_STATE);
     remember(app, LIVE_STATE);
@@ -441,9 +472,8 @@ pub fn flash_copied<R: Runtime>(app: &AppHandle<R>, phase: &DictationPhase, plac
 fn show_fixed<R: Runtime>(app: &AppHandle<R>, state: &'static str, place: &PillPlace) -> tauri::Result<()> {
     prewarm(app)?;
     let Some(window) = app.get_webview_window(OVERLAY_LABEL) else { return Ok(()) };
-    let Some(at) = anchor(app, place) else { return Ok(()) };
-    if !app.try_state::<OverlaySlot>().is_some_and(|slot| slot.dragging()) {
-        window.set_position(at)?;
+    if !put_pill(app, &window, place) {
+        return Ok(());
     }
     remember(app, state);
     if let Some(slot) = app.try_state::<OverlaySlot>() {
@@ -612,13 +642,19 @@ pub fn pill_origin(area: WorkArea, placement: OverlayPlacement) -> Option<(f64, 
     }
 }
 
-/// Where the pill window goes for `place` (docs/dictation.md §38): where it was dragged to, in
-/// physical pixels on its monitor (the primary one when that is not connected), else the
-/// placement's spot on the primary monitor; `None` for `off`.
-fn anchor<R: Runtime>(app: &AppHandle<R>, place: &PillPlace) -> Option<tauri::Position> {
+/// Where the pill goes for `place` (docs/dictation.md §38), and the room around it: where it was
+/// dragged to, in physical pixels on its monitor (the primary one when that is not connected), else
+/// the placement's spot on the primary monitor; `None` for `off`.
+fn spot<R: Runtime>(app: &AppHandle<R>, place: &PillPlace) -> Option<Spot> {
     if place.placement == OverlayPlacement::Off {
         return None;
     }
+    let prefers = Grows::of(place.placement);
+    let on = |screen: &Screen, (x, y): (i32, i32)| {
+        let (width, height) = pill_size_at(screen.scale);
+        let area = shell_places_the_pill().then_some(screen.work_area);
+        Spot { base: Rect { x, y, width, height }, area, scale: screen.scale, prefers }
+    };
     let position = match app.try_state::<OverlaySlot>() {
         Some(slot) => slot.position_with(place.position.as_ref()),
         None => place.position.clone(),
@@ -628,27 +664,152 @@ fn anchor<R: Runtime>(app: &AppHandle<R>, place: &PillPlace) -> Option<tauri::Po
         if let Some(screen) = pill_drag::screen_named(position.monitor.as_deref(), &screens, primary.as_ref()) {
             // The window's size on that monitor, not on the one it is on now: 480×64 at 100 % is
             // 720×96 at 150 %.
-            let (x, y) = pill_drag::origin_for(&position, pill_size_at(screen.scale), screen.work_area);
-            return Some(tauri::Position::Physical(tauri::PhysicalPosition::new(x, y)));
+            return Some(on(screen, pill_drag::origin_for(&position, pill_size_at(screen.scale), screen.work_area)));
         }
     }
-    let Ok(Some(monitor)) = app.primary_monitor() else {
-        // No monitor reported (headless X server without RandR): the window's own origin.
-        return Some(tauri::Position::Physical(tauri::PhysicalPosition::new(0, 0)));
+    let Some(screen) = primary_screen(app) else {
+        // No monitor reported (headless X server without RandR): the screen's origin.
+        let scale = app.get_webview_window(OVERLAY_LABEL).and_then(|window| window.scale_factor().ok()).unwrap_or(1.0);
+        let (width, height) = pill_size_at(scale);
+        return Some(Spot { base: Rect { x: 0, y: 0, width, height }, area: None, scale, prefers });
     };
-    let area = screen_of(&monitor);
-    placement_point(area.work_area, area.scale, place.placement).map(|(x, y)| tauri::Position::Physical(tauri::PhysicalPosition::new(x, y)))
+    placement_point(screen.work_area, screen.scale, place.placement).map(|at| on(&screen, at))
 }
 
-/// The pill window's size in physical pixels on a monitor of `scale`.
+/// Put the pill at `place`, its window as tall as the page asked for; `false` for `off`. A pill in
+/// the user's hand is not moved back (docs/dictation.md §38).
+fn put_pill<R: Runtime>(app: &AppHandle<R>, window: &tauri::WebviewWindow<R>, place: &PillPlace) -> bool {
+    let Some(spot) = spot(app, place) else { return false };
+    if let Some(slot) = app.try_state::<OverlaySlot>() {
+        *slot.place.lock() = place.clone();
+        if slot.dragging() {
+            return true;
+        }
+    }
+    settle(app, window, &spot);
+    true
+}
+
+/// The pill goes to `spot`: move and size its window for the height the page asked for, and tell
+/// the page when it ends up with another extent than the one it knows. The window is set on the
+/// main thread, from the newest target there is by then: a request of the page and a show that
+/// cross each other end with the later one's.
+fn settle<R: Runtime>(app: &AppHandle<R>, window: &tauri::WebviewWindow<R>, spot: &Spot) {
+    let Some(slot) = app.try_state::<OverlaySlot>() else { return };
+    let news = slot.extent.lock().settle(spot);
+    let (handle, target) = (app.clone(), window.clone());
+    if let Err(e) = window.run_on_main_thread(move || {
+        let to = handle.try_state::<OverlaySlot>().and_then(|slot| slot.extent.lock().target());
+        if let Some((rect, scale)) = to
+            && let Err(e) = put_window(&target, rect, scale)
+        {
+            tracing::warn!(error = %e, ?rect, "overlay window not placed");
+        }
+    }) {
+        tracing::warn!(error = %e, "overlay placement not scheduled");
+    }
+    if let Some(extent) = news {
+        tracing::debug!(?extent, "overlay extent");
+        if let Err(e) = window.emit_to(OVERLAY_LABEL, OVERLAY_EXTENT_EVENT, extent) {
+            tracing::warn!(error = %e, "overlay extent not sent");
+        }
+    }
+}
+
+/// Give the pill's window its rectangle (physical pixels, on a monitor of `scale`) in one step, so
+/// that a window growing over the pill never shows with one edge moved and not the other. Main
+/// thread. It does not activate the window or change what it is above.
+#[cfg(target_os = "windows")]
+fn put_window<R: Runtime>(window: &tauri::WebviewWindow<R>, rect: Rect, scale: f64) -> Result<(), String> {
+    let hwnd = window.hwnd().map_err(|e| e.to_string())?;
+    if voltip_overlay::windows::place(hwnd.0 as isize, (rect.x, rect.y), (rect.width, rect.height), scale) { Ok(()) } else { Err("refused".into()) }
+}
+
+/// [`put_window`]: AppKit counts in points.
+#[cfg(target_os = "macos")]
+fn put_window<R: Runtime>(window: &tauri::WebviewWindow<R>, rect: Rect, scale: f64) -> Result<(), String> {
+    let points = |v: f64| v / scale;
+    let (origin, size) = ((points(rect.x.into()), points(rect.y.into())), (points(rect.width.into()), points(rect.height.into())));
+    voltip_overlay::macos::place(window.ns_window().map_err(|e| e.to_string())?, origin, size);
+    Ok(())
+}
+
+/// [`put_window`]: GTK counts in units of its own whole-number scale. The window's limits are its
+/// size, which the user cannot change; a window on screen gets its place and its size in one
+/// request to the X server. Without the direct request GTK moves it first and sizes it with the
+/// next frame.
+#[cfg(target_os = "linux")]
+fn put_window<R: Runtime>(window: &tauri::WebviewWindow<R>, rect: Rect, _scale: f64) -> Result<(), String> {
+    use gtk::gdk;
+    use gtk::prelude::{BinExt as _, GtkWindowExt as _, WidgetExt as _};
+    let window = window.gtk_window().map_err(|e| e.to_string())?;
+    let factor = window.scale_factor().max(1);
+    let (x, y) = (rect.x / factor, rect.y / factor);
+    let units = |v: u32| i32::try_from(v).unwrap_or(i32::MAX) / factor;
+    let (width, height) = (units(rect.width), units(rect.height));
+    // The page asks for no size, and GTK makes a fixed window with nothing to size it by 200 high.
+    if let Some(content) = window.child() {
+        content.set_size_request(width, height);
+    }
+    let fixed = gdk::Geometry::new(width, height, width, height, 0, 0, 0, 0, 0.0, 0.0, gdk::Gravity::NorthWest);
+    let limits = gdk::WindowHints::MIN_SIZE | gdk::WindowHints::MAX_SIZE;
+    window.set_geometry_hints(None::<&gtk::Window>, Some(&fixed), limits);
+    window.resize(width, height);
+    match window.window() {
+        Some(surface) if window.is_mapped() => {
+            // GTK sends the limits with its next frame: until then a window manager would hold the
+            // request to the old size.
+            surface.set_geometry_hints(&fixed, limits);
+            surface.move_resize(x, y, width, height);
+        }
+        _ => window.move_(x, y),
+    }
+    Ok(())
+}
+
+/// [`put_window`] elsewhere: the two steps the window has.
+#[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
+fn put_window<R: Runtime>(window: &tauri::WebviewWindow<R>, rect: Rect, _scale: f64) -> Result<(), String> {
+    window
+        .set_size(tauri::PhysicalSize::new(rect.width, rect.height))
+        .and_then(|()| window.set_position(tauri::PhysicalPosition::new(rect.x, rect.y)))
+        .map_err(|e| e.to_string())
+}
+
+/// The place in force: the settings', or the one the pill was shown at last while they show none.
+fn place_in_force<R: Runtime>(app: &AppHandle<R>, slot: &OverlaySlot) -> PillPlace {
+    match app.try_state::<Bridge>().map(|bridge| PillPlace::of(&bridge.state().settings)) {
+        Some(place) if place.placement != OverlayPlacement::Off => place,
+        _ => slot.place.lock().clone(),
+    }
+}
+
+/// The page needs a window of `height` logical pixels (docs/dictation.md §39.10): the pill stays
+/// where it is and the window grows away from it. The answer is what the window has from now on;
+/// before the pill is on screen, what it will have there. A pill in the user's hand keeps its
+/// window, and the page hears of the new one once it is let go ([`OVERLAY_EXTENT_EVENT`]).
+pub fn resize<R: Runtime>(app: &AppHandle<R>, height: f64) -> PillExtent {
+    let Some(slot) = app.try_state::<OverlaySlot>() else { return Extent::default().told() };
+    slot.extent.lock().ask(height);
+    if slot.dragging() {
+        return slot.extent.lock().told();
+    }
+    let Some(window) = app.get_webview_window(OVERLAY_LABEL) else { return slot.extent.lock().expect(None) };
+    let spot = spot(app, &place_in_force(app, &slot));
+    match spot {
+        Some(spot) if window.is_visible().unwrap_or(false) => {
+            // The answer tells the page; no event has to.
+            let told = slot.extent.lock().expect(Some(&spot));
+            settle(app, &window, &spot);
+            told
+        }
+        spot => slot.extent.lock().expect(spot.as_ref()),
+    }
+}
+
+/// The size of the pill's window in physical pixels on a monitor of `scale`, with the pill alone.
 pub fn pill_size_at(scale: f64) -> (u32, u32) {
-    let along = |logical: f64| {
-        // A window size: positive and far inside u32.
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let physical = (logical * scale).round().max(1.0) as u32;
-        physical
-    };
-    (along(OVERLAY_WIDTH), along(OVERLAY_HEIGHT))
+    (pill_extent::physical(OVERLAY_WIDTH, scale), pill_extent::physical(OVERLAY_HEIGHT, scale))
 }
 
 /// Where the pill window goes for `placement` on a work area (physical pixels) of a monitor of
@@ -736,6 +897,11 @@ fn session_can_place_the_pill() -> (bool, &'static str) {
     here
 }
 
+/// Whether the shell decides where the pill's window is: a Wayland compositor places it itself.
+fn shell_places_the_pill() -> bool {
+    movable_here() != (false, "wayland")
+}
+
 /// The phases of one drag of the pill (`overlay_drag`, docs/dictation.md §38).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -789,7 +955,7 @@ pub fn drag<R: Runtime>(app: &AppHandle<R>, phase: DragPhase, id: u64, seq: u64,
         DragPhase::Move | DragPhase::End => {
             let moved = slot.drag.lock().as_mut().filter(|drag| drag.id == id).and_then(|drag| drag.follow(seq, cursor, size, now));
             if let Some((x, y)) = moved
-                && let Err(e) = window.set_position(tauri::PhysicalPosition::new(x, y))
+                && let Err(e) = move_held(&window, (x, y))
             {
                 tracing::debug!(error = %e, "overlay drag: the window did not move");
             }
@@ -800,8 +966,24 @@ pub fn drag<R: Runtime>(app: &AppHandle<R>, phase: DragPhase, id: u64, seq: u64,
     }
 }
 
-/// End the drag (`id`'s, or whichever runs): the whole window goes inside the work area of the
-/// monitor under its centre, the place is saved, and a hide that waited for the drag happens.
+/// Move the window under the pointer, its size as it is. GTK is asked directly: tao hands a move to
+/// a queue, and one from the drag's end would undo where the pill settles.
+fn move_held<R: Runtime>(window: &tauri::WebviewWindow<R>, (x, y): (i32, i32)) -> tauri::Result<()> {
+    #[cfg(target_os = "linux")]
+    {
+        use gtk::prelude::{GtkWindowExt as _, WidgetExt as _};
+        let window = window.gtk_window()?;
+        let factor = window.scale_factor().max(1);
+        window.move_(x / factor, y / factor);
+        Ok(())
+    }
+    #[cfg(not(target_os = "linux"))]
+    window.set_position(tauri::PhysicalPosition::new(x, y))
+}
+
+/// End the drag (`id`'s, or whichever runs): the pill goes inside the work area of the monitor
+/// under its centre, its place is saved, the window takes the height the page asked for there, and
+/// a hide that waited for the drag happens.
 fn finish_drag<R: Runtime>(app: &AppHandle<R>, id: Option<u64>) {
     let Some(slot) = app.try_state::<OverlaySlot>() else { return };
     let Some((session, pending_hide)) = slot.end_drag(id) else { return };
@@ -810,15 +992,19 @@ fn finish_drag<R: Runtime>(app: &AppHandle<R>, id: Option<u64>) {
     {
         let size = (size.width, size.height);
         let (screens, primary) = (screens(app), primary_screen(app));
-        if let Some(screen) = pill_drag::screen_under(session.origin, size, &screens, primary.as_ref()) {
-            let origin = pill_drag::clamp_origin(session.origin, size, screen.work_area);
-            if origin != session.origin
-                && let Err(e) = window.set_position(tauri::PhysicalPosition::new(origin.0, origin.1))
-            {
-                tracing::debug!(error = %e, "overlay drag: the window did not go back inside its monitor");
-            }
-            let position = pill_drag::position_of(origin, size, screen.work_area, screen.name.clone());
+        // The pill in the window: what is kept is its place, whatever the window's height.
+        let grew = slot.extent.lock().told().grows;
+        let held = (size.0, pill_size_at(window.scale_factor().unwrap_or(1.0)).1.min(size.1));
+        let pill = pill_extent::pill_in(session.origin, size, grew, held);
+        if let Some(screen) = pill_drag::screen_under(pill, held, &screens, primary.as_ref()) {
+            let (width, height) = pill_size_at(screen.scale);
+            let (x, y) = pill_drag::clamp_origin(pill, (width, height), screen.work_area);
+            let position = pill_drag::position_of((x, y), (width, height), screen.work_area, screen.name.clone());
             *slot.dropped.lock() = Some(Dropped::new(position.clone(), Instant::now()));
+            let place = place_in_force(app, &slot);
+            *slot.place.lock() = PillPlace { position: Some(position.clone()), ..place.clone() };
+            let base = Rect { x, y, width, height };
+            settle(app, &window, &Spot { base, area: Some(screen.work_area), scale: screen.scale, prefers: Grows::of(place.placement) });
             if let Some(bridge) = app.try_state::<Bridge>().map(|bridge| bridge.inner().clone()) {
                 tauri::async_runtime::spawn(async move {
                     if let Err(e) = bridge.set_overlay_position(Some(position)).await {

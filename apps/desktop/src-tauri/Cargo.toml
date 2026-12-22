@@ -155,6 +155,9 @@ x11rb = { version = "=0.14.0", features = ["xinput"] }
 # The pill's X11 window id for its restacking (src/overlay.rs, docs/dictation.md §32): the trait
 # tauri implements its window handles with, at the version it pulls.
 raw-window-handle = "=0.6.2"
+# The place and height of the pill's window in one step (src/overlay.rs, docs/dictation.md §39.10):
+# the version tauri draws with.
+gtk = "=0.18.2"
 # `_exit` (src/exit.rs); the version the graph already has.
 libc = "=0.2.191"
 

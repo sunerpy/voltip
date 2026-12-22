@@ -876,6 +876,20 @@ fn overlay_drag_without_a_monitor_or_a_cursor_does_nothing() {
     });
 }
 
+/// docs/dictation.md §39.10: the page's request for a height on the command layer. Without the
+/// pill's window it is answered all the same, inside the limits; what the window does is in
+/// tests/pill_window.rs.
+#[test]
+fn overlay_resize_answers_with_a_height_inside_the_limits() {
+    with_running_app(|_, webview, _| {
+        for (asked, height) in [(212.4, 213), (64.0, 64), (0.0, 64), (-20.0, 64), (4_000.0, 460)] {
+            assert_eq!(invoke(webview, "overlay_resize", json!({ "height": asked })), Ok(json!({ "height": height, "grows": "up" })), "{asked}");
+        }
+        assert!(invoke(webview, "overlay_resize", json!({})).is_err(), "no height");
+        assert!(invoke(webview, "overlay_resize", json!({ "height": "300" })).is_err(), "a height that is no number");
+    });
+}
+
 /// The prewarmed pill window runs on the `live` route and renders `UiState.dictation` itself; the
 /// query exists for a window that finished loading after an explicit fixed-state show.
 #[test]
@@ -2451,6 +2465,7 @@ fn command_list_matches_the_handlers_the_typescript_contract_and_the_fixtures() 
             "ask_insert",
             "overlay_drag",
             "overlay_movable",
+            "overlay_resize",
             "open_history",
             "open_suggestions",
             "open_privacy",

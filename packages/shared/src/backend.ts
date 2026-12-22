@@ -1,6 +1,7 @@
 import type {
   AcceptOutcome,
   OverlayDragPhase,
+  OverlayExtent,
   AppRef,
   ArgsOf,
   BackupExportOutcome,
@@ -209,6 +210,10 @@ export interface Backend {
   /** Whether the pill can be dragged in this session (`overlay_movable`, §38): on Windows and X11,
    *  not on macOS, a pure Wayland session or the phone. */
   overlayMovable(): Promise<boolean>;
+  /** The pill's page needs a window `height` CSS pixels tall (`overlay_resize`, §39.10). Resolves
+   *  with what the window has from now on, or will have once the pill shows: less than asked for
+   *  where the screen has no more room, and what it had while the pill is being dragged. */
+  overlayResize(height: number): Promise<OverlayExtent>;
   /** The result card's 打开历史 (`open_history`, §28): the main window comes up on the history page. */
   openHistory(): Promise<void>;
   /** The learn notice's 查看 (`open_suggestions`, docs/dictation.md §35): the main window comes up

@@ -36,6 +36,7 @@ pub mod keychain_notice;
 pub mod overlay;
 pub mod paste;
 pub mod pill_drag;
+pub mod pill_extent;
 pub mod platform;
 pub mod restart;
 pub mod settings_window;
@@ -62,7 +63,7 @@ pub const DEV_DATA_DIR_ENV: &str = "VOLTIP_DEV_DATA_DIR";
 /// (`packages/shared/src/schema.ts` `CommandArgs`) and the IPC fixtures
 /// (`packages/shared/src/fixtures/ipc/commands.json`) must name exactly this set; `tests/ipc.rs`
 /// checks all three against each other.
-pub const COMMANDS: [&str; 192] = [
+pub const COMMANDS: [&str; 193] = [
     "core_state",
     "pairing_start",
     "pairing_join_code",
@@ -247,6 +248,7 @@ pub const COMMANDS: [&str; 192] = [
     "ask_insert",
     "overlay_drag",
     "overlay_movable",
+    "overlay_resize",
     "open_history",
     "open_suggestions",
     "open_privacy",
@@ -1704,6 +1706,14 @@ fn overlay_movable(slot: tauri::State<'_, overlay::OverlaySlot>) -> bool {
     slot.movable()
 }
 
+/// The pill's page needs a window of `height` logical pixels (docs/dictation.md §39.10). Not async:
+/// it runs on the main thread, in order with the messages of a drag. Answers the height the window
+/// has and the side it grew on.
+#[tauri::command]
+fn overlay_resize<R: Runtime>(app: tauri::AppHandle<R>, height: f64) -> pill_extent::PillExtent {
+    overlay::resize(&app, height)
+}
+
 /// Whether 设置 opens in a window of its own (docs/frontend.md §4): on Windows and Linux.
 #[tauri::command]
 fn settings_window_supported() -> bool {
@@ -2269,6 +2279,7 @@ pub fn build_app<R: Runtime>(
             ask_insert,
             overlay_drag,
             overlay_movable,
+            overlay_resize,
             open_history,
             open_suggestions,
             open_privacy,

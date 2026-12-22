@@ -7933,6 +7933,7 @@ dependencies = [
  "directories",
  "flate2",
  "futures-util",
+ "gtk",
  "json-patch 6.0.0",
  "libc",
  "objc2",

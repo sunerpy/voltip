@@ -534,6 +534,29 @@ describe("TauriBackend", () => {
     ]);
   });
 
+  it("docs/dictation.md §39.10: the pill's window is asked for a height, and the answer is checked", async () => {
+    const calls: { command: string; args: unknown }[] = [];
+    let answer: unknown = { height: 300, grows: "up" };
+    const backend = new TauriBackend({
+      ...fakeTransport().transport,
+      invoke: (command, args) => {
+        calls.push({ command, args });
+        return Promise.resolve(answer);
+      },
+    });
+    expect(await backend.overlayResize(300)).toEqual({ height: 300, grows: "up" });
+    expect(calls).toStrictEqual([{ command: "overlay_resize", args: { height: 300 } }]);
+    for (const wrong of [
+      null,
+      { height: 300 },
+      { height: 40, grows: "up" },
+      { height: 300, grows: "left" },
+    ]) {
+      answer = wrong;
+      await expect(backend.overlayResize(300)).rejects.toThrow(/invalid|expected/i);
+    }
+  });
+
   it("docs/frontend.md §4: 设置's own window goes through its four shell commands, and the answers are checked", async () => {
     const calls: { command: string; args: unknown }[] = [];
     const backend = new TauriBackend({

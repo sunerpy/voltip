@@ -54,6 +54,7 @@ import {
   importsViewSchema,
   injectPreflightSchema,
   levelFrameSchema,
+  overlayExtentSchema,
   pasteOutcomeSchema,
   permissionReportSchema,
   ruleWarningSchema,
@@ -448,6 +449,10 @@ export class TauriBackend implements Backend {
 
   async overlayMovable() {
     return z.boolean().parse(await this.transport.invoke("overlay_movable"));
+  }
+
+  async overlayResize(height: number) {
+    return overlayExtentSchema.parse(await this.transport.invoke("overlay_resize", { height }));
   }
 
   async openHistory() {

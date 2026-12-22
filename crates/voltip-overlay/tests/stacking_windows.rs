@@ -28,8 +28,9 @@ mod support;
 
 use support::{Spec, TestWindow, assert_pill_on_top, center, dpi_aware, foreground, is_topmost, pill_rect, root_at, top_at, wait_until, work_area};
 use voltip_overlay::contest::AGAIN_AFTER;
-use voltip_overlay::windows::{Keeper, raise};
+use voltip_overlay::windows::{Keeper, place, raise};
 use windows_sys::Win32::Foundation::RECT;
+use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
 use windows_sys::Win32::UI::WindowsAndMessaging::{HWND_NOTOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos};
 
 /// Show the pill as the shell does: tao's show, then the raise.
@@ -268,6 +269,43 @@ fn a_dropped_keeper_raises_nothing_more() {
     pill.show_like_tao();
     let at = center(&pill.rect());
     assert!(wait_until(support::WAIT, || top_at(at) == cover.hwnd), "the topmost window should be on top while nothing raised the pill");
+}
+
+/// docs/dictation.md §39.10: the pill's window grows over the pill, moves and shrinks back. Each
+/// step ends exactly where it was asked to; the window in front stays in front, the pill on top of
+/// it, and a popup of the window in front that is over the pill stays over it.
+#[test]
+#[ignore = "opens windows and clicks them: CI's windows-2025 desktop only"]
+fn the_pills_window_changes_size_without_taking_the_focus_or_another_place_in_the_order() {
+    dpi_aware();
+    let pill = TestWindow::open(Spec::pill());
+    let front = TestWindow::open(Spec::ordinary());
+    front.activate("the window in front");
+    show(&pill);
+    let base = pill.rect();
+    let (width, height) = (base.right - base.left, base.bottom - base.top);
+    // SAFETY: a live window handle of this test.
+    let scale = f64::from(unsafe { GetDpiForWindow(pill.hwnd as _) }) / 96.0;
+    let put = |x: i32, y: i32, height: i32, scale: f64, what: &str| {
+        assert!(place(pill.hwnd, (x, y), (width.unsigned_abs(), height.unsigned_abs()), scale), "{what}: SetWindowPos refused");
+        let now = pill.rect();
+        assert_eq!((now.left, now.top, now.right, now.bottom), (x, y, x + width, y + height), "{what}");
+    };
+    put(base.left, base.bottom - 5 * height, 5 * height, scale, "a panel over the pill");
+    assert_pill_on_top(pill.hwnd, "with a panel over the pill");
+    assert_focus_kept(&front);
+    put(base.left - 100, base.top - 6 * height, 3 * height, scale, "elsewhere, with a lower panel");
+    // As from a monitor of another scale: moved, then sized.
+    put(base.left, base.top - height, 2 * height, scale + 0.5, "as if from another monitor");
+    put(base.left, base.top, height, scale, "the pill alone again");
+    assert_pill_on_top(pill.hwnd, "the pill alone again");
+    assert_focus_kept(&front);
+    let popup = TestWindow::open(Spec::popup_of(&front));
+    let at = center(&base);
+    assert!(wait_until(support::WAIT, || top_at(at) == popup.hwnd), "the popup did not come up over the pill");
+    put(base.left, base.bottom - 5 * height, 5 * height, scale, "a panel under a popup");
+    assert_eq!(top_at(at), popup.hwnd, "the window changed its place in the order: {}", support::describe(top_at(at)));
+    assert_focus_kept(&front);
 }
 
 /// A click brings a window to the front only where that window is what the click reaches. Seen on

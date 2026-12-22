@@ -818,6 +818,7 @@ const DESKTOP_ONLY: &[&str] = &[
     "overlay_paste",
     "overlay_drag",
     "overlay_movable",
+    "overlay_resize",
     "open_history",
     // Importing audio and video files (docs/dictation.md §31) is the desktop's.
     "import_add",

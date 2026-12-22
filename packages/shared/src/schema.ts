@@ -700,6 +700,20 @@ export type OverlayPosition = z.infer<typeof overlayPositionSchema>;
 export const OVERLAY_DRAG_PHASES = ["start", "move", "end"] as const;
 export type OverlayDragPhase = (typeof OVERLAY_DRAG_PHASES)[number];
 
+/** The heights the pill's window can have, in CSS pixels (docs/dictation.md §39.10): the pill alone,
+ *  and the tallest panel over or under it. */
+export const OVERLAY_HEIGHT = 64;
+export const OVERLAY_MAX_HEIGHT = 460;
+
+/** The height of the pill's window and the side of the pill it reaches to (§39.10): `up` leaves the
+ *  pill at the window's bottom edge, `down` at its top. The answer of `overlay_resize`, and what the
+ *  shell sends the pill's page (`voltip://overlay-extent`) when it changes either by itself. */
+export const overlayExtentSchema = z.object({
+  height: z.number().int().min(OVERLAY_HEIGHT).max(OVERLAY_MAX_HEIGHT),
+  grows: z.enum(["up", "down"]),
+});
+export type OverlayExtent = z.infer<typeof overlayExtentSchema>;
+
 /** The lone-key trigger's keys (`voltip_platform::solo_key::SoloKey`, docs/dictation.md §13.1), in
  *  the order the settings page lists them. `fn` exists only on macOS. */
 export const SOLO_KEYS = [
@@ -4558,6 +4572,9 @@ export interface CommandArgs {
   overlay_drag: { phase: OverlayDragPhase; id: number; seq: number; x?: number; y?: number };
   /** Whether the pill can be dragged here (`Backend.overlayMovable`, §38): on Windows and X11. */
   overlay_movable: undefined;
+  /** The height the pill's page needs (`Backend.overlayResize`, §39.10): the shell grows the window
+   *  away from the pill, which stays where it is. */
+  overlay_resize: { height: number };
   /** The result card's 打开历史 (`Backend.openHistory`): the main window opens on the history page. */
   open_history: undefined;
   /** The learn notice's 查看 (`Backend.openSuggestions`, §35): the main window opens on the
@@ -4616,6 +4633,7 @@ export type QueryCommand =
   | "ask_insert"
   | "overlay_drag"
   | "overlay_movable"
+  | "overlay_resize"
   | "open_history"
   | "open_suggestions"
   | "open_privacy"
@@ -4683,6 +4701,7 @@ export const QUERY_COMMANDS: readonly QueryCommand[] = [
   "ask_insert",
   "overlay_drag",
   "overlay_movable",
+  "overlay_resize",
   "open_history",
   "settings_window_supported",
   "settings_window_open",

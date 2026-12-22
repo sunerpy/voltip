@@ -4135,17 +4135,17 @@ Word 里插入确认读到的光标前文字与粘贴的文字对不上，结论
 
 ### 38.2 存储（`voltip-core`）
 
-- `Settings.overlay_position: Option<OverlayPosition>`（`OverlayPosition { monitor, x, y }`），默认 `None` 且不写盘，旧文件读作 `None`。`x`、`y` 取 0..=`OVERLAY_POSITION_MAX`（10000），是窗口左上角在该显示器工作区「剩余空间」（工作区减去窗口的物理尺寸）里的比例：换分辨率、缩放比例或显示器后，悬浮窗仍在相对相同的地方。`monitor` 是系统给的显示器名（Windows 是 `\\.\DISPLAYn`）。
+- `Settings.overlay_position: Option<OverlayPosition>`（`OverlayPosition { monitor, x, y }`），默认 `None` 且不写盘，旧文件读作 `None`。`x`、`y` 取 0..=`OVERLAY_POSITION_MAX`（10000），是胶囊（480×64 的窗口）左上角在该显示器工作区「剩余空间」（工作区减去它的物理尺寸）里的比例，窗口为面板变高时也按 480×64 算（§39.10）：换分辨率、缩放比例或显示器后，悬浮窗仍在相对相同的地方。`monitor` 是系统给的显示器名（Windows 是 `\\.\DISPLAYn`）。
 - `OverlayPlacement` 仍只有 `bottom`、`top`、`off`：旧版本读到未知的枚举值会把整份 settings.json 隔离（§4），读到未知的键只是忽略。`overlay_position` 宽松读入：数值四舍五入并限制在 0..=10000，负数、超过范围的数、类型不对的值当作 `None` 或限制到范围内，整份文件绝不因此被隔离。
 - `CoreCommand::SetOverlayPosition(Option<…>)` 存盘并发出 Settings 事件，不是 webview 命令：桌面壳在松手时经 `Bridge::set_overlay_position`（`send().await`，不丢）发送。`SetOverlay(bottom | top | off)` 都清掉它。
 
 ### 38.3 拖动
 
 - **webview**（`apps/desktop/src/features/overlay/usePillDrag.ts`、`pages/Overlay.tsx`）：在胶囊本体上按下主键（实时胶囊、「已复制上一条结果」、学习提示卡片；按钮和链接除外，窗口里胶囊两侧的透明区除外）并移动超过 4 px 才开始拖动，发 `overlay_drag { phase: "start", id, seq, x, y }`（`x`、`y`：按下的点在页面上的位置，从页面左上角算，设备像素，即 `clientX × devicePixelRatio`）；之后每帧最多发一次 `move`；`pointerup`、`pointercancel`、`lostpointercapture` 发 `end`，在 document 上监听，胶囊元素不在了也收得到。`move` 和 `end` 不带坐标。可拖动时光标是 `grab`，拖动中 `grabbing`，窗口根元素 `touch-action: none`。拖动期间画面要变成空白时（听写回到空闲、提示撤下），继续显示最后一个非空的状态，直到松手。
-- **壳**（`apps/desktop/src-tauri/src/overlay.rs` 的 `drag`，几何与会话在 `pill_drag.rs`）：`overlay_drag` 是同步命令，在主线程按到达顺序执行。`start` 记下按下的点在窗口尺寸里的比例。按下的点是页面左上角（`inner_position`）加上 webview 给的 `x`、`y`，`start` 不读光标，所以壳什么时候收到这条消息都一样。之前 webview 给的是从按下到这时指针移动了多少（`dx`、`dy`），壳把它加在收到消息时读到的光标上；消息到得晚，指针已经走远，按住的点就差那一段（本机 X11 冒烟 2026-12-01 发现悬浮窗落后光标 25 px；CI 上的 X11 冒烟 2026-12-03 差一步 20 × 15 px）。`move` 读光标（物理像素），把窗口原点设为「光标 − 比例 × 当前窗口尺寸」，跨到缩放比例不同的显示器、窗口尺寸变了，按住的点仍在光标下；`seq` 不递增或 `id` 不同的消息丢弃。`end` 按光标再定位一次，找窗口中心所在的显示器（按整块显示器算，任务栏上也算；不在任何显示器上用主显示器），把整个窗口限制在它的工作区里，换算成比例保存。
+- **壳**（`apps/desktop/src-tauri/src/overlay.rs` 的 `drag`，几何与会话在 `pill_drag.rs`）：`overlay_drag` 是同步命令，在主线程按到达顺序执行。`start` 记下按下的点在窗口尺寸里的比例。按下的点是页面左上角（`inner_position`）加上 webview 给的 `x`、`y`，`start` 不读光标，所以壳什么时候收到这条消息都一样。之前 webview 给的是从按下到这时指针移动了多少（`dx`、`dy`），壳把它加在收到消息时读到的光标上；消息到得晚，指针已经走远，按住的点就差那一段（本机 X11 冒烟 2026-12-01 发现悬浮窗落后光标 25 px；CI 上的 X11 冒烟 2026-12-03 差一步 20 × 15 px）。`move` 读光标（物理像素），把窗口原点设为「光标 − 比例 × 当前窗口尺寸」，跨到缩放比例不同的显示器、窗口尺寸变了，按住的点仍在光标下；`seq` 不递增或 `id` 不同的消息丢弃。`end` 按光标再定位一次，找胶囊中心所在的显示器（按整块显示器算，任务栏上也算；不在任何显示器上用主显示器），把胶囊限制在它的工作区里，换算成比例保存，再按页面要的高度放好窗口（§39.10）。
 - 拖动期间不重新定位，隐藏推迟到松手（`hide()` 里一处：听写回到空闲、复制闪现到时、学习提示撤下都经过它；推迟与松手在同一把锁里判断；隐藏等的那一帧里开始的拖动也算）；推迟之后又有新的显示（按住时开始了下一次听写）就取消这次隐藏；切到「关闭」时结束拖动、立即隐藏。越过 4 px 时悬浮窗已经变空（提示到时了）就不开始拖动，壳也不拖不可见的窗口。拖动 10 s 没有任何消息（`DRAG_IDLE_LIMIT`：页面重载、webview 停了），或总长超过 60 s（`DRAG_LIMIT`），会话自行结束；页面重新拉取 `overlay_state` 时也结束。不轮询鼠标键：前台是管理员权限的窗口时，普通进程的 `GetAsyncKeyState` 读到 0。
 - 刚松手时核心可能还没保存，下一个阶段不能把悬浮窗拉回去：松手的位置在 `OverlaySlot` 里优先于设置，直到核心的 Settings 带上它，最多 5 s（`DROPPED_WINS_FOR`，保存失败时不会一直留在那里）。
-- 定位只有一个入口（`anchor`）：有拖动过的位置时按名字找显示器，找不到用主显示器（名字保留，接回那块显示器后回到它上面），按那块显示器的缩放算窗口尺寸（480×64 在 150 % 上是 720×96），用物理坐标定位；否则按 `Settings.overlay` 在主显示器上居中，也用主显示器自己的缩放换成物理坐标（`placement_point`）：窗口被拖到缩放比例不同的显示器上之后，逻辑坐标交给窗口会按它所在显示器的缩放换算，落到屏幕外。实时胶囊、复制闪现、学习提示都走它。
+- 定位只有一个入口（`spot`）：有拖动过的位置时按名字找显示器，找不到用主显示器（名字保留，接回那块显示器后回到它上面），按那块显示器的缩放算胶囊的尺寸（480×64 在 150 % 上是 720×96），用物理坐标定位；否则按 `Settings.overlay` 在主显示器上居中，也用主显示器自己的缩放换成物理坐标（`placement_point`）：窗口被拖到缩放比例不同的显示器上之后，逻辑坐标交给窗口会按它所在显示器的缩放换算，落到屏幕外。实时胶囊、复制闪现、学习提示都走它，窗口比胶囊高多少由 §39.10 决定。
 - 焦点：Windows 上悬浮窗是 `WS_EX_NOACTIVATE`，移动用 `SWP_NOACTIVATE`，拖动不改变前台窗口；X11 上是 `accept_focus(false)`。
 
 ### 38.4 平台与能力
@@ -4158,7 +4158,7 @@ Word 里插入确认读到的光标前文字与粘贴的文字对不上，结论
 - macOS 和纯 Wayland 不能拖动（38.1、38.4）；Wayland 上「顶部」「底部」很可能也由合成器决定，没有在真实的 GNOME、KDE 上验证。
 - 显示器名不可靠：Windows 的 `\\.\DISPLAYn` 换驱动后可能重新编号，同名的显示器按第一个算；找不到时退到主显示器。
 - 窗口跨到缩放比例不同的显示器时，Windows 会改变它的尺寸，那一帧可能闪一下。
-- 悬浮窗窗口 480×64，胶囊两侧透明的部分仍然接收点击；缩窄窗口或让透明区可以点穿是另一项改动。
+- 悬浮窗窗口宽 480，胶囊两侧和面板旁边透明的部分仍然接收点击；缩窄窗口或让透明区可以点穿是另一项改动。
 
 ### 38.6 门禁
 
@@ -4344,3 +4344,25 @@ Word 里插入确认读到的光标前文字与粘贴的文字对不上，结论
 - 页面忽略没有 `code` 的按键事件：Windows 上屏蔽键 `VK 0xE8` 会传到页面，它的 `code` 是空的。
 
 测试：`crates/voltip-platform/src/key_recorder.rs`（三种结果、先后松开、鼠标键、各平台的键码表）；桌面 `hotkey.rs@the_recorder_s_keys_reach_the_page_only_while_it_records`、`@a_recorded_chord_is_one_the_core_accepts`；`crates/voltip-hooks` 的真机测试 `real_hooks_record_a_lone_key_a_second_key_and_a_chord`（Windows）、`real_tap_records_a_lone_key_a_second_key_and_a_chord`（macOS）、`real_x_server_records_a_lone_key_a_mouse_button_and_a_chord`（X11）、`real_a_trigger_held_when_the_hook_starts_starts_no_take`；`useChordRecorder.test.tsx` 的空 `code` 一条。
+
+### 39.10 悬浮窗的尺寸
+
+悬浮窗只有胶囊时是 480 × 64（逻辑像素）。胶囊上方或下方要显示面板时，页面量出内容的高度，调用 `overlay_resize { height }`，窗口从胶囊向外变高，胶囊自己不动。规则在 `apps/desktop/src-tauri/src/pill_extent.rs`，窗口在 `overlay.rs`。
+
+- **高度**：限制在 64–460，向上取整；不是有限数时按 64。工作区放不下时更矮，但不低于 64。
+- **方向**：在底部时底边不动，向上长；在顶部时顶边不动，向下长；拖动过的胶囊按设置里的「顶部」「底部」取首选方向。首选的一侧放不下最高的面板（460）就用另一侧，两侧都放不下用空间大的一侧。判断用的是最高的面板，不是这一次要的高度，所以面板变高时不会从胶囊的一侧跳到另一侧。
+- **回答**：`{ height, grows }`，窗口此后的高度，以及它长在胶囊的哪一侧（`up` 时胶囊在窗口底部，`down` 时在顶部）。悬浮窗还没显示时，回答的是显示时会有的尺寸。
+- **事件**：壳自己改变了尺寸或方向时（换了显示位置、松手、隐藏），向悬浮窗发 `voltip://overlay-extent { height, grows }`。页面自己的请求只有回答，没有事件。页面需要的高度与收到的不同时，再请求一次。
+- **拖动**（§38）：按住时不改窗口尺寸，请求只记下来，回答是现在的尺寸；松手后按胶囊落下的位置重新决定方向，再改到最后请求的高度。
+- **保存的位置**总是胶囊的，与窗口当时多高无关。
+- **隐藏**后恢复 480 × 64；页面重新加载时也是（在它的脚本运行之前）。同一段录音从收音到处理、再到结果，高度保持不变。
+- 位置和尺寸在一步里改完，不激活窗口，不改变前台窗口和窗口的层级。
+
+各平台：
+
+- **Windows**：`SetWindowPos`（`SWP_NOACTIVATE | SWP_NOZORDER`）。目标显示器的缩放比例与窗口现在的不同时，先只移动过去，等系统按新的比例改完尺寸再设，否则它会把刚设好的尺寸再缩放一次。
+- **macOS**：`setFrame:display:`，坐标从主显示器左下角算起，单位是点。
+- **X11**：窗口的最小和最大尺寸总是等于当前尺寸，用户不能拉伸，平铺窗口管理器也让它浮动。内容容器要写明尺寸：GTK 3 的内容没有自己的尺寸时，固定大小的窗口按 200 高建，悬浮窗显示出来是 480 × 200，下半截伸到屏幕外（`tests/pill_window.rs` 在 Xvfb 上量到）。
+- **纯 Wayland**：窗口由合成器摆放，壳不知道它在哪里，尺寸从左上角向下长，`grows` 总是 `down`。
+
+测试：`pill_extent.rs` 的单元测试（方向、放不下时换侧、工作区限制、150 % 缩放、位置未知、高度范围、何时通知页面）；桌面 `tests/ipc.rs@overlay_resize_answers_with_a_height_inside_the_limits`；真窗口 `tests/pill_window.rs@the_real_window_grows_from_the_pill_and_a_drag_keeps_the_pills_own_place`（X11，`#[ignore]`，CI 的 `smoke-desktop` 在 Xvfb 下运行）；`crates/voltip-overlay/tests/stacking_windows.rs@the_pills_window_changes_size_without_taking_the_focus_or_another_place_in_the_order`、`crates/voltip-overlay/tests/stacking_macos.rs@the_pills_window_changes_size_over_the_pill_without_activating_anything`（`#[ignore]`，CI 的 Windows 与 macOS）；`crates/voltip-overlay/src/macos.rs@a_frame_counts_from_the_bottom_of_the_primary_screen`；`mock-backend.test.ts`、`tauri-backend.test.ts` 的 §39.10 两条。

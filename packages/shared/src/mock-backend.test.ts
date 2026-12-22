@@ -5787,6 +5787,19 @@ describe("MockBackend history queries (docs/dictation.md section 4.4)", () => {
     phone.destroy();
   });
 
+  it("docs/dictation.md §39.10: the pill's window takes the height its page asks for, away from the pill", async () => {
+    const backend = new MockBackend({ history: [] });
+    expect(await backend.overlayResize(212.4)).toEqual({ height: 213, grows: "up" });
+    expect(await backend.overlayResize(2000)).toEqual({ height: 460, grows: "up" });
+    await backend.invoke("settings_set_overlay", { placement: "top" });
+    expect(await backend.overlayResize(0)).toEqual({ height: 64, grows: "down" });
+    expect(backend.overlayResizes).toEqual([212.4, 2000, 0]);
+    backend.destroy();
+    const phone = new MockBackend({ role: "phone" });
+    await expect(phone.overlayResize(100)).rejects.toThrow(/overlay_resize/);
+    phone.destroy();
+  });
+
   it("docs/frontend.md §4: 设置's own window is opened only where a test says the shell has one, and its requests are recorded", async () => {
     const browser = new MockBackend({ history: [] });
     expect(await browser.settingsWindowSupported()).toBe(false);

@@ -1192,6 +1192,17 @@ jobs:
       - name: make smoke-desktop (build, start under Xvfb, hotkey → overlay → outcome, screenshots)
         run: make smoke-desktop
 
+      # The pill's window takes the height its page asks for, away from the pill, and a drag keeps
+      # the pill's place (docs/dictation.md §39.10). After the smoke, which builds the page this
+      # crate embeds, and built first, outside the timed step: no earlier step of this job builds
+      # voltip-desktop's test dependencies.
+      - name: Build the pill window test (cargo test -p voltip-desktop --test pill_window --no-run)
+        run: cargo test -p voltip-desktop --test pill_window --no-run
+
+      - name: Real pill window under Xvfb (cargo test -p voltip-desktop --test pill_window -- --ignored)
+        timeout-minutes: 10
+        run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" cargo test -p voltip-desktop --test pill_window -- --ignored --nocapture
+
       # Pure Wayland on headless compositors: session detection, the refused-hotkey hint for
       # --toggle, a take pasted through wtype and the clipboard restored.
       - name: make smoke-wayland (headless weston + sway, --toggle, wtype paste, clipboard restore)
