@@ -11,8 +11,8 @@ use tokio::sync::mpsc;
 use voltip_core::dictation::fakes::{FAKE_TRANSCRIPT, FakeAudio, FakeInjector, FakeRefiner, FakeTranscriber};
 use voltip_core::dictation::{DictationPorts, Refiner, Transcriber};
 use voltip_core::{
-    AppCore, CoreCommand, CoreConfig, CoreEvent, CoreHandle, DictationPhase, EngineSettings, EngineStatus, InjectMode, Outcome, ProviderId, ProviderSettings,
-    RecordingSettings, RecordingSource, ResolvedEngines, SecretSource, ServiceKind, Settings, SettingsStore,
+    AppCore, CoreCommand, CoreConfig, CoreEvent, CoreHandle, DictationPhase, EngineSettings, EngineSettingsPatch, EngineStatus, InjectMode, Outcome,
+    ProviderId, ProviderSettings, RecordingSettings, RecordingSource, ResolvedEngines, SecretSource, ServiceKind, Settings, SettingsStore,
 };
 use voltip_identity::{MemorySecretStore, SecretStore as _};
 
@@ -112,6 +112,56 @@ async fn regression_a_saved_output_language_is_not_checked_again() {
     })
     .await;
     assert_eq!(settings, Ok(changed), "another change goes through with the saved value");
+}
+
+/// Regression (2026-12-22): the main window and 设置's own window each hold a copy of the engine
+/// settings and wrote the whole block back for one switch. A change of one window made before the
+/// other had taken over the first one's was undone by it: 自动润色 off in the main window came back
+/// on when 设置 changed 识别语言 from its older copy. A patch names only what the user changed, and
+/// the core puts it into the settings it holds now.
+#[tokio::test]
+async fn regression_two_windows_changing_engine_settings_keep_each_others_change() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut node = start(dir.path(), Arc::new(MemorySecretStore::new()), Arc::new(AtomicUsize::new(0)), Arc::new(FakeInjector::paste()));
+    wait(&mut node, |e| matches!(e, CoreEvent::Ready { .. }).then_some(())).await;
+    // Both windows opened on the same settings; neither has seen the other's change yet.
+    let shown = remote_engines();
+    let change = |after: EngineSettings| CoreCommand::PatchEngines(EngineSettingsPatch::between(&shown, &after).unwrap());
+    node.handle.send(change(EngineSettings { refine_enabled: false, ..shown.clone() })).await.unwrap();
+    node.handle.send(change(EngineSettings { language: Some("en".into()), ..shown.clone() })).await.unwrap();
+    let engines = wait(&mut node, |e| match e {
+        CoreEvent::Settings(s) if s.engines.language.is_some() => Some(s.engines.clone()),
+        CoreEvent::Error(m) => panic!("{m}"),
+        _ => None,
+    })
+    .await;
+    assert_eq!(engines, EngineSettings { refine_enabled: false, language: Some("en".into()), ..shown.clone() });
+    assert_eq!(SettingsStore::new(dir.path()).load().unwrap().engines, engines, "and both are saved");
+
+    // Written before it is used, as the whole block is: a change the disk refused is not in effect
+    // either. A patch that names nothing asks for no write, so the same disk refuses it nothing.
+    let blocked = dir.path().join("settings.json.tmp");
+    std::fs::create_dir(&blocked).unwrap();
+    node.handle.send(change(shown.clone())).await.unwrap();
+    node.handle.send(change(EngineSettings { language: Some("ja".into()), ..shown.clone() })).await.unwrap();
+    let refused = wait(&mut node, |e| if let CoreEvent::Error(m) = e { Some(m.clone()) } else { None }).await;
+    assert!(refused.starts_with("settings: "), "{refused}");
+    std::fs::remove_dir(&blocked).unwrap();
+    node.handle.send(change(EngineSettings { vad_trim: true, ..shown.clone() })).await.unwrap();
+    let engines = wait(&mut node, |e| match e {
+        CoreEvent::Settings(s) => Some(s.engines.clone()),
+        CoreEvent::Error(m) => panic!("{m}"),
+        _ => None,
+    })
+    .await;
+    assert_eq!(engines, EngineSettings { refine_enabled: false, language: Some("en".into()), vad_trim: true, ..shown.clone() });
+
+    // The same checks as the whole block: the change is refused and nothing else is lost.
+    node.handle.send(change(EngineSettings { done_dwell_ms: 100, ..shown.clone() })).await.unwrap();
+    wait(&mut node, |e| if let CoreEvent::Error(m) = e { m.contains("done_dwell_ms").then_some(()) } else { None }).await;
+    node.handle.send(change(EngineSettings { asr_provider: ProviderId::Deepseek, ..shown.clone() })).await.unwrap();
+    wait(&mut node, |e| if let CoreEvent::Error(m) = e { m.contains("asr_provider").then_some(()) } else { None }).await;
+    assert_eq!(SettingsStore::new(dir.path()).load().unwrap().engines, engines);
 }
 
 #[tokio::test]
@@ -391,7 +441,7 @@ async fn history_can_be_switched_off_and_trimmed() {
     node.handle.send(CoreCommand::Shutdown).await.unwrap();
 }
 
-/// docs/dictation.md §22: 设置 › 录音来源 and 最长录音时长 go to the microphone port from the next
+/// docs/dictation.md §22: 设置 › 说话 and 最长录音时长 go to the microphone port from the next
 /// take on, are persisted, and a length or an output device id outside the choices is refused
 /// with the setting left as it was.
 #[tokio::test]

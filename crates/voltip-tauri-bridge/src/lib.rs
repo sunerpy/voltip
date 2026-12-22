@@ -32,8 +32,8 @@ use voltip_core::vocabulary::{BACKTEST_LIMIT, Backtest, BacktestDraft, MAX_BACKT
 use voltip_core::vocabulary::{export_rules_toml, parse_rules_toml, preview, validate_dictionary_draft, validate_rule_draft};
 use voltip_core::{
     Activation, AppCore, AppRef, ContextSharing, CoreCommand, CoreConfig, CoreError, CoreEvent, CoreHandle, DictationPorts, DictionaryDraft, EdgeSource,
-    EngineSettings, EntrySource, HistoryEntry, HistoryHits, HistoryPage, HistoryQuery, HistoryReader, HistoryStats, ImportMode, Locale, OverlayPlacement,
-    PhoneTalkMode, PreviewDraft, ProviderId, RuleDraft, SceneDraft, ServiceKind, TakeKind, ThemeId, VocabularyPreview,
+    EngineSettings, EngineSettingsPatch, EntrySource, HistoryEntry, HistoryHits, HistoryPage, HistoryQuery, HistoryReader, HistoryStats, ImportMode, Locale,
+    OverlayPlacement, PhoneTalkMode, PreviewDraft, ProviderId, RuleDraft, SceneDraft, ServiceKind, TakeKind, ThemeId, VocabularyPreview,
 };
 use voltip_crypto::PublicKey;
 use voltip_identity::SecretStore;
@@ -323,6 +323,11 @@ pub enum UiCommand {
     SettingsSetEngines {
         /// Full block.
         engines: EngineSettings,
+    },
+    /// Change some fields of `Settings.engines`; the others stay as the core holds them.
+    SettingsPatchEngines {
+        /// The changed fields; `null` takes an optional choice back.
+        patch: EngineSettingsPatch,
     },
     /// Store (`value`) or delete (`null`) the user's key for a provider's service (a vendor's
     /// services share one key; the custom endpoint keeps one per service).
@@ -791,6 +796,7 @@ impl UiCommand {
                 CoreCommand::SetActivation { activation, hold_threshold_ms, extra_recording_ms }
             }
             Self::SettingsSetEngines { engines } => CoreCommand::SetEngines(engines),
+            Self::SettingsPatchEngines { patch } => CoreCommand::PatchEngines(patch),
             Self::ProviderKeySet { provider, kind, value } => CoreCommand::SetProviderKey { provider, kind, value },
             Self::EnginesQuotaReset { kind } => CoreCommand::ResetQuota(kind),
             Self::ProviderProbe { provider, kind, base_url, key, model } => CoreCommand::ProbeProvider { provider, kind, base_url, key, model },
@@ -1216,7 +1222,7 @@ impl Bridge {
     /// included, is [`BridgeError::Unanswered`]. For the commands of a provider's form; every other
     /// one goes through [`Bridge::dispatch`].
     pub async fn commit(&self, cmd: UiCommand, within: Duration) -> Result<(), BridgeError> {
-        if !matches!(cmd, UiCommand::SettingsSetEngines { .. } | UiCommand::ProviderKeySet { .. }) {
+        if !matches!(cmd, UiCommand::SettingsPatchEngines { .. } | UiCommand::ProviderKeySet { .. }) {
             return Err(BridgeError::BadArgument("core_commit: 只用于保存服务商的设置与密钥".into()));
         }
         let command = Box::new(cmd.into_core_for(self.scenes_need_apps)?);
@@ -1724,6 +1730,14 @@ mod tests {
             serde_json::from_str(r#"{"command":"settings_set_engines","engines":{"refine_enabled":false,"inject":"clipboard_only","asr_provider":"groq"}}"#)
                 .unwrap();
         assert!(matches!(c.into_core().unwrap(), CoreCommand::SetEngines(e) if !e.refine_enabled && e.inject == voltip_core::InjectMode::ClipboardOnly));
+        // One setting: the fields named and nothing else, and no field the settings do not have.
+        let c: UiCommand = serde_json::from_str(r#"{"command":"settings_patch_engines","patch":{"refine_enabled":false,"language":null}}"#).unwrap();
+        let CoreCommand::PatchEngines(patch) = c.into_core().unwrap() else { panic!("a patch") };
+        let held = EngineSettings { language: Some("zh".into()), vad_trim: true, ..EngineSettings::default() };
+        assert_eq!(patch.apply(&held).unwrap(), EngineSettings { refine_enabled: false, language: None, ..held });
+        for bad in [r#"{"command":"settings_patch_engines","patch":{"refine":false}}"#, r#"{"command":"settings_patch_engines"}"#] {
+            assert!(serde_json::from_str::<UiCommand>(bad).is_err(), "{bad}");
+        }
         let c: UiCommand = serde_json::from_str(r#"{"command":"history_star","id":"not-a-uuid","starred":true}"#).unwrap();
         let err: String = c.into_core().unwrap_err().into();
         assert!(err.contains("UUID"), "{err}");
@@ -2041,8 +2055,8 @@ mod tests {
         let bridge = Bridge::start(CoreConfig::new(dir.path().to_path_buf()), store.clone()).unwrap();
         let mut rx = bridge.events();
         let key = || UiCommand::ProviderKeySet { provider: ProviderId::Groq, kind: ServiceKind::Llm, value: Some("gsk_example_not_a_real_key".into()) };
-        let engines =
-            || UiCommand::SettingsSetEngines { engines: EngineSettings { llm_provider: ProviderId::Groq, ..voltip_core::dictation::fakes::fake_engines() } };
+        let patch = |change: serde_json::Value| UiCommand::SettingsPatchEngines { patch: serde_json::from_value(change).unwrap() };
+        let engines = || patch(serde_json::json!({ "llm_provider": "groq" }));
 
         store.set_unavailable(true);
         let refused = bridge.commit(key(), COMMIT_WAIT).await.unwrap_err();
@@ -2059,8 +2073,28 @@ mod tests {
         std::fs::remove_dir(&blocked).unwrap();
         bridge.commit(engines(), COMMIT_WAIT).await.unwrap();
 
-        // A command with an answer of its own, or none worth waiting for, is not one of these.
-        assert!(matches!(bridge.commit(UiCommand::HistoryClear, COMMIT_WAIT).await, Err(BridgeError::BadArgument(_))));
+        // A form names what it changes: what another window saved meanwhile stays, and a form that
+        // changed nothing is answered as well.
+        bridge.commit(patch(serde_json::json!({ "language": "ja" })), COMMIT_WAIT).await.unwrap();
+        bridge.commit(patch(serde_json::json!({ "refine_enabled": false })), COMMIT_WAIT).await.unwrap();
+        bridge.commit(patch(serde_json::json!({})), COMMIT_WAIT).await.unwrap();
+        let saved = voltip_core::SettingsStore::new(dir.path()).load().unwrap().engines;
+        assert_eq!(
+            saved,
+            EngineSettings {
+                llm_provider: ProviderId::Groq,
+                language: Some("ja".into()),
+                refine_enabled: false,
+                ..voltip_core::dictation::fakes::fake_engines()
+            }
+        );
+
+        // A command with an answer of its own, or none worth waiting for, is not one of these; nor is
+        // the whole block, which would undo another window's change.
+        let whole = UiCommand::SettingsSetEngines { engines: voltip_core::dictation::fakes::fake_engines() };
+        for cmd in [UiCommand::HistoryClear, whole] {
+            assert!(matches!(bridge.commit(cmd, COMMIT_WAIT).await, Err(BridgeError::BadArgument(_))));
+        }
         // The first `error` event is the one of a command nobody waits for.
         let bad = EngineSettings { local_threads: Some(0), ..voltip_core::dictation::fakes::fake_engines() };
         bridge.dispatch(UiCommand::SettingsSetEngines { engines: bad }).unwrap();

@@ -369,7 +369,7 @@ describe("Onboarding wizard", () => {
     expect(footer).toHaveAttribute("title", footer.textContent);
   });
 
-  it("step 3 offers the built-in service first, writes the choice and the polish switch through settings_set_engines and moves on", async () => {
+  it("step 3 offers the built-in service first, writes the choice and the polish switch through settings_patch_engines and moves on", async () => {
     const user = userEvent.setup();
     const { backend } = renderApp({ path: "/onboarding?step=3" });
     await screen.findByRole("heading", { name: "选择语音模型", level: 2 });

@@ -58,7 +58,7 @@ function take(n: number, app?: AppRef): HistoryEntry {
 
 async function scenesPane() {
   const dialog = await screen.findByRole("dialog", { name: "设置" });
-  return { dialog, pane: within(dialog).getByTestId("scenes-pane") };
+  return { dialog, pane: within(dialog).getByTestId("scene-list") };
 }
 
 function cards(pane: HTMLElement): HTMLElement[] {
@@ -76,18 +76,17 @@ function names(pane: HTMLElement): (string | null)[] {
 }
 
 describe("Settings · 场景 (docs/dictation.md section 18)", () => {
-  it("regression: the 场景 group lists the scenes in matching order with what they match and override; the switch, the order buttons and delete run the scene commands", async () => {
+  it("regression: the 场景 part lists the scenes in matching order with what they match and override; the switch, the order buttons and delete run the scene commands", async () => {
     const user = userEvent.setup();
     const { backend } = renderApp({
       path: "/settings/scene",
       mock: { ...NO_BUILTIN, scenes: [CHAT, GITHUB] },
     });
     const { dialog, pane } = await scenesPane();
-    expect(within(dialog).getByRole("tab", { name: /场景/, selected: true })).toBeInTheDocument();
-    expect(within(pane).getByRole("heading", { name: "场景", level: 2 })).toBeInTheDocument();
-    expect(within(dialog).getByTestId("settings-readouts")).toHaveTextContent(
-      "场景 2 个 · 启用 1 · 上下文 应用名称 开 · 窗口标题 关",
-    );
+    expect(
+      within(dialog).getByRole("tab", { name: "AI 与模型", selected: true }),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByRole("heading", { name: "场景", level: 3 })).toBeInTheDocument();
     expect(names(pane)).toEqual(["聊天", "GitHub"]);
     const chat = card(pane, 0);
     const github = card(pane, 1);
@@ -123,7 +122,6 @@ describe("Settings · 场景 (docs/dictation.md section 18)", () => {
     await waitFor(() => {
       expect(cards(pane)[1]).toHaveAttribute("data-enabled", "true");
     });
-    expect(within(dialog).getByTestId("settings-readouts")).toHaveTextContent("场景 2 个 · 启用 2");
 
     // ↓ on the first card swaps the two.
     await user.click(within(chat).getByRole("button", { name: "下移 聊天" }));
@@ -156,10 +154,11 @@ describe("Settings · 场景 (docs/dictation.md section 18)", () => {
 
   it("regression: the context switches start at app name on and window title off and write settings_set_context_sharing; an empty list shows its empty state", async () => {
     const user = userEvent.setup();
-    const { backend } = renderApp({ path: "/settings/scene", mock: NO_BUILTIN });
-    const { dialog, pane } = await scenesPane();
-    const context = within(pane).getByTestId("context-sharing");
-    expect(context).toHaveTextContent("发送给 AI 润色的上下文");
+    // The switches are in 隐私与数据 since the settings were regrouped (docs/frontend.md §4).
+    const { backend } = renderApp({ path: "/settings/data", mock: NO_BUILTIN });
+    const dialog = await screen.findByRole("dialog", { name: "设置" });
+    const context = within(dialog).getByTestId("part-context");
+    expect(context).toHaveTextContent("发送给 AI 的上下文");
     const appName = within(context).getByRole("switch", { name: "应用名称" });
     const title = within(context).getByRole("switch", { name: "窗口标题" });
     expect(appName).toHaveAttribute("aria-checked", "true");
@@ -182,10 +181,13 @@ describe("Settings · 场景 (docs/dictation.md section 18)", () => {
     await waitFor(() => {
       expect(appName).toHaveAttribute("aria-checked", "false");
     });
-    expect(within(dialog).getByTestId("settings-readouts")).toHaveTextContent(
-      "场景 0 个 · 启用 0 · 上下文 应用名称 关 · 窗口标题 开",
-    );
+    // The summary of what is sent, beside them, follows.
+    expect(within(dialog).getByTestId("privacy-context")).toHaveTextContent("窗口标题");
+    expect(within(dialog).getByTestId("privacy-context")).not.toHaveTextContent("应用名称");
 
+    await user.click(within(dialog).getByRole("tab", { name: "AI 与模型" }));
+    const { pane } = await scenesPane();
+    expect(within(pane).queryByTestId("part-context")).toBeNull();
     expect(within(pane).queryByRole("list", { name: "场景列表" })).toBeNull();
     expect(within(pane).getByText("暂无场景")).toBeInTheDocument();
     expect(within(pane).getByText("自建场景最多 50 个 · 从上到下匹配")).toBeInTheDocument();

@@ -1,7 +1,14 @@
-import { THEME_IDS, type ThemeId, type Translator, type UiState, themeName } from "@voltip/shared";
+import {
+  THEME_IDS,
+  type ThemeId,
+  type Translator,
+  type UiState,
+  searchSettings,
+  themeName,
+} from "@voltip/shared";
 import { SYSTEM_DARK_THEME, SYSTEM_LIGHT_THEME } from "@voltip/ui";
 import type { CommandItem } from "@voltip/ui";
-import { AI_ROUTE, SPEECH_ROUTE, type Route } from "./router";
+import { AI_ROUTE, SETTINGS_ROUTE, SPEECH_ROUTE, type Route, settingRoute } from "./router";
 
 export interface CommandDeps {
   state: UiState;
@@ -110,13 +117,13 @@ export function buildCommands(deps: CommandDeps): CommandItem[] {
       },
     },
     {
-      id: "nav-appearance",
+      id: "nav-settings",
       group: t("commands.group.nav"),
-      label: t("commands.openAppearance"),
+      label: t("commands.openSettings"),
       icon: "settings",
       keys: "Ctrl ,",
       run: () => {
-        navigate({ name: "settings", section: "appearance" });
+        navigate(SETTINGS_ROUTE);
       },
     },
     {
@@ -170,4 +177,23 @@ export function buildCommands(deps: CommandDeps): CommandItem[] {
       },
     },
   ];
+}
+
+/** The settings Ctrl K finds beside its commands: the same catalogue as the settings' own search
+ *  (docs/frontend.md §4), each with where it is and its value now. */
+export function settingCommands(
+  query: string,
+  { state, i18n, navigate }: Pick<CommandDeps, "state" | "i18n" | "navigate">,
+): CommandItem[] {
+  return searchSettings(query, { platform: "desktop", state, i18n }).map((hit) => ({
+    id: `setting-${hit.entry.id}`,
+    group: i18n.t("settingsSearch.group"),
+    label: hit.label,
+    detail: hit.location,
+    icon: "settings",
+    ...(hit.value === undefined ? {} : { hint: hit.value }),
+    run: () => {
+      navigate(settingRoute(hit.entry));
+    },
+  }));
 }

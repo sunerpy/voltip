@@ -105,7 +105,7 @@ export function History({ initialFilter }: HistoryProps) {
   const { t, locale } = useI18n();
   const state = useUiState();
   const total = state.history_total;
-  // Settings › 隐私与历史: whether takes are recorded and how many are kept.
+  // Settings › 隐私与数据: whether takes are recorded and how many are kept.
   const retention = state.settings.history;
   // A phone with Sync on gets a copy (docs/dictation.md §20.8).
   const synced = syncsToPhones(state.devices);
@@ -133,7 +133,7 @@ export function History({ initialFilter }: HistoryProps) {
       action: {
         label: t("history.imports.historyOffAction"),
         onClick: () => {
-          navigate({ name: "settings", section: "privacy" });
+          navigate({ name: "settings", section: "data", anchor: "history_record" });
         },
       },
     });
@@ -322,7 +322,7 @@ export function History({ initialFilter }: HistoryProps) {
           size="sm"
           variant="text"
           onClick={() => {
-            navigate({ name: "settings", section: "privacy" });
+            navigate({ name: "settings", section: "data", anchor: "history_record" });
           }}>
           {t("history.banner.settings")}
         </Button>

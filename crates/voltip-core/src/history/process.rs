@@ -35,7 +35,7 @@ pub enum ProcessState {
 }
 
 /// Why nothing can be processed without an AI service.
-pub const PROCESS_UNCONFIGURED: &str = "尚未配置 AI 服务，无法用预设处理。请在「AI 模型」页添加并设为当前";
+pub const PROCESS_UNCONFIGURED: &str = concat!("尚未配置 AI 服务，无法用预设处理。请在", crate::engines::models_page!("AI 模型"), "添加并设为当前");
 /// Why an entry that was deleted meanwhile is not processed.
 pub const PROCESS_ENTRY_GONE: &str = "这条记录已删除";
 

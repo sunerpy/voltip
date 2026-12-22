@@ -1,13 +1,13 @@
-// 预设 on the phone's AI 模型 page (docs/dictation.md §21): the built-in presets to use or copy, the
-// custom ones to use, edit or delete after asking, and the editor's checks and 试运行.
+// 设置 › AI 与模型 › 预设 on the phone (docs/dictation.md §21): the built-in presets to use or copy,
+// the custom ones to use, edit or delete after asking, and the editor's checks and 试运行.
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 import { MockBackend } from "@voltip/shared/mock";
 
-import { hold, openTab, renderApp } from "../test/render";
+import { hold, openSettingsRow, openTab, renderApp } from "../test/render";
 
 async function openPresets() {
   await openTab("settings");
-  await fireEvent.press(await screen.findByTestId("settings-ai"));
+  await openSettingsRow("settings-presets");
   return screen.findByTestId("presets-section");
 }
 
@@ -17,7 +17,7 @@ async function seed(backend: MockBackend, name: string, prompt: string) {
   });
 }
 
-describe("预设 on the AI 模型 page", () => {
+describe("设置 › AI 与模型 › 预设", () => {
   it("uses a built-in preset, and copies one into the editor to save as a custom preset", async () => {
     const { backend } = await renderApp();
     const section = await openPresets();
@@ -152,7 +152,9 @@ describe("预设 on the AI 模型 page", () => {
     await fireEvent.press(within(section).getByTestId("presets-add"));
     const editor = await screen.findByTestId("preset-editor");
     expect(
-      within(editor).getByText("尚未配置 AI 服务，无法试运行。请在「AI 模型」页添加并设为当前。"),
+      within(editor).getByText(
+        "尚未配置 AI 服务，无法试运行。请在「设置 › AI 与模型」的「AI 模型」页添加并设为当前。",
+      ),
     ).toBeOnTheScreen();
     expect(within(editor).getByTestId("preset-try")).toBeDisabled();
   });

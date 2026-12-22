@@ -229,7 +229,7 @@ describe("UpdateDialog", () => {
   it("a failed update says why and retries; the settings row opens the same dialog", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const core = backend();
-    renderApp({ backend: core, path: "/settings/general" });
+    renderApp({ backend: core, path: "/settings/about" });
     const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
     await screen.findByRole("dialog", { name: "设置" });
     act(() => {

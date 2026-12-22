@@ -221,11 +221,8 @@ export function SmartHomePane() {
   const homeHotkey = settings.home_hotkey ?? null;
 
   return (
-    <SettingsPane
-      title={t("settings.smartHome.title")}
-      lede={t("settings.smartHome.lede")}
-      data-testid="smart-home-pane">
-      <SettingsSection title={t("settings.smartHome.connectionTitle")}>
+    <SettingsPane lede={t("settings.smartHome.lede")} data-testid="smart-home-pane">
+      <SettingsSection title={t("settings.smartHome.connectionTitle")} anchor="smart_home">
         <SettingsRows>
           <StatusRow label={t("settings.smartHome.url")} help={t("settings.smartHome.urlHelp")}>
             <Input
@@ -353,7 +350,7 @@ export function SmartHomePane() {
               size="sm"
               variant="ghost"
               onClick={() => {
-                navigate({ name: "settings", section: "hotkey" });
+                navigate({ name: "settings", section: "speak", anchor: "home_hotkey" });
               }}>
               {t("settings.smartHome.shortcutOpen")}
             </Button>

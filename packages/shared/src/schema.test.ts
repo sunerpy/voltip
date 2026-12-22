@@ -1210,7 +1210,7 @@ describe("presets (docs/dictation.md section 21)", () => {
     expect(
       presetTryOutcomeSchema.parse({
         status: "failed",
-        reason: "尚未配置 AI 服务，无法试运行预设。请在「AI 模型」页添加并设为当前",
+        reason: "尚未配置 AI 服务，无法试运行预设。请在「模型与服务」的「AI 模型」页添加并设为当前",
       }).status,
     ).toBe("failed");
     for (const bad of [

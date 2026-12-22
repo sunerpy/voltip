@@ -1184,7 +1184,7 @@ pub const MIN_RECORDING: Duration = Duration::from_millis(300);
 pub const MAX_EDIT_SELECTION_CHARS: usize = super::long::REFINE_MAX_CHARS;
 /// How long a terminal state (`Done` / `Cancelled` / `Failed` without text) stays before `Idle`.
 pub const DWELL: Duration = Duration::from_millis(2500);
-/// The shortest 设置 › 听写「插入后提示显示时长」 takes for a `Done` that was pasted, or copied on
+/// The shortest 设置 › 说话「插入后提示显示时长」 takes for a `Done` that was pasted, or copied on
 /// purpose, in ms (`EngineSettings.done_dwell_ms`, docs/dictation.md §2).
 pub const MIN_DONE_DWELL_MS: u32 = 300;
 /// The longest it takes: any number of ms in between is the user's to set (user request

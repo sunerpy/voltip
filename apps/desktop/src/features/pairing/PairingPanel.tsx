@@ -20,7 +20,6 @@ import {
   Progress,
   QrCode,
   SafetyCodeView,
-  Toggle,
   useI18n,
 } from "@voltip/ui";
 import { copyText } from "../../app/shell-context";
@@ -33,8 +32,8 @@ export interface PairingPanelProps {
   ttlSecs: number;
   /** `Settings.pairing_always_on` (docs/pairing.md 「常开配对」): the core keeps a session waiting. */
   alwaysOn?: boolean;
-  /** The always-on switch; no switch without it. */
-  onAlwaysOn?: (enabled: boolean) => void;
+  /** To the switch under 设置 › 连接; without it the panel does not mention 常开配对. */
+  onAlwaysOnSettings?: () => void;
   onStart: () => void;
   onCancel: () => void;
   /** Reset the session and immediately start a new one (regenerate the QR code). */
@@ -56,7 +55,7 @@ export function PairingPanel({
   relay: relayStatus,
   ttlSecs,
   alwaysOn = false,
-  onAlwaysOn,
+  onAlwaysOnSettings,
   onStart,
   onCancel,
   onRegenerate,
@@ -318,15 +317,16 @@ export function PairingPanel({
         </div>
       )}
 
-      {onAlwaysOn !== undefined && (
+      {onAlwaysOnSettings !== undefined && (
         <div
-          className="mt-4 flex items-start justify-between gap-3 border-t border-border pt-3"
+          className="mt-4 flex items-center justify-between gap-3 border-t border-border pt-3"
           data-testid="pairing-always-on">
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <span className="text-[13px] text-fg">{t("pairing.alwaysOn")}</span>
-            <span className="text-[11px] leading-4 text-fg-muted">{t("pairing.alwaysOnHelp")}</span>
-          </div>
-          <Toggle checked={alwaysOn} ariaLabel={t("pairing.alwaysOn")} onChange={onAlwaysOn} />
+          <span className="text-[13px] text-fg">
+            {t("pairing.alwaysOn")} · {t(`common.${alwaysOn ? "on" : "off"}`)}
+          </span>
+          <Button size="sm" variant="ghost" onClick={onAlwaysOnSettings}>
+            {t("settings.devices.openSettings")}
+          </Button>
         </div>
       )}
 

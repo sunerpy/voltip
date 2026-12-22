@@ -783,7 +783,7 @@ struct EditTake {
 }
 
 /// The message of an edit take refused for want of an LLM.
-pub const EDIT_NEEDS_REFINE: &str = "语音编辑需要 AI 服务，目前尚未配置。请在「AI 模型」页添加并设为当前";
+pub const EDIT_NEEDS_REFINE: &str = concat!("语音编辑需要 AI 服务，目前尚未配置。请在", crate::engines::models_page!("AI 模型"), "添加并设为当前");
 
 /// Where one segment of a long take is (docs/dictation.md §22).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -4190,7 +4190,7 @@ impl DictationEngine {
                 // is closed, `terminal`). Another clipboard fallback (no permission, an elevated
                 // window, secure input, no paste tool, …) keeps the usual dwell: its 「已复制」 is
                 // what says the text was not pasted. A paste, and a copy on purpose (仅复制到剪贴板,
-                // 重新识别), stay as long as 设置 › 听写 says (§2, `done_dwell_ms`).
+                // 重新识别), stay as long as 设置 › 说话 says (§2, `done_dwell_ms`).
                 let dwell = if carded(clipboard_code) || check == Some(InsertCheck::NotWritten) {
                     DWELL_WITH_TEXT
                 } else if clipboard_code.is_some() {

@@ -6,13 +6,13 @@
 use super::RefineFailure;
 use super::long;
 use super::ports::{AsrNote, DictationError, RefineHints, Refiner, SwitchReason, Transcriber};
-use crate::engines::ChineseScript;
+use crate::engines::{ChineseScript, models_page};
 use crate::providers::ProviderId;
 use crate::script::{has_kana, normalized};
 use crate::vocabulary::{Step, Vocabulary};
 
 /// Why a requested clean-up did not run: no clean-up service is configured.
-pub const REFINE_UNCONFIGURED: &str = "尚未配置 AI 服务，已保留原文。请在「AI 模型」页添加并设为当前";
+pub const REFINE_UNCONFIGURED: &str = concat!("尚未配置 AI 服务，已保留原文。请在", models_page!("AI 模型"), "添加并设为当前");
 /// Why a clean-up's text was not used: the service answered with nothing.
 pub const REFINE_EMPTY: &str = "润色返回空文本，已使用原文";
 /// Why a clean-up's text was not used, when no explanation came with the failure.

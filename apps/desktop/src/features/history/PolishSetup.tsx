@@ -1,12 +1,13 @@
-import { polishNeedsSetup, polishStatus, polishStatusText } from "@voltip/shared";
+import { polishNeedsSetup, polishService, polishStatus, polishStatusText } from "@voltip/shared";
 import { Button, useI18n, useUiState } from "@voltip/ui";
-import { AI_ROUTE, useRouter } from "../../app/router";
+import { polishSetupRoute, useRouter } from "../../app/router";
 
-/** 配置 AI 服务: the AI 模型 page, from where something was to be polished and no service can run
+/** 配置 AI 服务: the AI 模型 page (`polishSetupRoute`), from where something was to be polished and no service can run
  *  it (docs/dictation.md §3.19). */
 export function PolishSetupButton({ testId }: { testId: string }) {
   const { t } = useI18n();
   const { navigate } = useRouter();
+  const { engines } = useUiState();
   return (
     <Button
       size="sm"
@@ -14,7 +15,7 @@ export function PolishSetupButton({ testId }: { testId: string }) {
       className="shrink-0"
       data-testid={testId}
       onClick={() => {
-        navigate(AI_ROUTE);
+        navigate(polishSetupRoute(polishService(engines)));
       }}>
       {t("polish.configure")}
     </Button>
@@ -24,8 +25,7 @@ export function PolishSetupButton({ testId }: { testId: string }) {
 /** Why a take recognised now would not be polished although the polish is on, in one line; nothing
  *  while it would be, or while the user has it off. */
 export function usePolishGap(): string | undefined {
-  const { t } = useI18n();
-  const { engines } = useUiState();
-  const status = polishStatus(engines);
-  return polishNeedsSetup(status) ? polishStatusText(status, t).detail : undefined;
+  const i18n = useI18n();
+  const status = polishStatus(useUiState());
+  return polishNeedsSetup(status) ? polishStatusText(status, i18n).detail : undefined;
 }

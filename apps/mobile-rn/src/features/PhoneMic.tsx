@@ -804,6 +804,7 @@ export function PhoneMic({ desktops }: { desktops: readonly DeviceView[] }) {
     <View style={{ gap: 12 }}>
       {desktops.length > 0 && (
         <Segmented<TakeRoute>
+          oneLine
           testID="phone-route"
           label={t("mobile.mic.route")}
           value={route}

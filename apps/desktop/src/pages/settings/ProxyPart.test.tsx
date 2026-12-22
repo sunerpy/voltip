@@ -3,12 +3,12 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderApp } from "../../test/render";
 
-describe("Settings · 网络", () => {
+describe("Settings · 网络代理", () => {
   it("follows the system by default and shows the system's proxy, read again on request", async () => {
     const user = userEvent.setup();
     const backend = new MockBackend({ network: { proxy_password: false } });
-    renderApp({ path: "/settings/network", backend });
-    const pane = await screen.findByTestId("network-pane");
+    renderApp({ path: "/settings/network/proxy", backend });
+    const pane = await screen.findByTestId("part-proxy");
     expect(within(pane).getByRole("radio", { name: "跟随系统" })).toHaveAttribute(
       "aria-checked",
       "true",
@@ -27,8 +27,8 @@ describe("Settings · 网络", () => {
 
   it("no proxy applies at once; a manual proxy is checked, saved tidy, its password kept out of view", async () => {
     const user = userEvent.setup();
-    const { backend } = renderApp({ path: "/settings/network" });
-    const pane = await screen.findByTestId("network-pane");
+    const { backend } = renderApp({ path: "/settings/network/proxy" });
+    const pane = await screen.findByTestId("part-proxy");
     await user.click(within(pane).getByRole("radio", { name: "不使用代理" }));
     await waitFor(() => {
       expect(backend.peek().settings.proxy.mode).toBe("off");
@@ -95,8 +95,8 @@ describe("Settings · 网络", () => {
 
   it("an unsupported scheme and a bad no-proxy entry are named before anything is sent", async () => {
     const user = userEvent.setup();
-    const { backend } = renderApp({ path: "/settings/network" });
-    const pane = await screen.findByTestId("network-pane");
+    const { backend } = renderApp({ path: "/settings/network/proxy" });
+    const pane = await screen.findByTestId("part-proxy");
     await user.click(within(pane).getByRole("radio", { name: "手动设置" }));
     await user.type(within(pane).getByTestId("network-server"), "https://127.0.0.1:8443");
     await user.click(within(pane).getByTestId("network-save"));
@@ -115,8 +115,8 @@ describe("Settings · 网络", () => {
 
   it("regression: the English interface names the modes and problems in English", async () => {
     const user = userEvent.setup();
-    renderApp({ path: "/settings/network", systemLanguage: "en-US" });
-    const pane = await screen.findByTestId("network-pane");
+    renderApp({ path: "/settings/network/proxy", systemLanguage: "en-US" });
+    const pane = await screen.findByTestId("part-proxy");
     expect(within(pane).getByRole("radio", { name: "Follow the system" })).toBeInTheDocument();
     await user.click(within(pane).getByRole("radio", { name: "Manual" }));
     await user.type(within(pane).getByTestId("network-server"), "proxy");

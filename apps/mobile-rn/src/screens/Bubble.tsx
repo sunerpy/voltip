@@ -1,13 +1,13 @@
-// 设置 › 悬浮球 (docs/dictation.md §20.12; Penpot 「用量与额度」 boards 18a/18b): a talk button over
-// other apps whose result goes onto the clipboard. Until the microphone, 显示在其他应用上层 and the
-// notification are granted, the page lists them with the way to each; then how to talk (and how to
-// tuck the bubble into the edge), 自动粘贴 (behind a disclosure the user agrees to, with the way to
-// its accessibility service), 空闲时自动收起, whether the take is polished (the same switch as 说话
-// and AI 模型), whether the result shows beside the bubble and whether 不复制 shows with it. The page
-// reads the state again whenever it comes back into view: a permission or the accessibility
-// service is granted in the system's settings, outside the app.
+// 设置 › 连接 › 悬浮球 (docs/dictation.md §20.12): a talk button over other apps whose result goes
+// onto the clipboard. Until the microphone, 显示在其他应用上层 and the notification are granted, the
+// page lists them with the way to each; then how to talk (and how to tuck the bubble into the edge),
+// 自动粘贴 (behind a disclosure the user agrees to, with the way to its accessibility service),
+// 空闲时自动收起, whether the take is polished (the switch of 设置 › AI 与模型, for the whole phone),
+// whether the result shows beside the bubble and whether 不复制 shows with it. The page reads the
+// state again whenever it comes back into view: a permission or the accessibility service is granted
+// in the system's settings, outside the app.
 import { useFocusEffect } from "@react-navigation/native";
-import { polishNeedsSetup, polishStatus, polishStatusText, usageInline } from "@voltip/shared";
+import { usageInline } from "@voltip/shared";
 import { useCallback, useRef, useState } from "react";
 import { AppState, StyleSheet, View } from "react-native";
 import { Icon, Text } from "react-native-paper";
@@ -25,10 +25,10 @@ import {
   useBubble,
 } from "../backend/bubble";
 import { useI18n } from "../backend/i18n";
+import { ConfigurePolish, PolishGap } from "../features/PolishSetup";
 import { useBuiltinInUse, useServiceUsage, useUsageNow } from "../features/Usage";
-import { useRootNavigation } from "../routes";
 import { useShell } from "../shell";
-import { ActionButton, Button } from "../ui/Button";
+import { Button } from "../ui/Button";
 import {
   Hint,
   Lede,
@@ -36,34 +36,10 @@ import {
   Rows,
   Section,
   Segmented,
-  StateLine,
   SwitchRow,
   rgba,
   useAppTheme,
 } from "../ui/kit";
-
-/** Under the switch while it is on and no service can polish (docs/dictation.md §3.19): the state,
- *  and the way to choose one. */
-function PolishSetup() {
-  const { t } = useI18n();
-  const navigation = useRootNavigation();
-  const polish = polishStatus(useUiState().engines);
-  if (!polishNeedsSetup(polish)) return null;
-  return (
-    <View style={styles.setup} testID="bubble-refine-setup">
-      <StateLine tone="warning" small>
-        {polishStatusText(polish, t).label}
-      </StateLine>
-      <ActionButton
-        testID="bubble-configure-ai"
-        onPress={() => {
-          navigation.navigate("Ai");
-        }}>
-        {t("polish.configure")}
-      </ActionButton>
-    </View>
-  );
-}
 
 /** The bubble's state, read again whenever the page comes into view or the app to the front. */
 function useBubbleStatus(control: BubbleControl) {
@@ -395,13 +371,13 @@ function BubblePage({ control }: { control: BubbleControl }) {
                   description={t("mobile.bubble.refineBody")}
                   value={settings.engines.refine_enabled}
                   onValueChange={(refine_enabled) => {
-                    void backend.invoke("settings_set_engines", {
-                      engines: { ...settings.engines, refine_enabled },
-                    });
+                    void backend.invoke("settings_patch_engines", { patch: { refine_enabled } });
                   }}
                   testID="bubble-refine"
                 />
-                <PolishSetup />
+                <PolishGap testID="bubble-refine-setup">
+                  <ConfigurePolish testID="bubble-configure-ai" />
+                </PolishGap>
               </View>
               <SwitchRow
                 title={t("mobile.bubble.showResult")}
@@ -480,6 +456,5 @@ const styles = StyleSheet.create({
   },
   granted: { fontSize: 13, lineHeight: 18, fontWeight: "500" },
   pasteService: { paddingHorizontal: 16, paddingBottom: 14, gap: 8 },
-  setup: { alignItems: "flex-start", paddingHorizontal: 16, paddingBottom: 14, gap: 8 },
   pasteButtons: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
 });

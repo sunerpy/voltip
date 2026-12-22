@@ -1,4 +1,4 @@
-import { type ModelState, formatDateTime, modelDisplayName } from "@voltip/shared";
+import { type ModelState, formatDateTime, localModelPatch, modelDisplayName } from "@voltip/shared";
 import {
   Badge,
   Button,
@@ -15,10 +15,12 @@ import { useState } from "react";
 import { copyWithToast, useShell } from "../../../app/shell-context";
 import {
   STATE_BADGE_TONE,
-  activateLocalModel,
   downloadFraction,
   formatBytes,
   languageSummary,
+  type LibraryGroup,
+  LIBRARY_GROUPS,
+  libraryGroup,
   modelAction,
   modelDescription,
   modelEngineLabel,
@@ -29,9 +31,10 @@ import {
 import { ModelsLocation } from "./ModelsLocation";
 
 /** The local model manager (docs/dictation.md §10): where the library is (`ModelsLocation`,
- *  §10.9), then one card per recognition model of `state.models`, in product-tier order (均衡 →
- *  高精度 → 轻量 → 轻量 · 中文), every button a real core command — `model_download` /
- *  `model_cancel` / `model_remove` — and activation = `settings_set_engines { asr_provider:
+ *  §10.9), then one card per recognition model of `state.models`, under 当前使用, 已下载 and 可下载 and
+ *  in product-tier order within each (均衡 → 高精度 → 轻量 → 轻量 · 中文). The order is the one the
+ *  library had when the list opened (`useLibraryOrder`). Every button is a real core command — `model_download` /
+ *  `model_cancel` / `model_remove` — and activation = `settings_patch_engines { asr_provider:
  *  "local", local_model }`. Download progress, the failure message and the installed path all come
  *  from the core's `models` events. The streaming preview model is not a recognition choice: it
  *  lives in the 实时预览 block (`LivePreview`). */
@@ -40,10 +43,12 @@ export function LocalModels() {
   const state = useUiState();
   const models = offlineModelsByTier(state.models);
   const installed = models.filter((m) => m.state.kind === "installed").length;
+  const blocks = useLibraryOrder(models);
   return (
     <SettingsSection
       title={t("engines.localModels")}
       description={t("engines.localModelsNote")}
+      anchor="local_models"
       data-testid="local-models"
       aside={
         <span className="mono text-[11px] text-fg-muted">
@@ -51,15 +56,48 @@ export function LocalModels() {
         </span>
       }>
       <ModelsLocation />
-      <CardGrid min={260} role="list" aria-label={t("engines.modelLibrary")} className="mt-3">
-        {models.map((m) => (
-          <div key={m.id} role="listitem" data-tier={m.tier} className="flex min-w-0">
-            <ModelCard model={m} />
+      <div role="group" aria-label={t("engines.modelLibrary")} className="mt-1 flex flex-col gap-5">
+        {blocks.map(({ group, models: cards }) => (
+          <div key={group} className="flex flex-col gap-2" data-group={group}>
+            <h4 className="text-[12px] font-medium text-fg-muted">
+              {t(`settings.models.${group}`)}
+            </h4>
+            <CardGrid min={260} role="list" aria-label={t(`settings.models.${group}`)}>
+              {cards.map((m) => (
+                <div key={m.id} role="listitem" data-tier={m.tier} className="flex min-w-0">
+                  <ModelCard model={m} />
+                </div>
+              ))}
+            </CardGrid>
           </div>
         ))}
-      </CardGrid>
+      </div>
     </SettingsSection>
   );
+}
+
+/** The library as it stood when the list opened: the model in use, the downloaded ones, the rest.
+ *  A model keeps its place while the list stays open, so that switching or downloading one does not
+ *  move the cards under the pointer. Only the heading above the first card follows: once another
+ *  model is in use, that card is one of the downloaded ones. */
+function useLibraryOrder(
+  models: readonly ModelState[],
+): { group: LibraryGroup; models: ModelState[] }[] {
+  const [places, setPlaces] = useState<ReadonlyMap<string, LibraryGroup>>(new Map());
+  // The core may name the models after the list opened: each gets its place when it first comes.
+  const added = models.filter((m) => !places.has(m.id));
+  const seen = new Map([...places, ...added.map((m) => [m.id, libraryGroup(m)] as const)]);
+  if (added.length > 0) setPlaces(seen);
+  const blocks: { group: LibraryGroup; models: ModelState[] }[] = [];
+  for (const place of LIBRARY_GROUPS) {
+    const here = models.filter((m) => seen.get(m.id) === place);
+    if (here.length === 0) continue;
+    const group = place === "inUse" && !here.some((m) => m.active) ? "downloaded" : place;
+    const last = blocks.at(-1);
+    if (last?.group === group) last.models.push(...here);
+    else blocks.push({ group, models: here });
+  }
+  return blocks;
 }
 
 export interface ModelCardProps {
@@ -121,9 +159,7 @@ export function ModelCard({ model }: ModelCardProps) {
     void backend.invoke("model_cancel", { id: model.id });
   };
   const use = () => {
-    void backend.invoke("settings_set_engines", {
-      engines: activateLocalModel(uiState.settings.engines, model.id),
-    });
+    void backend.invoke("settings_patch_engines", { patch: localModelPatch(model.id) });
     shell.toast({ message: t("model.activated", { name }), duration: 3000 });
   };
   const remove = () => {
@@ -206,7 +242,10 @@ export function ModelCard({ model }: ModelCardProps) {
         <>
           {model.recommended && <Badge tone="accent">{t("model.recommended")}</Badge>}
           {model.active && <Badge tone="ok">{t("model.action.current")}</Badge>}
-          <Badge tone={STATE_BADGE_TONE[cell.tone]}>{cell.text}</Badge>
+          {/* The one in use is installed: a second badge would only push its name out of the card. */}
+          {!(model.active && model.state.kind === "installed") && (
+            <Badge tone={STATE_BADGE_TONE[cell.tone]}>{cell.text}</Badge>
+          )}
         </>
       }
       footer={

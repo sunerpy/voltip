@@ -32,7 +32,7 @@ export function fallbackStatusOf(engines: EngineStatus, kind: ServiceKind): Fall
   return (kind === "asr" ? engines.asr_fallback : engines.llm_fallback) ?? NOTHING_YET;
 }
 
-/** `settings` with `kind`'s fallback settings replaced (what `settings_set_engines` sends). */
+/** `settings` with `kind`'s fallback settings replaced (`fallbackPatch` sends it). */
 export function withFallback(
   settings: EngineSettings,
   kind: ServiceKind,

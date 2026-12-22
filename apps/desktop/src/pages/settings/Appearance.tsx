@@ -8,7 +8,8 @@ import {
   Keycaps,
   LampText,
   Segmented,
-  SettingsPane,
+  SettingsAdvanced,
+  SettingsPart,
   SettingsRows,
   SettingsSection,
   StatusRow,
@@ -23,32 +24,22 @@ import { useShell } from "../../app/shell-context";
 import { entryLatencyMs } from "../../features/history/stats";
 import { useOverlayMovable } from "../../features/overlay/usePillDrag";
 
-/** Settings · Appearance: six theme tiles, follow-system, density, font size, overlay position, motion, preview. */
-export function Appearance() {
+/** The theme (`settings_set_theme`): six tiles and 跟随系统; 更多选项 holds the accent. */
+export function ThemeRows() {
   const { backend } = useBackend();
-  const { settings, engines, history_recent: history } = useUiState();
-  // The preview strip draws the theme over live values: readiness, the hotkey, the last latency.
-  const last = history[0];
+  const { settings } = useUiState();
   const appearance = useAppearance();
   const shell = useShell();
   const { t, locale } = useI18n();
-
   const setTheme = (theme: (typeof THEME_IDS)[number], followSystem: boolean) => {
     void backend.invoke("settings_set_theme", { theme, followSystem });
   };
-  // The pill's placement is a core setting: the desktop shell places (or hides) the window.
-  // Choosing one also clears the place the pill was dragged to (docs/dictation.md §38).
-  const setOverlay = (placement: OverlayPlacement) => {
-    void backend.invoke("settings_set_overlay", { placement });
-  };
-  const movable = useOverlayMovable(backend);
-  const dragged = settings.overlay !== "off" && settings.overlay_position !== undefined;
-
   return (
-    <SettingsPane title={t("settings.appearance.title")} lede={t("settings.appearance.lede")}>
+    <>
       <SettingsSection
-        title={t("settings.appearance.themeTitle")}
+        title={t("settings.appearance.themeGroup")}
         description={t("settings.appearance.themeLede")}
+        anchor="theme"
         aside={
           settings.follow_system_theme ? (
             <span className="mono text-[11px] text-fg-subtle">
@@ -89,76 +80,88 @@ export function Appearance() {
             />
           ))}
         </div>
+        <SettingsRows>
+          <StatusRow
+            anchor="follow_system"
+            label={t("settings.appearance.followSystem")}
+            help={t("settings.appearance.followSystemHelp", {
+              scheme: t(`settings.appearance.scheme.${appearance.systemDark ? "dark" : "light"}`),
+            })}
+            note={
+              settings.follow_system_theme
+                ? `prefers-color-scheme: ${appearance.systemDark ? "dark" : "light"}`
+                : undefined
+            }>
+            <Toggle
+              checked={settings.follow_system_theme}
+              onChange={(next) => {
+                setTheme(settings.theme, next);
+              }}
+              label={
+                settings.follow_system_theme ? t("settings.appearance.followingNow") : undefined
+              }
+            />
+          </StatusRow>
+        </SettingsRows>
       </SettingsSection>
+      <SettingsAdvanced
+        summary={`${t("settings.appearance.accent")} ${t(`settings.appearance.accentName.${appearance.local.accent}`)}`}
+        data-testid="interface-advanced">
+        <SettingsRows>
+          <StatusRow
+            label={t("settings.appearance.accent")}
+            help={t("settings.appearance.accentHelp")}
+            anchor="accent"
+            data-testid="accent-row">
+            {/* Each swatch paints the accent that choice gives the current theme, through the
+              tokens (no colour literals here). */}
+            <div
+              role="radiogroup"
+              aria-label={t("settings.appearance.accentGroup")}
+              className="flex flex-wrap justify-end gap-1.5">
+              {ACCENT_IDS.map((id) => {
+                const chosen = appearance.local.accent === id;
+                const name = t(`settings.appearance.accentName.${id}`);
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    role="radio"
+                    aria-checked={chosen}
+                    aria-label={name}
+                    title={name}
+                    data-accent={id}
+                    data-theme={appearance.resolvedTheme}
+                    onClick={() => {
+                      appearance.setLocal({ accent: id });
+                    }}
+                    className={`flex h-7 w-7 items-center justify-center rounded-full bg-transparent ${chosen ? "hairline border-fg" : ""}`}>
+                    <span className="h-[18px] w-[18px] rounded-full bg-accent" aria-hidden />
+                  </button>
+                );
+              })}
+            </div>
+          </StatusRow>
+        </SettingsRows>
+      </SettingsAdvanced>
+    </>
+  );
+}
 
+/** 字号与密度, kept on this computer; 更多选项 holds 减少动效 and a strip with live values that puts
+ *  the appearance back to its defaults. */
+export function DisplayPart() {
+  const { backend } = useBackend();
+  const { settings, engines, history_recent: history } = useUiState();
+  // The preview strip draws the theme over live values: readiness, the hotkey, the last latency.
+  const last = history[0];
+  const appearance = useAppearance();
+  const { t } = useI18n();
+  return (
+    <SettingsPart id="display" title={t("settings.part.display")}>
       <SettingsRows>
         <StatusRow
-          label={t("settings.appearance.followSystem")}
-          help={t("settings.appearance.followSystemHelp", {
-            scheme: t(`settings.appearance.scheme.${appearance.systemDark ? "dark" : "light"}`),
-          })}
-          note={
-            settings.follow_system_theme
-              ? `prefers-color-scheme: ${appearance.systemDark ? "dark" : "light"}`
-              : undefined
-          }>
-          <Toggle
-            checked={settings.follow_system_theme}
-            onChange={(next) => {
-              setTheme(settings.theme, next);
-            }}
-            label={settings.follow_system_theme ? t("settings.appearance.followingNow") : undefined}
-          />
-        </StatusRow>
-        <StatusRow
-          label={t("settings.appearance.accent")}
-          help={t("settings.appearance.accentHelp")}
-          data-testid="accent-row">
-          {/* ChatGPT's accent design (user decision 2026-09-29): each swatch paints the accent
-              that choice gives the current theme, through the tokens (no colour literals here). */}
-          <div
-            role="radiogroup"
-            aria-label={t("settings.appearance.accentGroup")}
-            className="flex flex-wrap justify-end gap-1.5">
-            {ACCENT_IDS.map((id) => {
-              const chosen = appearance.local.accent === id;
-              const name = t(`settings.appearance.accentName.${id}`);
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  role="radio"
-                  aria-checked={chosen}
-                  aria-label={name}
-                  title={name}
-                  data-accent={id}
-                  data-theme={appearance.resolvedTheme}
-                  onClick={() => {
-                    appearance.setLocal({ accent: id });
-                  }}
-                  className={`flex h-7 w-7 items-center justify-center rounded-full bg-transparent ${chosen ? "hairline border-fg" : ""}`}>
-                  <span className="h-[18px] w-[18px] rounded-full bg-accent" aria-hidden />
-                </button>
-              );
-            })}
-          </div>
-        </StatusRow>
-        <StatusRow
-          label={t("settings.appearance.density")}
-          help={t("settings.appearance.densityHelp")}>
-          <Segmented
-            label={t("settings.appearance.density")}
-            value={appearance.local.density}
-            onChange={(density) => {
-              appearance.setLocal({ density });
-            }}
-            options={[
-              { value: "compact", label: t("settings.appearance.compact") },
-              { value: "default", label: t("settings.appearance.default") },
-            ]}
-          />
-        </StatusRow>
-        <StatusRow
+          anchor="font_size"
           label={t("settings.appearance.fontSize")}
           help={t("settings.appearance.fontSizeHelp")}>
           <div className="flex items-center gap-1 rounded-6 bg-surface p-0.5 hairline">
@@ -184,6 +187,90 @@ export function Appearance() {
           </div>
         </StatusRow>
         <StatusRow
+          anchor="density"
+          label={t("settings.appearance.density")}
+          help={t("settings.appearance.densityHelp")}>
+          <Segmented
+            label={t("settings.appearance.density")}
+            value={appearance.local.density}
+            onChange={(density) => {
+              appearance.setLocal({ density });
+            }}
+            options={[
+              { value: "compact", label: t("settings.appearance.compact") },
+              { value: "default", label: t("settings.appearance.default") },
+            ]}
+          />
+        </StatusRow>
+      </SettingsRows>
+      <SettingsAdvanced
+        summary={t("settings.appearance.reduceMotion")}
+        data-testid="display-advanced">
+        <SettingsRows>
+          <StatusRow
+            anchor="reduce_motion"
+            label={t("settings.appearance.reduceMotion")}
+            help={t("settings.appearance.reduceMotionHelp")}
+            note={appearance.systemReducedMotion ? t("settings.appearance.systemOn") : undefined}>
+            <Toggle
+              checked={appearance.local.reduceMotion || appearance.systemReducedMotion}
+              disabled={appearance.systemReducedMotion}
+              onChange={(reduceMotion) => {
+                appearance.setLocal({ reduceMotion });
+              }}
+            />
+          </StatusRow>
+        </SettingsRows>
+        <div
+          className="flex h-16 items-center gap-6 rounded-10 bg-surface px-4 hairline"
+          data-testid="preview-strip">
+          <span className="eyebrow">{t("settings.appearance.preview")}</span>
+          <LampText tone={engines.asr_ready ? "ok" : "warn"}>
+            {engines.asr_ready ? t("settings.appearance.ready") : t("settings.appearance.notReady")}
+          </LampText>
+          <Keycaps keys={settings.hotkey.replaceAll("+", " ")} />
+          <span className="mono ml-auto text-[11px] text-fg-muted" data-testid="preview-latency">
+            {last === undefined
+              ? t("settings.appearance.previewNoLatency")
+              : t("settings.appearance.previewLatency", { ms: entryLatencyMs(last) })}
+          </span>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              appearance.setLocal({
+                density: "default",
+                fontSizePx: 14,
+                reduceMotion: false,
+              });
+              void backend.invoke("settings_set_theme", { theme: "light", followSystem: false });
+              void backend.invoke("settings_set_overlay", { placement: "bottom" });
+            }}>
+            {t("settings.appearance.restore")}
+          </Button>
+        </div>
+      </SettingsAdvanced>
+    </SettingsPart>
+  );
+}
+
+/** 悬浮窗: where the pill shows, or that it does not. The placement is a core setting: the desktop
+ *  shell places (or hides) the window. Choosing one also clears the place the pill was dragged to
+ *  (docs/dictation.md §38). */
+export function OverlayPart() {
+  const { backend } = useBackend();
+  const { settings } = useUiState();
+  const { t } = useI18n();
+  const movable = useOverlayMovable(backend);
+  const dragged = settings.overlay !== "off" && settings.overlay_position !== undefined;
+  const setOverlay = (placement: OverlayPlacement) => {
+    void backend.invoke("settings_set_overlay", { placement });
+  };
+  return (
+    <SettingsPart id="overlay" title={t("settings.part.overlay")}>
+      <SettingsRows>
+        <StatusRow
+          anchor="overlay"
           label={t("settings.appearance.overlay")}
           help={t(
             movable ? "settings.appearance.overlayHelpMovable" : "settings.appearance.overlayHelp",
@@ -205,48 +292,7 @@ export function Appearance() {
             ]}
           />
         </StatusRow>
-        <StatusRow
-          label={t("settings.appearance.reduceMotion")}
-          help={t("settings.appearance.reduceMotionHelp")}
-          note={appearance.systemReducedMotion ? t("settings.appearance.systemOn") : undefined}>
-          <Toggle
-            checked={appearance.local.reduceMotion || appearance.systemReducedMotion}
-            disabled={appearance.systemReducedMotion}
-            onChange={(reduceMotion) => {
-              appearance.setLocal({ reduceMotion });
-            }}
-          />
-        </StatusRow>
       </SettingsRows>
-
-      <div
-        className="flex h-16 items-center gap-6 rounded-10 bg-surface px-4 hairline"
-        data-testid="preview-strip">
-        <span className="eyebrow">{t("settings.appearance.preview")}</span>
-        <LampText tone={engines.asr_ready ? "ok" : "warn"}>
-          {engines.asr_ready ? t("settings.appearance.ready") : t("settings.appearance.notReady")}
-        </LampText>
-        <Keycaps keys={settings.hotkey.replaceAll("+", " ")} />
-        <span className="mono ml-auto text-[11px] text-fg-muted" data-testid="preview-latency">
-          {last === undefined
-            ? t("settings.appearance.previewNoLatency")
-            : t("settings.appearance.previewLatency", { ms: entryLatencyMs(last) })}
-        </span>
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={() => {
-            appearance.setLocal({
-              density: "default",
-              fontSizePx: 14,
-              reduceMotion: false,
-            });
-            setTheme("light", false);
-            setOverlay("bottom");
-          }}>
-          {t("settings.appearance.restore")}
-        </Button>
-      </div>
-    </SettingsPane>
+    </SettingsPart>
   );
 }

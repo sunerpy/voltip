@@ -1,4 +1,11 @@
-import { type AudioDevice, polishNeedsSetup, polishStatus, polishStatusText } from "@voltip/shared";
+import {
+  type AudioDevice,
+  enginePatch,
+  polishNeedsSetup,
+  polishStatus,
+  polishStatusText,
+  providerPatch,
+} from "@voltip/shared";
 import { Icon, Lamp, type LampTone, Menu, useBackend, useI18n, useUiState } from "@voltip/ui";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { AI_ROUTE, SPEECH_ROUTE, useRouter } from "../../app/router";
@@ -102,9 +109,12 @@ export function SpeechModelMenu({
           navigate(SPEECH_ROUTE);
           return;
         }
-        const engines =
-          choice && engineSettingsFor(state.settings.engines, "asr", choice, state.engines);
-        if (engines !== undefined) void backend.invoke("settings_set_engines", { engines });
+        const saved = state.settings.engines;
+        const next = choice && engineSettingsFor(saved, "asr", choice, state.engines);
+        if (next !== undefined)
+          void backend.invoke("settings_patch_engines", {
+            patch: { ...enginePatch(saved, next), ...providerPatch("asr", next.asr_provider) },
+          });
       }}
     />
   );
@@ -113,11 +123,12 @@ export function SpeechModelMenu({
 /** The model the clean-up runs on, short (`qwen3.8-27b`), or without one what the polish does now
  *  (「已关闭」, 「待配置」; docs/dictation.md §3.19). */
 export function usePolishModelName(): string {
-  const { t } = useI18n();
-  const engines = useUiState().engines;
-  if (engines.refine_model.length > 0) return shortModel(engines.refine_model);
-  const status = polishStatus(engines);
-  return polishNeedsSetup(status) ? t("polish.unset") : polishStatusText(status, t).label;
+  const i18n = useI18n();
+  const state = useUiState();
+  const { refine_model: model } = state.engines;
+  if (model.length > 0) return shortModel(model);
+  const status = polishStatus(state);
+  return polishNeedsSetup(status) ? i18n.t("polish.unset") : polishStatusText(status, i18n).label;
 }
 
 /** The AI 润色模型 menu: the LLM providers' models, picked in place; 管理 AI 模型… opens the page. */
@@ -151,9 +162,12 @@ export function PolishModelMenu({
           navigate(AI_ROUTE);
           return;
         }
-        const engines =
-          choice && engineSettingsFor(state.settings.engines, "llm", choice, state.engines);
-        if (engines !== undefined) void backend.invoke("settings_set_engines", { engines });
+        const saved = state.settings.engines;
+        const next = choice && engineSettingsFor(saved, "llm", choice, state.engines);
+        if (next !== undefined)
+          void backend.invoke("settings_patch_engines", {
+            patch: { ...enginePatch(saved, next), ...providerPatch("llm", next.llm_provider) },
+          });
       }}
     />
   );
@@ -240,7 +254,7 @@ export function MicrophoneMenu({
       onSelect={(id) => {
         const choice = parseChoice(id);
         if (choice?.kind === "manage") {
-          navigate({ name: "settings", section: "microphone" });
+          navigate({ name: "settings", section: "speak", anchor: "source" });
           return;
         }
         if (choice?.kind === "source" && choice.source !== source.recording.source)

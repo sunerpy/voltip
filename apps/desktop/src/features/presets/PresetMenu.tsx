@@ -1,7 +1,7 @@
 import { presetLabel } from "@voltip/shared";
 import { Menu, useBackend, useI18n, useUiState } from "@voltip/ui";
 import type { ReactNode } from "react";
-import { useRouter } from "../../app/router";
+import { PRESETS_ROUTE, useRouter } from "../../app/router";
 import { MANAGE_PRESETS, presetMenuSections } from "./presets";
 
 export interface PresetMenuProps {
@@ -14,8 +14,8 @@ export interface PresetMenuProps {
 }
 
 /** The current AI preset as a menu button (the home page's ready bar and the title bar share it,
- *  docs/dictation.md §21): pick another preset, which `settings_set_engines` saves with the rest
- *  of the engine settings, or open the 预设 section of AI 模型. */
+ *  docs/dictation.md §21): pick another preset, which `settings_patch_engines` saves, or
+ *  open the presets under 设置 › AI 与模型. */
 export function PresetMenu({
   trigger,
   triggerClassName,
@@ -41,11 +41,11 @@ export function PresetMenu({
       data-testid={testId}
       onSelect={(id) => {
         if (id === MANAGE_PRESETS) {
-          navigate({ name: "ai", section: "presets" });
+          navigate(PRESETS_ROUTE);
           return;
         }
         if (id === engines.refine_preset) return;
-        void backend.invoke("settings_set_engines", { engines: { ...engines, refine_preset: id } });
+        void backend.invoke("settings_patch_engines", { patch: { refine_preset: id } });
       }}
     />
   );

@@ -1,7 +1,7 @@
 // The provider cards' editing logic, shared by the desktop's engines pane and the phone's settings
 // (user decision 2026-10-01: the phone configures its own providers): what a card's draft holds,
-// how it folds into `EngineSettings` (`settings_set_engines` is all or nothing), the model choices,
-// the checks before a save and the probe's answer as a line. Moved here from
+// how it folds into `EngineSettings` (`enginePatch` works out what is sent from it), the model
+// choices, the checks before a save and the probe's answer as a line. Moved here from
 // `apps/desktop/src/pages/settings/engines/helpers.ts`, which re-exports it.
 import { zhT, type Messages, type TFunction } from "./i18n";
 import type { Backend } from "./backend";
@@ -343,7 +343,7 @@ export function providerDraft(
   return draft;
 }
 
-/** Fold one card's draft into the full `EngineSettings` (`settings_set_engines` is all or nothing).
+/** Fold one card's draft into the full `EngineSettings`; `enginePatch` names what it changed.
  *  Empty fields remove the override; a provider left without overrides leaves the map. */
 export function applyProviderDraft(
   settings: EngineSettings,

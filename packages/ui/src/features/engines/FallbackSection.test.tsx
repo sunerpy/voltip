@@ -108,7 +108,9 @@ describe("FallbackSection (docs/dictation.md §3.5)", () => {
         "fun-asr-realtime",
       ]);
     });
-    expect(invoke).toHaveBeenCalledWith("settings_set_engines", expect.anything());
+    expect(invoke).toHaveBeenCalledWith("settings_patch_engines", {
+      patch: { asr_fallback: expect.anything() },
+    });
     unmount();
   });
 

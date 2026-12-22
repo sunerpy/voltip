@@ -16,7 +16,7 @@ import {
   moveFallback,
   providersFor,
   realtimeModel,
-  withFallback,
+  fallbackPatch,
 } from "@voltip/shared";
 import { type ReactNode, useEffect, useState } from "react";
 import { useBackend, useUiState } from "../../backend/BackendProvider";
@@ -79,7 +79,7 @@ export interface FallbackSectionProps {
  *  and Model Studio's note on its 免费额度用完即停. With `outage` (the desktop, §3.14) also the switch
  *  that moves on when a service fails, failed models skipped for now, and the models of this
  *  computer for the recognition: added from the library, the only ones a selected model of this
- *  computer moves on to. Every change goes through `settings_set_engines`; the desktop's two
+ *  computer moves on to. Every change goes through `settings_patch_engines`; the desktop's two
  *  engines pages and the phone's use it. */
 export function FallbackSection({ kind, toggleClassName, outage = false }: FallbackSectionProps) {
   const { backend } = useBackend();
@@ -98,9 +98,7 @@ export function FallbackSection({ kind, toggleClassName, outage = false }: Fallb
     return row !== undefined && row.provider === config.models[i]?.provider ? row : undefined;
   };
   const save = (next: FallbackSettings) => {
-    void backend.invoke("settings_set_engines", {
-      engines: withFallback(settings, kind, next),
-    });
+    void backend.invoke("settings_patch_engines", { patch: fallbackPatch(kind, next) });
   };
   const name = (provider: ProviderId) => t(`engines.provider.${provider}`);
   // A model of this computer by its name in the library (§3.14); an id the library lost as it is.
@@ -153,6 +151,7 @@ export function FallbackSection({ kind, toggleClassName, outage = false }: Fallb
           ? t(`fallbackOutage.description.${kind}`)
           : t(`engines.fallback.description.${kind}`)
       }
+      anchor="fallback"
       data-testid={`fallback-${kind}`}
       data={{
         "data-enabled": String(config.enabled),

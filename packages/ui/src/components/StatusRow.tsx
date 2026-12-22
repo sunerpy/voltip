@@ -9,16 +9,31 @@ export interface StatusRowProps {
   /** Extra line under the control (mono readout such as `prefers-color-scheme: light`). */
   note?: ReactNode;
   className?: string;
+  /** The setting's anchor in the catalogue (`data-setting`, docs/frontend.md §4). */
+  anchor?: string;
   "data-testid"?: string;
+  /** Extra attributes some tests read (`data-script`, …). */
+  data?: Readonly<Record<`data-${string}`, string | undefined>>;
 }
 
 /** Settings form row: label + help on the left, taking the width the control leaves (no fixed cap:
  *  help that fits the row stays on one line, user feedback 2026-09-29), control right-aligned,
  *  hairline below. */
-export function StatusRow({ label, help, children, note, className, ...rest }: StatusRowProps) {
+export function StatusRow({
+  label,
+  help,
+  children,
+  note,
+  className,
+  anchor,
+  data,
+  ...rest
+}: StatusRowProps) {
   return (
     <div
       data-testid={rest["data-testid"]}
+      data-setting={anchor}
+      {...data}
       className={cx(
         "flex min-h-[52px] items-center justify-between gap-4 border-b border-border py-3 last:border-b-0",
         className,

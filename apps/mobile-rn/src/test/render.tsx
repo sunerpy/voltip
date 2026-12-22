@@ -1,6 +1,7 @@
 // <App> on `@voltip/shared/mock`'s in-memory backend, as a phone, in Chinese unless a test says
 // otherwise; with a window of a Pixel's size (there is none under jest).
 import { fireEvent, render, screen } from "@testing-library/react-native";
+import type { SettingsGroupId } from "@voltip/shared";
 import { MockBackend, type MockBackendOptions } from "@voltip/shared/mock";
 
 import { App } from "../App";
@@ -57,6 +58,24 @@ export async function renderApp({
 /** Open a tab from the dock. */
 export async function openTab(tab: "talk" | "history" | "settings") {
   await fireEvent.press(await screen.findByTestId(`tab-${tab}`));
+}
+
+/** Open one of the groups on the 设置 tab: its page. */
+export async function openSettingsGroup(group: SettingsGroupId) {
+  await fireEvent.press(await screen.findByTestId(`settings-group-${group}`));
+  return screen.findByTestId(`phone-settings-${group}`);
+}
+
+/** The group each row that opens a page of its own is in; 反馈 is on 关于与更新. */
+function groupOfRow(row: string): SettingsGroupId | "about" {
+  if (/^settings-(presets|speech|ai|usage|scenes|dictionary|rules)$/.test(row)) return "ai";
+  return row === "settings-feedback" ? "about" : "connect";
+}
+
+/** From the 设置 tab, open the page behind `row`. */
+export async function openSettingsRow(row: string) {
+  await fireEvent.press(await screen.findByTestId(`settings-group-${groupOfRow(row)}`));
+  await fireEvent.press(await screen.findByTestId(row));
 }
 
 /** The `i`th of `list`: a test fails here, naming the item, rather than on `undefined` later. */

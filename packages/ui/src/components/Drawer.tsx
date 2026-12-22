@@ -85,7 +85,9 @@ export function Drawer({
       close.current();
     });
     const node = panel.current;
-    (node?.querySelector<HTMLElement>("[data-autofocus]") ?? node)?.focus();
+    // Something inside may have the focus already: the row a link to a setting asked for.
+    if (node !== null && !node.contains(document.activeElement))
+      (node.querySelector<HTMLElement>("[data-autofocus]") ?? node).focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || !layer.isTop() || node === null) return;
       if (e.key === "Escape") {

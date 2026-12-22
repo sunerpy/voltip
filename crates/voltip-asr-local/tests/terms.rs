@@ -108,7 +108,7 @@ fn the_command_line_downloads_a_model_under_terms_only_where_it_may() {
     let (code, out, err) = download(&store, TermsRule::AgreedIn(data.path()));
     assert_eq!((code, out.as_str()), (ExitCode::Failed, ""), "{err}");
     assert!(err.starts_with(&format!("voltip: {ID}: 需要先同意该模型的使用条款")), "{err}");
-    assert!(err.contains("「语音模型 › 本机」"), "it says where to agree: {err}");
+    assert!(err.contains("「模型与服务 › 语音模型 › 本机」"), "it says where to agree: {err}");
     assert!(rt.block_on(asked(&hugging_face)).is_empty() && rt.block_on(asked(&mirror)).is_empty(), "nothing was fetched");
     assert!(!root.path().join(ID).exists());
 

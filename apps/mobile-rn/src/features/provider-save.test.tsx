@@ -10,14 +10,14 @@ import {
 } from "@voltip/shared/mock";
 import { DeviceEventEmitter } from "react-native";
 
-import { openTab, renderApp } from "../test/render";
+import { openSettingsRow, openTab, renderApp } from "../test/render";
 
 const PAGE = { asr: "settings-speech", llm: "settings-ai" } as const;
 
 /** `provider`'s sheet for `kind`, opened from its card. */
 async function openSheet(kind: "asr" | "llm", provider: ProviderId, name: string) {
   await openTab("settings");
-  await fireEvent.press(await screen.findByTestId(PAGE[kind]));
+  await openSettingsRow(PAGE[kind]);
   const card = await screen.findByTestId(`provider-${kind}-${provider}`);
   await fireEvent.press(within(card).getByRole("button", { name }));
   return within(await screen.findByTestId("provider-sheet-sheet"));
@@ -27,7 +27,7 @@ async function openSheet(kind: "asr" | "llm", provider: ProviderId, name: string
 function writes(invoke: jest.SpyInstance): string[] {
   return invoke.mock.calls
     .map((call: unknown[]) => String(call[0]))
-    .filter((name) => name === "provider_key_set" || name === "settings_set_engines");
+    .filter((name) => name === "provider_key_set" || name === "settings_patch_engines");
 }
 
 const engines = (backend: MockBackend) => backend.peek().settings.engines;
@@ -45,7 +45,7 @@ describe("saving a provider", () => {
     await fireEvent.changeText(sheet.getByTestId("provider-key"), "gsk_test");
     await fireEvent.press(sheet.getByTestId("provider-use"));
     expect(await screen.findByText("已切换到Groq · 密钥已写入系统钥匙串")).toBeOnTheScreen();
-    expect(writes(invoke)).toEqual(["provider_key_set", "settings_set_engines"]);
+    expect(writes(invoke)).toEqual(["provider_key_set", "settings_patch_engines"]);
     expect(engines(backend).asr_provider).toBe("groq");
     await waitFor(() => {
       expect(screen.queryByTestId("provider-sheet-sheet")).toBeNull();
@@ -94,7 +94,7 @@ describe("saving a provider", () => {
     invoke.mockClear();
     await fireEvent.press(sheet.getByTestId("provider-use"));
     expect(await screen.findByText("已切换到Groq")).toBeOnTheScreen();
-    expect(writes(invoke)).toEqual(["settings_set_engines"]);
+    expect(writes(invoke)).toEqual(["settings_patch_engines"]);
     expect(engines(backend).asr_provider).toBe("groq");
   });
 });
@@ -126,7 +126,7 @@ describe("a write the core does not answer in time", () => {
   });
 
   it("regression: settings without an answer are not said to be unchanged after the key was saved", async () => {
-    await renderApp({ mock: { unanswered: "settings_set_engines" } });
+    await renderApp({ mock: { unanswered: "settings_patch_engines" } });
     const sheet = await openSheet("asr", "groq", "Groq");
     await fireEvent.changeText(sheet.getByTestId("provider-key"), "gsk_test");
     await fireEvent.press(sheet.getByTestId("provider-use"));
@@ -286,7 +286,7 @@ describe("a key both of a vendor's services use", () => {
     const invoke = jest.spyOn(backend, "invoke");
     await fireEvent.press(sheet.getByTestId("provider-use"));
     expect(await screen.findByText("已切换到Groq")).toBeOnTheScreen();
-    expect(writes(invoke)).toEqual(["settings_set_engines"]);
+    expect(writes(invoke)).toEqual(["settings_patch_engines"]);
     expect(engines(backend).llm_provider).toBe("groq");
   });
 
@@ -358,9 +358,19 @@ describe("a key both of a vendor's services use", () => {
 
 describe("what else a sheet writes", () => {
   it("keeps the form when 恢复默认 could not be written", async () => {
-    const { backend } = await renderApp({ mock: { settingsFailure: MOCK_SETTINGS_FAILURE } });
+    const { backend } = await renderApp({
+      mock: {
+        settings: {
+          engines: {
+            ...defaultEngineSettings(),
+            providers: { groq: { asr_url: "https://example.com/v1" } },
+          },
+        },
+        settingsFailure: MOCK_SETTINGS_FAILURE,
+      },
+    });
     const sheet = await openSheet("asr", "groq", "Groq");
-    await fireEvent.changeText(sheet.getByTestId("provider-url"), "https://example.com/v1");
+    expect(sheet.getByTestId("provider-url")).toHaveDisplayValue("https://example.com/v1");
     await fireEvent.press(sheet.getByTestId("provider-reset"));
     expect(await sheet.findByTestId("provider-problem")).toHaveTextContent(/^设置未保存：/);
     expect(sheet.getByTestId("provider-url")).toHaveDisplayValue("https://example.com/v1");

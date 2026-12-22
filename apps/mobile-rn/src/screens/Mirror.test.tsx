@@ -4,7 +4,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-
 import { type HistoryEntry, MAX_PASTE_TEXT_CHARS, defaultSettings } from "@voltip/shared";
 import { MockBackend, type MockMirror, mockMirrorProfile } from "@voltip/shared/mock";
 
-import { nth, openTab, renderApp } from "../test/render";
+import { nth, openSettingsGroup, openSettingsRow, openTab, renderApp } from "../test/render";
 import { appTheme } from "../theme/themes";
 
 const DESKTOP = "ab".repeat(32);
@@ -226,7 +226,7 @@ describe("记录 › a computer's copy", () => {
 describe("设置 › a computer's settings", () => {
   async function openSettings() {
     await openTab("settings");
-    await fireEvent.press(await screen.findByTestId(`settings-computerSettings-${DESKTOP}`));
+    await openSettingsRow(`settings-computerSettings-${DESKTOP}`);
     return screen.findByTestId("phone-computer-settings");
   }
 
@@ -242,8 +242,10 @@ describe("设置 › a computer's settings", () => {
       mock: { mirrors: [mirror([entry(1)], { profile: mockMirrorProfile(settings, lists) })] },
     });
     await openTab("settings");
-    expect(await screen.findByText("办公室电脑 的设置")).toBeOnTheScreen();
-    const page = within(await openSettings());
+    const connect = within(await openSettingsGroup("connect"));
+    expect(connect.getByText("办公室电脑 的设置")).toBeOnTheScreen();
+    await fireEvent.press(connect.getByTestId(`settings-computerSettings-${DESKTOP}`));
+    const page = within(await screen.findByTestId("phone-computer-settings"));
     expect(
       page.getByText("办公室电脑 的设置，在手机上只能查看；在电脑上修改后会同步到手机。"),
     ).toBeOnTheScreen();

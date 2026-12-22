@@ -1,4 +1,4 @@
-// 设置 › 用量 (docs/dictation.md §27; Penpot 「用量与额度」 board 16b): this phone's day of the
+// 设置 › AI 与模型 › 用量 (docs/dictation.md §27): this phone's day of the
 // built-in recognition and clean-up against their limits, the last seven days, and the other
 // providers this month. The page asks the service again as it opens.
 import { dailyResetLine } from "@voltip/shared";

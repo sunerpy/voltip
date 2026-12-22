@@ -46,8 +46,8 @@ pub mod update;
 use tauri::{Emitter as _, Manager as _, Runtime};
 use voltip_core::ui::{GuidePage, ProjectLink, UI_EVENT_NAME, UiEvent, UiState, UpdateStatus};
 use voltip_core::{
-    Activation, AppRef, ConsolePage, CoreConfig, DictionaryDraft, EdgeSource, EngineSettings, ImportMode, Locale, OverlayPlacement, PhoneTalkMode, PresetDraft,
-    PreviewDraft, ProviderId, RuleDraft, SceneDraft, ServiceKind, SiteId, TakeKind, ThemeId, VocabularyPreview,
+    Activation, AppRef, ConsolePage, CoreConfig, DictionaryDraft, EdgeSource, EngineSettings, EngineSettingsPatch, ImportMode, Locale, OverlayPlacement,
+    PhoneTalkMode, PresetDraft, PreviewDraft, ProviderId, RuleDraft, SceneDraft, ServiceKind, SiteId, TakeKind, ThemeId, VocabularyPreview,
 };
 use voltip_identity::{KeyringSecretStore, SecretStore};
 use voltip_tauri_bridge::{Bridge, BridgeError, UiCommand};
@@ -62,7 +62,7 @@ pub const DEV_DATA_DIR_ENV: &str = "VOLTIP_DEV_DATA_DIR";
 /// (`packages/shared/src/schema.ts` `CommandArgs`) and the IPC fixtures
 /// (`packages/shared/src/fixtures/ipc/commands.json`) must name exactly this set; `tests/ipc.rs`
 /// checks all three against each other.
-pub const COMMANDS: [&str; 184] = [
+pub const COMMANDS: [&str; 185] = [
     "core_state",
     "pairing_start",
     "pairing_join_code",
@@ -112,6 +112,7 @@ pub const COMMANDS: [&str; 184] = [
     "hotkey_edge",
     "settings_set_activation",
     "settings_set_engines",
+    "settings_patch_engines",
     "provider_key_set",
     "core_commit",
     "engines_quota_reset",
@@ -617,6 +618,13 @@ fn settings_set_engines(bridge: tauri::State<'_, Bridge>, engines: EngineSetting
     Ok(bridge.dispatch(UiCommand::SettingsSetEngines { engines })?)
 }
 
+/// Change some fields of `Settings.engines` and leave the others as the core holds them: one
+/// setting of a window whose copy of the rest may be older than the other window's change.
+#[tauri::command]
+fn settings_patch_engines(bridge: tauri::State<'_, Bridge>, patch: EngineSettingsPatch) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::SettingsPatchEngines { patch })?)
+}
+
 /// Store (`value`) or delete (`null`) the user's key for a provider's service. Only `set` /
 /// `source` ever come back.
 #[tauri::command]
@@ -624,7 +632,7 @@ fn provider_key_set(bridge: tauri::State<'_, Bridge>, provider: ProviderId, kind
     Ok(bridge.dispatch(UiCommand::ProviderKeySet { provider, kind, value })?)
 }
 
-/// `settings_set_engines` or `provider_key_set` for a form that has to know how it ended
+/// `settings_patch_engines` or `provider_key_set` for a form that has to know how it ended
 /// (docs/dictation.md §3.19): an error is why nothing was saved, and no `error` event follows.
 #[tauri::command]
 async fn core_commit(bridge: tauri::State<'_, Bridge>, command: UiCommand) -> Result<(), String> {
@@ -1735,7 +1743,7 @@ fn open_suggestions<R: Runtime>(app: tauri::AppHandle<R>) -> Result<(), String> 
 }
 
 /// The learn notice's 打开设置 while the history is off (docs/dictation.md §35): the main window
-/// comes up on 设置 › 隐私.
+/// comes up on 设置 › 隐私与数据.
 #[tauri::command]
 fn open_privacy<R: Runtime>(app: tauri::AppHandle<R>) -> Result<(), String> {
     show_main_window(&app);
@@ -2063,6 +2071,7 @@ pub fn build_app<R: Runtime>(
             hotkey_edge,
             settings_set_activation,
             settings_set_engines,
+            settings_patch_engines,
             provider_key_set,
             core_commit,
             engines_quota_reset,

@@ -552,7 +552,7 @@
   --r-row: 6px;
 }
 
-/* 强调色（设置 › 外观，本机）：ChatGPT / Codex 的强调色，浅色主题取浅档、深色主题取深档；
+/* 强调色（设置 › 通用与外观，本机）：ChatGPT / Codex 的强调色，浅色主题取浅档、深色主题取深档；
  * `ink` 用主题的墨迹色。`default` 没有这里的规则：用主题自己的强调色（明亮、暗黑、石墨为
  * Codex 的 #339cff，暖纸保留赭色）。`accent-fg` 取与强调色对比度更高的黑或白（≥ 4.5:1），
  * `accent-soft` 为强调色与表面色的混合，`accent-text` / `accent-text-hover` 在各自主题的表面、
@@ -1028,7 +1028,7 @@
   --shadow-thumb: 0 1px 2px 0 rgb(0 0 0 / 0.2);
 }
 
-/* Density and type-size knobs written by 设置 › 外观. */
+/* Density and type-size knobs written by 设置 › 通用与外观. */
 :root {
   --ui-font-size: 13px;
   --row-h: 32px;
@@ -1218,6 +1218,25 @@
   }
   to {
     width: 0%;
+  }
+}
+/* The row a search result or a 「前往设置」 led to (docs/frontend.md §4): tinted for a moment, in the
+   colour of a selected item. `useSettingAnchor` sets the attribute and takes it away again. */
+[data-setting-shown] {
+  border-radius: 4px;
+  background-color: var(--accent-soft);
+  outline: 6px solid var(--accent-soft);
+  animation: vt-setting-shown 2s ease-out both;
+}
+@keyframes vt-setting-shown {
+  0%,
+  55% {
+    background-color: var(--accent-soft);
+    outline-color: var(--accent-soft);
+  }
+  100% {
+    background-color: transparent;
+    outline-color: transparent;
   }
 }
 /* The drawer's panel (`Drawer`) comes in from the right edge. */

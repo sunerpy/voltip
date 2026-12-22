@@ -467,7 +467,7 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
     });
     const refused = await screen.findByRole("status");
     expect(refused).toHaveAttribute("data-state", "error");
-    expect(refused).toHaveTextContent("编辑需要 AI 服务，请在「AI 模型」页添加并设为当前");
+    expect(refused).toHaveTextContent("编辑需要 AI 服务，请在「模型与服务」的「AI 模型」页配置");
   });
 
   it("docs/dictation.md section 14.3: a take whose window changed says the text was copied and stays as long as a failure", async () => {
@@ -1348,7 +1348,7 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
       await homeEdge(true);
       expect(screen.getByRole("status")).toHaveAttribute("data-state", "error");
       expect(screen.getByTestId("pill-error-text")).toHaveTextContent(
-        "没有设置 Home Assistant：请在「设置 › 智能家居」中填写地址和令牌",
+        "没有设置 Home Assistant：请在设置的「智能家居」中填写地址和令牌",
       );
       expect(screen.getByTestId("pill-tag")).toHaveTextContent("家居");
       await homeEdge(false);

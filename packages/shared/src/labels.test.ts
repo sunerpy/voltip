@@ -872,7 +872,7 @@ describe("voice edit labels (section 19)", () => {
       "内置服务最多改写 2000 字，可切换到自己的 AI 服务",
     );
     expect(takeFailureText(edit(failed("edit_unavailable")))).toBe(
-      "编辑需要 AI 服务，请在「AI 模型」页添加并设为当前",
+      "编辑需要 AI 服务，请在「模型与服务」的「AI 模型」页配置",
     );
     expect(
       takeFailureText(edit(failed("selection", "selection: keystroke: no copy tool on Wayland"))),
@@ -1052,7 +1052,7 @@ describe("home take labels (section 36)", () => {
     const failed = (code: DictationFailureCode, message: string) =>
       home({ phase: "failed", code, message } as const);
     expect(takeFailureText(failed("home_unavailable", "home: 没有设置 Home Assistant"))).toBe(
-      "没有设置 Home Assistant：请在「设置 › 智能家居」中填写地址和令牌",
+      "没有设置 Home Assistant：请在设置的「智能家居」中填写地址和令牌",
     );
     expect(takeFailureText(failed("home", "home: 连不上 Home Assistant：connection refused"))).toBe(
       "连不上 Home Assistant：connection refused",

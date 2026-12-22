@@ -364,13 +364,11 @@ export function Home() {
       <RefineRetired
         onConfigure={(provider) => {
           navigate(
-            provider === undefined
-              ? { name: "ai", section: "providers" }
-              : { name: "ai", provider },
+            provider === undefined ? { name: "ai", anchor: "providers" } : { name: "ai", provider },
           );
         }}
         onOpenScenes={() => {
-          navigate({ name: "settings", section: "scene" });
+          navigate({ name: "settings", section: "ai", anchor: "scenes" });
         }}
       />
       {/* The usage notice says it when the built-in clean-up's day is used up. */}
@@ -449,7 +447,7 @@ export function Home() {
                   className="ml-2 rounded-control px-1 text-[15px] font-medium text-fg-muted transition-colors hover:text-fg"
                   data-testid="home-activation"
                   onClick={() => {
-                    navigate({ name: "settings", section: "hotkey" });
+                    navigate({ name: "settings", section: "speak", anchor: "activation" });
                   }}>
                   {activationChip(activation, locale)}
                 </button>
@@ -659,7 +657,7 @@ export function Home() {
                 className="flex h-7 min-w-0 items-center gap-2.5 rounded-control text-left text-[13px] text-fg hover:bg-inset"
                 title={t("switchers.microphone.manage")}
                 onClick={() => {
-                  navigate({ name: "settings", section: "microphone" });
+                  navigate({ name: "settings", section: "speak", anchor: "output_device" });
                 }}>
                 <Icon name="monitor" size={16} className="shrink-0 text-fg-muted" />
                 <span className="truncate" data-user-text>

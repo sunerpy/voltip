@@ -13,7 +13,7 @@ import {
 import { DeviceEventEmitter, StyleSheet } from "react-native";
 
 import { fakeBubble } from "../test/fakeBubble";
-import { hold, openTab, renderApp } from "../test/render";
+import { hold, openSettingsGroup, openSettingsRow, openTab, renderApp } from "../test/render";
 
 const LONG = { timeout: MOCK_REFINE_MS * 20 };
 
@@ -164,7 +164,7 @@ describe("the notice that the built-in polish stopped", () => {
   // 「出错了 · 保存没有在规定时间内完成」 read as a failure while the polish may be off already.
   it("regression: a switch or 仅使用语音识别 without an answer in time says that it is not known yet", async () => {
     const { backend } = await renderApp({
-      mock: retired(["groq"], { unanswered: "settings_set_engines" }),
+      mock: retired(["groq"], { unanswered: "settings_patch_engines" }),
     });
     const pending = "保存尚未完成，可能正在等待系统钥匙串确认。请稍后查看是否已保存。";
     await fireEvent.press(await screen.findByTestId("refine-retired-off"));
@@ -234,10 +234,10 @@ describe("the notice that the built-in polish stopped", () => {
   });
 });
 
-/** 设置 › AI 模型. */
+/** 设置 › AI 与模型 › AI 模型. */
 async function openAi() {
   await openTab("settings");
-  await fireEvent.press(await screen.findByTestId("settings-ai"));
+  await openSettingsRow("settings-ai");
   return screen.findByTestId("phone-ai");
 }
 
@@ -245,17 +245,19 @@ describe("AI 模型 without the built-in polish", () => {
   it("says why the polish does not run and what to do, and has no card of the built-in service", async () => {
     const { backend } = await renderApp({ mock: retired() });
     await openTab("settings");
-    expect(await screen.findByTestId("settings-ai")).toHaveTextContent(/待配置 · 仅识别/);
-    await fireEvent.press(screen.getByTestId("settings-ai"));
-    const block = within(await screen.findByTestId("ai-retired"));
+    expect(await screen.findByTestId("settings-group-ai")).toHaveTextContent(
+      /AI 润色 待配置 · 仅识别/,
+    );
+    await openSettingsRow("settings-ai");
+    expect(await screen.findByTestId("ai-polish")).toHaveTextContent(/AI 润色 待配置 · 仅识别/);
+    const block = within(await screen.findByTestId("ai-polish-setup"));
     expect(block.getByText("待配置 · 仅识别")).toBeOnTheScreen();
     expect(
       block.getByText("内置 AI 润色已停止提供，语音识别不受影响。请添加自己的 AI 服务并设为当前。"),
     ).toBeOnTheScreen();
-    expect(screen.queryByTestId("refine-not-ready")).toBeNull();
     expect(screen.queryByTestId("provider-llm-builtin")).toBeNull();
     expect(screen.getByTestId("current-llm")).toHaveTextContent("当前：未选择");
-    await fireEvent.press(block.getByTestId("ai-retired-guide"));
+    await fireEvent.press(block.getByTestId("ai-polish-guide"));
     expect(backend.guidesOpened).toEqual([{ page: "groq", locale: "zh-CN" }]);
     // On the page itself the button opens Groq's settings over it, each time it is pressed.
     await fireEvent.press(block.getByTestId("polish-setup-groq"));
@@ -267,13 +269,13 @@ describe("AI 模型 without the built-in polish", () => {
     await fireEvent.changeText(sheet.getByTestId("provider-key"), "gsk_test");
     await fireEvent.press(sheet.getByTestId("provider-use"));
     expect(await screen.findByText("已切换到Groq · 密钥已写入系统钥匙串")).toBeOnTheScreen();
-    await gone("ai-retired");
+    await gone("ai-polish-setup");
   });
 
   it("switches to a service that is ready from the page", async () => {
     const { backend } = await renderApp({ mock: retired(["groq"]) });
     await openAi();
-    await fireEvent.press(within(screen.getByTestId("ai-retired")).getByTestId("polish-use"));
+    await fireEvent.press(within(screen.getByTestId("ai-polish-setup")).getByTestId("polish-use"));
     expect(await screen.findByText("已切换到Groq")).toBeOnTheScreen();
     expect(engines(backend).llm_provider).toBe("groq");
   });
@@ -281,18 +283,31 @@ describe("AI 模型 without the built-in polish", () => {
   it("only says that the polish is off when the user turned it off", async () => {
     await renderApp({ mock: retired([], engineSettings({ refine_enabled: false })) });
     await openTab("settings");
-    expect(await screen.findByTestId("settings-ai")).not.toHaveTextContent(/待配置/);
+    expect(await screen.findByTestId("settings-group-ai")).toHaveTextContent(/AI 润色 已关闭/);
+    await openSettingsGroup("ai");
+    expect(screen.getByTestId("refine-toggle")).not.toBeChecked();
+    expect(screen.queryByTestId("refine-not-ready")).toBeNull();
     await fireEvent.press(screen.getByTestId("settings-ai"));
-    expect(await screen.findByTestId("refine-toggle")).not.toBeChecked();
-    expect(screen.queryByTestId("ai-retired")).toBeNull();
+    expect(await screen.findByTestId("ai-polish")).toHaveTextContent(/AI 润色 关/);
+    expect(screen.queryByTestId("ai-polish-setup")).toBeNull();
   });
 
-  it("names another problem as before", async () => {
+  it("names another problem in the same words on every page, and opens the form that puts it right", async () => {
     await renderApp({ mock: engineSettings({ llm_provider: "groq" }) });
-    await openAi();
-    expect(screen.getByTestId("refine-not-ready")).toBeOnTheScreen();
-    expect(screen.queryByTestId("ai-retired")).toBeNull();
+    await openTab("settings");
+    await openSettingsGroup("ai");
+    const said = /待配置 · 仅识别.*Groq：缺少密钥/;
+    expect(screen.getByTestId("refine-not-ready")).toHaveTextContent(said);
+    expect(screen.getByTestId("settings-ai")).toHaveTextContent(/Groq · 待配置.*Groq：缺少密钥/);
+    await fireEvent.press(screen.getByTestId("refine-configure"));
+    expect(await screen.findByTestId("provider-form")).toBeOnTheScreen();
+    await back();
+    await gone("provider-sheet-sheet");
+    expect(screen.getByTestId("ai-polish-setup")).toHaveTextContent(said);
     expect(screen.queryByTestId("try-polish")).toBeNull();
+    // The page's own button opens the same form again.
+    await fireEvent.press(screen.getByTestId("ai-configure"));
+    expect(await screen.findByTestId("provider-form")).toBeOnTheScreen();
   });
 
   it("marks the built-in polish among the fallback models as no longer offered, and removes it", async () => {
@@ -434,9 +449,9 @@ describe("what the pages say about the polish", () => {
       mock: retired(),
     });
     await openTab("settings");
-    await fireEvent.press(await screen.findByTestId("settings-bubble"));
+    await openSettingsRow("settings-bubble");
     expect(await screen.findByTestId("bubble-refine")).toHaveTextContent(
-      /影响整部手机：「说话」页和悬浮球共用此设置/,
+      /影响整部手机：与「设置 › AI 与模型」中的开关相同，「说话」页和悬浮球共用/,
     );
     const setup = within(screen.getByTestId("bubble-refine-setup"));
     expect(setup.getByText("待配置 · 仅识别")).toBeOnTheScreen();
@@ -455,7 +470,8 @@ describe("用量 without the built-in polish", () => {
     expect(await screen.findByTestId("usage-notice-asr_near")).toBeOnTheScreen();
     expect(screen.queryByTestId("usage-notice-refine_near")).toBeNull();
     await openTab("settings");
-    const row = await screen.findByTestId("settings-usage");
+    await openSettingsGroup("ai");
+    const row = screen.getByTestId("settings-usage");
     expect(row).toHaveTextContent(/用量识别剩余 8 分钟/);
     expect(row).not.toHaveTextContent(/润色/);
     await fireEvent.press(row);
@@ -471,6 +487,7 @@ describe("用量 without the built-in polish", () => {
   it("says when the day cannot be told", async () => {
     await renderApp({ mock: retired([], { usage: sampleUsage("unknown") }) });
     await openTab("settings");
+    await openSettingsGroup("ai");
     expect(await screen.findByTestId("settings-usage")).toHaveTextContent(/用量暂时无法获取/);
   });
 
@@ -481,7 +498,8 @@ describe("用量 without the built-in polish", () => {
     });
     await renderApp({ mock: retired([], { usage: quiet(sampleUsage("ok")) }) });
     await openTab("settings");
-    const row = await screen.findByTestId("settings-usage");
+    await openSettingsGroup("ai");
+    const row = screen.getByTestId("settings-usage");
     expect(row).toHaveTextContent(/用量识别 23 \/ 60 分钟/);
     await fireEvent.press(row);
     expect(await screen.findByTestId("usage-card-asr")).toBeOnTheScreen();

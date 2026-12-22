@@ -5,7 +5,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-
 import { type FallbackSettings, type ServiceKind } from "@voltip/shared";
 import { MockBackend, type MockBackendOptions } from "@voltip/shared/mock";
 
-import { openTab, renderApp } from "../test/render";
+import { openSettingsRow, openTab, renderApp } from "../test/render";
 
 const PAGE: Record<ServiceKind, string> = { asr: "settings-speech", llm: "settings-ai" };
 
@@ -31,7 +31,7 @@ async function core(
 async function open(kind: ServiceKind, backend: MockBackend) {
   await renderApp({ backend });
   await openTab("settings");
-  await fireEvent.press(await screen.findByTestId(PAGE[kind]));
+  await openSettingsRow(PAGE[kind]);
   return within(await screen.findByTestId(`fallback-${kind}`));
 }
 

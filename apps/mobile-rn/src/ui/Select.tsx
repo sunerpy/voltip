@@ -246,7 +246,10 @@ export function SelectRow<V extends string>(props: SelectProps<V> & { icon?: str
       <List.Item
         testID={testID}
         title={label}
+        // Not cut: at a large font size a row takes the lines it needs.
+        titleNumberOfLines={0}
         description={current?.label}
+        descriptionNumberOfLines={0}
         disabled={disabled}
         onPress={openSheet}
         accessibilityRole="button"

@@ -88,7 +88,7 @@ function permissionTone(state: PermissionState): "ok" | "danger" | "neutral" {
   return "neutral";
 }
 
-/** The setup guide (设置 › 通用; it no longer opens by itself on the first launch): a 560-wide wizard card with a shared stepper and footer. Step 1
+/** The setup guide (设置 › 通用与外观; it no longer opens by itself on the first launch): a 560-wide wizard card with a shared stepper and footer. Step 1
  *  polls `permissions_status` every second (docs/dictation.md §15.1) and blocks "continue" on a
  *  denied required permission; step 2 reads the core's hotkey and the shell's registration; step 3
  *  writes the recognition provider and, set up as a part of its own, the AI polish, each key before

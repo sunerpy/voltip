@@ -1,10 +1,22 @@
-// The AI polish on the pages (docs/dictation.md §3.19): which services of the user's own are ready
-// to take over from the built-in one, and what the polish does now. Pure readings of the status the
-// core resolved, shared by the desktop's and the phone's home and AI 模型 pages.
-import { endpointHost } from "./engine-drafts";
+// The AI polish on every page of both apps (docs/dictation.md §3.19, docs/frontend.md §4): which
+// services of the user's own could do it, and what happens to a take started now, also where that is
+// not what the switch says. One reading of the status the core resolved and one set of words for it:
+// the home pages, the title bar, the settings, the model pages and the phone's pages all say the
+// same of the same state.
+import { endpointHost, shortModel } from "./engine-drafts";
 import { fallbackRows, fallbackStatusOf } from "./fallback";
-import { type TFunction, zhT } from "./i18n";
-import type { EngineIssue, EngineStatus, ProviderId, SwitchReason } from "./schema";
+import { type Translator, formatDateTime, zhT } from "./i18n";
+import { modelDisplayName } from "./labels";
+import {
+  type EngineIssue,
+  type EngineStatus,
+  type ProviderId,
+  type Scene,
+  type ServiceKind,
+  type SwitchReason,
+  type UiState,
+  enginesReported,
+} from "./schema";
 
 /** A service of the user's own that could polish now (`configuredPolishServices`). */
 export interface PolishService {
@@ -28,6 +40,56 @@ export function configuredPolishServices(engines: EngineStatus): PolishService[]
   });
 }
 
+/** The scene a page may name, and why it is the one: `picked` the user chose it for the takes to
+ *  come (the phone's talk card, `Settings.pinned_scene`), `matched` the newest take ran with it.
+ *  Nothing else says which scene the next take gets, so otherwise there is none. */
+export interface SceneInEffect {
+  scene: Scene;
+  from: "picked" | "matched";
+}
+
+type SceneSource = Pick<UiState, "scenes" | "dictation" | "identity"> & {
+  settings: Pick<UiState["settings"], "pinned_scene">;
+};
+
+export function sceneInEffect(state: SceneSource): SceneInEffect | undefined {
+  const byId = (id: string | undefined) =>
+    id === undefined ? undefined : state.scenes.find((s) => s.id === id);
+  // Only a phone runs its takes with a picked scene, even one that is switched off; a computer
+  // always goes by the application in front (docs/dictation.md §18.11).
+  const platform = state.identity?.platform;
+  if (platform === "android" || platform === "ios") {
+    const picked = byId(state.settings.pinned_scene);
+    return picked === undefined ? undefined : { scene: picked, from: "picked" };
+  }
+  const matched = byId(state.dictation.context?.scene?.id);
+  return matched?.enabled === true ? { scene: matched, from: "matched" } : undefined;
+}
+
+/** The selected model, and the one doing its requests while a fallback stands in for it. */
+export interface StandIn {
+  selected: { provider: ProviderId; model: string };
+  used: { provider: ProviderId; model: string };
+  reason: SwitchReason | undefined;
+  /** When the selected model is asked again. */
+  retryAtMs: number;
+}
+
+/** The fallback model standing in for `kind`'s selected one now (docs/dictation.md §3.5, §3.14);
+ *  `undefined` while the selected one does its own requests. */
+export function standInOf(engines: EngineStatus, kind: ServiceKind): StandIn | undefined {
+  const { rows, active } = fallbackRows(engines, kind);
+  const selected = rows.find((r) => r.index === "selected");
+  // The selected model is passed over only until it is asked again.
+  if (selected?.retryAtMs === undefined || active === undefined) return undefined;
+  return {
+    selected: { provider: selected.provider, model: selected.model },
+    used: { provider: active.provider, model: active.model },
+    reason: fallbackStatusOf(engines, kind).selected_retry_reason,
+    retryAtMs: selected.retryAtMs,
+  };
+}
+
 /** What the AI polish does with a take now. */
 export type PolishState =
   /** The service chosen polishes. */
@@ -38,12 +100,14 @@ export type PolishState =
   | "unconfigured"
   /** On, and set to the built-in service, which the app no longer carries. */
   | "builtin_retired"
-  /** On and ready, but 边说边输入 is in effect: the text goes in as it is recognised. */
+  /** On and ready, but 边说边输入 is in effect: the text goes in as it is recognised, neither
+   *  polished nor translated. The mode in effect counts, not the one chosen: a 边说边输入 that runs
+   *  as a whole take is polished (docs/dictation.md §12). */
   | "live_inject"
   /** A fallback model polishes for the one chosen (docs/dictation.md §3.5, §3.14). */
   | "stand_in";
 
-/** `polishStatus`' reading of the engines' status. */
+/** `polishStatus`' reading. */
 export interface PolishStatus {
   state: PolishState;
   /** The service chosen and its model; absent while none is. */
@@ -51,39 +115,45 @@ export interface PolishStatus {
   model?: string;
   issue?: EngineIssue;
   /** `stand_in`: who polishes now, why, and when the one chosen is asked again. */
-  standIn?: { provider: ProviderId; model: string };
-  reason?: SwitchReason;
-  retryAtMs?: number;
+  standIn?: StandIn;
+  /** The scene in effect has a switch of its own, which says otherwise than the global one; `state`
+   *  stays what the global one leads to. `on` with nothing to run it polishes nothing either. */
+  scene?: SceneInEffect & { on: boolean };
 }
 
-/** The one thing to say about the AI polish. The user's own switch comes first (off is off, set up
- *  or not), then what keeps it from running, then what takes its place. */
-export function polishStatus(engines: EngineStatus): PolishStatus {
+/** What the service chosen does with a take that asks for the polish. The switch is not looked at:
+ *  voice edit and the presets use the service with the polish off as well. */
+export function polishService(engines: EngineStatus): PolishStatus {
   const chosen =
     engines.llm_provider === undefined
       ? {}
       : { provider: engines.llm_provider, model: engines.refine_model };
-  if (!engines.refine_enabled) return { state: "off", ...chosen };
   const issue = engines.refine_issue;
   if (issue === "builtin_retired") return { state: "builtin_retired", issue };
   if (issue !== undefined || !engines.refine_ready)
     return { state: "unconfigured", ...chosen, ...(issue === undefined ? {} : { issue }) };
   if (engines.effective_output_mode === "live_inject") return { state: "live_inject", ...chosen };
-  const { active } = fallbackRows(engines, "llm");
-  if (active !== undefined && active.index !== "selected") {
-    const { selected_retry_at_ms: retryAtMs, selected_retry_reason: reason } = fallbackStatusOf(
-      engines,
-      "llm",
-    );
-    return {
-      state: "stand_in",
-      ...chosen,
-      standIn: { provider: active.provider, model: active.model },
-      reason: reason ?? "quota",
-      ...(retryAtMs === undefined ? {} : { retryAtMs }),
-    };
-  }
-  return { state: "ready", ...chosen };
+  const standIn = standInOf(engines, "llm");
+  return standIn === undefined
+    ? { state: "ready", ...chosen }
+    : { state: "stand_in", ...chosen, standIn };
+}
+
+/** The one thing to say about the AI polish. The user's own switch comes first (off is off, set up
+ *  or not), then what keeps it from running, then what takes its place. A scene that decides
+ *  otherwise comes with it. */
+export function polishStatus(state: SceneSource & Pick<UiState, "engines">): PolishStatus {
+  const { engines } = state;
+  const on = engines.refine_enabled;
+  const effect = sceneInEffect(state);
+  const override = effect?.scene.overrides.refine_enabled;
+  const scene =
+    effect !== undefined && typeof override === "boolean" && override !== on
+      ? { scene: { ...effect, on: override } }
+      : {};
+  if (on) return { ...polishService(engines), ...scene };
+  const { llm_provider: provider, refine_model: model } = engines;
+  return { state: "off", ...(provider === undefined ? {} : { provider, model }), ...scene };
 }
 
 /** Whether the pages offer 「配置 AI 服务」: something asks for the polish and nothing can run it.
@@ -92,13 +162,26 @@ export function polishNeedsSetup(status: PolishStatus): boolean {
   return status.state === "unconfigured" || status.state === "builtin_retired";
 }
 
+/** Why a take that asks for the polish would not get it: the service's status while the switch, or
+ *  the scene in effect, asks for it and nothing can run it. `undefined` otherwise, and before the
+ *  core has reported. */
+export function polishGap(state: SceneSource & Pick<UiState, "engines">): PolishStatus | undefined {
+  const { engines } = state;
+  if (!enginesReported(engines)) return undefined;
+  const status = polishStatus(state);
+  if (status.state === "off" && status.scene?.on !== true) return undefined;
+  const service = polishService(engines);
+  return polishNeedsSetup(service) ? service : undefined;
+}
+
 /** `polishStatus` in words: the short state, and the line that goes with it. */
 export function polishStatusText(
   status: PolishStatus,
-  t: TFunction = zhT.t,
+  i18n: Translator = zhT,
 ): { label: string; detail: string } {
+  const { t } = i18n;
   const name = (provider: ProviderId) => t(`engines.provider.${provider}`);
-  const { provider, model = "", issue } = status;
+  const { provider, model = "", issue, standIn } = status;
   const detail = () => {
     switch (status.state) {
       case "ready":
@@ -113,13 +196,7 @@ export function polishStatusText(
               issue: t(`engines.issue.${issue ?? "unavailable"}`),
             });
       case "stand_in":
-        return status.standIn === undefined || provider === undefined
-          ? ""
-          : t(`polish.detail.stand_in.${status.reason ?? "quota"}`, {
-              selected: name(provider),
-              provider: name(status.standIn.provider),
-              model: status.standIn.model,
-            });
+        return standIn === undefined ? "" : standInLine(standIn, [], i18n);
       case "off":
       case "builtin_retired":
       case "live_inject":
@@ -127,4 +204,62 @@ export function polishStatusText(
     }
   };
   return { label: t(`polish.state.${status.state}`), detail: detail() };
+}
+
+/** The preferred model, the one in use, why, and when the preferred one is asked again. */
+function standInLine(
+  { selected, used, reason, retryAtMs }: StandIn,
+  models: UiState["models"],
+  { t, locale }: Translator,
+): string {
+  const name = ({ provider, model }: { provider: ProviderId; model: string }) => {
+    const local = provider === "local" ? models.find((m) => m.id === model) : undefined;
+    return local === undefined ? shortModel(model) : modelDisplayName(local.id, local.name, locale);
+  };
+  const text = t(
+    reason === "quota"
+      ? "settings.models.standInQuota"
+      : reason === "outage"
+        ? "settings.models.standInOutage"
+        : "settings.models.standIn",
+    { preferred: name(selected), used: name(used) },
+  );
+  const time = formatDateTime(locale, retryAtMs, {
+    month: "numeric",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  return `${text} · ${t("settings.models.retry", { time })}`;
+}
+
+/** While a fallback model does the requests of `kind`'s selected one, that in one line. */
+export function standInText(
+  state: Pick<UiState, "engines" | "models">,
+  kind: ServiceKind,
+  i18n: Translator,
+): string | undefined {
+  const standIn = standInOf(state.engines, kind);
+  return standIn === undefined ? undefined : standInLine(standIn, state.models, i18n);
+}
+
+/** What is wrong with the service that does `kind`'s requests, or which model stands in for it, for
+ *  its row in the settings; `undefined` while there is nothing to say. The AI service's words are
+ *  `polishStatusText`'s. */
+export function serviceNote(
+  state: Pick<UiState, "engines" | "models">,
+  kind: ServiceKind,
+  i18n: Translator,
+): string | undefined {
+  const { engines } = state;
+  if (enginesReported(engines)) {
+    if (kind === "llm") {
+      const service = polishService(engines);
+      if (polishNeedsSetup(service)) return polishStatusText(service, i18n).detail;
+    } else if (!engines.asr_ready)
+      return i18n.t("settings.models.notReady", {
+        issue: i18n.t(`engines.issue.${engines.asr_issue ?? "unavailable"}`),
+      });
+  }
+  return standInText(state, kind, i18n);
 }

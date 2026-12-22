@@ -387,6 +387,21 @@
   },
   {
     "args": {
+      "patch": {
+        "language": null,
+        "providers": {
+          "custom": null,
+          "groq": {
+            "asr_model": "whisper-large-v3-turbo"
+          }
+        },
+        "refine_enabled": false
+      }
+    },
+    "name": "settings_patch_engines"
+  },
+  {
+    "args": {
       "kind": "llm",
       "provider": "groq",
       "value": "gsk_example_not_a_real_key"

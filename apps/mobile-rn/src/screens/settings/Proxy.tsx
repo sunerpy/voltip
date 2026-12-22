@@ -1,5 +1,5 @@
-// 网络 (docs/dictation.md §24): the proxy the phone's own connections go through, the desktop's
-// 设置 › 网络 on the phone — the current network's proxy (the default, handed to the shell from
+// 网络代理, a part of 设置 › 连接 (docs/dictation.md §24): the proxy the phone's own connections go
+// through — the current network's proxy (the default, handed to the shell from
 // Android's network callback), none, or one set here. 跟随系统 and 不使用代理 apply at once; a
 // manual proxy is checked as the core checks it and applies on 保存. Its password goes to the
 // keystore and never comes back: the page only says whether one is saved.
@@ -22,12 +22,13 @@ import { type ComponentProps, useEffect, useState } from "react";
 import { View } from "react-native";
 import { TextInput } from "react-native-paper";
 
-import { useBackend, useUiState } from "../backend/BackendProvider";
-import { useI18n } from "../backend/i18n";
-import { useShell } from "../shell";
-import { Button } from "../ui/Button";
-import { FactRow, Hint, Lede, Page, Section } from "../ui/kit";
-import { SelectRow } from "../ui/Select";
+import { useBackend, useUiState } from "../../backend/BackendProvider";
+import { useI18n } from "../../backend/i18n";
+import { useShell } from "../../shell";
+import { Anchor } from "../../ui/anchors";
+import { Button } from "../../ui/Button";
+import { FactRow, Hint, Lede, Section } from "../../ui/kit";
+import { SelectRow } from "../../ui/Select";
 
 interface Draft {
   server: string;
@@ -52,7 +53,7 @@ const MODE_LABEL = {
   manual: "settings.network.modeManual",
 } as const satisfies Record<ProxyMode, string>;
 
-export function Network() {
+export function ProxyForm() {
   const { backend } = useBackend();
   const shell = useShell();
   const { t } = useI18n();
@@ -149,17 +150,19 @@ export function Network() {
   const passwordProblem = shown("password");
 
   return (
-    <Page testID="phone-network">
+    <View testID="network-proxy" style={{ gap: 12 }}>
       <Lede>{t("mobile.network.lede")}</Lede>
       <Section footer={help}>
-        <SelectRow
-          icon="web"
-          label={t("settings.network.mode")}
-          value={mode}
-          options={PROXY_MODES.map((value) => ({ value, label: t(MODE_LABEL[value]) }))}
-          onChange={choose}
-          testID="network-mode"
-        />
+        <Anchor id="proxy">
+          <SelectRow
+            icon="web"
+            label={t("settings.network.mode")}
+            value={mode}
+            options={PROXY_MODES.map((value) => ({ value, label: t(MODE_LABEL[value]) }))}
+            onChange={choose}
+            testID="network-mode"
+          />
+        </Anchor>
         {mode === "system" && (
           <FactRow
             label={t("settings.network.systemProxy")}
@@ -265,6 +268,6 @@ export function Network() {
           </View>
         </Section>
       )}
-    </Page>
+    </View>
   );
 }

@@ -295,10 +295,8 @@ describe("ProviderCards (desktop model pages and phone settings)", () => {
     await user.type(within(form).getByLabelText(t("engines.field.modelCustom")), "my-whisper");
     await user.type(within(form).getByLabelText(t("engines.field.key")), "gsk_test");
     await user.click(within(form).getByRole("button", { name: t("engines.save") }));
-    expect(invoke).toHaveBeenCalledWith("settings_set_engines", {
-      engines: expect.objectContaining({
-        providers: expect.objectContaining({ groq: { asr_model: "my-whisper" } }),
-      }),
+    expect(invoke).toHaveBeenCalledWith("settings_patch_engines", {
+      patch: { providers: { groq: { asr_model: "my-whisper" } } },
     });
     expect(invoke).toHaveBeenCalledWith("provider_key_set", {
       provider: "groq",
@@ -319,8 +317,8 @@ describe("ProviderCards (desktop model pages and phone settings)", () => {
       t("engines.keyDeleted", { provider: t("engines.provider.groq") }),
     );
     await user.click(screen.getByRole("button", { name: t("engines.reset") }));
-    expect(invoke).toHaveBeenLastCalledWith("settings_set_engines", {
-      engines: expect.not.objectContaining({ providers: expect.anything() }),
+    expect(invoke).toHaveBeenLastCalledWith("settings_patch_engines", {
+      patch: { providers: { groq: null } },
     });
     expect(notify).toHaveBeenLastCalledWith(
       t("engines.resetDone", { provider: t("engines.provider.groq") }),
@@ -694,10 +692,8 @@ describe("ProviderCards (desktop model pages and phone settings)", () => {
     expect(backend.consoleSites).toEqual(["intl"]);
     await user.type(within(form).getByLabelText(t("engines.field.key")), "sk-test");
     await user.click(within(form).getByRole("button", { name: t("engines.save") }));
-    expect(invoke).toHaveBeenCalledWith("settings_set_engines", {
-      engines: expect.objectContaining({
-        providers: expect.objectContaining({ kimi: { llm_url: "https://api.moonshot.ai/v1" } }),
-      }),
+    expect(invoke).toHaveBeenCalledWith("settings_patch_engines", {
+      patch: { providers: { kimi: { llm_url: "https://api.moonshot.ai/v1" } } },
     });
     // Back to the default site: the field empties, so the catalogue's address follows.
     await user.click(china);
@@ -752,12 +748,12 @@ describe("ProviderCards (desktop model pages and phone settings)", () => {
     await user.type(url, "https://ws-test.cn-beijing.maas.aliyuncs.com/compatible-mode/v1");
     await user.type(within(form).getByLabelText(t("engines.field.key")), "sk-test");
     await user.click(within(form).getByRole("button", { name: t("engines.save") }));
-    expect(invoke).toHaveBeenCalledWith("settings_set_engines", {
-      engines: expect.objectContaining({
-        providers: expect.objectContaining({
+    expect(invoke).toHaveBeenCalledWith("settings_patch_engines", {
+      patch: {
+        providers: {
           aliyun: { asr_url: "https://ws-test.cn-beijing.maas.aliyuncs.com/compatible-mode/v1" },
-        }),
-      }),
+        },
+      },
     });
     expect(invoke).toHaveBeenCalledWith("provider_key_set", {
       provider: "aliyun",
@@ -790,17 +786,17 @@ describe("ProviderCards (desktop model pages and phone settings)", () => {
     // The custom provider has no model list: the field is a plain one.
     await user.type(within(form).getByLabelText(t("engines.field.modelCustom")), "claude-opus-5-5");
     await user.click(within(form).getByRole("button", { name: t("engines.save") }));
-    expect(invoke).toHaveBeenCalledWith("settings_set_engines", {
-      engines: expect.objectContaining({
-        providers: expect.objectContaining({
+    expect(invoke).toHaveBeenCalledWith("settings_patch_engines", {
+      patch: {
+        providers: {
           custom: {
             llm_url: "http://127.0.0.1:8787/v1",
             llm_model: "claude-opus-5-5",
             llm_api: "responses",
             llm_reasoning: "high",
           },
-        }),
-      }),
+        },
+      },
     });
     backend.destroy();
   });
@@ -822,7 +818,7 @@ describe("ProviderCards (desktop model pages and phone settings)", () => {
     const form = await screen.findByTestId("provider-form");
     await user.click(within(form).getByRole("button", { name: t("engines.save") }));
     expect(screen.getByTestId("provider-problem")).toHaveTextContent(t("engines.check.missingUrl"));
-    expect(invoke).not.toHaveBeenCalledWith("settings_set_engines", expect.anything());
+    expect(invoke).not.toHaveBeenCalledWith("settings_patch_engines", expect.anything());
     expect(notify).not.toHaveBeenCalled();
     backend.destroy();
   });
@@ -838,12 +834,12 @@ describe("ProviderCards (desktop model pages and phone settings)", () => {
     expect(within(form).getByTestId("provider-problem")).toHaveTextContent(
       t("engines.check.missingKey"),
     );
-    expect(invoke).not.toHaveBeenCalledWith("settings_set_engines", expect.anything());
+    expect(invoke).not.toHaveBeenCalledWith("settings_patch_engines", expect.anything());
     expect(notify.onClose).not.toHaveBeenCalled();
     await user.type(within(form).getByLabelText(t("engines.field.key")), "gsk_test");
     await user.click(within(form).getByRole("button", { name: t("engines.setCurrent") }));
-    expect(invoke).toHaveBeenCalledWith("settings_set_engines", {
-      engines: expect.objectContaining({ llm_provider: "groq" }),
+    expect(invoke).toHaveBeenCalledWith("settings_patch_engines", {
+      patch: { llm_provider: "groq" },
     });
     expect(invoke).toHaveBeenCalledWith("provider_key_set", {
       provider: "groq",
@@ -905,8 +901,8 @@ describe("ProviderCards (desktop model pages and phone settings)", () => {
       within(screen.getByTestId("provider-asr-local")).getByText("模型未下载"),
     ).toBeInTheDocument();
     await user.click(within(groq).getByRole("button", { name: t("engines.setCurrent") }));
-    expect(invoke).toHaveBeenCalledWith("settings_set_engines", {
-      engines: expect.objectContaining({ asr_provider: "groq" }),
+    expect(invoke).toHaveBeenCalledWith("settings_patch_engines", {
+      patch: { asr_provider: "groq" },
     });
     expect(notify).toHaveBeenCalledWith(t("engines.used", { provider: "Groq" }));
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -1054,10 +1050,8 @@ describe("ProviderCards (desktop model pages and phone settings)", () => {
     });
     await user.selectOptions(select, "moonshotai/kimi-k3");
     await user.click(within(form).getByRole("button", { name: t("engines.save") }));
-    expect(invoke).toHaveBeenCalledWith("settings_set_engines", {
-      engines: expect.objectContaining({
-        providers: expect.objectContaining({ groq: { llm_model: "moonshotai/kimi-k3" } }),
-      }),
+    expect(invoke).toHaveBeenCalledWith("settings_patch_engines", {
+      patch: { providers: { groq: { llm_model: "moonshotai/kimi-k3" } } },
     });
     backend.destroy();
   });
@@ -1159,10 +1153,8 @@ describe("ProviderCards (desktop model pages and phone settings)", () => {
       "openai/gpt-oss-20b",
     ]);
     await user.selectOptions(select, "openai/gpt-oss-120b");
-    expect(invoke).toHaveBeenLastCalledWith("settings_set_engines", {
-      engines: expect.objectContaining({
-        providers: { builtin: { llm_model: "openai/gpt-oss-120b" } },
-      }),
+    expect(invoke).toHaveBeenLastCalledWith("settings_patch_engines", {
+      patch: { providers: { builtin: { llm_model: "openai/gpt-oss-120b" } } },
     });
     expect(notify).toHaveBeenLastCalledWith(
       t("engines.saved", { provider: t("engines.provider.builtin") }),
@@ -1177,8 +1169,8 @@ describe("ProviderCards (desktop model pages and phone settings)", () => {
       screen.getByRole("combobox", { name: t("engines.field.model") }),
       "qwen/qwen3.8-27b",
     );
-    expect(invoke).toHaveBeenLastCalledWith("settings_set_engines", {
-      engines: expect.not.objectContaining({ providers: expect.anything() }),
+    expect(invoke).toHaveBeenLastCalledWith("settings_patch_engines", {
+      patch: { providers: { builtin: null } },
     });
     // Recognition offers one model: named, not chosen.
     backend.destroy();
@@ -1207,10 +1199,8 @@ describe("ProviderCards (desktop model pages and phone settings)", () => {
     await user.selectOptions(select, "gemini-3.8-flash");
     await user.type(within(form).getByLabelText(t("engines.field.key")), "AIza-test");
     await user.click(within(form).getByRole("button", { name: t("engines.save") }));
-    expect(invoke).toHaveBeenCalledWith("settings_set_engines", {
-      engines: expect.objectContaining({
-        providers: expect.objectContaining({ google: { llm_model: "gemini-3.8-flash" } }),
-      }),
+    expect(invoke).toHaveBeenCalledWith("settings_patch_engines", {
+      patch: { providers: { google: { llm_model: "gemini-3.8-flash" } } },
     });
     expect(invoke).toHaveBeenCalledWith("provider_key_set", {
       provider: "google",

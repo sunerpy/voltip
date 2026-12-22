@@ -1,7 +1,7 @@
 // The built-in service's usage on the phone (docs/dictation.md §27; Penpot 「用量与额度」 boards
 // 15–16): the talk card's last line while the phone recognises with the built-in service, the
 // notices under the card from 80 % and at the limit, what the card says while recognition is used
-// up, and the parts of 设置 › 用量. The numbers and their texts are `@voltip/shared`'s (usage.ts),
+// up, and the parts of the page 用量. The numbers and their texts are `@voltip/shared`'s (usage.ts),
 // as on the desktop; the phone counts its own takes (a take sent to a computer is the computer's).
 import {
   type ServiceKind,
@@ -336,7 +336,7 @@ function ServiceNotice({ kind, online }: { kind: ServiceKind; online: boolean })
   );
 }
 
-/** One service's day on 设置 › 用量 (board 16b): its name and what is left, today's number against
+/** One service's day on the page 用量: its name and what is left, today's number against
  *  the limit, the bar, when the day starts again, and the last seven days. */
 export function ServiceUsageCard({ kind }: { kind: ServiceKind }) {
   const theme = useAppTheme();

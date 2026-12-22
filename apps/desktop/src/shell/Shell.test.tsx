@@ -39,12 +39,14 @@ describe("Shell", () => {
     // regression (2026-09-25): Bridge & MCP was removed — no nav item, no readout, no shortcut.
     expect(screen.queryByRole("button", { name: /Bridge/ })).toBeNull();
     expect(screen.queryByText(/客户端|Bridge|MCP/)).toBeNull();
-    // regression (2026-09-28): every sidebar entry but 设置 is a page of the main layout. 语音模型
-    // and AI 模型 (under 语音输入) open their pages, lit and titled; no dialog floats over them.
+    // regression (2026-09-28): every sidebar entry but 设置 is a page of the main layout. 模型与服务
+    // (under 语音输入) opens its page, lit and titled, with 语音模型 and AI 模型 as its two tabs; no
+    // dialog floats over them.
     const nav = screen.getByRole("navigation", { name: "主导航" });
     expect(within(nav).getByRole("group", { name: "语音输入" })).toBeInTheDocument();
     expect(within(nav).queryByText("配置")).toBeNull();
-    await user.click(screen.getByRole("button", { name: /^语音模型$/ }));
+    expect(within(nav).queryByRole("button", { name: /^(语音模型|AI 模型)$/ })).toBeNull();
+    await user.click(screen.getByRole("button", { name: /^模型与服务$/ }));
     expect(await screen.findByTestId("page-speech")).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "设置" })).toBeNull();
     // The subtitle names the core's engine and the device the native meter enumerated (async),
@@ -54,42 +56,38 @@ describe("Shell", () => {
     expect(within(readout).getByText("Qwen3-ASR-1.7B")).toBeInTheDocument();
     expect(within(readout).getByTitle("内置服务 · Qwen/Qwen3-ASR-1.7B · 就绪")).toBeInTheDocument();
     expect(await within(readout).findByText("Fifine K669")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "语音模型", level: 1 })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "语音模型", level: 2 })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^语音模型$/ })).toHaveAttribute(
+    expect(screen.getByRole("heading", { name: "模型与服务", level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "语音模型", selected: true })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^模型与服务$/ })).toHaveAttribute(
       "aria-current",
       "page",
     );
-    await user.click(screen.getByRole("button", { name: /^AI 模型$/ }));
+    await user.click(screen.getByRole("tab", { name: "AI 模型" }));
     expect(await screen.findByTestId("page-ai")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "AI 模型", level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "模型与服务", level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "AI 模型", selected: true })).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "设置" })).toBeNull();
-    // The settings dialog has no model groups left.
+    // The settings have five groups; AI 与模型 only leads to this page (docs/frontend.md §4), and the
+    // user's Home Assistant (docs/dictation.md §36) is under 连接. The version line below them leads
+    // to 关于与更新.
     await user.click(screen.getByTestId("sidebar-settings"));
     const groups = within(screen.getByRole("dialog", { name: "设置" })).getAllByRole("tab");
     expect(groups.map((g) => g.textContent)).toEqual([
-      "通用",
-      "快捷键",
-      "听写",
-      "录音来源",
-      "场景",
-      "隐私与历史",
-      "本机服务",
-      "AI 工具接入",
-      // docs/dictation.md §36: the user's Home Assistant, next to the other connections.
-      "智能家居",
-      "网络",
-      "外观",
-      "关于",
+      "说话",
+      "AI 与模型",
+      "通用与外观",
+      "隐私与数据",
+      "连接",
     ]);
+    expect(screen.getByTestId("settings-version")).toHaveTextContent(/^Voltip/);
     // It floats over the model page, whose entry stays lit.
-    expect(screen.getByRole("button", { name: /^AI 模型$/ })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: /^模型与服务$/ })).toHaveAttribute(
       "aria-current",
       "page",
     );
     await user.keyboard("{Escape}");
     await user.click(screen.getByRole("button", { name: /^首页$/ }));
-    // 设置 sits at the bottom and opens the dialog on 通用, over the current page.
+    // 设置 sits at the bottom and opens the dialog on 通用与外观, over the current page.
     let dialog: HTMLElement;
     const settings = screen.getByTestId("sidebar-settings");
     expect(within(screen.getByTestId("sidebar-footer")).getByRole("button", { name: "设置" })).toBe(
@@ -98,7 +96,9 @@ describe("Shell", () => {
     expect(settings).toHaveAttribute("aria-haspopup", "dialog");
     await user.click(settings);
     dialog = screen.getByRole("dialog", { name: "设置" });
-    expect(within(dialog).getByRole("heading", { name: "通用", level: 2 })).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("heading", { name: "通用与外观", level: 2 }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "首页", level: 1 })).toBeInTheDocument();
     await user.keyboard("{Escape}");
     // regression (2026-09-27): 本机身份 did nothing useful and 关于 lives in settings: both gone.
@@ -376,13 +376,15 @@ describe("Shell", () => {
     expect(await screen.findByTestId("rule-editor")).toBeInTheDocument();
   });
 
-  it("Ctrl , and Ctrl H shortcuts navigate", async () => {
+  it("Ctrl , opens the settings where the sidebar does, and Ctrl H opens the history", async () => {
     const user = userEvent.setup();
     renderApp();
     await screen.findByRole("heading", { name: "首页", level: 1 });
     await user.keyboard("{Control>},{/Control}");
     const dialog = screen.getByRole("dialog", { name: "设置" });
-    expect(within(dialog).getByRole("heading", { name: "外观", level: 2 })).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("heading", { name: "通用与外观", level: 2 }),
+    ).toBeInTheDocument();
     await user.keyboard("{Escape}");
     await user.keyboard("{Control>}h{/Control}");
     expect(screen.getByRole("heading", { name: "历史记录", level: 1 })).toBeInTheDocument();
@@ -441,10 +443,11 @@ describe("Shell", () => {
       await user.keyboard("{Control>}k{/Control}");
       await user.type(paletteInput(), "复制上一条");
       palette = screen.getByRole("dialog", { name: "命令菜单" });
-      expect(within(palette).getByRole("option", { name: /复制上一条/ })).toHaveAttribute(
-        "aria-disabled",
-        "true",
-      );
+      // The action comes first; the setting of the same name (its shortcut) can still be opened.
+      const [action, setting] = within(palette).getAllByRole("option", { name: /^复制上一条结果/ });
+      expect(action).toHaveAttribute("aria-disabled", "true");
+      expect(setting).toHaveTextContent("说话 › 按键与录音方式");
+      expect(setting).not.toHaveAttribute("aria-disabled", "true");
       expect(within(palette).getByText("历史记录为空")).toBeInTheDocument();
       await user.keyboard("{Escape}");
       expect(screen.queryByRole("dialog", { name: "命令菜单" })).toBeNull();
@@ -636,7 +639,7 @@ describe("Shell", () => {
     expect(screen.getByTestId("polish-toggle")).toHaveAttribute("aria-label", "AI polish · on/off");
   });
 
-  it("the title bar names the current preset beside the switch; its menu switches the preset or opens the presets of AI 模型 (docs/dictation.md section 21)", async () => {
+  it("the title bar names the current preset beside the switch; its menu switches the preset or opens the presets of 设置 › AI 与模型 (docs/dictation.md section 21)", async () => {
     const user = userEvent.setup();
     const { backend } = renderApp();
     await screen.findByRole("heading", { name: "首页", level: 1 });
@@ -661,8 +664,11 @@ describe("Shell", () => {
     expect(backend.peek().settings.engines.refine_enabled).toBe(true);
     await user.click(within(bar).getByRole("button", { name: "AI 预设：提示词优化" }));
     await user.click(within(bar).getByRole("menuitem", { name: "管理预设…" }));
-    expect(await screen.findByRole("heading", { name: "AI 模型", level: 1 })).toBeInTheDocument();
-    expect(screen.getByTestId("presets-section")).toBeInTheDocument();
+    const dialog = await screen.findByRole("dialog", { name: "设置" });
+    expect(
+      within(dialog).getByRole("heading", { name: "AI 与模型", level: 2 }),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByTestId("presets-section")).toBeInTheDocument();
   });
 
   it("regression: the speech model and microphone menus stay on every page but home, and the 听写 card shows the core's chord", async () => {

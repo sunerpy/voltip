@@ -129,7 +129,7 @@ describe("saving a provider's form (docs/dictation.md §3.19)", () => {
       await Promise.resolve();
     });
     await waitFor(() => {
-      expect(written(invoke)).toEqual(["provider_key_set", "settings_set_engines"]);
+      expect(written(invoke)).toEqual(["provider_key_set", "settings_patch_engines"]);
     });
     expect(notify).not.toHaveBeenCalled();
     act(() => {
@@ -252,7 +252,7 @@ describe("saving a provider's form (docs/dictation.md §3.19)", () => {
       llm_provider: "groq",
       refine_enabled: true,
     });
-    expect(polishStatus(backend.peek().engines).state).toBe("ready");
+    expect(polishStatus(backend.peek()).state).toBe("ready");
     expect(notify).toHaveBeenLastCalledWith(
       t("engines.saveResult.usedAndPolish", { provider: GROQ }),
     );

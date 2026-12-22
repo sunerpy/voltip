@@ -1,30 +1,43 @@
-// 语音模型 (apps/mobile's SpeechModels): the recognition providers as cards, without the on-device
-// one (a phone has no local models), the model in use and who gets the audio, the fallback models,
-// the recognition language and the Chinese script.
-import { languageOptions, providersFor } from "@voltip/shared";
+// 语音模型, a page of 设置 › AI 与模型 (docs/mobile-rn.md §5): the recognition providers as cards,
+// without the on-device one (a phone has no local models), the model in use and who gets the audio,
+// and the fallback models. The recognition language and the Chinese script are set in 设置 › 说话;
+// here they are only shown.
+import { providersFor, settingsSummary } from "@voltip/shared";
 import { View } from "react-native";
 
-import { useBackend, useUiState } from "../backend/BackendProvider";
+import { useUiState } from "../backend/BackendProvider";
 import { useI18n } from "../backend/i18n";
-import { ChineseScript, CurrentService, ProviderCards, ServicePrivacy } from "../features/engines";
+import { CurrentService, ProviderCards, ServicePrivacy } from "../features/engines";
 import { FallbackSection } from "../features/Fallback";
-import { Hint, Lede, Page, Section, SectionTitle } from "../ui/kit";
-import { SelectRow } from "../ui/Select";
+import { openSettingsGroup, useRootNavigation, useRootRoute } from "../routes";
+import { Anchor } from "../ui/anchors";
+import { Hint, Lede, NavRow, Page, Section, SectionTitle } from "../ui/kit";
 
 export function SpeechModels() {
-  const { backend } = useBackend();
-  const { t } = useI18n();
+  const i18n = useI18n();
+  const { t } = i18n;
+  const navigation = useRootNavigation();
   const state = useUiState();
-  const settings = state.settings.engines;
   const providers = providersFor(state.engines, "asr").filter((p) => !p.on_device);
   return (
-    <Page testID="phone-speech" gap={20}>
+    <Page testID="phone-speech" gap={20} focus={useRootRoute<"Speech">().params?.focus}>
       <Lede>{t("mobile.settings.own")}</Lede>
+      <Section>
+        <NavRow
+          icon="translate"
+          title={t("settings.part.text")}
+          description={settingsSummary(["language", "chinese_script"], state, i18n)}
+          onPress={() => {
+            openSettingsGroup(navigation, "speak", "language");
+          }}
+          testID="speech-text"
+        />
+      </Section>
       <View style={{ gap: 8 }}>
-        <View style={{ gap: 4, paddingHorizontal: 4 }}>
+        <Anchor id="providers" style={{ gap: 4, paddingHorizontal: 4, borderRadius: 8 }}>
           <SectionTitle>{t("engines.asrSection.title")}</SectionTitle>
           <Hint>{t("engines.asrSection.note")}</Hint>
-        </View>
+        </Anchor>
         <ProviderCards kind="asr" providers={providers} label={t("engines.asrSection.title")} />
         <View style={{ gap: 4, paddingHorizontal: 4 }}>
           <CurrentService kind="asr" />
@@ -32,23 +45,6 @@ export function SpeechModels() {
         </View>
       </View>
       <FallbackSection kind="asr" />
-      <Section footer={t("engines.languageHelp")}>
-        <SelectRow
-          icon="translate"
-          label={t("engines.languageLabel")}
-          value={settings.language ?? ""}
-          options={languageOptions(t)}
-          onChange={(language) => {
-            const { language: _old, ...rest } = settings;
-            void backend.invoke("settings_set_engines", {
-              engines: language.length > 0 ? { ...rest, language } : rest,
-            });
-          }}
-        />
-      </Section>
-      <Section padded>
-        <ChineseScript />
-      </Section>
     </Page>
   );
 }

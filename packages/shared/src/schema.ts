@@ -2,9 +2,10 @@
 // serde output documented in docs/frontend.md §3; events that fail validation are
 // dropped by the backends rather than half-applied.
 import { z } from "zod";
+import type { EngineSettingsPatch } from "./engine-patch";
 import { LOCALE_SETTINGS } from "./i18n/catalog.generated";
 
-/** The built-in themes, in the order 设置 › 外观 and the theme menu list them: 澄空 (the default
+/** The built-in themes, in the order 设置 › 通用与外观 and the theme menu list them: 澄空 (the default
  *  since 0.1.1) and its dark twin 夜空 first. */
 export const THEME_IDS = ["glass", "glass_dark", "light", "dark", "warm", "graphite"] as const;
 export const themeIdSchema = z.enum(THEME_IDS);
@@ -286,7 +287,7 @@ export const fallbackSettingsSchema = z.object({
 });
 export type FallbackSettings = z.infer<typeof fallbackSettingsSchema>;
 
-/** `voltip_core::MIN_DONE_DWELL_MS` and `MAX_DONE_DWELL_MS`: the range 设置 › 听写
+/** `voltip_core::MIN_DONE_DWELL_MS` and `MAX_DONE_DWELL_MS`: the range 设置 › 说话
  *  「插入后提示显示时长」 takes (docs/dictation.md §2), in ms. Any number in it is the user's to set
  *  (user request 2026-12-02; until then seven fixed choices from 0.3 to 4 s). */
 export const DONE_DWELL_MS_RANGE = { min: 300, max: 10_000 } as const;
@@ -4073,6 +4074,10 @@ export interface CommandArgs {
   dictation_dismiss: { session: number };
   /** The whole `Settings.engines` block; the core re-resolves and re-emits `engines`. */
   settings_set_engines: { engines: EngineSettings };
+  /** Some fields of `Settings.engines` (`EngineSettingsPatch`): what a control that changes one
+   *  setting sends, so that a window whose copy is older does not undo the other window's change.
+   *  `null` takes an optional choice back; an unknown field is refused. */
+  settings_patch_engines: { patch: EngineSettingsPatch };
   /** Store (`value`) or delete (`null`) the user's key for a provider's service (a vendor's two
    *  services share one key); the value is never read back. */
   provider_key_set: {
@@ -4080,7 +4085,7 @@ export interface CommandArgs {
     kind: ServiceKind;
     value: string | null;
   };
-  /** Run `settings_set_engines` or `provider_key_set` and wait for how it ended (docs/dictation.md
+  /** Run `settings_patch_engines` or `provider_key_set` and wait for how it ended (docs/dictation.md
    *  §3.19): the call rejects with the core's reason when nothing was saved, and no `error` event
    *  repeats it. The commands themselves resolve once the core has them, saved or not. The forms go
    *  through `saveProvider` (provider-save.ts). */
@@ -4204,8 +4209,8 @@ export interface CommandArgs {
   /** Query: the updater's current status (`Backend.updateStatus`). */
   update_status: undefined;
   /** Local models (docs/dictation.md §10): fetch / verify a catalogue model, abort the download,
-   *  or delete its directory. Activation is `settings_set_engines { asr_provider: "local", local_model }`;
-   *  the live preview switches are `settings_set_engines { provider_preview, local_preview }` (§11.10). */
+   *  or delete its directory. Activation is `settings_patch_engines { asr_provider: "local", local_model }`;
+   *  the live preview switches are `settings_patch_engines { provider_preview, local_preview }` (§11.10). */
   model_download: { id: string };
   model_cancel: { id: string };
   model_remove: { id: string };
@@ -4391,7 +4396,7 @@ export interface CommandArgs {
    *  dictionary's learning suggestions. */
   open_suggestions: undefined;
   /** The learn notice's 打开设置 while the history is off (`Backend.openPrivacy`, §35): the main
-   *  window opens on 设置 › 隐私. */
+   *  window opens on 设置 › 隐私与数据. */
   open_privacy: undefined;
   /** Whether 设置 opens in a window of its own (`Backend.settingsWindowSupported`, docs/frontend.md
    *  §4): on Windows and Linux; on macOS it stays a dialog in the main window. */
@@ -4547,7 +4552,7 @@ export type ArgsOf<C extends CommandName> = CommandArgs[C] extends undefined
 
 /** The commands a form waits for (`core_commit`), in the tagged form the bridge reads. */
 export type CommittedCommand =
-  | ({ command: "settings_set_engines" } & CommandArgs["settings_set_engines"])
+  | ({ command: "settings_patch_engines" } & CommandArgs["settings_patch_engines"])
   | ({ command: "provider_key_set" } & CommandArgs["provider_key_set"]);
 
 /** The idle pairing snapshot the core starts with. */

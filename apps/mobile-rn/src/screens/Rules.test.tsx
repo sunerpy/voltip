@@ -4,11 +4,11 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 import type { MockBackend } from "@voltip/shared/mock";
 
-import { openTab, renderApp } from "../test/render";
+import { openSettingsRow, openTab, renderApp } from "../test/render";
 
 async function openRules() {
   await openTab("settings");
-  await fireEvent.press(await screen.findByTestId("settings-rules"));
+  await openSettingsRow("settings-rules");
   return screen.findByTestId("phone-rules");
 }
 

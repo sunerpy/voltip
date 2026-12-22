@@ -1,7 +1,7 @@
 import {
   configuredPolishServices,
   polishNeedsSetup,
-  polishStatus,
+  polishService,
   polishStatusText,
 } from "@voltip/shared";
 import {
@@ -22,13 +22,14 @@ import { useRouter } from "../../../app/router";
  *  use the service with the polish off as well. */
 export function PolishService() {
   const { backend } = useBackend();
-  const { t, locale } = useI18n();
+  const i18n = useI18n();
+  const { t, locale } = i18n;
   const { navigate } = useRouter();
   const { engines } = useUiState();
-  const status = polishStatus({ ...engines, refine_enabled: true });
-  const text = polishStatusText(status, t);
+  const status = polishService(engines);
+  const text = polishStatusText(status, i18n);
   const setup = polishNeedsSetup(status);
-  // 边说边输入 has its own line under the switch; the service itself is fine.
+  // That 边说边输入 polishes nothing is said beside the switch; the service itself is fine.
   const ready = status.state === "ready" || status.state === "live_inject";
   const provider = status.provider ?? configuredPolishServices(engines)[0]?.provider ?? "groq";
   return (

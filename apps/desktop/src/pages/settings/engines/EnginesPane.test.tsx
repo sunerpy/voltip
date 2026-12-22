@@ -56,8 +56,7 @@ const SENSE_VOICE_BYTES = 239_549_735;
 
 type User = ReturnType<typeof userEvent.setup>;
 
-/** The page the model panes live on (语音模型 or AI 模型, pages of the main layout since
- *  2026-09-28). */
+/** The page the model panes live on (模型与服务, a page of the main layout since 2026-09-28). */
 function modelsPage() {
   return screen.getByRole("main");
 }
@@ -75,19 +74,33 @@ function providerDetail(kind: ServiceKind, id: ProviderId) {
   return screen.getByTestId(`provider-${kind}-${id}-detail`);
 }
 
-/** The views these tests move between: the 语音模型 page's two tabs (by their names in either
- *  locale), and the AI 模型 page, reached from the sidebar like a user would. */
+/** 模型与服务's tab by its name, reached like a user would: Esc closes a settings dialog over the
+ *  page, and the sidebar opens the page from anywhere else. */
 async function openTab(user: User, name: string) {
-  if (name === "AI 模型" || name === "AI models") {
-    await user.click(await screen.findByRole("button", { name: /^(AI 模型|AI models)$/ }));
-    await screen.findByTestId("page-ai");
-    return;
+  if (screen.queryByRole("dialog", { name: /^(设置|Settings)$/ }) !== null)
+    await user.keyboard("{Escape}");
+  if (screen.queryByRole("tab", { name }) === null) {
+    await user.click(
+      await screen.findByRole("button", { name: /^(模型与服务|Models and services)$/ }),
+    );
   }
-  if (screen.queryByTestId("page-speech") === null) {
-    await user.click(await screen.findByRole("button", { name: /^(语音模型|Speech models)$/ }));
-    await screen.findByTestId("page-speech");
-  }
-  await user.click(await screen.findByRole("radio", { name }));
+  await user.click(await screen.findByRole("tab", { name }));
+  await screen.findByRole("tab", { name, selected: true });
+}
+
+/** 设置 › 说话 (docs/frontend.md §4), where the recognition language, the script, the output
+ *  mode and the live preview are set: 语音模型 leads there. */
+async function openOptions(user: User) {
+  if (screen.queryByTestId("speech-options-link") === null) await openTab(user, "语音模型");
+  await user.click(await screen.findByTestId("speech-options-link"));
+  await screen.findByTestId("speak-pane");
+}
+
+/** 设置 › AI 与模型, where the switch, the output language and the presets are: AI 模型 leads there. */
+async function openPolish(user: User) {
+  await openTab(user, "AI 模型");
+  await user.click(await screen.findByTestId("ai-polish-link"));
+  await screen.findByTestId("part-polish");
 }
 
 /** Opens a provider's drawer with a click on its card, as a user would; the drawer. */
@@ -107,7 +120,7 @@ async function openLocalCard(user: User) {
 }
 
 describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
-  it("regression: the local card's 运行设备 writes device, GPU and threads through settings_set_engines, and offers a GPU only when the build has one (docs/dictation.md section 10.6)", async () => {
+  it("regression: the local card's 运行设备 writes device, GPU and threads through settings_patch_engines, and offers a GPU only when the build has one (docs/dictation.md section 10.6)", async () => {
     const user = userEvent.setup();
     const backend = new MockBackend({ hardware: MOCK_GPU_HARDWARE });
     renderApp({ path: "/speech", backend });
@@ -148,7 +161,7 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
     });
     await user.selectOptions(threads, "auto");
     await waitFor(() => {
-      expect(backend.peek().settings.engines.local_threads).toBeNull();
+      expect(backend.peek().settings.engines.local_threads).toBeUndefined();
     });
     await user.click(within(device).getByRole("radio", { name: "CPU" }));
     await waitFor(() => {
@@ -187,21 +200,22 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
     for (const path of ["/engines", "/settings/speech", "/settings/engine"]) {
       const { unmount } = renderApp({ path });
       const page = await screen.findByTestId("page-speech");
-      expect(within(page).getByRole("heading", { name: "语音模型", level: 2 })).toBeInTheDocument();
+      expect(screen.getByRole("tab", { name: "语音模型", selected: true })).toBeInTheDocument();
       expect(within(page).getByTestId("speech-pane")).toBeInTheDocument();
-      expect(screen.getByRole("heading", { name: "语音模型", level: 1 })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "模型与服务", level: 1 })).toBeInTheDocument();
       expect(screen.queryByRole("dialog", { name: "设置" })).toBeNull();
       expect(screen.queryByTestId("page-background")).toBeNull();
       unmount();
     }
   });
 
-  it("regression: the old /settings/refine and /settings/ai deep links land on the AI 模型 page", async () => {
-    for (const path of ["/settings/refine", "/settings/ai", "/ai"]) {
+  it("regression: the old /settings/refine deep link lands on the AI 模型 page", async () => {
+    for (const path of ["/settings/refine", "/ai"]) {
       const { unmount } = renderApp({ path });
       const page = await screen.findByTestId("page-ai");
       expect(within(page).getByTestId("ai-pane")).toBeInTheDocument();
-      expect(screen.getByRole("heading", { name: "AI 模型", level: 1 })).toBeInTheDocument();
+      expect(screen.getByRole("tab", { name: "AI 模型", selected: true })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "模型与服务", level: 1 })).toBeInTheDocument();
       expect(screen.queryByRole("dialog", { name: "设置" })).toBeNull();
       unmount();
     }
@@ -316,7 +330,7 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
       {},
       { timeout: MOCK_ASR_MS * 4 },
     );
-    expect(result).toHaveTextContent("AI 润色「边说边输入」模式下不进行润色");
+    expect(result).toHaveTextContent("AI 润色边说边输入时不润色");
     expect(result).not.toHaveTextContent("未开启");
   });
 
@@ -659,7 +673,7 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
     });
   });
 
-  it("文本润色 lists the polish providers with the refine switch; switching provider and toggling write settings_set_engines", async () => {
+  it("文本润色 lists the polish providers with the refine switch; switching provider and toggling write settings_patch_engines", async () => {
     const user = userEvent.setup();
     const { backend } = renderApp({ path: "/speech" });
     await openTab(user, "AI 模型");
@@ -698,12 +712,17 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
     expect(within(detail).queryByLabelText(/API 密钥/)).toBeNull();
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).toBeNull();
-    const toggle = screen.getByRole("switch", { name: /已开启/ });
-    await user.click(toggle);
+    // The switch itself is in 设置 › AI 与模型; the page says how it stands and leads there.
+    expect(screen.queryByRole("switch", { name: /已开启/ })).toBeNull();
+    expect(screen.getByTestId("ai-polish-link")).toHaveTextContent("AI 润色 开");
+    await openPolish(user);
+    await user.click(screen.getByRole("switch", { name: /已开启/ }));
     await waitFor(() => {
       expect(backend.peek().settings.engines.refine_enabled).toBe(false);
     });
     expect(screen.getByRole("switch", { name: /已关闭/ })).not.toBeChecked();
+    await openTab(user, "AI 模型");
+    expect(screen.getByTestId("ai-polish-link")).toHaveTextContent("AI 润色 关");
     await user.click(
       within(providerCard("llm", "deepseek")).getByRole("button", { name: "设为当前" }),
     );
@@ -715,20 +734,26 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
     expect(screen.getByTestId("polish-toggle")).toHaveAttribute("aria-pressed", "false");
   });
 
-  it("regression: the insert setting lives only in Settings › Dictation, not among the recognition options", async () => {
+  it("regression: the insert setting lives only in Settings › Speaking, as the recognition language does, not on the models page", async () => {
     const user = userEvent.setup();
     renderApp({ path: "/speech" });
-    await openTab(user, "识别设置");
-    await screen.findByLabelText("识别语言");
-    expect(screen.queryByText("插入方式")).toBeNull();
-    expect(screen.queryByRole("radio", { name: "仅复制到剪贴板" })).toBeNull();
-    expect(screen.queryByRole("radio", { name: "粘贴到光标处" })).toBeNull();
+    await screen.findByTestId("speech-options-link");
+    for (const name of ["语音模型", "AI 模型"]) {
+      await openTab(user, name);
+      expect(screen.queryByText("插入方式")).toBeNull();
+      expect(screen.queryByRole("radio", { name: "仅复制到剪贴板" })).toBeNull();
+      expect(screen.queryByRole("radio", { name: "粘贴到光标处" })).toBeNull();
+      expect(screen.queryByLabelText("识别语言")).toBeNull();
+    }
+    await openOptions(user);
+    expect(screen.getAllByLabelText("识别语言")).toHaveLength(1);
+    expect(screen.getAllByRole("radio", { name: "仅复制到剪贴板" })).toHaveLength(1);
   });
 
-  it("识别设置 writes the language with the rest of the block unchanged", async () => {
+  it("识别语言与文字 writes the recognition language with the rest of the block unchanged", async () => {
     const user = userEvent.setup();
     const { backend } = renderApp({ path: "/speech" });
-    await openTab(user, "识别设置");
+    await openOptions(user);
     // The row names the select once: no second 识别语言 caption above it (screenshots 2026-09-28).
     await screen.findByLabelText("识别语言");
     expect(screen.getAllByText("识别语言")).toHaveLength(1);
@@ -783,12 +808,10 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
       expect(within(readout).getByTitle("本机 · 轻量 · 中文 · 就绪")).toBeInTheDocument();
     });
     expect(readout.querySelector("[data-tone='ok']")).not.toBeNull();
-    await user.keyboard("{Escape}");
-    await openTab(user, "识别设置");
     expect(screen.getByTestId("vad-trim")).toHaveAttribute("data-state", "off");
   });
 
-  it("regression: activating a local model is settings_set_engines with the on-device provider and that model", async () => {
+  it("regression: activating a local model is settings_patch_engines with the on-device provider and that model", async () => {
     const user = userEvent.setup();
     const { backend } = renderApp({
       path: "/speech",
@@ -804,6 +827,7 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
     });
     await openLocalCard(user);
     const balanced = modelCard("均衡");
+    expect(within(balanced).getByText("已安装")).toBeInTheDocument();
     await user.click(within(balanced).getByRole("button", { name: "使用此模型" }));
     await waitFor(() => {
       expect(backend.peek().settings.engines).toEqual({
@@ -822,6 +846,8 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
     expect(within(providerCard("asr", "local")).getByText("使用中")).toBeInTheDocument();
     expect(within(balanced).getByRole("button", { name: "当前使用" })).toBeDisabled();
     expect(within(balanced).getByTestId("model-installed")).toHaveTextContent(/已安装 · 2026/);
+    // 当前使用 says it is installed: no second badge beside it, which cut the model's name short.
+    expect(within(balanced).queryByText("已安装")).toBeNull();
   });
 
   it("regression: download → progress → verifying → installed, and failure → retry, flow through MockBackend into the cards", async () => {
@@ -1022,7 +1048,7 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     try {
       const { backend } = renderApp({ path: "/speech" });
-      await openTab(user, "识别设置");
+      await openOptions(user);
       const card = within(screen.getByTestId("live-preview")).getByRole("article", {
         name: "实时预览",
       });
@@ -1084,7 +1110,7 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
   it("regression: section 29.12 an English interface names the package and why it could not be used in English", async () => {
     const user = userEvent.setup();
     const { backend } = renderApp({ path: "/speech", mock: { settings: { locale: "en" } } });
-    await openTab(user, "Recognition");
+    await openOptions(user);
     const card = within(screen.getByTestId("live-preview")).getByRole("article", {
       name: "Live preview",
     });
@@ -1132,7 +1158,7 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
       }),
     });
     await openLocalCard(user);
-    const library = await screen.findByRole("list", { name: "本地模型库" });
+    const library = await screen.findByRole("group", { name: "本地模型库" });
     const items = within(library).getAllByRole("listitem");
     expect(items.map((li) => li.getAttribute("data-tier"))).toEqual([
       "balanced",
@@ -1153,9 +1179,10 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
       within(modelCard("高精度")).getByText("qwen3-asr-1.7b · transcribe.cpp"),
     ).toBeInTheDocument();
     expect(within(modelCard("高精度")).getAllByText("1692.6 MB").length).toBeGreaterThan(0);
-    // The 实时预览 block (识别设置): eyebrow, both switches on, the local model's words showing (the
-    // model is installed and the built-in service here gives none), one card.
-    await openTab(user, "识别设置");
+    // The 实时预览 block (设置 › 说话): eyebrow, both switches on, the local model's words
+    // showing (the model is installed and the built-in service here gives none), one card.
+    await user.keyboard("{Escape}");
+    await openOptions(user);
     const live = screen.getByTestId("live-preview");
     expect(live).toHaveAttribute("data-state", "showing");
     expect(live).toHaveAttribute("data-source", "local");
@@ -1210,7 +1237,7 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
         },
       },
     });
-    await openTab(user, "识别设置");
+    await openOptions(user);
     const live = await screen.findByTestId("live-preview");
     expect(live).toHaveAttribute("data-state", "showing");
     expect(live).toHaveAttribute("data-source", "cloud");
@@ -1228,7 +1255,7 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
         providerKeys: [{ provider: "aliyun", kind: "asr" }],
       },
     });
-    await openTab(user, "识别设置");
+    await openOptions(user);
     const live = await screen.findByTestId("live-preview");
     expect(live).toHaveAttribute("data-state", "showing");
     expect(live).toHaveAttribute("data-source", "stream");
@@ -1264,17 +1291,17 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
         },
       },
     });
-    await openTab(user, "识别设置");
+    await openOptions(user);
     const live = await screen.findByTestId("live-preview");
     expect(live).toHaveAttribute("data-state", "missing");
     expect(screen.getByTestId("output-mode")).toHaveAttribute("data-effective", "whole_take");
     expect(screen.queryByTestId("output-mode-streamed")).toBeNull();
   });
 
-  it("regression: the 实时预览 block's two switches write provider_preview and local_preview through settings_set_engines, each on its own, and the state line names whose words the pill shows (docs/dictation.md section 11.10)", async () => {
+  it("regression: the 实时预览 block's two switches write provider_preview and local_preview through settings_patch_engines, each on its own, and the state line names whose words the pill shows (docs/dictation.md section 11.10)", async () => {
     const user = userEvent.setup();
     const { backend } = renderApp({ path: "/speech" });
-    await openTab(user, "识别设置");
+    await openOptions(user);
     const live = await screen.findByTestId("live-preview");
     const providerSwitch = () => within(live).getByRole("switch", { name: "服务商的实时文字" });
     const localSwitch = () => within(live).getByRole("switch", { name: "本地模型预览" });
@@ -1363,7 +1390,7 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
       engines: { ...state.settings.engines, asr_provider: "aliyun" },
     });
     renderApp({ path: "/speech", backend });
-    await openTab(user, "识别设置");
+    await openOptions(user);
     const live = await screen.findByTestId("live-preview");
     const mode = screen.getByTestId("output-mode");
     const stateLine = () => within(live).getByTestId("live-preview-state");
@@ -1426,7 +1453,7 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
         },
       },
     });
-    await openTab(user, "识别设置");
+    await openOptions(user);
     const live = await screen.findByTestId("live-preview");
     const block = () => screen.getByTestId("output-mode");
     const modes = () => within(block()).getByRole("listbox", { name: "输出方式" });
@@ -1469,7 +1496,7 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
         },
       },
     });
-    await openTab(user, "识别设置");
+    await openOptions(user);
     const live = await screen.findByTestId("live-preview");
     const mode = screen.getByTestId("output-mode");
     expect(live).toHaveAttribute("data-state", "off");
@@ -1482,10 +1509,10 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
     expect(within(mode).queryByText("模型未下载")).toBeNull();
   });
 
-  it("regression: the output mode cards (出字方式) write output_mode through settings_set_engines; a streaming mode without the model stays selected but runs as 整段输出 (status line, card note, 当前生效 badge follow effective_output_mode); live_inject with polish on shows the no-polish note; 静音裁剪 is disabled under cloud and writes vad_trim under local (docs/dictation.md §12)", async () => {
+  it("regression: the output mode cards (出字方式) write output_mode through settings_patch_engines; a streaming mode without the model stays selected but runs as 整段输出 (status line, card note, 当前生效 badge follow effective_output_mode); live_inject with polish on shows the no-polish note; 静音裁剪 is disabled under cloud and writes vad_trim under local (docs/dictation.md §12)", async () => {
     const user = userEvent.setup();
     const { backend } = renderApp({ path: "/speech" });
-    await openTab(user, "识别设置");
+    await openOptions(user);
     await screen.findByTestId("output-mode");
     const block = () => screen.getByTestId("output-mode");
     expect(block()).toHaveAttribute("data-mode", "whole_take");
@@ -1512,7 +1539,7 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
     // No streaming model yet: both streaming cards carry the missing-model badge.
     expect(within(modes()).getAllByText("模型未下载")).toHaveLength(2);
     expect(screen.queryByTestId("output-mode-fallback")).toBeNull();
-    expect(screen.queryByTestId("refine-live-inject")).toBeNull();
+    expect(screen.queryByTestId("polish-live-inject")).toBeNull();
     // Pick 实时注入: the whole engines block goes out with output_mode flipped; the model is
     // missing, so the card is selected but the take runs as a whole take, and says so.
     await user.click(within(modes()).getByRole("option", { name: "边说边输入" }));
@@ -1543,9 +1570,9 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
     ).toBeInTheDocument();
     // Polish is on, but the take runs whole and is polished: the polish view says nothing about
     // 边说边输入 (the note follows the mode in effect since 2026-11-23; it followed the setting).
-    await openTab(user, "AI 模型");
-    expect(screen.queryByTestId("refine-live-inject")).toBeNull();
-    await openTab(user, "识别设置");
+    await openPolish(user);
+    expect(screen.queryByTestId("polish-live-inject")).toBeNull();
+    await openOptions(user);
     // Re-selecting the current card writes nothing.
     const writes = () => backend.log.filter((e) => e.type === "settings").length;
     const before = writes();
@@ -1588,16 +1615,16 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
     ).toBeInTheDocument();
     // Polish is on and 边说边输入 takes effect: the polish view explains it never refines. Turning
     // polish off removes the note; 流式定稿 keeps polish available (no note).
-    await openTab(user, "AI 模型");
-    expect(screen.getByTestId("refine-live-inject")).toHaveTextContent(
-      "「边说边输入」模式下不进行润色",
+    await openPolish(user);
+    expect(screen.getByTestId("polish-live-inject")).toHaveTextContent(
+      "边说边输入时不润色，也不翻译。",
     );
-    await user.click(screen.getByRole("switch", { name: /已开启/ }));
+    await user.click(screen.getByRole("switch", { name: "边说边输入时不润色" }));
     await waitFor(() => {
       expect(backend.peek().settings.engines.refine_enabled).toBe(false);
     });
-    expect(screen.queryByTestId("refine-live-inject")).toBeNull();
-    await openTab(user, "识别设置");
+    expect(screen.queryByTestId("polish-live-inject")).toBeNull();
+    await openOptions(user);
     await user.click(
       within(screen.getByRole("listbox", { name: "输出方式" })).getByRole("option", {
         name: "边说边识别",
@@ -1607,15 +1634,17 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
       expect(backend.peek().settings.engines.output_mode).toBe("streaming_final");
     });
     expect(backend.peek().settings.engines.refine_enabled).toBe(false);
-    await openTab(user, "AI 模型");
+    await openPolish(user);
     await user.click(screen.getByRole("switch", { name: /已关闭/ }));
     await waitFor(() => {
       expect(backend.peek().settings.engines.refine_enabled).toBe(true);
     });
-    expect(screen.queryByTestId("refine-live-inject")).toBeNull();
-    await openTab(user, "识别设置");
+    expect(screen.queryByTestId("polish-live-inject")).toBeNull();
+    await openTab(user, "语音模型");
+    await openLocalCard(user);
 
-    // 静音裁剪: a remote provider → disabled with the reason; on-device → the switch writes vad_trim.
+    // 静音裁剪, with the on-device models: a remote provider → disabled with the reason; on-device →
+    // the switch writes vad_trim.
     let vad = screen.getByTestId("vad-trim");
     expect(vad).toHaveAttribute("data-state", "cloud");
     expect(within(vad).getByRole("switch", { name: "静音裁剪" })).toBeDisabled();
@@ -1623,14 +1652,14 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
       "仅本地识别可用；使用其他服务商时不裁剪。",
     );
     expect(within(vad).getByText(/本地识别前用 Silero VAD 去掉首尾静音/)).toBeInTheDocument();
-    await openTab(user, "服务商与模型");
+    await user.keyboard("{Escape}");
     await user.click(
       within(providerCard("asr", "local")).getByRole("button", { name: "设为当前" }),
     );
     await waitFor(() => {
       expect(backend.peek().settings.engines.asr_provider).toBe("local");
     });
-    await openTab(user, "识别设置");
+    await openLocalCard(user);
     vad = screen.getByTestId("vad-trim");
     expect(vad).toHaveAttribute("data-state", "off");
     expect(within(vad).queryByTestId("vad-trim-cloud")).toBeNull();
@@ -1647,7 +1676,7 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
       refine_enabled: true,
     });
     expect(vad).toHaveAttribute("data-state", "on");
-    expect(within(vad).getByTestId("vad-trim-state")).toHaveTextContent("开");
+    expect(toggle).toBeChecked();
     // Nothing on the pane pretends to be unwired or English-labelled.
     expect(modelsPage().textContent).not.toMatch(/尚未接入|示例|whole_take|live_inject/);
   });
@@ -1668,9 +1697,10 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
       expect(cls).not.toMatch(FIXED_HEIGHT);
       expect(cls).not.toMatch(PX_GRID_COLUMN);
     }
-    expect(screen.getByRole("list", { name: "本地模型库" }).style.gridTemplateColumns).toBe(
-      "repeat(auto-fill, minmax(260px, 1fr))",
-    );
+    const lists = within(screen.getByRole("group", { name: "本地模型库" })).getAllByRole("list");
+    expect(lists.length).toBeGreaterThan(0);
+    for (const list of lists)
+      expect(list.style.gridTemplateColumns).toBe("repeat(auto-fill, minmax(260px, 1fr))");
     const content = screen.getByRole("main");
     expect(content.className).toMatch(/min-h-0 flex-1 overflow-auto/);
     expect(content.contains(pane)).toBe(true);
@@ -1788,7 +1818,7 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
         effective_output_mode: "whole_take",
         live_ready: streamingInstalled,
       });
-      await user.click(screen.getByRole("radio", { name: "识别设置" }));
+      await openOptions(user);
       const block = await screen.findByTestId("output-mode");
       expect(within(block).getByTestId("output-mode-state")).toHaveTextContent(
         "MedASR 只能整段识别，当前按整段输出运行",
@@ -1817,7 +1847,7 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
     const user = userEvent.setup();
     renderApp({ path: "/speech" });
     await openLocalCard(user);
-    const library = await screen.findByRole("list", { name: "本地模型库" });
+    const library = await screen.findByRole("group", { name: "本地模型库" });
     const balanced = within(library)
       .getAllByRole("listitem")
       .find((li) => li.getAttribute("data-tier") === "balanced");
@@ -2054,13 +2084,13 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
     expect(text({ kind: "off" }, "en")).toBe("Off");
   });
 
-  it("regression: the Chinese script choice writes chinese_script through settings_set_engines with the three single-language options", async () => {
+  it("regression: the Chinese script choice writes chinese_script through settings_patch_engines with the three single-language options", async () => {
     const user = userEvent.setup();
     const { backend } = renderApp({ path: "/speech" });
-    await openTab(user, "识别设置");
+    await openOptions(user);
     const section = await screen.findByTestId("chinese-script");
     expect(section).toHaveAttribute("data-script", "simplified");
-    expect(within(section).getByText("中文字形", { selector: ".eyebrow" })).toBeInTheDocument();
+    expect(within(section).getAllByText("中文字形")).toHaveLength(1);
     const group = within(section).getByRole("radiogroup", { name: "中文字形" });
     expect(
       within(group)
@@ -2094,7 +2124,7 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
   it("regression: the Chinese script options are single-language in English too", async () => {
     const user = userEvent.setup();
     renderApp({ path: "/speech", mock: { settings: { locale: "en" } } });
-    await openTab(user, "Recognition");
+    await openOptions(user);
     const section = await screen.findByTestId("chinese-script");
     const group = within(section).getByRole("radiogroup", { name: "Chinese script" });
     expect(
@@ -2176,7 +2206,7 @@ describe("fallback models on the engines pages (docs/dictation.md §3.5)", () =>
       },
     });
     renderApp({ path: "/speech", backend });
-    await openTab(user, "识别设置");
+    await openOptions(user);
     const live = await screen.findByTestId("live-preview");
     const mode = screen.getByTestId("output-mode");
     expect(live).toHaveAttribute("data-state", "showing");
@@ -2234,7 +2264,7 @@ describe("fallback models on the engines pages (docs/dictation.md §3.5)", () =>
       },
     });
     renderApp({ path: "/speech", backend });
-    await openTab(user, "识别设置");
+    await openOptions(user);
     const live = await screen.findByTestId("live-preview");
     const mode = screen.getByTestId("output-mode");
     expect(mode).toHaveAttribute("data-effective", "streaming_final");
@@ -2310,7 +2340,7 @@ describe("fallback models on the engines pages (docs/dictation.md §3.5)", () =>
       },
     });
     renderApp({ path: "/speech", backend });
-    await openTab(user, "识别设置");
+    await openOptions(user);
     const mode = await screen.findByTestId("output-mode");
     expect(mode).toHaveAttribute("data-effective", "live_inject");
     act(() => {
@@ -2329,16 +2359,16 @@ describe("fallback models on the engines pages (docs/dictation.md §3.5)", () =>
     );
     expect(within(mode).queryByText("实时预览已关闭")).toBeNull();
     expect(within(mode).queryByText("模型未下载")).toBeNull();
-    // The takes run whole and are polished: the AI page does not say 边说边输入 drops the polish.
-    await openTab(user, "AI 模型");
-    expect(screen.queryByTestId("refine-live-inject")).toBeNull();
+    // The takes run whole and are polished: AI 润色 does not say 边说边输入 drops the polish.
+    await openPolish(user);
+    expect(screen.queryByTestId("polish-live-inject")).toBeNull();
     // 重新检查: the realtime model streams again, and 边说边输入 is not polished again.
     await act(async () => {
       await backend.invoke("engines_quota_reset", { kind: "asr" });
     });
     await waitFor(() => {
-      expect(screen.getByTestId("refine-live-inject")).toHaveTextContent(
-        "「边说边输入」模式下不进行润色",
+      expect(screen.getByTestId("polish-live-inject")).toHaveTextContent(
+        "边说边输入时不润色，也不翻译。",
       );
     });
   });
@@ -2351,7 +2381,7 @@ describe("fallback models on the engines pages (docs/dictation.md §3.5)", () =>
 
   it("docs/dictation.md §21.7: 输出语言 writes output_language with the rest of the block unchanged, and says when the polish is off", async () => {
     const user = userEvent.setup();
-    const { backend } = renderApp({ path: "/ai" });
+    const { backend } = renderApp({ path: "/settings/polish" });
     const select = await screen.findByLabelText("输出语言");
     expect(select).toHaveValue("");
     expect(
@@ -2394,7 +2424,7 @@ describe("fallback models on the engines pages (docs/dictation.md §3.5)", () =>
 
   it("docs/dictation.md §21.7: a code the list does not offer stays selectable, named by its code", async () => {
     renderApp({
-      path: "/ai",
+      path: "/settings/polish",
       mock: { settings: { engines: { ...defaultEngineSettings(), output_language: "eo" } } },
     });
     const select = await screen.findByLabelText("输出语言");

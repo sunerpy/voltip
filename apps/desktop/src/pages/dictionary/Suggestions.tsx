@@ -572,7 +572,7 @@ export function SuggestionsPanel({ view, onShowEntry }: SuggestionsPanelProps) {
             size="sm"
             variant="primary"
             onClick={() => {
-              navigate({ name: "settings", section: "privacy" });
+              navigate({ name: "settings", section: "data", anchor: "history_record" });
             }}>
             {t("dictionary.suggestions.empty.openPrivacy")}
           </Button>
@@ -674,7 +674,7 @@ export function SuggestionsPanel({ view, onShowEntry }: SuggestionsPanelProps) {
             <Button
               size="sm"
               onClick={() => {
-                navigate({ name: "settings", section: "hotkey" });
+                navigate({ name: "settings", section: "speak", anchor: "learn_hotkey" });
               }}>
               {t("dictionary.suggestions.hintSet")}
             </Button>

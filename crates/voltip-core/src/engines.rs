@@ -16,6 +16,22 @@ use crate::presets::PresetId;
 pub use crate::providers::{AsrProtocol, GlossaryRoute, KeyPolicy, LlmApi, ProviderId, ReasoningEffort, ServiceKind};
 use crate::providers::{PROVIDERS, SiteId, key_entry};
 
+/// The interface's page of the models named `$tab`, as a message sends the user to it: on a
+/// computer a tab of 「模型与服务」 in the sidebar, on a phone a page under 设置 › AI 与模型.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+macro_rules! models_page {
+    ($tab:literal) => {
+        concat!("「模型与服务」的「", $tab, "」页")
+    };
+}
+#[cfg(any(target_os = "android", target_os = "ios"))]
+macro_rules! models_page {
+    ($tab:literal) => {
+        concat!("「设置 › AI 与模型」的「", $tab, "」页")
+    };
+}
+pub(crate) use models_page;
+
 /// The built-in recognition model's name when the build names none (`VOLTIP_ASR_MODEL`).
 pub const DEFAULT_ASR_MODEL: &str = "Qwen/Qwen3-ASR-1.7B";
 /// The built-in clean-up model's name when the build names none (`VOLTIP_REFINE_MODEL`).
@@ -873,12 +889,17 @@ impl EngineIssue {
         match (self, kind) {
             (Self::Unavailable, ServiceKind::Asr) => "此服务商不提供语音识别",
             (Self::Unavailable, ServiceKind::Llm) => "此服务商不提供 AI 润色",
-            (Self::KeyMissing, _) => "服务商缺少 API 密钥（在「语音模型」或「AI 模型」页填写）",
-            (Self::UrlMissing, _) => "自定义接口缺少接口地址（在「语音模型」或「AI 模型」页填写）",
-            (Self::ModelMissing, _) => "未选择模型（在「语音模型」或「AI 模型」页选择）",
+            (Self::KeyMissing, ServiceKind::Asr) => concat!("服务商缺少 API 密钥（在", models_page!("语音模型"), "填写）"),
+            (Self::KeyMissing, ServiceKind::Llm) => concat!("服务商缺少 API 密钥（在", models_page!("AI 模型"), "填写）"),
+            (Self::UrlMissing, ServiceKind::Asr) => concat!("自定义接口缺少接口地址（在", models_page!("语音模型"), "填写）"),
+            (Self::UrlMissing, ServiceKind::Llm) => concat!("自定义接口缺少接口地址（在", models_page!("AI 模型"), "填写）"),
+            (Self::ModelMissing, ServiceKind::Asr) => concat!("未选择模型（在", models_page!("语音模型"), "选择）"),
+            (Self::ModelMissing, ServiceKind::Llm) => concat!("未选择模型（在", models_page!("AI 模型"), "选择）"),
             (Self::ModelNotInstalled, _) => "本地模型未下载",
-            (Self::NoProvider, _) => "尚未配置 AI 服务。请在「AI 模型」页添加并设为当前",
-            (Self::BuiltinRetired, _) => "内置 AI 润色已停止提供，语音识别不受影响。请在「AI 模型」页添加自己的 AI 服务并设为当前",
+            (Self::NoProvider, _) => concat!("尚未配置 AI 服务。请在", models_page!("AI 模型"), "添加并设为当前"),
+            (Self::BuiltinRetired, _) => {
+                concat!("内置 AI 润色已停止提供，语音识别不受影响。请在", models_page!("AI 模型"), "添加自己的 AI 服务并设为当前")
+            }
         }
     }
 }
@@ -2260,7 +2281,7 @@ mod tests {
         let builtin = st.providers.iter().find(|p| p.id == ProviderId::Builtin).unwrap();
         assert!(builtin.asr.is_some() && builtin.llm.is_none(), "no built-in clean-up card");
         assert_eq!(serde_json::to_value(&st).unwrap()["refine_issue"], "builtin_retired");
-        assert!(EngineIssue::BuiltinRetired.message(ServiceKind::Llm).contains("「AI 模型」"));
+        assert!(EngineIssue::BuiltinRetired.message(ServiceKind::Llm).contains("「模型与服务」的「AI 模型」页"));
 
         // A provider of the user's own is used as before, whatever the build carries.
         let mut secrets = UserSecrets::default();

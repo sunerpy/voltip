@@ -32,6 +32,18 @@ function mount(options: { devices?: ReturnType<typeof sampleDevices> } = {}) {
   return renderApp({ path: "/devices", backend });
 }
 
+/** 设置 › 连接, where the phones' page leads for the relay and 常开配对: opened from the page
+ *  (`from`, a 「在设置中更改」), or with Ctrl+, while the page only says the relay is on. */
+async function deviceSettings(user: ReturnType<typeof userEvent.setup>, from?: HTMLElement) {
+  if (from !== undefined) {
+    await user.click(within(from).getByRole("button", { name: "在设置中更改" }));
+  } else {
+    await user.keyboard("{Control>},{/Control}");
+    await user.click(screen.getByRole("tab", { name: "连接" }));
+  }
+  return screen.findByTestId("part-phones");
+}
+
 describe("Devices page", () => {
   beforeEach(() => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -522,10 +534,15 @@ describe("Devices page", () => {
       backend.simulateRelay({ state: "connected", attempts: 0 });
     });
     expect((await screen.findAllByText("中继 · 已连接")).length).toBeGreaterThan(0);
-    await user.click(screen.getByRole("switch", { name: /允许经中继连接/ }));
+    // The page itself has no second switch (docs/frontend.md §4).
+    expect(screen.queryByRole("switch", { name: /中继/ })).toBeNull();
+    const settings = await deviceSettings(user);
+    await user.click(within(settings).getByRole("switch", { name: /允许经中继连接/ }));
     await waitFor(() => {
       expect(backend.peek().settings.relay_enabled).toBe(false);
     });
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "设置" })).toBeNull();
     expect(screen.getAllByText("中继 · 未配置").length).toBeGreaterThan(0);
   });
 
@@ -540,31 +557,46 @@ describe("Devices page", () => {
     });
     expect(screen.queryByTestId("pairing-lan-note")).toBeNull();
     expect(screen.queryByTestId("devices-relay-off-note")).toBeNull();
-    await user.click(screen.getByRole("switch", { name: /允许经中继连接/ }));
+    const settings = await deviceSettings(user);
+    await user.click(within(settings).getByRole("switch", { name: /允许经中继连接/ }));
     await waitFor(() => {
       expect(backend.peek().settings.relay_enabled).toBe(false);
     });
-    expect(screen.getByTestId("devices-relay-off-note")).toHaveTextContent(
-      "关闭中继后，手机无法与这台电脑配对或连接。",
-    );
+    await user.keyboard("{Escape}");
+    const note = screen.getByTestId("devices-relay-off-note");
+    expect(note).toHaveTextContent("关闭中继后，手机无法与这台电脑配对或连接。");
+    // The note leads back to the switch.
+    await user.click(within(note).getByRole("button", { name: "在设置中更改" }));
+    expect(
+      await screen.findByRole("switch", { name: /允许经中继连接/, checked: false }),
+    ).toHaveFocus();
     expect(document.body.textContent).not.toMatch(/局域网|附近的电脑/);
   });
 
-  it("regression: always-on pairing keeps the window open: the switch drives settings, the code renews before it lapses, the switch replaces 取消, and turning it off closes the window", async () => {
+  it("regression: always-on pairing keeps the window open: the switch drives settings, the code renews before it lapses, always-on replaces 取消, and turning it off closes the window", async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
     const { backend } = mount();
-    const panel = await screen.findByTestId("pairing-panel");
-    expect(panel).toHaveAttribute("data-phase", "idle");
-    await user.click(within(panel).getByRole("switch", { name: "常开配对" }));
+    await screen.findByTestId("pairing-panel");
+    // Read anew each time: opening the settings over the page mounts it again.
+    const panel = () => screen.getByTestId("pairing-panel");
+    expect(panel()).toHaveAttribute("data-phase", "idle");
+    const line = () => within(panel()).getByTestId("pairing-always-on");
+    expect(line()).toHaveTextContent("常开配对 · 关");
+    let settings = await deviceSettings(user, line());
+    await user.click(within(settings).getByRole("switch", { name: "常开配对" }));
     await waitFor(() => {
       expect(backend.peek().settings.pairing_always_on).toBe(true);
+    });
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(line()).toHaveTextContent("常开配对 · 开");
     });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(300);
     });
-    expect(panel).toHaveAttribute("data-phase", "waiting_for_peer");
-    expect(within(panel).getByText(/^常开 · 本码剩余 /)).toBeInTheDocument();
-    expect(within(panel).queryByRole("button", { name: "取消" })).toBeNull();
+    expect(panel()).toHaveAttribute("data-phase", "waiting_for_peer");
+    expect(within(panel()).getByText(/^常开 · 本码剩余 /)).toBeInTheDocument();
+    expect(within(panel()).queryByRole("button", { name: "取消" })).toBeNull();
     const first = backend.peek().pairing.session_id;
     // 120 s session, renewed with 10 s left: a new code, never the expired screen.
     await act(async () => {
@@ -573,7 +605,7 @@ describe("Devices page", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(300);
     });
-    expect(panel).toHaveAttribute("data-phase", "waiting_for_peer");
+    expect(panel()).toHaveAttribute("data-phase", "waiting_for_peer");
     expect(backend.peek().pairing.session_id).not.toBe(first);
     // A phone pairs; the safety code is still confirmed here, then the next window opens.
     act(() => {
@@ -582,22 +614,24 @@ describe("Devices page", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(400);
     });
-    await user.click(within(panel).getByRole("button", { name: "确认配对" }));
+    await user.click(within(panel()).getByRole("button", { name: "确认配对" }));
     act(() => {
       backend.simulatePeerConfirmed();
     });
-    expect(panel).toHaveAttribute("data-phase", "trusted");
-    expect(within(panel).getByText("常开配对：稍后自动开始下一次配对。")).toBeInTheDocument();
+    expect(panel()).toHaveAttribute("data-phase", "trusted");
+    expect(within(panel()).getByText("常开配对：稍后自动开始下一次配对。")).toBeInTheDocument();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(4_300);
     });
-    expect(panel).toHaveAttribute("data-phase", "waiting_for_peer");
-    await user.click(within(panel).getByRole("switch", { name: "常开配对" }));
+    expect(panel()).toHaveAttribute("data-phase", "waiting_for_peer");
+    settings = await deviceSettings(user, line());
+    await user.click(within(settings).getByRole("switch", { name: "常开配对" }));
+    await user.keyboard("{Escape}");
     await waitFor(() => {
-      expect(panel).toHaveAttribute("data-phase", "idle");
+      expect(panel()).toHaveAttribute("data-phase", "idle");
     });
     expect(backend.peek().settings.pairing_always_on).toBe(false);
-    expect(within(panel).queryByText("常开配对已打开，连上中继后自动开始。")).toBeNull();
+    expect(within(panel()).queryByText("常开配对已打开，连上中继后自动开始。")).toBeNull();
   });
 
   it("sends a test message to an online device and forgets through the confirm dialog", async () => {

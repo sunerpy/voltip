@@ -15,7 +15,7 @@ import {
   useServiceUsage,
   useUiState,
 } from "@voltip/ui";
-import { AI_ROUTE, useRouter } from "../../app/router";
+import { AI_ROUTE, polishSetupRoute, useRouter } from "../../app/router";
 import { serviceTarget } from "../../pages/settings/engines/helpers";
 import { shortModel } from "../../shell/page-meta";
 import { PresetMenu } from "../presets/PresetMenu";
@@ -59,13 +59,14 @@ export function RowLink({
  *  services; turned off, it says so and recommends nothing. */
 export function PolishRow() {
   const { backend } = useBackend();
-  const { t, locale } = useI18n();
+  const i18n = useI18n();
+  const { t, locale } = i18n;
   const { navigate } = useRouter();
   const state = useUiState();
   const engines = state.engines;
   const usage = useServiceUsage("llm");
-  const status = polishStatus(engines);
-  const text = polishStatusText(status, t);
+  const status = polishStatus(state);
+  const text = polishStatusText(status, i18n);
   // Until the core has reported there is nothing to ask for.
   const setup = enginesReported(engines) && polishNeedsSetup(status);
   const service = engines.refine_ready || !enginesReported(engines);
@@ -117,12 +118,7 @@ export function PolishRow() {
               data-testid="home-polish-setup"
               className="font-medium text-accent-text transition-colors hover:text-accent-text-hover"
               onClick={() => {
-                // The service chosen lacks something: its own form; none is chosen: the page.
-                navigate(
-                  status.provider === undefined
-                    ? AI_ROUTE
-                    : { name: "ai", provider: status.provider },
-                );
+                navigate(polishSetupRoute(status));
               }}>
               {t("polish.configure")}
             </button>
@@ -174,9 +170,7 @@ export function PolishRow() {
         <Toggle
           checked={on}
           onChange={(refine_enabled) => {
-            void backend.invoke("settings_set_engines", {
-              engines: { ...state.settings.engines, refine_enabled },
-            });
+            void backend.invoke("settings_patch_engines", { patch: { refine_enabled } });
           }}
           ariaLabel={
             !on

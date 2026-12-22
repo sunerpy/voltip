@@ -28,17 +28,17 @@ function backupOfFifteen(): MockBackupFile {
 }
 
 async function openImport(user: ReturnType<typeof userEvent.setup>) {
-  const section = await screen.findByTestId("privacy-backup");
+  const section = await screen.findByTestId("part-backup");
   await user.click(within(section).getByRole("button", { name: "导入…" }));
   return screen.findByRole("dialog", { name: "导入备份" });
 }
 
-describe("Settings · 隐私与历史 · 备份与迁移 (docs/dictation.md section 4.6)", () => {
+describe("Settings · 隐私与数据 · 备份 (docs/dictation.md section 4.6)", () => {
   it("导出备份 hands the shell's save dialog a dated name and says where the file went", async () => {
     const user = userEvent.setup();
-    const { backend } = renderApp({ path: "/settings/privacy" });
-    const section = await screen.findByTestId("privacy-backup");
-    expect(section).toHaveTextContent("备份与迁移");
+    const { backend } = renderApp({ path: "/settings/data" });
+    const section = await screen.findByTestId("part-backup");
+    expect(section).toHaveTextContent(/^备份/);
     expect(section).toHaveTextContent("备份不包含设置、API 密钥和已配对的设备");
     expect(section).toHaveTextContent("备份文件未加密");
     await user.click(within(section).getByRole("button", { name: "导出…" }));
@@ -57,7 +57,7 @@ describe("Settings · 隐私与历史 · 备份与迁移 (docs/dictation.md sect
     const user = userEvent.setup();
     const backend = new MockBackend({ now: () => NOW, history: [] });
     backend.simulateBackupFile(sampleBackup(NOW));
-    renderApp({ path: "/settings/privacy", backend });
+    renderApp({ path: "/settings/data", backend });
     const dialog = await openImport(user);
     expect(dialog).toHaveTextContent("Office-PC · Windows");
     expect(dialog).toHaveTextContent("Voltip 0.0.1 · 格式版本 1");
@@ -97,7 +97,7 @@ describe("Settings · 隐私与历史 · 备份与迁移 (docs/dictation.md sect
       entry: { term: "kubernetes", heard_as: [], enabled: true },
     });
     backend.simulateBackupFile(backupOfFifteen());
-    renderApp({ path: "/settings/privacy", backend });
+    renderApp({ path: "/settings/data", backend });
     const dialog = await openImport(user);
     expect(dialog).toHaveTextContent("历史记录最多保留最近 10 条，超出部分中较早的记录不会保留。");
     await user.click(within(dialog).getByRole("button", { name: "导入" }));
@@ -116,8 +116,8 @@ describe("Settings · 隐私与历史 · 备份与迁移 (docs/dictation.md sect
   it("a file that cannot be imported is named in a sentence, and nothing opens", async () => {
     const user = userEvent.setup();
     const backend = new MockBackend({ now: () => NOW });
-    renderApp({ path: "/settings/privacy", backend });
-    const section = await screen.findByTestId("privacy-backup");
+    renderApp({ path: "/settings/data", backend });
+    const section = await screen.findByTestId("part-backup");
     const cases: [BackupOpenOutcome, string][] = [
       [{ kind: "failed", code: "not_backup", detail: "" }, "所选文件不是 Voltip 备份。"],
       [
@@ -148,7 +148,7 @@ describe("Settings · 隐私与历史 · 备份与迁移 (docs/dictation.md sect
       manifest: { ...sample.manifest, counts: { ...sample.manifest.counts, rules: 0 } },
     });
     const discard = vi.spyOn(backend, "backupDiscard");
-    renderApp({ path: "/settings/privacy", backend });
+    renderApp({ path: "/settings/data", backend });
     const dialog = await openImport(user);
     const rules = within(dialog).getByRole("switch", { name: "规则" });
     expect(rules).toBeDisabled();
@@ -166,7 +166,7 @@ describe("Settings · 隐私与历史 · 备份与迁移 (docs/dictation.md sect
     const before = backend.peek().history_total;
     expect(before).toBeGreaterThan(0);
     backend.simulateBackupFile(sampleBackup(NOW));
-    renderApp({ path: "/settings/privacy", backend });
+    renderApp({ path: "/settings/data", backend });
     let dialog = await openImport(user);
     for (const name of ["词典", "规则", "场景", "AI 预设"]) {
       await user.click(within(dialog).getByRole("switch", { name }));
@@ -223,7 +223,7 @@ describe("Settings · 隐私与历史 · 备份与迁移 (docs/dictation.md sect
       .spyOn(backend, "backupImport")
       .mockResolvedValueOnce({ kind: "failed", code: "unavailable" })
       .mockRejectedValueOnce(new Error("backup: 连接已断开"));
-    renderApp({ path: "/settings/privacy", backend });
+    renderApp({ path: "/settings/data", backend });
     const dialog = await openImport(user);
     expect(dialog).toHaveTextContent("来源Office-PC创建时间");
     await user.click(within(dialog).getByRole("button", { name: "导入" }));
@@ -250,8 +250,8 @@ describe("Settings · 隐私与历史 · 备份与迁移 (docs/dictation.md sect
     const opened = vi
       .spyOn(backend, "backupOpen")
       .mockRejectedValueOnce(new Error("对话框无法打开"));
-    renderApp({ path: "/settings/privacy", backend });
-    const section = await screen.findByTestId("privacy-backup");
+    renderApp({ path: "/settings/data", backend });
+    const section = await screen.findByTestId("part-backup");
     const button = within(section).getByRole("button", { name: "导出…" });
     await user.click(button);
     expect(await screen.findByText("无法在所选位置保存备份。")).toBeInTheDocument();
@@ -273,9 +273,9 @@ describe("Settings · 隐私与历史 · 备份与迁移 (docs/dictation.md sect
     const user = userEvent.setup();
     const backend = new MockBackend({ now: () => NOW, history: [] });
     backend.simulateBackupFile(sampleBackup(NOW));
-    renderApp({ path: "/settings/privacy", backend, systemLanguage: "en-US" });
-    const section = await screen.findByTestId("privacy-backup");
-    expect(section).toHaveTextContent("Backup and migration");
+    renderApp({ path: "/settings/data", backend, systemLanguage: "en-US" });
+    const section = await screen.findByTestId("part-backup");
+    expect(section).toHaveTextContent(/^Backup/);
     await user.click(within(section).getByRole("button", { name: "Import…" }));
     const dialog = await screen.findByRole("dialog", { name: "Import a backup" });
     expect(within(dialog).getByTestId("backup-part-history")).toHaveTextContent("6 entries");
@@ -290,7 +290,7 @@ function shown(atMs: number, locale: "zh-CN" | "en" = "zh-CN"): string {
   return formatDateTime(locale, atMs, { dateStyle: "medium", timeStyle: "short" });
 }
 
-describe("Settings · 隐私与历史 · 自动备份 (docs/dictation.md section 4.6.1)", () => {
+describe("Settings · 隐私与数据 · 自动备份 (docs/dictation.md section 4.6.1)", () => {
   it("shows the weekly switch, where the backups go and the latest one, and what else is backed up", async () => {
     const user = userEvent.setup();
     const backend = new MockBackend({
@@ -303,7 +303,7 @@ describe("Settings · 隐私与历史 · 自动备份 (docs/dictation.md section
         },
       },
     });
-    renderApp({ path: "/settings/privacy", backend });
+    renderApp({ path: "/settings/data", backend });
     const section = await screen.findByTestId("privacy-auto-backup");
     expect(section).toHaveTextContent("自动备份");
     expect(section).toHaveTextContent("更新安装前和替换导入前也会自动备份一份");
@@ -338,7 +338,7 @@ describe("Settings · 隐私与历史 · 自动备份 (docs/dictation.md section
   it("更改… moves the backups to a folder that can be written; one that cannot is refused with why", async () => {
     const user = userEvent.setup();
     const backend = new MockBackend({ now: () => NOW });
-    renderApp({ path: "/settings/privacy", backend });
+    renderApp({ path: "/settings/data", backend });
     const section = await screen.findByTestId("privacy-auto-backup");
     expect(within(section).getByTestId("auto-backup-last")).toHaveTextContent("尚未进行自动备份");
     await user.click(within(section).getByRole("button", { name: "更改…" }));
@@ -377,7 +377,7 @@ describe("Settings · 隐私与历史 · 自动备份 (docs/dictation.md section
         failure: { kind: "weekly", at_ms: NOW, detail: "No space left on device (os error 28)" },
       },
     });
-    renderApp({ path: "/settings/privacy", backend });
+    renderApp({ path: "/settings/data", backend });
     const failure = await screen.findByTestId("auto-backup-failure");
     expect(failure).toHaveTextContent(
       `自动备份失败（每周，${shown(NOW)}）：No space left on device (os error 28)`,
@@ -394,7 +394,7 @@ describe("Settings · 隐私与历史 · 自动备份 (docs/dictation.md section
     const user = userEvent.setup();
     const backend = new MockBackend({ now: () => NOW });
     backend.simulateBackupFile(sampleBackup(NOW));
-    renderApp({ path: "/settings/privacy", backend });
+    renderApp({ path: "/settings/data", backend });
     let dialog = await openImport(user);
     await user.click(within(dialog).getByRole("button", { name: "导入" }));
     let done = await screen.findByRole("dialog", { name: "导入完成" });
@@ -421,7 +421,7 @@ describe("Settings · 隐私与历史 · 自动备份 (docs/dictation.md section
     const user = userEvent.setup();
     const backend = new MockBackend({ now: () => NOW });
     backend.simulateBackupFile(sampleBackup(NOW));
-    renderApp({ path: "/settings/privacy", backend });
+    renderApp({ path: "/settings/data", backend });
     const before = backend.peek().history_total;
     const dialog = await openImport(user);
     await user.click(within(dialog).getByRole("radio", { name: "替换" }));
@@ -460,7 +460,7 @@ describe("Settings · 隐私与历史 · 自动备份 (docs/dictation.md section
         failure: { kind: "import", at_ms: NOW, detail: "Access is denied. (os error 5)" },
       },
     });
-    renderApp({ path: "/settings/privacy", backend, systemLanguage: "en-US" });
+    renderApp({ path: "/settings/data", backend, systemLanguage: "en-US" });
     const section = await screen.findByTestId("privacy-auto-backup");
     expect(section).toHaveTextContent("Automatic backups");
     expect(section).toHaveTextContent(

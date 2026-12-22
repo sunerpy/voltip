@@ -12,6 +12,7 @@ import { BackendProvider } from "../../backend/BackendProvider";
 import { I18nProvider } from "../../i18n/I18nProvider";
 import { type FeatureConfirm, FeatureShellProvider, useFeatureShell } from "../shell";
 import { PresetsSection } from "./PresetsSection";
+import { PresetTrialForm } from "./PresetTrialForm";
 import { PRESET_TRY_WAIT_MS, usePresetTrial } from "./usePresetTrial";
 
 const WEEKLY: CustomPreset = {
@@ -158,9 +159,61 @@ describe("PresetsSection (desktop AI 模型 page and phone settings, docs/dictat
       "preset-trial",
     );
     expect(trial).toHaveTextContent(
-      "尚未配置 AI 服务，无法试运行。请在「AI 模型」页添加并设为当前。",
+      "尚未配置 AI 服务，无法试运行。请在「模型与服务」的「AI 模型」页添加并设为当前。",
     );
     expect(within(trial).getByRole("button", { name: "运行" })).toBeDisabled();
+    backend.destroy();
+  });
+});
+
+describe("PresetTrialForm", () => {
+  const form = (backend: MockBackend, preset: string, locale: "zh-CN" | "en" = "zh-CN") => (
+    <BackendProvider backend={backend}>
+      <I18nProvider locale={locale}>
+        <PresetTrialForm source={{ preset }} data-testid="trial" />
+      </I18nProvider>
+    </BackendProvider>
+  );
+
+  it("runs a saved preset by its id on the sample, and drops the answer when another one is chosen", async () => {
+    const user = userEvent.setup();
+    const backend = new MockBackend();
+    const invoke = vi.spyOn(backend, "invoke");
+    const { rerender } = render(form(backend, "proofread"));
+    const trial = await screen.findByRole("region", { name: "试运行" });
+    const run = () => within(trial).getByRole("button", { name: "运行" });
+    await waitFor(() => {
+      expect(run()).toBeEnabled();
+    });
+    await user.clear(within(trial).getByRole("textbox"));
+    expect(run()).toBeDisabled();
+    await user.type(within(trial).getByRole("textbox"), " 你好 ");
+    await user.click(run());
+    expect(invoke).toHaveBeenCalledWith("presets_try", expect.objectContaining({ text: "你好" }));
+    expect(JSON.stringify(invoke.mock.calls.at(-1))).toContain("proofread");
+    expect(
+      await within(trial).findByTestId("preset-trial-result", {}, { timeout: 5_000 }),
+    ).toBeInTheDocument();
+    rerender(form(backend, "prompt"));
+    await waitFor(() => {
+      expect(within(trial).queryByTestId("preset-trial-result")).toBeNull();
+    });
+    backend.destroy();
+  });
+
+  it("regression: the sample follows the interface's language until it is edited", async () => {
+    const user = userEvent.setup();
+    const backend = new MockBackend();
+    const { rerender } = render(form(backend, "proofread"));
+    const sample = () => screen.getByRole<HTMLTextAreaElement>("textbox").value;
+    await screen.findByRole("textbox");
+    expect(sample()).toMatch(/[一-鿿]/);
+    rerender(form(backend, "proofread", "en"));
+    expect(sample()).not.toMatch(/[一-鿿]/);
+    await user.type(screen.getByRole("textbox"), "!");
+    const edited = sample();
+    rerender(form(backend, "proofread"));
+    expect(sample()).toBe(edited);
     backend.destroy();
   });
 });

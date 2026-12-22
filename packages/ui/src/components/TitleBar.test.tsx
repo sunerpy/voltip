@@ -46,7 +46,7 @@ describe("TitleBar", () => {
     expect(search).toHaveAttribute("aria-label", TITLE_BAR_SEARCH_LABEL);
     expect(search).toHaveAttribute("title", "搜索或输入命令 · Ctrl K");
     expect(search).toHaveClass("rounded-pill", "bg-field", "h-12");
-    expect(search).toHaveTextContent("输入命令或页面…");
+    expect(search).toHaveTextContent("输入命令、页面或设置…");
     expect(within(search).getByLabelText("Ctrl K")).toBeInTheDocument();
     expect(search.querySelector("svg[data-icon='search']")).toBeInTheDocument();
     await user.click(search);

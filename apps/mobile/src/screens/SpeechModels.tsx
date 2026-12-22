@@ -46,9 +46,8 @@ export function SpeechModels() {
             aria-label={t("engines.languageLabel")}
             value={settings.language ?? ""}
             onChange={(language) => {
-              const { language: _old, ...rest } = settings;
-              void backend.invoke("settings_set_engines", {
-                engines: language.length > 0 ? { ...rest, language } : rest,
+              void backend.invoke("settings_patch_engines", {
+                patch: { language: language.length > 0 ? language : null },
               });
             }}
             options={languageOptions(t)}

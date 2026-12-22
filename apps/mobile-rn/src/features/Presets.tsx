@@ -1,4 +1,4 @@
-// 预设 on the AI 模型 page (docs/dictation.md §21), `@voltip/ui`'s PresetsSection, PresetEditor and
+// The presets of the AI polish (docs/dictation.md §21), `@voltip/ui`'s PresetsSection, PresetEditor and
 // usePresetTrial on native views: the built-in presets (use, 复制为自定义) and the custom ones (use,
 // edit, delete after a confirmation), and the editor as a full-screen dialog with 试运行 on a
 // sample text (`presets_try`, nothing saved). The checks are `@voltip/shared`'s and the core's.
@@ -30,7 +30,7 @@ import { useI18n, useT } from "../backend/i18n";
 import { useShell } from "../shell";
 import { Button } from "../ui/Button";
 import { FullScreenDialog } from "../ui/FullScreenDialog";
-import { Hint, Mono, RowDivider, Section, SectionTitle, useAppTheme } from "../ui/kit";
+import { Hint, Mono, RowDivider, Section, useAppTheme } from "../ui/kit";
 
 /** How long the editor waits for a `preset_try` answer before it gives up. */
 export const PRESET_TRY_WAIT_MS = 60_000;
@@ -203,7 +203,7 @@ function PresetEditor({
       </View>
       <Section title={t("presets.editor.trial.title")} padded testID="preset-trial">
         <Hint>
-          {ready ? t("presets.editor.trial.help") : t("presets.editor.trial.unavailable")}
+          {ready ? t("presets.editor.trial.help") : t("mobile.settings.trialUnavailable")}
         </Hint>
         <TextInput
           mode="outlined"
@@ -348,7 +348,7 @@ export function PresetsSection() {
   };
   const use = (id: PresetId) => {
     if (id !== current)
-      run(backend.invoke("settings_set_engines", { engines: { ...engines, refine_preset: id } }));
+      run(backend.invoke("settings_patch_engines", { patch: { refine_preset: id } }));
   };
   const copy = (id: BuiltinPreset) => {
     backend.presetsBuiltin().then(
@@ -376,10 +376,9 @@ export function PresetsSection() {
   };
   return (
     <View style={{ gap: 12 }} testID="presets-section">
-      <View style={{ gap: 4, paddingHorizontal: 4 }}>
-        <SectionTitle>{t("presets.section.title")}</SectionTitle>
+      <View style={{ gap: 4 }}>
         <Hint>{t("presets.section.note")}</Hint>
-        <Text variant="bodySmall" testID="presets-current">
+        <Text variant="bodySmall" testID="presets-current" style={{ paddingHorizontal: 4 }}>
           {t("presets.section.current", { name: presetLabel(current, custom, locale) })}
         </Text>
       </View>

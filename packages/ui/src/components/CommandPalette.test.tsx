@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { type CommandItem, CommandPalette, filterCommands } from "./CommandPalette";
 
@@ -90,5 +90,48 @@ describe("CommandPalette", () => {
     expect(run).toHaveBeenCalled();
     const { container } = render(<CommandPalette open={false} items={[]} onClose={vi.fn()} />);
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it("adds what a search finds after the commands, with where it is, and asks for nothing while the field is blank", async () => {
+    const user = userEvent.setup();
+    const open = vi.fn();
+    const search = vi.fn((query: string): CommandItem[] => [
+      {
+        id: "setting-theme",
+        group: "设置",
+        label: "主题",
+        detail: "通用与外观",
+        hint: `找到 ${query}`,
+        run: open,
+      },
+    ]);
+    render(<CommandPalette open items={items()} search={search} onClose={vi.fn()} />);
+    expect(search).not.toHaveBeenCalled();
+    expect(screen.getAllByRole("option")).toHaveLength(5);
+    await user.type(screen.getByRole("combobox"), "  ");
+    expect(search).not.toHaveBeenCalled();
+    await user.type(screen.getByRole("combobox"), "主题");
+    const options = screen.getAllByRole("option");
+    expect(options.map((o) => o.id)).toEqual([
+      "vt-cmd-theme-light",
+      "vt-cmd-theme-dark",
+      "vt-cmd-setting-theme",
+    ]);
+    expect(options[2]).toHaveTextContent("主题通用与外观找到");
+    expect(screen.getByText("3 条结果")).toBeInTheDocument();
+    await user.keyboard("{ArrowUp}{Enter}");
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  it("an input method that is still composing keeps its arrows, its Enter and its Esc", () => {
+    const run = vi.fn();
+    const onClose = vi.fn();
+    render(<CommandPalette open items={items(run)} onClose={onClose} />);
+    const input = screen.getByRole("combobox");
+    for (const key of ["ArrowDown", "Enter", "Escape", "Tab"])
+      fireEvent.keyDown(input, { key, isComposing: true });
+    expect(run).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole("option", { name: /明亮/ })).toHaveAttribute("aria-selected", "true");
   });
 });

@@ -163,7 +163,7 @@ describe("Settings · 本机服务", () => {
   it("the English pane reads the same", async () => {
     renderApp({ path: "/settings/service", systemLanguage: "en-US" });
     const pane = await screen.findByTestId("service-pane");
-    expect(pane).toHaveTextContent("Local service");
+    expect(screen.getByTestId("settings-heading")).toHaveTextContent("Local service");
     expect(
       within(pane).getByRole("switch", { name: "Turn on the local service" }),
     ).toBeInTheDocument();

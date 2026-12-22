@@ -713,8 +713,8 @@ describe("Home page", () => {
   });
 
   // User request 2026-09-30: the device is switched in place. The device name is the menu; 录音来源
-  // 设置… in it opens 设置 › 录音来源.
-  it("regression: the device name opens the device menu, whose 录音来源设置… opens 设置 › 录音来源, and an unplugged choice is named as such", async () => {
+  // 设置… in it opens the source's row in 设置 › 说话.
+  it("regression: the device name opens the device menu, whose 录音来源设置… opens 设置 › 说话 on the source, and an unplugged choice is named as such", async () => {
     const user = userEvent.setup();
     renderApp({ mock: { settings: { microphone: "Blue Yeti" } } });
     expect(await screen.findByTestId("home-mic-missing")).toHaveTextContent(
@@ -730,10 +730,12 @@ describe("Home page", () => {
     expect(missing).toBeDisabled();
     await user.click(within(menu).getByRole("menuitem", { name: "录音来源设置…" }));
     const dialog = await screen.findByRole("dialog", { name: "设置" });
-    expect(
-      within(dialog).getByRole("tab", { name: "录音来源", selected: true }),
-    ).toBeInTheDocument();
-    expect(within(dialog).getByTestId("microphone-pane")).toBeInTheDocument();
+    expect(within(dialog).getByRole("tab", { name: "说话", selected: true })).toBeInTheDocument();
+    const row = dialog.querySelector<HTMLElement>('[data-setting="source"]');
+    expect(row).toBeInTheDocument();
+    await waitFor(() => {
+      expect(row).toContainElement(document.activeElement as HTMLElement | null);
+    });
   });
 
   it("regression: 开始听写 starts a real session and shows the phase; 停止 finishes with the inserted text", async () => {
@@ -1104,7 +1106,7 @@ describe("Home page", () => {
     await waitFor(() => {
       expect(start).toHaveAttribute(
         "title",
-        "语音识别服务商不可用：缺少密钥 · 请在「语音模型」页配置",
+        "语音识别服务商不可用：缺少密钥 · 请在「模型与服务」的「语音模型」页配置",
       );
     });
     expect(screen.getByTestId("home-phase")).toHaveTextContent("缺少密钥");
@@ -1181,7 +1183,7 @@ describe("Home page", () => {
       expect(grid.className).not.toMatch(/(?:^|\s)(?:lg:|xl:)?grid-cols-\[[^\]]*\d+px/);
   });
 
-  it("the AI 润色 toggle writes settings_set_engines and the card follows the core", async () => {
+  it("the AI 润色 toggle writes settings_patch_engines and the card follows the core", async () => {
     const user = userEvent.setup();
     const { backend } = renderApp();
     await screen.findByText("可以开始听写");
@@ -1281,10 +1283,10 @@ describe("Home page", () => {
     );
     expect(screen.getByRole("heading", { name: "历史记录", level: 1 })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /首页/ }));
-    // Settings open as a modal over the page (Shell); 按住说话 lands on the 快捷键 group.
+    // Settings open as a modal over the page (Shell); 按住说话 lands on 说话.
     await user.click(screen.getByRole("button", { name: "按住说话" }));
     const settings = screen.getByRole("dialog", { name: "设置" });
-    expect(within(settings).getByRole("tab", { name: /快捷键/ })).toHaveAttribute(
+    expect(within(settings).getByRole("tab", { name: "说话" })).toHaveAttribute(
       "aria-selected",
       "true",
     );

@@ -27,9 +27,12 @@ use crate::pill_drag::{Rect, clamp_origin};
 pub const SETTINGS_WINDOW: &str = "settings";
 /// Sent to an open settings window for another group (`apps/desktop/src/app/settings-window.ts`).
 pub const SECTION_EVENT: &str = "voltip://settings-section";
-/// The groups the page has (`SETTINGS_SECTIONS` in apps/desktop/src/app/router.tsx).
-pub const SECTIONS: [&str; 12] =
-    ["general", "hotkey", "dictation", "microphone", "scene", "privacy", "service", "mcp", "smart_home", "network", "appearance", "about"];
+/// The settings' pages (`SETTINGS_SECTION_IDS` in packages/shared/src/settings-catalog.ts): the
+/// groups, then 关于与更新.
+pub const SECTIONS: [&str; 6] = ["speak", "ai", "general", "data", "connect", "about"];
+/// The longest place in the settings taken from the page: a group, a page inside it and the setting
+/// to show (`connect/service?focus=service.port`).
+const PLACE_MAX: usize = 96;
 /// Its size in logical pixels: the dialog's (SettingsDialog.tsx, at most 1120 × 660).
 pub const SIZE: (f64, f64) = (1120.0, 660.0);
 /// The smallest it can be made: the 200 px groups beside a form that still reads.
@@ -46,6 +49,15 @@ const PATH_MAX: usize = 256;
 /// Whether 设置 opens in a window of its own here: Windows and Linux.
 pub fn supported() -> bool {
     cfg!(any(target_os = "windows", target_os = "linux"))
+}
+
+/// Whether `place` is one of the settings': a group of [`SECTIONS`], with a page inside it and the
+/// setting to show if any, at most [`PLACE_MAX`] bytes, in the characters such a place is made of.
+pub fn is_place(place: &str) -> bool {
+    let group = place.split(['/', '?']).next().unwrap_or_default();
+    SECTIONS.contains(&group)
+        && place.len() <= PLACE_MAX
+        && place.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'-' | b'.' | b'/' | b'?' | b'='))
 }
 
 /// The page the window loads for `section`.
@@ -333,7 +345,7 @@ pub fn open<R: Runtime>(app: &AppHandle<R>, section: &str, title: &str, owned: b
     if !supported() {
         return Ok(false);
     }
-    if !SECTIONS.contains(&section) {
+    if !is_place(section) {
         return Err(format!("settings_window_open: no such group: {section:?}"));
     }
     let Some(slot) = app.try_state::<SettingsWindowSlot>() else {
@@ -379,9 +391,36 @@ mod tests {
     /// The groups are the page's, each a route of its own.
     #[test]
     fn every_group_has_its_route() {
-        assert_eq!(route_for("dictation"), "index.html#/settings-window/dictation");
+        assert_eq!(route_for("speak"), "index.html#/settings-window/speak");
+        assert_eq!(route_for("connect/service?focus=service.port"), "index.html#/settings-window/connect/service?focus=service.port");
         assert!(SECTIONS.contains(&"general") && SECTIONS.contains(&"about"));
         assert!(!SECTIONS.contains(&"engines"), "a former group is not one");
+    }
+
+    /// A place is a group, with a page inside it and the setting to show when there are any; the
+    /// page maps the names of former groups before it asks, so the shell refuses those too.
+    #[test]
+    fn only_a_place_in_the_settings_is_opened() {
+        for place in SECTIONS.into_iter().chain(["connect/service", "speak?focus=echo", "connect?focus=proxy.mode"]) {
+            assert!(is_place(place), "{place:?}");
+        }
+        let long = format!("general?focus={}", "x".repeat(PLACE_MAX));
+        for place in [
+            "",
+            "engines",
+            "hotkey",
+            "recording",
+            "network/service",
+            "service",
+            "/general",
+            "connect/../x y",
+            "general#x",
+            "general?focus=<b>",
+            "general?focus=a&b=c",
+            &long,
+        ] {
+            assert!(!is_place(place), "{place:?}");
+        }
     }
 
     /// The window opens at the dialog's size, centred over the main window, inside the work area.
@@ -444,15 +483,15 @@ mod tests {
         assert_eq!(size_request(to, f64::NAN), PhysicalSize::new(2240_u32, 1320_u32).into(), "an unknown scale");
     }
 
-    /// The groups are the page's: `SETTINGS_SECTIONS` in router.tsx, in its order. A group added
+    /// The pages are the catalogue's: `SETTINGS_SECTION_IDS` there, in its order. A group added
     /// there and not here would be refused, and 设置 would be the dialog for the rest of the run
     /// (review of 2026-12-03).
     #[test]
     fn the_groups_are_the_pages() {
-        let router = include_str!("../../src/app/router.tsx");
-        let start = router.find("export const SETTINGS_SECTIONS").expect("router.tsx lists SETTINGS_SECTIONS");
-        let list = &router[start..];
-        let list = &list[..list.find("];").expect("the list closes")];
+        let catalog = include_str!("../../../../packages/shared/src/settings-catalog.ts");
+        let start = catalog.find("export const SETTINGS_SECTION_IDS").expect("the catalogue lists SETTINGS_SECTION_IDS");
+        let list = &catalog[start..];
+        let list = &list[..list.find("]").expect("the list closes")];
         let groups: Vec<&str> = list.split('"').skip(1).step_by(2).collect();
         assert_eq!(groups, SECTIONS);
     }
@@ -527,7 +566,7 @@ mod tests {
         let host = std::sync::Arc::new(FakeHost::new(Duration::from_millis(200)));
         let slot = std::sync::Arc::new(SettingsWindowSlot::default());
         let start = std::sync::Arc::new(std::sync::Barrier::new(2));
-        let opens: Vec<_> = ["general", "hotkey"]
+        let opens: Vec<_> = ["general", "recording"]
             .into_iter()
             .map(|section| {
                 let (host, slot, start) = (host.clone(), slot.clone(), start.clone());
@@ -551,11 +590,11 @@ mod tests {
     fn regression_an_open_while_the_page_loads_waits_for_it_and_keeps_the_group() {
         let host = FakeHost::new(Duration::ZERO);
         let slot = SettingsWindowSlot::default();
-        assert_eq!(open_with(&host, &slot, "appearance", "t"), Ok(Opened::Made { window: 1, made: 1 }));
-        assert_eq!(open_with(&host, &slot, "hotkey", "t"), Ok(Opened::Found));
+        assert_eq!(open_with(&host, &slot, "general", "t"), Ok(Opened::Made { window: 1, made: 1 }));
+        assert_eq!(open_with(&host, &slot, "recording", "t"), Ok(Opened::Found));
         assert!(host.revealed.lock().is_empty(), "shown before the page painted");
         assert!(host.asked.lock().is_empty(), "asked a page that is not listening yet");
-        assert_eq!(ready_with(&host, &slot), Some("hotkey".to_owned()));
+        assert_eq!(ready_with(&host, &slot), Some("recording".to_owned()));
         assert_eq!(*host.revealed.lock(), vec![1]);
         // Painted: an open asks the page and brings the window forward.
         assert_eq!(open_with(&host, &slot, "network", "t"), Ok(Opened::Found));

@@ -5,7 +5,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-
 import { setupPageLabel, setupSteps, zhCN } from "@voltip/shared";
 import { MOCK_PROBE_MS, MockBackend } from "@voltip/shared/mock";
 
-import { openTab, renderApp } from "../test/render";
+import { openSettingsGroup, openSettingsRow, openTab, renderApp } from "../test/render";
 
 const LONG = { timeout: MOCK_PROBE_MS * 20 };
 
@@ -20,7 +20,7 @@ describe("the phone's provider sheets", () => {
     const invoke = jest.spyOn(backend, "invoke");
     await renderApp({ backend });
     await openTab("settings");
-    await fireEvent.press(await screen.findByTestId("settings-speech"));
+    await openSettingsRow("settings-speech");
     const groq = await screen.findByTestId("provider-asr-groq");
     // A vendor's card shows its own mark (user request 2026-10-12); the built-in service its icon.
     expect(within(groq).getByTestId("provider-mark-groq")).toBeOnTheScreen();
@@ -64,8 +64,8 @@ describe("the phone's provider sheets", () => {
     await fireEvent.press(within(list).getByTestId("provider-model-option-whisper-x"));
     await fireEvent.press(within(sheet).getByTestId("provider-save"));
     await waitFor(() => {
-      expect(invoke).toHaveBeenCalledWith("settings_set_engines", {
-        engines: expect.objectContaining({ providers: { groq: { asr_model: "whisper-x" } } }),
+      expect(invoke).toHaveBeenCalledWith("settings_patch_engines", {
+        patch: { providers: { groq: { asr_model: "whisper-x" } } },
       });
     });
   });
@@ -86,7 +86,7 @@ describe("the phone's provider sheets", () => {
     });
     await renderApp({ backend });
     await openTab("settings");
-    await fireEvent.press(await screen.findByTestId("settings-ai"));
+    await openSettingsRow("settings-ai");
     await fireEvent.press(await screen.findByTestId("fallback-llm-quota"));
     expect(backend.quotaPagesOpened).toEqual(["aliyun"]);
     const aliyun = await screen.findByTestId("provider-llm-aliyun");
@@ -103,7 +103,7 @@ describe("the phone's provider sheets", () => {
     const backend = new MockBackend({ role: "phone" });
     await renderApp({ backend });
     await openTab("settings");
-    await fireEvent.press(await screen.findByTestId("settings-ai"));
+    await openSettingsRow("settings-ai");
     expect(
       within(await screen.findByTestId("provider-llm-glm")).getByTestId("provider-mark-glm"),
     ).toBeOnTheScreen();
@@ -134,7 +134,7 @@ async function openSheet(
   name: string,
 ) {
   await openTab("settings");
-  await fireEvent.press(await screen.findByTestId(page));
+  await openSettingsRow(page);
   const card = await screen.findByTestId(`provider-${kind}-${provider}`);
   await fireEvent.press(within(card).getByRole("button", { name }));
   return within(await screen.findByTestId("provider-sheet-sheet"));
@@ -343,7 +343,7 @@ describe("a provider's sheet", () => {
     // docs/dictation.md §3.15. The phone shows no live preview, so the built-in service has none.
     await renderApp();
     await openTab("settings");
-    await fireEvent.press(await screen.findByTestId("settings-speech"));
+    await openSettingsRow("settings-speech");
     const abilities = async (id: string) =>
       within(await screen.findByTestId(`provider-asr-${id}`)).queryByTestId(
         `provider-asr-${id}-abilities`,
@@ -443,7 +443,7 @@ describe("the service in use", () => {
     });
     await renderApp({ backend });
     await openTab("settings");
-    await fireEvent.press(await screen.findByTestId("settings-speech"));
+    await openSettingsRow("settings-speech");
     const current = await screen.findByTestId("current-asr");
     expect(current).toHaveTextContent(/^当前：内置服务 · /);
     expect(screen.getByText(/；额度用完时改发给Groq$/)).toBeOnTheScreen();
@@ -458,10 +458,10 @@ describe("the service in use", () => {
     });
   });
 
-  it("docs/dictation.md §21.7: sets the output language on the AI page, and says when the polish is off", async () => {
+  it("docs/dictation.md §21.7: sets the output language in AI 与模型, and says when the polish is off", async () => {
     const { backend } = await renderApp();
     await openTab("settings");
-    await fireEvent.press(await screen.findByTestId("settings-ai"));
+    await openSettingsGroup("ai");
     const row = await screen.findByTestId("output-language");
     expect(row).toHaveTextContent(/跟随原文/);
     expect(screen.queryByTestId("output-language-off")).toBeNull();
@@ -488,7 +488,7 @@ describe("the service in use", () => {
   it("changes the Chinese script, and asks nothing for the one already chosen", async () => {
     const { backend } = await renderApp();
     await openTab("settings");
-    await fireEvent.press(await screen.findByTestId("settings-speech"));
+    await openSettingsGroup("speak");
     const script = within(await screen.findByTestId("chinese-script"));
     const invoke = jest.spyOn(backend, "invoke");
     await fireEvent.press(script.getByText("简体"));

@@ -1,27 +1,22 @@
 import {
   type DeviceView,
   type EngineStatus,
-  type HotkeyStatus,
   type RelayStatus,
-  type ThemeId,
   type Translator,
   type UiState,
   engineReady,
   formatCount,
   enginesReported,
-  hotkeyMethodText,
   modelDisplayName,
   platformLabel,
-  polishNeedsSetup,
   polishStatus,
   polishStatusText,
   relayLabel,
   shortModel,
-  themeName,
   zhT,
 } from "@voltip/shared";
 import type { ToolbarReadout } from "@voltip/ui";
-import { type BackgroundRoute, HOME_ROUTE, type Route, type SettingsSection } from "../app/router";
+import { type BackgroundRoute, HOME_ROUTE, type Route } from "../app/router";
 
 /** `Qwen/Qwen3-ASR-1.7B` → `Qwen3-ASR-1.7B` (`@voltip/shared`, which the phone's pages use too). */
 export { shortModel };
@@ -66,7 +61,7 @@ export function engineReadout(engines: EngineStatus, i18n: Translator = zhT): To
   };
 }
 
-/** The 语音模型 page's readouts: the recognition provider and how the text is inserted. */
+/** 模型与服务 › 语音模型's readouts: the recognition provider and how the text is inserted. */
 function speechReadouts(engines: EngineStatus, i18n: Translator): ToolbarReadout[] {
   const { t } = i18n;
   return [
@@ -81,35 +76,29 @@ function speechReadouts(engines: EngineStatus, i18n: Translator): ToolbarReadout
   ];
 }
 
-/** The AI 模型 page's readouts: whether the clean-up runs, and on which model. */
-function aiReadouts(engines: EngineStatus, i18n: Translator): ToolbarReadout[] {
+/** 模型与服务 › AI 模型's readouts: whether the clean-up runs, and on which model, or what a take gets
+ *  instead (`polishStatus`, docs/dictation.md §3.19). */
+function aiReadouts(state: UiState, i18n: Translator): ToolbarReadout[] {
   const { t } = i18n;
-  const status = polishStatus(engines);
-  // docs/dictation.md §3.19: on, and nothing to run it.
-  const setup = polishNeedsSetup(status);
-  return [
-    {
-      label: t("page.readout.polish"),
-      value: setup
-        ? polishStatusText(status, t).label
-        : engines.refine_enabled
-          ? t("page.readout.polishOn", { model: shortModel(engines.refine_model) })
-          : t("page.readout.polishOff"),
-      lamp: setup ? "warn" : engines.refine_enabled ? "ok" : "idle",
-    },
-  ];
+  const { engines } = state;
+  const status = polishStatus(state);
+  const label = t("page.readout.polish");
+  if (status.state === "off") return [{ label, value: t("page.readout.polishOff"), lamp: "idle" }];
+  if (status.state === "ready" || !enginesReported(engines))
+    return [
+      {
+        label,
+        value: t("page.readout.polishOn", { model: shortModel(engines.refine_model) }),
+        lamp: "ok",
+      },
+    ];
+  const { label: value, detail: title } = polishStatusText(status, i18n);
+  return [{ label, value, title, lamp: "warn" }];
 }
 
 /** Title-bar readout for the microphone the native meter is on (`microphoneReadoutValue`). */
 export function microphoneReadout(value: string, i18n: Translator = zhT): ToolbarReadout {
   return { label: i18n.t("shell.readout.microphone"), value };
-}
-
-/** Toolbar readout for the hotkey pane: the shell's shortcut method, or the registration failure. */
-export function hotkeyBackendReadout(status: HotkeyStatus, i18n: Translator = zhT): string {
-  if (status.error) return i18n.t("page.hotkeyBackend.failed");
-  if (status.backend.length === 0) return i18n.t("page.hotkeyBackend.notReported");
-  return hotkeyMethodText(status.backend);
 }
 
 function devicesReadouts(
@@ -134,64 +123,6 @@ function devicesReadouts(
   ];
 }
 
-/** Mono readouts in the settings dialog header (hotkey, appearance, scenes); the title bar keeps
- *  describing the page beneath. */
-export function settingsReadouts(
-  section: SettingsSection,
-  state: UiState,
-  appearance: { resolvedTheme: ThemeId; density: string; fontSizePx: number },
-  i18n: Translator = zhT,
-): ToolbarReadout[] {
-  const { t, locale } = i18n;
-  switch (section) {
-    case "hotkey":
-      return [
-        {
-          label: t("page.settingsReadout.hotkey"),
-          value: state.settings.hotkey.replaceAll("+", " "),
-        },
-        {
-          label: t("page.settingsReadout.backend"),
-          value: hotkeyBackendReadout(state.hotkey, i18n),
-        },
-      ];
-    case "appearance":
-      return [
-        {
-          label: t("page.settingsReadout.theme"),
-          value: `${themeName(appearance.resolvedTheme, locale)} · ${state.settings.follow_system_theme ? t("theme.followSystem") : t("theme.notFollowing")}`,
-        },
-        {
-          label: t("page.settingsReadout.density"),
-          value: `${appearance.density === "compact" ? t("page.settingsReadout.compact") : t("page.settingsReadout.default")} · ${appearance.fontSizePx} px`,
-        },
-      ];
-    case "scene": {
-      const onOff = (on: boolean) =>
-        on ? t("page.settingsReadout.on") : t("page.settingsReadout.off");
-      const sharing = state.settings.context_sharing;
-      return [
-        {
-          label: t("page.settingsReadout.scenes"),
-          value: t("page.settingsReadout.scenesValue", {
-            n: state.scenes.length,
-            enabled: state.scenes.filter((s) => s.enabled).length,
-          }),
-        },
-        {
-          label: t("page.settingsReadout.context"),
-          value: t("page.settingsReadout.contextValue", {
-            app: onOff(sharing.app_name),
-            title: onOff(sharing.window_title),
-          }),
-        },
-      ];
-    }
-    default:
-      return [];
-  }
-}
-
 const ONBOARDING_STEP_KEYS = ["permissions", "hotkey", "engine", "trial"] as const;
 
 export interface PageMetaExtras {
@@ -201,8 +132,7 @@ export interface PageMetaExtras {
 
 /** Title and human-readable readouts for each route. The settings and feedback dialogs float over
  *  `background`, so a dialog route describes that page, not itself. The title bar's subtitle shows
- *  only the speech model and the microphone (home: today's summary instead); the page readouts here
- *  feed the settings header and tests. */
+ *  only the speech model and the microphone (home: today's summary instead). */
 export function pageMeta(
   route: Route,
   state: UiState,
@@ -271,13 +201,13 @@ export function pageMeta(
       return { title: t("page.title.usage"), readouts: [engineReadout(state.engines, i18n)] };
     case "speech":
       return {
-        title: t("page.title.speech"),
+        title: t("page.title.models"),
         readouts: speechReadouts(state.engines, i18n),
       };
     case "ai":
       return {
-        title: t("page.title.ai"),
-        readouts: aiReadouts(state.engines, i18n),
+        title: t("page.title.models"),
+        readouts: aiReadouts(state, i18n),
       };
     case "feedback":
     case "settings":

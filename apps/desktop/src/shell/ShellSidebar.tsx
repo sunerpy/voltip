@@ -13,7 +13,7 @@ import {
 } from "@voltip/ui";
 import { type TFunction, formatCount, pendingRules, relayLabel, relayTooOld } from "@voltip/shared";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { AI_ROUTE, type Route, SPEECH_ROUTE, isDialogRoute } from "../app/router";
+import { type Route, SETTINGS_ROUTE, SPEECH_ROUTE, isDialogRoute } from "../app/router";
 import { useUpdateAction } from "../features/update/useUpdateAction";
 import { SidebarUsage } from "../features/usage/SidebarUsage";
 import type { SidebarLayoutControls } from "./sidebar-layout";
@@ -24,8 +24,8 @@ function count(n: number): { count?: string } {
   return n > 0 ? { count: formatCount(n) } : {};
 }
 
-/** Sidebar groups: 工作台 (the content) and 语音输入 (where the voice comes from and what turns it
- *  into text). The history, dictionary and rule counts are the core's lists, never a fixture; rules
+/** Sidebar groups: 工作台 (the content) and 语音输入 (what turns the voice into text, and the phones
+ *  it may come from; 语音模型 and AI 模型 are two views of 模型与服务, docs/frontend.md §4). The history, dictionary and rule counts are the core's lists, never a fixture; rules
  *  an AI tool created that wait for approval put an amber dot before the rule count (§25). */
 export function navGroups(
   counts: { history: number; dictionary: number; rules: number; pendingRules?: number },
@@ -55,15 +55,14 @@ export function navGroups(
     {
       title: t("shell.nav.voice"),
       items: [
-        { id: "speech", label: t("shell.nav.speech"), icon: "wave" },
-        { id: "ai", label: t("shell.nav.ai"), icon: "wand" },
+        { id: "models", label: t("shell.nav.models"), icon: "cpu" },
         { id: "devices", label: t("shell.nav.devices"), icon: "phone" },
       ],
     },
   ];
 }
 
-export const ALL_NAV_IDS = ["home", "history", "dictionary", "rules", "speech", "ai", "devices"];
+export const ALL_NAV_IDS = ["home", "history", "dictionary", "rules", "models", "devices"];
 
 /** The sidebar entry a route lights up: every entry but 设置 and 反馈 is a page of the main layout
  *  (user feedback and decision 2026-09-28), so a page lights up its own entry; 设置 and 反馈 are
@@ -71,6 +70,7 @@ export const ALL_NAV_IDS = ["home", "history", "dictionary", "rules", "speech", 
 export function navIdFor(route: Route): string {
   if (route.name === "onboarding" || route.name === "overlay" || route.name === "notfound")
     return "home";
+  if (route.name === "speech" || route.name === "ai") return "models";
   return route.name;
 }
 
@@ -81,10 +81,8 @@ export function routeForNav(id: string): Route {
     case "rules":
     case "devices":
       return { name: id };
-    case "speech":
+    case "models":
       return SPEECH_ROUTE;
-    case "ai":
-      return AI_ROUTE;
     default:
       return { name: "home" };
   }
@@ -300,7 +298,7 @@ export function ShellSidebar({
             disabled={onboarding}
             data-testid="sidebar-settings"
             onClick={() => {
-              navigate({ name: "settings", section: "general" });
+              navigate(SETTINGS_ROUTE);
               setPreview(false);
             }}
           />

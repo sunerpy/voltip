@@ -29,6 +29,7 @@ use crate::dictation::{
     DictationEngine, DictationError, DictationPhase, DictationPorts, DictationStatus, LevelFrame, MAX_DONE_DWELL_MS, MIN_DONE_DWELL_MS, RefineHints,
     SelectionTiming, TakeKind,
 };
+use crate::engine_patch::EngineSettingsPatch;
 use crate::engines::{
     BuiltIn, EngineSettings, EngineStatus, FallbackSettings, GlossaryRoute, MAX_FALLBACK_MODELS, MAX_LOCAL_THREADS, ProviderId, ResolvedEngines, ServiceKind,
     UserSecrets,
@@ -534,6 +535,10 @@ pub enum CoreCommand {
     },
     /// Replace `Settings.engines`; clients are rebuilt and `Engines` re-emitted.
     SetEngines(EngineSettings),
+    /// Change some fields of `Settings.engines` and leave the others as they are now: what the
+    /// interface sends for one setting, whose copy of the others may be older. Checked, saved and
+    /// answered as [`Self::SetEngines`].
+    PatchEngines(EngineSettingsPatch),
     /// Forget which `kind` models ran out of quota (docs/dictation.md §3.5, 重新检查): the next
     /// request starts from the selected model again.
     ResetQuota(ServiceKind),
@@ -867,7 +872,7 @@ pub enum CoreCommand {
 }
 
 /// 试一试 without an AI service (docs/dictation.md §21).
-pub const PRESET_TRY_UNCONFIGURED: &str = "尚未配置 AI 服务，无法试运行预设。请在「AI 模型」页添加并设为当前";
+pub const PRESET_TRY_UNCONFIGURED: &str = concat!("尚未配置 AI 服务，无法试运行预设。请在", crate::engines::models_page!("AI 模型"), "添加并设为当前");
 
 /// Everything the actor loop listens to.
 struct Inbox {
@@ -2001,6 +2006,7 @@ impl Runtime {
                 self.set_activation(activation, hold_threshold_ms, extra_recording_ms)
             }
             CoreCommand::SetEngines(engines) => self.set_engines(engines),
+            CoreCommand::PatchEngines(patch) => self.patch_engines(&patch),
             CoreCommand::SetProviderKey { provider, kind, value } => self.set_provider_key(provider, kind, value),
             CoreCommand::ResetQuota(kind) => {
                 // The ledger's change re-sends the status (`quota_rx` above).
@@ -2247,6 +2253,16 @@ impl Runtime {
     /// The catalogue id the settings select in local mode.
     fn selected_local_model(engines: &EngineSettings) -> String {
         engines.local_model.as_deref().map(str::trim).filter(|s| !s.is_empty()).unwrap_or(DEFAULT_LOCAL_MODEL_ID).to_owned()
+    }
+
+    /// The changed fields over the settings as they are now, then as any other change of them. A
+    /// patch that names nothing is done at once: nothing is written, and the clients stay.
+    fn patch_engines(&mut self, patch: &EngineSettingsPatch) -> Result<(), CoreError> {
+        if patch.is_empty() {
+            return Ok(());
+        }
+        let engines = patch.apply(&self.settings.engines).map_err(CoreError::Invalid)?;
+        self.set_engines(engines)
     }
 
     fn set_engines(&mut self, engines: EngineSettings) -> Result<(), CoreError> {

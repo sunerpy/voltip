@@ -1,14 +1,12 @@
-import { type UiState, createTranslator, emptyEngineStatus } from "@voltip/shared";
-import { MOCK_HOTKEY_BACKEND, MockBackend, sampleDevices } from "@voltip/shared/mock";
-import { type Route, SETTINGS_SECTIONS } from "../app/router";
 import {
-  type PageMetaExtras,
-  engineReadout,
-  hotkeyBackendReadout,
-  pageMeta,
-  settingsReadouts,
-  shortModel,
-} from "./page-meta";
+  SETTINGS_SECTION_IDS,
+  type UiState,
+  createTranslator,
+  emptyEngineStatus,
+} from "@voltip/shared";
+import { MockBackend, sampleDevices } from "@voltip/shared/mock";
+import type { Route } from "../app/router";
+import { type PageMetaExtras, engineReadout, pageMeta, shortModel } from "./page-meta";
 
 const extras: PageMetaExtras = { microphone: "Fifine K669" };
 const EN = createTranslator("en");
@@ -20,7 +18,7 @@ function stateWith(overrides: Partial<UiState> = {}): UiState {
 describe("pageMeta", () => {
   it("regression: a settings route describes the page beneath the dialog, not the dialog", () => {
     const state = stateWith();
-    for (const section of SETTINGS_SECTIONS) {
+    for (const section of SETTINGS_SECTION_IDS) {
       const route: Route = { name: "settings", section };
       // Without a background the router's default (home) applies.
       expect(pageMeta(route, state, extras)).toEqual(pageMeta({ name: "home" }, state, extras));
@@ -36,7 +34,7 @@ describe("pageMeta", () => {
       }
     }
     expect(
-      pageMeta({ name: "settings", section: "hotkey" }, state, extras, { name: "devices" }).title,
+      pageMeta({ name: "settings", section: "speak" }, state, extras, { name: "devices" }).title,
     ).toBe("手机");
   });
 
@@ -204,18 +202,12 @@ describe("pageMeta in English", () => {
       const meta = pageMeta(route, state, extras, { name: "devices" }, EN);
       expect(JSON.stringify(meta)).not.toMatch(/[一-鿿]/);
     }
-    expect(
-      JSON.stringify(
-        settingsReadouts(
-          "hotkey",
-          state,
-          { resolvedTheme: "warm", density: "compact", fontSizePx: 15 },
-          EN,
-        ),
-      ),
-    ).not.toMatch(/[一-鿿]/);
-    expect(pageMeta({ name: "speech" }, state, extras, undefined, EN).title).toBe("Speech models");
-    expect(pageMeta({ name: "ai" }, state, extras, undefined, EN).title).toBe("AI models");
+    expect(pageMeta({ name: "speech" }, state, extras, undefined, EN).title).toBe(
+      "Models and services",
+    );
+    expect(pageMeta({ name: "ai" }, state, extras, undefined, EN).title).toBe(
+      "Models and services",
+    );
     // The 反馈 dialog, like 设置, describes the page beneath it.
     expect(pageMeta({ name: "feedback" }, state, extras, { name: "devices" }, EN).title).toBe(
       "Phone",
@@ -242,69 +234,12 @@ describe("pageMeta in English", () => {
     expect(pageMeta({ name: "history" }, state, extras, undefined, EN).readouts[0]?.value).toBe(
       `${state.history_total} / 20,000 entries`,
     );
-    expect(
-      settingsReadouts(
-        "appearance",
-        state,
-        { resolvedTheme: "warm", density: "compact", fontSizePx: 15 },
-        EN,
-      ),
-    ).toEqual([
-      { label: "Theme", value: "Warm · Not following system" },
-      { label: "Density", value: "Compact · 15 px" },
-    ]);
-    expect(hotkeyBackendReadout({ pressed: false, capturing: false, backend: "" }, EN)).toBe(
-      "Detecting…",
-    );
   });
 });
 
-describe("hotkeyBackendReadout", () => {
-  it("regression: names the system and the Linux session, never the library or the system call, and names failures", () => {
-    expect(
-      hotkeyBackendReadout({
-        pressed: false,
-        capturing: false,
-        backend: "global-shortcut · Windows · RegisterHotKey",
-        registered: "Ctrl+Alt+Space",
-      }),
-    ).toBe("Windows");
-    expect(
-      hotkeyBackendReadout({
-        pressed: false,
-        capturing: false,
-        backend: "global-shortcut · macOS · Carbon",
-      }),
-    ).toBe("macOS");
-    expect(
-      hotkeyBackendReadout({
-        pressed: false,
-        capturing: false,
-        backend: "global-shortcut · Linux · Wayland",
-      }),
-    ).toBe("Linux · Wayland");
-    expect(hotkeyBackendReadout({ pressed: false, capturing: false, backend: "mock" })).toBe(
-      "mock",
-    );
-    expect(hotkeyBackendReadout({ pressed: false, capturing: false, backend: "" })).toBe("检测中…");
-    expect(
-      hotkeyBackendReadout({
-        pressed: false,
-        capturing: false,
-        backend: "global-shortcut · Linux · X11",
-        error: "已被占用",
-      }),
-    ).toBe("未能生效");
-  });
-});
-
-describe("settingsReadouts", () => {
-  const appearance = { resolvedTheme: "warm" as const, density: "compact", fontSizePx: 15 };
-
-  it("gives the dialog header the hotkey and appearance readouts and nothing for the brief groups", () => {
+describe("pageMeta for 语音模型 and AI 模型", () => {
+  it("describes the page: the recognition with its lamp and the injection; the polish state", () => {
     const state = stateWith();
-    // 语音模型 / AI 模型 are pages now: their readouts describe the page (the ASR with its token
-    // lamp and the injection; the polish state).
     expect(pageMeta({ name: "speech" }, state, extras).readouts).toEqual([
       {
         label: "语音模型",
@@ -326,25 +261,6 @@ describe("settingsReadouts", () => {
     ]);
     expect(pageMeta({ name: "ai" }, off, extras).readouts.map((r) => r.value)).toEqual(["关"]);
     expect(pageMeta({ name: "feedback" }, state, extras).title).toBe("首页");
-    expect(settingsReadouts("hotkey", state, appearance)).toEqual([
-      { label: "快捷键", value: "Ctrl Alt Space" },
-      { label: "快捷键方式", value: MOCK_HOTKEY_BACKEND },
-    ]);
-    expect(settingsReadouts("appearance", state, appearance)).toEqual([
-      { label: "主题", value: "暖纸 · 不跟随系统" },
-      { label: "密度", value: "紧凑 · 15 px" },
-    ]);
-    const following = stateWith({
-      settings: { ...state.settings, follow_system_theme: true },
-    });
-    expect(
-      settingsReadouts("appearance", following, { ...appearance, density: "default" })[0]?.value,
-    ).toBe("暖纸 · 跟随系统");
-    expect(
-      settingsReadouts("appearance", following, { ...appearance, density: "default" })[1]?.value,
-    ).toBe("默认 · 15 px");
-    for (const section of ["general", "privacy", "about"] as const)
-      expect(settingsReadouts(section, state, appearance)).toEqual([]);
   });
 });
 

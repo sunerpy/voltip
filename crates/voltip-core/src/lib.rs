@@ -11,6 +11,7 @@ pub mod backup;
 mod channel;
 pub mod connectivity;
 pub mod dictation;
+pub mod engine_patch;
 pub mod engines;
 pub mod history;
 pub mod home;
@@ -46,6 +47,7 @@ pub use dictation::{
     AsrNote, DEFAULT_DONE_DWELL_MS, DictationError, DictationPhase, DictationPorts, DictationStatus, FailureCode, ForegroundApp, ForegroundProbe, LiveText,
     LocalFailure, MAX_DONE_DWELL_MS, MAX_EDIT_SELECTION_CHARS, MIN_DONE_DWELL_MS, ProcessingStage, RefineFailure, Segment, SelectionTiming, TakeKind,
 };
+pub use engine_patch::EngineSettingsPatch;
 pub use engines::{
     BuiltIn, ChatOptions, ChatThinking, ChineseScript, ClipboardAfter, CredentialFieldStatus, CredentialSetStatus, EngineIssue, EngineSettings, EngineStatus,
     FallbackModel, FallbackModelStatus, FallbackPlan, FallbackRow, FallbackRowState, FallbackSettings, FallbackSkip, FallbackStatus, FallbackTarget,

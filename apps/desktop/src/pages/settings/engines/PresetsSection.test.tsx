@@ -27,10 +27,10 @@ async function section() {
   return screen.findByTestId("presets-section");
 }
 
-describe("AI 模型 · 预设 (docs/dictation.md section 21)", () => {
+describe("Settings · AI 润色 · 预设 (docs/dictation.md section 21)", () => {
   it("lists the built-in presets with the current one selected; choosing a card saves refine_preset", async () => {
     const user = userEvent.setup();
-    const { backend } = renderApp({ path: "/ai" });
+    const { backend } = renderApp({ path: "/settings/polish" });
     const presets = await section();
     const builtin = within(presets).getByRole("listbox", { name: "内置预设" });
     const cards = within(builtin).getAllByRole("option");
@@ -62,7 +62,7 @@ describe("AI 模型 · 预设 (docs/dictation.md section 21)", () => {
 
   it("复制为自定义 opens the editor on the built-in text; the saved copy can be used, edited, and deleted after a confirmation", async () => {
     const user = userEvent.setup();
-    const { backend } = renderApp({ path: "/ai" });
+    const { backend } = renderApp({ path: "/settings/polish" });
     const presets = await section();
     const builtin = within(presets).getByRole("listbox", { name: "内置预设" });
     const promptCard = within(builtin).getAllByRole("option")[1] as HTMLElement;
@@ -113,7 +113,7 @@ describe("AI 模型 · 预设 (docs/dictation.md section 21)", () => {
 
   it("the editor checks the name and the prompt like the core, counts the prompt, and 试运行 shows the clean-up's answer", async () => {
     const user = userEvent.setup();
-    const { backend } = renderApp({ path: "/ai", mock: { presets: [WEEKLY] } });
+    const { backend } = renderApp({ path: "/settings/polish", mock: { presets: [WEEKLY] } });
     const presets = await section();
     await user.click(within(presets).getByRole("button", { name: "新建预设" }));
     const dialog = await screen.findByRole("dialog", { name: "新建预设" });
@@ -163,14 +163,14 @@ describe("AI 模型 · 预设 (docs/dictation.md section 21)", () => {
 
   it("without an AI polish service the trial run is unavailable and says why", async () => {
     const user = userEvent.setup();
-    renderApp({ path: "/ai", mock: { builtIn: {} } });
+    renderApp({ path: "/settings/polish", mock: { builtIn: {} } });
     const presets = await section();
     await user.click(within(presets).getByRole("button", { name: "新建预设" }));
     const trial = within(await screen.findByRole("dialog", { name: "新建预设" })).getByTestId(
       "preset-trial",
     );
     expect(trial).toHaveTextContent(
-      "尚未配置 AI 服务，无法试运行。请在「AI 模型」页添加并设为当前。",
+      "尚未配置 AI 服务，无法试运行。请在「模型与服务」的「AI 模型」页添加并设为当前。",
     );
     expect(within(trial).getByRole("button", { name: "运行" })).toBeDisabled();
   });

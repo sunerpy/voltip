@@ -24,9 +24,9 @@ import { PresetEditor } from "./PresetEditor";
 
 type Editing = { preset: CustomPreset } | { initial?: PresetDraft };
 
-/** 预设 on the AI 模型 page, on the desktop and the phone (docs/dictation.md §21): the built-in presets (use, 复制为自定义) and
+/** 预设 on the AI 润色 page (the phone's AI 模型 page) (docs/dictation.md §21): the built-in presets (use, 复制为自定义) and
  *  the custom ones (use, edit, delete after a confirmation), with the editor dialog. Choosing a card
- *  saves `refine_preset` through `settings_set_engines` with the rest of the engine settings. */
+ *  saves `refine_preset` through `settings_patch_engines`. */
 export function PresetsSection() {
   const { backend } = useBackend();
   const { t, locale } = useI18n();
@@ -45,7 +45,7 @@ export function PresetsSection() {
   };
   const use = (id: PresetId) => {
     if (id !== current)
-      run(backend.invoke("settings_set_engines", { engines: { ...engines, refine_preset: id } }));
+      run(backend.invoke("settings_patch_engines", { patch: { refine_preset: id } }));
   };
   const copy = (id: BuiltinPreset) => {
     backend.presetsBuiltin().then(
@@ -78,6 +78,7 @@ export function PresetsSection() {
     <SettingsSection
       title={t("presets.section.title")}
       description={t("presets.section.note")}
+      anchor="presets"
       data-testid="presets-section"
       aside={
         <span

@@ -1,9 +1,9 @@
-// 设置 › 历史记录 on the phone (docs/dictation.md §4, §20.7): whether takes are recorded, how many are
+// 设置 › 隐私与数据 on the phone (docs/dictation.md §4, §20.7): whether takes are recorded, how many are
 // kept, and 清空历史 after asking.
 import { fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 import { type HistoryEntry, defaultSettings } from "@voltip/shared";
 
-import { openTab, renderApp } from "../test/render";
+import { openTab, renderApp } from "../../test/render";
 
 function entry(n: number): HistoryEntry {
   return {
@@ -25,10 +25,10 @@ function entry(n: number): HistoryEntry {
 async function openFromHistory() {
   await openTab("history");
   await fireEvent.press(await screen.findByTestId("phone-history-retention"));
-  return within(await screen.findByTestId("phone-history-settings"));
+  return within(await screen.findByTestId("phone-settings-data"));
 }
 
-describe("设置 › 历史记录", () => {
+describe("设置 › 隐私与数据", () => {
   it("stops recording, keeps fewer and clears after asking; 记录 says what is kept", async () => {
     const { backend } = await renderApp({ mock: { history: [entry(1), entry(2), entry(3)] } });
     await openTab("history");
@@ -36,7 +36,7 @@ describe("设置 › 历史记录", () => {
       await screen.findByText("保留最近 20,000 条，超出后自动删除最早的记录。"),
     ).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId("phone-history-retention"));
-    const page = within(await screen.findByTestId("phone-history-settings"));
+    const page = within(await screen.findByTestId("phone-settings-data"));
     expect(page.getByText("3 / 20,000 条")).toBeOnTheScreen();
     const record = page.getByRole("switch", { name: /保存听写历史/ });
     expect(record).toBeChecked();

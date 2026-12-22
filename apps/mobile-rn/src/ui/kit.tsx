@@ -9,15 +9,20 @@ import {
   type ComponentProps,
   type ReactNode,
   isValidElement,
+  useCallback,
   useEffect,
+  useMemo,
+  useRef,
   useState,
 } from "react";
 import {
   Animated,
+  type HostInstance,
   KeyboardAvoidingView,
   type LayoutChangeEvent,
   Platform,
   ScrollView,
+  type ScrollViewInstance,
   type StyleProp,
   StyleSheet,
   type TextStyle,
@@ -41,6 +46,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, Ellipse, RadialGradient, Stop } from "react-native-svg";
 
 import type { AppTheme } from "../theme/themes";
+import { AnchorsContext, type PageFocus } from "./anchors";
 import { besideRail, isRailWindow } from "./rail";
 
 export const useAppTheme = () => useTheme<AppTheme>();
@@ -98,18 +104,22 @@ export function rgba(hex: string, alpha: number): string {
  *  page's blocks keep a phone's reading width, centred (docs/mobile-rn.md §5). */
 export const PAGE_MAX_WIDTH = 720;
 
+/** The room left above a row a page scrolls to: its part's title stays in view. */
+const REVEAL_ABOVE = 72;
+
 /** A screen's scrolling body: 16 dp from the edges and from the system's side insets (a phone on
  *  its side has its navigation bar and camera cutout there), its blocks 16 dp apart in a column at
  *  most [PAGE_MAX_WIDTH] wide, scrolled clear of the keyboard. A tab's page (board 03) starts under
  *  the status bar with its own title, runs under the floating tab dock, and on the glass pair shows
  *  the aurora behind it; on a phone on its side the tabs are a rail at the left ([isRailWindow]),
- *  and the page starts beside it. */
+ *  and the page starts beside it. Opened with `focus`, it scrolls to that row (`Anchor`). */
 export function Page({
   children,
   testID,
   onEndReached,
   gap = 16,
   title,
+  focus,
 }: {
   children: ReactNode;
   testID?: string;
@@ -118,6 +128,8 @@ export function Page({
   gap?: number;
   /** A tab's own title block ([TabTitle]), first on the page. */
   title?: ReactNode;
+  /** The row the page was opened for. */
+  focus?: PageFocus | undefined;
 }) {
   const theme = useAppTheme();
   // A page pushed on the stack runs to the bottom of the screen (edge to edge): its end stays above
@@ -129,12 +141,25 @@ export function Page({
   const rail = inTabs && isRailWindow(window.width, window.height);
   // Beside the rail the end stays above the navigation bar, as on a pushed page.
   const bottom = inTabs && !rail ? dock : insets.bottom;
+  const scroll = useRef<ScrollViewInstance>(null);
+  const column = useRef<HostInstance>(null);
+  const reveal = useCallback((row: HostInstance) => {
+    if (column.current === null) return;
+    row.measureLayout(column.current, (_x, y) => {
+      scroll.current?.scrollTo({
+        y: Math.max(0, y + styles.page.padding - REVEAL_ABOVE),
+        animated: false,
+      });
+    });
+  }, []);
+  const anchors = useMemo(() => ({ focus, reveal }), [focus, reveal]);
   return (
     <KeyboardAvoidingView
       style={{ flex: 1, backgroundColor: theme.colors.background }}
       behavior={Platform.OS === "ios" ? "padding" : undefined}>
       {inTabs && <Aurora />}
       <ScrollView
+        ref={scroll}
         testID={testID}
         style={{ flex: 1 }}
         contentContainerStyle={[
@@ -157,10 +182,13 @@ export function Page({
               }
         }>
         <View
+          ref={column}
           style={[styles.column, { gap }]}
           testID={testID === undefined ? undefined : `${testID}-column`}>
-          {title}
-          {children}
+          <AnchorsContext.Provider value={anchors}>
+            {title}
+            {children}
+          </AnchorsContext.Provider>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -247,6 +275,7 @@ export function Segmented<T extends string>({
   value,
   onChange,
   label,
+  oneLine = false,
   disabled = false,
   testID,
 }: {
@@ -254,6 +283,9 @@ export function Segmented<T extends string>({
   value: T;
   onChange: (value: T) => void;
   label: string;
+  /** Labels that hold a name someone chose, of any length, are cut to one line; the others take
+   *  the lines they need. */
+  oneLine?: boolean;
   disabled?: boolean;
   testID?: string;
 }) {
@@ -300,12 +332,13 @@ export function Segmented<T extends string>({
                 />
               )}
               <Text
-                numberOfLines={1}
+                numberOfLines={oneLine ? 1 : undefined}
                 style={{
                   flexShrink: 1,
                   fontSize: 13,
                   lineHeight: 18,
                   fontWeight: "500",
+                  textAlign: "center",
                   color: chosen ? theme.colors.onSurface : theme.colors.onSurfaceVariant,
                 }}>
                 {option.label}
@@ -429,6 +462,22 @@ export function SectionTitle({
   );
 }
 
+/** A part of a settings page (`SETTINGS_PARTS`): its name over its cards. */
+export function Part({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+  const theme = useAppTheme();
+  return (
+    <View style={{ gap: 12 }} testID={`part-${id}`}>
+      <Text
+        variant="titleMedium"
+        accessibilityRole="header"
+        style={{ color: theme.colors.onBackground, paddingHorizontal: 4 }}>
+        {title}
+      </Text>
+      {children}
+    </View>
+  );
+}
+
 /** A group of rows: its title, the rows on one card with a hairline, dividers between them, a note
  *  under it. */
 export function Section({
@@ -507,29 +556,49 @@ export function Rows({ children }: { children: ReactNode }) {
 
 type ListIcon = ComponentProps<typeof List.Icon>["icon"];
 
-/** A row that opens a page: icon, title, a one-line description, a chevron. */
+/** A row's text is never cut: at a large font size it takes the lines it needs. */
+const ALL_LINES = 0;
+
+/** A row that opens a page: icon, title, what the page is set to, a chevron. */
 export function NavRow({
   icon,
   title,
   description,
+  note,
   onPress,
   testID,
   disabled,
 }: {
   icon?: ListIcon;
   title: string;
-  description?: string;
+  description?: string | undefined;
+  /** Something that needs attention there, in the warning colour. */
+  note?: string | undefined;
   onPress: () => void;
   testID?: string;
   disabled?: boolean;
 }) {
+  const theme = useAppTheme();
   return (
     <List.Item
       testID={testID}
       title={title}
-      titleNumberOfLines={2}
-      description={description}
-      descriptionNumberOfLines={2}
+      titleNumberOfLines={ALL_LINES}
+      description={
+        note === undefined
+          ? description
+          : ({ color, fontSize }) => (
+              <>
+                {description !== undefined && (
+                  <Text style={{ color, fontSize }}>{description}</Text>
+                )}
+                <Text variant="bodySmall" style={{ color: theme.voltip.warning }}>
+                  {note}
+                </Text>
+              </>
+            )
+      }
+      descriptionNumberOfLines={ALL_LINES}
       disabled={disabled}
       onPress={onPress}
       accessibilityRole="button"
@@ -561,10 +630,9 @@ export function SwitchRow({
     <List.Item
       testID={testID}
       title={title}
-      titleNumberOfLines={2}
+      titleNumberOfLines={ALL_LINES}
       description={description}
-      // The system's largest text takes about twice the lines.
-      descriptionNumberOfLines={8}
+      descriptionNumberOfLines={ALL_LINES}
       disabled={disabled}
       onPress={() => {
         onValueChange(!value);
@@ -920,7 +988,8 @@ export const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
-    paddingHorizontal: 12,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
   },
   thumbFlat: { borderWidth: StyleSheet.hairlineWidth },
   chip: {

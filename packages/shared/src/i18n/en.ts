@@ -110,7 +110,7 @@ export const en: Messages = {
       page: "Page {n}",
     },
     palette: {
-      placeholder: "Type a command or page…",
+      placeholder: "Type a command, page or setting…",
       label: "Command menu",
       noMatch: "No matching command",
       tryHint: "Try theme / dictate / rules",
@@ -210,7 +210,6 @@ export const en: Messages = {
       graphite: "Instrument",
     },
     followSystem: "Follow system",
-    notFollowing: "Not following system",
   },
   platform: { other: "Other" },
   connection: {
@@ -325,11 +324,10 @@ export const en: Messages = {
       selection_too_long:
         "The built-in service can edit up to 2,000 characters. Choose your own AI service for longer text.",
       selection: "Could not read the selection: {reason}",
-      edit_unavailable:
-        "Editing needs an AI service: add one under AI models and set it as current",
+      edit_unavailable: "Editing needs an AI service: Models and services › AI models",
       edit_in_terminal: "Voice edit is off in terminals: a terminal's selection cannot be replaced",
       home_unavailable:
-        "Home Assistant is not set up: enter its address and token in Settings › Smart home",
+        "Home Assistant is not set up: enter its address and token under Smart home in Settings",
       home: "{reason}",
       quota: "The model's quota is used up",
     },
@@ -444,11 +442,8 @@ export const en: Messages = {
       noProvider: "No AI service chosen; the recognised text goes in as it is",
       builtin_retired:
         "The built-in AI polish is no longer offered; speech recognition is not affected. Add an AI service of your own and set it as current.",
-      live_inject: "To have text polished, set the output to “All at once”",
-      stand_in: {
-        quota: "{selected} has used up its quota; {provider} · {model} is in use",
-        outage: "{selected} failed; {provider} · {model} is in use",
-      },
+      live_inject:
+        "While typing as you speak, text is neither polished nor translated. To have it polished, set the output to “All at once”.",
     },
     /** A menu's button in place of the model, where the whole state does not fit. */
     unset: "To be set up",
@@ -669,18 +664,17 @@ export const en: Messages = {
       history: "History",
       dictionary: "Dictionary",
       rules: "Rules",
-      speech: "Speech models",
-      ai: "AI models",
       devices: "Phone",
       settings: "Settings",
       feedback: "Feedback",
+      models: "Models and services",
     },
     polish: {
       label: "AI Polish",
       aria: "AI polish · on/off",
       tooltipOn: "AI polish · on · click to turn it off",
       tooltipOff: "AI polish · off · click to turn it on",
-      tooltipSetup: "AI polish · {state} · click to turn it off",
+      tooltipState: "AI polish · {state} · click to turn it off",
     },
     /** The sidebar's status card (Penpot 「澄空 Glass · Voltip」 board 01). */
     status: {
@@ -728,6 +722,7 @@ export const en: Messages = {
       overlay: "Overlay",
       usage: "Usage",
       notfound: "Not found",
+      models: "Models and services",
     },
     readout: {
       history: "History",
@@ -750,21 +745,6 @@ export const en: Messages = {
       system: "System",
       position: "Position",
       overlay: { bottom: "Bottom centre", top: "Top centre", off: "Off", custom: "Custom" },
-    },
-    hotkeyBackend: { failed: "Not active", notReported: "Detecting…" },
-    settingsReadout: {
-      hotkey: "Shortcut",
-      backend: "Shortcut method",
-      theme: "Theme",
-      density: "Density",
-      compact: "Compact",
-      default: "Default",
-      scenes: "Scenes",
-      scenesValue: "{n} · {enabled} on",
-      context: "Context",
-      contextValue: "app name {app} · window title {title}",
-      on: "on",
-      off: "off",
     },
   },
   home: {
@@ -792,8 +772,8 @@ export const en: Messages = {
       waitingCore: "Speech model not ready · starting",
       retryingCore: "Can't read speech model status. Retrying…",
       issue:
-        "Speech recognition provider unavailable: {issue} · set it up on the Speech models page",
-      noModel: "Local model not downloaded · get it on the Speech models page",
+        "Speech recognition provider unavailable: {issue} · set it up under Models and services › Speech models",
+      noModel: "Local model not downloaded · get it under Models and services › Speech models",
       mic: "Microphone unavailable · {error}",
     },
     status: {
@@ -1754,14 +1734,10 @@ export const en: Messages = {
       tooMany:
         "Each provider can store 64 sets of advanced settings. Reset an unused model to automatic first.",
     },
-    title: "Speech models",
     lede: "Choose the provider or local model that turns your recording into text. Keys are stored only in the system keychain; the app never shows a saved key.",
-    aiTitle: "AI models",
     aiLede:
       "Choose the AI service that polishes the text after transcription; voice edit uses the provider chosen here too. Keys are stored only in the system keychain; the app never shows a saved key.",
     waiting: "Loading…",
-    tabsLabel: "Speech model groups",
-    tab: { asr: "Providers and models", options: "Recognition" },
     asrSection: {
       title: "Speech recognition provider",
       note: "Pick the provider that turns your recording into text; open a card to choose a model and enter a key.",
@@ -1772,8 +1748,8 @@ export const en: Messages = {
       run: "Test with the newest recording",
       running: "Recognising…",
       historyOff:
-        "Turn on Keep dictation history and Keep recordings on this computer under Privacy and history first.",
-      cacheOff: "Turn on Keep recordings on this computer under Privacy and history first.",
+        "Turn on Keep dictation history and Keep recordings on this computer under Privacy and data first.",
+      cacheOff: "Turn on Keep recordings on this computer under Privacy and data first.",
       noRecording:
         "The recording cache has no recording to test with. Dictate once, for two minutes at most, and try again.",
       recording: "Recording length {length}",
@@ -1786,7 +1762,6 @@ export const en: Messages = {
     },
     llmSection: {
       title: "AI polish provider",
-      note: "After transcription, AI processes the text with the chosen preset; voice edit uses the provider picked here too.",
     },
     current: "Now: {provider} · {model}",
     currentFallback: "Now: {provider} · {model} (fallback)",
@@ -1920,7 +1895,7 @@ export const en: Messages = {
         "The built-in service shows a preview while you speak, updated about every 2 seconds, and recognises the whole recording after you let go.",
       wholeHelp: "Recognises the whole recording after you let go.",
       wholePreviewHelp:
-        "Recognises the whole recording after you let go; to see words while you speak, turn on “Local model preview” under Live preview in Recognition and download its model.",
+        "Recognises the whole recording after you let go; to see words while you speak, turn on “Local model preview” under Settings › Speaking and download its model.",
       wholeLocalHelp:
         "Recognises the whole recording after you let go; the Live preview model on this computer shows a preview while you speak.",
       streamingPreviewHelp:
@@ -2169,8 +2144,6 @@ export const en: Messages = {
       "Off inserts the transcription as is; a scene can turn polish on or off for itself.",
     refineOn: "On · processes the text with the chosen preset",
     refineOff: "Off · inserts the transcription as is",
-    refineNotReady: "AI polish provider unavailable: {issue}",
-    refineLiveInject: "No polish in “Type as you speak” mode",
     tryPolish: {
       run: "Try the polish",
       running: "Polishing…",
@@ -2545,7 +2518,6 @@ export const en: Messages = {
     },
     panel: {
       paired: "Paired devices",
-      allowRelay: "Allow relay connections",
       noRelay: "No relay configured",
       builtinRelay: "Built-in relay",
       count: "{paired} paired · {online} online",
@@ -2628,7 +2600,7 @@ export const en: Messages = {
     scanNote: "Scanning gives the phone the pairing info; nothing to type.",
     alwaysOn: "Always-on pairing",
     alwaysOnHelp:
-      "While on, this computer keeps waiting for a phone: the QR code renews before it expires and the next pairing opens after each one, until you turn it off. After a scan you confirm on the phone only; with the code, the safety code is still checked and confirmed here.",
+      "While on, this computer keeps waiting for a phone: the QR code renews before it expires and the next pairing opens after each one, until you turn it off. After a scan you confirm on the phone only; with the code, the safety code is still checked and confirmed on the Phone page.",
     alwaysOnOpen: "Always on · this code {remaining}",
     alwaysOnIdle: "Always-on pairing is on; it starts once the relay is connected.",
     alwaysOnNext: "Always-on pairing: the next pairing opens in a moment.",
@@ -2741,7 +2713,7 @@ export const en: Messages = {
       pending: "Setting up the shortcut…",
       backendPending: "Detecting the shortcut method",
       triggerNote:
-        "How a press starts and ends a dictation; the lit one is the current setting, which you can change later under Settings › Shortcuts.",
+        "How a press starts and ends a dictation; the lit one is the current setting, which you can change later under Settings › Speaking.",
       inForce: "Shortcut in use",
       triggerModes: "Recording mode",
       edgeTitle: "Test the shortcut",
@@ -2769,7 +2741,7 @@ export const en: Messages = {
       baseUrl: "Endpoint",
       localDownload:
         "Dictation works once the download finishes; you can continue now, it downloads in the background.",
-      note: "“Save and continue” writes the settings; change them any time on the Speech models and AI models pages.",
+      note: "“Save and continue” writes the settings; change them any time under Models and services.",
       failed: {
         asr: "Speech recognition was not saved. {problem}",
         llm: "Speech recognition was saved; AI polish was not. {problem}",
@@ -3095,22 +3067,36 @@ export const en: Messages = {
     escClose: "Close",
     close: "Close",
     group: {
-      general: "General",
-      hotkey: "Shortcuts",
-      dictation: "Dictation",
-      microphone: "Recording source",
-      scene: "Scenes",
-      privacy: "Privacy and history",
-      service: "Local service",
-      mcp: "AI tools",
-      smart_home: "Smart home",
-      network: "Network",
-      appearance: "Appearance",
-      about: "About",
+      speak: "Speaking",
+      ai: "AI and models",
+      general: "General and appearance",
+      data: "Privacy and data",
+      connect: "Connections",
+      about: "About and updates",
     },
+    part: {
+      keys: "Keys and recording mode",
+      recording: "Microphone and recording",
+      text: "Language and text",
+      insert: "Inserting text",
+      polish: "AI polish",
+      services: "Services in use",
+      scenes: "Scenes",
+      words: "Dictionary and rules",
+      interface: "Language and theme",
+      display: "Text size and density",
+      overlay: "Overlay",
+      start: "Setup guide",
+      history: "History",
+      recordings: "Recordings",
+      context: "Context sent to AI",
+      backup: "Backup",
+      phones: "Phones",
+      proxy: "Network proxy",
+      integrations: "Services and integrations",
+    },
+    versionLine: { available: "Update available", ready: "Restart to update" },
     dictation: {
-      title: "Dictation",
-      lede: "Sets how the recognised text is inserted into the app you are using, and how long one recording can last.",
       /** docs/dictation.md §22: `settings.recording.max_minutes`. */
       maxLabel: "Longest recording",
       maxHelp:
@@ -3136,9 +3122,7 @@ export const en: Messages = {
       doneDwellLonger: "{n} s longer",
     },
     microphone: {
-      title: "Recording source",
-      lede: "Choose what dictation records: the microphone, the sound your computer plays, or both mixed. While idle, Voltip keeps the microphone closed and records no computer audio.",
-      source: "Record",
+      source: "Recording source",
       sourceHelp:
         "Computer audio is for transcribing meetings, videos and anything else your computer plays.",
       unavailable: {
@@ -3166,7 +3150,7 @@ export const en: Messages = {
       outputDisconnected: "{name} · not connected",
       outputMissingNote:
         "The chosen output device is not connected, so dictation records the system default output for now and goes back to it once it is plugged in.",
-      device: "Input device",
+      device: "Microphone",
       deviceHelp: "Dictation, the test and the home page's strength bar all use this device.",
       followDefault: "System default ({name})",
       followDefaultNone: "System default",
@@ -3181,9 +3165,7 @@ export const en: Messages = {
       strength: "Strength",
     },
     general: {
-      title: "General",
-      lede: "Interface language, the setup guide and automatic updates. The main window and overlay share these settings. Your phone has its own settings.",
-      language: "Language",
+      language: "Interface language",
       languageHelp:
         "Follow system uses your device’s display language. If it is unavailable, Voltip uses English.",
       locale: { system: "Follow system" },
@@ -3213,9 +3195,6 @@ export const en: Messages = {
       },
     },
     appearance: {
-      title: "Appearance",
-      lede: "Theme, density, font size and where the overlay sits while dictating. These options affect only how Voltip looks on this computer, never the transcription.",
-      themeTitle: "Theme · 6 built in",
       themeLede:
         "All themes share the same components and layout. Clear Sky and Night Sky use translucent glass over an aurora backdrop; the other four change only the colours.",
       followingSystem: "Following system · {theme}",
@@ -3271,8 +3250,6 @@ export const en: Messages = {
       restore: "Restore defaults",
     },
     hotkey: {
-      title: "Shortcuts",
-      lede: "Which shortcuts can be set depends on this computer's system, not on Voltip. Triggers the system cannot detect are disabled here instead of being accepted and never firing.",
       backendTitle: "Current status",
       capabilities: {
         title: "Shortcut support on this computer",
@@ -3305,12 +3282,12 @@ export const en: Messages = {
       regPressed: "Active · pressed",
       regOk: "Active",
       regWaiting: "Waiting",
-      shortcut: "Shortcut",
+      shortcut: "Dictation shortcut",
       shortcutHelp: "The shortcut in use. While recording, press a key combination; Esc cancels.",
       recording: "Recording… hold a key combination, then release",
-      savedFailed: "Saved · not active",
-      savedOk: "Saved · shortcut active",
-      savedWaiting: "Saved · waiting to take effect",
+      savedFailed: "Not active",
+      savedOk: "Active",
+      savedWaiting: "Waiting",
       cancelRecording: "Cancel recording",
       record: "Record again",
       restore: "Restore default",
@@ -3325,7 +3302,6 @@ export const en: Messages = {
       immediateStop: "Stop at once",
       ms: "ms",
       change: "Change shortcut",
-      storage: "Current shortcut: {hotkey}",
       rejected: "Not accepted: {reason}",
       editShortcut: "Edit selected text",
       editShortcutHelp:
@@ -3337,8 +3313,8 @@ export const en: Messages = {
       editCancelLabel: "Cancel recording · Edit selected text",
       editTurnOffLabel: "Turn off · Edit selected text",
       editTurnOnLabel: "Turn on · Edit selected text",
-      editNeedsRefine: "Needs an AI service: add one on the AI models page and set it as current",
-      homeShortcut: "Smart home",
+      editNeedsRefine:
+        "Needs an AI service: add one under Models and services › AI models and set it as current",
       homeShortcutHelp:
         "Hold this shortcut and say a command (“turn on the living room light”, “what's the temperature in the living room”): Voltip recognises it and hands it to the Home Assistant set up under Smart home. Nothing is typed.",
       homeNone: "Not set",
@@ -3348,7 +3324,8 @@ export const en: Messages = {
       homeCancelLabel: "Cancel recording · Smart home",
       homeClear: "Clear",
       homeClearLabel: "Clear · Smart home",
-      homeNeedsSetup: "Enter Home Assistant's address and token under Smart home first",
+      homeNeedsSetup:
+        "Enter Home Assistant's address and token in Settings › Connections › Smart home first",
       solo: {
         label: "Single-key trigger",
         help: "Hold one key or mouse button to talk, no key combination needed. It works alongside the shortcut above and follows the recording mode. Pressing another key while holding it (Right Ctrl + C, say) counts as an ordinary shortcut, and that recording is cancelled.",
@@ -3396,7 +3373,6 @@ export const en: Messages = {
       title: "Scenes",
       lede: "Adjust a dictation for the app you are typing into: output mode, AI polish, language, Chinese script and extra instructions for the AI. The app in focus when recording starts picks the scene; the first match from the top applies, to that dictation only.",
       context: {
-        title: "Context sent to AI polish",
         lede: "Sent with the polish request only while AI polish is on; the recognition service never receives it. A scene's extra instruction always goes with the polish request.",
         appName: "App name",
         appNameHelp: "For example “Current app: Slack”, so the AI can judge terms and tone.",
@@ -3444,7 +3420,6 @@ export const en: Messages = {
       needsApps: "Applies once you add an app",
     },
     service: {
-      title: "Local service",
       lede: "Lets other programs on this computer, such as Paseo, use Voltip's speech recognition, dictionary and AI presets through an OpenAI-compatible API. Only connections from this computer are accepted, and every request must carry the token.",
       guide: "User guide",
       serviceTitle: "Service",
@@ -3486,7 +3461,6 @@ export const en: Messages = {
     },
     /** docs/dictation.md §25: the local MCP service for the AI tools on this computer. */
     mcp: {
-      title: "AI tools",
       body: "Lets AI tools on this computer (such as Claude Code or Codex) read the history, dictionary and rules over MCP, and add entries and rules. Only connections from this computer are accepted, and every request needs the token.",
       guide: "User guide",
       serviceTitle: "Service",
@@ -3617,9 +3591,7 @@ export const en: Messages = {
     },
     /** docs/dictation.md §24: the proxy every connection goes through. */
     network: {
-      title: "Network",
       lede: "Speech recognition, AI polish, model downloads, update checks and downloads, feedback, and the connection to your phone all reach the network as set here. Addresses on this computer (localhost, 127.0.0.1) are always reached directly.",
-      proxyTitle: "Proxy",
       mode: "Proxy",
       modeSystem: "Follow the system",
       modeOff: "No proxy",
@@ -3668,7 +3640,6 @@ export const en: Messages = {
       },
     },
     smartHome: {
-      title: "Smart home",
       lede: "Hold the smart home shortcut and say a command: Voltip recognises it and hands it to your own Home Assistant, and the overlay shows the answer. The command is not typed into any app or kept in the dictation history.",
       connectionTitle: "Home Assistant",
       url: "Address",
@@ -3693,7 +3664,7 @@ export const en: Messages = {
       testOkBare: "Connected · {ms} ms",
       testFailed: "Could not connect: {reason}",
       shortcut: "Smart home shortcut",
-      shortcutHelp: "Hold it and say a command; set it on the Shortcuts page.",
+      shortcutHelp: "Hold it and say the command; set it in Speaking.",
       shortcutNone: "Not set",
       shortcutOpen: "Set shortcut",
       names: "Name sync",
@@ -3730,8 +3701,6 @@ export const en: Messages = {
     },
     brief: {
       privacy: {
-        title: "Privacy and history",
-        lede: "What leaves this computer, and how much dictation history is kept.",
         sentTitle: "What is sent out",
         audio: "Recording",
         audioHelp:
@@ -3740,14 +3709,13 @@ export const en: Messages = {
         textHelp:
           "With polish on, the recognition result goes to the polish provider; voice edits go there too.",
         context: "Foreground app",
-        contextHelp: "Sent with the polish only, never to recognition; switch it under Scenes.",
+        contextHelp: "Sent only with AI polish; the recognition provider never receives it.",
         contextNone: "Not sent",
         history: "History and settings",
         historyHelp:
           "Paired phones with Sync on receive the history and settings, read-only; they travel end to end encrypted and the relay cannot read them. Turn it off per phone on the Phone page.",
         contextApp: "App name",
         contextTitle: "Window title",
-        openScenes: "Change",
         home: "Smart home commands",
         homeHelp:
           "The text of a smart home command goes to your own Home Assistant; its access token is kept in the system keychain only.",
@@ -3756,7 +3724,6 @@ export const en: Messages = {
         stays: "Stays on this computer",
         synced: "Synced to paired phones",
         notSent: "Not sent",
-        historyTitle: "Dictation history",
         historyCount: "{n} / {keep} entries",
         record: "Keep dictation history",
         recordHelp: "Off records nothing new; what is already there stays until you clear it.",
@@ -3774,7 +3741,6 @@ export const en: Messages = {
         cleared: "Dictation history cleared",
         /** 录音缓存 (docs/dictation.md §26). */
         recordings: {
-          title: "Recording cache",
           count: "{n} · {size}",
           keep: "Keep recordings on this computer",
           keepHelp:
@@ -3796,7 +3762,6 @@ export const en: Messages = {
         },
         /** Backup and migration (docs/dictation.md §4.6). */
         backup: {
-          title: "Backup and migration",
           export: "Export a backup",
           exportHelp:
             "Saves the history, the dictionary, the rules, the scenes and the AI presets in one file, to keep as a backup or to move to another computer.",
@@ -3935,8 +3900,6 @@ export const en: Messages = {
         },
       },
       about: {
-        title: "About",
-        lede: "Version, license and where the local models come from.",
         version: "Version",
         versionHelp: "The Voltip version running now.",
         licence: "License",
@@ -3947,7 +3910,6 @@ export const en: Messages = {
           "Model files download from these repositories (on Hugging Face, or a release package on GitHub), each under the license on its page.",
         modelsNone: "No local models in the catalogue",
         update: "Updates",
-        updateHelp: "The update source and the automatic update switch are under General.",
         source: "Source code",
         sourceHelp: "Open the project repository in the browser.",
         feedback: "Feedback",
@@ -3956,6 +3918,82 @@ export const en: Messages = {
         writeFeedback: "Write feedback",
         open: "Open",
       },
+    },
+    page: {
+      service: "Local service",
+      mcp: "AI tools",
+      smart_home: "Smart home",
+      speech_local: "On-device models",
+    },
+    networkOverview: {
+      off: "Off",
+      starting: "Starting",
+      failed: "Could not start",
+      listening: "Running · {address} (this computer only)",
+      homeSet: "Set up",
+      homeUnset: "Not set up",
+      serviceHelp:
+        "Lets other programs use speech recognition through an OpenAI-compatible interface.",
+      mcpHelp: "Lets AI tools read the history, the dictionary and the rules.",
+      homeHelp: "Control the devices in your Home Assistant by voice.",
+      mcpFull: "Can read the full history",
+    },
+    polish: {
+      service: "Polish service",
+      useWholeTake: "Switch to all at once",
+      sceneOff: "Turned off by the scene {scene}",
+      sceneOn: "Turned on by the scene {scene}",
+      sceneMatched:
+        "The latest dictation matched this scene. In other apps, the scene matched there or the settings below apply.",
+      scenePicked: "This scene is chosen for the next dictations.",
+      openScene: "View scenes",
+    },
+    words: {
+      rules: "Replacement rules",
+      order:
+        "Processing order: recognition → dictionary corrections → AI polish → replacement rules → insert. Dictionary entries are also sent as hints to the recognition service and AI polish.",
+      dictionaryHelp: "Gives names and terms one spelling right after recognition.",
+      rulesHelp: "Replaces text in order, right before it is inserted.",
+    },
+    devices: {
+      phones: "Phones",
+      name: "This device's name",
+      relay: "Allow connections through the relay",
+      alwaysOn: "Keep pairing open",
+      phonesHelp: "Pair a phone, and see how the paired ones are connected and synced.",
+      nameHelp: "Shown while pairing and on the paired phones.",
+      save: "Save",
+      renamed: "The name of this computer was changed",
+      openSettings: "Change in settings",
+    },
+    advanced: "More options",
+    back: "Back to {name}",
+    otherShortcuts: "Other shortcuts",
+    models: {
+      standInQuota:
+        "The preferred model {preferred} has used up its quota; the fallback model {used} is in use",
+      standInOutage: "The preferred model {preferred} failed; the fallback model {used} is in use",
+      standIn:
+        "The preferred model {preferred} is not available; the fallback model {used} is in use",
+      retry: "The preferred model is tried again from {time}",
+      notReady: "Not available: {issue}",
+      speechHelp:
+        "The service or on-device model that turns recordings into text, with a trial and fallback models.",
+      aiHelp:
+        "The language model behind polishing, translation and voice editing, with fallback models.",
+      localHelp:
+        "Download and choose the models that run on this computer; set the device they run on and silence trimming.",
+      usageHelp:
+        "Today's use of the built-in service and its limits, and this device's own count for other services.",
+      options: "Recognition language and output",
+      optionsHelp:
+        "The recognition language, Chinese script, live preview and output mode are set in Settings › Speaking.",
+      polish: "AI polish and presets",
+      polishHelp:
+        "The polish switch, output language and presets are set in Settings › AI and models.",
+      inUse: "In use",
+      downloaded: "Downloaded",
+      available: "Available to download",
     },
   },
   presets: {
@@ -4044,7 +4082,7 @@ export const en: Messages = {
         result: "Result · {model} · {time}",
         failed: "Trial run failed: {reason}",
         unavailable:
-          "No AI service is set up, so the trial run is not available. Add one under AI models and set it as current.",
+          "No AI service is set up, so the trial run is not available. Add one under Models and services › AI models and set it as current.",
         timeout: "No answer in time. Try again later.",
       },
       error: {
@@ -4257,12 +4295,12 @@ export const en: Messages = {
     clearHistory: "Delete all history…",
     entriesHint: "{n} entries",
     openHistory: "Open history",
-    openAppearance: "Open settings › Appearance",
     openEngines: "Open speech models",
     openAi: "Open AI models",
     openFeedback: "Open feedback",
     openDevices: "Open Phone",
     openUsage: "Open Usage",
+    openSettings: "Open settings",
   },
   app: {
     error: "Error · {message}",
@@ -4351,7 +4389,6 @@ export const en: Messages = {
       computerSettings: "Computer settings",
       historySettings: "History",
       feedback: "Feedback",
-      network: "Network",
       usage: "Usage",
       bubble: "Floating bubble",
     },
@@ -4362,6 +4399,13 @@ export const en: Messages = {
       settings: "Settings",
     },
     settings: {
+      trialUnavailable:
+        "No AI service is set up, so the trial run is not available. Add one under Settings › AI and models › AI models and set it as current.",
+      part: {
+        talk: "Talk button",
+        recording: "Recording",
+        computers: "This phone and computers",
+      },
       own: "These settings apply to takes the phone recognises itself. A take sent to a computer is recognised and polished with the computer's settings.",
       engines: "Recognition and polish",
       general: "General",
@@ -4369,7 +4413,6 @@ export const en: Messages = {
       aboutGroup: "About",
       serviceDetail: "{provider} · {model}",
       aiDetail: "{provider} · preset “{preset}”",
-      aiOff: "AI polish is off",
       recordingDetail: "Up to {length} per take",
       device: "This device and pairing",
       devicesDetail: "{n} computers",
@@ -4380,11 +4423,15 @@ export const en: Messages = {
       historyDetail: "Keeps the latest {keep}",
       historyOff: "New takes are not saved",
       feedbackDetail: "Report a problem or suggest an idea",
-      networkSystem: "Follow the system",
-      networkOff: "No proxy",
-      networkManual: "Proxy {server}",
       bubbleOn: "On",
       bubbleOff: "A talk button over other apps",
+      talkHelp:
+        "Applies to the talk button on the Talk page. The floating bubble has its own setting on its page.",
+      manageScenes: "Manage scenes",
+      computersRow: "Paired computers",
+      noComputers: "No computer paired",
+      pairFirst: "Not paired yet. Tap to pair a computer.",
+      searchHint: "Try the name of a feature or its former name, such as translate, key or proxy.",
     },
     /** docs/dictation.md §24: what the phone's network page says differently. */
     network: {
@@ -4601,7 +4648,7 @@ export const en: Messages = {
       title: "Talk through your phone",
       body: "Hold the button and speak; let go and the text lands at the computer's cursor. Slide off the button before letting go to cancel.",
       localBody:
-        "Hold the button and speak; let go and the built-in service transcribes and polishes it, and the result is copied to this phone's clipboard. Slide off the button before letting go to cancel.",
+        "Hold the button and speak; let go and the phone transcribes it, and the result is copied to its clipboard. Slide off the button before letting go to cancel.",
       offline: "No paired computer is online, so the phone transcribes for now.",
       route: "Where to transcribe",
       toComputer: "Send to a computer",
@@ -4766,7 +4813,7 @@ export const en: Messages = {
       result: "Result",
       refine: "AI polish",
       refineBody:
-        "Applies to the whole phone: the Talk page and the bubble share this setting. When on, the text is polished with the preset under AI models before it is copied.",
+        "Applies to the whole phone, like the switch under Settings › AI and models: the Talk page and the bubble share it. When on, the chosen preset is applied before the text is copied.",
       showResult: "Show the result",
       showResultBody: "Shown beside the bubble for 5 seconds after it is copied",
       showDiscard: "Show “Don't copy”",
@@ -4886,6 +4933,128 @@ export const en: Messages = {
       emptyTitle: "No computer paired yet",
       emptyBody: "Open the Phone page on the computer, then scan or enter the 6-digit code.",
       pairNew: "Pair a new computer",
+    },
+  },
+  settingsSearch: {
+    unset: "Not set",
+    models: { one: "{n} model", other: "{n} models" },
+    placeholder: "Search settings",
+    clear: "Clear search",
+    results: "Search results",
+    count: { one: "{n} setting", other: "{n} settings" },
+    empty: "Nothing found for “{query}”",
+    emptyHint:
+      "Try the feature's name or an earlier one, such as “shortcut”, “translate” or “API key”.",
+    footer: "↑↓ select · Enter open · Esc clear",
+    group: "Settings",
+    label: {
+      asrFallback: "Fallback models for recognition",
+      llmFallback: "Fallback models for AI polish",
+      modelsLocation: "Where on-device models are saved",
+      historyKeep: "How many history entries are kept",
+      recordingsLimit: "How many recordings are kept, and their size",
+      computers: "Paired computers",
+      serviceToken: "Access token of the local service",
+      mcpAccess: "What AI tools may read and change",
+    },
+    keywords: {
+      hotkey: "shortcut hotkey global shortcut key combination record shortcut trigger",
+      solo_key:
+        "shortcut hotkey single key lone key right ctrl right alt right shift fn mouse button side button",
+      activation: "shortcut hold to talk push to talk press toggle activation",
+      phone_talk: "recording mode hold tap talk button push to talk",
+      source:
+        "record what microphone computer audio system audio meeting video mixed echo loopback",
+      microphone: "input device mic headset recording device volume no sound",
+      microphone_test: "level meter volume mic no sound check",
+      output_device: "computer audio speakers system audio meeting",
+      echo_cancel: "echo cancellation speakers mixed",
+      max_minutes: "limit maximum length duration minutes auto stop long recording",
+      edit_hotkey: "shortcut hotkey voice edit rewrite selected text",
+      copy_last_hotkey: "shortcut hotkey clipboard latest result",
+      learn_hotkey: "shortcut hotkey correct learn from edits fix dictionary",
+      home_hotkey: "shortcut hotkey smart home assistant lights",
+      extra_recording: "tail delay stop last words cut off",
+      hold_threshold: "short press long press lock milliseconds",
+      ready_sound: "ready tone beep start sound cue bluetooth headset",
+      shortcut_support:
+        "shortcut command command line wayland x11 compositor global shortcut hotkey not working",
+      language:
+        "language spoken language mandarin chinese english cantonese japanese korean auto detect",
+      chinese_script: "language traditional simplified chinese characters conversion",
+      output_mode:
+        "output mode whole take transcribe while speaking type while speaking streaming real time",
+      provider_preview: "live text live preview captions streaming overlay",
+      local_preview: "live text live preview captions streaming overlay",
+      inject: "paste auto paste clipboard type cursor ctrl v",
+      clipboard_after: "paste clipboard restore keep copy",
+      switched_window: "paste switch window focus copy only",
+      insert_check: "paste verify insertion failed not written",
+      follow_edits: "follow edits learn corrections experimental",
+      result_cards_stay: "result card overlay disappear stay",
+      done_dwell: "dwell time overlay disappear seconds",
+      refine: "polish clean up filler words punctuation correct refine rewrite",
+      output_language: "language translate translation into english japanese",
+      refine_service: "ai model provider change model fallback",
+      presets: "ai preset prompt instruction template proofread manage presets try custom",
+      speech_providers:
+        "speech recognition transcription provider key api key endpoint url engine cloud",
+      ai_providers: "language model provider key api key endpoint url polish model engine",
+      asr_fallback: "backup quota limit used up switch model outage",
+      llm_fallback: "backup quota limit used up switch model outage",
+      recognition_trial: "test recognition latest recording compare",
+      local_models:
+        "local model offline download on-device library qwen sensevoice paraformer medasr whisper",
+      compute_device: "gpu graphics card cpu acceleration vulkan",
+      compute_threads: "threads processor cpu usage",
+      vad_trim: "silence detection vad trim",
+      models_location: "folder directory disk space move models",
+      usage: "usage today quota limit remaining built-in service",
+      scenes: "scene app per app tone extra instruction",
+      dictionary: "personal dictionary terms hot words names vocabulary misheard",
+      rules: "rules replace find and replace regular expression",
+      context_app: "context app name sent to ai permission",
+      context_title: "context window title sent to ai permission document name",
+      data_sent: "where data goes upload cloud privacy audio",
+      history_record: "history record privacy do not save",
+      history_keep: "history limit keep latest delete automatically",
+      history_clear: "history delete all erase",
+      recordings_keep: "recording cache save audio recognise again",
+      recordings_limit: "recording cache limit most kept space disk size",
+      recordings_clear: "recording cache delete recordings space",
+      backup_export: "backup migrate move to another computer export data",
+      backup_import: "restore migrate move to another computer import data",
+      auto_backup: "automatic backup weekly schedule",
+      auto_backup_folder: "backup folder sync drive location",
+      keys: "api key keychain credentials secure storage",
+      phones: "phone pairing pair a phone qr code phone microphone paired devices",
+      computers: "pairing computer scan qr code computer settings desktop",
+      device_name: "device name rename computer phone",
+      relay: "relay pairing connection phone cannot connect remote",
+      pairing_always_on: "pairing qr code always on phone",
+      bubble: "floating bubble other apps auto paste accessibility",
+      proxy: "proxy network http socks5 connection failed",
+      service: "local service api port openai compatible paseo other programs",
+      service_token: "token key port base url regenerate",
+      mcp: "mcp claude code codex external tools connect",
+      mcp_access: "mcp permission access full history read only dictionary",
+      smart_home: "home assistant lights device control token",
+      locale: "language display language english chinese",
+      theme: "appearance dark light skin colour color",
+      follow_system: "appearance theme dark mode automatic",
+      accent: "appearance theme colour color",
+      density: "appearance compact row height spacing",
+      font_size: "appearance text size larger zoom",
+      reduce_motion: "appearance animation motion",
+      overlay: "appearance overlay pill hide overlay bottom top of screen",
+      guide: "onboarding first run setup wizard permissions",
+      version: "version number current",
+      auto_update: "update upgrade background download automatic",
+      update_check: "update upgrade new version latest",
+      feedback: "report a problem suggestion contact issue log",
+      source_code: "github open source repository",
+      licence: "license open source agpl third party notices",
+      model_sources: "model source hugging face download",
     },
   },
 };

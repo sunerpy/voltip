@@ -74,6 +74,7 @@ import {
   Lamp,
   Mono,
   SectionTitle,
+  Segmented,
   StateLine,
   type Tone,
   useAppTheme,
@@ -1388,16 +1389,13 @@ export function ChineseScript() {
     <View style={{ gap: 8 }} testID="chinese-script">
       <Text variant="titleSmall">{t("engines.chineseScript.title")}</Text>
       <Hint>{t("engines.chineseScript.note")}</Hint>
-      <SegmentedButtons
+      <Segmented
+        label={t("engines.chineseScript.title")}
         value={settings.chinese_script}
-        onValueChange={(value) => {
-          const chinese_script = value;
-          if (chinese_script !== settings.chinese_script)
-            void backend.invoke("settings_set_engines", {
-              engines: { ...settings, chinese_script },
-            });
+        onChange={(chinese_script) => {
+          void backend.invoke("settings_patch_engines", { patch: { chinese_script } });
         }}
-        buttons={CHINESE_SCRIPTS.map((script) => ({
+        options={CHINESE_SCRIPTS.map((script) => ({
           value: script,
           label: t(SCRIPT_KEYS[script]),
         }))}

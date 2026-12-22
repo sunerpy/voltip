@@ -11,19 +11,19 @@ import { renderApp } from "../../test/render";
 
 async function openPane() {
   const dialog = await screen.findByRole("dialog", { name: "设置" });
-  const pane = await within(dialog).findByTestId("microphone-pane");
+  const pane = await within(dialog).findByTestId("speak-pane");
   await waitFor(() => {
-    expect(within(pane).getByRole("combobox", { name: "输入设备" })).toBeEnabled();
+    expect(within(pane).getByRole("combobox", { name: "麦克风" })).toBeEnabled();
   });
   return pane;
 }
 
-describe("Settings · 录音来源 (was 麦克风)", () => {
+describe("Settings · 麦克风与录音 (was 录音, 录音来源, 麦克风)", () => {
   it("regression: the input device is chosen here and written through settings_set_microphone; 跟随系统默认 writes null (user feedback 2026-09-28)", async () => {
     const user = userEvent.setup();
     const { backend } = renderApp({ path: "/settings/microphone" });
     const pane = await openPane();
-    const menu = within(pane).getByRole("combobox", { name: "输入设备" });
+    const menu = within(pane).getByRole("combobox", { name: "麦克风" });
     expect(
       within(menu)
         .getAllByRole("option")
@@ -43,8 +43,9 @@ describe("Settings · 录音来源 (was 麦克风)", () => {
     await waitFor(() => {
       expect(backend.peek().settings.microphone).toBeNull();
     });
-    // Nothing meters the microphone while the pane just sits there.
+    // Nothing meters the microphone while the pane just sits there, and no empty bar shows.
     expect(backend.activeMeters()).toBe(0);
+    expect(within(pane).queryByTestId("microphone-strength")).toBeNull();
   });
 
   it("测试麦克风 meters the chosen device and closes by itself after 15 s", async () => {
@@ -80,7 +81,7 @@ describe("Settings · 录音来源 (was 麦克风)", () => {
   it("regression: an unplugged choice stays chosen, is listed as not connected and says takes use the default", async () => {
     renderApp({ path: "/settings/microphone", mock: { settings: { microphone: "Blue Yeti" } } });
     const pane = await openPane();
-    const menu = within(pane).getByRole("combobox", { name: "输入设备" });
+    const menu = within(pane).getByRole("combobox", { name: "麦克风" });
     expect(menu).toHaveValue("Blue Yeti");
     expect(within(menu).getByRole("option", { name: "Blue Yeti · 未连接" })).toBeInTheDocument();
     expect(pane).toHaveTextContent("所选麦克风未连接，听写会先用系统默认输入");
@@ -108,7 +109,7 @@ describe("Settings · 录音来源 (was 麦克风)", () => {
     await user.click(within(switcher).getByRole("radio", { name: "电脑声音" }));
     expect(backend.peek().settings.recording.source).toBe("system");
     const output = await within(pane).findByRole("combobox", { name: "输出设备" });
-    expect(within(pane).queryByRole("combobox", { name: "输入设备" })).toBeNull();
+    expect(within(pane).queryByRole("combobox", { name: "麦克风" })).toBeNull();
     expect(within(pane).queryByRole("switch", { name: "消除扬声器回声" })).toBeNull();
     expect(within(pane).queryByTestId("microphone-test")).toBeNull();
     expect(
@@ -128,7 +129,7 @@ describe("Settings · 录音来源 (was 麦克风)", () => {
       source: "mixed",
       output_device: "Sony WH-1000XM5",
     });
-    expect(within(pane).getByRole("combobox", { name: "输入设备" })).toBeInTheDocument();
+    expect(within(pane).getByRole("combobox", { name: "麦克风" })).toBeInTheDocument();
     expect(within(pane).getByRole("combobox", { name: "输出设备" })).toHaveValue("Sony WH-1000XM5");
     // Since 2026-10-01 (docs/dictation.md §22.6, the user's request of 2026-09-30) a mixed take
     // cancels the speakers' echo by default and says so; switched off, the headphones hint is back.
@@ -155,7 +156,7 @@ describe("Settings · 录音来源 (was 麦克风)", () => {
     const first = renderApp({ path: "/settings/microphone" });
     const backend = first.backend;
     const dialog = await screen.findByRole("dialog", { name: "设置" });
-    const pane = await within(dialog).findByTestId("microphone-pane");
+    const pane = await within(dialog).findByTestId("speak-pane");
     const toggle = within(pane).getByRole("switch", { name: "「可以说话」提示音" });
     expect(toggle).toHaveAttribute("aria-checked", "false");
     expect(pane).toHaveTextContent("提示音不会被识别");
@@ -180,7 +181,7 @@ describe("Settings · 录音来源 (was 麦克风)", () => {
         },
       },
     });
-    const mixed = await screen.findByTestId("microphone-pane");
+    const mixed = await screen.findByTestId("speak-pane");
     expect(within(mixed).getByRole("switch", { name: "「可以说话」提示音" })).toBeDisabled();
     expect(mixed).toHaveTextContent("只在录音来源为「麦克风」时播放");
   });
@@ -201,7 +202,7 @@ describe("Settings · 录音来源 (was 麦克风)", () => {
       },
     });
     const dialog = await screen.findByRole("dialog", { name: "设置" });
-    const pane = await within(dialog).findByTestId("microphone-pane");
+    const pane = await within(dialog).findByTestId("speak-pane");
     const output = await within(pane).findByRole("combobox", { name: "输出设备" });
     await waitFor(() => {
       expect(within(output).getByRole("option", { name: "HDMI · 未连接" })).toBeInTheDocument();

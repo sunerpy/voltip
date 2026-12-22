@@ -1,7 +1,7 @@
 import { THEME_IDS, createTranslator, zhT } from "@voltip/shared";
 import { MockBackend, phoneIdentity } from "@voltip/shared/mock";
-import { buildCommands } from "./commands";
-import { AI_ROUTE, SPEECH_ROUTE } from "./router";
+import { buildCommands, settingCommands } from "./commands";
+import { AI_ROUTE, SETTINGS_ROUTE, SPEECH_ROUTE } from "./router";
 
 function deps(overrides: Partial<Parameters<typeof buildCommands>[0]> = {}) {
   const backend = new MockBackend();
@@ -39,7 +39,12 @@ describe("buildCommands", () => {
     expect(d.navigate).toHaveBeenCalledWith({ name: "rules", compose: true });
     expect(d.navigate).toHaveBeenCalledWith({ name: "history" });
     expect(d.navigate).toHaveBeenCalledWith({ name: "devices" });
-    expect(d.navigate).toHaveBeenCalledWith({ name: "settings", section: "appearance" });
+    // The same group as `Ctrl ,`, the sidebar and the tray.
+    expect(d.navigate).toHaveBeenCalledWith(SETTINGS_ROUTE);
+    expect(items.find((i) => i.id === "nav-settings")).toMatchObject({
+      label: "打开设置",
+      keys: "Ctrl ,",
+    });
     // regression (2026-09-28): 语音模型, AI 模型 and 反馈 are pages, each with its own entry.
     expect(d.navigate).toHaveBeenCalledWith(SPEECH_ROUTE);
     expect(d.navigate).toHaveBeenCalledWith(AI_ROUTE);
@@ -147,5 +152,41 @@ describe("buildCommands in English", () => {
     for (const [message] of toast.mock.calls) expect(message).toMatch(/^Theme switched/);
     const text = items.flatMap((i) => [i.group, i.label, i.hint ?? "", i.disabledHint ?? ""]);
     expect(text.filter((s) => /[一-鿿]/.test(s))).toEqual([]);
+  });
+});
+
+describe("settingCommands", () => {
+  it("finds the settings a word stands for, with where each is and its value, and opens its row", () => {
+    const d = deps();
+    const [first] = settingCommands("主题", d);
+    expect(first).toMatchObject({
+      id: "setting-theme",
+      group: "设置",
+      label: "主题",
+      detail: "通用与外观 › 界面语言与主题",
+      hint: "澄空",
+    });
+    first?.run();
+    expect(d.navigate).toHaveBeenLastCalledWith({
+      name: "settings",
+      section: "general",
+      anchor: "theme",
+    });
+    // A former name finds it too, and a setting of a page of the main window opens that page.
+    const trim = settingCommands("VAD", d).find((i) => i.id === "setting-vad_trim");
+    expect(trim).toMatchObject({ label: "静音裁剪", detail: "AI 与模型 › 本机模型" });
+    trim?.run();
+    expect(d.navigate).toHaveBeenLastCalledWith({
+      name: "speech",
+      section: "local",
+      anchor: "vad_trim",
+    });
+    expect(settingCommands("   ", d)).toEqual([]);
+  });
+
+  it("leaves the value out where there is none to show", () => {
+    const items = settingCommands("导出备份", deps());
+    expect(items[0]).toMatchObject({ id: "setting-backup_export" });
+    expect(items[0]).not.toHaveProperty("hint");
   });
 });

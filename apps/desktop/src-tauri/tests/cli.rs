@@ -411,7 +411,7 @@ fn transcribe_file_headless_prints_text_or_json_and_fails_with_an_empty_stdout_w
     let (mut out, mut err) = (Vec::new(), Vec::new());
     assert_eq!(run_headless(&Action::DownloadModel { id: "medasr".into() }, dir.path(), &mut out, &mut err), ExitCode::Failed);
     let err = String::from_utf8(err).unwrap();
-    assert!(out.is_empty() && err.contains("voltip: medasr: 需要先同意该模型的使用条款") && err.contains("「语音模型 › 本机」"), "{err}");
+    assert!(out.is_empty() && err.contains("voltip: medasr: 需要先同意该模型的使用条款") && err.contains("「模型与服务 › 语音模型 › 本机」"), "{err}");
     assert!(!models.join("medasr").exists(), "nothing was fetched");
     // The dispatcher's real-engine path over a model that is not installed: non-zero, empty stdout.
     let (mut out, mut err) = (Vec::new(), Vec::new());

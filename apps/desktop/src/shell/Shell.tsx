@@ -3,7 +3,6 @@ import {
   formatCount,
   formatDuration,
   isBuiltinPreset,
-  polishNeedsSetup,
   polishStatus,
   polishStatusText,
   presetLabel,
@@ -27,8 +26,8 @@ import {
 } from "@voltip/ui";
 import { type ReactNode, useCallback, useEffect, useMemo } from "react";
 import { useAppearance } from "../app/appearance";
-import { buildCommands } from "../app/commands";
-import { useRouter } from "../app/router";
+import { buildCommands, settingCommands } from "../app/commands";
+import { SETTINGS_ROUTE, useRouter } from "../app/router";
 import { copyWithToast, useShell } from "../app/shell-context";
 import { type TrayRequest, type TrayRequestSource, useTrayRequests } from "../app/tray-requests";
 import { useWindowChrome } from "../app/window";
@@ -49,20 +48,22 @@ import { useSidebarLayout } from "./sidebar-layout";
 
 /** The 润色 switch on the title bar: wand icon + a short text label (`AI 润色` / `AI Polish`) +
  *  lamp (user feedback 2026-09-25: the icon alone did not read as a switch). It is the real LLM
- *  pass: a click writes `settings_set_engines { refine_enabled }` with the rest of the current
- *  engine settings, and `aria-pressed` follows what the core reports back. Next to it, the current
- *  preset opens the same preset menu as the home page (docs/dictation.md §21), and the model the
- *  clean-up runs on is shown and switched in place (user request 2026-09-30, option A). */
+ *  pass: a click writes `settings_patch_engines { refine_enabled }`, and `aria-pressed` follows
+ *  what the core reports back. Next to it, the current preset opens the same preset menu as the
+ *  home page (docs/dictation.md §21), and the model the clean-up runs on is shown and switched in
+ *  place (user request 2026-09-30, option A). */
 export function PolishToggle({ className }: { className?: string }) {
   const { backend } = useBackend();
-  const { t, locale } = useI18n();
+  const i18n = useI18n();
+  const { t, locale } = i18n;
   const state = useUiState();
   const on = state.engines.refine_enabled;
-  // docs/dictation.md §3.19: on, and nothing to run it yet.
-  const status = polishStatus(state.engines);
-  const setup = enginesReported(state.engines) && polishNeedsSetup(status);
-  const tooltip = setup
-    ? t("shell.polish.tooltipSetup", { state: polishStatusText(status, t).label })
+  // docs/dictation.md §3.19: on, and a take still gets something else: nothing can polish it yet,
+  // 边说边输入 does not, or a fallback model does.
+  const status = polishStatus(state);
+  const other = on && enginesReported(state.engines) && status.state !== "ready";
+  const tooltip = other
+    ? t("shell.polish.tooltipState", { state: polishStatusText(status, i18n).label })
     : on
       ? t("shell.polish.tooltipOn")
       : t("shell.polish.tooltipOff");
@@ -83,9 +84,7 @@ export function PolishToggle({ className }: { className?: string }) {
         aria-pressed={on}
         title={tooltip}
         onClick={() => {
-          void backend.invoke("settings_set_engines", {
-            engines: { ...state.settings.engines, refine_enabled: !on },
-          });
+          void backend.invoke("settings_patch_engines", { patch: { refine_enabled: !on } });
         }}
         className="inline-flex h-9 items-center gap-2 rounded-pill px-2 text-fg-muted transition-colors hover:bg-inset hover:text-fg">
         <Icon name="wand" size={18} className={on ? "text-primary" : "text-fg-subtle"} />
@@ -97,7 +96,7 @@ export function PolishToggle({ className }: { className?: string }) {
           )}>
           {t("shell.polish.label")}
         </span>
-        <Lamp tone={setup ? "warn" : on ? "ok" : "idle"} size={6} />
+        <Lamp tone={other ? "warn" : on ? "ok" : "idle"} size={6} />
       </button>
       <span aria-hidden className="mx-1 h-5 w-px bg-border" />
       <PresetMenu
@@ -244,6 +243,11 @@ export function Shell({
     ],
   );
 
+  const searchCommands = useCallback(
+    (query: string) => settingCommands(query, { state, i18n, navigate }),
+    [state, i18n, navigate],
+  );
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey)) return;
@@ -253,7 +257,7 @@ export function Shell({
         shell.setPaletteOpen(!shell.paletteOpen);
       } else if (key === ",") {
         e.preventDefault();
-        navigate({ name: "settings", section: "appearance" });
+        navigate(SETTINGS_ROUTE);
       } else if (key === "h" && !e.shiftKey) {
         e.preventDefault();
         navigate({ name: "history" });
@@ -279,7 +283,7 @@ export function Shell({
         return;
       }
       if (request === "settings") {
-        navigate({ name: "settings", section: "general" });
+        navigate(SETTINGS_ROUTE);
         return;
       }
       if (request === "history") {
@@ -291,7 +295,7 @@ export function Shell({
         return;
       }
       if (request === "privacy") {
-        navigate({ name: "settings", section: "privacy" });
+        navigate({ name: "settings", section: "data" });
         return;
       }
       shell.setUpdateOpen(true);
@@ -413,6 +417,7 @@ export function Shell({
       <CommandPalette
         open={shell.paletteOpen}
         items={commands}
+        search={searchCommands}
         onClose={closePalette}
         onHighlight={(item) => {
           if (item?.id.startsWith("theme-") && item.id !== "theme-system") {

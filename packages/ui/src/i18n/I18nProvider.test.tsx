@@ -81,7 +81,7 @@ describe("I18nProvider", () => {
     expect(screen.getByRole("dialog", { name: "Command menu" })).toHaveTextContent(
       "No matching command",
     );
-    expect(screen.getByPlaceholderText("Type a command or page…")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Type a command, page or setting…")).toBeInTheDocument();
     expect(screen.getByText("0 results")).toBeInTheDocument();
     expect(
       screen.getByRole("img", {

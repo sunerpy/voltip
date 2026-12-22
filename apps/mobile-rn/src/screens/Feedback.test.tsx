@@ -6,7 +6,7 @@ import { MockBackend } from "@voltip/shared/mock";
 import { File } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
 
-import { nth, openTab, renderApp } from "../test/render";
+import { nth, openSettingsRow, openTab, renderApp } from "../test/render";
 
 const pick = jest.mocked(ImagePicker.launchImageLibraryAsync);
 const file = jest.mocked(File);
@@ -37,7 +37,7 @@ function picked(...assets: { name: string; type: string; size: number }[]) {
 
 async function openFeedback() {
   await openTab("settings");
-  await fireEvent.press(await screen.findByTestId("settings-feedback"));
+  await openSettingsRow("settings-feedback");
   return screen.findByTestId("phone-feedback");
 }
 
@@ -76,7 +76,7 @@ describe("设置 › 反馈", () => {
     await waitFor(() => {
       expect(screen.queryByTestId("phone-feedback")).toBeNull();
     });
-    expect(screen.getByTestId("phone-settings")).toBeOnTheScreen();
+    expect(screen.getByTestId("phone-about")).toBeOnTheScreen();
   });
 
   it("attaches files from the picker in order, refuses one it cannot take, and removes one", async () => {
@@ -243,13 +243,14 @@ describe("设置 › 反馈", () => {
     await renderApp({ backend });
     await openFeedback();
     await fireEvent.press(nth(screen.getAllByLabelText("返回"), 0));
-    expect(await screen.findByTestId("phone-settings")).toBeOnTheScreen();
+    expect(await screen.findByTestId("phone-about")).toBeOnTheScreen();
     await act(async () => {
       answer?.(await real("zh-CN"));
     });
-    await openFeedback();
+    await fireEvent.press(screen.getByTestId("settings-feedback"));
+    await screen.findByTestId("phone-feedback");
     await fireEvent.press(nth(screen.getAllByLabelText("返回"), 0));
-    expect(await screen.findByTestId("phone-settings")).toBeOnTheScreen();
+    expect(await screen.findByTestId("phone-about")).toBeOnTheScreen();
     await act(async () => {
       fail?.(new Error("late"));
       await Promise.resolve();

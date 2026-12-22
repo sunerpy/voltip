@@ -26,7 +26,7 @@ import { useI18n } from "../backend/i18n";
 import { useNow } from "../backend/useNow";
 import { useDebounced, useHistoryList } from "../hooks/useHistoryList";
 import { useHomeStats } from "../hooks/useHomeStats";
-import { type TabParams, useRootNavigation } from "../routes";
+import { type TabParams, openSettingsGroup, useRootNavigation } from "../routes";
 import { Button } from "../ui/Button";
 import {
   CARD_RADIUS,
@@ -231,7 +231,7 @@ export function History() {
             testID="phone-history-retention"
             accessibilityRole="button"
             onPress={() => {
-              navigation.navigate("HistorySettings");
+              openSettingsGroup(navigation, "data", "history_keep");
             }}
             style={{ borderRadius: 8 }}>
             <View
@@ -239,7 +239,7 @@ export function History() {
                 flexDirection: "row",
                 alignItems: "center",
                 gap: 8,
-                minHeight: 40,
+                minHeight: 48,
                 paddingHorizontal: 4,
               }}>
               <Text variant="bodySmall" style={{ flex: 1, color: theme.colors.onSurfaceVariant }}>

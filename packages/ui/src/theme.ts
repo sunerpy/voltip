@@ -5,7 +5,7 @@ export type { ThemeId };
 
 export type Density = "compact" | "default";
 
-/** The accent choices of 设置 › 外观 (ChatGPT's and Codex's accent colours, tokens.css):
+/** The accent choices of 设置 › 通用与外观 (ChatGPT's and Codex's accent colours, tokens.css):
  *  `default` is the theme's own accent (Codex's #339cff in the blue themes). */
 export const ACCENT_IDS = [
   "default",

@@ -3,11 +3,11 @@ import { MOCK_PUBLIC_KEYS, MockBackend, sampleHistory } from "@voltip/shared/moc
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderApp } from "../../test/render";
-import { KEEP_OPTIONS } from "./PrivacyPane";
+import { KEEP_OPTIONS } from "./DataPane";
 
 const NOW = 1_758_700_000_000;
 
-describe("Settings · 隐私与历史", () => {
+describe("Settings · 隐私与数据", () => {
   it("regression: says the history and the settings go to the phones that sync, and stay here once none does", async () => {
     // 2026-10-02 (docs/dictation.md §20.8): 发送出去的内容 listed the audio, the text and the app
     // context only, while a phone with Sync on received the history and the settings.
@@ -27,7 +27,7 @@ describe("Settings · 隐私与历史", () => {
 
   it("says where the audio, the text and the app context go, from the core's engines and switches", async () => {
     const { backend } = renderApp({ path: "/settings/privacy" });
-    await screen.findByTestId("privacy-pane");
+    await screen.findByTestId("data-pane");
     // The built-in service by name, never its host.
     expect(screen.getByTestId("privacy-audio")).toHaveTextContent("发送到内置服务");
     expect(screen.getByTestId("privacy-text")).toHaveTextContent("发送到内置服务");
@@ -85,7 +85,7 @@ describe("Settings · 隐私与历史", () => {
       path: "/settings/privacy",
       backend: new MockBackend({ now: () => NOW, history: rows }),
     });
-    const section = await screen.findByTestId("privacy-history");
+    const section = await screen.findByTestId("part-history");
     expect(within(section).getByTestId("history-count")).toHaveTextContent("600 / 20,000 条");
     const keep = within(section).getByLabelText("保留最近");
     expect(
@@ -114,7 +114,7 @@ describe("Settings · 隐私与历史", () => {
         settings: { history: { enabled: true, keep: 200 } },
       }),
     });
-    const keep = within(await screen.findByTestId("privacy-history")).getByLabelText("保留最近");
+    const keep = within(await screen.findByTestId("part-history")).getByLabelText("保留最近");
     expect(keep).toHaveValue("200");
     expect(
       within(keep)
@@ -133,7 +133,7 @@ describe("Settings · 隐私与历史", () => {
         audioCache: [recording("r1", { kind: "cancelled" })],
       }),
     });
-    await screen.findByTestId("privacy-history");
+    await screen.findByTestId("part-history");
     const n = backend.peek().history_recent.length;
     expect(n).toBeGreaterThan(0);
     await user.click(screen.getByRole("button", { name: "清空历史" }));
@@ -155,7 +155,7 @@ function recording(id: string, status: KeptRecording["status"], bytes = 96_044):
   return { id, at_ms: NOW - 60_000, duration_ms: 3000, bytes, status };
 }
 
-describe("Settings · 隐私与历史 · 录音缓存", () => {
+describe("Settings · 隐私与数据 · 录音缓存", () => {
   it("keeps the recordings by default and says how many there are, how much space they take and where they stay", async () => {
     renderApp({
       path: "/settings/privacy",
@@ -167,7 +167,7 @@ describe("Settings · 隐私与历史 · 录音缓存", () => {
         ],
       }),
     });
-    const section = await screen.findByTestId("privacy-recordings");
+    const section = await screen.findByTestId("part-recordings");
     expect(within(section).getByRole("switch", { name: "在本机保留录音" })).toBeChecked();
     expect(within(section).getByTestId("recordings-count")).toHaveTextContent("2 条 · 192 KB");
     expect(within(section).getByRole("combobox", { name: "最多保留" })).toHaveValue("20");
@@ -186,7 +186,7 @@ describe("Settings · 隐私与历史 · 录音缓存", () => {
         audioCache: Array.from({ length: 8 }, (_, i) => recording(`r${i}`, { kind: "cancelled" })),
       }),
     });
-    const section = await screen.findByTestId("privacy-recordings");
+    const section = await screen.findByTestId("part-recordings");
     await user.selectOptions(within(section).getByRole("combobox", { name: "最多保留" }), "5");
     await waitFor(() => {
       expect(backend.peek().settings.audio_cache.keep).toBe(5);
@@ -215,7 +215,7 @@ describe("Settings · 隐私与历史 · 录音缓存", () => {
         audioCache: [recording("r1", { kind: "cancelled" })],
       }),
     });
-    const section = await screen.findByTestId("privacy-recordings");
+    const section = await screen.findByTestId("part-recordings");
     await user.click(within(section).getByRole("switch", { name: "在本机保留录音" }));
     await waitFor(() => {
       expect(backend.peek().settings.audio_cache.enabled).toBe(false);
@@ -239,7 +239,7 @@ describe("Settings · 隐私与历史 · 录音缓存", () => {
         ],
       }),
     });
-    const section = await screen.findByTestId("privacy-recordings");
+    const section = await screen.findByTestId("part-recordings");
     const entries = backend.peek().history_recent.length;
     await user.click(within(section).getByRole("button", { name: "清理录音" }));
     const confirm = screen.getByRole("dialog", { name: "删除全部保留的录音？" });
@@ -261,7 +261,7 @@ describe("Settings · 隐私与历史 · 录音缓存", () => {
         settings: { history: { enabled: false, keep: 200 } },
       }),
     });
-    const section = await screen.findByTestId("privacy-recordings");
+    const section = await screen.findByTestId("part-recordings");
     expect(within(section).getByRole("switch", { name: "在本机保留录音" })).toBeDisabled();
     expect(section).toHaveTextContent("需要先开启「保存听写历史」。");
     expect(within(section).getByRole("combobox", { name: "最多保留" })).toBeDisabled();
@@ -272,7 +272,7 @@ describe("Settings · 隐私与历史 · 录音缓存", () => {
       path: "/settings/privacy",
       backend: new MockBackend({ now: () => NOW, role: "phone" }),
     });
-    await screen.findByTestId("privacy-pane");
-    expect(screen.queryByTestId("privacy-recordings")).toBeNull();
+    await screen.findByTestId("data-pane");
+    expect(screen.queryByTestId("part-recordings")).toBeNull();
   });
 });

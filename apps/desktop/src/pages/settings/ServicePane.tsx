@@ -114,7 +114,6 @@ export function ServicePane() {
 
   return (
     <SettingsPane
-      title={t("settings.service.title")}
       lede={t("settings.service.lede")}
       actions={
         <Button
@@ -129,7 +128,7 @@ export function ServicePane() {
         </Button>
       }
       data-testid="service-pane">
-      <SettingsSection title={t("settings.service.serviceTitle")}>
+      <SettingsSection title={t("settings.service.serviceTitle")} anchor="service">
         <SettingsRows>
           <StatusRow label={t("settings.service.enable")} help={t("settings.service.enableHelp")}>
             <Toggle
@@ -208,7 +207,7 @@ export function ServicePane() {
         <SettingsRows>
           <StatusRow label={t("settings.service.preset")} help={t("settings.service.presetHelp")}>
             <Select
-              label={t("settings.service.preset")}
+              aria-label={t("settings.service.preset")}
               size="sm"
               value={serve.preset ?? ""}
               data-testid="service-preset"
@@ -220,7 +219,7 @@ export function ServicePane() {
           </StatusRow>
           <StatusRow label={t("settings.service.scene")} help={t("settings.service.sceneHelp")}>
             <Select
-              label={t("settings.service.scene")}
+              aria-label={t("settings.service.scene")}
               size="sm"
               value={serve.scene ?? ""}
               data-testid="service-scene"
@@ -235,7 +234,10 @@ export function ServicePane() {
 
       <SettingsSection title={t("settings.service.tokenTitle")}>
         <SettingsRows>
-          <StatusRow label={t("settings.service.token")} help={t("settings.service.tokenHelp")}>
+          <StatusRow
+            label={t("settings.service.token")}
+            help={t("settings.service.tokenHelp")}
+            anchor="service_token">
             <div className="flex items-center gap-2">
               <Button
                 size="sm"

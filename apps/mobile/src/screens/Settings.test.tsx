@@ -113,7 +113,7 @@ describe("the phone's settings", () => {
       expect(backend.peek().settings.engines.llm_fallback?.enabled).toBe(true);
     });
     await user.click(screen.getByRole("button", { name: "返回" }));
-    expect(screen.getByTestId("settings-ai")).toHaveTextContent("未开启 AI 润色");
+    expect(screen.getByTestId("settings-ai")).toHaveTextContent("AI 润色 已关闭");
     backend.destroy();
   });
 
@@ -174,7 +174,7 @@ describe("the phone's settings", () => {
     const user = userEvent.setup();
     const { backend } = renderApp();
     await user.click(within(await openSettings(user)).getByTestId("settings-appearance"));
-    const languages = screen.getByRole("radiogroup", { name: "语言" });
+    const languages = screen.getByRole("radiogroup", { name: "界面语言" });
     expect(languages).toHaveClass("grid-cols-2");
     expect(
       within(languages)

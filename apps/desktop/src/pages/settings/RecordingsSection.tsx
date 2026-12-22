@@ -10,8 +10,9 @@ import {
 import {
   Button,
   Select,
+  SettingsAdvanced,
+  SettingsPart,
   SettingsRows,
-  SettingsSection,
   StatusRow,
   Toggle,
   useBackend,
@@ -20,10 +21,10 @@ import {
 } from "@voltip/ui";
 import { useShell } from "../../app/shell-context";
 
-/** Settings · 隐私与历史 · 录音缓存 (docs/dictation.md §26): keep the latest takes' recordings so a
+/** 设置 › 隐私与数据 › 录音 (docs/dictation.md §26): keep the latest takes' recordings so a
  *  take can be recognised again, how many and how much space (`settings_set_audio_cache`), and
  *  清理录音 (`audio_cache_clear`, with a confirm). Nothing is kept while the history is off. */
-export function RecordingsSection() {
+export function RecordingsPart() {
   const { backend } = useBackend();
   const shell = useShell();
   const { t } = useI18n();
@@ -57,9 +58,9 @@ export function RecordingsSection() {
   };
   const on = settings.enabled && historyOn;
   return (
-    <SettingsSection
-      title={t("settings.brief.privacy.recordings.title")}
-      data-testid="privacy-recordings"
+    <SettingsPart
+      id="recordings"
+      title={t("settings.part.recordings")}
       aside={
         <span className="mono text-[11px] text-fg-muted" data-testid="recordings-count">
           {t("settings.brief.privacy.recordings.count", { n: formatCount(n), size })}
@@ -72,7 +73,8 @@ export function RecordingsSection() {
             historyOn
               ? t("settings.brief.privacy.recordings.keepHelp")
               : t("settings.brief.privacy.recordings.historyOff")
-          }>
+          }
+          anchor="recordings_keep">
           <Toggle
             checked={settings.enabled}
             disabled={!historyOn}
@@ -84,9 +86,10 @@ export function RecordingsSection() {
         </StatusRow>
         <StatusRow
           label={t("settings.brief.privacy.recordings.limit")}
-          help={t("settings.brief.privacy.recordings.limitHelp")}>
+          help={t("settings.brief.privacy.recordings.limitHelp")}
+          anchor="recordings_limit">
           <Select
-            label={t("settings.brief.privacy.recordings.limit")}
+            aria-label={t("settings.brief.privacy.recordings.limit")}
             size="sm"
             disabled={!on}
             value={String(keep)}
@@ -99,40 +102,47 @@ export function RecordingsSection() {
             }))}
           />
         </StatusRow>
-        <StatusRow
-          label={t("settings.brief.privacy.recordings.size")}
-          help={t("settings.brief.privacy.recordings.sizeHelp")}>
-          <Select
-            label={t("settings.brief.privacy.recordings.size")}
-            size="sm"
-            disabled={!on}
-            value={String(settings.max_mb)}
-            onChange={(value) => {
-              set({ max_mb: Number.parseInt(value, 10) });
-            }}
-            options={withSavedOption(AUDIO_CACHE_MB_OPTIONS, settings.max_mb).map((mb) => ({
-              value: String(mb),
-              label: megabytesLabel(mb),
-            }))}
-          />
-        </StatusRow>
-        <StatusRow
-          label={t("settings.brief.privacy.recordings.clear")}
-          help={t("settings.brief.privacy.recordings.clearHelp")}>
-          <Button
-            size="sm"
-            variant="outline"
-            icon="trash"
-            className="text-danger"
-            disabled={n === 0}
-            onClick={clear}>
-            {t("settings.brief.privacy.recordings.clear")}
-          </Button>
-        </StatusRow>
       </SettingsRows>
-      <p className="mt-2 text-[12px] leading-[18px] text-fg-muted" data-testid="recordings-note">
-        {t("settings.brief.privacy.recordings.note")}
-      </p>
-    </SettingsSection>
+      <SettingsAdvanced
+        summary={`${t("settings.brief.privacy.recordings.size")} ${megabytesLabel(settings.max_mb)}`}
+        data-testid="recordings-advanced">
+        <SettingsRows>
+          <StatusRow
+            label={t("settings.brief.privacy.recordings.size")}
+            help={t("settings.brief.privacy.recordings.sizeHelp")}>
+            <Select
+              aria-label={t("settings.brief.privacy.recordings.size")}
+              size="sm"
+              disabled={!on}
+              value={String(settings.max_mb)}
+              onChange={(value) => {
+                set({ max_mb: Number.parseInt(value, 10) });
+              }}
+              options={withSavedOption(AUDIO_CACHE_MB_OPTIONS, settings.max_mb).map((mb) => ({
+                value: String(mb),
+                label: megabytesLabel(mb),
+              }))}
+            />
+          </StatusRow>
+          <StatusRow
+            label={t("settings.brief.privacy.recordings.clear")}
+            help={t("settings.brief.privacy.recordings.clearHelp")}
+            anchor="recordings_clear">
+            <Button
+              size="sm"
+              variant="outline"
+              icon="trash"
+              className="text-danger"
+              disabled={n === 0}
+              onClick={clear}>
+              {t("settings.brief.privacy.recordings.clear")}
+            </Button>
+          </StatusRow>
+        </SettingsRows>
+        <p className="text-[12px] leading-[18px] text-fg-muted" data-testid="recordings-note">
+          {t("settings.brief.privacy.recordings.note")}
+        </p>
+      </SettingsAdvanced>
+    </SettingsPart>
   );
 }

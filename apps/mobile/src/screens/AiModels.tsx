@@ -1,4 +1,4 @@
-import { providersFor } from "@voltip/shared";
+import { polishGap, polishStatusText, providersFor } from "@voltip/shared";
 import {
   Card,
   CurrentService,
@@ -21,8 +21,10 @@ import { Lede, TOUCH_TOGGLE } from "../app/phone-ui";
  *  the LLM providers. */
 export function AiModels() {
   const { backend } = useBackend();
-  const { t } = useI18n();
+  const i18n = useI18n();
+  const { t } = i18n;
   const state = useUiState();
+  const gap = polishGap(state);
   const settings = state.settings.engines;
   const engines = state.engines;
   const providers = providersFor(engines, "llm");
@@ -38,17 +40,13 @@ export function AiModels() {
             ariaLabel={t("engines.refineToggle")}
             className={TOUCH_TOGGLE}
             onChange={(refine_enabled) => {
-              void backend.invoke("settings_set_engines", {
-                engines: { ...settings, refine_enabled },
-              });
+              void backend.invoke("settings_patch_engines", { patch: { refine_enabled } });
             }}
           />
         </StatusRow>
-        {engines.refine_enabled && !engines.refine_ready && (
+        {gap !== undefined && (
           <p className="pb-3 text-[12px] leading-5 text-warning" data-testid="refine-not-ready">
-            {t("engines.refineNotReady", {
-              issue: t(`engines.issue.${engines.refine_issue ?? "no_provider"}`),
-            })}
+            {polishStatusText(gap, i18n).detail}
           </p>
         )}
         {/* docs/dictation.md §21.7: the language the polish writes the phone's takes in. */}

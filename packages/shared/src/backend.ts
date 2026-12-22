@@ -211,7 +211,7 @@ export interface Backend {
   /** The learn notice's 查看 (`open_suggestions`, docs/dictation.md §35): the main window comes up
    *  on the dictionary's learning suggestions. */
   openSuggestions(): Promise<void>;
-  /** The learn notice's 打开设置 (`open_privacy`, §35): the main window comes up on 设置 › 隐私. */
+  /** The learn notice's 打开设置 (`open_privacy`, §35): the main window comes up on 设置 › 隐私与数据. */
   openPrivacy(): Promise<void>;
   /** Whether 设置 opens in a window of its own (`settings_window_supported`, docs/frontend.md
    *  §4): on Windows and Linux, not on macOS, in the browser preview or on the phone. */
@@ -223,7 +223,7 @@ export interface Backend {
    *  answers the group asked for while the page was loading (`null` when none). */
   settingsWindowReady(): Promise<string | null>;
   /** The main window comes up on `path` (`main_window_navigate`): a page the settings window hands
-   *  over, such as 反馈 from 设置 › 关于. */
+   *  over, such as 反馈 from 设置 › 关于与更新. */
   openInMain(path: string): Promise<void>;
   /** Open the vendor's API-key page (`site`'s, for a vendor with several, docs/dictation.md
    *  §3.2), with `page: "quota"` its page of free quota and usage, or with `page: "setup"` the page

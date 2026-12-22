@@ -169,7 +169,7 @@ describe("a dev page's address", () => {
     ).rejects.toThrow(MOCK_KEY_STORE_FAILURE);
     await expect(
       broken.invoke("core_commit", {
-        command: { command: "settings_set_engines", engines: defaultEngineSettings() },
+        command: { command: "settings_patch_engines", patch: { refine_enabled: false } },
       }),
     ).rejects.toThrow(MOCK_SETTINGS_FAILURE);
   });

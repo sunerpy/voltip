@@ -2776,7 +2776,7 @@ fn all_events() -> Vec<UiEvent> {
         UiEvent::Dictation(DictationStatus {
             phase: DictationPhase::Failed {
                 code: FailureCode::EditUnavailable,
-                message: "edit: 语音编辑需要 AI 服务，目前尚未配置。请在「AI 模型」页添加并设为当前".into(),
+                message: "edit: 语音编辑需要 AI 服务，目前尚未配置。请在「模型与服务」的「AI 模型」页添加并设为当前".into(),
                 text: None,
             },
             session: 24,
@@ -3037,6 +3037,7 @@ fn command_variant(cmd: &UiCommand) -> &'static str {
         UiCommand::HotkeyEdge { .. } => "HotkeyEdge",
         UiCommand::SettingsSetActivation { .. } => "SettingsSetActivation",
         UiCommand::SettingsSetEngines { .. } => "SettingsSetEngines",
+        UiCommand::SettingsPatchEngines { .. } => "SettingsPatchEngines",
         UiCommand::ProviderKeySet { .. } => "ProviderKeySet",
         UiCommand::EnginesQuotaReset { .. } => "EnginesQuotaReset",
         UiCommand::ProviderProbe { .. } => "ProviderProbe",
@@ -3190,6 +3191,13 @@ fn all_commands() -> Vec<(&'static str, Value, &'static str)> {
         // carries the local fields (`local_model`, `local_device`, `local_gpu`, `local_threads`);
         // the provider shape is the `settings` event.
         ("settings_set_engines", json!({ "engines": local_engine_settings() }), "SettingsSetEngines"),
+        // One change (docs/frontend.md §3): a switch, an optional choice taken back, one provider's
+        // settings and another's removed.
+        (
+            "settings_patch_engines",
+            json!({ "patch": { "refine_enabled": false, "language": null, "providers": { "groq": { "asr_model": "whisper-large-v3-turbo" }, "custom": null } } }),
+            "SettingsPatchEngines",
+        ),
         ("provider_key_set", json!({ "provider": "groq", "kind": "llm", "value": "gsk_example_not_a_real_key" }), "ProviderKeySet"),
         ("provider_probe", json!({ "provider": "custom", "kind": "asr", "baseUrl": "http://192.168.1.20:8000/v1", "key": null }), "ProviderProbe"),
         // A model list opens (docs/dictation.md §3.3).
@@ -3809,6 +3817,7 @@ fn commands_fixture_is_the_wire_form_and_parses_into_every_variant() {
         "HotkeyEdge",
         "SettingsSetActivation",
         "SettingsSetEngines",
+        "SettingsPatchEngines",
         "ProviderKeySet",
         "ProviderProbe",
         "ProviderModelsRefresh",

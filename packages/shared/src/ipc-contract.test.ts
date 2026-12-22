@@ -4,6 +4,7 @@
 // command payloads the Rust side parses.
 import { readFileSync } from "node:fs";
 import { z } from "zod";
+import { type EngineSettingsPatch, applyEnginePatch } from "./engine-patch";
 import { takePolishPairs } from "./quick-fix";
 
 import {
@@ -24,6 +25,7 @@ import {
   builtinSceneSchema,
   dictationPhaseSchema,
   dictionaryDraftSchema,
+  defaultEngineSettings,
   engineSettingsSchema,
   hexKeySchema,
   historyEntrySchema,
@@ -172,6 +174,7 @@ const MUTATION_COMMAND_SET: Record<MutationCommand, null> = {
   learn_notice_dismiss: null,
   learn_notice_keep: null,
   settings_set_engines: null,
+  settings_patch_engines: null,
   provider_key_set: null,
   engines_quota_reset: null,
   provider_probe: null,
@@ -264,7 +267,13 @@ const commandEntrySchema = z.object({
 const commandsFileSchema = z.array(commandEntrySchema);
 
 /** The two commands a provider's form saves with, on their own and inside `core_commit`. */
-const setEnginesArgs = z.object({ engines: engineSettingsSchema });
+const patchEnginesArgs = z.object({
+  patch: z.custom<EngineSettingsPatch>((value) => {
+    // What the core takes, the mock takes too: the sample is applied to the defaults.
+    applyEnginePatch(defaultEngineSettings(), value as EngineSettingsPatch);
+    return true;
+  }),
+});
 const providerKeyArgs = z
   .object({
     provider: providerIdSchema,
@@ -308,12 +317,13 @@ const argSchemas = {
   settings_set_microphone: z.object({ device: z.string().nullable() }).strict(),
   settings_set_recording: z.object({ recording: recordingSettingsSchema.strict() }).strict(),
   hotkey_capture: z.object({ active: z.boolean() }),
-  settings_set_engines: setEnginesArgs,
+  settings_set_engines: z.object({ engines: engineSettingsSchema }),
+  settings_patch_engines: patchEnginesArgs,
   provider_key_set: providerKeyArgs,
   core_commit: z
     .object({
       command: z.discriminatedUnion("command", [
-        setEnginesArgs.extend({ command: z.literal("settings_set_engines") }),
+        patchEnginesArgs.extend({ command: z.literal("settings_patch_engines") }),
         providerKeyArgs.extend({ command: z.literal("provider_key_set") }),
       ]),
     })
@@ -568,6 +578,8 @@ function replay(backend: TauriBackend, name: MutationCommand, args: unknown): Pr
       return backend.invoke(name, argSchemas.hotkey_capture.parse(args));
     case "settings_set_engines":
       return backend.invoke(name, argSchemas.settings_set_engines.parse(args));
+    case "settings_patch_engines":
+      return backend.invoke(name, argSchemas.settings_patch_engines.parse(args));
     case "provider_key_set":
       return backend.invoke(name, argSchemas.provider_key_set.parse(args));
     case "engines_quota_reset":
@@ -1398,6 +1410,11 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
       kind: "llm",
       value: "gsk_example_not_a_real_key",
     });
+    // Its settings go the same way as the fields it changes, never as the whole block.
+    const patch = { command: "settings_patch_engines", patch: { llm_provider: "groq" } };
+    expect(argSchemas.core_commit.parse({ command: patch }).command).toEqual(patch);
+    const whole = { command: "settings_set_engines", engines: defaultEngineSettings() };
+    expect(argSchemas.core_commit.safeParse({ command: whole }).success).toBe(false);
   });
 
   it("regression: section 19 voice edit fields survive parsing: the edit hotkey and the take kind and the edit record and the four failure codes and the edit registration and the edge purpose", () => {

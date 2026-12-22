@@ -1,17 +1,20 @@
-// Setting up the AI polish with a service of the user's own (docs/dictation.md §3.19): the button
-// that takes one that is ready, or the way to Groq's form while there is none; and the notice of
-// the built-in polish's end on 说话, with the other ways on. A saved key alone switches nothing:
-// text goes to a service only after its button was pressed.
+// Setting up the AI polish with a service of the user's own (docs/dictation.md §3.19): why nothing
+// polishes while something asks for it, with the way on; the button that takes a service that is
+// ready, or the way to Groq's form while there is none; and the notice of the built-in polish's end
+// on 说话, with the other ways on. A saved key alone switches nothing: text goes to a service only
+// after its button was pressed.
 import {
   type PolishService,
   type ProviderId,
   configuredPolishServices,
+  polishGap,
+  polishStatusText,
   saveResultText,
   serviceTarget,
   setPolishEnabled,
   switchProvider,
 } from "@voltip/shared";
-import { useCallback, useState } from "react";
+import { type ReactNode, useCallback, useState } from "react";
 import { View } from "react-native";
 import { Icon, IconButton, Text } from "react-native-paper";
 
@@ -21,7 +24,7 @@ import { useWriting } from "../hooks/useWriting";
 import { useRootNavigation } from "../routes";
 import { useShell } from "../shell";
 import { ActionButton } from "../ui/Button";
-import { Hint, Section, useAppTheme } from "../ui/kit";
+import { Hint, Section, StateLine, useAppTheme } from "../ui/kit";
 import { OptionSheet } from "../ui/Select";
 
 /** Where a take's text goes once `service` polishes it. */
@@ -33,6 +36,46 @@ function useTextTarget(): (service: PolishService) => string {
       ? t("engines.privacy.textLocal")
       : t("engines.privacy.textSent", { target });
   };
+}
+
+/** What stands in the way of the polish, in the words every page uses, and the ways on; nothing
+ *  while it runs, or while neither the switch nor the scene picked asks for it. */
+export function PolishGap({ testID, children }: { testID: string; children: ReactNode }) {
+  const theme = useAppTheme();
+  const i18n = useI18n();
+  const gap = polishGap(useUiState());
+  if (gap === undefined) return null;
+  const { label, detail } = polishStatusText(gap, i18n);
+  return (
+    <View
+      style={{ alignItems: "flex-start", paddingHorizontal: 16, paddingBottom: 14, gap: 8 }}
+      testID={testID}>
+      <StateLine tone="warning" small>
+        {label}
+      </StateLine>
+      <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+        {detail}
+      </Text>
+      {children}
+    </View>
+  );
+}
+
+/** 「配置 AI 服务」: the settings of the service chosen, which lacks something, or the AI 模型 page
+ *  while none is chosen. */
+export function ConfigurePolish({ testID }: { testID: string }) {
+  const { t } = useI18n();
+  const navigation = useRootNavigation();
+  const provider = polishGap(useUiState())?.provider;
+  return (
+    <ActionButton
+      testID={testID}
+      onPress={() => {
+        navigation.navigate("Ai", provider === undefined ? undefined : { provider });
+      }}>
+      {t("polish.configure")}
+    </ActionButton>
+  );
 }
 
 /** The first way on: 「使用已配置的 …」 for the one service that is ready, a sheet of them when

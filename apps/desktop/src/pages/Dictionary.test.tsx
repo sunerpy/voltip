@@ -850,10 +850,7 @@ describe("Dictionary page · learning suggestions (docs/dictation.md §16.10)", 
     expect(await screen.findByText("需要开启历史记录")).toBeInTheDocument();
     expect(screen.queryByRole("table", { name: "学习建议" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "打开隐私设置" }));
-    expect(await screen.findByTestId("settings-content")).toHaveAttribute(
-      "data-section",
-      "privacy",
-    );
+    expect(await screen.findByTestId("settings-content")).toHaveAttribute("data-section", "data");
   });
 
   it("without polished takes, 学习建议 says the clean-up is what it learns from", async () => {

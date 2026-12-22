@@ -441,10 +441,27 @@ TALK='^open-this-device$'
 step "TABS"
 # The tabs by their testIDs: on a tall screen the labels sit close to the navigation bar.
 page 03-history '^tab-history$' '^今天$|^Today$'
-page 04-settings '^tab-settings$' '语音模型|Speech models'
+page 04-settings '^tab-settings$' '^settings-group-speak$'
 
 step "SETTINGS PAGES"
-page 05-speech '^语音模型$|^Speech models$' '内置服务|Built-in service'
+# The search opens the page a setting is on, at its row; back comes to the results, and the next
+# back clears them.
+if tap_text '^settings-search$'; then
+  adb shell input text proxy
+  if tap_text '^settings-hit-proxy$' && wait_text '^network-mode$' 10; then
+    measure settings_search ok
+  else
+    measure settings_search missing
+  fi
+  shot 04b-search
+  back_until '^settings-hit-proxy$' 3 || true
+  back_until '^settings-group-speak$' 3 || true
+else
+  measure settings_search missing
+fi
+# The rows of a group open the pages below it; back comes to the group, then to 设置.
+page 05-group-ai '^settings-group-ai$' '^refine-toggle$'
+page 05-speech '^settings-speech$' '内置服务|Built-in service'
 # A provider's card opens its settings in a sheet from the bottom (user decision 2026-10-10), and
 # back closes the sheet, not the page.
 if tap_text '^provider-asr-groq$' && wait_text '^provider-form$' 10; then
@@ -462,9 +479,12 @@ fi
 scroll_down
 shot 05b-speech-more
 back
-page 06-ai '^AI 模型与预设$|^AI models and presets$' 'AI 润色|AI polish|预设|Presets'
+page 06-ai '^settings-ai$' '内置服务|Built-in service'
 back
-page 07-appearance '^外观与语言$|^Appearance and language$' '暗黑|Dark'
+page 06b-presets '^settings-presets$' '校对|Proofread'
+back
+back
+page 07-appearance '^settings-group-general$' '暗黑|Dark'
 if tap_text '^跟随系统$|^Follow system$' && tap_text '^暗黑$|^Dark$'; then
   measure theme_dark ok
 else
@@ -482,7 +502,7 @@ fi
 shot 08b-follow-system
 tap_text '^follow-system-theme$' || true
 back
-page 09-recording '^录音$|^Recording$' '最长录音时长|Longest recording'
+page 09-recording '^settings-group-speak$' '最长录音时长|Longest recording'
 # The menu's options: the page itself shows the current value only (10 分钟).
 if tap_text '最长录音时长|Longest' && wait_text '^30 分钟$|^30 minutes$' 10; then
   measure dropdown ok
@@ -498,7 +518,8 @@ else
 fi
 shot 10b-after-back
 back
-page 11-dictionary '^个人词典$|^Dictionary$' '新建词条|New entry'
+tap_text '^settings-group-ai$' || true
+page 11-dictionary '^settings-dictionary$' '新建词条|New entry'
 if tap_text '新建词条|New entry' && wait_text '正确写法|Right spelling' 10; then
   measure editor ok
 else
@@ -507,7 +528,7 @@ fi
 shot 12-editor
 back
 back
-page 12b-rules '^替换规则$|^Replacement rules$' '导入 TOML|Import TOML|新建规则|New rule'
+page 12b-rules '^settings-rules$' '导入 TOML|Import TOML|新建规则|New rule'
 # The share sheet (2026-10-28, R8): the exported TOML goes out the way a history entry's text does
 # (phone_share_text), so the system's chooser comes to the front while the app keeps running.
 share_sheet=missing
@@ -519,16 +540,17 @@ if tap_text '^rules-export-open$' && wait_text '^rules-export-share$' 10 && tap_
   shot 12b2-share-sheet
 fi
 measure share_sheet "$share_sheet"
-# Back past the chooser and the export dialog to the rules page (its own export button), then to 设置.
+# Back past the chooser and the export dialog to the rules page (its own export button), then to the group.
 back_until '^rules-export-open$' 3 || true
 back
-page 12c-scenes '^场景$|^Scenes$' '新建场景|New scene|内置|Built-in'
+page 12c-scenes '^settings-scenes$' '新建场景|New scene|内置|Built-in'
 back
-page 12d-history-settings '^历史记录$|^History$' '保存听写历史|Keep dictation history'
 back
-page 12e-feedback '^反馈$|^Feedback$' '发送反馈|Send feedback'
+page 12d-history-settings '^settings-group-data$' '保存听写历史|Keep dictation history'
 back
-page 12f-about '^关于 Voltip$|^About Voltip$' 'AGPL-3.0'
+page 12f-about '^settings-group-about$' 'AGPL-3.0'
+page 12e-feedback '^settings-feedback$' '发送反馈|Send feedback'
+back
 back
 
 step "PAIRING PAGES"
@@ -616,7 +638,7 @@ turn() {
 
 step "UPDATE AND CAMERA"
 page 30-settings '^tab-settings$' '^phone-settings$'
-page 31-about '^关于 Voltip$|^About Voltip$' 'AGPL-3.0'
+page 31-about '^settings-group-about$' 'AGPL-3.0'
 if tap_text '^phone-update-check$' && wait_text '^已是最新|^有新版本|^更新失败|^此版本未配置更新源|^Up to date|^New version|^Update failed|^This build has no update source' 30; then
   measure update_check ok
 else
@@ -688,7 +710,8 @@ back_until "$TALK" 4 || true
 front || true
 page 41-turned-history '^tab-history$' '^今天$|^Today$'
 page 42-turned-settings '^tab-settings$' '^phone-settings$'
-page 43-turned-speech '^语音模型$|^Speech models$' '内置服务|Built-in service'
+tap_text '^settings-group-ai$' || true
+page 43-turned-speech '^settings-speech$' '内置服务|Built-in service'
 if tap_text '^provider-asr-groq$' && wait_text '^provider-form$' 10; then
   measure turned_sheet ok
 else
@@ -697,7 +720,8 @@ fi
 shot 44-turned-sheet
 back
 back
-page 45-turned-recording '^录音$|^Recording$' '最长录音时长|Longest recording'
+back
+page 45-turned-recording '^settings-group-speak$' '最长录音时长|Longest recording'
 # A landscape sheet shows its first options and scrolls the rest (30 分钟 is below them).
 if tap_text '最长录音时长|Longest' && wait_text '^recording-max-minutes-option-[0-9]+$' 10; then
   measure turned_dropdown ok
@@ -707,13 +731,15 @@ fi
 shot 46-turned-dropdown
 back
 back
-page 46b-turned-dictionary '^个人词典$|^Dictionary$' '新建词条|New entry'
+tap_text '^settings-group-ai$' || true
+page 46b-turned-dictionary '^settings-dictionary$' '新建词条|New entry'
 if tap_text '新建词条|New entry' && wait_text '正确写法|Right spelling' 10; then
   measure turned_editor ok
 else
   measure turned_editor missing
 fi
 shot 46c-turned-editor
+back
 back
 back
 if tap_text '^tab-talk$' && wait_text "$TALK" 10; then measure turned_back_to_talk ok; else measure turned_back_to_talk missing; fi
@@ -790,7 +816,8 @@ bubble_take() {
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
 adb shell appops set "$PKG" SYSTEM_ALERT_WINDOW allow
 page 50-bubble-page '^tab-settings$' '^phone-settings$'
-if tap_text '^settings-bubble$' && wait_text '^bubble-toggle$' 10; then
+# 悬浮球 is a row of 设置 › 连接.
+if tap_text '^settings-group-connect$' && tap_text '^settings-bubble$' && wait_text '^bubble-toggle$' 10; then
   tap_text '^bubble-toggle$'
   if wait_text '^bubble-mode$' 10 && dump && checked '^bubble-toggle$'; then measure bubble_on ok; else measure bubble_on missing; fi
 else

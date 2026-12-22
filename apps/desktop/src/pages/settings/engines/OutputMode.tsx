@@ -15,7 +15,6 @@ import {
   LampText,
   OptionCard,
   SettingsSection,
-  Toggle,
   useBackend,
   useI18n,
   useUiState,
@@ -28,9 +27,8 @@ const MODE_ICONS: Readonly<Record<OutputModeId, IconName>> = {
   live_inject: "keyboard",
 };
 
-/** The 输出方式 block of the engines group (docs/dictation.md §12): three cards write
- *  `EngineSettings.output_mode` through `settings_set_engines` (the whole block, like every other
- *  engine setting). The status line and the 当前生效 badge read `state.engines.effective_output_mode`:
+/** The 输出方式 block of 设置 › 说话 (docs/dictation.md §12): three cards write
+ *  `EngineSettings.output_mode` through `settings_patch_engines`. The status line and the 当前生效 badge read `state.engines.effective_output_mode`:
  *  a streaming mode picked while nothing recognises the take as it is spoken (`live_ready`) stays
  *  selected but runs as a whole take, and the card says why — the streaming model is missing, the
  *  live preview switches are off (§11.10) or a fallback model taking whole recordings stands in
@@ -64,12 +62,13 @@ export function OutputMode() {
         : t("outputMode.fallbackOff");
   const setMode = (output_mode: OutputModeId) => {
     if (output_mode === settings.output_mode) return;
-    void backend.invoke("settings_set_engines", { engines: { ...settings, output_mode } });
+    void backend.invoke("settings_patch_engines", { patch: { output_mode } });
   };
   return (
     <SettingsSection
       title={t("engines.outputMode.title")}
       description={t("engines.outputMode.note")}
+      anchor="output_mode"
       data-testid="output-mode"
       data={{ "data-mode": settings.output_mode, "data-effective": effective }}
       aside={
@@ -127,49 +126,6 @@ export function OutputMode() {
           );
         })}
       </CardGrid>
-    </SettingsSection>
-  );
-}
-
-/** The 静音裁剪 switch (docs/dictation.md §12): `EngineSettings.vad_trim`, meaningful for local
- *  recognition only — under cloud recognition it is disabled and says why. */
-export function VadTrim() {
-  const { backend } = useBackend();
-  const { t } = useI18n();
-  const state = useUiState();
-  const settings = state.settings.engines;
-  const local = state.engines.asr_provider === "local";
-  const setVadTrim = (vad_trim: boolean) => {
-    void backend.invoke("settings_set_engines", { engines: { ...settings, vad_trim } });
-  };
-  return (
-    <SettingsSection
-      title={t("engines.vadTrim.title")}
-      description={t("engines.vadTrim.note")}
-      data-testid="vad-trim"
-      data={{ "data-state": local ? (settings.vad_trim ? "on" : "off") : "cloud" }}
-      aside={
-        <LampText tone={local && settings.vad_trim ? "ok" : "idle"} size="sm">
-          <span data-testid="vad-trim-state">
-            {local
-              ? settings.vad_trim
-                ? t("common.on")
-                : t("common.off")
-              : t("engines.provider.local")}
-          </span>
-        </LampText>
-      }>
-      <Toggle
-        checked={settings.vad_trim}
-        disabled={!local}
-        onChange={setVadTrim}
-        label={t("engines.vadTrim.toggle")}
-      />
-      {!local && (
-        <p className="text-[12px] leading-4 text-fg-subtle" data-testid="vad-trim-cloud">
-          {t("engines.vadTrim.cloud")}
-        </p>
-      )}
     </SettingsSection>
   );
 }

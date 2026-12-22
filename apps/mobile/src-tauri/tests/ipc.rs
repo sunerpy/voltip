@@ -619,6 +619,11 @@ fn hotkeys_are_refused_but_engines_secrets_and_history_work() {
         assert_eq!(invoke(webview, "settings_set_engines", json!({ "engines": engines })), Ok(Value::Null));
         wait_state(webview, |s| !s.engines.refine_enabled);
         wait_event(rx, "engines", |e| e["type"] == "engines" && e["refine_enabled"] == false);
+        // One setting: the others stay as the core holds them (docs/frontend.md §3).
+        assert_eq!(invoke(webview, "settings_patch_engines", json!({ "patch": { "language": "en" } })), Ok(Value::Null));
+        let st = wait_state(webview, |s| s.settings.engines.language.is_some());
+        assert_eq!((st.settings.engines.refine_enabled, st.settings.engines.inject), (false, voltip_core::InjectMode::ClipboardOnly));
+        assert!(invoke(webview, "settings_patch_engines", json!({ "patch": { "nope": 1 } })).is_err());
         assert_eq!(invoke(webview, "history_clear", json!({})), Ok(Value::Null));
         wait_event(rx, "history", |e| e["type"] == "history");
         assert!(invoke(webview, "history_delete", json!({ "id": "nope" })).unwrap_err().as_str().unwrap().contains("UUID"));

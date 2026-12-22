@@ -40,6 +40,7 @@ import { PairingPanel } from "../features/pairing/PairingPanel";
 import { levelFraction, useAudioMeter } from "../features/audio/useAudioMeter";
 import { useTickingNow } from "../features/dictation/useDictation";
 import { usePageShortcuts, withCommand } from "../app/page-shortcuts";
+import { useRouter } from "../app/router";
 import { useShell } from "../app/shell-context";
 import { useUpdateAction } from "../features/update/useUpdateAction";
 
@@ -103,6 +104,7 @@ export function Devices() {
   const { backend } = useBackend();
   const state = useUiState();
   const shell = useShell();
+  const { navigate } = useRouter();
   const { t, locale } = useI18n();
   const [dismissed, setDismissed] = useState<readonly string[]>([]);
   const now = useNow();
@@ -320,8 +322,8 @@ export function Devices() {
           relay={state.relay}
           ttlSecs={PAIRING_TTL_SECS}
           alwaysOn={state.settings.pairing_always_on}
-          onAlwaysOn={(enabled) => {
-            invoke("settings_set_pairing_always_on", { enabled });
+          onAlwaysOnSettings={() => {
+            navigate({ name: "settings", section: "connect", anchor: "pairing_always_on" });
           }}
           onStart={startPairing}
           onCancel={() => {
@@ -384,19 +386,6 @@ export function Devices() {
           eyebrow={t("devices.panel.paired")}
           right={
             <div className="flex flex-wrap items-center justify-end gap-2">
-              <Toggle
-                checked={state.settings.relay_enabled}
-                onChange={(enabled) => {
-                  invoke("settings_set_relay", { url: state.settings.relay_url ?? null, enabled });
-                }}
-                label={t("devices.panel.allowRelay")}
-                readout={
-                  state.relay.endpoint ??
-                  (state.relay.source === "builtin"
-                    ? t("devices.panel.builtinRelay")
-                    : t("devices.panel.noRelay"))
-                }
-              />
               <span className="mono whitespace-nowrap text-fg-muted">
                 {t("devices.panel.count", { paired: state.devices.length, online: online.length })}
               </span>
@@ -419,9 +408,19 @@ export function Devices() {
           />
           <p className="mt-2 text-[11px] text-fg-subtle">{t("devices.panel.note")}</p>
           {!state.settings.relay_enabled && (
-            <p className="mt-1 text-[11px] text-warning" data-testid="devices-relay-off-note">
-              {t("devices.panel.relayOffNote")}
-            </p>
+            <div
+              className="mt-1 flex flex-wrap items-center gap-x-2 text-[11px] text-warning"
+              data-testid="devices-relay-off-note">
+              <span>{t("devices.panel.relayOffNote")}</span>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  navigate({ name: "settings", section: "connect", anchor: "relay" });
+                }}>
+                {t("settings.devices.openSettings")}
+              </Button>
+            </div>
           )}
           <p className="mt-1 text-[11px] text-fg-subtle" data-testid="devices-sync-note">
             {t("devices.panel.syncNote")}

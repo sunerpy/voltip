@@ -23,14 +23,20 @@ const ROUTES = [
   ["/rules", "规则", "Rules"],
   ["/devices", "手机", "Phone"],
   ["/overlay", "悬浮窗", "Overlay"],
-  ["/speech", "语音模型", "Speech models"],
-  ["/ai", "AI 模型", "AI models"],
+  ["/speech", "模型与服务", "Models and services"],
+  ["/ai", "模型与服务", "Models and services"],
   ["/feedback", "首页", "Home"],
+  // The old addresses of two groups, then the five, the pages below 连接 and 关于与更新.
   ["/settings/scene", "首页", "Home"],
-  ["/settings/general", "首页", "Home"],
-  ["/settings/appearance", "首页", "Home"],
   ["/settings/hotkey", "首页", "Home"],
-  ["/settings/privacy", "首页", "Home"],
+  ["/settings/speak", "首页", "Home"],
+  ["/settings/ai", "首页", "Home"],
+  ["/settings/general", "首页", "Home"],
+  ["/settings/data", "首页", "Home"],
+  ["/settings/connect", "首页", "Home"],
+  ["/settings/connect/service", "首页", "Home"],
+  ["/settings/connect/mcp", "首页", "Home"],
+  ["/settings/connect/smart_home", "首页", "Home"],
   ["/settings/about", "首页", "Home"],
   ["/onboarding?step=1", "设置向导 / 第 1 步", "Setup guide / step 1"],
   ["/onboarding?step=2", "设置向导 / 第 2 步", "Setup guide / step 2"],
@@ -44,9 +50,10 @@ const ROUTES = [
 const ENGLISH_ROUTES = ROUTES.filter(([path]) => path !== "/overlay");
 
 /** Routes whose page and dialog carry no eyebrow at all: home (Penpot 「澄空 Glass · Voltip」 board
- *  01 titles its cards instead) and the two settings groups that float over it with none of their
- *  own. Every other route must have some, so the eyebrow checks never pass by finding nothing. */
-const PAGES_WITHOUT_EYEBROWS = ["/", "/settings/general", "/settings/about"];
+ *  01 titles its cards instead) and the settings groups that float over it with none of their own:
+ *  plain rows under the header's title. Every other route must have some, so the eyebrow checks
+ *  never pass by finding nothing. */
+const PAGES_WITHOUT_EYEBROWS = ["/", "/settings/connect", "/settings/about"];
 
 /** An eyebrow that is only ASCII capitals / punctuation: `SETTINGS`, `DRY RUN`, `SELF-CHECK`. */
 const ASCII_CAPS = /^[A-Z][A-Z0-9 &·/'-]{2,}$/;
@@ -347,7 +354,7 @@ describe("locale", () => {
       act(() => {
         localToggle.click();
       });
-      const library = await screen.findByRole("list", { name: "Local model library" });
+      const library = await screen.findByRole("group", { name: "Local model library" });
       expect(
         within(library)
           .getAllByRole("article")
@@ -355,8 +362,10 @@ describe("locale", () => {
       ).toEqual(["Balanced", "Accurate", "Light", "Light · Chinese", "Medical dictation"]);
       expect(within(library).getByText("qwen3-asr-0.6b · transcribe.cpp")).toBeInTheDocument();
       expect(within(library).getByText(/^Recommended; Qwen3-ASR 0\.6B/)).toBeInTheDocument();
+      expect(uiText(document.body)).not.toMatch(CJK);
+      // The preview's settings are in 设置 › 说话, which the page leads to.
       act(() => {
-        screen.getByRole("radio", { name: "Recognition" }).click();
+        screen.getByTestId("speech-options-link").click();
       });
       const live = await screen.findByTestId("live-preview");
       expect(within(live).getByText("Live preview", { selector: ".eyebrow" })).toBeInTheDocument();
@@ -436,8 +445,10 @@ describe("locale", () => {
     const { backend } = renderApp({ path: "/settings/general" });
     const dialog = await screen.findByRole("dialog", { name: "设置" });
     await waitFor(() => expect(document.documentElement.lang).toBe("zh-CN"));
-    expect(within(dialog).getByRole("heading", { name: "通用", level: 2 })).toBeInTheDocument();
-    const group = within(dialog).getByRole("radiogroup", { name: "语言" });
+    expect(
+      within(dialog).getByRole("heading", { name: "通用与外观", level: 2 }),
+    ).toBeInTheDocument();
+    const group = within(dialog).getByRole("radiogroup", { name: "界面语言" });
     expect(within(group).getByRole("radio", { name: "跟随系统" })).toHaveAttribute(
       "aria-checked",
       "true",
@@ -448,7 +459,9 @@ describe("locale", () => {
     });
     // The whole app re-renders in English: dialog, nav, title bar, footer.
     expect(await screen.findByRole("dialog", { name: "Settings" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "General", level: 2 })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "General and appearance", level: 2 }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Home", level: 1 })).toBeInTheDocument();
     expect(screen.getByRole("navigation", { name: "Main navigation" })).toBeInTheDocument();
     await waitFor(() => expect(document.documentElement.lang).toBe("en-US"));
@@ -472,7 +485,7 @@ describe("locale", () => {
     const { backend } = renderApp({ path: "/settings/general", systemLanguage: "zh-HK" });
     const dialog = await screen.findByRole("dialog", { name: "設定" });
     await waitFor(() => expect(document.documentElement.lang).toBe("zh-TW"));
-    const group = within(dialog).getByRole("radiogroup", { name: "語言" });
+    const group = within(dialog).getByRole("radiogroup", { name: "介面語言" });
     expect(within(group).getByRole("radio", { name: "跟隨系統" })).toHaveAttribute(
       "aria-checked",
       "true",

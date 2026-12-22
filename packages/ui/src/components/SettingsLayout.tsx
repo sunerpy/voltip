@@ -1,9 +1,12 @@
-import { type ReactNode, useId } from "react";
+import { type ReactNode, createContext, useContext, useId, useState } from "react";
 import { cx } from "../cx";
+import { useT } from "../i18n/I18nProvider";
+import { Icon } from "./Icon";
+import { LampText, type LampTextProps } from "./LampText";
 
 export interface SettingsPaneProps {
-  /** Pane title (the group's name). */
-  title: ReactNode;
+  /** Pane title; absent where the frame around the pane already shows it (the settings' header). */
+  title?: ReactNode;
   /** One sentence under the title. */
   lede?: ReactNode;
   /** Right side of the title row (a pane-wide action). */
@@ -13,8 +16,8 @@ export interface SettingsPaneProps {
   "data-testid"?: string;
 }
 
-/** One settings group: title + lede, then its sections 24 px apart. Every pane of the settings
- *  dialog uses it, so titles, spacing and section rhythm are the same everywhere. */
+/** One settings page: title + lede, then its sections 24 px apart, or its parts (`SettingsPart`)
+ *  40 px apart. Every pane uses it, so titles, spacing and section rhythm are the same everywhere. */
 export function SettingsPane({
   title,
   lede,
@@ -24,16 +27,80 @@ export function SettingsPane({
   ...rest
 }: SettingsPaneProps) {
   return (
-    <div className={cx("flex flex-col gap-6", className)} data-testid={rest["data-testid"]}>
-      <header className="flex items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h2 className="text-[18px] font-semibold text-fg">{title}</h2>
-          {lede !== undefined && <p className="mt-1 text-[13px] leading-5 text-fg-muted">{lede}</p>}
-        </div>
-        {actions !== undefined && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
-      </header>
+    <div
+      className={cx(
+        // Rows that open a page sit right under the frame's own line, without a second one.
+        "flex flex-col gap-6 has-[>[data-part]]:gap-10 [&>[data-rows]:first-child]:-mt-3 [&>[data-rows]:first-child]:border-t-0",
+        className,
+      )}
+      data-testid={rest["data-testid"]}>
+      {(title !== undefined || lede !== undefined || actions !== undefined) && (
+        <header className="flex items-start justify-between gap-4">
+          <div className="flex min-w-0 flex-col gap-1">
+            {title !== undefined && <h2 className="text-[18px] font-semibold text-fg">{title}</h2>}
+            {lede !== undefined && <p className="text-[13px] leading-5 text-fg-muted">{lede}</p>}
+          </div>
+          {actions !== undefined && (
+            <div className="flex shrink-0 items-center gap-2">{actions}</div>
+          )}
+        </header>
+      )}
       {children}
     </div>
+  );
+}
+
+/** Whether a section stands inside a part: its heading is one level below the part's. */
+const InPart = createContext(false);
+
+export interface SettingsPartProps {
+  /** The part's id in the catalogue (`SETTINGS_PARTS`), which a link to it names. */
+  id: string;
+  title: ReactNode;
+  /** A sentence under the title. */
+  description?: ReactNode;
+  /** Right side of the title row: a count, a small action. */
+  aside?: ReactNode;
+  children: ReactNode;
+  /** The part is one setting as a whole (场景): its anchor in the catalogue. */
+  anchor?: string;
+  "data-testid"?: string;
+}
+
+/** One part of a settings page that has several: a heading over its rows and sections, with 更多选项
+ *  (`SettingsAdvanced`) last. */
+export function SettingsPart({
+  id,
+  title,
+  description,
+  aside,
+  children,
+  anchor,
+  ...rest
+}: SettingsPartProps) {
+  const headingId = useId();
+  return (
+    <section
+      aria-labelledby={headingId}
+      className="flex scroll-mt-2 flex-col gap-4 outline-none"
+      data-part={id}
+      data-setting={anchor}
+      data-testid={rest["data-testid"] ?? `part-${id}`}>
+      <div className="flex flex-col gap-1">
+        <div className="flex min-h-7 items-center justify-between gap-3">
+          <h3 id={headingId} className="text-[15px] font-semibold text-fg">
+            {title}
+          </h3>
+          {aside !== undefined && (
+            <div className="flex min-w-0 items-center gap-2 text-[11px]">{aside}</div>
+          )}
+        </div>
+        {description !== undefined && (
+          <p className="text-[12px] leading-4 text-fg-muted">{description}</p>
+        )}
+      </div>
+      <InPart value={true}>{children}</InPart>
+    </section>
   );
 }
 
@@ -46,6 +113,8 @@ export interface SettingsSectionProps {
   aside?: ReactNode;
   children?: ReactNode;
   className?: string;
+  /** The setting's anchor in the catalogue (`data-setting`, docs/frontend.md §4). */
+  anchor?: string;
   "data-testid"?: string;
   /** Extra attributes some tests read (`data-state`, `data-mode`, …). */
   data?: Readonly<Record<`data-${string}`, string | undefined>>;
@@ -59,20 +128,23 @@ export function SettingsSection({
   aside,
   children,
   className,
+  anchor,
   data,
   ...rest
 }: SettingsSectionProps) {
   const headingId = useId();
+  const Heading = useContext(InPart) ? "h4" : "h3";
   return (
     <section
       aria-labelledby={headingId}
       className={cx("flex flex-col gap-3", className)}
       data-testid={rest["data-testid"]}
+      data-setting={anchor}
       {...data}>
       <div className="flex min-h-5 items-center justify-between gap-3">
-        <h3 id={headingId} className="eyebrow">
+        <Heading id={headingId} className="eyebrow">
           {title}
-        </h3>
+        </Heading>
         {aside !== undefined && (
           <div className="flex min-w-0 items-center gap-2 text-[11px]">{aside}</div>
         )}
@@ -87,7 +159,11 @@ export function SettingsSection({
 
 /** The hairline-topped list `StatusRow`s sit in. */
 export function SettingsRows({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cx("border-t border-border", className)}>{children}</div>;
+  return (
+    <div data-rows className={cx("border-t border-border", className)}>
+      {children}
+    </div>
+  );
 }
 
 export interface CardGridProps {
@@ -109,5 +185,121 @@ export function CardGrid({ children, min = 300, role, className, ...rest }: Card
       style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${min}px, 1fr))` }}>
       {children}
     </div>
+  );
+}
+
+export interface SettingsAdvancedProps {
+  /** What the rows inside are set to, in one line, while they are folded away. */
+  summary?: ReactNode;
+  /** Something inside needs attention: unfold by itself. */
+  alert?: boolean;
+  children: ReactNode;
+  "data-testid"?: string;
+}
+
+/** 更多选项: the rows few people change, folded away until asked for (docs/frontend.md §4). A native
+ *  `details`, so the rows stay in the page: the settings search opens it to show the row it leads
+ *  to, and the webview's own find does too. */
+export function SettingsAdvanced({
+  summary,
+  alert = false,
+  children,
+  ...rest
+}: SettingsAdvancedProps) {
+  const t = useT();
+  const [open, setOpen] = useState(alert);
+  const [alerted, setAlerted] = useState(alert);
+  // Once per alert: folding it again is up to the user.
+  if (alerted !== alert) {
+    setAlerted(alert);
+    if (alert) setOpen(true);
+  }
+  return (
+    <details
+      open={open}
+      onToggle={(e) => {
+        setOpen(e.currentTarget.open);
+      }}
+      className="group border-t border-border"
+      data-testid={rest["data-testid"]}>
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-6 py-2 select-none [&::-webkit-details-marker]:hidden">
+        <Icon
+          name="chevronRight"
+          size={14}
+          className="shrink-0 text-fg-muted transition-transform group-open:rotate-90"
+        />
+        <span className="shrink-0 text-[13px] font-medium text-fg">{t("settings.advanced")}</span>
+        {summary !== undefined && (
+          <span className="min-w-0 flex-1 truncate text-right text-[12px] text-fg-subtle group-open:invisible">
+            {summary}
+          </span>
+        )}
+      </summary>
+      <div className="flex flex-col gap-6 pb-2">{children}</div>
+    </details>
+  );
+}
+
+export interface SettingsLinkRowProps {
+  label: ReactNode;
+  help?: ReactNode;
+  /** The state of what the row leads to. */
+  value?: ReactNode;
+  /** A lamp before the value; none for a plain one. */
+  tone?: LampTextProps["tone"];
+  /** Under the value: a second fact (`安全提示`). */
+  note?: ReactNode;
+  onOpen: () => void;
+  disabled?: boolean;
+  anchor?: string;
+  "data-testid"?: string;
+}
+
+/** A row that leads to the page with the full control: what it is and its state now, a chevron at
+ *  the end. The whole row is the button. */
+export function SettingsLinkRow({
+  label,
+  help,
+  value,
+  tone,
+  note,
+  onOpen,
+  disabled,
+  anchor,
+  ...rest
+}: SettingsLinkRowProps) {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      disabled={disabled}
+      data-setting={anchor}
+      data-testid={rest["data-testid"]}
+      className="group flex min-h-[52px] w-full items-center gap-4 border-b border-border py-3 text-left last:border-b-0 disabled:opacity-60">
+      <span className="min-w-0 flex-1">
+        <span className="block text-[14px] font-medium text-fg">{label}</span>
+        {help !== undefined && (
+          <span className="mt-0.5 block text-[12px] leading-4 text-fg-muted">{help}</span>
+        )}
+      </span>
+      <span className="flex max-w-[60%] min-w-0 items-center gap-2">
+        <span className="flex min-w-0 flex-col items-end gap-1">
+          {value !== undefined &&
+            (tone === undefined ? (
+              <span className="max-w-full truncate text-[12px] text-fg-muted">{value}</span>
+            ) : (
+              <LampText tone={tone} size="sm">
+                {value}
+              </LampText>
+            ))}
+          {note !== undefined && <span className="text-[11px] text-fg-subtle">{note}</span>}
+        </span>
+        <Icon
+          name="chevronRight"
+          size={15}
+          className="shrink-0 text-fg-subtle group-enabled:group-hover:text-fg"
+        />
+      </span>
+    </button>
   );
 }

@@ -23,8 +23,8 @@ use tauri::{AppHandle, Emitter as _, Manager as _, Runtime};
 use voltip_cloud::feedback;
 use voltip_core::ui::{GuidePage, ProjectLink, UI_EVENT_NAME, UiState, UpdateStatus};
 use voltip_core::{
-    Activation, AppRef, ConsolePage, CoreConfig, DictionaryDraft, EdgeSource, EngineSettings, ImportMode, Locale, OverlayPlacement, PhoneTalkMode, PresetDraft,
-    PreviewDraft, ProviderId, RuleDraft, SceneDraft, ServiceKind, SiteId, TakeKind, ThemeId, VocabularyPreview,
+    Activation, AppRef, ConsolePage, CoreConfig, DictionaryDraft, EdgeSource, EngineSettings, EngineSettingsPatch, ImportMode, Locale, OverlayPlacement,
+    PhoneTalkMode, PresetDraft, PreviewDraft, ProviderId, RuleDraft, SceneDraft, ServiceKind, SiteId, TakeKind, ThemeId, VocabularyPreview,
 };
 use voltip_identity::SecretStore;
 use voltip_tauri_bridge::{Bridge, BridgeError, UiCommand};
@@ -37,7 +37,7 @@ pub const KEYSTORE_SERVICE: &str = "dev.voltip.mobile";
 /// desktop-only commands (the local speech service's, the MCP service's, the recording cache's and
 /// the automatic backups', docs/dictation.md §23.6, §25, §26, §4.6.1) that `tests/ipc.rs` lists as
 /// `DESKTOP_ONLY`.
-pub const COMMANDS: [&str; 128] = [
+pub const COMMANDS: [&str; 129] = [
     "core_state",
     "pairing_start",
     "pairing_join_code",
@@ -79,6 +79,7 @@ pub const COMMANDS: [&str; 128] = [
     "hotkey_edge",
     "settings_set_activation",
     "settings_set_engines",
+    "settings_patch_engines",
     "provider_key_set",
     "core_commit",
     "engines_quota_reset",
@@ -479,12 +480,18 @@ fn settings_set_engines(bridge: tauri::State<'_, Bridge>, engines: EngineSetting
     Ok(bridge.dispatch(UiCommand::SettingsSetEngines { engines })?)
 }
 
+/// Change some fields of `Settings.engines` and leave the others as the core holds them.
+#[tauri::command]
+fn settings_patch_engines(bridge: tauri::State<'_, Bridge>, patch: EngineSettingsPatch) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::SettingsPatchEngines { patch })?)
+}
+
 #[tauri::command]
 fn provider_key_set(bridge: tauri::State<'_, Bridge>, provider: ProviderId, kind: ServiceKind, value: Option<String>) -> Result<(), String> {
     Ok(bridge.dispatch(UiCommand::ProviderKeySet { provider, kind, value })?)
 }
 
-/// `settings_set_engines` or `provider_key_set` for a form that has to know how it ended
+/// `settings_patch_engines` or `provider_key_set` for a form that has to know how it ended
 /// (docs/dictation.md §3.19): an error is why nothing was saved, and no `error` event follows.
 #[tauri::command]
 async fn core_commit(bridge: tauri::State<'_, Bridge>, command: UiCommand) -> Result<(), String> {
@@ -1285,6 +1292,7 @@ pub fn build_app<R: Runtime>(
             hotkey_edge,
             settings_set_activation,
             settings_set_engines,
+            settings_patch_engines,
             provider_key_set,
             core_commit,
             engines_quota_reset,

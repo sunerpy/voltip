@@ -95,14 +95,17 @@ export function TitleBar({
         className,
       )}>
       {left !== undefined && <div className="mt-1 shrink-0">{left}</div>}
-      <div className="min-w-0 flex-1">
-        <h1 className="truncate text-[26px] leading-[34px] font-bold text-fg">{title}</h1>
+      {/* The title is the last to give way: the command field narrows first, and the subtitle,
+          which truncates by itself, asks for no width of its own. (The pixel of padding takes the
+          title's share of the narrowing, a few hundredths, which would already cut it.) */}
+      <div className="min-w-0 flex-auto">
+        <h1 className="truncate pr-px text-[26px] leading-[34px] font-bold text-fg">{title}</h1>
         {subtitle !== undefined && (
           <div
             data-testid="title-bar-subtitle"
             role={subtitleLabel === undefined ? undefined : "group"}
             aria-label={subtitleLabel}
-            className="mt-1 flex min-w-0 items-center gap-1.5 text-[13px] whitespace-nowrap text-fg-muted">
+            className="mt-1 flex w-0 min-w-full items-center gap-1.5 text-[13px] whitespace-nowrap text-fg-muted">
             {subtitle}
           </div>
         )}
@@ -114,7 +117,7 @@ export function TitleBar({
           aria-label={t("ui.titleBar.search")}
           title={t("ui.titleBar.search")}
           onClick={onSearch}
-          className="mt-0.5 flex h-12 w-[clamp(180px,26vw,372px)] min-w-0 shrink items-center gap-2.5 rounded-pill border border-field-edge bg-field pr-3 pl-[18px] text-left text-[14px] text-fg-subtle shadow-field transition-colors hover:border-fg-subtle">
+          className="mt-0.5 flex h-12 w-[clamp(180px,26vw,372px)] min-w-[180px] shrink-[999] items-center gap-2.5 rounded-pill border border-field-edge bg-field pr-3 pl-[18px] text-left text-[14px] text-fg-subtle shadow-field transition-colors hover:border-fg-subtle">
           <Icon name="search" size={18} className="shrink-0" />
           <span className="min-w-0 flex-1 truncate">{t("ui.palette.placeholder")}</span>
           <Keycaps keys="Ctrl K" />

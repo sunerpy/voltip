@@ -1,4 +1,17 @@
-import { type ProviderId, providerIdSchema } from "@voltip/shared";
+import {
+  DEFAULT_SETTINGS_GROUP,
+  type PolishStatus,
+  type ProviderId,
+  SETTINGS_PARTS,
+  type SettingEntry,
+  type SettingsPartId,
+  type SettingsSectionId,
+  type SettingsSubpageId,
+  isSettingsSection,
+  isSettingsSubpage,
+  providerIdSchema,
+  sectionOfPage,
+} from "@voltip/shared";
 import {
   type ReactNode,
   createContext,
@@ -9,39 +22,32 @@ import {
   useState,
 } from "react";
 
-export type SettingsSection =
-  | "general"
-  | "hotkey"
-  | "dictation"
-  | "microphone"
-  | "scene"
-  | "privacy"
-  | "service"
-  | "mcp"
-  | "smart_home"
-  | "network"
-  | "appearance"
-  | "about";
-export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
-  "general",
-  "hotkey",
-  "dictation",
-  "microphone",
-  "scene",
-  "privacy",
-  "service",
-  "mcp",
-  "smart_home",
-  "network",
-  "appearance",
-  "about",
-];
+/** A page of the settings (`@voltip/shared`'s catalogue lists them, docs/frontend.md §4). */
+export type SettingsSection = SettingsSectionId;
 
-/** The 语音模型 page (recognition providers, local models, recognition options). It was a group of
- *  the settings dialog until 2026-09-28: every sidebar entry but 设置 is a page of the main layout. */
+/** Where in the settings: a page, a second-level page of it (连接's), and the row or the part to
+ *  bring into view (`data-setting`, `data-part`, `useSettingAnchor`). As text (`settingsPlacePath`)
+ *  it is `connect/service?focus=service_token`, which the shell passes to 设置's own window. */
+export interface SettingsPlace {
+  section: SettingsSection;
+  page?: SettingsSubpageId;
+  anchor?: string;
+}
+
+/** 模型与服务 › 语音模型 (recognition providers, local models): a page of the main layout. */
 export const SPEECH_ROUTE: Route = { name: "speech" };
-/** The AI 模型 page: the LLM providers behind the clean-up and voice edit. */
+/** 模型与服务 › AI 模型: the LLM providers behind the clean-up and voice edit. */
 export const AI_ROUTE: Route = { name: "ai" };
+/** 设置 as `Ctrl ,`, the sidebar and the tray open it. */
+export const SETTINGS_ROUTE: Route = { name: "settings", section: DEFAULT_SETTINGS_GROUP };
+/** 设置 › AI 与模型 at its presets (the preset menus' 管理预设…). */
+export const PRESETS_ROUTE: Route = { name: "settings", section: "ai", anchor: "presets" };
+
+/** Where 「配置 AI 服务」 leads (docs/dictation.md §3.19): the form of the service chosen, which lacks
+ *  something, or the AI 模型 page while none is chosen. */
+export function polishSetupRoute({ provider }: Pick<PolishStatus, "provider">): Route {
+  return provider === undefined ? AI_ROUTE : { name: "ai", provider };
+}
 
 export type Route =
   | { name: "home" }
@@ -53,32 +59,122 @@ export type Route =
   | { name: "devices" }
   /** The built-in service's usage today (docs/dictation.md §27), from the sidebar's card. */
   | { name: "usage" }
-  /** `section: "local"`: open the on-device models' drawer (a notice's 下载本机模型). */
-  | { name: "speech"; section?: "local" }
-  /** `section`: scroll to that part of the page (the preset menus' 管理预设…, 选择其他服务).
-   *  `provider`: open that provider's settings (`/ai/provider/<id>`, docs/dictation.md §3.19). */
-  | { name: "ai"; section?: "presets" | "providers"; provider?: ProviderId }
+  /** `section: "local"`: open the on-device models' drawer (a notice's 下载本机模型); `anchor`:
+   *  bring that row into view. */
+  | { name: "speech"; section?: "local"; anchor?: string }
+  /** `anchor`: bring that part of the page into view. `provider`: open that provider's settings
+   *  (`/ai/provider/<id>`, docs/dictation.md §3.19). */
+  | { name: "ai"; anchor?: string; provider?: ProviderId }
   | { name: "feedback" }
-  | { name: "settings"; section: SettingsSection }
+  | ({ name: "settings" } & SettingsPlace)
   /** 设置 in a window of its own (docs/frontend.md §4): that window's only route. */
-  | { name: "settings_window"; section: SettingsSection }
+  | ({ name: "settings_window" } & SettingsPlace)
   | { name: "onboarding"; step: number }
   | { name: "overlay"; state?: string }
   | { name: "notfound"; path: string };
 
-export function isSettingsSection(value: string): value is SettingsSection {
-  return (SETTINGS_SECTIONS as readonly string[]).includes(value);
+/** The page that has the part, scrolled to it. */
+function partPlace(part: SettingsPartId): SettingsPlace {
+  return { section: SETTINGS_PARTS[part].section, anchor: part };
 }
 
-/** `/settings/appearance?x=1` or `#/overlay?state=listening` → Route. `/engines`,
+/** Where the former groups are now; links, notes and the shell may still name them. (`general` and
+ *  `about` kept their names. `ai`, which once led to the AI 模型 page, is a group now, with the way
+ *  to that page in it.) */
+const FORMER_SECTIONS: ReadonlyMap<string, SettingsPlace> = new Map([
+  ["recording", partPlace("keys")],
+  ["hotkey", partPlace("keys")],
+  ["microphone", { section: "speak", anchor: "microphone" }],
+  ["dictation", partPlace("text")],
+  ["polish", partPlace("polish")],
+  ["models", partPlace("services")],
+  ["scenes", partPlace("scenes")],
+  ["scene", partPlace("scenes")],
+  ["privacy", partPlace("history")],
+  ["devices", partPlace("phones")],
+  ["network", partPlace("proxy")],
+  ["appearance", { section: "general", anchor: "theme" }],
+]);
+
+/** The page `name` below `section`, or below the group that once held it (`network/mcp`, and `mcp`
+ *  alone). `section` on its own may be a second-level page's name too. */
+function subpagePlace(section: string, name: string | undefined): SettingsPlace | undefined {
+  const page = name ?? section;
+  if (!isSettingsSubpage(page)) return undefined;
+  const home = sectionOfPage(page);
+  return name === undefined || section === home || section === "network"
+    ? { section: home, page }
+    : undefined;
+}
+
+/** `undefined`: no such page, now or before. */
+function placeOf(
+  section: string | undefined,
+  page: string | undefined,
+  focus: string | null,
+): SettingsPlace | undefined {
+  const anchor = focus === null || focus.length === 0 ? {} : { anchor: focus };
+  if (section === undefined) return undefined;
+  const below = subpagePlace(section, page);
+  if (below !== undefined) return { ...below, ...anchor };
+  if (isSettingsSection(section)) return { section, ...anchor };
+  const former = FORMER_SECTIONS.get(section);
+  return former === undefined ? undefined : { ...former, ...anchor };
+}
+
+/** `connect/service?focus=service_token` → where that is; a former group's name still works, and
+ *  one there never was is `undefined`. */
+export function parseSettingsPlace(text: string): SettingsPlace | undefined {
+  const [pathname = "", query = ""] = text.split("?");
+  const [section, page] = pathname.split("/").filter((s) => s.length > 0);
+  return placeOf(section, page, new URLSearchParams(query).get("focus"));
+}
+
+export function settingsPlacePath({ section, page, anchor }: SettingsPlace): string {
+  return `${section}${page === undefined ? "" : `/${page}`}${focusQuery(anchor)}`;
+}
+
+function focusQuery(anchor: string | undefined): string {
+  return anchor === undefined ? "" : `?focus=${encodeURIComponent(anchor)}`;
+}
+
+/** The route of a setting of the catalogue: its row in the settings, or on the page of the main
+ *  window that holds it. */
+export function settingRoute(entry: Pick<SettingEntry, "part" | "page" | "anchor">): Route {
+  const { page, anchor } = entry;
+  const { section } = SETTINGS_PARTS[entry.part];
+  switch (page) {
+    case undefined:
+      return { name: "settings", section, anchor };
+    case "speech":
+      return { name: "speech", anchor };
+    case "speech_local":
+      return { name: "speech", section: "local", anchor };
+    case "ai":
+      return { name: "ai", anchor };
+    case "usage":
+    case "dictionary":
+    case "rules":
+      return { name: page };
+    case "phones":
+      return { name: "devices" };
+    default:
+      return { name: "settings", section, page, anchor };
+  }
+}
+
+/** `/settings/general?focus=theme` or `#/overlay?state=listening` → Route. `/engines`,
  *  `/settings/engine` and `/settings/speech` (the former engines page and settings groups) land on
- *  the 语音模型 page, `/settings/refine` and `/settings/ai` on AI 模型, so old links keep working. */
+ *  the 语音模型 page, `/settings/refine` on AI 模型, `/ai/presets` on the presets under 设置 › AI 与
+ *  模型, and the former settings groups where their settings went, so old links keep working. */
 export function parseRoute(path: string): Route {
   const clean = path.startsWith("#") ? path.slice(1) : path;
   const [pathname = "/", query = ""] = clean.split("?");
   const params = new URLSearchParams(query);
   const segments = pathname.split("/").filter((s) => s.length > 0);
-  const [head, second] = segments;
+  const [head, second, third] = segments;
+  const focus = params.get("focus");
+  const anchor = focus === null || focus.length === 0 ? {} : { anchor: focus };
   switch (head) {
     case undefined:
       return { name: "home" };
@@ -94,9 +190,12 @@ export function parseRoute(path: string): Route {
       return params.get("new") === "1" ? { name: "rules", compose: true } : { name: "rules" };
     case "engines":
     case "speech":
-      return second === "local" ? { name: "speech", section: "local" } : SPEECH_ROUTE;
+      return second === "local"
+        ? { name: "speech", section: "local", ...anchor }
+        : { name: "speech", ...anchor };
     case "ai":
-      return aiRoute(second, segments[2]);
+      if (second === "presets") return PRESETS_ROUTE;
+      return second === "provider" ? providerRoute(third) : { name: "ai", ...anchor };
     case "feedback":
       return { name: "feedback" };
     case "devices":
@@ -105,15 +204,15 @@ export function parseRoute(path: string): Route {
       return { name: "usage" };
     case "settings":
       if (second === "engine" || second === "speech") return SPEECH_ROUTE;
-      if (second === "refine" || second === "ai") return AI_ROUTE;
+      if (second === "refine") return AI_ROUTE;
       return {
         name: "settings",
-        section: second !== undefined && isSettingsSection(second) ? second : "appearance",
+        ...(placeOf(second, third, focus) ?? { section: DEFAULT_SETTINGS_GROUP, ...anchor }),
       };
     case "settings-window":
       return {
         name: "settings_window",
-        section: second !== undefined && isSettingsSection(second) ? second : "general",
+        ...(placeOf(second, third, focus) ?? { section: DEFAULT_SETTINGS_GROUP, ...anchor }),
       };
     case "onboarding": {
       const step = Number.parseInt(params.get("step") ?? "1", 10);
@@ -131,10 +230,8 @@ export function parseRoute(path: string): Route {
   }
 }
 
-/** `/ai/<section>` or `/ai/provider/<id>`; anything else is the page itself. */
-function aiRoute(section: string | undefined, id: string | undefined): Route {
-  if (section === "presets" || section === "providers") return { name: "ai", section };
-  if (section !== "provider") return AI_ROUTE;
+/** `/ai/provider/<id>`; an id the app does not know is the page itself. */
+function providerRoute(id: string | undefined): Route {
   const provider = providerIdSchema.safeParse(id);
   return provider.success ? { name: "ai", provider: provider.data } : AI_ROUTE;
 }
@@ -148,9 +245,9 @@ export function routePath(route: Route): string {
         ? "/history"
         : `/history?filter=${encodeURIComponent(route.filter)}`;
     case "settings":
-      return `/settings/${route.section}`;
+      return `/settings/${settingsPlacePath(route)}`;
     case "settings_window":
-      return `/settings-window/${route.section}`;
+      return `/settings-window/${settingsPlacePath(route)}`;
     case "onboarding":
       return route.step === 1 ? "/onboarding" : `/onboarding?step=${route.step}`;
     case "overlay":
@@ -162,10 +259,11 @@ export function routePath(route: Route): string {
     case "rules":
       return route.compose === true ? "/rules?new=1" : "/rules";
     case "ai":
-      if (route.provider !== undefined) return `/ai/provider/${route.provider}`;
-      return route.section === undefined ? "/ai" : `/ai/${route.section}`;
+      return route.provider === undefined
+        ? `/ai${focusQuery(route.anchor)}`
+        : `/ai/provider/${route.provider}`;
     case "speech":
-      return route.section === undefined ? "/speech" : `/speech/${route.section}`;
+      return `/speech${route.section === undefined ? "" : `/${route.section}`}${focusQuery(route.anchor)}`;
     case "dictionary":
       return route.view === undefined ? "/dictionary" : `/dictionary/${route.view}`;
     case "devices":

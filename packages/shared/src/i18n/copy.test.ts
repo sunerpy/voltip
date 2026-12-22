@@ -1,9 +1,10 @@
 // Interface copy guard (docs/frontend.md §8「界面文案」): no leaf of either dictionary uses the
 // internal words the interface used to leak (「核心」「热键后端」「边沿」「注入」「LLM」…), and none
 // slips into colloquial wording (「还没」「没能」, "just"): the register is standard, readable product
-// text. Two kinds of keys are exempt: the overlay spec sheet's (`/overlay`, loaded in dev builds
-// only; this test checks that no release module reads them) and the technical-details lines, which
-// alone may name the cryptography.
+// text. Three kinds of keys are exempt: the overlay spec sheet's (`/overlay`, loaded in dev builds
+// only; this test checks that no release module reads them), the words the settings are searched by
+// (matched, never shown: people still type 「热键」; checked below too) and the technical-details
+// lines, which alone may name the cryptography.
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { LOCALES, MESSAGES, type MessageTree, leafPaths, lookup } from "./index";
@@ -96,6 +97,10 @@ const SPEC_SHEET_ONLY: readonly string[] = [
   "overlay.answer.",
 ];
 
+/** What the settings search matches besides the labels (docs/frontend.md §4): old names and the
+ *  words other programs use. Only the catalogue reads them, and only to compare. */
+const SEARCH_KEYWORDS = "settingsSearch.keywords.";
+
 function specSheetOnly(path: string): boolean {
   return SPEC_SHEET_ONLY.some((key) => (key.endsWith(".") ? path.startsWith(key) : path === key));
 }
@@ -146,7 +151,7 @@ describe("interface copy", () => {
           ? [...EN_JARGON, ...EN_COLLOQUIAL]
           : [];
       for (const path of leafPaths(tree)) {
-        if (specSheetOnly(path)) continue;
+        if (specSheetOnly(path) || path.startsWith(SEARCH_KEYWORDS)) continue;
         const text = shownWords(leafText(tree, path));
         for (const [word, instead] of words) {
           if (word.test(text)) offenders.push(`${locale} ${path}: ${word.source} → ${instead}`);
@@ -165,6 +170,16 @@ describe("interface copy", () => {
       expect(leafText(MESSAGES["zh-TW"], path)).toMatch(/^技術細節：/);
       expect(leafText(MESSAGES.en, path)).toMatch(/^Technical details: /);
     }
+  });
+
+  it("only the settings catalogue reads the search keywords", () => {
+    expect(leafPaths(MESSAGES["zh-CN"]).some((path) => path.startsWith(SEARCH_KEYWORDS))).toBe(
+      true,
+    );
+    const readers = releaseSources()
+      .filter((file) => /settingsSearch\.keywords|settingKeywords/.test(readFileSync(file, "utf8")))
+      .map((file) => file.slice(repo.length + 1));
+    expect(readers).toEqual(["packages/shared/src/settings-catalog.ts"]);
   });
 
   it("the exempt spec-sheet keys exist and no release module reads them", () => {

@@ -12,8 +12,8 @@ import {
 import { livePreviewState, livePreviewStateText, streamingModel } from "./helpers";
 import { ModelCard } from "./LocalModels";
 
-/** The 实时预览 block of the engines group (docs/dictation.md §11.10): two switches in one block,
- *  each written through `settings_set_engines` (the whole block, like every other engine setting)
+/** The 实时预览 block of 设置 › 说话 (docs/dictation.md §11.10): two switches in one block,
+ *  each written through `settings_patch_engines`
  *  — 服务商的实时文字 (`provider_preview`: the built-in service's preview, §11.8, and a realtime
  *  model's words, §11.9) and 本地模型预览 (`local_preview`: the downloaded streaming model). The
  *  status line names whose words the pill shows (`state.engines.preview_source` and
@@ -29,7 +29,7 @@ export function LivePreview() {
   const model = streamingModel(state.models);
   const status = livePreviewState(settings, state.engines);
   const set = (change: { provider_preview: boolean } | { local_preview: boolean }) => {
-    void backend.invoke("settings_set_engines", { engines: { ...settings, ...change } });
+    void backend.invoke("settings_patch_engines", { patch: change });
   };
   return (
     <SettingsSection
@@ -57,6 +57,7 @@ export function LivePreview() {
         <StatusRow
           label={t("engines.livePreview.provider")}
           help={t("engines.livePreview.providerHelp")}
+          anchor="provider_preview"
           data-testid="live-preview-provider">
           <Toggle
             checked={settings.provider_preview}
@@ -69,6 +70,7 @@ export function LivePreview() {
         <StatusRow
           label={t("engines.livePreview.local")}
           help={t("engines.livePreview.localHelp")}
+          anchor="local_preview"
           data-testid="live-preview-local">
           <Toggle
             checked={settings.local_preview}

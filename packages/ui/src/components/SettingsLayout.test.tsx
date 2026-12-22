@@ -1,5 +1,14 @@
-import { render, screen } from "@testing-library/react";
-import { CardGrid, SettingsPane, SettingsRows, SettingsSection } from "./SettingsLayout";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import {
+  CardGrid,
+  SettingsAdvanced,
+  SettingsLinkRow,
+  SettingsPane,
+  SettingsPart,
+  SettingsRows,
+  SettingsSection,
+} from "./SettingsLayout";
 import { StatusRow } from "./StatusRow";
 
 describe("settings layout", () => {
@@ -41,5 +50,105 @@ describe("settings layout", () => {
     );
     const grid = screen.getByRole("list", { name: "模型" });
     expect(grid.style.gridTemplateColumns).toBe("repeat(auto-fill, minmax(240px, 1fr))");
+  });
+
+  it("a pane without a title starts with its rows, and marks a row and a section with their anchors", () => {
+    render(
+      <SettingsPane data-testid="pane">
+        <SettingsRows>
+          <StatusRow label="识别语言" anchor="language">
+            <span>中文</span>
+          </StatusRow>
+        </SettingsRows>
+        <SettingsSection title="场景" anchor="scenes" />
+      </SettingsPane>,
+    );
+    const pane = screen.getByTestId("pane");
+    expect(pane.querySelector("header")).toBeNull();
+    expect(pane.firstElementChild).toHaveAttribute("data-rows");
+    expect(pane.querySelector('[data-setting="language"]')).toHaveTextContent("识别语言中文");
+    expect(pane.querySelector('[data-setting="scenes"]')).toBe(
+      screen.getByRole("region", { name: "场景" }),
+    );
+  });
+
+  it("a part heads its sections, which are one level below it, and is what a link to it names", () => {
+    render(
+      <SettingsPane data-testid="pane">
+        <SettingsPart id="polish" title="AI 润色" description="整理成文。" aside={<span>开</span>}>
+          <SettingsSection title="预设" />
+        </SettingsPart>
+        <SettingsPart id="scenes" title="场景" anchor="scenes" data-testid="scene-list">
+          <span>2 个</span>
+        </SettingsPart>
+        <SettingsSection title="其他" />
+      </SettingsPane>,
+    );
+    const polish = screen.getByRole("region", { name: "AI 润色" });
+    expect(polish).toHaveAttribute("data-part", "polish");
+    expect(polish).not.toHaveAttribute("data-setting");
+    expect(polish).toBe(screen.getByTestId("part-polish"));
+    expect(polish).toHaveTextContent("AI 润色开整理成文。");
+    expect(screen.getByRole("heading", { level: 3, name: "AI 润色" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 4, name: "预设" })).toHaveClass("eyebrow");
+    const scenes = screen.getByTestId("scene-list");
+    expect(scenes).toHaveAttribute("data-part", "scenes");
+    expect(scenes).toHaveAttribute("data-setting", "scenes");
+    // Outside a part a section stays a level up.
+    expect(screen.getByRole("heading", { level: 3, name: "其他" })).toBeInTheDocument();
+  });
+
+  it("更多选项 folds its rows under a summary, keeps them in the page, and unfolds for an alert", async () => {
+    const user = userEvent.setup();
+    const advanced = (alert: boolean) => (
+      <SettingsAdvanced summary="检查写入 开" alert={alert} data-testid="advanced">
+        <span>检查写入</span>
+      </SettingsAdvanced>
+    );
+    const { rerender } = render(advanced(false));
+    const block = screen.getByTestId("advanced");
+    const summary = block.querySelector("summary") as HTMLElement;
+    expect(block).not.toHaveAttribute("open");
+    expect(summary).toHaveTextContent("更多选项检查写入 开");
+    expect(screen.getByText("检查写入")).toBeInTheDocument();
+    await user.click(summary);
+    expect(block).toHaveAttribute("open");
+    await user.click(summary);
+    expect(block).not.toHaveAttribute("open");
+    // Something inside went wrong; folding it again is up to the user.
+    rerender(advanced(true));
+    await waitFor(() => {
+      expect(block).toHaveAttribute("open");
+    });
+    await user.click(summary);
+    rerender(advanced(true));
+    expect(block).not.toHaveAttribute("open");
+  });
+
+  it("a link row is one button with what it leads to, its state and a second fact", async () => {
+    const user = userEvent.setup();
+    const onOpen = vi.fn();
+    const { rerender } = render(
+      <SettingsLinkRow
+        label="本机服务"
+        help="供其他程序使用语音识别。"
+        value="运行中"
+        tone="ok"
+        note="仅限本机访问"
+        anchor="service"
+        onOpen={onOpen}
+      />,
+    );
+    const row = screen.getByRole("button");
+    expect(row).toHaveTextContent("本机服务供其他程序使用语音识别。运行中仅限本机访问");
+    expect(row).toHaveAttribute("data-setting", "service");
+    expect(row.querySelector('[data-tone="ok"]')).not.toBeNull();
+    await user.click(row);
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    rerender(<SettingsLinkRow label="本机服务" value="未启用" disabled onOpen={onOpen} />);
+    expect(row).toBeDisabled();
+    expect(row.querySelector("[data-tone]")).toBeNull();
+    await user.click(row);
+    expect(onOpen).toHaveBeenCalledTimes(1);
   });
 });

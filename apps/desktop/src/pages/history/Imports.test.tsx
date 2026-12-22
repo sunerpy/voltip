@@ -196,7 +196,7 @@ describe("History · 导入音频或视频", () => {
     await user.click(within(dialog).getByRole("switch", { name: "AI 润色" }));
     await user.click(within(dialog).getByRole("button", { name: "管理 AI 模型" }));
     expect(screen.queryByTestId("import-dialog")).toBeNull();
-    expect(await screen.findByRole("heading", { name: "AI 模型", level: 1 })).toBeInTheDocument();
+    expect(await screen.findByRole("tab", { name: "AI 模型", selected: true })).toBeInTheDocument();
   });
 
   it("with no model of the user's own, says so, leads to 语音模型 and does not start", async () => {
@@ -211,7 +211,9 @@ describe("History · 导入音频或视频", () => {
     expect(screen.getByTestId("import-start")).toBeDisabled();
     await user.click(within(dialog).getByRole("button", { name: "管理语音模型" }));
     expect(screen.queryByTestId("import-dialog")).toBeNull();
-    expect(await screen.findByRole("heading", { name: "语音模型", level: 1 })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("tab", { name: "语音模型", selected: true }),
+    ).toBeInTheDocument();
     expect(backend.peek().imports.jobs).toEqual([]);
   });
 
@@ -305,7 +307,7 @@ describe("History · 导入音频或视频", () => {
     expect(backend.importPicks).toEqual([]);
     await user.click(screen.getAllByRole("button", { name: "去设置" })[0] as HTMLElement);
     expect(
-      await screen.findByRole("heading", { name: "隐私与历史", level: 2 }),
+      await screen.findByRole("heading", { name: "隐私与数据", level: 2 }),
     ).toBeInTheDocument();
   });
 

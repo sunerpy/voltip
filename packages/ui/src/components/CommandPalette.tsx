@@ -8,6 +8,8 @@ export interface CommandItem {
   id: string;
   group: string;
   label: string;
+  /** Where the item is, muted after the label (`说话 › 麦克风与录音`). */
+  detail?: string;
   icon?: IconName;
   /** Keyboard shortcut rendered as keycaps, e.g. `Ctrl Alt Space`. */
   keys?: string;
@@ -21,6 +23,9 @@ export interface CommandItem {
 export interface CommandPaletteProps {
   open: boolean;
   items: readonly CommandItem[];
+  /** More items for what is typed, already matched against it (the settings a word stands for);
+   *  they follow `items`. Not asked while the query is blank. */
+  search?: (query: string) => readonly CommandItem[];
   onClose: () => void;
   /** Called as the highlighted item changes (theme preview). */
   onHighlight?: (item: CommandItem | undefined) => void;
@@ -56,12 +61,18 @@ export function CommandPalette(props: CommandPaletteProps) {
   return <PaletteBody {...props} />;
 }
 
-function PaletteBody({ items, onClose, onHighlight, placeholder }: CommandPaletteProps) {
+function PaletteBody({ items, search, onClose, onHighlight, placeholder }: CommandPaletteProps) {
   const t = useT();
   const [query, setQuery] = useState("");
   const [cursor, setCursor] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
-  const results = useMemo(() => filterCommands(items, query), [items, query]);
+  const results = useMemo(
+    () => [
+      ...filterCommands(items, query),
+      ...(query.trim().length === 0 ? [] : (search?.(query) ?? [])),
+    ],
+    [items, search, query],
+  );
   const groups = useMemo(() => {
     const order: string[] = [];
     for (const r of results) if (!order.includes(r.group)) order.push(r.group);
@@ -108,6 +119,8 @@ function PaletteBody({ items, onClose, onHighlight, placeholder }: CommandPalett
         }}
         className="flex w-[560px] max-h-[424px] flex-col overflow-hidden rounded-14 border border-raised-edge bg-raised shadow-pop glass-blur"
         onKeyDown={(e) => {
+          // An input method still composing keeps its arrows, its Enter and its Esc.
+          if (e.nativeEvent.isComposing) return;
           if (e.key === "ArrowDown") {
             e.preventDefault();
             move(1);
@@ -125,7 +138,7 @@ function PaletteBody({ items, onClose, onHighlight, placeholder }: CommandPalett
             onClose();
           }
         }}>
-        <div className="flex h-14 items-center gap-3 border-b border-border px-4">
+        <div className="flex h-14 shrink-0 items-center gap-3 border-b border-border px-4">
           <Icon name="search" size={16} className="text-fg-subtle" />
           <input
             ref={inputRef}
@@ -181,6 +194,9 @@ function PaletteBody({ items, onClose, onHighlight, placeholder }: CommandPalett
                             the whole label on hover. */}
                         <span className="min-w-0 flex-1 truncate" title={item.label}>
                           <Highlight text={item.label} query={query} />
+                          {item.detail !== undefined && (
+                            <span className="ml-2 text-[11px] text-fg-subtle">{item.detail}</span>
+                          )}
                         </span>
                         {item.disabled && item.disabledHint ? (
                           <span className="mono shrink-0 text-[11px] whitespace-nowrap text-fg-subtle">
@@ -189,7 +205,7 @@ function PaletteBody({ items, onClose, onHighlight, placeholder }: CommandPalett
                         ) : item.keys ? (
                           <Keycaps keys={item.keys} />
                         ) : item.hint ? (
-                          <span className="mono shrink-0 text-[11px] whitespace-nowrap text-fg-muted">
+                          <span className="mono max-w-[45%] shrink-0 truncate text-[11px] text-fg-muted">
                             {item.hint}
                           </span>
                         ) : null}
@@ -200,7 +216,7 @@ function PaletteBody({ items, onClose, onHighlight, placeholder }: CommandPalett
             </li>
           ))}
         </ul>
-        <div className="mono flex h-8 items-center justify-between border-t border-border px-4 text-[10px] text-fg-subtle">
+        <div className="mono flex h-8 shrink-0 items-center justify-between border-t border-border px-4 text-[10px] text-fg-subtle">
           <span>{t("ui.palette.footer")}</span>
           <span>{t("ui.palette.results", { n: results.length })}</span>
         </div>

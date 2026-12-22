@@ -289,7 +289,7 @@ pub async fn devices() -> Result<Vec<Device>, String> {
     tauri::async_runtime::spawn_blocking(voltip_audio::list_input_devices).await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())
 }
 
-/// What 设置 › 录音来源 offers for the computer's sound (docs/dictation.md §22): whether it can be
+/// What 设置 › 说话 offers for the computer's sound (docs/dictation.md §22): whether it can be
 /// recorded here, and the output devices it can be recorded from, default first.
 #[derive(Clone, Debug, Serialize)]
 pub struct Outputs {

@@ -1,14 +1,14 @@
-// 设置 › 网络 on the phone (docs/dictation.md §24): the network's own proxy by default, none, or one
+// 设置 › 连接 › 网络代理 on the phone (docs/dictation.md §24): the network's own proxy by default, none, or one
 // set here, checked as the core checks it; the password never comes back to the page.
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 import { MockBackend } from "@voltip/shared/mock";
 
-import { openTab, renderApp } from "../test/render";
+import { openSettingsGroup, openTab, renderApp } from "../../test/render";
 
 async function openNetwork() {
   await openTab("settings");
-  await fireEvent.press(await screen.findByTestId("settings-network"));
-  return screen.findByTestId("phone-network");
+  await openSettingsGroup("connect");
+  return screen.findByTestId("part-proxy");
 }
 
 async function chooseMode(label: "system" | "off" | "manual") {
@@ -16,12 +16,12 @@ async function chooseMode(label: "system" | "off" | "manual") {
   await fireEvent.press(await screen.findByTestId(`network-mode-option-${label}`));
 }
 
-describe("the phone's network page", () => {
+describe("the phone's network proxy", () => {
   it("follows the network's proxy by default and shows it, read again when it changes", async () => {
     const backend = new MockBackend({ role: "phone", network: { proxy_password: false } });
     await renderApp({ backend });
     await openTab("settings");
-    expect(await screen.findByTestId("settings-network")).toHaveTextContent(/跟随系统/);
+    expect(await screen.findByTestId("settings-group-connect")).toHaveTextContent(/跟随系统/);
     const page = await openNetwork();
     expect(within(page).getByText("使用当前网络（Wi-Fi）的代理设置。")).toBeOnTheScreen();
     expect(within(page).getByText("未设置")).toBeOnTheScreen();

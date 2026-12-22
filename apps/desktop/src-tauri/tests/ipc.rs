@@ -805,7 +805,7 @@ fn settings_open_in_a_window_of_their_own_once_where_the_shell_has_one() {
         wait_state(webview, |s| s.identity.is_some());
         let supported = voltip_desktop_lib::settings_window::supported();
         assert_eq!(invoke(webview, "settings_window_supported", json!({})), Ok(Value::Bool(supported)));
-        let opened = invoke(webview, "settings_window_open", json!({ "section": "dictation", "title": "设置 - Voltip" }));
+        let opened = invoke(webview, "settings_window_open", json!({ "section": "speak", "title": "设置 - Voltip" }));
         assert_eq!(opened, Ok(Value::Bool(supported)));
         if !supported {
             assert!(app.get_webview_window("settings").is_none(), "no window where 设置 is the dialog");
@@ -813,7 +813,7 @@ fn settings_open_in_a_window_of_their_own_once_where_the_shell_has_one() {
         }
         let window = app.get_webview_window("settings").expect("the settings window");
         let url = window.url().unwrap();
-        assert!(url.as_str().ends_with("#/settings-window/dictation"), "{url}");
+        assert!(url.as_str().ends_with("#/settings-window/speak"), "{url}");
 
         let (tx, sections) = mpsc::channel::<String>();
         app.listen_any("voltip://settings-section", move |ev| {
@@ -821,13 +821,18 @@ fn settings_open_in_a_window_of_their_own_once_where_the_shell_has_one() {
         });
         // Asked again while its page is loading: the group waits for the page, which gets it once
         // it has painted.
-        assert_eq!(invoke(webview, "settings_window_open", json!({ "section": "network", "title": "设置 - Voltip" })), Ok(Value::Bool(true)));
-        assert_eq!(invoke(webview, "settings_window_ready", json!({})), Ok(json!("network")));
+        assert_eq!(invoke(webview, "settings_window_open", json!({ "section": "connect", "title": "设置 - Voltip" })), Ok(Value::Bool(true)));
+        assert_eq!(invoke(webview, "settings_window_ready", json!({})), Ok(json!("connect")));
         assert_eq!(invoke(webview, "settings_window_ready", json!({})), Ok(Value::Null), "handed over once");
         // Painted: the open window is asked for the group.
         assert_eq!(invoke(webview, "settings_window_open", json!({ "section": "about", "title": "设置 - Voltip" })), Ok(Value::Bool(true)));
         let request: Value = serde_json::from_str(&sections.recv_timeout(STEP_TIMEOUT).expect("the open window is asked")).unwrap();
         assert_eq!(request, json!({ "section": "about" }));
+        // A page inside a group, and the setting to show on it.
+        let place = "connect/service?focus=service.port";
+        assert_eq!(invoke(webview, "settings_window_open", json!({ "section": place, "title": "设置 - Voltip" })), Ok(Value::Bool(true)));
+        let request: Value = serde_json::from_str(&sections.recv_timeout(STEP_TIMEOUT).expect("the open window is asked")).unwrap();
+        assert_eq!(request, json!({ "section": place }));
         let refused = invoke(webview, "settings_window_open", json!({ "section": "engines", "title": "x" }));
         assert!(refused.as_ref().is_err_and(|e| e.to_string().contains("engines")), "{refused:?}");
         // The mock event loop ends when its last window closes (`run_app`): this one goes first.
@@ -1134,8 +1139,17 @@ fn engine_settings_and_history_commands_change_state() {
         let bad = json!({ "asr_provider": "custom", "providers": { "custom": { "asr_url": "ftp://nope" } } });
         assert_eq!(invoke(webview, "settings_set_engines", json!({ "engines": bad })), Ok(Value::Null));
         wait_event(rx, "error (bad asr_url)", |e| e["type"] == "error" && e["message"].as_str().is_some_and(|m| m.contains("custom.asr_url")));
+        // One setting of a window that holds an older copy: the others stay as the core holds them.
+        assert_eq!(invoke(webview, "settings_patch_engines", json!({ "patch": { "refine_enabled": true, "language": null } })), Ok(Value::Null));
+        let st = wait_state(webview, |s| s.settings.engines.refine_enabled);
+        assert_eq!((st.settings.engines.language.as_deref(), st.settings.engines.inject), (None, InjectMode::ClipboardOnly));
+        assert_eq!(st.engines.asr_host, "asr.example.test");
+        assert_eq!(invoke(webview, "settings_patch_engines", json!({ "patch": { "local_threads": 0 } })), Ok(Value::Null));
+        wait_event(rx, "error (bad local_threads)", |e| e["type"] == "error" && e["message"].as_str().is_some_and(|m| m.contains("local_threads")));
         // Missing / malformed arguments are refused before the core sees them.
         assert!(invoke(webview, "settings_set_engines", json!({})).is_err());
+        assert!(invoke(webview, "settings_patch_engines", json!({})).is_err());
+        assert!(invoke(webview, "settings_patch_engines", json!({ "patch": { "refine": false } })).unwrap_err().as_str().unwrap().contains("refine"));
         assert!(invoke(webview, "history_star", json!({ "id": "not-a-uuid", "starred": true })).unwrap_err().as_str().unwrap().contains("UUID"));
         assert!(invoke(webview, "history_delete", json!({ "id": "nope" })).is_err());
 

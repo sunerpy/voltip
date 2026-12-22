@@ -11,7 +11,7 @@ import {
   usageAmount,
   usageNotice,
   usesBuiltin,
-  withProvider,
+  localModelPatch,
 } from "@voltip/shared";
 import { Banner, Button, useBackend, useI18n, useUiState, useUsageNow } from "@voltip/ui";
 
@@ -34,11 +34,8 @@ export function installedLocalModel(
 /** Switch recognition to the on-device `model`. */
 export function useSwitchToLocal(): (model: ModelState) => void {
   const { backend } = useBackend();
-  const state = useUiState();
   return (model) => {
-    void backend.invoke("settings_set_engines", {
-      engines: { ...withProvider(state.settings.engines, "asr", "local"), local_model: model.id },
-    });
+    void backend.invoke("settings_patch_engines", { patch: localModelPatch(model.id) });
   };
 }
 

@@ -7,7 +7,7 @@ import { MockBackend } from "@voltip/shared/mock";
 import { validate } from "../../../../services/feedback/src/validate";
 import type { BubbleStatus } from "../backend/bubble";
 import { fakeBubble } from "../test/fakeBubble";
-import { nth, openTab, renderApp } from "../test/render";
+import { nth, openSettingsRow, openTab, renderApp } from "../test/render";
 
 const report = [
   "api=37 mode=direct connected=true",
@@ -29,7 +29,7 @@ const pasteReady = {
 
 async function open() {
   await openTab("settings");
-  await fireEvent.press(await screen.findByTestId("settings-feedback"));
+  await openSettingsRow("settings-feedback");
   await screen.findByTestId("phone-feedback");
 }
 
@@ -398,7 +398,7 @@ it("regression: leaving while start is pending schedules a stop and discards lat
     release({ ...pasteReady, ...bubble.peek(), pasteDebugEnabled: true, pasteDebugLog: report });
     await delayed;
   });
-  await open();
+  await press("settings-feedback");
   await press("feedback-paste-toggle");
   expect(screen.queryByTestId("feedback-paste-log")).toBeNull();
 });

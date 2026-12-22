@@ -3,10 +3,8 @@ import {
   MAX_PRESET_PROMPT_CHARS,
   type PresetDraft,
   errorText,
-  formatMs,
   presetChars,
   presetProblems,
-  sampleProblem,
 } from "@voltip/shared";
 import { useId, useState } from "react";
 import { useBackend, useUiState } from "../../backend/BackendProvider";
@@ -15,7 +13,7 @@ import { Dialog } from "../../components/Dialog";
 import { Input, Textarea } from "../../components/Input";
 import { useI18n } from "../../i18n/I18nProvider";
 import { useFeatureShell } from "../shell";
-import { usePresetTrial } from "./usePresetTrial";
+import { PresetTrialForm } from "./PresetTrialForm";
 
 export interface PresetEditorProps {
   /** The preset being edited; absent for a new one. */
@@ -39,10 +37,8 @@ export function PresetEditor({ preset, initial, onClose }: PresetEditorProps) {
       ? { name: preset.name, prompt: preset.prompt }
       : (initial ?? { name: "", prompt: "" }),
   );
-  const [sample, setSample] = useState(() => t("presets.editor.trial.sampleText"));
   const [attempted, setAttempted] = useState(false);
   const [saveError, setSaveError] = useState<string | undefined>(undefined);
-  const trial = usePresetTrial();
 
   const problems = presetProblems(
     draft,
@@ -69,11 +65,6 @@ export function PresetEditor({ preset, initial, onClose }: PresetEditorProps) {
     }
   };
   const chars = presetChars(draft.prompt.trim());
-  const ready = state.engines.refine_ready;
-  const sampleIssue = sampleProblem(sample, t);
-  const canTry =
-    ready && !trial.pending && problems.prompt === undefined && sampleIssue === undefined;
-  const outcome = trial.outcome;
 
   return (
     <Dialog
@@ -144,62 +135,11 @@ export function PresetEditor({ preset, initial, onClose }: PresetEditorProps) {
           </div>
         </div>
 
-        <section
-          className="flex flex-col gap-2 rounded-10 bg-inset p-3"
-          aria-label={t("presets.editor.trial.title")}
-          data-testid="preset-trial">
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-[13px] font-medium text-fg">
-              {t("presets.editor.trial.title")}
-            </span>
-            <Button
-              size="sm"
-              variant="outline"
-              icon="play"
-              disabled={!canTry}
-              loading={trial.pending}
-              onClick={() => {
-                trial.run({ prompt: draft.prompt }, sample.trim());
-              }}>
-              {trial.pending ? t("presets.editor.trial.running") : t("presets.editor.trial.run")}
-            </Button>
-          </div>
-          <p className="text-[12px] text-fg-muted">
-            {ready ? t("presets.editor.trial.help") : t("presets.editor.trial.unavailable")}
-          </p>
-          <Textarea
-            label={t("presets.editor.trial.sample")}
-            rows={3}
-            value={sample}
-            onChange={(e) => {
-              setSample(e.target.value);
-              trial.reset();
-            }}
-          />
-          {sampleIssue !== undefined && sample.trim().length > 0 && (
-            <span className="text-[12px] text-danger">{sampleIssue}</span>
-          )}
-          {outcome?.status === "ok" && (
-            <div className="flex flex-col gap-1" data-testid="preset-trial-result">
-              <span className="mono text-[11px] text-fg-subtle">
-                {t("presets.editor.trial.result", {
-                  model: outcome.model,
-                  time: formatMs(outcome.latency_ms),
-                })}
-              </span>
-              <div
-                className="rounded-6 bg-surface p-3 text-[13px] leading-5 whitespace-pre-wrap text-fg hairline"
-                data-user-text>
-                {outcome.text}
-              </div>
-            </div>
-          )}
-          {outcome?.status === "failed" && (
-            <p className="text-[12px] text-danger" role="alert" data-testid="preset-trial-error">
-              {t("presets.editor.trial.failed", { reason: outcome.reason })}
-            </p>
-          )}
-        </section>
+        <PresetTrialForm
+          source={{ prompt: draft.prompt }}
+          blocked={problems.prompt !== undefined}
+          data-testid="preset-trial"
+        />
 
         {saveError !== undefined && (
           <div

@@ -45,7 +45,7 @@ const groqKeySet = (backend: MockBackend) =>
   backend.peek().engines.providers.find((p) => p.id === "groq")?.llm?.key.set;
 
 describe("saveProvider", () => {
-  // Both forms sent `settings_set_engines` and `provider_key_set` together and read success as
+  // Both forms sent the settings and `provider_key_set` together and read success as
   // soon as the core had them: with a locked keychain the page said 「已切换到 Groq」 while no key was
   // stored and the clean-up no longer ran.
   it("regression: a key the store refuses is reported, and the provider is not switched", async () => {
@@ -77,7 +77,7 @@ describe("saveProvider", () => {
     const backend = new MockBackend();
     const invoke = vi.spyOn(backend, "invoke");
     expect(await save(backend, "use")).toEqual({ ok: true, saved: ["key", "settings"] });
-    expect(written(invoke)).toEqual(["provider_key_set", "settings_set_engines"]);
+    expect(written(invoke)).toEqual(["provider_key_set", "settings_patch_engines"]);
     expect(backend.peek().settings.engines.llm_provider).toBe("groq");
   });
 
@@ -110,9 +110,7 @@ describe("saveProvider", () => {
       model: "openai/gpt-oss-120b",
     };
     // Another window changed the language meanwhile.
-    await backend.invoke("settings_set_engines", {
-      engines: { ...backend.peek().settings.engines, language: "ja" },
-    });
+    await backend.invoke("settings_patch_engines", { patch: { language: "ja" } });
     const invoke = vi.spyOn(backend, "invoke");
     const result = await saveProvider(backend, {
       provider: "groq",
@@ -121,10 +119,72 @@ describe("saveProvider", () => {
       mode: "use",
     });
     expect(result).toEqual({ ok: true, saved: ["settings"] });
-    expect(written(invoke)).toEqual(["settings_set_engines"]);
+    expect(written(invoke)).toEqual(["settings_patch_engines"]);
     const { settings } = backend.peek();
     expect(settings.engines).toMatchObject({ language: "ja", llm_provider: "groq" });
     expect(settings.engines.providers?.groq?.llm_model).toBe("openai/gpt-oss-120b");
+  });
+
+  // Each form wrote the whole block it had read, so the one that was answered last took the other's
+  // change back: a model chosen for the recognition went when the clean-up's form was saved.
+  it("regression: two forms saved at the same time keep each other's change", async () => {
+    const backend = new MockBackend({
+      providerKeys: [
+        { provider: "groq", kind: "asr" },
+        { provider: "deepseek", kind: "llm" },
+      ],
+    });
+    const before = backend.peek();
+    let waiting = 2;
+    let release = () => {};
+    const bothRead = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    vi.spyOn(backend, "getState").mockImplementation(async () => {
+      waiting -= 1;
+      if (waiting === 0) release();
+      await bothRead;
+      return before;
+    });
+    const engines = before.settings.engines;
+    const saved = await Promise.all([
+      saveProvider(backend, {
+        provider: "groq",
+        kind: "asr",
+        draft: { ...providerDraft(engines, "groq", "asr"), model: "whisper-large-v3" },
+        mode: "use",
+      }),
+      saveProvider(backend, {
+        provider: "deepseek",
+        kind: "llm",
+        draft: { ...providerDraft(engines, "deepseek", "llm"), model: "deepseek-reasoner" },
+        mode: "use_and_polish",
+      }),
+    ]);
+    expect(saved.map((r) => r.ok)).toEqual([true, true]);
+    expect(backend.peek().settings.engines).toMatchObject({
+      asr_provider: "groq",
+      llm_provider: "deepseek",
+      refine_enabled: true,
+      providers: {
+        groq: { asr_model: "whisper-large-v3" },
+        deepseek: { llm_model: "deepseek-reasoner" },
+      },
+    });
+  });
+
+  it("保存 on a form as it is saved asks for no write and is saved; 设为当前 always names the provider", async () => {
+    const backend = new MockBackend({ settingsFailure: NO_DISK });
+    const invoke = vi.spyOn(backend, "invoke");
+    const draft = providerDraft(backend.peek().settings.engines, "groq", "llm");
+    const unchanged = { provider: "groq", kind: "llm", draft, mode: "save" } as const;
+    expect(await saveProvider(backend, unchanged)).toEqual({ ok: true, saved: ["settings"] });
+    expect(invoke).not.toHaveBeenCalled();
+    // The copy at hand may be older than another window's change.
+    expect((await switchProvider(backend, "llm", "builtin")).ok).toBe(false);
+    expect(invoke).toHaveBeenCalledWith("core_commit", {
+      command: { command: "settings_patch_engines", patch: { llm_provider: "builtin" } },
+    });
   });
 
   it("reads the text a shell rejects with, and a state that cannot be read", async () => {
@@ -135,7 +195,10 @@ describe("saveProvider", () => {
     const refused = await save(backend, "save");
     expect(refused).toMatchObject({ ok: false, failed: "key", reason: NO_DISK.slice(10) });
     vi.spyOn(backend, "getState").mockRejectedValue(new Error("the core is not running"));
-    expect(await switchProvider(backend, "llm", "groq")).toEqual({
+    const draft = providerDraft(defaultEngineSettings(), "groq", "llm");
+    expect(
+      await saveProvider(backend, { provider: "groq", kind: "llm", draft, mode: "use" }),
+    ).toEqual({
       ok: false,
       saved: [],
       failed: "settings",
@@ -166,7 +229,7 @@ describe("a write the core does not answer in time", () => {
   });
 
   it("regression: settings without an answer are not reported as unchanged after the key was saved", async () => {
-    const backend = new MockBackend({ unanswered: "settings_set_engines" });
+    const backend = new MockBackend({ unanswered: "settings_patch_engines" });
     const result = await save(backend, "use");
     expect(result).toEqual({ ok: false, saved: ["key"], failed: "settings", unknown: true });
     expect(text(result)).toBe(PENDING);

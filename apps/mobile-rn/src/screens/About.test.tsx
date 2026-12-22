@@ -14,7 +14,7 @@ import { toneColor } from "../ui/kit";
 
 async function openAbout() {
   await openTab("settings");
-  await fireEvent.press(await screen.findByTestId("settings-about"));
+  await fireEvent.press(await screen.findByTestId("settings-group-about"));
   return screen.findByTestId("phone-update");
 }
 

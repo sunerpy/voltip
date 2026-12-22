@@ -2,18 +2,20 @@
 // phone's forms and by whatever else switches a provider. The key goes to the secret store first
 // and the settings second, one after the other and each answered (`core_commit`): a provider is
 // never the current one while its key was refused, and a page says 「已保存」 only for what was saved.
+// Of the settings only what the form changed is sent (`settings_patch_engines`), so that a change
+// another window makes meanwhile stays.
 import type { Backend } from "./backend";
 import {
   type ChatDraft,
   type ProviderDraft,
   applyProviderDraft,
   draftSecret,
-  withProvider,
 } from "./engine-drafts";
+import { type EngineSettingsPatch, enginePatch, providerPatch } from "./engine-patch";
 import { fallbackRows, fallbackStatusOf } from "./fallback";
 import { type TFunction, zhT } from "./i18n";
 import { coreMessageText } from "./labels";
-import type { CommandArgs, EngineSettings, EngineStatus, ProviderId, ServiceKind } from "./schema";
+import type { CommandArgs, EngineStatus, ProviderId, ServiceKind } from "./schema";
 
 /** What saving needs of the backend. */
 export type SaveBackend = Pick<Backend, "getState" | "invoke">;
@@ -61,18 +63,19 @@ async function commitKey(
   }
 }
 
-/** Change the engines' settings as they are now and wait until they are written: why they are not
- *  known to be, or `undefined`. `change` gets the core's latest block, so a change made elsewhere
- *  since the page was drawn is kept. */
+/** Change some of the engines' settings and wait until they are written: why they are not known to
+ *  be, or `undefined`. A `patch` that names nothing (保存 pressed on a form as it is saved) asks for
+ *  no write: what the form shows is saved already. */
 async function commitEngines(
   backend: SaveBackend,
-  change: (engines: EngineSettings) => EngineSettings,
+  patch: () => EngineSettingsPatch | Promise<EngineSettingsPatch>,
 ): Promise<Unwritten | undefined> {
   try {
-    const { settings } = await backend.getState();
-    await backend.invoke("core_commit", {
-      command: { command: "settings_set_engines", engines: change(settings.engines) },
-    });
+    const changed = await patch();
+    if (Object.keys(changed).length > 0)
+      await backend.invoke("core_commit", {
+        command: { command: "settings_patch_engines", patch: changed },
+      });
     return undefined;
   } catch (error) {
     return unwritten(error);
@@ -86,16 +89,14 @@ function stepResult(saved: SaveStep[], step: SaveStep, problem: Unwritten | unde
     : { ok: false, saved, failed: step, ...problem };
 }
 
-/** `engines` with `provider` serving `kind` as `mode` asks. */
-function switched(
-  engines: EngineSettings,
-  kind: ServiceKind,
-  provider: ProviderId,
-  mode: SaveMode,
-): EngineSettings {
-  if (mode === "save") return engines;
-  const next = withProvider(engines, kind, provider);
-  return mode === "use_and_polish" && kind === "llm" ? { ...next, refine_enabled: true } : next;
+/** `provider` serving `kind` as `mode` asks. Named also where the settings seem to say so already:
+ *  another window may have changed it a moment ago. */
+function switchPatch(kind: ServiceKind, provider: ProviderId, mode: SaveMode): EngineSettingsPatch {
+  if (mode === "save") return {};
+  return {
+    ...providerPatch(kind, provider),
+    ...(mode === "use_and_polish" && kind === "llm" ? { refine_enabled: true } : {}),
+  };
 }
 
 /** One save of a provider's form. */
@@ -123,9 +124,14 @@ export async function saveProvider(
     if (problem !== undefined) return stepResult(saved, "key", problem);
     saved.push("key");
   }
-  const problem = await commitEngines(backend, (engines) =>
-    switched(applyProviderDraft(engines, provider, kind, draft, chat), kind, provider, mode),
-  );
+  const problem = await commitEngines(backend, async () => {
+    // Against the core's latest block, not the page's copy: only the form's fields differ.
+    const { engines } = (await backend.getState()).settings;
+    return {
+      ...enginePatch(engines, applyProviderDraft(engines, provider, kind, draft, chat)),
+      ...switchPatch(kind, provider, mode),
+    };
+  });
   return stepResult(saved, "settings", problem);
 }
 
@@ -140,17 +146,13 @@ export async function switchProvider(
   return stepResult(
     [],
     "settings",
-    await commitEngines(backend, (engines) => switched(engines, kind, provider, mode)),
+    await commitEngines(backend, () => switchPatch(kind, provider, mode)),
   );
 }
 
 /** Turn the AI polish on or off for every take (「仅使用语音识别」); the service chosen stays. */
 export async function setPolishEnabled(backend: SaveBackend, on: boolean): Promise<SaveResult> {
-  return stepResult(
-    [],
-    "settings",
-    await commitEngines(backend, (engines) => ({ ...engines, refine_enabled: on })),
-  );
+  return stepResult([], "settings", await commitEngines(backend, () => ({ refine_enabled: on })));
 }
 
 /** Delete a provider's saved key. A vendor's two services share one: ask first when `otherKeyUse`

@@ -69,6 +69,7 @@ export * from "./features/usage/Usage";
 export * from "./features/shell";
 export * from "./features/presets/usePresetTrial";
 export * from "./features/presets/PresetEditor";
+export * from "./features/presets/PresetTrialForm";
 export * from "./features/presets/PresetsSection";
 export * from "./features/vocabulary/usePreview";
 export * from "./features/vocabulary/useHitTotals";

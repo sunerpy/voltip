@@ -38,6 +38,7 @@ export function RecognitionTrial() {
     <section
       className="flex flex-col gap-2 rounded-10 bg-inset p-3"
       aria-label={t("engines.trial.title")}
+      data-setting="recognition_trial"
       data-testid="recognition-trial">
       <div className="flex items-center justify-between gap-3">
         <span className="text-[13px] font-medium text-fg">{t("engines.trial.title")}</span>
@@ -90,7 +91,7 @@ function TrialDone({ result }: { result: TrialResult }) {
     : result.refine_failure !== undefined
       ? notRefinedText(result.refine_failure, locale)
       : result.live_inject === true
-        ? t("engines.refineLiveInject")
+        ? t("polish.state.live_inject")
         : t("engines.trial.refineOff");
   const rows: [string, string][] = [
     [

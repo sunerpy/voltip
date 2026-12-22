@@ -279,7 +279,6 @@ export function McpPane() {
 
   return (
     <SettingsPane
-      title={t("settings.mcp.title")}
       lede={t("settings.mcp.body")}
       actions={
         <Button
@@ -294,7 +293,7 @@ export function McpPane() {
         </Button>
       }
       data-testid="mcp-pane">
-      <SettingsSection title={t("settings.mcp.serviceTitle")}>
+      <SettingsSection title={t("settings.mcp.serviceTitle")} anchor="mcp">
         <SettingsRows>
           <StatusRow label={t("settings.mcp.enable")} help={t("settings.mcp.enableHelp")}>
             <Toggle
@@ -367,7 +366,10 @@ export function McpPane() {
         </SettingsRows>
       </SettingsSection>
 
-      <SettingsSection title={t("settings.mcp.readTitle")} description={t("settings.mcp.readLede")}>
+      <SettingsSection
+        title={t("settings.mcp.readTitle")}
+        description={t("settings.mcp.readLede")}
+        anchor="mcp_access">
         <RadioList
           label={t("settings.mcp.readTitle")}
           value={mcp.read}

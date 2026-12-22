@@ -22,21 +22,19 @@ import { useT } from "./backend/i18n";
 import { About } from "./screens/About";
 import { Bubble } from "./screens/Bubble";
 import { AiModels } from "./screens/AiModels";
-import { Appearance } from "./screens/Appearance";
 import { ComputerSettings } from "./screens/ComputerSettings";
 import { Dictionary } from "./screens/Dictionary";
 import { Entry } from "./screens/Entry";
 import { Feedback } from "./screens/Feedback";
 import { History } from "./screens/History";
-import { HistorySettings } from "./screens/HistorySettings";
-import { Network } from "./screens/Network";
 import { MirrorEntry } from "./screens/MirrorEntry";
 import { Pair } from "./screens/Pair";
-import { Recording } from "./screens/Recording";
+import { Presets } from "./screens/Presets";
 import { Rules } from "./screens/Rules";
 import { Scanner } from "./screens/Scanner";
 import { Scenes } from "./screens/Scenes";
 import { Settings } from "./screens/Settings";
+import { SettingsGroup } from "./screens/settings/SettingsGroup";
 import { SpeechModels } from "./screens/SpeechModels";
 import { Talk } from "./screens/Talk";
 import { ThisDevice } from "./screens/ThisDevice";
@@ -72,7 +70,8 @@ function StackHeader({ navigation, options, back }: NativeStackHeaderProps) {
           }}
         />
       )}
-      <Appbar.Content title={title} />
+      {/* As Android's own app bars: a title grows with the font size, up to what its bar holds. */}
+      <Appbar.Content title={title} titleMaxFontSizeMultiplier={1.3} />
       {options.headerRight?.({ canGoBack: back !== undefined })}
     </Appbar.Header>
   );
@@ -252,27 +251,25 @@ const styles = StyleSheet.create({
   tabLabel: { fontSize: 11, lineHeight: 15, fontWeight: "500" },
 });
 
-/** Every pushed page, with the title key of apps/mobile's header. */
+/** Every pushed page with its title, but a group of the settings, which takes its own from the
+ *  group. */
 const PAGES: {
-  name: Exclude<keyof RootParams, "Tabs" | "Scanner">;
+  name: Exclude<keyof RootParams, "Tabs" | "SettingsGroup" | "Scanner">;
   title: MessageKey;
   component: ComponentType<object>;
 }[] = [
   { name: "ThisDevice", title: "mobile.title.device", component: ThisDevice },
   { name: "Pair", title: "mobile.title.pair", component: Pair },
   { name: "Verify", title: "mobile.title.verify", component: Verify },
-  { name: "Speech", title: "mobile.title.speech", component: SpeechModels },
-  { name: "Ai", title: "mobile.title.ai", component: AiModels },
-  { name: "Appearance", title: "mobile.title.appearance", component: Appearance },
-  { name: "Recording", title: "mobile.title.recording", component: Recording },
-  { name: "About", title: "mobile.title.about", component: About },
-  { name: "Dictionary", title: "mobile.title.dictionary", component: Dictionary },
-  { name: "Rules", title: "mobile.title.rules", component: Rules },
+  { name: "Speech", title: "page.title.speech", component: SpeechModels },
+  { name: "Ai", title: "page.title.ai", component: AiModels },
+  { name: "About", title: "settings.group.about", component: About },
+  { name: "Presets", title: "presets.section.title", component: Presets },
+  { name: "Dictionary", title: "page.title.dictionary", component: Dictionary },
+  { name: "Rules", title: "settings.words.rules", component: Rules },
   { name: "Scenes", title: "mobile.title.scenes", component: Scenes },
-  { name: "HistorySettings", title: "mobile.title.historySettings", component: HistorySettings },
-  { name: "Network", title: "mobile.title.network", component: Network },
   { name: "Feedback", title: "mobile.title.feedback", component: Feedback },
-  { name: "Usage", title: "mobile.title.usage", component: Usage },
+  { name: "Usage", title: "page.title.usage", component: Usage },
   { name: "Bubble", title: "mobile.title.bubble", component: Bubble },
   { name: "ComputerSettings", title: "mobile.title.computerSettings", component: ComputerSettings },
   { name: "Entry", title: "mobile.title.entry", component: Entry },
@@ -286,6 +283,11 @@ export function RootNavigator({ initial }: { initial: "Tabs" | "Verify" }) {
       initialRouteName={initial}
       screenOptions={{ header: (props) => <StackHeader {...props} />, animation: "default" }}>
       <Stack.Screen name="Tabs" component={Tabs} options={{ headerShown: false }} />
+      <Stack.Screen
+        name="SettingsGroup"
+        component={SettingsGroup}
+        options={({ route }) => ({ title: t(`settings.group.${route.params.group}`) })}
+      />
       {PAGES.map((page) => (
         <Stack.Screen
           key={page.name}

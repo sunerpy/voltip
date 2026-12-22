@@ -18,6 +18,7 @@ use tauri::image::Image;
 use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter as _, Manager as _, Runtime};
+use voltip_core::EngineSettingsPatch;
 use voltip_core::ui::UiEvent;
 use voltip_platform::HostOs;
 use voltip_platform::tray::{
@@ -334,18 +335,21 @@ mod press {
     }
 }
 
-/// An AI 润色 entry: the engine settings with the switch flipped or the preset chosen, through the
-/// bridge like the webview's own `settings_set_engines`; the core's `settings` event redraws the
+/// An AI 润色 entry: the switch flipped or the preset chosen and nothing else, through the
+/// bridge like the webview's own `settings_patch_engines`; the core's `settings` event redraws the
 /// menu. The OS flips a check item on its own when clicked, so the menu is also redrawn from the
 /// settings as they are (choosing the preset in use changes nothing, and nothing else redraws it).
 fn run_polish<R: Runtime>(app: &AppHandle<R>, action: TrayPolishAction<'_>) {
     let Some(bridge) = app.try_state::<Bridge>() else { return };
     let bridge = bridge.inner().clone();
     let state = bridge.state();
-    match super::tray_polish_engines(&state.settings.engines, action) {
-        Some(engines) => {
+    let engines = &state.settings.engines;
+    match super::tray_polish_engines(engines, action) {
+        Some(next) => {
             tracing::info!(?action, "tray menu polish");
-            if let Err(e) = bridge.dispatch(UiCommand::SettingsSetEngines { engines }) {
+            let sent = EngineSettingsPatch::between(engines, &next)
+                .and_then(|patch| bridge.dispatch(UiCommand::SettingsPatchEngines { patch }).map_err(|e| e.to_string()));
+            if let Err(e) = sent {
                 tracing::warn!(error = %e, ?action, "tray polish entry not applied");
             }
         }

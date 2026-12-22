@@ -1,51 +1,85 @@
-import { type ProviderId } from "@voltip/shared";
-import { useEffect, useRef } from "react";
-import { AI_ROUTE, useRouter } from "../app/router";
+import { Tabs, useT } from "@voltip/ui";
+import { useCallback, useEffect, useState } from "react";
+import { AI_ROUTE, type Route, SPEECH_ROUTE, useRouter } from "../app/router";
+import { useSettingAnchor } from "../app/setting-anchor";
 import { AiModelsPane, SpeechModelsPane } from "./settings/engines/EnginesPane";
 
-/** 语音模型 as a page of the main layout (user feedback 2026-09-28: every sidebar entry but 设置 is
- *  a page, not a dialog): the recognition providers, the local model library and the recognition
- *  options. A form-like page, so it keeps a readable measure instead of the table pages' 1440 px. */
-export function SpeechModels({ section }: { section?: "local" }) {
+export type ModelsRoute = Extract<Route, { name: "speech" | "ai" }>;
+
+const PANEL_ID = "vt-models-panel";
+const tabId = (name: ModelsRoute["name"]) => `vt-models-tab-${name}`;
+
+/** 模型与服务, a page of the main layout (docs/frontend.md §4): 语音模型 (`/speech`) and AI 模型
+ *  (`/ai`) as two views of one page, each with a route of its own. A form-like page, so it keeps a
+ *  readable measure instead of the table pages' 1440 px. */
+export function Models({ route }: { route: ModelsRoute }) {
+  const { navigate } = useRouter();
+  const t = useT();
+  const { name, anchor } = route;
+  const shown = useCallback(() => {
+    navigate(name === "speech" ? SPEECH_ROUTE : AI_ROUTE, { replace: true });
+  }, [navigate, name]);
+  // `/speech/local` opens the drawer first (`SpeechPanel`) and keeps the anchor for its row.
+  useSettingAnchor(
+    route.name === "speech" && route.section === "local" ? undefined : anchor,
+    shown,
+  );
   return (
-    <div className="mx-auto flex w-full max-w-[1100px] flex-col p-6" data-testid="page-speech">
-      <SpeechModelsPane {...(section === "local" ? { openLocal: true } : {})} />
+    <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-5 p-6">
+      <Tabs<ModelsRoute["name"]>
+        label={t("page.title.models")}
+        value={name}
+        onChange={(next) => {
+          navigate({ name: next });
+        }}
+        items={[
+          {
+            value: "speech",
+            label: t("page.title.speech"),
+            id: tabId("speech"),
+            panelId: PANEL_ID,
+          },
+          { value: "ai", label: t("page.title.ai"), id: tabId("ai"), panelId: PANEL_ID },
+        ]}
+        className="self-start"
+      />
+      <div
+        key={name}
+        role="tabpanel"
+        id={PANEL_ID}
+        aria-labelledby={tabId(name)}
+        data-testid={`page-${name}`}>
+        {route.name === "speech" ? <SpeechPanel route={route} /> : <AiPanel route={route} />}
+      </div>
     </div>
   );
 }
 
-/** The parts of the AI 模型 page a link scrolls to, by the test id of each. */
-const AI_SECTIONS = { presets: "presets-section", providers: "providers-llm" } as const;
-
-/** AI 模型 as a page: whether the clean-up runs, its presets, and the LLM providers behind it and
- *  voice edit. `section` (the preset menus' 管理预设…, 选择其他服务) scrolls that part into view;
- *  `provider` (`/ai/provider/<id>`) opens that provider's settings, and closing them leaves the
- *  page's own address behind, so that the same link opens them again. */
-export function AiModels({
-  section,
-  provider,
-}: {
-  section?: keyof typeof AI_SECTIONS | undefined;
-  provider?: ProviderId | undefined;
-}) {
-  const page = useRef<HTMLDivElement>(null);
+/** 语音模型. `/speech/local` (a notice's 下载本机模型, a setting in there) opens the on-device
+ *  provider's drawer, then becomes `/speech`, so that asking again opens it again. */
+function SpeechPanel({ route }: { route: Extract<ModelsRoute, { name: "speech" }> }) {
   const { navigate } = useRouter();
+  const local = route.section === "local";
+  const [asked, setAsked] = useState({ local, times: local ? 1 : 0 });
+  if (asked.local !== local) setAsked({ local, times: asked.times + (local ? 1 : 0) });
+  const { anchor } = route;
   useEffect(() => {
-    if (section === undefined) return;
-    const target = page.current?.querySelector(`[data-testid="${AI_SECTIONS[section]}"]`);
-    target?.scrollIntoView?.({ block: "start" });
-  }, [section]);
+    if (!local) return;
+    navigate(anchor === undefined ? SPEECH_ROUTE : { name: "speech", anchor }, { replace: true });
+  }, [local, anchor, navigate]);
+  return <SpeechModelsPane key={asked.times} openLocal={asked.times > 0} />;
+}
+
+/** AI 模型. `/ai/provider/<id>` (「配置 AI 服务」 anywhere) opens that provider's settings, and closing
+ *  them leaves the page's own address behind, so that the same link opens them again. */
+function AiPanel({ route }: { route: Extract<ModelsRoute, { name: "ai" }> }) {
+  const { navigate } = useRouter();
   return (
-    <div
-      ref={page}
-      className="mx-auto flex w-full max-w-[1100px] flex-col p-6"
-      data-testid="page-ai">
-      <AiModelsPane
-        provider={provider}
-        onProviderClosed={() => {
-          if (provider !== undefined) navigate(AI_ROUTE, { replace: true });
-        }}
-      />
-    </div>
+    <AiModelsPane
+      provider={route.provider}
+      onProviderClosed={() => {
+        if (route.provider !== undefined) navigate(AI_ROUTE, { replace: true });
+      }}
+    />
   );
 }

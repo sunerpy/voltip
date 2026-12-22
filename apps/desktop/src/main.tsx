@@ -65,7 +65,7 @@ async function createBackend(): Promise<Backend> {
 installContextMenuPolicy(document, { enabled: isTauri() });
 
 // Every launch opens where the window points (the home page): the defaults work out of the box, so
-// the setup guide waits in 设置 › 通用 and a missing permission shows on the home page
+// the setup guide waits in 设置 › 通用与外观 and a missing permission shows on the home page
 // (user feedback 2026-09-28).
 const container = document.getElementById("root");
 if (!container) throw new Error("#root missing");

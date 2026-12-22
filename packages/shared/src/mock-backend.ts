@@ -39,6 +39,7 @@ import {
 import { isMcpWrite, mcpAddress } from "./mcp";
 import { type RetakeModels, applyRetakeModels } from "./audio-cache";
 import { baseName } from "./imports";
+import { applyEnginePatch } from "./engine-patch";
 import { wholeTakeModelInUse } from "./fallback";
 import {
   type AppRef,
@@ -820,7 +821,7 @@ export const MOCK_MODEL_FILE = "model.int8.onnx";
 
 /** `voltip_core::PRESET_TRY_UNCONFIGURED`: a 试一试 while no clean-up is configured. */
 export const PRESET_TRY_UNCONFIGURED =
-  "尚未配置 AI 服务，无法试运行预设。请在「AI 模型」页添加并设为当前";
+  "尚未配置 AI 服务，无法试运行预设。请在「模型与服务」的「AI 模型」页添加并设为当前";
 /** The built-in presets' texts (`presets_builtin`), the bytes the desktop shell answers with (the
  *  Rust side keeps the fixture equal to them). */
 export const MOCK_BUILTIN_PRESET_TEXTS: readonly BuiltinPresetText[] = builtinPresetTextSchema
@@ -1013,7 +1014,7 @@ const MOCK_HOME_SAVED_TOKEN = "saved";
 /** The core's texts for the edit refusals (`DictationError` display, §19.4). */
 export const MOCK_NO_SELECTION = "没有选中文本";
 export const MOCK_EDIT_UNAVAILABLE =
-  "edit: 语音编辑需要 AI 服务，目前尚未配置。请在「AI 模型」页添加并设为当前";
+  "edit: 语音编辑需要 AI 服务，目前尚未配置。请在「模型与服务」的「AI 模型」页添加并设为当前";
 export const MOCK_EDIT_IN_TERMINAL = "终端里不支持语音编辑：终端里的选区不能被替换";
 
 /** Simulated device start-up (docs/dictation.md §11 `CaptureReady`): the first samples arrive this
@@ -2560,7 +2561,7 @@ export class MockBackend implements Backend {
     return Promise.resolve();
   }
 
-  /** `open_privacy` (§35): the shell would bring the main window up on 设置 › 隐私. */
+  /** `open_privacy` (§35): the shell would bring the main window up on 设置 › 隐私与数据. */
   openPrivacy(): Promise<void> {
     this.privacyOpens += 1;
     return Promise.resolve();
@@ -3174,62 +3175,10 @@ export class MockBackend implements Backend {
       this.emitPhase({ phase: "idle" });
     },
     settings_set_engines: (args) => {
-      const { engines } = required(args);
-      if (this.settingsFailure !== undefined) {
-        this.emit({ type: "error", message: this.settingsFailure });
-        return;
-      }
-      // Mirrors `SetEngines`: an unknown local model id is refused, nothing changes.
-      if (engines.local_model != null && !this.catalogueRow(engines.local_model)) {
-        this.emit({
-          type: "error",
-          message: `engines: 未知的本地模型 ${engines.local_model}`,
-        });
-        return;
-      }
-      // Mirrors `SetEngines` (docs/dictation.md §3.7): only the custom provider chooses its
-      // clean-up interface.
-      for (const [id, choice] of Object.entries(engines.providers ?? {})) {
-        if (
-          id !== "custom" &&
-          (choice?.llm_api !== undefined || choice?.llm_reasoning !== undefined)
-        ) {
-          this.emit({ type: "error", message: `${id}.llm_api: 只有自定义服务商可以选择接口类型` });
-          return;
-        }
-      }
-      // Mirrors `SetEngines` (docs/dictation.md §21.7): 输出语言 is a language code or `source`.
-      const output = cleanOutputLanguage(engines.output_language ?? "");
-      if (typeof output === "object") {
-        this.emit({ type: "error", message: `output_language: ${output.refused}` });
-        return;
-      }
-      // docs/dictation.md §2: a number of ms the settings page takes, as the core checks; a
-      // number already saved (a settings file edited by hand) stays.
-      if (
-        engines.done_dwell_ms !== this.state.settings.engines.done_dwell_ms &&
-        (engines.done_dwell_ms < DONE_DWELL_MS_RANGE.min ||
-          engines.done_dwell_ms > DONE_DWELL_MS_RANGE.max)
-      ) {
-        this.emit({
-          type: "error",
-          message: `done_dwell_ms: 插入后提示显示时长须在 ${DONE_DWELL_MS_RANGE.min}–${DONE_DWELL_MS_RANGE.max} 毫秒之间`,
-        });
-        return;
-      }
-      const settings: Settings = {
-        ...this.state.settings,
-        engines: { ...engines },
-      };
-      this.emit({ type: "settings", ...settings });
-      this.emit({ type: "engines", ...this.resolveEngines(settings.engines) });
-      this.emit({ type: "models", models: this.modelsFor(settings.engines) });
-      // §28: 识别结果卡片常驻 switched off, a card that stays leaves after its usual time from now.
-      if (!settings.engines.result_cards_stay && this.pinned !== undefined) {
-        const { ms, session } = this.pinned;
-        this.pinned = undefined;
-        this.dwell(ms, session);
-      }
+      this.setEngines(required(args).engines);
+    },
+    settings_patch_engines: (args) => {
+      this.setEngines(applyEnginePatch(this.state.settings.engines, required(args).patch));
     },
     model_download: (args) => {
       this.downloadModel(required(args).id);
@@ -4385,7 +4334,7 @@ export class MockBackend implements Backend {
     };
     const entry = this.history.find((e) => e.id === id);
     if (!this.state.engines.refine_ready)
-      return event({ state: "failed", reason: MOCK_PROCESS_UNCONFIGURED });
+      return event({ state: "failed", reason: this.aiPageNamed(MOCK_PROCESS_UNCONFIGURED) });
     if (entry === undefined) return event({ state: "failed", reason: MOCK_PROCESS_ENTRY_GONE });
     const resolved = resolvePreset(preset, this.state.presets).preset;
     const parts = Math.max(1, Math.ceil(Array.from(entry.text).length / MOCK_PART_MAX_CHARS));
@@ -4422,13 +4371,20 @@ export class MockBackend implements Backend {
     });
   }
 
+  /** The core names the page as the platform's app does: a phone has it under its settings. */
+  private aiPageNamed(message: string): string {
+    return this.role === "phone"
+      ? message.replace("「模型与服务」的", "「设置 › AI 与模型」的")
+      : message;
+  }
+
   private tryPreset(id: number, trial: PresetTrial, text: string) {
     const engines = this.state.engines;
     if (!engines.refine_ready) {
       this.emit({
         type: "preset_try",
         id,
-        outcome: { status: "failed", reason: PRESET_TRY_UNCONFIGURED },
+        outcome: { status: "failed", reason: this.aiPageNamed(PRESET_TRY_UNCONFIGURED) },
       });
       return;
     }
@@ -5421,6 +5377,66 @@ export class MockBackend implements Backend {
   }
 
   // ---- dictation simulation ----------------------------------------------------------------------
+
+  /** Mirrors `SetEngines`, which `PatchEngines` ends in too: the checks, then the new settings with
+   *  what follows from them. */
+  private setEngines(engines: EngineSettings) {
+    if (this.settingsFailure !== undefined) {
+      this.emit({ type: "error", message: this.settingsFailure });
+      return;
+    }
+    // Mirrors `SetEngines`: an unknown local model id is refused, nothing changes.
+    if (engines.local_model != null && !this.catalogueRow(engines.local_model)) {
+      this.emit({
+        type: "error",
+        message: `engines: 未知的本地模型 ${engines.local_model}`,
+      });
+      return;
+    }
+    // Mirrors `SetEngines` (docs/dictation.md §3.7): only the custom provider chooses its
+    // clean-up interface.
+    for (const [id, choice] of Object.entries(engines.providers ?? {})) {
+      if (
+        id !== "custom" &&
+        (choice?.llm_api !== undefined || choice?.llm_reasoning !== undefined)
+      ) {
+        this.emit({ type: "error", message: `${id}.llm_api: 只有自定义服务商可以选择接口类型` });
+        return;
+      }
+    }
+    // Mirrors `SetEngines` (docs/dictation.md §21.7): 输出语言 is a language code or `source`.
+    const output = cleanOutputLanguage(engines.output_language ?? "");
+    if (typeof output === "object") {
+      this.emit({ type: "error", message: `output_language: ${output.refused}` });
+      return;
+    }
+    // docs/dictation.md §2: a number of ms the settings page takes, as the core checks; a
+    // number already saved (a settings file edited by hand) stays.
+    if (
+      engines.done_dwell_ms !== this.state.settings.engines.done_dwell_ms &&
+      (engines.done_dwell_ms < DONE_DWELL_MS_RANGE.min ||
+        engines.done_dwell_ms > DONE_DWELL_MS_RANGE.max)
+    ) {
+      this.emit({
+        type: "error",
+        message: `done_dwell_ms: 插入后提示显示时长须在 ${DONE_DWELL_MS_RANGE.min}–${DONE_DWELL_MS_RANGE.max} 毫秒之间`,
+      });
+      return;
+    }
+    const settings: Settings = {
+      ...this.state.settings,
+      engines: { ...engines },
+    };
+    this.emit({ type: "settings", ...settings });
+    this.emit({ type: "engines", ...this.resolveEngines(settings.engines) });
+    this.emit({ type: "models", models: this.modelsFor(settings.engines) });
+    // §28: 识别结果卡片常驻 switched off, a card that stays leaves after its usual time from now.
+    if (!settings.engines.result_cards_stay && this.pinned !== undefined) {
+      const { ms, session } = this.pinned;
+      this.pinned = undefined;
+      this.dwell(ms, session);
+    }
+  }
 
   /** Resolve the settings against the pretend built-in service and the stored keys, exactly as
    *  the core reports them (`resolveEngineStatus`, shared with nothing else: the real app asks
@@ -7539,7 +7555,7 @@ function mockPresetOutput(preset: PresetId | undefined, text: string): string {
 
 /** `voltip_core::history::process::PROCESS_UNCONFIGURED`. */
 export const MOCK_PROCESS_UNCONFIGURED =
-  "尚未配置 AI 服务，无法用预设处理。请在「AI 模型」页添加并设为当前";
+  "尚未配置 AI 服务，无法用预设处理。请在「模型与服务」的「AI 模型」页添加并设为当前";
 /** `voltip_core::history::process::PROCESS_ENTRY_GONE`. */
 export const MOCK_PROCESS_ENTRY_GONE = "这条记录已删除";
 

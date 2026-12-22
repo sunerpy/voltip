@@ -17,7 +17,7 @@ use crate::shell::Shell;
 
 /// Every command the app may invoke: the Tauri phone shell's `COMMANDS`, in its order (a test reads
 /// that list and compares).
-pub const COMMANDS: [&str; 128] = [
+pub const COMMANDS: [&str; 129] = [
     "core_state",
     "pairing_start",
     "pairing_join_code",
@@ -59,6 +59,7 @@ pub const COMMANDS: [&str; 128] = [
     "hotkey_edge",
     "settings_set_activation",
     "settings_set_engines",
+    "settings_patch_engines",
     "provider_key_set",
     "core_commit",
     "engines_quota_reset",

@@ -20,7 +20,14 @@ import {
 } from "react";
 import { AppearanceProvider } from "./app/appearance";
 import { FeedbackDraftProvider } from "./app/feedback-draft";
-import { type Route, RouterProvider, isDialogRoute, routePath, useRouter } from "./app/router";
+import {
+  type Route,
+  RouterProvider,
+  isDialogRoute,
+  routePath,
+  settingsPlacePath,
+  useRouter,
+} from "./app/router";
 import {
   type SettingsWindowHost,
   tauriSettingsWindowHost,
@@ -35,7 +42,7 @@ import { History } from "./pages/History";
 import { Home } from "./pages/Home";
 import { NotFound } from "./pages/NotFound";
 import { Onboarding } from "./pages/Onboarding";
-import { AiModels, SpeechModels } from "./pages/Models";
+import { Models } from "./pages/Models";
 import {
   LIVE_STATE,
   BLANK_STATE,
@@ -82,9 +89,9 @@ export interface AppProps {
   settingsWindowHost?: SettingsWindowHost | null;
 }
 
-/** `/settings/:section` and `/feedback` are modals over the last page that was not a dialog
+/** `/settings/<place>` and `/feedback` are modals over the last page that was not a dialog
  *  (`background`), so the page beneath stays mounted; it is inert and hidden from assistive tech
- *  while the dialog is open. Where the shell can (Windows, Linux), `/settings/:section` opens 设置
+ *  while the dialog is open. Where the shell can (Windows, Linux), `/settings/<place>` opens 设置
  *  in a window of its own instead and the main window stays on `background` (docs/frontend.md §4,
  *  user request 2026-12-02); if the shell cannot open it, 设置 is the dialog from then on. */
 function Routes() {
@@ -93,14 +100,16 @@ function Routes() {
   const t = useT();
   const supported = useSettingsWindowSupported(backend);
   const [failed, setFailed] = useState(false);
-  const toWindow = supported && !failed && route.name === "settings" ? route.section : undefined;
+  // The place as text: the group, the page below it and the row to show.
+  const toWindow =
+    supported && !failed && route.name === "settings" ? settingsPlacePath(route) : undefined;
   const title = t("settings.windowTitle");
   useEffect(() => {
     if (toWindow === undefined) return;
     navigate(background, { replace: true });
     const asDialog = () => {
       setFailed(true);
-      navigate({ name: "settings", section: toWindow });
+      navigate(`/settings/${toWindow}`);
     };
     backend.openSettingsWindow(toWindow, title).then((opened) => {
       if (!opened) asDialog();
@@ -115,7 +124,7 @@ function Routes() {
       <div inert aria-hidden="true" data-testid="page-background">
         <Page route={background} />
       </div>
-      {route.name === "settings" ? <SettingsDialog section={route.section} /> : <FeedbackDialog />}
+      {route.name === "settings" ? <SettingsDialog place={route} /> : <FeedbackDialog />}
     </>
   );
 }
@@ -139,10 +148,8 @@ function Page({
     case "usage":
       return <Usage />;
     case "speech":
-      // A new section (a notice's 下载本机模型) opens its drawer even when the page is showing.
-      return <SpeechModels key={route.section ?? ""} section={route.section} />;
     case "ai":
-      return <AiModels section={route.section} provider={route.provider} />;
+      return <Models route={route} />;
     case "onboarding":
       return <Onboarding step={route.step} />;
     case "overlay":
@@ -317,7 +324,7 @@ function Frame({
     );
   }
   if (route.name === "settings_window") {
-    return <SettingsWindow section={route.section} host={host} />;
+    return <SettingsWindow place={route} host={host} />;
   }
   // The 反馈 draft belongs to the main window: the overlay window never stages files.
   return (

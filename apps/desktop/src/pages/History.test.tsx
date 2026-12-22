@@ -51,7 +51,7 @@ describe("History page keys and retention", () => {
     });
   });
 
-  it("regression: the banner follows 隐私与历史 (kept count, recording off) and links to it", async () => {
+  it("regression: the banner follows 隐私与数据 (kept count, recording off) and links to it", async () => {
     const user = userEvent.setup();
     const { backend } = renderApp({ path: "/history", mock: liveClock() });
     await screen.findByTestId("page-history");
@@ -70,7 +70,7 @@ describe("History page keys and retention", () => {
     );
     await user.click(screen.getByRole("button", { name: "保留设置" }));
     expect(
-      await screen.findByRole("heading", { name: "隐私与历史", level: 2 }),
+      await screen.findByRole("heading", { name: "隐私与数据", level: 2 }),
     ).toBeInTheDocument();
   });
 
@@ -1727,7 +1727,7 @@ describe("History page · long entries (docs/dictation.md section 22)", () => {
     const shown = await screen.findByTestId("history-long-tools");
     await clicks.click(within(shown).getByTestId("history-long-start"));
     expect(await within(shown).findByTestId("history-long-failed")).toHaveTextContent(
-      "处理失败：尚未配置 AI 服务，无法用预设处理。请在「AI 模型」页添加并设为当前",
+      "处理失败：尚未配置 AI 服务，无法用预设处理。请在「模型与服务」的「AI 模型」页添加并设为当前",
     );
   });
 
