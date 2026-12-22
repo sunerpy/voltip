@@ -934,7 +934,7 @@ describe("MockBackend dictation pipeline (docs/dictation.md §2)", () => {
         output_device: null,
         max_minutes: 60,
         echo_cancel: true,
-        ready_sound: false,
+        ready_sound: "off",
       },
     });
     await backend.invoke("dictation_start");
@@ -2415,19 +2415,22 @@ describe("MockBackend locale, auto-update and updater (docs/frontend.md §7)", (
       output_device: null,
       max_minutes: DEFAULT_MAX_MINUTES,
       echo_cancel: true,
-      ready_sound: false,
+      ready_sound: "off",
     });
-    // Echo cancellation off (docs/dictation.md §22.6) and the ready sound on (§30.3): kept as
+    // Echo cancellation off (docs/dictation.md §22.6) and the ready sound modes (§30.3): kept as
     // saved, like the rest.
     const mixed = {
       source: "mixed" as const,
       output_device: "fake:speakers",
       max_minutes: 60,
       echo_cancel: false,
-      ready_sound: true,
+      ready_sound: "silent" as const,
     };
     await backend.invoke("settings_set_recording", { recording: mixed });
     expect(backend.peek().settings.recording).toEqual(mixed);
+    await backend.invoke("settings_set_recording", { recording: { ...mixed, ready_sound: "on" } });
+    expect(backend.peek().settings.recording.ready_sound).toBe("on");
+    await backend.invoke("settings_set_recording", { recording: mixed });
     for (const bad of [
       { ...mixed, max_minutes: 15 },
       { ...mixed, output_device: " " },

@@ -416,7 +416,7 @@ fn settings() -> Settings {
             output_device: Some("wasapi:{0.0.0.00000000}.{a1}".into()),
             max_minutes: 60,
             echo_cancel: false,
-            ready_sound: true,
+            ready_sound: voltip_core::ReadySound::Silent,
         },
         // docs/dictation.md §23.6: the local speech service on, with a preset and a scene.
         serve: voltip_core::ServeSettings {
@@ -3091,7 +3091,7 @@ fn all_commands() -> Vec<(&'static str, Value, &'static str)> {
         (
             "settings_set_recording",
             json!({
-                "recording": { "source": "mixed", "output_device": "wasapi:{0.0.0.00000000}.{a1}", "max_minutes": 60, "echo_cancel": false, "ready_sound": true }
+                "recording": { "source": "mixed", "output_device": "wasapi:{0.0.0.00000000}.{a1}", "max_minutes": 60, "echo_cancel": false, "ready_sound": "silent" }
             }),
             "SettingsSetRecording",
         ),

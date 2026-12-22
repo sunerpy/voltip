@@ -376,7 +376,7 @@ async fn the_recording_settings_reach_the_capture_and_persist() {
         output_device: Some("fake:speakers".into()),
         max_minutes: 30,
         echo_cancel: false,
-        ready_sound: false,
+        ready_sound: voltip_core::ReadySound::Off,
     };
     node.handle.send(CoreCommand::SetRecording(recording.clone())).await.unwrap();
     wait(&mut node, |e| matches!(e, CoreEvent::Settings(s) if s.recording == recording).then_some(())).await;
@@ -404,6 +404,15 @@ async fn the_recording_settings_reach_the_capture_and_persist() {
         assert!(refused.starts_with("recording."), "{refused}");
     }
     assert_eq!(SettingsStore::new(dir.path()).load().unwrap().recording, recording, "a refused value changes nothing");
+    let silent = RecordingSettings { ready_sound: voltip_core::ReadySound::Silent, ..RecordingSettings::default() };
+    node.handle.send(CoreCommand::SetRecording(silent.clone())).await.unwrap();
+    wait(&mut node, |e| matches!(e, CoreEvent::Settings(s) if s.recording == silent).then_some(())).await;
+    assert_eq!(SettingsStore::new(dir.path()).load().unwrap().recording, silent);
+    node.handle.send(CoreCommand::DictationStart).await.unwrap();
+    wait_phase(&mut node, |p| matches!(p, DictationPhase::Listening { .. })).await;
+    node.handle.send(CoreCommand::DictationStop).await.unwrap();
+    wait_phase(&mut node, |p| matches!(p, DictationPhase::Done { .. } | DictationPhase::Failed { .. })).await;
+    assert_eq!(audio.options()[1].ready_cue, voltip_core::ReadySound::Silent);
     node.handle.send(CoreCommand::Shutdown).await.unwrap();
 }
 

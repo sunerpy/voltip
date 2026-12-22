@@ -204,6 +204,51 @@ pub const MAX_MINUTES_CHOICES: [u16; 7] = [1, 2, 5, 10, 30, 60, 120];
 /// Default [`RecordingSettings::max_minutes`].
 pub const DEFAULT_MAX_MINUTES: u16 = 10;
 
+/// How the 「可以说话」 cue runs on a microphone take (docs/dictation.md §30.3): off (default),
+/// audible tone once the microphone delivers its first samples, or a silent keep-alive output
+/// stream without a tone or input-muting window.
+///
+/// Settings files written before the silent mode stored a JSON boolean (`false` / `true`); both
+/// still deserialize to [`Self::Off`] and [`Self::On`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReadySound {
+    /// No cue output stream (default).
+    #[default]
+    Off,
+    /// Play the short tone once the microphone delivers its first samples, then hold silence.
+    On,
+    /// Hold a silent output stream without playing a tone or muting the microphone.
+    Silent,
+}
+
+impl<'de> serde::Deserialize<'de> for ReadySound {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Visitor;
+        impl serde::de::Visitor<'_> for Visitor {
+            type Value = ReadySound;
+
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str(r#""off", "on", "silent", or a boolean"#)
+            }
+
+            fn visit_bool<E: serde::de::Error>(self, value: bool) -> Result<Self::Value, E> {
+                Ok(if value { ReadySound::On } else { ReadySound::Off })
+            }
+
+            fn visit_str<E: serde::de::Error>(self, value: &str) -> Result<Self::Value, E> {
+                match value {
+                    "off" => Ok(ReadySound::Off),
+                    "on" => Ok(ReadySound::On),
+                    "silent" => Ok(ReadySound::Silent),
+                    other => Err(E::unknown_variant(other, &["off", "on", "silent"])),
+                }
+            }
+        }
+        deserializer.deserialize_any(Visitor)
+    }
+}
+
 /// What a dictation take records and for how long (docs/dictation.md §22).
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(default)]
@@ -220,15 +265,15 @@ pub struct RecordingSettings {
     /// (docs/dictation.md §22.6). On by default; a settings file from before it has none and
     /// reads as on.
     pub echo_cancel: bool,
-    /// Play a short cue once the microphone delivers its first samples, so the user knows they
-    /// can speak (docs/dictation.md §30.3): a take that records the microphone alone, on this
-    /// computer. Off by default; a settings file from before it reads as off.
-    pub ready_sound: bool,
+    /// How the 「可以说话」 cue runs on a take that records the microphone alone, on this computer
+    /// (docs/dictation.md §30.3): off by default; a settings file from before it reads as off, and
+    /// legacy booleans `false` / `true` read as `off` / `on`.
+    pub ready_sound: ReadySound,
 }
 
 impl Default for RecordingSettings {
     fn default() -> Self {
-        Self { source: RecordingSource::Microphone, output_device: None, max_minutes: DEFAULT_MAX_MINUTES, echo_cancel: true, ready_sound: false }
+        Self { source: RecordingSource::Microphone, output_device: None, max_minutes: DEFAULT_MAX_MINUTES, echo_cancel: true, ready_sound: ReadySound::Off }
     }
 }
 
@@ -1223,5 +1268,24 @@ mod tests {
         store.set(HOME_TOKEN_ENTRY, b"eyJ.token").unwrap();
         store.set_unavailable(true);
         assert_eq!(load_home_token(&store), None, "a locked keychain is no token");
+    }
+
+    /// docs/dictation.md §30.3: `recording.ready_sound` round-trips `"off"` / `"on"` / `"silent"`,
+    /// and older settings files that stored a JSON boolean (`false` / `true`) still load cleanly.
+    #[test]
+    fn ready_sound_round_trips_and_accepts_legacy_booleans() {
+        assert_eq!(RecordingSettings::default().ready_sound, ReadySound::Off);
+        for (mode, json) in [(ReadySound::Off, r#""off""#), (ReadySound::On, r#""on""#), (ReadySound::Silent, r#""silent""#)] {
+            assert_eq!(serde_json::to_string(&mode).unwrap(), json);
+            assert_eq!(serde_json::from_str::<ReadySound>(json).unwrap(), mode);
+        }
+        let legacy_false: RecordingSettings = serde_json::from_str(r#"{"ready_sound":false}"#).unwrap();
+        let legacy_true: RecordingSettings = serde_json::from_str(r#"{"ready_sound":true}"#).unwrap();
+        let silent: RecordingSettings = serde_json::from_str(r#"{"ready_sound":"silent"}"#).unwrap();
+        assert_eq!(legacy_false.ready_sound, ReadySound::Off);
+        assert_eq!(legacy_true.ready_sound, ReadySound::On);
+        assert_eq!(silent.ready_sound, ReadySound::Silent);
+        assert!(serde_json::from_str::<RecordingSettings>(r#"{"ready_sound":"beep"}"#).is_err());
+        assert!(serde_json::from_str::<RecordingSettings>(r#"{"ready_sound":1}"#).is_err());
     }
 }

@@ -54,7 +54,7 @@
         "output_device": null,
         "max_minutes": 10,
         "echo_cancel": true,
-        "ready_sound": false
+        "ready_sound": "off"
       },
       "serve": {
         "enabled": false,
@@ -547,7 +547,7 @@
       "output_device": "wasapi:{0.0.0.00000000}.{a1}",
       "max_minutes": 60,
       "echo_cancel": false,
-      "ready_sound": true
+      "ready_sound": "silent"
     },
     "serve": {
       "enabled": true,
@@ -7997,7 +7997,7 @@
       "output_device": "wasapi:{0.0.0.00000000}.{a1}",
       "max_minutes": 60,
       "echo_cancel": false,
-      "ready_sound": true
+      "ready_sound": "silent"
     },
     "serve": {
       "enabled": true,
@@ -8915,7 +8915,7 @@
       "output_device": "wasapi:{0.0.0.00000000}.{a1}",
       "max_minutes": 60,
       "echo_cancel": false,
-      "ready_sound": true
+      "ready_sound": "silent"
     },
     "serve": {
       "enabled": true,

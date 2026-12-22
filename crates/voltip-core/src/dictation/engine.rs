@@ -5978,7 +5978,7 @@ mod tests {
             output_device: Some("wasapi:out".into()),
             max_minutes: 30,
             echo_cancel: true,
-            ready_sound: false,
+            ready_sound: crate::ReadySound::Off,
         };
         r.engine.set_recording(system);
         r.start_open().await;
@@ -5994,7 +5994,7 @@ mod tests {
                 source: RecordingSource::System,
                 output_device: Some("wasapi:out".into()),
                 echo_cancel: false,
-                ready_cue: false,
+                ready_cue: crate::ReadySound::Off,
             }
         );
         let mut edit = edit_rig(FakeInjector::paste().with_selection(SELECTION), Some(FakeRefiner::ok(REWRITE)));
@@ -6003,7 +6003,7 @@ mod tests {
             output_device: None,
             max_minutes: 120,
             echo_cancel: true,
-            ready_sound: false,
+            ready_sound: crate::ReadySound::Off,
         });
         edit.start_edit_open(Vec::new()).await;
         assert_eq!(edit.audio.options(), vec![CaptureOptions::default()], "the microphone, 120 s, no recording file");
@@ -6251,16 +6251,28 @@ mod tests {
     /// computer's sound (the cue would be in it) and never a phone's take.
     #[tokio::test(start_paused = true)]
     async fn the_ready_sound_setting_asks_the_capture_for_the_cue() {
+        use crate::ReadySound;
         let mut r = happy();
-        let on = RecordingSettings { ready_sound: true, ..RecordingSettings::default() };
-        for recording in [RecordingSettings::default(), on.clone(), RecordingSettings { source: RecordingSource::Mixed, ..on.clone() }] {
+        let on = RecordingSettings { ready_sound: ReadySound::On, ..RecordingSettings::default() };
+        let silent = RecordingSettings { ready_sound: ReadySound::Silent, ..RecordingSettings::default() };
+        for recording in [
+            RecordingSettings::default(),
+            on.clone(),
+            silent.clone(),
+            RecordingSettings { source: RecordingSource::Mixed, ..on.clone() },
+            RecordingSettings { source: RecordingSource::Mixed, ..silent.clone() },
+        ] {
             r.engine.set_recording(recording);
             r.start_open().await;
             r.engine.cancel().unwrap();
             r.drain().await;
         }
-        let cues: Vec<bool> = r.audio.options().iter().map(|o| o.ready_cue).collect();
-        assert_eq!(cues, [false, true, false], "off, on, on with the computer's sound mixed in");
+        let cues: Vec<ReadySound> = r.audio.options().iter().map(|o| o.ready_cue).collect();
+        assert_eq!(
+            cues,
+            [ReadySound::Off, ReadySound::On, ReadySound::Silent, ReadySound::Off, ReadySound::Off],
+            "off, on, silent, and off whenever the computer's sound is mixed in"
+        );
         // A phone's take records on the phone: no cue here, whatever the setting.
         let phone = Arc::new(FakeAudio::speech());
         r.engine.start_from(phone.clone()).unwrap();
@@ -6268,14 +6280,16 @@ mod tests {
         r.next().await;
         r.engine.cancel().unwrap();
         r.drain().await;
-        assert_eq!(phone.options().iter().map(|o| o.ready_cue).collect::<Vec<_>>(), [false]);
-        // A voice edit records its instruction from the microphone: the cue is asked for.
+        assert_eq!(phone.options().iter().map(|o| o.ready_cue).collect::<Vec<_>>(), [ReadySound::Off]);
+        // A voice edit records its instruction from the microphone: the cue mode is forwarded.
         let mut r = edit_rig(FakeInjector::paste().with_selection(SELECTION), Some(FakeRefiner::ok(REWRITE)));
-        r.engine.set_recording(on);
-        r.start_edit_open(Vec::new()).await;
-        r.engine.cancel().unwrap();
-        r.drain().await;
-        assert_eq!(r.audio.options().iter().map(|o| o.ready_cue).collect::<Vec<_>>(), [true]);
+        for recording in [on, silent] {
+            r.engine.set_recording(recording);
+            r.start_edit_open(Vec::new()).await;
+            r.engine.cancel().unwrap();
+            r.drain().await;
+        }
+        assert_eq!(r.audio.options().iter().map(|o| o.ready_cue).collect::<Vec<_>>(), [ReadySound::On, ReadySound::Silent]);
     }
 
     /// docs/dictation.md §30.1: a take keeps when each step happened, in milliseconds from the

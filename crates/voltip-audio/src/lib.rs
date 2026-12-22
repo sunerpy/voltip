@@ -40,6 +40,7 @@ mod recorder;
 pub mod recording;
 
 pub use backend::{AudioDevice, Backend, ChunkTime, CpalBackend, SampleCallback, StreamHandle, SystemAudio, TimedSampleCallback};
+pub use cue::ReadyCue;
 pub use dsp::SampleChunk;
 pub use echo::EchoCanceller;
 #[cfg(any(test, feature = "test-support"))]

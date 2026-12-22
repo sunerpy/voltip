@@ -14,6 +14,61 @@ use std::ops::Range;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU8, Ordering};
 use std::time::{Duration, Instant};
 
+use serde::{Deserialize, Deserializer, Serialize};
+
+/// How the 「可以说话」 cue runs on a microphone take (docs/dictation.md §30.3).
+///
+/// Accepts `"off"`, `"on"`, `"silent"`, and legacy JSON booleans (`false` → [`Self::Off`],
+/// `true` → [`Self::On`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReadyCue {
+    /// No cue output stream (default).
+    #[default]
+    Off,
+    /// Play the short tone once the microphone delivers its first samples, then keep writing
+    /// silence until the take ends; the tone's window is zeroed out of the captured audio.
+    On,
+    /// Open the cue output stream and write silence for the whole take, without playing a tone or
+    /// zeroing any captured audio (keeps Bluetooth HFP/SCO headsets whose firmware drops
+    /// receive-only links alive without an audible beep).
+    Silent,
+}
+
+impl ReadyCue {
+    /// Whether no cue output stream is opened.
+    pub const fn is_off(&self) -> bool {
+        matches!(self, Self::Off)
+    }
+}
+
+impl<'de> Deserialize<'de> for ReadyCue {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Visitor;
+        impl serde::de::Visitor<'_> for Visitor {
+            type Value = ReadyCue;
+
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str(r#""off", "on", "silent", or a boolean"#)
+            }
+
+            fn visit_bool<E: serde::de::Error>(self, value: bool) -> Result<Self::Value, E> {
+                Ok(if value { ReadyCue::On } else { ReadyCue::Off })
+            }
+
+            fn visit_str<E: serde::de::Error>(self, value: &str) -> Result<Self::Value, E> {
+                match value {
+                    "off" => Ok(ReadyCue::Off),
+                    "on" => Ok(ReadyCue::On),
+                    "silent" => Ok(ReadyCue::Silent),
+                    other => Err(E::unknown_variant(other, &["off", "on", "silent"])),
+                }
+            }
+        }
+        deserializer.deserialize_any(Visitor)
+    }
+}
+
 /// How long the tone sounds.
 pub const CUE_DURATION: Duration = Duration::from_millis(120);
 /// The two tones, one after the other, each half of [`CUE_DURATION`] (rising: ready).
@@ -125,6 +180,8 @@ const MODE_CALLBACK: u8 = 2;
 pub struct CueShared {
     /// The clock origin: every time below is nanoseconds since this instant (negative before it).
     base: Instant,
+    /// Keep the output stream open writing silence only: no tone, no window zeroing.
+    silent: bool,
     /// The microphone delivered its first samples: the output may play the tone.
     armed: AtomicBool,
     /// The input stream's latest `callback − capture`, nanoseconds, or [`UNKNOWN`].
@@ -141,16 +198,27 @@ impl CueShared {
         Self::with_base(Instant::now())
     }
 
+    /// A silent keep-alive state: the output stream writes silence only and publishes no window.
+    pub fn silent() -> Self {
+        Self { silent: true, ..Self::with_base(Instant::now()) }
+    }
+
     /// Counting from `base` (tests).
     pub fn with_base(base: Instant) -> Self {
         Self {
             base,
+            silent: false,
             armed: AtomicBool::new(false),
             input_latency_ns: AtomicI64::new(UNKNOWN),
             window_start_ns: AtomicI64::new(0),
             window_end_ns: AtomicI64::new(0),
             window_mode: AtomicU8::new(MODE_NONE),
         }
+    }
+
+    /// Whether the cue output writes silence only (no audible tone and no input-muting window).
+    pub const fn is_silent(&self) -> bool {
+        self.silent
     }
 
     /// `at` on this take's clock.
@@ -256,6 +324,9 @@ pub struct CueWriter {
 impl CueWriter {
     /// For an output stream at `rate` Hz (the tone is synthesised here, before the stream runs).
     pub fn new(shared: std::sync::Arc<CueShared>, rate: u32) -> Self {
+        if shared.is_silent() {
+            return Self { shared, tone: Vec::new(), phase: Phase::Done };
+        }
         Self { shared, tone: cue_tone(rate), phase: Phase::Waiting }
     }
 
@@ -307,6 +378,34 @@ mod tests {
         assert_eq!(latency_between(Duration::from_millis(30), Duration::from_millis(10)), Some(Duration::from_millis(20)));
         assert_eq!(latency_between(Duration::from_millis(10), Duration::from_millis(10)), None, "the same instant: not reported");
         assert_eq!(latency_between(Duration::from_millis(5), Duration::from_millis(10)), None, "backwards: not usable");
+    }
+
+    #[test]
+    fn ready_cue_deserialises_strings_and_legacy_booleans() {
+        assert_eq!(serde_json::to_string(&ReadyCue::Off).unwrap(), r#""off""#);
+        assert_eq!(serde_json::to_string(&ReadyCue::On).unwrap(), r#""on""#);
+        assert_eq!(serde_json::to_string(&ReadyCue::Silent).unwrap(), r#""silent""#);
+        assert_eq!(serde_json::from_str::<ReadyCue>(r#""off""#).unwrap(), ReadyCue::Off);
+        assert_eq!(serde_json::from_str::<ReadyCue>(r#""on""#).unwrap(), ReadyCue::On);
+        assert_eq!(serde_json::from_str::<ReadyCue>(r#""silent""#).unwrap(), ReadyCue::Silent);
+        assert_eq!(serde_json::from_str::<ReadyCue>("false").unwrap(), ReadyCue::Off);
+        assert_eq!(serde_json::from_str::<ReadyCue>("true").unwrap(), ReadyCue::On);
+        assert!(serde_json::from_str::<ReadyCue>(r#""loud""#).is_err());
+        assert!(serde_json::from_str::<ReadyCue>("42").is_err());
+    }
+
+    #[test]
+    fn silent_writer_never_plays_or_publishes_a_window() {
+        let shared = Arc::new(CueShared::silent());
+        assert!(shared.is_silent());
+        let mut writer = CueWriter::new(Arc::clone(&shared), 48_000);
+        assert!(writer.is_done());
+        shared.arm();
+        let mut buf = [1.0_f32; 960];
+        writer.begin(Instant::now(), Some(Duration::from_millis(10)));
+        writer.fill(&mut buf, 2);
+        assert!(buf.iter().all(|v| *v == 0.0), "silent mode writes zeros only");
+        assert_eq!(shared.window(), None, "silent mode never publishes a muting window");
     }
 
     #[test]

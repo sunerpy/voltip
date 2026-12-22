@@ -150,19 +150,29 @@ describe("Settings · 录音来源 (was 麦克风)", () => {
     });
   });
 
-  it("docs/dictation.md section 30.3: the ready sound is off by default, turns on for a microphone take, and says it needs the microphone source", async () => {
+  it("docs/dictation.md section 30.3: the ready sound is off by default, switches between on and silent for a microphone take, and says it needs the microphone source", async () => {
     const user = userEvent.setup();
     const first = renderApp({ path: "/settings/microphone" });
     const backend = first.backend;
     const dialog = await screen.findByRole("dialog", { name: "设置" });
     const pane = await within(dialog).findByTestId("microphone-pane");
-    const toggle = within(pane).getByRole("switch", { name: "「可以说话」提示音" });
-    expect(toggle).toHaveAttribute("aria-checked", "false");
-    expect(pane).toHaveTextContent("提示音不会被识别");
-    await user.click(toggle);
+    const control = within(pane).getByTestId("recording-ready-sound");
+    const off = within(control).getByRole("radio", { name: "关闭" });
+    const on = within(control).getByRole("radio", { name: "开启" });
+    const silent = within(control).getByRole("radio", { name: "开且静音" });
+    expect(off).toBeChecked();
+    expect(pane).toHaveTextContent("提示音不会进入识别");
+    expect(pane).toHaveTextContent("开且静音");
+    await user.click(on);
     await waitFor(() => {
-      expect(backend.peek().settings.recording.ready_sound).toBe(true);
+      expect(backend.peek().settings.recording.ready_sound).toBe("on");
     });
+    expect(on).toBeChecked();
+    await user.click(silent);
+    await waitFor(() => {
+      expect(backend.peek().settings.recording.ready_sound).toBe("silent");
+    });
+    expect(silent).toBeChecked();
     // The rest of the recording settings stay as they were.
     expect(backend.peek().settings.recording.source).toBe("microphone");
     first.unmount();
@@ -175,14 +185,17 @@ describe("Settings · 录音来源 (was 麦克风)", () => {
             output_device: null,
             max_minutes: 10,
             echo_cancel: true,
-            ready_sound: true,
+            ready_sound: "silent",
           },
         },
       },
     });
     const mixed = await screen.findByTestId("microphone-pane");
-    expect(within(mixed).getByRole("switch", { name: "「可以说话」提示音" })).toBeDisabled();
-    expect(mixed).toHaveTextContent("只在录音来源为「麦克风」时播放");
+    const mixedControl = within(mixed).getByTestId("recording-ready-sound");
+    for (const label of ["关闭", "开启", "开且静音"]) {
+      expect(within(mixedControl).getByRole("radio", { name: label })).toBeDisabled();
+    }
+    expect(mixed).toHaveTextContent("只在录音来源为「麦克风」时生效");
   });
 
   it("an unplugged output stays chosen and is named as such; where the computer's sound cannot be recorded the pane says why", async () => {
@@ -195,7 +208,7 @@ describe("Settings · 录音来源 (was 麦克风)", () => {
             output_device: "HDMI",
             max_minutes: 10,
             echo_cancel: true,
-            ready_sound: false,
+            ready_sound: "off",
           },
         },
       },

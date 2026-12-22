@@ -19,7 +19,7 @@ use crate::audio::AudioHub;
 
 use parking_lot::Mutex;
 use voltip_asr_local::{LocalStreamingTranscriber, LocalTranscriber, ModelStore, VadSegmenterFactory};
-use voltip_audio::{Backend, CaptureSource, CpalBackend, LiveConsumer, LiveTapConfig, PcmConsumer, PcmStreamConfig, Recorder, RecorderConfig};
+use voltip_audio::{Backend, CaptureSource, CpalBackend, LiveConsumer, LiveTapConfig, PcmConsumer, PcmStreamConfig, ReadyCue, Recorder, RecorderConfig};
 pub use voltip_cloud::{
     ASR_TIMEOUT, BuiltinPresetText, HttpRefiner, HttpServiceProbe, HttpTranscriber, PROBE_TIMEOUT, REFINE_TIMEOUT, Unconfigured, builtin_preset_body,
     builtin_preset_texts, prompt_hints, refine_preset,
@@ -28,7 +28,7 @@ use voltip_core::dictation::{
     AudioSource, Capture, CaptureOptions, ClipboardCode, DictationError, DictationPorts, EngineFactory, FocusReader, InjectNote, Injection, Injector,
     InsertSession, Inserted, LevelFrame, LivePcm, MAX_RECORDING, PcmStream, Recording, Refiner, SelectionTiming, Transcriber, Via,
 };
-use voltip_core::{ClipboardAfter, InjectMode, Modifier, RecordingSource, ResolvedEngines};
+use voltip_core::{ClipboardAfter, InjectMode, Modifier, ReadySound, RecordingSource, ResolvedEngines};
 use voltip_identity::SecretStore;
 use voltip_inject::{AfterPaste, ClipboardOnlyInjector, CopyOptions, FallbackCode, PasteOptions, PieceOutcome, RestoreTokens, SelectionSource};
 use voltip_platform::{HostOs, InjectDecision, InjectPreflight};
@@ -97,8 +97,12 @@ impl AudioSource for RecorderAudioSource {
             max_duration: if options.long { options.max_duration.min(MAX_RECORDING) } else { options.max_duration },
             source,
             pcm_stream: options.long.then(PcmStreamConfig::default),
-            // docs/dictation.md §30.3: the core asks for it on a microphone take with the setting on.
-            ready_cue: options.ready_cue,
+            // docs/dictation.md §30.3: the core asks for it on a microphone take when enabled.
+            ready_cue: match options.ready_cue {
+                ReadySound::Off => ReadyCue::Off,
+                ReadySound::On => ReadyCue::On,
+                ReadySound::Silent => ReadyCue::Silent,
+            },
             ..RecorderConfig::default()
         };
         // Take the microphone from the level meter first; the hub fans our frames out from now on.
@@ -128,7 +132,7 @@ impl AudioSource for RecorderAudioSource {
             live,
             long = options.long,
             max_duration = ?options.max_duration,
-            ready_cue = options.ready_cue,
+            ready_cue = ?options.ready_cue,
             "dictation capture started"
         );
         Ok(Box::new(RecorderCapture { recorder, hub: self.hub.clone() }))
@@ -709,20 +713,33 @@ mod tests {
         assert_eq!(connected_or_default(&backend, Some("fake:unplugged")), None);
     }
 
-    /// docs/dictation.md §30.3: the core's `ready_cue` reaches the recorder: a microphone take with
-    /// it opens the cue's output once, one without it opens none.
+    /// docs/dictation.md §30.3: the core's `ready_cue` reaches the recorder: a microphone take
+    /// with `on` or `silent` opens the cue's output once (`silent` writes zeros only and publishes
+    /// no window), and one with `off` opens none.
     #[test]
     fn the_ready_cue_option_opens_the_cue_output() {
         let backend = Arc::new(voltip_audio::FakeBackend::new());
         let source = RecorderAudioSource::with_backend(backend.clone(), Arc::new(AudioHub::default()));
         let options = |ready_cue| CaptureOptions { ready_cue, ..CaptureOptions::default() };
-        let capture = source.start(None, Box::new(|_| {}), Box::new(|| {}), options(false)).unwrap();
+        let capture = source.start(None, Box::new(|_| {}), Box::new(|| {}), options(ReadySound::Off)).unwrap();
         drop(capture);
         assert!(backend.cue_outputs_opened().is_empty());
-        let capture = source.start(None, Box::new(|_| {}), Box::new(|| {}), options(true)).unwrap();
+        let capture = source.start(None, Box::new(|_| {}), Box::new(|| {}), options(ReadySound::On)).unwrap();
         assert_eq!(backend.cue_outputs_opened(), vec![false]);
         drop(capture);
         assert!(!backend.is_running(), "the cue's output closes with the capture");
+        let silent_backend = Arc::new(voltip_audio::FakeBackend::new());
+        let silent_source = RecorderAudioSource::with_backend(silent_backend.clone(), Arc::new(AudioHub::default()));
+        let capture = silent_source.start(None, Box::new(|_| {}), Box::new(|| {}), options(ReadySound::Silent)).unwrap();
+        assert_eq!(silent_backend.cue_outputs_opened(), vec![false]);
+        let started = std::time::Instant::now();
+        while silent_backend.cue_played().len() < 1000 && started.elapsed() < Duration::from_secs(5) {
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        assert!(silent_backend.cue_played().iter().all(|v| *v == 0.0), "silent mode writes zeros only");
+        assert_eq!(silent_backend.cue_window(), None);
+        drop(capture);
+        assert!(!silent_backend.is_running(), "the silent cue's output closes with the capture");
     }
 
     /// docs/dictation.md §22: the capture options choose the recorder's source; a long take
@@ -741,7 +758,7 @@ mod tests {
             output_device: output.map(str::to_owned),
             // The mixed take below runs through the echo canceller's mixing thread (§22.6).
             echo_cancel: true,
-            ready_cue: false,
+            ready_cue: ReadySound::Off,
         };
         let mut capture = source.start(None, Box::new(|_| {}), Box::new(|| {}), options(RecordingSource::System, Some(FAKE_SPEAKERS_ID), true)).unwrap();
         let mut stream = capture.pcm_stream().expect("a long take streams");

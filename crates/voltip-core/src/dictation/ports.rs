@@ -19,7 +19,7 @@ use crate::engines::OutputMode;
 use crate::hotkey::Modifier;
 use crate::presets::TakePreset;
 use crate::scenes::{MAX_CONTEXT_NAME_CHARS, MAX_CONTEXT_TITLE_CHARS, clean_context_line, normalize_app_id};
-use crate::settings::{RecordingSettings, RecordingSource};
+use crate::settings::{ReadySound, RecordingSettings, RecordingSource};
 
 /// One input-level reading (≈ 30 Hz while a capture runs). Same wire shape as the meter frame the
 /// audio crate emits, so the webview's level meter can be fed from either source.
@@ -367,11 +367,11 @@ pub struct CaptureOptions {
     pub output_device: Option<String>,
     /// `mixed`: cancel the microphone's echo of the computer's sound (docs/dictation.md §22.6).
     pub echo_cancel: bool,
-    /// Play the ready cue once the device delivers its first samples, and keep it out of the
-    /// recording (docs/dictation.md §30.3). The adapter does all of it; the core only asks, for a
-    /// take on this computer that records the microphone alone with `ready_sound` on. A phone's
+    /// How the ready cue runs once the device opens (docs/dictation.md §30.3): off, audible tone
+    /// kept out of the recording, or silent output keep-alive. The adapter does all of it; the
+    /// core only asks, for a take on this computer that records the microphone alone. A phone's
     /// capture and the local speech service never ask.
-    pub ready_cue: bool,
+    pub ready_cue: ReadySound,
 }
 
 impl Default for CaptureOptions {
@@ -384,7 +384,7 @@ impl Default for CaptureOptions {
             source: RecordingSource::Microphone,
             output_device: None,
             echo_cancel: false,
-            ready_cue: false,
+            ready_cue: ReadySound::Off,
         }
     }
 }
@@ -398,7 +398,7 @@ impl CaptureOptions {
         source: RecordingSource::Microphone,
         output_device: None,
         echo_cancel: false,
-        ready_cue: false,
+        ready_cue: ReadySound::Off,
     };
 
     /// A dictation take on this computer (docs/dictation.md §22): the settings' source, output
@@ -414,7 +414,7 @@ impl CaptureOptions {
             source: recording.source,
             output_device: recording.output_device.clone(),
             echo_cancel: recording.echo_cancel && recording.source == RecordingSource::Mixed,
-            ready_cue: recording.ready_sound && recording.source == RecordingSource::Microphone,
+            ready_cue: if recording.source == RecordingSource::Microphone { recording.ready_sound } else { ReadySound::Off },
         }
     }
 }
@@ -1310,7 +1310,7 @@ mod tests {
             source: RecordingSource::Microphone,
             output_device: None,
             echo_cancel: false,
-            ready_cue: false,
+            ready_cue: ReadySound::Off,
         };
         assert_eq!(CaptureOptions::default(), microphone);
         assert_eq!(CaptureOptions::LIVE, CaptureOptions { live: true, ..microphone });
@@ -1334,7 +1334,7 @@ mod tests {
             output_device: Some("wasapi:out".into()),
             max_minutes: 30,
             echo_cancel: true,
-            ready_sound: false,
+            ready_sound: ReadySound::Off,
         };
         let options = CaptureOptions::dictation(&mixed, false);
         assert_eq!((options.source, options.output_device.as_deref()), (RecordingSource::Mixed, Some("wasapi:out")));
@@ -1346,13 +1346,15 @@ mod tests {
             assert!(!CaptureOptions::dictation(&RecordingSettings { source, ..mixed.clone() }, false).echo_cancel, "{source:?}");
         }
         assert!(RecordingSettings::default().echo_cancel, "on by default");
-        // docs/dictation.md §30.3: the ready cue when the setting is on and the take records the
-        // microphone alone; the computer's sound would carry the cue into the take.
-        assert!(!RecordingSettings::default().ready_sound, "off by default");
-        assert!(!options.ready_cue);
-        for (source, cue) in [(RecordingSource::Microphone, true), (RecordingSource::System, false), (RecordingSource::Mixed, false)] {
-            let on = RecordingSettings { source, ready_sound: true, ..mixed.clone() };
-            assert_eq!(CaptureOptions::dictation(&on, false).ready_cue, cue, "{source:?}");
+        // docs/dictation.md §30.3: the ready cue when enabled (`on` or `silent`) and the take
+        // records the microphone alone; the computer's sound would carry the cue into the take.
+        assert_eq!(RecordingSettings::default().ready_sound, ReadySound::Off, "off by default");
+        assert_eq!(options.ready_cue, ReadySound::Off);
+        for mode in [ReadySound::On, ReadySound::Silent] {
+            for (source, cue) in [(RecordingSource::Microphone, mode), (RecordingSource::System, ReadySound::Off), (RecordingSource::Mixed, ReadySound::Off)] {
+                let active = RecordingSettings { source, ready_sound: mode, ..mixed.clone() };
+                assert_eq!(CaptureOptions::dictation(&active, false).ready_cue, cue, "{mode:?} / {source:?}");
+            }
         }
     }
 

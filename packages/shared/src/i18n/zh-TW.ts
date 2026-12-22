@@ -3056,8 +3056,13 @@ export const zhTW: Messages = {
       /** docs/dictation.md §30.3: `settings.recording.ready_sound`. */
       readySound: "「可以說話」提示音",
       readySoundHelp:
-        "麥克風開始錄音時播放一聲約 0.1 秒的短音，表示可以開始說話。提示音不會被辨識，提示音響著時說的話也會被靜音。使用藍牙耳機時，系統可能因此切換到通話模式。",
-      readySoundMicOnly: "只在錄音來源為「麥克風」時播放。",
+        "麥克風開始錄音時播放一聲約 0.1 秒的短音，表示可以開始說話（提示音不會進入辨識，提示音響著時說的話也會被靜音）。選擇「開且靜音」時，錄音期間仍會保持靜音輸出流但不播放提示音、也不靜音錄音，可避免部分藍牙耳機在僅錄音時自動斷開。使用藍牙耳機時，開啟或開且靜音都可能使系統切換到通話模式。",
+      readySoundOption: {
+        off: "關閉",
+        on: "開啟",
+        silent: "開且靜音",
+      },
+      readySoundMicOnly: "只在錄音來源為「麥克風」時生效。",
       output: "輸出裝置",
       outputHelp: "錄製這個裝置播放的聲音。",
       outputDefault: "跟隨系統預設（{name}）",
