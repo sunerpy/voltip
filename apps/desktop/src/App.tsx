@@ -55,6 +55,7 @@ import { Rules } from "./pages/Rules";
 import { SettingsDialog } from "./pages/settings/SettingsDialog";
 import { SettingsWindow } from "./pages/settings/SettingsWindow";
 import { Usage } from "./pages/Usage";
+import { PageBoundary } from "./shell/PageBoundary";
 import { Shell } from "./shell/Shell";
 
 /** The pill spec sheet and the single sample pills run on made-up values: `pnpm dev` only.
@@ -129,11 +130,23 @@ function Routes() {
   );
 }
 
-function Page({
-  route,
-}: {
-  route: Exclude<Route, { name: "settings" | "settings_window" | "feedback" }>;
-}) {
+type PageRoute = Exclude<Route, { name: "settings" | "settings_window" | "feedback" }>;
+
+/** One page. An error in it stays in its place: the dialogs over it and the sidebar go on. */
+function Page({ route }: { route: PageRoute }) {
+  const { navigate } = useRouter();
+  return (
+    <PageBoundary
+      at={routePath(route)}
+      onFeedback={() => {
+        navigate({ name: "feedback" });
+      }}>
+      <PageContent route={route} />
+    </PageBoundary>
+  );
+}
+
+function PageContent({ route }: { route: PageRoute }) {
   switch (route.name) {
     case "home":
       return <Home />;
@@ -338,14 +351,23 @@ function Frame({
     );
   }
   if (route.name === "settings_window") {
-    return <SettingsWindow place={route} host={host} />;
+    return (
+      <PageBoundary at={routePath(route)}>
+        <SettingsWindow place={route} host={host} />
+      </PageBoundary>
+    );
   }
   // The 反馈 draft belongs to the main window: the overlay window never stages files.
   return (
-    <FeedbackDraftProvider>
-      <Shell traySource={traySource}>
-        <Routes />
-      </Shell>
-    </FeedbackDraftProvider>
+    <PageBoundary at="the window">
+      <FeedbackDraftProvider>
+        <Shell traySource={traySource}>
+          {/* A dialog that fails; a page has its own boundary. */}
+          <PageBoundary at={routePath(route)}>
+            <Routes />
+          </PageBoundary>
+        </Shell>
+      </FeedbackDraftProvider>
+    </PageBoundary>
   );
 }

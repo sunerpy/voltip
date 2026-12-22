@@ -416,8 +416,11 @@ export function Shell({
             }
           />
         )}
-        {/* The scroll bar's room is always kept: a page that grows past the window does not jump. */}
-        <main className="min-h-0 flex-1 overflow-auto [scrollbar-gutter:stable]">{children}</main>
+        {/* The home page has as many rows as fit: the scroll bar's room is kept, so that coming and
+            going it moves nothing. */}
+        <main className={cx("min-h-0 flex-1 overflow-auto", home && "[scrollbar-gutter:stable]")}>
+          {children}
+        </main>
       </div>
       <CommandPalette
         open={shell.paletteOpen}

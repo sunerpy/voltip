@@ -735,6 +735,12 @@ export const en: Messages = {
   },
   secret: { builtin: "built in", user: "set", none: "not set" },
   shell: {
+    broken: {
+      title: "Something went wrong",
+      body: "This part of the interface could not be shown. Dictation still works. Reload it, and send feedback if it happens again.",
+      reload: "Reload",
+      feedback: "Send feedback",
+    },
     nav: {
       workbench: "Workspace",
       voice: "Voice input",

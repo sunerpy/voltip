@@ -783,6 +783,12 @@ export const zhTW: Messages = {
   },
   secret: { builtin: "已內建", user: "已設定", none: "未設定" },
   shell: {
+    broken: {
+      title: "介面發生問題",
+      body: "這部分介面無法顯示，聽寫不受影響。請重新載入；如果問題反覆出現，請傳送意見回饋。",
+      reload: "重新載入",
+      feedback: "傳送意見回饋",
+    },
     nav: {
       workbench: "工作台",
       voice: "語音輸入",

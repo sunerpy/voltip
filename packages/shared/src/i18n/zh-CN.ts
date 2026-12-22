@@ -788,6 +788,13 @@ export const zhCN = {
   },
   secret: { builtin: "已内置", user: "已设置", none: "未设置" },
   shell: {
+    /** What stands in for a page, or the whole window, that cannot be drawn. */
+    broken: {
+      title: "界面出现问题",
+      body: "这部分界面无法显示，听写不受影响。请重新加载；如果问题反复出现，请发送反馈。",
+      reload: "重新加载",
+      feedback: "发送反馈",
+    },
     nav: {
       workbench: "工作台",
       voice: "语音输入",
