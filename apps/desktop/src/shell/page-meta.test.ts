@@ -202,12 +202,8 @@ describe("pageMeta in English", () => {
       const meta = pageMeta(route, state, extras, { name: "devices" }, EN);
       expect(JSON.stringify(meta)).not.toMatch(/[一-鿿]/);
     }
-    expect(pageMeta({ name: "speech" }, state, extras, undefined, EN).title).toBe(
-      "AI and models",
-    );
-    expect(pageMeta({ name: "ai" }, state, extras, undefined, EN).title).toBe(
-      "AI and models",
-    );
+    expect(pageMeta({ name: "speech" }, state, extras, undefined, EN).title).toBe("AI and models");
+    expect(pageMeta({ name: "ai" }, state, extras, undefined, EN).title).toBe("AI and models");
     // The 反馈 dialog, like 设置, describes the page beneath it.
     expect(pageMeta({ name: "feedback" }, state, extras, { name: "devices" }, EN).title).toBe(
       "Phone",

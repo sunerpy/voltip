@@ -30,6 +30,12 @@ if (typeof window.localStorage !== "object") {
   Object.defineProperty(globalThis, "localStorage", { value: storage, configurable: true });
 }
 
+/** The window the app opens with (tauri.conf.json). jsdom's own 1024 px is a narrow one, where the
+ *  sidebar gives way to the page; a test of that sets its width itself. */
+beforeEach(() => {
+  window.innerWidth = 1152;
+});
+
 afterEach(() => {
   cleanup();
   window.localStorage.clear();

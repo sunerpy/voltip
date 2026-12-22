@@ -97,9 +97,9 @@ PYCROP
 # A fresh profile opens on the home page (the setup guide no longer opens by itself, 2026-09-28).
 shoot "$out"
 # Devices page: identity fingerprint and the (empty) trusted list come from the real core over IPC.
-# The sidebar's rows are 42 px apart: 工作台 (首页 … 规则), then 语音输入 (AI 与模型, 手机); 手机 is
-# the last row, centred at y = 363.
-devices_y=363
+# The sidebar's rows are 43 px apart under the search field: 首页 … 规则, a gap, then AI 与模型 and
+# 手机; 手机 is the last row, centred at y = 366.
+devices_y=366
 DISPLAY=$display xdotool mousemove --window "$win" 85 "$devices_y" click 1
 sleep 2
 shoot "${out%.png}-devices.png"

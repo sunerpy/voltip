@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_SIDEBAR_LAYOUT,
   SIDEBAR_STORAGE_KEY,
+  narrowWindowWidth,
   readSidebarLayout,
+  useNarrowWindow,
   useSidebarLayout,
   writeSidebarLayout,
 } from "./sidebar-layout";
@@ -63,7 +65,7 @@ describe("sidebar layout", () => {
 
   it("collapse and hide are independent; reveal only ever shows", () => {
     const storage = memory();
-    const { result } = renderHook(() => useSidebarLayout(storage));
+    const { result } = renderHook(() => useSidebarLayout(false, storage));
     act(() => {
       result.current.toggleCollapsed();
     });
@@ -84,5 +86,66 @@ describe("sidebar layout", () => {
     });
     expect(result.current.layout).toEqual(DEFAULT_SIDEBAR_LAYOUT);
     expect(JSON.parse(storage.getItem(SIDEBAR_STORAGE_KEY) ?? "")).toEqual({ collapsed: false });
+  });
+
+  it("a narrow window shows the rail whatever was chosen; opening it there holds until the window is wide again and is not stored", () => {
+    const storage = memory();
+    const { result, rerender } = renderHook(
+      ({ narrow }: { narrow: boolean }) => useSidebarLayout(narrow, storage),
+      { initialProps: { narrow: false } },
+    );
+    expect(result.current.layout.collapsed).toBe(false);
+    rerender({ narrow: true });
+    expect(result.current.layout.collapsed).toBe(true);
+    act(() => {
+      result.current.toggleCollapsed();
+    });
+    expect(result.current.layout.collapsed).toBe(false);
+    act(() => {
+      result.current.toggleCollapsed();
+    });
+    expect(result.current.layout.collapsed).toBe(true);
+    act(() => {
+      result.current.toggleCollapsed();
+    });
+    // Nothing of this is the choice for a wide window.
+    expect(storage.getItem(SIDEBAR_STORAGE_KEY)).toBeNull();
+    rerender({ narrow: false });
+    expect(result.current.layout.collapsed).toBe(false);
+    rerender({ narrow: true });
+    expect(result.current.layout.collapsed).toBe(true);
+    // A rail chosen in a wide window is still one there.
+    rerender({ narrow: false });
+    act(() => {
+      result.current.toggleCollapsed();
+    });
+    rerender({ narrow: true });
+    act(() => {
+      result.current.toggleCollapsed();
+    });
+    rerender({ narrow: false });
+    expect(result.current.layout.collapsed).toBe(true);
+    expect(JSON.parse(storage.getItem(SIDEBAR_STORAGE_KEY) ?? "")).toEqual({ collapsed: true });
+  });
+
+  it("the width it gives way at follows the 字号: the default window keeps the labels, 18 px needs more room", () => {
+    expect(narrowWindowWidth(14)).toBeLessThanOrEqual(1152);
+    expect(narrowWindowWidth(14)).toBeGreaterThan(1100);
+    expect(narrowWindowWidth(18)).toBeGreaterThan(1152);
+    expect(narrowWindowWidth(18)).toBeLessThanOrEqual(1440);
+  });
+});
+
+describe("a narrow window", () => {
+  it("is told by the window's own width, followed as it is resized", () => {
+    window.innerWidth = 1136;
+    const { result, unmount } = renderHook(() => useNarrowWindow(1136));
+    expect(result.current).toBe(false);
+    act(() => {
+      window.innerWidth = 1135;
+      window.dispatchEvent(new Event("resize"));
+    });
+    expect(result.current).toBe(true);
+    unmount();
   });
 });

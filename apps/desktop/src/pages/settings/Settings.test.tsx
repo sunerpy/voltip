@@ -508,7 +508,7 @@ describe("Settings · 对话框", () => {
     expect(screen.getByRole("heading", { name: "首页", level: 1 })).toBeInTheDocument();
 
     // From another page the dialog remembers that page: the sidebar opens it, 关闭 returns.
-    await user.click(screen.getByRole("button", { name: /^手机$/ }));
+    await user.click(screen.getByRole("button", { name: /^手机 · / }));
     await user.click(screen.getByRole("button", { name: /^设置$/ }));
     expect(screen.getByRole("dialog", { name: "设置" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "关闭" }));

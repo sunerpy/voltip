@@ -21,7 +21,7 @@ const BUILT_IN: MockBackendOptions["builtIn"] = {
 };
 
 /** The full card's container query: the class that shows it on a tall enough sidebar. */
-const FULL_QUERY = "[@container_sidebar_(min-height:calc(38rem_+_160px))]:flex";
+const FULL_QUERY = "[@container_sidebar_(min-height:40rem)]:flex";
 
 function withUsage(state: Parameters<typeof sampleUsage>[0], extra: MockBackendOptions = {}) {
   return renderApp({ mock: { builtIn: BUILT_IN, usage: sampleUsage(state), ...extra } });
@@ -78,7 +78,7 @@ describe("usage of the built-in service (docs/dictation.md section 27)", () => {
     });
 
     it("says only what was used in the counting period and 无法获取 when the service cannot be asked", async () => {
-      // 2026-11-07, the user: today's usage shows the amount used, not 暂不限量 or 统计期间不设上限.
+      // Today's usage shows the amount used, not 暂不限量 or 统计期间不设上限.
       const { unmount } = withUsage("count");
       const card = await screen.findByTestId("sidebar-usage-card");
       expect(card).toHaveTextContent(/^今日用量\d\d:\d\d 重置识别23 分钟润色41 次$/);
@@ -166,7 +166,7 @@ describe("usage of the built-in service (docs/dictation.md section 27)", () => {
       await screen.findByTestId("sidebar-footer");
       expect(screen.queryByTestId("sidebar-usage-rail")).toBeNull();
       await userEvent.click(screen.getByTestId("sidebar-collapse"));
-      await screen.findByTestId("sidebar-status-card");
+      await screen.findByRole("button", { name: "收起为图标栏" });
       expect(screen.queryByTestId("sidebar-usage-card")).toBeNull();
       expect(screen.queryByTestId("sidebar-usage-compact")).toBeNull();
     });

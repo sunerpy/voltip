@@ -17,7 +17,7 @@ function controls(): TitleBarControls & {
 }
 
 describe("TitleBar", () => {
-  it("is the page header: the title over its subtitle, the command field, the right slot and the window controls", async () => {
+  it("is the page header: the title over its subtitle, the command menu's button, the right slot and the window controls", async () => {
     const user = userEvent.setup();
     const onSearch = vi.fn();
     render(
@@ -41,13 +41,11 @@ describe("TitleBar", () => {
     );
     // The subtitle is text here, so it is no group.
     expect(screen.getByTestId("title-bar-subtitle")).not.toHaveAttribute("role");
-    // The command field is a pill naming what it does, with the shortcut in keycaps.
+    // The command menu's button stands in for the sidebar's search field; its name says the
+    // shortcut.
     const search = screen.getByTestId("title-bar-search");
     expect(search).toHaveAttribute("aria-label", TITLE_BAR_SEARCH_LABEL);
     expect(search).toHaveAttribute("title", "搜索或输入命令 · Ctrl K");
-    expect(search).toHaveClass("rounded-pill", "bg-field", "h-12");
-    expect(search).toHaveTextContent("输入命令、页面或设置…");
-    expect(within(search).getByLabelText("Ctrl K")).toBeInTheDocument();
     expect(search.querySelector("svg[data-icon='search']")).toBeInTheDocument();
     await user.click(search);
     expect(onSearch).toHaveBeenCalledOnce();
@@ -60,6 +58,34 @@ describe("TitleBar", () => {
       "关闭",
     ]);
     expect(bar.nextElementSibling).toBeNull();
+  });
+
+  it("slim, is a strip as high as what stands in it, the title for assistive technology alone", () => {
+    const bar = () => screen.getByTestId("title-bar");
+    const { rerender } = render(<TitleBar title="首页" slim platform="macos" />);
+    const heading = screen.getByRole("heading", { name: "首页", level: 1 });
+    expect(heading).toHaveClass("sr-only");
+    expect(bar()).toHaveAttribute("data-tauri-drag-region", "deep");
+    // Nothing in it: the page's margin, which still drags the window.
+    expect(bar()).toHaveClass("h-4");
+    // The window controls, or something at an end, take a line; what is at the right end stays
+    // clear of the controls.
+    rerender(<TitleBar title="首页" slim platform="windows" controls={controls()} />);
+    expect(bar()).toHaveClass("h-11", "pr-[132px]");
+    rerender(<TitleBar title="首页" slim platform="macos" right={<span>有新版本</span>} />);
+    expect(bar()).toHaveClass("h-11", "pr-6");
+    expect(screen.getByText("有新版本").parentElement).toHaveClass("ml-auto");
+    // Beside the traffic lights: the height of the sidebar's brand row.
+    rerender(
+      <TitleBar
+        title="首页"
+        slim
+        platform="macos"
+        trafficLights
+        left={<button type="button">显示侧栏</button>}
+      />,
+    );
+    expect(bar()).toHaveClass("mt-4", "h-16", `pl-[${TRAFFIC_LIGHTS_CLEARANCE}px]`);
   });
 
   it("marks the whole header as a deep Tauri drag region and tags the platform", () => {
@@ -89,8 +115,8 @@ describe("TitleBar", () => {
   });
 
   it("regression: at the window's left edge on macOS the title starts clear of the traffic lights", () => {
-    // User feedback 2026-09-29 (the lights crowded what sat next to them): the same clearance, in
-    // px, as the sidebar brand row, whatever the 字号 setting makes a rem.
+    // The lights crowded what sat next to them: the same clearance, in px, as the sidebar brand
+    // row, whatever the 字号 setting makes a rem.
     const { rerender } = render(<TitleBar title="首页" platform="macos" trafficLights />);
     expect(screen.getByTestId("title-bar")).toHaveClass(`pl-[${TRAFFIC_LIGHTS_CLEARANCE}px]`);
     rerender(<TitleBar title="首页" platform="macos" />);
@@ -151,15 +177,14 @@ describe("TitleBar", () => {
     fireEvent.pointerDown(screen.getByRole("heading", { name: "首页" }), { pointerType: "touch" });
     fireEvent.pointerDown(bar, { pointerType: "pen" });
     expect(c.startDragging).toHaveBeenCalledTimes(2);
-    // A finger on the close button or the search field is a tap, not a drag.
+    // A finger on the close button or the search button is a tap, not a drag.
     fireEvent.pointerDown(screen.getByRole("button", { name: "关闭" }), { pointerType: "touch" });
     fireEvent.pointerDown(screen.getByRole("button", { name: /搜索/ }), { pointerType: "touch" });
     expect(c.startDragging).toHaveBeenCalledTimes(2);
   });
 
   it("regression: the speech model and microphone menus sit on the subtitle line, a named group that does not clip the menus they open", () => {
-    // User request 2026-09-30 (switch them in place, on the title bar); board 01 puts them under
-    // the title, in the same header.
+    // They are switched in place, under the title, in the same header.
     render(
       <TitleBar
         title="历史记录"

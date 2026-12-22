@@ -95,6 +95,7 @@ export const zhCN = {
       show: "显示侧栏",
       pin: "固定侧栏",
       edge: "显示侧栏",
+      search: "搜索",
     },
     /** `MicButton`: what pressing it does, or what is running. */
     mic: {
@@ -782,6 +783,8 @@ export const zhCN = {
     },
     /** The sidebar's status card (Penpot 「澄空 Glass · Voltip」 board 01): the relay, the phones and
      *  a way to the 手机 page. */
+    /** The 手机 entry of the sidebar. */
+    phones: { connected: "已连接", offline: "离线", none: "未配对", trouble: "连接中断" },
     status: {
       relay: "中继 · {state}",
       phones: "手机 · {paired} 台已配对 · {online} 台在线",

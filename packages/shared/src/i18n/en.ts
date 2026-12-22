@@ -97,6 +97,7 @@ export const en: Messages = {
       show: "Show the sidebar",
       pin: "Pin the sidebar",
       edge: "Show the sidebar",
+      search: "Search",
     },
     /** `MicButton`: what pressing it does, or what is running. */
     mic: {
@@ -734,6 +735,13 @@ export const en: Messages = {
       tooltipState: "AI polish · {state} · click to turn it off",
     },
     /** The sidebar's status card (Penpot 「澄空 Glass · Voltip」 board 01). */
+    /** The 手机 entry of the sidebar. */
+    phones: {
+      connected: "Connected",
+      offline: "Offline",
+      none: "Not paired",
+      trouble: "No connection",
+    },
     status: {
       relay: "Relay · {state}",
       phones: "Phones · {paired} paired · {online} online",

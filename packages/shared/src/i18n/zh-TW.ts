@@ -96,6 +96,7 @@ export const zhTW: Messages = {
       show: "顯示側欄",
       pin: "固定側欄",
       edge: "顯示側欄",
+      search: "搜尋",
     },
     /** `MicButton`: what pressing it does, or what is running. */
     mic: {
@@ -780,6 +781,8 @@ export const zhTW: Messages = {
     },
     /** The sidebar's status card (Penpot 「澄空 Glass · Voltip」 board 01): the relay, the phones and
      *  a way to the 手機 page. */
+    /** The 手机 entry of the sidebar. */
+    phones: { connected: "已連線", offline: "離線", none: "未配對", trouble: "連線中斷" },
     status: {
       relay: "中繼 · {state}",
       phones: "手機 · {paired} 台已配對 · {online} 台線上",

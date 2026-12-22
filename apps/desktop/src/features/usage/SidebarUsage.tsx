@@ -12,12 +12,11 @@ import {
 } from "@voltip/shared";
 import { Icon, USAGE_TEXT_TONE, UsageBar, cx, useI18n, useUiState, useUsageNow } from "@voltip/ui";
 
-/** The sidebar's 今日用量 card (Penpot 「用量与额度」 board 14, option A): the built-in service's
- *  day for recognition and the clean-up — bars against the limits, amber from 80 %, red at the
- *  limit — or this device's own count while neither uses it. Its full form shows when the sidebar
- *  has the height for it (`USAGE_FULL_HEIGHT`, a container query on the sidebar), one line
- *  otherwise (the default 720 px window at the default 字号); the icon rail shows two rings with
- *  the numbers in the tooltip. A click opens 用量. */
+/** 今日用量 over the sidebar's footer: the built-in service's day for recognition and the clean-up —
+ *  bars against the limits, amber from 80 %, red at the limit — or this device's own count while
+ *  neither uses it. Its full form shows when the sidebar has the height for it
+ *  (`USAGE_FULL_HEIGHT`, a container query on the sidebar), the tighter service alone otherwise;
+ *  the icon rail shows two rings with the numbers in the tooltip. A click opens 用量. */
 export function SidebarUsage({
   collapsed,
   active = false,
@@ -110,8 +109,7 @@ function useUsageCard(): UsageCard | undefined {
   const unknown = builtinRows.some((r) => r.usage.tone === "unknown");
   const pending = builtinRows.length > 0 && builtinRows.every((r) => r.usage.tone === "pending");
   const reset = builtinRows.find((r) => r.usage.resetAtMs !== undefined)?.usage.resetAtMs;
-  // The counting period shows the reset as the limits do: its rows say what was used alone
-  // (2026-11-07, the user: no 暂不限量).
+  // The counting period shows the reset as the limits do: its rows say what was used alone.
   const right = own
     ? t("usage.card.own")
     : unknown
@@ -129,28 +127,33 @@ function useUsageCard(): UsageCard | undefined {
   };
 }
 
+/** Flat on the sidebar, like the entries above it. */
 const CARD_CLASS =
-  "w-full rounded-row border bg-field text-left transition-colors hover:border-fg-subtle disabled:cursor-not-allowed disabled:opacity-40";
+  "w-full rounded-control text-left transition-colors disabled:cursor-not-allowed disabled:opacity-40";
 
-/** The card's border: the accent while the 用量 page shows. */
-function edge(active: boolean): string {
-  return active ? "border-accent/60" : "border-field-edge";
+/** Lit like a current entry while the 用量 page shows. */
+function lit(active: boolean): string {
+  return active ? "bg-nav-active shadow-row" : "hover:bg-inset";
 }
 
-/** The sidebar's content height (inside its padding) from which the full card shows: what the
- *  brand row, the seven nav entries, the status card, this card and the footer take together —
- *  their boxes in rem (the 字号 setting scales them), their lines of text in px — with about 12 px
- *  to spare (measured at 14 px: 692 px of content without a scrolling nav). Below it the one-line
- *  form shows; a webview that cannot read the query shows the one-line form. */
-export const USAGE_FULL_HEIGHT = "calc(38rem + 160px)";
+/** The sidebar's height from which the full form shows: the brand row, the search field, the six
+ *  entries, the full form and the footer without a scrolling nav. The rows scale with the 字号
+ *  setting, which rem follows. Below it the one-service form shows, as it does in a webview that
+ *  cannot read the query. */
+export const USAGE_FULL_HEIGHT = "40rem";
 
 /** Shown at `USAGE_FULL_HEIGHT` and up (a container query on the sidebar's `nav`). */
-const FULL_ONLY = "hidden [@container_sidebar_(min-height:calc(38rem_+_160px))]:flex";
-const COMPACT_ONLY = "flex [@container_sidebar_(min-height:calc(38rem_+_160px))]:hidden";
+const FULL_ONLY = "hidden [@container_sidebar_(min-height:40rem)]:flex";
+const COMPACT_ONLY = "flex [@container_sidebar_(min-height:40rem)]:hidden";
 
 function gaugeTone(card: UsageCard): string {
   const tone = card.worst?.tone;
   return tone === "out" ? "text-danger" : tone === "near" ? "text-warning" : "text-accent";
+}
+
+/** A day with a limit to draw a bar against. */
+function isMeasured(usage: ServiceUsage): usage is ServiceUsage & { tone: "ok" | "near" | "out" } {
+  return usage.tone === "ok" || usage.tone === "near" || usage.tone === "out";
 }
 
 function FullUsage({ card, active, disabled, onOpen }: PartProps) {
@@ -165,7 +168,7 @@ function FullUsage({ card, active, disabled, onOpen }: PartProps) {
       disabled={disabled}
       onClick={onOpen}
       aria-current={active ? "page" : undefined}
-      className={cx(CARD_CLASS, edge(active), FULL_ONLY, "mt-3 flex-col gap-2 px-3.5 py-3")}>
+      className={cx(CARD_CLASS, lit(active), FULL_ONLY, "mt-2 flex-col gap-2 px-2 py-2")}>
       <span className="flex items-center gap-1.5">
         <Icon name="gauge" size={14} className={cx("shrink-0", gaugeTone(card))} />
         <span
@@ -202,17 +205,14 @@ function FullUsage({ card, active, disabled, onOpen }: PartProps) {
                   {row.value}
                 </span>
               </span>
-              {row.builtin &&
-                (row.usage.tone === "ok" ||
-                  row.usage.tone === "near" ||
-                  row.usage.tone === "out") && (
-                  <UsageBar
-                    share={row.usage.tone === "out" ? 1 : row.usage.share}
-                    tone={row.usage.tone}
-                    size={6}
-                    label={`${t(`usage.service.${row.kind}`)} · ${row.value}`}
-                  />
-                )}
+              {row.builtin && isMeasured(row.usage) && (
+                <UsageBar
+                  share={row.usage.tone === "out" ? 1 : row.usage.share}
+                  tone={row.usage.tone}
+                  size={6}
+                  label={`${t(`usage.service.${row.kind}`)} · ${row.value}`}
+                />
+              )}
             </span>
           ))}
           {card.own && (
@@ -253,18 +253,28 @@ function CompactUsage({ card, active, disabled, onOpen }: PartProps) {
       disabled={disabled}
       onClick={onOpen}
       aria-current={active ? "page" : undefined}
-      className={cx(CARD_CLASS, edge(active), COMPACT_ONLY, "mt-2 h-9 items-center gap-1.5 px-3")}>
-      <Icon name="gauge" size={14} className={cx("shrink-0", gaugeTone(card))} />
-      <span
-        className={cx(
-          "min-w-0 flex-1 truncate text-aux font-medium",
-          worst !== undefined && (worst.tone === "near" || worst.tone === "out")
-            ? USAGE_TEXT_TONE[worst.tone]
-            : "text-fg",
-        )}>
-        {t("usage.card.compact", { value })}
+      className={cx(CARD_CLASS, lit(active), COMPACT_ONLY, "mt-2 flex-col gap-1.5 px-2 py-2")}>
+      <span className="flex w-full items-center gap-1.5">
+        <Icon name="gauge" size={14} className={cx("shrink-0", gaugeTone(card))} />
+        <span
+          className={cx(
+            "min-w-0 flex-1 truncate text-aux font-medium",
+            worst !== undefined && (worst.tone === "near" || worst.tone === "out")
+              ? USAGE_TEXT_TONE[worst.tone]
+              : "text-fg",
+          )}>
+          {t("usage.card.compact", { value })}
+        </span>
+        <Icon name="chevronRight" size={12} className="shrink-0 text-fg-subtle" />
       </span>
-      <Icon name="chevronRight" size={12} className="shrink-0 text-fg-subtle" />
+      {worst !== undefined && isMeasured(worst) && (
+        <UsageBar
+          share={worst.tone === "out" ? 1 : worst.share}
+          tone={worst.tone}
+          size={6}
+          label={`${t(`usage.service.${worst.kind}`)} · ${usageValue(worst, locale)}`}
+        />
+      )}
     </button>
   );
 }
@@ -289,7 +299,7 @@ function RailUsage({ card, active, disabled, onOpen }: PartProps) {
       disabled={disabled}
       onClick={onOpen}
       aria-current={active ? "page" : undefined}
-      className={cx(CARD_CLASS, edge(active), "mt-3 flex h-11 items-center justify-center")}>
+      className={cx(CARD_CLASS, lit(active), "mt-2 flex h-10 items-center justify-center")}>
       <svg aria-hidden width="28" height="28" viewBox="0 0 28 28">
         {asr !== undefined && <Ring r={12} usage={asr.builtin ? asr.usage : undefined} />}
         {llm !== undefined && <Ring r={7} usage={llm.builtin ? llm.usage : undefined} />}

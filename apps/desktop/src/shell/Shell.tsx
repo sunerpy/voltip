@@ -1,7 +1,5 @@
 import {
   enginesReported,
-  formatCount,
-  formatDuration,
   isBuiltinPreset,
   polishStatus,
   polishStatusText,
@@ -14,20 +12,17 @@ import {
   Icon,
   isThemeId,
   Lamp,
-  Popover,
   type ThemeChoice,
   TitleBar,
   useBackend,
-  useHomeStats,
   useI18n,
-  useNow,
   useRelayRecheck,
   useUiState,
 } from "@voltip/ui";
 import { type ReactNode, useCallback, useEffect, useMemo } from "react";
 import { useAppearance } from "../app/appearance";
 import { buildCommands, settingCommands } from "../app/commands";
-import { SETTINGS_ROUTE, useRouter } from "../app/router";
+import { SETTINGS_ROUTE, isDialogRoute, useRouter } from "../app/router";
 import { copyWithToast, useShell } from "../app/shell-context";
 import { type TrayRequest, type TrayRequestSource, useTrayRequests } from "../app/tray-requests";
 import { useWindowChrome } from "../app/window";
@@ -44,14 +39,13 @@ import { UpdateBadge } from "../features/update/UpdateDialog";
 import { pageMeta } from "./page-meta";
 import { ShellOverlays } from "./ShellOverlays";
 import { RevealSidebarButton, ShellSidebar } from "./ShellSidebar";
-import { useSidebarLayout } from "./sidebar-layout";
+import { narrowWindowWidth, useNarrowWindow, useSidebarLayout } from "./sidebar-layout";
 
 /** The 润色 switch on the title bar: wand icon + a short text label (`AI 润色` / `AI Polish`) +
- *  lamp (user feedback 2026-09-25: the icon alone did not read as a switch). It is the real LLM
- *  pass: a click writes `settings_patch_engines { refine_enabled }`, and `aria-pressed` follows
- *  what the core reports back. Next to it, the current preset opens the same preset menu as the
- *  home page (docs/dictation.md §21), and the model the clean-up runs on is shown and switched in
- *  place (user request 2026-09-30, option A). */
+ *  lamp (the icon alone does not read as a switch). It is the real LLM pass: a click writes
+ *  `settings_patch_engines { refine_enabled }`, and `aria-pressed` follows what the core reports
+ *  back. Next to it, the current preset opens the same preset menu as the home page
+ *  (docs/dictation.md §21), and the model the clean-up runs on is shown and switched in place. */
 export function PolishToggle({ className }: { className?: string }) {
   const { backend } = useBackend();
   const i18n = useI18n();
@@ -69,8 +63,8 @@ export function PolishToggle({ className }: { className?: string }) {
       : t("shell.polish.tooltipOff");
   const preset = state.settings.engines.refine_preset;
   return (
-    // A pill on the header's line (Penpot 「澄空 Glass · Voltip」 board 01): the switch, a rule, the
-    // preset and, where the window is wide enough, the model.
+    // A pill on the header's line: the switch, a rule, the preset and, where the window is wide
+    // enough, the model.
     <div
       data-testid="polish-chip"
       className={cx(
@@ -134,13 +128,13 @@ export function PolishToggle({ className }: { className?: string }) {
 }
 
 /** The floating sidebar (232, inset 16) + the page header + content on the canvas, plus the global
- *  palette, confirm dialog and toasts (Penpot 「澄空 Glass · Voltip」 board 01, every theme). The
- *  main window is frameless (tauri.conf.json `decorations: false`; macOS keeps its traffic lights
- *  via tauri.macos.conf.json), so the sidebar's brand row and the page header *are* the window
- *  title bar: drag regions, with the window controls in the top-right corner on Windows / Linux.
- *  The header carries the title over its subtitle (home: today's summary; other pages: the speech
- *  model and microphone menus, user request 2026-09-30), the `Ctrl K` command field and the AI 润色
- *  chip with its preset and model. */
+ *  palette, confirm dialog and toasts. The main window is frameless (tauri.conf.json
+ *  `decorations: false`; macOS keeps its traffic lights via tauri.macos.conf.json), so the
+ *  sidebar's brand row and the page header *are* the window title bar: drag regions, with the
+ *  window controls in the top-right corner on Windows / Linux. The header carries the title over
+ *  the speech model and microphone menus, and the AI 润色 chip with its preset and model. Home has
+ *  all of these on its own cards, so there the header is a strip. In a narrow window the sidebar
+ *  gives way before the page does (`sidebar-layout.ts`). */
 export function Shell({
   children,
   traySource,
@@ -163,10 +157,7 @@ export function Shell({
   const microphone = useMicrophoneReadout();
   const chrome = useWindowChrome(state.identity?.platform);
   const dictation = useDictation();
-  const sidebar = useSidebarLayout();
-  // The home page's subtitle counts today's takes (the same query as the page's tiles); `useNow`
-  // is in seconds.
-  const today = useHomeStats(useNow() * 1000);
+  const sidebar = useSidebarLayout(useNarrowWindow(narrowWindowWidth(appearance.local.fontSizePx)));
 
   const meta = useMemo(
     () =>
@@ -307,6 +298,19 @@ export function Shell({
   useTrayRequests(onTray, traySource);
 
   const onboarding = route.name === "onboarding";
+  // Under a dialog the page beneath keeps its header.
+  const home = (isDialogRoute(route) ? background : route).name === "home";
+  const updating =
+    state.update.state === "available" ||
+    state.update.state === "downloading" ||
+    state.update.state === "ready";
+  const updateBadge = updating ? (
+    <UpdateBadge
+      onOpen={() => {
+        shell.setUpdateOpen(true);
+      }}
+    />
+  ) : undefined;
   // The overlay showcase is a chrome-less spec sheet of the pill.
   const sheet = route.name === "overlay";
   const pickTheme = useCallback(
@@ -316,6 +320,9 @@ export function Shell({
     },
     [setTheme, state.settings.theme],
   );
+  const openPalette = useCallback(() => {
+    shell.setPaletteOpen(true);
+  }, [shell]);
   const closePalette = useCallback(() => {
     shell.setPaletteOpen(false);
     appearance.preview(undefined);
@@ -329,6 +336,7 @@ export function Shell({
           background={background}
           navigate={navigate}
           sidebar={sidebar}
+          onSearch={openPalette}
           onboarding={onboarding}
           trafficLights={chrome.platform === "macos"}
           onTheme={pickTheme}
@@ -336,8 +344,8 @@ export function Shell({
       )}
       <div className="flex min-w-0 flex-1 flex-col">
         {sheet ? (
-          // is a chrome-less spec sheet: the showcase gets the full width and a way back,
-          // but the strip is still the window's title bar (drag region + window controls).
+          // The showcase gets the full width and a way back, but the strip is still the window's
+          // title bar (drag region + window controls).
           <TitleBar
             title={meta.title}
             trafficLights={chrome.platform === "macos"}
@@ -359,29 +367,10 @@ export function Shell({
         ) : (
           <TitleBar
             title={meta.title}
+            slim={home}
             subtitle={
-              route.name === "home" ? (
-                // Board 01: today's takes and time saved, and the size of the history; 依据 says
-                // how the time saved is estimated (docs/dictation.md §4.5).
-                <span className="flex min-w-0 items-baseline gap-1.5">
-                  <span data-testid="title-bar-summary" className="truncate">
-                    {t("shell.subtitle.home", {
-                      n: formatCount(today.today.count),
-                      saved: formatDuration(today.today.savedMs, i18n.locale),
-                      total: formatCount(state.history_total),
-                    })}
-                  </span>
-                  <Popover
-                    trigger={t("home.session.basis")}
-                    label={t("home.session.basisLabel")}
-                    data-testid="home-saved-basis"
-                    triggerClassName="shrink-0 text-accent-text underline decoration-accent/40 underline-offset-2 hover:decoration-accent">
-                    {t("home.session.basisText")}
-                  </Popover>
-                </span>
-              ) : (
-                // Every other page keeps the speech model (with its lamp) and the microphone, each
-                // a menu that switches it (user request 2026-09-30).
+              home ? undefined : (
+                // The speech model (with its lamp) and the microphone, each a menu that switches it.
                 <span className="mono flex min-w-0 items-center gap-1.5 text-caption">
                   <SpeechModelMenu data-testid="title-bar-speech" />
                   <span aria-hidden>·</span>
@@ -389,26 +378,25 @@ export function Shell({
                 </span>
               )
             }
-            subtitleLabel={route.name === "home" ? undefined : t("ui.titleBar.readout")}
+            subtitleLabel={home ? undefined : t("ui.titleBar.readout")}
             left={
               sidebar.layout.hidden ? <RevealSidebarButton onReveal={sidebar.reveal} /> : undefined
             }
+            // The search field is in the sidebar; hidden, it leaves a button here.
+            onSearch={sidebar.layout.hidden ? openPalette : undefined}
             trafficLights={sidebar.layout.hidden && chrome.platform === "macos"}
-            onSearch={() => {
-              shell.setPaletteOpen(true);
-            }}
             platform={chrome.platform}
             controls={chrome.controls}
             maximized={chrome.maximized}
             right={
-              <>
-                <UpdateBadge
-                  onOpen={() => {
-                    shell.setUpdateOpen(true);
-                  }}
-                />
-                <PolishToggle />
-              </>
+              home ? (
+                updateBadge
+              ) : (
+                <>
+                  {updateBadge}
+                  <PolishToggle />
+                </>
+              )
             }
           />
         )}

@@ -3,19 +3,31 @@ import { cx } from "../cx";
 import { useT } from "../i18n/I18nProvider";
 import { Logo } from "./Logo";
 import { Icon, type IconName } from "./Icon";
+import { Keycaps } from "./Keycap";
 import { Lamp, type LampTone } from "./Lamp";
+
+/** How what an entry leads to is doing (the phones: connected, offline): a lamp and one word. */
+export interface SidebarItemState {
+  tone: LampTone;
+  label: string;
+}
 
 export interface SidebarItem {
   id: string;
   label: string;
   icon: IconName;
   count?: number | string;
+  /** Shown at the row's end; in the rail a lamp on the glyph, and part of the entry's name. */
+  state?: SidebarItemState;
+  /** More than the row has room for, as its tooltip. */
+  hint?: string;
   /** Something on the page waits for the user (rules an AI tool created, docs/dictation.md §25):
    *  an amber dot before the count, named by this text. */
   attention?: string;
 }
 
 export interface SidebarGroup {
+  /** The group's accessible name; on screen the groups are only spaced apart. */
   title: string;
   items: SidebarItem[];
 }
@@ -42,10 +54,13 @@ export const SIDEBAR_ROW_CLASS =
   "flex h-nav w-full items-center rounded-row text-body font-medium transition-colors";
 /** An expanded row: the glyph 12 px from the edge, the label 12 px after the 18 px glyph. */
 export const SIDEBAR_ROW_EXPANDED_CLASS = "gap-3 px-3";
-/** The square buttons under the nav (反馈, the theme menu, 设置): a third of the row each, or the
- *  rail's width when collapsed. */
+/** The icon buttons of the footer (反馈, the theme menu, 收起): 30 px squares, in px so that 设置
+ *  beside them keeps the room for its name at the largest 字号. */
 export const SIDEBAR_FOOTER_BUTTON_CLASS =
-  "flex h-nav w-full items-center justify-center rounded-row border border-line bg-inner text-fg-muted transition-colors hover:bg-inset hover:text-fg disabled:cursor-not-allowed disabled:opacity-40";
+  "flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-control text-fg-muted transition-colors hover:bg-inset hover:text-fg disabled:cursor-not-allowed disabled:opacity-40";
+/** What the rail's footer leaves out in a low window (反馈 and the theme are in 设置 and in the
+ *  command menu too): shown from this height of the sidebar, a container query on its `nav`. */
+export const SIDEBAR_RAIL_TALL_ONLY = "hidden [@container_sidebar_(min-height:44rem)]:flex";
 
 export interface SidebarProps {
   groups: readonly SidebarGroup[];
@@ -57,16 +72,19 @@ export interface SidebarProps {
   statusTone?: LampTone;
   /** The icon rail: glyphs only; every entry keeps its label as its name and tooltip. */
   collapsed?: boolean;
-  /** Layout controls (collapse, hide, pin): in the brand row, or stacked under it in the rail. */
+  /** Opens the command menu: a search field under the brand row, a square button in the rail. */
+  onSearch?: () => void;
+  /** Layout controls (hide, pin): in the brand row, or at the end of the footer in the rail. */
   controls?: ReactNode;
-  /** A card over the footer (the relay and the phones); the rail leaves it out. */
+  /** A card over the footer for something to act on (an update the relay asks for); the rail
+   *  leaves it out. */
   status?: ReactNode;
   /** Between the status card and the footer, in both layouts (today's usage, docs/dictation.md
    *  §27); it follows `collapsed` itself. The panel is a size container named `sidebar`, so the
    *  card can show a shorter form when the window is low. */
   usage?: ReactNode;
-  /** The square buttons at the bottom (feedback, the theme menu, settings), drawn with
-   *  {@link SidebarButton} so they follow `collapsed`. */
+  /** The last row, under a rule: 设置 by name ({@link SidebarEntry}'s form of
+   *  {@link SidebarButton}) and the icon buttons; stacked in the rail. */
   footer?: ReactNode;
   /** Drawn over the page (the edge preview of a hidden sidebar): the window shadow. */
   floating?: boolean;
@@ -90,6 +108,9 @@ export interface SidebarEntryProps {
   disabled?: boolean;
   /** Right-aligned text while expanded (a count). */
   trailing?: ReactNode;
+  state?: SidebarItemState;
+  /** The row's tooltip while expanded; in the rail the label is. */
+  hint?: string;
   /** An amber dot that says something waits for the user (its text is the dot's name): before the
    *  count while expanded, on the glyph's corner in the rail, where `label` should say it too. */
   attention?: string;
@@ -108,6 +129,8 @@ export function SidebarEntry({
   current = false,
   disabled = false,
   trailing,
+  state,
+  hint,
   attention,
   opensDialog = false,
   "data-testid": testId,
@@ -115,13 +138,14 @@ export function SidebarEntry({
   const glyph = (
     <Icon name={icon} size={18} className={current ? "text-accent-text" : "text-fg-muted"} />
   );
+  const mark: LampTone | undefined = attention === undefined ? state?.tone : "warn";
   return (
     <button
       type="button"
       aria-current={current ? "page" : undefined}
       aria-haspopup={opensDialog ? "dialog" : undefined}
-      aria-label={collapsed ? label : undefined}
-      title={collapsed ? label : undefined}
+      aria-label={collapsed ? label : state === undefined ? undefined : `${label} · ${state.label}`}
+      title={collapsed ? (hint === undefined ? label : `${label}\n${hint}`) : hint}
       disabled={disabled}
       onClick={onClick}
       data-testid={testId}
@@ -131,21 +155,35 @@ export function SidebarEntry({
         current ? "bg-nav-active text-fg shadow-row" : "text-fg-muted hover:bg-inset hover:text-fg",
         disabled && "cursor-not-allowed opacity-40 hover:bg-transparent hover:text-fg-muted",
       )}>
-      {collapsed && attention !== undefined ? (
+      {collapsed && mark !== undefined ? (
         <span className="relative inline-flex">
           {glyph}
-          <Lamp tone="warn" size={6} className="absolute -top-0.5 -right-0.5" />
+          <Lamp tone={mark} size={6} className="absolute -top-0.5 -right-0.5" />
         </span>
       ) : (
         glyph
       )}
       {!collapsed && (
         <>
-          <span className="flex-1 truncate text-left">{label}</span>
+          <span
+            className={cx("min-w-0 flex-1 truncate text-left", state !== undefined && "shrink-0")}>
+            {label}
+          </span>
           {attention !== undefined && <Lamp tone="warn" size={6} label={attention} />}
           {trailing !== undefined && (
             <span className={cx("text-aux font-medium", !current && "text-fg-subtle")}>
               {trailing}
+            </span>
+          )}
+          {state !== undefined && (
+            <span
+              data-testid="sidebar-item-state"
+              className={cx(
+                "flex min-w-0 items-center gap-1.5 text-aux font-medium",
+                !current && "text-fg-subtle",
+              )}>
+              <Lamp tone={state.tone} size={6} />
+              <span className="truncate">{state.label}</span>
             </span>
           )}
         </>
@@ -159,18 +197,25 @@ export interface SidebarButtonProps {
   label: string;
   onClick: () => void;
   disabled?: boolean;
+  /** Its label is on screen beside the glyph, and it takes the room the others leave (设置). */
+  named?: boolean;
   /** The button opens a dialog (settings, feedback). */
   opensDialog?: boolean;
+  "aria-pressed"?: boolean;
+  className?: string;
   "data-testid"?: string;
 }
 
-/** A square footer button: its label is its accessible name and tooltip. */
+/** A footer button: its label is its accessible name and tooltip, and is shown when `named`. */
 export function SidebarButton({
   icon,
   label,
   onClick,
   disabled = false,
+  named = false,
   opensDialog = false,
+  "aria-pressed": pressed,
+  className,
   "data-testid": testId,
 }: SidebarButtonProps) {
   return (
@@ -179,18 +224,25 @@ export function SidebarButton({
       aria-label={label}
       title={label}
       aria-haspopup={opensDialog ? "dialog" : undefined}
+      aria-pressed={pressed}
       disabled={disabled}
       onClick={onClick}
       data-testid={testId}
-      className={SIDEBAR_FOOTER_BUTTON_CLASS}>
-      <Icon name={icon} size={18} />
+      className={cx(
+        named
+          ? "flex h-control min-w-0 flex-1 items-center gap-2 rounded-control px-2 text-body font-medium text-fg-muted transition-colors hover:bg-inset hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
+          : SIDEBAR_FOOTER_BUTTON_CLASS,
+        className,
+      )}>
+      <Icon name={icon} size={18} className="shrink-0" />
+      {named && <span className="truncate">{label}</span>}
     </button>
   );
 }
 
 /** The nav panel, floating 16 px from the window's edges: a brand row (part of the window's drag
- *  area) with the layout controls, the grouped 40 px items, an optional status card
- *  and the square footer buttons. 232 px wide, or the 72 px icon rail when `collapsed`. */
+ *  area), the search field, the grouped 40 px items, then at the bottom an optional status card,
+ *  the day's usage and the footer. 232 px wide, or the 72 px icon rail when `collapsed`. */
 export function Sidebar({
   groups,
   activeId,
@@ -198,6 +250,7 @@ export function Sidebar({
   disabledIds = [],
   statusTone = "ok",
   collapsed = false,
+  onSearch,
   controls,
   status,
   usage,
@@ -255,23 +308,29 @@ export function Sidebar({
           </>
         )}
       </div>
-      {collapsed && controls !== undefined && (
-        <div
-          role="group"
-          aria-label={t("ui.sidebar.layout")}
-          data-testid="sidebar-controls"
-          className="flex flex-col items-center gap-0.5 border-b border-border pb-2">
-          {controls}
-        </div>
+      {onSearch !== undefined && (
+        <button
+          type="button"
+          data-testid="sidebar-search"
+          aria-label={t("ui.titleBar.search")}
+          title={t("ui.titleBar.search")}
+          onClick={onSearch}
+          className={cx(
+            "flex h-control shrink-0 items-center rounded-control border border-field-edge bg-field text-control text-fg-subtle shadow-field transition-colors hover:border-fg-subtle hover:text-fg",
+            collapsed ? "justify-center" : "gap-2 pr-2 pl-2.5",
+          )}>
+          <Icon name="search" size={16} className="shrink-0" />
+          {!collapsed && (
+            <>
+              <span className="min-w-0 flex-1 truncate text-left">{t("ui.sidebar.search")}</span>
+              <Keycaps keys="Ctrl K" size="sm" />
+            </>
+          )}
+        </button>
       )}
-      <div className="mt-2 flex flex-1 flex-col gap-5 overflow-y-auto">
+      <div className="mt-3 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
         {groups.map((g) => (
           <div key={g.title} role="group" aria-label={g.title}>
-            {collapsed ? (
-              <div aria-hidden className="mx-2 mb-1 h-px bg-border first:hidden" />
-            ) : (
-              <div className="mb-1.5 px-2 text-caption font-medium text-fg-subtle">{g.title}</div>
-            )}
             <ul className="flex flex-col gap-1">
               {g.items.map((item) => (
                 <li key={item.id}>
@@ -279,7 +338,7 @@ export function Sidebar({
                     icon={item.icon}
                     label={
                       collapsed
-                        ? [item.label, item.count, item.attention]
+                        ? [item.label, item.count, item.state?.label, item.attention]
                             .filter((part) => part !== undefined)
                             .join(" · ")
                         : item.label
@@ -288,6 +347,8 @@ export function Sidebar({
                     current={item.id === activeId}
                     disabled={disabledIds.includes(item.id)}
                     trailing={item.count}
+                    state={item.state}
+                    hint={item.hint}
                     attention={item.attention}
                     onClick={() => {
                       onNavigate(item.id);
@@ -308,8 +369,20 @@ export function Sidebar({
       {footer !== undefined && (
         <div
           data-testid="sidebar-footer"
-          className={cx("mt-3 grid gap-2", collapsed ? "grid-cols-1" : "grid-cols-3")}>
+          className={cx(
+            "mt-3 flex border-t border-line pt-2.5",
+            collapsed ? "flex-col items-center gap-1" : "items-center gap-0.5",
+          )}>
           {footer}
+          {collapsed && controls !== undefined && (
+            <div
+              role="group"
+              aria-label={t("ui.sidebar.layout")}
+              data-testid="sidebar-controls"
+              className={cx(SIDEBAR_RAIL_TALL_ONLY, "flex-col items-center gap-1")}>
+              {controls}
+            </div>
+          )}
         </div>
       )}
     </nav>

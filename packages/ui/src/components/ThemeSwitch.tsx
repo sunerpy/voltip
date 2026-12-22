@@ -35,7 +35,7 @@ export interface ThemeSwitchProps {
   onChange: (choice: ThemeChoice) => void;
 }
 
-/** The sidebar's theme button (between 反馈 and 设置): the glyph of the current choice, opening a
+/** The sidebar's theme button (in the footer, after 反馈): the glyph of the current choice, opening a
  *  menu of every choice above it (the button sits at the window's bottom edge). Its
  *  name says the current choice, so the glyph alone never has to. */
 export function ThemeSwitch({ value, onChange }: ThemeSwitchProps) {
@@ -50,7 +50,7 @@ export function ThemeSwitch({ value, onChange }: ThemeSwitchProps) {
       triggerLabel={label}
       title={label}
       side="top"
-      className="w-full"
+      className="shrink-0"
       triggerClassName={SIDEBAR_FOOTER_BUTTON_CLASS}
       trigger={<Icon name={GLYPH[value]} size={18} />}
       sections={[

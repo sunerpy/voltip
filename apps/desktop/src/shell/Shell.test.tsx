@@ -1,6 +1,6 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MOCK_ASR_MS, MOCK_REFINE_MS } from "@voltip/shared/mock";
+import { MOCK_ASR_MS, MOCK_REFINE_MS, sampleDevices } from "@voltip/shared/mock";
 import { MockBackend } from "../test/mock";
 import { TITLE_BAR_SEARCH_LABEL, TRAFFIC_LIGHTS_BRAND_INSET } from "@voltip/ui";
 import { renderApp } from "../test/render";
@@ -27,12 +27,11 @@ describe("Shell", () => {
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: "首页", level: 1 })).toBeInTheDocument();
     });
-    // Board 01 (Penpot 「澄空 Glass · Voltip」): home's subtitle sums up today, the other pages' names
-    // the speech model and the microphone (below). The shortcut footer is gone; the buttons a page
+    // Home's cards say what the header says on the other pages (the speech model and the
+    // microphone, below): its header is a strip. The shortcut footer is gone; the buttons a page
     // key presses show their keycaps.
-    expect(screen.getByTestId("title-bar-summary")).toHaveTextContent(
-      /^今天听写 [\d,]+ 次 · 节省 .+ · 历史记录 [\d,]+ 条$/,
-    );
+    expect(screen.getByTestId("title-bar")).toHaveAttribute("data-slim", "true");
+    expect(screen.queryByTestId("title-bar-subtitle")).toBeNull();
     expect(screen.queryByTestId("title-bar-speech")).toBeNull();
     expect(document.querySelector("footer")).toBeNull();
     expect(screen.queryByText(/精确 · SenseVoice/)).toBeNull();
@@ -104,17 +103,19 @@ describe("Shell", () => {
     // regression (2026-09-27): 本机身份 did nothing useful and 关于 lives in settings: both gone.
     expect(screen.queryByRole("button", { name: "本机身份" })).toBeNull();
     expect(screen.queryByRole("button", { name: "关于" })).toBeNull();
-    await user.click(screen.getByRole("button", { name: /^手机$/ }));
+    await user.click(screen.getByRole("button", { name: /^手机 · / }));
     expect(screen.getByRole("heading", { name: "手机", level: 1 })).toBeInTheDocument();
     // 反馈 opens the in-app feedback dialog over the page it was opened from (the report goes to
-    // the feedback endpoint): the page beneath keeps its title and its lit entry (user decision
-    // 2026-09-28).
+    // the feedback endpoint): the page beneath keeps its title and its lit entry.
     await user.click(screen.getByRole("button", { name: "反馈" }));
     expect(await screen.findByRole("dialog", { name: "反馈" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "手机", level: 1 })).toBeInTheDocument();
     expect(screen.getByTestId("sidebar-feedback")).toHaveAttribute("aria-haspopup", "dialog");
     expect(screen.getByTestId("sidebar-feedback")).not.toHaveAttribute("aria-current");
-    expect(screen.getByRole("button", { name: /^手机$/ })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("button", { name: /^手机 · / })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
     expect(backend.linksOpened).toEqual([]);
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog", { name: "反馈" })).toBeNull();
@@ -144,6 +145,28 @@ describe("Shell", () => {
       "false",
     );
     window.localStorage.removeItem("voltip.sidebar");
+  });
+
+  it("a narrow window shows the icon rail before the page gives way, and the labels again when it is wide", async () => {
+    renderApp();
+    await screen.findByRole("heading", { name: "首页", level: 1 });
+    const collapsed = () =>
+      screen.getByRole("navigation", { name: "主导航" }).getAttribute("data-collapsed");
+    expect(collapsed()).toBe("false");
+    act(() => {
+      window.innerWidth = 1100;
+      window.dispatchEvent(new Event("resize"));
+    });
+    expect(collapsed()).toBe("true");
+    // Opened there by hand, it is not stored as the choice for a wide window.
+    await userEvent.click(screen.getByRole("button", { name: "展开侧栏" }));
+    expect(collapsed()).toBe("false");
+    expect(window.localStorage.getItem("voltip.sidebar")).toBeNull();
+    act(() => {
+      window.innerWidth = 1440;
+      window.dispatchEvent(new Event("resize"));
+    });
+    expect(collapsed()).toBe("false");
   });
 
   it("regression: a hidden sidebar comes back from the window edge as a floating preview, pins, and shows again from the title bar or Ctrl B", async () => {
@@ -183,9 +206,14 @@ describe("Shell", () => {
     // Ctrl B hides it; the title bar's button (the keyboard's way back) shows it again.
     await user.keyboard("{Control>}b{/Control}");
     expect(screen.queryByRole("navigation", { name: "主导航" })).toBeNull();
+    // The search field went with it, so the title bar has its button meanwhile.
+    expect(
+      within(screen.getByTestId("title-bar")).getByRole("button", { name: TITLE_BAR_SEARCH_LABEL }),
+    ).toBeInTheDocument();
     await user.click(
       within(screen.getByTestId("title-bar")).getByRole("button", { name: /^显示侧栏/ }),
     );
+    expect(screen.queryByTestId("title-bar-search")).toBeNull();
     expect(screen.getByRole("navigation", { name: "主导航" })).toBeInTheDocument();
     await user.keyboard("{Control>}b{/Control}");
     await user.keyboard("{Control>}b{/Control}");
@@ -202,13 +230,13 @@ describe("Shell", () => {
     const { backend } = renderApp();
     await screen.findByRole("heading", { name: "首页", level: 1 });
     const footer = screen.getByTestId("sidebar-footer");
-    // Board 01: 反馈 · 主题 · 设置, three square buttons; the theme's names the current choice. A
-    // new install is on 澄空.
+    // 设置 by name, then 反馈 · 主题 · 收起 as icons; the theme's names the current choice. A new
+    // install is on 澄空.
     expect(
       within(footer)
         .getAllByRole("button")
         .map((b) => b.getAttribute("aria-label")),
-    ).toEqual(["反馈", "主题 · 澄空", "设置"]);
+    ).toEqual(["设置", "反馈", "主题 · 澄空", "收起为图标栏"]);
     const open = async () => {
       await user.click(within(footer).getByTestId("theme-switch"));
       return within(footer).getByRole("menu", { name: "主题" });
@@ -255,50 +283,73 @@ describe("Shell", () => {
     });
   });
 
-  it("regression: the sidebar's status card reads the core's relay and phones and opens 手机", async () => {
-    // Board 01 moved the home page's 手机 card into the sidebar, over 反馈 · 主题 · 设置.
+  it("the 手机 entry says whether a phone is connected, with the relay, the phones and the encryption in its tooltip", async () => {
     const user = userEvent.setup();
     renderApp();
     await screen.findByRole("heading", { name: "首页", level: 1 });
     // renderApp's core: Pixel 8 online, MacBook Pro offline, relay not configured.
-    const card = screen.getByTestId("sidebar-status-card");
-    expect(card).toHaveTextContent("中继 · 未配置");
-    expect(card).toHaveTextContent("手机 · 2 台已配对 · 1 台在线");
-    expect(card).toHaveTextContent("与手机之间端到端加密");
-    expect(card).toHaveAttribute("title", "打开「手机」页");
-    expect(card.querySelector("[data-tone]")).toHaveAttribute("data-tone", "idle");
-    await user.click(card);
-    expect(screen.getByRole("heading", { name: "手机", level: 1 })).toBeInTheDocument();
-    // The icon rail has no room for it.
-    await user.click(screen.getByRole("button", { name: "收起为图标栏" }));
+    const entry = await screen.findByRole("button", { name: "手机 · 已连接" });
+    expect(entry.title.split("\n")).toEqual([
+      "中继 · 未配置",
+      "手机 · 2 台已配对 · 1 台在线",
+      "与手机之间端到端加密",
+    ]);
+    expect(entry.querySelector("[data-tone]")).toHaveAttribute("data-tone", "ok");
+    // Nothing to act on: no card over the footer.
     expect(screen.queryByTestId("sidebar-status-card")).toBeNull();
+    await user.click(entry);
+    expect(screen.getByRole("heading", { name: "手机", level: 1 })).toBeInTheDocument();
+    // The icon rail keeps the lamp, and the words in the entry's name.
+    await user.click(screen.getByRole("button", { name: "收起为图标栏" }));
+    const rail = screen.getByRole("button", { name: "手机 · 已连接" });
+    expect(rail).toHaveTextContent(/^$/);
+    expect(rail.querySelector("[data-tone]")).toHaveAttribute("data-tone", "ok");
     await user.click(screen.getByRole("button", { name: "展开侧栏" }));
-    expect(screen.getByTestId("sidebar-status-card")).toBeInTheDocument();
     window.localStorage.removeItem("voltip.sidebar");
   });
 
-  it("regression: with no paired phone the status card leads to pairing, and its lamp follows the relay", async () => {
+  it("the 手机 entry's lamp follows the relay while no phone is connected, and says when none is paired", async () => {
     const user = userEvent.setup();
-    renderApp({
-      backend: new MockBackend({
-        devices: [],
-        relay: {
-          state: "reconnecting",
-          attempts: 2,
-          endpoint: "wss://relay.example.test",
-          source: "user",
-        },
-      }),
+    const reconnecting = {
+      state: "reconnecting" as const,
+      attempts: 2,
+      endpoint: "wss://relay.example.test",
+      source: "user" as const,
+    };
+    const view = renderApp({ backend: new MockBackend({ devices: [], relay: reconnecting }) });
+    const unpaired = await screen.findByRole("button", { name: "手机 · 未配对" });
+    await waitFor(() => {
+      expect(unpaired.title).toContain("中继 · 重连中 · 第 2 次");
     });
-    const card = await screen.findByTestId("sidebar-status-card");
-    expect(card).toHaveTextContent("尚未配对手机 · 去配对");
-    expect(card).toHaveTextContent("中继 · 重连中 · 第 2 次");
-    expect(card.querySelector("[data-tone]")).toHaveAttribute("data-tone", "warn");
-    await user.click(card);
+    expect(unpaired.title).toContain("尚未配对手机 · 去配对");
+    await user.click(unpaired);
     expect(screen.getByRole("heading", { name: "手机", level: 1 })).toBeInTheDocument();
+    view.unmount();
+
+    const offline = sampleDevices(1_758_700_000).map((d) => ({
+      ...d,
+      connection: { ...d.connection, state: "offline" as const },
+    }));
+    const { backend } = renderApp({
+      backend: new MockBackend({ devices: offline, relay: reconnecting }),
+    });
+    const trouble = await screen.findByRole("button", { name: "手机 · 连接中断" });
+    expect(trouble.querySelector("[data-tone]")).toHaveAttribute("data-tone", "warn");
+    // The relay is back: the phones are just not there.
+    act(() => {
+      backend.publish({
+        type: "relay",
+        state: "connected",
+        attempts: 0,
+        endpoint: "wss://relay.example.test",
+        source: "user",
+      });
+    });
+    const idle = await screen.findByRole("button", { name: "手机 · 离线" });
+    expect(idle.querySelector("[data-tone]")).toHaveAttribute("data-tone", "idle");
   });
 
-  it("below the relay's minimum version the status card says so and leads to the update (docs/pairing.md 「最低版本」)", async () => {
+  it("below the relay's minimum version a card over the footer says so and leads to the update (docs/pairing.md 「最低版本」)", async () => {
     const user = userEvent.setup();
     const tooOld = {
       state: "reconnecting" as const,
@@ -310,10 +361,10 @@ describe("Shell", () => {
     const invoke = vi.spyOn(backend, "invoke");
     const view = renderApp({ backend });
     // The default state renders first; wait for the core's.
-    await waitFor(() => {
-      expect(screen.getByTestId("sidebar-status-card")).toHaveAttribute("data-state", "too_old");
-    });
-    const card = screen.getByTestId("sidebar-status-card");
+    const card = await screen.findByTestId("sidebar-status-card");
+    expect(card).toHaveAttribute("data-state", "too_old");
+    // The entry says it too, where the rail has no room for the card.
+    expect(screen.getByRole("button", { name: "手机 · 需要更新" })).toBeInTheDocument();
     expect(card).toHaveTextContent("中继 · 需要更新");
     expect(card).toHaveTextContent("这个版本低于中继要求的 0.2.0");
     expect(card.querySelector("[data-tone]")).toHaveAttribute("data-tone", "warn");
@@ -525,31 +576,37 @@ describe("Shell", () => {
     ]);
   });
 
-  it("regression: the page header is the title bar (the title over its subtitle, the Ctrl K field, the AI 润色 chip) and there is no second header row", async () => {
+  it("regression: the page header is the title bar (the title over its subtitle, the AI 润色 chip) and there is no second header row", async () => {
     const user = userEvent.setup();
-    const { backend } = renderApp();
-    await screen.findByRole("heading", { name: "首页", level: 1 });
-    // Windows test 2026-09-24: the app drew its own toolbar under the native title bar. The header
-    // *is* the title bar: one `deep` drag region, and the sidebar's brand row another.
-    let bar = screen.getByTestId("title-bar");
+    const { backend } = renderApp({ path: "/history" });
+    await screen.findByRole("heading", { name: "历史记录", level: 1 });
+    // The app once drew its own toolbar under the native title bar. The header *is* the title bar:
+    // one `deep` drag region, and the sidebar's brand row another.
+    const bar = screen.getByTestId("title-bar");
     expect(bar).toHaveAttribute("data-tauri-drag-region", "deep");
-    expect(within(bar).getByRole("heading", { name: "首页", level: 1 })).toHaveClass(
+    expect(within(bar).getByRole("heading", { name: "历史记录", level: 1 })).toHaveClass(
       "text-title",
       "font-semibold",
     );
-    // Home: the summary's 依据, the command field, then the chip's switch, preset and model (the
-    // model the clean-up runs on follows the preset, option A of the design, 2026-10-01).
+    // The speech model, with its lamp, and the microphone, each a menu, as a named group under the
+    // title; then the chip's switch, preset and model (the model the clean-up runs on follows the
+    // preset). The command menu's field is in the sidebar.
     expect(
       within(bar)
         .getAllByRole("button")
         .map((b) => b.getAttribute("aria-label")),
     ).toEqual([
-      "节省时间的依据",
-      TITLE_BAR_SEARCH_LABEL,
+      "语音模型：Qwen3-ASR-1.7B",
+      expect.stringMatching(/^麦克风：/),
       "AI 润色 · 开/关",
       "AI 预设：校对",
       "AI 润色模型：qwen3.8-27b",
     ]);
+    expect(
+      within(screen.getByRole("navigation", { name: "主导航" })).getByRole("button", {
+        name: TITLE_BAR_SEARCH_LABEL,
+      }),
+    ).toBeInTheDocument();
     // Regression (1152 px window, 2026-10-11): the polish model menu leaves the header below xl. A
     // `hidden` on the menu itself lost to its own `inline-flex`, so a wrapper does the hiding.
     const modelSlot = within(bar)
@@ -558,39 +615,13 @@ describe("Shell", () => {
     expect(modelSlot?.tagName).toBe("SPAN");
     expect(modelSlot).toHaveClass("hidden");
     expect(within(bar).getByTestId("polish-model").closest(".hidden")).toBe(modelSlot);
-    // The command field names its shortcut in keycaps.
-    expect(
-      within(screen.getByTestId("title-bar-search")).getByLabelText("Ctrl K"),
-    ).toBeInTheDocument();
     expect(within(bar).queryByText(/SenseVoice|示例/)).toBeNull();
     expect(screen.queryByTestId("sample-data-notice")).toBeNull();
-    expect(bar.querySelectorAll("[data-tone]")).toHaveLength(1); // the polish lamp
     // No second header row: the content follows the header directly.
     expect(screen.queryByTestId("page-header")).toBeNull();
     expect(bar.nextElementSibling?.tagName).toBe("MAIN");
     const brand = screen.getByTestId("sidebar-brand");
     expect(brand).toHaveAttribute("data-tauri-drag-region", "deep");
-    // Every other page (user request 2026-09-30): the speech model, with its lamp, and the
-    // microphone, each a menu, as a named group under the title.
-    await user.click(
-      within(screen.getByRole("navigation", { name: "主导航" })).getByRole("button", {
-        name: /^历史记录/,
-      }),
-    );
-    await screen.findByRole("heading", { name: "历史记录", level: 1 });
-    bar = screen.getByTestId("title-bar");
-    expect(
-      within(bar)
-        .getAllByRole("button")
-        .map((b) => b.getAttribute("aria-label")),
-    ).toEqual([
-      "语音模型：Qwen3-ASR-1.7B",
-      expect.stringMatching(/^麦克风：/),
-      TITLE_BAR_SEARCH_LABEL,
-      "AI 润色 · 开/关",
-      "AI 预设：校对",
-      "AI 润色模型：qwen3.8-27b",
-    ]);
     const readout = within(bar).getByTestId("title-bar-subtitle");
     expect(readout).toHaveAttribute("role", "group");
     expect(within(readout).getByText("Qwen3-ASR-1.7B")).toBeInTheDocument();
@@ -631,7 +662,9 @@ describe("Shell", () => {
     for (const path of ["/", "/history", "/settings/hotkey", "/onboarding?step=4"]) {
       const { unmount } = renderApp({ path });
       await screen.findByTestId("title-bar");
-      await screen.findByTestId("title-bar-subtitle");
+      // Home's header, also under a dialog, is a strip without the readouts.
+      if (path === "/onboarding?step=4") await screen.findByTestId("title-bar-subtitle");
+      if (path === "/history") await screen.findByTestId("title-bar-subtitle");
       expect(screen.queryByTestId("sample-data-notice")).toBeNull();
       expect(screen.queryByTestId("deferred-badge")).toBeNull();
       expect(screen.queryByTestId("sample-footnote")).toBeNull();
@@ -641,7 +674,6 @@ describe("Shell", () => {
     // The engines group of the settings dialog is real end to end: no footnote, no "planned".
     {
       const { unmount } = renderApp({ path: "/settings/engine" });
-      await screen.findByTestId("title-bar-subtitle");
       await screen.findByTestId("providers-asr");
       expect(screen.queryByTestId("sample-data-notice")).toBeNull();
       expect(screen.queryByTestId("deferred-badge")).toBeNull();
@@ -663,8 +695,8 @@ describe("Shell", () => {
   });
 
   it("regression: the polish toggle carries the AI 润色 text label", async () => {
-    const { unmount } = renderApp();
-    await screen.findByRole("heading", { name: "首页", level: 1 });
+    const { unmount } = renderApp({ path: "/history" });
+    await screen.findByRole("heading", { name: "历史记录", level: 1 });
     const toggle = screen.getByTestId("polish-toggle");
     const label = within(toggle).getByTestId("polish-toggle-label");
     expect(label).toHaveTextContent("AI 润色");
@@ -678,16 +710,16 @@ describe("Shell", () => {
     expect(toggle).toHaveAttribute("aria-pressed", "true");
     unmount();
     // English: `AI Polish`.
-    renderApp({ mock: { settings: { locale: "en" } } });
-    await screen.findByRole("heading", { name: "Home", level: 1 });
+    renderApp({ path: "/history", mock: { settings: { locale: "en" } } });
+    await screen.findByRole("heading", { name: "History", level: 1 });
     expect(screen.getByTestId("polish-toggle-label")).toHaveTextContent("AI Polish");
     expect(screen.getByTestId("polish-toggle")).toHaveAttribute("aria-label", "AI polish · on/off");
   });
 
   it("the title bar names the current preset beside the switch; its menu switches the preset or opens the presets of 设置 › AI 与模型 (docs/dictation.md section 21)", async () => {
     const user = userEvent.setup();
-    const { backend } = renderApp();
-    await screen.findByRole("heading", { name: "首页", level: 1 });
+    const { backend } = renderApp({ path: "/history" });
+    await screen.findByRole("heading", { name: "历史记录", level: 1 });
     const bar = screen.getByTestId("title-bar");
     const trigger = within(bar).getByRole("button", { name: "AI 预设：校对" });
     expect(trigger).toHaveAttribute("aria-haspopup", "menu");
