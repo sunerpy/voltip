@@ -55,6 +55,8 @@ export * from "./components/TitleBar";
 export * from "./components/OptionCard";
 export * from "./components/Pagination";
 export * from "./components/Pill";
+export * from "./components/RichText";
+export * from "./components/ErrorBoundary";
 export * from "./components/CodeInput";
 export * from "./components/SafetyCodeView";
 export * from "./hooks/useNow";
