@@ -885,6 +885,12 @@ fn overlay_resize_answers_with_a_height_inside_the_limits() {
         for (asked, height) in [(212.4, 213), (64.0, 64), (0.0, 64), (-20.0, 64), (4_000.0, 460)] {
             assert_eq!(invoke(webview, "overlay_resize", json!({ "height": asked })), Ok(json!({ "height": height, "grows": "up" })), "{asked}");
         }
+        // Where the pill is in the window goes with it.
+        let area = json!({ "x": 136.0, "y": 226.0, "width": 208.0, "height": 44.0 });
+        for areas in [json!([area]), json!([]), Value::Null] {
+            assert_eq!(invoke(webview, "overlay_resize", json!({ "height": 280, "areas": areas })), Ok(json!({ "height": 280, "grows": "up" })), "{areas}");
+        }
+        assert!(invoke(webview, "overlay_resize", json!({ "height": 280, "areas": [{ "x": 1 }] })).is_err(), "half an area");
         assert!(invoke(webview, "overlay_resize", json!({})).is_err(), "no height");
         assert!(invoke(webview, "overlay_resize", json!({ "height": "300" })).is_err(), "a height that is no number");
     });

@@ -13,10 +13,13 @@ use std::process::Command;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Listener as _, Manager as _, Wry};
-use voltip_core::{DictationPhase, OverlayPlacement};
+use voltip_core::{DictationPhase, DictationStatus, FailureCode, OverlayPlacement, TakeKind};
 use voltip_desktop_lib::overlay::{self, DragPhase, OVERLAY_EXTENT_EVENT, OVERLAY_LABEL, OverlaySlot, PillPlace, PillStacking};
+use voltip_desktop_lib::pill_clicks::ClickArea;
 use voltip_desktop_lib::pill_extent::{Grows, PillExtent};
+use x11rb::protocol::shape::{self, ConnectionExt as _};
 use x11rb::protocol::xproto::{ConnectionExt as _, MapState};
 use x11rb::rust_connection::RustConnection;
 
@@ -28,6 +31,10 @@ const QUIET: Duration = Duration::from_millis(400);
 /// A window as the X server has it: left, top, width, height.
 type Geometry = (i32, i32, i32, i32);
 
+/// The pill's page began to load, which makes its window the pill's alone again: until then nothing
+/// may be asked of it. The first web process of a cold machine takes more than a second.
+type Loads = mpsc::Receiver<()>;
+
 struct Pill {
     app: AppHandle<Wry>,
     conn: RustConnection,
@@ -37,12 +44,14 @@ struct Pill {
     screen: (i32, i32),
     /// The extents the page was told by event.
     told: mpsc::Receiver<String>,
+    loads: Loads,
 }
 
 impl Pill {
     /// The prewarmed window, shown for the first time at `place`: until then GTK has no X window.
-    fn shown(app: AppHandle<Wry>, place: &PillPlace) -> Self {
+    fn shown(app: AppHandle<Wry>, place: &PillPlace, loads: Loads) -> Self {
         let window = app.get_webview_window(OVERLAY_LABEL).expect("the prewarmed window");
+        loads.recv_timeout(WAIT).expect("the pill's page");
         overlay::show_live(&app, place, "listening").unwrap();
         let until = Instant::now() + WAIT;
         let xid = loop {
@@ -61,7 +70,7 @@ impl Pill {
             let _ = tx.send(event.payload().to_owned());
         });
         let screen = (root.width_in_pixels.into(), root.height_in_pixels.into());
-        Self { app, conn, root: root.root, xid, screen, told }
+        Self { app, conn, root: root.root, xid, screen, told, loads }
     }
 
     fn geometry(&self) -> Geometry {
@@ -106,6 +115,34 @@ impl Pill {
         self.main(move |app| overlay::resize(app, height))
     }
 
+    /// The page says where the pill is in the window.
+    fn take_clicks(&self, areas: Option<Vec<ClickArea>>) {
+        self.main(move |app| overlay::take_clicks(app, areas));
+    }
+
+    /// Until the X server's input region of the window is `wanted`: left, top, width, height.
+    fn expect_clicks(&self, wanted: &[Geometry], what: &str) {
+        let until = Instant::now() + WAIT;
+        loop {
+            let region = self.conn.shape_get_rectangles(self.xid, shape::SK::INPUT).unwrap().reply().unwrap();
+            let mut have: Vec<Geometry> = region.rectangles.iter().map(|r| (r.x.into(), r.y.into(), r.width.into(), r.height.into())).collect();
+            have.sort_unstable_by_key(|&(x, y, ..)| (y, x));
+            if have == wanted {
+                return;
+            }
+            assert!(Instant::now() < until, "{what}: the window takes clicks in {have:?}, not {wanted:?}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    /// Whether the window under the pointer is the pill's, with the pointer at `x`, `y` of its page:
+    /// where a click would go.
+    fn under_pointer(&self, (x, y): (i32, i32)) -> bool {
+        let (left, top, ..) = self.geometry();
+        pointer(left + x, top + y);
+        self.conn.query_pointer(self.root).unwrap().reply().unwrap().child == self.xid
+    }
+
     /// From another thread, as `follow_dictation` does.
     fn show(&self, place: &PillPlace) {
         overlay::show_live(&self.app, place, "listening").unwrap();
@@ -126,9 +163,9 @@ fn pointer(x: i32, y: i32) {
     assert!(done.success());
 }
 
-fn check(app: AppHandle<Wry>) {
+fn check(app: AppHandle<Wry>, loads: Loads) {
     let bottom = PillPlace { placement: OverlayPlacement::Bottom, position: None };
-    let pill = &Pill::shown(app, &bottom);
+    let pill = &Pill::shown(app, &bottom, loads);
     let (width, height) = pill.screen;
     let left = (width - 480) / 2;
     let base = (left, height - 64 - 24, 480, 64);
@@ -170,19 +207,60 @@ fn check(app: AppHandle<Wry>) {
     let off = PillPlace { placement: OverlayPlacement::Off, position: None };
     let recording = DictationPhase::Listening { started_at: 1, ready: true, live: None, locked: false };
     let replied = DictationPhase::Replied { question: "几点开会".into(), text: "十点。".into(), truncated: false };
+    let apply = |phase: &DictationPhase, session: u64| {
+        overlay::apply_phase(&pill.app, &DictationStatus { phase: phase.clone(), kind: TakeKind::Ask, session, ..DictationStatus::default() }, &off);
+    };
     for after in [&DictationPhase::Idle, &recording] {
-        overlay::apply_phase(&pill.app, &recording, &off);
+        apply(&recording, 1);
         pill.expect_shown(false);
-        overlay::apply_phase(&pill.app, &replied, &off);
+        apply(&replied, 1);
         pill.expect_shown(true);
         pill.expect(base, "the answer with the pill off");
-        overlay::apply_phase(&pill.app, after, &off);
+        apply(after, 1);
         pill.expect_shown(false);
     }
+    // A question that failed says so and goes by itself, once.
+    let failed = DictationPhase::Failed { code: FailureCode::Refine, message: "x".into(), text: Some("几点开会".into()) };
+    apply(&failed, 2);
+    pill.expect_shown(true);
+    pill.expect_shown(false);
+    apply(&failed, 2);
+    std::thread::sleep(QUIET);
+    assert!(!pill.on_screen(), "the same failure again");
     pill.show(&bottom);
     pill.expect_shown(true);
 
+    clicks(pill, &bottom);
     drag(pill, &bottom);
+}
+
+/// Only the pill takes clicks: what is beside the capsule, around the box and between the two leaves
+/// them to the window behind.
+fn clicks(pill: &Pill, bottom: &PillPlace) {
+    let area = |x: i32, y: i32, width: i32, height: i32| ClickArea { x: x.into(), y: y.into(), width: width.into(), height: height.into() };
+    pill.resize(280.0);
+    let height = pill.geometry().3;
+    assert!(pill.under_pointer((4, 4)), "a page that has not said where the pill is has the whole window");
+    pill.take_clicks(Some(vec![area(20, 100, 440, 116), area(136, 226, 208, 44)]));
+    pill.expect_clicks(&[(20, 100, 440, 116), (136, 226, 208, 44)], "a box over the capsule");
+    for (at, taken) in [((240, 150), true), ((240, 248), true), ((240, 221), false), ((60, 248), false), ((240, 40), false), ((4, 270), false)] {
+        assert_eq!(pill.under_pointer(at), taken, "{at:?} in a window {height} high");
+    }
+    // Hidden and shown again, the window has the areas it was told last.
+    overlay::hide(&pill.app);
+    pill.expect_shown(false);
+    pill.take_clicks(Some(vec![area(136, 226, 208, 44)]));
+    pill.show(bottom);
+    pill.expect_shown(true);
+    pill.resize(280.0);
+    pill.expect_clicks(&[(136, 226, 208, 44)], "told while hidden");
+    // A page with nothing on it, then one that starts over.
+    pill.take_clicks(Some(Vec::new()));
+    pill.expect_clicks(&[], "nothing to click");
+    pill.take_clicks(None);
+    let (.., width, height) = pill.geometry();
+    pill.expect_clicks(&[(0, 0, width, height)], "the whole window again");
+    pill.resize(64.0);
 }
 
 /// A panel dragged by its pill: the window's size is left alone until it is let go; then the pill
@@ -221,17 +299,26 @@ fn drag(pill: &Pill, bottom: &PillPlace) {
     pill.expect((left - 200, 100, 480, 64), "the next phase");
     pill.resize(120.0);
     pill.expect((left - 200, 100, 480, 120), "a panel under the dragged pill");
+    pill.take_clicks(Some(vec![ClickArea { x: 136.0, y: 10.0, width: 208.0, height: 44.0 }]));
     // A page that starts over knows nothing of the panel: the pill alone, where it is.
     pill.main(|app| app.get_webview_window(OVERLAY_LABEL).unwrap().reload()).unwrap();
+    pill.loads.recv_timeout(WAIT).expect("the page again");
     pill.expect((left - 200, 100, 480, 64), "the page loaded again");
+    pill.expect_clicks(&[(0, 0, 480, 64)], "and it has not said where the pill is");
 }
 
 #[test]
 #[ignore = "needs an X server (DISPLAY) and xdotool"]
 fn the_real_window_grows_from_the_pill_and_a_drag_keeps_the_pills_own_place() {
     assert_eq!(overlay::movable_here(), (true, "x11"), "an X11 session: unset WAYLAND_DISPLAY");
+    let (began, loads) = mpsc::channel();
     let app = tauri::Builder::default()
         .any_thread()
+        .on_page_load(move |_, load| {
+            if load.event() == PageLoadEvent::Started {
+                let _ = began.send(());
+            }
+        })
         .manage(OverlaySlot::default())
         .manage(PillStacking::default())
         .build(tauri::test::mock_context(tauri::test::noop_assets()))
@@ -239,7 +326,7 @@ fn the_real_window_grows_from_the_pill_and_a_drag_keeps_the_pills_own_place() {
     overlay::prewarm(app.handle()).expect("the pill's window");
     let handle = app.handle().clone();
     let checks = std::thread::spawn(move || {
-        let checked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| check(handle.clone())));
+        let checked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| check(handle.clone(), loads)));
         handle.exit(0);
         checked
     });

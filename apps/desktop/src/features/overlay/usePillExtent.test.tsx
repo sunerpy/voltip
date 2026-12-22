@@ -84,6 +84,7 @@ describe("usePillExtent (docs/dictation.md §39.10)", () => {
     });
   });
   afterEach(() => {
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
@@ -155,6 +156,35 @@ describe("usePillExtent (docs/dictation.md §39.10)", () => {
     view.rerender(<Page backend={backend} source={source} pill="box" />);
     await settled();
     expect(backend.overlayResizes.at(-1)).toBe(460);
+  });
+
+  it("a larger text size in the system makes the page's pixels larger than the window's: the height and the places are the window's", async () => {
+    vi.stubGlobal("innerWidth", 320);
+    vi.stubGlobal("devicePixelRatio", 3);
+    const backend = new MockBackend();
+    const { source } = fakeSource();
+    Object.assign(layout, { pill: 234, shown: 200, text: 200 });
+    layout.rects = [rect(10, 20.5, 300, 170), rect(56, 200, 208, 44)];
+    render(<Page backend={backend} source={source} pill="text" />);
+    await settled();
+    // 480 window pixels are 320 of the page's: 34 + 200 + 12 of them are half as many again.
+    expect(backend.overlayResizes).toEqual([BOXED_HEIGHT * 1.5]);
+    layout.text = 280;
+    act(() => {
+      window.dispatchEvent(new Event("resize"));
+    });
+    await settled();
+    expect(backend.overlayResizes.at(-1)).toBe(460);
+    const frame = screen.getByTestId("frame");
+    expect(frame.style.getPropertyValue("--pill-body")).toBe(
+      `${Math.floor(460 / 1.5 - 34 - 12)}px`,
+    );
+    // The capsule is taller than what is left beside it in the window's edge.
+    expect(frame).toHaveAttribute("data-edge", "0");
+    expect(backend.overlayAreas).toEqual([
+      { x: 30, y: 61, width: 900, height: 511 },
+      { x: 168, y: 600, width: 624, height: 132 },
+    ]);
   });
 
   it("follows the shell: the other side of the capsule, less room than asked for, and the height it goes back to when hidden", async () => {

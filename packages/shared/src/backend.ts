@@ -214,7 +214,8 @@ export interface Backend {
   /** The pill's page needs a window `height` CSS pixels tall (`overlay_resize`, §39.10). Resolves
    *  with what the window has from now on, or will have once the pill shows: less than asked for
    *  where the screen has no more room, and what it had while the pill is being dragged. `areas`:
-   *  the parts of the page that take clicks now; without them the whole window does. */
+   *  the parts of the page that take clicks from now on; left out, they stay what they were, which
+   *  is the whole window until the page has said it once. */
   overlayResize(height: number, areas?: readonly OverlayArea[]): Promise<OverlayExtent>;
   /** The result card's 打开历史 (`open_history`, §28): the main window comes up on the history page. */
   openHistory(): Promise<void>;

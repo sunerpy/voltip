@@ -2679,7 +2679,7 @@ export class MockBackend implements Backend {
   overlayResize(height: number, areas?: readonly OverlayArea[]): Promise<OverlayExtent> {
     if (this.role === "phone") return Promise.reject(new Error("overlay_resize: 手机没有悬浮窗"));
     this.overlayResizes.push(height);
-    this.overlayAreas = areas;
+    this.overlayAreas = areas ?? this.overlayAreas;
     return Promise.resolve({
       height: Math.min(Math.max(Math.ceil(height), OVERLAY_HEIGHT), OVERLAY_MAX_HEIGHT),
       grows: this.state.settings.overlay === "top" ? "down" : "up",

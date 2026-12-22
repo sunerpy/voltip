@@ -5794,6 +5794,11 @@ describe("MockBackend history queries (docs/dictation.md section 4.4)", () => {
     await backend.invoke("settings_set_overlay", { placement: "top" });
     expect(await backend.overlayResize(0)).toEqual({ height: 64, grows: "down" });
     expect(backend.overlayResizes).toEqual([212.4, 2000, 0]);
+    // The parts that take clicks stay what the page said last.
+    const areas = [{ x: 136, y: 10, width: 208, height: 44 }];
+    await backend.overlayResize(64, areas);
+    await backend.overlayResize(280);
+    expect(backend.overlayAreas).toEqual(areas);
     backend.destroy();
     const phone = new MockBackend({ role: "phone" });
     await expect(phone.overlayResize(100)).rejects.toThrow(/overlay_resize/);

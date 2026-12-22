@@ -742,8 +742,9 @@ export type OverlayPosition = z.infer<typeof overlayPositionSchema>;
 export const OVERLAY_DRAG_PHASES = ["start", "move", "end"] as const;
 export type OverlayDragPhase = (typeof OVERLAY_DRAG_PHASES)[number];
 
-/** The heights the pill's window can have, in CSS pixels (docs/dictation.md §39.10): the pill alone,
- *  and the tallest panel over or under it. */
+/** The pill's window in logical pixels: its width, and the heights it can have (docs/dictation.md
+ *  §39.10), which are the pill alone and the tallest panel over or under it. */
+export const OVERLAY_WIDTH = 480;
 export const OVERLAY_HEIGHT = 64;
 export const OVERLAY_MAX_HEIGHT = 460;
 
@@ -756,7 +757,7 @@ export const overlayExtentSchema = z.object({
 });
 export type OverlayExtent = z.infer<typeof overlayExtentSchema>;
 
-/** A part of the pill's page that takes clicks (§39.10), in CSS pixels from its top-left. A click
+/** A part of the pill's page that takes clicks (§39.10), in device pixels from its top-left. A click
  *  anywhere else in the window goes to what is behind it. */
 export const overlayAreaSchema = z.object({
   x: z.number(),
@@ -765,8 +766,6 @@ export const overlayAreaSchema = z.object({
   height: z.number().nonnegative(),
 });
 export type OverlayArea = z.infer<typeof overlayAreaSchema>;
-/** More parts than the pill has; the shell refuses a longer list. */
-export const OVERLAY_AREAS_MAX = 8;
 
 /** The lone-key trigger's keys (`voltip_platform::solo_key::SoloKey`, docs/dictation.md §13.1), in
  *  the order the settings page lists them. `fn` exists only on macOS. */
@@ -4653,8 +4652,8 @@ export interface CommandArgs {
   /** Whether the pill can be dragged here (`Backend.overlayMovable`, §38): on Windows and X11. */
   overlay_movable: undefined;
   /** The height the pill's page needs (`Backend.overlayResize`, §39.10): the shell grows the window
-   *  away from the pill, which stays where it is. */
-  overlay_resize: { height: number };
+   *  away from the pill, which stays where it is. `areas`: the parts of the page that take clicks. */
+  overlay_resize: { height: number; areas?: readonly OverlayArea[] };
   /** The result card's 打开历史 (`Backend.openHistory`): the main window opens on the history page. */
   open_history: undefined;
   /** The learn notice's 查看 (`Backend.openSuggestions`, §35): the main window opens on the

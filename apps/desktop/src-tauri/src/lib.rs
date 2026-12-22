@@ -35,6 +35,7 @@ pub mod keychain_handoff;
 pub mod keychain_notice;
 pub mod overlay;
 pub mod paste;
+pub mod pill_clicks;
 pub mod pill_drag;
 pub mod pill_extent;
 pub mod platform;
@@ -1717,11 +1718,14 @@ fn overlay_movable(slot: tauri::State<'_, overlay::OverlaySlot>) -> bool {
     slot.movable()
 }
 
-/// The pill's page needs a window of `height` logical pixels (docs/dictation.md §39.10). Not async:
-/// it runs on the main thread, in order with the messages of a drag. Answers the height the window
-/// has and the side it grew on.
+/// The pill's page needs a window of `height` logical pixels (docs/dictation.md §39.10), and the pill
+/// is in `areas` of it; without them it is where it was. Not async: it runs on the main thread, in
+/// order with the messages of a drag. Answers the height the window has and the side it grew on.
 #[tauri::command]
-fn overlay_resize<R: Runtime>(app: tauri::AppHandle<R>, height: f64) -> pill_extent::PillExtent {
+fn overlay_resize<R: Runtime>(app: tauri::AppHandle<R>, height: f64, areas: Option<Vec<pill_clicks::ClickArea>>) -> pill_extent::PillExtent {
+    if areas.is_some() {
+        overlay::take_clicks(&app, areas);
+    }
     overlay::resize(&app, height)
 }
 

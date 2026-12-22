@@ -20,12 +20,14 @@
 //! Windows and X11 the user can drag it anywhere ([`drag`], through `overlay_drag`), and the place
 //! it was let go is kept per monitor (`Settings.overlay_position`) until a placement is chosen
 //! again. While it is held, the pill is neither moved back nor hidden. `off` shows nothing of a take
-//! but the answer to a question (docs/dictation.md §39.3, [`shown_at`]).
+//! but the answer to a question, and for a moment a question or a translation that failed
+//! (docs/dictation.md §39.3, [`shown_at`]).
 //!
 //! Height (docs/dictation.md §39.10): the window has the pill's own height until the page asks for
 //! more ([`resize`], through `overlay_resize`); it then grows away from the pill, which stays where
 //! it is. Place and height are set in one step ([`put_window`]), and hiding gives the window its own
-//! height back.
+//! height back. Only the pill in it takes clicks ([`take_clicks`]): what is around and between its
+//! parts leaves them to the application behind.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
@@ -35,9 +37,10 @@ use serde::{Deserialize, Serialize};
 use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Emitter as _, Manager as _, Runtime, WebviewUrl, WebviewWindowBuilder};
 use voltip_core::ui::UiEvent;
-use voltip_core::{DictationPhase, OverlayPlacement, OverlayPosition, Settings};
+use voltip_core::{DictationPhase, DictationStatus, OverlayPlacement, OverlayPosition, Settings, TakeKind};
 use voltip_tauri_bridge::Bridge;
 
+use crate::pill_clicks::ClickArea;
 use crate::pill_drag::{self, Drag, Dropped, Rect, Screen};
 use crate::pill_extent::{self, Extent, Grows, OVERLAY_MAX_HEIGHT, PillExtent, Spot};
 
@@ -64,6 +67,9 @@ pub const LIVE_STATE: &str = "live";
 pub const HIDE_AFTER_BLANK: Duration = Duration::from_millis(80);
 /// The pill's flash after 复制上一条结果 (docs/dictation.md §28): `已复制上一条结果`, between takes.
 pub const COPIED_STATE: &str = "copied";
+/// How long the hint of a failed question or translation stays with the pill off
+/// (docs/dictation.md §39.3): long enough to read one line.
+pub const HINT_FOR: Duration = Duration::from_secs(4);
 /// The pill's notice after 从选中文字学习 (docs/dictation.md §35): the webview renders
 /// `UiState.learn_notice`; the core times it.
 pub const LEARNED_STATE: &str = "learned";
@@ -107,6 +113,14 @@ pub struct OverlaySlot {
     extent: Mutex<Extent>,
     /// The place the pill was shown at last.
     place: Mutex<PillPlace>,
+    /// The take (`DictationStatus.session`) whose hint was shown last ([`hint_wanted`]).
+    hinted: Mutex<Option<u64>>,
+    /// The parts of the page that take clicks ([`take_clicks`]); `None` until the page says.
+    clicks: Mutex<Option<Vec<ClickArea>>>,
+    /// A thread follows the pointer ([`watch_pointer`]). Read and written under `revealed`'s lock
+    /// when it ends.
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
+    watching: AtomicBool,
 }
 
 impl Default for OverlaySlot {
@@ -120,6 +134,10 @@ impl Default for OverlaySlot {
             dropped: Mutex::new(None),
             extent: Mutex::new(Extent::default()),
             place: Mutex::new(PillPlace::default()),
+            hinted: Mutex::new(None),
+            clicks: Mutex::new(None),
+            #[cfg(any(target_os = "windows", target_os = "macos"))]
+            watching: AtomicBool::new(false),
         }
     }
 }
@@ -152,6 +170,12 @@ impl OverlaySlot {
     /// since (it would hide the pill of a take that has just started).
     pub fn may_hide(&self, ticket: u64) -> bool {
         self.shows.load(Ordering::SeqCst) == ticket
+    }
+
+    /// Whether the hint of take `session` has not been up yet; from now on it counts as shown. The
+    /// status of a failure can come more than once, and its hint only goes by.
+    pub fn first_hint(&self, session: u64) -> bool {
+        self.hinted.lock().replace(session) != Some(session)
     }
 
     /// The window was hidden: the next [`reveal`] shows it anew.
@@ -286,7 +310,102 @@ fn reveal_window<R: Runtime>(app: &AppHandle<R>, window: &tauri::WebviewWindow<R
     match app.try_state::<OverlaySlot>() {
         Some(slot) => reveal(window, &slot, kind, transparent_window()),
         None => reveal(window, &OverlaySlot::default(), kind, transparent_window()),
+    }?;
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
+    watch_pointer(app);
+    Ok(())
+}
+
+/// The page says where the pill is in its window (docs/dictation.md §39.10): a click anywhere else
+/// goes to the window behind. `None`: it does not know yet, and the whole window takes them. Main
+/// thread, where the page's commands run.
+pub fn take_clicks<R: Runtime>(app: &AppHandle<R>, areas: Option<Vec<ClickArea>>) {
+    let Some(slot) = app.try_state::<OverlaySlot>() else { return };
+    let mut clicks = slot.clicks.lock();
+    if *clicks == areas {
+        return;
     }
+    *clicks = areas;
+    #[cfg(target_os = "linux")]
+    if let Some(window) = app.get_webview_window(OVERLAY_LABEL)
+        && let Err(e) = shape_clicks(&window, clicks.as_deref())
+    {
+        tracing::warn!(error = %e, "overlay click areas not set");
+    }
+}
+
+/// The window's input region: X11 and Wayland ask the window for it once and keep it, on screen or
+/// not. GTK gives it to the surface again when it makes one.
+#[cfg(target_os = "linux")]
+fn shape_clicks<R: Runtime>(window: &tauri::WebviewWindow<R>, areas: Option<&[ClickArea]>) -> tauri::Result<()> {
+    use gtk::cairo::{RectangleInt, Region};
+    use gtk::prelude::WidgetExt as _;
+    let window = window.gtk_window()?;
+    let factor = window.scale_factor();
+    let region = areas.map(|areas| {
+        let rectangles: Vec<RectangleInt> = areas.iter().map(|area| area.in_units(factor)).map(|(x, y, w, h)| RectangleInt::new(x, y, w, h)).collect();
+        Region::create_rectangles(&rectangles)
+    });
+    window.input_shape_combine_region(region.as_ref());
+    Ok(())
+}
+
+/// Windows and macOS let a window take clicks or not, as a whole: while the pill shows, follow the
+/// pointer, and let the window take them only when it is on the pill. Never during a drag, whose
+/// pointer the page must keep hearing. The thread ends with the pill.
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+fn watch_pointer<R: Runtime>(app: &AppHandle<R>) {
+    let watching = app.try_state::<OverlaySlot>().is_none_or(|slot| slot.watching.swap(true, Ordering::SeqCst));
+    if watching {
+        return;
+    }
+    let handle = app.clone();
+    let watcher = std::thread::Builder::new().name("voltip-overlay-pointer".into()).spawn(move || {
+        // What the window was told last. Unknown at first: the pill's window lives longer than this.
+        let mut through = None;
+        while let Some(wait) = follow_pointer(&handle, &mut through) {
+            std::thread::sleep(wait);
+        }
+    });
+    if let Err(e) = watcher {
+        tracing::warn!(error = %e, "overlay pointer not followed: the whole window takes clicks");
+        if let Some(slot) = app.try_state::<OverlaySlot>() {
+            slot.watching.store(false, Ordering::SeqCst);
+        }
+    }
+}
+
+/// One look of [`watch_pointer`]: how long until the next, or `None` once the pill is hidden.
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+fn follow_pointer<R: Runtime>(app: &AppHandle<R>, through: &mut Option<bool>) -> Option<Duration> {
+    use crate::pill_clicks::{look_again_in, pointer_in, takes_click};
+    let slot = app.try_state::<OverlaySlot>()?;
+    {
+        // Under the lock: a show that comes now either is seen here or starts a watcher of its own.
+        let revealed = slot.revealed.lock();
+        if revealed.is_none() {
+            slot.watching.store(false, Ordering::SeqCst);
+            return None;
+        }
+    }
+    const RETRY: Duration = Duration::from_millis(100);
+    if slot.dragging() {
+        return Some(RETRY);
+    }
+    let Some(window) = app.get_webview_window(OVERLAY_LABEL) else { return Some(RETRY) };
+    let (Ok(cursor), Ok(origin), Ok(size), Ok(scale)) = (window.cursor_position(), window.inner_position(), window.inner_size(), window.scale_factor()) else {
+        return Some(RETRY);
+    };
+    let primary = if cfg!(target_os = "macos") { primary_screen(app).map_or(scale, |screen| screen.scale) } else { scale };
+    let pointer = pointer_in((cursor.x, cursor.y), (origin.x.into(), origin.y.into()), cfg!(target_os = "macos"), primary, scale);
+    let pass = !takes_click(slot.clicks.lock().as_deref(), pointer);
+    if *through != Some(pass) {
+        match window.set_ignore_cursor_events(pass) {
+            Ok(()) => *through = Some(pass),
+            Err(e) => tracing::debug!(error = %e, pass, "overlay click-through not changed"),
+        }
+    }
+    Some(look_again_in(pointer, (size.width.into(), size.height.into())))
 }
 
 fn remember<R: Runtime>(app: &AppHandle<R>, state: &str) {
@@ -337,6 +456,7 @@ pub fn prewarm<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
             // A page that starts over starts with the pill alone. Before its scripts run, so that
             // what it asks for itself comes after.
             if load.event() == PageLoadEvent::Started {
+                take_clicks(window.app_handle(), None);
                 resize(window.app_handle(), OVERLAY_HEIGHT);
             }
         })
@@ -407,41 +527,74 @@ pub fn pill_for(phase: &DictationPhase) -> Option<&'static str> {
     }
 }
 
-/// Where the pill shows for `phase` with `place` in the settings; `None` when it does not. With the
-/// pill off that is nowhere, but for a question's answer (docs/dictation.md §39.3): an answer goes
-/// into no application, and without its card nothing would say that there is one. It has the spot of
-/// a pill at the bottom, or the one the user drags it to, until it is closed.
-pub fn shown_at(phase: &DictationPhase, place: &PillPlace) -> Option<PillPlace> {
+/// Where the pill shows for a take of `kind` in `phase` with `place` in the settings; `None` when it
+/// does not. With the pill off that is nowhere, but for a question's answer (docs/dictation.md
+/// §39.3), which goes into no application, and for the hint that a question or a translation came to
+/// nothing ([`hint_wanted`]): without them nothing would say so. They have the spot of a pill at the
+/// bottom, or the one the user drags it to.
+pub fn shown_at(phase: &DictationPhase, kind: TakeKind, place: &PillPlace) -> Option<PillPlace> {
     pill_for(phase)?;
     if place.placement != OverlayPlacement::Off {
         return Some(place.clone());
     }
-    matches!(phase, DictationPhase::Replied { .. }).then(|| PillPlace { placement: OverlayPlacement::Bottom, position: place.position.clone() })
+    (matches!(phase, DictationPhase::Replied { .. }) || hint_wanted(phase, kind, place.placement))
+        .then(|| PillPlace { placement: OverlayPlacement::Bottom, position: place.position.clone() })
+}
+
+/// Whether the pill, which is off, says in one line that a question or a translation failed
+/// (docs/dictation.md §39.3), and goes by itself after [`HINT_FOR`].
+pub fn hint_wanted(phase: &DictationPhase, kind: TakeKind, placement: OverlayPlacement) -> bool {
+    placement == OverlayPlacement::Off && matches!(phase, DictationPhase::Failed { .. }) && matches!(kind, TakeKind::Translate | TakeKind::Ask)
 }
 
 /// Apply one dictation phase to the pill window: the webview (route `state=live`) renders the phase
 /// itself from `UiState.dictation`, so the shell only decides visibility and place ([`shown_at`],
 /// from `Settings.overlay` and `overlay_position`). A `Failed` that carries text stays until the
-/// user dismisses or the core returns to `Idle`.
-pub fn apply_phase<R: Runtime>(app: &AppHandle<R>, phase: &DictationPhase, place: &PillPlace) {
-    match (pill_for(phase), shown_at(phase, place)) {
-        (Some(kind), Some(place)) => {
-            if let Err(e) = show_live(app, &place, kind) {
-                tracing::warn!(error = %e, "overlay show failed");
-            }
-        }
-        _ => hide(app),
+/// user dismisses or the core returns to `Idle`; with the pill off, a take's hint ([`hint_wanted`])
+/// comes once and goes after [`HINT_FOR`].
+pub fn apply_phase<R: Runtime>(app: &AppHandle<R>, status: &DictationStatus, place: &PillPlace) {
+    let (Some(pill), Some(at)) = (pill_for(&status.phase), shown_at(&status.phase, status.kind, place)) else {
+        hide(app);
+        return;
+    };
+    let hint = hint_wanted(&status.phase, status.kind, place.placement);
+    if hint && app.try_state::<OverlaySlot>().is_some_and(|slot| !slot.first_hint(status.session)) {
+        return;
     }
+    if let Err(e) = show_live(app, &at, pill) {
+        tracing::warn!(error = %e, "overlay show failed");
+        return;
+    }
+    if hint {
+        hide_hint_later(app);
+    }
+}
+
+/// Hide the hint once it was there for [`HINT_FOR`], unless something else has the pill by then.
+fn hide_hint_later<R: Runtime>(app: &AppHandle<R>) {
+    let Some(ticket) = app.try_state::<OverlaySlot>().map(|slot| slot.hide_ticket()) else { return };
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(HINT_FOR).await;
+        if app.try_state::<OverlaySlot>().is_some_and(|slot| slot.may_hide(ticket)) {
+            hide(&app);
+        }
+    });
 }
 
 /// The settings changed and the pill is off: hide it now, not at the next phase, and let go of a
 /// pill in the user's hand. A question's answer stays: the settings also change when it is dragged,
-/// which saves its place.
-fn switched_off<R: Runtime>(app: &AppHandle<R>, phase: &DictationPhase, place: &PillPlace) {
-    if shown_at(phase, place).is_none() {
+/// which saves its place. So does a hint that is up; the card of a failure that was up when the pill
+/// was switched off goes, and leaves no hint.
+fn switched_off<R: Runtime>(app: &AppHandle<R>, status: &DictationStatus, place: &PillPlace) {
+    let hint = hint_wanted(&status.phase, status.kind, place.placement);
+    if hint && !app.try_state::<OverlaySlot>().is_some_and(|slot| slot.first_hint(status.session)) {
+        return;
+    }
+    if hint || shown_at(&status.phase, status.kind, place).is_none() {
         cancel_drag(app);
     }
-    apply_phase(app, phase, place);
+    if hint { hide(app) } else { apply_phase(app, status, place) }
 }
 
 /// Show the prewarmed live window (re-anchored for `place`) without changing its route; a window
@@ -620,16 +773,16 @@ pub fn follow_dictation<R: Runtime>(app: AppHandle<R>, bridge: Bridge) {
     tauri::async_runtime::spawn(async move {
         loop {
             match events.recv().await {
-                Ok(UiEvent::Dictation(status)) => apply_phase(&app, &status.phase, &PillPlace::of(&bridge.state().settings)),
+                Ok(UiEvent::Dictation(status)) => apply_phase(&app, &status, &PillPlace::of(&bridge.state().settings)),
                 Ok(UiEvent::LearnNotice { .. }) => apply_learned(&app, &bridge),
                 Ok(UiEvent::Settings(settings)) if settings.overlay == OverlayPlacement::Off => {
-                    switched_off(&app, &bridge.state().dictation.phase, &PillPlace::of(&settings));
+                    switched_off(&app, &bridge.state().dictation, &PillPlace::of(&settings));
                 }
                 Ok(_) => {}
                 Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
                     // Catch up from the cached state rather than replaying stale phases.
                     let state = bridge.state();
-                    apply_phase(&app, &state.dictation.phase, &PillPlace::of(&state.settings));
+                    apply_phase(&app, &state.dictation, &PillPlace::of(&state.settings));
                     apply_learned(&app, &bridge);
                 }
                 Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
@@ -1295,6 +1448,8 @@ mod tests {
     /// With the pill off nothing of a take is shown but the answer to a question: that is what the
     /// question was asked for, and it used to go to the history alone. It goes where the user dragged
     /// the pill, or to the bottom; the take after it, and closing it, leave nothing on screen again.
+    /// A dictation that failed is one of the things not shown: only a question or a translation
+    /// leaves a hint (the next test).
     #[test]
     fn regression_a_pill_that_is_off_shows_a_questions_answer_and_nothing_else() {
         use voltip_core::dictation::ProcessingStage;
@@ -1310,17 +1465,38 @@ mod tests {
         for position in [None, Some(position)] {
             let off = PillPlace { placement: OverlayPlacement::Off, position: position.clone() };
             for phase in &phases {
-                assert_eq!(shown_at(phase, &off), None, "{phase:?}");
+                assert_eq!(shown_at(phase, TakeKind::Dictation, &off), None, "{phase:?}");
             }
-            assert_eq!(shown_at(&replied, &off), Some(PillPlace { placement: OverlayPlacement::Bottom, position: position.clone() }));
+            assert_eq!(shown_at(&replied, TakeKind::Ask, &off), Some(PillPlace { placement: OverlayPlacement::Bottom, position: position.clone() }));
             for placement in [OverlayPlacement::Bottom, OverlayPlacement::Top] {
                 let on = PillPlace { placement, position: position.clone() };
-                assert_eq!(shown_at(&DictationPhase::Idle, &on), None);
+                assert_eq!(shown_at(&DictationPhase::Idle, TakeKind::Ask, &on), None);
                 for phase in phases.iter().skip(1).chain([&replied]) {
-                    assert_eq!(shown_at(phase, &on), Some(on.clone()), "{phase:?}");
+                    assert_eq!(shown_at(phase, TakeKind::Dictation, &on), Some(on.clone()), "{phase:?}");
                 }
             }
         }
+    }
+
+    /// With the pill off, a question or a translation that came to nothing left no sign at all: the
+    /// text the user waited for never came, and nothing said why. One line says so, once for a take,
+    /// where the answer would be; what else happens in such a take stays out of sight.
+    #[test]
+    fn regression_a_pill_that_is_off_says_that_a_question_or_a_translation_failed() {
+        let failed = DictationPhase::Failed { code: voltip_core::FailureCode::Translate, message: "x".into(), text: Some("几点开会".into()) };
+        let off = PillPlace { placement: OverlayPlacement::Off, position: Some(OverlayPosition { monitor: None, x: 3, y: 4 }) };
+        let at = PillPlace { placement: OverlayPlacement::Bottom, position: off.position.clone() };
+        for kind in TakeKind::ALL {
+            let told = matches!(kind, TakeKind::Translate | TakeKind::Ask);
+            assert_eq!(hint_wanted(&failed, kind, OverlayPlacement::Off), told, "{kind:?}");
+            assert_eq!(shown_at(&failed, kind, &off), told.then(|| at.clone()), "{kind:?}");
+            assert_eq!(shown_at(&DictationPhase::CANCELLED, kind, &off), None, "{kind:?}: the user cancelled it");
+            assert!(!hint_wanted(&failed, kind, OverlayPlacement::Bottom), "{kind:?}: a pill that is on has the card");
+        }
+        let slot = OverlaySlot::default();
+        assert!(slot.first_hint(7));
+        assert!(!slot.first_hint(7), "the same failure again");
+        assert!(slot.first_hint(8), "the next take's");
     }
 
     /// Settings › 外观 › 悬浮胶囊 (2026-09-27): the saved placement decides where the shell puts

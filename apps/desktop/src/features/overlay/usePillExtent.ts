@@ -2,6 +2,7 @@ import {
   type Backend,
   OVERLAY_HEIGHT,
   OVERLAY_MAX_HEIGHT,
+  OVERLAY_WIDTH,
   type OverlayArea,
   type OverlayExtent,
   type OverlayPlacement,
@@ -46,13 +47,22 @@ export interface PillExtentView {
   short: boolean;
 }
 
-/** The parts of the page that take clicks, in whole pixels around them. */
+/** The parts of the page that take clicks, in whole device pixels around them. */
 function areasIn(frame: HTMLElement): OverlayArea[] {
+  const ratio = window.devicePixelRatio;
   return [...frame.querySelectorAll("[data-pill-surface]")].map((surface) => {
     const { left, top, right, bottom } = surface.getBoundingClientRect();
-    const [x, y] = [Math.floor(left), Math.floor(top)];
-    return { x, y, width: Math.ceil(right) - x, height: Math.ceil(bottom) - y };
+    const [x, y] = [Math.floor(left * ratio), Math.floor(top * ratio)];
+    return { x, y, width: Math.ceil(right * ratio) - x, height: Math.ceil(bottom * ratio) - y };
   });
+}
+
+/** How many of the window's pixels one of the page's takes. More than one with a larger text size in
+ *  the Windows settings: WebView2 makes everything on the page larger by it, and the window, whose
+ *  width the shell sets, is then fewer of the page's pixels wide. */
+function windowPixels(source: ExtentSource): number {
+  if (!source.available() || window.innerWidth <= 0) return 1;
+  return Math.max(1, OVERLAY_WIDTH / window.innerWidth);
 }
 
 /** Keeps the pill's window as tall as what it shows, and tells the shell which parts of it are the
@@ -79,8 +89,8 @@ export function usePillExtent(
     height: OVERLAY_HEIGHT,
     grows: placement === "top" ? "down" : "up",
   });
-  const edge = OVERLAY_HEIGHT / 2 - PILL_METRICS[size].height / 2;
-  const least = boxed ? BOXED_HEIGHT : OVERLAY_HEIGHT;
+  const unit = windowPixels(source);
+  const edge = Math.max(0, OVERLAY_HEIGHT / 2 / unit - PILL_METRICS[size].height / 2);
   // What the shell was asked for last, and the areas it was told.
   const asked = useRef<{ height: number; areas: string } | undefined>(undefined);
 
@@ -93,16 +103,19 @@ export function usePillExtent(
   const fit = useEffectEvent((extent: OverlayExtent) => {
     const host = frame.current;
     const pill = host?.firstElementChild;
-    let height = Math.max(least, asked.current?.height ?? 0);
+    // What is measured is in the page's pixels, what is asked for in the window's.
+    const scale = windowPixels(source);
+    const boxHeight = BOXED_HEIGHT * scale;
+    let height = Math.max(boxed ? boxHeight : OVERLAY_HEIGHT, asked.current?.height ?? 0);
     let areas: OverlayArea[] | undefined;
     if (host && pill instanceof HTMLElement) {
       const text = pill.querySelector<HTMLElement>("[data-pill-scroll]");
       const rest = pill.offsetHeight - (text?.clientHeight ?? 0) + edge + SPARE;
-      height = Math.max(height, Math.ceil(rest + (text?.scrollHeight ?? 0)));
-      const room = Math.max(LEAST_TEXT, extent.height - rest);
+      height = Math.max(height, Math.ceil((rest + (text?.scrollHeight ?? 0)) * scale));
+      const room = Math.max(LEAST_TEXT, Math.floor(extent.height / scale - rest));
       if (text !== null) host.style.setProperty("--pill-body", `${room}px`);
       if (pill.querySelector('[data-testid="pill-box"]') !== null)
-        height = Math.max(height, BOXED_HEIGHT);
+        height = Math.max(height, boxHeight);
       areas = areasIn(host);
     }
     height = Math.min(OVERLAY_MAX_HEIGHT, height);

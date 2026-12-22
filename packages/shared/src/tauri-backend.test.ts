@@ -545,7 +545,12 @@ describe("TauriBackend", () => {
       },
     });
     expect(await backend.overlayResize(300)).toEqual({ height: 300, grows: "up" });
-    expect(calls).toStrictEqual([{ command: "overlay_resize", args: { height: 300 } }]);
+    const areas = [{ x: 136, y: 246, width: 208, height: 44 }];
+    expect(await backend.overlayResize(300, areas)).toEqual({ height: 300, grows: "up" });
+    expect(calls).toStrictEqual([
+      { command: "overlay_resize", args: { height: 300 } },
+      { command: "overlay_resize", args: { height: 300, areas } },
+    ]);
     for (const wrong of [
       null,
       { height: 300 },

@@ -1552,6 +1552,47 @@ describe("Overlay translation and question (docs/dictation.md §39)", () => {
     }
   });
 
+  it("regression: with the pill off a translation or a question that failed says so in one line, without a card, and a dictation says nothing", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const backend = new MockBackend({ now: () => Date.now(), settings: { overlay: "off" } });
+      renderApp({ path: "/overlay?state=live", backend });
+      const page = await screen.findByTestId("overlay-window");
+      const fail = async (
+        purpose: "dictation" | "translate" | "ask",
+        code: "translate" | "refine" | "no_speech",
+        text?: string,
+      ) => {
+        await act(async () => {
+          await backend.invoke("hotkey_edge", { pressed: true, source: "cli", purpose });
+          await vi.advanceTimersByTimeAsync(MOCK_COPY_MS + MOCK_MIC_READY_MS);
+        });
+        expect(page).toHaveAttribute("data-state", "blank");
+        act(() => {
+          backend.simulateDictationFailed(`${code}: 503`, text, code);
+        });
+      };
+      for (const [purpose, code, text, says] of [
+        ["translate", "translate", "几点开会", "翻译失败："],
+        ["ask", "refine", "几点开会", "未能回答："],
+        ["ask", "no_speech", undefined, "没有听到声音"],
+      ] as const) {
+        await fail(purpose, code, text);
+        const line = screen.getByRole("status");
+        expect(line).toHaveAttribute("data-state", "error");
+        expect(screen.getByTestId("pill-error-text")).toHaveTextContent(says);
+        // It goes by itself: nothing to press, no text to read on.
+        expect(within(line).queryAllByRole("button")).toEqual([]);
+        expect(within(line).queryByTestId("pill-card-text")).toBeNull();
+        expect(within(line).queryByTestId("pill-box")).toBeNull();
+      }
+      await fail("dictation", "refine", "几点开会");
+      expect(page).toHaveAttribute("data-state", "blank");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("an answer in the selection's place is a replacement; a translation that failed keeps what was said", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
