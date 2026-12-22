@@ -1126,6 +1126,9 @@ pub struct DictationEngine {
     follow_slot: Arc<FollowSlot>,
     /// `EngineSettings.done_dwell_ms` of the last configuration (docs/dictation.md §2).
     done_dwell_ms: u32,
+    /// A take of this run went in unpolished because no AI service is set up, and said so
+    /// (docs/dictation.md §3.19): the ones after it say nothing.
+    setup_told: bool,
     /// The dwell of the result card on screen while it stays (§28): armed when the setting is
     /// switched off; `None` when no card stays.
     pinned: Option<Duration>,
@@ -1415,6 +1418,7 @@ impl DictationEngine {
             follow_edits: engines.follow_edits,
             follow_slot: Arc::default(),
             done_dwell_ms: engines.done_dwell_ms,
+            setup_told: false,
             pinned: None,
             levels,
             internal: tx,
@@ -4543,13 +4547,18 @@ impl DictationEngine {
                 // is closed, `terminal`). Another clipboard fallback (no permission, an elevated
                 // window, secure input, no paste tool, …) keeps the usual dwell: its 「已复制」 is
                 // what says the text was not pasted. A paste, and a copy on purpose (仅复制到剪贴板,
-                // 重新识别), stay as long as 设置 › 说话 says (§2, `done_dwell_ms`).
+                // 重新识别), stay as long as 设置 › 说话 says (§2, `done_dwell_ms`), but no less than
+                // the usual dwell when the pill also says why the text was not polished.
+                let explained = self.explains_unpolished(refine_failure);
+                let chosen = done_dwell(self.done_dwell_ms);
                 let dwell = if carded(clipboard_code) || check == Some(InsertCheck::NotWritten) {
                     DWELL_WITH_TEXT
                 } else if clipboard_code.is_some() {
                     DWELL
+                } else if explained {
+                    chosen.max(DWELL)
                 } else {
-                    done_dwell(self.done_dwell_ms)
+                    chosen
                 };
                 let phase = DictationPhase::Done {
                     chars: text.chars().count(),
@@ -4585,11 +4594,22 @@ impl DictationEngine {
         }
     }
 
+    /// Whether the pill says why a finished take was not polished (docs/dictation.md §3.6): for
+    /// every failure, but only once in a run when no AI service is set up (§3.19).
+    fn explains_unpolished(&mut self, failure: Option<RefineFailure>) -> bool {
+        match failure {
+            None => false,
+            Some(RefineFailure::Unconfigured) => !std::mem::replace(&mut self.setup_told, true),
+            Some(_) => true,
+        }
+    }
+
     /// Enter `Failed` with the error's stage code; the dwell is longer when there is text the user
-    /// may still want to copy.
+    /// may still want to copy, and when the pill offers to set up the missing AI service (§28).
     fn fail(&mut self, error: &DictationError, text: Option<String>) -> Vec<Effect> {
-        let dwell = if text.is_some() { DWELL_WITH_TEXT } else { DWELL };
-        self.terminal(DictationPhase::Failed { code: FailureCode::from(error), message: error.to_string(), text }, dwell)
+        let code = FailureCode::from(error);
+        let dwell = if text.is_some() || code.needs_ai() { DWELL_WITH_TEXT } else { DWELL };
+        self.terminal(DictationPhase::Failed { code, message: error.to_string(), text }, dwell)
     }
 
     /// Enter `Answered` with Home Assistant's answer (docs/dictation.md §36) and keep the
@@ -6077,6 +6097,38 @@ mod tests {
         assert_eq!(phase(&r.engine.cancel().unwrap()), &DictationPhase::CANCELLED);
         leaves_after(&mut r, DWELL, "a cancel").await;
         r.wait_stops(2).await;
+    }
+
+    /// docs/dictation.md §2, §3.6: a paste that also says why it was not polished has a second thing
+    /// to read, so it stays the usual dwell at least; it left after the 1.5 s of a plain paste. A
+    /// longer time of the user's own stands.
+    #[tokio::test(start_paused = true)]
+    async fn regression_a_paste_that_says_why_it_was_not_polished_stays_long_enough_to_read() {
+        for (chosen, stays) in [(DEFAULT_DONE_DWELL_MS, DWELL), (500, DWELL), (4_000, Duration::from_secs(4))] {
+            let mut r = rig(FakeAudio::speech(), FakeTranscriber::ok("原文"), Some(FakeRefiner::quota()), FakeInjector::paste(), true);
+            let custom = EngineSettings { refine_enabled: true, done_dwell_ms: chosen, ..EngineSettings::default() };
+            r.engine.configure(&ResolvedEngines::resolve(&custom, &UserSecrets::default(), &TEST_BUILT_IN));
+            r.start_open().await;
+            r.engine.stop().unwrap();
+            let fx = r.run_to_terminal().await;
+            assert!(matches!(phase(&fx), DictationPhase::Done { refine_failure: Some(RefineFailure::Quota), .. }), "{fx:?}");
+            leaves_after(&mut r, stays, &format!("not polished, {chosen} ms chosen")).await;
+        }
+    }
+
+    /// docs/dictation.md §3.19: with no AI service set up only the first take of a run says so; the
+    /// ones after it have nothing more to read than a plain paste.
+    #[tokio::test(start_paused = true)]
+    async fn without_an_ai_service_only_the_first_take_stays_longer() {
+        let mut r = rig(FakeAudio::speech(), FakeTranscriber::ok("原文"), None, FakeInjector::paste(), true);
+        for stays in [DWELL, done_dwell(DEFAULT_DONE_DWELL_MS), done_dwell(DEFAULT_DONE_DWELL_MS)] {
+            r.start_open().await;
+            r.engine.stop().unwrap();
+            let fx = r.run_to_terminal().await;
+            assert!(matches!(phase(&fx), DictationPhase::Done { refine_failure: Some(RefineFailure::Unconfigured), .. }), "{fx:?}");
+            leaves_after(&mut r, stays, "no AI service").await;
+        }
+        r.wait_stops(3).await;
     }
 
     #[tokio::test(start_paused = true)]

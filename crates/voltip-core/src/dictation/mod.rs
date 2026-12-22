@@ -276,6 +276,14 @@ pub enum FailureCode {
     Unknown,
 }
 
+impl FailureCode {
+    /// What the take was for needs an AI service and none is configured: the pill offers the page
+    /// where one is set up (docs/dictation.md §28).
+    pub fn needs_ai(self) -> bool {
+        matches!(self, Self::EditUnavailable | Self::TranslateUnavailable | Self::AskUnavailable)
+    }
+}
+
 impl From<&DictationError> for FailureCode {
     fn from(error: &DictationError) -> Self {
         match error {

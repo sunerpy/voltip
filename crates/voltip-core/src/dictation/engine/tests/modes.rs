@@ -428,6 +428,18 @@ async fn without_an_ai_service_neither_opens_the_microphone() {
     }
 }
 
+/// What needs an AI service that is not configured has a button on the pill (docs/dictation.md §28):
+/// it stays as long as a failure with a text, not the 2.5 s of one with nothing to press.
+#[tokio::test(start_paused = true)]
+async fn regression_a_missing_ai_service_stays_long_enough_to_press_its_button() {
+    for kind in [TRANSLATE, ASK] {
+        let mut r = rig(FakeAudio::speech(), FakeTranscriber::ok(FAKE_TRANSCRIPT), None, FakeInjector::paste(), false);
+        let fx = if kind == ASK { r.engine.start_ask(Vec::new()).unwrap() } else { r.engine.start_translate().unwrap() };
+        assert!(matches!(phase(&fx), DictationPhase::Failed { text: None, .. }), "{fx:?}");
+        leaves_after(&mut r, DWELL_WITH_TEXT, "no AI service").await;
+    }
+}
+
 /// A kept translation is translated again, onto the clipboard, into the target of now; a dictation
 /// recognised again is still a dictation.
 #[tokio::test(start_paused = true)]
