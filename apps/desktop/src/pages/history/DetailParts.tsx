@@ -12,7 +12,7 @@ import {
   isImported,
   replacedSelection,
 } from "@voltip/shared";
-import { Button, cx, useBackend, useI18n, useUiState } from "@voltip/ui";
+import { Button, RichText, cx, useBackend, useI18n, useUiState } from "@voltip/ui";
 import { textChars } from "../../features/history/stats";
 
 /** The detail of a voice edit (docs/dictation.md §19.5) and of a question (§39.3): what was said as
@@ -20,8 +20,12 @@ import { textChars } from "../../features/history/stats";
  *  behind a disclosure. A question about no selection, or only answered, keeps none. */
 export function EditDetail({ entry }: { entry: HistoryEntry }) {
   const { t, locale } = useI18n();
+  const { backend } = useBackend();
   const labels = historyTextLabels(entry, locale);
   const edit = entry.edit;
+  // An answer is read here as on the pill's card. A text written for the selection's place (its
+  // record keeps the selection) shows as it is.
+  const answer = entry.kind === "ask" && edit === undefined;
   return (
     <div className="flex flex-col gap-3" data-testid={`history-${entry.kind}`}>
       <div>
@@ -36,10 +40,23 @@ export function EditDetail({ entry }: { entry: HistoryEntry }) {
       <div>
         <div className="eyebrow mb-1">{labels.text}</div>
         <div
-          className="min-h-[96px] rounded-inner bg-inset p-4 text-body leading-7 whitespace-pre-wrap text-fg"
+          className={cx(
+            "min-h-[96px] rounded-inner bg-inset p-4 text-body leading-7 text-fg",
+            !answer && "whitespace-pre-wrap",
+          )}
           data-testid="entry-text"
           data-user-text>
-          {entry.text}
+          {answer ? (
+            <RichText
+              className="[&_pre]:bg-surface"
+              text={entry.text}
+              onLink={(url) => {
+                void backend.openLink(url).catch(() => undefined);
+              }}
+            />
+          ) : (
+            entry.text
+          )}
         </div>
       </div>
       {replacedSelection(entry) && (

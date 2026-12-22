@@ -111,7 +111,7 @@ async function openHistory(settings: Partial<Settings> = {}, history = rows(Date
   const user = userEvent.setup();
   // After the setup, which puts a clipboard of its own in place.
   const writes = clipboard();
-  renderApp({ path: "/history", backend: backendWith(settings, history) });
+  const { backend } = renderApp({ path: "/history", backend: backendWith(settings, history) });
   const log = await screen.findByRole("list", { name: /听写记录|Dictation/ });
   const row = (id: string) => {
     const found = within(log)
@@ -125,7 +125,7 @@ async function openHistory(settings: Partial<Settings> = {}, history = rows(Date
     if (button === undefined) throw new Error(`no button in ${id}`);
     await user.click(button);
   };
-  return { log, row, open, user, writes };
+  return { log, row, open, user, writes, backend };
 }
 
 const views = () =>
@@ -259,6 +259,32 @@ describe("translations and questions in the history", () => {
     await open("copied");
     expect(screen.getByTestId("history-ask")).toBeInTheDocument();
     expect(screen.queryByTestId("history-ask-replaced")).toBeNull();
+  });
+
+  it("an answer is read with its formatting and its links open in the browser; 复制 takes it as it was written", async () => {
+    const text =
+      "**8080 端口被占用了**\n- 查出占用的程序：`lsof -i :8080`\n- 见 [文档](https://example.com/a)";
+    const [, question, replaced] = rows(Date.now());
+    if (question === undefined || replaced === undefined) throw new Error("rows");
+    const { open, user, writes, backend } = await openHistory({}, [
+      { ...question, text },
+      { ...replaced, text },
+    ]);
+    await open("question");
+    const answer = screen.getByTestId("entry-text");
+    expect(answer.textContent).not.toMatch(/\*\*|`|\]\(/);
+    expect(within(answer).getByText("8080 端口被占用了")).toHaveClass("font-semibold");
+    expect(within(answer).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(answer).getByText("lsof -i :8080").tagName).toBe("CODE");
+    await user.click(within(answer).getByRole("link", { name: "文档" }));
+    expect(backend.openedLinks).toEqual(["https://example.com/a"]);
+    await user.click(screen.getByRole("button", { name: "复制" }));
+    await waitFor(() => {
+      expect(writes).toEqual([text]);
+    });
+    // What took a selection's place shows as it went in.
+    await open("replaced");
+    expect(screen.getByTestId("entry-text").textContent).toBe(text);
   });
 
   it("the names and the labels are there in English", async () => {
