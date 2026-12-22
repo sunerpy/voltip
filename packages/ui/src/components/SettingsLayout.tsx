@@ -162,10 +162,13 @@ export function SettingsSection({
   );
 }
 
-/** The card a list of `StatusRow`s sits in; inside 更多选项 the rows are part of its card. */
+const ROWS_PANEL = "rounded-panel border border-panel-edge bg-panel px-5 shadow-panel";
+
+/** The card a list of `StatusRow`s sits in, the same panel as the cards of the pages; inside 更多选项
+ *  the rows are part of its card. */
 export function SettingsRows({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div data-rows className={cx("rounded-inner border border-line bg-inner px-4", className)}>
+    <div data-rows className={cx(ROWS_PANEL, className)}>
       {children}
     </div>
   );
@@ -228,7 +231,11 @@ export function SettingsAdvanced({
       onToggle={(e) => {
         setOpen(e.currentTarget.open);
       }}
-      className="group rounded-inner border border-line bg-inner px-4 [&_[data-rows]]:rounded-none [&_[data-rows]]:border-0 [&_[data-rows]]:bg-transparent [&_[data-rows]]:px-0"
+      className={cx(
+        "group",
+        ROWS_PANEL,
+        "[&_[data-rows]]:rounded-none [&_[data-rows]]:border-0 [&_[data-rows]]:bg-transparent [&_[data-rows]]:px-0 [&_[data-rows]]:shadow-none",
+      )}
       data-testid={rest["data-testid"]}>
       <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-control py-2 select-none [&::-webkit-details-marker]:hidden">
         <Icon

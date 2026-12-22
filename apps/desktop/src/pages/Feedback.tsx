@@ -22,7 +22,6 @@ import {
   Icon,
   IconButton,
   Input,
-  Keycap,
   Panel,
   Segmented,
   Textarea,
@@ -199,10 +198,14 @@ export function FeedbackDialog() {
           <h2 id={TITLE_ID} className="text-section font-semibold text-fg">
             {t("feedback.title")}
           </h2>
-          <span className="tabular-nums ml-auto flex items-center gap-1.5 text-caption text-fg-subtle">
-            <Keycap size="sm">Esc</Keycap> {t("settings.escClose")}
-          </span>
-          <IconButton icon="close" label={t("settings.close")} onClick={close} />
+          <IconButton
+            icon="close"
+            size={28}
+            className="ml-auto"
+            label={t("settings.close")}
+            title={t("settings.closeTitle")}
+            onClick={close}
+          />
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto p-6">
           <p className="mb-4 text-body text-fg-muted">{t("feedback.lede")}</p>

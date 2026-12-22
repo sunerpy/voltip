@@ -3319,8 +3319,8 @@ export const zhTW: Messages = {
     groupsLabel: "設定分組",
     /** The title of 設定's own window (docs/frontend.md §4), in the system's window list. */
     windowTitle: "設定 - Voltip",
-    escClose: "關閉",
     close: "關閉",
+    closeTitle: "關閉（Esc）",
     group: {
       speak: "說話",
       ai: "AI 與模型",

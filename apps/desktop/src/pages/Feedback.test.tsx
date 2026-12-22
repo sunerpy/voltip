@@ -107,6 +107,9 @@ describe("the 反馈 dialog", () => {
         .closest("[data-tauri-drag-region]"),
     ).toBe(header);
     const close = within(page).getByRole("button", { name: "关闭" });
+    // × is the way out on screen; its tip names the key. The header has no second 关闭 beside it.
+    expect(close).toHaveAttribute("title", "关闭（Esc）");
+    expect(close.closest("header")).toHaveTextContent(/^反馈$/);
     expect(close.tagName).toBe("BUTTON");
     // Nothing else drags: not the scrim, the panel or the form.
     expect(screen.getByTestId("feedback-scrim")).not.toHaveAttribute("data-tauri-drag-region");

@@ -150,7 +150,7 @@ export function SettingsSearchResults({
         id={RESULTS_ID}
         role="listbox"
         aria-label={t("settingsSearch.results")}
-        className="min-h-0 flex-1 overflow-auto p-3"
+        className="min-h-0 flex-1 overflow-auto px-3 pb-3"
         data-testid="settings-search-results">
         {hits.map((hit, i) => {
           const active = i === cursor;

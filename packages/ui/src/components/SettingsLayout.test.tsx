@@ -65,9 +65,12 @@ describe("settings layout", () => {
         </SettingsAdvanced>
       </>,
     );
-    expect(screen.getByText("直接").parentElement).toHaveClass("rounded-inner", "bg-inner");
-    expect(screen.getByTestId("advanced")).toHaveClass("rounded-inner", "bg-inner");
+    // The panel of the pages' cards, over the canvas.
+    const panel = ["rounded-panel", "bg-panel", "border-panel-edge", "shadow-panel"];
+    expect(screen.getByText("直接").parentElement).toHaveClass(...panel);
+    expect(screen.getByTestId("advanced")).toHaveClass(...panel);
     expect(screen.getByTestId("advanced").className).toContain("[&_[data-rows]]:border-0");
+    expect(screen.getByTestId("advanced").className).toContain("[&_[data-rows]]:shadow-none");
   });
 
   it("a card grid lays columns out by width, wider ones with larger text", () => {

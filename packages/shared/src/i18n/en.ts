@@ -3316,8 +3316,8 @@ export const en: Messages = {
     groupsLabel: "Settings groups",
     /** The title of 设置's own window (docs/frontend.md §4), in the system's window list. */
     windowTitle: "Settings - Voltip",
-    escClose: "Close",
     close: "Close",
+    closeTitle: "Close (Esc)",
     group: {
       speak: "Speaking",
       ai: "AI and models",

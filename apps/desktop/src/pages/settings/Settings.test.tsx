@@ -431,7 +431,9 @@ describe("Settings · 外观", () => {
     expect(screen.queryByTestId("sample-footnote")).toBeNull();
     // User decision 2026-10-01: AGPL-3.0-or-later after 0.0.20 (Apache-2.0 before).
     expect(screen.getByText("AGPL-3.0-or-later")).toBeInTheDocument();
-    expect(screen.getByText(MOCK_CURRENT_VERSION)).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId("settings-content")).getByText(MOCK_CURRENT_VERSION),
+    ).toBeInTheDocument();
     expect(screen.getByTestId("model-sources")).toHaveTextContent(
       "handy-computer/Qwen3-ASR-0.6B-gguf",
     );
@@ -564,8 +566,12 @@ describe("Settings · 对话框", () => {
     expect(
       within(dialog).getByRole("heading", { name: "通用与外观", level: 2 }),
     ).toBeInTheDocument();
-    // The header names the page and the way out, and no state of anything on it.
-    expect(within(dialog).getByRole("banner")).toHaveTextContent(/^通用与外观\s*Esc\s*关闭$/);
+    // The header names the page and has the way out, and no state of anything on it.
+    expect(within(dialog).getByRole("banner")).toHaveTextContent(/^通用与外观$/);
+    expect(within(dialog).getByRole("button", { name: "关闭" })).toHaveAttribute(
+      "title",
+      "关闭（Esc）",
+    );
 
     // ↑/↓ move between groups through the route; the content follows.
     await user.keyboard("{ArrowDown}{ArrowDown}");
@@ -622,8 +628,8 @@ describe("Settings · 对话框", () => {
     expect(dialog.className).toMatch(/w-\[min\(1120px,calc\(100vw-48px\)\)\]/);
     expect(dialog.className).toMatch(/h-\[min\(660px,calc\(100vh-48px\)\)\]/);
     const nav = within(dialog).getByRole("tablist", { name: "设置分组" }).closest("nav");
-    // 200 px, a little more with large text; a long group name wraps instead of being cut.
-    expect(nav?.className).toMatch(/w-\[clamp\(200px,12\.5rem,224px\)\]/);
+    // 220 px, more with large text; a long group name wraps instead of being cut.
+    expect(nav?.className).toMatch(/w-\[clamp\(220px,13\.75rem,272px\)\]/);
     for (const tab of within(dialog).getAllByRole("tab")) {
       expect(tab.outerHTML).not.toContain("truncate");
     }
@@ -687,6 +693,52 @@ describe("Settings · 对话框", () => {
   });
 });
 
+describe("Settings · 窗口的样子", () => {
+  // The settings were flat colour blocks: group names without an icon on a tinted column behind a
+  // divider, and a version number as the only sign of 关于与更新.
+  it("regression: the groups are a floating panel with an icon each, over the app's canvas", async () => {
+    renderApp({ path: "/settings/general" });
+    const dialog = await screen.findByRole("dialog", { name: "设置" });
+    expect(dialog).toHaveClass("app-canvas");
+    const nav = within(dialog).getByRole("tablist", { name: "设置分组" }).closest("nav");
+    expect(nav).toHaveClass("rounded-panel", "bg-panel", "border-panel-edge", "shadow-panel");
+    const icons = within(dialog)
+      .getAllByRole("tab")
+      .map((tab) => tab.querySelector("svg")?.getAttribute("data-icon"));
+    expect(icons).toEqual(["mic", "cpu", "palette", "shield", "link"]);
+    expect(within(dialog).getByRole("tab", { selected: true }).querySelector("svg")).toHaveClass(
+      "text-accent-text",
+    );
+    expect(within(dialog).getByRole("banner").className).not.toMatch(/border-b/);
+  });
+
+  // Opened with the mouse, the group open had a 2 px focus ring that looked like a text field, cut
+  // off at the top of the list.
+  it("regression: the focus given on opening shows no ring, unless the keyboard opened it or moved it", async () => {
+    const user = userEvent.setup();
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+    const given = (name: string) =>
+      focus.mock.calls.flatMap(([options], i) => {
+        const on = focus.mock.contexts[i];
+        return on instanceof HTMLElement && on.id === name ? [options] : [];
+      });
+    renderApp();
+    await user.click(await screen.findByRole("button", { name: /^设置$/ }));
+    const dialog = screen.getByRole("dialog", { name: "设置" });
+    expect(within(dialog).getByRole("tab", { name: "通用与外观" })).toHaveFocus();
+    expect(given("vt-settings-tab-general")).toEqual([{ focusVisible: false }]);
+    await user.keyboard("{ArrowDown}");
+    expect(given("vt-settings-tab-data")).toEqual([{ focusVisible: true }]);
+    // Room for the ring inside the scrolling list.
+    expect(within(dialog).getByRole("tablist", { name: "设置分组" })).toHaveClass("p-1");
+    await user.keyboard("{Escape}");
+    focus.mockClear();
+    await user.keyboard("{Control>},{/Control}");
+    expect(given("vt-settings-tab-general")).toEqual([{ focusVisible: true }]);
+    focus.mockRestore();
+  });
+});
+
 describe("Settings · 版本行", () => {
   const line = () => screen.getByTestId("settings-version");
 
@@ -695,8 +747,10 @@ describe("Settings · 版本行", () => {
     const { backend } = renderApp({ path: "/settings/general" });
     const dialog = await screen.findByRole("dialog", { name: "设置" });
     await waitFor(() => {
-      expect(line()).toHaveTextContent(new RegExp(`^Voltip ${MOCK_CURRENT_VERSION}$`));
+      expect(line()).toHaveTextContent(new RegExp(`^关于与更新${MOCK_CURRENT_VERSION}$`));
     });
+    expect(line().querySelector("svg")).toHaveAttribute("data-icon", "info");
+    expect(screen.queryByTestId("settings-version-news")).toBeNull();
     expect(line()).not.toHaveAttribute("aria-current");
     act(() => {
       backend.publish({
@@ -706,19 +760,21 @@ describe("Settings · 版本行", () => {
         current: MOCK_CURRENT_VERSION,
       });
     });
-    expect(line()).toHaveTextContent(`Voltip ${MOCK_CURRENT_VERSION}· 有新版本`);
+    expect(line()).toHaveAccessibleName(`关于与更新 · 有新版本 · ${MOCK_CURRENT_VERSION}`);
+    expect(screen.getByTestId("settings-version-news")).toHaveAttribute("title", "有新版本");
     act(() => {
       backend.publish({ type: "update", state: "ready", version: "9.9.9" });
     });
-    expect(line()).toHaveTextContent(zhT.t("settings.versionLine.ready"));
-    expect(line().firstElementChild).toHaveClass("text-fg-muted");
+    expect(within(line()).getByRole("img")).toHaveAccessibleName(
+      zhT.t("settings.versionLine.ready"),
+    );
+    expect(within(line()).getByText(MOCK_CURRENT_VERSION)).toHaveClass("text-fg-muted");
 
     await user.click(line());
     expect(line()).toHaveFocus();
     expect(line()).toHaveAttribute("aria-current", "page");
-    // On the surface of the current page the muted text and the accent's fall under 4.5:1.
-    expect(line().firstElementChild).toHaveClass("text-fg");
-    expect(screen.getByTestId("settings-version-news")).toHaveClass("text-fg");
+    // On the surface of the current page the muted text falls under 4.5:1.
+    expect(within(line()).getByText(MOCK_CURRENT_VERSION)).toHaveClass("text-fg");
     expect(within(dialog).getByRole("heading", { name: "关于与更新", level: 2 })).toBeVisible();
     // It is no group: none is lit, and the keys go on from the groups above it.
     expect(within(dialog).queryByRole("tab", { selected: true })).toBeNull();

@@ -1,4 +1,4 @@
-import { IconButton, Keycap, useI18n, useUiState } from "@voltip/ui";
+import { Icon, IconButton, type IconName, Lamp, useI18n, useUiState } from "@voltip/ui";
 import {
   SETTINGS_GROUP_IDS,
   SETTINGS_PAGES,
@@ -12,6 +12,7 @@ import {
   useEffect,
   useState,
 } from "react";
+import { lastInputWasKeyboard } from "../../app/input-modality";
 import { useScrimDismiss } from "../../app/scrim";
 import { useSettingAnchor } from "../../app/setting-anchor";
 import {
@@ -38,6 +39,31 @@ import { SpeakPane } from "./SpeakPane";
 
 const TITLE_ID = "vt-settings-title";
 const BACK_ID = "vt-settings-back";
+
+const GROUP_ICONS: Record<SettingsGroupId, IconName> = {
+  speak: "mic",
+  ai: "cpu",
+  general: "palette",
+  data: "shield",
+  connect: "link",
+};
+
+/** A row of the column on the left: at least 40 px, the glyph 12 px from the edge and from the
+ *  name, as in the main window's sidebar; a long name in large text wraps. */
+const ROW_CLASS =
+  "flex min-h-nav w-full items-center gap-3 rounded-row px-3 py-1 text-left text-body font-medium leading-snug transition-colors";
+const rowTone = (current: boolean) =>
+  current ? "bg-nav-active text-fg shadow-row" : "text-fg-muted hover:bg-inset hover:text-fg";
+
+function RowIcon({ name, current }: { name: IconName; current: boolean }) {
+  return (
+    <Icon
+      name={name}
+      size={18}
+      className={`shrink-0 ${current ? "text-accent-text" : "text-fg-muted"}`}
+    />
+  );
+}
 
 function tabId(section: string): string {
   return `vt-settings-tab-${section}`;
@@ -70,7 +96,7 @@ function Page({ section, page }: Pick<SettingsPlace, "section" | "page">): React
   }
 }
 
-/** The line under the groups: the version, and whether a newer one waits. It leads to 关于与更新. */
+/** The row under the groups: 关于与更新 with the version, and a dot before it while a newer one waits. */
 function VersionLine({ current, onOpen }: { current: boolean; onOpen: () => void }) {
   const { t } = useI18n();
   const { app_version: version, update } = useUiState();
@@ -80,35 +106,37 @@ function VersionLine({ current, onOpen }: { current: boolean; onOpen: () => void
       : update.state === "ready"
         ? t("settings.versionLine.ready")
         : undefined;
+  const about = t("settings.group.about");
   return (
     <button
       id={tabId("about")}
       type="button"
+      aria-label={[about, news, version].filter(Boolean).join(" · ")}
       aria-current={current ? "page" : undefined}
-      title={t("settings.group.about")}
       data-testid="settings-version"
       onClick={onOpen}
-      className={`mx-2 mt-auto flex min-h-9 items-center gap-1.5 rounded-row px-3 text-left text-aux transition-colors ${
-        current ? "bg-nav-active shadow-row" : "hover:bg-inset"
-      }`}>
-      {/* On the current page's surface only the full ink reads in every theme. */}
-      <span className={`tabular-nums shrink-0 ${current ? "text-fg" : "text-fg-muted"}`}>
-        {version.length > 0 ? `Voltip ${version}` : "Voltip"}
-      </span>
-      {news !== undefined && (
+      className={`${ROW_CLASS} ${rowTone(current)}`}>
+      <RowIcon name="info" current={current} />
+      <span className="min-w-0 flex-1">{about}</span>
+      <span className="flex shrink-0 items-center gap-1.5">
+        {news !== undefined && (
+          <span title={news} className="inline-flex" data-testid="settings-version-news">
+            <Lamp tone="accent" size={6} label={news} />
+          </span>
+        )}
+        {/* On the current page's surface only the full ink reads in every theme. */}
         <span
-          className={`min-w-0 truncate ${current ? "text-fg" : "text-accent-text"}`}
-          data-testid="settings-version-news">
-          · {news}
+          className={`tabular-nums text-aux font-normal ${current ? "text-fg" : "text-fg-muted"}`}>
+          {version}
         </span>
-      )}
+      </span>
     </button>
   );
 }
 
-/** The settings: a 200 px column with the search, the five groups (`@voltip/shared`'s
- *  `SETTINGS_GROUP_IDS`) and the version line on the left, a header with the page's name and 关闭 on
- *  the right, and a fluid scrolling form. Every setting has its full control in one place, listed in
+/** The settings: on the app's canvas, a floating column with the search, the five groups
+ *  (`@voltip/shared`'s `SETTINGS_GROUP_IDS`) and 关于与更新 with the version on the left; on the right
+ *  the page's name with 关闭, and a fluid scrolling form. Every setting has its full control in one place, listed in
  *  the settings catalogue (docs/frontend.md §4). A page is read in parts (`SETTINGS_PARTS`), each
  *  with its few common rows first and 更多选项 last. Three of 连接's services are second-level pages
  *  with a way back in the header; 语音模型, AI 模型, 用量, 词典 and 规则 are pages of the main layout,
@@ -147,10 +175,12 @@ export function SettingsPanel({
   }
   const drag = frame === "window" ? { "data-tauri-drag-region": "deep" } : {};
 
-  // Opening the dialog (and moving between groups) lands focus on the active tab, or on the version
-  // line; on a second-level page, on the way back.
+  // Opening the dialog (and moving between groups) lands focus on the active tab, or on 关于与更新;
+  // on a second-level page, on the way back. The ring shows only to who uses the keyboard.
   useEffect(() => {
-    document.getElementById(page === undefined ? tabId(section) : BACK_ID)?.focus();
+    document
+      .getElementById(page === undefined ? tabId(section) : BACK_ID)
+      ?.focus({ focusVisible: lastInputWasKeyboard() });
   }, [section, page]);
 
   // After the focus above: the setting asked for takes it.
@@ -233,17 +263,17 @@ export function SettingsPanel({
       }}
       className={
         frame === "dialog"
-          ? "flex h-[min(660px,calc(100vh-48px))] w-[min(1120px,calc(100vw-48px))] overflow-hidden rounded-float bg-surface hairline shadow-win"
-          : "flex h-full w-full overflow-hidden bg-surface"
+          ? "app-canvas flex h-[min(660px,calc(100vh-48px))] w-[min(1120px,calc(100vw-48px))] overflow-hidden rounded-float hairline shadow-win [background-attachment:scroll]"
+          : "app-canvas flex h-full w-full overflow-hidden"
       }>
-      <nav className="flex w-[clamp(200px,12.5rem,224px)] shrink-0 flex-col border-r border-border bg-nav pb-2">
+      <nav className="m-3.5 mr-0 flex w-[clamp(220px,13.75rem,272px)] shrink-0 flex-col rounded-panel border border-panel-edge bg-panel p-2 shadow-panel">
         {/* In its own window the title row and the header drag that window (docs/frontend.md §4). */}
-        <div {...drag} className="select-none px-5 pb-2 pt-3.5">
-          <h2 id={TITLE_ID} className="text-body font-semibold text-fg">
+        <div {...drag} className="select-none px-4 pb-3 pt-3">
+          <h2 id={TITLE_ID} className="text-section font-semibold text-fg">
             {t("settings.title")}
           </h2>
         </div>
-        <div className="px-3 pb-3">
+        <div className="px-1 pb-2">
           <SettingsSearchField
             search={search}
             onOpen={openHit}
@@ -256,7 +286,7 @@ export function SettingsPanel({
           role="tablist"
           aria-label={t("settings.groupsLabel")}
           aria-orientation="vertical"
-          className="flex min-h-0 flex-col gap-1 overflow-y-auto px-2 pb-2"
+          className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-1"
           onKeyDown={onTabKey}>
           {SETTINGS_GROUP_IDS.map((id) => {
             const current = id === tab;
@@ -272,29 +302,28 @@ export function SettingsPanel({
                   onClick={() => {
                     open(id);
                   }}
-                  className={`flex min-h-nav w-full items-center rounded-row px-3 py-1 text-left text-body font-medium leading-snug transition-colors ${
-                    active
-                      ? "bg-nav-active text-fg shadow-row"
-                      : "text-fg-muted hover:bg-inset hover:text-fg"
-                  }`}>
-                  {t(`settings.group.${id}`)}
+                  className={`${ROW_CLASS} ${rowTone(active)}`}>
+                  <RowIcon name={GROUP_ICONS[id]} current={active} />
+                  <span className="min-w-0">{t(`settings.group.${id}`)}</span>
                 </button>
               </li>
             );
           })}
         </ul>
-        <VersionLine
-          current={section === "about" && !searching}
-          onOpen={() => {
-            open("about");
-          }}
-        />
+        <div className="mx-1 border-t border-border pt-1.5">
+          <VersionLine
+            current={section === "about" && !searching}
+            onOpen={() => {
+              open("about");
+            }}
+          />
+        </div>
       </nav>
       <div className="flex min-w-0 flex-1 flex-col">
         <header
           {...drag}
-          className="flex h-12 shrink-0 select-none items-center gap-4 border-b border-border px-6">
-          <div className="flex min-w-0 shrink-0 items-center gap-2 text-section font-semibold text-fg">
+          className="flex min-h-16 shrink-0 select-none items-center gap-4 pt-3.5 pr-5 pl-6">
+          <div className="flex min-w-0 shrink-0 items-center gap-2 text-[calc(22px*var(--type-scale))] leading-tight font-semibold text-fg">
             {!searching && page !== undefined && (
               <IconButton
                 id={BACK_ID}
@@ -321,15 +350,15 @@ export function SettingsPanel({
               {t("settingsSearch.count", { n: search.hits.length })}
             </span>
           )}
-          {/* While searching, Esc clears the search first: the line under the results says so. */}
-          <span className="tabular-nums ml-auto flex shrink-0 items-center gap-1.5 text-caption text-fg-subtle">
-            {!searching && (
-              <>
-                <Keycap size="sm">Esc</Keycap> {t("settings.escClose")}
-              </>
-            )}
-          </span>
-          <IconButton icon="close" label={t("settings.close")} onClick={close} />
+          <IconButton
+            icon="close"
+            size={28}
+            className="ml-auto"
+            label={t("settings.close")}
+            // While searching, Esc clears the search first: the line under the results says so.
+            title={searching ? t("settings.close") : t("settings.closeTitle")}
+            onClick={close}
+          />
         </header>
         {searching ? (
           <SettingsSearchResults search={search} onOpen={openHit} />
@@ -341,7 +370,7 @@ export function SettingsPanel({
             key={`${section}/${page ?? ""}`}
             role="tabpanel"
             aria-labelledby={tabId(section)}
-            className="min-h-0 flex-1 overflow-auto p-6"
+            className="min-h-0 flex-1 overflow-auto p-6 pt-3"
             data-testid="settings-content"
             data-section={section}
             data-page={page}>

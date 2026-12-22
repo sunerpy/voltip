@@ -3347,8 +3347,8 @@ export const zhCN = {
     groupsLabel: "设置分组",
     /** The title of 设置's own window (docs/frontend.md §4), in the system's window list. */
     windowTitle: "设置 - Voltip",
-    escClose: "关闭",
     close: "关闭",
+    closeTitle: "关闭（Esc）",
     group: {
       speak: "说话",
       ai: "AI 与模型",
