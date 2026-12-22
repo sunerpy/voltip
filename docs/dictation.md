@@ -4206,7 +4206,7 @@ Word 里插入确认读到的光标前文字与粘贴的文字对不上，结论
 - **目标语言优先**：`Settings.translate_target` 在场景的输出语言和全局的「输出语言」之前。它在录音结束时读取，所以录音过程中切换目标语言对正在录的这一段有效；识别开始后不再变。
 - **没有译文就不写入**：请求失败、返回空文本、因长度上限截断，或超过内置服务的长度时，结果是 `Failed { code: translate, message, text: Some(识别文字) }`。识别出来的文字放在结果卡片上，可以手动粘贴或复制，不会自动写进应用，因为用户要的不是这段文字。历史照样留下一条，`outcome` 为 `failed`。截断的译文不会写入。
 
-历史里翻译的条目带「翻译」标识，两份文字叫「识别的原文」和「译文（目标语言）」（`historyTextLabels`，语言取条目的 `output_language`）。两者不是同一种语言，所以没有「对比」。失败的条目只有「识别的原文」（经词典纠正，与结果卡片上的一样），说明写「没有得到译文，未写入任何文字」，不提供「重新润色」；录音还在时用「重新识别」重新翻译。
+历史里翻译的条目带「翻译」标识，两份文字叫「识别的原文」和「译文（目标语言）」（`historyTextLabels`，语言取条目的 `output_language`）。两者不是同一种语言，所以没有「对比」。失败的条目只有「识别的原文」（经词典纠正，与结果卡片上的一样），说明写「没有得到译文，未写入任何文字」，不论失败的原因（返回空文本、超过长度时没有请求错误可列），手机上那台电脑的记录里也写；不提供「重新润色」；录音还在时用「重新识别」重新翻译。
 
 设置（`voltip_core::translation`）：
 
@@ -4333,7 +4333,7 @@ Word 里插入确认读到的光标前文字与粘贴的文字对不上，结论
 
 - 同一段录音切换用途：`crates/voltip-core/src/dictation/engine/tests/modes.rs@a_take_that_turns_into_another_kind_keeps_every_sample_of_its_one_recording`（假麦克风的样本逐个核对，设备只打开一次，没有 `Cancelled`）、`@turning_a_take_keeps_its_clock_and_the_same_kind_again_says_nothing`、`@only_a_recording_dictation_translation_or_question_turns`、`@a_take_that_typed_a_sentence_stays_a_dictation`、`@the_selection_is_copied_for_a_question_and_forgotten_after_it`、`@a_copy_that_comes_back_after_the_turn_is_dropped`。
 - 翻译：同一文件的 `@regression_a_translation_that_failed_never_types_the_original`、`@the_target_language_can_change_while_the_take_records`、`@a_kept_translation_is_translated_again`。
-- 历史里的翻译与提问：`crates/voltip-core/src/history/tests.rs@the_history_lists_one_kind_of_take`，桌面 `HistoryKinds.test.tsx`，`packages/shared/src/history-stats.test.ts@regression: translations and questions can be listed on their own`，两个手机应用的 `Mirror.test.tsx`。
+- 历史里的翻译与提问：`crates/voltip-core/src/history/tests.rs@the_history_lists_one_kind_of_take`，桌面 `HistoryKinds.test.tsx`（包括每种失败的翻译的说明），`packages/shared/src/history-stats.test.ts@regression: translations and questions can be listed on their own`，两个手机应用的 `Mirror.test.tsx`。
 - 悬浮窗关闭时的回答：`apps/desktop/src-tauri/src/overlay.rs@regression_a_pill_that_is_off_shows_a_questions_answer_and_nothing_else`，真实窗口见 `apps/desktop/src-tauri/tests/pill_window.rs`；页面见桌面 `Overlay.test.tsx` 的「with the pill off the page paints the answer alone」。
 - 提问：`@a_question_about_nothing_selected_is_answered_and_the_answer_stays`、`@regression_a_cut_off_replacement_leaves_the_selection_alone`、`@a_question_in_a_terminal_copies_nothing_and_goes_on`；`crates/voltip-refine/src/ask.rs` 与 `client.rs` 的提示词、首行解析和请求。
 - 按键：`crates/voltip-core/src/dictation/activation.rs@a_second_key_is_about_the_run_of_its_own_press`、`@a_second_key_gives_the_waiting_start_its_kind`，`crates/voltip-core/src/mode_keys.rs`，`crates/voltip-core/tests/modes.rs`（真实核心：三种激活方式、主键结束、等待中的开始与它的选区、录音时松开的其他键、没有 AI 服务时的第二键、互斥、新安装与已有设置）。

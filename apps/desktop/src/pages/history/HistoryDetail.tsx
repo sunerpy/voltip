@@ -176,10 +176,11 @@ export function HistoryDetail({
   ];
   const scope = fixScope(entry, "desktop");
   const fixing = scope.kind === "fix";
-  // §3.6, §3.19: the note under a take that was not polished; without an AI service it offers to
-  // set one up, once in the detail.
+  // §3.6, §3.19, §39.2: the note under a take that was not polished or translated; without an AI
+  // service it offers to set one up, once in the detail.
   const unpolished =
-    !entry.refined && (entry.refine_failure === "unconfigured" || entry.refine_error !== undefined);
+    !entry.refined &&
+    (translation || entry.refine_failure === "unconfigured" || entry.refine_error !== undefined);
   const noteOffersSetup = unpolished && !state.engines.refine_ready && !isLongEntry(entry);
   // docs/dictation.md §26: the recording this entry was made from, while the cache keeps it.
   const kept = recordingOfEntry(state.audio_cache, entry.id);

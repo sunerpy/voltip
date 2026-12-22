@@ -18,8 +18,9 @@ function requestFailure(entry: HistoryEntry): RequestFailure | undefined {
 /** Under an entry that was to be polished and was not (docs/dictation.md §3.6): one sentence for the
  *  kind of failure and what to do about it, then why, with what the service said (§3.12); an entry
  *  with no AI service set up (§3.19) has no request to explain. Nothing for an entry written before
- *  the reason was kept. With `onRetry` it offers 重新润色 (docs/dictation.md §26): the clean-up
- *  again, kept as the processed text; with `setup`, while no service can run it, 配置 AI 服务. */
+ *  the reason was kept, but a translation always says that it did not come (§39.2). With `onRetry`
+ *  it offers 重新润色 (docs/dictation.md §26): the clean-up again, kept as the processed text; with
+ *  `setup`, while no service can run it, 配置 AI 服务. */
 export function RefineNote({
   entry,
   onRetry,
@@ -33,8 +34,14 @@ export function RefineNote({
 }) {
   const { t, locale } = useI18n();
   const request = entry.refine_error === undefined ? undefined : requestFailure(entry);
-  const failure = entry.refine_failure === "unconfigured" ? entry.refine_failure : request;
-  if (failure === undefined) return null;
+  // §39.2: a translation that failed says so whatever the reason: nothing was used in its place.
+  const said =
+    entry.kind === "translate"
+      ? "translation"
+      : entry.refine_failure === "unconfigured"
+        ? entry.refine_failure
+        : request;
+  if (said === undefined) return null;
   return (
     <div
       className={cx(
@@ -42,12 +49,9 @@ export function RefineNote({
         request === undefined ? "items-center" : "items-start",
       )}
       data-testid="history-refine-note"
-      data-failure={failure}>
+      data-failure={entry.refine_failure}>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <p>
-          {/* §39.2: a translation that failed used nothing in its place. */}
-          {t(`history.refineNote.${entry.kind === "translate" ? "translation" : failure}`)}
-        </p>
+        <p>{t(`history.refineNote.${said}`)}</p>
         {request !== undefined && entry.refine_error !== undefined && (
           <p className="break-words text-fg-muted" data-testid="history-refine-detail">
             {t("history.refineNote.reason")}

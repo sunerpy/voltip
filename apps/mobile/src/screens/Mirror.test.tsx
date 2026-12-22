@@ -373,6 +373,27 @@ describe("a computer's history on the phone", () => {
     backend.destroy();
   });
 
+  it("regression: a computer's translation that failed says that the text is not a translation", async () => {
+    const user = userEvent.setup();
+    const failed = take(1, {
+      kind: "translate",
+      text: "十点开会。",
+      refined: false,
+      refine_failure: "failed",
+      output_language: "en",
+      outcome: { kind: "failed", reason: "translate: HTTP 500" },
+    });
+    const backend = phone([mirror({ history: [failed] })]);
+    renderApp({ backend, initialScreen: "history" });
+    const page = await screen.findByTestId("phone-history");
+    await user.click(await within(page).findByRole("radio", { name: "MacBook Pro" }));
+    await user.click(await within(page).findByText("十点开会。"));
+    expect(await screen.findByTestId("phone-mirror-entry")).toHaveTextContent(
+      "没有得到译文，未写入任何文字。",
+    );
+    backend.destroy();
+  });
+
   it("a copy or a share of a computer's entry that fails says so", async () => {
     const user = userEvent.setup();
     const backend = phone();

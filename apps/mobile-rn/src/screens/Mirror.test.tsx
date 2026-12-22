@@ -239,6 +239,21 @@ describe("记录 › a computer's copy", () => {
     expect(page.getByText("问题")).toBeOnTheScreen();
   });
 
+  it("regression: a translation that failed says that the text is not a translation", async () => {
+    const failed = entry(1, {
+      kind: "translate",
+      text: "十点开会。",
+      refined: false,
+      refine_failure: "failed",
+      output_language: "en",
+      outcome: { kind: "failed", reason: "translate: HTTP 500" },
+    });
+    await renderApp({ mock: { mirrors: [mirror([failed])] } });
+    const page = within(await openEntry());
+    expect(page.getByText("十点开会。")).toBeOnTheScreen();
+    expect(page.getByText("没有得到译文，未写入任何文字。")).toBeOnTheScreen();
+  });
+
   it("an entry not cleaned up says so; one that arrived shortened or past the paste limit says why it cannot go whole", async () => {
     const long = "长".repeat(MAX_PASTE_TEXT_CHARS + 1);
     const plain = entry(1, { text: long, raw_text: long });

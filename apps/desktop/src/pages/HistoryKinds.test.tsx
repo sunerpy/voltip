@@ -90,8 +90,8 @@ function rows(now: number): HistoryEntry[] {
   ];
 }
 
-const backendWith = (settings: Partial<Settings> = {}) =>
-  new MockBackend({ now: () => Date.now(), history: rows(Date.now()), settings });
+const backendWith = (settings: Partial<Settings> = {}, history = rows(Date.now())) =>
+  new MockBackend({ now: () => Date.now(), history, settings });
 
 function clipboard(): string[] {
   const writes: string[] = [];
@@ -107,11 +107,11 @@ function clipboard(): string[] {
   return writes;
 }
 
-async function openHistory(settings: Partial<Settings> = {}) {
+async function openHistory(settings: Partial<Settings> = {}, history = rows(Date.now())) {
   const user = userEvent.setup();
   // After the setup, which puts a clipboard of its own in place.
   const writes = clipboard();
-  renderApp({ path: "/history", backend: backendWith(settings) });
+  renderApp({ path: "/history", backend: backendWith(settings, history) });
   const log = await screen.findByRole("list", { name: /听写记录|Dictation/ });
   const row = (id: string) => {
     const found = within(log)
@@ -210,6 +210,30 @@ describe("translations and questions in the history", () => {
     await waitFor(() => {
       expect(writes).toEqual(["Voltip 今天开会"]);
     });
+  });
+
+  it("regression: every translation that failed says so, also one the service was not asked for or answered with nothing", async () => {
+    // Those two have no request to explain (`refine_error`): their details only named the text.
+    const [, , , , failed] = rows(Date.now());
+    if (failed === undefined) throw new Error("no failed translation");
+    const { refine_error: _, ...silent } = failed;
+    const { open } = await openHistory(
+      {},
+      (["empty", "too_long"] as const).map((refine_failure, i) => ({
+        ...silent,
+        id: refine_failure,
+        at_ms: failed.at_ms - i,
+        refine_failure,
+        outcome: { kind: "failed", reason: "translate: 没有得到译文" },
+      })),
+    );
+    for (const id of ["empty", "too_long"]) {
+      await open(id);
+      expect(screen.getByTestId("history-refine-note")).toHaveTextContent(
+        /^没有得到译文，未写入任何文字。$/,
+      );
+      expect(screen.queryByTestId("history-refine-retry")).toBeNull();
+    }
   });
 
   it("regression: a question's detail shows the question and the answer, and says when the answer replaced the selection", async () => {

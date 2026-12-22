@@ -160,6 +160,12 @@ export function MirrorEntry() {
         </p>
       )}
       <EntryText text={text} testId="phone-mirror-entry-text" />
+      {entry.kind === "translate" && !entry.refined && (
+        // docs/dictation.md §39.2: the text is what was recognised.
+        <p className="px-1 text-[12px] leading-5 text-fg-muted">
+          {t("history.refineNote.translation")}
+        </p>
+      )}
       {replacedSelection(entry) && (
         <p className="px-1 text-[12px] leading-5 text-fg-muted">{t("history.ask.replaced")}</p>
       )}
