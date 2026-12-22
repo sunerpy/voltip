@@ -217,7 +217,9 @@ echo "smoke-desktop-linux: Escape cancelled the take, nothing sent, cancel key r
 # selection, the take it corrects keeps the correction, the pill shows the notice, and the
 # clipboard holds the sentinel again.
 corrected="Voltip 冒烟测试"
-if ! voltip_smoke_plain "$data/app.log" | grep -q 'learn hotkey registered'; then
+# Counted, not `grep -q`: under pipefail a reader that stops at its first match ends the writer of a
+# long log with SIGPIPE, and the line that is there reads as missing.
+if [ "$(voltip_smoke_plain "$data/app.log" | grep -c 'learn hotkey registered' || true)" = 0 ]; then
   echo "smoke-desktop-linux: the learn shortcut was not registered"; voltip_smoke_plain "$data/app.log" | grep -iE "hotkey" | tail -6; exit 1
 fi
 if ! timeout 15 sh -c 'until [ "$( (DISPLAY=$1 xdotool search --onlyvisible --name "^Voltip Overlay$" || true) | wc -l)" = "0" ]; do sleep 0.5; done' _ "$display"; then
@@ -270,7 +272,7 @@ tk_pid=""
 # Drag the pill (docs/dictation.md §38), after the last screenshot so that none of them changes. X11
 # can place windows, so the shell offers the drag; a take's capsule is pressed on its middle, moved
 # 200 px left and 150 px up and let go, and the take is cancelled with Esc (nothing is pasted).
-if ! voltip_smoke_plain "$data/app.log" | grep -qF 'overlay drag availability movable=true reason="x11"'; then
+if [ "$(voltip_smoke_plain "$data/app.log" | grep -cF 'overlay drag availability movable=true reason="x11"' || true)" = 0 ]; then
   echo "smoke-desktop-linux: the shell does not offer the pill's drag on X11"; voltip_smoke_plain "$data/app.log" | grep -F 'overlay drag' || true; exit 1
 fi
 # The learn notice may still be on the pill: the press waits for this take's own pill.
