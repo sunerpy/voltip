@@ -4,23 +4,40 @@
 
 ## 0. 视觉基线
 
-- 令牌与组件的唯一真相是代码：`packages/ui/src/tokens.css`（六套主题的色板与外壳材质、字体、圆角、阴影）与 `packages/ui/src/components/*`。页面文案以 `packages/shared/src/labels.ts` 与各页面源码为准。
+- 令牌与组件的唯一真相是代码：`packages/ui/src/tokens.css`（十套主题的色板与面板材质、功能色、字体、字号阶、圆角、阴影）与 `packages/ui/src/components/*`。页面文案以 `packages/shared/src/labels.ts` 与各页面源码为准。
 - 当前 UI 的截图：网站用的 `docs/site/public/screens/`（浏览器 MockBackend 模式，1440 × 900，light 是澄空、dark 是夜空，中 / 英，`docs/site/README.md`「Screenshots」）；各功能验收时的截图在 `docs/acceptance/screens/desktop/`（当时的界面，0.1.1 之前是明亮 / 暗黑）与 `docs/acceptance/screens/tauri/`（Linux Xvfb 下的真实 Tauri 窗口）。
 
 ## 1. 令牌（CSS 变量）
 
-六套主题 `glass | glass_dark | light | dark | warm | graphite`（澄空、夜空、明亮、暗黑、暖纸、石墨；新安装默认澄空，跟随系统时浅色用澄空、深色用夜空，`resolveTheme`），角色：`canvas surface inset inset2 border borderStrong fg fgMuted fgSubtle primary primaryFg accent accentFg accentSoft accentText accentTextHover thumb ok okSoft okText danger dangerSoft warning warningSoft info infoSoft nav navActive ledOff ledOn ledPeak pillBg pillBorder pillFg pillMuted wave desktop desktopField keycapBg keycapBorder scrim diffAdd diffDel mark` + 三组阴影 `shadowPop shadowPill shadowWin`。
+十套主题（`packages/shared/src/themes.ts`、`packages/ui/src/theme.ts`）：
 
-- 实现为 `packages/ui/src/tokens.css`：`:root, :root[data-theme="glass"] { --canvas: #eef2fa; … }` 等六段（裸 `:root` 是澄空）；Tailwind 4 用 `@theme inline { --color-canvas: var(--canvas); … }` 暴露为 `bg-canvas text-fg border-border` 等工具类。
-- **外壳材质（0.1.1，Penpot「Voltip 服务商设置」的「澄空 Glass · Voltip」画板）**：角色色之外，每套主题还定义 `--canvas-image`（极光）、`--panel` / `--panel-edge` / `--panel-shadow`（卡片）、`--raised*`（菜单、弹层、对话框、抽屉、提示）、`--field*`（输入框、选择框、分段、轮廓按钮、胶囊）、`--sidebar*`、`--glass-blur`、`--primary-glow`、`--field-shadow`、`--row-active-shadow` 与圆角 `--r-panel` / `--r-control` / `--r-row`，Tailwind 名为 `bg-panel` `border-panel-edge` `bg-raised` `bg-field` `bg-sidebar` `rounded-panel` `rounded-control` `rounded-row` `shadow-panel` `shadow-primary` 等，另有工具类 `app-canvas`（画布色 + 极光，`background-attachment: fixed`）与 `glass-blur`（`backdrop-filter`）。澄空与夜空的面板半透明（白 62 % / 6 %）、圆角 24 / 14 / 14，背后是四色极光，比画板淡（35–40 % / 12–22 %）：`theme.test.ts` 检查极光最亮处的正文、次要文字和强调色文字在画布和面板上都 ≥ 4.5:1；经典四套这些变量取不透明的 `surface` / `border`、没有极光与阴影、圆角 10 / 6 / 6，外观与 0.1.0 相同（阴影写成 `0 0 #0000`，不写 `none`，好让组合阴影照常生效）。悬浮胶囊与提示浮在其他窗口之上，澄空下用夜空（`floatingTheme`，胶囊窗口与提示容器上的 `data-theme`）。
-- 蓝色系与强调色（2026-09-29，用户选定）：澄空、夜空、明亮、暗黑、石墨的默认强调色是 Codex 桌面应用的 `#339cff`，暖纸保留赭色；`info` 一律是 Codex 的蓝。设置 › 通用与外观的「强调色」是本机选项（`LocalAppearance.accent`，写进 `<html data-accent>`，其他窗口经 `storage` 事件跟随）：默认、蓝、绿、黄、粉、橙、紫、墨色，取 ChatGPT / Codex 的色板，浅色主题用浅档、深色主题用深档。每个主题 × 强调色的 `accent / accent-fg / accent-soft / accent-text / accent-text-hover / led-peak` 事先算好写进 `tokens.css`：`accent-fg` 取对比度更高的黑或白，`accent-text` 与悬停色在表面、画布、嵌入色和 `accent-soft` 上都 ≥ 4.5:1，焦点框用 `accent-text`（`theme.test.ts` 逐一检查）。开关照 Codex：32 × 19，开为强调色、关为淡墨色，白色滑块（`--thumb`、`shadow-thumb`）；文字链接用 `accent-text`，无下划线，悬停换 `accent-text-hover`；设置项标签 14 px 中等字重，说明 12 px。浅色主题里 `#339cff`、黄、绿、粉等填充色与白底的对比度低于 3:1，这是 Codex / ChatGPT 的原样设计：开关的状态同时由滑块位置表示，文字和焦点框都用加深后的颜色。
-- 字体：UI `Instrument Sans`，等宽 `JetBrains Mono`，中文 `Noto Sans SC`（`font-ui / font-mono`；CJK 自动回退到 PingFang SC / Microsoft YaHei UI）。**三族字体随包自带**（`@fontsource-variable/*` 可变字体，`packages/ui/src/tokens.css` 顶部 `@import`），不从 Google Fonts 拉取（离线 / 受限网络下远程字体会回退成系统字体）；CSP 不放行任何远程 font / style 源（`apps/desktop/src/offline-assets.test.ts`）。圆角：4 / 6 / 10 / 14 / 20 / 24 / 999。经典主题的卡片无阴影、1 px hairline，阴影只用于弹出层与胶囊；澄空与夜空的卡片带柔和阴影，主按钮带主色光晕。
-- 滚动条（2026-10-11）：`tokens.css` 的 base 层给所有元素 `scrollbar-width: thin`，颜色取 `--fg-subtle` 的 45 %、轨道透明，各主题一致。小窗口里才常见滚动条（大字号下的侧栏、页面、比可用空间高的菜单），平台默认的宽灰条带箭头按钮会挤占这些区域；不支持这两个属性的 WebView 保持原样。
+| 浅色 | 深色 | 面板 |
+|---|---|---|
+| 澄空 `glass`（新安装的默认） | 夜空 `glass_dark` | 半透明 |
+| 晨曦 `dawn` | 暮霞 `dusk` | 半透明 |
+| 青岚 `mint` | 深海 `deepsea` | 半透明 |
+| 明亮 `light` | 暗黑 `dark` | 不透明 |
+| 暖纸 `warm` | — | 不透明 |
+| — | 石墨 `graphite` | 不透明 |
+
+「跟随系统」在其中一对之间切换（`SYSTEM_THEMES[settings.system_theme_pair]`，默认澄空与夜空，`resolveTheme`）；暖纸和石墨没有对应的另一套，选它们就不再跟随系统。
+
+角色：`canvas surface inset inset2 border borderStrong fg fgMuted fgSubtle primary primaryFg accent accentFg accentFill accentSoft accentText accentTextHover thumb ok okSoft okText danger dangerSoft warning warningSoft info infoSoft nav navActive ledOff ledOn ledPeak pillBg pillBorder pillFg pillMuted wave desktop desktopField scrim diffAdd diffDel mark` + 三组阴影 `shadowPop shadowPill shadowWin`。
+
+- 实现为 `packages/ui/src/tokens.css`：每套主题一段（`:root[data-theme="…"], [data-theme="…"]`，裸 `:root` 是澄空；写在任意元素上的 `data-theme` 给那一块换主题）；Tailwind 4 用 `@theme inline { --color-canvas: var(--canvas); … }` 暴露为 `bg-canvas text-fg border-border` 等工具类。组件里不写十六进制颜色（`theme.test.ts`）。
+- **面板材质**：角色色之外，每套主题还定义 `--canvas-image`（画布上的光斑）、`--panel` / `--panel-edge` / `--panel-shadow`（卡片）、`--inner` / `--line`（卡片里的次级块与分隔线）、`--float`（菜单、弹层、对话框、提示）、`--sidebar*`、`--glass-blur`、`--primary-glow`、`--field-shadow`、`--row-active-shadow`，工具类 `app-canvas`（画布色 + 光斑，`background-attachment: fixed`）与 `glass-blur`（`backdrop-filter`）。六套玻璃主题的面板是半透明的白（浅色 70 %、深色 6–6.5 %），四套不透明主题的面板就是 `surface`，画布上只有很淡的光。`theme.test.ts` 在每套主题最亮的光斑上、每一档通透度下检查正文、次要文字与强调色文字都 ≥ 4.5:1。悬浮胶囊与提示浮在其他窗口之上，浅色玻璃主题下用同一对里的深色主题（`floatingTheme`，胶囊窗口与提示容器上的 `data-theme`）。
+- **玻璃通透度**：设置 › 通用与外观的 0–100 滑杆，默认 50，本机选项（`LocalAppearance.glassTransparency`，存在 `localStorage` 的 `voltip.appearance`）。`applyAppearance` 把它换算成 `--glass-k`（`glassFactor`），面板的不透明度是主题自己的值乘以它：浅色面板 0 时 90 %、50 时 70 %、100 时 50 %。不透明的主题下这一项不可用。系统要求「减少透明度」，或 WebView 不支持 `backdrop-filter` 时，面板改为接近不透明。
+- **功能色**：说话 `talk`、翻译 `translate`、提问 `ask`、润色 `polish`、成功 `ok`、警告 `warn`、出错 `danger`，每种四个值：`--fn-<名字>`（图形）、`-soft`（图标块的浅底）、`-text`（文字，≥ 4.5:1）、`-icon`（小图标，≥ 3:1）。图标块一律是浅底加同色图标，不用实心强调色；例外是录音时的麦克风按钮。
+- **强调色**：每套主题有自己的默认强调色（澄空与明亮 `#2583ff`，夜空与暗黑 `#4b9bff`，晨曦 `#e8653a`，暮霞 `#ff9a7e`，青岚 `#0a8fb8`，深海 `#3fc6de`，暖纸 `#b85c38`，石墨 `#5aa8ff`）。设置 › 通用与外观的「强调色」是本机选项（`LocalAppearance.accent`，写进 `<html data-accent>`，其他窗口经 `storage` 事件跟随）：默认、蓝、绿、黄、粉、橙、紫、墨色，浅色主题用浅档、深色主题用深档。每个主题 × 强调色的 `accent / accent-fg / accent-fill / accent-soft / accent-text / accent-text-hover / primary / primary-fg` 事先算好写进 `tokens.css`：`accent` 只作标记，`accent-fill` 是开关、滑杆、进度这类图形（与表面 ≥ 3:1），`primary` 是主按钮的底色，与 `primary-fg` ≥ 4.5:1，`accent-text` 与悬停色在它们会出现的每种底色上都 ≥ 4.5:1，焦点框用 `accent-text`（`theme.test.ts` 逐一检查）。文字链接用 `accent-text`，无下划线，悬停换 `accent-text-hover`。
+- 字体：UI `Instrument Sans`，等宽 `JetBrains Mono`，中文 `Noto Sans SC`（`font-ui / font-mono`；CJK 自动回退到 PingFang SC / Microsoft YaHei UI）。**三族字体随包自带**（`@fontsource-variable/*` 可变字体，`packages/ui/src/tokens.css` 顶部 `@import`），不从 Google Fonts 拉取（离线 / 受限网络下远程字体会回退成系统字体）；CSP 不放行任何远程 font / style 源（`apps/desktop/src/offline-assets.test.ts`）。
+- **字号阶**：`text-title` 30、`text-section` 17、`text-body` 14.5、`text-control` 13.5、`text-aux` 12.5、`text-caption` 11.5（px）。都乘以 `--type-scale`，它由「字号」设置算出（`--ui-font-size`，12–18，默认 14）；悬浮窗固定为 1，不随设置变大。控件高度 `h-control` 36、`h-control-sm` 30、侧栏一行 `h-nav` 40，同样随字号缩放。
+- **圆角与间距**：面板 22（`rounded-panel`）、浮层 18（`rounded-float`）、卡片里的块 14（`rounded-inner`）、列表行 12（`rounded-row`）、控件 11（`rounded-control`）、键帽 9（`rounded-key`）、标签 8（`rounded-tag`）、胶囊 999；卡片之间 `gap-card`，卡片内边距 `--card-pad` 22，「紧凑」时 16。
+- 滚动条：`tokens.css` 的 base 层给所有元素 `scrollbar-width: thin`，颜色取 `--fg-subtle` 的 45 %、轨道透明，各主题一致。小窗口里才常见滚动条（大字号下的侧栏、页面、比可用空间高的菜单），平台默认的宽灰条带箭头按钮会挤占这些区域；不支持这两个属性的 WebView 保持原样。
 - **绿色只做 8 px 状态点**（`ok`），强调色 `accent` 用于链接 / 波形 / 电平 / 进度 / 选中态。
 
 ## 2. 组件（`packages/ui`，每个都有 Vitest 测试）
 
-`Card Panel(eyebrow) Eyebrow Badge(tone: neutral|ok|accent|danger|warn|info|ink，ok = 中性底 + 绿点) Chip Button(primary|outline|ghost|danger, disabled) IconButton Toggle Segmented Tabs(页面内的视图切换：`Segmented` 的外观，tab 语义，左右方向键与 Home / End 切换，只有选中的一个在 Tab 顺序里，只做桌面) Input(icon, keys, focus) Select Keycap/Keycaps LedMeter Waveform(2px 条 2px 间距圆头镜像，近端 accent 尾迹 subtle 55%) Sparkline Progress Table(列类型 text|mono|chip|badge|toggle|progress|lamp|actions|keys|link|radio|two) LampText Readout Pill(胶囊八态) Toast Dialog(叠加时各有名称，Esc 只关最上面的) Menu(菜单按钮：单选行 / 命令行 / 分组，单选行可带右侧次要文字 `detail` 与 `disabled`（键盘跳过），`onOpen` 在每次打开时调用，键盘可用，每行不折行；打开时留在窗口内（`fitPanel`）：下方放不下而上方更宽时向上打开，比可用空间高时在里面上下滚动，靠近窗口右边缘时左移) Popover(「依据」这类说明：非模态对话框，正文按 UI 字体左对齐折行，不随所在的单行副标题不换行；同样留在窗口内) Pagination(长列表的翻页按钮：第一页、上一页、页码与省略号、下一页、最后一页，超过 7 页时始终 7 个位置；当前页 `aria-current="page"`，浅强调色底；到头的按钮 `aria-disabled`，仍在 Tab 顺序里；容器窄于 19rem 时收起第一页与最后一页按钮) EmptyState CommandPalette ThemeTile ThemeSwitch(侧栏底部的方形主题按钮 + 上方菜单) Sidebar(浮动面板、状态卡插槽、底部方形按钮 `SidebarButton`) TitleBar(页头：标题 + 副标题 + 命令栏 + 右侧插槽 + 窗口控制) Toolbar(读数：中文标签 + 可读值 + 状态点) StatusRow`
+`Card(level: panel|inner，inner 是卡片里的次级块) Panel(标题) Eyebrow Badge(tone: neutral|ok|accent|danger|warn|info|ink，ok = 中性底 + 绿点) Chip Button(primary|soft|outline|ghost|danger, disabled；soft = 强调色浅底，一页里排在主按钮之后的动作) IconButton MicButton(麦克风主按钮：待机、录音、识别、润色、完成、出错六种状态，`size` 是球的直径，`level` 0–1 让录音时的光圈随响度变化；「减少动态效果」开着时静止；名称随状态，键盘可操作) FunctionIcon(说话、翻译、提问、润色、编辑、家居、手机的图标块) Toggle(40 × 23) Slider(原生 range，方向键、Page Up / Down、Home、End 可用；`valueText` 给出读屏的说法) Segmented Tabs(页面内的视图切换：`Segmented` 的外观，tab 语义，左右方向键与 Home / End 切换，只有选中的一个在 Tab 顺序里，只做桌面) Input(icon, keys, focus) Select Keycap/Keycaps(立体键帽；`size` sm|md|lg，`tone` 取功能名时用该功能的颜色，`danger` 给会丢弃内容的键) LedMeter Waveform(2px 条 2px 间距圆头镜像，近端 accent 尾迹 subtle 55%) Sparkline Progress Table(列类型 text|mono|chip|badge|toggle|progress|lamp|actions|keys|link|radio|two) LampText Readout Pill(胶囊八态) Toast Dialog(叠加时各有名称，Esc 只关最上面的) Menu(菜单按钮：单选行 / 命令行 / 分组，单选行可带右侧次要文字 `detail` 与 `disabled`（键盘跳过），`onOpen` 在每次打开时调用，键盘可用，每行不折行；打开时留在窗口内（`fitPanel`）：下方放不下而上方更宽时向上打开，比可用空间高时在里面上下滚动，靠近窗口右边缘时左移) Popover(「依据」这类说明：非模态对话框，正文按 UI 字体左对齐折行，不随所在的单行副标题不换行；同样留在窗口内) Pagination(长列表的翻页按钮：第一页、上一页、页码与省略号、下一页、最后一页，超过 7 页时始终 7 个位置；当前页 `aria-current="page"`，浅强调色底；到头的按钮 `aria-disabled`，仍在 Tab 顺序里；容器窄于 19rem 时收起第一页与最后一页按钮) EmptyState CommandPalette ThemeTile/ThemePairTile/ThemePicker(每套主题与它的另一套并排；跟随系统时改为选一对) ThemeSwitch(侧栏底部的方形主题按钮 + 上方菜单) Sidebar(浮动面板、状态卡插槽、底部方形按钮 `SidebarButton`) TitleBar(页头：标题 + 副标题 + 命令栏 + 右侧插槽 + 窗口控制) Toolbar(读数：中文标签 + 可读值 + 状态点) StatusRow`
 
 ## 3. IPC 契约（`packages/shared`）
 
@@ -40,6 +57,7 @@ Tauri command 名与参数（`invoke(name, args)`），返回值 JSON：
 | `relay_reconnect` | — | `null`（`docs/pairing.md`「重连」：网络恢复或窗口回到前台时，中继连接立即检查一次；桌面主窗口在 `online` 与 `visibilitychange` 时发送） |
 | `settings_set_pairing_always_on` | `{ enabled: boolean }` | `null`（`docs/pairing.md`「常开配对」：持久化 `Settings.pairing_always_on` 并回发 `settings`；打开即开一个会话，关掉即关闭还没人加入的会话；手机上为 `error` 事件） |
 | `settings_set_theme` | `{ theme: ThemeId, followSystem: boolean }` | `null` |
+| `settings_set_system_theme_pair` | `{ pair: SystemThemePair }` | `null`（跟随系统时在哪一对主题之间切换；持久化 `Settings.system_theme_pair` 并回发 `settings`，不改变是否跟随系统） |
 | `devices_refresh` | — | `null` |
 | `dictation_start` / `dictation_stop` / `dictation_cancel` | — | `null`（`docs/dictation.md` §5） |
 | `settings_set_engines` | `{ engines: EngineSettings }`（全量） | `null` |
@@ -96,14 +114,15 @@ Tauri command 名与参数（`invoke(name, args)`），返回值 JSON：
 事件：`listen("voltip://event", (e) => UiEvent)`；听写相关事件为 `dictation`（`DictationStatus` 展平）、`history`（`{ entries }`）、`engines`（`EngineStatus` 展平），更新器事件为 `update`（`UpdateStatus` 展平，`type` 与 `state` 两个判别字段），词典与规则为 `dictionary`（`{ entries }`）与 `rules`（`{ rules }`，每次变更全量），`UiState` 有同名字段（`schema.ts` 用 `.default()` 兼容缺字段的旧核心）。
 
 ```ts
-type ThemeId = "light" | "dark" | "warm" | "graphite";
+type ThemeId = "glass" | "glass_dark" | "dawn" | "dusk" | "mint" | "deepsea" | "light" | "dark" | "warm" | "graphite";
+type SystemThemePair = "glass" | "dawn" | "mint" | "light"; // 浅色一侧的名字，SYSTEM_THEMES 给出两侧
 type Platform = "windows" | "macos" | "linux" | "android" | "ios" | "other";
 type ConnectionState = "disconnected" | "connecting" | "authenticating" | "connected" | "reconnecting" | "closed";
 type OutputMode = "whole_take" | "streaming_final" | "live_inject"; // docs/dictation.md §12
 type Activation = "hold" | "toggle" | "hold_or_toggle";               // docs/dictation.md §13
 type ProviderId = "builtin" | "local" | "openai" | "groq" | "google" | "siliconflow" | "aliyun" | "deepseek" | "kimi" | "glm" | "volcengine" | "hunyuan" | "mimo" | "openrouter" | "ollama" | "custom"; // docs/dictation.md §3
 interface EngineSettings { asr_provider: ProviderId /* default "builtin" */; llm_provider: ProviderId /* default "builtin" */; refine_enabled: boolean; providers: Partial<Record<ProviderId, { asr_model?: string; asr_url?: string; llm_model?: string; llm_url?: string }>>; local_model?: string | null; local_device: "auto" | "cpu" | "gpu"; local_gpu?: string | null; local_threads?: number | null /* §10.6 */; language?: string; provider_preview: boolean /* 服务商的实时文字，default true, §11.10 */; local_preview: boolean /* 本地模型预览，default true, §11.10 */; output_mode: OutputMode /* default "whole_take" */; vad_trim: boolean /* default false */; chinese_script: "simplified" | "traditional" | "as_is" /* default "simplified", §17 */; output_language?: string /* 输出语言，absent = 跟随原文, §21.7 */; inject: "paste" | "clipboard_only" }
-interface Settings { schema: 1; theme: ThemeId; follow_system_theme: boolean; relay_url?: string; relay_enabled: boolean; hotkey: string; engines: EngineSettings; locale: "system" | "zh-cn" | "zh-tw" | "en" /* default "system" */; auto_update: boolean /* default false */; activation: Activation /* default "hold" */; hold_threshold_ms: number /* default 300 */; extra_recording_ms: number /* new installs 150, absent 0 (docs/dictation.md §30.4) */; edit_hotkey: string | null /* §19，default "Ctrl+Alt+E"，null = 关闭 */; solo_key: SoloKey | null /* §13.1，default null = 关闭 */; pairing_always_on: boolean /* docs/pairing.md「常开配对」，default false */ }
+interface Settings { schema: 1; theme: ThemeId; follow_system_theme: boolean; system_theme_pair: SystemThemePair /* default "glass" */; relay_url?: string; relay_enabled: boolean; hotkey: string; engines: EngineSettings; locale: "system" | "zh-cn" | "zh-tw" | "en" /* default "system" */; auto_update: boolean /* default false */; activation: Activation /* default "hold" */; hold_threshold_ms: number /* default 300 */; extra_recording_ms: number /* new installs 150, absent 0 (docs/dictation.md §30.4) */; edit_hotkey: string | null /* §19，default "Ctrl+Alt+E"，null = 关闭 */; solo_key: SoloKey | null /* §13.1，default null = 关闭 */; pairing_always_on: boolean /* docs/pairing.md「常开配对」，default false */ }
 interface DeviceIdentityPublic { device_id: string; name: string; platform: Platform; public_key: string /* 64 hex */; fingerprint: string /* "A7:C4:19:8E · 3D:F2:61:09" */ }
 interface RelayStatus { endpoint?: string; state: ConnectionState; attempts: number }
 type PairingState = { state: "idle" | "creating_session" | "waiting_for_peer" | "key_exchange" | "awaiting_verification" | "trusted" | "expired" | "rejected" }
