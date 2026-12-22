@@ -724,9 +724,11 @@ fn refine_parts<'t>(config: &RefineConfig, text: &'t str, hints: &PromptHints<'_
     if input.is_empty() {
         return None;
     }
-    let mut max_tokens = output_token_budget(&hints.preset, input.chars().count(), config.output_cap);
+    // docs/dictation.md §21.7: a take written in another language may grow like a translation.
+    let budget = if hints.output_language.and_then(crate::output_language_name).is_some() { Preset::Translate } else { hints.preset };
+    let mut max_tokens = output_token_budget(&budget, input.chars().count(), config.output_cap);
     if config.personal_budgets {
-        let floor = match hints.preset {
+        let floor = match budget {
             Preset::Translate | Preset::Prompt | Preset::Notes | Preset::Custom(_) => 1024,
             _ => 512,
         };
@@ -1147,6 +1149,28 @@ mod tests {
         }
     }
 
+    /// docs/dictation.md §21.7: an output language sizes the answer like a translation, on the
+    /// built-in service and under a personal one's floors; following the speaker keeps the preset's.
+    #[test]
+    fn an_output_language_budgets_like_a_translation() {
+        let tokens = |config: &RefineConfig, preset, output_language| {
+            refine_request(config, &"字".repeat(100), &PromptHints { preset, output_language, ..PromptHints::default() }).unwrap()["max_tokens"]
+                .as_u64()
+                .unwrap()
+        };
+        let builtin = RefineConfig::new("https://service.test", "qwen/qwen3.8-27b");
+        let translate = tokens(&builtin, Preset::Translate, None);
+        assert_eq!(tokens(&builtin, Preset::Proofread, Some("en")), translate);
+        assert_eq!(tokens(&builtin, Preset::Notes, Some("ja")), translate);
+        assert_ne!(tokens(&builtin, Preset::Proofread, None), translate, "following the speaker keeps the preset's budget");
+        assert_eq!(tokens(&builtin, Preset::Proofread, Some("  ")), tokens(&builtin, Preset::Proofread, None), "a blank code is no output language");
+        let personal = RefineConfig::new("https://api.deepseek.com", "deepseek-flash").with_personal_budgets();
+        let short = |preset, output_language| {
+            refine_request(&personal, "短句", &PromptHints { preset, output_language, ..PromptHints::default() }).unwrap()["max_tokens"].as_u64().unwrap()
+        };
+        assert_eq!((short(Preset::Proofread, None), short(Preset::Proofread, Some("en"))), (512, 1024));
+    }
+
     #[test]
     fn personal_limits_cover_the_task_and_manual_limits_include_reasoning() {
         let config = RefineConfig::new("https://api.deepseek.com", "deepseek-flash").with_personal_budgets();
@@ -1473,7 +1497,7 @@ mod tests {
         let server = MockServer::start().await;
         mount(&server, answer("好的")).await;
         let context = PromptContext { app_name: Some("Slack"), window_title: None, instruction: Some("口语化，句末不加句号") };
-        let hints = PromptHints { preset: Preset::Formal, language: Some("zh"), glossary: &[], context };
+        let hints = PromptHints { preset: Preset::Formal, language: Some("zh"), glossary: &[], context, output_language: None };
         client(&server, None).refine_with("好的呀", &hints).await.unwrap();
         let body: Value = serde_json::from_slice(&server.received_requests().await.unwrap()[0].body).unwrap();
         let system = body["messages"][0]["content"].as_str().unwrap();
@@ -1497,7 +1521,7 @@ mod tests {
             PromptContext { app_name: Some("Visual Studio Code"), window_title: Some("main.rs"), instruction: Some("保留代码、命令和路径。") };
         let hints = [
             PromptHints::default(),
-            PromptHints { preset: Preset::Prompt, language: Some("zh"), glossary: &glossary, context },
+            PromptHints { preset: Preset::Prompt, language: Some("zh"), glossary: &glossary, context, output_language: None },
             PromptHints { preset: Preset::Translate, language: Some("en"), ..PromptHints::default() },
         ];
         let configs = [

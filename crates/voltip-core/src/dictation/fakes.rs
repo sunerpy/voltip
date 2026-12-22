@@ -1902,6 +1902,7 @@ pub fn history_entry(text: &str) -> crate::HistoryEntry {
         app: None,
         scene: None,
         preset: None,
+        output_language: None,
         origin: None,
         processed: None,
         corrected: None,

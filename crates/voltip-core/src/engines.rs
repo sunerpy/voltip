@@ -447,6 +447,12 @@ pub struct EngineSettings {
     pub vad_trim: bool,
     /// Script the recogniser's Chinese is normalised to (docs/dictation.md §17); every engine.
     pub chinese_script: ChineseScript,
+    /// 输出语言 (docs/dictation.md §21.7): the language the clean-up writes every take in, as a
+    /// language code (`en`, `ja`), whatever was spoken; a scene may override it. `None` (the
+    /// default, not written) keeps the speaker's language, and so does `source`. Takes the clean-up
+    /// does not run on are never translated.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub output_language: Option<String>,
     /// Injection route.
     pub inject: InjectMode,
     /// What the clipboard holds after a paste (docs/dictation.md §14.3).
@@ -482,6 +488,14 @@ pub struct EngineSettings {
     /// The clean-up (and voice edit) models to try after the selected one runs out of quota.
     #[serde(skip_serializing_if = "FallbackSettings::is_default")]
     pub llm_fallback: FallbackSettings,
+}
+
+/// An output language setting as the takes use it (docs/dictation.md §21.7): the cleaned,
+/// lower-case code, `None` for the speaker's own language (none, blank, `source`) and for a value
+/// that is not a language code (a settings file edited by hand; `SetEngines` refuses one).
+pub fn output_language_code(raw: Option<&str>) -> Option<String> {
+    let code = crate::scenes::clean_output_language(raw?).ok()??;
+    (code != crate::scenes::OUTPUT_LANGUAGE_SOURCE).then_some(code)
 }
 
 /// The key files written before docs/dictation.md §11.10 hold the one 实时预览 switch under.
@@ -528,6 +542,7 @@ impl Default for EngineSettings {
             output_mode: OutputMode::WholeTake,
             vad_trim: false,
             chinese_script: ChineseScript::Simplified,
+            output_language: None,
             inject: InjectMode::Paste,
             clipboard_after: ClipboardAfter::Restore,
             switched_window: SwitchedWindow::CopyOnly,
@@ -897,6 +912,9 @@ pub struct ResolvedEngines {
     pub vad_trim: bool,
     /// `EngineSettings.chinese_script`.
     pub chinese_script: ChineseScript,
+    /// `EngineSettings.output_language` as a lower-case code ([`output_language_code`]); `None`
+    /// keeps the speaker's language.
+    pub output_language: Option<String>,
     /// The library's streaming model (`capabilities` contains `streaming`), whatever the provider;
     /// `None` when the library has none (or there is no library).
     pub streaming_model: Option<LocalModelRef>,
@@ -1257,6 +1275,7 @@ impl ResolvedEngines {
             output_mode: settings.output_mode,
             vad_trim: settings.vad_trim,
             chinese_script: settings.chinese_script,
+            output_language: output_language_code(settings.output_language.as_deref()),
             streaming_model,
             cloud_preview,
             asr_streams,
@@ -2660,6 +2679,26 @@ mod tests {
         let parsed: EngineSettings = serde_json::from_str(r#"{"output_mode":"live_inject","vad_trim":true}"#).unwrap();
         assert_eq!((parsed.output_mode, parsed.vad_trim), (OutputMode::LiveInject, true));
         assert!(serde_json::from_str::<EngineSettings>(r#"{"output_mode":"stream"}"#).is_err(), "unknown modes are refused");
+    }
+
+    /// docs/dictation.md §21.7: 输出语言 follows the speaker by default and is then not written;
+    /// a code resolves lower-cased, and `source` or a blank value is the same as none.
+    #[test]
+    fn the_output_language_follows_the_speaker_by_default_and_resolves() {
+        let defaults = EngineSettings::default();
+        assert_eq!(defaults.output_language, None);
+        assert!(!serde_json::to_string(&defaults).unwrap().contains("output_language"), "the default is not written");
+        let read: EngineSettings = serde_json::from_str(r#"{"output_language":"en"}"#).unwrap();
+        assert_eq!(read.output_language.as_deref(), Some("en"));
+        assert!(serde_json::to_string(&read).unwrap().contains(r#""output_language":"en""#));
+        let resolve = |code: Option<&str>| {
+            let settings = EngineSettings { output_language: code.map(str::to_owned), ..EngineSettings::default() };
+            ResolvedEngines::resolve(&settings, &UserSecrets::default(), &BUILT).output_language
+        };
+        assert_eq!(resolve(Some(" JA ")).as_deref(), Some("ja"));
+        for none in [None, Some("source"), Some("  "), Some("en us")] {
+            assert_eq!(resolve(none), None, "{none:?}");
+        }
     }
 
     /// docs/dictation.md §17: the script setting defaults to Simplified and travels into the

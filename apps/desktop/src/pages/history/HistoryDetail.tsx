@@ -18,6 +18,7 @@ import {
   isBuiltinPreset,
   outcomeDetailText,
   prefillFor,
+  outputLanguageName,
   presetRefLabel,
   recordingOfEntry,
   refineModelText,
@@ -723,6 +724,18 @@ export function HistoryDetail({
                 data-testid="history-detail-preset"
                 {...(isBuiltinPreset(entry.preset.id) ? {} : { "data-user-text": "" })}>
                 {presetRefLabel(entry.preset, locale)}
+              </span>
+            }
+            size="sm"
+          />
+        )}
+        {entry.output_language !== undefined && (
+          // docs/dictation.md §21.7: the polish wrote the take in this language.
+          <Readout
+            label={t("history.detail.outputLanguage")}
+            value={
+              <span data-testid="history-detail-output-language" data-endonyms="">
+                {outputLanguageName(entry.output_language, t)}
               </span>
             }
             size="sm"

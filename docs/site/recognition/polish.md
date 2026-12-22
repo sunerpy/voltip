@@ -53,6 +53,18 @@ Under **Presets** on the **AI models** page, **New preset** creates a preset of 
 
 When you delete a preset, the settings and scenes that used it switch to **Proofread**.
 
+## Output language
+
+<StatusTag status="building" />
+
+**Output language**, under the **AI Polish** switch on the **AI models** page, chooses the language your dictation comes out in: **Same as spoken** (the default), or 中文, English, 日本語, 한국어, Français, Deutsch or Español. With a language chosen, AI polish translates whatever you said into it while it tidies the text; text already in that language is not translated. Names, product names, code, paths, commands and web addresses stay as they are.
+
+- The output language works together with the preset in use: **Formal** with English turns what you said into formal English. Used with **Chinese ⇄ English**, the output language decides the direction.
+- With 中文, and when **Chinese ⇄ English** translates into Chinese, the result follows **Chinese script** under **Speech models → Recognition** and comes out in Simplified or Traditional characters; dictionary spellings stay as you wrote them.
+- The output language is part of AI polish: with AI polish off, with **Type as you speak**, or when polishing fails, the text is inserted in the language you spoke. Voice edits, **Process with an AI preset** in the history and imported files are not affected.
+- A [scene](/recognition/scenes#output-language) can set its own output language, for example the spoken language in a chat app and English in a mail app.
+- A translated entry's details show the output language. Such an entry is a translation, so it is not used for the dictionary's suggestions; an entry already in the chosen language still is.
+
 ## What the AI service receives
 
 - The recognised text, after the dictionary corrections. Never audio.

@@ -2,6 +2,7 @@ import { type ProviderId, type ServiceKind } from "@voltip/shared";
 import {
   CurrentService,
   FallbackSection,
+  OutputLanguage,
   Segmented,
   Select,
   SettingsPane,
@@ -55,8 +56,8 @@ export function SpeechModelsPane({ openLocal = false }: { openLocal?: boolean })
   );
 }
 
-/** The AI 模型 group: whether the clean-up runs, and the LLM providers behind it and voice edit, as
- *  the same cards. */
+/** The AI 模型 group: whether the clean-up runs and in which language it writes (§21.7), and the
+ *  LLM providers behind it and voice edit, as the same cards. */
 export function AiModelsPane() {
   const { t } = useI18n();
   return (
@@ -98,6 +99,8 @@ function ProviderList({ kind, initialOpen }: { kind: ServiceKind; initialOpen?: 
               label={settings.refine_enabled ? t("engines.refineOn") : t("engines.refineOff")}
             />
           </StatusRow>
+          {/* docs/dictation.md §21.7: the language the polish writes every take in. */}
+          <OutputLanguage size="sm" />
         </SettingsRows>
       )}
       {kind === "llm" &&

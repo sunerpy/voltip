@@ -245,6 +245,8 @@ pub fn bounded(entry: &HistoryEntry) -> HistoryEntry {
         app: entry.app.as_ref().map(|a| AppRef { id: short(&a.id), name: short(&a.name) }),
         scene: entry.scene.as_ref().map(|s| SceneRef { id: s.id, name: short(&s.name), builtin: s.builtin }),
         preset: entry.preset.as_ref().map(|p| PresetRef { id: p.id, name: short(&p.name) }),
+        // §21.7: a short code that keeps the phone from learning from a translation.
+        output_language: entry.output_language.as_deref().map(short),
         origin: entry.origin.as_ref().map(|o| EntryOrigin { device: short(&o.device), kind: o.kind }),
         processed: entry
             .processed
@@ -286,6 +288,7 @@ fn shallow(entry: &HistoryEntry) -> HistoryEntry {
         app: None,
         scene: None,
         preset: None,
+        output_language: None,
         origin: None,
         processed: None,
         corrected: None,

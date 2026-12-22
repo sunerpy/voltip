@@ -4,6 +4,7 @@
 // command payloads the Rust side parses.
 import { readFileSync } from "node:fs";
 import { z } from "zod";
+import { takePolishPairs } from "./quick-fix";
 
 import {
   ACTIVATIONS,
@@ -1624,6 +1625,7 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
       language: "en",
       chinese_script: "as_is",
       prompt: "这是代码评审意见：保留代码标识符原样。",
+      output_language: "en",
     });
     // Unset overrides are absent on the wire (the core skips them), not `null`.
     expect(chat?.overrides).toEqual({ refine_preset: "punctuation" });
@@ -1673,6 +1675,7 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
     expect(overrideKeys).toEqual([
       "chinese_script",
       "language",
+      "output_language",
       "output_mode",
       "prompt",
       "refine_enabled",
@@ -1898,6 +1901,11 @@ describe("history queries (docs/dictation.md section 4.4)", () => {
     const page = historyPageSchema.parse(fixture.page);
     expect([page.entries.length, page.matching, page.total]).toEqual([1, 12, 312]);
     expect(historyEntrySchema.parse(fixture.entry).id).toBe(page.entries[0]?.id);
+    // docs/dictation.md §21.7: a translated take names its language, and teaches nothing.
+    const translated = historyEntrySchema.parse(fixture.translated);
+    expect(translated.output_language).toBe("en");
+    expect(takePolishPairs(translated, [], [])).toEqual([]);
+    expect(takePolishPairs({ ...translated, output_language: undefined }, [], [])).not.toEqual([]);
     expect(historyEntrySchema.nullable().parse(fixture.missing)).toBeNull();
     const stats = historyStatsSchema.parse(fixture.stats);
     expect(stats.buckets.map((b) => b.count)).toEqual([0, 2]);

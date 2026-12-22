@@ -90,6 +90,32 @@ describe("设置 › 场景", () => {
     );
   });
 
+  it("docs/dictation.md §21.7: a scene sets its own output language, and the editor says when its polish is off", async () => {
+    const { backend } = await renderApp();
+    await seed(backend, "海外客户");
+    await openScenes();
+    await fireEvent.press(screen.getByLabelText("编辑 海外客户"));
+    const editor = within(await screen.findByTestId("scene-editor"));
+    await choose(editor, "scene-refine", "off");
+    await choose(editor, "scene-output-language", "source");
+    expect(editor.queryByTestId("scene-output-language-note")).toBeNull();
+    await choose(editor, "scene-output-language", "en");
+    expect(editor.getByTestId("scene-output-language-note")).toHaveTextContent(
+      "这个场景不进行 AI 润色，输出语言不会生效",
+    );
+    await choose(editor, "scene-refine", "on");
+    expect(editor.queryByTestId("scene-output-language-note")).toBeNull();
+    await fireEvent.press(editor.getByTestId("dialog-save"));
+    expect(await screen.findByText("已保存场景 · 海外客户")).toBeOnTheScreen();
+    expect(backend.peek().scenes.find((s) => s.name === "海外客户")?.overrides).toEqual({
+      refine_enabled: true,
+      output_language: "en",
+    });
+    expect(card("海外客户").getByTestId("scene-summary")).toHaveTextContent(
+      "AI 润色 开 · 输出语言：English · en",
+    );
+  });
+
   // Regression (2026-10-28): the notice named a built-in scene by its stored category (`chat`).
   it("edits a built-in scene, restores its defaults after asking, and deletes one of the user's", async () => {
     const { backend } = await renderApp();

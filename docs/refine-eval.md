@@ -13,7 +13,7 @@
 - 8 个内置预设（`voltip_refine::presets`）：校对、提示词优化、意图整理、口语聊天、中英互译、要点纪要、只加标点、书面语。按引擎设置的预设润色，不在场景里。
 - 6 个带补充要求的内置场景（`voltip_core::scenes::builtin`）：编程开发、办公写作、法律、医疗、金融、学术。按场景模板的预设、补充要求和术语包润色。即时聊天场景没有补充要求，它的润色就是口语聊天预设，归在口语聊天里测。
 
-每个预设都接在同一段输出约定（`OUTPUT_CONTRACT`）前面，后面还有语言一行、应用上下文、场景要求和用户词典（`voltip_refine::prompt`）。这些共用的部分随每个请求一起发出，样例覆盖了每一段：`crates/voltip-refine-eval/tests/record.rs` 的 `the_samples_exercise_every_part_of_the_prompt` 检查至少有一条样例的提示词带着它，所以改了任何一段，都会有单元的摘要变化。
+每个预设都接在同一段输出约定（`OUTPUT_CONTRACT`）前面，后面还有语言一行、应用上下文、场景要求和用户词典（`voltip_refine::prompt`）。这些共用的部分随每个请求一起发出，样例覆盖了每一段：`crates/voltip-refine-eval/tests/record.rs` 的 `the_samples_exercise_every_part_of_the_prompt` 检查至少有一条样例的提示词带着它，所以改了任何一段，都会有单元的摘要变化。例外是输出语言块（docs/dictation.md §21.7）：它只在用户设了输出语言时出现，默认请求里没有，目前也没有样例带它，改它不会让摘要变化；要评测翻译质量，需要先加带输出语言的样例，再运行 `make refine-eval`。
 
 ## 样例
 

@@ -347,6 +347,8 @@ fn engine_settings() -> EngineSettings {
         output_mode: OutputMode::WholeTake,
         vad_trim: false,
         chinese_script: ChineseScript::Simplified,
+        // docs/dictation.md §21.7: every take written in English, whatever was spoken.
+        output_language: Some("en".into()),
         inject: InjectMode::Paste,
         // docs/dictation.md §14.3: the text stays on the clipboard, and a switched window still
         // gets the paste (the sample shows both non-default values).
@@ -651,6 +653,8 @@ fn scenes() -> Vec<Scene> {
                 language: Some("en".into()),
                 chinese_script: Some(ChineseScript::AsIs),
                 prompt: Some("这是代码评审意见：保留代码标识符原样。".into()),
+                // docs/dictation.md §21.7: this scene's takes are written in English.
+                output_language: Some("en".into()),
             },
             created_at_ms: AT_MS - 86_400_000,
             updated_at_ms: AT_MS - 3_600_000,
@@ -844,6 +848,7 @@ fn history_entries() -> Vec<HistoryEntry> {
             app: Some(AppRef { id: "code".into(), name: "Code".into() }),
             scene: Some(SceneRef { id: uuid(SCENE_ID), name: "代码评审".into(), builtin: None }),
             preset: Some(PresetRef { id: PresetId::Builtin(BuiltinPreset::Formal), name: "书面语".into() }),
+            output_language: None,
             origin: None,
             processed: None,
             corrected: None,
@@ -885,6 +890,7 @@ fn history_entries() -> Vec<HistoryEntry> {
             app: None,
             scene: None,
             preset: None,
+            output_language: None,
             origin: None,
             processed: None,
             corrected: None,
@@ -924,6 +930,7 @@ fn history_entries() -> Vec<HistoryEntry> {
             app: Some(AppRef { id: "slack".into(), name: "Slack".into() }),
             scene: None,
             preset: None,
+            output_language: None,
             origin: None,
             processed: None,
             corrected: None,
@@ -961,6 +968,7 @@ fn history_entries() -> Vec<HistoryEntry> {
             app: None,
             scene: None,
             preset: None,
+            output_language: None,
             origin: Some(EntryOrigin { device: "Pixel 8".into(), kind: OriginKind::Typed }),
             processed: None,
             corrected: None,
@@ -1006,6 +1014,7 @@ fn imported_history_entry() -> HistoryEntry {
         app: None,
         scene: None,
         preset: Some(PresetRef { id: PresetId::Builtin(BuiltinPreset::Proofread), name: "校对".into() }),
+        output_language: None,
         origin: None,
         processed: None,
         corrected: None,
@@ -3849,6 +3858,14 @@ fn history_queries_fixture_matches_serde_output() {
         "query": HistoryQuery { since_ms: Some(AT_MS - 3_600_000), starred: false, failed: true, query: "会议".into(), offset: 100, limit: 100 },
         "page": HistoryPage { entries: vec![entry.clone()], matching: 12, total: 312 },
         "entry": entry,
+        // docs/dictation.md §21.7: a take the clean-up wrote in English.
+        "translated": HistoryEntry {
+            raw_text: "我们明天下午三点开会".into(),
+            text: "Let's meet at 3 p.m. tomorrow.".into(),
+            vocabulary: None,
+            output_language: Some("en".into()),
+            ..entry.clone()
+        },
         "missing": Option::<HistoryEntry>::None,
         "stats": HistoryStats { buckets: vec![bucket(0), bucket(2)], total: bucket(6) },
         "hits": HistoryHits {

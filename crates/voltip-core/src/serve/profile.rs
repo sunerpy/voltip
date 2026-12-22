@@ -300,6 +300,11 @@ pub fn resolve_recipe(defaults: &Defaults, profile: &Profile, request_language: 
             window_title: None,
             instruction: overrides.and_then(|o| o.prompt.clone()),
         },
+        // docs/dictation.md §21.7: the scene's output language, else the settings'.
+        output_language: match overrides.and_then(|o| o.output_language.as_deref()) {
+            Some(code) => crate::engines::output_language_code(Some(code)),
+            None => crate::engines::output_language_code(engines.output_language.as_deref()),
+        },
         // The usage record names the local speech service (docs/dictation.md §27).
         origin: Some(crate::usage::UsageOrigin::Serve),
     };

@@ -53,6 +53,7 @@ fn take_of(entry: &HistoryEntry) -> HistoryText {
         raw_text: entry.raw_text.clone(),
         text: entry.text.clone(),
         refined: entry.refined,
+        translated: entry.output_language.is_some(),
         vocabulary: entry.vocabulary.clone().unwrap_or_default(),
         corrected: None,
         corrected_via: None,

@@ -910,6 +910,8 @@ struct Take {
     /// preset switched or edited mid-take applies from the next one.
     preset: PresetId,
     presets: Arc<Vec<CustomPreset>>,
+    /// The engines' output language (docs/dictation.md §21.7), taken at `start` like the preset.
+    output_language: Option<String>,
     /// What of the context may go to the refiner, taken at `start`.
     sharing: ContextSharing,
     /// The application in front when the run started, once the probe answered.
@@ -993,6 +995,7 @@ impl Take {
             scenes,
             preset,
             presets,
+            output_language: None,
             sharing,
             app: None,
             scene: None,
@@ -1076,6 +1079,8 @@ pub struct DictationEngine {
     language: Option<String>,
     /// `EngineSettings.chinese_script` of the last configuration (docs/dictation.md §17).
     chinese_script: ChineseScript,
+    /// `EngineSettings.output_language` of the last configuration (docs/dictation.md §21.7).
+    output_language: Option<String>,
     refine_enabled: bool,
     /// `EngineSettings.refine_preset` of the last configuration (docs/dictation.md §21).
     refine_preset: PresetId,
@@ -1349,6 +1354,7 @@ impl DictationEngine {
             pipeline: None,
             language: engines.language.clone(),
             chinese_script: engines.chinese_script,
+            output_language: engines.output_language.clone(),
             refine_enabled: engines.refine_enabled,
             refine_preset: engines.refine_preset,
             asr_model: engines.asr_model.clone(),
@@ -1556,6 +1562,7 @@ impl DictationEngine {
         self.refiner = refiner;
         self.language = engines.language.clone();
         self.chinese_script = engines.chinese_script;
+        self.output_language = engines.output_language.clone();
         self.refine_enabled = engines.refine_enabled;
         self.refine_preset = engines.refine_preset;
         self.asr_model = engines.asr_model.clone();
@@ -1765,6 +1772,7 @@ impl DictationEngine {
             (self.refine_preset, self.presets.clone()),
             self.context_sharing,
         );
+        self.take.output_language = self.output_language.clone();
         self.take.kept = Some(retake.recording);
         self.take.retake = true;
         self.take.clients = retake.clients;
@@ -1950,6 +1958,7 @@ impl DictationEngine {
             }
         };
         self.take = Take::with_presets(mode, self.vocabulary.clone(), self.scenes.clone(), (self.refine_preset, self.presets.clone()), self.context_sharing);
+        self.take.output_language = self.output_language.clone();
         self.take.switched_window = self.switched_window;
         self.take.inject_mode = self.inject_mode;
         let local = source.is_none();
@@ -2336,6 +2345,15 @@ impl DictationEngine {
         self.take.scene.as_ref().and_then(|s| s.overrides.chinese_script).unwrap_or(self.chinese_script)
     }
 
+    /// The language the take's clean-up writes in (docs/dictation.md §21.7): the scene's
+    /// (`source` = the speaker's own), else the engines' as of `start`.
+    fn take_output_language(&self) -> Option<String> {
+        match self.take.scene.as_ref().and_then(|s| s.overrides.output_language.as_deref()) {
+            Some(code) => crate::engines::output_language_code(Some(code)),
+            None => self.take.output_language.clone(),
+        }
+    }
+
     /// Whether the take refines: the choice made for it (a 重新识别 on other models), else the
     /// scene's switch, else the engines'.
     fn take_refine_enabled(&self) -> bool {
@@ -2384,7 +2402,7 @@ impl DictationEngine {
     }
 
     /// What the refiner is told besides the text (docs/dictation.md §18.5, §21): the glossary, the
-    /// take's language and preset, and the context the privacy switches allow.
+    /// take's language, preset and output language, and the context the privacy switches allow.
     fn refine_hints(&self) -> RefineHints {
         let overrides = self.take.scene.as_ref().map(|s| &s.overrides);
         let (sharing, app) = (self.take.sharing, self.take.app.as_ref());
@@ -2397,6 +2415,7 @@ impl DictationEngine {
                 window_title: app.filter(|_| sharing.window_title).and_then(|a| a.title.clone()),
                 instruction: overrides.and_then(|o| o.prompt.clone()),
             },
+            output_language: self.take_output_language(),
             origin: Some(self.take.origin.clone()),
         }
     }
@@ -4139,6 +4158,14 @@ impl DictationEngine {
             scene: self.take.scene.as_ref().map(Scene::to_ref),
             // A voice edit rewrites with its own instruction (§19), never a preset.
             preset: (refined && self.status.kind == TakeKind::Dictation).then(|| self.take_preset().to_ref()),
+            // §21.7: a translation's differences from the recognised text teach the dictionary
+            // nothing; a take already in the output language was not translated and still does.
+            output_language: if refined && self.status.kind == TakeKind::Dictation {
+                let spoken = self.take_language();
+                self.take_output_language().filter(|code| crate::script::translates(&raw_text, spoken.as_deref(), code))
+            } else {
+                None
+            },
             origin: None,
             processed: None,
             corrected: None,
@@ -4926,8 +4953,8 @@ fn process_final_text(vocabulary: &Vocabulary, text: &str) -> (String, Vocabular
     (ruled.text, VocabularyHits { corrections: corrected.hits, rules: ruled.hits })
 }
 
-/// (ASR →) dictionary → (refine) → rules → inject, off the core task (docs/dictation.md §16.3).
-/// Every step reports back with the session id.
+/// (ASR →) dictionary → (refine, its Chinese in the take's script) → rules → inject, off the core
+/// task (docs/dictation.md §16.3, §21.7). Every step reports back with the session id.
 async fn run_pipeline(job: PipelineJob) {
     let PipelineJob { session, input, language, transcriber, refiner, refine_provider, refine_requested, hints, delivery, vocabulary, script, long, copy, tx } =
         job;
@@ -4957,7 +4984,7 @@ async fn run_pipeline(job: PipelineJob) {
     let cleaned = match (plan, refiner) {
         (steps::RefinePlan::Run, Some(refiner)) => {
             let _ = tx.send(Internal::Stage { session, stage: ProcessingStage::Refining }).await;
-            steps::run_refine(refiner.as_ref(), &corrected.text, &hints).await
+            steps::run_refine(refiner.as_ref(), &corrected.text, &hints, script).await
         }
         (steps::RefinePlan::Skip { failure }, _) => steps::CleanUp::skipped(&corrected.text, failure),
         (steps::RefinePlan::Run, None) => steps::CleanUp::skipped(&corrected.text, None),
@@ -8249,6 +8276,121 @@ mod tests {
         r.engine.stop().unwrap();
         let fx = r.run_to_terminal().await;
         assert!(matches!(phase(&fx), DictationPhase::Done { text, .. } if text == "营业时间：早上九点至下午五点。"), "{fx:?}");
+    }
+
+    fn with_output(script: ChineseScript, output_language: Option<&str>) -> ResolvedEngines {
+        let settings = EngineSettings { chinese_script: script, output_language: output_language.map(str::to_owned), ..EngineSettings::default() };
+        ResolvedEngines::resolve(&settings, &UserSecrets::default(), &TEST_BUILT_IN)
+    }
+
+    /// regression (docs/dictation.md §17, §21.7): the script was only applied to the recogniser's
+    /// text, before the clean-up, so a take the clean-up translated into Chinese (中英互译 of
+    /// English speech, or an output language of 中文) reached a Traditional user in Simplified,
+    /// the way models write Chinese by default (the research of 2026-12-22 found it in
+    /// `run_pipeline`). The clean-up's Chinese now gets the take's script when it was asked to
+    /// write Chinese, the dictionary's own spelling of a term excepted; a clean-up following the
+    /// speaker keeps what the model wrote (a scene may ask for the other script), and a take
+    /// written in another language, or in Japanese, is left as it came.
+    #[tokio::test(start_paused = true)]
+    async fn regression_a_take_translated_into_chinese_comes_out_in_the_chosen_script() {
+        let cases = [
+            ("translated into Chinese", ChineseScript::Traditional, Some("zh"), "明天下午三点开会，讨论接口设计。", "明天下午三點開會，討論接口設計。"),
+            ("following the speaker, as the model wrote it", ChineseScript::Traditional, None, "我们开会。", "我们开会。"),
+            ("into Simplified", ChineseScript::Simplified, Some("zh-tw"), "我們開會。", "我们开会。"),
+            ("kept as it is", ChineseScript::AsIs, Some("zh"), "我们開會。", "我们開會。"),
+            ("written in English", ChineseScript::Traditional, Some("en"), "Meet at 3 pm in 会议室 2.", "Meet at 3 pm in 会议室 2."),
+            ("written in Japanese", ChineseScript::Simplified, None, "明日の会議を開きます。", "明日の会議を開きます。"),
+        ];
+        for (case, script, output, answer, expect) in cases {
+            let mut r = rig(FakeAudio::speech(), FakeTranscriber::ok("let's meet"), Some(FakeRefiner::ok(answer)), FakeInjector::paste(), true);
+            r.engine.configure(&with_output(script, output));
+            r.start_open().await;
+            r.engine.stop().unwrap();
+            let fx = r.run_to_terminal().await;
+            assert!(matches!(phase(&fx), DictationPhase::Done { text, refined: true, .. } if text == expect), "{case}: {fx:?}");
+            assert_eq!(r.injector.injected(), vec![expect.to_owned()], "{case}");
+            assert_eq!(record(&fx).unwrap().raw_text, "let's meet", "{case}: the recognised text is kept");
+        }
+        // A dictionary term keeps the spelling the user gave it, in the other script too.
+        let mut r = rig(FakeAudio::speech(), FakeTranscriber::ok("taipei"), Some(FakeRefiner::ok("我在臺北開會。")), FakeInjector::paste(), true);
+        r.engine.configure(&with_output(ChineseScript::Simplified, Some("zh")));
+        r.engine.set_vocabulary(Arc::new(Vocabulary::compile(&[dict_entry("臺北", &[])], &[])));
+        r.start_open().await;
+        r.engine.stop().unwrap();
+        let fx = r.run_to_terminal().await;
+        assert!(matches!(phase(&fx), DictationPhase::Done { text, .. } if text == "我在臺北开会。"), "{fx:?}");
+    }
+
+    /// docs/dictation.md §21.7 (review 2026-12-22): the output language is the one of the take's
+    /// start, like the preset: switched while the take is refined, the history still names the
+    /// language the request asked for.
+    #[tokio::test]
+    async fn the_output_language_of_a_take_is_the_one_it_started_with() {
+        let refiner = FakeRefiner::held("We meet tomorrow.");
+        let mut r = rig(FakeAudio::speech(), FakeTranscriber::ok("我们明天开会"), Some(refiner), FakeInjector::paste(), true);
+        r.engine.configure(&with_output(ChineseScript::Simplified, Some("en")));
+        r.start_open().await;
+        r.engine.stop().unwrap();
+        let held = r.refiner.clone().unwrap();
+        wait_until(|| held.waiting() == 1).await;
+        r.engine.configure(&with_output(ChineseScript::Simplified, None));
+        held.release(1);
+        let fx = r.run_to_terminal().await;
+        assert_eq!(held.hints()[0].output_language.as_deref(), Some("en"));
+        assert_eq!(record(&fx).unwrap().output_language.as_deref(), Some("en"));
+    }
+
+    /// docs/dictation.md §21.7: the take's output language goes to the clean-up with its other
+    /// hints: the engines' setting, a scene's code instead, or none for a scene that keeps the
+    /// speaker's language (`source`). Without a clean-up nothing is translated.
+    #[tokio::test(start_paused = true)]
+    async fn the_take_asks_the_clean_up_for_its_output_language() {
+        use crate::scenes::{OUTPUT_LANGUAGE_SOURCE, SceneOverrides};
+        let mut r = rig(FakeAudio::speech(), FakeTranscriber::ok("好"), Some(FakeRefiner::ok("Good.")), FakeInjector::paste(), true);
+        r.engine.configure(&with_output(ChineseScript::Simplified, Some("en")));
+        let mut asked = Vec::new();
+        for overrides in [
+            None,
+            Some(SceneOverrides { output_language: Some(OUTPUT_LANGUAGE_SOURCE.into()), ..SceneOverrides::default() }),
+            Some(SceneOverrides { output_language: Some("ja".into()), ..SceneOverrides::default() }),
+            Some(SceneOverrides { refine_preset: Some(PresetId::Builtin(crate::presets::BuiltinPreset::Chat)), ..SceneOverrides::default() }),
+        ] {
+            let pinned = overrides.map(|o| {
+                let scene = scene_with("场景", &["x"], &[], o);
+                r.engine.set_scenes(Arc::new(vec![scene.clone()]));
+                scene.id
+            });
+            r.engine.set_pinned_scene(pinned);
+            r.start_open().await;
+            r.engine.stop().unwrap();
+            let fx = r.run_to_terminal().await;
+            assert!(matches!(phase(&fx), DictationPhase::Done { refined: true, .. }));
+            let output = r.refiner.as_ref().unwrap().hints().last().unwrap().output_language.clone();
+            assert_eq!(record(&fx).unwrap().output_language, output, "「好」 written in another language: a translation");
+            asked.push(output);
+            tokio::time::advance(DWELL).await;
+            assert_eq!(phase(&r.next().await), &DictationPhase::Idle);
+        }
+        assert_eq!(asked, [Some("en".to_owned()), None, Some("ja".to_owned()), Some("en".to_owned())]);
+        // A take already in the output language was not translated: the history does not say so,
+        // and its polish still teaches the dictionary (review 2026-12-22).
+        let mut zh = rig(FakeAudio::speech(), FakeTranscriber::ok("发到非书群"), Some(FakeRefiner::ok("发到飞书群。")), FakeInjector::paste(), true);
+        zh.engine.configure(&with_output(ChineseScript::Simplified, Some("zh")));
+        zh.start_open().await;
+        zh.engine.stop().unwrap();
+        let fx = zh.run_to_terminal().await;
+        assert_eq!(zh.refiner.as_ref().unwrap().hints()[0].output_language.as_deref(), Some("zh"));
+        assert_eq!(record(&fx).unwrap().output_language, None, "Chinese written in Chinese");
+        // The clean-up off: no request, and the text stays as recognised.
+        let mut off = rig(FakeAudio::speech(), FakeTranscriber::ok("好"), Some(FakeRefiner::ok("Good.")), FakeInjector::paste(), false);
+        let settings = EngineSettings { refine_enabled: false, output_language: Some("en".into()), ..EngineSettings::default() };
+        off.engine.configure(&ResolvedEngines::resolve(&settings, &UserSecrets::default(), &TEST_BUILT_IN));
+        off.start_open().await;
+        off.engine.stop().unwrap();
+        let fx = off.run_to_terminal().await;
+        assert!(matches!(phase(&fx), DictationPhase::Done { text, refined: false, .. } if text == "好"));
+        assert_eq!(off.refiner.as_ref().unwrap().calls(), 0);
+        assert_eq!(record(&fx).unwrap().output_language, None, "nothing was translated");
     }
 
     /// docs/dictation.md §17 on the live path: partials, committed sentences and the flush are

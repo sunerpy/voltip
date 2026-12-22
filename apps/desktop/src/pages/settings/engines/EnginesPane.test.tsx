@@ -2333,4 +2333,57 @@ describe("fallback models on the engines pages (docs/dictation.md §3.5)", () =>
     expect(await screen.findByTestId("fallback-llm")).toBeInTheDocument();
     expect(screen.queryByTestId("fallback-asr")).toBeNull();
   });
+
+  it("docs/dictation.md §21.7: 输出语言 writes output_language with the rest of the block unchanged, and says when the polish is off", async () => {
+    const user = userEvent.setup();
+    const { backend } = renderApp({ path: "/ai" });
+    const select = await screen.findByLabelText("输出语言");
+    expect(select).toHaveValue("");
+    expect(
+      within(select)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual([
+      "跟随原文",
+      "中文 · zh",
+      "English · en",
+      "日本語 · ja",
+      "한국어 · ko",
+      "Français · fr",
+      "Deutsch · de",
+      "Español · es",
+    ]);
+    expect(screen.getByTestId("output-language")).not.toHaveTextContent("AI 润色已关闭");
+    await user.selectOptions(select, "en");
+    await waitFor(() => {
+      expect(backend.peek().settings.engines).toEqual({
+        ...defaultEngineSettings(),
+        output_language: "en",
+      });
+    });
+    // Choosing the language in use sends nothing; 跟随原文 removes the key again.
+    const log = backend.log.length;
+    await user.selectOptions(screen.getByLabelText("输出语言"), "en");
+    expect(backend.log).toHaveLength(log);
+    await user.selectOptions(screen.getByLabelText("输出语言"), "");
+    await waitFor(() => {
+      expect(backend.peek().settings.engines).toEqual(defaultEngineSettings());
+    });
+    await user.click(screen.getByRole("switch", { name: /已开启/ }));
+    await waitFor(() => {
+      expect(screen.getByTestId("output-language")).toHaveTextContent(
+        "AI 润色已关闭：只有开启了 AI 润色的场景会按输出语言翻译。",
+      );
+    });
+  });
+
+  it("docs/dictation.md §21.7: a code the list does not offer stays selectable, named by its code", async () => {
+    renderApp({
+      path: "/ai",
+      mock: { settings: { engines: { ...defaultEngineSettings(), output_language: "eo" } } },
+    });
+    const select = await screen.findByLabelText("输出语言");
+    expect(select).toHaveValue("eo");
+    expect(within(select).getByRole("option", { name: "eo" })).toBeInTheDocument();
+  });
 });

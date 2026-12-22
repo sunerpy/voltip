@@ -39,6 +39,7 @@ pub(super) fn entry(text: &str) -> HistoryEntry {
         app: None,
         scene: None,
         preset: None,
+        output_language: None,
         origin: None,
         processed: None,
         corrected: None,
@@ -496,6 +497,25 @@ fn an_imported_file_round_trips_and_is_omitted_when_absent() {
     let without = serde_json::to_value(entry("听写")).unwrap();
     assert!(without.get("file").is_none(), "{without}");
     assert_eq!(serde_json::from_value::<HistoryEntry>(without).unwrap().file, None);
+}
+
+/// docs/dictation.md §21.7: the output language a take was written in is kept with it, left out of
+/// the JSON when there is none, and read back as a translated take by `recent_texts`.
+#[test]
+fn the_output_language_round_trips_and_marks_the_recent_text_translated() {
+    let english = HistoryEntry { output_language: Some("en".into()), ..entry("译成英文") };
+    let json = serde_json::to_value(&english).unwrap();
+    assert_eq!(json["output_language"], "en");
+    assert_eq!(serde_json::from_value::<HistoryEntry>(json).unwrap(), english);
+    let without = serde_json::to_value(entry("原文")).unwrap();
+    assert!(without.get("output_language").is_none(), "{without}");
+    let dir = tempfile::tempdir().unwrap();
+    let reader = HistoryReader::new(dir.path());
+    let mut store = HistoryStore::open(dir.path());
+    store.push(HistoryEntry { at_ms: 1, ..entry("原文") }, MAX_ENTRIES).unwrap();
+    store.push(HistoryEntry { at_ms: 2, ..english }, MAX_ENTRIES).unwrap();
+    let texts = reader.recent_texts(10).unwrap();
+    assert_eq!(texts.iter().map(|t| (t.raw_text.as_str(), t.translated)).collect::<Vec<_>>(), [("译成英文", true), ("原文", false)]);
 }
 
 /// docs/dictation.md §31: what the dictionary learns from (the suggestions, the MCP service's
@@ -1291,6 +1311,7 @@ fn recent_texts_are_the_newest_recognised_takes() {
             raw_text: "最新".into(),
             text: "最新。".into(),
             refined: true,
+            translated: false,
             vocabulary: VocabularyHits::default(),
             corrected: None,
             corrected_via: None

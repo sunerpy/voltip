@@ -53,6 +53,16 @@ pub struct Profile {
     pub scenes: Vec<Scene>,
 }
 
+/// A scene as the phones get it: without the overrides a phone released before them cannot read
+/// (`SceneOverrides` refuses unknown fields, so one new field would drop the whole profile, as the
+/// zh-tw locale did before PR #301). The phones show a scene's name only (docs/dictation.md §20.8):
+/// the output language (§21.7) stays on the computer.
+fn mirrored_scene(scene: &Scene) -> Scene {
+    let mut scene = scene.clone();
+    scene.overrides.output_language = None;
+    scene
+}
+
 impl Profile {
     /// The computer's settings now.
     pub fn new(
@@ -78,7 +88,7 @@ impl Profile {
             presets: presets.to_vec(),
             dictionary: dictionary.to_vec(),
             rules: rules.to_vec(),
-            scenes: scenes.to_vec(),
+            scenes: scenes.iter().map(mirrored_scene).collect(),
         }
     }
 
@@ -298,6 +308,21 @@ mod tests {
         let bytes = body.encode().unwrap();
         assert!(bytes.len() < 4 * 1024 * 1024, "{} bytes", bytes.len());
         assert_eq!(BulkBody::decode(&bytes).unwrap(), body);
+    }
+
+    /// regression (docs/dictation.md §21.7, review 2026-12-22): a phone released before the output
+    /// language reads scenes that refuse unknown fields; the computer's scenes reach it without the
+    /// field, and so without dropping the profile.
+    #[test]
+    fn regression_the_mirrored_scenes_carry_no_output_language() {
+        let mut scene = largest_profile().scenes.remove(0);
+        scene.overrides.output_language = Some("en".into());
+        let profile = Profile::new(&Settings::default(), &EngineStatus::default(), &[], &[], &[], std::slice::from_ref(&scene));
+        assert_eq!(profile.scenes[0].overrides.output_language, None);
+        assert_eq!(profile.scenes[0].overrides.prompt, scene.overrides.prompt, "the rest of the scene stays");
+        let mut bytes = Vec::new();
+        ciborium::into_writer(&profile, &mut bytes).unwrap();
+        assert!(!bytes.windows(b"output_language".len()).any(|w| w == b"output_language"), "no new key on the wire");
     }
 
     #[test]

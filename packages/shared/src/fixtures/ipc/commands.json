@@ -352,6 +352,7 @@
         "local_model": "paraformer-zh",
         "local_preview": true,
         "local_threads": 4,
+        "output_language": "en",
         "output_mode": "streaming_final",
         "provider_preview": false,
         "providers": {
@@ -595,6 +596,7 @@
         "overrides": {
           "chinese_script": "as_is",
           "language": "en",
+          "output_language": "en",
           "output_mode": "streaming_final",
           "prompt": "这是代码评审意见：保留代码标识符原样。",
           "refine_enabled": true,

@@ -85,6 +85,19 @@ describe("scenes as the core runs them (docs/dictation.md section 18)", () => {
     expect(isAutoLanguage("zh")).toBe(false);
   });
 
+  it("normalises a scene's output language as the core does: a code, source, or refused (section 21.7)", () => {
+    const withOutput = (output_language: string | null) =>
+      validateSceneDraft({ ...draft("a", ["x"]), overrides: { output_language } });
+    expect(withOutput(" EN ").overrides).toEqual({ output_language: "en" });
+    expect(withOutput("Source").overrides).toEqual({ output_language: "source" });
+    expect(withOutput(" ").overrides).toEqual({});
+    expect(withOutput(null).overrides).toEqual({});
+    for (const bad of ["auto", "en us", "-en", "x".repeat(17)])
+      expect(refusal({ ...draft("a", ["x"]), overrides: { output_language: bad } })).toContain(
+        "source = 跟随原文",
+      );
+  });
+
   it("refuses drafts past the limits with the core's words", () => {
     expect(refusal(draft("  ", ["x"]))).toBe("scenes: 场景名称不能为空");
     expect(refusal(draft("名".repeat(33), ["x"]))).toContain("最多 32 个字符（当前 33）");

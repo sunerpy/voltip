@@ -45,6 +45,12 @@ If AI polish times out on the phone, open the history entry and choose **Origina
 
 When a paired computer is online, **Where to transcribe** at the top of **Talk** is set to **Send to** and the computer's name, and the recording goes to the computer as described below; choose **Transcribe on the phone** to have the phone transcribe it instead. A recording keeps its route until it ends, even if a computer comes online or goes offline in the meantime.
 
+### Output language
+
+<StatusTag status="building" />
+
+**Output language** under **AI models and presets**, and in a scene, works as on the computer: with a language chosen, AI polish writes the takes the phone recognises in it. Recordings sent to the computer follow the computer's settings. See [Output language](/recognition/polish#output-language).
+
 ## Floating bubble
 
 The floating bubble is a talk button over other apps: in a chat or a notes app, hold it and speak, and the result is copied to the phone's clipboard; touch and hold the text field to paste it. The phone recognises the recording itself, as **Transcribe on the phone** on the **Talk** page does, with the phone's own speech model, AI polish and dictionary.

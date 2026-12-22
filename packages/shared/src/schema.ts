@@ -340,6 +340,10 @@ export const engineSettingsSchema = z.object({
   vad_trim: z.boolean().default(false),
   /** Script of every recogniser's Chinese text (§17); always serialised by the core. */
   chinese_script: chineseScriptSchema.default("simplified"),
+  /** 输出语言 (docs/dictation.md §21.7): the language code the AI clean-up writes every take in
+   *  (`en`, `ja`), whatever was spoken; absent (Rust omits it) or `source` = the speaker's own.
+   *  A take the clean-up does not run on is not translated. */
+  output_language: z.string().optional(),
   inject: injectModeSchema.default("paste"),
   /** What the clipboard holds after a paste (§14.3); Rust omits the default. */
   clipboard_after: clipboardAfterSchema.default("restore"),
@@ -1375,6 +1379,9 @@ export const MAX_CONTEXT_NAME_CHARS = 64;
 export const MAX_CONTEXT_TITLE_CHARS = 200;
 /** `SceneOverrides.language` meaning "no language hint for this take" (auto-detect). */
 export const LANGUAGE_AUTO = "auto";
+/** `SceneOverrides.output_language` meaning "this scene's takes keep the speaker's language"
+ *  (`voltip_core::scenes::OUTPUT_LANGUAGE_SOURCE`, docs/dictation.md §21.7). */
+export const OUTPUT_LANGUAGE_SOURCE = "source";
 
 /** The built-in scene categories (`voltip_core::scenes::BuiltinScene`, docs/dictation.md §18.10),
  *  in the order the desktop's list appends them. A built-in scene's `name` is its category. */
@@ -1416,6 +1423,9 @@ export const sceneOverridesSchema = z.object({
   chinese_script: chineseScriptSchema.nullable().optional(),
   /** Extra instruction for the LLM (≤ `MAX_SCENE_PROMPT_CHARS`, newlines allowed). */
   prompt: z.string().nullable().optional(),
+  /** The language the clean-up writes this scene's takes in (docs/dictation.md §21.7): a language
+   *  code, or `OUTPUT_LANGUAGE_SOURCE` to keep the speaker's language. */
+  output_language: z.string().nullable().optional(),
 });
 export type SceneOverrides = z.infer<typeof sceneOverridesSchema>;
 
@@ -2249,6 +2259,10 @@ export const historyEntrySchema = z.object({
   /** The preset the clean-up ran with (docs/dictation.md §21); absent when the text was not
    *  cleaned up, and in rows written before presets. */
   preset: presetRefSchema.optional(),
+  /** The language the clean-up was asked to write the text in (输出语言, docs/dictation.md §21.7);
+   *  absent when it kept the speaker's language. Such a text is a translation, which teaches the
+   *  dictionary nothing. */
+  output_language: z.string().optional(),
   /** A phone's take or text rather than this device's own (docs/dictation.md §20.6). */
   origin: entryOriginSchema.optional(),
   /** 用 AI 预设处理's result (docs/dictation.md §22); absent until it ran. */

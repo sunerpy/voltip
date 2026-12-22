@@ -1255,6 +1255,7 @@ export const zhTW: Messages = {
       },
       refineModel: "潤飾模型",
       preset: "AI 預設",
+      outputLanguage: "輸出語言",
       notRefined: "未潤飾",
       notRefinedBecause: "未潤飾 · {reason}",
       /** docs/dictation.md §30.6: whether the recognition's requests carried the glossary. */
@@ -2233,10 +2234,16 @@ export const zhTW: Messages = {
     chineseScript: {
       title: "中文字形",
       label: "中文字形",
-      note: "辨識結果裡的中文立即統一成所選字形，再做詞典糾正；不含漢字的文字不受影響。",
+      note: "辨識結果裡的中文立即統一成所選字形，再做詞典糾正；AI 潤飾和翻譯後的中文也按這個字形輸出，詞典裡的詞條保持原樣。不含漢字的文字不受影響。",
       simplified: "簡體",
       traditional: "繁體",
       asIs: "保持原樣",
+    },
+    outputLanguage: {
+      label: "輸出語言",
+      help: "AI 潤飾時把文字寫成所選語言，說的是其他語言時一併翻譯；人名、程式碼和網址保持原樣。情境可以單獨設定。",
+      source: "跟隨原文",
+      needsRefine: "AI 潤飾已關閉：只有開啟了 AI 潤飾的情境會按輸出語言翻譯。",
     },
   },
   language: {
@@ -2246,6 +2253,9 @@ export const zhTW: Messages = {
     yue: "粵語 · yue",
     ja: "日本語 · ja",
     ko: "한국어 · ko",
+    fr: "Français · fr",
+    de: "Deutsch · de",
+    es: "Español · es",
   },
   model: {
     state: {
@@ -3318,6 +3328,7 @@ export const zhTW: Messages = {
         output: "輸出：{mode}",
         language: "語言：{language}",
         script: "字形：{script}",
+        outputLanguage: "輸出語言：{language}",
         prompt: "有補充要求",
       },
       confirmRemove: {
@@ -3979,6 +3990,8 @@ export const zhTW: Messages = {
     outputMode: "輸出方式",
     language: "語言",
     script: "中文字形",
+    outputLanguage: "輸出語言",
+    outputLanguageRefineOff: "這個情境不進行 AI 潤飾，輸出語言不會生效",
     prompt: "給 AI 的補充要求",
     promptHelp: "只在 AI 潤飾時傳送，例如「這是聊天訊息：口語化，句末不加句號」。",
     promptCount: "{n} / {max}",

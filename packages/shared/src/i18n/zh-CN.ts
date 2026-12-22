@@ -1254,6 +1254,8 @@ export const zhCN = {
       },
       refineModel: "润色模型",
       preset: "AI 预设",
+      /** docs/dictation.md §21.7: the language the polish wrote the take in. */
+      outputLanguage: "输出语言",
       notRefined: "未润色",
       notRefinedBecause: "未润色 · {reason}",
       /** docs/dictation.md §30.6: whether the recognition's requests carried the glossary. */
@@ -2230,10 +2232,17 @@ export const zhCN = {
     chineseScript: {
       title: "中文字形",
       label: "中文字形",
-      note: "识别结果里的中文立即统一成所选字形，再做词典纠正；不含汉字的文本不受影响。",
+      note: "识别结果里的中文立即统一成所选字形，再做词典纠正；AI 润色和翻译后的中文也按这个字形输出，词典里的词条保持原样。不含汉字的文本不受影响。",
       simplified: "简体",
       traditional: "繁体",
       asIs: "保持原样",
+    },
+    /** docs/dictation.md §21.7. */
+    outputLanguage: {
+      label: "输出语言",
+      help: "AI 润色时把文字写成所选语言，说的是其他语言时一并翻译；人名、代码和网址保持原样。场景可以单独设置。",
+      source: "跟随原文",
+      needsRefine: "AI 润色已关闭：只有开启了 AI 润色的场景会按输出语言翻译。",
     },
   },
   language: {
@@ -2243,6 +2252,9 @@ export const zhCN = {
     yue: "粤语 · yue",
     ja: "日本語 · ja",
     ko: "한국어 · ko",
+    fr: "Français · fr",
+    de: "Deutsch · de",
+    es: "Español · es",
   },
   model: {
     state: {
@@ -3316,6 +3328,7 @@ export const zhCN = {
         output: "输出：{mode}",
         language: "语言：{language}",
         script: "字形：{script}",
+        outputLanguage: "输出语言：{language}",
         prompt: "有补充要求",
       },
       confirmRemove: {
@@ -3975,6 +3988,9 @@ export const zhCN = {
     outputMode: "输出方式",
     language: "语言",
     script: "中文字形",
+    outputLanguage: "输出语言",
+    /** docs/dictation.md §21.7: the output language is part of the polish. */
+    outputLanguageRefineOff: "这个场景不进行 AI 润色，输出语言不会生效",
     prompt: "给 AI 的补充要求",
     promptHelp: "只在 AI 润色时发送，例如「这是聊天消息：口语化，句末不加句号」。",
     promptCount: "{n} / {max}",

@@ -541,7 +541,7 @@ impl Service {
         let refiner = state.refiner.as_ref().filter(|_| recipe.refine);
         let cleaned = match steps::plan_refine_for(state.engines.llm_provider, refiner.is_some(), recipe.refine, long_take, &corrected.text) {
             steps::RefinePlan::Run => match refiner {
-                Some(refiner) => steps::run_refine(refiner.as_ref(), &corrected.text, &recipe.hints).await,
+                Some(refiner) => steps::run_refine(refiner.as_ref(), &corrected.text, &recipe.hints, recipe.script).await,
                 None => steps::CleanUp::skipped(&corrected.text, None),
             },
             steps::RefinePlan::Skip { failure } => steps::CleanUp::skipped(&corrected.text, failure),

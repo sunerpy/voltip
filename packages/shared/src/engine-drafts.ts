@@ -6,7 +6,7 @@
 import { zhT, type Messages, type TFunction } from "./i18n";
 import type { Backend } from "./backend";
 import { asrStreams, glossaryRoute } from "./providers";
-import { isStreamingOutputMode } from "./schema";
+import { isStreamingOutputMode, OUTPUT_LANGUAGE_SOURCE } from "./schema";
 import type {
   ChatOptions,
   ChatThinking,
@@ -738,6 +738,44 @@ export function languageOptions(t: TFunction = zhT.t): { value: string; label: s
     value,
     label: value === "" ? t("language.auto") : t(`language.${value}`),
   }));
+}
+
+/** The languages 输出语言 offers (docs/dictation.md §21.7), in the list's order. */
+export const OUTPUT_LANGUAGE_CODES = ["zh", "en", "ja", "ko", "fr", "de", "es"] as const;
+export type OutputLanguageCode = (typeof OUTPUT_LANGUAGE_CODES)[number];
+
+/** An output language's name: the language's own for the listed codes (中文 · zh, English · en),
+ *  跟随原文 for none or `source`, the code itself for anything else the core accepted. */
+export function outputLanguageName(code: string | null | undefined, t: TFunction = zhT.t): string {
+  if (code == null || code === "" || code === OUTPUT_LANGUAGE_SOURCE)
+    return t("engines.outputLanguage.source");
+  for (const known of OUTPUT_LANGUAGE_CODES) if (known === code) return t(`language.${known}`);
+  return code;
+}
+
+/** 输出语言 choices: 跟随原文 (`""`, no setting), then the listed languages, and `current` when the
+ *  settings hold another code (a settings file edited by hand) so the select still shows it. */
+export function outputLanguageOptions(
+  t: TFunction = zhT.t,
+  current = "",
+): { value: string; label: string }[] {
+  const out = [
+    { value: "", label: t("engines.outputLanguage.source") },
+    ...OUTPUT_LANGUAGE_CODES.map((value) => ({ value, label: t(`language.${value}`) })),
+  ];
+  if (current !== "" && current !== OUTPUT_LANGUAGE_SOURCE && !out.some((o) => o.value === current))
+    out.push({ value: current, label: current });
+  return out;
+}
+
+/** `settings` with 输出语言 set to `code` (docs/dictation.md §21.7); `""` or `source` removes the
+ *  key: following the speaker is the default, which the core does not write. */
+export function withOutputLanguage(settings: EngineSettings, code: string): EngineSettings {
+  const { output_language: _old, ...rest } = settings;
+  const clean = code.trim();
+  return clean.length > 0 && clean !== OUTPUT_LANGUAGE_SOURCE
+    ? { ...rest, output_language: clean }
+    : rest;
 }
 
 /** The steps of `provider`'s 配置方法 in the language of `messages` (docs/dictation.md §3.16), in

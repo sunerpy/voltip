@@ -732,6 +732,23 @@ describe("MockBackend dictation pipeline (docs/dictation.md §2)", () => {
     expect(await take()).toMatchObject({ phase: "done", via: "paste" });
   });
 
+  it("docs/dictation.md §21.7: 输出语言 is kept as a code and refused as the core refuses it", async () => {
+    const backend = new MockBackend({ now: () => clock, history: [] });
+    const events = collect(backend);
+    await backend.invoke("settings_set_engines", {
+      engines: { ...defaultEngineSettings(), output_language: "en" },
+    });
+    expect(backend.peek().settings.engines.output_language).toBe("en");
+    for (const bad of ["auto", "en us"])
+      await backend.invoke("settings_set_engines", {
+        engines: { ...defaultEngineSettings(), output_language: bad },
+      });
+    const errors = events.flatMap((e) => (e.type === "error" ? [e.message] : []));
+    expect(errors).toHaveLength(2);
+    expect(errors[0]).toMatch(/^output_language: 输出语言「auto」无效/);
+    expect(backend.peek().settings.engines.output_language).toBe("en");
+  });
+
   it("regression (PR #272 review): a saved dwell outside the range is kept when another engine setting changes", async () => {
     // A settings file edited by hand loads as it is; every engine block the window saves carries
     // the number, so refusing it would refuse every other engine setting too. (The saved number

@@ -1,6 +1,7 @@
 import {
   type AppRef,
   MAX_SCENE_PROMPT_CHARS,
+  OUTPUT_LANGUAGE_SOURCE,
   type Scene,
   type SceneEditorDraft,
   type SceneEditorProblems,
@@ -16,6 +17,7 @@ import {
   sceneEditorProblems,
   sceneLabel,
   sceneLanguageChoices,
+  sceneOutputLanguageChoices,
   sceneOutputModeChoices,
   scenePresetChoices,
   scenePromptChars,
@@ -214,6 +216,12 @@ export function SceneEditor({
     draft.refine === "on" || (draft.refine === "" && state.settings.engines.refine_enabled);
   const polishDropped =
     liveInject && polishes && (draft.outputMode === "live_inject" || draft.refine === "on");
+  // docs/dictation.md §21.7: the output language is written by the polish; without it the scene's
+  // language has no effect (said when the scene sets one).
+  const translationDropped =
+    !polishes &&
+    draft.outputLanguage.trim() !== "" &&
+    draft.outputLanguage.trim() !== OUTPUT_LANGUAGE_SOURCE;
   const chars = scenePromptChars(draft.prompt);
 
   return (
@@ -475,6 +483,25 @@ export function SceneEditor({
                 update({ script });
               }}
             />
+            <div className="flex flex-col gap-1">
+              <Select
+                label={t("sceneEditor.outputLanguage")}
+                size="sm"
+                value={draft.outputLanguage}
+                options={sceneOutputLanguageChoices(draft.outputLanguage, t)}
+                onChange={(outputLanguage) => {
+                  update({ outputLanguage });
+                }}
+                data-testid="scene-output-language"
+                // Language names are endonyms (中文 · zh, Français · fr) in every locale.
+                data-endonyms=""
+              />
+              {translationDropped && (
+                <span className="text-[12px] text-warning" data-testid="scene-output-language-note">
+                  {t("sceneEditor.outputLanguageRefineOff")}
+                </span>
+              )}
+            </div>
           </div>
           <div className="flex flex-col gap-1">
             <Textarea

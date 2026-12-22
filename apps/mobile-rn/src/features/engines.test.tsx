@@ -450,6 +450,33 @@ describe("the service in use", () => {
     });
   });
 
+  it("docs/dictation.md §21.7: sets the output language on the AI page, and says when the polish is off", async () => {
+    const { backend } = await renderApp();
+    await openTab("settings");
+    await fireEvent.press(await screen.findByTestId("settings-ai"));
+    const row = await screen.findByTestId("output-language");
+    expect(row).toHaveTextContent(/跟随原文/);
+    expect(screen.queryByTestId("output-language-off")).toBeNull();
+    await fireEvent.press(row);
+    await fireEvent.press(await screen.findByTestId("output-language-option-en"));
+    await waitFor(() => {
+      expect(backend.peek().settings.engines.output_language).toBe("en");
+    });
+    const invoke = jest.spyOn(backend, "invoke");
+    await fireEvent.press(screen.getByTestId("output-language"));
+    await fireEvent.press(await screen.findByTestId("output-language-option-en"));
+    expect(invoke).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByTestId("output-language"));
+    await fireEvent.press(await screen.findByTestId("output-language-option-"));
+    await waitFor(() => {
+      expect(backend.peek().settings.engines.output_language).toBeUndefined();
+    });
+    await fireEvent.press(screen.getByTestId("refine-toggle"));
+    expect(await screen.findByTestId("output-language-off")).toHaveTextContent(
+      "AI 润色已关闭：只有开启了 AI 润色的场景会按输出语言翻译。",
+    );
+  });
+
   it("changes the Chinese script, and asks nothing for the one already chosen", async () => {
     const { backend } = await renderApp();
     await openTab("settings");

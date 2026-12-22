@@ -181,6 +181,12 @@ pub struct HistoryEntry {
     /// absent when the text was not cleaned up, and in entries written before presets.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preset: Option<PresetRef>,
+    /// The language the clean-up was asked to write the text in (输出语言, docs/dictation.md §21.7);
+    /// absent when it kept the speaker's language, when the text was not cleaned up, and in entries
+    /// written before it. Such a text is a translation: its differences from `raw_text` teach the
+    /// dictionary nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_language: Option<String>,
     /// A phone's take or text rather than this device's own (docs/dictation.md §20.6); absent for
     /// the device's own takes and in entries written before it.
     #[serde(default, skip_serializing_if = "Option::is_none")]

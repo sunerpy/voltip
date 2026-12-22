@@ -18,6 +18,7 @@ import {
   ruleNameFor,
   shortForm,
   snippetParts,
+  takeEditPairs,
   takePolishPairs,
   tapPiece,
   textMarks,
@@ -199,6 +200,34 @@ describe("the polish's own replacements (takePolishPairs)", () => {
     expect(prefillFor(target ?? fail())).toEqual({ kind: "dictionary", heard: "非书", term: "" });
     // Not polished and nothing fired: still none.
     expect(takePolishPairs({ ...take, vocabulary: undefined }, [], [])).toEqual([]);
+  });
+
+  it("regression (docs/dictation.md §21.7): a translated take has no 润色时已改正 marks and teaches nothing from a correction", () => {
+    // The research of 2026-12-22: 中英互译 and an output language put another language's words in
+    // place of the recognised ones, and each run read as a replacement the polish made.
+    const take = {
+      at_ms: 100,
+      raw_text: "我们明天开会",
+      text: "We meet tomorrow.",
+      refined: true,
+    };
+    expect(takePolishPairs(take, [], [])).toEqual([
+      expect.objectContaining({ heard: "我们明天开会", polished: "We meet tomorrow" }),
+    ]);
+    expect(takePolishPairs({ ...take, output_language: "en" }, [], [])).toEqual([]);
+    // A word the translation kept as recognised, which the user then corrected: from a recognised
+    // take that is a correction of what was heard; from a translation it is not.
+    const corrected = {
+      at_ms: 100,
+      raw_text: "我们用 Vltip 开会",
+      text: "We use Vltip for the meeting.",
+      refined: true,
+      corrected: { text: "We use Voltip for the meeting.", at_ms: 200, via: "selection" as const },
+    };
+    expect(takeEditPairs(corrected, [], [])).toEqual([
+      expect.objectContaining({ heard: "Vltip", polished: "Voltip" }),
+    ]);
+    expect(takeEditPairs({ ...corrected, output_language: "en" }, [], [])).toEqual([]);
   });
 
   it("regression: in a polished take a rule's change is left out and the polish's own stays", () => {

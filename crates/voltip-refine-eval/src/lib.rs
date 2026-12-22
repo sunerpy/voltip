@@ -221,6 +221,7 @@ pub fn hints(sample: &Sample) -> RefineHints {
         language,
         preset: TakePreset::Builtin(preset),
         context: RefineContext { app_name: sample.app.clone().filter(|_| sharing.app_name), window_title: sample.window_title.clone(), instruction },
+        output_language: None,
         origin: None,
     }
 }

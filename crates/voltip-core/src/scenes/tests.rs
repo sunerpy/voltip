@@ -52,6 +52,7 @@ fn drafts_are_normalised() {
         language: Some(" ZH-Hans ".into()),
         chinese_script: Some(ChineseScript::Traditional),
         prompt: Some("  第一行\r\n第二行\r第三行\t。 \n".into()),
+        output_language: Some(" EN ".into()),
     };
     let v = validate_scene_draft(&d).unwrap();
     assert_eq!(v.name, "聊天");
@@ -64,15 +65,43 @@ fn drafts_are_normalised() {
         (Some(true), Some(PresetId::Builtin(BuiltinPreset::Punctuation)), Some(OutputMode::StreamingFinal))
     );
     assert_eq!(v.overrides.chinese_script, Some(ChineseScript::Traditional));
+    assert_eq!(v.overrides.output_language.as_deref(), Some("en"));
     assert_eq!(validate_scene_draft(&v).unwrap(), v, "the normalised form is a fixed point");
     let mut blank = draft("a", &["x"], &[]);
     blank.overrides.language = Some("  ".into());
     blank.overrides.prompt = Some(" \r\n ".into());
+    blank.overrides.output_language = Some(" ".into());
     let v = validate_scene_draft(&blank).unwrap();
     assert!(v.overrides.is_empty(), "blank language and prompt follow the global setting: {:?}", v.overrides);
     let mut auto = draft("a", &["x"], &[]);
     auto.overrides.language = Some("AUTO".into());
     assert_eq!(validate_scene_draft(&auto).unwrap().overrides.language.as_deref(), Some(LANGUAGE_AUTO));
+}
+
+/// docs/dictation.md §21.7: a scene's output language is a language code, or `source` for takes
+/// that keep the speaker's language whatever the global setting says; `auto` is a recognition
+/// hint, not an output language, and a malformed code is refused with the reason.
+#[test]
+fn the_output_language_override_is_a_code_or_source() {
+    let with = |raw: &str| {
+        let mut d = draft("a", &["x"], &[]);
+        d.overrides.output_language = Some(raw.into());
+        validate_scene_draft(&d)
+    };
+    assert_eq!(with(" Source ").unwrap().overrides.output_language.as_deref(), Some(OUTPUT_LANGUAGE_SOURCE));
+    assert_eq!(with("ja").unwrap().overrides.output_language.as_deref(), Some("ja"));
+    for bad in ["auto", "en us", "-en", &"x".repeat(17)] {
+        let e = with(bad).unwrap_err().to_string();
+        assert!(e.starts_with("scenes: 输出语言") && e.contains("source = 跟随原文"), "{bad}: {e}");
+    }
+    assert_eq!(clean_output_language("  "), Ok(None));
+    assert_eq!(clean_output_language("ZH-tw"), Ok(Some("zh-tw".to_owned())));
+    let d: SceneDraft = serde_json::from_str(r#"{"name":"a","match":{"apps":["x"]},"overrides":{"output_language":"en"}}"#).unwrap();
+    assert_eq!(d.overrides.output_language.as_deref(), Some("en"));
+    assert_eq!(
+        serde_json::to_string(&SceneOverrides { output_language: Some("en".into()), ..SceneOverrides::default() }).unwrap(),
+        r#"{"output_language":"en"}"#
+    );
 }
 
 /// Every limit of §18.1 refuses with a Chinese reason behind the `scenes:` prefix.

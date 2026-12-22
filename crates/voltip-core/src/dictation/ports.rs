@@ -768,6 +768,9 @@ pub struct RefineHints {
     pub preset: TakePreset,
     /// Where the text is going and what the scene asks for.
     pub context: RefineContext,
+    /// The language the answer is written in (docs/dictation.md §21.7): the scene's, else the
+    /// engines' 输出语言; `None` keeps the speaker's language.
+    pub output_language: Option<String>,
     /// Where the take came from, for the usage record (docs/dictation.md §27); `None`: the
     /// metering's default (this device, or the local speech service).
     pub origin: Option<crate::usage::UsageOrigin>,

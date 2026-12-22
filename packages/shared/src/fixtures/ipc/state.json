@@ -46,6 +46,7 @@
       "output_mode": "whole_take",
       "vad_trim": false,
       "chinese_script": "simplified",
+      "output_language": "en",
       "inject": "paste",
       "clipboard_after": "keep",
       "switched_window": "paste_here",
@@ -1813,7 +1814,8 @@
         "output_mode": "streaming_final",
         "language": "en",
         "chinese_script": "as_is",
-        "prompt": "这是代码评审意见：保留代码标识符原样。"
+        "prompt": "这是代码评审意见：保留代码标识符原样。",
+        "output_language": "en"
       },
       "created_at_ms": 1758614200000,
       "updated_at_ms": 1758697000000

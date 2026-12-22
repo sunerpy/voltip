@@ -22,6 +22,7 @@ import {
   phoneHistoryText,
   prefillFor,
   presetLabel,
+  outputLanguageName,
   presetRefLabel,
   refineModelText,
   sceneLabel,
@@ -490,6 +491,13 @@ export function Entry() {
             <FactRow
               label={t("history.detail.preset")}
               value={presetRefLabel(entry.preset, locale)}
+            />
+          )}
+          {/* docs/dictation.md §21.7: the polish wrote the take in this language. */}
+          {!sent && entry.output_language !== undefined && (
+            <FactRow
+              label={t("history.detail.outputLanguage")}
+              value={outputLanguageName(entry.output_language, t)}
             />
           )}
           {!sent && entry.scene !== undefined && (

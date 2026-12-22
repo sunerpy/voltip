@@ -22,6 +22,12 @@ Scenes are matched in the order of the list; move a more specific scene above a 
 
 The overlay shows the name of the scene that applies, and each history entry records the app and the scene.
 
+## Output language
+
+<StatusTag status="building" />
+
+A scene's overrides also include **Output language**: follow the global setting, **Same as spoken** (no translation in this scene), or a language. The text is translated only when the scene polishes it; if the scene turns AI polish off, the editor says that its output language has no effect. See [Output language](/recognition/polish#output-language).
+
 ## How apps are recognised
 
 | Platform | App name used |

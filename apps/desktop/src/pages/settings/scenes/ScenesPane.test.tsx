@@ -320,6 +320,56 @@ describe("Settings · 场景 (docs/dictation.md section 18)", () => {
     );
   });
 
+  it("docs/dictation.md §21.7: a scene sets its own output language, the editor says when its polish is off, and the card names it", async () => {
+    const user = userEvent.setup();
+    const { backend } = renderApp({
+      path: "/settings/scene",
+      mock: { ...NO_BUILTIN, scenes: [CHAT, GITHUB] },
+    });
+    const { pane } = await scenesPane();
+    const invoke = vi.spyOn(backend, "invoke");
+    await user.click(within(pane).getByRole("button", { name: "编辑 聊天" }));
+    const editor = await screen.findByRole("dialog", { name: "编辑场景" });
+    const overrides = within(editor).getByTestId("scene-editor-overrides");
+    const output = within(overrides).getByRole("combobox", { name: "输出语言" });
+    expect(output).toHaveDisplayValue("跟随全局");
+    expect(
+      within(output)
+        .getAllByRole("option")
+        .map((o) => o.textContent)
+        .slice(0, 4),
+    ).toEqual(["跟随全局", "跟随原文", "中文 · zh", "English · en"]);
+    // 跟随原文 translates nothing, so it needs no note even with the polish off.
+    await user.selectOptions(output, "跟随原文");
+    expect(within(editor).queryByTestId("scene-output-language-note")).toBeNull();
+    await user.selectOptions(output, "English · en");
+    expect(within(editor).getByTestId("scene-output-language-note")).toHaveTextContent(
+      "这个场景不进行 AI 润色，输出语言不会生效",
+    );
+    await user.selectOptions(within(overrides).getByRole("combobox", { name: "AI 润色" }), "开");
+    expect(within(editor).queryByTestId("scene-output-language-note")).toBeNull();
+    await user.click(within(editor).getByRole("button", { name: /保存/ }));
+    expect(invoke).toHaveBeenLastCalledWith("scenes_update", {
+      id: CHAT_ID,
+      scene: {
+        name: "聊天",
+        enabled: true,
+        match: { apps: ["slack", "wechat"], title_contains: [] },
+        overrides: {
+          refine_enabled: true,
+          refine_preset: "punctuation",
+          output_language: "en",
+          prompt: "口语化",
+        },
+      },
+    });
+    await waitFor(() => {
+      expect(
+        within(within(pane).getByRole("article", { name: "聊天" })).getByTestId("scene-summary"),
+      ).toHaveTextContent("AI 润色 开 · AI 预设：只加标点 · 输出语言：English · en · 有补充要求");
+    });
+  });
+
   it("regression: the editor refuses a duplicate name and a long prompt before sending, shows the core's refusal and stays open; editing sends scenes_update with the id and the untouched overrides; Esc closes only the editor", async () => {
     const user = userEvent.setup();
     const { backend } = renderApp({

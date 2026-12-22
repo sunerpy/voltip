@@ -1218,6 +1218,7 @@ export const en: Messages = {
       },
       refineModel: "Polish model",
       preset: "AI preset",
+      outputLanguage: "Output language",
       notRefined: "Not polished",
       notRefinedBecause: "Not polished · {reason}",
       glossary: {
@@ -2205,10 +2206,17 @@ export const en: Messages = {
     chineseScript: {
       title: "Chinese script",
       label: "Chinese script",
-      note: "Chinese in every recognition result is brought to the chosen script right away, before the dictionary corrections; text without Chinese characters is left alone.",
+      note: "Chinese in every recognition result is brought to the chosen script right away, before the dictionary corrections; Chinese written by AI polish or a translation comes out in it too, and dictionary terms keep their spelling. Text without Chinese characters is left alone.",
       simplified: "Simplified",
       traditional: "Traditional",
       asIs: "As recognised",
+    },
+    outputLanguage: {
+      label: "Output language",
+      help: "AI polish writes the text in this language and translates whatever was spoken in another; names, code and web addresses stay as they are. A scene can set its own.",
+      source: "Same as spoken",
+      needsRefine:
+        "AI polish is off: only scenes that turn it on translate into the output language.",
     },
   },
   language: {
@@ -2218,6 +2226,9 @@ export const en: Messages = {
     yue: "粤语 · yue",
     ja: "日本語 · ja",
     ko: "한국어 · ko",
+    fr: "Français · fr",
+    de: "Deutsch · de",
+    es: "Español · es",
   },
   model: {
     state: {
@@ -3307,6 +3318,7 @@ export const en: Messages = {
         output: "Output: {mode}",
         language: "Language: {language}",
         script: "Script: {script}",
+        outputLanguage: "Output language: {language}",
         prompt: "Extra instruction",
       },
       confirmRemove: {
@@ -4001,6 +4013,8 @@ export const en: Messages = {
     outputMode: "Output mode",
     language: "Language",
     script: "Chinese script",
+    outputLanguage: "Output language",
+    outputLanguageRefineOff: "This scene is not polished, so its output language has no effect",
     prompt: "Extra instruction for the AI",
     promptHelp:
       "Sent only with AI polish, for example “This is a chat message: casual, no full stop at the end”.",

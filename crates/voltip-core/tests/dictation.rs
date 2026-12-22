@@ -89,6 +89,31 @@ async fn wait_phase(node: &mut Node, mut pred: impl FnMut(&DictationPhase) -> bo
     .await
 }
 
+/// docs/dictation.md §21.7 (review 2026-12-22): an output language edited by hand into the settings
+/// file is not refused again with every other engine change the window saves (the window sends the
+/// whole block), as the dwell is not (PR #272); the takes run with it as 跟随原文.
+#[tokio::test]
+async fn regression_a_saved_output_language_is_not_checked_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let saved = EngineSettings { output_language: Some("zh_TW".into()), ..remote_engines() };
+    SettingsStore::new(dir.path()).save(&Settings { relay_enabled: false, engines: saved.clone(), ..Settings::default() }).unwrap();
+    let mut cfg = CoreConfig::new(dir.path().to_path_buf());
+    cfg.default_device_name = "Dictation Test".into();
+    let (handle, events) =
+        AppCore::start_with(cfg, Arc::new(MemorySecretStore::new()), ports(Arc::new(AtomicUsize::new(0)), Arc::new(FakeInjector::paste()))).unwrap();
+    let mut node = Node { handle, events };
+    wait(&mut node, |e| matches!(e, CoreEvent::Ready { .. }).then_some(())).await;
+    let changed = EngineSettings { refine_enabled: false, ..saved };
+    node.handle.send(CoreCommand::SetEngines(changed.clone())).await.unwrap();
+    let settings = wait(&mut node, |e| match e {
+        CoreEvent::Settings(s) if !s.engines.refine_enabled => Some(Ok(s.engines.clone())),
+        CoreEvent::Error(m) => Some(Err(m.clone())),
+        _ => None,
+    })
+    .await;
+    assert_eq!(settings, Ok(changed), "another change goes through with the saved value");
+}
+
 #[tokio::test]
 async fn pipeline_history_secrets_and_engines_through_the_core() {
     let dir = tempfile::tempdir().unwrap();
@@ -180,6 +205,11 @@ async fn pipeline_history_secrets_and_engines_through_the_core() {
     wait(&mut node, |e| if let CoreEvent::Error(m) = e { m.contains("llm_provider").then_some(()) } else { None }).await;
     node.handle.send(CoreCommand::SetEngines(EngineSettings { local_threads: Some(0), ..remote_engines() })).await.unwrap();
     wait(&mut node, |e| if let CoreEvent::Error(m) = e { m.contains("local_threads").then_some(()) } else { None }).await;
+    // docs/dictation.md §21.7: 输出语言 is a language code or `source`.
+    for bad in ["auto", "en us"] {
+        node.handle.send(CoreCommand::SetEngines(EngineSettings { output_language: Some(bad.into()), ..remote_engines() })).await.unwrap();
+        wait(&mut node, |e| if let CoreEvent::Error(m) = e { m.contains("output_language").then_some(()) } else { None }).await;
+    }
     // docs/dictation.md §2: 插入后提示显示时长 is a number of ms from 300 to 10 000.
     for ms in [0, 100, 299, 10_001] {
         node.handle.send(CoreCommand::SetEngines(EngineSettings { done_dwell_ms: ms, ..remote_engines() })).await.unwrap();
@@ -192,6 +222,7 @@ async fn pipeline_history_secrets_and_engines_through_the_core() {
         )]
         .into(),
         language: Some("zh".into()),
+        output_language: Some("en".into()),
         inject: InjectMode::ClipboardOnly,
         refine_enabled: false,
         // A number of the user's own, past the old longest choice of 4 s, is taken and kept

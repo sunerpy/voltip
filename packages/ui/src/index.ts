@@ -59,6 +59,7 @@ export * from "./features/engines/ProviderCard";
 export * from "./features/engines/CredentialFields";
 export * from "./features/engines/ProviderMark";
 export * from "./features/engines/ChineseScript";
+export * from "./features/engines/OutputLanguage";
 export * from "./features/engines/FallbackSection";
 export * from "./features/engines/ServiceSummary";
 export * from "./features/engines/RefineNotice";

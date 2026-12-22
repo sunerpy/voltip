@@ -9,8 +9,9 @@
 //! * [`RefineClient`] — one reqwest client; [`RefineClient::refine`] sends the 校对 prompt plus
 //!   the raw transcript at `temperature 0.2` and returns a cleaned [`Refined`];
 //!   [`RefineClient::refine_with`] takes the whole [`PromptHints`]: the take's preset and language,
-//!   the user's dictionary terms ([`GLOSSARY_CLAUSE`]) and the take's context — app, window title,
-//!   scene instruction ([`CONTEXT_CLAUSE`], [`INSTRUCTION_CLAUSE`], docs/dictation.md §18.5).
+//!   the user's dictionary terms ([`GLOSSARY_CLAUSE`]), the output language
+//!   ([`output_language_block`], §21.7) and the take's context — app, window title, scene
+//!   instruction ([`CONTEXT_CLAUSE`], [`INSTRUCTION_CLAUSE`], docs/dictation.md §18.5).
 //! * [`RefineClient::edit`] — the voice edit (docs/dictation.md §19): [`EDIT_SYSTEM_PROMPT`] plus
 //!   the selection and the spoken instruction in two blocks tagged with a per-request suffix
 //!   ([`edit_user_message`]), `max_tokens` from [`edit_token_budget`], a cut-off answer refused as
@@ -41,6 +42,6 @@ pub use error::{RefineError, is_quota_exhausted};
 pub use presets::{BUILTIN_OUTPUT_CAP, MIN_OUTPUT_TOKENS, OUTPUT_CONTRACT, Preset, USER_OUTPUT_CAP, output_token_budget};
 pub use prompt::{
     CONTEXT_CLAUSE, EDIT_CONTEXT_CLAUSE, EDIT_GLOSSARY_CLAUSE, EDIT_REMINDER, EDIT_SYSTEM_PROMPT, GLOSSARY_CLAUSE, INSTRUCTION_CLAUSE, MAX_CONTEXT_NAME_CHARS,
-    MAX_CONTEXT_TITLE_CHARS, MAX_INSTRUCTION_CHARS, PromptContext, PromptHints, TEMPERATURE, clean_context_line, edit_nonce, edit_system_prompt,
-    edit_user_message, system_prompt,
+    MAX_CONTEXT_TITLE_CHARS, MAX_INSTRUCTION_CHARS, MAX_OUTPUT_LANGUAGE_CHARS, OUTPUT_LANGUAGE_HEAD, PromptContext, PromptHints, TEMPERATURE,
+    clean_context_line, edit_nonce, edit_system_prompt, edit_user_message, output_language_block, output_language_name, system_prompt,
 };

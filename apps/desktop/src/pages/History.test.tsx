@@ -294,6 +294,30 @@ describe("History page", () => {
     expect(await screen.findByText("未润色 · 服务繁忙")).toBeInTheDocument();
   });
 
+  it("docs/dictation.md section 21.7: a translated entry names its output language", async () => {
+    const user = userEvent.setup();
+    const now = Date.now();
+    const base = new MockBackend({ now: () => now }).peek().history_recent[0];
+    if (!base) throw new Error("fixture");
+    const english: HistoryEntry = {
+      ...base,
+      id: "00000000-0000-4000-8000-0000000000c1",
+      at_ms: now - 1_000,
+      raw_text: "我们明天下午三点开会",
+      text: "Let's meet at 3 p.m. tomorrow.",
+      refined: true,
+      output_language: "en",
+      vocabulary: undefined,
+    };
+    renderApp({ path: "/history", mock: { now: () => now, history: [english] } });
+    await user.click(
+      await screen.findByText(/Let's meet at 3 p.m. tomorrow/, { selector: "li *" }),
+    );
+    expect(await screen.findByTestId("history-detail-output-language")).toHaveTextContent(
+      "English · en",
+    );
+  });
+
   it("docs/dictation.md section 30.6: the technical details say whether the glossary went to the recogniser", async () => {
     const user = userEvent.setup();
     const now = Date.now();

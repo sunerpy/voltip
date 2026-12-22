@@ -11,6 +11,7 @@ import {
   outcomeLabel,
   phoneHistoryText,
   presetLabel,
+  outputLanguageName,
   presetRefLabel,
   sceneLabel,
   shortClockLabel,
@@ -354,6 +355,12 @@ export function HistoryEntry() {
                 <span {...(isBuiltinPreset(entry.preset.id) ? {} : { "data-user-text": "" })}>
                   {presetRefLabel(entry.preset, locale)}
                 </span>
+              </Fact>
+            )}
+            {/* docs/dictation.md §21.7: the polish wrote the take in this language. */}
+            {entry.output_language !== undefined && (
+              <Fact label={t("history.detail.outputLanguage")}>
+                <span data-endonyms="">{outputLanguageName(entry.output_language, t)}</span>
               </Fact>
             )}
             {entry.scene !== undefined && (

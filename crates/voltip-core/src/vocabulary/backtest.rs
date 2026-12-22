@@ -197,6 +197,7 @@ mod tests {
             raw_text: raw.into(),
             text: text.into(),
             refined: true,
+            translated: false,
             vocabulary: VocabularyHits::default(),
             corrected: None,
             corrected_via: None,

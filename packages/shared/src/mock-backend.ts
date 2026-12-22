@@ -259,6 +259,7 @@ import {
 import {
   type ForegroundApp,
   checkScenes,
+  cleanOutputLanguage,
   isTerminalApp,
   matchScene,
   sanitizeForegroundApp,
@@ -3123,6 +3124,12 @@ export class MockBackend implements Backend {
           this.emit({ type: "error", message: `${id}.llm_api: 只有自定义服务商可以选择接口类型` });
           return;
         }
+      }
+      // Mirrors `SetEngines` (docs/dictation.md §21.7): 输出语言 is a language code or `source`.
+      const output = cleanOutputLanguage(engines.output_language ?? "");
+      if (typeof output === "object") {
+        this.emit({ type: "error", message: `output_language: ${output.refused}` });
+        return;
       }
       // docs/dictation.md §2: a number of ms the settings page takes, as the core checks; a
       // number already saved (a settings file edited by hand) stays.

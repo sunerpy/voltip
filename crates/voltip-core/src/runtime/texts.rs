@@ -163,6 +163,7 @@ impl Runtime {
             app: None,
             scene: None,
             preset: None,
+            output_language: None,
             origin: Some(EntryOrigin { device: text.name, kind: origin_kind(text.source) }),
             processed: None,
             corrected: None,

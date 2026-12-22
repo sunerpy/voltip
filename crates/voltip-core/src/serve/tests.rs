@@ -201,6 +201,25 @@ fn the_language_comes_from_the_flag_the_scene_the_request_and_the_settings_in_th
     assert_eq!(script(&Defaults { script: Some(ChineseScript::Traditional), ..Defaults::default() }), ChineseScript::Traditional);
 }
 
+/// docs/dictation.md §21.7 in the local speech service: the output language is the scene's (its
+/// `source` keeps the speaker's language), else the settings', as a take's would be.
+#[test]
+fn the_output_language_comes_from_the_scene_and_the_settings() {
+    let mut lists = Lists::new();
+    let output = |lists: &Lists, model: &str| {
+        resolve_recipe(&Defaults::default(), &parse_model(Some(model)).unwrap(), None, lists.catalog()).unwrap().hints.output_language
+    };
+    assert_eq!(output(&lists, "voltip"), None, "the speaker's language by default");
+    lists.settings.engines.output_language = Some("en".into());
+    let japanese = user_scene("Japanese", &["x"], SceneOverrides { output_language: Some("ja".into()), ..SceneOverrides::default() });
+    let source =
+        user_scene("Source", &["y"], SceneOverrides { output_language: Some(crate::scenes::OUTPUT_LANGUAGE_SOURCE.into()), ..SceneOverrides::default() });
+    lists.scenes = vec![japanese, source];
+    assert_eq!(output(&lists, "voltip"), Some("en".into()), "the settings");
+    assert_eq!(output(&lists, "voltip:scene=Japanese"), Some("ja".into()), "the scene over the settings");
+    assert_eq!(output(&lists, "voltip:scene=Source"), None, "a scene that keeps the speaker's language");
+}
+
 #[test]
 fn the_host_choices_are_checked_against_the_lists_it_starts_with() {
     let presets = vec![custom("周报", "整理成周报")];

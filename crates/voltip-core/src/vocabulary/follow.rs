@@ -340,6 +340,7 @@ mod tests {
             raw_text: text.into(),
             text: text.into(),
             refined: false,
+            translated: false,
             vocabulary: VocabularyHits::default(),
             corrected: None,
             corrected_via: None,

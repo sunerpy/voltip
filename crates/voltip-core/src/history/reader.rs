@@ -108,6 +108,9 @@ pub struct HistoryText {
     pub text: String,
     /// The AI polish made the text (`HistoryEntry.refined`).
     pub refined: bool,
+    /// The polish was asked to write in this language (`HistoryEntry.output_language`,
+    /// docs/dictation.md §21.7): the text is a translation, so its polish teaches nothing.
+    pub translated: bool,
     /// The corrections and rules that fired (`HistoryEntry.vocabulary`; empty when none did).
     pub vocabulary: VocabularyHits,
     /// The whole take as the user corrected it in the application it went to
@@ -310,7 +313,7 @@ impl HistoryReader {
             let mut stmt = conn.prepare(&format!(
                 "SELECT id, at_ms, json_extract(json, '$.raw_text'), json_extract(json, '$.text'), json_extract(json, '$.refined'), \
                  json_extract(json, '$.vocabulary'), json_extract(json, '$.corrected.text'), \
-                 json_extract(json, '$.corrected.via') FROM entries \
+                 json_extract(json, '$.corrected.via'), json_extract(json, '$.output_language') FROM entries \
                  WHERE kind = 'dictation' AND COALESCE(json_extract(json, '$.origin.kind'), '') NOT IN ('typed', 'clipboard') \
                  AND json_extract(json, '$.file') IS NULL {NEWEST_FIRST} LIMIT ?1"
             ))?;
@@ -324,11 +327,12 @@ impl HistoryReader {
                     row.get::<_, Option<String>>(5)?,
                     row.get::<_, Option<String>>(6)?,
                     row.get::<_, Option<String>>(7)?,
+                    row.get::<_, Option<String>>(8)?,
                 ))
             })?;
             let mut out = Vec::new();
             for row in rows {
-                let (id, at_ms, raw_text, text, refined, vocabulary, corrected, via) = row?;
+                let (id, at_ms, raw_text, text, refined, vocabulary, corrected, via, output_language) = row?;
                 let Ok(id) = id.parse::<Uuid>() else { continue };
                 out.push(HistoryText {
                     id,
@@ -336,6 +340,7 @@ impl HistoryReader {
                     raw_text: raw_text.unwrap_or_default(),
                     text: text.unwrap_or_default(),
                     refined: refined == Some(1),
+                    translated: output_language.is_some(),
                     vocabulary: vocabulary.and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default(),
                     corrected,
                     corrected_via: via.and_then(|v| serde_json::from_value(serde_json::Value::String(v)).ok()),

@@ -6,6 +6,7 @@ import {
   type BuiltinSceneTerms,
   MAX_SCENES,
   MAX_SCENE_PROMPT_CHARS,
+  OUTPUT_LANGUAGE_SOURCE,
   type Scene,
   type SceneEditorDraft,
   type SceneEditorProblems,
@@ -16,6 +17,7 @@ import {
   sceneEditorProblems,
   sceneLabel,
   sceneLanguageChoices,
+  sceneOutputLanguageChoices,
   sceneOverrideSummary,
   scenePresetChoices,
   scenePromptChars,
@@ -64,6 +66,12 @@ function SceneEditor({ scene, onClose }: { scene?: Scene | undefined; onClose: (
   );
   const shown = (p: SceneEditorProblems[keyof SceneEditorProblems]) =>
     p !== undefined && (attempted || !p.missing) ? p.text : undefined;
+  // docs/dictation.md §21.7: the output language is written by the polish (the desktop's editor
+  // says the same).
+  const polishes =
+    draft.refine === "on" || (draft.refine === "" && state.settings.engines.refine_enabled);
+  const output = draft.outputLanguage.trim();
+  const translationDropped = !polishes && output !== "" && output !== OUTPUT_LANGUAGE_SOURCE;
   const update = (patch: Partial<SceneEditorDraft>) => {
     setDraft((d) => ({ ...d, ...patch }));
     setSaveError(undefined);
@@ -173,6 +181,20 @@ function SceneEditor({ scene, onClose }: { scene?: Scene | undefined; onClose: (
         onChange={(script) => update({ script })}
         testID="scene-script"
       />
+      <View style={{ gap: 4 }}>
+        <SelectField
+          label={t("sceneEditor.outputLanguage")}
+          value={draft.outputLanguage}
+          options={sceneOutputLanguageChoices(draft.outputLanguage, t)}
+          onChange={(outputLanguage) => update({ outputLanguage })}
+          testID="scene-output-language"
+        />
+        {translationDropped && (
+          <Hint testID="scene-output-language-note">
+            {t("sceneEditor.outputLanguageRefineOff")}
+          </Hint>
+        )}
+      </View>
       <View style={{ gap: 4 }}>
         <TextInput
           mode="outlined"

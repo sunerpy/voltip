@@ -543,6 +543,7 @@ impl Runtime {
             app: None,
             scene: None,
             preset: None,
+            output_language: None,
             origin: Some(EntryOrigin { device: computer, kind: OriginKind::Sent }),
             processed: None,
             corrected: None,

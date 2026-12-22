@@ -2208,6 +2208,13 @@ impl Runtime {
         if engines.done_dwell_ms != self.settings.engines.done_dwell_ms && !(MIN_DONE_DWELL_MS..=MAX_DONE_DWELL_MS).contains(&engines.done_dwell_ms) {
             return Err(CoreError::Invalid(format!("done_dwell_ms: 插入后提示显示时长须在 {MIN_DONE_DWELL_MS}–{MAX_DONE_DWELL_MS} 毫秒之间")));
         }
+        // docs/dictation.md §21.7: a new output language is a language code or `source`. A saved
+        // one stays, for the same reason as the dwell (a hand-edited file runs as 跟随原文).
+        if engines.output_language != self.settings.engines.output_language
+            && let Some(raw) = engines.output_language.as_deref()
+        {
+            crate::scenes::clean_output_language(raw).map_err(|e| CoreError::Invalid(format!("output_language: {e}")))?;
+        }
         self.check_engines(&engines)?;
         self.settings.engines = engines;
         self.settings_store.save(&self.settings)?;
@@ -3117,18 +3124,30 @@ impl Runtime {
     }
 
     /// 试一试: `text` through the current clean-up with the trial's preset and the engines'
-    /// language, on a task; the answer is [`CoreEvent::PresetTry`] with `id`. Nothing is saved, and
-    /// no history entry is written.
+    /// language and output language (docs/dictation.md §21.7), its Chinese in the engines' script,
+    /// on a task; the answer is [`CoreEvent::PresetTry`] with `id`. Nothing is saved, and no
+    /// history entry is written.
     fn try_preset(&mut self, id: u64, trial: &PresetTrial, text: String) {
         let Some(refiner) = self.dictation.refiner() else {
             self.emit(CoreEvent::PresetTry { id, outcome: PresetTryOutcome::Failed { reason: PRESET_TRY_UNCONFIGURED.to_owned() } });
             return;
         };
-        let hints = RefineHints { preset: trial.resolve(self.presets.presets()), language: self.resolved_engines().language.clone(), ..RefineHints::default() };
+        let engines = self.resolved_engines();
+        let hints = RefineHints {
+            preset: trial.resolve(self.presets.presets()),
+            language: engines.language.clone(),
+            output_language: engines.output_language.clone(),
+            ..RefineHints::default()
+        };
+        let script = engines.chinese_script;
         let evt = self.evt.clone();
         tokio::spawn(async move {
             let outcome = match refiner.refine(&text, &hints).await {
-                Ok(out) => PresetTryOutcome::Ok { text: out.text, latency_ms: out.latency_ms, model: out.model },
+                Ok(out) => PresetTryOutcome::Ok {
+                    text: crate::dictation::steps::refined_in_script(script, &hints, &out.text),
+                    latency_ms: out.latency_ms,
+                    model: out.model,
+                },
                 Err(e) => PresetTryOutcome::Failed { reason: e.to_string() },
             };
             if evt.send(CoreEvent::PresetTry { id, outcome }).is_err() {

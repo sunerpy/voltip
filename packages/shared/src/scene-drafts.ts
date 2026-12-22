@@ -5,7 +5,7 @@
 // override starts at 跟随全局), and the one-line summary on a scene card. The core validates the
 // draft again (its refusal comes back as the command's rejection) and checks the list (a clash is
 // an `error` event). Moved here from `apps/desktop/src/pages/settings/scenes/helpers.ts`.
-import { LANGUAGE_CODES } from "./engine-drafts";
+import { LANGUAGE_CODES, OUTPUT_LANGUAGE_CODES, outputLanguageName } from "./engine-drafts";
 import { type Locale, zhT, type TFunction } from "./i18n";
 import { outputModeLabel, presetLabel } from "./labels";
 import { normalizeAppId } from "./scenes";
@@ -18,6 +18,7 @@ import {
   MAX_SCENE_APPS,
   MAX_SCENE_PROMPT_CHARS,
   MAX_TITLE_KEYWORDS,
+  OUTPUT_LANGUAGE_SOURCE,
   OUTPUT_MODES,
   type OutputMode,
   type PresetId,
@@ -44,6 +45,8 @@ export interface SceneEditorDraft {
   /** `""` = follow, `auto` = auto-detect, otherwise a language code. */
   language: string;
   script: "" | ChineseScript;
+  /** `""` = follow, `source` = the speaker's language, otherwise a language code (§21.7). */
+  outputLanguage: string;
   prompt: string;
 }
 
@@ -60,6 +63,7 @@ export function sceneEditorDraftFrom(scene?: Scene): SceneEditorDraft {
     outputMode: o.output_mode ?? "",
     language: o.language ?? "",
     script: o.chinese_script ?? "",
+    outputLanguage: o.output_language ?? "",
     prompt: o.prompt ?? "",
   };
 }
@@ -72,6 +76,7 @@ export function sceneDraftOf(d: SceneEditorDraft): SceneDraft {
   if (d.outputMode !== "") overrides.output_mode = d.outputMode;
   if (d.language.trim().length > 0) overrides.language = d.language.trim();
   if (d.script !== "") overrides.chinese_script = d.script;
+  if (d.outputLanguage.trim().length > 0) overrides.output_language = d.outputLanguage.trim();
   if (d.prompt.trim().length > 0) overrides.prompt = d.prompt;
   return {
     name: d.name.trim(),
@@ -246,6 +251,22 @@ export function sceneLanguageChoices(current: string, t: TFunction = zhT.t): Sce
   return out;
 }
 
+/** 跟随全局, 跟随原文 (`source`), the languages 输出语言 offers, and `current` when it is none of
+ *  them (docs/dictation.md §21.7). */
+export function sceneOutputLanguageChoices(
+  current: string,
+  t: TFunction = zhT.t,
+): SceneChoice<string>[] {
+  const out: SceneChoice<string>[] = [
+    { value: "", label: t("sceneEditor.follow") },
+    { value: OUTPUT_LANGUAGE_SOURCE, label: t("engines.outputLanguage.source") },
+    ...OUTPUT_LANGUAGE_CODES.map((code) => ({ value: code, label: t(`language.${code}`) })),
+  ];
+  if (current !== "" && !out.some((o) => o.value === current))
+    out.push({ value: current, label: current });
+  return out;
+}
+
 /** The overrides a scene sets, one short phrase each, in the editor's order. */
 export function sceneOverrideSummary(
   o: SceneOverrides,
@@ -272,6 +293,12 @@ export function sceneOverrideSummary(
     out.push(t("settings.scenes.summary.language", { language: languageName(o.language, t) }));
   if (o.chinese_script != null)
     out.push(t("settings.scenes.summary.script", { script: t(SCRIPT_KEYS[o.chinese_script]) }));
+  if (o.output_language != null)
+    out.push(
+      t("settings.scenes.summary.outputLanguage", {
+        language: outputLanguageName(o.output_language, t),
+      }),
+    );
   if (o.prompt != null) out.push(t("settings.scenes.summary.prompt"));
   return out;
 }

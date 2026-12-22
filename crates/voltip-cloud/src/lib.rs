@@ -164,6 +164,7 @@ pub fn prompt_hints(hints: &RefineHints) -> PromptHints<'_> {
             window_title: hints.context.window_title.as_deref(),
             instruction: hints.context.instruction.as_deref(),
         },
+        output_language: hints.output_language.as_deref(),
     }
 }
 

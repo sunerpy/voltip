@@ -20,6 +20,8 @@ import {
   draftSecret,
   endpointHost,
   languageOptions,
+  outputLanguageName,
+  outputLanguageOptions,
   modelChoices,
   modelListHelp,
   modelOptions,
@@ -33,6 +35,7 @@ import {
   shortModel,
   siteOf,
   siteUrl,
+  withOutputLanguage,
   withProvider,
 } from "./engine-drafts";
 import { defaultEngineSettings } from "./schema";
@@ -572,6 +575,35 @@ describe("engine drafts (provider cards, desktop and phone)", () => {
       "ko",
     ]);
     expect(languageOptions().length).toBe(6);
+  });
+
+  it("offers 跟随原文 and the output languages, and writes only a chosen code (section 21.7)", () => {
+    const en = createTranslator("en").t;
+    expect(outputLanguageOptions(en).map((o) => o.value)).toEqual([
+      "",
+      "zh",
+      "en",
+      "ja",
+      "ko",
+      "fr",
+      "de",
+      "es",
+    ]);
+    expect(outputLanguageOptions(en)[0]).toEqual({ value: "", label: "Same as spoken" });
+    expect(outputLanguageOptions(t, "eo").at(-1)).toEqual({ value: "eo", label: "eo" });
+    expect(outputLanguageOptions(t, "source")).toHaveLength(8);
+    expect(outputLanguageOptions(t, "en")).toHaveLength(8);
+    expect([undefined, "", "source", "en", "eo"].map((c) => outputLanguageName(c, en))).toEqual([
+      "Same as spoken",
+      "Same as spoken",
+      "Same as spoken",
+      "English · en",
+      "eo",
+    ]);
+    const settings = defaultEngineSettings();
+    expect(withOutputLanguage(settings, "ja")).toEqual({ ...settings, output_language: "ja" });
+    for (const none of ["", " ", "source"])
+      expect(withOutputLanguage({ ...settings, output_language: "ja" }, none)).toEqual(settings);
   });
 });
 

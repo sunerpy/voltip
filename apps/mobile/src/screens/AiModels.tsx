@@ -3,6 +3,7 @@ import {
   Card,
   CurrentService,
   FallbackSection,
+  OutputLanguage,
   PresetsSection,
   ProviderCards,
   ServicePrivacy,
@@ -16,7 +17,8 @@ import {
 import { Lede, TOUCH_TOGGLE } from "../app/phone-ui";
 
 /** AI 模型与预设 on the phone (user decision 2026-10-01): whether a take the phone recognises is
- *  cleaned up, the presets (the desktop's section, `@voltip/ui`) and the LLM providers. */
+ *  cleaned up and in which language (§21.7), the presets (the desktop's section, `@voltip/ui`) and
+ *  the LLM providers. */
 export function AiModels() {
   const { backend } = useBackend();
   const { t } = useI18n();
@@ -49,6 +51,8 @@ export function AiModels() {
             })}
           </p>
         )}
+        {/* docs/dictation.md §21.7: the language the polish writes the phone's takes in. */}
+        <OutputLanguage />
       </Card>
       <PresetsSection />
       {/* No description: the desktop's names 语音编辑, which the phone does not have. */}

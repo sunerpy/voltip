@@ -162,11 +162,16 @@ export function polishPairs(raw: string, text: string): PolishPair[] {
  *  fired entries or rules was deleted or changed after it (`updated_at_ms` past the take's
  *  `at_ms`) claims nothing for the polish. */
 export function takePolishPairs(
-  entry: Pick<HistoryEntry, "at_ms" | "raw_text" | "text" | "refined" | "vocabulary">,
+  entry: Pick<
+    HistoryEntry,
+    "at_ms" | "raw_text" | "text" | "refined" | "vocabulary" | "output_language"
+  >,
   dictionary: readonly DictionaryEntry[],
   rules: readonly ReplacementRule[],
 ): PolishPair[] {
-  if (!entry.refined) return [];
+  // docs/dictation.md §21.7: a translation replaced the words with another language's; none of
+  // that is a misrecognition.
+  if (!entry.refined || entry.output_language !== undefined) return [];
   const pairs = polishPairs(entry.raw_text, entry.text);
   if (pairs.length === 0 || entry.vocabulary === undefined) return pairs;
   const replay = replayOf(entry, dictionary, rules);
@@ -271,11 +276,16 @@ export function recognisedEditPairs(
  *  one of their replacements, or turning the recognised wording into the user's); none when one of
  *  them is gone or was changed since. `voltip_core::vocabulary::learn::edit_changes`. */
 export function takeEditPairs(
-  entry: Pick<HistoryEntry, "at_ms" | "raw_text" | "text" | "vocabulary" | "corrected">,
+  entry: Pick<
+    HistoryEntry,
+    "at_ms" | "raw_text" | "text" | "vocabulary" | "corrected" | "output_language"
+  >,
   dictionary: readonly DictionaryEntry[],
   rules: readonly ReplacementRule[],
 ): PolishPair[] {
-  const corrected = entry.corrected?.text;
+  // docs/dictation.md §21.7: a correction of a translation corrects the translation, not what was
+  // heard.
+  const corrected = entry.output_language === undefined ? entry.corrected?.text : undefined;
   if (corrected === undefined) return [];
   const replay = replayOf(entry, dictionary, rules);
   if (replay === undefined) return [];

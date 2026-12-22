@@ -1,6 +1,7 @@
-// AI 模型与预设 (apps/mobile's AiModels): whether a take the phone recognises is cleaned up, the
-// presets, the LLM providers, the model in use and who gets the text, and the fallback models.
-import { providersFor } from "@voltip/shared";
+// AI 模型与预设 (apps/mobile's AiModels): whether a take the phone recognises is cleaned up and in
+// which language (docs/dictation.md §21.7), the presets, the LLM providers, the model in use and who
+// gets the text, and the fallback models.
+import { outputLanguageOptions, providersFor, withOutputLanguage } from "@voltip/shared";
 import { View } from "react-native";
 import { Text } from "react-native-paper";
 
@@ -10,6 +11,7 @@ import { CurrentService, ProviderCards, ServicePrivacy } from "../features/engin
 import { FallbackSection } from "../features/Fallback";
 import { PresetsSection } from "../features/Presets";
 import { Lede, Page, Section, SectionTitle, SwitchRow, useAppTheme } from "../ui/kit";
+import { SelectRow } from "../ui/Select";
 
 export function AiModels() {
   const theme = useAppTheme();
@@ -19,6 +21,7 @@ export function AiModels() {
   const settings = state.settings.engines;
   const engines = state.engines;
   const providers = providersFor(engines, "llm");
+  const output = settings.output_language ?? "";
   return (
     <Page testID="phone-ai" gap={20}>
       <Lede>{t("mobile.settings.own")}</Lede>
@@ -41,6 +44,28 @@ export function AiModels() {
               {t("engines.refineNotReady", {
                 issue: t(`engines.issue.${engines.refine_issue ?? "no_provider"}`),
               })}
+            </Text>
+          </View>
+        )}
+      </Section>
+      <Section footer={t("engines.outputLanguage.help")}>
+        <SelectRow
+          icon="translate-variant"
+          label={t("engines.outputLanguage.label")}
+          value={output}
+          options={outputLanguageOptions(t, output)}
+          onChange={(code) => {
+            if (code === output) return;
+            void backend.invoke("settings_set_engines", {
+              engines: withOutputLanguage(settings, code),
+            });
+          }}
+          testID="output-language"
+        />
+        {!settings.refine_enabled && (
+          <View style={{ paddingHorizontal: 16, paddingBottom: 12 }} testID="output-language-off">
+            <Text variant="bodySmall" style={{ color: theme.voltip.warning }}>
+              {t("engines.outputLanguage.needsRefine")}
             </Text>
           </View>
         )}

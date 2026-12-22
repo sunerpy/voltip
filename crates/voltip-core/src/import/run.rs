@@ -221,7 +221,7 @@ pub async fn run(job: Job, mut partial: Partial, report: Report) -> Outcome {
                 return Outcome::Cancelled;
             }
             let clean = tokio::select! {
-                clean = steps::run_refine(refiner.as_ref(), text, &hints) => clean,
+                clean = steps::run_refine(refiner.as_ref(), text, &hints, script) => clean,
                 () = cancel.cancelled() => return Outcome::Cancelled,
             };
             polish.ms += clean.refine_ms.unwrap_or(0);
@@ -295,6 +295,7 @@ pub async fn run(job: Job, mut partial: Partial, report: Report) -> Outcome {
         app: None,
         scene: None,
         preset: refined.then(|| TakePreset::default().to_ref()),
+        output_language: None,
         origin: None,
         processed: None,
         corrected: None,
