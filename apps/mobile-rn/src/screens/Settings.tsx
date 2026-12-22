@@ -194,11 +194,14 @@ export function Settings() {
       };
     }, [searching]),
   );
-  // Neither is on the phone's pages without its native side, or in a build that never updates.
+  // What this phone's pages do not have: the bubble without its native side, the updates in a build
+  // that never updates, and the switch of the automatic check where Google Play installs them.
+  const { state: updates } = state.update;
   const hits = searchSettings(query, { platform: "phone", state, i18n }).filter(
     ({ entry }) =>
       (entry.id !== "bubble" || bubble !== undefined) &&
-      (entry.id !== "update_check" || state.update.state !== "disabled"),
+      (entry.id !== "update_check" || updates !== "disabled") &&
+      (entry.id !== "auto_update" || (updates !== "disabled" && updates !== "store")),
   );
   return (
     <Page testID="phone-settings" gap={20} title={<TabTitle title={t("mobile.tab.settings")} />}>

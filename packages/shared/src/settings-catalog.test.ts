@@ -1,7 +1,7 @@
 // The settings catalogue and its search (docs/frontend.md §4). That every anchor exists on the
 // desktop's pages is checked where the pages are (apps/desktop/src/pages/settings/catalog.test.tsx).
 import { describe, expect, it } from "vitest";
-import { LOCALES, createTranslator, lookup, MESSAGES } from "./i18n";
+import { LOCALES, type MessageKey, createTranslator, lookup, MESSAGES } from "./i18n";
 import { MockBackend } from "./mock-backend";
 import { PROVIDER_IDS, type UiState } from "./schema";
 import {
@@ -212,6 +212,36 @@ describe("settings search", () => {
     expect(found("自动更新")).toEqual(["auto_update"]);
   });
 
+  it("regression: finds a control by the name its page gives it, in every language", () => {
+    const named: [MessageKey, SettingEntry["id"]][] = [
+      ["engines.fallback.title", "asr_fallback"],
+      ["engines.fallback.toggle", "llm_fallback"],
+      ["fallbackOutage.toggle", "asr_fallback"],
+      ["engines.chat.maxTokens", "ai_providers"],
+      ["settings.brief.privacy.keep", "history_keep"],
+      ["settings.brief.privacy.recordings.limit", "recordings_limit"],
+      ["settings.brief.privacy.recordings.size", "recordings_size"],
+      ["settings.network.mode", "proxy"],
+      ["settings.network.server", "proxy"],
+      ["settings.network.noProxy", "proxy"],
+      ["settings.service.enable", "service"],
+      ["settings.mcp.enable", "mcp"],
+      ["settings.mcp.port", "mcp"],
+      ["settings.smartHome.token", "smart_home"],
+    ];
+    const missed = LOCALES.flatMap((locale) => {
+      const i18n = createTranslator(locale);
+      return named.flatMap(([key, id]) => {
+        const name = i18n.t(key);
+        return found(name, desktop(), i18n).includes(id) ? [] : [`${locale} ${name} → ${id}`];
+      });
+    });
+    expect(missed).toEqual([]);
+    // Each limit of the kept recordings leads to its own row.
+    expect(found("最多占用")).toEqual(["recordings_size"]);
+    expect(found("最多保留")).toEqual(["recordings_limit"]);
+  });
+
   it("knows every provider that offers a service, by name", () => {
     for (const id of PROVIDER_IDS) {
       const name = zh.t(`engines.provider.${id}`);
@@ -281,6 +311,28 @@ describe("settings search", () => {
     expect(
       searchSettings("说话方式", { platform: "phone", state, i18n: zh }).map((h) => h.value),
     ).toEqual(["按住说话"]);
+  });
+
+  it("regression: finds 自动检查更新 on the phone, under the name the phone gives it", () => {
+    const state = phone((s) => void (s.settings.auto_update = false));
+    const hits = (query: string, i18n = zh) =>
+      searchSettings(query, { platform: "phone", state, i18n });
+    const [first] = hits("自动检查更新");
+    expect(first?.entry.id).toBe("auto_update");
+    expect(first?.label).toBe("自动检查更新");
+    expect(first?.value).toBe("关");
+    expect(hits("自动更新").map((h) => h.entry.id)).toEqual(["auto_update"]);
+    expect(hits("auto update", en).map((h) => h.entry.id)).toContain("auto_update");
+    expect(hits("自動更新", createTranslator("zh-TW")).map((h) => h.entry.id)).toEqual([
+      "auto_update",
+    ]);
+    // The desktop keeps its own name for the switch.
+    const [desktops] = searchSettings("自动更新", {
+      platform: "desktop",
+      state: desktop(),
+      i18n: zh,
+    });
+    expect(desktops?.label).toBe("自动更新");
   });
 });
 

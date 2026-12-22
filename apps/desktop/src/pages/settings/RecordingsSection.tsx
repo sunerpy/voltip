@@ -109,7 +109,8 @@ export function RecordingsPart() {
         <SettingsRows>
           <StatusRow
             label={t("settings.brief.privacy.recordings.size")}
-            help={t("settings.brief.privacy.recordings.sizeHelp")}>
+            help={t("settings.brief.privacy.recordings.sizeHelp")}
+            anchor="recordings_size">
             <Select
               aria-label={t("settings.brief.privacy.recordings.size")}
               size="sm"

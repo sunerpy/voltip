@@ -171,15 +171,17 @@ function UpdateCard({ fail }: { fail: (e: unknown) => void }) {
       </Anchor>
       <RowDivider />
       <Rows>
-        <SwitchRow
-          title={t("mobile.about.update.auto")}
-          description={t("mobile.about.update.autoHelp")}
-          value={settings.auto_update}
-          onValueChange={(enabled) => {
-            backend.invoke("settings_set_auto_update", { enabled }).catch(fail);
-          }}
-          testID="phone-update-auto"
-        />
+        <Anchor id="auto_update">
+          <SwitchRow
+            title={t("mobile.about.update.auto")}
+            description={t("mobile.about.update.autoHelp")}
+            value={settings.auto_update}
+            onValueChange={(enabled) => {
+              backend.invoke("settings_set_auto_update", { enabled }).catch(fail);
+            }}
+            testID="phone-update-auto"
+          />
+        </Anchor>
       </Rows>
     </Section>
   );

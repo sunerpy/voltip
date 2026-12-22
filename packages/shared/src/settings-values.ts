@@ -1,5 +1,6 @@
 // The current values the settings catalogue shows (settings-catalog.ts): one short text per
 // setting, read from `UiState` in the interface's language.
+import { megabytesLabel } from "./audio-cache";
 import { shortModel, languageOptions, outputLanguageName } from "./engine-drafts";
 import { fallbackSettingsOf } from "./fallback";
 import { type TFunction, type Translator, localeLabel } from "./i18n";
@@ -240,6 +241,8 @@ export function keepsRecordings(s: UiState): boolean {
 
 export const recordingsLimit: Value = (s, { t }) =>
   t("settings.brief.privacy.recordings.limitOption", { n: s.settings.audio_cache.keep });
+
+export const recordingsSize: Value = (s) => megabytesLabel(s.settings.audio_cache.max_mb);
 
 export const phones: Value = (s, { t }) =>
   t("page.readout.phonesValue", {

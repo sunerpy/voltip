@@ -8,6 +8,7 @@ import {
   defaultEngineSettings,
   defaultProxySettings,
   defaultSettings,
+  settingLabel,
   translate,
 } from "@voltip/shared";
 import { MockBackend } from "@voltip/shared/mock";
@@ -149,6 +150,7 @@ describe("the settings search", () => {
     expect(found()).not.toContain("bubble");
     await search("检查更新");
     expect(found()).not.toContain("update_check");
+    expect(found()).not.toContain("auto_update");
     await unmount();
     await renderApp({ bubble: fakeBubble() });
     await openTab("settings");
@@ -156,6 +158,27 @@ describe("the settings search", () => {
     expect(found()).toContain("bubble");
     await search("检查更新");
     expect(found()).toContain("update_check");
+  });
+
+  it("regression: finds 自动检查更新 by its name, but not where Google Play updates the app", async () => {
+    const { unmount } = await renderApp();
+    await openTab("settings");
+    for (const query of ["自动检查更新", "自动更新"]) {
+      await search(query);
+      expect(found()).toEqual(["auto_update"]);
+    }
+    expect(
+      within(screen.getByTestId("settings-hit-auto_update")).getByText("自动检查更新"),
+    ).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("settings-hit-auto_update"));
+    const row = within(await screen.findByTestId("setting-auto_update"));
+    expect(row.getByTestId("phone-update-auto")).toBeOnTheScreen();
+    await unmount();
+    await renderApp({ mock: { update: { state: "store", version: "9.9.9" } } });
+    await openTab("settings");
+    await search("更新");
+    expect(found()).toContain("update_check");
+    expect(found()).not.toContain("auto_update");
   });
 
   // Every setting the phone lists: the hit opens the page with its full control, at its row; these
@@ -173,7 +196,7 @@ describe("the settings search", () => {
   async function openHit(entry: SettingEntry) {
     await renderApp({ bubble: fakeBubble() });
     await openTab("settings");
-    await search(translate("zh-CN", entry.label));
+    await search(translate("zh-CN", settingLabel(entry, "phone")));
     await fireEvent.press(await screen.findByTestId(`settings-hit-${entry.id}`));
   }
   it.each(phone.filter((e) => whole[e.id] === undefined).map((e) => [e.id, e] as const))(

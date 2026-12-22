@@ -119,7 +119,12 @@ export interface SettingEntry {
    *  their page has no such row. */
   anchor: string;
   label: MessageKey;
+  /** What the phone calls it, where that differs. */
+  phone?: MessageKey;
   platforms: readonly SettingPlatform[];
+  /** The names of its controls on the page, where the label words them differently or covers several
+   *  of them: the search finds it by them, too, in the interface's language and in English. */
+  names?: readonly MessageKey[];
   /** More words it is found by, from the data rather than the dictionaries: the providers' names. */
   terms?: (i18n: Translator) => string;
   /** Whether the page shows it now; absent = always. */
@@ -130,6 +135,14 @@ export interface SettingEntry {
 
 export function settingKeywords(entry: SettingEntry): MessageKey {
   return `settingsSearch.keywords.${entry.id}`;
+}
+
+/** The name of a setting, as `platform` has it. */
+export function settingLabel(
+  { label, phone }: Pick<SettingEntry, "label" | "phone">,
+  platform: SettingPlatform = "desktop",
+): MessageKey {
+  return platform === "phone" ? (phone ?? label) : label;
 }
 
 /** Every setting, in the order of the parts, and in each part as its page lists them. */
@@ -149,6 +162,7 @@ export const SETTINGS_CATALOG: readonly SettingEntry[] = [
     anchor: "solo_key",
     label: "settings.hotkey.solo.label",
     platforms: DESKTOP,
+    names: ["settings.hotkey.solo.select"],
     value: values.soloKey,
   },
   {
@@ -406,6 +420,7 @@ export const SETTINGS_CATALOG: readonly SettingEntry[] = [
     anchor: "presets",
     label: "presets.section.title",
     platforms: BOTH,
+    names: ["presets.section.builtin"],
     value: values.preset,
   },
   // ---- AI 与模型 › 所用服务 ----
@@ -424,6 +439,7 @@ export const SETTINGS_CATALOG: readonly SettingEntry[] = [
     anchor: "providers",
     label: "page.title.speech",
     platforms: BOTH,
+    names: ["engines.asrSection.title", "engines.field.site", "engines.credential.setLabel"],
     terms: values.providerNames("asr"),
     value: values.speechService,
   },
@@ -434,6 +450,14 @@ export const SETTINGS_CATALOG: readonly SettingEntry[] = [
     anchor: "providers",
     label: "page.title.ai",
     platforms: BOTH,
+    names: [
+      "engines.llmSection.title",
+      "engines.field.api",
+      "engines.field.reasoning",
+      "engines.field.site",
+      "engines.chat.thinking",
+      "engines.chat.maxTokens",
+    ],
     terms: values.providerNames("llm"),
     value: values.refineService,
   },
@@ -444,6 +468,7 @@ export const SETTINGS_CATALOG: readonly SettingEntry[] = [
     anchor: "fallback",
     label: "settingsSearch.label.asrFallback",
     platforms: BOTH,
+    names: ["engines.fallback.title", "engines.fallback.toggle", "fallbackOutage.toggle"],
     value: values.fallback("asr_fallback"),
   },
   {
@@ -453,6 +478,7 @@ export const SETTINGS_CATALOG: readonly SettingEntry[] = [
     anchor: "fallback",
     label: "settingsSearch.label.llmFallback",
     platforms: BOTH,
+    names: ["engines.fallback.title", "engines.fallback.toggle", "fallbackOutage.toggle"],
     value: values.fallback("llm_fallback"),
   },
   {
@@ -481,6 +507,7 @@ export const SETTINGS_CATALOG: readonly SettingEntry[] = [
     anchor: "compute_device",
     label: "engines.compute.title",
     platforms: DESKTOP,
+    names: ["engines.compute.whichGpu"],
     available: values.modelsWithChoice,
     value: values.computeDevice,
   },
@@ -530,6 +557,7 @@ export const SETTINGS_CATALOG: readonly SettingEntry[] = [
     anchor: "scenes",
     label: "settings.scenes.title",
     platforms: BOTH,
+    names: ["mobile.settings.manageScenes"],
     value: values.scenes,
   },
   // ---- AI 与模型 › 词典与规则 ----
@@ -637,6 +665,7 @@ export const SETTINGS_CATALOG: readonly SettingEntry[] = [
     anchor: "history_keep",
     label: "settingsSearch.label.historyKeep",
     platforms: BOTH,
+    names: ["settings.brief.privacy.keep"],
     value: values.historyKeep,
   },
   {
@@ -662,8 +691,19 @@ export const SETTINGS_CATALOG: readonly SettingEntry[] = [
     anchor: "recordings_limit",
     label: "settingsSearch.label.recordingsLimit",
     platforms: DESKTOP,
+    names: ["settings.brief.privacy.recordings.limit"],
     available: (s) => s.audio_cache.available && values.keepsRecordings(s),
     value: values.recordingsLimit,
+  },
+  {
+    id: "recordings_size",
+    part: "recordings",
+    anchor: "recordings_size",
+    label: "settingsSearch.label.recordingsSize",
+    platforms: DESKTOP,
+    names: ["settings.brief.privacy.recordings.size"],
+    available: (s) => s.audio_cache.available && values.keepsRecordings(s),
+    value: values.recordingsSize,
   },
   {
     id: "recordings_clear",
@@ -718,6 +758,7 @@ export const SETTINGS_CATALOG: readonly SettingEntry[] = [
     anchor: "auto_backup",
     label: "settings.brief.privacy.backup.auto.weekly",
     platforms: DESKTOP,
+    names: ["settings.brief.privacy.backup.auto.title"],
     available: (s) => s.auto_backup.available,
     value: values.onOff((s) => s.settings.backup.weekly),
   },
@@ -761,6 +802,7 @@ export const SETTINGS_CATALOG: readonly SettingEntry[] = [
     anchor: "device_name",
     label: "settings.devices.name",
     platforms: BOTH,
+    names: ["mobile.settings.device"],
     value: (s) => s.identity?.name,
   },
   {
@@ -786,6 +828,15 @@ export const SETTINGS_CATALOG: readonly SettingEntry[] = [
     anchor: "bubble",
     label: "mobile.title.bubble",
     platforms: PHONE,
+    names: [
+      "mobile.bubble.show",
+      "mobile.bubble.gestures",
+      "mobile.bubble.pasteEnabled",
+      "mobile.bubble.directPasteEnabled",
+      "mobile.bubble.autoStow",
+      "mobile.bubble.showResult",
+      "mobile.bubble.showDiscard",
+    ],
   },
   // ---- 连接 › 网络代理 ----
   {
@@ -794,6 +845,14 @@ export const SETTINGS_CATALOG: readonly SettingEntry[] = [
     anchor: "proxy",
     label: "settings.part.proxy",
     platforms: BOTH,
+    names: [
+      "settings.network.mode",
+      "settings.network.systemProxy",
+      "settings.network.server",
+      "settings.network.username",
+      "settings.network.password",
+      "settings.network.noProxy",
+    ],
     value: values.proxy,
   },
   // ---- 连接 › 服务与集成 ----
@@ -804,6 +863,13 @@ export const SETTINGS_CATALOG: readonly SettingEntry[] = [
     anchor: "service",
     label: "settings.page.service",
     platforms: DESKTOP,
+    names: [
+      "settings.service.enable",
+      "settings.service.address",
+      "settings.service.port",
+      "settings.service.preset",
+      "settings.service.scene",
+    ],
     available: (s) => s.serve.available,
     value: values.serve,
   },
@@ -823,6 +889,7 @@ export const SETTINGS_CATALOG: readonly SettingEntry[] = [
     anchor: "mcp",
     label: "settings.page.mcp",
     platforms: DESKTOP,
+    names: ["settings.mcp.enable", "settings.mcp.port", "settings.mcp.token"],
     available: (s) => s.mcp.available,
     value: values.mcp,
   },
@@ -843,6 +910,12 @@ export const SETTINGS_CATALOG: readonly SettingEntry[] = [
     anchor: "smart_home",
     label: "settings.page.smart_home",
     platforms: DESKTOP,
+    names: [
+      "settings.smartHome.url",
+      "settings.smartHome.pipeline",
+      "settings.smartHome.token",
+      "settings.smartHome.names",
+    ],
     value: values.smartHome,
   },
   // ---- 关于与更新 ----
@@ -859,7 +932,9 @@ export const SETTINGS_CATALOG: readonly SettingEntry[] = [
     part: "about",
     anchor: "auto_update",
     label: "settings.general.autoUpdate",
-    platforms: DESKTOP,
+    phone: "mobile.about.update.auto",
+    platforms: BOTH,
+    names: ["settings.general.autoUpdate"],
     value: values.onOff((s) => s.settings.auto_update),
   },
   {
@@ -868,6 +943,7 @@ export const SETTINGS_CATALOG: readonly SettingEntry[] = [
     anchor: "update_check",
     label: "settings.general.checkUpdate",
     platforms: BOTH,
+    names: ["mobile.about.update.title"],
   },
   {
     id: "feedback",
@@ -941,7 +1017,7 @@ export function settingHit(
 ): SettingHit {
   return {
     entry,
-    label: i18n.t(entry.label),
+    label: i18n.t(settingLabel(entry, platform)),
     location: settingLocation(entry, i18n.locale, platform),
     value: entry.value?.(state, i18n),
   };
@@ -1004,12 +1080,16 @@ export function searchSettings(
   const found: { hit: SettingHit; rank: number }[] = [];
   for (const entry of settingsFor(platform, state)) {
     const hit = settingHit(entry, state, i18n, platform);
-    const keywords = settingKeywords(entry);
+    const unseen = [settingKeywords(entry), ...(entry.names ?? [])];
     const words = {
       label: normalise(hit.label),
-      keywords: normalise(`${i18n.t(keywords)} ${entry.terms?.(i18n) ?? ""}`),
+      keywords: normalise(
+        [...unseen.map((key) => i18n.t(key)), entry.terms?.(i18n) ?? ""].join(" "),
+      ),
       location: normalise(hit.location),
-      english: normalise(`${translate("en", entry.label)} ${translate("en", keywords)}`),
+      english: normalise(
+        [settingLabel(entry, platform), ...unseen].map((key) => translate("en", key)).join(" "),
+      ),
     };
     let worst = 0;
     for (const token of tokens) {

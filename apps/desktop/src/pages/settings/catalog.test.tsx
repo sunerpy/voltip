@@ -9,6 +9,7 @@ import {
   type SettingEntry,
   createTranslator,
   defaultRecordingSettings,
+  searchSettings,
   settingsFor,
 } from "@voltip/shared";
 import { MockBackend } from "@voltip/shared/mock";
@@ -19,13 +20,14 @@ import { renderApp } from "../../test/render";
 const zh = createTranslator("zh-CN");
 const DESKTOP = SETTINGS_CATALOG.filter((e) => e.platforms.includes("desktop"));
 
-/** A core with everything a page can show: both sources at once and the shortcut's threshold, on
- *  the mock's desktop with a shortcut command and the built-in service. */
+/** A core with everything a page can show: both sources at once, the shortcut's threshold and a proxy
+ *  of its own, on the mock's desktop with a shortcut command and the built-in service. */
 function everything() {
   return new MockBackend({
     settings: {
       activation: "hold_or_toggle",
       recording: { ...defaultRecordingSettings(), source: "mixed" },
+      proxy: { mode: "manual", server: "http://127.0.0.1:7890", username: null, no_proxy: "" },
     },
   });
 }
@@ -69,6 +71,10 @@ function controls(): string[] {
     });
   return [...names];
 }
+
+/** Controls that go by what they hold or by their state, not by a setting's name: the switch of each
+ *  scene, the text the presets are tried on, and the clean-up's switch, whose row has the name. */
+const NAMED_OTHERWISE = [/^启用 /, zh.t("presets.editor.trial.sample"), zh.t("engines.refineOn")];
 
 async function openPage(path: string) {
   const { backend } = renderApp({ path, backend: everything() });
@@ -151,6 +157,21 @@ describe("the settings catalogue and the pages", () => {
     ]);
     expect(controlsAt.size).toBeGreaterThan(40);
   });
+
+  it.each(PAGES.filter((path) => DESKTOP.some((e) => pageOf(e) === path && !whole(e))))(
+    "regression: %s is found by the name of each control on it",
+    async (path) => {
+      const backend = await openPage(path);
+      const names = controls().filter(
+        (name) => !NAMED_OTHERWISE.some((o) => (typeof o === "string" ? o === name : o.test(name))),
+      );
+      const found = (name: string) =>
+        searchSettings(name, { platform: "desktop", state: backend.peek(), i18n: zh }).some(
+          (hit) => pageOf(hit.entry) === path,
+        );
+      expect(names.filter((name) => !found(name))).toEqual([]);
+    },
+  );
 
   it.each(DESKTOP.filter((e) => !whole(e)).map((e) => [e.id, e] as const))(
     "%s: its link opens the page with the row in view, unfolded and focused",

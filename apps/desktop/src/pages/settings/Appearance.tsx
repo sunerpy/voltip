@@ -94,6 +94,7 @@ export function ThemeRows() {
             }>
             <Toggle
               checked={settings.follow_system_theme}
+              ariaLabel={t("settings.appearance.followSystem")}
               onChange={(next) => {
                 setTheme(settings.theme, next);
               }}
@@ -215,6 +216,7 @@ export function DisplayPart() {
             <Toggle
               checked={appearance.local.reduceMotion || appearance.systemReducedMotion}
               disabled={appearance.systemReducedMotion}
+              ariaLabel={t("settings.appearance.reduceMotion")}
               onChange={(reduceMotion) => {
                 appearance.setLocal({ reduceMotion });
               }}
