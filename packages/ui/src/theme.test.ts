@@ -47,6 +47,7 @@ const ROLES = [
   "accent-text",
   "accent-text-hover",
   "thumb",
+  "thumb-on",
   "ok",
   "ok-soft",
   "ok-text",
@@ -363,6 +364,9 @@ describe("accent colours", () => {
         lowest(c("accent-fill"), [c("surface"), c("inset"), c("inset2")]),
         `${at} accent-fill`,
       ).toBeGreaterThanOrEqual(3);
+      // The knob of a switch that is on stands off its track (a white one was lost on 墨色 and 黄色 in
+      // the dark themes).
+      expect(lowest(c("thumb-on"), [c("accent-fill")]), `${at} knob`).toBeGreaterThanOrEqual(1.8);
       // The current page in the sidebar, whichever accent tints it.
       expect(lowest(c("fg"), [c("nav-active")]), `${at} fg on nav-active`).toBeGreaterThanOrEqual(
         4.5,

@@ -1067,6 +1067,8 @@
   /* A shadow that is not there is `0 0 #0000`, never `none`, which would void Tailwind's list. */
   --field-shadow: 0 0 #0000;
   --primary-glow: 0 8px 20px 0 color-mix(in srgb, var(--primary) 28%, transparent);
+  /* The knob of a switch that is on; the accents too pale for a white one name a dark one. */
+  --thumb-on: var(--thumb);
   /* The microphone button while recording: deep enough for the white glyph in every theme, so it
    * takes more of the dark blue where the talking blue is a pale one. */
   --mic-live: color-mix(in srgb, var(--fn-talk) var(--mic-solid), #0a3fb0);
@@ -1355,6 +1357,7 @@
   --accent: #ffd240;
   --accent-fg: #0b1022;
   --accent-fill: #ffd240;
+  --thumb-on: var(--accent-fg);
   --accent-soft: #494433;
   --accent-text: #ffd240;
   --accent-text-hover: #ffeaae;
@@ -1378,6 +1381,7 @@
   --accent: #ffd240;
   --accent-fg: #0b1022;
   --accent-fill: #ffd240;
+  --thumb-on: var(--accent-fg);
   --accent-soft: #514335;
   --accent-text: #ffd240;
   --accent-text-hover: #ffeaae;
@@ -1401,6 +1405,7 @@
   --accent: #ffd240;
   --accent-fg: #0b1022;
   --accent-fill: #ffd240;
+  --thumb-on: var(--accent-fg);
   --accent-soft: #454830;
   --accent-text: #ffd240;
   --accent-text-hover: #fceab8;
@@ -1425,6 +1430,7 @@
   --accent: #ffd240;
   --accent-fg: #0b1022;
   --accent-fill: #ffd240;
+  --thumb-on: var(--accent-fg);
   --accent-soft: #433d2b;
   --accent-text: #ffd240;
   --accent-text-hover: #ffeaae;
@@ -1449,6 +1455,7 @@
   --accent: #ffd240;
   --accent-fg: #0b1022;
   --accent-fill: #ffd240;
+  --thumb-on: var(--accent-fg);
   --accent-soft: #504c40;
   --accent-text: #ffd240;
   --accent-text-hover: #ffeaae;
@@ -1823,6 +1830,7 @@
   --accent: #eef1fa;
   --accent-fg: #0b1022;
   --accent-fill: #eef1fa;
+  --thumb-on: var(--accent-fg);
   --accent-soft: #393d4c;
   --accent-text: #eef1fa;
   --accent-text-hover: #b2bdd8;
@@ -1846,6 +1854,7 @@
   --accent: #f9eff5;
   --accent-fg: #0b1022;
   --accent-fill: #f9eff5;
+  --thumb-on: var(--accent-fg);
   --accent-soft: #443c4d;
   --accent-text: #f9eff5;
   --accent-text-hover: #d4bdd3;
@@ -1869,6 +1878,7 @@
   --accent: #effcfe;
   --accent-fg: #0b1022;
   --accent-fill: #effcfe;
+  --thumb-on: var(--accent-fg);
   --accent-soft: #344349;
   --accent-text: #effcfe;
   --accent-text-hover: #b2cfd7;
@@ -1893,6 +1903,7 @@
   --accent: #f0f2f8;
   --accent-fg: #0b1022;
   --accent-fill: #f0f2f8;
+  --thumb-on: var(--accent-fg);
   --accent-soft: #333743;
   --accent-text: #f0f2f8;
   --accent-text-hover: #9da6ba;
@@ -1917,6 +1928,7 @@
   --accent: #edf1f8;
   --accent-fg: #0b1022;
   --accent-fill: #edf1f8;
+  --thumb-on: var(--accent-fg);
   --accent-soft: #40475a;
   --accent-text: #edf1f8;
   --accent-text-hover: #edf1f8;
@@ -1946,6 +1958,7 @@
   --color-accent-text: var(--accent-text);
   --color-accent-text-hover: var(--accent-text-hover);
   --color-thumb: var(--thumb);
+  --color-thumb-on: var(--thumb-on);
   --color-ok: var(--ok);
   --color-ok-soft: var(--ok-soft);
   --color-ok-text: var(--ok-text);

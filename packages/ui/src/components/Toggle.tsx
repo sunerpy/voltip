@@ -16,7 +16,8 @@ export interface ToggleProps {
   ariaLabel?: string;
 }
 
-/** 40 × 23 switch: the accent when on, a quiet track when off, the same white thumb in both. */
+/** 40 × 23 switch: the accent when on, a quiet track when off, and a white knob, a dark one on the
+ *  accents too pale for white. */
 export function Toggle({
   checked,
   onChange,
@@ -58,8 +59,8 @@ export function Toggle({
         style={{ width: 40, height: 23 }}>
         <span
           className={cx(
-            "absolute top-[2.5px] left-0 size-[18px] rounded-full bg-thumb shadow-thumb transition-transform",
-            checked ? "translate-x-[19.5px]" : "translate-x-[2.5px]",
+            "absolute top-[2.5px] left-0 size-[18px] rounded-full shadow-thumb transition-transform",
+            checked ? "translate-x-[19.5px] bg-thumb-on" : "translate-x-[2.5px] bg-thumb",
           )}
         />
       </button>
