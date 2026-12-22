@@ -1,6 +1,7 @@
 import { cx } from "../cx";
 import { usePresentation } from "../presentation/PresentationProvider";
 import { TOUCH_CONTROL, TOUCH_TARGET_Y } from "../presentation/touch";
+import { Icon, type IconName } from "./Icon";
 
 /** The track and its segments, shared with `Tabs` (a switch between views drawn the same way). */
 export const SEGMENT_TRACK =
@@ -13,6 +14,8 @@ export const SEGMENT_SOFT_SELECTED = "bg-segment-active text-accent-text shadow-
 export interface SegmentedOption<V extends string> {
   value: V;
   label: string;
+  /** Drawn before the label. */
+  icon?: IconName;
   disabled?: boolean;
   /** Tooltip explaining why a segment is unavailable. */
   reason?: string;
@@ -67,6 +70,7 @@ export function Segmented<V extends string>({
             }}
             className={cx(
               SEGMENT_ITEM,
+              opt.icon !== undefined && "inline-flex items-center justify-center gap-1.5",
               size === "sm" ? "text-aux" : "text-control",
               mono && "mono",
               selected && variant === "soft" && SEGMENT_SOFT_SELECTED,
@@ -78,7 +82,10 @@ export function Segmented<V extends string>({
               touch && cx(TOUCH_TARGET_Y, "min-w-[44px]"),
               touch && !selected && opt.disabled !== true && "active:bg-inset2 active:text-fg",
             )}>
-            {opt.label}
+            {opt.icon !== undefined && (
+              <Icon name={opt.icon} size={size === "sm" ? 14 : 16} className="shrink-0" />
+            )}
+            {opt.icon === undefined ? opt.label : <span className="truncate">{opt.label}</span>}
           </button>
         );
       })}

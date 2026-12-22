@@ -8,27 +8,39 @@ export interface PopoverProps {
   /** The panel's accessible name, and the trigger's unless `triggerLabel` is given. */
   label: string;
   triggerLabel?: string;
-  /** The explanation: prose, which may wrap. */
-  children: ReactNode;
+  /** The explanation: prose, which may wrap. Or, in a `panel`, controls; a function is given what
+   *  closes the panel. */
+  children: ReactNode | ((close: () => void) => ReactNode);
+  /** The panel holds controls rather than an explanation: it is wider, Tab moves through it, and it
+   *  closes once the focus has left it. */
+  panel?: boolean;
   /** Which edge of the trigger the panel lines up with. */
   align?: "start" | "end";
   triggerClassName?: string;
+  /** Classes of the wrapper around the button and the panel. */
+  className?: string;
+  /** Called as the panel opens and closes. */
+  onOpenChange?: (open: boolean) => void;
   "data-testid"?: string;
 }
 
-/** A button that shows a short explanation under it (a disclosure, drawn as a floating panel):
- *  a click, Enter or Space open and close it; Esc closes it and gives the focus back to the
- *  button; Tab or a click elsewhere close it. The panel is a non-modal dialog named `label`.
- *  The explanation wraps inside the panel whatever the trigger sits in, and the panel stays in
- *  the window (`fitPanel`; user report 2026-10-11: under the title bar's one-line subtitle the
- *  依据 explanation ran on one line past the window and the screen). */
+const OPEN_LIST = "[role='menu'], [role='listbox']";
+
+/** A button that shows a short explanation, or with `panel` a few controls, under it (a disclosure,
+ *  drawn as a floating panel): a click, Enter or Space open and close it; Esc closes it and gives
+ *  the focus back to the button; a click elsewhere, or the focus moving on, closes it. The panel is
+ *  a non-modal dialog named `label`. The explanation wraps inside the panel whatever the trigger
+ *  sits in, and the panel stays in the window (`fitPanel`). */
 export function Popover({
   trigger,
   label,
   triggerLabel,
   children,
+  panel: controls = false,
   align = "start",
   triggerClassName,
+  className,
+  onOpenChange,
   "data-testid": testId,
 }: PopoverProps) {
   const [open, setOpen] = useState(false);
@@ -37,9 +49,14 @@ export function Popover({
   const button = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const fit = useFitPanel(open, wrapper, panel, "bottom", align);
+  const notify = useRef(onOpenChange);
+  useEffect(() => {
+    notify.current = onOpenChange;
+  }, [onOpenChange]);
 
   const close = useCallback((refocus: boolean) => {
     setOpen(false);
+    notify.current?.(false);
     if (refocus) button.current?.focus();
   }, []);
 
@@ -49,7 +66,8 @@ export function Popover({
       if (!(e.target instanceof Node) || !wrapper.current?.contains(e.target)) close(false);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      // A list a control of the panel has open takes its own Esc first.
+      if (e.key === "Escape" && panel.current?.querySelector(OPEN_LIST) == null) {
         e.preventDefault();
         e.stopPropagation();
         close(true);
@@ -68,9 +86,14 @@ export function Popover({
   return (
     <div
       ref={wrapper}
-      className="relative inline-flex"
+      className={cx("relative inline-flex", className)}
+      onBlur={(e) => {
+        // The focus moved on to something outside; `null` is a press on what takes no focus.
+        const to = e.relatedTarget;
+        if (open && controls && to instanceof Node && !e.currentTarget.contains(to)) close(false);
+      }}
       onKeyDown={(e) => {
-        if (e.key === "Tab" && open) close(false);
+        if (e.key === "Tab" && open && !controls) close(false);
       }}>
       <button
         ref={button}
@@ -80,7 +103,12 @@ export function Popover({
         aria-label={triggerLabel ?? label}
         data-testid={testId}
         onClick={() => {
-          setOpen((was) => !was);
+          if (open) {
+            close(false);
+            return;
+          }
+          setOpen(true);
+          onOpenChange?.(true);
         }}
         className={triggerClassName}>
         {trigger}
@@ -97,11 +125,16 @@ export function Popover({
           // Prose in the UI font, left-aligned and wrapping, whatever the trigger sits in: the
           // title bar's subtitle is one line that does not wrap.
           className={cx(
-            "absolute z-50 w-80 max-w-[calc(100vw-2rem)] overflow-x-hidden overflow-y-auto overscroll-contain rounded-float border border-raised-edge bg-raised p-4 text-left font-ui text-aux leading-normal font-normal whitespace-normal break-words text-fg shadow-pop",
+            "absolute z-50 max-w-[calc(100vw-2rem)] overflow-x-hidden overflow-y-auto overscroll-contain rounded-float border border-raised-edge bg-raised p-4 text-left font-ui leading-normal font-normal whitespace-normal break-words text-fg shadow-pop",
+            controls ? "w-[26rem] text-body" : "w-80 text-aux",
             fit?.side === "top" ? "bottom-full mb-1" : "top-full mt-1",
             align === "end" ? "right-0" : "left-0",
           )}>
-          {children}
+          {typeof children === "function"
+            ? children(() => {
+                close(true);
+              })
+            : children}
         </div>
       )}
     </div>

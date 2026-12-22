@@ -206,6 +206,23 @@ describe("Toggle / Segmented / Select", () => {
     expect(screen.getByRole("radio", { name: "本地" })).toHaveClass("bg-accent-soft");
   });
 
+  it("a segment may carry an icon before its label, which stays its name", () => {
+    render(
+      <Segmented
+        value="microphone"
+        onChange={vi.fn()}
+        options={[
+          { value: "microphone", label: "麦克风", icon: "mic" },
+          { value: "system", label: "系统音频" },
+        ]}
+      />,
+    );
+    const mic = screen.getByRole("radio", { name: "麦克风" });
+    expect(mic.querySelector("svg")).toHaveAttribute("data-icon", "mic");
+    expect(mic).toHaveClass("inline-flex");
+    expect(screen.getByRole("radio", { name: "系统音频" }).querySelector("svg")).toBeNull();
+  });
+
   it("select emits typed values", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
