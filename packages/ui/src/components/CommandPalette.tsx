@@ -21,7 +21,7 @@ export interface CommandItem {
   keys?: string | readonly string[];
   /** Another shortcut that does the same, named after the caps of the first. */
   otherKeys?: readonly string[];
-  /** Mono hint on the right when there is no shortcut (`当前`, `系统：明亮`). */
+  /** Hint on the right when there is no shortcut (`当前`, `系统：明亮`). */
   hint?: string;
   disabled?: boolean;
   disabledHint?: string;
@@ -288,13 +288,15 @@ function PaletteBody({
           {results.length === 0 && !waiting && (
             <li className="flex flex-col items-center gap-1 py-10 text-center">
               <span className="text-body text-fg-subtle">{t("ui.palette.noMatch")}</span>
-              <span className="mono text-caption text-fg-subtle">{t("ui.palette.tryHint")}</span>
+              <span className="text-caption text-fg-subtle">{t("ui.palette.tryHint")}</span>
             </li>
           )}
           {groups.map((g) => (
-            <li key={g}>
-              <div className="eyebrow px-4 pt-2 pb-1 text-caption">{g}</div>
-              <ul>
+            <li key={g} role="group" aria-label={g}>
+              <div aria-hidden className="eyebrow px-4 pt-2 pb-1 text-caption">
+                {g}
+              </div>
+              <ul role="none">
                 {results
                   .filter((r) => r.group === g)
                   .map((item) => {
@@ -340,7 +342,7 @@ function PaletteBody({
                           )}
                         </span>
                         {item.disabled && item.disabledHint ? (
-                          <span className="mono shrink-0 text-caption whitespace-nowrap text-fg-subtle">
+                          <span className="shrink-0 text-caption whitespace-nowrap text-fg-subtle">
                             {item.disabledHint}
                           </span>
                         ) : item.keys ? (
@@ -355,7 +357,7 @@ function PaletteBody({
                             )}
                           </span>
                         ) : item.hint ? (
-                          <span className="mono max-w-[45%] shrink-0 truncate text-caption text-fg-muted">
+                          <span className="max-w-[45%] shrink-0 truncate text-caption tabular-nums text-fg-muted">
                             {item.hint}
                           </span>
                         ) : null}
@@ -373,7 +375,7 @@ function PaletteBody({
             </li>
           ))}
         </ul>
-        <div className="mono flex h-8 shrink-0 items-center justify-between border-t border-border px-4 text-caption text-fg-subtle">
+        <div className="flex h-8 shrink-0 items-center justify-between border-t border-border px-4 text-caption text-fg-subtle">
           <span>{t(inside === undefined ? "ui.palette.footer" : "ui.palette.footerInside")}</span>
           <span>{t("ui.palette.results", { n: results.length })}</span>
         </div>

@@ -234,7 +234,8 @@ describe("Shell", () => {
     );
     expect(icon(empty)).toBe("sliders");
     await user.keyboard("{Control>}k{/Control}");
-    expect(icon(await screen.findByRole("option", { name: "前往 规则" }))).toBe("sliders");
+    const pages = await screen.findByRole("group", { name: "前往" });
+    expect(icon(within(pages).getByRole("option", { name: "规则" }))).toBe("sliders");
   });
 
   it("regression: the sidebar collapses to an icon rail and back, and the choice survives a restart", async () => {

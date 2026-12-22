@@ -26,6 +26,23 @@ describe("CommandPalette", () => {
     expect(filterCommands(items(), "当前").map((i) => i.id)).toEqual(["theme-light"]);
   });
 
+  it("sets what it says in the interface's font: the right of a row, the foot and the hint", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<CommandPalette open items={items()} onClose={vi.fn()} />);
+    expect(screen.getByText("当前")).toBeInTheDocument();
+    expect(screen.getByText("历史记录已关闭")).toBeInTheDocument();
+    expect(container.querySelector(".mono")).toBeNull();
+    // The options stand in groups a screen reader names, too.
+    expect(
+      within(screen.getByRole("group", { name: "动作" }))
+        .getAllByRole("option")
+        .map((option) => option.id),
+    ).toEqual(["vt-cmd-dictate", "vt-cmd-clear"]);
+    await user.keyboard("zzz");
+    expect(screen.getByText("没有匹配的命令")).toBeInTheDocument();
+    expect(container.querySelector(".mono")).toBeNull();
+  });
+
   it("shows a key by its whole name and the other way to press it after it, without caps", () => {
     const talk: CommandItem = {
       id: "dictate",

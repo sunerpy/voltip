@@ -1,5 +1,6 @@
 import { THEME_IDS, createTranslator, zhT } from "@voltip/shared";
 import { MockBackend, phoneIdentity } from "@voltip/shared/mock";
+import { filterCommands } from "@voltip/ui";
 import { buildCommands, historyCommands, settingCommands } from "./commands";
 import { AI_ROUTE, SETTINGS_ROUTE, SPEECH_ROUTE } from "./router";
 
@@ -53,7 +54,7 @@ describe("buildCommands", () => {
     // The same group as `Ctrl ,`, the sidebar and the tray.
     expect(d.navigate).toHaveBeenCalledWith(SETTINGS_ROUTE);
     expect(items.find((i) => i.id === "nav-settings")).toMatchObject({
-      label: "前往 设置",
+      label: "设置",
       keys: "Ctrl ,",
     });
     // regression (2026-09-28): 语音模型, 润色与问答模型 and 反馈 are pages, each with its own entry.
@@ -61,24 +62,30 @@ describe("buildCommands", () => {
     expect(d.navigate).toHaveBeenCalledWith(AI_ROUTE);
     expect(d.navigate).toHaveBeenCalledWith({ name: "feedback" });
     expect(items.find((i) => i.id === "nav-engines")).toMatchObject({
-      label: "前往 语音模型",
+      label: "语音模型",
       icon: "wave",
     });
     expect(items.find((i) => i.id === "nav-ai")).toMatchObject({
-      label: "前往 润色与问答模型",
+      label: "润色与问答模型",
       icon: "sparkles",
     });
     expect(items.find((i) => i.id === "nav-feedback")).toMatchObject({
-      label: "前往 反馈",
+      label: "反馈",
       icon: "chat",
     });
-    // Every page of the sidebar is here, under the sidebar's own name and glyph.
+    // Every page of the sidebar is here, under the sidebar's own name and glyph; the group's name
+    // says 前往 once, and a search for it still finds them all.
+    const pages = items.filter((i) => i.id.startsWith("nav-"));
+    expect(new Set(pages.map((i) => i.group))).toEqual(new Set(["前往"]));
+    for (const { label } of pages) expect(label).not.toContain("前往");
+    expect(filterCommands(items, "前往").map((i) => i.id)).toEqual(pages.map((i) => i.id));
+    expect(filterCommands(items, "前往 规则").map((i) => i.id)).toEqual(["nav-rules"]);
     for (const [id, label, icon] of [
-      ["nav-home", "前往 首页", "home"],
-      ["nav-history", "前往 历史记录", "history"],
-      ["nav-dictionary", "前往 词典", "book"],
-      ["nav-rules", "前往 规则", "sliders"],
-      ["nav-devices", "前往 手机", "phone"],
+      ["nav-home", "首页", "home"],
+      ["nav-history", "历史记录", "history"],
+      ["nav-dictionary", "词典", "book"],
+      ["nav-rules", "规则", "sliders"],
+      ["nav-devices", "手机", "phone"],
     ])
       expect(items.find((i) => i.id === id)).toMatchObject({ label, icon });
     expect(d.navigate).toHaveBeenCalledWith({ name: "home" });
@@ -97,7 +104,8 @@ describe("buildCommands", () => {
     expect(
       buildCommands(deps({ sidebarHidden: true })).find((i) => i.id === "sidebar")?.label,
     ).toBe("显示侧栏");
-    // Deleting everything is never the first thing under the cursor.
+    // Deleting everything is the last of the actions.
+    expect(items.filter((i) => i.group === "动作").at(-1)?.id).toBe("clear-history");
     expect(items[items.findIndex((i) => i.id === "nav-home") - 1]?.id).toBe("clear-history");
     expect(toast).toHaveBeenCalledTimes(THEME_IDS.length + 1);
     for (const [message] of toast.mock.calls) expect(message).toMatch(/^主题已切换/);

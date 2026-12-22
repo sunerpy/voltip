@@ -240,7 +240,8 @@ describe("usage of the built-in service (docs/dictation.md section 27)", () => {
       withUsage("ok");
       await screen.findByTestId("sidebar-usage-card");
       await userEvent.keyboard("{Control>}k{/Control}");
-      await userEvent.click(await screen.findByRole("option", { name: /^前往 用量/ }));
+      const pages = await screen.findByRole("group", { name: "前往" });
+      await userEvent.click(within(pages).getByRole("option", { name: "用量" }));
       expect(await screen.findByTestId("page-usage")).toBeInTheDocument();
     });
   });

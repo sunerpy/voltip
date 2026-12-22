@@ -100,8 +100,9 @@ export function buildCommands(deps: CommandDeps): CommandItem[] {
   ): CommandItem => ({
     id: `nav-${id}`,
     group: t("commands.group.nav"),
-    label: t("commands.goTo", { page: name }),
-    keywords: t("commands.openPage", { page: name }),
+    // The group's name says 前往; typed before the page's, it is still found.
+    label: name,
+    keywords: `${t("commands.goTo", { page: name })} ${t("commands.openPage", { page: name })}`,
     icon,
     ...(keys === undefined ? {} : { keys }),
     run: () => {
