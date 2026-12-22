@@ -155,6 +155,37 @@ describe("Settings · 搜索", () => {
     expect(screen.getByTestId("part-phones")).toBeInTheDocument();
   });
 
+  it("regression: 设置… of the tray ends a search in the dialog, on the page that is open as well", async () => {
+    const user = userEvent.setup();
+    let fire: (payload: unknown) => void = () => undefined;
+    renderApp({
+      path: "/settings/general",
+      traySource: {
+        available: () => true,
+        listen: (handler) => {
+          fire = handler;
+          return Promise.resolve(() => undefined);
+        },
+      },
+    });
+    await screen.findByRole("dialog", { name: "设置" });
+    const tray = () => {
+      act(() => {
+        fire({ action: "settings" });
+      });
+    };
+    await user.type(field(), "主题");
+    expect(screen.getByTestId("settings-heading")).toHaveTextContent("搜索结果");
+    tray();
+    expect(field()).toHaveValue("");
+    expect(screen.getByTestId("settings-heading")).toHaveTextContent("通用与外观");
+    await user.click(screen.getByRole("tab", { name: "连接" }));
+    await user.type(field(), "主题");
+    tray();
+    expect(field()).toHaveValue("");
+    expect(screen.getByTestId("settings-heading")).toHaveTextContent("通用与外观");
+  });
+
   it("Ctrl+F and typing on a group go to the field; ↓ in an empty field goes back to the groups", async () => {
     const user = userEvent.setup();
     await openSettings();

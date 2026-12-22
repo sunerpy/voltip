@@ -35,11 +35,9 @@ export function SettingsWindow({
   // Without a window to listen to (the browser preview) there is nothing to wait for.
   const [listening, setListening] = useState(host === null);
   const told = useRef(false);
+  const [requests, setRequests] = useState(0);
   const show = useCallback(
-    (next: SettingsPlace | undefined) => {
-      // A group there is not leaves the window where it is.
-      if (next === undefined) return;
-      const { section, page, anchor } = next;
+    ({ section, page, anchor }: SettingsPlace) => {
       navigate(
         {
           name: "settings_window",
@@ -51,6 +49,17 @@ export function SettingsWindow({
       );
     },
     [navigate],
+  );
+  /** A place the shell asks for, as `settingsPlacePath` writes it. */
+  const answer = useCallback(
+    (asked: string) => {
+      const next = parseSettingsPlace(asked);
+      // A group there is not leaves the window where it is.
+      if (next === undefined) return;
+      setRequests((n) => n + 1);
+      show(next);
+    },
+    [show],
   );
   const close = useCallback(() => {
     if (host === null) navigate({ name: "home" });
@@ -66,11 +75,11 @@ export function SettingsWindow({
     told.current = true;
     backend.settingsWindowReady().then(
       (asked) => {
-        if (asked !== null) show(parseSettingsPlace(asked));
+        if (asked !== null) answer(asked);
       },
       () => undefined,
     );
-  }, [loaded, listening, backend, show]);
+  }, [loaded, listening, backend, answer]);
 
   useEffect(() => {
     if (host === null) return undefined;
@@ -78,7 +87,7 @@ export function SettingsWindow({
     let stop: (() => void) | undefined;
     host
       .onSection((requested) => {
-        if (alive) show(parseSettingsPlace(requested));
+        if (alive) answer(requested);
       })
       .then(
         (unlisten) => {
@@ -100,7 +109,7 @@ export function SettingsWindow({
         // A partial host may reject the unlisten; the listener dies with the webview anyway.
       }
     };
-  }, [host, show]);
+  }, [host, answer]);
 
   const redirect = useCallback(
     (route: Route, path: string) => {
@@ -118,7 +127,7 @@ export function SettingsWindow({
   return (
     <div className="flex h-full min-h-0 text-fg" data-testid="settings-window">
       <RedirectingRouter redirect={redirect}>
-        <SettingsPanel place={place} frame="window" onClose={close} />
+        <SettingsPanel place={place} request={requests} frame="window" onClose={close} />
       </RedirectingRouter>
       <ShellOverlays />
     </div>

@@ -305,6 +305,8 @@ export interface RouterValue {
   route: Route;
   /** The last page that was not a dialog; `home` until one has been visited. */
   background: BackgroundRoute;
+  /** Counts the pages asked for, the one that is open already included; `replace` asks for none. */
+  visits: number;
   /** `replace` swaps the current history entry instead of pushing one (a one-shot flag). */
   navigate: (to: string | Route, options?: { replace?: boolean }) => void;
 }
@@ -328,27 +330,29 @@ export interface RouterProviderProps {
 interface NavState {
   path: string;
   background: BackgroundRoute;
+  visits: number;
 }
 
-function navStateFor(path: string, previous: BackgroundRoute): NavState {
+function navStateFor(path: string, previous: BackgroundRoute, visits: number): NavState {
   const route = parseRoute(path);
-  return { path, background: isBackgroundRoute(route) ? route : previous };
+  return { path, background: isBackgroundRoute(route) ? route : previous, visits };
 }
 
 export function RouterProvider({ children, initialPath }: RouterProviderProps) {
   const memory = initialPath !== undefined;
   const [nav, setNav] = useState<NavState>(() =>
-    navStateFor(initialPath ?? currentLocationPath(), HOME_ROUTE),
+    navStateFor(initialPath ?? currentLocationPath(), HOME_ROUTE, 0),
   );
-  const { path, background } = nav;
-  const setPath = useCallback((next: string) => {
-    setNav((prev) => (prev.path === next ? prev : navStateFor(next, prev.background)));
-  }, []);
+  const { path, background, visits } = nav;
 
   useEffect(() => {
     if (memory) return;
     const onPop = () => {
-      setPath(currentLocationPath());
+      const next = currentLocationPath();
+      // The same path is the echo of `navigate` writing the hash.
+      setNav((prev) =>
+        prev.path === next ? prev : navStateFor(next, prev.background, prev.visits + 1),
+      );
     };
     window.addEventListener("popstate", onPop);
     window.addEventListener("hashchange", onPop);
@@ -356,12 +360,17 @@ export function RouterProvider({ children, initialPath }: RouterProviderProps) {
       window.removeEventListener("popstate", onPop);
       window.removeEventListener("hashchange", onPop);
     };
-  }, [memory, setPath]);
+  }, [memory]);
 
   const navigate = useCallback(
     (to: string | Route, options?: { replace?: boolean }) => {
       const next = typeof to === "string" ? to : routePath(to);
-      setPath(next);
+      const visit = options?.replace !== true;
+      setNav((prev) => {
+        const count = visit ? prev.visits + 1 : prev.visits;
+        if (prev.path !== next) return navStateFor(next, prev.background, count);
+        return visit ? { ...prev, visits: count } : prev;
+      });
       if (!memory) {
         const hash = window.location.hash.startsWith("#/");
         if (options?.replace === true) {
@@ -371,12 +380,13 @@ export function RouterProvider({ children, initialPath }: RouterProviderProps) {
         else window.history.pushState(null, "", next);
       }
     },
-    [memory, setPath],
+    [memory],
   );
 
+  const route = useMemo(() => parseRoute(path), [path]);
   const value = useMemo<RouterValue>(
-    () => ({ path, route: parseRoute(path), background, navigate }),
-    [path, background, navigate],
+    () => ({ path, route, background, visits, navigate }),
+    [path, route, background, visits, navigate],
   );
   return <RouterContext.Provider value={value}>{children}</RouterContext.Provider>;
 }

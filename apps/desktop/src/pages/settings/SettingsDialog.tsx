@@ -10,6 +10,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useState,
 } from "react";
 import { useScrimDismiss } from "../../app/scrim";
 import { useSettingAnchor } from "../../app/setting-anchor";
@@ -112,16 +113,21 @@ function VersionLine({ current, onOpen }: { current: boolean; onOpen: () => void
  *  brings its row into view (`place.anchor`). One language per locale: no English eyebrows or key
  *  suffixes. Esc clears the search, then closes; ↑/↓ move between groups.
  *
+ *  `request` counts the places asked for from outside (a link of the main window, the tray): a new
+ *  one ends a search, which would cover the place, also when it is the one open already.
+ *
  *  `frame`: `window` is 设置's own window (Windows, Linux; docs/frontend.md §4), whose title row
  *  and header drag that window, so the settings move on the desktop by themselves (user reports
  *  2026-11-19 and 2026-12-02); `dialog` is the modal over the main window (macOS, the browser
  *  preview), which drags nothing: the main window never moves with it. */
 export function SettingsPanel({
   place,
+  request,
   frame,
   onClose: close,
 }: {
   place: SettingsPlace;
+  request: number;
   frame: "dialog" | "window";
   onClose: () => void;
 }) {
@@ -130,6 +136,12 @@ export function SettingsPanel({
   const { t } = useI18n();
   const search = useSettingsSearch();
   const { searching, clear } = search;
+  // While rendering, so that the page is there when the anchor below looks for its row.
+  const [answered, setAnswered] = useState(request);
+  if (answered !== request) {
+    setAnswered(request);
+    clear();
+  }
   const drag = frame === "window" ? { "data-tauri-drag-region": "deep" } : {};
 
   // Opening the dialog (and moving between groups) lands focus on the active tab, or on the version
@@ -342,7 +354,7 @@ export function SettingsPanel({
  *  scrim close back to the router's `background`. Where the shell can, 设置 opens in a window of
  *  its own instead (`SettingsWindow`, docs/frontend.md §4). */
 export function SettingsDialog({ place }: { place: SettingsPlace }) {
-  const { navigate, background } = useRouter();
+  const { navigate, background, visits } = useRouter();
   const close = useCallback(() => {
     navigate(background);
   }, [navigate, background]);
@@ -352,7 +364,7 @@ export function SettingsDialog({ place }: { place: SettingsPlace }) {
       className="fixed inset-0 z-50 flex items-center justify-center scrim"
       {...scrim}
       data-testid="settings-scrim">
-      <SettingsPanel place={place} frame="dialog" onClose={close} />
+      <SettingsPanel place={place} request={visits} frame="dialog" onClose={close} />
     </div>
   );
 }

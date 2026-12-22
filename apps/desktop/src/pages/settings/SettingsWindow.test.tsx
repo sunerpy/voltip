@@ -229,6 +229,37 @@ describe("设置 in a window of its own (user request 2026-12-02)", () => {
     expect(close).toHaveBeenCalledTimes(2);
   });
 
+  // The window stays open behind the main one with a search typed in it: 管理预设…, 录音来源设置… and
+  // Ctrl K ask the shell for a row, 设置… for the page that may be open already.
+  it("regression: a request from the shell ends a search and shows the page and the row asked for", async () => {
+    const user = userEvent.setup();
+    const { host, ask } = fakeHost();
+    renderApp({ path: "/settings-window/general", settingsWindowHost: host });
+    const panel = await screen.findByRole("dialog", { name: "设置" });
+    const field = within(panel).getByRole("combobox", { name: "搜索设置" });
+    await settle();
+    await user.type(field, "主题");
+    expect(within(panel).getByTestId("settings-heading")).toHaveTextContent("搜索结果");
+    ask("speak?focus=source");
+    expect(field).toHaveValue("");
+    expect(within(panel).getByTestId("settings-heading")).toHaveTextContent("说话");
+    await waitFor(() => {
+      expect(panel.querySelector('[data-setting="source"]')).toHaveAttribute("data-setting-shown");
+    });
+    // Dropping the anchor is the page's own doing: it leaves what is typed next alone.
+    await user.type(field, "主题");
+    await settle();
+    expect(field).toHaveValue("主题");
+    // The page that is open already, without a row.
+    ask("speak");
+    expect(field).toHaveValue("");
+    expect(within(panel).getByTestId("speak-pane")).toBeInTheDocument();
+    // A group there is not changes nothing.
+    await user.type(field, "主题");
+    ask("engines");
+    expect(field).toHaveValue("主题");
+  });
+
   it("hands a page of the main window over to it and closes: 反馈 from 关于与更新, the guide from 通用与外观", async () => {
     const user = userEvent.setup();
     const backend = new MockBackend({ settingsWindow: true });
