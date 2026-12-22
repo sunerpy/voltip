@@ -14,6 +14,7 @@ use voltip_core::dictation::fakes::{FAKE_TRANSCRIPT, FakeAudio, FakeInjector, Fa
 use voltip_core::dictation::{DictationPorts, Refiner, Transcriber};
 use voltip_core::history::Outcome;
 use voltip_core::ui::UiState;
+use voltip_core::usage::LEDGER_FILE_NAME;
 use voltip_core::vocabulary::Reply;
 use voltip_core::{
     Activation, AppCore, CoreCommand, CoreConfig, CoreEvent, CoreHandle, DictationPhase, DictationStatus, EdgeSource, FailureCode, HistoryEntry, HostKeys,
@@ -799,6 +800,24 @@ async fn a_new_install_translates_into_the_other_language() {
     ] {
         let (settings, _) = new_install(Some(WINDOWS), language).await;
         assert_eq!((settings.translate_targets, settings.translate_target.as_str()), (targets.map(str::to_owned).to_vec(), current), "{language:?}");
+    }
+}
+
+/// Someone who dictated without ever changing a setting and then cleared the history has neither a
+/// settings file nor an entry. The usage record every recognition writes is what tells them from a
+/// new install, one that could not be read and was set aside too: the keys and the target languages
+/// stay what they were, and nothing is written for them.
+#[tokio::test]
+async fn regression_a_cleared_history_keeps_the_keys_and_the_target_languages() {
+    for record in [LEDGER_FILE_NAME.to_owned(), format!("{LEDGER_FILE_NAME}.corrupt-1")] {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join(&record), r#"{"days":{}}"#).unwrap();
+        for start in ["the first start", "the next one"] {
+            let node = Start { language: Some(Language::En), ..Start::default() }.over(dir.path()).await;
+            assert_eq!(node.ui.settings, Settings::default(), "{record}, {start}");
+            assert!(!node.ui.recommended_keys, "{record}, {start}: they are offered, not put in force");
+            assert!(!dir.path().join(SETTINGS_FILE_NAME).exists(), "{record}, {start}");
+        }
     }
 }
 
