@@ -97,11 +97,27 @@ PYCROP
 # A fresh profile opens on the home page (the setup guide no longer opens by itself, 2026-09-28).
 shoot "$out"
 # Devices page: identity fingerprint and the (empty) trusted list come from the real core over IPC.
-# The sidebar's rows are 36 px with 2 px gaps under the 40 px brand row: 工作台 (首页 … 规则), then
-# 语音输入 (语音模型, AI 模型, 手机); 手机 is the third row of the second group, centred at y = 326.
-DISPLAY=$display xdotool mousemove --window "$win" 85 326 click 1
+# The sidebar's rows are 42 px apart: 工作台 (首页 … 规则), then 语音输入 (模型与服务, 手机); 手机 is
+# the last row, centred at y = 363.
+devices_y=363
+DISPLAY=$display xdotool mousemove --window "$win" 85 "$devices_y" click 1
 sleep 2
 shoot "${out%.png}-devices.png"
+# A sidebar with other rows would leave the click on another page, or on none: the row has to be lit
+# now, and to be the last one.
+if ! "$PY" - "$out" "${out%.png}-devices.png" "$devices_y" <<'PYROW'
+import sys
+from PIL import Image, ImageChops
+before, after = (Image.open(path).convert("L") for path in sys.argv[1:3])
+y = int(sys.argv[3])
+row, below = ((30, top, 200, top + 24) for top in (y - 12, y + 30))
+lit = ImageChops.difference(before.crop(row), after.crop(row)).getextrema()[1]
+low, high = after.crop(below).getextrema()
+sys.exit(0 if lit > 8 and high - low < 24 else f"row changed by {lit}, contrast below it {high - low}")
+PYROW
+then
+  echo "smoke-desktop-linux: the click at y = $devices_y did not open 手机, the sidebar's last row"; exit 1
+fi
 # Global hotkey → prewarmed overlay pill: hold Ctrl+Alt+Space (XTEST goes through the X server, so
 # the XGrabKey registration fires), screenshot the whole screen with the pill at the bottom centre,
 # then release and confirm the pill window is hidden again. The sentinel goes on the clipboard first
