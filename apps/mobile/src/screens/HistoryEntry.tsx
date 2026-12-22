@@ -1,22 +1,23 @@
 import {
-  BUILTIN_PRESETS,
   type ExportFormat,
   type PhoneTextView,
   type HistoryEntry as Entry,
+  BUILTIN_PRESETS,
   dayLabel,
+  entryExcerpt,
   errorText,
   formatCount,
   formatDuration,
   isBuiltinPreset,
   outcomeLabel,
+  outputLanguageName,
   phoneHistoryText,
   presetLabel,
-  outputLanguageName,
   presetRefLabel,
+  refineModelText,
   sceneLabel,
   shortClockLabel,
   textChars,
-  refineModelText,
 } from "@voltip/shared";
 import {
   Button,
@@ -263,7 +264,7 @@ export function HistoryEntry() {
       title: t("history.confirm.deleteTitle"),
       body: t("history.confirm.deleteBody", {
         when: `${dayLabel(entry.at_ms, now, locale)} ${shortClockLabel(entry.at_ms)}`,
-        excerpt: `${entry.text.slice(0, 40)}${entry.text.length > 40 ? "…" : ""}`,
+        excerpt: entryExcerpt(entry),
       }),
       confirmLabel: t("common.delete"),
       onConfirm: () => {

@@ -113,6 +113,67 @@ describe("a recent entry", () => {
     expect(screen.getByTestId("home-row-text").parentElement).toHaveTextContent(/^译文/);
   });
 
+  it("regression: an answer shows its words in the row, and its formatting once the row is open", async () => {
+    // The row read 「**没有**语病，见 `的`」.
+    const user = userEvent.setup();
+    app([
+      entry("q", {
+        kind: "ask",
+        raw_text: "这句话有没有语病",
+        text: "## 结论\n\n**没有**语病，见 `的`",
+        refined: false,
+      }),
+    ]);
+    const question = await row();
+    expect(question).toHaveTextContent("结论 没有语病，见 的");
+    expect(question).not.toHaveTextContent(/[*#`]/);
+    await user.click(within(question).getByTestId("home-row-open"));
+    const answer = screen.getByTestId("home-row-text");
+    expect(within(answer).getByText("没有").tagName).toBe("STRONG");
+    expect(answer).not.toHaveTextContent(/[*#`]/);
+  });
+
+  it("regression: an opened entry has one set of actions, under its text", async () => {
+    // 复制, 收藏, 重新润色 and 再次粘贴 stood both at the end of the row and under the opened text.
+    const user = userEvent.setup();
+    app([
+      entry("a", { outcome: { kind: "clipboard", reason: "目标窗口没有焦点" } }),
+      entry("b", { at_ms: now - 120_000 }),
+    ]);
+    const first = await row();
+    await user.click(within(first).getByTestId("home-row-open"));
+    expect(within(first).queryByTestId("home-row-actions")).toBeNull();
+    expect(within(first).queryByTestId("home-paste-again")).toBeNull();
+    // How the take ended stays in the row.
+    expect(within(first).getByTestId("home-outcome")).toHaveTextContent("已复制到剪贴板");
+    // Everything the row and its menu offer is there once.
+    const card = screen.getByTestId("home-recent");
+    const item = first.closest("li") ?? card;
+    for (const name of [
+      "复制这条结果",
+      "再次粘贴",
+      "收藏",
+      "重新润色（校对）",
+      "在历史记录中打开",
+      "删除",
+    ])
+      expect(within(item).getAllByRole("button", { name })).toHaveLength(1);
+    // The others keep theirs, and the row has its own again once it is closed.
+    expect(within(await row(1)).getByTestId("home-row-actions")).toBeInTheDocument();
+    await user.click(within(first).getByTestId("home-row-open"));
+    expect(within(first).getByTestId("home-row-actions")).toBeInTheDocument();
+    expect(within(first).getByTestId("home-paste-again")).toBeInTheDocument();
+  });
+
+  it("重新润色 from the row leaves the keyboard on the row it opens", async () => {
+    const user = userEvent.setup();
+    app([entry("a", {})]);
+    const first = await row();
+    within(first).getByRole("button", { name: "重新润色" }).focus();
+    await user.keyboard("{Enter}");
+    expect(within(first).getByTestId("home-row-open")).toHaveFocus();
+  });
+
   it("stars an entry from the row, and the star stays in sight", async () => {
     const user = userEvent.setup();
     const { backend } = app([entry("a", {})]);

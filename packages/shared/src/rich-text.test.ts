@@ -1,4 +1,5 @@
-import { parseInline, parseRichText, webLink } from "./rich-text";
+import { describe, expect, it } from "vitest";
+import { entryPreview, parseInline, parseRichText, plainText, webLink } from "./rich-text";
 
 const item = (text: string, ...children: ReturnType<typeof parseRichText>) => ({ text, children });
 
@@ -136,5 +137,48 @@ describe("an answer's formatting, read into data (docs/dictation.md §39.3)", ()
     }
     expect(webLink("HTTPS://E.com")).toBe("https://e.com/");
     expect(webLink("http://127.0.0.1:8080/a b")).toBe("http://127.0.0.1:8080/a%20b");
+  });
+});
+
+describe("an answer on one line (docs/dictation.md §39.3)", () => {
+  it("regression: a list of takes shows an answer's words, not the marks that format it", () => {
+    // The history and the home page wrote 「## 结论 **可以**，见 [文档](https://…)」 in a row.
+    expect(
+      plainText(
+        [
+          "## 结论",
+          "",
+          "**可以**，见 [文档](https://example.com/a) 与 `cargo test`。",
+          "第二行",
+          "",
+          "- 一",
+          "  - **一之一**",
+          "- 二",
+          "",
+          "3. 先",
+          "4. 后",
+          "",
+          "```sh",
+          "make",
+          "  verify",
+          "```",
+        ].join("\n"),
+      ),
+    ).toBe("结论 可以，见 文档 与 cargo test。 第二行 一 一之一 二 3. 先 4. 后 make verify");
+  });
+
+  it("keeps what is no formatting", () => {
+    for (const text of ["2 * 3 * 4 = 24", "a_b_c", "# ", "价格 [见附件]", "**未闭合"])
+      expect(plainText(text)).toBe(text.trim());
+    expect(plainText("  \n ")).toBe("");
+  });
+
+  it("only an answer is read that way: what was written into an application stays as it was", () => {
+    const text = "**kwargs 和 `x`";
+    expect(entryPreview({ kind: "ask", text })).toBe("**kwargs 和 x");
+    expect(entryPreview({ kind: "dictation", text })).toBe(text);
+    expect(
+      entryPreview({ kind: "ask", text, edit: { instruction: "改写", selection: "旧" } }),
+    ).toBe(text);
   });
 });

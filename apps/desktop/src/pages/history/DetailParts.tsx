@@ -9,6 +9,7 @@ import {
   formatCount,
   formatDateTime,
   historyTextLabels,
+  isAnswer,
   isImported,
   replacedSelection,
 } from "@voltip/shared";
@@ -23,9 +24,9 @@ export function EditDetail({ entry }: { entry: HistoryEntry }) {
   const { backend } = useBackend();
   const labels = historyTextLabels(entry, locale);
   const edit = entry.edit;
-  // An answer is read here as on the pill's card. A text written for the selection's place (its
-  // record keeps the selection) shows as it is.
-  const answer = entry.kind === "ask" && edit === undefined;
+  // An answer is read here as on the pill's card. A text written for the selection's place shows
+  // as it is.
+  const answer = isAnswer(entry);
   return (
     <div className="flex flex-col gap-3" data-testid={`history-${entry.kind}`}>
       <div>

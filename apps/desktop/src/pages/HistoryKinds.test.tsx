@@ -235,6 +235,17 @@ describe("translations and questions in the history", () => {
     }
   });
 
+  it("regression: a row shows an answer's words without the marks that format them", async () => {
+    // The row read 「→ **可以**，见 [文档](https://…)」 while the detail drew the bold and the link.
+    const answer = rows(Date.now()).find((entry) => entry.id === "question");
+    if (answer === undefined) throw new Error("no question");
+    await openHistory({}, [
+      { ...answer, text: "**可以**，见 [文档](https://example.com/a)。\n\n- 第一步\n- 第二步" },
+    ]);
+    const row = await screen.findByTestId("history-ask-row");
+    expect(row).toHaveTextContent(`${QUESTION}→可以，见 文档。 第一步 第二步`);
+  });
+
   it("regression: a question's detail shows the question and the answer, and says when the answer replaced the selection", async () => {
     const { open, user, writes } = await openHistory();
     await open("question");

@@ -4,13 +4,14 @@
 // the phone's copy of it (docs/dictation.md §20.8), read-only, with the copy's state and no counts.
 import { type RouteProp, useRoute } from "@react-navigation/native";
 import {
-  HISTORY_FILTERS,
-  OWN_PHONE_HISTORY_FILTERS,
   type HistoryBucket,
   type HistoryFilter,
   type TakeKind,
+  HISTORY_FILTERS,
+  OWN_PHONE_HISTORY_FILTERS,
   durationParts,
   emptyFilterHint,
+  entryPreview,
   formatCount,
   groupByDay,
   historyFilterLabel,
@@ -350,7 +351,7 @@ export function History() {
                   }}>
                   <View style={{ paddingHorizontal: 16, paddingVertical: 12, gap: 4 }}>
                     <Text variant="bodyLarge" numberOfLines={2}>
-                      {entry.text.trim().length > 0 ? entry.text : entry.raw_text}
+                      {entry.text.trim().length > 0 ? entryPreview(entry) : entry.raw_text}
                     </Text>
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                       <Mono style={{ color: theme.voltip.subtle }}>

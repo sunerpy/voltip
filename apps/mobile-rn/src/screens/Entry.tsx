@@ -5,24 +5,25 @@
 // its original text as words to pick, and what to make of them (features/QuickFix.tsx).
 import { usePreventRemove } from "@react-navigation/native";
 import {
-  BUILTIN_PRESETS,
   type ExportFormat,
   type PhoneTextView,
   type FixKind,
   type HistoryEntry as HistoryEntryData,
   type TextRange,
   type WordPiece,
+  BUILTIN_PRESETS,
   dayLabel,
+  entryExcerpt,
   errorText,
   fixScope,
   fixTarget,
   formatCount,
   formatDuration,
   outcomeLabel,
+  outputLanguageName,
   phoneHistoryText,
   prefillFor,
   presetLabel,
-  outputLanguageName,
   presetRefLabel,
   refineModelText,
   sceneLabel,
@@ -343,7 +344,7 @@ export function Entry() {
       title: t("history.confirm.deleteTitle"),
       body: t("history.confirm.deleteBody", {
         when: `${dayLabel(entry.at_ms, now, locale)} ${shortClockLabel(entry.at_ms)}`,
-        excerpt: `${entry.text.slice(0, 40)}${entry.text.length > 40 ? "…" : ""}`,
+        excerpt: entryExcerpt(entry),
       }),
       confirmLabel: t("common.delete"),
       onConfirm: () => {

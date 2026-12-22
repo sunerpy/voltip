@@ -1,6 +1,8 @@
 // The formatting an answer may have (docs/dictation.md §39.3): headings, lists, bold, inline code,
-// code blocks and links. It is read into plain data, which `RichText` draws as elements; nothing is
-// ever treated as HTML, and what this does not know stays in the text as it was written.
+// code blocks and links. It is read into plain data, which `RichText` (`@voltip/ui`) draws as
+// elements; nothing is ever treated as HTML, and what this does not know stays in the text as it was
+// written.
+import type { HistoryEntry } from "./schema";
 
 /** A piece of a line. */
 export type RichInline =
@@ -167,4 +169,41 @@ function listAt(lines: readonly string[], at: number): [RichBlock, number] {
     if (i >= lines.length) break;
   }
   return [{ kind: "list", start: number === undefined ? undefined : Number(number), items }, i];
+}
+
+const inlineWords = (parts: readonly RichInline[]): string =>
+  parts.map((part) => ("children" in part ? inlineWords(part.children) : part.text)).join("");
+
+function blockWords(block: RichBlock): string[] {
+  if (block.kind === "code") return [block.text];
+  if (block.kind !== "list") return [inlineWords(parseInline(block.text))];
+  const { start, items } = block;
+  return items.flatMap((item, i) => [
+    ...(start === undefined ? [] : [`${start + i}.`]),
+    inlineWords(parseInline(item.text)),
+    ...item.children.flatMap(blockWords),
+  ]);
+}
+
+/** An answer's words on one line, without the marks that format them; a numbered list keeps its
+ *  numbers. */
+export function plainText(text: string): string {
+  return parseRichText(text).flatMap(blockWords).join(" ").replace(/\s+/g, " ").trim();
+}
+
+/** Whether an entry's text is an answer, which may be formatted. A text written for the selection's
+ *  place is not: its record keeps the selection. */
+export function isAnswer({ kind, edit }: Pick<HistoryEntry, "kind" | "edit">): boolean {
+  return kind === "ask" && edit === undefined;
+}
+
+/** An entry's text as a list shows it, on a line or two. */
+export function entryPreview(entry: Pick<HistoryEntry, "kind" | "edit" | "text">): string {
+  return isAnswer(entry) ? plainText(entry.text) : entry.text;
+}
+
+/** The start of an entry's text, as the question before it is deleted names it. */
+export function entryExcerpt(entry: Pick<HistoryEntry, "kind" | "edit" | "text">): string {
+  const text = entryPreview(entry);
+  return text.length > 40 ? `${text.slice(0, 40)}…` : text;
 }

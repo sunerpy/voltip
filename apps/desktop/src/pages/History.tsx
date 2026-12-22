@@ -3,11 +3,12 @@ import {
   type Labelled,
   type Locale,
   type TFunction,
+  activationHint,
   baseName,
   emptyFilterHint,
+  entryExcerpt,
+  entryPreview,
   formatCount,
-  activationHint,
-  takeKeys,
   formatMs,
   formatTakeLength,
   isImported,
@@ -17,6 +18,7 @@ import {
   skippedFilesText,
   splitDrop,
   syncsToPhones,
+  takeKeys,
 } from "@voltip/shared";
 import {
   Badge,
@@ -227,7 +229,7 @@ export function History({ initialFilter, initialQuery = "" }: HistoryProps) {
       title: t("history.confirm.deleteTitle"),
       body: t("history.confirm.deleteBody", {
         when: `${dayLabel(entry.at_ms, now, locale)} ${clockLabel(entry.at_ms)}`,
-        excerpt: `${entry.text.slice(0, 40)}${entry.text.length > 40 ? "…" : ""}`,
+        excerpt: entryExcerpt(entry),
       }),
       confirmLabel: t("common.delete"),
       tone: "danger",
@@ -539,7 +541,7 @@ export function History({ initialFilter, initialQuery = "" }: HistoryProps) {
                                 <span className="px-1 text-fg-subtle" aria-hidden>
                                   →
                                 </span>
-                                <span data-user-text>{e.text}</span>
+                                <span data-user-text>{entryPreview(e)}</span>
                               </span>
                             ) : (
                               <span

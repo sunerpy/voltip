@@ -332,7 +332,7 @@ describe("a computer's history on the phone", () => {
     const history = [
       take(1, { text: "听写的一条。" }),
       take(2, { kind: "translate", text: "Ten o'clock.", output_language: "en" }),
-      take(3, { kind: "ask", text: "上午十点。", outcome: { kind: "answered" } }),
+      take(3, { kind: "ask", text: "**上午**十点。", outcome: { kind: "answered" } }),
       take(4, { kind: "ask", raw_text: "译成英文", text: "See you.", edit }),
     ];
     const backend = phone([mirror({ history })]);

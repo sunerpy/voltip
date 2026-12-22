@@ -1,10 +1,11 @@
 import {
-  HISTORY_FILTERS,
-  OWN_PHONE_HISTORY_FILTERS,
   type HistoryBucket,
   type HistoryFilter,
+  HISTORY_FILTERS,
+  OWN_PHONE_HISTORY_FILTERS,
   durationParts,
   emptyFilterHint,
+  entryPreview,
   formatCount,
   groupByDay,
   historyFilterLabel,
@@ -241,7 +242,7 @@ export function History() {
                         <span
                           className="line-clamp-2 text-body leading-[22px] break-words text-fg"
                           data-user-text>
-                          {entry.text.trim().length > 0 ? entry.text : entry.raw_text}
+                          {entry.text.trim().length > 0 ? entryPreview(entry) : entry.raw_text}
                         </span>
                         <span className="flex min-w-0 items-center gap-2 text-aux text-fg-muted">
                           <span className="mono shrink-0 text-caption text-fg-subtle">

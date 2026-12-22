@@ -1,6 +1,6 @@
+import { type RichBlock, type RichInline, parseInline, parseRichText } from "@voltip/shared";
 import { type KeyboardEvent, type ReactNode, useMemo } from "react";
 import { cx } from "../cx";
-import { type RichBlock, type RichInline, parseInline, parseRichText } from "../rich-text";
 
 export interface RichTextProps {
   /** The text as the AI service wrote it. */

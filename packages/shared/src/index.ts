@@ -26,6 +26,7 @@ export * from "./home";
 export * from "./mcp";
 export * from "./mode-keys";
 export * from "./take-keys";
+export * from "./rich-text";
 export * from "./settings-catalog";
 /** The current values of the settings, as the catalogue shows them: `settingValues.speechService`. */
 export * as settingValues from "./settings-values";

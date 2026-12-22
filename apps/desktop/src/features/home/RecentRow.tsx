@@ -2,10 +2,13 @@ import {
   type HistoryEntry,
   clockLabel,
   dayLabel,
+  entryExcerpt,
+  entryPreview,
   formatCount,
   formatTakeLength,
   historyKindLabel,
   historyTextLabels,
+  isAnswer,
   notRefinedText,
   outcomeDetailText,
   outcomeLabel,
@@ -22,6 +25,7 @@ import {
   IconButton,
   Menu,
   Progress,
+  RichText,
   TAKE_FUNCTIONS,
   cx,
   useBackend,
@@ -29,7 +33,7 @@ import {
   useI18n,
   useUiState,
 } from "@voltip/ui";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useId, useRef, useState } from "react";
 import { polishSetupRoute, useRouter } from "../../app/router";
 import { copyWithToast, useShell } from "../../app/shell-context";
 import { pasteWithToast } from "../history/paste";
@@ -70,7 +74,7 @@ function useEntryActions(entry: HistoryEntry, now: number) {
         title: t("history.confirm.deleteTitle"),
         body: t("history.confirm.deleteBody", {
           when: `${dayLabel(entry.at_ms, now, locale)} ${clockLabel(entry.at_ms)}`,
-          excerpt: `${entry.text.slice(0, 40)}${entry.text.length > 40 ? "…" : ""}`,
+          excerpt: entryExcerpt(entry),
         }),
         confirmLabel: t("common.delete"),
         tone: "danger",
@@ -121,20 +125,23 @@ function OutcomeChip({ entry }: { entry: HistoryEntry }) {
   );
 }
 
-/** One of the texts of an opened entry. */
+/** One of the texts of an opened entry; an answer with the formatting it was given. */
 function TextBox({
   label,
   text,
+  answer = false,
   tone = "plain",
   aside,
   testId,
 }: {
   label: string;
   text: string;
+  answer?: boolean;
   tone?: "plain" | "result";
   aside?: ReactNode;
   testId: string;
 }) {
+  const { backend } = useBackend();
   return (
     <div
       className={cx(
@@ -147,12 +154,25 @@ function TextBox({
         </span>
         {aside}
       </div>
-      <p
-        className="max-h-[14rem] overflow-y-auto text-body leading-relaxed break-words whitespace-pre-wrap text-fg"
+      <div
+        className={cx(
+          "max-h-[14rem] overflow-y-auto text-body leading-relaxed break-words text-fg",
+          !answer && "whitespace-pre-wrap",
+        )}
         data-testid={testId}
         data-user-text>
-        {text}
-      </p>
+        {answer ? (
+          <RichText
+            className="[&_pre]:bg-surface"
+            text={text}
+            onLink={(url) => {
+              void backend.openLink(url).catch(() => undefined);
+            }}
+          />
+        ) : (
+          text
+        )}
+      </div>
     </div>
   );
 }
@@ -209,6 +229,7 @@ function EntryDetail({
         <TextBox
           label={labels.text}
           text={entry.text}
+          answer={isAnswer(entry)}
           tone={entry.refined ? "result" : "plain"}
           testId="home-row-text"
           aside={
@@ -396,7 +417,8 @@ function Origin({ entry }: { entry: HistoryEntry }) {
 
 /** A row of the recent entries: when, what for, the text on one line, and the application. A press
  *  opens it in place. Its actions come up under the pointer and with the keyboard's focus; where
- *  there is no pointer to hover with, or no room, 更多 stands there always. */
+ *  there is no pointer to hover with, or no room, 更多 stands there always. Opened, it has them
+ *  under its text instead. */
 export function RecentRow({
   entry,
   now,
@@ -417,12 +439,17 @@ export function RecentRow({
   const actions = useEntryActions(entry, now);
   const polishing = useHistoryProcess(entry.id);
   const detailId = useId();
+  const opener = useRef<HTMLButtonElement>(null);
   const kind = historyKindLabel(entry.kind, locale);
   const question = entry.kind === "ask" ? spokenText(entry) : undefined;
   const canPolish = (entry.kind === "dictation" || entry.kind === "translate") && !actions.empty;
   const notInserted = outcomeLabel(entry.outcome, locale).tone !== "ok";
   const polish = () => {
-    onToggle(true);
+    if (!open) {
+      onToggle(true);
+      // The button pressed goes with the row's own actions.
+      opener.current?.focus();
+    }
     if (engines.refine_ready) polishing.start(settings.engines.refine_preset);
   };
   return (
@@ -439,6 +466,7 @@ export function RecentRow({
           !open && "hover:bg-nav-active hover:shadow-row",
         )}>
         <button
+          ref={opener}
           type="button"
           aria-label={t("home.recent.open", { text: question ?? entry.text })}
           aria-expanded={open}
@@ -479,91 +507,93 @@ export function RecentRow({
                 : "hidden flex-1 basis-1/3 text-aux text-fg-muted @min-[44rem]:inline",
             )}
             data-user-text>
-            {entry.text}
+            {entryPreview(entry)}
           </span>
           {entry.starred && <Icon name="star" size={13} className="star-on shrink-0 self-center" />}
         </span>
         <span className="relative flex shrink-0 items-center gap-1.5">
-          <span
-            data-testid="home-row-actions"
-            className="flex max-w-0 items-center gap-0.5 overflow-hidden opacity-0 transition-opacity group-focus-within:max-w-none group-focus-within:overflow-visible group-focus-within:opacity-100 group-hover:max-w-none group-hover:overflow-visible group-hover:opacity-100 @max-[36rem]:max-w-none @max-[36rem]:overflow-visible @max-[36rem]:opacity-100 pointer-coarse:max-w-none pointer-coarse:overflow-visible pointer-coarse:opacity-100">
-            <span className="flex items-center gap-0.5 @max-[36rem]:hidden">
-              <IconButton
-                icon="copy"
-                size={28}
-                label={t("paste.copy")}
-                disabled={actions.empty}
-                onClick={() => {
-                  actions.copy();
+          {!open && (
+            <span
+              data-testid="home-row-actions"
+              className="flex max-w-0 items-center gap-0.5 overflow-hidden opacity-0 transition-opacity group-focus-within:max-w-none group-focus-within:overflow-visible group-focus-within:opacity-100 group-hover:max-w-none group-hover:overflow-visible group-hover:opacity-100 @max-[36rem]:max-w-none @max-[36rem]:overflow-visible @max-[36rem]:opacity-100 pointer-coarse:max-w-none pointer-coarse:overflow-visible pointer-coarse:opacity-100">
+              <span className="flex items-center gap-0.5 @max-[36rem]:hidden">
+                <IconButton
+                  icon="copy"
+                  size={28}
+                  label={t("paste.copy")}
+                  disabled={actions.empty}
+                  onClick={() => {
+                    actions.copy();
+                  }}
+                />
+                <StarButton entry={entry} onStar={actions.star} />
+                {canPolish && (
+                  <IconButton
+                    icon="sparkles"
+                    size={28}
+                    label={t("home.recent.polish")}
+                    disabled={polishing.view.state === "running"}
+                    onClick={polish}
+                  />
+                )}
+              </span>
+              <Menu
+                label={t("home.recent.more")}
+                title={t("home.recent.more")}
+                trigger={<Icon name="more" size={18} strokeWidth={2.6} />}
+                triggerClassName="grid size-[28px] place-items-center rounded-segment text-fg-muted transition-colors hover:bg-inset hover:text-fg"
+                align="end"
+                data-testid="home-row-more"
+                sections={[
+                  {
+                    items: [
+                      { kind: "action", id: "copy", label: t("paste.copy"), icon: "copy" },
+                      { kind: "action", id: "paste", label: t("home.recent.paste"), icon: "paste" },
+                      {
+                        kind: "action",
+                        id: "star",
+                        label: t(entry.starred ? "history.unstar" : "history.star"),
+                        icon: "star",
+                      },
+                      ...(canPolish
+                        ? [
+                            {
+                              kind: "action" as const,
+                              id: "polish",
+                              label: t("home.recent.polish"),
+                              icon: "sparkles" as const,
+                            },
+                          ]
+                        : []),
+                      {
+                        kind: "action",
+                        id: "history",
+                        label: t("home.recent.history"),
+                        icon: "history",
+                      },
+                    ],
+                  },
+                  {
+                    items: [
+                      { kind: "action", id: "delete", label: t("common.delete"), icon: "trash" },
+                    ],
+                  },
+                ]}
+                onSelect={(id) => {
+                  if (id === "copy") actions.copy();
+                  else if (id === "paste") actions.paste();
+                  else if (id === "star") actions.star();
+                  else if (id === "polish") polish();
+                  else if (id === "history") navigate({ name: "history", filter: entry.id });
+                  else if (id === "delete") actions.remove();
                 }}
               />
-              <StarButton entry={entry} onStar={actions.star} />
-              {canPolish && (
-                <IconButton
-                  icon="sparkles"
-                  size={28}
-                  label={t("home.recent.polish")}
-                  disabled={polishing.view.state === "running"}
-                  onClick={polish}
-                />
-              )}
             </span>
-            <Menu
-              label={t("home.recent.more")}
-              title={t("home.recent.more")}
-              trigger={<Icon name="more" size={18} strokeWidth={2.6} />}
-              triggerClassName="grid size-[28px] place-items-center rounded-segment text-fg-muted transition-colors hover:bg-inset hover:text-fg"
-              align="end"
-              data-testid="home-row-more"
-              sections={[
-                {
-                  items: [
-                    { kind: "action", id: "copy", label: t("paste.copy"), icon: "copy" },
-                    { kind: "action", id: "paste", label: t("home.recent.paste"), icon: "paste" },
-                    {
-                      kind: "action",
-                      id: "star",
-                      label: t(entry.starred ? "history.unstar" : "history.star"),
-                      icon: "star",
-                    },
-                    ...(canPolish
-                      ? [
-                          {
-                            kind: "action" as const,
-                            id: "polish",
-                            label: t("home.recent.polish"),
-                            icon: "sparkles" as const,
-                          },
-                        ]
-                      : []),
-                    {
-                      kind: "action",
-                      id: "history",
-                      label: t("home.recent.history"),
-                      icon: "history",
-                    },
-                  ],
-                },
-                {
-                  items: [
-                    { kind: "action", id: "delete", label: t("common.delete"), icon: "trash" },
-                  ],
-                },
-              ]}
-              onSelect={(id) => {
-                if (id === "copy") actions.copy();
-                else if (id === "paste") actions.paste();
-                else if (id === "star") actions.star();
-                else if (id === "polish") polish();
-                else if (id === "history") navigate({ name: "history", filter: entry.id });
-                else if (id === "delete") actions.remove();
-              }}
-            />
-          </span>
+          )}
           {notInserted && (
             <>
               <OutcomeChip entry={entry} />
-              {!actions.empty && <PasteAgain actions={actions} />}
+              {!open && !actions.empty && <PasteAgain actions={actions} />}
             </>
           )}
         </span>

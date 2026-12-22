@@ -202,7 +202,7 @@ describe("记录 › a computer's copy", () => {
     const history = [
       entry(1),
       entry(2, { kind: "translate", refined: true, text: "Ten.", output_language: "en" }),
-      entry(3, { kind: "ask", refined: true, text: "十点。", outcome: { kind: "answered" } }),
+      entry(3, { kind: "ask", refined: true, text: "**十点**。", outcome: { kind: "answered" } }),
     ];
     await renderApp({ mock: { mirrors: [mirror(history)] } });
     await openTab("history");
