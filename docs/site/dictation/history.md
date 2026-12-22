@@ -69,14 +69,14 @@ The overlay says so as well: when no text was recognised and the recording was k
 
 ## How much is kept
 
-Under **Settings → Privacy and history**:
+Under **Settings → Privacy and data**:
 
 - **Keep the latest** sets how many entries are kept: 500, 2,000, 5,000, 10,000 or 20,000. A new installation keeps 20,000, which is also the maximum. Older entries are removed.
 - Updating does not change this setting: if it was 500, it stays 500 until you choose a larger number.
 - History can be turned off. Nothing new is recorded; what is already there stays until you clear it.
 - **Clear history** deletes all entries and the kept recordings, after a confirmation.
 
-**Recording cache**, on the same page, sets how many recordings are kept for [recognising again](#recognise-or-polish-again):
+**Recordings**, on the same page, sets how many recordings are kept for [recognising again](#recognise-or-polish-again):
 
 - **Keep recordings on this computer** is on by default and needs **Keep dictation history** on as well. Turning it off deletes the kept recordings.
 - **Keep at most**: 5, 10, 20, 50, 100 or 200 recordings, 20 by default. **Use at most**: 50 MB to 10 GB, 200 MB by default. Past either limit, the oldest recordings are deleted. A recording of up to 2 minutes takes about 1.9 MB a minute; a longer one is compressed to about 10 MB an hour.
@@ -97,7 +97,7 @@ Only dictations kept in the history count. Voice edits, text or clipboard conten
 
 ## Backup and moving to another computer
 
-Under **Settings → Privacy and history**, **Backup and migration** exports what is on this computer into one backup file, to keep as a backup or to move to another computer.
+Under **Settings → Privacy and data**, **Backup** exports what is on this computer into one backup file, to keep as a backup or to move to another computer.
 
 A backup contains:
 
@@ -110,14 +110,14 @@ A backup does not contain settings, API keys, paired devices or local models. On
 
 ### Export a backup
 
-1. Open **Settings → Privacy and history** and select **Export…** under **Backup and migration**.
+1. Open **Settings → Privacy and data** and select **Export…** under **Backup**.
 2. Choose where to save the file. Its name is **Voltip backup** and the date, with the extension `.voltip-backup`.
 
 The backup file is not encrypted and its dictations can be read as they are: keep it as safe as the history itself.
 
 ### Import a backup
 
-1. On the other computer, install Voltip, open **Settings → Privacy and history**, select **Import…** under **Backup and migration** and choose the backup file.
+1. On the other computer, install Voltip, open **Settings → Privacy and data**, select **Import…** under **Backup** and choose the backup file.
 2. Voltip shows the device the backup comes from, when it was made and how many items each part holds; nothing has changed yet. Choose the parts to import and how:
    - **Merge** keeps what is on this computer and adds what is new in the backup. Entries already here, dictionary entries with the same spelling, and rules, scenes and presets with a name already in use are skipped, as is anything past a limit (500 dictionary entries, 200 rules, 50 scenes, 30 AI presets). Built-in scenes keep this computer's settings.
    - **Replace** deletes what this computer has in the chosen parts and puts the backup's content in its place. Before replacing, Voltip makes an automatic backup of what is here; see [Automatic backups](#automatic-backups).
@@ -133,7 +133,7 @@ When the chosen file is not a Voltip backup, is damaged, was made by a newer ver
 
 Voltip also backs up the same content on its own, at three moments:
 
-- **Every week**: one backup every 7 days. To stop it, turn off **Back up every week** under **Settings → Privacy and history → Automatic backups**.
+- **Every week**: one backup every 7 days. To stop it, turn off **Back up every week** under **Settings → Privacy and data → Backup → More options**.
 - **Before an update installs**: when this backup cannot be written, the update goes ahead anyway, and the home page says so after the next start.
 - **Before an import replaces data**: when this backup cannot be written, nothing is replaced. An import cannot replace data while a dictation is running; try again when it has ended.
 

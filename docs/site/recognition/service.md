@@ -13,7 +13,7 @@ There are two ways to run it, with the same API:
 
 ## In the app
 
-Open **Settings → Local service**:
+Open **Settings → Connections → Local service**:
 
 - **Turn on the local service** starts it; **Status** shows **Running** and the **API address**, for example `http://127.0.0.1:47840/v1`. Enter that address as the OpenAI base URL in the other program.
 - **Port** changes the port (1024–65535); the service restarts on the new one. When the port is taken, the status says **Could not start** with the reason.

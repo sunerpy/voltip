@@ -22,26 +22,31 @@ In the app, the system back gesture or back button goes up one level. From **His
 
 Before any computer is paired, and whenever no paired computer is online, **Hold to talk** works on the phone alone: let go, and the phone transcribes what you said and copies the text to its clipboard, ready to paste into any app. The built-in service recognises the speech, with nothing to set up. To have the text polished as well, set up an AI service of your own on the phone; see [Free AI polish with Groq](/recognition/groq).
 
-The phone has settings of its own, under **Settings** at the bottom:
+The phone has settings of its own, under **Settings** at the bottom. They are in five groups, named as on the computer:
 
-- **Speech models** and **AI models and presets**: the recognition service and the AI polish service. Recognition uses the built-in service or a provider of your own; AI polish uses an AI service of your own, set up on the phone separately from the computer. For a provider of your own, enter the endpoint, model and API key. Keys are stored only in the phone's system keystore. The phone does not run local models.
-- Whether AI polish runs, which preset it uses, the recognition language and the Chinese script.
-- **Appearance and language** and **Recording**: the interface language, the theme and the longest take. You can [choose the language](/guide/quick-start#use-traditional-chinese) separately on your phone. The floating bubble follows the phone app.
-- **Dictionary**, **Replacement rules** and **Scenes**: correct the spellings recognition tends to get wrong, make fixed replacements in the text, and adjust AI polish, the preset, the language, the Chinese script and the extra instruction for the AI by scene. Rules can be imported by pasting a TOML file, and the exported TOML can be copied or shared.
+- **Speaking**: how the talk button works (hold to talk, or tap to start and tap to finish), the longest recording, the recognition language and the Chinese script.
+- **AI and models**: whether AI polish runs, the output language and the preset, and the pages **Speech models**, **AI models**, **Usage**, **Scenes**, **Dictionary** and **Replacement rules**.
+  - **Speech models** and **AI models** choose the recognition service and the AI polish service. Recognition uses the built-in service or a provider of your own; AI polish uses an AI service of your own, set up on the phone separately from the computer. For a provider of your own, enter the endpoint, model and API key. Keys are stored only in the phone's system keystore. The phone does not run local models.
+  - **Dictionary** corrects the spellings recognition tends to get wrong, **Replacement rules** make fixed replacements in the text, and **Scenes** adjust AI polish, the preset, the language, the Chinese script and the extra instruction for the AI by purpose. Rules can be imported by pasting a TOML file, and the exported TOML can be copied or shared.
+- **General and appearance**: the interface language and the theme. You can [choose the language](/guide/quick-start#use-traditional-chinese) separately on your phone. The floating bubble follows the phone app.
+- **Privacy and data**: whether history is saved, how many entries are kept, and clearing it.
+- **Connections**: the phone's name and the paired computers, the floating bubble and the [network proxy](/recognition/cloud#network-proxy).
+
+**Search settings** at the top of **Settings** finds a setting by its name or an older one, such as “translation”, “key” or “proxy”. Each result says where the setting is and its current value, and opens the page at that setting. When you go back, the search and the page are where you left them.
 
 The phone cannot tell which app you are typing in, so scenes are not matched by app. Choose one under **Scene** above **Hold to talk**, and the recordings the phone recognises follow it; choose **No scene** to stop.
 
 These settings apply to recordings the phone recognises itself. A recording sent to a computer follows the computer's settings.
 
-With the built-in service, the bottom of the **Hold to talk** card shows today's use, and **Settings** › **Usage** has the details. The built-in service counts each device's use by day: recordings the phone recognises itself count toward the phone, recordings sent to a computer toward the computer; see [Built-in usage](/recognition/cloud#built-in-usage). Once today's built-in recognition is used up, **Hold to talk** is unavailable for the day: send the recording to a computer that is online instead, or choose another provider under **Speech models**.
+With the built-in service, the bottom of the **Hold to talk** card shows today's use, and **Settings** › **AI and models** › **Usage** has the details. The built-in service counts each device's use by day: recordings the phone recognises itself count toward the phone, recordings sent to a computer toward the computer; see [Built-in usage](/recognition/cloud#built-in-usage). Once today's built-in recognition is used up, **Hold to talk** is unavailable for the day: send the recording to a computer that is online instead, or choose another provider under **Speech models**.
 
-**Recent results** shows the newest three of what the phone transcribed and the takes it sent to a computer, each with its time and where it went: inserted on a computer, or transcribed on the phone. Open one to see its details and share it, or copy it with the button at its end. **History** at the bottom lists everything: search it, filter it by time or by star, and see how many takes you made today, this week, this month and in total, and the time they saved, takes sent to a computer included. Open an entry to read the polished text and the transcript, and to copy, share, star or delete it; a long recording can also be processed again with an AI preset, and its subtitles (SRT) or text (TXT) shared to another app as a file. **Settings** › **History** turns saving off, sets how many entries are kept, or clears them all. These results are kept on the phone; while it syncs with a paired computer, a copy of what the phone recognised itself goes to the computer, see [The computer's history and settings](#the-computer-s-history-and-settings).
+**Recent results** shows the newest three of what the phone transcribed and the takes it sent to a computer, each with its time and where it went: inserted on a computer, or transcribed on the phone. Open one to see its details and share it, or copy it with the button at its end. **History** at the bottom lists everything: search it, filter it by time or by star, and see how many takes you made today, this week, this month and in total, and the time they saved, takes sent to a computer included. Open an entry to read the polished text and the transcript, and to copy, share, star or delete it; a long recording can also be processed again with an AI preset, and its subtitles (SRT) or text (TXT) shared to another app as a file. **Settings** › **Privacy and data** turns saving off, sets how many entries are kept, or clears them all. These results are kept on the phone; while it syncs with a paired computer, a copy of what the phone recognised itself goes to the computer, see [The computer's history and settings](#the-computer-s-history-and-settings).
 
 If AI polish times out on the phone, open the history entry and choose **Original** to see the transcript before any dictionary or replacement rules. When you run a preset later, you can also select the processed text. Copy and share use the version on screen.
 
-**Settings** › **Feedback** reports a problem or suggests an idea, with screenshots or screen recordings from the gallery; before anything is sent, the page lists everything that goes along. See [Privacy](/privacy).
+**Settings** › **About and updates** › **Feedback** reports a problem or suggests an idea, with screenshots or screen recordings from the gallery; before anything is sent, the page lists everything that goes along. See [Privacy](/privacy).
 
-**Settings** › **About Voltip** shows the version and the license, and opens the source code, the releases and the [privacy policy](/privacy) in the browser.
+**Settings** › **About and updates** shows the version and the license, checks for updates, and opens the source code, the releases and the [privacy policy](/privacy) in the browser.
 
 When a paired computer is online, **Where to transcribe** at the top of **Talk** is set to **Send to** and the computer's name, and the recording goes to the computer as described below; choose **Transcribe on the phone** to have the phone transcribe it instead. A recording keeps its route until it ends, even if a computer comes online or goes offline in the meantime.
 
@@ -49,7 +54,7 @@ When a paired computer is online, **Where to transcribe** at the top of **Talk**
 
 <StatusTag status="building" />
 
-**Output language** under **AI models and presets**, and in a scene, works as on the computer: with a language chosen, AI polish writes the takes the phone recognises in it. Recordings sent to the computer follow the computer's settings. See [Output language](/recognition/polish#output-language).
+**Output language** under **Settings** › **AI and models**, and in a scene, works as on the computer: with a language chosen, AI polish writes the takes the phone recognises in it. Recordings sent to the computer follow the computer's settings. See [Output language](/recognition/polish#output-language).
 
 ## Floating bubble
 
@@ -57,7 +62,7 @@ The floating bubble is a talk button over other apps: in a chat or a notes app, 
 
 To turn it on:
 
-1. Open **Settings** › **Floating bubble**.
+1. Open **Settings** › **Connections** › **Floating bubble**.
 2. Allow the three permissions in turn: the microphone; **Display over other apps** (choose **Open settings** and turn it on for Voltip in the system settings); and notifications (while the bubble shows, a notification stays in the shade, from which you can close the bubble at any time).
 3. Turn on **Show floating bubble**.
 
@@ -68,15 +73,15 @@ To use it:
 - To keep the bubble out of the way, tuck it in at the side of the screen: drag it until your finger reaches the left or right side, and let go when half of the bubble slides off the screen; only a small handle stays. Tap the handle or pull it inward to bring the bubble back; drag the handle up or down to move it.
 - **Tuck away when idle** (off unless you choose a time) tucks the bubble in by itself after 5, 10 or 30 seconds without use. It never tucks while you touch it, while it records or recognises, or while it shows a result, and touching it starts the time again.
 - With **Show the result** on, the bubble shows the text and the copy or paste status for 5 seconds. Tap **Talk again** to record again. Turn on **Show “Don't copy”** to add a **Don't copy** button that clears the clipboard. Turn off **Show the result** to hide the text and buttons.
-- **AI polish** is the same setting as on the **Talk** and AI models pages. With the built-in service, the bubble's recordings count toward this phone's [usage](/recognition/cloud#built-in-usage).
+- **AI polish** is one setting for the whole phone, the switch under **Settings** › **AI and models**: turning it on or off here changes the **Talk** page too. With the built-in service, the bubble's recordings count toward this phone's [usage](/recognition/cloud#built-in-usage).
 
-The bubble keeps working after you close Voltip's screens; choose **Close** in its notification, or turn it off under **Settings** › **Floating bubble**, to stop it. Some phones (such as Xiaomi, OPPO and vivo) need Voltip allowed to start automatically or run in the background in the system settings, or the system may close the bubble; where that is depends on the phone, usually under the app management or battery settings.
+The bubble keeps working after you close Voltip's screens; choose **Close** in its notification, or turn it off under **Settings** › **Connections** › **Floating bubble**, to stop it. Some phones (such as Xiaomi, OPPO and vivo) need Voltip allowed to start automatically or run in the background in the system settings, or the system may close the bubble; where that is depends on the phone, usually under the app management or battery settings.
 
 ### One-gesture paste
 
 With one-gesture paste, the bubble pastes the result into the text field you are typing in, so you do not need to touch and hold the field. It uses an Android accessibility service, which you turn on yourself:
 
-1. Under **Settings** › **Floating bubble**, turn on **Swipe and release to paste**, read the explanation and choose **Agree and turn on**.
+1. Under **Settings** › **Connections** › **Floating bubble**, turn on **Swipe and release to paste**, read the explanation and choose **Agree and turn on**.
 2. Android's **Accessibility** settings open. Open **Voltip one-gesture paste** and turn it on.
 
 If that switch is greyed out, Android 13 or later is restricting an app installed from a downloaded file, such as the APK from GitHub: open Voltip's **App info** (the **App info** button on the bubble's settings page), choose the menu at the top right, then **Allow restricted settings**, and turn the service on again. An app installed from Google Play is not restricted.
@@ -94,7 +99,7 @@ The service does not read the text in fields or track what you do in other apps.
 
 <StatusTag status="building" />
 
-**Direct paste** and **Swipe and release to paste** are off by default. You can enable either or both under **Settings** › **Floating bubble**. They use the same accessibility service. Read and accept the explanation the first time you enable a switch. If you enabled swipe to paste in an earlier version, you will also see the new explanation the first time you enable **Direct paste**.
+**Direct paste** and **Swipe and release to paste** are off by default. You can enable either or both under **Settings** › **Connections** › **Floating bubble**. They use the same accessibility service. Read and accept the explanation the first time you enable a switch. If you enabled swipe to paste in an earlier version, you will also see the new explanation the first time you enable **Direct paste**.
 
 Tap the field you want to type in. Hold the bubble to speak and release without swiping, or tap again to finish in tap mode. Even with both switches on, Voltip uses the field that had focus when recording began. If another field has focus when recognition finishes, the result stays on the clipboard.
 
@@ -108,7 +113,7 @@ If the final text of a long recording exceeds 5,000 characters, the bubble only 
 
 With **Show the result** off, the bubble briefly shows a check mark when you copy without pasting or the app accepts a paste request. If there is a problem with automatic paste, the bubble shows an exclamation mark and a short message. The text and buttons stay hidden.
 
-If no text appears in the field, open **Settings** › **Floating bubble** and check the last result under **Automatic paste**. Starting another recording with the bubble or turning the bubble off clears this message.
+If no text appears in the field, open **Settings** › **Connections** › **Floating bubble** and check the last result under **Automatic paste**. Starting another recording with the bubble or turning the bubble off clears this message.
 
 Tap an editable field before you speak. Even if the keyboard is visible, Voltip may be unable to identify the field on its first check. With **Direct paste** on, that check happens when recording starts. With only one-gesture paste on, it happens when you first swipe to the paste position.
 
@@ -135,8 +140,8 @@ Voltip may find the field at the start but be unable to confirm it still has foc
 
 If automatic paste fails, you can include a [bubble paste log](/privacy#bubble-paste-log) with your feedback to help identify where it stopped. You choose whether to record a log and whether to send it.
 
-1. Under **Settings** › **Floating bubble**, turn on the bubble and at least one automatic paste option.
-2. Open **Settings** › **Feedback**, select **Problem**, expand **Bubble paste log** and tap **Start recording**.
+1. Under **Settings** › **Connections** › **Floating bubble**, turn on the bubble and at least one automatic paste option.
+2. Open **Settings** › **About and updates** › **Feedback**, select **Problem**, expand **Bubble paste log** and tap **Start recording**.
 3. Leave the feedback page open and switch to the app where paste failed. Tap a text field, dictate a short sentence with the bubble and try pasting as usual.
 4. Switch back to Voltip to review the log. Logging stops after one completed dictation. Later recordings leave that log intact.
 5. Describe the problem. If you want to include the log you reviewed, turn on **Include this log with feedback**, then tap **Send feedback**. You can deselect the log before sending without losing your description.
@@ -169,7 +174,7 @@ If you would rather not hold the button, set **Talk by** under it to **Tap**: ta
 
 When the computer recognises the text but cannot insert it at the cursor — the computer is locked, say, or the window in front runs as administrator — the text stays on the computer's clipboard and the phone says *Left on the computer's clipboard*. When something else keeps it from inserting, the phone says the text is in the computer's history. Either way the computer's history has the text.
 
-Once the computer has inserted the text, the phone also keeps an entry in its own **History**, marked **Sent to** and the computer's name: the text the computer reported (up to 2,000 characters) and the length of the recording. The recognition and polish details stay in the computer's history. This entry is never uploaded to the computer. With saving turned off under **Settings** › **History** on the phone, the phone keeps none.
+Once the computer has inserted the text, the phone also keeps an entry in its own **History**, marked **Sent to** and the computer's name: the text the computer reported (up to 2,000 characters) and the length of the recording. The recognition and polish details stay in the computer's history. This entry is never uploaded to the computer. With saving turned off under **Settings** › **Privacy and data** on the phone, the phone keeps none.
 
 If several computers are paired and online, choose the one to send to.
 
@@ -182,7 +187,7 @@ The phone can also send text without speaking: type it, or press **Send clipboar
 A paired computer syncs its history and settings to the phone, where you can read them but not change them.
 
 - Choose the computer's name at the top of **History** to see its history: search and filter it, open an entry to read the polished text, the transcript and where it came from, and copy or share it. The computer's entries cannot be starred or deleted on the phone. An entry longer than 50,000 characters cannot be copied or shared in one piece; a very long entry shows only part of its text on the phone, the computer has it all.
-- **Settings** › **Computers** › **Computer name's settings** shows the computer's language and theme, speech model, AI polish, presets, dictionary, rules and scenes. The phone's own look and settings do not change with them.
+- **Settings** › **Connections** › **Computer name's settings** shows the computer's language and theme, speech model, AI polish, presets, dictionary, rules and scenes. The phone's own look and settings do not change with them.
 - What the phone transcribes on its own is copied to a paired computer when the phone connects to it; with several computers paired, to the one that connected first. On the computer the copy is marked **Phone · phone name**. The phone keeps its own entries, and each side deletes its entries independently.
 - A computer syncs with up to 5 phones, and a phone with up to 5 computers.
 - On the computer's **Phone** page each phone has a **Sync** switch, on by default. Turned off, this computer's history and settings are deleted from the phone, and the phone stops uploading to this computer.

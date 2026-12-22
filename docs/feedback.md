@@ -4,11 +4,11 @@
 
 草稿放在对话框之外（`apps/desktop/src/app/feedback-draft.tsx`）：按 Esc、点遮罩或 × 关掉对话框，再打开时文字、类型、联系方式和已添加的附件都还在，直到发送成功或点「清空」。发送成功后弹出提示、清空草稿并关闭对话框。
 
-手机的「设置」›「反馈」是一张单栏表单，随附信息列在下方。截图和录屏从系统相册选择。页面打开和离开时各清一次暂存的附件，发送成功后提示用户并回到设置。Android 的 React Native 页面是 `apps/mobile-rn/src/screens/Feedback.tsx`，Tauri 手机版是 `apps/mobile/src/screens/Feedback.tsx`。两个壳和桌面共用 `voltip_cloud::feedback` 客户端。
+手机的「设置」›「关于与更新」›「反馈」（Tauri 手机版在「设置」›「反馈」）是一张单栏表单，随附信息列在下方。截图和录屏从系统相册选择。页面打开和离开时各清一次暂存的附件，发送成功后提示用户并回到打开它的页面。Android 的 React Native 页面是 `apps/mobile-rn/src/screens/Feedback.tsx`，Tauri 手机版是 `apps/mobile/src/screens/Feedback.tsx`。两个壳和桌面共用 `voltip_cloud::feedback` 客户端。
 
 ## Android 悬浮球粘贴日志
 
-在 Android 的 React Native 应用中，用户可以在「设置」›「反馈」›「问题」中展开「悬浮球粘贴日志」，主动记录一次粘贴过程。悬浮球须在运行且已开启至少一种自动粘贴方式。悬浮球设置页保留上次粘贴结果，不显示调试开关或日志。
+在 Android 的 React Native 应用中，用户可以在「设置」›「关于与更新」›「反馈」›「问题」中展开「悬浮球粘贴日志」，主动记录一次粘贴过程。悬浮球须在运行且已开启至少一种自动粘贴方式。悬浮球设置页保留上次粘贴结果，不显示调试开关或日志。
 
 - 记录与发送分开。下一次悬浮球听写完成时停止记录，后续录音不覆盖预览。用户可以长按选中文字手动复制。采集和预览都不改写剪贴板。记录范围与清除条件见 `docs/dictation.md` §20.12。
 - 「随反馈发送这条日志」默认关闭。用户打开后，页面把预览的这一条作为附文计入 `message`，标题和换行一并计入字数。取消附带不影响描述，另一条记录需要重新选择。日志不占附件名额，也不增加 `diagnostics` 字段。打开 GitHub 问题页面不会自动带上日志。

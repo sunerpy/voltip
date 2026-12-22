@@ -91,7 +91,7 @@ gh attestation verify Voltip_0.0.4_amd64.deb --repo sunerpy/voltip \
 
 ## 快速开始
 
-1. 启动 Voltip。它直接打开首页，用默认的识别服务就能听写。缺少的权限（麦克风，macOS 上还有辅助功能）会显示在首页，点一下就能去授权；想一步步设置热键、引擎并试听写一次，可以在「设置 → 通用 → 设置向导」打开向导。
+1. 启动 Voltip。它直接打开首页，用默认的识别服务就能听写。缺少的权限（麦克风，macOS 上还有辅助功能）会显示在首页，点一下就能去授权；想一步步设置热键、引擎并试听写一次，可以在「设置 → 通用与外观 → 设置向导」打开向导。
 2. 把光标放进任意输入框，按住 `Ctrl+Alt+Space` 说话，松开。
 3. 纯 Wayland 会话里没有全局热键：在合成器里给 `voltip-desktop --toggle` 绑一个快捷键（语音编辑用 `--edit-toggle`）。
 
@@ -99,9 +99,9 @@ gh attestation verify Voltip_0.0.4_amd64.deb --repo sunerpy/voltip \
   <img src="./media/voltip-dictation-zh.webp" width="720" alt="光标位于笔记应用中：按住 Ctrl+Alt+Space 后，Voltip 的悬浮窗依次显示录音、识别和润色，说出的句子出现在光标处" />
 </p>
 
-AI 润色和语音编辑需要你自己的 AI 服务，文字只发送给你选择的服务。推荐使用 Groq：用 GitHub 账号注册，申请一个免费的 API 密钥，填到「AI 模型」页的 Groq 中，约 3 分钟完成，图文步骤见[免费使用 Groq 进行 AI 润色](https://voltip.firlab.app/zh/recognition/groq)。
+AI 润色和语音编辑需要你自己的 AI 服务，文字只发送给你选择的服务。推荐使用 Groq：用 GitHub 账号注册，申请一个免费的 API 密钥，填到侧栏「模型与服务」的「AI 模型」页的 Groq 中，约 3 分钟完成，图文步骤见[免费使用 Groq 进行 AI 润色](https://voltip.firlab.app/zh/recognition/groq)。
 
-想完全在本机识别，打开侧栏的「语音模型」，选「本机」，下载一个模型：推荐 Qwen3-ASR 0.6B（690 MB），最轻的是 SenseVoice-small（240 MB）。下载完之后，音频不再离开这台电脑。
+想完全在本机识别，打开侧栏的「模型与服务」，在「语音模型」页选「本机」，下载一个模型：推荐 Qwen3-ASR 0.6B（690 MB），最轻的是 SenseVoice-small（240 MB）。下载完之后，音频不再离开这台电脑。
 
 程序还带一套无界面的命令行，适合脚本和服务器：
 

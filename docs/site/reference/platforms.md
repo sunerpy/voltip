@@ -25,7 +25,7 @@ Voltip is the same app on every desktop system. This page lists what differs bet
 - **Permissions**: the microphone, and Accessibility, which Voltip needs to paste and to use a single key as the trigger. Voltip does not need Input Monitoring. From version 0.0.7 on, releases share one signing certificate so that updates keep the permissions; the first such update has not been checked on a real Mac yet.
 - **Fn as the trigger**: set **When pressing the 🌐 key** to **Do Nothing** under System Settings → Keyboard.
 - **Scenes** recognise the app but not the window title.
-- **Overlay**: it cannot be dragged; choose **Top** or **Bottom** under **Settings → Appearance**.
+- **Overlay**: it cannot be dragged; choose **Top** or **Bottom** under **Settings → General and appearance**.
 - **Settings** open as a dialog inside the Voltip window and cannot be moved on their own. On Windows and Linux they open in a window of their own: drag it by its top edge, and the Voltip window stays where it is.
 - **Tray**: a click on the menu bar icon opens the menu, and a double click opens the Voltip window. The menu appears once the double-click interval set in System Settings has passed, so that a double click does not open it. Closing the window keeps Voltip running; it can be reopened from the Dock or the menu bar.
 - **GPU**: Metal.
@@ -64,7 +64,7 @@ Later pastes, and pastes after you reopen Voltip, do not ask again. If you untic
 
 If GNOME does not answer or reports an error, the text stays on the clipboard too and the overlay says **Remote interaction unavailable · text copied**; the next paste tries again. If it keeps happening, log out and back in.
 
-- **To do without the permission**, set **Insert method** under **Settings → Dictation** to **Copy to clipboard only**. Voltip then presses no paste keys and never asks for the permission; you paste the text yourself.
+- **To do without the permission**, set **Insert method** under **Settings → Speaking** to **Copy to clipboard only**. Voltip then presses no paste keys and never asks for the permission; you paste the text yourself.
 - **To revoke the permission**: GNOME's settings have no page for it. Open **Passwords and Keys**, search for `voltip.paste.remote-desktop` and delete the item; the next paste asks again.
 - GNOME tells apps apart by how they were opened: when you open Voltip once from the app grid and once from a terminal, GNOME asks once for each.
 

@@ -4,7 +4,7 @@ description: The built-in speech recognition service and its usage, the cloud pr
 
 # Cloud services
 
-Instead of a local model, recognition and AI polish can use a service on the internet. Each has its own choice: recognition on the **Speech models** page, AI polish on the **AI models** page.
+Instead of a local model, recognition and AI polish can use a service on the internet. Each has its own choice under **Models and services** in the sidebar: recognition on the **Speech models** page, AI polish on the **AI models** page.
 
 ## The built-in service
 
@@ -12,7 +12,7 @@ Release packages come with a built-in speech recognition service, so dictation w
 
 The built-in service covers speech recognition only. In the desktop and phone apps, [AI polish](/recognition/polish) and [voice edit](/dictation/voice-edit) use an AI service of your own, and the text goes only to the service you choose. A free Groq key is recommended: it takes about 3 minutes to set up, see [Free AI polish with Groq](/recognition/groq). The [online try page](/guide/try) on this website needs no key: recognition and polish both work there as before.
 
-With the built-in service, the overlay shows the words while you speak (live preview), with no **Live preview** model to download: the sentence you are saying is sent about every second, and the preview updates about every 2 seconds. With the **All at once** output mode, the final text is the transcript of the whole recording after you release the shortcut; with **While you speak** or **Type as you speak**, the built-in service recognises each sentence once you finish it, and after you release the shortcut only the last one remains. The overlay's tag reads **Preview · Built-in**. With **Provider's live text** off under **Speech models → Recognition → Live preview**, the built-in service sends no preview requests; **While you speak** and **Type as you speak** still recognise each sentence on it, with the same result. With **Local model preview** on and its model downloaded, the overlay then shows the local model's words.
+With the built-in service, the overlay shows the words while you speak (live preview), with no **Live preview** model to download: the sentence you are saying is sent about every second, and the preview updates about every 2 seconds. With the **All at once** output mode, the final text is the transcript of the whole recording after you release the shortcut; with **While you speak** or **Type as you speak**, the built-in service recognises each sentence once you finish it, and after you release the shortcut only the last one remains. The overlay's tag reads **Preview · Built-in**. With **Provider's live text** off under **Settings → Speaking → Language and text → More options**, the built-in service sends no preview requests; **While you speak** and **Type as you speak** still recognise each sentence on it, with the same result. With **Local model preview** on and its model downloaded, the overlay then shows the local model's words.
 
 Earlier versions of the apps included built-in AI polish. In those versions it keeps working for 14 days after the first version without it is released, and then stops; they go on recognising speech and insert the recognised text without polish. To keep using AI polish, update Voltip and set up a service of your own. After the update, the home page (on the phone, the **Talk** page) shows a notice that leads to the setup; your presets, scenes and fallback list stay as they are. If you already use your own service, there is nothing to do.
 
@@ -26,7 +26,7 @@ The built-in service counts each device's use by day. Every device can use 60 mi
 - Recordings a phone sends to a computer count toward that computer; recordings a phone recognises itself count toward the phone.
 - For a while after this feature arrives, the built-in service only counts, without a limit, and the app shows only the amount used, for example **Used today: 12 min**. Once the limits apply, the app shows the amount used against the daily limit, for example **12 / 60 min used**, from your next use of the built-in service or the usage check Voltip makes every 10 minutes; no update is needed.
 
-On a computer, the **Usage** card in the sidebar shows today's built-in recognition and the time of the reset; click it to open the **Usage** page: the last 7 days, where today's use came from, and other providers' use this month as this computer recorded it (a dictation recognised while you speak counts the audio sent). The home page, under the speech model, and the built-in service's card on the Speech models page show today's use too. On a phone, the **Talk** page shows today's use while the phone recognises, and **Settings › Usage** has the details.
+On a computer, the **Usage** card in the sidebar shows today's built-in recognition and the time of the reset; click it to open the **Usage** page: the last 7 days, where today's use came from, and other providers' use this month as this computer recorded it (a dictation recognised while you speak counts the audio sent). The home page, under the speech model, and the built-in service's card on the Speech models page show today's use too. On a phone, the **Talk** page shows today's use while the phone recognises, and **Settings › AI and models › Usage** has the details.
 
 From 80 % of a limit, the home page (on a phone, the **Talk** page) says how much is left. Once the day's recognition is used up:
 
@@ -87,8 +87,8 @@ When a provider refuses a request (a wrong key, a used-up quota, an unknown mode
 
 Once a provider is set up, you can check it on a real recording: **Test with the newest recording**, under the recognition services on the Speech models page, recognises the newest recording in the recording cache once, with the settings you saved. The result is shown there only, never pasted or copied, and it does not go into the dictation history: the text, the recognition service and model, how long recognition took, whether the glossary was sent, the AI polish result and the total time. When recognition fails, the service's answer is shown.
 
-- It needs **Keep dictation history** and **Keep recordings on this computer** under Privacy and history, and a dictation recording of two minutes at most in the recording cache. Otherwise the button is unavailable and says why.
-- A test sends the same requests to the recognition service (and to AI polish, when it is on) as a dictation. With **Type as you speak** a dictation is not polished, and neither is a test: the result says **No polish in “Type as you speak” mode**. With the built-in service it counts towards the daily usage, as **Recognized again**.
+- It needs **Keep dictation history** and **Keep recordings on this computer** under **Settings → Privacy and data**, and a dictation recording of two minutes at most in the recording cache. Otherwise the button is unavailable and says why.
+- A test sends the same requests to the recognition service (and to AI polish, when it is on) as a dictation. With **Type as you speak** a dictation is not polished, and neither is a test: the result says **No polish while typing as you speak**. With the built-in service it counts towards the daily usage, as **Recognized again**.
 - One test runs at a time.
 
 ## China and international sites
@@ -146,11 +146,11 @@ Providers that are not set up do not appear in these menus. **Manage speech mode
 
 ## Network proxy
 
-Speech recognition, AI polish, model downloads, update checks and downloads, feedback, and the connection to your phone all reach the network through the proxy set under **Settings → Network**. On the phone, the same setting is under **Settings → General → Network**.
+Speech recognition, AI polish, model downloads, update checks and downloads, feedback, and the connection to your phone all reach the network through the proxy set under **Settings → Connections → Network proxy**. On the phone, the same setting is under **Settings → Connections → Network proxy** too.
 
 <ScreenFigure src="/screens/network-en-light.webp" width="1440" height="900"
-  alt="Network in Settings: the proxy set to Manual, the proxy server http://127.0.0.1:7890, and the local network under No proxy for."
-  caption="Settings › Network, with a manual HTTP proxy." />
+  alt="Network proxy under Settings → Connections: the proxy set to Manual, the proxy server http://127.0.0.1:7890, and the local network under No proxy for."
+  caption="Settings › Connections › Network proxy, with a manual HTTP proxy." />
 
 - **Follow the system** (the default) uses the system's proxy settings. On a computer, Voltip reads the `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` and `NO_PROXY` environment variables first, then macOS's network settings or Windows' Internet Options; on Linux it reads the environment variables only. On the phone, it uses the proxy of the current network (Wi-Fi). The settings page shows the system's current proxy; after you change the system's settings, **Read again** reads them at once.
 - **No proxy** connects directly.

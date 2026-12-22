@@ -65,7 +65,7 @@ Polishing one dictation is one request, and so is one voice edit. One model poli
 
 ## Step 3: Set up Groq in Voltip
 
-1. Open the **AI models** page and click the Groq card under **AI polish provider**.
+1. Open **Models and services** in the sidebar and click the Groq card under **AI polish provider** on the **AI models** page.
 
 <ScreenFigure src="/screens/groq-card-en-light.webp" width="1440" height="900"
   alt="The AI polish provider list on the AI models page: the Groq card says Key missing, with qwen/qwen3.8-27b as its model."
@@ -85,7 +85,7 @@ Polishing one dictation is one request, and so is one voice edit. One model poli
 
 The key is stored in the system keychain and is not shown again once saved. Groq uses the same key for speech recognition and AI polish: to recognise with Groq as well, choose Groq on the **Speech models** page; there is no need to enter the key again.
 
-On the phone, open **Settings** in the bar at the bottom, choose **AI models and presets**, then choose Groq, enter the same key and set it as current in the same way. The phone and the computer are set up separately.
+On the phone, open **Settings** in the bar at the bottom, choose **AI and models** › **AI models**, then choose Groq, enter the same key and set it as current in the same way. The phone and the computer are set up separately.
 
 ## Step 4: Three models take over from one another
 
@@ -117,6 +117,6 @@ The GroqCloud console's [Limits](https://console.groq.com/settings/limits) page 
 
 **The overlay says not polished, service busy**: the selected model reached its per-minute or per-day limit, and the dictation inserted the recognised text. The history's details show what Groq said: requests per day (RPD) in it means the model's requests for the day are used up. Set up fallback models as in [step 4](#step-4-three-models-take-over-from-one-another); Groq's message also says how long to wait.
 
-**GroqCloud does not open, or Test connection times out**: the GroqCloud console opens in your browser and uses the browser's own proxy settings; **Test connection** and AI polish connect through the [proxy](/recognition/cloud#network-proxy) set under **Settings → Network** in Voltip. Check both. Another provider with a free quota works too, for example Zhipu GLM's `glm-4.7-flash`; see [Provider setup](/recognition/providers#glm).
+**GroqCloud does not open, or Test connection times out**: the GroqCloud console opens in your browser and uses the browser's own proxy settings; **Test connection** and AI polish connect through the [proxy](/recognition/cloud#network-proxy) set under **Settings → Connections → Network proxy** in Voltip. Check both. Another provider with a free quota works too, for example Zhipu GLM's `glm-4.7-flash`; see [Provider setup](/recognition/providers#glm).
 
-**What Groq receives**: for AI polish, the recognised text after the dictionary's corrections, the current preset's instructions, the right spellings from your dictionary, the active scene's extra instructions and the name of the app you are typing in, never the audio. The app name can be turned off under **Settings → Scenes**, in **Context sent to AI polish**, and the window title is sent only if you turn it on; [AI polish and presets](/recognition/polish#what-the-ai-service-receives) has the full list. If you also choose Groq on the **Speech models** page, your recordings go to Groq for recognition. See also [Privacy](/privacy).
+**What Groq receives**: for AI polish, the recognised text after the dictionary's corrections, the current preset's instructions, the right spellings from your dictionary, the active scene's extra instructions and the name of the app you are typing in, never the audio. The app name can be turned off under **Settings → Privacy and data**, in **Context sent to AI**, and the window title is sent only if you turn it on; [AI polish and presets](/recognition/polish#what-the-ai-service-receives) has the full list. If you also choose Groq on the **Speech models** page, your recordings go to Groq for recognition. See also [Privacy](/privacy).

@@ -149,7 +149,7 @@ gh attestation verify Voltip_0.0.4_amd64.deb --repo sunerpy/voltip \
 
 1. Start Voltip. It opens on the home page, ready to dictate with the default recognition. A missing
    permission (the microphone, and Accessibility on macOS) shows there with a button to grant it;
-   Settings → General → Setup guide walks through the hotkey, the engine and a test take.
+   Settings → General and appearance → Setup guide walks through the hotkey, the engine and a test take.
 2. Put the cursor in any text field, hold `Ctrl+Alt+Space`, speak, let go.
 3. On a pure Wayland session there is no global hotkey. Bind a compositor shortcut to
    `voltip-desktop --toggle` (and `--edit-toggle` for voice edit).
@@ -160,12 +160,12 @@ gh attestation verify Voltip_0.0.4_amd64.deb --repo sunerpy/voltip \
 
 AI polish and voice edit need an AI service of your own, and your text goes only to the service you
 choose. Groq is recommended: sign up with your GitHub account and enter a free API key under Groq on
-the AI models page. It takes about 3 minutes; see
+the AI models page, in Models and services. It takes about 3 minutes; see
 [Free AI polish with Groq](https://voltip.firlab.app/recognition/groq) for the steps with screenshots.
 
-For on-device recognition, open Speech models in the sidebar, choose This device and download a
-model: Qwen3-ASR 0.6B (690 MB) is the recommended one, SenseVoice-small (240 MB) the lightest.
-After that no audio leaves the machine.
+For on-device recognition, open Models and services in the sidebar, choose This computer on the
+Speech models page and download a model: Qwen3-ASR 0.6B (690 MB) is the recommended one,
+SenseVoice-small (240 MB) the lightest. After that no audio leaves the machine.
 
 The binary also has a headless command line, handy for scripts and servers:
 

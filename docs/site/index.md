@@ -364,7 +364,7 @@ home:
       - q: What does AI polish need?
         a: An AI service of your own. A free Groq key takes about 3 minutes to set up, see [Free AI polish with Groq](/recognition/groq). Speech recognition works without it, and the [online try page](/guide/try) needs no key at all.
       - q: My network needs a proxy
-        a: Choose how Voltip connects under Settings → Network. It follows the system's proxy settings by default, or uses a proxy server you enter. Recognition, polish, model downloads, updates and the connection to your phone all follow this setting.
+        a: Choose how Voltip connects under Settings → Connections → Network proxy. It follows the system's proxy settings by default, or uses a proxy server you enter. Recognition, polish, model downloads, updates and the connection to your phone all follow this setting.
       - q: Do I have to hold the shortcut the whole time?
         a: No. Choose Press to start, again to stop, or Hold or press, where a short press locks the recording. A recording stops on its own at the length you set; Voltip has no wake word and does not stop when it hears silence. See [Shortcuts and recording modes](/dictation/shortcuts).
       - q: Are the packages signed?

@@ -6,7 +6,7 @@ description: Scenes adjust AI polish, the output mode, the language and extra in
 
 A scene adjusts one dictation to the app you are speaking into. When you start recording, Voltip checks which app has the focus and applies the first scene that matches it, for that dictation only. When no scene matches, the global settings apply.
 
-Scenes are set up under **Settings → Scenes**.
+Scenes are set up under **Scenes** in **Settings → AI and models**.
 
 ## What a scene contains
 

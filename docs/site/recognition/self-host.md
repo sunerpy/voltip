@@ -6,7 +6,7 @@ description: Deploy Qwen3-ASR speech recognition (vLLM) on your own Linux GPU se
 
 This page shows how to run speech recognition on your own server: one command deploys vLLM and Qwen3-ASR on a Linux server with an NVIDIA graphics card, behind a gateway that checks access tokens and limits requests; with a domain name, it obtains a certificate and serves HTTPS. Then set it up in Voltip as the **Custom endpoint**, and recordings go to your server only. The built-in service runs vLLM and Qwen3-ASR 1.7B as well.
 
-The service does speech recognition only. AI polish uses the AI service set on the **AI models** page: your provider, or Ollama on this computer.
+The service does speech recognition only. AI polish uses the AI service set on the **AI models** page under **Models and services**: your provider, or Ollama on this computer.
 
 ## Requirements
 
@@ -68,7 +68,7 @@ To upgrade, run the install script again. The access tokens and the settings sta
 3. Choose **Test connection**, then **Set as current**.
 
 - **Hotwords**: the right spellings in the [dictionary](/recognition/dictionary) are sent as hotwords, and Qwen3-ASR prefers them. In a recording that names "陈诗瞳" and "林小雁", for example, recognition without the dictionary wrote "陈思彤" and "林小燕"; with both names in the dictionary, it wrote them correctly (measured 2026-10-24 with Qwen3-ASR 1.7B). Hotwords make those spellings more likely, not certain; a spelling that still comes out wrong can go into the entry as a **heard as** form, which is replaced with the right spelling after recognition.
-- **Live preview**: the preview while you speak comes from the **Live preview** model on this computer: turn on **Local model preview** under **Live preview** on the Recognition tab, and download the model on the **Speech models** page first (169 MB, see [Local recognition](/recognition/local)). With the **All at once** output mode, the final text still comes from your server; with **While you speak** or **Type as you speak**, the text is the sentences this local model recognises, and your server recognises the recording only when the local model fails or gives no text.
+- **Live preview**: the preview while you speak comes from the **Live preview** model on this computer: turn on **Local model preview** under **Live preview** in **Settings → Speaking → Language and text → More options**, and download the model there first (169 MB, see [Local recognition](/recognition/local)). With the **All at once** output mode, the final text still comes from your server; with **While you speak** or **Type as you speak**, the text is the sentences this local model recognises, and your server recognises the recording only when the local model fails or gives no text.
 - **Upload size**: recordings are uploaded as WAV, about 1.9 MB a minute.
 
 ## Access tokens

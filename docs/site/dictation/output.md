@@ -8,7 +8,7 @@ When a dictation finishes, Voltip inserts the text into the app that had the foc
 
 ## Paste or copy
 
-Under **Settings → Dictation**, **Insert method** has two choices:
+Under **Settings → Speaking**, **Insert method** has two choices:
 
 - **Paste at cursor** (default): Voltip puts the text on the clipboard, presses the paste keys for you (<kbd>Ctrl</kbd> <kbd>V</kbd>, or <kbd>⌘</kbd> <kbd>V</kbd> on a Mac) and then restores what was on the clipboard before.
 - **Copy to clipboard only**: the text is left on the clipboard and you paste it yourself.
@@ -17,7 +17,7 @@ Under **Settings → Dictation**, **Insert method** has two choices:
 
 To paste, Voltip borrows the clipboard for a moment. Whatever you had copied before, whether text, an image, files or formatted content, is put back once the paste is done; with **Type as you speak**, which pastes sentence by sentence, it is put back once, at the end. If you copy something else in the meantime, Voltip keeps what you copied.
 
-Under **Settings → Dictation**, **Clipboard after inserting** decides what the clipboard holds after a paste:
+Under **Settings → Speaking → Inserting text → More options**, **Clipboard after inserting** decides what the clipboard holds after a paste:
 
 - **Restore original** (default): what you had copied comes back.
 - **Keep result**: the recognised text stays on the clipboard, so you can paste it again.
@@ -30,11 +30,11 @@ A few kinds of content cannot be put back in full: on Windows, formats such as m
 
 Voltip inserts the text into the window you started in. If you switch to another window while it recognises or polishes, Voltip does not paste by default: it only copies the text, so that it does not land in the wrong place. The overlay shows **Window changed · text copied** as a [result card](#result-cards): click into the field you want and press **Paste**, or paste with <kbd>Ctrl</kbd> <kbd>V</kbd> (<kbd>⌘</kbd> <kbd>V</kbd> on a Mac). With **Type as you speak**, the sentences already typed stay where they are, and the next ones are no longer typed: while you speak, the overlay says **Window changed · the rest is copied when you release**, and when you release, the rest is copied in one piece. The card then says **Window changed · remaining N chars copied**, and **Paste** and **Copy** use only the text that was not typed. If the window changed before the first sentence, the whole text is copied, as in the other modes.
 
-To paste into the window that is in front instead, set **If the window changes while processing**, under **Settings → Dictation**, to **Paste into current window**. Voice edit does not follow this setting: after a switch it always copies the rewrite only. Where Voltip cannot tell which window is in front when you start (on a pure Wayland session on Linux, for example), it pastes as usual. With **Copy to clipboard only**, the text is only copied anyway: switching windows changes nothing, and the overlay does not show this notice.
+To paste into the window that is in front instead, set **If the window changes while processing**, under **Settings → Speaking → Inserting text → More options**, to **Paste into current window**. Voice edit does not follow this setting: after a switch it always copies the rewrite only. Where Voltip cannot tell which window is in front when you start (on a pure Wayland session on Linux, for example), it pastes as usual. With **Copy to clipboard only**, the text is only copied anyway: switching windows changes nothing, and the overlay does not show this notice.
 
 ## Output modes
 
-On the **Speech models** page, the **Recognition** tab has three output modes:
+**Settings → Speaking** has three output modes:
 
 | Mode | What happens |
 | --- | --- |
@@ -42,9 +42,9 @@ On the **Speech models** page, the **Recognition** tab has three output modes:
 | **While you speak** | Sentences are settled while you speak; after you release, only the last one remains. AI polish still runs once, on the whole text. |
 | **Type as you speak** | Each sentence is typed into the app as soon as it is settled, and you see it appear, so Voltip does not [check that the text arrived](#checking-that-the-text-arrived). This mode does not use AI polish, and cancelling does not remove sentences already typed. On an X11 desktop on Linux, while you hold the shortcut, the sentences are typed once you release it: X11 hands every key to the program that owns the shortcut while it is down, so a paste would not reach the field. |
 
-The last two modes need text while you speak: with a [realtime model](/recognition/providers#aliyun) or the built-in service they work as they are; with another provider or a local model, turn on **Local model preview** and download the **Live preview** model (169 MB) first. Otherwise they run as **All at once**, and the Recognition tab says why. With the built-in service, the text of these two modes always comes from the built-in service, which recognises each sentence once you finish it; with **Provider's live text** off under **Live preview**, the text stays the same, and the overlay only stops showing the built-in service's words. With a realtime model, **All at once** runs as **While you speak**, since the words are recognised as you speak; this also holds with **Provider's live text** off, and the overlay then stops showing its words. While a [fallback model](/recognition/cloud#when-a-model-s-quota-runs-out) that only recognises whole recordings stands in for the realtime model, because its quota is used up, all three modes run as **All at once** through the fallback models; so they do while a fallback model stands in for the built-in service after its quota is used up, and nothing is recognised sentence by sentence while you speak (if the quota runs out during a recording, that recording is still recognised sentence by sentence to its end). With **Local model preview** on and its model downloaded, the overlay then only shows that model's words while you speak. On a realtime model, the provider decides where each sentence ends. iFlytek dictation settles one sentence at a time, after a 10-second pause or 55 seconds of speech, so with it **Type as you speak** types the text when you release. With **Provider's live text** off, the overlay shows the local model's words when **Local model preview** is on and the model is downloaded, and no words otherwise.
+The last two modes need text while you speak: with a [realtime model](/recognition/providers#aliyun) or the built-in service they work as they are; with another provider or a local model, turn on **Local model preview** and download the **Live preview** model (169 MB) first. Otherwise they run as **All at once**, and the setting says why. With the built-in service, the text of these two modes always comes from the built-in service, which recognises each sentence once you finish it; with **Provider's live text** off under **Live preview**, the text stays the same, and the overlay only stops showing the built-in service's words. With a realtime model, **All at once** runs as **While you speak**, since the words are recognised as you speak; this also holds with **Provider's live text** off, and the overlay then stops showing its words. While a [fallback model](/recognition/cloud#when-a-model-s-quota-runs-out) that only recognises whole recordings stands in for the realtime model, because its quota is used up, all three modes run as **All at once** through the fallback models; so they do while a fallback model stands in for the built-in service after its quota is used up, and nothing is recognised sentence by sentence while you speak (if the quota runs out during a recording, that recording is still recognised sentence by sentence to its end). With **Local model preview** on and its model downloaded, the overlay then only shows that model's words while you speak. On a realtime model, the provider decides where each sentence ends. iFlytek dictation settles one sentence at a time, after a 10-second pause or 55 seconds of speech, so with it **Type as you speak** types the text when you release. With **Provider's live text** off, the overlay shows the local model's words when **Local model preview** is on and the model is downloaded, and no words otherwise.
 
-On the same tab, **Silence trimming** cuts the silence before and after your speech when recognising on your computer. The small model it needs is downloaded with the first local model.
+**Silence trimming** cuts the silence before and after your speech when recognising on your computer. It is in the **This computer** settings on the **Speech models** page. The small model it needs is downloaded with the first local model.
 
 ## When the text cannot be pasted
 
@@ -76,7 +76,7 @@ When Voltip cannot tell, it treats the text as inserted and shows nothing more. 
 - **Mac**: through the Accessibility permission that pasting already needs.
 - **Linux**: through the desktop's accessibility service (AT-SPI), only while accessibility is turned on in your session; Voltip does not turn it on. Apps built on Chromium can usually not be read.
 
-To turn the check off, switch off **Check that the text was written** under **Settings → Dictation**. What Voltip reads stays in memory for the moment of the paste; it is not saved or uploaded.
+To turn the check off, switch off **Check that the text was written** under **Settings → Speaking → Inserting text → More options**. What Voltip reads stays in memory for the moment of the paste; it is not saved or uploaded.
 
 Below it, **Track your edits in the input field** is an experiment and off by default: with it on, Voltip keeps reading the field after the text arrived, and the spellings you correct there go to the dictionary's suggestions; see [Track your edits in the input field](/recognition/dictionary#track-your-edits-in-the-input-field). It needs both **Check that the text was written** and the history to be on.
 
@@ -101,7 +101,7 @@ When the text was not written, the window changed while it processed, remote int
 - **Recognise again** recognises the kept recording again with the current speech model, and copies the result. **Open history** opens the History page.
 - **×** closes the card. Starting a new dictation replaces it.
 
-A card stays until you close it or start the next dictation. To let cards disappear after their usual time instead (6 seconds, or 2.5 seconds for a failure without text), switch off **Keep result cards on screen** under **Settings → Dictation**; the buttons stay the same. Other results disappear after 2.5 seconds: text pasted, text left on the clipboard because pasting was not possible for another reason, no speech, and a cancelled dictation. For text that was pasted, or copied on purpose (with **Copy to clipboard only**, or by **Recognise again**), **Notice after inserting** under **Settings → Dictation** sets how long the notice stays, from 0.3 to 10 seconds: type the time, or change it by 0.1 second with − and +.
+A card stays until you close it or start the next dictation. To let cards disappear after their usual time instead (6 seconds, or 2.5 seconds for a failure without text), switch off **Keep result cards on screen** under **Settings → Speaking → Inserting text → More options**; the buttons stay the same. Other results disappear after 2.5 seconds: text pasted, text left on the clipboard because pasting was not possible for another reason, no speech, and a cancelled dictation. For text that was pasted, or copied on purpose (with **Copy to clipboard only**, or by **Recognise again**), **Notice after inserting** under **Settings → Speaking → Inserting text → More options** sets how long the notice stays, from 0.3 to 10 seconds: type the time, or change it by 0.1 second with − and +.
 
 ## Copy or paste a result again
 
@@ -112,4 +112,4 @@ On the home page's latest results (the buttons appear when you point at a row or
 
 For a voice edit, both buttons use the rewritten text.
 
-**Copy last result** puts the latest result on the clipboard without opening Voltip, and the overlay says **Copied the last result**. It is in the tray menu on Windows and macOS (greyed until there is a result), on a shortcut you can set under **Settings → Shortcuts** (none by default), and on the command `voltip-desktop --copy-last`. Voltip keeps the latest result in memory until it quits, also when the history is turned off.
+**Copy last result** puts the latest result on the clipboard without opening Voltip, and the overlay says **Copied the last result**. It is in the tray menu on Windows and macOS (greyed until there is a result), on a shortcut you can set under **Settings → Speaking → Keys and recording mode → More options** (none by default), and on the command `voltip-desktop --copy-last`. Voltip keeps the latest result in memory until it quits, also when the history is turned off.

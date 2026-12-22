@@ -4,10 +4,10 @@ description: The speech models that run on your computer, how to download them, 
 
 # Local recognition
 
-With a local model, your recordings are recognised on your computer and no audio leaves it. Open **Speech models** in the sidebar, choose **This computer**, and download a model. Once it is downloaded, you can also switch to it from the speech model name on the home page or under the page title.
+With a local model, your recordings are recognised on your computer and no audio leaves it. Open **Models and services** in the sidebar, choose **This computer** on the **Speech models** page, and download a model. Once it is downloaded, you can also switch to it from the speech model name on the home page or under the page title.
 
 <ScreenFigure src="/screens/local-en-light.webp" width="1440" height="900"
-  alt="The This computer settings on the Speech models page: where the models are saved at the top and five local models below it, one of them installed and in use; the last one, Medical dictation, says it is offered under Google’s HAI-DEF terms of use."
+  alt="The This computer settings on the Speech models page: where the models are saved at the top, then the model in use, Balanced, and the ones to download: Accurate, Light, Light · Chinese and Medical dictation."
   caption="Speech models › This computer, with Qwen3-ASR 0.6B installed." />
 
 ## The models
@@ -21,7 +21,7 @@ With a local model, your recordings are recognised on your computer and no audio
 | Medical dictation (MedASR) | 128 MB | English | GPU or CPU | Google's model for medical dictation. Recognises whole recordings only; needs your agreement to Google's terms before the download, see [Medical dictation](#medical-dictation) |
 | Live preview | 169 MB | Chinese and English | CPU | Shows the words while you speak (**Local model preview**, see [Live text while you speak](/dictation/shortcuts#live-text-while-you-speak)). With the built-in service or a realtime model it only shows the words, and only while **Provider's live text** is off; while a fallback model that only recognises whole recordings stands in for a realtime model whose quota is used up, or any fallback model for the built-in service whose quota is used up, it shows its words with that switch on too, and dictation runs as **All at once**. With another provider or local recognition it only shows the words in **All at once**, while in **While you speak** and **Type as you speak** its sentences are the text, and the history names this model as the transcription model |
 
-The **Language** setting on the Speech models page's **Recognition** tab is passed to the models and services that accept one. Qwen3-ASR always detects the language itself; MedASR only recognises English.
+**Language** under **Settings → Speaking** is passed to the models and services that accept one. Qwen3-ASR always detects the language itself; MedASR only recognises English.
 
 When **Silence trimming** is on, a 1.8 MB silence detection model is downloaded with the first local model.
 
@@ -120,7 +120,7 @@ While the selected model is an online provider, a local model in the list can al
 
 ## Chinese script
 
-Some models write Traditional characters for Chinese speech. Under **Chinese script** on the Recognition tab, choose **Simplified** (default), **Traditional** or **As recognised**. The conversion happens right after recognition, before the dictionary corrections.
+Some models write Traditional characters for Chinese speech. Under **Settings → Speaking → Chinese script**, choose **Simplified** (default), **Traditional** or **As recognised**. The conversion happens right after recognition, before the dictionary corrections.
 
 ## From the command line
 

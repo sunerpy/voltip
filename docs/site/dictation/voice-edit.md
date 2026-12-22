@@ -20,7 +20,7 @@ The overlay shows **Edit** while you speak, and if history is on, your computer 
 - **An AI service of your own.** Voice edit uses the same service as [AI polish](/recognition/polish#services), and works even when the AI polish switch is off. If you have none yet, see [Free AI polish with Groq](/recognition/groq). Until one is set up, voice edit does not start: Voltip says that an AI service is needed, the microphone stays closed and the selection stays as it is.
 - **Selected text.** Without a selection, Voltip does not request a rewrite. For long selections, see [Editing longer text](#editing-longer-text).
 
-To change the shortcut, or turn it off, open **Settings → Shortcuts**. On Linux with Wayland, bind a system shortcut to `voltip-desktop --edit-toggle`.
+To change the shortcut, or turn it off, open **Settings → Speaking → Keys and recording mode → More options**. On Linux with Wayland, bind a system shortcut to `voltip-desktop --edit-toggle`.
 
 ## Editing longer text
 

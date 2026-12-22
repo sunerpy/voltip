@@ -14,7 +14,7 @@ Turn it on or off with the **AI Polish** switch at the top right of the window. 
 
 The desktop and phone apps include no AI service for polish, so set up one of your own. If you have none yet, Groq is recommended: a free API key takes about 3 minutes to set up, and the free plan is usually enough for everyday use; see [Free AI polish with Groq](/recognition/groq). The recognised text goes only to the service you choose. Speech recognition is set separately and is not affected: it works with the built-in service, with nothing to set up.
 
-AI polish uses the service and model chosen on the **AI models** page, or from the model menu next to the **AI Polish** switch: OpenAI, Groq, Google AI Studio, xAI Grok, Mistral AI, SiliconFlow, Alibaba Cloud Model Studio, DeepSeek, Kimi, Zhipu GLM, Volcengine Ark, Tencent Hunyuan, Xiaomi MiMo, OpenRouter, a local Ollama, or any OpenAI-compatible endpoint. The same menu is on the home page; it lists the models of each provider that is set up. See [Cloud services](/recognition/cloud) and [Provider setup](/recognition/providers) for setting one up. In the provider's settings, **Set as current** switches to it; while AI polish is off, **Set as current and turn on polish** also turns AI polish on.
+AI polish uses the service and model chosen on the **AI models** page under **Models and services**, or from the model menu next to the **AI Polish** switch: OpenAI, Groq, Google AI Studio, xAI Grok, Mistral AI, SiliconFlow, Alibaba Cloud Model Studio, DeepSeek, Kimi, Zhipu GLM, Volcengine Ark, Tencent Hunyuan, Xiaomi MiMo, OpenRouter, a local Ollama, or any OpenAI-compatible endpoint. The same menu is on the home page; it lists the models of each provider that is set up. See [Cloud services](/recognition/cloud) and [Provider setup](/recognition/providers) for setting one up. In the provider's settings, **Set as current** switches to it; while AI polish is off, **Set as current and turn on polish** also turns AI polish on.
 
 If the service does not answer, is busy, or its answer is cut off at the length limit, the recognised text is inserted without polish, and the dictation is not lost; once it is in, the overlay says it was not polished and why, for example **service busy**. The history's details say why too, including what the service answered, and let you [polish it again](/dictation/history#recognise-or-polish-again). When the selected model's quota is used up, AI polish can move on to other models in order: see **When a model's quota runs out** in [Cloud services](/recognition/cloud).
 
@@ -32,7 +32,7 @@ For texts or selections over 2,000 characters, Voltip allows more time based on 
 
 ## Presets
 
-A preset tells AI polish what to do with the recognised text. Choose the one in use from the preset menu on the home page or next to the **AI Polish** switch, from **AI Polish** in the tray menu, or under **Presets** on the **AI models** page. While AI polish runs, the overlay shows the name of the preset, and each history entry records it.
+A preset tells AI polish what to do with the recognised text. Choose the one in use from the preset menu on the home page or next to the **AI Polish** switch, from **AI Polish** in the tray menu, or under **Presets** in **Settings → AI and models**. While AI polish runs, the overlay shows the name of the preset, and each history entry records it.
 
 | Preset | What it does |
 | --- | --- |
@@ -46,12 +46,12 @@ A preset tells AI polish what to do with the recognised text. Choose the one in 
 | **Formal** | Rewrites spoken phrasing into complete, formal written language, keeping every listed item, condition and exception |
 
 <ScreenFigure src="/screens/ai-en-light.webp" width="1440" height="900"
-  alt="The AI models page: AI polish is on, and below it the eight built-in presets with Proofread in use, then the custom presets."
-  caption="The presets on the AI models page." />
+  alt="Settings → AI and models: AI polish is on, the output language is Same as spoken, and below them are the built-in presets with Proofread in use."
+  caption="The presets under Settings › AI and models." />
 
 ### Your own presets
 
-Under **Presets** on the **AI models** page, **New preset** creates a preset of your own, and **Copy to custom** starts one from a built-in preset, which cannot be changed itself. A preset has a name of up to 24 characters and a prompt of up to 4,000 characters that says how to handle the text. Voltip adds the output format, so the prompt does not need to describe it. You can keep up to 30 presets of your own.
+Under **Presets** in **Settings → AI and models**, **New preset** creates a preset of your own, and **Copy to custom** starts one from a built-in preset, which cannot be changed itself. A preset has a name of up to 24 characters and a prompt of up to 4,000 characters that says how to handle the text. Voltip adds the output format, so the prompt does not need to describe it. You can keep up to 30 presets of your own.
 
 **Trial run** processes a sample text with the current AI service before you save; the result is not kept.
 
@@ -61,10 +61,10 @@ When you delete a preset, the settings and scenes that used it switch to **Proof
 
 <StatusTag status="building" />
 
-**Output language**, under the **AI Polish** switch on the **AI models** page, chooses the language your dictation comes out in: **Same as spoken** (the default), or 中文, English, 日本語, 한국어, Français, Deutsch or Español. With a language chosen, AI polish translates whatever you said into it while it tidies the text; text already in that language is not translated. Names, product names, code, paths, commands and web addresses stay as they are.
+**Output language**, under **Settings → AI and models**, chooses the language your dictation comes out in: **Same as spoken** (the default), or 中文, English, 日本語, 한국어, Français, Deutsch or Español. With a language chosen, AI polish translates whatever you said into it while it tidies the text; text already in that language is not translated. Names, product names, code, paths, commands and web addresses stay as they are.
 
 - The output language works together with the preset in use: **Formal** with English turns what you said into formal English. Used with **Chinese ⇄ English**, the output language decides the direction.
-- With 中文, and when **Chinese ⇄ English** translates into Chinese, the result follows **Chinese script** under **Speech models → Recognition** and comes out in Simplified or Traditional characters; dictionary spellings stay as you wrote them.
+- With 中文, and when **Chinese ⇄ English** translates into Chinese, the result follows **Chinese script** under **Settings → Speaking** and comes out in Simplified or Traditional characters; dictionary spellings stay as you wrote them.
 - The output language is part of AI polish: with AI polish off, with **Type as you speak**, or when polishing fails, the text is inserted in the language you spoke. Voice edits, **Process with an AI preset** in the history and imported files are not affected.
 - A [scene](/recognition/scenes#output-language) can set its own output language, for example the spoken language in a chat app and English in a mail app.
 - A translated entry's details show the output language. Such an entry is a translation, so it is not used for the dictionary's suggestions; an entry already in the chosen language still is.
@@ -78,6 +78,6 @@ When you delete a preset, the settings and scenes that used it switch to **Proof
 - The extra instructions of the scene that applies, if any.
 - The correct spellings from your dictionary, and the specialist terms of a [built-in scene](/recognition/scenes#built-in-scenes) that applies, so that the service keeps them as written.
 
-The two switches are under **Settings → Scenes**, in **Context sent to AI polish**. They apply only while AI polish is on; the recognition service never receives this context.
+The two switches are under **Settings → Privacy and data**, in **Context sent to AI**. They apply only while AI polish is on; the recognition service never receives this context.
 
 With the **Type as you speak** output mode, sentences are inserted as they are recognised, so AI polish does not run.
