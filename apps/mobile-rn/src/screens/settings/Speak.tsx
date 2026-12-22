@@ -60,6 +60,7 @@ export function Speak({ focus }: FocusParams) {
           <Anchor id="max_minutes">
             <SelectRow
               icon="timer-outline"
+              hue="talk"
               label={t("settings.dictation.maxLabel")}
               value={String(recording.max_minutes)}
               options={MAX_MINUTES_CHOICES.map((minutes) => ({
@@ -81,6 +82,7 @@ export function Speak({ focus }: FocusParams) {
           <Anchor id="language">
             <SelectRow
               icon="translate"
+              hue="talk"
               label={t("engines.languageLabel")}
               value={engines.language ?? ""}
               options={languageOptions(t)}

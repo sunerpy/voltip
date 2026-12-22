@@ -3,7 +3,7 @@
 import { platformLabel, shortKey } from "@voltip/shared";
 import { useState } from "react";
 import { View } from "react-native";
-import { Text, TextInput } from "react-native-paper";
+import { Text } from "react-native-paper";
 
 import { useBackend, useUiState } from "../backend/BackendProvider";
 import { useI18n } from "../backend/i18n";
@@ -12,6 +12,7 @@ import { useShell } from "../shell";
 import { Anchor } from "../ui/anchors";
 import { Button } from "../ui/Button";
 import { FactRow, Lede, Mono, Page, RowDivider, Section, StateLine, useAppTheme } from "../ui/kit";
+import { TextInput } from "../ui/TextField";
 
 const NAME_MAX = 64;
 

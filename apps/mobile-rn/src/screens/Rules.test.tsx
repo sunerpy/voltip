@@ -100,7 +100,7 @@ describe("设置 › 替换规则", () => {
     await seed(backend, "第二条", "乙", "丙");
     const page = await openRules();
     expect(within(page).getByLabelText("编辑 第一条")).toHaveTextContent(/甲 → （删除）$/);
-    await fireEvent(within(page).getByLabelText("启用 第一条"), "valueChange", false);
+    await fireEvent.press(within(page).getByLabelText("启用 第一条"));
     await waitFor(() => {
       expect(backend.peek().rules[0]?.enabled).toBe(false);
     });
@@ -241,7 +241,7 @@ describe("设置 › 替换规则", () => {
     await seed(backend, "产品名", "维他命", "Voltip");
     const page = await openRules();
     jest.spyOn(backend, "invoke").mockRejectedValueOnce(new Error("核心忙"));
-    await fireEvent(within(page).getByLabelText("启用 产品名"), "valueChange", false);
+    await fireEvent.press(within(page).getByLabelText("启用 产品名"));
     expect(await screen.findByText(/核心忙/)).toBeOnTheScreen();
     expect(backend.peek().rules[0]?.enabled).toBe(true);
   });

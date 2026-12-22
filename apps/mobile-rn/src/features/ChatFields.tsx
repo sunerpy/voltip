@@ -9,11 +9,12 @@ import {
 } from "@voltip/shared";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
-import { Text, TextInput } from "react-native-paper";
+import { Text } from "react-native-paper";
 import { useBackend } from "../backend/BackendProvider";
 import { useI18n } from "../backend/i18n";
 import { Button } from "../ui/Button";
 import { Hint, useAppTheme } from "../ui/kit";
+import { TextInput } from "../ui/TextField";
 import { SelectField } from "../ui/Select";
 import { sheetColor } from "../ui/Sheet";
 

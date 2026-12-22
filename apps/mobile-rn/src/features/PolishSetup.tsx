@@ -16,14 +16,14 @@ import {
 } from "@voltip/shared";
 import { type ReactNode, useCallback, useState } from "react";
 import { View } from "react-native";
-import { Icon, IconButton, Text } from "react-native-paper";
+import { Icon, Text } from "react-native-paper";
 
 import { useBackend, useUiState } from "../backend/BackendProvider";
 import { useI18n } from "../backend/i18n";
 import { useWriting } from "../hooks/useWriting";
 import { useRootNavigation } from "../routes";
 import { useShell } from "../shell";
-import { ActionButton } from "../ui/Button";
+import { ActionButton, IconButton } from "../ui/Button";
 import { Hint, Section, StateLine, useAppTheme } from "../ui/kit";
 import { OptionSheet } from "../ui/Select";
 

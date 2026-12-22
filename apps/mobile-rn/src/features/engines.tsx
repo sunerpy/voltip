@@ -60,7 +60,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ScrollView, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
-import { Icon, SegmentedButtons, Text, TextInput, TouchableRipple } from "react-native-paper";
+import { Icon, Text, TouchableRipple } from "react-native-paper";
 
 import { useBackend, useUiState } from "../backend/BackendProvider";
 import { useI18n } from "../backend/i18n";
@@ -71,14 +71,17 @@ import { ConfirmSheet } from "../ui/ConfirmSheet";
 import {
   CARD_RADIUS,
   Hint,
+  INNER_RADIUS,
   Lamp,
   Mono,
   SectionTitle,
   Segmented,
   StateLine,
+  Tag,
   type Tone,
   useAppTheme,
 } from "../ui/kit";
+import { TextInput } from "../ui/TextField";
 import { SelectField } from "../ui/Select";
 import { BottomSheet, sheetColor } from "../ui/Sheet";
 import { mix } from "../ui/statTile";
@@ -219,7 +222,7 @@ function ProbePanel({
         flexWrap: "wrap",
         alignItems: "center",
         gap: 12,
-        borderRadius: 12,
+        borderRadius: INNER_RADIUS,
         paddingHorizontal: 8,
         paddingVertical: 6,
         backgroundColor: theme.voltip.inset,
@@ -240,27 +243,6 @@ function ProbePanel({
           </Text>
         )
       )}
-    </View>
-  );
-}
-
-/** A small status label in a soft shade (使用中, 就绪, a provider's problem), or a neutral one for
- *  what its recognition models can do (边说边识别, 热词; docs/dictation.md §3.15). */
-function Tag({ tone, children }: { tone: ProviderBadgeTone | "neutral"; children: string }) {
-  const theme = useAppTheme();
-  const shades: Record<ProviderBadgeTone | "neutral", readonly [string, string]> = {
-    accent: [theme.colors.primaryContainer, theme.colors.onPrimaryContainer],
-    ok: [theme.voltip.okSoft, theme.voltip.okText],
-    warn: [theme.voltip.warningSoft, theme.colors.onSurface],
-    neutral: [theme.colors.surfaceVariant, theme.colors.onSurfaceVariant],
-  };
-  const [bg, fg] = shades[tone];
-  return (
-    <View
-      style={{ backgroundColor: bg, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 2 }}>
-      <Text variant="labelSmall" style={{ color: fg }}>
-        {children}
-      </Text>
     </View>
   );
 }
@@ -287,7 +269,7 @@ function ProviderIcon({
       style={{
         width: size,
         height: size,
-        borderRadius: 12,
+        borderRadius: INNER_RADIUS,
         alignItems: "center",
         justifyContent: "center",
         backgroundColor: active ? theme.colors.primaryContainer : theme.colors.surfaceVariant,
@@ -954,12 +936,13 @@ function ProviderForm({ provider, kind, service, open, onClose }: SheetBody) {
       {choosesInterface(provider.id, kind) && (
         // docs/dictation.md §3.7: the custom clean-up's interface, and the Responses effort.
         <View style={{ gap: 8 }}>
-          <SegmentedButtons
+          <Segmented
+            label={t("engines.field.api")}
             value={draft.api ?? "chat_completions"}
-            onValueChange={(value) => {
+            onChange={(value) => {
               setDraft({ ...draft, api: value === "responses" ? "responses" : "chat_completions" });
             }}
-            buttons={[
+            options={[
               { value: "chat_completions", label: "Chat Completions" },
               { value: "responses", label: "Responses" },
             ]}
@@ -1017,13 +1000,14 @@ function ProviderForm({ provider, kind, service, open, onClose }: SheetBody) {
             {t("engines.field.site")}
           </Text>
           {/* Any other address in the field selects neither site. */}
-          <SegmentedButtons
+          <Segmented
+            label={t("engines.field.site")}
             value={site ?? ""}
-            onValueChange={(id) => {
+            onChange={(id) => {
               const chosen = sites.find((s) => s.id === id)?.id;
               if (chosen !== undefined) setDraft({ ...draft, baseUrl: siteUrl(service, chosen) });
             }}
-            buttons={sites.map((s) => ({
+            options={sites.map((s) => ({
               value: s.id,
               label: t(`engines.site.${s.id}`),
               testID: `provider-site-${s.id}`,
@@ -1264,12 +1248,13 @@ function CredentialInputs({
           <Text variant="bodySmall" style={{ color: theme.voltip.subtle }}>
             {t("engines.credential.setLabel")}
           </Text>
-          <SegmentedButtons
+          <Segmented
+            label={t("engines.credential.setLabel")}
             value={set.id}
-            onValueChange={(id) => {
+            onChange={(id) => {
               if (id !== set.id) onChange({ set: id, fields: {} });
             }}
-            buttons={sets.map((s) => ({
+            options={sets.map((s) => ({
               value: s.id,
               label: credentialSetLabel(s.id, t),
               testID: `credential-set-${s.id}`,

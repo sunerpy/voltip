@@ -12,15 +12,28 @@ import {
   searchSettings,
   settingValues,
 } from "@voltip/shared";
-import { type ComponentProps, useCallback, useState } from "react";
+import { useCallback, useState } from "react";
 import { BackHandler, Keyboard, View } from "react-native";
-import { List, Searchbar, Text } from "react-native-paper";
+import { List, Text } from "react-native-paper";
 
 import { useUiState } from "../backend/BackendProvider";
 import { useBubble, useBubbleRunning } from "../backend/bubble";
 import { useI18n } from "../backend/i18n";
 import { openSetting, openSettingsGroup, useRootNavigation } from "../routes";
-import { Hint, Lede, NavRow, Page, Rows, Section, TabTitle, useAppTheme } from "../ui/kit";
+import type { TileHue } from "../ui/IconTile";
+import {
+  Hint,
+  Lede,
+  NavRow,
+  Page,
+  ROW_TITLE,
+  RowEnd,
+  SearchField,
+  Rows,
+  Section,
+  TabTitle,
+  useAppTheme,
+} from "../ui/kit";
 
 /** What was found: the setting, where it is and its value now. */
 function Hits({ query, hits }: { query: string; hits: readonly SettingHit[] }) {
@@ -52,6 +65,7 @@ function Hits({ query, hits }: { query: string; hits: readonly SettingHit[] }) {
               key={hit.entry.id}
               testID={`settings-hit-${hit.entry.id}`}
               title={hit.label}
+              titleStyle={ROW_TITLE}
               titleNumberOfLines={0}
               description={() => (
                 <View style={{ gap: 2 }}>
@@ -70,7 +84,7 @@ function Hits({ query, hits }: { query: string; hits: readonly SettingHit[] }) {
                 Keyboard.dismiss();
                 openSetting(navigation, hit.entry);
               }}
-              right={(p) => <List.Icon {...p} icon="chevron-right" />}
+              right={(p) => <RowEnd {...p} icon="chevron-right" />}
             />
           ))}
         </Rows>
@@ -96,12 +110,15 @@ function Groups({ bubble }: { bubble: boolean }) {
       : `${t("settings.part.polish")} ${polishStatusText(status, i18n).label}`;
   const groups: {
     group: SettingsGroupId;
-    icon: ComponentProps<typeof NavRow>["icon"];
+    icon: string;
+    /** What the app does is in its own colour; the rest is in the accent. */
+    hue?: TileHue;
     detail: (string | undefined)[];
   }[] = [
     {
       group: "speak",
       icon: "microphone-outline",
+      hue: "talk",
       detail: [
         settingValues.phoneTalk(state, i18n),
         t("mobile.settings.recordingDetail", {
@@ -110,7 +127,7 @@ function Groups({ bubble }: { bubble: boolean }) {
         settingValues.recognitionLanguage(state, i18n),
       ],
     },
-    { group: "ai", icon: "creation-outline", detail: [polish] },
+    { group: "ai", icon: "creation-outline", hue: "polish", detail: [polish] },
     {
       group: "general",
       icon: "palette-outline",
@@ -142,10 +159,11 @@ function Groups({ bubble }: { bubble: boolean }) {
       <Lede>{t("mobile.settings.own")}</Lede>
       <Section>
         <Rows>
-          {groups.map(({ group, icon, detail }) => (
+          {groups.map(({ group, icon, hue, detail }) => (
             <NavRow
               key={group}
               icon={icon}
+              {...(hue === undefined ? {} : { hue })}
               title={t(`settings.group.${group}`)}
               description={detail.filter((d) => d !== undefined).join(" · ")}
               onPress={() => {
@@ -205,18 +223,13 @@ export function Settings() {
   );
   return (
     <Page testID="phone-settings" gap={20} title={<TabTitle title={t("mobile.tab.settings")} />}>
-      <Searchbar
+      <SearchField
         testID="settings-search"
-        // By name, as every other icon of the app: from its own copy of the set (App.tsx).
-        icon="magnify"
-        clearIcon="close"
         placeholder={t("settingsSearch.placeholder")}
         accessibilityLabel={t("settingsSearch.placeholder")}
         clearAccessibilityLabel={t("settingsSearch.clear")}
         value={query}
         onChangeText={setQuery}
-        autoCapitalize="none"
-        autoCorrect={false}
       />
       {searching ? <Hits query={query.trim()} hits={hits} /> : <Groups bubble={bubbleRunning} />}
     </Page>

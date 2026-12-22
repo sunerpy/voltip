@@ -15,14 +15,14 @@ import {
   relayTooOld,
 } from "@voltip/shared";
 import { View } from "react-native";
-import { IconButton, Text } from "react-native-paper";
+import { Text } from "react-native-paper";
 
 import { useBackend, useUiState } from "../backend/BackendProvider";
 import { useI18n, useT } from "../backend/i18n";
 import { useNow } from "../backend/useNow";
 import { useRootNavigation } from "../routes";
 import { useShell } from "../shell";
-import { Button } from "../ui/Button";
+import { Button, IconButton } from "../ui/Button";
 import { Mono, Notice, Section, StateLine, type Tone, useAppTheme } from "../ui/kit";
 
 /** Detail cells of a device card; the labels come from `mobile.devices.column.*`. */

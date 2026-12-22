@@ -10,7 +10,7 @@ import { useFocusEffect } from "@react-navigation/native";
 import { usageInline } from "@voltip/shared";
 import { useCallback, useRef, useState } from "react";
 import { AppState, StyleSheet, View } from "react-native";
-import { Icon, Text } from "react-native-paper";
+import { Text } from "react-native-paper";
 
 import { useBackend, useUiState } from "../backend/BackendProvider";
 import {
@@ -29,17 +29,8 @@ import { ConfigurePolish, PolishGap } from "../features/PolishSetup";
 import { useBuiltinInUse, useServiceUsage, useUsageNow } from "../features/Usage";
 import { useShell } from "../shell";
 import { Button } from "../ui/Button";
-import {
-  Hint,
-  Lede,
-  Page,
-  Rows,
-  Section,
-  Segmented,
-  SwitchRow,
-  rgba,
-  useAppTheme,
-} from "../ui/kit";
+import { IconTile } from "../ui/IconTile";
+import { Hint, Lede, Page, Rows, Section, Segmented, SwitchRow, useAppTheme } from "../ui/kit";
 
 /** The bubble's state, read again whenever the page comes into view or the app to the front. */
 function useBubbleStatus(control: BubbleControl) {
@@ -108,19 +99,7 @@ function PermissionRow({
   const { t } = useI18n();
   return (
     <View style={styles.permission} testID={`bubble-permission-${id}`}>
-      <View
-        style={[
-          styles.permissionIcon,
-          {
-            backgroundColor: granted ? theme.voltip.okSoft : rgba(theme.colors.primary, 0.1),
-          },
-        ]}>
-        <Icon
-          source={granted ? "check" : PERMISSION_ICON[id]}
-          size={18}
-          color={granted ? theme.voltip.okText : theme.colors.primary}
-        />
-      </View>
+      <IconTile icon={granted ? "check" : PERMISSION_ICON[id]} hue={granted ? "ok" : "accent"} />
       <View style={{ flex: 1, gap: 2 }}>
         <Text variant="titleSmall">{t(`mobile.bubble.${id}`)}</Text>
         <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
@@ -222,6 +201,8 @@ function BubblePage({ control }: { control: BubbleControl }) {
       <Lede>{t("mobile.bubble.lede")}</Lede>
       <Section>
         <SwitchRow
+          icon="gesture-tap-button"
+          hue="talk"
           title={t("mobile.bubble.show")}
           description={status.running ? t("mobile.bubble.on") : t("mobile.bubble.needs")}
           value={status.running}
@@ -446,13 +427,6 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingHorizontal: 16,
     paddingVertical: 14,
-  },
-  permissionIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
   },
   granted: { fontSize: 13, lineHeight: 18, fontWeight: "500" },
   pasteService: { paddingHorizontal: 16, paddingBottom: 14, gap: 8 },

@@ -26,14 +26,15 @@ import { File } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
-import { Icon, IconButton, SegmentedButtons, Text, TextInput } from "react-native-paper";
+import { Icon, Text } from "react-native-paper";
 
 import { useBackend } from "../backend/BackendProvider";
 import { useI18n } from "../backend/i18n";
 import { useRootNavigation } from "../routes";
 import { useShell } from "../shell";
-import { Button } from "../ui/Button";
-import { Hint, Lede, Mono, Page, RowDivider, Section, useAppTheme } from "../ui/kit";
+import { Button, IconButton } from "../ui/Button";
+import { Hint, Lede, Mono, Page, RowDivider, Section, useAppTheme, Segmented } from "../ui/kit";
+import { TextInput } from "../ui/TextField";
 import { PasteFeedback, usePasteFeedback } from "./PasteFeedback";
 
 /** A file the picker handed over, as the shared checks read one. */
@@ -191,13 +192,14 @@ export function Feedback() {
     <Page testID="phone-feedback">
       <Lede>{t("mobile.feedback.lede")}</Lede>
       <Section padded>
-        <SegmentedButtons
+        <Segmented
+          label={t("feedback.kindLabel")}
           value={kind}
-          onValueChange={(value) => {
+          onChange={(value) => {
             setKind(value);
             if (error === "pasteChanged") setError(undefined);
           }}
-          buttons={FEEDBACK_KINDS.map((k) => ({
+          options={FEEDBACK_KINDS.map((k) => ({
             value: k,
             disabled: sending,
             label: t(`feedback.kind.${k}`),

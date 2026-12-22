@@ -37,7 +37,7 @@ import {
 } from "@voltip/shared";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { View } from "react-native";
-import { ProgressBar, SegmentedButtons, Text } from "react-native-paper";
+import { ProgressBar, Text } from "react-native-paper";
 
 import { useBackend, useUiState } from "../backend/BackendProvider";
 import { useI18n } from "../backend/i18n";
@@ -67,6 +67,7 @@ import {
   StateLine,
   labelTone,
   useAppTheme,
+  Segmented,
 } from "../ui/kit";
 import { SelectField } from "../ui/Select";
 
@@ -418,12 +419,13 @@ export function Entry() {
     <Page testID="phone-entry">
       {header}
       {views.length > 1 && (
-        <SegmentedButtons
+        <Segmented
+          label={t("history.view.label")}
           value={shown}
-          onValueChange={(v) => {
+          onChange={(v) => {
             setView(v);
           }}
-          buttons={views}
+          options={views}
         />
       )}
       {shown === "processed" && processed !== undefined && (
@@ -443,7 +445,7 @@ export function Entry() {
           {t("mobile.recent.share")}
         </Button>
         <Button
-          mode={entry.starred ? "contained" : "outlined"}
+          mode={entry.starred ? "contained-tonal" : "outlined"}
           icon={entry.starred ? "star" : "star-outline"}
           accessibilityState={{ selected: entry.starred }}
           onPress={() =>

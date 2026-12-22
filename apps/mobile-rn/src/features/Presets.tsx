@@ -23,14 +23,15 @@ import {
 } from "@voltip/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { View } from "react-native";
-import { Icon, IconButton, Text, TextInput, TouchableRipple } from "react-native-paper";
+import { Icon, Text, TouchableRipple } from "react-native-paper";
 
 import { useBackend, useUiState } from "../backend/BackendProvider";
 import { useI18n, useT } from "../backend/i18n";
 import { useShell } from "../shell";
-import { Button } from "../ui/Button";
+import { Button, IconButton } from "../ui/Button";
 import { FullScreenDialog } from "../ui/FullScreenDialog";
-import { Hint, Mono, RowDivider, Section, useAppTheme } from "../ui/kit";
+import { Hint, INNER_RADIUS, Mono, RowDivider, Section, useAppTheme } from "../ui/kit";
+import { TextInput } from "../ui/TextField";
 
 /** How long the editor waits for a `preset_try` answer before it gives up. */
 export const PRESET_TRY_WAIT_MS = 60_000;
@@ -243,7 +244,7 @@ function PresetEditor({
             <View
               style={{
                 padding: 12,
-                borderRadius: 12,
+                borderRadius: INNER_RADIUS,
                 backgroundColor: theme.colors.surfaceVariant,
               }}>
               <Text variant="bodyMedium" selectable>

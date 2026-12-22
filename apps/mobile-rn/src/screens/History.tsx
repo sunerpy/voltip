@@ -21,8 +21,8 @@ import {
   shortClockLabel,
 } from "@voltip/shared";
 import { useMemo, useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
-import { Chip, Icon, Searchbar, Text, TouchableRipple } from "react-native-paper";
+import { StyleSheet, View } from "react-native";
+import { Icon, Text, TouchableRipple } from "react-native-paper";
 import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from "react-native-svg";
 
 import { useUiState } from "../backend/BackendProvider";
@@ -35,14 +35,19 @@ import { Button } from "../ui/Button";
 import {
   CARD_RADIUS,
   EmptyState,
+  FilterChips,
   Mono,
   Page,
   RowDivider,
+  SearchField,
   Section,
   TabTitle,
   useAppTheme,
 } from "../ui/kit";
 import { type StatSpan, type StatTileColors, statTileColors } from "../ui/statTile";
+
+/** Among the computers' keys in the choice of whose history shows. */
+const THIS_PHONE = "";
 
 /** How long the search waits after the last keystroke, as on the desktop. */
 const SEARCH_DEBOUNCE_MS = 200;
@@ -128,8 +133,8 @@ function TotalBackdrop({ gradient }: { gradient: NonNullable<StatTileColors["gra
   );
 }
 
-/** One span's time saved, in its own hue (`statTileColors`; user decision 2026-10-10, Penpot
- *  「Voltip 统计卡」 option C with total ①): a large figure under the span's name and icon. */
+/** One span's time saved, in its own hue (`statTileColors`): a large figure under the span's name
+ *  and icon. */
 function Tile({ id, label, bucket }: { id: StatSpan; label: string; bucket: HistoryBucket }) {
   const theme = useAppTheme();
   const { t } = useI18n();
@@ -138,11 +143,11 @@ function Tile({ id, label, bucket }: { id: StatSpan; label: string; bucket: Hist
     <View
       testID={`phone-history-stat-${id}`}
       style={{
-        width: "48.5%",
-        minHeight: 120,
+        width: "48.4%",
+        minHeight: 124,
         justifyContent: "space-between",
         gap: 12,
-        padding: 14,
+        padding: 16,
         borderRadius: CARD_RADIUS,
         overflow: "hidden",
         backgroundColor: colors.background ?? colors.border,
@@ -154,14 +159,14 @@ function Tile({ id, label, bucket }: { id: StatSpan; label: string; bucket: Hist
         <View
           testID="phone-history-stat-chip"
           style={{
-            width: 28,
-            height: 28,
-            borderRadius: 8,
+            width: 32,
+            height: 32,
+            borderRadius: 10,
             alignItems: "center",
             justifyContent: "center",
             backgroundColor: colors.chip,
           }}>
-          <Icon source={TILE_ICONS[id]} size={16} color={colors.icon} />
+          <Icon source={TILE_ICONS[id]} size={18} color={colors.icon} />
         </View>
         <Text
           variant="labelLarge"
@@ -222,29 +227,15 @@ export function History() {
       title={<TabTitle title={t("mobile.tab.history")} />}
       onEndReached={list.more ? list.loadMore : undefined}>
       {state.mirrors.length > 0 && (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ gap: 8 }}
-          accessibilityLabel={t("mirror.source")}>
-          <Chip
-            selected={desktop === undefined}
-            showSelectedCheck
-            onPress={() => show(undefined)}
-            icon="cellphone">
-            {t("mirror.thisPhone")}
-          </Chip>
-          {state.mirrors.map((m) => (
-            <Chip
-              key={m.desktop}
-              selected={desktop === m.desktop}
-              showSelectedCheck
-              onPress={() => show(m.desktop)}
-              icon="monitor">
-              {m.name}
-            </Chip>
-          ))}
-        </ScrollView>
+        <FilterChips
+          label={t("mirror.source")}
+          value={desktop ?? THIS_PHONE}
+          onChange={(key) => show(key === THIS_PHONE ? undefined : key)}
+          options={[
+            { value: THIS_PHONE, label: t("mirror.thisPhone"), icon: "cellphone" },
+            ...state.mirrors.map((m) => ({ value: m.desktop, label: m.name, icon: "monitor" })),
+          ]}
+        />
       )}
       {copy === undefined ? (
         <View style={{ gap: 8 }}>
@@ -253,7 +244,7 @@ export function History() {
               flexDirection: "row",
               flexWrap: "wrap",
               justifyContent: "space-between",
-              rowGap: 8,
+              rowGap: 12,
             }}
             testID="phone-history-stats">
             <Tile id="today" label={t("home.tiles.today")} bucket={stats.today} />
@@ -293,30 +284,23 @@ export function History() {
           {mirrorStateText(copy, Math.floor(now / 1000), locale)}
         </Text>
       )}
-      <Searchbar
+      <SearchField
         testID="phone-history-search"
         placeholder={t("mobile.history.search")}
         accessibilityLabel={t("history.search.label")}
         value={query}
         onChangeText={setQuery}
-        mode="bar"
       />
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ gap: 8 }}
-        accessibilityLabel={t("history.filter.label")}>
-        {filters.map((f) => (
-          <Chip
-            key={f}
-            selected={filter === f}
-            showSelectedCheck
-            onPress={() => setFilter(f)}
-            testID={`history-filter-${f}`}>
-            {filterLabel(f)}
-          </Chip>
-        ))}
-      </ScrollView>
+      <FilterChips
+        label={t("history.filter.label")}
+        value={filter}
+        onChange={setFilter}
+        options={filters.map((f) => ({
+          value: f,
+          label: filterLabel(f),
+          testID: `history-filter-${f}`,
+        }))}
+      />
       {total === 0 && (
         <Section>
           <EmptyState

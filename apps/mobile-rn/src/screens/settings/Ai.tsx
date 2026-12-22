@@ -82,6 +82,7 @@ function Polish() {
         <Anchor id="refine">
           <SwitchRow
             icon="creation-outline"
+            hue="polish"
             title={t("engines.refineToggle")}
             description={t("engines.refineToggleHelp")}
             value={on}
@@ -99,6 +100,7 @@ function Polish() {
         <Anchor id="output_language">
           <SelectRow
             icon="translate-variant"
+            hue="translate"
             label={t("engines.outputLanguage.label")}
             value={output}
             options={outputLanguageOptions(t, output)}
@@ -122,6 +124,7 @@ function Polish() {
       <Section>
         <NavRow
           icon="format-list-bulleted"
+          hue="polish"
           title={t("presets.section.title")}
           description={settingValues.preset(state, i18n)}
           onPress={() => {
@@ -151,6 +154,7 @@ export function Ai({ focus }: FocusParams) {
           <Rows>
             <NavRow
               icon="waveform"
+              hue="talk"
               title={t("page.title.speech")}
               description={settingValues.speechService(state, i18n)}
               note={serviceNote(state, "asr", i18n)}
@@ -162,6 +166,7 @@ export function Ai({ focus }: FocusParams) {
             <Anchor id="refine_service">
               <NavRow
                 icon="brain"
+                hue="polish"
                 title={t("page.title.ai")}
                 description={settingValues.refineService(state, i18n)}
                 note={serviceNote(state, "llm", i18n)}

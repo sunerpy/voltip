@@ -25,6 +25,7 @@ export function SpeechModels() {
       <Section>
         <NavRow
           icon="translate"
+          hue="talk"
           title={t("settings.part.text")}
           description={settingsSummary(["language", "chinese_script"], state, i18n)}
           onPress={() => {
@@ -34,8 +35,10 @@ export function SpeechModels() {
         />
       </Section>
       <View style={{ gap: 8 }}>
-        <Anchor id="providers" style={{ gap: 4, paddingHorizontal: 4, borderRadius: 8 }}>
-          <SectionTitle>{t("engines.asrSection.title")}</SectionTitle>
+        <Anchor id="providers" style={{ gap: 4, borderRadius: 8 }}>
+          <SectionTitle style={{ paddingHorizontal: 4 }}>
+            {t("engines.asrSection.title")}
+          </SectionTitle>
           <Hint>{t("engines.asrSection.note")}</Hint>
         </Anchor>
         <ProviderCards kind="asr" providers={providers} label={t("engines.asrSection.title")} />

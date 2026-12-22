@@ -34,6 +34,7 @@ export function AiModels() {
       <Section>
         <NavRow
           icon="creation-outline"
+          hue="polish"
           title={t("settings.models.polish")}
           description={settingsSummary(["refine", "output_language", "presets"], state, i18n)}
           onPress={() => {

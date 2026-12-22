@@ -24,13 +24,13 @@ import {
 } from "@voltip/shared";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
-import { IconButton, Text, TextInput } from "react-native-paper";
+import { Text } from "react-native-paper";
 
 import { useBackend, useUiState } from "../backend/BackendProvider";
 import { useI18n } from "../backend/i18n";
 import { useShell } from "../shell";
 import { Anchor } from "../ui/anchors";
-import { Button } from "../ui/Button";
+import { Button, IconButton } from "../ui/Button";
 import {
   Hint,
   Mono,
@@ -41,6 +41,7 @@ import {
   type Tone,
   useAppTheme,
 } from "../ui/kit";
+import { TextInput } from "../ui/TextField";
 import { SelectField } from "../ui/Select";
 import { OTHER_MODEL, useModelRefresh } from "./engines";
 

@@ -26,12 +26,12 @@ import {
 } from "@voltip/shared";
 import { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
-import { Chip, Dialog, IconButton, Portal, Text, TextInput } from "react-native-paper";
+import { Dialog, Portal, Text } from "react-native-paper";
 
 import { useBackend, useUiState } from "../backend/BackendProvider";
 import { useI18n } from "../backend/i18n";
 import { useShell } from "../shell";
-import { Button } from "../ui/Button";
+import { Button, IconButton } from "../ui/Button";
 import { FullScreenDialog } from "../ui/FullScreenDialog";
 import {
   EmptyState,
@@ -42,8 +42,10 @@ import {
   Page,
   Section,
   SectionTitle,
+  Tag,
   useAppTheme,
 } from "../ui/kit";
+import { TextInput } from "../ui/TextField";
 import { SelectField } from "../ui/Select";
 
 function SceneEditor({ scene, onClose }: { scene?: Scene | undefined; onClose: () => void }) {
@@ -264,11 +266,7 @@ function SceneCard({
         <Text variant="titleMedium" numberOfLines={1} style={{ flexShrink: 1 }}>
           {name}
         </Text>
-        {builtin !== undefined && (
-          <Chip compact mode="outlined" textStyle={{ fontSize: 11 }}>
-            {t("settings.scenes.builtinBadge")}
-          </Chip>
-        )}
+        {builtin !== undefined && <Tag tone="neutral">{t("settings.scenes.builtinBadge")}</Tag>}
         <View style={{ flex: 1 }} />
         <IconButton
           icon="pencil-outline"
@@ -424,9 +422,9 @@ export function Scenes() {
               style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, paddingVertical: 12 }}
               testID="scene-terms-list">
               {viewingTerms.map((term) => (
-                <Chip key={term} compact>
+                <Tag key={term} tone="neutral">
                   {term}
-                </Chip>
+                </Tag>
               ))}
             </View>
           </Dialog.ScrollArea>

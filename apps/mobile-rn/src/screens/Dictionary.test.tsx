@@ -63,7 +63,7 @@ describe("设置 › 个人词典", () => {
     expect(within(page).getByText("没有匹配的词条")).toBeOnTheScreen();
     await fireEvent.changeText(within(page).getByTestId("dictionary-search"), "");
 
-    await fireEvent(within(page).getByLabelText("启用 飞书"), "valueChange", false);
+    await fireEvent.press(within(page).getByLabelText("启用 飞书"));
     await waitFor(() => {
       expect(backend.peek().dictionary[1]?.enabled).toBe(false);
     });
@@ -102,7 +102,7 @@ describe("设置 › 个人词典", () => {
     const page = await openDictionary();
     const invoke = jest.spyOn(backend, "invoke");
     invoke.mockRejectedValueOnce(new Error("词典写不进去"));
-    await fireEvent(within(page).getByLabelText("启用 Voltip"), "valueChange", false);
+    await fireEvent.press(within(page).getByLabelText("启用 Voltip"));
     expect(await screen.findByText(/词典写不进去/)).toBeOnTheScreen();
     await fireEvent.press(within(page).getByLabelText("编辑 Voltip"));
     const editor = within(await screen.findByTestId("dictionary-editor"));

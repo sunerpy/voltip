@@ -38,15 +38,7 @@ import {
 } from "@voltip/shared";
 import { type ComponentProps, memo, useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
-import {
-  ActivityIndicator,
-  Icon,
-  IconButton,
-  Switch,
-  Text,
-  TextInput,
-  TouchableRipple,
-} from "react-native-paper";
+import { ActivityIndicator, Icon, Text, TouchableRipple } from "react-native-paper";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Line } from "react-native-svg";
 
@@ -55,8 +47,10 @@ import { useI18n } from "../backend/i18n";
 import { useVocabularyBacktest } from "../hooks/useVocabularyBacktest";
 import { useVocabularyPreview } from "../hooks/useVocabularyPreview";
 import type { AppTheme } from "../theme/themes";
-import { Button } from "../ui/Button";
+import { Button, IconButton } from "../ui/Button";
 import { Hint, Section, Segmented, cardShadow, styles as kit, useAppTheme } from "../ui/kit";
+import { TextInput } from "../ui/TextField";
+import { ToggleMark } from "../ui/Toggle";
 import { BottomSheet, sheetColor } from "../ui/Sheet";
 
 // ---- the words ----------------------------------------------------------------------------------
@@ -716,7 +710,7 @@ function FixForm({
                   {t("rules.editor.caseSensitive")}
                 </Text>
                 <View pointerEvents="none">
-                  <Switch value={caseSensitive} importantForAccessibility="no-hide-descendants" />
+                  <ToggleMark value={caseSensitive} />
                 </View>
               </View>
             </TouchableRipple>

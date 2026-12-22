@@ -37,7 +37,8 @@ import { useI18n } from "../backend/i18n";
 import { useNow } from "../backend/useNow";
 import { useRootNavigation } from "../routes";
 import { Button } from "../ui/Button";
-import { Notice, rgba, useAppTheme } from "../ui/kit";
+import { IconTile } from "../ui/IconTile";
+import { Notice, cardShadow, rgba, useAppTheme } from "../ui/kit";
 
 /** The current time in milliseconds, refreshed every 30 s (`useNow`). */
 export function useUsageNow(): number {
@@ -374,12 +375,13 @@ export function ServiceUsageCard({ kind }: { kind: ServiceKind }) {
           borderColor: theme.voltip.cardEdge,
           borderRadius: theme.voltip.radius.card,
         },
+        cardShadow(theme),
       ]}>
       <View style={styles.cardHead}>
-        <Icon
-          source={USAGE_ICON[kind]}
-          size={18}
-          color={usage.tone === "out" ? theme.voltip.danger : theme.colors.primary}
+        <IconTile
+          icon={USAGE_ICON[kind]}
+          hue={usage.tone === "out" ? "danger" : kind === "asr" ? "talk" : "polish"}
+          size={32}
         />
         <Text style={[styles.cardTitle, { color: theme.colors.onSurface }]} numberOfLines={1}>
           {title}
@@ -479,9 +481,10 @@ export function RefineHistoryCard() {
           borderColor: theme.voltip.cardEdge,
           borderRadius: theme.voltip.radius.card,
         },
+        cardShadow(theme),
       ]}>
       <View style={styles.cardHead}>
-        <Icon source={USAGE_ICON.llm} size={18} color={theme.voltip.subtle} />
+        <IconTile icon={USAGE_ICON.llm} hue="polish" size={32} />
         <Text style={[styles.cardTitle, { color: theme.colors.onSurface }]}>
           {t("usage.service.llm")}
         </Text>
@@ -618,6 +621,7 @@ export function OthersCard() {
           borderColor: theme.voltip.cardEdge,
           borderRadius: theme.voltip.radius.card,
         },
+        cardShadow(theme),
       ]}>
       <Text style={[styles.cardTitle, { color: theme.colors.onSurface }]}>
         {t("usage.view.others")}
@@ -675,7 +679,7 @@ const styles = StyleSheet.create({
   },
   noticeActions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 },
   card: { borderWidth: 1, padding: 16, gap: 10 },
-  cardHead: { flexDirection: "row", alignItems: "center", gap: 8 },
+  cardHead: { flexDirection: "row", alignItems: "center", gap: 10 },
   cardTitle: { flex: 1, fontSize: 15, lineHeight: 21, fontWeight: "500" },
   cardStatus: { fontSize: 13, lineHeight: 18, fontWeight: "500" },
   numbers: { flexDirection: "row", alignItems: "baseline" },

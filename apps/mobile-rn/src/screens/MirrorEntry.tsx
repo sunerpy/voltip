@@ -22,7 +22,6 @@ import {
 } from "@voltip/shared";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
-import { SegmentedButtons } from "react-native-paper";
 
 import { useBackend, useUiState } from "../backend/BackendProvider";
 import { useI18n } from "../backend/i18n";
@@ -30,7 +29,7 @@ import { useNow } from "../backend/useNow";
 import { useRootRoute } from "../routes";
 import { useShell } from "../shell";
 import { Button } from "../ui/Button";
-import { EmptyState, FactRow, Hint, Notice, Page, Rows, Section } from "../ui/kit";
+import { EmptyState, FactRow, Hint, Notice, Page, Rows, Section, Segmented } from "../ui/kit";
 import { EntryHeader, EntryText } from "./Entry";
 
 type TextView = "polished" | "raw" | "processed";
@@ -125,12 +124,13 @@ export function MirrorEntry() {
         outcome={outcome}
       />
       {(entry.refined || processed !== undefined) && (
-        <SegmentedButtons
+        <Segmented
+          label={t("history.view.label")}
           value={shown}
-          onValueChange={(v) => {
+          onChange={(v) => {
             setView(v);
           }}
-          buttons={views}
+          options={views}
         />
       )}
       {shown === "processed" && processed !== undefined && (

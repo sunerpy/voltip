@@ -20,7 +20,6 @@ import {
 } from "@voltip/shared";
 import { type ComponentProps, useEffect, useState } from "react";
 import { View } from "react-native";
-import { TextInput } from "react-native-paper";
 
 import { useBackend, useUiState } from "../../backend/BackendProvider";
 import { useI18n } from "../../backend/i18n";
@@ -28,6 +27,7 @@ import { useShell } from "../../shell";
 import { Anchor } from "../../ui/anchors";
 import { Button } from "../../ui/Button";
 import { FactRow, Hint, Lede, Section } from "../../ui/kit";
+import { TextInput } from "../../ui/TextField";
 import { SelectRow } from "../../ui/Select";
 
 interface Draft {

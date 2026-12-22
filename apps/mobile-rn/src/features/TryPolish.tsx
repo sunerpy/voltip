@@ -8,7 +8,7 @@ import { Text } from "react-native-paper";
 import { useUiState } from "../backend/BackendProvider";
 import { useI18n } from "../backend/i18n";
 import { ActionButton } from "../ui/Button";
-import { Hint, Mono, useAppTheme } from "../ui/kit";
+import { Hint, INNER_RADIUS, Mono, useAppTheme } from "../ui/kit";
 import { usePresetTrial } from "./Presets";
 
 /** For a service of the user's own that can polish now; the built-in one needs no trying out. A
@@ -30,7 +30,8 @@ function Passage({ label, text, testID }: { label: string; text: string; testID:
       <Text variant="labelMedium" style={{ color: theme.colors.onSurfaceVariant }}>
         {label}
       </Text>
-      <View style={{ padding: 12, borderRadius: 12, backgroundColor: theme.voltip.inset }}>
+      <View
+        style={{ padding: 12, borderRadius: INNER_RADIUS, backgroundColor: theme.voltip.inset }}>
         <Text variant="bodyMedium" selectable testID={testID}>
           {text}
         </Text>
