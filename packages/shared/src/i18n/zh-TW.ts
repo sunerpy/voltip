@@ -339,8 +339,8 @@ export const zhTW: Messages = {
       /** docs/dictation.md §36: a home take's command is with Home Assistant. */
       commanding: "正在交給 Home Assistant…",
     },
-    donePaste: "已插入 {n} 字 · {via}",
-    doneClipboard: "已複製 {n} 字 · {via}",
+    donePaste: "已寫入 {n} 字",
+    doneClipboard: "已複製 {n} 字",
     refinedSuffix: " · 已潤飾",
     /** docs/dictation.md §3.6: a clean-up was asked for and its text was not used. */
     notRefinedSuffix: " · 未潤飾",
@@ -355,7 +355,7 @@ export const zhTW: Messages = {
       failed: "請求失敗",
     },
     failed: "失敗 · {reason}",
-    notInserted: "未插入 · {reason}",
+    notInserted: "未寫入 · {reason}",
     cancelled: "已取消",
     failureCode: {
       no_speech: "沒有聽到聲音",
@@ -414,8 +414,8 @@ export const zhTW: Messages = {
     edit: {
       listening: "正在聽編輯指令… {elapsed}",
       refining: "正在改寫…",
-      donePaste: "已取代 {n} 字 · {via}",
-      doneClipboard: "改寫結果已複製 {n} 字 · {via}",
+      donePaste: "已取代 {n} 字",
+      doneClipboard: "改寫結果已複製 {n} 字",
       refineTruncatedReason: "結果超出輸出長度上限。請嘗試降低思考強度、調高最大輸出或改用其他模型",
       refineFailed: "改寫失敗，選取的文字未改動：{reason}",
     },
@@ -483,9 +483,10 @@ export const zhTW: Messages = {
     },
   },
   outcome: {
-    inserted: "已插入 · {via}",
+    inserted: "已寫入",
+    insertedVia: "已寫入 · {via}",
     clipboard: "已複製到剪貼簿",
-    failed: "失敗 · {reason}",
+    failed: "未寫入 · {reason}",
     /** A question's answer, shown and not inserted (docs/dictation.md §39.3). */
     answered: "已顯示回答",
   },
@@ -505,7 +506,7 @@ export const zhTW: Messages = {
       rate_limited: "內建 AI 潤飾服務目前繁忙",
       quota: "內建 AI 潤飾服務的額度已用完",
     },
-    body: "最近一次聽寫未經 AI 潤飾，插入的是辨識結果。可以在「AI 與模型」中改用自己的服務商，例如申請一個免費的 Groq 金鑰。",
+    body: "最近一次聽寫未經 AI 潤飾，寫入的是辨識結果。可以在「AI 與模型」中改用自己的服務商，例如申請一個免費的 Groq 金鑰。",
     open: "開啟 AI 與模型",
   },
   /** docs/dictation.md §3.19: the built-in AI polish stopped; the home pages of both apps show it
@@ -522,7 +523,7 @@ export const zhTW: Messages = {
     configureGroq: "設定 Groq",
     chooseOther: "選擇其他服務",
     recognitionOnly: "僅使用語音辨識",
-    turnedOff: "已關閉 AI 潤飾，之後直接插入辨識原文",
+    turnedOff: "已關閉 AI 潤飾，之後直接寫入辨識原文",
     guide: "檢視教學",
     scenes: {
       one: "另有 {n} 個情境單獨開啟了 AI 潤飾",
@@ -540,13 +541,13 @@ export const zhTW: Messages = {
       unconfigured: "待設定 · 僅辨識",
       builtin_retired: "待設定 · 僅辨識",
       live_inject: "邊說邊輸入時不潤飾",
-      stand_in: "候補模型接替中",
+      stand_in: "備用模型接替中",
     },
     detail: {
       ready: "{provider} · {model}",
-      off: "直接插入辨識原文",
+      off: "直接寫入辨識原文",
       unconfigured: "{provider}：{issue}",
-      noProvider: "尚未選擇 AI 服務，直接插入辨識原文",
+      noProvider: "尚未選擇 AI 服務，直接寫入辨識原文",
       builtin_retired: "內建 AI 潤飾已停止提供，語音辨識不受影響。請新增自己的 AI 服務並設為目前。",
       live_inject: "邊說邊輸入時不潤飾，也不翻譯。需要潤飾時，請將輸出方式改為整段輸出。",
     },
@@ -678,16 +679,16 @@ export const zhTW: Messages = {
       asr_out: {
         title: "內建語音辨識今日額度已用完",
         body: "{reset}（{countdown}）。錄音保留在本機，改用本機模型或其他服務商後可以重新辨識。",
-        fallback: "{reset}（{countdown}）。在此之前由候補模型 {model} 辨識。",
+        fallback: "{reset}（{countdown}）。在此之前由備用模型 {model} 辨識。",
       },
       refine_near: {
         title: "內建 AI 潤飾今日剩餘 {amount}",
-        body: "{reset}。用完後辨識結果將直接插入，不經潤飾；也可以在「AI 與模型」中選擇其他服務商。",
+        body: "{reset}。用完後辨識結果將直接寫入，不經潤飾；也可以在「AI 與模型」中選擇其他服務商。",
       },
       refine_out: {
         title: "內建 AI 潤飾今日額度已用完",
-        body: "辨識結果將直接插入，不經潤飾。{reset}；也可以在「AI 與模型」中選擇其他服務商。",
-        fallback: "{reset}。在此之前由候補模型 {model} 潤飾。",
+        body: "辨識結果將直接寫入，不經潤飾。{reset}；也可以在「AI 與模型」中選擇其他服務商。",
+        fallback: "{reset}。在此之前由備用模型 {model} 潤飾。",
       },
       useLocal: "改用本機模型",
       downloadLocal: "下載本機模型",
@@ -715,15 +716,15 @@ export const zhTW: Messages = {
       live_inject: "邊說邊輸入",
     },
     description: {
-      whole_take: "錄音結束後一次完成辨識、潤飾和插入。",
+      whole_take: "錄音結束後一次完成辨識、潤飾和寫入。",
       streaming_final: "邊說邊確定句子，錄音結束後只補最後一句；最後再統一潤飾。",
       live_inject: "每句確定後立即輸入到目前的視窗；此方式不進行潤飾，取消後已輸入的文字不會撤回。",
     },
     fallback: "「即時預覽」模型未下載，目前按整段輸出執行",
-    fallbackPaused: "目前使用的候補模型不支援即時辨識，按整段輸出執行",
+    fallbackPaused: "目前使用的備用模型不支援即時辨識，按整段輸出執行",
     /** docs/dictation.md §3.5 (2026-11-24): any fallback model standing in for the built-in
      *  service runs the takes whole. */
-    fallbackBuiltIn: "候補模型正在代替內建服務，按整段輸出執行",
+    fallbackBuiltIn: "備用模型正在代替內建服務，按整段輸出執行",
     /** docs/dictation.md §11.10: the switches that could give a live source are off. */
     fallbackOff: "即時預覽已關閉，目前按整段輸出執行",
     /** docs/dictation.md §10.10: the local model in use takes whole recordings only. */
@@ -732,7 +733,7 @@ export const zhTW: Messages = {
     /** docs/dictation.md §11.9, §3.5: 整段輸出 on a realtime model (the settings page and the scene
      *  editor). */
     streamed:
-      "所選的是即時辨識模型：說話時就辨識，與「邊說邊辨識」相同；候補模型只能整段辨識時按整段輸出執行。",
+      "所選的是即時辨識模型：說話時就辨識，與「邊說邊辨識」相同；備用模型只能整段辨識時按整段輸出執行。",
     effective: "目前生效",
     liveError: "即時辨識中斷，已改為整段辨識：{reason}",
   },
@@ -765,7 +766,7 @@ export const zhTW: Messages = {
       hold_or_toggle: "按住或按一下聽寫",
     },
     hint: {
-      hold: "按住 {hotkey} 說一句，鬆開即插入",
+      hold: "按住 {hotkey} 說一句，鬆開即寫入",
       toggle: "按一下 {hotkey} 開始，再按一下結束",
       hold_or_toggle: "按住 {hotkey} 說話，短按鎖定",
     },
@@ -857,7 +858,7 @@ export const zhTW: Messages = {
       polish: "潤飾",
       polishOn: "開 · {model}",
       polishOff: "關",
-      inject: "插入方式",
+      inject: "寫入位置",
       injectPaste: "貼到游標位置",
       injectClipboard: "僅剪貼簿",
       phones: "手機",
@@ -1109,7 +1110,7 @@ export const zhTW: Messages = {
       last7: "最近 7 天",
       last30: "最近 30 天",
       starred: "已收藏",
-      failed: "未插入",
+      failed: "未寫入",
       /** Takes of one kind (docs/dictation.md §39). */
       translate: "翻譯",
       ask: "提問",
@@ -1454,7 +1455,7 @@ export const zhTW: Messages = {
       label: "文字視圖",
       raw: "原文",
       polished: "潤飾後",
-      inserted: "插入文字",
+      inserted: "寫入文字",
       translated: "譯文",
       translatedTo: "譯文（{language}）",
       recognised: "辨識的原文",
@@ -1469,7 +1470,7 @@ export const zhTW: Messages = {
     },
     /** docs/dictation.md §22: the tools of a long entry. */
     long: {
-      title: "用 AI 預設處理",
+      title: "用潤飾預設處理",
       preset: "預設",
       start: "開始處理",
       again: "重新處理",
@@ -1501,7 +1502,7 @@ export const zhTW: Messages = {
         gpu_off_until_restart: "顯示卡多次出錯，重新啟動 Voltip 前都用 CPU 辨識",
       },
       refineModel: "潤飾模型",
-      preset: "AI 預設",
+      preset: "潤飾預設",
       outputLanguage: "輸出語言",
       notRefined: "未潤飾",
       notRefinedBecause: "未潤飾 · {reason}",
@@ -1509,8 +1510,8 @@ export const zhTW: Messages = {
       glossary: { label: "術語表", sent: "已傳送給辨識服務", notSent: "沒有傳送給辨識服務" },
       /** docs/dictation.md §3.12: the polished answer stopped at the model's output limit. */
       refineTruncated: "潤飾結果不完整，已保留辨識原文",
-      outcome: "插入結果",
-      duration: "音訊時長",
+      outcome: "寫入結果",
+      duration: "錄音時長",
       chars: "字數",
       origin: "來源",
       id: "紀錄 ID",
@@ -1518,7 +1519,7 @@ export const zhTW: Messages = {
     },
     timing: {
       none: "未紀錄耗時",
-      title: "耗時 · 從結束錄音到插入",
+      title: "耗時 · 從結束錄音到寫入",
       /** An imported audio or video file (docs/dictation.md §31): recognising and polishing it. */
       titleImport: "耗時 · 匯入這個檔案",
       label: "耗時拆解",
@@ -1538,7 +1539,7 @@ export const zhTW: Messages = {
         tail: "延錄 {n} ms",
         asr: "辨識 {n} ms",
         refine: "潤飾 {n} ms",
-        insert: "插入 {n} ms",
+        insert: "寫入 {n} ms",
       },
       firstText: "即時預覽首字 {n} ms",
     },
@@ -1627,7 +1628,7 @@ export const zhTW: Messages = {
     legend:
       "依清單順序比對 · 同一位置以最長的「曾聽成」為準 · 英文等語言以完整單字為準，中文則無此限制",
     test: {
-      title: "試一試",
+      title: "試執行",
       inputLabel: "辨識文字",
       placeholder: "貼上或輸入一段辨識結果…",
       useLast: "用最近一次聽寫",
@@ -1807,9 +1808,9 @@ export const zhTW: Messages = {
     enabledBadge: "{n} 條啟用",
     importToml: "匯入 TOML",
     exportToml: "匯出 TOML",
-    newRule: "新規則",
+    newRule: "新增規則",
     intro:
-      "辨識和潤飾之後、插入之前，系統會依清單順序取代文字。字面規則逐字比對（英文等語言以完整單字為準）。使用正規表示式時，取代內容可包含 $1 / ${name}。",
+      "辨識和潤飾之後、寫入之前，系統會依清單順序取代文字。字面規則逐字比對（英文等語言以完整單字為準）。使用正規表示式時，取代內容可包含 $1 / ${name}。",
     kindLabel: "規則類型",
     kind: { all: "全部", literal: "字面", regex: "正規表示式" },
     searchPlaceholder: "搜尋名稱或比對內容",
@@ -1838,7 +1839,7 @@ export const zhTW: Messages = {
     },
     editor: {
       title: "編輯 · {name}",
-      newRule: "新規則",
+      newRule: "新增規則",
       name: "名稱",
       kind: "類型",
       from: "比對",
@@ -1855,7 +1856,7 @@ export const zhTW: Messages = {
     },
     empty: {
       title: "暫無規則",
-      body: "沒有規則時，文字按原樣插入。可以新增規則，或匯入一份 TOML 檔案。",
+      body: "沒有規則時，文字按原樣寫入。可以新增規則，或匯入一份 TOML 檔案。",
       newRule: "新增規則",
       noMatch: "沒有符合的規則",
     },
@@ -1902,7 +1903,7 @@ export const zhTW: Messages = {
     },
     dryRun: {
       title: "試執行",
-      intro: "不使用麥克風：文字依次經過詞典糾正和全部已啟用的規則，結果不會插入任何視窗。",
+      intro: "不使用麥克風：文字依次經過詞典糾正和全部已啟用的規則，結果不會寫入任何視窗。",
       inputLabel: "辨識原文",
       placeholder: "貼上一句辨識原文，或使用最近一次聽寫",
       run: "執行",
@@ -1998,7 +1999,7 @@ export const zhTW: Messages = {
       title: "AI 潤飾服務商",
     },
     current: "目前：{provider} · {model}",
-    currentFallback: "目前：{provider} · {model}（候補）",
+    currentFallback: "目前：{provider} · {model}（備用）",
     currentNone: "目前：未選擇",
     inUse: "使用中",
     /** The provider cards (user decision 2026-10-10): switch to this one, or it is the one. */
@@ -2354,7 +2355,7 @@ export const zhTW: Messages = {
     deleteKeyConfirm: {
       title: "刪除{provider}的金鑰？",
       selected: "{service}正在使用同一個金鑰，刪除後{service}將無法使用，直到重新填寫金鑰。",
-      fallback: "{service}的候補模型正在使用同一個金鑰，刪除後這些候補模型將無法使用。",
+      fallback: "{service}的備用模型正在使用同一個金鑰，刪除後這些備用模型將無法使用。",
     },
     keyDeleted: "已刪除{provider}的金鑰",
     keyDeleteFailed: "金鑰未刪除：{reason}",
@@ -2386,9 +2387,9 @@ export const zhTW: Messages = {
       missingModel: "請選擇或填寫模型",
     },
     refineToggle: "AI 潤飾",
-    refineToggleHelp: "關閉後直接插入辨識原文；情境可以單獨開關。",
+    refineToggleHelp: "關閉後直接寫入辨識原文；情境可以單獨開關。",
     refineOn: "已開啟 · 按所選預設處理",
-    refineOff: "已關閉 · 直接插入辨識原文",
+    refineOff: "已關閉 · 直接寫入辨識原文",
     /** 试润色 (docs/dictation.md §3.19): the preset in use on a fixed sentence, once a service is
      *  the current one (`presets_try`). */
     tryPolish: {
@@ -2410,12 +2411,12 @@ export const zhTW: Messages = {
     },
     /** docs/dictation.md §3.5: the models to move on to when the selected one's quota runs out. */
     fallback: {
-      title: "額度用完後改用其他模型",
+      title: "額度用完後改用備用模型",
       description: {
         asr: "所選模型的額度用完時，按順序改用下面的模型辨識。網路、金鑰等其他錯誤不會切換模型。",
         llm: "所選模型的額度用完時，按順序改用下面的模型潤飾和編輯。網路、金鑰等其他錯誤不會切換模型。",
       },
-      toggle: "額度用完後改用其他模型",
+      toggle: "額度用完後改用備用模型",
       on: "已開啟",
       off: "已關閉",
       listLabel: "模型順序",
@@ -2430,10 +2431,10 @@ export const zhTW: Messages = {
         retired: "已停止提供",
       },
       notInUse: {
-        local: "目前選擇的是本機模型，不會用到候補模型。",
-        notReady: "目前選擇不可用。候補模型只在額度用完時啟用，不替代未設定好的服務商。",
+        local: "目前選擇的是本機模型，不會用到備用模型。",
+        notReady: "目前選擇不可用。備用模型只在額度用完時啟用，不替代未設定好的服務商。",
       },
-      empty: "尚未新增候補模型。",
+      empty: "尚未新增備用模型。",
       provider: "服務商",
       model: "模型",
       add: "新增",
@@ -2443,7 +2444,7 @@ export const zhTW: Messages = {
       /** The remove button's own word; `remove` names the model for a screen reader. */
       removeShort: "移除",
       problem: {
-        full: "最多新增 {n} 個候補模型",
+        full: "最多新增 {n} 個備用模型",
         blank: "請選擇或填寫模型",
         listed: "這個模型已在清單中",
       },
@@ -2452,8 +2453,8 @@ export const zhTW: Messages = {
       aliyunNote:
         "阿里雲百鍊：請在百鍊控制台為這些模型開啟「免費額度用完即停」。開啟後，額度用完時服務會拒絕請求，Voltip 隨即改用下一個模型；未開啟時服務會直接按量計費。Voltip 無法讀取剩餘額度。",
     },
-    injectLabel: "插入方式",
-    injectHelp: "貼上時會暫時使用剪貼簿；選擇「僅複製到剪貼簿」時需要手動貼上。",
+    injectLabel: "寫入位置",
+    injectHelp: "貼上時會暫時借用剪貼簿；僅複製時需要手動貼上。",
     inject: {
       paste: "貼到游標位置",
       clipboard: "僅複製到剪貼簿",
@@ -2487,29 +2488,27 @@ export const zhTW: Messages = {
     installedCount: "{installed} / {total} 已安裝",
     livePreview: {
       title: "即時預覽",
-      note: "說話時，懸浮窗即時顯示辨識的文字，標籤寫明文字的來源。兩項都開啟時優先顯示服務商的文字，服務商沒有即時文字時才使用本機模型。",
+      note: "說話時懸浮窗即時顯示辨識的文字；兩項都開啟時優先顯示服務商的文字。",
       /** docs/dictation.md §11.10: the provider's words (`provider_preview`). */
       provider: "服務商的即時文字",
-      providerHelp:
-        "使用內建服務時，預覽約每 2 秒更新一次；使用即時辨識模型（如阿里雲百鍊的 qwen-audio-3.1-asr-flash-streaming）時，說話時就已辨識，錄音結束後只補最後一句。關閉後不顯示這些文字，辨識結果不變：即時辨識模型仍邊說邊辨識；內建服務不再傳送預覽請求，在「邊說邊辨識」和「邊說邊輸入」中仍逐句辨識。",
+      providerHelp: "顯示內建服務或即時辨識模型邊聽邊辨識的文字；關閉後辨識結果不變。",
       /** The library's streaming model (`local_preview`). */
       local: "本機模型預覽",
-      localHelp:
-        "服務商沒有即時文字，或關閉了「服務商的即時文字」時，由下面的「即時預覽」模型在這台電腦上辨識並顯示，需要先下載。使用內建服務或即時辨識模型時，它只用於顯示，不影響最終文字。",
+      localHelp: "服務商沒有即時文字時，由下面的模型在這台電腦上辨識，需要先下載。",
       /** The status line's name for the library's model. */
       localModel: "本機模型",
       state: {
         showing: "使用中 · {source}",
         hidden: "不顯示 · 即時辨識照常進行",
-        paused: "暫不可用 · 候補模型不支援即時辨識",
-        pausedBuiltIn: "暫不可用 · 候補模型正在代替內建服務",
+        paused: "暫不可用 · 備用模型不支援即時辨識",
+        pausedBuiltIn: "暫不可用 · 備用模型正在代替內建服務",
         missing: "模型未下載",
         off: "已關閉",
       },
     },
     outputMode: {
       title: "輸出方式",
-      note: "決定最終文字的生成方式和插入時機。後兩種方式需要說話時就有辨識結果：即時辨識模型和內建服務可以直接使用；其他情況需要開啟「本機模型預覽」並下載「即時預覽」模型。不滿足時按「整段輸出」執行。",
+      note: "決定何時辨識和寫入；後兩種需要即時辨識，不滿足時按「整段輸出」執行。",
       label: "輸出方式",
     },
     vadTrim: {
@@ -2521,7 +2520,7 @@ export const zhTW: Messages = {
     chineseScript: {
       title: "中文字形",
       label: "中文字形",
-      note: "辨識結果裡的中文立即統一成所選字形，再做詞典糾正；AI 潤飾和翻譯後的中文也按這個字形輸出，詞典裡的詞條保持原樣。不含漢字的文字不受影響。",
+      note: "辨識、潤飾和翻譯得到的中文統一寫成所選字形，詞典裡的詞條保持原樣。",
       simplified: "簡體",
       traditional: "繁體",
       asIs: "保持原樣",
@@ -2938,7 +2937,7 @@ export const zhTW: Messages = {
         microphone: { name: "麥克風", purpose: "用於聽到你說話" },
         accessibility: {
           name: "輔助功能",
-          purpose: "必需 · 定位游標所在的輸入框並插入文字；開啟後立即生效",
+          purpose: "必需 · 定位游標所在的輸入框並寫入文字；開啟後立即生效",
         },
       },
       micDenied: "麥克風未授權，無法錄音；按「請求授權」沒有彈窗時，到系統設定的隱私頁面裡開啟。",
@@ -2947,7 +2946,7 @@ export const zhTW: Messages = {
       copyAccessibilityCommand: "複製輔助功能的重設命令",
       copyMicrophoneCommand: "複製麥克風的重設命令",
       copiedCommand: "已複製修復命令",
-      axMissing: "未授予輔助功能權限，文字無法插入到游標位置，只會儲存在歷史紀錄中。",
+      axMissing: "未授予輔助使用權限，文字無法寫入游標處，只會保存在歷史紀錄中。",
       unsignedTitle: "授權沒有生效時",
     },
     hotkey: {
@@ -2996,7 +2995,7 @@ export const zhTW: Messages = {
     },
     polish: {
       title: "AI 潤飾（選用）",
-      help: "聽寫後自動整理標點、錯字和口語冗餘。不設定也能聽寫，直接插入辨識原文。",
+      help: "聽寫後自動整理標點、錯字和口語冗餘。不設定也能聽寫，直接寫入辨識原文。",
       skip: "暫時略過",
       setup: "設定 AI 潤飾",
       keeps: "維持現在的設定：由{provider}潤飾。",
@@ -3009,10 +3008,10 @@ export const zhTW: Messages = {
     },
     trial: {
       preflight: {
-        proceed: "目標視窗 {process} · 可以插入",
+        proceed: "目標視窗 {process} · 可以寫入",
         elevated_target: "目標視窗 {process} 以管理員身分執行 · 文字只能複製到剪貼簿",
-        secure_desktop: "目前是安全桌面（UAC / 鎖屏）· 無法插入文字",
-        unknown: "目標視窗未知 · 將直接嘗試插入",
+        secure_desktop: "目前是安全桌面（UAC / 鎖定畫面）· 無法寫入文字",
+        unknown: "目標視窗未知 · 將直接嘗試寫入",
         unknownProcess: "未知進程",
       },
       label: "在這裡試說",
@@ -3026,7 +3025,7 @@ export const zhTW: Messages = {
       heard: "聽到了 · {refined} · 文字也已按「{via}」送到當時游標所在的位置。",
       refined: "已潤飾",
       notRefined: "未潤飾",
-      pending: "辨識 {model} · {provider}{refine}；結果會顯示在上面的框裡，也會插入到游標位置。",
+      pending: "辨識 {model} · {provider}{refine}；結果會顯示在上面的框裡，也會寫入游標處。",
       pendingRefine: " · 潤飾 {model}",
       pendingNoRefine: " · 不潤飾",
       stop: "停止",
@@ -3209,14 +3208,13 @@ export const zhTW: Messages = {
       /** 自動跟蹤輸入框裡的修改 (docs/dictation.md §35.10), an experiment: off by default. */
       follow: "自動追蹤輸入框裡的修改",
       followBadge: "實驗",
-      followHelp:
-        "每次將聽寫結果寫入輸入框後，繼續讀取這個輸入框裡聽寫附近的文字（游標前後各至多 200 字，如有選取文字，也會讀取選取的部分），發現你改了聽寫裡的詞，就將修改內容加入學習建議。只會讀取寫入結果的輸入框，焦點離開或開始下一次聽寫就停止。",
+      followHelp: "寫入後繼續讀取輸入框中游標附近的文字，把你改過的詞加入學習建議。",
+      followScope: "只讀剛寫入的輸入框，游標前後各至多 200 字；焦點離開或再次聽寫時停止。",
       /** Why the switch is greyed out. */
       followNeedsCheck: "需要先開啟「檢查文字是否寫入」。",
       followNeedsHistory: "需要先開啟歷史紀錄。",
       stay: "辨識結果卡片常駐",
-      stayHelp:
-        "未能寫入、視窗已切換或辨識失敗時，結果卡片會保留到你關閉卡片或開始下一次聽寫。停用後，卡片會在原訂時間自動消失",
+      stayHelp: "未寫入、視窗已切換或辨識失敗時，結果卡片保留到你關閉或下一次聽寫。",
       copyLast: "複製上一筆結果",
       copyLastHelp: "把最近一次結果放到剪貼簿，不開啟主視窗；系統匣選單裡也有這一項",
       copyLastNone: "未設定",
@@ -3233,7 +3231,7 @@ export const zhTW: Messages = {
   learn: {
     settings: {
       label: "從選取的文字學習",
-      help: "在其他應用程式裡改正聽寫結果後，把游標留在改過的地方，或選取改好的文字，按這個快速鍵，Voltip 會找到這次聽寫並記下改動，到詞典的學習建議裡確認",
+      help: "改正聽寫後，游標留在原處或選取改好的文字再按，改動會記入學習建議。",
       none: "未設定",
       record: "錄製",
       recordLabel: "錄製 · 從選取的文字學習",
@@ -3284,7 +3282,7 @@ export const zhTW: Messages = {
   /** docs/dictation.md §3.14: 服務出錯時也改用候補, the models of this computer in a recognition
    *  chain, and whose model wrote a history entry's text. */
   fallbackOutage: {
-    toggle: "服務出錯時也改用候補",
+    toggle: "服務出錯時也改用備用模型",
     help: "開啟後，請求逾時、網路錯誤、伺服器出錯或繁忙、請求過於頻繁時，也按順序改用下面的模型；本機辨識在顯示卡、記憶體或模型出錯時也會改用。金鑰無效、請求有誤等錯誤不會切換。一次請求有 3 個模型出錯後不再嘗試，出錯的模型約 1 分鐘內跳過。",
     /** The section's description while the switch is on. */
     description: {
@@ -3297,10 +3295,10 @@ export const zhTW: Messages = {
     },
     notInUse: {
       localOff:
-        "目前選擇的是本機模型。開啟「服務出錯時也改用候補」後，本機辨識出錯時改用清單中的本機模型，錄音不會上傳到雲端。",
+        "目前選擇的是本機模型。開啟「服務出錯時也改用備用模型」後，本機辨識出錯時改用清單中的本機模型，錄音不會上傳到雲端。",
       localNone:
         "目前選擇的是本機模型：出錯時只改用清單中的本機模型，錄音不會上傳到雲端。請新增已下載的本機模型。",
-      notReady: "目前選擇不可用。候補模型只在額度用完或服務出錯時啟用，不替代未設定好的服務商。",
+      notReady: "目前選擇不可用。備用模型只在額度用完或服務出錯時啟用，不替代未設定好的服務商。",
     },
     recheckDone: "已清除額度與出錯紀錄，之後的請求從所選模型開始",
     /** Appended to where the data goes while the switch is on. */
@@ -3310,8 +3308,8 @@ export const zhTW: Messages = {
       refineProvider: "潤飾服務商",
       /** Why a fallback model wrote the text, after the provider. */
       reason: {
-        quota: "候補模型 · 所選模型額度已用完",
-        outage: "候補模型 · 所選模型出錯",
+        quota: "備用模型 · 所選模型額度已用完",
+        outage: "備用模型 · 所選模型出錯",
       },
     },
   },
@@ -3356,23 +3354,20 @@ export const zhTW: Messages = {
     dictation: {
       /** docs/dictation.md §22: `settings.recording.max_minutes`. */
       maxLabel: "最長錄音時長",
-      maxHelp: "錄音到達這個時長後自動停止。超過 2 分鐘的錄音在錄製過程中分段辨識。",
+      maxHelp: "錄音到達這個時長後自動停止；超過 2 分鐘的錄音邊錄邊分段辨識。",
       minutes: { one: "{n} 分鐘", other: "{n} 分鐘" },
       hours: { one: "{n} 小時", other: "{n} 小時" },
       /** docs/dictation.md §14.3: `engines.clipboard_after`. */
-      clipboardAfterLabel: "插入後剪貼簿",
-      clipboardAfterHelp:
-        "貼上時會暫時使用剪貼簿。還原剪貼簿內容：貼上完成後放回你原來複製的文字、圖片或檔案；保留辨識結果：辨識結果留在剪貼簿裡，可以再次貼上。",
+      clipboardAfterLabel: "寫入後剪貼簿",
+      clipboardAfterHelp: "貼上時會暫時借用剪貼簿：之後放回原來的內容，或保留辨識結果。",
       clipboardAfter: { restore: "還原剪貼簿內容", keep: "保留辨識結果" },
       /** docs/dictation.md §14.3: `engines.switched_window`. */
       switchedLabel: "處理期間切換了視窗",
-      switchedHelp:
-        "辨識或潤飾期間切換到了其他視窗時，預設只會將文字複製到剪貼簿，避免貼到錯誤的位置。語音編輯一律只複製。",
+      switchedHelp: "處理時換了視窗，預設只複製，避免貼到錯誤位置；語音編輯總是只複製。",
       switched: { copyOnly: "只複製", pasteHere: "貼到目前的視窗" },
       /** docs/dictation.md §2: `engines.done_dwell_ms`. */
-      doneDwellLabel: "插入後提示顯示時長",
-      doneDwellHelp:
-        "文字插入後，懸浮窗提示顯示的時長，可設 0.3–10 秒。結果卡片、因無法貼上而留在剪貼簿中的文字、沒有偵測到語音、失敗和取消的聽寫仍按原來的時長。",
+      doneDwellLabel: "寫入後提示顯示時長",
+      doneDwellHelp: "文字寫入後懸浮窗提示停留的時長，0.3–10 秒；其他提示的時長不變。",
       doneDwellUnit: "秒",
       doneDwellShorter: "減少 {n} 秒",
       doneDwellLonger: "增加 {n} 秒",
@@ -3386,8 +3381,7 @@ export const zhTW: Messages = {
         no_sound_server: "錄製系統音訊需要 PulseAudio 或 PipeWire 音訊服務，目前未偵測到。",
         unsupported: "此裝置不支援錄製系統音訊。",
       },
-      mixedHint:
-        "同時錄製麥克風和系統音訊時請佩戴耳機，否則揚聲器的聲音會被麥克風再次錄入，出現回聲。",
+      mixedHint: "同時錄製兩者時請佩戴耳機，否則麥克風會再次錄入揚聲器的聲音。",
       /** docs/dictation.md §22.6: `settings.recording.echo_cancel`, only for `mixed`. */
       mixedEchoHint: "已消除揚聲器回聲。外放音量很大時，仍建議佩戴耳機。",
       echoCancel: "消除揚聲器回聲",
@@ -3395,8 +3389,8 @@ export const zhTW: Messages = {
         "系統音訊從揚聲器播放時，從麥克風的錄音中去掉這部分聲音，避免同一段聲音錄入兩次。",
       /** docs/dictation.md §30.3: `settings.recording.ready_sound`. */
       readySound: "「可以說話」提示音",
-      readySoundHelp:
-        "麥克風開始錄音時播放一聲約 0.1 秒的短音，表示可以開始說話。提示音不會被辨識，提示音響著時說的話也會被靜音。使用藍牙耳機時，系統可能因此切換到通話模式。",
+      readySoundHelp: "麥克風開始錄音時播放一聲短音，表示可以說話；提示音不會被辨識。",
+      readySoundBluetooth: "使用藍牙耳機時，系統可能因此切換到通話模式。",
       readySoundMicOnly: "只在錄音來源為「麥克風」時播放。",
       output: "輸出裝置",
       outputHelp: "錄製這個裝置播放的聲音。",
@@ -3405,7 +3399,7 @@ export const zhTW: Messages = {
       outputDisconnected: "{name} · 未連線",
       outputMissingNote: "所選輸出裝置未連線，聽寫會先錄製系統預設輸出；接回後自動恢復。",
       device: "麥克風",
-      deviceHelp: "聽寫、測試和首頁的強度條都用這個裝置。",
+      deviceHelp: "聽寫和測試都使用這個裝置。",
       followDefault: "跟隨系統預設（{name}）",
       followDefaultNone: "跟隨系統預設",
       disconnected: "{name} · 未連線",
@@ -3617,7 +3611,7 @@ export const zhTW: Messages = {
       regOk: "已生效",
       regWaiting: "等待",
       shortcut: "聽寫快速鍵",
-      shortcutHelp: "目前生效的快速鍵。錄製時按下組合鍵；Esc 取消。",
+      shortcutHelp: "點「重新錄製」後按下新的組合鍵，Esc 取消。",
       recording: "正在錄製… 按住組合鍵再鬆開",
       savedFailed: "未能生效",
       savedOk: "已生效",
@@ -3631,15 +3625,13 @@ export const zhTW: Messages = {
       holdThreshold: "短按判定閾值",
       holdThresholdHelp: "鬆開時按住不足這個時長算短按，錄音鎖定繼續；範圍 50–5000 毫秒。",
       extraRecording: "停止後繼續錄音",
-      extraRecordingHelp:
-        "停止後繼續錄音的時長，用於錄全最後幾個字；0 為立即停止；範圍 0–5000 毫秒。",
+      extraRecordingHelp: "停止後多錄一段，避免漏掉最後幾個字；0–5000 毫秒，0 為立即停止。",
       immediateStop: "立即停止",
       ms: "毫秒",
       change: "更換快速鍵",
       rejected: "未採納：{reason}",
       editShortcut: "編輯選取的文字",
-      editShortcutHelp:
-        "選取文字，按這個快速鍵說出修改指令。選取的文字和指令會傳送給 AI 潤飾服務。使用自己的服務編輯超過 2000 字時，結果只會複製到剪貼簿，原始選取內容不會隨歷史紀錄同步或備份。",
+      editShortcutHelp: "選取文字，按這個快速鍵說出修改指令；選取的文字和指令會傳送給 AI 服務。",
       editOff: "已關閉",
       editTurnOff: "關閉",
       editTurnOn: "啟用",
@@ -3649,8 +3641,7 @@ export const zhTW: Messages = {
       editTurnOnLabel: "啟用 · 編輯選取的文字",
       editNeedsRefine: "需要 AI 服務：請在「AI 與模型」的「潤飾與問答模型」頁新增並設為目前",
       /** docs/dictation.md §36: the home key. */
-      homeShortcutHelp:
-        "用這個快速鍵說一句話（「開啟客廳燈」「客廳溫度是多少」），Voltip 辨識後交給你在「智慧家居」中設定的 Home Assistant，不輸入任何文字。",
+      homeShortcutHelp: "說一句話控制 Home Assistant，例如「開啟客廳燈」，不寫入任何文字。",
       homeNone: "未設定",
       homeRecord: "錄製",
       homeRecordLabel: "錄製 · 家居",
@@ -3663,7 +3654,7 @@ export const zhTW: Messages = {
        *  languages translated into. */
       modes: {
         title: "翻譯與提問",
-        lede: "按住單鍵觸發的按鍵時再按一下第二鍵，這一段錄音改為翻譯或提問；也可以各設一個快速鍵直接開始。",
+        lede: "按住單鍵觸發的按鍵時再按第二鍵，錄音改為翻譯或提問；也可以各設快速鍵。",
         needsAi: "翻譯和提問需要 AI 服務：請在「AI 與模型」的「潤飾與問答模型」頁新增並設為目前",
         translateCombo: "翻譯的第二鍵",
         translateComboHelp: "說的話譯成目標語言後寫入游標處。",
@@ -3702,7 +3693,6 @@ export const zhTW: Messages = {
         targetUp: "上移 {name}",
         targetDown: "下移 {name}",
         targetRemove: "移除 {name}",
-        targetRemoveShort: "移除",
         targetAdd: "新增目標語言",
         targetAddPlaceholder: "新增語言…",
         recommended: "推薦按鍵",
@@ -3714,7 +3704,8 @@ export const zhTW: Messages = {
       },
       solo: {
         label: "單鍵觸發",
-        help: "只用一個鍵或滑鼠鍵即可說話，無需組合鍵。它與上面的快速鍵同時有效，並遵循錄音方式。按住它時再按第二鍵以外的鍵（例如右 Ctrl + C）會被視為普通快速鍵，本次錄音將取消。",
+        help: "按住或按一下單個鍵即可說話，與上面的快速鍵同時有效，並遵循錄音方式。",
+        otherKeys: "按住它時再按其他鍵會被視為普通快速鍵，本次錄音取消。",
         select: "單鍵觸發的按鍵",
         off: "關閉",
         watching: "已生效",
@@ -3781,7 +3772,7 @@ export const zhTW: Messages = {
       summary: {
         refineOn: "AI 潤飾 開",
         refineOff: "AI 潤飾 關",
-        preset: "AI 預設：{preset}",
+        preset: "潤飾預設：{preset}",
         output: "輸出：{mode}",
         language: "語言：{language}",
         script: "字形：{script}",
@@ -3804,7 +3795,7 @@ export const zhTW: Messages = {
       needsApps: "新增應用程式後生效",
     },
     service: {
-      lede: "讓這台電腦上的其他程式（如 Paseo）透過 OpenAI 相容介面使用 Voltip 的語音辨識、詞典和 AI 預設。僅接受來自本機的連線，每個請求都須攜帶權杖。",
+      lede: "讓這台電腦上的其他程式（如 Paseo）透過 OpenAI 相容介面使用 Voltip 的語音辨識、詞典和潤飾預設。僅接受來自本機的連線，每個請求都須攜帶權杖。",
       guide: "使用指南",
       serviceTitle: "服務",
       enable: "啟用本機服務",
@@ -3900,7 +3891,7 @@ export const zhTW: Messages = {
       writeNote: "所有修改都記錄在「最近活動」中，可以撤銷。外部工具不能刪除詞條和規則。",
       confirmRules: {
         title: "允許外部工具直接啟用規則？",
-        body: "外部工具新增或修改的規則會立即作用於之後的聽寫，可能改動插入到其他應用程式裡的文字。",
+        body: "外部工具新增或修改的規則會立即作用於之後的聽寫，可能改動寫入到其他應用程式裡的文字。",
         allow: "允許",
       },
       setupTitle: "接入",
@@ -4128,7 +4119,7 @@ export const zhTW: Messages = {
         backup: {
           export: "匯出備份",
           exportHelp:
-            "將歷史紀錄、詞典、規則、情境和 AI 預設儲存到一個檔案中，用於備份或遷移到另一台電腦。",
+            "將歷史紀錄、詞典、規則、情境和潤飾預設儲存到一個檔案中，用於備份或遷移到另一台電腦。",
           exportAction: "匯出…",
           exporting: "正在匯出…",
           import: "匯入備份",
@@ -4185,7 +4176,7 @@ export const zhTW: Messages = {
             dictionary: "詞典",
             rules: "規則",
             scenes: "情境",
-            presets: "AI 預設",
+            presets: "潤飾預設",
           },
           count: {
             history: { one: "{count} 條", other: "{count} 條" },
@@ -4214,7 +4205,7 @@ export const zhTW: Messages = {
             title: "自動備份",
             note: "更新安裝前和取代匯入前也會自動備份一份。每台電腦只保留自己最近 {keep} 份自動備份，較早的會被刪除；手動匯出的備份不受影響。備份檔案未加密，放在同步雲端硬碟中會隨同步上傳。",
             weekly: "每週自動備份",
-            weeklyHelp: "每 7 天備份一次歷史紀錄、詞典、規則、情境和 AI 預設。",
+            weeklyHelp: "每 7 天備份一次歷史紀錄、詞典、規則、情境和潤飾預設。",
             folder: "自動備份位置",
             default: "預設",
             custom: "自訂",
@@ -4306,9 +4297,9 @@ export const zhTW: Messages = {
     words: {
       rules: "替換規則",
       order:
-        "處理順序：辨識 → 詞典修正 → AI 潤飾 → 替換規則 → 插入。詞典的詞條也會作為提示傳送給辨識服務和 AI 潤飾。",
+        "處理順序：辨識 → 詞典修正 → AI 潤飾 → 替換規則 → 寫入。詞典的詞條也會作為提示傳送給辨識服務和 AI 潤飾。",
       dictionaryHelp: "在辨識後統一人名、術語的寫法。",
-      rulesHelp: "在插入前依序替換文字。",
+      rulesHelp: "在寫入前按順序替換文字。",
     },
     devices: {
       phones: "手機",
@@ -4325,9 +4316,9 @@ export const zhTW: Messages = {
     back: "返回「{name}」",
     otherShortcuts: "其他快速鍵",
     models: {
-      standInQuota: "首選模型 {preferred} 額度已用完，正在使用候補模型 {used}",
-      standInOutage: "首選模型 {preferred} 服務發生錯誤，正在使用候補模型 {used}",
-      standIn: "首選模型 {preferred} 暫時無法使用，正在使用候補模型 {used}",
+      standInQuota: "首選模型 {preferred} 額度已用完，正在使用備用模型 {used}",
+      standInOutage: "首選模型 {preferred} 服務發生錯誤，正在使用備用模型 {used}",
+      standIn: "首選模型 {preferred} 暫時無法使用，正在使用備用模型 {used}",
       retry: "{time} 起重新嘗試首選模型",
       servicesHelp: "辨識、潤飾和問答使用的服務商與模型，在主視窗的「AI 與模型」中設定。",
       /** The recognition service cannot run; the AI service's words are `polish.detail`. */
@@ -4377,15 +4368,15 @@ export const zhTW: Messages = {
     missing: "已刪除的預設（按校對處理）",
     /** The preset menu of the home page and the title bar. */
     menu: {
-      label: "AI 預設",
-      trigger: "AI 預設：{name}",
+      label: "潤飾預設",
+      trigger: "潤飾預設：{name}",
       builtin: "內建預設",
       custom: "自訂預設",
       manage: "管理預設…",
     },
     /** The 預設 section of the AI 模型 page. */
     section: {
-      title: "預設",
+      title: "潤飾預設",
       note: "AI 潤飾按所選預設處理辨識出的文字。內建預設不能修改，可以複製為自訂預設後再修改。",
       current: "目前：{name}",
       builtin: "內建預設",
@@ -4475,7 +4466,7 @@ export const zhTW: Messages = {
     builtinApps: "內建情境可以暫不新增應用程式，新增後才生效。",
     restore: "還原預設",
     restoreTitle: "還原「{name}」的預設值？",
-    restoreBody: "應用程式清單、AI 預設和補充要求將還原為預設值，開關狀態不變。",
+    restoreBody: "應用程式清單、潤飾預設和補充要求將還原為預設值，開關狀態不變。",
     restored: "已還原預設 · {name}",
     name: "名稱",
     namePlaceholder: "例如：聊天",
@@ -4496,7 +4487,7 @@ export const zhTW: Messages = {
     refine: "AI 潤飾",
     refineOn: "開",
     refineOff: "關",
-    preset: "AI 預設",
+    preset: "潤飾預設",
     outputMode: "輸出方式",
     language: "語言",
     script: "中文字形",
@@ -4623,7 +4614,7 @@ export const zhTW: Messages = {
     startDictation: "開始聽寫",
     stopDictation: "停止聽寫",
     processing: "處理中…",
-    processingHint: "上一段錄音仍在辨識或插入，請稍候",
+    processingHint: "上一段錄音仍在辨識或寫入，請稍候",
     newRule: "新增規則",
     copyLast: "複製上一筆結果",
     charsHint: "{n} 字",
@@ -5056,7 +5047,7 @@ export const zhTW: Messages = {
           title: "內建辨識今日額度已用完",
           body: "{countdown}重設，可改為傳送到電腦辨識。",
           alone: "{countdown}重設，可以在「語音模型」中選擇其他服務商。",
-          fallback: "{reset}。在此之前由候補模型 {model} 辨識。",
+          fallback: "{reset}。在此之前由備用模型 {model} 辨識。",
         },
         refine_near: {
           title: "內建 AI 潤飾今日剩餘 {amount}",
@@ -5065,7 +5056,7 @@ export const zhTW: Messages = {
         refine_out: {
           title: "內建 AI 潤飾今日額度已用完",
           body: "辨識結果將直接複製，不經潤飾。{reset}；也可以在「AI 與模型」中選擇其他服務商。",
-          fallback: "{reset}。在此之前由候補模型 {model} 潤飾。",
+          fallback: "{reset}。在此之前由備用模型 {model} 潤飾。",
         },
       },
       /** The talk card while the built-in recognition is used up and nothing stands in (board 15c). */
@@ -5282,8 +5273,8 @@ export const zhTW: Messages = {
     footer: "↑↓ 選擇 · Enter 開啟 · Esc 清除",
     group: "設定",
     label: {
-      asrFallback: "語音辨識的候補模型",
-      llmFallback: "AI 潤飾的候補模型",
+      asrFallback: "語音辨識的備用模型",
+      llmFallback: "AI 潤飾的備用模型",
       modelsLocation: "本機模型的儲存位置",
       historyKeep: "歷史紀錄保留筆數",
       recordingsLimit: "錄音快取的保留數量",

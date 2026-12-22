@@ -541,7 +541,7 @@ export const MOCK_REFINE_MS = 300;
 export const MOCK_REFINE_FAILED = "请求过于频繁：mock: the clean-up was turned down";
 /** What an answer cut off at the output limit fails with (docs/dictation.md §3.12). */
 const MOCK_ANSWER_CUT = "refine: refine answer was cut off at the output limit";
-/** `voltip_core::history::process::PART_MAX_CHARS`: the preview's 用 AI 预设处理 counts its parts
+/** `voltip_core::history::process::PART_MAX_CHARS`: the preview's 用润色预设处理 counts its parts
  *  the same way (docs/dictation.md §22). */
 export const MOCK_PART_MAX_CHARS = 1_500;
 /** Where the preview says an export was saved. */
@@ -964,9 +964,9 @@ export function mockSceneModeFallback(requested: OutputMode, why: MockSceneFallb
     why === "not_ready"
       ? "说话时没有识别结果（实时预览已关闭或「实时预览」模型未下载）"
       : why === "stand_in"
-        ? "当前使用的候补模型只能整段识别"
+        ? "当前使用的备用模型只能整段识别"
         : why === "builtin_stand_in"
-          ? "当前由候补模型代替内置服务"
+          ? "当前由备用模型代替内置服务"
           : why === "whole_take_model"
             ? "当前的本地模型只能整段识别"
             : "此设备不支持实时识别";
@@ -4696,7 +4696,7 @@ export class MockBackend implements Backend {
   }
 
   /** The selected model of `kind` failed and is skipped until `retryAtMs` (docs/dictation.md
-   *  §3.14: 服务出错时也改用候补). */
+   *  §3.14: 服务出错时也改用备用模型). */
   simulateServiceFailed(kind: ServiceKind, retryAtMs: number) {
     this.quotaOut.set(kind, retryAtMs);
     this.failedOut.add(kind);
@@ -5545,7 +5545,7 @@ export class MockBackend implements Backend {
     ) {
       this.emit({
         type: "error",
-        message: `done_dwell_ms: 插入后提示显示时长须在 ${DONE_DWELL_MS_RANGE.min}–${DONE_DWELL_MS_RANGE.max} 毫秒之间`,
+        message: `done_dwell_ms: 写入后提示显示时长须在 ${DONE_DWELL_MS_RANGE.min}–${DONE_DWELL_MS_RANGE.max} 毫秒之间`,
       });
       return;
     }
@@ -6215,7 +6215,7 @@ export class MockBackend implements Backend {
               ...(refineFailure === "unconfigured" ? {} : { refine_error: MOCK_REFINE_FAILED }),
             }),
       });
-      // 重新识别 copies on purpose: it stays as long as 插入后提示显示时长 says (§2), as in the core.
+      // 重新识别 copies on purpose: it stays as long as 写入后提示显示时长 says (§2), as in the core.
       this.dwell(this.doneDwellMs(refineFailure), session);
     };
     this.laterDictation(MOCK_ASR_MS, () => {
@@ -8343,7 +8343,7 @@ function sampleRowOutcome(row: SampleHistoryRow): HistoryEntry["outcome"] {
     case "inserted":
       return { kind: "inserted", via: "paste" };
     case "lost":
-      return { kind: "failed", reason: "目标窗口已丢失" };
+      return { kind: "failed", reason: "目标窗口已关闭" };
     case "staged":
     case "returned":
     case "unfocused":

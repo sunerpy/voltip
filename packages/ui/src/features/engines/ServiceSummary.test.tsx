@@ -43,7 +43,7 @@ describe("the current and privacy lines (docs/dictation.md §3.5)", () => {
     });
     await waitFor(() => {
       expect(screen.getByTestId("current-asr")).toHaveTextContent(
-        "当前：Groq · whisper-large-v3（候补）",
+        "当前：Groq · whisper-large-v3（备用）",
       );
     });
     expect(screen.getByTestId("privacy-asr")).toHaveTextContent("额度用完时改发给Groq");

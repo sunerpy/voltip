@@ -102,6 +102,17 @@ export function sectionOfPage(page: SettingsPageId): SettingsSectionId {
 }
 
 export type SettingPlatform = "desktop" | "phone";
+/** The app's own shortcuts do not reach every window of this session (Wayland, docs/dictation.md
+ *  §14): the settings then say what they can do and give the commands a desktop shortcut can run.
+ *  Where they always work there is nothing to say. */
+export function shortcutsLimited({ hotkey: { capabilities } }: UiState): boolean {
+  return (
+    capabilities !== undefined &&
+    capabilities.toggle_command.length > 0 &&
+    !(capabilities.global && capabilities.everywhere)
+  );
+}
+
 const DESKTOP: readonly SettingPlatform[] = ["desktop"];
 const PHONE: readonly SettingPlatform[] = ["phone"];
 const BOTH: readonly SettingPlatform[] = ["desktop", "phone"];
@@ -290,7 +301,7 @@ export const SETTINGS_CATALOG: readonly SettingEntry[] = [
     anchor: "shortcut_support",
     label: "settings.hotkey.capabilities.title",
     platforms: DESKTOP,
-    available: (s) => (s.hotkey.capabilities?.toggle_command ?? "").length > 0,
+    available: shortcutsLimited,
   },
   // ---- 说话 › 麦克风与录音 ----
   {

@@ -645,7 +645,7 @@ describe("the entry page", () => {
     expect(screen.getByTestId("phone-entry-text")).toHaveTextContent("用 Voltip 听写。");
     await fireEvent.press(screen.getByText("复制"));
     await waitFor(() => expect(backend.phoneClipboard).toBe("用 Voltip 听写。"));
-    await fireEvent.press(screen.getByText("插入文本"));
+    await fireEvent.press(screen.getByText("写入文本"));
     expect(screen.getByTestId("phone-entry-text")).toHaveTextContent(long.text);
   });
 
@@ -671,7 +671,7 @@ describe("the entry page", () => {
     const { backend } = await openEntry({ history: [entry] });
     const text = () => screen.getByTestId("phone-entry-text");
     expect(text()).toHaveTextContent(TEXT);
-    expect(screen.getByTestId("entry-outcome")).toHaveTextContent("已插入 · 粘贴");
+    expect(screen.getByTestId("entry-outcome")).toHaveTextContent("已写入");
     await fireEvent.press(screen.getByText("原文"));
     expect(text()).toHaveTextContent(RAW);
     await fireEvent.press(screen.getByText("处理后"));
@@ -783,7 +783,7 @@ describe("the entry page", () => {
     expect(await tools.findByText("重新处理")).toBeOnTheScreen();
     expect(tools.getByText("导出文本时使用处理后文本。")).toBeOnTheScreen();
     expect(screen.getByText("原文")).toBeOnTheScreen();
-    expect(screen.queryByText("插入文本")).toBeNull();
+    expect(screen.queryByText("写入文本")).toBeNull();
     await fireEvent.press(screen.getByText("处理后"));
     expect(screen.getByTestId("phone-entry-text")).toHaveTextContent("要点：流式识别。");
 

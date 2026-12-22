@@ -119,6 +119,7 @@ const ABOUT_HOLDING: readonly string[] = [
   "settings.hotkey.holdThresholdHelp",
   "settings.hotkey.modes.lede",
   "settings.hotkey.solo.help",
+  "settings.hotkey.solo.otherKeys",
   "settings.appearance.overlayHelpMovable",
   "ui.pill.label.cancel-armed",
   "ui.pill.caption.cancel-armed",
@@ -130,6 +131,64 @@ const ABOUT_HOLDING: readonly string[] = [
 ];
 /** Where the English "release" is a version. */
 const EN_RELEASES: readonly string[] = ["settings.brief.about.", "update.", "mobile.about."];
+
+/** The texts of the settings, the engines' pages, the history, the dictionary and the rules. */
+const SETTINGS_AND_RECORDS: readonly string[] = [
+  "activation.",
+  "commands.",
+  "dictionary.",
+  "engines.",
+  "fallbackOutage.",
+  "history.",
+  "insertCheck.settings.",
+  "learn.",
+  "onboarding.",
+  "outcome.",
+  "outputMode.",
+  "polish.",
+  "presets.",
+  "refineNotice.",
+  "refineRetired.",
+  "rules.",
+  "sceneEditor.",
+  "settings.",
+  "settingsSearch.label.",
+  "usage.",
+];
+
+/** The help under each row of 设置 › 说话. */
+const SPEAK_HELP: readonly string[] = [
+  "settings.hotkey.shortcutHelp",
+  "settings.hotkey.solo.help",
+  "settings.hotkey.modes.lede",
+  "settings.hotkey.modes.targetsHelp",
+  "settings.hotkey.modes.recommendedHelp",
+  "settings.hotkey.editShortcutHelp",
+  "insertCheck.settings.copyLastHelp",
+  "learn.settings.help",
+  "settings.hotkey.homeShortcutHelp",
+  "settings.hotkey.extraRecordingHelp",
+  "settings.hotkey.holdThresholdHelp",
+  "settings.microphone.sourceHelp",
+  "settings.microphone.deviceHelp",
+  "settings.microphone.outputHelp",
+  "settings.microphone.echoCancelHelp",
+  "settings.microphone.readySoundHelp",
+  "settings.dictation.maxHelp",
+  "engines.languageHelp",
+  "engines.chineseScript.note",
+  "engines.livePreview.note",
+  "engines.livePreview.providerHelp",
+  "engines.livePreview.localHelp",
+  "engines.outputMode.note",
+  "engines.injectHelp",
+  "settings.dictation.clipboardAfterHelp",
+  "settings.dictation.switchedHelp",
+  "insertCheck.settings.checkHelp",
+  "insertCheck.settings.followHelp",
+  "insertCheck.settings.stayHelp",
+  "settings.dictation.doneDwellHelp",
+];
 
 function specSheetOnly(path: string): boolean {
   return SPEC_SHEET_ONLY.some((key) => (key.endsWith(".") ? path.startsWith(key) : path === key));
@@ -192,6 +251,41 @@ describe("interface copy", () => {
       }
     }
     expect(offenders).toEqual([]);
+  });
+
+  it("regression: one result and one action have one name each in Chinese: 写入, 备用模型, 润色预设, 新建规则, 试运行", () => {
+    // 「没有写进去」「未插入」「未送出」 and 「失败」 all stood for text that did not reach the window,
+    // 「AI 预设」「润色预设」 for one list and 「候补」「其他模型」 for one kind of model.
+    const words: ReadonlyArray<readonly [RegExp, string]> = [
+      [/插入|(?<![发傳])送出|写进去|寫進去/, "写入"],
+      [/候补|候補/, "备用模型"],
+      [/AI 预设|AI 預設/, "润色预设"],
+      [/^新规则$|^新規則$/, "新建规则"],
+      [/试一试|試一試/, "试运行"],
+      [/^音频时长$|^音訊時長$/, "录音时长"],
+    ];
+    const offenders: string[] = [];
+    for (const locale of LOCALES) {
+      if (!locale.startsWith("zh-")) continue;
+      const tree: MessageTree = MESSAGES[locale];
+      for (const path of leafPaths(tree)) {
+        if (!SETTINGS_AND_RECORDS.some((key) => path.startsWith(key))) continue;
+        if (path.startsWith(SEARCH_KEYWORDS)) continue;
+        const text = leafText(tree, path);
+        for (const [word, instead] of words) {
+          if (word.test(text)) offenders.push(`${locale} ${path}: ${text} → ${instead}`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it("regression: the help of a row under 设置 › 说话 is one short sentence", () => {
+    const tree: MessageTree = MESSAGES["zh-CN"];
+    const long = SPEAK_HELP.map((path) => ({ path, text: leafText(tree, path) })).filter(
+      ({ text }) => text.length === 0 || text.length > 40 || /。./.test(text),
+    );
+    expect(long).toEqual([]);
   });
 
   it("regression: only the texts about holding a key speak of holding and releasing it", () => {

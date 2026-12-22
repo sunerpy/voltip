@@ -106,7 +106,7 @@ describe("polishStatus", () => {
   it("says off when the user turned it off, whatever else is wrong, and asks for no setup", () => {
     const { status, text, setup } = read(backendWith({ refine_enabled: false }, RETIRED));
     expect(status).toEqual({ state: "off" });
-    expect(text).toEqual({ label: "已关闭", detail: "直接插入识别原文" });
+    expect(text).toEqual({ label: "已关闭", detail: "直接写入识别原文" });
     expect(setup).toBe(false);
   });
 
@@ -129,7 +129,7 @@ describe("polishStatus", () => {
     expect(missing.setup).toBe(true);
     const none = read(backendWith({}, { builtIn: {} }));
     expect(none.status).toEqual({ state: "unconfigured", issue: "no_provider" });
-    expect(none.text.detail).toBe("尚未选择 AI 服务，直接插入识别原文");
+    expect(none.text.detail).toBe("尚未选择 AI 服务，直接写入识别原文");
   });
 
   it("says that nothing is polished while the text is typed as it is spoken", () => {
@@ -181,9 +181,9 @@ describe("polishStatus", () => {
         retryAtMs: 1_800_000_000_000,
       },
     });
-    expect(text.label).toBe("候补模型接替中");
+    expect(text.label).toBe("备用模型接替中");
     expect(text.detail).toMatch(
-      /^首选模型 \S+ 额度已用完，正在使用候补模型 qwen-plus · .+ 起重新尝试首选模型$/,
+      /^首选模型 \S+ 额度已用完，正在使用备用模型 qwen-plus · .+ 起重新尝试首选模型$/,
     );
     backend.simulateServiceFailed("llm", 1_800_000_060_000);
     const failed = read(backend).status;
@@ -389,7 +389,7 @@ describe("a scene and a fallback model that decide otherwise", () => {
     };
     // A local model is named as the library names it.
     expect(line("quota")).toMatch(
-      /^首选模型 whisper-large-v3 额度已用完，正在使用候补模型 SenseVoice Small · .+ 起重新尝试首选模型$/,
+      /^首选模型 whisper-large-v3 额度已用完，正在使用备用模型 SenseVoice Small · .+ 起重新尝试首选模型$/,
     );
     expect(line("outage")).toMatch(/服务出错/);
     expect(line()).toMatch(/暂不可用/);

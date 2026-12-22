@@ -337,7 +337,7 @@ describe("a key both of a vendor's services use", () => {
     await fireEvent.press(sheet.getByTestId("provider-delete-key"));
     expect(
       within(await screen.findByTestId("provider-delete-confirm-sheet")).getByText(
-        "语音识别的候补模型正在使用同一个密钥，删除后这些候补模型将无法使用。",
+        "语音识别的备用模型正在使用同一个密钥，删除后这些备用模型将无法使用。",
       ),
     ).toBeOnTheScreen();
   });

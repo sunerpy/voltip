@@ -103,7 +103,7 @@ describe("Onboarding wizard", () => {
     expect(await screen.findByText("已复制修复命令")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "复制麦克风的重置命令" })).toBeInTheDocument();
     expect(screen.getByTestId("permission-hint")).toHaveTextContent(
-      "未授予辅助功能权限，文本无法插入到光标处，只会保存在历史记录中。",
+      "未授予辅助功能权限，文字无法写入光标处，只会保存在历史记录中。",
     );
     expect(screen.getByRole("button", { name: "继续" })).toBeDisabled();
   });
@@ -282,7 +282,7 @@ describe("Onboarding wizard", () => {
     await user.click(micRequest);
     await permissionCell("microphone", "granted");
     expect(screen.getByTestId("permission-hint")).toHaveTextContent(
-      "未授予辅助功能权限，文本无法插入到光标处，只会保存在历史记录中。",
+      "未授予辅助功能权限，文字无法写入光标处，只会保存在历史记录中。",
     );
     expect(screen.getByRole("button", { name: "继续" })).toBeDisabled();
     await user.click(within(table).getByRole("button", { name: "请求授权" }));
@@ -473,7 +473,7 @@ describe("Onboarding wizard", () => {
       .find((h) => h.textContent === "状态");
     expect(status).toHaveAttribute("style", "width: 1%;");
     expect(
-      within(table).getByText("必需 · 定位光标所在的输入框并插入文本；开启后立即生效"),
+      within(table).getByText("必需 · 定位光标所在的输入框并写入文本；开启后立即生效"),
     ).toHaveClass("whitespace-normal");
     expect(table.closest(".max-w-\\[640px\\]")).not.toBeNull();
   });
@@ -1159,7 +1159,7 @@ describe("Onboarding wizard", () => {
       expect(screen.getByTestId("trial-note")).toHaveTextContent(
         "听到了 · 已润色 · 文本也已按「粘贴」送到当时光标所在的位置。",
       );
-      expect(screen.getByText(/已插入 \d+ 字 · 粘贴 · 已润色/)).toBeInTheDocument();
+      expect(screen.getByText(/已写入 \d+ 字 · 已润色/)).toBeInTheDocument();
       expect(backend.activeMeters()).toBe(0);
       // The core goes idle after its dwell; the result stays in the box and the button offers another go.
       await act(async () => {
@@ -1232,9 +1232,9 @@ describe("Onboarding wizard", () => {
         checked("elevated_target", "regedit.exe"),
         "目标窗口 regedit.exe 以管理员身份运行 · 文本只能复制到剪贴板",
       ],
-      [checked("secure_desktop", null), "当前是安全桌面（UAC / 锁屏）· 无法插入文本"],
-      [checked("proceed", "notepad.exe"), "目标窗口 notepad.exe · 可以插入"],
-      [checked("unknown", null), "目标窗口未知 · 将直接尝试插入"],
+      [checked("secure_desktop", null), "当前是安全桌面（UAC / 锁屏）· 无法写入文字"],
+      [checked("proceed", "notepad.exe"), "目标窗口 notepad.exe · 可以写入"],
+      [checked("unknown", null), "目标窗口未知 · 将直接尝试写入"],
     ];
     for (const [preflight, text] of table) {
       const view = renderApp({ path: "/onboarding?step=4", mock: { injectPreflight: preflight } });

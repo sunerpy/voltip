@@ -148,7 +148,7 @@ describe("the talk card while the phone recognises with the built-in service", (
     });
     await renderApp({ backend });
     expect(await screen.findByTestId("usage-notice-asr_out-body")).toHaveTextContent(
-      /在此之前由候补模型 qwen3-asr-flash 识别。$/,
+      /在此之前由备用模型 qwen3-asr-flash 识别。$/,
     );
     expect(screen.queryByTestId("talk-usage-out")).toBeNull();
     expect(screen.getByTestId("phone-mic-hold")).toBeEnabled();

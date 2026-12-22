@@ -631,7 +631,7 @@ describe("dictation contract (docs/dictation.md)", () => {
   });
 
   it("§2: done_dwell_ms takes any whole number a settings file can hold, so one edited by hand still loads", () => {
-    // The core checks a new 插入后提示显示时长 against its range (0.3–10 s), as it checks
+    // The core checks a new 写入后提示显示时长 against its range (0.3–10 s), as it checks
     // recording.max_minutes. A number outside it, edited by hand or written by a later version,
     // must not make `core_state` fail to parse: the window would fall back to placeholder settings.
     expect(engineSettingsSchema.parse({}).done_dwell_ms).toBe(DEFAULT_DONE_DWELL_MS);

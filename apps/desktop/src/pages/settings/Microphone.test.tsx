@@ -144,7 +144,7 @@ describe("Settings · 麦克风与录音 (was 录音, 录音来源, 麦克风)",
       "aria-checked",
       "false",
     );
-    expect(pane).toHaveTextContent("同时录制麦克风和系统音频时请佩戴耳机");
+    expect(pane).toHaveTextContent("同时录制两者时请佩戴耳机");
     await user.selectOptions(within(pane).getByRole("combobox", { name: "输出设备" }), "");
     await waitFor(() => {
       expect(backend.peek().settings.recording.output_device).toBeNull();
@@ -160,10 +160,13 @@ describe("Settings · 麦克风与录音 (was 录音, 录音来源, 麦克风)",
     const toggle = within(pane).getByRole("switch", { name: "「可以说话」提示音" });
     expect(toggle).toHaveAttribute("aria-checked", "false");
     expect(pane).toHaveTextContent("提示音不会被识别");
+    expect(pane).not.toHaveTextContent("蓝牙耳机");
     await user.click(toggle);
     await waitFor(() => {
       expect(backend.peek().settings.recording.ready_sound).toBe(true);
     });
+    // What it does to Bluetooth headphones matters once it is on.
+    expect(pane).toHaveTextContent("使用蓝牙耳机时，系统可能因此切换到通话模式");
     // The rest of the recording settings stay as they were.
     expect(backend.peek().settings.recording.source).toBe("microphone");
     first.unmount();

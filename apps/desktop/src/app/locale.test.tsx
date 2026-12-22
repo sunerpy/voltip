@@ -50,10 +50,17 @@ const ROUTES = [
 const ENGLISH_ROUTES = ROUTES.filter(([path]) => path !== "/overlay");
 
 /** Routes whose page and dialog carry no eyebrow at all: home (its cards
- *  have titles of their own) and the settings groups that float over it with none of their own:
- *  plain rows under the header's title. Every other route must have some, so the eyebrow checks
+ *  have titles of their own), the settings groups that float over it with none of their own (plain
+ *  rows under the header's title) and the steps of the setup guide, whose cards have titles. Every other route must have some, so the eyebrow checks
  *  never pass by finding nothing. */
-const PAGES_WITHOUT_EYEBROWS = ["/", "/settings/connect", "/settings/about"];
+const PAGES_WITHOUT_EYEBROWS = [
+  "/",
+  "/settings/connect",
+  "/settings/about",
+  "/onboarding?step=1",
+  "/onboarding?step=3",
+  "/onboarding?step=4",
+];
 
 /** An eyebrow that is only ASCII capitals / punctuation: `SETTINGS`, `DRY RUN`, `SELF-CHECK`. */
 const ASCII_CAPS = /^[A-Z][A-Z0-9 &·/'-]{2,}$/;
@@ -241,8 +248,8 @@ describe("locale", () => {
       const { unmount } = renderApp({ path, backend: englishBackend() });
       expect(await screen.findByRole("heading", { name: title, level: 1 })).toBeInTheDocument();
       // The microphone resolves asynchronously (the title bar's short name, the home card's full
-      // one); wait so its text is part of the sweep.
-      await screen.findAllByText(/^Fifine K669/);
+      // one); wait so its text is part of the sweep. The setup guide shows no menus in the header.
+      if (!path.startsWith("/onboarding")) await screen.findAllByText(/^Fifine K669/);
       await waitFor(() => expect(document.documentElement.lang).toBe("en-US"));
       const shell = document.body;
       const text = uiText(shell);
@@ -277,7 +284,7 @@ describe("locale", () => {
       const { unmount } = renderApp({ path, systemLanguage: "zh-CN" });
       expect(await screen.findByRole("heading", { name: title, level: 1 })).toBeInTheDocument();
       if (path === "/overlay") await screen.findByTestId("page-overlay");
-      else await screen.findAllByText(/^Fifine K669/);
+      else if (!path.startsWith("/onboarding")) await screen.findAllByText(/^Fifine K669/);
       await waitFor(() => expect(document.documentElement.lang).toBe("zh-CN"));
       const labels = eyebrowTexts(document.body);
       if (labels.length === 0) bare.push(path);
@@ -376,9 +383,7 @@ describe("locale", () => {
       expect(within(live).getByRole("switch", { name: "Provider's live text" })).toBeChecked();
       expect(within(live).getByRole("switch", { name: "Local model preview" })).toBeChecked();
       expect(within(live).getByRole("article", { name: "Live preview" })).toBeInTheDocument();
-      expect(
-        within(live).getByText(`${MOCK_STREAMING_MODEL_ID} · Zipformer streaming`),
-      ).toBeInTheDocument();
+      expect(within(live).getByTitle(MOCK_STREAMING_MODEL_ID)).toHaveTextContent("Live preview");
       expect(uiText(document.body)).not.toMatch(CJK);
       unmount();
       // Home: the readiness chip.

@@ -220,7 +220,7 @@ describe("the scene editor helpers, desktop and phone (docs/dictation.md section
   it("summarises the overrides a scene sets, in the editor's order and the UI language", () => {
     expect(sceneOverrideSummary(SCENE.overrides)).toEqual([
       "AI 润色 开",
-      "AI 预设：书面语",
+      "润色预设：书面语",
       "输出：整段输出",
       "语言：自动检测",
       "字形：保持原样",

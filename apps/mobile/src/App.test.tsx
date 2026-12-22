@@ -169,10 +169,13 @@ describe("Mobile app flow", () => {
     expect(screen.getAllByText("MacBook Pro").length).toBeGreaterThan(0);
     expect(screen.getAllByText("在线")).toHaveLength(2);
     await user.click(screen.getByRole("button", { name: "发测试消息" }));
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(200);
+    expect(backend.textsSent).toEqual([
+      { publicKey: MOCK_PUBLIC_KEYS.laptop, body: "来自手机的测试消息" },
+    ]);
+    act(() => {
+      backend.publish({ type: "message", from: MOCK_PUBLIC_KEYS.laptop, body: "来自电脑的消息" });
     });
-    expect(await screen.findByText("收到消息：来自手机的测试消息")).toBeInTheDocument();
+    expect(await screen.findByText("收到消息：来自电脑的消息")).toBeInTheDocument();
     act(() => {
       backend.simulateIdentityChanged(MOCK_PUBLIC_KEYS.laptop, "00:11:22:33 · 44:55:66:77");
     });

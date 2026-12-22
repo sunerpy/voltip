@@ -113,7 +113,7 @@ describe("the phone's settings", () => {
     });
     // docs/dictation.md §3.5: the clean-up's fallback models, as on the desktop.
     expect(within(page).getByTestId("fallback-llm")).toBeInTheDocument();
-    await user.click(within(page).getByRole("switch", { name: "额度用完后改用其他模型" }));
+    await user.click(within(page).getByRole("switch", { name: "额度用完后改用备用模型" }));
     await waitFor(() => {
       expect(backend.peek().settings.engines.llm_fallback?.enabled).toBe(true);
     });
@@ -154,7 +154,7 @@ describe("the phone's settings", () => {
     });
     await waitFor(() => {
       expect(within(speech).getByTestId("current-asr")).toHaveTextContent(
-        "当前：Groq · whisper-large-v3（候补）",
+        "当前：Groq · whisper-large-v3（备用）",
       );
     });
     await user.click(screen.getByRole("button", { name: "返回" }));

@@ -794,10 +794,10 @@ describe("History detail · technical details", () => {
     const older = take(3, "第三条", "第三条。");
     const { user } = setup({ history: [outage, selected, older] });
     expect(await screen.findByTestId("history-asr-provider")).toHaveTextContent(
-      "Groq · 候补模型 · 所选模型出错",
+      "Groq · 备用模型 · 所选模型出错",
     );
     expect(screen.getByTestId("history-refine-provider")).toHaveTextContent(
-      "阿里云百炼 · 候补模型 · 所选模型额度已用完",
+      "阿里云百炼 · 备用模型 · 所选模型额度已用完",
     );
     const rows = within(screen.getByRole("list", { name: "听写记录" })).getAllByRole("button", {
       pressed: false,

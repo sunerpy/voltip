@@ -178,6 +178,7 @@ export function InsertPart() {
             help={
               <>
                 {t("insertCheck.settings.followHelp")}
+                <span className="block">{t("insertCheck.settings.followScope")}</span>
                 {followNeeds !== undefined && (
                   <span className="block" data-testid="follow-edits-needs">
                     {followNeeds}

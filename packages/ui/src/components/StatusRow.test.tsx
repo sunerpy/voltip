@@ -5,7 +5,7 @@ describe("StatusRow", () => {
   it("regression: help text is not capped at a fixed width", () => {
     // User feedback 2026-09-29: help that fits the row went to a second line at 280 px.
     render(
-      <StatusRow label="插入方式" help="粘贴会临时占用剪贴板，完成后恢复原内容。" data-testid="row">
+      <StatusRow label="写入位置" help="粘贴会临时占用剪贴板，完成后恢复原内容。" data-testid="row">
         <button type="button">切换</button>
       </StatusRow>,
     );

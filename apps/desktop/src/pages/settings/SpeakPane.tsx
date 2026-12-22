@@ -5,6 +5,7 @@ import {
   homeSetUp,
   minutesLabel,
   settingsSummary,
+  shortcutsLimited,
 } from "@voltip/shared";
 import {
   Select,
@@ -47,8 +48,8 @@ export function SpeakPane() {
 /** 按键与录音方式: the dictation shortcut, the lone key and 录音方式 (docs/dictation.md §13), then the
  *  keys and the languages of 翻译与提问 (§39). 更多选项
  *  holds the shortcuts of the other actions — 编辑选中文本 (§19, needs the AI service), 复制上一条结果
- *  (§28), 从选中文字学习 (§35) and 家居 (§36, needs a Home Assistant) — the timings and what the
- *  shortcuts can do in this session (§14); it unfolds by itself when one of the shortcuts does not
+ *  (§28), 从选中文字学习 (§35) and 家居 (§36, needs a Home Assistant) — the timings and, where they do
+ *  not reach every window, what the shortcuts can do in this session (§14); it unfolds by itself when one of the shortcuts does not
  *  work, which only the rows inside explain. */
 function KeysPart() {
   const i18n = useI18n();
@@ -226,7 +227,7 @@ function KeysPart() {
           <ActivationTimings />
         </SettingsRows>
         <ShortcutStatus />
-        {capabilities !== undefined && capabilities.toggle_command.length > 0 && (
+        {capabilities !== undefined && shortcutsLimited(state) && (
           <SessionCapabilities capabilities={capabilities} />
         )}
       </SettingsAdvanced>

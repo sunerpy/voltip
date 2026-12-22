@@ -199,7 +199,7 @@ export function realtimeStreamsNow(
   return engines.live_ready && engines.live_source === "stream";
 }
 
-/** Whether `kind`'s chain moves on for failures too (服务出错时也改用候补, §3.14). */
+/** Whether `kind`'s chain moves on for failures too (服务出错时也改用备用模型, §3.14). */
 export function fallbackOnOutage(settings: EngineSettings, kind: ServiceKind): boolean {
   return fallbackSettingsOf(settings, kind).on_outage === true;
 }
@@ -226,7 +226,7 @@ export function fallbackTargets(engines: EngineStatus, kind: ServiceKind): Provi
 }
 
 /** Whose model wrote a history entry's text, and why a fallback model did (§3.14): 「阿里云百炼」,
- *  「阿里云百炼 · 候补模型 · 所选模型出错」. */
+ *  「阿里云百炼 · 备用模型 · 所选模型出错」. */
 export function servedByText(
   provider: ProviderId,
   fallback: SwitchReason | undefined,

@@ -46,6 +46,15 @@ describe("Settings · 隐私与数据", () => {
     expect(document.body.textContent).not.toMatch(/示例|安全输入框/);
   });
 
+  it("regression: what is sent as set up is marked neutral, not as a warning", async () => {
+    // 「发送到内置服务」 had the orange lamp of a fault while everything worked as intended.
+    renderApp({ path: "/settings/data" });
+    const sent = await screen.findByTestId("privacy-sent");
+    expect(within(sent).getByTestId("privacy-audio")).toHaveTextContent(/^发送到/);
+    expect(sent.querySelectorAll('[data-tone="warn"]')).toHaveLength(0);
+    expect(sent.querySelectorAll('[data-tone="idle"]').length).toBeGreaterThan(0);
+  });
+
   it("docs/dictation.md section 36: says the home commands go to the user's own Home Assistant once one is set up, and nowhere before", async () => {
     const { backend } = renderApp({
       path: "/settings/privacy",

@@ -94,7 +94,7 @@ describe("Settings · 场景 (docs/dictation.md section 18)", () => {
     expect(within(chat).getByText("wechat")).toBeInTheDocument();
     expect(within(chat).getByTestId("scene-match")).toHaveTextContent("任何窗口");
     expect(within(chat).getByTestId("scene-summary")).toHaveTextContent(
-      "AI 润色 关 · AI 预设：只加标点 · 有补充要求",
+      "AI 润色 关 · 润色预设：只加标点 · 有补充要求",
     );
     expect(chat).toHaveAttribute("data-enabled", "true");
     expect(within(github).getByTestId("scene-match")).toHaveTextContent(
@@ -275,7 +275,7 @@ describe("Settings · 场景 (docs/dictation.md section 18)", () => {
 
     // Every override starts at 跟随全局.
     const overrides = within(editor).getByTestId("scene-editor-overrides");
-    for (const label of ["AI 润色", "AI 预设", "输出方式", "语言", "中文字形"]) {
+    for (const label of ["AI 润色", "润色预设", "输出方式", "语言", "中文字形"]) {
       expect(within(overrides).getByRole("combobox", { name: label })).toHaveDisplayValue(
         "跟随全局",
       );
@@ -368,7 +368,7 @@ describe("Settings · 场景 (docs/dictation.md section 18)", () => {
     await waitFor(() => {
       expect(
         within(within(pane).getByRole("article", { name: "聊天" })).getByTestId("scene-summary"),
-      ).toHaveTextContent("AI 润色 开 · AI 预设：只加标点 · 输出语言：English · en · 有补充要求");
+      ).toHaveTextContent("AI 润色 开 · 润色预设：只加标点 · 输出语言：English · en · 有补充要求");
     });
   });
 
@@ -517,7 +517,7 @@ describe("Settings · 场景 · built-in scenes (docs/dictation.md section 18.10
     expect(within(legal).getByTestId("scene-needs-apps")).toHaveTextContent("添加应用后生效");
     expect(within(legal).getByTestId("scene-match")).not.toHaveTextContent("任何窗口");
     expect(within(legal).getByTestId("scene-summary")).toHaveTextContent(
-      "AI 预设：校对 · 有补充要求",
+      "润色预设：校对 · 有补充要求",
     );
     // 即时聊天 has no pack, so no term line.
     const chat = within(pane).getByRole("article", { name: "即时聊天" });

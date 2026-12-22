@@ -84,7 +84,7 @@ export function LivePreview() {
       {model && (
         <CardGrid role="list" aria-label={t("engines.livePreview.title")}>
           <div role="listitem" data-tier={model.tier} className="flex min-w-0">
-            <ModelCard model={model} />
+            <ModelCard model={model} plain />
           </div>
         </CardGrid>
       )}

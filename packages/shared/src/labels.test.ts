@@ -330,7 +330,7 @@ describe("labels", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("labels dictation phases with elapsed time, insertion route and failure text", () => {
+  it("labels dictation phases with elapsed time, what went in or was copied, and failure text", () => {
     const now = 1_000_000;
     expect(dictationPhaseLabel({ phase: "idle" }, now)).toEqual({ text: "就绪", tone: "idle" });
     expect(
@@ -368,26 +368,26 @@ describe("labels", () => {
       mode: "whole_take" as const,
     };
     expect(dictationPhaseLabel(done, now)).toEqual({
-      text: "已插入 42 字 · 粘贴 · 已润色",
+      text: "已写入 42 字 · 已润色",
       tone: "ok",
     });
     expect(dictationPhaseLabel({ ...done, via: "clipboard", refined: false }, now).text).toBe(
-      "已复制 42 字 · 剪贴板",
+      "已复制 42 字",
     );
     // docs/dictation.md §3.6: a clean-up that was asked for and not used says so.
     expect(
       dictationPhaseLabel({ ...done, refined: false, refine_failure: "rate_limited" }, now).text,
-    ).toBe("已插入 42 字 · 粘贴 · 未润色");
+    ).toBe("已写入 42 字 · 未润色");
     expect(
       dictationPhaseLabel({ ...done, refined: false, refine_failure: "quota" }, now, "en").text,
-    ).toBe("Inserted 42 chars · Paste · not polished");
+    ).toBe("Inserted 42 chars · not polished");
     expect(dictationPhaseLabel({ phase: "failed", message: "没有听到声音" }, now)).toEqual({
       text: "失败 · 没有听到声音",
       tone: "danger",
     });
     expect(
       dictationPhaseLabel({ phase: "failed", message: "粘贴超时", text: "abc" }, now).text,
-    ).toBe("未插入 · 粘贴超时");
+    ).toBe("未写入 · 粘贴超时");
     expect(dictationPhaseLabel({ phase: "cancelled", injected_chars: 0 }, now)).toEqual({
       text: "已取消",
       tone: "idle",
@@ -412,17 +412,17 @@ describe("labels", () => {
     };
     const copied = { ...whole, rest: "今天天气很好。" };
     expect(takePhaseLabel({ phase: copied, kind: "dictation" }, 0)).toEqual({
-      text: "已复制 7 字 · 剪贴板",
+      text: "已复制 7 字",
       tone: "ok",
     });
-    expect(dictationPhaseLabel(copied, 0, "en").text).toBe("Copied 7 chars · Clipboard");
+    expect(dictationPhaseLabel(copied, 0, "en").text).toBe("Copied 7 chars");
     // Without a rest the whole take counts, as before.
-    expect(dictationPhaseLabel(whole, 0).text).toBe("已复制 13 字 · 剪贴板");
+    expect(dictationPhaseLabel(whole, 0).text).toBe("已复制 13 字");
   });
 
   it("labels history outcomes, secrets, routes and formats durations", () => {
     expect(outcomeLabel({ kind: "inserted", via: "paste" })).toEqual({
-      text: "已插入 · 粘贴",
+      text: "已写入",
       tone: "ok",
     });
     // The reason is explained under the history entry, never in the label (docs/dictation.md §4.2).
@@ -437,7 +437,7 @@ describe("labels", () => {
       ),
     ).toEqual({ text: "Copied to clipboard", tone: "warn" });
     expect(outcomeLabel({ kind: "failed", reason: "ASR 401" })).toEqual({
-      text: "失败 · ASR 401",
+      text: "未写入 · ASR 401",
       tone: "danger",
     });
     // docs/dictation.md §28: a paste the field never received says so; one the check could not
@@ -447,17 +447,17 @@ describe("labels", () => {
       tone: "warn",
     });
     expect(outcomeLabel({ kind: "inserted", via: "paste", check: "unconfirmed" })).toEqual({
-      text: "已插入 · 粘贴",
+      text: "已写入",
       tone: "ok",
     });
     expect(outcomeDetailText({ kind: "inserted", via: "paste", check: "unconfirmed" })).toBe(
-      "已插入 · 粘贴 · 未确认是否写入",
+      "已写入 · 粘贴 · 未确认是否写入",
     );
     expect(outcomeDetailText({ kind: "inserted", via: "paste", check: "written" }, "en")).toBe(
       "Inserted · Paste",
     );
     expect(outcomeDetailText({ kind: "inserted", via: "paste", check: "not_written" }, "en")).toBe(
-      "Not written",
+      "Not inserted",
     );
     expect(secretStateLabel({ set: true, source: "builtin" })).toEqual({
       text: "已内置",
@@ -710,7 +710,7 @@ describe("output modes and activation labels (docs/dictation.md §12–§13)", (
     expect(outputModeLabel("whole_take")).toBe("整段输出");
     expect(outputModeLabel("streaming_final")).toBe("边说边识别");
     expect(outputModeLabel("live_inject")).toBe("边说边输入");
-    expect(outputModeDescription("whole_take")).toBe("录音结束后一次性完成识别、润色和插入。");
+    expect(outputModeDescription("whole_take")).toBe("录音结束后一次性完成识别、润色和写入。");
     expect(outputModeDescription("live_inject")).toMatch(/不进行润色/);
     expect(outputModeDescription("streaming_final")).toMatch(/只补最后一句/);
     expect(outputModeLabel("live_inject", "en")).toBe("Type as you speak");
@@ -726,7 +726,7 @@ describe("output modes and activation labels (docs/dictation.md §12–§13)", (
     expect(activationShortcut("toggle")).toBe("按一下听写");
     expect(activationShortcut("hold_or_toggle")).toBe("按住或按一下听写");
     // The hint spells the chord with spaces, whatever the mode.
-    expect(activationHint("hold", "Ctrl+Alt+Space")).toBe("按住 Ctrl Alt Space 说一句，松开即插入");
+    expect(activationHint("hold", "Ctrl+Alt+Space")).toBe("按住 Ctrl Alt Space 说一句，松开即写入");
     expect(activationHint("toggle", "Ctrl+Alt+Space")).toBe(
       "按一下 Ctrl Alt Space 开始，再按一下结束",
     );
@@ -860,11 +860,11 @@ describe("voice edit labels (section 19)", () => {
       refine_ms: 900,
       mode: "whole_take",
     };
-    expect(takePhaseLabel(edit(done), now)).toEqual({ text: "已替换 16 字 · 粘贴", tone: "ok" });
+    expect(takePhaseLabel(edit(done), now)).toEqual({ text: "已替换 16 字", tone: "ok" });
     expect(takePhaseLabel(edit({ ...done, via: "clipboard" }), now).text).toBe(
-      "改写结果已复制 16 字 · 剪贴板",
+      "改写结果已复制 16 字",
     );
-    expect(takePhaseLabel(edit(done), now, "en").text).toBe("Replaced with 16 chars · Paste");
+    expect(takePhaseLabel(edit(done), now, "en").text).toBe("Replaced with 16 chars");
     // The same phases under `dictation` keep their wording (no rewrite, polished suffix).
     expect(takePhaseLabel({ phase: done, kind: "dictation" }, now)).toEqual(
       dictationPhaseLabel(done, now),

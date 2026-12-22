@@ -164,7 +164,7 @@ describe("buildCommands", () => {
       }),
     ).find((i) => i.id === "dictate");
     expect(processing?.disabled).toBe(true);
-    expect(processing?.disabledHint).toBe("上一段录音仍在识别或插入，请稍候");
+    expect(processing?.disabledHint).toBe("上一段录音仍在识别或写入，请稍候");
     // With no history both history actions are disabled with a plain reason.
     const empty = buildCommands(
       deps({ state: { ...backend.peek(), history_recent: [], history_total: 0 } }),

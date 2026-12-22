@@ -172,7 +172,7 @@ describe("Settings · AI 工具接入", () => {
     });
     await user.click(within(write).getByRole("radio", { name: "也可以直接启用规则" }));
     let confirm = screen.getByRole("dialog", { name: "允许外部工具直接启用规则？" });
-    expect(confirm).toHaveTextContent("可能改动插入到其他应用里的文字");
+    expect(confirm).toHaveTextContent("可能改动写入其他应用的文字");
     await user.click(within(confirm).getByRole("button", { name: "取消" }));
     expect(backend.peek().settings.mcp.write).toBe("read_only");
     expect(within(write).getByRole("radio", { name: "只读" })).toBeChecked();

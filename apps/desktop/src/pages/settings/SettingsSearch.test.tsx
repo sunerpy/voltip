@@ -25,14 +25,14 @@ describe("Settings · 搜索", () => {
     const backend = await openSettings();
     await user.click(field());
     expect(field()).toHaveAttribute("aria-expanded", "false");
-    await user.keyboard("插入方式");
+    await user.keyboard("写入位置");
     expect(field()).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByTestId("settings-heading")).toHaveTextContent("搜索结果");
     expect(screen.queryByTestId("settings-content")).toBeNull();
     // No group is lit while the results are shown.
     expect(screen.queryByRole("tab", { selected: true })).toBeNull();
     const [first] = results();
-    expect(first).toHaveTextContent("插入方式");
+    expect(first).toHaveTextContent("写入位置");
     expect(first).toHaveTextContent("说话 › 写入方式");
     expect(first).toHaveTextContent("粘贴到光标处");
     expect(screen.getByTestId("settings-search-count")).toHaveTextContent(`${results().length} 项`);

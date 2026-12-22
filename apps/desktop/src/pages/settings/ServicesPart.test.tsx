@@ -67,7 +67,7 @@ describe("Settings · 服务商与模型", () => {
       backend.simulateQuotaExhausted("asr", NOW + 3_600_000);
     });
     expect(speech).toHaveTextContent(
-      "首选模型 whisper-large-v3-turbo 额度已用完，正在使用候补模型 whisper-large-v3",
+      "首选模型 whisper-large-v3-turbo 额度已用完，正在使用备用模型 whisper-large-v3",
     );
     await act(() => backend.invoke("engines_quota_reset", { kind: "asr" }));
     await user.click(screen.getByTestId("services-link"));

@@ -453,7 +453,7 @@ describe("the service in use", () => {
     });
     await waitFor(() => {
       expect(screen.getByTestId("current-asr")).toHaveTextContent(
-        "当前：Groq · whisper-large-v3（候补）",
+        "当前：Groq · whisper-large-v3（备用）",
       );
     });
   });

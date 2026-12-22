@@ -839,9 +839,7 @@ describe("Settings · 听写 · 剪贴板与窗口切换 (docs/dictation.md sect
     const pane = within(dialog).getByTestId("speak-pane");
     expect(within(pane).getByRole("radio", { name: "恢复原内容" })).toBeChecked();
     expect(within(pane).getByRole("radio", { name: "只复制" })).toBeChecked();
-    expect(
-      within(pane).getByText(/粘贴完成后放回你原来复制的文字、图片或文件/),
-    ).toBeInTheDocument();
+    expect(within(pane).getByText(/之后放回原来的内容，或保留识别结果/)).toBeInTheDocument();
     await user.click(within(pane).getByRole("radio", { name: "保留识别结果" }));
     await waitFor(() => {
       expect(backend.peek().settings.engines).toEqual({
@@ -862,7 +860,7 @@ describe("Settings · 听写 · 剪贴板与窗口切换 (docs/dictation.md sect
   });
 });
 
-describe("Settings · 听写 · 插入确认与结果卡片 (docs/dictation.md section 28)", () => {
+describe("Settings · 听写 · 写入确认与结果卡片 (docs/dictation.md section 28)", () => {
   it("检查文字是否写入 and 识别结果卡片常驻 are on by default, say what they do, and write settings_patch_engines with the rest unchanged", async () => {
     const user = userEvent.setup();
     const { backend } = renderApp({ path: "/settings/dictation" });
@@ -875,7 +873,7 @@ describe("Settings · 听写 · 插入确认与结果卡片 (docs/dictation.md s
     expect(
       within(pane).getByText("只在本机比较输入框前后的变化，不保存、不上传"),
     ).toBeInTheDocument();
-    expect(within(pane).getByText(/结果卡片一直留到你关闭或下一次听写/)).toBeInTheDocument();
+    expect(within(pane).getByText(/结果卡片保留到你关闭或下一次听写/)).toBeInTheDocument();
     await user.click(check);
     await waitFor(() => {
       expect(backend.peek().settings.engines).toEqual({
@@ -902,7 +900,7 @@ describe("Settings · 听写 · 插入确认与结果卡片 (docs/dictation.md s
   });
 });
 
-describe("Settings · 听写 · 插入后提示显示时长 (docs/dictation.md section 2)", () => {
+describe("Settings · 听写 · 写入后提示显示时长 (docs/dictation.md section 2)", () => {
   it("regression (PR #272 review): a saved dwell outside the range shows the time the notice stays", async () => {
     // A settings file edited by hand loads as it is, and the core holds the number to 0.3–10 s. Before
     // 2026-12-02 the page was a select of seven choices, and it showed 「0.3 秒」, its first option,
@@ -913,7 +911,7 @@ describe("Settings · 听写 · 插入后提示显示时长 (docs/dictation.md s
     renderApp({ path: "/settings/dictation", backend });
     const dialog = await screen.findByRole("dialog", { name: "设置" });
     const pane = within(dialog).getByTestId("speak-pane");
-    const dwell = within(pane).getByRole("spinbutton", { name: "插入后提示显示时长" });
+    const dwell = within(pane).getByRole("spinbutton", { name: "写入后提示显示时长" });
     expect(dwell).toHaveValue("10");
     // At the top of the range + is marked unavailable and does nothing; it stays focusable (review
     // of 2026-12-03, NumberField).
@@ -930,11 +928,11 @@ describe("Settings · 听写 · 插入后提示显示时长 (docs/dictation.md s
     const { backend } = renderApp({ path: "/settings/dictation" });
     const dialog = await screen.findByRole("dialog", { name: "设置" });
     const pane = within(dialog).getByTestId("speak-pane");
-    const dwell = within(pane).getByRole("spinbutton", { name: "插入后提示显示时长" });
+    const dwell = within(pane).getByRole("spinbutton", { name: "写入后提示显示时长" });
     expect(dwell).toHaveValue("1.5");
     expect(dwell).toHaveAttribute("data-testid", "dictation-done-dwell");
-    expect(within(pane).getByText(/可设 0\.3–10 秒/)).toBeInTheDocument();
-    expect(within(pane).getByText(/因无法粘贴而留在剪贴板中的文字/)).toBeInTheDocument();
+    expect(within(pane).getByText(/0\.3–10 秒/)).toBeInTheDocument();
+    expect(within(pane).getByText(/其他提示的时长不变/)).toBeInTheDocument();
     const engines = () => backend.peek().settings.engines;
     await user.click(within(pane).getByRole("button", { name: "增加 0.1 秒" }));
     await waitFor(() => {
@@ -1120,7 +1118,7 @@ describe("Settings · 热键", () => {
     expect(within(recorder).getByText("Space")).toBeInTheDocument();
     // The hint under the cards spells the saved chord.
     expect(screen.getByTestId("activation-hint")).toHaveTextContent(
-      "按住 Ctrl Alt Space 说一句，松开即插入",
+      "按住 Ctrl Alt Space 说一句，松开即写入",
     );
   });
 
@@ -1229,7 +1227,7 @@ describe("Settings · 热键", () => {
     expect(document.body.textContent).not.toMatch(/windows_ll_hook|macos_event_tap|单独按住修饰键/);
   });
 
-  it("regression: the hotkey pane says what the hotkey can do in this session, and on pure Wayland gives the shortcut command instead", async () => {
+  it("regression: the hotkey pane says what the hotkey can do in this session where it does not reach every window, and on pure Wayland gives the shortcut command instead", async () => {
     const user = userEvent.setup();
     const copied: string[] = [];
     Object.defineProperty(navigator, "clipboard", {
@@ -1243,11 +1241,23 @@ describe("Settings · 热键", () => {
     });
     const { backend } = renderApp({ path: "/settings/hotkey" });
     await screen.findByTestId("hotkey-recorder");
-    const caps = screen.getByTestId("hotkey-capabilities");
+    // Windows, macOS and X11: the shortcuts work everywhere. The section told Windows users to bind
+    // a command 「在系统或合成器的快捷键设置里」 all the same.
+    expect(screen.queryByTestId("hotkey-capabilities")).toBeNull();
+    const working = backend.peek().hotkey.capabilities;
+    if (working === undefined) throw new Error("no capabilities");
+    // XWayland: only while an X11 window has the focus.
+    act(() => {
+      backend.publish({
+        type: "hotkey",
+        pressed: false,
+        capturing: false,
+        backend: "global-shortcut · Linux · XWayland",
+        capabilities: { ...working, everywhere: false },
+      });
+    });
+    const caps = await screen.findByTestId("hotkey-capabilities");
     expect(within(caps).getByTestId("capability-global")).toHaveTextContent("可用");
-    expect(within(caps).getByTestId("capability-everywhere")).toHaveTextContent(
-      "任何窗口有焦点时都生效",
-    );
     expect(within(caps).getByTestId("capability-hold")).toHaveTextContent("支持");
     act(() => {
       backend.publish({
@@ -1617,7 +1627,7 @@ describe("Settings · 热键", () => {
     const copyLast = screen.getByTestId("copy-last-hotkey-recorder");
     expect(screen.getByText("从选中文字学习")).toBeInTheDocument();
     // docs/dictation.md §35 (2026-11-25): the caret left in the change is enough.
-    expect(screen.getByText(/把光标留在改过的地方，或选中改好的文字/)).toBeInTheDocument();
+    expect(screen.getByText(/光标留在原处或选中改好的文字/)).toBeInTheDocument();
     expect(screen.getByTestId("learn-hotkey-status")).toHaveTextContent("未设置");
     expect(screen.queryByRole("button", { name: "清除 · 从选中文字学习" })).toBeNull();
     // One recorder at a time.
@@ -1675,9 +1685,7 @@ describe("Settings · 热键", () => {
     const learn = screen.getByTestId("learn-hotkey-recorder");
     // The shortcuts of the other actions are under 更多选项.
     await user.click(screen.getByTestId("keys-advanced").querySelector("summary") as HTMLElement);
-    expect(
-      screen.getByText(/Voltip 识别后交给你在「智能家居」中设置的 Home Assistant/),
-    ).toBeVisible();
+    expect(screen.getByText(/说一句话控制 Home Assistant/)).toBeVisible();
     expect(screen.getByTestId("home-hotkey-status")).toHaveTextContent("未设置");
     // No Home Assistant set up yet: the row says where to set one up.
     expect(
@@ -1744,8 +1752,18 @@ describe("Settings · 热键", () => {
     await screen.findByTestId("home-hotkey-recorder");
     expect(screen.getByTestId("home-hotkey-status")).toHaveTextContent("已生效");
     expect(screen.queryByText(/需要先在「设置 › 连接」的「智能家居」中填写/)).toBeNull();
-    // The session's command for the home key, next to the other two.
-    expect(screen.getByTestId("capability-command")).toHaveTextContent(
+    // The session's command for the home key, next to the other two, where the shortcuts do not reach
+    // every window.
+    const { capabilities, ...status } = backend.peek().hotkey;
+    if (capabilities === undefined) throw new Error("no capabilities");
+    act(() => {
+      backend.publish({
+        type: "hotkey",
+        ...status,
+        capabilities: { ...capabilities, everywhere: false },
+      });
+    });
+    expect(await screen.findByTestId("capability-command")).toHaveTextContent(
       "voltip-desktop --home-toggle",
     );
   });
@@ -1872,6 +1890,26 @@ describe("Settings · 热键", () => {
       expect(saved()).toEqual([["en"], "en"]);
     });
     expect(within(row).getByRole("button", { name: /^移除 English/ })).toBeDisabled();
+  });
+
+  it("regression: the target languages read as a quiet list: rounded like the rows, by name alone, removed with a muted ×", async () => {
+    // Square corners, a red 「移除」 on every row and 「English · en」, while the home page says English.
+    renderApp({ path: "/settings/hotkey" });
+    const row = await screen.findByTestId("translate-targets");
+    const list = within(row).getByRole("list");
+    expect(list).toHaveClass("rounded-inner");
+    expect(within(list).getAllByRole("listitem")[0]).toHaveTextContent(/^English$/);
+    const remove = within(list).getByRole("button", { name: "移除 English" });
+    expect(remove).toHaveClass("text-fg-muted");
+    expect(remove).toHaveTextContent("");
+  });
+
+  it("regression: the preview model's card under 实时预览 names no catalogue id", async () => {
+    // 「zipformer-stream-zh-en · Zipformer 流式」 belongs to the model library.
+    renderApp({ path: "/settings/hotkey" });
+    const live = await screen.findByTestId("live-preview");
+    expect(live).not.toHaveTextContent("zipformer-stream-zh-en");
+    expect(within(live).getByRole("button", { name: "下载" })).toBeInTheDocument();
   });
 
   it("docs/dictation.md section 39.5: 推荐按键 changes the keys alone and says when they are in use", async () => {

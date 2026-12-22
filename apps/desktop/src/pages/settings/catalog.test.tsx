@@ -20,16 +20,25 @@ import { renderApp } from "../../test/render";
 const zh = createTranslator("zh-CN");
 const DESKTOP = SETTINGS_CATALOG.filter((e) => e.platforms.includes("desktop"));
 
-/** A core with everything a page can show: both sources at once, the shortcut's threshold and a proxy
- *  of its own, on the mock's desktop with a shortcut command and the built-in service. */
+/** A core with everything a page can show: both sources at once, the shortcut's threshold, a proxy
+ *  of its own and a session whose shortcuts do not reach every window, on the mock's desktop with
+ *  the built-in service. */
 function everything() {
-  return new MockBackend({
+  const backend = new MockBackend({
     settings: {
       activation: "hold_or_toggle",
       recording: { ...defaultRecordingSettings(), source: "mixed" },
       proxy: { mode: "manual", server: "http://127.0.0.1:7890", username: null, no_proxy: "" },
     },
   });
+  const { hotkey } = backend.peek();
+  if (hotkey.capabilities)
+    backend.publish({
+      type: "hotkey",
+      ...hotkey,
+      capabilities: { ...hotkey.capabilities, everywhere: false },
+    });
+  return backend;
 }
 
 /** Where an entry's row is, without the row itself; one key per page. */
@@ -155,8 +164,8 @@ describe("the settings catalogue and the pages", () => {
     ]);
     expect(twice(controlsAt)).toEqual([
       // The fallback form of either service, and the port of either local server.
-      ["额度用完后改用其他模型", "/speech", "/ai"],
-      ["服务出错时也改用候补", "/speech", "/ai"],
+      ["额度用完后改用备用模型", "/speech", "/ai"],
+      ["服务出错时也改用备用模型", "/speech", "/ai"],
       ["服务商", "/speech", "/ai"],
       ["模型", "/speech", "/ai"],
       ["端口", "/settings/connect/service", "/settings/connect/mcp"],

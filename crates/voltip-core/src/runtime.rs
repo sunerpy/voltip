@@ -1451,10 +1451,10 @@ fn check_http_url(url: &str) -> Result<(), String> {
 fn check_fallback_models(kind: ServiceKind, fallback: &FallbackSettings, library: Option<&[crate::models::ModelState]>) -> Result<(), CoreError> {
     let field = |i: usize| format!("{}_fallback.models[{i}]", kind_name(kind));
     if fallback.models.len() > MAX_FALLBACK_MODELS {
-        return Err(CoreError::Invalid(format!("{}_fallback: 最多 {MAX_FALLBACK_MODELS} 个候补模型", kind_name(kind))));
+        return Err(CoreError::Invalid(format!("{}_fallback: 最多 {MAX_FALLBACK_MODELS} 个备用模型", kind_name(kind))));
     }
     for (i, entry) in fallback.models.iter().enumerate() {
-        let refused = || CoreError::Invalid(format!("{}: {} 不能作为候补模型", field(i), entry.provider.as_str()));
+        let refused = || CoreError::Invalid(format!("{}: {} 不能作为备用模型", field(i), entry.provider.as_str()));
         if !entry.provider.spec().offers(kind) || (entry.provider == ProviderId::Local && (kind != ServiceKind::Asr || library.is_none())) {
             return Err(refused());
         }
@@ -2404,7 +2404,7 @@ impl Runtime {
         // block the window saves carries it): only a new one is checked, and here rather than in
         // `check_engines`, which imports and 重新识别 on other models run on the saved settings.
         if engines.done_dwell_ms != self.settings.engines.done_dwell_ms && !(MIN_DONE_DWELL_MS..=MAX_DONE_DWELL_MS).contains(&engines.done_dwell_ms) {
-            return Err(CoreError::Invalid(format!("done_dwell_ms: 插入后提示显示时长须在 {MIN_DONE_DWELL_MS}–{MAX_DONE_DWELL_MS} 毫秒之间")));
+            return Err(CoreError::Invalid(format!("done_dwell_ms: 写入后提示显示时长须在 {MIN_DONE_DWELL_MS}–{MAX_DONE_DWELL_MS} 毫秒之间")));
         }
         // docs/dictation.md §21.7: a new output language is a language code or `source`. A saved
         // one stays, for the same reason as the dwell (a hand-edited file runs as 跟随原文).

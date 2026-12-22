@@ -646,7 +646,7 @@ interface StandIn {
 /** Mirrors `fallback_plan` + `FallbackPlan::status` without a ledger (docs/dictation.md §3.5,
  *  §3.14): one row per settings entry, its problem or why it is skipped; `selected` is the model in
  *  use when it is ready. With recognition on this device (`onDevice`) every service is left out,
- *  and the chain runs only with 服务出错时也改用候补 on and a model of this device ready. */
+ *  and the chain runs only with 服务出错时也改用备用模型 on and a model of this device ready. */
 function fallbackStatus(
   kind: ServiceKind,
   input: EngineResolveInput,

@@ -66,7 +66,7 @@ describe("Settings · 隐私与数据 · 备份 (docs/dictation.md section 4.6)"
       `${counts.history} 条`,
     );
     expect(within(dialog).getByTestId("backup-part-scenes")).toHaveTextContent("1 个");
-    for (const name of ["历史记录", "词典", "规则", "场景", "AI 预设"]) {
+    for (const name of ["历史记录", "词典", "规则", "场景", "润色预设"]) {
       expect(within(dialog).getByRole("switch", { name })).toHaveAttribute("aria-checked", "true");
     }
     expect(backend.peek().dictionary).toEqual([]);
@@ -168,7 +168,7 @@ describe("Settings · 隐私与数据 · 备份 (docs/dictation.md section 4.6)"
     backend.simulateBackupFile(sampleBackup(NOW));
     renderApp({ path: "/settings/data", backend });
     let dialog = await openImport(user);
-    for (const name of ["词典", "规则", "场景", "AI 预设"]) {
+    for (const name of ["词典", "规则", "场景", "润色预设"]) {
       await user.click(within(dialog).getByRole("switch", { name }));
     }
     await user.click(within(dialog).getByRole("radio", { name: "替换" }));

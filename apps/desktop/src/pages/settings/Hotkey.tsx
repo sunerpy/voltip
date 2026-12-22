@@ -241,7 +241,10 @@ export function SoloKeyRow({
             ? { tone: "ok" as const, text: t("settings.hotkey.solo.pressed") }
             : { tone: "ok" as const, text: t("settings.hotkey.solo.watching") }
           : { tone: "idle" as const, text: t("settings.hotkey.solo.waiting") };
-  const notes = soloKeyNotes(soloKey, platform, status.capabilities?.everywhere ?? true, t);
+  const notes = [
+    ...(soloKey === null ? [] : [t("settings.hotkey.solo.otherKeys")]),
+    ...soloKeyNotes(soloKey, platform, status.capabilities?.everywhere ?? true, t),
+  ];
   const recovered =
     watching && error === undefined && status.solo_recovered_at !== undefined
       ? t("settings.hotkey.solo.recovered", {

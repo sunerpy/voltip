@@ -541,7 +541,7 @@ describe("Home page", () => {
       ["润色耗时", "210 ms"],
       ["识别模型", "Qwen3-ASR-1.7B"],
       ["润色模型", "qwen3.8-27b"],
-      ["结果去向", "已插入 · 粘贴"],
+      ["结果去向", "已写入 · 粘贴"],
     ]);
   });
 
@@ -854,7 +854,7 @@ describe("Home page", () => {
         await vi.advanceTimersByTimeAsync(MOCK_REFINE_MS);
       });
       expect(screen.getByTestId("home-phase")).toHaveTextContent(
-        `已插入 ${MOCK_DICTATION_TEXT.length} 字 · 粘贴 · 已润色`,
+        `已写入 ${MOCK_DICTATION_TEXT.length} 字 · 已润色`,
       );
       expect(screen.getByRole("button", { name: "已完成，再次录音" })).toBeEnabled();
       // The result landed in history: the list, the statistics and the sidebar count all moved.
@@ -906,7 +906,7 @@ describe("Home page", () => {
         await vi.advanceTimersByTimeAsync(MOCK_REFINE_MS + MOCK_FINALIZE_MS);
       });
       expect(screen.getByTestId("home-phase")).toHaveTextContent(
-        `已替换 ${Array.from(MOCK_EDIT_TEXT).length} 字 · 粘贴`,
+        `已替换 ${Array.from(MOCK_EDIT_TEXT).length} 字`,
       );
       const rows = await recentRows();
       const newest = firstRow(rows);
@@ -1196,7 +1196,7 @@ describe("Home page", () => {
     expect(await screen.findByTestId("home-stats-empty")).toHaveTextContent("暂无记录");
     expect(screen.getByTestId("home-recent").querySelectorAll("[data-recent-row]")).toHaveLength(0);
     expect(within(screen.getByTestId("home-recent")).getByText("暂无记录")).toBeInTheDocument();
-    expect(screen.getByText("按住 Ctrl Alt Space 说一句，松开即插入")).toBeInTheDocument();
+    expect(screen.getByText("按住 Ctrl Alt Space 说一句，松开即写入")).toBeInTheDocument();
     expect(await screen.findByText("Fifine K669 USB Microphone")).toBeInTheDocument();
   });
 
@@ -1248,7 +1248,7 @@ describe("Home page", () => {
       backend.publish({ type: "settings", ...backend.peek().settings, activation: "hold" });
     });
     await waitFor(() => expect(hint).toHaveTextContent(/^松开即结束，文字会写到/));
-    expect(screen.getByText("按住 Ctrl Alt Space 说一句，松开即插入")).toBeInTheDocument();
+    expect(screen.getByText("按住 Ctrl Alt Space 说一句，松开即写入")).toBeInTheDocument();
   });
 
   it("the guide says the text is only copied when the output mode is the clipboard", async () => {
@@ -1331,8 +1331,8 @@ describe("Home page", () => {
     await untilReady();
     const card = screen.getByTestId("home-engine");
     expect(within(card).getByTestId("home-engine-preset")).toHaveTextContent("校对");
-    await user.click(within(card).getByRole("button", { name: "AI 预设：校对" }));
-    const menu = within(card).getByRole("menu", { name: "AI 预设" });
+    await user.click(within(card).getByRole("button", { name: "润色预设：校对" }));
+    const menu = within(card).getByRole("menu", { name: "润色预设" });
     expect(
       within(menu)
         .getAllByRole("menuitemradio")
@@ -1352,7 +1352,7 @@ describe("Home page", () => {
     await waitFor(() => {
       expect(backend.peek().settings.engines.refine_preset).toBe(weekly.id);
     });
-    expect(within(card).getByRole("button", { name: "AI 预设：周报" })).toBeInTheDocument();
+    expect(within(card).getByRole("button", { name: "润色预设：周报" })).toBeInTheDocument();
     expect(within(card).getByTestId("home-engine-preset")).toHaveTextContent("周报");
     expect(within(card).getByTestId("home-engine-preset")).toHaveAttribute("data-user-text");
     // With AI polish off the menu stays and says so on hover.
@@ -1360,12 +1360,12 @@ describe("Home page", () => {
     await waitFor(() => {
       expect(backend.peek().engines.refine_enabled).toBe(false);
     });
-    expect(within(card).getByRole("button", { name: "AI 预设：周报" })).toHaveAttribute(
+    expect(within(card).getByRole("button", { name: "润色预设：周报" })).toHaveAttribute(
       "title",
       "AI 润色 关",
     );
     // 管理预设… opens the presets of the AI 模型 page.
-    await user.click(within(card).getByRole("button", { name: "AI 预设：周报" }));
+    await user.click(within(card).getByRole("button", { name: "润色预设：周报" }));
     await user.click(within(card).getByRole("menuitem", { name: "管理预设…" }));
     expect(await screen.findByTestId("presets-section")).toBeInTheDocument();
   });

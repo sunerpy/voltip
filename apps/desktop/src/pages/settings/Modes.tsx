@@ -7,7 +7,7 @@ import {
   aiServiceMissing,
   modeKeysOf,
   moveEntry,
-  outputLanguageName,
+  outputLanguageShortName,
   withoutTarget,
 } from "@voltip/shared";
 import {
@@ -181,7 +181,7 @@ function TargetsRow() {
   const { backend } = useBackend();
   const { t } = useI18n();
   const { translate_targets: targets, translate_target: current } = useUiState().settings;
-  const name = (code: string) => outputLanguageName(code, t);
+  const name = (code: string) => outputLanguageShortName(code, t);
   const save = (next: { targets: string[]; current: string }) => {
     void backend.invoke("settings_set_translate_targets", next);
   };
@@ -207,7 +207,7 @@ function TargetsRow() {
         />
       </StatusRow>
       <ol
-        className="flex flex-col divide-y divide-border rounded-md border border-border"
+        className="flex flex-col divide-y divide-border overflow-hidden rounded-inner border border-border bg-float"
         aria-label={t("settings.hotkey.modes.targetsList")}>
         {targets.map((code, i) => (
           // The user's own list, marked as a whole: the buttons' names carry the language's, too.
@@ -232,17 +232,14 @@ function TargetsRow() {
                 save({ targets: moveEntry(targets, i, 1), current });
               }}
             />
-            <Button
-              size="sm"
-              variant="text-danger"
-              icon="trash"
-              aria-label={t("settings.hotkey.modes.targetRemove", { name: name(code) })}
+            <IconButton
+              icon="close"
+              label={t("settings.hotkey.modes.targetRemove", { name: name(code) })}
               disabled={targets.length === 1}
               onClick={() => {
                 save(withoutTarget(targets, current, code));
-              }}>
-              {t("settings.hotkey.modes.targetRemoveShort")}
-            </Button>
+              }}
+            />
           </li>
         ))}
       </ol>

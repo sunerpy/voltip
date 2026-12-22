@@ -100,6 +100,9 @@ function useLibraryOrder(
 
 export interface ModelCardProps {
   model: ModelState;
+  /** Outside the library: the name, the languages and the size, without the catalogue's id and the
+   *  engine (the id is the card's tooltip). */
+  plain?: boolean;
 }
 
 /** One catalogue model: name · engine · state badge, languages / size / description, the progress
@@ -108,7 +111,7 @@ export interface ModelCardProps {
  *  delete for installed files. The streaming preview model gets no 使用此模型: it is not a
  *  recognition model (`modelAction` → `installed`). Names come from the core under zh-CN and
  *  from the dictionary by id under en (`modelDisplayName`). */
-export function ModelCard({ model }: ModelCardProps) {
+export function ModelCard({ model, plain = false }: ModelCardProps) {
   const { backend } = useBackend();
   const shell = useShell();
   const { t, locale } = useI18n();
@@ -231,8 +234,8 @@ export function ModelCard({ model }: ModelCardProps) {
   return (
     <OptionCard
       icon="cpu"
-      title={name}
-      subtitle={`${model.id} · ${engineLabel}`}
+      title={plain ? <span title={model.id}>{name}</span> : name}
+      subtitle={plain ? undefined : `${model.id} · ${engineLabel}`}
       aria-label={name}
       selected={model.active}
       className="min-w-0 flex-1"
@@ -264,7 +267,7 @@ export function ModelCard({ model }: ModelCardProps) {
         </>
       }>
       <div className="flex flex-wrap gap-1.5">
-        <Badge>{engineLabel}</Badge>
+        {!plain && <Badge>{engineLabel}</Badge>}
         <Badge title={languages.title}>{languages.text}</Badge>
         <Badge>{size}</Badge>
       </div>

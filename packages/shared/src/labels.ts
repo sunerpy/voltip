@@ -694,7 +694,7 @@ function phaseLabel(
           text: translate(
             locale,
             phase.via === "paste" ? "dictation.edit.donePaste" : "dictation.edit.doneClipboard",
-            { n: phase.chars, via: viaLabel(phase.via, locale) },
+            { n: phase.chars },
           ),
           tone: "ok",
         };
@@ -707,7 +707,6 @@ function phaseLabel(
               // §12, §14.3: after 边说边输入 typed sentences, only the rest was copied; the pill
               // counts it too (`doneChars`).
               n: phase.rest === undefined ? phase.chars : Array.from(phase.rest).length,
-              via: viaLabel(phase.via, locale),
             },
           ) +
           (phase.refined
@@ -816,7 +815,7 @@ export function activationShortcut(
 }
 
 /** The one-sentence how-to with the chord spelled out (`Ctrl Alt Space`), e.g. the empty states:
- *  `按住 Ctrl Alt Space 说一句，松开即插入` / `按一下 … 开始，再按一下结束` / `按住 … 说话，短按锁定`. */
+ *  `按住 Ctrl Alt Space 说一句，松开即写入` / `按一下 … 开始，再按一下结束` / `按住 … 说话，短按锁定`. */
 export function activationHint(
   activation: Activation,
   hotkey: string,
@@ -1218,18 +1217,15 @@ export function phoneHistoryText(
   return { views, shown, text };
 }
 
-/** History row outcome: `已插入 · 粘贴`, `仅剪贴板 · <reason>`, `失败 · <reason>`; a paste the
- *  field never received is `没有写进去` (docs/dictation.md §28). */
+/** History row outcome: `已写入`, `已复制到剪贴板`, `未写入 · <reason>`; a paste the field never
+ *  received is `未写入` (docs/dictation.md §28). */
 export function outcomeLabel(outcome: HistoryOutcome, locale: Locale = DEFAULT_LOCALE): Labelled {
   switch (outcome.kind) {
     case "inserted":
       if (outcome.check === "not_written") {
         return { text: translate(locale, "insertCheck.notWritten"), tone: "warn" };
       }
-      return {
-        text: translate(locale, "outcome.inserted", { via: viaLabel(outcome.via, locale) }),
-        tone: "ok",
-      };
+      return { text: translate(locale, "outcome.inserted"), tone: "ok" };
     case "clipboard":
       // The reason is explained under the entry (docs/dictation.md §4.2), never in the label.
       return { text: translate(locale, "outcome.clipboard"), tone: "warn" };
@@ -1243,14 +1239,17 @@ export function outcomeLabel(outcome: HistoryOutcome, locale: Locale = DEFAULT_L
   }
 }
 
-/** The outcome in an entry's details: the row's label, and for a paste the insert check could not
- *  confirm (docs/dictation.md §28) `· 未确认是否写入` — it counts as inserted everywhere else. */
+/** The outcome in an entry's details: the row's label with the way it went in (`已写入 · 粘贴`), and
+ *  for a paste the insert check could not confirm (docs/dictation.md §28) `· 未确认是否写入` — it
+ *  counts as inserted everywhere else. */
 export function outcomeDetailText(
   outcome: HistoryOutcome,
   locale: Locale = DEFAULT_LOCALE,
 ): string {
-  const label = outcomeLabel(outcome, locale).text;
-  return outcome.kind === "inserted" && outcome.check === "unconfirmed"
+  if (outcome.kind !== "inserted" || outcome.check === "not_written")
+    return outcomeLabel(outcome, locale).text;
+  const label = translate(locale, "outcome.insertedVia", { via: viaLabel(outcome.via, locale) });
+  return outcome.check === "unconfirmed"
     ? `${label} · ${translate(locale, "insertCheck.unconfirmed")}`
     : label;
 }

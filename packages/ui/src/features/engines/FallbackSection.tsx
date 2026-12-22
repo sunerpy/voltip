@@ -67,12 +67,12 @@ export interface FallbackSectionProps {
   kind: ServiceKind;
   /** Extra classes for the switch (the phone's touch size). */
   toggleClassName?: string;
-  /** 服务出错时也改用候补 and the models of this computer in the recognition chain
+  /** 服务出错时也改用备用模型 and the models of this computer in the recognition chain
    *  (docs/dictation.md §3.14): the desktop's pages; the phone offers neither. */
   outage?: boolean;
 }
 
-/** 额度用完后改用其他模型 (docs/dictation.md §3.5) for one service: the switch, the chain — the
+/** 额度用完后改用备用模型 (docs/dictation.md §3.5) for one service: the switch, the chain — the
  *  selected model first, then the fallback models in order with what became of each (in use,
  *  available, out of quota until a time, a provider problem, skipped) — moving and removing them,
  *  adding one (a provider offering the service, one of its models), 重新检查 once a model ran out,

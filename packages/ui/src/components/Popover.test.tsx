@@ -172,14 +172,14 @@ describe("Popover", () => {
       <Popover trigger="AI 润色" label="AI 润色" panel>
         <Menu
           trigger="校对"
-          label="AI 预设"
+          label="润色预设"
           sections={[{ items: [{ kind: "action", id: "manage", label: "管理预设…" }] }]}
           onSelect={vi.fn()}
         />
       </Popover>,
     );
     await user.click(screen.getByRole("button", { name: "AI 润色" }));
-    await user.click(screen.getByRole("button", { name: "AI 预设" }));
+    await user.click(screen.getByRole("button", { name: "润色预设" }));
     expect(screen.getByRole("menu")).toBeInTheDocument();
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("menu")).toBeNull();

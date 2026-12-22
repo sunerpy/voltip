@@ -106,7 +106,7 @@ describe("Rules page", () => {
       ["替换", "72px"],
     ] as const)
       expect(screen.getByRole("columnheader", { name }).style.minWidth).toBe(width);
-    await user.click(screen.getByRole("button", { name: /新规则/ }));
+    await user.click(screen.getByRole("button", { name: /新建规则/ }));
     await user.click(screen.getByRole("button", { name: /运行/ }));
     expect(fixedSizeOffenders(page)).toEqual([]);
     expect(page.textContent).not.toMatch(/bridge|Bridge|MCP/);
@@ -139,7 +139,7 @@ describe("Rules page", () => {
     const backend = seeded();
     renderApp({ path: "/rules", backend });
     await screen.findByRole("table", { name: "规则" });
-    await user.click(screen.getByRole("button", { name: /新规则/ }));
+    await user.click(screen.getByRole("button", { name: /新建规则/ }));
     const editor = screen.getByTestId("rule-editor");
     expect(within(editor).getByTestId("draft-status")).toHaveTextContent("名称不能为空");
     await user.type(within(editor).getByLabelText("名称"), "git push");
@@ -248,7 +248,7 @@ describe("Rules page", () => {
         .map((li) => li.textContent),
     ).toEqual(["1git push×1", "2PR 编号×1"]);
     // A draft being edited takes part while the switch is on, named as unsaved.
-    await user.click(screen.getByRole("button", { name: /新规则/ }));
+    await user.click(screen.getByRole("button", { name: /新建规则/ }));
     const editor = screen.getByTestId("rule-editor");
     await user.type(within(editor).getByLabelText("名称"), "嗯");
     await user.type(within(editor).getByLabelText("匹配"), "嗯，");

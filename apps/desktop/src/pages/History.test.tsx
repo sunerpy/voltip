@@ -239,7 +239,7 @@ describe("History page", () => {
 
   it("regression: the log grows with the window instead of stopping at 360 px, and a row's model, time and result read whole on hover", async () => {
     // User feedback 2026-09-29 (plan 1.6): at 1440 px the 360 px log cut 「Qwen3-ASR-1.7B · 622 ms ·
-    // 已插入 · 粘贴」 to 「Qwen3-ASR-1.7B · 622 ms · 已…」 with the detail pane half empty.
+    // 已写入」 to 「Qwen3-ASR-1.7B · 622 ms · 已…」 with the detail pane half empty.
     renderApp({ path: "/history" });
     const page = await screen.findByTestId("page-history");
     expect(page.querySelector(".grid")?.className).not.toContain("360px");
@@ -275,7 +275,7 @@ describe("History page", () => {
     expect(screen.getByText(/总计 622 ms/)).toBeInTheDocument();
     expect(screen.getByText("Qwen/Qwen3-ASR-1.7B")).toBeInTheDocument();
     expect(screen.getByText("qwen/qwen3.8-27b")).toBeInTheDocument();
-    expect(screen.getAllByText("已插入 · 粘贴").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("已写入").length).toBeGreaterThan(0);
     // No sample chips, no phase talk, no controls that pretend.
     const page = screen.getByTestId("page-history");
     expect(page.textContent).not.toMatch(/第二阶段|示例|sqlite/);
@@ -407,7 +407,7 @@ describe("History page", () => {
       "延录 150 ms",
       "识别 640 ms",
       "润色 820 ms",
-      "插入 45 ms",
+      "写入 45 ms",
       "总计 6,100 ms",
     ]) {
       expect(timeline).toHaveTextContent(step);
@@ -622,7 +622,7 @@ describe("History page", () => {
         within(screen.getByRole("list", { name: "听写记录" })).getAllByRole("listitem"),
       ).toHaveLength(1 + 2);
     });
-    await user.click(screen.getByRole("radio", { name: "未插入" }));
+    await user.click(screen.getByRole("radio", { name: "未写入" }));
     // The clipboard row says so in two words; its reason is only in the entry's note.
     const unsent = screen.getByRole("list", { name: "听写记录" });
     expect(await within(unsent).findByText("已复制到剪贴板")).toBeInTheDocument();
@@ -632,7 +632,7 @@ describe("History page", () => {
         .some((meta) => meta.textContent.endsWith("· 已复制到剪贴板")),
     ).toBe(true);
     expect(within(unsent).queryByText(/目标窗口没有焦点/)).toBeNull();
-    expect(screen.getByText(/失败 · 目标窗口已丢失/)).toBeInTheDocument();
+    expect(screen.getByText(/未写入 · 目标窗口已关闭/)).toBeInTheDocument();
     await user.click(screen.getByRole("radio", { name: "已收藏" }));
     await user.click(await screen.findByText(/返回值类型改成/));
     expect(screen.getByRole("radio", { name: "润色后" })).toBeInTheDocument();
@@ -656,10 +656,10 @@ describe("History page", () => {
     await user.click(screen.getByRole("button", { name: "复制" }));
     expect(writeText).toHaveBeenCalledWith(expect.stringContaining("option string"));
     expect(await screen.findByText(/已复制到剪贴板 · \d+ 字/)).toBeInTheDocument();
-    // An unrefined entry offers 插入文本 instead of 润色后 and its timing bar says so.
+    // An unrefined entry offers 写入文本 instead of 润色后 and its timing bar says so.
     await user.click(screen.getByRole("radio", { name: "全部" }));
     await user.click(screen.getByText(/attach the latency report/));
-    expect(screen.getByRole("radio", { name: "插入文本" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "写入文本" })).toBeInTheDocument();
     expect(screen.getByText(/润色 — · 未启用/)).toBeInTheDocument();
     expect(screen.getByText("未润色")).toBeInTheDocument();
     expect(screen.queryByTestId("history-detail-preset")).toBeNull();
@@ -769,7 +769,7 @@ describe("History page", () => {
     expect(screen.getAllByText("在任意一条上点 ★ 收藏。").length).toBeGreaterThan(0);
     await user.click(screen.getAllByRole("radio", { name: "全部" }).at(-1) as HTMLElement);
     expect(screen.getAllByText("未记录耗时").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("已插入 · 剪贴板").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("已写入").length).toBeGreaterThan(0);
   });
 
   it("regression: streaming rows carry a mode badge (边说边识别 / 边说边打字) while whole takes stay quiet, and the detail shows the streaming fallback reason (docs/dictation.md §12)", async () => {

@@ -426,7 +426,7 @@ describe("History · an imported entry", () => {
     const backend = core({ history: [imported()] });
     renderApp({ path: "/history", backend });
     expect(await screen.findByText("耗时 · 导入这个文件")).toBeInTheDocument();
-    expect(screen.queryByText("耗时 · 从结束录音到插入")).toBeNull();
+    expect(screen.queryByText("耗时 · 从结束录音到写入")).toBeNull();
   });
 
   it("without polished segments offers no subtitle choice and sends none", async () => {

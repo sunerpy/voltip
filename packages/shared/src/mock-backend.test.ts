@@ -809,7 +809,7 @@ describe("MockBackend dictation pipeline (docs/dictation.md §2)", () => {
     expect(backend.peek().settings.engines.done_dwell_ms).toBe(3500);
   });
 
-  it("docs/dictation.md §2: 插入后提示显示时长 sets how long a paste and 重新识别 stay, takes 0.3–10 s, and leaves a cancel alone", async () => {
+  it("docs/dictation.md §2: 写入后提示显示时长 sets how long a paste and 重新识别 stay, takes 0.3–10 s, and leaves a cancel alone", async () => {
     const backend = new MockBackend({
       now: () => clock,
       history: [],
@@ -826,7 +826,7 @@ describe("MockBackend dictation pipeline (docs/dictation.md §2)", () => {
     expect(events).toEqual(
       Array.from({ length: 4 }, () => ({
         type: "error",
-        message: "done_dwell_ms: 插入后提示显示时长须在 300–10000 毫秒之间",
+        message: "done_dwell_ms: 写入后提示显示时长须在 300–10000 毫秒之间",
       })),
     );
     expect(backend.peek().settings.engines.done_dwell_ms).toBe(DEFAULT_DONE_DWELL_MS);
@@ -1428,7 +1428,7 @@ describe("MockBackend dictation pipeline (docs/dictation.md §2)", () => {
     backend.destroy();
   });
 
-  it("docs/dictation.md §28: a paste take carries its insert check; 没有写进去 is a card, a copy is never checked", async () => {
+  it("docs/dictation.md §28: a paste take carries its insert check; 未写入 is a card, a copy is never checked", async () => {
     const backend = new MockBackend({ now: () => clock, history: [], insertCheck: "not_written" });
     const take = async () => {
       await backend.invoke("dictation_start");
@@ -4033,7 +4033,7 @@ describe("MockBackend scenes and context (docs/dictation.md section 18)", () => 
       "场景要求「边说边识别」，但说话时没有识别结果（实时预览已关闭或「实时预览」模型未下载），本次按整段输出处理",
     );
     expect(mockSceneModeFallback("live_inject", "stand_in")).toBe(
-      "场景要求「边说边输入」，但当前使用的候补模型只能整段识别，本次按整段输出处理",
+      "场景要求「边说边输入」，但当前使用的备用模型只能整段识别，本次按整段输出处理",
     );
     expect(mockSceneModeFallback("live_inject", "no_streaming")).toBe(
       "场景要求「边说边输入」，但此设备不支持实时识别，本次按整段输出处理",
@@ -4078,7 +4078,7 @@ describe("MockBackend scenes and context (docs/dictation.md section 18)", () => 
     expect(standIn.peek().engines).toMatchObject({ live_ready: false, live_source: "local" });
     expect(await noteOf(standIn, "live_inject")).toEqual([
       "whole_take",
-      "场景要求「边说边输入」，但当前使用的候补模型只能整段识别，本次按整段输出处理",
+      "场景要求「边说边输入」，但当前使用的备用模型只能整段识别，本次按整段输出处理",
     ]);
     // A fallback model stands in for the built-in service (2026-11-24) and nothing previews: the
     // note names the fallback model too, not the preview (the core's `SceneFallback::StandIn`).
@@ -4101,7 +4101,7 @@ describe("MockBackend scenes and context (docs/dictation.md section 18)", () => 
     expect(builtIn.peek().engines).toMatchObject({ live_ready: false, live_source: "cloud" });
     expect(await noteOf(builtIn, "streaming_final")).toEqual([
       "whole_take",
-      "场景要求「边说边识别」，但当前由候补模型代替内置服务，本次按整段输出处理",
+      "场景要求「边说边识别」，但当前由备用模型代替内置服务，本次按整段输出处理",
     ]);
     // The review of the MedASR branch, 2026-11-30: on a local model that takes whole recordings
     // only (§10.10) the note named a fallback model, while the core named the device; both name

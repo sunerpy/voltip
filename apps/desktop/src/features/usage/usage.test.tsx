@@ -354,7 +354,7 @@ describe("usage of the built-in service (docs/dictation.md section 27)", () => {
       renderApp({ backend });
       const notice = await screen.findByTestId("usage-notice-asr_out");
       expect(backend.peek().engines.asr_fallback?.in_use).toBe(true);
-      expect(notice).toHaveTextContent(/在此之前由候补模型 qwen3-asr-flash 识别/);
+      expect(notice).toHaveTextContent(/在此之前由备用模型 qwen3-asr-flash 识别/);
       expect(screen.queryByTestId("home-usage-out")).toBeNull();
       expect(screen.queryByTestId("usage-use-local")).toBeNull();
       expect(screen.getByTestId("home-readiness")).toHaveTextContent("可以开始听写");

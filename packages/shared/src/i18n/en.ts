@@ -323,8 +323,8 @@ export const en: Messages = {
       inserting: "Inserting…",
       commanding: "Sending to Home Assistant…",
     },
-    donePaste: "Inserted {n} chars · {via}",
-    doneClipboard: "Copied {n} chars · {via}",
+    donePaste: "Inserted {n} chars",
+    doneClipboard: "Copied {n} chars",
     refinedSuffix: " · polished",
     notRefinedSuffix: " · not polished",
     refineFailure: {
@@ -391,8 +391,8 @@ export const en: Messages = {
     edit: {
       listening: "Listening for the edit… {elapsed}",
       refining: "Rewriting…",
-      donePaste: "Replaced with {n} chars · {via}",
-      doneClipboard: "Rewrite copied, {n} chars · {via}",
+      donePaste: "Replaced with {n} chars",
+      doneClipboard: "Rewrite copied, {n} chars",
       refineTruncatedReason:
         "the answer was longer than the output limit. Try lower reasoning effort, a higher output limit or another model",
       refineFailed: "Rewrite failed; the selection is unchanged: {reason}",
@@ -453,9 +453,10 @@ export const en: Messages = {
     },
   },
   outcome: {
-    inserted: "Inserted · {via}",
+    inserted: "Inserted",
+    insertedVia: "Inserted · {via}",
     clipboard: "Copied to clipboard",
-    failed: "Failed · {reason}",
+    failed: "Not inserted · {reason}",
     answered: "Answer shown",
   },
   takeKind: {
@@ -1447,7 +1448,7 @@ export const en: Messages = {
       processedBy: "Processed with “{preset}” · the original is kept",
     },
     long: {
-      title: "Process with an AI preset",
+      title: "Process with a polish preset",
       preset: "Preset",
       start: "Process",
       again: "Process again",
@@ -1479,7 +1480,7 @@ export const en: Messages = {
           "The graphics card failed again; the CPU recognises until Voltip restarts",
       },
       refineModel: "Polish model",
-      preset: "AI preset",
+      preset: "Polish preset",
       outputLanguage: "Output language",
       notRefined: "Not polished",
       notRefinedBecause: "Not polished · {reason}",
@@ -1490,7 +1491,7 @@ export const en: Messages = {
       },
       refineTruncated: "The polished text was incomplete; the transcript was kept",
       outcome: "Result",
-      duration: "Audio length",
+      duration: "Recording length",
       chars: "Characters",
       origin: "From",
       id: "Entry ID",
@@ -1606,7 +1607,7 @@ export const en: Messages = {
     legend:
       "Matched in list order · the longest misheard form wins at one position · word boundaries for spaced scripts, none for Chinese",
     test: {
-      title: "Try it",
+      title: "Test run",
       inputLabel: "Recognised text",
       placeholder: "Paste or type a recognition result…",
       useLast: "Use the last dictation",
@@ -1622,7 +1623,7 @@ export const en: Messages = {
       copyCorrected: "Copy the corrected text",
       copiedCorrected: "Copied the corrected text",
       fallback: "Could not process; showing the original: {reason}",
-      failed: "The preview failed: {message}",
+      failed: "Test run failed: {message}",
     },
     add: { term: "Right spelling", heard: "Heard as (optional)", add: "Add" },
     tabs: {
@@ -2440,8 +2441,7 @@ export const en: Messages = {
         "Alibaba Cloud Model Studio: turn on Free Quota Only for these models in the Model Studio console. Then the service refuses requests once the free quota is used up and Voltip moves on to the next model; without it, the service starts charging instead. Voltip cannot read the remaining quota.",
     },
     injectLabel: "Insert method",
-    injectHelp:
-      "Pasting borrows the clipboard for a moment; with “Copy to clipboard only” you paste manually.",
+    injectHelp: "Pasting borrows the clipboard for a moment; with copy only you paste manually.",
     inject: {
       paste: "Paste at cursor",
       clipboard: "Copy to clipboard only",
@@ -2476,13 +2476,13 @@ export const en: Messages = {
     installedCount: "{installed} / {total} installed",
     livePreview: {
       title: "Live preview",
-      note: "While you speak, the overlay shows the words as you say them, with a tag saying where they come from. With both switches on, the provider's words come first; the local model is used only when the provider gives none.",
+      note: "While you speak, the overlay shows the words as you say them; with both switches on, the provider’s words come first.",
       provider: "Provider's live text",
       providerHelp:
-        "With the built-in service, the preview updates about every 2 seconds; with a realtime model (such as Model Studio's qwen-audio-3.1-asr-flash-streaming) the words are transcribed as you speak and only the last sentence is left when the recording ends. Off, these words are not shown and the result does not change: a realtime model still transcribes as you speak, and the built-in service sends no preview requests but still transcribes each sentence in “While you speak” and “Type as you speak”.",
+        "Shows the words the built-in service or a realtime model recognises as you speak; turning it off does not change the result.",
       local: "Local model preview",
       localHelp:
-        "When the provider gives no live text, or “Provider's live text” is off, the Live preview model below transcribes on this computer and shows the words; download it first. With the built-in service or a realtime model, it is only shown and does not change the final text.",
+        "When the provider gives no live text, the model below recognises on this computer; download it first.",
       localModel: "Local model",
       state: {
         showing: "In use · {source}",
@@ -2495,7 +2495,7 @@ export const en: Messages = {
     },
     outputMode: {
       title: "Output mode",
-      note: "How the final text is produced and when it is inserted. The last two modes need words while you speak: a realtime model and the built-in service have them already; otherwise turn on “Local model preview” and download the Live preview model. Without them they run as “All at once”.",
+      note: "When the text is recognised and inserted; the last two need live transcription and run as “All at once” without it.",
       label: "Output mode",
     },
     vadTrim: {
@@ -2507,7 +2507,7 @@ export const en: Messages = {
     chineseScript: {
       title: "Chinese script",
       label: "Chinese script",
-      note: "Chinese in every recognition result is brought to the chosen script right away, before the dictionary corrections; Chinese written by AI polish or a translation comes out in it too, and dictionary terms keep their spelling. Text without Chinese characters is left alone.",
+      note: "Recognised, polished and translated Chinese is written in the chosen script; dictionary terms keep their spelling.",
       simplified: "Simplified",
       traditional: "Traditional",
       asIs: "As recognised",
@@ -3183,7 +3183,7 @@ export const en: Messages = {
   /** docs/dictation.md §28: the insert check, the result cards and 复制上一条结果. */
   insertCheck: {
     /** A paste the field never received: the card's sentence and the history's mark. */
-    notWritten: "Not written",
+    notWritten: "Not inserted",
     notWrittenHint: "The cursor may not be in a text field",
     /** The history detail of a paste the check could not confirm (it counts as inserted). */
     unconfirmed: "Not confirmed as written",
@@ -3199,7 +3199,7 @@ export const en: Messages = {
       copyFailed: "Couldn't copy",
     },
     /** The overlay spec sheet's result-card tile (`pnpm dev` only). */
-    sheet: "Result card · not written",
+    sheet: "Result card · not inserted",
     /** The pill's flash after the tray's or the hotkey's 复制上一条结果. */
     copiedLast: "Copied the last result",
     settings: {
@@ -3210,13 +3210,15 @@ export const en: Messages = {
       follow: "Track your edits in the input field",
       followBadge: "Experimental",
       followHelp:
-        "After each dictation is written to an input field, keeps reading the text near it in that field (up to 200 characters on each side of the cursor, and the selected text when there is a selection). When you change a word of the dictation, the change goes to the dictionary's suggestions. Only the field the dictation went into is read, and reading stops when the focus leaves it or the next dictation starts.",
+        "After the text is inserted, keeps reading the text near the cursor in that field and adds the words you change to the dictionary’s suggestions.",
+      followScope:
+        "Only the field the text went into is read, up to 200 characters on each side of the cursor and the selection; reading stops when the focus leaves it or the next dictation starts.",
       /** Why the switch is greyed out. */
       followNeedsCheck: "Turn on Check that the text was written first.",
       followNeedsHistory: "Turn on the history first.",
       stay: "Keep result cards on screen",
       stayHelp:
-        "When the text wasn't written, the window changed or recognition failed, the result card stays until you close it or start the next dictation. Off, it disappears after its usual time.",
+        "When the text was not inserted, the window changed or recognition failed, the result card stays until you close it or dictate again.",
       copyLast: "Copy last result",
       copyLastHelp:
         "Puts the latest result on the clipboard without opening the main window. The tray menu has it too.",
@@ -3234,7 +3236,7 @@ export const en: Messages = {
   learn: {
     settings: {
       label: "Learn from selection",
-      help: "After you correct a dictation in another app, leave the cursor in the change, or select the corrected text, and press this shortcut. Voltip finds the dictation and notes the change for you to confirm in the dictionary's suggestions.",
+      help: "After you correct a dictation, leave the cursor in the change or select the corrected text and press this; the change goes to the dictionary’s suggestions.",
       none: "Not set",
       record: "Record",
       recordLabel: "Record · Learn from selection",
@@ -3357,23 +3359,23 @@ export const en: Messages = {
       /** docs/dictation.md §22: `settings.recording.max_minutes`. */
       maxLabel: "Longest recording",
       maxHelp:
-        "A recording stops by itself at this length. Recordings longer than 2 minutes are recognised in segments while you record.",
+        "A recording stops by itself at this length; one longer than 2 minutes is recognised in segments while you record.",
       minutes: { one: "{n} minute", other: "{n} minutes" },
       hours: { one: "{n} hour", other: "{n} hours" },
       /** docs/dictation.md §14.3: `engines.clipboard_after`. */
       clipboardAfterLabel: "Clipboard after inserting",
       clipboardAfterHelp:
-        "Pasting borrows the clipboard for a moment. Restore original: what you had copied, such as text, an image or files, comes back after the paste. Keep result: the recognised text stays on the clipboard so you can paste it again.",
+        "Pasting borrows the clipboard for a moment: afterwards your own content comes back, or the result stays there.",
       clipboardAfter: { restore: "Restore original", keep: "Keep result" },
       /** docs/dictation.md §14.3: `engines.switched_window`. */
       switchedLabel: "If the window changes while processing",
       switchedHelp:
-        "If you switch to another window while the text is recognised or polished, it is only copied to the clipboard by default, so it does not land in the wrong place. Voice edits always only copy.",
+        "If you switch windows while the text is processed, it is only copied by default, so it does not land in the wrong place. Voice edits always only copy.",
       switched: { copyOnly: "Copy only", pasteHere: "Paste into current window" },
       /** docs/dictation.md §2: `engines.done_dwell_ms`. */
       doneDwellLabel: "Notice after inserting",
       doneDwellHelp:
-        "How long the overlay shows its notice after the text is inserted, from 0.3 to 10 seconds. Result cards, text left on the clipboard because it could not be pasted, no speech, failures and cancelled dictations keep their usual time.",
+        "How long the overlay shows its notice after the text is inserted, 0.3 to 10 seconds; other notices keep their time.",
       doneDwellUnit: "s",
       doneDwellShorter: "{n} s shorter",
       doneDwellLonger: "{n} s longer",
@@ -3397,7 +3399,8 @@ export const en: Messages = {
         "When the computer's sound plays through the speakers, it is removed from what the microphone records, so it is not recorded twice.",
       readySound: "“Ready to speak” sound",
       readySoundHelp:
-        "Plays a short sound of about 0.1 seconds when the microphone starts recording, so you know you can speak. The sound is not transcribed, and words said while it plays are silenced too. With Bluetooth headphones the system may switch to call mode.",
+        "Plays a short sound when the microphone starts recording, so you know you can speak; the sound is not transcribed.",
+      readySoundBluetooth: "With Bluetooth headphones the system may switch to call mode.",
       readySoundMicOnly: "Plays only when the recording source is the microphone.",
       output: "Output device",
       outputHelp: "The sound this device plays is recorded.",
@@ -3407,7 +3410,7 @@ export const en: Messages = {
       outputMissingNote:
         "The chosen output device is not connected, so dictation records the system default output for now and goes back to it once it is plugged in.",
       device: "Microphone",
-      deviceHelp: "Dictation, the test and the home page's strength bar all use this device.",
+      deviceHelp: "Dictation and the test both use this device.",
       followDefault: "System default ({name})",
       followDefaultNone: "System default",
       disconnected: "{name} · not connected",
@@ -3626,7 +3629,7 @@ export const en: Messages = {
       regOk: "Active",
       regWaiting: "Waiting",
       shortcut: "Dictation shortcut",
-      shortcutHelp: "The shortcut in use. While recording, press a key combination; Esc cancels.",
+      shortcutHelp: "Choose Record again and press the new combination; Esc cancels.",
       recording: "Recording… hold a key combination, then release",
       savedFailed: "Not active",
       savedOk: "Active",
@@ -3642,14 +3645,14 @@ export const en: Messages = {
         "A release before holding this long counts as a short press and locks the take; 50–5000 ms.",
       extraRecording: "Keep recording after stopping",
       extraRecordingHelp:
-        "Keep the microphone open this long after the stop to catch the tail; 0 stops at once; 0–5000 ms.",
+        "Keeps recording this long after the stop, so the last words are not cut off; 0–5000 ms, 0 stops at once.",
       immediateStop: "Stop at once",
       ms: "ms",
       change: "Change shortcut",
       rejected: "Not accepted: {reason}",
       editShortcut: "Edit selected text",
       editShortcutHelp:
-        "Select text, press this shortcut and say how to change it. Your AI polish service receives the selection and instruction. With your own service, edits over 2,000 characters go to the clipboard. Sync and backups omit the original selection for these edits.",
+        "Select text, press this shortcut and say how to change it; the selection and the instruction are sent to your AI service.",
       editOff: "Off",
       editTurnOff: "Turn off",
       editTurnOn: "Turn on",
@@ -3660,7 +3663,7 @@ export const en: Messages = {
       editNeedsRefine:
         "Needs an AI service: add one under AI and models › Polish and answer models and set it as current",
       homeShortcutHelp:
-        "Use this shortcut to say a command (“turn on the living room light”, “what's the temperature in the living room”): Voltip recognises it and hands it to the Home Assistant set up under Smart home. Nothing is typed.",
+        "Say a command for Home Assistant, such as “turn on the living room light”; nothing is typed.",
       homeNone: "Not set",
       homeRecord: "Record",
       homeRecordLabel: "Record · Smart home",
@@ -3672,7 +3675,7 @@ export const en: Messages = {
         "Enter Home Assistant's address and token in Settings › Connections › Smart home first",
       modes: {
         title: "Translate and ask",
-        lede: "While you hold the single-key trigger, press a second key to turn the recording into a translation or a question. Each can also have a shortcut that starts it directly.",
+        lede: "While you hold the single-key trigger, press a second key to turn the recording into a translation or a question. Each can also have a shortcut of its own.",
         needsAi:
           "Translations and questions need an AI service: add one under AI and models › Polish and answer models and set it as current",
         translateCombo: "Second key for translation",
@@ -3715,7 +3718,6 @@ export const en: Messages = {
         targetUp: "Move {name} up",
         targetDown: "Move {name} down",
         targetRemove: "Remove {name}",
-        targetRemoveShort: "Remove",
         targetAdd: "Add a target language",
         targetAddPlaceholder: "Add a language…",
         recommended: "Recommended keys",
@@ -3727,7 +3729,9 @@ export const en: Messages = {
       },
       solo: {
         label: "Single-key trigger",
-        help: "Talk with a single key or mouse button, no key combination needed. It works alongside the shortcut above and follows the recording mode. Pressing a key other than a second key while holding it (Right Ctrl + C, say) counts as an ordinary shortcut, and that recording is cancelled.",
+        help: "Talk with a single key or mouse button. It works alongside the shortcut above and follows the recording mode.",
+        otherKeys:
+          "Pressing another key while you hold it counts as an ordinary shortcut and cancels that recording.",
         select: "Single-key trigger",
         off: "Off",
         watching: "Active",
@@ -3797,7 +3801,7 @@ export const en: Messages = {
       summary: {
         refineOn: "AI polish on",
         refineOff: "AI polish off",
-        preset: "AI preset: {preset}",
+        preset: "Polish preset: {preset}",
         output: "Output: {mode}",
         language: "Language: {language}",
         script: "Script: {script}",
@@ -3819,7 +3823,7 @@ export const en: Messages = {
       needsApps: "Applies once you add an app",
     },
     service: {
-      lede: "Lets other programs on this computer, such as Paseo, use Voltip's speech recognition, dictionary and AI presets through an OpenAI-compatible API. Only connections from this computer are accepted, and every request must carry the token.",
+      lede: "Lets other programs on this computer, such as Paseo, use Voltip's speech recognition, dictionary and polish presets through an OpenAI-compatible API. Only connections from this computer are accepted, and every request must carry the token.",
       guide: "User guide",
       serviceTitle: "Service",
       enable: "Turn on the local service",
@@ -4163,7 +4167,7 @@ export const en: Messages = {
         backup: {
           export: "Export a backup",
           exportHelp:
-            "Saves the history, the dictionary, the rules, the scenes and the AI presets in one file, to keep as a backup or to move to another computer.",
+            "Saves the history, the dictionary, the rules, the scenes and the polish presets in one file, to keep as a backup or to move to another computer.",
           exportAction: "Export…",
           exporting: "Exporting…",
           import: "Import a backup",
@@ -4225,7 +4229,7 @@ export const en: Messages = {
             dictionary: "Dictionary",
             rules: "Rules",
             scenes: "Scenes",
-            presets: "AI presets",
+            presets: "Polish presets",
           },
           count: {
             history: { one: "{count} entry", other: "{count} entries" },
@@ -4255,7 +4259,7 @@ export const en: Messages = {
             note: "A backup is also made before an update installs and before an import replaces data. Each computer keeps only its own latest {keep} automatic backups and deletes older ones; backups you export yourself are left alone. Backup files are not encrypted: in a synced folder, they are uploaded with it.",
             weekly: "Back up every week",
             weeklyHelp:
-              "Every 7 days, backs up the history, the dictionary, the rules, the scenes and the AI presets.",
+              "Every 7 days, backs up the history, the dictionary, the rules, the scenes and the polish presets.",
             folder: "Automatic backup location",
             default: "Default",
             custom: "Custom",
@@ -4426,14 +4430,14 @@ export const en: Messages = {
     },
     missing: "Deleted preset (Proofread is used)",
     menu: {
-      label: "AI preset",
-      trigger: "AI preset: {name}",
+      label: "Polish preset",
+      trigger: "Polish preset: {name}",
       builtin: "Built-in presets",
       custom: "Custom presets",
       manage: "Manage presets…",
     },
     section: {
-      title: "Presets",
+      title: "Polish presets",
       note: "AI polish processes the recognised text with the chosen preset. Built-in presets cannot be changed; copy one to a custom preset to edit it.",
       current: "Current: {name}",
       builtin: "Built-in presets",
@@ -4528,7 +4532,7 @@ export const en: Messages = {
     restore: "Restore defaults",
     restoreTitle: "Restore the defaults of “{name}”?",
     restoreBody:
-      "The app list, the AI preset and the extra instruction return to their defaults; the switch stays as it is.",
+      "The app list, the polish preset and the extra instruction return to their defaults; the switch stays as it is.",
     restored: "Defaults restored · {name}",
     name: "Name",
     namePlaceholder: "For example: Chat",
@@ -4550,7 +4554,7 @@ export const en: Messages = {
     refine: "AI polish",
     refineOn: "On",
     refineOff: "Off",
-    preset: "AI preset",
+    preset: "Polish preset",
     outputMode: "Output mode",
     language: "Language",
     script: "Chinese script",

@@ -758,7 +758,7 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
     await screen.findByTestId("speech-options-link");
     for (const name of ["语音模型", "润色与问答模型"]) {
       await openTab(user, name);
-      expect(screen.queryByText("插入方式")).toBeNull();
+      expect(screen.queryByText("写入位置")).toBeNull();
       expect(screen.queryByRole("radio", { name: "仅复制到剪贴板" })).toBeNull();
       expect(screen.queryByRole("radio", { name: "粘贴到光标处" })).toBeNull();
       expect(screen.queryByLabelText("识别语言")).toBeNull();
@@ -1209,9 +1209,8 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
     expect(within(live).getByRole("switch", { name: "服务商的实时文字" })).toBeChecked();
     expect(within(live).getByRole("switch", { name: "本地模型预览" })).toBeChecked();
     const card = within(live).getByRole("article", { name: "实时预览" });
-    expect(
-      within(card).getByText(`${MOCK_STREAMING_MODEL_ID} · Zipformer 流式`),
-    ).toBeInTheDocument();
+    // The catalogue's id is the name's tooltip; the path below names the file on disk.
+    expect(within(card).getByTitle(MOCK_STREAMING_MODEL_ID)).toHaveTextContent("实时预览");
     expect(within(card).getByText("已安装")).toBeInTheDocument();
     expect(within(card).getByTestId("model-installed")).toHaveTextContent(
       `${MOCK_MODELS_ROOT}/${MOCK_STREAMING_MODEL_ID}`,
@@ -1260,7 +1259,7 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
     expect(live).toHaveAttribute("data-state", "showing");
     expect(live).toHaveAttribute("data-source", "cloud");
     expect(within(live).getByTestId("live-preview-state")).toHaveTextContent("使用中 · 内置服务");
-    expect(live).toHaveTextContent("使用内置服务时，预览约每 2 秒更新一次");
+    expect(live).toHaveTextContent("显示内置服务或实时识别模型边听边识别的文字");
   });
 
   it("regression: on Model Studio's realtime model the 实时预览 block shows its words without the model, and 整段输出 says it runs as 边说边识别 (docs/dictation.md section 11.9)", async () => {
@@ -1284,7 +1283,7 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
     // The text says what happens, also while a fallback model stands in (2026-11-23, the review of
     // 边说边输入 on realtime models; it said 「所选识别模型是实时识别模型…」 before).
     expect(within(mode).getByTestId("output-mode-streamed")).toHaveTextContent(
-      "所选的是实时识别模型：说话时就识别，与「边说边识别」相同；候补模型只能整段识别时按整段输出运行。",
+      "所选的是实时识别模型：说话时就识别，与「边说边识别」相同；备用模型只能整段识别时按整段输出运行。",
     );
     expect(within(mode).getByTestId("output-mode-state")).toHaveTextContent("边说边识别");
     expect(screen.queryByTestId("output-mode-fallback")).toBeNull();
@@ -1548,7 +1547,7 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
     );
     expect(within(block()).getByTestId("output-mode-state")).toHaveTextContent("整段输出");
     expect(within(block()).getAllByText("当前生效")).toHaveLength(1);
-    expect(within(modes()).getByText("录音结束后一次性完成识别、润色和插入。")).toBeInTheDocument();
+    expect(within(modes()).getByText("录音结束后一次性完成识别、润色和写入。")).toBeInTheDocument();
     expect(
       within(modes()).getByText(/此方式不进行润色，取消后已输入的文字不会撤回/),
     ).toBeInTheDocument();
@@ -2094,12 +2093,12 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
     const text = (state: Parameters<typeof livePreviewStateText>[0], locale: "zh-CN" | "en") =>
       livePreviewStateText(state, createTranslator(locale).t, locale);
     expect(text({ kind: "paused", builtIn: true }, "zh-CN")).toBe(
-      "暂不可用 · 候补模型正在代替内置服务",
+      "暂不可用 · 备用模型正在代替内置服务",
     );
     expect(text({ kind: "paused", builtIn: true }, "en")).toBe(
       "Unavailable · a fallback model stands in for the built-in service",
     );
-    expect(text({ kind: "paused" }, "zh-CN")).toBe("暂不可用 · 候补模型不支持实时识别");
+    expect(text({ kind: "paused" }, "zh-CN")).toBe("暂不可用 · 备用模型不支持实时识别");
     expect(
       text({ kind: "showing", source: "stream", provider: "volcengine_speech" }, "zh-CN"),
     ).toBe("使用中 · 火山引擎豆包语音");
@@ -2183,7 +2182,7 @@ describe("fallback models on the engines pages (docs/dictation.md §3.5)", () =>
     });
     await waitFor(() => {
       expect(screen.getByTestId("stand-in-asr")).toHaveTextContent(
-        /额度已用完，正在使用候补模型 whisper-large-v3/,
+        /额度已用完，正在使用备用模型 whisper-large-v3/,
       );
     });
   });
@@ -2246,7 +2245,7 @@ describe("fallback models on the engines pages (docs/dictation.md §3.5)", () =>
       expect(live).toHaveAttribute("data-state", "paused");
     });
     expect(within(live).getByTestId("live-preview-state")).toHaveTextContent(
-      "暂不可用 · 候补模型不支持实时识别",
+      "暂不可用 · 备用模型不支持实时识别",
     );
     expect(mode).toHaveAttribute("data-effective", "whole_take");
     expect(within(mode).getByTestId("output-mode-state")).toHaveTextContent("整段输出");
@@ -2256,7 +2255,7 @@ describe("fallback models on the engines pages (docs/dictation.md §3.5)", () =>
     await user.click(within(mode).getByRole("option", { name: "边说边识别" }));
     await waitFor(() => {
       expect(within(mode).getByTestId("output-mode-fallback")).toHaveTextContent(
-        "当前使用的候补模型不支持实时识别，按整段输出运行",
+        "当前使用的备用模型不支持实时识别，按整段输出运行",
       );
     });
     // 重新检查: the realtime model streams again.
@@ -2305,10 +2304,10 @@ describe("fallback models on the engines pages (docs/dictation.md §3.5)", () =>
     // time, untrue for a realtime fallback model; the reason is that one stands in.
     expect(live).toHaveAttribute("data-state", "paused");
     expect(within(live).getByTestId("live-preview-state")).toHaveTextContent(
-      "暂不可用 · 候补模型正在代替内置服务",
+      "暂不可用 · 备用模型正在代替内置服务",
     );
     expect(within(mode).getByTestId("output-mode-fallback")).toHaveTextContent(
-      "候补模型正在代替内置服务，按整段输出运行",
+      "备用模型正在代替内置服务，按整段输出运行",
     );
     expect(within(mode).queryByText("模型未下载")).toBeNull();
     expect(within(mode).queryByText(/实时预览已关闭/)).toBeNull();
@@ -2379,10 +2378,10 @@ describe("fallback models on the engines pages (docs/dictation.md §3.5)", () =>
     // The pill still shows the Live preview model's words.
     expect(screen.getByTestId("live-preview")).toHaveAttribute("data-state", "showing");
     expect(within(mode).getByTestId("output-mode-fallback")).toHaveTextContent(
-      "当前使用的候补模型不支持实时识别，按整段输出运行",
+      "当前使用的备用模型不支持实时识别，按整段输出运行",
     );
     expect(within(mode).getByTestId("output-mode-state")).toHaveTextContent(
-      "当前使用的候补模型不支持实时识别，按整段输出运行",
+      "当前使用的备用模型不支持实时识别，按整段输出运行",
     );
     expect(within(mode).queryByText("实时预览已关闭")).toBeNull();
     expect(within(mode).queryByText("模型未下载")).toBeNull();

@@ -316,13 +316,18 @@ describe("settings search", () => {
 
   it("ranks a label that starts with the word before one that has it and before a keyword", () => {
     const ids = found("剪贴板");
-    // 「插入后剪贴板」 has it in the label; 「插入方式」 only in its keywords.
+    // 「写入后剪贴板」 has it in the label; 「写入位置」 only in its keywords.
     expect(ids.indexOf("clipboard_after")).toBeLessThan(ids.indexOf("inject"));
     expect(found("录音")[0]).toBe("activation");
   });
 
   it("lists the dictation shortcut first for “shortcut”, ahead of what this computer supports", () => {
-    const ids = found("shortcut", desktop(), en);
+    // Where the shortcuts reach every window the settings have no such section.
+    expect(found("shortcut", desktop(), en)).not.toContain("shortcut_support");
+    const wayland = desktop((s) => {
+      if (s.hotkey.capabilities) s.hotkey.capabilities.global = false;
+    });
+    const ids = found("shortcut", wayland, en);
     expect(ids[0]).toBe("hotkey");
     expect(ids).toContain("shortcut_support");
   });

@@ -86,7 +86,7 @@ describe("设置 › 场景", () => {
       },
     });
     expect(card("会议纪要").getByTestId("scene-summary")).toHaveTextContent(
-      /AI 润色 开 · AI 预设：要点纪要 · .* · 有补充要求/,
+      /AI 润色 开 · 润色预设：要点纪要 · .* · 有补充要求/,
     );
   });
 

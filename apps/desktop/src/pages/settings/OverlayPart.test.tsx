@@ -246,10 +246,10 @@ describe("Settings · 悬浮窗", () => {
     open();
     const part = (await screen.findByTestId("overlay-preview")).closest("[data-part]");
     if (!(part instanceof HTMLElement)) throw new Error("the section");
-    const row = within(part).getByRole("button", { name: /插入后提示显示时长/ });
+    const row = within(part).getByRole("button", { name: /写入后提示显示时长/ });
     expect(row).toHaveTextContent("1.5 秒");
     await user.click(row);
-    expect(await screen.findByRole("spinbutton", { name: "插入后提示显示时长" })).toBeVisible();
+    expect(await screen.findByRole("spinbutton", { name: "写入后提示显示时长" })).toBeVisible();
     expect(screen.queryByTestId("overlay-preview")).toBeNull();
   });
 

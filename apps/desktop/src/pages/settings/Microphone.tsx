@@ -186,7 +186,13 @@ export function ReadySoundRow() {
     <StatusRow
       label={t("settings.microphone.readySound")}
       help={t("settings.microphone.readySoundHelp")}
-      note={mixed ? t("settings.microphone.readySoundMicOnly") : undefined}
+      note={
+        mixed
+          ? t("settings.microphone.readySoundMicOnly")
+          : source.recording.ready_sound
+            ? t("settings.microphone.readySoundBluetooth")
+            : undefined
+      }
       anchor="ready_sound">
       <Toggle
         checked={source.recording.ready_sound}

@@ -42,7 +42,7 @@ function Controls() {
       <Textarea label="正文" />
       <Menu
         trigger="校对"
-        label="AI 预设"
+        label="润色预设"
         triggerClassName="h-8 px-2"
         onSelect={vi.fn()}
         sections={[
@@ -66,7 +66,7 @@ describe("controls under the touch presentation", () => {
   it("are unchanged without a provider and under the native presentation", async () => {
     const user = userEvent.setup();
     const plain = render(<Controls />);
-    await user.click(screen.getByRole("button", { name: "AI 预设" }));
+    await user.click(screen.getByRole("button", { name: "润色预设" }));
     const html = plain.container.innerHTML;
     const touchOnly = [...plain.container.querySelectorAll("[class]")]
       .map((el) => el.getAttribute("class") ?? "")
@@ -85,7 +85,7 @@ describe("controls under the touch presentation", () => {
         <Controls />
       </PresentationProvider>,
     );
-    await user.click(screen.getByRole("button", { name: "AI 预设" }));
+    await user.click(screen.getByRole("button", { name: "润色预设" }));
     // React's generated ids differ between the two renders; nothing else does.
     const ids = /_r_[0-9a-z]+_/g;
     expect(native.container.innerHTML.replaceAll(ids, "")).toBe(html.replaceAll(ids, ""));
@@ -148,7 +148,7 @@ describe("controls under the touch presentation", () => {
         <Controls />
       </PresentationProvider>,
     );
-    const trigger = screen.getByRole("button", { name: "AI 预设" });
+    const trigger = screen.getByRole("button", { name: "润色预设" });
     expect(trigger).toHaveClass("h-8", "px-2", ...TARGET, "enabled:active:opacity-70");
     expect(trigger.parentElement).toHaveClass("touch-manipulation", TAP, "select-none");
     await user.click(trigger);

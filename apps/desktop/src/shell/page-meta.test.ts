@@ -243,7 +243,7 @@ describe("pageMeta for 语音模型 and AI 模型", () => {
         lamp: "ok",
         title: "内置服务 · Qwen/Qwen3-ASR-1.7B · 就绪",
       },
-      { label: "插入方式", value: "粘贴到光标处" },
+      { label: "写入位置", value: "粘贴到光标处" },
     ]);
     expect(pageMeta({ name: "ai" }, state, extras).readouts).toEqual([
       { label: "润色", value: "开 · qwen3.8-27b", lamp: "ok" },

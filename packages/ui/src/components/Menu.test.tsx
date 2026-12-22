@@ -41,8 +41,8 @@ function renderMenu(onSelect = vi.fn(), onOuterKey = vi.fn()) {
       }}>
       <Menu
         trigger="提示词优化"
-        label="AI 预设"
-        triggerLabel="AI 预设：提示词优化"
+        label="润色预设"
+        triggerLabel="润色预设：提示词优化"
         sections={SECTIONS}
         onSelect={onSelect}
         data-testid="presets"
@@ -53,7 +53,7 @@ function renderMenu(onSelect = vi.fn(), onOuterKey = vi.fn()) {
   return {
     onSelect,
     onOuterKey,
-    trigger: screen.getByRole("button", { name: "AI 预设：提示词优化" }),
+    trigger: screen.getByRole("button", { name: "润色预设：提示词优化" }),
   };
 }
 
@@ -65,7 +65,7 @@ describe("Menu", () => {
     expect(trigger).toHaveAttribute("aria-expanded", "false");
     await user.click(trigger);
     expect(trigger).toHaveAttribute("aria-expanded", "true");
-    const menu = screen.getByRole("menu", { name: "AI 预设" });
+    const menu = screen.getByRole("menu", { name: "润色预设" });
     expect(trigger).toHaveAttribute("aria-controls", menu.id);
     expect(
       within(menu)
@@ -221,14 +221,14 @@ describe("Menu", () => {
       <div data-testid="page" style={{ overflowY: "auto" }}>
         <Menu
           trigger="校对"
-          label="AI 预设"
+          label="润色预设"
           sections={SECTIONS}
           onSelect={vi.fn()}
           data-testid="presets"
         />
       </div>,
     );
-    const trigger = screen.getByRole("button", { name: "AI 预设" });
+    const trigger = screen.getByRole("button", { name: "润色预设" });
     const page = screen.getByTestId("page");
     const content = { width: 157, height: 290 };
     vi.spyOn(window, "innerWidth", "get").mockReturnValue(960);

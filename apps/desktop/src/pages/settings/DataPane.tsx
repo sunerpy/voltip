@@ -201,7 +201,7 @@ export function DataPane() {
               <StatusRow
                 label={t("settings.brief.privacy.audio")}
                 help={t("settings.brief.privacy.audioHelp")}>
-                <LampText tone={audioTarget === undefined ? "ok" : "warn"} size="sm">
+                <LampText tone={audioTarget === undefined ? "ok" : "idle"} size="sm">
                   <span data-testid="privacy-audio">
                     {audioTarget === undefined
                       ? t("settings.brief.privacy.stays")
@@ -212,7 +212,7 @@ export function DataPane() {
               <StatusRow
                 label={t("settings.brief.privacy.text")}
                 help={t("settings.brief.privacy.textHelp")}>
-                <LampText tone={!textSent || textTarget === undefined ? "ok" : "warn"} size="sm">
+                <LampText tone={!textSent || textTarget === undefined ? "ok" : "idle"} size="sm">
                   <span data-testid="privacy-text">
                     {!textSent
                       ? t("settings.brief.privacy.notSent")
@@ -235,7 +235,7 @@ export function DataPane() {
               <StatusRow
                 label={t("settings.brief.privacy.home")}
                 help={t("settings.brief.privacy.homeHelp")}>
-                <LampText tone={homeSent ? "warn" : "ok"} size="sm">
+                <LampText tone={homeSent ? "idle" : "ok"} size="sm">
                   <span data-testid="privacy-home">
                     {homeSent
                       ? t("settings.brief.privacy.homeSent")
@@ -246,7 +246,7 @@ export function DataPane() {
               <StatusRow
                 label={t("settings.brief.privacy.history")}
                 help={t("settings.brief.privacy.historyHelp")}>
-                <LampText tone={synced ? "warn" : "ok"} size="sm">
+                <LampText tone={synced ? "idle" : "ok"} size="sm">
                   <span data-testid="privacy-history-sync">
                     {synced
                       ? t("settings.brief.privacy.synced")

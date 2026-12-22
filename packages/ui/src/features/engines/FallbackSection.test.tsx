@@ -353,7 +353,7 @@ describe("FallbackSection (docs/dictation.md §3.5)", () => {
   });
 });
 
-describe("FallbackSection: 服务出错时也改用候补 (docs/dictation.md §3.14)", () => {
+describe("FallbackSection: 服务出错时也改用备用模型 (docs/dictation.md §3.14)", () => {
   const installed = { kind: "installed" as const, path: "/models/paraformer-zh", installed_at: 1 };
 
   it("is off by default, waits for the list's switch, and is saved like the list", async () => {

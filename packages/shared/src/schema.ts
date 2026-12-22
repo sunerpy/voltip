@@ -298,7 +298,7 @@ export type FallbackModel = z.infer<typeof fallbackModelSchema>;
  *  to, in order, when the selected one's quota is used up. Rust omits it while off and empty. */
 export const fallbackSettingsSchema = z.object({
   enabled: z.boolean().default(false),
-  /** 服务出错时也改用候补 (§3.14): also move on when a model fails. Absent while off (Rust omits
+  /** 服务出错时也改用备用模型 (§3.14): also move on when a model fails. Absent while off (Rust omits
    *  it); the phone offers no switch for it. */
   on_outage: z.boolean().optional(),
   models: z.array(fallbackModelSchema).max(MAX_FALLBACK_MODELS).default([]),
@@ -306,7 +306,7 @@ export const fallbackSettingsSchema = z.object({
 export type FallbackSettings = z.infer<typeof fallbackSettingsSchema>;
 
 /** `voltip_core::MIN_DONE_DWELL_MS` and `MAX_DONE_DWELL_MS`: the range 设置 › 说话
- *  「插入后提示显示时长」 takes (docs/dictation.md §2), in ms. Any number in it is the user's to set
+ *  「写入后提示显示时长」 takes (docs/dictation.md §2), in ms. Any number in it is the user's to set
  *  (user request 2026-12-02; until then seven fixed choices from 0.3 to 4 s). */
 export const DONE_DWELL_MS_RANGE = { min: 300, max: 10_000 } as const;
 /** What the settings page's − and + change, and the grid a typed time is rounded to, in ms. */
@@ -380,7 +380,7 @@ export const engineSettingsSchema = z.object({
    *  reading that field and put the user's changes of the take into the learning suggestions.
    *  Rust writes it only when on. */
   follow_edits: z.boolean().default(false),
-  /** 插入后提示显示时长 (docs/dictation.md §2): how long the pill stays after a take was pasted,
+  /** 写入后提示显示时长 (docs/dictation.md §2): how long the pill stays after a take was pasted,
    *  or copied on purpose, in ms. Inside `DONE_DWELL_MS_RANGE`: the core checks a new one, so
    *  any whole number Rust's `u32` holds parses here, and a settings file edited by hand still
    *  loads (`doneDwellMs` holds it to the range). Rust omits the default. */
@@ -1441,7 +1441,7 @@ export type ClipboardCode = z.infer<typeof clipboardCodeSchema>;
 // ---- insert check (docs/dictation.md §28) ------------------------------------------------------
 
 /** `voltip_core::dictation::InsertCheck`: what the read of the focused field after a paste found —
- *  the text is there, the field is exactly as it was (the 没有写进去 card), or no telling. */
+ *  the text is there, the field is exactly as it was (the 未写入 card), or no telling. */
 export const INSERT_CHECKS = ["written", "not_written", "unconfirmed"] as const;
 export const insertCheckSchema = z.enum(INSERT_CHECKS);
 export type InsertCheck = z.infer<typeof insertCheckSchema>;
@@ -2398,7 +2398,7 @@ export const entryOriginSchema = z.object({
 });
 export type EntryOrigin = z.infer<typeof entryOriginSchema>;
 
-/** `voltip_core::history::ProcessedText`: what 用 AI 预设处理 made of a long entry's text
+/** `voltip_core::history::ProcessedText`: what 用润色预设处理 made of a long entry's text
  *  (docs/dictation.md §22), by the preset's name then; the entry's own text stays. */
 export const processedTextSchema = z.object({
   text: z.string(),
@@ -2493,7 +2493,7 @@ export const historyEntrySchema = z.object({
   output_language: z.string().optional(),
   /** A phone's take or text rather than this device's own (docs/dictation.md §20.6). */
   origin: entryOriginSchema.optional(),
-  /** 用 AI 预设处理's result (docs/dictation.md §22); absent until it ran. */
+  /** 用润色预设处理's result (docs/dictation.md §22); absent until it ran. */
   processed: processedTextSchema.optional(),
   /** The user's correction of the take (docs/dictation.md §35); absent until they taught it. */
   corrected: correctedTextSchema.optional(),
@@ -2904,7 +2904,7 @@ export type FallbackModelStatus = z.infer<typeof fallbackModelStatusSchema>;
 export const fallbackStatusSchema = z.object({
   enabled: z.boolean().default(false),
   /** The chain runs: the switch is on and the selected service is ready and remote — or, with
-   *  recognition on this device, 服务出错时也改用候补 is on and a model of this device follows (§3.14). */
+   *  recognition on this device, 服务出错时也改用备用模型 is on and a model of this device follows (§3.14). */
   in_use: z.boolean().default(false),
   /** The selected model ran out of quota or failed: tried again then (ms since the epoch). */
   selected_retry_at_ms: z.number().int().nonnegative().optional(),
@@ -4576,7 +4576,7 @@ export interface CommandArgs {
   presets_remove: { id: string };
   /** 试一试 on a preset: nothing is saved; the answer is a `preset_try` event. */
   presets_try: PresetsTryArgs;
-  /** 用 AI 预设处理 (§22): progress and the end arrive as `history_process` events. */
+  /** 用润色预设处理 (§22): progress and the end arrive as `history_process` events. */
   history_process: { requestId: number; id: string; preset: string };
   /** Stop a `history_process`; nothing is stored. */
   history_process_cancel: { requestId: number };

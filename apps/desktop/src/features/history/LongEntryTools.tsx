@@ -26,7 +26,7 @@ import { PolishSetupButton } from "./PolishSetup";
 // phone's history.
 export { type ProcessView, exportName, isLongEntry, useHistoryProcess } from "@voltip/ui";
 
-/** 用 AI 预设处理 and the two exports of a long entry (docs/dictation.md §22). An imported file's
+/** 用润色预设处理 and the two exports of a long entry (docs/dictation.md §22). An imported file's
  *  exports take its name, and its subtitles carry the polished text or what was recognised (§31). */
 export function LongEntryTools({
   entry,

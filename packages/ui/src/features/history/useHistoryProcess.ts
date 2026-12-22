@@ -12,7 +12,7 @@ export function isLongEntry(entry: HistoryEntry): boolean {
   );
 }
 
-/** Where 用 AI 预设处理 is on a history page (the desktop's or the phone's). */
+/** Where 用润色预设处理 is on a history page (the desktop's or the phone's). */
 export type ProcessView =
   | { state: "idle" }
   | { state: "running"; done: number; total: number }

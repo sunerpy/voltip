@@ -147,7 +147,7 @@ describe("the guide card", () => {
       // Done: the guide is back, with how it ended until the core is idle again.
       expect(screen.queryByTestId("home-live")).toBeNull();
       expect(guide).not.toHaveAttribute("inert");
-      expect(screen.getByTestId("home-phase")).toHaveTextContent(/^已插入/);
+      expect(screen.getByTestId("home-phase")).toHaveTextContent(/^已写入/);
       await act(async () => {
         await vi.advanceTimersByTimeAsync(MOCK_DICTATION_DWELL_MS);
       });

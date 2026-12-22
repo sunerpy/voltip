@@ -268,7 +268,7 @@ describe("a computer's history on the phone", () => {
     expect(text).toHaveTextContent("处理后的会议纪要。");
     expect(within(entry).getByText("由「会议纪要」处理 · 原文保留")).toBeInTheDocument();
     expect(fact(entry, "来源")).toBe("手机 · Pixel 8");
-    expect(fact(entry, "AI 预设")).toBe("校对");
+    expect(fact(entry, "润色预设")).toBe("校对");
     expect(fact(entry, "应用")).toBe("微信");
     expect(fact(entry, "场景")).toBe("即时聊天");
     expect(fact(entry, "润色模型")).toBe("clean-up");
@@ -283,7 +283,7 @@ describe("a computer's history on the phone", () => {
     // Neither polished nor processed: one text, no views to switch.
     expect(within(second).queryByRole("radiogroup", { name: "文本视图" })).toBeNull();
     expect(fact(second, "润色模型")).toBe("未润色");
-    expect(fact(second, "AI 预设")).toBe("我的预设");
+    expect(fact(second, "润色预设")).toBe("我的预设");
     expect(fact(second, "耗时")).toBe("总计 300 ms");
     expect(within(second).queryByText("来源")).toBeNull();
     backend.destroy();
@@ -583,7 +583,7 @@ describe("the state of a computer's AI polish", () => {
     await user.click(await screen.findByTestId(`settings-computerSettings-${DESK}`));
     const page = await screen.findByTestId("phone-computer-settings");
     const polish = within(page).getByRole("region", { name: "AI 润色" });
-    expect(fact(polish, "状态")).toBe("待配置 · 仅识别尚未选择 AI 服务，直接插入识别原文");
+    expect(fact(polish, "状态")).toBe("待配置 · 仅识别尚未选择 AI 服务，直接写入识别原文");
     expect(fact(polish, "润色模型")).toBe("— · —");
     backend.destroy();
   });

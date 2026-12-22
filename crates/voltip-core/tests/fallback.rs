@@ -147,15 +147,15 @@ async fn fallback_lists_are_checked_before_they_are_saved() {
     let entry = |provider, model: &str| FallbackModel { provider, model: model.into() };
     let refused = [
         // No model library here (a phone): nothing of this device can stand in (docs/dictation.md §3.14).
-        (with(vec![entry(ProviderId::Local, "qwen3-asr-0.6b")]), "不能作为候补模型"),
-        (with(vec![entry(ProviderId::Deepseek, "deepseek-chat")]), "不能作为候补模型"),
+        (with(vec![entry(ProviderId::Local, "qwen3-asr-0.6b")]), "不能作为备用模型"),
+        (with(vec![entry(ProviderId::Deepseek, "deepseek-chat")]), "不能作为备用模型"),
         (with(vec![entry(ProviderId::Groq, "  ")]), "未填写模型"),
         (with(vec![entry(ProviderId::Groq, "whisper-large-v3"), entry(ProviderId::Groq, " whisper-large-v3 ")]), "已在列表中"),
         // The built-in service's models are told apart like any other provider's (it may offer
         // several, user request 2026-10-08): the same one twice is refused.
         (with(vec![entry(ProviderId::Builtin, "openai/gpt-oss-20b"), entry(ProviderId::Builtin, " openai/gpt-oss-20b ")]), "已在列表中"),
         (with(vec![entry(ProviderId::Builtin, ""), entry(ProviderId::Builtin, " ")]), "已在列表中"),
-        (with((0..9).map(|i| entry(ProviderId::Groq, &format!("m{i}"))).collect()), "最多 8 个候补模型"),
+        (with((0..9).map(|i| entry(ProviderId::Groq, &format!("m{i}"))).collect()), "最多 8 个备用模型"),
     ];
     for (settings, says) in refused {
         node.handle.send(CoreCommand::SetEngines(settings)).await.unwrap();
@@ -286,8 +286,8 @@ async fn models_of_this_device_are_checked_against_the_library() {
     engines_where(&mut n.node, |_| true).await;
     let with = |models: Vec<FallbackModel>| local_engines(true, models);
     let refused = [
-        (with(vec![entry(ProviderId::Local, "zipformer-stream-zh-en")]), "asr_fallback", "不能作为候补模型"),
-        (with(vec![entry(ProviderId::Local, "ghost")]), "asr_fallback", "不能作为候补模型"),
+        (with(vec![entry(ProviderId::Local, "zipformer-stream-zh-en")]), "asr_fallback", "不能作为备用模型"),
+        (with(vec![entry(ProviderId::Local, "ghost")]), "asr_fallback", "不能作为备用模型"),
         (with(vec![entry(ProviderId::Local, " ")]), "asr_fallback", "未填写模型"),
         (
             EngineSettings {
@@ -295,7 +295,7 @@ async fn models_of_this_device_are_checked_against_the_library() {
                 ..with(Vec::new())
             },
             "llm_fallback",
-            "不能作为候补模型",
+            "不能作为备用模型",
         ),
     ];
     for (settings, field, says) in refused {

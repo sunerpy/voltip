@@ -689,7 +689,7 @@ describe("Shell", () => {
       "语音模型：Qwen3-ASR-1.7B",
       expect.stringMatching(/^麦克风：/),
       "AI 润色 · 开/关",
-      "AI 预设：校对",
+      "润色预设：校对",
       "AI 润色模型：qwen3.8-27b",
     ]);
     expect(
@@ -811,11 +811,11 @@ describe("Shell", () => {
     const { backend } = renderApp({ path: "/history" });
     await screen.findByRole("heading", { name: "历史记录", level: 1 });
     const bar = screen.getByTestId("title-bar");
-    const trigger = within(bar).getByRole("button", { name: "AI 预设：校对" });
+    const trigger = within(bar).getByRole("button", { name: "润色预设：校对" });
     expect(trigger).toHaveAttribute("aria-haspopup", "menu");
     expect(trigger).toHaveAttribute("aria-expanded", "false");
     await user.click(trigger);
-    const menu = within(bar).getByRole("menu", { name: "AI 预设" });
+    const menu = within(bar).getByRole("menu", { name: "润色预设" });
     // A press inside the menu must not start dragging the window.
     expect(menu).toHaveAttribute("data-tauri-drag-region", "false");
     const proofread = within(menu).getByRole("menuitemradio", { name: "校对" });
@@ -829,7 +829,7 @@ describe("Shell", () => {
     expect(within(bar).getByTestId("polish-preset-name")).toHaveTextContent("提示词优化");
     // The switch itself still only turns the clean-up on and off.
     expect(backend.peek().settings.engines.refine_enabled).toBe(true);
-    await user.click(within(bar).getByRole("button", { name: "AI 预设：提示词优化" }));
+    await user.click(within(bar).getByRole("button", { name: "润色预设：提示词优化" }));
     await user.click(within(bar).getByRole("menuitem", { name: "管理预设…" }));
     const dialog = await screen.findByRole("dialog", { name: "设置" });
     expect(

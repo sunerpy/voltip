@@ -1245,8 +1245,8 @@ fn scene_mode_fallback(requested: OutputMode, why: SceneFallback) -> String {
     let mode = if requested == OutputMode::LiveInject { "「边说边输入」" } else { "「边说边识别」" };
     let reason = match why {
         SceneFallback::NotReady => "说话时没有识别结果（实时预览已关闭或「实时预览」模型未下载）",
-        SceneFallback::StandIn => "当前使用的候补模型只能整段识别",
-        SceneFallback::BuiltInStandIn => "当前由候补模型代替内置服务",
+        SceneFallback::StandIn => "当前使用的备用模型只能整段识别",
+        SceneFallback::BuiltInStandIn => "当前由备用模型代替内置服务",
         SceneFallback::NoStreaming => "此设备不支持实时识别",
         SceneFallback::WholeTakeModel => "当前的本地模型只能整段识别",
     };
@@ -7331,7 +7331,7 @@ mod tests {
     fn regression_a_scenes_fallback_names_its_mode_and_the_stand_in() {
         assert_eq!(
             scene_mode_fallback(OutputMode::LiveInject, SceneFallback::StandIn),
-            "场景要求「边说边输入」，但当前使用的候补模型只能整段识别，本次按整段输出处理"
+            "场景要求「边说边输入」，但当前使用的备用模型只能整段识别，本次按整段输出处理"
         );
         assert_eq!(
             scene_mode_fallback(OutputMode::StreamingFinal, SceneFallback::NotReady),
@@ -7343,7 +7343,7 @@ mod tests {
         );
         assert_eq!(
             scene_mode_fallback(OutputMode::StreamingFinal, SceneFallback::BuiltInStandIn),
-            "场景要求「边说边识别」，但当前由候补模型代替内置服务，本次按整段输出处理"
+            "场景要求「边说边识别」，但当前由备用模型代替内置服务，本次按整段输出处理"
         );
     }
 
@@ -11401,7 +11401,7 @@ mod tests {
     /// docs/dictation.md §3.5, §18.4: a scene asking for 边说边输入 while a fallback model stands in
     /// for the built-in service runs whole, and its note says that a fallback model stands in for
     /// the built-in service. Regression, the review of 2026-11-24: the note said
-    /// 「当前使用的候补模型只能整段识别」, untrue when the fallback model is a realtime one.
+    /// 「当前使用的备用模型只能整段识别」, untrue when the fallback model is a realtime one.
     #[tokio::test(start_paused = true)]
     async fn regression_a_streaming_scene_while_a_fallback_stands_in_for_the_built_in_service_says_so() {
         const PREVIEWING: BuiltIn = BuiltIn { asr_live_preview: true, ..TEST_BUILT_IN };
@@ -11428,7 +11428,7 @@ mod tests {
         r.start_probed().await;
         r.engine.stop().unwrap();
         let fx = r.run_to_terminal().await;
-        let note = "场景要求「边说边输入」，但当前由候补模型代替内置服务，本次按整段输出处理";
+        let note = "场景要求「边说边输入」，但当前由备用模型代替内置服务，本次按整段输出处理";
         assert!(
             matches!(phase(&fx), DictationPhase::Done { mode: OutputMode::WholeTake, live_error: Some(e), text, .. } if e == note && text == "候补模型识别的整段。"),
             "{fx:?}"

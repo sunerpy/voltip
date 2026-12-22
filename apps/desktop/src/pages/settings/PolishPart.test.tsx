@@ -145,20 +145,20 @@ describe("Settings · AI 润色", () => {
       backend.simulateQuotaExhausted("llm", NOW + 3_600_000);
     });
     expect(service).toHaveTextContent(
-      /首选模型 gpt-oss-120b 额度已用完，正在使用候补模型 deepseek-chat · .+ 起重新尝试首选模型/,
+      /首选模型 gpt-oss-120b 额度已用完，正在使用备用模型 deepseek-chat · .+ 起重新尝试首选模型/,
     );
     act(() => {
       backend.simulateServiceFailed("llm", NOW + 60_000);
     });
     expect(service).toHaveTextContent(
-      "首选模型 gpt-oss-120b 服务出错，正在使用候补模型 deepseek-chat",
+      "首选模型 gpt-oss-120b 服务出错，正在使用备用模型 deepseek-chat",
     );
     await user.click(service);
     expect(await screen.findByTestId("page-ai")).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "设置" })).toBeNull();
     // The page says it over the cards in the same words.
     expect(screen.getByTestId("stand-in-llm")).toHaveTextContent(
-      "首选模型 gpt-oss-120b 服务出错，正在使用候补模型 deepseek-chat",
+      "首选模型 gpt-oss-120b 服务出错，正在使用备用模型 deepseek-chat",
     );
   });
 

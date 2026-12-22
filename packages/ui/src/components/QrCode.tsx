@@ -74,11 +74,7 @@ export function QrCode({
         shapeRendering="crispEdges"
         className={cx("block rounded-6 transition-opacity", dimmed && "opacity-40")}>
         <rect width={total} height={total} fill={LIGHT} />
-        <path
-          transform={`translate(${quietZone} ${quietZone})`}
-          d={qrPath(matrix)}
-          fill={DARK}
-        />
+        <path transform={`translate(${quietZone} ${quietZone})`} d={qrPath(matrix)} fill={DARK} />
       </svg>
       {overlay !== undefined && (
         <div className="absolute inset-0 flex items-center justify-center">{overlay}</div>

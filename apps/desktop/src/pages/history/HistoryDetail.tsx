@@ -157,7 +157,7 @@ export function HistoryDetail({
   const { navigate } = useRouter();
   const { t, locale } = useI18n();
   const state = useUiState();
-  // docs/dictation.md §22: 用 AI 预设处理 on the entry in the detail, and its result.
+  // docs/dictation.md §22: 用润色预设处理 on the entry in the detail, and its result.
   const process = useHistoryProcess(entry.id);
   const processed = process.view.state === "done" ? process.view.processed : entry.processed;
   const shown = shownView(entry, view, processed);
@@ -186,7 +186,7 @@ export function HistoryDetail({
   const kept = recordingOfEntry(state.audio_cache, entry.id);
   const retakes = useRetake();
   const retakeModels = useRetakeModels();
-  // 重新润色 (§26): 用 AI 预设处理 with the preset the take would have used — its scene's, else the
+  // 重新润色 (§26): 用润色预设处理 with the preset the take would have used — its scene's, else the
   // engines' — kept as the processed text, which the detail then shows.
   const scenePreset = state.scenes.find((s) => s.id === entry.scene?.id)?.overrides.refine_preset;
   const retryPreset = scenePreset ?? state.settings.engines.refine_preset;

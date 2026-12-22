@@ -122,7 +122,7 @@ describe("Button / IconButton", () => {
     render(
       <>
         <Button variant="primary" icon="plus" keys="Ctrl N" onClick={onClick}>
-          新规则
+          新建规则
         </Button>
         <Button variant="ghost" size="sm">
           ghost
@@ -134,10 +134,10 @@ describe("Button / IconButton", () => {
         <IconButton icon="copy" label="复制" size={28} tone="danger" bordered onClick={onClick} />
       </>,
     );
-    await user.click(screen.getByRole("button", { name: /新规则/ }));
+    await user.click(screen.getByRole("button", { name: /新建规则/ }));
     await user.click(screen.getByRole("button", { name: "复制" }));
     expect(onClick).toHaveBeenCalledTimes(2);
-    expect(screen.getByRole("button", { name: /新规则/ })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: /新建规则/ })).toHaveAttribute(
       "data-variant",
       "primary",
     );

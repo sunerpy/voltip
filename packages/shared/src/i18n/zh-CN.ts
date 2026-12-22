@@ -341,8 +341,8 @@ export const zhCN = {
       /** docs/dictation.md §36: a home take's command is with Home Assistant. */
       commanding: "正在交给 Home Assistant…",
     },
-    donePaste: "已插入 {n} 字 · {via}",
-    doneClipboard: "已复制 {n} 字 · {via}",
+    donePaste: "已写入 {n} 字",
+    doneClipboard: "已复制 {n} 字",
     refinedSuffix: " · 已润色",
     /** docs/dictation.md §3.6: a clean-up was asked for and its text was not used. */
     notRefinedSuffix: " · 未润色",
@@ -357,7 +357,7 @@ export const zhCN = {
       failed: "请求失败",
     },
     failed: "失败 · {reason}",
-    notInserted: "未插入 · {reason}",
+    notInserted: "未写入 · {reason}",
     cancelled: "已取消",
     failureCode: {
       no_speech: "没有听到声音",
@@ -418,8 +418,8 @@ export const zhCN = {
     edit: {
       listening: "正在听编辑指令… {elapsed}",
       refining: "正在改写…",
-      donePaste: "已替换 {n} 字 · {via}",
-      doneClipboard: "改写结果已复制 {n} 字 · {via}",
+      donePaste: "已替换 {n} 字",
+      doneClipboard: "改写结果已复制 {n} 字",
       refineTruncatedReason: "结果超出输出长度上限。请尝试降低思考强度、调高最大输出或换用其他模型",
       refineFailed: "改写失败，选中文本未改动：{reason}",
     },
@@ -488,9 +488,11 @@ export const zhCN = {
     },
   },
   outcome: {
-    inserted: "已插入 · {via}",
+    inserted: "已写入",
+    /** The same in an entry's details, which name the way too. */
+    insertedVia: "已写入 · {via}",
     clipboard: "已复制到剪贴板",
-    failed: "失败 · {reason}",
+    failed: "未写入 · {reason}",
     /** A question's answer, shown and not inserted (docs/dictation.md §39.3). */
     answered: "已显示回答",
   },
@@ -510,7 +512,7 @@ export const zhCN = {
       rate_limited: "内置 AI 润色服务当前繁忙",
       quota: "内置 AI 润色服务的额度已用完",
     },
-    body: "最近一次听写未经 AI 润色，插入的是识别结果。可以在「AI 与模型」中改用自己的服务商，例如申请一个免费的 Groq 密钥。",
+    body: "最近一次听写未经 AI 润色，写入的是识别结果。可以在「AI 与模型」中改用自己的服务商，例如申请一个免费的 Groq 密钥。",
     open: "打开 AI 与模型",
   },
   /** docs/dictation.md §3.19: the built-in AI polish stopped; the home pages of both apps show it
@@ -527,7 +529,7 @@ export const zhCN = {
     configureGroq: "配置 Groq",
     chooseOther: "选择其他服务",
     recognitionOnly: "仅使用语音识别",
-    turnedOff: "已关闭 AI 润色，之后直接插入识别原文",
+    turnedOff: "已关闭 AI 润色，之后直接写入识别原文",
     guide: "查看教程",
     scenes: {
       one: "另有 {n} 个场景单独开启了 AI 润色",
@@ -545,13 +547,13 @@ export const zhCN = {
       unconfigured: "待配置 · 仅识别",
       builtin_retired: "待配置 · 仅识别",
       live_inject: "边说边输入时不润色",
-      stand_in: "候补模型接替中",
+      stand_in: "备用模型接替中",
     },
     detail: {
       ready: "{provider} · {model}",
-      off: "直接插入识别原文",
+      off: "直接写入识别原文",
       unconfigured: "{provider}：{issue}",
-      noProvider: "尚未选择 AI 服务，直接插入识别原文",
+      noProvider: "尚未选择 AI 服务，直接写入识别原文",
       builtin_retired: "内置 AI 润色已停止提供，语音识别不受影响。请添加自己的 AI 服务并设为当前。",
       live_inject: "边说边输入时不润色，也不翻译。需要润色时，请将输出方式改为整段输出。",
     },
@@ -684,16 +686,16 @@ export const zhCN = {
       asr_out: {
         title: "内置语音识别今日额度已用完",
         body: "{reset}（{countdown}）。录音保留在本机，改用本机模型或其他服务商后可以重新识别。",
-        fallback: "{reset}（{countdown}）。在此之前由候补模型 {model} 识别。",
+        fallback: "{reset}（{countdown}）。在此之前由备用模型 {model} 识别。",
       },
       refine_near: {
         title: "内置 AI 润色今日剩余 {amount}",
-        body: "{reset}。用完后识别结果将直接插入，不经润色；也可以在「AI 与模型」中选择其他服务商。",
+        body: "{reset}。用完后识别结果将直接写入，不经润色；也可以在「AI 与模型」中选择其他服务商。",
       },
       refine_out: {
         title: "内置 AI 润色今日额度已用完",
-        body: "识别结果将直接插入，不经润色。{reset}；也可以在「AI 与模型」中选择其他服务商。",
-        fallback: "{reset}。在此之前由候补模型 {model} 润色。",
+        body: "识别结果将直接写入，不经润色。{reset}；也可以在「AI 与模型」中选择其他服务商。",
+        fallback: "{reset}。在此之前由备用模型 {model} 润色。",
       },
       useLocal: "改用本机模型",
       downloadLocal: "下载本机模型",
@@ -721,15 +723,15 @@ export const zhCN = {
       live_inject: "边说边输入",
     },
     description: {
-      whole_take: "录音结束后一次性完成识别、润色和插入。",
+      whole_take: "录音结束后一次性完成识别、润色和写入。",
       streaming_final: "边说边确定句子，录音结束后只补最后一句；润色仍在最后一次做。",
       live_inject: "每句确定后立即输入到当前窗口；此方式不进行润色，取消后已输入的文字不会撤回。",
     },
     fallback: "「实时预览」模型未下载，当前按整段输出运行",
-    fallbackPaused: "当前使用的候补模型不支持实时识别，按整段输出运行",
+    fallbackPaused: "当前使用的备用模型不支持实时识别，按整段输出运行",
     /** docs/dictation.md §3.5 (2026-11-24): any fallback model standing in for the built-in
      *  service runs the takes whole. */
-    fallbackBuiltIn: "候补模型正在代替内置服务，按整段输出运行",
+    fallbackBuiltIn: "备用模型正在代替内置服务，按整段输出运行",
     /** docs/dictation.md §11.10: the switches that could give a live source are off. */
     fallbackOff: "实时预览已关闭，当前按整段输出运行",
     /** docs/dictation.md §10.10: the local model in use takes whole recordings only. */
@@ -738,7 +740,7 @@ export const zhCN = {
     /** docs/dictation.md §11.9, §3.5: 整段输出 on a realtime model (the settings page and the scene
      *  editor). */
     streamed:
-      "所选的是实时识别模型：说话时就识别，与「边说边识别」相同；候补模型只能整段识别时按整段输出运行。",
+      "所选的是实时识别模型：说话时就识别，与「边说边识别」相同；备用模型只能整段识别时按整段输出运行。",
     effective: "当前生效",
     liveError: "实时识别中断，已改为整段识别：{reason}",
   },
@@ -771,7 +773,7 @@ export const zhCN = {
       hold_or_toggle: "按住或按一下听写",
     },
     hint: {
-      hold: "按住 {hotkey} 说一句，松开即插入",
+      hold: "按住 {hotkey} 说一句，松开即写入",
       toggle: "按一下 {hotkey} 开始，再按一下结束",
       hold_or_toggle: "按住 {hotkey} 说话，短按锁定",
     },
@@ -865,7 +867,7 @@ export const zhCN = {
       polish: "润色",
       polishOn: "开 · {model}",
       polishOff: "关",
-      inject: "插入方式",
+      inject: "写入位置",
       injectPaste: "粘贴到光标处",
       injectClipboard: "仅剪贴板",
       phones: "手机",
@@ -1122,7 +1124,7 @@ export const zhCN = {
       last7: "最近 7 天",
       last30: "最近 30 天",
       starred: "已收藏",
-      failed: "未插入",
+      failed: "未写入",
       /** Takes of one kind (docs/dictation.md §39). */
       translate: "翻译",
       ask: "提问",
@@ -1467,7 +1469,7 @@ export const zhCN = {
       label: "文本视图",
       raw: "原文",
       polished: "润色后",
-      inserted: "插入文本",
+      inserted: "写入文本",
       /** A translation's text (docs/dictation.md §39.2); its original is the raw view. */
       translated: "译文",
       translatedTo: "译文（{language}）",
@@ -1483,7 +1485,7 @@ export const zhCN = {
     },
     /** docs/dictation.md §22: the tools of a long entry. */
     long: {
-      title: "用 AI 预设处理",
+      title: "用润色预设处理",
       preset: "预设",
       start: "开始处理",
       again: "重新处理",
@@ -1515,7 +1517,7 @@ export const zhCN = {
         gpu_off_until_restart: "显卡多次出错，重启 Voltip 前都用 CPU 识别",
       },
       refineModel: "润色模型",
-      preset: "AI 预设",
+      preset: "润色预设",
       /** docs/dictation.md §21.7: the language the polish wrote the take in. */
       outputLanguage: "输出语言",
       notRefined: "未润色",
@@ -1524,8 +1526,8 @@ export const zhCN = {
       glossary: { label: "术语表", sent: "已发给识别服务", notSent: "没有发给识别服务" },
       /** docs/dictation.md §3.12: the polished answer stopped at the model's output limit. */
       refineTruncated: "润色结果不完整，已保留识别原文",
-      outcome: "插入结果",
-      duration: "音频时长",
+      outcome: "写入结果",
+      duration: "录音时长",
       chars: "字数",
       origin: "来源",
       id: "记录 ID",
@@ -1533,7 +1535,7 @@ export const zhCN = {
     },
     timing: {
       none: "未记录耗时",
-      title: "耗时 · 从结束录音到插入",
+      title: "耗时 · 从结束录音到写入",
       /** An imported audio or video file (docs/dictation.md §31): recognising and polishing it. */
       titleImport: "耗时 · 导入这个文件",
       label: "耗时拆解",
@@ -1553,7 +1555,7 @@ export const zhCN = {
         tail: "延录 {n} ms",
         asr: "识别 {n} ms",
         refine: "润色 {n} ms",
-        insert: "插入 {n} ms",
+        insert: "写入 {n} ms",
       },
       firstText: "实时预览首字 {n} ms",
     },
@@ -1641,7 +1643,7 @@ export const zhCN = {
     noMatch: "没有匹配的词条",
     legend: "按列表顺序匹配 · 同一位置取最长的曾听成 · 英文等按词边界匹配，中文不需要",
     test: {
-      title: "试一试",
+      title: "试运行",
       inputLabel: "识别文本",
       placeholder: "粘贴或输入一段识别结果…",
       useLast: "用最近一次听写",
@@ -1821,9 +1823,9 @@ export const zhCN = {
     enabledBadge: "{n} 条启用",
     importToml: "导入 TOML",
     exportToml: "导出 TOML",
-    newRule: "新规则",
+    newRule: "新建规则",
     intro:
-      "识别和润色之后、插入之前，按列表顺序执行的固定替换：字面规则逐字匹配（英文等按词边界），正则规则使用正则表达式语法，替换内容中可使用 $1 / ${name}。",
+      "识别和润色之后、写入之前，按列表顺序执行的固定替换：字面规则逐字匹配（英文等按词边界），正则规则使用正则表达式语法，替换内容中可使用 $1 / ${name}。",
     kindLabel: "规则类型",
     kind: { all: "全部", literal: "字面", regex: "正则" },
     searchPlaceholder: "搜索名称或匹配内容",
@@ -1852,7 +1854,7 @@ export const zhCN = {
     },
     editor: {
       title: "编辑 · {name}",
-      newRule: "新规则",
+      newRule: "新建规则",
       name: "名称",
       kind: "类型",
       from: "匹配",
@@ -1869,7 +1871,7 @@ export const zhCN = {
     },
     empty: {
       title: "暂无规则",
-      body: "没有规则时，文本按原样插入。可以新建一条，或导入一份 TOML 文件。",
+      body: "没有规则时，文本按原样写入。可以新建一条，或导入一份 TOML 文件。",
       newRule: "新建规则",
       noMatch: "没有匹配的规则",
     },
@@ -1916,7 +1918,7 @@ export const zhCN = {
     },
     dryRun: {
       title: "试运行",
-      intro: "不使用麦克风：文本依次经过词典纠正和全部已启用的规则，结果不会插入任何窗口。",
+      intro: "不使用麦克风：文本依次经过词典纠正和全部已启用的规则，结果不会写入任何窗口。",
       inputLabel: "识别原文",
       placeholder: "粘贴一句识别原文，或使用最近一次听写",
       run: "运行",
@@ -2012,7 +2014,7 @@ export const zhCN = {
       title: "AI 润色服务商",
     },
     current: "当前：{provider} · {model}",
-    currentFallback: "当前：{provider} · {model}（候补）",
+    currentFallback: "当前：{provider} · {model}（备用）",
     currentNone: "当前：未选择",
     inUse: "使用中",
     /** The provider cards (user decision 2026-10-10): switch to this one, or it is the one. */
@@ -2373,7 +2375,7 @@ export const zhCN = {
     deleteKeyConfirm: {
       title: "删除{provider}的密钥？",
       selected: "{service}正在使用同一个密钥，删除后{service}将无法使用，直到重新填写密钥。",
-      fallback: "{service}的候补模型正在使用同一个密钥，删除后这些候补模型将无法使用。",
+      fallback: "{service}的备用模型正在使用同一个密钥，删除后这些备用模型将无法使用。",
     },
     keyDeleted: "已删除{provider}的密钥",
     keyDeleteFailed: "密钥未删除：{reason}",
@@ -2405,9 +2407,9 @@ export const zhCN = {
       missingModel: "请选择或填写模型",
     },
     refineToggle: "AI 润色",
-    refineToggleHelp: "关闭后直接插入识别原文；场景可以单独开关。",
+    refineToggleHelp: "关闭后直接写入识别原文；场景可以单独开关。",
     refineOn: "已开启 · 按所选预设处理",
-    refineOff: "已关闭 · 直接插入识别原文",
+    refineOff: "已关闭 · 直接写入识别原文",
     /** 试润色 (docs/dictation.md §3.19): the preset in use on a fixed sentence, once a service is
      *  the current one (`presets_try`). */
     tryPolish: {
@@ -2429,12 +2431,12 @@ export const zhCN = {
     },
     /** docs/dictation.md §3.5: the models to move on to when the selected one's quota runs out. */
     fallback: {
-      title: "额度用完后改用其他模型",
+      title: "额度用完后改用备用模型",
       description: {
         asr: "所选模型的额度用完时，按顺序改用下面的模型识别。网络、密钥等其他错误不会切换模型。",
         llm: "所选模型的额度用完时，按顺序改用下面的模型润色和编辑。网络、密钥等其他错误不会切换模型。",
       },
-      toggle: "额度用完后改用其他模型",
+      toggle: "额度用完后改用备用模型",
       on: "已开启",
       off: "已关闭",
       listLabel: "模型顺序",
@@ -2449,10 +2451,10 @@ export const zhCN = {
         retired: "已停止提供",
       },
       notInUse: {
-        local: "当前选择的是本机模型，不会用到候补模型。",
-        notReady: "当前选择不可用。候补模型只在额度用完时启用，不替代未配置好的服务商。",
+        local: "当前选择的是本机模型，不会用到备用模型。",
+        notReady: "当前选择不可用。备用模型只在额度用完时启用，不替代未配置好的服务商。",
       },
-      empty: "尚未添加候补模型。",
+      empty: "尚未添加备用模型。",
       provider: "服务商",
       model: "模型",
       add: "添加",
@@ -2462,7 +2464,7 @@ export const zhCN = {
       /** The remove button's own word; `remove` names the model for a screen reader. */
       removeShort: "移除",
       problem: {
-        full: "最多添加 {n} 个候补模型",
+        full: "最多添加 {n} 个备用模型",
         blank: "请选择或填写模型",
         listed: "这个模型已在列表中",
       },
@@ -2471,8 +2473,8 @@ export const zhCN = {
       aliyunNote:
         "阿里云百炼：请在百炼控制台为这些模型打开「免费额度用完即停」。打开后，额度用完时服务会拒绝请求，Voltip 随即改用下一个模型；未打开时服务会直接按量计费。Voltip 无法读取剩余额度。",
     },
-    injectLabel: "插入方式",
-    injectHelp: "粘贴时会临时借用剪贴板；选择「仅复制到剪贴板」时需要手动粘贴。",
+    injectLabel: "写入位置",
+    injectHelp: "粘贴时会临时借用剪贴板；仅复制时需要手动粘贴。",
     inject: {
       paste: "粘贴到光标处",
       clipboard: "仅复制到剪贴板",
@@ -2506,29 +2508,27 @@ export const zhCN = {
     installedCount: "{installed} / {total} 已安装",
     livePreview: {
       title: "实时预览",
-      note: "说话时，悬浮窗实时显示识别的文字，标签写明文字的来源。两项都打开时优先显示服务商的文字，服务商没有实时文字时才使用本地模型。",
+      note: "说话时悬浮窗实时显示识别的文字；两项都打开时优先显示服务商的文字。",
       /** docs/dictation.md §11.10: the provider's words (`provider_preview`). */
       provider: "服务商的实时文字",
-      providerHelp:
-        "使用内置服务时，预览约每 2 秒更新一次；使用实时识别模型（如阿里云百炼的 qwen-audio-3.1-asr-flash-streaming）时，说话时就已识别，录音结束后只补最后一句。关闭后不显示这些文字，识别结果不变：实时识别模型仍边说边识别；内置服务不再发送预览请求，在「边说边识别」和「边说边输入」中仍逐句识别。",
+      providerHelp: "显示内置服务或实时识别模型边听边识别的文字；关闭后识别结果不变。",
       /** The library's streaming model (`local_preview`). */
       local: "本地模型预览",
-      localHelp:
-        "服务商没有实时文字，或关闭了「服务商的实时文字」时，由下面的「实时预览」模型在这台电脑上识别并显示，需要先下载。使用内置服务或实时识别模型时，它只用于显示，不影响最终文本。",
+      localHelp: "服务商没有实时文字时，由下面的模型在这台电脑上识别，需要先下载。",
       /** The status line's name for the library's model. */
       localModel: "本地模型",
       state: {
         showing: "使用中 · {source}",
         hidden: "不显示 · 实时识别照常进行",
-        paused: "暂不可用 · 候补模型不支持实时识别",
-        pausedBuiltIn: "暂不可用 · 候补模型正在代替内置服务",
+        paused: "暂不可用 · 备用模型不支持实时识别",
+        pausedBuiltIn: "暂不可用 · 备用模型正在代替内置服务",
         missing: "模型未下载",
         off: "已关闭",
       },
     },
     outputMode: {
       title: "输出方式",
-      note: "决定最终文本的生成方式和插入时机。后两种方式需要说话时就有识别结果：实时识别模型和内置服务可以直接使用；其他情况需要打开「本地模型预览」并下载「实时预览」模型。不满足时按「整段输出」运行。",
+      note: "决定何时识别和写入；后两种需要实时识别，不满足时按「整段输出」运行。",
       label: "输出方式",
     },
     vadTrim: {
@@ -2540,7 +2540,7 @@ export const zhCN = {
     chineseScript: {
       title: "中文字形",
       label: "中文字形",
-      note: "识别结果里的中文立即统一成所选字形，再做词典纠正；AI 润色和翻译后的中文也按这个字形输出，词典里的词条保持原样。不含汉字的文本不受影响。",
+      note: "识别、润色和翻译得到的中文统一写成所选字形，词典里的词条保持原样。",
       simplified: "简体",
       traditional: "繁体",
       asIs: "保持原样",
@@ -2959,7 +2959,7 @@ export const zhCN = {
         microphone: { name: "麦克风", purpose: "用于听到你说话" },
         accessibility: {
           name: "辅助功能",
-          purpose: "必需 · 定位光标所在的输入框并插入文本；开启后立即生效",
+          purpose: "必需 · 定位光标所在的输入框并写入文本；开启后立即生效",
         },
       },
       micDenied: "麦克风未授权，无法录音；点「请求授权」没有弹窗时，到系统设置的隐私页面里打开。",
@@ -2968,7 +2968,7 @@ export const zhCN = {
       copyAccessibilityCommand: "复制辅助功能的重置命令",
       copyMicrophoneCommand: "复制麦克风的重置命令",
       copiedCommand: "已复制修复命令",
-      axMissing: "未授予辅助功能权限，文本无法插入到光标处，只会保存在历史记录中。",
+      axMissing: "未授予辅助功能权限，文字无法写入光标处，只会保存在历史记录中。",
       unsignedTitle: "授权没有生效时",
     },
     hotkey: {
@@ -3019,7 +3019,7 @@ export const zhCN = {
     /** docs/dictation.md §3.19: the AI polish, a part of step 3 of its own. */
     polish: {
       title: "AI 润色（可选）",
-      help: "听写后自动整理标点、错字和口语冗余。不配置也能听写，直接插入识别原文。",
+      help: "听写后自动整理标点、错字和口语冗余。不配置也能听写，直接写入识别原文。",
       skip: "暂时跳过",
       setup: "配置 AI 润色",
       keeps: "保持现在的设置：由{provider}润色。",
@@ -3032,10 +3032,10 @@ export const zhCN = {
     },
     trial: {
       preflight: {
-        proceed: "目标窗口 {process} · 可以插入",
+        proceed: "目标窗口 {process} · 可以写入",
         elevated_target: "目标窗口 {process} 以管理员身份运行 · 文本只能复制到剪贴板",
-        secure_desktop: "当前是安全桌面（UAC / 锁屏）· 无法插入文本",
-        unknown: "目标窗口未知 · 将直接尝试插入",
+        secure_desktop: "当前是安全桌面（UAC / 锁屏）· 无法写入文字",
+        unknown: "目标窗口未知 · 将直接尝试写入",
         unknownProcess: "未知进程",
       },
       label: "在这里试说",
@@ -3049,7 +3049,7 @@ export const zhCN = {
       heard: "听到了 · {refined} · 文本也已按「{via}」送到当时光标所在的位置。",
       refined: "已润色",
       notRefined: "未润色",
-      pending: "识别 {model} · {provider}{refine}；结果会显示在上面的框里，也会插入到光标处。",
+      pending: "识别 {model} · {provider}{refine}；结果会显示在上面的框里，也会写入光标处。",
       pendingRefine: " · 润色 {model}",
       pendingNoRefine: " · 不润色",
       stop: "停止",
@@ -3236,14 +3236,14 @@ export const zhCN = {
       /** 自动跟踪输入框里的修改 (docs/dictation.md §35.10), an experiment: off by default. */
       follow: "自动跟踪输入框里的修改",
       followBadge: "实验",
-      followHelp:
-        "每次听写写入输入框后，继续读取这个输入框里听写附近的文字（光标前后各至多 200 字，选中文字时还有选中的部分），发现你改了听写里的词，就把改动放进学习建议。只读写入的那个输入框，焦点离开或开始下一次听写就停止。",
+      followHelp: "写入后继续读取输入框中光标附近的文字，把你改过的词加入学习建议。",
+      /** What it reads, and until when. */
+      followScope: "只读刚写入的输入框，光标前后各至多 200 字；焦点离开或再次听写时停止。",
       /** Why the switch is greyed out. */
       followNeedsCheck: "需要先打开「检查文字是否写入」。",
       followNeedsHistory: "需要先打开历史记录。",
       stay: "识别结果卡片常驻",
-      stayHelp:
-        "没写进去、窗口已切换和识别失败时，结果卡片一直留到你关闭或下一次听写；关闭后按原来的时长自动消失",
+      stayHelp: "未写入、窗口已切换或识别失败时，结果卡片保留到你关闭或下一次听写。",
       copyLast: "复制上一条结果",
       copyLastHelp: "把最近一次结果放到剪贴板，不打开主窗口；托盘菜单里也有这一项",
       copyLastNone: "未设置",
@@ -3260,7 +3260,7 @@ export const zhCN = {
   learn: {
     settings: {
       label: "从选中文字学习",
-      help: "在其他应用里改正听写结果后，把光标留在改过的地方，或选中改好的文字，按这个快捷键，Voltip 会找到这次听写并记下改动，到词典的学习建议里确认",
+      help: "改正听写后，光标留在原处或选中改好的文字再按，改动会记入学习建议。",
       none: "未设置",
       record: "录制",
       recordLabel: "录制 · 从选中文字学习",
@@ -3311,7 +3311,7 @@ export const zhCN = {
   /** docs/dictation.md §3.14: 服务出错时也改用候补, the models of this computer in a recognition
    *  chain, and whose model wrote a history entry's text. */
   fallbackOutage: {
-    toggle: "服务出错时也改用候补",
+    toggle: "服务出错时也改用备用模型",
     help: "开启后，请求超时、网络错误、服务器出错或繁忙、请求过于频繁时，也按顺序改用下面的模型；本地识别在显卡、内存或模型出错时也会改用。密钥无效、请求有误等错误不会切换。一次请求有 3 个模型出错后不再尝试，出错的模型约 1 分钟内跳过。",
     /** The section's description while the switch is on. */
     description: {
@@ -3324,10 +3324,10 @@ export const zhCN = {
     },
     notInUse: {
       localOff:
-        "当前选择的是本机模型。开启「服务出错时也改用候补」后，本地识别出错时改用列表中的本机模型，录音不会上传到云端。",
+        "当前选择的是本机模型。开启「服务出错时也改用备用模型」后，本地识别出错时改用列表中的本机模型，录音不会上传到云端。",
       localNone:
         "当前选择的是本机模型：出错时只改用列表中的本机模型，录音不会上传到云端。请添加已下载的本机模型。",
-      notReady: "当前选择不可用。候补模型只在额度用完或服务出错时启用，不替代未配置好的服务商。",
+      notReady: "当前选择不可用。备用模型只在额度用完或服务出错时启用，不替代未配置好的服务商。",
     },
     recheckDone: "已清除额度与出错记录，之后的请求从所选模型开始",
     /** Appended to where the data goes while the switch is on. */
@@ -3337,8 +3337,8 @@ export const zhCN = {
       refineProvider: "润色服务商",
       /** Why a fallback model wrote the text, after the provider. */
       reason: {
-        quota: "候补模型 · 所选模型额度已用完",
-        outage: "候补模型 · 所选模型出错",
+        quota: "备用模型 · 所选模型额度已用完",
+        outage: "备用模型 · 所选模型出错",
       },
     },
   },
@@ -3385,23 +3385,20 @@ export const zhCN = {
     dictation: {
       /** docs/dictation.md §22: `settings.recording.max_minutes`. */
       maxLabel: "最长录音时长",
-      maxHelp: "录音到达这个时长后自动停止。超过 2 分钟的录音在录制过程中分段识别。",
+      maxHelp: "录音到达这个时长后自动停止；超过 2 分钟的录音边录边分段识别。",
       minutes: { one: "{n} 分钟", other: "{n} 分钟" },
       hours: { one: "{n} 小时", other: "{n} 小时" },
       /** docs/dictation.md §14.3: `engines.clipboard_after`. */
-      clipboardAfterLabel: "插入后剪贴板",
-      clipboardAfterHelp:
-        "粘贴时会临时借用剪贴板。恢复原内容：粘贴完成后放回你原来复制的文字、图片或文件；保留识别结果：识别结果留在剪贴板里，可以再次粘贴。",
+      clipboardAfterLabel: "写入后剪贴板",
+      clipboardAfterHelp: "粘贴时会临时借用剪贴板：之后放回原来的内容，或保留识别结果。",
       clipboardAfter: { restore: "恢复原内容", keep: "保留识别结果" },
       /** docs/dictation.md §14.3: `engines.switched_window`. */
       switchedLabel: "处理期间切换了窗口",
-      switchedHelp:
-        "识别或润色期间切换到了其他窗口时，默认只把文字复制到剪贴板，避免粘贴到错误的位置。语音编辑总是只复制。",
+      switchedHelp: "处理时换了窗口，默认只复制，避免粘贴到错误位置；语音编辑总是只复制。",
       switched: { copyOnly: "只复制", pasteHere: "粘贴到当前窗口" },
       /** docs/dictation.md §2: `engines.done_dwell_ms`. */
-      doneDwellLabel: "插入后提示显示时长",
-      doneDwellHelp:
-        "文字插入后，悬浮窗提示显示的时长，可设 0.3–10 秒。结果卡片、因无法粘贴而留在剪贴板中的文字、没有检测到语音、失败和取消的听写仍按原来的时长。",
+      doneDwellLabel: "写入后提示显示时长",
+      doneDwellHelp: "文字写入后悬浮窗提示停留的时长，0.3–10 秒；其他提示的时长不变。",
       doneDwellUnit: "秒",
       doneDwellShorter: "减少 {n} 秒",
       doneDwellLonger: "增加 {n} 秒",
@@ -3415,8 +3412,7 @@ export const zhCN = {
         no_sound_server: "录制系统音频需要 PulseAudio 或 PipeWire 音频服务，当前未检测到。",
         unsupported: "此设备不支持录制系统音频。",
       },
-      mixedHint:
-        "同时录制麦克风和系统音频时请佩戴耳机，否则扬声器的声音会被麦克风再次录入，出现回声。",
+      mixedHint: "同时录制两者时请佩戴耳机，否则麦克风会再次录入扬声器的声音。",
       /** docs/dictation.md §22.6: `settings.recording.echo_cancel`, only for `mixed`. */
       mixedEchoHint: "已消除扬声器回声。外放音量很大时，仍建议佩戴耳机。",
       echoCancel: "消除扬声器回声",
@@ -3424,8 +3420,9 @@ export const zhCN = {
         "系统音频从扬声器播放时，从麦克风的录音中去掉这部分声音，避免同一段声音录入两次。",
       /** docs/dictation.md §30.3: `settings.recording.ready_sound`. */
       readySound: "「可以说话」提示音",
-      readySoundHelp:
-        "麦克风开始录音时播放一声约 0.1 秒的短音，表示可以开始说话。提示音不会被识别，提示音响着时说的话也会被静音。使用蓝牙耳机时，系统可能因此切换到通话模式。",
+      readySoundHelp: "麦克风开始录音时播放一声短音，表示可以说话；提示音不会被识别。",
+      /** While the sound is on. */
+      readySoundBluetooth: "使用蓝牙耳机时，系统可能因此切换到通话模式。",
       readySoundMicOnly: "只在录音来源为「麦克风」时播放。",
       output: "输出设备",
       outputHelp: "录制这个设备播放的声音。",
@@ -3434,7 +3431,7 @@ export const zhCN = {
       outputDisconnected: "{name} · 未连接",
       outputMissingNote: "所选输出设备未连接，听写会先录制系统默认输出；接回后自动恢复。",
       device: "麦克风",
-      deviceHelp: "听写、测试和首页的强度条都用这个设备。",
+      deviceHelp: "听写和测试都使用这个设备。",
       followDefault: "跟随系统默认（{name}）",
       followDefaultNone: "跟随系统默认",
       disconnected: "{name} · 未连接",
@@ -3648,7 +3645,7 @@ export const zhCN = {
       regOk: "已生效",
       regWaiting: "等待",
       shortcut: "听写快捷键",
-      shortcutHelp: "当前生效的快捷键。录制时按下组合键；Esc 取消。",
+      shortcutHelp: "点「重新录制」后按下新的组合键，Esc 取消。",
       recording: "正在录制… 按住组合键再松开",
       savedFailed: "未能生效",
       savedOk: "已生效",
@@ -3662,15 +3659,13 @@ export const zhCN = {
       holdThreshold: "短按判定阈值",
       holdThresholdHelp: "松开时按住不足这个时长算短按，录音锁定继续；范围 50–5000 毫秒。",
       extraRecording: "停止后继续录音",
-      extraRecordingHelp:
-        "停止后继续录音的时长，用于录全最后几个字；0 为立即停止；范围 0–5000 毫秒。",
+      extraRecordingHelp: "停止后多录一段，避免漏掉最后几个字；0–5000 毫秒，0 为立即停止。",
       immediateStop: "立即停止",
       ms: "毫秒",
       change: "更换快捷键",
       rejected: "未采纳：{reason}",
       editShortcut: "编辑选中文本",
-      editShortcutHelp:
-        "选中文字，按这个快捷键说出修改指令。选区和指令会发给 AI 润色服务。使用自己的服务编辑超过 2000 字时，结果只复制到剪贴板，原选区不会随历史记录同步或备份。",
+      editShortcutHelp: "选中文字，按这个快捷键说出修改指令；选中的文字和指令会发给 AI 服务。",
       editOff: "已关闭",
       editTurnOff: "关闭",
       editTurnOn: "启用",
@@ -3680,8 +3675,7 @@ export const zhCN = {
       editTurnOnLabel: "启用 · 编辑选中文本",
       editNeedsRefine: "需要 AI 服务：请在「AI 与模型」的「润色与问答模型」页添加并设为当前",
       /** docs/dictation.md §36: the home key. */
-      homeShortcutHelp:
-        "用这个快捷键说一句话（「打开客厅灯」「客厅温度是多少」），Voltip 识别后交给你在「智能家居」中设置的 Home Assistant，不输入任何文字。",
+      homeShortcutHelp: "说一句话控制 Home Assistant，例如「打开客厅灯」，不写入任何文字。",
       homeNone: "未设置",
       homeRecord: "录制",
       homeRecordLabel: "录制 · 家居",
@@ -3694,7 +3688,7 @@ export const zhCN = {
        *  languages translated into. */
       modes: {
         title: "翻译与提问",
-        lede: "按住单键触发的按键时再按一下第二键，这一段录音改为翻译或提问；也可以各设一个快捷键直接开始。",
+        lede: "按住单键触发的按键时再按第二键，录音改为翻译或提问；也可以各设快捷键。",
         needsAi: "翻译和提问需要 AI 服务：请在「AI 与模型」的「润色与问答模型」页添加并设为当前",
         translateCombo: "翻译的第二键",
         translateComboHelp: "说的话译成目标语言后写入光标处。",
@@ -3733,7 +3727,6 @@ export const zhCN = {
         targetUp: "上移 {name}",
         targetDown: "下移 {name}",
         targetRemove: "移除 {name}",
-        targetRemoveShort: "移除",
         targetAdd: "添加目标语言",
         targetAddPlaceholder: "添加语言…",
         recommended: "推荐按键",
@@ -3745,7 +3738,9 @@ export const zhCN = {
       },
       solo: {
         label: "单键触发",
-        help: "只用一个键或鼠标键即可说话，无需组合键。它与上面的快捷键同时有效，并遵循录音方式。按住它时再按第二键以外的键（例如右 Ctrl + C）会被视为普通快捷键，本次录音将取消。",
+        help: "按住或按一下单个键即可说话，与上面的快捷键同时有效，并遵循录音方式。",
+        /** While a key is chosen. */
+        otherKeys: "按住它时再按其他键会被视为普通快捷键，本次录音取消。",
         select: "单键触发的按键",
         off: "关闭",
         watching: "已生效",
@@ -3812,7 +3807,7 @@ export const zhCN = {
       summary: {
         refineOn: "AI 润色 开",
         refineOff: "AI 润色 关",
-        preset: "AI 预设：{preset}",
+        preset: "润色预设：{preset}",
         output: "输出：{mode}",
         language: "语言：{language}",
         script: "字形：{script}",
@@ -3835,7 +3830,7 @@ export const zhCN = {
       needsApps: "添加应用后生效",
     },
     service: {
-      lede: "让这台电脑上的其他程序（如 Paseo）通过 OpenAI 兼容接口使用 Voltip 的语音识别、词典和 AI 预设。仅接受来自本机的连接，每个请求都须携带令牌。",
+      lede: "让这台电脑上的其他程序（如 Paseo）通过 OpenAI 兼容接口使用 Voltip 的语音识别、词典和润色预设。仅接受来自本机的连接，每个请求都须携带令牌。",
       guide: "使用指南",
       serviceTitle: "服务",
       enable: "启用本机服务",
@@ -3930,7 +3925,7 @@ export const zhCN = {
       writeNote: "所有修改都记录在「最近活动」中，可以撤销。外部工具不能删除词条和规则。",
       confirmRules: {
         title: "允许外部工具直接启用规则？",
-        body: "外部工具新建或修改的规则会立即作用于之后的听写，可能改动插入到其他应用里的文字。",
+        body: "外部工具新建或修改的规则会立即作用于之后的听写，可能改动写入其他应用的文字。",
         allow: "允许",
       },
       setupTitle: "接入",
@@ -4158,7 +4153,7 @@ export const zhCN = {
         backup: {
           export: "导出备份",
           exportHelp:
-            "将历史记录、词典、规则、场景和 AI 预设保存到一个文件中，用于备份或迁移到另一台电脑。",
+            "将历史记录、词典、规则、场景和润色预设保存到一个文件中，用于备份或迁移到另一台电脑。",
           exportAction: "导出…",
           exporting: "正在导出…",
           import: "导入备份",
@@ -4215,7 +4210,7 @@ export const zhCN = {
             dictionary: "词典",
             rules: "规则",
             scenes: "场景",
-            presets: "AI 预设",
+            presets: "润色预设",
           },
           count: {
             history: { one: "{count} 条", other: "{count} 条" },
@@ -4244,7 +4239,7 @@ export const zhCN = {
             title: "自动备份",
             note: "更新安装前和替换导入前也会自动备份一份。每台电脑只保留自己最近 {keep} 份自动备份，较早的会被删除；手动导出的备份不受影响。备份文件未加密，放在同步盘中会随同步上传。",
             weekly: "每周自动备份",
-            weeklyHelp: "每 7 天备份一次历史记录、词典、规则、场景和 AI 预设。",
+            weeklyHelp: "每 7 天备份一次历史记录、词典、规则、场景和润色预设。",
             folder: "自动备份位置",
             default: "默认",
             custom: "自定义",
@@ -4335,9 +4330,9 @@ export const zhCN = {
     words: {
       rules: "替换规则",
       order:
-        "处理顺序：识别 → 词典纠正 → AI 润色 → 替换规则 → 插入。词典的词条还会作为提示发送给识别服务和 AI 润色。",
+        "处理顺序：识别 → 词典纠正 → AI 润色 → 替换规则 → 写入。词典的词条还会作为提示发送给识别服务和 AI 润色。",
       dictionaryHelp: "在识别后统一人名、术语的写法。",
-      rulesHelp: "在插入前按顺序替换文字。",
+      rulesHelp: "在写入前按顺序替换文字。",
     },
     devices: {
       phones: "手机",
@@ -4354,9 +4349,9 @@ export const zhCN = {
     back: "返回「{name}」",
     otherShortcuts: "其他快捷键",
     models: {
-      standInQuota: "首选模型 {preferred} 额度已用完，正在使用候补模型 {used}",
-      standInOutage: "首选模型 {preferred} 服务出错，正在使用候补模型 {used}",
-      standIn: "首选模型 {preferred} 暂不可用，正在使用候补模型 {used}",
+      standInQuota: "首选模型 {preferred} 额度已用完，正在使用备用模型 {used}",
+      standInOutage: "首选模型 {preferred} 服务出错，正在使用备用模型 {used}",
+      standIn: "首选模型 {preferred} 暂不可用，正在使用备用模型 {used}",
       retry: "{time} 起重新尝试首选模型",
       servicesHelp: "识别、润色和问答使用的服务商与模型，在主窗口的「AI 与模型」中设置。",
       /** The recognition service cannot run; the AI service's words are `polish.detail`. */
@@ -4406,15 +4401,15 @@ export const zhCN = {
     missing: "已删除的预设（按校对处理）",
     /** The preset menu of the home page and the title bar. */
     menu: {
-      label: "AI 预设",
-      trigger: "AI 预设：{name}",
+      label: "润色预设",
+      trigger: "润色预设：{name}",
       builtin: "内置预设",
       custom: "自定义预设",
       manage: "管理预设…",
     },
     /** The 预设 section of the AI 模型 page. */
     section: {
-      title: "预设",
+      title: "润色预设",
       note: "AI 润色按所选预设处理识别出的文字。内置预设不能修改，可以复制为自定义预设后再修改。",
       current: "当前：{name}",
       builtin: "内置预设",
@@ -4504,7 +4499,7 @@ export const zhCN = {
     builtinApps: "内置场景可以暂不添加应用，添加后才生效。",
     restore: "恢复默认",
     restoreTitle: "恢复「{name}」的默认设置？",
-    restoreBody: "应用列表、AI 预设和补充要求将恢复为默认值，开关状态不变。",
+    restoreBody: "应用列表、润色预设和补充要求将恢复为默认值，开关状态不变。",
     restored: "已恢复默认 · {name}",
     name: "名称",
     namePlaceholder: "例如：聊天",
@@ -4525,7 +4520,7 @@ export const zhCN = {
     refine: "AI 润色",
     refineOn: "开",
     refineOff: "关",
-    preset: "AI 预设",
+    preset: "润色预设",
     outputMode: "输出方式",
     language: "语言",
     script: "中文字形",
@@ -4653,7 +4648,7 @@ export const zhCN = {
     startDictation: "开始听写",
     stopDictation: "停止听写",
     processing: "处理中…",
-    processingHint: "上一段录音仍在识别或插入，请稍候",
+    processingHint: "上一段录音仍在识别或写入，请稍候",
     newRule: "新建规则",
     copyLast: "复制上一条结果",
     charsHint: "{n} 字",
@@ -5086,7 +5081,7 @@ export const zhCN = {
           title: "内置识别今日额度已用完",
           body: "{countdown}重置，可改为发送到电脑识别。",
           alone: "{countdown}重置，可以在「语音模型」中选择其他服务商。",
-          fallback: "{reset}。在此之前由候补模型 {model} 识别。",
+          fallback: "{reset}。在此之前由备用模型 {model} 识别。",
         },
         refine_near: {
           title: "内置 AI 润色今日剩余 {amount}",
@@ -5095,7 +5090,7 @@ export const zhCN = {
         refine_out: {
           title: "内置 AI 润色今日额度已用完",
           body: "识别结果将直接复制，不经润色。{reset}；也可以在「AI 与模型」中选择其他服务商。",
-          fallback: "{reset}。在此之前由候补模型 {model} 润色。",
+          fallback: "{reset}。在此之前由备用模型 {model} 润色。",
         },
       },
       /** The talk card while the built-in recognition is used up and nothing stands in (board 15c). */
@@ -5312,8 +5307,8 @@ export const zhCN = {
     footer: "↑↓ 选择 · Enter 打开 · Esc 清空",
     group: "设置",
     label: {
-      asrFallback: "语音识别的候补模型",
-      llmFallback: "AI 润色的候补模型",
+      asrFallback: "语音识别的备用模型",
+      llmFallback: "AI 润色的备用模型",
       modelsLocation: "本机模型的保存位置",
       historyKeep: "历史记录保留条数",
       recordingsLimit: "录音缓存的保留数量",
