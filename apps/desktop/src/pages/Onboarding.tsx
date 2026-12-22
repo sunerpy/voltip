@@ -8,11 +8,14 @@ import {
   type PermissionState,
   clearedSecret,
   dictationPhaseLabel,
-  hotkeyMethodText,
+  loneTalkKey,
   nothingToGrant,
   onboardingGate,
+  otherTalkKeys,
   platformLabel,
   saveResultText,
+  soloKeyLabel,
+  takeKeys,
   viaLabel,
 } from "@voltip/shared";
 import {
@@ -74,12 +77,25 @@ interface PermissionRow {
   state: PermissionState | undefined;
 }
 
-/** The system named once: `Windows` with the method `Windows` is `Windows`, `Linux` with
- *  `Linux · Wayland` is `Linux · Wayland`; anything else is both, joined. */
-function withMethod(platform: string, method: string): string {
-  return method === platform || method.startsWith(`${platform} · `)
-    ? method
-    : `${platform} · ${method}`;
+/** What the test of step 2 has seen of the key: a chord passes with its press and its release, the
+ *  lone key, which starts and ends a take with a press, with two presses. */
+interface KeyTest {
+  seen: 0 | 1 | 2;
+  down: boolean;
+  skipped: boolean;
+}
+const UNTESTED: KeyTest = { seen: 0, down: false, skipped: false };
+
+function tested(test: KeyTest, down: boolean, lone: boolean): KeyTest {
+  if (test.skipped || test.seen === 2 || down === test.down) return test;
+  const counts = lone ? !down : true;
+  return { ...test, down, seen: counts ? (test.seen === 0 ? 1 : 2) : test.seen };
+}
+
+function edgesOf({ seen, down, skipped }: KeyTest): "waiting" | "pressed" | "passed" | "skipped" {
+  if (skipped) return "skipped";
+  if (seen === 2) return "passed";
+  return down || seen === 1 ? "pressed" : "waiting";
 }
 
 function permissionTone(state: PermissionState): "ok" | "danger" | "neutral" {
@@ -111,7 +127,13 @@ export function Onboarding({ step }: OnboardingProps) {
   const gate = permissionReport ? onboardingGate(permissionReport) : [];
   const [preflight, setPreflight] = useState<InjectPreflight | undefined>(undefined);
 
-  const [edges, setEdges] = useState<"waiting" | "pressed" | "passed" | "skipped">("waiting");
+  // The key step 2 names and tests: the lone key where it works, else the chord.
+  const keys = takeKeys(state, t);
+  const otherKeys = otherTalkKeys(state, t);
+  const lone = loneTalkKey(state, t) !== undefined;
+  const talkText = keys.talk?.join("+") ?? hotkey;
+  const [test, setTest] = useState<KeyTest>(UNTESTED);
+  const edges = edgesOf(test);
   // Step 3 follows the saved settings until the user edits it: the guide may mount before
   // `core_state` has arrived.
   const [choiceEdit, setChoice] = useState<EngineChoice | undefined>(undefined);
@@ -192,18 +214,18 @@ export function Onboarding({ step }: OnboardingProps) {
     let down = false;
     return backend.on((event) => {
       if (event.type !== "hotkey") return;
-      if (event.pressed) {
+      const solo = event.solo_pressed === true;
+      setTest((prev) => tested(prev, lone ? solo : event.pressed, lone));
+      if (event.pressed || solo) {
         down = true;
-        setEdges((prev) => (prev === "waiting" ? "pressed" : prev));
         return;
       }
-      setEdges((prev) => (prev === "pressed" ? "passed" : prev));
       if (down && running.current) cancel();
       down = false;
     });
-  }, [current, backend, cancel]);
+  }, [current, backend, cancel, lone]);
   useEffect(() => {
-    if (current !== 2 || edges === "passed" || edges === "skipped") return;
+    if (current !== 2 || lone || edges === "passed" || edges === "skipped") return;
     const wanted = hotkey.split("+");
     const key = wanted[wanted.length - 1] ?? "";
     const isKey = (e: KeyboardEvent) =>
@@ -219,11 +241,11 @@ export function Onboarding({ step }: OnboardingProps) {
     const onDown = (e: KeyboardEvent) => {
       if (isCombo(e)) {
         e.preventDefault();
-        setEdges("pressed");
+        setTest((prev) => tested(prev, true, false));
       }
     };
     const onUp = (e: KeyboardEvent) => {
-      if (isKey(e)) setEdges((prev) => (prev === "pressed" ? "passed" : prev));
+      if (isKey(e)) setTest((prev) => tested(prev, false, false));
     };
     window.addEventListener("keydown", onDown);
     window.addEventListener("keyup", onUp);
@@ -231,7 +253,7 @@ export function Onboarding({ step }: OnboardingProps) {
       window.removeEventListener("keydown", onDown);
       window.removeEventListener("keyup", onUp);
     };
-  }, [current, edges, hotkey]);
+  }, [current, edges, hotkey, lone]);
 
   const engineProblem =
     engineDraftProblem(choice, engineDraft, engines, t) ??
@@ -264,17 +286,32 @@ export function Onboarding({ step }: OnboardingProps) {
     }
     if (shownStep.current === 3) go(4);
   };
+  const loneSetting = state.settings.solo_key;
+  const loneProblem =
+    loneSetting === null
+      ? undefined
+      : (hotkeyStatus.solo_error ??
+        (hotkeyStatus.solo_loss === undefined
+          ? undefined
+          : t(`settings.hotkey.solo.loss.${hotkeyStatus.solo_loss}`, {
+              key: soloKeyLabel(loneSetting, platform, t),
+            })));
+  const keyInForce = lone
+    ? hotkeyStatus.solo_registered === loneSetting
+    : hotkeyStatus.registered === hotkey;
+  const keyStatus =
+    (lone ? undefined : hotkeyStatus.error) ??
+    t(keyInForce ? "onboarding.hotkey.registered" : "onboarding.hotkey.pending");
   const trialLabel = dictationPhaseLabel(trialPhase, now, locale);
   const platformText = platform ? platformLabel(platform, locale) : t("onboarding.platformUnknown");
-  const method =
-    hotkeyStatus.backend.length > 0 ? hotkeyMethodText(hotkeyStatus.backend) : undefined;
-  const backendText = method ?? t("onboarding.backendNotReported");
-  const footerPlatform = withMethod(platformText, method ?? t("onboarding.backendNotReportedLong"));
 
-  const permissionRows: PermissionRow[] = PERMISSIONS.map((id) => ({
-    id,
-    state: permissionReport?.[id],
-  }));
+  // Only what this system asks for: a permission it does not have is no row, before its report too.
+  const permissionRows: PermissionRow[] = PERMISSIONS.filter((id) =>
+    permissionReport === undefined
+      ? id !== "accessibility" || platform === "macos"
+      : permissionReport[id] !== "not_applicable",
+  ).map((id) => ({ id, state: permissionReport?.[id] }));
+  const toGrant = permissionRows.some((r) => r.state === "denied" || r.state === "not_determined");
   const permissionColumns: TableColumn<PermissionRow>[] = [
     {
       id: "perm",
@@ -297,14 +334,12 @@ export function Onboarding({ step }: OnboardingProps) {
               {t("onboarding.permission.status.reading")}
             </span>
           );
+        // A permission this system does not have is no row (`permissionRows`).
+        if (r.state === "not_applicable") return null;
         const text = t(`onboarding.permission.status.${r.state}`);
         return (
           <span data-testid={`permission-${r.id}`} data-state={r.state}>
-            {r.state === "not_applicable" ? (
-              <span className="text-aux text-fg-subtle">{text}</span>
-            ) : (
-              <Badge tone={permissionTone(r.state)}>{text}</Badge>
-            )}
+            <Badge tone={permissionTone(r.state)}>{text}</Badge>
           </span>
         );
       },
@@ -329,6 +364,7 @@ export function Onboarding({ step }: OnboardingProps) {
         ),
     },
   ];
+  if (!toGrant) permissionColumns.pop();
   const permissionHint =
     gate.length === 0
       ? undefined
@@ -370,7 +406,7 @@ export function Onboarding({ step }: OnboardingProps) {
       : undefined;
 
   return (
-    <div className="flex justify-center p-6">
+    <div className="flex justify-center p-6" data-testid="onboarding">
       {/* 640 px (designed at 560): room for the English header and table on one line each. */}
       <Card padding="none" className="flex w-full max-w-[640px] flex-col">
         <div className="p-6 pb-0">
@@ -406,13 +442,7 @@ export function Onboarding({ step }: OnboardingProps) {
 
           <div className="mt-5 flex items-start justify-between gap-4">
             <div className="min-w-0">
-              <div className="eyebrow">
-                {current === 1 && t("onboarding.eyebrow.permissions", { platform: platformText })}
-                {current === 2 && t("onboarding.eyebrow.hotkey", { backend: backendText })}
-                {current === 3 && t("onboarding.eyebrow.engine")}
-                {current === 4 && t("onboarding.eyebrow.trial")}
-              </div>
-              <h2 className="mt-1 text-[calc(20px*var(--type-scale))] font-semibold text-fg">
+              <h2 className="text-[calc(20px*var(--type-scale))] font-semibold text-fg">
                 {current === 1 && t("onboarding.title.permissions")}
                 {current === 2 && t("onboarding.title.hotkey")}
                 {current === 3 && t("onboarding.title.engine")}
@@ -470,14 +500,16 @@ export function Onboarding({ step }: OnboardingProps) {
                     </Banner>
                   </div>
                 )}
-                <Card padding="none" className="overflow-hidden">
-                  <Table
-                    label={t("onboarding.permission.table")}
-                    columns={permissionColumns}
-                    rows={permissionRows}
-                    rowKey={(r) => r.id}
-                  />
-                </Card>
+                {permissionRows.length > 0 && (
+                  <Card padding="none" className="overflow-hidden">
+                    <Table
+                      label={t("onboarding.permission.table")}
+                      columns={permissionColumns}
+                      rows={permissionRows}
+                      rowKey={(r) => r.id}
+                    />
+                  </Card>
+                )}
                 {/* The TCC reset is a macOS-only remedy for grants that do not stick (an unsigned or
                     re-installed build); never show it elsewhere. */}
                 {platform === "macos" && (
@@ -524,30 +556,27 @@ export function Onboarding({ step }: OnboardingProps) {
 
             {current === 2 && (
               <div className="flex flex-col gap-4">
-                <Card padding="sm" className="flex items-center justify-between">
-                  <div>
-                    <div className="eyebrow">{t("onboarding.hotkey.inForce")}</div>
-                    <div className="mt-2 flex items-center gap-3">
-                      <Keycaps keys={hotkey} />
-                      <span
-                        className="text-aux text-fg-muted"
-                        data-testid="onboarding-hotkey-status">
-                        {hotkeyStatus.error
-                          ? hotkeyStatus.error
-                          : hotkeyStatus.registered === hotkey
-                            ? t("onboarding.hotkey.registered")
-                            : t("onboarding.hotkey.pending")}
-                      </span>
-                    </div>
+                <Card padding="sm" data-testid="onboarding-hotkey">
+                  <div className="eyebrow">{t("onboarding.hotkey.inForce")}</div>
+                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                    <Keycaps keys={keys.talk ?? hotkey} />
+                    <span className="text-aux text-fg-muted" data-testid="onboarding-hotkey-status">
+                      {keyStatus}
+                    </span>
                   </div>
-                  <span
-                    className="tabular-nums text-caption text-fg-subtle"
-                    data-testid="onboarding-hotkey-backend">
-                    {withMethod(
-                      platform ? platformLabel(platform, locale) : "—",
-                      method ?? t("onboarding.hotkey.backendPending"),
-                    )}
-                  </span>
+                  {otherKeys !== undefined && (
+                    <p
+                      className="mt-2 flex flex-wrap items-center gap-1.5 text-aux text-fg-muted"
+                      data-testid="onboarding-other-keys">
+                      {t("onboarding.hotkey.otherKeys")}
+                      <Keycaps keys={otherKeys} size="sm" />
+                    </p>
+                  )}
+                  {!lone && loneProblem !== undefined && (
+                    <p className="mt-2 text-aux text-danger" data-testid="onboarding-lone-problem">
+                      {loneProblem}
+                    </p>
+                  )}
                 </Card>
                 <div>
                   <div className="eyebrow mb-2">{t("onboarding.hotkey.triggerModes")}</div>
@@ -574,25 +603,32 @@ export function Onboarding({ step }: OnboardingProps) {
                       mono
                       pulse={edges === "pressed"}>
                       {edges === "waiting" && t("onboarding.hotkey.edge.idle")}
-                      {edges === "pressed" && t("onboarding.hotkey.edge.pressed")}
+                      {edges === "pressed" &&
+                        t(
+                          test.down
+                            ? "onboarding.hotkey.edge.pressed"
+                            : "onboarding.hotkey.edge.again",
+                        )}
                       {edges === "passed" && t("onboarding.hotkey.edgePassed")}
                       {edges === "skipped" && t("onboarding.hotkey.edge.skipped")}
                     </LampText>
-                    <span className="tabular-nums text-caption text-fg-subtle">
-                      {edges === "passed"
-                        ? t("onboarding.hotkey.edgesDone")
-                        : t("onboarding.hotkey.edgesWaiting")}
-                    </span>
+                    {edges !== "skipped" && (
+                      <span className="tabular-nums text-caption text-fg-subtle">
+                        {t("onboarding.hotkey.edgesSeen", { n: test.seen })}
+                      </span>
+                    )}
                   </div>
                   <p className="mt-2 text-aux text-fg-muted">
-                    {t("onboarding.hotkey.edgeNote", { hotkey })}
+                    {t(lone ? "onboarding.hotkey.edgeNoteLone" : "onboarding.hotkey.edgeNote", {
+                      hotkey: talkText,
+                    })}
                   </p>
                   <div className="mt-2 flex justify-end">
                     <Button
                       variant="text"
                       size="sm"
                       onClick={() => {
-                        setEdges("skipped");
+                        setTest({ ...UNTESTED, skipped: true });
                       }}>
                       {t("onboarding.hotkey.skip")}
                     </Button>
@@ -620,7 +656,7 @@ export function Onboarding({ step }: OnboardingProps) {
                   readOnly
                   value={trialResult?.text ?? ""}
                   placeholder={t(`onboarding.trial.placeholder.${activation}`, {
-                    hotkey,
+                    hotkey: talkText,
                     sentence: t("onboarding.trial.sentence"),
                   })}
                 />
@@ -706,15 +742,11 @@ export function Onboarding({ step }: OnboardingProps) {
             {saveProblem}
           </p>
         )}
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-t border-border px-6 py-4">
-          <span
-            className="tabular-nums min-w-0 flex-1 basis-32 truncate text-caption text-fg-subtle"
-            title={footerPlatform}
-            data-testid="onboarding-footer-platform">
-            {footerPlatform}
-          </span>
-          {/* The buttons and what is missing before 保存并继续 read in full: the platform's line gives
-              way, and in a narrow window they take a line of their own. */}
+        <div
+          className="mt-6 flex flex-wrap items-center justify-end gap-x-4 gap-y-3 border-t border-border px-6 py-4"
+          data-testid="onboarding-footer">
+          {/* The buttons and what is missing before 保存并继续 read in full: in a narrow window they
+              take a line of their own. */}
           <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-3">
             {current === 1 && permissionHint !== undefined && (
               <span className="text-aux text-fg-muted" data-testid="permission-hint">

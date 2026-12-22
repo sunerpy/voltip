@@ -79,7 +79,7 @@ describe("Shell", () => {
       "隐私与数据",
       "连接",
     ]);
-    expect(screen.getByTestId("settings-version")).toHaveTextContent(/^Voltip/);
+    expect(screen.getByTestId("settings-version")).toHaveTextContent(/^关于与更新/);
     // It floats over the model page, whose entry stays lit.
     expect(screen.getByRole("button", { name: /^AI 与模型$/ })).toHaveAttribute(
       "aria-current",
@@ -752,8 +752,8 @@ describe("Shell", () => {
     for (const path of ["/", "/history", "/settings/hotkey", "/onboarding?step=4"]) {
       const { unmount } = renderApp({ path });
       await screen.findByTestId("title-bar");
-      // Home's header, also under a dialog, is a strip without the readouts.
-      if (path === "/onboarding?step=4") await screen.findByTestId("title-bar-subtitle");
+      // Home's header, also under a dialog, and the setup guide's have no readouts.
+      if (path === "/onboarding?step=4") await screen.findByTestId("trial-status");
       if (path === "/history") await screen.findByTestId("title-bar-subtitle");
       expect(screen.queryByTestId("sample-data-notice")).toBeNull();
       expect(screen.queryByTestId("deferred-badge")).toBeNull();

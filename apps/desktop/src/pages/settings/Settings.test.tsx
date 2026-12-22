@@ -694,6 +694,30 @@ describe("Settings · 对话框", () => {
   });
 });
 
+describe("Settings · 录音方式的示例", () => {
+  // With 右 Alt set as the lone key the home page said 「按一下 右 Alt」 and this page 「按一下 Ctrl Alt
+  // Space 开始」.
+  it("regression: names the lone key first, and the chord as the other way", async () => {
+    const chord = renderApp({
+      path: "/settings/speak",
+      backend: new MockBackend({ settings: { activation: "toggle", hotkey: "Ctrl+Alt+Space" } }),
+    });
+    expect(await screen.findByTestId("activation-hint")).toHaveTextContent(
+      /^按一下 Ctrl Alt Space 开始，再按一下结束$/,
+    );
+    chord.unmount();
+    renderApp({
+      path: "/settings/speak",
+      backend: new MockBackend({
+        settings: { activation: "toggle", hotkey: "Ctrl+Alt+Space", solo_key: "right_alt" },
+      }),
+    });
+    expect(await screen.findByTestId("activation-hint")).toHaveTextContent(
+      /^按一下 右 Alt 开始，再按一下结束也可以按 Ctrl Alt Space$/,
+    );
+  });
+});
+
 describe("Settings · 窗口的样子", () => {
   // The settings were flat colour blocks: group names without an icon on a tinted column behind a
   // divider, and a version number as the only sign of 关于与更新.

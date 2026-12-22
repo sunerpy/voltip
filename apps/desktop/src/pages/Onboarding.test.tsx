@@ -76,8 +76,6 @@ describe("Onboarding wizard", () => {
       },
     });
     expect(await screen.findByRole("heading", { name: "系统权限", level: 2 })).toBeInTheDocument();
-    // The identity arrives with core_state, after the first paint of the step.
-    expect(await screen.findByText("权限 · macOS")).toBeInTheDocument();
     expect(
       screen.getByRole("heading", { name: "设置向导 / 第 1 步", level: 1 }),
     ).toBeInTheDocument();
@@ -128,8 +126,8 @@ describe("Onboarding wizard", () => {
     });
     expect(await permissionCell("microphone", "granted")).toHaveTextContent("已授权");
     const table = screen.getByRole("table", { name: "系统权限" });
-    expect(within(table).getAllByRole("row")).toHaveLength(3);
-    expect(within(table).getByTestId("permission-accessibility")).toHaveTextContent("本平台不适用");
+    // The header and the microphone: Windows asks for nothing else.
+    expect(within(table).getAllByRole("row")).toHaveLength(2);
     expect(within(table).queryByRole("button", { name: "打开系统设置" })).toBeNull();
     expect(within(table).queryByRole("button", { name: "请求授权" })).toBeNull();
     const recheck = screen.getByRole("button", { name: "重新检查" });
@@ -146,25 +144,114 @@ describe("Onboarding wizard", () => {
     expect(screen.getByRole("button", { name: "继续" })).toBeEnabled();
   });
 
-  it("Linux: nothing to grant, every row reads not applicable and 继续 goes straight on", async () => {
+  // On Windows step 1 listed 辅助功能 as 「必需」 with the state 「本平台不适用」 beside it.
+  it("regression: step 1 lists only the permissions this system asks for, and a granted one leaves nothing to do", async () => {
+    const { backend } = renderApp({ path: "/onboarding" });
+    expect(backend.peek().identity?.platform).toBe("windows");
+    expect(await permissionCell("microphone", "granted")).toHaveTextContent("已授权");
+    expect(screen.queryByTestId("permission-accessibility")).toBeNull();
+    expect(screen.queryByText("辅助功能")).toBeNull();
+    expect(screen.queryByText("本平台不适用")).toBeNull();
+    // Nothing is left to request, so there is no column for it.
+    expect(screen.queryByRole("columnheader", { name: "操作" })).toBeNull();
+    expect(screen.getByRole("button", { name: "继续" })).toBeEnabled();
+  });
+
+  // Every step's footer, and the line above its title, showed the system and the library behind
+  // the shortcut; the header's model, microphone and polish menus stayed open beside the guide.
+  it.each([1, 2, 3, 4])(
+    "regression: step %i shows no shortcut backend and leaves out the header's menus",
+    async (step) => {
+      renderApp({ path: `/onboarding?step=${step}` });
+      const guide = await screen.findByTestId("onboarding");
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(guide.textContent).not.toMatch(/Windows|RegisterHotKey|global-shortcut|取决于/);
+      expect(screen.queryByTestId("title-bar-speech")).toBeNull();
+      expect(screen.queryByTestId("title-bar-mic")).toBeNull();
+      expect(screen.queryByTestId("polish-chip")).toBeNull();
+    },
+  );
+
+  // Step 3 promised 「每个选项都写明音频去向」 and said it for one of the three, and called the polish
+  // off by default over a switch that was on.
+  it("regression: each choice of step 3 says where the recording goes, and the polish is not called off by default", async () => {
+    renderApp({ path: "/onboarding?step=3" });
+    expect(await screen.findByRole("radio", { name: /内置服务/ })).toHaveTextContent(
+      "录音发送到 Voltip 内置服务",
+    );
+    expect(screen.getByRole("radio", { name: /其他服务商/ })).toHaveTextContent(
+      "录音发送到你选择的服务商",
+    );
+    expect(screen.getByRole("radio", { name: /本地识别/ })).toHaveTextContent("录音不离开这台电脑");
+    const guide = screen.getByTestId("onboarding");
+    expect(guide).toHaveTextContent("AI 润色可以现在配置，也可以之后再开启");
+    expect(guide).not.toHaveTextContent("默认关闭");
+  });
+
+  // The home page said 「按一下 右 Alt」 while the guide taught Ctrl Alt Space and waited for it.
+  it("regression: with a lone key set the guide names it, offers the chord second and detects two presses of the lone key", async () => {
+    const lone = () =>
+      new MockBackend({
+        settings: { solo_key: "right_alt", hotkey: "Ctrl+Alt+Space", activation: "toggle" },
+      });
+    const { backend, unmount } = renderApp({ path: "/onboarding?step=2", backend: lone() });
+    const card = await screen.findByTestId("onboarding-hotkey");
+    expect(within(card).getByText("右 Alt")).toBeInTheDocument();
+    expect(within(card).getByTestId("onboarding-hotkey-status")).toHaveTextContent(
+      "已在系统中生效",
+    );
+    expect(within(card).getByTestId("onboarding-other-keys")).toHaveTextContent(
+      /^也可以按\s*Ctrl\s*Alt\s*Space$/,
+    );
+    const monitor = screen.getByTestId("edge-monitor");
+    expect(monitor).toHaveTextContent(
+      "按一下 右 Alt，再按一下。两次都检测到，说明快捷键可以使用。",
+    );
+    expect(monitor).toHaveTextContent("已检测 0/2");
+    const edge = (patch: { pressed?: boolean; solo_pressed?: boolean }) => {
+      act(() => {
+        backend.publish({ type: "hotkey", ...backend.peek().hotkey, ...patch });
+      });
+    };
+    // The listener of the state that has just arrived is in place.
+    await act(async () => {
+      await Promise.resolve();
+    });
+    // The chord is not the key being tested.
+    edge({ pressed: true });
+    edge({ pressed: false });
+    expect(monitor).toHaveAttribute("data-edges", "waiting");
+    edge({ solo_pressed: true });
+    expect(monitor).toHaveAttribute("data-edges", "pressed");
+    edge({ solo_pressed: false });
+    expect(monitor).toHaveTextContent("已检测 1/2");
+    expect(monitor).not.toHaveAttribute("data-edges", "passed");
+    edge({ solo_pressed: true });
+    edge({ solo_pressed: false });
+    expect(monitor).toHaveAttribute("data-edges", "passed");
+    expect(monitor).toHaveTextContent("已检测 2/2");
+    unmount();
+
+    renderApp({ path: "/onboarding?step=4", backend: lone() });
+    expect(await screen.findByRole("textbox", { name: "在这里试说" })).toHaveAttribute(
+      "placeholder",
+      expect.stringContaining("按一下 右 Alt，或点下面的按钮，说："),
+    );
+  });
+
+  it("Linux: nothing to grant, no permission is listed and 继续 goes straight on", async () => {
     const user = userEvent.setup();
     renderApp({
       path: "/onboarding",
       mock: { identity: { ...desktopIdentity(), platform: "linux", name: "ThinkPad" } },
     });
-    expect(await screen.findByText("权限 · Linux")).toBeInTheDocument();
     expect(await screen.findByTestId("nothing-to-grant")).toHaveTextContent(
       "Linux 上没有需要授权的项目，可以直接继续。",
     );
-    const table = screen.getByRole("table", { name: "系统权限" });
-    for (const id of ["microphone", "accessibility"]) {
-      expect(within(table).getByTestId(`permission-${id}`)).toHaveAttribute(
-        "data-state",
-        "not_applicable",
-      );
-      expect(within(table).getByTestId(`permission-${id}`)).toHaveTextContent("本平台不适用");
-    }
-    expect(within(table).queryByRole("button")).toBeNull();
+    expect(screen.queryByRole("table", { name: "系统权限" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "请求授权" })).toBeNull();
     expect(screen.queryByTestId("permission-hint")).toBeNull();
     expect(screen.queryByText(/tccutil/)).toBeNull();
     const next = screen.getByRole("button", { name: "继续" });
@@ -269,12 +356,12 @@ describe("Onboarding wizard", () => {
     }
   });
 
-  it("regression: step 1 names the running platform, not the macOS fixture, and hides the macOS-only TCC banner elsewhere", async () => {
+  it("regression: step 1 shows nothing of the macOS fixture elsewhere, the macOS-only TCC banner included", async () => {
     renderApp({ path: "/onboarding" });
     expect(await screen.findByRole("heading", { name: "系统权限", level: 2 })).toBeInTheDocument();
-    // The identity arrives with core_state, after the first paint of the step.
-    expect(await screen.findByText("权限 · Windows")).toBeInTheDocument();
-    expect(screen.queryByText(/macOS 15/)).toBeNull();
+    // The report of the running system has arrived.
+    await permissionCell("microphone", "granted");
+    expect(screen.queryByText(/macOS/)).toBeNull();
     expect(screen.queryByText(/tccutil/)).toBeNull();
   });
 
@@ -303,11 +390,9 @@ describe("Onboarding wizard", () => {
     expect(screen.getByTestId("edge-monitor")).toHaveAttribute("data-edges", "skipped");
   });
 
-  it("regression: step 2 reports the saved chord, the running platform and the shell's backend instead of the macOS fixture, and the system hotkey's own edges pass the monitor", async () => {
+  it("regression: step 2 reports the saved chord as the shell registered it instead of the macOS fixture, and the system hotkey's own edges pass the monitor", async () => {
     const { backend } = renderApp({ path: "/onboarding?step=2" });
     const monitor = await screen.findByTestId("edge-monitor");
-    expect(screen.getByTestId("onboarding-hotkey-backend")).toHaveTextContent("Windows");
-    expect(screen.getByTestId("onboarding-hotkey-backend")).toHaveTextContent(MOCK_HOTKEY_BACKEND);
     expect(screen.queryByText(/carbon/)).toBeNull();
     expect(screen.queryByText(/macOS 15/)).toBeNull();
     expect(screen.getByTestId("onboarding-hotkey-status")).toHaveTextContent("已在系统中生效");
@@ -323,8 +408,8 @@ describe("Onboarding wizard", () => {
     expect(screen.getByTestId("onboarding-hotkey-status")).toHaveTextContent(
       "HotKey already registered",
     );
-    // The system is named once, without the library or the system call behind it.
-    expect(screen.getByTestId("onboarding-hotkey-backend")).toHaveTextContent(/^Windows$/);
+    // Without the library or the system call behind it.
+    expect(screen.queryByText(/global-shortcut|RegisterHotKey/)).toBeNull();
     // Press and release reported by the OS-level hotkey, not by this window.
     act(() => {
       backend.publish({
@@ -380,7 +465,7 @@ describe("Onboarding wizard", () => {
   it("regression: step 1 keeps the recheck note on one line, sizes the status to its text and wraps a permission's purpose", async () => {
     // The 1440 px English check (plan 1.2): the 560 px card broke 「Re-checked every second」 into
     // four lines and cut 「Not applicable here」 and the Accessibility purpose.
-    renderApp({ path: "/onboarding?step=1" });
+    renderApp({ path: "/onboarding?step=1", mock: { identity: mac(), permissions: macReport() } });
     const table = await screen.findByRole("table", { name: "系统权限" });
     expect(screen.getByTestId("permission-poll")).toHaveClass("whitespace-nowrap");
     const status = within(table)
@@ -393,20 +478,14 @@ describe("Onboarding wizard", () => {
     expect(table.closest(".max-w-\\[640px\\]")).not.toBeNull();
   });
 
-  it("regression: the footer's platform and shortcut method read whole on hover when the footer cuts them", async () => {
-    renderApp({ path: "/onboarding?step=2" });
-    const footer = await screen.findByTestId("onboarding-footer-platform");
-    expect(footer).toHaveTextContent(MOCK_HOTKEY_BACKEND);
-    expect(footer).toHaveAttribute("title", footer.textContent);
-  });
-
   it("regression: the footer's buttons go to a line of their own instead of out of the card", async () => {
     // At 字号 18 in a 960 px window 保存并继续 was past the card's edge.
     renderApp({ path: "/onboarding?step=3" });
-    const footer = await screen.findByTestId("onboarding-footer-platform");
-    expect(footer.parentElement).toHaveClass("flex-wrap");
+    const footer = await screen.findByTestId("onboarding-footer");
+    expect(footer).toHaveClass("flex-wrap");
     const buttons = screen.getByRole("button", { name: "保存并继续" }).parentElement;
     expect(buttons).toHaveClass("ml-auto", "flex-wrap", "max-w-full");
+    expect(footer).toContainElement(buttons);
   });
 
   it("step 3 offers the built-in service first, writes the choice and the polish switch through settings_patch_engines and moves on", async () => {
@@ -421,7 +500,7 @@ describe("Onboarding wizard", () => {
     ).toEqual(["内置服务", "本地识别（离线）", "其他服务商"]);
     const builtin = within(group).getByRole("radio", { name: /内置服务/ });
     expect(builtin).toHaveAttribute("aria-checked", "true");
-    expect(builtin).toHaveTextContent("Qwen3-ASR-1.7B · 开箱即用，无需密钥");
+    expect(builtin).toHaveTextContent("由 Qwen3-ASR-1.7B 识别；无需密钥");
     expect(builtin).toHaveTextContent("推荐");
     // No host anywhere on the step, no skip link, no phase talk.
     expect(document.body.textContent).not.toMatch(/voltip\.example|第二阶段|示例数据|下载并继续/);

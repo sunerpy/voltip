@@ -385,7 +385,7 @@ export function Shell({
             title={meta.title}
             slim={home}
             subtitle={
-              home ? undefined : (
+              home || onboarding ? undefined : (
                 // The speech model (with its lamp) and the microphone, each a menu that switches it.
                 <span className="mono flex min-w-0 items-center gap-1.5 text-caption">
                   <SpeechModelMenu data-testid="title-bar-speech" />
@@ -394,7 +394,7 @@ export function Shell({
                 </span>
               )
             }
-            subtitleLabel={home ? undefined : t("ui.titleBar.readout")}
+            subtitleLabel={home || onboarding ? undefined : t("ui.titleBar.readout")}
             left={
               sidebar.layout.hidden ? <RevealSidebarButton onReveal={sidebar.reveal} /> : undefined
             }
@@ -405,7 +405,8 @@ export function Shell({
             controls={chrome.controls}
             maximized={chrome.maximized}
             right={
-              home ? (
+              // The setup guide chooses all of these itself.
+              home || onboarding ? (
                 updateBadge
               ) : (
                 <>

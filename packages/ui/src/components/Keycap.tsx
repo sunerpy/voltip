@@ -46,7 +46,7 @@ export function Keycap({ children, tone = "default", size = "md", className }: K
 
 export interface KeycapsProps {
   /** `Ctrl+Alt+Space` or `Ctrl Alt Space`. */
-  keys: string;
+  keys: string | readonly string[];
   /** Render `+` between caps (the home status row) instead of a gap. */
   plus?: boolean;
   tone?: KeycapTone;
@@ -68,7 +68,7 @@ export function Keycaps({
   size = "md",
   className,
 }: KeycapsProps) {
-  const parts = splitKeys(keys);
+  const parts = typeof keys === "string" ? splitKeys(keys) : keys;
   const gap = size === "sm" ? "gap-1" : "gap-1.5";
   return (
     <span className={cx("inline-flex items-center", gap, className)} aria-label={parts.join(" ")}>

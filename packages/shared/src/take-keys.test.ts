@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { zhT } from "./i18n";
 import { MockBackend } from "./mock-backend";
 import type { UiState } from "./schema";
-import { homeKey, stopKeys, takeEndsOnPress, takeKeys } from "./take-keys";
+import { homeKey, otherTalkKeys, stopKeys, takeEndsOnPress, takeKeys } from "./take-keys";
 
-function keys(change: (state: UiState) => void) {
+function stateWith(change: (state: UiState) => void): UiState {
   const state = new MockBackend().peek();
   state.settings = {
     ...state.settings,
@@ -17,10 +17,34 @@ function keys(change: (state: UiState) => void) {
   };
   state.hotkey = { pressed: false, backend: "" };
   change(state);
-  return takeKeys(state, zhT.t);
+  return state;
 }
 
+const keys = (change: (state: UiState) => void) => takeKeys(stateWith(change), zhT.t);
+
 describe("the keys a take is started with", () => {
+  it("the chord stands beside the lone key while both work, and nowhere else", () => {
+    const other = (change: (state: UiState) => void) => otherTalkKeys(stateWith(change), zhT.t);
+    expect(other(() => undefined)).toEqual(["Ctrl", "Alt", "Space"]);
+    // Refused by the system.
+    expect(
+      other((s) => {
+        s.hotkey.error = "被占用";
+      }),
+    ).toBeUndefined();
+    // The chord is the one already named: no lone key, or none that works.
+    expect(
+      other((s) => {
+        s.settings.solo_key = null;
+      }),
+    ).toBeUndefined();
+    expect(
+      other((s) => {
+        s.hotkey.solo_loss = "hook";
+      }),
+    ).toBeUndefined();
+  });
+
   it("are the lone key and its second keys where the lone key is watched", () => {
     expect(keys(() => undefined)).toEqual({
       talk: ["右 Alt"],

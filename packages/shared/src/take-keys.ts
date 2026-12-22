@@ -29,15 +29,24 @@ type KeyState = Pick<UiState, "hotkey" | "identity"> & {
   >;
 };
 
+function chordKeys({ settings, hotkey }: KeyState): KeyCaps {
+  return hotkey.error === undefined ? chordCaps(settings.hotkey) : [];
+}
+
+/** The lone key a take is started with, by its name; absent while it is off or not watched. */
+export function loneTalkKey({ settings, hotkey, identity }: KeyState, t: TFunction) {
+  return settings.solo_key !== null &&
+    hotkey.solo_error === undefined &&
+    hotkey.solo_loss === undefined
+    ? soloKeyLabel(settings.solo_key, identity?.platform, t)
+    : undefined;
+}
+
 /** Before the shell has reported nothing is known to be wrong with a key, so it is shown. */
 export function takeKeys(state: KeyState, t: TFunction): TakeKeys {
-  const { settings, hotkey: status, identity } = state;
-  const lone =
-    settings.solo_key !== null && status.solo_error === undefined && status.solo_loss === undefined
-      ? soloKeyLabel(settings.solo_key, identity?.platform, t)
-      : undefined;
-  const talk =
-    lone !== undefined ? [lone] : status.error === undefined ? chordCaps(settings.hotkey) : [];
+  const { settings, hotkey: status } = state;
+  const lone = loneTalkKey(state, t);
+  const talk = lone !== undefined ? [lone] : chordKeys(state);
   const other = (
     combo: Settings["translate_combo"],
     chord: Settings["translate_hotkey"],
@@ -69,6 +78,12 @@ export function homeKey(
   return settings.home_hotkey != null && hotkey.home_error === undefined
     ? settings.home_hotkey
     : undefined;
+}
+
+/** The chord that starts a take too, where the lone key is the one named first (`takeKeys`). */
+export function otherTalkKeys(state: KeyState, t: TFunction): KeyCaps | undefined {
+  const chord = chordKeys(state);
+  return loneTalkKey(state, t) !== undefined && chord.length > 0 ? chord : undefined;
 }
 
 type TakeState = Pick<UiState, "dictation"> & { settings: Pick<Settings, "activation"> };

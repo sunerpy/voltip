@@ -2881,16 +2881,8 @@ export const en: Messages = {
       trial: "Try it",
     },
     stepsLabel: "Steps",
-    eyebrow: {
-      permissions: "Permissions · {platform}",
-      hotkey: "Shortcut · {backend}",
-      engine: "Speech model · default",
-      trial: "Try it",
-    },
     finished: "Setup guide complete",
     platformUnknown: "unknown platform",
-    backendNotReported: "detecting…",
-    backendNotReportedLong: "Detecting the shortcut method…",
     title: {
       permissions: "System permissions",
       hotkey: "Shortcut",
@@ -2900,9 +2892,9 @@ export const en: Messages = {
     lede: {
       permissions:
         "Voltip asks only for the permissions it needs and shows their actual state in the system.",
-      hotkey: "Which shortcuts can be set depends on this computer's system, not on Voltip.",
+      hotkey: "Check that Voltip receives the key that starts a take.",
       engine:
-        "Choose the speech recognition first; every option says where the audio goes. AI polish is a separate part, off by default, and can wait.",
+        "Choose speech recognition first; each choice says where the recording goes. Set up AI polish now, or turn it on later.",
       trial: {
         hold: "Put the cursor in the box below, hold the shortcut, say a short sentence, then release.",
         toggle:
@@ -2927,7 +2919,6 @@ export const en: Messages = {
         granted: "Granted",
         not_determined: "Not asked yet",
         denied: "Denied",
-        not_applicable: "Not applicable here",
       },
       row: {
         microphone: { name: "Microphone", purpose: "To hear you speak" },
@@ -2950,28 +2941,35 @@ export const en: Messages = {
     hotkey: {
       registered: "The shortcut is active in the system.",
       pending: "Setting up the shortcut…",
-      backendPending: "Detecting the shortcut method",
       triggerNote:
         "How a press starts and ends a dictation; the lit one is the current setting, which you can change later under Settings › Speaking.",
       inForce: "Shortcut in use",
+      otherKeys: "Also works:",
       triggerModes: "Recording mode",
       edgeTitle: "Test the shortcut",
-      edgePassed: "Released · press and release detected",
-      edge: { idle: "Idle", pressed: "Pressed", skipped: "Skipped" },
-      edgesDone: "detected 2/2",
-      edgesWaiting: "hold — ms · detected 0/2",
-      edgeNote:
-        "Hold {hotkey} now, then release. When both are detected, the system passes the press and the release to Voltip; in the browser preview, the same shortcut in this window works too.",
+      edgePassed: "Detected. The shortcut works",
+      edge: {
+        idle: "Idle",
+        pressed: "Held down",
+        again: "Detected once. Press it again",
+        skipped: "Skipped",
+      },
+      edgesSeen: "{n} of 2 detected",
+      edgeNote: "Hold {hotkey}, then release it. When both are detected, the shortcut works.",
+      edgeNoteLone:
+        "Press {hotkey}, then press it again. When both are detected, the shortcut works.",
       skip: "Skip test",
     },
     engine: {
       group: "Recognition",
       builtin: "Built-in service",
-      builtinSubtitle: "{model} · works out of the box, no key needed",
+      builtinSubtitle:
+        "The recording goes to Voltip’s built-in service and is recognised by {model}. No key needed",
       local: "On this computer (offline)",
-      localSubtitle: "Download a local model; audio never leaves this computer",
+      localSubtitle: "Download a model; the recording stays on this computer",
       provider: "Another provider",
-      providerSubtitle: "OpenAI, Groq, SiliconFlow or any OpenAI-compatible endpoint",
+      providerSubtitle:
+        "The recording goes to the provider you choose: OpenAI, Groq, SiliconFlow or any OpenAI-compatible endpoint",
       recommended: "Recommended",
       providerLabel: "Provider",
       modelLabel: "Model",
@@ -3632,6 +3630,7 @@ export const en: Messages = {
       restore: "Restore default",
       activation: "Recording mode",
       activationHelp: "Sets how pressing and releasing the shortcut starts and stops recording.",
+      otherKeys: "{hotkey} works too",
       holdThreshold: "Short-press threshold",
       holdThresholdHelp:
         "A release before holding this long counts as a short press and locks the take; 50–5000 ms.",

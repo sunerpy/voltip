@@ -15,8 +15,10 @@ import {
   formatDateTime,
   hotkeyMethodText,
   modeKeysOf,
+  otherTalkKeys,
   platformLabel,
   soloKeyLabel,
+  takeKeys,
 } from "@voltip/shared";
 import {
   Banner,
@@ -512,7 +514,7 @@ export function ShortcutRow({
             shortcut.preview ? (
               <Keycaps keys={shortcut.preview} />
             ) : (
-              <LampText tone="ok" pulse>
+              <LampText tone="accent" pulse>
                 {t("settings.hotkey.recording")}
               </LampText>
             )
@@ -535,7 +537,7 @@ export function ShortcutRow({
           <span className="flex shrink-0 items-center gap-3">
             <Button
               size="sm"
-              variant={recording ? "ghost" : "primary"}
+              variant={recording ? "soft" : "outline"}
               className="shrink-0"
               aria-label={recording ? cancelLabel : record.label}
               onClick={recording ? shortcut.cancel : shortcut.start}>
@@ -641,7 +643,9 @@ export function useActivation(): [
 /** 录音方式: hold, toggle or both, as three cards. */
 export function ActivationCards() {
   const { t, locale } = useI18n();
-  const hotkey = useUiState().settings.hotkey;
+  const state = useUiState();
+  const talk = takeKeys(state, t).talk ?? [state.settings.hotkey];
+  const other = otherTalkKeys(state, t);
   const [{ activation }, setActivation] = useActivation();
   return (
     <SettingsSection
@@ -668,8 +672,13 @@ export function ActivationCards() {
           </OptionCard>
         ))}
       </CardGrid>
-      <div className="text-caption text-fg-subtle" data-testid="activation-hint">
-        {activationHint(activation, hotkey, locale)}
+      <div
+        className="flex flex-wrap gap-x-3 text-caption text-fg-subtle"
+        data-testid="activation-hint">
+        {activationHint(activation, talk.join("+"), locale)}
+        {other !== undefined && (
+          <span>{t("settings.hotkey.otherKeys", { hotkey: other.join(" ") })}</span>
+        )}
       </div>
     </SettingsSection>
   );
