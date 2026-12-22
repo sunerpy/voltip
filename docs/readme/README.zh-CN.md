@@ -113,7 +113,7 @@ voltip-desktop --list-compute                     # CPU 线程数和这个构建
 ```
 
 这台电脑上的其他程序（例如 Paseo 的手机听写）可以通过 OpenAI 兼容的 `/v1/audio/transcriptions`
-使用 Voltip 的识别、词典和预设：在应用的「设置 → 本机服务」中开启，或在没有桌面的 Linux 服务器上运行
+使用 Voltip 的识别、词典和预设：在应用的「设置 → 连接 → 本机服务」中开启，或在没有桌面的 Linux 服务器上运行
 `voltip-server`（`curl -fsSL https://raw.githubusercontent.com/sunerpy/voltip/main/scripts/install.sh | sh -s -- --server`）。
 服务只监听本机，每个请求都要携带令牌，详见[本机服务](https://voltip.firlab.app/zh/recognition/service)。
 

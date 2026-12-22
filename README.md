@@ -178,8 +178,8 @@ voltip-desktop --list-compute                     # CPU threads and the GPUs thi
 
 Other programs on the computer, such as Paseo's dictation from a phone, can use Voltip's
 recognition, dictionary and presets through an OpenAI-compatible `/v1/audio/transcriptions`:
-switch on Settings → Local service in the app, or run `voltip-server` on a Linux server without a
-desktop (`curl -fsSL https://raw.githubusercontent.com/sunerpy/voltip/main/scripts/install.sh | sh -s -- --server`).
+switch on Settings → Connections → Local service in the app, or run `voltip-server` on a Linux
+server without a desktop (`curl -fsSL https://raw.githubusercontent.com/sunerpy/voltip/main/scripts/install.sh | sh -s -- --server`).
 It listens on this computer only and every request carries a token; see
 [Local service](https://voltip.firlab.app/recognition/service).
 
