@@ -1100,10 +1100,10 @@ mod tests {
             let (base, _, _) = serve(Script { refuse: Some((status, body)), ..Script::default() }).await;
             assert_eq!(client(&base, API_KEY).probe().await, Err(want), "{status} {body}");
         }
-        // Nobody listening.
-        let closed = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let base = format!("http://{}", closed.local_addr().unwrap());
-        drop(closed);
+        // Nobody listening: bound without `listen`, so no other test's server takes the port.
+        let refusing = tokio::net::TcpSocket::new_v4().unwrap();
+        refusing.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+        let base = format!("http://{}", refusing.local_addr().unwrap());
         let err = client(&base, API_KEY).probe().await.unwrap_err();
         assert!(matches!(&err, AsrError::Network(m) if !m.contains("127.0.0.1")), "{err:?}");
     }

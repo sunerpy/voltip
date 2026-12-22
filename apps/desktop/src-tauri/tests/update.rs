@@ -225,9 +225,10 @@ fn check_against_a_204_manifest_reports_up_to_date() {
 fn regression_a_check_that_cannot_connect_says_why() {
     // User report 2026-09-29: 「更新失败 · error sending request for url (https://github.com/…/
     // latest.json)」 with nothing about why (DNS, the connection, TLS or a timeout).
-    let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = closed.local_addr().unwrap().port();
-    drop(closed);
+    // Nobody listening: bound without `listen`, so no other test's server takes the port.
+    let refusing = tokio::net::TcpSocket::new_v4().unwrap();
+    refusing.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let port = refusing.local_addr().unwrap().port();
     with_tuned_updater_app(
         no_update,
         move |config| config.endpoints = vec![format!("http://127.0.0.1:{port}{MANIFEST_PATH}").parse().unwrap()],
@@ -250,9 +251,10 @@ fn regression_a_check_that_cannot_connect_says_why() {
 /// manifest answers the check.
 #[test]
 fn regression_a_mirror_that_cannot_answer_leaves_the_check_to_the_release_manifest() {
-    let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = closed.local_addr().unwrap().port();
-    drop(closed);
+    // Nobody listening: bound without `listen`, so no other test's server takes the port.
+    let refusing = tokio::net::TcpSocket::new_v4().unwrap();
+    refusing.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let port = refusing.local_addr().unwrap().port();
     with_tuned_updater_app(
         manifest,
         move |config| {

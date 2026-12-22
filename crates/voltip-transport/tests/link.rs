@@ -247,9 +247,10 @@ async fn probe_tells_a_voltip_endpoint_from_a_closed_port_a_stranger_and_silence
     let took = probe(&LinkConfig::new(relay_ep)).await.unwrap();
     assert!(took < Duration::from_secs(5), "{took:?}");
 
-    // A port that was just freed: nothing listens.
-    let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
-    let closed = RelayEndpoint::parse(&format!("ws://{closed}/ws")).unwrap();
+    // Nobody listening: bound without `listen`, so no other test's server takes the port.
+    let refusing = tokio::net::TcpSocket::new_v4().unwrap();
+    refusing.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let closed = RelayEndpoint::parse(&format!("ws://{}/ws", refusing.local_addr().unwrap())).unwrap();
     assert_eq!(probe(&LinkConfig::new(closed)).await, Err(ProbeFailure::Refused));
 
     // Something that answers TCP but is not a WebSocket server.

@@ -2210,9 +2210,10 @@ fn a_home_edge_hands_the_command_to_home_assistant_through_the_command_layer() {
 /// token in the answer.
 #[test]
 fn the_shells_home_client_answers_a_probe_without_a_home_assistant() {
-    let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let url = format!("http://127.0.0.1:{}", closed.local_addr().unwrap().port());
-    drop(closed);
+    // Nobody listening: bound without `listen`, so no other test's server takes the port.
+    let refusing = tokio::net::TcpSocket::new_v4().unwrap();
+    refusing.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let url = format!("http://127.0.0.1:{}", refusing.local_addr().unwrap().port());
     run_app(
         None,
         fakes::ports(),

@@ -1427,9 +1427,10 @@ pub(crate) mod tests {
         let (result, events) = live(&iat_at(&base), None, take()).await;
         assert!(matches!(&result, Err(AsrError::Network(_))), "{result:?}");
         assert!(!events.contains(&RealtimeEvent::Finished));
-        let closed = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let port = closed.local_addr().unwrap().port();
-        drop(closed);
+        // Nobody listening: bound without `listen`, so no other test's server takes the port.
+        let refusing = tokio::net::TcpSocket::new_v4().unwrap();
+        refusing.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+        let port = refusing.local_addr().unwrap().port();
         let (result, _) = live(&iat_at(&format!("http://127.0.0.1:{port}")), None, take()).await;
         assert!(matches!(&result, Err(AsrError::Network(m)) if !m.contains("127.0.0.1")), "{result:?}");
     }

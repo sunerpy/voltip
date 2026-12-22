@@ -601,9 +601,10 @@ mod tests {
         Mock::given(method("POST")).respond_with(ResponseTemplate::new(201).set_body_string("ok")).mount(&server).await;
         assert_eq!(send(&server.uri(), None, AGENT, FeedbackKind::Other, "x", None, &d, &[], &voltip_net::Network::new()).await, Err(SendError::Server));
         // Nothing listening: a network failure, and no request went out without the token check.
-        let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = closed.local_addr().unwrap().port();
-        drop(closed);
+        // Bound without `listen`, so no other test's server takes the port.
+        let refusing = tokio::net::TcpSocket::new_v4().unwrap();
+        refusing.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+        let port = refusing.local_addr().unwrap().port();
         assert_eq!(
             send(&format!("http://127.0.0.1:{port}/v1/feedback"), Some(""), AGENT, FeedbackKind::Other, "x", None, &d, &[], &voltip_net::Network::new()).await,
             Err(SendError::Network)

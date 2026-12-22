@@ -532,10 +532,10 @@ pub(crate) mod tests {
         let (url, _) = serve(Script::Drop).await;
         let err = client_at(&url, "fun-asr-realtime").transcribe(&crate::dashscope::tests::wav(16_000, 16_000), None, &[]).await.unwrap_err();
         assert!(matches!(&err, AsrError::Network(_)), "{err:?}");
-        // Nobody listening.
-        let closed = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let port = closed.local_addr().unwrap().port();
-        drop(closed);
+        // Nobody listening: bound without `listen`, so no other test's server takes the port.
+        let refusing = tokio::net::TcpSocket::new_v4().unwrap();
+        refusing.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+        let port = refusing.local_addr().unwrap().port();
         let err = connect(&options(&format!("ws://127.0.0.1:{port}/api-ws/v1/inference"), None)).await.err().unwrap();
         assert!(matches!(&err, AsrError::Network(m) if !m.contains("127.0.0.1")), "{err:?}");
         assert!(matches!(connect(&options("not a url", None)).await.err(), Some(AsrError::InvalidConfig(_))));
