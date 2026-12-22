@@ -51,6 +51,15 @@ describe("History page keys and retention", () => {
     });
   });
 
+  it("regression: the banner's text keeps a line's width and sends its buttons to the next one", async () => {
+    // At 字号 18 in a 960 px window it was squeezed to one or two characters a line, eleven lines.
+    renderApp({ path: "/history", mock: liveClock() });
+    const text = (await screen.findByTestId("history-banner-title")).parentElement;
+    expect(text).toHaveClass("grow", "basis-60");
+    expect(text).not.toHaveClass("flex-1");
+    expect(text?.parentElement).toHaveClass("flex-wrap");
+  });
+
   it("regression: the banner follows 隐私与数据 (kept count, recording off) and links to it", async () => {
     const user = userEvent.setup();
     const { backend } = renderApp({ path: "/history", mock: liveClock() });

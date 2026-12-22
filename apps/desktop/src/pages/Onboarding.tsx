@@ -709,16 +709,16 @@ export function Onboarding({ step }: OnboardingProps) {
             {saveProblem}
           </p>
         )}
-        <div className="mt-6 flex items-center justify-between gap-4 border-t border-border px-6 py-4">
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-t border-border px-6 py-4">
           <span
-            className="mono min-w-0 truncate text-caption text-fg-subtle"
+            className="mono min-w-0 flex-1 basis-32 truncate text-caption text-fg-subtle"
             title={footerPlatform}
             data-testid="onboarding-footer-platform">
             {footerPlatform}
           </span>
-          {/* What is missing before 保存并继续 reads in full: the platform's line gives way. */}
-          <div
-            className={`flex items-center gap-3 ${current === 3 && engineProblem !== undefined ? "max-w-full shrink-0" : "min-w-0"}`}>
+          {/* The buttons and what is missing before 保存并继续 read in full: the platform's line gives
+              way, and in a narrow window they take a line of their own. */}
+          <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-3">
             {current === 1 && permissionHint !== undefined && (
               <span className="text-aux text-fg-muted" data-testid="permission-hint">
                 {permissionHint}

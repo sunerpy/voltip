@@ -285,7 +285,7 @@ export function History({ initialFilter }: HistoryProps) {
         padding="none"
         className="flex min-h-16 flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
         <Lamp tone={retention.enabled && total > 0 ? "ok" : "idle"} />
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 grow basis-60">
           <div className="text-body font-medium text-fg" data-testid="history-banner-title">
             {synced ? t("history.banner.titleSynced") : t("history.banner.title")}
           </div>

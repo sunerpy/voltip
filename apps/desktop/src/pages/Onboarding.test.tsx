@@ -400,6 +400,15 @@ describe("Onboarding wizard", () => {
     expect(footer).toHaveAttribute("title", footer.textContent);
   });
 
+  it("regression: the footer's buttons go to a line of their own instead of out of the card", async () => {
+    // At 字号 18 in a 960 px window 保存并继续 was past the card's edge.
+    renderApp({ path: "/onboarding?step=3" });
+    const footer = await screen.findByTestId("onboarding-footer-platform");
+    expect(footer.parentElement).toHaveClass("flex-wrap");
+    const buttons = screen.getByRole("button", { name: "保存并继续" }).parentElement;
+    expect(buttons).toHaveClass("ml-auto", "flex-wrap", "max-w-full");
+  });
+
   it("step 3 offers the built-in service first, writes the choice and the polish switch through settings_patch_engines and moves on", async () => {
     const user = userEvent.setup();
     const { backend } = renderApp({ path: "/onboarding?step=3" });
