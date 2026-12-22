@@ -479,13 +479,15 @@ function TalkCard({
             accessibilityRole="button"
             accessibilityLabel={label}
             accessibilityHint={
-              held
-                ? tap
-                  ? tapLabel
-                  : t("mobile.mic.slideCancel")
-                : afterNote === undefined
-                  ? after
-                  : `${after}\n${afterNote}`
+              disabled
+                ? undefined
+                : held
+                  ? tap
+                    ? tapLabel
+                    : t("mobile.mic.slideCancel")
+                  : afterNote === undefined
+                    ? after
+                    : `${after}\n${afterNote}`
             }
             accessibilityState={{ disabled, selected: held, busy: working !== undefined }}
             onStartShouldSetResponder={() => !disabled}
@@ -538,23 +540,25 @@ function TalkCard({
             {label}
           </Text>
           <View style={styles.hint}>
-            {!held && (
+            {!held && !disabled && (
               <Text
                 testID="phone-mic-route"
                 style={[styles.hintText, { color: theme.voltip.subtle }]}>
                 {after}
               </Text>
             )}
-            {!held && afterNote !== undefined && (
+            {!held && !disabled && afterNote !== undefined && (
               <Text
                 testID="phone-mic-config"
                 style={[styles.hintText, { color: theme.voltip.subtle }]}>
                 {afterNote}
               </Text>
             )}
-            <Text style={[styles.hintText, { color: theme.voltip.subtle }]}>
-              {tap ? t("mobile.mic.tapHint") : t("mobile.mic.slideCancel")}
-            </Text>
+            {!disabled && (
+              <Text style={[styles.hintText, { color: theme.voltip.subtle }]}>
+                {tap ? t("mobile.mic.tapHint") : t("mobile.mic.slideCancel")}
+              </Text>
+            )}
             {codec !== undefined && <Mono style={{ textAlign: "center" }}>{codec}</Mono>}
           </View>
           {tap && held && (

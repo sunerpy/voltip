@@ -647,6 +647,25 @@ describe("the talk button on the card", () => {
     expect(label()).toHaveStyle({ color: theme.colors.onSurface });
   });
 
+  it("regression: how to press the button goes while it cannot be pressed", async () => {
+    // Under 正在识别 the card still said what letting go would do and how to cancel.
+    const { backend } = await renderApp();
+    const button = await screen.findByTestId("phone-mic-hold");
+    expect(screen.getByTestId("phone-mic-route")).toBeOnTheScreen();
+    expect(screen.getByText("手指滑出按钮再松开则取消")).toBeOnTheScreen();
+
+    await phase(backend, { phase: "processing", stage: "transcribing", started_at: Date.now() });
+    expect(screen.getByTestId("phone-mic-label")).toHaveTextContent("正在识别");
+    expect(screen.queryByTestId("phone-mic-route")).toBeNull();
+    expect(screen.queryByText("手指滑出按钮再松开则取消")).toBeNull();
+    expect(button).not.toHaveProp("accessibilityHint");
+
+    await phase(backend, DONE);
+    expect(screen.getByTestId("phone-mic-route")).toBeOnTheScreen();
+    expect(screen.getByText("手指滑出按钮再松开则取消")).toBeOnTheScreen();
+    expect(button).toHaveProp("accessibilityHint", "松开后在手机上识别并润色，结果自动复制");
+  });
+
   it("regression: the wave stops drawing while another page covers the card, and goes on after", async () => {
     // A tapped take goes on while the user looks elsewhere; the hidden wave drew all its frames.
     const { backend } = await renderApp();
