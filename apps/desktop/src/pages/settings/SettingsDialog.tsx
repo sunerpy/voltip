@@ -266,7 +266,7 @@ export function SettingsPanel({
           ? "app-canvas flex h-[min(660px,calc(100vh-48px))] w-[min(1120px,calc(100vw-48px))] overflow-hidden rounded-float hairline shadow-win [background-attachment:scroll]"
           : "app-canvas flex h-full w-full overflow-hidden"
       }>
-      <nav className="m-3.5 mr-0 flex w-[clamp(220px,13.75rem,272px)] shrink-0 flex-col rounded-panel border border-panel-edge bg-panel p-2 shadow-panel">
+      <nav className="m-3.5 mr-0 flex w-[clamp(220px,17rem,272px)] shrink-0 flex-col rounded-panel border border-panel-edge bg-panel p-2 shadow-panel">
         {/* In its own window the title row and the header drag that window (docs/frontend.md §4). */}
         <div {...drag} className="select-none px-4 pb-3 pt-3">
           <h2 id={TITLE_ID} className="text-section font-semibold text-fg">

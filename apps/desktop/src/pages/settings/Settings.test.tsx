@@ -628,8 +628,9 @@ describe("Settings · 对话框", () => {
     expect(dialog.className).toMatch(/w-\[min\(1120px,calc\(100vw-48px\)\)\]/);
     expect(dialog.className).toMatch(/h-\[min\(660px,calc\(100vh-48px\)\)\]/);
     const nav = within(dialog).getByRole("tablist", { name: "设置分组" }).closest("nav");
-    // 220 px, more with large text; a long group name wraps instead of being cut.
-    expect(nav?.className).toMatch(/w-\[clamp\(220px,13\.75rem,272px\)\]/);
+    // Wide enough for the longest English name at the default text size; larger text wraps it instead
+    // of cutting it.
+    expect(nav?.className).toMatch(/w-\[clamp\(220px,17rem,272px\)\]/);
     for (const tab of within(dialog).getAllByRole("tab")) {
       expect(tab.outerHTML).not.toContain("truncate");
     }
