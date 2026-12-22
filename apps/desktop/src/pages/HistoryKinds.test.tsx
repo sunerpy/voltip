@@ -179,7 +179,6 @@ describe("translations and questions in the history", () => {
     // The two texts are in two languages: there is nothing to compare word by word.
     expect(views()).toEqual(["识别的原文", "译文（English）"]);
     expect(screen.getByTestId("entry-text")).toHaveTextContent(TRANSLATION);
-    expect(screen.getByTestId("entry-text")).toHaveTextContent(`识别的原文：${HEARD}`);
     await user.click(screen.getByRole("radio", { name: "识别的原文" }));
     expect(screen.getByTestId("entry-text")).toHaveTextContent(HEARD);
     await user.click(screen.getByRole("button", { name: "复制" }));

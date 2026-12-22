@@ -8,6 +8,7 @@ import {
   type FixView,
   type HistoryEntry,
   type PolishPair,
+  type TFunction,
   type TextMark,
   diffItems,
   diffSegments,
@@ -32,18 +33,22 @@ import {
 import {
   Badge,
   Button,
+  Icon,
   IconButton,
   Keycaps,
+  Menu,
   Readout,
   Segmented,
+  useBackend,
   useI18n,
   useUiState,
 } from "@voltip/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { inTextField, usePageShortcuts, withCommand } from "../../app/page-shortcuts";
 import { useRouter } from "../../app/router";
-import { useShell } from "../../app/shell-context";
+import { copyWithToast, useShell } from "../../app/shell-context";
 import { ClipboardNote } from "../../features/history/ClipboardNote";
+import { pasteWithToast } from "../../features/history/paste";
 import { useRetake } from "../../features/history/Recordings";
 import { RetakeModelPickers, useRetakeModels } from "../../features/history/RetakeModels";
 import { RefineNote } from "../../features/history/RefineNote";
@@ -71,6 +76,28 @@ export function shownView(entry: HistoryEntry, view: View, processed = entry.pro
   if (entry.kind === "translate" && (view === "diff" || (view === "raw" && !entry.refined)))
     return "polished";
   return view;
+}
+
+/** The text of the view on the screen, which 复制 and 再次粘贴 take. */
+export function shownText(entry: HistoryEntry, view: View): string {
+  const shown = shownView(entry, view);
+  if (shown === "raw") return entry.raw_text;
+  return shown === "processed" ? (entry.processed?.text ?? entry.text) : entry.text;
+}
+
+/** The round 更多 button at the end of a row of actions. */
+export const MORE_BUTTON =
+  "flex size-[28px] items-center justify-center rounded-segment text-fg-muted transition-colors hover:bg-inset hover:text-fg";
+
+/** Why the text of `entry` is in no window, when its outcome alone says so: the paste failed, or
+ *  the text field was read and did not have it. A copy instead has its own note (`ClipboardNote`),
+ *  and an imported file's text was meant for no window. */
+function notWrittenReason(entry: HistoryEntry, t: TFunction): string | undefined {
+  if (entry.file !== undefined) return undefined;
+  if (entry.outcome.kind === "failed") return entry.outcome.reason.replace(/[。.]$/, "");
+  if (entry.outcome.kind === "inserted" && entry.outcome.check === "not_written")
+    return t("insertCheck.notWrittenHint");
+  return undefined;
 }
 
 /** How long the saved toast offers 撤销 (§16.9 3.6). */
@@ -157,11 +184,14 @@ export function HistoryDetail({
   const { navigate } = useRouter();
   const { t, locale } = useI18n();
   const state = useUiState();
+  const { backend } = useBackend();
   // docs/dictation.md §22: 用润色预设处理 on the entry in the detail, and its result.
   const process = useHistoryProcess(entry.id);
   const processed = process.view.state === "done" ? process.view.processed : entry.processed;
   const shown = shownView(entry, view, processed);
   const translation = entry.kind === "translate";
+  const notWritten = notWrittenReason(entry, t);
+  const [pasting, setPasting] = useState(false);
   const labels = historyTextLabels(entry, locale);
   const textViews: { value: View; label: string }[] = [
     ...(translation && !entry.refined ? [] : [{ value: "raw" as const, label: labels.raw }]),
@@ -596,20 +626,12 @@ export function HistoryDetail({
                 {t("history.fix.diff.hint")}
               </div>
             )}
-            {shown === "processed" && processed !== undefined ? (
+            {shown === "processed" && processed !== undefined && (
               <div className="mt-3 text-aux text-fg-subtle">
                 {t("history.view.processedBy", {
                   preset: presetRefLabel(processed.preset, locale),
                 })}
               </div>
-            ) : (
-              shown !== "raw" && (
-                <div className="mt-3 text-aux text-fg-subtle">
-                  {t(translation ? "history.view.recognisedText" : "history.view.rawOutput", {
-                    text: entry.raw_text,
-                  })}
-                </div>
-              )
             )}
           </div>
           {scope.kind === "note" && (
@@ -626,6 +648,17 @@ export function HistoryDetail({
         // docs/dictation.md §4.2: why the paste fell back, in words; the raw message only under the
         // technical details (never in the header).
         <ClipboardNote outcome={entry.outcome} />
+      )}
+      {notWritten !== undefined && (
+        <p
+          className={`rounded-control px-3 py-2 text-aux leading-normal ${
+            entry.outcome.kind === "failed"
+              ? "bg-danger-soft text-danger"
+              : "bg-warning-soft text-warning"
+          }`}
+          data-testid="history-not-written">
+          {t("history.detail.notWritten", { reason: notWritten })}
+        </p>
       )}
       {unpolished && (
         // §3.6: the clean-up's request failed, or no AI service was set up (§3.19); why, in words,
@@ -809,7 +842,6 @@ export function HistoryDetail({
           value={t("count.chars", { n: textChars(entry.text) })}
           size="sm"
         />
-        <Readout label={t("history.detail.id")} value={entry.id} mono size="sm" />
         {entry.app !== undefined && (
           <>
             <Readout
@@ -840,7 +872,25 @@ export function HistoryDetail({
           </>
         )}
       </div>
-      <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-border pt-3">
+      <div
+        className="mt-auto flex flex-wrap items-center gap-2 border-t border-border pt-3"
+        data-testid="history-detail-actions">
+        <Button
+          size="sm"
+          icon="paste"
+          variant={
+            notWritten !== undefined || entry.outcome.kind === "clipboard" ? "primary" : "soft"
+          }
+          title={t("paste.paste")}
+          disabled={pasting || shownText(entry, view).trim().length === 0}
+          onClick={() => {
+            setPasting(true);
+            void pasteWithToast(shell, backend, shownText(entry, view)).finally(() => {
+              setPasting(false);
+            });
+          }}>
+          {t("home.recent.pasteAgain")}
+        </Button>
         <Button size="sm" onClick={onCopy}>
           {t("common.copy")}
         </Button>
@@ -865,6 +915,23 @@ export function HistoryDetail({
             {t("history.addToDictionary.button")}
           </Button>
         )}
+        <Menu
+          label={t("home.recent.more")}
+          title={t("home.recent.more")}
+          trigger={<Icon name="more" size={18} strokeWidth={2.6} />}
+          triggerClassName={MORE_BUTTON}
+          data-testid="history-detail-more"
+          sections={[
+            {
+              items: [
+                { kind: "action", id: "id", label: t("history.detail.copyId"), icon: "copy" },
+              ],
+            },
+          ]}
+          onSelect={() => {
+            void copyWithToast(shell, entry.id, t("history.detail.idCopied"));
+          }}
+        />
         <Button size="sm" variant="text-danger" className="ml-auto" onClick={onRemove}>
           {t("common.delete")}
         </Button>

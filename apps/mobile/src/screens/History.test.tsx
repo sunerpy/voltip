@@ -189,7 +189,7 @@ describe("the phone's history", () => {
     expect(entry.getByTestId("phone-entry-text")).toHaveTextContent("用 Voltip 听写。");
     await user.click(entry.getByRole("button", { name: "复制" }));
     await waitFor(() => expect(backend.phoneClipboard).toBe("用 Voltip 听写。"));
-    await user.click(entry.getByRole("radio", { name: "写入文本" }));
+    await user.click(entry.getByRole("radio", { name: "结果" }));
     expect(entry.getByTestId("phone-entry-text")).toHaveTextContent(long.text);
     backend.destroy();
   });

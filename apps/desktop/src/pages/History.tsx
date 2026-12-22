@@ -23,11 +23,13 @@ import {
   Button,
   Card,
   EmptyState,
+  Icon,
   IconButton,
   Input,
   Lamp,
   KindBadge,
   LampText,
+  Menu,
   Panel,
   Readout,
   Segmented,
@@ -60,7 +62,7 @@ import { ImportQueue } from "../features/history/ImportQueue";
 import { UnrecognisedRecordings } from "../features/history/Recordings";
 import { ResultActions } from "../features/history/ResultActions";
 import { shortModel } from "../shell/page-meta";
-import { HistoryDetail, type View, shownView } from "./history/HistoryDetail";
+import { HistoryDetail, MORE_BUTTON, type View, shownText } from "./history/HistoryDetail";
 import { HistoryPager } from "./history-list/HistoryPager";
 import {
   SPLIT_FILLS,
@@ -254,7 +256,7 @@ export function History({ initialFilter, initialQuery = "" }: HistoryProps) {
     entry.starred ? t("history.unstar") : t("history.star");
   const copy = (entry: HistoryEntry) => {
     // The text the detail shows: a voice edit's rewrite, an answer.
-    const text = shownView(entry, view) === "raw" ? entry.raw_text : entry.text;
+    const text = shownText(entry, view);
     void copyWithToast(shell, text, t("history.detail.copied", { n: textChars(text) }));
   };
 
@@ -335,9 +337,28 @@ export function History({ initialFilter, initialQuery = "" }: HistoryProps) {
             }}>
             {t("history.banner.settings")}
           </Button>
-          <Button size="sm" variant="text-danger" onClick={clearAll} disabled={total === 0}>
-            {t("history.banner.clearAll")}
-          </Button>
+          <Menu
+            label={t("history.more")}
+            title={t("history.more")}
+            trigger={<Icon name="more" size={18} strokeWidth={2.6} />}
+            triggerClassName={MORE_BUTTON}
+            align="end"
+            data-testid="history-more"
+            sections={[
+              {
+                items: [
+                  {
+                    kind: "action",
+                    id: "clear",
+                    label: t("history.banner.clearAll"),
+                    icon: "trash",
+                    disabled: total === 0,
+                  },
+                ],
+              },
+            ]}
+            onSelect={clearAll}
+          />
         </div>
       </Card>
 
@@ -370,8 +391,7 @@ export function History({ initialFilter, initialQuery = "" }: HistoryProps) {
         <Panel
           id={logId}
           data-testid="history-log"
-          eyebrow={t("history.eyebrow.log")}
-          title={formatCount(list.matching)}
+          eyebrow={t("history.logCount", { n: list.matching })}
           className="min-h-[552px] scroll-mt-6 lg:min-h-0"
           bodyClassName="flex flex-col gap-3 lg:min-h-0">
           <Input
@@ -648,8 +668,7 @@ export function History({ initialFilter, initialQuery = "" }: HistoryProps) {
         </Panel>
 
         <Panel
-          eyebrow={t("history.eyebrow.entry")}
-          title={
+          eyebrow={
             selected
               ? `${dayLabel(selected.at_ms, now, locale)} · ${clockLabel(selected.at_ms)}`
               : undefined

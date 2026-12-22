@@ -1161,7 +1161,8 @@ export const zhCN = {
       pickHint: "↑ ↓ 切换 · ↵ 打开",
     },
     log: "听写记录",
-    eyebrow: { log: "听写记录", entry: "记录" },
+    more: "更多历史操作",
+    logCount: { one: "{n} 条记录", other: "{n} 条记录" },
     star: "收藏",
     unstar: "取消收藏",
     clipboardNote: {
@@ -1469,7 +1470,7 @@ export const zhCN = {
       label: "文本视图",
       raw: "原文",
       polished: "润色后",
-      inserted: "写入文本",
+      inserted: "结果",
       /** A translation's text (docs/dictation.md §39.2); its original is the raw view. */
       translated: "译文",
       translatedTo: "译文（{language}）",
@@ -1477,8 +1478,6 @@ export const zhCN = {
       diff: "对比",
       deleted: "删除",
       added: "新增",
-      rawOutput: "语音识别原始结果：{text}",
-      recognisedText: "识别的原文：{text}",
       /** docs/dictation.md §22: 用 AI 预设处理's result. */
       processed: "处理后",
       processedBy: "由「{preset}」处理 · 原文保留",
@@ -1527,10 +1526,12 @@ export const zhCN = {
       /** docs/dictation.md §3.12: the polished answer stopped at the model's output limit. */
       refineTruncated: "润色结果不完整，已保留识别原文",
       outcome: "写入结果",
+      notWritten: "文字没有写入：{reason}。",
       duration: "录音时长",
       chars: "字数",
       origin: "来源",
-      id: "记录 ID",
+      copyId: "复制记录 ID",
+      idCopied: "已复制记录 ID",
       copied: "已复制到剪贴板 · {n} 字",
     },
     timing: {

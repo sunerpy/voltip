@@ -29,7 +29,14 @@ export type MenuItem =
       /** Shown but not choosable: the arrow keys skip it and a click does nothing. */
       disabled?: boolean;
     }
-  | { kind: "action"; id: string; label: string; icon?: IconName };
+  | {
+      kind: "action";
+      id: string;
+      label: string;
+      icon?: IconName;
+      /** Shown but not choosable, as for a `radio`. */
+      disabled?: boolean;
+    };
 
 /** Items under an optional heading; sections are separated by a rule. */
 export interface MenuSection {
@@ -97,7 +104,7 @@ export function Menu({
   const flat = sections.flatMap((s) => s.items);
   const choosable = (i: number) => {
     const item = flat[i];
-    return item !== undefined && !(item.kind === "radio" && item.disabled === true);
+    return item !== undefined && item.disabled !== true;
   };
 
   const close = useCallback((refocus: boolean) => {
@@ -245,7 +252,7 @@ export function Menu({
               )}
               {section.items.map((item, i) => {
                 const at = (starts[s] ?? 0) + i;
-                const off = item.kind === "radio" && item.disabled === true;
+                const off = item.disabled === true;
                 return (
                   <button
                     key={item.id}

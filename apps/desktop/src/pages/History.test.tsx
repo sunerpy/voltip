@@ -604,6 +604,20 @@ describe("History page", () => {
     expect(within(log).getAllByRole("button")[0]).not.toHaveTextContent(/ms ·/);
   });
 
+  it("regression: the page has one title; the log says how many entries it lists, the detail when the take was, and clearing is not on show", async () => {
+    renderApp({ path: "/history", mock: liveClock() });
+    await screen.findByTestId("entry-text");
+    const page = screen.getByTestId("page-history");
+    const panels = [...page.querySelectorAll("header")];
+    expect(panels).toHaveLength(2);
+    // Each panel has one title and no second one beside it.
+    expect(panels.map((h) => h.firstElementChild?.childElementCount)).toEqual([1, 1]);
+    const titles = panels.map((h) => h.querySelector("[data-panel-title]")?.textContent);
+    expect(titles[0]).toMatch(/^\d+ 条记录$/);
+    expect(titles[1]).toMatch(/^今天 · .+ · \d{2}:\d{2}:\d{2}$/);
+    expect(screen.queryByText("全部清空")).toBeNull();
+  });
+
   it("filters by search and range, switches text views with diff, and copies the real text", async () => {
     const user = userEvent.setup();
     const writeText = vi.fn(() => Promise.resolve());
@@ -656,10 +670,10 @@ describe("History page", () => {
     await user.click(screen.getByRole("button", { name: "复制" }));
     expect(writeText).toHaveBeenCalledWith(expect.stringContaining("option string"));
     expect(await screen.findByText(/已复制到剪贴板 · \d+ 字/)).toBeInTheDocument();
-    // An unrefined entry offers 写入文本 instead of 润色后 and its timing bar says so.
+    // An unrefined entry offers 结果 instead of 润色后 and its timing bar says so.
     await user.click(screen.getByRole("radio", { name: "全部" }));
     await user.click(screen.getByText(/attach the latency report/));
-    expect(screen.getByRole("radio", { name: "写入文本" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "结果" })).toBeInTheDocument();
     expect(screen.getByText(/润色 — · 未启用/)).toBeInTheDocument();
     expect(screen.getByText("未润色")).toBeInTheDocument();
     expect(screen.queryByTestId("history-detail-preset")).toBeNull();
@@ -708,7 +722,8 @@ describe("History page", () => {
       await screen.findByText(`${backend.peek().history_total} / ${formatCount(HISTORY_LIMIT)}`),
     ).toBeInTheDocument();
     // Clear everything.
-    await user.click(screen.getByRole("button", { name: "全部清空" }));
+    await user.click(screen.getByRole("button", { name: "更多历史操作" }));
+    await user.click(screen.getByRole("menuitem", { name: "全部清空" }));
     const clear = screen.getByRole("dialog");
     expect(clear).toHaveTextContent("全部历史记录将被清空");
     expect(clear.textContent).not.toMatch(/示例|sqlite/);
@@ -719,7 +734,8 @@ describe("History page", () => {
     expect(screen.getByText("暂无记录。")).toBeInTheDocument();
     expect(screen.getByText(/按住 Ctrl Alt Space 说一句/)).toBeInTheDocument();
     expect(screen.getByText("从左侧选择一条结果")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "全部清空" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "更多历史操作" }));
+    expect(screen.getByRole("menuitem", { name: "全部清空" })).toBeDisabled();
     expect(screen.getByRole("button", { name: /历史记录/ }).textContent).not.toMatch(/\d/);
   });
 

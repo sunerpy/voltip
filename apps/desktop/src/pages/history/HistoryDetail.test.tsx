@@ -854,3 +854,85 @@ describe("history detail · the user's correction (docs/dictation.md §35)", () 
     expect(screen.queryByTestId("history-corrected")).toBeNull();
   });
 });
+
+describe("History detail · what to do with an entry", () => {
+  const foot = () => screen.getByTestId("history-detail-actions");
+
+  it("regression: the polished text and the comparison do not repeat the original under it", async () => {
+    const { user } = setup();
+    const text = await screen.findByTestId("entry-text");
+    expect(text.textContent).toBe(TEXT);
+    await user.click(screen.getByRole("radio", { name: "对比" }));
+    expect(text).not.toHaveTextContent("原始结果");
+    // The original keeps its own view.
+    await user.click(screen.getByRole("radio", { name: "原文" }));
+    expect(text).toHaveTextContent(RAW);
+  });
+
+  it("regression: a text that did not reach a window says why in one line, and 再次粘贴 is the main button", async () => {
+    const lost = take(1, "发给产品", "发给产品。", {
+      outcome: { kind: "failed", reason: "目标窗口已关闭" },
+    });
+    const missed = take(2, "写进输入框", "写进输入框。", {
+      outcome: { kind: "inserted", via: "paste", check: "not_written" },
+    });
+    const copied = take(3, "切换了窗口", "切换了窗口。", {
+      outcome: { kind: "clipboard", reason: "the window changed", code: "target_changed" },
+    });
+    const { backend, user } = setup({
+      history: [lost, missed, copied, take(4, "写好了", "写好了。")],
+    });
+    expect(await screen.findByTestId("history-not-written")).toHaveTextContent(
+      "文字没有写入：目标窗口已关闭。",
+    );
+    const again = within(foot()).getByRole("button", { name: "再次粘贴" });
+    expect(again).toHaveClass("bg-primary");
+    await user.click(again);
+    await waitFor(() => {
+      expect(backend.pastes).toEqual(["发给产品。"]);
+    });
+    expect(await screen.findByText("已粘贴到上一个窗口")).toBeInTheDocument();
+
+    const log = screen.getByRole("list", { name: "听写记录" });
+    await user.click(within(log).getByText("写进输入框。"));
+    expect(screen.getByTestId("history-not-written")).toHaveTextContent(
+      "文字没有写入：光标可能不在输入框中。",
+    );
+    expect(within(foot()).getByRole("button", { name: "再次粘贴" })).toHaveClass("bg-primary");
+
+    // The clipboard's own note already gives the reason: one line, not two.
+    await user.click(within(log).getByText("切换了窗口。"));
+    expect(screen.getByTestId("history-clipboard-note")).toHaveTextContent(
+      "处理期间切换到了其他窗口",
+    );
+    expect(screen.queryByTestId("history-not-written")).toBeNull();
+    expect(within(foot()).getByRole("button", { name: "再次粘贴" })).toHaveClass("bg-primary");
+
+    // A text that went in can be pasted again as well; nothing asks for it.
+    await user.click(within(log).getByText("写好了。"));
+    expect(screen.queryByTestId("history-not-written")).toBeNull();
+    expect(within(foot()).getByRole("button", { name: "再次粘贴" })).not.toHaveClass("bg-primary");
+  });
+
+  it("regression: 再次粘贴 takes the text on the screen, as 复制 does", async () => {
+    const { backend, user } = setup();
+    await user.click(await screen.findByRole("radio", { name: "原文" }));
+    await user.click(within(foot()).getByRole("button", { name: "再次粘贴" }));
+    await waitFor(() => {
+      expect(backend.pastes).toEqual([RAW]);
+    });
+  });
+
+  it("regression: the entry's id is not among its facts; 更多 copies it", async () => {
+    const { user } = setup();
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    await screen.findByTestId("entry-text");
+    expect(screen.queryByText("记录 ID")).toBeNull();
+    expect(screen.queryByText(SAMPLE.id)).toBeNull();
+    await user.click(within(foot()).getByRole("button", { name: "更多操作" }));
+    await user.click(screen.getByRole("menuitem", { name: "复制记录 ID" }));
+    expect(writeText).toHaveBeenCalledWith(SAMPLE.id);
+    expect(await screen.findByText("已复制记录 ID")).toBeInTheDocument();
+  });
+});
