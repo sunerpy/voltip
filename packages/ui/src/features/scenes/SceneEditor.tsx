@@ -10,6 +10,7 @@ import {
   errorText,
   hasSceneProblems,
   isStreamingOutputMode,
+  joinSentences,
   normalizeAppId,
   realtimeStreamsNow,
   sceneDraftOf,
@@ -304,7 +305,7 @@ export function SceneEditor({
                   error={shown(problems.apps)}
                   help={
                     builtin
-                      ? `${t("sceneEditor.appsHelp")} ${t("sceneEditor.builtinApps")}`
+                      ? joinSentences(t("sceneEditor.appsHelp"), t("sceneEditor.builtinApps"))
                       : t("sceneEditor.appsHelp")
                   }
                   onChange={(e) => {

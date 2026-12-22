@@ -266,12 +266,12 @@ describe("a provider's sheet", () => {
     expect(await screen.findByText("已保存 · Groq · 密钥已写入系统钥匙串")).toBeOnTheScreen();
     expect(sheet.getByTestId("provider-key")).toHaveDisplayValue("");
     await fireEvent.press(await sheet.findByTestId("provider-delete-key"));
-    expect(await screen.findByText("已删除Groq的密钥")).toBeOnTheScreen();
+    expect(await screen.findByText("已删除 Groq 的密钥")).toBeOnTheScreen();
     // A model by id the list does not have.
     await pick("provider-model", "__other__");
     await fireEvent.changeText(sheet.getByTestId("provider-model-id"), "whisper-x");
     await fireEvent.press(sheet.getByTestId("provider-reset"));
-    expect(await screen.findByText("已恢复Groq的默认设置")).toBeOnTheScreen();
+    expect(await screen.findByText("已恢复 Groq 的默认设置")).toBeOnTheScreen();
     expect(sheet.queryByTestId("provider-model-id")).toBeNull();
   });
 
@@ -446,7 +446,7 @@ describe("the service in use", () => {
     await openSettingsRow("settings-speech");
     const current = await screen.findByTestId("current-asr");
     expect(current).toHaveTextContent(/^当前：内置服务 · /);
-    expect(screen.getByText(/；额度用完时改发给Groq$/)).toBeOnTheScreen();
+    expect(screen.getByText(/；额度用完时改发给 Groq$/)).toBeOnTheScreen();
     await act(async () => {
       backend.simulateQuotaExhausted("asr", Date.now() + 3_600_000);
       await Promise.resolve();

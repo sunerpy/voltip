@@ -889,7 +889,7 @@ describe("Onboarding wizard", () => {
       const on = part().getByRole("switch", { name: "开启 AI 润色" });
       expect(on).not.toBeChecked();
       expect(part().getByTestId("onboarding-polish-target")).toHaveTextContent(
-        "文字会发送到api.groq.com整理。 现在未开启",
+        "文字会发送到 api.groq.com 整理。 现在未开启",
       );
       // Left off, Groq recognises and polishes nothing.
       await user.click(next());
@@ -1115,7 +1115,7 @@ describe("Onboarding wizard", () => {
       expect(part().getByRole("switch")).toBeChecked();
       await user.click(part().getByRole("radio", { name: "暂时跳过" }));
       expect(screen.getByTestId("onboarding-polish")).toHaveTextContent(
-        "保持现在的设置：由Groq润色。",
+        "保持现在的设置：由 Groq 润色。",
       );
       const before = backend.peek().settings.engines;
       await user.click(next());

@@ -44,7 +44,7 @@ describe("saving a provider", () => {
     const invoke = jest.spyOn(backend, "invoke");
     await fireEvent.changeText(sheet.getByTestId("provider-key"), "gsk_test");
     await fireEvent.press(sheet.getByTestId("provider-use"));
-    expect(await screen.findByText("已切换到Groq · 密钥已写入系统钥匙串")).toBeOnTheScreen();
+    expect(await screen.findByText("已切换到 Groq · 密钥已写入系统钥匙串")).toBeOnTheScreen();
     expect(writes(invoke)).toEqual(["provider_key_set", "settings_patch_engines"]);
     expect(engines(backend).asr_provider).toBe("groq");
     await waitFor(() => {
@@ -53,7 +53,7 @@ describe("saving a provider", () => {
   });
 
   it("regression: a key the secret store refused is not reported as saved, and nothing switches", async () => {
-    // 「已切换到Groq · 密钥已写入系统钥匙串」 was shown before the store had answered.
+    // 「已切换到 Groq · 密钥已写入系统钥匙串」 was shown before the store had answered.
     const { backend } = await renderApp({ mock: { keyStoreFailure: MOCK_KEY_STORE_FAILURE } });
     const sheet = await openSheet("asr", "groq", "Groq");
     await fireEvent.changeText(sheet.getByTestId("provider-key"), "gsk_test");
@@ -61,7 +61,7 @@ describe("saving a provider", () => {
     expect(await sheet.findByTestId("provider-problem")).toHaveTextContent(
       /^密钥未保存：.*。设置和当前服务商均未更改。$/,
     );
-    expect(screen.queryByText(/已切换到Groq/)).toBeNull();
+    expect(screen.queryByText(/已切换到 Groq/)).toBeNull();
     expect(engines(backend).asr_provider).toBe("builtin");
     // The form is still there with what was typed, and the next try goes through.
     expect(sheet.getByTestId("provider-key")).toHaveDisplayValue("gsk_test");
@@ -70,7 +70,7 @@ describe("saving a provider", () => {
       await Promise.resolve();
     });
     await fireEvent.press(sheet.getByTestId("provider-use"));
-    expect(await screen.findByText("已切换到Groq · 密钥已写入系统钥匙串")).toBeOnTheScreen();
+    expect(await screen.findByText("已切换到 Groq · 密钥已写入系统钥匙串")).toBeOnTheScreen();
     expect(engines(backend).asr_provider).toBe("groq");
   });
 
@@ -83,7 +83,7 @@ describe("saving a provider", () => {
     expect(await sheet.findByTestId("provider-problem")).toHaveTextContent(
       /^密钥已保存，但设置未保存：.*。当前服务商未更改，可以重试。$/,
     );
-    expect(screen.queryByText(/已切换到Groq/)).toBeNull();
+    expect(screen.queryByText(/已切换到 Groq/)).toBeNull();
     expect(engines(backend).asr_provider).toBe("builtin");
     // The key is stored: it leaves the field, and a retry writes the settings alone.
     expect(sheet.getByTestId("provider-key")).toHaveDisplayValue("");
@@ -93,7 +93,7 @@ describe("saving a provider", () => {
     });
     invoke.mockClear();
     await fireEvent.press(sheet.getByTestId("provider-use"));
-    expect(await screen.findByText("已切换到Groq")).toBeOnTheScreen();
+    expect(await screen.findByText("已切换到 Groq")).toBeOnTheScreen();
     expect(writes(invoke)).toEqual(["settings_patch_engines"]);
     expect(engines(backend).asr_provider).toBe("groq");
   });
@@ -122,7 +122,7 @@ describe("a write the core does not answer in time", () => {
       await Promise.resolve();
     });
     await fireEvent.press(sheet.getByTestId("provider-use"));
-    expect(await screen.findByText("已切换到Groq · 密钥已写入系统钥匙串")).toBeOnTheScreen();
+    expect(await screen.findByText("已切换到 Groq · 密钥已写入系统钥匙串")).toBeOnTheScreen();
   });
 
   it("regression: settings without an answer are not said to be unchanged after the key was saved", async () => {
@@ -200,9 +200,9 @@ describe("while a write runs", () => {
       expect(sheet.getByTestId(id)).toBeDisabled();
       await fireEvent.press(sheet.getByTestId(id));
     }
-    expect(screen.queryByText(/已切换到Groq/)).toBeNull();
+    expect(screen.queryByText(/已切换到 Groq/)).toBeNull();
     await held.release();
-    expect(await screen.findByText("已切换到Groq")).toBeOnTheScreen();
+    expect(await screen.findByText("已切换到 Groq")).toBeOnTheScreen();
     expect(held.commits()).toBe(1);
   });
 
@@ -230,7 +230,7 @@ describe("while a write runs", () => {
     const other = within(screen.getByTestId("provider-asr-custom"));
     await fireEvent.press(other.getByRole("button", { name: "自定义接口" }));
     await held.release();
-    expect(await screen.findByText("已切换到Groq")).toBeOnTheScreen();
+    expect(await screen.findByText("已切换到 Groq")).toBeOnTheScreen();
     expect(screen.getByTestId("provider-form")).toBeOnTheScreen();
   });
 });
@@ -245,7 +245,7 @@ describe("choosing the AI polish's service", () => {
     expect(sheet.getByTestId("provider-use-polish")).toHaveTextContent("设为当前并开启润色");
     await fireEvent.press(sheet.getByTestId("provider-use-polish"));
     expect(
-      await screen.findByText("已切换到Groq，并开启 AI 润色 · 密钥已写入系统钥匙串"),
+      await screen.findByText("已切换到 Groq，并开启 AI 润色 · 密钥已写入系统钥匙串"),
     ).toBeOnTheScreen();
     expect(engines(backend)).toMatchObject({ llm_provider: "groq", refine_enabled: true });
     await gone("provider-sheet-sheet");
@@ -255,7 +255,7 @@ describe("choosing the AI polish's service", () => {
     const { backend } = await renderApp({ mock: { settings: off, providerKeys: GROQ_KEY } });
     const sheet = await openSheet("llm", "groq", "Groq");
     await fireEvent.press(sheet.getByTestId("provider-use"));
-    expect(await screen.findByText("已切换到Groq")).toBeOnTheScreen();
+    expect(await screen.findByText("已切换到 Groq")).toBeOnTheScreen();
     expect(engines(backend)).toMatchObject({ llm_provider: "groq", refine_enabled: false });
   });
 
@@ -328,7 +328,7 @@ describe("the action on a provider's card", () => {
     await page("asr");
     const groq = await card("asr", "groq");
     await fireEvent.press(groq.getByRole("button", { name: "设为当前" }));
-    expect(await screen.findByText("已切换到Groq")).toBeOnTheScreen();
+    expect(await screen.findByText("已切换到 Groq")).toBeOnTheScreen();
     expect(engines(backend).asr_provider).toBe("groq");
     expect(screen.queryByTestId("provider-sheet-sheet")).toBeNull();
     // In use, it has nothing to switch to.
@@ -369,7 +369,7 @@ describe("a key both of a vendor's services use", () => {
     await fireEvent.changeText(sheet.getByTestId("provider-key"), "");
     const invoke = jest.spyOn(backend, "invoke");
     await fireEvent.press(sheet.getByTestId("provider-use"));
-    expect(await screen.findByText("已切换到Groq")).toBeOnTheScreen();
+    expect(await screen.findByText("已切换到 Groq")).toBeOnTheScreen();
     expect(writes(invoke)).toEqual(["settings_patch_engines"]);
     expect(engines(backend).llm_provider).toBe("groq");
   });
@@ -380,7 +380,7 @@ describe("a key both of a vendor's services use", () => {
     const invoke = jest.spyOn(backend, "invoke");
     await fireEvent.press(sheet.getByTestId("provider-delete-key"));
     const ask = within(await screen.findByTestId("provider-delete-confirm-sheet"));
-    expect(ask.getByText("删除Groq的密钥？")).toBeOnTheScreen();
+    expect(ask.getByText("删除 Groq 的密钥？")).toBeOnTheScreen();
     expect(
       ask.getByText("语音识别正在使用同一个密钥，删除后语音识别将无法使用，直到重新填写密钥。"),
     ).toBeOnTheScreen();
@@ -395,7 +395,7 @@ describe("a key both of a vendor's services use", () => {
     await fireEvent.press(sheet.getByTestId("provider-delete-key"));
     await fireEvent.press(await screen.findByTestId("provider-delete-confirm-confirm"));
     // The sheet stays open and says it itself: the page's message would lie behind it.
-    expect(await sheet.findByTestId("provider-done")).toHaveTextContent("已删除Groq的密钥");
+    expect(await sheet.findByTestId("provider-done")).toHaveTextContent("已删除 Groq 的密钥");
     expect(writes(invoke)).toEqual(["provider_key_set"]);
     await waitFor(() => {
       expect(sheet.queryByTestId("provider-delete-key")).toBeNull();
@@ -463,7 +463,7 @@ describe("what else a sheet writes", () => {
       await Promise.resolve();
     });
     await fireEvent.press(sheet.getByTestId("provider-reset"));
-    expect(await sheet.findByTestId("provider-done")).toHaveTextContent("已恢复Groq的默认设置");
+    expect(await sheet.findByTestId("provider-done")).toHaveTextContent("已恢复 Groq 的默认设置");
     expect(sheet.getByTestId("provider-url")).toHaveDisplayValue("");
   });
 

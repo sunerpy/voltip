@@ -497,7 +497,7 @@ describe("Settings · 语音模型 / 润色与问答模型（服务商卡片）"
     expect(key).toHaveValue("");
     expect(key).toHaveAttribute("type", "password");
     expect(key).toHaveAttribute("placeholder", "尚未设置");
-    expect(within(form).getByText("Groq的语音识别与 AI 润色共用此密钥。")).toBeInTheDocument();
+    expect(within(form).getByText("Groq 的语音识别与 AI 润色共用此密钥。")).toBeInTheDocument();
     await user.click(within(form).getByRole("button", { name: "保存" }));
     expect(within(form).getByTestId("provider-problem")).toHaveTextContent("请填写 API 密钥");
     await user.type(key, "gsk_secret_value_1234");
@@ -511,7 +511,7 @@ describe("Settings · 语音模型 / 润色与问答模型（服务商卡片）"
       await user.click(
         within(providerCard("asr", "groq")).getByRole("button", { name: "设为当前" }),
       );
-      expect(await screen.findByText("已切换到Groq")).toBeInTheDocument();
+      expect(await screen.findByText("已切换到 Groq")).toBeInTheDocument();
       expect(backend.peek().settings.engines).toEqual({
         ...defaultEngineSettings(),
         asr_provider: "groq",
@@ -538,7 +538,7 @@ describe("Settings · 语音模型 / 润色与问答模型（服务商卡片）"
     expect(within(form).getByTestId("provider-key-state")).toHaveTextContent("已设置");
     expect(key).toHaveValue("");
     expect(key).toHaveAttribute("placeholder", "已保存 · 留空则不改");
-    expect(screen.getByTestId("privacy-asr")).toHaveTextContent("音频发送到api.groq.com");
+    expect(screen.getByTestId("privacy-asr")).toHaveTextContent("音频发送到 api.groq.com");
     // The key went only to provider_key_set; nothing in the UI or the state carries it.
     expect(JSON.stringify(backend.peek())).not.toContain("gsk_secret_value_1234");
     expect(document.body.textContent).not.toContain("gsk_secret_value_1234");
@@ -2174,7 +2174,7 @@ describe("fallback models on the engines pages (docs/dictation.md §3.5)", () =>
     renderApp({ path: "/speech", backend });
     expect(await screen.findByTestId("fallback-asr")).toBeInTheDocument();
     await waitFor(() => {
-      expect(screen.getByTestId("privacy-asr")).toHaveTextContent("额度用完时改发给Groq");
+      expect(screen.getByTestId("privacy-asr")).toHaveTextContent("额度用完时改发给 Groq");
     });
     expect(screen.queryByTestId("stand-in-asr")).toBeNull();
     act(() => {
@@ -2212,7 +2212,7 @@ describe("fallback models on the engines pages (docs/dictation.md §3.5)", () =>
     await waitFor(() => {
       expect(screen.getByTestId("fallback-asr-not-in-use")).toBeInTheDocument();
     });
-    expect(screen.getByTestId("privacy-asr")).toHaveTextContent("音频发送到OpenAI");
+    expect(screen.getByTestId("privacy-asr")).toHaveTextContent("音频发送到 OpenAI");
     expect(screen.getByTestId("privacy-asr")).not.toHaveTextContent("额度用完");
   });
 

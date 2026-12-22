@@ -108,9 +108,9 @@ describe("the notice that the built-in polish stopped", () => {
     expect(engines(backend).llm_provider).toBe("builtin");
     expect(card.getByTestId("refine-retired-other")).toHaveTextContent("配置其他服务");
     // Who gets the text is said before it is chosen.
-    expect(card.getByTestId("polish-use-target")).toHaveTextContent("文本发送到api.groq.com");
+    expect(card.getByTestId("polish-use-target")).toHaveTextContent("文本发送到 api.groq.com");
     await fireEvent.press(card.getByRole("button", { name: "使用已配置的 Groq" }));
-    expect(await screen.findByText("已切换到Groq")).toBeOnTheScreen();
+    expect(await screen.findByText("已切换到 Groq")).toBeOnTheScreen();
     expect(engines(backend)).toMatchObject({ llm_provider: "groq", refine_enabled: true });
     await gone("refine-retired");
   });
@@ -120,7 +120,7 @@ describe("the notice that the built-in polish stopped", () => {
     await fireEvent.press(await screen.findByRole("button", { name: "使用已配置的服务" }));
     const sheet = within(await screen.findByTestId("polish-choose-sheet"));
     const deepseek = sheet.getByRole("radio", { name: /^DeepSeek · / });
-    expect(deepseek).toHaveProp("accessibilityHint", "文本发送到api.deepseek.com");
+    expect(deepseek).toHaveProp("accessibilityHint", "文本发送到 api.deepseek.com");
     expect(sheet.getByRole("radio", { name: /^Groq · / })).toBeOnTheScreen();
     // Back leaves without choosing.
     await back();
@@ -128,7 +128,7 @@ describe("the notice that the built-in polish stopped", () => {
     expect(engines(backend).llm_provider).toBe("builtin");
     await fireEvent.press(screen.getByTestId("polish-choose"));
     await fireEvent.press(await screen.findByTestId("polish-choose-option-deepseek"));
-    expect(await screen.findByText("已切换到DeepSeek")).toBeOnTheScreen();
+    expect(await screen.findByText("已切换到 DeepSeek")).toBeOnTheScreen();
     expect(engines(backend).llm_provider).toBe("deepseek");
   });
 
@@ -268,7 +268,7 @@ describe("润色与问答模型 without the built-in polish", () => {
     const sheet = within(await screen.findByTestId("provider-sheet-sheet"));
     await fireEvent.changeText(sheet.getByTestId("provider-key"), "gsk_test");
     await fireEvent.press(sheet.getByTestId("provider-use"));
-    expect(await screen.findByText("已切换到Groq · 密钥已写入系统钥匙串")).toBeOnTheScreen();
+    expect(await screen.findByText("已切换到 Groq · 密钥已写入系统钥匙串")).toBeOnTheScreen();
     await gone("ai-polish-setup");
   });
 
@@ -276,7 +276,7 @@ describe("润色与问答模型 without the built-in polish", () => {
     const { backend } = await renderApp({ mock: retired(["groq"]) });
     await openAi();
     await fireEvent.press(within(screen.getByTestId("ai-polish-setup")).getByTestId("polish-use"));
-    expect(await screen.findByText("已切换到Groq")).toBeOnTheScreen();
+    expect(await screen.findByText("已切换到 Groq")).toBeOnTheScreen();
     expect(engines(backend).llm_provider).toBe("groq");
   });
 
@@ -345,7 +345,7 @@ describe("试润色", () => {
     const block = within(screen.getByTestId("try-polish"));
     expect(
       block.getByText(
-        "用一段固定的示例文字试一次，会消耗Groq账号的额度；不发送历史记录和剪贴板内容。",
+        "用一段固定的示例文字试一次，会消耗 Groq 账号的额度；不发送历史记录和剪贴板内容。",
       ),
     ).toBeOnTheScreen();
     expect(block.queryByTestId("try-polish-after")).toBeNull();

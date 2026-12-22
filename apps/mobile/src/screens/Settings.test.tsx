@@ -147,7 +147,7 @@ describe("the phone's settings", () => {
       "当前：内置服务 · Qwen3-ASR-1.7B",
     );
     expect(within(speech).getByTestId("privacy-asr")).toHaveTextContent(
-      "音频发送到内置服务；额度用完时改发给Groq",
+      "音频发送到内置服务；额度用完时改发给 Groq",
     );
     act(() => {
       backend.simulateQuotaExhausted("asr", Date.now() + 86_400_000);

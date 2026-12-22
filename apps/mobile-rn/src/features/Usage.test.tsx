@@ -221,7 +221,7 @@ describe("设置 › AI 与模型 › 用量", () => {
     await fireEvent.press(within(asr).getByTestId("usage-retry-asr"));
     expect(invoke).toHaveBeenCalledWith("usage_refresh");
     expect(screen.getByTestId("usage-not-in-use-llm")).toHaveTextContent(
-      "润色现在使用的是Groq，不计入内置服务的额度",
+      "润色现在使用的是 Groq，不计入内置服务的额度",
     );
     expect(screen.queryByTestId("usage-not-in-use-asr")).toBeNull();
     expect(screen.queryByTestId("usage-computer-note")).toBeNull();

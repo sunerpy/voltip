@@ -5,6 +5,7 @@ import {
   failureLabel,
   formatCode,
   formatRemaining,
+  joinSentences,
   pairingStateLabel,
   platformLabel,
   relayLabel,
@@ -296,20 +297,18 @@ export function PairingPanel({
       {phase === "awaiting_verification" && pairing.safety_code && (
         <div className="flex flex-col gap-4 py-1">
           <div className="text-body text-fg-muted">
-            {pairing.peer ? (
-              <>
-                <span className="font-medium text-fg">{pairing.peer.name}</span>
-                {t("pairing.peerDone", {
-                  name: "",
-                  platform: platformLabel(pairing.peer.platform, locale),
-                })}
-              </>
-            ) : (
-              t("pairing.peerDoneAnon")
-            )}{" "}
+            {pairing.peer && <span className="font-medium text-fg">{pairing.peer.name}</span>}
             {/* A phone that proved it scanned the QR code needs no click here (docs/pairing.md
                 「扫码配对只在手机上确认」): the core confirmed for this computer. */}
-            {pairing.scanned ? t("pairing.scanned") : t("pairing.verifyNote")}
+            {joinSentences(
+              pairing.peer
+                ? t("pairing.peerDone", {
+                    name: "",
+                    platform: platformLabel(pairing.peer.platform, locale),
+                  })
+                : t("pairing.peerDoneAnon"),
+              pairing.scanned ? t("pairing.scanned") : t("pairing.verifyNote"),
+            )}
           </div>
           <SafetyCodeView code={pairing.safety_code} />
           <div className="flex items-center gap-2">
