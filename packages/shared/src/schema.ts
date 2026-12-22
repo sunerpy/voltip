@@ -3338,6 +3338,15 @@ export const hotkeyCapabilitiesSchema = z.object({
 });
 export type HotkeyCapabilities = z.infer<typeof hotkeyCapabilitiesSchema>;
 
+/** What the recorder's input hook heard (`voltip_core::CapturedKeys`, docs/dictation.md §39.9):
+ *  a lone key, the lone key with a second key held after it, or a chord in the core's spelling. */
+export const capturedKeysSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("solo"), key: soloKeySchema }),
+  z.object({ kind: z.literal("solo_combo"), key: soloKeySchema, combo: soloComboSchema }),
+  z.object({ kind: z.literal("chord"), hotkey: z.string() }),
+]);
+export type CapturedKeys = z.infer<typeof capturedKeysSchema>;
+
 /** What the desktop shell reports about the OS-level hotkey registration (`voltip_core::ui::HotkeyStatus`). */
 export const hotkeyStatusSchema = z.object({
   registered: z.string().optional(),
@@ -3345,6 +3354,11 @@ export const hotkeyStatusSchema = z.object({
   pressed: z.boolean(),
   /** The recorder is open: the shell suspended the OS registration until it closes. */
   capturing: z.boolean().optional(),
+  /** The shell's input hook records too, and says what it heard in `captured`; `false` while
+   *  recording leaves the page to record chords by itself (docs/dictation.md §39.9). */
+  capture_hook: z.boolean().optional(),
+  /** What that hook heard since the recording began; the newest set of keys stands. */
+  captured: capturedKeysSchema.optional(),
   backend: z.string(),
   /** The voice-edit chord (docs/dictation.md §19): registered, or why not (a conflict, pure
    *  Wayland, the same chord as dictation). Both absent while it is off. */
@@ -4196,7 +4210,9 @@ export interface CommandArgs {
   settings_set_microphone: { device: string | null };
   /** A dictation take's source, output device and longest length (docs/dictation.md §22). */
   settings_set_recording: { recording: RecordingSettings };
-  /** Recorder open (`true`): the shell suspends the OS hotkey so the chord reaches the webview. */
+  /** Recorder open (`true`): the shell suspends every hotkey, so no key starts a take and chords
+   *  reach the webview, and its input hook records as well (`HotkeyStatus.captured`,
+   *  docs/dictation.md §39.9). */
   hotkey_capture: { active: boolean };
   devices_refresh: undefined;
   connectivity_check: undefined;

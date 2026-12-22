@@ -259,7 +259,7 @@ pub fn default_mac_c_keycode() -> u16 {
 
 /// The events enigo sends for the selection copy `chord` on `os` (docs/dictation.md §19), after
 /// letting go of `held` — the hotkey's modifiers the user may still be holding (`Alt` of
-/// `Ctrl+Alt+E`), which would otherwise turn Ctrl+Insert into Ctrl+Alt+Insert:
+/// `Ctrl+Alt+E`, or of the right Alt key a take is held with), which would otherwise turn Ctrl+Insert into Ctrl+Alt+Insert:
 ///
 /// * Windows / Linux: the chord's modifiers down, then every other `held` modifier released (after
 ///   the chord's own went down, so no modifier is ever released alone: a lone Alt release opens
@@ -292,6 +292,38 @@ pub fn copy_steps(chord: Chord, os: &str, mac_c_keycode: u16, held: &[Modifier])
     }
     steps.extend(modifiers.iter().rev().map(|m| KeyStep::Release(StepKey::Modifier(*m))));
     steps
+}
+
+/// The virtual-key codes that let go of a modifier the user holds, on Windows: the left key and the
+/// right one. A release of the plain `VK_MENU` is the left Alt key's alone, so the right Alt key
+/// (the lone key a take is held with, docs/dictation.md §13.1) stayed down and turned Ctrl+Insert
+/// into Ctrl+Alt+Insert. A release of a key that is up does nothing.
+pub const fn windows_modifier_vks(modifier: Modifier) -> [u16; 2] {
+    match modifier {
+        Modifier::Control => [0xA2, 0xA3],
+        Modifier::Alt => [0xA4, 0xA5],
+        Modifier::Shift => [0xA0, 0xA1],
+        Modifier::Meta => [0x5B, 0x5C],
+    }
+}
+
+/// `steps` as `os` needs them: on Windows, a modifier released without having been pressed (one the
+/// user holds) is released on both sides ([`windows_modifier_vks`]).
+pub fn sided_steps(steps: &[KeyStep], os: &str) -> Vec<KeyStep> {
+    let mut pressed: Vec<StepKey> = Vec::new();
+    let mut out = Vec::with_capacity(steps.len());
+    for step in steps {
+        match *step {
+            KeyStep::Press(key) => pressed.push(key),
+            KeyStep::Release(StepKey::Modifier(modifier)) if os == "windows" && !pressed.contains(&StepKey::Modifier(modifier)) => {
+                out.extend(windows_modifier_vks(modifier).map(|vk| KeyStep::Release(StepKey::Code(vk))));
+                continue;
+            }
+            _ => {}
+        }
+        out.push(*step);
+    }
+    out
 }
 
 /// Synthetic keyboard input through enigo (`SendInput`, `CGEvent`, x11rb / XTEST,
@@ -397,7 +429,7 @@ impl SystemKeys {
     /// Press the selection copy `chord` after letting go of `held` ([`copy_steps`] for this
     /// platform, docs/dictation.md §19). Same cleanup as [`SystemKeys::press`].
     pub fn copy(&self, chord: Chord, held: &[Modifier]) -> Result<(), EnigoError> {
-        self.run(&copy_steps(chord, std::env::consts::OS, self.mac_keycodes().1, held))
+        self.run(&sided_steps(&copy_steps(chord, std::env::consts::OS, self.mac_keycodes().1, held), std::env::consts::OS))
     }
 
     fn run(&self, steps: &[KeyStep]) -> Result<(), EnigoError> {
@@ -630,6 +662,34 @@ mod tests {
         if display_available().is_err() {
             assert!(matches!(keys.copy(copy(std::env::consts::OS), &[Modifier::Alt]), Err(EnigoError::Connect(_))));
             assert!(matches!(keys.press_chord(copy(std::env::consts::OS), &[]), Err(DeliveryError::Unavailable(n)) if n.detail.starts_with("enigo")));
+        }
+    }
+
+    /// docs/dictation.md §13.1, §19: with the right Alt key held (the lone key of a question about
+    /// the selection), the copy lets go of that key too. enigo sends `Key::Alt` as `VK_MENU`,
+    /// which releases the left one.
+    #[test]
+    fn regression_a_held_right_alt_is_let_go_of_before_the_copy_on_windows() {
+        use KeyStep::{Click, Press, Release};
+        let ctrl = StepKey::Modifier(Modifier::Control);
+        let alt = StepKey::Modifier(Modifier::Alt);
+        let steps = copy_steps(crate::copy_chord_for("windows"), "windows", 8, &[Modifier::Alt]);
+        assert_eq!(
+            sided_steps(&steps, "windows"),
+            vec![Press(ctrl), Release(StepKey::Code(0xA4)), Release(StepKey::Code(0xA5)), Click(StepKey::Insert), Release(ctrl)],
+            "the chord's own Ctrl is released as it was pressed"
+        );
+        let linux = copy_steps(crate::copy_chord_for("linux"), "linux", 8, &[Modifier::Alt]);
+        assert_eq!(sided_steps(&linux, "linux"), linux);
+        assert_eq!(linux[1], Release(alt));
+        // The right-hand codes are the ones the lone key's hook watches.
+        for (modifier, key) in [
+            (Modifier::Control, voltip_platform::solo_key::SoloKey::RightCtrl),
+            (Modifier::Alt, voltip_platform::solo_key::SoloKey::RightAlt),
+            (Modifier::Shift, voltip_platform::solo_key::SoloKey::RightShift),
+            (Modifier::Meta, voltip_platform::solo_key::SoloKey::RightMeta),
+        ] {
+            assert_eq!(Some(windows_modifier_vks(modifier)[1]), voltip_platform::solo_key::windows_vk(key), "{key}");
         }
     }
 

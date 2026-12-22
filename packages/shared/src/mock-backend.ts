@@ -6344,6 +6344,8 @@ export class MockBackend implements Backend {
       ...(capturing ? {} : mockSoloStatus(solo_key)),
       pressed: false,
       capturing,
+      // The browser has no input hook: the page records chords by itself.
+      capture_hook: false,
       backend: MOCK_HOTKEY_BACKEND,
       capabilities: { ...MOCK_HOTKEY_CAPABILITIES },
       solo_pressed: false,

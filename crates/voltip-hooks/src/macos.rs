@@ -3,10 +3,12 @@
 //!
 //! An active tap (it can drop events) needs the Accessibility permission, which the paste already
 //! needs; a listen-only tap would need Input Monitoring on top. The tap drops the mouse trigger
-//! (the back button no longer navigates) and passes every key on. A modifier's state comes from
-//! the event's device-dependent flag (`NX_DEVICER*KEYMASK`, `kCGEventFlagMaskSecondaryFn`), not
-//! from counting events. What Voltip posts itself carries enigo's `EVENT_SOURCE_USER_DATA` marker
-//! and is ignored.
+//! (the back button no longer navigates) and a second key that joined the held trigger, when it
+//! types something: `keyDown`, its repeats and `keyUp` alike. Every other key is passed on. A
+//! modifier's state comes from the event's device-dependent flag (`NX_DEVICER*KEYMASK`,
+//! `kCGEventFlagMaskSecondaryFn`), not from counting events. What Voltip posts itself carries
+//! enigo's `EVENT_SOURCE_USER_DATA` marker and is ignored. [`record`] runs the same tap for the
+//! settings page's recorder (docs/dictation.md §39.9).
 //!
 //! Keeping the tap (docs/dictation.md §29): the system disables a tap whose callback was slow, and
 //! a tap can end up disabled without its callback hearing of it. The thread checks every
@@ -33,7 +35,8 @@ use core_foundation::mach_port::CFMachPortRef;
 use core_foundation::runloop::{CFRunLoop, CFRunLoopRunResult, kCFRunLoopCommonModes, kCFRunLoopDefaultMode};
 use core_graphics::event::{CGEvent, CGEventTap, CGEventTapLocation, CGEventTapOptions, CGEventTapPlacement, CGEventType, CallbackResult, EventField};
 use voltip_platform::held_key::{self, HeldKey, MacosKey};
-use voltip_platform::solo_key::SoloKey;
+use voltip_platform::key_recorder::{CapturedKeys, KeyRecorder, RecordKey, macos_modifier_flag};
+use voltip_platform::solo_key::{SoloCombo, SoloKey, macos_combo};
 use voltip_platform::solo_key::{SoloEdge, SoloInput, SoloLoss, SoloTracker, macos_button, macos_modifier};
 
 use crate::watch::retry_after;
@@ -122,13 +125,87 @@ impl Backend {
     }
 }
 
-/// Install the tap for `key` on a new thread; the error says what the user has to allow.
-pub fn start(key: SoloKey, tx: Sender<SoloEdge>, synthetic: bool) -> Result<Backend, String> {
+/// What the input is for.
+enum Listener {
+    /// The lone-key trigger.
+    Trigger { key: SoloKey, combos: Vec<SoloCombo>, tracker: SoloTracker, tx: Sender<SoloEdge> },
+    /// The settings page's recorder.
+    Recorder { combos: Vec<SoloCombo>, recorder: KeyRecorder, tx: Sender<CapturedKeys> },
+}
+
+impl Listener {
+    /// The log's name for it.
+    fn name(&self) -> &'static str {
+        match self {
+            Self::Trigger { key, .. } => key.as_str(),
+            Self::Recorder { .. } => "recorder",
+        }
+    }
+
+    /// The tap was put back: nothing pressed before it counts any more.
+    fn put_back(&mut self) {
+        match self {
+            Self::Trigger { key, tracker, tx, .. } => {
+                // Held across the gap: its release is not a press of its own.
+                let held = is_down(&HeldKey::Solo(*key)).unwrap_or(false);
+                *tracker = tracker.resumed(held);
+                tracing::warn!(key = %key, held, "lone-key event tap put back");
+                let _ = tx.send(SoloEdge::Recovered);
+            }
+            Self::Recorder { combos, recorder, .. } => *recorder = KeyRecorder::new(combos),
+        }
+    }
+
+    /// The tap could not be put back.
+    fn lost(&self) {
+        if let Self::Trigger { tx, .. } = self {
+            let _ = tx.send(SoloEdge::Lost(SoloLoss::Accessibility));
+        }
+    }
+
+    /// Take one event in; whether the tap drops it.
+    fn event(&mut self, kind: CGEventType, event: &CGEvent) -> bool {
+        match self {
+            Self::Trigger { key, combos, tracker, tx } => {
+                let (input, trigger_button) = classify(kind, event, *key, combos);
+                let fold = input.map(|input| tracker.fold(input)).unwrap_or_default();
+                if let Some(edge) = fold.edge {
+                    let _ = tx.send(edge);
+                }
+                trigger_button || fold.swallow
+            }
+            Self::Recorder { recorder, tx, .. } => {
+                let Some((key, down)) = recorded(kind, event) else { return false };
+                let recorded = if down { recorder.down(key) } else { recorder.up(&key) };
+                if let Some(captured) = recorded.captured {
+                    let _ = tx.send(captured);
+                }
+                recorded.swallow
+            }
+        }
+    }
+}
+
+/// Install the tap for `key`, which `combos` may join, on a new thread; the error says what the
+/// user has to allow.
+pub fn start(key: SoloKey, combos: &[SoloCombo], tx: Sender<SoloEdge>, synthetic: bool) -> Result<Backend, String> {
+    let combos: Vec<SoloCombo> = combos.iter().copied().filter(|combo| combo.solo_key() != Some(key)).collect();
+    let tracker = SoloTracker::with_combos(key, &combos).resumed(is_down(&HeldKey::Solo(key)).unwrap_or(false));
+    spawn(Listener::Trigger { key, combos, tracker, tx }, synthetic)
+}
+
+/// Install the tap for the settings page's recorder (docs/dictation.md §39.9): every set of keys
+/// the settings can hold goes to `tx`.
+pub fn record(combos: &[SoloCombo], tx: Sender<CapturedKeys>, synthetic: bool) -> Result<Backend, String> {
+    spawn(Listener::Recorder { combos: combos.to_vec(), recorder: KeyRecorder::new(combos), tx }, synthetic)
+}
+
+fn spawn(listener: Listener, synthetic: bool) -> Result<Backend, String> {
     let (ready_tx, ready_rx) = mpsc::sync_channel::<Result<CFRunLoop, String>>(1);
     let control = Arc::new(Control::default());
     let shared = control.clone();
     let thread =
-        std::thread::Builder::new().name("voltip-solo-key-mac".into()).spawn(move || run(key, &tx, synthetic, &shared, ready_tx)).map_err(|e| e.to_string())?;
+        std::thread::Builder::new().name("voltip-solo-key-mac".into()).spawn(move || run(listener, synthetic, &shared, ready_tx)).map_err(|e| e.to_string())?;
     match ready_rx.recv_timeout(super::START_TIMEOUT) {
         Ok(Ok(run_loop)) => Ok(Backend { run_loop, control, thread: Some(thread) }),
         Ok(Err(e)) => {
@@ -146,9 +223,10 @@ enum Ended {
     Disabled,
 }
 
-fn run(key: SoloKey, tx: &Sender<SoloEdge>, synthetic: bool, control: &Control, ready: SyncSender<Result<CFRunLoop, String>>) {
+fn run(listener: Listener, synthetic: bool, control: &Control, ready: SyncSender<Result<CFRunLoop, String>>) {
     let mut ready = Some(ready);
-    let tracker = RefCell::new(SoloTracker::new(key));
+    let key = listener.name();
+    let listener = RefCell::new(listener);
     // Attempts since the tap last worked, and whether the user has been told it is gone.
     let mut attempt = 0;
     let mut lost = false;
@@ -158,14 +236,10 @@ fn run(key: SoloKey, tx: &Sender<SoloEdge>, synthetic: bool, control: &Control, 
                 let _ = ready.send(Ok(CFRunLoop::get_current()));
                 tracing::info!(key = %key, "lone-key event tap installed");
             } else {
-                // Held across the gap: its release is not a press of its own.
-                let held = is_down(&HeldKey::Solo(key)).unwrap_or(false);
-                *tracker.borrow_mut() = SoloTracker::resumed(key, held);
-                tracing::warn!(key = %key, held, "lone-key event tap put back");
-                let _ = tx.send(SoloEdge::Recovered);
+                listener.borrow_mut().put_back();
             }
         };
-        match run_tap(key, synthetic, &tracker, tx, control, installed) {
+        match run_tap(synthetic, &listener, control, installed) {
             Ok(Ended::Stopped) => return,
             Ok(Ended::Disabled) => {
                 attempt = 0;
@@ -180,7 +254,7 @@ fn run(key: SoloKey, tx: &Sender<SoloEdge>, synthetic: bool, control: &Control, 
                 if !lost {
                     lost = true;
                     tracing::warn!(key = %key, "the lone-key event tap could not be installed again; retrying");
-                    let _ = tx.send(SoloEdge::Lost(SoloLoss::Accessibility));
+                    listener.borrow().lost();
                 }
                 let wait = retry_after(attempt);
                 attempt = attempt.saturating_add(1);
@@ -194,20 +268,12 @@ fn run(key: SoloKey, tx: &Sender<SoloEdge>, synthetic: bool, control: &Control, 
 
 /// Install a tap, call `installed`, and run the run loop until asked to stop or until the tap is
 /// disabled; `Err` when the system refused the tap (no Accessibility permission).
-fn run_tap(
-    key: SoloKey,
-    synthetic: bool,
-    tracker: &RefCell<SoloTracker>,
-    tx: &Sender<SoloEdge>,
-    control: &Control,
-    installed: impl FnOnce(),
-) -> Result<Ended, ()> {
-    let modifier = macos_modifier(key);
-    let button = macos_button(key);
+fn run_tap(synthetic: bool, listener: &RefCell<Listener>, control: &Control, installed: impl FnOnce()) -> Result<Ended, ()> {
     let disabled = Cell::new(false);
     let events = vec![
         CGEventType::FlagsChanged,
         CGEventType::KeyDown,
+        CGEventType::KeyUp,
         CGEventType::OtherMouseDown,
         CGEventType::OtherMouseUp,
         CGEventType::OtherMouseDragged,
@@ -232,13 +298,7 @@ fn run_tap(
                 if !synthetic && event.get_integer_value_field(EventField::EVENT_SOURCE_USER_DATA) == ENIGO_MARKER {
                     return CallbackResult::Keep;
                 }
-                let (input, drop) = classify(kind, event, modifier, button);
-                if let Some(input) = input
-                    && let Some(edge) = tracker.borrow_mut().feed(input)
-                {
-                    let _ = tx.send(edge);
-                }
-                if drop { CallbackResult::Drop } else { CallbackResult::Keep }
+                if listener.borrow_mut().event(kind, event) { CallbackResult::Drop } else { CallbackResult::Keep }
             },
         )
     }?;
@@ -278,28 +338,61 @@ fn run_tap(
     Ok(ended)
 }
 
-/// The tracker's view of one event, and whether the tap drops it (the mouse trigger only).
-fn classify(kind: CGEventType, event: &CGEvent, modifier: Option<(u16, u64)>, button: Option<i64>) -> (Option<SoloInput>, bool) {
+/// The tracker's view of one event, and whether it is the mouse trigger's (which the tap drops).
+fn classify(kind: CGEventType, event: &CGEvent, key: SoloKey, combos: &[SoloCombo]) -> (Option<SoloInput>, bool) {
+    let button = macos_button(key);
     let is_trigger_button = || button.is_some() && Some(event.get_integer_value_field(EventField::MOUSE_EVENT_BUTTON_NUMBER)) == button;
+    let keycode = || event.get_integer_value_field(EventField::KEYBOARD_EVENT_KEYCODE);
+    let combo = |code: i64| combos.iter().copied().find(|combo| i64::from(macos_combo(*combo).0) == code);
+    let is_down = |flag: u64| event.get_flags().bits() & flag != 0;
     match kind {
         CGEventType::FlagsChanged => {
-            let keycode = event.get_integer_value_field(EventField::KEYBOARD_EVENT_KEYCODE);
-            match modifier {
-                Some((code, flag)) if keycode == i64::from(code) => {
-                    let down = event.get_flags().bits() & flag != 0;
-                    (Some(if down { SoloInput::TriggerDown } else { SoloInput::TriggerUp }), false)
+            let code = keycode();
+            match (macos_modifier(key), combo(code)) {
+                (Some((trigger, flag)), _) if code == i64::from(trigger) => {
+                    (Some(if is_down(flag) { SoloInput::TriggerDown } else { SoloInput::TriggerUp }), false)
+                }
+                (_, Some(combo)) => {
+                    let down = macos_combo(combo).1.is_some_and(is_down);
+                    (Some(if down { SoloInput::ComboDown(combo) } else { SoloInput::ComboUp(combo) }), false)
                 }
                 // Another modifier going down is no chord by itself; the key that follows is.
                 _ => (None, false),
             }
         }
-        CGEventType::KeyDown | CGEventType::LeftMouseDown | CGEventType::RightMouseDown => (Some(SoloInput::OtherDown), false),
+        CGEventType::KeyDown => (Some(combo(keycode()).map_or(SoloInput::OtherDown, SoloInput::ComboDown)), false),
+        CGEventType::KeyUp => (combo(keycode()).map(SoloInput::ComboUp), false),
+        CGEventType::LeftMouseDown | CGEventType::RightMouseDown => (Some(SoloInput::OtherDown), false),
         CGEventType::OtherMouseDown if is_trigger_button() => (Some(SoloInput::TriggerDown), true),
         CGEventType::OtherMouseDown => (Some(SoloInput::OtherDown), false),
         CGEventType::OtherMouseUp if is_trigger_button() => (Some(SoloInput::TriggerUp), true),
         CGEventType::OtherMouseDragged if is_trigger_button() => (None, true),
         _ => (None, false),
     }
+}
+
+/// The recorder's view of one event: which key or button, and whether it went down.
+fn recorded(kind: CGEventType, event: &CGEvent) -> Option<(RecordKey, bool)> {
+    let code = || u16::try_from(event.get_integer_value_field(EventField::KEYBOARD_EVENT_KEYCODE)).ok();
+    let button = || RecordKey::macos_button(event.get_integer_value_field(EventField::MOUSE_EVENT_BUTTON_NUMBER));
+    match kind {
+        CGEventType::FlagsChanged => {
+            let code = code()?;
+            let flag = macos_modifier_flag(code)?;
+            Some((RecordKey::macos(code), event.get_flags().bits() & flag != 0))
+        }
+        CGEventType::KeyDown => Some((RecordKey::macos(code()?), true)),
+        CGEventType::KeyUp => Some((RecordKey::macos(code()?), false)),
+        CGEventType::OtherMouseDown => Some((button()?, true)),
+        CGEventType::OtherMouseUp => Some((button()?, false)),
+        _ => None,
+    }
+}
+
+/// A Mac's Option keys both type characters and are not told apart from AltGr by any layout: the
+/// right one is offered as the lone key on every layout (docs/dictation.md §13.1).
+pub fn altgr() -> bool {
+    false
 }
 
 /// Whether `key` is physically down (docs/dictation.md §29): the HID system's state, which no
@@ -414,6 +507,74 @@ mod tests {
         f13(false);
     }
 
+    /// `kVK_Space`, down or up.
+    fn space(down: bool) {
+        CGEvent::new_keyboard_event(source(), 0x31, down).expect("event").post(CGEventTapLocation::HID);
+    }
+
+    /// An event tap behind the backend's, which hears what the backend passes on: the space's
+    /// presses and releases, as an application in front would get them.
+    struct Behind {
+        heard: mpsc::Receiver<bool>,
+        run_loop: CFRunLoop,
+        thread: Option<JoinHandle<()>>,
+    }
+
+    impl Behind {
+        /// Start it before the backend, whose tap goes in at the head and so in front of it.
+        fn start() -> Self {
+            let (tx, heard) = mpsc::channel();
+            let (ready_tx, ready_rx) = mpsc::channel();
+            let thread = std::thread::spawn(move || {
+                // SAFETY: the tap is dropped before what its callback borrows, on this thread, whose
+                // run loop is the only one it is added to.
+                let tap = unsafe {
+                    CGEventTap::new_unchecked(
+                        CGEventTapLocation::Session,
+                        CGEventTapPlacement::HeadInsertEventTap,
+                        CGEventTapOptions::Default,
+                        vec![CGEventType::KeyDown, CGEventType::KeyUp],
+                        |_proxy, kind, event| {
+                            if event.get_integer_value_field(EventField::KEYBOARD_EVENT_KEYCODE) == 0x31 {
+                                let _ = tx.send(matches!(kind, CGEventType::KeyDown));
+                                // It has been heard; the runner's desktop does not need it.
+                                return CallbackResult::Drop;
+                            }
+                            CallbackResult::Keep
+                        },
+                    )
+                }
+                .expect("event tap (Accessibility)");
+                let source = tap.mach_port().create_runloop_source(0).expect("run loop source");
+                let run_loop = CFRunLoop::get_current();
+                // SAFETY: reading an immutable CoreFoundation constant.
+                run_loop.add_source(&source, unsafe { kCFRunLoopCommonModes });
+                tap.enable();
+                ready_tx.send(run_loop).expect("the test waits");
+                CFRunLoop::run_current();
+            });
+            let run_loop = ready_rx.recv_timeout(Duration::from_secs(5)).expect("the second tap");
+            Self { heard, run_loop, thread: Some(thread) }
+        }
+
+        fn next(&self) -> Option<bool> {
+            self.heard.recv_timeout(Duration::from_secs(3)).ok()
+        }
+
+        fn quiet(&self) -> Option<bool> {
+            self.heard.recv_timeout(Duration::from_millis(300)).ok()
+        }
+    }
+
+    impl Drop for Behind {
+        fn drop(&mut self) {
+            self.run_loop.stop();
+            if let Some(thread) = self.thread.take() {
+                let _ = thread.join();
+            }
+        }
+    }
+
     /// The back button (button number 3) down or up.
     fn back_button(down: bool) {
         let kind = if down { CGEventType::OtherMouseDown } else { CGEventType::OtherMouseUp };
@@ -448,7 +609,7 @@ mod tests {
     fn real_tap_reports_a_lone_modifier_its_chord_and_a_side_button() {
         let _serial = serial();
         let (tx, rx) = mpsc::channel();
-        let backend = start(SoloKey::RightCtrl, tx, true).expect("event tap (Accessibility)");
+        let backend = start(SoloKey::RightCtrl, &[], tx, true).expect("event tap (Accessibility)");
         right_ctrl(true);
         assert_eq!(next(&rx), Some(SoloEdge::Press));
         right_ctrl(false);
@@ -463,11 +624,69 @@ mod tests {
         backend.stop();
 
         let (tx, rx) = mpsc::channel();
-        let backend = start(SoloKey::MouseBack, tx, true).expect("event tap");
+        let backend = start(SoloKey::MouseBack, &[], tx, true).expect("event tap");
         back_button(true);
         assert_eq!(next(&rx), Some(SoloEdge::Press));
         back_button(false);
         assert_eq!(next(&rx), Some(SoloEdge::Release));
+        backend.stop();
+    }
+
+    /// docs/dictation.md §13.1: the second key says what the take is for. The tap drops the space it
+    /// is pressed with, not even its release reaches an application when the trigger goes up first;
+    /// Shift is passed on.
+    #[test]
+    #[ignore = "needs a macOS login session where this test binary has the Accessibility permission"]
+    fn real_a_second_key_joins_the_held_trigger_and_its_space_reaches_no_application() {
+        let _serial = serial();
+        let behind = Behind::start();
+        let (tx, rx) = mpsc::channel();
+        let backend = start(SoloKey::RightCtrl, &[SoloCombo::Space, SoloCombo::RightShift], tx, true).expect("event tap (Accessibility)");
+        let ctrl = Down::press(SoloKey::RightCtrl);
+        space(true);
+        space(true);
+        assert_eq!((next(&rx), next(&rx)), (Some(SoloEdge::Press), Some(SoloEdge::Joined(SoloCombo::Space))));
+        // The trigger first, then the space.
+        drop(ctrl);
+        assert_eq!(next(&rx), Some(SoloEdge::Release));
+        space(false);
+        assert_eq!(behind.quiet(), None, "the space was passed on");
+        // The next space is the user's own.
+        space(true);
+        space(false);
+        assert_eq!((behind.next(), behind.next()), (Some(true), Some(false)));
+        let ctrl = Down::press(SoloKey::RightCtrl);
+        assert_eq!(next(&rx), Some(SoloEdge::Press));
+        let shift = Down::press(SoloKey::RightShift);
+        assert_eq!(next(&rx), Some(SoloEdge::Joined(SoloCombo::RightShift)));
+        drop(shift);
+        drop(ctrl);
+        assert_eq!(next(&rx), Some(SoloEdge::Release));
+        backend.stop();
+    }
+
+    /// docs/dictation.md §39.9: the recorder tells the three kinds of keys apart.
+    #[test]
+    #[ignore = "needs a macOS login session where this test binary has the Accessibility permission"]
+    fn real_tap_records_a_lone_key_a_second_key_and_a_chord() {
+        let _serial = serial();
+        let (tx, rx) = mpsc::channel();
+        let backend = record(&SoloCombo::ALL, tx, true).expect("event tap (Accessibility)");
+        let next = || rx.recv_timeout(Duration::from_secs(3)).ok();
+        drop(Down::press(SoloKey::RightCtrl));
+        assert_eq!(next(), Some(CapturedKeys::Solo { key: SoloKey::RightCtrl }));
+        let ctrl = Down::press(SoloKey::RightCtrl);
+        space(true);
+        space(false);
+        assert_eq!(next(), Some(CapturedKeys::SoloCombo { key: SoloKey::RightCtrl, combo: SoloCombo::Space }));
+        drop(ctrl);
+        let ctrl = Down::press(SoloKey::RightCtrl);
+        other_key();
+        assert_eq!(next(), Some(CapturedKeys::Chord { hotkey: "Ctrl+F13".to_owned() }));
+        drop(ctrl);
+        back_button(true);
+        back_button(false);
+        assert_eq!(next(), Some(CapturedKeys::Solo { key: SoloKey::MouseBack }));
         backend.stop();
     }
 
@@ -478,7 +697,7 @@ mod tests {
     fn regression_a_tap_the_system_disables_is_put_back() {
         let _serial = serial();
         let (tx, rx) = mpsc::channel();
-        let backend = start(SoloKey::RightCtrl, tx, true).expect("event tap (Accessibility)");
+        let backend = start(SoloKey::RightCtrl, &[], tx, true).expect("event tap (Accessibility)");
         right_ctrl(true);
         right_ctrl(false);
         assert_eq!((next(&rx), next(&rx)), (Some(SoloEdge::Press), Some(SoloEdge::Release)));
@@ -506,7 +725,7 @@ mod tests {
         let _serial = serial();
         for key in [SoloKey::RightCtrl, SoloKey::RightAlt, SoloKey::RightShift, SoloKey::RightMeta] {
             let (tx, rx) = mpsc::channel();
-            let backend = start(key, tx, true).expect("event tap (Accessibility)");
+            let backend = start(key, &[], tx, true).expect("event tap (Accessibility)");
             let down = Down::press(key);
             assert_eq!(next(&rx), Some(SoloEdge::Press), "{key}");
             wait_for_reading(key, true);
@@ -529,7 +748,7 @@ mod tests {
         f13(false);
         wait_until("F13 reads as up", || is_down(&chord) == Some(false));
         let (tx, rx) = mpsc::channel();
-        let backend = start(SoloKey::MouseBack, tx, true).expect("event tap");
+        let backend = start(SoloKey::MouseBack, &[], tx, true).expect("event tap");
         let back = HeldKey::Solo(SoloKey::MouseBack);
         back_button(true);
         assert_eq!(next(&rx), Some(SoloEdge::Press));

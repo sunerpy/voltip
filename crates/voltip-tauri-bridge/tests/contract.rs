@@ -36,13 +36,13 @@ use voltip_core::ui::{
 };
 use voltip_core::vocabulary::{BatchUndoOutcome, SuggestionPick};
 use voltip_core::{
-    Activation, AppRef, BuiltIn, BuiltinScene, CAPABILITY_OFFLINE, CAPABILITY_STREAMING, CAPABILITY_WHOLE_TAKE_ONLY, ChineseScript, ClipboardAfter,
-    ContextSharing, DeviceConnection, DeviceView, DictationPhase, DictationStatus, DictionaryDraft, DictionaryEntry, EditRecord, EngineSettings, EngineStatus,
-    EntrySource, FallbackModel, FallbackSettings, HistoryEntry, HistoryHits, HistoryPage, HistoryQuery, HistoryStats, HistoryStatsBucket, HomeSettings,
-    ImportMode, InjectMode, LiveSource, LiveText, LocalDevice, Locale, ModelFileView, ModelInstallState, ModelPackageView, ModelState, Outcome, OutputMode,
-    PackageProblem, ProbeFailure, ProbeOutcome, ProbeReport, ProviderId, ProviderSettings, RefineFailure, RelaySource, RelayStatus, ReplacementRule,
-    ResolvedEngines, RuleDraft, RuleKind, Scene, SceneDraft, SceneMatch, SceneOverrides, SceneRef, Segment, ServiceKind, Settings, SoloKey, SoloLoss,
-    SwitchedWindow, TakeContext, TakeKind, ThemeId, UserSecrets, VocabularyHit, VocabularyHits,
+    Activation, AppRef, BuiltIn, BuiltinScene, CAPABILITY_OFFLINE, CAPABILITY_STREAMING, CAPABILITY_WHOLE_TAKE_ONLY, CapturedKeys, ChineseScript,
+    ClipboardAfter, ContextSharing, DeviceConnection, DeviceView, DictationPhase, DictationStatus, DictionaryDraft, DictionaryEntry, EditRecord,
+    EngineSettings, EngineStatus, EntrySource, FallbackModel, FallbackSettings, HistoryEntry, HistoryHits, HistoryPage, HistoryQuery, HistoryStats,
+    HistoryStatsBucket, HomeSettings, ImportMode, InjectMode, LiveSource, LiveText, LocalDevice, Locale, ModelFileView, ModelInstallState, ModelPackageView,
+    ModelState, Outcome, OutputMode, PackageProblem, ProbeFailure, ProbeOutcome, ProbeReport, ProviderId, ProviderSettings, RefineFailure, RelaySource,
+    RelayStatus, ReplacementRule, ResolvedEngines, RuleDraft, RuleKind, Scene, SceneDraft, SceneMatch, SceneOverrides, SceneRef, Segment, ServiceKind,
+    Settings, SoloKey, SoloLoss, SwitchedWindow, TakeContext, TakeKind, ThemeId, UserSecrets, VocabularyHit, VocabularyHits,
 };
 use voltip_core::{EntryOrigin, FailureKind, LearnNotice, LearnOutcome, NoticeAccepted, OriginKind, RelayFailure};
 use voltip_core::{OverlayColor, OverlayLayout, OverlaySize, OverlayStyle, OverlaySurface, OverlayText, OverlayWave, SoloCombo};
@@ -223,6 +223,18 @@ fn capabilities(global: bool, everywhere: bool) -> HotkeyCapabilities {
         solo_combos: if everywhere { SoloCombo::ALL.to_vec() } else { Vec::new() },
         altgr: global && !everywhere,
     }
+}
+
+/// The hotkey status while the recorder listens (docs/dictation.md §39.9).
+fn recorded(captured: Option<CapturedKeys>) -> UiEvent {
+    UiEvent::Hotkey(Box::new(HotkeyStatus {
+        capturing: true,
+        capture_hook: true,
+        captured,
+        backend: "global-shortcut · Windows · RegisterHotKey".into(),
+        capabilities: capabilities(true, true),
+        ..HotkeyStatus::default()
+    }))
 }
 
 fn desktop_identity() -> DeviceIdentityPublic {
@@ -1703,6 +1715,8 @@ fn full_state() -> UiState {
             error: None,
             pressed: false,
             capturing: false,
+            capture_hook: false,
+            captured: None,
             backend: "global-shortcut · Windows · RegisterHotKey".into(),
             edit_registered: Some("Ctrl+Alt+E".into()),
             edit_error: None,
@@ -2117,11 +2131,13 @@ fn all_events() -> Vec<UiEvent> {
         UiEvent::IdentityChanged { previous: phone_device(), presented_fingerprint: TABLET_KEY.fingerprint() },
         UiEvent::Message { from: PHONE_KEY.to_hex(), body: "把 fetchUser 改成 async".into() },
         UiEvent::Error { message: "relay refused: session_expired".into() },
-        UiEvent::Hotkey(HotkeyStatus {
+        UiEvent::Hotkey(Box::new(HotkeyStatus {
             registered: Some("Ctrl+Alt+Space".into()),
             error: None,
             pressed: true,
             capturing: false,
+            capture_hook: false,
+            captured: None,
             backend: "global-shortcut · Windows · RegisterHotKey".into(),
             edit_registered: Some("Ctrl+Alt+E".into()),
             edit_error: None,
@@ -2144,12 +2160,14 @@ fn all_events() -> Vec<UiEvent> {
             solo_loss: None,
             solo_pressed: true,
             solo_recovered_at: Some(AT_MS),
-        }),
-        UiEvent::Hotkey(HotkeyStatus {
+        })),
+        UiEvent::Hotkey(Box::new(HotkeyStatus {
             registered: None,
             error: Some("Ctrl+Alt+Space 注册失败：already registered".into()),
             pressed: false,
             capturing: false,
+            capture_hook: false,
+            captured: None,
             backend: "global-shortcut · Linux · XWayland".into(),
             edit_registered: None,
             edit_error: Some("Ctrl+Alt+E 注册失败：already registered".into()),
@@ -2172,12 +2190,14 @@ fn all_events() -> Vec<UiEvent> {
             solo_loss: Some(SoloLoss::Display),
             solo_pressed: false,
             solo_recovered_at: None,
-        }),
-        UiEvent::Hotkey(HotkeyStatus {
+        })),
+        UiEvent::Hotkey(Box::new(HotkeyStatus {
             registered: None,
             error: Some("Ctrl+Alt+Space 未能生效：纯 Wayland 会话不允许应用设置全局快捷键".into()),
             pressed: false,
             capturing: false,
+            capture_hook: false,
+            captured: None,
             backend: "global-shortcut · Linux · Wayland".into(),
             edit_registered: None,
             edit_error: None,
@@ -2201,7 +2221,13 @@ fn all_events() -> Vec<UiEvent> {
             solo_loss: None,
             solo_pressed: false,
             solo_recovered_at: None,
-        }),
+        })),
+        // The recorder (docs/dictation.md §39.9): everything is off while it listens, and the input
+        // hook says which of the three kinds of keys it heard.
+        recorded(None),
+        recorded(Some(CapturedKeys::Solo { key: SoloKey::RightAlt })),
+        recorded(Some(CapturedKeys::SoloCombo { key: SoloKey::RightAlt, combo: SoloCombo::Space })),
+        recorded(Some(CapturedKeys::Chord { hotkey: "Ctrl+Alt+Comma".into() })),
         // Every dictation phase the pill and the home page discriminate on. `listening` in its three
         // shapes (device opening; ready with the live preview; preview degraded), `processing` with
         // and without the carried-over preview (docs/dictation.md §11).

@@ -61,7 +61,7 @@ pub use history::{
     EditRecord, EntryOrigin, HistoryEntry, HistoryHits, HistoryPage, HistoryQuery, HistoryReader, HistoryStats, HistoryStatsBucket, HistoryStore, OriginKind,
     Outcome,
 };
-pub use hotkey::{DEFAULT_EDIT_HOTKEY, DEFAULT_HOTKEY, Hotkey, HotkeyError, Modifier, SoloCombo, SoloKey, SoloLoss};
+pub use hotkey::{CapturedKeys, DEFAULT_EDIT_HOTKEY, DEFAULT_HOTKEY, Hotkey, HotkeyError, Modifier, SoloCombo, SoloKey, SoloLoss};
 pub use mode_keys::{HostKeys, KeyHost, ModeKeys, RecommendedKeys};
 pub use models::{
     CAPABILITY_OFFLINE, CAPABILITY_STREAMING, CAPABILITY_VAD, CAPABILITY_WHOLE_TAKE_ONLY, CancelToken, DEFAULT_LOCAL_MODEL_ID, ModelDownloadError,

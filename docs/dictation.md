@@ -1269,11 +1269,17 @@ TS 侧已接（2026-09-26）：`schema.ts` `CommandArgs` 有 `hotkey_edge: { pre
 
 - **命令**：`CoreCommand::SetSoloKey(Option<SoloKey>)` / `settings_set_solo_key { key }`（`null` 关闭），持久化后回发 `Settings`；任何键都是合法数据，这台电脑能不能监听由壳层报告。
 - **状态**：`HotkeyStatus.solo_registered`（钩子正在监听的键）、`solo_error`（为什么没有监听）、`solo_loss`（钩子正在恢复的原因，§29.3）、`solo_pressed`；`HotkeyCapabilities.solo_keys` 是这个会话能监听的键（纯 Wayland 为空）。
-- **第二键**（§39.4）：按住触发键时按下设为第二键的键（右 Shift、空格……），这一段录音改为翻译或提问，壳层发 `HotkeyEdge { joined }`。它不算下面的组合。`solo_key` 不能与任何一个第二键相同；会话认得哪些第二键见 `HotkeyCapabilities.solo_combos`，没有生效的原因见 `HotkeyStatus.combos_error`。
+- **第二键**（§39.4）：按住触发键时按下设为第二键的键（右 Shift、空格……），这一段录音改为翻译或提问，壳层发 `HotkeyEdge { joined }`。它不算下面的组合。`solo_key` 不能与任何一个第二键相同；会话认得哪些第二键见 `HotkeyCapabilities.solo_combos`，没有生效的原因见 `HotkeyStatus.combos_error`。只在触发键已经按住时按下才算；先按着第二键、再按触发键不算，它按住时的自动重复只报告一次。各平台：
+  - **Windows**：空格、逗号、句号、斜杠从按下到松开都被钩子吞掉，前台应用收不到，也不会弹出 Alt + 空格 的窗口菜单；触发键先松开时，第二键的松开照样吞掉。Shift、Ctrl 照常传给前台应用，同时再点一次 `VK 0xE8`，松开后不会切换输入法。触发键是鼠标键而设了第二键时，键盘钩子也装上。
+  - **macOS**：同样的键的 `keyDown`（含重复）和 `keyUp` 被丢弃，修饰键照常传递。
+  - **X11 / XWayland**：原始事件只能观察，按下的空格会同时打进前台应用，所以这里不提供第二键（`solo_combos` 为空），翻译和提问用各自的组合键。
 - **组合即取消**：按住触发键时又按下其他的键或鼠标键（右 Ctrl + C、右 Ctrl + 点击），壳层发 `HotkeyEdge { chorded: true }`，不再报告它的松开。`ActivationMachine::chorded` 只取消由这一次按下开始的录音（或丢掉它留下的 pending start）；`toggle` 下按下时已经在停止上一段录音、或录音是 CLI / 界面按钮开始的，都不受影响。触发键是鼠标键时，按住期间打字不算组合。
 - **只认硬件输入**：Voltip 自己的粘贴、复制组合键和其他注入的输入都不算（Windows `LLKHF_INJECTED` / `LLMHF_INJECTED`，macOS enigo 的 `EVENT_SOURCE_USER_DATA` 标记，X11 的 XTEST 设备），所以粘贴永远不会被当成组合。
 - **取消键**：`hold` 下按着右侧修饰键时 Esc 带着这个修饰键，`cancel_shortcuts` 因此也注册「修饰键 + Escape」（右 Shift → `Shift+Escape`）；按 Esc 本身也是组合，同样会取消。
-- **录制器打开时**：钩子卸下，录制器里按右 Ctrl + K 不会开始录音；关闭后按设置重新安装。
+  第二键是 Shift 或 Ctrl 时，再注册一组「触发键 + 第二键 + Escape」。
+- **AltGr**：键盘布局用右 Alt 输入字符时（`HotkeyCapabilities.altgr`），右 Alt 不适合作触发键，推荐按键改用右 Ctrl（§39.5）。Windows 逐个查当前布局里有没有要 Ctrl + Alt 才能打出的字符（`VkKeyScanExW`），X11 看键码 108 是不是 `ISO_Level3_Shift`，macOS 总是否。每次启动读一次，换了键盘布局后重启 Voltip 才更新。Windows 在 AltGr 前面补的那个左 Ctrl 不算组合。
+- **装上钩子时触发键已经按着**（刚在录制器里录下它）：从那时起到它松开都不报告边沿，下一次按下才开始录音。
+- **录制器打开时**：钩子卸下，录制器里按右 Ctrl + K 不会开始录音；关闭后按设置重新安装。录制器用同一个钩子听按键，见 §39.9。
 - **钩子的健康**：系统摘掉钩子、睡眠唤醒、解锁、辅助功能权限被收回、X 连接断开后的自动恢复，以及按住录音漏掉松开时的对账，见 §29。
 
 各平台（钩子在 `crates/voltip-hooks/src/{windows,macos,x11}.rs`，桌面壳的 `apps/desktop/src-tauri/src/solo_key.rs` 决定哪些键可用并转发边沿；纯规则与状态机在 `crates/voltip-platform/src/solo_key.rs`，每个主机都测。三个钩子各有一个 `#[ignore]` 的真机测试：CI 在 Windows Server 桌面（`hooks-windows`）、macOS（CI 的 `macos` job，先在 TCC 里给测试程序授予辅助功能）和 Xvfb（`smoke-desktop`）上跑）：
@@ -1287,7 +1293,7 @@ TS 侧已接（2026-09-26）：`schema.ts` `CommandArgs` 有 `hotkey_edge: { pre
 
 XWayland 下 X 服务器只在 X11 窗口有焦点时看得到输入，与组合键的 `XGrabKey` 相同。欧洲键盘布局的右 Alt 多半是 AltGr，右 Shift 常用来输入大写字母；macOS 的 Fn 要在「系统设置 › 键盘」把「按下 🌐 键时」设为「不执行任何操作」。设置页在选中这些键时给出同样的提示。
 
-测试：`voltip-platform` 的 `solo_key` 单测（按下 / 松开 / 自动重复 / 组合 / 鼠标键不组合 / 各平台键码表）；`activation.rs@regression_a_chorded_trigger_cancels_the_take_its_press_started_and_nothing_else`；`crates/voltip-core/tests/activation.rs@regression_a_chorded_trigger_cancels_its_take_through_the_core`；桌面 `tests/ipc.rs@settings_set_solo_key_persists_and_a_chorded_edge_cancels_its_take`、`hotkey.rs` 的取消键与能力表；真实输入测试是 `#[ignore]`：X11 在 Xvfb 里用 xdotool 跑（`xvfb-run -a cargo test -p voltip-desktop --lib solo_key -- --ignored`），Windows 在交互桌面里用 `SendInput` 跑（`scripts/windows-remote.sh ps` 里同一条命令）；TS：`Settings.test.tsx` 的单键触发行、`ipc-contract.test.ts` 的 §13.1 字段。
+测试：`voltip-platform` 的 `solo_key` 单测（按下 / 松开 / 自动重复 / 组合 / 鼠标键不组合 / 各平台键码表）；`activation.rs@regression_a_chorded_trigger_cancels_the_take_its_press_started_and_nothing_else`；`crates/voltip-core/tests/activation.rs@regression_a_chorded_trigger_cancels_its_take_through_the_core`；桌面 `tests/ipc.rs@settings_set_solo_key_persists_and_a_chorded_edge_cancels_its_take`、`hotkey.rs` 的取消键与能力表；第二键：`solo_key.rs@a_second_key_joins_the_held_trigger_and_what_it_types_is_kept`、`@a_second_key_that_was_down_first_joins_nothing`、桌面 `hotkey.rs@a_second_key_turns_the_take_its_lone_key_started`，三个平台的 `real_a_second_key_joins_the_held_trigger…`；真实输入测试是 `#[ignore]`：X11 在 Xvfb 里用 xdotool 跑（`xvfb-run -a cargo test -p voltip-desktop --lib solo_key -- --ignored`），Windows 在交互桌面里用 `SendInput` 跑（`scripts/windows-remote.sh ps` 里同一条命令）；TS：`Settings.test.tsx` 的单键触发行、`ipc-contract.test.ts` 的 §13.1 字段。
 
 ## 14. Linux 原生（2026-09-26）
 
@@ -2093,7 +2099,7 @@ Rust：`scenes` 单测（校验与规范形式、上限、应用 id 规范化、
 
 | 平台 / 工具 | 复制键 |
 |---|---|
-| Windows（enigo `SendInput`） | 按下 Ctrl → 松开 `held` 的其余修饰键 → `Insert`（与键盘布局无关）→ 松开 Ctrl |
+| Windows（enigo `SendInput`） | 按下 Ctrl → 松开 `held` 的其余修饰键（左右两侧的键都松开：`VK_MENU` 只松开左 Alt，右 Alt 作主键时仍按着，Ctrl+Insert 就成了 Ctrl+Alt+Insert；`sided_steps`）→ `Insert`（与键盘布局无关）→ 松开 Ctrl |
 | macOS（enigo，私有事件源 `independent_of_keyboard_state`，物理按住的修饰键不混入） | Cmd + 键码 `cmd_c_keycode`（`voltip_platform::macos`：按每次按键前读到的当前输入源 id 查表，Dvorak → 34（`kVK_ANSI_I`），其余 → ANSI C = 8；有 `UCKeyTranslate` 结果时优先），按住 100 ms 后松开；`held` 不需要处理 |
 | X11（enigo XTEST → `xdotool`） | enigo：同 Windows 的顺序，键为 `Insert`；`xdotool key --clearmodifiers ctrl+Insert`（自己清理并恢复按住的修饰键） |
 | Wayland（`wtype` → `dotool` → `ydotool` → enigo Wayland，§14.2 的链去掉只会打字的 `kwtype`） | `wtype -M ctrl -k Insert -m ctrl`；`dotool` stdin `key ctrl+Insert`；`ydotool` ≥ 1.0 `key 29:1 110:1 110:0 29:0`，0.x `key ctrl+Insert` |
@@ -3219,6 +3225,7 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 - 这次录音是 `hold` 或 `hold_or_toggle`、正在录音且没有锁定（`Listening { locked: false }`），或已在处理中时，每 250 ms（`POLL_EVERY`）读一次这个键的物理状态；连续两次读到已松开，就补发松开边沿（时间取第一次读到松开的时刻）并记一条 warn。`toggle`、锁定的录音、另一种用途的录音不读。
 - **先读到按下**（2026-11-10）：这次按下之后要先有一次读到按下，之后读到的松开才算数。一直没读到按下，说明这台机器的查询看不到这个键，不补发，录音照旧靠钩子的松开边沿结束。macOS 的修饰键已改读标志位（见下一条），这一条防的是别的读不到的情况。0.3.0 没有这一条，macOS 又读的是键码：macOS 27 上按住单键右 Option 时，查询一直读作已松开，壳在按下后两次读数（504 ms）就补发了松开，每次录音都只录到半秒，接着去识别和润色（历史条目的 `timing.released_ms` 都是 504）。代价是：按下不到一次读数（250 ms）就松开、而松开又恰好丢了的录音不再自动结束，再按一下这个键即可结束。
 - **读物理状态**（`voltip_hooks::is_down`）：Windows 用 `GetAsyncKeyState`；钩子吞掉的鼠标键既不进 Raw Input 也不进 `GetAsyncKeyState`，所以鼠标单键读钩子自己记下的状态。macOS 用 HID 系统状态：组合键的键用 `CGEventSourceKeyState`，鼠标键用 `CGEventSourceButtonState`，单键的修饰键看 `CGEventSourceFlagsState` 里它的设备标志位（`NX_DEVICER*KEYMASK`、`kCGEventFlagMaskSecondaryFn`，事件监听读 `flagsChanged` 用的也是这一位）。HID 系统不按键码记修饰键的状态：0.3.0 读 `CGEventSourceKeyState`，按住的右 Option 在 macOS 27 上读作松开；CI 的 Mac 上按住的右 Ctrl 同样读作松开，而标志位已置位（`0x20042000`，2026-11-10）。X11 用自己的连接：键盘 `QueryKeymap`，鼠标 XInput 2 的 `XIQueryPointer`（核心 `QueryPointer` 没有 8、9 号键）。
+- **被程序松开的主键**：主键还按着时复制选中的文字（§19.2、§39.3），Voltip 会注入它的松开，Windows 的 `GetAsyncKeyState` 随后读作已松开，手指其实还按着。钩子看到注入的松开后，`is_down` 对这个键返回 `None`，直到键盘自己再有动静（自动重复或真正的松开）；所以按住提问时，复制不会让录音提前结束。
 - **读不到就不做**：读数为 `None`（纯 Wayland；XWayland，它只知道 X11 窗口上按下的键；表里没有的键）时什么都不做，录音照旧靠松开边沿结束。桌面壳只在 X11 会话里读 Linux 的状态。
 - 测试：`held.rs` 的纯函数（连续两次、`None`、锁定、`toggle`、另一种用途、录音结束、从没读到按下：`regression_a_key_that_never_reads_as_down_is_not_released`）；`tests/ipc.rs@regression_a_missed_release_stops_a_hold_take`（假读数：按住 → 读数变成松开 → 核心收到松开，听写停止）与 `tests/ipc.rs@regression_a_key_that_never_reads_as_down_does_not_stop_a_hold_take`（假读数一直是松开：录音继续，钩子的松开才结束它）。三个平台的真测试（`#[ignore]`，CI 的 `hooks-windows`、`macos` 与 Xvfb）在钩子运行时按住右侧修饰键，读数要先是按下、松开后变成松开（`real_lone_modifiers_read_as_held`）：macOS 和 X11 按每个右侧修饰键（右 Ctrl、Option/Alt、Shift、Command/Super），Windows 按右 Ctrl 和右 Shift。右 Alt、右 Win 在 CI 的 Windows 上也读得对，但测试按过它们之后，下一步的记事本两次没能到前台（2026-11-10），原因没查到，所以不按。0.3.0 在 Windows 和 macOS 上只测了 F13 和鼠标后退键（X11 测了右 Ctrl），所以没发现右 Option 在 macOS 上读不到；这条测试第一次在 CI 的两台 Mac 上运行就失败了：按住的右 Ctrl 读作松开（键码的键状态为 false，标志位 `0x20042000`）。
 
@@ -4272,6 +4279,8 @@ Word 里插入确认读到的光标前文字与粘贴的文字对不上，结论
 
 `HotkeyStatus` 另有 `translate_registered` / `translate_error`、`ask_registered` / `ask_error`、`combos_error`；`HotkeyCapabilities` 另有 `translate_toggle_command`、`ask_toggle_command`、`solo_combos` 与 `altgr`（键盘布局用右 Alt 输入字符）。壳没有报告的为空或假。
 
+**注册**（`apps/desktop/src-tauri/src/hotkey.rs`）：翻译和提问的组合键排在听写、语音编辑、复制上一条结果、从选中文字学习之后，家居之前；与前面任何一个相同就不注册，原因写进 `*_error`。`combos_error` 说明第二键为什么没有生效：会话不支持、没有设置主键，或主键没有生效。录音中的取消键（§13）也包括这两个组合键的修饰键。
+
 ### 39.5 推荐按键与新安装的默认值
 
 `voltip_core::mode_keys::RecommendedKeys` 按壳层报告的键盘（`CoreConfig.host_keys`）给出一组按键。激活方式都是 `toggle`：按一下开始，再按一下结束。
@@ -4319,3 +4328,19 @@ Word 里插入确认读到的光标前文字与粘贴的文字对不上，结论
 - 按键：`crates/voltip-core/src/dictation/activation.rs@a_second_key_is_about_the_run_of_its_own_press`、`@a_second_key_gives_the_waiting_start_its_kind`，`crates/voltip-core/src/mode_keys.rs`，`crates/voltip-core/tests/modes.rs`（真实核心：三种激活方式、主键结束、等待中的开始、互斥、新安装与已有设置）。
 - 兼容：`crates/voltip-core/src/sync/wire.rs@regression_a_phone_that_knows_no_translation_still_reads_the_history`。
 - 壳与契约：桌面 `tests/ipc.rs@a_translation_and_a_question_run_through_the_command_layer`、`@the_translation_question_and_pill_settings_persist_through_the_command_layer`，`tests/cli.rs`；`packages/shared/src/modes.test.ts`、`ipc-contract.test.ts` 的 §39 用例；桌面 `Overlay.test.tsx`，两个手机应用的 `Mirror.test.tsx`。
+
+### 39.9 录制按键
+
+快捷键设置页打开录制器时发 `hotkey_capture { active: true }`。壳先卸下全部快捷键和单键钩子，录制期间按任何键都不会开始录音；再用同一个输入钩子听用户按了什么（`voltip_hooks::record`，规则在 `voltip_platform::key_recorder`），因为页面自己收不到鼠标侧键和 Fn，Windows 上还没轮到页面，Alt + 空格 就已经弹出窗口菜单。
+
+- `HotkeyStatus.capturing`：正在录制。`HotkeyStatus.capture_hook`：钩子也在听；为假时（纯 Wayland、XWayland、没有辅助功能权限、钩子装不上）只有页面自己录组合键，与以前相同。
+- `HotkeyStatus.captured`：钩子听到的按键，三种之一。录制中每次有新的结果就更新，录制结束后清空。
+  - `{ "kind": "solo", "key" }`：单独按下又松开的右手侧修饰键、Fn 或鼠标键。
+  - `{ "kind": "solo_combo", "key", "combo" }`：按着这样的键时又按了第二键（只在支持第二键的平台）。
+  - `{ "kind": "chord", "hotkey" }`：修饰键加一个键，写法与设置里的组合键相同（`Ctrl+Alt+Comma`）。
+- 录制时能作主键的鼠标键不会传到前台应用，Windows 和 macOS 上按着主键时的第二键也不会；Escape 不会被录下，仍由页面用来关闭录制器。
+- 松开的那一刻才有结果，所以按着右 Alt 去够空格的过程中不会先报告一个「右 Alt」。
+- 关闭录制器时（`active: false`）卸下录制的钩子，按设置重新注册；主键还按着也不会开始录音（§13.1）。
+- 页面忽略没有 `code` 的按键事件：Windows 上屏蔽键 `VK 0xE8` 会传到页面，它的 `code` 是空的。
+
+测试：`crates/voltip-platform/src/key_recorder.rs`（三种结果、先后松开、鼠标键、各平台的键码表）；桌面 `hotkey.rs@the_recorder_s_keys_reach_the_page_only_while_it_records`、`@a_recorded_chord_is_one_the_core_accepts`；`crates/voltip-hooks` 的真机测试 `real_hooks_record_a_lone_key_a_second_key_and_a_chord`（Windows）、`real_tap_records_a_lone_key_a_second_key_and_a_chord`（macOS）、`real_x_server_records_a_lone_key_a_mouse_button_and_a_chord`（X11）、`real_a_trigger_held_when_the_hook_starts_starts_no_take`；`useChordRecorder.test.tsx` 的空 `code` 一条。

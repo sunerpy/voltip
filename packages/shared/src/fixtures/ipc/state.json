@@ -233,6 +233,7 @@
     "registered": "Ctrl+Alt+Space",
     "pressed": false,
     "capturing": false,
+    "capture_hook": false,
     "backend": "global-shortcut · Windows · RegisterHotKey",
     "edit_registered": "Ctrl+Alt+E",
     "copy_last_registered": "Ctrl+Shift+V",

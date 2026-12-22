@@ -2349,6 +2349,9 @@ pub fn run() {
     config.sync_role = voltip_core::sync::SyncRole::Computer;
     // docs/dictation.md §39.5: what a new install translates into follows the system's language.
     config.system_language = platform::system_language();
+    // docs/dictation.md §39.5: the keys of a new install, and the recommended ones, follow the
+    // desktop and its keyboard layout.
+    config.host_keys = hotkey::host_keys();
     // docs/dictation.md §23.6: the local speech service listens through the HTTP layer when it is
     // switched on in the settings.
     config.serve_host = Some(std::sync::Arc::new(voltip_serve::HttpHost));

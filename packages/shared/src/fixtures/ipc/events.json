@@ -96,6 +96,7 @@
     "hotkey": {
       "pressed": false,
       "capturing": false,
+      "capture_hook": false,
       "backend": "",
       "capabilities": {
         "global": false,
@@ -813,6 +814,7 @@
     "registered": "Ctrl+Alt+Space",
     "pressed": true,
     "capturing": false,
+    "capture_hook": false,
     "backend": "global-shortcut · Windows · RegisterHotKey",
     "edit_registered": "Ctrl+Alt+E",
     "copy_last_registered": "Ctrl+Shift+V",
@@ -857,6 +859,7 @@
     "error": "Ctrl+Alt+Space 注册失败：already registered",
     "pressed": false,
     "capturing": false,
+    "capture_hook": false,
     "backend": "global-shortcut · Linux · XWayland",
     "edit_error": "Ctrl+Alt+E 注册失败：already registered",
     "copy_last_error": "Ctrl+Shift+V 注册失败：already registered",
@@ -895,6 +898,7 @@
     "error": "Ctrl+Alt+Space 未能生效：纯 Wayland 会话不允许应用设置全局快捷键",
     "pressed": false,
     "capturing": false,
+    "capture_hook": false,
     "backend": "global-shortcut · Linux · Wayland",
     "translate_error": "Ctrl+Alt+Y 未能生效：纯 Wayland 会话不允许应用设置全局快捷键",
     "home_error": "Ctrl+Alt+H 未能生效：纯 Wayland 会话不允许应用设置全局快捷键。请在系统设置的自定义快捷键里把 Ctrl+Alt+H 绑定到命令 `voltip-desktop --home-toggle`",
@@ -912,6 +916,167 @@
       "ask_toggle_command": "voltip-desktop --ask-toggle"
     },
     "solo_error": "右 Ctrl 无法单独触发：纯 Wayland 会话不允许应用监听全局按键",
+    "solo_pressed": false
+  },
+  {
+    "type": "hotkey",
+    "pressed": false,
+    "capturing": true,
+    "capture_hook": true,
+    "backend": "global-shortcut · Windows · RegisterHotKey",
+    "capabilities": {
+      "global": true,
+      "everywhere": true,
+      "hold": true,
+      "toggle_command": "voltip-desktop --toggle",
+      "edit_toggle_command": "voltip-desktop --edit-toggle",
+      "home_toggle_command": "voltip-desktop --home-toggle",
+      "solo_keys": [
+        "right_ctrl",
+        "right_alt",
+        "right_shift",
+        "right_meta",
+        "mouse_middle",
+        "mouse_back",
+        "mouse_forward"
+      ],
+      "solo_combos": [
+        "space",
+        "left_shift",
+        "right_shift",
+        "right_ctrl",
+        "comma",
+        "period",
+        "slash"
+      ],
+      "altgr": false,
+      "translate_toggle_command": "voltip-desktop --translate-toggle",
+      "ask_toggle_command": "voltip-desktop --ask-toggle"
+    },
+    "solo_pressed": false
+  },
+  {
+    "type": "hotkey",
+    "pressed": false,
+    "capturing": true,
+    "capture_hook": true,
+    "captured": {
+      "kind": "solo",
+      "key": "right_alt"
+    },
+    "backend": "global-shortcut · Windows · RegisterHotKey",
+    "capabilities": {
+      "global": true,
+      "everywhere": true,
+      "hold": true,
+      "toggle_command": "voltip-desktop --toggle",
+      "edit_toggle_command": "voltip-desktop --edit-toggle",
+      "home_toggle_command": "voltip-desktop --home-toggle",
+      "solo_keys": [
+        "right_ctrl",
+        "right_alt",
+        "right_shift",
+        "right_meta",
+        "mouse_middle",
+        "mouse_back",
+        "mouse_forward"
+      ],
+      "solo_combos": [
+        "space",
+        "left_shift",
+        "right_shift",
+        "right_ctrl",
+        "comma",
+        "period",
+        "slash"
+      ],
+      "altgr": false,
+      "translate_toggle_command": "voltip-desktop --translate-toggle",
+      "ask_toggle_command": "voltip-desktop --ask-toggle"
+    },
+    "solo_pressed": false
+  },
+  {
+    "type": "hotkey",
+    "pressed": false,
+    "capturing": true,
+    "capture_hook": true,
+    "captured": {
+      "kind": "solo_combo",
+      "key": "right_alt",
+      "combo": "space"
+    },
+    "backend": "global-shortcut · Windows · RegisterHotKey",
+    "capabilities": {
+      "global": true,
+      "everywhere": true,
+      "hold": true,
+      "toggle_command": "voltip-desktop --toggle",
+      "edit_toggle_command": "voltip-desktop --edit-toggle",
+      "home_toggle_command": "voltip-desktop --home-toggle",
+      "solo_keys": [
+        "right_ctrl",
+        "right_alt",
+        "right_shift",
+        "right_meta",
+        "mouse_middle",
+        "mouse_back",
+        "mouse_forward"
+      ],
+      "solo_combos": [
+        "space",
+        "left_shift",
+        "right_shift",
+        "right_ctrl",
+        "comma",
+        "period",
+        "slash"
+      ],
+      "altgr": false,
+      "translate_toggle_command": "voltip-desktop --translate-toggle",
+      "ask_toggle_command": "voltip-desktop --ask-toggle"
+    },
+    "solo_pressed": false
+  },
+  {
+    "type": "hotkey",
+    "pressed": false,
+    "capturing": true,
+    "capture_hook": true,
+    "captured": {
+      "kind": "chord",
+      "hotkey": "Ctrl+Alt+Comma"
+    },
+    "backend": "global-shortcut · Windows · RegisterHotKey",
+    "capabilities": {
+      "global": true,
+      "everywhere": true,
+      "hold": true,
+      "toggle_command": "voltip-desktop --toggle",
+      "edit_toggle_command": "voltip-desktop --edit-toggle",
+      "home_toggle_command": "voltip-desktop --home-toggle",
+      "solo_keys": [
+        "right_ctrl",
+        "right_alt",
+        "right_shift",
+        "right_meta",
+        "mouse_middle",
+        "mouse_back",
+        "mouse_forward"
+      ],
+      "solo_combos": [
+        "space",
+        "left_shift",
+        "right_shift",
+        "right_ctrl",
+        "comma",
+        "period",
+        "slash"
+      ],
+      "altgr": false,
+      "translate_toggle_command": "voltip-desktop --translate-toggle",
+      "ask_toggle_command": "voltip-desktop --ask-toggle"
+    },
     "solo_pressed": false
   },
   {

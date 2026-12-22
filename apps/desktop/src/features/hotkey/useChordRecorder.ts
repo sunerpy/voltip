@@ -107,6 +107,9 @@ export function useChordRecorder({ onCommit, onReject }: ChordRecorderOptions): 
         cancel();
         return;
       }
+      // Not a key: the shell's input hook masks a lone modifier with one that has no code (docs/dictation.md
+      // §39.9), and an input method sends such events too.
+      if (e.code === "") return;
       if (e.repeat || committed.current || pressed.current.has(e.code)) return;
       pressed.current.add(e.code);
       peak.current.add(e.code);

@@ -1242,7 +1242,7 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
   it("regression: the hotkey status carries what the session's hotkey can do", () => {
     const hotkeys = events.flatMap((raw) => {
       const r = uiEventSchema.safeParse(raw);
-      return r.success && r.data.type === "hotkey" ? [r.data] : [];
+      return r.success && r.data.type === "hotkey" && r.data.capturing !== true ? [r.data] : [];
     });
     expect(
       hotkeys.map((h) => [
@@ -1396,7 +1396,7 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
   it("regression: section 13.1 the lone-key trigger survives parsing: the setting, what the hook watches and why not, and the session's keys", () => {
     const hotkeys = events.flatMap((raw) => {
       const r = uiEventSchema.safeParse(raw);
-      return r.success && r.data.type === "hotkey" ? [r.data] : [];
+      return r.success && r.data.type === "hotkey" && r.data.capturing !== true ? [r.data] : [];
     });
     expect(
       hotkeys.map((h) => [
@@ -1461,6 +1461,15 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
     expect(hotkeys[0]?.capabilities?.translate_toggle_command).toBe(
       "voltip-desktop --translate-toggle",
     );
+    // §39.9: the recorder's hook tells the three kinds of keys apart; nothing is heard at first.
+    const recording = hotkeys.filter((h) => h.capture_hook === true);
+    expect(recording.every((h) => h.capturing === true && h.registered === undefined)).toBe(true);
+    expect(recording.map((h) => h.captured)).toEqual([
+      undefined,
+      { kind: "solo", key: "right_alt" },
+      { kind: "solo_combo", key: "right_alt", combo: "space" },
+      { kind: "chord", hotkey: "Ctrl+Alt+Comma" },
+    ]);
     const takes = parsed.flatMap((e) =>
       e.type === "dictation" && (e.kind === "translate" || e.kind === "ask") ? [e] : [],
     );
@@ -1599,7 +1608,7 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
       "edit",
       "dictation",
     ]);
-    const hotkeys = parsed.flatMap((e) => (e.type === "hotkey" ? [e] : []));
+    const hotkeys = parsed.flatMap((e) => (e.type === "hotkey" && e.capturing !== true ? [e] : []));
     expect(hotkeys.map((h) => h.edit_registered ?? h.edit_error)).toEqual([
       "Ctrl+Alt+E",
       "Ctrl+Alt+E 注册失败：already registered",
@@ -1657,7 +1666,7 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
       ["Ctrl+Alt+H", { url: "http://192.168.1.20:8123", pipeline: "01jdg7xw5q2m9v4k8t3r6n1c0z" }],
       [undefined, {}],
     ]);
-    const hotkeys = parsed.flatMap((e) => (e.type === "hotkey" ? [e] : []));
+    const hotkeys = parsed.flatMap((e) => (e.type === "hotkey" && e.capturing !== true ? [e] : []));
     expect(hotkeys.map((h) => h.home_registered ?? h.home_error)).toEqual([
       "Ctrl+Alt+H",
       "Ctrl+Alt+H 与另一个快捷键相同，未生效",

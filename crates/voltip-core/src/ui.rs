@@ -59,7 +59,7 @@ pub enum UiEvent {
     },
     /// Global hotkey registration / press state. Produced by the desktop shell (which owns the OS
     /// registration), folded into the same state as core events so the UI has one source of truth.
-    Hotkey(HotkeyStatus),
+    Hotkey(Box<HotkeyStatus>),
     /// Dictation state machine moved.
     Dictation(DictationStatus),
     /// The newest history entries and how many there are (docs/dictation.md §4.4).
@@ -477,9 +477,17 @@ pub struct HotkeyStatus {
     pub error: Option<String>,
     /// The chord is currently held down.
     pub pressed: bool,
-    /// The settings page is recording a new chord; the OS registration is suspended meanwhile.
+    /// The settings page is recording new keys; the OS registration is suspended meanwhile.
     #[serde(default)]
     pub capturing: bool,
+    /// The shell's input hook records as well (docs/dictation.md §39.9): it hears lone keys, mouse
+    /// buttons and second keys, and says what it heard in `captured`. `false` while recording
+    /// leaves the page to record chords by itself.
+    #[serde(default)]
+    pub capture_hook: bool,
+    /// What the hook heard since the recording began; the newest set of keys stands.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub captured: Option<crate::CapturedKeys>,
     /// Registration backend name for the settings page (`global-shortcut · Windows`).
     pub backend: String,
     /// The voice-edit chord actually registered (docs/dictation.md §19), if any.
@@ -969,7 +977,7 @@ impl UiState {
     /// the cache. Returns the event unchanged so it can be broadcast on the same channel.
     pub fn apply_shell(&mut self, event: UiEvent) -> UiEvent {
         match &event {
-            UiEvent::Hotkey(status) => self.hotkey = status.clone(),
+            UiEvent::Hotkey(status) => self.hotkey = (**status).clone(),
             UiEvent::Update(status) => self.update = status.clone(),
             UiEvent::Hardware(status) => self.hardware = status.clone(),
             _ => {}
@@ -1252,7 +1260,8 @@ mod tests {
         let mut st = UiState::default();
         assert_eq!(st.update, UpdateStatus::Idle);
         let hk = HotkeyStatus { registered: Some("Ctrl+Alt+Space".into()), backend: "x".into(), ..HotkeyStatus::default() };
-        assert_eq!(st.apply_shell(UiEvent::Hotkey(hk.clone())), UiEvent::Hotkey(hk.clone()));
+        let event = UiEvent::Hotkey(Box::new(hk.clone()));
+        assert_eq!(st.apply_shell(event.clone()), event);
         assert_eq!(st.hotkey, hk);
         let available = UpdateStatus::Available { version: "2.1.0".into(), current: "2.0.0".into(), notes: None, date: Some("2026-09-25T00:00:00Z".into()) };
         let ev = st.apply_shell(UiEvent::Update(available.clone()));

@@ -22,16 +22,26 @@
 //!
 //! The home chord (`Settings.home_hotkey`, docs/dictation.md §36, none by default) is a fifth: a
 //! take key like the dictation's and the voice edit's, its edges `HotkeyEdge`s with `purpose:
-//! home`; registered last, it is refused when it is one of the other four ([`home_conflict`]). On
+//! home`; registered last, it is refused when it is one of the others ([`home_conflict`]). On
 //! pure Wayland the compositor runs `--home-toggle` instead.
+//!
+//! The translation and the question (docs/dictation.md §39.4) have chords of their own as well
+//! (`Settings.translate_hotkey`, `Settings.ask_hotkey`; `--translate-toggle`, `--ask-toggle`).
 //!
 //! The lone-key trigger (`Settings.solo_key`, docs/dictation.md §13.1) is watched by
 //! [`crate::solo_key`] next to the chords, with the same lifecycle: installed by [`apply`],
 //! suspended while the recorder is open, reported as `solo_registered` / `solo_error` /
-//! `solo_pressed`. Its edges are dictation `HotkeyEdge`s; a chord made with it (Right Ctrl + C)
-//! goes to the core as `chorded`, which cancels the take that press started. Its hook keeps
+//! `solo_pressed`. Its edges are dictation `HotkeyEdge`s; a second key that joins it
+//! (`Settings.translate_combo`, `Settings.ask_combo`) goes to the core as `joined`, which says what
+//! the take is for; any other key makes a chord with it (Right Ctrl + C), which goes to the core
+//! as `chorded` and cancels the take that press started. `combos_error` says why the second keys
+//! do not work here. Its hook keeps
 //! itself alive (docs/dictation.md §29): a hook put back sets `solo_recovered_at`, one that is
 //! being brought back sets `solo_loss` ([`solo_health`]), which the settings page words.
+//!
+//! While the settings page records keys ([`set_capture`]), the shell records too where its hook can
+//! ([`crate::solo_key::record`]): `HotkeyStatus.captured` tells a lone key, a lone key with a second
+//! one and a chord apart (docs/dictation.md §39.9).
 //!
 //! Every press forwarded is remembered until its release is ([`crate::held`]): a hold-to-talk
 //! take whose key-up got lost ends when the key reads as up.
@@ -41,20 +51,22 @@
 //! session nothing is registered and `HotkeyStatus.error` tells the user to bind `--toggle` in the
 //! compositor; under XWayland the grab only fires while an X11 window has focus, which is logged.
 
-use std::sync::{Arc, Weak};
+use std::sync::{Arc, OnceLock, Weak};
 
 use parking_lot::Mutex;
 use tauri::{AppHandle, Runtime};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt as _, ShortcutState};
 use voltip_core::ui::{HotkeyCapabilities, HotkeyStatus, UiEvent};
-use voltip_core::{DictationPhase, EdgeSource, Hotkey, Modifier, SelectionTiming, Settings, SoloKey, TakeKind, now_ms};
+use voltip_core::{
+    CapturedKeys, DictationPhase, EdgeSource, HostKeys, Hotkey, KeyHost, Modifier, SelectionTiming, Settings, SoloCombo, SoloKey, TakeKind, now_ms,
+};
 use voltip_inject::{Session, SessionKind, X11Grab};
 use voltip_platform::PermissionState;
 use voltip_platform::solo_key::SoloEdge;
 use voltip_tauri_bridge::{Bridge, UiCommand};
 
 use crate::held::{self, HeldKeys, KeyReader, MissedRelease};
-use crate::solo_key::{self, SoloHook};
+use crate::solo_key::{self, ModeCombos, Recorder, SoloHook};
 
 /// The core command for a key transition of the `purpose` key: a `HotkeyEdge` stamped with the
 /// core's clock. The activation machine (`Settings.activation`) turns it into start / stop / lock.
@@ -63,9 +75,9 @@ pub fn edge_command(pressed: bool, source: EdgeSource, purpose: TakeKind) -> UiC
 }
 
 /// What the shell registers: the dictation hotkey, the voice-edit hotkey (`None` = off), the
-/// lone-key trigger (`None` = off), the 复制上一条结果 chord, the 从选中文字学习 chord and the home
-/// chord (`None` = none).
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// lone-key trigger (`None` = off) with its second keys, the 复制上一条结果 chord, the 从选中文字学习
+/// chord, and the chords of the translation, the question and the home take (`None` = none).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Chords {
     /// `Settings.hotkey`.
     pub hotkey: String,
@@ -77,8 +89,14 @@ pub struct Chords {
     pub copy_last_hotkey: Option<String>,
     /// `Settings.learn_hotkey`.
     pub learn_hotkey: Option<String>,
+    /// `Settings.translate_hotkey` (docs/dictation.md §39.4).
+    pub translate_hotkey: Option<String>,
+    /// `Settings.ask_hotkey`.
+    pub ask_hotkey: Option<String>,
     /// `Settings.home_hotkey` (docs/dictation.md §36).
     pub home_hotkey: Option<String>,
+    /// `Settings.translate_combo` and `Settings.ask_combo`, which join the lone key.
+    pub combos: ModeCombos,
 }
 
 impl From<&Settings> for Chords {
@@ -89,19 +107,48 @@ impl From<&Settings> for Chords {
             solo_key: settings.solo_key,
             copy_last_hotkey: settings.copy_last_hotkey.clone(),
             learn_hotkey: settings.learn_hotkey.clone(),
+            translate_hotkey: settings.translate_hotkey.clone(),
+            ask_hotkey: settings.ask_hotkey.clone(),
             home_hotkey: settings.home_hotkey.clone(),
+            combos: ModeCombos { translate: settings.translate_combo, ask: settings.ask_combo },
         }
     }
 }
 
-/// Why the home chord (docs/dictation.md §36) is not registered, before trying: it is one of the
-/// other four chords, which [`apply`] registers first. The core refuses to save such a chord; a
-/// hand-edited `settings.json` may still hold it. `None` without a home chord, or with one of its
-/// own.
+/// Why `chord` is not registered, before trying: it is one of the `others`, which [`apply`]
+/// registers first. The core refuses to save such a chord; a hand-edited `settings.json` may still
+/// hold it.
+fn conflict<'a>(chord: &str, others: impl IntoIterator<Item = Option<&'a String>>) -> Option<String> {
+    others.into_iter().flatten().any(|other| Hotkey::same_chord(chord, other)).then(|| format!("{chord} 与另一个快捷键相同，未生效"))
+}
+
+/// [`conflict`] for the translation's chord (docs/dictation.md §39.4); `None` without one.
+pub fn translate_conflict(chords: &Chords) -> Option<String> {
+    let chord = chords.translate_hotkey.as_deref()?;
+    conflict(chord, [Some(&chords.hotkey), chords.edit_hotkey.as_ref(), chords.copy_last_hotkey.as_ref(), chords.learn_hotkey.as_ref()])
+}
+
+/// [`conflict`] for the question's chord; `None` without one.
+pub fn ask_conflict(chords: &Chords) -> Option<String> {
+    let chord = chords.ask_hotkey.as_deref()?;
+    let others =
+        [Some(&chords.hotkey), chords.edit_hotkey.as_ref(), chords.copy_last_hotkey.as_ref(), chords.learn_hotkey.as_ref(), chords.translate_hotkey.as_ref()];
+    conflict(chord, others)
+}
+
+/// [`conflict`] for the home chord (docs/dictation.md §36), the last one registered; `None` without
+/// one.
 pub fn home_conflict(chords: &Chords) -> Option<String> {
-    let home = chords.home_hotkey.as_deref()?;
-    let others = std::iter::once(&chords.hotkey).chain(chords.edit_hotkey.as_ref()).chain(chords.copy_last_hotkey.as_ref()).chain(chords.learn_hotkey.as_ref());
-    others.into_iter().any(|other| Hotkey::same_chord(home, other)).then(|| format!("{home} 与另一个快捷键相同，未生效"))
+    let chord = chords.home_hotkey.as_deref()?;
+    let others = [
+        Some(&chords.hotkey),
+        chords.edit_hotkey.as_ref(),
+        chords.copy_last_hotkey.as_ref(),
+        chords.learn_hotkey.as_ref(),
+        chords.translate_hotkey.as_ref(),
+        chords.ask_hotkey.as_ref(),
+    ];
+    conflict(chord, others)
 }
 
 /// The chord modifier a lone modifier key stands for: what a `hold` take keeps down, so the
@@ -113,6 +160,15 @@ pub fn solo_modifier(key: SoloKey) -> Option<Modifier> {
         SoloKey::RightShift => Some(Modifier::Shift),
         SoloKey::RightMeta => Some(Modifier::Meta),
         SoloKey::Fn | SoloKey::MouseMiddle | SoloKey::MouseBack | SoloKey::MouseForward => None,
+    }
+}
+
+/// The chord modifier a second key is: held together with the lone key until the user lets go.
+pub fn combo_modifier(combo: SoloCombo) -> Option<Modifier> {
+    match combo {
+        SoloCombo::LeftShift | SoloCombo::RightShift => Some(Modifier::Shift),
+        SoloCombo::RightCtrl => Some(Modifier::Ctrl),
+        SoloCombo::Space | SoloCombo::Comma | SoloCombo::Period | SoloCombo::Slash => None,
     }
 }
 
@@ -148,7 +204,42 @@ pub fn backend_name_for(os: &str, session: Option<SessionKind>) -> String {
 
 /// [`HotkeyCapabilities`] of this binary in the session it runs in.
 pub fn capabilities() -> HotkeyCapabilities {
-    capabilities_for(std::env::consts::OS, linux_session().map(|s| s.kind), remote_command)
+    let session = linux_session().map(|s| s.kind);
+    HotkeyCapabilities { altgr: altgr(session), ..capabilities_for(std::env::consts::OS, session, remote_command) }
+}
+
+/// Whether the keyboard layout types characters with the right Alt key (docs/dictation.md §13.1),
+/// as it was when the app first asked: the recommended keys follow it, and they must not change
+/// under the user with every switch of the input method.
+fn altgr(session: Option<SessionKind>) -> bool {
+    static ALTGR: OnceLock<bool> = OnceLock::new();
+    // A pure Wayland session offers no lone key, and there is nobody to ask.
+    session != Some(SessionKind::Wayland)
+        && *ALTGR.get_or_init(|| {
+            let altgr = voltip_hooks::altgr();
+            tracing::info!(altgr, "keyboard layout");
+            altgr
+        })
+}
+
+/// What the core is told about this computer's keyboard (`CoreConfig.host_keys`): a new install's
+/// keys and the recommended ones follow it (docs/dictation.md §39.5).
+pub fn host_keys() -> Option<HostKeys> {
+    let session = linux_session().map(|s| s.kind);
+    host_keys_for(std::env::consts::OS, session, altgr(session))
+}
+
+/// [`host_keys`] as a pure function. Linux without a detected session is taken as X11, like
+/// [`backend_name_for`]; a platform without global keys has none.
+pub fn host_keys_for(os: &str, session: Option<SessionKind>, altgr: bool) -> Option<HostKeys> {
+    let host = match (os, session) {
+        ("windows", _) => KeyHost::Windows,
+        ("macos", _) => KeyHost::Macos,
+        ("linux", Some(SessionKind::Wayland)) => KeyHost::Wayland,
+        ("linux", _) => KeyHost::X11,
+        _ => return None,
+    };
+    Some(HostKeys { host, solo_combos: !solo_key::combos_available(os).is_empty(), altgr })
 }
 
 /// [`capabilities`] as a pure function: every backend that registers (RegisterHotKey on Windows,
@@ -156,8 +247,9 @@ pub fn capabilities() -> HotkeyCapabilities {
 /// fires only while an X11 window has the focus; a pure Wayland session registers nothing, and the
 /// compositor shortcut that replaces it runs `--toggle` on the press only. Linux without a detected
 /// session is taken as X11, like [`backend_name_for`]. `command` is what a compositor shortcut runs
-/// for a flag of each take's key. The input hook does not tell a second key from any other
-/// (docs/dictation.md §39.4), so none is offered.
+/// for a flag of each take's key. The second keys are offered where the hook can keep them from the
+/// application in front ([`solo_key::combos_available`]). The layout is not this function's to
+/// know: `altgr` is `false`.
 pub fn capabilities_for(os: &str, session: Option<SessionKind>, command: impl Fn(&str) -> String) -> HotkeyCapabilities {
     let grab = if os == "linux" { session.map(SessionKind::x11_grab) } else { None };
     let (global, everywhere) = match grab {
@@ -175,7 +267,7 @@ pub fn capabilities_for(os: &str, session: Option<SessionKind>, command: impl Fn
         translate_toggle_command: command("--translate-toggle"),
         ask_toggle_command: command("--ask-toggle"),
         solo_keys: solo_key::available(os, session),
-        solo_combos: Vec::new(),
+        solo_combos: solo_key::combos_available(os),
         altgr: false,
     }
 }
@@ -266,15 +358,30 @@ fn reserved_cancel(modifiers: &[Modifier]) -> bool {
 }
 
 /// The shortcuts the cancel key is registered as: bare, and under the modifiers of each take's
-/// chord (the dictation's, the voice edit's, the home key's) and of a lone modifier key (the ones
-/// a `hold` take keeps down). Chords that do not parse, and reserved combinations, add nothing.
+/// chord (the dictation's, the voice edit's, the translation's, the question's, the home key's), of
+/// a lone modifier key, and of that key with a second one that is a modifier too (the ones a `hold`
+/// take keeps down). Chords that do not parse, and reserved combinations, add nothing.
 pub fn cancel_shortcuts(chords: &Chords) -> Vec<String> {
+    cancel_shortcuts_for(chords, std::env::consts::OS)
+}
+
+/// [`cancel_shortcuts`] on `os`, which decides whether a second key can join the lone key.
+fn cancel_shortcuts_for(chords: &Chords, os: &str) -> Vec<String> {
     let mut out = vec![CANCEL_KEY.to_owned()];
+    let lone = chords.solo_key.and_then(solo_modifier);
+    let joined = chords.combos.watched(os).into_iter().filter_map(combo_modifier).map(|second| {
+        let mut modifiers: Vec<Modifier> = lone.into_iter().chain([second]).collect();
+        modifiers.sort_by_key(|m| *m as u8);
+        modifiers
+    });
     let held = std::iter::once(&chords.hotkey)
         .chain(chords.edit_hotkey.as_ref())
+        .chain(chords.translate_hotkey.as_ref())
+        .chain(chords.ask_hotkey.as_ref())
         .chain(chords.home_hotkey.as_ref())
         .filter_map(|chord| Hotkey::parse(chord).ok().map(|hotkey| hotkey.modifiers))
-        .chain(chords.solo_key.and_then(solo_modifier).map(|m| vec![m]));
+        .chain(lone.map(|m| vec![m]))
+        .chain(joined.filter(|_| chords.solo_key.is_some()));
     for modifiers in held {
         if reserved_cancel(&modifiers) {
             continue;
@@ -356,6 +463,8 @@ pub struct HotkeyRegistry {
     cancel_registered: Mutex<Vec<String>>,
     /// The lone-key trigger's input hook while one is installed.
     solo: Mutex<Option<SoloHook>>,
+    /// The recorder's input hook while the settings page records.
+    recorder: Mutex<Option<Recorder>>,
     /// The Accessibility state the last permission read saw ([`after_permission_read`]).
     accessibility: Mutex<Option<PermissionState>>,
     /// Presses forwarded whose release has not been ([`crate::held`]), what reads the keys, and
@@ -437,7 +546,7 @@ impl HotkeyRegistry {
         let mut st = self.status.lock();
         edit(&mut st).then(|| {
             let snapshot = st.clone();
-            publish(UiEvent::Hotkey(snapshot.clone()));
+            publish(UiEvent::Hotkey(Box::new(snapshot.clone())));
             snapshot
         })
     }
@@ -463,6 +572,18 @@ impl HotkeyRegistry {
         self.change(publish, |st| solo_health(st, edge, key, now_ms))
     }
 
+    /// The recorder's hook heard a set of keys the settings can hold: the page hears it while it
+    /// records, and never after.
+    fn captured(&self, publish: Publish<'_>, keys: CapturedKeys) -> Option<HotkeyStatus> {
+        self.change(publish, |st| {
+            if !st.capturing {
+                return false;
+            }
+            st.captured = Some(keys);
+            true
+        })
+    }
+
     /// A release sent for a key that read as up: the settings page no longer shows it held.
     pub fn released_by_reading(&self, bridge: &Bridge, source: held::Source) {
         self.change(&|event| bridge.publish(event), |st| {
@@ -476,9 +597,10 @@ impl HotkeyRegistry {
     }
 }
 
-/// Enter or leave recorder mode. On `true` every shortcut is unregistered and the status says so;
-/// on `false` the saved chords are registered again. Idempotent, so a recorder that cancels twice
-/// (Esc + blur) is harmless.
+/// Enter or leave recorder mode. On `true` every shortcut is unregistered, the shell's own recorder
+/// starts where its hook can hear the page's keys, and the status says so; on `false` the saved
+/// chords are registered again. Nothing pressed in between starts a take. Idempotent, so a recorder
+/// that cancels twice (Esc + blur) is harmless.
 pub fn set_capture<R: Runtime>(app: &AppHandle<R>, bridge: &Bridge, registry: &Arc<HotkeyRegistry>, active: bool) {
     {
         let mut capturing = registry.capturing.lock();
@@ -500,14 +622,38 @@ pub fn set_capture<R: Runtime>(app: &AppHandle<R>, bridge: &Bridge, registry: &A
             *current = status;
             true
         });
+        // After the status: what the hook hears lands on it.
+        let recorder = solo_key::record(linux_session().map(|s| s.kind), false, capture_sink(bridge.clone(), Arc::downgrade(registry)));
+        match recorder {
+            Ok(recorder) => {
+                *registry.recorder.lock() = Some(recorder);
+                registry.change(&|event| bridge.publish(event), |st| {
+                    st.capture_hook = true;
+                    true
+                });
+            }
+            Err(e) => tracing::info!(error = %e, "the page records chords by itself"),
+        }
         tracing::info!("global hotkeys suspended for recording");
     } else {
+        // Its hook goes before the lone key's comes back: one at a time.
+        drop(registry.recorder.lock().take());
         let current = Chords::from(&bridge.state().settings);
         apply(app, bridge, registry, &current);
     }
 }
 
-/// (Re)register the dictation chord, the voice-edit chord and the other three, replacing whatever
+/// Where the recorder's keys go: the status the settings page renders. The keys themselves are not
+/// logged. Holds the registry weakly: the hook lives inside it.
+fn capture_sink(bridge: Bridge, registry: Weak<HotkeyRegistry>) -> impl Fn(CapturedKeys) + Send + 'static {
+    move |keys| {
+        if let Some(registry) = registry.upgrade() {
+            registry.captured(&|event| bridge.publish(event), keys);
+        }
+    }
+}
+
+/// (Re)register the dictation chord, the voice-edit chord and the others, replacing whatever
 /// was registered before, and publish the outcome. A chord another application owns surfaces as
 /// `error` / `edit_error` / …, never as a silent no-op; a chord equal to one registered before it is
 /// not registered (the core refuses to save one, a hand-edited `settings.json` may still hold it).
@@ -560,7 +706,26 @@ pub fn apply<R: Runtime>(app: &AppHandle<R>, bridge: &Bridge, registry: &Arc<Hot
             }
         }
     }
-    // docs/dictation.md §36: the home key, a take key like the first two, registered last.
+    // docs/dictation.md §39.4: the translation and the question, take keys like the first two.
+    if let Some(translate) = &chords.translate_hotkey {
+        match translate_conflict(chords) {
+            Some(conflict) => status.translate_error = Some(conflict),
+            None => match register(app, bridge, registry, translate, TakeKind::Translate, session) {
+                Ok(label) => status.translate_registered = Some(label),
+                Err(e) => status.translate_error = Some(e),
+            },
+        }
+    }
+    if let Some(ask) = &chords.ask_hotkey {
+        match ask_conflict(chords) {
+            Some(conflict) => status.ask_error = Some(conflict),
+            None => match register(app, bridge, registry, ask, TakeKind::Ask, session) {
+                Ok(label) => status.ask_registered = Some(label),
+                Err(e) => status.ask_error = Some(e),
+            },
+        }
+    }
+    // docs/dictation.md §36: the home key, a take key like those, registered last.
     if let Some(home) = &chords.home_hotkey {
         match home_conflict(chords) {
             Some(conflict) => status.home_error = Some(conflict),
@@ -570,28 +735,29 @@ pub fn apply<R: Runtime>(app: &AppHandle<R>, bridge: &Bridge, registry: &Arc<Hot
             },
         }
     }
-    let kept = sync_solo(bridge, registry, chords.solo_key, session, &mut status);
+    let kept = sync_solo(bridge, registry, chords, session, &mut status);
     registry.store_applied(&|event| bridge.publish(event), status, kept);
     // A take running across a settings change keeps its cancel key.
     sync_cancel_key(app, bridge, registry);
 }
 
-/// Install, keep or remove the lone-key hook for `key` and say so in `status`; whether the running
-/// hook stayed. A running hook for the same key stays; a different key replaces it (the old hook
-/// goes first: the Windows hook procedures share one state); a key that failed is tried again, and
-/// so is a hook whose thread ended (docs/dictation.md §29).
-fn sync_solo(bridge: &Bridge, registry: &Arc<HotkeyRegistry>, key: Option<SoloKey>, session: Option<SessionKind>, status: &mut HotkeyStatus) -> bool {
+/// Install, keep or remove the lone-key hook for `chords` and say so in `status`; whether the
+/// running hook stayed. A running hook for the same key and the same second keys stays; a different
+/// one replaces it (the old hook goes first: the Windows hook procedures share one state); a key
+/// that failed is tried again, and so is a hook whose thread ended (docs/dictation.md §29).
+fn sync_solo(bridge: &Bridge, registry: &Arc<HotkeyRegistry>, chords: &Chords, session: Option<SessionKind>, status: &mut HotkeyStatus) -> bool {
+    let (key, combos) = (chords.solo_key, chords.combos);
     let mut slot = registry.solo.lock();
-    let kept = keeps_solo_hook(slot.as_ref().map(|hook| (hook.key(), hook.is_alive())), key);
+    let kept = keeps_solo_hook(slot.as_ref().map(|hook| (hook.watches(), hook.is_alive())), key.map(|key| (key, combos)));
     if !kept {
         if slot.as_ref().is_some_and(|hook| !hook.is_alive()) {
             tracing::warn!(?key, "the lone-key hook had stopped; installing it again");
         }
         drop(slot.take());
         if let Some(key) = key {
-            match solo_key::watch(key, session, false, solo_sink(bridge.clone(), Arc::downgrade(registry), key)) {
+            match solo_key::watch(key, combos, session, false, solo_sink(bridge.clone(), Arc::downgrade(registry), key, combos)) {
                 Ok(hook) => {
-                    tracing::info!(key = %key, "lone-key trigger watched");
+                    tracing::info!(key = %key, translate = ?combos.translate, ask = ?combos.ask, "lone-key trigger watched");
                     *slot = Some(hook);
                 }
                 Err(e) => {
@@ -602,12 +768,13 @@ fn sync_solo(bridge: &Bridge, registry: &Arc<HotkeyRegistry>, key: Option<SoloKe
         }
     }
     status.solo_registered = slot.as_ref().map(SoloHook::key);
+    status.combos_error = solo_key::combos_error(combos, std::env::consts::OS, session, key, status.solo_registered.is_some());
     kept
 }
 
-/// Whether the running hook (its key, whether its thread still runs) is the one `key` wants.
-pub fn keeps_solo_hook(running: Option<(SoloKey, bool)>, key: Option<SoloKey>) -> bool {
-    running.is_some_and(|(running, alive)| alive && Some(running) == key)
+/// Whether the running hook (what it watches, whether its thread still runs) is the one wanted.
+pub fn keeps_solo_hook<W: PartialEq>(running: Option<(W, bool)>, wanted: Option<W>) -> bool {
+    running.is_some_and(|(running, alive)| alive && Some(running) == wanted)
 }
 
 /// The computer woke or the session became active again: the lone-key hook checks itself
@@ -621,9 +788,11 @@ pub fn refresh_solo(registry: &HotkeyRegistry) {
 
 /// What a lone-key edge changes in `status`, for `key` at `now_ms`; whether the settings page needs
 /// the new status. A hook put back clears the loss and records when; one that is being brought
-/// back says why (`solo_loss`, which the page words in its own language).
+/// back says why (`solo_loss`, which the page words in its own language). A second key changes
+/// nothing: the lone key is still held.
 pub fn solo_health(status: &mut HotkeyStatus, edge: SoloEdge, key: SoloKey, now_ms: u64) -> bool {
     match edge {
+        SoloEdge::Joined(_) => return false,
         SoloEdge::Press | SoloEdge::Release | SoloEdge::Chorded => status.solo_pressed = edge == SoloEdge::Press,
         SoloEdge::Recovered => {
             status.solo_recovered_at = Some(now_ms);
@@ -653,22 +822,22 @@ pub fn solo_retry_wanted(previous: Option<PermissionState>, now: PermissionState
 /// and publish the status either way it goes.
 pub fn after_permission_read(bridge: &Bridge, registry: &Arc<HotkeyRegistry>, accessibility: PermissionState) {
     let previous = registry.accessibility.lock().replace(accessibility);
-    let key = bridge.state().settings.solo_key;
+    let chords = Chords::from(&bridge.state().settings);
     let watching = registry.solo.lock().is_some();
-    if !solo_retry_wanted(previous, accessibility, key, watching, registry.capturing()) {
+    if !solo_retry_wanted(previous, accessibility, chords.solo_key, watching, registry.capturing()) {
         return;
     }
-    tracing::info!(?key, "Accessibility granted: watching the lone-key trigger again");
+    tracing::info!(key = ?chords.solo_key, "Accessibility granted: watching the lone-key trigger again");
     let mut status = registry.status();
     status.solo_error = None;
-    let kept = sync_solo(bridge, registry, key, linux_session().map(|s| s.kind), &mut status);
+    let kept = sync_solo(bridge, registry, &chords, linux_session().map(|s| s.kind), &mut status);
     registry.store_applied(&|event| bridge.publish(event), status, kept);
 }
 
 /// Where the hook's edges go: the settings page's `solo_pressed` (and the hook's health), then the
-/// core as dictation `HotkeyEdge`s (a chord as `chorded`). Holds the registry weakly: the hook
-/// lives inside it.
-fn solo_sink(bridge: Bridge, registry: Weak<HotkeyRegistry>, key: SoloKey) -> impl Fn(SoloEdge) + Send + 'static {
+/// core as dictation `HotkeyEdge`s (a second key as `joined`, a chord as `chorded`). Holds the
+/// registry weakly: the hook lives inside it.
+fn solo_sink(bridge: Bridge, registry: Weak<HotkeyRegistry>, key: SoloKey, combos: ModeCombos) -> impl Fn(SoloEdge) + Send + 'static {
     move |edge| {
         let Some(registry) = registry.upgrade() else { return };
         if registry.capturing() {
@@ -684,6 +853,11 @@ fn solo_sink(bridge: Bridge, registry: Weak<HotkeyRegistry>, key: SoloKey) -> im
                 registry.held_released(held::Source::Solo);
                 edge_command(false, EdgeSource::Hotkey, TakeKind::Dictation)
             }
+            // The key is still held: its release, or the reading that it is up, ends the take.
+            SoloEdge::Joined(combo) => match combos.kind(combo) {
+                Some(kind) => joined_command(kind),
+                None => return,
+            },
             SoloEdge::Chorded => {
                 registry.held_released(held::Source::Solo);
                 chorded_command()
@@ -696,6 +870,12 @@ fn solo_sink(bridge: Bridge, registry: Weak<HotkeyRegistry>, key: SoloKey) -> im
             tracing::warn!(error = %e, ?edge, "lone-key edge not accepted");
         }
     }
+}
+
+/// The core command for "a second key joined the held lone-key trigger" (docs/dictation.md §39.4):
+/// the take that press started is a `kind`.
+pub fn joined_command(kind: TakeKind) -> UiCommand {
+    UiCommand::HotkeyEdge { pressed: true, at_ms: now_ms(), source: EdgeSource::Hotkey, purpose: TakeKind::Dictation, chorded: false, joined: Some(kind) }
 }
 
 /// The core command for "another key joined the held lone-key trigger" (docs/dictation.md §13.1).
@@ -962,6 +1142,9 @@ mod tests {
         assert!(solo_health(&mut st, SoloEdge::Chorded, key, 50));
         assert!(!st.solo_pressed);
         assert_eq!(st.solo_recovered_at, Some(30), "an ordinary edge keeps the last recovery");
+        assert!(solo_health(&mut st, SoloEdge::Press, key, 60));
+        assert!(!solo_health(&mut st, SoloEdge::Joined(SoloCombo::Space), key, 70), "nothing new to show");
+        assert!(st.solo_pressed, "the lone key is still held");
         for loss in [SoloLoss::Accessibility, SoloLoss::Display] {
             let mut other = HotkeyStatus::default();
             assert!(solo_health(&mut other, SoloEdge::Lost(loss), SoloKey::Fn, 1));
@@ -993,7 +1176,7 @@ mod tests {
         assert_eq!(applied.solo_loss, Some(SoloLoss::Accessibility), "still being brought back, not working");
         assert_eq!((applied.solo_recovered_at, applied.solo_registered), (Some(10), Some(key)));
         assert_eq!(registry.status(), applied, "what is stored");
-        assert_eq!(published.lock().last(), Some(&UiEvent::Hotkey(applied.clone())), "is what is published");
+        assert_eq!(published.lock().last(), Some(&UiEvent::Hotkey(Box::new(applied.clone()))), "is what is published");
 
         // Held across the change: still held, until its release.
         registry.solo_edge(&publish, SoloEdge::Press, key, 30);
@@ -1083,6 +1266,10 @@ mod tests {
         assert!(!keeps_solo_hook(Some((key, true)), Some(SoloKey::RightCtrl)), "another key");
         assert!(!keeps_solo_hook(Some((key, true)), None), "switched off");
         assert!(!keeps_solo_hook(None, Some(key)), "nothing runs: install");
+        // docs/dictation.md §13.1: the second keys are part of what a hook watches.
+        let asks = |ask| (key, ModeCombos { translate: None, ask });
+        assert!(keeps_solo_hook(Some((asks(Some(SoloCombo::Space)), true)), Some(asks(Some(SoloCombo::Space)))));
+        assert!(!keeps_solo_hook(Some((asks(None), true)), Some(asks(Some(SoloCombo::Space)))), "a second key was set");
     }
 
     /// User feedback 2026-09-29: granting Accessibility needs no restart, so a lone-key trigger that
@@ -1117,54 +1304,19 @@ mod tests {
         assert!(!cancel_key_wanted(&DictationPhase::Cancelled { injected_chars: 0 }));
 
         // Bare, and under each chord's modifiers: a `hold` take is cancelled with the chord down.
-        let chords = Chords {
-            hotkey: "Ctrl+Alt+Space".into(),
-            edit_hotkey: Some("Ctrl+Alt+E".into()),
-            solo_key: None,
-            copy_last_hotkey: None,
-            learn_hotkey: None,
-            home_hotkey: None,
-        };
+        let chords = Chords { hotkey: "Ctrl+Alt+Space".into(), edit_hotkey: Some("Ctrl+Alt+E".into()), solo_key: None, ..Chords::default() };
         assert_eq!(cancel_shortcuts(&chords), ["Escape", "Control+Alt+Escape"]);
-        let chords = Chords {
-            hotkey: "Alt+Shift+Z".into(),
-            edit_hotkey: Some("Meta+E".into()),
-            solo_key: None,
-            copy_last_hotkey: None,
-            learn_hotkey: None,
-            home_hotkey: None,
-        };
+        let chords = Chords { hotkey: "Alt+Shift+Z".into(), edit_hotkey: Some("Meta+E".into()), solo_key: None, ..Chords::default() };
         assert_eq!(cancel_shortcuts(&chords), ["Escape", "Alt+Shift+Escape", "Super+Escape"]);
-        let chords = Chords { hotkey: "not a chord".into(), edit_hotkey: None, solo_key: None, copy_last_hotkey: None, learn_hotkey: None, home_hotkey: None };
+        let chords = Chords { hotkey: "not a chord".into(), ..Chords::default() };
         assert_eq!(cancel_shortcuts(&chords), ["Escape"]);
         // Task Manager and Force Quit stay the system's.
-        let chords = Chords {
-            hotkey: "Shift+Ctrl+D".into(),
-            edit_hotkey: Some("Alt+Meta+E".into()),
-            solo_key: None,
-            copy_last_hotkey: None,
-            learn_hotkey: None,
-            home_hotkey: None,
-        };
+        let chords = Chords { hotkey: "Shift+Ctrl+D".into(), edit_hotkey: Some("Alt+Meta+E".into()), solo_key: None, ..Chords::default() };
         assert_eq!(cancel_shortcuts(&chords), ["Escape"]);
         // docs/dictation.md §13.1: a lone modifier held in `hold` adds its own; a mouse button none.
-        let chords = Chords {
-            hotkey: "Ctrl+Alt+Space".into(),
-            edit_hotkey: None,
-            solo_key: Some(SoloKey::RightShift),
-            copy_last_hotkey: None,
-            learn_hotkey: None,
-            home_hotkey: None,
-        };
+        let chords = Chords { hotkey: "Ctrl+Alt+Space".into(), edit_hotkey: None, solo_key: Some(SoloKey::RightShift), ..Chords::default() };
         assert_eq!(cancel_shortcuts(&chords), ["Escape", "Control+Alt+Escape", "Shift+Escape"]);
-        let chords = Chords {
-            hotkey: "Ctrl+Alt+Space".into(),
-            edit_hotkey: None,
-            solo_key: Some(SoloKey::MouseBack),
-            copy_last_hotkey: None,
-            learn_hotkey: None,
-            home_hotkey: None,
-        };
+        let chords = Chords { hotkey: "Ctrl+Alt+Space".into(), edit_hotkey: None, solo_key: Some(SoloKey::MouseBack), ..Chords::default() };
         assert_eq!(cancel_shortcuts(&chords), ["Escape", "Control+Alt+Escape"]);
         assert_eq!(SoloKey::ALL.into_iter().filter_map(solo_modifier).count(), 4, "the four right-hand modifiers");
         // docs/dictation.md §36: the home key starts a take too, held in `hold`; the one-press
@@ -1176,8 +1328,32 @@ mod tests {
             copy_last_hotkey: Some("Ctrl+Meta+V".into()),
             learn_hotkey: Some("Meta+Shift+L".into()),
             home_hotkey: Some("Alt+Shift+H".into()),
+            ..Chords::default()
         };
         assert_eq!(cancel_shortcuts(&chords), ["Escape", "Control+Alt+Escape", "Alt+Shift+Escape"]);
+
+        // docs/dictation.md §39.4: so do the translation's and the question's chords, and a second
+        // key that is a modifier is down together with the lone key.
+        let chords = Chords {
+            hotkey: "Ctrl+Alt+Space".into(),
+            translate_hotkey: Some("Ctrl+Meta+Y".into()),
+            ask_hotkey: Some("Alt+Meta+Shift+Q".into()),
+            ..Chords::default()
+        };
+        assert_eq!(cancel_shortcuts(&chords), ["Escape", "Control+Alt+Escape", "Control+Super+Escape", "Alt+Shift+Super+Escape"]);
+        let chords = Chords {
+            hotkey: "Ctrl+Alt+Space".into(),
+            solo_key: Some(SoloKey::RightAlt),
+            combos: ModeCombos { translate: Some(SoloCombo::RightShift), ask: Some(SoloCombo::Space) },
+            ..Chords::default()
+        };
+        assert_eq!(cancel_shortcuts_for(&chords, "windows"), ["Escape", "Control+Alt+Escape", "Alt+Escape", "Alt+Shift+Escape"]);
+        assert_eq!(cancel_shortcuts_for(&chords, "linux"), ["Escape", "Control+Alt+Escape", "Alt+Escape"], "no second key there");
+        let ctrl = Chords { solo_key: Some(SoloKey::RightCtrl), ..chords.clone() };
+        assert_eq!(cancel_shortcuts_for(&ctrl, "windows"), ["Escape", "Control+Alt+Escape", "Control+Escape"], "Ctrl+Shift+Esc is Task Manager's");
+        let mouse = Chords { solo_key: Some(SoloKey::MouseBack), ..chords.clone() };
+        assert_eq!(cancel_shortcuts_for(&mouse, "macos"), ["Escape", "Control+Alt+Escape", "Shift+Escape"]);
+        assert_eq!(cancel_shortcuts_for(&Chords { solo_key: None, ..chords }, "macos"), ["Escape", "Control+Alt+Escape"], "nothing to join");
 
         let mut key = CancelKey::default();
         assert_eq!(key.step(false), None, "idle: nothing to do");
@@ -1231,8 +1407,153 @@ mod tests {
             (wayland.translate_toggle_command.as_str(), wayland.ask_toggle_command.as_str()),
             ("voltip-desktop --translate-toggle", "voltip-desktop --ask-toggle")
         );
+        // docs/dictation.md §13.1: a second key where the hook can keep it from the application.
+        assert_eq!(caps("windows", None).solo_combos, SoloCombo::ALL);
+        assert_eq!(caps("macos", None).solo_combos, SoloCombo::ALL);
+        for session in [None, Some(SessionKind::X11), Some(SessionKind::XWayland), Some(SessionKind::Wayland)] {
+            assert!(caps("linux", session).solo_combos.is_empty(), "{session:?}");
+        }
         assert!(capabilities().toggle_command.ends_with("--toggle"));
         assert!(capabilities().home_toggle_command.ends_with(" --home-toggle"));
+    }
+
+    /// docs/dictation.md §39.5: what the core is told about this computer's keyboard.
+    #[test]
+    fn the_core_hears_which_keyboard_this_is() {
+        let keys = |host, solo_combos, altgr| Some(HostKeys { host, solo_combos, altgr });
+        assert_eq!(host_keys_for("windows", None, false), keys(KeyHost::Windows, true, false));
+        assert_eq!(host_keys_for("windows", None, true), keys(KeyHost::Windows, true, true), "a layout with AltGr");
+        assert_eq!(host_keys_for("macos", None, false), keys(KeyHost::Macos, true, false));
+        for session in [None, Some(SessionKind::X11), Some(SessionKind::XWayland)] {
+            assert_eq!(host_keys_for("linux", session, true), keys(KeyHost::X11, false, true), "{session:?}");
+        }
+        assert_eq!(host_keys_for("linux", Some(SessionKind::Wayland), false), keys(KeyHost::Wayland, false, false));
+        assert_eq!(host_keys_for("android", None, false), None);
+        // The recommended keys use a second key exactly where the status offers one.
+        for (os, session) in [("windows", None), ("macos", None), ("linux", Some(SessionKind::X11)), ("linux", Some(SessionKind::Wayland))] {
+            let offered = !capabilities_for(os, session, |_| String::new()).solo_combos.is_empty();
+            assert_eq!(host_keys_for(os, session, false).map(|h| h.solo_combos), Some(offered), "{os} {session:?}");
+        }
+    }
+
+    /// docs/dictation.md §39.4: the translation's and the question's chords are registered after the
+    /// four before them and give way to them; the home chord gives way to both.
+    #[test]
+    fn a_mode_chord_is_refused_when_it_is_another_chord() {
+        let chords = Chords {
+            hotkey: "Ctrl+Alt+Space".into(),
+            edit_hotkey: Some("Ctrl+Alt+E".into()),
+            copy_last_hotkey: Some("Ctrl+Alt+C".into()),
+            learn_hotkey: Some("Ctrl+Alt+L".into()),
+            translate_hotkey: Some("Ctrl+Alt+Y".into()),
+            ask_hotkey: Some("Ctrl+Alt+Q".into()),
+            home_hotkey: Some("Ctrl+Alt+H".into()),
+            ..Chords::default()
+        };
+        assert_eq!((translate_conflict(&chords), ask_conflict(&chords), home_conflict(&chords)), (None, None, None));
+        let refused = |chord: &str| Some(format!("{chord} 与另一个快捷键相同，未生效"));
+        for taken in ["alt+ctrl+space", "Ctrl+Alt+E", "Ctrl+Alt+C", "Ctrl+Alt+L"] {
+            assert_eq!(translate_conflict(&Chords { translate_hotkey: Some(taken.into()), ..chords.clone() }), refused(taken));
+            assert_eq!(ask_conflict(&Chords { ask_hotkey: Some(taken.into()), ..chords.clone() }), refused(taken));
+        }
+        let same = Chords { translate_hotkey: Some("Ctrl+Alt+Q".into()), ..chords.clone() };
+        assert_eq!((translate_conflict(&same), ask_conflict(&same)), (None, refused("Ctrl+Alt+Q")), "the first one registered keeps it");
+        for taken in ["Ctrl+Alt+Y", "Ctrl+Alt+Q"] {
+            assert_eq!(home_conflict(&Chords { home_hotkey: Some(taken.into()), ..chords.clone() }), refused(taken));
+        }
+        let none = Chords { hotkey: "Ctrl+Alt+Space".into(), ..Chords::default() };
+        assert_eq!((translate_conflict(&none), ask_conflict(&none)), (None, None), "none assigned");
+    }
+
+    /// docs/dictation.md §39.4: a second key turns the take the lone key started, and the lone key
+    /// is still what ends it: held all along, let go of at the end.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_second_key_turns_the_take_its_lone_key_started() {
+        use voltip_core::dictation::fakes;
+        let dir = tempfile::tempdir().unwrap();
+        let settings = Settings { relay_enabled: false, engines: fakes::fake_engines(), ..Settings::default() };
+        voltip_core::SettingsStore::new(dir.path()).save(&settings).unwrap();
+        // A question and a translation need an AI model.
+        let ports = fakes::ports_with(
+            Arc::new(fakes::FakeAudio::speech()),
+            Arc::new(fakes::FakeTranscriber::ok(fakes::FAKE_TRANSCRIPT)),
+            Some(Arc::new(fakes::FakeRefiner::ok("Hello, world."))),
+            Arc::new(fakes::FakeInjector::paste()),
+        );
+        let config = voltip_core::CoreConfig::new(dir.path().to_path_buf());
+        let bridge = Bridge::start_with(config, Arc::new(voltip_identity::MemorySecretStore::new()), ports).unwrap();
+        let registry = Arc::new(HotkeyRegistry::default());
+        let combos = ModeCombos { translate: Some(SoloCombo::RightShift), ask: Some(SoloCombo::Space) };
+        let sink = solo_sink(bridge.clone(), Arc::downgrade(&registry), SoloKey::RightAlt, combos);
+        let mut events = bridge.events();
+        let mut until = async |what: &str, pred: fn(&voltip_core::DictationStatus) -> bool| {
+            let wait = async {
+                loop {
+                    match events.recv().await.unwrap() {
+                        UiEvent::Dictation(status) if pred(&status) => return status,
+                        _ => {}
+                    }
+                }
+            };
+            tokio::time::timeout(std::time::Duration::from_secs(10), wait).await.unwrap_or_else(|_| panic!("{what}"))
+        };
+        sink(SoloEdge::Press);
+        let started = until("listening", |s| matches!(s.phase, DictationPhase::Listening { .. })).await;
+        assert_eq!(started.kind, TakeKind::Dictation);
+        // A key the settings do not assign says nothing.
+        sink(SoloEdge::Joined(SoloCombo::Comma));
+        sink(SoloEdge::Joined(SoloCombo::Space));
+        let asked = until("a question", |s| s.kind == TakeKind::Ask).await;
+        assert!(matches!(asked.phase, DictationPhase::Listening { .. }), "{asked:?}");
+        assert_eq!(asked.session, started.session, "the same recording");
+        assert!(!registry.held_is_empty() && registry.status().solo_pressed, "the lone key is still held");
+        sink(SoloEdge::Joined(SoloCombo::RightShift));
+        until("a translation", |s| s.kind == TakeKind::Translate).await;
+        sink(SoloEdge::Release);
+        until("recognised", |s| s.kind == TakeKind::Translate && matches!(s.phase, DictationPhase::Processing { .. })).await;
+        assert!(registry.held_is_empty() && !registry.status().solo_pressed);
+        bridge.shutdown();
+    }
+
+    /// docs/dictation.md §39.9: what the recorder's hook hears lands on the status while the page
+    /// records, the newest set of keys last; a late report changes nothing, and neither the
+    /// recorder nor anything it hears starts a take.
+    #[test]
+    fn the_recorder_s_keys_reach_the_page_only_while_it_records() {
+        let registry = HotkeyRegistry::default();
+        let published = Mutex::new(Vec::new());
+        let publish = |event: UiEvent| published.lock().push(event);
+        let solo = CapturedKeys::Solo { key: SoloKey::RightAlt };
+        assert_eq!(registry.captured(&publish, solo.clone()), None, "nobody records");
+        assert!(published.lock().is_empty());
+        registry.change(&publish, |st| {
+            st.capturing = true;
+            true
+        });
+        assert_eq!(registry.captured(&publish, solo.clone()).unwrap().captured, Some(solo));
+        let joined = CapturedKeys::SoloCombo { key: SoloKey::RightAlt, combo: SoloCombo::Space };
+        assert_eq!(registry.captured(&publish, joined.clone()).unwrap().captured, Some(joined));
+        // The recording ends: the rebuilt status has none of it.
+        let applied = registry.store_applied(&publish, HotkeyStatus::default(), false).unwrap();
+        assert_eq!((applied.capturing, applied.capture_hook, applied.captured), (false, false, None));
+        assert_eq!(registry.captured(&publish, CapturedKeys::Solo { key: SoloKey::Fn }), None);
+        assert_eq!(published.lock().len(), 4);
+    }
+
+    /// A chord as the recorder writes it is the chord the settings hold: the core parses it and
+    /// shows it with the same words.
+    #[test]
+    fn a_recorded_chord_is_one_the_core_accepts() {
+        use voltip_platform::key_recorder::{KeyRecorder, RecordKey};
+        for (vk, name) in [(0x59, "Y"), (0x20, "Space"), (0x74, "F5"), (0x31, "1"), (0xBC, "Comma"), (0x25, "ArrowLeft")] {
+            let mut recorder = KeyRecorder::new(&[]);
+            for code in [0xA2, 0xA4, vk] {
+                recorder.down(RecordKey::windows(code));
+            }
+            let Some(CapturedKeys::Chord { hotkey }) = recorder.up(&RecordKey::windows(vk)).captured else { panic!("{name}") };
+            assert_eq!(hotkey, format!("Ctrl+Alt+{name}"));
+            assert_eq!(Hotkey::parse(&hotkey).unwrap().display(), hotkey);
+        }
     }
 
     /// docs/dictation.md §36: the home chord, registered after the other four, is refused when it
@@ -1247,6 +1568,7 @@ mod tests {
             copy_last_hotkey: Some("Ctrl+Shift+V".into()),
             learn_hotkey: Some("Ctrl+Alt+L".into()),
             home_hotkey: Some(home.into()),
+            ..Chords::default()
         };
         for taken in ["Ctrl+Alt+Space", "alt+ctrl+space", "Ctrl+Alt+E", "Ctrl+Shift+V", "control + alt + l"] {
             assert_eq!(home_conflict(&chords(taken)), Some(format!("{taken} 与另一个快捷键相同，未生效")), "{taken}");
@@ -1322,15 +1644,23 @@ mod tests {
         let settings = Settings { hotkey: "Ctrl+Alt+Space".into(), edit_hotkey: None, solo_key: Some(SoloKey::RightCtrl), ..Settings::default() };
         assert_eq!(
             Chords::from(&settings),
-            Chords {
-                hotkey: "Ctrl+Alt+Space".into(),
-                edit_hotkey: None,
-                solo_key: Some(SoloKey::RightCtrl),
-                copy_last_hotkey: None,
-                learn_hotkey: None,
-                home_hotkey: None
-            }
+            Chords { hotkey: "Ctrl+Alt+Space".into(), edit_hotkey: None, solo_key: Some(SoloKey::RightCtrl), ..Chords::default() }
         );
+        // docs/dictation.md §39.4: the keys of the translation and the question likewise.
+        let settings = Settings {
+            translate_hotkey: Some("Ctrl+Alt+Y".into()),
+            ask_hotkey: Some("Ctrl+Alt+Q".into()),
+            translate_combo: Some(SoloCombo::RightShift),
+            ask_combo: Some(SoloCombo::Space),
+            ..settings
+        };
+        let chords = Chords::from(&settings);
+        assert_eq!((chords.translate_hotkey.as_deref(), chords.ask_hotkey.as_deref()), (Some("Ctrl+Alt+Y"), Some("Ctrl+Alt+Q")));
+        assert_eq!(chords.combos, ModeCombos { translate: Some(SoloCombo::RightShift), ask: Some(SoloCombo::Space) });
+        assert!(matches!(
+            joined_command(TakeKind::Ask),
+            UiCommand::HotkeyEdge { pressed: true, chorded: false, purpose: TakeKind::Dictation, joined: Some(TakeKind::Ask), source: EdgeSource::Hotkey, .. }
+        ));
         // docs/dictation.md §36: the home chord comes from the settings like the others.
         let settings = Settings { home_hotkey: Some("Ctrl+Alt+H".into()), ..settings };
         assert_eq!(Chords::from(&settings).home_hotkey.as_deref(), Some("Ctrl+Alt+H"));

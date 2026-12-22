@@ -5,8 +5,11 @@
 //!
 //! A chord is held by its key (the `Space` of `Ctrl+Alt+Space`): the global-shortcut plugin ends
 //! a hold when that key goes up, so that is the key whose state counts. Names are the canonical
-//! ones of `voltip_core::Hotkey` (`A`, `5`, `/`, `Space`, `F5`, `ArrowUp`, …); one this table does
-//! not know is not looked up at all, and the shell then leaves the take alone.
+//! ones of `voltip_core::Hotkey` (`A`, `5`, `Space`, `F5`, `ArrowUp`, …), a punctuation key by its
+//! character or by the name the settings page records (`/` and `Slash`); one this table does not
+//! know is not looked up at all, and the shell then leaves the take alone.
+//!
+//! The same tables read backwards name the key the shell's recorder saw (docs/dictation.md §39.9).
 
 use crate::solo_key::{SoloKey, WindowsButton, macos_button, macos_modifier, windows_button, windows_vk as solo_windows_vk, x11_button, x11_keycode};
 
@@ -17,6 +20,75 @@ pub enum HeldKey {
     Solo(SoloKey),
     /// A chord's non-modifier key, by its canonical name.
     Chord(String),
+}
+
+/// The punctuation keys: the name the settings page records one by (its `KeyboardEvent.code`), and
+/// its character on the US layout.
+const PUNCTUATION: [(&str, char); 11] = [
+    ("Slash", '/'),
+    ("Minus", '-'),
+    ("Equal", '='),
+    ("BracketLeft", '['),
+    ("BracketRight", ']'),
+    ("Backslash", '\\'),
+    ("Semicolon", ';'),
+    ("Quote", '\''),
+    ("Comma", ','),
+    ("Period", '.'),
+    ("Backquote", '`'),
+];
+
+/// The named keys that are neither a character nor a function key.
+const NAMED: [&str; 19] = [
+    "Space",
+    "Enter",
+    "Tab",
+    "Escape",
+    "Backspace",
+    "Delete",
+    "Insert",
+    "Home",
+    "End",
+    "PageUp",
+    "PageDown",
+    "ArrowUp",
+    "ArrowDown",
+    "ArrowLeft",
+    "ArrowRight",
+    "CapsLock",
+    "ScrollLock",
+    "Pause",
+    "PrintScreen",
+];
+
+/// Every key a chord can be made with, as the settings page's recorder writes it.
+fn chord_keys() -> impl Iterator<Item = String> {
+    ('A'..='Z')
+        .chain('0'..='9')
+        .map(String::from)
+        .chain(PUNCTUATION.iter().map(|(name, _)| (*name).to_owned()))
+        .chain(NAMED.iter().map(|name| (*name).to_owned()))
+        .chain((1..=24).map(|n| format!("F{n}")))
+}
+
+/// The chord key behind a Windows virtual-key code, as the settings page's recorder writes it.
+pub fn windows_chord_key(vk: u16) -> Option<String> {
+    chord_keys().find(|name| chord_windows_vk(name) == Some(vk))
+}
+
+/// The chord key behind a macOS `kVK_*` code.
+pub fn macos_chord_key(code: u16) -> Option<String> {
+    chord_keys().find(|name| chord_macos_code(name) == Some(code))
+}
+
+/// The chord key behind one X11 key, by its row of the server's keyboard mapping: a letter in
+/// either case, a digit on whichever level the layout has it (French digits need Shift), as the
+/// chord's grab finds the key again by that keysym.
+pub fn x11_chord_key(keysyms: &[u32]) -> Option<String> {
+    keysyms.iter().find_map(|sym| {
+        let sym = if (0x61..=0x7A).contains(sym) { sym - 0x20 } else { *sym };
+        chord_keys().find(|name| chord_x11_keysym(name) == Some(sym))
+    })
 }
 
 /// `GetAsyncKeyState`'s virtual-key code for `key` (Windows): the solo keys' own codes, the mouse
@@ -78,8 +150,11 @@ fn chord_windows_vk(name: &str) -> Option<u16> {
     })
 }
 
-/// The one character of a single-character key name.
+/// The character of a key named by one: itself, or a punctuation key's.
 fn single_char(name: &str) -> Option<char> {
+    if let Some((_, c)) = PUNCTUATION.iter().find(|(code, _)| *code == name) {
+        return Some(*c);
+    }
     let mut chars = name.chars();
     match (chars.next(), chars.next()) {
         (Some(c), None) => Some(c),
@@ -265,36 +340,45 @@ mod tests {
         HeldKey::Chord(key.to_owned())
     }
 
-    /// Every key name `voltip_core::Hotkey` writes for a chord a recorder can produce.
+    /// Every key name a recorder can produce.
     fn chord_keys() -> Vec<String> {
-        let mut keys: Vec<String> = ('A'..='Z').chain('0'..='9').map(String::from).collect();
-        keys.extend(["/", "-", "=", "[", "]", "\\", ";", "'", ",", ".", "`"].map(String::from));
-        keys.extend(
-            [
-                "Space",
-                "Enter",
-                "Tab",
-                "Escape",
-                "Backspace",
-                "Delete",
-                "Insert",
-                "Home",
-                "End",
-                "PageUp",
-                "PageDown",
-                "ArrowUp",
-                "ArrowDown",
-                "ArrowLeft",
-                "ArrowRight",
-                "CapsLock",
-                "ScrollLock",
-                "Pause",
-                "PrintScreen",
-            ]
-            .map(String::from),
-        );
-        keys.extend((1..=24).map(|n| format!("F{n}")));
-        keys
+        super::chord_keys().collect()
+    }
+
+    /// The settings page records a punctuation key by its code name and an imported or hand-written
+    /// chord may hold its character: both are the same key.
+    #[test]
+    fn a_punctuation_key_reads_by_its_name_and_by_its_character() {
+        for (name, character) in PUNCTUATION {
+            let (name, character) = (chord(name), chord(&character.to_string()));
+            assert!(windows_vk(&name).is_some(), "{name:?}");
+            assert_eq!(windows_vk(&name), windows_vk(&character), "{name:?}");
+            assert_eq!(macos_key(&name), macos_key(&character), "{name:?}");
+            assert_eq!(x11_key(&name), x11_key(&character), "{name:?}");
+        }
+    }
+
+    #[test]
+    fn a_recorded_code_names_its_chord_key_on_every_platform() {
+        for name in chord_keys() {
+            let key = chord(&name);
+            assert_eq!(windows_vk(&key).and_then(windows_chord_key).as_deref(), Some(name.as_str()));
+            match macos_key(&key) {
+                Some(MacosKey::Key(code)) => assert_eq!(macos_chord_key(code).as_deref(), Some(name.as_str())),
+                other => assert_eq!(other, None, "{name}"),
+            }
+            match x11_key(&key) {
+                Some(X11Key::Keysym(sym)) => assert_eq!(x11_chord_key(&[sym]).as_deref(), Some(name.as_str())),
+                other => panic!("{name}: {other:?}"),
+            }
+        }
+        assert_eq!(windows_chord_key(0xA2), None, "a modifier");
+        assert_eq!(windows_chord_key(0x61), None, "the numeric keypad's 1");
+        assert_eq!(macos_chord_key(0x3A), None);
+        assert_eq!(x11_chord_key(&[0x79, 0x59]).as_deref(), Some("Y"));
+        assert_eq!(x11_chord_key(&[0x26, 0x31, 0xB9]).as_deref(), Some("1"), "the French top row");
+        assert_eq!(x11_chord_key(&[0xFF9C, 0xFFB1]), None, "the numeric keypad's 1");
+        assert_eq!(x11_chord_key(&[]), None);
     }
 
     #[test]

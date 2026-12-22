@@ -103,6 +103,25 @@ describe("useChordRecorder", () => {
     });
   });
 
+  it("docs/dictation.md §39.9: a key without a code neither joins the chord nor ends the recording", async () => {
+    // On Windows the recording hook taps an unassigned key (0xE8) while a lone modifier is held,
+    // and the page hears that tap with an empty `code`.
+    const { onCommit, onReject, button } = mount();
+    fireEvent.click(button);
+    key("keydown", "AltRight");
+    key("keydown", "");
+    key("keyup", "");
+    expect(button.dataset.recording).toBe("true");
+    expect(button.dataset.preview).toBe("Alt");
+    key("keydown", "KeyD");
+    key("keyup", "KeyD");
+    expect(onReject).not.toHaveBeenCalled();
+    expect(onCommit).toHaveBeenCalledWith("Alt+D");
+    await act(async () => {
+      await Promise.resolve();
+    });
+  });
+
   it("regression: losing the window cancels the recording so the hotkey is never left suspended", async () => {
     const { backend, button } = mount();
     fireEvent.click(button);
