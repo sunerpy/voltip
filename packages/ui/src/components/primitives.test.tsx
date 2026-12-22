@@ -57,7 +57,8 @@ describe("Lamp / LampText / Badge / Chip", () => {
     );
     expect(screen.getByRole("img", { name: "就绪" })).toHaveClass("bg-ok");
     expect(container.querySelector('[data-tone="idle"]')).toHaveClass("border-fg-subtle");
-    expect(container.querySelector('[data-tone="off"]')).toHaveClass("bg-border");
+    // regression: in the colour of a hairline the dot of 未启用 could not be seen.
+    expect(container.querySelector('[data-tone="off"]')).toHaveClass("bg-fg-subtle");
     render(
       <LampText tone="ok" readout="127.0.0.1:47823" mono pulse size="sm">
         运行中

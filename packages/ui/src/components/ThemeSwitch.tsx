@@ -28,7 +28,7 @@ const GLYPH: Record<ThemeChoice, IconName> = {
   light: "sun",
   dark: "moon",
   warm: "paper",
-  graphite: "gauge",
+  graphite: "carbon",
 };
 
 export interface ThemeSwitchProps {

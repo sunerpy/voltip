@@ -18,7 +18,7 @@ const TONE_CLASS: Record<LampTone, string> = {
   accent: "bg-accent-fill",
   neutral: "bg-fg",
   idle: "bg-transparent border-[1.5px] border-fg-subtle",
-  off: "bg-border",
+  off: "bg-fg-subtle",
 };
 
 /** 8 px status dot. Green is reserved for this component (R-UI-4). */

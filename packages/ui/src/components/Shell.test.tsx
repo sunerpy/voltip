@@ -276,6 +276,28 @@ describe("Sidebar on macOS", () => {
 });
 
 describe("ThemeSwitch", () => {
+  it("regression: every choice has a glyph of its own, and none is another item's of the sidebar", () => {
+    // 石墨 had the gauge of 今日用量, which stands in the same column.
+    const { container, rerender } = render(<ThemeSwitch value="system" onChange={vi.fn()} />);
+    const glyphs = THEME_CHOICES.map((choice) => {
+      rerender(<ThemeSwitch value={choice} onChange={vi.fn()} />);
+      return container.querySelector("button svg")?.getAttribute("data-icon");
+    });
+    expect(new Set(glyphs).size).toBe(THEME_CHOICES.length);
+    for (const taken of [
+      "gauge",
+      "home",
+      "history",
+      "book",
+      "sliders",
+      "cpu",
+      "phone",
+      "chat",
+      "settings",
+    ])
+      expect(glyphs).not.toContain(taken);
+  });
+
   it("is a square footer button whose menu, above it, lists every choice and picks one", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
