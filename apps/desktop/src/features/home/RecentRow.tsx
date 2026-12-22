@@ -354,7 +354,7 @@ function StarButton({ entry, onStar }: { entry: HistoryEntry; onStar: () => void
     <IconButton
       icon="star"
       size={28}
-      label={t(entry.starred ? "home.recent.unstar" : "home.recent.star")}
+      label={t(entry.starred ? "history.unstar" : "history.star")}
       aria-pressed={entry.starred}
       className={entry.starred ? "text-warning! [&_svg]:fill-current" : undefined}
       onClick={onStar}
@@ -527,7 +527,7 @@ export function RecentRow({
                     {
                       kind: "action",
                       id: "star",
-                      label: t(entry.starred ? "home.recent.unstar" : "home.recent.star"),
+                      label: t(entry.starred ? "history.unstar" : "history.star"),
                       icon: "star",
                     },
                     ...(canPolish

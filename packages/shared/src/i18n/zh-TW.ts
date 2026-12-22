@@ -194,7 +194,8 @@ export const zhTW: Messages = {
         ollama: "Ollama",
         custom: "自訂介面",
       },
-      waitingMic: "等待麥克風",
+      waitingMic: "正在開啟麥克風",
+      waitingSystem: "正在準備系統音訊",
       /** `hold_or_toggle` (docs/dictation.md §13): a short press locked the take. */
       lockedHint: "已鎖定 · 再按一次結束",
       /** `live_inject` (§12): committed sentences already typed into the front app. */
@@ -333,10 +334,10 @@ export const zhTW: Messages = {
     idle: "就緒",
     listening: "正在錄音… {elapsed}",
     stage: {
-      transcribing: "辨識中…",
+      transcribing: "正在辨識…",
       finalizing: "補齊最後一句…",
-      refining: "潤飾中…",
-      inserting: "插入中…",
+      refining: "正在潤飾…",
+      inserting: "正在插入…",
       /** docs/dictation.md §36: a home take's command is with Home Assistant. */
       commanding: "正在交給 Home Assistant…",
     },
@@ -414,7 +415,7 @@ export const zhTW: Messages = {
     /** Voice edit (docs/dictation.md §19): the phase line of an edit take. */
     edit: {
       listening: "正在聽編輯指令… {elapsed}",
-      refining: "改寫中…",
+      refining: "正在改寫…",
       donePaste: "已取代 {n} 字 · {via}",
       doneClipboard: "改寫結果已複製 {n} 字 · {via}",
       refineTruncatedReason: "結果超出輸出長度上限。請嘗試降低思考強度、調高最大輸出或改用其他模型",
@@ -423,7 +424,7 @@ export const zhTW: Messages = {
     /** A translation (docs/dictation.md §39.2): its phase line, and why nothing came of it. */
     translate: {
       listening: "正在聽要翻譯的內容… {elapsed}",
-      refining: "翻譯中…",
+      refining: "正在翻譯…",
       doneSuffix: " · 已翻譯",
       empty: "沒有得到譯文",
       tooLong: "文字過長，內建服務無法翻譯",
@@ -883,11 +884,17 @@ export const zhTW: Messages = {
       finish: { again: "再按一下結束", release: "放開結束", click: "點一下結束" },
       source: "錄音來源",
       openSpeech: "開啟「語音模型」",
-      writesTo: "寫到 {app}",
       complete: "完成",
-      opening: "正在開啟麥克風…",
-      speak: "請說話，文字會即時顯示在這裡。",
-      speakLater: "請說話，結束後顯示辨識結果。",
+      voice: {
+        opening: "正在開啟麥克風…",
+        live: "請說話，文字會即時顯示在這裡。",
+        later: "請說話，結束後顯示辨識結果。",
+      },
+      system: {
+        opening: "正在準備系統音訊…",
+        live: "正在錄製系統音訊，文字會即時顯示在這裡。",
+        later: "正在錄製系統音訊，結束後顯示辨識結果。",
+      },
     },
     modes: {
       talk: {
@@ -972,9 +979,6 @@ export const zhTW: Messages = {
       readyDetailLocal: "{source}、快速鍵和本機模型已就緒",
     },
     button: {
-      stop: "停止",
-      start: "開始聽寫",
-      processing: "處理中…",
       processingTitle: "上一段錄音仍在處理，請稍候",
     },
     mic: {
@@ -1014,7 +1018,7 @@ export const zhTW: Messages = {
       today: "今天",
       week: "本週",
       month: "本月",
-      total: "總計",
+      total: "累計",
       saved: "節省 {time}",
     },
     recent: {
@@ -1027,8 +1031,6 @@ export const zhTW: Messages = {
       paste: "貼上到上一個視窗",
       polish: "重新潤飾",
       polishWith: "重新潤飾（{preset}）",
-      star: "收藏",
-      unstar: "取消收藏",
       more: "更多操作",
       history: "在歷史紀錄中開啟",
       app: "來源應用程式",

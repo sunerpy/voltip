@@ -91,8 +91,10 @@ export interface PillProps {
    *  current one dimmed; up to four lines of it, or the tail of one (`look.text`). */
   live?: PillLiveCaption;
   /** `listening` only: the device has not delivered samples yet — the timer parks at 00:00 and
-   *  the capsule says that it waits for the microphone. */
+   *  the capsule says that the microphone is being opened. */
   waiting?: boolean;
+  /** What it says instead when the take records something else. */
+  waitingText?: string;
   /** `listening` only (docs/dictation.md §13): a short press locked the take — a lock mark replaces
    *  the icon and says the next press stops. */
   locked?: boolean;
@@ -596,6 +598,7 @@ function Capsule({
   tag,
   readout,
   waiting = false,
+  waitingText,
   locked = false,
   polishing = false,
   history,
@@ -679,9 +682,9 @@ function Capsule({
               <span
                 className="min-w-0 truncate text-pill-muted"
                 style={{ fontSize: size.small }}
-                title={t("ui.pill.waitingMic")}
+                title={waitingText ?? t("ui.pill.waitingMic")}
                 data-testid="pill-waiting">
-                {t("ui.pill.waitingMic")}
+                {waitingText ?? t("ui.pill.waitingMic")}
               </span>
             ) : (
               <LevelWave

@@ -21,6 +21,7 @@ import {
   presetRefLabel,
   sceneLabel,
   segmentsDoneLabel,
+  stopKeys,
   switchRefusedText,
   takeFailureText,
   takeKindLabel,
@@ -44,12 +45,11 @@ import {
   useUiState,
 } from "@voltip/ui";
 import { type ReactNode, useState } from "react";
-import { useChosenMicrophone } from "../features/audio/useMicrophoneTest";
 import { useStageNow, useTickingNow } from "../features/dictation/useDictation";
 import { useOverlayWindowState } from "../features/overlay/useOverlayWindowState";
 import { usePillDrag } from "../features/overlay/usePillDrag";
 import { type PillExtentView, usePillExtent } from "../features/overlay/usePillExtent";
-import { stopKeyCaps, usePressHint } from "../features/overlay/usePressHint";
+import { usePressHint } from "../features/overlay/usePressHint";
 import { useSwitchRefusal } from "../features/overlay/useSwitchRefusal";
 import { useAppearance } from "../app/appearance";
 import { pasteToast } from "../features/history/paste";
@@ -590,8 +590,7 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
   const pill = current === LIVE_STATE ? takePill(view) : undefined;
   const listening = pill !== undefined && dictation.phase.phase === "listening";
   const refused = useSwitchRefusal(backend, dictation);
-  // While the recorder is open the core broadcasts its levels through the same meter channel.
-  const history = useLevels(listening, useChosenMicrophone());
+  const history = useLevels(listening);
   const now = useTickingNow(listening);
   const stageNow = useStageNow(pill !== undefined && dictation.phase.phase === "processing");
   const hinted = usePressHint(uiState);
@@ -751,7 +750,7 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
                     }),
               }
         }
-        stopKey={hinted ? stopKeyCaps(uiState, t) : undefined}
+        stopKey={hinted ? stopKeys(uiState, t) : undefined}
         onStop={() => {
           void backend.invoke("dictation_stop");
         }}
@@ -774,6 +773,7 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
                 : undefined
         }
         waiting={phase.phase === "listening" && !phase.ready}
+        waitingText={dictation.source === "system" ? t("ui.pill.waitingSystem") : undefined}
         // docs/dictation.md §13: a short press under hold_or_toggle locked the take.
         locked={phase.phase === "listening" && phase.locked}
         live={phase.phase === "listening" ? pillLiveCaption(phase.live, locale) : undefined}

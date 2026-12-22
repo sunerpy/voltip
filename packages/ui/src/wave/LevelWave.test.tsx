@@ -226,9 +226,11 @@ describe("the levels a waveform draws", () => {
       );
     };
 
-  it("useLevels follows the meter while active and forgets it afterwards", async () => {
+  it("useLevels follows the take that records while active and forgets it afterwards", async () => {
     vi.useRealTimers();
     const backend = new MockBackend();
+    const microphone = vi.spyOn(backend, "meter");
+    await backend.invoke("dictation_start");
     const view = renderHook(({ active }) => useLevels(active), {
       wrapper: wrapper(backend),
       initialProps: { active: false },
@@ -245,12 +247,15 @@ describe("the levels a waveform draws", () => {
       expect(backend.activeMeters()).toBe(0);
     });
     expect(history.points).toHaveLength(0);
+    // It listens to the recorder; a meter of its own could open the microphone.
+    expect(microphone).not.toHaveBeenCalled();
+    await backend.invoke("dictation_cancel");
   });
 
-  it("useLevels stays quiet when the meter cannot start", async () => {
+  it("useLevels stays quiet when the levels cannot be had", async () => {
     vi.useRealTimers();
     const backend = new MockBackend();
-    vi.spyOn(backend, "meter").mockRejectedValue(new Error("no input"));
+    vi.spyOn(backend, "takeLevels").mockRejectedValue(new Error("no input"));
     const view = renderHook(() => useLevels(true), { wrapper: wrapper(backend) });
     await act(async () => {
       await Promise.resolve();

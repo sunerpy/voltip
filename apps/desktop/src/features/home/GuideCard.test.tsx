@@ -1,6 +1,8 @@
+import { defaultOverlayStyle, defaultRecordingSettings } from "@voltip/shared";
 import {
   MOCK_ASR_MS,
   MOCK_DICTATION_DWELL_MS,
+  MOCK_METER_INTERVAL_MS,
   MOCK_MIC_READY_MS,
   MOCK_REFINE_MS,
 } from "@voltip/shared/mock";
@@ -173,7 +175,7 @@ describe("the guide card", () => {
       });
       const text = screen.getByTestId("home-live-text");
       expect(text).toHaveTextContent("正在打开麦克风…");
-      expect(screen.getByTestId("home-live-app")).toHaveTextContent("写到 VS Code");
+      expect(screen.getByTestId("home-live-app")).toHaveTextContent("写入 VS Code");
       expect(screen.getByTestId("home-mic-caption")).toHaveTextContent("松开结束");
       // Held, a press finishes nothing: 完成 names no key.
       expect(screen.getByTestId("home-finish").querySelector("kbd")).toBeNull();
@@ -193,5 +195,79 @@ describe("the guide card", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  // A take of the computer's sound alone drew a flat line here, as if nothing were heard: the page
+  // did not read its levels, since a meter could open the microphone. The recorder reports them for
+  // every source, and a meter of takes opens nothing.
+  it("regression: a take of system audio alone shows how loud it is, and opens no microphone", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
+    try {
+      const backend = new MockBackend({
+        now: () => Date.now(),
+        settings: { recording: { ...defaultRecordingSettings(), source: "system" } },
+      });
+      const microphone = vi.spyOn(backend, "meter");
+      renderApp({ backend });
+      await ready();
+      await user.click(screen.getByTestId("home-start"));
+      expect(backend.peek().dictation.source).toBe("system");
+      const live = within(screen.getByTestId("home-live"));
+      expect(live.getByTestId("home-live-text")).toHaveTextContent("正在准备系统音频…");
+      await waitFor(() => {
+        expect(live.getByTestId("level-wave")).toHaveAttribute("data-active");
+      });
+      const ring = () =>
+        Number(
+          /scale\(([\d.]+)\)/.exec(
+            screen.getByTestId("home-stop").querySelector<HTMLElement>("[data-ring]")?.style
+              .transform ?? "",
+          )?.[1],
+        );
+      const resting = ring();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MOCK_MIC_READY_MS + MOCK_METER_INTERVAL_MS * 3);
+      });
+      expect(ring()).toBeGreaterThan(resting);
+      // Nobody is asked to talk: what is recorded is what the computer plays.
+      expect(live.getByTestId("home-live-text")).toHaveTextContent(/^正在录制系统音频，/);
+      expect(microphone).not.toHaveBeenCalled();
+      await user.click(live.getByTestId("home-cancel"));
+      await waitFor(() => {
+        expect(backend.activeMeters()).toBe(0);
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("the wave is drawn in the waveform and the colour chosen for the pill, and changes with them", async () => {
+    const look = { ...defaultOverlayStyle(), wave: "echo" as const, color: "purple" };
+    const { backend } = renderApp({ mock: { settings: { overlay_style: look } } });
+    await ready();
+    await act(async () => {
+      await backend.invoke("dictation_start");
+    });
+    const wave = within(screen.getByTestId("home-live")).getByTestId("level-wave");
+    expect(wave).toHaveAttribute("data-wave", "echo");
+    expect(wave).toHaveAttribute("data-color", "purple");
+    await act(async () => {
+      await backend.invoke("settings_set_overlay_style", {
+        style: { ...look, wave: "aurora" as const, color: "#12ab34" },
+      });
+    });
+    expect(wave).toHaveAttribute("data-wave", "aurora");
+    expect(wave).toHaveAttribute("data-color", "#12ab34");
+    // A colour this version does not know is the mode's own, as on the pill.
+    await act(async () => {
+      await backend.invoke("settings_set_overlay_style", {
+        style: { ...look, color: "teal" },
+      });
+    });
+    expect(wave).toHaveAttribute("data-color", "mode");
+    await act(async () => {
+      await backend.invoke("dictation_cancel");
+    });
   });
 });

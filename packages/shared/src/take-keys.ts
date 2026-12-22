@@ -1,5 +1,6 @@
-// The keys that start a take, a translation and a question as the home page shows them
-// (docs/dictation.md §13, §39.4): only the ones that work now, never a key the system refused.
+// The keys that start a take, a translation and a question, and the one that ends a take, as the
+// home page and the pill show them (docs/dictation.md §13, §39.4): only the ones that work now,
+// never a key the system refused.
 import type { TFunction } from "./i18n";
 import type { HotkeyStatus, Settings, UiState } from "./schema";
 import { soloKeyLabel } from "./settings-values";
@@ -21,16 +22,15 @@ function chordCaps(chord: string): KeyCaps {
   return chord.split("+").filter((key) => key.length > 0);
 }
 
+type KeyState = Pick<UiState, "hotkey" | "identity"> & {
+  settings: Pick<
+    Settings,
+    "hotkey" | "solo_key" | "translate_combo" | "ask_combo" | "translate_hotkey" | "ask_hotkey"
+  >;
+};
+
 /** Before the shell has reported nothing is known to be wrong with a key, so it is shown. */
-export function takeKeys(
-  state: Pick<UiState, "hotkey" | "identity"> & {
-    settings: Pick<
-      Settings,
-      "hotkey" | "solo_key" | "translate_combo" | "ask_combo" | "translate_hotkey" | "ask_hotkey"
-    >;
-  },
-  t: TFunction,
-): TakeKeys {
+export function takeKeys(state: KeyState, t: TFunction): TakeKeys {
   const { settings, hotkey: status, identity } = state;
   const lone =
     settings.solo_key !== null && status.solo_error === undefined && status.solo_loss === undefined
@@ -58,4 +58,24 @@ export function takeKeys(
     ...(translate === undefined ? {} : { translate }),
     ...(ask === undefined ? {} : { ask }),
   };
+}
+
+type TakeState = Pick<UiState, "dictation"> & { settings: Pick<Settings, "activation"> };
+
+/** Whether the take that records goes on after its key was let go, so that another press ends it
+ *  (docs/dictation.md §13). A take from a phone ends on the phone. */
+export function takeEndsOnPress({ dictation, settings }: TakeState): boolean {
+  const { phase, remote } = dictation;
+  return (
+    phase.phase === "listening" &&
+    remote === undefined &&
+    (phase.locked || settings.activation === "toggle")
+  );
+}
+
+/** The key whose press ends the take that records: the key that starts a take ends every one
+ *  (docs/dictation.md §39.4), whatever the take is for. Absent when no press ends it, or no key
+ *  works. */
+export function stopKeys(state: KeyState & TakeState, t: TFunction): KeyCaps | undefined {
+  return takeEndsOnPress(state) ? takeKeys(state, t).talk : undefined;
 }

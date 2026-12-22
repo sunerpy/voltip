@@ -7,14 +7,14 @@ import {
 } from "@voltip/shared";
 import {
   Button,
-  LevelHistory,
   useBackend,
   useI18n,
+  useLevels,
   useServiceUsage,
   useUiState,
   useUsageNow,
 } from "@voltip/ui";
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { useAppearance } from "../app/appearance";
 import { SPEECH_ROUTE, useRouter } from "../app/router";
 import { useRecordingSource } from "../features/audio/RecordingSource";
@@ -50,12 +50,10 @@ export function Home() {
     ? (dictation.status.source ?? source.recording.source)
     : source.recording.source;
   const usesMicrophone = input !== "system";
-  // The microphone stays closed while idle: it is metered during a take alone (the recorder's own
-  // frames), and in the test of the services' panel. A take of the computer's sound must not open
-  // it either.
-  const [history] = useState(() => new LevelHistory());
-  const metered = usesMicrophone && listening;
-  const meter = useAudioMeter(metered, useChosenMicrophone(), history);
+  // What the take hears comes from its recorder, whichever source it records. The page opens no
+  // microphone: only the test in the services' panel does.
+  const history = useLevels(listening);
+  const meter = useAudioMeter(false, useChosenMicrophone());
   const engines = state.engines;
   const reported = enginesReported(engines);
 
@@ -164,7 +162,6 @@ export function Home() {
         source={source}
         sourceLocked={!reported || busy}
         history={history}
-        metered={metered}
         problem={problem}
         readiness={readiness}
         compact={compact}

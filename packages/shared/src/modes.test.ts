@@ -577,7 +577,7 @@ describe("what the takes and their entries are called", () => {
       takePhaseLabel({ phase, kind }, 5_000).text;
     expect(line(listening, "translate")).toBe("正在听要翻译的内容… 00:05");
     expect(line(listening, "ask")).toBe("正在听问题… 00:05");
-    expect(line(refining, "translate")).toBe("翻译中…");
+    expect(line(refining, "translate")).toBe("正在翻译…");
     expect(line(refining, "ask")).toBe("正在生成回答…");
     expect(line({ phase: "replied", question: "q", text: "a", truncated: false }, "ask")).toBe(
       "已回答",

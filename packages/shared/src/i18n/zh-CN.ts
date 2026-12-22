@@ -193,7 +193,8 @@ export const zhCN = {
         ollama: "Ollama",
         custom: "自定义接口",
       },
-      waitingMic: "等待麦克风",
+      waitingMic: "正在打开麦克风",
+      waitingSystem: "正在准备系统音频",
       /** `hold_or_toggle` (docs/dictation.md §13): a short press locked the take. */
       lockedHint: "已锁定 · 再按一次结束",
       /** `live_inject` (§12): committed sentences already typed into the front app. */
@@ -332,10 +333,10 @@ export const zhCN = {
     idle: "就绪",
     listening: "正在录音… {elapsed}",
     stage: {
-      transcribing: "识别中…",
+      transcribing: "正在识别…",
       finalizing: "补齐最后一句…",
-      refining: "润色中…",
-      inserting: "插入中…",
+      refining: "正在润色…",
+      inserting: "正在插入…",
       /** docs/dictation.md §36: a home take's command is with Home Assistant. */
       commanding: "正在交给 Home Assistant…",
     },
@@ -415,7 +416,7 @@ export const zhCN = {
     /** Voice edit (docs/dictation.md §19): the phase line of an edit take. */
     edit: {
       listening: "正在听编辑指令… {elapsed}",
-      refining: "改写中…",
+      refining: "正在改写…",
       donePaste: "已替换 {n} 字 · {via}",
       doneClipboard: "改写结果已复制 {n} 字 · {via}",
       refineTruncatedReason: "结果超出输出长度上限。请尝试降低思考强度、调高最大输出或换用其他模型",
@@ -424,7 +425,7 @@ export const zhCN = {
     /** A translation (docs/dictation.md §39.2): its phase line, and why nothing came of it. */
     translate: {
       listening: "正在听要翻译的内容… {elapsed}",
-      refining: "翻译中…",
+      refining: "正在翻译…",
       doneSuffix: " · 已翻译",
       empty: "没有得到译文",
       tooLong: "文字过长，内置服务无法翻译",
@@ -886,11 +887,19 @@ export const zhCN = {
       finish: { again: "再按一下结束", release: "松开结束", click: "点一下结束" },
       source: "录音来源",
       openSpeech: "打开「语音模型」",
-      writesTo: "写到 {app}",
       complete: "完成",
-      opening: "正在打开麦克风…",
-      speak: "请说话，文字会实时显示在这里。",
-      speakLater: "请说话，结束后显示识别结果。",
+      /** Before the first words of a take, and what to do meanwhile. */
+      voice: {
+        opening: "正在打开麦克风…",
+        live: "请说话，文字会实时显示在这里。",
+        later: "请说话，结束后显示识别结果。",
+      },
+      /** The same for a take of the computer's sound alone. */
+      system: {
+        opening: "正在准备系统音频…",
+        live: "正在录制系统音频，文字会实时显示在这里。",
+        later: "正在录制系统音频，结束后显示识别结果。",
+      },
     },
     /** The three things a take can be for. */
     modes: {
@@ -976,9 +985,6 @@ export const zhCN = {
       readyDetailLocal: "{source}、快捷键和本地模型已就绪",
     },
     button: {
-      stop: "停止",
-      start: "开始听写",
-      processing: "处理中…",
       processingTitle: "上一段录音仍在处理，请稍候",
     },
     mic: {
@@ -1019,7 +1025,7 @@ export const zhCN = {
       today: "今天",
       week: "本周",
       month: "本月",
-      total: "总计",
+      total: "累计",
       saved: "节省 {time}",
     },
     recent: {
@@ -1032,8 +1038,6 @@ export const zhCN = {
       paste: "粘贴到上一个窗口",
       polish: "重新润色",
       polishWith: "重新润色（{preset}）",
-      star: "收藏",
-      unstar: "取消收藏",
       more: "更多操作",
       history: "在历史记录中打开",
       app: "来源应用",

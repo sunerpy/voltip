@@ -1071,7 +1071,7 @@ describe("Onboarding wizard", () => {
         expect(backend.activeMeters()).toBe(1);
       });
       await user.click(screen.getByRole("button", { name: "停止" }));
-      expect(screen.getByText("识别中…")).toBeInTheDocument();
+      expect(screen.getByText("正在识别…")).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "处理中…" })).toBeDisabled();
       await act(async () => {
         await vi.advanceTimersByTimeAsync(MOCK_ASR_MS + MOCK_REFINE_MS);

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { zhT } from "./i18n";
 import { MockBackend } from "./mock-backend";
 import type { UiState } from "./schema";
-import { takeKeys } from "./take-keys";
+import { stopKeys, takeEndsOnPress, takeKeys } from "./take-keys";
 
 function keys(change: (state: UiState) => void) {
   const state = new MockBackend().peek();
@@ -73,5 +73,62 @@ describe("the keys a take is started with", () => {
         s.settings.ask_hotkey = "Ctrl+Alt+Q";
       }),
     ).toEqual({ talk: ["右 Alt"], ask: ["Ctrl", "Alt", "Q"] });
+  });
+});
+
+describe("the key that ends the take that records", () => {
+  /** A take that records, with `right_alt` as the lone key and Ctrl+Alt+Space as the chord. */
+  function recording(change: (state: UiState) => void = () => undefined) {
+    const state = new MockBackend().peek();
+    state.settings = {
+      ...state.settings,
+      hotkey: "Ctrl+Alt+Space",
+      solo_key: "right_alt",
+      activation: "toggle",
+    };
+    state.hotkey = { pressed: false, backend: "" };
+    state.dictation = {
+      session: 1,
+      kind: "dictation",
+      phase: { phase: "listening", started_at: 1, ready: true, locked: false },
+    };
+    change(state);
+    return { ends: takeEndsOnPress(state), keys: stopKeys(state, zhT.t) };
+  }
+
+  it("is the lone key while it is watched, else the chord, and none that does not work", () => {
+    expect(recording().keys).toEqual(["右 Alt"]);
+    const chord = ["Ctrl", "Alt", "Space"];
+    expect(recording((s) => (s.hotkey.solo_error = "no hook")).keys).toEqual(chord);
+    expect(recording((s) => (s.settings.solo_key = null)).keys).toEqual(chord);
+    const none = recording((s) => {
+      s.settings.solo_key = null;
+      s.hotkey.error = "taken";
+    });
+    // The take still goes on until something ends it; there is only no key to name.
+    expect(none).toEqual({ ends: true, keys: undefined });
+  });
+
+  it("ends a question and a translation too", () => {
+    expect(recording((s) => (s.dictation.kind = "ask")).keys).toEqual(["右 Alt"]);
+    expect(recording((s) => (s.dictation.kind = "translate")).keys).toEqual(["右 Alt"]);
+  });
+
+  it("is named for a take that goes on after the key: in press mode, or locked by a short press", () => {
+    const held = recording((s) => (s.settings.activation = "hold"));
+    expect(held).toEqual({ ends: false, keys: undefined });
+    const locked = recording((s) => {
+      s.settings.activation = "hold_or_toggle";
+      s.dictation.phase = { phase: "listening", started_at: 1, ready: true, locked: true };
+    });
+    expect(locked).toEqual({ ends: true, keys: ["右 Alt"] });
+  });
+
+  it("is not named for a take that a phone began, nor when nothing records", () => {
+    expect(recording((s) => (s.dictation.remote = "Pixel 8")).keys).toBeUndefined();
+    const over = recording((s) => {
+      s.dictation.phase = { phase: "processing", stage: "transcribing", started_at: 1 };
+    });
+    expect(over).toEqual({ ends: false, keys: undefined });
   });
 });

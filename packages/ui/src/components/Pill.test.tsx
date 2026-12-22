@@ -350,21 +350,21 @@ describe("Pill live preview (docs/dictation.md §11)", () => {
     const { rerender } = render(<Pill state="listening" readout="00:07" waiting />);
     expect(screen.getByRole("status")).toHaveTextContent("00:00");
     expect(screen.getByRole("status")).not.toHaveTextContent("00:07");
-    expect(screen.getByTestId("pill-waiting")).toHaveTextContent("等待麦克风");
+    expect(screen.getByTestId("pill-waiting")).toHaveTextContent("正在打开麦克风");
     rerender(<Pill state="listening" readout="00:07" />);
     expect(screen.queryByTestId("pill-waiting")).toBeNull();
     expect(screen.getByRole("status")).toHaveTextContent("00:07");
     rerender(
-      <Pill state="processing" label="识别中…" preview="把 fetchUser 改成 async，然后加上错误" />,
+      <Pill state="processing" label="正在识别…" preview="把 fetchUser 改成 async，然后加上错误" />,
     );
     expect(screen.getByTestId("pill-preview")).toHaveTextContent(
       "把 fetchUser 改成 async，然后加上错误",
     );
     expect(screen.getByTestId("pill-preview")).toHaveClass("text-pill-muted");
-    expect(screen.getByText("识别中…")).toBeInTheDocument();
+    expect(screen.getByText("正在识别…")).toBeInTheDocument();
     // An empty preview leaves the stage alone; the final result never shows a preview.
-    rerender(<Pill state="processing" label="识别中…" preview="" />);
-    expect(screen.getByText("识别中…")).toBeInTheDocument();
+    rerender(<Pill state="processing" label="正在识别…" preview="" />);
+    expect(screen.getByText("正在识别…")).toBeInTheDocument();
     expect(screen.queryByTestId("pill-preview")).toBeNull();
     rerender(<Pill state="inserted" label="已插入 3 字" preview="ignored" />);
     expect(screen.queryByTestId("pill-preview")).toBeNull();
@@ -397,24 +397,26 @@ describe("Pill live preview (docs/dictation.md §11)", () => {
       <Pill
         state="listening"
         mode="云端"
-        source="混合"
+        source="麦克风 + 系统音频"
         progress="已识别 12 段"
         readout="1:02:03"
         scene="会议"
       />,
     );
     const source = screen.getByTestId("pill-source");
-    expect(source).toHaveTextContent("混合");
+    expect(source).toHaveTextContent("麦克风 + 系统音频");
     expect(source.nextElementSibling).toBe(screen.getByText("云端"));
     expect(screen.getByText("云端").nextElementSibling).toBe(screen.getByTestId("pill-scene"));
     const count = screen.getByTestId("pill-progress");
     expect(count).toHaveTextContent("已识别 12 段");
     expect(screen.getByText("1:02:03").nextElementSibling).toBe(count);
-    rerender(<Pill state="locked" mode="云端" source="混合" progress="已识别 12 段" />);
-    expect(screen.getByTestId("pill-source")).toHaveTextContent("混合");
+    rerender(
+      <Pill state="locked" mode="云端" source="麦克风 + 系统音频" progress="已识别 12 段" />,
+    );
+    expect(screen.getByTestId("pill-source")).toHaveTextContent("麦克风 + 系统音频");
     expect(screen.getByTestId("pill-progress")).toHaveTextContent("已识别 12 段");
     for (const state of ["processing", "inserted", "error", "armed", "blocked"] as const) {
-      rerender(<Pill state={state} source="混合" progress="已识别 12 段" />);
+      rerender(<Pill state={state} source="麦克风 + 系统音频" progress="已识别 12 段" />);
       expect(screen.getByRole("status")).toHaveAttribute("data-state", state);
       expect(screen.queryByTestId("pill-source")).toBeNull();
       expect(screen.queryByTestId("pill-progress")).toBeNull();
@@ -783,7 +785,7 @@ describe("the inserted pill's note (docs/dictation.md §3.6)", () => {
     );
     expect(screen.getByTestId("pill-note")).toHaveTextContent("未润色 · 服务繁忙");
     expect(screen.getByRole("status")).toHaveTextContent("已插入 9 字未润色 · 服务繁忙");
-    rerender(<Pill state="processing" label="润色中…" note="未润色 · 服务繁忙" />);
+    rerender(<Pill state="processing" label="正在润色…" note="未润色 · 服务繁忙" />);
     expect(screen.queryByTestId("pill-note")).toBeNull();
     rerender(<Pill state="inserted" label="已插入 9 字" note="" />);
     expect(screen.queryByTestId("pill-note")).toBeNull();

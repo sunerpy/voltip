@@ -1,4 +1,11 @@
-import { type DictationPhase, homeAnswerFailed, takeKeys, takePhaseLabel } from "@voltip/shared";
+import {
+  type DictationPhase,
+  homeAnswerFailed,
+  stopKeys,
+  takeEndsOnPress,
+  takeKeys,
+  takePhaseLabel,
+} from "@voltip/shared";
 import {
   Button,
   Card,
@@ -36,7 +43,6 @@ export interface GuideCardProps {
   /** Whether the source can be switched now. */
   sourceLocked: boolean;
   history: LevelHistory;
-  metered: boolean;
   problem: GuideProblem | undefined;
   /** What the page is ready for, for a screen reader. */
   readiness: string;
@@ -86,7 +92,6 @@ export function GuideCard({
   source,
   sourceLocked,
   history,
-  metered,
   problem,
   readiness,
   compact,
@@ -99,12 +104,11 @@ export function GuideCard({
   const { talk } = takeKeys(state, t);
   const busy = listening || processing;
   const blocked = problem?.blocking === true;
-  // A take the microphone button started ends with it, whatever the key's own way is.
+  // A take the microphone button started ends with it, whatever the key's own way is, and so does
+  // one of a phone here.
   const [clickedAt, setClickedAt] = useState<number | undefined>(undefined);
-  const clicked = clickedAt !== undefined && status.session === clickedAt + 1;
-  const pressFinishes =
-    talk !== undefined &&
-    (activation === "toggle" || (phase.phase === "listening" && phase.locked));
+  const clicked =
+    status.remote !== undefined || (clickedAt !== undefined && status.session === clickedAt + 1);
   const target = t(`home.guide.target.${state.engines.inject === "paste" ? "paste" : "clipboard"}`);
   const label = takePhaseLabel(status, now, locale);
   // The end of a take (`已插入 12 字`) takes the explanation's place for as long as it stands.
@@ -116,11 +120,11 @@ export function GuideCard({
   const caption = listening
     ? t(
         `home.guide.finish.${
-          clicked || talk === undefined ? "click" : pressFinishes ? "again" : "release"
+          clicked || talk === undefined ? "click" : takeEndsOnPress(state) ? "again" : "release"
         }`,
       )
     : processing
-      ? t("home.button.processing")
+      ? label.text
       : undefined;
   return (
     <Card
@@ -158,10 +162,10 @@ export function GuideCard({
                   "min-w-0",
                   ended
                     ? label.tone === "danger"
-                      ? "text-danger"
+                      ? "text-fn-warn-text"
                       : "font-medium text-fg"
                     : blocked
-                      ? "text-danger"
+                      ? "text-fn-warn-text"
                       : "text-fg-muted",
                 )}
                 title={detail}
@@ -203,8 +207,7 @@ export function GuideCard({
               status={status}
               now={now}
               history={history}
-              metered={metered}
-              finishKey={pressFinishes ? talk : undefined}
+              finishKey={stopKeys(state, t)}
               onCancel={dictation.cancel}
               onFinish={dictation.stop}
             />
@@ -215,21 +218,13 @@ export function GuideCard({
             history={history}
             state={buttonState(phase, blocked)}
             size={compact ? 80 : 92}
-            label={t(
-              listening
-                ? "home.button.stop"
-                : processing
-                  ? "home.button.processing"
-                  : "home.button.start",
-            )}
+            label={blocked && !busy ? t("ui.mic.idle") : undefined}
             title={
-              blocked
+              blocked && !busy
                 ? problem.text
                 : processing
                   ? t("home.button.processingTitle")
-                  : listening
-                    ? t("home.button.stop")
-                    : undefined
+                  : undefined
             }
             disabled={(blocked && !listening) || processing}
             className={processing ? "disabled:opacity-100!" : undefined}

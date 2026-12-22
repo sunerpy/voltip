@@ -1,4 +1,4 @@
-import { type TFunction, type UiState, soloKeyLabel } from "@voltip/shared";
+import { type UiState, takeEndsOnPress } from "@voltip/shared";
 import { useEffect, useState } from "react";
 
 /** How many takes that a single press started say how to end them. */
@@ -15,33 +15,11 @@ function readCount(): number {
   }
 }
 
-/** The caps of the key that ends any take (docs/dictation.md §39.4): the lone key while it is
- *  watched, else the chord; `undefined` when neither works. */
-export function stopKeyCaps(
-  state: Pick<UiState, "hotkey" | "identity"> & {
-    settings: Pick<UiState["settings"], "hotkey" | "solo_key">;
-  },
-  t: TFunction,
-): readonly string[] | undefined {
-  const { settings, hotkey: status } = state;
-  if (
-    settings.solo_key !== null &&
-    status.solo_error === undefined &&
-    status.solo_loss === undefined
-  )
-    return [soloKeyLabel(settings.solo_key, state.identity?.platform, t)];
-  return status.error === undefined ? settings.hotkey.split("+") : undefined;
-}
-
-/** Whether this take says how to end it: a take that goes on after its key was let go
- *  (docs/dictation.md §13), for the first few of them on this computer. */
+/** Whether this take says how to end it: one that another press ends (`takeEndsOnPress`), for the
+ *  first few of them on this computer. */
 export function usePressHint(state: Pick<UiState, "dictation" | "settings">): boolean {
-  const { dictation, settings } = state;
-  const phase = dictation.phase;
-  const pressed =
-    phase.phase === "listening" &&
-    dictation.remote === undefined &&
-    (phase.locked || settings.activation === "toggle");
+  const { dictation } = state;
+  const pressed = takeEndsOnPress(state);
   const [seen, setSeen] = useState(() => ({
     count: readCount(),
     session: undefined as number | undefined,

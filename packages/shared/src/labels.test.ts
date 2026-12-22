@@ -345,13 +345,13 @@ describe("labels", () => {
     expect(
       dictationPhaseLabel({ phase: "processing", stage: "transcribing", started_at: now }, now)
         .text,
-    ).toBe("识别中…");
+    ).toBe("正在识别…");
     expect(
       dictationPhaseLabel({ phase: "processing", stage: "refining", started_at: now }, now).text,
-    ).toBe("润色中…");
+    ).toBe("正在润色…");
     expect(
       dictationPhaseLabel({ phase: "processing", stage: "inserting", started_at: now }, now).text,
-    ).toBe("插入中…");
+    ).toBe("正在插入…");
     expect(
       dictationPhaseLabel({ phase: "processing", stage: "finalizing", started_at: now }, now).text,
     ).toBe("补齐最后一句…");
@@ -791,9 +791,9 @@ describe("long take labels (section 22)", () => {
       "12 of 20 segments recognised",
     );
     // A short take has no count; after the recognition the stage reads as before.
-    expect(takePhaseLabel(take(transcribing), now).text).toBe("识别中…");
+    expect(takePhaseLabel(take(transcribing), now).text).toBe("正在识别…");
     expect(takePhaseLabel(take({ ...transcribing, stage: "refining" }, 20), now).text).toBe(
-      "润色中…",
+      "正在润色…",
     );
     expect(recordingSourceLabel("microphone")).toBe("麦克风");
     expect(recordingSourceLabel("mixed")).toBe("麦克风 + 系统音频");
@@ -842,11 +842,11 @@ describe("voice edit labels (section 19)", () => {
     ).toBe("正在听编辑指令… 00:03");
     expect(
       takePhaseLabel(edit({ phase: "processing", stage: "refining", started_at: now }), now).text,
-    ).toBe("改写中…");
+    ).toBe("正在改写…");
     expect(
       takePhaseLabel(edit({ phase: "processing", stage: "transcribing", started_at: now }), now)
         .text,
-    ).toBe("识别中…");
+    ).toBe("正在识别…");
     const done: DictationPhase = {
       phase: "done",
       text: "各位同事：会议改至周四上午十点。",

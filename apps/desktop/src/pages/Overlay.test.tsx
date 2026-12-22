@@ -1,16 +1,15 @@
 import {
   defaultEngineSettings,
   defaultOverlayStyle,
+  defaultRecordingSettings,
   joinLiveText,
   livePreviewText,
   type DictationPhase,
   type DictationStatus,
   type HomeAnswer,
   type HotkeyEdgeArgs,
-  type HotkeyStatus,
   type LearnNotice,
   type PasteOutcome,
-  type Settings,
   createTranslator,
 } from "@voltip/shared";
 import {
@@ -50,7 +49,7 @@ import {
   takeLanguage,
   takeTarget,
 } from "./Overlay";
-import { PRESS_HINT_STORAGE_KEY, stopKeyCaps } from "../features/overlay/usePressHint";
+import { PRESS_HINT_STORAGE_KEY } from "../features/overlay/usePressHint";
 import { SWITCH_NOTICE_MS } from "../features/overlay/useSwitchRefusal";
 import { fakeLevels } from "./OverlaySheet";
 
@@ -562,7 +561,7 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
       expect(screen.getByTestId("overlay-window")).toHaveAttribute("data-theme", "glass");
       // Before the device delivered samples: the timer is parked and the hint says so (§11).
       expect(pill).toHaveTextContent("00:00");
-      expect(pill).toHaveTextContent("等待麦克风");
+      expect(pill).toHaveTextContent("正在打开麦克风");
       expect(pill).toHaveTextContent("云端");
       expect(screen.queryByTestId("pill-live")).toBeNull();
       // The waveform is the recorder's live level history, not the sample sequence.
@@ -582,12 +581,12 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
         await backend.invoke("dictation_stop");
       });
       expect(screen.getByRole("status")).toHaveAttribute("data-state", "processing");
-      expect(screen.getByRole("status")).toHaveTextContent("识别中…");
+      expect(screen.getByRole("status")).toHaveTextContent("正在识别…");
       expect(backend.activeMeters()).toBe(0);
       await act(async () => {
         await vi.advanceTimersByTimeAsync(MOCK_ASR_MS);
       });
-      expect(screen.getByRole("status")).toHaveTextContent("润色中…");
+      expect(screen.getByRole("status")).toHaveTextContent("正在润色…");
       // docs/dictation.md §21: the tag names the preset the clean-up runs with.
       expect(screen.getByRole("status")).toHaveTextContent("校对");
       await act(async () => {
@@ -635,7 +634,7 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
         await backend.invoke("dictation_stop");
       });
       const seconds = () => Number.parseFloat(screen.getByTestId("pill-stage-time").textContent);
-      expect(screen.getByRole("status")).toHaveTextContent("识别中…");
+      expect(screen.getByRole("status")).toHaveTextContent("正在识别…");
       await act(async () => {
         await vi.advanceTimersByTimeAsync(300);
       });
@@ -645,7 +644,7 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
       await act(async () => {
         await vi.advanceTimersByTimeAsync(MOCK_ASR_MS - 300);
       });
-      expect(screen.getByRole("status")).toHaveTextContent("润色中…");
+      expect(screen.getByRole("status")).toHaveTextContent("正在润色…");
       expect(seconds()).toBeLessThan(transcribing);
       await act(async () => {
         await vi.advanceTimersByTimeAsync(200);
@@ -760,7 +759,7 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
     }
   });
 
-  it("regression: with live preview ready the pill shows the two-tone caption and the 预览 tag while listening, the preview under 识别中… while processing, and nothing extra when degraded", async () => {
+  it("regression: with live preview ready the pill shows the two-tone caption and the 预览 tag while listening, the preview under 正在识别… while processing, and nothing extra when degraded", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       const backend = new MockBackend({
@@ -830,13 +829,13 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
       expect({ width, height }).toEqual(resting);
       expect(screen.getByTestId("pill-preview")).toHaveTextContent(clipTail(livePreviewText(last)));
       expect(screen.getByTestId("pill-preview")).toHaveClass("text-pill-muted");
-      expect(screen.getByText("识别中…")).toBeInTheDocument();
+      expect(screen.getByText("正在识别…")).toBeInTheDocument();
       await act(async () => {
         await vi.advanceTimersByTimeAsync(MOCK_ASR_MS);
       });
       expect(screen.getByTestId("pill-preview")).toBeInTheDocument();
       expect(screen.getByRole("status")).toHaveTextContent("校对");
-      expect(screen.getByText("润色中…")).toBeInTheDocument();
+      expect(screen.getByText("正在润色…")).toBeInTheDocument();
       await act(async () => {
         await vi.advanceTimersByTimeAsync(MOCK_REFINE_MS);
       });
@@ -1240,11 +1239,11 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
       });
       await editEdge(false);
       expect(screen.getByRole("status")).toHaveAttribute("data-state", "processing");
-      expect(screen.getByRole("status")).toHaveTextContent("识别中…");
+      expect(screen.getByRole("status")).toHaveTextContent("正在识别…");
       await act(async () => {
         await vi.advanceTimersByTimeAsync(MOCK_ASR_MS);
       });
-      expect(screen.getByRole("status")).toHaveTextContent("改写中…");
+      expect(screen.getByRole("status")).toHaveTextContent("正在改写…");
       expect(screen.getByTestId("pill-tag")).toHaveTextContent("编辑");
       await act(async () => {
         await vi.advanceTimersByTimeAsync(MOCK_REFINE_MS + MOCK_FINALIZE_MS);
@@ -1300,7 +1299,7 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
         await vi.advanceTimersByTimeAsync(MOCK_MIC_READY_MS + 500);
       });
       await homeEdge(false);
-      expect(screen.getByRole("status")).toHaveTextContent("识别中…");
+      expect(screen.getByRole("status")).toHaveTextContent("正在识别…");
       await act(async () => {
         await vi.advanceTimersByTimeAsync(MOCK_ASR_MS);
       });
@@ -1662,6 +1661,32 @@ describe("Overlay · the pill's look (docs/dictation.md §39.6)", () => {
     expect(screen.getByTestId("overlay-window")).toHaveAttribute("data-theme", "glass");
   });
 
+  // The capsule's own meter opened the microphone for a moment after a take of the computer's sound,
+  // and it said that it waits for the microphone, which such a take does not use.
+  it("regression: a take of system audio alone draws its own levels and has nothing to do with the microphone", async () => {
+    const backend = new MockBackend({
+      now: () => Date.now(),
+      settings: { recording: { ...defaultRecordingSettings(), source: "system" } },
+    });
+    const microphone = vi.spyOn(backend, "meter");
+    renderApp({ path: "/overlay?state=live", backend });
+    await screen.findByTestId("overlay-window");
+    await start(backend);
+    expect(backend.peek().dictation.source).toBe("system");
+    expect(screen.getByTestId("pill-waiting")).toHaveTextContent("正在准备系统音频");
+    await waitFor(() => {
+      expect(screen.getByTestId("level-wave")).toHaveAttribute("data-active");
+    });
+    expect(backend.activeMeters()).toBe(1);
+    expect(microphone).not.toHaveBeenCalled();
+    await act(async () => {
+      await backend.invoke("dictation_cancel");
+    });
+    await waitFor(() => {
+      expect(backend.activeMeters()).toBe(0);
+    });
+  });
+
   it("a new install and an older settings file have the capsule with a box over it", async () => {
     const backend = await live();
     expect(backend.peek().settings.overlay_style).toBeUndefined();
@@ -1742,28 +1767,6 @@ describe("Overlay · the pill's look (docs/dictation.md §39.6)", () => {
     await start(backend);
     expect(screen.queryByTestId("pill-key-hint")).toBeNull();
     expect(window.localStorage.getItem(PRESS_HINT_STORAGE_KEY)).toBeNull();
-  });
-
-  it("the key that ends a take is the lone key while it is watched, else the chord, and none that does not work", () => {
-    const { t } = createTranslator("zh-CN");
-    const state = new MockBackend().peek();
-    const caps = (settings: Partial<Settings>, hotkey: Partial<HotkeyStatus> = {}) =>
-      stopKeyCaps(
-        {
-          ...state,
-          settings: { ...state.settings, hotkey: "Ctrl+Alt+Space", ...settings },
-          hotkey: { pressed: false, backend: "x11", ...hotkey },
-        },
-        t,
-      );
-    expect(caps({ solo_key: "right_ctrl" })).toEqual(["右 Ctrl"]);
-    expect(caps({ solo_key: "right_ctrl" }, { solo_error: "no hook" })).toEqual([
-      "Ctrl",
-      "Alt",
-      "Space",
-    ]);
-    expect(caps({ solo_key: null })).toEqual(["Ctrl", "Alt", "Space"]);
-    expect(caps({ solo_key: null }, { error: "taken" })).toBeUndefined();
   });
 
   it("says where the text goes by the application's name, and what a question is about", () => {

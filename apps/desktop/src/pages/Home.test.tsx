@@ -715,7 +715,7 @@ describe("Home page", () => {
         });
       }
       // A take meters its own recording, and the meter closes with it.
-      await user.click(screen.getByRole("button", { name: "开始听写" }));
+      await user.click(screen.getByRole("button", { name: "开始录音" }));
       await waitFor(() => {
         expect(screen.getByTestId("home-mic-state")).toHaveTextContent("录音中");
       });
@@ -775,21 +775,21 @@ describe("Home page", () => {
     });
   });
 
-  it("regression: 开始听写 starts a real session and shows the phase; 停止 finishes with the inserted text", async () => {
+  it("regression: the microphone button starts a real session and shows the phase, and finishes it with the inserted text", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
     try {
       const { backend } = renderApp({ mock: liveClock() });
       await untilReady();
       const before = backend.peek().history_recent.length;
-      const start = screen.getByRole("button", { name: "开始听写" });
+      const start = screen.getByRole("button", { name: "开始录音" });
       expect(start).toBeEnabled();
       expect(start).not.toHaveAttribute("title");
       await user.click(start);
       expect(backend.peek().dictation.phase.phase).toBe("listening");
       expect(screen.getByTestId("home-readiness")).toHaveTextContent("正在听写");
       expect(screen.getByTestId("home-phase")).toHaveTextContent(/正在录音… 00:0\d/);
-      expect(screen.queryByRole("button", { name: "开始听写" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "开始录音" })).toBeNull();
       // The microphone's row names the recording.
       await waitFor(() => {
         expect(screen.getByTestId("home-mic-state")).toHaveTextContent("录音中");
@@ -800,24 +800,25 @@ describe("Home page", () => {
         await vi.advanceTimersByTimeAsync(3000 + MOCK_MIC_READY_MS);
       });
       expect(screen.getByTestId("home-phase")).toHaveTextContent(/正在录音… 00:02/);
-      await user.click(screen.getByRole("button", { name: "停止" }));
+      await user.click(screen.getByRole("button", { name: "结束录音" }));
       expect(backend.peek().dictation.phase).toMatchObject({
         phase: "processing",
         stage: "transcribing",
       });
       expect(screen.getByTestId("home-readiness")).toHaveTextContent("正在处理");
-      expect(screen.getByTestId("home-phase")).toHaveTextContent("识别中…");
-      expect(screen.getByRole("button", { name: "处理中…" })).toBeDisabled();
+      expect(screen.getByTestId("home-phase")).toHaveTextContent("正在识别…");
+      expect(screen.getByRole("button", { name: "正在识别" })).toBeDisabled();
       await act(async () => {
         await vi.advanceTimersByTimeAsync(MOCK_ASR_MS);
       });
-      expect(screen.getByTestId("home-phase")).toHaveTextContent("润色中…");
+      expect(screen.getByTestId("home-phase")).toHaveTextContent("正在润色…");
       await act(async () => {
         await vi.advanceTimersByTimeAsync(MOCK_REFINE_MS);
       });
       expect(screen.getByTestId("home-phase")).toHaveTextContent(
         `已插入 ${MOCK_DICTATION_TEXT.length} 字 · 粘贴 · 已润色`,
       );
+      expect(screen.getByRole("button", { name: "已完成，再次录音" })).toBeEnabled();
       // The result landed in history: the list, the statistics and the sidebar count all moved.
       expect(backend.peek().history_recent).toHaveLength(before + 1);
       expect(firstRow(await recentRows())).toHaveTextContent(MOCK_DICTATION_TEXT);
@@ -834,7 +835,7 @@ describe("Home page", () => {
         await vi.advanceTimersByTimeAsync(MOCK_DICTATION_DWELL_MS);
       });
       await untilReady();
-      expect(screen.getByRole("button", { name: "开始听写" })).toBeEnabled();
+      expect(screen.getByRole("button", { name: "开始录音" })).toBeEnabled();
       expect(screen.queryByText(/已开始听写/)).toBeNull();
     } finally {
       vi.useRealTimers();
@@ -858,11 +859,11 @@ describe("Home page", () => {
         await vi.advanceTimersByTimeAsync(MOCK_COPY_MS + MOCK_MIC_READY_MS + 1000);
       });
       await editEdge(false);
-      expect(screen.getByTestId("home-phase")).toHaveTextContent("识别中…");
+      expect(screen.getByTestId("home-phase")).toHaveTextContent("正在识别…");
       await act(async () => {
         await vi.advanceTimersByTimeAsync(MOCK_ASR_MS);
       });
-      expect(screen.getByTestId("home-phase")).toHaveTextContent("改写中…");
+      expect(screen.getByTestId("home-phase")).toHaveTextContent("正在改写…");
       await act(async () => {
         await vi.advanceTimersByTimeAsync(MOCK_REFINE_MS + MOCK_FINALIZE_MS);
       });
@@ -919,7 +920,7 @@ describe("Home page", () => {
       });
       const phase = screen.getByTestId("home-phase");
       expect(phase).toHaveTextContent("已打开客厅的灯 · 成功：客厅、吸顶灯");
-      expect(phase).not.toHaveClass("text-danger");
+      expect(phase).not.toHaveClass("text-fn-warn-text");
       expect(backend.peek().history_recent).toHaveLength(before);
       // An answer Home Assistant did not carry out reads in the danger colour.
       backend.setHome({
@@ -939,7 +940,7 @@ describe("Home page", () => {
       expect(screen.getByTestId("home-phase")).toHaveTextContent(
         "已打开客厅的灯 · 未成功：客厅、吸顶灯",
       );
-      expect(screen.getByTestId("home-phase")).toHaveClass("text-danger");
+      expect(screen.getByTestId("home-phase")).toHaveClass("text-fn-warn-text");
     } finally {
       vi.useRealTimers();
     }
@@ -952,7 +953,7 @@ describe("Home page", () => {
       const { backend } = renderApp({ mock: liveClock() });
       await untilReady();
       const before = backend.peek().history_recent.length;
-      await user.click(screen.getByRole("button", { name: "开始听写" }));
+      await user.click(screen.getByRole("button", { name: "开始录音" }));
       await user.click(screen.getByRole("button", { name: /^取消 ?Esc$/ }));
       expect(backend.peek().dictation.phase).toEqual({ phase: "cancelled", injected_chars: 0 });
       expect(screen.getByTestId("home-phase")).toHaveTextContent("已取消");
@@ -960,12 +961,12 @@ describe("Home page", () => {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(MOCK_DICTATION_DWELL_MS);
       });
-      await user.click(screen.getByRole("button", { name: "开始听写" }));
+      await user.click(screen.getByRole("button", { name: "开始录音" }));
       act(() => {
         backend.simulateDictationFailed("没有听到声音");
       });
       expect(screen.getByTestId("home-phase")).toHaveTextContent("失败 · 没有听到声音");
-      expect(screen.getByTestId("home-phase")).toHaveClass("text-danger");
+      expect(screen.getByTestId("home-phase")).toHaveClass("text-fn-warn-text");
     } finally {
       vi.useRealTimers();
     }
@@ -1133,7 +1134,7 @@ describe("Home page", () => {
       }),
     });
     expect(await screen.findByRole("heading", { name: "还不能开始听写" })).toBeInTheDocument();
-    const start = screen.getByRole("button", { name: "开始听写" });
+    const start = screen.getByRole("button", { name: "开始录音" });
     expect(start).toBeDisabled();
     // The reason follows `state.engines`, which the backend reports asynchronously after the first
     // paint (until then the button says the core is still being awaited): wait for it explicitly.
@@ -1144,7 +1145,7 @@ describe("Home page", () => {
       );
     });
     expect(screen.getByTestId("home-phase")).toHaveTextContent("缺少密钥");
-    expect(screen.getByTestId("home-phase")).toHaveClass("text-danger");
+    expect(screen.getByTestId("home-phase")).toHaveClass("text-fn-warn-text");
     expect(await screen.findByTestId("home-stats-empty")).toHaveTextContent("暂无记录");
     expect(screen.getByTestId("home-recent").querySelectorAll("[data-recent-row]")).toHaveLength(0);
     expect(within(screen.getByTestId("home-recent")).getByText("暂无记录")).toBeInTheDocument();
@@ -1310,7 +1311,7 @@ describe("Home page", () => {
       }),
     });
     await untilReady();
-    expect(screen.getByRole("button", { name: "开始听写" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "开始录音" })).toBeEnabled();
     const count = async () => (await screen.findByTestId("home-stat-count")).closest("button");
     await user.click((await count()) ?? document.body);
     expect(screen.getByRole("heading", { name: "历史记录", level: 1 })).toBeInTheDocument();

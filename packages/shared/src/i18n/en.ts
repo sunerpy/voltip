@@ -103,7 +103,7 @@ export const en: Messages = {
     mic: {
       idle: "Start recording",
       recording: "Stop recording",
-      transcribing: "Recognizing",
+      transcribing: "Transcribing",
       polishing: "Polishing",
       done: "Done, record again",
       error: "Failed, record again",
@@ -191,7 +191,8 @@ export const en: Messages = {
         ollama: "Ollama",
         custom: "Custom endpoint",
       },
-      waitingMic: "Waiting for mic",
+      waitingMic: "Opening mic",
+      waitingSystem: "Preparing audio",
       lockedHint: "Locked · press again to stop",
       injectedTitle: "Already typed into the current window",
       caption_failed: "Something went wrong",
@@ -846,11 +847,17 @@ export const en: Messages = {
       },
       source: "Record",
       openSpeech: "Open Speech model",
-      writesTo: "Writes to {app}",
       complete: "Finish",
-      opening: "Opening the microphone…",
-      speak: "Start talking; the words appear here as you speak.",
-      speakLater: "Start talking; the text appears when you finish.",
+      voice: {
+        opening: "Opening the microphone…",
+        live: "Start talking; the words appear here as you speak.",
+        later: "Start talking; the text appears when you finish.",
+      },
+      system: {
+        opening: "Preparing the system audio…",
+        live: "Recording the system audio; the words appear here as they are heard.",
+        later: "Recording the system audio; the text appears when you finish.",
+      },
     },
     modes: {
       talk: {
@@ -953,9 +960,6 @@ export const en: Messages = {
       readyDetailLocal: "{source}, shortcut and local model ready",
     },
     button: {
-      stop: "Stop",
-      start: "Start dictating",
-      processing: "Processing…",
       processingTitle: "The previous recording is still being processed",
     },
     mic: {
@@ -995,7 +999,7 @@ export const en: Messages = {
       today: "Today",
       week: "This week",
       month: "This month",
-      total: "Total",
+      total: "All time",
       saved: "{time} saved",
     },
     recent: {
@@ -1008,8 +1012,6 @@ export const en: Messages = {
       paste: "Paste into the last window",
       polish: "Polish again",
       polishWith: "Polish again ({preset})",
-      star: "Star",
-      unstar: "Remove the star",
       more: "More actions",
       history: "Open in the history",
       app: "App",
@@ -5185,7 +5187,7 @@ export const en: Messages = {
         recordingTap: "Tap the bubble to finish",
         releaseCancel: "Release to cancel",
         cancel: "Cancel",
-        processing: "Recognizing…",
+        processing: "Transcribing…",
         refining: "Polishing…",
         copied: "Copied · touch and hold a text field to paste",
         again: "Talk again",

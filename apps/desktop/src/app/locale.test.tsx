@@ -423,7 +423,7 @@ describe("locale", () => {
       await act(async () => {
         await pillBackend.invoke("dictation_start");
       });
-      expect(screen.getByTestId("pill-waiting")).toHaveTextContent("Waiting for mic");
+      expect(screen.getByTestId("pill-waiting")).toHaveTextContent("Opening mic");
       await act(async () => {
         await vi.advanceTimersByTimeAsync(MOCK_MIC_READY_MS + MOCK_LIVE_STEP_MS + 10);
       });

@@ -5,11 +5,11 @@ import { LevelHistory } from "./history";
 import { levelFraction } from "./loudness";
 import { EXAMPLE_LOUD_MS, exampleLevel } from "./voice";
 
-/** The input's recent loudness while `active`, from the native level meter (about 30 frames a
+/** The recent loudness of the take that records while `active`, from the recorder (about 30 frames a
  *  second), for `LevelWave`. A frame renders nothing: it changes the history, which draws itself.
- *  Without `deviceId` it follows the default input; a meter that cannot start leaves it quiet, and
- *  the screen that owns the microphone says why. */
-export function useLevels(active: boolean, deviceId?: string): LevelHistory {
+ *  It follows whatever the take records, the microphone or the computer's sound, and opens no
+ *  microphone itself; when it cannot be had the wave stays quiet, and the take's own state says why. */
+export function useLevels(active: boolean): LevelHistory {
   const { backend } = useBackend();
   const [history] = useState(() => new LevelHistory());
   useEffect(() => {
@@ -17,7 +17,7 @@ export function useLevels(active: boolean, deviceId?: string): LevelHistory {
     let alive = true;
     let stop: (() => void) | undefined;
     backend
-      .meter(deviceId, (frame) => {
+      .takeLevels((frame) => {
         if (alive) history.push(levelFraction(frame.rms_dbfs));
       })
       .then(
@@ -32,7 +32,7 @@ export function useLevels(active: boolean, deviceId?: string): LevelHistory {
       stop?.();
       history.clear();
     };
-  }, [backend, history, active, deviceId]);
+  }, [backend, history, active]);
   return history;
 }
 

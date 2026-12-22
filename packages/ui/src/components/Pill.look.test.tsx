@@ -104,7 +104,7 @@ describe("the pill's forms (docs/dictation.md §39.6)", () => {
     );
     rerender(<Pill {...take} live={undefined} stopKey={["右 Alt"]} />);
     expect(screen.getByTestId("pill-box")).toContainElement(screen.getByTestId("pill-key-hint"));
-    rerender(<Pill state="processing" look={look} label="识别中…" preview="你好" />);
+    rerender(<Pill state="processing" look={look} label="正在识别…" preview="你好" />);
     expect(screen.queryByTestId("pill-box")).toBeNull();
     expect(screen.getByTestId("pill-flow")).toBeInTheDocument();
     // A card asks for a decision, so it is there in full.

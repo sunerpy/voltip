@@ -828,18 +828,18 @@ pub struct HistoryEntry {
 | `Settings` | `refine_retired_seen: bool`（缺省 `false`，为假时不写出） | 用户关闭过上面的提示（§3.19） |
 | `UsageView` | `builtin_refine: bool`（缺省 `false`） | 构建里有没有内置润色（§3.19、§27.6） |
 
-桌面 shell：热键的每个 press / release 都作为 `HotkeyEdge { source: "hotkey" }` 送核心（§13；UI 按钮仍走 `dictation_start/stop/cancel`）；悬浮胶囊状态映射 `Listening→listening`、`Processing→processing`、`Done→inserted`、`Failed→error`、`Cancelled→cancelled`，`Idle` → 隐藏。录音期间 `audio_meter_start` 订阅核心的电平广播（`CoreHandle::levels()`），不再第二次打开设备。`settings_set_microphone { device: string | null }` 选择录音设备（§6「麦克风」）。
+桌面 shell：热键的每个 press / release 都作为 `HotkeyEdge { source: "hotkey" }` 送核心（§13；UI 按钮仍走 `dictation_start/stop/cancel`）；悬浮胶囊状态映射 `Listening→listening`、`Processing→processing`、`Done→inserted`、`Failed→error`、`Cancelled→cancelled`，`Idle` → 隐藏。录音的波形经 `audio_meter_start { takesOnly: true }`（`Backend.takeLevels`）订阅，每种录音来源都由录音机送出电平帧，不第二次打开设备；没有 `takesOnly` 的订阅是麦克风测试，两次听写之间也会打开麦克风。`settings_set_microphone { device: string | null }` 选择录音设备（§6「麦克风」）。
 
 ## 6. 前端
 
 - **页头就是标题栏**：页标题与副标题（语音模型 + 就绪灯 · 麦克风短名两个菜单）、「AI 润色」胶囊（开关、预设、润色模型）、窗口控制；首页只有一条，标题给读屏。命令面板的入口（`Ctrl K`）在侧栏顶部。没有第二行读数条，也没有快捷键页脚和示例数据。词典与规则页是核心的真实列表（§16.6）。
 - **首页**（`docs/frontend.md` §6.2）：引导卡的键帽是现在生效的键（`takeKeys`：`state.settings` 与 `state.hotkey`），麦克风按钮 = `dictation_start` / 听写中 `dictation_stop`，录音来源就地切换（§22.1），录音时同一位置显示实时文字、波形、计时、取消和完成；最近记录读 `state.history_recent`，在原处展开；使用统计来自 `history_stats`（§4.5）；当前服务读 `state.engines`，每项打开自己的面板。手机与中继的状态在侧栏「手机」一行。
-- **麦克风**：空闲时不打开麦克风。首页只在两种情况下测强度：使用麦克风录音时（麦克风按钮的光圈和波形用录音自己的帧，不再二次打开设备），或在「当前服务」的麦克风面板里点了「测试麦克风」（15 秒后自动停止，也可以提前停，关闭面板即停）。其余时间静止，麦克风一行按来源写明未打开麦克风或未录制系统音频。界面用词是「强度」，不再叫「电平」。使用麦克风时，「设置 › 说话」也提供输入设备下拉菜单和「测试麦克风」按钮。选择输入设备会写入 `settings_set_microphone { device }`（`null` 表示跟随系统默认）。核心的 `Settings.microphone`（`Option<String>`，旧文件读作 `None`）经 `DictationEngine::set_microphone` 在下一次录音时交给麦克风端口，设备 id 超过 1024 字节或为空时拒绝。所选设备没接上时，本次录音和测试都退回系统默认输入（桌面壳 `connected_or_default` 与电平 hub 的打开逻辑）；界面上这项选择保留，标成「未连接」，并说明听写会先用系统默认输入。手机录音不受影响。
+- **麦克风**：空闲时不打开麦克风。录音时，首页麦克风按钮的光圈和波形、悬浮窗的波形用录音自己的帧（§22，只录系统音频时也有），不另开设备；只有在「当前服务」的麦克风面板里点了「测试麦克风」才另外打开麦克风（15 秒后自动停止，也可以提前停，关闭面板即停）。其余时间静止，麦克风一行按来源写明未打开麦克风或未录制系统音频。界面用词是「强度」，不再叫「电平」。使用麦克风时，「设置 › 说话」也提供输入设备下拉菜单和「测试麦克风」按钮。选择输入设备会写入 `settings_set_microphone { device }`（`null` 表示跟随系统默认）。核心的 `Settings.microphone`（`Option<String>`，旧文件读作 `None`）经 `DictationEngine::set_microphone` 在下一次录音时交给麦克风端口，设备 id 超过 1024 字节或为空时拒绝。所选设备没接上时，本次录音和测试都退回系统默认输入（桌面壳 `connected_or_default` 与电平 hub 的打开逻辑）；界面上这项选择保留，标成「未连接」，并说明听写会先用系统默认输入。手机录音不受影响。
 - **历史页**：`history_query` 分页读库（§4.4），删除 / 清空 / 星标 / 筛选 / 搜索 / 原文-润色 diff 全部真实。
 - **AI 与模型**（主窗口的页面，页签「语音模型」`/speech`、「AI 模型」`/ai`）：两组服务商卡片网格（§3；卡片上的「设为当前」写 `settings_patch_engines`，点卡片从右侧打开抽屉选模型、填接口地址与密钥、测试连接，密钥走 `provider_key_set`）；「本机」的抽屉里是分成当前使用、已下载、可下载三组的本地模型卡（下载 / 取消 / 删除 / 使用此模型）、运行设备（§10.6）与「静音裁剪」开关。见 `docs/frontend.md` §4、§6。
 - **设置 › 说话**：识别语言、中文字形（§17）、「输出方式」三卡（§12，`effective_output_mode` 驱动「当前生效」徽标与回落说明）、「实时预览」块（两个开关 + 流式模型卡，§11.10）、插入方式与插入后的处理。**设置 › AI 与模型**：润色开关、输出语言（§21.7）、预设（§21），以及实际不按开关处理时的说明（「边说边输入」不润色也不翻译、最近一次听写匹配的场景另有设置、候补模型正在代替所选模型）。
 - **设置 › 说话**：录制组合键 + 「录音方式」三卡（§13）+ 「短按判定阈值」（仅 `hold_or_toggle`）+ 「更多选项」里的「停止后继续录音」，任一改动整份 `settings_set_activation`；首页引导卡的标题与说明、空态提示随激活方式变化。
-- **悬浮胶囊**：`listening` 的波形来自 `audio_meter_start`（录音期间由核心广播喂给）；`locked` 时锁标替代状态灯（§13）；`live.injected` 已粘贴的句子更淡（§12）；`finalizing` 时模式 tag 为「补齐最后一句…」且预览继续；`inserted` 显示字数与 `via`；`error` 显示原因并提供「复制」；`cancelled.injected_chars > 0` 时「已取消，之前打进去的 N 字保留」。
+- **悬浮胶囊**：`listening` 的波形来自录音机的电平帧（`Backend.takeLevels`），设备送来声音之前写「正在打开麦克风」或「正在准备系统音频」；按一下能结束录音时，写明按哪个键（`stopKeys`，与首页同一个函数）；`locked` 时锁标替代状态灯（§13）；`live.injected` 已粘贴的句子更淡（§12）；`finalizing` 时模式 tag 为「补齐最后一句…」且预览继续；`inserted` 显示字数与 `via`；`error` 显示原因并提供「复制」；`cancelled.injected_chars > 0` 时「已取消，之前打进去的 N 字保留」。
 - **引导**：第 3 步选识别服务商（内置服务、本机模型并可当场下载推荐模型，或其他服务商与密钥）；第 4 步「试说一句」真实走一遍流水线并把结果显示在框里（不注入）。
 
 ## 7. 内置服务的部署
@@ -2535,7 +2535,7 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
   - 一段都没识别出来：像整段识别失败一样结束（识别服务的错误，或没有听到声音），不粘贴占位文字。
 - **流式模式**：`streaming_final` 与 `live_inject` 的文字仍来自流式识别，不参与分段识别；它们退回整段时（§12），长录音的文字从文件来：`streaming_final` 从头识别，`live_inject` 从最后一句粘贴出去的句子结束处开始，补在后面。`streaming_final` 的全文也遵守内置服务 2000 字的润色限制与 5000 字的粘贴限制。
 - **清理**：录音文件随这次听写结束删除，取消和失败也一样。录音缓存开着时，录音的同时在旁边写一份压缩副本，超过 2 分钟的听写把它留在录音缓存里（§26.2、§26.3）。核心启动时处理 `recordings/` 里上次异常退出留下的文件：录音缓存开着时，有副本的听写补全后放进缓存，其余删除；关着时全部删除（`.pcm` 与 `.parts` 目录）。
-- **状态**：`DictationStatus.source`（本机听写的录音来源；手机的录音没有）与 `segments: { done, total }`（录音超过 2 分钟后出现，结束时清空）。悬浮胶囊：来源标签在模式标签前（麦克风 / 系统音频 / 混合），计时超过 1 小时显示 `h:mm:ss`，录音中在计时后显示「已识别 N 段」，处理中的说明是「已识别 N/M 段」。录音失败时按来源说明（「系统音频录制失败」「录音失败」）。
+- **状态**：`DictationStatus.source`（本机听写的录音来源；手机的录音没有）与 `segments: { done, total }`（录音超过 2 分钟后出现，结束时清空）。悬浮胶囊：来源标签在模式标签前（麦克风 / 系统音频 / 麦克风 + 系统音频），计时超过 1 小时显示 `h:mm:ss`，录音中在计时后显示「已识别 N 段」，处理中的说明是「已识别 N/M 段」。录音失败时按来源说明（「系统音频录制失败」「录音失败」）。
 
 ### 22.4 用 AI 预设处理（`voltip_core::history::process`、`runtime/processing.rs`）
 
@@ -4043,7 +4043,7 @@ Word 里插入确认读到的光标前文字与粘贴的文字对不上，结论
   - 样式：HA 的 `error` 答复，或 `failed` 非空而 `success` 为空时为 error 态（`homeAnswerFailed`）；其余为正常态。
   - 文字在 `packages/shared/src/labels.ts` 的 `homeAnswerCard`（`homeAnswerLine`、`homeAnswerSpeech`、`homeAnswerTargets`），画法在 `packages/ui` 的 `Pill`（`answer` 属性）。请求失败（`Failed { code: home }`）的胶囊只显示原因。
 - **停留**：`action_done`（目标全部未成功、以 error 态显示的也是）、`query_answer` 与未知种类按 `DWELL_WITH_TEXT`（6 s）停留。HA 的 `error` 答复和 `Failed { code: home }` 是结果卡片（`is_card`）：「识别结果卡片常驻」开着时停到关闭或下一次 take 开始，关着时也停 6 s（§28.4）。识别失败、没有语音和 `home_unavailable` 按普通的失败停留（2.5 s，不是卡片）。
-- **首页阶段行**（`takePhaseLabel`）：录音时「正在听家居指令… 00:03」，交给 HA 时「正在交给 Home Assistant…」，`Answered` 时是卡片的第 2 行，error 态时用危险色。悬浮窗关闭（`Settings.overlay = off`）时答复只在这里出现，「智能家居」设置面板为此有一行说明。最近记录里没有家居答复。
+- **首页阶段行**（`takePhaseLabel`）：录音时「正在听家居指令… 00:03」，交给 HA 时「正在交给 Home Assistant…」，`Answered` 时是卡片的第 2 行，error 态时用警告色。悬浮窗关闭（`Settings.overlay = off`）时答复只在这里出现，「智能家居」设置面板为此有一行说明。最近记录里没有家居答复。
 - **规格页**：`/overlay` 有四张答复卡片样例（`data-testid="overlay-answer-card"`，`data-sample` 为 `done`、`partial`、`error`、`question`：经纠正的原话、三个目标全部完成；部分完成；HA 没有处理；反问），站点的截图从这里裁（`docs/site/README.md`）。
 
 ### 36.8 失败

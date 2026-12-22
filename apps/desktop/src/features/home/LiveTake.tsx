@@ -1,6 +1,7 @@
 import {
   type KeyCaps as Caps,
   type DictationStatus,
+  defaultOverlayStyle,
   isDarkTheme,
   liveCaptionParts,
   liveTextGap,
@@ -13,32 +14,22 @@ import {
   Lamp,
   type LevelHistory,
   LevelWave,
-  WAVE_COLORS,
-  type WaveColor,
   type WaveMode,
   cx,
-  isOwnColor,
   useI18n,
   useUiState,
+  waveColorOf,
 } from "@voltip/ui";
 import { useAppearance } from "../../app/appearance";
 import { SOURCE_ICONS } from "../audio/RecordingSource";
 import { KeyCaps } from "./KeyCaps";
 import { MODE_LAMP, MODE_TEXT, takeMode } from "./take-modes";
 
-/** The overlay's colour setting for the waveform; the mode's own for one that is not a colour. */
-function waveColor(color: string | undefined): WaveColor {
-  if (color === undefined) return "mode";
-  return WAVE_COLORS.find((known) => known === color) ?? (isOwnColor(color) ? color : "mode");
-}
-
 export interface LiveTakeProps {
   status: DictationStatus;
   now: number;
-  /** How loud the voice has been. */
+  /** How loud what it records has been. */
   history: LevelHistory;
-  /** Whether the levels are metered: they are not for a take of the computer's sound alone. */
-  metered: boolean;
   /** The key that finishes the take, when a press of it does. */
   finishKey: Caps | undefined;
   onCancel: () => void;
@@ -48,15 +39,7 @@ export interface LiveTakeProps {
 /** What a take is doing, in the place of the card's title: what it listens for and for how long,
  *  where it records from and writes to, its words as they come (the last two lines), the voice, and
  *  its two buttons. It takes up exactly the room the title had, so nothing below it moves. */
-export function LiveTake({
-  status,
-  now,
-  history,
-  metered,
-  finishKey,
-  onCancel,
-  onFinish,
-}: LiveTakeProps) {
+export function LiveTake({ status, now, history, finishKey, onCancel, onFinish }: LiveTakeProps) {
   const { t, locale } = useI18n();
   const state = useUiState();
   const { resolvedTheme } = useAppearance();
@@ -69,15 +52,15 @@ export function LiveTake({
   const committed =
     caption?.committed ?? (phase.phase === "processing" ? (phase.preview ?? "") : "");
   const current = caption?.current ?? "";
+  // Nobody has to talk while the computer's sound alone is recorded.
+  const words = status.source === "system" ? "home.guide.system" : "home.guide.voice";
   const waiting = !listening
     ? ""
     : !phase.ready
-      ? t("home.guide.opening")
-      : t(
-          state.engines.preview_source === undefined ? "home.guide.speakLater" : "home.guide.speak",
-        );
+      ? t(`${words}.opening`)
+      : t(state.engines.preview_source === undefined ? `${words}.later` : `${words}.live`);
   const app = status.context?.app;
-  const style = state.settings.overlay_style;
+  const style = state.settings.overlay_style ?? defaultOverlayStyle();
   const icons = status.source === undefined ? undefined : SOURCE_ICONS[status.source];
   return (
     <div className="absolute inset-0 flex flex-col justify-between gap-2" data-testid="home-live">
@@ -112,7 +95,7 @@ export function LiveTake({
         )}
         {app !== undefined && state.engines.inject === "paste" && kind !== "home" && (
           <span className="min-w-0 truncate" data-testid="home-live-app" data-user-text>
-            {t("home.guide.writesTo", { app: app.name })}
+            {t("ui.pill.into", { app: app.name })}
           </span>
         )}
         {live?.degraded !== undefined && (
@@ -142,11 +125,11 @@ export function LiveTake({
       <div className="flex min-h-control items-center gap-4">
         <LevelWave
           history={history}
-          wave={style?.wave}
+          wave={style.wave}
           mode={mode}
-          color={waveColor(style?.color)}
+          color={waveColorOf(style.color)}
           dark={isDarkTheme(resolvedTheme)}
-          active={listening && metered}
+          active={listening}
           height={36}
           label={null}
           className="min-w-0 flex-1"

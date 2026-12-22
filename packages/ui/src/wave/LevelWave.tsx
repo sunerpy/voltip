@@ -172,6 +172,7 @@ export function LevelWave({
       data-testid="level-wave"
       data-wave={wave}
       data-mode={mode}
+      data-color={color}
       data-active={active ? "" : undefined}
       className={cx("relative block shrink-0", width === undefined && "w-full min-w-0", className)}
       style={{ width, height }}>

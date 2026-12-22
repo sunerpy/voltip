@@ -645,7 +645,7 @@ export function systemAudioNote(
   }
 }
 
-/** `mixed` → 混合 / Mixed: what a take records (docs/dictation.md §22). */
+/** `mixed` → 麦克风 + 系统音频 / Microphone + system audio: what a take records (docs/dictation.md §22). */
 export function recordingSourceLabel(
   source: RecordingSource,
   locale: Locale = DEFAULT_LOCALE,
