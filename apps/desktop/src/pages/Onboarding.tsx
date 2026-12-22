@@ -295,7 +295,7 @@ export function Onboarding({ step }: OnboardingProps) {
       cell: (r) => {
         if (r.state === undefined)
           return (
-            <span className="text-[12px] text-fg-subtle">
+            <span className="text-aux text-fg-subtle">
               {t("onboarding.permission.status.reading")}
             </span>
           );
@@ -303,7 +303,7 @@ export function Onboarding({ step }: OnboardingProps) {
         return (
           <span data-testid={`permission-${r.id}`} data-state={r.state}>
             {r.state === "not_applicable" ? (
-              <span className="text-[12px] text-fg-subtle">{text}</span>
+              <span className="text-aux text-fg-subtle">{text}</span>
             ) : (
               <Badge tone={permissionTone(r.state)}>{text}</Badge>
             )}
@@ -375,7 +375,7 @@ export function Onboarding({ step }: OnboardingProps) {
   return (
     <div className="flex justify-center p-6">
       {/* 640 px (designed at 560): room for the English header and table on one line each. */}
-      <Card padding="none" radius={14} className="flex w-full max-w-[640px] flex-col">
+      <Card padding="none" className="flex w-full max-w-[640px] flex-col">
         <div className="p-6 pb-0">
           <ol className="flex gap-4" aria-label={t("onboarding.stepsLabel")}>
             {STEPS.map((key, i) => {
@@ -390,13 +390,13 @@ export function Onboarding({ step }: OnboardingProps) {
                   <span
                     className={`h-0.5 w-full ${done ? "bg-accent" : active ? "bg-primary" : "bg-border"}`}
                   />
-                  <span className="flex items-center gap-2 text-[13px]">
+                  <span className="flex items-center gap-2 text-body">
                     {done ? (
                       <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full bg-accent text-accent-fg">
                         <Icon name="check" size={9} strokeWidth={3} />
                       </span>
                     ) : (
-                      <span className="mono text-[11px] text-fg-subtle">0{n}</span>
+                      <span className="mono text-caption text-fg-subtle">0{n}</span>
                     )}
                     <span className={active ? "text-fg" : "text-fg-muted"}>
                       {t(`onboarding.steps.${key}`)}
@@ -415,13 +415,13 @@ export function Onboarding({ step }: OnboardingProps) {
                 {current === 3 && t("onboarding.eyebrow.engine")}
                 {current === 4 && t("onboarding.eyebrow.trial")}
               </div>
-              <h2 className="mt-1 text-[20px] font-semibold text-fg">
+              <h2 className="mt-1 text-[calc(20px*var(--type-scale))] font-semibold text-fg">
                 {current === 1 && t("onboarding.title.permissions")}
                 {current === 2 && t("onboarding.title.hotkey")}
                 {current === 3 && t("onboarding.title.engine")}
                 {current === 4 && t("onboarding.title.trial")}
               </h2>
-              <p className="mt-1 text-[13px] text-fg-muted">
+              <p className="mt-1 text-body text-fg-muted">
                 {current === 1 && t("onboarding.lede.permissions")}
                 {current === 2 && t("onboarding.lede.hotkey")}
                 {current === 3 && t("onboarding.lede.engine")}
@@ -431,7 +431,7 @@ export function Onboarding({ step }: OnboardingProps) {
             {current === 1 && (
               <span className="flex shrink-0 items-center gap-2">
                 <span
-                  className="mono text-[11px] whitespace-nowrap text-fg-subtle"
+                  className="mono text-caption whitespace-nowrap text-fg-subtle"
                   data-testid="permission-poll"
                   data-stopped={permissions.stopped}>
                   {permissions.stopped
@@ -533,7 +533,7 @@ export function Onboarding({ step }: OnboardingProps) {
                     <div className="mt-2 flex items-center gap-3">
                       <Keycaps keys={hotkey} />
                       <span
-                        className="text-[12px] text-fg-muted"
+                        className="text-aux text-fg-muted"
                         data-testid="onboarding-hotkey-status">
                         {hotkeyStatus.error
                           ? hotkeyStatus.error
@@ -544,7 +544,7 @@ export function Onboarding({ step }: OnboardingProps) {
                     </div>
                   </div>
                   <span
-                    className="mono text-[11px] text-fg-subtle"
+                    className="mono text-caption text-fg-subtle"
                     data-testid="onboarding-hotkey-backend">
                     {withMethod(
                       platform ? platformLabel(platform, locale) : "—",
@@ -559,13 +559,13 @@ export function Onboarding({ step }: OnboardingProps) {
                       <span
                         key={mode}
                         data-active={mode === activation || undefined}
-                        className="inline-flex h-7 items-center gap-1.5 rounded-6 bg-surface px-2.5 text-[12px] hairline">
+                        className="inline-flex h-7 items-center gap-1.5 rounded-control bg-surface px-2.5 text-aux hairline">
                         <Lamp tone={mode === activation ? "ok" : "idle"} size={6} />
                         {activationLabel(mode, locale)}
                       </span>
                     ))}
                   </div>
-                  <p className="mt-2 text-[12px] text-fg-muted">
+                  <p className="mt-2 text-aux text-fg-muted">
                     {t("onboarding.hotkey.triggerNote")}
                   </p>
                 </div>
@@ -581,13 +581,13 @@ export function Onboarding({ step }: OnboardingProps) {
                       {edges === "passed" && t("onboarding.hotkey.edgePassed")}
                       {edges === "skipped" && t("onboarding.hotkey.edge.skipped")}
                     </LampText>
-                    <span className="mono text-[11px] text-fg-subtle">
+                    <span className="mono text-caption text-fg-subtle">
                       {edges === "passed"
                         ? t("onboarding.hotkey.edgesDone")
                         : t("onboarding.hotkey.edgesWaiting")}
                     </span>
                   </div>
-                  <p className="mt-2 text-[12px] text-fg-muted">
+                  <p className="mt-2 text-aux text-fg-muted">
                     {t("onboarding.hotkey.edgeNote", { hotkey })}
                   </p>
                   <div className="mt-2 flex justify-end">
@@ -647,13 +647,13 @@ export function Onboarding({ step }: OnboardingProps) {
                 </Card>
                 {preflightText !== undefined && (
                   <span
-                    className="mono text-[11px] text-fg-muted"
+                    className="mono text-caption text-fg-muted"
                     data-testid="trial-preflight"
                     data-decision={preflight?.decision}>
                     {preflightText}
                   </span>
                 )}
-                <span className="text-[11px] text-fg-subtle" data-testid="trial-note">
+                <span className="text-caption text-fg-subtle" data-testid="trial-note">
                   {trialResult
                     ? t("onboarding.trial.heard", {
                         refined: trialResult.refined
@@ -705,13 +705,13 @@ export function Onboarding({ step }: OnboardingProps) {
           <p
             role="alert"
             data-testid="onboarding-save-problem"
-            className="mt-4 px-6 text-[12px] leading-5 break-words text-danger">
+            className="mt-4 px-6 text-aux leading-normal break-words text-danger">
             {saveProblem}
           </p>
         )}
         <div className="mt-6 flex items-center justify-between gap-4 border-t border-border px-6 py-4">
           <span
-            className="mono min-w-0 truncate text-[11px] text-fg-subtle"
+            className="mono min-w-0 truncate text-caption text-fg-subtle"
             title={footerPlatform}
             data-testid="onboarding-footer-platform">
             {footerPlatform}
@@ -720,13 +720,13 @@ export function Onboarding({ step }: OnboardingProps) {
           <div
             className={`flex items-center gap-3 ${current === 3 && engineProblem !== undefined ? "max-w-full shrink-0" : "min-w-0"}`}>
             {current === 1 && permissionHint !== undefined && (
-              <span className="text-[12px] text-fg-muted" data-testid="permission-hint">
+              <span className="text-aux text-fg-muted" data-testid="permission-hint">
                 {permissionHint}
               </span>
             )}
             {current === 3 && engineProblem !== undefined && (
               <span
-                className="max-w-[220px] min-w-0 text-[11px] leading-4 text-fg-muted"
+                className="max-w-[220px] min-w-0 text-caption leading-normal text-fg-muted"
                 data-testid="onboarding-engine-problem">
                 {engineProblem}
               </span>

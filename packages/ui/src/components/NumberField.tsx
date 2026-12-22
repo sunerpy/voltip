@@ -127,8 +127,8 @@ export function NumberField({
     <div className={cx("inline-flex items-center gap-2", className)}>
       <div
         className={cx(
-          "inline-flex h-7 items-center rounded-control border border-field-edge bg-field px-0.5 transition-colors",
-          "focus-within:border-fg focus-within:shadow-[0_0_0_1px_var(--fg)]",
+          "inline-flex h-control-sm items-center rounded-control border border-field-edge bg-field px-0.5 transition-colors",
+          "focus-within:border-accent-text focus-within:shadow-[0_0_0_3px_var(--accent-soft)]",
           disabled && "opacity-50",
         )}>
         <IconButton
@@ -159,7 +159,7 @@ export function NumberField({
           }}
           onBlur={commitDraft}
           onKeyDown={onKeyDown}
-          className="mono h-full w-12 bg-transparent text-center text-[12px] text-fg outline-none disabled:cursor-not-allowed"
+          className="mono h-full w-12 bg-transparent text-center text-aux text-fg outline-none disabled:cursor-not-allowed"
         />
         <IconButton
           icon="plus"
@@ -172,7 +172,7 @@ export function NumberField({
           }}
         />
       </div>
-      {unit !== undefined && <span className="text-[12px] text-fg-muted">{unit}</span>}
+      {unit !== undefined && <span className="text-aux text-fg-muted">{unit}</span>}
     </div>
   );
 }

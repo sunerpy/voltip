@@ -12,7 +12,7 @@ export interface ReadoutProps {
   className?: string;
 }
 
-const VALUE_CLASS = { sm: "text-[12px]", md: "text-[13px]", lg: "text-[18px]" } as const;
+const VALUE_CLASS = { sm: "text-aux", md: "text-body", lg: "text-section" } as const;
 
 /** Mono label-over-value readout used in dashboard panels and detail sheets. */
 export function Readout({
@@ -31,7 +31,7 @@ export function Readout({
         align === "right" && "items-end text-right",
         className,
       )}>
-      <span className="text-[11px] text-fg-subtle">{label}</span>
+      <span className="text-caption text-fg-subtle">{label}</span>
       <span
         className={cx(
           "mono leading-tight",
@@ -39,7 +39,7 @@ export function Readout({
           muted ? "text-fg-subtle" : "text-fg",
         )}>
         {value}
-        {unit !== undefined && <span className="ml-1 text-[11px] text-fg-muted">{unit}</span>}
+        {unit !== undefined && <span className="ml-1 text-caption text-fg-muted">{unit}</span>}
       </span>
     </div>
   );

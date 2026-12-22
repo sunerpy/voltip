@@ -210,12 +210,17 @@ describe("the phone's settings", () => {
     await waitFor(() => {
       expect(backend.peek().settings.locale).toBe("zh-cn");
     });
-    // Following the system greys the tiles out; off again, a tile chooses the theme.
+    // Following the system, a pair is chosen; off again, a tile chooses the theme.
     expect(backend.peek().settings.follow_system_theme).toBe(false);
     await user.click(within(page).getByRole("switch"));
     await waitFor(() => {
       expect(backend.peek().settings.follow_system_theme).toBe(true);
     });
+    await user.click(within(page).getByRole("radio", { name: "青岚与深海" }));
+    await waitFor(() => {
+      expect(backend.peek().settings.system_theme_pair).toBe("mint");
+    });
+    expect(document.documentElement.dataset.theme).toBe("mint");
     await user.click(within(page).getByRole("switch"));
     await waitFor(() => {
       expect(backend.peek().settings.follow_system_theme).toBe(false);
@@ -241,8 +246,10 @@ describe("the phone's settings", () => {
         mock: { role: "phone", settings: { follow_system_theme: true } },
       });
       await user.click(within(await openSettings(user)).getByTestId("settings-appearance"));
-      expect(screen.getByTestId("phone-appearance")).toHaveTextContent("当前系统：深色");
-      // Following a dark system paints 夜空 (user decision 2026-10-11).
+      expect(screen.getByTestId("phone-appearance")).toHaveTextContent(
+        "系统为浅色时用「澄空」，深色时用「夜空」。当前系统：深色",
+      );
+      // Following a dark system paints the dark theme of the chosen pair.
       await waitFor(() => {
         expect(document.documentElement.dataset.theme).toBe("glass_dark");
       });

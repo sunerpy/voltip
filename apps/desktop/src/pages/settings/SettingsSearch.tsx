@@ -137,10 +137,10 @@ export function SettingsSearchResults({
         role="status"
         className="flex flex-1 flex-col items-center justify-center gap-1 p-6 text-center"
         data-testid="settings-search-empty">
-        <span className="max-w-full truncate text-[14px] text-fg">
+        <span className="max-w-full truncate text-body text-fg">
           {t("settingsSearch.empty", { query: query.trim() })}
         </span>
-        <span className="text-[12px] text-fg-muted">{t("settingsSearch.emptyHint")}</span>
+        <span className="text-aux text-fg-muted">{t("settingsSearch.emptyHint")}</span>
       </div>
     );
   }
@@ -171,17 +171,15 @@ export function SettingsSearchResults({
               onClick={() => {
                 onOpen(hit);
               }}
-              className={`flex min-h-[52px] cursor-pointer items-center gap-4 rounded-6 px-3 py-2 ${
+              className={`flex min-h-[52px] cursor-pointer items-center gap-4 rounded-control px-3 py-2 ${
                 active ? "bg-accent-soft" : ""
               }`}>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[14px] font-medium text-fg">{hit.label}</span>
-                <span className="mt-0.5 block truncate text-[12px] text-fg-muted">
-                  {hit.location}
-                </span>
+                <span className="block truncate text-body font-medium text-fg">{hit.label}</span>
+                <span className="mt-0.5 block truncate text-aux text-fg-muted">{hit.location}</span>
               </span>
               {hit.value !== undefined && (
-                <span className="max-w-[45%] shrink-0 truncate text-[12px] text-fg-muted">
+                <span className="max-w-[45%] shrink-0 truncate text-aux text-fg-muted">
                   {hit.value}
                 </span>
               )}
@@ -190,7 +188,7 @@ export function SettingsSearchResults({
           );
         })}
       </ul>
-      <div className="mono shrink-0 border-t border-border px-6 py-2 text-[11px] text-fg-subtle">
+      <div className="mono shrink-0 border-t border-border px-6 py-2 text-caption text-fg-subtle">
         {t("settingsSearch.footer")}
       </div>
     </>

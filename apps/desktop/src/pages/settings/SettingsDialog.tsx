@@ -88,14 +88,14 @@ function VersionLine({ current, onOpen }: { current: boolean; onOpen: () => void
       title={t("settings.group.about")}
       data-testid="settings-version"
       onClick={onOpen}
-      className={`mt-auto flex min-h-9 w-full items-center gap-1.5 px-4 text-left text-[12px] outline-none hover:bg-nav-active focus-visible:bg-nav-active ${
-        current ? "bg-nav-active shadow-[inset_3px_0_0_var(--primary)]" : ""
+      className={`mx-2 mt-auto flex min-h-9 items-center gap-1.5 rounded-row px-3 text-left text-aux transition-colors ${
+        current ? "bg-nav-active shadow-row" : "hover:bg-inset"
       }`}>
       <span className="mono shrink-0 text-fg-muted">
         {version.length > 0 ? `Voltip ${version}` : "Voltip"}
       </span>
       {news !== undefined && (
-        <span className="min-w-0 truncate text-primary" data-testid="settings-version-news">
+        <span className="min-w-0 truncate text-accent-text" data-testid="settings-version-news">
           · {news}
         </span>
       )}
@@ -230,13 +230,13 @@ export function SettingsPanel({
       }}
       className={
         frame === "dialog"
-          ? "flex h-[min(660px,calc(100vh-48px))] w-[min(1120px,calc(100vw-48px))] overflow-hidden rounded-14 bg-surface hairline shadow-win"
+          ? "flex h-[min(660px,calc(100vh-48px))] w-[min(1120px,calc(100vw-48px))] overflow-hidden rounded-float bg-surface hairline shadow-win"
           : "flex h-full w-full overflow-hidden bg-surface"
       }>
       <nav className="flex w-[200px] shrink-0 flex-col border-r border-border bg-nav pb-2">
         {/* In its own window the title row and the header drag that window (docs/frontend.md §4). */}
-        <div {...drag} className="select-none px-4 pb-2 pt-3">
-          <h2 id={TITLE_ID} className="text-[14px] font-semibold text-fg">
+        <div {...drag} className="select-none px-5 pb-2 pt-3.5">
+          <h2 id={TITLE_ID} className="text-body font-semibold text-fg">
             {t("settings.title")}
           </h2>
         </div>
@@ -253,7 +253,7 @@ export function SettingsPanel({
           role="tablist"
           aria-label={t("settings.groupsLabel")}
           aria-orientation="vertical"
-          className="flex min-h-0 flex-col overflow-y-auto"
+          className="flex min-h-0 flex-col gap-1 overflow-y-auto px-2 pb-2"
           onKeyDown={onTabKey}>
           {SETTINGS_GROUP_IDS.map((id) => {
             const current = id === tab;
@@ -269,10 +269,10 @@ export function SettingsPanel({
                   onClick={() => {
                     open(id);
                   }}
-                  className={`flex h-9 w-full items-center px-4 text-left text-[14px] outline-none hover:bg-nav-active focus-visible:bg-nav-active ${
+                  className={`flex h-nav w-full items-center rounded-row px-3 text-left text-body font-medium transition-colors ${
                     active
-                      ? "bg-nav-active font-semibold text-fg shadow-[inset_3px_0_0_var(--primary)]"
-                      : "text-fg"
+                      ? "bg-nav-active text-fg shadow-row"
+                      : "text-fg-muted hover:bg-inset hover:text-fg"
                   }`}>
                   <span className="truncate">{t(`settings.group.${id}`)}</span>
                 </button>
@@ -291,7 +291,7 @@ export function SettingsPanel({
         <header
           {...drag}
           className="flex h-12 shrink-0 select-none items-center gap-4 border-b border-border px-6">
-          <div className="flex min-w-0 shrink-0 items-center gap-2 text-[16px] font-semibold text-fg">
+          <div className="flex min-w-0 shrink-0 items-center gap-2 text-section font-semibold text-fg">
             {!searching && page !== undefined && (
               <IconButton
                 id={BACK_ID}
@@ -314,15 +314,15 @@ export function SettingsPanel({
             </h2>
           </div>
           {searching && (
-            <span className="text-[12px] text-fg-subtle" data-testid="settings-search-count">
+            <span className="text-aux text-fg-subtle" data-testid="settings-search-count">
               {t("settingsSearch.count", { n: search.hits.length })}
             </span>
           )}
           {/* While searching, Esc clears the search first: the line under the results says so. */}
-          <span className="mono ml-auto flex shrink-0 items-center gap-1.5 text-[10px] text-fg-subtle">
+          <span className="mono ml-auto flex shrink-0 items-center gap-1.5 text-caption text-fg-subtle">
             {!searching && (
               <>
-                <Keycap>Esc</Keycap> {t("settings.escClose")}
+                <Keycap size="sm">Esc</Keycap> {t("settings.escClose")}
               </>
             )}
           </span>

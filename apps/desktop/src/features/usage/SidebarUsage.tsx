@@ -169,20 +169,20 @@ function FullUsage({ card, active, disabled, onOpen }: PartProps) {
       <span className="flex items-center gap-1.5">
         <Icon name="gauge" size={14} className={cx("shrink-0", gaugeTone(card))} />
         <span
-          className="shrink-0 whitespace-nowrap text-[12px] font-medium text-fg"
+          className="shrink-0 whitespace-nowrap text-aux font-medium text-fg"
           data-testid="sidebar-usage-title">
           {t("usage.card.title")}
         </span>
-        <span className="ml-auto min-w-0 truncate text-[11px] text-fg-subtle">{card.right}</span>
+        <span className="ml-auto min-w-0 truncate text-caption text-fg-subtle">{card.right}</span>
         <Icon name="chevronRight" size={12} className="shrink-0 text-fg-subtle" />
       </span>
       {card.unknown ? (
         <span className="flex flex-col gap-1">
-          <span className="text-[12px] text-fg-muted">{t("usage.unavailableBody")}</span>
-          <span className="text-[11px] text-fg-subtle">{t("usage.unavailableHint")}</span>
+          <span className="text-aux text-fg-muted">{t("usage.unavailableBody")}</span>
+          <span className="text-caption text-fg-subtle">{t("usage.unavailableHint")}</span>
         </span>
       ) : card.pending ? (
-        <span className="text-[12px] text-fg-subtle">{t("usage.pending")}</span>
+        <span className="text-aux text-fg-subtle">{t("usage.pending")}</span>
       ) : (
         <span className="flex flex-col gap-2">
           {card.rows.map((row) => (
@@ -190,7 +190,7 @@ function FullUsage({ card, active, disabled, onOpen }: PartProps) {
               key={row.kind}
               className="flex flex-col gap-1.5"
               data-testid={`sidebar-usage-${row.kind}`}>
-              <span className="flex min-w-0 items-center gap-2 text-[12px]">
+              <span className="flex min-w-0 items-center gap-2 text-aux">
                 <span className="shrink-0 text-fg-muted">{row.label}</span>
                 <span
                   className={cx(
@@ -216,7 +216,7 @@ function FullUsage({ card, active, disabled, onOpen }: PartProps) {
             </span>
           ))}
           {card.own && (
-            <span className="border-t border-border pt-1.5 text-[11px] text-fg-subtle">
+            <span className="border-t border-border pt-1.5 text-caption text-fg-subtle">
               {t("usage.card.ownNote")}
             </span>
           )}
@@ -257,7 +257,7 @@ function CompactUsage({ card, active, disabled, onOpen }: PartProps) {
       <Icon name="gauge" size={14} className={cx("shrink-0", gaugeTone(card))} />
       <span
         className={cx(
-          "min-w-0 flex-1 truncate text-[12px] font-medium",
+          "min-w-0 flex-1 truncate text-aux font-medium",
           worst !== undefined && (worst.tone === "near" || worst.tone === "out")
             ? USAGE_TEXT_TONE[worst.tone]
             : "text-fg",

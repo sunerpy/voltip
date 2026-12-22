@@ -129,7 +129,7 @@ export function UsageInline({
       data-tone={usage.tone}>
       <span
         className={cx(
-          "min-w-0 truncate text-[12px]",
+          "min-w-0 truncate text-aux",
           usage.tone === "near" || usage.tone === "out" ? "font-medium" : undefined,
           usage.tone === "ok" || usage.tone === "unlimited"
             ? "text-fg-muted"
@@ -192,11 +192,11 @@ export function UsageMeter({ usage, onRetry, className, "data-testid": testId }:
           size={16}
           className={cx("shrink-0", usage.tone === "out" ? "text-danger" : "text-fg-muted")}
         />
-        <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-fg">{title}</span>
+        <span className="min-w-0 flex-1 truncate text-body font-medium text-fg">{title}</span>
         {status !== undefined && (
           <span
             className={cx(
-              "flex shrink-0 items-center gap-1.5 text-[12px] font-medium",
+              "flex shrink-0 items-center gap-1.5 text-aux font-medium",
               USAGE_TEXT_TONE[usage.tone],
               usage.tone === "ok" && "text-fg",
             )}
@@ -215,7 +215,7 @@ export function UsageMeter({ usage, onRetry, className, "data-testid": testId }:
         )}
       </div>
       {status === undefined ? (
-        <div className="text-[15px] font-medium text-fg">
+        <div className="text-body font-medium text-fg">
           {t("usage.todayUsed", { amount: usageAmount(usage.kind, usage.used, locale) })}
         </div>
       ) : (
@@ -226,7 +226,7 @@ export function UsageMeter({ usage, onRetry, className, "data-testid": testId }:
           label={`${title} · ${status}`}
         />
       )}
-      <div className="flex min-w-0 items-center justify-between gap-3 text-[12px]">
+      <div className="flex min-w-0 items-center justify-between gap-3 text-aux">
         {usage.tone === "unknown" || usage.tone === "pending" ? (
           <>
             <span className="truncate text-fg-subtle">
@@ -300,7 +300,7 @@ export function UsageWeekChart({ kind, limit, height = 112, className }: UsageWe
             />
             <span
               aria-hidden
-              className="mono absolute right-0 text-[10px] text-fg-subtle"
+              className="mono absolute right-0 text-caption text-fg-subtle"
               style={{ bottom: `calc(${(limit / top) * 100}% + 2px)` }}>
               {limit}
             </span>
@@ -340,7 +340,7 @@ export function UsageWeekChart({ kind, limit, height = 112, className }: UsageWe
           <span
             key={d.day}
             className={cx(
-              "w-10 text-center text-[11px]",
+              "w-10 text-center text-caption",
               d.today ? "font-medium text-fg" : "text-fg-subtle",
             )}>
             {usageDayLabel(d.day, d.today, locale)}
@@ -375,14 +375,14 @@ export function UsageShares({
         <li key={row.key} className="flex flex-col gap-1.5" data-testid="usage-share">
           <div className="flex min-w-0 items-baseline gap-2">
             <span
-              className="shrink-0 text-[13px] font-medium text-fg"
+              className="shrink-0 text-body font-medium text-fg"
               {...(row.key.startsWith("phone:") ? { "data-user-text": "" } : {})}>
               {row.name}
             </span>
             {row.note !== undefined && (
-              <span className="min-w-0 flex-1 truncate text-[12px] text-fg-subtle">{row.note}</span>
+              <span className="min-w-0 flex-1 truncate text-aux text-fg-subtle">{row.note}</span>
             )}
-            <span className="ml-auto shrink-0 text-[13px] font-medium text-fg-muted">
+            <span className="ml-auto shrink-0 text-body font-medium text-fg-muted">
               {row.value}
             </span>
           </div>
@@ -456,13 +456,13 @@ export function BuiltinUsage({ kind }: { kind: ServiceKind }) {
           void backend.invoke("usage_refresh");
         }}
       />
-      <p className="text-[12px] leading-5 text-fg-muted">
+      <p className="text-aux leading-normal text-fg-muted">
         {t(`usage.drawer.body.${kind}`, { reset })}
       </p>
       <div className="flex flex-col gap-2 border-t border-border pt-4">
         <div className="flex items-baseline justify-between gap-3">
-          <span className="text-[12px] font-medium text-fg-muted">{t("usage.view.week")}</span>
-          <span className="text-[11px] text-fg-subtle">
+          <span className="text-aux font-medium text-fg-muted">{t("usage.view.week")}</span>
+          <span className="text-caption text-fg-subtle">
             {usage.limit === undefined
               ? t(`usage.view.weekUnitNoLimit.${kind}`)
               : t(`usage.view.weekUnit.${kind}`)}
@@ -476,15 +476,15 @@ export function BuiltinUsage({ kind }: { kind: ServiceKind }) {
       </div>
       <div className="flex flex-col gap-3 border-t border-border pt-4">
         <div className="flex items-baseline justify-between gap-3">
-          <span className="text-[12px] font-medium text-fg-muted">
+          <span className="text-aux font-medium text-fg-muted">
             {kind === "asr" ? t("usage.drawer.origins") : t("usage.drawer.purposes")}
           </span>
-          <span className="text-[11px] text-fg-subtle">
+          <span className="text-caption text-fg-subtle">
             {t("usage.view.total", { amount: breakdown.total })}
           </span>
         </div>
         {breakdown.rows.length === 0 ? (
-          <span className="text-[12px] text-fg-subtle">{t("usage.view.nothing")}</span>
+          <span className="text-aux text-fg-subtle">{t("usage.view.nothing")}</span>
         ) : (
           <UsageShares rows={breakdown.rows} />
         )}
@@ -495,7 +495,7 @@ export function BuiltinUsage({ kind }: { kind: ServiceKind }) {
         onClick={() => {
           backend.guideOpen("usage", locale).catch(() => undefined);
         }}
-        className="inline-flex items-center gap-1.5 self-start text-[12px] font-medium text-accent-text hover:text-accent-text-hover">
+        className="inline-flex items-center gap-1.5 self-start text-aux font-medium text-accent-text hover:text-accent-text-hover">
         <Icon name="info" size={14} />
         {t("usage.drawer.rules")}
       </button>

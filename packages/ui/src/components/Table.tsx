@@ -111,13 +111,13 @@ export function renderCell(spec: CellSpec): ReactNode {
     case "two":
       // A narrow column cuts either line with an ellipsis; the title reads it whole.
       return (
-        <span className="flex flex-col leading-tight">
+        <span className="flex flex-col py-1.5 leading-tight">
           <span className="truncate text-fg" title={textTitle(spec.primary)}>
             {spec.primary}
           </span>
           <span
             className={cx(
-              "mono text-[11px] text-fg-subtle",
+              "mono text-caption text-fg-subtle",
               spec.strikeSecondary && "line-through",
               spec.wrapSecondary ? "whitespace-normal" : "truncate",
             )}
@@ -161,7 +161,7 @@ export function renderCell(spec: CellSpec): ReactNode {
         <span className="flex items-center gap-2">
           <Progress value={spec.value} className="w-20" />
           {spec.text !== undefined && (
-            <span className="mono text-[11px] text-fg-muted">{spec.text}</span>
+            <span className="mono text-caption text-fg-muted">{spec.text}</span>
           )}
         </span>
       );
@@ -252,7 +252,7 @@ export function Table<Row>({
         ? { width: `${100 / flexible}%`, maxWidth: 0, minWidth: c.minWidth }
         : { width: c.width, maxWidth: c.width };
   return (
-    <table aria-label={label} className={cx("w-full border-collapse text-[13px]", className)}>
+    <table aria-label={label} className={cx("w-full border-collapse text-body", className)}>
       <colgroup>
         {columns.map((c) => (
           <col
@@ -269,7 +269,7 @@ export function Table<Row>({
               scope="col"
               style={flexStyle(c)}
               className={cx(
-                "h-7 px-2 text-[11px] font-normal whitespace-nowrap text-fg-subtle",
+                "h-7 px-2 text-caption font-normal whitespace-nowrap text-fg-subtle",
                 c.mono !== false && "mono",
                 c.align === "right"
                   ? "text-right"

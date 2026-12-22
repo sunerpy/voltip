@@ -27,7 +27,7 @@ function Trial({ className }: { className: string | undefined }) {
   return (
     <div className={cx("flex flex-col gap-3 py-3", className)} data-testid="try-polish">
       <div className="flex items-center justify-between gap-4">
-        <p className="min-w-0 flex-1 text-[12px] leading-5 text-fg-muted">
+        <p className="min-w-0 flex-1 text-aux leading-normal text-fg-muted">
           {row?.on_device === true
             ? t("engines.tryPolish.helpLocal")
             : t("engines.tryPolish.help", { provider: t(`engines.provider.${provider}`) })}
@@ -44,7 +44,7 @@ function Trial({ className }: { className: string | undefined }) {
       </div>
       {outcome?.status === "ok" && (
         <dl
-          className="grid grid-cols-1 gap-3 rounded-10 bg-inset px-3 py-2.5 text-[13px] leading-5 sm:grid-cols-2"
+          className="grid grid-cols-1 gap-3 rounded-inner bg-inset px-3 py-2.5 text-body leading-normal sm:grid-cols-2"
           role="status"
           data-testid="try-polish-result">
           <Side label={t("engines.tryPolish.before")} text={sample} />
@@ -53,7 +53,7 @@ function Trial({ className }: { className: string | undefined }) {
       )}
       {outcome?.status === "failed" && (
         <p
-          className="text-[12px] leading-5 text-danger"
+          className="text-aux leading-normal text-danger"
           role="alert"
           data-testid="try-polish-error">
           {t("engines.tryPolish.failed", { reason: outcome.reason })}
@@ -66,7 +66,7 @@ function Trial({ className }: { className: string | undefined }) {
 function Side({ label, text }: { label: string; text: string }) {
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
-      <dt className="text-[11px] text-fg-subtle">{label}</dt>
+      <dt className="text-caption text-fg-subtle">{label}</dt>
       <dd className="break-words whitespace-pre-wrap text-fg">{text}</dd>
     </div>
   );

@@ -25,7 +25,7 @@ export function PhoneToasts({
           key={toast.id}
           role={toast.tone === "danger" ? "alert" : "status"}
           data-tone={toast.tone}
-          className="relative overflow-hidden rounded-10 bg-surface px-4 py-3 text-[14px] leading-5 break-words hairline shadow-pop">
+          className="relative overflow-hidden rounded-inner bg-surface px-4 py-3 text-body leading-normal break-words hairline shadow-pop">
           <span className={toast.tone === "danger" ? "text-danger" : "text-fg"}>
             {toast.message}
           </span>

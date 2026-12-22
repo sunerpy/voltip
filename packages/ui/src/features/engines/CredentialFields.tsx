@@ -45,7 +45,7 @@ export function CredentialFields({
     <div className="flex flex-col gap-3" data-testid="credential-fields" data-set={set.id}>
       {sets.length > 1 && (
         <div className="flex flex-col gap-1">
-          <span className="text-[12px] text-fg-muted">{t("engines.credential.setLabel")}</span>
+          <span className="text-aux text-fg-muted">{t("engines.credential.setLabel")}</span>
           <Segmented
             size="sm"
             label={t("engines.credential.setLabel")}
@@ -92,7 +92,7 @@ export function CredentialFields({
         );
       })}
       {help !== undefined && (
-        <p className="text-[12px] leading-5 text-fg-muted" data-testid="credential-help">
+        <p className="text-aux leading-normal text-fg-muted" data-testid="credential-help">
           {help}
         </p>
       )}

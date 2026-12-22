@@ -23,7 +23,7 @@ import { PolishModelMenu } from "../switchers/SwitcherMenus";
 
 /** A card's detail line (the clean-up's model) as a menu button. */
 const DETAIL_MENU =
-  "-mx-1 inline-flex min-w-0 items-center gap-1 rounded-control px-1 text-[12px] text-fg-muted transition-colors hover:bg-inset";
+  "-mx-1 inline-flex min-w-0 items-center gap-1 rounded-control px-1 text-aux text-fg-muted transition-colors hover:bg-inset";
 
 /** The way from a row of the 识别与润色 card to its page: 「配置 ›」, the arrow alone where the card
  *  is narrow (beside 听写 in a window of middling width). */
@@ -44,7 +44,7 @@ export function RowLink({
       title={label}
       onClick={onClick}
       data-testid={testId}
-      className="inline-flex h-6 shrink-0 items-center gap-0.5 rounded-control px-0.5 text-[12px] font-medium text-accent-text transition-colors hover:text-accent-text-hover lg:max-xl:-mr-1 lg:max-xl:-ml-2">
+      className="inline-flex h-6 shrink-0 items-center gap-0.5 rounded-control px-0.5 text-aux font-medium text-accent-text transition-colors hover:text-accent-text-hover lg:max-xl:-mr-1 lg:max-xl:-ml-2">
       <span aria-hidden className="lg:max-xl:hidden">
         {t("home.engine.configureShort")}
       </span>
@@ -82,7 +82,7 @@ export function PolishRow() {
       data-state={status.state}>
       <Icon name="wand" size={16} className="mt-1 shrink-0 text-primary" />
       <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 items-center gap-1 text-[14px] font-medium text-fg">
+        <div className="flex min-w-0 items-center gap-1 text-body font-medium text-fg">
           <span className="shrink-0">{t("shell.polish.label")}</span>
           {service && (
             <>
@@ -92,7 +92,7 @@ export function PolishRow() {
               <PresetMenu
                 data-testid="home-preset"
                 title={on ? undefined : t("home.engine.refineOff")}
-                triggerClassName="-mx-1 inline-flex min-w-0 items-center gap-1 rounded-control px-1 text-[14px] font-medium transition-colors hover:bg-inset"
+                triggerClassName="-mx-1 inline-flex min-w-0 items-center gap-1 rounded-control px-1 text-body font-medium transition-colors hover:bg-inset"
                 trigger={
                   <>
                     <span
@@ -109,7 +109,7 @@ export function PolishRow() {
           )}
         </div>
         {setup ? (
-          <div className="flex min-w-0 flex-wrap items-center gap-x-3 text-[12px]">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 text-aux">
             <span className="text-warning" title={text.detail} data-testid="home-polish-state">
               {text.label}
             </span>
@@ -124,7 +124,7 @@ export function PolishRow() {
             </button>
           </div>
         ) : (
-          <div className="flex min-w-0 items-center gap-0.5 text-[12px] text-fg-muted">
+          <div className="flex min-w-0 items-center gap-0.5 text-aux text-fg-muted">
             {status.state === "off" && (
               <span className="shrink-0" title={text.detail} data-testid="home-polish-state">
                 {text.label}

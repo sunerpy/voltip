@@ -20,16 +20,16 @@ export interface SidebarGroup {
   items: SidebarItem[];
 }
 
-/** Width of the expanded sidebar and of the collapsed icon rail, in px (Penpot 「澄空 Glass ·
- *  Voltip」 board 01: a 232 px panel floating 16 px from the window's edges). */
+/** Width of the expanded sidebar and of the collapsed icon rail, in px; the panel floats 16 px from
+ *  the window's edges. */
 export const SIDEBAR_WIDTH = 232;
 export const SIDEBAR_RAIL_WIDTH = 72;
 
 /** macOS draws its native traffic lights at `trafficLightPosition` x 32, y 42 (tauri.macos.conf.json):
  *  inside the floating sidebar's brand row, three 12 px buttons 20 px apart, ending 84 px from the
  *  window's left edge. Whatever sits next to them starts 16 px later, in px so the 字号 setting
- *  (which scales rem) cannot slide it back under them (user feedback 2026-09-29: with 8 px of air
- *  the lights crowded the app mark). */
+ *  (which scales rem) cannot slide it back under them: with 8 px of air the lights crowded the
+ *  app mark. */
 export const TRAFFIC_LIGHTS_CLEARANCE = 100;
 /** The brand row's left padding beside the traffic lights: the clearance less the sidebar's 16 px
  *  margin and its 12 px padding. */
@@ -37,15 +37,15 @@ export const TRAFFIC_LIGHTS_BRAND_INSET = "pl-[72px]";
 /** The collapsed rail on macOS holds the lights with 16 px on either side. */
 export const SIDEBAR_RAIL_WIDTH_TRAFFIC_LIGHTS = 84;
 
-/** One 44 px sidebar row, shared by the nav items so their glyphs and labels line up. */
+/** One 40 px sidebar row, shared by the nav items so their glyphs and labels line up. */
 export const SIDEBAR_ROW_CLASS =
-  "flex h-11 w-full items-center rounded-row text-[14px] font-medium transition-colors";
-/** An expanded row: the glyph 14 px from the edge, the label 12 px after the 18 px glyph. */
-export const SIDEBAR_ROW_EXPANDED_CLASS = "gap-3 px-3.5";
+  "flex h-nav w-full items-center rounded-row text-body font-medium transition-colors";
+/** An expanded row: the glyph 12 px from the edge, the label 12 px after the 18 px glyph. */
+export const SIDEBAR_ROW_EXPANDED_CLASS = "gap-3 px-3";
 /** The square buttons under the nav (反馈, the theme menu, 设置): a third of the row each, or the
  *  rail's width when collapsed. */
 export const SIDEBAR_FOOTER_BUTTON_CLASS =
-  "flex h-11 w-full items-center justify-center rounded-row border border-field-edge bg-field text-fg-muted transition-colors hover:bg-nav-active hover:text-fg disabled:cursor-not-allowed disabled:opacity-40";
+  "flex h-nav w-full items-center justify-center rounded-row border border-line bg-inner text-fg-muted transition-colors hover:bg-inset hover:text-fg disabled:cursor-not-allowed disabled:opacity-40";
 
 export interface SidebarProps {
   groups: readonly SidebarGroup[];
@@ -98,7 +98,7 @@ export interface SidebarEntryProps {
   "data-testid"?: string;
 }
 
-/** One 44 px nav row: a glyph and, while expanded, the label. Collapsed, the label stays as the
+/** One 40 px nav row: a glyph and, while expanded, the label. Collapsed, the label stays as the
  *  accessible name and the tooltip, since nothing else on screen says what the glyph is. */
 export function SidebarEntry({
   icon,
@@ -113,7 +113,7 @@ export function SidebarEntry({
   "data-testid": testId,
 }: SidebarEntryProps) {
   const glyph = (
-    <Icon name={icon} size={18} className={current ? "text-primary" : "text-fg-subtle"} />
+    <Icon name={icon} size={18} className={current ? "text-accent-text" : "text-fg-muted"} />
   );
   return (
     <button
@@ -128,9 +128,7 @@ export function SidebarEntry({
       className={cx(
         SIDEBAR_ROW_CLASS,
         collapsed ? "justify-center" : SIDEBAR_ROW_EXPANDED_CLASS,
-        current
-          ? "bg-nav-active text-fg shadow-row"
-          : "text-fg-muted hover:bg-nav-active hover:text-fg",
+        current ? "bg-nav-active text-fg shadow-row" : "text-fg-muted hover:bg-inset hover:text-fg",
         disabled && "cursor-not-allowed opacity-40 hover:bg-transparent hover:text-fg-muted",
       )}>
       {collapsed && attention !== undefined ? (
@@ -146,7 +144,7 @@ export function SidebarEntry({
           <span className="flex-1 truncate text-left">{label}</span>
           {attention !== undefined && <Lamp tone="warn" size={6} label={attention} />}
           {trailing !== undefined && (
-            <span className="text-[12px] font-medium text-fg-subtle">{trailing}</span>
+            <span className="text-aux font-medium text-fg-subtle">{trailing}</span>
           )}
         </>
       )}
@@ -188,8 +186,8 @@ export function SidebarButton({
   );
 }
 
-/** The nav panel, floating 16 px from the window's edges (board 01): a brand row (part of the
- *  window's drag area) with the layout controls, the grouped 44 px items, an optional status card
+/** The nav panel, floating 16 px from the window's edges: a brand row (part of the window's drag
+ *  area) with the layout controls, the grouped 40 px items, an optional status card
  *  and the square footer buttons. 232 px wide, or the 72 px icon rail when `collapsed`. */
 export function Sidebar({
   groups,
@@ -241,7 +239,7 @@ export function Sidebar({
         {!trafficLights && <Logo size={28} className="shrink-0" />}
         {!collapsed && (
           <>
-            <span className="text-[17px] font-semibold text-fg">{brand}</span>
+            <span className="text-section font-semibold text-fg">{brand}</span>
             <Lamp tone={statusTone} size={6} label={t("ui.sidebar.coreStatus")} />
             {controls !== undefined && (
               <div
@@ -270,7 +268,7 @@ export function Sidebar({
             {collapsed ? (
               <div aria-hidden className="mx-2 mb-1 h-px bg-border first:hidden" />
             ) : (
-              <div className="mb-1.5 px-2 text-[11px] font-medium text-fg-subtle">{g.title}</div>
+              <div className="mb-1.5 px-2 text-caption font-medium text-fg-subtle">{g.title}</div>
             )}
             <ul className="flex flex-col gap-1">
               {g.items.map((item) => (

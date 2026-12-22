@@ -49,8 +49,8 @@ const ROUTES = [
  *  English below. */
 const ENGLISH_ROUTES = ROUTES.filter(([path]) => path !== "/overlay");
 
-/** Routes whose page and dialog carry no eyebrow at all: home (Penpot 「澄空 Glass · Voltip」 board
- *  01 titles its cards instead) and the settings groups that float over it with none of their own:
+/** Routes whose page and dialog carry no eyebrow at all: home (its cards
+ *  have titles of their own) and the settings groups that float over it with none of their own:
  *  plain rows under the header's title. Every other route must have some, so the eyebrow checks
  *  never pass by finding nothing. */
 const PAGES_WITHOUT_EYEBROWS = ["/", "/settings/connect", "/settings/about"];
@@ -86,7 +86,7 @@ const LATIN_TERMS = new Set([
 ]);
 
 function eyebrowTexts(root: ParentNode): string[] {
-  return [...root.querySelectorAll('[class~="eyebrow"]')]
+  return [...root.querySelectorAll('[class~="eyebrow"], [data-panel-title]')]
     .map((el) => (el.textContent ?? "").trim())
     .filter((text) => text.length > 0 && text !== "·");
 }
@@ -262,7 +262,7 @@ describe("locale", () => {
       expect(attributes.filter((value) => CJK.test(value)).map((v) => `${path}: ${v}`)).toEqual([]);
       unmount();
     }
-    // The sweep is not vacuous: every page has eyebrows to check but the ones board 01 drew
+    // The sweep is not vacuous: every page has eyebrows to check but the ones drawn
     // without any.
     expect(bare).toEqual(PAGES_WITHOUT_EYEBROWS);
   });

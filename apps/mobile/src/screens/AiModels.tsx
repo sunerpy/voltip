@@ -45,7 +45,7 @@ export function AiModels() {
           />
         </StatusRow>
         {gap !== undefined && (
-          <p className="pb-3 text-[12px] leading-5 text-warning" data-testid="refine-not-ready">
+          <p className="pb-3 text-aux leading-normal text-warning" data-testid="refine-not-ready">
             {polishStatusText(gap, i18n).detail}
           </p>
         )}

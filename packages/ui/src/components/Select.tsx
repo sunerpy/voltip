@@ -97,8 +97,8 @@ function Sizer<V extends string>({
       data-select-sizer=""
       {...markers}
       className={cx(
-        "invisible col-start-1 row-start-1 flex h-0 min-w-max flex-col overflow-hidden border border-transparent pr-7 pl-2.5 whitespace-nowrap",
-        size === "sm" ? "text-[12px]" : "text-[13px]",
+        "invisible col-start-1 row-start-1 flex h-0 min-w-max flex-col overflow-hidden border border-transparent pr-8 pl-3 whitespace-nowrap",
+        size === "sm" ? "text-aux" : "text-control",
         mono && "mono",
       )}>
       {options.map((o, i) => (
@@ -112,7 +112,9 @@ function Sizer<V extends string>({
 function wrapClass(size: "sm" | "md", mono: boolean): string {
   return cx(
     "py-1 break-all whitespace-normal",
-    size === "sm" ? "min-h-7 text-[12px] leading-[18px]" : "min-h-8 text-[13px] leading-5",
+    size === "sm"
+      ? "min-h-control-sm text-aux leading-normal"
+      : "min-h-control text-control leading-normal",
     mono && "mono",
   );
 }
@@ -140,7 +142,7 @@ function NativeSelect<V extends string>({
   return (
     <div className={cx("flex flex-col gap-1", className)}>
       {label && (
-        <label htmlFor={selectId} className="text-[12px] text-fg-muted">
+        <label htmlFor={selectId} className="text-aux text-fg-muted">
           {label}
         </label>
       )}
@@ -154,14 +156,14 @@ function NativeSelect<V extends string>({
             if (next) onChange(next.value);
           }}
           className={cx(
-            "col-start-1 row-start-1 w-full min-w-0 appearance-none rounded-control border border-field-edge bg-field pr-7 pl-2.5 outline-none transition-colors hover:border-fg-subtle focus:border-fg disabled:opacity-50 disabled:hover:border-border",
+            "col-start-1 row-start-1 w-full min-w-0 appearance-none rounded-control border border-line bg-float pr-8 pl-3 outline-none transition-colors hover:border-fg-subtle focus:border-accent-text disabled:opacity-50 disabled:hover:border-line",
             // `wrap`: the platform's select stays the control (keyboard, screen readers, its list)
             // but is not seen; the face after it shows the label on as many lines as it takes.
             wrap
               ? "peer absolute inset-0 h-full cursor-pointer opacity-0"
               : size === "sm"
-                ? "h-7 text-[12px]"
-                : "h-8 text-[13px]",
+                ? "h-control-sm text-aux"
+                : "h-control text-control",
             mono && "mono",
           )}
           onFocus={(e) => {
@@ -195,8 +197,8 @@ function NativeSelect<V extends string>({
             data-select-face=""
             {...markers}
             className={cx(
-              "col-start-1 row-start-1 flex min-w-0 items-center rounded-control border border-field-edge bg-field pr-7 pl-2.5 text-fg transition-colors",
-              "peer-hover:border-fg-subtle peer-focus:border-fg peer-disabled:opacity-50",
+              "col-start-1 row-start-1 flex min-w-0 items-center rounded-control border border-line bg-float pr-8 pl-3 text-fg transition-colors",
+              "peer-hover:border-fg-subtle peer-focus:border-accent-text peer-disabled:opacity-50",
               wrapClass(size, mono),
             )}>
             {shown?.label}
@@ -205,7 +207,7 @@ function NativeSelect<V extends string>({
         <Icon
           name="chevronDown"
           size={14}
-          className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-fg-subtle"
+          className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-fg-subtle"
         />
       </div>
     </div>
@@ -407,7 +409,7 @@ function TouchSelect<V extends string>({
   return (
     <div className={cx("flex flex-col gap-1", className, NO_TAP_HIGHLIGHT)}>
       {label && (
-        <label id={labelId} htmlFor={triggerId} className="text-[12px] text-fg-muted">
+        <label id={labelId} htmlFor={triggerId} className="text-aux text-fg-muted">
           {label}
         </label>
       )}
@@ -441,8 +443,12 @@ function TouchSelect<V extends string>({
             }
           }}
           className={cx(
-            "col-start-1 row-start-1 flex w-full min-w-0 items-center rounded-control border border-field-edge bg-field pr-7 pl-2.5 text-left outline-none transition-colors select-none hover:border-fg-subtle focus:border-fg disabled:opacity-50 disabled:hover:border-border aria-expanded:border-fg",
-            wrap ? wrapClass(size, mono) : size === "sm" ? "h-7 text-[12px]" : "h-8 text-[13px]",
+            "col-start-1 row-start-1 flex w-full min-w-0 items-center rounded-control border border-line bg-float pr-8 pl-3 text-left outline-none transition-colors select-none hover:border-fg-subtle focus:border-accent-text disabled:opacity-50 disabled:hover:border-line aria-expanded:border-accent-text",
+            wrap
+              ? wrapClass(size, mono)
+              : size === "sm"
+                ? "h-control-sm text-aux"
+                : "h-control text-control",
             !wrap && mono && "mono",
             TOUCH_CONTROL,
             TOUCH_TARGET,
@@ -455,7 +461,7 @@ function TouchSelect<V extends string>({
         <Icon
           name="chevronDown"
           size={14}
-          className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-fg-subtle"
+          className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-fg-subtle"
         />
         {open && (
           <>
@@ -481,7 +487,7 @@ function TouchSelect<V extends string>({
               aria-label={label ? undefined : rest["aria-label"]}
               onKeyDown={onListKey}
               style={placementStyle(placement)}
-              className="fixed z-50 w-max overflow-y-auto overscroll-contain rounded-10 border border-raised-edge bg-raised py-1 font-ui whitespace-normal text-fg outline-none shadow-pop glass-blur">
+              className="fixed z-50 w-max overflow-y-auto overscroll-contain rounded-inner border border-raised-edge bg-raised p-1 font-ui whitespace-normal text-fg outline-none shadow-pop glass-blur">
               {groupRuns(options).map((run) => {
                 const rowsOf = run.rows.map(({ option: o, at: i }) => {
                   const off = o.disabled === true;
@@ -508,7 +514,7 @@ function TouchSelect<V extends string>({
                       }
                       // 44 px in pixels: rem follows the type-size setting (13 px by default).
                       className={cx(
-                        "flex min-h-[44px] w-full items-center gap-2 px-3 py-2 text-left text-[13px] outline-none touch-manipulation select-none",
+                        "flex min-h-[44px] w-full items-center gap-2 rounded-key px-2.5 py-2 text-left text-body outline-none touch-manipulation select-none",
                         off
                           ? "cursor-default text-fg-subtle"
                           : "text-fg focus:bg-inset active:bg-inset2",
@@ -529,7 +535,7 @@ function TouchSelect<V extends string>({
                   <div key={`${first}:${run.group}`} role="group" aria-label={run.group}>
                     <div
                       aria-hidden
-                      className="px-3 pt-2 pb-1 text-[11px] font-medium text-fg-subtle select-none">
+                      className="px-3 pt-2 pb-1 text-caption font-medium text-fg-subtle select-none">
                       {run.group}
                     </div>
                     {rowsOf}

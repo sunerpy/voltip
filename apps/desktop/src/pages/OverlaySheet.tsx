@@ -341,7 +341,7 @@ export default function OverlaySheet({ state }: OverlaySheetProps) {
               />
             </div>
           </div>
-          <Card radius={14} className="flex flex-col gap-2">
+          <Card className="flex flex-col gap-2">
             <div className="eyebrow">{t("overlay.fallback.title")}</div>
             <div className="flex items-center gap-2 text-[14px] font-semibold text-fg">
               <span className="text-danger">⚠</span> {t("overlay.fallback.heading")}

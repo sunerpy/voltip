@@ -29,7 +29,7 @@ export function Toast({ toast, onDismiss }: ToastProps) {
     <div
       role={toast.tone === "danger" ? "alert" : "status"}
       data-tone={toast.tone ?? "neutral"}
-      className="relative flex h-11 w-80 items-center justify-between gap-3 overflow-hidden rounded-panel border border-raised-edge bg-raised px-3.5 text-[13px] shadow-pop glass-blur">
+      className="relative flex h-11 w-80 items-center justify-between gap-3 overflow-hidden rounded-float border border-raised-edge bg-raised px-4 text-body shadow-pop glass-blur">
       <span className={cx("truncate", toast.tone === "danger" ? "text-danger" : "text-fg")}>
         {toast.message}
       </span>
@@ -42,7 +42,7 @@ export function Toast({ toast, onDismiss }: ToastProps) {
             onDismiss(toast.id);
           }}>
           {toast.action.label}
-          {toast.action.keys && <Keycap>{toast.action.keys}</Keycap>}
+          {toast.action.keys && <Keycap size="sm">{toast.action.keys}</Keycap>}
         </button>
       )}
       <span

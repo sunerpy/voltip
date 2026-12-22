@@ -187,7 +187,7 @@ export function FallbackSection({ kind, toggleClassName, outage = false }: Fallb
       )}
       {notInUse !== undefined && (
         <p
-          className="text-[12px] leading-5 text-fg-muted"
+          className="text-aux leading-normal text-fg-muted"
           data-testid={`fallback-${kind}-not-in-use`}>
           {notInUse}
         </p>
@@ -270,7 +270,7 @@ export function FallbackSection({ kind, toggleClassName, outage = false }: Fallb
         })}
       </ol>
       {config.models.length === 0 && (
-        <p className="text-[12px] text-fg-muted" data-testid={`fallback-${kind}-empty`}>
+        <p className="text-aux text-fg-muted" data-testid={`fallback-${kind}-empty`}>
           {t("engines.fallback.empty")}
         </p>
       )}
@@ -301,7 +301,7 @@ export function FallbackSection({ kind, toggleClassName, outage = false }: Fallb
           {studio && (
             <div className="flex flex-col items-start gap-1">
               <p
-                className="text-[12px] leading-5 text-fg-muted"
+                className="text-aux leading-normal text-fg-muted"
                 data-testid={`fallback-${kind}-aliyun`}>
                 {t("engines.fallback.aliyunNote")}
               </p>
@@ -346,10 +346,10 @@ function Row({
     <li
       className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2"
       data-state={state ?? "pending"}>
-      <span className="mono w-4 text-[12px] text-fg-subtle">{n}</span>
+      <span className="mono w-4 text-aux text-fg-subtle">{n}</span>
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="text-[13px] text-fg">{provider}</span>
-        <span className="mono min-w-0 truncate text-[12px] text-fg-muted">{model}</span>
+        <span className="text-body text-fg">{provider}</span>
+        <span className="mono min-w-0 truncate text-aux text-fg-muted">{model}</span>
         {badge !== undefined && <Badge>{badge}</Badge>}
       </div>
       {status !== undefined && (
@@ -519,7 +519,7 @@ function AddFallback({
         </Button>
       </div>
       {problem !== undefined && (
-        <span role="alert" className="text-[12px] text-danger">
+        <span role="alert" className="text-aux text-danger">
           {problem}
         </span>
       )}

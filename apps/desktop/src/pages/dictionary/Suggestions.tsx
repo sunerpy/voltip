@@ -105,7 +105,7 @@ function BatchNotices({ view }: { view: SuggestionsView }) {
   const { t } = useI18n();
   if (view.batches.length === 0) return null;
   return (
-    <div className="mb-2 flex flex-col gap-1.5 text-[12px] leading-[18px]">
+    <div className="mb-2 flex flex-col gap-1.5 text-aux leading-normal">
       {view.batches.map((notice) => {
         if (notice.kind === "failed") {
           return (
@@ -157,7 +157,7 @@ function SelectionBar({ view }: { view: SuggestionsView }) {
   if (n === 0) return null;
   return (
     <div
-      className="mb-2 flex flex-wrap items-center gap-2 rounded-6 bg-inset px-3 py-1.5 text-[12px]"
+      className="mb-2 flex flex-wrap items-center gap-2 rounded-control bg-inset px-3 py-1.5 text-aux"
       data-testid="suggestions-selection">
       <span className="text-fg">{t("dictionary.suggestions.selection.count", { n })}</span>
       <Button
@@ -318,22 +318,22 @@ function RowButtons({
   const decided =
     action?.kind === "accepted" ? (
       <>
-        <span className="text-[12px] text-ok-text">{t("dictionary.suggestions.accepted")}</span>
+        <span className="text-aux text-ok-text">{t("dictionary.suggestions.accepted")}</span>
         {undo(action.busy)}
       </>
     ) : action?.kind === "kept" ? (
-      <span className="text-[12px] text-ok-text">{t("dictionary.suggestions.accepted")}</span>
+      <span className="text-aux text-ok-text">{t("dictionary.suggestions.accepted")}</span>
     ) : action?.kind === "ignored" ? (
       <>
-        <span className="text-[12px] text-fg-muted">{t("dictionary.suggestions.ignored")}</span>
+        <span className="text-aux text-fg-muted">{t("dictionary.suggestions.ignored")}</span>
         {undo(action.busy)}
       </>
     ) : action?.kind === "batched" ? (
       // 撤销 is the batch's, over the list.
       action.what === "accept" ? (
-        <span className="text-[12px] text-ok-text">{t("dictionary.suggestions.accepted")}</span>
+        <span className="text-aux text-ok-text">{t("dictionary.suggestions.accepted")}</span>
       ) : (
-        <span className="text-[12px] text-fg-muted">{t("dictionary.suggestions.ignored")}</span>
+        <span className="text-aux text-fg-muted">{t("dictionary.suggestions.ignored")}</span>
       )
     ) : undefined;
   const busy = action?.kind === "busy" ? action.what : undefined;
@@ -654,13 +654,13 @@ export function SuggestionsPanel({ view, onShowEntry }: SuggestionsPanelProps) {
   return (
     <>
       <Card padding="sm" className="flex flex-col" data-testid="suggestions-explain">
-        <div className="text-[13px] font-medium text-fg">
+        <div className="text-body font-medium text-fg">
           {t("dictionary.suggestions.explainTitle")}
         </div>
-        <div className="text-[12px] leading-5 text-fg-muted">
+        <div className="text-aux leading-normal text-fg-muted">
           {t("dictionary.suggestions.explain")}
         </div>
-        <div className="mt-1 text-[11px] text-fg-subtle">
+        <div className="mt-1 text-caption text-fg-subtle">
           {t("dictionary.suggestions.filterNote")} {t("dictionary.suggestions.undoNote")}
         </div>
         {/* docs/dictation.md §35: how the user's corrections get here, while no shortcut is set. */}
@@ -668,7 +668,7 @@ export function SuggestionsPanel({ view, onShowEntry }: SuggestionsPanelProps) {
           <div
             className="mt-2 flex flex-wrap items-center gap-2"
             data-testid="suggestions-learn-hint">
-            <span className="text-[12px] leading-5 text-fg-muted">
+            <span className="text-aux leading-normal text-fg-muted">
               {t("dictionary.suggestions.hint")}
             </span>
             <Button
@@ -696,7 +696,7 @@ export function SuggestionsPanel({ view, onShowEntry }: SuggestionsPanelProps) {
           />
         )}
         {footer !== undefined && (
-          <div className="mono mt-2 text-[11px] text-fg-subtle" data-testid="suggestions-footer">
+          <div className="mono mt-2 text-caption text-fg-subtle" data-testid="suggestions-footer">
             {footer}
           </div>
         )}

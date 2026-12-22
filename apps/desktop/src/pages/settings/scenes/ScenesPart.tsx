@@ -51,7 +51,7 @@ export function ScenesPart() {
             setEditing({ scene });
           }}
         />
-        <div className="mono text-[11px] text-fg-subtle">
+        <div className="mono text-caption text-fg-subtle">
           {t("settings.scenes.footnote", { limit: MAX_SCENES })}
         </div>
       </SettingsPart>
@@ -92,7 +92,7 @@ export function WordsPart() {
           }}
         />
       </SettingsRows>
-      <p className="text-[12px] leading-4 text-fg-muted">{t("settings.words.order")}</p>
+      <p className="text-aux leading-normal text-fg-muted">{t("settings.words.order")}</p>
     </SettingsPart>
   );
 }

@@ -3295,7 +3295,7 @@ export const en: Messages = {
       glassSolid: "Solid",
       glassClear: "Clear",
       density: "Density",
-      densityHelp: "Compact shrinks table rows from 32 to 28 and card padding from 16 to 12.",
+      densityHelp: "Compact shrinks table rows from 32 to 28 and card padding from 22 to 16.",
       compact: "Compact",
       default: "Default",
       fontSize: "Font size",

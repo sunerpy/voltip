@@ -149,7 +149,7 @@ export function ServicePane() {
             </LampText>
           </StatusRow>
           {termsModel && (
-            <p className="text-[12px] leading-4 text-warning" data-testid="service-terms-model">
+            <p className="text-aux leading-normal text-warning" data-testid="service-terms-model">
               {t("settings.service.termsModel")}
             </p>
           )}
@@ -157,7 +157,7 @@ export function ServicePane() {
             <StatusRow
               label={t("settings.service.address")}
               help={t("settings.service.addressHelp")}>
-              <span className="mono text-[12px] text-fg" data-testid="service-address">
+              <span className="mono text-aux text-fg" data-testid="service-address">
                 {status.address}
               </span>
             </StatusRow>
@@ -201,7 +201,7 @@ export function ServicePane() {
       </SettingsSection>
 
       <SettingsSection title={t("settings.service.processingTitle")}>
-        <p className="mb-2 text-[12px] leading-5 text-fg-muted">
+        <p className="mb-2 text-aux leading-normal text-fg-muted">
           {t("settings.service.processingLede")}
         </p>
         <SettingsRows>

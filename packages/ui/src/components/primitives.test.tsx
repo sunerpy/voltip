@@ -82,7 +82,7 @@ describe("Lamp / LampText / Badge / Chip", () => {
     expect(ok?.querySelector('[data-tone="ok"].bg-ok')).not.toBeNull();
     expect(ok).not.toHaveClass("bg-ok");
     expect(container.querySelector('[data-tone="ink"]')).toHaveClass("bg-primary", "mono");
-    expect(screen.getByText("默认")).toHaveClass("bg-inset");
+    expect(screen.getByText("默认")).toHaveClass("bg-inner", "border-line");
   });
 
   it("chip is a button when clickable and a span otherwise", async () => {
@@ -105,6 +105,9 @@ describe("Lamp / LampText / Badge / Chip", () => {
       "aria-pressed",
       "true",
     );
+    // What is on takes the accent's soft fill, never a solid block.
+    expect(screen.getByRole("button", { name: /台湾大学/ })).toHaveClass("bg-accent-soft");
+    expect(screen.getByText("静态").parentElement).toHaveClass("bg-float", "border-line");
     expect(screen.getByText("×14")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "禁用" })).toBeDisabled();
     expect(screen.getByText("静态").closest("span")).not.toBeNull();
@@ -125,6 +128,7 @@ describe("Button / IconButton", () => {
           ghost
         </Button>
         <Button variant="danger">danger</Button>
+        <Button variant="soft">soft</Button>
         <Button variant="text">text</Button>
         <Button loading>loading</Button>
         <IconButton icon="copy" label="复制" size={28} tone="danger" bordered onClick={onClick} />
@@ -140,7 +144,12 @@ describe("Button / IconButton", () => {
     expect(screen.getByText("Ctrl")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "loading" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "loading" })).toHaveAttribute("aria-busy", "true");
-    expect(screen.getByRole("button", { name: "ghost" })).toHaveClass("h-7");
+    expect(screen.getByRole("button", { name: "ghost" })).toHaveClass("h-control-sm");
+    expect(screen.getByRole("button", { name: "loading" })).toHaveClass("h-control", "bg-float");
+    expect(screen.getByRole("button", { name: "soft" })).toHaveClass(
+      "bg-accent-soft",
+      "text-accent-text",
+    );
     expect(screen.getByRole("button", { name: "danger" })).toHaveClass("bg-danger");
     expect(screen.getByRole("button", { name: "text" })).toHaveClass("text-accent-text");
   });
@@ -188,7 +197,13 @@ describe("Toggle / Segmented / Select", () => {
     expect(screen.getByRole("radio", { name: "关" })).toBeDisabled();
     expect(screen.getByRole("radio", { name: "关" })).toHaveAttribute("title", "不可用");
     render(<Segmented value="a" onChange={onChange} options={[{ value: "a", label: "A" }]} />);
-    expect(screen.getByRole("radio", { name: "A" })).toHaveClass("bg-surface");
+    // Raised out of the track in the accent's words; a filter takes the soft fill instead.
+    expect(screen.getByRole("radio", { name: "A" })).toHaveClass(
+      "bg-segment-active",
+      "text-accent-text",
+      "shadow-segment",
+    );
+    expect(screen.getByRole("radio", { name: "本地" })).toHaveClass("bg-accent-soft");
   });
 
   it("select emits typed values", async () => {
@@ -275,6 +290,23 @@ describe("Input / Textarea / Keycap", () => {
     render(<Keycap>Esc</Keycap>);
     expect(screen.getByText("Esc").tagName).toBe("KBD");
   });
+
+  it("a keycap is raised in three sizes and takes the colour of the function it starts", () => {
+    render(
+      <>
+        <Keycaps keys="右 Alt" tone="talk" />
+        <Keycap size="sm">K</Keycap>
+        <Keycap size="lg">Space</Keycap>
+        <Keycap tone="ask">Alt</Keycap>
+      </>,
+    );
+    for (const key of ["右", "K", "Space"]) expect(screen.getByText(key)).toHaveClass("keycap");
+    expect(screen.getByText("右")).toHaveClass("text-fn-talk-text", "[--key-hue:var(--fn-talk)]");
+    expect(screen.getAllByText("Alt")[1]).toHaveClass("[--key-hue:var(--fn-ask)]");
+    expect(screen.getByText("K")).toHaveClass("text-caption", "h-[1.75em]");
+    // The big one is measured in its own text, so it goes with a heading of any size.
+    expect(screen.getByText("Space").className).not.toMatch(/\btext-(?:caption|aux|body)\b/);
+  });
 });
 
 describe("Card / Panel / Eyebrow / Readout / StatusRow / EmptyState / Banner", () => {
@@ -300,10 +332,12 @@ describe("Card / Panel / Eyebrow / Readout / StatusRow / EmptyState / Banner", (
   it("renders containers with their slots", () => {
     render(
       <>
-        <Card padding="none" radius={14} interactive selected data-testid="card">
+        <Card padding="none" interactive selected data-testid="card">
           body
         </Card>
-        <Card padding="sm">sm</Card>
+        <Card padding="sm" level="inner">
+          sm
+        </Card>
         <Panel eyebrow="PAIRING" title="配对新设备" right={<span>WINDOW OPEN</span>}>
           panel body
         </Panel>
@@ -324,21 +358,25 @@ describe("Card / Panel / Eyebrow / Readout / StatusRow / EmptyState / Banner", (
       </>,
     );
     expect(screen.getByTestId("card")).toHaveClass(
-      "rounded-14",
+      "rounded-panel",
+      "bg-panel",
       "inset-ring-2",
-      "inset-ring-primary",
+      "inset-ring-accent-text",
     );
-    expect(screen.getByText("PAIRING")).toBeInTheDocument();
+    // A block inside a card is quieter: its own edge, no shadow.
+    expect(screen.getByText("sm")).toHaveClass("rounded-inner", "bg-inner");
+    expect(screen.getByText("sm")).not.toHaveClass("shadow-panel");
+    expect(screen.getByText("PAIRING")).toHaveClass("text-section", "font-semibold");
     expect(screen.getByText("配对新设备")).toBeInTheDocument();
     expect(screen.getByText("WINDOW OPEN")).toBeInTheDocument();
     expect(screen.getByText("SYNC")).toHaveClass("eyebrow");
     expect(screen.getByText("12 s")).toBeInTheDocument();
-    expect(screen.getByText("23")).toHaveClass("text-[18px]");
+    expect(screen.getByText("23")).toHaveClass("text-section");
     expect(screen.getByText("—")).toHaveClass("text-fg-subtle");
     expect(screen.getByText("prefers-color-scheme: light")).toBeInTheDocument();
     expect(screen.getByText("历史记录已关闭")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "开启" })).toBeInTheDocument();
-    expect(screen.getByText("紧凑")).toHaveClass("text-[14px]");
+    expect(screen.getByText("紧凑")).toHaveClass("text-body");
   });
 
   it("banner tones, markers and dismiss", async () => {

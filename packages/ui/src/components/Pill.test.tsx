@@ -77,7 +77,11 @@ describe("Pill cancel hint and step time (user feedback 2026-09-29)", () => {
       const hint = screen.getByRole("img", { name: "按 Esc 取消这次录音" });
       expect(hint).toHaveTextContent("Esc取消");
       expect(hint).toHaveClass("text-danger");
-      expect(hint.querySelector("kbd")).toHaveClass("border-danger", "text-danger");
+      expect(hint.querySelector("kbd")).toHaveClass(
+        "keycap",
+        "text-danger",
+        "[--key-hue:var(--fn-danger)]",
+      );
       unmount();
     }
     for (const state of ["armed", "inserted", "error", "cancel-armed", "blocked"] as const) {

@@ -429,7 +429,8 @@ describe("Home page", () => {
     expect(tiles[3]).toHaveClass("stat-tile-total");
     expect(tiles[3]).not.toHaveClass("stat-tile");
     expect(tiles[0]).toHaveAccessibleName(/^今天 节省 /);
-    for (const value of values) expect(value).toHaveClass("text-[26px]", "font-semibold");
+    for (const value of values)
+      expect(value).toHaveClass("text-[calc(26px*var(--type-scale))]", "font-semibold");
     const icons = screen.getAllByTestId("home-tile-icon");
     expect(icons.map((icon) => icon.querySelector("svg")?.dataset.icon)).toEqual([
       "sun",

@@ -83,7 +83,7 @@ export function HistorySettings() {
         </StatusRow>
       </Card>
       <div className="flex items-center gap-3 pl-1">
-        <span className="mono flex-1 text-[11px] text-fg-subtle" data-testid="phone-history-count">
+        <span className="mono flex-1 text-caption text-fg-subtle" data-testid="phone-history-count">
           {t("settings.brief.privacy.historyCount", {
             n: formatCount(total),
             keep: formatCount(keep),

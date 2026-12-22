@@ -117,7 +117,7 @@ function PaletteBody({ items, search, onClose, onHighlight, placeholder }: Comma
         onClick={(e) => {
           e.stopPropagation();
         }}
-        className="flex w-[560px] max-h-[424px] flex-col overflow-hidden rounded-14 border border-raised-edge bg-raised shadow-pop glass-blur"
+        className="flex w-[560px] max-h-[424px] flex-col overflow-hidden rounded-float border border-raised-edge bg-raised shadow-pop glass-blur"
         onKeyDown={(e) => {
           // An input method still composing keeps its arrows, its Enter and its Esc.
           if (e.nativeEvent.isComposing) return;
@@ -152,20 +152,20 @@ function PaletteBody({ items, search, onClose, onHighlight, placeholder }: Comma
               setCursor(0);
             }}
             placeholder={placeholder ?? t("ui.palette.placeholder")}
-            className="flex-1 bg-transparent text-[15px] outline-none placeholder:text-fg-subtle"
+            className="flex-1 bg-transparent text-body outline-none placeholder:text-fg-subtle"
           />
-          <Keycap>Esc</Keycap>
+          <Keycap size="sm">Esc</Keycap>
         </div>
         <ul id="vt-palette-list" role="listbox" className="flex-1 overflow-y-auto py-1">
           {results.length === 0 && (
             <li className="flex flex-col items-center gap-1 py-10 text-center">
-              <span className="text-[13px] text-fg-subtle">{t("ui.palette.noMatch")}</span>
-              <span className="mono text-[11px] text-fg-subtle">{t("ui.palette.tryHint")}</span>
+              <span className="text-body text-fg-subtle">{t("ui.palette.noMatch")}</span>
+              <span className="mono text-caption text-fg-subtle">{t("ui.palette.tryHint")}</span>
             </li>
           )}
           {groups.map((g) => (
             <li key={g}>
-              <div className="eyebrow px-4 pt-2 pb-1 text-[10px]">{g}</div>
+              <div className="eyebrow px-4 pt-2 pb-1 text-caption">{g}</div>
               <ul>
                 {results
                   .filter((r) => r.group === g)
@@ -185,7 +185,7 @@ function PaletteBody({ items, search, onClose, onHighlight, placeholder }: Comma
                           run(item);
                         }}
                         className={cx(
-                          "mx-2 flex h-10 cursor-pointer items-center gap-3 rounded-6 px-2 text-[13px]",
+                          "mx-2 flex h-10 cursor-pointer items-center gap-3 rounded-control px-2 text-body",
                           active && "bg-canvas shadow-[inset_2px_0_0_var(--primary)]",
                           item.disabled ? "cursor-not-allowed text-fg-subtle" : "text-fg",
                         )}>
@@ -195,17 +195,17 @@ function PaletteBody({ items, search, onClose, onHighlight, placeholder }: Comma
                         <span className="min-w-0 flex-1 truncate" title={item.label}>
                           <Highlight text={item.label} query={query} />
                           {item.detail !== undefined && (
-                            <span className="ml-2 text-[11px] text-fg-subtle">{item.detail}</span>
+                            <span className="ml-2 text-caption text-fg-subtle">{item.detail}</span>
                           )}
                         </span>
                         {item.disabled && item.disabledHint ? (
-                          <span className="mono shrink-0 text-[11px] whitespace-nowrap text-fg-subtle">
+                          <span className="mono shrink-0 text-caption whitespace-nowrap text-fg-subtle">
                             {item.disabledHint}
                           </span>
                         ) : item.keys ? (
-                          <Keycaps keys={item.keys} />
+                          <Keycaps keys={item.keys} size="sm" />
                         ) : item.hint ? (
-                          <span className="mono max-w-[45%] shrink-0 truncate text-[11px] text-fg-muted">
+                          <span className="mono max-w-[45%] shrink-0 truncate text-caption text-fg-muted">
                             {item.hint}
                           </span>
                         ) : null}
@@ -216,7 +216,7 @@ function PaletteBody({ items, search, onClose, onHighlight, placeholder }: Comma
             </li>
           ))}
         </ul>
-        <div className="mono flex h-8 shrink-0 items-center justify-between border-t border-border px-4 text-[10px] text-fg-subtle">
+        <div className="mono flex h-8 shrink-0 items-center justify-between border-t border-border px-4 text-caption text-fg-subtle">
           <span>{t("ui.palette.footer")}</span>
           <span>{t("ui.palette.results", { n: results.length })}</span>
         </div>

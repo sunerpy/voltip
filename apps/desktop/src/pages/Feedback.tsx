@@ -189,23 +189,23 @@ export function FeedbackDialog() {
         onClick={(e) => {
           e.stopPropagation();
         }}
-        className="flex max-h-[calc(100vh-48px)] w-[min(960px,calc(100vw-48px))] flex-col overflow-hidden rounded-14 bg-surface hairline shadow-win"
+        className="flex max-h-[calc(100vh-48px)] w-[min(960px,calc(100vw-48px))] flex-col overflow-hidden rounded-float bg-surface hairline shadow-win"
         data-testid="feedback-dialog">
         {/* The header drags the main window, as its title bar does (the scrim covers that): user
             report 2026-11-19, docs/feedback.md. */}
         <header
           data-tauri-drag-region="deep"
           className="flex h-12 shrink-0 select-none items-center gap-4 border-b border-border px-6">
-          <h2 id={TITLE_ID} className="text-[16px] font-semibold text-fg">
+          <h2 id={TITLE_ID} className="text-section font-semibold text-fg">
             {t("feedback.title")}
           </h2>
-          <span className="mono ml-auto flex items-center gap-1.5 text-[10px] text-fg-subtle">
-            <Keycap>Esc</Keycap> {t("settings.escClose")}
+          <span className="mono ml-auto flex items-center gap-1.5 text-caption text-fg-subtle">
+            <Keycap size="sm">Esc</Keycap> {t("settings.escClose")}
           </span>
           <IconButton icon="close" label={t("settings.close")} onClick={close} />
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto p-6">
-          <p className="mb-4 text-[13px] text-fg-muted">{t("feedback.lede")}</p>
+          <p className="mb-4 text-body text-fg-muted">{t("feedback.lede")}</p>
           <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-[minmax(0,1fr)_minmax(240px,300px)]">
             <Panel
               eyebrow={t("feedback.formTitle")}
@@ -234,7 +234,7 @@ export function FeedbackDialog() {
                   }}
                 />
                 <span
-                  className="mono self-end text-[11px] text-fg-subtle"
+                  className="mono self-end text-caption text-fg-subtle"
                   data-testid="feedback-count">
                   {t("feedback.count", { n: message.length, max: FEEDBACK_MESSAGE_MAX })}
                 </span>
@@ -251,7 +251,7 @@ export function FeedbackDialog() {
               {configured && (
                 <div className="flex flex-col gap-2" data-testid="feedback-attachments">
                   <div className="flex items-center justify-between gap-3">
-                    <span className="text-[12px] font-medium text-fg">
+                    <span className="text-aux font-medium text-fg">
                       {t("feedback.attachLabel")}
                     </span>
                     <Button
@@ -286,7 +286,7 @@ export function FeedbackDialog() {
                         return (
                           <li
                             key={file.id}
-                            className="flex items-center gap-2 rounded-6 bg-inset px-2 py-1.5 text-[12px]"
+                            className="flex items-center gap-2 rounded-control bg-inset px-2 py-1.5 text-aux"
                             data-testid="feedback-attachment">
                             <Icon
                               name={video ? "video" : "image"}
@@ -317,7 +317,7 @@ export function FeedbackDialog() {
                   {refusal !== undefined && (
                     <p
                       role="alert"
-                      className="text-[12px] text-danger"
+                      className="text-aux text-danger"
                       data-testid="feedback-attach-error">
                       {t(`feedback.attachError.${refusal.reason}`, {
                         ...LIMITS,
@@ -325,18 +325,18 @@ export function FeedbackDialog() {
                       })}
                     </p>
                   )}
-                  <p className="text-[11px] leading-4 text-fg-subtle">
+                  <p className="text-caption leading-normal text-fg-subtle">
                     {t("feedback.attachHelp", LIMITS)}
                   </p>
                 </div>
               )}
               {!configured && (
-                <p className="text-[12px] text-fg-muted" data-testid="feedback-not-configured">
+                <p className="text-aux text-fg-muted" data-testid="feedback-not-configured">
                   {t("feedback.notConfigured")}
                 </p>
               )}
               {error !== undefined && (
-                <p role="alert" className="text-[12px] text-danger" data-testid="feedback-error">
+                <p role="alert" className="text-aux text-danger" data-testid="feedback-error">
                   {t(`feedback.error.${error}`, { max: FEEDBACK_MESSAGE_MAX })}
                 </p>
               )}
@@ -383,9 +383,9 @@ export function FeedbackDialog() {
               bodyClassName="flex flex-col gap-2"
               data-testid="feedback-attached">
               {info === undefined ? (
-                <p className="text-[12px] text-fg-muted">{t("feedback.loading")}</p>
+                <p className="text-aux text-fg-muted">{t("feedback.loading")}</p>
               ) : (
-                <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-[12px]">
+                <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-aux">
                   {DIAGNOSTIC_ORDER.flatMap((key) => {
                     const value = info.diagnostics[key];
                     if (value === undefined) return [];
@@ -400,7 +400,9 @@ export function FeedbackDialog() {
                   })}
                 </dl>
               )}
-              <p className="text-[11px] leading-4 text-fg-subtle">{t("feedback.attachedHelp")}</p>
+              <p className="text-caption leading-normal text-fg-subtle">
+                {t("feedback.attachedHelp")}
+              </p>
             </Panel>
           </div>
         </div>

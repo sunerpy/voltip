@@ -17,7 +17,7 @@ export interface StatusRowProps {
 }
 
 /** Settings form row: label + help on the left, taking the width the control leaves (no fixed cap:
- *  help that fits the row stays on one line, user feedback 2026-09-29), control right-aligned,
+ *  help that fits the row stays on one line), control right-aligned,
  *  hairline below. */
 export function StatusRow({
   label,
@@ -39,17 +39,16 @@ export function StatusRow({
         className,
       )}>
       <div className="min-w-0 flex-1">
-        {/* Codex's setting labels: 14 px, medium; the help under them 12 px, regular. */}
-        <div className="text-[14px] font-medium text-fg">{label}</div>
+        <div className="text-body font-medium text-fg">{label}</div>
         {help !== undefined && (
-          <div className="mt-0.5 text-[12px] leading-4 text-fg-muted">{help}</div>
+          <div className="mt-0.5 text-aux leading-normal text-fg-muted">{help}</div>
         )}
       </div>
       {/* The control keeps its size up to 60 % of the row; long readouts (commands, paths)
           truncate inside it instead of squeezing the label away. */}
       <div className="flex min-w-0 max-w-[60%] flex-col items-end gap-1">
         {children}
-        {note !== undefined && <span className="mono text-[11px] text-fg-subtle">{note}</span>}
+        {note !== undefined && <span className="mono text-caption text-fg-subtle">{note}</span>}
       </div>
     </div>
   );

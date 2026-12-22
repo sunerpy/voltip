@@ -126,7 +126,7 @@ export function UpdateDialog({ open, onClose }: UpdateDialogProps) {
   return (
     <Dialog open={open} title={title} width={600} onClose={onClose} actions={actions}>
       <div className="flex flex-col gap-4" data-testid="update-dialog" data-state={update.state}>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-fg-muted">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-aux text-fg-muted">
           {current.length > 0 && (
             <span className="mono" data-testid="update-current">
               {t("update.current", { version: current })}
@@ -151,11 +151,11 @@ export function UpdateDialog({ open, onClose }: UpdateDialogProps) {
         {update.state === "available" && (
           <section
             aria-label={t("update.notes")}
-            className="max-h-[320px] overflow-auto rounded-10 bg-inset p-4 hairline">
+            className="max-h-[320px] overflow-auto rounded-inner bg-inset p-4 hairline">
             {notes !== undefined && notes.trim().length > 0 ? (
               <ReleaseNotes markdown={notes} version={update.version} />
             ) : (
-              <p className="text-[13px] text-fg-muted">{t("update.noNotes")}</p>
+              <p className="text-body text-fg-muted">{t("update.noNotes")}</p>
             )}
           </section>
         )}
@@ -173,7 +173,7 @@ export function UpdateDialog({ open, onClose }: UpdateDialogProps) {
                 progress: downloadProgress(update.received, update.total),
               })}
             />
-            <div className="mono flex flex-wrap gap-x-3 text-[11px] text-fg-muted">
+            <div className="mono flex flex-wrap gap-x-3 text-caption text-fg-muted">
               <span>{downloadProgress(update.received, update.total)}</span>
               {update.total !== undefined && (
                 <span>
@@ -202,7 +202,7 @@ export function UpdateDialog({ open, onClose }: UpdateDialogProps) {
           </LampText>
         )}
         {update.state === "failed" && (
-          <p role="alert" className="text-[13px] text-danger">
+          <p role="alert" className="text-body text-danger">
             {t("update.failed", { message: update.message })}
           </p>
         )}
@@ -256,7 +256,7 @@ export function UpdateBadge({ onOpen }: { onOpen: () => void }) {
       data-testid="update-badge"
       title={title}
       onClick={onClick}
-      className="inline-flex h-7 items-center gap-1.5 rounded-full bg-accent-soft px-2.5 text-[12px] whitespace-nowrap text-accent-text transition-colors hover:bg-accent hover:text-accent-fg">
+      className="inline-flex h-7 items-center gap-1.5 rounded-full bg-accent-soft px-2.5 text-aux whitespace-nowrap text-accent-text transition-colors hover:bg-accent hover:text-accent-fg">
       <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-accent" />
       {label}
     </button>

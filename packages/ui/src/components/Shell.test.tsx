@@ -12,7 +12,7 @@ import {
   TRAFFIC_LIGHTS_BRAND_INSET,
   TRAFFIC_LIGHTS_CLEARANCE,
 } from "./Sidebar";
-import { ThemeSwitch, nextThemeChoice } from "./ThemeSwitch";
+import { THEME_CHOICES, ThemeSwitch, nextThemeChoice } from "./ThemeSwitch";
 import { Toolbar } from "./Toolbar";
 
 describe("Sidebar", () => {
@@ -43,9 +43,9 @@ describe("Sidebar", () => {
     );
     const home = screen.getByRole("button", { name: /首页/ });
     expect(home).toHaveAttribute("aria-current", "page");
-    // Board 01: the current row is the raised one, its glyph in the primary colour.
+    // The current row is the raised one, its glyph in the accent.
     expect(home).toHaveClass("bg-nav-active", "shadow-row");
-    expect(home.querySelector("svg")).toHaveClass("text-primary");
+    expect(home.querySelector("svg")).toHaveClass("text-accent-text");
     expect(screen.getByRole("button", { name: /历史记录/ })).toBeDisabled();
     expect(screen.getByText("128")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /语音模型/ }));
@@ -178,10 +178,11 @@ describe("ThemeSwitch", () => {
     const { rerender } = render(<ThemeSwitch value="light" onChange={onChange} />);
     expect(nextThemeChoice("light")).toBe("dark");
     expect(nextThemeChoice("graphite")).toBe("system");
-    // 澄空 and its dark twin 夜空 come first (the default since 0.1.1).
+    // 澄空 (the default) and its dark twin 夜空 come first, then the other glass pairs.
     expect(nextThemeChoice("system")).toBe("glass");
     expect(nextThemeChoice("glass")).toBe("glass_dark");
-    expect(nextThemeChoice("glass_dark")).toBe("light");
+    expect(nextThemeChoice("glass_dark")).toBe("dawn");
+    expect(nextThemeChoice("deepsea")).toBe("light");
     // The button says what is chosen; the glyph is the theme's.
     const button = screen.getByRole("button", { name: "主题 · 明亮" });
     expect(button).toHaveAttribute("title", "主题 · 明亮");
@@ -196,7 +197,19 @@ describe("ThemeSwitch", () => {
       within(menu)
         .getAllByRole("menuitemradio")
         .map((o) => o.textContent),
-    ).toEqual(["跟随系统", "澄空", "夜空", "明亮", "暗黑", "暖纸", "石墨"]);
+    ).toEqual([
+      "跟随系统",
+      "澄空",
+      "夜空",
+      "晨曦",
+      "暮霞",
+      "青岚",
+      "深海",
+      "明亮",
+      "暗黑",
+      "暖纸",
+      "石墨",
+    ]);
     expect(within(menu).getByRole("menuitemradio", { name: "明亮" })).toHaveAttribute(
       "aria-checked",
       "true",
@@ -207,6 +220,12 @@ describe("ThemeSwitch", () => {
     expect(
       screen.getByRole("button", { name: "主题 · 夜空" }).querySelector("svg"),
     ).toHaveAttribute("data-icon", "nightSky");
+    // Each theme has a glyph of its own.
+    const glyphs = THEME_CHOICES.map((choice) => {
+      rerender(<ThemeSwitch value={choice} onChange={onChange} />);
+      return screen.getByTestId("theme-switch").querySelector("svg")?.dataset["icon"];
+    });
+    expect(new Set(glyphs).size).toBe(THEME_CHOICES.length);
     rerender(<ThemeSwitch value="system" onChange={onChange} />);
     await user.click(screen.getByRole("button", { name: "主题 · 跟随系统" }));
     await user.click(screen.getByRole("menuitemradio", { name: "澄空" }));
@@ -215,7 +234,7 @@ describe("ThemeSwitch", () => {
 });
 
 describe("the sidebar's rows line up", () => {
-  it("regression: every nav row has the same 44 px box, glyph inset and label gap", () => {
+  it("regression: every nav row has the same 40 px box, glyph inset and label gap", () => {
     render(
       <Sidebar
         activeId="home"
@@ -231,7 +250,7 @@ describe("the sidebar's rows line up", () => {
         ]}
       />,
     );
-    expect(SIDEBAR_ROW_CLASS).toContain("h-11");
+    expect(SIDEBAR_ROW_CLASS).toContain("h-nav");
     for (const name of [/首页/, /规则/]) {
       const row = screen.getByRole("button", { name });
       for (const cls of SIDEBAR_ROW_CLASS.split(" ")) expect(row).toHaveClass(cls);

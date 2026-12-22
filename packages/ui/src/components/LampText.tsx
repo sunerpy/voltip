@@ -27,7 +27,7 @@ export function LampText({
     <span
       className={cx(
         "inline-flex items-center gap-1.5 whitespace-nowrap",
-        size === "sm" ? "text-[11px]" : "text-[12px]",
+        size === "sm" ? "text-caption" : "text-aux",
         mono && "mono",
         className,
       )}>

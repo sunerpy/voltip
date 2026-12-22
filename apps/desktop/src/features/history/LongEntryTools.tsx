@@ -68,9 +68,11 @@ export function LongEntryTools({
     );
   };
   return (
-    <div className="flex flex-col gap-3 rounded-10 hairline p-3" data-testid="history-long-tools">
+    <div
+      className="flex flex-col gap-3 rounded-inner hairline p-3"
+      data-testid="history-long-tools">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[13px] font-medium text-fg">{t("history.long.title")}</span>
+        <span className="text-body font-medium text-fg">{t("history.long.title")}</span>
         <Select
           aria-label={t("history.long.preset")}
           size="sm"
@@ -108,18 +110,18 @@ export function LongEntryTools({
             size={2}
             className="w-[160px]"
           />
-          <span className="mono text-[11px] text-fg-muted">
+          <span className="mono text-caption text-fg-muted">
             {t("history.long.running", { done: view.done, total: view.total })}
           </span>
         </div>
       )}
       {view.state === "failed" && (
-        <p className="text-[12px] text-danger" data-testid="history-long-failed">
+        <p className="text-aux text-danger" data-testid="history-long-failed">
           {t("history.long.failed", { reason: view.reason })}
         </p>
       )}
       {view.state === "cancelled" && (
-        <p className="text-[12px] text-fg-muted" data-testid="history-long-cancelled">
+        <p className="text-aux text-fg-muted" data-testid="history-long-cancelled">
           {t("history.long.cancelled")}
         </p>
       )}
@@ -127,13 +129,13 @@ export function LongEntryTools({
         // docs/dictation.md §3.19: every preset is an AI service's work, whether the takes are
         // polished or not.
         <div
-          className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-6 bg-warning-soft px-3 py-2 text-[12px] leading-5 text-warning"
+          className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-control bg-warning-soft px-3 py-2 text-aux leading-normal text-warning"
           data-testid="history-long-setup">
           <span className="min-w-0 flex-1">{t("history.long.needsService")}</span>
           <PolishSetupButton testId="history-long-configure" />
         </div>
       )}
-      <p className="text-[11px] leading-4 text-fg-subtle">
+      <p className="text-caption leading-normal text-fg-subtle">
         {t("history.long.note")}
         {engines.llm_provider === "builtin" && ` ${t("history.long.builtinNote")}`}
       </p>
@@ -172,7 +174,7 @@ export function LongEntryTools({
           {t("history.long.exportTxt")}
         </Button>
         {processed !== undefined && (
-          <span className="text-[11px] text-fg-muted" data-testid="history-export-txt-note">
+          <span className="text-caption text-fg-muted" data-testid="history-export-txt-note">
             {t("history.long.txtUsesProcessed")}
           </span>
         )}

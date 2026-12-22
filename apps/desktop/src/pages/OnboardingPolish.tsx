@@ -119,7 +119,7 @@ export function OnboardingPolish({
       className="flex flex-col gap-3 border-t border-border pt-4"
       data-testid="onboarding-polish">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h3 className="text-[14px] font-semibold text-fg">{t("onboarding.polish.title")}</h3>
+        <h3 className="text-body font-semibold text-fg">{t("onboarding.polish.title")}</h3>
         <Segmented<PolishChoice>
           size="sm"
           label={t("onboarding.polish.title")}
@@ -133,7 +133,7 @@ export function OnboardingPolish({
           ]}
         />
       </div>
-      <p className="text-[12px] leading-5 text-fg-muted">
+      <p className="text-aux leading-normal text-fg-muted">
         {polish.choice === "skip" && running.on && running.provider !== undefined
           ? t("onboarding.polish.keeps", {
               provider: t(`engines.provider.${running.provider}`),
@@ -246,7 +246,7 @@ function PolishService({
       {id !== "builtin" &&
         provider.key !== "none" &&
         (sharesKey(id, picked) ? (
-          <p className="text-[12px] text-fg-muted" data-testid="onboarding-polish-key">
+          <p className="text-aux text-fg-muted" data-testid="onboarding-polish-key">
             {keyNote}
           </p>
         ) : (
@@ -272,11 +272,11 @@ function PolishService({
             }}
           />
         ))}
-      <div className="flex items-center justify-between gap-3 rounded-10 bg-inset px-3 py-2">
+      <div className="flex items-center justify-between gap-3 rounded-inner bg-inset px-3 py-2">
         <div className="min-w-0">
-          <div className="text-[13px] text-fg">{t("onboarding.polish.enable")}</div>
+          <div className="text-body text-fg">{t("onboarding.polish.enable")}</div>
           <div
-            className="text-[11px] leading-4 text-fg-muted"
+            className="text-caption leading-normal text-fg-muted"
             data-testid="onboarding-polish-target">
             {target === undefined
               ? t("onboarding.polish.staysLocal")

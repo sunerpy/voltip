@@ -105,12 +105,12 @@ function Providers({
         // docs/dictation.md §3.5: a fallback model standing in for the selected one says so.
         aside={<CurrentService kind={kind} />}>
         {standIn !== undefined && (
-          <p className="text-[12px] leading-4 text-warning" data-testid={`stand-in-${kind}`}>
+          <p className="text-aux leading-normal text-warning" data-testid={`stand-in-${kind}`}>
             {standIn}
           </p>
         )}
         {providers.length === 0 ? (
-          <p className="text-[12px] text-fg-muted">{t("engines.waiting")}</p>
+          <p className="text-aux text-fg-muted">{t("engines.waiting")}</p>
         ) : (
           <ProviderCards
             kind={kind}
@@ -122,7 +122,7 @@ function Providers({
         )}
         <ServicePrivacy kind={kind} />
         {/* docs/dictation.md §30.6: whether the dictionary's terms reach the recogniser. */}
-        {kind === "asr" && <GlossaryNote className="mono text-[11px] text-fg-subtle" />}
+        {kind === "asr" && <GlossaryNote className="mono text-caption text-fg-subtle" />}
         {/* docs/dictation.md §30.5: the newest kept recording, recognised with these settings. */}
         {kind === "asr" && <RecognitionTrial />}
       </SettingsSection>

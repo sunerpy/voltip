@@ -553,7 +553,7 @@ export function HistoryDetail({
           <div
             ref={box}
             tabIndex={-1}
-            className="min-h-[120px] rounded-10 bg-inset p-4 text-[15px] leading-7 text-fg outline-none"
+            className="min-h-[120px] rounded-inner bg-inset p-4 text-body leading-7 text-fg outline-none"
             data-testid="entry-text"
             data-user-text>
             {shown === "raw" && (fixing ? fixText("raw", entry.raw_text) : entry.raw_text)}
@@ -592,19 +592,19 @@ export function HistoryDetail({
               <MarkLegend polish={polishCount} known={knownCount} />
             )}
             {shown === "diff" && items.some((i) => i.kind === "pair") && (
-              <div className="mt-3 text-[12px] text-fg-subtle" data-testid="fix-diff-hint">
+              <div className="mt-3 text-aux text-fg-subtle" data-testid="fix-diff-hint">
                 {t("history.fix.diff.hint")}
               </div>
             )}
             {shown === "processed" && processed !== undefined ? (
-              <div className="mt-3 text-[12px] text-fg-subtle">
+              <div className="mt-3 text-aux text-fg-subtle">
                 {t("history.view.processedBy", {
                   preset: presetRefLabel(processed.preset, locale),
                 })}
               </div>
             ) : (
               shown !== "raw" && (
-                <div className="mt-3 text-[12px] text-fg-subtle">
+                <div className="mt-3 text-aux text-fg-subtle">
                   {t(translation ? "history.view.recognisedText" : "history.view.rawOutput", {
                     text: entry.raw_text,
                   })}
@@ -614,7 +614,7 @@ export function HistoryDetail({
           </div>
           {scope.kind === "note" && (
             <p
-              className="flex items-start gap-2.5 rounded-10 bg-inset px-3 py-2 text-[12px] leading-[18px] text-fg"
+              className="flex items-start gap-2.5 rounded-inner bg-inset px-3 py-2 text-aux leading-normal text-fg"
               data-testid="fix-not-here">
               {t(`history.fix.notHere.${scope.note}`)}
             </p>
@@ -649,11 +649,11 @@ export function HistoryDetail({
       {kept !== undefined && (
         // docs/dictation.md §26: the recording is still kept: 重新识别 makes a new entry from it.
         <div
-          className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-10 hairline px-3 py-2"
+          className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-inner hairline px-3 py-2"
           data-testid="history-kept-recording">
           <div className="min-w-0 flex-1">
-            <p className="text-[12px] text-fg">{t("history.recordings.detail")}</p>
-            <p className="text-[11px] leading-4 text-fg-subtle">
+            <p className="text-aux text-fg">{t("history.recordings.detail")}</p>
+            <p className="text-caption leading-normal text-fg-subtle">
               {t("history.recordings.detailHelp")}
             </p>
           </div>
@@ -684,7 +684,7 @@ export function HistoryDetail({
         // §12: a streaming mode was asked for but the take (or part of it) fell back to the
         // whole-take path; the core's reason, verbatim.
         <p
-          className="rounded-6 bg-warning-soft px-3 py-2 text-[12px] leading-4 text-warning"
+          className="rounded-control bg-warning-soft px-3 py-2 text-aux leading-normal text-warning"
           data-testid="history-live-error">
           {t("history.liveError", { reason: entry.live_error })}
         </p>
@@ -843,7 +843,7 @@ export function HistoryDetail({
         <Button size="sm" onClick={onCopy}>
           {t("common.copy")}
         </Button>
-        <Keycaps keys="Ctrl C" />
+        <Keycaps keys="Ctrl C" size="sm" />
         <IconButton
           icon="star"
           label={starLabel}
@@ -867,7 +867,7 @@ export function HistoryDetail({
         <Button size="sm" variant="text-danger" className="ml-auto" onClick={onRemove}>
           {t("common.delete")}
         </Button>
-        <Keycaps keys="Del" />
+        <Keycaps keys="Del" size="sm" />
       </div>
 
       {live !== undefined && card === undefined && (
@@ -927,7 +927,7 @@ function MarkLegend({ polish, known }: { polish: number; known: number }) {
   const { t } = useI18n();
   return (
     <div
-      className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-[12px] text-fg-muted"
+      className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-aux text-fg-muted"
       data-testid="fix-legend">
       {polish > 0 && (
         <span className="flex items-center gap-1.5">
@@ -957,7 +957,7 @@ function MarkTip({ el, text }: { el: HTMLElement; text: string }) {
       aria-hidden
       data-testid="fix-tip"
       style={style}
-      className="pointer-events-none z-40 rounded-[9px] border border-raised-edge bg-raised px-2.5 py-1 text-[12px] whitespace-nowrap text-fg shadow-pop"
+      className="pointer-events-none z-40 rounded-[9px] border border-raised-edge bg-raised px-2.5 py-1 text-aux whitespace-nowrap text-fg shadow-pop"
       data-user-text>
       {text}
     </div>

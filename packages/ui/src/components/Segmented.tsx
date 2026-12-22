@@ -4,10 +4,11 @@ import { TOUCH_CONTROL, TOUCH_TARGET_Y } from "../presentation/touch";
 
 /** The track and its segments, shared with `Tabs` (a switch between views drawn the same way). */
 export const SEGMENT_TRACK =
-  "inline-flex items-center rounded-control border border-field-edge bg-field p-0.5";
-export const SEGMENT_ITEM = "h-full rounded-[5px] px-3 whitespace-nowrap transition-colors";
-/** A selected segment of the `soft` variant. */
-export const SEGMENT_SOFT_SELECTED = "bg-surface text-fg shadow-[0_0_0_1px_var(--border)]";
+  "inline-flex items-center rounded-control border border-line bg-segment p-[3px]";
+export const SEGMENT_ITEM =
+  "h-full rounded-segment px-3 font-medium whitespace-nowrap transition-colors";
+/** The selected segment of the `soft` variant: raised out of the track. */
+export const SEGMENT_SOFT_SELECTED = "bg-segment-active text-accent-text shadow-segment";
 
 export interface SegmentedOption<V extends string> {
   value: V;
@@ -21,7 +22,8 @@ export interface SegmentedProps<V extends string> {
   options: readonly SegmentedOption<V>[];
   value: V;
   onChange: (value: V) => void;
-  /** `soft`: selected = surface + hairline (本地 | 云端). `ink`: selected = ink fill (全部 · 已生效). */
+  /** `soft`: the selected segment is raised out of the track (本地 | 云端). `ink`: it takes the
+   *  accent's soft fill, for a filter over a list (全部 · 已生效). */
   variant?: "soft" | "ink";
   size?: "sm" | "md";
   mono?: boolean;
@@ -46,7 +48,7 @@ export function Segmented<V extends string>({
       aria-label={label}
       className={cx(
         SEGMENT_TRACK,
-        size === "sm" ? "h-7" : "h-8",
+        size === "sm" ? "h-control-sm" : "h-control",
         touch && cx(TOUCH_CONTROL, "select-none"),
         className,
       )}>
@@ -65,10 +67,10 @@ export function Segmented<V extends string>({
             }}
             className={cx(
               SEGMENT_ITEM,
-              size === "sm" ? "text-[11px]" : "text-[12px]",
+              size === "sm" ? "text-aux" : "text-control",
               mono && "mono",
               selected && variant === "soft" && SEGMENT_SOFT_SELECTED,
-              selected && variant === "ink" && "bg-primary text-primary-fg",
+              selected && variant === "ink" && "bg-accent-soft text-accent-text",
               !selected && "text-fg-muted hover:text-fg",
               opt.disabled && "cursor-not-allowed opacity-40 hover:text-fg-muted",
               // The phone: segments 44 px tall to the finger (in height only, side by side) and at

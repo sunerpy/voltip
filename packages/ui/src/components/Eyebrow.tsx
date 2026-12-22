@@ -13,7 +13,7 @@ export function Eyebrow({ children, right, className }: EyebrowProps) {
   return (
     <div className={cx("flex items-center justify-between gap-3", className)}>
       <span className="eyebrow">{children}</span>
-      {right !== undefined && <span className="mono text-[11px] text-fg-muted">{right}</span>}
+      {right !== undefined && <span className="mono text-caption text-fg-muted">{right}</span>}
     </div>
   );
 }

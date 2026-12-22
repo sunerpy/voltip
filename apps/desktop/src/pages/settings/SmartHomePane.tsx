@@ -340,7 +340,7 @@ export function SmartHomePane() {
           data-testid="smart-home-shortcut">
           <div className="flex items-center gap-3">
             {homeHotkey === null ? (
-              <span className="text-[12px] text-fg-subtle">
+              <span className="text-aux text-fg-subtle">
                 {t("settings.smartHome.shortcutNone")}
               </span>
             ) : (
@@ -368,7 +368,7 @@ export function SmartHomePane() {
             )
           }>
           <div className="flex items-center gap-3">
-            <span className="text-[12px] text-fg" data-testid="smart-home-names-status">
+            <span className="text-aux text-fg" data-testid="smart-home-names-status">
               {names.text}
             </span>
             <Button
@@ -385,7 +385,7 @@ export function SmartHomePane() {
       </SettingsRows>
 
       <div
-        className="flex flex-col gap-2 text-[12px] leading-5 text-fg-muted"
+        className="flex flex-col gap-2 text-aux leading-normal text-fg-muted"
         data-testid="smart-home-notes">
         <p>{t("settings.smartHome.glossaryNote")}</p>
         <p>{t("settings.smartHome.overlayNote")}</p>

@@ -7,7 +7,7 @@ import { SIDEBAR_FOOTER_BUTTON_CLASS } from "./Sidebar";
 /** A theme, or following the system's light / dark preference. */
 export type ThemeChoice = ThemeId | "system";
 
-/** The menu's order: following the system, then 澄空 and 夜空, then the classic four. */
+/** The menu's order: following the system, then the glass themes in their pairs, then the others. */
 export const THEME_CHOICES: readonly ThemeChoice[] = ["system", ...THEME_IDS];
 
 /** The choice after `choice` in the menu's order, wrapping around (the command palette's 下一个). */
@@ -20,6 +20,10 @@ const GLYPH: Record<ThemeChoice, IconName> = {
   system: "monitor",
   glass: "sky",
   glass_dark: "nightSky",
+  dawn: "sunrise",
+  dusk: "sunset",
+  mint: "mist",
+  deepsea: "waves",
   light: "sun",
   dark: "moon",
   warm: "paper",
@@ -31,8 +35,8 @@ export interface ThemeSwitchProps {
   onChange: (choice: ThemeChoice) => void;
 }
 
-/** The sidebar's theme button (board 01, between 反馈 and 设置): the glyph of the current choice,
- *  opening a menu of the seven choices above it (the button sits at the window's bottom edge). Its
+/** The sidebar's theme button (between 反馈 and 设置): the glyph of the current choice, opening a
+ *  menu of every choice above it (the button sits at the window's bottom edge). Its
  *  name says the current choice, so the glyph alone never has to. */
 export function ThemeSwitch({ value, onChange }: ThemeSwitchProps) {
   const t = useT();

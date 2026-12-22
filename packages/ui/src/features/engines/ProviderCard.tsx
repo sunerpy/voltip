@@ -189,7 +189,7 @@ function ProviderIcon({ id, active }: { id: ProviderId; active: boolean }) {
   return (
     <span
       className={cx(
-        "flex size-8 shrink-0 items-center justify-center rounded-6",
+        "flex size-8 shrink-0 items-center justify-center rounded-control",
         active ? "bg-accent-soft" : "bg-inset",
         mark ? "text-fg" : active ? "text-accent-text" : "text-fg-muted",
       )}>
@@ -274,7 +274,7 @@ function ProviderTile({
       data-selected={service.active || undefined}
       data-open={open || undefined}
       className={cx(
-        "relative flex min-w-0 flex-1 flex-col gap-3 rounded-10 border p-4 transition-colors",
+        "relative flex min-w-0 flex-1 flex-col gap-3 rounded-inner border p-4 transition-colors",
         service.active
           ? "border-accent/40 bg-accent-soft/40"
           : "border-border bg-surface hover:border-fg-subtle",
@@ -288,10 +288,10 @@ function ProviderTile({
             aria-haspopup="dialog"
             aria-expanded={open}
             onClick={onOpen}
-            className="truncate text-left text-[14px] leading-5 font-semibold text-fg outline-none after:absolute after:inset-0 after:rounded-10 focus-visible:after:inset-ring-2 focus-visible:after:inset-ring-accent">
+            className="truncate text-left text-body leading-normal font-semibold text-fg outline-none after:absolute after:inset-0 after:rounded-inner focus-visible:after:inset-ring-2 focus-visible:after:inset-ring-accent">
             {name}
           </button>
-          <span className="truncate text-[12px] leading-4 text-fg-muted">
+          <span className="truncate text-aux leading-normal text-fg-muted">
             {providerTagline(provider, kind, t)}
           </span>
           {abilities.length > 0 && (
@@ -310,10 +310,12 @@ function ProviderTile({
       </div>
       <div className="flex items-end gap-3 border-t border-border pt-3">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="text-[11px] leading-4 text-fg-subtle">{t("engines.field.model")}</span>
+          <span className="text-caption leading-normal text-fg-subtle">
+            {t("engines.field.model")}
+          </span>
           <span
             className={cx(
-              "mono truncate text-[12px] leading-5",
+              "mono truncate text-aux leading-normal",
               model.length > 0 ? "text-fg" : "text-fg-subtle",
             )}
             data-testid="provider-model">
@@ -322,7 +324,7 @@ function ProviderTile({
         </div>
         {provider.id === "builtin" && state.usage.builtin && <TileUsage kind={kind} />}
         {service.active ? (
-          <span className="shrink-0 text-[12px] leading-7 font-medium text-accent-text">
+          <span className="shrink-0 text-aux leading-7 font-medium text-accent-text">
             {t("engines.isCurrent")}
           </span>
         ) : (
@@ -473,7 +475,7 @@ function Group({
 
 function Help({ children, ...rest }: { children: ReactNode; "data-testid"?: string }) {
   return (
-    <p className="text-[12px] leading-5 text-fg-muted" data-testid={rest["data-testid"]}>
+    <p className="text-aux leading-normal text-fg-muted" data-testid={rest["data-testid"]}>
       {children}
     </p>
   );
@@ -510,7 +512,7 @@ function SetupGuide({ provider, site }: { provider: ProviderStatus; site: SiteId
       }>
       {steps.length > 0 && (
         <ol
-          className="flex list-decimal flex-col gap-1 pl-5 text-[12px] leading-5 text-fg-muted"
+          className="flex list-decimal flex-col gap-1 pl-5 text-aux leading-normal text-fg-muted"
           data-testid="provider-setup-steps">
           {steps.map((step) => (
             <li key={step}>{step}</li>
@@ -660,7 +662,7 @@ function BuiltinDetail({
               data-testid={`builtin-${kind}-model`}
             />
           ) : (
-            <div className="mono text-[12px] break-all text-fg">
+            <div className="mono text-aux break-all text-fg">
               {t("engines.model", { model: service.model })}
             </div>
           )}
@@ -703,7 +705,7 @@ function ProbePanel({
         ? probeText(probe.report, t, checked)
         : undefined;
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-10 bg-inset px-3 py-2.5">
+    <div className="flex flex-wrap items-center gap-3 rounded-inner bg-inset px-3 py-2.5">
       <Button size="sm" variant="outline" icon="refresh" loading={probe.pending} onClick={onRun}>
         {probe.pending ? t("engines.probing") : t("engines.probe")}
       </Button>
@@ -714,9 +716,7 @@ function ProbePanel({
           </LampText>
         </span>
       ) : (
-        !probe.pending && (
-          <span className="text-[12px] text-fg-subtle">{t("engines.probeIdle")}</span>
-        )
+        !probe.pending && <span className="text-aux text-fg-subtle">{t("engines.probeIdle")}</span>
       )}
     </div>
   );
@@ -999,7 +999,7 @@ function ProviderForm({
         <Group title={t("engines.detail.connection")}>
           {sites.length > 1 && (
             <div className="flex flex-col gap-1" data-testid="provider-site" data-site={site}>
-              <span className="text-[12px] text-fg-muted">{t("engines.field.site")}</span>
+              <span className="text-aux text-fg-muted">{t("engines.field.site")}</span>
               {/* Any other address in the field selects neither site. */}
               <Segmented<SiteId | "other">
                 size="sm"
@@ -1089,7 +1089,7 @@ function ProviderForm({
                   }
                 />
               )}
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px]">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-aux">
                 <span className="text-fg-subtle">{t("engines.field.keyState")}</span>
                 <LampText tone={secret.tone} size="sm">
                   <span data-testid="provider-key-state">{secret.text}</span>
@@ -1140,7 +1140,7 @@ function ProviderForm({
         {/* Over the buttons, where the press that caused it was: the fields may be scrolled. */}
         {problem !== undefined && (
           <p
-            className="w-full text-[12px] leading-5 break-words text-danger"
+            className="w-full text-aux leading-normal break-words text-danger"
             role="alert"
             data-testid="provider-problem">
             {problem}

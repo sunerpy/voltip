@@ -37,7 +37,7 @@ export interface SwitcherMenuProps {
 
 /** The title bar's readout look, as a button: mono 11 px, subtle until hovered. */
 export const BAR_TRIGGER =
-  "inline-flex h-6 min-w-0 max-w-[220px] items-center gap-1.5 rounded-6 px-1.5 text-fg-subtle transition-colors hover:bg-inset hover:text-fg";
+  "inline-flex h-6 min-w-0 max-w-[220px] items-center gap-1.5 rounded-control px-1.5 text-fg-subtle transition-colors hover:bg-inset hover:text-fg";
 
 /** A readout's value with its lamp, tag and the menu chevron. */
 export function ReadoutTrigger({
@@ -58,7 +58,7 @@ export function ReadoutTrigger({
       {badge !== undefined && (
         <span
           data-testid={badgeTestId}
-          className="shrink-0 rounded-6 bg-inset px-1 text-[10px] leading-4 text-fg-muted">
+          className="shrink-0 rounded-6 bg-inset px-1 text-caption leading-normal text-fg-muted">
           {badge}
         </span>
       )}

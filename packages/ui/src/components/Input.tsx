@@ -24,9 +24,9 @@ export interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 
 }
 
 const SIZE_CLASS = {
-  sm: "h-7 text-[12px]",
-  md: "h-8 text-[13px]",
-  lg: "h-11 text-[15px]",
+  sm: "h-control-sm text-aux",
+  md: "h-control text-control",
+  lg: "h-11 text-body",
 } as const;
 
 export function Input({
@@ -49,16 +49,16 @@ export function Input({
   return (
     <div className={cx("flex flex-col gap-1", className, touch && NO_TAP_HIGHLIGHT)}>
       {label && (
-        <label htmlFor={inputId} className="text-[12px] text-fg-muted">
+        <label htmlFor={inputId} className="text-aux text-fg-muted">
           {label}
         </label>
       )}
       <div
         className={cx(
           "flex items-center gap-2 rounded-control border border-field-edge bg-field px-2.5 transition-colors",
-          "focus-within:border-fg focus-within:shadow-[0_0_0_1px_var(--fg)]",
+          "focus-within:border-accent-text focus-within:shadow-[0_0_0_3px_var(--accent-soft)]",
           error &&
-            "border-danger focus-within:border-danger focus-within:shadow-[0_0_0_1px_var(--danger)]",
+            "border-danger focus-within:border-danger focus-within:shadow-[0_0_0_3px_var(--danger-soft)]",
           SIZE_CLASS[size],
           // The phone: the field takes taps 44 px tall, around its icon and keycaps too.
           touch && cx("touch-manipulation", TOUCH_FIELD_TARGET),
@@ -88,15 +88,15 @@ export function Input({
           )}
           {...rest}
         />
-        {keys && <Keycaps keys={keys} />}
+        {keys && <Keycaps keys={keys} size="sm" />}
         {trailing}
       </div>
       {error ? (
-        <p id={errorId} className="text-[12px] text-danger">
+        <p id={errorId} className="text-aux text-danger">
           {error}
         </p>
       ) : (
-        help && <p className="text-[12px] text-fg-subtle">{help}</p>
+        help && <p className="text-aux text-fg-subtle">{help}</p>
       )}
     </div>
   );
@@ -116,15 +116,15 @@ export function Textarea({ mono = false, label, className, id, ...rest }: Textar
   return (
     <div className={cx("flex flex-col gap-1", className, touch && NO_TAP_HIGHLIGHT)}>
       {label && (
-        <label htmlFor={inputId} className="text-[12px] text-fg-muted">
+        <label htmlFor={inputId} className="text-aux text-fg-muted">
           {label}
         </label>
       )}
       <textarea
         id={inputId}
         className={cx(
-          "w-full resize-none rounded-10 border border-field-edge bg-field p-3 text-[13px] leading-5 outline-none",
-          "placeholder:text-fg-subtle focus:border-fg focus:shadow-[0_0_0_1px_var(--fg)]",
+          "w-full resize-none rounded-inner border border-field-edge bg-field p-3 text-body leading-normal outline-none",
+          "placeholder:text-fg-subtle focus:border-accent-text focus:shadow-[0_0_0_3px_var(--accent-soft)]",
           mono && "mono",
           touch && "touch-manipulation",
         )}

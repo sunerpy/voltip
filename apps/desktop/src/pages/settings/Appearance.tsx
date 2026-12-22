@@ -1,6 +1,6 @@
 import {
   type OverlayPlacement,
-  THEME_IDS,
+  type ThemeId,
   defaultOverlayStyle,
   overlayStyleRows,
   overlayStyleSchema,
@@ -9,20 +9,25 @@ import {
 import {
   ACCENT_IDS,
   Button,
+  DEFAULT_THEME,
   FONT_SIZE_MAX,
   FONT_SIZE_MIN,
+  GLASS_TRANSPARENCY_DEFAULT,
   IconButton,
   Keycaps,
   LampText,
+  SYSTEM_THEMES,
   Segmented,
   Select,
   SettingsAdvanced,
   SettingsPart,
   SettingsRows,
   SettingsSection,
+  Slider,
   StatusRow,
-  ThemeTile,
+  ThemePicker,
   Toggle,
+  isGlassTheme,
   useBackend,
   useI18n,
   useUiState,
@@ -32,14 +37,20 @@ import { useShell } from "../../app/shell-context";
 import { entryLatencyMs } from "../../features/history/stats";
 import { useOverlayMovable } from "../../features/overlay/usePillDrag";
 
-/** The theme (`settings_set_theme`): six tiles and 跟随系统; 更多选项 holds the accent. */
+/** The theme: 跟随系统, then every theme side by side with its counterpart, or, while following the
+ *  system, the pair to switch between (`settings_set_theme`, `settings_set_system_theme_pair`); the
+ *  glass themes' transparency, kept on this computer; 更多选项 holds the accent. */
 export function ThemeRows() {
   const { backend } = useBackend();
   const { settings } = useUiState();
   const appearance = useAppearance();
   const shell = useShell();
   const { t, locale } = useI18n();
-  const setTheme = (theme: (typeof THEME_IDS)[number], followSystem: boolean) => {
+  const following = settings.follow_system_theme;
+  const pair = SYSTEM_THEMES[settings.system_theme_pair];
+  const scheme = appearance.systemDark ? "dark" : "light";
+  const glass = isGlassTheme(appearance.resolvedTheme);
+  const setTheme = (theme: ThemeId, followSystem: boolean) => {
     void backend.invoke("settings_set_theme", { theme, followSystem });
   };
   return (
@@ -49,66 +60,73 @@ export function ThemeRows() {
         description={t("settings.appearance.themeLede")}
         anchor="theme"
         aside={
-          settings.follow_system_theme ? (
-            <span className="mono text-[11px] text-fg-subtle">
+          following ? (
+            <span className="text-caption text-fg-subtle">
               {t("settings.appearance.followingSystem", {
                 theme: themeName(appearance.resolvedTheme, locale),
               })}
             </span>
           ) : undefined
         }>
-        <div
-          role="radiogroup"
-          aria-label={t("settings.appearance.themeGroup")}
-          // Six tiles in two rows of three: a five-wide row left 石墨 alone under 澄空.
-          className="grid w-fit grid-cols-3 gap-4">
-          {THEME_IDS.map((id) => (
-            <ThemeTile
-              key={id}
-              theme={id}
-              selected={appearance.resolvedTheme === id}
-              disabled={settings.follow_system_theme}
-              caption={id === "glass" ? t("settings.appearance.defaultCaption") : id}
-              onSelect={(theme) => {
-                const previous = settings.theme;
-                setTheme(theme, false);
-                shell.toast({
-                  message: t("settings.appearance.themeSwitched", {
-                    theme: themeName(theme, locale),
-                  }),
-                  duration: 5000,
-                  action: {
-                    label: t("settings.appearance.undo"),
-                    onClick: () => {
-                      setTheme(previous, false);
-                    },
-                  },
-                });
-              }}
-            />
-          ))}
-        </div>
         <SettingsRows>
           <StatusRow
             anchor="follow_system"
             label={t("settings.appearance.followSystem")}
             help={t("settings.appearance.followSystemHelp", {
-              scheme: t(`settings.appearance.scheme.${appearance.systemDark ? "dark" : "light"}`),
+              light: themeName(pair.light, locale),
+              dark: themeName(pair.dark, locale),
+              scheme: t(`settings.appearance.scheme.${scheme}`),
             })}
-            note={
-              settings.follow_system_theme
-                ? `prefers-color-scheme: ${appearance.systemDark ? "dark" : "light"}`
-                : undefined
-            }>
+            note={following ? `prefers-color-scheme: ${scheme}` : undefined}>
             <Toggle
-              checked={settings.follow_system_theme}
+              checked={following}
               ariaLabel={t("settings.appearance.followSystem")}
               onChange={(next) => {
                 setTheme(settings.theme, next);
               }}
-              label={
-                settings.follow_system_theme ? t("settings.appearance.followingNow") : undefined
-              }
+              label={following ? t("settings.appearance.followingNow") : undefined}
+            />
+          </StatusRow>
+        </SettingsRows>
+        <ThemePicker
+          theme={appearance.resolvedTheme}
+          following={following}
+          pair={settings.system_theme_pair}
+          onPair={(next) => {
+            void backend.invoke("settings_set_system_theme_pair", { pair: next });
+          }}
+          onTheme={(theme) => {
+            const previous = settings.theme;
+            setTheme(theme, false);
+            shell.toast({
+              message: t("settings.appearance.themeSwitched", {
+                theme: themeName(theme, locale),
+              }),
+              duration: 5000,
+              action: {
+                label: t("settings.appearance.undo"),
+                onClick: () => {
+                  setTheme(previous, following);
+                },
+              },
+            });
+          }}
+        />
+        <SettingsRows>
+          <StatusRow
+            anchor="glass_transparency"
+            label={t("settings.appearance.glass")}
+            help={t("settings.appearance.glassHelp")}>
+            <Slider
+              label={t("settings.appearance.glass")}
+              value={appearance.local.glassTransparency}
+              step={5}
+              low={t("settings.appearance.glassSolid")}
+              high={t("settings.appearance.glassClear")}
+              disabled={!glass}
+              onChange={(glassTransparency) => {
+                appearance.setLocal({ glassTransparency });
+              }}
             />
           </StatusRow>
         </SettingsRows>
@@ -173,7 +191,7 @@ export function DisplayPart() {
           anchor="font_size"
           label={t("settings.appearance.fontSize")}
           help={t("settings.appearance.fontSizeHelp")}>
-          <div className="flex items-center gap-1 rounded-6 bg-surface p-0.5 hairline">
+          <div className="flex items-center gap-1 rounded-control border border-line bg-float p-0.5">
             <IconButton
               icon="minus"
               label={t("settings.appearance.fontSmaller")}
@@ -182,7 +200,7 @@ export function DisplayPart() {
                 appearance.setLocal({ fontSizePx: appearance.local.fontSizePx - 1 });
               }}
             />
-            <span className="mono w-14 text-center text-[13px] text-fg" data-testid="font-size">
+            <span className="mono w-14 text-center text-body text-fg" data-testid="font-size">
               {appearance.local.fontSizePx} px
             </span>
             <IconButton
@@ -232,14 +250,14 @@ export function DisplayPart() {
           </StatusRow>
         </SettingsRows>
         <div
-          className="flex h-16 items-center gap-6 rounded-10 bg-surface px-4 hairline"
+          className="flex min-h-16 flex-wrap items-center gap-x-6 gap-y-2 rounded-inner border border-line bg-inner px-4 py-3"
           data-testid="preview-strip">
           <span className="eyebrow">{t("settings.appearance.preview")}</span>
           <LampText tone={engines.asr_ready ? "ok" : "warn"}>
             {engines.asr_ready ? t("settings.appearance.ready") : t("settings.appearance.notReady")}
           </LampText>
           <Keycaps keys={settings.hotkey.replaceAll("+", " ")} />
-          <span className="mono ml-auto text-[11px] text-fg-muted" data-testid="preview-latency">
+          <span className="mono ml-auto text-caption text-fg-muted" data-testid="preview-latency">
             {last === undefined
               ? t("settings.appearance.previewNoLatency")
               : t("settings.appearance.previewLatency", { ms: entryLatencyMs(last) })}
@@ -251,9 +269,13 @@ export function DisplayPart() {
               appearance.setLocal({
                 density: "default",
                 fontSizePx: 14,
+                glassTransparency: GLASS_TRANSPARENCY_DEFAULT,
                 reduceMotion: false,
               });
-              void backend.invoke("settings_set_theme", { theme: "light", followSystem: false });
+              void backend.invoke("settings_set_theme", {
+                theme: DEFAULT_THEME,
+                followSystem: false,
+              });
               void backend.invoke("settings_set_overlay", { placement: "bottom" });
               void backend.invoke("settings_set_overlay_style", { style: defaultOverlayStyle() });
             }}>

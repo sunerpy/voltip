@@ -105,19 +105,19 @@ export function OutputMode() {
                   )}
                 </>
               }>
-              <p className="text-[12px] leading-4 text-fg-muted">
+              <p className="text-aux leading-normal text-fg-muted">
                 {outputModeDescription(mode, locale)}
               </p>
               {selected && fallback && (
                 <p
-                  className="text-[12px] leading-4 text-warning"
+                  className="text-aux leading-normal text-warning"
                   data-testid="output-mode-fallback">
                   {fallbackText}
                 </p>
               )}
               {selected && streamed && (
                 <p
-                  className="text-[12px] leading-4 text-fg-muted"
+                  className="text-aux leading-normal text-fg-muted"
                   data-testid="output-mode-streamed">
                   {t("outputMode.streamed")}
                 </p>

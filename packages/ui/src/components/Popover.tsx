@@ -97,7 +97,7 @@ export function Popover({
           // Prose in the UI font, left-aligned and wrapping, whatever the trigger sits in: the
           // title bar's subtitle is one line that does not wrap.
           className={cx(
-            "absolute z-50 w-80 max-w-[calc(100vw-2rem)] overflow-x-hidden overflow-y-auto overscroll-contain rounded-10 border border-raised-edge bg-raised p-3 text-left font-ui text-[12px] leading-5 font-normal whitespace-normal break-words text-fg shadow-win glass-blur",
+            "absolute z-50 w-80 max-w-[calc(100vw-2rem)] overflow-x-hidden overflow-y-auto overscroll-contain rounded-float border border-raised-edge bg-raised p-4 text-left font-ui text-aux leading-normal font-normal whitespace-normal break-words text-fg shadow-pop",
             fit?.side === "top" ? "bottom-full mb-1" : "top-full mt-1",
             align === "end" ? "right-0" : "left-0",
           )}>

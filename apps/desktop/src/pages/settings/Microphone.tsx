@@ -132,7 +132,7 @@ export function CaptureRows() {
             />
           )}
           {facts !== undefined && facts.length > 0 && (
-            <span className="mono text-[11px] text-fg-muted" data-testid="microphone-facts">
+            <span className="mono text-caption text-fg-muted" data-testid="microphone-facts">
               {facts}
             </span>
           )}

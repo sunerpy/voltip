@@ -6,7 +6,7 @@ import {
   searchSettings,
   themeName,
 } from "@voltip/shared";
-import { SYSTEM_DARK_THEME, SYSTEM_LIGHT_THEME } from "@voltip/ui";
+import { SYSTEM_THEMES } from "@voltip/ui";
 import type { CommandItem } from "@voltip/ui";
 import { AI_ROUTE, SETTINGS_ROUTE, SPEECH_ROUTE, type Route, settingRoute } from "./router";
 
@@ -49,6 +49,7 @@ export function buildCommands(deps: CommandDeps): CommandItem[] {
       toast(t("commands.themeSwitched", { theme: themeName(id, locale) }));
     },
   }));
+  const pair = SYSTEM_THEMES[state.settings.system_theme_pair];
   const historyEmpty = state.history_total === 0;
   return [
     ...themes,
@@ -57,7 +58,7 @@ export function buildCommands(deps: CommandDeps): CommandItem[] {
       group: t("commands.group.theme"),
       label: t("commands.followSystem"),
       icon: "monitor",
-      hint: `${t("commands.systemHint", { theme: themeName(deps.systemDark ? SYSTEM_DARK_THEME : SYSTEM_LIGHT_THEME, locale) })}${state.settings.follow_system_theme ? t("commands.currentSuffix") : ""}`,
+      hint: `${t("commands.systemHint", { theme: themeName(deps.systemDark ? pair.dark : pair.light, locale) })}${state.settings.follow_system_theme ? t("commands.currentSuffix") : ""}`,
       run: () => {
         setTheme(state.settings.theme, true);
         toast(t("commands.followSystemToast"));

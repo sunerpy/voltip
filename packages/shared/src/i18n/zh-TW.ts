@@ -3318,7 +3318,7 @@ export const zhTW: Messages = {
       glassSolid: "清晰",
       glassClear: "通透",
       density: "密度",
-      densityHelp: "「緊湊」將表格行高從 32 縮小到 28，卡片內邊距從 16 縮小到 12。",
+      densityHelp: "「緊湊」將表格行高從 32 縮小到 28，卡片內邊距從 22 縮小到 16。",
       compact: "緊湊",
       default: "預設",
       fontSize: "字型大小",

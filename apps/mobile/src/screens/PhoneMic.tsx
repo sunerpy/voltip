@@ -231,7 +231,7 @@ function HoldButton({
       data-cancel={offButton || undefined}
       disabled={busy && !held}
       className={cx(
-        "flex min-h-24 w-full touch-none flex-col items-center justify-center gap-1 rounded-14 px-4 py-4 text-[16px] font-semibold transition-colors select-none disabled:opacity-60",
+        "flex min-h-24 w-full touch-none flex-col items-center justify-center gap-1 rounded-float px-4 py-4 text-section font-semibold transition-colors select-none disabled:opacity-60",
         offButton
           ? "bg-danger-soft text-danger"
           : held
@@ -265,7 +265,7 @@ function HoldButton({
       }}>
       <Icon name={offButton ? "x" : "mic"} size={22} />
       {label}
-      <span className="block text-[12px] font-normal opacity-80" data-testid="phone-mic-route">
+      <span className="block text-aux font-normal opacity-80" data-testid="phone-mic-route">
         {sublabel}
       </span>
     </button>
@@ -351,7 +351,7 @@ function ComputerTalk({
       bodyClassName="flex flex-col gap-3"
       data-testid="phone-mic"
       data-route="computer">
-      <p className="text-[12px] leading-5 text-fg-muted">{t("mobile.mic.body")}</p>
+      <p className="text-aux leading-normal text-fg-muted">{t("mobile.mic.body")}</p>
       {online.length > 1 && (
         <Select
           label={t("mobile.mic.target")}
@@ -381,7 +381,7 @@ function ComputerTalk({
           codec={
             take.opus === true &&
             !phoneTakeFinal(take.state) && (
-              <span className="mono text-[11px] text-fg-subtle" data-testid="phone-mic-codec">
+              <span className="mono text-caption text-fg-subtle" data-testid="phone-mic-codec">
                 {t("mobile.mic.codecOpus")}
               </span>
             )
@@ -455,9 +455,9 @@ function PhoneTalk({ paired }: { paired: boolean }) {
       data-testid="phone-mic"
       data-route="phone">
       <div className="flex flex-col gap-1">
-        <p className="text-[12px] leading-5 text-fg-muted">{t("mobile.mic.localBody")}</p>
+        <p className="text-aux leading-normal text-fg-muted">{t("mobile.mic.localBody")}</p>
         {paired && (
-          <p className="text-[12px] leading-5 text-fg-muted" data-testid="phone-mic-offline">
+          <p className="text-aux leading-normal text-fg-muted" data-testid="phone-mic-offline">
             {t("mobile.mic.offline")}
           </p>
         )}

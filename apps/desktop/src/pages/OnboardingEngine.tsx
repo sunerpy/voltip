@@ -257,16 +257,16 @@ export function OnboardingEngineStep({
               onClick={() => {
                 onChoice(opt.id);
               }}
-              className={`flex items-start gap-3 rounded-10 bg-surface p-3 text-left ${selected ? "border-2 border-primary" : "hairline"}`}>
+              className={`flex items-start gap-3 rounded-inner bg-surface p-3 text-left ${selected ? "border-2 border-primary" : "hairline"}`}>
               <span
                 className={`mt-1 inline-block h-3.5 w-3.5 rounded-full border ${selected ? "border-[4px] border-primary" : "border-border-strong"}`}
               />
               <span className="flex-1">
-                <span className="flex items-center gap-2 text-[14px] font-semibold text-fg">
+                <span className="flex items-center gap-2 text-body font-semibold text-fg">
                   {opt.title}
                   {opt.recommended && <Badge tone="ok">{t("onboarding.engine.recommended")}</Badge>}
                 </span>
-                <span className="block text-[12px] text-fg-muted">{opt.subtitle}</span>
+                <span className="block text-aux text-fg-muted">{opt.subtitle}</span>
               </span>
             </button>
           );
@@ -276,7 +276,7 @@ export function OnboardingEngineStep({
         <div className="flex flex-col gap-2" data-testid="onboarding-local">
           <ModelCard model={recommended} />
           {recommended.state.kind !== "installed" && (
-            <p className="text-[11px] text-fg-subtle">{t("onboarding.engine.localDownload")}</p>
+            <p className="text-caption text-fg-subtle">{t("onboarding.engine.localDownload")}</p>
           )}
         </div>
       )}
@@ -381,7 +381,7 @@ export function OnboardingEngineStep({
         picked={recognitionPick(choice, draft)}
         onPolish={onPolish}
       />
-      <p className="text-[11px] text-fg-subtle" data-locale={locale}>
+      <p className="text-caption text-fg-subtle" data-locale={locale}>
         {t("onboarding.engine.note")}
       </p>
     </div>

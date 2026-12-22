@@ -226,7 +226,7 @@ export function Menu({
           // The UI font whatever the trigger sits in (the title bar's readout is mono). Capped to
           // the room it has, the list scrolls up and down only: it is as wide as its rows.
           className={cx(
-            "absolute z-50 flex w-max min-w-full flex-col overflow-x-hidden overflow-y-auto overscroll-contain rounded-10 border border-raised-edge bg-raised py-1 font-ui whitespace-nowrap shadow-win glass-blur",
+            "absolute z-50 flex w-max min-w-full flex-col overflow-x-hidden overflow-y-auto overscroll-contain rounded-inner border border-raised-edge bg-raised p-1 font-ui whitespace-nowrap shadow-pop",
             (fit?.side ?? side) === "top" ? "bottom-full mb-1" : "top-full mt-1",
             align === "end" ? "right-0" : "left-0",
           )}>
@@ -237,7 +237,7 @@ export function Menu({
               aria-label={section.label}
               className={cx(s > 0 && "mt-1 border-t border-border pt-1")}>
               {section.label !== undefined && (
-                <div aria-hidden className="px-3 pt-1 pb-0.5 text-[11px] text-fg-subtle">
+                <div aria-hidden className="px-2.5 pt-1 pb-0.5 text-caption text-fg-subtle">
                   {section.label}
                 </div>
               )}
@@ -271,7 +271,7 @@ export function Menu({
                       // The phone: rows 44 px tall (in pixels: rem follows the type-size setting),
                       // and a pressed state below.
                       touch ? "min-h-[44px]" : "h-8",
-                      "w-full items-center gap-2 px-3 text-left text-[13px] outline-none",
+                      "w-full items-center gap-2 rounded-key px-2.5 text-left text-control outline-none",
                       off
                         ? "cursor-default text-fg-subtle"
                         : "text-fg hover:bg-inset focus-visible:bg-inset focus:bg-inset",
@@ -288,7 +288,9 @@ export function Menu({
                       {item.label}
                     </span>
                     {item.kind === "radio" && item.detail !== undefined && (
-                      <span className="ml-auto pl-6 text-[11px] text-fg-subtle">{item.detail}</span>
+                      <span className="ml-auto pl-6 text-caption text-fg-subtle">
+                        {item.detail}
+                      </span>
                     )}
                   </button>
                 );

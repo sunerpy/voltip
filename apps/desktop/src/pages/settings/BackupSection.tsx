@@ -292,7 +292,7 @@ function AutoBackupSection() {
           </div>
         </StatusRow>
         <StatusRow label={t("settings.brief.privacy.backup.auto.last")}>
-          <span className="text-[13px] text-fg-muted" data-testid="auto-backup-last">
+          <span className="text-body text-fg-muted" data-testid="auto-backup-last">
             {auto.last === null
               ? t("settings.brief.privacy.backup.auto.none")
               : t("settings.brief.privacy.backup.auto.lastValue", {
@@ -305,7 +305,7 @@ function AutoBackupSection() {
       {failure !== null && (
         <p
           role="status"
-          className="mt-2 flex items-start gap-1.5 text-[12px] leading-[18px] break-words text-danger"
+          className="mt-2 flex items-start gap-1.5 text-aux leading-normal break-words text-danger"
           data-testid="auto-backup-failure">
           <Icon name="alert" size={13} className="mt-[2px] shrink-0" />
           <span className="flex min-w-0 flex-col">
@@ -398,7 +398,7 @@ function BackupImportDialog({
         </ul>
         {report.snapshot !== undefined && (
           <p
-            className="mt-3 text-[12px] leading-4 break-all text-fg-muted select-text"
+            className="mt-3 text-aux leading-normal break-all text-fg-muted select-text"
             data-testid="backup-snapshot">
             {t("settings.brief.privacy.backup.result.snapshot", { path: report.snapshot })}
           </p>
@@ -437,7 +437,7 @@ function BackupImportDialog({
         </>
       }>
       <div className="flex flex-col gap-4">
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[13px]">
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-body">
           <dt className="text-fg-muted">{t("settings.brief.privacy.backup.dialog.source")}</dt>
           <dd className="min-w-0 truncate text-fg">
             {platform === undefined
@@ -463,7 +463,7 @@ function BackupImportDialog({
           </dd>
         </dl>
         <fieldset className="flex flex-col gap-2">
-          <legend className="mb-1 text-[13px] font-medium text-fg">
+          <legend className="mb-1 text-body font-medium text-fg">
             {t("settings.brief.privacy.backup.dialog.parts")}
           </legend>
           {BACKUP_PARTS.map((part) => {
@@ -483,20 +483,20 @@ function BackupImportDialog({
                     setParts((p) => ({ ...p, [part]: on }));
                   }}
                 />
-                <span className="mono text-[12px] text-fg-muted">
+                <span className="mono text-aux text-fg-muted">
                   {n === 0 ? t("settings.brief.privacy.backup.dialog.none") : countOf(t, part, n)}
                 </span>
               </div>
             );
           })}
           {parts.history && wouldKeep > keep && (
-            <p className="text-[12px] leading-4 text-fg-subtle" data-testid="backup-keep-note">
+            <p className="text-aux leading-normal text-fg-subtle" data-testid="backup-keep-note">
               {t("settings.brief.privacy.backup.dialog.keepNote", { keep: formatCount(keep) })}
             </p>
           )}
         </fieldset>
         <div className="flex flex-col gap-2">
-          <span className="text-[13px] font-medium text-fg">
+          <span className="text-body font-medium text-fg">
             {t("settings.brief.privacy.backup.dialog.mode")}
           </span>
           <Segmented
@@ -510,14 +510,14 @@ function BackupImportDialog({
               { value: "replace", label: t("settings.brief.privacy.backup.dialog.replace") },
             ]}
           />
-          <p className="text-[12px] leading-4 text-fg-subtle">
+          <p className="text-aux leading-normal text-fg-subtle">
             {mode === "merge"
               ? t("settings.brief.privacy.backup.dialog.mergeHelp")
               : t("settings.brief.privacy.backup.dialog.replaceHelp")}
           </p>
         </div>
         {error !== undefined && (
-          <p className="text-[12px] text-danger" role="alert" data-testid="backup-import-error">
+          <p className="text-aux text-danger" role="alert" data-testid="backup-import-error">
             {error}
           </p>
         )}
@@ -537,29 +537,29 @@ function PartResult({ report }: { report: BackupPartReport }) {
     );
   return (
     <li className="flex flex-col gap-0.5" data-testid={`backup-result-${report.part}`}>
-      <span className="text-[13px] font-medium text-fg">
+      <span className="text-body font-medium text-fg">
         {t(`settings.brief.privacy.backup.part.${report.part}`)}
       </span>
       {report.error === undefined ? (
         <>
-          <span className="text-[12px] text-fg-muted">
+          <span className="text-aux text-fg-muted">
             {t("settings.brief.privacy.backup.result.restored", { count: count(report.restored) })}
           </span>
           {reasons.length > 0 && (
-            <span className="text-[12px] text-fg-muted">
+            <span className="text-aux text-fg-muted">
               {t("settings.brief.privacy.backup.result.skipped", {
                 reasons: reasons.join(t("settings.brief.privacy.backup.result.separator")),
               })}
             </span>
           )}
           {report.removed > 0 && (
-            <span className="text-[12px] text-fg-muted">
+            <span className="text-aux text-fg-muted">
               {t("settings.brief.privacy.backup.result.removed", { count: count(report.removed) })}
             </span>
           )}
         </>
       ) : (
-        <span className="text-[12px] text-danger">
+        <span className="text-aux text-danger">
           {t(`settings.brief.privacy.backup.result.error.${report.error}`)}
         </span>
       )}

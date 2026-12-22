@@ -89,22 +89,22 @@ export function Dialog({
           e.stopPropagation();
         }}
         className={cx(
-          "flex flex-col gap-4 rounded-14 border border-raised-edge bg-raised p-6 outline-none shadow-pop glass-blur",
+          "flex flex-col gap-4 rounded-float border border-raised-edge bg-raised p-6 outline-none shadow-pop glass-blur",
         )}
         // Never wider than the screen (a 720 px editor on a phone).
         style={{ width, maxWidth: "calc(100vw - 24px)" }}>
-        <h2 id={titleId} className="text-[16px] font-semibold text-fg">
+        <h2 id={titleId} className="text-section font-semibold text-fg">
           {title}
         </h2>
         {children !== undefined && (
-          <div className="text-[13px] leading-5 text-fg-muted">{children}</div>
+          <div className="text-body leading-normal text-fg-muted">{children}</div>
         )}
-        {facts !== undefined && <div className="mono text-[11px] text-fg-subtle">{facts}</div>}
+        {facts !== undefined && <div className="mono text-caption text-fg-subtle">{facts}</div>}
         <div className="flex items-center justify-between gap-3">
-          <span className="mono flex items-center gap-1.5 text-[10px] text-fg-subtle">
+          <span className="mono flex items-center gap-1.5 text-caption text-fg-subtle">
             {hint ?? (
               <>
-                <Keycap>Esc</Keycap> {t("ui.dialog.escCancel")}
+                <Keycap size="sm">Esc</Keycap> {t("ui.dialog.escCancel")}
               </>
             )}
           </span>

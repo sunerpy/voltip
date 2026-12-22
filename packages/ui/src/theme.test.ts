@@ -1,14 +1,20 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { SYSTEM_THEME_PAIRS, THEME_IDS, type ThemeId } from "@voltip/shared";
 import {
   ACCENT_IDS,
   DEFAULT_THEME,
   FONT_SIZE_MAX,
+  GLASS_TRANSPARENCY_DEFAULT,
+  SYSTEM_THEMES,
   applyAppearance,
   applyTheme,
+  clampGlassTransparency,
   floatingTheme,
+  glassFactor,
   isAccentId,
   isDarkTheme,
+  isGlassTheme,
   isThemeId,
   readTheme,
   resolveTheme,
@@ -18,129 +24,231 @@ import {
 
 const tokens = readFileSync(resolve(__dirname, "tokens.css"), "utf8");
 
+/** What the app does and the three outcomes, each with a colour of its own. */
+const FUNCTIONS = ["talk", "translate", "ask", "polish", "ok", "warn", "danger"] as const;
+
+/** Every colour a component names; each is opaque in every theme, or follows one that is. */
 const ROLES = [
   "canvas",
   "surface",
   "inset",
   "inset2",
   "border",
-  "borderStrong",
+  "border-strong",
   "fg",
-  "fgMuted",
-  "fgSubtle",
+  "fg-muted",
+  "fg-subtle",
   "primary",
-  "primaryFg",
+  "primary-fg",
   "accent",
-  "accentFg",
-  "accentSoft",
-  "accentText",
-  "accentTextHover",
+  "accent-fg",
+  "accent-fill",
+  "accent-soft",
+  "accent-text",
+  "accent-text-hover",
   "thumb",
   "ok",
-  "okSoft",
-  "okText",
+  "ok-soft",
+  "ok-text",
   "danger",
-  "dangerSoft",
+  "danger-soft",
   "warning",
-  "warningSoft",
+  "warning-soft",
   "info",
-  "infoSoft",
+  "info-soft",
+  ...FUNCTIONS.flatMap((name) => [
+    `fn-${name}`,
+    `fn-${name}-soft`,
+    `fn-${name}-text`,
+    `fn-${name}-icon`,
+  ]),
   "nav",
-  "navActive",
-  "ledOff",
-  "ledOn",
-  "ledPeak",
-  "pillBg",
-  "pillBorder",
-  "pillFg",
-  "pillMuted",
+  "nav-active",
+  "switch-off",
+  "segment",
+  "segment-active",
+  "led-off",
+  "led-on",
+  "led-peak",
+  "pill-bg",
+  "pill-border",
+  "pill-fg",
+  "pill-muted",
   "wave",
   "desktop",
-  "desktopField",
-  "keycapBg",
-  "keycapBorder",
+  "desktop-field",
   "scrim",
-  "diffAdd",
-  "diffDel",
+  "diff-add",
+  "diff-del",
   "mark",
+  "float",
+  "raised",
 ];
 
-function kebab(role: string): string {
-  return role.replaceAll(/[A-Z]/g, (m) => `-${m.toLowerCase()}`);
+/** The declarations of the first rule whose selector list ends with `selector`. */
+function rule(selector: string): string {
+  const start = tokens.indexOf(`${selector} {`);
+  if (start < 0) throw new Error(`no rule for ${selector}`);
+  return tokens.slice(start, tokens.indexOf("\n}", start));
 }
 
-function themeBlock(id: string): string {
-  const start = tokens.indexOf(`[data-theme="${id}"] {`);
-  const end = tokens.indexOf("}", start);
-  return tokens.slice(start, end);
+const declaration = (block: string, name: string): string | undefined =>
+  new RegExp(`\\s--${name}:\\s*([^;]+);`).exec(block)?.[1]?.trim();
+
+const themeBlock = (theme: string): string => rule(`[data-theme="${theme}"]`);
+
+/** What every theme derives from its own values. */
+const DERIVED = rule("\n:root,\n[data-theme]");
+
+/** `--name` as `theme` shows it with `accent` chosen: the accent's own block, the theme's, then
+ *  what is derived, following `var()` to a value. */
+function value(theme: ThemeId, name: string, accent: string = "default"): string {
+  const chosen =
+    accent === "default"
+      ? undefined
+      : declaration(
+          rule(`[data-accent="${accent}"] [data-theme="${theme}"]:not([data-accent])`),
+          name,
+        );
+  const found = chosen ?? declaration(themeBlock(theme), name) ?? declaration(DERIVED, name);
+  if (found === undefined) throw new Error(`${accent} × ${theme} lacks --${name}`);
+  const followed = /^var\(--([a-z0-9-]+)\)$/.exec(found)?.[1];
+  return followed === undefined ? found.toLowerCase() : value(theme, followed, accent);
 }
+
+const HEX = /^#[0-9a-f]{6}$/;
+
+function color(theme: ThemeId, name: string, accent?: string): string {
+  const found = value(theme, name, accent);
+  if (!HEX.test(found)) throw new Error(`${theme} --${name} is not a colour: ${found}`);
+  return found;
+}
+
+function luminance(hex: string): number {
+  const channel = (i: number) => {
+    const c = Number.parseInt(hex.slice(1 + 2 * i, 3 + 2 * i), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(0) + 0.7152 * channel(1) + 0.0722 * channel(2);
+}
+
+function contrast(a: string, b: string): number {
+  const [la, lb] = [luminance(a), luminance(b)];
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
+const rgbOf = (hex: string): number[] =>
+  [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16));
+
+/** `rgb` at `alpha` over the opaque `base`, as a six-digit hex. */
+const over = (rgb: readonly number[], alpha: number, base: string): string => {
+  const under = rgbOf(base);
+  return `#${rgb
+    .map((c, i) =>
+      Math.round(c * alpha + (under[i] ?? 0) * (1 - alpha))
+        .toString(16)
+        .padStart(2, "0"),
+    )
+    .join("")}`;
+};
+
+interface Layer {
+  rgb: number[];
+  alpha: number;
+  /** The panel's opacity follows the transparency setting. */
+  scaled: boolean;
+}
+
+/** The translucent colours in a value: `rgb(r g b / a)`, or a panel's `calc(a * var(--glass-k))`. */
+const layers = (text: string): Layer[] =>
+  [
+    ...text.matchAll(
+      /rgb\((\d+) (\d+) (\d+) \/ (?:calc\(([\d.]+) \* var\(--glass-k\)\)|([\d.]+))\)/g,
+    ),
+  ].map((m) => ({
+    rgb: [Number(m[1]), Number(m[2]), Number(m[3])],
+    alpha: Number(m[4] ?? m[5]),
+    scaled: m[4] !== undefined,
+  }));
+
+/** `--panel` or `--inner` over `base` at a transparency of `glass`. */
+function layered(theme: ThemeId, name: "panel" | "inner", base: string, glass: number): string {
+  const found = value(theme, name);
+  if (HEX.test(found)) return found;
+  const layer = layers(found)[0];
+  if (layer === undefined) throw new Error(`${theme} --${name}: ${found}`);
+  return over(layer.rgb, layer.alpha * (layer.scaled ? glassFactor(glass) : 1), base);
+}
+
+/** Everything text can sit on in `theme`: the canvas flat and where each light is strongest, and
+ *  the panels and the blocks inside them there, from the most solid glass to the clearest. */
+function grounds(theme: ThemeId): { canvases: string[]; panels: string[]; inners: string[] } {
+  const canvas = color(theme, "canvas");
+  const lights = layers(value(theme, "canvas-image"));
+  const canvases = [canvas, ...lights.map((light) => over(light.rgb, light.alpha, canvas))];
+  const panels = canvases.flatMap((lit) =>
+    [0, GLASS_TRANSPARENCY_DEFAULT, 100].map((glass) => layered(theme, "panel", lit, glass)),
+  );
+  const inners = panels.map((panel) => layered(theme, "inner", panel, GLASS_TRANSPARENCY_DEFAULT));
+  return { canvases, panels, inners };
+}
+
+const SOLID = ["surface", "inset", "inset2", "canvas"] as const;
+
+/** The contrast of `text` where it is lowest. */
+const lowest = (text: string, on: readonly string[]): number =>
+  Math.min(...on.map((ground) => contrast(text, ground)));
 
 describe("tokens.css", () => {
-  it.each(["glass", "glass_dark", "light", "dark", "warm", "graphite"])(
-    "theme %s carries every role as a six-digit hex",
-    (id) => {
-      const block = themeBlock(id);
-      for (const role of ROLES) {
-        const match = new RegExp(`--${kebab(role)}: (#[0-9A-Fa-f]{6});`).exec(block);
-        if (!match) throw new Error(`palette missing ${id}.${role}`);
-      }
-      for (const shadow of ["shadow-pop", "shadow-pill", "shadow-win"])
-        expect(block).toContain(`--${shadow}:`);
-    },
-  );
-
-  it("the six themes differ from each other on the canvas role", () => {
-    const canvases = ["glass", "glass_dark", "light", "dark", "warm", "graphite"].map((id) =>
-      /--canvas: (#[0-9A-Fa-f]{6});/.exec(themeBlock(id))?.[1]?.toLowerCase(),
-    );
-    expect(new Set(canvases).size).toBe(6);
+  it.each(THEME_IDS)("theme %s gives every role an opaque colour", (theme) => {
+    for (const role of ROLES) expect(color(theme, role), `${theme} --${role}`).toMatch(HEX);
+    for (const shadow of ["shadow-pop", "shadow-pill", "shadow-win", "panel-shadow"])
+      expect(value(theme, shadow)).toContain("rgb(");
   });
 
-  it("every theme defines the shell surfaces, and only the glass pair makes them translucent", () => {
-    const extras = [
-      "canvas-image",
-      "panel",
-      "panel-edge",
-      "panel-shadow",
-      "raised",
-      "raised-edge",
-      "field",
-      "field-edge",
-      "sidebar",
-      "sidebar-edge",
-      "sidebar-shadow",
-      "field-shadow",
-      "row-active-shadow",
-      "glass-blur",
-      "primary-glow",
-      "r-panel",
-      "r-control",
-      "r-row",
-    ];
-    for (const id of ["glass", "glass_dark", "light", "dark", "warm", "graphite"]) {
-      const block = themeBlock(id);
-      for (const name of extras) expect(block, `${id} --${name}`).toMatch(new RegExp(`--${name}:`));
-      const glass = id.startsWith("glass");
-      expect(block.includes("--canvas-image: none;"), `${id} canvas`).toBe(!glass);
-      expect(block.includes("--panel: var(--surface);"), `${id} panel`).toBe(!glass);
-      expect(block.includes("--glass-blur: none;"), `${id} blur`).toBe(!glass);
+  it("the ten themes differ from each other on the canvas role", () => {
+    expect(new Set(THEME_IDS.map((theme) => color(theme, "canvas"))).size).toBe(10);
+  });
+
+  it("every theme lights its canvas, and only the glass themes make their panels translucent", () => {
+    for (const theme of THEME_IDS) {
+      expect(layers(value(theme, "canvas-image")).length, `${theme} lights`).toBeGreaterThan(1);
+      const glass = isGlassTheme(theme);
+      expect(HEX.test(value(theme, "panel")), `${theme} panel`).toBe(!glass);
+      expect(HEX.test(value(theme, "inner")), `${theme} inner`).toBe(!glass);
+      expect(value(theme, "glass-blur") === "none", `${theme} blur`).toBe(!glass);
+      expect(value(theme, "sidebar")).toBe(value(theme, "panel"));
     }
     // A missing shadow is `0 0 #0000`: `none` would void Tailwind's comma-separated shadow list.
-    expect(tokens).not.toMatch(/--(panel|sidebar)-shadow: none/);
-    expect(tokens).not.toMatch(/--primary-glow: none/);
+    expect(tokens).not.toMatch(/--[a-z-]*(shadow|glow): none/);
     for (const name of [
       "panel",
       "panel-edge",
+      "inner",
+      "float",
+      "line",
       "raised",
-      "raised-edge",
       "field",
-      "field-edge",
       "sidebar",
-      "sidebar-edge",
     ])
       expect(tokens).toContain(`--color-${name}: var(--${name});`);
-    expect(tokens).toContain("--radius-panel: var(--r-panel);");
     expect(tokens).toContain("--shadow-panel: var(--panel-shadow);");
+  });
+
+  it("without a blurred backdrop, or with less transparency asked for, glass is nearly opaque", () => {
+    const solid = "--panel: color-mix(in srgb, var(--surface) 96%, transparent);";
+    for (const condition of [
+      "@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {",
+      "@media (prefers-reduced-transparency: reduce) {",
+    ]) {
+      const start = tokens.indexOf(condition);
+      expect(start, `rule for ${condition}`).toBeGreaterThan(-1);
+      const block = tokens.slice(start, tokens.indexOf("\n}", start));
+      expect(block).toContain(solid);
+      expect(block).toContain("--glass-blur: none;");
+      // It outweighs a theme's own block, which names the attribute on :root.
+      expect(block).toContain(":root[data-theme],");
+    }
   });
 
   it("the bare :root is 澄空, the default of a new install", () => {
@@ -148,9 +256,27 @@ describe("tokens.css", () => {
     expect(DEFAULT_THEME).toBe("glass");
   });
 
+  it("the measures and the type scale are shared, and the type follows the 字号 setting", () => {
+    const knobs = tokens.slice(tokens.indexOf("--ui-font-size: 14px;"));
+    for (const [name, px] of Object.entries({
+      "r-panel": 22,
+      "r-inner": 14,
+      "r-control": 11,
+      "r-key": 9,
+      "card-gap": 16,
+      "card-pad": 22,
+    }))
+      expect(knobs).toContain(`--${name}: ${px}px;`);
+    for (const [name, px] of Object.entries({ title: 30, section: 17, body: 14.5, aux: 12.5 }))
+      expect(tokens).toContain(`--text-${name}: calc(${px}px * var(--type-scale));`);
+    for (const name of ["panel", "inner", "control", "key"])
+      expect(tokens).toContain(`--radius-${name}: var(--r-${name});`);
+    // A narrow window gives the padding back to the content.
+    expect(tokens).toMatch(/@media \(max-width: 959px\) \{\s*:root \{\s*--card-pad: 16px;/);
+  });
+
   it("exposes every role to Tailwind through @theme inline and never hardcodes hex in components", () => {
-    for (const role of ROLES)
-      expect(tokens).toContain(`--color-${kebab(role)}: var(--${kebab(role)});`);
+    for (const role of ROLES) expect(tokens).toContain(`--color-${role}: var(--${role});`);
     // regression (Windows test 2026-09-24): fonts came from Google Fonts, so an offline or
     // firewalled machine fell back to the system UI font and the app no longer matched its design.
     // The three families are bundled (fontsource variable builds) and Windows / macOS CJK fonts
@@ -170,122 +296,88 @@ describe("tokens.css", () => {
   });
 });
 
-const THEMES = ["glass", "glass_dark", "light", "dark", "warm", "graphite"] as const;
-const DARK_THEMES: ReadonlySet<string> = new Set(["dark", "graphite", "glass_dark"]);
+const DEFAULT_ACCENTS: Readonly<Record<ThemeId, string>> = {
+  glass: "#2583ff",
+  glass_dark: "#4b9bff",
+  dawn: "#e8653a",
+  dusk: "#ff9a7e",
+  mint: "#0a8fb8",
+  deepsea: "#3fc6de",
+  light: "#2583ff",
+  dark: "#4b9bff",
+  warm: "#b85c38",
+  graphite: "#5aa8ff",
+};
 
-function roleIn(block: string, role: string): string | undefined {
-  return new RegExp(`--${kebab(role)}: (#[0-9A-Fa-f]{6});`).exec(block)?.[1]?.toLowerCase();
-}
-
-/** The roles of `theme` with `accent` chosen: the theme's block, then the accent's own block. */
-function palette(theme: string, accent: string): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const role of ROLES) {
-    const value = roleIn(themeBlock(theme), role);
-    if (value !== undefined) out[role] = value;
-  }
-  if (accent !== "default") {
-    const start = tokens.indexOf(`[data-accent="${accent}"][data-theme="${theme}"],`);
-    if (start < 0) throw new Error(`no ${accent} block for ${theme}`);
-    const block = tokens.slice(start, tokens.indexOf("}", start));
-    for (const role of [
-      "accent",
-      "accentFg",
-      "accentSoft",
-      "accentText",
-      "accentTextHover",
-      "ledPeak",
-    ]) {
-      const value = roleIn(block, role);
-      if (value === undefined) throw new Error(`${accent} × ${theme} lacks ${role}`);
-      out[role] = value;
-    }
-  }
-  return out;
-}
-
-function luminance(color: string): number {
-  const channel = (i: number) => {
-    const c = Number.parseInt(color.slice(1 + 2 * i, 3 + 2 * i), 16) / 255;
-    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * channel(0) + 0.7152 * channel(1) + 0.0722 * channel(2);
-}
-
-function contrast(a: string, b: string): number {
-  const [la, lb] = [luminance(a), luminance(b)];
-  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
-}
-
-describe("accent colours (Codex's blue, ChatGPT's accent choices)", () => {
-  it("the blue themes default to Codex's #339cff; the warm theme keeps its own accent", () => {
-    // User decisions 2026-09-29: Codex's blue for the blue roles, the desktop app's #339cff.
-    for (const theme of ["glass", "glass_dark", "light", "dark", "graphite"])
-      expect(palette(theme, "default").accent).toBe("#339cff");
-    expect(palette("warm", "default").accent).toBe("#b85c38");
+describe("accent colours", () => {
+  it("each theme has an accent of its own while 默认 is chosen", () => {
+    for (const theme of THEME_IDS)
+      expect(color(theme, "accent"), `${theme} accent`).toBe(DEFAULT_ACCENTS[theme]);
     expect(tokens).toMatch(/:focus-visible \{\s*outline: 2px solid var\(--accent-text\);/);
   });
 
-  it("every accent choice takes ChatGPT's light value in the light themes and its dark value in the dark ones", () => {
+  it("every accent choice takes its light value in the light themes and its dark value in the dark ones", () => {
     const values: Record<string, readonly [string, string]> = {
-      blue: ["#0285ff", "#339cff"],
+      blue: ["#2583ff", "#4b9bff"],
       green: ["#04b84c", "#40c977"],
       yellow: ["#ffc300", "#ffd240"],
       pink: ["#ff66ad", "#ff8cc1"],
       orange: ["#fb6a22", "#ff8549"],
-      purple: ["#924ff7", "#ad7bf9"],
+      purple: ["#8555f2", "#a68efd"],
     };
     expect([...ACCENT_IDS]).toEqual(["default", ...Object.keys(values), "ink"]);
-    for (const theme of THEMES) {
+    for (const theme of THEME_IDS) {
       for (const [accent, [light, dark]] of Object.entries(values)) {
-        expect(palette(theme, accent).accent, `${accent} × ${theme}`).toBe(
-          DARK_THEMES.has(theme) ? dark : light,
+        expect(color(theme, "accent", accent), `${accent} × ${theme}`).toBe(
+          isDarkTheme(theme) ? dark : light,
         );
       }
       // 墨色 is the theme's own ink.
-      expect(palette(theme, "ink").accent).toBe(palette(theme, "default").fg);
+      expect(color(theme, "accent", "ink")).toBe(color(theme, "fg"));
     }
   });
 
-  it.each(THEMES)("text on and around every accent reads in the %s theme", (theme) => {
+  it.each(THEME_IDS)("text on and around every accent reads in the %s theme", (theme) => {
+    const { canvases, panels, inners } = grounds(theme);
     for (const accent of ACCENT_IDS) {
-      const p = palette(theme, accent);
       const at = `${accent} × ${theme}`;
-      const need = (role: string) => {
-        const value = p[role];
-        if (value === undefined) throw new Error(`${at} lacks ${role}`);
-        return value;
-      };
-      // Labels on an accent fill (the edit tag, the inserted check): 4.5:1.
-      expect(contrast(need("accentFg"), need("accent")), `${at} accent-fg`).toBeGreaterThanOrEqual(
+      const c = (role: string) => color(theme, role, accent);
+      // Labels on an accent fill, and on the primary button: 4.5:1.
+      expect(lowest(c("accent-fg"), [c("accent")]), `${at} accent-fg`).toBeGreaterThanOrEqual(4.5);
+      expect(lowest(c("primary-fg"), [c("primary")]), `${at} primary-fg`).toBeGreaterThanOrEqual(
         4.5,
       );
-      // Links and accent text, and their hover, on every surface they sit on: 4.5:1. The focus ring
-      // is accent-text too, so it clears the 3:1 of a focus indicator.
-      for (const background of ["surface", "canvas", "inset", "inset2", "accentSoft"]) {
-        for (const role of ["accentText", "accentTextHover"]) {
-          expect(
-            contrast(need(role), need(background)),
-            `${at} ${role} on ${background}`,
-          ).toBeGreaterThanOrEqual(4.5);
-        }
-      }
+      // Links and accent text, and their hover, wherever they sit: 4.5:1. The focus ring is
+      // accent-text too, so it clears the 3:1 of a focus indicator.
+      const on = [
+        ...SOLID.map((role) => c(role)),
+        c("accent-soft"),
+        ...canvases,
+        ...panels,
+        ...inners,
+      ];
+      for (const role of ["accent-text", "accent-text-hover"])
+        expect(lowest(c(role), on), `${at} ${role}`).toBeGreaterThanOrEqual(4.5);
+      // The accent as a figure (a switch, a slider, a bar): 3:1.
+      expect(
+        lowest(c("accent-fill"), [c("surface"), c("inset"), c("inset2")]),
+        `${at} accent-fill`,
+      ).toBeGreaterThanOrEqual(3);
+      // The current page in the sidebar, whichever accent tints it.
+      expect(lowest(c("fg"), [c("nav-active")]), `${at} fg on nav-active`).toBeGreaterThanOrEqual(
+        4.5,
+      );
+      expect(
+        lowest(c("accent-text"), [c("nav-active")]),
+        `${at} glyph on nav-active`,
+      ).toBeGreaterThanOrEqual(3);
     }
-    // The information colour stays Codex's blue whatever the accent.
-    const base = palette(theme, "default");
-    expect(contrast(base.info ?? "", base.surface ?? ""), `${theme} info`).toBeGreaterThanOrEqual(
-      4.5,
-    );
-    expect(
-      contrast(base.info ?? "", base.infoSoft ?? ""),
-      `${theme} info on info-soft`,
-    ).toBeGreaterThanOrEqual(4.5);
   });
 
   it("an element that names its own accent is not overridden by the page's", () => {
     // The appearance swatches carry data-accent + data-theme; nested theme previews only data-theme.
     for (const accent of ACCENT_IDS.filter((a) => a !== "default")) {
-      for (const theme of THEMES) {
+      for (const theme of THEME_IDS) {
         expect(tokens).toContain(
           `[data-accent="${accent}"] [data-theme="${theme}"]:not([data-accent]) {`,
         );
@@ -294,90 +386,127 @@ describe("accent colours (Codex's blue, ChatGPT's accent choices)", () => {
   });
 });
 
-describe("the glass pair over its aurora", () => {
-  const rgba = (text: string) =>
-    [...text.matchAll(/rgb\((\d+) (\d+) (\d+) \/ ([\d.]+)\)/g)].map((m) => ({
-      rgb: [Number(m[1]), Number(m[2]), Number(m[3])],
-      alpha: Number(m[4]),
-    }));
-  /** `rgb` at `alpha` over the opaque `base`, as a six-digit hex. */
-  const over = (rgb: readonly number[], alpha: number, base: string) =>
-    `#${rgb
-      .map((c, i) => {
-        const under = Number.parseInt(base.slice(1 + 2 * i, 3 + 2 * i), 16);
-        return Math.round(c * alpha + under * (1 - alpha))
-          .toString(16)
-          .padStart(2, "0");
-      })
-      .join("")}`;
-
-  it.each(["glass", "glass_dark"])(
-    "muted and accent text keep 4.5:1 where the %s aurora is strongest, on the canvas and on panel glass",
+describe("text over the lights", () => {
+  it.each(THEME_IDS)(
+    "words keep 4.5:1 on the canvas, on the panels and inside them, in %s at every transparency",
     (theme) => {
-      const block = themeBlock(theme);
-      const image = /--canvas-image:([^;]+);/.exec(block)?.[1] ?? "";
-      const panel = rgba(/--panel: ([^;]+);/.exec(block)?.[1] ?? "")[0];
-      const p = palette(theme, "default");
-      const lights = rgba(image);
-      expect(lights.length, `${theme} lights`).toBe(4);
-      if (panel === undefined || p.canvas === undefined) throw new Error(`${theme}: no panel`);
-      for (const light of lights) {
-        const lit = over(light.rgb, light.alpha, p.canvas);
-        const glass = over(panel.rgb, panel.alpha, lit);
-        for (const role of ["fgMuted", "accentText", "fg"]) {
-          const text = p[role] ?? "";
-          expect(contrast(text, lit), `${theme} ${role} on ${lit}`).toBeGreaterThanOrEqual(4.5);
-          expect(contrast(text, glass), `${theme} ${role} on ${glass}`).toBeGreaterThanOrEqual(4.5);
-        }
-      }
+      const { canvases, panels, inners } = grounds(theme);
+      const solid = SOLID.map((role) => color(theme, role));
+      for (const role of ["fg", "fg-muted"])
+        expect(
+          lowest(color(theme, role), [...solid, ...canvases, ...panels, ...inners]),
+          `${theme} ${role}`,
+        ).toBeGreaterThanOrEqual(4.5);
+      // The faintest text (a placeholder, a unit) sits on panels and solid surfaces.
+      expect(
+        lowest(color(theme, "fg-subtle"), [...solid, ...panels]),
+        `${theme} fg-subtle`,
+      ).toBeGreaterThanOrEqual(4.5);
     },
   );
 
-  it("the primary button's label reads on its fill in both glass themes", () => {
-    for (const theme of ["glass", "glass_dark"]) {
-      const p = palette(theme, "default");
+  it.each(THEME_IDS)("the function colours read as words and as figures in %s", (theme) => {
+    const { panels, inners } = grounds(theme);
+    const surface = color(theme, "surface");
+    for (const name of FUNCTIONS) {
+      const soft = color(theme, `fn-${name}-soft`);
       expect(
-        contrast(p.primaryFg ?? "", p.primary ?? ""),
-        `${theme} primary`,
+        lowest(color(theme, `fn-${name}-text`), [
+          soft,
+          surface,
+          color(theme, "inset"),
+          ...panels,
+          ...inners,
+        ]),
+        `${theme} ${name} text`,
       ).toBeGreaterThanOrEqual(4.5);
+      // A small glyph on its own block or on a panel: 3:1.
+      expect(
+        lowest(color(theme, `fn-${name}-icon`), [soft, surface, ...panels]),
+        `${theme} ${name} glyph`,
+      ).toBeGreaterThanOrEqual(3);
     }
+    // The outcomes under the names the components use.
+    for (const [role, ground] of [
+      ["ok-text", "ok-soft"],
+      ["danger", "danger-soft"],
+      ["warning", "warning-soft"],
+      ["info", "info-soft"],
+    ] as const)
+      expect(
+        lowest(color(theme, role), [surface, color(theme, ground)]),
+        `${theme} ${role}`,
+      ).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each(THEME_IDS)("the selected item and the pill read in %s", (theme) => {
+    // A segment, a row of a menu, the current page: the accent's words on what marks them.
+    expect(
+      lowest(color(theme, "accent-text"), [color(theme, "segment-active")]),
+      `${theme} segment`,
+    ).toBeGreaterThanOrEqual(4.5);
+    expect(
+      lowest(color(theme, "fg-muted"), [color(theme, "segment")]),
+      `${theme} other segments`,
+    ).toBeGreaterThanOrEqual(4.5);
+    for (const role of ["pill-fg", "pill-muted"])
+      expect(
+        lowest(color(theme, role), [color(theme, "pill-bg")]),
+        `${theme} ${role}`,
+      ).toBeGreaterThanOrEqual(4.5);
   });
 });
 
+const appearance = {
+  theme: "light",
+  accent: "default",
+  density: "default",
+  fontSizePx: 14,
+  glassTransparency: GLASS_TRANSPARENCY_DEFAULT,
+  reduceMotion: false,
+} as const;
+
 describe("theme helpers", () => {
   it("resolves follow-system and writes data attributes on <html>", () => {
-    expect(resolveTheme({ theme: "warm", follow_system_theme: false }, true)).toBe("warm");
-    // User decision 2026-10-11: following the system switches between 澄空 and 夜空.
-    expect(resolveTheme({ theme: "warm", follow_system_theme: true }, true)).toBe("glass_dark");
-    expect(resolveTheme({ theme: "warm", follow_system_theme: true }, false)).toBe("glass");
-    expect(isDarkTheme("glass_dark") && isDarkTheme("dark") && isDarkTheme("graphite")).toBe(true);
-    expect(isDarkTheme("glass") || isDarkTheme("light") || isDarkTheme("warm")).toBe(false);
+    const warm = { theme: "warm", system_theme_pair: "glass" } as const;
+    expect(resolveTheme({ ...warm, follow_system_theme: false }, true)).toBe("warm");
+    // Following the system switches between the two themes of the chosen pair.
+    for (const pair of SYSTEM_THEME_PAIRS) {
+      const following = { ...warm, follow_system_theme: true, system_theme_pair: pair };
+      expect(resolveTheme(following, true)).toBe(SYSTEM_THEMES[pair].dark);
+      expect(resolveTheme(following, false)).toBe(SYSTEM_THEMES[pair].light);
+    }
+    expect(THEME_IDS.filter(isDarkTheme)).toEqual([
+      "glass_dark",
+      "dusk",
+      "deepsea",
+      "dark",
+      "graphite",
+    ]);
     applyTheme("graphite");
     expect(document.documentElement.dataset.theme).toBe("graphite");
     expect(readTheme()).toBe("graphite");
+    const style = document.documentElement.style;
     applyAppearance({
       theme: "dark",
       accent: "green",
       density: "compact",
       fontSizePx: 40,
+      glassTransparency: 100,
       reduceMotion: true,
     });
     expect(document.documentElement.dataset.theme).toBe("dark");
     expect(document.documentElement.dataset.accent).toBe("green");
     expect(document.documentElement.dataset.density).toBe("compact");
     expect(document.documentElement.dataset.reduceMotion).toBe("true");
-    expect(document.documentElement.style.getPropertyValue("--ui-font-size")).toBe(
-      `${FONT_SIZE_MAX}px`,
-    );
-    applyAppearance({
-      theme: "light",
-      accent: "default",
-      density: "default",
-      fontSizePx: 14,
-      reduceMotion: false,
-    });
+    expect(style.getPropertyValue("--ui-font-size")).toBe(`${FONT_SIZE_MAX}px`);
+    expect(Number(style.getPropertyValue("--type-scale"))).toBeCloseTo(FONT_SIZE_MAX / 14, 3);
+    expect(Number(style.getPropertyValue("--glass-k"))).toBeCloseTo(0.5 / 0.7, 3);
+    applyAppearance(appearance);
     expect(document.documentElement.dataset.accent).toBe("default");
-    expect(document.documentElement.style.getPropertyValue("--ui-font-size")).toBe("14px");
+    expect(style.getPropertyValue("--ui-font-size")).toBe("14px");
+    expect(style.getPropertyValue("--type-scale")).toBe("1");
+    expect(style.getPropertyValue("--glass-k")).toBe("1");
     document.documentElement.dataset.theme = "sepia";
     expect(readTheme()).toBe("glass");
     delete document.documentElement.dataset.theme;
@@ -389,11 +518,33 @@ describe("theme helpers", () => {
     expect(isAccentId(undefined)).toBe(false);
   });
 
-  it("floats the pill and the toasts in 夜空 over 澄空, and in the page's own theme otherwise", () => {
-    // Penpot 「澄空 Glass · Voltip」 boards 02 and 09: dark glass over a light desktop.
-    expect(floatingTheme("glass")).toBe("glass_dark");
-    for (const theme of ["glass_dark", "light", "dark", "warm", "graphite"] as const)
-      expect(floatingTheme(theme)).toBe(theme);
+  it("a panel's opacity runs from 0.90 at transparency 0 to 0.50 at 100, 0.70 in the middle", () => {
+    const panel = layers(value("glass", "panel"))[0]?.alpha ?? 0;
+    for (const [transparency, opacity] of [
+      [0, 0.9],
+      [50, 0.7],
+      [100, 0.5],
+    ] as const)
+      expect(panel * glassFactor(transparency)).toBeCloseTo(opacity, 3);
+    expect(GLASS_TRANSPARENCY_DEFAULT).toBe(50);
+    expect([-5, 130, 33.4, Number.NaN, "60", undefined].map(clampGlassTransparency)).toEqual([
+      0, 100, 33, 50, 50, 50,
+    ]);
+  });
+
+  it("floats the pill and the toasts in the dark theme of a light glass pair, and in the page's own theme otherwise", () => {
+    expect(THEME_IDS.map((theme) => floatingTheme(theme))).toEqual([
+      "glass_dark",
+      "glass_dark",
+      "dusk",
+      "dusk",
+      "deepsea",
+      "deepsea",
+      "light",
+      "dark",
+      "warm",
+      "graphite",
+    ]);
   });
 
   it("reads system preferences defensively", () => {
@@ -412,11 +563,11 @@ describe("theme helpers", () => {
 
 describe("cursor", () => {
   const base = tokens.slice(tokens.indexOf("@layer base"));
-  const rule = (cursor: string) =>
+  const selectorsOf = (cursor: string) =>
     new RegExp(`:where\\(([^{}]*)\\)\\s*\\{\\s*cursor:\\s*${cursor};`, "s").exec(base)?.[1] ?? "";
 
-  it("regression: every control shows the hand cursor and a disabled one the not-allowed cursor, since Tailwind v4 leaves buttons on the arrow (user feedback 2026-09-28)", () => {
-    const pointer = rule("pointer");
+  it("regression: every control shows the hand cursor and a disabled one the not-allowed cursor, since Tailwind v4 leaves buttons on the arrow", () => {
+    const pointer = selectorsOf("pointer");
     for (const selector of [
       "button",
       "select",

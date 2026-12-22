@@ -15,7 +15,7 @@ import {
   MOCK_CURRENT_VERSION,
   desktopIdentity,
 } from "@voltip/shared/mock";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderApp } from "../../test/render";
 import {
@@ -26,18 +26,16 @@ import {
 } from "./Hotkey";
 
 describe("Settings · 外观", () => {
-  it("regression: picking a tile calls settings_set_theme and repaints <html>; follow-system disables tiles", async () => {
+  it("regression: picking a tile calls settings_set_theme and repaints <html>; following the system offers the pairs", async () => {
     const user = userEvent.setup();
     const { backend } = renderApp({ path: "/settings/appearance" });
     const group = await screen.findByRole("radiogroup", { name: "主题" });
-    // A new install starts on 澄空 (0.1.1), the first of the six tiles.
+    // A new install starts on 澄空, the first of the ten tiles, each beside its counterpart.
     expect(
       within(group)
         .getAllByRole("radio")
         .map((r) => r.getAttribute("aria-label")),
-    ).toEqual(["澄空", "夜空", "明亮", "暗黑", "暖纸", "石墨"]);
-    // Two rows of three, never five and one.
-    expect(group).toHaveClass("grid", "grid-cols-3");
+    ).toEqual(["澄空", "夜空", "晨曦", "暮霞", "青岚", "深海", "明亮", "暗黑", "暖纸", "石墨"]);
     expect(within(group).getByRole("radio", { name: "澄空" })).toHaveAttribute(
       "aria-checked",
       "true",
@@ -52,13 +50,59 @@ describe("Settings · 外观", () => {
     await waitFor(() => {
       expect(backend.peek().settings.theme).toBe("glass");
     });
-    await user.click(screen.getAllByRole("switch")[0] as HTMLElement);
+    const follow = screen.getByRole("switch", { name: "跟随系统" });
+    await user.click(follow);
     await waitFor(() => {
       expect(backend.peek().settings.follow_system_theme).toBe(true);
     });
-    expect(within(group).getByRole("radio", { name: "石墨" })).toBeDisabled();
     expect(screen.getByText(/跟随系统 · 澄空/)).toBeInTheDocument();
     expect(screen.getByText("prefers-color-scheme: light")).toBeInTheDocument();
+    // The choice is now which pair to switch between.
+    const pairs = screen.getByRole("radiogroup", { name: "跟随系统时使用的主题" });
+    expect(screen.queryByRole("radiogroup", { name: "主题" })).toBeNull();
+    await user.click(within(pairs).getByRole("radio", { name: "晨曦与暮霞" }));
+    await waitFor(() => {
+      expect(backend.peek().settings.system_theme_pair).toBe("dawn");
+    });
+    expect(document.documentElement.dataset.theme).toBe("dawn");
+    expect(screen.getByText(/系统为浅色时用「晨曦」，深色时用「暮霞」/)).toBeInTheDocument();
+    // 石墨 has no counterpart: choosing it ends following, and 撤销 goes back to it.
+    await user.click(within(pairs).getByRole("radio", { name: "石墨" }));
+    await waitFor(() => {
+      expect(backend.peek().settings).toMatchObject({
+        theme: "graphite",
+        follow_system_theme: false,
+      });
+    });
+    await user.click(screen.getByRole("button", { name: /^撤销$/ }));
+    await waitFor(() => {
+      expect(backend.peek().settings).toMatchObject({ theme: "glass", follow_system_theme: true });
+    });
+  });
+
+  it("玻璃通透度 is a local slider painted on <html>, for the glass themes only", async () => {
+    const user = userEvent.setup();
+    window.localStorage.removeItem("voltip.appearance");
+    renderApp({ path: "/settings/appearance" });
+    const slider = await screen.findByRole("slider", { name: "玻璃通透度" });
+    expect(slider).toHaveValue("50");
+    const factor = () => Number(document.documentElement.style.getPropertyValue("--glass-k"));
+    expect(factor()).toBe(1);
+    fireEvent.change(slider, { target: { value: "100" } });
+    expect(factor()).toBeCloseTo(0.5 / 0.7, 3);
+    expect(JSON.parse(window.localStorage.getItem("voltip.appearance") ?? "{}")).toMatchObject({
+      glassTransparency: 100,
+    });
+    // An opaque theme has no glass to see through.
+    await user.click(screen.getByRole("radio", { name: "明亮" }));
+    await waitFor(() => {
+      expect(slider).toBeDisabled();
+    });
+    await user.click(screen.getByRole("radio", { name: "深海" }));
+    await waitFor(() => {
+      expect(slider).toBeEnabled();
+    });
+    window.localStorage.removeItem("voltip.appearance");
   });
 
   it("the accent colour is a local choice painted on <html>; each swatch shows its own colour", async () => {

@@ -90,7 +90,7 @@ export function PresetsSection() {
         </span>
       }>
       <div className="flex flex-col gap-2">
-        <h4 className="text-[13px] font-medium text-fg">{t("presets.section.builtin")}</h4>
+        <h4 className="text-body font-medium text-fg">{t("presets.section.builtin")}</h4>
         <CardGrid role="listbox" aria-label={t("presets.section.builtin")} min={260}>
           {BUILTIN_PRESETS.map((id) => (
             <OptionCard
@@ -114,7 +114,9 @@ export function PresetsSection() {
                   {t("presets.section.copy")}
                 </Button>
               }>
-              <p className="text-[12px] leading-4 text-fg-muted">{presetDescription(id, locale)}</p>
+              <p className="text-aux leading-normal text-fg-muted">
+                {presetDescription(id, locale)}
+              </p>
             </OptionCard>
           ))}
         </CardGrid>
@@ -122,7 +124,7 @@ export function PresetsSection() {
 
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-3">
-          <h4 className="text-[13px] font-medium text-fg">{t("presets.section.custom")}</h4>
+          <h4 className="text-body font-medium text-fg">{t("presets.section.custom")}</h4>
           <Button
             size="sm"
             variant="outline"
@@ -135,7 +137,7 @@ export function PresetsSection() {
           </Button>
         </div>
         {custom.length === 0 ? (
-          <p className="text-[12px] text-fg-muted" data-testid="presets-empty">
+          <p className="text-aux text-fg-muted" data-testid="presets-empty">
             {t("presets.section.customEmpty")}
           </p>
         ) : (
@@ -170,7 +172,7 @@ export function PresetsSection() {
                   </>
                 }>
                 <p
-                  className="line-clamp-2 text-[12px] leading-4 whitespace-pre-line text-fg-muted"
+                  className="line-clamp-2 text-aux leading-normal whitespace-pre-line text-fg-muted"
                   data-user-text>
                   {preset.prompt}
                 </p>
@@ -178,11 +180,11 @@ export function PresetsSection() {
             ))}
           </CardGrid>
         )}
-        <p className="text-[11px] text-fg-subtle">
+        <p className="text-caption text-fg-subtle">
           {t("presets.section.footnote", { max: MAX_PRESETS })}
         </p>
         {missing && (
-          <p className="text-[12px] text-warning" data-testid="presets-missing">
+          <p className="text-aux text-warning" data-testid="presets-missing">
             {t("presets.missing")}
           </p>
         )}

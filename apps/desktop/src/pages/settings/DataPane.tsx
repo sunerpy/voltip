@@ -104,7 +104,7 @@ export function DataPane() {
         id="history"
         title={t("settings.part.history")}
         aside={
-          <span className="mono text-[11px] text-fg-muted" data-testid="history-count">
+          <span className="mono text-caption text-fg-muted" data-testid="history-count">
             {t("settings.brief.privacy.historyCount", {
               n: formatCount(state.history_total),
               keep: formatCount(keep),
@@ -225,7 +225,7 @@ export function DataPane() {
               <StatusRow
                 label={t("settings.brief.privacy.context")}
                 help={t("settings.brief.privacy.contextHelp")}>
-                <span className="text-[12px] text-fg" data-testid="privacy-context">
+                <span className="text-aux text-fg" data-testid="privacy-context">
                   {!textSent || contextParts.length === 0
                     ? t("settings.brief.privacy.contextNone")
                     : contextParts.join(" · ")}
@@ -266,7 +266,7 @@ export function DataPane() {
               label={t("settings.brief.privacy.keys")}
               help={t("settings.brief.privacy.keysHelp")}
               anchor="keys">
-              <span className="text-[12px] text-fg" data-testid="privacy-backend">
+              <span className="text-aux text-fg" data-testid="privacy-backend">
                 {keyStoreLabel(state.secret_backend, t)}
               </span>
             </StatusRow>

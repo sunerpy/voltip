@@ -28,7 +28,7 @@ export const KEEP_SILENCE_ID = "retake:keep-silence";
 
 /** A picker's button: the model's icon and short name, then the menu chevron. */
 const PICKER =
-  "inline-flex h-7 min-w-0 max-w-[200px] items-center gap-1.5 rounded-control border border-field-edge bg-field px-2 text-[12px] text-fg-muted transition-colors hover:text-fg disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex h-7 min-w-0 max-w-[200px] items-center gap-1.5 rounded-control border border-field-edge bg-field px-2 text-aux text-fg-muted transition-colors hover:text-fg disabled:cursor-not-allowed disabled:opacity-50";
 
 /** `sections` with no row but `id` checked. */
 function checkOnly(sections: readonly MenuSection[], id: string): MenuSection[] {
@@ -246,7 +246,7 @@ export function RetakeModelPickers({
     <div
       className={cx("flex min-w-0 flex-wrap items-center gap-1.5", className)}
       data-testid="retake-models">
-      <span className="shrink-0 text-[12px] text-fg-subtle" title={hint}>
+      <span className="shrink-0 text-aux text-fg-subtle" title={hint}>
         {t("history.recordings.models.using")}
       </span>
       <Menu

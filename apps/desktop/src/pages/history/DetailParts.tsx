@@ -27,7 +27,7 @@ export function EditDetail({ entry }: { entry: HistoryEntry }) {
       <div>
         <div className="eyebrow mb-1">{labels.raw}</div>
         <div
-          className="rounded-10 bg-inset px-4 py-2 text-[14px] leading-6 text-fg"
+          className="rounded-inner bg-inset px-4 py-2 text-body leading-normal text-fg"
           data-testid="history-edit-instruction"
           data-user-text>
           {edit?.instruction ?? entry.raw_text}
@@ -36,30 +36,30 @@ export function EditDetail({ entry }: { entry: HistoryEntry }) {
       <div>
         <div className="eyebrow mb-1">{labels.text}</div>
         <div
-          className="min-h-[96px] rounded-10 bg-inset p-4 text-[15px] leading-7 whitespace-pre-wrap text-fg"
+          className="min-h-[96px] rounded-inner bg-inset p-4 text-body leading-7 whitespace-pre-wrap text-fg"
           data-testid="entry-text"
           data-user-text>
           {entry.text}
         </div>
       </div>
       {replacedSelection(entry) && (
-        <p className="text-[12px] text-fg-muted" data-testid="history-ask-replaced">
+        <p className="text-aux text-fg-muted" data-testid="history-ask-replaced">
           {t("history.ask.replaced")}
         </p>
       )}
       {edit === undefined ? null : edit.selection ? (
-        <details className="hairline rounded-10 px-3 py-2" data-testid="history-edit-selection">
-          <summary className="cursor-pointer text-[12px] text-fg-muted">
+        <details className="hairline rounded-inner px-3 py-2" data-testid="history-edit-selection">
+          <summary className="cursor-pointer text-aux text-fg-muted">
             {t("history.edit.selection", { n: textChars(edit.selection) })}
           </summary>
           <div
-            className="mt-2 text-[14px] leading-6 whitespace-pre-wrap text-fg-muted"
+            className="mt-2 text-body leading-normal whitespace-pre-wrap text-fg-muted"
             data-user-text>
             {edit.selection}
           </div>
         </details>
       ) : (
-        <p className="text-[12px] text-fg-muted">{t("history.edit.selectionOmitted")}</p>
+        <p className="text-aux text-fg-muted">{t("history.edit.selectionOmitted")}</p>
       )}
     </div>
   );
@@ -105,7 +105,7 @@ export function VocabularyHits({
   return (
     <div data-testid="history-vocabulary">
       <div className="eyebrow">{t("history.vocabulary.title")}</div>
-      <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-[12px]">
+      <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-aux">
         {rows.map((row) => (
           <div key={row.label} className="contents">
             <dt className="text-fg-subtle">{row.label}</dt>
@@ -184,7 +184,7 @@ function Timeline({ timing, t }: { timing: TakeTiming; t: TFunction }) {
           <span key={step.key} className={step.bar} style={{ width: pct(step.ms) }} />
         ))}
       </div>
-      <div className="mono mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-fg-muted">
+      <div className="mono mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-caption text-fg-muted">
         {steps.map((step) => (
           <span key={step.key} className="flex items-center gap-1.5">
             <Lamp tone={step.lamp} size={6} />
@@ -209,7 +209,7 @@ export function TimingBar({ entry, t }: { entry: HistoryEntry; t: TFunction }) {
   const refine = entry.refine_ms ?? 0;
   const total = asr + refine;
   if (total === 0)
-    return <div className="mono text-[11px] text-fg-subtle">{t("history.timing.none")}</div>;
+    return <div className="mono text-caption text-fg-subtle">{t("history.timing.none")}</div>;
   const pct = (n: number) => `${(n / total) * 100}%`;
   return (
     <div>
@@ -223,7 +223,7 @@ export function TimingBar({ entry, t }: { entry: HistoryEntry; t: TFunction }) {
         <span className="bg-primary" style={{ width: pct(asr) }} />
         {refine > 0 && <span className="bg-accent" style={{ width: pct(refine) }} />}
       </div>
-      <div className="mono mt-1.5 flex items-center gap-4 text-[11px] text-fg-muted">
+      <div className="mono mt-1.5 flex items-center gap-4 text-caption text-fg-muted">
         <span className="flex items-center gap-1.5">
           <Lamp tone="neutral" size={6} />
           {t("history.timing.asr", { n: formatCount(asr) })}
@@ -258,14 +258,14 @@ export function CorrectedDetail({ entry }: { entry: HistoryEntry }) {
   if (corrected === undefined) return null;
   return (
     <div
-      className="flex flex-wrap items-start gap-x-3 gap-y-2 rounded-10 hairline px-3 py-2"
+      className="flex flex-wrap items-start gap-x-3 gap-y-2 rounded-inner hairline px-3 py-2"
       data-testid="history-corrected">
       <div className="min-w-0 flex-1">
-        <p className="text-[11px] text-fg-subtle">{t("learn.history.corrected")}</p>
-        <p data-user-text className="whitespace-pre-wrap text-[13px] leading-5 text-fg">
+        <p className="text-caption text-fg-subtle">{t("learn.history.corrected")}</p>
+        <p data-user-text className="whitespace-pre-wrap text-body leading-normal text-fg">
           {corrected.text}
         </p>
-        <p className="mt-1 text-[11px] text-fg-subtle">
+        <p className="mt-1 text-caption text-fg-subtle">
           {t(corrected.via === "follow" ? "learn.history.viaFollow" : "learn.history.via", {
             time: formatDateTime(locale, corrected.at_ms, {
               dateStyle: "medium",

@@ -120,15 +120,13 @@ export function PresetEditor({ preset, initial, onClose }: PresetEditorProps) {
               update({ prompt: e.target.value });
             }}
           />
-          <div
-            id={`${promptId}-help`}
-            className="flex items-start justify-between gap-3 text-[12px]">
+          <div id={`${promptId}-help`} className="flex items-start justify-between gap-3 text-aux">
             <span
               className={shown(problems.prompt) === undefined ? "text-fg-subtle" : "text-danger"}>
               {shown(problems.prompt) ?? t("presets.editor.promptHelp")}
             </span>
             <span
-              className={`mono shrink-0 text-[11px] ${chars > MAX_PRESET_PROMPT_CHARS ? "text-danger" : "text-fg-subtle"}`}
+              className={`mono shrink-0 text-caption ${chars > MAX_PRESET_PROMPT_CHARS ? "text-danger" : "text-fg-subtle"}`}
               data-testid="preset-prompt-count">
               {t("presets.editor.count", { n: chars, max: MAX_PRESET_PROMPT_CHARS })}
             </span>
@@ -143,7 +141,7 @@ export function PresetEditor({ preset, initial, onClose }: PresetEditorProps) {
 
         {saveError !== undefined && (
           <div
-            className="mono text-[12px] whitespace-pre-wrap text-danger"
+            className="mono text-aux whitespace-pre-wrap text-danger"
             role="alert"
             data-testid="preset-editor-error">
             {saveError}

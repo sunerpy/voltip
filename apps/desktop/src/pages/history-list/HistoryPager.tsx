@@ -31,7 +31,7 @@ export function HistoryPager({
   return (
     <div className="@container mt-auto border-t border-border pt-3" data-testid="history-pager">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <span className="mono text-[11px] text-fg-muted" data-testid="history-page-count">
+        <span className="mono text-caption text-fg-muted" data-testid="history-page-count">
           {t(searching ? "history.pager.found" : "history.pager.count", {
             n: matching,
             count: formatCount(matching),
@@ -39,7 +39,7 @@ export function HistoryPager({
             pages: formatCount(pages),
           })}
         </span>
-        <span className="ml-auto flex items-center gap-1.5 text-[12px] text-fg-muted @[36rem]:order-last">
+        <span className="ml-auto flex items-center gap-1.5 text-aux text-fg-muted @[36rem]:order-last">
           <span aria-hidden="true">{t("history.pager.sizeLabel")}</span>
           <Select
             size="sm"

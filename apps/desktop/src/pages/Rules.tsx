@@ -321,7 +321,7 @@ export function Rules({ compose = false }: RulesProps) {
             <span data-user-text className="mono truncate text-fg">
               {r.name}
             </span>
-            <span className="flex flex-wrap items-center gap-1.5 text-[11px] text-fg-muted">
+            <span className="flex flex-wrap items-center gap-1.5 text-caption text-fg-muted">
               <Badge tone="warn">{t("rules.pending.badge")}</Badge>
               <span data-user-text className="whitespace-normal break-words">
                 {t("rules.pending.source", {
@@ -360,7 +360,7 @@ export function Rules({ compose = false }: RulesProps) {
           </span>
           {!r.case_sensitive && (
             <span
-              className="rounded-4 bg-inset px-1 text-[10px] text-fg-subtle"
+              className="rounded-4 bg-inset px-1 text-caption text-fg-subtle"
               title={t("rules.caseInsensitive")}>
               Aa
             </span>
@@ -492,7 +492,7 @@ export function Rules({ compose = false }: RulesProps) {
       <ul
         aria-label={t("rules.warnings.label", { name: rule.name })}
         data-testid="rule-warnings"
-        className="flex flex-col gap-1 px-2 py-1.5 text-[11px] text-warning">
+        className="flex flex-col gap-1 px-2 py-1.5 text-caption text-warning">
         {list.map((w) => (
           <li
             key={`${w.kind}:${"other_id" in w ? w.other_id : w.entry_id}`}
@@ -543,7 +543,7 @@ export function Rules({ compose = false }: RulesProps) {
         }}
       />
       <div>
-        <div className="mb-1 text-[12px] text-fg-muted">{t("rules.editor.kind")}</div>
+        <div className="mb-1 text-aux text-fg-muted">{t("rules.editor.kind")}</div>
         <Segmented
           label={t("rules.editor.kind")}
           size="sm"
@@ -589,7 +589,7 @@ export function Rules({ compose = false }: RulesProps) {
       />
       <div className="col-span-2 flex items-center gap-2">
         <span
-          className={`mono flex-1 text-[11px] ${status ? "text-danger" : "text-fg-muted"}`}
+          className={`mono flex-1 text-caption ${status ? "text-danger" : "text-fg-muted"}`}
           role="status"
           data-testid="draft-status">
           {status ?? (check.kind === "ok" ? t("rules.editor.ok") : t("rules.editor.checking"))}
@@ -620,7 +620,7 @@ export function Rules({ compose = false }: RulesProps) {
   return (
     <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-3 p-6" data-testid="page-rules">
       <div className="flex flex-wrap items-center gap-3">
-        <h2 className="text-[18px] font-semibold text-fg">{t("rules.title")}</h2>
+        <h2 className="text-section font-semibold text-fg">{t("rules.title")}</h2>
         <Badge mono>{t("rules.countBadge", { n: rules.length })}</Badge>
         <Badge tone="ok">{t("rules.enabledBadge", { n: enabled })}</Badge>
         <div className="ml-auto flex gap-2">
@@ -646,12 +646,12 @@ export function Rules({ compose = false }: RulesProps) {
           </Button>
         </div>
       </div>
-      <p className="text-[12px] text-fg-muted">{t("rules.intro")}</p>
+      <p className="text-aux text-fg-muted">{t("rules.intro")}</p>
       {pending.length > 0 && (
         <div
           role="status"
           data-testid="rules-pending-banner"
-          className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-10 border border-warning/40 bg-warning-soft px-4 py-2.5 text-[13px] text-warning">
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-inner border border-warning/40 bg-warning-soft px-4 py-2.5 text-body text-warning">
           <Icon name="alert" size={16} className="shrink-0" />
           <span
             className="min-w-0 flex-1"
@@ -744,17 +744,16 @@ export function Rules({ compose = false }: RulesProps) {
               }
             />
           )}
-          <div className="mono mt-3 text-[11px] text-fg-subtle">
+          <div className="mono mt-3 text-caption text-fg-subtle">
             {t("rules.footer", { n: rules.length, limit: MAX_RULES })}
           </div>
         </Panel>
 
         <Panel
           eyebrow={t("rules.dryRun.title")}
-          radius={14}
           className="min-w-0"
           bodyClassName="flex flex-col gap-3">
-          <p className="text-[12px] text-fg-muted">{t("rules.dryRun.intro")}</p>
+          <p className="text-aux text-fg-muted">{t("rules.dryRun.intro")}</p>
           <Textarea
             aria-label={t("rules.dryRun.inputLabel")}
             mono
@@ -802,7 +801,7 @@ export function Rules({ compose = false }: RulesProps) {
           />
           {pending.length > 0 && (
             <div
-              className="flex items-start gap-1.5 text-[12px] text-warning"
+              className="flex items-start gap-1.5 text-aux text-warning"
               data-testid="dry-run-pending">
               <Icon name="info" size={14} className="mt-0.5 shrink-0" />
               <span>{t("rules.pending.dryRunNote")}</span>
@@ -852,13 +851,13 @@ function DryRunResult({
   const { t } = useI18n();
   if (result === undefined)
     return (
-      <div className="rounded-6 bg-inset p-3 text-[12px] text-fg-subtle">
+      <div className="rounded-control bg-inset p-3 text-aux text-fg-subtle">
         {t("rules.dryRun.prompt")}
       </div>
     );
   if (result.kind === "error")
     return (
-      <div className="text-[12px] text-danger" role="status" data-testid="dry-run-error">
+      <div className="text-aux text-danger" role="status" data-testid="dry-run-error">
         {t("rules.dryRun.failed", { message: result.message })}
       </div>
     );
@@ -866,16 +865,16 @@ function DryRunResult({
   const changes = rules.reduce((sum, hit) => sum + hit.count, 0);
   return (
     <>
-      <div className="rounded-6 bg-inset p-3" data-testid="dry-run-result">
+      <div className="rounded-control bg-inset p-3" data-testid="dry-run-result">
         <div className="eyebrow">{t("rules.dryRun.corrected")}</div>
-        <div className="mono text-[13px] text-fg" data-user-text data-testid="dry-run-corrected">
+        <div className="mono text-body text-fg" data-user-text data-testid="dry-run-corrected">
           {corrected}
         </div>
         <div className="eyebrow mt-2">{t("rules.dryRun.after")}</div>
-        <div className="mono text-[13px] text-fg" data-user-text data-testid="dry-run-after">
+        <div className="mono text-body text-fg" data-user-text data-testid="dry-run-after">
           {output}
         </div>
-        <div className="mono mt-2 text-[11px] text-fg-subtle">
+        <div className="mono mt-2 text-caption text-fg-subtle">
           {rules.length === 0 && output === result.input
             ? t("rules.dryRun.noChange")
             : t("rules.dryRun.summary", { hits: rules.length, changes })}
@@ -892,7 +891,7 @@ function DryRunResult({
       {rules.length > 0 && (
         <ul className="flex flex-col divide-y divide-border" aria-label={t("rules.dryRun.hitList")}>
           {rules.map((hit, i) => (
-            <li key={hit.id} className="flex items-center gap-2 py-1.5 text-[12px]">
+            <li key={hit.id} className="flex items-center gap-2 py-1.5 text-aux">
               <Lamp tone="ok" size={6} />
               <span className="mono text-fg-subtle">{i + 1}</span>
               <span className="mono flex-1 truncate text-fg" data-user-text>
@@ -904,7 +903,7 @@ function DryRunResult({
         </ul>
       )}
       {error !== undefined && (
-        <div className="border-l-2 border-warning pl-2 text-[11px] text-fg-muted">
+        <div className="border-l-2 border-warning pl-2 text-caption text-fg-muted">
           {t("rules.dryRun.fallback", { reason: error })}
         </div>
       )}

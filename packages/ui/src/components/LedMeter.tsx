@@ -60,7 +60,7 @@ export function LedMeter({
             className={cx(
               "rounded-[2px]",
               SEGMENT_SIZE[size],
-              isLit ? (isClip ? "bg-danger" : "bg-accent") : "bg-led-off",
+              isLit ? (isClip ? "bg-fn-danger" : "bg-accent-fill") : "bg-led-off",
               isPeak && !isLit && "bg-led-on",
             )}
           />

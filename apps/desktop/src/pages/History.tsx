@@ -286,11 +286,11 @@ export function History({ initialFilter }: HistoryProps) {
         className="flex min-h-16 flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
         <Lamp tone={retention.enabled && total > 0 ? "ok" : "idle"} />
         <div className="min-w-0 flex-1">
-          <div className="text-[14px] font-medium text-fg" data-testid="history-banner-title">
+          <div className="text-body font-medium text-fg" data-testid="history-banner-title">
             {synced ? t("history.banner.titleSynced") : t("history.banner.title")}
           </div>
           <div
-            className="text-[12px] text-fg-muted"
+            className="text-aux text-fg-muted"
             data-testid="history-retention"
             data-enabled={retention.enabled}>
             {retention.enabled
@@ -458,7 +458,7 @@ export function History({ initialFilter }: HistoryProps) {
             aria-label={t("history.log")}>
             {groups.map((g) => (
               <li key={g.day}>
-                <div className="flex items-center justify-between py-1 text-[12px] text-fg-muted">
+                <div className="flex items-center justify-between py-1 text-aux text-fg-muted">
                   <span>{g.day}</span>
                   <span className="mono">{g.items.length}</span>
                 </div>
@@ -477,15 +477,15 @@ export function History({ initialFilter }: HistoryProps) {
                         key={e.id}
                         data-testid="history-row"
                         data-entry-id={e.id}
-                        className={`group flex items-start rounded-6 hover:bg-canvas ${active ? "bg-canvas shadow-[inset_2px_0_0_var(--primary)]" : ""}`}>
+                        className={`group flex items-start rounded-control hover:bg-canvas ${active ? "bg-canvas shadow-[inset_2px_0_0_var(--primary)]" : ""}`}>
                         <button
                           type="button"
                           aria-pressed={active}
                           onClick={() => {
                             setSelectedId(e.id);
                           }}
-                          className="flex min-w-0 flex-1 items-start gap-2 rounded-6 px-2 py-2 text-left">
-                          <span className="mono pt-0.5 text-[12px] text-fg-subtle">
+                          className="flex min-w-0 flex-1 items-start gap-2 rounded-control px-2 py-2 text-left">
+                          <span className="mono pt-0.5 text-aux text-fg-subtle">
                             {clockLabel(e.at_ms).slice(0, 5)}
                           </span>
                           <span className="min-w-0 flex-1">
@@ -493,7 +493,7 @@ export function History({ initialFilter }: HistoryProps) {
                               // docs/dictation.md §19.5, §39.3: instruction → result, question →
                               // answer.
                               <span
-                                className="block truncate text-[14px] text-fg"
+                                className="block truncate text-body text-fg"
                                 data-testid={`history-${e.kind}-row`}>
                                 <span className="text-fg-muted" data-user-text>
                                   {e.edit?.instruction ?? e.raw_text}
@@ -504,11 +504,11 @@ export function History({ initialFilter }: HistoryProps) {
                                 <span data-user-text>{e.text}</span>
                               </span>
                             ) : (
-                              <span className="block truncate text-[14px] text-fg" data-user-text>
+                              <span className="block truncate text-body text-fg" data-user-text>
                                 {e.text}
                               </span>
                             )}
-                            <span className="mono flex items-center gap-1.5 truncate text-[11px] text-fg-subtle">
+                            <span className="mono flex items-center gap-1.5 truncate text-caption text-fg-subtle">
                               <KindBadge kind={e.kind} testId="history-kind" />
                               {e.file !== undefined && (
                                 // docs/dictation.md §31: an imported file, by its name.

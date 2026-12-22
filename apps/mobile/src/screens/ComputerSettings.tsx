@@ -60,11 +60,11 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 function Item({ title, detail }: { title: string; detail?: string }) {
   return (
     <li className="flex flex-col gap-0.5 border-b border-border py-3 last:border-b-0">
-      <span className="text-[14px] font-medium text-fg" data-user-text>
+      <span className="text-body font-medium text-fg" data-user-text>
         {title}
       </span>
       {detail !== undefined && detail.length > 0 && (
-        <span className="text-[12px] leading-4 break-words text-fg-muted" data-user-text>
+        <span className="text-aux leading-normal break-words text-fg-muted" data-user-text>
           {detail}
         </span>
       )}
@@ -79,7 +79,7 @@ function List({
   items: { key: string; title: string; detail?: string }[];
   none: string;
 }) {
-  if (items.length === 0) return <p className="py-3 text-[13px] text-fg-muted">{none}</p>;
+  if (items.length === 0) return <p className="py-3 text-body text-fg-muted">{none}</p>;
   return (
     <ul>
       {items.map((i) => (
@@ -109,9 +109,11 @@ export function ComputerSettings() {
   return (
     <div className="flex flex-col gap-6 p-4" data-testid="phone-computer-settings">
       <div className="flex flex-col gap-1 px-1">
-        <p className="text-[13px] leading-5 text-fg-muted">{t("mirror.settings.lede", { name })}</p>
+        <p className="text-body leading-normal text-fg-muted">
+          {t("mirror.settings.lede", { name })}
+        </p>
         {copy !== undefined && (
-          <p className="mono text-[11px] text-fg-subtle" data-state={copy.state}>
+          <p className="mono text-caption text-fg-subtle" data-state={copy.state}>
             {mirrorStateText(copy, now, locale)}
           </p>
         )}

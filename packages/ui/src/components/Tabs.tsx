@@ -43,7 +43,7 @@ export function Tabs<V extends string>({
     <div
       role="tablist"
       aria-label={label}
-      className={cx(SEGMENT_TRACK, size === "sm" ? "h-7" : "h-8", className)}
+      className={cx(SEGMENT_TRACK, size === "sm" ? "h-control-sm" : "h-control", className)}
       onKeyDown={(e) => {
         const at = items.findIndex((item) => item.value === value);
         const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
@@ -79,7 +79,7 @@ export function Tabs<V extends string>({
             }}
             className={cx(
               SEGMENT_ITEM,
-              size === "sm" ? "text-[11px]" : "text-[12px]",
+              size === "sm" ? "text-aux" : "text-control",
               selected ? SEGMENT_SOFT_SELECTED : "text-fg-muted hover:text-fg",
             )}>
             {item.label}

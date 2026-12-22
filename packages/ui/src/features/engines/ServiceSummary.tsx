@@ -74,7 +74,7 @@ export function ServicePrivacy({ kind }: { kind: ServiceKind }) {
             : t("engines.privacy.fallbackTargets", { targets })
         }`;
   return (
-    <p className="mono text-[11px] text-fg-subtle" data-testid={`privacy-${kind}`}>
+    <p className="mono text-caption text-fg-subtle" data-testid={`privacy-${kind}`}>
       {text}
     </p>
   );

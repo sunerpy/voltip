@@ -1,12 +1,18 @@
-import { THEME_IDS, type Settings, type ThemeId } from "@voltip/shared";
+import {
+  SYSTEM_THEMES,
+  THEME_IDS,
+  type ThemeId,
+  isDarkTheme,
+  isGlassTheme,
+  resolveTheme,
+} from "@voltip/shared";
 
-export { THEME_IDS };
+export { SYSTEM_THEMES, THEME_IDS, isDarkTheme, isGlassTheme, resolveTheme };
 export type { ThemeId };
 
 export type Density = "compact" | "default";
 
-/** The accent choices of 设置 › 通用与外观 (ChatGPT's and Codex's accent colours, tokens.css):
- *  `default` is the theme's own accent (Codex's #339cff in the blue themes). */
+/** The accent choices of 设置 › 通用与外观 (tokens.css): `default` is the theme's own accent. */
 export const ACCENT_IDS = [
   "default",
   "blue",
@@ -28,6 +34,8 @@ export interface Appearance {
   accent: AccentId;
   density: Density;
   fontSizePx: number;
+  /** 玻璃通透度, 0–100: how much of the canvas the panels of the glass themes let through. */
+  glassTransparency: number;
   reduceMotion: boolean;
 }
 
@@ -35,36 +43,34 @@ export const FONT_SIZE_MIN = 12;
 export const FONT_SIZE_MAX = 18;
 export const FONT_SIZE_DEFAULT = 14;
 
+export const GLASS_TRANSPARENCY_DEFAULT = 50;
+
+/** `value` within 0–100, whole; anything that is not a number is the default. */
+export function clampGlassTransparency(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return GLASS_TRANSPARENCY_DEFAULT;
+  return Math.min(100, Math.max(0, Math.round(value)));
+}
+
+/** What `--panel`'s own opacity is multiplied by (tokens.css): a light panel goes from 0.90 at 0
+ *  over 0.70 at 50 to 0.50 at 100, a dark one in the same proportion. */
+export function glassFactor(transparency: number): number {
+  const opacity = 0.9 - 0.004 * clampGlassTransparency(transparency);
+  return Math.round((opacity / 0.7) * 10_000) / 10_000;
+}
+
 export function isThemeId(value: string): value is ThemeId {
   return (THEME_IDS as readonly string[]).includes(value);
 }
 
-/** The pair following the system switches between (user decision 2026-10-11): 澄空 for a light
- *  system, its dark twin 夜空 for a dark one. */
-export const SYSTEM_LIGHT_THEME: ThemeId = "glass";
-export const SYSTEM_DARK_THEME: ThemeId = "glass_dark";
 /** A new install's theme (`voltip_core::Settings::default()`), and what an unknown value reads as. */
 export const DEFAULT_THEME: ThemeId = "glass";
 
 /** The theme a surface floating over the page or over other windows takes (the dictation pill,
- *  toasts): in 澄空 its dark twin 夜空, dark glass that reads on any background (Penpot 「澄空 Glass
- *  · Voltip」 board 02); every other theme keeps its own. */
+ *  toasts): for a light glass theme the dark one of its pair, dark glass that reads on any
+ *  background; every other theme keeps its own. */
 export function floatingTheme(theme: ThemeId): ThemeId {
-  return theme === "glass" ? "glass_dark" : theme;
-}
-
-/** Whether `theme` is one of the dark themes (`color-scheme: dark`). */
-export function isDarkTheme(theme: ThemeId): boolean {
-  return theme === "dark" || theme === "graphite" || theme === "glass_dark";
-}
-
-/** Which theme the settings resolve to, honouring follow-system (澄空 ↔ 夜空). */
-export function resolveTheme(
-  settings: Pick<Settings, "theme" | "follow_system_theme">,
-  systemDark: boolean,
-): ThemeId {
-  if (settings.follow_system_theme) return systemDark ? SYSTEM_DARK_THEME : SYSTEM_LIGHT_THEME;
-  return settings.theme;
+  if (!isGlassTheme(theme)) return theme;
+  return Object.values(SYSTEM_THEMES).find((pair) => pair.light === theme)?.dark ?? theme;
 }
 
 export interface MediaQueryHost {
@@ -96,6 +102,11 @@ export function applyAppearance(
   root.dataset.reduceMotion = appearance.reduceMotion ? "true" : "false";
   const size = Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, appearance.fontSizePx));
   root.style.setProperty("--ui-font-size", `${size}px`);
+  root.style.setProperty(
+    "--type-scale",
+    String(Math.round((size / FONT_SIZE_DEFAULT) * 10_000) / 10_000),
+  );
+  root.style.setProperty("--glass-k", String(glassFactor(appearance.glassTransparency)));
 }
 
 export function readTheme(root: HTMLElement = document.documentElement): ThemeId {

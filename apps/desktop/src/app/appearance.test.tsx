@@ -17,7 +17,7 @@ function Probe() {
       <span data-testid="density">{a.local.density}</span>
       <button
         onClick={() => {
-          a.setLocal({ density: "compact", fontSizePx: 16 });
+          a.setLocal({ density: "compact", fontSizePx: 16, glassTransparency: 0 });
         }}>
         compact
       </button>
@@ -43,6 +43,7 @@ describe("readLocalAppearance", () => {
       accent: "default",
       density: "default",
       fontSizePx: 14,
+      glassTransparency: 50,
       reduceMotion: false,
     });
     expect(readLocalAppearance({ getItem: () => "{oops" }).density).toBe("default");
@@ -54,6 +55,7 @@ describe("readLocalAppearance", () => {
             accent: "purple",
             density: "compact",
             fontSizePx: 99,
+            glassTransparency: 130,
             reduceMotion: true,
           }),
       }),
@@ -61,6 +63,7 @@ describe("readLocalAppearance", () => {
       accent: "purple",
       density: "compact",
       fontSizePx: 18,
+      glassTransparency: 100,
       reduceMotion: true,
     });
   });
@@ -88,8 +91,15 @@ describe("AppearanceProvider", () => {
     await act(async () => {
       await backend.invoke("settings_set_theme", { theme: "dark", followSystem: true });
     });
-    // Following a light system paints 澄空 (user decision 2026-10-11).
+    // Following a light system paints the light theme of the chosen pair.
     expect(document.documentElement.dataset.theme).toBe("glass");
+    await act(async () => {
+      await backend.invoke("settings_set_system_theme_pair", { pair: "mint" });
+    });
+    expect(document.documentElement.dataset.theme).toBe("mint");
+    await act(async () => {
+      await backend.invoke("settings_set_system_theme_pair", { pair: "glass" });
+    });
     await user.click(screen.getByText("preview"));
     expect(document.documentElement.dataset.theme).toBe("graphite");
     await user.click(screen.getByText("restore"));
@@ -97,9 +107,15 @@ describe("AppearanceProvider", () => {
     await user.click(screen.getByText("compact"));
     expect(document.documentElement.dataset.density).toBe("compact");
     expect(document.documentElement.style.getPropertyValue("--ui-font-size")).toBe("16px");
+    // 玻璃通透度 0: the panels at 0.90 rather than the middle's 0.70.
+    expect(Number(document.documentElement.style.getPropertyValue("--glass-k"))).toBeCloseTo(
+      0.9 / 0.7,
+      3,
+    );
     expect(JSON.parse(window.localStorage.getItem(APPEARANCE_STORAGE_KEY) ?? "{}")).toMatchObject({
       density: "compact",
       fontSizePx: 16,
+      glassTransparency: 0,
     });
   });
 

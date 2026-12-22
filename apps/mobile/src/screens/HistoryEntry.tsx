@@ -134,20 +134,20 @@ function LongTools({
               size={2}
               className="flex-1"
             />
-            <span className="mono text-[11px] text-fg-muted">
+            <span className="mono text-caption text-fg-muted">
               {t("history.long.running", { done: view.done, total: view.total })}
             </span>
           </div>
         )}
         {view.state === "failed" && (
-          <p className="text-[12px] leading-5 text-danger">
+          <p className="text-aux leading-normal text-danger">
             {t("history.long.failed", { reason: view.reason })}
           </p>
         )}
         {view.state === "cancelled" && (
-          <p className="text-[12px] leading-5 text-fg-muted">{t("history.long.cancelled")}</p>
+          <p className="text-aux leading-normal text-fg-muted">{t("history.long.cancelled")}</p>
         )}
-        <p className="text-[12px] leading-5 text-fg-subtle">{t("history.long.note")}</p>
+        <p className="text-aux leading-normal text-fg-subtle">{t("history.long.note")}</p>
         <div className="flex flex-wrap gap-2 border-t border-border pt-3">
           <Button
             icon="share"
@@ -168,7 +168,7 @@ function LongTools({
           </Button>
         </div>
         {processed !== undefined && (
-          <span className="text-[12px] text-fg-muted">{t("history.long.txtUsesProcessed")}</span>
+          <span className="text-aux text-fg-muted">{t("history.long.txtUsesProcessed")}</span>
         )}
       </Panel>
     </section>
@@ -202,7 +202,7 @@ export function EntryText({ text, testId }: { text: string; testId: string }) {
   return (
     <Card>
       <p
-        className="text-[15px] leading-7 break-words whitespace-pre-wrap text-fg select-text"
+        className="text-body leading-7 break-words whitespace-pre-wrap text-fg select-text"
         data-testid={testId}
         data-user-text>
         {text}
@@ -288,7 +288,7 @@ export function HistoryEntry() {
         />
       )}
       {shown === "processed" && processed !== undefined && (
-        <p className="px-1 text-[12px] leading-5 text-fg-muted" data-user-text>
+        <p className="px-1 text-aux leading-normal text-fg-muted" data-user-text>
           {t("history.view.processedBy", { preset: presetRefLabel(processed.preset, locale) })}
         </p>
       )}
@@ -319,7 +319,9 @@ export function HistoryEntry() {
         </Button>
       </div>
       {tooLarge && (
-        <p className="px-1 text-[12px] leading-5 text-fg-muted" data-testid="phone-entry-too-large">
+        <p
+          className="px-1 text-aux leading-normal text-fg-muted"
+          data-testid="phone-entry-too-large">
           {t("mobile.entry.tooLarge")}
         </p>
       )}
@@ -375,7 +377,9 @@ export function HistoryEntry() {
         )}
       </Facts>
       {sent && (
-        <p className="px-1 text-[12px] leading-5 text-fg-muted" data-testid="phone-entry-sent-note">
+        <p
+          className="px-1 text-aux leading-normal text-fg-muted"
+          data-testid="phone-entry-sent-note">
           {t("mobile.entry.sentNote")}
         </p>
       )}

@@ -32,11 +32,11 @@ export function PresetTrialForm({ source, blocked = false, ...rest }: PresetTria
   const canTry = ready && !trial.pending && !blocked && sampleIssue === undefined;
   return (
     <section
-      className="flex flex-col gap-2 rounded-10 bg-inset p-3"
+      className="flex flex-col gap-2 rounded-inner bg-inset p-3"
       aria-label={t("presets.editor.trial.title")}
       data-testid={rest["data-testid"]}>
       <div className="flex items-center justify-between gap-3">
-        <span className="text-[13px] font-medium text-fg">{t("presets.editor.trial.title")}</span>
+        <span className="text-body font-medium text-fg">{t("presets.editor.trial.title")}</span>
         <Button
           size="sm"
           variant="outline"
@@ -50,7 +50,7 @@ export function PresetTrialForm({ source, blocked = false, ...rest }: PresetTria
           {trial.pending ? t("presets.editor.trial.running") : t("presets.editor.trial.run")}
         </Button>
       </div>
-      <p className="text-[12px] text-fg-muted">
+      <p className="text-aux text-fg-muted">
         {ready ? t("presets.editor.trial.help") : t("presets.editor.trial.unavailable")}
       </p>
       <Textarea
@@ -63,25 +63,25 @@ export function PresetTrialForm({ source, blocked = false, ...rest }: PresetTria
         }}
       />
       {sampleIssue !== undefined && sample.trim().length > 0 && (
-        <span className="text-[12px] text-danger">{sampleIssue}</span>
+        <span className="text-aux text-danger">{sampleIssue}</span>
       )}
       {outcome?.status === "ok" && (
         <div className="flex flex-col gap-1" data-testid="preset-trial-result">
-          <span className="mono text-[11px] text-fg-subtle">
+          <span className="mono text-caption text-fg-subtle">
             {t("presets.editor.trial.result", {
               model: outcome.model,
               time: formatMs(outcome.latency_ms),
             })}
           </span>
           <div
-            className="rounded-6 bg-surface p-3 text-[13px] leading-5 whitespace-pre-wrap text-fg hairline"
+            className="rounded-control bg-surface p-3 text-body leading-normal whitespace-pre-wrap text-fg hairline"
             data-user-text>
             {outcome.text}
           </div>
         </div>
       )}
       {outcome?.status === "failed" && (
-        <p className="text-[12px] text-danger" role="alert" data-testid="preset-trial-error">
+        <p className="text-aux text-danger" role="alert" data-testid="preset-trial-error">
           {t("presets.editor.trial.failed", { reason: outcome.reason })}
         </p>
       )}

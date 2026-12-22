@@ -68,7 +68,7 @@ describe("Tabs", () => {
 
   it("comes in the small size too", () => {
     render(<Tabs items={ITEMS} value="two" label="Views" size="sm" onChange={() => undefined} />);
-    expect(screen.getByRole("tablist")).toHaveClass("h-7");
-    expect(screen.getByRole("tab", { name: "Two" })).toHaveClass("text-[11px]");
+    expect(screen.getByRole("tablist")).toHaveClass("h-control-sm");
+    expect(screen.getByRole("tab", { name: "Two" })).toHaveClass("text-aux");
   });
 });

@@ -18,17 +18,15 @@ export function SafetyCodeView({ code, size = "md", className }: SafetyCodeViewP
           <li
             key={`${w}-${i}`}
             className={cx(
-              "mono flex items-center justify-center rounded-10 bg-inset text-fg hairline",
-              size === "md"
-                ? "h-12 min-w-[84px] px-3 text-[15px]"
-                : "h-9 min-w-[64px] px-2 text-[12px]",
+              "mono flex items-center justify-center rounded-inner bg-inset text-fg hairline",
+              size === "md" ? "h-12 min-w-[84px] px-3 text-body" : "h-9 min-w-[64px] px-2 text-aux",
             )}>
             {w}
           </li>
         ))}
       </ol>
       <div
-        className="mono text-[12px] tracking-wider text-fg-muted"
+        className="mono text-aux tracking-wider text-fg-muted"
         aria-label={t("ui.a11y.fingerprint")}>
         {code.fingerprint}
       </div>

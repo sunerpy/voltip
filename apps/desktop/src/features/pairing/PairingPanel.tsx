@@ -102,7 +102,7 @@ export function PairingPanel({
       {blocked && (
         <div className="flex flex-col items-start gap-3 py-2" data-testid="pairing-too-old">
           <LampText tone="warn">{t("pairing.tooOld.title")}</LampText>
-          <p className="text-[13px] leading-5 text-fg-muted">
+          <p className="text-body leading-normal text-fg-muted">
             {tooOld.min_version === undefined
               ? t("pairing.tooOld.bodyAny")
               : t("pairing.tooOld.body", { min: tooOld.min_version })}
@@ -112,7 +112,7 @@ export function PairingPanel({
               {t("pairing.tooOld.update")}
             </Button>
           )}
-          <span className="mono text-[11px] text-fg-subtle">
+          <span className="mono text-caption text-fg-subtle">
             {tooOld.min_version === undefined
               ? t("pairing.tooOld.codeAny")
               : t("pairing.tooOld.code", { min: tooOld.min_version })}
@@ -122,7 +122,7 @@ export function PairingPanel({
 
       {phase === "idle" && !blocked && (
         <div className="flex flex-col items-start gap-3 py-2">
-          <p className="text-[13px] leading-5 text-fg-muted">
+          <p className="text-body leading-normal text-fg-muted">
             {t("pairing.intro", { ttl: ttlSecs })}
           </p>
           {alwaysOn && (
@@ -143,7 +143,7 @@ export function PairingPanel({
             aria-label={t("pairing.generating")}
             role="img"
           />
-          <span className="mono text-[11px] text-fg-muted">{t("pairing.creating")}</span>
+          <span className="mono text-caption text-fg-muted">{t("pairing.creating")}</span>
         </div>
       )}
 
@@ -156,22 +156,22 @@ export function PairingPanel({
               dimmed={phase === "expired"}
               overlay={phase === "expired" ? <Chip round>{t("pairing.expired")}</Chip> : undefined}
             />
-            <span className="mono text-[11px] text-fg-subtle">
+            <span className="mono text-caption text-fg-subtle">
               {t("pairing.qrMeta", { ttl: ttlSecs })}
             </span>
           </div>
           <div className="flex min-w-[200px] flex-1 flex-col gap-3">
             <div>
-              <div className="text-[11px] text-fg-subtle">{t("pairing.code")}</div>
+              <div className="text-caption text-fg-subtle">{t("pairing.code")}</div>
               <div
-                className="mono text-[28px] leading-none tracking-[0.12em] text-fg"
+                className="mono text-[calc(28px*var(--type-scale))] leading-none tracking-[0.12em] text-fg"
                 data-testid="pairing-code">
                 {formatCode(pairing.code ?? "")}
               </div>
             </div>
             <div>
-              <div className="text-[11px] text-fg-subtle">{t("pairing.fingerprint")}</div>
-              <div className="mono flex items-center gap-2 text-[13px] text-fg">
+              <div className="text-caption text-fg-subtle">{t("pairing.fingerprint")}</div>
+              <div className="mono flex items-center gap-2 text-body text-fg">
                 {identity?.fingerprint ?? "—"}
                 {identity && (
                   <IconButton
@@ -181,13 +181,13 @@ export function PairingPanel({
                   />
                 )}
               </div>
-              <div className="mt-0.5 text-[11px] text-fg-muted">{t("pairing.scanNote")}</div>
+              <div className="mt-0.5 text-caption text-fg-muted">{t("pairing.scanNote")}</div>
             </div>
             <div>
-              <div className="text-[11px] text-fg-subtle">{t("pairing.validity")}</div>
+              <div className="text-caption text-fg-subtle">{t("pairing.validity")}</div>
               <div className="flex items-center gap-3">
                 <span
-                  className="mono text-[13px] whitespace-nowrap text-fg"
+                  className="mono text-body whitespace-nowrap text-fg"
                   data-testid="pairing-countdown">
                   {formatRemaining(remaining)} / {formatRemaining(ttlSecs)}
                 </span>
@@ -196,7 +196,7 @@ export function PairingPanel({
                 </div>
               </div>
             </div>
-            <div className="flex items-center gap-1.5 text-[12px] text-fg-muted">
+            <div className="flex items-center gap-1.5 text-aux text-fg-muted">
               <Icon name="alert" size={13} className="text-danger" />
               {t("pairing.warning")}
             </div>
@@ -219,7 +219,7 @@ export function PairingPanel({
                 </>
               )}
               {phase === "expired" && (
-                <span className="text-[12px] text-danger">
+                <span className="text-aux text-danger">
                   {t("pairing.expiredNote", { ttl: ttlSecs })}
                 </span>
               )}
@@ -230,19 +230,19 @@ export function PairingPanel({
 
       {phase === "key_exchange" && (
         <div className="flex flex-col gap-3 py-2">
-          <div className="text-[13px] text-fg">
+          <div className="text-body text-fg">
             {t("pairing.joined", { name: pairing.peer?.name ?? t("pairing.phone") })}
           </div>
           <div className="max-w-[240px]">
             <Progress indeterminate />
           </div>
-          <span className="mono text-[11px] text-fg-subtle">Noise_XX_25519_ChaChaPoly_SHA256</span>
+          <span className="mono text-caption text-fg-subtle">Noise_XX_25519_ChaChaPoly_SHA256</span>
         </div>
       )}
 
       {phase === "awaiting_verification" && pairing.safety_code && (
         <div className="flex flex-col gap-4 py-1">
-          <div className="text-[13px] text-fg-muted">
+          <div className="text-body text-fg-muted">
             {pairing.peer ? (
               <>
                 <span className="font-medium text-fg">{pairing.peer.name}</span>
@@ -287,8 +287,8 @@ export function PairingPanel({
           <LampText tone="ok">
             {t("pairing.trusted", { name: pairing.peer?.name ?? t("pairing.newDevice") })}
           </LampText>
-          <p className="text-[13px] text-fg-muted">{t("pairing.trustedNote")}</p>
-          {alwaysOn && <p className="text-[12px] text-fg-muted">{t("pairing.alwaysOnNext")}</p>}
+          <p className="text-body text-fg-muted">{t("pairing.trustedNote")}</p>
+          {alwaysOn && <p className="text-aux text-fg-muted">{t("pairing.alwaysOnNext")}</p>}
           <div className="flex gap-2">
             <Button variant="primary" onClick={onDone}>
               {t("pairing.done")}
@@ -310,7 +310,7 @@ export function PairingPanel({
                   ),
                 })}
           </LampText>
-          {alwaysOn && <p className="text-[12px] text-fg-muted">{t("pairing.alwaysOnNext")}</p>}
+          {alwaysOn && <p className="text-aux text-fg-muted">{t("pairing.alwaysOnNext")}</p>}
           <Button variant="primary" onClick={onStart} icon="refresh" keys="Ctrl R">
             {t("pairing.restart")}
           </Button>
@@ -321,7 +321,7 @@ export function PairingPanel({
         <div
           className="mt-4 flex items-center justify-between gap-3 border-t border-border pt-3"
           data-testid="pairing-always-on">
-          <span className="text-[13px] text-fg">
+          <span className="text-body text-fg">
             {t("pairing.alwaysOn")} · {t(`common.${alwaysOn ? "on" : "off"}`)}
           </span>
           <Button size="sm" variant="ghost" onClick={onAlwaysOnSettings}>
@@ -339,7 +339,7 @@ export function PairingPanel({
             {t("pairing.relay", { state: relay.text })}
           </LampText>
         </div>
-        <p className="text-[11px] leading-4 text-fg-muted">{t("pairing.connect")}</p>
+        <p className="text-caption leading-normal text-fg-muted">{t("pairing.connect")}</p>
       </div>
     </Panel>
   );

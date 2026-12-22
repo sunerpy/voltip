@@ -3332,7 +3332,7 @@ export const zhCN = {
       glassSolid: "清晰",
       glassClear: "通透",
       density: "密度",
-      densityHelp: "「紧凑」将表格行高从 32 缩小到 28，卡片内边距从 16 缩小到 12。",
+      densityHelp: "「紧凑」将表格行高从 32 缩小到 28，卡片内边距从 22 缩小到 16。",
       compact: "紧凑",
       default: "默认",
       fontSize: "字号",

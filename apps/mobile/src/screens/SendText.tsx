@@ -92,7 +92,7 @@ export function SendText({ desktops }: { desktops: readonly DeviceView[] }) {
       eyebrow={t("mobile.send.title")}
       bodyClassName="flex flex-col gap-3"
       data-testid="send-text">
-      <p className="text-[12px] leading-5 text-fg-muted">
+      <p className="text-aux leading-normal text-fg-muted">
         {target === undefined ? t("mobile.send.noDesktop") : t("mobile.send.body")}
       </p>
       {target !== undefined && (
@@ -119,7 +119,7 @@ export function SendText({ desktops }: { desktops: readonly DeviceView[] }) {
             />
             <span
               className={cx(
-                "mono self-end text-[11px]",
+                "mono self-end text-caption",
                 tooLong ? "text-danger" : "text-fg-subtle",
               )}
               data-testid="send-text-count">
@@ -152,12 +152,12 @@ export function SendText({ desktops }: { desktops: readonly DeviceView[] }) {
       {sent.length > 0 && (
         <div className="flex flex-col border-t border-border pt-1">
           <div className="flex items-center justify-between">
-            <span className="text-[12px] text-fg-muted">
+            <span className="text-aux text-fg-muted">
               {t("mobile.send.sent", { n: sent.length })}
             </span>
             <Button
               variant="text-muted"
-              className="h-11 text-[13px]"
+              className="h-11 text-body"
               onClick={() => {
                 void backend.invoke("sent_texts_clear");
               }}>
@@ -174,11 +174,11 @@ export function SendText({ desktops }: { desktops: readonly DeviceView[] }) {
                 data-testid="sent-text"
                 data-state={text.state.state}>
                 <span
-                  className="line-clamp-2 text-[13px] leading-5 break-words text-fg"
+                  className="line-clamp-2 text-body leading-normal break-words text-fg"
                   data-user-text>
                   {text.body}
                 </span>
-                <span className="mono text-[11px] text-fg-subtle">
+                <span className="mono text-caption text-fg-subtle">
                   {formatDateTime(locale, text.sent_at, { timeStyle: "short" })} ·{" "}
                   {t(`mobile.send.source.${text.source}`)} · {text.device_name}
                 </span>

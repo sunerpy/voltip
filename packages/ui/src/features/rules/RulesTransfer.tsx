@@ -75,7 +75,7 @@ export function RulesImportDialog({ onClose }: { onClose: () => void }) {
               { value: "replace", label: t("rules.importDialog.replace") },
             ]}
           />
-          <span className="text-[12px] text-fg-subtle">
+          <span className="text-aux text-fg-subtle">
             {mode === "merge"
               ? t("rules.importDialog.mergeHelp")
               : t("rules.importDialog.replaceHelp")}
@@ -83,7 +83,7 @@ export function RulesImportDialog({ onClose }: { onClose: () => void }) {
         </div>
         {error !== undefined && (
           <pre
-            className="mono max-h-40 overflow-auto whitespace-pre-wrap text-[12px] text-danger"
+            className="mono max-h-40 overflow-auto whitespace-pre-wrap text-aux text-danger"
             role="alert"
             data-testid="rules-import-error">
             {error}

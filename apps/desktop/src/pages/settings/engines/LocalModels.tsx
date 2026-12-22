@@ -51,7 +51,7 @@ export function LocalModels() {
       anchor="local_models"
       data-testid="local-models"
       aside={
-        <span className="mono text-[11px] text-fg-muted">
+        <span className="mono text-caption text-fg-muted">
           {t("engines.installedCount", { installed, total: models.length })}
         </span>
       }>
@@ -59,9 +59,7 @@ export function LocalModels() {
       <div role="group" aria-label={t("engines.modelLibrary")} className="mt-1 flex flex-col gap-5">
         {blocks.map(({ group, models: cards }) => (
           <div key={group} className="flex flex-col gap-2" data-group={group}>
-            <h4 className="text-[12px] font-medium text-fg-muted">
-              {t(`settings.models.${group}`)}
-            </h4>
+            <h4 className="text-aux font-medium text-fg-muted">{t(`settings.models.${group}`)}</h4>
             <CardGrid min={260} role="list" aria-label={t(`settings.models.${group}`)}>
               {cards.map((m) => (
                 <div key={m.id} role="listitem" data-tier={m.tier} className="flex min-w-0">
@@ -262,7 +260,7 @@ export function ModelCard({ model }: ModelCardProps) {
               {t("model.action.remove")}
             </Button>
           )}
-          <span className="mono ml-auto truncate text-[11px] text-fg-subtle">{size}</span>
+          <span className="mono ml-auto truncate text-caption text-fg-subtle">{size}</span>
         </>
       }>
       <div className="flex flex-wrap gap-1.5">
@@ -272,10 +270,10 @@ export function ModelCard({ model }: ModelCardProps) {
         </Badge>
         <Badge mono>{size}</Badge>
       </div>
-      <p className="text-[12px] leading-4 text-fg-muted">{modelDescription(model, locale)}</p>
+      <p className="text-aux leading-normal text-fg-muted">{modelDescription(model, locale)}</p>
       {terms !== undefined && (
         <div
-          className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] leading-4 text-fg-muted"
+          className="flex flex-wrap items-center gap-x-2 gap-y-1 text-aux leading-normal text-fg-muted"
           data-testid="model-terms">
           <span>{t(terms.accepted ? "model.terms.noticeAccepted" : "model.terms.notice")}</span>
           <TermsLinks model={model} onFail={fail} />
@@ -291,7 +289,7 @@ export function ModelCard({ model }: ModelCardProps) {
               percent: Math.round(downloadFraction(model.state) * 100),
             })}
           />
-          <div className="mono truncate text-[10px] text-fg-subtle">
+          <div className="mono truncate text-caption text-fg-subtle">
             {t("model.progress", {
               received: formatBytes(model.state.received),
               total: formatBytes(model.state.total),
@@ -303,12 +301,12 @@ export function ModelCard({ model }: ModelCardProps) {
       {model.state.kind === "verifying" && (
         <div className="flex flex-col gap-1" data-testid="verifying-row">
           <Progress indeterminate size={6} label={t("model.state.verifying")} />
-          <div className="mono text-[10px] text-fg-subtle">{t("model.verifyingNote")}</div>
+          <div className="mono text-caption text-fg-subtle">{t("model.verifyingNote")}</div>
         </div>
       )}
       {model.state.kind === "failed" && (
         <p
-          className="rounded-6 bg-danger-soft px-3 py-2 text-[12px] text-danger"
+          className="rounded-control bg-danger-soft px-3 py-2 text-aux text-danger"
           data-testid="model-failure">
           {t("model.failedPrefix")} · {modelFailureText(model.state, t, locale)}
         </p>
@@ -316,7 +314,7 @@ export function ModelCard({ model }: ModelCardProps) {
       {model.state.kind !== "installed" &&
         model.files.length > 0 &&
         (termsPending ? (
-          <p className="text-[12px] leading-4 text-fg-subtle" data-testid="manual-after-terms">
+          <p className="text-aux leading-normal text-fg-subtle" data-testid="manual-after-terms">
             {t("model.terms.manualAfter")}
           </p>
         ) : (
@@ -324,7 +322,7 @@ export function ModelCard({ model }: ModelCardProps) {
         ))}
       {model.state.kind === "installed" && (
         <div
-          className="mono flex flex-col gap-0.5 text-[11px] text-fg-muted"
+          className="mono flex flex-col gap-0.5 text-caption text-fg-muted"
           data-testid="model-installed">
           <span>
             {t("model.installedAt", {
@@ -371,7 +369,7 @@ function TermsLinks({ model, onFail }: { model: ModelState; onFail: (e: unknown)
 function TermsSummary({ model, onFail }: { model: ModelState; onFail: (e: unknown) => void }) {
   const { t } = useI18n();
   return (
-    <div className="flex flex-col gap-2 text-[13px] leading-5" data-testid="model-terms-summary">
+    <div className="flex flex-col gap-2 text-body leading-normal" data-testid="model-terms-summary">
       <p>{t("model.terms.lede")}</p>
       <ul className="flex list-disc flex-col gap-1 pl-5">
         <li>{t("model.terms.pointUse")}</li>
@@ -379,7 +377,7 @@ function TermsSummary({ model, onFail }: { model: ModelState; onFail: (e: unknow
         <li>{t("model.terms.pointShare")}</li>
       </ul>
       <TermsLinks model={model} onFail={onFail} />
-      <p className="text-[12px] text-fg-subtle">{t("model.terms.recorded")}</p>
+      <p className="text-aux text-fg-subtle">{t("model.terms.recorded")}</p>
     </div>
   );
 }
@@ -423,7 +421,7 @@ function ManualDownload({ model }: { model: ModelState }) {
         {t("model.manual.toggle")}
       </Button>
       {(open || incomplete !== undefined) && (
-        <div className="flex flex-col gap-2 rounded-6 bg-inset p-3 text-[12px] leading-5">
+        <div className="flex flex-col gap-2 rounded-control bg-inset p-3 text-aux leading-normal">
           <p className="text-fg-muted">
             {t(model.package === undefined ? "model.manual.lede" : "model.manual.ledePackage")}
           </p>
@@ -495,7 +493,7 @@ function ManualDownload({ model }: { model: ModelState }) {
           </ul>
           {incomplete !== undefined && (
             <div
-              className="flex flex-col gap-1 rounded-6 bg-warning-soft px-3 py-2 text-warning"
+              className="flex flex-col gap-1 rounded-control bg-warning-soft px-3 py-2 text-warning"
               role="status"
               data-testid="manual-download-problems">
               {incomplete.missing.length > 0 && (

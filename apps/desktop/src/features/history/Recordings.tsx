@@ -202,12 +202,12 @@ function Heading({
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <div className="min-w-0">
         <div className="flex items-baseline gap-2">
-          <span className="text-[14px] font-medium text-fg">{t("history.recordings.title")}</span>
-          <span className="mono text-[11px] text-fg-muted" data-testid={`${testPrefix}-count`}>
+          <span className="text-body font-medium text-fg">{t("history.recordings.title")}</span>
+          <span className="mono text-caption text-fg-muted" data-testid={`${testPrefix}-count`}>
             {t("history.recordings.count", { n: formatCount(list.rows.length) })}
           </span>
         </div>
-        {lede !== undefined && <div className="text-[12px] text-fg-muted">{lede}</div>}
+        {lede !== undefined && <div className="text-aux text-fg-muted">{lede}</div>}
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
         <RetakeModelPickers choice={list.choice} disabled={list.busy} />
@@ -252,7 +252,7 @@ export function UnrecognisedRecordings() {
             data-recording-id={r.id}
             className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2">
             <div className="min-w-0 flex-1">
-              <div className="text-[13px] text-fg">
+              <div className="text-body text-fg">
                 {whenText(r, now, t, locale)}
                 {r.app !== undefined && (
                   <>
@@ -262,7 +262,7 @@ export function UnrecognisedRecordings() {
                 )}
               </div>
               <div
-                className={`break-words text-[12px] ${r.status.kind === "failed" ? "text-danger" : "text-fg-muted"}`}
+                className={`break-words text-aux ${r.status.kind === "failed" ? "text-danger" : "text-fg-muted"}`}
                 data-testid="history-recording-status">
                 {statusText(r, t, locale)}
               </div>
@@ -326,7 +326,7 @@ export function HomeRecordings() {
               data-recording-id={r.id}
               className="flex min-h-10 items-center gap-3 py-1">
               <span
-                className="min-w-0 flex-1 truncate text-[13px] text-fg"
+                className="min-w-0 flex-1 truncate text-body text-fg"
                 title={[when, app, status].filter((s) => s !== undefined).join(" · ")}>
                 {when}
                 {app !== undefined && (

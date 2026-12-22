@@ -58,7 +58,7 @@ export function Banner({
       role={tone === "danger" ? "alert" : "status"}
       data-tone={tone}
       className={cx(
-        "flex items-start gap-3 rounded-panel border border-panel-edge px-4 py-3 text-[13px] shadow-panel",
+        "flex items-start gap-3 rounded-panel border border-panel-edge px-4 py-3 text-body shadow-panel",
         marker === "bar" ? cx("border-l-[3px]", BAR_CLASS[tone], SOFT_CLASS[tone]) : "bg-panel",
         className,
       )}>
@@ -73,7 +73,7 @@ export function Banner({
       <div className="min-w-0 flex-1">
         {title !== undefined && <div className="font-medium text-fg">{title}</div>}
         {children !== undefined && (
-          <div className="text-[12px] leading-5 text-fg-muted">{children}</div>
+          <div className="text-aux leading-normal text-fg-muted">{children}</div>
         )}
       </div>
       {actions !== undefined && <div className="flex shrink-0 items-center gap-2">{actions}</div>}

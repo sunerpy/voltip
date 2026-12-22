@@ -5,7 +5,9 @@ import {
   FONT_SIZE_DEFAULT,
   FONT_SIZE_MAX,
   FONT_SIZE_MIN,
+  GLASS_TRANSPARENCY_DEFAULT,
   applyAppearance,
+  clampGlassTransparency,
   isAccentId,
   resolveTheme,
   systemPrefersDark,
@@ -24,10 +26,12 @@ import {
 
 /** The knobs that stay in this webview (the pill's placement is a core setting the shell reads). */
 export interface LocalAppearance {
-  /** 强调色 (ChatGPT's accent design, user decision 2026-09-29). */
+  /** 强调色: the theme's own, or one of the choices. */
   accent: AccentId;
   density: Density;
   fontSizePx: number;
+  /** 玻璃通透度, 0 (solid) to 100 (clear); only the glass themes show it. */
+  glassTransparency: number;
   reduceMotion: boolean;
 }
 
@@ -37,6 +41,7 @@ export const DEFAULT_LOCAL_APPEARANCE: LocalAppearance = {
   accent: "default",
   density: "default",
   fontSizePx: FONT_SIZE_DEFAULT,
+  glassTransparency: GLASS_TRANSPARENCY_DEFAULT,
   reduceMotion: false,
 };
 
@@ -56,6 +61,7 @@ export function readLocalAppearance(
         typeof p.fontSizePx === "number"
           ? Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, p.fontSizePx))
           : FONT_SIZE_DEFAULT,
+      glassTransparency: clampGlassTransparency(p.glassTransparency),
       reduceMotion: p.reduceMotion === true,
     };
   } catch (_error) {
@@ -76,7 +82,7 @@ export interface AppearanceValue {
 
 const AppearanceContext = createContext<AppearanceValue | undefined>(undefined);
 
-/** Owns the local knobs (density / font size / motion) and paints theme + knobs on <html>. */
+/** Owns the local knobs (accent, density, font size, glass, motion) and paints theme + knobs on <html>. */
 export function AppearanceProvider({ children }: { children: ReactNode }) {
   const { settings } = useUiState();
   const [local, setLocalState] = useState<LocalAppearance>(() => readLocalAppearance());
@@ -91,6 +97,7 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
       accent: local.accent,
       density: local.density,
       fontSizePx: local.fontSizePx,
+      glassTransparency: local.glassTransparency,
       reduceMotion: local.reduceMotion || systemReducedMotion,
     });
   }, [resolvedTheme, local, systemReducedMotion]);

@@ -88,7 +88,7 @@ function Inline({ text }: { text: string }): ReactNode {
         {part.text}
       </strong>
     ) : part.kind === "code" ? (
-      <code key={i} className="mono rounded-6 bg-inset px-1 text-[12px]">
+      <code key={i} className="mono rounded-6 bg-inset px-1 text-aux">
         {part.text}
       </code>
     ) : (
@@ -102,7 +102,7 @@ export function ReleaseNotes({ markdown, version }: { markdown: string; version?
   const blocks = parseNotes(markdown, version);
   return (
     <div
-      className="flex flex-col gap-2 text-[13px] leading-5 text-fg-muted"
+      className="flex flex-col gap-2 text-body leading-normal text-fg-muted"
       data-testid="release-notes">
       {blocks.map((block, i) => {
         if (block.kind === "heading")
@@ -111,8 +111,8 @@ export function ReleaseNotes({ markdown, version }: { markdown: string; version?
               key={i}
               className={
                 block.level <= 2
-                  ? "mt-1 text-[14px] font-semibold text-fg"
-                  : "mt-1 text-[13px] font-semibold text-fg"
+                  ? "mt-1 text-body font-semibold text-fg"
+                  : "mt-1 text-body font-semibold text-fg"
               }>
               <Inline text={block.text} />
             </h4>

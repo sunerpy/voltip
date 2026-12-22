@@ -315,7 +315,7 @@ export function McpPane() {
               </LampText>
               {running && status.address !== undefined && (
                 <>
-                  <span className="mono truncate text-[12px] text-fg" data-testid="mcp-address">
+                  <span className="mono truncate text-aux text-fg" data-testid="mcp-address">
                     {status.address}
                   </span>
                   <Button
@@ -394,7 +394,7 @@ export function McpPane() {
                 <div
                   role="status"
                   data-testid="mcp-full-warning"
-                  className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-10 bg-warning-soft px-3 py-2 text-[12px] text-warning">
+                  className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-inner bg-warning-soft px-3 py-2 text-aux text-warning">
                   <Icon name="alert" size={14} className="shrink-0" />
                   <span>
                     {t("settings.mcp.read.fullWarning", {
@@ -424,7 +424,7 @@ export function McpPane() {
             recommended: value === RECOMMENDED_WRITE,
           }))}
         />
-        <p className="text-[12px] leading-4 text-fg-muted">{t("settings.mcp.writeNote")}</p>
+        <p className="text-aux leading-normal text-fg-muted">{t("settings.mcp.writeNote")}</p>
       </SettingsSection>
 
       <SettingsSection title={t("settings.mcp.setupTitle")}>
@@ -436,8 +436,8 @@ export function McpPane() {
               data-testid={`mcp-setup-${client}`}>
               <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0">
-                  <div className="text-[14px] font-medium text-fg">{MCP_SETUP_LABELS[client]}</div>
-                  <div className="mt-0.5 text-[12px] leading-4 text-fg-muted">
+                  <div className="text-body font-medium text-fg">{MCP_SETUP_LABELS[client]}</div>
+                  <div className="mt-0.5 text-aux leading-normal text-fg-muted">
                     {t(SETUP_HELP[client])}
                   </div>
                 </div>
@@ -454,14 +454,14 @@ export function McpPane() {
                 </Button>
               </div>
               <pre
-                className="mono rounded-10 border border-border bg-inset px-3 py-2 text-[11px] leading-5 break-words whitespace-pre-wrap text-fg"
+                className="mono rounded-inner border border-border bg-inset px-3 py-2 text-caption leading-normal break-words whitespace-pre-wrap text-fg"
                 data-testid={`mcp-setup-command-${client}`}>
                 {mcpSetupCommand(client, address, placeholder, windows)}
               </pre>
             </div>
           ))}
         </SettingsRows>
-        <p className="text-[12px] leading-4 text-fg-muted">{t("settings.mcp.setup.note")}</p>
+        <p className="text-aux leading-normal text-fg-muted">{t("settings.mcp.setup.note")}</p>
       </SettingsSection>
 
       <SettingsSection title={t("settings.mcp.tokenTitle")}>
@@ -501,7 +501,7 @@ export function McpPane() {
           ) : undefined
         }>
         {status.activity.length === 0 ? (
-          <p className="text-[12px] leading-4 text-fg-muted" data-testid="mcp-activity-empty">
+          <p className="text-aux leading-normal text-fg-muted" data-testid="mcp-activity-empty">
             {t("settings.mcp.activity.empty")}
           </p>
         ) : (
@@ -572,7 +572,7 @@ function RangeSelect({
   const id = useId();
   return (
     <div className="flex items-center gap-3">
-      <label htmlFor={id} className={cx("text-[13px] text-fg", strong && "font-medium")}>
+      <label htmlFor={id} className={cx("text-body text-fg", strong && "font-medium")}>
         {t("settings.mcp.range")}
       </label>
       <Select
@@ -629,7 +629,7 @@ function RadioList<V extends string>({
               onClick={() => {
                 onChange(option.value);
               }}
-              className="flex items-start gap-3 rounded-10 px-2 py-2 text-left transition-colors hover:bg-inset">
+              className="flex items-start gap-3 rounded-inner px-2 py-2 text-left transition-colors hover:bg-inset">
               <span
                 aria-hidden
                 className={cx(
@@ -638,7 +638,7 @@ function RadioList<V extends string>({
                 )}
               />
               <span className="min-w-0 flex-1">
-                <span className="flex items-center gap-2 text-[14px] font-medium text-fg">
+                <span className="flex items-center gap-2 text-body font-medium text-fg">
                   <span id={`${id}-${option.value}`}>{option.label}</span>
                   {option.recommended && (
                     <Badge tone="accent">{t("settings.mcp.recommended")}</Badge>
@@ -646,7 +646,7 @@ function RadioList<V extends string>({
                 </span>
                 <span
                   id={`${id}-${option.value}-help`}
-                  className="mt-0.5 block text-[12px] leading-4 text-fg-muted">
+                  className="mt-0.5 block text-aux leading-normal text-fg-muted">
                   {option.help}
                 </span>
               </span>
@@ -689,18 +689,18 @@ function ActivityRow({
       />
       <span
         className={cx(
-          "min-w-0 flex-1 truncate text-[13px]",
+          "min-w-0 flex-1 truncate text-body",
           activity.undone ? "text-fg-subtle line-through" : "text-fg",
         )}
         data-user-text
         title={text}>
         {text}
       </span>
-      <span className="mono shrink-0 text-[11px] text-fg-subtle">
+      <span className="mono shrink-0 text-caption text-fg-subtle">
         {relativeTime(Math.floor(activity.at_ms / 1000), now, locale)}
       </span>
       {activity.undone ? (
-        <span className="shrink-0 text-[12px] text-fg-subtle">
+        <span className="shrink-0 text-aux text-fg-subtle">
           {t("settings.mcp.activity.undone")}
         </span>
       ) : activity.undoable ? (

@@ -91,7 +91,7 @@ export function PolishToggle({ className }: { className?: string }) {
         <span
           data-testid="polish-toggle-label"
           className={cx(
-            "text-[14px] font-medium whitespace-nowrap",
+            "text-body font-medium whitespace-nowrap",
             on ? "text-fg" : "text-fg-muted",
           )}>
           {t("shell.polish.label")}
@@ -103,7 +103,7 @@ export function PolishToggle({ className }: { className?: string }) {
         align="end"
         data-testid="polish-preset"
         triggerClassName={cx(
-          "inline-flex h-9 items-center gap-1 rounded-pill px-2 text-[13px] font-medium whitespace-nowrap transition-colors hover:bg-inset hover:text-fg",
+          "inline-flex h-9 items-center gap-1 rounded-pill px-2 text-body font-medium whitespace-nowrap transition-colors hover:bg-inset hover:text-fg",
           on ? "text-fg" : "text-fg-muted",
         )}
         trigger={
@@ -124,7 +124,7 @@ export function PolishToggle({ className }: { className?: string }) {
           align="end"
           data-testid="polish-model"
           triggerClassName={cx(
-            "mono inline-flex h-9 max-w-[160px] min-w-0 items-center gap-1 rounded-pill px-2 text-[11px] transition-colors hover:bg-inset hover:text-fg",
+            "mono inline-flex h-9 max-w-[160px] min-w-0 items-center gap-1 rounded-pill px-2 text-caption transition-colors hover:bg-inset hover:text-fg",
             on ? "text-fg-muted" : "text-fg-subtle",
           )}
         />
@@ -382,7 +382,7 @@ export function Shell({
               ) : (
                 // Every other page keeps the speech model (with its lamp) and the microphone, each
                 // a menu that switches it (user request 2026-09-30).
-                <span className="mono flex min-w-0 items-center gap-1.5 text-[11px]">
+                <span className="mono flex min-w-0 items-center gap-1.5 text-caption">
                   <SpeechModelMenu data-testid="title-bar-speech" />
                   <span aria-hidden>·</span>
                   <MicrophoneMenu withSource data-testid="title-bar-mic" />

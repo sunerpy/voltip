@@ -218,7 +218,19 @@ describe("Shell", () => {
       within(menu)
         .getAllByRole("menuitemradio")
         .map((item) => item.textContent),
-    ).toEqual(["跟随系统", "澄空", "夜空", "明亮", "暗黑", "暖纸", "石墨"]);
+    ).toEqual([
+      "跟随系统",
+      "澄空",
+      "夜空",
+      "晨曦",
+      "暮霞",
+      "青岚",
+      "深海",
+      "明亮",
+      "暗黑",
+      "暖纸",
+      "石墨",
+    ]);
     expect(within(menu).getByRole("menuitemradio", { name: "澄空" })).toHaveAttribute(
       "aria-checked",
       "true",
@@ -522,8 +534,8 @@ describe("Shell", () => {
     let bar = screen.getByTestId("title-bar");
     expect(bar).toHaveAttribute("data-tauri-drag-region", "deep");
     expect(within(bar).getByRole("heading", { name: "首页", level: 1 })).toHaveClass(
-      "text-[26px]",
-      "font-bold",
+      "text-title",
+      "font-semibold",
     );
     // Home: the summary's 依据, the command field, then the chip's switch, preset and model (the
     // model the clean-up runs on follows the preset, option A of the design, 2026-10-01).
@@ -656,7 +668,7 @@ describe("Shell", () => {
     const toggle = screen.getByTestId("polish-toggle");
     const label = within(toggle).getByTestId("polish-toggle-label");
     expect(label).toHaveTextContent("AI 润色");
-    expect(label).toHaveClass("text-[14px]");
+    expect(label).toHaveClass("text-body");
     // Icon, then label, then lamp: the words sit between the wand and the status dot.
     const children = [...toggle.children];
     expect(children[0]?.tagName.toLowerCase()).toBe("svg");

@@ -366,7 +366,7 @@ export function Dictionary({ openSuggestions = false }: DictionaryProps) {
         editing?.id === e.id ? (
           editorButtons
         ) : deleting === e.id ? (
-          <span className="inline-flex items-center gap-1 text-[12px]">
+          <span className="inline-flex items-center gap-1 text-aux">
             <span className="text-fg-muted">{t("dictionary.row.deleteAsk", { term: e.term })}</span>
             <Button
               size="sm"
@@ -444,7 +444,7 @@ export function Dictionary({ openSuggestions = false }: DictionaryProps) {
         }>
         <div className="flex min-w-0 flex-col gap-3">
           <div className="flex flex-wrap items-center gap-3">
-            <h2 className="text-[18px] font-semibold text-fg">{t("dictionary.title")}</h2>
+            <h2 className="text-section font-semibold text-fg">{t("dictionary.title")}</h2>
             <Badge mono>{t("dictionary.countBadge", { n: entries.length })}</Badge>
             <Badge tone="ok">{t("dictionary.enabledBadge", { n: enabled })}</Badge>
             <Tabs
@@ -503,14 +503,14 @@ export function Dictionary({ openSuggestions = false }: DictionaryProps) {
                 data-testid="dictionary-explain">
                 <Lamp tone={enabled > 0 ? "ok" : "idle"} className="mt-1" />
                 <div className="min-w-0 flex-1">
-                  <div className="text-[13px] font-medium text-fg">
+                  <div className="text-body font-medium text-fg">
                     {t("dictionary.explainTitle")}
                   </div>
-                  <div className="text-[12px] leading-5 text-fg-muted">
+                  <div className="text-aux leading-normal text-fg-muted">
                     {t("dictionary.explain")}
                   </div>
-                  <GlossaryNote className="text-[12px] leading-5 text-fg-muted" />
-                  <div className="mono mt-1 text-[11px] text-fg-subtle">
+                  <GlossaryNote className="text-aux leading-normal text-fg-muted" />
+                  <div className="mono mt-1 text-caption text-fg-subtle">
                     {t("dictionary.facts", { limit: MAX_DICTIONARY_ENTRIES, heard: MAX_HEARD_AS })}
                   </div>
                 </div>
@@ -570,7 +570,7 @@ export function Dictionary({ openSuggestions = false }: DictionaryProps) {
                 padding="sm">
                 {editing?.id === undefined && editing && (
                   <div
-                    className="mb-2 flex items-start gap-2 rounded-6 bg-inset p-2"
+                    className="mb-2 flex items-start gap-2 rounded-control bg-inset p-2"
                     data-testid="add-row"
                     onKeyDown={cancelOnEscape}>
                     <div className="flex-1">{termInput(editing)}</div>
@@ -604,7 +604,7 @@ export function Dictionary({ openSuggestions = false }: DictionaryProps) {
                     )
                   }
                 />
-                <div className="mt-2 text-[11px] text-fg-subtle">{t("dictionary.legend")}</div>
+                <div className="mt-2 text-caption text-fg-subtle">{t("dictionary.legend")}</div>
               </Panel>
             </div>
           )}
@@ -613,7 +613,6 @@ export function Dictionary({ openSuggestions = false }: DictionaryProps) {
         {view === "entries" && (
           <Panel
             eyebrow={t("dictionary.test.title")}
-            radius={14}
             className="min-w-0"
             bodyClassName="flex flex-col gap-3">
             <Textarea
@@ -689,10 +688,10 @@ function TestResult({
 }) {
   const { t } = useI18n();
   if (empty || preview.kind === "idle")
-    return <div className="mono text-[12px] text-fg-muted">{t("dictionary.test.prompt")}</div>;
+    return <div className="mono text-aux text-fg-muted">{t("dictionary.test.prompt")}</div>;
   if (preview.kind === "error")
     return (
-      <div className="text-[12px] text-danger" role="status" data-testid="dictionary-test-error">
+      <div className="text-aux text-danger" role="status" data-testid="dictionary-test-error">
         {t("dictionary.test.failed", { message: preview.message })}
       </div>
     );
@@ -700,7 +699,7 @@ function TestResult({
   const total = corrections.reduce((sum, hit) => sum + hit.count, 0);
   return (
     <>
-      <div className="mono text-[12px] text-fg-muted" data-testid="dictionary-test-summary">
+      <div className="mono text-aux text-fg-muted" data-testid="dictionary-test-summary">
         {total === 0 ? t("dictionary.test.noHit") : t("dictionary.test.hits", { n: total })}
       </div>
       {corrections.length > 0 && (
@@ -708,7 +707,7 @@ function TestResult({
           className="flex flex-col divide-y divide-border"
           aria-label={t("dictionary.test.hitList")}>
           {corrections.map((hit) => (
-            <li key={hit.id} className="flex items-center justify-between py-2 text-[12px]">
+            <li key={hit.id} className="flex items-center justify-between py-2 text-aux">
               <span className="text-fg" data-user-text>
                 {termOf(hit)}
               </span>
@@ -719,7 +718,7 @@ function TestResult({
           ))}
         </ul>
       )}
-      <div className="rounded-10 bg-inset p-3">
+      <div className="rounded-inner bg-inset p-3">
         <div className="eyebrow mb-1 flex items-center justify-between">
           {t("dictionary.test.after")}
           <IconButton
@@ -730,18 +729,18 @@ function TestResult({
             }}
           />
         </div>
-        <div className="text-[13px] leading-5 text-fg" data-testid="corrected" data-user-text>
+        <div className="text-body leading-normal text-fg" data-testid="corrected" data-user-text>
           {corrected}
         </div>
         {output !== corrected && (
-          <div className="mt-2 text-[12px] text-fg-muted" data-testid="corrected-rules">
+          <div className="mt-2 text-aux text-fg-muted" data-testid="corrected-rules">
             <span className="eyebrow block">{t("dictionary.test.afterRules")}</span>
             <span data-user-text>{output}</span>
           </div>
         )}
       </div>
       {error !== undefined && (
-        <p className="border-l-2 border-warning pl-2 text-[11px] text-fg-muted">
+        <p className="border-l-2 border-warning pl-2 text-caption text-fg-muted">
           {t("dictionary.test.fallback", { reason: error })}
         </p>
       )}

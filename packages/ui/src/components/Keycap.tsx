@@ -1,19 +1,42 @@
 import { cx } from "../cx";
 
+/** `sm` for a hint inside a button, a field or a menu; `md` beside text; `lg` takes the size of the
+ *  text it is given. */
+export type KeycapSize = "sm" | "md" | "lg";
+/** `danger`: the key that throws something away (the pill's Esc). A function's name: the key that
+ *  starts it, in that function's colour. */
+export type KeycapTone = "default" | "danger" | "talk" | "translate" | "ask";
+
 export interface KeycapProps {
   children: string;
-  /** `danger`: outlined and lettered in the danger colour (the pill's Esc-to-cancel hint). */
-  tone?: "default" | "danger";
+  tone?: KeycapTone;
+  size?: KeycapSize;
   className?: string;
 }
 
-/** `<kbd>`: mono 11 px, keycap surface, radius 6. */
-export function Keycap({ children, tone = "default", className }: KeycapProps) {
+const SIZE_CLASS: Record<KeycapSize, string> = {
+  sm: "h-[1.75em] min-w-[1.75em] rounded-[0.56em] px-[0.5em] text-caption font-medium",
+  md: "h-[2.08em] min-w-[2.08em] rounded-key px-[0.68em] text-aux font-medium",
+  lg: "h-[2.1em] min-w-[2.1em] rounded-[0.55em] px-[0.68em] font-semibold",
+};
+
+const TONE_CLASS: Record<KeycapTone, string> = {
+  default: "text-fg",
+  danger: "text-danger [--key-base:46%] [--key-hue:var(--fn-danger)]",
+  talk: "text-fn-talk-text [--key-base:46%] [--key-hue:var(--fn-talk)]",
+  translate: "text-fn-translate-text [--key-base:46%] [--key-hue:var(--fn-translate)]",
+  ask: "text-fn-ask-text [--key-base:46%] [--key-hue:var(--fn-ask)]",
+};
+
+/** `<kbd>`: a raised key, its face lit from above over a base a little darker than it
+ *  (`@utility keycap`, tokens.css). */
+export function Keycap({ children, tone = "default", size = "md", className }: KeycapProps) {
   return (
     <kbd
       className={cx(
-        "mono inline-flex h-5 min-w-5 items-center justify-center rounded-6 border bg-keycap-bg px-1.5 text-[11px] leading-none",
-        tone === "danger" ? "border-danger text-danger" : "border-keycap-border text-fg-muted",
+        "keycap inline-flex shrink-0 items-center justify-center font-ui leading-none whitespace-nowrap",
+        SIZE_CLASS[size],
+        TONE_CLASS[tone],
         className,
       )}>
       {children}
@@ -24,8 +47,10 @@ export function Keycap({ children, tone = "default", className }: KeycapProps) {
 export interface KeycapsProps {
   /** `Ctrl+Alt+Space` or `Ctrl Alt Space`. */
   keys: string;
-  /** Render `+` between caps (the home status row) instead of a 6 px gap. */
+  /** Render `+` between caps (the home status row) instead of a gap. */
   plus?: boolean;
+  tone?: KeycapTone;
+  size?: KeycapSize;
   className?: string;
 }
 
@@ -36,16 +61,23 @@ export function splitKeys(keys: string): string[] {
     .filter((k) => k.length > 0);
 }
 
-export function Keycaps({ keys, plus = false, className }: KeycapsProps) {
+export function Keycaps({
+  keys,
+  plus = false,
+  tone = "default",
+  size = "md",
+  className,
+}: KeycapsProps) {
   const parts = splitKeys(keys);
+  const gap = size === "sm" ? "gap-1" : "gap-1.5";
   return (
-    <span
-      className={cx("inline-flex items-center gap-1.5", className)}
-      aria-label={parts.join(" ")}>
+    <span className={cx("inline-flex items-center", gap, className)} aria-label={parts.join(" ")}>
       {parts.map((part, i) => (
-        <span key={`${part}-${i}`} className="inline-flex items-center gap-1.5">
-          {plus && i > 0 && <span className="text-[11px] text-fg-subtle">+</span>}
-          <Keycap>{part}</Keycap>
+        <span key={`${part}-${i}`} className={cx("inline-flex items-center", gap)}>
+          {plus && i > 0 && <span className="text-aux text-fg-muted">+</span>}
+          <Keycap tone={tone} size={size}>
+            {part}
+          </Keycap>
         </span>
       ))}
     </span>

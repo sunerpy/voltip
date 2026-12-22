@@ -35,7 +35,7 @@ describe("TitleBar", () => {
     expect(bar).toHaveClass("extra");
     expect(bar.tagName).toBe("HEADER");
     const heading = screen.getByRole("heading", { name: "首页", level: 1 });
-    expect(heading).toHaveClass("text-[26px]", "font-bold");
+    expect(heading).toHaveClass("text-title", "font-semibold");
     expect(screen.getByTestId("title-bar-subtitle")).toHaveTextContent(
       "今天听写 6 次 · 节省 3 分 16 秒 · 历史记录 1,286 条",
     );

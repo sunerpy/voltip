@@ -22,7 +22,7 @@ export function MicrophoneStrength({
         peak={frame ? levelFraction(frame.peak_dbfs) : undefined}
         disabled={disabled}
       />
-      <div className="mono text-right text-[12px] leading-tight text-fg">
+      <div className="mono text-right text-aux leading-tight text-fg">
         <div>{frame ? `${frame.rms_dbfs.toFixed(1)} dBFS` : "— dBFS"}</div>
         <div className={frame?.clipping ? "text-danger" : "text-fg-muted"}>
           {t("home.mic.peak", { value: frame ? frame.peak_dbfs.toFixed(1) : "—" })}

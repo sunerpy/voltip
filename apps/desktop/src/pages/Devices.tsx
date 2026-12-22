@@ -406,10 +406,10 @@ export function Devices() {
               </EmptyState>
             }
           />
-          <p className="mt-2 text-[11px] text-fg-subtle">{t("devices.panel.note")}</p>
+          <p className="mt-2 text-caption text-fg-subtle">{t("devices.panel.note")}</p>
           {!state.settings.relay_enabled && (
             <div
-              className="mt-1 flex flex-wrap items-center gap-x-2 text-[11px] text-warning"
+              className="mt-1 flex flex-wrap items-center gap-x-2 text-caption text-warning"
               data-testid="devices-relay-off-note">
               <span>{t("devices.panel.relayOffNote")}</span>
               <Button
@@ -422,7 +422,7 @@ export function Devices() {
               </Button>
             </div>
           )}
-          <p className="mt-1 text-[11px] text-fg-subtle" data-testid="devices-sync-note">
+          <p className="mt-1 text-caption text-fg-subtle" data-testid="devices-sync-note">
             {t("devices.panel.syncNote")}
             {syncing >= MAX_SYNC_PEERS &&
               ` ${t("devices.syncSwitch.limit", { max: MAX_SYNC_PEERS })}`}
@@ -446,7 +446,7 @@ export function Devices() {
             disabled={!phoneListening}
             label={t("devices.live.meter")}
           />
-          <div className="mono mt-1 flex justify-between text-[10px] text-fg-subtle">
+          <div className="mono mt-1 flex justify-between text-caption text-fg-subtle">
             <span>-60</span>
             <span>-40</span>
             <span>-20</span>
@@ -467,7 +467,7 @@ export function Devices() {
               muted={phone === undefined}
             />
           </div>
-          <p className="mt-3 text-[12px] text-fg-muted">{t("devices.live.note")}</p>
+          <p className="mt-3 text-aux text-fg-muted">{t("devices.live.note")}</p>
         </Panel>
 
         <Panel eyebrow={t("connectivity.title")}>
@@ -486,8 +486,8 @@ export function Devices() {
               {online.length > 0 ? t("devices.syncPanel.inSync") : t("devices.syncPanel.localOnly")}
             </span>
           }>
-          <p className="text-[12px] leading-5 text-fg-muted">{t("devices.syncPanel.body")}</p>
-          <table className="mt-2 w-full text-[12px]">
+          <p className="text-aux leading-normal text-fg-muted">{t("devices.syncPanel.body")}</p>
+          <table className="mt-2 w-full text-aux">
             <tbody>
               {SYNC_ROWS.map((row) => (
                 <tr key={row} className="border-t border-border">
@@ -500,14 +500,14 @@ export function Devices() {
               ))}
             </tbody>
           </table>
-          <div className="mono mt-2 text-[10px] text-fg-subtle">
+          <div className="mono mt-2 text-caption text-fg-subtle">
             {t("devices.syncPanel.crypto")}
           </div>
         </Panel>
 
         <Card>
           <div className="eyebrow mb-2">{t("devices.limitsTitle")}</div>
-          <ul className="flex flex-col gap-1.5 text-[12px] leading-5 text-fg-muted">
+          <ul className="flex flex-col gap-1.5 text-aux leading-normal text-fg-muted">
             {LIMITS.map((l) => (
               <li key={l} className="flex gap-2">
                 <span className="text-fg-subtle">×</span>

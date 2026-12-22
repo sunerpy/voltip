@@ -147,14 +147,14 @@ export function MirrorEntry() {
         />
       )}
       {shown === "processed" && processed !== undefined && (
-        <p className="px-1 text-[12px] leading-5 text-fg-muted" data-user-text>
+        <p className="px-1 text-aux leading-normal text-fg-muted" data-user-text>
           {t("history.view.processedBy", { preset: processed.preset.name })}
         </p>
       )}
       {shortened && (
         <p
           role="note"
-          className="rounded-6 bg-inset px-3 py-2 text-[12px] leading-5 text-fg-muted"
+          className="rounded-control bg-inset px-3 py-2 text-aux leading-normal text-fg-muted"
           data-testid="phone-mirror-entry-shortened">
           {t("mirror.shortened")}
         </p>
@@ -162,12 +162,12 @@ export function MirrorEntry() {
       <EntryText text={text} testId="phone-mirror-entry-text" />
       {entry.kind === "translate" && !entry.refined && (
         // docs/dictation.md §39.2: the text is what was recognised.
-        <p className="px-1 text-[12px] leading-5 text-fg-muted">
+        <p className="px-1 text-aux leading-normal text-fg-muted">
           {t("history.refineNote.translation")}
         </p>
       )}
       {replacedSelection(entry) && (
-        <p className="px-1 text-[12px] leading-5 text-fg-muted">{t("history.ask.replaced")}</p>
+        <p className="px-1 text-aux leading-normal text-fg-muted">{t("history.ask.replaced")}</p>
       )}
       <div className="flex flex-wrap items-center gap-2">
         <Button icon="copy" className={TOUCH} disabled={tooLong} onClick={copy}>
@@ -185,12 +185,12 @@ export function MirrorEntry() {
       </div>
       {tooLong && (
         <p
-          className="px-1 text-[12px] leading-5 text-fg-muted"
+          className="px-1 text-aux leading-normal text-fg-muted"
           data-testid="phone-mirror-entry-too-long">
           {t("mirror.tooLong")}
         </p>
       )}
-      <p className="px-1 text-[12px] leading-5 text-fg-subtle">{t("mirror.readOnly")}</p>
+      <p className="px-1 text-aux leading-normal text-fg-subtle">{t("mirror.readOnly")}</p>
       <Facts>
         {entry.kind !== "dictation" && (
           <Fact label={t("history.detail.kind")}>

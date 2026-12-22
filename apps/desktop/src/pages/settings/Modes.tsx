@@ -38,7 +38,7 @@ export function ModesSection({ translate, ask }: { translate: Shortcut; ask: Sho
       description={t("settings.hotkey.modes.lede")}
       data-testid="modes">
       {aiServiceMissing(engines) && (
-        <p className="text-[12px] leading-4 text-fg-muted" data-testid="modes-need-ai">
+        <p className="text-aux leading-normal text-fg-muted" data-testid="modes-need-ai">
           {t("settings.hotkey.modes.needsAi")}
         </p>
       )}
@@ -213,7 +213,7 @@ function TargetsRow() {
           // The user's own list, marked as a whole: the buttons' names carry the language's, too.
           <li
             key={code}
-            className="flex min-h-11 items-center gap-1 px-3 py-1.5 text-[13px]"
+            className="flex min-h-11 items-center gap-1 px-3 py-1.5 text-body"
             data-user-text="">
             <span className="min-w-0 flex-1 truncate text-fg">{name(code)}</span>
             <IconButton

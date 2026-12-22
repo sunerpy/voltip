@@ -160,9 +160,7 @@ export function ProxyPart() {
             help={network.system_proxy === undefined ? t("settings.network.systemNone") : undefined}
             data-testid="network-system">
             <div className="flex items-center gap-2">
-              <span
-                className="mono truncate text-[12px] text-fg"
-                data-testid="network-system-proxy">
+              <span className="mono truncate text-aux text-fg" data-testid="network-system-proxy">
                 {network.system_proxy ?? t("settings.network.systemProxyNone")}
               </span>
               <Button
@@ -274,7 +272,7 @@ export function ProxyPart() {
             </StatusRow>
             <div className="flex items-center justify-end gap-2 py-3">
               {proxy.mode !== "manual" && (
-                <span className="mr-auto text-[12px] text-fg-muted" data-testid="network-pending">
+                <span className="mr-auto text-aux text-fg-muted" data-testid="network-pending">
                   {t("settings.network.manualPending")}
                 </span>
               )}

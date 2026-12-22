@@ -13,9 +13,9 @@ export interface LampProps {
 
 const TONE_CLASS: Record<LampTone, string> = {
   ok: "bg-ok",
-  danger: "bg-danger",
-  warn: "bg-warning",
-  accent: "bg-accent",
+  danger: "bg-fn-danger",
+  warn: "bg-fn-warn",
+  accent: "bg-accent-fill",
   neutral: "bg-fg",
   idle: "bg-transparent border-[1.5px] border-fg-subtle",
   off: "bg-border",

@@ -101,12 +101,10 @@ export function AboutPane() {
           help={t("settings.brief.about.modelsHelp")}
           anchor="model_sources">
           {sources.length === 0 ? (
-            <span className="text-[12px] text-fg-muted">
-              {t("settings.brief.about.modelsNone")}
-            </span>
+            <span className="text-aux text-fg-muted">{t("settings.brief.about.modelsNone")}</span>
           ) : (
             <ul
-              className="mono flex flex-col items-end gap-0.5 text-[11px] text-fg"
+              className="mono flex flex-col items-end gap-0.5 text-caption text-fg"
               data-testid="model-sources">
               {sources.map((repo) => (
                 <li key={repo} className="max-w-full truncate" title={repo}>

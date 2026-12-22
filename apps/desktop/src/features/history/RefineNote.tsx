@@ -45,7 +45,7 @@ export function RefineNote({
   return (
     <div
       className={cx(
-        "flex flex-wrap gap-x-3 gap-y-2 rounded-6 bg-warning-soft px-3 py-2 text-[12px] leading-5 text-warning",
+        "flex flex-wrap gap-x-3 gap-y-2 rounded-control bg-warning-soft px-3 py-2 text-aux leading-normal text-warning",
         request === undefined ? "items-center" : "items-start",
       )}
       data-testid="history-refine-note"

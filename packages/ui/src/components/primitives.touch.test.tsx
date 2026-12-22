@@ -98,9 +98,9 @@ describe("controls under the touch presentation", () => {
       </PresentationProvider>,
     );
     const save = screen.getByRole("button", { name: "保存" });
-    expect(save).toHaveClass("h-8", "touch-manipulation", TAP, ...TARGET, "active:bg-inset2");
+    expect(save).toHaveClass("h-control", "touch-manipulation", TAP, ...TARGET, "active:bg-inset2");
     const create = screen.getByRole("button", { name: "新建" });
-    expect(create).toHaveClass("h-7", ...TARGET, "active:opacity-80");
+    expect(create).toHaveClass("h-control-sm", ...TARGET, "active:opacity-80");
     expect(screen.getByRole("button", { name: "编辑" })).toHaveClass("active:opacity-60");
     // Nothing to press on a button that does nothing.
     for (const name of ["不可用", "处理中"]) {
@@ -121,9 +121,10 @@ describe("controls under the touch presentation", () => {
       </PresentationProvider>,
     );
     const on = screen.getByRole("switch", { name: "开" });
-    expect(on).toHaveClass("h-[19px]", "w-8", ...TARGET, "active:opacity-80");
+    expect(on).toHaveStyle({ width: "40px", height: "23px" });
+    expect(on).toHaveClass(...TARGET, "active:opacity-80");
     expect(on.closest("label")).toHaveClass("touch-manipulation", TAP, "select-none");
-    expect(screen.getByRole("switch", { name: "关" })).toHaveClass("active:bg-fg/20");
+    expect(screen.getByRole("switch", { name: "关" })).toHaveClass("active:opacity-80");
     expect(screen.getByRole("switch", { name: "锁定" }).className).not.toMatch(/active:/);
     const group = screen.getByRole("radiogroup", { name: "来源" });
     expect(group).toHaveClass("touch-manipulation", TAP, "select-none");
@@ -178,7 +179,12 @@ describe("controls under the touch presentation", () => {
     );
     const input = screen.getByLabelText("名称");
     const field = input.parentElement as HTMLElement;
-    expect(field).toHaveClass("h-8", "touch-manipulation", "relative", "before:h-[max(100%,44px)]");
+    expect(field).toHaveClass(
+      "h-control",
+      "touch-manipulation",
+      "relative",
+      "before:h-[max(100%,44px)]",
+    );
     // Drawn over the field's target, so the input itself gets the taps on it.
     expect(input).toHaveClass("relative");
     expect(input.closest(".flex-col")).toHaveClass(TAP);

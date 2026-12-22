@@ -64,7 +64,7 @@ function RemovableChip({
   onRemove: () => void;
 }) {
   return (
-    <li className="inline-flex h-7 items-center gap-0.5 rounded-6 bg-surface pr-0.5 pl-2.5 text-[12px] text-fg hairline">
+    <li className="inline-flex h-7 items-center gap-0.5 rounded-control bg-surface pr-0.5 pl-2.5 text-aux text-fg hairline">
       <span className={mono ? "mono" : undefined} data-user-text>
         {text}
       </span>
@@ -336,12 +336,10 @@ export function SceneEditor({
                 </ul>
               )}
               <div className="flex flex-col gap-1.5">
-                <span className="text-[12px] text-fg-muted">{t("sceneEditor.recent")}</span>
+                <span className="text-aux text-fg-muted">{t("sceneEditor.recent")}</span>
                 {recent !== undefined &&
                   (recent.length === 0 ? (
-                    <span className="text-[12px] text-fg-subtle">
-                      {t("sceneEditor.recentEmpty")}
-                    </span>
+                    <span className="text-aux text-fg-subtle">{t("sceneEditor.recentEmpty")}</span>
                   ) : (
                     <div
                       role="group"
@@ -441,7 +439,7 @@ export function SceneEditor({
                   }}
                 />
                 {streamingNotReady && (
-                  <span className="text-[12px] text-warning" data-testid="scene-streaming-note">
+                  <span className="text-aux text-warning" data-testid="scene-streaming-note">
                     {wholeTakeModel
                       ? t("outputMode.fallbackWholeTakeModel")
                       : standInTakesWhole(engines)
@@ -454,12 +452,12 @@ export function SceneEditor({
                   </span>
                 )}
                 {streamed && (
-                  <span className="text-[12px] text-fg-muted" data-testid="scene-streamed-note">
+                  <span className="text-aux text-fg-muted" data-testid="scene-streamed-note">
                     {t("outputMode.streamed")}
                   </span>
                 )}
                 {polishDropped && (
-                  <span className="text-[12px] text-warning" data-testid="scene-refine-note">
+                  <span className="text-aux text-warning" data-testid="scene-refine-note">
                     {t("sceneEditor.liveInjectRefine")}
                   </span>
                 )}
@@ -497,7 +495,7 @@ export function SceneEditor({
                 data-endonyms=""
               />
               {translationDropped && (
-                <span className="text-[12px] text-warning" data-testid="scene-output-language-note">
+                <span className="text-aux text-warning" data-testid="scene-output-language-note">
                   {t("sceneEditor.outputLanguageRefineOff")}
                 </span>
               )}
@@ -517,12 +515,12 @@ export function SceneEditor({
             />
             <div
               id={`${promptId}-help`}
-              className="flex items-start justify-between gap-3 text-[12px]">
+              className="flex items-start justify-between gap-3 text-aux">
               <span className={problems.prompt === undefined ? "text-fg-subtle" : "text-danger"}>
                 {shown(problems.prompt) ?? t("sceneEditor.promptHelp")}
               </span>
               <span
-                className={`mono shrink-0 text-[11px] ${chars > MAX_SCENE_PROMPT_CHARS ? "text-danger" : "text-fg-subtle"}`}
+                className={`mono shrink-0 text-caption ${chars > MAX_SCENE_PROMPT_CHARS ? "text-danger" : "text-fg-subtle"}`}
                 data-testid="scene-prompt-count">
                 {t("sceneEditor.promptCount", { n: chars, max: MAX_SCENE_PROMPT_CHARS })}
               </span>
@@ -532,7 +530,7 @@ export function SceneEditor({
 
         {saveError !== undefined && (
           <div
-            className="mono text-[12px] whitespace-pre-wrap text-danger"
+            className="mono text-aux whitespace-pre-wrap text-danger"
             role="alert"
             data-testid="scene-editor-error">
             {saveError}

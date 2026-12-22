@@ -27,6 +27,7 @@ import {
   Icon,
   type IconName,
   IconButton,
+  Keycap,
   KindBadge,
   Lamp,
   RefineNotice,
@@ -68,7 +69,7 @@ import { shortModel } from "../shell/page-meta";
 
 /** A card's first line (the model) as a menu button. */
 const TITLE_MENU =
-  "-mx-1 inline-flex min-w-0 items-center gap-1.5 rounded-control px-1 text-[14px] font-semibold text-fg transition-colors hover:bg-inset";
+  "-mx-1 inline-flex min-w-0 items-center gap-1.5 rounded-control px-1 text-body font-semibold text-fg transition-colors hover:bg-inset";
 
 /** The hue each span's stat tile takes (tokens.css); the total has a card of its own. */
 const TILE_HUE: Partial<Record<HistoryFilter, string>> = {
@@ -98,7 +99,7 @@ export function appHue(id: string): string {
 /** A span of time on a stat tile: each number with its unit smaller (docs/dictation.md §4.5). */
 function Duration({
   ms,
-  unitClassName = "text-[11px] text-fg-muted",
+  unitClassName = "text-caption text-fg-muted",
 }: {
   ms: number;
   unitClassName?: string;
@@ -125,7 +126,7 @@ function OutcomeChip({ outcome }: { outcome: HistoryOutcome }) {
       data-testid="home-outcome"
       data-tone={label.tone}
       className={cx(
-        "pointer-events-none inline-flex h-7 max-w-[240px] min-w-0 shrink-0 items-center gap-1.5 rounded-pill px-2.5 text-[12px] font-medium whitespace-nowrap",
+        "pointer-events-none inline-flex h-7 max-w-[240px] min-w-0 shrink-0 items-center gap-1.5 rounded-pill px-2.5 text-aux font-medium whitespace-nowrap",
         label.tone === "ok" && "border border-field-edge bg-field text-fg-muted",
         label.tone === "warn" && "bg-warning-soft text-warning",
         label.tone === "danger" && "bg-danger-soft text-danger",
@@ -386,10 +387,10 @@ export function Home() {
         {/* 听写: readiness, the chord and the start button. */}
         <Card padding="none" className="flex min-h-[176px] gap-4 px-6 py-4" data-testid="home-hero">
           <div className="flex min-w-0 flex-1 flex-col">
-            <span className="text-[12px] font-medium text-fg-subtle">{t("home.hero.eyebrow")}</span>
+            <span className="text-aux font-medium text-fg-subtle">{t("home.hero.eyebrow")}</span>
             <div className="mt-2 flex min-w-0 items-center gap-2" data-testid="home-readiness">
               <Lamp tone={lampTone} size={8} pulse={dictation.listening || dictation.processing} />
-              <span className="truncate text-[18px] font-medium text-fg">
+              <span className="truncate text-section font-medium text-fg">
                 {!ready
                   ? t("home.status.notReady")
                   : dictation.listening
@@ -403,7 +404,7 @@ export function Home() {
             </div>
             <span
               className={cx(
-                "mt-0.5 truncate pl-4 text-[13px]",
+                "mt-0.5 truncate pl-4 text-body",
                 phaseLabel.tone === "danger" || !ready ? "text-danger" : "text-fg-muted",
               )}
               title={heroText}
@@ -437,15 +438,16 @@ export function Home() {
                 data-testid="home-hotkey"
                 aria-label={keys.join(" ")}>
                 {keys.map((key, i) => (
-                  <kbd
+                  <Keycap
                     key={`${key}-${i}`}
-                    className="mono inline-flex h-11 min-w-[56px] items-center justify-center rounded-row border border-keycap-border bg-keycap-bg px-3.5 text-[18px] font-semibold text-fg shadow-field">
+                    size="lg"
+                    className="text-[calc(20px*var(--type-scale))]">
                     {key}
-                  </kbd>
+                  </Keycap>
                 ))}
                 <button
                   type="button"
-                  className="ml-2 rounded-control px-1 text-[15px] font-medium text-fg-muted transition-colors hover:text-fg"
+                  className="ml-2 rounded-control px-1 text-body font-medium text-fg-muted transition-colors hover:text-fg"
                   data-testid="home-activation"
                   onClick={() => {
                     navigate({ name: "settings", section: "speak", anchor: "activation" });
@@ -454,7 +456,7 @@ export function Home() {
                 </button>
               </div>
             )}
-            <span className="mt-2.5 text-[12px] text-fg-subtle" data-testid="home-hint">
+            <span className="mt-2.5 text-aux text-fg-subtle" data-testid="home-hint">
               {usedUp ? t("usage.hero.note") : hint}
             </span>
           </div>
@@ -502,7 +504,7 @@ export function Home() {
                 </button>
               )}
             </div>
-            <span aria-hidden className="mt-1.5 text-[13px] font-medium text-fg">
+            <span aria-hidden className="mt-1.5 text-body font-medium text-fg">
               {dictation.listening
                 ? t("home.button.stop")
                 : dictation.processing
@@ -511,7 +513,7 @@ export function Home() {
             </span>
             {/* Two centred lines at most: 「Idle · microphone closed」 is wider than the column. */}
             <span
-              className="mt-0.5 line-clamp-2 max-w-full text-center text-[11px] leading-4 text-fg-subtle"
+              className="mt-0.5 line-clamp-2 max-w-full text-center text-caption leading-normal text-fg-subtle"
               title={micState}
               data-testid="home-mic-state">
               {micState}
@@ -529,9 +531,7 @@ export function Home() {
           padding="none"
           className="flex min-h-[176px] flex-col px-6 py-4"
           data-testid="home-engine">
-          <span className="text-[12px] font-medium text-fg-subtle">
-            {t("home.engine.cardTitle")}
-          </span>
+          <span className="text-aux font-medium text-fg-subtle">{t("home.engine.cardTitle")}</span>
           <div className="mt-2.5 flex min-w-0 items-start gap-2.5">
             <Icon name="wave" size={16} className="mt-1 shrink-0 text-accent" />
             <div className="min-w-0 flex-1">
@@ -543,19 +543,19 @@ export function Home() {
                     trigger={<ReadoutTrigger value={asrModel} />}
                   />
                 ) : (
-                  <span className="truncate text-[14px] font-semibold text-fg">
+                  <span className="truncate text-body font-semibold text-fg">
                     {t("home.engine.waiting")}
                   </span>
                 )}
                 {local && (
-                  <span className="shrink-0 rounded-pill bg-accent-soft px-2 py-0.5 text-[11px] font-medium text-accent-text">
+                  <span className="shrink-0 rounded-pill bg-accent-soft px-2 py-0.5 text-caption font-medium text-accent-text">
                     {t("home.engine.local")}
                   </span>
                 )}
                 {/* docs/dictation.md §11.10: the pill shows words while the take is spoken. */}
                 {engines.preview_source !== undefined && (
                   <span
-                    className="shrink-0 rounded-pill bg-accent-soft px-2 py-0.5 text-[11px] font-medium text-accent-text"
+                    className="shrink-0 rounded-pill bg-accent-soft px-2 py-0.5 text-caption font-medium text-accent-text"
                     data-testid="home-live-preview">
                     {t("home.engine.livePreview")}
                   </span>
@@ -568,9 +568,7 @@ export function Home() {
                   data-testid="home-engine-usage"
                 />
               ) : (
-                <div
-                  className="truncate text-[12px] text-fg-muted"
-                  data-testid="home-engine-detail">
+                <div className="truncate text-aux text-fg-muted" data-testid="home-engine-detail">
                   {reported
                     ? local
                       ? t("home.engine.detailLocal", {
@@ -588,7 +586,7 @@ export function Home() {
               )}
               {liveDegraded !== undefined && (
                 <div
-                  className="truncate text-[11px] text-warning"
+                  className="truncate text-caption text-warning"
                   title={liveDegraded}
                   data-testid="home-live-degraded">
                   {live?.streaming === true
@@ -616,10 +614,10 @@ export function Home() {
             <div className="flex min-w-0 items-center gap-2.5 pt-2">
               <Icon name="mic" size={16} className="shrink-0 text-fg-muted" />
               <div className="min-w-0 flex-1">
-                <div className="flex min-w-0 items-center gap-1 text-[13px] text-fg">
+                <div className="flex min-w-0 items-center gap-1 text-body text-fg">
                   <MicrophoneMenu
                     data-testid="home-mic-device"
-                    triggerClassName="-mx-1 inline-flex min-w-0 items-center gap-1 rounded-control px-1 text-[13px] text-fg transition-colors hover:bg-inset"
+                    triggerClassName="-mx-1 inline-flex min-w-0 items-center gap-1 rounded-control px-1 text-body text-fg transition-colors hover:bg-inset"
                     trigger={
                       <ReadoutTrigger
                         value={micDevice?.name ?? meter.error ?? t("home.mic.enumerating")}
@@ -633,7 +631,9 @@ export function Home() {
                   ) : null}
                 </div>
                 {meter.missing && (
-                  <div className="truncate text-[11px] text-warning" data-testid="home-mic-missing">
+                  <div
+                    className="truncate text-caption text-warning"
+                    data-testid="home-mic-missing">
                     {t("home.mic.missing")}
                   </div>
                 )}
@@ -655,7 +655,7 @@ export function Home() {
               <button
                 type="button"
                 data-testid="home-output-device"
-                className="flex h-7 min-w-0 items-center gap-2.5 rounded-control text-left text-[13px] text-fg hover:bg-inset"
+                className="flex h-7 min-w-0 items-center gap-2.5 rounded-control text-left text-body text-fg hover:bg-inset"
                 title={t("switchers.microphone.manage")}
                 onClick={() => {
                   navigate({ name: "settings", section: "speak", anchor: "output_device" });
@@ -667,7 +667,7 @@ export function Home() {
                 <Icon name="chevronRight" size={12} className="shrink-0 text-fg-subtle" />
               </button>
               {source.outputMissing && (
-                <span className="text-[11px] text-warning">
+                <span className="text-caption text-warning">
                   {t("settings.microphone.outputMissingNote")}
                 </span>
               )}
@@ -715,30 +715,30 @@ export function Home() {
                   className="grid size-[30px] shrink-0 place-items-center rounded-[9px] bg-[var(--tile-soft)] text-[var(--tile-ink)]">
                   <Icon name={tile.icon} size={16} />
                 </span>
-                <span className="truncate text-[14px] font-medium text-[var(--tile-fg)]">
+                <span className="truncate text-body font-medium text-[var(--tile-fg)]">
                   {tile.eyebrow}
                 </span>
               </span>
               <span
-                className="truncate text-[11px] text-[var(--tile-subtle)]"
+                className="truncate text-caption text-[var(--tile-subtle)]"
                 data-testid="home-tile-count">
                 {t("home.session.count", { n: formatCount(tile.count) })}
               </span>
             </span>
             <span className="flex items-end justify-between gap-2">
               <span
-                className="mono text-[26px] leading-none font-semibold whitespace-nowrap text-[var(--tile-fg)]"
+                className="mono text-[calc(26px*var(--type-scale))] leading-none font-semibold whitespace-nowrap text-[var(--tile-fg)]"
                 data-testid="home-tile-value">
-                <Duration ms={tile.savedMs} unitClassName="text-[13px] text-[var(--tile-subtle)]" />
+                <Duration ms={tile.savedMs} unitClassName="text-body text-[var(--tile-subtle)]" />
               </span>
               <span
                 className="flex shrink-0 flex-col items-end text-right"
                 data-testid="home-tile-caption">
-                <span className="text-[11px] text-[var(--tile-subtle)]">
+                <span className="text-caption text-[var(--tile-subtle)]">
                   {t("home.session.saved")}
                 </span>
                 <span
-                  className="text-[12px] font-medium text-[var(--tile-muted)]"
+                  className="text-aux font-medium text-[var(--tile-muted)]"
                   title={tile.secondary}
                   data-testid="home-tile-note">
                   {tile.secondary}
@@ -754,7 +754,7 @@ export function Home() {
 
       <Card padding="none" className="px-2 pt-4 pb-2" data-testid="home-recent">
         <div className="flex items-center justify-between px-4">
-          <h2 className="text-[14px] font-medium text-fg">{t("home.recent.title")}</h2>
+          <h2 className="text-body font-medium text-fg">{t("home.recent.title")}</h2>
           <Button
             variant="text"
             size="sm"
@@ -776,9 +776,7 @@ export function Home() {
           ) : (
             groupByDay(recent, now, locale).map((group) => (
               <section key={group.day} aria-label={group.day}>
-                <h3
-                  data-recent-day
-                  className="px-4 pt-2 pb-1 text-[12px] font-medium text-fg-subtle">
+                <h3 data-recent-day className="px-4 pt-2 pb-1 text-aux font-medium text-fg-subtle">
                   {group.day}
                 </h3>
                 <ul className="flex flex-col">
@@ -816,7 +814,7 @@ export function Home() {
                           aria-hidden
                           data-testid="home-app"
                           className={cx(
-                            "pointer-events-none relative grid size-9 shrink-0 place-items-center rounded-[11px] text-[15px] font-bold",
+                            "pointer-events-none relative grid size-9 shrink-0 place-items-center rounded-[11px] text-body font-bold",
                             app ? appHue(app.id) : "bg-inset text-fg-muted",
                           )}>
                           {app ? (
@@ -830,20 +828,18 @@ export function Home() {
                             {/* docs/dictation.md §19.5, §39: a voice edit's row is its rewrite, a
                                 question's its answer, named. */}
                             <KindBadge kind={r.kind} testId="home-kind" />
-                            <span
-                              className="truncate text-[14px] font-medium text-fg"
-                              data-user-text>
+                            <span className="truncate text-body font-medium text-fg" data-user-text>
                               {r.text}
                             </span>
                           </span>
                           <span
-                            className="truncate text-[12px] text-fg-subtle"
+                            className="truncate text-aux text-fg-subtle"
                             data-testid="home-row-meta">
                             {meta}
                           </span>
                         </span>
                         <span className="relative flex shrink-0 items-center gap-1.5">
-                          <span className="pointer-events-none hidden text-[12px] text-fg-subtle group-hover:inline">
+                          <span className="pointer-events-none hidden text-aux text-fg-subtle group-hover:inline">
                             {t("home.recent.details")}
                           </span>
                           {/* Board 01: the actions come up with the pointer or the keyboard focus. */}

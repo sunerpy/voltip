@@ -127,7 +127,7 @@ export function SessionCapabilities({ capabilities }: { capabilities: HotkeyCapa
           help={t("settings.hotkey.capabilities.commandHelp")}
           data-testid="capability-command">
           <div className="flex max-w-full min-w-0 items-center gap-2">
-            <code className="mono truncate text-[12px] text-fg" title={capabilities.toggle_command}>
+            <code className="mono truncate text-aux text-fg" title={capabilities.toggle_command}>
               {capabilities.toggle_command}
             </code>
             <IconButton
@@ -139,11 +139,11 @@ export function SessionCapabilities({ capabilities }: { capabilities: HotkeyCapa
             />
           </div>
           <div className="flex max-w-full min-w-0 items-center gap-2">
-            <span className="shrink-0 text-[11px] text-fg-subtle">
+            <span className="shrink-0 text-caption text-fg-subtle">
               {t("settings.hotkey.capabilities.editCommand")}
             </span>
             <code
-              className="mono truncate text-[11px] text-fg-muted"
+              className="mono truncate text-caption text-fg-muted"
               title={capabilities.edit_toggle_command}>
               {capabilities.edit_toggle_command}
             </code>
@@ -159,8 +159,8 @@ export function SessionCapabilities({ capabilities }: { capabilities: HotkeyCapa
               from a shell that names them. */}
           {others.map(({ command, name, copyLabel }) => (
             <div key={command} className="flex max-w-full min-w-0 items-center gap-2">
-              <span className="shrink-0 text-[11px] text-fg-subtle">{name}</span>
-              <code className="mono truncate text-[11px] text-fg-muted" title={command}>
+              <span className="shrink-0 text-caption text-fg-subtle">{name}</span>
+              <code className="mono truncate text-caption text-fg-muted" title={command}>
                 {command}
               </code>
               <IconButton
@@ -505,7 +505,7 @@ export function ShortcutRow({
         anchor={anchor}
         className={shortcut.error === undefined ? undefined : "border-b-0"}>
         <div
-          className={`flex min-h-11 max-w-full flex-wrap items-center justify-end gap-x-3 gap-y-1.5 rounded-10 bg-surface px-3 py-1.5 ${recording ? "border-2 border-primary" : "hairline"}`}
+          className={`flex min-h-11 max-w-full flex-wrap items-center justify-end gap-x-3 gap-y-1.5 rounded-inner bg-surface px-3 py-1.5 ${recording ? "border-2 border-primary" : "hairline"}`}
           data-testid={`${testId}-recorder`}
           data-recording={recording ? "true" : "false"}>
           {recording ? (
@@ -517,13 +517,13 @@ export function ShortcutRow({
               </LampText>
             )
           ) : chord === null ? (
-            <span className="text-[12px] text-fg-subtle" data-testid={`${testId}-status`}>
+            <span className="text-aux text-fg-subtle" data-testid={`${testId}-status`}>
               {none}
             </span>
           ) : (
             <>
               <Keycaps keys={chord} />
-              <span className="text-[12px] text-fg-subtle" data-testid={`${testId}-status`}>
+              <span className="text-aux text-fg-subtle" data-testid={`${testId}-status`}>
                 {shortcut.error !== undefined
                   ? t("settings.hotkey.savedFailed")
                   : shortcut.registered
@@ -581,7 +581,7 @@ export function ShortcutStatus() {
   return (
     <SettingsSection title={t("settings.hotkey.backendTitle")}>
       <div
-        className="flex flex-wrap items-center gap-x-8 gap-y-2 rounded-10 bg-surface p-3 text-[12px] hairline"
+        className="flex flex-wrap items-center gap-x-8 gap-y-2 rounded-inner bg-surface p-3 text-aux hairline"
         data-testid="hotkey-backend">
         <span>
           <span className="text-fg-subtle">{t("settings.hotkey.platform")} </span>
@@ -662,13 +662,13 @@ export function ActivationCards() {
             onSelect={() => {
               if (activation !== mode) setActivation({ activation: mode });
             }}>
-            <p className="text-[12px] leading-4 text-fg-muted">
+            <p className="text-aux leading-normal text-fg-muted">
               {activationDescription(mode, locale)}
             </p>
           </OptionCard>
         ))}
       </CardGrid>
-      <div className="mono text-[11px] text-fg-subtle" data-testid="activation-hint">
+      <div className="mono text-caption text-fg-subtle" data-testid="activation-hint">
         {activationHint(activation, hotkey, locale)}
       </div>
     </SettingsSection>
@@ -762,7 +762,7 @@ function MsField({ label, unit, value, range, testId, onCommit }: MsFieldProps) 
         onBlur={commit}
         onKeyDown={onKeyDown}
       />
-      <span className="text-[12px] text-fg-muted">{unit}</span>
+      <span className="text-aux text-fg-muted">{unit}</span>
     </div>
   );
 }

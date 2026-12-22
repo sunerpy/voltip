@@ -49,7 +49,7 @@ export function Usage() {
   const recorded = usageWeek(usage, "llm", now).some((d) => d.value > 0);
   return (
     <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-4 p-6" data-testid="page-usage">
-      <p className="text-[13px] text-fg-muted" data-testid="usage-intro">
+      <p className="text-body text-fg-muted" data-testid="usage-intro">
         {t("usage.view.intro", { reset: dailyResetLine(now, locale) })}
       </p>
       <div
@@ -77,18 +77,18 @@ function StoppedCard() {
       data-testid="usage-card-llm-stopped">
       <div className="flex min-w-0 items-center gap-2">
         <Icon name={USAGE_ICON.llm} size={16} className="shrink-0 text-fg-muted" />
-        <h2 className="min-w-0 flex-1 truncate text-[15px] font-medium text-fg">
+        <h2 className="min-w-0 flex-1 truncate text-body font-medium text-fg">
           {t("usage.service.llm")}
         </h2>
-        <span className="shrink-0 text-[12px] text-fg-subtle">
+        <span className="shrink-0 text-aux text-fg-subtle">
           {t("engines.fallback.state.retired")}
         </span>
       </div>
-      <p className="text-[12px] leading-5 text-fg-muted">{t("usage.view.stopped")}</p>
+      <p className="text-aux leading-normal text-fg-muted">{t("usage.view.stopped")}</p>
       <div className="mt-auto flex flex-col gap-2 border-t border-border pt-4">
         <div className="flex items-baseline justify-between gap-3">
-          <span className="text-[12px] font-medium text-fg-muted">{t("usage.view.week")}</span>
-          <span className="text-[11px] text-fg-subtle">{t("usage.view.weekUnitNoLimit.llm")}</span>
+          <span className="text-aux font-medium text-fg-muted">{t("usage.view.week")}</span>
+          <span className="text-caption text-fg-subtle">{t("usage.view.weekUnitNoLimit.llm")}</span>
         </div>
         <UsageWeekChart kind="llm" />
       </div>
@@ -119,16 +119,16 @@ function ServiceCard({ kind }: { kind: ServiceKind }) {
           size={16}
           className={cx("shrink-0", usage.tone === "out" ? "text-danger" : "text-accent")}
         />
-        <h2 className="min-w-0 flex-1 truncate text-[15px] font-medium text-fg">{title}</h2>
+        <h2 className="min-w-0 flex-1 truncate text-body font-medium text-fg">{title}</h2>
         {inUse && model.length > 0 && (
-          <span className="mono shrink-0 truncate text-[11px] text-fg-subtle">
+          <span className="mono shrink-0 truncate text-caption text-fg-subtle">
             {shortModel(model)}
           </span>
         )}
       </div>
       <Numbers usage={usage} />
       {usage.tone === "unknown" || usage.tone === "pending" ? (
-        <div className="flex items-center justify-between gap-3 text-[12px]">
+        <div className="flex items-center justify-between gap-3 text-aux">
           <span className="text-fg-subtle">
             {usage.tone === "unknown" ? t("usage.unavailableBody") : t("usage.pending")}
           </span>
@@ -155,7 +155,7 @@ function ServiceCard({ kind }: { kind: ServiceKind }) {
               label={`${title} · ${usageValue(usage, locale)}`}
             />
           )}
-          <div className="flex min-w-0 items-center justify-between gap-3 text-[12px] text-fg-subtle">
+          <div className="flex min-w-0 items-center justify-between gap-3 text-aux text-fg-subtle">
             <span className="truncate" data-testid={`usage-reset-${kind}`}>
               {usage.resetAtMs === undefined
                 ? ""
@@ -166,7 +166,7 @@ function ServiceCard({ kind }: { kind: ServiceKind }) {
         </>
       )}
       {!inUse && provider !== undefined && provider !== null && (
-        <p className="text-[12px] text-fg-muted" data-testid={`usage-not-in-use-${kind}`}>
+        <p className="text-aux text-fg-muted" data-testid={`usage-not-in-use-${kind}`}>
           {t("usage.view.notInUse", {
             service: t(`usage.short.${kind}`),
             provider: t(`engines.provider.${provider}`),
@@ -175,8 +175,8 @@ function ServiceCard({ kind }: { kind: ServiceKind }) {
       )}
       <div className="mt-1 flex flex-col gap-2 border-t border-border pt-4">
         <div className="flex items-baseline justify-between gap-3">
-          <span className="text-[12px] font-medium text-fg-muted">{t("usage.view.week")}</span>
-          <span className="text-[11px] text-fg-subtle">
+          <span className="text-aux font-medium text-fg-muted">{t("usage.view.week")}</span>
+          <span className="text-caption text-fg-subtle">
             {usage.limit === undefined
               ? t(`usage.view.weekUnitNoLimit.${kind}`)
               : t(`usage.view.weekUnit.${kind}`)}
@@ -207,8 +207,10 @@ function Numbers({ usage }: { usage: ServiceUsage }) {
       className="flex items-end justify-between gap-3"
       data-testid={`usage-numbers-${usage.kind}`}>
       <span className="flex items-baseline gap-2">
-        <span className="text-[32px] leading-none font-semibold text-fg">{usage.used}</span>
-        <span className="text-[14px] text-fg-muted">
+        <span className="text-[calc(32px*var(--type-scale))] leading-none font-semibold text-fg">
+          {usage.used}
+        </span>
+        <span className="text-body text-fg-muted">
           {usage.limit === undefined
             ? t(`usage.unit.${usage.kind}`)
             : `/ ${usageAmount(usage.kind, usage.limit, locale)}`}
@@ -217,7 +219,7 @@ function Numbers({ usage }: { usage: ServiceUsage }) {
       {status !== undefined && (
         <span
           className={cx(
-            "flex items-center gap-1.5 text-[13px] font-medium",
+            "flex items-center gap-1.5 text-body font-medium",
             usage.tone === "ok" ? "text-fg" : USAGE_TEXT_TONE[usage.tone],
           )}>
           {(usage.tone === "near" || usage.tone === "out") && (
@@ -251,18 +253,18 @@ function TodayDetail() {
   ];
   return (
     <Card padding="none" className="flex flex-col gap-4 px-6 py-5" data-testid="usage-detail">
-      <h2 className="text-[15px] font-medium text-fg">{t("usage.view.detail")}</h2>
+      <h2 className="text-body font-medium text-fg">{t("usage.view.detail")}</h2>
       <div className={cx("grid grid-cols-1 gap-6", parts.length > 1 && "lg:grid-cols-2 lg:gap-10")}>
         {parts.map(({ kind, title, breakdown }) => (
           <section key={kind} className="flex flex-col gap-3" data-testid={`usage-detail-${kind}`}>
-            <div className="flex items-baseline justify-between gap-3 text-[12px]">
+            <div className="flex items-baseline justify-between gap-3 text-aux">
               <span className="font-medium text-fg-muted">{title}</span>
               <span className="text-fg-subtle">
                 {t("usage.view.total", { amount: breakdown.total })}
               </span>
             </div>
             {breakdown.rows.length === 0 ? (
-              <span className="text-[12px] text-fg-subtle">{t("usage.view.nothing")}</span>
+              <span className="text-aux text-fg-subtle">{t("usage.view.nothing")}</span>
             ) : (
               <UsageShares rows={breakdown.rows} />
             )}
@@ -280,15 +282,15 @@ function OtherProviders() {
   return (
     <Card padding="none" className="flex flex-col gap-3 px-6 py-5" data-testid="usage-others">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 className="text-[15px] font-medium text-fg">{t("usage.view.others")}</h2>
-        <span className="text-[12px] text-fg-subtle">{t("usage.view.othersNote")}</span>
+        <h2 className="text-body font-medium text-fg">{t("usage.view.others")}</h2>
+        <span className="text-aux text-fg-subtle">{t("usage.view.othersNote")}</span>
       </div>
       {usage.others.length === 0 ? (
-        <p className="text-[12px] text-fg-subtle">{t("usage.view.othersEmpty")}</p>
+        <p className="text-aux text-fg-subtle">{t("usage.view.othersEmpty")}</p>
       ) : (
-        <table className="w-full table-fixed text-left text-[13px]">
+        <table className="w-full table-fixed text-left text-body">
           <thead>
-            <tr className="border-b border-border text-[11px] text-fg-subtle">
+            <tr className="border-b border-border text-caption text-fg-subtle">
               <th className="w-[44%] py-2 font-normal">{t("usage.view.othersHead.provider")}</th>
               <th className="w-[20%] py-2 font-normal">{t("usage.view.othersHead.used")}</th>
               <th className="py-2 font-normal">{t("usage.view.othersHead.quota")}</th>
@@ -331,7 +333,7 @@ function OtherRow({ use }: { use: ProviderUse }) {
             {t(`engines.provider.${use.provider}`)}
           </span>
           {use.model !== undefined && (
-            <span className="mono min-w-0 truncate text-[11px] text-fg-subtle" title={use.model}>
+            <span className="mono min-w-0 truncate text-caption text-fg-subtle" title={use.model}>
               {use.model}
             </span>
           )}
@@ -341,7 +343,7 @@ function OtherRow({ use }: { use: ProviderUse }) {
         {t(`usage.view.othersUse.${use.service}`, { amount: providerUseAmount(use, locale) })}
       </td>
       <td className="py-2.5">
-        <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-fg-muted">
+        <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-aux text-fg-muted">
           <span className="min-w-0">{quota}</span>
           {quotaConsole && (
             <button

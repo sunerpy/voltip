@@ -164,11 +164,11 @@ export function ShellSidebar({
       data-testid="sidebar-status-card"
       data-state="too_old"
       className="flex w-full flex-col gap-1.5 rounded-row border border-field-edge bg-field px-3.5 py-3 text-left">
-      <span className="flex items-center gap-2 text-[13px] font-medium text-fg">
+      <span className="flex items-center gap-2 text-body font-medium text-fg">
         <Lamp tone="warn" size={8} />
         <span className="truncate">{t("shell.status.relay", { state: relay.text })}</span>
       </span>
-      <span className="text-[12px] leading-4 text-fg-muted">
+      <span className="text-aux leading-normal text-fg-muted">
         {tooOld.min_version === undefined
           ? t("shell.status.tooOldAny")
           : t("shell.status.tooOld", { version: tooOld.min_version })}
@@ -200,16 +200,16 @@ export function ShellSidebar({
         setPreview(false);
       }}
       className="flex w-full flex-col gap-1.5 rounded-row border border-field-edge bg-field px-3.5 py-3 text-left transition-colors hover:border-fg-subtle disabled:cursor-not-allowed disabled:opacity-40">
-      <span className="flex items-center gap-2 text-[13px] font-medium text-fg">
+      <span className="flex items-center gap-2 text-body font-medium text-fg">
         <Lamp tone={relay.tone === "neutral" ? "idle" : relay.tone} size={8} />
         <span className="truncate">{t("shell.status.relay", { state: relay.text })}</span>
       </span>
-      <span className="truncate text-[12px] text-fg-muted">
+      <span className="truncate text-aux text-fg-muted">
         {state.devices.length === 0
           ? t("shell.status.none")
           : t("shell.status.phones", { paired: state.devices.length, online })}
       </span>
-      <span className="flex items-center gap-1.5 text-[12px] text-fg-muted">
+      <span className="flex items-center gap-1.5 text-aux text-fg-muted">
         <Icon name="shield" size={14} className="shrink-0 text-fg-subtle" />
         <span className="truncate">{t("shell.status.e2ee")}</span>
       </span>

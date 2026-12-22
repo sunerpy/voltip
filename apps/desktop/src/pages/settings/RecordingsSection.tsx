@@ -62,7 +62,7 @@ export function RecordingsPart() {
       id="recordings"
       title={t("settings.part.recordings")}
       aside={
-        <span className="mono text-[11px] text-fg-muted" data-testid="recordings-count">
+        <span className="mono text-caption text-fg-muted" data-testid="recordings-count">
           {t("settings.brief.privacy.recordings.count", { n: formatCount(n), size })}
         </span>
       }>
@@ -140,7 +140,7 @@ export function RecordingsPart() {
             </Button>
           </StatusRow>
         </SettingsRows>
-        <p className="text-[12px] leading-[18px] text-fg-muted" data-testid="recordings-note">
+        <p className="text-aux leading-normal text-fg-muted" data-testid="recordings-note">
           {t("settings.brief.privacy.recordings.note")}
         </p>
       </SettingsAdvanced>

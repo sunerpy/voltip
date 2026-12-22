@@ -248,7 +248,9 @@ function EscCancel() {
       title={t("ui.pill.escCancelLabel")}
       className="inline-flex shrink-0 items-center gap-1 text-[11px] text-danger"
       data-testid="pill-esc-cancel">
-      <Keycap tone="danger">Esc</Keycap>
+      <Keycap tone="danger" size="sm">
+        Esc
+      </Keycap>
       <span aria-hidden>{t("ui.pill.escCancel")}</span>
     </span>
   );

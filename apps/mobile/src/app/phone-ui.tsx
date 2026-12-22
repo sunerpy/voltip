@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 
 /** The phone's size for a `Button` of either size: 44 px tall (the smallest touch target) with
  *  14 px text. Each class is larger than the button's own, so it wins wherever it is added. */
-export const TOUCH = "h-11 px-4 text-[14px]";
+export const TOUCH = "h-11 px-4 text-body";
 
 /** An `IconButton`'s touch target: the drawing keeps its size, the button grows to 44 × 44. */
 export const TOUCH_ICON = "min-h-11 min-w-11";
@@ -13,14 +13,14 @@ export const TOUCH_ICON = "min-h-11 min-w-11";
 export const TOUCH_TOGGLE = "-m-3 p-3";
 
 /** A `Textarea` (on its wrapper): typed text at 15 px, as the phone's `Input size="lg"` takes it. */
-export const TOUCH_TEXTAREA = "[&_textarea]:text-[15px] [&_textarea]:leading-6";
+export const TOUCH_TEXTAREA = "[&_textarea]:text-body [&_textarea]:leading-normal";
 
 /** A screen: 16 px from the edges, its blocks 16 px apart. */
 export const PAGE = "flex flex-col gap-4 p-4";
 
 /** The sentence under a screen's title, before its first block. */
 export function Lede({ children }: { children: ReactNode }) {
-  return <p className="px-1 text-[13px] leading-5 text-fg-muted">{children}</p>;
+  return <p className="px-1 text-body leading-normal text-fg-muted">{children}</p>;
 }
 
 /** A hairline card of rows that divide themselves (the settings lists). */
@@ -56,9 +56,9 @@ export function NavRow({
         className="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-inset active:bg-inset">
         {icon !== undefined && <Icon name={icon} size={18} className="shrink-0 text-fg-muted" />}
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="text-[14px] font-medium text-fg">{title}</span>
+          <span className="text-body font-medium text-fg">{title}</span>
           {detail !== undefined && (
-            <span className="truncate text-[12px] leading-4 text-fg-muted">{detail}</span>
+            <span className="truncate text-aux leading-normal text-fg-muted">{detail}</span>
           )}
         </span>
         <Icon name="chevronRight" size={16} className="shrink-0 text-fg-subtle" />
@@ -80,8 +80,8 @@ export function Facts({ children }: { children: ReactNode }) {
 export function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex items-start justify-between gap-4 border-b border-border py-3 last:border-b-0">
-      <dt className="shrink-0 text-[13px] text-fg-muted">{label}</dt>
-      <dd className="min-w-0 text-right text-[13px] break-words text-fg">{children}</dd>
+      <dt className="shrink-0 text-body text-fg-muted">{label}</dt>
+      <dd className="min-w-0 text-right text-body break-words text-fg">{children}</dd>
     </div>
   );
 }
@@ -105,7 +105,7 @@ export function StateLine({
     <span
       className={cx(
         "flex items-start text-fg",
-        size === "sm" ? "gap-1.5 text-[12px] leading-4" : "gap-2 text-[13px] leading-5",
+        size === "sm" ? "gap-1.5 text-aux leading-normal" : "gap-2 text-body leading-normal",
         className,
       )}>
       <Lamp

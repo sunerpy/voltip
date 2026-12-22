@@ -37,8 +37,8 @@ export function SettingsPane({
       {(title !== undefined || lede !== undefined || actions !== undefined) && (
         <header className="flex items-start justify-between gap-4">
           <div className="flex min-w-0 flex-col gap-1">
-            {title !== undefined && <h2 className="text-[18px] font-semibold text-fg">{title}</h2>}
-            {lede !== undefined && <p className="text-[13px] leading-5 text-fg-muted">{lede}</p>}
+            {title !== undefined && <h2 className="text-section font-semibold text-fg">{title}</h2>}
+            {lede !== undefined && <p className="text-body leading-normal text-fg-muted">{lede}</p>}
           </div>
           {actions !== undefined && (
             <div className="flex shrink-0 items-center gap-2">{actions}</div>
@@ -88,15 +88,15 @@ export function SettingsPart({
       data-testid={rest["data-testid"] ?? `part-${id}`}>
       <div className="flex flex-col gap-1">
         <div className="flex min-h-7 items-center justify-between gap-3">
-          <h3 id={headingId} className="text-[15px] font-semibold text-fg">
+          <h3 id={headingId} className="text-section font-semibold text-fg">
             {title}
           </h3>
           {aside !== undefined && (
-            <div className="flex min-w-0 items-center gap-2 text-[11px]">{aside}</div>
+            <div className="flex min-w-0 items-center gap-2 text-caption">{aside}</div>
           )}
         </div>
         {description !== undefined && (
-          <p className="text-[12px] leading-4 text-fg-muted">{description}</p>
+          <p className="text-aux leading-normal text-fg-muted">{description}</p>
         )}
       </div>
       <InPart value={true}>{children}</InPart>
@@ -146,11 +146,11 @@ export function SettingsSection({
           {title}
         </Heading>
         {aside !== undefined && (
-          <div className="flex min-w-0 items-center gap-2 text-[11px]">{aside}</div>
+          <div className="flex min-w-0 items-center gap-2 text-caption">{aside}</div>
         )}
       </div>
       {description !== undefined && (
-        <p className="text-[12px] leading-4 text-fg-muted">{description}</p>
+        <p className="text-aux leading-normal text-fg-muted">{description}</p>
       )}
       {children}
     </section>
@@ -222,15 +222,15 @@ export function SettingsAdvanced({
       }}
       className="group border-t border-border"
       data-testid={rest["data-testid"]}>
-      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-6 py-2 select-none [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-control py-2 select-none [&::-webkit-details-marker]:hidden">
         <Icon
           name="chevronRight"
           size={14}
           className="shrink-0 text-fg-muted transition-transform group-open:rotate-90"
         />
-        <span className="shrink-0 text-[13px] font-medium text-fg">{t("settings.advanced")}</span>
+        <span className="shrink-0 text-body font-medium text-fg">{t("settings.advanced")}</span>
         {summary !== undefined && (
-          <span className="min-w-0 flex-1 truncate text-right text-[12px] text-fg-subtle group-open:invisible">
+          <span className="min-w-0 flex-1 truncate text-right text-aux text-fg-subtle group-open:invisible">
             {summary}
           </span>
         )}
@@ -277,22 +277,22 @@ export function SettingsLinkRow({
       data-testid={rest["data-testid"]}
       className="group flex min-h-[52px] w-full items-center gap-4 border-b border-border py-3 text-left last:border-b-0 disabled:opacity-60">
       <span className="min-w-0 flex-1">
-        <span className="block text-[14px] font-medium text-fg">{label}</span>
+        <span className="block text-body font-medium text-fg">{label}</span>
         {help !== undefined && (
-          <span className="mt-0.5 block text-[12px] leading-4 text-fg-muted">{help}</span>
+          <span className="mt-0.5 block text-aux leading-normal text-fg-muted">{help}</span>
         )}
       </span>
       <span className="flex max-w-[60%] min-w-0 items-center gap-2">
         <span className="flex min-w-0 flex-col items-end gap-1">
           {value !== undefined &&
             (tone === undefined ? (
-              <span className="max-w-full truncate text-[12px] text-fg-muted">{value}</span>
+              <span className="max-w-full truncate text-aux text-fg-muted">{value}</span>
             ) : (
               <LampText tone={tone} size="sm">
                 {value}
               </LampText>
             ))}
-          {note !== undefined && <span className="text-[11px] text-fg-subtle">{note}</span>}
+          {note !== undefined && <span className="text-caption text-fg-subtle">{note}</span>}
         </span>
         <Icon
           name="chevronRight"
