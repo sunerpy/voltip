@@ -1661,6 +1661,32 @@ describe("Overlay · the pill's look (docs/dictation.md §39.6)", () => {
     expect(screen.getByTestId("overlay-window")).toHaveAttribute("data-theme", "glass");
   });
 
+  it("the waveform goes on into the line while it is recognised and into the check mark of the result, in one capsule", async () => {
+    const backend = await live({
+      settings: {
+        overlay_style: { ...defaultOverlayStyle(), wave: "liuli", surface: "ink" },
+      },
+    });
+    await start(backend);
+    const capsule = screen.getByTestId("pill-capsule");
+    expect(screen.queryByTestId("settled-wave")).toBeNull();
+    await act(async () => {
+      await backend.invoke("dictation_stop");
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId("settled-wave")).toHaveAttribute("data-phase", "working");
+    });
+    expect(screen.getByTestId("settled-wave")).toHaveAttribute("data-wave", "liuli");
+    expect(screen.getByTestId("pill-capsule")).toBe(capsule);
+    await waitFor(() => {
+      expect(screen.getByRole("status")).toHaveAttribute("data-state", "inserted");
+    });
+    expect(screen.getByTestId("settled-wave")).toHaveAttribute("data-phase", "done");
+    expect(screen.getByTestId("pill-check")).toBeInTheDocument();
+    expect(screen.getByTestId("pill-capsule")).toBe(capsule);
+    expect(capsule).toHaveClass("pill-ink");
+  });
+
   // The capsule's own meter opened the microphone for a moment after a take of the computer's sound,
   // and it said that it waits for the microphone, which such a take does not use.
   it("regression: a take of system audio alone draws its own levels and has nothing to do with the microphone", async () => {

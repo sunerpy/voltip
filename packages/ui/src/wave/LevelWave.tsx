@@ -1,14 +1,13 @@
-import { useEffect, useRef } from "react";
+import { type RefObject, useEffect, useRef } from "react";
 import { cx } from "../cx";
 import { useReducedMotion } from "../hooks/useReducedMotion";
 import { useT } from "../i18n/I18nProvider";
 import type { LevelHistory } from "./history";
 import type { WaveColor, WaveMode } from "./palette";
-import { paintWave } from "./paint";
+import type { WaveTrail } from "./SettledWave";
 import { DEFAULT_WAVE, WAVE_HEIGHT, type WaveBar, sampleWave } from "./styles";
+import { BLED, drawBars } from "./surface";
 
-/** Room around the bars for their light; the canvas reaches this far past the box on every side. */
-export const WAVE_BLEED = 12;
 /** With reduced motion the bars take the current loudness this often. */
 const STILL_EVERY_MS = 250;
 
@@ -27,6 +26,8 @@ export interface LevelWaveProps {
   /** The box in px; without a width it fills its parent. */
   width?: number;
   height?: number;
+  /** Takes down what is drawn, for the line it settles into afterwards (`SettledWave`). */
+  trailRef?: RefObject<WaveTrail>;
   /** Its accessible name; `null` for one that only repeats what is said beside it. */
   label?: string | null;
   className?: string;
@@ -39,26 +40,6 @@ function same(a: unknown, b: unknown): boolean {
   const one = Object.entries(a);
   const other = new Map(Object.entries(b));
   return one.length === other.size && one.every(([key, value]) => same(value, other.get(key)));
-}
-
-/** Clears the canvas and draws `bars` at the screen's own resolution. */
-function draw(
-  canvas: HTMLCanvasElement,
-  width: number,
-  height: number,
-  bars: readonly WaveBar[],
-): void {
-  const ctx = canvas.getContext("2d");
-  if (ctx === null) return;
-  const k = Math.max(1, window.devicePixelRatio || 1);
-  const w = Math.round((width + 2 * WAVE_BLEED) * k);
-  const h = Math.round((height + 2 * WAVE_BLEED) * k);
-  if (canvas.width !== w) canvas.width = w;
-  if (canvas.height !== h) canvas.height = h;
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(0, 0, w, h);
-  ctx.setTransform(k, 0, 0, k, WAVE_BLEED * k, WAVE_BLEED * k);
-  paintWave(ctx, bars);
 }
 
 /** The voice as bars that follow how loud it is. It draws on a canvas from `history` and renders
@@ -74,6 +55,7 @@ export function LevelWave({
   moment,
   width,
   height = WAVE_HEIGHT,
+  trailRef,
   label,
   className,
 }: LevelWaveProps) {
@@ -107,7 +89,9 @@ export function LevelWave({
       });
       if (drawn !== undefined && drawn.width === wide && same(drawn.bars, bars)) return false;
       drawn = { bars, width: wide };
-      draw(surface, wide, height, bars);
+      if (trailRef !== undefined)
+        trailRef.current = { drawn: { bars, left: host.getBoundingClientRect().left } };
+      drawBars(surface, { width: wide, height }, bars);
       return true;
     };
     const watched = (): boolean =>
@@ -161,7 +145,7 @@ export function LevelWave({
       sized?.disconnect();
       seen?.disconnect();
     };
-  }, [history, wave, mode, color, dark, active, moment, width, height, still]);
+  }, [history, wave, mode, color, dark, active, moment, width, height, still, trailRef]);
 
   return (
     <span
@@ -180,12 +164,7 @@ export function LevelWave({
         ref={canvas}
         aria-hidden
         className="pointer-events-none absolute max-w-none"
-        style={{
-          left: -WAVE_BLEED,
-          top: -WAVE_BLEED,
-          width: `calc(100% + ${2 * WAVE_BLEED}px)`,
-          height: `calc(100% + ${2 * WAVE_BLEED}px)`,
-        }}
+        style={BLED}
       />
     </span>
   );

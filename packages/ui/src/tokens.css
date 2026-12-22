@@ -2262,13 +2262,22 @@
       )
       border-box;
 }
-/* The light on the pill's line between recording and the result; at rest it is in the middle. */
-@utility pill-flow {
-  stroke-dasharray: 26 174;
-  stroke-dashoffset: -37;
-  animation: vt-flow 1.6s linear infinite;
-  @media (prefers-reduced-motion: reduce) {
-    animation: none;
+/* What the capsule says once the recording is over fades in where the waveform was: as its line folds
+   into the check mark, or as the bars fade. */
+@utility pill-after-line {
+  & > :not([data-wave]) {
+    animation: vt-appear 140ms ease-out 160ms backwards;
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
+    }
+  }
+}
+@utility pill-after-bars {
+  & > :not([data-wave]) {
+    animation: vt-appear 120ms ease-out 100ms backwards;
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
+    }
   }
 }
 @utility eyebrow {
@@ -2489,12 +2498,9 @@
     outline-color: transparent;
   }
 }
-@keyframes vt-flow {
+@keyframes vt-appear {
   from {
-    stroke-dashoffset: 26;
-  }
-  to {
-    stroke-dashoffset: -100;
+    opacity: 0;
   }
 }
 /* The drawer's panel (`Drawer`) comes in from the right edge. */

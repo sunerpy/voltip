@@ -8,6 +8,10 @@ function recorder() {
   let shape = "";
   const ctx = {
     fillStyle: "",
+    strokeStyle: "",
+    lineWidth: 1,
+    lineCap: "butt",
+    lineJoin: "miter",
     globalAlpha: 1,
     shadowBlur: 0,
     shadowColor: "",
@@ -39,6 +43,11 @@ function recorder() {
           entry.stops.push([at, colour]);
         },
       };
+    },
+    stroke: () => {
+      drawn.push(
+        `${shape} stroke ${ctx.lineWidth} ${ctx.lineCap} ${ctx.lineJoin} ${ctx.strokeStyle} @${ctx.globalAlpha}`,
+      );
     },
     fill: () => {
       const blur = ctx.shadowBlur > 0 ? ` blur ${ctx.shadowBlur}` : "";
@@ -134,5 +143,18 @@ describe("paintWave", () => {
       "M10,5L14,5L10,9z gradient1 @0.5",
     ]);
     expect(gradients[0]?.line).toEqual([0, 5, 0, 9]);
+  });
+
+  it("draws a line through its points, as thick as it says, with round ends and corners", () => {
+    const { ctx, drawn, gradients } = recorder();
+    paintWave(ctx, [
+      bar({ x: 4, w: 16, h: 2, alpha: 0.4, path: [4, 15, 9, 20, 20, 9] }),
+      bar({ x: 4, w: 16, h: 2, path: [4, 15, 20, 15], across: [[0.5, "#abcdef", 0]] }),
+    ]);
+    expect(drawn).toEqual([
+      "M4,15L9,20L20,9 stroke 2 round round #112233 @0.4",
+      "M4,15L20,15 stroke 2 round round gradient1 @1",
+    ]);
+    expect(gradients).toEqual([{ line: [4, 0, 20, 0], stops: [[0.5, "#abcdef00"]] }]);
   });
 });

@@ -1,9 +1,17 @@
 import { type OverlayStyle, type TFunction, defaultOverlayStyle, zhT } from "@voltip/shared";
-import type { CSSProperties, ReactNode } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  type RefObject,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { cx } from "../cx";
 import { useT } from "../i18n/I18nProvider";
 import { LevelHistory } from "../wave/history";
 import { LevelWave } from "../wave/LevelWave";
+import { type SettledPhase, SettledWave, type WaveTrail } from "../wave/SettledWave";
 import { Button } from "./Button";
 import { FUNCTION_ICONS } from "./FunctionIcon";
 import { Icon } from "./Icon";
@@ -23,7 +31,6 @@ import {
   type PillLiveCaption,
   clipTail,
 } from "./pill/caption";
-import { FlowLine } from "./pill/FlowLine";
 import {
   PILL_GAP,
   PILL_ICON,
@@ -206,6 +213,15 @@ export function Pill(props: PillProps) {
     className,
   } = props;
   const size = PILL_METRICS[look.size];
+  const listening = listens(state);
+  // Whether a take was seen running: its waveform goes on into what became of it.
+  const running = listening || state === "processing";
+  const [taken, setTaken] = useState(running);
+  if (taken !== running && (running || state === "armed" || state === "blocked")) setTaken(running);
+  const trail = useRef<WaveTrail>({});
+  useLayoutEffect(() => {
+    if (listening) trail.current = {};
+  }, [listening]);
   const card =
     (state === "inserted" || state === "error") &&
     (props.answer !== undefined || props.actions !== undefined || props.onDismiss !== undefined);
@@ -230,7 +246,16 @@ export function Pill(props: PillProps) {
   // A card in a panel says in its first row what the capsule says next to a box.
   const capsule =
     joined && card ? null : (
-      <Capsule {...props} look={look} dark={dark} kind={kind} size={size} wide={joined && boxed} />
+      <Capsule
+        {...props}
+        look={look}
+        dark={dark}
+        kind={kind}
+        size={size}
+        wide={joined && boxed}
+        trail={trail}
+        taken={taken}
+      />
     );
   const strip = !card && boxed && !takeHasText(state, look, props);
   const boxStyle: CSSProperties = {
@@ -585,9 +610,17 @@ function Fade({ to }: { to: "left" | "right" }) {
   );
 }
 
+/** What a take's waveform does in a state after the recording; `undefined` while it still draws the
+ *  voice, and where there is none. */
+function settledPhase(state: PillState): SettledPhase | undefined {
+  if (state === "processing") return "working";
+  if (state === "inserted") return "done";
+  return state === "error" || state === "cancel-armed" ? "gone" : undefined;
+}
+
 /** The capsule: the take's icon, the voice, and the two buttons that end it; then what became of
  *  it. A running take's keeps one width, so nothing in it moves; a result takes the room its words
- *  need. */
+ *  need. The waveform goes through all of it, behind the rest: bars, a line, a check mark. */
 function Capsule({
   state,
   look,
@@ -617,9 +650,21 @@ function Capsule({
   onCancel,
   answer,
   actions,
-}: Sized & { look: OverlayStyle; dark: boolean; kind: PillKind; wide: boolean }) {
+  trail,
+  taken,
+}: Sized & {
+  look: OverlayStyle;
+  dark: boolean;
+  kind: PillKind;
+  wide: boolean;
+  trail: RefObject<WaveTrail>;
+  /** A take ran here, so there is a waveform that ends in the check mark. */
+  taken: boolean;
+}) {
   const t = useT();
+  const slot = useRef<HTMLSpanElement>(null);
   const text = label ?? t(`ui.pill.label.${state}`);
+  const settled = settledPhase(state);
   const running = listens(state) || state === "processing";
   const card =
     (state === "inserted" || state === "error") &&
@@ -633,6 +678,18 @@ function Capsule({
     />
   );
   const [waveWidth, waveHeight] = size.wave;
+  const check = (side: number) =>
+    taken ? (
+      // The waveform's line folds into the mark here.
+      <span
+        ref={slot}
+        className="shrink-0"
+        style={{ width: side, height: side }}
+        data-testid="pill-check"
+      />
+    ) : (
+      <CheckMark size={side} />
+    );
   // What the box says is in the capsule's tooltip when there is no box.
   const about =
     look.layout === "minimal" && running
@@ -643,9 +700,12 @@ function Capsule({
   return (
     <div
       className={cx(
-        "flex max-w-full items-center whitespace-nowrap",
+        "relative isolate flex max-w-full items-center whitespace-nowrap",
         !wide && `rounded-pill shadow-pill ${surfaceClass(look)}`,
         running ? "shrink-0" : "gap-2.5",
+        // What there is to read comes as the waveform goes from its place.
+        taken && settled === "done" && "pill-after-line",
+        taken && settled === "gone" && "pill-after-bars",
       )}
       style={{
         height: size.height,
@@ -698,6 +758,7 @@ function Capsule({
                 active={history !== undefined}
                 width={wide ? undefined : waveWidth}
                 height={waveHeight}
+                trailRef={trail}
               />
             )}
           </span>
@@ -725,9 +786,7 @@ function Capsule({
       {state === "processing" && (
         <>
           <span className="flex shrink-0">{lead}</span>
-          <span className="flex min-w-0 flex-1 items-center justify-center overflow-hidden px-2">
-            <FlowLine width={wide ? size.box - 110 : waveWidth + 20} height={waveHeight} />
-          </span>
+          <span ref={slot} className="min-w-0 flex-1 self-stretch" data-testid="pill-flow" />
           {onCancel && (
             <RoundButton
               icon="x"
@@ -754,7 +813,7 @@ function Capsule({
       )}
       {card && (
         <>
-          <CardMark failed={state === "error"} size={size} />
+          {state === "error" ? <CardMark failed size={size} /> : check(size.button - 10)}
           <span className="min-w-0 flex-1 truncate text-center font-medium">
             {title ?? t(state === "error" ? "ui.pill.unfinished" : "ui.pill.finished")}
           </span>
@@ -768,7 +827,7 @@ function Capsule({
       {state === "inserted" && !card && (
         <>
           <Fade to="left" />
-          <CheckMark size={size.button - 6} />
+          {check(size.button - 6)}
           {hasText(tag) && <KindTag label={tag} />}
           <span className="min-w-0 truncate font-medium" title={text}>
             {text}
@@ -829,6 +888,20 @@ function Capsule({
           <span className="min-w-0 truncate font-medium">{text}</span>
           <Keycaps keys={keys ?? "Ctrl Alt Space"} size="sm" />
         </>
+      )}
+      {/* Last: it looks for the place the others keep for it. */}
+      {taken && settled !== undefined && (
+        <SettledWave
+          trailRef={trail}
+          phase={settled}
+          slotRef={slot}
+          wave={look.wave}
+          mode={waveModeOf(kind)}
+          color={waveColorOf(look.color)}
+          dark={dark}
+          width={wide ? undefined : waveWidth}
+          height={waveHeight}
+        />
       )}
     </div>
   );

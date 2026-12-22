@@ -23,6 +23,8 @@ export {
   waveStyle,
 } from "./styles";
 export { type WaveContext, paintWave } from "./paint";
-export { LevelWave, type LevelWaveProps, WAVE_BLEED } from "./LevelWave";
+export { WAVE_BLEED } from "./surface";
+export { LevelWave, type LevelWaveProps } from "./LevelWave";
+export { SETTLE, type SettleInput, settleWave } from "./settle";
 export { exampleMoment, useExampleLevels, useLevels } from "./useLevels";
 export { EXAMPLE_LOUD_MS, EXAMPLE_VOICE_MS, exampleLevel } from "./voice";

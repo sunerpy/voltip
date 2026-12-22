@@ -11,12 +11,17 @@ export type WaveContext = Pick<
   | "fillStyle"
   | "getTransform"
   | "globalAlpha"
+  | "lineCap"
+  | "lineJoin"
   | "lineTo"
+  | "lineWidth"
   | "moveTo"
   | "rect"
   | "roundRect"
   | "shadowBlur"
   | "shadowColor"
+  | "stroke"
+  | "strokeStyle"
 >;
 
 function rgba(colour: string, alpha: number | undefined): string {
@@ -39,9 +44,30 @@ function gradient(
   return g;
 }
 
+/** A line with round ends and corners through `path`. */
+function drawPath(ctx: WaveContext, bar: WaveBar, path: readonly number[]): void {
+  ctx.beginPath();
+  for (let i = 0; i + 1 < path.length; i += 2) {
+    const [x = 0, y = 0] = path.slice(i, i + 2);
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.globalAlpha = bar.alpha;
+  ctx.lineWidth = bar.h;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.strokeStyle =
+    bar.across === undefined ? bar.color : gradient(ctx, bar.across, bar.x, 0, bar.x + bar.w, 0);
+  ctx.stroke();
+}
+
 /** Draws `bars` in their order; the context's origin is the waveform's top left corner. */
 export function paintWave(ctx: WaveContext, bars: readonly WaveBar[]): void {
   for (const bar of bars) {
+    if (bar.path !== undefined) {
+      drawPath(ctx, bar, bar.path);
+      continue;
+    }
     ctx.beginPath();
     ctx.roundRect(bar.x, bar.y, bar.w, bar.h, Math.min(bar.r, bar.h / 2));
     if (bar.glow !== undefined) {
