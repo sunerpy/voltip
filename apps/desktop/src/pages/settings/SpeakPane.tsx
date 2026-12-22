@@ -1,6 +1,7 @@
 import {
   DEFAULT_EDIT_HOTKEY,
   MAX_MINUTES_CHOICES,
+  aiServiceMissing,
   homeSetUp,
   minutesLabel,
   settingsSummary,
@@ -97,7 +98,9 @@ function KeysPart() {
               testId="edit-hotkey"
               label={t("settings.hotkey.editShortcut")}
               help={t("settings.hotkey.editShortcutHelp")}
-              note={state.engines.refine_ready ? undefined : t("settings.hotkey.editNeedsRefine")}
+              note={
+                aiServiceMissing(state.engines) ? t("settings.hotkey.editNeedsRefine") : undefined
+              }
               none={t("settings.hotkey.editOff")}
               // The visible words are the dictation row's; the name says which chord it records.
               record={{

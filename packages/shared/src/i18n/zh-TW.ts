@@ -347,8 +347,8 @@ export const zhTW: Messages = {
       quota: "模型額度已用完",
       /** docs/dictation.md §39: a translation or a question without an AI service; no recording
        *  ran. */
-      translate_unavailable: "翻譯需要 AI 服務，請在「AI 模型」頁新增並設為目前",
-      ask_unavailable: "提問需要 AI 服務，請在「AI 模型」頁新增並設為目前",
+      translate_unavailable: "翻譯需要 AI 服務，請在「模型與服務」的「AI 模型」頁設定",
+      ask_unavailable: "提問需要 AI 服務，請在「模型與服務」的「AI 模型」頁設定",
       /** What was said could not be translated; the text is kept, never inserted instead. */
       translate: "翻譯失敗：{reason}",
     },

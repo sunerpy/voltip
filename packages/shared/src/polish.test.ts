@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { LOCALES, createTranslator } from "./i18n";
 import { MockBackend, type MockBackendOptions } from "./mock-backend";
 import {
+  aiServiceMissing,
   configuredPolishServices,
   polishGap,
   polishNeedsSetup,
@@ -255,12 +256,22 @@ describe("what every page says of one state", () => {
     expect(polishGap(off)?.state).toBe("builtin_retired");
   });
 
+  it("a voice edit, a translation and a question miss a service whatever the switch says", () => {
+    const missing = (engines: Partial<EngineSettings>, options?: MockBackendOptions) =>
+      aiServiceMissing(backendWith(engines, options).peek().engines);
+    expect(missing({ refine_enabled: false }, RETIRED)).toBe(true);
+    expect(missing({ llm_provider: "groq" })).toBe(true);
+    expect(missing({ llm_provider: "groq", refine_enabled: false }, GROQ)).toBe(false);
+    expect(missing({ llm_provider: "groq", output_mode: "live_inject" }, GROQ)).toBe(false);
+  });
+
   it("says nothing of the service before the core has reported", () => {
     const state = backendWith({}, RETIRED).peek();
     state.engines = { ...state.engines, providers: [] };
     expect(polishGap(state)).toBeUndefined();
     expect(settingValues.refineService(state, zh)).toBeUndefined();
     expect(serviceNote(state, "llm", zh)).toBeUndefined();
+    expect(aiServiceMissing(state.engines)).toBe(false);
   });
 });
 

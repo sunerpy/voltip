@@ -330,10 +330,8 @@ export const en: Messages = {
         "Home Assistant is not set up: enter its address and token under Smart home in Settings",
       home: "{reason}",
       quota: "The model's quota is used up",
-      translate_unavailable:
-        "Translation needs an AI service: add one under AI models and set it as current",
-      ask_unavailable:
-        "Questions need an AI service: add one under AI models and set it as current",
+      translate_unavailable: "Translation needs an AI service: Models and services › AI models",
+      ask_unavailable: "Questions need an AI service: Models and services › AI models",
       translate: "Translation failed: {reason}",
     },
     serviceReason: {

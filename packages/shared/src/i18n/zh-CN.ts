@@ -346,8 +346,8 @@ export const zhCN = {
       quota: "模型额度已用完",
       /** docs/dictation.md §39: a translation or a question without an AI service; no recording
        *  ran. */
-      translate_unavailable: "翻译需要 AI 服务，请在「AI 模型」页添加并设为当前",
-      ask_unavailable: "提问需要 AI 服务，请在「AI 模型」页添加并设为当前",
+      translate_unavailable: "翻译需要 AI 服务，请在「模型与服务」的「AI 模型」页配置",
+      ask_unavailable: "提问需要 AI 服务，请在「模型与服务」的「AI 模型」页配置",
       /** What was said could not be translated; the text is kept, never inserted instead. */
       translate: "翻译失败：{reason}",
     },

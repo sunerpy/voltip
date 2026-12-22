@@ -4192,7 +4192,7 @@ Word 里插入确认读到的光标前文字与粘贴的文字对不上，结论
 | 录音缓存（§26） | 保留，重新识别时再次翻译 | 不保留 |
 | 用量（§27）的用途 | `refine` | `ask` |
 
-没有 AI 服务时，两种用途在按下时就被拒绝，麦克风不打开：`Failed { code: translate_unavailable | ask_unavailable }`。
+没有 AI 服务时，两种用途在按下时就被拒绝，麦克风不打开：`Failed { code: translate_unavailable | ask_unavailable }`；已经在录的听写不受影响（§39.4）。核心只在 `DictationEngine::check_ai` 一处判断，界面用 `packages/shared/src/polish.ts` 的 `aiServiceMissing`。
 
 手机不能发起翻译和提问，只显示电脑同步来的记录：名称、问题与回答、原文与译文、输出语言。
 
@@ -4274,8 +4274,8 @@ Word 里插入确认读到的光标前文字与粘贴的文字对不上，结论
 - 会话、录音设备、样本、开始时间、前台应用和锁定都不变，设备不重新打开，不发出 `Cancelled`。
 - 按新用途重新匹配场景。设备打开之后再切换时，识别方式改为整段；切回听写也保持整段，不会从中途开始边说边输入。
 - 切换到提问时读取选中的文字；切走时丢掉它，晚到的复制结果也不用。第二键把录音或等待中的开始变成提问时，主键和第二键都还按着，复制前先松开它们的修饰键（§19.2）。
-- 有这些情况时不能切换，录音照旧：没有在录音、语音编辑和家居指令、来自手机的听写、录音超过 2 分钟（长录音开始写入磁盘，§22.3）、边说边输入已经写入了文字、没有 AI 服务。`take_switch_kind` 被拒绝时由 `error` 事件说明原因，第二键的切换不成立时忽略这次按键。
-- 例外：没有 AI 服务时用第二键切换，这一段以 `translate_unavailable` 或 `ask_unavailable` 结束：用户按的键已经说明要的不是听写。
+- 有这些情况时不能切换，录音照旧：没有在录音、语音编辑和家居指令、来自手机的听写、录音超过 2 分钟（长录音开始写入磁盘，§22.3）、边说边输入已经写入了文字、没有 AI 服务。`take_switch_kind` 被拒绝时由 `error` 事件说明原因。
+- 用第二键切换时，没有 AI 服务同样由 `error` 事件说明原因，已经录下的声音不丢，这一段仍按听写处理；等待中的开始也仍是听写。其他原因的拒绝忽略这次按键。用翻译或提问自己的快捷键开始时还没有录音，不打开麦克风，直接以 `translate_unavailable` 或 `ask_unavailable` 结束（§39.2、§39.3）。
 
 `HotkeyStatus` 另有 `translate_registered` / `translate_error`、`ask_registered` / `ask_error`、`combos_error`；`HotkeyCapabilities` 另有 `translate_toggle_command`、`ask_toggle_command`、`solo_combos` 与 `altgr`（键盘布局用右 Alt 输入字符）。壳没有报告的为空或假。
 
@@ -4325,7 +4325,7 @@ Word 里插入确认读到的光标前文字与粘贴的文字对不上，结论
 - 同一段录音切换用途：`crates/voltip-core/src/dictation/engine/tests/modes.rs@a_take_that_turns_into_another_kind_keeps_every_sample_of_its_one_recording`（假麦克风的样本逐个核对，设备只打开一次，没有 `Cancelled`）、`@turning_a_take_keeps_its_clock_and_the_same_kind_again_says_nothing`、`@only_a_recording_dictation_translation_or_question_turns`、`@a_take_that_typed_a_sentence_stays_a_dictation`、`@the_selection_is_copied_for_a_question_and_forgotten_after_it`、`@a_copy_that_comes_back_after_the_turn_is_dropped`。
 - 翻译：同一文件的 `@regression_a_translation_that_failed_never_types_the_original`、`@the_target_language_can_change_while_the_take_records`、`@a_kept_translation_is_translated_again`。
 - 提问：`@a_question_about_nothing_selected_is_answered_and_the_answer_stays`、`@regression_a_cut_off_replacement_leaves_the_selection_alone`、`@a_question_in_a_terminal_copies_nothing_and_goes_on`；`crates/voltip-refine/src/ask.rs` 与 `client.rs` 的提示词、首行解析和请求。
-- 按键：`crates/voltip-core/src/dictation/activation.rs@a_second_key_is_about_the_run_of_its_own_press`、`@a_second_key_gives_the_waiting_start_its_kind`，`crates/voltip-core/src/mode_keys.rs`，`crates/voltip-core/tests/modes.rs`（真实核心：三种激活方式、主键结束、等待中的开始与它的选区、录音时松开的其他键、互斥、新安装与已有设置）。
+- 按键：`crates/voltip-core/src/dictation/activation.rs@a_second_key_is_about_the_run_of_its_own_press`、`@a_second_key_gives_the_waiting_start_its_kind`，`crates/voltip-core/src/mode_keys.rs`，`crates/voltip-core/tests/modes.rs`（真实核心：三种激活方式、主键结束、等待中的开始与它的选区、录音时松开的其他键、没有 AI 服务时的第二键、互斥、新安装与已有设置）。
 - 兼容：`crates/voltip-core/src/sync/wire.rs@regression_a_phone_that_knows_no_translation_still_reads_the_history`。
 - 壳与契约：桌面 `tests/ipc.rs@a_translation_and_a_question_run_through_the_command_layer`、`@the_translation_question_and_pill_settings_persist_through_the_command_layer`，`tests/cli.rs`；`packages/shared/src/modes.test.ts`、`ipc-contract.test.ts` 的 §39 用例；桌面 `Overlay.test.tsx`，两个手机应用的 `Mirror.test.tsx`。
 

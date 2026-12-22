@@ -331,18 +331,26 @@ describe("one recording, another purpose (docs/dictation.md §39.4)", () => {
     backend.destroy();
   });
 
-  it("without an AI service the page's switch is refused, a second key ends the take with the reason", async () => {
+  it("regression: without an AI service a second key keeps the recording, and says why like the page's switch", async () => {
+    // The key used to end the recording as `ask_unavailable`, and what had been said was gone.
     const { backend, edge, errors } = backendWith({ ...keyless, activation: "hold" });
     await edge({ pressed: true });
     listen();
     await backend.invoke("take_switch_kind", { kind: "translate" });
     expect(errors()).toEqual([MOCK_TRANSLATE_UNAVAILABLE]);
-    expect(backend.peek().dictation).toMatchObject({
-      kind: "dictation",
-      phase: { phase: "listening" },
-    });
-    await edge({ pressed: true, joined: "ask" });
-    expect(backend.peek().dictation.phase).toMatchObject({ code: "ask_unavailable" });
+    const { session } = backend.peek().dictation;
+    for (const joined of ["translate", "ask"] as const) {
+      await edge({ pressed: true, joined });
+      expect(backend.peek().dictation).toMatchObject({
+        session,
+        kind: "dictation",
+        phase: { phase: "listening" },
+      });
+    }
+    expect(errors().slice(1)).toEqual([MOCK_TRANSLATE_UNAVAILABLE, MOCK_ASK_UNAVAILABLE]);
+    await edge({ pressed: false });
+    process();
+    expect(backend.peek().dictation).toMatchObject({ session, phase: { phase: "done" } });
     backend.destroy();
   });
 
@@ -504,10 +512,10 @@ describe("what the takes and their entries are called", () => {
       "Translation failed: the text is too long for the built-in service",
     );
     expect(text("translate", "translate_unavailable", MOCK_TRANSLATE_UNAVAILABLE)).toBe(
-      "翻译需要 AI 服务，请在「AI 模型」页添加并设为当前",
+      "翻译需要 AI 服务，请在「模型与服务」的「AI 模型」页配置",
     );
     expect(text("ask", "ask_unavailable", MOCK_ASK_UNAVAILABLE)).toBe(
-      "提问需要 AI 服务，请在「AI 模型」页添加并设为当前",
+      "提问需要 AI 服务，请在「模型与服务」的「AI 模型」页配置",
     );
     expect(text("ask", "refine", "refine: 没有得到回答")).toBe("未能回答：没有得到回答");
     expect(text("ask", "refine", "refine: 没有得到回答", "en")).toBe(

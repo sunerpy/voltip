@@ -2657,31 +2657,29 @@ impl Runtime {
 
     /// One of the second keys joined `purpose`'s held key (docs/dictation.md §39.4): the recording
     /// this press started goes on as a take of `kind`, a start it left waiting becomes one, and a
-    /// press that began neither says nothing about the take that runs.
+    /// press that began neither says nothing about the take that runs. Without the AI service
+    /// `kind` needs, the recording and the waiting start stay what they were pressed for, and the
+    /// interface is told why, as [`Self::switch_take_kind`] tells it: what was said is kept.
     fn key_joined(&mut self, purpose: TakeKind, kind: TakeKind) -> Result<(), CoreError> {
         if !kind.is_switchable() {
             tracing::warn!(kind = kind.as_str(), "a second key cannot ask for this kind of take");
             return Ok(());
         }
         let phase = self.phase_seen_by(purpose);
-        let joined = self.activation.machine(purpose).joined(kind, phase);
+        let service = self.dictation.check_ai(kind);
+        let joined = self.activation.machine(purpose).joined(if service.is_ok() { kind } else { purpose }, phase);
         tracing::info!(purpose = purpose.as_str(), kind = kind.as_str(), ?joined, "a second key joined the trigger key");
-        if joined != Joined::Run {
-            return Ok(());
-        }
-        match self.retarget(kind, self.second_key_modifiers(kind)) {
-            // The key asked for this kind of take, so the dictation it began is not what it meant:
-            // the take ends and says what is missing, as it does when a chord starts it.
-            Err(e @ (DictationError::TranslateUnavailable(_) | DictationError::AskUnavailable(_))) => {
-                let effects = self.dictation.refuse(&e);
-                self.apply_dictation(effects);
-                Ok(())
-            }
-            Err(e) => {
-                tracing::info!(kind = kind.as_str(), error = %e, "the take stays what it is");
-                Ok(())
-            }
-            Ok(()) => Ok(()),
+        match joined {
+            Joined::Ignored => Ok(()),
+            Joined::Pending => service.map_err(CoreError::from),
+            Joined::Run => match self.retarget(kind, self.second_key_modifiers(kind)) {
+                Err(e @ (DictationError::TranslateUnavailable(_) | DictationError::AskUnavailable(_))) => Err(e.into()),
+                Err(e) => {
+                    tracing::info!(kind = kind.as_str(), error = %e, "the take stays what it is");
+                    Ok(())
+                }
+                Ok(()) => Ok(()),
+            },
         }
     }
 

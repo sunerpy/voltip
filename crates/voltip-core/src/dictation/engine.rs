@@ -814,10 +814,10 @@ struct EditTake {
 pub const EDIT_NEEDS_REFINE: &str = concat!("语音编辑需要 AI 服务，目前尚未配置。请在", crate::engines::models_page!("AI 模型"), "添加并设为当前");
 
 /// The message of a translation refused for want of an LLM (docs/dictation.md §39.2).
-pub const TRANSLATE_NEEDS_AI: &str = "翻译需要 AI 服务，目前尚未配置。请在「AI 模型」页添加并设为当前";
+pub const TRANSLATE_NEEDS_AI: &str = concat!("翻译需要 AI 服务，目前尚未配置。请在", crate::engines::models_page!("AI 模型"), "添加并设为当前");
 
 /// The message of a question refused for want of an LLM (docs/dictation.md §39.3).
-pub const ASK_NEEDS_AI: &str = "提问需要 AI 服务，目前尚未配置。请在「AI 模型」页添加并设为当前";
+pub const ASK_NEEDS_AI: &str = concat!("提问需要 AI 服务，目前尚未配置。请在", crate::engines::models_page!("AI 模型"), "添加并设为当前");
 
 /// The message of a translation the service answered with nothing (docs/dictation.md §39.2).
 const TRANSLATION_EMPTY: &str = "没有得到译文";
@@ -1923,12 +1923,6 @@ impl DictationEngine {
         Ok(out)
     }
 
-    /// End the recording take with `error`, as when a second key asked for a kind that cannot run
-    /// (docs/dictation.md §39.4): the microphone closes, nothing is recognised.
-    pub fn refuse(&mut self, error: &DictationError) -> Vec<Effect> {
-        if matches!(self.status.phase, DictationPhase::Listening { .. }) { self.abort_take(error) } else { Vec::new() }
-    }
-
     /// 边说边输入 typed a sentence, is typing one, or lost its stream after some: the text of this
     /// take is spoken for.
     fn typed_live(&self) -> bool {
@@ -1937,7 +1931,7 @@ impl DictationEngine {
     }
 
     /// The LLM `kind` cannot do without is configured.
-    fn check_ai(&self, kind: TakeKind) -> Result<(), DictationError> {
+    pub(crate) fn check_ai(&self, kind: TakeKind) -> Result<(), DictationError> {
         if self.refiner.is_some() {
             return Ok(());
         }

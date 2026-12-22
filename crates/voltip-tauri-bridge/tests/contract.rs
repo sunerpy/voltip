@@ -733,12 +733,12 @@ fn mode_events() -> Vec<UiEvent> {
         UiEvent::Dictation(status(
             TakeKind::Translate,
             44,
-            failed(FailureCode::TranslateUnavailable, "translate: 翻译需要 AI 服务，目前尚未配置。请在「AI 模型」页添加并设为当前", None),
+            failed(FailureCode::TranslateUnavailable, "translate: 翻译需要 AI 服务，目前尚未配置。请在「模型与服务」的「AI 模型」页添加并设为当前", None),
         )),
         UiEvent::Dictation(status(
             TakeKind::Ask,
             45,
-            failed(FailureCode::AskUnavailable, "ask: 提问需要 AI 服务，目前尚未配置。请在「AI 模型」页添加并设为当前", None),
+            failed(FailureCode::AskUnavailable, "ask: 提问需要 AI 服务，目前尚未配置。请在「模型与服务」的「AI 模型」页添加并设为当前", None),
         )),
         history_event(vec![translated, asked, replaced]),
     ]

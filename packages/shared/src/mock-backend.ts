@@ -41,6 +41,7 @@ import { type RetakeModels, applyRetakeModels } from "./audio-cache";
 import { baseName } from "./imports";
 import { applyEnginePatch } from "./engine-patch";
 import { wholeTakeModelInUse } from "./fallback";
+import { polishNeedsSetup, polishService } from "./polish";
 import {
   type AppRef,
   type ArgsOf,
@@ -1042,9 +1043,9 @@ export const MOCK_ASK_ANSWER =
   "**session assembly** 负责组装一次会话：\n\n- 读取设置和词典\n- 建立录音与识别\n- 交还可用的会话";
 /** The core's texts when no AI service is configured (`DictationError` display, §39.2, §39.3). */
 export const MOCK_TRANSLATE_UNAVAILABLE =
-  "translate: 翻译需要 AI 服务，目前尚未配置。请在「AI 模型」页添加并设为当前";
+  "translate: 翻译需要 AI 服务，目前尚未配置。请在「模型与服务」的「AI 模型」页添加并设为当前";
 export const MOCK_ASK_UNAVAILABLE =
-  "ask: 提问需要 AI 服务，目前尚未配置。请在「AI 模型」页添加并设为当前";
+  "ask: 提问需要 AI 服务，目前尚未配置。请在「模型与服务」的「AI 模型」页添加并设为当前";
 /** Why the recording take cannot become another kind (`engine::switch`, §39.4). */
 export const MOCK_SWITCH_REFUSALS = {
   notListening: "没有正在进行的录音，无法切换用途",
@@ -6641,7 +6642,7 @@ export class MockBackend implements Backend {
 
   /** Why a take of `kind` cannot run for want of an AI service, or `undefined`. */
   private unavailable(kind: TakeKind): { code: DictationFailureCode; message: string } | undefined {
-    if (this.state.engines.refine_ready) return undefined;
+    if (!polishNeedsSetup(polishService(this.state.engines))) return undefined;
     switch (kind) {
       case "edit":
         return { code: "edit_unavailable", message: MOCK_EDIT_UNAVAILABLE };
@@ -6721,15 +6722,12 @@ export class MockBackend implements Backend {
   }
 
   /** A second key joined the held key (§39.4): the recording its press started turns into `kind`.
-   *  Without the AI service it needs, the take ends and says so, as when a chord starts it. */
+   *  Without the AI service it needs the recording goes on as it was, and the page is told why, as
+   *  for its own switch; any other refusal is the key press ignored. */
   private keyJoined(purpose: TakeKind, kind: TakeKind) {
     if (this.heldKey !== purpose || this.takeDriver !== purpose) return;
     const refused = this.switchTake(kind);
-    if (refused?.code === undefined) return;
-    this.clearLiveTimers();
-    this.clearExtraStop();
-    this.emitPhase({ phase: "failed", message: refused.message, code: refused.code });
-    this.dwell(MOCK_DICTATION_DWELL_MS, this.state.dictation.session);
+    if (refused?.code !== undefined) this.emit({ type: "error", message: refused.message });
   }
 
   /** The copy of the selection at the press (§19.2): a selection over the limit ends the take at

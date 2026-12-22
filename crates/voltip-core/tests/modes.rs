@@ -157,6 +157,18 @@ impl Node {
         self.status(|s| s.phase.is_terminal()).await
     }
 
+    /// The reason the interface is given for what a key asked and did not get, which leaves the
+    /// take as it is.
+    async fn refused(&mut self) -> String {
+        self.wait(|e| match e {
+            CoreEvent::Error(why) => Some(Ok(why.clone())),
+            CoreEvent::Dictation(s) if s.phase.is_terminal() => Some(Err(s.clone())),
+            _ => None,
+        })
+        .await
+        .expect("a reason, and no take that ends")
+    }
+
     /// No status arrives for `within`.
     async fn quiet(&mut self, within: Duration, what: &str) {
         let deadline = Instant::now() + within;
@@ -570,9 +582,9 @@ async fn the_interface_switches_a_recording_take() {
     assert_eq!(node.audio.starts(), 1);
 }
 
-/// With no AI service a take the second key asks to turn ends and says what is missing, as the
-/// kind's own key does without opening the microphone. The switch in the interface is refused and
-/// the recording goes on.
+/// With no AI service a translation and a question started by a key of their own end before the
+/// microphone opens and say what is missing. A dictation that is recording goes on: the switch is
+/// refused, from the interface and from the second key alike.
 #[tokio::test]
 async fn without_an_ai_service_the_take_says_what_is_missing() {
     let mut node = Start { llm: false, ..Start::default() }.existing(Activation::Toggle).await;
@@ -589,10 +601,63 @@ async fn without_an_ai_service_the_take_says_what_is_missing() {
     let why = node.answered(CoreCommand::SwitchTakeKind(TRANSLATE)).await.unwrap_err();
     assert!(why.contains("「AI 模型」"), "{why}");
     assert!(matches!(node.ui.dictation.phase, DictationPhase::Listening { .. }) && node.ui.dictation.kind == DICTATE);
-    node.join(ASK).await;
-    let end = node.ended().await;
-    assert!(matches!(end.phase, DictationPhase::Failed { code: FailureCode::AskUnavailable, .. }), "{end:?}");
+    node.join(TRANSLATE).await;
+    assert_eq!(node.refused().await, why, "the second key says the same");
+    assert!(matches!(node.ui.dictation.phase, DictationPhase::Listening { .. }) && node.ui.dictation.kind == DICTATE);
     assert!(node.history.is_empty() && node.injector.injected().is_empty() && node.refiner.calls() == 0);
+}
+
+/// The second key pressed without an AI service used to end the recording as
+/// `translate_unavailable` or `ask_unavailable`, and what had been said was gone. The switch is
+/// refused with the reason, and the dictation goes on to its text: one device open, one session.
+#[tokio::test]
+async fn regression_a_second_key_without_an_ai_service_keeps_the_recording() {
+    for mode in [Activation::Hold, Activation::Toggle, Activation::HoldOrToggle] {
+        for (kind, names) in [(TRANSLATE, "翻译"), (ASK, "提问")] {
+            let what = format!("{mode:?} {kind:?}");
+            let mut node = Start { llm: false, ..Start::default() }.existing(mode).await;
+            node.press(DICTATE).await;
+            node.recording(DICTATE).await;
+            node.join(kind).await;
+            let why = node.refused().await;
+            assert!(why.contains(names) && why.contains("「AI 模型」"), "{what}: {why}");
+            // Long enough for a press of `hold_or_toggle` to count as held.
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            node.release(DICTATE).await;
+            if mode == Activation::Toggle {
+                node.press(DICTATE).await;
+                node.release(DICTATE).await;
+            }
+            let end = node.ended().await;
+            assert!(matches!(&end.phase, DictationPhase::Done { text, refined: false, .. } if text == FAKE_TRANSCRIPT), "{what}: {end:?}");
+            assert_eq!(end.kind, DICTATE, "{what}");
+            node.went_on(&what);
+            assert_eq!((node.audio.starts(), node.injector.injected().len()), (1, 1), "{what}");
+        }
+    }
+}
+
+/// The same for a press that waits for the last take: refused, it starts the dictation it was
+/// pressed for, instead of a take that ends before the microphone opens.
+#[tokio::test]
+async fn regression_a_second_key_without_an_ai_service_leaves_the_waiting_start_a_dictation() {
+    let transcriber = FakeTranscriber::slow(FAKE_TRANSCRIPT, Duration::from_secs(2));
+    let mut node = Start { llm: false, transcriber, ..Start::default() }.existing(Activation::Toggle).await;
+    node.press(DICTATE).await;
+    node.recording(DICTATE).await;
+    node.release(DICTATE).await;
+    node.press(DICTATE).await;
+    node.release(DICTATE).await;
+    node.status(|s| matches!(s.phase, DictationPhase::Processing { .. })).await;
+    node.press(DICTATE).await;
+    node.join(ASK).await;
+    let why = node.refused().await;
+    assert!(why.contains("提问") && why.contains("「AI 模型」"), "{why}");
+    node.release(DICTATE).await;
+    let end = node.ended().await;
+    assert!(matches!(end.phase, DictationPhase::Done { .. }), "{end:?}");
+    let next = node.status(|s| s.session > end.session).await;
+    assert!(next.kind == DICTATE && matches!(next.phase, DictationPhase::Listening { .. }), "{next:?}");
 }
 
 // ---------------- what is kept (§39.2, §39.3) ----------------

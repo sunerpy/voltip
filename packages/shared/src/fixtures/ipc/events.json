@@ -10367,7 +10367,7 @@
     "phase": {
       "phase": "failed",
       "code": "translate_unavailable",
-      "message": "translate: 翻译需要 AI 服务，目前尚未配置。请在「AI 模型」页添加并设为当前"
+      "message": "translate: 翻译需要 AI 服务，目前尚未配置。请在「模型与服务」的「AI 模型」页添加并设为当前"
     },
     "session": 44,
     "kind": "translate",
@@ -10378,7 +10378,7 @@
     "phase": {
       "phase": "failed",
       "code": "ask_unavailable",
-      "message": "ask: 提问需要 AI 服务，目前尚未配置。请在「AI 模型」页添加并设为当前"
+      "message": "ask: 提问需要 AI 服务，目前尚未配置。请在「模型与服务」的「AI 模型」页添加并设为当前"
     },
     "session": 45,
     "kind": "ask",

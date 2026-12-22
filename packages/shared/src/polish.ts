@@ -162,6 +162,12 @@ export function polishNeedsSetup(status: PolishStatus): boolean {
   return status.state === "unconfigured" || status.state === "builtin_retired";
 }
 
+/** Nothing can run a voice edit, a translation or a question, which need an AI service whatever the
+ *  switch of the polish says (docs/dictation.md §19.4, §39). `false` before the core has reported. */
+export function aiServiceMissing(engines: EngineStatus): boolean {
+  return enginesReported(engines) && polishNeedsSetup(polishService(engines));
+}
+
 /** Why a take that asks for the polish would not get it: the service's status while the switch, or
  *  the scene in effect, asks for it and nothing can run it. `undefined` otherwise, and before the
  *  core has reported. */
