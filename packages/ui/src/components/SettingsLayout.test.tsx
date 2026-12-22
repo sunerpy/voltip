@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { PresentationProvider } from "../presentation/PresentationProvider";
 import {
   CardGrid,
   SettingsAdvanced,
@@ -37,9 +38,36 @@ describe("settings layout", () => {
     const section = screen.getByRole("region", { name: "语言" });
     expect(section).toHaveAttribute("data-state", "on");
     expect(section).toHaveTextContent("界面语言");
-    expect(screen.getByRole("heading", { level: 3, name: "语言" })).toHaveClass("eyebrow");
+    expect(screen.getByRole("heading", { level: 3, name: "语言" })).toHaveClass("text-section");
     expect(screen.getByRole("button", { name: "重置" })).toBeInTheDocument();
     expect(screen.getByTestId("pane")).toBeInTheDocument();
+  });
+
+  it("on the phone a section's heading is the small label over its group", () => {
+    render(
+      <PresentationProvider value="touch">
+        <SettingsSection title="语言" />
+      </PresentationProvider>,
+    );
+    expect(screen.getByRole("heading", { level: 3, name: "语言" })).toHaveClass("eyebrow");
+  });
+
+  it("rows sit in a card of their own, and in 更多选项 in its card", () => {
+    render(
+      <>
+        <SettingsRows>
+          <span>直接</span>
+        </SettingsRows>
+        <SettingsAdvanced summary="" data-testid="advanced">
+          <SettingsRows>
+            <span>折叠</span>
+          </SettingsRows>
+        </SettingsAdvanced>
+      </>,
+    );
+    expect(screen.getByText("直接").parentElement).toHaveClass("rounded-inner", "bg-inner");
+    expect(screen.getByTestId("advanced")).toHaveClass("rounded-inner", "bg-inner");
+    expect(screen.getByTestId("advanced").className).toContain("[&_[data-rows]]:border-0");
   });
 
   it("a card grid lays columns out by width", () => {
@@ -90,7 +118,8 @@ describe("settings layout", () => {
     expect(polish).toBe(screen.getByTestId("part-polish"));
     expect(polish).toHaveTextContent("AI 润色开整理成文。");
     expect(screen.getByRole("heading", { level: 3, name: "AI 润色" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 4, name: "预设" })).toHaveClass("eyebrow");
+    // Smaller than the part's own title.
+    expect(screen.getByRole("heading", { level: 4, name: "预设" })).toHaveClass("text-body");
     const scenes = screen.getByTestId("scene-list");
     expect(scenes).toHaveAttribute("data-part", "scenes");
     expect(scenes).toHaveAttribute("data-setting", "scenes");

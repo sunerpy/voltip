@@ -1177,14 +1177,14 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
       within(modelCard("高精度")).getByText("qwen3-asr-1.7b · transcribe.cpp"),
     ).toBeInTheDocument();
     expect(within(modelCard("高精度")).getAllByText("1692.6 MB").length).toBeGreaterThan(0);
-    // The 实时预览 block (设置 › 说话): eyebrow, both switches on, the local model's words
+    // The 实时预览 block (设置 › 说话): its heading, both switches on, the local model's words
     // showing (the model is installed and the built-in service here gives none), one card.
     await user.keyboard("{Escape}");
     await openOptions(user);
     const live = screen.getByTestId("live-preview");
     expect(live).toHaveAttribute("data-state", "showing");
     expect(live).toHaveAttribute("data-source", "local");
-    expect(within(live).getByText("实时预览", { selector: ".eyebrow" })).toBeInTheDocument();
+    expect(within(live).getByRole("heading", { name: "实时预览" })).toBeInTheDocument();
     expect(within(live).getByTestId("live-preview-state")).toHaveTextContent("使用中 · 本地模型");
     expect(within(live).getByRole("switch", { name: "服务商的实时文字" })).toBeChecked();
     expect(within(live).getByRole("switch", { name: "本地模型预览" })).toBeChecked();

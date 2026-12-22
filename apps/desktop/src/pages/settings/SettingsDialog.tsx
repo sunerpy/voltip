@@ -236,7 +236,7 @@ export function SettingsPanel({
           ? "flex h-[min(660px,calc(100vh-48px))] w-[min(1120px,calc(100vw-48px))] overflow-hidden rounded-float bg-surface hairline shadow-win"
           : "flex h-full w-full overflow-hidden bg-surface"
       }>
-      <nav className="flex w-[200px] shrink-0 flex-col border-r border-border bg-nav pb-2">
+      <nav className="flex w-[clamp(200px,12.5rem,224px)] shrink-0 flex-col border-r border-border bg-nav pb-2">
         {/* In its own window the title row and the header drag that window (docs/frontend.md §4). */}
         <div {...drag} className="select-none px-5 pb-2 pt-3.5">
           <h2 id={TITLE_ID} className="text-body font-semibold text-fg">
@@ -272,12 +272,12 @@ export function SettingsPanel({
                   onClick={() => {
                     open(id);
                   }}
-                  className={`flex h-nav w-full items-center rounded-row px-3 text-left text-body font-medium transition-colors ${
+                  className={`flex min-h-nav w-full items-center rounded-row px-3 py-1 text-left text-body font-medium leading-snug transition-colors ${
                     active
                       ? "bg-nav-active text-fg shadow-row"
                       : "text-fg-muted hover:bg-inset hover:text-fg"
                   }`}>
-                  <span className="truncate">{t(`settings.group.${id}`)}</span>
+                  {t(`settings.group.${id}`)}
                 </button>
               </li>
             );

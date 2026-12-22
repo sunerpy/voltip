@@ -85,8 +85,9 @@ const LATIN_TERMS = new Set([
   "settings.json",
 ]);
 
+/** The small labels over a group, the cards' titles and the settings' section headings. */
 function eyebrowTexts(root: ParentNode): string[] {
-  return [...root.querySelectorAll('[class~="eyebrow"], [data-panel-title]')]
+  return [...root.querySelectorAll('[class~="eyebrow"], [data-panel-title], [data-section-title]')]
     .map((el) => (el.textContent ?? "").trim())
     .filter((text) => text.length > 0 && text !== "·");
 }
@@ -368,7 +369,7 @@ describe("locale", () => {
         screen.getByTestId("speech-options-link").click();
       });
       const live = await screen.findByTestId("live-preview");
-      expect(within(live).getByText("Live preview", { selector: ".eyebrow" })).toBeInTheDocument();
+      expect(within(live).getByRole("heading", { name: "Live preview" })).toBeInTheDocument();
       expect(within(live).getByTestId("live-preview-state")).toHaveTextContent(
         "In use · Local model",
       );

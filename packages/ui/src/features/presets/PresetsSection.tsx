@@ -90,7 +90,7 @@ export function PresetsSection() {
         </span>
       }>
       <div className="flex flex-col gap-2">
-        <h4 className="text-body font-medium text-fg">{t("presets.section.builtin")}</h4>
+        <h5 className="text-aux font-medium text-fg-muted">{t("presets.section.builtin")}</h5>
         <CardGrid role="listbox" aria-label={t("presets.section.builtin")} min={260}>
           {BUILTIN_PRESETS.map((id) => (
             <OptionCard
@@ -124,7 +124,7 @@ export function PresetsSection() {
 
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-3">
-          <h4 className="text-body font-medium text-fg">{t("presets.section.custom")}</h4>
+          <h5 className="text-aux font-medium text-fg-muted">{t("presets.section.custom")}</h5>
           <Button
             size="sm"
             variant="outline"

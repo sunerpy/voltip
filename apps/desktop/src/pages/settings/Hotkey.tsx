@@ -668,7 +668,7 @@ export function ActivationCards() {
           </OptionCard>
         ))}
       </CardGrid>
-      <div className="mono text-caption text-fg-subtle" data-testid="activation-hint">
+      <div className="text-caption text-fg-subtle" data-testid="activation-hint">
         {activationHint(activation, hotkey, locale)}
       </div>
     </SettingsSection>

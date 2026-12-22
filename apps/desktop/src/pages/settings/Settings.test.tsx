@@ -536,11 +536,15 @@ describe("Settings · 对话框", () => {
   it("regression: the settings dialog is fluid (no fixed 640 px column)", async () => {
     renderApp({ path: "/settings/appearance" });
     const dialog = await screen.findByRole("dialog", { name: "设置" });
-    // Plan 1.6 (user feedback 2026-09-29): wider, so help text fits on one line.
+    // Wide enough for the help text to fit on one line.
     expect(dialog.className).toMatch(/w-\[min\(1120px,calc\(100vw-48px\)\)\]/);
     expect(dialog.className).toMatch(/h-\[min\(660px,calc\(100vh-48px\)\)\]/);
     const nav = within(dialog).getByRole("tablist", { name: "设置分组" }).closest("nav");
-    expect(nav?.className).toMatch(/w-\[200px\]/);
+    // 200 px, a little more with large text; a long group name wraps instead of being cut.
+    expect(nav?.className).toMatch(/w-\[clamp\(200px,12\.5rem,224px\)\]/);
+    for (const tab of within(dialog).getAllByRole("tab")) {
+      expect(tab.outerHTML).not.toContain("truncate");
+    }
     const content = within(dialog).getByTestId("settings-content");
     expect(content.className).toMatch(/min-h-0 overflow-auto p-6|min-h-0 flex-1 overflow-auto p-6/);
     const fixed = [content, ...content.querySelectorAll("*")].filter((el) =>

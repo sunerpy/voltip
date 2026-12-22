@@ -1,6 +1,7 @@
 import { type ReactNode, createContext, useContext, useId, useState } from "react";
 import { cx } from "../cx";
 import { useT } from "../i18n/I18nProvider";
+import { usePresentation } from "../presentation/PresentationProvider";
 import { Icon } from "./Icon";
 import { LampText, type LampTextProps } from "./LampText";
 
@@ -17,7 +18,7 @@ export interface SettingsPaneProps {
 }
 
 /** One settings page: title + lede, then its sections 24 px apart, or its parts (`SettingsPart`)
- *  40 px apart. Every pane uses it, so titles, spacing and section rhythm are the same everywhere. */
+ *  36 px apart. Every pane uses it, so titles, spacing and section rhythm are the same everywhere. */
 export function SettingsPane({
   title,
   lede,
@@ -28,11 +29,7 @@ export function SettingsPane({
 }: SettingsPaneProps) {
   return (
     <div
-      className={cx(
-        // Rows that open a page sit right under the frame's own line, without a second one.
-        "flex flex-col gap-6 has-[>[data-part]]:gap-10 [&>[data-rows]:first-child]:-mt-3 [&>[data-rows]:first-child]:border-t-0",
-        className,
-      )}
+      className={cx("flex flex-col gap-6 has-[>[data-part]]:gap-9", className)}
       data-testid={rest["data-testid"]}>
       {(title !== undefined || lede !== undefined || actions !== undefined) && (
         <header className="flex items-start justify-between gap-4">
@@ -105,7 +102,7 @@ export function SettingsPart({
 }
 
 export interface SettingsSectionProps {
-  /** Section label (rendered in the eyebrow style). */
+  /** What the section is about. */
   title: ReactNode;
   /** A sentence under the label. */
   description?: ReactNode;
@@ -120,8 +117,9 @@ export interface SettingsSectionProps {
   data?: Readonly<Record<`data-${string}`, string | undefined>>;
 }
 
-/** A labelled block inside a pane: eyebrow label + aside, optional description, content 12 px below.
- *  The label is a real heading, so screen readers can jump between sections. */
+/** A labelled block inside a pane: heading + aside, optional description, content 12 px below. The
+ *  heading is a real one, so screen readers can jump between sections; inside a part it is smaller
+ *  than the part's. On the phone it is the small label over a group. */
 export function SettingsSection({
   title,
   description,
@@ -133,7 +131,9 @@ export function SettingsSection({
   ...rest
 }: SettingsSectionProps) {
   const headingId = useId();
-  const Heading = useContext(InPart) ? "h4" : "h3";
+  const inPart = useContext(InPart);
+  const touch = usePresentation() === "touch";
+  const Heading = inPart ? "h4" : "h3";
   return (
     <section
       aria-labelledby={headingId}
@@ -142,7 +142,12 @@ export function SettingsSection({
       data-setting={anchor}
       {...data}>
       <div className="flex min-h-5 items-center justify-between gap-3">
-        <Heading id={headingId} className="eyebrow">
+        <Heading
+          id={headingId}
+          data-section-title=""
+          className={
+            touch ? "eyebrow" : cx("font-semibold text-fg", inPart ? "text-body" : "text-section")
+          }>
           {title}
         </Heading>
         {aside !== undefined && (
@@ -157,10 +162,10 @@ export function SettingsSection({
   );
 }
 
-/** The hairline-topped list `StatusRow`s sit in. */
+/** The card a list of `StatusRow`s sits in; inside 更多选项 the rows are part of its card. */
 export function SettingsRows({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div data-rows className={cx("border-t border-border", className)}>
+    <div data-rows className={cx("rounded-inner border border-line bg-inner px-4", className)}>
       {children}
     </div>
   );
@@ -220,7 +225,7 @@ export function SettingsAdvanced({
       onToggle={(e) => {
         setOpen(e.currentTarget.open);
       }}
-      className="group border-t border-border"
+      className="group rounded-inner border border-line bg-inner px-4 [&_[data-rows]]:rounded-none [&_[data-rows]]:border-0 [&_[data-rows]]:bg-transparent [&_[data-rows]]:px-0"
       data-testid={rest["data-testid"]}>
       <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-control py-2 select-none [&::-webkit-details-marker]:hidden">
         <Icon
@@ -235,7 +240,9 @@ export function SettingsAdvanced({
           </span>
         )}
       </summary>
-      <div className="flex flex-col gap-6 pb-2">{children}</div>
+      <div className="flex flex-col gap-6 border-t border-border pb-2 [&>:not([data-rows]):first-child]:pt-4">
+        {children}
+      </div>
     </details>
   );
 }

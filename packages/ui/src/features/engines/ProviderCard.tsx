@@ -149,7 +149,7 @@ export function ProviderCards({
   const open = providers.find((p) => p.id === openId);
   return (
     <>
-      <CardGrid min={280} role="list" aria-label={label} className="gap-3">
+      <CardGrid min={280} role="list" aria-label={label} className="gap-4">
         {providers.map((p) => (
           <div role="listitem" key={p.id} className="flex min-w-0">
             <ProviderTile
@@ -181,9 +181,8 @@ export function ProviderCards({
   );
 }
 
-/** The provider's icon on a block: a soft accent one for the provider in use, never a solid one
- *  (user feedback 2026-10-10 on the drafts). A vendor shows its own mark in its own colours (user
- *  request 2026-10-12); the built-in, on-device and custom providers keep the app's icons. */
+/** The provider's icon on a block: a soft accent one for the provider in use, never a solid one. A
+ *  vendor shows its own mark in its own colours; the built-in, on-device and custom providers keep the app's icons. */
 function ProviderIcon({ id, active }: { id: ProviderId; active: boolean }) {
   const mark = hasProviderMark(id);
   return (
@@ -277,7 +276,7 @@ function ProviderTile({
         "relative flex min-w-0 flex-1 flex-col gap-3 rounded-inner border p-4 transition-colors",
         service.active
           ? "border-accent/40 bg-accent-soft/40"
-          : "border-border bg-surface hover:border-fg-subtle",
+          : "border-line bg-inner hover:border-fg-subtle",
         open && "inset-ring-2 inset-ring-accent",
       )}>
       <div className="flex items-start gap-3">
@@ -308,7 +307,10 @@ function ProviderTile({
           <StateBadges service={service} />
         </span>
       </div>
-      <div className="flex items-end gap-3 border-t border-border pt-3">
+      <div className="mt-auto flex flex-wrap items-end gap-x-3 gap-y-2 border-t border-border pt-3">
+        {/* The day's use on a line of its own: beside the model it left the model's name three
+            letters. */}
+        {provider.id === "builtin" && state.usage.builtin && <TileUsage kind={kind} />}
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="text-caption leading-normal text-fg-subtle">
             {t("engines.field.model")}
@@ -322,7 +324,6 @@ function ProviderTile({
             {model.length > 0 ? model : "—"}
           </span>
         </div>
-        {provider.id === "builtin" && state.usage.builtin && <TileUsage kind={kind} />}
         {service.active ? (
           <span className="shrink-0 text-aux leading-7 font-medium text-accent-text">
             {t("engines.isCurrent")}
@@ -348,15 +349,15 @@ function ProviderTile({
   );
 }
 
-/** The built-in service's card: today's use on one line (board 12), once the service reported. */
+/** The built-in service's card: today's use on one line, once the service reported. */
 function TileUsage({ kind }: { kind: ServiceKind }) {
   const usage = useServiceUsage(kind);
   if (usage.tone === "pending") return null;
   return (
     <UsageInline
       usage={usage}
-      barWidth={40}
-      className="mb-1 max-w-[55%] shrink"
+      barWidth={56}
+      className="w-full justify-between"
       data-testid={`provider-${kind}-usage`}
     />
   );
