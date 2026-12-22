@@ -714,7 +714,7 @@ export function Rules({ compose = false }: RulesProps) {
             {draft?.id === undefined && editor}
             {rules.length === 0 ? (
               <EmptyState
-                icon="sparkles"
+                icon="sliders"
                 title={t("rules.empty.title")}
                 actions={
                   <Button size="sm" variant="primary" onClick={startNew}>

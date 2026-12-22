@@ -64,7 +64,7 @@ export function RefineNote({
       {onRetry !== undefined && (
         <Button
           size="sm"
-          icon="wand"
+          icon="sparkles"
           disabled={retrying}
           data-testid="history-refine-retry"
           onClick={onRetry}>

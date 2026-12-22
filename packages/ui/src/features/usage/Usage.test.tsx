@@ -4,6 +4,7 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { BackendProvider, useUiState } from "../../backend/BackendProvider";
+import { FUNCTION_ICONS } from "../../components/FunctionIcon";
 import { Sidebar } from "../../components/Sidebar";
 import { I18nProvider } from "../../i18n/I18nProvider";
 import { ProviderCards } from "../engines/ProviderCard";
@@ -139,6 +140,26 @@ describe("UsageMeter", () => {
     expect(onRetry).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId("pending")).toHaveTextContent("正在获取用量…");
     expect(within(screen.getByTestId("pending")).queryByTestId("usage-retry")).toBeNull();
+  });
+
+  it("regression: the AI polish has the icon and colour it has everywhere else", () => {
+    shell(
+      new MockBackend(),
+      <>
+        <UsageMeter usage={usage({ kind: "llm" })} data-testid="llm" />
+        <UsageMeter usage={usage({})} data-testid="asr" />
+        <UsageMeter
+          usage={usage({ kind: "llm", tone: "out", used: 100, limit: 100, left: 0, share: 1 })}
+          data-testid="out"
+        />
+      </>,
+    );
+    const icon = (id: string) => screen.getByTestId(id).querySelector("svg");
+    expect(icon("llm")).toHaveAttribute("data-icon", FUNCTION_ICONS.polish);
+    expect(icon("llm")).toHaveClass("text-fn-polish-icon");
+    expect(icon("asr")).toHaveClass("text-fn-talk-icon");
+    // Used up is red, whichever service it is.
+    expect(icon("out")).toHaveClass("text-danger");
   });
 
   it("reads the backend's day for a service", async () => {

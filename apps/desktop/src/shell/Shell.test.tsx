@@ -729,7 +729,8 @@ describe("Shell", () => {
 
     // The 润色 toggle is icon + short label + lamp and really toggles the LLM pass through the core.
     const toggle = within(bar).getByTestId("polish-toggle");
-    expect(toggle.querySelector("svg[data-icon='wand']")).toBeInTheDocument();
+    expect(toggle.querySelector("svg")).toHaveAttribute("data-icon", "sparkles");
+    expect(toggle.querySelector("svg")).toHaveClass("text-fn-polish-icon");
     expect(toggle.textContent).toBe("AI 润色");
     expect(toggle).toHaveAttribute("aria-pressed", "true");
     expect(toggle).toHaveAttribute("title", "AI 润色 · 已开启 · 点击关闭");
@@ -791,7 +792,7 @@ describe("Shell", () => {
     const label = within(toggle).getByTestId("polish-toggle-label");
     expect(label).toHaveTextContent("AI 润色");
     expect(label).toHaveClass("text-body");
-    // Icon, then label, then lamp: the words sit between the wand and the status dot.
+    // Icon, then label, then lamp: the words sit between the icon and the status dot.
     const children = [...toggle.children];
     expect(children[0]?.tagName.toLowerCase()).toBe("svg");
     expect(children[1]).toBe(label);

@@ -52,7 +52,7 @@ export function SelectionToolbar({ rect, block, onDictionary, onRule }: Selectio
         />
         <span aria-hidden className="mx-0.5 h-[18px] w-px bg-border" />
         <ToolbarButton
-          icon="sparkles"
+          icon="sliders"
           label={t("history.fix.toolbar.rule")}
           shortcut="R"
           onClick={onRule}

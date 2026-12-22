@@ -19,6 +19,7 @@ import {
   audioAmount,
 } from "@voltip/shared";
 import { useBackend, useUiState } from "../../backend/BackendProvider";
+import { FUNCTION_ICONS } from "../../components/FunctionIcon";
 import { Icon, type IconName } from "../../components/Icon";
 import { cx } from "../../cx";
 import { useNow } from "../../hooks/useNow";
@@ -45,8 +46,15 @@ export const USAGE_TEXT_TONE: Readonly<Record<UsageTone, string>> = {
   pending: "text-fg-subtle",
 };
 
-/** The icon of each service. */
-export const USAGE_ICON: Readonly<Record<ServiceKind, IconName>> = { asr: "wave", llm: "wand" };
+/** The icon of each service, the AI polish's the one it has everywhere, and its colour. */
+export const USAGE_ICON: Readonly<Record<ServiceKind, IconName>> = {
+  asr: "wave",
+  llm: FUNCTION_ICONS.polish,
+};
+export const USAGE_ICON_TONE: Readonly<Record<ServiceKind, string>> = {
+  asr: "text-fn-talk-icon",
+  llm: "text-fn-polish-icon",
+};
 
 /** The current time in milliseconds, refreshed every 30 s (`useNow`). */
 export function useUsageNow(): number {
@@ -190,7 +198,10 @@ export function UsageMeter({ usage, onRetry, className, "data-testid": testId }:
         <Icon
           name={USAGE_ICON[usage.kind]}
           size={16}
-          className={cx("shrink-0", usage.tone === "out" ? "text-danger" : "text-fg-muted")}
+          className={cx(
+            "shrink-0",
+            usage.tone === "out" ? "text-danger" : USAGE_ICON_TONE[usage.kind],
+          )}
         />
         <span className="min-w-0 flex-1 truncate text-body font-medium text-fg">{title}</span>
         {status !== undefined && (

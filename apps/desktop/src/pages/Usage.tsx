@@ -18,6 +18,7 @@ import {
   Icon,
   ProviderMark,
   USAGE_ICON,
+  USAGE_ICON_TONE,
   USAGE_TEXT_TONE,
   UsageBar,
   UsageShares,
@@ -117,7 +118,7 @@ function ServiceCard({ kind }: { kind: ServiceKind }) {
         <Icon
           name={USAGE_ICON[kind]}
           size={16}
-          className={cx("shrink-0", usage.tone === "out" ? "text-danger" : "text-accent")}
+          className={cx("shrink-0", usage.tone === "out" ? "text-danger" : USAGE_ICON_TONE[kind])}
         />
         <h2 className="min-w-0 flex-1 truncate text-body font-medium text-fg">{title}</h2>
         {inUse && model.length > 0 && (

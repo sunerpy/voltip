@@ -325,7 +325,7 @@ export function QuickFixCard({
       <p
         className="mt-1 flex items-center gap-1 text-caption font-medium text-accent-text"
         data-testid="fix-term-from">
-        <Icon name={prefill.termFrom === "polish" ? "wand" : "check"} size={12} />
+        <Icon name={prefill.termFrom === "polish" ? "sparkles" : "check"} size={12} />
         {prefill.termFrom === "polish"
           ? t("history.fix.card.fromPolish")
           : t("history.fix.card.fromRaw")}

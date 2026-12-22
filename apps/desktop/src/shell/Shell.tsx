@@ -83,7 +83,7 @@ export function PolishToggle({ className }: { className?: string }) {
           void backend.invoke("settings_patch_engines", { patch: { refine_enabled: !on } });
         }}
         className="inline-flex h-9 items-center gap-2 rounded-pill px-2 text-fg-muted transition-colors hover:bg-inset hover:text-fg">
-        <Icon name="wand" size={18} className={on ? "text-primary" : "text-fg-subtle"} />
+        <Icon name="sparkles" size={18} className={on ? "text-fn-polish-icon" : "text-fg-subtle"} />
         <span
           data-testid="polish-toggle-label"
           className={cx(

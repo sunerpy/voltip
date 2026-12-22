@@ -233,6 +233,10 @@ describe("History detail · quick fix (docs/dictation.md section 16.9)", () => {
     expect(term).toHaveValue("Voltip");
     expect(term).toHaveFocus();
     expect(within(dialog).getByTestId("fix-term-from")).toHaveTextContent("来自润色结果");
+    expect(within(dialog).getByTestId("fix-term-from").querySelector("svg")).toHaveAttribute(
+      "data-icon",
+      "sparkles",
+    );
     // The words stay selected while the focus is in the card.
     expect(
       screen.getByTestId("entry-text").querySelector("[data-fix-highlight]"),
@@ -316,6 +320,10 @@ describe("History detail · quick fix (docs/dictation.md section 16.9)", () => {
     selectWord("非书");
     const toolbar = screen.getByRole("toolbar", { name: "选中文字的操作" });
     expect(within(toolbar).getByRole("button", { name: "加入词典" })).toBeEnabled();
+    // A rule has the icon of the rules page; the sparkles are the AI polish.
+    expect(
+      within(toolbar).getByRole("button", { name: "新建规则" }).querySelector("svg"),
+    ).toHaveAttribute("data-icon", "sliders");
     expect(within(toolbar).getByRole("button", { name: "新建规则" })).toHaveAttribute(
       "aria-keyshortcuts",
       "R",
