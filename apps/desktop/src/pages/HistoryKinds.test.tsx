@@ -311,6 +311,33 @@ describe("translations and questions in the history", () => {
     expect(screen.getByText("润色 900 ms")).toBeInTheDocument();
   });
 
+  // A question's timeline ended with 「写入 0 ms」 and its button read 「再次粘贴」: the answer was
+  // shown, no window received it.
+  it("regression: an answer that was only shown has no writing step and was not pasted before", async () => {
+    const all = rows(Date.now()).map((entry) => ({
+      ...entry,
+      timing: {
+        pressed_at: entry.at_ms - 1300,
+        tail_ms: 0,
+        asr_ms: 380,
+        refine_ms: 900,
+        insert_ms: entry.outcome.kind === "answered" ? 0 : 20,
+        done_ms: 1300,
+      },
+    }));
+    const { open } = await openHistory({}, all);
+    const foot = () => within(screen.getByTestId("history-detail-actions"));
+    await open("question");
+    expect(screen.getByTestId("history-timeline")).toHaveTextContent("回答 900 ms");
+    expect(screen.getByTestId("history-timeline")).not.toHaveTextContent("写入");
+    expect(foot().getByRole("button", { name: "粘贴到上一个窗口" })).toBeInTheDocument();
+    expect(foot().queryByRole("button", { name: "再次粘贴" })).toBeNull();
+    // An answer that took the selection's place was written, and can be written again.
+    await open("replaced");
+    expect(screen.getByTestId("history-timeline")).toHaveTextContent("写入 20 ms");
+    expect(foot().getByRole("button", { name: "再次粘贴" })).toBeInTheDocument();
+  });
+
   it("an answer is read with its formatting and its links open in the browser; 复制 takes it as it was written", async () => {
     const text =
       "**8080 端口被占用了**\n- 查出占用的程序：`lsof -i :8080`\n- 见 [文档](https://example.com/a)";

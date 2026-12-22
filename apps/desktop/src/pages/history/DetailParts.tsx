@@ -185,8 +185,19 @@ const BAR = "mt-2 flex h-3 w-full gap-0.5 overflow-hidden rounded-pill bg-inset"
 
 /** 时间线 (docs/dictation.md §30.1): where a take's time went, from the key press (or a 重新识别's
  *  start) to the result, as a bar and the steps' milliseconds. */
-function Timeline({ timing, work, t }: { timing: TakeTiming; work: LlmWork; t: TFunction }) {
-  const steps = timelineSteps(timing);
+function Timeline({
+  timing,
+  work,
+  answered,
+  t,
+}: {
+  timing: TakeTiming;
+  work: LlmWork;
+  /** The answer was shown and written nowhere: there is no writing step. */
+  answered: boolean;
+  t: TFunction;
+}) {
+  const steps = timelineSteps(timing).filter((step) => !(answered && step.key === "insert"));
   const span = Math.max(
     timing.done_ms,
     steps.reduce((sum, step) => sum + step.ms, 0),
@@ -233,7 +244,15 @@ function Timeline({ timing, work, t }: { timing: TakeTiming; work: LlmWork; t: T
 export function TimingBar({ entry, t }: { entry: HistoryEntry; t: TFunction }) {
   // docs/dictation.md §30.1: a take that recorded its timing shows the whole timeline.
   const work = llmWork(entry.kind);
-  if (entry.timing !== undefined) return <Timeline timing={entry.timing} work={work} t={t} />;
+  if (entry.timing !== undefined)
+    return (
+      <Timeline
+        timing={entry.timing}
+        work={work}
+        answered={entry.outcome.kind === "answered"}
+        t={t}
+      />
+    );
   const asr = entry.asr_ms;
   const refine = entry.refine_ms ?? 0;
   const total = asr + refine;

@@ -889,7 +889,8 @@ export function HistoryDetail({
               setPasting(false);
             });
           }}>
-          {t("home.recent.pasteAgain")}
+          {/* An answer was shown only: it goes into a window for the first time. */}
+          {t(entry.outcome.kind === "answered" ? "home.recent.paste" : "home.recent.pasteAgain")}
         </Button>
         <Button size="sm" onClick={onCopy}>
           {t("common.copy")}
