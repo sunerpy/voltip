@@ -55,17 +55,19 @@ import {
   siteOf,
   siteUrl,
   switchProvider,
+  missingField,
+  type MissingField,
   localeFormat,
 } from "@voltip/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ScrollView, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { Icon, Text, TouchableRipple } from "react-native-paper";
 
 import { useBackend, useUiState } from "../backend/BackendProvider";
 import { useI18n } from "../backend/i18n";
 import { useWriting } from "../hooks/useWriting";
-import { useShell } from "../shell";
+import { type ToastAction, useShell } from "../shell";
 import { ActionButton, Button } from "../ui/Button";
 import { ConfirmSheet } from "../ui/ConfirmSheet";
 import {
@@ -325,8 +327,8 @@ function useSheetWrites(open: boolean) {
   };
   /** The sheet did what it was opened for: it closes (unless it is closed already), and the page
    *  says so. */
-  const finish = (text: string, close: () => void) => {
-    shell.toast(text);
+  const finish = (text: string, close: () => void, action?: ToastAction) => {
+    shell.toast(text, "neutral", action);
     if (shown.current) close();
   };
   return { busy, write, note, setNote, say, finish };
@@ -352,11 +354,34 @@ function SheetNote({ note, at }: { note: WriteNote | undefined; at: WriteNote["a
   );
 }
 
-/** The providers of one service (docs/dictation.md §3) as cards two to a row (user decision
- *  2026-10-10, Penpot 「Voltip 服务商设置」): each names the provider, whether it can run and the
- *  model in effect; a tap opens its settings in a sheet from the bottom, and so does `link`, the
- *  page's route naming a provider (one that is not listed opens nothing). The on-device provider
- *  is never listed: a phone has no local models. */
+/** 撤销 on the message after a switch: back to the provider `kind` was served by when the page last
+ *  drew it. Absent when that was `provider` itself, or nobody. */
+function useUndoSwitch(provider: ProviderId, kind: ServiceKind): ToastAction | undefined {
+  const { backend } = useBackend();
+  const shell = useShell();
+  const { t } = useI18n();
+  const { asr_provider: asr, llm_provider: llm } = useUiState().engines;
+  const before = kind === "asr" ? asr : llm;
+  if (before === undefined || before === provider) return undefined;
+  return {
+    label: t("engines.undo"),
+    onPress: () => {
+      void switchProvider(backend, kind, before).then((result) => {
+        shell.toast(
+          saveResultText(result, { provider: before, mode: "use" }, t),
+          result.ok ? "neutral" : "danger",
+        );
+      });
+    },
+  };
+}
+
+/** The providers of one service (docs/dictation.md §3) as cards two to a row: each names the
+ *  provider, whether it can run and the model in effect, with 设为当前 to switch to it. One that
+ *  lacks its key, address or model is never switched to: its card has 填写密钥 (or what else is
+ *  missing) instead, which opens its settings on that field. A tap on a card opens its settings in
+ *  a sheet from the bottom, and so does `link`, the page's route naming a provider (one that is not
+ *  listed opens nothing). The on-device provider is never listed: a phone has no local models. */
 export function ProviderCards({
   kind,
   providers,
@@ -372,10 +397,13 @@ export function ProviderCards({
   const [openId, setOpenId] = useState<ProviderId | undefined>(undefined);
   // The provider the sheet shows: it stays while the sheet slides away, and each opening is a
   // fresh form.
-  const [shown, setShown] = useState<{ id: ProviderId; opening: number } | undefined>(undefined);
-  const openSheet = (id: ProviderId) => {
+  const [shown, setShown] = useState<
+    { id: ProviderId; opening: number; filling: boolean } | undefined
+  >(undefined);
+  // `filling`: on what the provider lacks. A link and 填写… ask for that, a tap on the card does not.
+  const openSheet = (id: ProviderId, filling: boolean) => {
     setOpenId(id);
-    setShown((prev) => ({ id, opening: (prev?.opening ?? 0) + 1 }));
+    setShown((prev) => ({ id, filling, opening: (prev?.opening ?? 0) + 1 }));
   };
   const close = useCallback(() => {
     setOpenId(undefined);
@@ -384,7 +412,7 @@ export function ProviderCards({
   if (link !== followed) {
     setFollowed(link);
     const linked = providers.find((p) => p.id === link?.provider);
-    if (linked !== undefined) openSheet(linked.id);
+    if (linked !== undefined) openSheet(linked.id, true);
   }
   const rows: ProviderStatus[][] = [];
   for (let at = 0; at < providers.length; at += 2) rows.push(providers.slice(at, at + 2));
@@ -399,8 +427,8 @@ export function ProviderCards({
               provider={p}
               kind={kind}
               open={p.id === openId}
-              onOpen={() => {
-                openSheet(p.id);
+              onOpen={(filling) => {
+                openSheet(p.id, filling);
               }}
             />
           ))}
@@ -413,6 +441,7 @@ export function ProviderCards({
           provider={provider}
           kind={kind}
           open={openId !== undefined}
+          focus={shown.filling ? missingField(provider[kind]) : undefined}
           onClose={close}
         />
       )}
@@ -420,6 +449,7 @@ export function ProviderCards({
   );
 }
 
+/** One card: the whole card opens the sheet, and under it is its action. */
 function ProviderTile({
   provider,
   kind,
@@ -429,10 +459,14 @@ function ProviderTile({
   provider: ProviderStatus;
   kind: ServiceKind;
   open: boolean;
-  onOpen: () => void;
+  onOpen: (filling: boolean) => void;
 }) {
   const theme = useAppTheme();
   const { t } = useI18n();
+  const { backend } = useBackend();
+  const shell = useShell();
+  const undo = useUndoSwitch(provider.id, kind);
+  const { busy, write } = useWriting<"use">();
   const service = provider[kind];
   if (service === undefined) return null;
   const name = t(`engines.provider.${provider.id}`);
@@ -447,6 +481,21 @@ function ProviderTile({
   // docs/dictation.md §3.15: what its recognition models can do, before the card is opened. The
   // phone shows no live preview.
   const abilities = kind === "asr" ? asrCardAbilities(provider, false, t) : [];
+  const missing = missingField(service);
+  // The action takes the foot of the card, as wide as it.
+  const foot = {
+    borderRadius: 0,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: theme.colors.outlineVariant,
+    paddingHorizontal: 8,
+  };
+  const use = async () => {
+    const result = await write("use", () => switchProvider(backend, kind, provider.id));
+    if (result === undefined) return;
+    const text = saveResultText(result, { provider: provider.id, mode: "use" }, t);
+    if (result.ok) shell.toast(text, "neutral", undo);
+    else shell.toast(text, "danger");
+  };
   return (
     <View
       testID={`provider-${kind}-${provider.id}`}
@@ -465,7 +514,9 @@ function ProviderTile({
         overflow: "hidden",
       }}>
       <TouchableRipple
-        onPress={onOpen}
+        onPress={() => {
+          onOpen(false);
+        }}
         accessibilityRole="button"
         accessibilityLabel={name}
         accessibilityHint={status}
@@ -505,6 +556,29 @@ function ProviderTile({
           </Mono>
         </View>
       </TouchableRipple>
+      {missing !== undefined ? (
+        <ActionButton
+          mode="text"
+          style={foot}
+          testID={`provider-${kind}-${provider.id}-fill`}
+          onPress={() => {
+            onOpen(true);
+          }}>
+          {t(`engines.fill.${missing}`)}
+        </ActionButton>
+      ) : (
+        !service.active &&
+        service.issue === undefined && (
+          <ActionButton
+            mode="text"
+            style={foot}
+            testID={`provider-${kind}-${provider.id}-use`}
+            busy={busy !== undefined}
+            onPress={() => void use()}>
+            {t("engines.setCurrent")}
+          </ActionButton>
+        )
+      )}
     </View>
   );
 }
@@ -606,11 +680,14 @@ function ProviderSheet({
   provider,
   kind,
   open,
+  focus,
   onClose,
 }: {
   provider: ProviderStatus;
   kind: ServiceKind;
   open: boolean;
+  /** The field the sheet was opened to fill in. */
+  focus: MissingField | undefined;
   onClose: () => void;
 }) {
   const { t } = useI18n();
@@ -666,6 +743,7 @@ function ProviderSheet({
             kind={kind}
             service={service}
             open={open}
+            focus={focus}
             onClose={onClose}
           />
         )}
@@ -688,6 +766,7 @@ function BuiltinBody({ provider, kind, service, open, onClose }: SheetBody) {
   const { t } = useI18n();
   const probe = useProviderProbe(provider.id, kind);
   const { busy, write, note, setNote, say, finish } = useSheetWrites(open);
+  const undo = useUndoSwitch(provider.id, kind);
   // The build may offer several models (user request 2026-10-08); the first is its default, kept
   // as no choice at all so that a newer build's default follows.
   const choose = async (model: string) => {
@@ -712,7 +791,7 @@ function BuiltinBody({ provider, kind, service, open, onClose }: SheetBody) {
     const result = await write("use", () => switchProvider(backend, kind, provider.id));
     if (result === undefined) return;
     const text = saveResultText(result, { provider: provider.id, mode: "use" }, t);
-    if (result.ok) finish(text, onClose);
+    if (result.ok) finish(text, onClose, undo);
     else say({ at: "form", tone: "danger", text });
   };
   return (
@@ -755,7 +834,14 @@ function BuiltinBody({ provider, kind, service, open, onClose }: SheetBody) {
 /** The form of every provider but the built-in one (docs/dictation.md §3.19). A button writes the
  *  key first and the settings second, says so and closes the sheet once both are written; what
  *  failed stays on the form, with what was typed and what was saved. */
-function ProviderForm({ provider, kind, service, open, onClose }: SheetBody) {
+function ProviderForm({
+  provider,
+  kind,
+  service,
+  open,
+  focus,
+  onClose,
+}: SheetBody & { focus: MissingField | undefined }) {
   const theme = useAppTheme();
   const { backend } = useBackend();
   const { t, locale } = useI18n();
@@ -771,6 +857,9 @@ function ProviderForm({ provider, kind, service, open, onClose }: SheetBody) {
   const [chatOpen, setChatOpen] = useState(false);
   const chat = chatDraft(state.settings.engines, provider, kind, draft);
   const { busy, write, note, setNote, say, finish } = useSheetWrites(open);
+  const undo = useUndoSwitch(provider.id, kind);
+  // The keyboard comes up with the sheet: what the field needs is then the first thing to do.
+  const [first] = useState(focus);
   const setDraft = (next: ProviderDraft) => {
     updateDraft(next);
     setNote(undefined);
@@ -821,7 +910,7 @@ function ProviderForm({ provider, kind, service, open, onClose }: SheetBody) {
     }
     // The list for the endpoint and key just saved.
     refreshModels();
-    finish(text, onClose);
+    finish(text, onClose, mode === "save" ? undefined : undo);
   };
   // docs/dictation.md §3.2: the vendor's other service may run on the same key.
   const elsewhere = otherKeyUse(state.engines, provider.id, kind);
@@ -924,6 +1013,7 @@ function ProviderForm({ provider, kind, service, open, onClose }: SheetBody) {
             autoCapitalize="none"
             autoCorrect={false}
             testID="provider-model-id"
+            autoFocus={first === "model"}
             style={{ backgroundColor: sheetColor(theme) }}
             onChangeText={(model) => {
               setDraft({ ...draft, model });
@@ -1026,6 +1116,7 @@ function ProviderForm({ provider, kind, service, open, onClose }: SheetBody) {
           autoCorrect={false}
           keyboardType="url"
           testID="provider-url"
+          autoFocus={first === "url"}
           style={{ backgroundColor: sheetColor(theme) }}
           onChangeText={(baseUrl) => {
             setDraft({ ...draft, baseUrl });
@@ -1046,6 +1137,7 @@ function ProviderForm({ provider, kind, service, open, onClose }: SheetBody) {
               provider={provider}
               service={service}
               draft={draft.credential}
+              autoFocus={first === "key"}
               onChange={(credential) => {
                 setDraft({ ...draft, credential });
               }}
@@ -1070,6 +1162,7 @@ function ProviderForm({ provider, kind, service, open, onClose }: SheetBody) {
                 autoCorrect={false}
                 autoComplete="off"
                 testID="provider-key"
+                autoFocus={first === "key"}
                 style={{ backgroundColor: sheetColor(theme) }}
                 onChangeText={(key) => {
                   setDraft({ ...draft, key });
@@ -1208,7 +1301,7 @@ function ProviderForm({ provider, kind, service, open, onClose }: SheetBody) {
             action(
               "use",
               offersPolish ? "outlined" : "contained",
-              t("engines.setCurrent"),
+              t("engines.saveAndUse"),
               "provider-use",
               true,
             )}
@@ -1225,11 +1318,14 @@ function CredentialInputs({
   provider,
   service,
   draft,
+  autoFocus,
   onChange,
 }: {
   provider: ProviderStatus;
   service: ServiceStatus;
   draft: CredentialDraft;
+  /** The keyboard goes to its first field. */
+  autoFocus: boolean;
   onChange: (draft: CredentialDraft) => void;
 }) {
   const theme = useAppTheme();
@@ -1262,7 +1358,7 @@ function CredentialInputs({
           />
         </View>
       )}
-      {set.fields.map((field) => {
+      {set.fields.map((field, at) => {
         const visible = !field.secret || shown.includes(field.id);
         return (
           <TextInput
@@ -1276,6 +1372,7 @@ function CredentialInputs({
             autoCorrect={false}
             autoComplete="off"
             testID={`credential-${field.id}`}
+            autoFocus={autoFocus && at === 0}
             style={{ backgroundColor: sheetColor(theme) }}
             onChangeText={(value) => {
               onChange({ set: set.id, fields: { ...draft.fields, [field.id]: value } });

@@ -267,6 +267,90 @@ describe("choosing the AI polish's service", () => {
   });
 });
 
+describe("the action on a provider's card", () => {
+  const page = async (kind: "asr" | "llm") => {
+    await openTab("settings");
+    await openSettingsRow(PAGE[kind]);
+  };
+  const card = async (kind: "asr" | "llm", id: ProviderId) =>
+    within(await screen.findByTestId(`provider-${kind}-${id}`));
+
+  // The computer's card says what is missing and opens the form there; the phone's had nothing on
+  // it, and its sheet offered 设为当前 for a provider that could not run.
+  it("regression: a provider without its key is not switched to; its card opens the form on the key", async () => {
+    const { backend } = await renderApp();
+    const invoke = jest.spyOn(backend, "invoke");
+    await page("asr");
+    const openai = await card("asr", "openai");
+    const { asr_ready: ready } = backend.peek().engines;
+    expect(openai.queryByRole("button", { name: "设为当前" })).toBeNull();
+    await fireEvent.press(openai.getByRole("button", { name: "填写密钥" }));
+    const sheet = within(await screen.findByTestId("provider-sheet-sheet"));
+    expect(sheet.getByTestId("provider-key")).toHaveProp("autoFocus", true);
+    expect(writes(invoke)).toEqual([]);
+    // Pressed without a key the form says so, and nothing changes.
+    expect(sheet.getByTestId("provider-use")).toHaveTextContent("保存并设为当前");
+    await fireEvent.press(sheet.getByTestId("provider-use"));
+    expect(await sheet.findByTestId("provider-problem")).toBeOnTheScreen();
+    expect(writes(invoke)).toEqual([]);
+    expect(engines(backend).asr_provider).toBe("builtin");
+    expect(backend.peek().engines.asr_ready).toBe(ready);
+    // With one it is saved first, and only then used.
+    await fireEvent.changeText(sheet.getByTestId("provider-key"), "sk-test");
+    await fireEvent.press(sheet.getByTestId("provider-use"));
+    await waitFor(() => {
+      expect(engines(backend).asr_provider).toBe("openai");
+    });
+    expect(writes(invoke)).toEqual(["provider_key_set", "settings_patch_engines"]);
+    expect(backend.peek().engines.asr_issue).toBeUndefined();
+  });
+
+  it.each([
+    ["custom", "asr", "填写接口地址", "provider-url"],
+    ["ollama", "llm", "选择模型", "provider-model-id"],
+    ["tencent", "asr", "填写密钥", "credential-app_id"],
+  ] as const)("%s's card opens its form on what it still needs", async (id, kind, name, field) => {
+    await renderApp();
+    await page(kind);
+    await fireEvent.press((await card(kind, id)).getByRole("button", { name }));
+    const sheet = within(await screen.findByTestId("provider-sheet-sheet"));
+    expect(sheet.getByTestId(field)).toHaveProp("autoFocus", true);
+  });
+
+  it("opening a card to look at it raises no keyboard", async () => {
+    await renderApp();
+    const sheet = await openSheet("asr", "openai", "OpenAI");
+    expect(sheet.getByTestId("provider-key")).not.toHaveProp("autoFocus", true);
+  });
+
+  it("one that can run is switched to from its card, and the message takes it back", async () => {
+    const { backend } = await renderApp({ mock: { providerKeys: GROQ_KEY } });
+    await page("asr");
+    const groq = await card("asr", "groq");
+    await fireEvent.press(groq.getByRole("button", { name: "设为当前" }));
+    expect(await screen.findByText("已切换到Groq")).toBeOnTheScreen();
+    expect(engines(backend).asr_provider).toBe("groq");
+    expect(screen.queryByTestId("provider-sheet-sheet")).toBeNull();
+    // In use, it has nothing to switch to.
+    expect(groq.queryByRole("button", { name: "设为当前" })).toBeNull();
+    await fireEvent.press(screen.getByText("撤销"));
+    await waitFor(() => {
+      expect(engines(backend).asr_provider).toBe("builtin");
+    });
+    expect(await screen.findByText("已切换到内置服务")).toBeOnTheScreen();
+  });
+
+  it("says why it could not be switched to", async () => {
+    const { backend } = await renderApp({
+      mock: { providerKeys: GROQ_KEY, settingsFailure: MOCK_SETTINGS_FAILURE },
+    });
+    await page("asr");
+    await fireEvent.press((await card("asr", "groq")).getByRole("button", { name: "设为当前" }));
+    expect(await screen.findByText(/^设置未保存：.*。当前服务商未更改。$/)).toBeOnTheScreen();
+    expect(engines(backend).asr_provider).toBe("builtin");
+  });
+});
+
 describe("a key both of a vendor's services use", () => {
   const recognising = {
     providerKeys: GROQ_KEY,
