@@ -3542,5 +3542,9 @@ mod tests {
         assert_eq!(serde_json::to_value(&custom).unwrap()["done_dwell_ms"], serde_json::json!(500));
         let resolved = ResolvedEngines::resolve(&custom, &UserSecrets::default(), &BuiltIn::EMPTY);
         assert_eq!(resolved.done_dwell_ms, 500);
+        // 2.5 s, the default before it became 1.5 s: chosen now, it is a number like any other.
+        let longer: EngineSettings = serde_json::from_str(r#"{"done_dwell_ms":2500}"#).unwrap();
+        assert_eq!(longer.done_dwell_ms, 2500);
+        assert_eq!(serde_json::to_value(&longer).unwrap()["done_dwell_ms"], serde_json::json!(2500));
     }
 }

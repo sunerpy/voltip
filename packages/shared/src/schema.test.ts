@@ -538,7 +538,7 @@ describe("dictation contract (docs/dictation.md)", () => {
       insert_check: true,
       result_cards_stay: true,
       follow_edits: false,
-      done_dwell_ms: 2500,
+      done_dwell_ms: 1500,
     });
     // `#[serde(default)]` everywhere: an empty block is the defaults, an empty status the empty one.
     expect(engineSettingsSchema.parse({})).toEqual(defaultEngineSettings());

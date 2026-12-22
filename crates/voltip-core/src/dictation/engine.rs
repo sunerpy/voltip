@@ -5762,7 +5762,7 @@ async fn run_home(job: HomeJob) {
 
 #[cfg(test)]
 mod tests {
-    use super::super::ports::{MAX_RECORDING, MAX_RECORDING_STREAMING, PROBE_DEADLINE};
+    use super::super::ports::{DEFAULT_DONE_DWELL_MS, MAX_RECORDING, MAX_RECORDING_STREAMING, PROBE_DEADLINE};
     use super::*;
     use crate::dictation::ClipboardCode;
     use crate::dictation::fakes::{
@@ -6036,8 +6036,8 @@ mod tests {
         assert_eq!(r.injector.injected(), vec!["你好，世界。".to_owned()]);
         assert_eq!(r.transcriber.languages(), vec![None]);
 
-        // Dwell: nothing before 2.5 s, Idle right after.
-        tokio::time::advance(DWELL - Duration::from_millis(1)).await;
+        // Dwell: nothing before 1.5 s, the default, Idle right after.
+        tokio::time::advance(done_dwell(DEFAULT_DONE_DWELL_MS) - Duration::from_millis(1)).await;
         r.settle().await;
         assert!(r.nothing_pending());
         tokio::time::advance(Duration::from_millis(1)).await;

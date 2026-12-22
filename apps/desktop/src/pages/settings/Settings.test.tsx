@@ -771,19 +771,19 @@ describe("Settings · 听写 · 插入后提示显示时长 (docs/dictation.md s
     const dialog = await screen.findByRole("dialog", { name: "设置" });
     const pane = within(dialog).getByTestId("speak-pane");
     const dwell = within(pane).getByRole("spinbutton", { name: "插入后提示显示时长" });
-    expect(dwell).toHaveValue("2.5");
+    expect(dwell).toHaveValue("1.5");
     expect(dwell).toHaveAttribute("data-testid", "dictation-done-dwell");
     expect(within(pane).getByText(/可设 0\.3–10 秒/)).toBeInTheDocument();
     expect(within(pane).getByText(/因无法粘贴而留在剪贴板中的文字/)).toBeInTheDocument();
     const engines = () => backend.peek().settings.engines;
     await user.click(within(pane).getByRole("button", { name: "增加 0.1 秒" }));
     await waitFor(() => {
-      expect(engines()).toEqual({ ...defaultEngineSettings(), done_dwell_ms: 2600 });
+      expect(engines()).toEqual({ ...defaultEngineSettings(), done_dwell_ms: 1600 });
     });
     await user.click(within(pane).getByRole("button", { name: "减少 0.1 秒" }));
     await user.click(within(pane).getByRole("button", { name: "减少 0.1 秒" }));
     await waitFor(() => {
-      expect(engines().done_dwell_ms).toBe(2400);
+      expect(engines().done_dwell_ms).toBe(1400);
     });
     await user.clear(dwell);
     await user.type(dwell, "7.3{Enter}");

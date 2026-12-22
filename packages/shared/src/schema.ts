@@ -311,8 +311,8 @@ export type FallbackSettings = z.infer<typeof fallbackSettingsSchema>;
 export const DONE_DWELL_MS_RANGE = { min: 300, max: 10_000 } as const;
 /** What the settings page's − and + change, and the grid a typed time is rounded to, in ms. */
 export const DONE_DWELL_STEP_MS = 100;
-/** `voltip_core::DEFAULT_DONE_DWELL_MS`: the default of `done_dwell_ms`, the usual 2.5 s. */
-export const DEFAULT_DONE_DWELL_MS = 2500;
+/** `voltip_core::DEFAULT_DONE_DWELL_MS`: the default of `done_dwell_ms`. */
+export const DEFAULT_DONE_DWELL_MS = 1500;
 /** `voltip_core::done_dwell` (docs/dictation.md §2): how long the notice stays for a saved
  *  `done_dwell_ms`, held to `DONE_DWELL_MS_RANGE` (a settings file edited by hand may hold any
  *  number). */
