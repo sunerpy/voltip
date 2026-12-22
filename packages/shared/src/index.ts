@@ -23,6 +23,7 @@ export * from "./feedback-drafts";
 export * from "./proxy";
 export * from "./home";
 export * from "./mcp";
+export * from "./mode-keys";
 export * from "./settings-catalog";
 /** The current values of the settings, as the catalogue shows them: `settingValues.speechService`. */
 export * as settingValues from "./settings-values";
@@ -34,6 +35,7 @@ export {
   listening,
   mcpListening,
   minutesLabel,
+  overlayStyleRows,
   soloKeyLabel,
 } from "./settings-values";
 export * from "./i18n";

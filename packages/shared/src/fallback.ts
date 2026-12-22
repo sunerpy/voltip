@@ -57,11 +57,7 @@ export function fallbackAddProblem(
 }
 
 /** `list` with the entry at `index` moved by `by` places (kept within the list). */
-export function moveFallback(
-  list: readonly FallbackModel[],
-  index: number,
-  by: -1 | 1,
-): FallbackModel[] {
+export function moveEntry<T>(list: readonly T[], index: number, by: -1 | 1): T[] {
   const to = index + by;
   if (index < 0 || index >= list.length || to < 0 || to >= list.length) return [...list];
   const next = [...list];

@@ -3,6 +3,7 @@ import {
   MAX_ACTIVATION_MS,
   createTranslator,
   defaultEngineSettings,
+  defaultOverlayStyle,
   SOLO_LOSSES,
   formatDateTime,
   soloKeyLabel,
@@ -215,6 +216,42 @@ describe("Settings · 外观", () => {
     });
     await user.click(await within(group).findByRole("radio", { name: "自定义" }));
     expect(backend.peek().settings.overlay_position).toEqual({ x: 1, y: 2 });
+  });
+
+  it("docs/dictation.md section 39.6: the pill's look is saved whole; a colour of the user's own stays in the list, 恢复默认 brings the default look back", async () => {
+    const user = userEvent.setup();
+    const { backend } = renderApp({
+      path: "/settings/appearance",
+      backend: new MockBackend({
+        settings: { overlay_style: { ...defaultOverlayStyle(), color: "#0a84ff" } },
+      }),
+    });
+    const layout = await screen.findByRole("combobox", { name: "悬浮窗样式" });
+    expect(layout).toHaveDisplayValue("面板");
+    expect(screen.getByRole("combobox", { name: "悬浮窗颜色" })).toHaveDisplayValue(
+      "自定义 · #0a84ff",
+    );
+    await user.selectOptions(layout, "极简");
+    await waitFor(() => {
+      expect(backend.peek().settings.overlay_style).toEqual({
+        ...defaultOverlayStyle(),
+        layout: "minimal",
+        color: "#0a84ff",
+      });
+    });
+    await user.selectOptions(screen.getByRole("combobox", { name: "悬浮窗文字" }), "不显示");
+    await waitFor(() => {
+      expect(backend.peek().settings.overlay_style).toMatchObject({
+        layout: "minimal",
+        text: "off",
+      });
+    });
+    await user.click(screen.getByRole("button", { name: "恢复默认" }));
+    await waitFor(() => {
+      expect(backend.peek().settings.overlay_style ?? defaultOverlayStyle()).toEqual(
+        defaultOverlayStyle(),
+      );
+    });
   });
 
   it("where the pill cannot be dragged (macOS, a pure Wayland session) the help does not offer it", async () => {
@@ -1019,10 +1056,16 @@ describe("Settings · 热键", () => {
     await user.click(within(caps).getByRole("button", { name: "复制语音编辑命令" }));
     // docs/dictation.md §36: the home key's command, for a compositor shortcut too.
     await user.click(within(caps).getByRole("button", { name: "复制家居命令" }));
+    // §39.4: with no second key and no chord here, the commands are how a translation or a
+    // question starts.
+    await user.click(within(caps).getByRole("button", { name: "复制翻译命令" }));
+    await user.click(within(caps).getByRole("button", { name: "复制提问命令" }));
     expect(copied).toEqual([
       "/usr/bin/voltip-desktop --toggle",
       "/usr/bin/voltip-desktop --edit-toggle",
       "/usr/bin/voltip-desktop --home-toggle",
+      "/usr/bin/voltip-desktop --translate-toggle",
+      "/usr/bin/voltip-desktop --ask-toggle",
     ]);
     // Still no fixture matrix: rows about this session only.
     expect(screen.queryByRole("table")).toBeNull();
@@ -1475,6 +1518,150 @@ describe("Settings · 热键", () => {
     );
   });
 
+  it("docs/dictation.md section 39.4: the second keys are saved with the other keys unchanged, and say why they do not work", async () => {
+    const user = userEvent.setup();
+    const { backend } = renderApp({
+      path: "/settings/hotkey",
+      backend: new MockBackend({
+        settings: { solo_key: "right_alt", ask_hotkey: "Ctrl+Alt+Q" },
+      }),
+    });
+    const translate = await screen.findByRole("combobox", { name: "翻译的第二键" });
+    const ask = screen.getByRole("combobox", { name: "提问的第二键" });
+    expect(translate).toHaveValue("off");
+    expect(within(translate).getAllByRole("option")[0]).toHaveTextContent("关闭");
+    await user.selectOptions(translate, "右 Shift");
+    await user.selectOptions(ask, "空格");
+    await waitFor(() => {
+      expect(backend.peek().settings).toMatchObject({
+        translate_combo: "right_shift",
+        ask_combo: "space",
+        ask_hotkey: "Ctrl+Alt+Q",
+      });
+    });
+    // One key cannot be both: the core says no and nothing changes.
+    await user.selectOptions(ask, "右 Shift");
+    await waitFor(() => {
+      expect(backend.log.some((e) => e.type === "error")).toBe(true);
+    });
+    expect(backend.peek().settings.ask_combo).toBe("space");
+    // The shell says why the keys do nothing; a session without second keys offers none, and the
+    // ones set stay visible.
+    act(() => {
+      const { hotkey } = backend.peek();
+      if (hotkey.capabilities === undefined) throw new Error("the mock reports capabilities");
+      backend.publish({
+        type: "hotkey",
+        ...hotkey,
+        capabilities: { ...hotkey.capabilities, solo_combos: [] },
+        combos_error: "主键没有生效",
+      });
+    });
+    const modes = within(screen.getByTestId("modes"));
+    expect((await modes.findAllByRole("alert")).map((e) => e.textContent)).toEqual([
+      "主键没有生效",
+      "主键没有生效",
+    ]);
+    expect(translate).toHaveDisplayValue("右 Shift");
+    await user.selectOptions(translate, "关闭");
+    await waitFor(() => {
+      expect(backend.peek().settings).not.toHaveProperty("translate_combo");
+    });
+  });
+
+  it("docs/dictation.md section 39.4: 翻译 and 提问 have recorders of their own, saved with their second keys", async () => {
+    const user = userEvent.setup();
+    const { backend } = renderApp({
+      path: "/settings/hotkey",
+      backend: new MockBackend({ settings: { solo_key: "right_alt", ask_combo: "space" } }),
+    });
+    const translate = await screen.findByTestId("translate-hotkey-recorder");
+    const ask = screen.getByTestId("ask-hotkey-recorder");
+    expect(screen.getByTestId("translate-hotkey-status")).toHaveTextContent("未设置");
+    // One recorder at a time.
+    await user.click(screen.getByRole("button", { name: "录制 · 翻译" }));
+    expect(translate).toHaveAttribute("data-recording", "true");
+    await user.click(screen.getByRole("button", { name: "录制 · 提问" }));
+    expect(translate).toHaveAttribute("data-recording", "false");
+    expect(ask).toHaveAttribute("data-recording", "true");
+    await user.keyboard("{Control>}{Alt>}{q>}{/q}{/Alt}{/Control}");
+    await waitFor(() => {
+      expect(backend.peek().settings).toMatchObject({
+        ask_hotkey: "Ctrl+Alt+Q",
+        ask_combo: "space",
+      });
+    });
+    expect(screen.getByTestId("ask-hotkey-status")).toHaveTextContent("已生效");
+    await user.click(screen.getByRole("button", { name: "录制 · 翻译" }));
+    await user.keyboard("{Control>}{Alt>}{y>}{/y}{/Alt}{/Control}");
+    await waitFor(() => {
+      expect(backend.peek().settings).toMatchObject({
+        translate_hotkey: "Ctrl+Alt+Y",
+        ask_hotkey: "Ctrl+Alt+Q",
+      });
+    });
+    await user.click(screen.getByRole("button", { name: "清除 · 提问" }));
+    await waitFor(() => {
+      expect(backend.peek().settings).not.toHaveProperty("ask_hotkey");
+    });
+    expect(backend.peek().settings.translate_hotkey).toBe("Ctrl+Alt+Y");
+  });
+
+  it("docs/dictation.md section 39.2: the target languages are chosen, added, ordered and removed; one always stays", async () => {
+    const user = userEvent.setup();
+    const { backend } = renderApp({ path: "/settings/hotkey" });
+    const row = await screen.findByTestId("translate-targets");
+    const saved = () => {
+      const { translate_targets, translate_target } = backend.peek().settings;
+      return [translate_targets, translate_target];
+    };
+    expect(saved()).toEqual([["en", "zh"], "en"]);
+    await user.selectOptions(within(row).getByRole("combobox", { name: "翻译目标语言" }), "zh");
+    await waitFor(() => {
+      expect(saved()).toEqual([["en", "zh"], "zh"]);
+    });
+    const add = within(row).getByRole("combobox", { name: "添加目标语言" });
+    expect(within(add).queryByRole("option", { name: /中文/ })).toBeNull();
+    await user.selectOptions(add, "ja");
+    await waitFor(() => {
+      expect(saved()).toEqual([["en", "zh", "ja"], "zh"]);
+    });
+    await user.click(within(row).getByRole("button", { name: /^上移 日本語/ }));
+    await waitFor(() => {
+      expect(saved()).toEqual([["en", "ja", "zh"], "zh"]);
+    });
+    // Without the one in use, the first one left is.
+    await user.click(within(row).getByRole("button", { name: /^移除 中文/ }));
+    await waitFor(() => {
+      expect(saved()).toEqual([["en", "ja"], "en"]);
+    });
+    await user.click(within(row).getByRole("button", { name: /^移除 日本語/ }));
+    await waitFor(() => {
+      expect(saved()).toEqual([["en"], "en"]);
+    });
+    expect(within(row).getByRole("button", { name: /^移除 English/ })).toBeDisabled();
+  });
+
+  it("docs/dictation.md section 39.5: 推荐按键 changes the keys alone and says when they are in use", async () => {
+    const user = userEvent.setup();
+    const { backend } = renderApp({ path: "/settings/hotkey" });
+    const before = (await screen.findByTestId("modes")) && backend.peek().settings;
+    await user.click(screen.getByRole("button", { name: "使用推荐按键" }));
+    await waitFor(() => {
+      expect(backend.peek().recommended_keys).toBe(true);
+    });
+    const { activation, solo_key, translate_combo, ask_combo, ...rest } = backend.peek().settings;
+    expect([activation, solo_key, translate_combo, ask_combo]).toEqual([
+      "toggle",
+      "right_alt",
+      "right_shift",
+      "space",
+    ]);
+    expect({ ...rest, activation: before.activation, solo_key: before.solo_key }).toEqual(before);
+    expect(screen.queryByRole("button", { name: "使用推荐按键" })).toBeNull();
+    expect(screen.getByText("正在使用")).toBeInTheDocument();
+  });
+
   it("regression: without a refine key the edit row says it needs the AI refine service (section 19)", async () => {
     const backend = new MockBackend({
       settings: { engines: { ...defaultEngineSettings(), llm_provider: "groq" } },
@@ -1484,5 +1671,19 @@ describe("Settings · 热键", () => {
     expect(
       screen.getByText("需要 AI 服务：请在「模型与服务」的「AI 模型」页添加并设为当前"),
     ).toBeInTheDocument();
+    // A translation and a question need it too (section 39).
+    expect(screen.getByTestId("modes-need-ai")).toHaveTextContent("翻译和提问需要 AI 服务");
+  });
+
+  it("with an AI service neither the edit row nor 翻译与提问 asks for one, the polish off or on", async () => {
+    const backend = new MockBackend({
+      settings: {
+        engines: { ...defaultEngineSettings(), llm_provider: "groq", refine_enabled: false },
+      },
+      providerKeys: [{ provider: "groq", kind: "asr" }],
+    });
+    renderApp({ path: "/settings/hotkey", backend });
+    await screen.findByTestId("edit-hotkey-recorder");
+    expect(screen.queryByText(/需要 AI 服务/)).toBeNull();
   });
 });

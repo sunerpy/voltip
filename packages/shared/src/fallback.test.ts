@@ -6,7 +6,7 @@ import {
   fallbackSettingsOf,
   fallbackStatusOf,
   localFallbackModels,
-  moveFallback,
+  moveEntry,
   realtimeStreamsNow,
   standInTakesWhole,
   withFallback,
@@ -227,11 +227,11 @@ describe("fallback models (docs/dictation.md §3.5)", () => {
     expect(fallbackAddProblem(list, entry("aliyun", "c"))).toBeUndefined();
     const full = Array.from({ length: MAX_FALLBACK_MODELS }, (_, i) => entry("groq", `m${i}`));
     expect(fallbackAddProblem(full, entry("aliyun", "c"))).toBe("full");
-    expect(moveFallback(list, 0, 1).map((m) => m.model)).toEqual(["", "a", "b"]);
-    expect(moveFallback(list, 2, -1).map((m) => m.model)).toEqual(["a", "b", ""]);
-    expect(moveFallback(list, 0, -1)).toEqual(list);
-    expect(moveFallback(list, 2, 1)).toEqual(list);
-    expect(moveFallback(list, 7, 1)).toEqual(list);
+    expect(moveEntry(list, 0, 1).map((m) => m.model)).toEqual(["", "a", "b"]);
+    expect(moveEntry(list, 2, -1).map((m) => m.model)).toEqual(["a", "b", ""]);
+    expect(moveEntry(list, 0, -1)).toEqual(list);
+    expect(moveEntry(list, 2, 1)).toEqual(list);
+    expect(moveEntry(list, 7, 1)).toEqual(list);
     const settings = withFallback(defaultEngineSettings(), "llm", {
       enabled: true,
       models: list,

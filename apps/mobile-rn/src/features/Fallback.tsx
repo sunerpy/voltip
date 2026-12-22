@@ -18,7 +18,7 @@ import {
   fallbackStatusOf,
   formatDateTime,
   modelOptions,
-  moveFallback,
+  moveEntry,
   providersFor,
   realtimeModel,
 } from "@voltip/shared";
@@ -356,7 +356,7 @@ export function FallbackSection({ kind }: { kind: ServiceKind }) {
                         accessibilityLabel={t("engines.fallback.moveUp", { model })}
                         disabled={i === 0}
                         onPress={() => {
-                          save({ ...config, models: moveFallback(config.models, i, -1) });
+                          save({ ...config, models: moveEntry(config.models, i, -1) });
                         }}
                       />
                       <IconButton
@@ -364,7 +364,7 @@ export function FallbackSection({ kind }: { kind: ServiceKind }) {
                         accessibilityLabel={t("engines.fallback.moveDown", { model })}
                         disabled={i === config.models.length - 1}
                         onPress={() => {
-                          save({ ...config, models: moveFallback(config.models, i, 1) });
+                          save({ ...config, models: moveEntry(config.models, i, 1) });
                         }}
                       />
                       <IconButton

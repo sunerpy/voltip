@@ -30,6 +30,7 @@ import {
   mockTranslation,
   sampleHistory,
 } from "./mock-backend";
+import { addableTargets, modeKeysOf, withoutTarget } from "./mode-keys";
 import { fixScope } from "./quick-fix";
 import {
   type DictationPhase,
@@ -437,6 +438,21 @@ describe("the keys and the pill's look (docs/dictation.md §39.4 to 39.6)", () =
     await phone.invoke("settings_apply_recommended_keys");
     expect(phone.peek().settings.solo_key ?? null).toBeNull();
     phone.destroy();
+  });
+
+  it("the page changes one key, or one language, and sends the rest as it is", () => {
+    expect(modeKeysOf({ translate_combo: "space", ask_hotkey: "Ctrl+Alt+Q" })).toEqual({
+      translateCombo: "space",
+      askCombo: null,
+      translateHotkey: null,
+      askHotkey: "Ctrl+Alt+Q",
+    });
+    expect(addableTargets(["en", "zh", "it"])).toEqual(["ja", "ko", "fr", "de", "es"]);
+    const full = Array.from({ length: MAX_TRANSLATE_TARGETS }, (_, i) => `x${String(i)}`);
+    expect(addableTargets(full)).toEqual([]);
+    expect(withoutTarget(["en", "zh"], "zh", "en")).toEqual({ targets: ["zh"], current: "zh" });
+    expect(withoutTarget(["en", "zh"], "en", "en")).toEqual({ targets: ["zh"], current: "zh" });
+    expect(withoutTarget(["en"], "en", "en")).toEqual({ targets: ["en"], current: "en" });
   });
 
   it("the pill's look is saved whole", async () => {

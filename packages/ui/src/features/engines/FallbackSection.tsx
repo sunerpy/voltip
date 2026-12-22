@@ -13,7 +13,7 @@ import {
   localFallbackModels,
   modelDisplayName,
   modelOptions,
-  moveFallback,
+  moveEntry,
   providersFor,
   realtimeModel,
   fallbackPatch,
@@ -232,7 +232,7 @@ export function FallbackSection({ kind, toggleClassName, outage = false }: Fallb
                     onClick={() => {
                       save({
                         ...config,
-                        models: moveFallback(config.models, i, -1),
+                        models: moveEntry(config.models, i, -1),
                       });
                     }}
                   />
@@ -243,7 +243,7 @@ export function FallbackSection({ kind, toggleClassName, outage = false }: Fallb
                     onClick={() => {
                       save({
                         ...config,
-                        models: moveFallback(config.models, i, 1),
+                        models: moveEntry(config.models, i, 1),
                       });
                     }}
                   />

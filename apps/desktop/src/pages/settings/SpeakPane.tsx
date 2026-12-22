@@ -29,6 +29,7 @@ import {
 } from "./Hotkey";
 import { InsertPart, TextPart } from "./Dictation";
 import { CaptureRows, ReadySoundRow } from "./Microphone";
+import { ModesSection } from "./Modes";
 
 /** 设置 › 说话 (docs/frontend.md §4): how a take starts and stops, what it records, the language it is
  *  spoken in and how its text reaches the app in front. */
@@ -43,7 +44,8 @@ export function SpeakPane() {
   );
 }
 
-/** 按键与录音方式: the dictation shortcut, the lone key and 录音方式 (docs/dictation.md §13). 更多选项
+/** 按键与录音方式: the dictation shortcut, the lone key and 录音方式 (docs/dictation.md §13), then the
+ *  keys and the languages of 翻译与提问 (§39). 更多选项
  *  holds the shortcuts of the other actions — 编辑选中文本 (§19, needs the AI service), 复制上一条结果
  *  (§28), 从选中文字学习 (§35) and 家居 (§36, needs a Home Assistant) — the timings and what the
  *  shortcuts can do in this session (§14); it unfolds by itself when one of the shortcuts does not
@@ -54,7 +56,7 @@ function KeysPart() {
   const state = useUiState();
   const status = state.hotkey;
   const capabilities = status.capabilities;
-  const { dictation, edit, copyLast, learn, home } = useShortcuts();
+  const { dictation, edit, copyLast, learn, home, translate, ask } = useShortcuts();
   return (
     <SettingsPart id="keys" title={t("settings.part.keys")}>
       <SettingsRows>
@@ -79,6 +81,7 @@ function KeysPart() {
         />
       </SettingsRows>
       <ActivationCards />
+      <ModesSection translate={translate} ask={ask} />
       <SettingsAdvanced
         summary={settingsSummary(
           ["edit_hotkey", "copy_last_hotkey", "extra_recording"],

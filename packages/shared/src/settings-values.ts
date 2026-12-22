@@ -19,12 +19,21 @@ import { mcpAddress } from "./mcp";
 import { polishNeedsSetup, polishService, polishStatus, polishStatusText } from "./polish";
 import { offers } from "./providers";
 import {
+  OVERLAY_COLORS,
+  OVERLAY_LAYOUTS,
+  OVERLAY_SIZES,
+  OVERLAY_SURFACES,
+  OVERLAY_TEXTS,
+  OVERLAY_WAVES,
+  type OverlayStyle,
   PROVIDER_IDS,
   type Platform,
   type ServePhase,
   type ServiceKind,
+  type SoloCombo,
   type SoloKey,
   type UiState,
+  defaultOverlayStyle,
   doneDwellMs,
   enginesReported,
 } from "./schema";
@@ -94,6 +103,28 @@ export const soloKey: Value = (s, { t }) =>
   s.settings.solo_key === null
     ? t("settings.hotkey.solo.off")
     : soloKeyLabel(s.settings.solo_key, s.identity?.platform, t);
+
+/** One of the second keys of a translation and a question (docs/dictation.md §39.4), or `关闭`. */
+export function soloCombo(read: (state: UiState) => SoloCombo | null | undefined): Value {
+  return (state, { t }) => {
+    const combo = read(state);
+    return t(
+      combo == null ? "settings.hotkey.modes.comboOff" : `settings.hotkey.modes.combo.${combo}`,
+    );
+  };
+}
+
+/** The language translations are written in now. */
+export const translateTarget: Value = (s, { t }) =>
+  outputLanguageName(s.settings.translate_target, t);
+
+/** Whether the keys are the ones recommended for this computer (docs/dictation.md §39.5). */
+export const recommendedKeys: Value = (s, { t }) =>
+  t(
+    s.recommended_keys
+      ? "settings.hotkey.modes.recommendedInUse"
+      : "settings.hotkey.modes.recommendedNotInUse",
+  );
 
 export const activation: Value = (s, { locale }) => activationLabel(s.settings.activation, locale);
 
@@ -332,3 +363,84 @@ export const overlay: Value = (s, { t }) => {
       : "settings.appearance.overlayBottom",
   );
 };
+
+/** A choice about the look of the pill (docs/dictation.md §39.6) and what it can be. */
+export interface OverlayStyleRow {
+  field: keyof OverlayStyle;
+  label: MessageKey;
+  options: { value: string; label: string }[];
+}
+
+/** The look of the pill, one row per choice, for the settings page and the search. A colour of the
+ *  user's own, which the list does not have, comes last while it is the one in use. */
+export function overlayStyleRows(style: OverlayStyle, t: TFunction): OverlayStyleRow[] {
+  const named = (OVERLAY_COLORS as readonly string[]).includes(style.color);
+  return [
+    {
+      field: "layout",
+      label: "settings.appearance.overlayStyle.layout",
+      options: OVERLAY_LAYOUTS.map((value) => ({
+        value,
+        label: t(`settings.appearance.overlayStyle.layouts.${value}`),
+      })),
+    },
+    {
+      field: "wave",
+      label: "settings.appearance.overlayStyle.wave",
+      options: OVERLAY_WAVES.map((value) => ({
+        value,
+        label: t(`settings.appearance.overlayStyle.waves.${value}`),
+      })),
+    },
+    {
+      field: "color",
+      label: "settings.appearance.overlayStyle.color",
+      options: [
+        ...OVERLAY_COLORS.map((value) => ({
+          value: value as string,
+          label: t(`settings.appearance.overlayStyle.colors.${value}`),
+        })),
+        ...(named
+          ? []
+          : [
+              {
+                value: style.color,
+                label: t("settings.appearance.overlayStyle.customColor", { color: style.color }),
+              },
+            ]),
+      ],
+    },
+    {
+      field: "surface",
+      label: "settings.appearance.overlayStyle.surface",
+      options: OVERLAY_SURFACES.map((value) => ({
+        value,
+        label: t(`settings.appearance.overlayStyle.surfaces.${value}`),
+      })),
+    },
+    {
+      field: "size",
+      label: "settings.appearance.overlayStyle.size",
+      options: OVERLAY_SIZES.map((value) => ({
+        value,
+        label: t(`settings.appearance.overlayStyle.sizes.${value}`),
+      })),
+    },
+    {
+      field: "text",
+      label: "settings.appearance.overlayStyle.text",
+      options: OVERLAY_TEXTS.map((value) => ({
+        value,
+        label: t(`settings.appearance.overlayStyle.texts.${value}`),
+      })),
+    },
+  ];
+}
+
+export function overlayStyle(field: keyof OverlayStyle): Value {
+  return (s, { t }) => {
+    const style = s.settings.overlay_style ?? defaultOverlayStyle();
+    const row = overlayStyleRows(style, t).find((r) => r.field === field);
+    return row?.options.find((o) => o.value === style[field])?.label;
+  };
+}

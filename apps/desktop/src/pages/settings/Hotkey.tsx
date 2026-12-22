@@ -14,6 +14,7 @@ import {
   activationLabel,
   formatDateTime,
   hotkeyMethodText,
+  modeKeysOf,
   platformLabel,
   soloKeyLabel,
 } from "@voltip/shared";
@@ -76,6 +77,23 @@ export function SessionCapabilities({ capabilities }: { capabilities: HotkeyCapa
     : capabilities.everywhere
       ? { tone: "ok" as const, text: t("settings.hotkey.capabilities.everywhereYes") }
       : { tone: "warn" as const, text: t("settings.hotkey.capabilities.everywhereX11Only") };
+  const others = [
+    {
+      command: capabilities.home_toggle_command,
+      name: t("settings.hotkey.capabilities.homeCommand"),
+      copyLabel: t("settings.hotkey.capabilities.copyHome"),
+    },
+    {
+      command: capabilities.translate_toggle_command,
+      name: t("settings.hotkey.capabilities.translateCommand"),
+      copyLabel: t("settings.hotkey.capabilities.copyTranslate"),
+    },
+    {
+      command: capabilities.ask_toggle_command,
+      name: t("settings.hotkey.capabilities.askCommand"),
+      copyLabel: t("settings.hotkey.capabilities.copyAsk"),
+    },
+  ].filter(({ command }) => command.length > 0);
   return (
     <SettingsSection
       anchor="shortcut_support"
@@ -137,26 +155,23 @@ export function SessionCapabilities({ capabilities }: { capabilities: HotkeyCapa
               }}
             />
           </div>
-          {/* docs/dictation.md §36: the home key's command, from a shell that names one. */}
-          {capabilities.home_toggle_command.length > 0 && (
-            <div className="flex max-w-full min-w-0 items-center gap-2">
-              <span className="shrink-0 text-[11px] text-fg-subtle">
-                {t("settings.hotkey.capabilities.homeCommand")}
-              </span>
-              <code
-                className="mono truncate text-[11px] text-fg-muted"
-                title={capabilities.home_toggle_command}>
-                {capabilities.home_toggle_command}
+          {/* The home key's (docs/dictation.md §36), the translation's and the question's (§39.4),
+              from a shell that names them. */}
+          {others.map(({ command, name, copyLabel }) => (
+            <div key={command} className="flex max-w-full min-w-0 items-center gap-2">
+              <span className="shrink-0 text-[11px] text-fg-subtle">{name}</span>
+              <code className="mono truncate text-[11px] text-fg-muted" title={command}>
+                {command}
               </code>
               <IconButton
                 icon="copy"
-                label={t("settings.hotkey.capabilities.copyHome")}
+                label={copyLabel}
                 onClick={() => {
-                  copy(capabilities.home_toggle_command);
+                  copy(command);
                 }}
               />
             </div>
-          )}
+          ))}
         </StatusRow>
       </SettingsRows>
     </SettingsSection>
@@ -295,13 +310,14 @@ export interface Shortcut {
   save: (chord: string | null) => void;
 }
 
-export type ShortcutId = "dictation" | "edit" | "copyLast" | "learn" | "home";
+export type ShortcutId = "dictation" | "edit" | "copyLast" | "learn" | "home" | "translate" | "ask";
 
-/** The five shortcuts, one recorder open at a time. Physical keys, peak set, commit on the first
+/** The seven shortcuts, one recorder open at a time. Physical keys, peak set, commit on the first
  *  key-up; the shell suspends the OS registration (`hotkey_capture`) for as long as a recorder is
- *  open, so the bound chord reaches this window. 听写 is `settings.hotkey` and always set; the other
- *  four may be off (`null`): 编辑选中文本 (docs/dictation.md §19), 复制上一条结果 (§28),
- *  从选中文字学习 (§35) and 家居 (§36). */
+ *  open, so the bound chord reaches this window. 听写 is `settings.hotkey` and always set; the
+ *  others may be off (`null`): 编辑选中文本 (docs/dictation.md §19), 复制上一条结果 (§28),
+ *  从选中文字学习 (§35), 家居 (§36), 翻译 and 提问 (§39.4), whose two are saved with their second
+ *  keys. */
 export function useShortcuts(): Record<ShortcutId, Shortcut> {
   const shell = useShell();
   const { backend } = useBackend();
@@ -347,12 +363,26 @@ export function useShortcuts(): Record<ShortcutId, Shortcut> {
     },
     [backend],
   );
+  const saveTranslate = useCallback(
+    (translateHotkey: string | null) => {
+      void backend.invoke("settings_set_mode_keys", { ...modeKeysOf(settings), translateHotkey });
+    },
+    [backend, settings],
+  );
+  const saveAsk = useCallback(
+    (askHotkey: string | null) => {
+      void backend.invoke("settings_set_mode_keys", { ...modeKeysOf(settings), askHotkey });
+    },
+    [backend, settings],
+  );
   const recorders: Record<ShortcutId, ChordRecorder> = {
     dictation: useChordRecorder({ onCommit: saveDictation, onReject: reject }),
     edit: useChordRecorder({ onCommit: saveEdit, onReject: reject }),
     copyLast: useChordRecorder({ onCommit: saveCopyLast, onReject: reject }),
     learn: useChordRecorder({ onCommit: saveLearn, onReject: reject }),
     home: useChordRecorder({ onCommit: saveHome, onReject: reject }),
+    translate: useChordRecorder({ onCommit: saveTranslate, onReject: reject }),
+    ask: useChordRecorder({ onCommit: saveAsk, onReject: reject }),
   };
   const shortcut = (
     id: ShortcutId,
@@ -414,6 +444,20 @@ export function useShortcuts(): Record<ShortcutId, Shortcut> {
       status.home_registered,
       status.home_error,
       saveHome,
+    ),
+    translate: shortcut(
+      "translate",
+      settings.translate_hotkey ?? null,
+      status.translate_registered,
+      status.translate_error,
+      saveTranslate,
+    ),
+    ask: shortcut(
+      "ask",
+      settings.ask_hotkey ?? null,
+      status.ask_registered,
+      status.ask_error,
+      saveAsk,
     ),
   };
 }

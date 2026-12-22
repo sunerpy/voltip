@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { LOCALES, type MessageKey, createTranslator, lookup, MESSAGES } from "./i18n";
 import { MockBackend } from "./mock-backend";
-import { PROVIDER_IDS, type UiState } from "./schema";
+import { PROVIDER_IDS, type UiState, defaultOverlayStyle } from "./schema";
 import {
   DEFAULT_SETTINGS_GROUP,
   SETTINGS_CATALOG,
@@ -180,7 +180,13 @@ describe("settings search", () => {
       expect.arrayContaining(["keys", "speech_providers", "ai_providers"]),
     );
     expect(found("繁体")[0]).toBe("chinese_script");
-    expect(found("翻译")).toEqual(["output_language"]);
+    // The keys and the languages of a translation first, then what the AI polish writes in.
+    expect(found("翻译")).toEqual([
+      "translate_combo",
+      "translate_hotkey",
+      "translate_targets",
+      "output_language",
+    ]);
     expect(found("粘贴")).toEqual(
       expect.arrayContaining(["inject", "clipboard_after", "switched_window", "insert_check"]),
     );
@@ -194,9 +200,32 @@ describe("settings search", () => {
   });
 
   it("lists every kind of language for 语言", () => {
-    expect(new Set(found("语言").slice(0, 4))).toEqual(
-      new Set(["chinese_script", "language", "locale", "output_language"]),
+    expect(new Set(found("语言").slice(0, 5))).toEqual(
+      new Set(["chinese_script", "language", "locale", "output_language", "translate_targets"]),
     );
+  });
+
+  it("finds the keys of a translation and a question, how a take is held, and the pill's look", () => {
+    const question = ["ask_combo", "ask_hotkey"];
+    expect(found("提问")).toEqual(question);
+    expect(found("问答")).toEqual(question);
+    expect(found("第二键")).toEqual(
+      expect.arrayContaining(["translate_combo", "ask_combo", "recommended_keys"]),
+    );
+    for (const words of ["说话方式", "按一下", "按住", "切换"])
+      expect({ words, ids: found(words) }).toEqual({
+        words,
+        ids: expect.arrayContaining(["activation"]),
+      });
+    expect(found("切换")).toEqual(expect.arrayContaining(["translate_combo", "ask_combo"]));
+    expect(found("目标语言")).toEqual(["translate_targets"]);
+    expect(found("推荐按键")).toEqual(["recommended_keys"]);
+    expect(found("悬浮窗样式")).toEqual(["overlay_layout"]);
+    expect(found("波形")).toEqual(["overlay_wave"]);
+    expect(found("悬浮窗 颜色")[0]).toBe("overlay_color");
+    // In the other languages by their own words.
+    expect(found("question", desktop(), en)).toEqual(expect.arrayContaining(question));
+    expect(found("目標語言", desktop(), createTranslator("zh-TW"))).toEqual(["translate_targets"]);
   });
 
   it("finds them by their old names", () => {
@@ -402,6 +431,33 @@ describe("setting values", () => {
     expect(value("overlay", state)).toBe("关闭");
     expect(value("ai_providers", state)).toBe("未设置");
     expect(value("version", state)).toBeUndefined();
+    expect(value("translate_combo", state)).toBe("关闭");
+    expect(value("ask_hotkey", state)).toBe("未设置");
+  });
+
+  it("reads the keys and the languages of a translation and a question, and the pill's look", () => {
+    const state = desktop((s) => {
+      s.settings.translate_combo = "right_shift";
+      s.settings.ask_combo = "space";
+      s.settings.ask_hotkey = "Ctrl+Alt+Q";
+      s.settings.translate_targets = ["ja", "en"];
+      s.settings.translate_target = "ja";
+      s.recommended_keys = false;
+    });
+    expect(value("translate_combo", state)).toBe("右 Shift");
+    expect(value("ask_combo", state)).toBe("空格");
+    expect(value("ask_hotkey", state)).toBe("Ctrl+Alt+Q");
+    expect(value("translate_targets", state)).toBe(zh.t("language.ja"));
+    expect(value("recommended_keys", state)).toBe("未使用");
+    // The look nobody changed is the default one; a colour of the user's own shows itself.
+    expect(value("overlay_layout", state)).toBe("面板");
+    state.settings.overlay_style = {
+      ...defaultOverlayStyle(),
+      layout: "minimal",
+      color: "#0a84ff",
+    };
+    expect(value("overlay_layout", state)).toBe("极简");
+    expect(value("overlay_color", state)).toBe("自定义 · #0a84ff");
   });
 
   it("says where the pill is", () => {

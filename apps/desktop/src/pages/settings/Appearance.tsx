@@ -1,4 +1,11 @@
-import { type OverlayPlacement, THEME_IDS, themeName } from "@voltip/shared";
+import {
+  type OverlayPlacement,
+  THEME_IDS,
+  defaultOverlayStyle,
+  overlayStyleRows,
+  overlayStyleSchema,
+  themeName,
+} from "@voltip/shared";
 import {
   ACCENT_IDS,
   Button,
@@ -8,6 +15,7 @@ import {
   Keycaps,
   LampText,
   Segmented,
+  Select,
   SettingsAdvanced,
   SettingsPart,
   SettingsRows,
@@ -247,6 +255,7 @@ export function DisplayPart() {
               });
               void backend.invoke("settings_set_theme", { theme: "light", followSystem: false });
               void backend.invoke("settings_set_overlay", { placement: "bottom" });
+              void backend.invoke("settings_set_overlay_style", { style: defaultOverlayStyle() });
             }}>
             {t("settings.appearance.restore")}
           </Button>
@@ -265,6 +274,7 @@ export function OverlayPart() {
   const { t } = useI18n();
   const movable = useOverlayMovable(backend);
   const dragged = settings.overlay !== "off" && settings.overlay_position !== undefined;
+  const style = settings.overlay_style ?? defaultOverlayStyle();
   const setOverlay = (placement: OverlayPlacement) => {
     void backend.invoke("settings_set_overlay", { placement });
   };
@@ -294,6 +304,22 @@ export function OverlayPart() {
             ]}
           />
         </StatusRow>
+        {/* docs/dictation.md §39.6: the look is saved as a whole. */}
+        {overlayStyleRows(style, t).map(({ field, label, options }) => (
+          <StatusRow key={field} anchor={`overlay_${field}`} label={t(label)}>
+            <Select
+              size="sm"
+              aria-label={t(label)}
+              options={options}
+              value={style[field]}
+              onChange={(value) => {
+                void backend.invoke("settings_set_overlay_style", {
+                  style: overlayStyleSchema.parse({ ...style, [field]: value }),
+                });
+              }}
+            />
+          </StatusRow>
+        ))}
       </SettingsRows>
     </SettingsPart>
   );
