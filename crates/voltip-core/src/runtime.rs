@@ -3520,8 +3520,6 @@ impl Runtime {
                     // A phone's text waits for the take to end (docs/dictation.md §20.6).
                     if hint == PhaseHint::Idle {
                         self.deliver_next_text();
-                    }
-                    if hint == PhaseHint::Idle {
                         self.activation.driver = None;
                     }
                     let driver = self.driver();

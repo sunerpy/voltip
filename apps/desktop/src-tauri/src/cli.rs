@@ -277,8 +277,8 @@ impl Cli {
     }
 }
 
-/// The remote control among the arguments a second instance forwarded ([`Remote`]), or `None` when they carry nothing to apply (a plain second launch just focuses the
-/// running instance).
+/// The remote control among the arguments a second instance forwarded ([`Remote`]), or `None` when
+/// they carry nothing to apply (a plain second launch just focuses the running instance).
 pub fn remote_from_args(args: &[String]) -> Option<Remote> {
     Cli::parse_args(args).ok().and_then(|cli| cli.remote())
 }

@@ -459,7 +459,7 @@ fn settings_set_edit_hotkey(bridge: tauri::State<'_, Bridge>, hotkey: Option<Str
 }
 
 /// 从选中文字学习's chord (docs/dictation.md §35): a chord, or `null` for none (`--learn-selection`
-/// keeps working). The core validates it like the dictation hotkey, refuses the other three chords,
+/// keeps working). The core validates it like the dictation hotkey, refuses every other chord,
 /// persists and re-emits `settings`; the hotkey module re-registers.
 #[tauri::command]
 fn settings_set_learn_hotkey(bridge: tauri::State<'_, Bridge>, hotkey: Option<String>) -> Result<(), String> {
@@ -467,7 +467,7 @@ fn settings_set_learn_hotkey(bridge: tauri::State<'_, Bridge>, hotkey: Option<St
 }
 
 /// The home key's chord (docs/dictation.md §36): a chord, or `null` for none (`--home-toggle` keeps
-/// working). The core validates it like the dictation hotkey, refuses the other four chords,
+/// working). The core validates it like the dictation hotkey, refuses every other chord,
 /// persists and re-emits `settings`; the hotkey module re-registers.
 #[tauri::command]
 fn settings_set_home_hotkey(bridge: tauri::State<'_, Bridge>, hotkey: Option<String>) -> Result<(), String> {

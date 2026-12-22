@@ -30,8 +30,8 @@ pub use voltip_platform::{HostOs, InjectDecision, InjectPreflight, Permission, P
 
 /// The tray glyph for a dictation phase (docs/dictation.md §15.4): the disc while the microphone is
 /// open, the dotted ring while the pipeline runs, the plain ring otherwise (including the `done` /
-/// `answered` / `failed` / `cancelled` dwell and a question's answer on screen). Compiled on every host so the match is checked
-/// against the core's enum even where no tray exists.
+/// `answered` / `failed` / `cancelled` dwell and a question's answer on screen). Compiled on every
+/// host so the match is checked against the core's enum even where no tray exists.
 pub const fn glyph_for(phase: &DictationPhase) -> TrayGlyph {
     match phase {
         DictationPhase::Listening { .. } => TrayGlyph::Listening,

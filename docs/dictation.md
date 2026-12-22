@@ -785,7 +785,7 @@ pub struct HistoryEntry {
 | `history_star` | `HistoryStar { id, starred }` | |
 | `settings_set_locale` | `SettingsSetLocale { locale }` | `locale: "system" \| "zh-cn" \| "zh-tw" \| "en"`（`Settings.locale`，默认 `system`） |
 | `settings_set_auto_update` | `SettingsSetAutoUpdate { enabled }` | `Settings.auto_update`，默认 `false` |
-| `hotkey_edge` | `HotkeyEdge { pressed, at_ms, source, purpose, chorded }` | `pressed: bool`，`atMs: number`（`voltip_core::now_ms()`，Unix 毫秒），`source: "hotkey" \| "cli" \| "ui"`；`purpose: "dictation" \| "edit" \| "home"`（`TakeKind`，`#[serde(default)]` = `dictation`）说明是哪个键：听写键、语音编辑键（§19）或家居键（§36），各进自己的激活机；`chorded: bool`（缺省 `false`，§13.1）；进激活状态机（§13）。桌面命令层 `atMs` / `source` / `purpose` / `chorded` 可省（默认 now / `ui` / `dictation` / `false`），bridge 的 `UiCommand` 前三者必填 |
+| `hotkey_edge` | `HotkeyEdge { pressed, at_ms, source, purpose, chorded, joined }` | `pressed: bool`，`atMs: number`（`voltip_core::now_ms()`，Unix 毫秒），`source: "hotkey" \| "cli" \| "ui"`；`purpose: "dictation" \| "edit" \| "home" \| "translate" \| "ask"`（`TakeKind`，`#[serde(default)]` = `dictation`）说明是哪个键：听写键、语音编辑键（§19）、家居键（§36）、翻译键或提问键（§39），各进自己的激活机；`chorded: bool`（缺省 `false`，§13.1）；`joined?: TakeKind`（按住 `purpose` 的键时按下的第二键要改成的用途，此时不看 `pressed`，§39.4）；进激活状态机（§13）。桌面命令层 `atMs` / `source` / `purpose` / `chorded` / `joined` 可省（默认 now / `ui` / `dictation` / `false` / 无），bridge 的 `UiCommand` 前三者必填 |
 | `settings_set_activation` | `SettingsSetActivation { activation, hold_threshold_ms, extra_recording_ms }` | `activation: "hold" \| "toggle" \| "hold_or_toggle"`，`holdThresholdMs` / `extraRecordingMs: number`（≤ `MAX_ACTIVATION_MS = 5000`，超出核心以 `error` 事件拒绝，设置不变）；持久化并回发 `settings` |
 | `update_check` / `update_install` | —（桌面 shell 自己处理，见 §9） | 无参数 |
 | `update_status` | —（查询，返回 `UpdateStatus`） | 无参数 |
@@ -812,7 +812,7 @@ pub struct HistoryEntry {
 | `EngineStatus` | `effective_output_mode` | 本次 `DictationStart` 真正会走的模式（§12） |
 | `HistoryEntry` | `mode`、`segments?`、`live_error?` | 与 `done` 相同语义；旧 `history.json` 读作 `whole_take`（§12） |
 | `DictationPhase::listening` | `locked: bool`（总是序列化；缺省 `false`） | `hold_or_toggle` 短按锁定（§13），胶囊显示锁标 |
-| `Settings` | `activation: "hold" \| "toggle" \| "hold_or_toggle"`（默认 `hold`）；`hold_threshold_ms: number`（默认 300）；`extra_recording_ms: number`（新安装 150，§30.4；缺省时 0） | 激活方式（§13）；旧 `settings.json` 缺省可解析 |
+| `Settings` | `activation: "hold" \| "toggle" \| "hold_or_toggle"`（缺省 `hold`；新安装的电脑 `toggle`，§39.5）；`hold_threshold_ms: number`（默认 300）；`extra_recording_ms: number`（新安装 150，§30.4；缺省时 0） | 激活方式（§13）；旧 `settings.json` 缺省可解析 |
 | `UiState` | `dictionary: DictionaryEntry[]`、`rules: ReplacementRule[]`（缺省 `[]`） | 个人词典与替换规则（§16） |
 | `HistoryEntry` | `vocabulary?: { corrections: [{ id, count }], rules: [{ id, count }] }` | 本次触发的纠正与规则（§16.3）；都没触发时不上 wire |
 | `EngineSettings` | `chinese_script: "simplified" \| "traditional" \| "as_is"`（默认 `simplified`，总是序列化） | 识别结果的中文字形（§17） |
@@ -1212,7 +1212,7 @@ Internal::LiveInjected { session, idx, result: Result<Injection, DictationError>
 
 ## 13. 激活方式与 CLI 远控（2026-09-26）
 
-`Settings.activation: Activation`（`#[serde(default)]`，wire `"hold"`（默认）| `"toggle"` | `"hold_or_toggle"`）、`Settings.hold_threshold_ms: u32 = 300`、`Settings.extra_recording_ms: u32`（三者 `#[serde(default)]`，旧文件缺省可解析；`extra_recording_ms` 缺省时为 0，新安装为 `DEFAULT_EXTRA_RECORDING_MS` 150，2026-11-01 按 §30.4 的测量改，此前新安装也是 0）。`CoreCommand::SetActivation { activation, hold_threshold_ms, extra_recording_ms }` 持久化、回发 `Settings` 并即时换机器配置；两个毫秒值 > `MAX_ACTIVATION_MS`（5000）以 `CoreError::Invalid` 拒绝。
+`Settings.activation: Activation`（`#[serde(default)]`，wire `"hold"`（缺省）| `"toggle"`（新安装的电脑，§39.5）| `"hold_or_toggle"`）、`Settings.hold_threshold_ms: u32 = 300`、`Settings.extra_recording_ms: u32`（三者 `#[serde(default)]`，旧文件缺省可解析；`extra_recording_ms` 缺省时为 0，新安装为 `DEFAULT_EXTRA_RECORDING_MS` 150，2026-11-01 按 §30.4 的测量改，此前新安装也是 0）。`CoreCommand::SetActivation { activation, hold_threshold_ms, extra_recording_ms }` 持久化、回发 `Settings` 并即时换机器配置；两个毫秒值 > `MAX_ACTIVATION_MS`（5000）以 `CoreError::Invalid` 拒绝。
 
 壳层不再直接把热键边沿映射成 `DictationStart/Stop`，而是发 `CoreCommand::HotkeyEdge { pressed: bool, at_ms: u64, source: EdgeSource /* "hotkey" | "cli" | "ui" */ }`（`at_ms` 用 `voltip_core::now_ms()`，Unix 毫秒；机器只看差值；后来加的 `purpose`、`chorded`、`joined` 见 §19.1、§13.1、§39.4）。核心 `voltip_core::dictation::activation::ActivationMachine` 是纯状态机（无 IO、无时钟；表驱动单测），由运行时持有：
 
@@ -2084,7 +2084,7 @@ Rust：`scenes` 单测（校验与规范形式、上限、应用 id 规范化、
 - 桌面壳（`apps/desktop/src-tauri/src/hotkey.rs`）同时注册两个组合键，边沿都进 `HotkeyEdge`，编辑键带 `purpose: "edit"`。`HotkeyStatus` 新增 `edit_registered?: string`、`edit_error?: string`（与听写键的 `registered` / `error` 同义）。纯 Wayland 两个都不注册，编辑键的 `edit_error` 给出 `--edit-toggle` 命令（§14.4 同一规则）；XWayland 照常注册并记同样的覆盖面日志。
 - CLI：`voltip --edit-toggle` 经 single-instance 转发为 `HotkeyEdge { pressed: true, source: cli, purpose: edit }`（与 `--toggle` 互斥）；`--cancel` 取消任何进行中的一次。
 - `CoreCommand::HotkeyEdge { pressed, at_ms, source, purpose }`，`purpose: "dictation" | "edit"`（`TakeKind`，与 `DictationStatus.kind` / `HistoryEntry.kind` 同一个类型；`#[serde(default)]` = `dictation`：旧壳 / 旧夹具照常解析）。运行时持有**两台** `ActivationMachine`（同一份 `activation` / `hold_threshold_ms` 配置），`hold` / `toggle` / `hold_or_toggle`、去抖、宽限、处理中 pending、`extra_recording_ms` 对编辑的一次完全相同。一次只有一个 take：另一种用途的 take 正在 `Listening` / `Processing` 时，这个键的边沿直接丢弃（不停止、不 pending）；主键（听写的组合键和单键）例外，它能结束任何用途的录音，处理时按下则记为等待（§39.4）；空闲 / 停留时两台机器都看到 `Idle`。（2026-11-28 起 `purpose` 还有 `home`，运行时有第三台机器，规则相同，按用途的循环都遍历 `TakeKind::ALL`，§36.2。2026-12-22 起还有 `translate` 与 `ask`，每个用途一台机器，§39。）
-- `DictationStatus.kind: "dictation" | "edit"`（`TakeKind`，总是序列化，缺省 `dictation`）：当前（或上一次）take 的种类，胶囊与首页据此显示「编辑」。编辑的一次**不看 `output_mode`**（永远整段）；实时预览照常（胶囊显示指令的流式文字）。
+- `DictationStatus.kind: "dictation" | "edit"`（`TakeKind`，总是序列化，缺省 `dictation`；后来还有 `home`（§36）、`translate` 与 `ask`（§39））：当前（或上一次）take 的种类，胶囊与首页据此显示「编辑」。编辑的一次**不看 `output_mode`**（永远整段）；实时预览照常（胶囊显示指令的流式文字）。
 
 ### 19.2 选区采集（`crates/voltip-inject/src/selection.rs`）
 
@@ -2166,7 +2166,7 @@ Rust：`scenes` 单测（校验与规范形式、上限、应用 id 规范化、
 
 ### 19.5 历史
 
-`HistoryEntry.kind: "dictation" | "edit"`（总是序列化，旧 `history.json` 读作 `dictation`）与 `edit?: { instruction, selection }`（只有编辑有）：`raw_text` = 指令的识别原文（§17 字形统一后），`edit.instruction` = 发给 LLM 的指令（词典纠正后），`edit.selection` = 本机完整原选区，`text` = 改写结果；`refined = true`、`refine_model` / `refine_ms` 为改写那次请求；`mode = whole_take`；`vocabulary` 只记指令里的词典纠正（规则不跑）；`app` 照 §18.6 记录前台应用，`scene` 永远没有。
+`HistoryEntry.kind: "dictation" | "edit"`（总是序列化，旧 `history.json` 读作 `dictation`；后来还有 `translate` 与 `ask`，§39）与 `edit?: { instruction, selection }`（编辑有，替换了选中文字的提问也有，§39.3）。编辑的条目：`raw_text` = 指令的识别原文（§17 字形统一后），`edit.instruction` = 发给 LLM 的指令（词典纠正后），`edit.selection` = 本机完整原选区，`text` = 改写结果；`refined = true`、`refine_model` / `refine_ms` 为改写那次请求；`mode = whole_take`；`vocabulary` 只记指令里的词典纠正（规则不跑）；`app` 照 §18.6 记录前台应用，`scene` 永远没有。
 
 超过 2000 个 Unicode 字符的原选区只保留在本机历史。手动导出备份、自动备份和手机历史同步都在编码前将副本中的 `edit.selection` 置为空字符串，保留指令与改写结果。编辑时不接受空选区，恢复后若该字段为空，历史详情说明原选区已省略。旧备份与已发出的副本不变。替换导入会覆盖本机历史，不能从新备份找回省略的选区。
 
@@ -3757,7 +3757,7 @@ AppImage 目录在 C locale 下运行应用，并对截图做 OCR（`code/check-
 ### 35.2 触发
 
 - 设置：`Settings.learn_hotkey: Option<String>`，默认没有；命令 `settings_set_learn_hotkey { hotkey }`，`null` 清除。设置 › 说话 有一行「从选中文字学习」，录制器的做法与「复制上一条结果」相同，五个录制器同一时间只开一个（家居见 §36.9）。
-- 五个组合键互不相同：听写、语音编辑、复制上一条结果、从选中文字学习、家居（§36.9）。核心的五个 setter 都用 `Hotkey::same_chord` 检查其余四个，冲突时报错（如「已用作「从选中文字学习」的快捷键」），设置不变。桌面的 `hotkey::apply` 遇到手改设置文件造成的重复组合同样不注册，原因写进 `HotkeyStatus.learn_error`（另有 `learn_registered`）。
+- 七个组合键互不相同：听写、语音编辑、复制上一条结果、从选中文字学习、家居（§36.9）、翻译和提问（§39.4）。核心的各个 setter 都用 `Hotkey::same_chord` 检查其余六个，冲突时报错（如「已用作「从选中文字学习」的快捷键」），设置不变。桌面的 `hotkey::apply` 遇到手改设置文件造成的重复组合同样不注册，原因写进 `HotkeyStatus.learn_error`（另有 `learn_registered`）。
 - 触发时机：`selection_timing_for(session)` 为 `AtPress` 时按下即触发；为 `AfterKeyUp` 时（X11 / XWayland：键盘抓取期间复制键到不了焦点窗口，§19）松开时触发（`hotkey::learn_fires_on`）。纯 Wayland 没有全局快捷键，设置页显示要在系统快捷键里绑定的命令 `voltip-desktop --learn-selection`。
 - 命令行 `--learn-selection`（`cli.rs`）经单实例插件交给正在运行的 Voltip，做法与 `--copy-last` 相同。
 - 核心命令 `CoreCommand::LearnSelection { source }`。复制前要松开的修饰键（`held`，§19.2）在快捷键触发时是 `learn_hotkey` 的修饰键，命令行触发时为空。
@@ -3966,7 +3966,7 @@ Word 里插入确认读到的光标前文字与粘贴的文字对不上，结论
 
 ### 36.2 一次家居 take（`DictationEngine::start_home`、`run_home`、`finish_home`）
 
-1. **开始**：家居键（`Settings.home_hotkey`）或 `voltip --home-toggle` 的边沿是 `HotkeyEdge { purpose: home }`，进运行时的第三台激活机（`ActivationState.home`）。三台机器共用同一份 `activation` / `hold_threshold_ms` / `extra_recording_ms` 配置（§13），按用途的循环和 `arm_grace` 都遍历 `TakeKind::ALL`。一次只有一个 take：其他用途的 take 在 `Listening` / `Processing` 时，家居键的边沿直接丢弃，反过来也一样（§19.1）。`Runtime::home_start` 先做与听写相同的识别器检查（`check_recogniser`），再调 `start_home`。
+1. **开始**：家居键（`Settings.home_hotkey`）或 `voltip --home-toggle` 的边沿是 `HotkeyEdge { purpose: home }`，进运行时里家居自己的激活机（`ActivationState.home`）。各台机器共用同一份 `activation` / `hold_threshold_ms` / `extra_recording_ms` 配置（§13），按用途的循环和 `arm_grace` 都遍历 `TakeKind::ALL`。一次只有一个 take：其他用途的 take 在 `Listening` / `Processing` 时，家居键的边沿直接丢弃，反过来也一样（§19.1）。`Runtime::home_start` 先做与听写相同的识别器检查（`check_recogniser`），再调 `start_home`。
 2. **没有设置好就不开麦**：引擎没有 `HomeLink`（地址或令牌缺失，或壳没有 HA 端口）时，`start_home` 立即以 `Failed { code: home_unavailable }` 结束（`message` 是「home: 没有设置 Home Assistant」），麦克风不打开，做法同语音编辑的 `edit_unavailable`（§19.4）。
 3. **录音**：`TakeKind::Home`，状态的 `kind` 是 `home`。不问前台探针，不套场景（没有探针时选定的固定场景也不套）；输出方式不适用，永远整段；录音来源永远是麦克风，上限与语音编辑相同（`MAX_RECORDING`，120 s），「可以说话」提示音照常（§30.3）。有实时预览时悬浮窗照常显示说的话（§11），预览同样带着家居术语。
 4. **识别与纠正**（`run_home`，在核心任务之外）：`steps::recognize` 的术语表是 `Vocabulary::with_leading_terms(家居术语包)`，家居术语在前、个人词典在后，上限同样是 200 个 / 1000 字符；放不下的词跳过而不是截断，后面更短的词仍可能放得下。识别方式不接收术语表时照常不发（36.5）。然后统一中文字形（§17），再用词典纠正（`steps::correct`，§16）；纠正后为空即 `no_speech`。不润色，不跑替换规则。用量照一次听写记账（`AsrCall::take`，§27）。
@@ -4054,7 +4054,7 @@ Word 里插入确认读到的光标前文字与粘贴的文字对不上，结论
 ### 36.9 命令、设置与状态
 
 - **设置**：`Settings.home_hotkey: Option<String>`（显示形式；默认没有，`None` 不写出，做法同 `learn_hotkey`）。`Settings.home: HomeSettings { url?, pipeline? }`（`#[serde(default)]`，没有设置时写成 `{}`）。管线 id 由 `check_home_pipeline` 检查：去掉首尾空白，留空时用 HA 的首选管线，最长 `MAX_HOME_PIPELINE_CHARS` = 64 个字符（HA 的管线 id 是 26 个字符的 ULID），中间不能有空白。误把管线的名称填进来会在保存时被拒，而不是让以后的每次 take 都失败。
-- **组合键两两互斥**：听写、语音编辑、复制上一条结果、从选中文字学习、家居，以及翻译、提问（§39.4）（`Hotkey::same_chord`；核心的各个 setter、桌面的 `hotkey::apply` 与 `home_conflict`、mock 后端一致）。家居键最后注册；与前四个之一相同（手改的设置文件）时不注册，原因写进 `HotkeyStatus.home_error`，注册成功则是 `home_registered`。`hold` 下的 Esc 取消也按家居键的修饰键注册（`cancel_shortcuts`），漏掉的松开照 §29.4 对账（`held.rs`）。纯 Wayland 不注册，`home_error` 给出 `HotkeyCapabilities.home_toggle_command`（`voltip-desktop --home-toggle`，AppImage 时是它的路径）。
+- **组合键两两互斥**：听写、语音编辑、复制上一条结果、从选中文字学习、家居，以及翻译、提问（§39.4）（`Hotkey::same_chord`；核心的各个 setter、桌面的 `hotkey::apply` 与 `home_conflict`、mock 后端一致）。家居键最后注册；与前面任何一个相同（手改的设置文件）时不注册，原因写进 `HotkeyStatus.home_error`，注册成功则是 `home_registered`。`hold` 下的 Esc 取消也按家居键的修饰键注册（`cancel_shortcuts`），漏掉的松开照 §29.4 对账（`held.rs`）。纯 Wayland 不注册，`home_error` 给出 `HotkeyCapabilities.home_toggle_command`（`voltip-desktop --home-toggle`，AppImage 时是它的路径）。
 - **命令**（wire 名，`UiCommand` → `CoreCommand`）：
   - `settings_set_home_hotkey { hotkey }` → `SetHomeHotkey`：`null` 为没有；与听写键同样校验，不得与其他组合键相同；持久化后回发 `settings`。
   - `settings_set_home { url, pipeline, token }` → `SetHome { home, token }`：36.3、36.4 的检查全部通过才写。下一次家居 take 用新的 `HomeLink`；地址、令牌或管线变了时对话从头开始（同 36.2），连接没变时（例如重新粘贴同一个令牌）对话照常延续。回发 `settings` 与 `home`，并重新同步名称。

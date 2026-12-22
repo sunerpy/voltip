@@ -259,7 +259,8 @@ pub fn default_mac_c_keycode() -> u16 {
 
 /// The events enigo sends for the selection copy `chord` on `os` (docs/dictation.md §19), after
 /// letting go of `held` — the hotkey's modifiers the user may still be holding (`Alt` of
-/// `Ctrl+Alt+E`, or of the right Alt key a take is held with), which would otherwise turn Ctrl+Insert into Ctrl+Alt+Insert:
+/// `Ctrl+Alt+E`, or of the right Alt key a take is held with), which would otherwise turn
+/// Ctrl+Insert into Ctrl+Alt+Insert:
 ///
 /// * Windows / Linux: the chord's modifiers down, then every other `held` modifier released (after
 ///   the chord's own went down, so no modifier is ever released alone: a lone Alt release opens

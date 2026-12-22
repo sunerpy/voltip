@@ -684,7 +684,7 @@ pub fn apply<R: Runtime>(app: &AppHandle<R>, bridge: &Bridge, registry: &Arc<Hot
         }
     }
     if let Some(copy) = &chords.copy_last_hotkey {
-        // The core refuses to save one of the other two chords; a hand-edited file may hold it.
+        // The core refuses to save one of the other chords; a hand-edited file may hold it.
         if Hotkey::same_chord(copy, &chords.hotkey) || chords.edit_hotkey.as_ref().is_some_and(|edit| Hotkey::same_chord(copy, edit)) {
             status.copy_last_error = Some(format!("{copy} 与另一个快捷键相同，未生效"));
         } else {
@@ -695,7 +695,7 @@ pub fn apply<R: Runtime>(app: &AppHandle<R>, bridge: &Bridge, registry: &Arc<Hot
         }
     }
     if let Some(learn) = &chords.learn_hotkey {
-        // The core refuses to save one of the other three chords; a hand-edited file may hold it.
+        // The core refuses to save one of the other chords; a hand-edited file may hold it.
         let taken = std::iter::once(&chords.hotkey).chain(chords.edit_hotkey.as_ref()).chain(chords.copy_last_hotkey.as_ref());
         if taken.into_iter().any(|other| Hotkey::same_chord(learn, other)) {
             status.learn_error = Some(format!("{learn} 与另一个快捷键相同，未生效"));
@@ -1556,7 +1556,7 @@ mod tests {
         }
     }
 
-    /// docs/dictation.md §36: the home chord, registered after the other four, is refused when it
+    /// docs/dictation.md §36: the home chord, registered after every other, is refused when it
     /// is one of them (a hand-edited settings file; the core refuses to save one), whatever the
     /// spelling; one of its own, or none, is no conflict.
     #[test]

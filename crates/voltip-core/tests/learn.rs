@@ -124,7 +124,7 @@ async fn history_with(node: &mut Node, pred: impl Fn(&HistoryEntry) -> bool) -> 
 }
 
 /// docs/dictation.md §35: the 从选中文字学习 hotkey is unassigned by default, validated and
-/// canonicalised like the others, never one of the other three chords (and they are never it).
+/// canonicalised like the others, never one of the other chords (and they are never it).
 #[tokio::test]
 async fn the_learn_hotkey_is_one_of_four_distinct_chords() {
     let mut node = start(FakeInjector::paste(), None, false);

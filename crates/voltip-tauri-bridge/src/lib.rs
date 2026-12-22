@@ -157,13 +157,13 @@ pub enum UiCommand {
         hotkey: Option<String>,
     },
     /// 从选中文字学习 hotkey (docs/dictation.md §35): a chord, or `null` for none (the default);
-    /// validated and persisted like the dictation hotkey, never one of the other three chords.
+    /// validated and persisted like the dictation hotkey, never one of the other chords.
     SettingsSetLearnHotkey {
         /// Chord text or `null`.
         hotkey: Option<String>,
     },
     /// The home hotkey (docs/dictation.md §36): a chord, or `null` for none (the default);
-    /// validated and persisted like the dictation hotkey, never one of the other four chords.
+    /// validated and persisted like the dictation hotkey, never one of the other chords.
     SettingsSetHomeHotkey {
         /// Chord text or `null`.
         hotkey: Option<String>,
