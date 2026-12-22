@@ -647,6 +647,8 @@ describe("Devices page", () => {
     const sendButtons = screen.getAllByRole("button", { name: "发测试消息" });
     expect(sendButtons).toHaveLength(2);
     expect(sendButtons[1]).toBeDisabled();
+    // The speech bubble stands for 反馈 in the sidebar and in 关于.
+    expect(sendButtons[0]?.querySelector("svg")).toHaveAttribute("data-icon", "send");
     await user.click(sendButtons[0] as HTMLElement);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(200);

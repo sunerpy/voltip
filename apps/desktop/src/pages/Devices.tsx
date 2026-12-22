@@ -227,7 +227,7 @@ export function Devices() {
       cell: (r) => (
         <span className="inline-flex gap-0.5">
           <IconButton
-            icon="chat"
+            icon="send"
             label={t("devices.action.sendTest")}
             disabled={r.connection.state !== "online"}
             onClick={() => {

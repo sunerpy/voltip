@@ -23,6 +23,7 @@ const PATHS = {
   lock: "M6 11h12v9H6zM9 11V7a3 3 0 0 1 6 0v4",
   user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0",
   chat: "M4 5h16v11H9l-5 4z",
+  send: "M21 3 10 14M21 3l-6.5 18-4.5-7-7-4.5z",
   info: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5M12 8h.01",
   qr: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM18 18h3v3h-3zM18 14h3M14 18v3",
   x: "M6 6l12 12M18 6 6 18",
