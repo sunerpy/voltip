@@ -20,7 +20,11 @@ export interface QrMatrix {
   dark: (x: number, y: number) => boolean;
 }
 
-/** Pure encoding via `qrcode.create`; rendering is our own SVG so it works in jsdom and any theme. */
+/** Dark modules on white whatever the theme: some camera apps do not read an inverted code. */
+const LIGHT = "#fff";
+const DARK = "#000";
+
+/** Pure encoding via `qrcode.create`; rendering is our own SVG so it works in jsdom. */
 export function encodeQr(value: string): QrMatrix {
   const { modules } = createQr(value, { errorCorrectionLevel: "M" });
   const size = modules.size;
@@ -59,7 +63,7 @@ export function QrCode({
   const total = matrix.size + quietZone * 2;
   return (
     <div
-      className={cx("relative inline-block rounded-6 bg-surface hairline", className)}
+      className={cx("relative inline-block rounded-6 hairline", className)}
       style={{ width: size, height: size }}>
       <svg
         role="img"
@@ -69,11 +73,11 @@ export function QrCode({
         height={size}
         shapeRendering="crispEdges"
         className={cx("block rounded-6 transition-opacity", dimmed && "opacity-40")}>
-        <rect width={total} height={total} fill="var(--surface)" />
+        <rect width={total} height={total} fill={LIGHT} />
         <path
           transform={`translate(${quietZone} ${quietZone})`}
           d={qrPath(matrix)}
-          fill="var(--fg)"
+          fill={DARK}
         />
       </svg>
       {overlay !== undefined && (
