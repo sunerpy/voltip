@@ -1,4 +1,13 @@
-import { formatCount, formatDuration, isBuiltinPreset, presetLabel } from "@voltip/shared";
+import {
+  enginesReported,
+  formatCount,
+  formatDuration,
+  isBuiltinPreset,
+  polishNeedsSetup,
+  polishStatus,
+  polishStatusText,
+  presetLabel,
+} from "@voltip/shared";
 import {
   Button,
   CommandPalette,
@@ -49,7 +58,14 @@ export function PolishToggle({ className }: { className?: string }) {
   const { t, locale } = useI18n();
   const state = useUiState();
   const on = state.engines.refine_enabled;
-  const tooltip = on ? t("shell.polish.tooltipOn") : t("shell.polish.tooltipOff");
+  // docs/dictation.md §3.19: on, and nothing to run it yet.
+  const status = polishStatus(state.engines);
+  const setup = enginesReported(state.engines) && polishNeedsSetup(status);
+  const tooltip = setup
+    ? t("shell.polish.tooltipSetup", { state: polishStatusText(status, t).label })
+    : on
+      ? t("shell.polish.tooltipOn")
+      : t("shell.polish.tooltipOff");
   const preset = state.settings.engines.refine_preset;
   return (
     // A pill on the header's line (Penpot 「澄空 Glass · Voltip」 board 01): the switch, a rule, the
@@ -81,7 +97,7 @@ export function PolishToggle({ className }: { className?: string }) {
           )}>
           {t("shell.polish.label")}
         </span>
-        <Lamp tone={on ? "ok" : "idle"} size={6} />
+        <Lamp tone={setup ? "warn" : on ? "ok" : "idle"} size={6} />
       </button>
       <span aria-hidden className="mx-1 h-5 w-px bg-border" />
       <PresetMenu

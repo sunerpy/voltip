@@ -119,7 +119,10 @@ export function FallbackSection({ kind, toggleClassName, outage = false }: Fallb
       case "not_for_local":
         return t("fallbackOutage.state.notForLocal");
       case "issue":
-        return t(`engines.issue.${row.issue ?? "unavailable"}`);
+        // docs/dictation.md §3.19: the row can only be removed, no key or address brings it back.
+        return row.issue === "builtin_retired"
+          ? t("engines.fallback.state.retired")
+          : t(`engines.issue.${row.issue ?? "unavailable"}`);
       default:
         return t(`engines.fallback.state.${row.state}`);
     }

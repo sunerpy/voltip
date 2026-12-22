@@ -10,7 +10,9 @@ import {
   MOCK_DICTATION_TEXT,
   MOCK_HOTKEY_BACKEND,
   MOCK_REFINE_MS,
+  type MockBackendOptions,
   desktopIdentity,
+  mockOptionsFromQuery,
 } from "@voltip/shared/mock";
 import { MockBackend } from "../test/mock";
 import { act, screen, waitFor, within } from "@testing-library/react";
@@ -19,7 +21,14 @@ import { renderApp } from "../test/render";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { MACOS_BUNDLE_ID, MACOS_TCC_RESET, MACOS_TCC_RESET_MICROPHONE } from "./Onboarding";
-import { engineSettingsFor, initialChoice, vendorsFor } from "./OnboardingEngine";
+import {
+  type EngineChoice,
+  type EngineDraft,
+  initialChoice,
+  saveEngineStep,
+  vendorsFor,
+} from "./OnboardingEngine";
+import type { PolishDraft } from "./OnboardingPolish";
 
 const mac = () => ({ ...desktopIdentity(), platform: "macos" as const, name: "MacBook Pro" });
 
@@ -376,10 +385,13 @@ describe("Onboarding wizard", () => {
     // No host anywhere on the step, no skip link, no phase talk.
     expect(document.body.textContent).not.toMatch(/voltip\.example|第二阶段|示例数据|下载并继续/);
     expect(screen.queryByRole("button", { name: /跳过/ })).toBeNull();
-    // Polish is on and done by the built-in service; switch it off and save.
-    const refine = screen.getByRole("switch", { name: "同时用大模型润色" });
+    // Polish is on and done by the built-in service, a part of its own; switch it off and save.
+    const polish = screen.getByTestId("onboarding-polish");
+    const refine = within(polish).getByRole("switch", { name: "开启 AI 润色" });
     expect(refine).toBeChecked();
-    expect(screen.getByText(/服务商：内置服务/)).toBeInTheDocument();
+    expect(within(polish).getByTestId("onboarding-polish-target")).toHaveTextContent(
+      "文字会发送到内置服务整理",
+    );
     await user.click(refine);
     await user.click(screen.getByRole("button", { name: "保存并继续" }));
     await waitFor(() => {
@@ -389,7 +401,7 @@ describe("Onboarding wizard", () => {
         refine_enabled: false,
       });
     });
-    expect(screen.getByRole("heading", { name: "试说一句", level: 2 })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "试说一句", level: 2 })).toBeInTheDocument();
     expect(screen.getByTestId("trial-note")).toHaveTextContent("不润色");
     expect(screen.getByTestId("trial-note")).toHaveTextContent("内置服务");
   });
@@ -431,13 +443,13 @@ describe("Onboarding wizard", () => {
     await user.type(key, "gsk_secret_42");
     await user.selectOptions(within(form).getByLabelText("模型"), "whisper-large-v3");
     expect(next).toBeEnabled();
-    // Groq polishes too: the switch names it.
-    expect(screen.getByText(/服务商：Groq/)).toBeInTheDocument();
+    // Groq polishes too, and is not made the polish's service by being the recognition's.
+    expect(screen.getByTestId("onboarding-polish-target")).toHaveTextContent("内置服务");
     await user.click(next);
     await waitFor(() => {
       expect(backend.peek().settings.engines).toMatchObject({
         asr_provider: "groq",
-        llm_provider: "groq",
+        llm_provider: "builtin",
         refine_enabled: true,
         providers: { groq: { asr_model: "whisper-large-v3" } },
       });
@@ -449,7 +461,7 @@ describe("Onboarding wizard", () => {
     });
     expect(JSON.stringify(backend.peek())).not.toContain("gsk_secret_42");
     expect(document.body.textContent).not.toContain("gsk_secret_42");
-    expect(screen.getByTestId("trial-note")).toHaveTextContent("whisper-large-v3 · Groq");
+    expect(await screen.findByTestId("trial-note")).toHaveTextContent("whisper-large-v3 · Groq");
   });
 
   it("docs/dictation.md §3.15: a vendor with several credential fields fills them in on step 3, checked before 保存并继续", async () => {
@@ -510,7 +522,9 @@ describe("Onboarding wizard", () => {
     expect(invoke).not.toHaveBeenCalledWith("provider_key_set", expect.anything());
   });
 
-  it("a credential the core refuses is reported; back on step 3 the fields still hold it for another try", async () => {
+  // The guide moved on to 试说 at once and switched the recognition to a service whose key had been
+  // refused: every take then failed with 「缺少密钥」.
+  it("regression: a credential the core refuses keeps step 3 with the reason and the fields, and switches nothing", async () => {
     const user = userEvent.setup();
     const { backend } = renderApp({ path: "/onboarding?step=3" });
     // The keychain refuses the write: the core says so and stores nothing.
@@ -522,25 +536,18 @@ describe("Onboarding wizard", () => {
     await user.type(within(form).getByLabelText("App ID"), "595f23df");
     await user.type(within(form).getByLabelText("API Key"), "rtasr-key");
     await user.click(screen.getByRole("button", { name: "保存并继续" }));
-    expect(await screen.findByText(/钥匙串不可用/)).toBeInTheDocument();
-    await waitFor(() => {
-      expect(backend.peek().engines).toMatchObject({
-        asr_provider: "iflytek_rtasr",
-        asr_ready: false,
-        asr_issue: "key_missing",
-      });
-    });
-    await user.click(screen.getByRole("button", { name: "上一步" }));
-    await screen.findByRole("heading", { name: "选择语音模型", level: 2 });
-    const again = screen.getByTestId("onboarding-provider");
-    expect(within(again).getByLabelText("App ID")).toHaveValue("595f23df");
+    expect(await screen.findByTestId("onboarding-save-problem")).toHaveTextContent(
+      "语音识别未保存。密钥未保存：钥匙串不可用。",
+    );
+    expect(screen.getByRole("heading", { name: "选择语音模型", level: 2 })).toBeInTheDocument();
+    expect(backend.peek().engines).toMatchObject({ asr_provider: "builtin", asr_ready: true });
+    expect(within(form).getByLabelText("App ID")).toHaveValue("595f23df");
     backend.simulateKeyStoreFailure(null);
     await user.click(screen.getByRole("button", { name: "保存并继续" }));
-    await waitFor(() => {
-      expect(backend.peek().engines).toMatchObject({
-        asr_provider: "iflytek_rtasr",
-        asr_ready: true,
-      });
+    expect(await screen.findByRole("heading", { name: "试说一句", level: 2 })).toBeInTheDocument();
+    expect(backend.peek().engines).toMatchObject({
+      asr_provider: "iflytek_rtasr",
+      asr_ready: true,
     });
   });
 
@@ -637,8 +644,7 @@ describe("Onboarding wizard", () => {
     expect(backend.peek().engines.local_model).toBe("qwen3-asr-0.6b");
   });
 
-  it("engineSettingsFor keeps the rest of the block and only rewrites what the choice owns", () => {
-    const engines = new MockBackend().peek().engines;
+  it("saveEngineStep keeps the rest of the block and only rewrites what each part owns", async () => {
     const current = {
       ...defaultEngineSettings(),
       local_model: "sense-voice-small",
@@ -651,35 +657,58 @@ describe("Onboarding wizard", () => {
       inject: "clipboard_only" as const,
       language: "zh",
     };
-    const draft = { provider: "groq" as const, model: "", baseUrl: "", key: "", refine: true };
-    expect(engineSettingsFor("builtin", current, draft, engines)).toEqual({
-      ...current,
-      asr_provider: "builtin",
-      llm_provider: "builtin",
-      refine_enabled: true,
-    });
-    expect(engineSettingsFor("local", current, { ...draft, refine: false }, engines)).toEqual({
-      ...current,
-      asr_provider: "local",
-      llm_provider: "builtin",
-      refine_enabled: false,
-    });
-    expect(
-      engineSettingsFor("provider", current, { ...draft, model: " whisper-large-v3 " }, engines),
-    ).toEqual({
+    const draft = { provider: "groq" as const, model: "", baseUrl: "", key: "" };
+    const service = { model: "", baseUrl: "", key: "" };
+    const skip: PolishDraft = { choice: "skip", service, on: false };
+    const save = async (
+      choice: EngineChoice,
+      edit: Partial<EngineDraft>,
+      polish: PolishDraft,
+      settings = current,
+    ) => {
+      const backend = new MockBackend({ settings: { engines: settings } });
+      const saved = await saveEngineStep(backend, {
+        choice,
+        draft: { ...draft, ...edit },
+        polish,
+        engines: backend.peek().engines,
+      });
+      expect(saved).toEqual({ ok: true });
+      return backend.peek().settings.engines;
+    };
+    // Skipped, the polish stays as it was, whatever recognises.
+    expect(await save("builtin", {}, skip)).toEqual({ ...current, asr_provider: "builtin" });
+    expect(await save("local", {}, skip)).toEqual({ ...current, asr_provider: "local" });
+    expect(await save("provider", { model: " whisper-large-v3 ", key: "k" }, skip)).toEqual({
       ...current,
       asr_provider: "groq",
-      llm_provider: "groq",
-      refine_enabled: true,
       providers: { groq: { asr_model: "whisper-large-v3" } },
     });
-    // A build without the built-in service: on-device recognition has no polish provider.
-    const bare = new MockBackend({ builtIn: {} }).peek().engines;
-    expect(engineSettingsFor("local", current, draft, bare)).toEqual({
+    // Its own switch decides: on, the service is the one in use.
+    const builtin: PolishDraft = { choice: "setup", provider: "builtin", service, on: true };
+    expect(await save("builtin", {}, builtin)).toEqual({ ...current, refine_enabled: true });
+    const groq: PolishDraft = {
+      choice: "setup",
+      provider: "groq",
+      service: { ...service, model: "openai/gpt-oss-120b", key: "k" },
+      on: true,
+    };
+    expect(await save("local", {}, groq)).toEqual({
       ...current,
       asr_provider: "local",
-      refine_enabled: false,
+      llm_provider: "groq",
+      refine_enabled: true,
+      providers: { groq: { llm_model: "openai/gpt-oss-120b" } },
     });
+    // Off, it is only filled in, and a polish that was on stops.
+    const on = { ...current, refine_enabled: true };
+    expect(await save("local", {}, { ...groq, on: false }, on)).toEqual({
+      ...current,
+      asr_provider: "local",
+      providers: { groq: { llm_model: "openai/gpt-oss-120b" } },
+    });
+    // A build without the built-in service starts on this device's own recognition.
+    const bare = new MockBackend({ builtIn: {} }).peek().engines;
     expect(initialChoice(bare)).toBe("local");
     expect(vendorsFor(bare)).toEqual([
       "openai",
@@ -698,6 +727,166 @@ describe("Onboarding wizard", () => {
       "mimo",
       "custom",
     ]);
+  });
+
+  describe("the AI polish of step 3 (docs/dictation.md §3.19)", () => {
+    /** An official build on its first start: the built-in recognition, no clean-up, polish off. */
+    const fresh = (query = ""): MockBackendOptions =>
+      mockOptionsFromQuery(new URLSearchParams(`refine=retired${query}`));
+    const part = () => within(screen.getByTestId("onboarding-polish"));
+    const next = () => screen.getByRole("button", { name: "保存并继续" });
+
+    async function step3(mock: MockBackendOptions) {
+      const user = userEvent.setup();
+      const { backend } = renderApp({ path: "/onboarding?step=3", mock });
+      await screen.findByRole("heading", { name: "选择语音模型", level: 2 });
+      return { user, backend };
+    }
+
+    it("is skipped and off to begin with, and skipping it changes nothing", async () => {
+      const { user, backend } = await step3(fresh("&polish=off"));
+      expect(part().getByRole("radio", { name: "暂时跳过" })).toBeChecked();
+      expect(part().queryByRole("switch")).toBeNull();
+      const before = backend.peek().settings.engines;
+      await user.click(next());
+      expect(await screen.findByTestId("trial-note")).toHaveTextContent("不润色");
+      expect(backend.peek().settings.engines).toEqual(before);
+    });
+
+    it("a recognition service gets no text by being chosen: its switch is off, names the address, and only then turns it on", async () => {
+      const { user, backend } = await step3(fresh("&polish=off"));
+      await user.click(screen.getByRole("radio", { name: /其他服务商/ }));
+      const recognition = within(screen.getByTestId("onboarding-provider"));
+      await user.selectOptions(recognition.getByLabelText("服务商"), "groq");
+      await user.type(recognition.getByLabelText("API 密钥"), "gsk_guide");
+      await user.click(part().getByRole("radio", { name: "配置 AI 润色" }));
+      // Groq's services share the key typed above: no second field.
+      expect(part().getByLabelText("服务商")).toHaveValue("groq");
+      expect(part().getByTestId("onboarding-polish-key")).toHaveTextContent(
+        "使用上面为语音识别填写的密钥",
+      );
+      const on = part().getByRole("switch", { name: "开启 AI 润色" });
+      expect(on).not.toBeChecked();
+      expect(part().getByTestId("onboarding-polish-target")).toHaveTextContent(
+        "文字会发送到api.groq.com整理。 现在未开启",
+      );
+      // Left off, Groq recognises and polishes nothing.
+      await user.click(next());
+      expect(await screen.findByTestId("trial-note")).toHaveTextContent("不润色");
+      expect(backend.peek().settings.engines).toMatchObject({
+        asr_provider: "groq",
+        llm_provider: "builtin",
+        refine_enabled: false,
+      });
+      await user.click(screen.getByRole("button", { name: "上一步" }));
+      await user.click(part().getByRole("switch", { name: "开启 AI 润色" }));
+      await user.click(next());
+      expect(await screen.findByTestId("trial-note")).toHaveTextContent("润色");
+      expect(backend.peek().engines).toMatchObject({
+        llm_provider: "groq",
+        refine_enabled: true,
+        refine_ready: true,
+      });
+      expect(screen.getByTestId("trial-note")).not.toHaveTextContent("不润色");
+    });
+
+    it("needs the service's key before 保存并继续, and offers the one already stored", async () => {
+      const { user } = await step3(fresh("&polish=off&keys=deepseek"));
+      await user.click(part().getByRole("radio", { name: "配置 AI 润色" }));
+      expect(next()).toBeDisabled();
+      expect(screen.getByText("AI 润色：请填写 API 密钥")).toBeInTheDocument();
+      await user.selectOptions(part().getByLabelText("服务商"), "deepseek");
+      expect(part().getByText("使用本机已保存的密钥")).toBeInTheDocument();
+      expect(next()).toBeEnabled();
+    });
+
+    it("a service on this computer says that the text stays here, and needs a model", async () => {
+      const { user, backend } = await step3(fresh("&polish=off"));
+      await user.click(part().getByRole("radio", { name: "配置 AI 润色" }));
+      await user.selectOptions(part().getByLabelText("服务商"), "ollama");
+      expect(part().queryByLabelText(/API 密钥/)).toBeNull();
+      expect(part().getByTestId("onboarding-polish-target")).toHaveTextContent("文字不离开本机");
+      expect(next()).toBeDisabled();
+      await user.type(part().getByLabelText("模型"), "qwen3");
+      await user.click(part().getByRole("switch"));
+      await user.click(next());
+      expect(await screen.findByTestId("trial-note")).toBeInTheDocument();
+      expect(backend.peek().engines).toMatchObject({ llm_provider: "ollama", refine_ready: true });
+    });
+
+    it("the custom service takes its own address and key", async () => {
+      const { user, backend } = await step3(fresh("&polish=off"));
+      await user.click(part().getByRole("radio", { name: "配置 AI 润色" }));
+      await user.selectOptions(part().getByLabelText("服务商"), "custom");
+      await user.type(part().getByLabelText("接口地址"), "http://192.168.1.20:8000/v1");
+      await user.type(part().getByLabelText("模型"), "qwen3");
+      await user.type(part().getByLabelText("API 密钥（可选）"), "local-key");
+      expect(part().getByTestId("onboarding-polish-target")).toHaveTextContent("192.168.1.20:8000");
+      await user.click(part().getByRole("switch"));
+      await user.click(next());
+      expect(await screen.findByTestId("trial-note")).toBeInTheDocument();
+      expect(backend.peek().settings.engines).toMatchObject({
+        llm_provider: "custom",
+        refine_enabled: true,
+      });
+      expect(document.body.textContent).not.toContain("local-key");
+    });
+
+    it("a polish that cannot be saved keeps the step and says that the recognition was", async () => {
+      const { user, backend } = await step3(fresh("&polish=off"));
+      backend.simulateKeyStoreFailure("钥匙串不可用");
+      await user.click(screen.getByRole("radio", { name: /本地识别/ }));
+      await user.click(part().getByRole("radio", { name: "配置 AI 润色" }));
+      await user.type(part().getByLabelText("API 密钥"), "gsk_guide");
+      await user.click(part().getByRole("switch"));
+      await user.click(next());
+      expect(await screen.findByTestId("onboarding-save-problem")).toHaveTextContent(
+        "语音识别已保存，AI 润色未保存。密钥未保存：钥匙串不可用。",
+      );
+      expect(backend.peek().settings.engines).toMatchObject({
+        asr_provider: "local",
+        llm_provider: "builtin",
+      });
+      expect(part().getByLabelText("API 密钥")).toHaveValue("gsk_guide");
+    });
+
+    it("a guide left while it saves reports the failure as a toast", async () => {
+      const { user, backend } = await step3(fresh("&polish=off"));
+      const answer: { refuse?: () => void } = {};
+      const real = MockBackend.prototype.invoke.bind(backend) as (
+        ...args: unknown[]
+      ) => Promise<never>;
+      vi.spyOn(backend, "invoke").mockImplementation((name: string, args: unknown) =>
+        name === "core_commit"
+          ? new Promise((_, reject) => {
+              answer.refuse = () => {
+                reject(new Error("磁盘已满"));
+              };
+            })
+          : real(name, args),
+      );
+      await user.click(next());
+      expect(screen.getByRole("button", { name: "正在保存…" })).toBeDisabled();
+      await user.click(screen.getByRole("button", { name: "稍后设置" }));
+      act(() => {
+        answer.refuse?.();
+      });
+      expect(await screen.findByText(/语音识别未保存。设置未保存：磁盘已满/)).toBeInTheDocument();
+    });
+
+    it("opened again it shows the service in use, and skipping leaves it", async () => {
+      const { user, backend } = await step3(fresh("&llm=groq&keys=groq"));
+      expect(part().getByRole("radio", { name: "配置 AI 润色" })).toBeChecked();
+      expect(part().getByRole("switch")).toBeChecked();
+      await user.click(part().getByRole("radio", { name: "暂时跳过" }));
+      expect(screen.getByTestId("onboarding-polish")).toHaveTextContent(
+        "保持现在的设置：由Groq润色。",
+      );
+      const before = backend.peek().settings.engines;
+      await user.click(next());
+      expect(await screen.findByTestId("trial-note")).toBeInTheDocument();
+      expect(backend.peek().settings.engines).toEqual(before);
+    });
   });
 
   it("regression: the trial step runs a real dictation and shows the inserted text; 完成设置 is always available", async () => {

@@ -405,6 +405,71 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
     }
   });
 
+  // The reason is the same for every take until a service is set up.
+  it("docs/dictation.md section 3.19: with no AI service set up only the first take of a run says why it was not polished, and other reasons still show", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const backend = new MockBackend({ now: () => Date.now(), builtinRefine: false });
+      renderApp({ path: "/overlay?state=live", backend });
+      await screen.findByTestId("overlay-window");
+      const take = async () => {
+        await act(async () => {
+          await backend.invoke("dictation_start");
+        });
+        await screen.findByRole("status");
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(MOCK_MIC_READY_MS + MOCK_METER_INTERVAL_MS * 2);
+        });
+        await act(async () => {
+          await backend.invoke("dictation_stop");
+        });
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(MOCK_ASR_MS + MOCK_REFINE_MS);
+        });
+        expect(screen.getByRole("status")).toHaveAttribute("data-state", "inserted");
+      };
+      const settle = async () => {
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(MOCK_DICTATION_DWELL_MS);
+        });
+        expect(screen.getByTestId("overlay-window")).toHaveAttribute("data-state", "blank");
+      };
+      await take();
+      expect(screen.getByTestId("pill-note")).toHaveTextContent("未润色 · 未配置 AI 服务");
+      // Something else of the state changes while it shows: the note stays.
+      await act(async () => {
+        await backend.invoke("settings_set_theme", { theme: "dark", followSystem: false });
+      });
+      expect(screen.getByTestId("pill-note")).toBeInTheDocument();
+      await settle();
+      await take();
+      expect(screen.queryByTestId("pill-note")).toBeNull();
+      expect(backend.peek().history_recent[0]).toMatchObject({ refine_failure: "unconfigured" });
+      await settle();
+      act(() => {
+        backend.setBuiltinRefine(true);
+      });
+      backend.simulateRefineFailure("rate_limited");
+      await take();
+      expect(screen.getByTestId("pill-note")).toHaveTextContent("未润色 · 服务繁忙");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("docs/dictation.md section 3.19: with no AI service set up a voice edit says at the press where to add one", async () => {
+    const backend = new MockBackend({ builtinRefine: false });
+    backend.setSelection("大家好，会议改到周四十点哈");
+    renderApp({ path: "/overlay?state=live", backend });
+    await screen.findByTestId("overlay-window");
+    await act(async () => {
+      await backend.invoke("hotkey_edge", { pressed: true, source: "hotkey", purpose: "edit" });
+    });
+    const refused = await screen.findByRole("status");
+    expect(refused).toHaveAttribute("data-state", "error");
+    expect(refused).toHaveTextContent("编辑需要 AI 服务，请在「AI 模型」页添加并设为当前");
+  });
+
   it("docs/dictation.md section 14.3: a take whose window changed says the text was copied and stays as long as a failure", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {

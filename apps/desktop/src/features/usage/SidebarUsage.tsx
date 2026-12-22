@@ -72,13 +72,16 @@ interface UsageCard {
 }
 
 /** The card's content from `UiState.usage` and the engines in use; nothing in a build without the
- *  built-in service. */
+ *  built-in service. A build without the built-in clean-up (docs/dictation.md §27.6) names the
+ *  clean-up only on a day another provider did some. */
 function useUsageCard(): UsageCard | undefined {
   const { t, locale } = useI18n();
   const { usage: view, engines } = useUiState();
   const now = useUsageNow();
   if (!view.builtin) return undefined;
-  const rows: Row[] = (["asr", "llm"] as const).map((kind) => {
+  const counted = view.builtin_refine || othersToday(view, "llm").amount > 0;
+  const kinds: readonly ServiceKind[] = counted ? ["asr", "llm"] : ["asr"];
+  const rows: Row[] = kinds.map((kind) => {
     const usage = serviceUsage(view, kind, now);
     const builtin = usesBuiltin(engines, kind);
     if (builtin)
@@ -266,15 +269,17 @@ function CompactUsage({ card, active, disabled, onOpen }: PartProps) {
   );
 }
 
-/** Two rings for the icon rail, recognition outside and the clean-up inside; the tooltip and the
- *  button's name carry the numbers. */
+/** Two rings for the icon rail, recognition outside and the clean-up inside (one without a
+ *  clean-up to count); the tooltip and the button's name carry the numbers. */
 function RailUsage({ card, active, disabled, onOpen }: PartProps) {
   const { t } = useI18n();
   const [asr, llm] = card.rows;
   const label =
-    asr === undefined || llm === undefined
+    asr === undefined
       ? t("usage.title")
-      : t("usage.card.rail", { asr: asr.value, llm: llm.value, reset: card.right });
+      : llm === undefined
+        ? t("usage.card.railAsr", { asr: asr.value, reset: card.right })
+        : t("usage.card.rail", { asr: asr.value, llm: llm.value, reset: card.right });
   return (
     <button
       type="button"

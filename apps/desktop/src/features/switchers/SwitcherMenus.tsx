@@ -1,4 +1,4 @@
-import type { AudioDevice } from "@voltip/shared";
+import { type AudioDevice, polishNeedsSetup, polishStatus, polishStatusText } from "@voltip/shared";
 import { Icon, Lamp, type LampTone, Menu, useBackend, useI18n, useUiState } from "@voltip/ui";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { AI_ROUTE, SPEECH_ROUTE, useRouter } from "../../app/router";
@@ -110,13 +110,14 @@ export function SpeechModelMenu({
   );
 }
 
-/** The model the clean-up runs on, short (`qwen3.8-27b`), or why there is none. */
+/** The model the clean-up runs on, short (`qwen3.8-27b`), or without one what the polish does now
+ *  (「已关闭」, 「待配置」; docs/dictation.md §3.19). */
 export function usePolishModelName(): string {
   const { t } = useI18n();
   const engines = useUiState().engines;
-  return engines.refine_model.length > 0
-    ? shortModel(engines.refine_model)
-    : t(`engines.issue.${engines.refine_issue ?? "no_provider"}`);
+  if (engines.refine_model.length > 0) return shortModel(engines.refine_model);
+  const status = polishStatus(engines);
+  return polishNeedsSetup(status) ? t("polish.unset") : polishStatusText(status, t).label;
 }
 
 /** The AI 润色模型 menu: the LLM providers' models, picked in place; 管理 AI 模型… opens the page. */

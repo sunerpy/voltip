@@ -11,6 +11,7 @@ import { Icon, type IconName, Menu, type MenuSection, cx, useI18n, useUiState } 
 import { useState } from "react";
 import { AI_ROUTE, SPEECH_ROUTE, useRouter } from "../../app/router";
 import { engineReadout } from "../../shell/page-meta";
+import { PolishSetupButton, usePolishGap } from "./PolishSetup";
 import { usePolishModelName } from "../switchers/SwitcherMenus";
 import {
   choiceId,
@@ -221,17 +222,23 @@ function PickerTrigger({ icon, name }: { icon: IconName; name: string }) {
   );
 }
 
-/** 重新识别使用 [语音模型] [AI 润色]: the two menus of `choice`, side by side. */
+/** 重新识别使用 [语音模型] [AI 润色]: the two menus of `choice`, side by side. When the settings'
+ *  polish cannot run and no other model is chosen, the AI 润色 menu says so and 配置 AI 服务 follows
+ *  it (docs/dictation.md §3.19; not where the page offers it already, `setup`). */
 export function RetakeModelPickers({
   choice,
   disabled = false,
   className,
+  setup = true,
 }: {
   choice: RetakeModelChoice;
   disabled?: boolean;
   className?: string;
+  setup?: boolean;
 }) {
   const { t } = useI18n();
+  const settingsGap = usePolishGap();
+  const gap = choice.models.refine === undefined ? settingsGap : undefined;
   const hint = t("history.recordings.models.hint");
   const speech = t("history.recordings.models.speechTrigger", { name: choice.speechName });
   const polish = t("history.recordings.models.polishTrigger", { name: choice.polishName });
@@ -257,13 +264,14 @@ export function RetakeModelPickers({
         trigger={<PickerTrigger icon="sparkles" name={choice.polishName} />}
         label={t("history.recordings.models.polish")}
         triggerLabel={polish}
-        title={`${polish}\n${hint}`}
+        title={`${polish}\n${gap ?? hint}`}
         sections={choice.polish}
         onSelect={choice.choosePolish}
         disabled={disabled}
         triggerClassName={PICKER}
         data-testid="retake-polish"
       />
+      {setup && gap !== undefined && <PolishSetupButton testId="retake-polish-setup" />}
     </div>
   );
 }

@@ -62,6 +62,8 @@ describe("usage of the built-in service (docs/dictation.md section 27)", () => {
       expect(title).toHaveTextContent(/^Usage$/);
       expect(title).toHaveClass("shrink-0", "whitespace-nowrap");
       expect(card).toHaveTextContent(/Resets \d\d:\d\d/);
+      // In a low window's one line the longer words cut the numbers off: "Today's usage · Polish 41 / …".
+      expect(screen.getByTestId("sidebar-usage-compact")).toHaveTextContent(/^Usage · Polish 41/);
     });
 
     it("turns amber from 80 % and red at the limit, the one line saying what is left", async () => {
@@ -413,6 +415,83 @@ describe("usage of the built-in service (docs/dictation.md section 27)", () => {
       await userEvent.click(within(drawer).getByTestId("usage-rules"));
       expect(spy).toHaveBeenCalledWith("usage", "zh-CN");
     });
+  });
+});
+
+describe("usage in a build without the built-in clean-up (docs/dictation.md section 27.6)", () => {
+  /** The day's report as `state` has it, and nothing recorded of the clean-up unless asked. */
+  const stopped = (
+    state: Parameters<typeof sampleUsage>[0],
+    { recorded = false, ...extra }: MockBackendOptions & { recorded?: boolean } = {},
+  ) => {
+    const usage = sampleUsage(state);
+    return {
+      builtIn: BUILT_IN,
+      builtinRefine: false,
+      usage: recorded
+        ? usage
+        : {
+            ...usage,
+            days: (usage.days ?? []).map((d) => ({ ...d, refine: 0 })),
+            refine_purposes: [],
+            ...(usage.quota === undefined
+              ? {}
+              : { quota: { ...usage.quota, refine: { ...usage.quota.refine, used: 0 } } }),
+          },
+      ...extra,
+    } satisfies MockBackendOptions;
+  };
+
+  it("the sidebar's card counts the recognition alone, in the rail as well", async () => {
+    renderApp({ mock: stopped("near") });
+    const card = await screen.findByTestId("sidebar-usage-card");
+    expect(within(card).getByTestId("sidebar-usage-asr")).toHaveTextContent("剩余 8 分钟");
+    expect(within(card).queryByTestId("sidebar-usage-llm")).toBeNull();
+    expect(screen.getByTestId("sidebar-usage-compact")).not.toHaveTextContent("润色");
+    await userEvent.click(screen.getByTestId("sidebar-collapse"));
+    const rail = await screen.findByTestId("sidebar-usage-rail");
+    expect(rail).toHaveAccessibleName(/^今日用量：识别 剩余 8 分钟 · \d\d:\d\d 重置$/);
+    expect(rail.querySelectorAll("circle")).toHaveLength(2);
+    await userEvent.click(screen.getByTestId("sidebar-collapse"));
+  });
+
+  it("a personal service's clean-ups of the day still show in the card", async () => {
+    renderApp({
+      mock: {
+        ...stopped("ok"),
+        usage: {
+          ...stopped("ok").usage,
+          others_today: [{ provider: "groq", service: "llm", amount: 12 }],
+        },
+      },
+    });
+    expect(await screen.findByTestId("sidebar-usage-llm")).toHaveTextContent("12 次 · Groq");
+  });
+
+  it("the page has no limit and no number of today for the clean-up, and keeps the other providers", async () => {
+    renderApp({ path: "/usage", mock: stopped("ok") });
+    expect(await screen.findByTestId("usage-card-asr")).toBeInTheDocument();
+    expect(screen.queryByTestId("usage-card-llm")).toBeNull();
+    expect(screen.queryByTestId("usage-card-llm-stopped")).toBeNull();
+    expect(screen.getByTestId("usage-detail-asr")).toBeInTheDocument();
+    expect(screen.queryByTestId("usage-detail-llm")).toBeNull();
+    expect(screen.getByTestId("usage-others")).toHaveTextContent("Groq");
+  });
+
+  it("what was recorded before stays, without a limit", async () => {
+    renderApp({ path: "/usage", mock: stopped("ok", { recorded: true }) });
+    const card = await screen.findByTestId("usage-card-llm-stopped");
+    expect(card).toHaveTextContent("已停止提供");
+    expect(within(card).getAllByTestId("usage-week-bar")).toHaveLength(7);
+    expect(card.querySelector(".border-dashed")).toBeNull();
+    expect(card).not.toHaveTextContent(/剩余|上限/);
+  });
+
+  it("home shows no notice and no line about the clean-up's quota", async () => {
+    renderApp({ mock: stopped("out", { recorded: true }) });
+    expect(await screen.findByTestId("usage-notice-asr_out")).toBeInTheDocument();
+    expect(screen.queryByTestId("usage-notice-refine_out")).toBeNull();
+    expect(screen.queryByTestId("home-refine-usage")).toBeNull();
   });
 });
 

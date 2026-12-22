@@ -391,6 +391,11 @@ function paintsNothing(view: OverlayView): boolean {
   return true;
 }
 
+/** A take that went in as recognised because no AI service is set up. */
+function notSetUp(phase: DictationPhase): boolean {
+  return phase.phase === "done" && !phase.refined && phase.refine_failure === "unconfigured";
+}
+
 /** The pill window. Where the pill can be placed (Windows, X11), the user drags it by its body
  *  (docs/dictation.md §38): the cursor says so, and while it is held it keeps what it shows. */
 export function Overlay({ state }: OverlayProps) {
@@ -439,6 +444,14 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
       lastPainted.notice !== live.notice)
   ) {
     setLastPainted(live);
+  }
+  // docs/dictation.md §3.19: with no AI service set up every take goes in as recognised. The first
+  // one of a run says so; after that the history does. The window stays for the whole run, so its
+  // state is enough to remember which take that was (adjusted during render, as above).
+  const [setupTake, setSetupTake] = useState<number | undefined>(undefined);
+  const unpolished = notSetUp(live.dictation.phase) ? live.dictation.session : undefined;
+  if (setupTake === undefined && unpolished !== undefined && live.current === LIVE_STATE) {
+    setSetupTake(unpolished);
   }
   const view = hold && blankNow && !paintsNothing(lastPainted) ? lastPainted : live;
   const current = view.current;
@@ -690,7 +703,10 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
         note={
           builtinRefineOut
             ? t("usage.pill.refineOut")
-            : phase.phase === "done" && !phase.refined && phase.refine_failure !== undefined
+            : phase.phase === "done" &&
+                !phase.refined &&
+                phase.refine_failure !== undefined &&
+                (!notSetUp(phase) || setupTake === session)
               ? notRefinedText(phase.refine_failure, locale)
               : phase.phase === "failed" && phase.text === undefined && kept && card === undefined
                 ? builtinAsrOut

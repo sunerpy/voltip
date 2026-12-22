@@ -520,7 +520,35 @@ describe("History page", () => {
 
     await user.click(screen.getByText(/没有配置润色/, { selector: "li *" }));
     expect(await screen.findByText("润色 — · 未配置 AI 服务")).toBeInTheDocument();
-    expect(screen.queryByTestId("history-refine-note")).toBeNull();
+    // No request was made: the note has a reason and no service's words.
+    const skipped = screen.getByTestId("history-refine-note");
+    expect(skipped).toHaveTextContent("未配置 AI 服务，本次使用了识别原文。");
+    expect(within(skipped).queryByTestId("history-refine-detail")).toBeNull();
+  });
+
+  it("docs/dictation.md §3.19: a take left unpolished for want of an AI service offers to set one up, and 重新润色 once there is one", async () => {
+    const user = userEvent.setup();
+    const now = Date.now();
+    const base = new MockBackend({ now: () => now }).peek().history_recent[0];
+    if (!base) throw new Error("fixture");
+    const { refine_model: _model, refine_ms: _ms, preset: _preset, ...rest } = base;
+    const take: HistoryEntry = { ...rest, refined: false, refine_failure: "unconfigured" };
+    const backend = new MockBackend({ now: () => now, history: [take], builtinRefine: false });
+    const { container } = renderApp({ path: "/history", backend });
+    const note = await screen.findByTestId("history-refine-note");
+    expect(within(note).queryByRole("button", { name: "重新润色" })).toBeNull();
+    // Once in the detail, however many of its parts need the service.
+    expect(within(container).getAllByRole("button", { name: "配置 AI 服务" })).toHaveLength(1);
+    act(() => {
+      backend.setBuiltinRefine(true);
+    });
+    expect(within(note).queryByRole("button", { name: "配置 AI 服务" })).toBeNull();
+    expect(within(note).getByRole("button", { name: "重新润色" })).toBeInTheDocument();
+    act(() => {
+      backend.setBuiltinRefine(false);
+    });
+    await user.click(within(note).getByRole("button", { name: "配置 AI 服务" }));
+    expect(await screen.findByTestId("polish-service")).toBeInTheDocument();
   });
 
   it("regression: section 20.6 a phone's text and a phone's take are badged with the phone, and a text shows no model or timings", async () => {
@@ -1701,5 +1729,19 @@ describe("History page · long entries (docs/dictation.md section 22)", () => {
     expect(await within(shown).findByTestId("history-long-failed")).toHaveTextContent(
       "处理失败：尚未配置 AI 服务，无法用预设处理。请在「AI 模型」页添加并设为当前",
     );
+  });
+
+  // The settings keep 内置服务 after it stopped, so the note still spoke of its free quota.
+  it("regression: with the built-in polish stopped the tools say what they need and lead to it, without the built-in service's quota", async () => {
+    const user = userEvent.setup();
+    const backend = new MockBackend({ history: [longEntry()], builtinRefine: false });
+    renderApp({ path: "/history", backend });
+    const tools = await screen.findByTestId("history-long-tools");
+    expect(tools).not.toHaveTextContent("内置 AI 服务受免费额度限制");
+    expect(within(tools).getByTestId("history-long-setup")).toHaveTextContent(
+      "预设处理需要 AI 服务，目前尚未配置。",
+    );
+    await user.click(within(tools).getByRole("button", { name: "配置 AI 服务" }));
+    expect(await screen.findByTestId("polish-service")).toBeInTheDocument();
   });
 });

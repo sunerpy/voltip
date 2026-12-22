@@ -452,10 +452,10 @@ export const zhTW: Messages = {
     turnedOff: "已關閉 AI 潤飾，之後直接插入辨識原文",
     guide: "檢視教學",
     scenes: {
-      one: "另有 {n} 個場景單獨開啟了 AI 潤飾",
-      other: "另有 {n} 個場景單獨開啟了 AI 潤飾",
+      one: "另有 {n} 個情境單獨開啟了 AI 潤飾",
+      other: "另有 {n} 個情境單獨開啟了 AI 潤飾",
     },
-    openScenes: "前往場景",
+    openScenes: "前往情境",
     close: "關閉提示",
   },
   /** docs/dictation.md §3.19: what the AI polish does now (`polishStatus`), on the home pages and
@@ -481,7 +481,10 @@ export const zhTW: Messages = {
         outage: "{selected}發生錯誤，目前使用 {provider} · {model}",
       },
     },
+    /** A menu's button in place of the model, where the whole state does not fit. */
+    unset: "待設定",
     configure: "設定 AI 服務",
+    service: "AI 服務",
   },
   /** The built-in service's daily usage (docs/dictation.md §27; Penpot 「用量與額度」 boards 11–18):
    *  the sidebar card, the 用量 page, the home lines and notices, the drawers and the phone. */
@@ -537,6 +540,7 @@ export const zhTW: Messages = {
       compactValue: "{service}{value}",
       compactNumbers: "{service} {value}",
       rail: "今日用量：辨識 {asr}，潤飾 {llm} · {reset}",
+      railAsr: "今日用量：辨識 {asr} · {reset}",
     },
     /** Where today's recognition came from, and what each origin is. */
     origin: {
@@ -577,6 +581,7 @@ export const zhTW: Messages = {
         other: "剩餘額度請在服務商處檢視",
       },
       othersQuotaLink: "查看額度",
+      stopped: "內建 AI 潤飾已停止提供，這裡保留近 7 天的紀錄。",
       othersEmpty: "本月尚未使用其他服務商",
       phoneNote: "傳送到電腦辨識的錄音計入電腦的用量",
     },
@@ -713,6 +718,7 @@ export const zhTW: Messages = {
       aria: "AI 潤飾 · 開/關",
       tooltipOn: "AI 潤飾 · 已開啟 · 點選關閉",
       tooltipOff: "AI 潤飾 · 已關閉 · 點選開啟",
+      tooltipSetup: "AI 潤飾 · {state} · 點選關閉",
     },
     /** The sidebar's status card (Penpot 「澄空 Glass · Voltip」 board 01): the relay, the phones and
      *  a way to the 手機 page. */
@@ -859,6 +865,8 @@ export const zhTW: Messages = {
     engine: {
       cardTitle: "辨識與潤飾",
       configureShort: "設定",
+      configureAsr: "設定語音辨識",
+      configureLlm: "設定 AI 潤飾",
       waiting: "正在載入語音模型…",
       detail: "{provider} · 語言 {language}",
       local: "本機",
@@ -868,6 +876,7 @@ export const zhTW: Messages = {
       auto: "自動",
       refineOn: "AI 潤飾 開 · {model}",
       refineOff: "AI 潤飾 關",
+      refineOnUnset: "AI 潤飾 開 · 待設定",
       privacyText: " · 文字傳送到{target}",
       livePreview: "即時預覽",
       liveDegraded: "即時預覽已中斷 · 最終文字不受影響",
@@ -1000,6 +1009,8 @@ export const zhTW: Messages = {
       rate_limited: "潤飾服務繁忙，本次使用了辨識原文。可以稍後再試，或在「AI 模型」頁換一個模型。",
       quota: "模型額度已用完，本次使用了辨識原文。可以在「AI 模型」頁換一個模型或服務商。",
       failed: "潤飾請求失敗，本次使用了辨識原文。",
+      /** docs/dictation.md §3.19: no request was made. */
+      unconfigured: "未設定 AI 服務，本次使用了辨識原文。",
       /** Before the reason the core reported, the service's words included (§3.12). */
       reason: "原因：",
       /** The phone's fact row of the same reason. */
@@ -1282,6 +1293,7 @@ export const zhTW: Messages = {
       cancelled: "已取消，未儲存結果。",
       note: "全文按句子分成不超過 1500 字的部分依次處理，結果另存為處理後文字，原文保留。",
       builtinNote: "內建 AI 服務受免費額度限制，長文處理較慢。",
+      needsService: "預設處理需要 AI 服務，目前尚未設定。",
       exportSrt: "匯出字幕（SRT）",
       exportTxt: "匯出文字（TXT）",
       txtUsesProcessed: "匯出文字時使用處理後文字。",
@@ -2014,6 +2026,7 @@ export const zhTW: Messages = {
       title: "設定方法",
       console: "開啟控制台",
       guide: "完整說明",
+      tutorial: "圖文教學",
       page: {
         openai: "加值",
         xai: "購買額度",
@@ -2191,6 +2204,7 @@ export const zhTW: Messages = {
       run: "試潤飾",
       running: "正在潤飾…",
       help: "用一段固定的範例文字試一次，會消耗{provider}帳號的額度；不傳送歷史紀錄和剪貼簿內容。",
+      helpLocal: "用一段固定的範例文字試一次，文字不離開本機。",
       sample: "嗯那個明天上午十點我們開個會吧然後把上週的資料帶過來啊不對是上上週的",
       before: "原文",
       after: "潤飾後",
@@ -2708,7 +2722,7 @@ export const zhTW: Messages = {
       permissions: "Voltip 只請求必需的權限，並顯示系統中的實際授權狀態。",
       hotkey: "可以設定哪些快速鍵取決於這台電腦的系統，而不取決於 Voltip。",
       engine:
-        "每個選項都會說明音訊的傳送位置，以及是否會交由大型模型進一步處理。選擇即生效，之後可隨時在「語音模型」頁修改。",
+        "先選擇語音辨識，每個選項都寫明音訊去向。AI 潤飾是單獨的一項，預設關閉，可以之後再設定。",
       trial: "把游標放進下面的輸入框，按住快速鍵說一句短話，鬆開。",
     },
     permission: {
@@ -2775,14 +2789,28 @@ export const zhTW: Messages = {
       key: "API 金鑰",
       keyPlaceholder: "僅儲存在系統鑰匙圈中",
       baseUrl: "介面位址",
-      refine: "同時用大型模型潤飾",
-      refineHelp: "預設按「校對」修正標點、錯字和口語冗餘；服務商：{provider}",
-      refineNone: "這個選擇沒有可用的潤飾服務，之後可在「AI 模型」頁設定。",
       localDownload: "下載完成後才能聽寫；可以先繼續，下載會在背景進行。",
-      note: "「儲存並繼續」會寫入設定；之後可在「語音模型」頁隨時更改。",
+      note: "「儲存並繼續」會寫入設定；之後可在「語音模型」和「AI 模型」頁隨時更改。",
+      failed: {
+        asr: "語音辨識未儲存。{problem}",
+        llm: "語音辨識已儲存，AI 潤飾未儲存。{problem}",
+      },
       needKey: "這個服務商需要 API 金鑰",
       needUrl: "自訂介面需要以 http:// 或 https:// 開頭的位址",
       needModel: "請填寫模型名稱",
+    },
+    polish: {
+      title: "AI 潤飾（選用）",
+      help: "聽寫後自動整理標點、錯字和口語冗餘。不設定也能聽寫，直接插入辨識原文。",
+      skip: "暫時略過",
+      setup: "設定 AI 潤飾",
+      keeps: "維持現在的設定：由{provider}潤飾。",
+      keyFromRecognition: "使用上面為語音辨識填寫的金鑰",
+      enable: "開啟 AI 潤飾",
+      sendsTo: "開啟後，每次聽寫的文字會傳送到{target}整理。",
+      staysLocal: "開啟後由這台電腦上的服務整理，文字不離開本機。",
+      offNote: "目前未開啟，只儲存設定，不傳送文字。",
+      problem: "AI 潤飾：{issue}",
     },
     trial: {
       preflight: {
@@ -4345,6 +4373,8 @@ export const zhTW: Messages = {
       time: "耗時",
       /** A take the computer delivered (docs/dictation.md §20.7): the phone has its text only. */
       sentNote: "辨識和潤飾的詳細資訊儲存在電腦的紀錄中。",
+      /** A take the phone recognised while no AI service could polish it (docs/dictation.md §3.19). */
+      unpolished: "這次辨識時沒有可用的 AI 服務，保留了辨識原文。",
       shareSrt: "分享字幕（SRT）",
       shareTxt: "分享文字（TXT）",
       /** 糾正辨識錯誤 (docs/dictation.md §16.9 4): picking words of the original text. */
@@ -4426,6 +4456,13 @@ export const zhTW: Messages = {
         autoHelp: "開啟 Voltip 時查詢 GitHub 上是否有新版本。",
       },
     },
+    /** docs/dictation.md §3.19: what the stopped polish's notice says differently on the phone: its
+     *  results are copied, and a take sent to a computer is polished there. */
+    refineRetired: {
+      body: "如需自動整理在手機上辨識的文字，請選擇自己的 AI 服務。",
+      computers: "傳送到電腦的錄音使用電腦上的 AI 設定，不受這裡的選擇影響。",
+      turnedOff: "已關閉 AI 潤飾，之後直接複製辨識結果",
+    },
     connecting: "正在啟動…",
     connectFailed: "啟動失敗：{error}",
     back: "返回",
@@ -4442,7 +4479,7 @@ export const zhTW: Messages = {
     cancel: "取消",
     welcome: {
       intro:
-        "按住說話，鬆開後得到文字：未連上電腦時在手機上辨識並潤飾，結果自動複製；配對電腦後，文字直接出現在電腦的游標位置。",
+        "按住說話，鬆開後得到文字：未連上電腦時在手機上辨識，結果自動複製；配對電腦後，文字直接出現在電腦的游標位置。",
       pairing: "連接電腦",
       pairingBody:
         "配對後可以把這部手機用作電腦的麥克風和鍵盤。音訊端到端加密後經中繼傳輸，金鑰只在兩台裝置之間。",
@@ -4543,7 +4580,11 @@ export const zhTW: Messages = {
       route: "辨識方式",
       toComputer: "傳送到電腦",
       afterComputer: "鬆開後，文字出現在電腦的游標位置",
+      /** Under the line above: a take sent to a computer is the computer's to recognise. */
+      computerConfig: "辨識和 AI 潤飾使用電腦上的設定",
       afterPhone: "鬆開後在手機上辨識並潤飾，結果自動複製",
+      /** The same while the phone's AI polish is off or has no service (docs/dictation.md §3.19). */
+      afterPhoneRaw: "鬆開後在手機上辨識，結果自動複製",
       slideCancel: "手指滑出按鈕再鬆開則取消",
       releaseTo: "鬆開傳送到 {name}",
       scene: "情境",
@@ -4691,7 +4732,8 @@ export const zhTW: Messages = {
       autoStowSeconds: "{n} 秒",
       result: "辨識結果",
       refine: "AI 潤飾",
-      refineBody: "按「AI 模型」中的預設處理後再複製",
+      refineBody:
+        "影響整部手機：「說話」頁和懸浮球共用此設定。開啟後，按「AI 模型」中的預設潤飾，再複製到剪貼簿。",
       showResult: "顯示辨識結果",
       showResultBody: "複製後在懸浮球旁顯示 5 秒",
       showDiscard: "顯示「不複製」按鈕",

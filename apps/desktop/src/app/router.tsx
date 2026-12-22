@@ -1,3 +1,4 @@
+import { type ProviderId, providerIdSchema } from "@voltip/shared";
 import {
   type ReactNode,
   createContext,
@@ -54,8 +55,9 @@ export type Route =
   | { name: "usage" }
   /** `section: "local"`: open the on-device models' drawer (a notice's 下载本机模型). */
   | { name: "speech"; section?: "local" }
-  /** `section`: scroll to that part of the page (the preset menus' 管理预设…). */
-  | { name: "ai"; section?: "presets" }
+  /** `section`: scroll to that part of the page (the preset menus' 管理预设…, 选择其他服务).
+   *  `provider`: open that provider's settings (`/ai/provider/<id>`, docs/dictation.md §3.19). */
+  | { name: "ai"; section?: "presets" | "providers"; provider?: ProviderId }
   | { name: "feedback" }
   | { name: "settings"; section: SettingsSection }
   /** 设置 in a window of its own (docs/frontend.md §4): that window's only route. */
@@ -94,7 +96,7 @@ export function parseRoute(path: string): Route {
     case "speech":
       return second === "local" ? { name: "speech", section: "local" } : SPEECH_ROUTE;
     case "ai":
-      return second === "presets" ? { name: "ai", section: "presets" } : AI_ROUTE;
+      return aiRoute(second, segments[2]);
     case "feedback":
       return { name: "feedback" };
     case "devices":
@@ -129,6 +131,14 @@ export function parseRoute(path: string): Route {
   }
 }
 
+/** `/ai/<section>` or `/ai/provider/<id>`; anything else is the page itself. */
+function aiRoute(section: string | undefined, id: string | undefined): Route {
+  if (section === "presets" || section === "providers") return { name: "ai", section };
+  if (section !== "provider") return AI_ROUTE;
+  const provider = providerIdSchema.safeParse(id);
+  return provider.success ? { name: "ai", provider: provider.data } : AI_ROUTE;
+}
+
 export function routePath(route: Route): string {
   switch (route.name) {
     case "home":
@@ -152,6 +162,7 @@ export function routePath(route: Route): string {
     case "rules":
       return route.compose === true ? "/rules?new=1" : "/rules";
     case "ai":
+      if (route.provider !== undefined) return `/ai/provider/${route.provider}`;
       return route.section === undefined ? "/ai" : `/ai/${route.section}`;
     case "speech":
       return route.section === undefined ? "/speech" : `/speech/${route.section}`;

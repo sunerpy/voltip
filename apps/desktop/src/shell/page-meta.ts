@@ -12,6 +12,9 @@ import {
   hotkeyMethodText,
   modelDisplayName,
   platformLabel,
+  polishNeedsSetup,
+  polishStatus,
+  polishStatusText,
   relayLabel,
   shortModel,
   themeName,
@@ -81,13 +84,18 @@ function speechReadouts(engines: EngineStatus, i18n: Translator): ToolbarReadout
 /** The AI 模型 page's readouts: whether the clean-up runs, and on which model. */
 function aiReadouts(engines: EngineStatus, i18n: Translator): ToolbarReadout[] {
   const { t } = i18n;
+  const status = polishStatus(engines);
+  // docs/dictation.md §3.19: on, and nothing to run it.
+  const setup = polishNeedsSetup(status);
   return [
     {
       label: t("page.readout.polish"),
-      value: engines.refine_enabled
-        ? t("page.readout.polishOn", { model: shortModel(engines.refine_model) })
-        : t("page.readout.polishOff"),
-      lamp: engines.refine_enabled ? "ok" : "idle",
+      value: setup
+        ? polishStatusText(status, t).label
+        : engines.refine_enabled
+          ? t("page.readout.polishOn", { model: shortModel(engines.refine_model) })
+          : t("page.readout.polishOff"),
+      lamp: setup ? "warn" : engines.refine_enabled ? "ok" : "idle",
     },
   ];
 }

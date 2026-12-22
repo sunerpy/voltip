@@ -1,43 +1,47 @@
 import {
-  type CredentialDraft,
   type EngineSettings,
   type EngineStatus,
+  type ProviderDraft,
   type ProviderId,
+  type SaveBackend,
+  type SaveResult,
   type TFunction,
   checkCredentialDraft,
   credentialDraft,
+  draftSecret,
   modelOptions,
   providerStatus,
   realtimeModel,
+  saveProvider,
+  setPolishEnabled,
+  switchProvider,
 } from "@voltip/shared";
 import {
   Badge,
   CredentialFields,
   Input,
   Select,
-  Toggle,
   useI18n,
   useModelRefresh,
   useUiState,
 } from "@voltip/ui";
 import { shortModel } from "../shell/page-meta";
-import { applyProviderDraft, providerDraft, providersFor } from "./settings/engines/helpers";
+import {
+  OnboardingPolish,
+  type PolishDraft,
+  type RecognitionPick,
+  polishProvider,
+} from "./OnboardingPolish";
+import { providerDraft, providersFor } from "./settings/engines/helpers";
 import { ModelCard } from "./settings/engines/LocalModels";
 
 /** Step 3 choices: the build's own service, an on-device model, or another provider. */
 export type EngineChoice = "builtin" | "local" | "provider";
 
-/** What step 3 edits beyond the choice. The key is written through `provider_key_set` only. */
-export interface EngineDraft {
-  /** The vendor of the `provider` choice. */
+/** What step 3 edits of the recognition beyond the choice: the vendor of the `provider` choice
+ *  with its model, endpoint and key. The key is written through `provider_key_set` only. */
+export interface EngineDraft extends ProviderDraft {
   provider: ProviderId;
-  model: string;
-  baseUrl: string;
-  key: string;
-  /** A vendor whose credential has several fields fills them in here instead of `key`. */
-  credential?: CredentialDraft;
-  /** Polish with an LLM too (when the choice has a polish provider). */
-  refine: boolean;
 }
 
 /** The vendors step 3 offers under 其他服务商: every remote recognition provider but the built-in. */
@@ -61,11 +65,7 @@ export function initialDraft(settings: EngineSettings, engines: EngineStatus): E
     engines.asr_provider !== "builtin" && engines.asr_provider !== "local"
       ? engines.asr_provider
       : (vendorsFor(engines)[0] ?? "custom");
-  return {
-    provider,
-    ...vendorDraft(settings, engines, provider),
-    refine: settings.refine_enabled,
-  };
+  return { provider, ...vendorDraft(settings, engines, provider) };
 }
 
 /** The model, endpoint and empty credential step 3 shows for `provider`: what is saved for it, and
@@ -74,48 +74,76 @@ export function vendorDraft(
   settings: EngineSettings,
   engines: EngineStatus,
   provider: ProviderId,
-): Pick<EngineDraft, "model" | "baseUrl" | "key" | "credential"> {
+): ProviderDraft {
   const status = providerStatus(engines, provider);
   const credential = status === undefined ? undefined : credentialDraft(status, status.asr);
   const draft = providerDraft(settings, provider, "asr");
   return credential === undefined ? draft : { ...draft, credential };
 }
 
-/** Who would polish the text for a choice: the vendor itself when it offers polish, else the
- *  built-in service when the build has it, else nobody. */
-export function refineProviderFor(
-  choice: EngineChoice,
-  draft: EngineDraft,
-  engines: EngineStatus,
-): ProviderId | undefined {
-  if (choice === "provider" && providerStatus(engines, draft.provider)?.llm !== undefined)
-    return draft.provider;
-  return providerStatus(engines, "builtin")?.llm !== undefined ? "builtin" : undefined;
+/** What the AI polish part of the step needs to know of the recognition above it. */
+export function recognitionPick(choice: EngineChoice, draft: EngineDraft): RecognitionPick {
+  return choice === "provider"
+    ? { provider: draft.provider, keyTyped: draftSecret(draft) !== undefined }
+    : { keyTyped: false };
 }
 
-/** The `Settings.engines` block a choice writes; everything else in the block is kept. */
-export function engineSettingsFor(
-  choice: EngineChoice,
-  current: EngineSettings,
-  draft: EngineDraft,
-  engines: EngineStatus,
-): EngineSettings {
-  const refiner = refineProviderFor(choice, draft, engines);
-  const withRefine = (next: EngineSettings): EngineSettings =>
-    refiner === undefined
-      ? { ...next, refine_enabled: false }
-      : { ...next, llm_provider: refiner, refine_enabled: draft.refine };
-  switch (choice) {
-    case "builtin":
-      return withRefine({ ...current, asr_provider: "builtin" });
-    case "local":
-      // No model named yet = the catalogue default, the recommended one.
-      return withRefine({ ...current, asr_provider: "local" });
-    case "provider": {
-      const next = applyProviderDraft(current, draft.provider, "asr", draft);
-      return withRefine({ ...next, asr_provider: draft.provider });
-    }
+/** What 保存并继续 wrote: every part, or the parts before the one that failed. */
+export type StepResult =
+  | { ok: true }
+  | {
+      ok: false;
+      /** The part that failed; the recognition is saved already when it is the polish. */
+      part: "asr" | "llm";
+      provider: ProviderId;
+      result: SaveResult;
+    };
+
+/** Writes step 3 (docs/dictation.md §3.19): the recognition's key and settings, then the AI polish
+ *  if it was set up. The recognition's choice never decides who polishes: a service gets the text
+ *  of the takes only with its own switch on, and one that was only filled in is saved without
+ *  becoming the one in use. Skipped, nothing of the polish is touched. */
+export async function saveEngineStep(
+  backend: SaveBackend,
+  {
+    choice,
+    draft,
+    polish,
+    engines,
+  }: { choice: EngineChoice; draft: EngineDraft; polish: PolishDraft; engines: EngineStatus },
+): Promise<StepResult> {
+  const asr = choice === "provider" ? draft.provider : choice;
+  const recognition =
+    choice === "provider"
+      ? await saveProvider(backend, { provider: asr, kind: "asr", draft, mode: "use" })
+      : await switchProvider(backend, "asr", asr);
+  if (!recognition.ok) return { ok: false, part: "asr", provider: asr, result: recognition };
+  const llm = polishProvider(polish, recognitionPick(choice, draft), engines);
+  if (polish.choice === "skip" || llm === undefined) return { ok: true };
+  const failed = (result: SaveResult): StepResult =>
+    result.ok ? { ok: true } : { ok: false, part: "llm", provider: llm, result };
+  if (!polish.on) {
+    const off = await setPolishEnabled(backend, false);
+    if (!off.ok || llm === "builtin") return failed(off);
+    return failed(
+      await saveProvider(backend, {
+        provider: llm,
+        kind: "llm",
+        draft: polish.service,
+        mode: "save",
+      }),
+    );
   }
+  return failed(
+    llm === "builtin"
+      ? await switchProvider(backend, "llm", llm, "use_and_polish")
+      : await saveProvider(backend, {
+          provider: llm,
+          kind: "llm",
+          draft: polish.service,
+          mode: "use_and_polish",
+        }),
+  );
 }
 
 /** Why 保存并继续 is not possible yet, if it is not. */
@@ -154,15 +182,20 @@ export interface OnboardingEngineStepProps {
   onChoice: (choice: EngineChoice) => void;
   draft: EngineDraft;
   onDraft: (draft: EngineDraft) => void;
+  polish: PolishDraft;
+  onPolish: (polish: PolishDraft) => void;
 }
 
-/** Step 3 of the setup guide: three radio cards, the chosen one's details underneath (the recommended local
- *  model with its download button; the vendor, model, endpoint and key), and the polish switch. */
+/** Step 3 of the setup guide: three radio cards for the recognition, the chosen one's details
+ *  underneath (the recommended local model with its download button; the vendor, model, endpoint
+ *  and key), then the AI polish as a part of its own. */
 export function OnboardingEngineStep({
   choice,
   onChoice,
   draft,
   onDraft,
+  polish,
+  onPolish,
 }: OnboardingEngineStepProps) {
   const { t, locale } = useI18n();
   const state = useUiState();
@@ -195,7 +228,6 @@ export function OnboardingEngineStep({
   ];
   const vendor = providerStatus(engines, draft.provider);
   const vendorAsr = vendor?.asr;
-  const refiner = refineProviderFor(choice, draft, engines);
   // docs/dictation.md §3.3: with a key saved before, the vendor's own models as the list opens.
   const refreshModels = useModelRefresh(draft.provider, "asr");
   return (
@@ -334,24 +366,11 @@ export function OnboardingEngineStep({
           )}
         </div>
       )}
-      <div className="flex items-center justify-between gap-3 rounded-10 bg-inset px-3 py-2">
-        <div className="min-w-0">
-          <div className="text-[13px] text-fg">{t("onboarding.engine.refine")}</div>
-          <div className="text-[11px] text-fg-muted">
-            {refiner === undefined
-              ? t("onboarding.engine.refineNone")
-              : t("onboarding.engine.refineHelp", { provider: t(`engines.provider.${refiner}`) })}
-          </div>
-        </div>
-        <Toggle
-          checked={refiner !== undefined && draft.refine}
-          disabled={refiner === undefined}
-          onChange={(refine) => {
-            onDraft({ ...draft, refine });
-          }}
-          label={t("onboarding.engine.refine")}
-        />
-      </div>
+      <OnboardingPolish
+        polish={polish}
+        picked={recognitionPick(choice, draft)}
+        onPolish={onPolish}
+      />
       <p className="text-[11px] text-fg-subtle" data-locale={locale}>
         {t("onboarding.engine.note")}
       </p>

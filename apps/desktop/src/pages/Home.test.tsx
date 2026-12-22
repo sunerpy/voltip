@@ -1196,8 +1196,14 @@ describe("Home page", () => {
     expect(screen.queryByTestId("home-privacy")).toBeNull();
     // The 润色模型 menu keeps naming the model (it is the menu that switches it).
     expect(within(card).getByTestId("home-refine-model")).toHaveTextContent("qwen3.8-27b");
-    // 配置 opens the 语音模型 page (a page of the main layout since 2026-09-28).
-    await user.click(within(card).getByTestId("home-configure"));
+    // 已关闭 beside it, and nothing asks for the polish back.
+    expect(within(card).getByTestId("home-polish-state")).toHaveTextContent("已关闭");
+    expect(within(card).queryByTestId("home-polish-setup")).toBeNull();
+    // Each row's 配置 opens its own page (pages of the main layout since 2026-09-28).
+    await user.click(within(card).getByRole("button", { name: "配置 AI 润色" }));
+    expect(await screen.findByTestId("page-ai")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^首页$/ }));
+    await user.click(await screen.findByRole("button", { name: "配置语音识别" }));
     expect(await screen.findByTestId("page-speech")).toBeInTheDocument();
     expect(screen.getByTestId("speech-pane")).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "设置" })).toBeNull();

@@ -151,6 +151,11 @@ export function HistoryDetail({
   const shown: View = view === "processed" && processed === undefined ? "polished" : view;
   const scope = fixScope(entry, "desktop");
   const fixing = scope.kind === "fix";
+  // §3.6, §3.19: the note under a take that was not polished; without an AI service it offers to
+  // set one up, once in the detail.
+  const unpolished =
+    !entry.refined && (entry.refine_failure === "unconfigured" || entry.refine_error !== undefined);
+  const noteOffersSetup = unpolished && !state.engines.refine_ready && !isLongEntry(entry);
   // docs/dictation.md §26: the recording this entry was made from, while the cache keeps it.
   const kept = recordingOfEntry(state.audio_cache, entry.id);
   const retakes = useRetake();
@@ -598,11 +603,13 @@ export function HistoryDetail({
         // technical details (never in the header).
         <ClipboardNote outcome={entry.outcome} />
       )}
-      {!entry.refined && entry.refine_error !== undefined && (
-        // §3.6: the clean-up's request failed; why, in words, and the service's own explanation
-        // under the technical details. §26: 重新润色 when an AI service is set up.
+      {unpolished && (
+        // §3.6: the clean-up's request failed, or no AI service was set up (§3.19); why, in words,
+        // and the service's own explanation. §26: 重新润色 when an AI service is set up, else the
+        // way to one (a long entry's tools have their own).
         <RefineNote
           entry={entry}
+          setup={noteOffersSetup}
           retrying={processView.state === "running"}
           onRetry={
             state.engines.refine_ready && !isLongEntry(entry)
@@ -626,7 +633,11 @@ export function HistoryDetail({
             </p>
           </div>
           <div className="flex w-full flex-wrap items-center justify-between gap-2">
-            <RetakeModelPickers choice={retakeModels} disabled={retakes.busy} />
+            <RetakeModelPickers
+              choice={retakeModels}
+              disabled={retakes.busy}
+              setup={!noteOffersSetup}
+            />
             <Button
               size="sm"
               icon="refresh"

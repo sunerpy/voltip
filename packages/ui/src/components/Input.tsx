@@ -17,7 +17,7 @@ export interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 
   mono?: boolean;
   error?: string;
   label?: string;
-  help?: string;
+  help?: ReactNode;
   size?: "sm" | "md" | "lg";
   /** A control inside the field at its right edge (a key field's show / hide button). */
   trailing?: ReactNode;

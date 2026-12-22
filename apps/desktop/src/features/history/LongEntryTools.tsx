@@ -20,6 +20,7 @@ import {
 } from "@voltip/ui";
 import { useState } from "react";
 import { useShell } from "../../app/shell-context";
+import { PolishSetupButton } from "./PolishSetup";
 
 // Moved to `@voltip/ui` (packages/ui/src/features/history/useHistoryProcess.ts), shared with the
 // phone's history.
@@ -37,7 +38,7 @@ export function LongEntryTools({
   const shell = useShell();
   const { backend } = useBackend();
   const { t, locale } = useI18n();
-  const { settings, presets } = useUiState();
+  const { settings, presets, engines } = useUiState();
   const [preset, setPreset] = useState<string>(settings.engines.refine_preset);
   const [subtitles, setSubtitles] = useState<SegmentText>("refined");
   const polished = hasPolishedSegments(entry);
@@ -122,9 +123,19 @@ export function LongEntryTools({
           {t("history.long.cancelled")}
         </p>
       )}
+      {!engines.refine_ready && (
+        // docs/dictation.md §3.19: every preset is an AI service's work, whether the takes are
+        // polished or not.
+        <div
+          className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-6 bg-warning-soft px-3 py-2 text-[12px] leading-5 text-warning"
+          data-testid="history-long-setup">
+          <span className="min-w-0 flex-1">{t("history.long.needsService")}</span>
+          <PolishSetupButton testId="history-long-configure" />
+        </div>
+      )}
       <p className="text-[11px] leading-4 text-fg-subtle">
         {t("history.long.note")}
-        {settings.engines.llm_provider === "builtin" && ` ${t("history.long.builtinNote")}`}
+        {engines.llm_provider === "builtin" && ` ${t("history.long.builtinNote")}`}
       </p>
       <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
         {polished && (

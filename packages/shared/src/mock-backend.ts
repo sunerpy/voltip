@@ -4436,6 +4436,12 @@ export class MockBackend implements Backend {
     this.probeTimers.add(handle);
   }
 
+  /** Why a take that asked for the clean-up goes in as recognised: no service can run it, else what
+   *  `simulateRefineFailure` set. */
+  private takeRefineFailure(ready: boolean): RefineFailure | undefined {
+    return ready ? this.refineFailure : "unconfigured";
+  }
+
   /** The take's preset as the status and the history name it (the core's `take_preset`): the
    *  scene's, else the engines' as of the start, resolved against the presets of the start. */
   private resolveTakePreset(): PresetRef {
@@ -5962,7 +5968,9 @@ export class MockBackend implements Backend {
       models.refine === undefined
         ? (scene?.overrides.refine_enabled ?? engines.refine_enabled)
         : models.refine.kind === "remote";
-    const refineFailure = refine ? this.refineFailure : undefined;
+    const refineFailure = refine
+      ? this.takeRefineFailure(engines.refine_ready || models.refine !== undefined)
+      : undefined;
     const polished = refine && refineFailure === undefined;
     const startedAt = this.now();
     this.emitPhase(
@@ -6024,14 +6032,17 @@ export class MockBackend implements Backend {
         ...(polished ? { refine_ms: MOCK_REFINE_MS } : {}),
         ...(refineFailure === undefined
           ? {}
-          : { refine_failure: refineFailure, refine_error: MOCK_REFINE_FAILED }),
+          : {
+              refine_failure: refineFailure,
+              ...(refineFailure === "unconfigured" ? {} : { refine_error: MOCK_REFINE_FAILED }),
+            }),
       });
       // 重新识别 copies on purpose: it stays as long as 插入后提示显示时长 says (§2), as in the core.
       this.dwell(this.doneDwellMs(), session);
     };
     this.laterDictation(MOCK_ASR_MS, () => {
       if (this.state.dictation.session !== session) return;
-      if (!refine) {
+      if (!refine || refineFailure === "unconfigured") {
         finish();
         return;
       }
@@ -6093,11 +6104,7 @@ export class MockBackend implements Backend {
           : "whole_take";
     const liveInject = wanted && mode === "live_inject";
     const refine = wanted && !liveInject;
-    const refineFailure = !refine
-      ? undefined
-      : engines.refine_ready
-        ? this.refineFailure
-        : ("unconfigured" as const);
+    const refineFailure = !refine ? undefined : this.takeRefineFailure(engines.refine_ready);
     const polished = refine && refineFailure === undefined;
     const startedAt = this.now();
     this.emit({
@@ -6709,7 +6716,7 @@ export class MockBackend implements Backend {
     const refine =
       (scene?.overrides.refine_enabled ?? engines.refine_enabled) && mode !== "live_inject";
     // docs/dictation.md §3.6: a clean-up that ran and was turned down keeps the raw text.
-    const refineFailure = refine ? this.refineFailure : undefined;
+    const refineFailure = refine ? this.takeRefineFailure(engines.refine_ready) : undefined;
     const polished = refine && refineFailure === undefined;
     const asrMs = streaming ? MOCK_FINALIZE_MS : MOCK_ASR_MS;
     const raw = streaming ? preview : MOCK_DICTATION_RAW;
@@ -6831,7 +6838,10 @@ export class MockBackend implements Backend {
         ...extra,
         ...(refineFailure === undefined
           ? {}
-          : { refine_failure: refineFailure, refine_error: MOCK_REFINE_FAILED }),
+          : {
+              refine_failure: refineFailure,
+              ...(refineFailure === "unconfigured" ? {} : { refine_error: MOCK_REFINE_FAILED }),
+            }),
         ...(switched ? { clipboard_code: "target_changed" as const } : {}),
         ...(refused ? { clipboard_code: "remote_denied" as const } : {}),
         ...(unavailable ? { clipboard_code: "remote_unavailable" as const } : {}),
@@ -6892,7 +6902,7 @@ export class MockBackend implements Backend {
         this.laterDictation(MOCK_FINALIZE_MS, finish);
         return;
       }
-      if (!refine) {
+      if (!refine || refineFailure === "unconfigured") {
         finish();
         return;
       }

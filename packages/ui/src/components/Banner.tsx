@@ -13,6 +13,8 @@ export interface BannerProps {
   children?: ReactNode;
   actions?: ReactNode;
   onDismiss?: () => void;
+  /** The close button's name; 「关闭」 when absent. */
+  dismissLabel?: string;
   /** `bar`: 3 px colour bar at the left edge (load errors, conflicts). `lamp`: 8 px dot. `icon`: ⚠. */
   marker?: "bar" | "lamp" | "icon";
   className?: string;
@@ -46,6 +48,7 @@ export function Banner({
   children,
   actions,
   onDismiss,
+  dismissLabel,
   marker = "lamp",
   className,
 }: BannerProps) {
@@ -74,7 +77,9 @@ export function Banner({
         )}
       </div>
       {actions !== undefined && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
-      {onDismiss && <IconButton icon="x" label={t("ui.banner.close")} onClick={onDismiss} />}
+      {onDismiss && (
+        <IconButton icon="x" label={dismissLabel ?? t("ui.banner.close")} onClick={onDismiss} />
+      )}
     </div>
   );
 }

@@ -6,12 +6,13 @@ import {
   PERMISSION_POLL_MAX_ERRORS,
   type Permission,
   type PermissionState,
+  clearedSecret,
   dictationPhaseLabel,
-  draftSecret,
   hotkeyMethodText,
   nothingToGrant,
   onboardingGate,
   platformLabel,
+  saveResultText,
   viaLabel,
 } from "@voltip/shared";
 import {
@@ -32,7 +33,7 @@ import {
   useI18n,
   useUiState,
 } from "@voltip/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { inTextField, onControl, usePageShortcuts, withCommand } from "../app/page-shortcuts";
 import { useRouter } from "../app/router";
 import { copyWithToast, useShell } from "../app/shell-context";
@@ -46,10 +47,12 @@ import {
   type EngineDraft,
   OnboardingEngineStep,
   engineDraftProblem,
-  engineSettingsFor,
   initialChoice,
   initialDraft,
+  recognitionPick,
+  saveEngineStep,
 } from "./OnboardingEngine";
+import { type PolishDraft, initialPolish, polishProblem } from "./OnboardingPolish";
 
 /** The bundle identifier of `src-tauri/tauri.conf.json` (a test keeps them equal). */
 export const MACOS_BUNDLE_ID = "dev.voltip.desktop";
@@ -88,7 +91,8 @@ function permissionTone(state: PermissionState): "ok" | "danger" | "neutral" {
 /** The setup guide (设置 › 通用; it no longer opens by itself on the first launch): a 560-wide wizard card with a shared stepper and footer. Step 1
  *  polls `permissions_status` every second (docs/dictation.md §15.1) and blocks "continue" on a
  *  denied required permission; step 2 reads the core's hotkey and the shell's registration; step 3
- *  writes the recognition provider (`settings_set_engines`, plus `provider_key_set` for a key); step 4
+ *  writes the recognition provider and, set up as a part of its own, the AI polish, each key before
+ *  the settings that use it (docs/dictation.md §3.19), and goes on once they are written; step 4
  *  runs a real dictation through the core, shows the result and the injection preflight (§15.3). */
 export function Onboarding({ step }: OnboardingProps) {
   const { navigate } = useRouter();
@@ -114,6 +118,18 @@ export function Onboarding({ step }: OnboardingProps) {
   const choice = choiceEdit ?? initialChoice(engines);
   const [draftEdit, setEngineDraft] = useState<EngineDraft | undefined>(undefined);
   const engineDraft = draftEdit ?? initialDraft(state.settings.engines, engines);
+  const [polishEdit, setPolish] = useState<PolishDraft | undefined>(undefined);
+  const polish = polishEdit ?? initialPolish(state.settings.engines, engines);
+  const [saving, setSaving] = useState(false);
+  const [saveProblem, setSaveProblem] = useState<string | undefined>(undefined);
+  // Where the guide is once a save has answered: it may have been left meanwhile.
+  const shownStep = useRef<number | undefined>(current);
+  useEffect(() => {
+    shownStep.current = current;
+    return () => {
+      shownStep.current = undefined;
+    };
+  }, [current]);
   // The trial step: the meter only runs while the recorder is open; the last finished result stays
   // in the box after the core's phase has returned to idle.
   const trialMeter = useAudioMeter(current === 4 && dictation.listening, useChosenMicrophone());
@@ -203,20 +219,28 @@ export function Onboarding({ step }: OnboardingProps) {
     };
   }, [current, edges, hotkey]);
 
-  const engineProblem = engineDraftProblem(choice, engineDraft, engines, t);
-  const saveEngine = () => {
-    void backend.invoke("settings_set_engines", {
-      engines: engineSettingsFor(choice, state.settings.engines, engineDraft, engines),
-    });
-    // The key, or a credential's fields as one JSON value; nothing typed keeps the stored one.
-    const secret = draftSecret(engineDraft);
-    if (choice === "provider" && secret !== undefined)
-      void backend.invoke("provider_key_set", {
-        provider: engineDraft.provider,
-        kind: "asr",
-        value: secret,
+  const engineProblem =
+    engineDraftProblem(choice, engineDraft, engines, t) ??
+    polishProblem(polish, recognitionPick(choice, engineDraft), engines, t);
+  const saveEngine = async () => {
+    setSaving(true);
+    setSaveProblem(undefined);
+    const outcome = await saveEngineStep(backend, { choice, draft: engineDraft, polish, engines });
+    setSaving(false);
+    // What was typed stays for another try; a key that is stored leaves the form.
+    const stored = (part: "asr" | "llm") =>
+      outcome.ok || (outcome.part === part ? outcome.result.saved.includes("key") : part === "asr");
+    if (stored("asr")) setEngineDraft({ ...engineDraft, ...clearedSecret(engineDraft) });
+    if (stored("llm")) setPolish({ ...polish, service: clearedSecret(polish.service) });
+    if (!outcome.ok) {
+      const text = t(`onboarding.engine.failed.${outcome.part}`, {
+        problem: saveResultText(outcome.result, { provider: outcome.provider, mode: "use" }, t),
       });
-    go(4);
+      if (shownStep.current === 3) setSaveProblem(text);
+      else shell.toast({ message: text, tone: "danger" });
+      return;
+    }
+    if (shownStep.current === 3) go(4);
   };
   const trialLabel = dictationPhaseLabel(trialPhase, now, locale);
   const platformText = platform ? platformLabel(platform, locale) : t("onboarding.platformUnknown");
@@ -297,7 +321,8 @@ export function Onboarding({ step }: OnboardingProps) {
   const primary = (): (() => void) | undefined => {
     if (current === 1) return gate.length > 0 ? undefined : () => go(2);
     if (current === 2) return () => go(3);
-    if (current === 3) return engineProblem === undefined ? saveEngine : undefined;
+    if (current === 3)
+      return engineProblem === undefined && !saving ? () => void saveEngine() : undefined;
     return finish;
   };
   usePageShortcuts((e) => {
@@ -563,6 +588,8 @@ export function Onboarding({ step }: OnboardingProps) {
                 onChoice={setChoice}
                 draft={engineDraft}
                 onDraft={setEngineDraft}
+                polish={polish}
+                onPolish={setPolish}
               />
             )}
 
@@ -615,11 +642,12 @@ export function Onboarding({ step }: OnboardingProps) {
                     : t("onboarding.trial.pending", {
                         model: shortModel(engines.asr_model),
                         provider: t(`engines.provider.${engines.asr_provider}`),
-                        refine: engines.refine_enabled
-                          ? t("onboarding.trial.pendingRefine", {
-                              model: shortModel(engines.refine_model),
-                            })
-                          : t("onboarding.trial.pendingNoRefine"),
+                        refine:
+                          engines.refine_enabled && engines.refine_ready
+                            ? t("onboarding.trial.pendingRefine", {
+                                model: shortModel(engines.refine_model),
+                              })
+                            : t("onboarding.trial.pendingNoRefine"),
                       })}
                 </span>
                 <span className="flex items-center gap-2">
@@ -651,6 +679,14 @@ export function Onboarding({ step }: OnboardingProps) {
           </div>
         </div>
 
+        {current === 3 && saveProblem !== undefined && (
+          <p
+            role="alert"
+            data-testid="onboarding-save-problem"
+            className="mt-4 px-6 text-[12px] leading-5 break-words text-danger">
+            {saveProblem}
+          </p>
+        )}
         <div className="mt-6 flex items-center justify-between gap-4 border-t border-border px-6 py-4">
           <span
             className="mono min-w-0 truncate text-[11px] text-fg-subtle"
@@ -658,14 +694,18 @@ export function Onboarding({ step }: OnboardingProps) {
             data-testid="onboarding-footer-platform">
             {footerPlatform}
           </span>
-          <div className="flex min-w-0 items-center gap-3">
+          {/* What is missing before 保存并继续 reads in full: the platform's line gives way. */}
+          <div
+            className={`flex items-center gap-3 ${current === 3 && engineProblem !== undefined ? "max-w-full shrink-0" : "min-w-0"}`}>
             {current === 1 && permissionHint !== undefined && (
               <span className="text-[12px] text-fg-muted" data-testid="permission-hint">
                 {permissionHint}
               </span>
             )}
             {current === 3 && engineProblem !== undefined && (
-              <span className="min-w-0 truncate text-[11px] text-fg-muted" title={engineProblem}>
+              <span
+                className="max-w-[220px] min-w-0 text-[11px] leading-4 text-fg-muted"
+                data-testid="onboarding-engine-problem">
                 {engineProblem}
               </span>
             )}
@@ -674,6 +714,7 @@ export function Onboarding({ step }: OnboardingProps) {
             </Button>
             {current > 1 && (
               <Button
+                disabled={saving}
                 onClick={() => {
                   go(current - 1);
                 }}>
@@ -683,10 +724,13 @@ export function Onboarding({ step }: OnboardingProps) {
             {current === 3 ? (
               <Button
                 variant="primary"
-                disabled={engineProblem !== undefined}
+                loading={saving}
+                disabled={engineProblem !== undefined || saving}
                 title={engineProblem}
-                onClick={saveEngine}>
-                {t("onboarding.footer.saveContinue")}
+                onClick={() => {
+                  void saveEngine();
+                }}>
+                {saving ? t("engines.saving") : t("onboarding.footer.saveContinue")}
               </Button>
             ) : current < 4 ? (
               <Button

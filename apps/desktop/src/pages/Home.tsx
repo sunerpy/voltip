@@ -13,10 +13,8 @@ import {
   formatTakeLength,
   groupByDay,
   startOfDay,
-  isBuiltinPreset,
   modelDisplayName,
   outcomeLabel,
-  presetLabel,
   resetLabel,
   takePhaseLabel,
   usableFallback,
@@ -31,8 +29,8 @@ import {
   IconButton,
   Lamp,
   RefineNotice,
+  RefineRetired,
   splitKeys,
-  Toggle,
   UsageInline,
   useBackend,
   useI18n,
@@ -48,7 +46,6 @@ import {
   useSwitchToLocal,
 } from "../features/usage/UsageNotices";
 import { useShell } from "../app/shell-context";
-import { serviceTarget } from "./settings/engines/helpers";
 import { SourceSwitch, useRecordingSource } from "../features/audio/RecordingSource";
 import { levelFraction, useAudioMeter } from "../features/audio/useAudioMeter";
 import { useChosenMicrophone, useMicrophoneTest } from "../features/audio/useMicrophoneTest";
@@ -57,10 +54,9 @@ import { HomeRecordings } from "../features/history/Recordings";
 import { ResultActions } from "../features/history/ResultActions";
 import { PermissionNotice } from "../features/permissions/PermissionNotice";
 import { BackupNotice } from "../features/backup/BackupNotice";
-import { PresetMenu } from "../features/presets/PresetMenu";
+import { PolishRow, RowLink } from "../features/home/EngineRows";
 import {
   MicrophoneMenu,
-  PolishModelMenu,
   ReadoutTrigger,
   SpeechModelMenu,
 } from "../features/switchers/SwitcherMenus";
@@ -72,9 +68,6 @@ import { shortModel } from "../shell/page-meta";
 /** A card's first line (the model) as a menu button. */
 const TITLE_MENU =
   "-mx-1 inline-flex min-w-0 items-center gap-1.5 rounded-control px-1 text-[14px] font-semibold text-fg transition-colors hover:bg-inset";
-/** A card's detail line (the clean-up's model) as a menu button. */
-const DETAIL_MENU =
-  "-mx-1 inline-flex min-w-0 items-center gap-1 rounded-control px-1 text-[12px] text-fg-muted transition-colors hover:bg-inset";
 
 /** The hue each span's stat tile takes (tokens.css); the total has a card of its own. */
 const TILE_HUE: Partial<Record<HistoryFilter, string>> = {
@@ -147,7 +140,8 @@ function OutcomeChip({ outcome }: { outcome: HistoryOutcome }) {
 }
 
 /** Home (Penpot 「澄空 Glass · Voltip」 board 01): the 听写 card (readiness, the chord, start), the
- *  识别与润色 card (the speech model, AI 润色, the microphone), the four stat tiles, the recordings
+ *  识别与润色 card (the speech model, AI 润色, the microphone; each service's row leads to its own
+ *  page), the four stat tiles, the recordings
  *  no text came from (while there are any) and the recent results. Every number comes from the core: `state.dictation` drives the start / stop button and
  *  the live phase line, `state.engines` the cards, `state.history_recent` the list and
  *  `history_stats` (docs/dictation.md §4.5) the tiles. */
@@ -185,11 +179,6 @@ export function Home() {
   const local = engines.asr_provider === "local";
   const reported = enginesReported(engines);
   const providerName = t(`engines.provider.${engines.asr_provider}`);
-  // docs/dictation.md §21: the preset the next take's clean-up runs with (a custom one's name is
-  // the user's text).
-  const presetId = state.settings.engines.refine_preset;
-  const presetName = presetLabel(presetId, state.presets, locale);
-  const presetText = isBuiltinPreset(presetId) ? {} : { "data-user-text": "" };
 
   // docs/dictation.md §3 / §10: the core says whether recognition can run (a local model installed,
   // a provider with its key and endpoint).
@@ -229,7 +218,6 @@ export function Home() {
               : t(`recordingSource.home.${input}`),
         })
       : phaseLabel.text;
-  const textTarget = serviceTarget(engines.llm_provider, engines.refine_host, t);
   const openEngines = () => {
     navigate(SPEECH_ROUTE);
   };
@@ -272,11 +260,6 @@ export function Home() {
   const recent = state.history_recent.slice(0, recentRows);
   const openHistory = (filter?: string) => {
     navigate(filter === undefined ? { name: "history" } : { name: "history", filter });
-  };
-  const setRefine = (refine_enabled: boolean) => {
-    void backend.invoke("settings_set_engines", {
-      engines: { ...state.settings.engines, refine_enabled },
-    });
   };
   // The same confirmation as the history page's delete.
   const remove = (entry: HistoryEntry) => {
@@ -377,6 +360,19 @@ export function Home() {
       data-testid="page-home">
       <PermissionNotice usesMicrophone={usesMicrophone} />
       <BackupNotice />
+      {/* docs/dictation.md §3.19: the built-in AI polish stopped; what to choose instead. */}
+      <RefineRetired
+        onConfigure={(provider) => {
+          navigate(
+            provider === undefined
+              ? { name: "ai", section: "providers" }
+              : { name: "ai", provider },
+          );
+        }}
+        onOpenScenes={() => {
+          navigate({ name: "settings", section: "scene" });
+        }}
+      />
       {/* The usage notice says it when the built-in clean-up's day is used up. */}
       {!(refineOut && state.refine_notice?.failure === "quota") && (
         <RefineNotice
@@ -534,19 +530,9 @@ export function Home() {
           padding="none"
           className="flex min-h-[176px] flex-col px-6 py-4"
           data-testid="home-engine">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[12px] font-medium text-fg-subtle">
-              {t("home.engine.cardTitle")}
-            </span>
-            <button
-              type="button"
-              onClick={openEngines}
-              data-testid="home-configure"
-              className="inline-flex items-center gap-0.5 text-[12px] font-medium text-accent-text hover:text-accent-text-hover">
-              {t("home.engine.configureShort")}
-              <Icon name="chevronRight" size={12} />
-            </button>
-          </div>
+          <span className="text-[12px] font-medium text-fg-subtle">
+            {t("home.engine.cardTitle")}
+          </span>
           <div className="mt-2.5 flex min-w-0 items-start gap-2.5">
             <Icon name="wave" size={16} className="mt-1 shrink-0 text-accent" />
             <div className="min-w-0 flex-1">
@@ -612,60 +598,13 @@ export function Home() {
                 </div>
               )}
             </div>
+            <RowLink
+              label={t("home.engine.configureAsr")}
+              data-testid="home-configure-asr"
+              onClick={openEngines}
+            />
           </div>
-          <div className="mt-2.5 flex min-w-0 items-start gap-2.5">
-            <Icon name="wand" size={16} className="mt-1 shrink-0 text-primary" />
-            <div className="min-w-0 flex-1">
-              <div className="flex min-w-0 items-center gap-1 text-[14px] font-medium text-fg">
-                <span className="shrink-0">{t("shell.polish.label")}</span>
-                <span aria-hidden className="text-fg-subtle">
-                  ·
-                </span>
-                <PresetMenu
-                  data-testid="home-preset"
-                  title={engines.refine_enabled ? undefined : t("home.engine.refineOff")}
-                  triggerClassName="-mx-1 inline-flex min-w-0 items-center gap-1 rounded-control px-1 text-[14px] font-medium transition-colors hover:bg-inset"
-                  trigger={
-                    <>
-                      <span className="truncate" data-testid="home-engine-preset" {...presetText}>
-                        {presetName}
-                      </span>
-                      <Icon name="chevronDown" size={12} className="text-fg-subtle" />
-                    </>
-                  }
-                />
-              </div>
-              <div className="flex min-w-0 items-center gap-0.5 text-[12px] text-fg-muted">
-                <PolishModelMenu data-testid="home-refine-model" triggerClassName={DETAIL_MENU} />
-                {engines.refine_enabled && builtinLlm && llmUsage.tone !== "pending" ? (
-                  <UsageInline
-                    usage={llmUsage}
-                    prefix="· "
-                    className="ml-0.5"
-                    data-testid="home-refine-usage"
-                  />
-                ) : (
-                  engines.refine_enabled &&
-                  textTarget !== undefined && (
-                    <span className="truncate" data-testid="home-privacy">
-                      {t("home.engine.privacyText", { target: textTarget })}
-                    </span>
-                  )
-                )}
-              </div>
-            </div>
-            <span className="mt-1 shrink-0" data-testid="home-refine-toggle">
-              <Toggle
-                checked={engines.refine_enabled}
-                onChange={setRefine}
-                ariaLabel={
-                  engines.refine_enabled
-                    ? t("home.engine.refineOn", { model: shortModel(engines.refine_model) })
-                    : t("home.engine.refineOff")
-                }
-              />
-            </span>
-          </div>
+          <PolishRow />
           <div className="mt-auto pt-3">
             <SourceSwitch
               state={source}

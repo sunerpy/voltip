@@ -656,6 +656,25 @@ describe("MockBackend dictation pipeline (docs/dictation.md §2)", () => {
     expect(entry?.preset).toBeUndefined();
   });
 
+  it("docs/dictation.md §3.19: with no AI service set up a take that asked for the clean-up goes in as recognised", async () => {
+    const backend = new MockBackend({ now: () => clock, history: [], builtinRefine: false });
+    await backend.invoke("dictation_start");
+    tick(MOCK_MIC_READY_MS + 3200);
+    await backend.invoke("dictation_stop");
+    tick(MOCK_ASR_MS);
+    const { phase } = backend.peek().dictation;
+    expect(phase).toMatchObject({
+      phase: "done",
+      text: MOCK_DICTATION_RAW,
+      refined: false,
+      refine_failure: "unconfigured",
+    });
+    expect(phase).not.toHaveProperty("refine_error");
+    const entry = backend.peek().history_recent[0];
+    expect(entry).toMatchObject({ refined: false, refine_failure: "unconfigured" });
+    expect(entry).not.toHaveProperty("refine_error");
+  });
+
   it("docs/dictation.md §3.12: an answer cut off at the output limit keeps the raw text and the service's words", async () => {
     const backend = new MockBackend({ now: () => clock, history: [] });
     backend.simulateRefineFailure("truncated");

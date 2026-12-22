@@ -450,7 +450,10 @@ export const en: Messages = {
         outage: "{selected} failed; {provider} · {model} is in use",
       },
     },
+    /** A menu's button in place of the model, where the whole state does not fit. */
+    unset: "To be set up",
     configure: "Set up an AI service",
+    service: "AI service",
   },
   usage: {
     title: "Today's usage",
@@ -499,10 +502,11 @@ export const en: Messages = {
       own: "This device",
       ownNote: "Not using the built-in service; no limit",
       ownValue: "{amount} · {provider}",
-      compact: "Today's usage · {value}",
+      compact: "Usage · {value}",
       compactValue: "{service} {value}",
       compactNumbers: "{service} {value}",
       rail: "Today's usage: speech {asr}, polish {llm} · {reset}",
+      railAsr: "Today's usage: speech {asr} · {reset}",
     },
     origin: {
       this_device: "This computer",
@@ -541,6 +545,8 @@ export const en: Messages = {
         other: "Check the remaining quota with the provider",
       },
       othersQuotaLink: "View quota",
+      stopped:
+        "The built-in AI polish is no longer offered. Its last 7 days stay here for reference.",
       othersEmpty: "No other provider used this month",
       phoneNote: "Recordings sent to a computer count toward that computer's usage",
     },
@@ -674,6 +680,7 @@ export const en: Messages = {
       aria: "AI polish · on/off",
       tooltipOn: "AI polish · on · click to turn it off",
       tooltipOff: "AI polish · off · click to turn it on",
+      tooltipSetup: "AI polish · {state} · click to turn it off",
     },
     /** The sidebar's status card (Penpot 「澄空 Glass · Voltip」 board 01). */
     status: {
@@ -819,6 +826,8 @@ export const en: Messages = {
     engine: {
       cardTitle: "Recognition and polish",
       configureShort: "Configure",
+      configureAsr: "Set up speech recognition",
+      configureLlm: "Set up AI polish",
       waiting: "Loading the speech model…",
       detail: "{provider} · language {language}",
       local: "Local",
@@ -828,6 +837,7 @@ export const en: Messages = {
       auto: "auto",
       refineOn: "AI polish on · {model}",
       refineOff: "AI polish off",
+      refineOnUnset: "AI polish on · not set up",
       privacyText: " · text goes to {target}",
       livePreview: "Live preview",
       liveDegraded: "Live preview stopped · the final text is unaffected",
@@ -960,6 +970,8 @@ export const en: Messages = {
       quota:
         "The model's quota is used up, so the transcript was used as it is. Pick another model or provider on the AI models page.",
       failed: "The polish request failed, so the transcript was used as it is.",
+      /** docs/dictation.md §3.19: no request was made. */
+      unconfigured: "No AI service is set up, so the transcript was used as it is.",
       /** Before the reason the core reported, the service's words included (§3.12). */
       reason: "Reason: ",
       /** The phone's fact row of the same reason. */
@@ -1240,6 +1252,7 @@ export const en: Messages = {
       cancelled: "Cancelled; nothing was saved.",
       note: "The text is processed in parts of up to 1,500 characters, cut at sentence ends. The result is saved as a processed text; the original stays as it is.",
       builtinNote: "The built-in AI service runs on a free quota, so long texts take a while.",
+      needsService: "Presets need an AI service, and none is set up yet.",
       exportSrt: "Export subtitles (SRT)",
       exportTxt: "Export text (TXT)",
       txtUsesProcessed: "The text export uses the processed text.",
@@ -1980,6 +1993,7 @@ export const en: Messages = {
       title: "How to set up",
       console: "Open the console",
       guide: "Full guide",
+      tutorial: "Step-by-step tutorial",
       page: {
         openai: "Add credit",
         xai: "Buy credits",
@@ -2157,6 +2171,7 @@ export const en: Messages = {
       run: "Try the polish",
       running: "Polishing…",
       help: "Runs a fixed sample text once, on your {provider} account's quota. Nothing from your history or clipboard is sent.",
+      helpLocal: "Runs a fixed sample text once. The text never leaves this computer.",
       sample:
         "so um can we uh meet tomorrow at ten and and bring last week's numbers no wait the week before that",
       before: "Before",
@@ -2677,7 +2692,7 @@ export const en: Messages = {
         "Voltip asks only for the permissions it needs and shows their actual state in the system.",
       hotkey: "Which shortcuts can be set depends on this computer's system, not on Voltip.",
       engine:
-        "Every option states its cost first: where audio goes and whether a large language model processes the text too. The choice applies at once and can be changed on the Speech models page.",
+        "Choose the speech recognition first; every option says where the audio goes. AI polish is a separate part, off by default, and can wait.",
       trial:
         "Put the cursor in the box below, hold the shortcut, say a short sentence, then release.",
     },
@@ -2748,15 +2763,30 @@ export const en: Messages = {
       key: "API key",
       keyPlaceholder: "Stored only in the system keychain",
       baseUrl: "Endpoint",
-      refine: "Polish with AI too",
-      refineHelp: "Proofreads punctuation, typos and filler words by default; provider: {provider}",
-      refineNone: "This choice has no polish service; set one up later on the AI models page.",
       localDownload:
         "Dictation works once the download finishes; you can continue now, it downloads in the background.",
-      note: "“Save and continue” writes the settings; change them any time on the Speech models page.",
+      note: "“Save and continue” writes the settings; change them any time on the Speech models and AI models pages.",
+      failed: {
+        asr: "Speech recognition was not saved. {problem}",
+        llm: "Speech recognition was saved; AI polish was not. {problem}",
+      },
       needKey: "This provider needs an API key",
       needUrl: "A custom endpoint needs an address starting with http:// or https://",
       needModel: "Enter a model name",
+    },
+    polish: {
+      title: "AI polish (optional)",
+      help: "Fixes punctuation, typos and filler words after each dictation. Without it, dictation inserts the text as recognised.",
+      skip: "Skip for now",
+      setup: "Set up AI polish",
+      keeps: "Keeps the current setting: polished by {provider}.",
+      keyFromRecognition: "Uses the key entered for speech recognition above",
+      enable: "Turn on AI polish",
+      sendsTo: "Once on, the text of every dictation is sent to {target}.",
+      staysLocal:
+        "Once on, a service on this computer polishes the text; it never leaves this device.",
+      offNote: "It is off now: only the settings are saved, no text is sent.",
+      problem: "AI polish: {issue}",
     },
     trial: {
       preflight: {
@@ -4369,6 +4399,7 @@ export const en: Messages = {
       tooLarge: "This entry is too large and was not uploaded to the computer.",
       time: "Time taken",
       sentNote: "The recognition and polish details are in the computer's history.",
+      unpolished: "No AI service was available for this take, so the recognised text was kept.",
       shareSrt: "Share subtitles (SRT)",
       shareTxt: "Share text (TXT)",
       fix: "Fix recognition",
@@ -4452,6 +4483,12 @@ export const en: Messages = {
         autoHelp: "Ask GitHub for a new version when Voltip opens.",
       },
     },
+    refineRetired: {
+      body: "To have text recognised on this phone tidied up, choose an AI service of your own.",
+      computers:
+        "Recordings sent to a computer use the AI settings on that computer; this choice does not affect them.",
+      turnedOff: "AI polish is off; the recognised text is copied as it is",
+    },
     connecting: "Starting…",
     connectFailed: "Could not start: {error}",
     back: "Back",
@@ -4468,7 +4505,7 @@ export const en: Messages = {
     cancel: "Cancel",
     welcome: {
       intro:
-        "Hold to talk and let go to get text: with no computer connected the phone transcribes and polishes it and copies the result; paired with a computer, the text appears at the computer's cursor.",
+        "Hold to talk and let go to get text: with no computer connected the phone transcribes it and copies the result; paired with a computer, the text appears at the computer's cursor.",
       pairing: "Connect a computer",
       pairingBody:
         "Once paired, this phone works as the computer's microphone and keyboard. Audio is end-to-end encrypted and goes through the relay; keys stay between the two devices.",
@@ -4565,7 +4602,9 @@ export const en: Messages = {
       route: "Where to transcribe",
       toComputer: "Send to a computer",
       afterComputer: "Let go and the text appears at the computer's cursor",
+      computerConfig: "The computer's own settings recognise and polish it",
       afterPhone: "Let go and the phone transcribes and polishes it, then copies the result",
+      afterPhoneRaw: "Let go and the phone transcribes it, then copies the result",
       slideCancel: "Slide off the button before letting go to cancel",
       releaseTo: "Release to send to {name}",
       scene: "Scene",
@@ -4722,7 +4761,8 @@ export const en: Messages = {
       autoStowSeconds: "{n} s",
       result: "Result",
       refine: "AI polish",
-      refineBody: "Processed with the preset under AI models before it is copied",
+      refineBody:
+        "Applies to the whole phone: the Talk page and the bubble share this setting. When on, the text is polished with the preset under AI models before it is copied.",
       showResult: "Show the result",
       showResultBody: "Shown beside the bubble for 5 seconds after it is copied",
       showDiscard: "Show “Don't copy”",

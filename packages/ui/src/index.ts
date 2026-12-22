@@ -63,6 +63,8 @@ export * from "./features/engines/OutputLanguage";
 export * from "./features/engines/FallbackSection";
 export * from "./features/engines/ServiceSummary";
 export * from "./features/engines/RefineNotice";
+export * from "./features/engines/RefineRetired";
+export * from "./features/engines/TryPolish";
 export * from "./features/usage/Usage";
 export * from "./features/shell";
 export * from "./features/presets/usePresetTrial";

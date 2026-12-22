@@ -1,0 +1,114 @@
+import { defaultEngineSettings, zhT } from "@voltip/shared";
+import { MockBackend, type MockBackendOptions, mockOptionsFromQuery } from "@voltip/shared/mock";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { renderApp } from "../test/render";
+
+const t = zhT.t;
+const GROQ = t("engines.provider.groq");
+
+/** A build without the built-in clean-up (docs/dictation.md §3.19). */
+const retired = (query = "", more: MockBackendOptions = {}) =>
+  new MockBackend({
+    ...more,
+    ...mockOptionsFromQuery(new URLSearchParams(`refine=retired${query}`)),
+  });
+
+const row = () => screen.findByTestId("polish-service");
+
+describe("AI 模型 without the built-in AI polish (docs/dictation.md §3.19)", () => {
+  it("a link opens a provider's form, closing it leaves the page, and an unknown id is the page", async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderApp({ path: "/ai/provider/groq", backend: retired() });
+    const drawer = await screen.findByTestId("provider-llm-groq-detail");
+    expect(within(drawer).getByTestId("provider-form")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByTestId("provider-form")).toBeNull();
+    // The same link works again: the row's button uses it.
+    await user.click(
+      within(await row()).getByRole("button", { name: t("refineRetired.configureGroq") }),
+    );
+    expect(await screen.findByTestId("provider-llm-groq-detail")).toBeInTheDocument();
+    unmount();
+    renderApp({ path: "/ai/provider/nobody", backend: retired() });
+    expect(await screen.findByTestId("page-ai")).toBeInTheDocument();
+    expect(screen.queryByTestId("provider-form")).toBeNull();
+  });
+
+  it("has no card for the built-in service, says it stopped and what to do next", async () => {
+    const user = userEvent.setup();
+    const { backend } = renderApp({ path: "/ai", backend: retired() });
+    const guide = vi.spyOn(backend, "guideOpen");
+    const status = await row();
+    expect(status).toHaveTextContent(t("polish.state.builtin_retired"));
+    expect(status).toHaveTextContent(t("polish.detail.builtin_retired"));
+    expect(screen.queryByTestId("provider-llm-builtin")).toBeNull();
+    expect(screen.getByTestId("provider-llm-groq")).toBeInTheDocument();
+    await user.click(within(status).getByRole("button", { name: t("refineRetired.guide") }));
+    expect(guide).toHaveBeenCalledWith("groq", "zh-CN");
+  });
+
+  it("says so with the polish turned off as well: voice edit and the presets need a service too", async () => {
+    renderApp({ path: "/ai", backend: retired("&polish=off") });
+    expect(await row()).toHaveTextContent(t("polish.detail.builtin_retired"));
+  });
+
+  it("names the issue of the chosen service and opens its own form", async () => {
+    const user = userEvent.setup();
+    const { backend } = renderApp({ path: "/ai", backend: retired("&llm=openai") });
+    expect(backend.peek().engines.refine_issue).toBe("key_missing");
+    const status = await row();
+    expect(status).toHaveTextContent(`OpenAI：${t("engines.issue.key_missing")}`);
+    await user.click(within(status).getByRole("button", { name: t("polish.configure") }));
+    expect(await screen.findByTestId("provider-llm-openai-detail")).toBeInTheDocument();
+  });
+
+  it("a service just made the current one can be tried at once", async () => {
+    const user = userEvent.setup();
+    const { backend } = renderApp({ path: "/ai/provider/groq", backend: retired("&polish=off") });
+    expect(screen.queryByTestId("try-polish")).toBeNull();
+    const form = within(await screen.findByTestId("provider-form"));
+    await user.type(form.getByLabelText(t("engines.field.key")), "gsk_test");
+    await user.click(form.getByRole("button", { name: t("engines.setCurrentAndPolish") }));
+    expect(
+      await screen.findByText(
+        `${t("engines.saveResult.usedAndPolish", { provider: GROQ })}${t("engines.savedKey")}`,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId("provider-form")).toBeNull();
+    expect(backend.peek().settings.engines).toMatchObject({
+      llm_provider: "groq",
+      refine_enabled: true,
+    });
+    const status = await row();
+    expect(status).toHaveTextContent(t("polish.state.ready"));
+    expect(status).toHaveTextContent(backend.peek().engines.refine_model);
+    await user.click(screen.getByRole("button", { name: t("engines.tryPolish.run") }));
+    expect(await screen.findByTestId("try-polish-result")).toHaveTextContent(
+      t("engines.tryPolish.after"),
+    );
+  });
+
+  it("the built-in polish left in the fallback list is named as stopped and can be removed", async () => {
+    const user = userEvent.setup();
+    const { backend } = renderApp({
+      path: "/ai",
+      backend: retired("", {
+        providerKeys: [{ provider: "groq", kind: "llm" }],
+        settings: {
+          engines: {
+            ...defaultEngineSettings(),
+            llm_provider: "groq",
+            llm_fallback: { enabled: true, models: [{ provider: "builtin", model: "" }] },
+          },
+        },
+      }),
+    });
+    const list = await screen.findByTestId("fallback-llm-list");
+    expect(list).toHaveTextContent(t("engines.fallback.state.retired"));
+    await user.click(within(list).getByTestId("fallback-llm-remove"));
+    await waitFor(() => {
+      expect(backend.peek().settings.engines.llm_fallback?.models ?? []).toEqual([]);
+    });
+  });
+});

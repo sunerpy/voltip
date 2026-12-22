@@ -43,6 +43,16 @@ const SIZE_CLASS: Record<ButtonSize, string> = {
   md: "h-8 px-3 text-[13px] gap-2",
 };
 
+const BASE_CLASS = cx(
+  "inline-flex shrink-0 items-center justify-center rounded-control font-medium whitespace-nowrap transition-colors select-none",
+  "disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:opacity-50",
+);
+
+/** A button's look, for a control that is not a `Button`: a `Menu`'s trigger among buttons. */
+export function buttonClass(variant: ButtonVariant, size: ButtonSize): string {
+  return cx(BASE_CLASS, VARIANT_CLASS[variant], SIZE_CLASS[size]);
+}
+
 /** The pressed state under the touch presentation, where no hover comes before the tap: a step
  *  past the hover colour on surfaces, a little lighter for fills and links. */
 const PRESSED_CLASS: Record<ButtonVariant, string> = {
@@ -76,10 +86,7 @@ export function Button({
       aria-busy={loading || undefined}
       data-variant={variant}
       className={cx(
-        "inline-flex shrink-0 items-center justify-center rounded-control font-medium whitespace-nowrap transition-colors select-none",
-        "disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:opacity-50",
-        VARIANT_CLASS[variant],
-        SIZE_CLASS[size],
+        buttonClass(variant, size),
         // The phone: the same size, a 44 px target around it, and a pressed state.
         touch && TOUCH_CONTROL,
         touch && TOUCH_TARGET,

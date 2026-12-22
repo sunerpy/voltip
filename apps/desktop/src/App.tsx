@@ -142,7 +142,7 @@ function Page({
       // A new section (a notice's 下载本机模型) opens its drawer even when the page is showing.
       return <SpeechModels key={route.section ?? ""} section={route.section} />;
     case "ai":
-      return <AiModels section={route.section} />;
+      return <AiModels section={route.section} provider={route.provider} />;
     case "onboarding":
       return <Onboarding step={route.step} />;
     case "overlay":

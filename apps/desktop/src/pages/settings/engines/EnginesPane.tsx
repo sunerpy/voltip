@@ -21,6 +21,7 @@ import { ChineseScript } from "./ChineseScript";
 import { type SpeechTab, SPEECH_TABS, languageOptions, providersFor } from "./helpers";
 import { LivePreview } from "./LivePreview";
 import { OutputMode, VadTrim } from "./OutputMode";
+import { PolishService } from "./PolishService";
 import { PresetsSection } from "./PresetsSection";
 import { ProviderCards } from "./ProviderCard";
 import { RecognitionTrial } from "./RecognitionTrial";
@@ -56,18 +57,33 @@ export function SpeechModelsPane({ openLocal = false }: { openLocal?: boolean })
   );
 }
 
-/** The AI 模型 group: whether the clean-up runs and in which language it writes (§21.7), and the
- *  LLM providers behind it and voice edit, as the same cards. */
-export function AiModelsPane() {
+/** The AI 模型 group: whether the clean-up runs, on which service (§3.19) and in which language it
+ *  writes (§21.7), and the LLM providers behind it and voice edit, as the same cards. `provider`'s
+ *  settings are open, and `onProviderClosed` hears them close. */
+export function AiModelsPane({
+  provider,
+  onProviderClosed,
+}: {
+  provider?: ProviderId | undefined;
+  onProviderClosed?: (() => void) | undefined;
+}) {
   const { t } = useI18n();
   return (
     <SettingsPane title={t("engines.aiTitle")} lede={t("engines.aiLede")} data-testid="ai-pane">
-      <ProviderList kind="llm" />
+      <ProviderList kind="llm" initialOpen={provider} onClosed={onProviderClosed} />
     </SettingsPane>
   );
 }
 
-function ProviderList({ kind, initialOpen }: { kind: ServiceKind; initialOpen?: ProviderId }) {
+function ProviderList({
+  kind,
+  initialOpen,
+  onClosed,
+}: {
+  kind: ServiceKind;
+  initialOpen?: ProviderId | undefined;
+  onClosed?: (() => void) | undefined;
+}) {
   const { backend } = useBackend();
   const { t } = useI18n();
   const state = useUiState();
@@ -79,16 +95,7 @@ function ProviderList({ kind, initialOpen }: { kind: ServiceKind; initialOpen?: 
     <>
       {kind === "llm" && (
         <SettingsRows>
-          <StatusRow
-            label={t("engines.refineToggle")}
-            help={t("engines.refineToggleHelp")}
-            note={
-              engines.refine_enabled && !engines.refine_ready
-                ? t("engines.refineNotReady", {
-                    issue: t(`engines.issue.${engines.refine_issue ?? "no_provider"}`),
-                  })
-                : undefined
-            }>
+          <StatusRow label={t("engines.refineToggle")} help={t("engines.refineToggleHelp")}>
             <Toggle
               checked={settings.refine_enabled}
               onChange={(refine_enabled) => {
@@ -99,6 +106,7 @@ function ProviderList({ kind, initialOpen }: { kind: ServiceKind; initialOpen?: 
               label={settings.refine_enabled ? t("engines.refineOn") : t("engines.refineOff")}
             />
           </StatusRow>
+          <PolishService />
           {/* docs/dictation.md §21.7: the language the polish writes every take in. */}
           <OutputLanguage size="sm" />
         </SettingsRows>
@@ -128,6 +136,7 @@ function ProviderList({ kind, initialOpen }: { kind: ServiceKind; initialOpen?: 
             providers={providers}
             label={title}
             {...(initialOpen === undefined ? {} : { initialOpen })}
+            {...(onClosed === undefined ? {} : { onClosed })}
           />
         )}
         <ServicePrivacy kind={kind} />

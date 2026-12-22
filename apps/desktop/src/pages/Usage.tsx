@@ -10,6 +10,7 @@ import {
   usageAmount,
   usageLeft,
   usageValue,
+  usageWeek,
   usesBuiltin,
 } from "@voltip/shared";
 import {
@@ -35,26 +36,63 @@ import { useEffect } from "react";
 /** 用量 (Penpot 「用量与额度」 board 14; docs/dictation.md §27): the built-in recognition and
  *  clean-up today against their limits with the last seven days, what today was made of, and this
  *  month's other providers as this computer recorded them. Opened from the sidebar's card. The
- *  numbers are asked for again as the page opens. */
+ *  numbers are asked for again as the page opens. A build without the built-in clean-up (§27.6)
+ *  shows no limit for it, only what this computer recorded before. */
 export function Usage() {
   const { t, locale } = useI18n();
   const { backend } = useBackend();
+  const { usage } = useUiState();
   const now = useUsageNow();
   useEffect(() => {
     void backend.invoke("usage_refresh");
   }, [backend]);
+  const recorded = usageWeek(usage, "llm", now).some((d) => d.value > 0);
   return (
     <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-4 p-6" data-testid="page-usage">
       <p className="text-[13px] text-fg-muted" data-testid="usage-intro">
         {t("usage.view.intro", { reset: dailyResetLine(now, locale) })}
       </p>
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div
+        className={cx(
+          "grid grid-cols-1 gap-4",
+          (usage.builtin_refine || recorded) && "lg:grid-cols-2",
+        )}>
         <ServiceCard kind="asr" />
-        <ServiceCard kind="llm" />
+        {usage.builtin_refine ? <ServiceCard kind="llm" /> : recorded && <StoppedCard />}
       </div>
       <TodayDetail />
       <OtherProviders />
     </div>
+  );
+}
+
+/** The built-in clean-up after it stopped (docs/dictation.md §3.19): the last week as recorded, no
+ *  number of today and no limit. */
+function StoppedCard() {
+  const { t } = useI18n();
+  return (
+    <Card
+      padding="none"
+      className="flex flex-col gap-3 px-6 py-5"
+      data-testid="usage-card-llm-stopped">
+      <div className="flex min-w-0 items-center gap-2">
+        <Icon name={USAGE_ICON.llm} size={16} className="shrink-0 text-fg-muted" />
+        <h2 className="min-w-0 flex-1 truncate text-[15px] font-medium text-fg">
+          {t("usage.service.llm")}
+        </h2>
+        <span className="shrink-0 text-[12px] text-fg-subtle">
+          {t("engines.fallback.state.retired")}
+        </span>
+      </div>
+      <p className="text-[12px] leading-5 text-fg-muted">{t("usage.view.stopped")}</p>
+      <div className="mt-auto flex flex-col gap-2 border-t border-border pt-4">
+        <div className="flex items-baseline justify-between gap-3">
+          <span className="text-[12px] font-medium text-fg-muted">{t("usage.view.week")}</span>
+          <span className="text-[11px] text-fg-subtle">{t("usage.view.weekUnitNoLimit.llm")}</span>
+        </div>
+        <UsageWeekChart kind="llm" />
+      </div>
+    </Card>
   );
 }
 
@@ -198,21 +236,24 @@ function Numbers({ usage }: { usage: ServiceUsage }) {
   );
 }
 
-/** 今日明细: today's recognition by origin and clean-up by purpose. */
+/** 今日明细: today's recognition by origin and clean-up by purpose, the latter while there is a
+ *  built-in clean-up or today had one. */
 function TodayDetail() {
   const { t } = useI18n();
+  const { usage } = useUiState();
   const asr = useUsageBreakdown("asr");
   const llm = useUsageBreakdown("llm");
+  const parts = [
+    { kind: "asr", title: t("usage.view.origins"), breakdown: asr },
+    ...(usage.builtin_refine || llm.rows.length > 0
+      ? [{ kind: "llm", title: t("usage.view.purposes"), breakdown: llm }]
+      : []),
+  ];
   return (
     <Card padding="none" className="flex flex-col gap-4 px-6 py-5" data-testid="usage-detail">
       <h2 className="text-[15px] font-medium text-fg">{t("usage.view.detail")}</h2>
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:gap-10">
-        {(
-          [
-            ["asr", t("usage.view.origins"), asr],
-            ["llm", t("usage.view.purposes"), llm],
-          ] as const
-        ).map(([kind, title, breakdown]) => (
+      <div className={cx("grid grid-cols-1 gap-6", parts.length > 1 && "lg:grid-cols-2 lg:gap-10")}>
+        {parts.map(({ kind, title, breakdown }) => (
           <section key={kind} className="flex flex-col gap-3" data-testid={`usage-detail-${kind}`}>
             <div className="flex items-baseline justify-between gap-3 text-[12px]">
               <span className="font-medium text-fg-muted">{title}</span>

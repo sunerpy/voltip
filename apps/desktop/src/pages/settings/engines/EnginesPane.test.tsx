@@ -479,10 +479,10 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
     );
     const groq = providerCard("asr", "groq");
     expect(groq).toHaveAttribute("data-selected", "true");
-    const detail = await openCard(user, "asr", "groq");
-    const form = within(detail).getByTestId("provider-form");
+    let detail = await openCard(user, "asr", "groq");
+    let form = within(detail).getByTestId("provider-form");
     // The key field opens empty and stays a password field; saving without a key is refused.
-    const key = within(form).getByLabelText("API 密钥");
+    let key = within(form).getByLabelText("API 密钥");
     expect(key).toHaveValue("");
     expect(key).toHaveAttribute("type", "password");
     expect(key).toHaveAttribute("placeholder", "尚未设置");
@@ -497,6 +497,11 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
       expect(engineReady(backend.peek().engines)).toBe(true);
     });
     expect(await screen.findByText(/已保存 · Groq · 密钥已写入系统钥匙串/)).toBeInTheDocument();
+    // Written: the drawer closed; opened again, it holds the saved state.
+    expect(screen.queryByTestId("provider-form")).toBeNull();
+    detail = await openCard(user, "asr", "groq");
+    form = within(detail).getByTestId("provider-form");
+    key = within(form).getByLabelText("API 密钥");
     // In use and able to run: the card and the drawer say 使用中 and nothing else.
     expect(within(groq).queryByText("缺少密钥")).toBeNull();
     expect(within(detail).queryByText("缺少密钥")).toBeNull();
@@ -586,8 +591,12 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
       });
       // The draft key was saved with it; nothing leaked.
       expect(JSON.stringify(backend.log)).not.toContain("sk-draft");
-      // 恢复默认 clears the overrides (the key stays).
-      await user.click(within(form).getByRole("button", { name: "恢复默认" }));
+      // 恢复默认 clears the overrides (the key stays), in the drawer opened again after the save.
+      await waitFor(() => {
+        expect(screen.queryByTestId("provider-form")).toBeNull();
+      });
+      const again = await openCard(user, "asr", "openai");
+      await user.click(within(again).getByRole("button", { name: "恢复默认" }));
       await waitFor(() => {
         expect(backend.peek().settings.engines.providers).toBeUndefined();
       });
@@ -631,11 +640,17 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
     // The card names the address now, by its host.
     expect(within(card).getByText("192.168.1.20:8000")).toBeInTheDocument();
     // 设为当前 in the drawer saves what it holds and switches; the drawer closes.
-    await user.click(within(form).getByRole("button", { name: "设为当前" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    const again = await openCard(user, "asr", "custom");
+    await user.click(within(again).getByRole("button", { name: "设为当前" }));
     await waitFor(() => {
       expect(backend.peek().engines.asr_provider).toBe("custom");
     });
-    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
     expect(backend.peek().engines.asr_host).toBe("192.168.1.20");
     expect(screen.getByTestId("privacy-asr")).toHaveTextContent("音频发送到192.168.1.20");
     expect(providerStatus(backend.peek().engines, "custom")?.asr?.key).toEqual({

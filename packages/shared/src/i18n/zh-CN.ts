@@ -480,7 +480,11 @@ export const zhCN = {
         outage: "{selected}出错，当前使用 {provider} · {model}",
       },
     },
+    /** A menu's button in place of the model, where the whole state does not fit. */
+    unset: "待配置",
     configure: "配置 AI 服务",
+    /** The row of the AI 模型 page that names the service and how it is. */
+    service: "AI 服务",
   },
   /** The built-in service's daily usage (docs/dictation.md §27; Penpot 「用量与额度」 boards 11–18):
    *  the sidebar card, the 用量 page, the home lines and notices, the drawers and the phone. */
@@ -536,6 +540,7 @@ export const zhCN = {
       compactValue: "{service}{value}",
       compactNumbers: "{service} {value}",
       rail: "今日用量：识别 {asr}，润色 {llm} · {reset}",
+      railAsr: "今日用量：识别 {asr} · {reset}",
     },
     /** Where today's recognition came from, and what each origin is. */
     origin: {
@@ -576,6 +581,7 @@ export const zhCN = {
         other: "剩余额度请在服务商处查看",
       },
       othersQuotaLink: "查看额度",
+      stopped: "内置 AI 润色已停止提供，这里保留近 7 天的记录。",
       othersEmpty: "本月尚未使用其他服务商",
       phoneNote: "发送到电脑识别的录音计入电脑的用量",
     },
@@ -712,6 +718,7 @@ export const zhCN = {
       aria: "AI 润色 · 开/关",
       tooltipOn: "AI 润色 · 已开启 · 点击关闭",
       tooltipOff: "AI 润色 · 已关闭 · 点击开启",
+      tooltipSetup: "AI 润色 · {state} · 点击关闭",
     },
     /** The sidebar's status card (Penpot 「澄空 Glass · Voltip」 board 01): the relay, the phones and
      *  a way to the 手机 page. */
@@ -858,6 +865,9 @@ export const zhCN = {
     engine: {
       cardTitle: "识别与润色",
       configureShort: "配置",
+      /** The links at the ends of the card's two rows, by the page each opens. */
+      configureAsr: "配置语音识别",
+      configureLlm: "配置 AI 润色",
       waiting: "正在加载语音模型…",
       detail: "{provider} · 语言 {language}",
       local: "本地",
@@ -867,6 +877,8 @@ export const zhCN = {
       auto: "自动",
       refineOn: "AI 润色 开 · {model}",
       refineOff: "AI 润色 关",
+      /** On, and nothing to run it yet. */
+      refineOnUnset: "AI 润色 开 · 待配置",
       privacyText: " · 文本发送到{target}",
       livePreview: "实时预览",
       liveDegraded: "实时预览已中断 · 最终文本不受影响",
@@ -999,6 +1011,8 @@ export const zhCN = {
       rate_limited: "润色服务繁忙，本次使用了识别原文。可以稍后再试，或在「AI 模型」页换一个模型。",
       quota: "模型额度已用完，本次使用了识别原文。可以在「AI 模型」页换一个模型或服务商。",
       failed: "润色请求失败，本次使用了识别原文。",
+      /** docs/dictation.md §3.19: no request was made. */
+      unconfigured: "未配置 AI 服务，本次使用了识别原文。",
       /** Before the reason the core reported, the service's words included (§3.12). */
       reason: "原因：",
       /** The phone's fact row of the same reason. */
@@ -1281,6 +1295,7 @@ export const zhCN = {
       cancelled: "已取消，未保存结果。",
       note: "全文按句子分成不超过 1500 字的部分依次处理，结果另存为处理后文本，原文保留。",
       builtinNote: "内置 AI 服务受免费额度限制，长文处理较慢。",
+      needsService: "预设处理需要 AI 服务，目前尚未配置。",
       exportSrt: "导出字幕（SRT）",
       exportTxt: "导出文本（TXT）",
       txtUsesProcessed: "导出文本时使用处理后文本。",
@@ -2012,6 +2027,8 @@ export const zhCN = {
       title: "配置方法",
       console: "打开控制台",
       guide: "完整说明",
+      /** Beside the title: the guide's page that shows the setup with pictures (Groq). */
+      tutorial: "图文教程",
       page: {
         openai: "添加余额",
         xai: "购买额度",
@@ -2189,6 +2206,7 @@ export const zhCN = {
       run: "试润色",
       running: "正在润色…",
       help: "用一段固定的示例文字试一次，会消耗{provider}账号的额度；不发送历史记录和剪贴板内容。",
+      helpLocal: "用一段固定的示例文字试一次，文字不离开本机。",
       sample: "嗯那个明天上午十点我们开个会吧然后把上周的数据带过来啊不对是上上周的",
       before: "原文",
       after: "润色后",
@@ -2708,7 +2726,7 @@ export const zhCN = {
       permissions: "Voltip 只请求必需的权限，并显示系统中的实际授权状态。",
       hotkey: "可以设置哪些快捷键取决于这台电脑的系统，而不取决于 Voltip。",
       engine:
-        "每个选项都先说明代价：音频发送到哪里、是否再经过一次大模型处理。选择即生效，之后可随时在「语音模型」页修改。",
+        "先选择语音识别，每个选项都写明音频去向。AI 润色是单独的一项，默认关闭，可以之后再配置。",
       trial: "把光标放进下面的输入框，按住快捷键说一句短话，松开。",
     },
     permission: {
@@ -2775,14 +2793,30 @@ export const zhCN = {
       key: "API 密钥",
       keyPlaceholder: "仅保存在系统钥匙串中",
       baseUrl: "接口地址",
-      refine: "同时用大模型润色",
-      refineHelp: "默认按「校对」修正标点、错字和口语冗余；服务商：{provider}",
-      refineNone: "这个选择没有可用的润色服务，之后可在「AI 模型」页配置。",
       localDownload: "下载完成后才能听写；可以先继续，下载会在后台进行。",
-      note: "「保存并继续」会写入设置；之后可在「语音模型」页随时更改。",
+      note: "「保存并继续」会写入设置；之后可在「语音模型」和「AI 模型」页随时更改。",
+      /** 保存并继续 stopped: which part, then what was and was not saved (`saveResultText`). */
+      failed: {
+        asr: "语音识别未保存。{problem}",
+        llm: "语音识别已保存，AI 润色未保存。{problem}",
+      },
       needKey: "这个服务商需要 API 密钥",
       needUrl: "自定义接口需要以 http:// 或 https:// 开头的地址",
       needModel: "请填写模型名称",
+    },
+    /** docs/dictation.md §3.19: the AI polish, a part of step 3 of its own. */
+    polish: {
+      title: "AI 润色（可选）",
+      help: "听写后自动整理标点、错字和口语冗余。不配置也能听写，直接插入识别原文。",
+      skip: "暂时跳过",
+      setup: "配置 AI 润色",
+      keeps: "保持现在的设置：由{provider}润色。",
+      keyFromRecognition: "使用上面为语音识别填写的密钥",
+      enable: "开启 AI 润色",
+      sendsTo: "开启后，每次听写的文字会发送到{target}整理。",
+      staysLocal: "开启后由这台电脑上的服务整理，文字不离开本机。",
+      offNote: "现在未开启，只保存设置，不发送文字。",
+      problem: "AI 润色：{issue}",
     },
     trial: {
       preflight: {
@@ -4344,6 +4378,8 @@ export const zhCN = {
       time: "耗时",
       /** A take the computer delivered (docs/dictation.md §20.7): the phone has its text only. */
       sentNote: "识别和润色的详细信息保存在电脑的记录中。",
+      /** A take the phone recognised while no AI service could polish it (docs/dictation.md §3.19). */
+      unpolished: "这次识别时没有可用的 AI 服务，保留了识别原文。",
       shareSrt: "分享字幕（SRT）",
       shareTxt: "分享文本（TXT）",
       /** 纠正识别错误 (docs/dictation.md §16.9 4): picking words of the original text. */
@@ -4425,6 +4461,13 @@ export const zhCN = {
         autoHelp: "打开 Voltip 时查询 GitHub 上是否有新版本。",
       },
     },
+    /** docs/dictation.md §3.19: what the stopped polish's notice says differently on the phone: its
+     *  results are copied, and a take sent to a computer is polished there. */
+    refineRetired: {
+      body: "如需自动整理在手机上识别的文字，请选择自己的 AI 服务。",
+      computers: "发送到电脑的录音使用电脑上的 AI 配置，不受这里的选择影响。",
+      turnedOff: "已关闭 AI 润色，之后直接复制识别结果",
+    },
     connecting: "正在启动…",
     connectFailed: "启动失败：{error}",
     back: "返回",
@@ -4441,7 +4484,7 @@ export const zhCN = {
     cancel: "取消",
     welcome: {
       intro:
-        "按住说话，松开后得到文字：未连接电脑时在手机上识别并润色，结果自动复制；配对电脑后，文字直接出现在电脑的光标处。",
+        "按住说话，松开后得到文字：未连接电脑时在手机上识别，结果自动复制；配对电脑后，文字直接出现在电脑的光标处。",
       pairing: "连接电脑",
       pairingBody:
         "配对后可以把这部手机用作电脑的麦克风和键盘。音频端到端加密后经中继传输，密钥只在两台设备之间。",
@@ -4542,7 +4585,11 @@ export const zhCN = {
       route: "识别方式",
       toComputer: "发送到电脑",
       afterComputer: "松开后，文字出现在电脑的光标处",
+      /** Under the line above: a take sent to a computer is the computer's to recognise. */
+      computerConfig: "识别和 AI 润色使用电脑上的配置",
       afterPhone: "松开后在手机上识别并润色，结果自动复制",
+      /** The same while the phone's AI polish is off or has no service (docs/dictation.md §3.19). */
+      afterPhoneRaw: "松开后在手机上识别，结果自动复制",
       slideCancel: "手指滑出按钮再松开则取消",
       releaseTo: "松开发送到 {name}",
       scene: "场景",
@@ -4690,7 +4737,8 @@ export const zhCN = {
       autoStowSeconds: "{n} 秒",
       result: "识别结果",
       refine: "AI 润色",
-      refineBody: "按「AI 模型」中的预设处理后再复制",
+      refineBody:
+        "影响整部手机：「说话」页和悬浮球共用此设置。开启后，按「AI 模型」中的预设润色，再复制到剪贴板。",
       showResult: "显示识别结果",
       showResultBody: "复制后在悬浮球旁显示 5 秒",
       showDiscard: "显示「不复制」按钮",

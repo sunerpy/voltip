@@ -47,6 +47,12 @@ describe("parseRoute / routePath", () => {
     expect(parseRoute("/ai/presets")).toEqual({ name: "ai", section: "presets" });
     expect(parseRoute("/ai/other")).toEqual(AI_ROUTE);
     expect(routePath({ name: "ai", section: "presets" })).toBe("/ai/presets");
+    // docs/dictation.md §3.19: the list of the services, and one provider's form; an id the app
+    // does not know is the page itself.
+    expect(parseRoute("/ai/providers")).toEqual({ name: "ai", section: "providers" });
+    expect(parseRoute("/ai/provider/groq")).toEqual({ name: "ai", provider: "groq" });
+    for (const path of ["/ai/provider", "/ai/provider/nobody", "/ai/provider/Groq"])
+      expect(parseRoute(path)).toEqual(AI_ROUTE);
     expect(routePath({ name: "feedback" })).toBe("/feedback");
     for (const section of ["refine", "engine", "speech", "ai"])
       expect(isSettingsSection(section)).toBe(false);
@@ -92,6 +98,8 @@ describe("parseRoute / routePath", () => {
       "/usage",
       "/ai",
       "/ai/presets",
+      "/ai/providers",
+      "/ai/provider/groq",
       "/feedback",
       "/onboarding",
       "/onboarding?step=2",
