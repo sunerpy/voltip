@@ -1061,6 +1061,8 @@ export const en: Messages = {
       today: "Today",
       week: "This week",
       month: "This month",
+      last7: "Last 7 days",
+      last30: "Last 30 days",
       starred: "Starred",
       failed: "Not inserted",
       /** Takes of one kind (docs/dictation.md §39). */

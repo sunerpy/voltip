@@ -1,8 +1,10 @@
 import {
+  type HistoryFilter,
   type Locale,
   type PeriodStats,
   STATS_BAR_SPAN,
   STATS_PERIODS,
+  type StatsPeriod,
   charsPerMinute,
   compactCount,
   durationParts,
@@ -16,6 +18,14 @@ import { Fragment, type ReactNode, useState } from "react";
 import { useRouter } from "../../app/router";
 import { SLOT } from "./Sentence";
 import { usePeriodStats, useStatsPeriod } from "./usePeriodStats";
+
+/** Where the entries of a span are listed. */
+const HISTORY_SPAN: Readonly<Record<StatsPeriod, HistoryFilter | undefined>> = {
+  today: "today",
+  week: "last7",
+  month: "last30",
+  all: undefined,
+};
 
 /** The fewest hours today's chart shows. */
 const HOURS_MIN = 6;
@@ -372,9 +382,7 @@ export function StatsCard({ now }: { now: number }) {
               onOpen={{
                 label: t("home.stats.openHistory"),
                 run: () => {
-                  navigate(
-                    period === "today" ? { name: "history", filter: "today" } : { name: "history" },
-                  );
+                  navigate({ name: "history", filter: HISTORY_SPAN[period] });
                 },
               }}>
               <Amount

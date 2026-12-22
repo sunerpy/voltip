@@ -10,7 +10,6 @@ import { useBackend, useUiState } from "@voltip/ui";
 import { useCallback, useEffect, useState } from "react";
 
 const STORAGE_KEY = "voltip.home.stats";
-const HOUR_MS = 3_600_000;
 
 function storedPeriod(): StatsPeriod {
   try {
@@ -19,6 +18,13 @@ function storedPeriod(): StatsPeriod {
   } catch (_error) {
     return "all";
   }
+}
+
+/** Where the clock's hour that contains `now` began. Counted off the local time: in a time zone half
+ *  an hour off, an hour of UTC begins in the middle of one, just after midnight the day before. */
+function startOfHour(now: number): number {
+  const at = new Date(now);
+  return now - (at.getMinutes() * 60 + at.getSeconds()) * 1000 - at.getMilliseconds();
 }
 
 /** The span the statistics cover: the whole history until the user picks another, then the last
@@ -44,7 +50,7 @@ export function usePeriodStats(period: StatsPeriod, now: number): PeriodStats | 
   const { history_total: total, history_recent: recent } = useUiState();
   const newest = recent[0]?.id;
   const [stats, setStats] = useState<PeriodStats | undefined>(undefined);
-  const step = period === "today" ? now - (now % HOUR_MS) : startOfDay(now);
+  const step = period === "today" ? startOfHour(now) : startOfDay(now);
   useEffect(() => {
     let live = true;
     const boundaries = periodBoundaries(period, step);

@@ -3,6 +3,7 @@ import { formatDuration } from "./labels";
 import { MockBackend } from "./mock-backend";
 import type { HistoryEntry } from "./schema";
 import {
+  DESKTOP_HISTORY_FILTERS,
   HISTORY_FILTERS,
   HISTORY_FILTER_LABELS,
   type HistoryFilter,
@@ -123,6 +124,18 @@ describe("history stats", () => {
     expect(await ids("month")).toHaveLength(5);
     expect(await ids("starred")).toEqual([`id-${NOW - HOUR}`]);
     expect(await ids("failed")).toHaveLength(2);
+    // The last 7 and 30 days are the statistics' spans, today included.
+    for (const [filter, period] of [
+      ["last7", "week"],
+      ["last30", "month"],
+    ] as const) {
+      expect(historyQueryArgs(filter, "", NOW)).toEqual({
+        sinceMs: periodBoundaries(period, NOW)[0],
+      });
+      expect(isHistoryFilter(filter)).toBe(true);
+    }
+    expect(await ids("last7")).toHaveLength(4);
+    expect(await ids("last30")).toHaveLength(6);
     expect(historyQueryArgs("today", " abc ", NOW)).toEqual({
       query: " abc ",
       sinceMs: startOfDay(NOW),
@@ -153,6 +166,13 @@ describe("history stats", () => {
     expect(["translate", "ask"].map((f) => HISTORY_FILTER_LABELS[f as HistoryFilter])).toEqual([
       "翻译",
       "提问",
+    ]);
+    // The statistics' spans of whole days are a computer's own history page's, among the spans.
+    expect(DESKTOP_HISTORY_FILTERS).toEqual([
+      ...HISTORY_FILTERS.slice(0, 4),
+      "last7",
+      "last30",
+      ...HISTORY_FILTERS.slice(4),
     ]);
     // A phone's own takes are dictations: the two are offered for a computer's history only.
     expect(HISTORY_FILTERS.slice(-2)).toEqual(["translate", "ask"]);

@@ -1,6 +1,6 @@
 // Moved to `@voltip/shared` (packages/shared/src/history-stats.ts), shared with the phone's history.
 export {
-  HISTORY_FILTERS,
+  DESKTOP_HISTORY_FILTERS,
   HISTORY_FILTER_LABELS,
   type HistoryBucket,
   type HistoryFilter,

@@ -55,6 +55,8 @@ export interface HomeStats {
   total: HistoryBucket;
 }
 
+/** The last 7 and the last 30 days, today included: the spans of the home page's statistics. */
+export type HistorySpanFilter = "last7" | "last30";
 /** The takes the history lists on their own besides the dictations (docs/dictation.md §39). */
 export type HistoryKindFilter = "translate" | "ask";
 export type HistoryFilter =
@@ -64,6 +66,7 @@ export type HistoryFilter =
   | "all"
   | "starred"
   | "failed"
+  | HistorySpanFilter
   | HistoryKindFilter;
 /** The filters of a phone's own history: its takes are all dictations. */
 export const OWN_PHONE_HISTORY_FILTERS: readonly HistoryFilter[] = [
@@ -80,6 +83,10 @@ export const HISTORY_FILTERS: readonly HistoryFilter[] = [
   "translate",
   "ask",
 ];
+/** The filters of the computer's own history page, which the statistics lead to. */
+export const DESKTOP_HISTORY_FILTERS: readonly HistoryFilter[] = HISTORY_FILTERS.flatMap(
+  (filter): HistoryFilter[] => (filter === "month" ? [filter, "last7", "last30"] : [filter]),
+);
 export function historyFilterLabel(filter: HistoryFilter, t: TFunction = zhT.t): string {
   return t(`history.filter.${filter}`);
 }
@@ -90,6 +97,8 @@ export const HISTORY_FILTER_LABELS: Readonly<Record<HistoryFilter, string>> = {
   today: historyFilterLabel("today"),
   week: historyFilterLabel("week"),
   month: historyFilterLabel("month"),
+  last7: historyFilterLabel("last7"),
+  last30: historyFilterLabel("last30"),
   starred: historyFilterLabel("starred"),
   failed: historyFilterLabel("failed"),
   translate: historyFilterLabel("translate"),
@@ -104,7 +113,7 @@ export function emptyFilterHint(filter: HistoryFilter, t: TFunction = zhT.t): st
 }
 
 export function isHistoryFilter(value: string | undefined): value is HistoryFilter {
-  return value !== undefined && (HISTORY_FILTERS as readonly string[]).includes(value);
+  return value !== undefined && (DESKTOP_HISTORY_FILTERS as readonly string[]).includes(value);
 }
 
 const DAY_MS = 86_400_000;
@@ -130,6 +139,13 @@ export function startOfWeek(ms: number): number {
 export function startOfMonth(ms: number): number {
   const d = new Date(startOfDay(ms));
   d.setDate(1);
+  return d.getTime();
+}
+
+/** Local midnight `days` days before the day containing `ms`. */
+function startOfDaysAgo(ms: number, days: number): number {
+  const d = new Date(startOfDay(ms));
+  d.setDate(d.getDate() - days);
   return d.getTime();
 }
 
@@ -305,6 +321,10 @@ export function historyQueryArgs(
       return { ...q, sinceMs: startOfWeek(now) };
     case "month":
       return { ...q, sinceMs: startOfMonth(now) };
+    case "last7":
+      return { ...q, sinceMs: startOfDaysAgo(now, 6) };
+    case "last30":
+      return { ...q, sinceMs: startOfDaysAgo(now, 29) };
     case "starred":
       return { ...q, starred: true };
     case "failed":

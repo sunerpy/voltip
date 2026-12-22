@@ -1097,6 +1097,8 @@ export const zhCN = {
       today: "今天",
       week: "本周",
       month: "本月",
+      last7: "最近 7 天",
+      last30: "最近 30 天",
       starred: "已收藏",
       failed: "未插入",
       /** Takes of one kind (docs/dictation.md §39). */

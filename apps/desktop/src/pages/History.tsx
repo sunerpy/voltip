@@ -41,7 +41,7 @@ import { useRouter } from "../app/router";
 import { copyWithToast, useShell } from "../app/shell-context";
 import { useTickingNow } from "../features/dictation/useDictation";
 import {
-  HISTORY_FILTERS,
+  DESKTOP_HISTORY_FILTERS,
   type HistoryFilter,
   clockLabel,
   dayLabel,
@@ -73,7 +73,7 @@ import { useHistoryPageSize } from "./history-list/page-size";
 import { useHistoryPages } from "./history-list/useHistoryPages";
 
 export interface HistoryProps {
-  /** `today | week | month | all | starred | failed` from the home tiles, or an entry id. */
+  /** One of `DESKTOP_HISTORY_FILTERS` (the home statistics lead to their span), or an entry id. */
   initialFilter?: string;
 }
 
@@ -392,7 +392,10 @@ export function History({ initialFilter }: HistoryProps) {
             onChange={setFilter}
             // A narrow log puts the last ones on a second line.
             className="h-auto! max-w-full flex-wrap [&>button]:h-[22px]"
-            options={HISTORY_FILTERS.map((f) => ({ value: f, label: historyFilterLabel(f, t) }))}
+            options={DESKTOP_HISTORY_FILTERS.map((f) => ({
+              value: f,
+              label: historyFilterLabel(f, t),
+            }))}
           />
           {total === 0 && (
             <EmptyState compact icon="history" title={t("history.empty.none")}>

@@ -1,4 +1,4 @@
-import { type RefObject, useLayoutEffect, useState } from "react";
+import { type RefObject, useEffect, useState } from "react";
 
 /** A row of the home page's recent results, and the heading of each day they are grouped by. */
 export const RECENT_ROW_SELECTOR = "[data-recent-row]";
@@ -86,7 +86,7 @@ function listBudget(
   return Math.max(window, beside.bottom - top - under);
 }
 
-/** `rowsThatFit` for the list `list`, measured after layout and again whenever the window, the
+/** `rowsThatFit` for the list `list`, measured once the page is there and again whenever the window, the
  *  scroll area or anything on the page changes size. The heights are rounded up and the budget
  *  down, with a pixel to spare: a page that ran a fraction of a pixel past the bottom would bring up
  *  a scroll bar, whose width could rewrap the page and start over. */
@@ -98,7 +98,9 @@ export function useRowsThatFit(
   const [rows, setRows] = useState(() => Math.min(min, starts.length));
   // The days the entries open, as a value: a new array every render must not measure again.
   const days = starts.map((opens) => (opens ? "1" : "0")).join("");
-  useLayoutEffect(() => {
+  // Not a layout effect: the page around the list gets its ref after the list's own effects have
+  // run, so on the way back to the page there would be nothing to measure and nothing to observe.
+  useEffect(() => {
     const root = page.current;
     const area = root === null ? null : scrollArea(root);
     if (root === null || area === null) return undefined;

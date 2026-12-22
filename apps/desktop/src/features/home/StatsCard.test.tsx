@@ -135,6 +135,59 @@ describe("the statistics (docs/dictation.md §4.5)", () => {
     await settled("2 小时 24 分");
   });
 
+  // Asia/Kolkata is 5:30 ahead: whole hours of the clock there are half hours of UTC, and rounding
+  // the time down to a UTC hour at 00:10 lands on 23:30 of the day before.
+  it("regression: today's numbers turn at the local midnight in a time zone half an hour off", async () => {
+    vi.stubEnv("TZ", "Asia/Kolkata");
+    try {
+      const midnight = new Date(2026, 9, 13, 0, 10).getTime();
+      expect(midnight % (60 * MINUTE)).toBe(40 * MINUTE);
+      vi.setSystemTime(midnight);
+      window.localStorage.setItem("voltip.home.stats", "today");
+      const { backend } = renderApp({
+        mock: {
+          now: () => midnight,
+          history: [
+            take(midnight - 5 * MINUTE, 2 * MINUTE, "字".repeat(480)),
+            take(midnight - 3 * 60 * MINUTE, 4 * MINUTE, "字".repeat(1000)),
+          ],
+        },
+      });
+      await waitFor(() => {
+        expect(figure("count")).toHaveTextContent("1 次");
+      });
+      expect(figure("spoken")).toHaveTextContent("2 分");
+      expect(backend.peek().history_total).toBe(2);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("regression: the number of takes leads to the entries of its own span, the last 7 and 30 days too", async () => {
+    const user = type();
+    for (const [name, filter, count] of [
+      ["今日", "今天", 1],
+      ["7 天", "最近 7 天", 2],
+      ["30 天", "最近 30 天", 3],
+      ["累计", "全部", 4],
+    ] as const) {
+      const { unmount } = app();
+      await user.click(await screen.findByRole("radio", { name }));
+      await waitFor(() => {
+        expect(figure("count")).toHaveTextContent(`${count} 次`);
+      });
+      const open = figure("count").closest("button");
+      if (open === null) throw new Error("the number is not a button");
+      await user.click(open);
+      const log = await screen.findByTestId("history-log");
+      expect(within(log).getByRole("radio", { name: filter })).toBeChecked();
+      await waitFor(() => {
+        expect(log.querySelectorAll("[data-entry-id]")).toHaveLength(count);
+      });
+      unmount();
+    }
+  });
+
   it("reads no speed from a few seconds of speech", async () => {
     app([take(NOW - MINUTE, 1000, "字".repeat(40))]);
     await settled("2 秒");
