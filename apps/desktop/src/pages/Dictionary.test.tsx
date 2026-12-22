@@ -109,18 +109,18 @@ describe("Dictionary page", () => {
     expect(split?.className).toMatch(
       /@min-\[66rem\]:grid-cols-\[minmax\(0,1fr\)_minmax\(280px,360px\)\]/,
     );
-    await user.click(screen.getByRole("button", { name: /新建词条/ }));
+    await user.click(screen.getByRole("button", { name: /添加词条/ }));
     await user.click(screen.getByRole("button", { name: "编辑 Voltip" }));
     expect(fixedSizeOffenders(page)).toEqual([]);
   });
 
   it("regression: the dictionary page renders the core entries with counts and history hits and no sample data or deferred controls", async () => {
     renderApp({ path: "/dictionary", backend: seeded() });
-    expect(await screen.findByRole("heading", { name: "个人词典", level: 2 })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "词典", level: 1 })).toBeInTheDocument();
     await entriesShown(3);
     expect(screen.getByText("2 条启用")).toBeInTheDocument();
-    expect(screen.getByTestId("dictionary-explain")).toHaveTextContent(
-      "最多 500 条 · 每条最多 10 个曾听成",
+    expect(screen.getByTestId("dictionary-advanced")).toHaveTextContent(
+      "最多 500 条 · 每条最多 10 个误识别写法",
     );
     // docs/dictation.md §30.6: what the recognition service in use does with the glossary.
     expect(screen.getByTestId("dictionary-explain")).not.toHaveTextContent("发给云端识别");
@@ -158,7 +158,7 @@ describe("Dictionary page", () => {
     renderApp({ path: "/dictionary", backend });
     await entriesShown(3);
     // Add: the separators split the misheard forms; a duplicate term is caught while typing.
-    await user.click(screen.getByRole("button", { name: /新建词条/ }));
+    await user.click(screen.getByRole("button", { name: /添加词条/ }));
     const add = screen.getByTestId("add-row");
     const term = within(add).getByLabelText("正确写法");
     await user.type(term, "voltip");
@@ -166,7 +166,7 @@ describe("Dictionary page", () => {
     expect(within(add).getByRole("button", { name: "保存" })).toBeDisabled();
     await user.clear(term);
     await user.type(term, "Teams");
-    await user.type(within(add).getByLabelText("曾听成"), "听写，teems · 听 写");
+    await user.type(within(add).getByLabelText("可能被听成"), "听写，teems · 听 写");
     await user.click(within(add).getByRole("button", { name: "保存" }));
     await waitFor(() => {
       expect(backend.peek().dictionary.at(-1)).toMatchObject({
@@ -178,24 +178,24 @@ describe("Dictionary page", () => {
     });
     expect(screen.queryByTestId("add-row")).toBeNull();
     // A draft the core refuses on its own keeps the editor open with the core's words.
-    await user.click(screen.getByRole("button", { name: /新建词条/ }));
+    await user.click(screen.getByRole("button", { name: /添加词条/ }));
     await user.type(screen.getByLabelText("正确写法"), "World");
-    await user.type(screen.getByLabelText("曾听成"), "World");
+    await user.type(screen.getByLabelText("可能被听成"), "World");
     await user.click(within(screen.getByTestId("add-row")).getByRole("button", { name: "保存" }));
     expect(await screen.findByText("误识别写法「World」和正确写法相同")).toBeInTheDocument();
     await user.keyboard("{Escape}");
     expect(screen.queryByTestId("add-row")).toBeNull();
     // A clash with another entry is the core's error event (a toast); the list stays.
-    await user.click(screen.getByRole("button", { name: /新建词条/ }));
+    await user.click(screen.getByRole("button", { name: /添加词条/ }));
     await user.type(screen.getByLabelText("正确写法"), "Planet");
-    await user.type(screen.getByLabelText("曾听成"), "沃提普{Enter}");
+    await user.type(screen.getByLabelText("可能被听成"), "沃提普{Enter}");
     expect(
       await screen.findByText(/出错了 · 「沃提普」已是「Voltip」的误识别写法/),
     ).toBeInTheDocument();
     expect(backend.peek().dictionary.map((e) => e.term)).not.toContain("Planet");
     // Edit in place: Enter saves.
     await user.click(screen.getByRole("button", { name: "编辑 Voltip" }));
-    const heard = screen.getByLabelText("曾听成");
+    const heard = screen.getByLabelText("可能被听成");
     await user.clear(heard);
     await user.type(heard, "沃提普, volt ip{Enter}");
     await waitFor(() => {
@@ -268,25 +268,50 @@ describe("Dictionary page", () => {
     expect(screen.getByTestId("corrected-rules")).toHaveTextContent("用Voltip写一个好主意");
     await user.click(screen.getByRole("button", { name: "清空" }));
     await user.type(screen.getByLabelText("识别文本"), "没有要改的");
-    expect(await screen.findByText("没有命中任何曾听成。")).toBeInTheDocument();
+    expect(await screen.findByText("没有命中任何词条。")).toBeInTheDocument();
     expect(screen.queryByTestId("corrected-rules")).toBeNull();
   });
 
   it("regression: an empty dictionary shows its empty state and Ctrl N opens a new entry", async () => {
     const user = userEvent.setup();
     renderApp({ path: "/dictionary", mock: { history: [] } });
-    expect(await screen.findByText("暂无词条。")).toBeInTheDocument();
+    expect(await screen.findByText("暂无词条")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "用最近一次听写" })).toBeDisabled();
     expect(screen.queryByTestId("dictionary-hits")).toBeNull();
     await user.keyboard("{Control>}n{/Control}");
     expect(screen.getByTestId("add-row")).toBeInTheDocument();
     await user.keyboard("{Escape}");
-    await user.click(
-      within(screen.getByRole("table", { name: "词条表" })).getByRole("button", {
-        name: "新建词条",
-      }),
-    );
+    await user.click(screen.getByRole("button", { name: "添加词条" }));
     expect(screen.getByTestId("add-row")).toBeInTheDocument();
+  });
+
+  it("regression: one title and one sentence; an empty dictionary gives an example and one main button, and no lamp for 0 entries", async () => {
+    const user = userEvent.setup();
+    renderApp({ path: "/dictionary", mock: { history: [] } });
+    const page = await screen.findByTestId("page-dictionary");
+    expect(await within(page).findByText("暂无词条")).toBeInTheDocument();
+    expect(within(page).getByText("例如：听成「扣子」→ 写成「Coze」")).toBeInTheDocument();
+    // The title is the page's; the list and the badges do not repeat it.
+    expect(within(page).queryAllByRole("heading")).toHaveLength(0);
+    expect(within(page).queryByText("个人词典")).toBeNull();
+    expect(within(page).queryByText(/^0 条/)).toBeNull();
+    expect(page.querySelectorAll('[data-tone="ok"]')).toHaveLength(0);
+    // Nothing to search or filter; one main button, which gives way to the editor's own.
+    expect(within(page).queryByLabelText("搜索词条")).toBeNull();
+    expect(within(page).queryByRole("radiogroup", { name: "词条筛选" })).toBeNull();
+    const main = () =>
+      [...page.querySelectorAll("button")].filter((b) => b.className.includes("bg-primary"));
+    expect(main().map((b) => b.textContent)).toEqual(["添加词条"]);
+    await user.click(within(page).getByRole("button", { name: "添加词条" }));
+    expect(main().map((b) => b.textContent)).toEqual(["保存"]);
+  });
+
+  it("regression: the list's tools are the search on the left and the filter on the right", async () => {
+    renderApp({ path: "/dictionary", backend: seeded() });
+    await entriesShown(3);
+    const search = screen.getByLabelText("搜索词条");
+    const filter = screen.getByRole("radiogroup", { name: "词条筛选" });
+    expect(search.compareDocumentPosition(filter)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
   it("regression: a failed preview or a failed toggle is reported and not swallowed", async () => {
@@ -308,7 +333,7 @@ describe("Dictionary page", () => {
     act(() => {
       backend.publish({ type: "dictionary", entries: [] });
     });
-    expect(await screen.findByText("暂无词条。")).toBeInTheDocument();
+    expect(await screen.findByText("暂无词条")).toBeInTheDocument();
   });
 });
 
@@ -597,8 +622,8 @@ describe("Dictionary page · learning suggestions (docs/dictation.md §16.10)", 
     expect(entries).toHaveFocus();
     await user.keyboard("{End}");
     expect(suggestions).toHaveFocus();
-    // 新建词条 (and Ctrl N) goes back to the entries.
-    await user.click(screen.getByRole("button", { name: /新建词条/ }));
+    // 添加词条 (and Ctrl N) goes back to the entries.
+    await user.click(screen.getByRole("button", { name: /添加词条/ }));
     expect(entries).toHaveAttribute("aria-selected", "true");
     expect(screen.getByTestId("add-row")).toBeInTheDocument();
   });
@@ -743,7 +768,7 @@ describe("Dictionary page · learning suggestions (docs/dictation.md §16.10)", 
     ).toEqual(["发到非书群", "又是非书"]);
     // 非 → 飞 is offered with its neighbour (§16.10): two characters, so 「这个非常好」 is not
     // changed and there is no warning about a one-character spelling.
-    expect(box).toHaveTextContent("将新建词条「飞书」，曾听成「非书」。");
+    expect(box).toHaveTextContent("将新建词条「飞书」，可能被听成「非书」。");
     expect(box).not.toHaveTextContent("容易误改");
     // The backtest the history page's card runs, over the recent takes, none left out.
     expect(
@@ -761,7 +786,7 @@ describe("Dictionary page · learning suggestions (docs/dictation.md §16.10)", 
     await user.click(screen.getByRole("button", { name: "详情：维他命 → Voltip" }));
     expect(details).toHaveAttribute("aria-expanded", "false");
     const other = screen.getByTestId("suggestion-details");
-    expect(other).toHaveTextContent("将把「维他命」加入词条「Voltip」的曾听成写法（现有 1 个）。");
+    expect(other).toHaveTextContent("将把「维他命」加入词条「Voltip」的误识别写法（现有 1 个）。");
     expect(
       await within(other).findByText("加入后，最近 5 条记录中有 1 条会被改动。"),
     ).toBeInTheDocument();

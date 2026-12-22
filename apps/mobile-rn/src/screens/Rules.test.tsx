@@ -91,7 +91,7 @@ describe("设置 › 替换规则", () => {
       replacement: "$1 年",
       case_sensitive: false,
     });
-    expect(screen.getByLabelText("编辑 日期")).toHaveTextContent(/日期\s+正则/);
+    expect(screen.getByLabelText("编辑 日期")).toHaveTextContent(/日期\s+正则表达式/);
   });
 
   it("switches a rule in its row, moves it in the editor and deletes it after asking", async () => {

@@ -180,7 +180,7 @@ describe("History detail · quick fix (docs/dictation.md section 16.9)", () => {
     // Selected, the words fill only the heard-as field: nothing comes from a polish.
     selectWord("非书");
     await user.keyboard("d");
-    expect(within(card()).getByLabelText("曾听成")).toHaveValue("非书");
+    expect(within(card()).getByLabelText("可能被听成")).toHaveValue("非书");
     expect(within(card()).getByLabelText("正确写法")).toHaveValue("");
     expect(within(card()).queryByTestId("fix-term-from")).toBeNull();
     await user.keyboard("{Escape}");
@@ -228,7 +228,7 @@ describe("History detail · quick fix (docs/dictation.md section 16.9)", () => {
     const [mark] = screen.getAllByTestId("fix-mark");
     await user.click(mark ?? document.body);
     const dialog = screen.getByRole("dialog", { name: "加入词典" });
-    expect(within(dialog).getByLabelText("曾听成")).toHaveValue("维他命");
+    expect(within(dialog).getByLabelText("可能被听成")).toHaveValue("维他命");
     const term = within(dialog).getByLabelText("正确写法");
     expect(term).toHaveValue("Voltip");
     expect(term).toHaveFocus();
@@ -287,7 +287,7 @@ describe("History detail · quick fix (docs/dictation.md section 16.9)", () => {
     const dialog = card();
     expect(
       await within(dialog).findByText(
-        "「Voltip」已在词典中，将把「维他命」加入它的曾听成写法（现有 1 个）。",
+        "「Voltip」已在词典中，将把「维他命」加入它的误识别写法（现有 1 个）。",
       ),
     ).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "添加到「Voltip」" }));
@@ -380,7 +380,7 @@ describe("History detail · quick fix (docs/dictation.md section 16.9)", () => {
     expect(
       await within(dialog).findByText("除本条外，最近 3 条记录都不会被改动。"),
     ).toBeInTheDocument();
-    await user.click(within(dialog).getByRole("radio", { name: "正则" }));
+    await user.click(within(dialog).getByRole("radio", { name: "正则表达式" }));
     await user.clear(find);
     await user.type(find, "(");
     expect(await within(dialog).findByText(/正则无法编译/)).toBeInTheDocument();
@@ -424,7 +424,7 @@ describe("History detail · quick fix (docs/dictation.md section 16.9)", () => {
     expect(within(dialog).getByText("已有同名规则")).toBeInTheDocument();
     await user.click(within(dialog).getByRole("radio", { name: "词典" }));
     const back = screen.getByRole("dialog", { name: "加入词典" });
-    expect(within(back).getByLabelText("曾听成")).toHaveValue("维他命");
+    expect(within(back).getByLabelText("可能被听成")).toHaveValue("维他命");
     expect(within(back).getByLabelText("正确写法")).toHaveValue("Voltip");
   });
 
@@ -473,7 +473,7 @@ describe("History detail · quick fix (docs/dictation.md section 16.9)", () => {
     selectWord("非书");
     await user.keyboard("d");
     const dict = screen.getByRole("dialog", { name: "加入词典" });
-    expect(within(dict).getByLabelText("曾听成")).toHaveValue("非书");
+    expect(within(dict).getByLabelText("可能被听成")).toHaveValue("非书");
     expect(within(dict).getByLabelText("正确写法")).toHaveValue("");
     expect(within(dict).queryByTestId("fix-term-from")).toBeNull();
   });
@@ -500,14 +500,14 @@ describe("History detail · quick fix (docs/dictation.md section 16.9)", () => {
       name: "「Voltip」（润色后）· 识别有误，把「维他命」加入词典",
     });
     expect(polished).toBeChecked();
-    expect(within(dialog).getByLabelText("曾听成")).toHaveValue("维他命");
+    expect(within(dialog).getByLabelText("可能被听成")).toHaveValue("维他命");
     expect(within(dialog).getByLabelText("正确写法")).toHaveValue("Voltip");
     await user.click(
       within(dialog).getByRole("radio", { name: "「维他命」（原文）· 润色改错了，保留原来的写法" }),
     );
     expect(within(dialog).getByLabelText("正确写法")).toHaveValue("维他命");
     expect(within(dialog).getByTestId("fix-term-from")).toHaveTextContent("来自原文");
-    expect(within(dialog).getByLabelText("曾听成（可选）")).toHaveValue("");
+    expect(within(dialog).getByLabelText("可能被听成（可选）")).toHaveValue("");
     expect(within(dialog).getByTestId("fix-note")).toHaveTextContent(
       "正确写法会作为术语发送给 AI 润色，之后润色会保留这个写法。",
     );
@@ -557,7 +557,7 @@ describe("History detail · quick fix (docs/dictation.md section 16.9)", () => {
     await user.click(screen.getAllByTestId("fix-mark")[0] ?? document.body);
     const dialog = card();
     expect(
-      within(dialog).getByText("「维他命」已是词条「维生素」的曾听成写法。"),
+      within(dialog).getByText("「维他命」已是词条「维生素」的误识别写法。"),
     ).toBeInTheDocument();
     expect(within(dialog).getByTestId("fix-status")).toHaveAttribute("data-tone", "error");
     expect(within(dialog).getByRole("button", { name: "加入词典" })).toBeDisabled();
@@ -572,17 +572,17 @@ describe("History detail · quick fix (docs/dictation.md section 16.9)", () => {
     await showRaw(user);
     await user.click(screen.getAllByTestId("fix-mark")[0] ?? document.body);
     const dialog = card();
-    const heard = within(dialog).getByLabelText("曾听成");
+    const heard = within(dialog).getByLabelText("可能被听成");
     const term = within(dialog).getByLabelText("正确写法");
     await user.clear(heard);
     await user.type(heard, "qwen");
     expect(
-      within(dialog).getByText("「qwen」是另一个词条的正确写法，不能作为曾听成写法。"),
+      within(dialog).getByText("「qwen」是另一个词条的正确写法，不能作为误识别写法。"),
     ).toBeInTheDocument();
     await user.clear(heard);
     await user.type(heard, "沃尔提普");
     expect(
-      within(dialog).getByText("「沃尔提普」已是词条「Voltip」的曾听成写法。"),
+      within(dialog).getByText("「沃尔提普」已是词条「Voltip」的误识别写法。"),
     ).toBeInTheDocument();
     await user.clear(heard);
     expect(within(dialog).getByText("「Voltip」已是词典中的正确写法。")).toBeInTheDocument();
@@ -605,7 +605,7 @@ describe("History detail · quick fix (docs/dictation.md section 16.9)", () => {
     expect(
       await within(dialog).findByText("写法只有 1 个字，容易误改其他词语。"),
     ).toBeInTheDocument();
-    const heard = within(dialog).getByLabelText("曾听成");
+    const heard = within(dialog).getByLabelText("可能被听成");
     await user.clear(heard);
     await user.type(heard, "ab");
     expect(
@@ -627,7 +627,7 @@ describe("History detail · quick fix (docs/dictation.md section 16.9)", () => {
     expect(card()).toBeInTheDocument();
     // Another mark does not replace it either.
     await user.click(screen.getAllByTestId("fix-mark")[1] ?? document.body);
-    expect(within(card()).getByLabelText("曾听成")).toHaveValue("维他命");
+    expect(within(card()).getByLabelText("可能被听成")).toHaveValue("维他命");
     await user.click(within(card()).getByRole("button", { name: "取消" }));
     expect(screen.queryByTestId("fix-card")).toBeNull();
     expect(first).toHaveFocus();
@@ -671,7 +671,7 @@ describe("History detail · quick fix (docs/dictation.md section 16.9)", () => {
     await user.click(known ?? document.body);
     const dialog = screen.getByRole("dialog", { name: "已加入词典" });
     expect(dialog).toHaveTextContent("正确写法Voltip");
-    expect(dialog).toHaveTextContent("曾听成维他命");
+    expect(dialog).toHaveTextContent("可能被听成维他命");
     expect(within(dialog).getByText(/次$/)).toBeInTheDocument();
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog", { name: "已加入词典" })).toBeNull();
@@ -716,7 +716,7 @@ describe("History detail · quick fix (docs/dictation.md section 16.9)", () => {
       .getAllByRole("button", { name: "加入词典" })
       .find((b) => !b.hasAttribute("aria-keyshortcuts"));
     await user.click(own ?? document.body);
-    expect(within(card()).getByLabelText("曾听成")).toHaveValue("非书");
+    expect(within(card()).getByLabelText("可能被听成")).toHaveValue("非书");
     expect(screen.queryByRole("toolbar")).toBeNull();
   });
 

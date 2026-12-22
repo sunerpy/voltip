@@ -20,6 +20,7 @@ import {
   IconButton,
   Input,
   Lamp,
+  MoreMenu,
   Panel,
   RulesExportDialog,
   RulesImportDialog,
@@ -45,6 +46,7 @@ import {
 import { usePageShortcuts, withCommand } from "../app/page-shortcuts";
 import { useRouter } from "../app/router";
 import { copyWithToast, useShell } from "../app/shell-context";
+import { Advanced } from "../features/vocabulary/Advanced";
 import { useVocabularyPreview } from "../features/vocabulary/usePreview";
 import { useHitTotals } from "../features/vocabulary/useHitTotals";
 import { errorText, movedBy, ruleDraftProblem } from "../features/vocabulary/vocabulary";
@@ -52,6 +54,9 @@ import { errorText, movedBy, ruleDraftProblem } from "../features/vocabulary/voc
 /** The list's filter: every rule, one kind, or the rules an AI tool created that wait for the
  *  user's approval (offered while there are any, docs/dictation.md §25). */
 type Kind = "all" | "literal" | "regex" | "pending";
+
+/** The empty list's example. */
+const EXAMPLE = { from: "k8s", to: "Kubernetes" };
 
 /** Who wrote a rule, as its waiting line names it. */
 function ruleSource(rule: ReplacementRule, t: TFunction): string {
@@ -575,7 +580,7 @@ export function Rules({ compose = false }: RulesProps) {
           setDraft({ ...draft, replacement: e.target.value });
           setSaveError(undefined);
         }}
-        help={t("rules.editor.toHelp")}
+        help={t(draft.kind === "regex" ? "rules.editor.toHelp" : "rules.editor.toHelpPlain")}
       />
       <Toggle
         checked={draft.case_sensitive}
@@ -615,35 +620,49 @@ export function Rules({ compose = false }: RulesProps) {
   );
 
   return (
-    <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-4 p-6" data-testid="page-rules">
-      <div className="flex flex-wrap items-center gap-3">
-        <h2 className="text-section font-semibold text-fg">{t("rules.title")}</h2>
-        <Badge>{t("rules.countBadge", { n: rules.length })}</Badge>
-        <Badge tone="ok">{t("rules.enabledBadge", { n: enabled })}</Badge>
-        <div className="ml-auto flex gap-2">
-          <Button
-            size="sm"
-            icon="upload"
-            onClick={() => {
-              setImporting(true);
-            }}>
-            {t("rules.importToml")}
-          </Button>
-          <Button size="sm" icon="download" onClick={openExport}>
-            {t("rules.exportToml")}
-          </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            icon="plus"
-            keys="Ctrl N"
-            disabled={rules.length >= MAX_RULES}
-            onClick={startNew}>
-            {t("rules.newRule")}
-          </Button>
+    <div
+      className="mx-auto flex min-h-full w-full max-w-[1440px] flex-col gap-4 p-6"
+      data-testid="page-rules">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <p className="min-w-0 text-body leading-normal text-fg-muted">{t("rules.intro")}</p>
+        {rules.length > 0 && (
+          <>
+            <Badge>{t("rules.countBadge", { n: rules.length })}</Badge>
+            {enabled > 0 && <Badge tone="ok">{t("rules.enabledBadge", { n: enabled })}</Badge>}
+          </>
+        )}
+        <div className="ml-auto flex items-center gap-2">
+          <MoreMenu
+            label={t("rules.more")}
+            align="end"
+            data-testid="rules-more"
+            sections={[
+              {
+                items: [
+                  { kind: "action", id: "import", label: t("rules.importToml"), icon: "upload" },
+                  { kind: "action", id: "export", label: t("rules.exportToml"), icon: "download" },
+                ],
+              },
+            ]}
+            onSelect={(id) => {
+              if (id === "import") setImporting(true);
+              else openExport();
+            }}
+          />
+          {/* Not beside the empty list's own button, and not the main one next to an open editor's. */}
+          {rules.length > 0 && (
+            <Button
+              size="sm"
+              variant={draft === undefined ? "primary" : "soft"}
+              icon="plus"
+              keys="Ctrl N"
+              disabled={rules.length >= MAX_RULES}
+              onClick={startNew}>
+              {t("rules.newRule")}
+            </Button>
+          )}
         </div>
       </div>
-      <p className="text-aux text-fg-muted">{t("rules.intro")}</p>
       {pending.length > 0 && (
         <div
           role="status"
@@ -671,13 +690,22 @@ export function Rules({ compose = false }: RulesProps) {
 
       {/* The rules on the left, the dry run on the right; where a rule's name, pattern and
           replacement would be cut short, the dry run goes under them. */}
-      <div className="@container">
-        <div className="grid grid-cols-1 gap-4 @min-[72rem]:grid-cols-[minmax(0,1fr)_minmax(300px,24rem)]">
-          <Panel
-            eyebrow={t("rules.eyebrow")}
-            className="min-w-0"
-            right={
-              <div className="flex flex-wrap items-center justify-end gap-2">
+      <div className="@container flex flex-1 flex-col">
+        <div className="grid flex-1 grid-cols-1 grid-rows-[1fr_auto] gap-4 @min-[72rem]:grid-cols-[minmax(0,1fr)_minmax(300px,24rem)] @min-[72rem]:grid-rows-1">
+          <Card className="flex min-w-0 flex-col gap-3">
+            {rules.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Input
+                  icon="search"
+                  size="sm"
+                  placeholder={t("rules.searchPlaceholder")}
+                  value={query}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                  }}
+                  className="max-w-96 min-w-48 flex-1"
+                  aria-label={t("rules.searchLabel")}
+                />
                 <Segmented
                   label={t("rules.kindLabel")}
                   size="sm"
@@ -698,31 +726,23 @@ export function Rules({ compose = false }: RulesProps) {
                       : []),
                   ]}
                 />
-                <Input
-                  icon="search"
-                  size="sm"
-                  placeholder={t("rules.searchPlaceholder")}
-                  value={query}
-                  onChange={(e) => {
-                    setQuery(e.target.value);
-                  }}
-                  className="w-44"
-                  aria-label={t("rules.searchLabel")}
-                />
               </div>
-            }>
+            )}
             {draft?.id === undefined && editor}
             {rules.length === 0 ? (
-              <EmptyState
-                icon="sliders"
-                title={t("rules.empty.title")}
-                actions={
-                  <Button size="sm" variant="primary" onClick={startNew}>
-                    {t("rules.empty.newRule")}
-                  </Button>
-                }>
-                {t("rules.empty.body")}
-              </EmptyState>
+              draft === undefined && (
+                <EmptyState
+                  className="flex-1"
+                  icon="sliders"
+                  title={t("rules.empty.title")}
+                  actions={
+                    <Button variant="primary" icon="plus" onClick={startNew}>
+                      {t("rules.empty.newRule")}
+                    </Button>
+                  }>
+                  {t("rules.empty.body", EXAMPLE)}
+                </EmptyState>
+              )
             ) : visible.length === 0 ? (
               <EmptyState compact icon="search" title={t("rules.empty.noMatch")} />
             ) : (
@@ -739,10 +759,22 @@ export function Rules({ compose = false }: RulesProps) {
                 }
               />
             )}
-            <div className="tabular-nums mt-3 text-caption text-fg-subtle">
-              {t("rules.footer", { n: rules.length, limit: MAX_RULES })}
+            <div className="mt-auto flex flex-wrap items-start justify-between gap-x-4 gap-y-1 pt-1">
+              <Advanced
+                data-testid="rules-advanced"
+                lines={[
+                  t("rules.advancedMatch"),
+                  t("rules.advancedRegex"),
+                  t("rules.advancedFile"),
+                ]}
+              />
+              {rules.length > 0 && (
+                <div className="tabular-nums py-0.5 text-caption text-fg-subtle">
+                  {t("rules.footer", { n: rules.length, limit: MAX_RULES })}
+                </div>
+              )}
             </div>
-          </Panel>
+          </Card>
 
           <Panel
             eyebrow={t("rules.dryRun.title")}
@@ -765,7 +797,7 @@ export function Rules({ compose = false }: RulesProps) {
               }}
             />
             <div className="flex flex-wrap items-center gap-2">
-              <Button size="sm" variant="primary" onClick={dryRun} keys="Ctrl ↵">
+              <Button size="sm" onClick={dryRun} keys="Ctrl ↵">
                 {t("rules.dryRun.run")}
               </Button>
               <Button

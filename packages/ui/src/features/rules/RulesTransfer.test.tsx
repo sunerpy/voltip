@@ -34,7 +34,7 @@ describe("the rules' TOML dialogs (desktop and phone, docs/dictation.md section 
     const notify = vi.fn();
     const onClose = vi.fn();
     render(<RulesImportDialog onClose={onClose} />, { wrapper: wrap(backend, notify) });
-    const dialog = screen.getByRole("dialog", { name: "导入 TOML" });
+    const dialog = screen.getByRole("dialog", { name: "导入规则" });
     expect(within(dialog).getByRole("button", { name: "导入" })).toBeDisabled();
     await user.click(within(dialog).getByLabelText("TOML 文本"));
     await user.paste("not toml");
@@ -68,7 +68,7 @@ describe("the rules' TOML dialogs (desktop and phone, docs/dictation.md section 
       />,
       { wrapper: wrap(backend) },
     );
-    const dialog = screen.getByRole("dialog", { name: "导出 TOML" });
+    const dialog = screen.getByRole("dialog", { name: "导出规则" });
     expect(within(dialog).getByTestId("rules-export-text")).toHaveValue(TOML);
     expect(within(dialog).getByRole("button", { name: "share it" })).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "关闭" }));

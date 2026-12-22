@@ -594,14 +594,14 @@ describe("the card's status rows (fixStatus)", () => {
     expect(
       lines([{ kind: "conflict", conflict: { kind: "taken", heard: "维他命", owner } }]),
     ).toEqual([
-      { tone: "error", text: "「维他命」已是词条「维生素」的曾听成写法。", link: "openDictionary" },
+      { tone: "error", text: "「维他命」已是词条「维生素」的误识别写法。", link: "openDictionary" },
     ]);
     expect(
       lines([{ kind: "conflict", conflict: { kind: "isTerm", heard: "维他命", owner } }]),
     ).toEqual([
       {
         tone: "error",
-        text: "「维他命」是另一个词条的正确写法，不能作为曾听成写法。",
+        text: "「维他命」是另一个词条的正确写法，不能作为误识别写法。",
         link: "openDictionary",
       },
     ]);
@@ -610,7 +610,7 @@ describe("the card's status rows (fixStatus)", () => {
     ).toEqual([
       {
         tone: "error",
-        text: "「维他命」已是词条「维生素」的曾听成写法，不能作为正确写法。",
+        text: "「维他命」已是词条「维生素」的误识别写法，不能作为正确写法。",
         link: "openDictionary",
       },
     ]);
@@ -625,8 +625,8 @@ describe("the card's status rows (fixStatus)", () => {
         { kind: "error", message: "rules: 正则无法编译" },
       ]),
     ).toEqual([
-      { tone: "error", text: "曾听成写法与正确写法相同。" },
-      { tone: "error", text: `该词条的曾听成写法已达 ${MAX_HEARD_AS} 个。` },
+      { tone: "error", text: "误识别写法与正确写法相同。" },
+      { tone: "error", text: `该词条的误识别写法已达 ${MAX_HEARD_AS} 个。` },
       { tone: "error", text: `词典最多 ${MAX_DICTIONARY_ENTRIES} 个词条，已达到上限。` },
       { tone: "error", text: "rules: 正则无法编译" },
     ]);
@@ -639,7 +639,7 @@ describe("the card's status rows (fixStatus)", () => {
     ).toEqual([
       {
         tone: "info",
-        text: "「Voltip」已在词典中，将把「维他命」加入它的曾听成写法（现有 1 个）。",
+        text: "「Voltip」已在词典中，将把「维他命」加入它的误识别写法（现有 1 个）。",
       },
       { tone: "busy", text: "正在计算影响范围…" },
       {

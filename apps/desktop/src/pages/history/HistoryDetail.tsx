@@ -33,10 +33,9 @@ import {
 import {
   Badge,
   Button,
-  Icon,
   IconButton,
   Keycaps,
-  Menu,
+  MoreMenu,
   Readout,
   Segmented,
   useBackend,
@@ -84,10 +83,6 @@ export function shownText(entry: HistoryEntry, view: View): string {
   if (shown === "raw") return entry.raw_text;
   return shown === "processed" ? (entry.processed?.text ?? entry.text) : entry.text;
 }
-
-/** The round 更多 button at the end of a row of actions. */
-export const MORE_BUTTON =
-  "flex size-[28px] items-center justify-center rounded-segment text-fg-muted transition-colors hover:bg-inset hover:text-fg";
 
 /** Why the text of `entry` is in no window, when its outcome alone says so: the paste failed, or
  *  the text field was read and did not have it. A copy instead has its own note (`ClipboardNote`),
@@ -915,11 +910,8 @@ export function HistoryDetail({
             {t("history.addToDictionary.button")}
           </Button>
         )}
-        <Menu
+        <MoreMenu
           label={t("home.recent.more")}
-          title={t("home.recent.more")}
-          trigger={<Icon name="more" size={18} strokeWidth={2.6} />}
-          triggerClassName={MORE_BUTTON}
           data-testid="history-detail-more"
           sections={[
             {

@@ -431,7 +431,7 @@ describe("纠正识别错误 on the phone", () => {
     const sheet = await screen.findByTestId("fix-sheet-sheet");
     expect(statusTexts(sheet)).toHaveLength(1);
     expect(statusTexts(sheet)[0]).toHaveTextContent(
-      "「维他命」已是词条「维生素」的曾听成写法。 打开词典",
+      "「维他命」已是词条「维生素」的误识别写法。 打开词典",
     );
     expect(within(sheet).getByTestId("fix-save")).toBeDisabled();
     await fireEvent.press(within(sheet).getByTestId("fix-status-openDictionary"));

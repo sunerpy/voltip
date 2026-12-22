@@ -28,6 +28,7 @@ import { type KeyboardEvent, useCallback, useEffect, useMemo, useState } from "r
 import { usePageShortcuts, withCommand } from "../app/page-shortcuts";
 import { useRouter } from "../app/router";
 import { copyWithToast, useShell } from "../app/shell-context";
+import { Advanced } from "../features/vocabulary/Advanced";
 import { GlossaryNote } from "../features/vocabulary/GlossaryNote";
 import { useHitTotals } from "../features/vocabulary/useHitTotals";
 import { useVocabularyPreview } from "../features/vocabulary/usePreview";
@@ -55,6 +56,9 @@ const PANEL_ID: Record<View, string> = {
   entries: "dictionary-panel-entries",
   suggestions: "dictionary-panel-suggestions",
 };
+
+/** The right spelling of the empty list's example. */
+const EXAMPLE_TERM = "Coze";
 
 /** The row being edited; `id` is absent for a new entry (shown above the table). */
 interface Editing {
@@ -424,12 +428,13 @@ export function Dictionary({ openSuggestions = false }: DictionaryProps) {
 
   return (
     <div
-      className="mx-auto flex w-full max-w-[1440px] flex-col gap-4 p-6"
+      className="mx-auto flex min-h-full w-full max-w-[1440px] flex-col gap-4 p-6"
       data-testid="page-dictionary">
+      <div data-testid="dictionary-explain" className="text-body leading-normal text-fg-muted">
+        <p>{t("dictionary.explain")}</p>
+        <GlossaryNote className="text-aux leading-normal" />
+      </div>
       <div className="flex flex-wrap items-center gap-3">
-        <h2 className="text-section font-semibold text-fg">{t("dictionary.title")}</h2>
-        <Badge>{t("dictionary.countBadge", { n: entries.length })}</Badge>
-        <Badge tone="ok">{t("dictionary.enabledBadge", { n: enabled })}</Badge>
         <Tabs
           size="sm"
           label={t("dictionary.tabs.label")}
@@ -453,27 +458,35 @@ export function Dictionary({ openSuggestions = false }: DictionaryProps) {
             },
           ]}
         />
-        <div className="ml-auto flex gap-2">
+        {entries.length > 0 && (
+          <>
+            <Badge>{t("dictionary.countBadge", { n: entries.length })}</Badge>
+            {enabled > 0 && <Badge tone="ok">{t("dictionary.enabledBadge", { n: enabled })}</Badge>}
+          </>
+        )}
+        {/* Not beside the empty list's own button, and not the main one next to an open editor's. */}
+        {!(view === "entries" && entries.length === 0) && (
           <Button
             size="sm"
-            variant="primary"
+            className="ml-auto"
+            variant={view === "entries" && editing === undefined ? "primary" : "soft"}
             icon="plus"
             keys="Ctrl N"
             disabled={entries.length >= MAX_DICTIONARY_ENTRIES}
             onClick={startNew}>
             {t("dictionary.newEntry")}
           </Button>
-        </div>
+        )}
       </div>
 
       {/* The list on the left, the test panel on the right. The test column follows the window
           between 280 and 360 px; where the list would be cut short, the panel drops under it. 学习建议
-          takes the whole width. */}
-      <div className="@container">
+          takes the whole width. Both reach the foot of the window. */}
+      <div className="@container flex flex-1 flex-col">
         <div
           className={
             view === "entries"
-              ? "grid grid-cols-1 gap-4 @min-[66rem]:grid-cols-[minmax(0,1fr)_minmax(280px,360px)]"
+              ? "grid flex-1 grid-cols-1 grid-rows-[1fr_auto] gap-4 @min-[66rem]:grid-cols-[minmax(0,1fr)_minmax(280px,360px)] @min-[66rem]:grid-rows-1"
               : "grid grid-cols-1 gap-4"
           }>
           <div className="flex min-w-0 flex-col gap-4">
@@ -490,26 +503,7 @@ export function Dictionary({ openSuggestions = false }: DictionaryProps) {
                 role="tabpanel"
                 id={PANEL_ID.entries}
                 aria-labelledby={TAB_ID.entries}
-                className="flex min-w-0 flex-col gap-4">
-                <Card className="flex items-start gap-3" data-testid="dictionary-explain">
-                  <Lamp tone={enabled > 0 ? "ok" : "idle"} className="mt-1" />
-                  <div className="min-w-0 flex-1">
-                    <div className="text-body font-medium text-fg">
-                      {t("dictionary.explainTitle")}
-                    </div>
-                    <div className="text-aux leading-normal text-fg-muted">
-                      {t("dictionary.explain")}
-                    </div>
-                    <GlossaryNote className="text-aux leading-normal text-fg-muted" />
-                    <div className="tabular-nums mt-1 text-caption text-fg-subtle">
-                      {t("dictionary.facts", {
-                        limit: MAX_DICTIONARY_ENTRIES,
-                        heard: MAX_HEARD_AS,
-                      })}
-                    </div>
-                  </div>
-                </Card>
-
+                className="flex min-w-0 flex-1 flex-col gap-4">
                 {top.length > 0 && (
                   <div className="flex flex-wrap items-center gap-2" data-testid="dictionary-hits">
                     <span className="eyebrow mr-1">{t("dictionary.hitsTitle")}</span>
@@ -529,10 +523,9 @@ export function Dictionary({ openSuggestions = false }: DictionaryProps) {
                   </div>
                 )}
 
-                <Panel
-                  eyebrow={t("dictionary.list")}
-                  right={
-                    <div className="flex flex-wrap items-center justify-end gap-2">
+                <Card className="flex flex-1 flex-col gap-3">
+                  {entries.length > 0 && (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <Input
                         icon="search"
                         placeholder={t("dictionary.searchPlaceholder")}
@@ -541,7 +534,7 @@ export function Dictionary({ openSuggestions = false }: DictionaryProps) {
                         onChange={(e) => {
                           setQuery(e.target.value);
                         }}
-                        className="w-56"
+                        className="max-w-96 min-w-48 flex-1"
                         aria-label={t("dictionary.searchLabel")}
                       />
                       <Segmented
@@ -560,7 +553,7 @@ export function Dictionary({ openSuggestions = false }: DictionaryProps) {
                         ]}
                       />
                     </div>
-                  }>
+                  )}
                   {editing?.id === undefined && editing && (
                     <div
                       className="mb-2 flex items-start gap-2 rounded-inner bg-inset p-2"
@@ -571,36 +564,53 @@ export function Dictionary({ openSuggestions = false }: DictionaryProps) {
                       {editorButtons}
                     </div>
                   )}
-                  <Table
-                    bleed
-                    label={t("dictionary.table")}
-                    columns={columns}
-                    rows={visible}
-                    rowKey={(e) => e.id}
-                    selectedKey={highlight}
-                    onSelect={(e) => {
-                      setHighlight(e.id);
-                    }}
-                    empty={
-                      entries.length === 0 ? (
-                        <EmptyState
-                          compact
-                          icon="book"
-                          title={t("dictionary.empty.title")}
-                          actions={
-                            <Button size="sm" variant="primary" onClick={startNew}>
-                              {t("dictionary.newEntry")}
-                            </Button>
-                          }>
-                          {t("dictionary.empty.body")}
-                        </EmptyState>
-                      ) : (
-                        <EmptyState compact icon="search" title={t("dictionary.noMatch")} />
-                      )
-                    }
-                  />
-                  <div className="mt-2 text-caption text-fg-subtle">{t("dictionary.legend")}</div>
-                </Panel>
+                  {entries.length > 0 ? (
+                    <Table
+                      bleed
+                      label={t("dictionary.table")}
+                      columns={columns}
+                      rows={visible}
+                      rowKey={(e) => e.id}
+                      selectedKey={highlight}
+                      onSelect={(e) => {
+                        setHighlight(e.id);
+                      }}
+                      empty={<EmptyState compact icon="search" title={t("dictionary.noMatch")} />}
+                    />
+                  ) : (
+                    editing === undefined && (
+                      <EmptyState
+                        className="flex-1"
+                        icon="book"
+                        title={t("dictionary.empty.title")}
+                        actions={
+                          <Button variant="primary" icon="plus" onClick={startNew}>
+                            {t("dictionary.newEntry")}
+                          </Button>
+                        }>
+                        <p className="text-fg">
+                          {t("dictionary.empty.example", {
+                            heard: t("dictionary.empty.exampleHeard"),
+                            term: EXAMPLE_TERM,
+                          })}
+                        </p>
+                        <p className="mt-1 text-aux">{t("dictionary.empty.body")}</p>
+                      </EmptyState>
+                    )
+                  )}
+                  <div className="mt-auto pt-1">
+                    <Advanced
+                      data-testid="dictionary-advanced"
+                      lines={[
+                        t("dictionary.legend"),
+                        t("dictionary.facts", {
+                          limit: MAX_DICTIONARY_ENTRIES,
+                          heard: MAX_HEARD_AS,
+                        }),
+                      ]}
+                    />
+                  </div>
+                </Card>
               </div>
             )}
           </div>

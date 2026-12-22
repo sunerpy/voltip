@@ -22,10 +22,10 @@ describe("设置 › 个人词典", () => {
   it("starts empty, and adds an entry with what it was heard as", async () => {
     const { backend } = await renderApp();
     const page = await openDictionary();
-    expect(within(page).getByText("暂无词条。")).toBeOnTheScreen();
+    expect(within(page).getByText("暂无词条")).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId("dictionary-add"));
     const editor = within(await screen.findByTestId("dictionary-editor"));
-    expect(editor.getByText("新建词条")).toBeOnTheScreen();
+    expect(editor.getByText("添加词条")).toBeOnTheScreen();
     expect(editor.getByTestId("dialog-save")).toBeDisabled();
     expect(editor.getByText("多个写法用逗号或 · 分隔")).toBeOnTheScreen();
     await fireEvent.changeText(editor.getByTestId("dictionary-term"), " Voltip ");

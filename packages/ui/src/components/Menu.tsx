@@ -312,3 +312,20 @@ export function Menu({
     </div>
   );
 }
+
+/** 更多: a `Menu` behind three dots, for the actions of a row or a page that are rarely wanted. The
+ *  label names it and is its tooltip. */
+export function MoreMenu({
+  label,
+  ...menu
+}: Omit<MenuProps, "trigger" | "triggerClassName" | "title">) {
+  return (
+    <Menu
+      {...menu}
+      label={label}
+      title={label}
+      trigger={<Icon name="more" size={18} strokeWidth={2.6} />}
+      triggerClassName="flex size-[28px] items-center justify-center rounded-segment text-fg-muted transition-colors hover:bg-inset hover:text-fg"
+    />
+  );
+}

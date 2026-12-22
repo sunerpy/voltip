@@ -50,6 +50,7 @@ export const language = {
 export const zhTW: Messages = {
   common: {
     cancel: "取消",
+    advanced: "進階",
     close: "關閉",
     save: "儲存",
     delete: "刪除",
@@ -1353,7 +1354,7 @@ export const zhTW: Messages = {
       title: "加入詞典",
       body: "把聽錯的寫法和正確寫法記入個人詞典，之後的聽寫會在辨識後自動糾正。",
       term: "正確寫法",
-      heard: "曾聽成",
+      heard: "可能被聽成",
       heardHelp: "多個寫法用逗號或 · 分隔",
       add: "加入",
       added: "已加入詞典 · {term}",
@@ -1386,7 +1387,7 @@ export const zhTW: Messages = {
       /** What a 已加入詞典 mark opens: the entry, how often it fired, a way to the dictionary. */
       known: {
         term: "正確寫法",
-        heard: "曾聽成",
+        heard: "可能被聽成",
         hits: "命中",
         hitsValue: "{n} 次",
         edit: "在詞典中編輯",
@@ -1398,8 +1399,8 @@ export const zhTW: Messages = {
         ruleTitle: "新增規則",
         fromPolish: "來自潤飾結果",
         fromRaw: "來自原文",
-        heardOptional: "曾聽成（可選）",
-        merge: "「{term}」已在詞典中，將把「{heard}」加入它的曾聽成寫法（現有 {n} 個）。",
+        heardOptional: "可能被聽成（可選）",
+        merge: "「{term}」已在詞典中，將把「{heard}」加入它的誤辨識寫法（現有 {n} 個）。",
         addTo: "新增到「{term}」",
         impact: "除本條外，最近 {scanned} 條紀錄中有 {n} 條含「{heard}」。",
         impactNone: "除本條外，最近 {scanned} 條紀錄中都沒有「{heard}」。",
@@ -1408,11 +1409,11 @@ export const zhTW: Messages = {
         kept: "其中 {n} 條的最終文字仍為「{heard}」，可能是正確用法。",
         short: "寫法只有 1 個字，容易誤改其他詞語。",
         shortLatin: "寫法只有 {n} 個字母，容易誤改其他詞語。",
-        taken: "「{heard}」已是詞條「{term}」的曾聽成寫法。",
-        isTerm: "「{heard}」是另一個詞條的正確寫法，不能作為曾聽成寫法。",
-        termTaken: "「{term}」已是詞條「{owner}」的曾聽成寫法，不能作為正確寫法。",
-        same: "曾聽成寫法與正確寫法相同。",
-        tooMany: "該詞條的曾聽成寫法已達 {max} 個。",
+        taken: "「{heard}」已是詞條「{term}」的誤辨識寫法。",
+        isTerm: "「{heard}」是另一個詞條的正確寫法，不能作為誤辨識寫法。",
+        termTaken: "「{term}」已是詞條「{owner}」的誤辨識寫法，不能作為正確寫法。",
+        same: "誤辨識寫法與正確寫法相同。",
+        tooMany: "該詞條的誤辨識寫法已達 {max} 個。",
         full: "詞典最多 {max} 個詞條，已達到上限。",
         exists: "「{term}」已是詞典中的正確寫法。",
         openDictionary: "開啟詞典",
@@ -1574,13 +1575,11 @@ export const zhTW: Messages = {
     },
   },
   dictionary: {
-    title: "個人詞典",
     countBadge: { one: "{n} 條", other: "{n} 條" },
     enabledBadge: "{n} 條啟用",
     newEntry: "新增詞條",
-    explainTitle: "辨識之後立即糾正",
     explain:
-      "每段辨識結果先把「曾聽成」的寫法改成正確寫法，再交給潤飾和取代規則；啟用詞條的正確寫法還會作為術語表發給 AI 潤飾，以及支援術語表的辨識服務。",
+      "辨識後先把「可能被聽成」的寫法改成正確寫法；啟用的詞條還會作為術語表提供給 AI 潤飾和支援術語表的辨識服務。",
     /** docs/dictation.md §30.6: what the recognition service in use does with the glossary
      *  (`EngineStatus.glossary`); the dictionary page and the recognition settings say it. */
     glossary: {
@@ -1590,16 +1589,16 @@ export const zhTW: Messages = {
       local: "本機模型不接收術語表，詞典只在辨識之後糾正。",
       empty: "沒有啟用的詞條，目前不會向辨識服務傳送術語表。",
     },
-    facts: "最多 {limit} 條 · 每條最多 {heard} 個曾聽成",
+    facts: "最多 {limit} 條 · 每條最多 {heard} 個誤辨識寫法",
     hitsTitle: "歷史紀錄裡的命中",
     list: "詞條",
-    searchPlaceholder: "搜尋正確寫法或曾聽成",
+    searchPlaceholder: "搜尋正確寫法或誤辨識寫法",
     searchLabel: "搜尋詞條",
     filterLabel: "詞條篩選",
     filter: { all: "全部", enabled: "已啟用", disabled: "已停用", mcp: "外部工具" },
     column: {
       term: "正確寫法",
-      heard: "曾聽成",
+      heard: "可能被聽成",
       heardHelp: "多個寫法用逗號或 · 分隔",
       source: "來源",
       hits: "命中",
@@ -1610,7 +1609,7 @@ export const zhTW: Messages = {
       empty: "不能為空",
       tooLong: "最多 {max} 個字元（目前 {n}）",
       duplicate: "詞典裡已有這個寫法",
-      tooMany: "最多 {max} 個曾聽成（目前 {n}）",
+      tooMany: "最多 {max} 個誤辨識寫法（目前 {n}）",
     },
     row: {
       enable: "啟用 {term}",
@@ -1622,12 +1621,13 @@ export const zhTW: Messages = {
     },
     table: "詞條表",
     empty: {
-      title: "暫無詞條。",
-      body: "新增詞條，或在歷史紀錄裡選取聽錯的片段後按「加入詞典」。",
+      title: "暫無詞條",
+      example: "例如：聽成「{heard}」→ 寫成「{term}」",
+      exampleHeard: "扣子",
+      body: "也可以在歷史紀錄裡選取聽錯的片段，按「加入詞典」。",
     },
     noMatch: "沒有符合的詞條",
-    legend:
-      "依清單順序比對 · 同一位置以最長的「曾聽成」為準 · 英文等語言以完整單字為準，中文則無此限制",
+    legend: "依清單順序比對 · 同一位置以最長的寫法為準 · 英文等語言以完整單字為準，中文則無此限制",
     test: {
       title: "試執行",
       inputLabel: "辨識文字",
@@ -1637,7 +1637,7 @@ export const zhTW: Messages = {
       clipboardFailed: "無法讀取剪貼簿",
       clear: "清空",
       prompt: "輸入文字後，這裡會顯示詞典糾正後的結果。",
-      noHit: "沒有命中任何曾聽成。",
+      noHit: "沒有命中任何詞條。",
       hits: "命中 {n} 處",
       hitList: "命中清單",
       after: "糾正後",
@@ -1647,7 +1647,7 @@ export const zhTW: Messages = {
       fallback: "無法處理，已顯示原文：{reason}",
       failed: "試執行失敗：{message}",
     },
-    add: { term: "正確寫法", heard: "曾聽成（可選）", add: "加入" },
+    add: { term: "正確寫法", heard: "可能被聽成（可選）", add: "加入" },
     /** The page's two views (docs/dictation.md §16.10). */
     tabs: {
       label: "詞典視圖",
@@ -1721,8 +1721,8 @@ export const zhTW: Messages = {
         },
       },
       examples: "辨識原文中的例子",
-      willCreate: "將新增詞條「{term}」，曾聽成「{heard}」。",
-      willAdd: "將把「{heard}」加入詞條「{term}」的曾聽成寫法（現有 {n} 個）。",
+      willCreate: "將新增詞條「{term}」，可能被聽成「{heard}」。",
+      willAdd: "將把「{heard}」加入詞條「{term}」的誤辨識寫法（現有 {n} 個）。",
       computing: "正在計算影響範圍…",
       impact: "加入後，最近 {scanned} 條紀錄中有 {n} 條會被改動。",
       impactNone: "加入後，最近 {scanned} 條紀錄都不會被改動。",
@@ -1736,11 +1736,11 @@ export const zhTW: Messages = {
       /** Why 加入詞典 changed nothing (`SuggestionRefusal`). */
       refusal: {
         rule: "取代規則「{name}」會把「{polished}」改成「{becomes}」，加入詞典後也不會生效。",
-        heardIsTerm: "「{heard}」是詞條「{term}」的正確寫法，不能作為曾聽成寫法。",
-        heardTaken: "「{heard}」已是詞條「{term}」的曾聽成寫法。",
-        termTaken: "「{polished}」已是詞條「{term}」的曾聽成寫法，不能作為正確寫法。",
+        heardIsTerm: "「{heard}」是詞條「{term}」的正確寫法，不能作為誤辨識寫法。",
+        heardTaken: "「{heard}」已是詞條「{term}」的誤辨識寫法。",
+        termTaken: "「{polished}」已是詞條「{term}」的誤辨識寫法，不能作為正確寫法。",
         disabled: "詞條「{term}」已停用，啟用後才能加入。",
-        tooMany: "詞條「{term}」的曾聽成寫法已達 {max} 個。",
+        tooMany: "詞條「{term}」的誤辨識寫法已達 {max} 個。",
         full: "詞典最多 {max} 個詞條，已達到上限。",
         failed: "無法加入詞典：{message}",
       },
@@ -1803,17 +1803,19 @@ export const zhTW: Messages = {
     },
   },
   rules: {
-    title: "取代規則",
     eyebrow: "規則",
     countBadge: { one: "{n} 條", other: "{n} 條" },
     enabledBadge: "{n} 條啟用",
-    importToml: "匯入 TOML",
-    exportToml: "匯出 TOML",
+    importToml: "匯入規則",
+    exportToml: "匯出規則",
     newRule: "新增規則",
-    intro:
-      "辨識和潤飾之後、寫入之前，系統會依清單順序取代文字。字面規則逐字比對（英文等語言以完整單字為準）。使用正規表示式時，取代內容可包含 $1 / ${name}。",
+    intro: "在辨識和潤飾之後、寫入之前，依清單順序取代文字。",
+    advancedMatch: "一般文字逐字比對，英文等語言以完整單字為準。",
+    advancedRegex: "正規表示式的取代內容裡，$1 和 ${name} 引用比對到的群組，$$ 表示一個 $。",
+    advancedFile: "匯入和匯出使用 TOML 檔案，每條規則寫成一個 [[rule]]。",
+    more: "更多規則操作",
     kindLabel: "規則類型",
-    kind: { all: "全部", literal: "字面", regex: "正規表示式" },
+    kind: { all: "全部", literal: "一般文字", regex: "正規表示式" },
     searchPlaceholder: "搜尋名稱或比對內容",
     searchLabel: "搜尋規則",
     column: {
@@ -1845,7 +1847,8 @@ export const zhTW: Messages = {
       kind: "類型",
       from: "比對",
       to: "取代",
-      toHelp: "留空可刪除符合的文字。正規表示式可用 $1 / ${name} / $$",
+      toHelp: "留空表示刪除符合的文字；正規表示式可用 $1、${name} 和 $$。",
+      toHelpPlain: "留空表示刪除符合的文字。",
       caseSensitive: "區分大小寫",
       checking: "正在檢查…",
       ok: "✓ 規則有效",
@@ -1857,13 +1860,13 @@ export const zhTW: Messages = {
     },
     empty: {
       title: "暫無規則",
-      body: "沒有規則時，文字按原樣寫入。可以新增規則，或匯入一份 TOML 檔案。",
+      body: "例如把「{from}」統一寫成「{to}」。沒有規則時，文字按原樣寫入。",
       newRule: "新增規則",
       noMatch: "沒有符合的規則",
     },
     footer: "{n} / {limit} 條 · 按此順序執行",
     importDialog: {
-      title: "匯入 TOML",
+      title: "匯入規則",
       body: "貼上一份規則 TOML（version = 1，每條規則一個 [[rule]]）。整份檔案通過驗證才會匯入。",
       label: "TOML 文字",
       mode: "匯入方式",
@@ -1875,7 +1878,7 @@ export const zhTW: Messages = {
       done: "已匯入 · {mode}",
     },
     exportDialog: {
-      title: "匯出 TOML",
+      title: "匯出規則",
       body: "目前全部規則，按執行順序排列；不含 ID 和時間。",
       label: "TOML 文字",
       copy: "複製",
@@ -3941,8 +3944,8 @@ export const zhTW: Messages = {
           read_entry: "{client} 讀取了一條完整歷史紀錄",
           add_entry: "{client} 新增了詞條「{subject}」",
           merge_entry: {
-            one: "{client} 為詞條「{subject}」新增了 {n} 個曾聽成寫法",
-            other: "{client} 為詞條「{subject}」新增了 {n} 個曾聽成寫法",
+            one: "{client} 為詞條「{subject}」新增了 {n} 個誤辨識寫法",
+            other: "{client} 為詞條「{subject}」新增了 {n} 個誤辨識寫法",
           },
           update_entry: "{client} 修改了詞條「{subject}」",
           add_rule: "{client} 新增了規則「{subject}」",
@@ -4038,7 +4041,7 @@ export const zhTW: Messages = {
       syncing: "正在同步…",
       /** Plan 14a: the names reach only a recogniser that takes a glossary. */
       glossaryNote:
-        "名稱只對接收術語表的辨識服務起作用：內建服務，以及接收提示詞或熱詞的雲端服務。本機模型不接收術語表，名稱對它們不起作用；個人詞典的「曾聽成」照常糾正。",
+        "名稱只對接收術語表的辨識服務起作用：內建服務，以及接收提示詞或熱詞的雲端服務。本機模型不接收術語表，名稱對它們不起作用；個人詞典的「可能被聽成」照常糾正。",
       /** Plan 10a: with the pill off, the answer shows on the home page only. */
       overlayNote: "懸浮窗關閉時，Home Assistant 的回答只顯示在首頁的狀態行中。",
       /** Why 測試連線 sent nothing (the others read as `problem.*` and `dictation.homeFailure.*`). */
@@ -4823,7 +4826,7 @@ export const zhTW: Messages = {
     },
     rules: {
       intro:
-        "辨識和潤飾之後、複製到剪貼簿之前，系統會依清單順序取代文字。字面規則逐字比對（英文等語言以完整單字為準）。使用正規表示式時，取代內容可包含 $1 / ${name}。",
+        "辨識和潤飾之後、複製到剪貼簿之前，依清單順序取代文字。一般文字逐字比對，英文等語言以完整單字為準；正規表示式的取代內容裡可用 $1 和 ${name}。",
       emptyBody: "沒有規則時，文字按原樣複製。可以新增規則，或匯入一份 TOML。",
       editTitle: "編輯規則",
       test: "試一試",

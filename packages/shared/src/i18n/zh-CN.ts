@@ -49,6 +49,7 @@ export const language = {
 export const zhCN = {
   common: {
     cancel: "取消",
+    advanced: "高级",
     close: "关闭",
     save: "保存",
     delete: "删除",
@@ -1367,7 +1368,7 @@ export const zhCN = {
       title: "加入词典",
       body: "把听错的写法和正确写法记入个人词典，之后的听写会在识别后自动纠正。",
       term: "正确写法",
-      heard: "曾听成",
+      heard: "可能被听成",
       heardHelp: "多个写法用逗号或 · 分隔",
       add: "加入",
       added: "已加入词典 · {term}",
@@ -1400,7 +1401,7 @@ export const zhCN = {
       /** What a 已加入词典 mark opens: the entry, how often it fired, a way to the dictionary. */
       known: {
         term: "正确写法",
-        heard: "曾听成",
+        heard: "可能被听成",
         hits: "命中",
         hitsValue: "{n} 次",
         edit: "在词典中编辑",
@@ -1412,8 +1413,8 @@ export const zhCN = {
         ruleTitle: "新建规则",
         fromPolish: "来自润色结果",
         fromRaw: "来自原文",
-        heardOptional: "曾听成（可选）",
-        merge: "「{term}」已在词典中，将把「{heard}」加入它的曾听成写法（现有 {n} 个）。",
+        heardOptional: "可能被听成（可选）",
+        merge: "「{term}」已在词典中，将把「{heard}」加入它的误识别写法（现有 {n} 个）。",
         addTo: "添加到「{term}」",
         impact: "除本条外，最近 {scanned} 条记录中有 {n} 条含「{heard}」。",
         impactNone: "除本条外，最近 {scanned} 条记录中都没有「{heard}」。",
@@ -1422,11 +1423,11 @@ export const zhCN = {
         kept: "其中 {n} 条的最终文本仍为「{heard}」，可能是正确用法。",
         short: "写法只有 1 个字，容易误改其他词语。",
         shortLatin: "写法只有 {n} 个字母，容易误改其他词语。",
-        taken: "「{heard}」已是词条「{term}」的曾听成写法。",
-        isTerm: "「{heard}」是另一个词条的正确写法，不能作为曾听成写法。",
-        termTaken: "「{term}」已是词条「{owner}」的曾听成写法，不能作为正确写法。",
-        same: "曾听成写法与正确写法相同。",
-        tooMany: "该词条的曾听成写法已达 {max} 个。",
+        taken: "「{heard}」已是词条「{term}」的误识别写法。",
+        isTerm: "「{heard}」是另一个词条的正确写法，不能作为误识别写法。",
+        termTaken: "「{term}」已是词条「{owner}」的误识别写法，不能作为正确写法。",
+        same: "误识别写法与正确写法相同。",
+        tooMany: "该词条的误识别写法已达 {max} 个。",
         full: "词典最多 {max} 个词条，已达到上限。",
         exists: "「{term}」已是词典中的正确写法。",
         openDictionary: "打开词典",
@@ -1590,13 +1591,11 @@ export const zhCN = {
     },
   },
   dictionary: {
-    title: "个人词典",
     countBadge: { one: "{n} 条", other: "{n} 条" },
     enabledBadge: "{n} 条启用",
-    newEntry: "新建词条",
-    explainTitle: "识别之后立即纠正",
+    newEntry: "添加词条",
     explain:
-      "每段识别结果先把「曾听成」的写法改成正确写法，再交给润色和替换规则；启用词条的正确写法还会作为术语表发给 AI 润色，以及支持术语表的识别服务。",
+      "识别后先把「可能被听成」的写法改成正确写法；启用的词条还会作为术语表提供给 AI 润色和支持术语表的识别服务。",
     /** docs/dictation.md §30.6: what the recognition service in use does with the glossary
      *  (`EngineStatus.glossary`); the dictionary page and the recognition settings say it. */
     glossary: {
@@ -1606,16 +1605,16 @@ export const zhCN = {
       local: "本地模型不接收术语表，词典只在识别之后纠正。",
       empty: "没有启用的词条，目前不会向识别服务发送术语表。",
     },
-    facts: "最多 {limit} 条 · 每条最多 {heard} 个曾听成",
+    facts: "最多 {limit} 条 · 每条最多 {heard} 个误识别写法",
     hitsTitle: "历史记录里的命中",
     list: "词条",
-    searchPlaceholder: "搜索正确写法或曾听成",
+    searchPlaceholder: "搜索正确写法或误识别写法",
     searchLabel: "搜索词条",
     filterLabel: "词条筛选",
     filter: { all: "全部", enabled: "已启用", disabled: "已停用", mcp: "外部工具" },
     column: {
       term: "正确写法",
-      heard: "曾听成",
+      heard: "可能被听成",
       heardHelp: "多个写法用逗号或 · 分隔",
       source: "来源",
       hits: "命中",
@@ -1626,7 +1625,7 @@ export const zhCN = {
       empty: "不能为空",
       tooLong: "最多 {max} 个字符（当前 {n}）",
       duplicate: "词典里已有这个写法",
-      tooMany: "最多 {max} 个曾听成（当前 {n}）",
+      tooMany: "最多 {max} 个误识别写法（当前 {n}）",
     },
     row: {
       enable: "启用 {term}",
@@ -1638,11 +1637,13 @@ export const zhCN = {
     },
     table: "词条表",
     empty: {
-      title: "暂无词条。",
-      body: "新建一条，或在历史记录里选中听错的片段后点「加入词典」。",
+      title: "暂无词条",
+      example: "例如：听成「{heard}」→ 写成「{term}」",
+      exampleHeard: "扣子",
+      body: "也可以在历史记录里选中听错的片段，点「加入词典」。",
     },
     noMatch: "没有匹配的词条",
-    legend: "按列表顺序匹配 · 同一位置取最长的曾听成 · 英文等按词边界匹配，中文不需要",
+    legend: "按列表顺序匹配 · 同一位置取最长的写法 · 英文等按词边界匹配，中文不需要",
     test: {
       title: "试运行",
       inputLabel: "识别文本",
@@ -1652,7 +1653,7 @@ export const zhCN = {
       clipboardFailed: "无法读取剪贴板",
       clear: "清空",
       prompt: "输入文本后，这里会显示词典纠正后的结果。",
-      noHit: "没有命中任何曾听成。",
+      noHit: "没有命中任何词条。",
       hits: "命中 {n} 处",
       hitList: "命中列表",
       after: "纠正后",
@@ -1662,7 +1663,7 @@ export const zhCN = {
       fallback: "无法处理，已显示原文：{reason}",
       failed: "试运行失败：{message}",
     },
-    add: { term: "正确写法", heard: "曾听成（可选）", add: "加入" },
+    add: { term: "正确写法", heard: "可能被听成（可选）", add: "加入" },
     /** The page's two views (docs/dictation.md §16.10). */
     tabs: {
       label: "词典视图",
@@ -1736,8 +1737,8 @@ export const zhCN = {
         },
       },
       examples: "识别原文中的例子",
-      willCreate: "将新建词条「{term}」，曾听成「{heard}」。",
-      willAdd: "将把「{heard}」加入词条「{term}」的曾听成写法（现有 {n} 个）。",
+      willCreate: "将新建词条「{term}」，可能被听成「{heard}」。",
+      willAdd: "将把「{heard}」加入词条「{term}」的误识别写法（现有 {n} 个）。",
       computing: "正在计算影响范围…",
       impact: "加入后，最近 {scanned} 条记录中有 {n} 条会被改动。",
       impactNone: "加入后，最近 {scanned} 条记录都不会被改动。",
@@ -1751,11 +1752,11 @@ export const zhCN = {
       /** Why 加入词典 changed nothing (`SuggestionRefusal`). */
       refusal: {
         rule: "替换规则「{name}」会把「{polished}」改成「{becomes}」，加入词典后也不会生效。",
-        heardIsTerm: "「{heard}」是词条「{term}」的正确写法，不能作为曾听成写法。",
-        heardTaken: "「{heard}」已是词条「{term}」的曾听成写法。",
-        termTaken: "「{polished}」已是词条「{term}」的曾听成写法，不能作为正确写法。",
+        heardIsTerm: "「{heard}」是词条「{term}」的正确写法，不能作为误识别写法。",
+        heardTaken: "「{heard}」已是词条「{term}」的误识别写法。",
+        termTaken: "「{polished}」已是词条「{term}」的误识别写法，不能作为正确写法。",
         disabled: "词条「{term}」已停用，启用后才能加入。",
-        tooMany: "词条「{term}」的曾听成写法已达 {max} 个。",
+        tooMany: "词条「{term}」的误识别写法已达 {max} 个。",
         full: "词典最多 {max} 个词条，已达到上限。",
         failed: "无法加入词典：{message}",
       },
@@ -1818,17 +1819,19 @@ export const zhCN = {
     },
   },
   rules: {
-    title: "替换规则",
     eyebrow: "规则",
     countBadge: { one: "{n} 条", other: "{n} 条" },
     enabledBadge: "{n} 条启用",
-    importToml: "导入 TOML",
-    exportToml: "导出 TOML",
+    importToml: "导入规则",
+    exportToml: "导出规则",
     newRule: "新建规则",
-    intro:
-      "识别和润色之后、写入之前，按列表顺序执行的固定替换：字面规则逐字匹配（英文等按词边界），正则规则使用正则表达式语法，替换内容中可使用 $1 / ${name}。",
+    intro: "在识别和润色之后、写入之前，按列表顺序替换文字。",
+    advancedMatch: "普通文字按字面匹配，英文等语言按完整单词匹配。",
+    advancedRegex: "正则表达式的替换内容里，$1 和 ${name} 引用匹配到的分组，$$ 表示一个 $。",
+    advancedFile: "导入和导出使用 TOML 文件，每条规则写成一个 [[rule]]。",
+    more: "更多规则操作",
     kindLabel: "规则类型",
-    kind: { all: "全部", literal: "字面", regex: "正则" },
+    kind: { all: "全部", literal: "普通文字", regex: "正则表达式" },
     searchPlaceholder: "搜索名称或匹配内容",
     searchLabel: "搜索规则",
     column: {
@@ -1860,7 +1863,8 @@ export const zhCN = {
       kind: "类型",
       from: "匹配",
       to: "替换",
-      toHelp: "可为空，表示删除匹配；正则可用 $1 / ${name} / $$",
+      toHelp: "留空表示删除匹配的文字；正则表达式可用 $1、${name} 和 $$。",
+      toHelpPlain: "留空表示删除匹配的文字。",
       caseSensitive: "区分大小写",
       checking: "正在检查…",
       ok: "✓ 规则有效",
@@ -1872,13 +1876,13 @@ export const zhCN = {
     },
     empty: {
       title: "暂无规则",
-      body: "没有规则时，文本按原样写入。可以新建一条，或导入一份 TOML 文件。",
+      body: "例如把「{from}」统一写成「{to}」。没有规则时，文字按原样写入。",
       newRule: "新建规则",
       noMatch: "没有匹配的规则",
     },
     footer: "{n} / {limit} 条 · 按此顺序执行",
     importDialog: {
-      title: "导入 TOML",
+      title: "导入规则",
       body: "粘贴一份规则 TOML（version = 1，每条规则一个 [[rule]]）。整份文件校验通过才会导入。",
       label: "TOML 文本",
       mode: "导入方式",
@@ -1890,7 +1894,7 @@ export const zhCN = {
       done: "已导入 · {mode}",
     },
     exportDialog: {
-      title: "导出 TOML",
+      title: "导出规则",
       body: "当前全部规则，按执行顺序排列；不含 ID 和时间。",
       label: "TOML 文本",
       copy: "复制",
@@ -3975,8 +3979,8 @@ export const zhCN = {
           read_entry: "{client} 读取了一条完整历史记录",
           add_entry: "{client} 添加了词条「{subject}」",
           merge_entry: {
-            one: "{client} 为词条「{subject}」添加了 {n} 个曾听成写法",
-            other: "{client} 为词条「{subject}」添加了 {n} 个曾听成写法",
+            one: "{client} 为词条「{subject}」添加了 {n} 个误识别写法",
+            other: "{client} 为词条「{subject}」添加了 {n} 个误识别写法",
           },
           update_entry: "{client} 修改了词条「{subject}」",
           add_rule: "{client} 新建了规则「{subject}」",
@@ -4072,7 +4076,7 @@ export const zhCN = {
       syncing: "正在同步…",
       /** Plan 14a: the names reach only a recogniser that takes a glossary. */
       glossaryNote:
-        "名称只对接收术语表的识别服务起作用：内置服务，以及接收提示词或热词的云端服务。本地模型不接收术语表，名称对它们不起作用；个人词典的「曾听成」照常纠正。",
+        "名称只对接收术语表的识别服务起作用：内置服务，以及接收提示词或热词的云端服务。本地模型不接收术语表，名称对它们不起作用；个人词典的「可能被听成」照常纠正。",
       /** Plan 10a: with the pill off, the answer shows on the home page only. */
       overlayNote: "悬浮窗关闭时，Home Assistant 的回答只显示在首页的状态行中。",
       /** Why 测试连接 sent nothing (the others read as `problem.*` and `dictation.homeFailure.*`). */
@@ -4857,7 +4861,7 @@ export const zhCN = {
     },
     rules: {
       intro:
-        "识别和润色之后、复制到剪贴板之前，按列表顺序执行的固定替换：字面规则逐字匹配（英文等按词边界），正则规则使用正则表达式语法，替换内容中可使用 $1 / ${name}。",
+        "识别和润色之后、复制到剪贴板之前，按列表顺序替换文字。普通文字按字面匹配，英文等语言按完整单词匹配；正则表达式的替换内容里可用 $1 和 ${name}。",
       emptyBody: "没有规则时，文本按原样复制。可以新建一条，或导入一份 TOML。",
       editTitle: "编辑规则",
       test: "试一试",

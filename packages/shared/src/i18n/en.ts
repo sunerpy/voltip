@@ -51,6 +51,7 @@ export const language = {
 export const en: Messages = {
   common: {
     cancel: "Cancel",
+    advanced: "Advanced",
     close: "Close",
     save: "Save",
     delete: "Delete",
@@ -1553,13 +1554,11 @@ export const en: Messages = {
     },
   },
   dictionary: {
-    title: "Personal dictionary",
     countBadge: { one: "{n} entry", other: "{n} entries" },
     enabledBadge: "{n} enabled",
-    newEntry: "New entry",
-    explainTitle: "Corrected right after transcription",
+    newEntry: "Add an entry",
     explain:
-      "Each recognition result has its misheard forms replaced by the right spelling before polishing and the replacement rules; the right spellings of enabled entries also go to AI polishing as a glossary, and to recognition services that take one.",
+      "Right after recognition, misheard forms become the right spelling; enabled entries also go to AI polish, and to recognition services that take a glossary.",
     glossary: {
       receives: "The recognition service in use receives the glossary.",
       scenes:
@@ -1601,8 +1600,10 @@ export const en: Messages = {
     },
     table: "Entries",
     empty: {
-      title: "No entries yet.",
-      body: "Add one, or select a misheard fragment in History and choose Add to dictionary.",
+      title: "No entries yet",
+      example: "For example: heard as “{heard}” → written “{term}”",
+      exampleHeard: "cozy",
+      body: "You can also select a misheard part in History and choose Add to dictionary.",
     },
     noMatch: "No matching entries",
     legend:
@@ -1786,17 +1787,21 @@ export const en: Messages = {
     },
   },
   rules: {
-    title: "Replacement rules",
     eyebrow: "Rules",
     countBadge: { one: "{n} rule", other: "{n} rules" },
     enabledBadge: "{n} enabled",
-    importToml: "Import TOML",
-    exportToml: "Export TOML",
+    importToml: "Import rules",
+    exportToml: "Export rules",
     newRule: "New rule",
-    intro:
-      "Fixed replacements that run in list order after transcription and polish, before insertion: literal rules match the text exactly (word boundaries for spaced scripts), regex rules use regular expressions, and a replacement may use $1 / ${name}.",
+    intro: "Replaces text in list order, after recognition and polish and before it is written.",
+    advancedMatch:
+      "Plain text matches exactly as written, whole words only in languages that use spaces.",
+    advancedRegex:
+      "In the replacement of a regular expression, $1 and ${name} insert a matched group and $$ is a single $.",
+    advancedFile: "Import and export use a TOML file with one [[rule]] per rule.",
+    more: "More rule actions",
     kindLabel: "Rule type",
-    kind: { all: "All", literal: "Literal", regex: "Regex" },
+    kind: { all: "All", literal: "Plain text", regex: "Regular expression" },
     searchPlaceholder: "Search name or pattern",
     searchLabel: "Search rules",
     column: {
@@ -1828,7 +1833,8 @@ export const en: Messages = {
       kind: "Type",
       from: "Match",
       to: "Replace",
-      toHelp: "Leave empty to delete the match; a regex may use $1 / ${name} / $$",
+      toHelp: "Leave empty to delete the match; a regular expression may use $1, ${name} and $$.",
+      toHelpPlain: "Leave empty to delete the match.",
       caseSensitive: "Case sensitive",
       checking: "Checking…",
       ok: "✓ The rule is valid",
@@ -1840,13 +1846,13 @@ export const en: Messages = {
     },
     empty: {
       title: "No rules yet",
-      body: "Without rules the text is inserted unchanged. Add one, or import a TOML file.",
+      body: "For example, always write “{from}” as “{to}”. Without rules the text is written unchanged.",
       newRule: "New rule",
       noMatch: "No matching rules",
     },
     footer: "{n} / {limit} rules · run in this order",
     importDialog: {
-      title: "Import TOML",
+      title: "Import rules",
       body: "Paste a rules TOML file (version = 1, one [[rule]] per rule). Nothing is imported unless the whole file is valid.",
       label: "TOML text",
       mode: "Import mode",
@@ -1858,7 +1864,7 @@ export const en: Messages = {
       done: "Imported · {mode}",
     },
     exportDialog: {
-      title: "Export TOML",
+      title: "Export rules",
       body: "Every rule in execution order, without ids or timestamps.",
       label: "TOML text",
       copy: "Copy",
@@ -4903,7 +4909,7 @@ export const en: Messages = {
     },
     rules: {
       intro:
-        "Fixed replacements, run in list order after recognition and polish and before the text is copied: literal rules match the text as written (whole words in English and other spaced scripts), regex rules use regular expressions, and the replacement may use $1 / ${name}.",
+        "Replaces text in list order, after recognition and polish and before it is copied. Plain text matches exactly as written, whole words only in languages that use spaces; the replacement of a regular expression may use $1 and ${name}.",
       emptyBody: "Without rules the text is copied as it is. Create one, or import a TOML file.",
       editTitle: "Edit rule",
       test: "Try it",

@@ -23,13 +23,12 @@ import {
   Button,
   Card,
   EmptyState,
-  Icon,
   IconButton,
   Input,
   Lamp,
   KindBadge,
   LampText,
-  Menu,
+  MoreMenu,
   Panel,
   Readout,
   Segmented,
@@ -62,7 +61,7 @@ import { ImportQueue } from "../features/history/ImportQueue";
 import { UnrecognisedRecordings } from "../features/history/Recordings";
 import { ResultActions } from "../features/history/ResultActions";
 import { shortModel } from "../shell/page-meta";
-import { HistoryDetail, MORE_BUTTON, type View, shownText } from "./history/HistoryDetail";
+import { HistoryDetail, type View, shownText } from "./history/HistoryDetail";
 import { HistoryPager } from "./history-list/HistoryPager";
 import {
   SPLIT_FILLS,
@@ -337,11 +336,8 @@ export function History({ initialFilter, initialQuery = "" }: HistoryProps) {
             }}>
             {t("history.banner.settings")}
           </Button>
-          <Menu
+          <MoreMenu
             label={t("history.more")}
-            title={t("history.more")}
-            trigger={<Icon name="more" size={18} strokeWidth={2.6} />}
-            triggerClassName={MORE_BUTTON}
             align="end"
             data-testid="history-more"
             sections={[

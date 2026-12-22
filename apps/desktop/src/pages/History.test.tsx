@@ -1092,12 +1092,12 @@ describe("History page", () => {
     selection.mockRestore();
     // docs/dictation.md §16.9: the button opens the quick-fix card, whose save is 「加入词典」.
     const dialog = screen.getByRole("dialog", { name: "加入词典" });
-    expect(within(dialog).getByLabelText("曾听成")).toHaveValue("谷歌IDR");
+    expect(within(dialog).getByLabelText("可能被听成")).toHaveValue("谷歌IDR");
     expect(within(dialog).getByRole("button", { name: "加入词典" })).toBeDisabled();
     // The same spelling twice is refused before anything is sent (the core refuses it too).
     const term = within(dialog).getByLabelText("正确写法");
     await user.type(term, "谷歌IDR");
-    expect(within(dialog).getByText("曾听成写法与正确写法相同。")).toBeInTheDocument();
+    expect(within(dialog).getByText("误识别写法与正确写法相同。")).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "加入词典" })).toBeDisabled();
     // The core refuses a draft that is wrong on its own: the card stays with its words.
     await user.clear(term);
@@ -1131,7 +1131,7 @@ describe("History page", () => {
     await user.click(screen.getByRole("button", { name: "加入词典" }));
     other.mockRestore();
     const second = screen.getByRole("dialog", { name: "加入词典" });
-    expect(within(second).getByLabelText("曾听成")).toHaveValue("");
+    expect(within(second).getByLabelText("可能被听成")).toHaveValue("");
     await user.click(within(second).getByRole("button", { name: "取消" }));
     expect(screen.queryByRole("dialog", { name: "加入词典" })).toBeNull();
   });
