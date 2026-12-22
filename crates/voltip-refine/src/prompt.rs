@@ -168,7 +168,7 @@ pub fn system_prompt(hints: &PromptHints<'_>) -> String {
 }
 
 /// The app-name / window-title block under `clause`, when the context has either.
-fn push_app_context(prompt: &mut String, clause: &str, context: &PromptContext<'_>) {
+pub(crate) fn push_app_context(prompt: &mut String, clause: &str, context: &PromptContext<'_>) {
     let app = context.app_name.and_then(|n| clean_context_line(n, MAX_CONTEXT_NAME_CHARS));
     let title = context.window_title.and_then(|t| clean_context_line(t, MAX_CONTEXT_TITLE_CHARS));
     if app.is_some() || title.is_some() {

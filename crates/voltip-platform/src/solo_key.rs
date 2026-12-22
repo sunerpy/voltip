@@ -75,6 +75,61 @@ impl std::fmt::Display for SoloKey {
     }
 }
 
+/// The second key pressed while the lone key ([`SoloKey`]) is held (docs/dictation.md §13.1): it
+/// says what the take is for (`Settings.translate_combo`, `Settings.ask_combo`). Any other key that
+/// joins the lone key is still a shortcut of the application in front.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SoloCombo {
+    /// The space bar.
+    Space,
+    /// The left Shift key.
+    LeftShift,
+    /// The right Shift key.
+    RightShift,
+    /// The right Ctrl key (Control on macOS).
+    RightCtrl,
+    /// The comma key.
+    Comma,
+    /// The full stop key.
+    Period,
+    /// The slash key.
+    Slash,
+}
+
+impl SoloCombo {
+    /// Every second key, in the order the settings page lists them.
+    pub const ALL: [Self; 7] = [Self::Space, Self::LeftShift, Self::RightShift, Self::RightCtrl, Self::Comma, Self::Period, Self::Slash];
+
+    /// Wire name (`space`, `right_shift`, …).
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Space => "space",
+            Self::LeftShift => "left_shift",
+            Self::RightShift => "right_shift",
+            Self::RightCtrl => "right_ctrl",
+            Self::Comma => "comma",
+            Self::Period => "period",
+            Self::Slash => "slash",
+        }
+    }
+
+    /// The lone key that is this very key: a key cannot join itself.
+    pub const fn solo_key(self) -> Option<SoloKey> {
+        match self {
+            Self::RightShift => Some(SoloKey::RightShift),
+            Self::RightCtrl => Some(SoloKey::RightCtrl),
+            Self::Space | Self::LeftShift | Self::Comma | Self::Period | Self::Slash => None,
+        }
+    }
+}
+
+impl std::fmt::Display for SoloCombo {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
 /// A mouse button as the Windows low-level mouse hook names it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WindowsButton {
@@ -302,6 +357,22 @@ mod tests {
         );
         // A key held before the trigger went down is no chord.
         assert_eq!(run(SoloKey::RightShift, &[OtherDown, TriggerDown, TriggerUp]), vec![None, Some(Press), Some(Release)]);
+    }
+
+    /// docs/dictation.md §13.1: the settings, the hotkey status and the interface name the second
+    /// keys by these words.
+    #[test]
+    fn the_second_keys_have_their_wire_names_and_a_key_cannot_join_itself() {
+        let names: Vec<&str> = SoloCombo::ALL.into_iter().map(SoloCombo::as_str).collect();
+        assert_eq!(names, ["space", "left_shift", "right_shift", "right_ctrl", "comma", "period", "slash"]);
+        for combo in SoloCombo::ALL {
+            let wire = serde_json::to_string(&combo).unwrap();
+            assert_eq!(wire, format!("\"{}\"", combo.as_str()));
+            assert_eq!(serde_json::from_str::<SoloCombo>(&wire).unwrap(), combo);
+            assert_eq!(combo.to_string(), combo.as_str());
+        }
+        let same: Vec<(SoloCombo, SoloKey)> = SoloCombo::ALL.into_iter().filter_map(|c| c.solo_key().map(|k| (c, k))).collect();
+        assert_eq!(same, [(SoloCombo::RightShift, SoloKey::RightShift), (SoloCombo::RightCtrl, SoloKey::RightCtrl)]);
     }
 
     /// docs/dictation.md §29: a hook put back while its key is held starts no take with that hold.
