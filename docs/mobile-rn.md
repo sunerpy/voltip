@@ -483,7 +483,8 @@ scripts/build-android-rn.sh --unsigned  # 不签名：…_android_arm64-unsigned
 - **外观**（`BubbleFace.kt`、`BubbleLook.kt`、`BubbleWave.kt`，与说话按钮同一套画法，见 §5；状态见 `docs/dictation.md` §20.12）：
   `BubbleLook` 只有颜色，不依赖 Android，JVM 测试量它的对比度；浅色和深色两组功能色与 `theme/functions.ts` 的澄空、夜空相同，
   `functions.test.ts` 读 Kotlin 源码逐个比较。`BubbleWave` 是 `ui/waveBars.ts` 的 Kotlin 版，两边的测试和电脑的
-  `packages/ui/src/wave/values.test.ts` 读同一份 `src/test/resources/wave-bars.txt`，改一处就要改另外两处。悬浮球浮在别的应用上，所以跟随系统的浅色或深色，不跟随应用的主题；
+  `packages/ui/src/wave/values.test.ts` 读同一份 `src/test/resources/wave-bars.txt`，改一处就要改另外两处。Kotlin 版每来一个响度推进一步，
+  柱高和颜色写进固定的数组，画一帧不分配内存（`BubbleWaveTest` 量它），所以在后台录音时不增加垃圾回收。悬浮球浮在别的应用上，所以跟随系统的浅色或深色，不跟随应用的主题；
   系统切换时 `BubbleService.onConfigurationChanged` 让它重画。`ValueAnimator.areAnimatorsEnabled()` 为假时（系统关闭动画），
   外圈停在固定大小，弧线和色带不转，波形停在固定的样子。
 - **模拟器验证** 用 `.github/scripts/paste-probe/` 里的两个测试应用。一个运行悬浮球和无障碍服务，用固定结果代替录音识别。

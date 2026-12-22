@@ -63,7 +63,8 @@ internal class BubbleFace(private val density: Float) : Drawable() {
     override fun draw(canvas: Canvas) {
         val r = min(bounds.width(), bounds.height()) / 2f
         if (r <= 0f) return
-        val (cx, cy) = Pair(bounds.exactCenterX(), bounds.exactCenterY())
+        val cx = bounds.exactCenterX()
+        val cy = bounds.exactCenterY()
         if (opacity == 255) return draw(canvas, cx, cy, r)
         val out = r + dp(REACH_DP)
         val layer = canvas.saveLayerAlpha(cx - out, cy - out, cx + out, cy + out, opacity)

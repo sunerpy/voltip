@@ -158,8 +158,8 @@ internal class BubbleOverlay(
     private var resultText = ""
     private var message = ""
     private var meter: Long? = null
-    /** The last seconds of the take's level, for the wave. */
-    private val levels = ArrayList<BubbleWave.Sample>()
+    /** The recording's wave: it hears the take's level as it comes, its view on the card draws it. */
+    private val bars = BubbleWave()
     /** The arc or the band around the bubble while it works on a take. */
     private val turning = ValueAnimator.ofFloat(0f, 360f).apply {
         duration = TURN_MS
@@ -289,10 +289,8 @@ internal class BubbleOverlay(
             return
         }
         main.post {
-            val now = SystemClock.uptimeMillis()
             val level = ((rms + 60.0) / 60.0).coerceIn(0.0, 1.0)
-            levels.removeAll { it.t < now - BubbleWave.MEMORY_MS }
-            levels += BubbleWave.Sample(now, level)
+            bars.hear(SystemClock.uptimeMillis(), level)
             // Halfway at each step: the rings follow the voice without a jump.
             if (moves()) bubbleFace.level += (level.toFloat() - bubbleFace.level) / 2
         }
@@ -443,7 +441,7 @@ internal class BubbleOverlay(
         tapTake = tap
         holding = held
         startedAt = 0L
-        levels.clear()
+        bars.clear()
         bubbleFace.level = if (moves()) 0f else STILL_LEVEL
         phase = Phase.LISTENING
         haptic(confirm = false)
@@ -1180,15 +1178,15 @@ internal class BubbleOverlay(
 
         override fun onDraw(canvas: Canvas) {
             val moving = moves()
-            val bars = if (moving) BubbleWave.bars(levels, SystemClock.uptimeMillis(), look.night) else BubbleWave.still(look.night)
+            if (moving) bars.draw(SystemClock.uptimeMillis(), look.night) else bars.rest(look.night)
             val w = BubbleWave.WIDTH.toFloat() * unit
             val step = w + BubbleWave.GAP.toFloat() * unit
-            var x = (width - (bars.size - 1) * step - w) / 2
+            var x = (width - (BubbleWave.BARS - 1) * step - w) / 2
             val mid = height / 2f
-            for ((h, color) in bars) {
-                val half = h.toFloat() * unit / 2
+            for (i in 0 until BubbleWave.BARS) {
+                val half = bars.heights[i] * unit / 2
                 bar.set(x, mid - half, x + w, mid + half)
-                paint.color = color
+                paint.color = bars.colors[i]
                 canvas.drawRoundRect(bar, w / 2, w / 2, paint)
                 x += step
             }
