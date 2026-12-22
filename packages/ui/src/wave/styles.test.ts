@@ -1,3 +1,9 @@
+import {
+  OVERLAY_COLORS,
+  OVERLAY_FIXED_WAVES,
+  OVERLAY_WAVES,
+  defaultOverlayStyle,
+} from "@voltip/shared";
 import { contrast, hex, lab, lch } from "./colour";
 import { type LevelPoint, levelFraction } from "./loudness";
 import { FIXED, WAVE_COLORS, type WaveColor, type WaveMode, waveAccent } from "./palette";
@@ -58,6 +64,16 @@ describe("the waveform styles", () => {
       "mint",
     ]);
     expect(isWaveId(DEFAULT_WAVE)).toBe(true);
+    // The setting and the drawings name the same styles, with the same default and the same ones
+    // in colours of their own.
+    expect(WAVE_STYLES.map((s) => s.id).sort()).toEqual([...OVERLAY_WAVES].sort());
+    expect(DEFAULT_WAVE).toBe(defaultOverlayStyle().wave);
+    expect(
+      WAVE_STYLES.filter((s) => s.fixed)
+        .map((s) => s.id)
+        .sort(),
+    ).toEqual([...OVERLAY_FIXED_WAVES].sort());
+    expect(WAVE_COLORS).toEqual(OVERLAY_COLORS);
     expect(isWaveId("ribbon")).toBe(false);
     expect(waveStyle("ribbon").id).toBe(DEFAULT_WAVE);
     const input = { history: talking(-25), now: 12_900 };

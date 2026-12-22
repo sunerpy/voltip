@@ -4321,14 +4321,18 @@ Word 里插入确认读到的光标前文字与粘贴的文字对不上，结论
 
 | 字段 | 取值（第一个是默认值） |
 |---|---|
-| `layout` | `panel`、`minimal`、`detailed` |
-| `wave` | `cursor`、`bars`、`dots`、`line` |
-| `color` | `theme`、`mono`、`blue`、`green`、`orange`、`pink`，或 `#rrggbb` |
+| `layout` | `split`、`panel`、`minimal` |
+| `wave` | `heat`、`mode`、`aurora`、`echo`、`fine`、`bold`、`glow`、`dots`、`flow`、`sunset`、`mint` |
+| `color` | `mode`、`blue`、`purple`、`green`、`pink`，或 `#rrggbb` |
 | `surface` | `auto`、`light`、`dark` |
 | `size` | `medium`、`small`、`large` |
 | `text` | `full`、`line`、`off` |
 
-`settings_set_overlay_style { style }` 整份保存。命令里有不认识的值时拒绝；设置文件里有不认识的值时，只有那一个字段回到默认值。设置 › 通用与外观 › 悬浮窗 里每个字段一行；自定义颜色已经保存时列在颜色的最后一项。
+- `wave` 是波形样式的 id，样式本身在 `packages/ui/src/wave/styles.ts`（每种一条数据加一个取样函数）；列表与默认值由 `styles.test.ts` 和这里的取值核对。
+- `color` 的 `mode` 是跟随用途：听写和语音编辑蓝色，翻译紫色，提问绿色。`aurora`、`bold`、`sunset`、`mint` 用自己的配色，不受 `color` 影响，设置页这时不显示颜色一项（`overlayStyleUses`）；`layout` 为 `minimal` 时不显示文字，`text` 一项同样不显示。
+- 没有橙色：橙色只用于警告。
+
+`settings_set_overlay_style { style }` 整份保存。命令里有不认识的值时拒绝；设置文件里有不认识的值时（较新的版本写的样式、手工改过的文件），只有那一个字段回到默认值，其余设置照读。页面读状态时按同一条规则。设置 › 通用与外观 › 悬浮窗 里每个字段一行；自定义颜色已经保存时列在颜色的最后一项。
 
 ### 39.7 旧版本
 

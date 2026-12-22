@@ -287,25 +287,28 @@ describe("Settings · 外观", () => {
       }),
     });
     const layout = await screen.findByRole("combobox", { name: "悬浮窗样式" });
-    expect(layout).toHaveDisplayValue("面板");
+    expect(layout).toHaveDisplayValue("分离式");
     expect(screen.getByRole("combobox", { name: "悬浮窗颜色" })).toHaveDisplayValue(
       "自定义 · #0a84ff",
     );
-    await user.selectOptions(layout, "极简");
+    await user.selectOptions(screen.getByRole("combobox", { name: "悬浮窗文字" }), "不显示");
+    await waitFor(() => {
+      expect(backend.peek().settings.overlay_style).toMatchObject({
+        layout: "split",
+        text: "off",
+      });
+    });
+    await user.selectOptions(layout, "只有波形");
     await waitFor(() => {
       expect(backend.peek().settings.overlay_style).toEqual({
         ...defaultOverlayStyle(),
         layout: "minimal",
         color: "#0a84ff",
-      });
-    });
-    await user.selectOptions(screen.getByRole("combobox", { name: "悬浮窗文字" }), "不显示");
-    await waitFor(() => {
-      expect(backend.peek().settings.overlay_style).toMatchObject({
-        layout: "minimal",
         text: "off",
       });
     });
+    // The capsule alone shows no text, so there is no choice about it.
+    expect(screen.queryByRole("combobox", { name: "悬浮窗文字" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "恢复默认" }));
     await waitFor(() => {
       expect(backend.peek().settings.overlay_style ?? defaultOverlayStyle()).toEqual(

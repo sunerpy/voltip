@@ -671,12 +671,29 @@ export type OverlayPlacement = z.infer<typeof overlayPlacementSchema>;
 
 /** What the dictation pill looks like (`voltip_core::OverlayStyle`, docs/dictation.md §39.6). A
  *  value this interface does not know reads as that field's default, as in the core. */
-export const OVERLAY_LAYOUTS = ["panel", "minimal", "detailed"] as const;
+export const OVERLAY_LAYOUTS = ["split", "panel", "minimal"] as const;
 export type OverlayLayout = (typeof OVERLAY_LAYOUTS)[number];
-export const OVERLAY_WAVES = ["cursor", "bars", "dots", "line"] as const;
+/** The waveforms by id, in the order the settings offer them (`WAVE_STYLES` in `@voltip/ui` draws
+ *  them). */
+export const OVERLAY_WAVES = [
+  "heat",
+  "mode",
+  "aurora",
+  "echo",
+  "fine",
+  "bold",
+  "glow",
+  "dots",
+  "flow",
+  "sunset",
+  "mint",
+] as const;
 export type OverlayWave = (typeof OVERLAY_WAVES)[number];
-/** The waveform's named colours; any other colour is `#rrggbb`. */
-export const OVERLAY_COLORS = ["theme", "mono", "blue", "green", "orange", "pink"] as const;
+/** The waveforms with colours of their own: `color` does not change them. */
+export const OVERLAY_FIXED_WAVES: readonly OverlayWave[] = ["aurora", "bold", "sunset", "mint"];
+/** The named colours; `mode` is the take's own (dictation blue, translation purple, a question
+ *  green), and any other colour is `#rrggbb`. */
+export const OVERLAY_COLORS = ["mode", "blue", "purple", "green", "pink"] as const;
 export type OverlayColorName = (typeof OVERLAY_COLORS)[number];
 export const OVERLAY_SURFACES = ["auto", "dark", "light"] as const;
 export type OverlaySurface = (typeof OVERLAY_SURFACES)[number];
@@ -685,22 +702,29 @@ export type OverlaySize = (typeof OVERLAY_SIZES)[number];
 export const OVERLAY_TEXTS = ["full", "line", "off"] as const;
 export type OverlayText = (typeof OVERLAY_TEXTS)[number];
 export const overlayStyleSchema = z.object({
-  layout: z.enum(OVERLAY_LAYOUTS).catch("panel"),
-  wave: z.enum(OVERLAY_WAVES).catch("cursor"),
-  color: z.union([z.enum(OVERLAY_COLORS), z.string().regex(/^#[0-9a-f]{6}$/)]).catch("theme"),
+  layout: z.enum(OVERLAY_LAYOUTS).catch("split"),
+  wave: z.enum(OVERLAY_WAVES).catch("heat"),
+  color: z.union([z.enum(OVERLAY_COLORS), z.string().regex(/^#[0-9a-f]{6}$/)]).catch("mode"),
   surface: z.enum(OVERLAY_SURFACES).catch("auto"),
   size: z.enum(OVERLAY_SIZES).catch("medium"),
   text: z.enum(OVERLAY_TEXTS).catch("full"),
 });
 export type OverlayStyle = z.infer<typeof overlayStyleSchema>;
 export const defaultOverlayStyle = (): OverlayStyle => ({
-  layout: "panel",
-  wave: "cursor",
-  color: "theme",
+  layout: "split",
+  wave: "heat",
+  color: "mode",
   surface: "auto",
   size: "medium",
   text: "full",
 });
+
+/** Whether a field of the look changes anything with the others as they are: a waveform in colours
+ *  of its own takes no `color`, and `minimal` shows no text. */
+export function overlayStyleUses(style: OverlayStyle, field: keyof OverlayStyle): boolean {
+  if (field === "color") return !OVERLAY_FIXED_WAVES.includes(style.wave);
+  return field !== "text" || style.layout !== "minimal";
+}
 
 /** The largest share of an `OverlayPosition` (`voltip_core::OVERLAY_POSITION_MAX`): the right or
  *  bottom edge. */

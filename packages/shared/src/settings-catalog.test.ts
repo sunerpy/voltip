@@ -3,7 +3,13 @@
 import { describe, expect, it } from "vitest";
 import { LOCALES, type MessageKey, createTranslator, lookup, MESSAGES } from "./i18n";
 import { MockBackend } from "./mock-backend";
-import { PROVIDER_IDS, type UiState, defaultOverlayStyle } from "./schema";
+import {
+  OVERLAY_FIXED_WAVES,
+  type OverlayStyle,
+  PROVIDER_IDS,
+  type UiState,
+  defaultOverlayStyle,
+} from "./schema";
 import {
   DEFAULT_SETTINGS_GROUP,
   SETTINGS_CATALOG,
@@ -24,7 +30,13 @@ import {
   settingLocation,
   settingsFor,
 } from "./settings-catalog";
-import { homeSetUp, listening, minutesLabel, soloKeyLabel } from "./settings-values";
+import {
+  homeSetUp,
+  listening,
+  minutesLabel,
+  overlayStyleRows,
+  soloKeyLabel,
+} from "./settings-values";
 
 const zh = createTranslator("zh-CN");
 const en = createTranslator("en");
@@ -457,14 +469,37 @@ describe("setting values", () => {
     expect(value("translate_targets", state)).toBe(zh.t("language.ja"));
     expect(value("recommended_keys", state)).toBe("未使用");
     // The look nobody changed is the default one; a colour of the user's own shows itself.
-    expect(value("overlay_layout", state)).toBe("面板");
+    expect(value("overlay_layout", state)).toBe("分离式");
+    expect(value("overlay_wave", state)).toBe("随声变色");
     state.settings.overlay_style = {
       ...defaultOverlayStyle(),
       layout: "minimal",
       color: "#0a84ff",
     };
-    expect(value("overlay_layout", state)).toBe("极简");
+    expect(value("overlay_layout", state)).toBe("只有波形");
     expect(value("overlay_color", state)).toBe("自定义 · #0a84ff");
+  });
+
+  it("a choice about the pill's look that would change nothing is neither a row nor found", () => {
+    const shown = (style: Partial<OverlayStyle>) => {
+      const state = desktop(
+        (s) => void (s.settings.overlay_style = { ...defaultOverlayStyle(), ...style }),
+      );
+      const rows = overlayStyleRows({ ...defaultOverlayStyle(), ...style }, zh.t).map(
+        (row) => `overlay_${row.field}`,
+      );
+      const found = SETTINGS_CATALOG.filter(
+        (e) => e.id.startsWith("overlay_") && e.available?.(state) !== false,
+      ).map((e) => e.id);
+      expect(rows).toEqual(found);
+      return found;
+    };
+    expect(shown({})).toContain("overlay_color");
+    expect(shown({})).toContain("overlay_text");
+    // A waveform in colours of its own, and the capsule alone.
+    for (const wave of OVERLAY_FIXED_WAVES) expect(shown({ wave })).not.toContain("overlay_color");
+    expect(shown({ layout: "minimal" })).not.toContain("overlay_text");
+    expect(shown({ layout: "minimal" })).toContain("overlay_color");
   });
 
   it("says where the pill is", () => {

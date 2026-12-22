@@ -844,7 +844,7 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
       // docs/dictation.md §39.6: the pill the way the user likes it.
       overlay_style: {
         layout: "minimal",
-        wave: "bars",
+        wave: "aurora",
         color: "#0a84ff",
         surface: "dark",
         size: "small",

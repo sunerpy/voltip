@@ -17,12 +17,14 @@ import {
   MODEL_ENGINES,
   MODEL_TIERS,
   OUTPUT_MODES,
+  OVERLAY_WAVES,
   applyEvent,
   phoneTakeFinal,
   sentTextFinal,
   DEFAULT_DONE_DWELL_MS,
   doneDwellMs,
   defaultEngineSettings,
+  defaultOverlayStyle,
   defaultSettings,
   dictationPhaseSchema,
   isStreamingOutputMode,
@@ -39,6 +41,7 @@ import {
   isStreamingModel,
   liveTextSchema,
   modelStateSchema,
+  overlayStyleSchema,
   idleDictation,
   idleSnapshot,
   idleUpdate,
@@ -592,6 +595,30 @@ describe("dictation contract (docs/dictation.md)", () => {
     ).toBe(true);
     expect(uiEventSchema.safeParse({ type: "history", entries: "none" }).success).toBe(false);
     expect(uiEventSchema.safeParse({ type: "engines", ...ENGINES }).success).toBe(true);
+  });
+
+  it("docs/dictation.md §39.6: a look a later version wrote reads as the default where it is not known, and the rest of the settings stay", () => {
+    const written = {
+      ...defaultSettings(),
+      theme: "dark",
+      overlay_style: {
+        layout: "round",
+        wave: "a_later_one",
+        color: "plaid",
+        surface: 7,
+        size: "large",
+        text: "line",
+        later: true,
+      },
+    };
+    expect(settingsSchema.parse(written)).toMatchObject({
+      theme: "dark",
+      overlay_style: { ...defaultOverlayStyle(), size: "large", text: "line" },
+    });
+    // A waveform this version has not got changes the waveform alone.
+    const known = { ...defaultOverlayStyle(), layout: "panel", color: "#0a84ff" } as const;
+    expect(overlayStyleSchema.parse({ ...known, wave: "a_later_one" })).toEqual(known);
+    expect(OVERLAY_WAVES).toContain(defaultOverlayStyle().wave);
   });
 
   it("§2: done_dwell_ms takes any whole number a settings file can hold, so one edited by hand still loads", () => {

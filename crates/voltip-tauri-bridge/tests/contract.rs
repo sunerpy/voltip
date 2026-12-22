@@ -480,7 +480,7 @@ fn settings() -> Settings {
         // docs/dictation.md §39.6: a pill of the user's own look.
         overlay_style: OverlayStyle {
             layout: OverlayLayout::Minimal,
-            wave: OverlayWave::Bars,
+            wave: OverlayWave::Aurora,
             color: OverlayColor::parse("#0a84ff").unwrap(),
             surface: OverlaySurface::Dark,
             size: OverlaySize::Small,
@@ -3351,7 +3351,7 @@ fn all_commands() -> Vec<(&'static str, Value, &'static str)> {
         // docs/dictation.md §39.6: what the pill looks like, sent whole.
         (
             "settings_set_overlay_style",
-            json!({ "style": { "layout": "minimal", "wave": "bars", "color": "#0a84ff", "surface": "dark", "size": "small", "text": "line" } }),
+            json!({ "style": { "layout": "minimal", "wave": "aurora", "color": "#0a84ff", "surface": "dark", "size": "small", "text": "line" } }),
             "SettingsSetOverlayStyle",
         ),
         ("settings_set_microphone", json!({ "device": "wasapi:{0.0.1.00000000}.{c2}" }), "SettingsSetMicrophone"),

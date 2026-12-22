@@ -575,7 +575,7 @@
     },
     "overlay_style": {
       "layout": "minimal",
-      "wave": "bars",
+      "wave": "aurora",
       "color": "#0a84ff",
       "surface": "dark",
       "size": "small",
@@ -9001,7 +9001,7 @@
     },
     "overlay_style": {
       "layout": "minimal",
-      "wave": "bars",
+      "wave": "aurora",
       "color": "#0a84ff",
       "surface": "dark",
       "size": "small",

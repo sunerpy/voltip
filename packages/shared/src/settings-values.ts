@@ -36,6 +36,7 @@ import {
   defaultOverlayStyle,
   doneDwellMs,
   enginesReported,
+  overlayStyleUses,
 } from "./schema";
 import { SYSTEM_THEMES } from "./themes";
 
@@ -377,11 +378,12 @@ export interface OverlayStyleRow {
   options: { value: string; label: string }[];
 }
 
-/** The look of the pill, one row per choice, for the settings page and the search. A colour of the
- *  user's own, which the list does not have, comes last while it is the one in use. */
+/** The look of the pill, one row per choice that changes something with the others as they are, for
+ *  the settings page and the search. A colour of the user's own, which the list does not have,
+ *  comes last while it is the one in use. */
 export function overlayStyleRows(style: OverlayStyle, t: TFunction): OverlayStyleRow[] {
   const named = (OVERLAY_COLORS as readonly string[]).includes(style.color);
-  return [
+  const rows: OverlayStyleRow[] = [
     {
       field: "layout",
       label: "settings.appearance.overlayStyle.layout",
@@ -441,6 +443,12 @@ export function overlayStyleRows(style: OverlayStyle, t: TFunction): OverlayStyl
       })),
     },
   ];
+  return rows.filter((row) => overlayStyleUses(style, row.field));
+}
+
+/** The settings page shows this choice about the pill's look now. */
+export function overlayUses(field: keyof OverlayStyle): (state: UiState) => boolean {
+  return (s) => overlayStyleUses(s.settings.overlay_style ?? defaultOverlayStyle(), field);
 }
 
 export function overlayStyle(field: keyof OverlayStyle): Value {

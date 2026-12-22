@@ -728,6 +728,7 @@ export const SETTINGS_CATALOG: readonly SettingEntry[] = [
     anchor: "overlay_color",
     label: "settings.appearance.overlayStyle.color",
     platforms: DESKTOP,
+    available: values.overlayUses("color"),
     value: values.overlayStyle("color"),
   },
   {
@@ -752,6 +753,7 @@ export const SETTINGS_CATALOG: readonly SettingEntry[] = [
     anchor: "overlay_text",
     label: "settings.appearance.overlayStyle.text",
     platforms: DESKTOP,
+    available: values.overlayUses("text"),
     value: values.overlayStyle("text"),
   },
   // ---- 通用与外观 › 启动与引导 ----

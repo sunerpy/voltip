@@ -1485,7 +1485,7 @@ mod tests {
             dir.path().join(SETTINGS_FILE_NAME),
             r##"{"schema":1,"theme":"dark","follow_system_theme":false,"relay_enabled":false,"solo_key":"right_alt","translate_combo":"f13","ask_combo":"space",
                 "translate_targets":["JA","ja","source",7,"en"],"translate_target":"ko","ask_hotkey":"Ctrl+Alt+Q",
-                "overlay_style":{"layout":"round","wave":"bars","color":"#0a84ff","size":4}}"##,
+                "overlay_style":{"layout":"round","wave":"dots","color":"#0a84ff","size":4}}"##,
         )
         .unwrap();
         let (read, quarantined) = store.load_or_quarantine().unwrap();
@@ -1493,7 +1493,7 @@ mod tests {
         assert_eq!((read.theme, read.relay_enabled, read.solo_key), (ThemeId::Dark, false, Some(SoloKey::RightAlt)));
         assert_eq!((read.translate_combo, read.ask_combo, read.ask_hotkey.as_deref()), (None, Some(SoloCombo::Space), Some("Ctrl+Alt+Q")));
         assert_eq!((read.translate_targets.clone(), read.translate_target.as_str()), (vec!["ja".to_owned(), "en".to_owned()], "ja"));
-        assert_eq!(read.overlay_style.wave, OverlayWave::Bars);
+        assert_eq!(read.overlay_style.wave, OverlayWave::Dots);
         assert_eq!(read.overlay_style.color, OverlayColor::parse("#0a84ff").unwrap());
         assert_eq!((read.overlay_style.layout, read.overlay_style.size), (OverlayLayout::default(), OverlaySize::default()));
         store.save(&read).unwrap();

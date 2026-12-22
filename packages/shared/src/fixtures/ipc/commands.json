@@ -153,7 +153,7 @@
         "size": "small",
         "surface": "dark",
         "text": "line",
-        "wave": "bars"
+        "wave": "aurora"
       }
     },
     "name": "settings_set_overlay_style"

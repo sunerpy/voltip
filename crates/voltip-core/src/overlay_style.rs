@@ -8,44 +8,56 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum OverlayLayout {
-    /// One panel that grows with what it shows.
+    /// The capsule with the waveform, and the text in a box of its own next to it.
     #[default]
+    Split,
+    /// The waveform and the text in one panel.
     Panel,
-    /// A small bar with the waveform alone; the buttons come when the pointer is on it.
+    /// The capsule alone, without the recognised text.
     Minimal,
-    /// The pill with everything on it.
-    Detailed,
 }
 
-/// How the pill draws the voice.
+/// How the pill draws the voice: a waveform by its id (`packages/ui/src/wave/styles.ts`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum OverlayWave {
-    /// The wave leaves a text cursor and flows away from it.
+    /// Round bars in the mode's colour.
+    Mode,
+    /// Blue to purple to teal across the bars, in its own colours.
+    Aurora,
+    /// The colour warms as the voice gets louder.
     #[default]
-    Cursor,
-    /// Bars.
-    Bars,
-    /// Dots.
+    Heat,
+    /// A taller, paler layer behind the bars that falls more slowly.
+    Echo,
+    /// Thin bars, close together.
+    Fine,
+    /// Seven wide bars, in their own colours.
+    Bold,
+    /// Bars whose light grows with the voice.
+    Glow,
+    /// Dots that grow into bars.
     Dots,
-    /// One line.
-    Line,
+    /// The voice comes in at the right and moves to the left.
+    Flow,
+    /// Orange in the middle, rose and purple at the ends: its own colours.
+    Sunset,
+    /// Green to cyan with a reflection, in its own colours.
+    Mint,
 }
 
-/// The colour of the waveform, the cursor, the mode's icon and the progress.
+/// The colour of the waveform, the mode's icon and the capsule's edge.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum OverlayColor {
-    /// The theme's accent colour.
+    /// The mode's own: dictation blue, translation purple, a question green.
     #[default]
-    Theme,
-    /// The text's colour.
-    Mono,
+    Mode,
     /// Blue.
     Blue,
+    /// Purple.
+    Purple,
     /// Green.
     Green,
-    /// Orange.
-    Orange,
     /// Pink.
     Pink,
     /// A colour of the user's own: red, green and blue (`#rrggbb`).
@@ -56,11 +68,10 @@ impl OverlayColor {
     /// A colour by its wire name, or `#rrggbb` in either case.
     pub fn parse(text: &str) -> Option<Self> {
         Some(match text {
-            "theme" => Self::Theme,
-            "mono" => Self::Mono,
+            "mode" => Self::Mode,
             "blue" => Self::Blue,
+            "purple" => Self::Purple,
             "green" => Self::Green,
-            "orange" => Self::Orange,
             "pink" => Self::Pink,
             _ => {
                 let hex = text.strip_prefix('#').filter(|hex| hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit()))?;
@@ -74,11 +85,10 @@ impl OverlayColor {
 impl std::fmt::Display for OverlayColor {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Theme => f.write_str("theme"),
-            Self::Mono => f.write_str("mono"),
+            Self::Mode => f.write_str("mode"),
             Self::Blue => f.write_str("blue"),
+            Self::Purple => f.write_str("purple"),
             Self::Green => f.write_str("green"),
-            Self::Orange => f.write_str("orange"),
             Self::Pink => f.write_str("pink"),
             Self::Custom([r, g, b]) => write!(f, "#{r:02x}{g:02x}{b:02x}"),
         }
@@ -124,7 +134,7 @@ pub enum OverlaySize {
     Large,
 }
 
-/// How much of the recognised text the pill shows.
+/// How much of the recognised text the pill shows; [`OverlayLayout::Minimal`] shows none.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum OverlayText {
@@ -190,10 +200,7 @@ mod tests {
     #[test]
     fn a_style_has_its_wire_names_and_a_colour_of_ones_own() {
         let style = OverlayStyle::default();
-        assert_eq!(
-            serde_json::to_string(&style).unwrap(),
-            r#"{"layout":"panel","wave":"cursor","color":"theme","surface":"auto","size":"medium","text":"full"}"#
-        );
+        assert_eq!(serde_json::to_string(&style).unwrap(), r#"{"layout":"split","wave":"heat","color":"mode","surface":"auto","size":"medium","text":"full"}"#);
         assert!(style.is_default());
         let own = OverlayStyle {
             layout: OverlayLayout::Minimal,
@@ -206,10 +213,14 @@ mod tests {
         let json = serde_json::to_string(&own).unwrap();
         assert_eq!(json, r##"{"layout":"minimal","wave":"dots","color":"#0a84ff","surface":"dark","size":"large","text":"off"}"##);
         assert_eq!(serde_json::from_str::<OverlayStyle>(&json).unwrap(), own);
-        for name in ["theme", "mono", "blue", "green", "orange", "pink"] {
+        for name in ["mode", "blue", "purple", "green", "pink"] {
             assert_eq!(OverlayColor::parse(name).unwrap().to_string(), name);
         }
-        for bad in ["", "red", "#fff", "#12345g", "0a84ff", "#0a84ff0"] {
+        for wave in ["mode", "aurora", "heat", "echo", "fine", "bold", "glow", "dots", "flow", "sunset", "mint"] {
+            let read: OverlayWave = serde_json::from_value(wave.into()).unwrap();
+            assert_eq!(serde_json::to_value(read).unwrap(), wave);
+        }
+        for bad in ["", "red", "orange", "theme", "#fff", "#12345g", "0a84ff", "#0a84ff0"] {
             assert_eq!(OverlayColor::parse(bad), None, "{bad}");
         }
     }
@@ -222,8 +233,13 @@ mod tests {
         assert!(serde_json::from_str::<OverlayStyle>(r#"{"layout":"round"}"#).is_err());
         let read = |json: &str| OverlayStyle::from_value(&serde_json::from_str(json).unwrap());
         assert_eq!(
-            read(r#"{"layout":"round","wave":"line","color":"plaid","surface":7,"size":"small","text":null,"later":true}"#),
-            OverlayStyle { wave: OverlayWave::Line, size: OverlaySize::Small, ..OverlayStyle::default() }
+            read(r#"{"layout":"round","wave":"dots","color":"plaid","surface":7,"size":"small","text":null,"later":true}"#),
+            OverlayStyle { wave: OverlayWave::Dots, size: OverlaySize::Small, ..OverlayStyle::default() }
+        );
+        // A waveform of a newer build is the default one, and nothing else of the look changes.
+        assert_eq!(
+            read(r##"{"layout":"panel","wave":"a_later_one","color":"#0a84ff","size":"large"}"##),
+            OverlayStyle { layout: OverlayLayout::Panel, color: OverlayColor::Custom([0x0a, 0x84, 0xff]), size: OverlaySize::Large, ..OverlayStyle::default() }
         );
         for other in ["null", "[]", r#""panel""#, "3"] {
             assert_eq!(read(other), OverlayStyle::default(), "{other}");
