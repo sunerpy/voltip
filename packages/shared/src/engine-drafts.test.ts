@@ -26,7 +26,10 @@ import {
   modelListHelp,
   modelOptions,
   probeText,
+  missingField,
   providerBadges,
+  providerCardBadges,
+  providerStanding,
   providerDraft,
   providerTagline,
   providersFor,
@@ -562,6 +565,59 @@ describe("engine drafts (provider cards, desktop and phone)", () => {
     expect(providerBadges(service(), createTranslator("en").t)).toEqual([
       { tone: "ok", text: "Ready" },
     ]);
+  });
+
+  it("names the field a service still needs, or none its form could fill in", () => {
+    expect(missingField(service({ issue: "key_missing" }))).toBe("key");
+    expect(missingField(service({ issue: "url_missing" }))).toBe("url");
+    expect(missingField(service({ issue: "model_missing" }))).toBe("model");
+    expect(missingField(service({ issue: "model_not_installed" }))).toBe("local_model");
+    for (const issue of ["unavailable", "no_provider", "builtin_retired"] as const)
+      expect(missingField(service({ issue }))).toBeUndefined();
+    expect(missingField(service())).toBeUndefined();
+    expect(missingField(undefined)).toBeUndefined();
+  });
+
+  it("warns only of the provider in use and the fallback models'; one never set up is 未配置", () => {
+    const missing = { issue: "key_missing" } as const;
+    const settings = defaultEngineSettings();
+    const groq = (over: Partial<ServiceStatus> = {}) =>
+      provider({ id: "groq", asr: service({ ...missing, ...over }) });
+    const badges = (p: ProviderStatus, s: EngineSettings = settings) =>
+      providerCardBadges(p, "asr", s, t);
+    expect(badges(groq())).toEqual([{ tone: "muted", text: "未配置" }]);
+    expect(badges(groq({ active: true }))).toEqual([
+      { tone: "accent", text: "使用中" },
+      { tone: "warn", text: "缺少密钥" },
+    ]);
+    const listed = {
+      ...settings,
+      asr_fallback: { enabled: false, models: [{ provider: "groq" as const, model: "" }] },
+    };
+    expect(badges(groq(), listed)).toEqual([{ tone: "warn", text: "缺少密钥" }]);
+    // Something filled in, or a key saved for the vendor's other service.
+    expect(badges(groq(), { ...settings, providers: { groq: { asr_model: "m" } } })).toEqual([
+      { tone: "neutral", text: "缺少密钥" },
+    ]);
+    expect(badges(groq({ issue: "model_missing", key: { set: true, source: "user" } }))).toEqual([
+      { tone: "neutral", text: "未选择模型" },
+    ]);
+    // The clean-up's own values say nothing of the recognition.
+    expect(badges(groq(), { ...settings, providers: { groq: { llm_model: "m" } } })).toEqual([
+      { tone: "muted", text: "未配置" },
+    ]);
+    expect(badges(provider({ id: "groq", asr: service() }))).toEqual([
+      { tone: "ok", text: "就绪" },
+    ]);
+    // This computer's own models are downloaded, not set up; a service this build lacks says so.
+    expect(
+      badges(provider({ id: "local", asr: service({ issue: "model_not_installed" }) })),
+    ).toEqual([{ tone: "neutral", text: "模型未下载" }]);
+    expect(badges(provider({ id: "builtin", asr: service({ issue: "unavailable" }) }))).toEqual([
+      { tone: "muted", text: "不可用" },
+    ]);
+    expect(providerCardBadges(provider({ id: "groq" }), "asr", settings)).toEqual([]);
+    expect(providerStanding(provider({ id: "groq" }), "asr", settings)).toBe("set_up");
   });
 
   it("offers the recognition languages with a localised auto entry", () => {

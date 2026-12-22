@@ -11,6 +11,7 @@ import {
 import {
   MOCK_ENGINE_BUILTIN,
   MOCK_MODELS_ROOT,
+  MOCK_MODEL_CATALOGUE,
   MOCK_PROBE_MS,
   MOCK_STREAMING_MODEL_ID,
   MockBackend,
@@ -21,7 +22,7 @@ import type { ReactNode } from "react";
 import { BackendProvider, useUiState } from "../../backend/BackendProvider";
 import { I18nProvider } from "../../i18n/I18nProvider";
 import { PresentationProvider } from "../../presentation/PresentationProvider";
-import { FeatureShellProvider } from "../shell";
+import { type FeatureShell, FeatureShellProvider } from "../shell";
 import { ProviderCards, ProviderDetail } from "./ProviderCard";
 import { PROBE_WAIT_MS, useProviderProbe } from "./useProviderProbe";
 
@@ -68,6 +69,9 @@ function Detail({
   );
 }
 
+/** Every card on the page, those under 更多服务商 included. */
+const cardsShown = () => screen.getAllByRole("article");
+
 /** The cards of every provider of `kind`; `previews` as on the desktop. */
 function Cards({ kind, previews = false }: { kind: ServiceKind; previews?: boolean }) {
   const state = useUiState();
@@ -76,7 +80,7 @@ function Cards({ kind, previews = false }: { kind: ServiceKind; previews?: boole
 }
 
 function shell(backend: Backend, ui: ReactNode) {
-  const notify = vi.fn<(message: string, tone?: "neutral" | "danger") => void>();
+  const notify = vi.fn<FeatureShell["notify"]>();
   render(
     <BackendProvider backend={backend}>
       <I18nProvider locale="zh-CN">
@@ -275,7 +279,7 @@ describe("ProviderCards (desktop model pages and phone settings)", () => {
     expect(form.queryByRole("button", { name: t("engines.chat.thinking") })).toBeNull();
     await user.click(form.getByRole("button", { name: t("engines.chat.maxTokens") }));
     await user.click(screen.getByRole("option", { name: "32768" }));
-    await user.click(form.getByRole("button", { name: t("engines.setCurrent") }));
+    await user.click(form.getByRole("button", { name: t("engines.saveAndUse") }));
     expect(backend.peek().settings.engines.providers?.custom?.chat_options).toEqual([
       { base_url: "https://example.test/v1", model: "small", max_tokens: 32768 },
     ]);
@@ -830,14 +834,14 @@ describe("ProviderCards (desktop model pages and phone settings)", () => {
     const notify = renderCard(backend, { id: "groq", kind: "llm" });
     const form = await screen.findByTestId("provider-form");
     // Groq needs its key: the checks refuse first, and nothing is switched.
-    await user.click(within(form).getByRole("button", { name: t("engines.setCurrent") }));
+    await user.click(within(form).getByRole("button", { name: t("engines.saveAndUse") }));
     expect(within(form).getByTestId("provider-problem")).toHaveTextContent(
       t("engines.check.missingKey"),
     );
     expect(invoke).not.toHaveBeenCalledWith("settings_patch_engines", expect.anything());
     expect(notify.onClose).not.toHaveBeenCalled();
     await user.type(within(form).getByLabelText(t("engines.field.key")), "gsk_test");
-    await user.click(within(form).getByRole("button", { name: t("engines.setCurrent") }));
+    await user.click(within(form).getByRole("button", { name: t("engines.saveAndUse") }));
     expect(invoke).toHaveBeenCalledWith("settings_patch_engines", {
       patch: { llm_provider: "groq" },
     });
@@ -848,6 +852,8 @@ describe("ProviderCards (desktop model pages and phone settings)", () => {
     });
     expect(notify).toHaveBeenLastCalledWith(
       `${t("engines.used", { provider: t("engines.provider.groq") })}${t("engines.savedKey")}`,
+      "neutral",
+      { label: t("engines.undo"), onClick: expect.any(Function) as () => void },
     );
     expect(notify.onClose).toHaveBeenCalledTimes(1);
     await user.click(screen.getByRole("button", { name: t("engines.getKey") }));
@@ -857,16 +863,15 @@ describe("ProviderCards (desktop model pages and phone settings)", () => {
 
   it("a card names the provider, its host or what it is, its state and its model; 设为当前 switches without opening it", async () => {
     const user = userEvent.setup();
-    const backend = new MockBackend();
+    const backend = new MockBackend({ providerKeys: [{ provider: "groq", kind: "asr" }] });
     const invoke = vi.spyOn(backend, "invoke");
     const notify = shell(backend, <Cards kind="asr" />);
-    const list = await screen.findByRole("list", { name: "服务商" });
-    const cards = within(list).getAllByRole("article");
-    expect(cards.map((c) => c.getAttribute("aria-label"))).toEqual([
+    await screen.findByTestId("provider-asr-groq");
+    expect(cardsShown().map((c) => c.getAttribute("aria-label"))).toEqual([
       "内置服务",
       "本机",
-      "OpenAI",
       "Groq",
+      "OpenAI",
       "xAI Grok",
       "Mistral AI",
       "硅基流动",
@@ -886,15 +891,17 @@ describe("ProviderCards (desktop model pages and phone settings)", () => {
     expect(builtin).toHaveTextContent("随应用提供，无需密钥");
     expect(within(builtin).getByText("使用中")).toBeInTheDocument();
     expect(within(builtin).queryByText("就绪")).toBeNull();
-    expect(within(builtin).getByText(t("engines.isCurrent"))).toBeInTheDocument();
+    // 使用中 says it once.
+    expect(within(builtin).queryByRole("button", { name: t("engines.setCurrent") })).toBeNull();
     expect(within(builtin).getByTestId("provider-model")).toHaveTextContent("Qwen/Qwen3-ASR-1.7B");
     // The in-use block is a soft accent one, never a solid fill (user feedback 2026-10-10).
-    const block = builtin.querySelector("svg")?.parentElement;
+    const block = builtin.querySelector("[data-mark]")?.parentElement;
     expect(block?.className).toContain("bg-accent-soft");
     expect(block?.className).not.toMatch(/(^|\s)bg-accent(\s|$)/);
     const groq = screen.getByTestId("provider-asr-groq");
     expect(groq).toHaveTextContent("api.groq.com");
-    expect(within(groq).getByText("缺少密钥")).toBeInTheDocument();
+    expect(within(groq).getByText("就绪")).toBeInTheDocument();
+    expect(screen.getByTestId("provider-asr-openai")).toHaveTextContent("未配置");
     expect(within(groq).getByTestId("provider-model")).toHaveTextContent("whisper-large-v3-turbo");
     expect(screen.getByTestId("provider-asr-custom")).toHaveTextContent("OpenAI 兼容接口");
     expect(
@@ -904,7 +911,10 @@ describe("ProviderCards (desktop model pages and phone settings)", () => {
     expect(invoke).toHaveBeenCalledWith("settings_patch_engines", {
       patch: { asr_provider: "groq" },
     });
-    expect(notify).toHaveBeenCalledWith(t("engines.used", { provider: "Groq" }));
+    expect(notify).toHaveBeenCalledWith(t("engines.used", { provider: "Groq" }), "neutral", {
+      label: t("engines.undo"),
+      onClick: expect.any(Function) as () => void,
+    });
     expect(screen.queryByRole("dialog")).toBeNull();
     await waitFor(() => {
       expect(screen.getByTestId("provider-asr-groq")).toHaveAttribute("data-selected", "true");
@@ -913,9 +923,133 @@ describe("ProviderCards (desktop model pages and phone settings)", () => {
     backend.destroy();
   });
 
-  it("a click on a card opens its drawer, which Esc closes, back on the card", async () => {
+  // With no key saved, 设为当前 on the OpenAI card made it the recognition service at once:
+  // `asr_ready` went from true to false and the message still read as a success.
+  it("regression: a provider without its key is not switched to; its card opens the form on the key", async () => {
     const user = userEvent.setup();
     const backend = new MockBackend();
+    const invoke = vi.spyOn(backend, "invoke");
+    const notify = shell(backend, <Cards kind="asr" />);
+    const openai = await screen.findByTestId("provider-asr-openai");
+    const ready = backend.peek().engines.asr_ready;
+    expect(within(openai).queryByRole("button", { name: t("engines.setCurrent") })).toBeNull();
+    await user.click(within(openai).getByRole("button", { name: t("engines.fill.key") }));
+    const drawer = await screen.findByRole("dialog", { name: "OpenAI" });
+    expect(within(drawer).getByLabelText(t("engines.field.key"))).toHaveFocus();
+    expect(invoke).not.toHaveBeenCalledWith("settings_patch_engines", expect.anything());
+    expect(notify).not.toHaveBeenCalled();
+    expect(backend.peek().settings.engines.asr_provider).toBe("builtin");
+    expect(backend.peek().engines.asr_ready).toBe(ready);
+    // Esc leads back to the button that opened it.
+    await user.keyboard("{Escape}");
+    expect(within(openai).getByRole("button", { name: t("engines.fill.key") })).toHaveFocus();
+    // The form's own action saves what is missing and only then switches.
+    await user.click(within(openai).getByRole("button", { name: t("engines.fill.key") }));
+    const form = within(await screen.findByTestId("provider-form"));
+    await user.type(form.getByLabelText(t("engines.field.key")), "sk-test");
+    await user.click(form.getByRole("button", { name: t("engines.saveAndUse") }));
+    await waitFor(() => {
+      expect(backend.peek().settings.engines.asr_provider).toBe("openai");
+    });
+    expect(backend.peek().engines.asr_issue).toBeUndefined();
+    // The card is among those set up now, and has the focus again.
+    const list = screen.getByRole("list", { name: "服务商" });
+    await waitFor(() => {
+      expect(within(list).getByRole("button", { name: "OpenAI" })).toHaveFocus();
+    });
+    backend.destroy();
+  });
+
+  it.each([
+    ["custom", "asr", "url", () => screen.getByLabelText(t("engines.field.baseUrl"))],
+    ["ollama", "llm", "model", () => screen.getByLabelText(t("engines.field.modelCustom"))],
+    ["tencent", "asr", "key", () => screen.getByTestId("credential-app_id")],
+  ] as const)(
+    "%s's card opens its form on what it still needs",
+    async (id, kind, field, focused) => {
+      const user = userEvent.setup();
+      const backend = new MockBackend();
+      shell(backend, <Cards kind={kind} />);
+      const card = await screen.findByTestId(`provider-${kind}-${id}`);
+      await user.click(within(card).getByRole("button", { name: t(`engines.fill.${field}`) }));
+      await screen.findByTestId("provider-form");
+      expect(focused()).toHaveFocus();
+      backend.destroy();
+    },
+  );
+
+  it("the on-device provider without a model leads to its library instead of switching", async () => {
+    const user = userEvent.setup();
+    const backend = new MockBackend();
+    shell(backend, <Cards kind="asr" />);
+    const local = await screen.findByTestId("provider-asr-local");
+    await user.click(within(local).getByRole("button", { name: t("engines.fill.local_model") }));
+    const drawer = await screen.findByRole("dialog", { name: "本机" });
+    expect(within(drawer).queryByRole("button", { name: t("engines.setCurrent") })).toBeNull();
+    expect(backend.peek().settings.engines.asr_provider).toBe("builtin");
+    backend.destroy();
+  });
+
+  it("a switch from a card can be undone from its message", async () => {
+    const user = userEvent.setup();
+    const backend = new MockBackend({ providerKeys: [{ provider: "groq", kind: "asr" }] });
+    const notify = shell(backend, <Cards kind="asr" />);
+    const groq = await screen.findByTestId("provider-asr-groq");
+    await user.click(within(groq).getByRole("button", { name: t("engines.setCurrent") }));
+    await waitFor(() => {
+      expect(notify).toHaveBeenCalledWith("已切换到 Groq", "neutral", {
+        label: "撤销",
+        onClick: expect.any(Function),
+      });
+    });
+    expect(backend.peek().settings.engines.asr_provider).toBe("groq");
+    act(() => {
+      notify.mock.calls[0]?.[2]?.onClick();
+    });
+    await waitFor(() => {
+      expect(backend.peek().settings.engines.asr_provider).toBe("builtin");
+    });
+    backend.destroy();
+  });
+
+  // Eight of the nine cards on the AI page carried an orange 缺少密钥 although nobody had meant to
+  // use them, so the one that needed attention could not be told apart.
+  it("regression: only a provider in use or on the fallback list is marked in orange; one never set up is 未配置, under 更多服务商", async () => {
+    const backend = new MockBackend({
+      settings: {
+        engines: {
+          ...defaultEngineSettings(),
+          asr_fallback: { enabled: true, models: [{ provider: "openai", model: "whisper-1" }] },
+          providers: { siliconflow: { asr_model: "FunAudioLLM/SenseVoiceSmall" } },
+        },
+      },
+      providerKeys: [{ provider: "groq", kind: "asr" }],
+    });
+    shell(backend, <Cards kind="asr" />);
+    const set = await screen.findByRole("list", { name: "服务商" });
+    const more = screen.getByRole("list", { name: t("engines.moreProviders") });
+    const names = (list: HTMLElement) =>
+      within(list)
+        .getAllByRole("article")
+        .map((c) => c.getAttribute("aria-label"));
+    // In use, on this computer, on the fallback list, with a saved key, with a saved model.
+    expect(names(set)).toEqual(["内置服务", "本机", "OpenAI", "Groq", "硅基流动"]);
+    expect(names(more)).toContain("xAI Grok");
+    const badge = (id: ProviderId, text: string) =>
+      within(screen.getByTestId(`provider-asr-${id}`)).getByText(text);
+    expect(badge("openai", "缺少密钥")).toHaveAttribute("data-tone", "warn");
+    expect(badge("siliconflow", "缺少密钥")).toHaveAttribute("data-tone", "neutral");
+    expect(badge("xai", "未配置")).toHaveAttribute("data-tone", "muted");
+    expect(badge("xai", "未配置").className).not.toMatch(/\bbg-|\bborder\b/);
+    expect(screen.queryAllByText("缺少密钥")).toHaveLength(2);
+    backend.destroy();
+  });
+
+  it("a click on a card opens its drawer, which Esc closes, back on the card", async () => {
+    const user = userEvent.setup();
+    const backend = new MockBackend({
+      models: { [MOCK_MODEL_CATALOGUE[0]?.id ?? ""]: STREAMING_INSTALLED },
+    });
     shell(backend, <Cards kind="asr" />);
     const groq = await screen.findByTestId("provider-asr-groq");
     const open = within(groq).getByRole("button", { name: "Groq" });
@@ -925,7 +1059,7 @@ describe("ProviderCards (desktop model pages and phone settings)", () => {
     const drawer = screen.getByRole("dialog", { name: "Groq" });
     expect(drawer).toHaveAttribute("data-testid", "provider-asr-groq-detail");
     expect(drawer).toHaveAccessibleDescription(t("engines.providerNote.groq"));
-    expect(within(drawer).getByText("缺少密钥")).toBeInTheDocument();
+    expect(within(drawer).getByText("未配置")).toBeInTheDocument();
     expect(groq).toHaveAttribute("data-open", "true");
     expect(open).toHaveAttribute("aria-expanded", "true");
     await user.keyboard("{Escape}");
@@ -1098,21 +1232,19 @@ describe("ProviderCards (desktop model pages and phone settings)", () => {
     backend.destroy();
   });
 
-  it("a vendor's card and drawer show its own mark; the built-in, on-device and custom ones the app's icons", async () => {
+  it("a vendor's card and drawer show its own mark; the built-in one the app's, the on-device and custom ones the app's icons", async () => {
     // User request 2026-10-12: the providers' real icons.
     const user = userEvent.setup();
     const backend = new MockBackend();
     shell(backend, <Cards kind="asr" />);
-    const list = await screen.findByRole("list", { name: "服务商" });
-    const marks = within(list)
-      .getAllByRole("article")
-      .map((card) => [
-        card.getAttribute("aria-label"),
-        card.querySelector("[data-mark]")?.getAttribute("data-mark") ??
-          card.querySelector("[data-icon]")?.getAttribute("data-icon"),
-      ]);
+    await screen.findByTestId("provider-asr-groq");
+    const marks = cardsShown().map((card) => [
+      card.getAttribute("aria-label"),
+      card.querySelector("[data-mark]")?.getAttribute("data-mark") ??
+        card.querySelector("[data-icon]")?.getAttribute("data-icon"),
+    ]);
     expect(marks).toEqual([
-      ["内置服务", "sparkles"],
+      ["内置服务", "builtin"],
       ["本机", "cpu"],
       ["OpenAI", "openai"],
       ["Groq", "groq"],
@@ -1131,7 +1263,7 @@ describe("ProviderCards (desktop model pages and phone settings)", () => {
       ["自定义接口", "link"],
     ]);
     // The marks are decorative: the provider's name says who it is.
-    const groq = within(list).getByRole("article", { name: "Groq" });
+    const groq = screen.getByRole("article", { name: "Groq" });
     expect(groq.querySelector("[data-mark]")).toHaveAttribute("aria-hidden", "true");
     await user.click(within(groq).getByRole("button", { name: "Groq" }));
     const drawer = await screen.findByTestId("provider-asr-groq-detail");

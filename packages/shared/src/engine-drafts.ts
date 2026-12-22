@@ -730,6 +730,84 @@ export function providerBadges(
   return out;
 }
 
+/** What a service still needs before it can run, as the field of its form that takes it: the key,
+ *  the address, a model, or, for the on-device provider, a downloaded one. */
+export type MissingField = "key" | "url" | "model" | "local_model";
+
+/** The field to fill in before `service` can serve; `undefined` when it can, or when nothing in its
+ *  form would help (a service this build does not carry). */
+export function missingField(service: ServiceStatus | undefined): MissingField | undefined {
+  switch (service?.issue) {
+    case "key_missing":
+      return "key";
+    case "url_missing":
+      return "url";
+    case "model_missing":
+      return "model";
+    case "model_not_installed":
+      return "local_model";
+    case "unavailable":
+    case "no_provider":
+    case "builtin_retired":
+    case undefined:
+      return undefined;
+  }
+}
+
+/** Where a provider stands for one service: the one in use, a fallback model's, one the user has
+ *  filled something in for (or that needs nothing), or one never set up. */
+export type ProviderStanding = "in_use" | "listed" | "set_up" | "untouched";
+
+export function providerStanding(
+  provider: ProviderStatus,
+  kind: ServiceKind,
+  settings: EngineSettings,
+): ProviderStanding {
+  const service = provider[kind];
+  if (service?.active === true) return "in_use";
+  const fallback = kind === "asr" ? settings.asr_fallback : settings.llm_fallback;
+  if (fallback?.models.some((m) => m.provider === provider.id) === true) return "listed";
+  const saved = settings.providers?.[provider.id];
+  const filled =
+    kind === "asr"
+      ? [saved?.asr_model, saved?.asr_url]
+      : [saved?.llm_model, saved?.llm_url, saved?.llm_api];
+  // The app's own models need nothing filled in: they are downloaded.
+  return provider.id === "local" ||
+    service?.issue === undefined ||
+    service.key.source === "user" ||
+    filled.some((value) => value !== undefined)
+    ? "set_up"
+    : "untouched";
+}
+
+/** A card's badge: `muted` is plain text, for what asks nothing of the user. */
+export type ProviderCardBadge = { tone: ProviderBadgeTone | "neutral" | "muted"; text: string };
+
+/** What a card among many says of its service: only the provider in use and the fallback models'
+ *  warn about what is missing; one that is set up says it quietly, and one never set up is 未配置. */
+export function providerCardBadges(
+  provider: ProviderStatus,
+  kind: ServiceKind,
+  settings: EngineSettings,
+  t: TFunction = zhT.t,
+): ProviderCardBadge[] {
+  const service = provider[kind];
+  if (service === undefined) return [];
+  const badges = providerBadges(service, t);
+  switch (providerStanding(provider, kind, settings)) {
+    case "in_use":
+    case "listed":
+      return badges;
+    case "set_up":
+      return badges.map((b) => (b.tone === "warn" ? { ...b, tone: "neutral" } : b));
+    case "untouched":
+      return missingField(service) === undefined
+        ? badges.map((b) => (b.tone === "warn" ? { ...b, tone: "muted" } : b))
+        : [{ tone: "muted", text: t("engines.notSetUp") }];
+  }
+}
+
 export const LANGUAGE_CODES = ["", "zh", "en", "yue", "ja", "ko"] as const;
 
 /** Recognition language hints: the auto-detect label is localized, the language names are their own. */

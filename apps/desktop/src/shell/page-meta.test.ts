@@ -56,7 +56,7 @@ describe("pageMeta", () => {
     });
     expect(
       engineReadout({ ...state.engines, asr_ready: false, asr_issue: "key_missing" }),
-    ).toMatchObject({ lamp: "danger", title: "内置服务 · Qwen/Qwen3-ASR-1.7B · 缺少密钥" });
+    ).toMatchObject({ lamp: "warn", title: "内置服务 · Qwen/Qwen3-ASR-1.7B · 缺少密钥" });
     // Regression (public release, 2026-09-27): no readout names the built-in service's host.
     expect(JSON.stringify(engineReadout(state.engines))).not.toMatch(/https?:|\.example/);
     expect(shortModel("Qwen/Qwen3-ASR-1.7B")).toBe("Qwen3-ASR-1.7B");
@@ -118,7 +118,7 @@ describe("pageMeta", () => {
       title: "本机 · 轻量 · 就绪",
     });
     expect(engineReadout(missing)).toMatchObject({
-      lamp: "danger",
+      lamp: "warn",
       badge: "本机",
       title: "本机 · 轻量 · 模型未下载",
     });

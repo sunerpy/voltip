@@ -1,6 +1,7 @@
 import {
   type LocalPreview,
   type GuidePage,
+  type MissingField,
   type ProviderDraft,
   type ProviderId,
   type ProviderStatus,
@@ -26,13 +27,15 @@ import {
   draftSecret,
   isStreamingModel,
   keyDeletedText,
+  missingField,
   modelDisplayName,
   modelListHelp,
   modelOptions,
   otherKeyUse,
   probeText,
-  providerBadges,
+  providerCardBadges,
   providerDraft,
+  providerStanding,
   providerTagline,
   realtimeModel,
   saveProvider,
@@ -73,10 +76,10 @@ const OTHER_MODEL = "__other__";
 /** The effort select's "not set" choice (no `reasoning` in the request). */
 const NO_EFFORT = "";
 
-/** The app's own icon of each provider: the built-in, on-device and custom ones always, a vendor
- *  when it has no mark of its own (`PROVIDER_MARKS`). */
+/** The app's own icon of each provider: the on-device and custom ones always, a vendor when it has
+ *  no mark of its own (`PROVIDER_MARKS`). */
 const ICONS: Readonly<Record<ProviderId, IconName>> = {
-  builtin: "sparkles",
+  builtin: "cloud",
   local: "cpu",
   openai: "cloud",
   groq: "cloud",
@@ -124,13 +127,14 @@ export interface ProviderCardsProps {
   previews?: boolean;
 }
 
-/** The providers of one service (docs/dictation.md §3) as a grid of cards (user decision
- *  2026-10-10, Penpot 「Voltip 服务商设置」 option 1): each card names the provider, where its
- *  requests go, whether it can run and the model in effect, with 设为当前 to switch to it. A click
- *  on a card opens its settings in a drawer: the built-in service explains itself, the on-device
- *  provider holds the shell's `localBody`, every other one is the form for its model, endpoint and
- *  key, one field per row, with 测试连接. The desktop's two model pages and the phone's webview
- *  settings both use it. */
+/** The providers of one service (docs/dictation.md §3) as a grid of cards: each card names the
+ *  provider, where its requests go, whether it can run and the model in effect, with 设为当前 to
+ *  switch to it. One that lacks its key, address or model is never switched to: its card has 填写密钥
+ *  (or what else is missing) instead, which opens its settings on that field. The providers in use,
+ *  on the fallback list or set up come first, the others under 更多服务商. A click on a card opens its
+ *  settings in a drawer: the built-in service explains itself, the on-device provider holds the
+ *  shell's `localBody`, every other one is the form for its key, endpoint and model, one field per
+ *  row, with 测试连接. The desktop's two model pages and the phone's webview settings both use it. */
 export function ProviderCards({
   kind,
   providers,
@@ -140,30 +144,62 @@ export function ProviderCards({
   onClosed,
   previews = false,
 }: ProviderCardsProps) {
+  const { t } = useI18n();
+  const settings = useUiState().settings.engines;
   const [openId, setOpenId] = useState<ProviderId | undefined>(initialOpen);
+  // Whether the drawer opens on what the provider lacks: a link and 填写… ask for that, a click on
+  // the card does not.
+  const [filling, setFilling] = useState(initialOpen !== undefined);
   const [linked, setLinked] = useState(initialOpen);
   if (linked !== initialOpen) {
     setLinked(initialOpen);
-    if (initialOpen !== undefined) setOpenId(initialOpen);
+    if (initialOpen !== undefined) {
+      setOpenId(initialOpen);
+      setFilling(true);
+    }
   }
   const open = providers.find((p) => p.id === openId);
+  const more = providers.filter((p) => providerStanding(p, kind, settings) === "untouched");
+  const set = providers.filter((p) => !more.includes(p));
+  const root = useRef<HTMLDivElement>(null);
+  const [closed, setClosed] = useState<ProviderId | undefined>(undefined);
+  // A save may move the card to the first list, and the focus the drawer gave back goes with the
+  // old one: it returns to the card where that is now.
+  const closedIn = closed === undefined ? undefined : set.some((p) => p.id === closed);
+  useEffect(() => {
+    if (closedIn === undefined || document.activeElement !== document.body) return;
+    root.current
+      ?.querySelector<HTMLElement>(`[data-testid="provider-${kind}-${closed}"] button`)
+      ?.focus();
+  }, [closed, closedIn, kind]);
+  const grid = (list: readonly ProviderStatus[], name: string) => (
+    <CardGrid min={280} role="list" aria-label={name} className="gap-4">
+      {list.map((p) => (
+        <div role="listitem" key={p.id} className="flex min-w-0">
+          <ProviderTile
+            provider={p}
+            kind={kind}
+            previews={previews}
+            open={p.id === openId}
+            onOpen={(fill) => {
+              setFilling(fill);
+              setClosed(undefined);
+              setOpenId(p.id);
+            }}
+          />
+        </div>
+      ))}
+    </CardGrid>
+  );
   return (
-    <>
-      <CardGrid min={280} role="list" aria-label={label} className="gap-4">
-        {providers.map((p) => (
-          <div role="listitem" key={p.id} className="flex min-w-0">
-            <ProviderTile
-              provider={p}
-              kind={kind}
-              previews={previews}
-              open={p.id === openId}
-              onOpen={() => {
-                setOpenId(p.id);
-              }}
-            />
-          </div>
-        ))}
-      </CardGrid>
+    <div ref={root} className="contents">
+      {grid(more.length === providers.length ? providers : set, label)}
+      {more.length > 0 && more.length < providers.length && (
+        <>
+          <h4 className="mt-3 text-body font-semibold text-fg">{t("engines.moreProviders")}</h4>
+          {grid(more, t("engines.moreProviders"))}
+        </>
+      )}
       {open !== undefined && (
         <ProviderDetail
           key={`${open.id}-${kind}`}
@@ -171,18 +207,21 @@ export function ProviderCards({
           kind={kind}
           localBody={localBody}
           previews={previews}
+          focus={filling ? missingField(open[kind]) : undefined}
           onClose={() => {
             setOpenId(undefined);
+            setClosed(open.id);
             onClosed?.();
           }}
         />
       )}
-    </>
+    </div>
   );
 }
 
 /** The provider's icon on a block: a soft accent one for the provider in use, never a solid one. A
- *  vendor shows its own mark in its own colours; the built-in, on-device and custom providers keep the app's icons. */
+ *  vendor shows its own mark in its own colours, the built-in service the app's; the on-device and
+ *  custom providers keep the app's icons. */
 function ProviderIcon({ id, active }: { id: ProviderId; active: boolean }) {
   const mark = hasProviderMark(id);
   return (
@@ -197,17 +236,53 @@ function ProviderIcon({ id, active }: { id: ProviderId; active: boolean }) {
   );
 }
 
-function StateBadges({ service }: { service: ServiceStatus }) {
+function StateBadges({ provider, kind }: { provider: ProviderStatus; kind: ServiceKind }) {
   const { t } = useI18n();
+  const settings = useUiState().settings.engines;
   return (
     <>
-      {providerBadges(service, t).map((b) => (
-        <Badge key={b.text} tone={b.tone}>
-          {b.text}
-        </Badge>
-      ))}
+      {providerCardBadges(provider, kind, settings, t).map((b) =>
+        b.tone === "muted" ? (
+          <span
+            key={b.text}
+            data-tone="muted"
+            className="text-caption leading-normal whitespace-nowrap text-fg-muted">
+            {b.text}
+          </span>
+        ) : (
+          <Badge key={b.text} tone={b.tone}>
+            {b.text}
+          </Badge>
+        ),
+      )}
     </>
   );
+}
+
+/** Reports that `provider` serves `kind` now, with 撤销 back to the one before it. */
+function useSwitched(provider: ProviderStatus, kind: ServiceKind) {
+  const { backend } = useBackend();
+  const { notify } = useFeatureShell();
+  const { t } = useI18n();
+  const { asr_provider: asr, llm_provider: llm } = useUiState().engines;
+  const before = kind === "asr" ? asr : llm;
+  return (text: string) => {
+    if (before === undefined || before === provider.id) {
+      notify(text);
+      return;
+    }
+    notify(text, "neutral", {
+      label: t("engines.undo"),
+      onClick: () => {
+        void switchProvider(backend, kind, before).then((result) => {
+          notify(
+            saveResultText(result, { provider: before, mode: "use" }, t),
+            ...failureTone(result),
+          );
+        });
+      },
+    });
+  };
 }
 
 /** Switches `kind` to `provider` and reports it once it is written, or why it was not; `done` runs
@@ -216,16 +291,19 @@ function useSwitch(provider: ProviderStatus, kind: ServiceKind) {
   const { backend } = useBackend();
   const { notify } = useFeatureShell();
   const { t } = useI18n();
+  const switched = useSwitched(provider, kind);
   const [switching, setSwitching] = useState(false);
   const use = async (done?: () => void) => {
     setSwitching(true);
     const result = await switchProvider(backend, kind, provider.id);
     setSwitching(false);
-    notify(
-      saveResultText(result, { provider: provider.id, mode: "use" }, t),
-      ...failureTone(result),
-    );
-    if (result.ok) done?.();
+    const text = saveResultText(result, { provider: provider.id, mode: "use" }, t);
+    if (!result.ok) {
+      notify(text, "danger");
+      return;
+    }
+    switched(text);
+    done?.();
   };
   return { use, switching };
 }
@@ -235,8 +313,8 @@ function failureTone(result: SaveResult): ["danger"] | [] {
   return result.ok ? [] : ["danger"];
 }
 
-/** One card: the whole card opens the drawer (its name is the button, stretched over the card),
- *  and 设为当前 sits above that. */
+/** One card: the whole card opens the drawer (its name is the button, stretched over the card), and
+ *  its action sits above that: 设为当前, or what to fill in before it can be. */
 function ProviderTile({
   provider,
   kind,
@@ -248,7 +326,8 @@ function ProviderTile({
   kind: ServiceKind;
   previews: boolean;
   open: boolean;
-  onOpen: () => void;
+  /** `fill`: on the field the provider lacks. */
+  onOpen: (fill: boolean) => void;
 }) {
   const { t, locale } = useI18n();
   const state = useUiState();
@@ -256,6 +335,7 @@ function ProviderTile({
   const service = provider[kind];
   if (service === undefined) return null;
   const name = t(`engines.provider.${provider.id}`);
+  const missing = missingField(service);
   // docs/dictation.md §3.15: what its recognition models can do, before the card is opened.
   const abilities = kind === "asr" ? asrCardAbilities(provider, previews, t) : [];
   const model =
@@ -286,7 +366,9 @@ function ProviderTile({
             type="button"
             aria-haspopup="dialog"
             aria-expanded={open}
-            onClick={onOpen}
+            onClick={() => {
+              onOpen(false);
+            }}
             className="line-clamp-2 text-left text-body leading-normal font-semibold text-fg outline-none after:absolute after:inset-0 after:rounded-inner focus-visible:after:inset-ring-2 focus-visible:after:inset-ring-accent">
             {name}
           </button>
@@ -304,7 +386,7 @@ function ProviderTile({
           )}
         </div>
         <span className="flex shrink-0 flex-wrap items-center justify-end gap-1">
-          <StateBadges service={service} />
+          <StateBadges provider={provider} kind={kind} />
         </span>
       </div>
       <div className="mt-auto flex flex-wrap items-end gap-x-3 gap-y-2 border-t border-border pt-3">
@@ -324,25 +406,35 @@ function ProviderTile({
             {model.length > 0 ? model : "—"}
           </span>
         </div>
-        {service.active ? (
-          <span className="shrink-0 text-aux leading-7 font-medium text-accent-text">
-            {t("engines.isCurrent")}
-          </span>
-        ) : (
+        {missing !== undefined ? (
           <Button
             size="sm"
             variant="text"
             className="relative z-10"
-            loading={switching}
+            aria-haspopup="dialog"
             onClick={() => {
-              void use();
-            }}
-            title={t("engines.useTitle", {
-              provider: name,
-              service: t(`engines.service.${kind}`),
-            })}>
-            {t("engines.setCurrent")}
+              onOpen(true);
+            }}>
+            {t(`engines.fill.${missing}`)}
           </Button>
+        ) : (
+          !service.active &&
+          service.issue === undefined && (
+            <Button
+              size="sm"
+              variant="text"
+              className="relative z-10"
+              loading={switching}
+              onClick={() => {
+                void use();
+              }}
+              title={t("engines.useTitle", {
+                provider: name,
+                service: t(`engines.service.${kind}`),
+              })}>
+              {t("engines.setCurrent")}
+            </Button>
+          )
         )}
       </div>
     </article>
@@ -370,6 +462,8 @@ export interface ProviderDetailProps {
   localBody?: ReactNode;
   /** `ProviderCardsProps.previews`. */
   previews?: boolean;
+  /** The field the drawer opens on. */
+  focus?: MissingField | undefined;
 }
 
 /** One provider's settings for one service, in the drawer a card opens. */
@@ -379,6 +473,7 @@ export function ProviderDetail({
   onClose,
   localBody,
   previews = false,
+  focus,
 }: ProviderDetailProps) {
   const { t } = useI18n();
   const service = provider[kind];
@@ -394,7 +489,7 @@ export function ProviderDetail({
         ? { mark: <ProviderMark id={provider.id} size={20} /> }
         : {})}
       iconTone={service.active ? "accent" : "neutral"}
-      badges={<StateBadges service={service} />}
+      badges={<StateBadges provider={provider} kind={kind} />}
       description={t(`engines.providerNote.${provider.id}`)}
       width={provider.id === "local" ? LOCAL_DRAWER_WIDTH : DRAWER_WIDTH}
       data-testid={`provider-${kind}-${provider.id}-detail`}>
@@ -417,6 +512,7 @@ export function ProviderDetail({
           kind={kind}
           service={service}
           previews={previews}
+          focus={focus}
           onClose={onClose}
         />
       )}
@@ -424,7 +520,8 @@ export function ProviderDetail({
   );
 }
 
-/** 设为当前 alone, for a provider with nothing to save; nothing for the one in use. */
+/** 设为当前 alone, for a provider with nothing to save; nothing for the one in use or one that cannot
+ *  run yet. */
 function UseFooter({
   provider,
   kind,
@@ -438,7 +535,7 @@ function UseFooter({
 }) {
   const { t } = useI18n();
   const { use, switching } = useSwitch(provider, kind);
-  if (service.active) return null;
+  if (service.active || service.issue !== undefined) return null;
   return (
     <DrawerFooter className="justify-end">
       <Button
@@ -728,16 +825,21 @@ function ProviderForm({
   kind,
   service,
   previews,
+  focus,
   onClose,
 }: {
   provider: ProviderStatus;
   kind: ServiceKind;
   service: ServiceStatus;
   previews: boolean;
+  focus: MissingField | undefined;
   onClose: () => void;
 }) {
   const { backend } = useBackend();
   const { notify, confirm } = useFeatureShell();
+  const switched = useSwitched(provider, kind);
+  /** Where the drawer puts the focus as it opens (`Drawer`). */
+  const autofocus = (field: MissingField) => (focus === field ? { "data-autofocus": "" } : {});
   const { t, locale } = useI18n();
   const state = useUiState();
   const name = t(`engines.provider.${provider.id}`);
@@ -824,7 +926,8 @@ function ProviderForm({
     }
     // The list for the endpoint and key just saved.
     refreshModels();
-    notify(text);
+    if (mode === "use") switched(text);
+    else notify(text);
     if (shown.current) onClose();
   };
   const deleteKey = async () => {
@@ -889,115 +992,217 @@ function ProviderForm({
     </Button>
   );
 
+  // The key first where one is needed: it is what a new provider lacks. An address that has to be
+  // typed comes before a key that may stay empty.
+  const keyFields = takesKey && (
+    <>
+      {draft.credential !== undefined ? (
+        <CredentialFields
+          provider={provider}
+          service={service}
+          draft={draft.credential}
+          autoFocus={focus === "key"}
+          onChange={(credential) => {
+            setDraft({ ...draft, credential });
+          }}
+        />
+      ) : (
+        <Input
+          label={
+            provider.key === "required" ? t("engines.field.key") : t("engines.field.keyOptional")
+          }
+          mono
+          {...autofocus("key")}
+          type={showKey ? "text" : "password"}
+          autoComplete="off"
+          value={draft.key}
+          placeholder={
+            service.key.set
+              ? t("engines.field.keyPlaceholderSet")
+              : t("engines.field.keyPlaceholderUnset")
+          }
+          onChange={(e) => {
+            setDraft({ ...draft, key: e.target.value });
+          }}
+          help={
+            !shared ? (
+              t("engines.field.keyHelp")
+            ) : service.key.set && draft.key.length === 0 ? (
+              <span data-testid="provider-key-saved">
+                <span className="mr-2 font-medium text-fg">{t("engines.field.keyUseSaved")}</span>
+                {elsewhere === undefined
+                  ? t("engines.field.keyShared", { provider: name })
+                  : t("engines.field.keyUseSavedHelp", {
+                      service: t(`engines.service.${elsewhere.service}`),
+                    })}
+              </span>
+            ) : (
+              t("engines.field.keyShared", { provider: name })
+            )
+          }
+          trailing={
+            <IconButton
+              icon="eye"
+              label={showKey ? t("engines.field.hideKey") : t("engines.field.showKey")}
+              onClick={() => {
+                setShowKey(!showKey);
+              }}
+            />
+          }
+        />
+      )}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-aux empty:hidden">
+        {/* An empty field says 尚未设置 itself. */}
+        {service.key.set && (
+          <>
+            <span className="text-fg-subtle">{t("engines.field.keyState")}</span>
+            <LampText tone={secret.tone} size="sm">
+              <span data-testid="provider-key-state">{secret.text}</span>
+            </LampText>
+          </>
+        )}
+        {provider.quota === true && (
+          <Button
+            size="sm"
+            variant="text"
+            icon="external"
+            data-testid="provider-quota"
+            onClick={() => {
+              void backend.providerConsoleOpen(provider.id, "quota");
+            }}>
+            {t("engines.viewQuota")}
+          </Button>
+        )}
+        {service.key.source === "user" && (
+          <Button
+            size="sm"
+            variant="text-danger"
+            icon="trash"
+            loading={busy === "delete"}
+            disabled={busy !== undefined}
+            onClick={askDeleteKey}>
+            {t("engines.deleteKey")}
+          </Button>
+        )}
+      </div>
+      {provider.quota === true && (
+        <Help data-testid="provider-quota-help">{t("engines.quotaHelp")}</Help>
+      )}
+    </>
+  );
+  const modelGroup = (
+    <Group title={t(`engines.service.${kind}`)}>
+      {choices.length > 0 && (
+        <Select
+          label={t("engines.field.model")}
+          mono
+          wrap
+          value={selectValue}
+          onChange={(value) => {
+            if (value === OTHER_MODEL) {
+              // A fresh field: the current model stays the placeholder.
+              setTyping(true);
+              setDraft({ ...draft, model: "" });
+              return;
+            }
+            setTyping(false);
+            setDraft({ ...draft, model: value });
+          }}
+          onOpen={refreshModels}
+          options={options}
+          {...(selectValue === OTHER_MODEL ? {} : autofocus("model"))}
+          data-testid="provider-model-select"
+        />
+      )}
+      {selectValue === OTHER_MODEL && (
+        <Input
+          label={t("engines.field.modelCustom")}
+          mono
+          {...autofocus("model")}
+          value={draft.model}
+          placeholder={kind === "llm" ? (service.presets[0] ?? "") : service.model}
+          onChange={(e) => {
+            setDraft({ ...draft, model: e.target.value });
+          }}
+        />
+      )}
+      <Help data-testid="provider-model-help">{modelListHelp(provider, service, t)}</Help>
+      {kind === "asr" && (
+        <AbilityHelp provider={provider.id} url={url} model={effectiveModel} previews={previews} />
+      )}
+      {choosesInterface(provider.id, kind) && (
+        // docs/dictation.md §3.7: the custom clean-up's interface, and the Responses effort.
+        <>
+          <Select
+            label={t("engines.field.api")}
+            value={draft.api ?? "chat_completions"}
+            onChange={(value) => {
+              setDraft({
+                ...draft,
+                api: value === "responses" ? "responses" : "chat_completions",
+              });
+            }}
+            options={[
+              { value: "chat_completions", label: "Chat Completions" },
+              { value: "responses", label: "Responses" },
+            ]}
+          />
+          {draft.api === "responses" && (
+            <Select
+              label={t("engines.field.reasoning")}
+              value={draft.reasoning ?? NO_EFFORT}
+              onChange={(value) => {
+                const reasoning = REASONING_EFFORTS.find((e) => e === value);
+                const next = { ...draft };
+                if (reasoning === undefined) delete next.reasoning;
+                else next.reasoning = reasoning;
+                setDraft(next);
+              }}
+              options={[
+                { value: NO_EFFORT, label: t("engines.field.reasoningNone") },
+                ...REASONING_EFFORTS.map((e: ReasoningEffort) => ({ value: e, label: e })),
+              ]}
+            />
+          )}
+          <Help data-testid="provider-api-help">
+            {t("engines.field.apiHelp")}
+            {draft.api === "responses" ? ` ${t("engines.field.reasoningHelp")}` : ""}
+          </Help>
+        </>
+      )}
+      {chat && (
+        <>
+          <Button
+            variant="text-muted"
+            size="sm"
+            className="self-start"
+            aria-expanded={chatOpen}
+            icon={chatOpen ? "chevronDown" : "chevronRight"}
+            onClick={() => setChatOpen(!chatOpen)}>
+            {t("engines.chat.advanced")}
+          </Button>
+          {chatOpen && (
+            <ChatFields
+              key={JSON.stringify([chat.baseUrl, chat.model])}
+              chat={chat}
+              onChange={(edit) => setDraft({ ...draft, chat: edit })}
+            />
+          )}
+        </>
+      )}
+    </Group>
+  );
+  const guide = <SetupGuide provider={provider} site={site} />;
+  // Without a key the way to one stands right under its field; with one, what is changed now and
+  // then comes first.
+  const keyless = provider.key === "required" && !service.key.set;
+
   return (
     // Fields and actions alike: the tests look for both inside it.
     <div className="flex min-h-0 flex-1 flex-col" data-testid="provider-form">
       <DrawerBody>
-        <Group title={t(`engines.service.${kind}`)}>
-          {choices.length > 0 && (
-            <Select
-              label={t("engines.field.model")}
-              mono
-              wrap
-              value={selectValue}
-              onChange={(value) => {
-                if (value === OTHER_MODEL) {
-                  // A fresh field: the current model stays the placeholder.
-                  setTyping(true);
-                  setDraft({ ...draft, model: "" });
-                  return;
-                }
-                setTyping(false);
-                setDraft({ ...draft, model: value });
-              }}
-              onOpen={refreshModels}
-              options={options}
-              data-testid="provider-model-select"
-            />
-          )}
-          {selectValue === OTHER_MODEL && (
-            <Input
-              label={t("engines.field.modelCustom")}
-              mono
-              value={draft.model}
-              placeholder={kind === "llm" ? (service.presets[0] ?? "") : service.model}
-              onChange={(e) => {
-                setDraft({ ...draft, model: e.target.value });
-              }}
-            />
-          )}
-          <Help data-testid="provider-model-help">{modelListHelp(provider, service, t)}</Help>
-          {kind === "asr" && (
-            <AbilityHelp
-              provider={provider.id}
-              url={url}
-              model={effectiveModel}
-              previews={previews}
-            />
-          )}
-          {choosesInterface(provider.id, kind) && (
-            // docs/dictation.md §3.7: the custom clean-up's interface, and the Responses effort.
-            <>
-              <Select
-                label={t("engines.field.api")}
-                value={draft.api ?? "chat_completions"}
-                onChange={(value) => {
-                  setDraft({
-                    ...draft,
-                    api: value === "responses" ? "responses" : "chat_completions",
-                  });
-                }}
-                options={[
-                  { value: "chat_completions", label: "Chat Completions" },
-                  { value: "responses", label: "Responses" },
-                ]}
-              />
-              {draft.api === "responses" && (
-                <Select
-                  label={t("engines.field.reasoning")}
-                  value={draft.reasoning ?? NO_EFFORT}
-                  onChange={(value) => {
-                    const reasoning = REASONING_EFFORTS.find((e) => e === value);
-                    const next = { ...draft };
-                    if (reasoning === undefined) delete next.reasoning;
-                    else next.reasoning = reasoning;
-                    setDraft(next);
-                  }}
-                  options={[
-                    { value: NO_EFFORT, label: t("engines.field.reasoningNone") },
-                    ...REASONING_EFFORTS.map((e: ReasoningEffort) => ({ value: e, label: e })),
-                  ]}
-                />
-              )}
-              <Help data-testid="provider-api-help">
-                {t("engines.field.apiHelp")}
-                {draft.api === "responses" ? ` ${t("engines.field.reasoningHelp")}` : ""}
-              </Help>
-            </>
-          )}
-          {chat && (
-            <>
-              <Button
-                variant="text-muted"
-                size="sm"
-                className="self-start"
-                aria-expanded={chatOpen}
-                icon={chatOpen ? "chevronDown" : "chevronRight"}
-                onClick={() => setChatOpen(!chatOpen)}>
-                {t("engines.chat.advanced")}
-              </Button>
-              {chatOpen && (
-                <ChatFields
-                  key={JSON.stringify([chat.baseUrl, chat.model])}
-                  chat={chat}
-                  onChange={(edit) => setDraft({ ...draft, chat: edit })}
-                />
-              )}
-            </>
-          )}
-        </Group>
-        <SetupGuide provider={provider} site={site} />
         <Group title={t("engines.detail.connection")}>
+          {provider.key === "required" && keyFields}
           {sites.length > 1 && (
             <div className="flex flex-col gap-1" data-testid="provider-site" data-site={site}>
               <span className="text-aux text-fg-muted">{t("engines.field.site")}</span>
@@ -1018,6 +1223,7 @@ function ProviderForm({
           <Input
             label={t("engines.field.baseUrl")}
             mono
+            {...autofocus("url")}
             value={draft.baseUrl}
             placeholder={service.default_base_url ?? "http://127.0.0.1:8000/v1"}
             onChange={(e) => {
@@ -1031,99 +1237,7 @@ function ProviderForm({
                   : t("engines.field.baseUrlHelpVendor")
             }
           />
-          {takesKey && (
-            <>
-              {draft.credential !== undefined ? (
-                <CredentialFields
-                  provider={provider}
-                  service={service}
-                  draft={draft.credential}
-                  onChange={(credential) => {
-                    setDraft({ ...draft, credential });
-                  }}
-                />
-              ) : (
-                <Input
-                  label={
-                    provider.key === "required"
-                      ? t("engines.field.key")
-                      : t("engines.field.keyOptional")
-                  }
-                  mono
-                  type={showKey ? "text" : "password"}
-                  autoComplete="off"
-                  value={draft.key}
-                  placeholder={
-                    service.key.set
-                      ? t("engines.field.keyPlaceholderSet")
-                      : t("engines.field.keyPlaceholderUnset")
-                  }
-                  onChange={(e) => {
-                    setDraft({ ...draft, key: e.target.value });
-                  }}
-                  help={
-                    !shared ? (
-                      t("engines.field.keyHelp")
-                    ) : service.key.set && draft.key.length === 0 ? (
-                      <span data-testid="provider-key-saved">
-                        <span className="mr-2 font-medium text-fg">
-                          {t("engines.field.keyUseSaved")}
-                        </span>
-                        {elsewhere === undefined
-                          ? t("engines.field.keyShared", { provider: name })
-                          : t("engines.field.keyUseSavedHelp", {
-                              service: t(`engines.service.${elsewhere.service}`),
-                            })}
-                      </span>
-                    ) : (
-                      t("engines.field.keyShared", { provider: name })
-                    )
-                  }
-                  trailing={
-                    <IconButton
-                      icon="eye"
-                      label={showKey ? t("engines.field.hideKey") : t("engines.field.showKey")}
-                      onClick={() => {
-                        setShowKey(!showKey);
-                      }}
-                    />
-                  }
-                />
-              )}
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-aux">
-                <span className="text-fg-subtle">{t("engines.field.keyState")}</span>
-                <LampText tone={secret.tone} size="sm">
-                  <span data-testid="provider-key-state">{secret.text}</span>
-                </LampText>
-                {provider.quota === true && (
-                  <Button
-                    size="sm"
-                    variant="text"
-                    icon="external"
-                    data-testid="provider-quota"
-                    onClick={() => {
-                      void backend.providerConsoleOpen(provider.id, "quota");
-                    }}>
-                    {t("engines.viewQuota")}
-                  </Button>
-                )}
-                {service.key.source === "user" && (
-                  <Button
-                    size="sm"
-                    variant="text-danger"
-                    icon="trash"
-                    loading={busy === "delete"}
-                    disabled={busy !== undefined}
-                    onClick={askDeleteKey}>
-                    {t("engines.deleteKey")}
-                  </Button>
-                )}
-              </div>
-              {provider.quota === true && (
-                <Help data-testid="provider-quota-help">{t("engines.quotaHelp")}</Help>
-              )}
-            </>
-          )}
+          {provider.key !== "required" && keyFields}
           <ProbePanel
             probe={probe}
             checked={provider.lists_models === false}
@@ -1136,6 +1250,9 @@ function ProviderForm({
             }}
           />
         </Group>
+        {keyless && guide}
+        {modelGroup}
+        {!keyless && guide}
       </DrawerBody>
       <DrawerFooter>
         {/* Over the buttons, where the press that caused it was: the fields may be scrolled. */}
@@ -1159,7 +1276,7 @@ function ProviderForm({
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           {action("save", service.active ? "primary" : "outline", t("engines.save"))}
           {!service.active &&
-            action("use", offersPolish ? "outline" : "primary", t("engines.setCurrent"))}
+            action("use", offersPolish ? "outline" : "primary", t("engines.saveAndUse"))}
           {offersPolish && action("use_and_polish", "primary", t("engines.setCurrentAndPolish"))}
         </div>
       </DrawerFooter>

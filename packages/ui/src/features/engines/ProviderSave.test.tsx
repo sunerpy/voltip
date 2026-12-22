@@ -16,11 +16,13 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { BackendProvider, useUiState } from "../../backend/BackendProvider";
 import { I18nProvider } from "../../i18n/I18nProvider";
-import { type FeatureConfirm, FeatureShellProvider } from "../shell";
+import { type FeatureConfirm, type FeatureShell, FeatureShellProvider } from "../shell";
 import { ProviderCards } from "./ProviderCard";
 
 const t = zhT.t;
 const GROQ = t("engines.provider.groq");
+/** The button on the message after a switch. */
+const UNDO = { label: t("engines.undo"), onClick: expect.any(Function) as () => void };
 /** All that is said of a write without an answer in time. */
 const PENDING = /^保存尚未完成，可能正在等待系统钥匙串确认。请稍后查看是否已保存。$/;
 
@@ -40,7 +42,7 @@ function Page({ kind, id }: { kind: ServiceKind; id?: ProviderId }) {
 function open(kind: ServiceKind, id: ProviderId | undefined, options: MockBackendOptions = {}) {
   const backend = new MockBackend(options);
   const invoke = vi.spyOn(backend, "invoke");
-  const notify = vi.fn<(message: string, tone?: "neutral" | "danger") => void>();
+  const notify = vi.fn<FeatureShell["notify"]>();
   const confirm = vi.fn<(request: FeatureConfirm) => void>();
   render(
     <BackendProvider backend={backend}>
@@ -74,7 +76,7 @@ describe("saving a provider's form (docs/dictation.md §3.19)", () => {
     const before = backend.peek().settings.engines;
     const fields = await form();
     await user.type(fields.getByLabelText(t("engines.field.key")), "gsk_test");
-    await user.click(fields.getByRole("button", { name: t("engines.setCurrent") }));
+    await user.click(fields.getByRole("button", { name: t("engines.saveAndUse") }));
     expect(await screen.findByTestId("provider-problem")).toHaveTextContent("密钥未保存");
     expect(screen.getByTestId("provider-problem")).toHaveTextContent("当前服务商均未更改");
     expect(backend.peek().settings.engines).toEqual(before);
@@ -85,13 +87,15 @@ describe("saving a provider's form (docs/dictation.md §3.19)", () => {
     act(() => {
       backend.simulateKeyStoreFailure(null);
     });
-    await user.click(fields.getByRole("button", { name: t("engines.setCurrent") }));
+    await user.click(fields.getByRole("button", { name: t("engines.saveAndUse") }));
     await waitFor(() => {
       expect(screen.queryByTestId("provider-form")).toBeNull();
     });
     expect(backend.peek().settings.engines.llm_provider).toBe("groq");
     expect(notify).toHaveBeenLastCalledWith(
       `${t("engines.used", { provider: GROQ })}${t("engines.savedKey")}`,
+      "neutral",
+      UNDO,
     );
     backend.destroy();
   });
@@ -115,7 +119,7 @@ describe("saving a provider's form (docs/dictation.md §3.19)", () => {
     );
     const fields = await form();
     await user.type(fields.getByLabelText(t("engines.field.key")), "gsk_test");
-    const use = fields.getByRole("button", { name: t("engines.setCurrent") });
+    const use = fields.getByRole("button", { name: t("engines.saveAndUse") });
     await user.click(use);
     // In progress: it says so, takes no second press, and nothing is reported.
     expect(use).toHaveTextContent(t("engines.saving"));
@@ -147,7 +151,7 @@ describe("saving a provider's form (docs/dictation.md §3.19)", () => {
     const { backend, notify } = open("llm", "groq", { settingsFailure: MOCK_SETTINGS_FAILURE });
     const fields = await form();
     await user.type(fields.getByLabelText(t("engines.field.key")), "gsk_test");
-    await user.click(fields.getByRole("button", { name: t("engines.setCurrent") }));
+    await user.click(fields.getByRole("button", { name: t("engines.saveAndUse") }));
     expect(await screen.findByTestId("provider-problem")).toHaveTextContent(
       "密钥已保存，但设置未保存",
     );
@@ -158,9 +162,13 @@ describe("saving a provider's form (docs/dictation.md §3.19)", () => {
     act(() => {
       backend.simulateSettingsFailure(null);
     });
-    await user.click(fields.getByRole("button", { name: t("engines.setCurrent") }));
+    await user.click(fields.getByRole("button", { name: t("engines.saveAndUse") }));
     await waitFor(() => {
-      expect(notify).toHaveBeenLastCalledWith(t("engines.used", { provider: GROQ }));
+      expect(notify).toHaveBeenLastCalledWith(
+        t("engines.used", { provider: GROQ }),
+        "neutral",
+        UNDO,
+      );
     });
     backend.destroy();
   });
@@ -172,7 +180,7 @@ describe("saving a provider's form (docs/dictation.md §3.19)", () => {
     const { backend, invoke, notify } = open("llm", "groq", { unanswered: "provider_key_set" });
     const fields = await form();
     await user.type(fields.getByLabelText(t("engines.field.key")), "gsk_test");
-    await user.click(fields.getByRole("button", { name: t("engines.setCurrent") }));
+    await user.click(fields.getByRole("button", { name: t("engines.saveAndUse") }));
     expect(await screen.findByTestId("provider-problem")).toHaveTextContent(PENDING);
     expect(fields.getByLabelText(t("engines.field.key"))).toHaveValue("gsk_test");
     expect(written(invoke)).toEqual(["provider_key_set"]);
@@ -180,7 +188,7 @@ describe("saving a provider's form (docs/dictation.md §3.19)", () => {
     act(() => {
       backend.simulateUnanswered(null);
     });
-    await user.click(fields.getByRole("button", { name: t("engines.setCurrent") }));
+    await user.click(fields.getByRole("button", { name: t("engines.saveAndUse") }));
     await waitFor(() => {
       expect(screen.queryByTestId("provider-form")).toBeNull();
     });
@@ -243,7 +251,7 @@ describe("saving a provider's form (docs/dictation.md §3.19)", () => {
       providerKeys: [{ provider: "groq", kind: "llm" }],
     });
     const fields = await form();
-    expect(fields.getByRole("button", { name: t("engines.setCurrent") })).toBeEnabled();
+    expect(fields.getByRole("button", { name: t("engines.saveAndUse") })).toBeEnabled();
     await user.click(fields.getByRole("button", { name: t("engines.setCurrentAndPolish") }));
     await waitFor(() => {
       expect(screen.queryByTestId("provider-form")).toBeNull();
@@ -260,7 +268,7 @@ describe("saving a provider's form (docs/dictation.md §3.19)", () => {
       within(screen.getByTestId("provider-llm-openai")).getByRole("button", { name: "OpenAI" }),
     );
     const other = await form();
-    expect(other.getByRole("button", { name: t("engines.setCurrent") })).toBeInTheDocument();
+    expect(other.getByRole("button", { name: t("engines.saveAndUse") })).toBeInTheDocument();
     expect(other.queryByRole("button", { name: t("engines.setCurrentAndPolish") })).toBeNull();
     backend.destroy();
   });
@@ -270,7 +278,7 @@ describe("saving a provider's form (docs/dictation.md §3.19)", () => {
     const settings = { engines: { ...defaultEngineSettings(), refine_enabled: false } };
     const providerKeys = [{ provider: "groq", kind: "llm" } as const];
     const first = open("llm", "groq", { settings, providerKeys });
-    await user.click((await form()).getByRole("button", { name: t("engines.setCurrent") }));
+    await user.click((await form()).getByRole("button", { name: t("engines.saveAndUse") }));
     await waitFor(() => {
       expect(first.backend.peek().settings.engines.llm_provider).toBe("groq");
     });
@@ -367,7 +375,10 @@ describe("saving a provider's form (docs/dictation.md §3.19)", () => {
 
   it("a card's 设为当前 reports the switch once it is written, or why it was not", async () => {
     const user = userEvent.setup();
-    const { backend, notify } = open("llm", undefined, { settingsFailure: MOCK_SETTINGS_FAILURE });
+    const { backend, notify } = open("llm", undefined, {
+      settingsFailure: MOCK_SETTINGS_FAILURE,
+      providerKeys: [{ provider: "groq", kind: "llm" }],
+    });
     const card = within(await screen.findByTestId("provider-llm-groq"));
     await user.click(card.getByRole("button", { name: t("engines.setCurrent") }));
     await waitFor(() => {
@@ -379,7 +390,11 @@ describe("saving a provider's form (docs/dictation.md §3.19)", () => {
     });
     await user.click(card.getByRole("button", { name: t("engines.setCurrent") }));
     await waitFor(() => {
-      expect(notify).toHaveBeenLastCalledWith(t("engines.used", { provider: GROQ }));
+      expect(notify).toHaveBeenLastCalledWith(
+        t("engines.used", { provider: GROQ }),
+        "neutral",
+        UNDO,
+      );
     });
     backend.destroy();
   });

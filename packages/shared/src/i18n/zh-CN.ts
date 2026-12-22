@@ -2026,9 +2026,22 @@ export const zhCN = {
     setCurrent: "设为当前",
     /** A provider's form while the AI polish is off: both at once (docs/dictation.md §3.19). */
     setCurrentAndPolish: "设为当前并开启润色",
-    isCurrent: "当前使用",
+    /** A form's action for a provider not in use yet: what was typed is saved first. */
+    saveAndUse: "保存并设为当前",
+    /** On the message after a switch: back to the provider before it. */
+    undo: "撤销",
+    /** On a card that cannot be switched to yet: what to fill in, which opens the form on it. */
+    fill: {
+      key: "填写密钥",
+      url: "填写接口地址",
+      model: "选择模型",
+      local_model: "下载模型",
+    },
+    /** A provider nothing was ever filled in for, and the heading over those. */
+    notSetUp: "未配置",
+    moreProviders: "更多服务商",
     useTitle: "用{provider}做{service}",
-    used: "已切换到{provider}",
+    used: "已切换到 {provider}",
     service: { asr: "语音识别", llm: "AI 润色" },
     /** Under a card's name when the provider has no address to show. */
     tagline: {
@@ -2174,8 +2187,8 @@ export const zhCN = {
       model: "模型",
       modelOther: "其他模型…",
       modelCustom: "模型 ID",
-      modelHelp: "从列表里选。保存密钥后，列表会包含服务商提供的全部可用模型。",
-      modelHelpKeyless: "从列表里选。能连接到这个服务时，列表会包含它提供的全部可用模型。",
+      modelHelp: "请从列表中选择。保存密钥后，列表会包含服务商提供的全部可用模型。",
+      modelHelpKeyless: "请从列表中选择。能连接到这个服务时，列表会包含它提供的全部可用模型。",
       /** docs/dictation.md §3.15: a vendor that publishes no model list. */
       modelHelpPresets:
         "这个服务商不提供模型清单，列表里是建议的模型；也可以选「其他模型…」填写模型 ID。",
@@ -2249,97 +2262,97 @@ export const zhCN = {
       steps: {
         openai: {
           s1: "登录 OpenAI Platform，在「Billing」中添加余额：API 按用量计费。",
-          s2: "在「API keys」页面创建密钥，填到下方。",
+          s2: "在「API keys」页面创建密钥，填到「API 密钥」中。",
         },
         groq: {
           s1: "登录 GroqCloud 控制台，免费套餐即可使用。",
-          s2: "在「API Keys」页面创建密钥，填到下方。",
+          s2: "在「API Keys」页面创建密钥，填到「API 密钥」中。",
         },
         google: {
           s1: "用 Google 账号登录 Google AI Studio，并接受服务条款。",
-          s2: "在「API Keys」页面复制或创建密钥，填到下方。",
+          s2: "在「API Keys」页面复制或创建密钥，填到「API 密钥」中。",
         },
         xai: {
           s1: "注册 xAI 账号，在控制台的「Billing」页面购买额度：没有额度时密钥会被拒绝。",
-          s2: "在「API Keys」页面创建密钥，填到下方。",
+          s2: "在「API Keys」页面创建密钥，填到「API 密钥」中。",
         },
         mistral: {
           s1: "注册 Mistral AI 账号并登录 Studio。",
-          s2: "在个人资料的「API Keys」中创建密钥，填到下方。",
+          s2: "在个人资料的「API Keys」中创建密钥，填到「API 密钥」中。",
         },
         siliconflow: {
           s1: "登录硅基流动，在「实名认证」中完成认证：认证后才能使用全部免费模型和充值。",
-          s2: "在「API 密钥」页面选择「新建 API 密钥」，填到下方。",
+          s2: "在「API 密钥」页面选择「新建 API 密钥」，填到「API 密钥」中。",
         },
         aliyun: {
           s1: "完成阿里云实名认证后，打开华北2（北京）地域的百炼控制台，同意服务协议即开通百炼并获得免费额度。",
           s2: "语音识别模型还需要在百炼的业务空间中开通权限后才能调用。",
-          s3: "在「API Key」页面创建 API Key，填到下方；各地域的 API Key 不通用。",
+          s3: "在「API Key」页面创建 API Key，填到「API 密钥」中；各地域的 API Key 不通用。",
         },
         volcengine_speech: {
           s1: "注册火山引擎账号并完成实名认证，在豆包语音控制台的「开通管理」中开通流式语音识别模型。",
-          s2: "在「API Key 管理」中创建 API Key，填到下方；使用旧版控制台时，在「凭据类型」中改选 App ID 与 Access Token。",
+          s2: "在「API Key 管理」中创建 API Key，填到对应的输入框；使用旧版控制台时，在「凭据类型」中改选 App ID 与 Access Token。",
           s3: "模型选择与已开通的服务一致的资源 ID。",
         },
         tencent: {
           s1: "在语音识别控制台完成实名认证，勾选用户协议后选择「立即开通」，开通后每月有免费额度。",
           s2: "在「API 密钥管理」中新建密钥，复制 SecretId 和 SecretKey。",
-          s3: "在「账号中心」复制 APPID，三项一并填到下方。",
+          s3: "在「账号中心」复制 APPID，三项一并填到对应的输入框。",
         },
         iflytek: {
           s1: "登录讯飞开放平台，在「我的应用」中创建应用。",
-          s2: "在语音听写的服务页复制 APPID、APIKey 和 APISecret，填到下方。",
+          s2: "在语音听写的服务页复制 APPID、APIKey 和 APISecret，填到对应的输入框。",
         },
         iflytek_rtasr: {
           s1: "在实时语音转写的产品页领取「实时语音转写标准版」的免费试用包；大模型版的套餐在这里不能使用。",
           s2: "在「我的应用」中打开应用，进入实时语音转写的服务页。",
-          s3: "复制 APPID 和这项服务的 APIKey，填到下方；它与语音听写的 APIKey 不同。",
+          s3: "复制 APPID 和这项服务的 APIKey，填到对应的输入框；它与语音听写的 APIKey 不同。",
         },
         baidu: {
           s1: "注册百度智能云账号并完成实名认证，打开语音技术控制台，免费测试资源随后自动发放。",
           s2: "在左侧「应用列表」中选择「创建应用」。",
-          s3: "复制应用的 AppID 和 API Key，填到下方。",
+          s3: "复制应用的 AppID 和 API Key，填到对应的输入框。",
         },
         stepfun: {
           s1: "在阶跃星辰开放平台注册，中国站和国际站的账号不通用；中国站需要先完成实名认证。",
-          s2: "在「接口密钥」页面创建 API Key，填到下方，并在「站点」中选择注册的站点。",
+          s2: "在「接口密钥」页面创建 API Key，填到「API 密钥」中，并在「站点」中选择注册的站点。",
         },
         deepseek: {
           s1: "登录 DeepSeek 开放平台，在「充值」页面充值：余额不足时请求会被拒绝。",
-          s2: "在「API keys」页面创建 API key，填到下方。",
+          s2: "在「API keys」页面创建 API key，填到「API 密钥」中。",
         },
         kimi: {
           s1: "在 Kimi 开放平台注册，中国站和国际站的账号与余额不通用。",
           s2: "推荐的 K3.1 Pro 模型需要先充值：中国站最低 10 元，国际站最低 1 美元。",
-          s3: "在「API Keys」页面创建 API Key，填到下方，并在「站点」中选择注册的站点。",
+          s3: "在「API Keys」页面创建 API Key，填到「API 密钥」中，并在「站点」中选择注册的站点。",
         },
         glm: {
           s1: "在智谱开放平台（中国站）或 Z.ai（国际站）注册，两个站点的账号和密钥不通用。",
           s2: "在「API Keys」中创建标准 API Key；Coding Plan 套餐的密钥与它不通用。",
-          s3: "把密钥填到下方，并在「站点」中选择注册的站点。",
+          s3: "把密钥填到「API 密钥」中，并在「站点」中选择注册的站点。",
         },
         volcengine: {
           s1: "在火山方舟控制台的「开通管理」中开通要使用的模型。",
-          s2: "在「API Key 管理」中创建 API Key，填到下方；豆包语音的凭据在这里不能使用。",
+          s2: "在「API Key 管理」中创建 API Key，填到「API 密钥」中；豆包语音的凭据在这里不能使用。",
         },
         hunyuan: {
           s1: "完成腾讯云实名认证后登录 TokenHub 控制台，按提示开通服务。",
           s2: "在「启用管理」中启用要使用的模型，可以领取免费资源；免费额度用完后需要开启按量付费。",
-          s3: "在「API Key 管理」中选择地域「广州」并创建 API Key，填到下方。",
+          s3: "在「API Key 管理」中选择地域「广州」并创建 API Key，填到「API 密钥」中。",
         },
         mimo: {
           s1: "用小米账号登录 Xiaomi MiMo 开放平台；中国大陆的账号需要先完成实名认证才能充值。",
           s2: "在「账户余额」中充值：余额不足时请求会被拒绝。",
-          s3: "在「API Keys」中创建 API Key，填到下方。",
+          s3: "在「API Keys」中创建 API Key，填到「API 密钥」中。",
         },
         openrouter: {
           s1: "注册 OpenRouter 账号，在「Credits」页面充值；免费模型每天可请求 50 次。",
-          s2: "在「Keys」页面创建密钥（可以设置额度上限），填到下方。",
+          s2: "在「Keys」页面创建密钥（可以设置额度上限），填到「API 密钥」中。",
         },
         ollama: {
           s1: "下载并安装 Ollama，保持它在这台电脑上运行。",
           s2: "在终端运行「ollama pull 模型名称」，下载要使用的模型。",
-          s3: "接口地址留空即使用这台电脑上的 Ollama，然后在下方选择模型。",
+          s3: "接口地址留空即使用这台电脑上的 Ollama，然后选择模型。",
         },
         custom: {
           s1: "填写 OpenAI 兼容接口的地址，例如 http://127.0.0.1:8000/v1。",
@@ -2355,7 +2368,7 @@ export const zhCN = {
     /** What a provider's form says once both writes ended (docs/dictation.md §3.19): the key goes
      *  first, the settings second, and the provider is switched with the settings. */
     saveResult: {
-      usedAndPolish: "已切换到{provider}，并开启 AI 润色",
+      usedAndPolish: "已切换到 {provider}，并开启 AI 润色",
       keyFailed: "密钥未保存：{reason}。设置和当前服务商均未更改。",
       settingsFailed: "设置未保存：{reason}。当前服务商未更改。",
       keyOnly: "密钥已保存，但设置未保存：{reason}。当前服务商未更改，可以重试。",

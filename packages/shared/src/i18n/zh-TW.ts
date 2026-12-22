@@ -2014,9 +2014,18 @@ export const zhTW: Messages = {
     setCurrent: "設為目前",
     /** A provider's form while the AI polish is off: both at once (docs/dictation.md §3.19). */
     setCurrentAndPolish: "設為目前並開啟潤飾",
-    isCurrent: "目前使用",
+    saveAndUse: "儲存並設為目前",
+    undo: "撤銷",
+    fill: {
+      key: "填寫金鑰",
+      url: "填寫介面位址",
+      model: "選擇模型",
+      local_model: "下載模型",
+    },
+    notSetUp: "未設定",
+    moreProviders: "更多服務商",
     useTitle: "用{provider}做{service}",
-    used: "已切換到{provider}",
+    used: "已切換到 {provider}",
     service: { asr: "語音辨識", llm: "AI 潤飾" },
     /** Under a card's name when the provider has no address to show. */
     tagline: {
@@ -2163,8 +2172,8 @@ export const zhTW: Messages = {
       model: "模型",
       modelOther: "其他模型…",
       modelCustom: "模型 ID",
-      modelHelp: "從清單裡選。儲存金鑰後，清單會包含服務商提供的全部可用模型。",
-      modelHelpKeyless: "從清單裡選。能連線到這個服務時，清單會包含它提供的全部可用模型。",
+      modelHelp: "請從清單中選擇。儲存金鑰後，清單會包含服務商提供的全部可用模型。",
+      modelHelpKeyless: "請從清單中選擇。能連線到這個服務時，清單會包含它提供的全部可用模型。",
       /** docs/dictation.md §3.15: a vendor that publishes no model list. */
       modelHelpPresets:
         "這個服務商不提供模型清單，清單裡是建議的模型；也可以選「其他模型…」填寫模型 ID。",
@@ -2237,97 +2246,97 @@ export const zhTW: Messages = {
       steps: {
         openai: {
           s1: "登入 OpenAI Platform，在「Billing」中加值：API 按用量計費。",
-          s2: "在「API keys」頁面建立金鑰，填到下方。",
+          s2: "在「API keys」頁面建立金鑰，填到「API 金鑰」中。",
         },
         groq: {
           s1: "登入 GroqCloud 控制台，免費方案即可使用。",
-          s2: "在「API Keys」頁面建立金鑰，填到下方。",
+          s2: "在「API Keys」頁面建立金鑰，填到「API 金鑰」中。",
         },
         google: {
           s1: "用 Google 帳號登入 Google AI Studio，並接受服務條款。",
-          s2: "在「API Keys」頁面複製或建立金鑰，填到下方。",
+          s2: "在「API Keys」頁面複製或建立金鑰，填到「API 金鑰」中。",
         },
         xai: {
           s1: "註冊 xAI 帳號，在控制台的「Billing」頁面購買額度：沒有額度時金鑰會被拒絕。",
-          s2: "在「API Keys」頁面建立金鑰，填到下方。",
+          s2: "在「API Keys」頁面建立金鑰，填到「API 金鑰」中。",
         },
         mistral: {
           s1: "註冊 Mistral AI 帳號並登入 Studio。",
-          s2: "在個人資料的「API Keys」中建立金鑰，填到下方。",
+          s2: "在個人資料的「API Keys」中建立金鑰，填到「API 金鑰」中。",
         },
         siliconflow: {
           s1: "登入硅基流動，在「實名認證」中完成認證：認證後才能使用全部免費模型和儲值。",
-          s2: "在「API 金鑰」頁面選擇「新增 API 金鑰」，填到下方。",
+          s2: "在「API 金鑰」頁面選擇「新增 API 金鑰」，填到「API 金鑰」中。",
         },
         aliyun: {
           s1: "完成阿里雲實名認證後，開啟華北2（北京）地域的百鍊控制台，同意服務協議即啟用百鍊並獲得免費額度。",
           s2: "語音辨識模型還需要在百鍊的業務空間中啟用權限後才能呼叫。",
-          s3: "在「API Key」頁面建立 API Key，填到下方；各地域的 API Key 不通用。",
+          s3: "在「API Key」頁面建立 API Key，填到「API 金鑰」中；各地域的 API Key 不通用。",
         },
         volcengine_speech: {
           s1: "註冊火山引擎帳號並完成實名認證，在豆包語音控制台的「啟用管理」中啟用串流語音辨識模型。",
-          s2: "在「API Key 管理」中建立 API Key，填到下方；使用舊版控制台時，在「認證資訊類型」中改選 App ID 與 Access Token。",
+          s2: "在「API Key 管理」中建立 API Key，填到對應的輸入框；使用舊版控制台時，在「認證資訊類型」中改選 App ID 與 Access Token。",
           s3: "模型選擇與已啟用的服務一致的資源 ID。",
         },
         tencent: {
           s1: "在語音辨識控制台完成實名認證，勾選使用者協議後選擇「立即啟用」，啟用後每月有免費額度。",
           s2: "在「API 金鑰管理」中新增金鑰，複製 SecretId 和 SecretKey。",
-          s3: "在「帳號中心」複製 APPID，三項一併填到下方。",
+          s3: "在「帳號中心」複製 APPID，三項一併填到對應的輸入框。",
         },
         iflytek: {
           s1: "登入訊飛開放平台，在「我的應用程式」中建立應用程式。",
-          s2: "在語音聽寫的服務頁複製 APPID、APIKey 和 APISecret，填到下方。",
+          s2: "在語音聽寫的服務頁複製 APPID、APIKey 和 APISecret，填到對應的輸入框。",
         },
         iflytek_rtasr: {
           s1: "在即時語音轉寫的產品頁領取「即時語音轉寫標準版」的免費試用包；大型模型版的方案在這裡不能使用。",
           s2: "在「我的應用程式」中開啟應用程式，進入即時語音轉寫的服務頁。",
-          s3: "複製 APPID 和這項服務的 APIKey，填到下方；它與語音聽寫的 APIKey 不同。",
+          s3: "複製 APPID 和這項服務的 APIKey，填到對應的輸入框；它與語音聽寫的 APIKey 不同。",
         },
         baidu: {
           s1: "註冊百度智慧雲帳號並完成實名認證，開啟語音技術控制台，免費測試資源隨後自動發放。",
           s2: "在左側「應用程式清單」中選擇「建立應用程式」。",
-          s3: "複製應用程式的 AppID 和 API Key，填到下方。",
+          s3: "複製應用程式的 AppID 和 API Key，填到對應的輸入框。",
         },
         stepfun: {
           s1: "在階躍星辰開放平台註冊，中國站和國際站的帳號不通用；中國站需要先完成實名認證。",
-          s2: "在「介面金鑰」頁面建立 API Key，填到下方，並在「站點」中選擇註冊的站點。",
+          s2: "在「介面金鑰」頁面建立 API Key，填到「API 金鑰」中，並在「站點」中選擇註冊的站點。",
         },
         deepseek: {
           s1: "登入 DeepSeek 開放平台，在「充值」頁面儲值：餘額不足時請求會被拒絕。",
-          s2: "在「API keys」頁面建立 API key，填到下方。",
+          s2: "在「API keys」頁面建立 API key，填到「API 金鑰」中。",
         },
         kimi: {
           s1: "在 Kimi 開放平台註冊，中國站和國際站的帳號與餘額不通用。",
           s2: "推薦的 K3.1 Pro 模型需要先儲值：中國站最低 10 元，國際站最低 1 美元。",
-          s3: "在「API Keys」頁面建立 API Key，填到下方，並在「站點」中選擇註冊的站點。",
+          s3: "在「API Keys」頁面建立 API Key，填到「API 金鑰」中，並在「站點」中選擇註冊的站點。",
         },
         glm: {
           s1: "在智譜開放平台（中國站）或 Z.ai（國際站）註冊，兩個站點的帳號和金鑰不通用。",
           s2: "在「API Keys」中建立標準 API Key；Coding Plan 方案的金鑰與它不通用。",
-          s3: "把金鑰填到下方，並在「站點」中選擇註冊的站點。",
+          s3: "把金鑰填到「API 金鑰」中，並在「站點」中選擇註冊的站點。",
         },
         volcengine: {
           s1: "在火山方舟控制台的「啟用管理」中啟用要使用的模型。",
-          s2: "在「API Key 管理」中建立 API Key，填到下方；豆包語音的認證資訊在這裡不能使用。",
+          s2: "在「API Key 管理」中建立 API Key，填到「API 金鑰」中；豆包語音的認證資訊在這裡不能使用。",
         },
         hunyuan: {
           s1: "完成騰訊雲實名認證後登入 TokenHub 控制台，按提示啟用服務。",
           s2: "在「啟用管理」中啟用要使用的模型，可以領取免費資源；免費額度用完後需要開啟按量付費。",
-          s3: "在「API Key 管理」中選擇地域「廣州」並建立 API Key，填到下方。",
+          s3: "在「API Key 管理」中選擇地域「廣州」並建立 API Key，填到「API 金鑰」中。",
         },
         mimo: {
           s1: "用小米帳號登入 Xiaomi MiMo 開放平台；中國大陸的帳號需要先完成實名認證才能儲值。",
           s2: "在「帳戶餘額」中儲值：餘額不足時請求會被拒絕。",
-          s3: "在「API Keys」中建立 API Key，填到下方。",
+          s3: "在「API Keys」中建立 API Key，填到「API 金鑰」中。",
         },
         openrouter: {
           s1: "註冊 OpenRouter 帳號，在「Credits」頁面儲值；免費模型每天可請求 50 次。",
-          s2: "在「Keys」頁面建立金鑰（可以設定額度上限），填到下方。",
+          s2: "在「Keys」頁面建立金鑰（可以設定額度上限），填到「API 金鑰」中。",
         },
         ollama: {
           s1: "下載並安裝 Ollama，保持它在這台電腦上執行。",
           s2: "在終端機執行「ollama pull 模型名稱」，下載要使用的模型。",
-          s3: "介面位址留空即使用這台電腦上的 Ollama，然後在下方選擇模型。",
+          s3: "介面位址留空即使用這台電腦上的 Ollama，然後選擇模型。",
         },
         custom: {
           s1: "填寫 OpenAI 相容介面的位址，例如 http://127.0.0.1:8000/v1。",
@@ -2343,7 +2352,7 @@ export const zhTW: Messages = {
     /** What a provider's form says once both writes ended (docs/dictation.md §3.19): the key goes
      *  first, the settings second, and the provider is switched with the settings. */
     saveResult: {
-      usedAndPolish: "已切換到{provider}，並開啟 AI 潤飾",
+      usedAndPolish: "已切換到 {provider}，並開啟 AI 潤飾",
       keyFailed: "金鑰未儲存：{reason}。設定和目前的服務商均未變更。",
       settingsFailed: "設定未儲存：{reason}。目前的服務商未變更。",
       keyOnly: "金鑰已儲存，但設定未儲存：{reason}。目前的服務商未變更，可以重試。",

@@ -10,6 +10,7 @@ import {
   MOCK_ASR_MS,
   MOCK_DICTATION_TEXT,
   MOCK_ENGINE_BUILTIN,
+  MOCK_MODEL_CATALOGUE,
   MOCK_MODEL_FILE,
   MOCK_REFINE_MS,
   MOCK_MODEL_TICK_MS,
@@ -219,14 +220,16 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
     }
   });
 
-  it("lists the recognition providers as cards in catalogue order, the one in use tinted and marked 使用中", async () => {
+  it("lists the recognition providers as cards in catalogue order, those never set up under 更多服务商, the one in use tinted and marked 使用中", async () => {
     const user = userEvent.setup();
     renderApp({ path: "/speech" });
     const list = await screen.findByRole("list", { name: "语音识别服务商" });
-    const cards = within(list).getAllByRole("article");
-    expect(cards.map((c) => c.getAttribute("aria-label"))).toEqual([
-      "内置服务",
-      "本机",
+    const names = (cards: HTMLElement[]) => cards.map((c) => c.getAttribute("aria-label"));
+    expect(names(within(list).getAllByRole("article"))).toEqual(["内置服务", "本机"]);
+    expect(screen.getByRole("heading", { name: "更多服务商" })).toBeInTheDocument();
+    expect(
+      names(within(screen.getByRole("list", { name: "更多服务商" })).getAllByRole("article")),
+    ).toEqual([
       "OpenAI",
       "Groq",
       "xAI Grok",
@@ -246,13 +249,14 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
     const builtin = providerCard("asr", "builtin");
     expect(builtin).toHaveAttribute("data-selected", "true");
     expect(within(builtin).getByText("使用中")).toBeInTheDocument();
-    expect(within(builtin).getByText("当前使用")).toBeInTheDocument();
+    // Once: the badge says it, the card's foot does not repeat it.
+    expect(within(builtin).queryByText("当前使用")).toBeNull();
     expect(within(builtin).queryByRole("button", { name: "设为当前" })).toBeNull();
     expect(within(builtin).getByText("随应用提供，无需密钥")).toBeInTheDocument();
-    // Vendors without a key say so, under the host their requests go to; nothing is open until a
-    // card is clicked.
+    // A vendor nobody set up says so quietly, under the host its requests would go to; nothing is
+    // open until a card is clicked.
     const groq = providerCard("asr", "groq");
-    expect(within(groq).getByText("缺少密钥")).toBeInTheDocument();
+    expect(within(groq).getByText("未配置")).toHaveAttribute("data-tone", "muted");
     expect(within(groq).getByText("api.groq.com")).toBeInTheDocument();
     expect(within(groq).getByText("whisper-large-v3-turbo")).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -477,24 +481,15 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
     const user = userEvent.setup();
     const { backend } = renderApp({ path: "/speech" });
     await screen.findByTestId("provider-asr-groq");
-    await user.click(within(providerCard("asr", "groq")).getByRole("button", { name: "设为当前" }));
-    await waitFor(() => {
-      expect(backend.peek().settings.engines).toEqual({
-        ...defaultEngineSettings(),
-        asr_provider: "groq",
-      });
-    });
-    expect(await screen.findByText("已切换到Groq")).toBeInTheDocument();
-    expect(engineReady(backend.peek().engines)).toBe(false);
-    expect(screen.getByTestId("current-asr")).toHaveTextContent(
-      "当前：Groq · whisper-large-v3-turbo",
-    );
-    const groq = providerCard("asr", "groq");
-    expect(groq).toHaveAttribute("data-selected", "true");
-    let detail = await openCard(user, "asr", "groq");
+    // Without its key the card leads to the key field; nothing is switched.
+    await user.click(within(providerCard("asr", "groq")).getByRole("button", { name: "填写密钥" }));
+    let detail = await screen.findByTestId("provider-asr-groq-detail");
+    expect(backend.peek().settings.engines).toEqual(defaultEngineSettings());
+    expect(engineReady(backend.peek().engines)).toBe(true);
     let form = within(detail).getByTestId("provider-form");
     // The key field opens empty and stays a password field; saving without a key is refused.
     let key = within(form).getByLabelText("API 密钥");
+    expect(key).toHaveFocus();
     expect(key).toHaveValue("");
     expect(key).toHaveAttribute("type", "password");
     expect(key).toHaveAttribute("placeholder", "尚未设置");
@@ -505,12 +500,32 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
     await user.click(within(form).getByRole("button", { name: "显示密钥" }));
     expect(key).toHaveAttribute("type", "text");
     await user.click(within(form).getByRole("button", { name: "保存" }));
-    await waitFor(() => {
-      expect(engineReady(backend.peek().engines)).toBe(true);
-    });
     expect(await screen.findByText(/已保存 · Groq · 密钥已写入系统钥匙串/)).toBeInTheDocument();
-    // Written: the drawer closed; opened again, it holds the saved state.
+    // Written: the drawer closed. The card can be switched to now, and the message takes it back.
     expect(screen.queryByTestId("provider-form")).toBeNull();
+    const switchTo = async () => {
+      await user.click(
+        within(providerCard("asr", "groq")).getByRole("button", { name: "设为当前" }),
+      );
+      expect(await screen.findByText("已切换到 Groq")).toBeInTheDocument();
+      expect(backend.peek().settings.engines).toEqual({
+        ...defaultEngineSettings(),
+        asr_provider: "groq",
+      });
+    };
+    await switchTo();
+    await user.click(screen.getByRole("button", { name: "撤销" }));
+    await waitFor(() => {
+      expect(backend.peek().settings.engines.asr_provider).toBe("builtin");
+    });
+    await switchTo();
+    expect(engineReady(backend.peek().engines)).toBe(true);
+    expect(screen.getByTestId("current-asr")).toHaveTextContent(
+      "当前：Groq · whisper-large-v3-turbo",
+    );
+    const groq = providerCard("asr", "groq");
+    expect(groq).toHaveAttribute("data-selected", "true");
+    // Opened again, the drawer holds the saved state.
     detail = await openCard(user, "asr", "groq");
     form = within(detail).getByTestId("provider-form");
     key = within(form).getByLabelText("API 密钥");
@@ -622,9 +637,10 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
     const user = userEvent.setup();
     const { backend } = renderApp({ path: "/speech" });
     const detail = await openCard(user, "asr", "custom");
-    const card = providerCard("asr", "custom");
-    expect(within(card).getByText("缺少接口地址")).toBeInTheDocument();
-    expect(within(card).getByText("OpenAI 兼容接口")).toBeInTheDocument();
+    const card = () => providerCard("asr", "custom");
+    expect(within(card()).getByText("未配置")).toBeInTheDocument();
+    expect(within(card()).getByRole("button", { name: "填写接口地址" })).toBeInTheDocument();
+    expect(within(card()).getByText("OpenAI 兼容接口")).toBeInTheDocument();
     const form = within(detail).getByTestId("provider-form");
     expect(within(form).getByLabelText("API 密钥（可选）")).toBeInTheDocument();
     expect(within(form).queryByRole("button", { name: "获取密钥" })).toBeNull();
@@ -648,15 +664,15 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
         asr_url: "http://192.168.1.20:8000/v1",
       });
     });
-    expect(within(card).getByText("就绪")).toBeInTheDocument();
+    expect(within(card()).getByText("就绪")).toBeInTheDocument();
     // The card names the address now, by its host.
-    expect(within(card).getByText("192.168.1.20:8000")).toBeInTheDocument();
+    expect(within(card()).getByText("192.168.1.20:8000")).toBeInTheDocument();
     // 设为当前 in the drawer saves what it holds and switches; the drawer closes.
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).toBeNull();
     });
     const again = await openCard(user, "asr", "custom");
-    await user.click(within(again).getByRole("button", { name: "设为当前" }));
+    await user.click(within(again).getByRole("button", { name: "保存并设为当前" }));
     await waitFor(() => {
       expect(backend.peek().engines.asr_provider).toBe("custom");
     });
@@ -675,12 +691,8 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
     const user = userEvent.setup();
     const { backend } = renderApp({ path: "/speech" });
     await openTab(user, "AI 模型");
-    const list = await screen.findByRole("list", { name: "AI 润色服务商" });
-    expect(
-      within(list)
-        .getAllByRole("article")
-        .map((c) => c.getAttribute("aria-label")),
-    ).toEqual([
+    await screen.findByRole("list", { name: "AI 润色服务商" });
+    expect(screen.getAllByRole("article").map((c) => c.getAttribute("aria-label"))).toEqual([
       "内置服务",
       "OpenAI",
       "Groq",
@@ -705,7 +717,7 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
     // Ollama: no key at all, but a model must be chosen.
     const detail = await openCard(user, "llm", "ollama");
     const ollama = providerCard("llm", "ollama");
-    expect(within(ollama).getByText("未选择模型")).toBeInTheDocument();
+    expect(within(ollama).getByText("未配置")).toBeInTheDocument();
     expect(within(ollama).getByText("127.0.0.1:11434")).toBeInTheDocument();
     expect(within(detail).queryByLabelText(/API 密钥/)).toBeNull();
     await user.keyboard("{Escape}");
@@ -722,12 +734,15 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
     await openTab(user, "AI 模型");
     expect(screen.getByTestId("ai-polish-link")).toHaveTextContent("AI 润色 关");
     await user.click(
-      within(providerCard("llm", "deepseek")).getByRole("button", { name: "设为当前" }),
+      within(providerCard("llm", "deepseek")).getByRole("button", { name: "填写密钥" }),
     );
+    const deepseek = within(await screen.findByTestId("provider-llm-deepseek-detail"));
+    await user.type(deepseek.getByLabelText("API 密钥"), "sk-test");
+    await user.click(deepseek.getByRole("button", { name: "保存并设为当前" }));
     await waitFor(() => {
       expect(backend.peek().settings.engines.llm_provider).toBe("deepseek");
     });
-    expect(backend.peek().engines.refine_issue).toBe("key_missing");
+    expect(backend.peek().engines.refine_issue).toBeUndefined();
     // The title bar's AI 润色 switch follows the same core state.
     expect(screen.getByTestId("polish-toggle")).toHaveAttribute("aria-pressed", "false");
   });
@@ -792,7 +807,7 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
     expect(within(readout).getByText("轻量 · 中文")).toBeInTheDocument();
     expect(within(readout).getByTestId("title-bar-readout-badge")).toHaveTextContent("本机");
     expect(within(readout).getByTitle("本机 · 轻量 · 中文 · 模型未下载")).toBeInTheDocument();
-    expect(readout.querySelector("[data-tone='danger']")).not.toBeNull();
+    expect(readout.querySelector("[data-tone='warn']")).not.toBeNull();
     act(() => {
       backend.publish({
         type: "engines",
@@ -1649,8 +1664,17 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
     );
     expect(within(vad).getByText(/本地识别前用 Silero VAD 去掉首尾静音/)).toBeInTheDocument();
     await user.keyboard("{Escape}");
+    // Without a recognition model the card leads to the library; with one it can be switched to.
+    expect(
+      within(providerCard("asr", "local")).getByRole("button", { name: "下载模型" }),
+    ).toBeInTheDocument();
+    await act(() => backend.invoke("model_download", { id: MOCK_MODEL_CATALOGUE[0]?.id ?? "" }));
     await user.click(
-      within(providerCard("asr", "local")).getByRole("button", { name: "设为当前" }),
+      await within(providerCard("asr", "local")).findByRole(
+        "button",
+        { name: "设为当前" },
+        { timeout: MOCK_MODEL_TICK_MS * MOCK_MODEL_TICKS * 4 },
+      ),
     );
     await waitFor(() => {
       expect(backend.peek().settings.engines.asr_provider).toBe("local");

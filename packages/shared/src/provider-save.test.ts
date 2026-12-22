@@ -362,9 +362,9 @@ describe("saveResultText", () => {
     const text = (result: Parameters<typeof saveResultText>[0], mode: SaveMode = "use") =>
       saveResultText(result, { provider: "groq", mode }, zh);
     expect(text({ ok: true, saved: ["settings"] }, "save")).toBe("已保存 · Groq");
-    expect(text({ ok: true, saved: ["settings"] })).toBe("已切换到Groq");
+    expect(text({ ok: true, saved: ["settings"] })).toBe("已切换到 Groq");
     expect(text({ ok: true, saved: ["key", "settings"] }, "use_and_polish")).toBe(
-      "已切换到Groq，并开启 AI 润色 · 密钥已写入系统钥匙串",
+      "已切换到 Groq，并开启 AI 润色 · 密钥已写入系统钥匙串",
     );
     expect(text({ ok: false, saved: [], failed: "key", reason: "钥匙串已锁定。" })).toBe(
       "密钥未保存：钥匙串已锁定。设置和当前服务商均未更改。",

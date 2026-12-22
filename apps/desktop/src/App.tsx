@@ -302,12 +302,14 @@ function FeatureShellBridge({ children }: { children: ReactNode }) {
   const shell = useShell();
   const feature = useMemo<FeatureShell>(
     () => ({
-      notify: (message, tone) => {
-        shell.toast(
-          tone === "danger"
-            ? { message, duration: 5000, tone: "danger" }
-            : { message, duration: 3000 },
-        );
+      notify: (message, tone, action) => {
+        shell.toast({
+          message,
+          // A message with something to press stays long enough to be read and reached.
+          duration: tone === "danger" || action !== undefined ? 5000 : 3000,
+          ...(tone === "danger" ? { tone } : {}),
+          ...(action === undefined ? {} : { action }),
+        });
       },
       confirm: shell.confirm,
     }),

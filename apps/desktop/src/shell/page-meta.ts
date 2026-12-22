@@ -48,7 +48,7 @@ export function engineReadout(engines: EngineStatus, i18n: Translator = zhT): To
     return {
       label: t("shell.readout.engine"),
       value: model,
-      lamp: ready ? "ok" : "danger",
+      lamp: ready ? "ok" : "warn",
       badge: t("shell.readout.local"),
       title: t("shell.readout.providerTitle", { provider, model, state }),
     };
@@ -56,7 +56,7 @@ export function engineReadout(engines: EngineStatus, i18n: Translator = zhT): To
   return {
     label: t("shell.readout.engine"),
     value: shortModel(engines.asr_model),
-    lamp: ready ? "ok" : "danger",
+    lamp: ready ? "ok" : "warn",
     title: t("shell.readout.providerTitle", { provider, model: engines.asr_model, state }),
   };
 }
