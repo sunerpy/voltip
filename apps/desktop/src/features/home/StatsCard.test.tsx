@@ -118,6 +118,23 @@ describe("the statistics (docs/dictation.md §4.5)", () => {
     expect(bars()).toEqual([0, 0, 0, 0, 0, 3.8]);
   });
 
+  it("regression: a tall card gives its room to the chart, and the rest evenly between its parts", async () => {
+    // At 1920 × 1080 the chart kept its 14 rem and everything over it was one blank above it.
+    app();
+    await settled("2 小时 24 分");
+    const chart = screen.getByTestId("home-stats-chart");
+    const parts = [...(chart.parentElement?.children ?? [])];
+    const spacer = (el: Element | undefined) =>
+      el?.childElementCount === 0 &&
+      el.hasAttribute("data-grow") &&
+      el.classList.contains("flex-1");
+    // Title, saved time, the four figures, chart: the room left is on either side of the figures.
+    expect(parts.map(spacer)).toEqual([false, false, true, false, true, false]);
+    expect(parts[3]).toContainElement(screen.getByTestId("home-stat-spoken"));
+    // The chart takes nearly all of it up to nearly twice its former height.
+    expect(chart).toHaveClass("flex-[1000]", "max-h-[26rem]");
+  });
+
   it("remembers the span chosen for the next start", async () => {
     const user = type();
     const { unmount } = app();

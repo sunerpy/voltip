@@ -97,7 +97,7 @@ function SavedChart({ stats, now }: { stats: PeriodStats; now: number }) {
   const said = bars[pointed ?? bars.length - 1];
   return (
     <figure
-      className="flex max-h-[14rem] flex-[1000] flex-col gap-1.5"
+      className="flex max-h-[26rem] flex-[1000] flex-col gap-1.5"
       data-testid="home-stats-chart">
       <figcaption className="flex items-baseline justify-between gap-3 text-aux text-fg-muted">
         <span className="truncate">{title}</span>
@@ -303,6 +303,12 @@ function Basis({ stats }: { stats: PeriodStats }) {
   );
 }
 
+/** The room a tall window leaves once the chart has grown as far as it goes, shared evenly between
+ *  the card's parts. It takes back the gap it would add by standing there. */
+function Spacer() {
+  return <div aria-hidden data-grow className="-mt-3 flex-1" />;
+}
+
 /** 使用统计 (docs/dictation.md §4.5): the time saved, spoken time, text, speed and number of takes in
  *  the chosen span, and the saved time over it, all of it counted by the core. */
 export function StatsCard({ now }: { now: number }) {
@@ -361,6 +367,7 @@ export function StatsCard({ now }: { now: number }) {
               </span>
             </div>
           </div>
+          <Spacer />
           <div className="grid grid-cols-2 gap-x-3 gap-y-3">
             <Figure icon="clock" label={t("home.stats.spoken")} testId="home-stat-spoken">
               <Duration ms={total.spokenMs} />
@@ -402,8 +409,7 @@ export function StatsCard({ now }: { now: number }) {
               />
             </Figure>
           </div>
-          {/* The chart grows first; a window taller than that leaves the rest above it. */}
-          <div aria-hidden data-grow className="-mt-3 flex-1" />
+          <Spacer />
           <SavedChart stats={stats} now={now} />
         </>
       )}
