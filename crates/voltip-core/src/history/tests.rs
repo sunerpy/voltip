@@ -742,6 +742,45 @@ fn stats_add_up_dictations_between_the_boundaries_and_leave_out_the_rest() {
     assert!(matches!(reader.stats(&too_many), Err(CoreError::Invalid(_))));
 }
 
+/// The home page's chart (docs/dictation.md §4.5) asks for the hours of one day and for the months
+/// of a year in the same way: the spans need not be days, nor as long as each other.
+#[test]
+fn stats_take_hours_and_months_as_well_as_days() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = HistoryStore::open(dir.path());
+    let reader = HistoryReader::new(dir.path());
+    let hour = 3_600_000;
+    let day = 24 * hour;
+    let take = |at_ms, duration_ms| HistoryEntry { at_ms, duration_ms, ..entry("一二三") };
+    let start = 400 * day;
+    for (at_ms, duration_ms) in [
+        // An hour's first and last instant, and the first of the next.
+        (start + 9 * hour, 1_000),
+        (start + 10 * hour - 1, 2_000),
+        (start + 10 * hour, 4_000),
+        // The month before, and the one before that.
+        (start - 1, 8_000),
+        (start - 31 * day, 16_000),
+        (start - 31 * day - 1, 32_000),
+    ] {
+        store.push(take(at_ms, duration_ms), MAX_ENTRIES).unwrap();
+    }
+    let hours: Vec<u64> = (0..=24).map(|h| start + h * hour).collect();
+    let stats = reader.stats(&hours).unwrap();
+    assert_eq!(stats.buckets.len(), 24);
+    let spoken = |stats: &HistoryStats| stats.buckets.iter().map(|b| b.spoken_ms).collect::<Vec<_>>();
+    let mut expected = vec![0; 24];
+    expected[9] = 3_000;
+    expected[10] = 4_000;
+    assert_eq!(spoken(&stats), expected);
+    // Months of 28, 31 and 30 days, up to the end of the one `start` begins.
+    let months = [start - 59 * day, start - 31 * day, start, start + 30 * day];
+    let stats = reader.stats(&months).unwrap();
+    assert_eq!(spoken(&stats), [32_000, 24_000, 7_000]);
+    assert_eq!((stats.buckets[0].count, stats.buckets[1].count, stats.buckets[2].count), (1, 2, 3));
+    assert_eq!((stats.total.count, stats.total.spoken_ms), (6, 63_000), "the whole history, whatever the spans");
+}
+
 #[test]
 fn hits_add_up_per_dictionary_entry_and_rule_and_leave_with_their_entries() {
     let dir = tempfile::tempdir().unwrap();

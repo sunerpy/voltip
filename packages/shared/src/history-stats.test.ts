@@ -8,6 +8,10 @@ import {
   type HistoryFilter,
   OWN_PHONE_HISTORY_FILTERS,
   SAVED_TIME_FACTOR,
+  SPEED_MIN_SPOKEN_MS,
+  STATS_PERIODS,
+  type StatsPeriod,
+  charsPerMinute,
   clockLabel,
   dayDiff,
   dayLabel,
@@ -18,6 +22,9 @@ import {
   historyQueryArgs,
   homeStats,
   isHistoryFilter,
+  isStatsPeriod,
+  periodBoundaries,
+  periodStats,
   recentTimeLabel,
   startOfDay,
   startOfMonth,
@@ -194,5 +201,94 @@ describe("history stats", () => {
     expect(startOfMonth(NOW)).toBe(new Date(2026, 8, 1).getTime());
     expect(dayDiff(NOW, NOW - 3 * DAY)).toBe(3);
     expect(dayDiff(NOW - HOUR, NOW)).toBe(0);
+  });
+
+  it("asks for the hours of today, the last 7 and 30 days, and the last 12 months, all inside what the core takes", () => {
+    const local = (ms: number) => {
+      const d = new Date(ms);
+      return `${d.getMonth() + 1}-${d.getDate()} ${d.getHours()}`;
+    };
+    const ends = (period: StatsPeriod) => {
+      const all = periodBoundaries(period, NOW);
+      return [all.length, local(all[0] ?? 0), local(all.at(-2) ?? 0), local(all.at(-1) ?? 0)];
+    };
+    expect(ends("today")).toEqual([25, "9-24 0", "9-24 23", "9-25 0"]);
+    expect(ends("week")).toEqual([8, "9-18 0", "9-24 0", "9-25 0"]);
+    expect(ends("month")).toEqual([31, "8-26 0", "9-24 0", "9-25 0"]);
+    expect(ends("all")).toEqual([13, "10-1 0", "9-1 0", "10-1 0"]);
+    // A day that ends a month, where a month back has no such day.
+    const oct31 = new Date(2026, 9, 31, 9).getTime();
+    expect(periodBoundaries("all", oct31).map((ms) => new Date(ms).getDate())).toEqual(
+      Array.from({ length: 13 }, () => 1),
+    );
+    // The clocks change: whatever the hours of the day are, the boundaries increase.
+    for (let day = 0; day < 366; day += 1) {
+      const all = periodBoundaries("today", new Date(2026, 0, 1 + day, 12).getTime());
+      expect(all.every((ms, i) => i === 0 || ms > (all[i - 1] ?? 0))).toBe(true);
+    }
+    expect(STATS_PERIODS.filter(isStatsPeriod)).toHaveLength(4);
+    expect(isStatsPeriod("year")).toBe(false);
+  });
+
+  it("sums a period from its bars, and the whole history from everything kept", async () => {
+    const at = (month: number, day: number, hour: number) =>
+      new Date(2026, month - 1, day, hour).getTime();
+    const one = (id: number, at_ms: number, duration_ms: number): HistoryEntry =>
+      entry({ id: `00000000-0000-4000-8000-00000000000${id}`, at_ms, duration_ms });
+    const backend = new MockBackend({
+      now: () => NOW,
+      history: [
+        one(1, at(9, 24, 9), 60_000),
+        one(2, at(9, 24, 9), 60_000),
+        one(3, at(9, 18, 8), 60_000),
+        one(4, at(8, 26, 8), 60_000),
+        one(5, at(5, 2, 8), 60_000),
+        // Older than the chart.
+        one(6, new Date(2024, 2, 2).getTime(), 60_000),
+      ],
+    });
+    const read = async (period: StatsPeriod) => {
+      const boundaries = periodBoundaries(period, NOW);
+      return periodStats(period, await backend.historyStats(boundaries), boundaries);
+    };
+    const today = await read("today");
+    expect(today.total.count).toBe(2);
+    expect(today.bars.map((b) => b.count).indexOf(2)).toBe(9);
+    expect(today.total.savedMs).toBe(Math.round(120_000 * SAVED_TIME_FACTOR));
+    expect((await read("week")).total.count).toBe(3);
+    expect((await read("month")).total.count).toBe(4);
+    const all = await read("all");
+    expect(all.total.count).toBe(6);
+    // The chart starts with the first month of the last twelve that has something: May … September
+    // would be five, so April is there too.
+    expect(all.bars.map((b) => [new Date(b.from).getMonth() + 1, b.count])).toEqual([
+      [4, 0],
+      [5, 1],
+      [6, 0],
+      [7, 0],
+      [8, 1],
+      [9, 3],
+    ]);
+  });
+
+  it("an empty history has six empty months, and no speed", () => {
+    const boundaries = periodBoundaries("all", NOW);
+    const none = { count: 0, raw_chars: 0, corrected_chars: 0, spoken_ms: 0, latency_ms: 0 };
+    const stats = periodStats(
+      "all",
+      { buckets: Array.from({ length: 12 }, () => none), total: none },
+      boundaries,
+    );
+    expect(stats.bars).toHaveLength(6);
+    expect(stats.total.count).toBe(0);
+    expect(charsPerMinute(stats.total)).toBeUndefined();
+  });
+
+  it("regression: a few words over a moment of speech are no average speed", () => {
+    // 12 characters in 300 ms would read 2,400 a minute.
+    expect(charsPerMinute({ rawChars: 12, spokenMs: 300 })).toBeUndefined();
+    expect(charsPerMinute({ rawChars: 100, spokenMs: SPEED_MIN_SPOKEN_MS - 1 })).toBeUndefined();
+    expect(charsPerMinute({ rawChars: 120, spokenMs: SPEED_MIN_SPOKEN_MS })).toBe(240);
+    expect(charsPerMinute({ rawChars: 460_000, spokenMs: 32 * 3_600_000 })).toBe(240);
   });
 });

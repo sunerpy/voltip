@@ -1,6 +1,5 @@
 // Pure helpers of the history pages and the desktop's home page, shared by the desktop and the
-// phone (user decision 2026-10-01: the phone has the desktop's history): the home statistics from
-// the core's `history_stats` (docs/dictation.md §4.5), the list filters as
+// phone (whose history is the desktop's): the home statistics from the core's `history_stats` (docs/dictation.md §4.5), the list filters as
 // `history_query` arguments, the day grouping and the labels. Every calendar boundary is the local
 // one, computed with `Date` so the numbers match what the user sees on the clock; `now` is
 // injected so tests stay deterministic. Moved here from
@@ -199,6 +198,95 @@ export function emptyHomeStats(): HomeStats {
 
 function toBucketPart(): HistoryStatsBucket {
   return { count: 0, raw_chars: 0, corrected_chars: 0, spoken_ms: 0, latency_ms: 0 };
+}
+
+/** The spans the home page's statistics offer: the calendar day so far, the last 7 and the last 30
+ *  days with today in them, and everything the history keeps. */
+export type StatsPeriod = "today" | "week" | "month" | "all";
+export const STATS_PERIODS: readonly StatsPeriod[] = ["today", "week", "month", "all"];
+
+export function isStatsPeriod(value: unknown): value is StatsPeriod {
+  return STATS_PERIODS.some((period) => period === value);
+}
+
+/** What one bar of a period's chart stands for. */
+export const STATS_BAR_SPAN: Readonly<Record<StatsPeriod, "hour" | "day" | "month">> = {
+  today: "hour",
+  week: "day",
+  month: "day",
+  all: "month",
+};
+
+/** How many months the chart of the whole history goes back, this one included, and how many it
+ *  shows of a history that is younger. */
+const CHART_MONTHS = 12;
+const CHART_MONTHS_MIN = 6;
+
+/** The spans `history_stats` is asked for to draw `period`: the hours of today, one local day for
+ *  each of the last 7 or 30, or the last 12 months. A clock change leaves out the hour that does
+ *  not exist, so that the boundaries always increase. */
+export function periodBoundaries(period: StatsPeriod, now: number): number[] {
+  const at = (step: number): number => {
+    const d = new Date(startOfDay(now));
+    switch (period) {
+      case "today":
+        d.setHours(step);
+        break;
+      case "week":
+        d.setDate(d.getDate() - 6 + step);
+        break;
+      case "month":
+        d.setDate(d.getDate() - 29 + step);
+        break;
+      case "all":
+        d.setDate(1);
+        d.setMonth(d.getMonth() - (CHART_MONTHS - 1) + step);
+        break;
+    }
+    return d.getTime();
+  };
+  const spans = { today: 24, week: 7, month: 30, all: CHART_MONTHS }[period];
+  return Array.from({ length: spans + 1 }, (_, step) => at(step)).filter(
+    (ms, i, all) => i === 0 || ms > (all[i - 1] ?? 0),
+  );
+}
+
+export interface PeriodStats {
+  period: StatsPeriod;
+  /** The period as a whole: for `all` every entry kept, older than the chart or not. */
+  total: HistoryBucket;
+  /** One per bar, oldest first; `from` is where its hour, day or month starts. */
+  bars: (HistoryBucket & { from: number })[];
+}
+
+/** A period's numbers from the core's answer for `boundaries = periodBoundaries(period, now)`. The
+ *  whole history's chart starts with the first month that has something, and shows six at least. */
+export function periodStats(
+  period: StatsPeriod,
+  stats: HistoryStats,
+  boundaries: readonly number[],
+): PeriodStats {
+  const bars = stats.buckets.map((bucket, i) => ({
+    ...toBucket([bucket]),
+    from: boundaries[i] ?? 0,
+  }));
+  const total = toBucket(period === "all" ? [stats.total] : stats.buckets);
+  if (period !== "all") return { period, total, bars };
+  const first = bars.findIndex((bar) => bar.count > 0);
+  const start = Math.min(first < 0 ? bars.length : first, bars.length - CHART_MONTHS_MIN);
+  return { period, total, bars: bars.slice(Math.max(start, 0)) };
+}
+
+/** The least speech an average speed is read from: a few words over a second or two say nothing
+ *  about how fast someone speaks, and a number from them can be absurd. */
+export const SPEED_MIN_SPOKEN_MS = 30_000;
+
+/** Characters recognised per minute of speech; `undefined` while there is too little of it. */
+export function charsPerMinute(
+  bucket: Pick<HistoryBucket, "rawChars" | "spokenMs">,
+): number | undefined {
+  if (bucket.spokenMs < SPEED_MIN_SPOKEN_MS) return undefined;
+  return Math.round(bucket.rawChars / (bucket.spokenMs / 60_000));
 }
 
 /** A home tile or sidebar filter, and the search text, as `history_query` arguments. */
