@@ -212,6 +212,25 @@ describe("核对安全码", () => {
       expect(invoke).toHaveBeenCalledWith("pairing_reset");
     });
   });
+
+  // Another set of tabs over the pairing's pages would leave them behind 说话: the second back, which
+  // leaves the app there, would come back to 配对电脑.
+  it.each(["phone-pair", "phone-verify"])(
+    "regression: leaves nothing of the pairing under 说话 once trusted on %s",
+    async (page) => {
+      const { backend } = await openPair();
+      if (page === "phone-verify")
+        await publish(backend, { state: { state: "awaiting_verification" }, peer: PEER });
+      expect(await screen.findByTestId(page)).toBeOnTheScreen();
+      await publish(backend, { state: { state: "trusted" }, peer: PEER });
+      await waitFor(() => {
+        expect(screen.queryByTestId(page, { includeHiddenElements: true })).toBeNull();
+      });
+      expect(screen.queryByTestId("phone-pair", { includeHiddenElements: true })).toBeNull();
+      expect(screen.getAllByTestId("tab-dock", { includeHiddenElements: true })).toHaveLength(1);
+      expect(screen.getByTestId("tab-talk")).toBeSelected();
+    },
+  );
 });
 
 describe("what the core reports about paired devices", () => {

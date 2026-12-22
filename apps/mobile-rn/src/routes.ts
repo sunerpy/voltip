@@ -1,6 +1,7 @@
 // The phone's routes and the hooks screens use to move between them, apart from the navigator
 // itself (navigation.tsx), which imports every screen.
 import {
+  StackActions,
   CommonActions,
   type NavigatorScreenParams,
   type RouteProp,
@@ -73,8 +74,8 @@ function focusOn(anchor: string): FocusParams {
 
 /** Goes back to 说话, the first tab. The tabs are below every other page: `navigate` would put a
  *  second set of them on top. */
-export function backToTalk(navigation: RootNavigation): void {
-  navigation.popTo("Tabs", { screen: "Talk" });
+export function backToTalk(navigation: Pick<RootNavigation, "dispatch">): void {
+  navigation.dispatch(StackActions.popTo("Tabs", { screen: "Talk" }));
 }
 
 /** Opens a group of the settings, at a row of it when `anchor` names one. A page that was opened
