@@ -344,7 +344,8 @@ export function OverlayPart() {
         anchor="overlay_wave">
         <PreviewTiles<OverlayWave>
           label={t("settings.appearance.overlayStyle.wave")}
-          min={112}
+          // Seven to a group: one row of them, or four and three.
+          columns="grid-cols-4 @min-[56rem]:grid-cols-7"
           value={style.wave}
           onChange={(wave) => {
             setStyle("wave", wave);

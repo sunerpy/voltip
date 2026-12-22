@@ -93,6 +93,12 @@ describe("Settings · 悬浮窗", () => {
     expect(names("可选颜色")).toEqual(named(takes));
     expect(names("自带配色")).toEqual(named(OVERLAY_FIXED_WAVES));
     expect(names("可选颜色")[0]).toBe("随声变色");
+    // Seven to a group: all in one row or four and three, so that none is left in a row by itself.
+    for (const set of within(waves).getAllByRole("group")) {
+      expect(within(set).getAllByRole("radio")).toHaveLength(7);
+      const grid = within(set).getAllByRole("radio")[0]?.parentElement;
+      expect(grid).toHaveClass("grid-cols-4", "@min-[56rem]:grid-cols-7");
+    }
     expect(within(waves).getByRole("radio", { name: "随声变色" })).toHaveTextContent("默认");
     expect(within(waves).getAllByText("默认")).toHaveLength(1);
     // Glass, metal and the prism have their own: there is no colour to choose, and it is kept.

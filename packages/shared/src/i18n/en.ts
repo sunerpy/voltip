@@ -3531,7 +3531,7 @@ export const en: Messages = {
         },
         wave: "Waveform",
         waves: {
-          heat: "Warms with the voice",
+          heat: "Voice tint",
           mode: "Plain round bars",
           aurora: "Aurora",
           echo: "Afterimage",

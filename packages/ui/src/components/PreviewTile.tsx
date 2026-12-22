@@ -70,19 +70,19 @@ export function PreviewTile({
           </span>
         )}
       </span>
-      <span className="flex w-full min-w-0 items-center gap-1.5 px-0.5">
-        {glyph !== undefined && <span className="flex shrink-0 text-fg-muted">{glyph}</span>}
-        <span
-          className={cx(
-            "min-w-0 text-control leading-snug font-medium text-fg",
-            // A caption keeps its place beside the name; alone, a long name takes a second line.
-            caption === undefined ? "wrap-break-word" : "truncate",
-          )}
-          title={caption === undefined ? undefined : name}>
+      {/* A long name takes a second line; its caption stays beside the first, in a line of its own
+          height so that it does not make this one taller than the other tiles'. */}
+      <span className="flex w-full min-w-0 items-baseline gap-1.5 px-0.5">
+        {glyph !== undefined && (
+          <span className="flex shrink-0 self-center text-fg-muted">{glyph}</span>
+        )}
+        <span className="min-w-0 text-control leading-snug font-medium wrap-break-word text-fg">
           {name}
         </span>
         {caption !== undefined && (
-          <span className="ml-auto shrink-0 text-caption text-fg-muted">{caption}</span>
+          <span className="ml-auto shrink-0 text-caption leading-none text-fg-muted">
+            {caption}
+          </span>
         )}
       </span>
       {description !== undefined && (
@@ -138,7 +138,10 @@ export interface PreviewTilesProps<V extends string> {
    *  on it. */
   preview: (value: V, playing: boolean) => ReactNode;
   /** The narrowest tile, in px: as many stand in a row as fit, and they share its width. */
-  min: number;
+  min?: number;
+  /** The columns instead, as classes that may follow the tiles' own room (`@min-[…]:`): for a
+   *  number of tiles that would leave one in a row by itself. */
+  columns?: string;
   className?: string;
 }
 
@@ -149,7 +152,8 @@ export function PreviewTiles<V extends string>({
   value,
   onChange,
   preview,
-  min,
+  min = 160,
+  columns,
   className,
 }: PreviewTilesProps<V>) {
   const [watched, setWatched] = useState<V>();
@@ -157,8 +161,11 @@ export function PreviewTiles<V extends string>({
   const first = options[0]?.value;
   const groups = [...new Set(options.map((option) => option.group))];
   const grid = {
-    className: "grid gap-x-3 gap-y-4",
-    style: { gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, ${min}px), 1fr))` },
+    className: cx("grid gap-x-3 gap-y-4", columns),
+    style:
+      columns === undefined
+        ? { gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, ${min}px), 1fr))` }
+        : undefined,
   };
   const tile = ({ group: _, ...option }: PreviewTileOption<V>) => {
     const selected = option.value === value;
@@ -181,13 +188,13 @@ export function PreviewTiles<V extends string>({
   const radios = { role: "radiogroup", "aria-label": label, onKeyDown: moveInRadioGroup } as const;
   if (groups.length < 2) {
     return (
-      <div {...radios} className={cx(grid.className, className)} style={grid.style}>
-        {options.map(tile)}
+      <div {...radios} className={cx("@container", className)}>
+        <div {...grid}>{options.map(tile)}</div>
       </div>
     );
   }
   return (
-    <div {...radios} className={cx("flex flex-col gap-5", className)}>
+    <div {...radios} className={cx("@container flex flex-col gap-5", className)}>
       {groups.map((group) => (
         <div key={group} role="group" aria-label={group} className="flex flex-col gap-2">
           <span aria-hidden className="text-aux font-medium text-fg-muted">

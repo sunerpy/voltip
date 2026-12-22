@@ -51,11 +51,13 @@ describe("PreviewTiles", () => {
     expect(round).not.toBeChecked();
   });
 
-  it("regression: a name cut short by its caption reads whole on hover", () => {
-    // 「Warms with the voice」 beside 「Default」, in a narrow window with large text.
+  it("regression: a name beside its caption is never cut short: it takes a second line", () => {
+    // 「Warms with the voice」 beside 「Default」, seven in a row.
     render(<Shapes />);
-    expect(screen.getByText("圆形")).toHaveAttribute("title", "圆形");
-    expect(screen.getByText("方形")).not.toHaveAttribute("title");
+    for (const name of ["圆形", "方形"]) {
+      expect(screen.getByText(name)).toHaveClass("wrap-break-word");
+      expect(screen.getByText(name)).not.toHaveClass("truncate");
+    }
   });
 
   it("regression: a tile with a caption keeps its name on the line of the others", () => {
@@ -132,6 +134,24 @@ describe("PreviewTiles", () => {
     expect(onChange).toHaveBeenLastCalledWith("star");
     await user.keyboard("{ArrowRight}");
     expect(onChange).toHaveBeenLastCalledWith("round");
+  });
+
+  it("with columns of its own a group stands in those, not in as many as fit", () => {
+    render(
+      <PreviewTiles
+        label="形状"
+        columns="grid-cols-2 @min-[20rem]:grid-cols-4"
+        value="square"
+        onChange={() => undefined}
+        options={["round", "square", "star", "wide"].map((value) => ({ value, name: value }))}
+        preview={() => <span />}
+      />,
+    );
+    const grid = screen.getByRole("radio", { name: "square" }).parentElement;
+    expect(grid).toHaveClass("grid-cols-2", "@min-[20rem]:grid-cols-4");
+    expect(grid?.style.gridTemplateColumns).toBe("");
+    // The columns go by the room the tiles have.
+    expect(grid?.closest("[class~='@container']")).not.toBeNull();
   });
 
   it("one group alone needs no name over it", () => {
