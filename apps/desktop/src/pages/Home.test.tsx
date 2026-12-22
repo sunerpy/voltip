@@ -1145,9 +1145,9 @@ describe("Home page", () => {
     });
     expect(screen.getByTestId("home-phase")).toHaveTextContent("缺少密钥");
     expect(screen.getByTestId("home-phase")).toHaveClass("text-danger");
-    expect(await screen.findByTestId("home-stats-empty")).toHaveTextContent("还没有记录");
+    expect(await screen.findByTestId("home-stats-empty")).toHaveTextContent("暂无记录");
     expect(screen.getByTestId("home-recent").querySelectorAll("[data-recent-row]")).toHaveLength(0);
-    expect(within(screen.getByTestId("home-recent")).getByText("还没有记录")).toBeInTheDocument();
+    expect(within(screen.getByTestId("home-recent")).getByText("暂无记录")).toBeInTheDocument();
     expect(screen.getByText("按住 Ctrl Alt Space 说一句，松开即插入")).toBeInTheDocument();
     expect(await screen.findByText("Fifine K669 USB Microphone")).toBeInTheDocument();
   });

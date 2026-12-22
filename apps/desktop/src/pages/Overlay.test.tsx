@@ -332,7 +332,7 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
       await act(async () => {
         await backend.invoke("dictation_start");
       });
-      expect(await screen.findByTestId("pill-source")).toHaveTextContent("混合");
+      expect(await screen.findByTestId("pill-source")).toHaveTextContent("麦克风 + 系统音频");
       await act(async () => {
         await vi.advanceTimersByTimeAsync(MOCK_MIC_READY_MS);
       });

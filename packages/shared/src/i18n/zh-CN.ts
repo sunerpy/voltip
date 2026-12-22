@@ -39,7 +39,7 @@ export const language = {
       "Voltip 把密钥和设备身份保存在系统钥匙串中。请启动并解锁 GNOME Keyring 或 KWallet（Secret Service），然后重新打开 Voltip。",
     ],
     microphone: "Voltip 只在你听写时录音，用来把语音转成文字。",
-    audioCapture: "Voltip 只在你选择录制电脑声音并开始听写时，录制电脑播放的声音。",
+    audioCapture: "Voltip 只在你选择录制系统音频并开始听写时，录制电脑播放的声音。",
     accessibilityLabel: "Voltip 手势粘贴",
     accessibilityDescription:
       "Voltip 悬浮球使用此服务查询焦点输入框所属的应用和窗口。只开启滑动粘贴时，内滑到粘贴位置才查询。开启直接粘贴时，开始录音就查询。识别完成后，只有同一输入框仍有焦点时才请求粘贴一次。Voltip 跳过密码框，不读取输入框中已有的文字，也不保存或上传这些信息。",
@@ -461,7 +461,7 @@ export const zhCN = {
     },
     /** docs/dictation.md §22: the `audio` failure of a take that records more than the microphone. */
     audioFailure: {
-      system: "电脑声音录制失败",
+      system: "系统音频录制失败",
       mixed: "录音失败",
     },
     /** docs/dictation.md §22: a long take's recognition, once it is past its first two minutes. */
@@ -688,7 +688,6 @@ export const zhCN = {
       title: "内置语音识别今日额度已用完",
       body: "{reset}；现在可以改用本机模型或其他服务商。",
       note: "快捷键仍然可用；识别失败的录音保留在本机，换模型后可以重新识别。",
-      mic: "内置识别不可用",
     },
     /** The pill (board 11). */
     pill: {
@@ -729,7 +728,7 @@ export const zhCN = {
   /** What a take records (docs/dictation.md §22, `settings.recording.source`). */
   recordingSource: {
     home: { microphone: "麦克风", system: "系统音频", mixed: "麦克风 + 系统音频" },
-    name: { microphone: "麦克风", system: "电脑声音", mixed: "混合" },
+    name: { microphone: "麦克风", system: "系统音频", mixed: "麦克风 + 系统音频" },
   },
   /** Activation (docs/dictation.md §13): name, description, the home chip, the footer shortcut and
    *  the one-sentence hint with the hotkey. */
@@ -790,15 +789,12 @@ export const zhCN = {
       phones: "手机 · {paired} 台已配对 · {online} 台在线",
       none: "尚未配对手机 · 去配对",
       e2ee: "与手机之间端到端加密",
-      open: "打开「手机」页",
       /** Below the relay's minimum version (Penpot 「用量与额度」 board 20). */
       tooOld: "这个版本低于中继要求的 {version}",
       tooOldAny: "这个版本低于中继要求的版本",
       updateTo: "更新到 {version}",
       checkUpdate: "检查更新",
     },
-    /** The home page's line under its title: today and the whole history. */
-    subtitle: { home: "今天听写 {n} 次 · 节省 {saved} · 历史记录 {total} 条" },
     backHome: "返回首页",
     toast: {
       historyEmpty: "历史记录为空 · 没有可复制的结果",
@@ -915,7 +911,7 @@ export const zhCN = {
       countValue: "{n} 次",
       openHistory: "查看这些记录",
       chart: { hour: "每小时节省时间", day: "每天节省时间", month: "每月节省时间" },
-      empty: "还没有记录",
+      empty: "暂无记录",
       emptyBody: "听写之后，这里会显示节省的时间、说话时长和字数。",
       off: "历史记录已关闭，新的听写不计入统计。",
       basis: {
@@ -944,17 +940,6 @@ export const zhCN = {
       device: "录音设备",
       output: "录制的输出设备",
     },
-    /** The 听写 card (Penpot 「澄空 Glass · Voltip」 board 01): how the chord drives a take and where the
-     *  text goes. */
-    hero: {
-      eyebrow: "听写",
-      hint: {
-        hold: "松开后，文字{target} · 按 Esc 取消",
-        toggle: "再按一次结束，文字{target} · 按 Esc 取消",
-        hold_or_toggle: "松开即结束，短按锁定继续录音 · 文字{target}",
-      },
-      target: { paste: "插入到当前光标处", clipboard: "复制到剪贴板" },
-    },
     permission: {
       title: "还差一个系统权限",
       accessibility:
@@ -980,7 +965,6 @@ export const zhCN = {
       readyDetailLocal: "{source}、快捷键和本地模型已就绪",
     },
     button: {
-      cancel: "取消",
       stop: "停止",
       start: "开始听写",
       processing: "处理中…",
@@ -990,7 +974,6 @@ export const zhCN = {
       systemIdle: "未录制",
       unavailable: "不可用",
       recording: "录音中",
-      testing: "测试中 · {n} 秒",
       idle: "未打开",
       enumerating: "正在检测麦克风…",
       missing: "所选麦克风未连接 · 使用系统默认",
@@ -999,11 +982,6 @@ export const zhCN = {
       peak: "峰值 {value}",
     },
     engine: {
-      cardTitle: "识别与润色",
-      configureShort: "配置",
-      /** The links at the ends of the card's two rows, by the page each opens. */
-      configureAsr: "配置语音识别",
-      configureLlm: "配置 AI 润色",
       waiting: "正在加载语音模型…",
       detail: "{provider} · 语言 {language}",
       local: "本地",
@@ -1025,10 +1003,6 @@ export const zhCN = {
       saved: "节省时间",
       /** The session panel's secondary line, two parts that each stay on one line. */
       count: "听写 {n} 次",
-      basis: "依据",
-      basisLabel: "节省时间的依据",
-      basisText:
-        "节省时间 = 说话时长 × 1.9。依据：Ruan 等 2016（arXiv:1608.07323）的实验里，说话输入比手机打字快约 2.9 倍（英文 153 vs 52 词/分，中文 123 vs 43）。只统计保存在历史记录里的听写。",
     },
     tiles: {
       today: "今天",
@@ -1036,12 +1010,11 @@ export const zhCN = {
       month: "本月",
       total: "总计",
       saved: "节省 {time}",
-      recordingOff: "历史记录已关闭",
     },
     recent: {
       title: "最近记录",
       all: "全部历史",
-      emptyTitle: "还没有记录",
+      emptyTitle: "暂无记录",
       emptyBody: "完成的听写会出现在这里，最新的在最前面。",
       open: "展开这条记录：{text}",
       pasteAgain: "再次粘贴",
@@ -3363,18 +3336,19 @@ export const zhCN = {
     microphone: {
       /** docs/dictation.md §22: `settings.recording.source` and `output_device`. */
       source: "录音来源",
-      sourceHelp: "电脑声音用于转写会议、视频等电脑正在播放的内容。",
+      sourceHelp: "系统音频用于转写会议、视频等电脑正在播放的内容。",
       unavailable: {
-        macos_too_old: "录制电脑声音需要 macOS 14.6 或更高版本，当前为 {version}。",
-        no_sound_server: "录制电脑声音需要 PulseAudio 或 PipeWire 音频服务，当前未检测到。",
-        unsupported: "此设备不支持录制电脑声音。",
+        macos_too_old: "录制系统音频需要 macOS 14.6 或更高版本，当前为 {version}。",
+        no_sound_server: "录制系统音频需要 PulseAudio 或 PipeWire 音频服务，当前未检测到。",
+        unsupported: "此设备不支持录制系统音频。",
       },
-      mixedHint: "混合录制时请佩戴耳机，否则扬声器的声音会被麦克风再次录入，出现回声。",
+      mixedHint:
+        "同时录制麦克风和系统音频时请佩戴耳机，否则扬声器的声音会被麦克风再次录入，出现回声。",
       /** docs/dictation.md §22.6: `settings.recording.echo_cancel`, only for `mixed`. */
       mixedEchoHint: "已消除扬声器回声。外放音量很大时，仍建议佩戴耳机。",
       echoCancel: "消除扬声器回声",
       echoCancelHelp:
-        "电脑声音从扬声器播放时，从麦克风的录音中去掉这部分声音，避免同一段声音录入两次。",
+        "系统音频从扬声器播放时，从麦克风的录音中去掉这部分声音，避免同一段声音录入两次。",
       /** docs/dictation.md §30.3: `settings.recording.ready_sound`. */
       readySound: "「可以说话」提示音",
       readySoundHelp:

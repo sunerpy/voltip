@@ -107,7 +107,9 @@ const SEARCH_KEYWORDS = "settingsSearch.keywords.";
  *  new install's), where a release ends nothing: it says 录音结束后. */
 const ABOUT_HOLDING: readonly string[] = [
   "activation.",
-  "home.hero.hint.hold",
+  "home.guide.title.hold",
+  "home.guide.how.hold",
+  "home.guide.finish.release",
   "onboarding.lede.trial.hold",
   "onboarding.trial.placeholder.hold",
   "onboarding.hotkey.edge",

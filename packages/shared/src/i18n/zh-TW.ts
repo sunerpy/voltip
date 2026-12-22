@@ -40,7 +40,7 @@ export const language = {
       "Voltip 把金鑰和裝置身分儲存在系統鑰匙圈中。請啟動並解鎖 GNOME Keyring 或 KWallet（Secret Service），然後重新開啟 Voltip。",
     ],
     microphone: "Voltip 只在您聽寫時錄音，將語音轉換為文字。",
-    audioCapture: "Voltip 只在您選擇錄製電腦音訊並開始聽寫時，才會錄製電腦播放的聲音。",
+    audioCapture: "Voltip 只在您選擇錄製系統音訊並開始聽寫時，才會錄製電腦播放的聲音。",
     accessibilityLabel: "Voltip 手勢貼上",
     accessibilityDescription:
       "Voltip 懸浮球會使用這項服務查詢焦點輸入框所屬的應用程式和視窗。只開啟滑動貼上時，往內滑到貼上位置才會查詢。開啟直接貼上時，開始錄音就會查詢。辨識完成後，只有焦點仍在同一個輸入框時才會要求貼上一次。Voltip 會略過密碼欄位，不讀取輸入框中已有的文字，也不會儲存或上傳這些資訊。",
@@ -460,7 +460,7 @@ export const zhTW: Messages = {
     },
     /** docs/dictation.md §22: the `audio` failure of a take that records more than the microphone. */
     audioFailure: {
-      system: "電腦聲音錄製失敗",
+      system: "系統音訊錄製失敗",
       mixed: "錄音失敗",
     },
     /** docs/dictation.md §22: a long take's recognition, once it is past its first two minutes. */
@@ -686,7 +686,6 @@ export const zhTW: Messages = {
       title: "內建語音辨識今日額度已用完",
       body: "{reset}；現在可以改用本機模型或其他服務商。",
       note: "快速鍵仍然可用；辨識失敗的錄音保留在本機，換模型後可以重新辨識。",
-      mic: "內建辨識不可用",
     },
     /** The pill (board 11). */
     pill: {
@@ -727,7 +726,7 @@ export const zhTW: Messages = {
   /** What a take records (docs/dictation.md §22, `settings.recording.source`). */
   recordingSource: {
     home: { microphone: "麥克風", system: "系統音訊", mixed: "麥克風 + 系統音訊" },
-    name: { microphone: "麥克風", system: "電腦聲音", mixed: "混合" },
+    name: { microphone: "麥克風", system: "系統音訊", mixed: "麥克風 + 系統音訊" },
   },
   /** Activation (docs/dictation.md §13): name, description, the home chip, the footer shortcut and
    *  the one-sentence hint with the hotkey. */
@@ -788,15 +787,12 @@ export const zhTW: Messages = {
       phones: "手機 · {paired} 台已配對 · {online} 台線上",
       none: "尚未配對手機 · 去配對",
       e2ee: "與手機之間端到端加密",
-      open: "開啟「手機」頁",
       /** Below the relay's minimum version (Penpot 「用量與額度」 board 20). */
       tooOld: "這個版本低於中繼要求的 {version}",
       tooOldAny: "這個版本低於中繼要求的版本",
       updateTo: "更新到 {version}",
       checkUpdate: "檢查更新",
     },
-    /** The home page's line under its title: today and the whole history. */
-    subtitle: { home: "今天聽寫 {n} 次 · 節省 {saved} · 歷史紀錄 {total} 條" },
     backHome: "返回首頁",
     toast: {
       historyEmpty: "歷史紀錄為空 · 沒有可複製的結果",
@@ -909,11 +905,11 @@ export const zhTW: Messages = {
       speedValue: "{n} 字/分鐘",
       speedTooShort: "說話時長不足 30 秒，暫不計算平均語速。",
       countValue: "{n} 次",
-      openHistory: "檢視這些記錄",
+      openHistory: "檢視這些紀錄",
       chart: { hour: "每小時節省時間", day: "每天節省時間", month: "每月節省時間" },
-      empty: "還沒有記錄",
+      empty: "暫無紀錄",
       emptyBody: "聽寫之後，這裡會顯示節省的時間、說話時長和字數。",
-      off: "歷史記錄已關閉，新的聽寫不計入統計。",
+      off: "歷史紀錄已關閉，新的聽寫不計入統計。",
       basis: {
         label: "計算依據",
         formula: "節省時間 = 說話時長 × 1.9",
@@ -921,7 +917,7 @@ export const zhTW: Messages = {
         speaking: "說話用時",
         source:
           "依據 Ruan 等 2016（arXiv:1608.07323）的實驗：說話輸入比手機打字快約 2.9 倍（英文 153 比 52 字/分，中文 123 比 43）。打字用時為估算值，僅供參考。",
-        scope: "只統計保存在歷史記錄裡的聽寫。",
+        scope: "只統計儲存在歷史紀錄裡的聽寫。",
       },
     },
     services: {
@@ -939,17 +935,6 @@ export const zhTW: Messages = {
       systemAudio: "系統音訊",
       device: "錄音裝置",
       output: "錄製的輸出裝置",
-    },
-    /** The 聽寫 card (Penpot 「澄空 Glass · Voltip」 board 01): how the chord drives a take and where the
-     *  text goes. */
-    hero: {
-      eyebrow: "聽寫",
-      hint: {
-        hold: "鬆開後，文字{target} · 按 Esc 取消",
-        toggle: "再按一次結束，文字{target} · 按 Esc 取消",
-        hold_or_toggle: "鬆開即結束，短按鎖定繼續錄音 · 文字{target}",
-      },
-      target: { paste: "插入到目前游標位置", clipboard: "複製到剪貼簿" },
     },
     permission: {
       title: "還差一個系統權限",
@@ -976,7 +961,6 @@ export const zhTW: Messages = {
       readyDetailLocal: "{source}、快速鍵和本機模型已就緒",
     },
     button: {
-      cancel: "取消",
       stop: "停止",
       start: "開始聽寫",
       processing: "處理中…",
@@ -986,7 +970,6 @@ export const zhTW: Messages = {
       systemIdle: "未錄製",
       unavailable: "不可用",
       recording: "錄音中",
-      testing: "測試中 · {n} 秒",
       idle: "未開啟",
       enumerating: "正在偵測麥克風…",
       missing: "所選麥克風未連線 · 使用系統預設",
@@ -995,10 +978,6 @@ export const zhTW: Messages = {
       peak: "峰值 {value}",
     },
     engine: {
-      cardTitle: "辨識與潤飾",
-      configureShort: "設定",
-      configureAsr: "設定語音辨識",
-      configureLlm: "設定 AI 潤飾",
       waiting: "正在載入語音模型…",
       detail: "{provider} · 語言 {language}",
       local: "本機",
@@ -1019,10 +998,6 @@ export const zhTW: Messages = {
       saved: "節省時間",
       /** The session panel's secondary line, two parts that each stay on one line. */
       count: "聽寫 {n} 次",
-      basis: "依據",
-      basisLabel: "節省時間的依據",
-      basisText:
-        "節省時間 = 說話時長 × 1.9。依據：Ruan 等 2016（arXiv:1608.07323）的實驗裡，說話輸入比手機打字快約 2.9 倍（英文 153 vs 52 詞/分，中文 123 vs 43）。只統計儲存在歷史紀錄裡的聽寫。",
     },
     tiles: {
       today: "今天",
@@ -1030,14 +1005,13 @@ export const zhTW: Messages = {
       month: "本月",
       total: "總計",
       saved: "節省 {time}",
-      recordingOff: "歷史紀錄已關閉",
     },
     recent: {
-      title: "最近記錄",
+      title: "最近紀錄",
       all: "全部歷史",
-      emptyTitle: "還沒有記錄",
+      emptyTitle: "暫無紀錄",
       emptyBody: "完成的聽寫會出現在這裡，最新的在最前面。",
-      open: "展開這條記錄：{text}",
+      open: "展開這條紀錄：{text}",
       pasteAgain: "再次貼上",
       paste: "貼上到上一個視窗",
       polish: "重新潤飾",
@@ -1045,7 +1019,7 @@ export const zhTW: Messages = {
       star: "收藏",
       unstar: "取消收藏",
       more: "更多操作",
-      history: "在歷史記錄中開啟",
+      history: "在歷史紀錄中開啟",
       app: "來源應用程式",
       length: "錄音時長",
       asr: "辨識耗時",
@@ -3349,18 +3323,19 @@ export const zhTW: Messages = {
     microphone: {
       /** docs/dictation.md §22: `settings.recording.source` and `output_device`. */
       source: "錄音來源",
-      sourceHelp: "電腦聲音用於轉寫會議、影片等電腦正在播放的內容。",
+      sourceHelp: "系統音訊用於轉寫會議、影片等電腦正在播放的內容。",
       unavailable: {
-        macos_too_old: "錄製電腦聲音需要 macOS 14.6 或更高版本，目前為 {version}。",
-        no_sound_server: "錄製電腦聲音需要 PulseAudio 或 PipeWire 音訊服務，目前未偵測到。",
-        unsupported: "此裝置不支援錄製電腦聲音。",
+        macos_too_old: "錄製系統音訊需要 macOS 14.6 或更高版本，目前為 {version}。",
+        no_sound_server: "錄製系統音訊需要 PulseAudio 或 PipeWire 音訊服務，目前未偵測到。",
+        unsupported: "此裝置不支援錄製系統音訊。",
       },
-      mixedHint: "混合錄製時請佩戴耳機，否則揚聲器的聲音會被麥克風再次錄入，出現回聲。",
+      mixedHint:
+        "同時錄製麥克風和系統音訊時請佩戴耳機，否則揚聲器的聲音會被麥克風再次錄入，出現回聲。",
       /** docs/dictation.md §22.6: `settings.recording.echo_cancel`, only for `mixed`. */
       mixedEchoHint: "已消除揚聲器回聲。外放音量很大時，仍建議佩戴耳機。",
       echoCancel: "消除揚聲器回聲",
       echoCancelHelp:
-        "電腦聲音從揚聲器播放時，從麥克風的錄音中去掉這部分聲音，避免同一段聲音錄入兩次。",
+        "系統音訊從揚聲器播放時，從麥克風的錄音中去掉這部分聲音，避免同一段聲音錄入兩次。",
       /** docs/dictation.md §30.3: `settings.recording.ready_sound`. */
       readySound: "「可以說話」提示音",
       readySoundHelp:

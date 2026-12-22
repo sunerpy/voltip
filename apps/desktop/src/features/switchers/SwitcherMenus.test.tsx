@@ -90,7 +90,9 @@ describe("switcher menus", () => {
     });
     // What a take records: the title bar's menu carries the 录音来源 group too.
     await user.click(trigger);
-    await user.click(within(menuOf("title-bar-mic")).getByRole("menuitemradio", { name: "混合" }));
+    await user.click(
+      within(menuOf("title-bar-mic")).getByRole("menuitemradio", { name: "麦克风 + 系统音频" }),
+    );
     await waitFor(() => {
       expect(backend.peek().settings.recording.source).toBe("mixed");
     });

@@ -41,7 +41,7 @@ export const language = {
     ],
     microphone: "Voltip records only while you dictate, to turn your speech into text.",
     audioCapture:
-      "Voltip records the sound your computer plays only while you dictate with computer audio chosen as the source.",
+      "Voltip records the sound your computer plays only while you dictate with system audio chosen as the source.",
     accessibilityLabel: "Voltip one-gesture paste",
     accessibilityDescription:
       "The Voltip bubble checks which app and window the focused field belongs to. With only swipe to paste on, it checks when you swipe to the paste position. With Direct paste on, it checks when recording starts. When the result is ready, Voltip asks the same field to paste once if it still has focus. It skips password fields, never reads existing text and does not save or upload this information.",
@@ -430,7 +430,7 @@ export const en: Messages = {
       protocol: "Home Assistant's answer could not be read",
     },
     audioFailure: {
-      system: "Computer audio could not be recorded",
+      system: "System audio could not be recorded",
       mixed: "Recording failed",
     },
     segments: {
@@ -643,7 +643,6 @@ export const en: Messages = {
       title: "Built-in speech recognition is used up for today",
       body: "{reset}; you can switch to an on-device model or another provider now.",
       note: "The shortcut still works; recordings that fail to be recognized stay on this computer and can be recognized again on another model.",
-      mic: "Built-in recognition unavailable",
     },
     pill: {
       asrOut: "Built-in recognition used up today",
@@ -681,8 +680,8 @@ export const en: Messages = {
     home: { microphone: "Mic", system: "System audio", mixed: "Mic + system audio" },
     name: {
       microphone: "Microphone",
-      system: "Computer audio",
-      mixed: "Mixed",
+      system: "System audio",
+      mixed: "Microphone + system audio",
     },
   },
   activation: {
@@ -747,14 +746,11 @@ export const en: Messages = {
       phones: "Phones · {paired} paired · {online} online",
       none: "No phone paired yet · pair one",
       e2ee: "End-to-end encrypted",
-      open: "Open the Phone page",
       tooOld: "This version is older than the relay's {version}",
       tooOldAny: "This version is older than the relay requires",
       updateTo: "Update to {version}",
       checkUpdate: "Check for updates",
     },
-    /** The home page's line under its title: today and the whole history. */
-    subtitle: { home: "Today {n} takes · {saved} saved · {total} in history" },
     backHome: "Back to home",
     toast: {
       historyEmpty: "History is empty · nothing to copy",
@@ -923,17 +919,6 @@ export const en: Messages = {
       device: "Recording device",
       output: "Output device to record",
     },
-    /** The 听写 card (Penpot 「澄空 Glass · Voltip」 board 01): how the chord drives a take and where the
-     *  text goes. */
-    hero: {
-      eyebrow: "Dictation",
-      hint: {
-        hold: "Release to finish: the text {target} · Esc cancels",
-        toggle: "Press again to finish: the text {target} · Esc cancels",
-        hold_or_toggle: "Release to finish, a short press keeps recording · the text {target}",
-      },
-      target: { paste: "goes to the cursor", clipboard: "is copied to the clipboard" },
-    },
     permission: {
       title: "One system permission is missing",
       accessibility:
@@ -960,7 +945,6 @@ export const en: Messages = {
       readyDetailLocal: "{source}, shortcut and local model ready",
     },
     button: {
-      cancel: "Cancel",
       stop: "Stop",
       start: "Start dictating",
       processing: "Processing…",
@@ -970,7 +954,6 @@ export const en: Messages = {
       systemIdle: "Not recording",
       unavailable: "Unavailable",
       recording: "Recording",
-      testing: "Testing · {n} s",
       idle: "Not in use",
       enumerating: "Detecting microphones…",
       missing: "The chosen microphone is not connected · using the system default",
@@ -979,10 +962,6 @@ export const en: Messages = {
       peak: "Peak {value}",
     },
     engine: {
-      cardTitle: "Recognition and polish",
-      configureShort: "Configure",
-      configureAsr: "Set up speech recognition",
-      configureLlm: "Set up AI polish",
       waiting: "Loading the speech model…",
       detail: "{provider} · language {language}",
       local: "Local",
@@ -1003,10 +982,6 @@ export const en: Messages = {
       saved: "Time saved",
       /** The session panel's secondary line, two parts that each stay on one line. */
       count: "Dictations: {n}",
-      basis: "Basis",
-      basisLabel: "How time saved is estimated",
-      basisText:
-        "Time saved = speaking time × 1.9. Basis: in the experiments of Ruan et al. 2016 (arXiv:1608.07323), speaking was about 2.9 times as fast as typing on a phone (English 153 vs 52 words per minute, Chinese 123 vs 43). Only dictations kept in the history are counted.",
     },
     tiles: {
       today: "Today",
@@ -1014,7 +989,6 @@ export const en: Messages = {
       month: "This month",
       total: "Total",
       saved: "{time} saved",
-      recordingOff: "History off",
     },
     recent: {
       title: "Recent",
@@ -3349,16 +3323,15 @@ export const en: Messages = {
     microphone: {
       source: "Recording source",
       sourceHelp:
-        "Computer audio is for transcribing meetings, videos and anything else your computer plays.",
+        "System audio is for transcribing meetings, videos and anything else your computer plays.",
       unavailable: {
-        macos_too_old:
-          "Recording computer audio needs macOS 14.6 or later; this Mac runs {version}.",
+        macos_too_old: "Recording system audio needs macOS 14.6 or later; this Mac runs {version}.",
         no_sound_server:
-          "Recording computer audio needs a PulseAudio or PipeWire sound server, and none was found.",
-        unsupported: "This device cannot record computer audio.",
+          "Recording system audio needs a PulseAudio or PipeWire sound server, and none was found.",
+        unsupported: "This device cannot record system audio.",
       },
       mixedHint:
-        "Wear headphones when mixing; otherwise the microphone picks up the speakers and the recording echoes.",
+        "Wear headphones when recording both; otherwise the microphone picks up the speakers and the recording echoes.",
       mixedEchoHint:
         "Speaker echo is removed. At high speaker volume, headphones are still recommended.",
       echoCancel: "Cancel speaker echo",

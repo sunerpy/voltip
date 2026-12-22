@@ -106,7 +106,7 @@ describe("Settings · 麦克风与录音 (was 录音, 录音来源, 麦克风)",
     // One source has no echo to cancel: the switch is for mixed takes only.
     expect(within(pane).queryByRole("switch", { name: "消除扬声器回声" })).toBeNull();
     const switcher = within(pane).getByTestId("recording-source");
-    await user.click(within(switcher).getByRole("radio", { name: "电脑声音" }));
+    await user.click(within(switcher).getByRole("radio", { name: "系统音频" }));
     expect(backend.peek().settings.recording.source).toBe("system");
     const output = await within(pane).findByRole("combobox", { name: "输出设备" });
     expect(within(pane).queryByRole("combobox", { name: "麦克风" })).toBeNull();
@@ -124,7 +124,7 @@ describe("Settings · 麦克风与录音 (was 录音, 录音来源, 麦克风)",
     await waitFor(() => {
       expect(backend.peek().settings.recording.output_device).toBe("Sony WH-1000XM5");
     });
-    await user.click(within(switcher).getByRole("radio", { name: "混合" }));
+    await user.click(within(switcher).getByRole("radio", { name: "麦克风 + 系统音频" }));
     expect(backend.peek().settings.recording).toMatchObject({
       source: "mixed",
       output_device: "Sony WH-1000XM5",
@@ -144,7 +144,7 @@ describe("Settings · 麦克风与录音 (was 录音, 录音来源, 麦克风)",
       "aria-checked",
       "false",
     );
-    expect(pane).toHaveTextContent("混合录制时请佩戴耳机");
+    expect(pane).toHaveTextContent("同时录制麦克风和系统音频时请佩戴耳机");
     await user.selectOptions(within(pane).getByRole("combobox", { name: "输出设备" }), "");
     await waitFor(() => {
       expect(backend.peek().settings.recording.output_device).toBeNull();
@@ -219,10 +219,10 @@ describe("Settings · 麦克风与录音 (was 录音, 录音来源, 麦克风)",
     const pane = await openPane();
     const switcher = within(pane).getByTestId("recording-source");
     await waitFor(() => {
-      expect(within(switcher).getByRole("radio", { name: "电脑声音" })).toBeDisabled();
+      expect(within(switcher).getByRole("radio", { name: "系统音频" })).toBeDisabled();
     });
     expect(pane).toHaveTextContent(
-      "录制电脑声音需要 PulseAudio 或 PipeWire 音频服务，当前未检测到。",
+      "录制系统音频需要 PulseAudio 或 PipeWire 音频服务，当前未检测到。",
     );
   });
 });

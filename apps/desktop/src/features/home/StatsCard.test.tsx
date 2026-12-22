@@ -146,7 +146,7 @@ describe("the statistics (docs/dictation.md §4.5)", () => {
     );
   });
 
-  it("says 还没有记录 for a span without a take, and that new takes are not counted while the history is off", async () => {
+  it("says 暂无记录 for a span without a take, and that new takes are not counted while the history is off", async () => {
     const user = type();
     app([take(NOW - 3 * DAY, 4 * MINUTE, "字".repeat(1000))], false);
     await settled("7 分 36 秒");
@@ -154,7 +154,7 @@ describe("the statistics (docs/dictation.md §4.5)", () => {
       "历史记录已关闭，新的听写不计入统计。",
     );
     await user.click(screen.getByRole("radio", { name: "今日" }));
-    expect(await screen.findByTestId("home-stats-empty")).toHaveTextContent("还没有记录");
+    expect(await screen.findByTestId("home-stats-empty")).toHaveTextContent("暂无记录");
     expect(screen.queryByTestId("home-stats-chart")).toBeNull();
   });
 
