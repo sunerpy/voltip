@@ -109,7 +109,9 @@ export function Banner({
           <div className="text-aux leading-normal text-fg-muted">{children}</div>
         )}
       </div>
-      {actions !== undefined && !folded && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+      {actions !== undefined && !folded && (
+        <div className="flex shrink-0 items-center gap-2">{actions}</div>
+      )}
       {onDismiss && (
         <IconButton icon="x" label={dismissLabel ?? t("ui.banner.close")} onClick={onDismiss} />
       )}

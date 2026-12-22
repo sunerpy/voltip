@@ -328,7 +328,12 @@ export function Sidebar({
           )}
         </button>
       )}
-      <div className="mt-3 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
+      {/* The rail has no room for a scroll bar beside its icons: in a low window it scrolls bare. */}
+      <div
+        className={cx(
+          "mt-3 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto",
+          collapsed && "[scrollbar-width:none]",
+        )}>
         {groups.map((g) => (
           <div key={g.title} role="group" aria-label={g.title}>
             <ul className="flex flex-col gap-1">

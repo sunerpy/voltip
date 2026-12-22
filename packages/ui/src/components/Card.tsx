@@ -1,8 +1,9 @@
-import type { HTMLAttributes, ReactNode } from "react";
+import type { HTMLAttributes, ReactNode, Ref } from "react";
 import { cx } from "../cx";
 
 export interface CardProps extends HTMLAttributes<HTMLDivElement> {
   children: ReactNode;
+  ref?: Ref<HTMLDivElement>;
   padding?: "none" | "sm" | "md";
   /** A card, or a block inside one: a quieter surface with its own edge and no shadow. */
   level?: "panel" | "inner";
