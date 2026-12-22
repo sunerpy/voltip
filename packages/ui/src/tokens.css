@@ -116,11 +116,6 @@
   --shadow-pill: 0 12px 32px 0 rgb(58 76 140 / 0.24), 0 2px 6px 0 rgb(58 76 140 / 0.14);
   --shadow-win: 0 24px 64px -20px rgb(58 76 140 / 0.3), 0 0 0 1px rgb(93 107 168 / 0.14);
   --glass-blur: blur(24px) saturate(1.4);
-  --total-from: #2d3148;
-  --total-to: #181d36;
-  --total-fg: #ffffff;
-  --total-muted: #bec0c7;
-  --total-subtle: #9ea0ab;
 }
 
 /* 夜空, the dark one of its pair: white glass at a few per cent over a night canvas. */
@@ -218,11 +213,6 @@
   --shadow-pill: 0 12px 32px 0 rgb(0 0 0 / 0.6), 0 2px 6px 0 rgb(0 0 0 / 0.4);
   --shadow-win: 0 24px 64px -20px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(196 208 255 / 0.12);
   --glass-blur: blur(24px) saturate(1.4);
-  --total-from: #253959;
-  --total-to: #1b2030;
-  --total-fg: #eef1fa;
-  --total-muted: #b2bdd8;
-  --total-subtle: #a3adc7;
 }
 
 /* 晨曦 */
@@ -320,11 +310,6 @@
   --shadow-pill: 0 12px 32px 0 rgb(140 74 58 / 0.24), 0 2px 6px 0 rgb(140 74 58 / 0.14);
   --shadow-win: 0 24px 64px -20px rgb(140 74 58 / 0.3), 0 0 0 1px rgb(168 112 93 / 0.16);
   --glass-blur: blur(24px) saturate(1.4);
-  --total-from: #3e313d;
-  --total-to: #2b1d2a;
-  --total-fg: #ffffff;
-  --total-muted: #c4c0c3;
-  --total-subtle: #a6a0a6;
 }
 
 /* 暮霞 */
@@ -422,11 +407,6 @@
   --shadow-pill: 0 12px 32px 0 rgb(0 0 0 / 0.6), 0 2px 6px 0 rgb(0 0 0 / 0.4);
   --shadow-win: 0 24px 64px -20px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 214 230 / 0.12);
   --glass-blur: blur(24px) saturate(1.4);
-  --total-from: #513841;
-  --total-to: #261f32;
-  --total-fg: #f9eff5;
-  --total-muted: #d4bdd3;
-  --total-subtle: #c3adc3;
 }
 
 /* 青岚 */
@@ -524,11 +504,6 @@
   --shadow-pill: 0 12px 32px 0 rgb(31 102 112 / 0.24), 0 2px 6px 0 rgb(31 102 112 / 0.14);
   --shadow-win: 0 24px 64px -20px rgb(31 102 112 / 0.3), 0 0 0 1px rgb(60 135 144 / 0.16);
   --glass-blur: blur(24px) saturate(1.4);
-  --total-from: #263b42;
-  --total-to: #10282f;
-  --total-fg: #ffffff;
-  --total-muted: #bcc3c5;
-  --total-subtle: #9ba5a8;
 }
 
 /* 深海 */
@@ -626,11 +601,6 @@
   --shadow-pill: 0 12px 32px 0 rgb(0 0 0 / 0.6), 0 2px 6px 0 rgb(0 0 0 / 0.4);
   --shadow-win: 0 24px 64px -20px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(191 240 245 / 0.12);
   --glass-blur: blur(24px) saturate(1.4);
-  --total-from: #1e4550;
-  --total-to: #16252c;
-  --total-fg: #effcfe;
-  --total-muted: #b2cfd7;
-  --total-subtle: #a4c0c8;
 }
 
 /* 明亮 */
@@ -726,11 +696,6 @@
   --shadow-pill: 0 12px 32px 0 rgb(58 76 140 / 0.168), 0 2px 6px 0 rgb(58 76 140 / 0.098);
   --shadow-win: 0 24px 64px -20px rgb(58 76 140 / 0.21), 0 0 0 1px rgb(93 107 168 / 0.14);
   --glass-blur: none;
-  --total-from: #2d3148;
-  --total-to: #181d36;
-  --total-fg: #ffffff;
-  --total-muted: #bec0c7;
-  --total-subtle: #9ea0ab;
 }
 
 /* 暗黑 */
@@ -826,11 +791,6 @@
   --shadow-pill: 0 12px 32px 0 rgb(0 0 0 / 0.6), 0 2px 6px 0 rgb(0 0 0 / 0.4);
   --shadow-win: 0 24px 64px -20px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(196 208 255 / 0.12);
   --glass-blur: none;
-  --total-from: #1f3251;
-  --total-to: #141826;
-  --total-fg: #f0f2f8;
-  --total-muted: #9da6ba;
-  --total-subtle: #919aad;
 }
 
 /* 暖纸 */
@@ -927,11 +887,6 @@
   --shadow-pill: 0 12px 32px 0 rgb(122 85 52 / 0.216), 0 2px 6px 0 rgb(122 85 52 / 0.126);
   --shadow-win: 0 24px 64px -20px rgb(122 85 52 / 0.27), 0 0 0 1px rgb(154 115 80 / 0.18);
   --glass-blur: none;
-  --total-from: #3f3730;
-  --total-to: #2c231c;
-  --total-fg: #ffffff;
-  --total-muted: #c4c1bf;
-  --total-subtle: #a6a3a0;
 }
 
 /* 石墨 */
@@ -1028,11 +983,6 @@
   --shadow-pill: 0 12px 32px 0 rgb(0 0 0 / 0.6), 0 2px 6px 0 rgb(0 0 0 / 0.392);
   --shadow-win: 0 24px 64px -20px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(196 208 255 / 0.14);
   --glass-blur: none;
-  --total-from: #2f4466;
-  --total-to: #242b40;
-  --total-fg: #edf1f8;
-  --total-muted: #a7b3c9;
-  --total-subtle: #a6b1c7;
 }
 
 /* What every theme derives from its own values. Declared where a theme is set rather than on :root
@@ -1072,14 +1022,6 @@
   /* The microphone button while recording: deep enough for the white glyph in every theme, so it
    * takes more of the dark blue where the talking blue is a pale one. */
   --mic-live: color-mix(in srgb, var(--fn-talk) var(--mic-solid), #0a3fb0);
-  /* Stat tiles (docs/dictation.md §4.5): how much of a span's hue a tile takes, and what lights the
-   * total. */
-  --tile-tint: 8%;
-  --tile-edge: 22%;
-  --total-glow: 45%;
-  --total-chip: color-mix(in srgb, var(--accent) 24%, transparent);
-  --total-icon: color-mix(in srgb, var(--accent) 45%, var(--total-fg));
-  --total-border: transparent;
 }
 
 /* Without a blurred backdrop, or when the system asks for less transparency, glass is the same
@@ -2212,48 +2154,6 @@
 @utility glass-blur {
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
-}
-/* The stat tiles (docs/dictation.md §4.5): today, this week and this month each mix their own hue
-   (the accent, ok, warning) into the surface; the total is the ink or accent-washed card the theme
-   defines (--total-*). Text inside reads --tile-fg / --tile-muted / --tile-subtle, the icon chip
-   --tile-soft / --tile-ink. */
-@utility stat-tile {
-  /* Over the panel colour: the tile's own tinted glass in the glass themes, opaque in the others. */
-  background: color-mix(in srgb, var(--tile-hue) var(--tile-tint), var(--panel));
-  border: 1px solid color-mix(in srgb, var(--tile-hue) var(--tile-edge), var(--surface));
-  --tile-fg: var(--fg);
-  --tile-muted: var(--fg-muted);
-  --tile-subtle: var(--fg-subtle);
-}
-@utility stat-tile-today {
-  --tile-hue: var(--accent);
-  --tile-soft: var(--accent-soft);
-  --tile-ink: var(--accent-text);
-}
-@utility stat-tile-week {
-  --tile-hue: var(--ok);
-  --tile-soft: var(--ok-soft);
-  --tile-ink: var(--ok-text);
-}
-@utility stat-tile-month {
-  --tile-hue: var(--warning);
-  --tile-soft: var(--warning-soft);
-  --tile-ink: var(--warning);
-}
-@utility stat-tile-total {
-  background:
-    radial-gradient(
-      circle at 88% 12%,
-      color-mix(in srgb, var(--accent) var(--total-glow), transparent),
-      transparent 70%
-    ),
-    linear-gradient(135deg, var(--total-from), var(--total-to));
-  border: 1px solid var(--total-border);
-  --tile-fg: var(--total-fg);
-  --tile-muted: var(--total-muted);
-  --tile-subtle: var(--total-subtle);
-  --tile-soft: var(--total-chip);
-  --tile-ink: var(--total-icon);
 }
 @utility eyebrow {
   font-size: calc(12.5px * var(--type-scale));
