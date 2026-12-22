@@ -858,7 +858,7 @@ export const en: Messages = {
       /** While the take is processed, and while none can start. */
       cancel: "{key} to cancel",
       unavailable: "Unavailable",
-      source: "Record",
+      source: "Source",
       openSpeech: "Open Speech model",
       complete: "Finish",
       voice: {
@@ -894,7 +894,7 @@ export const en: Messages = {
       manageLanguages: "Manage languages…",
     },
     stats: {
-      title: "Usage",
+      title: "Statistics",
       period: {
         label: "Period",
         today: "Today",
@@ -935,14 +935,14 @@ export const en: Messages = {
       title: "In use",
       open: "{name}: {value}, expand",
       more: "More settings",
-      speech: "Speech recognition",
+      speech: "Speech",
       speechModel: "Recognition model",
       speechLanguage: "Spoken language",
       speechLive: "Show words while speaking",
       polishModel: "Polish model",
       polishPreset: "Polish preset",
       managePresets: "Manage presets",
-      microphone: "Microphone",
+      microphone: "Mic",
       systemAudio: "System audio",
       device: "Recording device",
       output: "Output device to record",
@@ -3431,11 +3431,11 @@ export const en: Messages = {
       locale: { system: "Follow system" },
       guide: "Setup guide",
       guideHelp:
-        "Step through the permissions, the shortcut and the speech model, then try one dictation. The defaults work out of the box, so it no longer opens on the first launch.",
+        "Check the permissions, the shortcut and the speech model step by step, then try one sentence.",
       guideRun: "Open the guide",
       autoUpdate: "Automatic updates",
       autoUpdateHelp:
-        "Checks for updates 10 seconds after launch and every 4 hours while Voltip runs, and downloads a new version in the background; choose “Restart to update” in the sidebar to install it. When off, Voltip goes online only when you press “Check for updates”.",
+        "Checks for new versions and downloads them in the background; a restart puts one to use. When off, Voltip checks only when you press “Check for updates”.",
       checkUpdate: "Check for updates",
       checking: "Checking…",
       installNow: "Update now",

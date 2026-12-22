@@ -308,6 +308,29 @@ describe("interface copy", () => {
     expect(offenders).toEqual([]);
   });
 
+  it("regression: the headings that share the English home page are names, and no two are the same", () => {
+    const headings = [
+      "home.stats.title",
+      "usage.card.title",
+      "home.hero.source",
+      "home.services.title",
+      "home.recent.title",
+    ].map((path) => leafText(MESSAGES.en, path));
+    expect(new Set(headings).size).toBe(headings.length);
+    // 「Record」 beside the recording's source read as a button.
+    expect(headings).not.toContain("Record");
+  });
+
+  it("regression: the updates and the setup guide say what they do, not what changed between versions", () => {
+    for (const locale of LOCALES) {
+      const update = leafText(MESSAGES[locale], "settings.general.autoUpdateHelp");
+      const guide = leafText(MESSAGES[locale], "settings.general.guideHelp");
+      // Off, the app still talks to the services it recognises with: 「联网」 said otherwise.
+      expect(update).not.toMatch(/联网|連網|online|10 |4 /);
+      expect(guide).not.toMatch(/首次|不再|first launch|no longer/);
+    }
+  });
+
   it("the technical-details lines say so", () => {
     for (const path of TECHNICAL_KEYS) {
       expect(leafText(MESSAGES["zh-CN"], path)).toMatch(/^技术细节：/);
