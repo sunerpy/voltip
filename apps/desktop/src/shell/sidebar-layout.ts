@@ -52,6 +52,13 @@ export function narrowWindowWidth(fontSizePx: number): number {
   return Math.round(60 * fontSizePx) + 48 + 248;
 }
 
+/** The window height, in px at the default 字号, below which the home page with its full guide card
+ *  runs past the window's lower edge, so the card has the smaller microphone: the strip on top, the
+ *  card, the statistics and the services with the page's margins (66 rem). */
+export function shortWindowHeight(fontSizePx: number): number {
+  return Math.round(66 * fontSizePx);
+}
+
 function onResize(notify: () => void): () => void {
   window.addEventListener("resize", notify);
   return () => {
@@ -62,6 +69,11 @@ function onResize(notify: () => void): () => void {
 /** Whether the window is narrower than `width` px, followed as it is resized. */
 export function useNarrowWindow(width: number): boolean {
   return useSyncExternalStore(onResize, () => window.innerWidth < width);
+}
+
+/** Whether the window is lower than `height` px, followed as it is resized. */
+export function useShortWindow(height: number): boolean {
+  return useSyncExternalStore(onResize, () => window.innerHeight < height);
 }
 
 export interface SidebarLayoutControls {

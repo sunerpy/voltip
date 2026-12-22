@@ -50,6 +50,8 @@ export interface GuideCardProps {
   readiness: string;
   /** The window is narrow: smaller keys and a smaller microphone. */
   compact: boolean;
+  /** The window is low: a smaller microphone, so that the page ends inside it. */
+  short: boolean;
 }
 
 /** Home Assistant did a part of it or none: the alert, never the check. It asked something back: the
@@ -98,11 +100,12 @@ function LiveMicButton({
 }
 
 /** The microphone's size and the room around it, in px: the ring of a loud voice, 1.4 times as wide as
- *  the ball, stays inside the card, whose own padding comes on top of `ABOVE`, and clear of the
- *  caption. */
-const BALL = { wide: 108, compact: 88 } as const;
-const ABOVE = 14;
-const BELOW = 30;
+ *  the ball, stays inside the card, whose own padding comes on top of `above`, and clear of the
+ *  caption `below` it. */
+const BALL = {
+  full: { size: 108, above: 14, below: 30 },
+  small: { size: 88, above: 10, below: 24 },
+} as const;
 
 /** How a take starts, in one sentence with the key that starts it, what it records, the microphone,
  *  and what a take can be for. During a take the sentence gives way to the take itself, in the same
@@ -117,7 +120,9 @@ export function GuideCard({
   problem,
   readiness,
   compact,
+  short,
 }: GuideCardProps) {
+  const ball = BALL[compact || short ? "small" : "full"];
   const state = useUiState();
   const { t, locale } = useI18n();
   const { navigate } = useRouter();
@@ -175,7 +180,7 @@ export function GuideCard({
         {readiness}
       </p>
       <div className="flex items-stretch gap-6">
-        <div className="relative flex min-h-[12rem] min-w-0 flex-1 flex-col">
+        <div className="relative flex min-h-[10.75rem] min-w-0 flex-1 flex-col">
           {/* It keeps its room while a take covers it. */}
           <div
             inert={busy}
@@ -264,12 +269,12 @@ export function GuideCard({
         </div>
         <div
           className="flex w-[13rem] shrink-0 flex-col items-center @max-[60rem]:w-[10.5rem]"
-          style={{ paddingTop: ABOVE, gap: BELOW }}>
+          style={{ paddingTop: ball.above, gap: ball.below }}>
           <LiveMicButton
             history={history}
             state={buttonState(phase, blocked)}
             mode={(busy ? takeMode(status.kind) : undefined) ?? "talk"}
-            size={compact ? BALL.compact : BALL.wide}
+            size={ball.size}
             label={blocked && !busy ? t("ui.mic.idle") : undefined}
             title={
               blocked && !busy

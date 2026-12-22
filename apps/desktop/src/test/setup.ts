@@ -33,7 +33,7 @@ if (typeof window.localStorage !== "object") {
 /** The window the app opens with (tauri.conf.json). jsdom's own 1024 px is a narrow one, where the
  *  sidebar gives way to the page; a test of that sets its width itself. */
 beforeEach(() => {
-  window.innerWidth = 1152;
+  window.innerWidth = 1280;
 });
 
 // jsdom has no canvas: without one a component draws nothing, instead of a warning per draw.

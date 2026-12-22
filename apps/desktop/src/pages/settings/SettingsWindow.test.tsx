@@ -60,7 +60,7 @@ async function settle() {
 describe("设置 in a window of its own (user request 2026-12-02)", () => {
   /** User 2026-12-02: 「让设置框可以拖拽移动，不能再与主窗口一起移动。」 Settings were a dialog in the
    *  main window: its header dragged the main window along (ed4c62d5, for the report of
-   *  2026-11-19), and in a window of the default size (1152×720) the dialog (1104×660) had about
+   *  2026-11-19), and in a window of the size it had by default then (1152×720) the dialog (1104×660) had about
    *  24 px to move in. Where the shell can (Windows, Linux), settings open in a window of their own,
    *  and the main window stays on its page, usable. */
   it("regression: opening settings asks the shell for their own window, and the main window stays on its page", async () => {

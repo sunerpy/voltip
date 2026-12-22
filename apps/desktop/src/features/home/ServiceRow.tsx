@@ -56,7 +56,7 @@ export function ServiceRow({
   return (
     <div
       className={cx(
-        "group relative flex min-h-[2.65rem] items-center gap-3 rounded-row py-1 transition-colors hover:bg-nav-active hover:shadow-row",
+        "group relative flex min-h-[2.5rem] items-center gap-3 rounded-row py-1 transition-colors hover:bg-nav-active hover:shadow-row",
         ROW_PAD,
       )}
       data-testid={testId}

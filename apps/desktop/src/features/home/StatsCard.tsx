@@ -32,7 +32,7 @@ const HOURS_MIN = 6;
 
 /** What stands in `data-grow` takes what room is left when the column is stretched to the height of
  *  the one beside it; its least height is what it has by itself (`useRowsThatFit` counts on both). */
-const CHART_MIN = "min-h-[4rem]";
+const CHART_MIN = "min-h-[3rem]";
 
 type Bar = PeriodStats["bars"][number];
 
@@ -306,7 +306,7 @@ function Basis({ stats }: { stats: PeriodStats }) {
 /** The room a tall window leaves once the chart has grown as far as it goes, shared evenly between
  *  the card's parts. It takes back the gap it would add by standing there. */
 function Spacer() {
-  return <div aria-hidden data-grow className="-mt-3 flex-1" />;
+  return <div aria-hidden data-grow className="-mt-2.5 flex-1" />;
 }
 
 /** 使用统计 (docs/dictation.md §4.5): the time saved, spoken time, text, speed and number of takes in
@@ -321,7 +321,7 @@ export function StatsCard({ now }: { now: number }) {
   const speed = total === undefined ? undefined : charsPerMinute(total);
   return (
     <Card
-      className="relative z-20 flex min-w-0 flex-1 flex-col gap-3 has-[button[aria-expanded=true]]:z-40"
+      className="relative z-20 flex min-w-0 flex-1 flex-col gap-2.5 has-[button[aria-expanded=true]]:z-40"
       data-testid="home-stats">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <h2 className="text-section font-semibold text-fg">{t("home.stats.title")}</h2>

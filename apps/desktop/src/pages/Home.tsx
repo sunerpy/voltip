@@ -33,7 +33,12 @@ import { ServicesCard } from "../features/home/ServicesCard";
 import { StatsCard } from "../features/home/StatsCard";
 import { usePermissionGate } from "../features/permissions/usePermissionGate";
 import { installedLocalModel, useSwitchToLocal } from "../features/usage/UsageNotices";
-import { narrowWindowWidth, useNarrowWindow } from "../shell/sidebar-layout";
+import {
+  narrowWindowWidth,
+  shortWindowHeight,
+  useNarrowWindow,
+  useShortWindow,
+} from "../shell/sidebar-layout";
 
 /** The fewest recent rows; a taller window, or a taller column beside them, has more. */
 const ROWS_MIN = 4;
@@ -55,6 +60,7 @@ export function Home() {
   const { t, locale } = useI18n();
   const { local: appearance } = useAppearance();
   const compact = useNarrowWindow(narrowWindowWidth(appearance.fontSizePx));
+  const short = useShortWindow(shortWindowHeight(appearance.fontSizePx));
   const dictation = useDictation();
   const { listening, processing } = dictation;
   const now = useTickingNow(listening);
@@ -265,6 +271,7 @@ export function Home() {
         problem={problem}
         readiness={readiness}
         compact={compact}
+        short={short}
       />
       {/* Side by side, the two columns end on one line, whichever has more, and no higher than the
           window. */}

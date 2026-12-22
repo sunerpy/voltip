@@ -4,8 +4,10 @@ import {
   DEFAULT_SIDEBAR_LAYOUT,
   SIDEBAR_STORAGE_KEY,
   narrowWindowWidth,
+  shortWindowHeight,
   readSidebarLayout,
   useNarrowWindow,
+  useShortWindow,
   useSidebarLayout,
   writeSidebarLayout,
 } from "./sidebar-layout";
@@ -133,6 +135,26 @@ describe("sidebar layout", () => {
     expect(narrowWindowWidth(14)).toBeGreaterThan(1100);
     expect(narrowWindowWidth(18)).toBeGreaterThan(1152);
     expect(narrowWindowWidth(18)).toBeLessThanOrEqual(1440);
+  });
+});
+
+describe("a low window", () => {
+  it("is told by the window's own height, at one that follows the 字号", () => {
+    // 1440 × 900 holds the whole home page with its lower guide card, 1920 × 1080 with the full one.
+    expect(shortWindowHeight(14)).toBeGreaterThan(900);
+    expect(shortWindowHeight(14)).toBeLessThanOrEqual(1000);
+    expect(shortWindowHeight(18)).toBeGreaterThan(shortWindowHeight(14));
+    const height = window.innerHeight;
+    window.innerHeight = 924;
+    const { result, unmount } = renderHook(() => useShortWindow(924));
+    expect(result.current).toBe(false);
+    act(() => {
+      window.innerHeight = 923;
+      window.dispatchEvent(new Event("resize"));
+    });
+    expect(result.current).toBe(true);
+    unmount();
+    window.innerHeight = height;
   });
 });
 

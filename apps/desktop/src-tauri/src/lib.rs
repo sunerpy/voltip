@@ -33,6 +33,7 @@ pub mod hotkey;
 #[cfg(target_os = "macos")]
 pub mod keychain_handoff;
 pub mod keychain_notice;
+pub mod main_window;
 pub mod overlay;
 pub mod paste;
 pub mod pill_clicks;
@@ -1950,6 +1951,7 @@ pub fn window_gone<R: Runtime>(app: &tauri::AppHandle<R>, label: &str) {
 /// the Dock brings it back and quits elsewhere (`platform::on_window_event`); a window that is
 /// destroyed takes along what its page started ([`window_gone`]).
 pub fn on_window_event<R: Runtime>(window: &tauri::Window<R>, event: &tauri::WindowEvent) {
+    main_window::on_window_event(window, event);
     platform::on_window_event(window, event);
     if matches!(event, tauri::WindowEvent::Destroyed) {
         window_gone(window.app_handle(), window.label());
@@ -2023,6 +2025,7 @@ pub fn attach_bridge<R: Runtime>(
     // docs/dictation.md §28: the desktop's pill shows the result cards.
     let mut config = config;
     config.result_cards = true;
+    let data_dir = config.data_dir.clone();
     // The paste button asks the same probe the core does (`paste::PasteProbe`).
     let paste_probe = paste::PasteProbe(ports.probe.clone());
     // The updater exists only in the production wiring and only when the build carries a source; a
@@ -2078,7 +2081,8 @@ pub fn attach_bridge<R: Runtime>(
         platform::install_tray(app, &bridge, options.start_hidden, updater.enabled());
     }
     // The main window is declared invisible so `--start-hidden` never flashes it; every other start
-    // shows it now that the core is up.
+    // shows it now that the core is up, at its size.
+    main_window::open(app, &data_dir);
     if !options.start_hidden
         && let Some(window) = app.get_webview_window(MAIN_WINDOW)
         && let Err(e) = window.show()

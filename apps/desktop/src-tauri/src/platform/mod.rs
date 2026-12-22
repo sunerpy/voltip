@@ -309,14 +309,18 @@ pub fn before_run<R: Runtime>(app: &mut tauri::App<R>, start_hidden: bool) {
     }
 }
 
-/// The event-loop callback. macOS `Reopen` (Dock click / `open -a Voltip` while running): show the
-/// main window (it may be hidden or on another Space) and put the tray back if it went missing;
-/// other hosts never emit it.
-pub fn on_run_event<R: Runtime>(_app: &AppHandle<R>, _event: &tauri::RunEvent) {
-    #[cfg(target_os = "macos")]
-    if let tauri::RunEvent::Reopen { .. } = _event {
-        crate::show_main_window(_app);
-        tray::ensure_installed(_app);
+/// The event-loop callback. On the way out the main window's size is kept (`main_window`). macOS
+/// `Reopen` (Dock click / `open -a Voltip` while running): show the main window (it may be hidden or
+/// on another Space) and put the tray back if it went missing; other hosts never emit it.
+pub fn on_run_event<R: Runtime>(app: &AppHandle<R>, event: &tauri::RunEvent) {
+    match event {
+        tauri::RunEvent::ExitRequested { .. } => crate::main_window::keep(app),
+        #[cfg(target_os = "macos")]
+        tauri::RunEvent::Reopen { .. } => {
+            crate::show_main_window(app);
+            tray::ensure_installed(app);
+        }
+        _ => {}
     }
 }
 

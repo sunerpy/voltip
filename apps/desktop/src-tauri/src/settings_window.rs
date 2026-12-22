@@ -1,6 +1,6 @@
 //! 设置 in a window of its own (docs/frontend.md §4). User request 2026-12-02: 「让设置框可以拖拽移动，
 //! 不能再与主窗口一起移动。」 Settings were a dialog in the main window: its header dragged the main
-//! window along (the report of 2026-11-19), and in a window of the default size the dialog had
+//! window along (the report of 2026-11-19), and in a window of 1152 × 720, its size then, the dialog had
 //! about 24 px to move in. On Windows and Linux they now open in a frameless window that drags by
 //! the page's drag regions (its title row and header), while the main window stays where it is and
 //! stays usable. On Windows the main window owns it: it stays above the main window and goes with it
@@ -94,8 +94,13 @@ fn pixels(logical: f64, scale: f64, room: u32, margin: f64) -> u32 {
 /// [`SIZE`] (smaller where the work area less [`MARGIN`] is smaller), centred over `over` (the main
 /// window), or over the work area when there is none, and held inside the work area.
 pub fn placement(over: Option<Rect>, work_area: Rect, scale: f64) -> Rect {
+    place_in(SIZE, MARGIN, over, work_area, scale)
+}
+
+/// [`placement`] for a window of `size` that leaves `margin` to the edges, both in logical pixels.
+pub(crate) fn place_in(size: (f64, f64), margin: f64, over: Option<Rect>, work_area: Rect, scale: f64) -> Rect {
     let scale = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
-    let size = (pixels(SIZE.0, scale, work_area.width, MARGIN), pixels(SIZE.1, scale, work_area.height, MARGIN));
+    let size = (pixels(size.0, scale, work_area.width, margin), pixels(size.1, scale, work_area.height, margin));
     let centre = |r: Rect| (i64::from(r.x) + i64::from(r.width) / 2, i64::from(r.y) + i64::from(r.height) / 2);
     let (cx, cy) = centre(over.unwrap_or(work_area));
     let origin = |c: i64, size: u32| i32::try_from(c - i64::from(size) / 2).unwrap_or(if c < 0 { i32::MIN } else { i32::MAX });

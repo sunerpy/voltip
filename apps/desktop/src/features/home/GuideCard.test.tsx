@@ -360,20 +360,32 @@ describe("the guide card", () => {
     expect(screen.getByTestId("home-phase")).toBeVisible();
   });
 
-  it("regression: at its loudest the microphone's rings stay inside the card and off the caption", async () => {
-    renderApp();
-    await ready();
-    const button = screen.getByTestId("home-start");
-    const column = button.parentElement;
-    if (column === null) throw new Error("no column");
-    const size = Number.parseFloat(button.style.width);
-    // The outermost ring is 1.4 times as wide as the ball (`MicButton`), and the card has 16 px and
-    // more of its own around the column (`--card-pad`).
-    const reach = (size * 0.4) / 2;
-    expect(size).toBe(108);
-    expect(Number.parseFloat(column.style.paddingTop) + 16).toBeGreaterThan(reach + 4);
-    expect(Number.parseFloat(column.style.gap)).toBeGreaterThanOrEqual(30);
-  });
+  it.each([
+    ["a high window", 1080, 108, 30],
+    ["a low one, with a smaller microphone", 900, 88, 24],
+  ])(
+    "regression: at its loudest the microphone's rings stay inside the card and off the caption in %s",
+    async (_, height, ball, under) => {
+      const was = window.innerHeight;
+      window.innerHeight = height;
+      onTestFinished(() => {
+        window.innerHeight = was;
+      });
+      renderApp();
+      await ready();
+      const button = screen.getByTestId("home-start");
+      const column = button.parentElement;
+      if (column === null) throw new Error("no column");
+      const size = Number.parseFloat(button.style.width);
+      // The outermost ring is 1.4 times as wide as the ball (`MicButton`), and the card has 16 px and
+      // more of its own around the column (`--card-pad`).
+      const reach = (size * 0.4) / 2;
+      expect(size).toBe(ball);
+      expect(Number.parseFloat(column.style.paddingTop) + 16).toBeGreaterThan(reach + 4);
+      expect(Number.parseFloat(column.style.gap)).toBeGreaterThanOrEqual(under);
+      expect(under).toBeGreaterThan(reach + 5);
+    },
+  );
 
   it("regression: the polish has one colour, is named once and can be cancelled", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
