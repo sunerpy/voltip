@@ -37,6 +37,7 @@ export * from "./components/SettingsLayout";
 export * from "./components/EmptyState";
 export * from "./components/LedMeter";
 export * from "./components/Waveform";
+export * from "./wave";
 export * from "./components/Sparkline";
 export * from "./components/Progress";
 export * from "./components/Table";
