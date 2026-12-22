@@ -486,6 +486,8 @@ fn a_take_on_the_phone_meters_lands_on_the_clipboard_and_shares_its_export() {
     assert_eq!(running.host.clipboard().as_deref(), Some(text.as_str()), "the result is on the phone's clipboard");
     assert!(running.host.calls().contains(&HostCall::ClipboardWrite(text.clone())));
 
+    // The core says `done` before it writes the entry.
+    running.wait(|s| s["history_recent"].as_array().is_some_and(|recent| !recent.is_empty()));
     let page = running.invoke("history_query", json!({ "limit": 10 })).unwrap();
     assert_eq!((page["total"].as_u64(), page["entries"][0]["text"].as_str()), (Some(1), Some(text.as_str())), "{page}");
     let id = page["entries"][0]["id"].clone();
