@@ -45,6 +45,26 @@ describe("Settings · 更多选项", () => {
     });
   });
 
+  // The shell reports each shortcut on its own (`hotkey.rs`: taken by another program, or the same
+  // as the dictation's); why, and the button that changes it, are in the row that is folded away.
+  it.each([
+    ["编辑选中文本", { edit_error: "快捷键已被占用" }],
+    ["复制上一条结果", { copy_last_error: "快捷键已被占用" }],
+    ["从选中文字学习", { learn_error: "快捷键已被占用" }],
+    ["家居", { home_error: "快捷键已被占用" }],
+  ])("regression: unfolds when the shortcut of %s does not work", async (_, failed) => {
+    const { backend } = renderApp({ path: "/settings/speak" });
+    const advanced = await screen.findByTestId("keys-advanced");
+    expect(advanced).not.toHaveAttribute("open");
+    act(() => {
+      backend.publish({ type: "hotkey", ...backend.peek().hotkey, ...failed });
+    });
+    await waitFor(() => {
+      expect(advanced).toHaveAttribute("open");
+    });
+    expect(within(advanced).getByText("快捷键已被占用")).toBeVisible();
+  });
+
   it("unfolds in 写入方式 while 跟随之后的修改 is on without what it needs", async () => {
     const quiet = renderApp({ path: "/settings/speak" });
     expect(await screen.findByTestId("insert-advanced")).not.toHaveAttribute("open");

@@ -45,8 +45,8 @@ export function SpeakPane() {
 /** 按键与录音方式: the dictation shortcut, the lone key and 录音方式 (docs/dictation.md §13). 更多选项
  *  holds the shortcuts of the other actions — 编辑选中文本 (§19, needs the AI service), 复制上一条结果
  *  (§28), 从选中文字学习 (§35) and 家居 (§36, needs a Home Assistant) — the timings and what the
- *  shortcuts can do in this session (§14); it unfolds by itself when the shell cannot listen for the
- *  dictation shortcut. */
+ *  shortcuts can do in this session (§14); it unfolds by itself when one of the shortcuts does not
+ *  work, which only the rows inside explain. */
 function KeysPart() {
   const i18n = useI18n();
   const { t } = i18n;
@@ -84,7 +84,10 @@ function KeysPart() {
           state,
           i18n,
         )}
-        alert={capabilities?.global === false || dictation.error !== undefined}
+        alert={
+          capabilities?.global === false ||
+          [dictation, edit, copyLast, learn, home].some((s) => s.error !== undefined)
+        }
         data-testid="keys-advanced">
         <SettingsSection title={t("settings.otherShortcuts")}>
           <SettingsRows>
