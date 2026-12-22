@@ -14,8 +14,8 @@ export const SEGMENT_SOFT_SELECTED = "bg-segment-active text-accent-text shadow-
 export interface SegmentedOption<V extends string> {
   value: V;
   label: string;
-  /** Drawn before the label. */
-  icon?: IconName;
+  /** Drawn before the label; two for a choice that is both of the others. */
+  icon?: IconName | readonly IconName[];
   disabled?: boolean;
   /** Tooltip explaining why a segment is unavailable. */
   reason?: string;
@@ -32,6 +32,11 @@ export interface SegmentedProps<V extends string> {
   mono?: boolean;
   label?: string;
   className?: string;
+}
+
+function iconsOf(icon: IconName | readonly IconName[] | undefined): readonly IconName[] {
+  if (icon === undefined) return [];
+  return typeof icon === "string" ? [icon] : icon;
 }
 
 export function Segmented<V extends string>({
@@ -82,9 +87,9 @@ export function Segmented<V extends string>({
               touch && cx(TOUCH_TARGET_Y, "min-w-[44px]"),
               touch && !selected && opt.disabled !== true && "active:bg-inset2 active:text-fg",
             )}>
-            {opt.icon !== undefined && (
-              <Icon name={opt.icon} size={size === "sm" ? 14 : 16} className="shrink-0" />
-            )}
+            {iconsOf(opt.icon).map((icon) => (
+              <Icon key={icon} name={icon} size={size === "sm" ? 14 : 16} className="shrink-0" />
+            ))}
             {opt.icon === undefined ? opt.label : <span className="truncate">{opt.label}</span>}
           </button>
         );

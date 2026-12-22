@@ -97,6 +97,14 @@ const PATHS = {
     "M3 5.5h11M8.5 3v2.5M12 5.5c-1 4-4 7.5-8.5 9M5.5 9c1.5 2.5 3.5 4.3 6 5.5M12.5 21l4.5-10.5L21.5 21M14 17.5h6",
   /** Asking: a question in a bubble. */
   ask: "M4 4.5h16v12H9.5L5 20.5v-4H4zM9.7 8.7a2.4 2.4 0 1 1 3.3 2.2c-.7.3-1 .7-1 1.3M12 14h.01",
+  /** The computer's sound. */
+  speaker: "M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9.5a4 4 0 0 1 0 5M18 7a7.5 7.5 0 0 1 0 10",
+  /** Time saved. */
+  hourglass: "M6.5 3h11M6.5 21h11M8 3v3.5L12 11l4-4.5V3M8 21v-3.5L12 13l4 4.5V21",
+  /** Text written. */
+  text: "M5 7.5V5h14v2.5M12 5v14M9 19h6",
+  /** Three dots: what else a row can do. */
+  more: "M5.5 12h.01M12 12h.01M18.5 12h.01",
   paper: "M6 3h9l3 3v15H6zM15 3v3h3M9 11h6M9 15h6",
   image: "M4 5h16v14H4zM4 16l5-5 4 4 2.5-2.5L20 16M15 9h.01",
   video: "M3 6h12v12H3zM15 10l6-3v10l-6-3z",

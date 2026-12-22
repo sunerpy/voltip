@@ -29,6 +29,7 @@ export * from "./components/Popover";
 export { type PanelFit, type PanelSide, fitPanel } from "./components/placement";
 export * from "./components/Keycap";
 export * from "./components/Banner";
+export { BannerStack } from "./components/BannerStack";
 export * from "./components/LampText";
 export * from "./components/Readout";
 export * from "./components/StatusRow";

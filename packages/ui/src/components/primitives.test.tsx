@@ -214,6 +214,7 @@ describe("Toggle / Segmented / Select", () => {
         options={[
           { value: "microphone", label: "麦克风", icon: "mic" },
           { value: "system", label: "系统音频" },
+          { value: "mixed", label: "两者", icon: ["mic", "speaker"] },
         ]}
       />,
     );
@@ -221,6 +222,8 @@ describe("Toggle / Segmented / Select", () => {
     expect(mic.querySelector("svg")).toHaveAttribute("data-icon", "mic");
     expect(mic).toHaveClass("inline-flex");
     expect(screen.getByRole("radio", { name: "系统音频" }).querySelector("svg")).toBeNull();
+    const both = screen.getByRole("radio", { name: "两者" }).querySelectorAll("svg");
+    expect([...both].map((icon) => icon.getAttribute("data-icon"))).toEqual(["mic", "speaker"]);
   });
 
   it("select emits typed values", async () => {
