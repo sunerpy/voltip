@@ -1,4 +1,5 @@
 import type { LevelPoint } from "./loudness";
+import { POLISH_TINT } from "./palette";
 import { SETTLE, settleWave } from "./settle";
 import { WAVE_HEIGHT, WAVE_STYLES, WAVE_WIDTH, type WaveBar, sampleWave } from "./styles";
 
@@ -131,6 +132,27 @@ describe.each(WAVE_STYLES)("$id after the recording", ({ id }) => {
 });
 
 describe("settleWave", () => {
+  it("regression: the line has the clean-up's colour while the text is polished, and the voice's own before that and in the check mark", () => {
+    // The pill's icon and edge were purple by then, and the line between them still blue.
+    for (const theme of THEMES) {
+      const tint = { color: POLISH_TINT[theme], at: 800 };
+      const bars = talking("mode", { theme });
+      const colour = (t: number, more: Parameters<typeof settleWave>[2] = {}) =>
+        settleWave(bars, t, { theme, tint, ...more })[0]?.color;
+      const own = settleWave(bars, 700, { theme })[0]?.color;
+      expect(own).not.toBe(tint.color);
+      expect([colour(700), colour(800), colour(800 + SETTLE.tint)]).toEqual([own, own, tint.color]);
+      // On its way there it is neither.
+      expect([own, tint.color]).not.toContain(colour(800 + SETTLE.tint / 2));
+      expect(colour(2000 + SETTLE.check, { done: 2000 })).toBe(own);
+      // With less motion it changes at once.
+      expect([colour(800, { still: true }), colour(2000, { still: true, done: 2000 })]).toEqual([
+        tint.color,
+        own,
+      ]);
+    }
+  });
+
   it("lets the bars land before the check mark when the text is there at once", () => {
     const bars = talking("heat");
     expect(settleWave(bars, 100, { done: 0 })).toEqual(settleWave(bars, 100));

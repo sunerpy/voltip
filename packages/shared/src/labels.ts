@@ -3,7 +3,7 @@
 // helper takes the locale last, defaulting to Simplified Chinese so callers without a provider (and
 // the existing tests) keep their wording.
 import { outputLanguageShortName } from "./engine-drafts";
-import { HOME_FAILURE_CORE_TEXT, homeAnswerFailed } from "./home";
+import { HOME_FAILURE_CORE_TEXT, type HomeOutcome, homeAnswerOutcome } from "./home";
 import { type Locale, DEFAULT_LOCALE, type MessageKey, createTranslator, translate } from "./i18n";
 import { intlTag } from "./i18n/runtime";
 import { HOME_FAILURES, MAX_SYNC_PEERS, isBuiltinPreset } from "./schema";
@@ -506,30 +506,33 @@ function targetNames(
   });
 }
 
-/** What the command acted on and what it could not (`成功：客厅灯、灯带 · 未成功：卧室灯`), each
- *  part left out when it has no names, `undefined` when neither has; at most `limit` names of
- *  each (`undefined`: all). */
+/** What the command acted on (`成功：客厅灯、灯带`) and what it could not (`未成功：卧室灯`), each left
+ *  out when it has no names; at most `limit` names of each (`undefined`: all). */
+function targetParts(
+  answer: HomeAnswer,
+  locale: Locale,
+  limit: number | undefined,
+): { done?: string; failed?: string } {
+  const part = (key: "succeeded" | "notSucceeded", targets: readonly HomeTarget[]) =>
+    targets.length === 0
+      ? undefined
+      : translate(locale, `dictation.homeTake.${key}`, {
+          names: targetNames(targets, locale, limit),
+        });
+  const done = part("succeeded", answer.success);
+  const failed = part("notSucceeded", answer.failed);
+  return { ...(done === undefined ? {} : { done }), ...(failed === undefined ? {} : { failed }) };
+}
+
+/** Both parts on one line (`成功：客厅灯、灯带 · 未成功：卧室灯`), `undefined` when the command named
+ *  nothing. */
 export function homeAnswerTargets(
   answer: HomeAnswer,
   locale: Locale = DEFAULT_LOCALE,
   limit: number | undefined = HOME_CARD_NAMES,
 ): string | undefined {
-  const parts = [
-    ...(answer.success.length === 0
-      ? []
-      : [
-          translate(locale, "dictation.homeTake.succeeded", {
-            names: targetNames(answer.success, locale, limit),
-          }),
-        ]),
-    ...(answer.failed.length === 0
-      ? []
-      : [
-          translate(locale, "dictation.homeTake.notSucceeded", {
-            names: targetNames(answer.failed, locale, limit),
-          }),
-        ]),
-  ];
+  const { done, failed } = targetParts(answer, locale, limit);
+  const parts = [done, failed].filter((part) => part !== undefined);
   return parts.length === 0 ? undefined : parts.join(" · ");
 }
 
@@ -542,57 +545,51 @@ export function homeAnswerLine(answer: HomeAnswer, locale: Locale = DEFAULT_LOCA
 }
 
 /** A home take's answer card (docs/dictation.md §36): the command as it went to Home Assistant
- *  (row 1), Home Assistant's sentence and the targets (row 2), the hint when Home Assistant asked
- *  something back, the tooltip with all of it in full — the transcript next to the command when
- *  the dictionary changed it, and every target — and whether it reads as an error. */
+ *  (row 1), Home Assistant's sentence and what it acted on (row 2), what it could not act on in a
+ *  row of its own, the hint when Home Assistant asked something back, the tooltip with all of it in
+ *  full — the transcript next to the command when the dictionary changed it, and every target — and
+ *  how the command came out. */
 export interface HomeAnswerCard {
   command: string;
   speech: string;
   targets?: string;
+  failedTargets?: string;
   reply?: string;
   title: string;
-  failed: boolean;
+  outcome: HomeOutcome;
 }
 
+/** `replyKey`: the shortcut that starts a home take, named in the hint (`homeKey`). */
 export function homeAnswerCard(
   phase: AnsweredPhase,
   locale: Locale = DEFAULT_LOCALE,
+  replyKey?: string,
 ): HomeAnswerCard {
   const { answer } = phase;
   const speech = homeAnswerSpeech(answer, locale);
-  const targets = homeAnswerTargets(answer, locale);
-  const reply = answer.continue_conversation
-    ? translate(locale, "dictation.homeTake.reply")
-    : undefined;
+  const { done: targets, failed: failedTargets } = targetParts(answer, locale, HOME_CARD_NAMES);
+  const all = targetParts(answer, locale, undefined);
+  const reply = !answer.continue_conversation
+    ? undefined
+    : replyKey === undefined
+      ? translate(locale, "dictation.homeTake.reply")
+      : translate(locale, "dictation.homeTake.replyKey", { key: replyKey });
   // The tooltip: one line each, every name.
   const title = [
     phase.raw_text === phase.text
       ? phase.text
       : translate(locale, "dictation.homeTake.heard", { raw: phase.raw_text, text: phase.text }),
     speech,
-    ...(answer.success.length === 0
-      ? []
-      : [
-          translate(locale, "dictation.homeTake.succeeded", {
-            names: targetNames(answer.success, locale, undefined),
-          }),
-        ]),
-    ...(answer.failed.length === 0
-      ? []
-      : [
-          translate(locale, "dictation.homeTake.notSucceeded", {
-            names: targetNames(answer.failed, locale, undefined),
-          }),
-        ]),
-    ...(reply === undefined ? [] : [reply]),
+    ...[all.done, all.failed, reply].filter((line) => line !== undefined),
   ].join("\n");
   return {
     command: phase.text,
     speech,
     ...(targets === undefined ? {} : { targets }),
+    ...(failedTargets === undefined ? {} : { failedTargets }),
     ...(reply === undefined ? {} : { reply }),
     title,
-    failed: homeAnswerFailed(answer),
+    outcome: homeAnswerOutcome(answer),
   };
 }
 
@@ -652,6 +649,13 @@ export function recordingSourceLabel(
 ): string {
   return translate(locale, `recordingSource.name.${source}`);
 }
+
+const HOME_OUTCOME_TONE: Readonly<Record<HomeOutcome, Tone>> = {
+  done: "ok",
+  partial: "warn",
+  asking: "accent",
+  failed: "danger",
+};
 
 function phaseLabel(
   phase: DictationPhase,
@@ -730,7 +734,7 @@ function phaseLabel(
       // docs/dictation.md §36: the answer card's second row.
       return {
         text: homeAnswerLine(phase.answer, locale),
-        tone: homeAnswerFailed(phase.answer) ? "danger" : "ok",
+        tone: HOME_OUTCOME_TONE[homeAnswerOutcome(phase.answer)],
       };
     case "replied":
       return { text: translate(locale, "dictation.ask.replied"), tone: "ok" };

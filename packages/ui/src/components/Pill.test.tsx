@@ -64,7 +64,7 @@ describe("Pill", () => {
     const user = userEvent.setup();
     const onCopy = vi.fn();
     const onStop = vi.fn();
-    render(<Pill state="error" label="未插入 · 目标窗口没有焦点" onCopy={onCopy} />);
+    render(<Pill state="error" label="未写入 · 目标窗口没有焦点" onCopy={onCopy} />);
     await user.click(screen.getByRole("button", { name: "复制文本" }));
     expect(onCopy).toHaveBeenCalled();
     render(<Pill state="locked" readout="01:24" onStop={onStop} mode="云端 openai" />);
@@ -73,7 +73,7 @@ describe("Pill", () => {
     expect(screen.getByText("01:24")).toBeInTheDocument();
     expect(screen.getByText("云端 openai")).toBeInTheDocument();
     render(
-      <Pill state="inserted" label="已插入 · 42 字" via="VS Code" readout="0.8 s · WM_PASTE" />,
+      <Pill state="inserted" label="已写入 · 42 字" via="VS Code" readout="0.8 s · WM_PASTE" />,
     );
     expect(screen.getByText("→ VS Code")).toBeInTheDocument();
     expect(screen.queryByTestId("pill-note")).toBeNull();
@@ -89,26 +89,37 @@ describe("Pill", () => {
   });
 });
 
-describe("Pill cancel hint and step time (user feedback 2026-09-29)", () => {
-  it("regression: the Esc hint reads as cancel in the danger colour", () => {
-    // A running take cancels on Esc; the bare keycap did not say so.
+describe("Pill cancel button and step time", () => {
+  const cancel = { onCancel: () => undefined };
+
+  it("regression: one way to give up a running take, whose name says that Esc does it; nothing else in the pill repeats it", () => {
+    // The box had a red Esc 取消 beside the capsule's ×: twice the same, and the loudest thing in it.
     for (const state of ["listening", "locked", "processing"] as const) {
-      const { unmount } = render(<Pill state={state} />);
-      const hint = screen.getByRole("img", { name: "按 Esc 取消这次录音" });
-      expect(hint).toHaveTextContent("Esc取消");
-      expect(hint).toHaveClass("text-danger");
-      expect(hint.querySelector("kbd")).toHaveClass(
-        "keycap",
-        "text-danger",
-        "[--key-hue:var(--fn-danger)]",
-      );
-      unmount();
+      for (const words of [{}, { live: { committed: "你好。", current: "" }, preview: "你好。" }]) {
+        const { unmount } = render(<Pill state={state} {...words} {...cancel} />);
+        const button = screen.getByRole("button", { name: "取消（Esc）" });
+        expect(screen.getByTestId("pill-capsule")).toContainElement(button);
+        expect(button).toHaveAttribute("title", "取消（Esc）");
+        expect(screen.getByTestId("pill-box")).not.toHaveTextContent(/Esc|取消/);
+        unmount();
+      }
     }
     for (const state of ["armed", "inserted", "error", "cancel-armed", "blocked"] as const) {
-      const { unmount } = render(<Pill state={state} />);
-      expect(screen.queryByTestId("pill-esc-cancel")).toBeNull();
+      const { unmount } = render(<Pill state={state} {...cancel} />);
+      expect(screen.queryByRole("button", { name: /取消/ })).toBeNull();
       unmount();
     }
+  });
+
+  it("regression: Esc is not named where it cancels nothing, and the button stays", () => {
+    // A pure Wayland session gives no application the key: the pill named it all the same.
+    for (const state of ["listening", "processing"] as const) {
+      const { unmount } = render(<Pill state={state} cancelKey={false} {...cancel} />);
+      expect(screen.getByRole("button", { name: "取消" })).toHaveAttribute("title", "取消");
+      unmount();
+    }
+    render(<Pill state="listening" cancelKey={false} stopKey={["右 Alt"]} {...cancel} />);
+    expect(screen.getByTestId("pill-key-hint")).toHaveTextContent(/^再按右 Alt结束$/);
   });
 
   it("regression: a processing pill shows the step time it is given and no fixed 0.0 s", () => {
@@ -127,7 +138,9 @@ describe("Pill live preview (docs/dictation.md §11)", () => {
     );
     expect(screen.getByTestId("pill-live-tag")).toHaveTextContent(/^预览 · 豆包语音$/);
     expect(screen.getByTestId("pill-live")).toHaveTextContent(/^你好$/);
-    expect(screen.getByTestId("pill-box")).toHaveTextContent(/你好.*预览 · 豆包语音/);
+    // Beside where the audio goes, over the words.
+    expect(screen.getByTestId("pill-head")).toHaveTextContent(/本地预览 · 豆包语音/);
+    expect(screen.getByTestId("pill-box")).toHaveTextContent(/预览 · 豆包语音.*你好/);
     rerender(
       <Pill state="listening" live={{ committed: "", current: "你好", tag: "预览 · 本地模型" }} />,
     );
@@ -180,7 +193,7 @@ describe("Pill live preview (docs/dictation.md §11)", () => {
     expect(screen.getByTestId("pill-live-current")).toHaveClass("text-pill-muted");
     // CJK boundary: no space between the committed sentence and the current one.
     expect(line).toHaveTextContent(/把 fetchUser 改成 async，然后加上错误$/);
-    expect(box).toHaveTextContent(/然后加上错误.*预览/);
+    expect(box).toHaveTextContent(/预览.*然后加上错误/);
     expect(line).not.toHaveAttribute("data-clipped");
     // The clock and where the audio goes are still there.
     expect(pill).toHaveTextContent("00:03");
@@ -366,7 +379,7 @@ describe("Pill live preview (docs/dictation.md §11)", () => {
     rerender(<Pill state="processing" label="正在识别…" preview="" />);
     expect(screen.getByText("正在识别…")).toBeInTheDocument();
     expect(screen.queryByTestId("pill-preview")).toBeNull();
-    rerender(<Pill state="inserted" label="已插入 3 字" preview="ignored" />);
+    rerender(<Pill state="inserted" label="已写入 3 字" preview="ignored" />);
     expect(screen.queryByTestId("pill-preview")).toBeNull();
   });
 
@@ -498,7 +511,8 @@ describe("Pill width", () => {
           />,
         );
         const pill = container.querySelector('[role="status"]');
-        expect(pill?.className, `${state} pill`).toContain("max-w-[464px]");
+        // And inside a window that a larger text size of the system makes narrower than that.
+        expect(pill?.className, `${state} pill`).toContain("max-w-[min(464px,100%)]");
         const box = screen.getByTestId("pill-box");
         expect(Number.parseFloat(box.style.maxWidth), `${state} box`).toBeLessThanOrEqual(464);
         expect(Number.parseFloat(screen.getByTestId("pill-capsule").style.width)).toBe(
@@ -529,7 +543,7 @@ describe("Pill result card (docs/dictation.md §28)", () => {
       const { container, unmount } = render(
         <Pill
           state={state}
-          label="没有写进去"
+          label="未写入"
           history={new LevelHistory()}
           readout="剪贴板"
           via="VS Code"
@@ -552,7 +566,7 @@ describe("Pill result card (docs/dictation.md §28)", () => {
       expect(screen.queryByText("→ VS Code")).toBeNull();
       expect(screen.queryByText("剪贴板")).toBeNull();
       expect(screen.getByTestId("pill-card-text").className).not.toContain("truncate");
-      expect(screen.getByTestId("pill-card-text")).toHaveAttribute("title", "没有写进去");
+      expect(screen.getByTestId("pill-card-text")).toHaveAttribute("title", "未写入");
       unmount();
     }
     expect([paste.mock.calls.length, copy.mock.calls.length, dismiss.mock.calls.length]).toEqual([
@@ -577,7 +591,7 @@ describe("Pill result card (docs/dictation.md §28)", () => {
     expect(screen.queryByTestId("pill-feedback")).toBeNull();
     expect(screen.getByTestId("pill-note")).toHaveTextContent("录音已保留");
     expect(screen.queryByRole("button", { name: "关闭" })).toBeNull();
-    rerender(<Pill state="inserted" label="已插入 9 字" readout="粘贴" />);
+    rerender(<Pill state="inserted" label="已写入 9 字" readout="粘贴" />);
     expect(screen.getByText("粘贴")).toBeInTheDocument();
     expect(screen.queryByRole("button")).toBeNull();
   });
@@ -608,7 +622,7 @@ describe("Pill answer card (docs/dictation.md §36)", () => {
     const card = homeAnswerCard(phase);
     return render(
       <Pill
-        state={card.failed ? "error" : "inserted"}
+        state={card.outcome === "failed" ? "error" : "inserted"}
         tag="家居"
         answer={card}
         onDismiss={() => undefined}
@@ -636,7 +650,7 @@ describe("Pill answer card (docs/dictation.md §36)", () => {
       />,
     );
     const pill = screen.getByRole("status");
-    expect(pill.className).toContain("max-w-[464px]");
+    expect(pill.className).toContain("max-w-[min(464px,100%)]");
     expect(pill).toHaveAttribute("data-tone", "take");
     // The kind tag leads the box, the two rows follow; the capsule has the check and ×.
     expect(screen.getByTestId("pill-box").firstElementChild).toContainElement(
@@ -669,6 +683,7 @@ describe("Pill answer card (docs/dictation.md §36)", () => {
   });
 
   it("every kind of answer: all done, none done, some done, no sentence, no targets, a corrected command, more than three names", () => {
+    // What was not done has a row of its own: the rows are told apart by a line break here.
     const cases: [Extract<DictationPhase, { phase: "answered" }>, string, string, string][] = [
       [
         answered({ speech: "已打开", success: ["客厅", "吸顶灯", "灯带"].map(target) }),
@@ -679,13 +694,13 @@ describe("Pill answer card (docs/dictation.md §36)", () => {
       [
         answered({ speech: "没有打开", failed: [target("卧室灯")] }),
         "error",
-        "没有打开 · 未成功：卧室灯",
+        "没有打开\n未成功：卧室灯",
         "打开客厅灯\n没有打开\n未成功：卧室灯",
       ],
       [
         answered({ speech: "已打开部分灯", success: [target("客厅灯")], failed: [target("书房")] }),
         "inserted",
-        "已打开部分灯 · 成功：客厅灯 · 未成功：书房",
+        "已打开部分灯 · 成功：客厅灯\n未成功：书房",
         "打开客厅灯\n已打开部分灯\n成功：客厅灯\n未成功：书房",
       ],
       [
@@ -721,9 +736,11 @@ describe("Pill answer card (docs/dictation.md §36)", () => {
     ];
     for (const [phase, state, line, title] of cases) {
       const { unmount } = renderCard(phase);
+      const line2 = screen.queryByTestId("pill-answer-failed")?.textContent;
+      const all = screen.getByTestId("pill-answer-line").textContent;
       // Side by side, so a wrong case names its second row.
       expect([
-        screen.getByTestId("pill-answer-line").textContent,
+        line2 === undefined ? all : `${all.slice(0, -line2.length)}\n${line2}`,
         screen.getByRole("status").getAttribute("data-state"),
         screen.getByTestId("pill-answer-command").textContent,
         screen.getByTestId("pill-answer").getAttribute("title"),
@@ -751,6 +768,58 @@ describe("Pill answer card (docs/dictation.md §36)", () => {
     expect(screen.getByTestId("pill-answer").getAttribute("title")?.split("\n").at(-1)).toBe(
       "再按家居键回答",
     );
+  });
+
+  it("regression: a command done only in part, or one Home Assistant asks back about, has no check mark and says which it is", () => {
+    // Both were a green check and 已完成.
+    const some = render(
+      <Pill
+        state="inserted"
+        tag="家居"
+        title="部分完成"
+        answer={homeAnswerCard(
+          answered({
+            speech: "已打开部分灯",
+            success: [target("客厅灯")],
+            failed: [target("卧室灯"), target("书房")],
+          }),
+        )}
+        onDismiss={() => undefined}
+      />,
+    );
+    expect(screen.getByRole("status")).toHaveAttribute("data-tone", "warn");
+    expect(screen.getByTestId("pill-capsule")).toHaveTextContent("部分完成");
+    expect(some.container.querySelector('[data-icon="alert"]')).not.toBeNull();
+    expect(some.container.querySelector('[data-icon="check"]')).toBeNull();
+    expect(screen.getByTestId("pill-answer-failed")).toHaveTextContent(/^未成功：卧室灯、书房$/);
+    expect(screen.getByTestId("pill-answer-failed")).toHaveClass("block", "text-fn-warn-text");
+    some.unmount();
+
+    for (const layout of ["split", "panel"] as const) {
+      const asks = render(
+        <Pill
+          state="inserted"
+          look={looks({ layout })}
+          tag="家居"
+          title="等待回答"
+          answer={homeAnswerCard(
+            answered({
+              kind: { type: "query_answer" },
+              speech: "要调到多少度？",
+              continue_conversation: true,
+            }),
+            "zh-CN",
+            "Ctrl+Alt+H",
+          )}
+          onDismiss={() => undefined}
+        />,
+      );
+      expect(screen.getByRole("status")).toHaveAttribute("data-tone", "ask");
+      expect(asks.container.querySelector('[data-icon="ask"]')).not.toBeNull();
+      expect(asks.container.querySelector('[data-icon="check"]')).toBeNull();
+      expect(screen.getByTestId("pill-answer-reply")).toHaveTextContent("再按 Ctrl+Alt+H 回答");
+      asks.unmount();
+    }
   });
 
   it("only a finished take shows an answer, and a card without × has none", () => {
@@ -781,13 +850,13 @@ describe("the inserted pill's note (docs/dictation.md §3.6)", () => {
 
   it("says why the text went in without polish, and only once the text is in", () => {
     const { rerender } = render(
-      <Pill state="inserted" label="已插入 9 字" note="未润色 · 服务繁忙" />,
+      <Pill state="inserted" label="已写入 9 字" note="未润色 · 服务繁忙" />,
     );
     expect(screen.getByTestId("pill-note")).toHaveTextContent("未润色 · 服务繁忙");
-    expect(screen.getByRole("status")).toHaveTextContent("已插入 9 字未润色 · 服务繁忙");
+    expect(screen.getByRole("status")).toHaveTextContent("已写入 9 字未润色 · 服务繁忙");
     rerender(<Pill state="processing" label="正在润色…" note="未润色 · 服务繁忙" />);
     expect(screen.queryByTestId("pill-note")).toBeNull();
-    rerender(<Pill state="inserted" label="已插入 9 字" note="" />);
+    rerender(<Pill state="inserted" label="已写入 9 字" note="" />);
     expect(screen.queryByTestId("pill-note")).toBeNull();
   });
 });

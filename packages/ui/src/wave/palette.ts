@@ -28,6 +28,13 @@ export interface Palette {
   heat: readonly Lab[];
 }
 
+/** The colour of the clean-up (the tokens' `--fn-polish`), which the line takes while the text is
+ *  polished, as the pill around it does. */
+export const POLISH_TINT: Readonly<Record<WaveTheme, string>> = {
+  light: "#6366f1",
+  dark: "#8b96fe",
+};
+
 /** The grounds a waveform has to stand out from: the lightest of each kind. */
 export const WAVE_GROUND: Readonly<Record<WaveTheme, string>> = {
   light: "#ffffff",

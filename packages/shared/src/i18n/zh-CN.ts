@@ -147,8 +147,8 @@ export const zhCN = {
         listening: "正在录音",
         locked: "持续录音 · 再按一次结束",
         processing: "正在识别",
-        inserted: "已插入",
-        error: "未插入",
+        inserted: "已写入",
+        error: "未写入",
         "cancel-armed": "松开取消 · 丢弃录音",
         blocked: "安全输入中 · 快捷键被阻止",
       },
@@ -157,8 +157,8 @@ export const zhCN = {
         listening: "listening · 正在录音",
         locked: "locked · 持续录音 · 再按一次结束",
         processing: "processing · 识别中 → 润色中 · 波形冻结褪色 + 微光",
-        inserted: "inserted · 已插入 · 边框强调色闪一帧 · 600 ms 后淡出",
-        error: "error · 未插入 · 目标窗口没有焦点 · 10 s 收起",
+        inserted: "inserted · 已写入 · 边框强调色闪一帧 · 600 ms 后淡出",
+        error: "error · 未写入 · 目标窗口没有焦点 · 10 s 收起",
         "cancel-armed": "cancel-armed · 松开即取消 · 录音将丢弃",
         blocked: "blocked · 安全输入激活 · 快捷键被系统暂时阻止",
       },
@@ -207,11 +207,14 @@ export const zhCN = {
       /** Next to the Esc keycap of a running take (user feedback 2026-09-29: Esc cancels, and the
        *  bare key did not say so). */
       escCancel: "取消",
-      escCancelLabel: "按 Esc 取消这次录音",
+      /** The × of a running take, where Esc does the same; plain `escCancel` where it does not. */
+      escCancelLabel: "取消（Esc）",
       /** The first few takes that a single press starts say how to end them; `{key}` is a keycap. */
       keyHint: { stop: "再按 {key} 结束", cancel: "{key} 取消" },
       /** Where the take's text goes, and what an answer is about. */
       into: "写入 {app}",
+      /** The text only goes to the clipboard, so no app is named. */
+      toClipboard: "复制到剪贴板",
       aboutSelection: "针对选中的文字",
       translateTo: "译为 {language}",
       translateToNext: "点击改为 {language}",
@@ -336,7 +339,7 @@ export const zhCN = {
       transcribing: "正在识别…",
       finalizing: "补齐最后一句…",
       refining: "正在润色…",
-      inserting: "正在插入…",
+      inserting: "正在写入…",
       /** docs/dictation.md §36: a home take's command is with Home Assistant. */
       commanding: "正在交给 Home Assistant…",
     },
@@ -363,7 +366,7 @@ export const zhCN = {
       audio: "麦克风采集失败",
       asr: "识别服务出错：{reason}",
       refine: "润色失败：{reason}",
-      inject: "未能插入到目标窗口",
+      inject: "未能写入目标窗口",
       no_selection: "没有选中文本",
       selection_too_long: "内置服务最多改写 2000 字，可切换到自己的 AI 服务",
       selection: "读取选中文本失败：{reason}",
@@ -456,8 +459,12 @@ export const zhCN = {
       separator: "、",
       /** The card's tooltip when the dictionary corrected the command. */
       heard: "识别：{raw} → 纠正后：{text}",
+      /** Home Assistant did a part of it, or waits for the user's answer: in place of `done`. */
+      partial: "部分完成",
+      waiting: "等待回答",
       /** Home Assistant asked something back (`continue_conversation`). */
       reply: "再按家居键回答",
+      replyKey: "再按 {key} 回答",
       /** A failure's kind, then what the client saw. */
       withDetail: "{reason}：{detail}",
     },
@@ -3064,15 +3071,15 @@ export const zhCN = {
     copied: "已复制到剪贴板 · {n} 字",
     label: {
       processing: "润色中",
-      inserted: "已插入 42 字",
+      inserted: "已写入 42 字",
       error: "未送出 · 目标窗口没有焦点",
     },
     live: {
-      donePaste: "已插入 {n} 字",
+      donePaste: "已写入 {n} 字",
       doneClipboard: "已复制 {n} 字",
-      failed: "未插入 · {reason}",
+      failed: "未写入 · {reason}",
       cancelled: "已取消 · 录音已丢弃",
-      cancelledKept: "已取消，之前打进去的 {n} 字保留",
+      cancelledKept: "已取消，已写入的 {n} 字保留",
       /** docs/dictation.md §26: a take cancelled while it was recognised keeps its recording. */
       cancelledRecording: "已取消 · 录音已保留",
       /** Under a take that gave no text but whose recording the audio cache keeps. */
@@ -3082,8 +3089,6 @@ export const zhCN = {
       editTag: "编辑",
       /** docs/dictation.md §36: a home take, a command for the user's Home Assistant. */
       homeTag: "家居",
-      /** The mode tag while the take is being polished. */
-      refineTag: "AI 润色",
       /** docs/dictation.md §20: a take whose audio a paired phone streams. */
       phoneTag: "手机 · {name}",
       editDonePaste: "已替换 {n} 字",
@@ -3103,6 +3108,17 @@ export const zhCN = {
       /** docs/dictation.md §14.9: GNOME's remote-desktop portal did not answer or failed. */
       doneRemoteUnavailable: "远程交互不可用，文字已复制",
       editDoneRemoteUnavailable: "远程交互不可用，改写结果已复制",
+      /** docs/dictation.md §28: a take that needs an AI service while none is set up: the card's
+       *  title, its one line, and the button that opens the page where one is set up. */
+      needsAi: {
+        edit: "语音编辑需要 AI 服务",
+        translate: "翻译需要 AI 服务",
+        ask: "提问需要 AI 服务",
+      },
+      needsAiText: "尚未配置可用的 AI 服务",
+      needsAiSetUp: "去配置",
+      /** The pill could not be drawn: its capsule still closes the take. */
+      broken: "悬浮窗显示出错",
     },
     heading: "悬浮胶囊 · 八态 · 一个胶囊随状态连续变形（灵动岛语法），波形为密集细条镜像",
     captionEngine: "实时 · Zipformer · 本地",
@@ -3156,7 +3172,7 @@ export const zhCN = {
   /** docs/dictation.md §28: the insert check, the result cards and 复制上一条结果. */
   insertCheck: {
     /** A paste the field never received: the card's sentence and the history's mark. */
-    notWritten: "没有写进去",
+    notWritten: "未写入",
     /** Under the text on that card, whose title says that it was not written. */
     notWrittenHint: "光标可能不在输入框中",
     /** The history detail of a paste the check could not confirm (it counts as inserted). */
@@ -3173,7 +3189,7 @@ export const zhCN = {
       copyFailed: "复制失败",
     },
     /** The overlay spec sheet's result-card tile (`pnpm dev` only). */
-    sheet: "结果卡片 · 没有写进去",
+    sheet: "结果卡片 · 未写入",
     /** The pill's flash after the tray's or the hotkey's 复制上一条结果. */
     copiedLast: "已复制上一条结果",
     settings: {

@@ -16,16 +16,20 @@ function readCount(): number {
 }
 
 /** Whether this take says how to end it: one that another press ends (`takeEndsOnPress`), for the
- *  first few of them on this computer. */
-export function usePressHint(state: Pick<UiState, "dictation" | "settings">): boolean {
+ *  first few of them on this computer. `shown`: the pill is on screen and has the room for it, so a
+ *  take counts only when the user could read it. */
+export function usePressHint(
+  state: Pick<UiState, "dictation" | "settings">,
+  shown: boolean,
+): boolean {
   const { dictation } = state;
-  const pressed = takeEndsOnPress(state);
+  const said = shown && takeEndsOnPress(state);
   const [seen, setSeen] = useState(() => ({
     count: readCount(),
     session: undefined as number | undefined,
   }));
   // State that follows other values, adjusted during render: each take counts once.
-  if (pressed && seen.session !== dictation.session && seen.count < PRESS_HINTS + 1)
+  if (said && seen.session !== dictation.session && seen.count < PRESS_HINTS + 1)
     setSeen({ count: seen.count + 1, session: dictation.session });
   useEffect(() => {
     if (seen.session === undefined) return;
@@ -35,5 +39,5 @@ export function usePressHint(state: Pick<UiState, "dictation" | "settings">): bo
       // Without storage the hint shows for the first takes after every start.
     }
   }, [seen]);
-  return pressed && seen.count <= PRESS_HINTS;
+  return said && seen.count <= PRESS_HINTS;
 }

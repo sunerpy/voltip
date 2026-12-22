@@ -60,6 +60,17 @@ export function takeKeys(state: KeyState, t: TFunction): TakeKeys {
   };
 }
 
+/** The chord that starts a home take (docs/dictation.md §36), as the settings write it; absent when
+ *  none is set or the system refused it. */
+export function homeKey(
+  state: Pick<UiState, "hotkey"> & { settings: Pick<Settings, "home_hotkey"> },
+): string | undefined {
+  const { settings, hotkey } = state;
+  return settings.home_hotkey != null && hotkey.home_error === undefined
+    ? settings.home_hotkey
+    : undefined;
+}
+
 type TakeState = Pick<UiState, "dictation"> & { settings: Pick<Settings, "activation"> };
 
 /** Whether the take that records goes on after its key was let go, so that another press ends it

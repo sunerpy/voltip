@@ -1,6 +1,7 @@
 import {
   type DictationPhase,
-  homeAnswerFailed,
+  type HomeOutcome,
+  homeAnswerOutcome,
   stopKeys,
   takeEndsOnPress,
   takeKeys,
@@ -50,6 +51,15 @@ export interface GuideCardProps {
   compact: boolean;
 }
 
+/** Home Assistant did a part of it or none: the alert, never the check. It asked something back: the
+ *  microphone, for the answer. */
+const HOME_BUTTON: Readonly<Record<HomeOutcome, MicButtonState>> = {
+  done: "done",
+  partial: "error",
+  asking: "idle",
+  failed: "error",
+};
+
 function buttonState(phase: DictationPhase, blocked: boolean): MicButtonState {
   switch (phase.phase) {
     case "listening":
@@ -59,7 +69,7 @@ function buttonState(phase: DictationPhase, blocked: boolean): MicButtonState {
     case "done":
       return "done";
     case "answered":
-      return homeAnswerFailed(phase.answer) ? "error" : "done";
+      return HOME_BUTTON[homeAnswerOutcome(phase.answer)];
     case "failed":
       return "error";
     default:
@@ -161,7 +171,7 @@ export function GuideCard({
                 className={cx(
                   "min-w-0",
                   ended
-                    ? label.tone === "danger"
+                    ? label.tone === "danger" || label.tone === "warn"
                       ? "text-fn-warn-text"
                       : "font-medium text-fg"
                     : blocked

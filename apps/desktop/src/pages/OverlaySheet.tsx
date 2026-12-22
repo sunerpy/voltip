@@ -283,8 +283,15 @@ export default function OverlaySheet({ state }: OverlaySheetProps) {
                 <div data-theme={pillTheme} className="contents">
                   <Pill
                     {...look}
-                    state={card.failed ? "error" : "inserted"}
+                    state={card.outcome === "failed" ? "error" : "inserted"}
                     kind="home"
+                    title={
+                      card.outcome === "partial"
+                        ? t("dictation.homeTake.partial")
+                        : card.outcome === "asking"
+                          ? t("dictation.homeTake.waiting")
+                          : undefined
+                    }
                     tag={t("overlay.live.homeTag")}
                     answer={card}
                     onDismiss={() => undefined}

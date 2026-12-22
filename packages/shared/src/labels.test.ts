@@ -351,7 +351,7 @@ describe("labels", () => {
     ).toBe("正在润色…");
     expect(
       dictationPhaseLabel({ phase: "processing", stage: "inserting", started_at: now }, now).text,
-    ).toBe("正在插入…");
+    ).toBe("正在写入…");
     expect(
       dictationPhaseLabel({ phase: "processing", stage: "finalizing", started_at: now }, now).text,
     ).toBe("补齐最后一句…");
@@ -443,7 +443,7 @@ describe("labels", () => {
     // docs/dictation.md §28: a paste the field never received says so; one the check could not
     // confirm reads as inserted, and only the entry's detail says it was not confirmed.
     expect(outcomeLabel({ kind: "inserted", via: "paste", check: "not_written" })).toEqual({
-      text: "没有写进去",
+      text: "未写入",
       tone: "warn",
     });
     expect(outcomeLabel({ kind: "inserted", via: "paste", check: "unconfirmed" })).toEqual({
@@ -983,16 +983,24 @@ describe("home take labels (section 36)", () => {
       speech: "已打开",
       targets: "成功：客厅、吸顶灯、灯带",
       title: "打开客厅灯\n已打开\n成功：客厅、吸顶灯、灯带",
-      failed: false,
+      outcome: "done",
     });
     // All failed: the error style, the not-done names.
     const none = homeAnswerCard(answered({ speech: "没有打开", failed: [target("卧室灯")] }));
-    expect([none.targets, none.failed]).toEqual(["未成功：卧室灯", true]);
-    // Some failed: both parts, the ordinary style.
+    expect([none.targets, none.failedTargets, none.outcome]).toEqual([
+      undefined,
+      "未成功：卧室灯",
+      "failed",
+    ]);
+    // Some failed: both parts, what failed in a row of its own.
     const some = homeAnswerCard(
       answered({ speech: "已打开部分灯", success: [target("客厅灯")], failed: [target("书房")] }),
     );
-    expect([some.targets, some.failed]).toEqual(["成功：客厅灯 · 未成功：书房", false]);
+    expect([some.targets, some.failedTargets, some.outcome]).toEqual([
+      "成功：客厅灯",
+      "未成功：书房",
+      "partial",
+    ]);
     // No targets: no summary at all.
     expect(homeAnswerCard(answered({ speech: "好的" })).targets).toBeUndefined();
     // No sentence: the card's own words, the summary still after them.
@@ -1020,7 +1028,10 @@ describe("home take labels (section 36)", () => {
         failed: ["X", "Y", "Z", "W"].map(target),
       }),
     );
-    expect(many.targets).toBe("成功：A、B、C 等 5 个 · 未成功：X、Y、Z 等 4 个");
+    expect([many.targets, many.failedTargets]).toEqual([
+      "成功：A、B、C 等 5 个",
+      "未成功：X、Y、Z 等 4 个",
+    ]);
     expect(many.title).toBe("打开客厅灯\n已关闭全部灯\n成功：A、B、C、D、E\n未成功：X、Y、Z、W");
     expect(
       homeAnswerTargets(answered({ success: ["A", "B", "C", "D"].map(target) }).answer, "en"),
@@ -1048,6 +1059,32 @@ describe("home take labels (section 36)", () => {
       "Press the smart home shortcut again to answer",
     );
     expect(HOME_CARD_NAMES).toBe(3);
+  });
+
+  it("regression: a home take done only in part, or one Home Assistant asks back about, is not simply done", () => {
+    // 「已打开部分灯 · 未成功：卧室灯、书房」 and 「要调到多少度？」 both read 已完成 in green.
+    const some = answered({
+      speech: "已打开部分灯",
+      success: [target("客厅灯")],
+      failed: [target("卧室灯"), target("书房")],
+    });
+    expect(takePhaseLabel(home(some), now)).toEqual({
+      text: "已打开部分灯 · 成功：客厅灯 · 未成功：卧室灯、书房",
+      tone: "warn",
+    });
+    const asks = answered({
+      kind: { type: "query_answer" },
+      speech: "要调到多少度？",
+      continue_conversation: true,
+    });
+    expect(takePhaseLabel(home(asks), now)).toEqual({ text: "要调到多少度？", tone: "accent" });
+    const card = homeAnswerCard(asks, "zh-CN", "Ctrl+Alt+H");
+    expect([card.outcome, card.reply]).toEqual(["asking", "再按 Ctrl+Alt+H 回答"]);
+    // What Home Assistant did not carry out stays a failure, whatever else it says.
+    expect(
+      homeAnswerCard(answered({ kind: { type: "error", code: "x" }, continue_conversation: true }))
+        .outcome,
+    ).toBe("failed");
   });
 
   it("regression: an English answer without Home Assistant's sentence says Completed, not Done twice", () => {

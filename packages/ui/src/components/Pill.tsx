@@ -1,4 +1,10 @@
-import { type OverlayStyle, type TFunction, defaultOverlayStyle, zhT } from "@voltip/shared";
+import {
+  type HomeOutcome,
+  type OverlayStyle,
+  type TFunction,
+  defaultOverlayStyle,
+  zhT,
+} from "@voltip/shared";
 import { type CSSProperties, type ReactNode, type RefObject, useRef, useState } from "react";
 import { cx } from "../cx";
 import { useT } from "../i18n/I18nProvider";
@@ -7,10 +13,12 @@ import { LevelWave } from "../wave/LevelWave";
 import { BLED } from "../wave/surface";
 import { type SettledPhase, type WaveTrail, useSettledWave } from "../wave/useSettledWave";
 import { Button } from "./Button";
+import { ErrorBoundary } from "./ErrorBoundary";
 import { FUNCTION_ICONS } from "./FunctionIcon";
 import { Icon } from "./Icon";
 import { Keycaps } from "./Keycap";
 import { Lamp } from "./Lamp";
+import { RichText } from "./RichText";
 import {
   AnswerRows,
   CardFoot,
@@ -40,7 +48,6 @@ import {
 } from "./pill/look";
 import {
   Dotted,
-  EscCancel,
   KeyHint,
   KindTag,
   ModeTag,
@@ -133,9 +140,11 @@ export interface PillProps {
   target?: string;
   /** `listening` only: the language a translation goes into; a press takes the next one. */
   language?: { label: string; hint?: string; onNext?: () => void };
-  /** The hotkey shown by the resting and blocked pills (`Ctrl Alt Space`); a running take always
-   *  shows the Esc cancel hint instead. */
+  /** The hotkey shown by the resting and blocked pills (`Ctrl Alt Space`). */
   keys?: string;
+  /** Whether Esc gives up a running take here (`HotkeyStatus.cancel_key_active`): the × and the key
+   *  hint name it only then. */
+  cancelKey?: boolean;
   /** Target app shown after `→` in the inserted state. */
   via?: string;
   /** A tag with a warning lamp after the label. `inserted`: why the text went in without AI polish
@@ -163,6 +172,10 @@ export interface PillProps {
   onCopy?: () => void;
   onStop?: () => void;
   onCancel?: () => void;
+  /** A link of an answer was pressed: a web address, for the system's browser. */
+  onLink?: (url: string) => void;
+  /** The box could not be drawn, so the capsule stands without it: what was thrown, for the log. */
+  onError?: (message: string) => void;
   className?: string;
 }
 
@@ -216,6 +229,7 @@ export function Pill(props: PillProps) {
   const card =
     (state === "inserted" || state === "error") &&
     (props.answer !== undefined || props.actions !== undefined || props.onDismiss !== undefined);
+  const outcome = card ? props.answer?.outcome : undefined;
   const joined = look.layout === "panel" || alone;
   const box = card ? (
     <CardBox {...props} size={size} headed={joined} />
@@ -224,30 +238,33 @@ export function Pill(props: PillProps) {
   );
   const boxed = card || takeHasBox(state, look, props);
   const tone: PillTone | undefined =
-    state === "error"
+    state === "error" || outcome === "partial"
       ? "warn"
-      : state === "cancel-armed" || state === "blocked"
-        ? "danger"
-        : state === "inserted" && !card
-          ? "ok"
-          : state === "processing" && polishing
-            ? "polish"
-            : undefined;
+      : outcome === "asking"
+        ? "ask"
+        : state === "cancel-armed" || state === "blocked"
+          ? "danger"
+          : state === "inserted" && !card
+            ? "ok"
+            : state === "processing" && polishing
+              ? "polish"
+              : undefined;
   const hues = tone === undefined ? takeHues(look, kind, dark) : toneHues(tone);
+  const plain = (
+    <Capsule
+      {...props}
+      look={look}
+      dark={dark}
+      kind={kind}
+      size={size}
+      wide={joined && boxed}
+      trail={trail}
+      taken={taken}
+    />
+  );
   // A card in a panel says in its first row what the capsule says next to a box.
-  const capsule =
-    joined && card ? null : (
-      <Capsule
-        {...props}
-        look={look}
-        dark={dark}
-        kind={kind}
-        size={size}
-        wide={joined && boxed}
-        trail={trail}
-        taken={taken}
-      />
-    );
+  const headed = joined && card;
+  const capsule = headed ? null : plain;
   const strip = !card && boxed && !takeHasText(state, look, props);
   const boxStyle: CSSProperties = {
     fontSize: size.small,
@@ -256,18 +273,25 @@ export function Pill(props: PillProps) {
       ? { width: size.box, borderRadius: size.radius }
       : { maxWidth: size.box, borderRadius: size.radius - 7 }),
   };
+  // Whatever happens to the box, the capsule ends the take or closes the card.
   const boxPart = boxed && (
-    <div
-      className={cx(
-        "relative flex min-w-0 flex-col",
-        strip && !joined ? "gap-1.5 px-[15px] py-2" : "gap-1.5 px-5 py-3",
-        !joined && `shadow-pill ${surfaceClass(look, true)}`,
-      )}
-      style={joined ? undefined : boxStyle}
-      data-pill-surface={joined ? undefined : ""}
-      data-testid="pill-box">
-      {box}
-    </div>
+    <ErrorBoundary
+      fallback={headed ? plain : null}
+      onError={props.onError}
+      resetKey={`${state} ${card}`}>
+      <div
+        className={cx(
+          "relative flex min-w-0 flex-col",
+          strip && !joined ? "gap-1.5 px-[15px] py-2" : "gap-1.5 px-5 py-3",
+          !joined && `shadow-pill ${surfaceClass(look, true)}`,
+          !joined && !strip && "max-w-full",
+        )}
+        style={joined ? undefined : boxStyle}
+        data-pill-surface={joined ? undefined : ""}
+        data-testid="pill-box">
+        {box}
+      </div>
+    </ErrorBoundary>
   );
   return (
     <div
@@ -279,8 +303,10 @@ export function Pill(props: PillProps) {
       data-tone={tone ?? "take"}
       tabIndex={-1}
       style={{ ...hues, "--type-scale": size.scale, gap: joined ? 0 : PILL_GAP } as CSSProperties}
+      // A window made narrower by a larger text size of the system is narrower than the pill's own
+      // widths: everything stays inside it, and the text gives way before the buttons do.
       className={cx(
-        "flex max-w-[464px] flex-col items-center text-pill-fg select-none",
+        "flex max-w-[min(464px,100%)] flex-col items-center text-pill-fg select-none",
         look.surface === "ink" ? "pill-ink-tokens" : "pill-tokens",
         className,
       )}>
@@ -345,6 +371,7 @@ function TakeBox({
   preview,
   notice,
   stopKey = [],
+  cancelKey = true,
 }: Sized & { look: OverlayStyle }) {
   const t = useT();
   const listening = listens(state);
@@ -369,26 +396,24 @@ function TakeBox({
   return (
     <>
       {!bare && (
-        // What does not fit beside the rest goes to a second row.
-        <span
-          className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"
-          data-testid="pill-head">
+        <span className="flex min-w-0 items-baseline gap-2" data-testid="pill-head">
           {hasText(tag) && <KindTag label={tag} />}
-          {!listening && (
-            <span className="shrink-0 font-medium text-(--pill-ink)">
-              {label ?? t("ui.pill.label.processing")}
-            </span>
-          )}
-          {listening && language !== undefined && <LanguageChip {...language} />}
-          {listening && hasText(target) && (
-            <span className="max-w-[15em] min-w-0 truncate text-pill-muted" title={target}>
-              {target}
-            </span>
-          )}
-          {!worded && about}
-          <span
-            className="ml-auto flex shrink-0 items-center gap-2 pl-2 text-pill-muted"
-            aria-live="off">
+          {/* What does not fit beside the rest goes to a second row; the clock keeps its place. */}
+          <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-1">
+            {!listening && (
+              <span className="shrink-0 font-medium text-(--pill-ink)">
+                {label ?? t("ui.pill.label.processing")}
+              </span>
+            )}
+            {listening && language !== undefined && <LanguageChip {...language} />}
+            {listening && hasText(target) && (
+              <span className="max-w-[15em] min-w-0 truncate text-pill-muted" title={target}>
+                {target}
+              </span>
+            )}
+            {about}
+          </span>
+          <span className="flex shrink-0 items-center gap-2 pl-2 text-pill-muted" aria-live="off">
             {listening ? (
               <>
                 <span className="tabular-nums">{waiting ? "00:00" : (readout ?? "00:00")}</span>
@@ -402,7 +427,6 @@ function TakeBox({
                 </span>
               )
             )}
-            {!worded && !hint && <EscCancel />}
           </span>
         </span>
       )}
@@ -416,16 +440,12 @@ function TakeBox({
           </Words>
         </span>
       )}
-      {worded && (
-        <span className="flex min-w-0 items-center gap-2">
-          {warned === undefined ? about : <NoteTag text={warned} testId="pill-live-notice" />}
-          <span className="ml-auto shrink-0">
-            <EscCancel />
-          </span>
+      {warned !== undefined && (
+        <span className="flex min-w-0">
+          <NoteTag text={warned} testId="pill-live-notice" />
         </span>
       )}
-      {!worded && warned !== undefined && <NoteTag text={warned} testId="pill-live-notice" />}
-      {hint && <KeyHint stop={stopKey} />}
+      {hint && <KeyHint stop={stopKey} cancelKey={cancelKey} />}
     </>
   );
 }
@@ -471,6 +491,7 @@ function CardBox({
   feedback,
   actions = [],
   onDismiss,
+  onLink = () => undefined,
 }: Sized & { headed: boolean }) {
   const t = useT();
   const text = label ?? t(`ui.pill.label.${state}`);
@@ -499,7 +520,7 @@ function CardBox({
     <span
       className={cx("flex min-w-0 items-center gap-2", onDismiss && "pr-6")}
       data-testid="pill-head">
-      <CardMark failed={failed} size={size} />
+      <CardMark mark={markOf(state, answer?.outcome)} size={size} />
       {hasText(tag) && <KindTag label={tag} />}
       <span className="min-w-0 flex-1 truncate font-medium" style={{ fontSize: size.text - 1.5 }}>
         {title ?? (failed ? t("ui.pill.unfinished") : t("ui.pill.finished"))}
@@ -531,7 +552,7 @@ function CardBox({
           </span>
         </span>
         <ScrollText size={size} testId="pill-card-text">
-          {text}
+          <RichText text={text} onLink={onLink} />
         </ScrollText>
         <span className="mt-1 border-t border-line pt-2">
           {foot(
@@ -567,12 +588,25 @@ function CardBox({
   );
 }
 
+/** Done, in part or not at all, or waiting for the user's answer. */
+type Mark = "check" | "alert" | "ask";
+
+function markOf(state: PillState, outcome: HomeOutcome | undefined): Mark {
+  if (state === "error" || outcome === "partial") return "alert";
+  return outcome === "asking" ? "ask" : "check";
+}
+
 /** What became of the take, as a mark. */
-function CardMark({ failed, size }: { failed: boolean; size: PillMetrics }) {
-  return failed ? (
-    <Icon name="alert" size={size.icon} className="shrink-0 text-(--pill-icon)" strokeWidth={2} />
-  ) : (
+function CardMark({ mark, size }: { mark: Mark; size: PillMetrics }) {
+  return mark === "check" ? (
     <CheckMark size={size.button - 10} />
+  ) : (
+    <Icon
+      name={mark === "ask" ? FUNCTION_ICONS.ask : "alert"}
+      size={size.icon}
+      className="shrink-0 text-(--pill-icon)"
+      strokeWidth={2}
+    />
   );
 }
 
@@ -602,11 +636,11 @@ function Fade({ to }: { to: "left" | "right" }) {
 }
 
 /** What a take's waveform does in a state after the recording; `undefined` while it still draws the
- *  voice, and where there is none. */
-function settledPhase(state: PillState): SettledPhase | undefined {
+ *  voice, and where there is none. Only what is done ends in the check mark. */
+function settledPhase(state: PillState, mark: Mark): SettledPhase | undefined {
   if (state === "processing") return "working";
-  if (state === "inserted") return "done";
-  return state === "error" || state === "cancel-armed" ? "gone" : undefined;
+  if (state === "inserted" && mark === "check") return "done";
+  return state === "inserted" || state === "error" || state === "cancel-armed" ? "gone" : undefined;
 }
 
 /** The capsule: the take's icon, the voice, and the two buttons that end it; then what became of
@@ -633,6 +667,7 @@ function Capsule({
   source,
   progress,
   keys,
+  cancelKey = true,
   via,
   note,
   onDismiss,
@@ -655,11 +690,15 @@ function Capsule({
   const t = useT();
   const slot = useRef<HTMLSpanElement>(null);
   const text = label ?? t(`ui.pill.label.${state}`);
-  const settled = taken ? settledPhase(state) : undefined;
   const running = listens(state) || state === "processing";
   const card =
     (state === "inserted" || state === "error") &&
     (answer !== undefined || actions !== undefined || onDismiss !== undefined);
+  const mark = markOf(state, card ? answer?.outcome : undefined);
+  const settled = taken ? settledPhase(state, mark) : undefined;
+  // What there is to add about a text that went in is read in full, on a second line if it must be.
+  const noted = state === "inserted" && !card && hasText(note);
+  const cancel = t(cancelKey ? "ui.pill.escCancelLabel" : "ui.pill.escCancel");
   const lead = (
     <Icon
       name={state === "processing" && polishing ? "sparkles" : FUNCTION_ICONS[PILL_ICON[kind]]}
@@ -680,6 +719,7 @@ function Capsule({
     mode: waveModeOf(kind),
     color: waveColorOf(look.color),
     dark,
+    polishing,
     width: wide ? undefined : waveWidth,
     height: waveHeight,
   });
@@ -706,14 +746,16 @@ function Capsule({
     <div
       className={cx(
         "relative isolate flex max-w-full items-center whitespace-nowrap",
-        !wide && `rounded-pill shadow-pill ${surfaceClass(look)}`,
+        !wide && `${noted ? "" : "rounded-pill"} shadow-pill ${surfaceClass(look)}`,
         running ? "shrink-0" : "gap-2.5",
         // What there is to read comes as the waveform goes from its place.
         settled === "done" && "pill-after-line",
         settled === "gone" && "pill-after-bars",
       )}
       style={{
-        height: size.height,
+        ...(noted
+          ? { minHeight: size.height, borderRadius: size.height / 2 }
+          : { height: size.height }),
         fontSize: size.text - 1.5,
         ...(wide
           ? { width: "100%" }
@@ -783,7 +825,7 @@ function Capsule({
             {onCancel && (
               <RoundButton
                 icon="x"
-                label={t("ui.pill.escCancelLabel")}
+                label={cancel}
                 size={size.button - 8}
                 quiet
                 onClick={onCancel}
@@ -805,13 +847,7 @@ function Capsule({
           <span className="flex shrink-0">{lead}</span>
           <span ref={slot} className="min-w-0 flex-1 self-stretch" data-testid="pill-flow" />
           {onCancel && (
-            <RoundButton
-              icon="x"
-              label={t("ui.pill.escCancelLabel")}
-              size={size.button - 6}
-              quiet
-              onClick={onCancel}
-            />
+            <RoundButton icon="x" label={cancel} size={size.button - 6} quiet onClick={onCancel} />
           )}
         </>
       )}
@@ -830,7 +866,7 @@ function Capsule({
       )}
       {card && (
         <>
-          {state === "error" ? <CardMark failed size={size} /> : check(size.button - 10)}
+          {mark === "check" ? check(size.button - 10) : <CardMark mark={mark} size={size} />}
           <span className="min-w-0 flex-1 truncate text-center font-medium">
             {title ?? t(state === "error" ? "ui.pill.unfinished" : "ui.pill.finished")}
           </span>
@@ -843,20 +879,28 @@ function Capsule({
       )}
       {state === "inserted" && !card && (
         <>
-          <Fade to="left" />
+          {!noted && <Fade to="left" />}
           {check(size.button - 6)}
           {hasText(tag) && <KindTag label={tag} />}
-          <span className="min-w-0 truncate font-medium" title={text}>
-            {text}
-          </span>
-          <NoteTag text={note} />
+          {noted ? (
+            <span
+              className="flex min-w-0 flex-1 flex-wrap items-center justify-center gap-x-2.5 gap-y-1 py-1.5 whitespace-normal"
+              data-testid="pill-noted">
+              <span className="min-w-0 font-medium">{text}</span>
+              <NoteTag text={note} />
+            </span>
+          ) : (
+            <span className="min-w-0 truncate font-medium" title={text}>
+              {text}
+            </span>
+          )}
           {hasText(via) && <span className="shrink-0 text-pill-muted">→ {via}</span>}
           {hasText(readout) && (
             <span className="shrink-0 text-pill-muted" style={{ fontSize: size.small }}>
               {readout}
             </span>
           )}
-          <Fade to="right" />
+          {!noted && <Fade to="right" />}
         </>
       )}
       {state === "error" && !card && (

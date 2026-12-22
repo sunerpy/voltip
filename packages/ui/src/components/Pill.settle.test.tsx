@@ -172,9 +172,9 @@ describe("the waveform after a recording", () => {
       });
       expect(Math.max(...spots) - Math.min(...spots)).toBeGreaterThan(40);
 
-      next({ state: "inserted", label: "已插入 128 字" });
+      next({ state: "inserted", label: "已写入 128 字" });
       // Said at once: the mark takes its shape while the words are there.
-      expect(screen.getByRole("status")).toHaveTextContent("已插入 128 字");
+      expect(screen.getByRole("status")).toHaveTextContent("已写入 128 字");
       pass(SETTLE.check + 40);
       const { lines } = now();
       expect(lines).toHaveLength(1);
@@ -222,7 +222,7 @@ describe("the waveform after a recording", () => {
     expect(drawn).toHaveAttribute("aria-hidden", "true");
     expect(drawn).toHaveClass("absolute", "pointer-events-none", "-z-10");
     expect(capsule).toHaveClass("isolate");
-    await user.click(screen.getByRole("button", { name: "按 Esc 取消这次录音" }));
+    await user.click(screen.getByRole("button", { name: "取消（Esc）" }));
     expect(cancel).toHaveBeenCalledTimes(1);
   });
 

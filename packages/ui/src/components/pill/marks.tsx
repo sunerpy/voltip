@@ -19,12 +19,12 @@ export function KindTag({ label }: { label: string }) {
   );
 }
 
-/** Words that belong together, a dot between them. */
+/** Words that belong together, a dot between them; on a second line where one has no room. */
 export function Dotted({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <span
       className={cx(
-        "flex min-w-0 items-center text-pill-muted",
+        "flex min-w-0 flex-wrap items-center text-pill-muted",
         "[&>*+*]:before:mx-[0.45em] [&>*+*]:before:content-['·']",
         className,
       )}>
@@ -72,27 +72,8 @@ export function SegmentCount({ text }: { text: string | undefined }) {
   );
 }
 
-/** The cancel hint of a running take: Esc outlined in the danger colour and the word for what it
- *  does, since a bare Esc keycap does not say that it cancels. */
-export function EscCancel() {
-  const t = useT();
-  return (
-    <span
-      role="img"
-      aria-label={t("ui.pill.escCancelLabel")}
-      title={t("ui.pill.escCancelLabel")}
-      className="inline-flex shrink-0 items-center gap-1 text-danger"
-      data-testid="pill-esc-cancel">
-      <Keycap tone="danger" size="sm">
-        Esc
-      </Keycap>
-      <span aria-hidden>{t("ui.pill.escCancel")}</span>
-    </span>
-  );
-}
-
 /** Why the inserted text is not polished, or what happens to the rest of a take's text: a warning
- *  lamp and the reason. It gives way and reads in full in its tooltip. */
+ *  lamp and the reason, on as many lines as it takes. */
 export function NoteTag({
   text,
   testId = "pill-note",
@@ -103,11 +84,10 @@ export function NoteTag({
   if (text === undefined || text.length === 0) return null;
   return (
     <span
-      className="inline-flex min-w-0 items-center gap-1.5 rounded-tag bg-fn-warn-soft px-2 py-0.5 text-fn-warn-text"
-      title={text}
+      className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-tag bg-fn-warn-soft px-2 py-0.5 leading-normal text-fn-warn-text"
       data-testid={testId}>
       <Lamp tone="warn" size={6} />
-      <span className="min-w-0 truncate">{text}</span>
+      <span className="min-w-0 break-words whitespace-normal">{text}</span>
     </span>
   );
 }
@@ -121,8 +101,15 @@ export function FeedbackTag({ text }: { text: string }) {
   );
 }
 
-/** How to end a take that a single press began, for the first few of them. */
-export function KeyHint({ stop }: { stop: readonly KeycapProps["children"][] }) {
+/** How to end a take that a single press began, for the first few of them, and how to give it up
+ *  where Esc does. */
+export function KeyHint({
+  stop,
+  cancelKey,
+}: {
+  stop: readonly KeycapProps["children"][];
+  cancelKey: boolean;
+}) {
   const t = useT();
   const around = (text: string, key: ReactNode) => {
     const [before = "", after = ""] = text.split(KEY_MARK);
@@ -136,7 +123,7 @@ export function KeyHint({ stop }: { stop: readonly KeycapProps["children"][] }) 
   };
   return (
     <span
-      className="flex items-center justify-center gap-2 text-pill-muted"
+      className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-pill-muted"
       data-testid="pill-key-hint">
       {around(
         t("ui.pill.keyHint.stop", { key: KEY_MARK }),
@@ -148,8 +135,12 @@ export function KeyHint({ stop }: { stop: readonly KeycapProps["children"][] }) 
           ))}
         </span>,
       )}
-      <span aria-hidden>·</span>
-      {around(t("ui.pill.keyHint.cancel", { key: KEY_MARK }), <Keycap size="sm">Esc</Keycap>)}
+      {cancelKey && (
+        <>
+          <span aria-hidden>·</span>
+          {around(t("ui.pill.keyHint.cancel", { key: KEY_MARK }), <Keycap size="sm">Esc</Keycap>)}
+        </>
+      )}
     </span>
   );
 }

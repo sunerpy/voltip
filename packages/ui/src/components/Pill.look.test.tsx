@@ -18,7 +18,7 @@ const looks = (style: Partial<OverlayStyle>): OverlayStyle => ({
 const live = { committed: "你好，世界。", current: "今天" };
 const card: PillProps = {
   state: "error",
-  title: "没有写进去",
+  title: "未写入",
   body: "你好，世界。",
   label: "光标可能不在输入框中",
   actions: [{ label: "粘贴", primary: true, onClick: () => undefined }],
@@ -68,15 +68,15 @@ describe("the pill's forms (docs/dictation.md §39.6)", () => {
     expect(document.querySelectorAll("[data-pill-surface]")).toHaveLength(1);
     rerender(<Pill {...card} look={look} onDismiss={dismiss} />);
     expect(screen.queryByTestId("pill-capsule")).toBeNull();
-    expect(screen.getByTestId("pill-head")).toHaveTextContent("没有写进去");
+    expect(screen.getByTestId("pill-head")).toHaveTextContent("未写入");
     expect(screen.getByTestId("pill-card-body")).toHaveTextContent("你好，世界。");
     expect(buttons()).toEqual(["粘贴", "关闭"]);
     await user.click(screen.getByRole("button", { name: "关闭" }));
     expect(dismiss).toHaveBeenCalledTimes(1);
     // A result in a line has nothing to put over it: the capsule alone.
-    rerender(<Pill state="inserted" label="已插入 9 字" look={look} />);
+    rerender(<Pill state="inserted" label="已写入 9 字" look={look} />);
     expect(screen.queryByTestId("pill-panel")).toBeNull();
-    expect(screen.getByTestId("pill-capsule")).toHaveTextContent("已插入 9 字");
+    expect(screen.getByTestId("pill-capsule")).toHaveTextContent("已写入 9 字");
   });
 
   it("minimal: the capsule alone, what the box would say in its tooltip, and a box only for what must be read", () => {
@@ -141,7 +141,7 @@ describe("the pill's forms (docs/dictation.md §39.6)", () => {
     for (const layout of OVERLAY_LAYOUTS) {
       const { unmount } = render(<Pill {...card} alone look={looks({ layout })} />);
       expect(screen.queryByTestId("pill-capsule")).toBeNull();
-      expect(screen.getByTestId("pill-head")).toHaveTextContent("没有写进去");
+      expect(screen.getByTestId("pill-head")).toHaveTextContent("未写入");
       expect(buttons()).toEqual(["粘贴", "关闭"]);
       unmount();
     }
@@ -247,11 +247,8 @@ describe("what the pill says of a take", () => {
       "Esc",
     ]);
     expect(hint).toHaveTextContent(/再按.*结束.*取消/);
-    // The hint says what Esc does: once is enough.
-    expect(screen.queryByTestId("pill-esc-cancel")).toBeNull();
     rerender(<Pill state="listening" stopKey={["右 Alt"]} live={live} />);
     expect(screen.queryByTestId("pill-key-hint")).toBeNull();
-    expect(screen.getByTestId("pill-esc-cancel")).toBeInTheDocument();
     rerender(<Pill state="processing" stopKey={["右 Alt"]} />);
     expect(screen.queryByTestId("pill-key-hint")).toBeNull();
   });
@@ -263,12 +260,12 @@ describe("what the pill says of a take", () => {
     const { rerender } = render(<Pill state="listening" onStop={stop} onCancel={cancel} />);
     const capsule = within(screen.getByTestId("pill-capsule"));
     await user.click(capsule.getByRole("button", { name: "结束录音" }));
-    await user.click(capsule.getByRole("button", { name: "按 Esc 取消这次录音" }));
+    await user.click(capsule.getByRole("button", { name: "取消（Esc）" }));
     expect([stop.mock.calls.length, cancel.mock.calls.length]).toEqual([1, 1]);
     // Recording is over: there is nothing left to end, only to give up.
     rerender(<Pill state="processing" onStop={stop} onCancel={cancel} />);
-    expect(buttons()).toEqual(["按 Esc 取消这次录音"]);
-    await user.click(screen.getByRole("button", { name: "按 Esc 取消这次录音" }));
+    expect(buttons()).toEqual(["取消（Esc）"]);
+    await user.click(screen.getByRole("button", { name: "取消（Esc）" }));
     expect(cancel).toHaveBeenCalledTimes(2);
     rerender(<Pill state="listening" />);
     expect(screen.queryByRole("button")).toBeNull();
@@ -298,6 +295,124 @@ describe("what the pill says of a take", () => {
     expect(
       screen.getByRole("button", { name: "粘贴" }).style.getPropertyValue("--accent-soft"),
     ).toBe("var(--fn-ask-soft)");
+  });
+
+  it("regression: an answer shows its formatting, not the signs for it; its links go to the caller", async () => {
+    // Answers came as 「**8080 端口被占用了**」 and 「- 查出占用的程序：`lsof -i :8080`」.
+    const user = userEvent.setup();
+    const link = vi.fn();
+    for (const layout of ["split", "panel"] as const) {
+      const { unmount } = render(
+        <Pill
+          state="inserted"
+          kind="ask"
+          title="已回答"
+          question="端口被占用怎么办？"
+          label={
+            "**8080 端口被占用了**\n\n- 查出占用的程序：`lsof -i :8080`\n- 见[文档](https://e.com/a)"
+          }
+          look={looks({ layout })}
+          onDismiss={() => undefined}
+          onLink={link}
+        />,
+      );
+      const answer = screen.getByTestId("pill-card-text");
+      expect(answer.textContent).not.toMatch(/[*`[]|- /);
+      expect(answer.querySelector("strong")).toHaveTextContent("8080 端口被占用了");
+      expect(within(answer).getAllByRole("listitem")).toHaveLength(2);
+      expect(within(answer).getByText("lsof -i :8080").tagName).toBe("CODE");
+      await user.click(within(answer).getByRole("link", { name: "文档" }));
+      unmount();
+    }
+    expect(link.mock.calls).toEqual([["https://e.com/a"], ["https://e.com/a"]]);
+  });
+
+  it("regression: why a text was not polished is read in full beside what went in, on a second line if it must be", () => {
+    // 「Inserted 128 chars」 and 「Not polished · no AI service set up」 were both cut at every size.
+    render(<Pill state="inserted" label="已写入 128 字" note="未润色 · 今日 AI 润色额度已用完" />);
+    const capsule = screen.getByTestId("pill-capsule");
+    expect(capsule).toHaveTextContent("已写入 128 字未润色 · 今日 AI 润色额度已用完");
+    const said = screen.getByTestId("pill-noted");
+    expect(said).toHaveClass("flex-wrap", "whitespace-normal");
+    for (const part of [said, ...said.querySelectorAll("*")])
+      expect(part.getAttribute("class") ?? "", part.textContent).not.toContain("truncate");
+    // As high as every capsule, or higher; its ends stay round.
+    expect(capsule.style.height).toBe("");
+    expect([capsule.style.minHeight, capsule.style.borderRadius]).toEqual(["44px", "22px"]);
+    // The lines that run out to its sides leave their room to the words.
+    expect(capsule.querySelector(".bg-linear-to-l, .bg-linear-to-r")).toBeNull();
+  });
+
+  it("regression: a warning while recording, and what an answer's last row says, go to another line and are never cut", () => {
+    const notice = "Window changed · the rest will be copied";
+    const { rerender } = render(<Pill state="listening" live={live} notice={notice} />);
+    const wraps = (testId: string) => {
+      const tag = screen.getByTestId(testId);
+      expect(tag.lastElementChild).toHaveClass("whitespace-normal");
+      expect(tag.lastElementChild).not.toHaveClass("truncate");
+    };
+    expect(screen.getByTestId("pill-live-notice")).toHaveTextContent(notice);
+    wraps("pill-live-notice");
+    rerender(
+      <Pill
+        state="inserted"
+        question="?"
+        label="x"
+        target="About the selected text"
+        note="Cut off at the length limit"
+        actions={[{ label: "Paste", onClick: () => undefined }]}
+        onDismiss={() => undefined}
+      />,
+    );
+    wraps("pill-note");
+    expect(screen.getByTestId("pill-note").parentElement).toHaveClass("flex-wrap");
+    expect(screen.getByTestId("pill-note").parentElement).toContainElement(
+      screen.getByTitle("About the selected text"),
+    );
+  });
+
+  it("regression: a box that cannot be drawn leaves the capsule, which still ends the take or closes the card", async () => {
+    // One error in the box emptied the whole window.
+    const reported = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const user = userEvent.setup();
+    const onError = vi.fn();
+    const done = vi.fn();
+    // Something that is there and cannot be drawn.
+    const broken = { length: 1 } as unknown as string;
+    for (const layout of OVERLAY_LAYOUTS) {
+      const { rerender, unmount } = render(
+        <Pill
+          state="listening"
+          look={looks({ layout })}
+          notice={layout === "minimal" ? broken : undefined}
+          live={{ committed: broken, current: broken }}
+          onCancel={done}
+          onError={onError}
+        />,
+      );
+      expect(screen.queryByTestId("pill-box")).toBeNull();
+      await user.click(screen.getByRole("button", { name: "取消（Esc）" }));
+      // The card of a panel has its × in the box: the capsule comes back for it.
+      rerender(
+        <Pill
+          state="error"
+          look={looks({ layout })}
+          title="未写入"
+          body={broken}
+          onDismiss={done}
+          onError={onError}
+        />,
+      );
+      expect(screen.getByTestId("pill-capsule")).toHaveTextContent("未写入");
+      await user.click(screen.getByRole("button", { name: "关闭" }));
+      // What comes after it is drawn as ever.
+      rerender(<Pill state="processing" look={looks({ layout: "split" })} onError={onError} />);
+      expect(screen.getByTestId("pill-box")).toBeInTheDocument();
+      unmount();
+    }
+    expect(done).toHaveBeenCalledTimes(OVERLAY_LAYOUTS.length * 2);
+    expect(onError).toHaveBeenCalledTimes(OVERLAY_LAYOUTS.length * 2);
+    reported.mockRestore();
   });
 
   it("粘贴 has dictation's blue in every other card, whatever became of the take", () => {

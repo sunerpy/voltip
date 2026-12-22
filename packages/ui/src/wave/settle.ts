@@ -15,6 +15,8 @@ export const SETTLE = {
   check: 300,
   /** The picture, fading out after a cancelled take. */
   fade: 160,
+  /** The line, going over into the colour of the clean-up. */
+  tint: 220,
   length: 72,
   weight: 2,
 } as const;
@@ -54,6 +56,8 @@ export interface SettleInput {
   centre?: number;
   /** The middle of the check mark, when it is elsewhere. */
   tick?: number;
+  /** The line takes this colour from `at` ms on, until it folds into the check mark. */
+  tint?: { color: string; at: number };
 }
 
 const channels = (colour: string): number[] =>
@@ -117,7 +121,7 @@ function stroke(
 /** What the waveform turns into once the recording is over, `t` ms after it: the bars fall into one
  *  thin line, from the ends to the middle; a light runs to and fro along it while the speech is
  *  recognised; and the line folds into a check mark when the text is there. It works for every style,
- *  in the colours of its bars. `bars` is what was drawn as the recording ended, and stays the same.
+ *  in the colours of its bars, but for the time the text is polished (`tint`). `bars` is what was drawn as the recording ended, and stays the same.
  *  The same input always gives the same picture. */
 export function settleWave(
   bars: readonly WaveBar[],
@@ -133,6 +137,7 @@ export function settleWave(
     height = WAVE_HEIGHT,
     centre = width / 2,
     tick = centre,
+    tint,
   } = input;
   if (cancel !== undefined && t >= cancel) {
     const k = still ? 0 : 1 - ease(clamp01((t - cancel) / SETTLE.fade));
@@ -144,18 +149,23 @@ export function settleWave(
   const last = front.at(-1);
   if (t < 0 || first === undefined || last === undefined || first === last) return [...bars];
   const length = (SETTLE.length * width) / WAVE_WIDTH;
-  const colours = front.map((bar) => bar.line ?? bar.color);
+  const own = front.map((bar) => bar.line ?? bar.color);
   if (t < SETTLE.fall && !still) {
-    return falling({ bars, front, colours, t, left: centre - length / 2, length, height });
+    return falling({ bars, front, colours: own, t, left: centre - length / 2, length, height });
   }
 
   const middle = height / 2;
-  const main = strandAt(colours, 0.5);
   const landed = still ? 0 : SETTLE.fall;
   const end = done === undefined ? Number.POSITIVE_INFINITY : Math.max(done, landed);
   // The middle fell last, so the light starts from there.
   const since = Math.min(t, end) - landed;
   const folded = t < end ? 0 : still ? 1 : clamp01((t - end) / SETTLE.check);
+  const tinted =
+    tint === undefined || t < tint.at
+      ? 0
+      : (still ? 1 : ease(clamp01((t - tint.at) / SETTLE.tint))) * (1 - ease(folded));
+  const colours = own.map((colour) => blend(colour, tint?.color ?? colour, tinted));
+  const main = strandAt(colours, 0.5);
   const shine = still ? 0 : ease(clamp01(since / 200)) * (1 - ease(clamp01(folded / 0.4)));
   const inset = SETTLE.weight / 2;
   const spot = (length / 2 - 9) * Math.sin((2 * Math.PI * since) / SETTLE.sweep);

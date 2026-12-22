@@ -200,9 +200,10 @@ export const en: Messages = {
       queued: { one: "{n} queued", other: "{n} queued" },
       scene: "Scene: {name}",
       escCancel: "Cancel",
-      escCancelLabel: "Press Esc to cancel this recording",
+      escCancelLabel: "Cancel (Esc)",
       keyHint: { stop: "Press {key} again to finish", cancel: "{key} to cancel" },
       into: "Into {app}",
+      toClipboard: "To the clipboard",
       aboutSelection: "About the selected text",
       translateTo: "Into {language}",
       translateToNext: "Click for {language}",
@@ -426,7 +427,10 @@ export const en: Messages = {
       more: "{names} and {more} more",
       separator: ", ",
       heard: "Heard: {raw} → corrected: {text}",
+      partial: "Partly done",
+      waiting: "Waiting for your answer",
       reply: "Press the smart home shortcut again to answer",
+      replyKey: "Press {key} again to answer",
       withDetail: "{reason}: {detail}",
     },
     homeFailure: {
@@ -3066,7 +3070,6 @@ export const en: Messages = {
       local: "Local",
       editTag: "Edit",
       homeTag: "Home",
-      refineTag: "AI polish",
       /** docs/dictation.md §20: a take whose audio a paired phone streams. */
       phoneTag: "Phone · {name}",
       editDonePaste: "Replaced with {n} chars",
@@ -3074,7 +3077,7 @@ export const en: Messages = {
       /** docs/dictation.md §14.3: the window changed while the take was processed. */
       doneTargetChanged: "Window changed · text copied",
       doneTargetChangedRest: "Window changed · remaining {n} chars copied",
-      switchedNotice: "Window changed · the rest is copied when the recording ends",
+      switchedNotice: "Window changed · the rest will be copied",
       streamDegradedNotice:
         "Live transcription stopped · the rest is added when the recording ends",
       editDoneTargetChanged: "Window changed · rewrite copied",
@@ -3084,6 +3087,14 @@ export const en: Messages = {
       /** docs/dictation.md §14.9: GNOME's remote-desktop portal did not answer or failed. */
       doneRemoteUnavailable: "Remote interaction unavailable · text copied",
       editDoneRemoteUnavailable: "Remote interaction unavailable · rewrite copied",
+      needsAi: {
+        edit: "Voice edit needs an AI service",
+        translate: "Translation needs an AI service",
+        ask: "Questions need an AI service",
+      },
+      needsAiText: "No AI service is set up yet",
+      needsAiSetUp: "Set up",
+      broken: "The overlay could not be drawn",
     },
     heading:
       "Overlay · eight pill states · one capsule morphs with the state (dynamic-island grammar), the waveform is a dense mirrored bar strip",

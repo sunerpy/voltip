@@ -1,3 +1,4 @@
+import type { HomeOutcome } from "@voltip/shared";
 import type { ReactNode } from "react";
 import { cx } from "../../cx";
 import { useT } from "../../i18n/I18nProvider";
@@ -8,14 +9,19 @@ import { FeedbackTag, NoteTag } from "./marks";
 
 /** A home take's answer card (docs/dictation.md §36): the command as it went to Home Assistant
  *  (small, muted), then Home Assistant's sentence with what the command acted on after it (muted),
- *  all of it in full in the card's tooltip. */
+ *  what it could not act on under them, all of it in full in the card's tooltip. */
 export interface PillAnswer {
   /** The command, the dictionary's corrections applied. */
   command: string;
   /** Home Assistant's sentence, or the card's own words in its place. */
   speech: string;
-  /** After the sentence: what the command acted on and what it could not. */
+  /** After the sentence: what the command acted on. */
   targets?: string;
+  /** In a row of its own: what it could not act on. */
+  failedTargets?: string;
+  /** How it came out; one that is only partly done, or waits for the user, says so with its own
+   *  mark and colour. */
+  outcome?: HomeOutcome;
   /** Home Assistant asked something back: how to answer it, a tag after the command. */
   reply?: string;
   /** The tooltip: the command (and the transcript, when the dictionary changed it), the sentence
@@ -49,9 +55,9 @@ export function ScrollText({
   title?: string;
 }) {
   return (
-    <span
+    <div
       className={cx(
-        "block max-h-(--pill-body,300px) min-w-0 overflow-y-auto break-words whitespace-pre-wrap",
+        "max-h-(--pill-body,300px) min-w-0 overflow-y-auto break-words whitespace-pre-wrap",
         className,
       )}
       style={{ fontSize: size.text, lineHeight: `${size.line}px` }}
@@ -59,11 +65,12 @@ export function ScrollText({
       data-pill-scroll=""
       data-testid={testId}>
       {children}
-    </span>
+    </div>
   );
 }
 
-/** A box's last row: what there is to know about the result, then its buttons. */
+/** A box's last row: what there is to know about the result, on more than one line where it does not
+ *  fit beside the buttons. */
 export function CardFoot({
   children,
   note,
@@ -77,7 +84,7 @@ export function CardFoot({
 }) {
   return (
     <span className="flex min-w-0 items-center gap-2">
-      <span className="flex min-w-0 flex-1 items-center gap-2">
+      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
         {children}
         {feedback !== undefined && feedback.length > 0 ? (
           <FeedbackTag text={feedback} />
@@ -115,10 +122,11 @@ export function CloseButton({ size, onDismiss }: { size: number; onDismiss: () =
   );
 }
 
-/** A home take's answer: the command above, Home Assistant's sentence and the targets below. */
+/** A home take's answer: the command above, Home Assistant's sentence and the targets below, and what
+ *  was not done in a row of its own. */
 export function AnswerRows({ answer, size }: { answer: PillAnswer; size: PillMetrics }) {
   return (
-    <span className="flex min-w-0 flex-col gap-1" title={answer.title} data-testid="pill-answer">
+    <div className="flex min-w-0 flex-col gap-1" title={answer.title} data-testid="pill-answer">
       <span className="flex min-w-0 items-center gap-2">
         <span className="min-w-0 truncate text-pill-muted" data-testid="pill-answer-command">
           {answer.command}
@@ -138,7 +146,12 @@ export function AnswerRows({ answer, size }: { answer: PillAnswer; size: PillMet
             {` · ${answer.targets}`}
           </span>
         )}
+        {answer.failedTargets !== undefined && answer.failedTargets.length > 0 && (
+          <span className="block text-fn-warn-text" data-testid="pill-answer-failed">
+            {answer.failedTargets}
+          </span>
+        )}
       </ScrollText>
-    </span>
+    </div>
   );
 }

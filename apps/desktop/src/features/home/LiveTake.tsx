@@ -22,6 +22,7 @@ import {
 } from "@voltip/ui";
 import { useAppearance } from "../../app/appearance";
 import { SOURCE_ICONS } from "../audio/RecordingSource";
+import { takeTarget } from "../dictation/take-target";
 import { KeyCaps } from "./KeyCaps";
 import { MODE_LAMP, MODE_TEXT, takeMode } from "./take-modes";
 
@@ -59,7 +60,7 @@ export function LiveTake({ status, now, history, finishKey, onCancel, onFinish }
     : !phase.ready
       ? t(`${words}.opening`)
       : t(state.engines.preview_source === undefined ? `${words}.later` : `${words}.live`);
-  const app = status.context?.app;
+  const target = takeTarget(status, state.engines.inject, t);
   const style = state.settings.overlay_style ?? defaultOverlayStyle();
   const icons = status.source === undefined ? undefined : SOURCE_ICONS[status.source];
   return (
@@ -93,9 +94,9 @@ export function LiveTake({ status, now, history, finishKey, onCancel, onFinish }
             </span>
           )
         )}
-        {app !== undefined && state.engines.inject === "paste" && kind !== "home" && (
+        {target !== undefined && (
           <span className="min-w-0 truncate" data-testid="home-live-app" data-user-text>
-            {t("ui.pill.into", { app: app.name })}
+            {target}
           </span>
         )}
         {live?.degraded !== undefined && (

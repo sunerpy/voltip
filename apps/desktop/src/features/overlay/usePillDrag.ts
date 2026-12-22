@@ -7,7 +7,8 @@ export const DRAG_THRESHOLD_PX = 4;
 
 /** A press on these never starts a drag: the pill's buttons and links stay buttons (the elements
  *  Tauri's drag.js and the title bar's touch fallback leave alone). */
-const INTERACTIVE = "a, button, input, select, textarea, label, summary, [role='button']";
+const INTERACTIVE =
+  "a, button, input, select, textarea, label, summary, [role='button'], [role='link']";
 
 /** The pill's surfaces: its capsule and its box. The transparent area around and between them is
  *  not the pill. */

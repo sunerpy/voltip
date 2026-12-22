@@ -148,8 +148,8 @@ export const zhTW: Messages = {
         listening: "正在錄音",
         locked: "持續錄音 · 再按一次結束",
         processing: "正在辨識",
-        inserted: "已插入",
-        error: "未插入",
+        inserted: "已寫入",
+        error: "未寫入",
         "cancel-armed": "鬆開取消 · 丟棄錄音",
         blocked: "安全輸入中 · 快速鍵被阻止",
       },
@@ -158,8 +158,8 @@ export const zhTW: Messages = {
         listening: "listening · 正在錄音",
         locked: "locked · 持續錄音 · 再按一次結束",
         processing: "processing · 辨識中 → 潤飾中 · 波形凍結褪色 + 微光",
-        inserted: "inserted · 已插入 · 邊框強調色閃一幀 · 600 ms 後淡出",
-        error: "error · 未插入 · 目標視窗沒有焦點 · 10 s 收起",
+        inserted: "inserted · 已寫入 · 邊框強調色閃一幀 · 600 ms 後淡出",
+        error: "error · 未寫入 · 目標視窗沒有焦點 · 10 s 收起",
         "cancel-armed": "cancel-armed · 鬆開即取消 · 錄音將丟棄",
         blocked: "blocked · 已啟用安全輸入 · 快速鍵被系統暫時阻止",
       },
@@ -208,11 +208,12 @@ export const zhTW: Messages = {
       /** Next to the Esc keycap of a running take (user feedback 2026-09-29: Esc cancels, and the
        *  bare key did not say so). */
       escCancel: "取消",
-      escCancelLabel: "按 Esc 取消這次錄音",
+      escCancelLabel: "取消（Esc）",
       /** The first few takes that a single press starts say how to end them; `{key}` is a keycap. */
       keyHint: { stop: "再按 {key} 結束", cancel: "{key} 取消" },
       /** Where the take's text goes, and what an answer is about. */
       into: "寫入 {app}",
+      toClipboard: "複製到剪貼簿",
       aboutSelection: "針對選取的文字",
       translateTo: "譯為 {language}",
       translateToNext: "點選改為 {language}",
@@ -337,7 +338,7 @@ export const zhTW: Messages = {
       transcribing: "正在辨識…",
       finalizing: "補齊最後一句…",
       refining: "正在潤飾…",
-      inserting: "正在插入…",
+      inserting: "正在寫入…",
       /** docs/dictation.md §36: a home take's command is with Home Assistant. */
       commanding: "正在交給 Home Assistant…",
     },
@@ -364,7 +365,7 @@ export const zhTW: Messages = {
       audio: "麥克風錄音失敗",
       asr: "辨識服務出錯：{reason}",
       refine: "潤飾失敗：{reason}",
-      inject: "未能插入到目標視窗",
+      inject: "未能寫入目標視窗",
       no_selection: "尚未選取文字",
       selection_too_long: "內建服務最多可改寫 2000 字，可切換到自己的 AI 服務",
       selection: "讀取選取的文字失敗：{reason}",
@@ -455,8 +456,11 @@ export const zhTW: Messages = {
       separator: "、",
       /** The card's tooltip when the dictionary corrected the command. */
       heard: "辨識：{raw} → 糾正後：{text}",
+      partial: "部分完成",
+      waiting: "等待回答",
       /** Home Assistant asked something back (`continue_conversation`). */
       reply: "再按家居鍵回答",
+      replyKey: "再按 {key} 回答",
       /** A failure's kind, then what the client saw. */
       withDetail: "{reason}：{detail}",
     },
@@ -3050,15 +3054,15 @@ export const zhTW: Messages = {
     copied: "已複製到剪貼簿 · {n} 字",
     label: {
       processing: "潤飾中",
-      inserted: "已插入 42 字",
+      inserted: "已寫入 42 字",
       error: "未送出 · 目標視窗沒有焦點",
     },
     live: {
-      donePaste: "已插入 {n} 字",
+      donePaste: "已寫入 {n} 字",
       doneClipboard: "已複製 {n} 字",
-      failed: "未插入 · {reason}",
+      failed: "未寫入 · {reason}",
       cancelled: "已取消 · 錄音已丟棄",
-      cancelledKept: "已取消，之前打進去的 {n} 字保留",
+      cancelledKept: "已取消，已寫入的 {n} 字保留",
       /** docs/dictation.md §26: a take cancelled while it was recognised keeps its recording. */
       cancelledRecording: "已取消 · 錄音已保留",
       /** Under a take that gave no text but whose recording the audio cache keeps. */
@@ -3068,8 +3072,6 @@ export const zhTW: Messages = {
       editTag: "編輯",
       /** docs/dictation.md §36: a home take, a command for the user's Home Assistant. */
       homeTag: "家居",
-      /** The mode tag while the take is being polished. */
-      refineTag: "AI 潤飾",
       /** docs/dictation.md §20: a take whose audio a paired phone streams. */
       phoneTag: "手機 · {name}",
       editDonePaste: "已取代 {n} 字",
@@ -3089,6 +3091,14 @@ export const zhTW: Messages = {
       /** docs/dictation.md §14.9: GNOME's remote-desktop portal did not answer or failed. */
       doneRemoteUnavailable: "遠端互動不可用，文字已複製",
       editDoneRemoteUnavailable: "遠端互動不可用，改寫結果已複製",
+      needsAi: {
+        edit: "語音編輯需要 AI 服務",
+        translate: "翻譯需要 AI 服務",
+        ask: "提問需要 AI 服務",
+      },
+      needsAiText: "尚未設定可用的 AI 服務",
+      needsAiSetUp: "前往設定",
+      broken: "懸浮窗顯示出錯",
     },
     heading: "懸浮膠囊 · 八態 · 一個膠囊隨狀態連續變形（靈動島語法），波形為密集細條鏡像",
     captionEngine: "即時 · Zipformer · 本機",
@@ -3142,7 +3152,7 @@ export const zhTW: Messages = {
   /** docs/dictation.md §28: the insert check, the result cards and 複製上一筆結果. */
   insertCheck: {
     /** A paste the field never received: the card's sentence and the history's mark. */
-    notWritten: "沒有寫進去",
+    notWritten: "未寫入",
     notWrittenHint: "游標可能不在輸入框中",
     /** The history detail of a paste the check could not confirm (it counts as inserted). */
     unconfirmed: "未確認是否寫入",
@@ -3158,7 +3168,7 @@ export const zhTW: Messages = {
       copyFailed: "複製失敗",
     },
     /** The overlay spec sheet's result-card tile (`pnpm dev` only). */
-    sheet: "結果卡片 · 沒有寫進去",
+    sheet: "結果卡片 · 未寫入",
     /** The pill's flash after the tray's or the hotkey's 複製上一筆結果. */
     copiedLast: "已複製上一筆結果",
     settings: {

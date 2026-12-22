@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { zhT } from "./i18n";
 import { MockBackend } from "./mock-backend";
 import type { UiState } from "./schema";
-import { stopKeys, takeEndsOnPress, takeKeys } from "./take-keys";
+import { homeKey, stopKeys, takeEndsOnPress, takeKeys } from "./take-keys";
 
 function keys(change: (state: UiState) => void) {
   const state = new MockBackend().peek();
@@ -130,5 +130,23 @@ describe("the key that ends the take that records", () => {
       s.dictation.phase = { phase: "processing", stage: "transcribing", started_at: 1 };
     });
     expect(over).toEqual({ ends: false, keys: undefined });
+  });
+});
+
+describe("the shortcut of a home take", () => {
+  it("is named while it is set and the system took it", () => {
+    const state = new MockBackend().peek();
+    const key = (home_hotkey: string | null, home_error?: string) =>
+      homeKey({
+        settings: { ...state.settings, home_hotkey },
+        hotkey: {
+          pressed: false,
+          backend: "",
+          ...(home_error === undefined ? {} : { home_error }),
+        },
+      });
+    expect(key("Ctrl+Alt+H")).toBe("Ctrl+Alt+H");
+    expect(key(null)).toBeUndefined();
+    expect(key("Ctrl+Alt+H", "in use")).toBeUndefined();
   });
 });

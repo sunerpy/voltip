@@ -1,6 +1,6 @@
 import { type RefObject, useLayoutEffect } from "react";
 import { useReducedMotion } from "../hooks/useReducedMotion";
-import type { WaveColor, WaveMode } from "./palette";
+import { POLISH_TINT, type WaveColor, type WaveMode } from "./palette";
 import type { WaveBar } from "./row";
 import { SETTLE, settleWave } from "./settle";
 import { sampleWave } from "./styles";
@@ -27,6 +27,8 @@ interface SettledRun {
   tick: number;
   done?: number;
   cancel?: number;
+  /** When the clean-up began. */
+  tint?: number;
 }
 
 export interface SettledWaveInput {
@@ -41,6 +43,8 @@ export interface SettledWaveInput {
   mode: WaveMode;
   color: WaveColor;
   dark: boolean;
+  /** The text is being polished: the line has the clean-up's colour. */
+  polishing?: boolean;
   /** The waveform it comes from, in px; without a width it is as wide as its place. */
   width?: number;
   height: number;
@@ -62,6 +66,7 @@ export function useSettledWave({
   mode,
   color,
   dark,
+  polishing = false,
   width,
   height,
 }: SettledWaveInput): void {
@@ -102,7 +107,7 @@ export function useSettledWave({
     const run: SettledRun = {
       ...from,
       ...(phase === "working"
-        ? { centre: at, tick: at }
+        ? { centre: at, tick: at, tint: polishing ? (from.tint ?? since()) : undefined }
         : phase === "done"
           ? { done: from.done ?? since(), tick: at }
           : { cancel: from.cancel ?? since() }),
@@ -130,6 +135,7 @@ export function useSettledWave({
           height,
           centre: run.centre,
           tick: run.tick,
+          tint: run.tint === undefined ? undefined : { color: POLISH_TINT[theme], at: run.tint },
         }),
       );
       if (still) return false;
