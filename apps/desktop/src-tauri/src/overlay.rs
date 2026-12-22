@@ -551,7 +551,7 @@ pub fn hint_wanted(phase: &DictationPhase, kind: TakeKind, placement: OverlayPla
 /// itself from `UiState.dictation`, so the shell only decides visibility and place ([`shown_at`],
 /// from `Settings.overlay` and `overlay_position`). A `Failed` that carries text stays until the
 /// user dismisses or the core returns to `Idle`; with the pill off, a take's hint ([`hint_wanted`])
-/// comes once and goes after [`HINT_FOR`].
+/// comes once and goes after [`HINT_FOR`], or with the core's dwell when there is a button to press.
 pub fn apply_phase<R: Runtime>(app: &AppHandle<R>, status: &DictationStatus, place: &PillPlace) {
     let (Some(pill), Some(at)) = (pill_for(&status.phase), shown_at(&status.phase, status.kind, place)) else {
         hide(app);
@@ -565,9 +565,16 @@ pub fn apply_phase<R: Runtime>(app: &AppHandle<R>, status: &DictationStatus, pla
         tracing::warn!(error = %e, "overlay show failed");
         return;
     }
-    if hint {
+    if hint && !has_a_button(&status.phase) {
         hide_hint_later(app);
     }
+}
+
+/// Whether the hint of a pill that is off is the card of a take that needs an AI service
+/// (docs/dictation.md §28.4): its button opens the page to set one up, so it stays the core's whole
+/// dwell.
+fn has_a_button(phase: &DictationPhase) -> bool {
+    matches!(phase, DictationPhase::Failed { code, .. } if code.needs_ai())
 }
 
 /// Hide the hint once it was there for [`HINT_FOR`], unless something else has the pill by then.
@@ -1492,6 +1499,11 @@ mod tests {
             assert_eq!(shown_at(&failed, kind, &off), told.then(|| at.clone()), "{kind:?}");
             assert_eq!(shown_at(&DictationPhase::CANCELLED, kind, &off), None, "{kind:?}: the user cancelled it");
             assert!(!hint_wanted(&failed, kind, OverlayPlacement::Bottom), "{kind:?}: a pill that is on has the card");
+        }
+        // The line goes after its own time; the card that leads to an AI service stays the core's.
+        assert!(!has_a_button(&failed));
+        for code in [voltip_core::FailureCode::AskUnavailable, voltip_core::FailureCode::TranslateUnavailable] {
+            assert!(has_a_button(&DictationPhase::Failed { code, message: "x".into(), text: None }), "{code:?}");
         }
         let slot = OverlaySlot::default();
         assert!(slot.first_hint(7));
