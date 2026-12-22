@@ -5086,7 +5086,7 @@ export const en: Messages = {
     keywords: {
       hotkey: "shortcut hotkey global shortcut key combination record shortcut trigger",
       solo_key:
-        "shortcut hotkey single key lone key right ctrl right alt right shift fn mouse button side button",
+        "main key shortcut hotkey single key lone key right ctrl right alt right shift fn mouse button side button",
       activation: "shortcut hold to talk push to talk press toggle switch activation",
       translate_combo: "second key translate translation switch combination hold",
       translate_hotkey: "shortcut hotkey translate",

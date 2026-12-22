@@ -218,6 +218,10 @@ describe("settings search", () => {
         ids: expect.arrayContaining(["activation"]),
       });
     expect(found("切换")).toEqual(expect.arrayContaining(["translate_combo", "ask_combo"]));
+    // 「还没有设置主键」 is why a second key does nothing: the word leads to the key it means.
+    expect(found("主键")).toEqual(expect.arrayContaining(["solo_key", "recommended_keys"]));
+    expect(found("主鍵", desktop(), createTranslator("zh-TW"))).toContain("solo_key");
+    expect(found("main key", desktop(), en)).toContain("solo_key");
     expect(found("目标语言")).toEqual(["translate_targets"]);
     expect(found("推荐按键")).toEqual(["recommended_keys"]);
     expect(found("悬浮窗样式")).toEqual(["overlay_layout"]);

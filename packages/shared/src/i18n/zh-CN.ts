@@ -5063,7 +5063,7 @@ export const zhCN = {
     },
     keywords: {
       hotkey: "快捷键 热键 全局快捷键 组合键 录制快捷键 触发键 Ctrl Alt",
-      solo_key: "快捷键 热键 单键 一个键 右 Ctrl 右 Alt 右 Shift Fn 鼠标侧键 鼠标中键",
+      solo_key: "主键 快捷键 热键 单键 一个键 右 Ctrl 右 Alt 右 Shift Fn 鼠标侧键 鼠标中键",
       activation: "快捷键 按住说话 说话方式 按住 按一下 切换 触发方式 激活方式 长按 短按",
       translate_combo: "翻译 第二键 组合键 切换 译文 翻译成 中译英 按键",
       translate_hotkey: "快捷键 热键 翻译 译文 翻译成",

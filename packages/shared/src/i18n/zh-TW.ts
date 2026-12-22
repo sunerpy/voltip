@@ -5054,7 +5054,7 @@ export const zhTW: Messages = {
     },
     keywords: {
       hotkey: "快速鍵 快捷鍵 熱鍵 全域快速鍵 組合鍵 錄製快速鍵 觸發鍵 Ctrl Alt",
-      solo_key: "快速鍵 熱鍵 單鍵 一個鍵 右 Ctrl 右 Alt 右 Shift Fn 滑鼠側鍵 滑鼠中鍵",
+      solo_key: "主鍵 快速鍵 熱鍵 單鍵 一個鍵 右 Ctrl 右 Alt 右 Shift Fn 滑鼠側鍵 滑鼠中鍵",
       activation: "快速鍵 按住說話 說話方式 按住 按一下 切換 觸發方式 啟動方式 長按 短按",
       translate_combo: "翻譯 第二鍵 組合鍵 切換 譯文 翻譯成 中翻英 按鍵",
       translate_hotkey: "快速鍵 熱鍵 翻譯 譯文 翻譯成",
