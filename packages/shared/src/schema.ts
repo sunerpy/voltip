@@ -1164,6 +1164,20 @@ export const DICTATION_FAILURE_CODES = [
 export const dictationFailureCodeSchema = z.enum(DICTATION_FAILURE_CODES);
 export type DictationFailureCode = z.infer<typeof dictationFailureCodeSchema>;
 
+/** `voltip_core::SwitchRefusal` (docs/dictation.md §39.4): why the recording take could not become
+ *  a dictation, a translation or a question; it goes on as it was. */
+export const SWITCH_REFUSALS = [
+  "not_listening",
+  "other_kind",
+  "phone",
+  "long",
+  "typed",
+  "translate_unavailable",
+  "ask_unavailable",
+] as const;
+export const switchRefusalSchema = z.enum(SWITCH_REFUSALS);
+export type SwitchRefusal = z.infer<typeof switchRefusalSchema>;
+
 /** Why a requested clean-up's text was not used (`voltip_core::RefineFailure`, docs/dictation.md
  *  §3.6): `rate_limited` the service had too many requests, `quota` its quota is used up (no
  *  fallback model had any left), `unconfigured` no service is set up, `too_long` a long take past
@@ -3919,7 +3933,14 @@ export const uiEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("message"), from: z.string(), body: z.string() }),
   /** The settings came to hold, or stopped holding, the recommended keys (§39.5). */
   z.object({ type: z.literal("recommended_keys"), in_force: z.boolean() }),
-  z.object({ type: z.literal("error"), message: z.string() }),
+  /** `switch_refused` (§39.4): a second key or the pill asked the recording take for another purpose
+   *  and did not get it. `errorEventText` says it in the interface's language, and the pill shows it
+   *  for a few seconds. */
+  z.object({
+    type: z.literal("error"),
+    message: z.string(),
+    switch_refused: switchRefusalSchema.optional(),
+  }),
   hotkeyStatusSchema.extend({ type: z.literal("hotkey") }),
   dictationStatusSchema.extend({ type: z.literal("dictation") }),
   z.object({

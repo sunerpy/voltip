@@ -141,6 +141,7 @@ import {
   type TakeContext,
   type Settings,
   type Snapshot,
+  type SwitchRefusal,
   type TakeKind,
   type TakeTiming,
   type TrustedDevice,
@@ -1048,14 +1049,17 @@ export const MOCK_TRANSLATE_UNAVAILABLE =
   "translate: 翻译需要 AI 服务，目前尚未配置。请在「模型与服务」的「AI 模型」页添加并设为当前";
 export const MOCK_ASK_UNAVAILABLE =
   "ask: 提问需要 AI 服务，目前尚未配置。请在「模型与服务」的「AI 模型」页添加并设为当前";
-/** Why the recording take cannot become another kind (`engine::switch`, §39.4). */
-export const MOCK_SWITCH_REFUSALS = {
-  notListening: "没有正在进行的录音，无法切换用途",
-  otherKind: "语音编辑和家居指令不能切换用途",
+/** Why the recording take cannot become another kind, in the core's words (`SwitchRefusal::text`,
+ *  §39.4). */
+export const MOCK_SWITCH_REFUSALS: Readonly<Record<SwitchRefusal, string>> = {
+  not_listening: "没有正在进行的录音，无法切换用途",
+  other_kind: "语音编辑和家居指令不能切换用途",
   phone: "来自手机的听写不能切换用途",
   long: "录音已超过 2 分钟，不能切换用途",
   typed: "已经输入了一部分文字，不能再切换用途",
-} as const;
+  translate_unavailable: MOCK_TRANSLATE_UNAVAILABLE,
+  ask_unavailable: MOCK_ASK_UNAVAILABLE,
+};
 
 /** Simulated device start-up (docs/dictation.md §11 `CaptureReady`): the first samples arrive this
  *  long after `dictation_start`; `listening.ready` flips and `started_at` is re-taken. */
@@ -2933,7 +2937,7 @@ export class MockBackend implements Backend {
     },
     take_switch_kind: (args) => {
       const refused = this.switchTake(required(args).kind);
-      if (refused !== undefined) this.emit({ type: "error", message: refused.message });
+      if (refused !== undefined) this.simulateSwitchRefused(refused);
     },
     settings_set_overlay_style: (args) => {
       this.emit({ type: "settings", ...this.state.settings, overlay_style: required(args).style });
@@ -4691,6 +4695,12 @@ export class MockBackend implements Backend {
 
   simulateError(message: string) {
     this.emit({ type: "error", message });
+  }
+
+  /** A second key or the pill asked for another purpose and did not get it (§39.4): the one event
+   *  the core sends for it. */
+  simulateSwitchRefused(reason: SwitchRefusal) {
+    this.emit({ type: "error", message: MOCK_SWITCH_REFUSALS[reason], switch_refused: reason });
   }
 
   /** Stop every timer; call from test teardown or when the app unmounts. */
@@ -6687,22 +6697,29 @@ export class MockBackend implements Backend {
     return scene;
   }
 
-  /** `DictationEngine::retarget` (docs/dictation.md §39.4): the recording goes on in the same
-   *  session, for another purpose; the refusal when it cannot, with the take as it was. */
-  private switchTake(kind: TakeKind): { message: string; code?: DictationFailureCode } | undefined {
+  /** Why the take cannot become one of `kind` (`DictationEngine::check_switch`); `undefined` when it
+   *  can, or is one already. */
+  private switchRefusal(kind: TakeKind): SwitchRefusal | undefined {
     const phase = this.state.dictation.phase;
-    if (phase.phase !== "listening") return { message: MOCK_SWITCH_REFUSALS.notListening };
+    if (phase.phase !== "listening") return "not_listening";
     const from = this.takeKind;
     if (from === kind) return undefined;
     const switchable: readonly TakeKind[] = SWITCHABLE_TAKE_KINDS;
-    if (!switchable.includes(from) || !switchable.includes(kind))
-      return { message: MOCK_SWITCH_REFUSALS.otherKind };
-    if (this.takeRemote !== undefined) return { message: MOCK_SWITCH_REFUSALS.phone };
-    if (this.now() - phase.started_at > MOCK_IN_MEMORY_MS)
-      return { message: MOCK_SWITCH_REFUSALS.long };
-    if (this.takeTyped > 0) return { message: MOCK_SWITCH_REFUSALS.typed };
-    const unavailable = this.unavailable(kind);
-    if (unavailable !== undefined) return unavailable;
+    if (!switchable.includes(from) || !switchable.includes(kind)) return "other_kind";
+    if (this.takeRemote !== undefined) return "phone";
+    if (this.now() - phase.started_at > MOCK_IN_MEMORY_MS) return "long";
+    if (this.takeTyped > 0) return "typed";
+    if (this.unavailable(kind) === undefined) return undefined;
+    return kind === "translate" ? "translate_unavailable" : "ask_unavailable";
+  }
+
+  /** `DictationEngine::retarget` (docs/dictation.md §39.4): the recording goes on in the same
+   *  session, for another purpose; the refusal when it cannot, with the take as it was. */
+  private switchTake(kind: TakeKind): SwitchRefusal | undefined {
+    const refused = this.switchRefusal(kind);
+    const phase = this.state.dictation.phase;
+    if (refused !== undefined || phase.phase !== "listening" || this.takeKind === kind)
+      return refused;
     this.takeKind = kind;
     this.copiedSelection = undefined;
     this.takeHasSelection = false;
@@ -6724,13 +6741,13 @@ export class MockBackend implements Backend {
     return undefined;
   }
 
-  /** A second key joined the held key (§39.4): the recording its press started turns into `kind`.
-   *  Without the AI service it needs the recording goes on as it was, and the page is told why, as
-   *  for its own switch; any other refusal is the key press ignored. */
+  /** A second key joined the held key (§39.4): the recording its press started turns into `kind`. When
+   *  it cannot, it goes on as it was and the page is told why, as for its own switch; so it is for a
+   *  take this press did not start and that goes on (a phone's, under `hold`). */
   private keyJoined(purpose: TakeKind, kind: TakeKind) {
-    if (this.heldKey !== purpose || this.takeDriver !== purpose) return;
-    const refused = this.switchTake(kind);
-    if (refused?.code !== undefined) this.emit({ type: "error", message: refused.message });
+    const own = this.heldKey === purpose && this.takeDriver === purpose;
+    const refused = own ? this.switchTake(kind) : this.switchRefusal(kind);
+    if (refused !== undefined && refused !== "not_listening") this.simulateSwitchRefused(refused);
   }
 
   /** The copy of the selection at the press (§19.2): a selection over the limit ends the take at

@@ -167,8 +167,8 @@ pub enum DictationError {
     AskUnavailable(String),
     /// The running take cannot turn into another kind (docs/dictation.md §39.4), and why. It goes on
     /// as it was.
-    #[error("{0}")]
-    Switch(&'static str),
+    #[error("{}", .0.text())]
+    Switch(super::SwitchRefusal),
     /// A start arrived while a recording or a pipeline run is in progress.
     #[error("已有听写正在进行")]
     Busy,

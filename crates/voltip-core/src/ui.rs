@@ -9,7 +9,7 @@ use crate::phone::{PhoneTakeView, SentText};
 use crate::presets::{CustomPreset, PresetTryOutcome};
 use crate::{
     CoreEvent, DeviceView, DictationStatus, DictionaryEntry, EngineStatus, HistoryEntry, ModelState, ProbeReport, ProviderId, RefineFailure, RelayStatus,
-    ReplacementRule, Scene, Settings,
+    ReplacementRule, Scene, Settings, SwitchRefusal,
 };
 
 /// Event name used on the Tauri event bus.
@@ -56,6 +56,11 @@ pub enum UiEvent {
     Error {
         /// Message.
         message: String,
+        /// The recording take could not turn into another kind, and why
+        /// ([`CoreEvent::SwitchRefused`]): the pages say it in their language instead of `message`,
+        /// and the pill shows it for a few seconds.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        switch_refused: Option<SwitchRefusal>,
     },
     /// Global hotkey registration / press state. Produced by the desktop shell (which owns the OS
     /// registration), folded into the same state as core events so the UI has one source of truth.
@@ -969,7 +974,8 @@ impl UiState {
                 UiEvent::SentTexts { texts }
             }
             CoreEvent::PasteResult { request_id, outcome } => UiEvent::PasteResult { request_id, outcome },
-            CoreEvent::Error(message) => UiEvent::Error { message },
+            CoreEvent::Error(message) => UiEvent::Error { message, switch_refused: None },
+            CoreEvent::SwitchRefused { reason, message } => UiEvent::Error { message, switch_refused: Some(reason) },
         }
     }
 
@@ -1057,6 +1063,9 @@ mod tests {
         assert_eq!(serde_json::to_string(&ev).unwrap(), format!(r#"{{"type":"message","from":"{}","body":"hi"}}"#, "ab".repeat(32)));
         let ev = st.apply(CoreEvent::Error("boom".into()));
         assert_eq!(serde_json::to_string(&ev).unwrap(), r#"{"type":"error","message":"boom"}"#);
+        // docs/dictation.md §39.4: a refused switch says which refusal it is.
+        let ev = st.apply(CoreEvent::SwitchRefused { reason: SwitchRefusal::Long, message: SwitchRefusal::Long.text().into() });
+        assert_eq!(serde_json::to_string(&ev).unwrap(), r#"{"type":"error","message":"录音已超过 2 分钟，不能切换用途","switch_refused":"long"}"#);
         st.apply(CoreEvent::Relay(RelayStatus {
             endpoint: Some("wss://x".into()),
             source: crate::RelaySource::User,
@@ -1271,7 +1280,8 @@ mod tests {
         assert_eq!(serde_json::from_str::<UiEvent>(&json).unwrap(), ev);
         // An unrelated event passes through and changes nothing.
         let before = st.clone();
-        assert_eq!(st.apply_shell(UiEvent::Error { message: "x".into() }), UiEvent::Error { message: "x".into() });
+        let error = UiEvent::Error { message: "x".into(), switch_refused: None };
+        assert_eq!(st.apply_shell(error.clone()), error);
         assert_eq!(st, before);
         // Every variant carries its `state` tag; the shell publishes these in this order in auto mode.
         for (status, wire) in [

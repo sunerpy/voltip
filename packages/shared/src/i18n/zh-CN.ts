@@ -351,6 +351,17 @@ export const zhCN = {
       /** What was said could not be translated; the text is kept, never inserted instead. */
       translate: "翻译失败：{reason}",
     },
+    /** docs/dictation.md §39.4: why the recording take could not become a translation, a question or
+     *  a dictation again; one short line on the pill, and the main window's toast. */
+    switchRefused: {
+      not_listening: "没有正在进行的录音，无法切换用途",
+      other_kind: "语音编辑和家居指令不能切换用途",
+      phone: "来自手机的录音不能切换用途",
+      long: "录音已超过 2 分钟，不能再切换用途",
+      typed: "已经写入了一部分文字，不能再切换用途",
+      translate_unavailable: "翻译需要 AI 服务，这一段仍按听写处理",
+      ask_unavailable: "提问需要 AI 服务，这一段仍按听写处理",
+    },
     /** docs/dictation.md §3.12: the recognition and polish clients' own words before what the
      *  service said (`serviceReasonText`); the service's words follow as they are. */
     serviceReason: {

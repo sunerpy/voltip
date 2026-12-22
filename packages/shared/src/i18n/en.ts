@@ -334,6 +334,15 @@ export const en: Messages = {
       ask_unavailable: "Questions need an AI service: Models and services › AI models",
       translate: "Translation failed: {reason}",
     },
+    switchRefused: {
+      not_listening: "Nothing is being recorded, so there is nothing to switch",
+      other_kind: "A voice edit or a smart home command cannot be switched",
+      phone: "A recording from the phone cannot be switched",
+      long: "This recording is past 2 minutes and can no longer be switched",
+      typed: "Part of the text is already typed, so this can no longer be switched",
+      translate_unavailable: "Translation needs an AI service; this stays a dictation",
+      ask_unavailable: "Questions need an AI service; this stays a dictation",
+    },
     serviceReason: {
       unauthorized: "the key was refused",
       unverified: "this device could not be verified; try again later or update Voltip",

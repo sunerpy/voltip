@@ -2162,7 +2162,7 @@ mod tests {
         bridge.dispatch(UiCommand::SettingsSetEngines { engines: bad }).unwrap();
         let first = tokio::time::timeout(Duration::from_secs(10), async {
             loop {
-                if let UiEvent::Error { message } = rx.recv().await.unwrap() {
+                if let UiEvent::Error { message, .. } = rx.recv().await.unwrap() {
                     return message;
                 }
             }
@@ -2981,7 +2981,7 @@ mod tests {
         let mut refused = false;
         for _ in 0..20 {
             let ev = tokio::time::timeout(Duration::from_secs(5), rx.recv()).await.unwrap().unwrap();
-            if matches!(ev, UiEvent::Error { ref message } if message.contains("本地模型不可用")) {
+            if matches!(ev, UiEvent::Error { ref message, .. } if message.contains("本地模型不可用")) {
                 refused = true;
                 break;
             }

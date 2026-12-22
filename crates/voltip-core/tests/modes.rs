@@ -18,7 +18,7 @@ use voltip_core::usage::LEDGER_FILE_NAME;
 use voltip_core::vocabulary::Reply;
 use voltip_core::{
     Activation, AppCore, CoreCommand, CoreConfig, CoreEvent, CoreHandle, DictationPhase, DictationStatus, EdgeSource, FailureCode, HistoryEntry, HostKeys,
-    KeyHost, Language, ModeKeys, Modifier, ResolvedEngines, SETTINGS_FILE_NAME, Settings, SettingsStore, SoloCombo, SoloKey, TakeKind, now_ms,
+    KeyHost, Language, ModeKeys, Modifier, ResolvedEngines, SETTINGS_FILE_NAME, Settings, SettingsStore, SoloCombo, SoloKey, SwitchRefusal, TakeKind, now_ms,
 };
 use voltip_identity::MemorySecretStore;
 
@@ -159,10 +159,10 @@ impl Node {
     }
 
     /// The reason the interface is given for what a key asked and did not get, which leaves the
-    /// take as it is.
-    async fn refused(&mut self) -> String {
+    /// take as it is: the code it explains in its language, and the words of the log.
+    async fn refused(&mut self) -> (SwitchRefusal, String) {
         self.wait(|e| match e {
-            CoreEvent::Error(why) => Some(Ok(why.clone())),
+            CoreEvent::SwitchRefused { reason, message } => Some(Ok((*reason, message.clone()))),
             CoreEvent::Dictation(s) if s.phase.is_terminal() => Some(Err(s.clone())),
             _ => None,
         })
@@ -603,7 +603,7 @@ async fn without_an_ai_service_the_take_says_what_is_missing() {
     assert!(why.contains("「AI 模型」"), "{why}");
     assert!(matches!(node.ui.dictation.phase, DictationPhase::Listening { .. }) && node.ui.dictation.kind == DICTATE);
     node.join(TRANSLATE).await;
-    assert_eq!(node.refused().await, why, "the second key says the same");
+    assert_eq!(node.refused().await, (SwitchRefusal::TranslateUnavailable, why), "the second key says the same");
     assert!(matches!(node.ui.dictation.phase, DictationPhase::Listening { .. }) && node.ui.dictation.kind == DICTATE);
     assert!(node.history.is_empty() && node.injector.injected().is_empty() && node.refiner.calls() == 0);
 }
@@ -614,13 +614,14 @@ async fn without_an_ai_service_the_take_says_what_is_missing() {
 #[tokio::test]
 async fn regression_a_second_key_without_an_ai_service_keeps_the_recording() {
     for mode in [Activation::Hold, Activation::Toggle, Activation::HoldOrToggle] {
-        for (kind, names) in [(TRANSLATE, "翻译"), (ASK, "提问")] {
+        for (kind, names, code) in [(TRANSLATE, "翻译", SwitchRefusal::TranslateUnavailable), (ASK, "提问", SwitchRefusal::AskUnavailable)] {
             let what = format!("{mode:?} {kind:?}");
             let mut node = Start { llm: false, ..Start::default() }.existing(mode).await;
             node.press(DICTATE).await;
             node.recording(DICTATE).await;
             node.join(kind).await;
-            let why = node.refused().await;
+            let (reason, why) = node.refused().await;
+            assert_eq!(reason, code, "{what}");
             assert!(why.contains(names) && why.contains("「AI 模型」"), "{what}: {why}");
             // Long enough for a press of `hold_or_toggle` to count as held.
             tokio::time::sleep(Duration::from_millis(500)).await;
@@ -652,13 +653,39 @@ async fn regression_a_second_key_without_an_ai_service_leaves_the_waiting_start_
     node.status(|s| matches!(s.phase, DictationPhase::Processing { .. })).await;
     node.press(DICTATE).await;
     node.join(ASK).await;
-    let why = node.refused().await;
+    let (reason, why) = node.refused().await;
+    assert_eq!(reason, SwitchRefusal::AskUnavailable);
     assert!(why.contains("提问") && why.contains("「AI 模型」"), "{why}");
     node.release(DICTATE).await;
     let end = node.ended().await;
     assert!(matches!(end.phase, DictationPhase::Done { .. }), "{end:?}");
     let next = node.status(|s| s.session > end.session).await;
     assert!(next.kind == DICTATE && matches!(next.phase, DictationPhase::Listening { .. }), "{next:?}");
+}
+
+/// The switch in the interface answers no one: the reason of a refusal arrives as one event with
+/// its code, and no second event says it again.
+#[tokio::test]
+async fn a_refused_switch_is_told_once_with_its_code() {
+    let mut node = Start::default().existing(Activation::Toggle).await;
+    node.send(CoreCommand::SwitchTakeKind(TRANSLATE)).await;
+    assert_eq!(node.refused().await, (SwitchRefusal::NotListening, SwitchRefusal::NotListening.text().to_owned()));
+    node.press(DICTATE).await;
+    node.recording(DICTATE).await;
+    node.send(CoreCommand::SwitchTakeKind(TakeKind::Edit)).await;
+    let mut told = Vec::new();
+    node.send(CoreCommand::RefreshDevices).await;
+    node.wait(|e| {
+        match e {
+            CoreEvent::SwitchRefused { reason, .. } => told.push(Ok(*reason)),
+            CoreEvent::Error(message) => told.push(Err(message.clone())),
+            _ => {}
+        }
+        matches!(e, CoreEvent::Devices(_)).then_some(())
+    })
+    .await;
+    assert_eq!(told, [Ok(SwitchRefusal::OtherKind)]);
+    assert_eq!(node.ui.dictation.kind, DICTATE);
 }
 
 // ---------------- what is kept (§39.2, §39.3) ----------------

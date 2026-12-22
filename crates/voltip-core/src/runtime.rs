@@ -27,7 +27,7 @@ use crate::dictation::activation::{Activation, ActivationConfig, ActivationMachi
 use crate::dictation::engine::{Effect, Internal};
 use crate::dictation::{
     DictationEngine, DictationError, DictationPhase, DictationPorts, DictationStatus, LevelFrame, MAX_DONE_DWELL_MS, MIN_DONE_DWELL_MS, RefineHints,
-    SelectionTiming, TakeKind,
+    SelectionTiming, SwitchRefusal, TakeKind,
 };
 use crate::engine_patch::EngineSettingsPatch;
 use crate::engines::{
@@ -1084,6 +1084,27 @@ pub enum CoreEvent {
     Imports(crate::import::ImportsView),
     /// Non-fatal error for the UI.
     Error(String),
+    /// A second key or the switch in the interface asked the recording take for another purpose and
+    /// did not get it (docs/dictation.md §39.4); the take goes on as it was. The one event says it to
+    /// every window, so nothing says it twice.
+    SwitchRefused {
+        /// Why, for the interface to say in its language.
+        reason: SwitchRefusal,
+        /// The same in Chinese, as [`CoreEvent::Error`] would say it.
+        message: String,
+    },
+}
+
+impl CoreEvent {
+    /// What the interface is told when a command failed with `error` and nobody waits for the answer.
+    fn refused(error: &CoreError) -> Self {
+        let message = error.to_string();
+        let reason = if let CoreError::Dictation(e) = error { SwitchRefusal::of(e) } else { None };
+        match reason {
+            Some(reason) => Self::SwitchRefused { reason, message },
+            None => Self::Error(message),
+        }
+    }
 }
 
 /// Handle to submit commands.
@@ -2311,7 +2332,7 @@ impl Runtime {
         match (result, reply) {
             // Whoever waits says it; the interface is not told a second time.
             (result, Some(reply)) => reply.send(result.map_err(|e| e.to_string())),
-            (Err(e), None) => self.emit(CoreEvent::Error(e.to_string())),
+            (Err(e), None) => self.emit(CoreEvent::refused(&e)),
             (Ok(()), None) => {}
         }
     }
@@ -2657,9 +2678,10 @@ impl Runtime {
 
     /// One of the second keys joined `purpose`'s held key (docs/dictation.md §39.4): the recording
     /// this press started goes on as a take of `kind`, a start it left waiting becomes one, and a
-    /// press that began neither says nothing about the take that runs. Without the AI service
-    /// `kind` needs, the recording and the waiting start stay what they were pressed for, and the
-    /// interface is told why, as [`Self::switch_take_kind`] tells it: what was said is kept.
+    /// press that began neither changes nothing. When the take that is recording, or the waiting
+    /// start, cannot become one of `kind`, it stays what it was pressed for and the interface is told
+    /// why, as [`Self::switch_take_kind`] tells it: what was said is kept, and the user, who is
+    /// looking at another application, does not go on believing it is a translation.
     fn key_joined(&mut self, purpose: TakeKind, kind: TakeKind) -> Result<(), CoreError> {
         if !kind.is_switchable() {
             tracing::warn!(kind = kind.as_str(), "a second key cannot ask for this kind of take");
@@ -2670,16 +2692,11 @@ impl Runtime {
         let joined = self.activation.machine(purpose).joined(if service.is_ok() { kind } else { purpose }, phase);
         tracing::info!(purpose = purpose.as_str(), kind = kind.as_str(), ?joined, "a second key joined the trigger key");
         match joined {
+            // The recording goes on whatever this key does (a paired phone's, in `hold`).
+            Joined::Ignored if self.phase_hint() == PhaseHint::Listening => self.dictation.check_switch(kind).map_err(CoreError::from),
             Joined::Ignored => Ok(()),
             Joined::Pending => service.map_err(CoreError::from),
-            Joined::Run => match self.retarget(kind, self.second_key_modifiers(kind)) {
-                Err(e @ (DictationError::TranslateUnavailable(_) | DictationError::AskUnavailable(_))) => Err(e.into()),
-                Err(e) => {
-                    tracing::info!(kind = kind.as_str(), error = %e, "the take stays what it is");
-                    Ok(())
-                }
-                Ok(()) => Ok(()),
-            },
+            Joined::Run => self.retarget(kind, self.second_key_modifiers(kind)).map_err(CoreError::from),
         }
     }
 

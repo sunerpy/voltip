@@ -2,11 +2,13 @@
 // it, and what the entries and the states of both are called.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { countsForStats, historyPageOf } from "./history-queries";
-import { LOCALES } from "./i18n";
+import { LOCALES, type Locale } from "./i18n";
 import {
+  errorEventText,
   historyTextLabels,
   outcomeLabel,
   phoneHistoryText,
+  switchRefusedText,
   takeFailureText,
   takePhaseLabel,
   takeKindLabel,
@@ -38,6 +40,7 @@ import {
   type HistoryEntry,
   type HotkeyEdgeArgs,
   MAX_TRANSLATE_TARGETS,
+  SWITCH_REFUSALS,
   type Settings,
   TAKE_KINDS,
   type TakeKind,
@@ -73,7 +76,11 @@ function backendWith(settings: Partial<Settings> = {}, options: Partial<MockBack
   const edge = (args: HotkeyEdgeArgs) =>
     backend.invoke("hotkey_edge", { source: "hotkey", ...args });
   const errors = () => events.flatMap((e) => (e.type === "error" ? [e.message] : []));
-  return { backend, events, edge, errors };
+  const refusals = () =>
+    events.flatMap((e) =>
+      e.type === "error" && e.switch_refused !== undefined ? [e.switch_refused] : [],
+    );
+  return { backend, events, edge, errors, refusals };
 }
 const keyless = { engines: { ...defaultEngineSettings(), llm_provider: "groq" as const } };
 const listen = () => {
@@ -321,7 +328,7 @@ describe("one recording, another purpose (docs/dictation.md §39.4)", () => {
   });
 
   it("switches back and forth from the page; what cannot switch says why and records on", async () => {
-    const { backend, edge, errors } = backendWith();
+    const { backend, edge, errors, refusals } = backendWith();
     const to = (kind: TakeKind) => backend.invoke("take_switch_kind", { kind });
     await to("translate");
     await edge({ pressed: true, source: "cli" });
@@ -337,9 +344,10 @@ describe("one recording, another purpose (docs/dictation.md §39.4)", () => {
     await to("edit");
     tick(121_000);
     await to("ask");
+    expect(refusals()).toEqual(["not_listening", "other_kind", "long"]);
     expect(errors()).toEqual([
-      MOCK_SWITCH_REFUSALS.notListening,
-      MOCK_SWITCH_REFUSALS.otherKind,
+      MOCK_SWITCH_REFUSALS.not_listening,
+      MOCK_SWITCH_REFUSALS.other_kind,
       MOCK_SWITCH_REFUSALS.long,
     ]);
     expect(backend.peek().dictation).toMatchObject({ kind: "dictation", session: 1 });
@@ -348,7 +356,7 @@ describe("one recording, another purpose (docs/dictation.md §39.4)", () => {
 
   it("regression: without an AI service a second key keeps the recording, and says why like the page's switch", async () => {
     // The key used to end the recording as `ask_unavailable`, and what had been said was gone.
-    const { backend, edge, errors } = backendWith({ ...keyless, activation: "hold" });
+    const { backend, edge, errors, refusals } = backendWith({ ...keyless, activation: "hold" });
     await edge({ pressed: true });
     listen();
     await backend.invoke("take_switch_kind", { kind: "translate" });
@@ -363,10 +371,57 @@ describe("one recording, another purpose (docs/dictation.md §39.4)", () => {
       });
     }
     expect(errors().slice(1)).toEqual([MOCK_TRANSLATE_UNAVAILABLE, MOCK_ASK_UNAVAILABLE]);
+    expect(refusals().slice(1)).toEqual(["translate_unavailable", "ask_unavailable"]);
     await edge({ pressed: false });
     process();
     expect(backend.peek().dictation).toMatchObject({ session, phase: { phase: "done" } });
     backend.destroy();
+  });
+
+  it("regression: a second key the take cannot follow says why with its code, and the take records on", async () => {
+    // It was ignored without a word (`crates/voltip-core/tests/long.rs`, `tests/e2e.rs`).
+    const long = backendWith({ activation: "hold" });
+    await long.edge({ pressed: true });
+    listen();
+    tick(121_000);
+    await long.edge({ pressed: true, joined: "translate" });
+    expect(long.refusals()).toEqual(["long"]);
+    expect(long.backend.peek().dictation).toMatchObject({
+      kind: "dictation",
+      phase: { phase: "listening" },
+    });
+    long.backend.destroy();
+    // Under `hold` the main key says nothing about a phone's take; its second key is told why.
+    const phone = backendWith({ activation: "hold" });
+    phone.backend.simulatePhoneTake();
+    listen();
+    await phone.edge({ pressed: true });
+    await phone.edge({ pressed: true, joined: "ask" });
+    expect(phone.refusals()).toEqual(["phone"]);
+    expect(phone.backend.peek().dictation).toMatchObject({
+      kind: "dictation",
+      phase: { phase: "listening" },
+    });
+    phone.backend.destroy();
+  });
+
+  it("the interface says each reason in its language; what the AI services page fixes names the page in the main window", () => {
+    const words = (locale: Locale) =>
+      SWITCH_REFUSALS.map((reason) => switchRefusedText(reason, locale));
+    expect(LOCALES.map((locale) => new Set(words(locale)).size)).toEqual(
+      LOCALES.map(() => SWITCH_REFUSALS.length),
+    );
+    expect(words("en").join("")).not.toMatch(/[\u4e00-\u9fff]/);
+    expect(
+      errorEventText({
+        message: MOCK_TRANSLATE_UNAVAILABLE,
+        switch_refused: "translate_unavailable",
+      }),
+    ).toBe("翻译需要 AI 服务，请在「模型与服务」的「AI 模型」页配置");
+    expect(errorEventText({ message: "x", switch_refused: "long" }, "en")).toBe(
+      "This recording is past 2 minutes and can no longer be switched",
+    );
+    expect(errorEventText({ message: "hotkey: 已被占用" }, "en")).toBe("已被占用");
   });
 
   it("the main key ends a question under toggle; another function's key does not", async () => {

@@ -1,11 +1,11 @@
-import { type Backend, type UiEvent, coreMessageText, resolveLocale } from "@voltip/shared";
+import { type Backend, type UiEvent, errorEventText, resolveLocale } from "@voltip/shared";
 import {
   BackendProvider,
   type FeatureShell,
   FeatureShellProvider,
   I18nProvider,
   useBackend,
-  useT,
+  useI18n,
   useUiState,
 } from "@voltip/ui";
 import {
@@ -97,7 +97,7 @@ export interface AppProps {
 function Routes() {
   const { route, background, navigate } = useRouter();
   const { backend } = useBackend();
-  const t = useT();
+  const { t } = useI18n();
   const supported = useSettingsWindowSupported(backend);
   const [failed, setFailed] = useState(false);
   // The place as text: the group, the page below it and the row to show.
@@ -162,7 +162,7 @@ function Page({
 /** Turns core events into toasts; identity-changed banners live on the devices page. */
 function EventToasts({ onEvent }: { onEvent: (fn: (e: UiEvent) => void) => void }) {
   const shell = useShell();
-  const t = useT();
+  const { t, locale } = useI18n();
   const state = useUiState();
   const devices = useRef(state.devices);
   useEffect(() => {
@@ -173,7 +173,7 @@ function EventToasts({ onEvent }: { onEvent: (fn: (e: UiEvent) => void) => void 
       switch (event.type) {
         case "error":
           shell.toast({
-            message: t("app.error", { message: coreMessageText(event.message) }),
+            message: t("app.error", { message: errorEventText(event, locale) }),
             duration: 5000,
             tone: "danger",
           });
@@ -215,7 +215,7 @@ function EventToasts({ onEvent }: { onEvent: (fn: (e: UiEvent) => void) => void 
           break;
       }
     });
-  }, [onEvent, shell, t]);
+  }, [onEvent, shell, t, locale]);
   return null;
 }
 

@@ -42,7 +42,7 @@ use voltip_core::{
     HistoryStatsBucket, HomeSettings, ImportMode, InjectMode, LiveSource, LiveText, LocalDevice, Locale, ModelFileView, ModelInstallState, ModelPackageView,
     ModelState, Outcome, OutputMode, PackageProblem, ProbeFailure, ProbeOutcome, ProbeReport, ProviderId, ProviderSettings, RefineFailure, RelaySource,
     RelayStatus, ReplacementRule, ResolvedEngines, RuleDraft, RuleKind, Scene, SceneDraft, SceneMatch, SceneOverrides, SceneRef, Segment, ServiceKind,
-    Settings, SoloKey, SoloLoss, SwitchedWindow, TakeContext, TakeKind, ThemeId, UserSecrets, VocabularyHit, VocabularyHits,
+    Settings, SoloKey, SoloLoss, SwitchRefusal, SwitchedWindow, TakeContext, TakeKind, ThemeId, UserSecrets, VocabularyHit, VocabularyHits,
 };
 use voltip_core::{EntryOrigin, FailureKind, LearnNotice, LearnOutcome, NoticeAccepted, OriginKind, RelayFailure};
 use voltip_core::{OverlayColor, OverlayLayout, OverlaySize, OverlayStyle, OverlaySurface, OverlayText, OverlayWave, SoloCombo};
@@ -721,7 +721,7 @@ fn mode_events() -> Vec<UiEvent> {
         output_language: None,
         ..asked.clone()
     };
-    vec![
+    let mut events = vec![
         // No key for either, and the pill as a new install has it.
         UiEvent::Dictation(status(TakeKind::Translate, 40, listening(AT_MS + 200))),
         // The question is about the selected text; the text itself is not in the status.
@@ -741,7 +741,10 @@ fn mode_events() -> Vec<UiEvent> {
             failed(FailureCode::AskUnavailable, "ask: 提问需要 AI 服务，目前尚未配置。请在「模型与服务」的「AI 模型」页添加并设为当前", None),
         )),
         history_event(vec![translated, asked, replaced]),
-    ]
+    ];
+    // A second key or the pill asked the recording take for another purpose, and did not get it.
+    events.extend(SwitchRefusal::ALL.map(|why| UiEvent::Error { message: why.text().into(), switch_refused: Some(why) }));
+    events
 }
 
 /// The scenes (docs/dictation.md §18.1): one with every override and a title keyword, one plain
@@ -2130,7 +2133,7 @@ fn all_events() -> Vec<UiEvent> {
         UiEvent::Unpaired(phone_device()),
         UiEvent::IdentityChanged { previous: phone_device(), presented_fingerprint: TABLET_KEY.fingerprint() },
         UiEvent::Message { from: PHONE_KEY.to_hex(), body: "把 fetchUser 改成 async".into() },
-        UiEvent::Error { message: "relay refused: session_expired".into() },
+        UiEvent::Error { message: "relay refused: session_expired".into(), switch_refused: None },
         UiEvent::Hotkey(Box::new(HotkeyStatus {
             registered: Some("Ctrl+Alt+Space".into()),
             error: None,

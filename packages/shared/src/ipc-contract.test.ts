@@ -72,6 +72,7 @@ import {
   overlayStyleSchema,
   soloComboSchema,
   SOLO_COMBOS,
+  SWITCH_REFUSALS,
   defaultOverlayStyle,
 } from "./schema";
 import { LOCALES, translate } from "./i18n";
@@ -1470,6 +1471,12 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
       { kind: "solo_combo", key: "right_alt", combo: "space" },
       { kind: "chord", hotkey: "Ctrl+Alt+Comma" },
     ]);
+    // §39.4: every reason a recording take stays what it is, by name.
+    expect(
+      parsed.flatMap((e) =>
+        e.type === "error" && e.switch_refused !== undefined ? [e.switch_refused] : [],
+      ),
+    ).toEqual([...SWITCH_REFUSALS]);
     const takes = parsed.flatMap((e) =>
       e.type === "dictation" && (e.kind === "translate" || e.kind === "ask") ? [e] : [],
     );

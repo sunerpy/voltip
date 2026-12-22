@@ -306,6 +306,56 @@ impl From<&DictationError> for FailureCode {
     }
 }
 
+/// Why the recording take cannot turn into another kind (docs/dictation.md §39.4); it goes on as it
+/// was. Machine-readable like [`FailureCode`], so the pages and the pill say it in the user's
+/// language. The wire names are part of the contract.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SwitchRefusal {
+    /// Nothing is recording.
+    NotListening,
+    /// The take, or what was asked for, is a voice edit or a home command.
+    OtherKind,
+    /// The take comes from a paired phone.
+    Phone,
+    /// The take is past the part of a recording that stays in memory.
+    Long,
+    /// 边说边输入 typed a part of the text already.
+    Typed,
+    /// A translation needs an AI service, and none is configured.
+    TranslateUnavailable,
+    /// A question needs an AI service, and none is configured.
+    AskUnavailable,
+}
+
+impl SwitchRefusal {
+    /// Every reason, in the order they are checked.
+    pub const ALL: [Self; 7] = [Self::NotListening, Self::OtherKind, Self::Phone, Self::Long, Self::Typed, Self::TranslateUnavailable, Self::AskUnavailable];
+
+    /// The reason in Chinese, for the log and as a fallback.
+    pub const fn text(self) -> &'static str {
+        match self {
+            Self::NotListening => "没有正在进行的录音，无法切换用途",
+            Self::OtherKind => "语音编辑和家居指令不能切换用途",
+            Self::Phone => "来自手机的听写不能切换用途",
+            Self::Long => "录音已超过 2 分钟，不能切换用途",
+            Self::Typed => "已经输入了一部分文字，不能再切换用途",
+            Self::TranslateUnavailable => engine::TRANSLATE_NEEDS_AI,
+            Self::AskUnavailable => engine::ASK_NEEDS_AI,
+        }
+    }
+
+    /// The refusal `error` stands for; `None` for every other error.
+    pub const fn of(error: &DictationError) -> Option<Self> {
+        match error {
+            DictationError::Switch(why) => Some(*why),
+            DictationError::TranslateUnavailable(_) => Some(Self::TranslateUnavailable),
+            DictationError::AskUnavailable(_) => Some(Self::AskUnavailable),
+            _ => None,
+        }
+    }
+}
+
 /// Why a requested clean-up's text was not used (docs/dictation.md §3.6), by kind: what the
 /// interface explains (`refine_error` keeps the detail). The raw text goes on either way.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -836,6 +886,21 @@ mod tests {
         assert_eq!(of(DictationError::Translate("x".into())), FailureCode::Translate);
         assert_eq!(of(DictationError::TranslateUnavailable("x".into())), FailureCode::TranslateUnavailable);
         assert_eq!(of(DictationError::AskUnavailable("x".into())), FailureCode::AskUnavailable);
+    }
+
+    /// docs/dictation.md §39.4: each refusal has its own name on the wire and its own words, and
+    /// the errors of a switch are the only ones that stand for one.
+    #[test]
+    fn a_refused_switch_has_a_name_and_words_of_its_own() {
+        let names = SwitchRefusal::ALL.map(|why| serde_json::to_value(why).unwrap().as_str().unwrap().to_owned());
+        assert_eq!(names, ["not_listening", "other_kind", "phone", "long", "typed", "translate_unavailable", "ask_unavailable"]);
+        let words: std::collections::BTreeSet<&str> = SwitchRefusal::ALL.map(SwitchRefusal::text).into_iter().collect();
+        assert_eq!(words.len(), SwitchRefusal::ALL.len());
+        let switched = DictationError::Switch(SwitchRefusal::Typed);
+        assert_eq!((SwitchRefusal::of(&switched), switched.to_string().as_str()), (Some(SwitchRefusal::Typed), SwitchRefusal::Typed.text()));
+        assert_eq!(SwitchRefusal::of(&DictationError::TranslateUnavailable("x".into())), Some(SwitchRefusal::TranslateUnavailable));
+        assert_eq!(SwitchRefusal::of(&DictationError::AskUnavailable("x".into())), Some(SwitchRefusal::AskUnavailable));
+        assert_eq!(SwitchRefusal::of(&DictationError::Busy), None);
     }
 
     #[test]

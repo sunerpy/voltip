@@ -466,6 +466,13 @@ describe("Shell", () => {
     expect(toast).toHaveTextContent("出错了 · relay refused the ticket");
     // Toasts float in dark glass over 澄空, like the pill (board 02).
     expect(screen.getByTestId("toast-viewport")).toHaveAttribute("data-theme", "glass_dark");
+    // docs/dictation.md §39.4: a refused switch is said in the interface's own words, once.
+    act(() => {
+      backend.simulateSwitchRefused("typed");
+    });
+    expect(
+      await screen.findAllByText("出错了 · 已经写入了一部分文字，不能再切换用途"),
+    ).toHaveLength(1);
     act(() => {
       backend.simulateMessage(
         "9f0c2b1e6a4d3c5f7e8a9b0c1d2e3f405162738495a6b7c8d9e0f1a2b3c4d5e6",

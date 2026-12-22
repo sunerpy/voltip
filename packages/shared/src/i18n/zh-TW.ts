@@ -352,6 +352,15 @@ export const zhTW: Messages = {
       /** What was said could not be translated; the text is kept, never inserted instead. */
       translate: "翻譯失敗：{reason}",
     },
+    switchRefused: {
+      not_listening: "沒有正在進行的錄音，無法切換用途",
+      other_kind: "語音編輯和家居指令不能切換用途",
+      phone: "來自手機的錄音不能切換用途",
+      long: "錄音已超過 2 分鐘，不能再切換用途",
+      typed: "已經寫入了一部分文字，不能再切換用途",
+      translate_unavailable: "翻譯需要 AI 服務，這一段仍按聽寫處理",
+      ask_unavailable: "提問需要 AI 服務，這一段仍按聽寫處理",
+    },
     /** docs/dictation.md §3.12: the recognition and polish clients' own words before what the
      *  service said (`serviceReasonText`); the service's words follow as they are. */
     serviceReason: {

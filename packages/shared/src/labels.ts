@@ -35,9 +35,11 @@ import type {
   RelayStatus,
   SecretState,
   SegmentProgress,
+  SwitchRefusal,
   SystemAudio,
   TakeKind,
   ThemeId,
+  UiEvent,
   Via,
 } from "./schema";
 
@@ -981,6 +983,25 @@ const MACHINE_PREFIX = /^[a-z][a-z_]*(?:\.[a-z_]+)*(?: [a-z]+)?: /;
  *  (docs/frontend.md §8). */
 export function coreMessageText(message: string): string {
   return message.replace(MACHINE_PREFIX, "");
+}
+
+/** Why the recording take could not become another kind (docs/dictation.md §39.4), as the pill says
+ *  it: short, and with what happens to the take when that is not plain. */
+export function switchRefusedText(reason: SwitchRefusal, locale: Locale = DEFAULT_LOCALE): string {
+  return translate(locale, `dictation.switchRefused.${reason}`);
+}
+
+/** An `error` event as a toast says it: a refused switch in the interface's language, naming the
+ *  page where a missing AI service is set up; every other message as the core worded it. */
+export function errorEventText(
+  event: Pick<Extract<UiEvent, { type: "error" }>, "message" | "switch_refused">,
+  locale: Locale = DEFAULT_LOCALE,
+): string {
+  const reason = event.switch_refused;
+  if (reason === undefined) return coreMessageText(event.message);
+  return reason === "translate_unavailable" || reason === "ask_unavailable"
+    ? translate(locale, `dictation.failureCode.${reason}`)
+    : switchRefusedText(reason, locale);
 }
 
 type ServiceReasonKey =

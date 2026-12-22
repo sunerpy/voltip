@@ -194,26 +194,26 @@ async fn only_a_recording_dictation_translation_or_question_turns() {
         other => panic!("{other:?}"),
     };
     let mut r = ai_rig(FakeRefiner::ok(TRANSLATION), FakeInjector::paste().with_selection(SELECTION));
-    assert_eq!(refused(r.engine.retarget(TRANSLATE, Vec::new())), switch::NOT_LISTENING);
+    assert_eq!(refused(r.engine.retarget(TRANSLATE, Vec::new())), SwitchRefusal::NotListening);
     r.start_open().await;
     for kind in [TakeKind::Edit, TakeKind::Home] {
-        assert_eq!(refused(r.engine.retarget(kind, Vec::new())), switch::OTHER_KIND);
+        assert_eq!(refused(r.engine.retarget(kind, Vec::new())), SwitchRefusal::OtherKind);
     }
     assert_eq!(r.engine.status().kind, DICTATE);
     r.engine.stop().unwrap();
-    assert_eq!(refused(r.engine.retarget(TRANSLATE, Vec::new())), switch::NOT_LISTENING, "the recording is over");
+    assert_eq!(refused(r.engine.retarget(TRANSLATE, Vec::new())), SwitchRefusal::NotListening, "the recording is over");
     r.run_to_terminal().await;
 
     let mut r = ai_rig(FakeRefiner::ok(REWRITE), FakeInjector::paste().with_selection(SELECTION));
     r.start_edit_open(Vec::new()).await;
-    assert_eq!(refused(r.engine.retarget(DICTATE, Vec::new())), switch::OTHER_KIND);
+    assert_eq!(refused(r.engine.retarget(DICTATE, Vec::new())), SwitchRefusal::OtherKind);
     let fx = r.finish().await;
     assert!(matches!(phase(&fx), DictationPhase::Done { .. }), "the voice edit went on: {fx:?}");
 
     // A paired phone's take records elsewhere, for its own page.
     let mut r = ai_rig(FakeRefiner::ok(TRANSLATION), FakeInjector::paste());
     r.engine.start_from(r.audio.clone()).unwrap();
-    assert_eq!(refused(r.engine.retarget(TRANSLATE, Vec::new())), switch::PHONE);
+    assert_eq!(refused(r.engine.retarget(TRANSLATE, Vec::new())), SwitchRefusal::Phone);
 }
 
 /// Once 边说边输入 typed a sentence, that part of the take is in the application: the take stays a
@@ -234,7 +234,7 @@ async fn a_take_that_typed_a_sentence_stays_a_dictation() {
     r.start_open().await;
     r.phases_until(|p| matches!(p, DictationPhase::Listening { live: Some(l), .. } if l.injected == 1)).await;
     for kind in [TRANSLATE, ASK] {
-        assert_eq!(r.engine.retarget(kind, Vec::new()), Err(DictationError::Switch(switch::TYPED)));
+        assert_eq!(r.engine.retarget(kind, Vec::new()), Err(DictationError::Switch(SwitchRefusal::Typed)));
     }
     assert_eq!((r.engine.status().kind, r.engine.current_mode()), (DICTATE, OutputMode::LiveInject));
     let fx = r.finish().await;

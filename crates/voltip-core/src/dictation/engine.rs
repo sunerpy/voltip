@@ -74,8 +74,8 @@ use super::ports::{
 use super::redecode::RedecodeStreaming;
 use super::tee;
 use super::{
-    DictationPhase, DictationStatus, FailureCode, LiveText, OutputMode, ProcessingStage, RefineFailure, SegmentProgress, TakeKind, TakeTiming, inject_prefix,
-    join_text,
+    DictationPhase, DictationStatus, FailureCode, LiveText, OutputMode, ProcessingStage, RefineFailure, SegmentProgress, SwitchRefusal, TakeKind, TakeTiming,
+    inject_prefix, join_text,
 };
 use super::{steps, wav};
 use crate::audio_cache::{KeptAudio, KeptStatus, NewRecording};
@@ -824,20 +824,6 @@ const TRANSLATION_EMPTY: &str = "没有得到译文";
 
 /// The message of a translation over the built-in service's limit (docs/dictation.md §22, §39.2).
 const TRANSLATION_TOO_LONG: &str = "文字过长，内置服务无法翻译";
-
-/// Why a running take cannot turn into another kind (docs/dictation.md §39.4).
-pub mod switch {
-    /// Nothing is recording.
-    pub const NOT_LISTENING: &str = "没有正在进行的录音，无法切换用途";
-    /// The take, or what was asked for, is a voice edit or a home command.
-    pub const OTHER_KIND: &str = "语音编辑和家居指令不能切换用途";
-    /// The take comes from a paired phone.
-    pub const PHONE: &str = "来自手机的听写不能切换用途";
-    /// The take is past the part of a recording that stays in memory.
-    pub const LONG: &str = "录音已超过 2 分钟，不能切换用途";
-    /// 边说边输入 typed a part of the text already.
-    pub const TYPED: &str = "已经输入了一部分文字，不能再切换用途";
-}
 
 /// Where one segment of a long take is (docs/dictation.md §22).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1872,26 +1858,11 @@ impl DictationEngine {
     /// 边说边输入 typed something; and without the AI service `kind` needs
     /// ([`DictationError::TranslateUnavailable`], [`DictationError::AskUnavailable`]).
     pub fn retarget(&mut self, kind: TakeKind, held: Vec<Modifier>) -> Result<Vec<Effect>, DictationError> {
-        if !matches!(self.status.phase, DictationPhase::Listening { .. }) {
-            return Err(DictationError::Switch(switch::NOT_LISTENING));
-        }
+        self.check_switch(kind)?;
         let from = self.status.kind;
         if from == kind {
             return Ok(Vec::new());
         }
-        if !from.is_switchable() || !kind.is_switchable() {
-            return Err(DictationError::Switch(switch::OTHER_KIND));
-        }
-        if self.take.source.is_some() {
-            return Err(DictationError::Switch(switch::PHONE));
-        }
-        if self.take.long.as_ref().is_some_and(LongTake::past_in_memory) {
-            return Err(DictationError::Switch(switch::LONG));
-        }
-        if self.typed_live() {
-            return Err(DictationError::Switch(switch::TYPED));
-        }
-        self.check_ai(kind)?;
         let session = self.status.session;
         self.status.kind = kind;
         self.take.edit = None;
@@ -1921,6 +1892,32 @@ impl DictationEngine {
         let mut out = vec![Effect::Status(Box::new(self.status.clone()))];
         out.extend(effects);
         Ok(out)
+    }
+
+    /// The take that is recording can turn into one of `kind`, or is one already; otherwise why not
+    /// ([`Self::retarget`]).
+    pub(crate) fn check_switch(&self, kind: TakeKind) -> Result<(), DictationError> {
+        let refused = |why| Err(DictationError::Switch(why));
+        if !matches!(self.status.phase, DictationPhase::Listening { .. }) {
+            return refused(SwitchRefusal::NotListening);
+        }
+        let from = self.status.kind;
+        if from == kind {
+            return Ok(());
+        }
+        if !from.is_switchable() || !kind.is_switchable() {
+            return refused(SwitchRefusal::OtherKind);
+        }
+        if self.take.source.is_some() {
+            return refused(SwitchRefusal::Phone);
+        }
+        if self.take.long.as_ref().is_some_and(LongTake::past_in_memory) {
+            return refused(SwitchRefusal::Long);
+        }
+        if self.typed_live() {
+            return refused(SwitchRefusal::Typed);
+        }
+        self.check_ai(kind)
     }
 
     /// 边说边输入 typed a sentence, is typing one, or lost its stream after some: the text of this

@@ -66,7 +66,7 @@ Tauri command 名与参数（`invoke(name, args)`），返回值 JSON：
 | `settings_set_mode_keys` | `{ translateCombo: SoloCombo \| null, askCombo: SoloCombo \| null, translateHotkey: string \| null, askHotkey: string \| null }`（四个键都要有） | `null`（§39.4：翻译与提问的第二键和独立快捷键，整体检查并保存，有一项不合格就全部不变，`error` 事件以设置名开头；成功回发 `settings`） |
 | `settings_apply_recommended_keys` | — | `null`（§39.5「使用推荐按键」：只改激活方式、单键与上一行的四项；回发 `settings`，`UiState.recommended_keys` 随 `recommended_keys` 事件变化；手机与没有报告键盘的壳为 `error` 事件） |
 | `settings_set_translate_targets` / `translate_target_set` | `{ targets: string[], current: string }` / `{ target: string }` | `null`（§39.2：翻译的目标语言列表（1–8 种）与正在用的一种；后者只接受列表里的，对正在录的翻译也有效；拒绝为 `error` 事件，设置不变） |
-| `take_switch_kind` | `{ kind: "dictation" \| "translate" \| "ask" }` | `null`（§39.4：把正在录的这一段改成另一种用途，录音不中断；不能切换时为 `error` 事件，录音照旧） |
+| `take_switch_kind` | `{ kind: "dictation" \| "translate" \| "ask" }` | `null`（§39.4：把正在录的这一段改成另一种用途，录音不中断；不能切换时为带 `switch_refused` 代码的 `error` 事件，录音照旧） |
 | `ask_insert` | — | `PasteOutcome`（§39.3：把屏幕上的回答写进悬浮窗后面的窗口；文字取自核心，没有回答时为 `failed`、`invalid`；手机为 `unsupported`） |
 | `settings_set_overlay_style` | `{ style: OverlayStyle }`（全量） | `null`（§39.6：悬浮窗的样子；不认识的值被拒绝；成功回发 `settings`） |
 | `phone_text_send` | `{ publicKey: string, body: string, source: "typed" \| "clipboard" }` | `null`（§20.6：手机把文字发给在线的可信电脑插入光标处；`sent_texts` 事件跟随每个回音；桌面壳返回 `PHONE_TEXT_UNAVAILABLE`） |
@@ -137,7 +137,7 @@ interface ContextSharing { app_name: boolean /* default true */; window_title: b
 interface UiState { identity: DeviceIdentityPublic | null; settings: Settings; secret_backend: string; relay: RelayStatus; pairing: Snapshot; devices: DeviceView[]; hotkey: HotkeyStatus; dictation: DictationStatus; history_recent: HistoryEntry[] /* 最新 20 条，每行可带 vocabulary?: { corrections, rules }（命中的 id 与次数） */; history_total: number /* 全部条数，其余用 history_query 读 */; engines: EngineStatus; update: UpdateStatus; models: ModelState[]; dictionary: DictionaryEntry[]; rules: ReplacementRule[] }
 type UiEvent = { type: "state" } & UiState | { type: "identity" } & DeviceIdentityPublic | { type: "settings" } & Settings | { type: "relay" } & RelayStatus
   | { type: "pairing" } & Snapshot | { type: "devices"; 0?: never } /* payload is the array: see below */ | { type: "trusted" } & TrustedDevice
-  | { type: "identity_changed"; previous: TrustedDevice; presented_fingerprint: string } | { type: "message"; from: string; body: string } | { type: "error"; message: string }
+  | { type: "identity_changed"; previous: TrustedDevice; presented_fingerprint: string } | { type: "message"; from: string; body: string } | { type: "error"; message: string; switch_refused?: SwitchRefusal }
   | { type: "hotkey" } & HotkeyStatus | { type: "dictation" } & DictationStatus | { type: "history"; recent: HistoryEntry[]; total: number } | { type: "engines" } & EngineStatus | { type: "update" } & UpdateStatus
   | { type: "models"; models: ModelState[] } | { type: "dictionary"; entries: DictionaryEntry[] } | { type: "rules"; rules: ReplacementRule[] }
   | { type: "scenes"; scenes: Scene[] } /* UiState.scenes，整份替换 */;
