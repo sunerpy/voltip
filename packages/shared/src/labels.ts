@@ -282,28 +282,43 @@ export function compactCount(n: number, locale: Locale = DEFAULT_LOCALE): string
 // Dictation pipeline labels (docs/dictation.md): the phase line on the home page, the pill and
 // the history list all read the same words.
 
-/** `paste` → `粘贴`, `clipboard` → `剪贴板`. */
+/** What the AI model did with an entry (`history.llm`): it answered a question, translated what was
+ *  said, or polished it, as it does for a voice edit too. */
+export type LlmWork = "polish" | "translate" | "answer";
+
+export function llmWork(kind: HistoryEntry["kind"] | undefined): LlmWork {
+  return kind === "ask" ? "answer" : kind === "translate" ? "translate" : "polish";
+}
+
 /** 「未润色 · 服务繁忙」: why a requested clean-up's text was not used (docs/dictation.md §3.6), as
- *  the history detail and the overlay say it. An answer cut off at the output limit (§3.12) says
- *  in one sentence that the transcript was kept. */
-export function notRefinedText(failure: RefineFailure, locale: Locale = DEFAULT_LOCALE): string {
-  if (failure === "truncated") return translate(locale, "history.detail.refineTruncated");
-  return translate(locale, "history.detail.notRefinedBecause", {
+ *  the history detail and the overlay say it, and 「未翻译」 or 「未回答」 for an entry of that `kind`.
+ *  A text cut off at the output limit (§3.12) says in one sentence what became of it. */
+export function notRefinedText(
+  failure: RefineFailure,
+  locale: Locale = DEFAULT_LOCALE,
+  kind?: HistoryEntry["kind"],
+): string {
+  const work = llmWork(kind);
+  if (failure === "truncated") return translate(locale, `history.llm.${work}.cut`);
+  return translate(locale, `history.llm.${work}.noneBecause`, {
     reason: translate(locale, `dictation.refineFailure.${failure}`),
   });
 }
 
-/** The history detail's 润色模型 line (docs/dictation.md §3.6): the model that polished the text,
- *  or 「未润色」 with the reason a requested clean-up's text was not used. */
+/** The history detail's line of the AI model (docs/dictation.md §3.6): the one that wrote the text,
+ *  or 「未润色」 (「未翻译」, 「未回答」) with the reason its text was not used. */
 export function refineModelText(
-  entry: Pick<HistoryEntry, "refined" | "refine_model" | "refine_failure">,
+  entry: Pick<HistoryEntry, "refined" | "refine_model" | "refine_failure"> &
+    Partial<Pick<HistoryEntry, "kind">>,
   locale: Locale = DEFAULT_LOCALE,
 ): string {
   if (entry.refined) return entry.refine_model ?? "—";
-  if (entry.refine_failure === undefined) return translate(locale, "history.detail.notRefined");
-  return notRefinedText(entry.refine_failure, locale);
+  if (entry.refine_failure === undefined)
+    return translate(locale, `history.llm.${llmWork(entry.kind)}.none`);
+  return notRefinedText(entry.refine_failure, locale, entry.kind);
 }
 
+/** `paste` → `粘贴`, `clipboard` → `剪贴板`. */
 export function viaLabel(via: Via, locale: Locale = DEFAULT_LOCALE): string {
   return translate(locale, `via.${via}`);
 }

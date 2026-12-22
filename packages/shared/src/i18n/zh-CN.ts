@@ -1066,9 +1066,7 @@ export const zhCN = {
       app: "来源应用",
       length: "录音时长",
       asr: "识别耗时",
-      refine: "润色耗时",
       asrModel: "识别模型",
-      refineModel: "润色模型",
       outcome: "结果去向",
       polished: "重新润色的结果 · {preset}",
       polishing: "正在重新润色…",
@@ -1154,7 +1152,7 @@ export const zhCN = {
     },
     log: "听写记录",
     more: "更多历史操作",
-    logCount: { one: "{n} 条记录", other: "{n} 条记录" },
+    logCount: { one: "{count} 条记录", other: "{count} 条记录" },
     star: "收藏",
     unstar: "取消收藏",
     clipboardNote: {
@@ -1507,16 +1505,11 @@ export const zhCN = {
         gpu_failed_ran_on_cpu: "显卡出错，这条改用 CPU 识别",
         gpu_off_until_restart: "显卡多次出错，重启 Voltip 前都用 CPU 识别",
       },
-      refineModel: "润色模型",
       preset: "润色预设",
       /** docs/dictation.md §21.7: the language the polish wrote the take in. */
       outputLanguage: "输出语言",
-      notRefined: "未润色",
-      notRefinedBecause: "未润色 · {reason}",
       /** docs/dictation.md §30.6: whether the recognition's requests carried the glossary. */
       glossary: { label: "术语表", sent: "已发给识别服务", notSent: "没有发给识别服务" },
-      /** docs/dictation.md §3.12: the polished answer stopped at the model's output limit. */
-      refineTruncated: "润色结果不完整，已保留识别原文",
       outcome: "写入结果",
       notWritten: "文字没有写入：{reason}。",
       duration: "录音时长",
@@ -1526,6 +1519,45 @@ export const zhCN = {
       idCopied: "已复制记录 ID",
       copied: "已复制到剪贴板 · {n} 字",
     },
+    /** What the AI model did with an entry (`llmWork`): polished what was said, translated it, or
+     *  answered a question. */
+    llm: {
+      polish: {
+        model: "润色模型",
+        provider: "润色服务商",
+        time: "润色耗时",
+        took: "润色 {n} ms",
+        tookOff: "润色 — · 未启用",
+        /** It was asked for and its text was not used: why, as `dictation.refineFailure`. */
+        tookFailed: "润色 — · {reason}",
+        none: "未润色",
+        noneBecause: "未润色 · {reason}",
+        /** docs/dictation.md §3.12: its text stopped at the model's output limit. */
+        cut: "润色结果不完整，已保留识别原文",
+      },
+      translate: {
+        model: "翻译模型",
+        provider: "翻译服务商",
+        time: "翻译耗时",
+        took: "翻译 {n} ms",
+        tookOff: "翻译 —",
+        tookFailed: "翻译 — · {reason}",
+        none: "未翻译",
+        noneBecause: "未翻译 · {reason}",
+        cut: "译文不完整，没有采用",
+      },
+      answer: {
+        model: "回答模型",
+        provider: "回答服务商",
+        time: "回答耗时",
+        took: "回答 {n} ms",
+        tookOff: "回答 —",
+        tookFailed: "回答 — · {reason}",
+        none: "未回答",
+        noneBecause: "未回答 · {reason}",
+        cut: "回答不完整，没有采用",
+      },
+    },
     timing: {
       none: "未记录耗时",
       title: "耗时 · 从结束录音到写入",
@@ -1533,10 +1565,6 @@ export const zhCN = {
       titleImport: "耗时 · 导入这个文件",
       label: "耗时拆解",
       asr: "识别 {n} ms",
-      refine: "润色 {n} ms",
-      refineOff: "润色 — · 未启用",
-      /** A clean-up was asked for and its text was not used: why, as `dictation.refineFailure`. */
-      refineFailed: "润色 — · {reason}",
       total: "总计 {n} ms",
       /** docs/dictation.md §30.1: a take's timeline, from the key press (or a 重新识别's start). */
       timeline: "时间线 · 从按下快捷键到出结果",
@@ -1547,7 +1575,6 @@ export const zhCN = {
         record: "录音 {n} ms",
         tail: "延录 {n} ms",
         asr: "识别 {n} ms",
-        refine: "润色 {n} ms",
         insert: "写入 {n} ms",
       },
       firstText: "实时预览首字 {n} ms",
@@ -3330,7 +3357,6 @@ export const zhCN = {
     privacyTargets: "；额度用完或服务出错时改发给{targets}",
     history: {
       asrProvider: "识别服务商",
-      refineProvider: "润色服务商",
       /** Why a fallback model wrote the text, after the provider. */
       reason: {
         quota: "备用模型 · 所选模型额度已用完",

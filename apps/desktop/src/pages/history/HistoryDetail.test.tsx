@@ -877,6 +877,13 @@ describe("History detail · what to do with an entry", () => {
     expect(text).toHaveTextContent(RAW);
   });
 
+  // At 1440 × 900 the actions of an entry that was not written were below the card's edge.
+  it("regression: the actions stay in sight at the foot of a detail that scrolls", async () => {
+    setup();
+    await screen.findByTestId("entry-text");
+    expect(foot()).toHaveClass("lg:sticky", "lg:bottom-[calc(-1*var(--card-pad))]");
+  });
+
   it("regression: a text that did not reach a window says why in one line, and 再次粘贴 is the main button", async () => {
     const lost = take(1, "发给产品", "发给产品。", {
       outcome: { kind: "failed", reason: "目标窗口已关闭" },

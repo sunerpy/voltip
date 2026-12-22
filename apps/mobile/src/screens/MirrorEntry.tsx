@@ -15,6 +15,7 @@ import {
   shortClockLabel,
   takeKindLabel,
   textChars,
+  llmWork,
   refineModelText,
 } from "@voltip/shared";
 import {
@@ -215,7 +216,7 @@ export function MirrorEntry() {
         <Fact label={t("history.detail.asrModel")}>
           <span className="mono">{entry.asr_model}</span>
         </Fact>
-        <Fact label={t("history.detail.refineModel")}>
+        <Fact label={t(`history.llm.${llmWork(entry.kind)}.model`)}>
           {entry.refine_model === undefined ? (
             refineModelText(entry, locale)
           ) : (

@@ -9,6 +9,7 @@ import {
   historyKindLabel,
   historyTextLabels,
   isAnswer,
+  llmWork,
   notRefinedText,
   outcomeDetailText,
   outcomeLabel,
@@ -200,6 +201,7 @@ function EntryDetail({
   const again = view.state === "done" ? view.processed : entry.processed;
   const running = view.state === "running";
   const inserted = outcomeLabel(entry.outcome, locale).tone === "ok";
+  const work = llmWork(entry.kind);
   const facts: { label: string; value: string; user?: boolean }[] = [
     ...(entry.app === undefined
       ? []
@@ -210,14 +212,14 @@ function EntryDetail({
       ? []
       : [
           {
-            label: t("home.recent.refine"),
+            label: t(`history.llm.${work}.time`),
             value: `${formatCount(Math.round(entry.refine_ms))} ms`,
           },
         ]),
     { label: t("home.recent.asrModel"), value: shortModel(entry.asr_model) },
     ...(entry.refine_model === undefined
       ? []
-      : [{ label: t("home.recent.refineModel"), value: shortModel(entry.refine_model) }]),
+      : [{ label: t(`history.llm.${work}.model`), value: shortModel(entry.refine_model) }]),
     { label: t("home.recent.outcome"), value: outcomeDetailText(entry.outcome, locale) },
   ];
   return (
@@ -242,7 +244,9 @@ function EntryDetail({
         />
       </div>
       {entry.refine_failure !== undefined && (
-        <p className="text-aux text-warning">{notRefinedText(entry.refine_failure, locale)}</p>
+        <p className="text-aux text-warning">
+          {notRefinedText(entry.refine_failure, locale, entry.kind)}
+        </p>
       )}
       {again !== undefined && (
         <TextBox
@@ -389,6 +393,9 @@ export function hasOrigin(entry: HistoryEntry): boolean {
   return entry.app !== undefined || entry.origin !== undefined;
 }
 
+/** The column of applications: with room for 「Visual Studio Code」 where the list has it. */
+const ORIGIN_WIDTH = "@min-[44rem]:w-[7rem] @min-[50rem]:w-[10rem]";
+
 /** Where the text went: the application, or the phone it came from. */
 function Origin({ entry }: { entry: HistoryEntry }) {
   const { t } = useI18n();
@@ -397,10 +404,14 @@ function Origin({ entry }: { entry: HistoryEntry }) {
     (entry.origin === undefined
       ? undefined
       : t(`history.origin.${entry.origin.kind}`, { device: entry.origin.device }));
-  if (name === undefined) return <span className="hidden w-[7rem] shrink-0 @min-[44rem]:block" />;
+  if (name === undefined)
+    return <span className={cx("hidden shrink-0 @min-[44rem]:block", ORIGIN_WIDTH)} />;
   return (
     <span
-      className="pointer-events-none relative flex shrink-0 items-center gap-2 text-aux text-fg-muted @min-[44rem]:w-[7rem]"
+      className={cx(
+        "pointer-events-none relative flex shrink-0 items-center gap-2 text-aux text-fg-muted",
+        ORIGIN_WIDTH,
+      )}
       title={name}
       data-testid="home-row-app">
       {entry.app === undefined ? (

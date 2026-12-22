@@ -1053,9 +1053,7 @@ export const zhTW: Messages = {
       app: "來源應用程式",
       length: "錄音時長",
       asr: "辨識耗時",
-      refine: "潤飾耗時",
       asrModel: "辨識模型",
-      refineModel: "潤飾模型",
       outcome: "結果去向",
       polished: "重新潤飾的結果 · {preset}",
       polishing: "正在重新潤飾…",
@@ -1141,7 +1139,7 @@ export const zhTW: Messages = {
     },
     log: "聽寫紀錄",
     more: "更多歷史操作",
-    logCount: { one: "{n} 條紀錄", other: "{n} 條紀錄" },
+    logCount: { one: "{count} 條紀錄", other: "{count} 條紀錄" },
     star: "收藏",
     unstar: "取消收藏",
     clipboardNote: {
@@ -1493,15 +1491,10 @@ export const zhTW: Messages = {
         gpu_failed_ran_on_cpu: "顯示卡發生錯誤，本次改用 CPU 辨識",
         gpu_off_until_restart: "顯示卡多次出錯，重新啟動 Voltip 前都用 CPU 辨識",
       },
-      refineModel: "潤飾模型",
       preset: "潤飾預設",
       outputLanguage: "輸出語言",
-      notRefined: "未潤飾",
-      notRefinedBecause: "未潤飾 · {reason}",
       /** docs/dictation.md §30.6: whether the recognition's requests carried the glossary. */
       glossary: { label: "術語表", sent: "已傳送給辨識服務", notSent: "沒有傳送給辨識服務" },
-      /** docs/dictation.md §3.12: the polished answer stopped at the model's output limit. */
-      refineTruncated: "潤飾結果不完整，已保留辨識原文",
       outcome: "寫入結果",
       notWritten: "文字沒有寫入：{reason}。",
       duration: "錄音時長",
@@ -1511,6 +1504,45 @@ export const zhTW: Messages = {
       idCopied: "已複製紀錄 ID",
       copied: "已複製到剪貼簿 · {n} 字",
     },
+    /** What the AI model did with an entry (`llmWork`): polished what was said, translated it, or
+     *  answered a question. */
+    llm: {
+      polish: {
+        model: "潤飾模型",
+        provider: "潤飾服務商",
+        time: "潤飾耗時",
+        took: "潤飾 {n} ms",
+        tookOff: "潤飾 — · 未啟用",
+        /** It was asked for and its text was not used: why, as `dictation.refineFailure`. */
+        tookFailed: "潤飾 — · {reason}",
+        none: "未潤飾",
+        noneBecause: "未潤飾 · {reason}",
+        /** docs/dictation.md §3.12: its text stopped at the model's output limit. */
+        cut: "潤飾結果不完整，已保留辨識原文",
+      },
+      translate: {
+        model: "翻譯模型",
+        provider: "翻譯服務商",
+        time: "翻譯耗時",
+        took: "翻譯 {n} ms",
+        tookOff: "翻譯 —",
+        tookFailed: "翻譯 — · {reason}",
+        none: "未翻譯",
+        noneBecause: "未翻譯 · {reason}",
+        cut: "譯文不完整，沒有採用",
+      },
+      answer: {
+        model: "回答模型",
+        provider: "回答服務商",
+        time: "回答耗時",
+        took: "回答 {n} ms",
+        tookOff: "回答 —",
+        tookFailed: "回答 — · {reason}",
+        none: "未回答",
+        noneBecause: "未回答 · {reason}",
+        cut: "回答不完整，沒有採用",
+      },
+    },
     timing: {
       none: "未紀錄耗時",
       title: "耗時 · 從結束錄音到寫入",
@@ -1518,10 +1550,6 @@ export const zhTW: Messages = {
       titleImport: "耗時 · 匯入這個檔案",
       label: "耗時拆解",
       asr: "辨識 {n} ms",
-      refine: "潤飾 {n} ms",
-      refineOff: "潤飾 — · 未啟用",
-      /** A clean-up was asked for and its text was not used: why, as `dictation.refineFailure`. */
-      refineFailed: "潤飾 — · {reason}",
       total: "總計 {n} ms",
       /** docs/dictation.md §30.1: a take's timeline, from the key press (or a 重新辨識's start). */
       timeline: "時間線 · 從按下快速鍵到出結果",
@@ -1532,7 +1560,6 @@ export const zhTW: Messages = {
         record: "錄音 {n} ms",
         tail: "延錄 {n} ms",
         asr: "辨識 {n} ms",
-        refine: "潤飾 {n} ms",
         insert: "寫入 {n} ms",
       },
       firstText: "即時預覽首字 {n} ms",
@@ -3301,7 +3328,6 @@ export const zhTW: Messages = {
     privacyTargets: "；額度用完或服務出錯時改發給{targets}",
     history: {
       asrProvider: "辨識服務商",
-      refineProvider: "潤飾服務商",
       /** Why a fallback model wrote the text, after the provider. */
       reason: {
         quota: "備用模型 · 所選模型額度已用完",

@@ -27,7 +27,7 @@ export function Panel({
     <Card className={cx("flex flex-col", className)} {...rest}>
       {/* A right side that does not fit next to the heading moves to its own line; the heading
           itself never breaks. */}
-      <header className="mb-3 flex min-h-5 flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+      <header className="mb-3 flex min-h-5 shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
         <div className="flex min-w-0 items-baseline gap-2">
           <span data-panel-title className="text-section font-semibold whitespace-nowrap text-fg">
             {eyebrow}

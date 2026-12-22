@@ -271,6 +271,46 @@ describe("translations and questions in the history", () => {
     expect(screen.queryByTestId("history-ask-replaced")).toBeNull();
   });
 
+  // A question's facts read 「润色模型」 and 「润色 900 ms」: nothing was polished.
+  it("regression: the facts and the timing name what the AI model did with the entry", async () => {
+    const all = rows(Date.now()).map((entry) => ({ ...entry, refine_provider: "groq" as const }));
+    const timed = all.map((entry) =>
+      entry.id === "replaced"
+        ? {
+            ...entry,
+            timing: {
+              pressed_at: entry.at_ms - 1300,
+              tail_ms: 0,
+              asr_ms: 380,
+              refine_ms: 900,
+              insert_ms: 20,
+              done_ms: 1300,
+            },
+          }
+        : entry,
+    );
+    const { open } = await openHistory({}, timed);
+    const facts = () => screen.getByTestId("history-facts");
+    await open("question");
+    expect(facts()).toHaveTextContent("回答模型");
+    expect(facts()).toHaveTextContent("回答服务商");
+    expect(screen.getByText("回答 900 ms")).toBeInTheDocument();
+    expect(facts()).not.toHaveTextContent("润色");
+    expect(screen.queryByText(/^润色 [\d—]/)).toBeNull();
+    await open("replaced");
+    expect(within(screen.getByTestId("history-timeline")).getByText("回答 900 ms")).toBeVisible();
+    await open("translation");
+    expect(facts()).toHaveTextContent("翻译模型");
+    expect(facts()).toHaveTextContent("翻译服务商");
+    expect(screen.getByText("翻译 900 ms")).toBeInTheDocument();
+    await open("untranslated");
+    expect(facts()).toHaveTextContent("翻译模型未翻译 · 请求失败");
+    expect(screen.getByText("翻译 — · 请求失败")).toBeInTheDocument();
+    await open("dictation");
+    expect(facts()).toHaveTextContent("润色模型");
+    expect(screen.getByText("润色 900 ms")).toBeInTheDocument();
+  });
+
   it("an answer is read with its formatting and its links open in the browser; 复制 takes it as it was written", async () => {
     const text =
       "**8080 端口被占用了**\n- 查出占用的程序：`lsof -i :8080`\n- 见 [文档](https://example.com/a)";

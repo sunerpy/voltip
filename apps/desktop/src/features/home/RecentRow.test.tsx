@@ -113,6 +113,39 @@ describe("a recent entry", () => {
     expect(screen.getByTestId("home-row-text").parentElement).toHaveTextContent(/^译文/);
   });
 
+  // An opened question read 「润色耗时」 and 「润色模型」 for the model that had answered it.
+  it("regression: an opened entry names what the AI model did with it", async () => {
+    const user = userEvent.setup();
+    app([
+      entry("q", { kind: "ask", raw_text: "这句话有没有语病", text: "没有语病。" }),
+      entry("t", { at_ms: now - 120_000, kind: "translate", text: "See you tomorrow." }),
+      entry("f", {
+        at_ms: now - 180_000,
+        kind: "translate",
+        refined: false,
+        refine_failure: "failed",
+      }),
+    ]);
+    const names = () =>
+      [...screen.getByTestId("home-row-meta").querySelectorAll("dt")].map((dt) => dt.textContent);
+    await user.click(within(await row(0)).getByTestId("home-row-open"));
+    expect(names()).toEqual(expect.arrayContaining(["回答耗时", "回答模型"]));
+    expect(names().filter((name) => name?.includes("润色"))).toEqual([]);
+    await user.click(within(await row(1)).getByTestId("home-row-open"));
+    expect(names()).toEqual(expect.arrayContaining(["翻译耗时", "翻译模型"]));
+    await user.click(within(await row(2)).getByTestId("home-row-open"));
+    expect(screen.getByTestId("home-row-detail")).toHaveTextContent("未翻译 · 请求失败");
+  });
+
+  // At 1440 px 「Visual Studio Code」 was cut although the row had room.
+  it("regression: the column of applications is wider where the list is", async () => {
+    app([entry("a", { app: { id: "com.microsoft.VSCode", name: "Visual Studio Code" } })]);
+    expect(within(await row(0)).getByTestId("home-row-app")).toHaveClass(
+      "@min-[44rem]:w-[7rem]",
+      "@min-[50rem]:w-[10rem]",
+    );
+  });
+
   it("regression: an answer shows its words in the row, and its formatting once the row is open", async () => {
     // The row read 「**没有**语病，见 `的`」.
     const user = userEvent.setup();

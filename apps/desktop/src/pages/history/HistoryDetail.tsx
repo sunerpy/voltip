@@ -23,6 +23,7 @@ import {
   outputLanguageName,
   presetRefLabel,
   recordingOfEntry,
+  llmWork,
   refineModelText,
   sceneLabel,
   servedByText,
@@ -720,7 +721,9 @@ export function HistoryDetail({
       <CorrectedDetail entry={entry} />
       {entry.vocabulary !== undefined && <VocabularyHits hits={entry.vocabulary} t={t} />}
       {!sentAsText(entry) && <TimingBar entry={entry} t={t} />}
-      <div className="grid grid-cols-2 gap-x-6 gap-y-2 border-t border-border pt-3">
+      <div
+        className="grid grid-cols-2 gap-x-6 gap-y-2 border-t border-border pt-3"
+        data-testid="history-facts">
         <Readout label={t("history.detail.asrModel")} value={entry.asr_model} mono size="sm" />
         {entry.asr_provider !== undefined && (
           // docs/dictation.md §3.14: whose model wrote the text, and why a fallback model did.
@@ -763,7 +766,7 @@ export function HistoryDetail({
           />
         )}
         <Readout
-          label={t("history.detail.refineModel")}
+          label={t(`history.llm.${llmWork(entry.kind)}.model`)}
           value={refineModelText(entry, locale)}
           mono={entry.refined}
           size="sm"
@@ -771,7 +774,7 @@ export function HistoryDetail({
         />
         {entry.refined && entry.refine_provider !== undefined && (
           <Readout
-            label={t("fallbackOutage.history.refineProvider")}
+            label={t(`history.llm.${llmWork(entry.kind)}.provider`)}
             value={
               <span data-testid="history-refine-provider">
                 {servedByText(entry.refine_provider, entry.refine_fallback, locale)}
@@ -868,7 +871,9 @@ export function HistoryDetail({
         )}
       </div>
       <div
-        className="mt-auto flex flex-wrap items-center gap-2 border-t border-border pt-3"
+        // Beside the log the detail scrolls inside its card (`History.tsx`): the actions stay at the
+        // card's foot, over the padding around the text.
+        className="mt-auto flex flex-wrap items-center gap-2 border-t border-border pt-3 lg:sticky lg:bottom-[calc(-1*var(--card-pad))] lg:z-10 lg:-mx-[var(--card-pad)] lg:-mb-[var(--card-pad)] lg:bg-surface lg:px-[var(--card-pad)] lg:py-3"
         data-testid="history-detail-actions">
         <Button
           size="sm"

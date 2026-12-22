@@ -499,7 +499,7 @@ export function Entry() {
           {!sent && <FactRow label={t("history.detail.asrModel")} value={entry.asr_model} mono />}
           {!sent && (
             <FactRow
-              label={t("history.detail.refineModel")}
+              label={t("history.llm.polish.model")}
               value={
                 entry.refine_model === undefined
                   ? refineModelText(entry, locale)

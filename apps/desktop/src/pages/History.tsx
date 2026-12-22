@@ -243,7 +243,7 @@ export function History({ initialFilter, initialQuery = "" }: HistoryProps) {
   };
   const clearAll = () => {
     shell.confirm({
-      title: t("history.confirm.clearTitle", { n: total }),
+      title: t("history.confirm.clearTitle", { n: formatCount(total) }),
       body: t("history.confirm.clearBody"),
       confirmLabel: t("history.confirm.clear"),
       tone: "danger",
@@ -389,7 +389,7 @@ export function History({ initialFilter, initialQuery = "" }: HistoryProps) {
         <Panel
           id={logId}
           data-testid="history-log"
-          eyebrow={t("history.logCount", { n: list.matching })}
+          eyebrow={t("history.logCount", { n: list.matching, count: formatCount(list.matching) })}
           className="min-h-[552px] scroll-mt-6 lg:min-h-0"
           bodyClassName="flex flex-col gap-3 lg:min-h-0">
           <Input
@@ -411,7 +411,7 @@ export function History({ initialFilter, initialQuery = "" }: HistoryProps) {
             value={filter}
             onChange={setFilter}
             // A narrow log puts the last ones on a second line.
-            className="h-auto! max-w-full flex-wrap [&>button]:h-[22px]"
+            className="h-auto! w-fit max-w-full flex-wrap [&>button]:h-[22px]"
             options={DESKTOP_HISTORY_FILTERS.map((f) => ({
               value: f,
               label: historyFilterLabel(f, t),

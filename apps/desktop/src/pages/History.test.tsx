@@ -618,6 +618,41 @@ describe("History page", () => {
     expect(screen.queryByText("全部清空")).toBeNull();
   });
 
+  // The page read 「1204 条记录」 over a pager that said 「1,204」.
+  it("regression: thousands of entries are counted with a separator, in the log's title and before they are cleared", async () => {
+    const user = userEvent.setup();
+    const now = Date.now();
+    renderApp({
+      path: "/history",
+      mock: {
+        now: () => now,
+        history: Array.from({ length: 1204 }, (_, i) => ({
+          id: `n${i}`,
+          at_ms: now - i * 60_000,
+          raw_text: `第 ${i} 句`,
+          text: `第 ${i} 句。`,
+          refined: false,
+          asr_model: "whisper-large-v3-turbo",
+          duration_ms: 1000,
+          asr_ms: 100,
+          outcome: { kind: "inserted", via: "paste" },
+          starred: false,
+          mode: "whole_take",
+          kind: "dictation",
+        })),
+      },
+    });
+    const log = await screen.findByTestId("history-log");
+    await waitFor(() => {
+      expect(log.querySelector("[data-panel-title]")).toHaveTextContent(/^1,204 条记录$/);
+    });
+    // The filters are as wide as they need: one line in a narrow window left them half empty.
+    expect(within(log).getByRole("radiogroup", { name: "筛选" })).toHaveClass("w-fit");
+    await user.click(screen.getByRole("button", { name: "更多历史操作" }));
+    await user.click(screen.getByRole("menuitem", { name: "全部清空" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("清空 1,204 条历史记录？");
+  });
+
   it("filters by search and range, switches text views with diff, and copies the real text", async () => {
     const user = userEvent.setup();
     const writeText = vi.fn(() => Promise.resolve());

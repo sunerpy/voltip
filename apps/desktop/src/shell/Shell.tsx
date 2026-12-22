@@ -1,5 +1,6 @@
 import {
   enginesReported,
+  formatCount,
   isBuiltinPreset,
   polishStatus,
   polishStatusText,
@@ -198,7 +199,7 @@ export function Shell({
   const historyCount = state.history_total;
   const clearHistory = useCallback(() => {
     shell.confirm({
-      title: t("shell.confirm.clearTitle", { n: historyCount }),
+      title: t("shell.confirm.clearTitle", { n: formatCount(historyCount) }),
       body: t("shell.confirm.clearBody"),
       confirmLabel: t("shell.confirm.clearConfirm"),
       tone: "danger",

@@ -346,7 +346,7 @@ export function HistoryEntry() {
             <Fact label={t("history.detail.asrModel")}>
               <span className="mono">{entry.asr_model}</span>
             </Fact>
-            <Fact label={t("history.detail.refineModel")}>
+            <Fact label={t("history.llm.polish.model")}>
               {entry.refine_model === undefined ? (
                 refineModelText(entry, locale)
               ) : (

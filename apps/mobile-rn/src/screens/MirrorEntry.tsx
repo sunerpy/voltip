@@ -13,6 +13,7 @@ import {
   outcomeLabel,
   outputLanguageName,
   presetRefLabel,
+  llmWork,
   refineModelText,
   replacedSelection,
   sceneLabel,
@@ -175,7 +176,7 @@ export function MirrorEntry() {
           <FactRow label={t("history.detail.chars")} value={String(textChars(entry.text))} mono />
           <FactRow label={t("history.detail.asrModel")} value={entry.asr_model} mono />
           <FactRow
-            label={t("history.detail.refineModel")}
+            label={t(`history.llm.${llmWork(entry.kind)}.model`)}
             value={
               entry.refine_model === undefined ? refineModelText(entry, locale) : entry.refine_model
             }

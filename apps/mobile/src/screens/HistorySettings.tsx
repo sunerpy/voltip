@@ -42,7 +42,7 @@ export function HistorySettings() {
   };
   const clear = () => {
     shell.confirm({
-      title: t("history.confirm.clearTitle", { n: total }),
+      title: t("history.confirm.clearTitle", { n: formatCount(total) }),
       body: t("mobile.historySettings.clearBody", { n: formatCount(total) }),
       confirmLabel: t("history.confirm.clear"),
       onConfirm: () => {

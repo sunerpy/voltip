@@ -2,6 +2,7 @@ import {
   compactCount,
   notRefinedText,
   serviceReasonText,
+  llmWork,
   refineModelText,
   activationChip,
   activationDescription,
@@ -65,7 +66,7 @@ import {
   homeReasonText,
 } from "./labels";
 import type { DictationFailureCode, DictationPhase, HomeAnswer } from "./schema";
-import { MESSAGES } from "./i18n";
+import { MESSAGES, translate } from "./i18n";
 import { type MessageTree, leafPaths, lookup } from "./i18n/runtime";
 
 /** Every text of a dictionary (plural forms both). */
@@ -1127,6 +1128,25 @@ describe("home take labels (section 36)", () => {
 });
 
 describe("refineModelText", () => {
+  // The history detail called the model that answered a question 「润色模型」.
+  it("regression: a question's model answered it and a translation's translated it", () => {
+    const kinds = ["dictation", "edit", "translate", "ask"] as const;
+    expect(kinds.map((kind) => translate("zh-CN", `history.llm.${llmWork(kind)}.model`))).toEqual([
+      "润色模型",
+      "润色模型",
+      "翻译模型",
+      "回答模型",
+    ]);
+    expect(refineModelText({ kind: "translate", refined: false, refine_failure: "failed" })).toBe(
+      "未翻译 · 请求失败",
+    );
+    expect(refineModelText({ kind: "ask", refined: false })).toBe("未回答");
+    expect(notRefinedText("truncated", "zh-CN", "translate")).toBe("译文不完整，没有采用");
+    expect(notRefinedText("truncated", "en", "ask")).toBe(
+      "The answer was incomplete and was not used",
+    );
+  });
+
   it("names the model, or why the clean-up's text was not used (docs/dictation.md §3.6)", () => {
     expect(refineModelText({ refined: true, refine_model: "qwen/qwen3.8-27b" })).toBe(
       "qwen/qwen3.8-27b",

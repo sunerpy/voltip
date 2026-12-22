@@ -5,6 +5,7 @@ import {
   type Translator,
   type UiState,
   entryPreview,
+  formatCount,
   otherTalkKeys,
   recentTimeLabel,
   searchSettings,
@@ -172,7 +173,7 @@ export function buildCommands(deps: CommandDeps): CommandItem[] {
       group: action,
       label: t("commands.clearHistory"),
       icon: "trash",
-      hint: t("commands.entriesHint", { n: state.history_total }),
+      hint: t("commands.entriesHint", { n: formatCount(state.history_total) }),
       disabled: historyEmpty,
       disabledHint: historyEmpty ? t("commands.historyEmpty") : undefined,
       run: clearHistory,
@@ -257,7 +258,7 @@ export async function historyCommands(
       group,
       label: t("commands.historyAll"),
       icon: "arrowRight",
-      hint: t("commands.entriesHint", { n: page.matching }),
+      hint: t("commands.entriesHint", { n: formatCount(page.matching) }),
       run: () => {
         navigate({ name: "history", query: word });
       },

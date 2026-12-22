@@ -3,6 +3,7 @@
 // take (docs/dictation.md §35).
 import {
   type HistoryEntry,
+  type LlmWork,
   type TakeTiming,
   type TFunction,
   type VocabularyHit,
@@ -11,6 +12,7 @@ import {
   historyTextLabels,
   isAnswer,
   isImported,
+  llmWork,
   replacedSelection,
 } from "@voltip/shared";
 import { Button, RichText, cx, useBackend, useI18n, useUiState } from "@voltip/ui";
@@ -183,7 +185,7 @@ const BAR = "mt-2 flex h-3 w-full gap-0.5 overflow-hidden rounded-pill bg-inset"
 
 /** 时间线 (docs/dictation.md §30.1): where a take's time went, from the key press (or a 重新识别's
  *  start) to the result, as a bar and the steps' milliseconds. */
-function Timeline({ timing, t }: { timing: TakeTiming; t: TFunction }) {
+function Timeline({ timing, work, t }: { timing: TakeTiming; work: LlmWork; t: TFunction }) {
   const steps = timelineSteps(timing);
   const span = Math.max(
     timing.done_ms,
@@ -209,7 +211,12 @@ function Timeline({ timing, t }: { timing: TakeTiming; t: TFunction }) {
         {steps.map((step) => (
           <span key={step.key} className="flex items-center gap-1.5">
             <Swatch color={step.bar} />
-            {t(`history.timing.step.${step.key}`, { n: formatCount(step.ms) })}
+            {t(
+              step.key === "refine"
+                ? `history.llm.${work}.took`
+                : `history.timing.step.${step.key}`,
+              { n: formatCount(step.ms) },
+            )}
           </span>
         ))}
         {timing.first_text_ms !== undefined && (
@@ -225,7 +232,8 @@ function Timeline({ timing, t }: { timing: TakeTiming; t: TFunction }) {
 
 export function TimingBar({ entry, t }: { entry: HistoryEntry; t: TFunction }) {
   // docs/dictation.md §30.1: a take that recorded its timing shows the whole timeline.
-  if (entry.timing !== undefined) return <Timeline timing={entry.timing} t={t} />;
+  const work = llmWork(entry.kind);
+  if (entry.timing !== undefined) return <Timeline timing={entry.timing} work={work} t={t} />;
   const asr = entry.asr_ms;
   const refine = entry.refine_ms ?? 0;
   const total = asr + refine;
@@ -249,13 +257,13 @@ export function TimingBar({ entry, t }: { entry: HistoryEntry; t: TFunction }) {
         <span className="flex items-center gap-1.5">
           <Swatch color="bg-fn-polish" />
           {entry.refined
-            ? t("history.timing.refine", { n: formatCount(refine) })
+            ? t(`history.llm.${work}.took`, { n: formatCount(refine) })
             : entry.refine_failure !== undefined
               ? // §3.6: a clean-up was asked for and failed; it was not off.
-                t("history.timing.refineFailed", {
+                t(`history.llm.${work}.tookFailed`, {
                   reason: t(`dictation.refineFailure.${entry.refine_failure}`),
                 })
-              : t("history.timing.refineOff")}
+              : t(`history.llm.${work}.tookOff`)}
         </span>
         <span className="ml-auto text-fg">
           {t("history.timing.total", { n: formatCount(total) })}

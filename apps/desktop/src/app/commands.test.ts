@@ -271,6 +271,13 @@ describe("historyCommands", () => {
     expect(await historyCommands("没有的词", d)).toEqual([]);
   });
 
+  it("regression: thousands of entries are counted with a separator, as the history counts them", () => {
+    const backend = new MockBackend();
+    const state = { ...backend.peek(), history_total: 1204 };
+    const clear = buildCommands({ ...deps(), state }).find((item) => item.id === "clear-history");
+    expect(clear?.hint).toBe("1,204 条");
+  });
+
   it("regression: an answer is named by its words, without the marks that format them", async () => {
     const backend = new MockBackend({
       now: () => NOW,
