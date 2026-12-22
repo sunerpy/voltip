@@ -7,6 +7,7 @@ import {
   emptyFilterHint,
   formatCount,
   activationHint,
+  takeKeys,
   formatMs,
   formatTakeLength,
   isImported,
@@ -396,7 +397,11 @@ export function History({ initialFilter }: HistoryProps) {
           {total === 0 && (
             <EmptyState compact icon="history" title={t("history.empty.none")}>
               {t("history.empty.noneBody", {
-                hint: activationHint(state.settings.activation, state.settings.hotkey, locale),
+                hint: activationHint(
+                  state.settings.activation,
+                  takeKeys(state, t).talk?.join("+") ?? state.settings.hotkey,
+                  locale,
+                ),
               })}
             </EmptyState>
           )}

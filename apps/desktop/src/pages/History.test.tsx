@@ -723,6 +723,14 @@ describe("History page", () => {
     expect(screen.getByRole("button", { name: /历史记录/ }).textContent).not.toMatch(/\d/);
   });
 
+  it("regression: the empty list names the key that starts a take now, a lone key included", async () => {
+    renderApp({
+      path: "/history",
+      mock: { history: [], settings: { solo_key: "right_alt" } },
+    });
+    expect(await screen.findByText(/按住 右 Alt 说一句/)).toBeInTheDocument();
+  });
+
   it("opens with a home tile filter or a selected entry id, and says when a range is empty", async () => {
     const user = userEvent.setup();
     const backend = new MockBackend({ now: () => Date.now() });
