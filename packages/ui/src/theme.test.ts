@@ -359,9 +359,9 @@ describe("accent colours", () => {
       ];
       for (const role of ["accent-text", "accent-text-hover"])
         expect(lowest(c(role), on), `${at} ${role}`).toBeGreaterThanOrEqual(4.5);
-      // The accent as a figure (a switch, a slider, a bar): 3:1.
+      // The accent as a figure (a switch, a slider, a bar), on the glass over each light too: 3:1.
       expect(
-        lowest(c("accent-fill"), [c("surface"), c("inset"), c("inset2")]),
+        lowest(c("accent-fill"), [c("surface"), c("inset"), c("inset2"), ...panels, ...inners]),
         `${at} accent-fill`,
       ).toBeGreaterThanOrEqual(3);
       // The knob of a switch that is on stands off its track (a white one was lost on 墨色 and 黄色 in

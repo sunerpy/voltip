@@ -1145,7 +1145,7 @@
 [data-accent="blue"] [data-theme="dusk"]:not([data-accent]) {
   --accent: #4b9bff;
   --accent-fg: #0b1022;
-  --accent-fill: #4b9bff;
+  --accent-fill: #56a1ff;
   --accent-soft: #2d385b;
   --accent-text: #9cc6fe;
   --accent-text-hover: #d2e5fe;
@@ -1168,7 +1168,7 @@
 [data-accent="blue"] [data-theme="deepsea"]:not([data-accent]) {
   --accent: #4b9bff;
   --accent-fg: #0b1022;
-  --accent-fill: #4b9bff;
+  --accent-fill: #61a7ff;
   --accent-soft: #213d56;
   --accent-text: #a7ccfe;
   --accent-text-hover: #dcebff;
@@ -1228,7 +1228,7 @@
 [data-accent="green"] [data-theme="glass"]:not([data-accent]) {
   --accent: #04b84c;
   --accent-fg: #0b1022;
-  --accent-fill: #0f9f43;
+  --accent-fill: #0f9c42;
   --accent-soft: #ddf4e9;
   --accent-text: #096c2b;
   --accent-text-hover: #045922;
@@ -1345,7 +1345,7 @@
 [data-accent="yellow"] [data-theme="glass"]:not([data-accent]) {
   --accent: #ffc300;
   --accent-fg: #0b1022;
-  --accent-fill: #ac8413;
+  --accent-fill: #a78012;
   --accent-soft: #fbf5e0;
   --accent-text: #775902;
   --accent-text-hover: #634900;
@@ -1467,7 +1467,7 @@
 [data-accent="pink"] [data-theme="glass"]:not([data-accent]) {
   --accent: #ff66ad;
   --accent-fg: #0b1022;
-  --accent-fill: #e85199;
+  --accent-fill: #e14f94;
   --accent-soft: #fbeaf4;
   --accent-text: #b2146c;
   --accent-text-hover: #970059;
@@ -1584,7 +1584,7 @@
 [data-accent="orange"] [data-theme="glass"]:not([data-accent]) {
   --accent: #fb6a22;
   --accent-fg: #0b1022;
-  --accent-fill: #eb5b03;
+  --accent-fill: #e65903;
   --accent-soft: #fbeae4;
   --accent-text: #a23d04;
   --accent-text-hover: #873101;
@@ -1758,7 +1758,7 @@
 [data-accent="purple"] [data-theme="deepsea"]:not([data-accent]) {
   --accent: #a68efd;
   --accent-fg: #0b1022;
-  --accent-fill: #a68efd;
+  --accent-fill: #ab95fd;
   --accent-soft: #333a56;
   --accent-text: #ccc2fe;
   --accent-text-hover: #eae7ff;
