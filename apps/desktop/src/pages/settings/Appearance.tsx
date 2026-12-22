@@ -272,6 +272,7 @@ export function DisplayPart() {
                 glassTransparency: GLASS_TRANSPARENCY_DEFAULT,
                 reduceMotion: false,
               });
+              void backend.invoke("settings_set_system_theme_pair", { pair: "glass" });
               void backend.invoke("settings_set_theme", {
                 theme: DEFAULT_THEME,
                 followSystem: false,

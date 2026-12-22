@@ -80,6 +80,22 @@ describe("Settings · 外观", () => {
     });
   });
 
+  it("regression: 恢复默认 brings back 澄空 and 夜空 as the pair the system switches between", async () => {
+    const user = userEvent.setup();
+    const backend = new MockBackend({
+      settings: { theme: "dawn", follow_system_theme: true, system_theme_pair: "dawn" },
+    });
+    renderApp({ path: "/settings/appearance", backend });
+    await user.click(await screen.findByRole("button", { name: "恢复默认" }));
+    await waitFor(() => {
+      expect(backend.peek().settings).toMatchObject({
+        theme: "glass",
+        follow_system_theme: false,
+        system_theme_pair: "glass",
+      });
+    });
+  });
+
   it("玻璃通透度 is a local slider painted on <html>, for the glass themes only", async () => {
     const user = userEvent.setup();
     window.localStorage.removeItem("voltip.appearance");
