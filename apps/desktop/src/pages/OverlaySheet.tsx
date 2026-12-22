@@ -8,17 +8,21 @@ import {
   type PillState,
   Toast,
   floatingTheme,
+  isDarkTheme,
+  overlayTheme,
   pillCaption,
   useBackend,
+  useExampleLevels,
   useI18n,
+  useUiState,
 } from "@voltip/ui";
 import {
   type DictationPhase,
   type HomeAnswer,
   type TFunction,
+  defaultOverlayStyle,
   homeAnswerCard,
 } from "@voltip/shared";
-import { useEffect, useState } from "react";
 import { useAppearance } from "../app/appearance";
 import { useRouter } from "../app/router";
 import { copyWithToast, useShell } from "../app/shell-context";
@@ -45,26 +49,12 @@ const FAILURE_CAUSES = [
   ["wayland", "wayland_tool_missing"],
 ] as const;
 
-/** Deterministic pseudo-waveform so tests and screenshots are stable. */
+/** Deterministic pseudo-waveform for the live caption, so tests and screenshots are stable. */
 export function fakeLevels(tick: number, bars = 40): number[] {
   return Array.from({ length: bars }, (_, i) => {
     const phase = (i + tick) * 0.7;
     return 0.25 + 0.35 * Math.abs(Math.sin(phase)) + 0.2 * Math.abs(Math.sin(phase * 2.3));
   });
-}
-
-function useTicker(active: boolean, intervalMs = 85): number {
-  const [tick, setTick] = useState(0);
-  useEffect(() => {
-    if (!active) return;
-    const id = setInterval(() => {
-      setTick((t) => t + 1);
-    }, intervalMs);
-    return () => {
-      clearInterval(id);
-    };
-  }, [active, intervalMs]);
-  return tick;
 }
 
 const READOUTS: Partial<Record<PillState, string>> = {
@@ -151,17 +141,22 @@ export default function OverlaySheet({ state }: OverlaySheetProps) {
   const { navigate } = useRouter();
   const { t, locale } = useI18n();
   const single = state !== undefined && isPillState(state) ? state : undefined;
-  const tick = useTicker(single !== undefined);
-  const levels = fakeLevels(tick);
-  // The pill and the toasts float over other windows in the theme the real ones use (澄空 → 夜空).
-  const pillTheme = floatingTheme(useAppearance().resolvedTheme);
+  const levels = fakeLevels(0);
+  const history = useExampleLevels(true);
+  // The toasts float over other windows in the theme the real ones use (澄空 → 夜空); the pill is in
+  // the page's own, or the light or dark one of its pair (docs/dictation.md §39.6).
+  const { resolvedTheme } = useAppearance();
+  const toastTheme = floatingTheme(resolvedTheme);
+  const style = useUiState().settings.overlay_style ?? defaultOverlayStyle();
+  const pillTheme = overlayTheme(resolvedTheme, style.surface);
+  const look = { look: style, dark: isDarkTheme(pillTheme) };
 
   const fallbackText = t("overlay.fallbackText");
   // While AI polish runs the pill names the preset in use (docs/dictation.md §21), the default one here.
   const refineTag = t("presets.proofread.name");
   // A recording names what it records (docs/dictation.md §22): the default, the microphone.
   const source = (s: PillState) =>
-    s === "listening" || s === "locked" ? t("recordingSource.name.microphone") : undefined;
+    s === "listening" || s === "locked" ? t("recordingSource.home.microphone") : undefined;
   const sampleLabels: Partial<Record<PillState, string>> = {
     processing: t("overlay.label.processing"),
     inserted: t("overlay.label.inserted"),
@@ -175,12 +170,13 @@ export default function OverlaySheet({ state }: OverlaySheetProps) {
   if (single !== undefined) {
     return (
       <div
-        className="flex h-full items-start justify-center bg-transparent pt-2"
+        className="flex h-full flex-col items-center justify-end bg-transparent py-2.5"
         data-testid="overlay-window"
         data-theme={pillTheme}>
         <Pill
+          {...look}
           state={single}
-          levels={levels}
+          history={history}
           readout={READOUTS[single]}
           label={sampleLabels[single]}
           via={single === "inserted" ? "VS Code" : undefined}
@@ -198,11 +194,11 @@ export default function OverlaySheet({ state }: OverlaySheetProps) {
       data-testid="page-overlay">
       <Eyebrow>{t("overlay.heading")}</Eyebrow>
       {/* The 3×3 state grid: two columns below `lg`, three fluid columns above. The pills
-          inside keep their real overlay widths (52 / 260–340 / 420), the tiles stretch. */}
+          inside keep their real overlay widths, the tiles stretch. */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
         {PILL_STATES.map((s) => (
           <div key={s} className="flex min-w-0 flex-col gap-1.5">
-            <div className="flex h-[100px] flex-col items-center justify-between rounded-14 bg-desktop px-3 pt-3 pb-4">
+            <div className="flex h-[156px] flex-col items-center justify-between rounded-14 bg-desktop px-3 pt-3 pb-4">
               {/* The target application's text field the pill floats over (the card anatomy of the design). */}
               <span
                 className="hairline flex h-6 w-full max-w-[240px] items-center rounded-6 bg-surface px-2"
@@ -211,8 +207,9 @@ export default function OverlaySheet({ state }: OverlaySheetProps) {
               </span>
               <div data-theme={pillTheme} className="contents">
                 <Pill
+                  {...look}
                   state={s}
-                  levels={levels}
+                  history={history}
                   readout={READOUTS[s]}
                   label={sampleLabels[s]}
                   via={s === "inserted" ? "VS Code" : undefined}
@@ -229,8 +226,8 @@ export default function OverlaySheet({ state }: OverlaySheetProps) {
           </div>
         ))}
         <div className="flex min-w-0 flex-col gap-1.5">
-          <div className="flex h-[100px] items-center justify-center rounded-14 bg-desktop p-3">
-            <div data-theme={pillTheme} className="contents">
+          <div className="flex h-[156px] items-center justify-center rounded-14 bg-desktop p-3">
+            <div data-theme={toastTheme} className="contents">
               <LiveCaption
                 committed={t("overlay.captionCommitted")}
                 tail={t("overlay.captionTail")}
@@ -250,12 +247,15 @@ export default function OverlaySheet({ state }: OverlaySheetProps) {
           are cut from this tile (`data-testid="overlay-card"`, docs/site/README.md). */}
       <Eyebrow>{t("insertCheck.sheet")}</Eyebrow>
       <div
-        className="flex h-[100px] items-center justify-center rounded-14 bg-desktop p-3"
+        className="flex min-h-[156px] items-center justify-center rounded-14 bg-desktop p-3"
         data-testid="overlay-card">
         <div data-theme={pillTheme} className="contents">
           <Pill
+            {...look}
             state="error"
-            label={t("insertCheck.notWritten")}
+            title={t("insertCheck.notWritten")}
+            body={fallbackText}
+            label={t("insertCheck.notWrittenHint")}
             actions={[
               { label: t("insertCheck.card.paste"), primary: true, onClick: () => undefined },
               { label: t("insertCheck.card.copy"), onClick: () => undefined },
@@ -265,8 +265,7 @@ export default function OverlaySheet({ state }: OverlaySheetProps) {
         </div>
       </div>
 
-      {/* docs/dictation.md §36: a home take's answer cards as the overlay draws them, two rows in
-          the 480 × 64 window — a corrected command whose three targets were all done, some done,
+      {/* docs/dictation.md §36: a home take's answer cards as the overlay draws them — a corrected command whose three targets were all done, some done,
           one Home Assistant did not handle, and a question back; their × does nothing here.
           docs/site's home-take captures are cut from these tiles
           (`data-testid="overlay-answer-card"`, docs/site/README.md). */}
@@ -278,12 +277,14 @@ export default function OverlaySheet({ state }: OverlaySheetProps) {
             return (
               <div
                 key={id}
-                className="flex h-[100px] items-center justify-center rounded-14 bg-desktop p-3"
+                className="flex min-h-[156px] items-center justify-center rounded-14 bg-desktop p-3"
                 data-testid="overlay-answer-card"
                 data-sample={id}>
                 <div data-theme={pillTheme} className="contents">
                   <Pill
+                    {...look}
                     state={card.failed ? "error" : "inserted"}
+                    kind="home"
                     tag={t("overlay.live.homeTag")}
                     answer={card}
                     onDismiss={() => undefined}
@@ -305,7 +306,7 @@ export default function OverlaySheet({ state }: OverlaySheetProps) {
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-2">
             <Eyebrow>{t("overlay.toastTitle")}</Eyebrow>
-            <div data-theme={pillTheme} className="contents">
+            <div data-theme={toastTheme} className="contents">
               <Toast
                 toast={{
                   id: "t1",

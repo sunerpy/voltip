@@ -1,0 +1,190 @@
+import type { ReactNode } from "react";
+import { cx } from "../../cx";
+import { useT } from "../../i18n/I18nProvider";
+import { Icon } from "../Icon";
+import { Keycap, type KeycapProps } from "../Keycap";
+import { Lamp } from "../Lamp";
+
+// The small parts of the pill: what a take is, where it comes from and goes to, its clock, and what
+// there is to know about it.
+
+/** The take's kind (`编辑`), leading the box in the take's colour. */
+export function KindTag({ label }: { label: string }) {
+  return (
+    <span
+      className="shrink-0 rounded-tag bg-(--pill-soft) px-2 py-0.5 font-medium text-(--pill-ink)"
+      data-testid="pill-tag">
+      {label}
+    </span>
+  );
+}
+
+/** Words that belong together, a dot between them. */
+export function Dotted({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <span
+      className={cx(
+        "flex min-w-0 items-center text-pill-muted",
+        "[&>*+*]:before:mx-[0.45em] [&>*+*]:before:content-['·']",
+        className,
+      )}>
+      {children}
+    </span>
+  );
+}
+
+/** What the take records. */
+export function SourceTag({ name }: { name: string | undefined }) {
+  if (name === undefined || name.length === 0) return null;
+  return (
+    <span className="shrink-0" data-testid="pill-source">
+      {name}
+    </span>
+  );
+}
+
+/** Where the audio goes, or what the current step runs with. */
+export function ModeTag({ children }: { children: string }) {
+  return <span className="shrink-0">{children}</span>;
+}
+
+/** The matched scene's name (the user's text, clipped), titled `场景：<name>`. */
+export function SceneTag({ name }: { name: string | undefined }) {
+  const t = useT();
+  if (name === undefined || name.length === 0) return null;
+  return (
+    <span
+      className="max-w-[10em] min-w-0 truncate"
+      data-testid="pill-scene"
+      title={t("ui.pill.scene", { name })}>
+      {name}
+    </span>
+  );
+}
+
+/** A long take's recognition count next to the timer. */
+export function SegmentCount({ text }: { text: string | undefined }) {
+  if (text === undefined || text.length === 0) return null;
+  return (
+    <span className="shrink-0" data-testid="pill-progress">
+      {text}
+    </span>
+  );
+}
+
+/** The cancel hint of a running take: Esc outlined in the danger colour and the word for what it
+ *  does, since a bare Esc keycap does not say that it cancels. */
+export function EscCancel() {
+  const t = useT();
+  return (
+    <span
+      role="img"
+      aria-label={t("ui.pill.escCancelLabel")}
+      title={t("ui.pill.escCancelLabel")}
+      className="inline-flex shrink-0 items-center gap-1 text-danger"
+      data-testid="pill-esc-cancel">
+      <Keycap tone="danger" size="sm">
+        Esc
+      </Keycap>
+      <span aria-hidden>{t("ui.pill.escCancel")}</span>
+    </span>
+  );
+}
+
+/** Why the inserted text is not polished, or what happens to the rest of a take's text: a warning
+ *  lamp and the reason. It gives way and reads in full in its tooltip. */
+export function NoteTag({
+  text,
+  testId = "pill-note",
+}: {
+  text: string | undefined;
+  testId?: string;
+}) {
+  if (text === undefined || text.length === 0) return null;
+  return (
+    <span
+      className="inline-flex min-w-0 items-center gap-1.5 rounded-tag bg-fn-warn-soft px-2 py-0.5 text-fn-warn-text"
+      title={text}
+      data-testid={testId}>
+      <Lamp tone="warn" size={6} />
+      <span className="min-w-0 truncate">{text}</span>
+    </span>
+  );
+}
+
+/** What a result card's last button did (docs/dictation.md §28). */
+export function FeedbackTag({ text }: { text: string }) {
+  return (
+    <span className="min-w-0 truncate text-pill-muted" title={text} data-testid="pill-feedback">
+      {text}
+    </span>
+  );
+}
+
+/** How to end a take that a single press began, for the first few of them. */
+export function KeyHint({ stop }: { stop: readonly KeycapProps["children"][] }) {
+  const t = useT();
+  const around = (text: string, key: ReactNode) => {
+    const [before = "", after = ""] = text.split(KEY_MARK);
+    return (
+      <span className="inline-flex items-center gap-1.5">
+        {before.trim().length > 0 && <span>{before.trim()}</span>}
+        {key}
+        {after.trim().length > 0 && <span>{after.trim()}</span>}
+      </span>
+    );
+  };
+  return (
+    <span
+      className="flex items-center justify-center gap-2 text-pill-muted"
+      data-testid="pill-key-hint">
+      {around(
+        t("ui.pill.keyHint.stop", { key: KEY_MARK }),
+        <span className="inline-flex items-center gap-1">
+          {stop.map((cap) => (
+            <Keycap key={cap} size="sm">
+              {cap}
+            </Keycap>
+          ))}
+        </span>,
+      )}
+      <span aria-hidden>·</span>
+      {around(t("ui.pill.keyHint.cancel", { key: KEY_MARK }), <Keycap size="sm">Esc</Keycap>)}
+    </span>
+  );
+}
+/** Stands for the key in a sentence until its keycap takes the place. */
+const KEY_MARK = "\u0001";
+
+/** A round button of the capsule: ending the take, or giving it up. */
+export function RoundButton({
+  icon,
+  label,
+  size,
+  quiet = false,
+  onClick,
+}: {
+  icon: "check" | "x";
+  label: string;
+  size: number;
+  /** Drawn as its mark alone until the pointer is on it. */
+  quiet?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      style={{ width: size, height: size }}
+      className={cx(
+        "flex shrink-0 items-center justify-center rounded-full transition-colors",
+        quiet
+          ? "text-pill-muted hover:bg-fn-danger-soft hover:text-fn-danger-text"
+          : "bg-(--pill-soft) text-(--pill-ink) hover:brightness-[0.97]",
+      )}>
+      <Icon name={icon} size={Math.round(size * 0.54)} strokeWidth={quiet ? 2 : 2.3} />
+    </button>
+  );
+}

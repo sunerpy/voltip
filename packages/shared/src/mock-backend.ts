@@ -251,6 +251,7 @@ import {
   type RecordingSource,
   type SegmentProgress,
   type OverlayDragPhase,
+  type OverlayArea,
   type OverlayExtent,
   type OverlayPosition,
   OVERLAY_HEIGHT,
@@ -1537,6 +1538,8 @@ export class MockBackend implements Backend {
   }[] = [];
   /** Every height the pill's page asked its window for, in order (§39.10; tests). */
   readonly overlayResizes: number[] = [];
+  /** The parts of the pill's page that take clicks, as it told them last (§39.10). */
+  overlayAreas: readonly OverlayArea[] | undefined;
   /** `overlay_movable`'s answer (§38). */
   private readonly movable: boolean;
   /** `settings_window_supported`'s answer. */
@@ -2673,9 +2676,10 @@ export class MockBackend implements Backend {
   }
 
   /** `overlay_resize` (§39.10), answered as on a screen with room for the tallest panel. */
-  overlayResize(height: number): Promise<OverlayExtent> {
+  overlayResize(height: number, areas?: readonly OverlayArea[]): Promise<OverlayExtent> {
     if (this.role === "phone") return Promise.reject(new Error("overlay_resize: 手机没有悬浮窗"));
     this.overlayResizes.push(height);
+    this.overlayAreas = areas;
     return Promise.resolve({
       height: Math.min(Math.max(Math.ceil(height), OVERLAY_HEIGHT), OVERLAY_MAX_HEIGHT),
       grows: this.state.settings.overlay === "top" ? "down" : "up",

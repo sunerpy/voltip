@@ -2155,6 +2155,47 @@
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
 }
+/* The dictation pill (`Pill`): the theme's own colours on an opaque ground, since what is behind its
+   window is another application's. `--pill-hue` is the colour of what the take does. */
+@utility pill-tokens {
+  --pill-fg: var(--fg);
+  --pill-muted: var(--fg-muted);
+  --pill-border: var(--line);
+  /* Short enough for the few pixels the window has around the capsule. */
+  --shadow-pill:
+    0 4px 10px -3px color-mix(in srgb, var(--pill-hue) 34%, transparent),
+    0 1px 5px 0 rgb(11 16 34 / 0.16);
+}
+/* A surface of the pill: the ground with a breath of the take's colour, inside an edge that takes the
+   same colour at two corners. */
+@utility pill-glass {
+  border: 1px solid transparent;
+  background:
+    radial-gradient(
+        120px 60px at 0% 0%,
+        color-mix(in srgb, var(--pill-hue) 11%, transparent),
+        transparent 100%
+      )
+      padding-box,
+    linear-gradient(var(--float), var(--float)) padding-box,
+    linear-gradient(
+        125deg,
+        color-mix(in srgb, var(--pill-hue) 62%, var(--float)),
+        color-mix(in srgb, var(--pill-hue) 20%, var(--border-strong)) 42%,
+        color-mix(in srgb, var(--pill-hue) 16%, var(--border-strong)) 70%,
+        color-mix(in srgb, var(--pill-hue) 46%, var(--float))
+      )
+      border-box;
+}
+/* The light on the pill's line between recording and the result; at rest it is in the middle. */
+@utility pill-flow {
+  stroke-dasharray: 26 174;
+  stroke-dashoffset: -37;
+  animation: vt-flow 1.6s linear infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
 @utility eyebrow {
   font-size: calc(12.5px * var(--type-scale));
   font-weight: 500;
@@ -2371,6 +2412,14 @@
   100% {
     background-color: transparent;
     outline-color: transparent;
+  }
+}
+@keyframes vt-flow {
+  from {
+    stroke-dashoffset: 26;
+  }
+  to {
+    stroke-dashoffset: -100;
   }
 }
 /* The drawer's panel (`Drawer`) comes in from the right edge. */

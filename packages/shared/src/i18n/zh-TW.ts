@@ -208,6 +208,17 @@ export const zhTW: Messages = {
        *  bare key did not say so). */
       escCancel: "取消",
       escCancelLabel: "按 Esc 取消這次錄音",
+      /** The first few takes that a single press starts say how to end them; `{key}` is a keycap. */
+      keyHint: { stop: "再按 {key} 結束", cancel: "{key} 取消" },
+      /** Where the take's text goes, and what an answer is about. */
+      into: "寫入 {app}",
+      aboutSelection: "針對選取的文字",
+      translateTo: "譯為 {language}",
+      translateToNext: "點選改為 {language}",
+      /** A card in a word or two, in the capsule. */
+      finished: "已完成",
+      unfinished: "未完成",
+      replied: "已回答",
     },
   },
   theme: {
@@ -3130,6 +3141,7 @@ export const zhTW: Messages = {
   insertCheck: {
     /** A paste the field never received: the card's sentence and the history's mark. */
     notWritten: "沒有寫進去",
+    notWrittenHint: "游標可能不在輸入框中",
     /** The history detail of a paste the check could not confirm (it counts as inserted). */
     unconfirmed: "未確認是否寫入",
     /** A failure without text whose recording is kept: the reason, then this. */

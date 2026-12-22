@@ -66,8 +66,8 @@ describe("I18nProvider", () => {
         </Dialog>
         <CommandPalette open items={[]} onClose={() => undefined} />
         <Pill state="armed" />
-        <Pill state="listening" levels={[0.2]} />
-        <Pill state="locked" levels={[0.2]} onStop={() => undefined} />
+        <Pill state="listening" />
+        <Pill state="locked" onStop={() => undefined} />
         <Pill state="error" onCopy={() => undefined} />
         <LiveCaption committed="" tail="" tier="failed" elapsed="00:01" engine="e" queueDepth={2} />
         <SafetyCodeView code={{ words: ["a", "b", "c", "d"], fingerprint: "AA" }} />

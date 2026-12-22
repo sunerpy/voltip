@@ -207,6 +207,17 @@ export const zhCN = {
        *  bare key did not say so). */
       escCancel: "取消",
       escCancelLabel: "按 Esc 取消这次录音",
+      /** The first few takes that a single press starts say how to end them; `{key}` is a keycap. */
+      keyHint: { stop: "再按 {key} 结束", cancel: "{key} 取消" },
+      /** Where the take's text goes, and what an answer is about. */
+      into: "写入 {app}",
+      aboutSelection: "针对选中的文字",
+      translateTo: "译为 {language}",
+      translateToNext: "点击改为 {language}",
+      /** A card in a word or two, in the capsule. */
+      finished: "已完成",
+      unfinished: "未完成",
+      replied: "已回答",
     },
   },
   theme: {
@@ -3142,6 +3153,8 @@ export const zhCN = {
   insertCheck: {
     /** A paste the field never received: the card's sentence and the history's mark. */
     notWritten: "没有写进去",
+    /** Under the text on that card, whose title says that it was not written. */
+    notWrittenHint: "光标可能不在输入框中",
     /** The history detail of a paste the check could not confirm (it counts as inserted). */
     unconfirmed: "未确认是否写入",
     /** A failure without text whose recording is kept: the reason, then this. */

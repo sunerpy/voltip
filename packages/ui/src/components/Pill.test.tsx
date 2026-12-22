@@ -1,21 +1,41 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { type DictationPhase, type HomeAnswer, homeAnswerCard } from "@voltip/shared";
+import {
+  type DictationPhase,
+  type HomeAnswer,
+  type OverlayStyle,
+  OVERLAY_SIZES,
+  defaultOverlayStyle,
+  homeAnswerCard,
+} from "@voltip/shared";
+import { LevelHistory } from "../wave/history";
 import {
   LIVE_CAPTION_MAX_CHARS,
   LiveCaption,
   PILL_CAPTIONS,
   PILL_DEFAULT_LABEL,
+  PILL_METRICS,
   PILL_STATES,
   Pill,
   clipLiveCaption,
   clipTail,
 } from "./Pill";
 
+/** The default look with some of it changed. */
+const looks = (style: Partial<OverlayStyle>): OverlayStyle => ({
+  ...defaultOverlayStyle(),
+  ...style,
+});
+/** The capsule's box as it is drawn: what must not change while a take runs. */
+const capsuleBox = () => {
+  const { width, height } = screen.getByTestId("pill-capsule").style;
+  return { width, height };
+};
+
 describe("Pill", () => {
   it("renders all eight states plus blocked, unfocusable", () => {
     for (const state of PILL_STATES) {
-      const { unmount } = render(<Pill state={state} levels={[0.2, 0.8]} />);
+      const { unmount } = render(<Pill state={state} history={new LevelHistory()} />);
       const pill = screen.getByRole("status");
       expect(pill).toHaveAttribute("data-state", state);
       expect(pill).toHaveAttribute("tabindex", "-1");
@@ -106,7 +126,8 @@ describe("Pill live preview (docs/dictation.md §11)", () => {
       <Pill state="listening" live={{ committed: "", current: "你好", tag: "预览 · 豆包语音" }} />,
     );
     expect(screen.getByTestId("pill-live-tag")).toHaveTextContent(/^预览 · 豆包语音$/);
-    expect(screen.getByTestId("pill-live")).toHaveTextContent(/你好\s*预览 · 豆包语音$/);
+    expect(screen.getByTestId("pill-live")).toHaveTextContent(/^你好$/);
+    expect(screen.getByTestId("pill-box")).toHaveTextContent(/你好.*预览 · 豆包语音/);
     rerender(
       <Pill state="listening" live={{ committed: "", current: "你好", tag: "预览 · 本地模型" }} />,
     );
@@ -125,13 +146,17 @@ describe("Pill live preview (docs/dictation.md §11)", () => {
       },
     );
     render(
-      <Pill state="listening" live={{ committed: long, current: "好", tag: "预览 · 本地模型" }} />,
+      <Pill
+        state="listening"
+        look={looks({ text: "line" })}
+        live={{ committed: long, current: "好", tag: "预览 · 本地模型" }}
+      />,
     );
     expect(screen.getByTestId("pill-live")).toHaveAttribute("data-clipped", "true");
     expect(screen.getByTestId("pill-live-tag")).toHaveTextContent(/^预览 · 本地模型$/);
   });
 
-  it("regression: listening draws a two-tone live caption above the waveform with a 预览 chip; the capsule grows to two rows", () => {
+  it("regression: listening draws a two-tone live caption in the box above the waveform with a 预览 tag; the capsule under it stays as it is", () => {
     const { rerender } = render(
       <Pill
         state="listening"
@@ -140,9 +165,13 @@ describe("Pill live preview (docs/dictation.md §11)", () => {
       />,
     );
     const pill = screen.getByRole("status");
-    expect(pill).toHaveClass("h-14");
-    expect(pill).not.toHaveClass("h-10");
+    const box = screen.getByTestId("pill-box");
+    const capsule = screen.getByTestId("pill-capsule");
+    expect(box.nextElementSibling).toBe(capsule);
+    expect(within(capsule).getByTestId("level-wave")).toBeInTheDocument();
+    const resting = capsuleBox();
     const line = screen.getByTestId("pill-live");
+    expect(box).toContainElement(line);
     expect(screen.getByTestId("pill-live-committed")).toHaveTextContent(
       "把 fetchUser 改成 async，",
     );
@@ -150,9 +179,10 @@ describe("Pill live preview (docs/dictation.md §11)", () => {
     expect(screen.getByTestId("pill-live-current")).toHaveTextContent("然后加上错误");
     expect(screen.getByTestId("pill-live-current")).toHaveClass("text-pill-muted");
     // CJK boundary: no space between the committed sentence and the current one.
-    expect(line).toHaveTextContent(/把 fetchUser 改成 async，然后加上错误\s*预览$/);
+    expect(line).toHaveTextContent(/把 fetchUser 改成 async，然后加上错误$/);
+    expect(box).toHaveTextContent(/然后加上错误.*预览/);
     expect(line).not.toHaveAttribute("data-clipped");
-    // The waveform row is still there beneath, with the timer counting.
+    // The clock and where the audio goes are still there.
     expect(pill).toHaveTextContent("00:03");
     expect(pill).toHaveTextContent("本地");
     // Latin boundary: one space between committed and current.
@@ -162,9 +192,9 @@ describe("Pill live preview (docs/dictation.md §11)", () => {
     rerender(<Pill state="listening" live={{ committed: "", current: "把这段" }} />);
     expect(screen.getByTestId("pill-live-committed")).toBeEmptyDOMElement();
     expect(screen.getByTestId("pill-live-current")).toHaveTextContent("把这段");
-    // Without a preview the capsule is the plain 40 px listening pill.
+    // Without a preview the capsule is the same one, and the box says no words.
     rerender(<Pill state="listening" readout="00:03" />);
-    expect(screen.getByRole("status")).toHaveClass("h-10");
+    expect(capsuleBox()).toEqual(resting);
     expect(screen.queryByTestId("pill-live")).toBeNull();
   });
 
@@ -180,7 +210,8 @@ describe("Pill live preview (docs/dictation.md §11)", () => {
       />,
     );
     const pill = screen.getByRole("status");
-    expect(pill).toHaveClass("h-14");
+    const resting = capsuleBox();
+    expect(screen.getByTestId("pill-box")).toContainElement(screen.getByTestId("pill-live-notice"));
     expect(screen.getByTestId("pill-live-notice")).toHaveTextContent(
       "窗口已切换，余下的文字录音结束后复制",
     );
@@ -193,8 +224,9 @@ describe("Pill live preview (docs/dictation.md §11)", () => {
     rerender(
       <Pill state="listening" readout="00:01" notice="实时识别中断，录音结束后补齐其余文字" />,
     );
-    expect(screen.getByRole("status")).toHaveClass("h-14");
+    expect(capsuleBox()).toEqual(resting);
     expect(screen.queryByTestId("pill-live")).toBeNull();
+    expect(screen.getByTestId("pill-box")).toContainElement(screen.getByTestId("pill-live-notice"));
     expect(screen.getByTestId("pill-live-notice")).toHaveTextContent(
       "实时识别中断，录音结束后补齐其余文字",
     );
@@ -202,15 +234,21 @@ describe("Pill live preview (docs/dictation.md §11)", () => {
     rerender(<Pill state="listening" live={{ committed: "你好，世界。", current: "今天" }} />);
     expect(screen.getByTestId("pill-live-tag")).toHaveTextContent("预览");
     rerender(<Pill state="listening" readout="00:01" />);
-    expect(screen.getByRole("status")).toHaveClass("h-10");
+    expect(capsuleBox()).toEqual(resting);
     expect(screen.queryByTestId("pill-live-notice")).toBeNull();
     rerender(<Pill state="processing" notice="实时识别中断，录音结束后补齐其余文字" />);
     expect(screen.queryByTestId("pill-live-notice")).toBeNull();
   });
 
-  it("regression: a long live caption keeps its tail — a leading ellipsis, at most 40 characters, the current sentence always visible", () => {
+  it("regression: on one line a long live caption keeps its tail — a leading ellipsis, at most 40 characters, the current sentence always visible", () => {
     const committed = "一二三四五六七八九十".repeat(4); // 40 chars
-    render(<Pill state="listening" live={{ committed, current: "正在说的这句" }} />);
+    render(
+      <Pill
+        state="listening"
+        look={looks({ text: "line" })}
+        live={{ committed, current: "正在说的这句" }}
+      />,
+    );
     const line = screen.getByTestId("pill-live");
     expect(line).toHaveAttribute("data-clipped", "true");
     const shown = screen.getByTestId("pill-live-committed").textContent ?? "";
@@ -271,7 +309,7 @@ describe("Pill live preview (docs/dictation.md §11)", () => {
     expect(screen.getByTestId("pill-live-committed")).toHaveTextContent("然后复用。");
     expect(screen.getByTestId("pill-live-committed")).not.toHaveClass("text-pill-muted");
     expect(screen.getByTestId("pill-live")).toHaveTextContent(
-      /^把这段逻辑抽成一个 helper，然后复用。最后\s*预览$/,
+      /^把这段逻辑抽成一个 helper，然后复用。最后$/,
     );
     // Nothing pasted yet: no injected span at all.
     rerender(<Pill state="listening" live={{ injected: "", committed: "a.", current: "b" }} />);
@@ -308,7 +346,7 @@ describe("Pill live preview (docs/dictation.md §11)", () => {
     );
   });
 
-  it("regression: waiting for the microphone parks the timer at 00:00 with a hint; processing shows the preview in place of the stage caption", () => {
+  it("regression: waiting for the microphone parks the timer at 00:00 with a hint; processing shows the preview under the stage", () => {
     const { rerender } = render(<Pill state="listening" readout="00:07" waiting />);
     expect(screen.getByRole("status")).toHaveTextContent("00:00");
     expect(screen.getByRole("status")).not.toHaveTextContent("00:07");
@@ -323,8 +361,8 @@ describe("Pill live preview (docs/dictation.md §11)", () => {
       "把 fetchUser 改成 async，然后加上错误",
     );
     expect(screen.getByTestId("pill-preview")).toHaveClass("text-pill-muted");
-    expect(screen.queryByText("识别中…")).toBeNull();
-    // An empty preview falls back to the caption; the final result never shows a preview.
+    expect(screen.getByText("识别中…")).toBeInTheDocument();
+    // An empty preview leaves the stage alone; the final result never shows a preview.
     rerender(<Pill state="processing" label="识别中…" preview="" />);
     expect(screen.getByText("识别中…")).toBeInTheDocument();
     expect(screen.queryByTestId("pill-preview")).toBeNull();
@@ -386,16 +424,16 @@ describe("Pill live preview (docs/dictation.md §11)", () => {
     expect(screen.queryByTestId("pill-progress")).toBeNull();
   });
 
-  it("regression: a voice edit leads the capsule with its kind tag in every state of a take and the resting and blocked capsules never show it (section 19)", () => {
-    const { container, rerender } = render(<Pill state="listening" mode="云端" tag="编辑" />);
+  it("regression: a voice edit leads the box with its kind tag in every state of a take and the resting and blocked capsules never show it (section 19)", () => {
+    const { rerender } = render(<Pill state="listening" mode="云端" tag="编辑" />);
     const tag = screen.getByTestId("pill-tag");
     expect(tag).toHaveTextContent("编辑");
-    expect(container.querySelector('[role="status"]')?.firstElementChild).toBe(tag);
-    // With the live caption the capsule has two rows; the tag still leads.
+    expect(screen.getByTestId("pill-head").firstElementChild).toBe(tag);
+    // The capsule's icon carries the same name.
+    expect(screen.getByRole("img", { name: "编辑" })).toBeInTheDocument();
+    // With the live caption under it the tag still leads.
     rerender(<Pill state="listening" tag="编辑" live={{ committed: "", current: "改得更正式" }} />);
-    expect(container.querySelector('[role="status"]')?.firstElementChild).toBe(
-      screen.getByTestId("pill-tag"),
-    );
+    expect(screen.getByTestId("pill-head").firstElementChild).toBe(screen.getByTestId("pill-tag"));
     for (const state of ["locked", "processing", "inserted", "error", "cancel-armed"] as const) {
       rerender(<Pill state={state} tag="编辑" />);
       expect(screen.getByTestId("pill-tag")).toHaveTextContent("编辑");
@@ -439,34 +477,48 @@ describe("LiveCaption", () => {
 });
 
 describe("Pill width", () => {
-  it("regression: the widest pill stays inside the 480 px overlay window; the waveform gives way", () => {
+  it("regression: the widest pill stays inside the 480 px overlay window; what can be cut gives way", () => {
     // Browser measurement 2026-09-29: a long scene name, the waiting hint and the Esc hint made the
     // listening pill 533 px wide, and the 480 px overlay window cut it off.
-    for (const state of ["listening", "locked", "processing"] as const) {
-      const { container, unmount } = render(
-        <Pill
-          state={state}
-          waiting={state === "listening"}
-          scene="代码评审与重构场景名称很长"
-          mode="云端"
-          source="电脑声音"
-          progress="已识别 120 段"
-          readout="1:02:03"
-        />,
-      );
-      const pill = container.querySelector('[role="status"]');
-      expect(pill?.className, `${state} pill`).toContain("max-w-[464px]");
-      const wave = container.querySelector('[role="img"][data-state]');
-      for (const cls of ["min-w-0", "shrink", "justify-end", "overflow-hidden"]) {
-        expect(wave?.className, `${state} waveform`).toContain(cls);
+    for (const size of OVERLAY_SIZES) {
+      for (const state of ["listening", "locked", "processing"] as const) {
+        const { container, unmount } = render(
+          <Pill
+            state={state}
+            look={looks({ size })}
+            waiting={state === "listening"}
+            scene="代码评审与重构场景名称很长"
+            mode="云端"
+            source="麦克风 + 系统音频"
+            target="写入 一个名字很长的应用程序"
+            progress="已识别 120 段"
+            readout="1:02:03"
+          />,
+        );
+        const pill = container.querySelector('[role="status"]');
+        expect(pill?.className, `${state} pill`).toContain("max-w-[464px]");
+        const box = screen.getByTestId("pill-box");
+        expect(Number.parseFloat(box.style.maxWidth), `${state} box`).toBeLessThanOrEqual(464);
+        expect(Number.parseFloat(screen.getByTestId("pill-capsule").style.width)).toBe(
+          PILL_METRICS[size].width,
+        );
+        for (const part of [
+          screen.getByTestId("pill-scene"),
+          state === "processing" ? undefined : screen.getByTitle("写入 一个名字很长的应用程序"),
+        ]) {
+          if (part === undefined) continue;
+          for (const cls of ["max-w-", "truncate"]) {
+            expect(part.className, `${state} ${part.textContent}`).toContain(cls);
+          }
+        }
+        unmount();
       }
-      unmount();
     }
   });
 });
 
 describe("Pill result card (docs/dictation.md §28)", () => {
-  it("draws the card's buttons in order after its sentence, then 关闭; the sentence gives way", async () => {
+  it("draws the card's buttons in order after its sentence, then 关闭; the sentence is read in full", async () => {
     const user = userEvent.setup();
     const paste = vi.fn();
     const copy = vi.fn();
@@ -476,7 +528,7 @@ describe("Pill result card (docs/dictation.md §28)", () => {
         <Pill
           state={state}
           label="没有写进去"
-          levels={[0.2, 0.8]}
+          history={new LevelHistory()}
           readout="剪贴板"
           via="VS Code"
           actions={[
@@ -493,11 +545,11 @@ describe("Pill result card (docs/dictation.md §28)", () => {
       await user.click(screen.getByRole("button", { name: "粘贴" }));
       await user.click(screen.getByRole("button", { name: "复制" }));
       await user.click(screen.getByRole("button", { name: "关闭" }));
-      // A card has no room for the inserted pill's flourishes; its sentence truncates instead.
-      expect(container.querySelector('[role="img"][data-state]')).toBeNull();
+      // A card has none of the inserted pill's flourishes; its sentence wraps instead of being cut.
+      expect(container.querySelector('[data-testid="level-wave"]')).toBeNull();
       expect(screen.queryByText("→ VS Code")).toBeNull();
       expect(screen.queryByText("剪贴板")).toBeNull();
-      expect(screen.getByTestId("pill-card-text").className).toContain("truncate");
+      expect(screen.getByTestId("pill-card-text").className).not.toContain("truncate");
       expect(screen.getByTestId("pill-card-text")).toHaveAttribute("title", "没有写进去");
       unmount();
     }
@@ -523,7 +575,7 @@ describe("Pill result card (docs/dictation.md §28)", () => {
     expect(screen.queryByTestId("pill-feedback")).toBeNull();
     expect(screen.getByTestId("pill-note")).toHaveTextContent("录音已保留");
     expect(screen.queryByRole("button", { name: "关闭" })).toBeNull();
-    rerender(<Pill state="inserted" label="已插入 9 字" readout="粘贴" levels={[0.2]} />);
+    rerender(<Pill state="inserted" label="已插入 9 字" readout="粘贴" />);
     expect(screen.getByText("粘贴")).toBeInTheDocument();
     expect(screen.queryByRole("button")).toBeNull();
   });
@@ -562,14 +614,14 @@ describe("Pill answer card (docs/dictation.md §36)", () => {
     );
   };
 
-  it("regression: plan item 10a — the command above, the sentence and the targets below, each cut to one line, the whole in the tooltip, two rows inside the 480 px window", async () => {
+  it("regression: the command above on one line, the sentence and the targets below in full, the whole in the tooltip, inside the 480 px window", async () => {
     const user = userEvent.setup();
     const dismiss = vi.fn();
     const { container } = render(
       <Pill
         state="inserted"
         tag="家居"
-        levels={[0.2, 0.8]}
+        history={new LevelHistory()}
         via="VS Code"
         readout="粘贴"
         answer={{
@@ -582,28 +634,30 @@ describe("Pill answer card (docs/dictation.md §36)", () => {
       />,
     );
     const pill = screen.getByRole("status");
-    expect(pill.className).toContain("h-14");
     expect(pill.className).toContain("max-w-[464px]");
-    expect(pill.className).toContain("border-accent");
-    // The kind tag leads, then the check, the two rows and ×.
-    expect(pill.firstElementChild).toBe(screen.getByTestId("pill-tag"));
+    expect(pill).toHaveAttribute("data-tone", "take");
+    // The kind tag leads the box, the two rows follow; the capsule has the check and ×.
+    expect(screen.getByTestId("pill-box").firstElementChild).toContainElement(
+      screen.getByTestId("pill-tag"),
+    );
     expect(screen.getByTestId("pill-tag")).toHaveTextContent("家居");
     expect(container.querySelector('[data-icon="check"]')).not.toBeNull();
     const command = screen.getByTestId("pill-answer-command");
     expect(command).toHaveTextContent("打开客厅灯");
-    for (const cls of ["min-w-0", "truncate", "text-pill-muted", "text-[12px]"])
+    for (const cls of ["min-w-0", "truncate", "text-pill-muted"])
       expect(command.className).toContain(cls);
     const line = screen.getByTestId("pill-answer-line");
     expect(line).toHaveTextContent("已打开客厅的灯 · 成功：客厅、吸顶灯、灯带");
-    for (const cls of ["min-w-0", "truncate"]) expect(line.className).toContain(cls);
+    // A long sentence wraps, and scrolls once the window has no more room.
+    for (const cls of ["min-w-0", "overflow-y-auto"]) expect(line.className).toContain(cls);
     expect(screen.getByTestId("pill-answer-targets").className).toContain("text-pill-muted");
     expect(screen.getByTestId("pill-answer")).toHaveAttribute(
       "title",
       "打开客厅灯\n已打开客厅的灯\n成功：客厅、吸顶灯、灯带",
     );
     expect(screen.getByTestId("pill-answer").className).toContain("min-w-0");
-    // No room for the inserted pill's flourishes; nothing else answers.
-    expect(container.querySelector('[role="img"][data-state]')).toBeNull();
+    // None of the inserted pill's flourishes; nothing else answers.
+    expect(container.querySelector('[data-testid="level-wave"]')).toBeNull();
     expect(screen.queryByText("→ VS Code")).toBeNull();
     expect(screen.queryByText("粘贴")).toBeNull();
     expect(screen.queryByTestId("pill-card-text")).toBeNull();
@@ -612,7 +666,7 @@ describe("Pill answer card (docs/dictation.md §36)", () => {
     expect(dismiss).toHaveBeenCalledTimes(1);
   });
 
-  it("every case of plan item 10a: all done, none done, some done, no sentence, no targets, a corrected command, more than three names", () => {
+  it("every kind of answer: all done, none done, some done, no sentence, no targets, a corrected command, more than three names", () => {
     const cases: [Extract<DictationPhase, { phase: "answered" }>, string, string, string][] = [
       [
         answered({ speech: "已打开", success: ["客厅", "吸顶灯", "灯带"].map(target) }),
@@ -680,7 +734,7 @@ describe("Pill answer card (docs/dictation.md §36)", () => {
     const { container, unmount } = renderCard(
       answered({ kind: { type: "error", code: "no_valid_targets" }, speech: "没有找到书房灯" }),
     );
-    expect(screen.getByRole("status").className).toContain("border-danger");
+    expect(screen.getByRole("status")).toHaveAttribute("data-tone", "warn");
     expect(container.querySelector('[data-icon="alert"]')).not.toBeNull();
     expect(screen.queryByTestId("pill-error-text")).toBeNull();
     unmount();
@@ -701,7 +755,7 @@ describe("Pill answer card (docs/dictation.md §36)", () => {
     const answer = { command: "打开客厅灯", speech: "已打开", title: "打开客厅灯\n已打开" };
     const { rerender } = render(<Pill state="processing" answer={answer} />);
     expect(screen.queryByTestId("pill-answer")).toBeNull();
-    expect(screen.getByRole("status").className).toContain("h-10");
+    expect(screen.getByTestId("pill-flow")).toBeInTheDocument();
     rerender(<Pill state="inserted" answer={answer} />);
     expect(screen.getByTestId("pill-answer")).toBeInTheDocument();
     expect(screen.queryByRole("button")).toBeNull();

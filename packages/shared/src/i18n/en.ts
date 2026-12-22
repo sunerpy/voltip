@@ -200,6 +200,14 @@ export const en: Messages = {
       scene: "Scene: {name}",
       escCancel: "Cancel",
       escCancelLabel: "Press Esc to cancel this recording",
+      keyHint: { stop: "Press {key} again to finish", cancel: "{key} to cancel" },
+      into: "Into {app}",
+      aboutSelection: "About the selected text",
+      translateTo: "Into {language}",
+      translateToNext: "Click for {language}",
+      finished: "Done",
+      unfinished: "Not done",
+      replied: "Answered",
     },
   },
   theme: {
@@ -3128,6 +3136,7 @@ export const en: Messages = {
   insertCheck: {
     /** A paste the field never received: the card's sentence and the history's mark. */
     notWritten: "Not written",
+    notWrittenHint: "The cursor may not be in a text field",
     /** The history detail of a paste the check could not confirm (it counts as inserted). */
     unconfirmed: "Not confirmed as written",
     /** A failure without text whose recording is kept: the reason, then this. */

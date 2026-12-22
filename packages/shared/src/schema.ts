@@ -756,6 +756,18 @@ export const overlayExtentSchema = z.object({
 });
 export type OverlayExtent = z.infer<typeof overlayExtentSchema>;
 
+/** A part of the pill's page that takes clicks (§39.10), in CSS pixels from its top-left. A click
+ *  anywhere else in the window goes to what is behind it. */
+export const overlayAreaSchema = z.object({
+  x: z.number(),
+  y: z.number(),
+  width: z.number().nonnegative(),
+  height: z.number().nonnegative(),
+});
+export type OverlayArea = z.infer<typeof overlayAreaSchema>;
+/** More parts than the pill has; the shell refuses a longer list. */
+export const OVERLAY_AREAS_MAX = 8;
+
 /** The lone-key trigger's keys (`voltip_platform::solo_key::SoloKey`, docs/dictation.md §13.1), in
  *  the order the settings page lists them. `fn` exists only on macOS. */
 export const SOLO_KEYS = [

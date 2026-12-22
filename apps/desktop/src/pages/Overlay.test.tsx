@@ -1,13 +1,17 @@
 import {
   defaultEngineSettings,
+  defaultOverlayStyle,
   joinLiveText,
   livePreviewText,
   type DictationPhase,
   type DictationStatus,
   type HomeAnswer,
   type HotkeyEdgeArgs,
+  type HotkeyStatus,
   type LearnNotice,
   type PasteOutcome,
+  type Settings,
+  createTranslator,
 } from "@voltip/shared";
 import {
   MOCK_ASR_MS,
@@ -36,13 +40,17 @@ import {
   doneLabelKey,
   isOverlayWindowState,
   isPillState,
+  pillKindFor,
   pillLiveCaption,
   pillLiveNotice,
   pillStateFor,
   resultCardFor,
   resultCardText,
   stageStart,
+  takeLanguage,
+  takeTarget,
 } from "./Overlay";
+import { PRESS_HINT_STORAGE_KEY, stopKeyCaps } from "../features/overlay/usePressHint";
 import { SWITCH_NOTICE_MS } from "../features/overlay/useSwitchRefusal";
 import { fakeLevels } from "./OverlaySheet";
 
@@ -78,7 +86,7 @@ describe("Overlay page", () => {
     // Bridge & MCP is being removed: nothing on the sheet names it.
     expect(page.textContent).not.toMatch(/Bridge|MCP/);
     // The processing pill names the preset, as the overlay does while AI polish runs (§21).
-    const processing = page.querySelector<HTMLElement>('[data-state="processing"].rounded-pill');
+    const processing = page.querySelector<HTMLElement>('[role="status"][data-state="processing"]');
     expect(processing?.textContent).toContain("校对");
     expect(processing?.textContent).not.toContain("AI 润色");
   });
@@ -89,10 +97,10 @@ describe("Overlay page", () => {
     expect(win).toHaveClass(
       "flex",
       "h-full",
-      "items-start",
-      "justify-center",
+      "flex-col",
+      "items-center",
+      "justify-end",
       "bg-transparent",
-      "pt-2",
     );
     expect(win.children).toHaveLength(1);
     expect(win.firstElementChild).toHaveAttribute("data-state", "inserted");
@@ -162,8 +170,9 @@ describe("Overlay page", () => {
     vi.useRealTimers();
   });
 
-  // 2026-10-11: in 澄空 the sheet drew its pills, caption and toasts in the page's light theme
-  // (dim caption text, white toasts) while the real pill window and toasts use 夜空.
+  // 2026-10-11: in 澄空 the sheet drew its caption and toasts in the page's light theme (dim
+  // caption text, white toasts) while the real ones use 夜空. The pill follows the page's theme, or
+  // the light or dark one of its pair (docs/dictation.md §39.6).
   it("regression: the spec sheet draws its pills, caption and toasts in the theme the real ones float in", async () => {
     const themeOf = (el: Element) => el.closest("[data-theme]")?.getAttribute("data-theme");
     const { unmount } = renderApp({ path: "/overlay" });
@@ -172,17 +181,28 @@ describe("Overlay page", () => {
     const pills = screen.getAllByRole("status").filter((el) => el.hasAttribute("data-state"));
     // The eight states, the result card (docs/dictation.md §28) and the four answer cards (§36).
     expect(pills).toHaveLength(13);
-    for (const pill of pills) expect(themeOf(pill)).toBe("glass_dark");
+    for (const pill of pills) expect(themeOf(pill)).toBe("glass");
     expect(themeOf(screen.getByText("预览"))).toBe("glass_dark");
-    expect(themeOf(screen.getByText("已取消 · 录音已丢弃"))).toBe("glass_dark");
+    expect(themeOf(screen.getByText(/^主题已/))).toBe("glass_dark");
     // The fallback card is part of the page, not a floating window.
     expect(themeOf(screen.getByText("文字没有送进目标窗口"))).toBe("glass");
     unmount();
+    // With a dark ground chosen for it the pill is in the dark theme of the pair.
+    const dark = renderApp({
+      path: "/overlay",
+      mock: { settings: { overlay_style: { ...defaultOverlayStyle(), surface: "dark" } } },
+    });
+    await screen.findByTestId("page-overlay");
+    await waitFor(() => {
+      const drawn = screen.getAllByRole("status").filter((el) => el.hasAttribute("data-state"));
+      expect(drawn.map(themeOf)).toEqual(drawn.map(() => "glass_dark"));
+    });
+    dark.unmount();
     // A classic theme floats in itself.
     renderApp({ path: "/overlay", mock: { settings: { theme: "light" } } });
     await screen.findByTestId("page-overlay");
     await waitFor(() => {
-      expect(themeOf(screen.getByText("已取消 · 录音已丢弃"))).toBe("light");
+      expect(themeOf(screen.getByText(/^主题已/))).toBe("light");
     });
   });
 
@@ -201,7 +221,9 @@ describe("Overlay page", () => {
     await act(async () => {
       await backend.invoke("dictation_start");
     });
-    await user.click(screen.getByRole("button", { name: "结束录音" }));
+    const locked = document.querySelector<HTMLElement>('[role="status"][data-state="locked"]');
+    if (locked === null) throw new Error("no locked pill");
+    await user.click(within(locked).getByRole("button", { name: "结束录音" }));
     await waitFor(() => {
       expect(backend.peek().dictation.phase.phase).toBe("processing");
     });
@@ -536,8 +558,8 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
       const pill = await screen.findByRole("status");
       expect(pill).toHaveAttribute("data-state", "listening");
       expect(screen.getByTestId("overlay-window")).toHaveAttribute("data-session", "1");
-      // Over 澄空 (a new install's theme) the pill is dark glass (board 02).
-      expect(screen.getByTestId("overlay-window")).toHaveAttribute("data-theme", "glass_dark");
+      // The pill is in the app's own theme (docs/dictation.md §39.6): 澄空 on a new install.
+      expect(screen.getByTestId("overlay-window")).toHaveAttribute("data-theme", "glass");
       // Before the device delivered samples: the timer is parked and the hint says so (§11).
       expect(pill).toHaveTextContent("00:00");
       expect(pill).toHaveTextContent("等待麦克风");
@@ -738,11 +760,12 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
     }
   });
 
-  it("regression: with live preview ready the pill shows the two-tone caption and the 预览 chip while listening, the preview in place of 转写中… while processing, and nothing extra when degraded", async () => {
+  it("regression: with live preview ready the pill shows the two-tone caption and the 预览 tag while listening, the preview under 识别中… while processing, and nothing extra when degraded", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       const backend = new MockBackend({
         now: () => Date.now(),
+        settings: { overlay_style: { ...defaultOverlayStyle(), text: "line" } },
         models: {
           [MOCK_STREAMING_MODEL_ID]: {
             kind: "installed",
@@ -763,15 +786,18 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
       await act(async () => {
         await vi.advanceTimersByTimeAsync(MOCK_MIC_READY_MS + MOCK_LIVE_STEP_MS * 2 + 10);
       });
-      // Two partials in: only the current sentence, dimmed, plus the chip; the capsule is two rows.
+      // Two partials in: only the current sentence, dimmed, and the tag, in the box; the capsule
+      // keeps its place and size.
+      const capsule = screen.getByTestId("pill-capsule");
+      const resting = { width: capsule.style.width, height: capsule.style.height };
       const second = MOCK_LIVE_SCRIPT[1];
       if (!second) throw new Error("script");
       const pill = screen.getByRole("status");
       expect(pill).toHaveAttribute("data-state", "listening");
-      expect(pill).toHaveClass("h-14");
+      expect(screen.getByTestId("pill-box")).toContainElement(screen.getByTestId("pill-live"));
       expect(screen.getByTestId("pill-live-committed")).toBeEmptyDOMElement();
       expect(screen.getByTestId("pill-live-current")).toHaveTextContent(second.current);
-      expect(screen.getByTestId("pill-live")).toHaveTextContent("预览");
+      expect(screen.getByTestId("pill-box")).toHaveTextContent("预览");
       // docs/dictation.md section 11.10: the tag names whose words they are.
       expect(screen.getByTestId("pill-live-tag")).toHaveTextContent(/^预览 · 本地模型$/);
       expect(screen.queryByTestId("pill-waiting")).toBeNull();
@@ -782,8 +808,8 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
       const last = MOCK_LIVE_SCRIPT.at(-1);
       const committed = last?.committed[0]?.text;
       if (!last || committed === undefined) throw new Error("script");
-      // 41 characters in total: the caption is clipped to its tail with a leading ellipsis, so the
-      // words being spoken stay visible.
+      // 41 characters in total: on one line the caption is clipped to its tail with a leading
+      // ellipsis, so the words being spoken stay visible.
       expect(screen.getByTestId("pill-live")).toHaveAttribute("data-clipped", "true");
       expect(screen.getByTestId("pill-live-committed")).toHaveTextContent(
         new RegExp(`^…${committed.slice(1)}$`),
@@ -795,21 +821,22 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
       });
       expect(screen.getByRole("status")).not.toHaveTextContent(/overrun|中断|stopped/);
       expect(screen.getByTestId("pill-live-current")).toHaveTextContent(last.current);
-      // Stop: the preview replaces 转写中… until the final text; the refine stage keeps it.
+      // Stop: the preview stays under the stage until the final text; the refine stage keeps it.
       await act(async () => {
         await backend.invoke("dictation_stop");
       });
       expect(screen.getByRole("status")).toHaveAttribute("data-state", "processing");
-      expect(screen.getByRole("status")).toHaveClass("h-10");
+      const { width, height } = screen.getByTestId("pill-capsule").style;
+      expect({ width, height }).toEqual(resting);
       expect(screen.getByTestId("pill-preview")).toHaveTextContent(clipTail(livePreviewText(last)));
       expect(screen.getByTestId("pill-preview")).toHaveClass("text-pill-muted");
-      expect(screen.queryByText("识别中…")).toBeNull();
+      expect(screen.getByText("识别中…")).toBeInTheDocument();
       await act(async () => {
         await vi.advanceTimersByTimeAsync(MOCK_ASR_MS);
       });
       expect(screen.getByTestId("pill-preview")).toBeInTheDocument();
       expect(screen.getByRole("status")).toHaveTextContent("校对");
-      expect(screen.queryByText("润色中…")).toBeNull();
+      expect(screen.getByText("润色中…")).toBeInTheDocument();
       await act(async () => {
         await vi.advanceTimersByTimeAsync(MOCK_REFINE_MS);
       });
@@ -930,6 +957,7 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
           activation: "hold_or_toggle",
           hold_threshold_ms: 300,
           engines: { ...defaultEngineSettings(), output_mode: "live_inject" },
+          overlay_style: { ...defaultOverlayStyle(), text: "line" },
         },
         models: {
           [MOCK_STREAMING_MODEL_ID]: {
@@ -942,7 +970,7 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
       expect(backend.peek().engines.effective_output_mode).toBe("live_inject");
       renderApp({ path: "/overlay?state=live", backend });
       await screen.findByTestId("overlay-window");
-      // Short press: the take starts and locks; the pill swaps the lamp for the lock mark.
+      // Short press: the take starts and locks; the pill swaps the icon for the lock mark.
       await act(async () => {
         await backend.invoke("hotkey_edge", { pressed: true });
       });
@@ -1022,7 +1050,7 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
         await backend.invoke("hotkey_edge", { pressed: false });
       });
       expect(screen.getByTestId("pill-lock")).toBeInTheDocument();
-      expect(screen.getByRole("status")).toHaveClass("h-10");
+      expect(screen.queryByTestId("pill-live")).toBeNull();
     } finally {
       vi.useRealTimers();
     }
@@ -1544,6 +1572,187 @@ describe("Overlay translation and question (docs/dictation.md §39)", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("Overlay · the pill's look (docs/dictation.md §39.6)", () => {
+  const live = async (options: ConstructorParameters<typeof MockBackend>[0] = {}) => {
+    const backend = new MockBackend({ now: () => Date.now(), ...options });
+    renderApp({ path: "/overlay?state=live", backend });
+    await screen.findByTestId("overlay-window");
+    return backend;
+  };
+  const start = async (backend: MockBackend, purpose: "dictation" | "translate" = "dictation") => {
+    await act(async () => {
+      await backend.invoke("hotkey_edge", { pressed: true, source: "cli", purpose });
+    });
+    expect(screen.getByRole("status")).toHaveAttribute("data-state", "listening");
+  };
+
+  it("draws the take in the chosen form, size and colours, on the ground chosen for it", async () => {
+    const backend = await live({
+      settings: {
+        overlay_style: {
+          ...defaultOverlayStyle(),
+          layout: "panel",
+          size: "large",
+          wave: "echo",
+          surface: "dark",
+        },
+      },
+    });
+    await start(backend);
+    const pill = screen.getByRole("status");
+    expect(pill).toHaveAttribute("data-layout", "panel");
+    expect(pill).toHaveAttribute("data-size", "large");
+    expect(screen.getByTestId("overlay-window")).toHaveAttribute("data-theme", "glass_dark");
+    await waitFor(() => {
+      expect(screen.getByTestId("level-wave")).toHaveAttribute("data-wave", "echo");
+    });
+    expect(screen.getByTestId("level-wave")).toHaveAttribute("data-active");
+    // A change in the settings reaches the pill that is on screen.
+    await act(async () => {
+      await backend.invoke("settings_set_overlay_style", {
+        style: { ...defaultOverlayStyle(), layout: "minimal" },
+      });
+    });
+    expect(screen.getByRole("status")).toHaveAttribute("data-layout", "minimal");
+    expect(screen.queryByTestId("pill-box")).toBeNull();
+    expect(screen.getByTestId("overlay-window")).toHaveAttribute("data-theme", "glass");
+  });
+
+  it("a new install and an older settings file have the capsule with a box over it", async () => {
+    const backend = await live();
+    expect(backend.peek().settings.overlay_style).toBeUndefined();
+    // The window that waits has room for the box; with the capsule alone it needs none.
+    expect(backend.overlayResizes).toEqual([280]);
+    await start(backend);
+    expect(screen.getByRole("status")).toHaveAttribute("data-layout", "split");
+    expect(screen.getByTestId("pill-box")).toBeInTheDocument();
+    expect(backend.overlayAreas).toHaveLength(2);
+  });
+
+  it("the capsule's ✓ ends the take and its × gives it up", async () => {
+    const user = userEvent.setup();
+    const backend = await live();
+    await start(backend);
+    await user.click(screen.getByRole("button", { name: "结束录音" }));
+    await waitFor(() => {
+      expect(screen.getByRole("status")).toHaveAttribute("data-state", "processing");
+    });
+    await user.click(screen.getByRole("button", { name: "按 Esc 取消这次录音" }));
+    expect(backend.peek().dictation.phase.phase).toBe("cancelled");
+    expect(screen.getByRole("status")).toHaveAttribute("data-state", "cancel-armed");
+  });
+
+  it("a translation says the language it goes into, and a press takes the next one of the list while it records", async () => {
+    const user = userEvent.setup();
+    const backend = await live({
+      settings: { translate_targets: ["en", "ja"], translate_target: "en" },
+    });
+    await start(backend, "translate");
+    const language = screen.getByRole("button", { name: "译为 English" });
+    expect(language).toHaveAttribute("title", "点击改为 日本語");
+    await user.click(language);
+    await waitFor(() => {
+      expect(backend.peek().settings.translate_target).toBe("ja");
+    });
+    expect(screen.getByRole("button", { name: "译为 日本語" })).toBeInTheDocument();
+    expect(backend.peek().dictation.phase.phase).toBe("listening");
+  });
+
+  it("the first takes a single press started say how to end them: five on this computer, and none that is held", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const backend = await live({
+        settings: { activation: "toggle", solo_key: "right_alt" },
+      });
+      const take = async () => {
+        await start(backend);
+        const hint = screen.queryByTestId("pill-key-hint")?.textContent;
+        await act(async () => {
+          await backend.invoke("dictation_cancel");
+          await vi.advanceTimersByTimeAsync(5000);
+        });
+        return hint;
+      };
+      const said = [];
+      for (let i = 0; i < 7; i += 1) said.push(await take());
+      expect(said.map((hint) => hint !== undefined)).toEqual([
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+      ]);
+      expect(said[0]).toMatch(/再按右 Alt结束.*Esc取消/);
+      // Counted once a take, and kept: after a restart there is none left to say.
+      expect(window.localStorage.getItem(PRESS_HINT_STORAGE_KEY)).toBe("6");
+      window.localStorage.clear();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a take that is held to talk says nothing of a second press", async () => {
+    const backend = await live({ settings: { activation: "hold" } });
+    await start(backend);
+    expect(screen.queryByTestId("pill-key-hint")).toBeNull();
+    expect(window.localStorage.getItem(PRESS_HINT_STORAGE_KEY)).toBeNull();
+  });
+
+  it("the key that ends a take is the lone key while it is watched, else the chord, and none that does not work", () => {
+    const { t } = createTranslator("zh-CN");
+    const state = new MockBackend().peek();
+    const caps = (settings: Partial<Settings>, hotkey: Partial<HotkeyStatus> = {}) =>
+      stopKeyCaps(
+        {
+          ...state,
+          settings: { ...state.settings, hotkey: "Ctrl+Alt+Space", ...settings },
+          hotkey: { pressed: false, backend: "x11", ...hotkey },
+        },
+        t,
+      );
+    expect(caps({ solo_key: "right_ctrl" })).toEqual(["右 Ctrl"]);
+    expect(caps({ solo_key: "right_ctrl" }, { solo_error: "no hook" })).toEqual([
+      "Ctrl",
+      "Alt",
+      "Space",
+    ]);
+    expect(caps({ solo_key: null })).toEqual(["Ctrl", "Alt", "Space"]);
+    expect(caps({ solo_key: null }, { error: "taken" })).toBeUndefined();
+  });
+
+  it("says where the text goes by the application's name, and what a question is about", () => {
+    const { t } = createTranslator("zh-CN");
+    const status = (extra: Partial<DictationStatus>): DictationStatus => ({
+      session: 1,
+      phase: { phase: "idle" },
+      kind: "dictation",
+      ...extra,
+    });
+    const context = { app: { id: "word.exe", name: "Word" } };
+    expect(takeTarget(status({ context }), t)).toBe("写入 Word");
+    expect(takeTarget(status({ context: { app: { id: "word.exe", name: "" } } }), t)).toBe(
+      "写入 word.exe",
+    );
+    expect(takeTarget(status({ context, kind: "home" }), t)).toBeUndefined();
+    expect(takeTarget(status({ context, kind: "ask" }), t)).toBeUndefined();
+    expect(takeTarget(status({ context, kind: "ask", has_selection: true }), t)).toBe(
+      "针对选中的文字",
+    );
+    expect(takeTarget(status({}), t)).toBeUndefined();
+    expect(pillKindFor(status({ remote: "Pixel 8" }))).toBe("phone");
+    expect(pillKindFor(status({ kind: "ask" }))).toBe("ask");
+    // One language, or one that is no longer in the list: nothing to change to, or the first.
+    expect(takeLanguage({ translate_target: "en", translate_targets: ["en"] }, t).next).toBe(
+      undefined,
+    );
+    expect(takeLanguage({ translate_target: "fr", translate_targets: ["en", "ja"] }, t).next).toBe(
+      "en",
+    );
   });
 });
 
@@ -2186,7 +2395,8 @@ describe("Overlay · dragging the pill (docs/dictation.md section 38)", () => {
       await backend.invoke("dictation_start");
       backend.simulateDictationFailed("粘贴超时", "kept text");
     });
-    const pill = await screen.findByRole("status");
+    // The pill's own surface: what is around it in the window is not the pill.
+    const pill = await screen.findByTestId("pill-capsule");
     return { backend, pill, root: screen.getByTestId("overlay-drag") };
   }
   /** The pointer at `x`, `y` on the screen, over a page whose top-left is at 60,80 on it. */
@@ -2284,10 +2494,12 @@ describe("Overlay · dragging the pill (docs/dictation.md section 38)", () => {
       fireEvent.pointerMove(button, at(160, 100));
       fireEvent.pointerUp(button, at(160, 100));
     }
-    const window = screen.getByTestId("overlay-window");
-    fireEvent.pointerDown(window, at(5, 5));
-    fireEvent.pointerMove(window, at(60, 5));
-    fireEvent.pointerUp(window, at(60, 5));
+    // Around the pill, and in the gap between its capsule and its box.
+    for (const around of [screen.getByTestId("overlay-window"), screen.getByRole("status")]) {
+      fireEvent.pointerDown(around, at(5, 5));
+      fireEvent.pointerMove(around, at(60, 5));
+      fireEvent.pointerUp(around, at(60, 5));
+    }
     fireEvent.pointerDown(pill, { ...at(100, 100), button: 2 });
     fireEvent.pointerMove(pill, at(160, 100));
     fireEvent.pointerUp(pill, at(160, 100));

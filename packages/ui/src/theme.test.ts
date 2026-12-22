@@ -11,6 +11,7 @@ import {
   applyTheme,
   clampGlassTransparency,
   floatingTheme,
+  overlayTheme,
   glassFactor,
   isAccentId,
   isDarkTheme,
@@ -640,6 +641,34 @@ describe("theme helpers", () => {
       "dark",
       "warm",
       "graphite",
+    ]);
+  });
+
+  it("draws the pill in the page's own theme, or in the light or dark one of its pair", () => {
+    expect(THEME_IDS.map((theme) => overlayTheme(theme, "auto"))).toEqual([...THEME_IDS]);
+    expect(THEME_IDS.map((theme) => overlayTheme(theme, "dark"))).toEqual([
+      "glass_dark",
+      "glass_dark",
+      "dusk",
+      "dusk",
+      "deepsea",
+      "deepsea",
+      "dark",
+      "dark",
+      "dark",
+      "graphite",
+    ]);
+    expect(THEME_IDS.map((theme) => overlayTheme(theme, "light"))).toEqual([
+      "glass",
+      "glass",
+      "dawn",
+      "dawn",
+      "mint",
+      "mint",
+      "light",
+      "light",
+      "warm",
+      "light",
     ]);
   });
 

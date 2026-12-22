@@ -1,0 +1,372 @@
+import { act, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import {
+  OVERLAY_LAYOUTS,
+  OVERLAY_SIZES,
+  type OverlayStyle,
+  defaultOverlayStyle,
+} from "@voltip/shared";
+import { LevelHistory } from "../wave/history";
+import { PILL_METRICS, Pill, type PillKind, type PillProps } from "./Pill";
+import { takeHues, waveColorOf } from "./pill/look";
+
+const looks = (style: Partial<OverlayStyle>): OverlayStyle => ({
+  ...defaultOverlayStyle(),
+  ...style,
+});
+const live = { committed: "你好，世界。", current: "今天" };
+const card: PillProps = {
+  state: "error",
+  title: "没有写进去",
+  body: "你好，世界。",
+  label: "光标可能不在输入框中",
+  actions: [{ label: "粘贴", primary: true, onClick: () => undefined }],
+  onDismiss: () => undefined,
+};
+const buttons = () =>
+  screen.getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent);
+
+describe("the pill's forms (docs/dictation.md §39.6)", () => {
+  it("split: a capsule that keeps its size through a take, and a box over it, or under it at the top of the screen", () => {
+    const { rerender } = render(<Pill state="listening" live={live} />);
+    const root = screen.getByRole("status");
+    const parts = () => [...root.children].map((part) => part.getAttribute("data-testid"));
+    expect(root).toHaveAttribute("data-layout", "split");
+    expect(parts()).toEqual(["pill-box", "pill-capsule"]);
+    const size = () => {
+      const { width, height } = screen.getByTestId("pill-capsule").style;
+      return `${width} × ${height}`;
+    };
+    expect(size()).toBe("208px × 44px");
+    // Every step of a take, with and without words: nothing in the capsule moves.
+    for (const props of [
+      { state: "listening", waiting: true },
+      { state: "listening" },
+      { state: "locked" },
+      { state: "processing", preview: "你好" },
+      { state: "processing", polishing: true },
+    ] satisfies PillProps[]) {
+      rerender(<Pill {...props} />);
+      expect({ props, size: size() }).toEqual({ props, size: "208px × 44px" });
+    }
+    rerender(<Pill state="listening" live={live} grows="down" />);
+    expect(parts()).toEqual(["pill-capsule", "pill-box"]);
+    // Both are the pill; the gap between them is not.
+    expect(root.querySelectorAll("[data-pill-surface]")).toHaveLength(2);
+    expect(root).not.toHaveAttribute("data-pill-surface");
+  });
+
+  it("panel: the words and the waveform on one surface, and a card with its × in the first row", async () => {
+    const user = userEvent.setup();
+    const dismiss = vi.fn();
+    const look = looks({ layout: "panel" });
+    const { rerender } = render(<Pill state="listening" live={live} look={look} />);
+    const panel = screen.getByTestId("pill-panel");
+    expect(panel).toContainElement(screen.getByTestId("pill-live"));
+    expect(panel).toContainElement(screen.getByTestId("level-wave"));
+    expect(document.querySelectorAll("[data-pill-surface]")).toHaveLength(1);
+    rerender(<Pill {...card} look={look} onDismiss={dismiss} />);
+    expect(screen.queryByTestId("pill-capsule")).toBeNull();
+    expect(screen.getByTestId("pill-head")).toHaveTextContent("没有写进去");
+    expect(screen.getByTestId("pill-card-body")).toHaveTextContent("你好，世界。");
+    expect(buttons()).toEqual(["粘贴", "关闭"]);
+    await user.click(screen.getByRole("button", { name: "关闭" }));
+    expect(dismiss).toHaveBeenCalledTimes(1);
+    // A result in a line has nothing to put over it: the capsule alone.
+    rerender(<Pill state="inserted" label="已插入 9 字" look={look} />);
+    expect(screen.queryByTestId("pill-panel")).toBeNull();
+    expect(screen.getByTestId("pill-capsule")).toHaveTextContent("已插入 9 字");
+  });
+
+  it("minimal: the capsule alone, what the box would say in its tooltip, and a box only for what must be read", () => {
+    const look = looks({ layout: "minimal" });
+    const take: PillProps = {
+      state: "listening",
+      look,
+      live,
+      tag: "编辑",
+      readout: "00:07",
+      source: "麦克风",
+      mode: "云端",
+      scene: "写代码",
+      progress: "已识别 12 段",
+    };
+    const { rerender } = render(<Pill {...take} />);
+    expect(screen.queryByTestId("pill-box")).toBeNull();
+    expect(screen.queryByTestId("pill-live")).toBeNull();
+    expect(screen.getByTestId("pill-capsule")).toHaveAttribute(
+      "title",
+      "编辑 · 00:07 · 已识别 12 段 · 麦克风 · 云端 · 写代码",
+    );
+    rerender(<Pill {...take} notice="窗口已切换，余下的文字录音结束后复制" />);
+    expect(screen.getByTestId("pill-box")).toHaveTextContent(
+      /^窗口已切换，余下的文字录音结束后复制$/,
+    );
+    rerender(<Pill {...take} live={undefined} stopKey={["右 Alt"]} />);
+    expect(screen.getByTestId("pill-box")).toContainElement(screen.getByTestId("pill-key-hint"));
+    rerender(<Pill state="processing" look={look} label="识别中…" preview="你好" />);
+    expect(screen.queryByTestId("pill-box")).toBeNull();
+    expect(screen.getByTestId("pill-flow")).toBeInTheDocument();
+    // A card asks for a decision, so it is there in full.
+    rerender(<Pill {...card} look={look} />);
+    expect(screen.getByTestId("pill-card-body")).toHaveTextContent("你好，世界。");
+    expect(buttons()).toEqual(["粘贴", "关闭"]);
+  });
+
+  it("every form in every size: the capsule's measures, a box inside the window, and the type of the size whatever the page's is", () => {
+    for (const layout of OVERLAY_LAYOUTS) {
+      for (const size of OVERLAY_SIZES) {
+        const metrics = PILL_METRICS[size];
+        const { unmount } = render(
+          <Pill state="listening" live={live} look={looks({ layout, size })} />,
+        );
+        const root = screen.getByRole("status");
+        expect(root).toHaveAttribute("data-size", size);
+        expect(root.style.getPropertyValue("--type-scale")).toBe(String(metrics.scale));
+        expect(screen.getByTestId("pill-capsule").style.height).toBe(`${metrics.height}px`);
+        expect(screen.getByTestId("pill-capsule").style.width).toBe(
+          layout === "panel" ? "100%" : `${metrics.width}px`,
+        );
+        // 480 px of window, 8 on either side.
+        expect(metrics.box).toBeLessThanOrEqual(464);
+        // The window has 64 px for the capsule and its shadow.
+        expect(metrics.height).toBeLessThanOrEqual(52);
+        unmount();
+      }
+    }
+  });
+
+  it("a notice that belongs to no take stands without a capsule in every form", () => {
+    for (const layout of OVERLAY_LAYOUTS) {
+      const { unmount } = render(<Pill {...card} alone look={looks({ layout })} />);
+      expect(screen.queryByTestId("pill-capsule")).toBeNull();
+      expect(screen.getByTestId("pill-head")).toHaveTextContent("没有写进去");
+      expect(buttons()).toEqual(["粘贴", "关闭"]);
+      unmount();
+    }
+  });
+});
+
+describe("what the pill says of a take", () => {
+  it("shows up to four lines of the words in full, one line, or none", () => {
+    const long = "一二三四五六七八九十".repeat(6);
+    const { rerender } = render(
+      <Pill state="listening" live={{ committed: long, current: "好" }} />,
+    );
+    // Sixty characters are cut on one line only.
+    expect(screen.getByTestId("pill-live")).toHaveTextContent(`${long}好`);
+    expect(screen.getByTestId("pill-live").firstElementChild).toHaveStyle({ maxHeight: "96px" });
+    rerender(
+      <Pill
+        state="listening"
+        live={{ committed: long, current: "好" }}
+        look={looks({ text: "line" })}
+      />,
+    );
+    expect(screen.getByTestId("pill-live").firstElementChild).toHaveStyle({ maxHeight: "24px" });
+    expect(screen.getByTestId("pill-live")).toHaveTextContent(/^…/);
+    rerender(
+      <Pill
+        state="listening"
+        live={{ committed: long, current: "好" }}
+        look={looks({ text: "off" })}
+      />,
+    );
+    expect(screen.queryByTestId("pill-live")).toBeNull();
+    // What the take is and its clock are still said.
+    expect(screen.getByTestId("pill-head")).toHaveTextContent("本地");
+    rerender(<Pill state="processing" preview={long} look={looks({ text: "off" })} />);
+    expect(screen.queryByTestId("pill-preview")).toBeNull();
+  });
+
+  it("fades the oldest line once the words take more room than there is", () => {
+    const observers: ResizeObserverCallback[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: ResizeObserverCallback) {
+          observers.push(callback);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    let height = 48;
+    const offset = vi
+      .spyOn(HTMLElement.prototype, "offsetHeight", "get")
+      .mockImplementation(() => height);
+    try {
+      render(<Pill state="listening" live={live} />);
+      const words = screen.getByTestId("pill-live").firstElementChild;
+      const measure = () => {
+        act(() => {
+          for (const callback of observers) callback([], {} as ResizeObserver);
+        });
+      };
+      measure();
+      expect(words?.className).not.toContain("mask-image");
+      height = 120;
+      measure();
+      expect(words?.className).toContain("mask-image");
+    } finally {
+      offset.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("names where the text goes, and lets a translation's language change with a press", async () => {
+    const user = userEvent.setup();
+    const next = vi.fn();
+    const { rerender } = render(
+      <Pill
+        state="listening"
+        kind="translate"
+        tag="翻译"
+        target="写入 Word"
+        language={{ label: "译为 English", hint: "点击改为日语", onNext: next }}
+      />,
+    );
+    expect(screen.getByTestId("pill-head")).toHaveTextContent(/翻译.*译为 English.*写入 Word/);
+    await user.click(screen.getByRole("button", { name: "译为 English" }));
+    expect(next).toHaveBeenCalledTimes(1);
+    // One language only: it is said, and there is nothing to press.
+    rerender(<Pill state="listening" kind="translate" language={{ label: "译为 English" }} />);
+    expect(screen.getByTestId("pill-language").tagName).toBe("SPAN");
+    rerender(<Pill state="processing" kind="translate" language={{ label: "译为 English" }} />);
+    expect(screen.queryByTestId("pill-language")).toBeNull();
+  });
+
+  it("the key hint shows the keys as caps until there are words", () => {
+    const { rerender } = render(<Pill state="listening" stopKey={["Ctrl", "Alt", "Space"]} />);
+    const hint = screen.getByTestId("pill-key-hint");
+    expect([...hint.querySelectorAll("kbd")].map((cap) => cap.textContent)).toEqual([
+      "Ctrl",
+      "Alt",
+      "Space",
+      "Esc",
+    ]);
+    expect(hint).toHaveTextContent(/再按.*结束.*取消/);
+    // The hint says what Esc does: once is enough.
+    expect(screen.queryByTestId("pill-esc-cancel")).toBeNull();
+    rerender(<Pill state="listening" stopKey={["右 Alt"]} live={live} />);
+    expect(screen.queryByTestId("pill-key-hint")).toBeNull();
+    expect(screen.getByTestId("pill-esc-cancel")).toBeInTheDocument();
+    rerender(<Pill state="processing" stopKey={["右 Alt"]} />);
+    expect(screen.queryByTestId("pill-key-hint")).toBeNull();
+  });
+
+  it("the capsule ends or gives up a take, and only when it is told how", async () => {
+    const user = userEvent.setup();
+    const stop = vi.fn();
+    const cancel = vi.fn();
+    const { rerender } = render(<Pill state="listening" onStop={stop} onCancel={cancel} />);
+    const capsule = within(screen.getByTestId("pill-capsule"));
+    await user.click(capsule.getByRole("button", { name: "结束录音" }));
+    await user.click(capsule.getByRole("button", { name: "按 Esc 取消这次录音" }));
+    expect([stop.mock.calls.length, cancel.mock.calls.length]).toEqual([1, 1]);
+    // Recording is over: there is nothing left to end, only to give up.
+    rerender(<Pill state="processing" onStop={stop} onCancel={cancel} />);
+    expect(buttons()).toEqual(["按 Esc 取消这次录音"]);
+    await user.click(screen.getByRole("button", { name: "按 Esc 取消这次录音" }));
+    expect(cancel).toHaveBeenCalledTimes(2);
+    rerender(<Pill state="listening" />);
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("an answer has its question over it, and its 粘贴 in the question's colour", () => {
+    render(
+      <Pill
+        state="inserted"
+        kind="ask"
+        tag="提问"
+        title="已回答"
+        question="几点了？"
+        label={"现在三点。\n是下午。"}
+        target="针对选中的文字"
+        actions={[{ label: "粘贴", primary: true, tone: "ask", onClick: () => undefined }]}
+        onDismiss={() => undefined}
+      />,
+    );
+    const box = screen.getByTestId("pill-box");
+    expect(box).toHaveTextContent(/^提问几点了？现在三点。 是下午。针对选中的文字粘贴$/);
+    // The box scrolls once the window has no more room for it.
+    const answer = screen.getByTestId("pill-card-text");
+    expect(answer).toHaveAttribute("data-pill-scroll");
+    expect(answer.className).toContain("--pill-body");
+    expect(screen.getByTestId("pill-capsule")).toHaveTextContent("已回答");
+    expect(
+      screen.getByRole("button", { name: "粘贴" }).style.getPropertyValue("--accent-soft"),
+    ).toBe("var(--fn-ask-soft)");
+  });
+
+  it("粘贴 has dictation's blue in every other card, whatever became of the take", () => {
+    render(<Pill {...card} kind="translate" />);
+    expect(screen.getByRole("status")).toHaveAttribute("data-tone", "warn");
+    expect(
+      screen.getByRole("button", { name: "粘贴" }).style.getPropertyValue("--accent-soft"),
+    ).toBe("var(--fn-talk-soft)");
+  });
+});
+
+describe("the pill's colours", () => {
+  const hue = (style: Partial<OverlayStyle>, kind: PillKind, dark = false) =>
+    takeHues(looks(style), kind, dark)["--pill-hue"];
+
+  it("follow what the take is for: blue, purple for a translation, green for a question", () => {
+    const wave = { wave: "mode" } as const;
+    const talking = ["dictation", "edit", "home", "phone"] as const;
+    expect(talking.map((kind) => hue(wave, kind))).toEqual(talking.map(() => "var(--fn-talk)"));
+    expect(hue(wave, "translate")).toBe("var(--fn-translate)");
+    expect(hue(wave, "ask")).toBe("var(--fn-ask)");
+  });
+
+  it("or are the chosen one for every kind, but not under a waveform that has its own", () => {
+    const pink = { wave: "mode", color: "pink" } as const;
+    expect(hue(pink, "dictation")).toMatch(/^#[0-9a-f]{6}$/);
+    expect(hue(pink, "ask")).toBe(hue(pink, "dictation"));
+    expect(hue({ wave: "mode", color: "#3377aa" }, "ask")).toMatch(/^#[0-9a-f]{6}$/);
+    expect(hue({ wave: "sunset", color: "pink" }, "ask")).toBe("var(--fn-ask)");
+  });
+
+  it("a colour of a later version is the kind's own", () => {
+    expect(waveColorOf("teal")).toBe("mode");
+    expect(waveColorOf("green")).toBe("green");
+    expect(waveColorOf("#AABBCC")).toBe("#AABBCC");
+  });
+
+  it("the capsule draws the waveform in the chosen style, for the take's kind, only while there is a voice", () => {
+    const { rerender } = render(
+      <Pill
+        state="listening"
+        kind="ask"
+        look={looks({ wave: "echo" })}
+        history={new LevelHistory()}
+      />,
+    );
+    const wave = screen.getByTestId("level-wave");
+    expect(wave).toHaveAttribute("data-wave", "echo");
+    expect(wave).toHaveAttribute("data-mode", "ask");
+    expect(wave).toHaveAttribute("data-active");
+    rerender(<Pill state="listening" kind="phone" />);
+    expect(screen.getByTestId("level-wave")).not.toHaveAttribute("data-active");
+    expect(screen.getByTestId("level-wave")).toHaveAttribute("data-mode", "talk");
+    rerender(<Pill state="processing" />);
+    expect(screen.queryByTestId("level-wave")).toBeNull();
+  });
+
+  it("polishing, what went in, what did not and what was given up each have their own", () => {
+    const tone = (props: PillProps) => {
+      const { unmount } = render(<Pill {...props} />);
+      const found = screen.getByRole("status").getAttribute("data-tone");
+      unmount();
+      return found;
+    };
+    expect(tone({ state: "listening" })).toBe("take");
+    expect(tone({ state: "processing" })).toBe("take");
+    expect(tone({ state: "processing", polishing: true })).toBe("polish");
+    expect(tone({ state: "inserted" })).toBe("ok");
+    expect(tone({ state: "error" })).toBe("warn");
+    expect(tone({ state: "cancel-armed" })).toBe("danger");
+    expect(tone({ state: "blocked" })).toBe("danger");
+  });
+});

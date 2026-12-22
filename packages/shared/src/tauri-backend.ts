@@ -6,6 +6,7 @@ import type { Backend, DropListener, EventListener, FrameListener, Unsubscribe }
 import {
   type ArgsOf,
   type AttachmentFile,
+  type OverlayArea,
   type OverlayDragPhase,
   type BackupParts,
   type ImportMode,
@@ -451,8 +452,10 @@ export class TauriBackend implements Backend {
     return z.boolean().parse(await this.transport.invoke("overlay_movable"));
   }
 
-  async overlayResize(height: number) {
-    return overlayExtentSchema.parse(await this.transport.invoke("overlay_resize", { height }));
+  async overlayResize(height: number, areas?: readonly OverlayArea[]) {
+    return overlayExtentSchema.parse(
+      await this.transport.invoke("overlay_resize", { height, ...(areas && { areas }) }),
+    );
   }
 
   async openHistory() {
