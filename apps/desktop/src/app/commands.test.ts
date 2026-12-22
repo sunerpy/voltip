@@ -115,6 +115,41 @@ describe("buildCommands", () => {
     }
   });
 
+  it("regression: 开始听写 names the key the home page names, and the chord second", () => {
+    // The palette wrote 「Ctrl Alt Space」 while the home page said 「按住 右 Alt 说话」.
+    const backend = new MockBackend({
+      settings: { hotkey: "Ctrl+Alt+Space", solo_key: "right_alt" },
+    });
+    const state = backend.peek();
+    const dictate = (over: Partial<typeof state> = {}) =>
+      buildCommands(deps({ state: { ...state, ...over } })).find((i) => i.id === "dictate");
+    expect(dictate()).toMatchObject({
+      keys: ["右 Alt"],
+      otherKeys: ["Ctrl", "Alt", "Space"],
+    });
+    // The lone key is not watched: the chord alone, as on the home page.
+    expect(dictate({ hotkey: { ...state.hotkey, solo_error: "被占用" } })).toMatchObject({
+      keys: ["Ctrl", "Alt", "Space"],
+    });
+    expect(dictate({ hotkey: { ...state.hotkey, solo_error: "被占用" } })?.otherKeys).toBe(
+      undefined,
+    );
+    // Neither works: no key is named.
+    expect(
+      dictate({ hotkey: { ...state.hotkey, solo_error: "被占用", error: "被占用" } })?.keys,
+    ).toBeUndefined();
+    // A take that goes on after the key was let go: the key that ends it.
+    expect(
+      dictate({
+        dictation: {
+          session: 1,
+          phase: { phase: "listening", started_at: 0, ready: true, locked: true },
+          kind: "dictation",
+        },
+      }),
+    ).toMatchObject({ label: "停止听写", keys: ["右 Alt"], otherKeys: ["Ctrl", "Alt", "Space"] });
+  });
+
   it("regression: dictation, copy-last and clear-history are real actions that follow the core's state", () => {
     const backend = new MockBackend({
       identity: phoneIdentity(),
@@ -123,7 +158,12 @@ describe("buildCommands", () => {
     const d = deps({ state: backend.peek(), systemDark: true });
     const items = buildCommands(d);
     const dictate = items.find((i) => i.id === "dictate");
-    expect(dictate).toMatchObject({ label: "开始听写", icon: "mic", keys: "Ctrl Shift D" });
+    expect(dictate).toMatchObject({
+      label: "开始听写",
+      icon: "mic",
+      keys: ["Ctrl", "Shift", "D"],
+    });
+    expect(dictate?.otherKeys).toBeUndefined();
     expect(dictate?.disabled).toBeFalsy();
     const copy = items.find((i) => i.id === "copy-last");
     expect(copy?.disabled).toBe(false);
@@ -229,6 +269,17 @@ describe("historyCommands", () => {
     found[5]?.run();
     expect(d.navigate).toHaveBeenLastCalledWith({ name: "history", query: "helper" });
     expect(await historyCommands("没有的词", d)).toEqual([]);
+  });
+
+  it("regression: an answer is named by its words, without the marks that format them", async () => {
+    const backend = new MockBackend({
+      now: () => NOW,
+      history: entries
+        .slice(0, 1)
+        .map((e) => ({ ...e, kind: "ask" as const, text: "**helper**：\n\n- 见 `lib.rs`" })),
+    });
+    const found = await historyCommands("helper", { ...deps(), backend, now: NOW });
+    expect(found[0]?.label).toBe("helper： 见 lib.rs");
   });
 
   it("says when a take was in the interface's language", async () => {

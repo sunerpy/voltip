@@ -129,6 +129,8 @@ export const zhCN = {
       placeholderInside: "输入名称筛选…",
       footerInside: "↑↓ 选择 · ↵ 执行 · Esc 返回",
       back: "返回",
+      /** The second way to press an item's keys, after the first one's caps. */
+      otherKeys: "或 {keys}",
       results: { one: "{n} 条结果", other: "{n} 条结果" },
     },
     banner: {

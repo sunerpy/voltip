@@ -16,8 +16,11 @@ export interface CommandItem {
   swatch?: ThemeId;
   /** Other words it answers to; never shown. */
   keywords?: string;
-  /** Keyboard shortcut rendered as keycaps, e.g. `Ctrl Alt Space`. */
-  keys?: string;
+  /** Keyboard shortcut rendered as keycaps, e.g. `Ctrl Alt Space`; a list when a key's name has a
+   *  space in it (`["右 Alt"]`). */
+  keys?: string | readonly string[];
+  /** Another shortcut that does the same, named after the caps of the first. */
+  otherKeys?: readonly string[];
   /** Mono hint on the right when there is no shortcut (`当前`, `系统：明亮`). */
   hint?: string;
   disabled?: boolean;
@@ -341,7 +344,16 @@ function PaletteBody({
                             {item.disabledHint}
                           </span>
                         ) : item.keys ? (
-                          <Keycaps keys={item.keys} size="sm" />
+                          <span className="flex shrink-0 items-center gap-2">
+                            <Keycaps keys={item.keys} size="sm" />
+                            {item.otherKeys !== undefined && (
+                              <span
+                                className="text-caption whitespace-nowrap text-fg-subtle"
+                                data-testid="palette-other-keys">
+                                {t("ui.palette.otherKeys", { keys: item.otherKeys.join(" ") })}
+                              </span>
+                            )}
+                          </span>
                         ) : item.hint ? (
                           <span className="mono max-w-[45%] shrink-0 truncate text-caption text-fg-muted">
                             {item.hint}

@@ -130,6 +130,8 @@ export const zhTW: Messages = {
       placeholderInside: "輸入名稱篩選…",
       footerInside: "↑↓ 選擇 · ↵ 執行 · Esc 返回",
       back: "返回",
+      /** The second way to press an item's keys, after the first one's caps. */
+      otherKeys: "或 {keys}",
       results: { one: "{n} 條結果", other: "{n} 條結果" },
     },
     banner: {

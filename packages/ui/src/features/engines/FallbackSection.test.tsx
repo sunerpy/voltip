@@ -246,7 +246,7 @@ describe("FallbackSection (docs/dictation.md §3.5)", () => {
     unmount();
   });
 
-  it("regression: 添加 sits on the provider and model row, and every listed model shows 移除 in words (user request 2026-10-26)", async () => {
+  it("regression: 添加 sits on the provider and model row, and every listed model shows 移除 in words", async () => {
     const user = userEvent.setup();
     const backend = new MockBackend({ providerKeys: [{ provider: "aliyun", kind: "asr" }] });
     renderSection(backend);

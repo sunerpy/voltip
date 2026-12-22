@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { type CommandItem, CommandPalette, filterCommands } from "./CommandPalette";
 
@@ -24,6 +24,23 @@ describe("CommandPalette", () => {
     expect(filterCommands(items(), "暗").map((i) => i.id)).toEqual(["theme-dark"]);
     expect(filterCommands(items(), "  ")).toHaveLength(5);
     expect(filterCommands(items(), "当前").map((i) => i.id)).toEqual(["theme-light"]);
+  });
+
+  it("shows a key by its whole name and the other way to press it after it, without caps", () => {
+    const talk: CommandItem = {
+      id: "dictate",
+      group: "动作",
+      label: "开始听写",
+      keys: ["右 Alt"],
+      otherKeys: ["Ctrl", "Alt", "Space"],
+      run: vi.fn(),
+    };
+    render(<CommandPalette open items={[talk]} onClose={vi.fn()} />);
+    const row = screen.getByRole("option", { name: /开始听写/ });
+    expect([...row.querySelectorAll("kbd")].map((cap) => cap.textContent)).toEqual(["右 Alt"]);
+    expect(within(row).getByTestId("palette-other-keys")).toHaveTextContent("或 Ctrl Alt Space");
+    // One order for the eye and the ear.
+    expect(row).toHaveTextContent(/右 Alt或 Ctrl Alt Space$/);
   });
 
   it("navigates with arrows, tab, enter; runs and closes; previews highlight", async () => {

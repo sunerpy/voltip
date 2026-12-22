@@ -129,6 +129,8 @@ export const en: Messages = {
       placeholderInside: "Filter by name…",
       footerInside: "↑↓ select · ↵ run · Esc back",
       back: "Back",
+      /** The second way to press an item's keys, after the first one's caps. */
+      otherKeys: "or {keys}",
       results: { one: "{n} result", other: "{n} results" },
     },
     banner: {

@@ -190,6 +190,22 @@ describe("Shell", () => {
     window.localStorage.removeItem("voltip.sidebar");
   });
 
+  it("regression: the sidebar, the page and the palette give the rules one icon", async () => {
+    const user = userEvent.setup();
+    renderApp({ path: "/rules", mock: { rules: [] } });
+    const icon = (at: Element | null | undefined) =>
+      at?.querySelector("svg")?.getAttribute("data-icon");
+    await screen.findByRole("heading", { name: "规则", level: 1 });
+    const nav = screen.getByRole("navigation", { name: "主导航" });
+    expect(icon(within(nav).getByRole("button", { name: /^规则/ }))).toBe("sliders");
+    const empty = (await screen.findByRole("button", { name: "新建规则" })).closest(
+      "[role=status]",
+    );
+    expect(icon(empty)).toBe("sliders");
+    await user.keyboard("{Control>}k{/Control}");
+    expect(icon(await screen.findByRole("option", { name: "前往 规则" }))).toBe("sliders");
+  });
+
   it("regression: the sidebar collapses to an icon rail and back, and the choice survives a restart", async () => {
     const user = userEvent.setup();
     window.localStorage.removeItem("voltip.sidebar");

@@ -4,10 +4,14 @@ import {
   type ThemeId,
   type Translator,
   type UiState,
+  entryPreview,
+  otherTalkKeys,
   recentTimeLabel,
   searchSettings,
   shortClockLabel,
   startOfDay,
+  stopKeys,
+  takeKeys,
   themeName,
 } from "@voltip/shared";
 import { type CommandItem, type IconName, SYSTEM_THEMES } from "@voltip/ui";
@@ -83,6 +87,9 @@ export function buildCommands(deps: CommandDeps): CommandItem[] {
   const processing = phase === "processing";
   const historyEmpty = state.history_total === 0;
   const action = t("commands.group.action");
+  // As the home page names them; while a take records, the key that ends it.
+  const talkKeys = listening ? stopKeys(state, t) : takeKeys(state, t).talk;
+  const otherKeys = talkKeys === undefined ? undefined : otherTalkKeys(state, t);
   const page = (
     id: string,
     name: string,
@@ -106,7 +113,8 @@ export function buildCommands(deps: CommandDeps): CommandItem[] {
       group: action,
       label: listening ? t("commands.stopDictation") : t("commands.startDictation"),
       icon: listening ? "stop" : "mic",
-      keys: state.settings.hotkey.replaceAll("+", " "),
+      ...(talkKeys === undefined ? {} : { keys: talkKeys }),
+      ...(otherKeys === undefined ? {} : { otherKeys }),
       hint: processing ? t("commands.processing") : undefined,
       disabled: processing,
       disabledHint: processing ? t("commands.processingHint") : undefined,
@@ -234,7 +242,7 @@ export async function historyCommands(
     ...page.entries.map((entry) => ({
       id: `history-${entry.id}`,
       group,
-      label: entry.text.replace(/\s+/g, " ").trim(),
+      label: entryPreview(entry).replace(/\s+/g, " ").trim(),
       icon: "history" as const,
       hint:
         startOfDay(entry.at_ms) === startOfDay(now)
