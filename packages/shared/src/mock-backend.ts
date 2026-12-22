@@ -538,6 +538,8 @@ export const MOCK_ASR_MS = 400;
 export const MOCK_REFINE_MS = 300;
 /** The detail a turned-down clean-up carries (`simulateRefineFailure`). */
 export const MOCK_REFINE_FAILED = "请求过于频繁：mock: the clean-up was turned down";
+/** What an answer cut off at the output limit fails with (docs/dictation.md §3.12). */
+const MOCK_ANSWER_CUT = "refine: refine answer was cut off at the output limit";
 /** `voltip_core::history::process::PART_MAX_CHARS`: the preview's 用 AI 预设处理 counts its parts
  *  the same way (docs/dictation.md §22). */
 export const MOCK_PART_MAX_CHARS = 1_500;
@@ -2640,7 +2642,8 @@ export class MockBackend implements Backend {
   }
 
   /** What the next question is answered with (docs/dictation.md §39.3): text shown, or with
-   *  `replace` put in the selection's place when there is one. */
+   *  `replace` put in the selection's place when there is one. A `truncated` one is shown as far as
+   *  it came, and never replaces anything. */
   setAskReply(reply: { text: string; replace?: boolean; truncated?: boolean }): void {
     this.askReply = { replace: false, truncated: false, ...reply };
   }
@@ -7241,7 +7244,8 @@ export class MockBackend implements Backend {
   /** A question's pipeline (docs/dictation.md §39.3): transcribing (the question, the dictionary's
    *  corrections) → refining (the answer) → replied, which stays until it is closed or the next
    *  take starts; or, when the answer takes the selection's place, inserting → done. A
-   *  `kind: ask` history row either way; no recording is kept. */
+   *  `kind: ask` history row either way; no recording is kept. A replacement that was cut off
+   *  changes nothing: failed with `refine`, without a row. */
   private finishAsk(startedAt: number) {
     this.clearLiveTimers();
     const session = this.state.dictation.session;
@@ -7274,8 +7278,14 @@ export class MockBackend implements Backend {
       this.laterDictation(MOCK_REFINE_MS, () => {
         if (this.state.dictation.session !== session) return;
         const { text, replace, truncated } = this.askReply;
-        // Nothing to replace, or only its beginning came: the text is shown.
-        const replaced = replace && selection !== undefined && !truncated;
+        // Nothing to replace: the text is shown.
+        const replaced = replace && selection !== undefined;
+        if (replaced && truncated) {
+          // Half a rewrite never replaces a whole selection: the take fails and keeps nothing.
+          this.emitPhase({ phase: "failed", message: MOCK_ANSWER_CUT, code: "refine" });
+          this.dwell(MOCK_DICTATION_FAILED_DWELL_MS, session);
+          return;
+        }
         const row = (outcome: HistoryEntry["outcome"]): HistoryEntry => ({
           id: this.uuid(),
           at_ms: this.now(),

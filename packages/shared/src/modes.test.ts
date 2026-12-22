@@ -18,6 +18,7 @@ import {
   MOCK_ASR_MS,
   MOCK_COPY_MS,
   MOCK_DICTATION_DWELL_MS,
+  MOCK_DICTATION_FAILED_DWELL_MS,
   MOCK_DICTATION_RAW,
   MOCK_FINALIZE_MS,
   MOCK_MIC_READY_MS,
@@ -228,7 +229,7 @@ describe("a question (docs/dictation.md §39.3)", () => {
     phone.destroy();
   });
 
-  it("about a selection replaces it only when the answer is meant to, and is whole", async () => {
+  it("regression: about a selection replaces it only when the answer is meant to, and is whole", async () => {
     const { backend, edge } = backendWith();
     const ask = async () => {
       await edge({ pressed: true, purpose: "ask", source: "cli" });
@@ -251,9 +252,22 @@ describe("a question (docs/dictation.md §39.3)", () => {
       edit: { instruction: MOCK_ASK_QUESTION, selection: "会议改到周四" },
     });
     tick(MOCK_DICTATION_DWELL_MS);
-    // Only its beginning came: the selection stays, the text is shown.
+    // Meant to replace, but only its beginning came: the selection stays and the take failed, with
+    // nothing to show or keep (docs/dictation.md §39.3).
+    const kept = backend.peek().history_recent.length;
     backend.setSelection("会议改到周四");
     backend.setAskReply({ text: "The meeting", replace: true, truncated: true });
+    await ask();
+    expect(backend.peek().dictation.phase).toEqual({
+      phase: "failed",
+      message: "refine: refine answer was cut off at the output limit",
+      code: "refine",
+    });
+    expect(backend.peek().history_recent).toHaveLength(kept);
+    tick(MOCK_DICTATION_FAILED_DWELL_MS);
+    // An answer that is only shown may be cut: it says so.
+    backend.setSelection("会议改到周四");
+    backend.setAskReply({ text: "The meeting", replace: false, truncated: true });
     await ask();
     expect(backend.peek().dictation.phase).toMatchObject({ phase: "replied", truncated: true });
     backend.destroy();
