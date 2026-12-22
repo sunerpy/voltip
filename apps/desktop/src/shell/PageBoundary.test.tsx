@@ -1,6 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { I18nProvider } from "@voltip/ui";
+import { BackendProvider, I18nProvider } from "@voltip/ui";
+import { MockBackend } from "../test/mock";
 import { renderApp } from "../test/render";
 import { PageBoundary } from "./PageBoundary";
 
@@ -18,15 +19,13 @@ describe("PageBoundary", () => {
   it("regression: a page that cannot be drawn says so and leaves the sidebar working", async () => {
     // One render error left the whole window with its background colour and nothing to press.
     const user = userEvent.setup();
-    renderApp({ path: "/devices" });
+    const { backend } = renderApp({ path: "/devices" });
     const broken = await screen.findByRole("alert");
     expect(broken).toHaveTextContent("界面出现问题");
     expect(within(broken).getByRole("button", { name: "重新加载" })).toBeEnabled();
-    expect(console.error).toHaveBeenCalledWith(
-      expect.stringContaining("/devices"),
-      expect.objectContaining({ message: "broken page" }),
-      expect.anything(),
-    );
+    // The webview keeps no log, so the place and what was thrown go to the shell's.
+    expect(backend.pageErrors).toHaveLength(1);
+    expect(backend.pageErrors[0]).toMatch(/^\/devices: Error: broken page\b/);
     const nav = screen.getByRole("navigation", { name: "主导航" });
     await user.click(within(nav).getByRole("button", { name: "词典" }));
     expect(await screen.findByTestId("page-dictionary")).toBeInTheDocument();
@@ -48,12 +47,15 @@ describe("PageBoundary", () => {
       if (broken) throw new Error("bad state");
       return <p>drawn</p>;
     };
+    const backend = new MockBackend();
     const at = (place: string, broken: boolean) => (
-      <I18nProvider locale="en">
-        <PageBoundary at={place} onReload={reload}>
-          <Page broken={broken} />
-        </PageBoundary>
-      </I18nProvider>
+      <BackendProvider backend={backend}>
+        <I18nProvider locale="en">
+          <PageBoundary at={place} onReload={reload}>
+            <Page broken={broken} />
+          </PageBoundary>
+        </I18nProvider>
+      </BackendProvider>
     );
     const { rerender } = render(at("/a", true));
     expect(screen.getByRole("alert")).toHaveTextContent("Something went wrong");

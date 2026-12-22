@@ -1,7 +1,7 @@
 import {
   type KeyCaps as Caps,
   type DictationStatus,
-  type HotkeyStatus,
+  cancelKeyWorks,
   defaultOverlayStyle,
   isDarkTheme,
   liveCaptionParts,
@@ -15,6 +15,7 @@ import {
   Lamp,
   type LevelHistory,
   LevelWave,
+  POLISH_TINT,
   type WaveMode,
   cx,
   useI18n,
@@ -37,15 +38,6 @@ export interface LiveTakeProps {
   onCancel: () => void;
   onFinish: () => void;
 }
-
-/** Whether Esc cancels a take whichever window is in front: a pure Wayland session does not let the
- *  shell take the key (docs/dictation.md §13). */
-export function escCancels(hotkey: HotkeyStatus & { cancel_key_active?: boolean }): boolean {
-  return hotkey.cancel_key_active === true;
-}
-
-/** The waveform's own base for a polish: the canvas takes no variable of the theme. */
-const POLISH_WAVE = { light: "#6366f1", dark: "#8b96fe" } as const;
 
 /** What a take is doing, in the place of the card's title: what it listens for and for how long,
  *  where it records from and writes to, its words as they come (the last two lines), the voice, and
@@ -146,7 +138,7 @@ export function LiveTake({ status, now, history, finishKey, onCancel, onFinish }
           history={history}
           wave={style.wave}
           mode={mode}
-          color={polishing ? POLISH_WAVE[dark ? "dark" : "light"] : waveColorOf(style.color)}
+          color={polishing ? POLISH_TINT[dark ? "dark" : "light"] : waveColorOf(style.color)}
           dark={dark}
           active={listening}
           height={36}
@@ -155,7 +147,7 @@ export function LiveTake({ status, now, history, finishKey, onCancel, onFinish }
         />
         <Button data-testid="home-cancel" onClick={onCancel}>
           {t("common.cancel")}
-          {escCancels(state.hotkey) && <Keycap size="sm">Esc</Keycap>}
+          {cancelKeyWorks(state.hotkey) && <Keycap size="sm">Esc</Keycap>}
         </Button>
         {listening && (
           <Button variant="soft" data-testid="home-finish" onClick={onFinish}>

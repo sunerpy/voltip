@@ -121,7 +121,8 @@ function stroke(
 /** What the waveform turns into once the recording is over, `t` ms after it: the bars fall into one
  *  thin line, from the ends to the middle; a light runs to and fro along it while the speech is
  *  recognised; and the line folds into a check mark when the text is there. It works for every style,
- *  in the colours of its bars, but for the time the text is polished (`tint`). `bars` is what was drawn as the recording ended, and stays the same.
+ *  in the colours of its bars, but for the time the text is polished (`tint`). `bars` is what was
+ *  drawn as the recording ended, and stays the same.
  *  The same input always gives the same picture. */
 export function settleWave(
   bars: readonly WaveBar[],

@@ -1,6 +1,7 @@
 import {
   type DictationPhase,
   type HomeOutcome,
+  cancelKeyWorks,
   homeAnswerOutcome,
   stopKeys,
   takeEndsOnPress,
@@ -24,7 +25,7 @@ import { useRouter } from "../../app/router";
 import { type RecordingSourceState, SourceSwitch } from "../audio/RecordingSource";
 import type { DictationControls } from "../dictation/useDictation";
 import { KeyCaps } from "./KeyCaps";
-import { LiveTake, escCancels } from "./LiveTake";
+import { LiveTake } from "./LiveTake";
 import { ModeCards } from "./ModeCards";
 import { SLOT, Sentence } from "./Sentence";
 import { takeMode } from "./take-modes";
@@ -142,7 +143,7 @@ export function GuideCard({
   const ended = !busy && phase.phase !== "idle";
   const how =
     problem?.text ?? t(`home.guide.how.${talk === undefined ? "noKey" : activation}`, { target });
-  const cancelled = escCancels(state.hotkey);
+  const cancelled = cancelKeyWorks(state.hotkey);
   const start =
     talk === undefined ? (
       t("home.guide.click")

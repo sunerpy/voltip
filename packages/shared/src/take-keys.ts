@@ -105,3 +105,9 @@ export function takeEndsOnPress({ dictation, settings }: TakeState): boolean {
 export function stopKeys(state: KeyState & TakeState, t: TFunction): KeyCaps | undefined {
   return takeEndsOnPress(state) ? takeKeys(state, t).talk : undefined;
 }
+
+/** Whether Esc gives up a running take whichever window is in front (docs/dictation.md §13): the
+ *  pages name the key only then. Until the shell says that it has it, it has not. */
+export function cancelKeyWorks(hotkey: Pick<HotkeyStatus, "cancel_key_active">): boolean {
+  return hotkey.cancel_key_active === true;
+}

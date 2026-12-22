@@ -1,5 +1,5 @@
-import { Button, EmptyState, useT } from "@voltip/ui";
-import { Component, type ErrorInfo, type ReactNode } from "react";
+import { Button, EmptyState, ErrorBoundary, useBackend, useT } from "@voltip/ui";
+import type { ReactNode } from "react";
 
 export interface PageBoundaryProps {
   /** The place on screen; another one is drawn afresh after an error. */
@@ -12,26 +12,19 @@ export interface PageBoundaryProps {
 
 /** One render error takes React's whole tree away, and the window with it. This keeps it to the
  *  page: a line says what happened, with a reload and the way to the feedback, while the sidebar
- *  around it goes on working. The error itself goes to the console. */
-export class PageBoundary extends Component<PageBoundaryProps, { at: string; failed: boolean }> {
-  override state = { at: this.props.at, failed: false };
-
-  static getDerivedStateFromProps({ at }: PageBoundaryProps, state: { at: string }) {
-    return at === state.at ? null : { at, failed: false };
-  }
-
-  static getDerivedStateFromError() {
-    return { failed: true };
-  }
-
-  override componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error(`The interface failed at ${this.props.at}`, error, info.componentStack);
-  }
-
-  override render() {
-    if (!this.state.failed) return this.props.children;
-    return <BrokenPage onFeedback={this.props.onFeedback} onReload={this.props.onReload} />;
-  }
+ *  around it goes on working. What was thrown, and where, goes into the app's log. */
+export function PageBoundary({ at, children, onFeedback, onReload }: PageBoundaryProps) {
+  const { backend } = useBackend();
+  return (
+    <ErrorBoundary
+      resetKey={at}
+      fallback={<BrokenPage onFeedback={onFeedback} onReload={onReload} />}
+      onError={(message) => {
+        void backend.pageError(`${at}: ${message}`).catch(() => undefined);
+      }}>
+      {children}
+    </ErrorBoundary>
+  );
 }
 
 function BrokenPage({

@@ -30,7 +30,7 @@ export interface Palette {
 
 /** The colour of the clean-up (the tokens' `--fn-polish`), which the line takes while the text is
  *  polished, as the pill around it does. */
-export const POLISH_TINT: Readonly<Record<WaveTheme, string>> = {
+export const POLISH_TINT: Readonly<Record<WaveTheme, `#${string}`>> = {
   light: "#6366f1",
   dark: "#8b96fe",
 };

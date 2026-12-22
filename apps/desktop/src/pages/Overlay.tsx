@@ -9,6 +9,7 @@ import {
   type PasteOutcome,
   type Settings,
   type TFunction,
+  cancelKeyWorks,
   defaultOverlayStyle,
   formatElapsed,
   formatSeconds,
@@ -534,8 +535,9 @@ function notSetUp(phase: DictationPhase): boolean {
 }
 
 /** The transparent pill window. The shell loads it on `state=live` and only shows / hides it; the
- *  pill itself follows `state.dictation`, the meter channel and the live preview. Where it can be placed (Windows, X11), the user drags the pill by
- *  its body (docs/dictation.md §38): the cursor says so, and while it is held it keeps what it shows. */
+ *  pill itself follows `state.dictation`, the meter channel and the live preview. Where it can be
+ *  placed (Windows, X11), the user drags the pill by its body (docs/dictation.md §38): the cursor
+ *  says so, and while it is held it keeps what it shows. */
 export function Overlay({ state }: OverlayProps) {
   const { backend } = useBackend();
   const { dictation } = useUiState();
@@ -846,8 +848,7 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
               }
         }
         stopKey={hinted ? stop : undefined}
-        // Before the shell says whether it has the key, and from one that does not say, it does.
-        cancelKey={uiState.hotkey.cancel_key_active !== false}
+        cancelKey={cancelKeyWorks(uiState.hotkey)}
         onStop={() => {
           void backend.invoke("dictation_stop");
         }}

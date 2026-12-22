@@ -2,7 +2,14 @@ import { describe, expect, it } from "vitest";
 import { zhT } from "./i18n";
 import { MockBackend } from "./mock-backend";
 import type { UiState } from "./schema";
-import { homeKey, otherTalkKeys, stopKeys, takeEndsOnPress, takeKeys } from "./take-keys";
+import {
+  cancelKeyWorks,
+  homeKey,
+  otherTalkKeys,
+  stopKeys,
+  takeEndsOnPress,
+  takeKeys,
+} from "./take-keys";
 
 function stateWith(change: (state: UiState) => void): UiState {
   const state = new MockBackend().peek();
@@ -172,5 +179,14 @@ describe("the shortcut of a home take", () => {
     expect(key("Ctrl+Alt+H")).toBe("Ctrl+Alt+H");
     expect(key(null)).toBeUndefined();
     expect(key("Ctrl+Alt+H", "in use")).toBeUndefined();
+  });
+});
+
+describe("the key that gives a take up", () => {
+  it("is Esc only once the shell says that it has it", () => {
+    expect(cancelKeyWorks(new MockBackend().peek().hotkey)).toBe(true);
+    expect(cancelKeyWorks({ cancel_key_active: false })).toBe(false);
+    // Nothing is known before the shell reports.
+    expect(cancelKeyWorks({})).toBe(false);
   });
 });
