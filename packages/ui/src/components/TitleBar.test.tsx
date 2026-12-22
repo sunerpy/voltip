@@ -17,7 +17,7 @@ function controls(): TitleBarControls & {
 }
 
 describe("TitleBar", () => {
-  it("is the page header of board 01: the title over its subtitle, the command field, the right slot and the window controls", async () => {
+  it("is the page header: the title over its subtitle, the command field, the right slot and the window controls", async () => {
     const user = userEvent.setup();
     const onSearch = vi.fn();
     render(

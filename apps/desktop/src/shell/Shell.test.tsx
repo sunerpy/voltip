@@ -525,7 +525,7 @@ describe("Shell", () => {
     ]);
   });
 
-  it("regression: the page header is board 01's (the title over its subtitle, the Ctrl K field, the AI 润色 chip) and there is no second header row", async () => {
+  it("regression: the page header is the title bar (the title over its subtitle, the Ctrl K field, the AI 润色 chip) and there is no second header row", async () => {
     const user = userEvent.setup();
     const { backend } = renderApp();
     await screen.findByRole("heading", { name: "首页", level: 1 });
