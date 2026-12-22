@@ -1,0 +1,263 @@
+import { type DictationPhase, homeAnswerFailed, takeKeys, takePhaseLabel } from "@voltip/shared";
+import {
+  Button,
+  Card,
+  type LevelHistory,
+  MicButton,
+  type MicButtonProps,
+  type MicButtonState,
+  cx,
+  useI18n,
+  useUiState,
+} from "@voltip/ui";
+import { type ReactNode, useEffect, useState } from "react";
+import { useRouter } from "../../app/router";
+import { type RecordingSourceState, SourceSwitch } from "../audio/RecordingSource";
+import type { DictationControls } from "../dictation/useDictation";
+import { KeyCaps } from "./KeyCaps";
+import { LiveTake } from "./LiveTake";
+import { ModeCards } from "./ModeCards";
+import { SLOT, Sentence } from "./Sentence";
+
+/** Something that keeps a take from starting, or from being recognised, and the way out. */
+export interface GuideProblem {
+  title: string;
+  text: string;
+  /** Buttons that solve it. */
+  actions?: ReactNode;
+  /** A take cannot start at all. */
+  blocking: boolean;
+}
+
+export interface GuideCardProps {
+  dictation: DictationControls;
+  now: number;
+  source: RecordingSourceState;
+  /** Whether the source can be switched now. */
+  sourceLocked: boolean;
+  history: LevelHistory;
+  metered: boolean;
+  problem: GuideProblem | undefined;
+  /** What the page is ready for, for a screen reader. */
+  readiness: string;
+  /** The window is narrow: smaller keys and a smaller microphone. */
+  compact: boolean;
+}
+
+function buttonState(phase: DictationPhase, blocked: boolean): MicButtonState {
+  switch (phase.phase) {
+    case "listening":
+      return "recording";
+    case "processing":
+      return phase.stage === "refining" ? "polishing" : "transcribing";
+    case "done":
+      return "done";
+    case "answered":
+      return homeAnswerFailed(phase.answer) ? "error" : "done";
+    case "failed":
+      return "error";
+    default:
+      return blocked ? "error" : "idle";
+  }
+}
+
+/** The microphone with the rings that follow `history`: only it renders with the levels. */
+function LiveMicButton({
+  history,
+  ...props
+}: Omit<MicButtonProps, "level"> & { history: LevelHistory }) {
+  const [level, setLevel] = useState(0);
+  useEffect(
+    () =>
+      history.subscribe(() => {
+        setLevel(history.points.at(-1)?.level ?? 0);
+      }),
+    [history],
+  );
+  return <MicButton level={level} {...props} />;
+}
+
+/** How a take starts, in one sentence with the key that starts it, what it records, the microphone,
+ *  and what a take can be for. During a take the sentence gives way to the take itself, in the same
+ *  room, so the page does not move. */
+export function GuideCard({
+  dictation,
+  now,
+  source,
+  sourceLocked,
+  history,
+  metered,
+  problem,
+  readiness,
+  compact,
+}: GuideCardProps) {
+  const state = useUiState();
+  const { t, locale } = useI18n();
+  const { navigate } = useRouter();
+  const { phase, status, listening, processing } = dictation;
+  const { activation } = state.settings;
+  const { talk } = takeKeys(state, t);
+  const busy = listening || processing;
+  const blocked = problem?.blocking === true;
+  // A take the microphone button started ends with it, whatever the key's own way is.
+  const [clickedAt, setClickedAt] = useState<number | undefined>(undefined);
+  const clicked = clickedAt !== undefined && status.session === clickedAt + 1;
+  const pressFinishes =
+    talk !== undefined &&
+    (activation === "toggle" || (phase.phase === "listening" && phase.locked));
+  const target = t(`home.guide.target.${state.engines.inject === "paste" ? "paste" : "clipboard"}`);
+  const label = takePhaseLabel(status, now, locale);
+  // The end of a take (`已插入 12 字`) takes the explanation's place for as long as it stands.
+  const ended = !busy && phase.phase !== "idle";
+  const detail = ended
+    ? label.text
+    : (problem?.text ??
+      t(`home.guide.how.${talk === undefined ? "noKey" : activation}`, { target }));
+  const caption = listening
+    ? t(
+        `home.guide.finish.${
+          clicked || talk === undefined ? "click" : pressFinishes ? "again" : "release"
+        }`,
+      )
+    : processing
+      ? t("home.button.processing")
+      : undefined;
+  return (
+    <Card
+      className="relative z-30 flex flex-col gap-4 has-[button[aria-expanded=true]]:z-50"
+      data-testid="home-hero">
+      <p role="status" className="sr-only" data-testid="home-readiness">
+        {readiness}
+      </p>
+      <div className="flex items-stretch gap-6">
+        <div className="relative flex min-h-[11rem] min-w-0 flex-1 flex-col">
+          {/* It keeps its room while a take covers it. */}
+          <div
+            inert={busy}
+            className={cx("flex flex-1 flex-col gap-3", busy && "invisible")}
+            data-testid="home-guide">
+            <h2 className="flex min-h-[1.5em] flex-wrap items-center gap-x-[0.4em] gap-y-1 pt-1 text-title leading-tight font-bold text-fg">
+              {problem !== undefined ? (
+                problem.title
+              ) : talk === undefined ? (
+                t("home.guide.title.noKey")
+              ) : (
+                <Sentence text={t(`home.guide.title.${activation}`, { key: SLOT })}>
+                  <span
+                    className="inline-flex text-[0.8em]"
+                    data-testid="home-hotkey"
+                    aria-label={talk.join(" ")}>
+                    <KeyCaps caps={talk} size="lg" tone="talk" />
+                  </span>
+                </Sentence>
+              )}
+            </h2>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body leading-normal">
+              <span
+                className={cx(
+                  "min-w-0",
+                  ended
+                    ? label.tone === "danger"
+                      ? "text-danger"
+                      : "font-medium text-fg"
+                    : blocked
+                      ? "text-danger"
+                      : "text-fg-muted",
+                )}
+                title={detail}
+                data-testid={busy ? undefined : "home-phase"}>
+                {detail}
+              </span>
+              {!ended &&
+                (problem !== undefined ? (
+                  problem.actions
+                ) : (
+                  <Button
+                    variant="text"
+                    size="sm"
+                    className="px-0!"
+                    data-testid="home-activation"
+                    onClick={() => {
+                      navigate({
+                        name: "settings",
+                        section: "speak",
+                        anchor: talk === undefined ? "keys" : "activation",
+                      });
+                    }}>
+                    {t(talk === undefined ? "home.guide.setKey" : "home.guide.changeActivation")}
+                  </Button>
+                ))}
+            </div>
+            <div className="mt-auto flex min-w-0 items-center gap-3">
+              <span className="shrink-0 text-aux text-fg-muted">{t("home.guide.source")}</span>
+              <SourceSwitch
+                state={source}
+                testId="home-recording-source"
+                home
+                disabled={sourceLocked}
+              />
+            </div>
+          </div>
+          {busy && (
+            <LiveTake
+              status={status}
+              now={now}
+              history={history}
+              metered={metered}
+              finishKey={pressFinishes ? talk : undefined}
+              onCancel={dictation.cancel}
+              onFinish={dictation.stop}
+            />
+          )}
+        </div>
+        <div className="flex w-[13rem] shrink-0 flex-col items-center justify-center gap-6 @max-[60rem]:w-[10.5rem]">
+          <LiveMicButton
+            history={history}
+            state={buttonState(phase, blocked)}
+            size={compact ? 80 : 92}
+            label={t(
+              listening
+                ? "home.button.stop"
+                : processing
+                  ? "home.button.processing"
+                  : "home.button.start",
+            )}
+            title={
+              blocked
+                ? problem.text
+                : processing
+                  ? t("home.button.processingTitle")
+                  : listening
+                    ? t("home.button.stop")
+                    : undefined
+            }
+            disabled={(blocked && !listening) || processing}
+            className={processing ? "disabled:opacity-100!" : undefined}
+            data-testid={listening ? "home-stop" : "home-start"}
+            onClick={() => {
+              if (listening) {
+                dictation.stop();
+                return;
+              }
+              setClickedAt(status.session);
+              dictation.start();
+            }}
+          />
+          <span
+            className="relative flex min-h-[2em] max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-1.5 text-center text-aux text-fg-muted"
+            data-testid="home-mic-caption">
+            {caption ??
+              (talk === undefined ? (
+                t("home.guide.click")
+              ) : (
+                <Sentence text={t("home.guide.press", { key: SLOT })}>
+                  <KeyCaps caps={talk} size={compact || talk.length > 1 ? "sm" : "md"} />
+                </Sentence>
+              ))}
+          </span>
+        </div>
+      </div>
+      <ModeCards take={busy ? status.kind : undefined} compact={compact} />
+    </Card>
+  );
+}

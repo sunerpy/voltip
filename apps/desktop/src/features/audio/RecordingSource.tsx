@@ -7,7 +7,7 @@ import {
   recordingSourceLabel,
   systemAudioNote,
 } from "@voltip/shared";
-import { Segmented, useBackend, useI18n, useUiState } from "@voltip/ui";
+import { type IconName, Segmented, useBackend, useI18n, useUiState } from "@voltip/ui";
 import { useEffect, useState } from "react";
 
 /** What a take records (docs/dictation.md §22): the settings, whether the computer's sound can be
@@ -84,8 +84,16 @@ export function useRecordingSource(loadOutputs = true): RecordingSourceState {
   };
 }
 
-/** 麦克风 / 电脑声音 / 混合. The two that record the computer's sound are off, with the reason as
- *  their title, until `audio_outputs` says it works here; the setting stays as saved. */
+/** What each source is drawn with: a take of both shows both. */
+export const SOURCE_ICONS: Readonly<Record<RecordingSource, IconName | readonly IconName[]>> = {
+  microphone: "mic",
+  system: "speaker",
+  mixed: ["mic", "speaker"],
+};
+
+/** The microphone, the computer's sound, or both, switched with one press. The two that record the
+ *  computer's sound are off, with the reason as their title, until `audio_outputs` says it works
+ *  here; the setting stays as saved. */
 export function SourceSwitch({
   state,
   testId,
@@ -94,6 +102,7 @@ export function SourceSwitch({
 }: {
   state: RecordingSourceState;
   testId: string;
+  /** On the home page: the full names, each with its icon. */
   home?: boolean;
   disabled?: boolean;
 }) {
@@ -102,8 +111,8 @@ export function SourceSwitch({
   return (
     <span className={home ? "flex min-w-0" : "inline-flex"} data-testid={testId}>
       <Segmented
-        size="sm"
-        className={home ? "w-full [&_button]:grow [&_button]:px-1.5" : undefined}
+        size={home ? "md" : "sm"}
+        className={home ? "min-w-0 [&_button]:min-w-0" : undefined}
         label={t("settings.microphone.source")}
         value={state.recording.source}
         onChange={(source) => {
@@ -114,6 +123,7 @@ export function SourceSwitch({
           label: home ? t(`recordingSource.home.${source}`) : recordingSourceLabel(source, locale),
           disabled: disabled || (source !== "microphone" && !ready),
           reason: source !== "microphone" ? state.unavailable : undefined,
+          icon: home ? SOURCE_ICONS[source] : undefined,
         }))}
       />
     </span>

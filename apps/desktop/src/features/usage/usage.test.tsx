@@ -113,7 +113,7 @@ describe("usage of the built-in service (docs/dictation.md section 27)", () => {
         expect(within(card).getByTestId("sidebar-usage-llm")).toHaveTextContent(/^润色41 次$/);
         expect(within(card).queryAllByRole("meter")).toHaveLength(0);
         expect(screen.getByTestId("home-engine-usage")).toHaveTextContent(
-          /^内置服务 · 今日已用 23 分钟$/,
+          /^· 内置服务 · 今日已用 23 分钟$/,
         );
         expect(screen.getByTestId("home-refine-usage")).toHaveTextContent(/^· 今日已用 41 次$/);
         expect(screen.getByTestId("page-home")).not.toHaveTextContent(/暂不限量|不设上限/);
@@ -255,7 +255,12 @@ describe("usage of the built-in service (docs/dictation.md section 27)", () => {
       expect(screen.getByTestId("usage-notice-asr_near")).toHaveTextContent(
         /^明天 00:00 重置。用完后可以改用本机模型|重置。用完后可以改用本机模型/,
       );
-      expect(screen.getByTestId("usage-notice-refine_near")).toBeInTheDocument();
+      // One notice at a time is open; the other shows its title.
+      expect(screen.getByRole("button", { name: /^内置 AI 润色今日剩余 14 次/ })).toHaveAttribute(
+        "aria-expanded",
+        "false",
+      );
+      expect(screen.queryByTestId("usage-notice-refine_near")).toBeNull();
       const banner = screen.getByTestId("usage-notice-asr_near").closest("[role]");
       if (!(banner instanceof HTMLElement)) throw new Error("banner");
       expect(banner).toHaveTextContent("内置语音识别今日剩余 8 分钟");
@@ -268,7 +273,7 @@ describe("usage of the built-in service (docs/dictation.md section 27)", () => {
       expect(screen.getByTestId("usage-notice-refine_near")).toBeInTheDocument();
     });
 
-    it("says on the 听写 card when the built-in recognition is used up, with the ways on", async () => {
+    it("says on the guide card when the built-in recognition is used up, with the ways on", async () => {
       withUsage("out");
       const hero = await screen.findByTestId("home-hero");
       expect(within(hero).getByTestId("home-readiness")).toHaveTextContent(
@@ -277,12 +282,16 @@ describe("usage of the built-in service (docs/dictation.md section 27)", () => {
       expect(within(hero).getByTestId("home-phase")).toHaveTextContent(
         /重置；现在可以改用本机模型或其他服务商/,
       );
-      expect(within(hero).getByTestId("home-hint")).toHaveTextContent("快捷键仍然可用");
-      expect(within(hero).getByTestId("home-mic-state")).toHaveTextContent("内置识别不可用");
+      expect(within(hero).getByTestId("home-phase")).toHaveTextContent("快捷键仍然可用");
+      expect(
+        within(hero).getByRole("heading", { level: 2, name: "内置语音识别今日额度已用完" }),
+      ).toBeInTheDocument();
       // Still a take: the recording is kept to recognise again.
       expect(within(hero).getByTestId("home-start")).toBeEnabled();
       expect(screen.getByTestId("usage-notice-asr_out")).toHaveTextContent(/录音保留在本机/);
+      await userEvent.click(screen.getByRole("button", { name: /^内置 AI 润色今日额度已用完/ }));
       expect(screen.getByTestId("usage-notice-refine_out")).toBeInTheDocument();
+      expect(screen.queryByTestId("usage-notice-asr_out")).toBeNull();
       // Nothing on-device yet: 下载本机模型 opens the on-device models' drawer.
       await userEvent.click(within(hero).getByTestId("home-use-local"));
       expect(await screen.findByTestId("provider-asr-local-detail")).toBeInTheDocument();

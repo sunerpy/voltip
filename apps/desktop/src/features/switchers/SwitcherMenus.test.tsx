@@ -109,11 +109,16 @@ describe("switcher menus", () => {
     expect(polish).toHaveAttribute("title", polish.textContent);
   });
 
-  it("regression: the AI 润色模型 menu beside the switch picks a model of a provider that is set up, and the home card's model opens the same menu", async () => {
+  it("regression: the AI 润色模型 menu beside the switch picks a model of a provider that is set up, and the home page's panel offers the same models", async () => {
     const user = userEvent.setup();
-    const { backend } = renderApp({ mock: { providerKeys: [{ provider: "groq", kind: "asr" }] } });
+    const { backend } = renderApp({
+      path: "/history",
+      mock: { providerKeys: [{ provider: "groq", kind: "asr" }] },
+    });
     const trigger = await screen.findByTestId("polish-model");
-    expect(trigger).toHaveAccessibleName("AI 润色模型：qwen3.8-27b");
+    await waitFor(() => {
+      expect(trigger).toHaveAccessibleName("AI 润色模型：qwen3.8-27b");
+    });
     await user.click(trigger);
     const menu = menuOf("polish-model");
     // OpenAI, SiliconFlow, DeepSeek, Ollama and the custom endpoint have no key: not listed.
@@ -130,25 +135,25 @@ describe("switcher menus", () => {
     await waitFor(() => {
       expect(trigger).toHaveAccessibleName("AI 润色模型：gpt-oss-20b");
     });
-    // The home page's 润色模型 is the same menu: back to the built-in service from there.
-    const home = screen.getByTestId("home-refine-model");
-    expect(home).toHaveAccessibleName("AI 润色模型：gpt-oss-20b");
-    await user.click(home);
-    const builtin = within(menuOf("home-refine-model")).getAllByRole("menuitemradio", {
-      name: "qwen3.8-27b",
-    })[0];
-    if (builtin === undefined) throw new Error("the built-in service lists its model");
-    await user.click(builtin);
+    // The panel of the home page's 润色 has the same choices: back to the built-in service there.
+    await user.click(screen.getByRole("button", { name: /^首页$/ }));
+    expect(await screen.findByTestId("home-refine-model")).toHaveTextContent("gpt-oss-20b");
+    await user.click(screen.getByTestId("home-polish-open"));
+    const models = screen.getByTestId("home-polish-models");
+    const pick = async (group: string, name: string) => {
+      await user.selectOptions(
+        models,
+        within(within(models).getByRole("group", { name: group })).getByRole("option", { name }),
+      );
+    };
+    expect(within(models).queryByRole("group", { name: "OpenAI" })).toBeNull();
+    await pick("内置服务", "qwen3.8-27b");
     await waitFor(() => {
       expect(backend.peek().settings.engines.llm_provider).toBe("builtin");
     });
     // Another of the built-in service's models is picked there too; its first is no choice.
     expect(backend.peek().settings.engines.providers?.builtin).toBeUndefined();
-    await user.click(home);
-    const builtinGroup = within(menuOf("home-refine-model")).getByRole("group", {
-      name: "内置服务",
-    });
-    await user.click(within(builtinGroup).getByRole("menuitemradio", { name: "gpt-oss-120b" }));
+    await pick("内置服务", "gpt-oss-120b");
     await waitFor(() => {
       expect(backend.peek().settings.engines.providers?.builtin?.llm_model).toBe(
         "openai/gpt-oss-120b",

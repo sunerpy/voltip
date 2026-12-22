@@ -80,9 +80,7 @@ async function openTab(user: User, name: string) {
   if (screen.queryByRole("dialog", { name: /^(设置|Settings)$/ }) !== null)
     await user.keyboard("{Escape}");
   if (screen.queryByRole("tab", { name }) === null) {
-    await user.click(
-      await screen.findByRole("button", { name: /^(AI 与模型|AI and models)$/ }),
-    );
+    await user.click(await screen.findByRole("button", { name: /^(AI 与模型|AI and models)$/ }));
   }
   await user.click(await screen.findByRole("tab", { name }));
   await screen.findByRole("tab", { name, selected: true });

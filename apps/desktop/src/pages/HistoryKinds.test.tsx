@@ -282,7 +282,7 @@ describe("translations and questions in the history", () => {
         within(recent)
           .getAllByTestId("home-kind")
           .slice(0, 4)
-          .map((b) => b.textContent),
+          .map((kind) => within(kind).getByRole("img").getAttribute("aria-label")),
       ).toEqual(["翻译", "提问", "提问", "提问"]);
     });
   });

@@ -1,4 +1,5 @@
 import {
+  compactCount,
   notRefinedText,
   serviceReasonText,
   refineModelText,
@@ -75,6 +76,16 @@ function leafTexts(tree: MessageTree): string[] {
     return typeof leaf === "string" ? [leaf] : [leaf.one, leaf.other];
   });
 }
+
+describe("compactCount", () => {
+  it("writes a count in full below ten thousand and in the language's short form from there on", () => {
+    expect([0, 1384, 9999].map((n) => compactCount(n))).toEqual(["0", "1,384", "9,999"]);
+    expect(compactCount(10_000)).toBe("1万");
+    expect(compactCount(462_300)).toBe("46.2万");
+    expect(compactCount(462_300, "zh-TW")).toBe("46.2萬");
+    expect(compactCount(462_300, "en")).toBe("462.3K");
+  });
+});
 
 describe("coreMessageText", () => {
   it("regression: a core refusal shows without its machine prefix (docs/frontend.md §8)", () => {

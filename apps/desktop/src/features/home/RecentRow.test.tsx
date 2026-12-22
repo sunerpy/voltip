@@ -1,0 +1,177 @@
+import type { HistoryEntry } from "@voltip/shared";
+import type { MockBackendOptions } from "@voltip/shared/mock";
+import { act, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { renderApp } from "../../test/render";
+
+const now = Date.now();
+
+function entry(id: string, over: Partial<HistoryEntry>): HistoryEntry {
+  return {
+    id,
+    at_ms: now - 60_000,
+    raw_text: "嗯那个今天的会议改到三点",
+    text: "今天的会议改到三点。",
+    refined: true,
+    asr_model: "Qwen/Qwen3-ASR-1.7B",
+    refine_model: "qwen/qwen3.8-27b",
+    duration_ms: 3000,
+    asr_ms: 412,
+    refine_ms: 210,
+    outcome: { kind: "inserted", via: "paste" },
+    starred: false,
+    mode: "whole_take",
+    kind: "dictation",
+    preset: { id: "proofread", name: "校对" },
+    ...over,
+  };
+}
+
+const app = (history: HistoryEntry[], more: MockBackendOptions = {}) =>
+  renderApp({ mock: { now: () => Date.now(), history, ...more } });
+
+async function rows(): Promise<HTMLElement[]> {
+  const card = await screen.findByTestId("home-recent");
+  await within(card).findAllByTestId("home-row-open");
+  return [...card.querySelectorAll<HTMLElement>("[data-recent-row]")];
+}
+
+async function row(at = 0): Promise<HTMLElement> {
+  const found = (await rows())[at];
+  if (found === undefined) throw new Error("no row");
+  return found;
+}
+
+describe("a recent entry", () => {
+  it("opens in place with what was recognised beside what was written, one at a time", async () => {
+    const user = userEvent.setup();
+    app([
+      entry("a", {}),
+      entry("b", { at_ms: now - 120_000, raw_text: "谢谢。", text: "谢谢。", refined: false }),
+    ]);
+    const first = await row(0);
+    await user.click(within(first).getByTestId("home-row-open"));
+    expect(screen.getByTestId("home-row-raw")).toHaveTextContent("嗯那个今天的会议改到三点");
+    expect(screen.getByTestId("home-row-text")).toHaveTextContent("今天的会议改到三点。");
+    // A second one takes its place; a text the polish did not touch stands there once.
+    await user.click(within(await row(1)).getByTestId("home-row-open"));
+    expect(within(first).getByTestId("home-row-open")).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getAllByTestId("home-row-detail")).toHaveLength(1);
+    expect(screen.queryByTestId("home-row-raw")).toBeNull();
+    expect(screen.getByTestId("home-row-text")).toHaveTextContent("谢谢。");
+    // Pressed again, it closes.
+    await user.click(within(await row(1)).getByTestId("home-row-open"));
+    expect(screen.queryByTestId("home-row-detail")).toBeNull();
+  });
+
+  it("a text that did not get into the field says so and is pasted again in one press", async () => {
+    const user = userEvent.setup();
+    const { backend } = app([
+      entry("a", { outcome: { kind: "clipboard", reason: "目标窗口没有焦点" } }),
+      entry("b", { at_ms: now - 120_000 }),
+    ]);
+    const missed = await row(0);
+    expect(within(missed).getByTestId("home-outcome")).toHaveTextContent("已复制到剪贴板");
+    expect(within(missed).getByTestId("home-outcome")).toHaveAttribute("data-tone", "warn");
+    await user.click(within(missed).getByRole("button", { name: "再次粘贴" }));
+    expect(backend.pastes).toEqual(["今天的会议改到三点。"]);
+    expect(await screen.findByText("已粘贴到上一个窗口")).toBeInTheDocument();
+    // One that did get there offers nothing of the kind.
+    expect(within(await row(1)).queryByTestId("home-paste-again")).toBeNull();
+    expect(within(await row(1)).queryByTestId("home-outcome")).toBeNull();
+  });
+
+  it("a translation shows what it was written as, a question what was asked and its answer", async () => {
+    const user = userEvent.setup();
+    app([
+      entry("t", {
+        kind: "translate",
+        raw_text: "明天见",
+        text: "See you tomorrow.",
+      }),
+      entry("q", {
+        at_ms: now - 120_000,
+        kind: "ask",
+        raw_text: "这句话有没有语病",
+        text: "没有语病。",
+        refined: false,
+      }),
+    ]);
+    const [translation, question] = await rows();
+    if (translation === undefined || question === undefined) throw new Error("rows");
+    expect(within(translation).getByRole("img", { name: "翻译" })).toBeInTheDocument();
+    expect(translation).toHaveTextContent("See you tomorrow.");
+    expect(translation).not.toHaveTextContent("明天见");
+    expect(within(question).getByRole("img", { name: "提问" })).toBeInTheDocument();
+    expect(question).toHaveTextContent("这句话有没有语病");
+    expect(question).toHaveTextContent("没有语病。");
+    // An answer is not polished: no 重新润色 for it.
+    expect(within(translation).getByRole("button", { name: "重新润色" })).toBeInTheDocument();
+    expect(within(question).queryByRole("button", { name: "重新润色" })).toBeNull();
+    await user.click(within(translation).getByTestId("home-row-open"));
+    expect(screen.getByTestId("home-row-raw").parentElement).toHaveTextContent(/原文/);
+    expect(screen.getByTestId("home-row-text").parentElement).toHaveTextContent(/^译文/);
+  });
+
+  it("stars an entry from the row, and the star stays in sight", async () => {
+    const user = userEvent.setup();
+    const { backend } = app([entry("a", {})]);
+    const first = await row();
+    await user.click(within(first).getByRole("button", { name: "收藏" }));
+    await waitFor(() => {
+      expect(backend.peek().history_recent[0]?.starred).toBe(true);
+    });
+    expect(within(first).getByRole("button", { name: "取消收藏" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  it("重新润色 opens the entry, runs the preset in use and shows its result under the text it leaves alone", async () => {
+    const user = userEvent.setup();
+    const { backend } = app([entry("a", {})]);
+    await user.click(within(await row()).getByRole("button", { name: "重新润色" }));
+    expect(screen.getByTestId("home-row-detail")).toBeInTheDocument();
+    const again = await screen.findByTestId("home-row-processed", {}, { timeout: 4000 });
+    expect(again.parentElement).toHaveTextContent(/^重新润色的结果 · 校对/);
+    expect(screen.getByTestId("home-row-text")).toHaveTextContent("今天的会议改到三点。");
+    expect(backend.peek().history_recent[0]?.text).toBe("今天的会议改到三点。");
+  });
+
+  it("重新润色 without an AI service says what it needs and leads there", async () => {
+    const user = userEvent.setup();
+    app([entry("a", {})], { builtinRefine: false });
+    await user.click(within(await row()).getByRole("button", { name: "重新润色" }));
+    expect(await screen.findByText("重新润色需要 AI 服务。")).toBeInTheDocument();
+    await user.click(screen.getByTestId("home-row-polish-setup"));
+    expect(await screen.findByTestId("page-ai")).toBeInTheDocument();
+  });
+
+  it("where nothing hovers the actions are in sight, and the menu holds every one of them", async () => {
+    const user = userEvent.setup();
+    app([entry("a", {})]);
+    const first = await row();
+    await user.click(within(first).getByTestId("home-row-more"));
+    expect(
+      within(first)
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent),
+    ).toEqual(["复制这条结果", "粘贴到上一个窗口", "收藏", "重新润色", "在历史记录中打开", "删除"]);
+  });
+
+  it("the column of applications is there only when an entry names one", async () => {
+    const { backend } = app([entry("a", {})]);
+    const first = await row();
+    expect(within(first).queryByTestId("home-row-app")).toBeNull();
+    act(() => {
+      backend.publish({
+        type: "history",
+        total: 1,
+        recent: [entry("a", { app: { id: "code", name: "VS Code" } })],
+      } as never);
+    });
+    await waitFor(() => {
+      expect(screen.queryByTestId("home-row-app")).toHaveTextContent("VS Code");
+    });
+  });
+});

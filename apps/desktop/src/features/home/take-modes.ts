@@ -1,0 +1,23 @@
+import type { TakeKeys, TakeKind } from "@voltip/shared";
+
+/** What a take can be for that has a key and a colour of its own. */
+export type TakeMode = keyof TakeKeys;
+export const TAKE_MODES: readonly TakeMode[] = ["talk", "translate", "ask"];
+
+export const MODE_TEXT: Readonly<Record<TakeMode, string>> = {
+  talk: "text-fn-talk-text",
+  translate: "text-fn-translate-text",
+  ask: "text-fn-ask-text",
+};
+/** A lamp in the mode's colour. */
+export const MODE_LAMP: Readonly<Record<TakeMode, string>> = {
+  talk: "bg-fn-talk!",
+  translate: "bg-fn-translate!",
+  ask: "bg-fn-ask!",
+};
+
+/** The mode of a take of this kind; an edit and a home command have none. */
+export function takeMode(kind: TakeKind): TakeMode | undefined {
+  if (kind === "dictation") return "talk";
+  return kind === "translate" || kind === "ask" ? kind : undefined;
+}

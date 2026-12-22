@@ -5,6 +5,7 @@
 import { outputLanguageShortName } from "./engine-drafts";
 import { HOME_FAILURE_CORE_TEXT, homeAnswerFailed } from "./home";
 import { type Locale, DEFAULT_LOCALE, type MessageKey, createTranslator, translate } from "./i18n";
+import { intlTag } from "./i18n/runtime";
 import { HOME_FAILURES, MAX_SYNC_PEERS, isBuiltinPreset } from "./schema";
 import type {
   HomeAnswer,
@@ -275,6 +276,16 @@ export function formatDate(unixSecs: number): string {
 /** `1842` → `1,842`. */
 export function formatCount(n: number): string {
   return n.toLocaleString("en-US");
+}
+
+/** A count for the statistics: `1,384`, and from ten thousand on in the language's own short form
+ *  (`46万`, `460K`). */
+export function compactCount(n: number, locale: Locale = DEFAULT_LOCALE): string {
+  if (n < 10_000) return formatCount(n);
+  return new Intl.NumberFormat(intlTag(locale), {
+    notation: "compact",
+    maximumFractionDigits: 1,
+  }).format(n);
 }
 
 // ---------------------------------------------------------------------------------------------

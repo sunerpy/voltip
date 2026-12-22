@@ -1,5 +1,6 @@
 import {
   type AudioDevice,
+  type ServiceKind,
   enginePatch,
   polishNeedsSetup,
   polishStatus,
@@ -67,8 +68,24 @@ export function ReadoutTrigger({
   );
 }
 
-/** The 语音模型 menu (user request 2026-09-30): the cloud providers' models and the installed
- *  local models, picked in place; 管理语音模型… opens the page. */
+/** Puts the model a row of the menus stands for to work, for recognition or for the AI polish. */
+export function useModelChoice(kind: ServiceKind): (id: string) => void {
+  const { backend } = useBackend();
+  const state = useUiState();
+  return (id) => {
+    const choice = parseChoice(id);
+    const saved = state.settings.engines;
+    const next = choice && engineSettingsFor(saved, kind, choice, state.engines);
+    if (next === undefined) return;
+    const provider = kind === "asr" ? next.asr_provider : next.llm_provider;
+    void backend.invoke("settings_patch_engines", {
+      patch: { ...enginePatch(saved, next), ...providerPatch(kind, provider) },
+    });
+  };
+}
+
+/** The 语音模型 menu: the cloud providers' models and the installed local models, picked in place;
+ *  管理语音模型… opens the page. */
 export function SpeechModelMenu({
   trigger,
   triggerClassName,
@@ -77,11 +94,11 @@ export function SpeechModelMenu({
   title,
   "data-testid": testId,
 }: SwitcherMenuProps) {
-  const { backend } = useBackend();
   const i18n = useI18n();
   const { t, locale } = i18n;
   const state = useUiState();
   const { navigate } = useRouter();
+  const choose = useModelChoice("asr");
   const readout = engineReadout(state.engines, i18n);
   return (
     <Menu
@@ -104,17 +121,8 @@ export function SpeechModelMenu({
       triggerClassName={triggerClassName ?? BAR_TRIGGER}
       data-testid={testId}
       onSelect={(id) => {
-        const choice = parseChoice(id);
-        if (choice?.kind === "manage") {
-          navigate(SPEECH_ROUTE);
-          return;
-        }
-        const saved = state.settings.engines;
-        const next = choice && engineSettingsFor(saved, "asr", choice, state.engines);
-        if (next !== undefined)
-          void backend.invoke("settings_patch_engines", {
-            patch: { ...enginePatch(saved, next), ...providerPatch("asr", next.asr_provider) },
-          });
+        if (parseChoice(id)?.kind === "manage") navigate(SPEECH_ROUTE);
+        else choose(id);
       }}
     />
   );
@@ -140,10 +148,10 @@ export function PolishModelMenu({
   title,
   "data-testid": testId,
 }: SwitcherMenuProps) {
-  const { backend } = useBackend();
   const { t } = useI18n();
   const state = useUiState();
   const { navigate } = useRouter();
+  const choose = useModelChoice("llm");
   const name = usePolishModelName();
   return (
     <Menu
@@ -157,17 +165,8 @@ export function PolishModelMenu({
       triggerClassName={triggerClassName ?? BAR_TRIGGER}
       data-testid={testId}
       onSelect={(id) => {
-        const choice = parseChoice(id);
-        if (choice?.kind === "manage") {
-          navigate(AI_ROUTE);
-          return;
-        }
-        const saved = state.settings.engines;
-        const next = choice && engineSettingsFor(saved, "llm", choice, state.engines);
-        if (next !== undefined)
-          void backend.invoke("settings_patch_engines", {
-            patch: { ...enginePatch(saved, next), ...providerPatch("llm", next.llm_provider) },
-          });
+        if (parseChoice(id)?.kind === "manage") navigate(AI_ROUTE);
+        else choose(id);
       }}
     />
   );

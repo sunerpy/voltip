@@ -190,13 +190,15 @@ describe("Settings · AI 润色", () => {
     expect(detail).toContain("内置 AI 润色已停止提供");
     expect(within(pane).getByTestId("polish-needs-setup")).toHaveTextContent(detail);
     expect(service).toHaveTextContent(detail);
-    expect(screen.getByTestId("polish-toggle").title).toContain(label);
+    // The home page under the settings says it in the polish's own row.
+    expect(screen.getByTestId("home-polish-state")).toHaveTextContent(label);
     await user.click(
       within(within(pane).getByTestId("polish-needs-setup")).getByRole("button", {
         name: "配置 AI 服务",
       }),
     );
     expect(await screen.findByTestId("polish-service")).toHaveTextContent(detail);
+    expect(screen.getByTestId("polish-toggle").title).toContain(label);
     expect(screen.getByTestId("ai-polish-link")).toHaveTextContent(`AI 润色 ${label}`);
     // Off is the user's choice: nothing is asked for.
     await act(() => backend.invoke("settings_patch_engines", { patch: { refine_enabled: false } }));

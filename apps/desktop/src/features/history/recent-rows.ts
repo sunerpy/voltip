@@ -18,15 +18,15 @@ export interface RowFit {
   min: number;
 }
 
-/** How many of the newest entries the home page's recent results show (user request 2026-10-01: a
- *  tall window left a large blank space under the list): as many rows, with the heading of every
- *  day they open, as the list's share of the window holds, but never under `min` (or all there
- *  are, when there are fewer) and never more than there are. Without a layout to measure, `min`.
+/** How many of the newest entries the home page's recent results show, so that a tall window has no
+ *  large blank space under the list: as many rows, with the heading of every day they open, as the
+ *  list's share of the window holds, but never under `min` (or all there are, when there are fewer)
+ *  and never more than there are. Without a layout to measure, `min`.
  *
  *  The answer depends on the window and the entries, never on the rows on screen, so showing them
  *  cannot change it. Counting on from the rows shown made a maximized window flicker for ever
  *  between N and N + 1 rows when row N + 1 opened a new day: its heading pushed the page past the
- *  bottom, the row went, the heading with it, and there was room again (user report 2026-10-11). */
+ *  bottom, the row went, the heading with it, and there was room again. */
 export function rowsThatFit({ budget, row, heading, starts, min }: RowFit): number {
   const fewest = Math.min(min, starts.length);
   if (!(row > 0) || !Number.isFinite(budget)) return fewest;
@@ -51,13 +51,47 @@ export function scrollArea(page: HTMLElement): HTMLElement | null {
 
 const height = (el: Element | null | undefined) => el?.getBoundingClientRect().height ?? 0;
 
-/** `rowsThatFit` for the list `list` on the page `page`, measured after layout and again whenever
- *  the window, the scroll area or anything on the page changes size. The heights are rounded up
- *  and the budget down, with a pixel to spare: a page that ran a fraction of a pixel past the
- *  bottom would bring up a scroll bar, whose width could rewrap the page and start over. */
+/** The boxes `useRowsThatFit` measures. */
+export interface RecentBoxes {
+  page: RefObject<HTMLElement | null>;
+  /** The card around the list. */
+  card: RefObject<HTMLElement | null>;
+  list: RefObject<HTMLElement | null>;
+  /** The column beside the card, or under it in a narrow window. */
+  aside: RefObject<HTMLElement | null>;
+}
+
+const pad = (el: Element) => Number.parseFloat(getComputedStyle(el).paddingBottom) || 0;
+
+/** The height the list may take: down to where the page ends in the window, or, in a window too
+ *  short for that, down to where the column beside the card ends, so that neither column stops
+ *  long before the other. Nothing in it depends on how tall the list is now. */
+function listBudget(
+  area: HTMLElement,
+  root: HTMLElement,
+  box: Element,
+  side: Element | null,
+  list: Element,
+): number {
+  const page = root.getBoundingClientRect();
+  const own = box.getBoundingClientRect();
+  const top = list.getBoundingClientRect().top;
+  const beside = side?.getBoundingClientRect();
+  const under = pad(box);
+  // Beside the card, or under it: what is under the card counts against the window.
+  const stacked = beside !== undefined && beside.height > 0 && beside.top >= own.bottom;
+  const below = page.bottom - (stacked ? own.bottom : Math.max(own.bottom, beside?.bottom ?? 0));
+  const window = area.clientHeight - (top - page.top) - under - below;
+  if (stacked || beside === undefined) return window;
+  return Math.max(window, beside.bottom - top - under);
+}
+
+/** `rowsThatFit` for the list `list`, measured after layout and again whenever the window, the
+ *  scroll area or anything on the page changes size. The heights are rounded up and the budget
+ *  down, with a pixel to spare: a page that ran a fraction of a pixel past the bottom would bring up
+ *  a scroll bar, whose width could rewrap the page and start over. */
 export function useRowsThatFit(
-  page: RefObject<HTMLElement | null>,
-  list: RefObject<HTMLElement | null>,
+  { page, card, list, aside }: RecentBoxes,
   min: number,
   starts: readonly boolean[],
 ): number {
@@ -71,12 +105,13 @@ export function useRowsThatFit(
     const opens = Array.from(days, (day) => day === "1");
     const measure = () => {
       const box = list.current;
-      const rest = height(root) - height(box);
+      const around = card.current;
+      if (box === null || around === null) return;
       setRows(
         rowsThatFit({
-          budget: Math.floor(area.clientHeight - rest) - 1,
-          row: Math.ceil(height(box?.querySelector(RECENT_ROW_SELECTOR))),
-          heading: Math.ceil(height(box?.querySelector(RECENT_DAY_SELECTOR))),
+          budget: Math.floor(listBudget(area, root, around, aside.current, box)) - 1,
+          row: Math.ceil(height(box.querySelector(RECENT_ROW_SELECTOR))),
+          heading: Math.ceil(height(box.querySelector(RECENT_DAY_SELECTOR))),
           starts: opens,
           min,
         }),
@@ -87,9 +122,10 @@ export function useRowsThatFit(
     const observer = new ResizeObserver(measure);
     observer.observe(area);
     observer.observe(root);
+    if (aside.current !== null) observer.observe(aside.current);
     return () => {
       observer.disconnect();
     };
-  }, [page, list, min, days]);
+  }, [page, card, list, aside, min, days]);
   return rows;
 }
