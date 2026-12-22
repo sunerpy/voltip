@@ -80,7 +80,7 @@ describe("an answer's formatting, read into data (docs/dictation.md §39.3)", ()
       "<b>粗</b>",
       "---",
     ])
-      expect(parseRichText(text), text).toEqual([{ kind: "paragraph", text }]);
+      expect(parseRichText(text)).toEqual([{ kind: "paragraph", text }]);
     expect(parseRichText("  \n\n")).toEqual([]);
   });
 
@@ -117,7 +117,7 @@ describe("an answer's formatting, read into data (docs/dictation.md §39.3)", ()
     ]);
     // Signs that stand for themselves.
     for (const text of ["2 ** 3 ** 4", "a*b*c", "`", "[x]", "[x](y z)", "**"])
-      expect(parseInline(text), text).toEqual([{ kind: "text", text }]);
+      expect(parseInline(text)).toEqual([{ kind: "text", text }]);
   });
 
   it("only a web address is a link; anything else stays in the text, address and all", () => {
@@ -131,8 +131,8 @@ describe("an answer's formatting, read into data (docs/dictation.md §39.3)", ()
       "https://",
     ]) {
       const text = `点 [这里](${url})`;
-      expect(webLink(url), url).toBeUndefined();
-      if (!url.includes("(")) expect(parseInline(text), url).toEqual([{ kind: "text", text }]);
+      expect({ url, link: webLink(url) }).toEqual({ url, link: undefined });
+      expect(parseInline(text)).toEqual([{ kind: "text", text }]);
     }
     expect(webLink("HTTPS://E.com")).toBe("https://e.com/");
     expect(webLink("http://127.0.0.1:8080/a b")).toBe("http://127.0.0.1:8080/a%20b");

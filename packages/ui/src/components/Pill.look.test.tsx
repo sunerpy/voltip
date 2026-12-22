@@ -335,7 +335,7 @@ describe("what the pill says of a take", () => {
     const said = screen.getByTestId("pill-noted");
     expect(said).toHaveClass("flex-wrap", "whitespace-normal");
     for (const part of [said, ...said.querySelectorAll("*")])
-      expect(part.getAttribute("class") ?? "", part.textContent).not.toContain("truncate");
+      expect(part.getAttribute("class") ?? "").not.toContain("truncate");
     // As high as every capsule, or higher; its ends stay round.
     expect(capsule.style.height).toBe("");
     expect([capsule.style.minHeight, capsule.style.borderRadius]).toEqual(["44px", "22px"]);
