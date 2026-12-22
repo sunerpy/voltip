@@ -14,7 +14,7 @@ import {
   useUiState,
   useUsageNow,
 } from "@voltip/ui";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { useAppearance } from "../app/appearance";
 import { SPEECH_ROUTE, useRouter } from "../app/router";
 import { useRecordingSource } from "../features/audio/RecordingSource";
@@ -46,6 +46,21 @@ export function Home() {
   const now = useTickingNow(listening);
   const source = useRecordingSource();
   const busy = listening || processing;
+  // With this window in front Esc cancels a take also where the system's own Esc is out of reach
+  // (docs/dictation.md §13). A dialog, a menu or a panel over the page takes its own Esc first.
+  const { cancel } = dictation;
+  useEffect(() => {
+    if (!busy) return undefined;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || e.isComposing || e.repeat) return;
+      e.preventDefault();
+      cancel();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [busy, cancel]);
   const input = busy
     ? (dictation.status.source ?? source.recording.source)
     : source.recording.source;

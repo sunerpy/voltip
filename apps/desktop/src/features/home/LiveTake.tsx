@@ -1,6 +1,7 @@
 import {
   type KeyCaps as Caps,
   type DictationStatus,
+  type HotkeyStatus,
   defaultOverlayStyle,
   isDarkTheme,
   liveCaptionParts,
@@ -37,6 +38,12 @@ export interface LiveTakeProps {
   onFinish: () => void;
 }
 
+/** Whether Esc cancels a take whichever window is in front: a pure Wayland session does not let the
+ *  shell take the key (docs/dictation.md §13). */
+function escCancels(hotkey: HotkeyStatus & { cancel_key_active?: boolean }): boolean {
+  return hotkey.cancel_key_active === true;
+}
+
 /** What a take is doing, in the place of the card's title: what it listens for and for how long,
  *  where it records from and writes to, its words as they come (the last two lines), the voice, and
  *  its two buttons. It takes up exactly the room the title had, so nothing below it moves. */
@@ -66,10 +73,15 @@ export function LiveTake({ status, now, history, finishKey, onCancel, onFinish }
   return (
     <div className="absolute inset-0 flex flex-col justify-between gap-2" data-testid="home-live">
       <div className="flex min-w-0 items-center gap-2.5 text-aux text-fg-muted">
-        <span className="inline-flex min-w-0 items-center gap-2">
+        {/* What it does and for how long is never cut: in a narrow card the application and the note
+            about the preview give way. */}
+        <span className="inline-flex shrink-0 items-center gap-2">
           <Lamp size={8} pulse className={MODE_LAMP[mode]} />
           <span
-            className={cx("truncate text-body font-semibold", MODE_TEXT[mode])}
+            className={cx(
+              "shrink-0 text-body font-semibold whitespace-nowrap tabular-nums",
+              MODE_TEXT[mode],
+            )}
             title={label.text}
             data-testid="home-phase">
             {label.text}
@@ -139,7 +151,7 @@ export function LiveTake({ status, now, history, finishKey, onCancel, onFinish }
           <>
             <Button data-testid="home-cancel" onClick={onCancel}>
               {t("common.cancel")}
-              <Keycap size="sm">Esc</Keycap>
+              {escCancels(state.hotkey) && <Keycap size="sm">Esc</Keycap>}
             </Button>
             <Button variant="soft" data-testid="home-finish" onClick={onFinish}>
               {t("home.guide.complete")}

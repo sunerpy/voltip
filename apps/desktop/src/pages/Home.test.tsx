@@ -264,6 +264,31 @@ describe("Home page", () => {
     }
   });
 
+  // Coming back from another page left four rows and a large blank space under them: the list
+  // measured before the page around it was there, and nothing measured it again.
+  it("regression: the recent results fill the window again after another page and back", async () => {
+    const user = userEvent.setup();
+    const layout = recentLayout();
+    try {
+      const now = new Date(2026, 9, 11, 12).getTime();
+      renderApp({ mock: { now: () => now, history: takes(now, 30) } });
+      const rows = async () =>
+        (await populatedRecentCard()).querySelectorAll("[data-recent-row]").length;
+      await rows();
+      layout.resize(1021);
+      expect(await rows()).toBe(8);
+      await user.click(screen.getByRole("button", { name: /^词典/ }));
+      expect(screen.queryByTestId("home-recent")).toBeNull();
+      await user.click(screen.getByRole("button", { name: "首页" }));
+      expect(await rows()).toBe(8);
+      // And it still follows the window.
+      layout.resize(841);
+      expect(await rows()).toBe(5);
+    } finally {
+      layout.restore();
+    }
+  });
+
   it("in a low window the recent results reach down to the end of the column beside them, and only count the window when it moves under them", async () => {
     const now = new Date(2026, 9, 11, 12).getTime();
     for (const [stacked, count] of [
@@ -734,7 +759,7 @@ describe("Home page", () => {
       await waitFor(() => {
         expect(ring()).toBeGreaterThan(resting);
       });
-      await user.click(screen.getByRole("button", { name: /^取消 ?Esc$/ }));
+      await user.click(screen.getByRole("button", { name: /^取消( ?Esc)?$/ }));
       await waitFor(() => {
         expect(backend.activeMeters()).toBe(0);
       });
@@ -954,7 +979,7 @@ describe("Home page", () => {
       await untilReady();
       const before = backend.peek().history_recent.length;
       await user.click(screen.getByRole("button", { name: "开始录音" }));
-      await user.click(screen.getByRole("button", { name: /^取消 ?Esc$/ }));
+      await user.click(screen.getByRole("button", { name: /^取消( ?Esc)?$/ }));
       expect(backend.peek().dictation.phase).toEqual({ phase: "cancelled", injected_chars: 0 });
       expect(screen.getByTestId("home-phase")).toHaveTextContent("已取消");
       expect(backend.peek().history_recent).toHaveLength(before);

@@ -3508,7 +3508,11 @@ export class MockBackend implements Backend {
       this.emit({ type: "settings", ...settings, overlay: placement });
     },
     hotkey_edge: (args) => {
-      this.hotkeyEdge(required(args));
+      const edge = required(args);
+      // The shell reports the key as well; what a listener does about a release comes after it.
+      if (edge.pressed) this.keyReported(edge);
+      this.hotkeyEdge(edge);
+      if (!edge.pressed) this.keyReported(edge);
     },
     settings_set_activation: (args) => {
       const { activation, holdThresholdMs, extraRecordingMs } = required(args);
@@ -6909,6 +6913,13 @@ export class MockBackend implements Backend {
     }
     // The core's `degrade`: 边说边识别, and 边说边输入 before its first sentence, go whole from here.
     if (this.takeMode === "streaming_final" || this.takeTyped === 0) this.takeStreams = false;
+  }
+
+  /** `pressed` and `solo_pressed` as the desktop shell keeps them: the dictation's own keys. */
+  private keyReported({ source, purpose, joined, pressed }: HotkeyEdgeArgs) {
+    if (source !== "hotkey" || (purpose ?? "dictation") !== "dictation" || joined != null) return;
+    const key = this.state.settings.solo_key === null ? "pressed" : "solo_pressed";
+    this.emit({ type: "hotkey", ...this.state.hotkey, [key]: pressed });
   }
 
   /** One hotkey edge into the activation machine (docs/dictation.md §13), simplified to what the

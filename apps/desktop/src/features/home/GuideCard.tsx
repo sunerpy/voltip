@@ -116,9 +116,13 @@ export function GuideCard({
   const blocked = problem?.blocking === true;
   // A take the microphone button started ends with it, whatever the key's own way is, and so does
   // one of a phone here.
-  const [clickedAt, setClickedAt] = useState<number | undefined>(undefined);
-  const clicked =
-    status.remote !== undefined || (clickedAt !== undefined && status.session === clickedAt + 1);
+  const clicked = dictation.clicked || status.remote !== undefined;
+  // Only a key that is down can be let go: the tray, the command line and another window start a
+  // take without one. The microphone may stay open a moment after the release.
+  const down = state.hotkey.pressed || state.hotkey.solo_pressed === true;
+  const [heldIn, setHeldIn] = useState<number | undefined>(undefined);
+  if (listening && down && heldIn !== status.session) setHeldIn(status.session);
+  const held = status.kind !== "dictation" || heldIn === status.session;
   const target = t(`home.guide.target.${state.engines.inject === "paste" ? "paste" : "clipboard"}`);
   const label = takePhaseLabel(status, now, locale);
   // The end of a take (`已插入 12 字`) takes the explanation's place for as long as it stands.
@@ -130,7 +134,13 @@ export function GuideCard({
   const caption = listening
     ? t(
         `home.guide.finish.${
-          clicked || talk === undefined ? "click" : takeEndsOnPress(state) ? "again" : "release"
+          clicked || talk === undefined
+            ? "click"
+            : takeEndsOnPress(state)
+              ? "again"
+              : held
+                ? "release"
+                : "click"
         }`,
       )
     : processing
@@ -244,7 +254,6 @@ export function GuideCard({
                 dictation.stop();
                 return;
               }
-              setClickedAt(status.session);
               dictation.start();
             }}
           />

@@ -5,6 +5,7 @@ import {
   MOCK_METER_INTERVAL_MS,
   MOCK_MIC_READY_MS,
   MOCK_REFINE_MS,
+  MOCK_STREAMING_MODEL_ID,
 } from "@voltip/shared/mock";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -195,6 +196,114 @@ describe("the guide card", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  // The page kept the click to itself: after another page and back, a take started with the button
+  // asked to let go of a key nobody held.
+  it("regression: how a take ends stays the same after another page and back, and only a held key is let go", async () => {
+    const user = userEvent.setup();
+    const { backend } = renderApp();
+    await ready();
+    expect(backend.peek().settings.activation).toBe("hold");
+    const caption = () => screen.getByTestId("home-mic-caption");
+    const awayAndBack = async () => {
+      await user.click(screen.getByRole("button", { name: /^历史记录/ }));
+      expect(screen.queryByTestId("home-mic-caption")).toBeNull();
+      await user.click(screen.getByRole("button", { name: "首页" }));
+    };
+    await user.click(screen.getByTestId("home-start"));
+    expect(caption()).toHaveTextContent("点一下结束");
+    await awayAndBack();
+    expect(caption()).toHaveTextContent("点一下结束");
+    await act(async () => {
+      await backend.invoke("dictation_cancel");
+    });
+    // From the tray or the command line: no key is held either.
+    await act(async () => {
+      await backend.invoke("dictation_start");
+    });
+    expect(caption()).toHaveTextContent("点一下结束");
+    await act(async () => {
+      await backend.invoke("dictation_cancel");
+    });
+    await act(async () => {
+      await backend.invoke("hotkey_edge", {
+        pressed: true,
+        source: "hotkey",
+        purpose: "dictation",
+      });
+    });
+    expect(caption()).toHaveTextContent("松开结束");
+    await awayAndBack();
+    expect(caption()).toHaveTextContent("松开结束");
+    await act(async () => {
+      await backend.invoke("dictation_cancel");
+    });
+  });
+
+  it("regression: Esc is named and cancels only what it can: the key cap shows while the system's Esc is taken, and the page handles its own", async () => {
+    const user = userEvent.setup();
+    const { backend } = renderApp();
+    await ready();
+    const kept = backend.peek().history_total;
+    const cancelCaps = () => screen.getByTestId("home-cancel").querySelector("kbd");
+    const esc = (cancel_key_active: boolean) => {
+      const hotkey = { type: "hotkey", ...backend.peek().hotkey, cancel_key_active } as const;
+      act(() => {
+        backend.publish(hotkey);
+      });
+    };
+    esc(false);
+    await user.click(screen.getByTestId("home-start"));
+    // Pure Wayland: nothing takes Esc for the whole system, so the button does not promise it.
+    expect(cancelCaps()).toBeNull();
+    esc(true);
+    expect(cancelCaps()).toHaveTextContent("Esc");
+    esc(false);
+    // A menu open over the page takes its own Esc; the take goes on.
+    await user.click(screen.getByTestId("home-polish-open"));
+    await user.keyboard("{Escape}");
+    expect(screen.queryByTestId("home-polish-open-panel")).toBeNull();
+    expect(backend.peek().dictation.phase.phase).toBe("listening");
+    // With the window in front the page itself cancels.
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(backend.peek().dictation.phase.phase).not.toBe("listening");
+    });
+    expect(backend.peek().history_total).toBe(kept);
+  });
+
+  // 「正在录音… 01:14」 and the note about the preview shared one line that was cut from its end:
+  // the time went first. The application and the note give way instead.
+  it("regression: the time of a take is never what a narrow card cuts", async () => {
+    const backend = new MockBackend({
+      now: () => Date.now(),
+      models: {
+        [MOCK_STREAMING_MODEL_ID]: {
+          kind: "installed",
+          path: `~/.local/share/voltip/models/${MOCK_STREAMING_MODEL_ID}`,
+          installed_at: 1_758_600_000,
+        },
+      },
+      foregroundApp: { id: "code", name: "VS Code" },
+    });
+    renderApp({ backend });
+    await ready();
+    await act(async () => {
+      await backend.invoke("dictation_start");
+    });
+    act(() => {
+      backend.simulateLiveDegraded("the decoder fell behind");
+    });
+    const phase = screen.getByTestId("home-phase");
+    expect(phase).not.toHaveClass("truncate");
+    expect(phase).toHaveClass("shrink-0");
+    expect(phase.parentElement).toHaveClass("shrink-0");
+    expect(screen.getByTestId("home-live-app")).toHaveClass("truncate", "min-w-0");
+    expect(await screen.findByTestId("home-live-degraded")).toHaveClass("truncate", "min-w-0");
+    await act(async () => {
+      await backend.invoke("dictation_cancel");
+    });
   });
 
   // A take of the computer's sound alone drew a flat line here, as if nothing were heard: the page

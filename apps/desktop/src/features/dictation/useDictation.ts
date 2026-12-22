@@ -1,4 +1,4 @@
-import type { DictationPhase, DictationStatus, LevelFrame } from "@voltip/shared";
+import type { Backend, DictationPhase, DictationStatus, LevelFrame } from "@voltip/shared";
 import { useBackend, useNow, useUiState } from "@voltip/ui";
 import { useCallback, useState, useSyncExternalStore } from "react";
 import { levelFraction } from "../audio/useAudioMeter";
@@ -10,6 +10,8 @@ export interface DictationControls {
   listening: boolean;
   /** ASR / refine / injection are running (`processing`). */
   processing: boolean;
+  /** A button or a command of this window started the take, and no key: a click ends it. */
+  clicked: boolean;
   /** `dictation_start`: a new session; interrupts any done / failed dwell. */
   start: () => void;
   /** `dictation_stop`: closes the recorder and runs the pipeline. */
@@ -20,6 +22,10 @@ export interface DictationControls {
   toggle: () => void;
 }
 
+/** The session a click of this window started, for as long as the window lives: whichever page is
+ *  open, and after another one and back, the take is known as that click's. */
+const clickedSession = new WeakMap<Backend, number>();
+
 /** The dictation state machine as the core reports it (`state.dictation`), plus the three commands.
  *  Nothing here simulates anything: every transition comes back through `voltip://event`. */
 export function useDictation(): DictationControls {
@@ -28,9 +34,11 @@ export function useDictation(): DictationControls {
   const phase = status.phase;
   const listening = phase.phase === "listening";
   const processing = phase.phase === "processing";
+  const { session } = status;
   const start = useCallback(() => {
+    clickedSession.set(backend, session + 1);
     void backend.invoke("dictation_start");
-  }, [backend]);
+  }, [backend, session]);
   const stop = useCallback(() => {
     void backend.invoke("dictation_stop");
   }, [backend]);
@@ -41,7 +49,8 @@ export function useDictation(): DictationControls {
     if (listening) stop();
     else if (!processing) start();
   }, [listening, processing, start, stop]);
-  return { status, phase, listening, processing, start, stop, cancel, toggle };
+  const clicked = clickedSession.get(backend) === session;
+  return { status, phase, listening, processing, clicked, start, stop, cancel, toggle };
 }
 
 interface ClockStore {
