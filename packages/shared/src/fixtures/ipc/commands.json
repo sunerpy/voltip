@@ -248,12 +248,6 @@
   },
   {
     "args": {
-      "placement": "top"
-    },
-    "name": "settings_set_overlay"
-  },
-  {
-    "args": {
       "placement": "top",
       "position": {
         "monitor": "DP-1",
