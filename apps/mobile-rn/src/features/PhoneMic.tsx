@@ -25,6 +25,7 @@ import { Animated, type GestureResponderEvent, StyleSheet, View } from "react-na
 import { Text } from "react-native-paper";
 
 import { useBackend, useUiState } from "../backend/BackendProvider";
+import { useBubble, useBubbleRunning } from "../backend/bubble";
 import { useI18n } from "../backend/i18n";
 import { useShell } from "../shell";
 import { Button } from "../ui/Button";
@@ -275,7 +276,8 @@ function TakeState({ state, tone, line }: { state: string; tone: Tone; line: str
  *  resolves whether the take started; a release waits for it, so a quick tap still stops the take
  *  it started. Held: the button keeps the gesture while held (neither the page's scroll view nor
  *  another view takes it), and a release [CANCEL_DISTANCE] away from the press cancels. Tapped:
- *  the first tap starts, the next one finishes, 取消录音 discards. */
+ *  the first tap starts, the next one finishes, 取消录音 discards. Either way the button lets go of a
+ *  take that stops recording on its own, and while it cannot be pressed it says what goes on. */
 function TalkCard({
   busy,
   recording,
@@ -287,6 +289,7 @@ function TalkCard({
   afterNote,
   releaseLabel,
   tapLabel,
+  elsewhere,
   codec,
   start,
   stop,
@@ -311,6 +314,8 @@ function TalkCard({
   releaseLabel: string;
   /** What the next tap does while a tapped take records. */
   tapLabel: string;
+  /** What records when a take runs that this button did not start. */
+  elsewhere?: string | undefined;
   codec?: string | undefined;
   start: () => Promise<boolean>;
   stop: () => void;
@@ -338,6 +343,7 @@ function TalkCard({
   const [scale] = useState(() => new Animated.Value(1));
   const still = useReducedMotion();
   const ended = useJustEnded(busy);
+  const capturing = recording !== undefined || starting;
 
   useEffect(() => {
     if (still) {
@@ -352,20 +358,20 @@ function TalkCard({
     }).start();
   }, [held, scale, still]);
 
-  // A tapped take that ends on its own (the computer went offline, the longest recording was
-  // reached) lets go of the button, as no finger will.
+  // A take that stops recording on its own (the longest recording was reached, the computer went
+  // offline) lets go of the button: no tap will, and a finger still on it has nothing left to end.
   useEffect(() => {
-    if (busy) {
+    if (capturing) {
       running.current = true;
       return;
     }
-    if (running.current && held && tap) {
+    if (held && (running.current || busy)) {
       started.current = null;
       setHeld(false);
       setOffButton(false);
     }
     running.current = false;
-  }, [busy, held, tap]);
+  }, [capturing, busy, held]);
 
   const outside = (e: GestureResponderEvent) => {
     const from = origin.current;
@@ -410,22 +416,22 @@ function TalkCard({
     });
   };
 
-  const label = !held
-    ? tap
-      ? t("mobile.mic.tap")
-      : t("mobile.mic.hold")
-    : tap
-      ? tapLabel
-      : offButton
-        ? t("mobile.mic.releaseCancel")
-        : releaseLabel;
+  const ready = tap ? t("mobile.mic.tap") : t("mobile.mic.hold");
+  const talking = tap ? tapLabel : offButton ? t("mobile.mic.releaseCancel") : releaseLabel;
+  const label =
+    working !== undefined
+      ? t(`mobile.mic.${working}`)
+      : held
+        ? talking
+        : capturing
+          ? (elsewhere ?? ready)
+          : ready;
   const disabled = blocked !== undefined || (busy && !held);
   const mic: MicState =
     blocked !== undefined
       ? "idle"
-      : held || recording !== undefined || starting
-        ? "recording"
-        : (working ?? (ended ? outcome : undefined) ?? "idle");
+      : (working ??
+        (held || capturing ? "recording" : ended && outcome !== undefined ? outcome : "idle"));
   return (
     <View
       testID="phone-mic"
@@ -466,7 +472,7 @@ function TalkCard({
             level={sound.level}
             size={BUTTON}
             discard={offButton}
-            off={disabled && mic === "idle"}
+            off={disabled && working === undefined}
             accessible
             accessibilityRole="button"
             accessibilityLabel={label}
@@ -513,7 +519,13 @@ function TalkCard({
             testID="phone-mic-label"
             style={[
               styles.label,
-              { color: offButton ? theme.voltip.danger : theme.colors.onSurface },
+              {
+                color: offButton
+                  ? theme.voltip.danger
+                  : disabled
+                    ? theme.colors.onSurfaceVariant
+                    : theme.colors.onSurface,
+              },
             ]}
             numberOfLines={2}>
             {label}
@@ -666,6 +678,7 @@ function PhoneTalk({ desktop }: { desktop?: { name: string; choose: () => void }
   const elapsed = listening && phase.ready ? now - phase.started_at : 0;
   const line = localTakeLine(phase, elapsed, t);
   const usedUp = useRecognitionUsedUp();
+  const bubble = useBubbleRunning(useBubble());
   return (
     <TalkCard
       blocked={
@@ -689,6 +702,7 @@ function PhoneTalk({ desktop }: { desktop?: { name: string; choose: () => void }
       after={polishesPhoneTakes(state) ? t("mobile.mic.afterPhone") : t("mobile.mic.afterPhoneRaw")}
       releaseLabel={t("mobile.mic.releaseLocal")}
       tapLabel={t("mobile.mic.tapLocal")}
+      elsewhere={bubble ? t("mobile.mic.bubble") : undefined}
       start={() => begin(() => backend.invoke("dictation_start"))}
       stop={() => void backend.invoke("dictation_stop")}
       cancel={() => void backend.invoke("dictation_cancel")}>

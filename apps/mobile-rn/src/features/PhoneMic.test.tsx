@@ -5,6 +5,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-
 import { type DictationPhase, type PhoneTakeState, idleDictation, zhT } from "@voltip/shared";
 import type { MockBackend } from "@voltip/shared/mock";
 
+import { fakeBubble } from "../test/fakeBubble";
 import { hold, openTab, renderApp } from "../test/render";
 import type { FunctionHue } from "../theme/functions";
 import { appTheme } from "../theme/themes";
@@ -424,6 +425,12 @@ describe("the talk card on the page", () => {
 
 describe("the talk button on the card", () => {
   const theme = appTheme("glass");
+  const LISTENING = (): DictationPhase => ({
+    phase: "listening",
+    started_at: Date.now(),
+    ready: true,
+    locked: false,
+  });
   const ball = () => screen.getByTestId("phone-mic-ball");
   const drawn = (hue: FunctionHue) => ({ backgroundColor: micBall(theme, hue).mid });
   const DONE = {
@@ -513,6 +520,124 @@ describe("the talk button on the card", () => {
     expect(lamp()).toHaveStyle({ backgroundColor: theme.voltip.ok });
     await take(backend, { state: "failed", code: "offline", message: "" });
     expect(lamp()).toHaveStyle({ backgroundColor: theme.voltip.warning });
+  });
+
+  // The longest recording was reached: the core stops a take nobody let go of (the engine's
+  // AutoStop). The button kept saying what the next tap or letting go would do, in the recording's
+  // look with its rings, through the recognition and the polish; one more tap sent a second stop.
+  it("regression: a tapped take the core ends by itself moves on with it", async () => {
+    const { backend } = await renderApp();
+    await fireEvent.press(await screen.findByTestId("phone-talk-mode-tap"));
+    await waitFor(() => {
+      expect(backend.peek().settings.phone_talk).toBe("tap");
+    });
+    const invoke = hold(backend, "dictation_start", "dictation_stop", "dictation_cancel");
+    const button = screen.getByTestId("phone-mic-hold");
+    await fireEvent(button, "responderGrant", touch({ x: 200, y: 500 }));
+    await phase(backend, LISTENING());
+    expect(screen.getByTestId("phone-mic-label")).toHaveTextContent("再次点按，开始识别");
+    expect(ball()).toHaveStyle({ backgroundColor: liveBall(theme).mid });
+
+    await phase(backend, { phase: "processing", stage: "transcribing", started_at: Date.now() });
+    expect(ball()).toHaveStyle(drawn("talk"));
+    expect(screen.getByTestId("phone-mic-band")).toBeOnTheScreen();
+    expect(screen.getByTestId("phone-mic-label")).toHaveTextContent("正在识别");
+    expect(screen.queryByTestId("phone-mic-cancel")).toBeNull();
+    expect(button).toBeDisabled();
+    expect(button).not.toBeSelected();
+    await fireEvent(button, "responderGrant", touch({ x: 200, y: 500 }));
+    await phase(backend, { phase: "processing", stage: "refining", started_at: Date.now() });
+    expect(ball()).toHaveStyle(drawn("polish"));
+    expect(screen.getByTestId("phone-mic-label")).toHaveTextContent("正在润色");
+
+    await phase(backend, DONE);
+    expect(ball()).toHaveStyle(drawn("ok"));
+    expect(screen.getByTestId("phone-mic-label")).toHaveTextContent("点按开始说话");
+    expect(invoke).not.toHaveBeenCalledWith("dictation_stop");
+  });
+
+  it("regression: a take that ends under the holding finger moves on, and letting go sends nothing", async () => {
+    const { backend } = await renderApp();
+    const invoke = hold(backend, "dictation_start", "dictation_stop", "dictation_cancel");
+    const button = await screen.findByTestId("phone-mic-hold");
+    await fireEvent(button, "responderGrant", touch({ x: 200, y: 500 }));
+    await phase(backend, LISTENING());
+    expect(screen.getByTestId("phone-mic-label")).toHaveTextContent("松开识别");
+    await phase(backend, { phase: "processing", stage: "transcribing", started_at: Date.now() });
+    expect(ball()).toHaveStyle(drawn("talk"));
+    expect(screen.getByTestId("phone-mic-band")).toBeOnTheScreen();
+    expect(screen.getByTestId("phone-mic-label")).toHaveTextContent("正在识别");
+    await phase(backend, { phase: "failed", message: "", code: "no_speech" });
+    expect(ball()).toHaveStyle(drawn("warn"));
+    expect(screen.getByTestId("phone-mic-label")).toHaveTextContent("按住说话");
+    // The finger has held the gesture all along: its release still reaches the button.
+    await act(async () => {
+      (button.props as { onResponderRelease: (e: unknown) => void }).onResponderRelease(
+        touch({ x: 200, y: 500 }),
+      );
+      await Promise.resolve();
+    });
+    expect(invoke).not.toHaveBeenCalledWith("dictation_stop");
+    expect(invoke).not.toHaveBeenCalledWith("dictation_cancel");
+  });
+
+  it("regression: a take the computer ends by itself moves on the same way", async () => {
+    const { backend } = await renderApp({ mock: { devices: [STUDIO] } });
+    await screen.findByTestId("phone-route");
+    const invoke = hold(backend, "phone_take_start", "phone_take_stop", "phone_take_cancel");
+    const button = screen.getByTestId("phone-mic-hold");
+    await fireEvent(button, "responderGrant", touch({ x: 200, y: 500 }));
+    await take(backend, { state: "listening" });
+    expect(screen.getByTestId("phone-mic-label")).toHaveTextContent("松开发送到 Studio");
+    await take(backend, { state: "processing" });
+    expect(screen.getByTestId("phone-mic-band")).toBeOnTheScreen();
+    expect(screen.getByTestId("phone-mic-label")).toHaveTextContent("正在识别");
+    await act(async () => {
+      (button.props as { onResponderRelease: (e: unknown) => void }).onResponderRelease(
+        touch({ x: 200, y: 500 }),
+      );
+      await Promise.resolve();
+    });
+    expect(invoke).not.toHaveBeenCalledWith("phone_take_stop");
+  });
+
+  it("regression: while it cannot be pressed the button says what goes on, in a quieter colour", async () => {
+    // It was disabled but still said 按住说话 in the colour of a button that can be pressed; with a
+    // take of the floating bubble it looked like one a tap would end.
+    const { backend } = await renderApp({
+      bubble: fakeBubble({
+        enabled: true,
+        running: true,
+        permissions: { microphone: true, overlay: true, notifications: true },
+      }),
+    });
+    const button = await screen.findByTestId("phone-mic-hold");
+    const label = () => screen.getByTestId("phone-mic-label");
+    const quiet = { color: theme.colors.onSurfaceVariant };
+    expect(label()).toHaveTextContent("按住说话");
+    expect(label()).toHaveStyle({ color: theme.colors.onSurface });
+    expect(button).not.toHaveStyle({ opacity: 0.45 });
+
+    await phase(backend, LISTENING());
+    expect(button).toBeDisabled();
+    await waitFor(() => {
+      expect(label()).toHaveTextContent("正在用悬浮球录音");
+    });
+    expect(label()).toHaveStyle(quiet);
+    expect(button).toHaveStyle({ opacity: 0.45 });
+    expect(button).toHaveAccessibleName("正在用悬浮球录音");
+
+    await phase(backend, { phase: "processing", stage: "transcribing", started_at: Date.now() });
+    expect(label()).toHaveTextContent("正在识别");
+    expect(label()).toHaveStyle(quiet);
+    await phase(backend, { phase: "processing", stage: "refining", started_at: Date.now() });
+    expect(label()).toHaveTextContent("正在润色");
+    expect(label()).toHaveStyle(quiet);
+    expect(button).not.toHaveStyle({ opacity: 0.45 });
+
+    await phase(backend, DONE);
+    expect(label()).toHaveTextContent("按住说话");
+    expect(label()).toHaveStyle({ color: theme.colors.onSurface });
   });
 
   it("rests on a page opened after a take ended", async () => {

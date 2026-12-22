@@ -5047,6 +5047,10 @@ export const zhCN = {
       tapLocal: "再次点按，开始识别",
       tapHint: "点按开始录音，再次点按结束",
       tapCancel: "取消录音",
+      /** On the button while it cannot be pressed: what the app does with the take, or what records. */
+      transcribing: "正在识别",
+      polishing: "正在润色",
+      bubble: "正在用悬浮球录音",
       starting: "正在打开麦克风…",
       listening: "正在录音 · {elapsed}",
       processing: "电脑正在识别…",
