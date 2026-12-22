@@ -249,7 +249,7 @@ describe("AI 模型 without the built-in polish", () => {
       /AI 润色 待配置 · 仅识别/,
     );
     await openSettingsRow("settings-ai");
-    expect(await screen.findByTestId("ai-polish")).toHaveTextContent(/AI 润色 待配置 · 仅识别/);
+    expect(await screen.findByTestId("ai-polish")).toHaveTextContent(/AI 润色：待配置 · 仅识别/);
     const block = within(await screen.findByTestId("ai-polish-setup"));
     expect(block.getByText("待配置 · 仅识别")).toBeOnTheScreen();
     expect(
@@ -288,7 +288,7 @@ describe("AI 模型 without the built-in polish", () => {
     expect(screen.getByTestId("refine-toggle")).not.toBeChecked();
     expect(screen.queryByTestId("refine-not-ready")).toBeNull();
     await fireEvent.press(screen.getByTestId("settings-ai"));
-    expect(await screen.findByTestId("ai-polish")).toHaveTextContent(/AI 润色 关/);
+    expect(await screen.findByTestId("ai-polish")).toHaveTextContent(/AI 润色：关/);
     expect(screen.queryByTestId("ai-polish-setup")).toBeNull();
   });
 

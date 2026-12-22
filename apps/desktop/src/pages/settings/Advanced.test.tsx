@@ -48,6 +48,29 @@ describe("Settings · 更多选项", () => {
     expect(within(insert).getByText("关")).toHaveClass("text-fg");
   });
 
+  it("regression: the appearance and the recordings kept name what differs from the defaults the same way", async () => {
+    const user = userEvent.setup();
+    const general = renderApp({ path: "/settings/general" });
+    const looks = await screen.findByTestId("interface-advanced");
+    const colours = looks.querySelector("summary");
+    const display = screen.getByTestId("display-advanced").querySelector("summary") as HTMLElement;
+    expect(colours).toHaveTextContent(/^更多选项均为默认设置$/);
+    expect(display).toHaveTextContent(/^更多选项均为默认设置$/);
+    await user.click(within(looks).getByRole("radio", { name: "绿色" }));
+    await user.click(screen.getByRole("switch", { name: "减少动效" }));
+    expect(colours).toHaveTextContent(/^更多选项强调色：绿色$/);
+    expect(display).toHaveTextContent(/^更多选项减少动效：开$/);
+    general.unmount();
+    renderApp({
+      path: "/settings/data",
+      backend: new MockBackend({
+        settings: { audio_cache: { enabled: true, keep: 20, max_mb: 500 } },
+      }),
+    });
+    const recordings = (await screen.findByTestId("recordings-advanced")).querySelector("summary");
+    expect(recordings).toHaveTextContent(/^更多选项[^：]+：500 MB$/);
+  });
+
   it("regression: unfolds by itself when the shell cannot listen for the shortcut", async () => {
     const { backend } = renderApp({ path: "/settings/speak" });
     const advanced = await screen.findByTestId("keys-advanced");

@@ -1,6 +1,7 @@
 import {
   AUDIO_CACHE_KEEP_OPTIONS,
   AUDIO_CACHE_MB_OPTIONS,
+  changedSettings,
   clampAudioKeep,
   formatCount,
   megabytesLabel,
@@ -13,6 +14,7 @@ import {
   SettingsAdvanced,
   SettingsPart,
   SettingsRows,
+  SettingsSummary,
   StatusRow,
   Toggle,
   useBackend,
@@ -27,7 +29,8 @@ import { useShell } from "../../app/shell-context";
 export function RecordingsPart() {
   const { backend } = useBackend();
   const shell = useShell();
-  const { t } = useI18n();
+  const i18n = useI18n();
+  const { t } = i18n;
   const state = useUiState();
   const cache = state.audio_cache;
   const settings = state.settings.audio_cache;
@@ -104,7 +107,7 @@ export function RecordingsPart() {
         </StatusRow>
       </SettingsRows>
       <SettingsAdvanced
-        summary={`${t("settings.brief.privacy.recordings.size")} ${megabytesLabel(settings.max_mb)}`}
+        summary={<SettingsSummary items={changedSettings(["recordings_size"], state, i18n)} />}
         data-testid="recordings-advanced">
         <SettingsRows>
           <StatusRow

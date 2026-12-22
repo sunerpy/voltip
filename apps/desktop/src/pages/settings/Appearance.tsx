@@ -12,6 +12,7 @@ import {
   SettingsPart,
   SettingsRows,
   SettingsSection,
+  SettingsSummary,
   Slider,
   StatusRow,
   ThemePicker,
@@ -142,7 +143,20 @@ export function ThemeRows() {
         </SettingsRows>
       </SettingsSection>
       <SettingsAdvanced
-        summary={`${t("settings.appearance.accent")} ${t(`settings.appearance.accentName.${appearance.local.accent}`)}`}
+        summary={
+          <SettingsSummary
+            items={
+              appearance.local.accent === DEFAULT_LOCAL_APPEARANCE.accent
+                ? []
+                : [
+                    {
+                      label: t("settings.appearance.accent"),
+                      value: t(`settings.appearance.accentName.${appearance.local.accent}`),
+                    },
+                  ]
+            }
+          />
+        }
         data-testid="interface-advanced">
         <SettingsRows>
           <StatusRow
@@ -252,7 +266,15 @@ export function DisplayPart() {
         </StatusRow>
       </SettingsRows>
       <SettingsAdvanced
-        summary={t("settings.appearance.reduceMotion")}
+        summary={
+          <SettingsSummary
+            items={
+              appearance.local.reduceMotion || appearance.systemReducedMotion
+                ? [{ label: t("settings.appearance.reduceMotion"), value: t("common.on") }]
+                : []
+            }
+          />
+        }
         data-testid="display-advanced">
         <SettingsRows>
           <StatusRow

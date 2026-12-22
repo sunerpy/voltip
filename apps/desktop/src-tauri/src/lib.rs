@@ -1090,11 +1090,7 @@ fn settings_set_audio_cache(bridge: tauri::State<'_, Bridge>, enabled: bool, kee
 }
 
 #[tauri::command]
-fn settings_set_overlay(
-    bridge: tauri::State<'_, Bridge>,
-    placement: OverlayPlacement,
-    position: Option<voltip_core::OverlayPosition>,
-) -> Result<(), String> {
+fn settings_set_overlay(bridge: tauri::State<'_, Bridge>, placement: OverlayPlacement, position: Option<voltip_core::OverlayPosition>) -> Result<(), String> {
     Ok(bridge.dispatch(UiCommand::SettingsSetOverlay { placement, position })?)
 }
 
