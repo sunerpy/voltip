@@ -33,6 +33,7 @@ import {
   useUsageNow,
 } from "@voltip/ui";
 import { useEffect } from "react";
+import { PAGE_MARGINS } from "../shell/page-margins";
 
 /** 用量 (Penpot 「用量与额度」 board 14; docs/dictation.md §27): the built-in recognition and
  *  clean-up today against their limits with the last seven days, what today was made of, and this
@@ -49,7 +50,9 @@ export function Usage() {
   }, [backend]);
   const recorded = usageWeek(usage, "llm", now).some((d) => d.value > 0);
   return (
-    <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-4 p-6" data-testid="page-usage">
+    <div
+      className={`mx-auto flex w-full max-w-[1440px] flex-col gap-4 ${PAGE_MARGINS}`}
+      data-testid="page-usage">
       <p className="text-body text-fg-muted" data-testid="usage-intro">
         {t("usage.view.intro", { reset: dailyResetLine(now, locale) })}
       </p>

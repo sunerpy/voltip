@@ -50,6 +50,7 @@ import { Advanced } from "../features/vocabulary/Advanced";
 import { useVocabularyPreview } from "../features/vocabulary/usePreview";
 import { useHitTotals } from "../features/vocabulary/useHitTotals";
 import { errorText, movedBy, ruleDraftProblem } from "../features/vocabulary/vocabulary";
+import { PAGE_MARGINS } from "../shell/page-margins";
 
 /** The list's filter: every rule, one kind, or the rules an AI tool created that wait for the
  *  user's approval (offered while there are any, docs/dictation.md §25). */
@@ -621,7 +622,7 @@ export function Rules({ compose = false }: RulesProps) {
 
   return (
     <div
-      className="mx-auto flex min-h-full w-full max-w-[1440px] flex-col gap-4 p-6"
+      className={`mx-auto flex min-h-full w-full max-w-[1440px] flex-col gap-4 ${PAGE_MARGINS}`}
       data-testid="page-rules">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <p className="min-w-0 text-body leading-normal text-fg-muted">{t("rules.intro")}</p>

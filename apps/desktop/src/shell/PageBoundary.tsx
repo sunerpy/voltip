@@ -1,5 +1,6 @@
 import { Button, EmptyState, ErrorBoundary, useBackend, useT } from "@voltip/ui";
 import type { ReactNode } from "react";
+import { PAGE_MARGINS } from "./page-margins";
 
 export interface PageBoundaryProps {
   /** The place on screen; another one is drawn afresh after an error. */
@@ -35,7 +36,7 @@ function BrokenPage({
 }: Pick<PageBoundaryProps, "onFeedback" | "onReload">) {
   const t = useT();
   return (
-    <div role="alert" className="mx-auto w-full max-w-[1440px] p-6">
+    <div role="alert" className={`mx-auto w-full max-w-[1440px] ${PAGE_MARGINS}`}>
       <EmptyState
         title={t("shell.broken.title")}
         icon="alert"

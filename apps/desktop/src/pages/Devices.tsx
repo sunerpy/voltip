@@ -43,6 +43,7 @@ import { usePageShortcuts, withCommand } from "../app/page-shortcuts";
 import { useRouter } from "../app/router";
 import { useShell } from "../app/shell-context";
 import { useUpdateAction } from "../features/update/useUpdateAction";
+import { PAGE_MARGINS } from "../shell/page-margins";
 
 const PAIRING_TTL_SECS = 120;
 
@@ -319,7 +320,9 @@ export function Devices() {
     // Pairing and the device table on the left, what the phone does on the right. The right column
     // follows the window between 300 and 380 px; where the device table would be cut short, it
     // drops under the table.
-    <div className="@container mx-auto w-full max-w-[1440px] p-6" data-testid="page-devices">
+    <div
+      className={`@container mx-auto w-full max-w-[1440px] ${PAGE_MARGINS}`}
+      data-testid="page-devices">
       <div className="grid grid-cols-1 gap-4 @min-[56rem]:grid-cols-[minmax(0,1fr)_minmax(300px,380px)]">
         <div className="flex min-w-0 flex-col gap-4">
           {tooOld && (

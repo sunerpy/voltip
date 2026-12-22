@@ -216,7 +216,7 @@ describe("Shell", () => {
     expect(
       within(screen.getByTestId("title-bar")).getByRole("button", { name: "重启以更新" }),
     ).toBeInTheDocument();
-    // The home page keeps the scroll bar's room: when it begins to scroll nothing jumps.
+    // The scroll bar's room is kept: when a page begins to scroll nothing jumps.
     expect(screen.getByRole("main")).toHaveClass("[scrollbar-gutter:stable]");
     window.localStorage.removeItem("voltip.sidebar");
   });

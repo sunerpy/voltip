@@ -36,6 +36,7 @@ import {
 } from "./SettingsSearch";
 import { SmartHomePane } from "./SmartHomePane";
 import { SpeakPane } from "./SpeakPane";
+import { PAGE_MARGINS, PAGE_SCROLL } from "../../shell/page-margins";
 
 const TITLE_ID = "vt-settings-title";
 const BACK_ID = "vt-settings-back";
@@ -370,7 +371,7 @@ export function SettingsPanel({
             key={`${section}/${page ?? ""}`}
             role="tabpanel"
             aria-labelledby={tabId(section)}
-            className="min-h-0 flex-1 overflow-auto p-6 pt-3"
+            className={`min-h-0 flex-1 ${PAGE_SCROLL} ${PAGE_MARGINS} pt-3`}
             data-testid="settings-content"
             data-section={section}
             data-page={page}>

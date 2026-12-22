@@ -79,6 +79,7 @@ import {
 } from "./history-list/layout";
 import { useHistoryPageSize } from "./history-list/page-size";
 import { useHistoryPages } from "./history-list/useHistoryPages";
+import { PAGE_MARGINS } from "../shell/page-margins";
 
 export interface HistoryProps {
   /** One of `DESKTOP_HISTORY_FILTERS` (the home statistics lead to their span), or an entry id. */
@@ -291,7 +292,7 @@ export function History({ initialFilter, initialQuery = "" }: HistoryProps) {
   return (
     <div
       ref={pageRef}
-      className="mx-auto flex w-full max-w-[1440px] flex-col gap-4 p-6"
+      className={`mx-auto flex w-full max-w-[1440px] flex-col gap-4 ${PAGE_MARGINS}`}
       data-testid="page-history">
       <Card
         padding="none"

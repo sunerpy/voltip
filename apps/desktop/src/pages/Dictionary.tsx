@@ -41,6 +41,7 @@ import {
 } from "../features/vocabulary/vocabulary";
 import { SuggestionsPanel } from "./dictionary/Suggestions";
 import { useSuggestions } from "./dictionary/useSuggestions";
+import { PAGE_MARGINS } from "../shell/page-margins";
 
 /** `mcp`: the entries an AI tool wrote (docs/dictation.md §25), offered while there are any. */
 type Filter = "all" | "enabled" | "disabled" | "mcp";
@@ -428,7 +429,7 @@ export function Dictionary({ openSuggestions = false }: DictionaryProps) {
 
   return (
     <div
-      className="mx-auto flex min-h-full w-full max-w-[1440px] flex-col gap-4 p-6"
+      className={`mx-auto flex min-h-full w-full max-w-[1440px] flex-col gap-4 ${PAGE_MARGINS}`}
       data-testid="page-dictionary">
       <div data-testid="dictionary-explain" className="text-body leading-normal text-fg-muted">
         <p>{t("dictionary.explain")}</p>

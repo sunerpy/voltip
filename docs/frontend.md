@@ -34,7 +34,7 @@
 - 字体：UI `Instrument Sans`，等宽 `JetBrains Mono`，中文 `Noto Sans SC`（`font-ui / font-mono`；CJK 自动回退到 PingFang SC / Microsoft YaHei UI）。**三族字体随包自带**（`@fontsource-variable/*` 可变字体，`packages/ui/src/tokens.css` 顶部 `@import`），不从 Google Fonts 拉取（离线 / 受限网络下远程字体会回退成系统字体）；CSP 不放行任何远程 font / style 源（`apps/desktop/src/offline-assets.test.ts`）。
 - **字号阶**：`text-title` 30、`text-section` 17、`text-body` 14.5、`text-control` 13.5、`text-aux` 12.5、`text-caption` 11.5（px）。都乘以 `--type-scale`，它由「字号」设置算出（`--ui-font-size`，12–18，默认 14）；悬浮窗固定为 1，不随设置变大。控件高度 `h-control` 36、`h-control-sm` 30、侧栏一行 `h-nav` 40，同样随字号缩放。
 - **圆角与间距**：面板 22（`rounded-panel`）、浮层 18（`rounded-float`）、卡片里的块 14（`rounded-inner`）、列表行 12（`rounded-row`）、控件 11（`rounded-control`）、键帽 9（`rounded-key`）、标签 8（`rounded-tag`）、胶囊 999；卡片之间 `gap-card`，卡片内边距 `--card-pad` 22，「紧凑」时 16。
-- 滚动条：`tokens.css` 的 base 层给所有元素 `scrollbar-width: thin`，颜色取 `--fg-subtle` 的 45 %、轨道透明，各主题一致。小窗口里才常见滚动条（大字号下的侧栏、页面、比可用空间高的菜单），平台默认的宽灰条带箭头按钮会挤占这些区域；不支持这两个属性的 WebView 保持原样。
+- 滚动条：`tokens.css` 的 base 层给所有元素 `scrollbar-width: thin`，颜色取 `--fg-subtle` 的 45 %、轨道透明，各主题一致。小窗口里才常见滚动条（大字号下的侧栏、页面、比可用空间高的菜单），平台默认的宽灰条带箭头按钮会挤占这些区域；不支持这两个属性的 WebView 保持原样。页面和设置内容的滚动区始终给滚动条留出位置（`shell/page-margins.ts`：`scrollbar-gutter: stable`，右边距减去启动时测得的滚动条宽度 `--scroll-gutter`），内容变长、出现滚动条时不会左移；滚动条浮在内容上方的平台测得 0，两侧边距相同。
 - **绿色只做 8 px 状态点**（`ok`），强调色 `accent` 用于链接 / 波形 / 电平 / 进度 / 选中态。
 
 ## 2. 组件（`packages/ui`，每个都有 Vitest 测试）

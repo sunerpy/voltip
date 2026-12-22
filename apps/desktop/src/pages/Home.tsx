@@ -39,6 +39,7 @@ import {
   useNarrowWindow,
   useShortWindow,
 } from "../shell/sidebar-layout";
+import { PAGE_MARGINS } from "../shell/page-margins";
 
 /** The fewest recent rows; a taller window, or a taller column beside them, has more. */
 const ROWS_MIN = 4;
@@ -254,8 +255,7 @@ export function Home() {
   return (
     <div
       ref={page}
-      // The shell keeps the scroll bar's room on the right.
-      className="@container mx-auto flex min-h-full w-full max-w-[1600px] flex-col gap-4 p-6 pt-0 pr-3.5 pb-4"
+      className={`@container mx-auto flex min-h-full w-full max-w-[1600px] flex-col gap-4 ${PAGE_MARGINS} pt-0 pb-4`}
       data-testid="page-home">
       <HomeNotices
         permissions={permissions.blocking.filter((p) => !(refused && p === "microphone"))}

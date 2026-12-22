@@ -27,6 +27,7 @@ import { useAppearance } from "../app/appearance";
 import { useRouter } from "../app/router";
 import { copyWithToast, useShell } from "../app/shell-context";
 import { isPillState } from "./Overlay";
+import { PAGE_MARGINS } from "../shell/page-margins";
 
 type AnsweredPhase = Extract<DictationPhase, { phase: "answered" }>;
 
@@ -190,7 +191,7 @@ export default function OverlaySheet({ state }: OverlaySheetProps) {
 
   return (
     <div
-      className="mx-auto flex w-full max-w-[1440px] flex-col gap-4 p-6"
+      className={`mx-auto flex w-full max-w-[1440px] flex-col gap-4 ${PAGE_MARGINS}`}
       data-testid="page-overlay">
       <Eyebrow>{t("overlay.heading")}</Eyebrow>
       {/* The 3×3 state grid: two columns below `lg`, three fluid columns above. The pills

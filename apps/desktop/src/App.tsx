@@ -56,6 +56,7 @@ import { SettingsDialog } from "./pages/settings/SettingsDialog";
 import { SettingsWindow } from "./pages/settings/SettingsWindow";
 import { Usage } from "./pages/Usage";
 import { PageBoundary } from "./shell/PageBoundary";
+import { useScrollGutter } from "./shell/page-margins";
 import { Shell } from "./shell/Shell";
 
 /** The pill spec sheet and the single sample pills run on made-up values: `pnpm dev` only.
@@ -328,6 +329,7 @@ function Frame({
   settingsWindowHost?: SettingsWindowHost | null;
 }) {
   const { route } = useRouter();
+  useScrollGutter();
   const host = useMemo(
     () => (settingsWindowHost === undefined ? tauriSettingsWindowHost() : settingsWindowHost),
     [settingsWindowHost],

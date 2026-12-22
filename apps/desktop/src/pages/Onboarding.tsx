@@ -56,6 +56,7 @@ import {
   saveEngineStep,
 } from "./OnboardingEngine";
 import { type PolishDraft, initialPolish, polishProblem } from "./OnboardingPolish";
+import { PAGE_MARGINS } from "../shell/page-margins";
 
 /** The bundle identifier of `src-tauri/tauri.conf.json` (a test keeps them equal). */
 export const MACOS_BUNDLE_ID = "dev.voltip.desktop";
@@ -406,7 +407,7 @@ export function Onboarding({ step }: OnboardingProps) {
       : undefined;
 
   return (
-    <div className="flex justify-center p-6" data-testid="onboarding">
+    <div className={`flex justify-center ${PAGE_MARGINS}`} data-testid="onboarding">
       {/* 640 px (designed at 560): room for the English header and table on one line each. */}
       <Card padding="none" className="flex w-full max-w-[640px] flex-col">
         <div className="p-6 pb-0">

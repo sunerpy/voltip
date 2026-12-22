@@ -43,6 +43,7 @@ import { pageMeta } from "./page-meta";
 import { ShellOverlays } from "./ShellOverlays";
 import { RevealSidebarButton, ShellSidebar } from "./ShellSidebar";
 import { narrowWindowWidth, useNarrowWindow, useSidebarLayout } from "./sidebar-layout";
+import { PAGE_SCROLL } from "./page-margins";
 
 /** The 润色 switch on the title bar: the sparkles of AI polish + a short text label (`AI 润色` / `AI Polish`) +
  *  lamp (the icon alone does not read as a switch). It is the real LLM pass: a click writes
@@ -418,11 +419,7 @@ export function Shell({
             }
           />
         )}
-        {/* The home page has as many rows as fit: the scroll bar's room is kept, so that coming and
-            going it moves nothing. */}
-        <main className={cx("min-h-0 flex-1 overflow-auto", home && "[scrollbar-gutter:stable]")}>
-          {children}
-        </main>
+        <main className={`min-h-0 flex-1 ${PAGE_SCROLL}`}>{children}</main>
       </div>
       <CommandPalette
         open={shell.paletteOpen}

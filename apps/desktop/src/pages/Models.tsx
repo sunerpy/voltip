@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AI_ROUTE, type Route, SPEECH_ROUTE, useRouter } from "../app/router";
 import { useSettingAnchor } from "../app/setting-anchor";
 import { AiModelsPane, SpeechModelsPane } from "./settings/engines/EnginesPane";
+import { PAGE_MARGINS } from "../shell/page-margins";
 
 export type ModelsRoute = Extract<Route, { name: "speech" | "ai" }>;
 
@@ -25,7 +26,9 @@ export function Models({ route }: { route: ModelsRoute }) {
     shown,
   );
   return (
-    <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-4 p-6">
+    <div
+      className={`mx-auto flex w-full max-w-[1440px] flex-col gap-4 ${PAGE_MARGINS}`}
+      data-testid="page-models">
       <Tabs<ModelsRoute["name"]>
         label={t("page.title.models")}
         value={name}
