@@ -21,17 +21,19 @@ async function createBackend(): Promise<Backend> {
       sampleHistory,
       sampleSuggestionTakes,
       sampleUsage,
+      sampleVocabulary,
     } = await import("@voltip/shared/mock");
     const query = new URLSearchParams(window.location.search);
     // `?usage=near` (ok, near, out, count, unknown) previews the built-in service's day in that state.
     const usageState = query.get("usage");
     // `?history=suggestions` adds older polished takes, so the dictionary's learning suggestions
-    // have pairs seen twice or more (its screenshots, docs/site/README.md).
+    // have pairs seen twice or more (its screenshots, docs/site/README.md), none of them in the
+    // dictionary yet.
     const now = Date.now();
     const history =
       query.get("history") === "suggestions"
         ? { history: [...sampleHistory(now), ...sampleSuggestionTakes(now)] }
-        : {};
+        : sampleVocabulary(now);
     return new MockBackend({
       ...history,
       autoPeer: { joinAfterMs: 20_000, confirmAfterMs: 6000, scanned: true },

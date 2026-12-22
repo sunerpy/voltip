@@ -1,6 +1,6 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MOCK_ASR_MS, MOCK_REFINE_MS, sampleDevices } from "@voltip/shared/mock";
+import { MOCK_ASR_MS, MOCK_REFINE_MS, sampleDevices, sampleVocabulary } from "@voltip/shared/mock";
 import { defaultEngineSettings } from "@voltip/shared";
 import { MockBackend } from "../test/mock";
 import { TITLE_BAR_SEARCH_LABEL, TRAFFIC_LIGHTS_BRAND_INSET } from "@voltip/ui";
@@ -878,6 +878,31 @@ describe("Shell", () => {
     expect(await screen.findByText("没有这个页面")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "回到首页" }));
     expect(screen.getByRole("heading", { name: "首页", level: 1 })).toBeInTheDocument();
+  });
+
+  it("the dictionary and the rules are counted from the start, the same on every page, and at once when one is added or removed", async () => {
+    const { dictionary, rules } = sampleVocabulary(Date.now());
+    const backend = new MockBackend({ dictionary, rules });
+    const user = userEvent.setup();
+    renderApp({ backend });
+    const nav = await screen.findByTestId("sidebar-nav");
+    const item = (name: string) =>
+      within(nav).getByRole("button", { name: new RegExp(`^${name}`) });
+    const counts = () => [item("词典").textContent, item("规则").textContent];
+    // No page of theirs was opened, and nothing else was asked of the core for them.
+    expect(screen.getByTestId("page-home")).toBeInTheDocument();
+    expect(counts()).toEqual(["词典7", "规则4"]);
+    for (const page of ["历史记录", "AI 与模型", "手机", "规则", "词典", "首页"]) {
+      await user.click(item(page));
+      expect(counts(), page).toEqual(["词典7", "规则4"]);
+    }
+    await act(async () => {
+      await backend.invoke("dictionary_add", {
+        entry: { term: "Tauri", heard_as: ["陶瑞"], enabled: true },
+      });
+      await backend.invoke("rules_remove", { id: rules[0]?.id ?? "" });
+    });
+    expect(counts()).toEqual(["词典8", "规则3"]);
   });
 
   it("regression: the sidebar counts come from the core dictionary and rules and a zero count is hidden", async () => {

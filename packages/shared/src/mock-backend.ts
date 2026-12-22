@@ -8446,6 +8446,53 @@ export function sampleBackup(nowMs: number): MockBackupFile {
   };
 }
 
+const VOCABULARY_IDS = "00000000-0000-4000-b000-";
+
+/** A dictionary and rules in use for a while, which the core has in hand from its start: the
+ *  sidebar counts both on every page. */
+export function sampleVocabulary(nowMs: number): {
+  dictionary: DictionaryEntry[];
+  rules: ReplacementRule[];
+} {
+  const made = nowMs - 20 * DAY_MS;
+  const saved = (i: number) => ({
+    id: `${VOCABULARY_IDS}${String(i).padStart(12, "0")}`,
+    enabled: true,
+    created_at_ms: made,
+    updated_at_ms: made,
+  });
+  const terms: [string, string[]][] = [
+    ["Coze", ["扣子", "抠子"]],
+    ["Kubernetes", ["酷伯内特斯", "库伯内提斯"]],
+    ["林晓", ["林小", "林筱"]],
+    ["session_assembly", ["session assembly"]],
+    ["Qwen", ["千问", "圈文"]],
+    ["Voltip", ["沃尔提普"]],
+    ["Option", ["奥普申"]],
+  ];
+  const rules: [string, "literal" | "regex", string, string][] = [
+    ["换行", "literal", "另起一行", "\n"],
+    ["周报标题", "literal", "周报标题", "【周报】"],
+    ["版本号", "regex", "版本([0-9]+)点([0-9]+)", "v$1.$2"],
+    ["去掉语气词", "regex", "^(嗯|呃)[，,]?", ""],
+  ];
+  return {
+    dictionary: terms.map(([term, heard_as], i) =>
+      dictionaryEntrySchema.parse({ ...saved(i + 1), term, heard_as, source: { kind: "manual" } }),
+    ),
+    rules: rules.map(([name, kind, pattern, replacement], i) =>
+      replacementRuleSchema.parse({
+        ...saved(100 + i),
+        name,
+        kind,
+        pattern,
+        replacement,
+        case_sensitive: true,
+      }),
+    ),
+  };
+}
+
 /** Polished takes from three days ago and before, newest first, for the screenshots of the
  *  dictionary's learning suggestions (docs/dictation.md §16.10): after `sampleHistory`, they make
  *  four suggestions seen twice or more (维他命 → Voltip four times, 库伯内提斯 → Kubernetes three,
