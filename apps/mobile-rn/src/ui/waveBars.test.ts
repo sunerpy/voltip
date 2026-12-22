@@ -13,7 +13,39 @@ const held = (level: number, ms = 3000): LevelSample[] =>
 const red = (hex: string) => parseInt(hex.slice(1, 3), 16);
 const middle = (WAVE.bars - 1) / 2;
 
+// These are Jest-only. The phone app has no Node types or file-system dependency.
+declare const require: { resolve(moduleName: string): string };
+const fs = jest.requireActual<{ readFileSync(path: string, encoding: "utf8"): string }>("node:fs");
+
 describe("the recording's wave", () => {
+  // BubbleWaveTest.kt checks the same lines against the bubble's own computation.
+  it("draws the bars the floating bubble draws", () => {
+    const path =
+      require.resolve("../../modules/voltip-native/android/src/test/resources/wave-bars.txt");
+    const [levels = "", ...cases] = fs
+      .readFileSync(path, "utf8")
+      .trim()
+      .split("\n")
+      .filter((line) => !line.startsWith("#"));
+    const samples = levels.split(" ").map((s) => {
+      const [t, level] = s.split(":").map(Number);
+      return { t: t ?? 0, level: level ?? 0 };
+    });
+    expect(cases).toHaveLength(20);
+    for (const line of cases) {
+      const [day, at, ...bars] = line.split(" ");
+      const drawn =
+        at === "still"
+          ? stillBars(day === "night")
+          : waveBars(
+              samples.filter((s) => s.t <= Number(at)),
+              Number(at),
+              day === "night",
+            );
+      expect(drawn.map((b) => `${b.height.toFixed(3)}${b.color}`)).toEqual(bars);
+    }
+  });
+
   it.each([false, true])("goes to rose at the loudest and no further (dark: %s)", (dark) => {
     const loudest = WAVE_COLOURS[dark ? "dark" : "light"].at(-1);
     const bars = waveBars(held(1), 3000, dark);

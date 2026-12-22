@@ -4,10 +4,14 @@ import { THEME_IDS } from "@voltip/shared";
 
 import { tileColours } from "../ui/IconTile";
 import { contrast } from "../test/contrast";
-import { FUNCTION_COLOURS, FUNCTION_HUES } from "./functions";
+import { FUNCTION_COLOURS, FUNCTION_HUES, type FunctionHue } from "./functions";
 import { appTheme } from "./themes";
 
 const fs = jest.requireActual<{ readFileSync(path: string, encoding: "utf8"): string }>("node:fs");
+const bubble = fs.readFileSync(
+  "modules/voltip-native/android/src/main/java/dev/voltip/rn/BubbleLook.kt",
+  "utf8",
+);
 const tokens = fs.readFileSync("../../packages/ui/src/tokens.css", "utf8");
 
 /** The desktop's own block of a theme. */
@@ -43,4 +47,18 @@ describe("the function colours", () => {
       }
     },
   );
+
+  it("are the floating bubble's too, the pair of 澄空 by day and 夜空 by night", () => {
+    const shades = (id: "glass" | "glass_dark", hue: FunctionHue) => {
+      const { mark, soft, icon } = FUNCTION_COLOURS[id][hue];
+      return `Shades(${[mark, soft, icon].map((c) => c.replace("#", "0x")).join(", ")})`;
+    };
+    for (const hue of ["talk", "translate", "polish", "ok", "warn", "danger"] as const)
+      expect(bubble).toContain(
+        `${hue.toUpperCase()}(${shades("glass", hue)}, ${shades("glass_dark", hue)})`,
+      );
+    // The ball is the talk button's.
+    const look = appTheme("glass_dark");
+    expect(bubble).toContain(`NIGHT = opaque(${look.colors.surface.replace("#", "0x")})`);
+  });
 });
