@@ -813,6 +813,10 @@ fn settings_set_overlay_clears_the_place_the_pill_was_dragged_to() {
         wait_state(webview, |s| s.settings.overlay_position.as_ref() == Some(&dragged));
         assert_eq!(invoke(webview, "settings_set_overlay", json!({ "placement": "bottom" })), Ok(Value::Null));
         wait_state(webview, |s| s.settings.overlay_position.is_none());
+        // Unless the command names the place: the appearance put back as it was.
+        let back = json!({ "placement": "top", "position": { "x": 100, "y": 200 } });
+        assert_eq!(invoke(webview, "settings_set_overlay", back), Ok(Value::Null));
+        wait_state(webview, |s| s.settings.overlay == voltip_core::OverlayPlacement::Top && s.settings.overlay_position.as_ref() == Some(&dragged));
     });
 }
 

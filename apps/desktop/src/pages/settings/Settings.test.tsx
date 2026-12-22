@@ -182,30 +182,96 @@ describe("Settings · 外观", () => {
     expect(document.documentElement.dataset.reduceMotion).toBe("true");
     await user.click(screen.getByRole("button", { name: "恢复默认" }));
     expect(screen.getByTestId("font-size")).toHaveTextContent("14 px");
-    expect(screen.getByTestId("preview-strip")).toBeInTheDocument();
   });
 
-  it("regression: the preview strip shows the saved hotkey, the engine's readiness and the last take's latency, not fixed samples", async () => {
-    const backend = new MockBackend({ history: [] });
+  // The button sat in the strip under 减少动效, cleared the theme and the pill's look without a word,
+  // and left the accent as it was.
+  it("regression: 恢复外观默认设置 is a row at the end of the page, includes the accent, says so, and 撤销 brings everything back", async () => {
+    const user = userEvent.setup();
+    const local = {
+      accent: "pink",
+      density: "compact",
+      fontSizePx: 16,
+      glassTransparency: 80,
+      reduceMotion: true,
+    };
+    window.localStorage.setItem("voltip.appearance", JSON.stringify(local));
+    const style = {
+      ...defaultOverlayStyle(),
+      layout: "minimal" as const,
+      wave: "sunset" as const,
+    };
+    const backend = new MockBackend({
+      identity: desktopIdentity(),
+      settings: {
+        theme: "dusk",
+        follow_system_theme: false,
+        system_theme_pair: "dawn",
+        overlay: "top",
+        overlay_style: style,
+      },
+    });
+    act(() => {
+      backend.simulatePillDropped({ monitor: "DP-1", x: 2500, y: 1200 });
+    });
     renderApp({ path: "/settings/appearance", backend });
-    const strip = await screen.findByTestId("preview-strip");
-    expect(strip).not.toHaveTextContent("412");
-    expect(within(strip).getByTestId("preview-latency")).toHaveTextContent("暂无听写记录");
-    const hotkey = backend.peek().settings.hotkey;
-    expect(within(strip).getByLabelText(hotkey.split("+").join(" "))).toBeInTheDocument();
-    expect(strip).toHaveTextContent(backend.peek().engines.asr_ready ? "就绪" : "未就绪");
-    await act(async () => {
-      await backend.invoke("dictation_start");
-      await backend.invoke("dictation_stop");
-    });
-    await waitFor(() => {
-      expect(backend.peek().history_recent).toHaveLength(1);
-    });
-    const entry = backend.peek().history_recent[0];
-    if (!entry) throw new Error("take");
-    expect(within(strip).getByTestId("preview-latency")).toHaveTextContent(
-      `上次延迟 ${entry.asr_ms + (entry.refine_ms ?? 0)} ms`,
+    const row = await screen.findByTestId("restore-appearance");
+    const pane = screen.getByTestId("general-pane");
+    expect(pane.lastElementChild).toContainElement(row);
+    expect(row).toHaveTextContent("恢复外观默认设置");
+    expect(row).toHaveTextContent(
+      "主题、强调色、字号、密度、玻璃通透度、动效和悬浮窗都会恢复默认。",
     );
+    expect(document.documentElement.dataset.accent).toBe("pink");
+
+    await user.click(within(row).getByRole("button", { name: "恢复默认" }));
+    await waitFor(() => {
+      expect(backend.peek().settings).toMatchObject({
+        theme: "glass",
+        follow_system_theme: false,
+        system_theme_pair: "glass",
+        overlay: "bottom",
+      });
+    });
+    expect(backend.peek().settings.overlay_position).toBeUndefined();
+    expect(backend.peek().settings.overlay_style ?? defaultOverlayStyle()).toEqual(
+      defaultOverlayStyle(),
+    );
+    expect(document.documentElement.dataset.accent).toBe("default");
+    expect(JSON.parse(window.localStorage.getItem("voltip.appearance") ?? "{}")).toMatchObject({
+      accent: "default",
+      density: "default",
+      fontSizePx: 14,
+      glassTransparency: 50,
+      reduceMotion: false,
+    });
+
+    expect(await screen.findByText("已恢复外观默认设置")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "撤销" }));
+    await waitFor(() => {
+      expect(backend.peek().settings).toMatchObject({
+        theme: "dusk",
+        follow_system_theme: false,
+        system_theme_pair: "dawn",
+        overlay: "top",
+        overlay_position: { monitor: "DP-1", x: 2500, y: 1200 },
+        overlay_style: style,
+      });
+    });
+    expect(JSON.parse(window.localStorage.getItem("voltip.appearance") ?? "{}")).toEqual(local);
+    window.localStorage.removeItem("voltip.appearance");
+  });
+
+  // The strip under 减少动效 repeated the key combination, which is not the key in use when one key
+  // starts a take, and a latency nobody could place.
+  it("regression: the appearance page shows neither the hotkey nor the last take's latency", async () => {
+    const backend = new MockBackend();
+    renderApp({ path: "/settings/appearance", backend });
+    const pane = await screen.findByTestId("general-pane");
+    const hotkey = backend.peek().settings.hotkey;
+    expect(within(pane).queryByLabelText(hotkey.split("+").join(" "))).toBeNull();
+    expect(pane).not.toHaveTextContent("延迟");
+    expect(pane).not.toHaveTextContent("暂无听写记录");
   });
 
   it("regression: the pill's placement is a core setting the shell reads, the same on every platform", async () => {

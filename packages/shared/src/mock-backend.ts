@@ -3502,10 +3502,16 @@ export class MockBackend implements Backend {
       }
     },
     settings_set_overlay: (args) => {
-      const { placement } = required(args);
-      // Mirrors `SetOverlay`: a placement clears the place the pill was dragged to (§38).
+      const { placement, position } = required(args);
+      // Mirrors `SetOverlay`: a placement clears the place the pill was dragged to (§38), unless
+      // the command names one.
       const { overlay_position: _dropped, ...settings } = this.state.settings;
-      this.emit({ type: "settings", ...settings, overlay: placement });
+      this.emit({
+        type: "settings",
+        ...settings,
+        overlay: placement,
+        ...(position === undefined ? {} : { overlay_position: structuredClone(position) }),
+      });
     },
     hotkey_edge: (args) => {
       const edge = required(args);

@@ -297,6 +297,9 @@ pub enum UiCommand {
     SettingsSetOverlay {
         /// `bottom` / `top` / `off`.
         placement: OverlayPlacement,
+        /// Where the pill was dragged to (docs/dictation.md §38); absent: where the placement says.
+        #[serde(default)]
+        position: Option<voltip_core::OverlayPosition>,
     },
     /// Re-emit devices.
     DevicesRefresh,
@@ -835,7 +838,8 @@ impl UiCommand {
             Self::ImportCancel { id } => CoreCommand::ImportCancel(parse_id(&id)?),
             Self::ImportRetry { id } => CoreCommand::ImportRetry(parse_id(&id)?),
             Self::ImportRemove { id } => CoreCommand::ImportRemove(parse_id(&id)?),
-            Self::SettingsSetOverlay { placement } => CoreCommand::SetOverlay(placement),
+            Self::SettingsSetOverlay { placement, position: None } => CoreCommand::SetOverlay(placement),
+            Self::SettingsSetOverlay { placement, position: Some(position) } => CoreCommand::SetOverlayAt(placement, position),
             Self::DevicesRefresh => CoreCommand::RefreshDevices,
             Self::ConnectivityCheck => CoreCommand::CheckConnectivity,
             Self::DictationStart => CoreCommand::DictationStart,

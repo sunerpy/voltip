@@ -5820,6 +5820,12 @@ describe("MockBackend history queries (docs/dictation.md section 4.4)", () => {
     await backend.invoke("settings_set_overlay", { placement: "top" });
     expect(backend.peek().settings.overlay).toBe("top");
     expect(backend.peek().settings.overlay_position).toBeUndefined();
+    // Unless the command names the place: the appearance put back as it was.
+    await backend.invoke("settings_set_overlay", { placement: "bottom", position: { x: 1, y: 2 } });
+    expect(backend.peek().settings).toMatchObject({
+      overlay: "bottom",
+      overlay_position: { x: 1, y: 2 },
+    });
     backend.destroy();
     expect(await new MockBackend({ overlayMovable: false }).overlayMovable()).toBe(false);
     const phone = new MockBackend({ role: "phone" });

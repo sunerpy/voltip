@@ -3390,6 +3390,7 @@ fn all_commands() -> Vec<(&'static str, Value, &'static str)> {
             "AudioRetake",
         ),
         ("settings_set_overlay", json!({ "placement": "top" }), "SettingsSetOverlay"),
+        ("settings_set_overlay", json!({ "placement": "top", "position": { "monitor": "DP-1", "x": 2500, "y": 9000 } }), "SettingsSetOverlay"),
         ("phone_take_start", json!({ "publicKey": DESKTOP_KEY.to_hex() }), "PhoneTakeStart"),
         ("phone_take_stop", Value::Null, "PhoneTakeStop"),
         ("phone_take_cancel", Value::Null, "PhoneTakeCancel"),

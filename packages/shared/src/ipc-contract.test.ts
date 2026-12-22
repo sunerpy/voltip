@@ -43,6 +43,7 @@ import {
   mcpSetupClientSchema,
   mcpWriteSchema,
   overlayPlacementSchema,
+  overlayPositionSchema,
   polishChoiceSchema,
   polishModelSchema,
   presetDraftSchema,
@@ -393,7 +394,9 @@ const argSchemas = {
   import_cancel: z.object({ id: z.string() }).strict(),
   import_retry: z.object({ id: z.string() }).strict(),
   import_remove: z.object({ id: z.string() }).strict(),
-  settings_set_overlay: z.object({ placement: overlayPlacementSchema }).strict(),
+  settings_set_overlay: z
+    .object({ placement: overlayPlacementSchema, position: overlayPositionSchema.optional() })
+    .strict(),
   hotkey_edge: z.object({
     pressed: z.boolean(),
     atMs: z.number().int().nonnegative().optional(),

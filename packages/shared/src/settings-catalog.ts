@@ -764,6 +764,13 @@ export const SETTINGS_CATALOG: readonly SettingEntry[] = [
     label: "settings.general.guide",
     platforms: DESKTOP,
   },
+  {
+    id: "restore_appearance",
+    part: "start",
+    anchor: "restore_appearance",
+    label: "settings.appearance.restoreTitle",
+    platforms: DESKTOP,
+  },
   // ---- 隐私与数据 › 历史 ----
   {
     id: "history_record",

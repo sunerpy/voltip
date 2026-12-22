@@ -448,6 +448,9 @@ pub enum CoreCommand {
     /// Where the dictation pill appears (persisted; the desktop shell follows the `Settings` event).
     /// Clears the place the pill was dragged to (docs/dictation.md §38).
     SetOverlay(crate::settings::OverlayPlacement),
+    /// The placement together with the place the pill was dragged to: the appearance settings put
+    /// back as they were.
+    SetOverlayAt(crate::settings::OverlayPlacement, crate::settings::OverlayPosition),
     /// Where the user dragged the pill, or `None` (docs/dictation.md §38; persisted). Not a webview
     /// command: the desktop shell sends it when a drag ends.
     SetOverlayPosition(Option<crate::settings::OverlayPosition>),
@@ -2057,6 +2060,11 @@ impl Runtime {
             CoreCommand::SetOverlay(placement) => {
                 self.settings.overlay = placement;
                 self.settings.overlay_position = None;
+                self.save_settings()
+            }
+            CoreCommand::SetOverlayAt(placement, position) => {
+                self.settings.overlay = placement;
+                self.settings.overlay_position = Some(position.clamped());
                 self.save_settings()
             }
             CoreCommand::SetOverlayPosition(position) => {

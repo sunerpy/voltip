@@ -20,7 +20,7 @@ import {
 } from "@voltip/ui";
 import { useRouter } from "../../app/router";
 import { useShell } from "../../app/shell-context";
-import { DisplayPart, ThemeRows } from "./Appearance";
+import { DisplayPart, RestoreAppearance, ThemeRows } from "./Appearance";
 import { OverlayPart } from "./OverlayPart";
 
 /** `12582912 / 48000000` → `26%`; without a total, the received megabytes. */
@@ -150,7 +150,7 @@ export function UpdateControls() {
 
 /** 设置 › 通用与外观 (docs/frontend.md §4), where the settings open: the interface language
  *  (`settings_set_locale`, shared by every window) and the theme, how large and how dense the
- *  interface is, where the pill shows, and the setup guide. */
+ *  interface is, where the pill shows, the setup guide, and the way back to the default look. */
 export function General() {
   const { backend } = useBackend();
   const { navigate } = useRouter();
@@ -198,6 +198,7 @@ export function General() {
           </StatusRow>
         </SettingsRows>
       </SettingsPart>
+      <RestoreAppearance />
     </SettingsPane>
   );
 }

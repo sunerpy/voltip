@@ -3586,13 +3586,12 @@ export const en: Messages = {
       reduceMotionHelp:
         "Turns off meter fades, panel slides and lamp breathing. Applies automatically when the system has “reduce motion” on.",
       systemOn: "System setting on",
-      ready: "Ready",
-      notReady: "Not ready",
-      preview: "Preview",
-      previewLatency: "last latency {ms} ms",
-      previewNoLatency: "No dictation yet",
       scheme: { dark: "dark", light: "light" },
       restore: "Restore defaults",
+      restoreTitle: "Restore appearance defaults",
+      restoreHelp:
+        "The theme, accent colour, font size, density, glass transparency, motion and overlay all go back to their defaults.",
+      restored: "Appearance settings restored",
     },
     hotkey: {
       backendTitle: "Current status",
@@ -5475,6 +5474,7 @@ export const en: Messages = {
       overlay_size: "appearance overlay pill bigger smaller scale",
       overlay_text: "appearance overlay pill captions live text hide",
       guide: "onboarding first run setup wizard permissions",
+      restore_appearance: "reset restore defaults look appearance",
       version: "version number current",
       auto_update: "update upgrade background download automatic",
       update_check: "update upgrade new version latest",

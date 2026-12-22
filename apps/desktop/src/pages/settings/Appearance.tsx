@@ -1,14 +1,11 @@
-import { type ThemeId, defaultOverlayStyle, themeName } from "@voltip/shared";
+import { type Settings, type ThemeId, defaultOverlayStyle, themeName } from "@voltip/shared";
 import {
   ACCENT_IDS,
   Button,
   DEFAULT_THEME,
   FONT_SIZE_MAX,
   FONT_SIZE_MIN,
-  GLASS_TRANSPARENCY_DEFAULT,
   IconButton,
-  Keycaps,
-  LampText,
   SYSTEM_THEMES,
   Segmented,
   SettingsAdvanced,
@@ -24,9 +21,30 @@ import {
   useI18n,
   useUiState,
 } from "@voltip/ui";
-import { useAppearance } from "../../app/appearance";
+import {
+  DEFAULT_LOCAL_APPEARANCE,
+  type LocalAppearance,
+  useAppearance,
+} from "../../app/appearance";
 import { useShell } from "../../app/shell-context";
-import { entryLatencyMs } from "../../features/history/stats";
+
+/** What the core keeps of the look. */
+type Look = Pick<
+  Settings,
+  | "theme"
+  | "follow_system_theme"
+  | "system_theme_pair"
+  | "overlay"
+  | "overlay_position"
+  | "overlay_style"
+>;
+
+const DEFAULT_LOOK: Look = {
+  theme: DEFAULT_THEME,
+  follow_system_theme: false,
+  system_theme_pair: "glass",
+  overlay: "bottom",
+};
 
 /** The theme: 跟随系统, then every theme side by side with its counterpart, or, while following the
  *  system, the pair to switch between (`settings_set_theme`, `settings_set_system_theme_pair`); the
@@ -166,13 +184,8 @@ export function ThemeRows() {
   );
 }
 
-/** 字号与密度, kept on this computer; 更多选项 holds 减少动效 and a strip with live values that puts
- *  the appearance back to its defaults. */
+/** 字号与密度, kept on this computer; 更多选项 holds 减少动效. */
 export function DisplayPart() {
-  const { backend } = useBackend();
-  const { settings, engines, history_recent: history } = useUiState();
-  // The preview strip draws the theme over live values: readiness, the hotkey, the last latency.
-  const last = history[0];
   const appearance = useAppearance();
   const { t } = useI18n();
   return (
@@ -242,43 +255,61 @@ export function DisplayPart() {
             />
           </StatusRow>
         </SettingsRows>
-        <div
-          className="flex min-h-16 flex-wrap items-center gap-x-6 gap-y-2 rounded-inner border border-line bg-inner px-4 py-3"
-          data-testid="preview-strip">
-          <span className="eyebrow">{t("settings.appearance.preview")}</span>
-          <LampText tone={engines.asr_ready ? "ok" : "warn"}>
-            {engines.asr_ready ? t("settings.appearance.ready") : t("settings.appearance.notReady")}
-          </LampText>
-          <Keycaps keys={settings.hotkey.replaceAll("+", " ")} />
-          <span
-            className="tabular-nums ml-auto text-caption text-fg-muted"
-            data-testid="preview-latency">
-            {last === undefined
-              ? t("settings.appearance.previewNoLatency")
-              : t("settings.appearance.previewLatency", { ms: entryLatencyMs(last) })}
-          </span>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => {
-              appearance.setLocal({
-                density: "default",
-                fontSizePx: 14,
-                glassTransparency: GLASS_TRANSPARENCY_DEFAULT,
-                reduceMotion: false,
-              });
-              void backend.invoke("settings_set_system_theme_pair", { pair: "glass" });
-              void backend.invoke("settings_set_theme", {
-                theme: DEFAULT_THEME,
-                followSystem: false,
-              });
-              void backend.invoke("settings_set_overlay", { placement: "bottom" });
-              void backend.invoke("settings_set_overlay_style", { style: defaultOverlayStyle() });
-            }}>
-            {t("settings.appearance.restore")}
-          </Button>
-        </div>
       </SettingsAdvanced>
     </SettingsPart>
+  );
+}
+
+/** The last row of 通用与外观: everything about the look back to its defaults, the pill's included.
+ *  撤销 in the notice puts it all back as it was. */
+export function RestoreAppearance() {
+  const { backend } = useBackend();
+  const { settings } = useUiState();
+  const appearance = useAppearance();
+  const shell = useShell();
+  const { t } = useI18n();
+  const apply = (local: LocalAppearance, look: Look) => {
+    appearance.setLocal(local);
+    void backend.invoke("settings_set_system_theme_pair", { pair: look.system_theme_pair });
+    void backend.invoke("settings_set_theme", {
+      theme: look.theme,
+      followSystem: look.follow_system_theme,
+    });
+    void backend.invoke("settings_set_overlay", {
+      placement: look.overlay,
+      ...(look.overlay_position === undefined ? {} : { position: look.overlay_position }),
+    });
+    void backend.invoke("settings_set_overlay_style", {
+      style: look.overlay_style ?? defaultOverlayStyle(),
+    });
+  };
+  return (
+    <SettingsRows>
+      <StatusRow
+        anchor="restore_appearance"
+        label={t("settings.appearance.restoreTitle")}
+        help={t("settings.appearance.restoreHelp")}
+        data-testid="restore-appearance">
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => {
+            const before = { local: appearance.local, look: settings };
+            apply(DEFAULT_LOCAL_APPEARANCE, DEFAULT_LOOK);
+            shell.toast({
+              message: t("settings.appearance.restored"),
+              duration: 8000,
+              action: {
+                label: t("settings.appearance.undo"),
+                onClick: () => {
+                  apply(before.local, before.look);
+                },
+              },
+            });
+          }}>
+          {t("settings.appearance.restore")}
+        </Button>
+      </StatusRow>
+    </SettingsRows>
   );
 }

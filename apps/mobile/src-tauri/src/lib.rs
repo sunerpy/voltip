@@ -750,7 +750,7 @@ fn settings_set_history(bridge: tauri::State<'_, Bridge>, enabled: bool, keep: u
 
 #[tauri::command]
 fn settings_set_overlay(bridge: tauri::State<'_, Bridge>, placement: OverlayPlacement) -> Result<(), String> {
-    Ok(bridge.dispatch(UiCommand::SettingsSetOverlay { placement })?)
+    Ok(bridge.dispatch(UiCommand::SettingsSetOverlay { placement, position: None })?)
 }
 
 /// Phones carry no local speech models (docs/dictation.md §10): the library verbs refuse honestly

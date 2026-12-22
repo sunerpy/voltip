@@ -235,8 +235,14 @@ async fn pair_by_code_message_presence_reconnect_forget() {
     desk.handle.send(CoreCommand::SetOverlay(voltip_core::OverlayPlacement::Off)).await.unwrap();
     wait(&mut desk, |e| matches!(e, CoreEvent::Settings(s) if s.overlay == voltip_core::OverlayPlacement::Off && s.overlay_position.is_none()).then_some(()))
         .await;
-    desk.handle.send(CoreCommand::SetOverlay(voltip_core::OverlayPlacement::Top)).await.unwrap();
-    wait(&mut desk, |e| matches!(e, CoreEvent::Settings(s) if s.overlay == voltip_core::OverlayPlacement::Top).then_some(())).await;
+    // Both at once, held to the range the same way: the appearance settings put back as they were.
+    let far = voltip_core::OverlayPosition { monitor: None, x: 12_000, y: 5 };
+    desk.handle.send(CoreCommand::SetOverlayAt(voltip_core::OverlayPlacement::Top, far)).await.unwrap();
+    let held = voltip_core::OverlayPosition { monitor: None, x: voltip_core::OVERLAY_POSITION_MAX, y: 5 };
+    wait(&mut desk, |e| {
+        matches!(e, CoreEvent::Settings(s) if s.overlay == voltip_core::OverlayPlacement::Top && s.overlay_position.as_ref() == Some(&held)).then_some(())
+    })
+    .await;
     desk.handle.send(CoreCommand::SetRelay { url: Some("ftp://bad".into()), enabled: true }).await.unwrap();
     wait(&mut desk, |e| matches!(e, CoreEvent::Error(m) if m.contains("endpoint")).then_some(())).await;
     desk.handle.send(CoreCommand::Shutdown).await.unwrap();

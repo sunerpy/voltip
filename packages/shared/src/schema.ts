@@ -4474,7 +4474,9 @@ export interface CommandArgs {
    *  (`Backend.importPick`); the paths chosen. */
   import_pick: { title: string; media: string; all: string };
   /** Where the dictation pill appears; the core persists it, the desktop shell follows. */
-  settings_set_overlay: { placement: OverlayPlacement };
+  /** `position`: where the pill was dragged to (docs/dictation.md §38), to put it back there;
+   *  absent = where the placement says. */
+  settings_set_overlay: { placement: OverlayPlacement; position?: OverlayPosition };
   /** One press / release edge into the activation machine (docs/dictation.md §13). The UI sends
    *  `pressed` only; the shell fills `atMs` (now) and `source` (`ui`) in. */
   hotkey_edge: HotkeyEdgeArgs;
