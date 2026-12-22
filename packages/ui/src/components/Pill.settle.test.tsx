@@ -6,9 +6,11 @@ import { SETTLE } from "../wave/settle";
 import { WAVE_BLEED } from "../wave/surface";
 import { Pill, type PillProps } from "./Pill";
 
-/** One picture of a canvas: how many bars it has, and its lines, in px of the window. */
+/** One picture of a canvas: how many bars it has, where the first one begins, and its lines, in px
+ *  of the window. */
 interface Picture {
   bars: number;
+  left?: number;
   highest: number;
   lines: { x: number; y: number }[][];
   shown: number;
@@ -41,9 +43,10 @@ function context(canvas: HTMLCanvasElement) {
     },
     moveTo: (x: number, y: number) => points.push({ x: origin.x + x, y: origin.y + y }),
     lineTo: (x: number, y: number) => points.push({ x: origin.x + x, y: origin.y + y }),
-    roundRect: (_x: number, _y: number, _w: number, h: number) => {
+    roundRect: (x: number, _y: number, _w: number, h: number) => {
       const picture = last();
       if (picture === undefined) return;
+      picture.left ??= origin.x + x;
       picture.bars += 1;
       picture.highest = Math.max(picture.highest, h);
     },
@@ -63,16 +66,16 @@ function context(canvas: HTMLCanvasElement) {
 
 /** Where things are in the window: the capsule 208 px wide from 100, as the window lays it out. */
 const PLACES: Readonly<Record<string, readonly [number, number, number, number]>> = {
-  "settled-wave": [100, 40, 208, 44],
+  "pill-wave": [100, 40, 208, 44],
   "level-wave": [142, 47, 102, 30],
   "pill-flow": [138, 40, 130, 44],
   "pill-check": [118, 53, 18, 18],
 };
 
-const now = (testId = "settled-wave"): Picture => {
-  const canvas = screen.getByTestId(testId).querySelector("canvas");
+const now = (): Picture => {
+  const canvas = screen.getByTestId("pill-wave").querySelector("canvas");
   const picture = canvas && pictures.get(canvas)?.at(-1);
-  if (!picture) throw new Error(`nothing drawn on ${testId}`);
+  if (!picture) throw new Error("nothing drawn");
   return picture;
 };
 const count = (): number => [...pictures.values()].reduce((sum, drawn) => sum + drawn.length, 0);
@@ -112,8 +115,10 @@ function take(more: Partial<PillProps> = {}) {
 }
 
 let visibility: DocumentVisibilityState = "visible";
+let places = { ...PLACES };
 beforeEach(() => {
   pictures = new Map();
+  places = { ...PLACES };
   visibility = "visible";
   vi.useFakeTimers({
     toFake: [
@@ -133,7 +138,7 @@ beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
     this: HTMLElement,
   ) {
-    const [x, y, width, height] = PLACES[this.dataset.testid ?? ""] ?? [0, 0, 0, 0];
+    const [x, y, width, height] = places[this.dataset.testid ?? ""] ?? [0, 0, 0, 0];
     return new DOMRect(x, y, width, height);
   });
   vi.spyOn(document, "visibilityState", "get").mockImplementation(() => visibility);
@@ -149,7 +154,7 @@ describe("the waveform after a recording", () => {
     "%s falls into a line where it was, runs its light there, and ends as a check mark in the mark's place",
     (wave) => {
       const { next } = take({ look: look({ wave }) });
-      const before = now("level-wave");
+      const before = now();
       next({ state: "processing", label: "正在识别…" });
       // It begins with the bars that were on screen, not with the line.
       pass(48);
@@ -182,6 +187,27 @@ describe("the waveform after a recording", () => {
     },
   );
 
+  // In the real window on Linux (Xvfb, software rendering) the capsule was empty for one whole frame
+  // between the two, 154 to 330 ms after the key was released: the waveform's canvas had left, and a
+  // canvas that has just come has no picture yet.
+  it("regression: the bars go on in the canvas they were in, with no empty frame between", () => {
+    const { next } = take();
+    const canvases = () => [...screen.getByTestId("pill-capsule").querySelectorAll("canvas")];
+    const before = canvases();
+    expect(before).toHaveLength(1);
+    const last = () => before.map((canvas) => pictures.get(canvas)?.at(-1));
+    const [bars] = last();
+    expect(bars?.bars).toBeGreaterThan(10);
+    expect(bars?.left).toBeGreaterThanOrEqual(142);
+    next({ state: "processing" });
+    expect(canvases()).toEqual(before);
+    // Before any frame has passed.
+    expect(last()[0]?.bars).toBe(bars?.bars);
+    expect(last()[0]?.left).toBeCloseTo(bars?.left ?? 0, 5);
+    next({ state: "inserted" });
+    expect(canvases()).toEqual(before);
+  });
+
   it("changes neither the capsule nor what stands in it, and lies behind both", async () => {
     vi.useRealTimers();
     const user = userEvent.setup();
@@ -192,7 +218,7 @@ describe("the waveform after a recording", () => {
     rerender(<Pill state="processing" look={look()} onCancel={cancel} />);
     expect(screen.getByTestId("pill-capsule")).toBe(capsule);
     expect(capsule.getAttribute("style")).toBe(box);
-    const drawn = screen.getByTestId("settled-wave");
+    const drawn = screen.getByTestId("pill-wave");
     expect(drawn).toHaveAttribute("aria-hidden", "true");
     expect(drawn).toHaveClass("absolute", "pointer-events-none", "-z-10");
     expect(capsule).toHaveClass("isolate");
@@ -250,7 +276,7 @@ describe("the waveform after a recording", () => {
 
   it("draws the plain check mark for a result whose take was not seen", () => {
     render(<Pill state="inserted" look={look()} />);
-    expect(screen.queryByTestId("settled-wave")).toBeNull();
+    expect(screen.queryByTestId("pill-wave")).toBeNull();
     expect(screen.queryByTestId("pill-check")).toBeNull();
     expect(screen.getByTestId("pill-capsule").querySelector("svg")).not.toBeNull();
   });
@@ -270,7 +296,8 @@ describe("the waveform after a recording", () => {
     pass(900);
     expect(now().lines[0]).toHaveLength(3);
     next({ state: "listening" });
-    expect(screen.queryByTestId("settled-wave")).toBeNull();
+    expect(screen.getByTestId("pill-wave")).not.toHaveAttribute("data-phase");
+    expect(now().lines).toEqual([]);
     pass(40);
     next({ state: "processing" });
     pass(48);
@@ -278,7 +305,32 @@ describe("the waveform after a recording", () => {
     expect(now().lines).toEqual([]);
     // The capsule at rest has nothing of it left.
     next({ state: "armed" });
-    expect(screen.queryByTestId("settled-wave")).toBeNull();
+    expect(screen.queryByTestId("pill-wave")).toBeNull();
+  });
+
+  it("leaves nothing behind the words that take the waveform's place while the microphone opens", () => {
+    const { next } = take();
+    next({ state: "listening", waiting: true });
+    expect(now()).toMatchObject({ bars: 0, lines: [] });
+    next({ state: "listening" });
+    pass(40);
+    expect(now().bars).toBeGreaterThan(10);
+    next({ state: "processing" });
+    next({ state: "inserted" });
+    pass(900);
+    expect(now().lines[0]).toHaveLength(3);
+    // The next take: the check mark of the last one is gone.
+    next({ state: "listening", waiting: true });
+    expect(now()).toMatchObject({ bars: 0, lines: [] });
+  });
+
+  it("keeps the bars where the waveform's place is, also when something beside it comes or goes", () => {
+    const { next } = take({ onStop: undefined });
+    expect(now().left).toBeGreaterThanOrEqual(142);
+    const from = now().left ?? 0;
+    places["level-wave"] = [130, 47, 102, 30];
+    next({ state: "listening", onStop: () => undefined });
+    expect(now().left).toBeCloseTo(from - 12, 5);
   });
 
   it("follows its place when the words beside it change, and stops with its window", () => {

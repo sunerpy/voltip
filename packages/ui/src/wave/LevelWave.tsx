@@ -1,12 +1,12 @@
-import { type RefObject, useEffect, useRef } from "react";
+import { type RefObject, useLayoutEffect, useRef } from "react";
 import { cx } from "../cx";
 import { useReducedMotion } from "../hooks/useReducedMotion";
 import { useT } from "../i18n/I18nProvider";
 import type { LevelHistory } from "./history";
 import type { WaveColor, WaveMode } from "./palette";
-import type { WaveTrail } from "./SettledWave";
 import { DEFAULT_WAVE, WAVE_HEIGHT, type WaveBar, sampleWave } from "./styles";
-import { BLED, drawBars } from "./surface";
+import { type Area, BLED, boxOf, drawBars, snapped } from "./surface";
+import type { WaveTrail } from "./useSettledWave";
 
 /** With reduced motion the bars take the current loudness this often. */
 const STILL_EVERY_MS = 250;
@@ -26,7 +26,10 @@ export interface LevelWaveProps {
   /** The box in px; without a width it fills its parent. */
   width?: number;
   height?: number;
-  /** Takes down what is drawn, for the line it settles into afterwards (`SettledWave`). */
+  /** The canvas of the surface it stands on, to draw there instead of on one of its own: what comes
+   *  after it goes on in the same picture (`useSettledWave`). */
+  surfaceRef?: RefObject<HTMLCanvasElement | null>;
+  /** Takes down what is drawn, for the line it settles into afterwards. */
   trailRef?: RefObject<WaveTrail>;
   /** Its accessible name; `null` for one that only repeats what is said beside it. */
   label?: string | null;
@@ -55,6 +58,7 @@ export function LevelWave({
   moment,
   width,
   height = WAVE_HEIGHT,
+  surfaceRef,
   trailRef,
   label,
   className,
@@ -63,15 +67,26 @@ export function LevelWave({
   const still = useReducedMotion();
   const box = useRef<HTMLSpanElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const follow = useRef<() => void>(undefined);
 
-  useEffect(() => {
+  // Before the next frame, and its end too: on a surface it shares, a late frame would lie over what
+  // comes after it.
+  useLayoutEffect(() => {
     const host = box.current;
-    const surface = canvas.current;
+    const surface = (surfaceRef ?? canvas).current;
     if (host === null || surface === null) return undefined;
     let frame: number | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let inView = true;
-    let drawn: { bars: readonly WaveBar[]; width: number } | undefined;
+    let drawn: { bars: readonly WaveBar[]; area: Area } | undefined;
+
+    const areaOf = (wide: number): Area => {
+      if (surfaceRef === undefined) return { width: wide, height, x: 0, y: 0 };
+      const whole = boxOf(surface);
+      const own = host.getBoundingClientRect();
+      const [x, y] = [snapped(own.left - whole.left), snapped(own.top - whole.top)];
+      return { width: whole.width, height: whole.height, x, y };
+    };
 
     /** Draws the current moment; whether it differs from what is on screen. */
     const paint = (): boolean => {
@@ -87,11 +102,12 @@ export function LevelWave({
         height,
         still,
       });
-      if (drawn !== undefined && drawn.width === wide && same(drawn.bars, bars)) return false;
-      drawn = { bars, width: wide };
-      if (trailRef !== undefined)
-        trailRef.current = { drawn: { bars, left: host.getBoundingClientRect().left } };
-      drawBars(surface, { width: wide, height }, bars);
+      const next = { bars, area: areaOf(wide) };
+      if (drawn !== undefined && same(drawn, next)) return false;
+      drawn = next;
+      const { x, width: whole } = next.area;
+      if (trailRef !== undefined) trailRef.current = { drawn: { bars, left: x - whole / 2 } };
+      drawBars(surface, next.area, bars);
       return true;
     };
     const watched = (): boolean =>
@@ -119,6 +135,7 @@ export function LevelWave({
     };
 
     repaint();
+    follow.current = surfaceRef === undefined ? undefined : paint;
     const unsubscribe = history.subscribe(wake);
     document.addEventListener("visibilitychange", wake);
     // A window moved to a screen of another density is resized too.
@@ -144,8 +161,28 @@ export function LevelWave({
       window.removeEventListener("resize", repaint);
       sized?.disconnect();
       seen?.disconnect();
+      follow.current = undefined;
+      if (surfaceRef !== undefined && drawn !== undefined) drawBars(surface, drawn.area, []);
     };
-  }, [history, wave, mode, color, dark, active, moment, width, height, still, trailRef]);
+  }, [
+    history,
+    wave,
+    mode,
+    color,
+    dark,
+    active,
+    moment,
+    width,
+    height,
+    still,
+    surfaceRef,
+    trailRef,
+  ]);
+
+  // A canvas of its own moves with it; on a shared one it goes where what stands beside it leaves it.
+  useLayoutEffect(() => {
+    follow.current?.();
+  });
 
   return (
     <span
@@ -160,12 +197,14 @@ export function LevelWave({
       data-active={active ? "" : undefined}
       className={cx("relative block shrink-0", width === undefined && "w-full min-w-0", className)}
       style={{ width, height }}>
-      <canvas
-        ref={canvas}
-        aria-hidden
-        className="pointer-events-none absolute max-w-none"
-        style={BLED}
-      />
+      {surfaceRef === undefined && (
+        <canvas
+          ref={canvas}
+          aria-hidden
+          className="pointer-events-none absolute max-w-none"
+          style={BLED}
+        />
+      )}
     </span>
   );
 }

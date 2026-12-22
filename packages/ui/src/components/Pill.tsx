@@ -1,17 +1,11 @@
 import { type OverlayStyle, type TFunction, defaultOverlayStyle, zhT } from "@voltip/shared";
-import {
-  type CSSProperties,
-  type ReactNode,
-  type RefObject,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { type CSSProperties, type ReactNode, type RefObject, useRef, useState } from "react";
 import { cx } from "../cx";
 import { useT } from "../i18n/I18nProvider";
 import { LevelHistory } from "../wave/history";
 import { LevelWave } from "../wave/LevelWave";
-import { type SettledPhase, SettledWave, type WaveTrail } from "../wave/SettledWave";
+import { BLED } from "../wave/surface";
+import { type SettledPhase, type WaveTrail, useSettledWave } from "../wave/useSettledWave";
 import { Button } from "./Button";
 import { FUNCTION_ICONS } from "./FunctionIcon";
 import { Icon } from "./Icon";
@@ -219,9 +213,6 @@ export function Pill(props: PillProps) {
   const [taken, setTaken] = useState(running);
   if (taken !== running && (running || state === "armed" || state === "blocked")) setTaken(running);
   const trail = useRef<WaveTrail>({});
-  useLayoutEffect(() => {
-    if (listening) trail.current = {};
-  }, [listening]);
   const card =
     (state === "inserted" || state === "error") &&
     (props.answer !== undefined || props.actions !== undefined || props.onDismiss !== undefined);
@@ -664,7 +655,7 @@ function Capsule({
   const t = useT();
   const slot = useRef<HTMLSpanElement>(null);
   const text = label ?? t(`ui.pill.label.${state}`);
-  const settled = settledPhase(state);
+  const settled = taken ? settledPhase(state) : undefined;
   const running = listens(state) || state === "processing";
   const card =
     (state === "inserted" || state === "error") &&
@@ -678,6 +669,20 @@ function Capsule({
     />
   );
   const [waveWidth, waveHeight] = size.wave;
+  // One canvas under all of it: the bars, the line and the mark are one picture that goes on.
+  const surface = useRef<HTMLCanvasElement>(null);
+  useSettledWave({
+    surfaceRef: surface,
+    trailRef: trail,
+    phase: settled,
+    slotRef: slot,
+    wave: look.wave,
+    mode: waveModeOf(kind),
+    color: waveColorOf(look.color),
+    dark,
+    width: wide ? undefined : waveWidth,
+    height: waveHeight,
+  });
   const check = (side: number) =>
     taken ? (
       // The waveform's line folds into the mark here.
@@ -704,8 +709,8 @@ function Capsule({
         !wide && `rounded-pill shadow-pill ${surfaceClass(look)}`,
         running ? "shrink-0" : "gap-2.5",
         // What there is to read comes as the waveform goes from its place.
-        taken && settled === "done" && "pill-after-line",
-        taken && settled === "gone" && "pill-after-bars",
+        settled === "done" && "pill-after-line",
+        settled === "gone" && "pill-after-bars",
       )}
       style={{
         height: size.height,
@@ -723,6 +728,17 @@ function Capsule({
       title={about}
       data-pill-surface={wide ? undefined : ""}
       data-testid="pill-capsule">
+      {/* First: what draws on it finds it there. */}
+      {(listens(state) || settled !== undefined) && (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-0 -z-10"
+          data-phase={settled}
+          data-wave={look.wave}
+          data-testid="pill-wave">
+          <canvas ref={surface} className="absolute max-w-none" style={BLED} />
+        </span>
+      )}
       {listens(state) && (
         <>
           {locked || state === "locked" ? (
@@ -758,6 +774,7 @@ function Capsule({
                 active={history !== undefined}
                 width={wide ? undefined : waveWidth}
                 height={waveHeight}
+                surfaceRef={surface}
                 trailRef={trail}
               />
             )}
@@ -888,20 +905,6 @@ function Capsule({
           <span className="min-w-0 truncate font-medium">{text}</span>
           <Keycaps keys={keys ?? "Ctrl Alt Space"} size="sm" />
         </>
-      )}
-      {/* Last: it looks for the place the others keep for it. */}
-      {taken && settled !== undefined && (
-        <SettledWave
-          trailRef={trail}
-          phase={settled}
-          slotRef={slot}
-          wave={look.wave}
-          mode={waveModeOf(kind)}
-          color={waveColorOf(look.color)}
-          dark={dark}
-          width={wide ? undefined : waveWidth}
-          height={waveHeight}
-        />
       )}
     </div>
   );

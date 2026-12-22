@@ -1,10 +1,10 @@
-import { type RefObject, useLayoutEffect, useRef } from "react";
+import { type RefObject, useLayoutEffect } from "react";
 import { useReducedMotion } from "../hooks/useReducedMotion";
 import type { WaveColor, WaveMode } from "./palette";
 import type { WaveBar } from "./row";
 import { SETTLE, settleWave } from "./settle";
 import { sampleWave } from "./styles";
-import { BLED, drawBars } from "./surface";
+import { boxOf, drawBars, snapped } from "./surface";
 
 /** What became of the voice once the recording is over: it is being worked on, the text is there, or
  *  the take came to nothing. */
@@ -13,7 +13,7 @@ export type SettledPhase = "working" | "done" | "gone";
 /** What goes on from one surface's waveform to the next: what `LevelWave` drew last, then the motion
  *  that began from it. It is kept outside the state: a frame changes it without rendering anything. */
 export interface WaveTrail {
-  /** The bars and their box's left edge in the window. */
+  /** The bars, and where they begin: from the middle of the surface, as in the motion. */
   drawn?: { bars: readonly WaveBar[]; left: number };
   run?: SettledRun;
 }
@@ -29,9 +29,12 @@ interface SettledRun {
   cancel?: number;
 }
 
-export interface SettledWaveProps {
+export interface SettledWaveInput {
+  /** The canvas of the surface, which `LevelWave` drew on before. */
+  surfaceRef: RefObject<HTMLCanvasElement | null>;
   trailRef: RefObject<WaveTrail>;
-  phase: SettledPhase;
+  /** Without one there is nothing after a recording to show: none ran, or it still does. */
+  phase: SettledPhase | undefined;
   /** The place kept free for the line, then for the check mark. */
   slotRef: RefObject<HTMLElement | null>;
   wave: string;
@@ -46,10 +49,12 @@ export interface SettledWaveProps {
 const shift = (bars: readonly WaveBar[], by: number): WaveBar[] =>
   bars.map((bar) => ({ ...bar, x: bar.x + by }));
 
-/** The waveform after the recording, behind what stands on the same surface: it settles into a line,
- *  the line carries a light while the speech is recognised, and it ends as a check mark or fades.
- *  The steps follow what the take does and take no time of their own from it. */
-export function SettledWave({
+/** Draws the waveform after the recording, on the canvas it was on: it settles into a line, the line
+ *  carries a light while the speech is recognised, and it ends as a check mark or fades. The steps
+ *  follow what the take does and take no time of their own from it. It belongs to the component that
+ *  holds the surface, whose effects come after those of everything that stands on it. */
+export function useSettledWave({
+  surfaceRef,
   trailRef,
   phase,
   slotRef,
@@ -59,18 +64,19 @@ export function SettledWave({
   dark,
   width,
   height,
-}: SettledWaveProps) {
+}: SettledWaveInput): void {
   const still = useReducedMotion();
-  const box = useRef<HTMLSpanElement>(null);
-  const canvas = useRef<HTMLCanvasElement>(null);
 
   // On every render: what is written beside it moves its place.
   useLayoutEffect(() => {
-    const host = box.current;
-    const surface = canvas.current;
-    if (host === null || surface === null) return undefined;
+    if (phase === undefined) {
+      if (trailRef.current.run !== undefined) trailRef.current = {};
+      return undefined;
+    }
+    const surface = surfaceRef.current;
+    if (surface === null) return undefined;
     const theme = dark ? "dark" : "light";
-    const bounds = host.getBoundingClientRect();
+    const bounds = boxOf(surface);
     const middle = bounds.left + bounds.width / 2;
     const place = slotRef.current?.getBoundingClientRect();
     const at = place === undefined ? 0 : place.left + place.width / 2 - middle;
@@ -80,7 +86,7 @@ export function SettledWave({
       const { drawn } = trailRef.current;
       const now = performance.now();
       if (drawn !== undefined) {
-        return { bars: shift(drawn.bars, drawn.left - middle), started: now, centre: at, tick: at };
+        return { bars: shift(drawn.bars, drawn.left), started: now, centre: at, tick: at };
       }
       // Nothing was drawn before it, as when the window comes up now: the line is there already.
       const rest = sampleWave(wave, { mode, color, theme, width: wide, height });
@@ -103,17 +109,18 @@ export function SettledWave({
     };
     trailRef.current = { run };
 
+    const area = {
+      width: bounds.width,
+      height: bounds.height,
+      x: bounds.width / 2,
+      y: snapped((bounds.height - height) / 2),
+    };
     /** Draws this moment; whether there is another one to draw. */
     const paint = (): boolean => {
       const t = since();
       drawBars(
         surface,
-        {
-          width: bounds.width,
-          height: bounds.height,
-          x: bounds.width / 2,
-          y: (bounds.height - height) / 2,
-        },
+        area,
         settleWave(run.bars, t, {
           done: run.done,
           cancel: run.cancel,
@@ -144,18 +151,8 @@ export function SettledWave({
       if (frame !== undefined) cancelAnimationFrame(frame);
       document.removeEventListener("visibilitychange", wake);
       window.removeEventListener("resize", wake);
+      // What comes next draws at once, or there is nothing.
+      drawBars(surface, area, []);
     };
   });
-
-  return (
-    <span
-      ref={box}
-      aria-hidden
-      data-testid="settled-wave"
-      data-wave={wave}
-      data-phase={phase}
-      className="pointer-events-none absolute inset-0 -z-10">
-      <canvas ref={canvas} className="absolute max-w-none" style={BLED} />
-    </span>
-  );
 }

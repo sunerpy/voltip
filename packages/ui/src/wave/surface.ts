@@ -12,11 +12,29 @@ export const BLED = {
   height: `calc(100% + ${2 * WAVE_BLEED}px)`,
 } as const;
 
-/** Clears the canvas over a box of `width` × `height` and draws `bars` at the screen's own
- *  resolution, their origin at `x`, `y` of the box. */
+/** The box in the window that a canvas placed by `BLED` lies over. */
+export function boxOf(canvas: HTMLCanvasElement): DOMRect {
+  return (canvas.parentElement ?? canvas).getBoundingClientRect();
+}
+
+/** `px` on a whole pixel of the screen, where the edges of a bar are sharp. */
+export function snapped(px: number): number {
+  const k = Math.max(1, window.devicePixelRatio || 1);
+  return Math.round(px * k) / k;
+}
+
+/** The box a canvas lies over, and where in it the bars have their origin. */
+export interface Area {
+  width: number;
+  height: number;
+  x: number;
+  y: number;
+}
+
+/** Clears the canvas and draws `bars` over its box, at the screen's own resolution. */
 export function drawBars(
   canvas: HTMLCanvasElement,
-  { width, height, x = 0, y = 0 }: { width: number; height: number; x?: number; y?: number },
+  { width, height, x, y }: Area,
   bars: readonly WaveBar[],
 ): void {
   const ctx = canvas.getContext("2d");
