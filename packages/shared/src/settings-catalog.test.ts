@@ -20,6 +20,7 @@ import {
   SETTINGS_SUBPAGE_IDS,
   type SettingEntry,
   type SettingsPartId,
+  changedSettings,
   isSettingsSection,
   isSettingsSubpage,
   partLabel,
@@ -29,6 +30,7 @@ import {
   settingKeywords,
   settingLocation,
   settingsFor,
+  summaryText,
 } from "./settings-catalog";
 import {
   homeSetUp,
@@ -78,12 +80,7 @@ describe("settings catalogue", () => {
       (Object.keys(SETTINGS_PARTS) as SettingsPartId[])
         .filter((id) => SETTINGS_PARTS[id].section === section)
         .map((id) => zh.t(partLabel(id)));
-    expect(partsOf("speak")).toEqual([
-      "按键与录音方式",
-      "麦克风与录音",
-      "识别语言与文字",
-      "写入方式",
-    ]);
+    expect(partsOf("speak")).toEqual(["按键", "麦克风与录音", "识别语言与文字", "写入方式"]);
     expect(partsOf("ai")).toEqual(["服务商与模型", "AI 润色", "场景", "词典与规则"]);
     expect(partsOf("general")).toEqual(["界面语言与主题", "字号与密度", "悬浮窗", "启动与引导"]);
     expect(partsOf("data")).toEqual(["历史", "录音", "发送给 AI 的上下文", "备份"]);
@@ -384,6 +381,35 @@ describe("settings search", () => {
       i18n: zh,
     });
     expect(desktops?.label).toBe("自动更新");
+  });
+});
+
+describe("the speaking page", () => {
+  it("has a part of keys whose name does not repeat 录音方式 below it", () => {
+    for (const locale of ["zh-CN", "zh-TW", "en"] as const) {
+      const { t } = createTranslator(locale);
+      expect(t("settings.part.keys").toLowerCase()).not.toContain(
+        t("settings.hotkey.activation").toLowerCase(),
+      );
+    }
+  });
+});
+
+describe("what a folded row says", () => {
+  it("names the relay by its short name: 中继：已连接", () => {
+    const state = desktop((s) => {
+      s.relay = { ...s.relay, endpoint: "wss://relay.example.test", state: "connected" };
+    });
+    const items = changedSettings(["relay"], state, zh, ["relay"]);
+    expect(summaryText(items, zh)).toBe("中继：已连接");
+    expect(summaryText(changedSettings(["relay"], state, en, ["relay"]), en)).toBe(
+      "Relay: Connected",
+    );
+    // Its row and the search keep the full name.
+    expect(found("中继")).toContain("relay");
+    expect(
+      settingHit(SETTINGS_CATALOG.find((e) => e.id === "relay") as SettingEntry, state, zh).label,
+    ).toBe("允许经中继连接");
   });
 });
 

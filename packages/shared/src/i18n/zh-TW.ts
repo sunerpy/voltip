@@ -3351,7 +3351,7 @@ export const zhTW: Messages = {
       about: "關於與更新",
     },
     part: {
-      keys: "按鍵與錄音方式",
+      keys: "按鍵",
       recording: "麥克風與錄音",
       text: "辨識語言與文字",
       insert: "寫入方式",
@@ -3644,7 +3644,7 @@ export const zhTW: Messages = {
       record: "重新錄製",
       restore: "還原預設",
       activation: "錄音方式",
-      activationHelp: "設定按下與鬆開快速鍵時如何開始和結束錄音。",
+      activationHelp: "設定按下與鬆開按鍵時如何開始和結束錄音。",
       otherKeys: "也可以按 {hotkey}",
       holdThreshold: "短按判定閾值",
       holdThresholdHelp: "鬆開時按住不足這個時長算短按，錄音鎖定繼續；範圍 50–5000 毫秒。",
@@ -3728,7 +3728,7 @@ export const zhTW: Messages = {
       },
       solo: {
         label: "單鍵觸發",
-        help: "按住或按一下單個鍵即可說話，與上面的快速鍵同時有效，並遵循錄音方式。",
+        help: "按住或按一下單個鍵即可說話，與聽寫快速鍵同時有效，並遵循錄音方式。",
         otherKeys: "按住它時再按其他鍵會被視為普通快速鍵，本次錄音取消。",
         select: "單鍵觸發的按鍵",
         off: "關閉",
@@ -3773,7 +3773,7 @@ export const zhTW: Messages = {
       title: "情境",
       lede: "按正在輸入的應用程式調整這一次聽寫：輸出方式、AI 潤飾、語言、中文字形，以及給 AI 的補充要求。開始錄音時有焦點的應用程式決定用哪個情境，從上到下第一個符合條件的情境生效，只作用於這一次。",
       context: {
-        lede: "只在 AI 潤飾開啟時隨潤飾請求傳送，辨識服務永遠收不到；情境的補充要求總會隨潤飾請求傳送。",
+        lede: "只在 AI 潤飾開啟時隨潤飾請求傳送，不會傳送給辨識服務；情境的補充要求總會隨潤飾請求傳送。",
         appName: "應用程式名稱",
         appNameHelp: "例如「目前應用程式：Slack」，協助 AI 判斷術語與語氣。",
         windowTitle: "視窗標題",
@@ -4091,7 +4091,7 @@ export const zhTW: Messages = {
         text: "辨識出的文字",
         textHelp: "開啟潤飾時，辨識結果發給潤飾服務商修正；語音編輯也發給它。",
         context: "前景應用程式資訊",
-        contextHelp: "只隨 AI 潤飾一起傳送，辨識服務商收不到。",
+        contextHelp: "只隨 AI 潤飾一起傳送，不會傳送給辨識服務商。",
         contextNone: "不傳送",
         history: "歷史紀錄與設定",
         historyHelp:
@@ -4329,6 +4329,7 @@ export const zhTW: Messages = {
       phones: "手機",
       name: "本機名稱",
       relay: "允許經中繼連線",
+      relayShort: "中繼",
       alwaysOn: "常開配對",
       phonesHelp: "配對新手機，檢視已配對手機的連線與同步狀態。",
       nameHelp: "配對時和已配對的手機上顯示的名稱。",

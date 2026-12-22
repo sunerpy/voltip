@@ -3381,7 +3381,7 @@ export const zhCN = {
       about: "关于与更新",
     },
     part: {
-      keys: "按键与录音方式",
+      keys: "按键",
       recording: "麦克风与录音",
       text: "识别语言与文字",
       insert: "写入方式",
@@ -3680,7 +3680,7 @@ export const zhCN = {
       record: "重新录制",
       restore: "恢复默认",
       activation: "录音方式",
-      activationHelp: "设置按下与松开快捷键时如何开始和结束录音。",
+      activationHelp: "设置按下与松开按键时如何开始和结束录音。",
       otherKeys: "也可以按 {hotkey}",
       holdThreshold: "短按判定阈值",
       holdThresholdHelp: "松开时按住不足这个时长算短按，录音锁定继续；范围 50–5000 毫秒。",
@@ -3764,7 +3764,7 @@ export const zhCN = {
       },
       solo: {
         label: "单键触发",
-        help: "按住或按一下单个键即可说话，与上面的快捷键同时有效，并遵循录音方式。",
+        help: "按住或按一下单个键即可说话，与听写快捷键同时有效，并遵循录音方式。",
         /** While a key is chosen. */
         otherKeys: "按住它时再按其他键会被视为普通快捷键，本次录音取消。",
         select: "单键触发的按键",
@@ -3810,7 +3810,7 @@ export const zhCN = {
       title: "场景",
       lede: "按正在输入的应用调整这一次听写：输出方式、AI 润色、语言、中文字形，以及给 AI 的补充要求。开始录音时有焦点的应用决定用哪个场景，从上到下第一个匹配的生效，只作用于这一次。",
       context: {
-        lede: "只在 AI 润色开启时随润色请求发送，识别服务永远收不到；场景的补充要求总会随润色请求发送。",
+        lede: "只在 AI 润色开启时随润色请求发送，不会发送给识别服务；场景的补充要求总会随润色请求发送。",
         appName: "应用名称",
         appNameHelp: "例如「当前应用：Slack」，帮助 AI 判断术语与语气。",
         windowTitle: "窗口标题",
@@ -4127,7 +4127,7 @@ export const zhCN = {
         text: "识别出的文字",
         textHelp: "开启润色时，识别结果发给润色服务商修正；语音编辑也发给它。",
         context: "前台应用信息",
-        contextHelp: "只随 AI 润色一起发送，识别服务商收不到。",
+        contextHelp: "只随 AI 润色一起发送，不会发送给识别服务商。",
         contextNone: "不发送",
         history: "历史记录与设置",
         historyHelp:
@@ -4364,6 +4364,7 @@ export const zhCN = {
       phones: "手机",
       name: "本机名称",
       relay: "允许经中继连接",
+      relayShort: "中继",
       alwaysOn: "常开配对",
       phonesHelp: "配对新手机，查看已配对手机的连接与同步状态。",
       nameHelp: "配对时和已配对的手机上显示的名称。",

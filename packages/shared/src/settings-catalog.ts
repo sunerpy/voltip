@@ -137,6 +137,8 @@ export interface SettingEntry {
   label: MessageKey;
   /** What the phone calls it, where that differs. */
   phone?: MessageKey;
+  /** Its name before its value in a folded row's line, where the label is a sentence. */
+  short?: MessageKey;
   platforms: readonly SettingPlatform[];
   /** The names of its controls on the page, where the label words them differently or covers several
    *  of them: the search finds it by them, too, in the interface's language and in English. */
@@ -163,7 +165,8 @@ export function settingLabel(
 
 /** Every setting, in the order of the parts, and in each part as its page lists them. */
 export const SETTINGS_CATALOG: readonly SettingEntry[] = [
-  // ---- 说话 › 按键与录音方式 ----
+  // ---- 说话 › 按键 ----
+  // The page has the lone key first; here the shortcut leads, since it is what 「hotkey」 asks for.
   {
     id: "hotkey",
     part: "keys",
@@ -950,6 +953,7 @@ export const SETTINGS_CATALOG: readonly SettingEntry[] = [
     part: "phones",
     anchor: "relay",
     label: "settings.devices.relay",
+    short: "settings.devices.relayShort",
     platforms: DESKTOP,
     value: values.relay,
   },
@@ -1180,8 +1184,9 @@ function summaryItems(
   return ids.flatMap((id) => {
     const entry = SETTINGS_CATALOG.find((e) => e.id === id);
     if (entry === undefined || entry.available?.(state) === false) return [];
-    const { label, value } = settingHit(entry, state, i18n);
+    const { label: name, value } = settingHit(entry, state, i18n);
     if (value === undefined) return [];
+    const label = entry.short === undefined ? name : i18n.t(entry.short);
     return [{ id, label, value, changed: value !== entry.value?.(untouched, i18n, "desktop") }];
   });
 }

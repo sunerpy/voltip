@@ -24,7 +24,7 @@ Hold the smart home shortcut, say a command such as “Turn on the living room l
 3. The **Voice assistant pipeline ID** is optional. Left empty, Home Assistant's preferred voice assistant handles the commands. Enter the pipeline's ID here, not the voice assistant's name.
 4. Paste the **Long-lived access token**. It is stored only in the system keychain, and the page never shows a saved token; **Clear token** removes it.
 5. Click **Save**, then **Test connection**. It shows Home Assistant's version and how long the answer took, or why it could not connect. It waits up to 20 seconds.
-6. Set the shortcut under **Settings → Speaking → Keys and recording mode → More options**, in the **Smart home shortcut** row. There is none by default, and it must differ from the dictation, voice edit, Copy last result and Learn from selection shortcuts. **Settings → Connections → Smart home** shows it too and opens that row. On Linux with Wayland, bind a system shortcut to `voltip-desktop --home-toggle` instead.
+6. Set the shortcut under **Settings → Speaking → Keys → More options**, in the **Smart home shortcut** row. There is none by default, and it must differ from the dictation, voice edit, Copy last result and Learn from selection shortcuts. **Settings → Connections → Smart home** shows it too and opens that row. On Linux with Wayland, bind a system shortcut to `voltip-desktop --home-toggle` instead.
 
 ### Which addresses work
 

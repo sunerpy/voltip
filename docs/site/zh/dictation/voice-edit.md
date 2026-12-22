@@ -20,7 +20,7 @@ description: 在任意应用中用 Ctrl+Alt+E 通过语音改写选中的文字�
 - **你自己的 AI 服务。** 语音编辑使用与 [AI 润色](/zh/recognition/polish#服务)相同的服务；即使关闭了「AI 润色」开关，语音编辑也照常可用。尚未设置时，见[免费使用 Groq 进行 AI 润色](/zh/recognition/groq)。设置之前，语音编辑不会开始：Voltip 提示需要 AI 服务，麦克风不会打开，选区保持不变。
 - **选中文字。** 没有选中文字时，Voltip 不会请求改写。选区较长时，见[编辑较长的文字](#编辑较长的文字)。
 
-如需更改或关闭这个快捷键，打开「设置 → 说话 → 按键与录音方式 → 更多选项」。在 Linux 的 Wayland 会话中，请为 `voltip-desktop --edit-toggle` 绑定一个系统快捷键。
+如需更改或关闭这个快捷键，打开「设置 → 说话 → 按键 → 更多选项」。在 Linux 的 Wayland 会话中，请为 `voltip-desktop --edit-toggle` 绑定一个系统快捷键。
 
 ## 编辑较长的文字
 

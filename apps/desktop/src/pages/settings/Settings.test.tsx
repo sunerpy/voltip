@@ -643,7 +643,7 @@ describe("Settings · 对话框", () => {
       expect(tab.outerHTML).not.toContain("truncate");
     }
     const content = within(dialog).getByTestId("settings-content");
-    expect(content.className).toMatch(/min-h-0 overflow-auto p-6|min-h-0 flex-1 overflow-auto p-6/);
+    expect(content).toHaveClass("min-h-0", "flex-1", "overflow-auto", "p-6");
     const fixed = [content, ...content.querySelectorAll("*")].filter((el) =>
       /w-\[640px\]|w-\[200px\]/.test(el.className),
     );
@@ -1067,6 +1067,20 @@ describe("Settings · 录音 · 最长录音时长 (docs/dictation.md section 22
 });
 
 describe("Settings · 热键", () => {
+  it("has the lone key first, then the shortcut, then how they record; no heading repeats another", async () => {
+    renderApp({ path: "/settings/speak" });
+    const part = await screen.findByTestId("part-keys");
+    const rows = [...part.querySelectorAll<HTMLElement>("[data-setting]")].map(
+      (row) => row.dataset.setting,
+    );
+    expect(rows.slice(0, 3)).toEqual(["solo_key", "hotkey", "activation"]);
+    const headings = within(part)
+      .getAllByRole("heading")
+      .map((h) => h.textContent);
+    expect(headings.slice(0, 3)).toEqual(["按键", "录音方式", "翻译与提问"]);
+    expect(within(part).getByTestId("solo-key")).toHaveTextContent("与听写快捷键同时有效");
+  });
+
   it("regression: recording a chord saves it through settings_set_hotkey and shows the shell's registration; single keys are refused; Esc cancels; defaults restore", async () => {
     const user = userEvent.setup();
     const { backend } = renderApp({ path: "/settings/hotkey" });

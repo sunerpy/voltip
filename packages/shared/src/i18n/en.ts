@@ -3355,7 +3355,7 @@ export const en: Messages = {
       about: "About and updates",
     },
     part: {
-      keys: "Keys and recording mode",
+      keys: "Keys",
       recording: "Microphone and recording",
       text: "Language and text",
       insert: "Inserting text",
@@ -3664,7 +3664,7 @@ export const en: Messages = {
       record: "Record again",
       restore: "Restore default",
       activation: "Recording mode",
-      activationHelp: "Sets how pressing and releasing the shortcut starts and stops recording.",
+      activationHelp: "Sets how pressing and releasing the key starts and stops recording.",
       otherKeys: "{hotkey} works too",
       holdThreshold: "Short-press threshold",
       holdThresholdHelp:
@@ -3755,7 +3755,7 @@ export const en: Messages = {
       },
       solo: {
         label: "Single-key trigger",
-        help: "Talk with a single key or mouse button. It works alongside the shortcut above and follows the recording mode.",
+        help: "Talk with a single key or mouse button. It works alongside the dictation shortcut and follows the recording mode.",
         otherKeys:
           "Pressing another key while you hold it counts as an ordinary shortcut and cancels that recording.",
         select: "Single-key trigger",
@@ -3802,7 +3802,7 @@ export const en: Messages = {
       title: "Scenes",
       lede: "Adjust a dictation for the app you are typing into: output mode, AI polish, language, Chinese script and extra instructions for the AI. The app in focus when recording starts picks the scene; the first match from the top applies, to that dictation only.",
       context: {
-        lede: "Sent with the polish request only while AI polish is on; the recognition service never receives it. A scene's extra instruction always goes with the polish request.",
+        lede: "Sent with the polish request only while AI polish is on, and not to the recognition service. A scene's extra instruction always goes with the polish request.",
         appName: "App name",
         appNameHelp: "For example “Current app: Slack”, so the AI can judge terms and tone.",
         windowTitle: "Window title",
@@ -4138,7 +4138,7 @@ export const en: Messages = {
         textHelp:
           "With polish on, the recognition result goes to the polish provider; voice edits go there too.",
         context: "Foreground app",
-        contextHelp: "Sent only with AI polish; the recognition provider never receives it.",
+        contextHelp: "Sent only with AI polish, and not to the recognition provider.",
         contextNone: "Not sent",
         history: "History and settings",
         historyHelp:
@@ -4388,6 +4388,7 @@ export const en: Messages = {
       phones: "Phones",
       name: "This device's name",
       relay: "Allow connections through the relay",
+      relayShort: "Relay",
       alwaysOn: "Keep pairing open",
       phonesHelp: "Pair a phone, and see how the paired ones are connected and synced.",
       nameHelp: "Shown while pairing and on the paired phones.",

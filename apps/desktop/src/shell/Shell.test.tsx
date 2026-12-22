@@ -646,7 +646,7 @@ describe("Shell", () => {
       // The action comes first; the setting of the same name (its shortcut) can still be opened.
       const [action, setting] = within(palette).getAllByRole("option", { name: /^复制上一条结果/ });
       expect(action).toHaveAttribute("aria-disabled", "true");
-      expect(setting).toHaveTextContent("说话 › 按键与录音方式");
+      expect(setting).toHaveTextContent("说话 › 按键");
       expect(setting).not.toHaveAttribute("aria-disabled", "true");
       expect(within(palette).getByText("历史记录为空")).toBeInTheDocument();
       await user.keyboard("{Escape}");
