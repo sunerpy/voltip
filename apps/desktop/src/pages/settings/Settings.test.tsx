@@ -396,6 +396,14 @@ describe("Settings · 外观", () => {
     });
   });
 
+  // 「About and updates」 broke into two lines beside the version.
+  it("regression: the last row of the English menu fits beside the version", async () => {
+    renderApp({ path: "/settings/appearance", mock: { settings: { locale: "en" } } });
+    const row = await screen.findByTestId("settings-version");
+    expect(row).toHaveTextContent(/^About\d/);
+    expect(row).toHaveAccessibleName(/^About and updates · /);
+  });
+
   it("where the pill cannot be dragged (macOS, a pure Wayland session) the help does not offer it", async () => {
     renderApp({
       path: "/settings/appearance",
@@ -403,7 +411,7 @@ describe("Settings · 外观", () => {
     });
     await screen.findByRole("radiogroup", { name: "位置" });
     expect(
-      await screen.findByText(/默认显示在屏幕底部居中，也可以放在顶部；关闭后/),
+      await screen.findByText(/^关闭后只在主窗口和托盘显示状态，提问的回答和失败提示仍会出现。$/),
     ).toBeInTheDocument();
     expect(screen.queryByText(/拖到别处/)).toBeNull();
   });

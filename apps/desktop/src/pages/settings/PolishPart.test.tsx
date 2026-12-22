@@ -162,6 +162,14 @@ describe("Settings · AI 润色", () => {
     );
   });
 
+  // 「已开启 · 按所选预设处理」 beside the switch repeated the presets under it, on two lines in English.
+  it("regression: the switch says on or off and nothing else", async () => {
+    const user = userEvent.setup();
+    const { pane } = await openPolish(new MockBackend());
+    await user.click(within(pane).getByRole("switch", { name: "已开启" }));
+    expect(await within(pane).findByRole("switch", { name: "已关闭" })).not.toBeChecked();
+  });
+
   it("without a service the switch stays and says 待配置, not 已开启; the notice says why and leads to the form", async () => {
     const user = userEvent.setup();
     const { backend, pane, service } = await openPolish(

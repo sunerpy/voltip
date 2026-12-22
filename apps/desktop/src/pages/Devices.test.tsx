@@ -123,6 +123,15 @@ describe("Devices page", () => {
     expect(panel).not.toHaveTextContent(/有效期|120 秒/);
   });
 
+  // At a font size of 18 px the two buttons ran out of a column of 68 px, and 「..」 stood after them.
+  it("regression: the column of a phone's actions is as wide as they are", async () => {
+    mount();
+    await screen.findByText("Pixel 8 · Android");
+    const [forget] = screen.getAllByRole("button", { name: "解除配对" });
+    expect(forget?.closest("td")).toHaveStyle({ width: "1%" });
+    expect(forget?.closest("td")?.style.maxWidth).toBe("");
+  });
+
   // 「忘记」, 「忘记设备」 and 「解除配对」 were one operation, with a dustbin for its icon.
   it("regression: ending a pairing is called 解除配对 everywhere", async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });

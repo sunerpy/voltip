@@ -37,7 +37,6 @@ export function ScenesPart() {
         aside={
           <Button
             size="sm"
-            variant="primary"
             icon="plus"
             disabled={own >= MAX_SCENES}
             onClick={() => {

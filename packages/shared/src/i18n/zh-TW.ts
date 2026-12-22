@@ -2384,8 +2384,8 @@ export const zhTW: Messages = {
     },
     refineToggle: "AI 潤飾",
     refineToggleHelp: "關閉後直接寫入辨識原文；情境可以單獨開關。",
-    refineOn: "已開啟 · 按所選預設處理",
-    refineOff: "已關閉 · 直接寫入辨識原文",
+    refineOn: "已開啟",
+    refineOff: "已關閉",
     /** 试润色 (docs/dictation.md §3.19): the preset in use on a fixed sentence, once a service is
      *  the current one (`presets_try`). */
     tryPolish: {
@@ -3346,7 +3346,11 @@ export const zhTW: Messages = {
       proxy: "網路代理",
       integrations: "服務與整合",
     },
-    versionLine: { available: "有新版本", ready: "重新啟動後更新" },
+    versionLine: {
+      name: "關於與更新",
+      available: "有新版本",
+      ready: "重新啟動後更新",
+    },
     dictation: {
       /** docs/dictation.md §22: `settings.recording.max_minutes`. */
       maxLabel: "最長錄音時長",
@@ -3463,11 +3467,10 @@ export const zhTW: Messages = {
       fontSmaller: "縮小字型",
       fontLarger: "放大字型",
       overlay: "位置",
-      overlayHelp:
-        "錄音時懸浮窗預設顯示在螢幕底部中央，也可以放在頂部；關閉後只在主視窗與系統匣顯示狀態，提問的回答仍會顯示，提問或翻譯失敗時會短暫提示。",
+      overlayHelp: "關閉後只在主視窗和系統匣顯示狀態，提問的回答和失敗提示仍會出現。",
       /** docs/dictation.md §38: where the pill can be dragged (Windows, X11). */
       overlayHelpMovable:
-        "錄音時懸浮窗預設顯示在螢幕底部中央，也可以放在頂部；按住懸浮窗可以拖到別處，位置會被記住，選「頂部」或「底部」回到中央。關閉後只在主視窗與系統匣顯示狀態，提問的回答仍會顯示，提問或翻譯失敗時會短暫提示。",
+        "按住懸浮窗可以拖到別處，位置會被記住；選「頂部」或「底部」回到中央。關閉後只在主視窗和系統匣顯示狀態，提問的回答和失敗提示仍會出現。",
       overlayOff: "關閉",
       overlayTop: "頂部",
       overlayBottom: "底部",

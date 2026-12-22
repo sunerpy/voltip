@@ -117,7 +117,7 @@ function VersionLine({ current, onOpen }: { current: boolean; onOpen: () => void
       onClick={onOpen}
       className={`${ROW_CLASS} ${rowTone(current)}`}>
       <RowIcon name="info" current={current} />
-      <span className="min-w-0 flex-1">{about}</span>
+      <span className="min-w-0 flex-1">{t("settings.versionLine.name")}</span>
       <span className="flex shrink-0 items-center gap-1.5">
         {news !== undefined && (
           <span title={news} className="inline-flex" data-testid="settings-version-news">

@@ -2376,8 +2376,8 @@ export const en: Messages = {
     refineToggle: "AI polish",
     refineToggleHelp:
       "Off inserts the transcription as is; a scene can turn polish on or off for itself.",
-    refineOn: "On · processes the text with the chosen preset",
-    refineOff: "Off · inserts the transcription as is",
+    refineOn: "On",
+    refineOff: "Off",
     tryPolish: {
       run: "Try the polish",
       running: "Polishing…",
@@ -3353,7 +3353,11 @@ export const en: Messages = {
       proxy: "Network proxy",
       integrations: "Services and integrations",
     },
-    versionLine: { available: "Update available", ready: "Restart to update" },
+    versionLine: {
+      name: "About",
+      available: "Update available",
+      ready: "Restart to update",
+    },
     dictation: {
       /** docs/dictation.md §22: `settings.recording.max_minutes`. */
       maxLabel: "Longest recording",
@@ -3483,9 +3487,9 @@ export const en: Messages = {
       fontLarger: "Larger font",
       overlay: "Position",
       overlayHelp:
-        "While recording, the overlay shows centred at the bottom of the screen by default, or at the top; when off, the state shows in the main window and the tray only, but the answer to a question still appears, and a question or a translation that fails is reported briefly.",
+        "When off, only the main window and the tray show the state; answers and failures still appear.",
       overlayHelpMovable:
-        "While recording, the overlay shows centred at the bottom of the screen by default, or at the top. Drag it anywhere and it remembers the place; choose Top or Bottom to centre it again. When off, the state shows in the main window and the tray only, but the answer to a question still appears, and a question or a translation that fails is reported briefly.",
+        "Drag the overlay anywhere and it stays there; choose Top or Bottom to centre it again. When off, only the main window and the tray show the state; answers and failures still appear.",
       overlayOff: "Off",
       overlayTop: "Top",
       overlayBottom: "Bottom",

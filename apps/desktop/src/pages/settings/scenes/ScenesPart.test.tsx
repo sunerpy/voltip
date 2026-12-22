@@ -204,6 +204,11 @@ describe("Settings · 场景 (docs/dictation.md section 18)", () => {
     const { backend } = renderApp({ path: "/settings/scene", mock: { ...NO_BUILTIN, history } });
     const { pane } = await scenesPane();
     const invoke = vi.spyOn(backend, "invoke");
+    // One of the page's ways to add something, as 新建预设 above it is.
+    expect(within(pane).getByRole("button", { name: "新建场景" })).not.toHaveAttribute(
+      "data-variant",
+      "primary",
+    );
     await user.click(within(pane).getByRole("button", { name: "新建场景" }));
     const editor = await screen.findByRole("dialog", { name: "新建场景" });
     const name = within(editor).getByRole("textbox", { name: "名称" });

@@ -2404,8 +2404,8 @@ export const zhCN = {
     },
     refineToggle: "AI 润色",
     refineToggleHelp: "关闭后直接写入识别原文；场景可以单独开关。",
-    refineOn: "已开启 · 按所选预设处理",
-    refineOff: "已关闭 · 直接写入识别原文",
+    refineOn: "已开启",
+    refineOff: "已关闭",
     /** 试润色 (docs/dictation.md §3.19): the preset in use on a fixed sentence, once a service is
      *  the current one (`presets_try`). */
     tryPolish: {
@@ -3377,7 +3377,12 @@ export const zhCN = {
       integrations: "服务与集成",
     },
     /** Beside the version, in the settings' version line. */
-    versionLine: { available: "有新版本", ready: "重启后更新" },
+    versionLine: {
+      /** 关于与更新 in the menu, beside the version: short enough for one line. */
+      name: "关于与更新",
+      available: "有新版本",
+      ready: "重启后更新",
+    },
     dictation: {
       /** docs/dictation.md §22: `settings.recording.max_minutes`. */
       maxLabel: "最长录音时长",
@@ -3497,11 +3502,10 @@ export const zhCN = {
       fontSmaller: "减小字号",
       fontLarger: "增大字号",
       overlay: "位置",
-      overlayHelp:
-        "录音时悬浮窗默认显示在屏幕底部居中，也可以放在顶部；关闭后只在主窗口与托盘显示状态，提问的回答仍会显示，提问或翻译失败时会短暂提示。",
+      overlayHelp: "关闭后只在主窗口和托盘显示状态，提问的回答和失败提示仍会出现。",
       /** docs/dictation.md §38: where the pill can be dragged (Windows, X11). */
       overlayHelpMovable:
-        "录音时悬浮窗默认显示在屏幕底部居中，也可以放在顶部；按住悬浮窗可以拖到别处，位置会被记住，选「顶部」或「底部」回到居中。关闭后只在主窗口与托盘显示状态，提问的回答仍会显示，提问或翻译失败时会短暂提示。",
+        "按住悬浮窗可以拖到别处，位置会被记住；选「顶部」或「底部」回到居中。关闭后只在主窗口和托盘显示状态，提问的回答和失败提示仍会出现。",
       overlayOff: "关闭",
       overlayTop: "顶部",
       overlayBottom: "底部",

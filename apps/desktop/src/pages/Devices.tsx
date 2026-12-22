@@ -254,7 +254,7 @@ export function Devices() {
     {
       id: "actions",
       header: "",
-      width: 68,
+      fit: true,
       align: "right",
       cell: (r) => (
         <span className="inline-flex gap-0.5">
