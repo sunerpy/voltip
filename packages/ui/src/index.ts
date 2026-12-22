@@ -20,6 +20,7 @@ export * from "./components/IconButton";
 export * from "./components/Toggle";
 export * from "./components/Slider";
 export * from "./components/Segmented";
+export * from "./components/SegmentedFit";
 export * from "./components/Tabs";
 export * from "./components/Input";
 export * from "./components/NumberField";

@@ -683,6 +683,9 @@ fn the_history_lists_one_kind_of_take() {
     assert_eq!(raw(HistoryQuery { kind: Some(TakeKind::Ask), ..Default::default() }), ["第2句"]);
     assert_eq!(raw(HistoryQuery { kind: Some(TakeKind::Translate), starred: true, ..Default::default() }), ["第1句"]);
     assert_eq!(raw(HistoryQuery { kind: Some(TakeKind::Translate), query: "第4".into(), ..Default::default() }), ["第4句"]);
+    // A span of time narrows any of them.
+    assert_eq!(raw(HistoryQuery { kind: Some(TakeKind::Translate), since_ms: Some(1_002), ..Default::default() }), ["第4句"]);
+    assert!(raw(HistoryQuery { starred: true, since_ms: Some(1_002), ..Default::default() }).is_empty());
     assert_eq!(raw(serde_json::from_str(r#"{"limit":10}"#).unwrap()).len(), kinds.len());
     let page = reader.query(&HistoryQuery { kind: Some(TakeKind::Translate), limit: 1, ..Default::default() }).unwrap();
     assert_eq!((page.entries.len(), page.matching, page.total), (1, 2, 5), "counted on every page");

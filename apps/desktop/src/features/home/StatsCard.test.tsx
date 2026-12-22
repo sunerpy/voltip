@@ -186,7 +186,7 @@ describe("the statistics (docs/dictation.md §4.5)", () => {
       ["今日", "今天", 1],
       ["7 天", "最近 7 天", 2],
       ["30 天", "最近 30 天", 3],
-      ["累计", "全部", 4],
+      ["累计", "全部时间", 4],
     ] as const) {
       const { unmount } = app();
       await user.click(await screen.findByRole("radio", { name }));
@@ -197,7 +197,8 @@ describe("the statistics (docs/dictation.md §4.5)", () => {
       if (open === null) throw new Error("the number is not a button");
       await user.click(open);
       const log = await screen.findByTestId("history-log");
-      expect(within(log).getByRole("radio", { name: filter })).toBeChecked();
+      expect(within(log).getByRole("combobox", { name: "时间范围" })).toHaveDisplayValue(filter);
+      expect(within(log).getByRole("radio", { name: "全部" })).toBeChecked();
       await waitFor(() => {
         expect(log.querySelectorAll("[data-entry-id]")).toHaveLength(count);
       });

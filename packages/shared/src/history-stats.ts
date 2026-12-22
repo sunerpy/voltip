@@ -83,10 +83,48 @@ export const HISTORY_FILTERS: readonly HistoryFilter[] = [
   "translate",
   "ask",
 ];
-/** The filters of the computer's own history page, which the statistics lead to. */
+/** The filters the computer's own history page can be opened with; the statistics lead to a span. */
 export const DESKTOP_HISTORY_FILTERS: readonly HistoryFilter[] = HISTORY_FILTERS.flatMap(
   (filter): HistoryFilter[] => (filter === "month" ? [filter, "last7", "last30"] : [filter]),
 );
+/** That page's filter is two choices which hold together: how far back the list goes… */
+export const HISTORY_RANGES = ["all", "today", "week", "month", "last7", "last30"] as const;
+export type HistoryRange = (typeof HISTORY_RANGES)[number];
+/** …and which of the entries it shows. */
+export const HISTORY_SHOWS = ["all", "starred", "failed", "translate", "ask"] as const;
+export type HistoryShow = (typeof HISTORY_SHOWS)[number];
+export interface HistoryChoice {
+  range: HistoryRange;
+  show: HistoryShow;
+}
+
+/** The choice a filter in a route stands for; everything for anything else (an entry's id). */
+export function historyChoice(filter: string | undefined): HistoryChoice {
+  return {
+    range: HISTORY_RANGES.find((range) => range === filter) ?? "all",
+    show: HISTORY_SHOWS.find((show) => show === filter) ?? "all",
+  };
+}
+
+export function historyRangeLabel(range: HistoryRange, t: TFunction = zhT.t): string {
+  return range === "all" ? t("history.filter.allTime") : historyFilterLabel(range, t);
+}
+
+/** The choice in words: `最近 7 天 · 提问`, or the one of the two that leaves something out. */
+export function historyChoiceLabel({ range, show }: HistoryChoice, t: TFunction = zhT.t): string {
+  if (range === "all") return historyFilterLabel(show, t);
+  if (show === "all") return historyFilterLabel(range, t);
+  return `${historyFilterLabel(range, t)} · ${historyFilterLabel(show, t)}`;
+}
+
+/** What an empty list says under a choice: another span to look in where one is chosen, else what
+ *  the list is for. */
+export function emptyChoiceHint({ range, show }: HistoryChoice, t: TFunction = zhT.t): string {
+  if (range !== "all" || show === "all") return t("history.empty.rangeHint");
+  if (show === "starred") return t("history.empty.starHint");
+  if (show === "failed") return t("history.empty.failedHint");
+  return t(`history.empty.kindHint.${show}`);
+}
 export function historyFilterLabel(filter: HistoryFilter, t: TFunction = zhT.t): string {
   return t(`history.filter.${filter}`);
 }
@@ -333,6 +371,15 @@ export function historyQueryArgs(
     case "ask":
       return { ...q, kind: filter };
   }
+}
+
+/** Both parts of a choice, and the search text, as `history_query` arguments. */
+export function historyChoiceArgs(
+  { range, show }: HistoryChoice,
+  query: string,
+  now: number,
+): Omit<HistoryQueryArgs, "offset" | "limit"> {
+  return { ...historyQueryArgs(range, query, now), ...historyQueryArgs(show, query, now) };
 }
 
 /** `14:32:07` in local time. */

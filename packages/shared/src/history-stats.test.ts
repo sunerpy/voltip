@@ -6,6 +6,9 @@ import {
   DESKTOP_HISTORY_FILTERS,
   HISTORY_FILTERS,
   HISTORY_FILTER_LABELS,
+  HISTORY_RANGES,
+  HISTORY_SHOWS,
+  type HistoryChoice,
   type HistoryFilter,
   OWN_PHONE_HISTORY_FILTERS,
   SAVED_TIME_FACTOR,
@@ -16,11 +19,16 @@ import {
   clockLabel,
   dayDiff,
   dayLabel,
+  emptyChoiceHint,
   emptyHomeStats,
   entryLatencyMs,
   groupByDay,
+  historyChoice,
+  historyChoiceArgs,
+  historyChoiceLabel,
   historyFilterLabel,
   historyQueryArgs,
+  historyRangeLabel,
   homeStats,
   isHistoryFilter,
   isStatsPeriod,
@@ -177,6 +185,64 @@ describe("history stats", () => {
     // A phone's own takes are dictations: the two are offered for a computer's history only.
     expect(HISTORY_FILTERS.slice(-2)).toEqual(["translate", "ask"]);
     expect(OWN_PHONE_HISTORY_FILTERS).toEqual(HISTORY_FILTERS.slice(0, -2));
+    backend.destroy();
+  });
+
+  it("a span of time and what is shown hold together on the computer's history page", async () => {
+    const backend = new MockBackend({
+      history: [
+        entry({ at_ms: NOW, id: "today" }),
+        entry({ at_ms: NOW - 1, id: "today-star", starred: true }),
+        entry({ at_ms: NOW - 2, id: "today-ask", kind: "ask", outcome: { kind: "answered" } }),
+        entry({ at_ms: NOW - 40 * 24 * HOUR, id: "old-star", starred: true }),
+        entry({ at_ms: NOW - 40 * 24 * HOUR - 1, id: "old-ask", kind: "ask" }),
+      ],
+    });
+    const ids = async (choice: HistoryChoice, query = "") =>
+      (
+        await backend.historyQuery({ ...historyChoiceArgs(choice, query, NOW), limit: 100 })
+      ).entries.map((e) => e.id);
+    expect(await ids({ range: "all", show: "all" })).toHaveLength(5);
+    expect(await ids({ range: "last30", show: "all" })).toEqual([
+      "today",
+      "today-star",
+      "today-ask",
+    ]);
+    expect(await ids({ range: "all", show: "starred" })).toEqual(["today-star", "old-star"]);
+    expect(await ids({ range: "today", show: "starred" })).toEqual(["today-star"]);
+    expect(await ids({ range: "last7", show: "ask" })).toEqual(["today-ask"]);
+    expect(historyChoiceArgs({ range: "today", show: "failed" }, " abc ", NOW)).toEqual({
+      query: " abc ",
+      sinceMs: startOfDay(NOW),
+      failed: true,
+    });
+    // Every filter there was is one of the two, and a name in a route is still understood.
+    expect(new Set([...HISTORY_RANGES, ...HISTORY_SHOWS])).toEqual(
+      new Set(DESKTOP_HISTORY_FILTERS),
+    );
+    expect(historyChoice("last7")).toEqual({ range: "last7", show: "all" });
+    expect(historyChoice("ask")).toEqual({ range: "all", show: "ask" });
+    expect(historyChoice("some-id")).toEqual({ range: "all", show: "all" });
+    expect(historyChoice(undefined)).toEqual({ range: "all", show: "all" });
+    expect(HISTORY_RANGES.map((range) => historyRangeLabel(range))).toEqual([
+      "全部时间",
+      "今天",
+      "本周",
+      "本月",
+      "最近 7 天",
+      "最近 30 天",
+    ]);
+    expect(historyChoiceLabel({ range: "last7", show: "ask" })).toBe("最近 7 天 · 提问");
+    expect(historyChoiceLabel({ range: "last7", show: "all" })).toBe("最近 7 天");
+    expect(historyChoiceLabel({ range: "all", show: "starred" })).toBe("已收藏");
+    expect(historyChoiceLabel({ range: "all", show: "all" })).toBe("全部");
+    // What an empty list says: another span where one is chosen, else what the list is for.
+    expect(emptyChoiceHint({ range: "today", show: "ask" })).toBe("可选择其他时间范围。");
+    expect(emptyChoiceHint({ range: "all", show: "ask" })).toBe("提问和回答会出现在这里。");
+    expect(emptyChoiceHint({ range: "all", show: "starred" })).toBe("在任意一条上点 ★ 收藏。");
+    expect(emptyChoiceHint({ range: "all", show: "failed" })).toBe(
+      "没有写入应用的结果会出现在这里。",
+    );
     backend.destroy();
   });
 

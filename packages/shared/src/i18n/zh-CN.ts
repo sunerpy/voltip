@@ -1118,6 +1118,9 @@ export const zhCN = {
       translate: "翻译",
       ask: "提问",
       label: "筛选",
+      /** The span the desktop page lists, beside what it shows of it. */
+      allTime: "全部时间",
+      rangeLabel: "时间范围",
     },
     banner: {
       title: "历史记录 · 仅保存在本机",
@@ -1141,6 +1144,7 @@ export const zhCN = {
       noMatchInFilterBody: "可清除搜索，或在全部记录中查找。",
       searchAll: "在全部记录中查找",
       starHint: "在任意一条上点 ★ 收藏。",
+      failedHint: "没有写入应用的结果会出现在这里。",
       rangeHint: "可选择其他时间范围。",
       kindHint: {
         translate: "翻译的结果会出现在这里。",

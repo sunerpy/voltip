@@ -1080,6 +1080,8 @@ export const en: Messages = {
       translate: "Translations",
       ask: "Questions",
       label: "Filter",
+      allTime: "All time",
+      rangeLabel: "Time range",
     },
     banner: {
       title: "History · stored only on this computer",
@@ -1105,6 +1107,7 @@ export const en: Messages = {
       noMatchInFilterBody: "Clear the search, or search all entries.",
       searchAll: "Search all entries",
       starHint: "Click ★ on any entry to star it.",
+      failedHint: "Results that were not inserted will appear here.",
       rangeHint: "Try another range.",
       kindHint: {
         translate: "Translations will appear here.",

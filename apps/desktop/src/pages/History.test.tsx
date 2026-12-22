@@ -646,8 +646,11 @@ describe("History page", () => {
     await waitFor(() => {
       expect(log.querySelector("[data-panel-title]")).toHaveTextContent(/^1,204 条记录$/);
     });
-    // The filters are as wide as they need: one line in a narrow window left them half empty.
-    expect(within(log).getByRole("radiogroup", { name: "筛选" })).toHaveClass("w-fit");
+    // The filters are one line: how far back, then what is shown of it, as wide as it needs.
+    const filters = within(log).getByTestId("history-filters");
+    expect(filters).not.toHaveClass("flex-wrap");
+    expect(within(filters).getByRole("combobox", { name: "时间范围" })).toHaveValue("all");
+    expect(within(filters).getByRole("radiogroup", { name: "筛选" })).toHaveClass("w-max");
     await user.click(screen.getByRole("button", { name: "更多历史操作" }));
     await user.click(screen.getByRole("menuitem", { name: "全部清空" }));
     expect(screen.getByRole("dialog")).toHaveTextContent("清空 1,204 条历史记录？");
@@ -665,12 +668,19 @@ describe("History page", () => {
     // The search goes to the core once the typing pauses (docs/dictation.md §4.4).
     expect(await screen.findByText("没有结果匹配「latencyzzz」")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "清除搜索" }));
-    await user.click(screen.getByRole("radio", { name: "今天" }));
+    const range = screen.getByRole("combobox", { name: "时间范围" });
+    await user.selectOptions(range, "今天");
     await waitFor(() => {
       expect(
         within(screen.getByRole("list", { name: "听写记录" })).getAllByRole("listitem"),
       ).toHaveLength(1 + 2);
     });
+    // The span stays while what is shown changes: neither of today's two was left unwritten.
+    await user.click(screen.getByRole("radio", { name: "未写入" }));
+    expect(range).toHaveValue("today");
+    expect(await screen.findByText("今天 · 未写入暂无结果。")).toBeInTheDocument();
+    expect(screen.getByText("可选择其他时间范围。")).toBeInTheDocument();
+    await user.selectOptions(range, "全部时间");
     await user.click(screen.getByRole("radio", { name: "未写入" }));
     // The clipboard row says so in two words; its reason is only in the entry's note.
     const unsent = screen.getByRole("list", { name: "听写记录" });
@@ -780,6 +790,18 @@ describe("History page", () => {
       mock: { history: [], settings: { solo_key: "right_alt" } },
     });
     expect(await screen.findByText(/按住 右 Alt 说一句/)).toBeInTheDocument();
+  });
+
+  it("opens on the span the home statistics lead to, with everything in it", async () => {
+    renderApp({ path: "/history?filter=last7", mock: liveClock() });
+    await screen.findByTestId("history-log");
+    expect(screen.getByRole("combobox", { name: "时间范围" })).toHaveValue("last7");
+    expect(screen.getByRole("radio", { name: "全部" })).toHaveAttribute("aria-checked", "true");
+    expect(
+      within(screen.getByRole("combobox", { name: "时间范围" }))
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["全部时间", "今天", "本周", "本月", "最近 7 天", "最近 30 天"]);
   });
 
   it("opens with a home tile filter or a selected entry id, and says when a range is empty", async () => {

@@ -1105,6 +1105,8 @@ export const zhTW: Messages = {
       translate: "翻譯",
       ask: "提問",
       label: "篩選",
+      allTime: "全部時間",
+      rangeLabel: "時間範圍",
     },
     banner: {
       title: "歷史紀錄 · 僅儲存在本機",
@@ -1128,6 +1130,7 @@ export const zhTW: Messages = {
       noMatchInFilterBody: "可清除搜尋，或在全部紀錄中尋找。",
       searchAll: "在全部紀錄中尋找",
       starHint: "在任意一條上點 ★ 收藏。",
+      failedHint: "沒有寫入應用程式的結果會出現在這裡。",
       rangeHint: "可選擇其他時間範圍。",
       kindHint: {
         translate: "翻譯的結果會出現在這裡。",

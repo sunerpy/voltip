@@ -5,7 +5,7 @@ import {
   type TFunction,
   activationHint,
   baseName,
-  emptyFilterHint,
+  emptyChoiceHint,
   entryExcerpt,
   entryPreview,
   formatCount,
@@ -33,7 +33,8 @@ import {
   MoreMenu,
   Panel,
   Readout,
-  Segmented,
+  SegmentedFit,
+  Select,
   useBackend,
   useI18n,
   useUiState,
@@ -44,12 +45,16 @@ import { useRouter } from "../app/router";
 import { copyWithToast, useShell } from "../app/shell-context";
 import { useTickingNow } from "../features/dictation/useDictation";
 import {
-  DESKTOP_HISTORY_FILTERS,
-  type HistoryFilter,
+  HISTORY_RANGES,
+  HISTORY_SHOWS,
+  type HistoryChoice,
   clockLabel,
   dayLabel,
   groupByDay,
+  historyChoice,
+  historyChoiceLabel,
   historyFilterLabel,
+  historyRangeLabel,
   isHistoryFilter,
   textChars,
 } from "../features/history/stats";
@@ -121,9 +126,8 @@ export function History({ initialFilter, initialQuery = "" }: HistoryProps) {
   const synced = syncsToPhones(state.devices);
   const now = useTickingNow(false);
   const [query, setQuery] = useState(initialQuery);
-  const [filter, setFilter] = useState<HistoryFilter>(
-    isHistoryFilter(initialFilter) ? initialFilter : "all",
-  );
+  const [filter, setFilter] = useState<HistoryChoice>(() => historyChoice(initialFilter));
+  const everything = filter.range === "all" && filter.show === "all";
   // A route value that is not a range name is an entry id (the home table's row click).
   const [selectedId, setSelectedId] = useState<string | undefined>(
     isHistoryFilter(initialFilter) ? undefined : initialFilter,
@@ -404,19 +408,36 @@ export function History({ initialFilter, initialQuery = "" }: HistoryProps) {
             size="sm"
             aria-label={t("history.search.label")}
           />
-          <Segmented
-            label={t("history.filter.label")}
-            variant="ink"
-            size="sm"
-            value={filter}
-            onChange={setFilter}
-            // A narrow log puts the last ones on a second line.
-            className="h-auto! w-fit max-w-full flex-wrap [&>button]:h-[22px]"
-            options={DESKTOP_HISTORY_FILTERS.map((f) => ({
-              value: f,
-              label: historyFilterLabel(f, t),
-            }))}
-          />
+          {/* One line: how far back, then what is shown of it; the two hold together. */}
+          <div className="flex items-center gap-2" data-testid="history-filters">
+            <Select
+              size="sm"
+              className="shrink-0"
+              aria-label={t("history.filter.rangeLabel")}
+              value={filter.range}
+              onChange={(range) => {
+                setFilter({ ...filter, range });
+              }}
+              options={HISTORY_RANGES.map((range) => ({
+                value: range,
+                label: historyRangeLabel(range, t),
+              }))}
+            />
+            <SegmentedFit
+              label={t("history.filter.label")}
+              variant="ink"
+              size="sm"
+              value={filter.show}
+              onChange={(show) => {
+                setFilter({ ...filter, show });
+              }}
+              className="[&_button]:px-2"
+              options={HISTORY_SHOWS.map((show) => ({
+                value: show,
+                label: historyFilterLabel(show, t),
+              }))}
+            />
+          </div>
           {total === 0 && (
             <EmptyState compact icon="history" title={t("history.empty.none")}>
               {t("history.empty.noneBody", {
@@ -437,13 +458,13 @@ export function History({ initialFilter, initialQuery = "" }: HistoryProps) {
               icon={search ? "search" : "history"}
               title={
                 search
-                  ? filter === "all"
+                  ? everything
                     ? t("history.empty.noMatch", { query: search })
                     : t("history.empty.noMatchInFilter", {
-                        filter: historyFilterLabel(filter, t),
+                        filter: historyChoiceLabel(filter, t),
                         query: search,
                       })
-                  : t("history.empty.noneInFilter", { filter: historyFilterLabel(filter, t) })
+                  : t("history.empty.noneInFilter", { filter: historyChoiceLabel(filter, t) })
               }
               actions={
                 search ? (
@@ -456,12 +477,12 @@ export function History({ initialFilter, initialQuery = "" }: HistoryProps) {
                       }}>
                       {t("history.empty.clearSearch")}
                     </Button>
-                    {filter !== "all" && (
+                    {!everything && (
                       <Button
                         size="sm"
                         variant="text"
                         onClick={() => {
-                          setFilter("all");
+                          setFilter(historyChoice("all"));
                         }}>
                         {t("history.empty.searchAll")}
                       </Button>
@@ -470,12 +491,10 @@ export function History({ initialFilter, initialQuery = "" }: HistoryProps) {
                 ) : undefined
               }>
               {search
-                ? filter === "all"
+                ? everything
                   ? t("history.empty.noMatchBody", { n: formatCount(total) })
                   : t("history.empty.noMatchInFilterBody")
-                : filter === "starred"
-                  ? t("history.empty.starHint")
-                  : emptyFilterHint(filter, t)}
+                : emptyChoiceHint(filter, t)}
             </EmptyState>
           )}
           <ul
