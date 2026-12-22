@@ -10,6 +10,9 @@
 //! A runner has no microphone: the take fails at once and its pill shows for the 2.5 s dwell,
 //! which every check fits into.
 //!
+//! The pill's window is larger than the pill: a click beside the capsule goes to the window behind
+//! (docs/dictation.md §39.10).
+//!
 //! The pill can also be dragged (docs/dictation.md §38): a drag with the mouse moves it, the
 //! window in front keeps the focus, the pill stays in the hand past its dwell, and the place is kept
 //! for the next take and saved.
@@ -27,7 +30,7 @@ mod support;
 use std::time::{Duration, Instant};
 
 use support::app::{App, CHECK, PILL, SettingsBackup, visible};
-use support::{Spec, TestWindow, foreground, mouse_down, move_mouse_to, rect_of, wait_until, work_area};
+use support::{Spec, TestWindow, describe, foreground, mouse_down, move_mouse_to, rect_of, root_at, wait_until, work_area};
 use voltip_overlay::contest::AGAIN_AFTER;
 use windows_sys::Win32::Foundation::{POINT, RECT};
 
@@ -114,14 +117,35 @@ fn the_real_pill_shows_above_ordinary_and_full_screen_windows_in_front() {
     take_in_front_of(&app, &full_screen, "an ordinary full-screen window in front");
 }
 
-/// Drag the pill from where it is by (`dx`, `dy`), holding it at the end for `hold`: the mouse goes
-/// down on the pill's middle (its text, no button), moves in steps at a hand's pace, and lets go.
-fn drag_pill(app: &App, dx: i32, dy: i32, hold: Duration) {
+#[test]
+#[ignore = "starts the app and clicks windows: CI's windows-2025 desktop only"]
+fn a_click_beside_the_real_pill_goes_to_the_window_behind() {
+    let app = App::start("a_click_beside_the_real_pill_goes_to_the_window_behind");
+    let front = TestWindow::open(Spec::full_screen());
+    front.activate("a full-screen window in front");
+    app.take();
+    app.assert_on_top("before the pointer came to the pill's window");
     let rect = rect_of(app.pill);
-    // The pill is centred in its window, 8 of the window's 64 px from the top and 40 px high.
-    let grip = POINT { x: (rect.left + rect.right) / 2, y: rect.top + (rect.bottom - rect.top) * 28 / 64 };
+    let capsule = app.capsule();
+    // Inside the pill's window, level with the capsule, where there is nothing to see.
+    let beside = POINT { x: rect.left + 4, y: capsule.y };
+    move_mouse_to(beside);
+    assert!(wait_until(CHECK, || root_at(beside) == front.hwnd), "a click beside the capsule goes to {}", describe(root_at(beside)));
+    move_mouse_to(capsule);
+    assert!(wait_until(CHECK, || root_at(capsule) == app.pill), "a click on the capsule goes to {}", describe(root_at(capsule)));
+    app.assert_on_top("after the pointer went over it");
+    assert_eq!(foreground(), front.hwnd, "the pill took the window in front's place");
+    app.end();
+}
+
+/// Drag the pill from where it is by (`dx`, `dy`), holding it at the end for `hold`: the mouse goes
+/// down on the capsule's middle (no button), moves in steps at a hand's pace, and lets go.
+fn drag_pill(app: &App, dx: i32, dy: i32, hold: Duration) {
+    let grip = app.capsule();
     assert!(visible(app.pill), "the pill went before the drag began");
     move_mouse_to(grip);
+    // The window takes the mouse once the pointer is on the pill (docs/dictation.md §39.10).
+    assert!(wait_until(CHECK, || root_at(grip) == app.pill), "a click on the capsule goes to {}", describe(root_at(grip)));
     // Let go when this goes: at the end, or when an assertion below fails.
     let button = mouse_down();
     const STEPS: i32 = 20;

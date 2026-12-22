@@ -571,7 +571,7 @@ function Fade({ to }: { to: "left" | "right" }) {
   return (
     <span
       className={cx(
-        "h-[1.5px] min-w-2 flex-1 rounded-full",
+        "h-[1.5px] min-w-5 flex-1 rounded-full",
         to === "left"
           ? "bg-linear-to-l from-(--pill-hue) to-transparent"
           : "bg-linear-to-r from-(--pill-hue) to-transparent",

@@ -171,7 +171,8 @@ if ! timeout 5 sh -c 'until [ "$(DISPLAY=$2 xclip -o -selection clipboard 2>/dev
   echo "smoke-desktop-linux: clipboard not restored after the paste: $(DISPLAY=$display xclip -o -selection clipboard 2>/dev/null | head -c 80)"; exit 1
 fi
 echo "smoke-desktop-linux: pasted via $(voltip_smoke_plain "$data/app.log" | grep -oE 'pasted .*tool=[a-z0-9-]+' | grep -oE 'tool=[a-z0-9-]+' | head -1 || echo 'tool=?'), clipboard restored to the sentinel"
-# The outcome dwells 2.5 s (a failure that keeps its text 6 s), then the core goes idle and the pill hides.
+# The outcome dwells 1.5 s (a failure 2.5 s, one that keeps its text 6 s), then the core goes idle
+# and the pill hides.
 if ! timeout 15 sh -c 'until [ "$( (DISPLAY=$1 xdotool search --onlyvisible --name "^Voltip Overlay$" || true) | wc -l)" = "0" ]; do sleep 0.5; done' _ "$display"; then
   echo "smoke-desktop-linux: pill did not hide after the outcome dwell"; exit 1
 fi
@@ -266,7 +267,7 @@ echo "smoke-desktop-linux: learned from the selection, the take keeps \"$correct
 voltip_smoke_stop "$tk_pid"
 tk_pid=""
 # Drag the pill (docs/dictation.md §38), after the last screenshot so that none of them changes. X11
-# can place windows, so the shell offers the drag; a take's pill is pressed on its middle, moved
+# can place windows, so the shell offers the drag; a take's capsule is pressed on its middle, moved
 # 200 px left and 150 px up and let go, and the take is cancelled with Esc (nothing is pasted).
 if ! voltip_smoke_plain "$data/app.log" | grep -qF 'overlay drag availability movable=true reason="x11"'; then
   echo "smoke-desktop-linux: the shell does not offer the pill's drag on X11"; voltip_smoke_plain "$data/app.log" | grep -F 'overlay drag' || true; exit 1
@@ -286,9 +287,9 @@ fi
 pill=$(DISPLAY=$display xdotool search --onlyvisible --name '^Voltip Overlay$' | head -1)
 eval "$(DISPLAY=$display xdotool getwindowgeometry --shell "$pill")"
 from_x=$X from_y=$Y
-# The pill hangs from the window's top edge (8 px down, 40 px high): X11 without a window manager
-# can give the window more height than asked, so the press is measured from the top.
-grip_x=$((X + WIDTH / 2)) grip_y=$((Y + 28))
+# The capsule is centred in the 64 px at the window's lower edge, with the room for the text box over
+# it (docs/dictation.md §39.10): the press is on its waveform.
+grip_x=$((X + WIDTH / 2)) grip_y=$((Y + HEIGHT - 32))
 DISPLAY=$display xdotool mousemove "$grip_x" "$grip_y" mousedown 1
 for step in 1 2 3 4 5 6 7 8 9 10; do
   DISPLAY=$display xdotool mousemove "$((grip_x - 20 * step))" "$((grip_y - 15 * step))"

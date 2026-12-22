@@ -79,7 +79,7 @@ pub struct Injection { pub via: Via /* Paste | Clipboard */, pub note: Option<St
 Idle ──DictationStart──▶ Listening{started_at, ready, live} ──DictationStop──▶ Processing{stage: Transcribing, preview}
   ▲                          │ DictationCancel / 120 s（流式模式 600 s）      │ ASR ok → (refine_enabled ? Processing{Refining} : inject)
   │                          ▼                                        │ ASR err → Failed{message, text: None}
-  └── 2.5 s 后自动 ─── Cancelled{injected_chars}                      ▼
+  └── 停留后自动 ─── Cancelled{injected_chars}                      ▼
                                                         inject ok → Done{text, raw_text, chars, via, timings, mode, segments?, live_error?}
                                                         inject err → Failed{message, text: Some(text)}   （文本已在剪贴板）
 ```
@@ -89,7 +89,7 @@ Idle ──DictationStart──▶ Listening{started_at, ready, live} ──Dict
 - 空录音（< 300 ms 或 RMS 全静音）→ `Failed{ code: NoSpeech, message: "没有听到声音", text: None }`，不上传。
 - `Failed.code` 是机器可读的阶段码（`no_speech` / `audio` / `asr` / `refine` / `inject` / `unknown`），由 `DictationError` 的变体决定，前端据此本地化；`message` 保留中文原因给日志与兜底显示。
 - 润色失败**不**阻断：记录 `refine_error`，用 ASR 原文注入，`Done.refined = false`。
-- `Done` / `Failed` / `Cancelled` 停留 2.5 s 后核心自动回 `Idle`（`Failed` 带 `text` 时停留 6 s，因窗口切换只复制了文字的 `Done` 也是 6 s，§14.3）。粘贴的 `Done`，以及按设置仅复制到剪贴板、重新识别复制的 `Done`，停留时长由设置 › 说话「插入后提示显示时长」决定（`EngineSettings.done_dwell_ms`，300–10000 ms 之间的任意整数（`MIN_DONE_DWELL_MS`、`MAX_DONE_DWELL_MS`），默认 2500 ms 且不写入 settings.json；设置页以秒显示，可直接输入，也可用 − / + 或 ↑ / ↓ 按 0.1 秒调整，输入的数按 0.1 秒取整并截取到范围内（PR #272 时是 0.3–4 秒的七个固定选项）；`SetEngines` 只拒绝新给的范围外数值；已保存的范围外数值（手改的设置文件）照常读入并保留，不影响导入、换模型重新识别和其他引擎设置的保存，设置页显示截取后的实际时长，运行时截取到 300–10000 ms，`done_dwell`）。结果卡片和其他剪贴板兜底（没有权限、管理员窗口、安全输入、没有粘贴工具、文字过长等）不跟随这个设置：兜底时悬浮窗的「已复制」是在告诉用户文字没有粘贴上。再次 `DictationStart` 立即打断停留。桌面上的结果卡片（确定没写进去的 `Done`、窗口已切换的 `Done`、GNOME 未获准远程交互或远程交互这次不可用的 `Done`（§14.9）、有文字的 `Failed`、录音已保留的无文字 `Failed`）默认不计时，停到 `DictationDismiss` 或下一次听写；设置「识别结果卡片常驻」关闭时按上面的时长（§28.4）。
+- `Done` / `Failed` / `Cancelled` 停留 2.5 s 后核心自动回 `Idle`（`Failed` 带 `text` 时停留 6 s，因窗口切换只复制了文字的 `Done` 也是 6 s，§14.3）。粘贴的 `Done`，以及按设置仅复制到剪贴板、重新识别复制的 `Done`，停留时长由设置 › 说话「插入后提示显示时长」决定（`EngineSettings.done_dwell_ms`，300–10000 ms 之间的任意整数（`MIN_DONE_DWELL_MS`、`MAX_DONE_DWELL_MS`），默认 1500 ms 且不写入 settings.json，从没改过这一项的设置文件读作默认值，改过的数值不变；设置页以秒显示，可直接输入，也可用 − / + 或 ↑ / ↓ 按 0.1 秒调整，输入的数按 0.1 秒取整并截取到范围内（PR #272 时是 0.3–4 秒的七个固定选项）；`SetEngines` 只拒绝新给的范围外数值；已保存的范围外数值（手改的设置文件）照常读入并保留，不影响导入、换模型重新识别和其他引擎设置的保存，设置页显示截取后的实际时长，运行时截取到 300–10000 ms，`done_dwell`）。结果卡片和其他剪贴板兜底（没有权限、管理员窗口、安全输入、没有粘贴工具、文字过长等）不跟随这个设置：兜底时悬浮窗的「已复制」是在告诉用户文字没有粘贴上。再次 `DictationStart` 立即打断停留。桌面上的结果卡片（确定没写进去的 `Done`、窗口已切换的 `Done`、GNOME 未获准远程交互或远程交互这次不可用的 `Done`（§14.9）、有文字的 `Failed`、录音已保留的无文字 `Failed`）默认不计时，停到 `DictationDismiss` 或下一次听写；设置「识别结果卡片常驻」关闭时按上面的时长（§28.4）。
 - `Processing` 中的 `DictationCancel` 与送出文字由这次的 `InsertGate` 决定（§14.3）：取消先到，什么都不送出，`Cancelled`；送出已经开始，取消不起作用，这次照常以同样的 `Done` 和历史结束。
 - 每次到达 `Done` 或带文本的 `Failed` 都追加一条 `HistoryEntry`。
 - 家居 take（§36）以 `Answered` 结束，停留 6 s，不追加 `HistoryEntry`；Home Assistant 没有执行的答复和请求失败是结果卡片（§36.7）。
@@ -243,7 +243,7 @@ Kimi（`api.moonshot.cn` / `api.moonshot.ai`）和智谱 GLM（智谱开放平�
 - **界面**：
   - `packages/ui` 的 `RefineNotice` 横幅显示在桌面首页（权限提示下方）和手机的两个说话页（说话卡片下方），按钮「打开 AI 模型」进入 AI 模型页（桌面上是「AI 与模型」的 AI 模型页签），Groq 卡片上有「获取密钥」。
   - `dictationPhaseLabel`（首次设置的试听写结果行）在要求润色但未生效时加上「· 未润色」。
-  - 悬浮窗：插入后的胶囊在标签后注明「未润色 · 服务繁忙」等原因（`Pill` 的 `note`，带黄色指示灯，文字用胶囊自己的颜色），与胶囊一起消失：默认 2.5 秒后，或按「插入后提示显示时长」（§2）（2026-10-05 用户要求）。
+  - 悬浮窗：插入后的胶囊在标签后注明「未润色 · 服务繁忙」等原因（`Pill` 的 `note`，带黄色指示灯，文字用胶囊自己的颜色），与胶囊一起消失：默认 1.5 秒后，或按「插入后提示显示时长」（§2）。
   - 历史详情的「润色模型」显示「未润色 · 服务繁忙」等原因（`refineModelText`），桌面与手机相同。
   - 桌面历史详情：耗时一行写「润色 — · 服务繁忙」等原因，只有没有要求润色时才写「未启用」；有 `refine_error` 的记录在下方显示一句说明和「原因：…」（`RefineNote`，含服务返回的话，§3.12）；手机的记录详情多一行「润色失败原因」。
 - **Groq 预设模型**：`llama-3.3-70b-versatile` 已只对企业账号开放（console.groq.com/docs/models，2026-10-05），列表改为 `qwen/qwen3.8-27b`、`openai/gpt-oss-120b`、`openai/gpt-oss-20b`。
@@ -4158,14 +4158,14 @@ Word 里插入确认读到的光标前文字与粘贴的文字对不上，结论
 ### 38.4 平台与能力
 
 - `overlay_movable` 查询：Windows 为真；Linux 为 `!gtk_opens_wayland(WAYLAND_DISPLAY, GDK_BACKEND)`，GTK 走 X11 时为真（纯 Wayland 上应用无法放置自己的窗口）；macOS 为假（38.1）。壳建悬浮窗时算一次并记日志 `overlay drag availability movable=… reason=…`。为假时悬浮窗没有拖动手势、光标不变，外观页的说明也不提拖动。
-- 外观页（`Appearance.tsx`）：有拖动过的位置且没有关闭时，「悬浮窗位置」多出「自定义」一项并选中；选顶部、底部、关闭或点「恢复默认」都清掉它。可拖动的平台上说明文字写明可以拖动、位置会被记住、选顶部或底部回到居中。
+- 设置里的悬浮窗一节（`OverlayPart.tsx`）：有拖动过的位置且没有关闭时，「悬浮窗位置」多出「自定义」一项并选中；选顶部、底部、关闭或点「恢复默认」都清掉它。可拖动的平台上说明文字写明可以拖动、位置会被记住、选顶部或底部回到居中。
 
 ### 38.5 限制
 
 - macOS 和纯 Wayland 不能拖动（38.1、38.4）；Wayland 上「顶部」「底部」很可能也由合成器决定，没有在真实的 GNOME、KDE 上验证。
 - 显示器名不可靠：Windows 的 `\\.\DISPLAYn` 换驱动后可能重新编号，同名的显示器按第一个算；找不到时退到主显示器。
 - 窗口跨到缩放比例不同的显示器时，Windows 会改变它的尺寸，那一帧可能闪一下。
-- 悬浮窗窗口宽 480，胶囊两侧和面板旁边透明的部分仍然接收点击；缩窄窗口或让透明区可以点穿是另一项改动。
+- 悬浮窗的窗口比看得见的部分大，透明的部分不接收点击，见 §39.10。
 
 ### 38.6 门禁
 
@@ -4250,7 +4250,8 @@ Word 里插入确认读到的光标前文字与粘贴的文字对不上，结论
 
 **`DictationPhase::Replied { question, text, truncated }`** 是提问的终态。回答没有写进任何应用，剪贴板不变。它不像其他终态那样自己消失，一直显示到用户关闭（`dictation_dismiss`）或开始下一次录音。`truncated` 表示回答在输出上限处停下，只有前一部分。
 
-- 「悬浮窗位置」设为「关闭」（`Settings.overlay` 为 `off`）时，回答仍显示在悬浮窗里：它不写进任何应用，没有卡片就只能去历史里找。规则在壳层（`overlay.rs` 的 `shown_at`）：`off` 时只有 `Replied` 显示悬浮窗，位置是底部居中，或用户拖到的地方；关闭卡片、插入成功或开始下一次录音后恢复隐藏。录音、处理中、写入结果、失败和取消在 `off` 时都不显示，已复制上一条结果与学习通知也一样。页面按同一条规则绘制（`Overlay.tsx` 的 `takePill`）：窗口为回答出现和随后隐藏时，里面都不会有前一步或下一次录音的胶囊。回答显示期间改动设置（包括拖动后保存位置）不会关掉它。
+- 「悬浮窗位置」设为「关闭」（`Settings.overlay` 为 `off`）时，回答仍显示在悬浮窗里：它不写进任何应用，没有卡片就只能去历史里找。规则在壳层（`overlay.rs` 的 `shown_at`）：`off` 时显示悬浮窗的只有 `Replied` 和下一条的失败提示，位置是底部居中，或用户拖到的地方；关闭卡片、插入成功或开始下一次录音后恢复隐藏。录音、处理中、写入结果和取消在 `off` 时都不显示，听写、语音编辑和家居指令的失败、已复制上一条结果与学习通知也一样。页面按同一条规则绘制（`Overlay.tsx` 的 `takePill`）：窗口为回答出现和随后隐藏时，里面都不会有前一步或下一次录音的胶囊。回答显示期间改动设置（包括拖动后保存位置）不会关掉它。
+- `off` 时，提问和翻译失败显示一条短提示（`hint_wanted`）：这两种用途什么都没有写进应用，不提示就看不出已经结束。提示只有一行原因，没有按钮，`HINT_FOR`（4 秒）后自己消失；一次录音只提示一次，识别出的文字在历史里。显示着失败卡片时把悬浮窗关掉，卡片直接消失，不再补一条提示。
 - 插入：`ask_insert`（返回 `PasteOutcome`）把屏幕上的回答写进悬浮窗后面的窗口，走 `overlay_paste` 的路径和安全检查（§4.1、§28）。文字取自核心的状态，界面不传。没有回答时返回 `failed { reason: "invalid" }`。
 - 复制：`overlay_copy`。
 - 请求失败：`Failed { code: refine }`，写明服务给出的原因；没有可以粘贴的文字。
@@ -4332,7 +4333,28 @@ Word 里插入确认读到的光标前文字与粘贴的文字对不上，结论
 - `color` 的 `mode` 是跟随用途：听写和语音编辑蓝色，翻译紫色，提问绿色。`aurora`、`bold`、`sunset`、`mint` 用自己的配色，不受 `color` 影响，设置页这时不显示颜色一项（`overlayStyleUses`）；`layout` 为 `minimal` 时不显示文字，`text` 一项同样不显示。
 - 没有橙色：橙色只用于警告。
 
-`settings_set_overlay_style { style }` 整份保存。命令里有不认识的值时拒绝；设置文件里有不认识的值时（较新的版本写的样式、手工改过的文件），只有那一个字段回到默认值，其余设置照读。页面读状态时按同一条规则。设置 › 通用与外观 › 悬浮窗 里每个字段一行；自定义颜色已经保存时列在颜色的最后一项。
+**画法**（`packages/ui/src/components/Pill.tsx`，设置里的预览和悬浮窗用的是同一个组件）：
+
+| `layout` | 样子 |
+|---|---|
+| `split` | 胶囊固定在一处，文字在它上方（悬浮窗在顶部时是下方）的文字框里，两者相距 10 |
+| `panel` | 文字和波形在同一块面板里，波形占满面板的宽度 |
+| `minimal` | 只有胶囊；短提示、按键提示和结果卡片仍在文字框里 |
+
+| `size` | 胶囊 | 波形 | 文字框最宽 | 文字 |
+|---|---|---|---|---|
+| `small` | 180 × 38 | 84 × 26 | 400 | 13.5 |
+| `medium` | 208 × 44 | 102 × 30 | 440 | 15 |
+| `large` | 232 × 49 | 112 × 34 | 460 | 16.5 |
+
+- 从开始录音到识别结束，胶囊的位置和大小都不变：左边是用途的图标，中间是波形，右边是「取消」和「完成」。文字、用途、去向、来源和计时都在文字框里。没有按钮的结果只有胶囊，按文字的长短变宽；带按钮的结果、回答和通知是文字框加胶囊。
+- 文字框里的实时文字最多四行，更早的从开头省略；`text` 为 `line` 时只留最后一行，为 `off` 时文字框里只剩用途、来源和计时。提问的回答完整显示，超过窗口的上限（§39.10）时在框内滚动。
+- 图标、波形和「完成」跟随用途的颜色；完成用绿色，失败用琥珀色，拒绝和取消用红色。「再次粘贴」总是说话的蓝色。
+- 录音来源只写正在用的一种：「麦克风」「系统音频」或「麦克风 + 系统音频」。
+- 松开按键后仍在继续的录音（`toggle`，或 `hold_or_toggle` 锁定之后），前 5 次在文字框里写明怎样结束和取消（「再按 … 结束」「Esc 取消」，`usePressHint`）。次数记在这台电脑的界面存储里；按住说话的录音不提示。
+- 波形由响度的历史算出（约 30 次每秒，保留最近约 3 秒），直接画在画布上，不经过 React。不在录音、窗口看不见或画面已经静止时不再逐帧绘制；系统或设置要求减少动态效果时，每根条只显示当前的响度。`heat` 的颜色随音量从用途的颜色过渡到玫红（提问到黄绿），不经过橙色。
+
+`settings_set_overlay_style { style }` 整份保存。命令里有不认识的值时拒绝；设置文件里有不认识的值时（较新的版本写的样式、手工改过的文件），只有那一个字段回到默认值，其余设置照读。页面读状态时按同一条规则。设置 › 通用与外观 › 悬浮窗（`OverlayPart.tsx`）最上面是预览（`OverlayPreview.tsx`）：一段录音中的悬浮窗，放在浅色和深色两种背景上，可以在说话、翻译、提问之间切换，切换不改变设置；预览里的按钮不能按，读屏软件不读。样式和波形用图片选择，选中的和指向的波形播放模拟的声音，其余静止；颜色是色块，「自定义颜色」可以选取，也可以输入 `#RRGGBB` 或 `#RGB`，保存后列在颜色的最后一项，过浅或过深的颜色画波形时自动调到看得清。底色、大小、文字和位置各一行。停留时长在 设置 › 说话 › 写入方式（§2）。
 
 ### 39.7 旧版本
 
@@ -4345,7 +4367,8 @@ Word 里插入确认读到的光标前文字与粘贴的文字对不上，结论
 - 同一段录音切换用途：`crates/voltip-core/src/dictation/engine/tests/modes.rs@a_take_that_turns_into_another_kind_keeps_every_sample_of_its_one_recording`（假麦克风的样本逐个核对，设备只打开一次，没有 `Cancelled`）、`@turning_a_take_keeps_its_clock_and_the_same_kind_again_says_nothing`、`@only_a_recording_dictation_translation_or_question_turns`、`@a_take_that_typed_a_sentence_stays_a_dictation`、`@the_selection_is_copied_for_a_question_and_forgotten_after_it`、`@a_copy_that_comes_back_after_the_turn_is_dropped`。
 - 翻译：同一文件的 `@regression_a_translation_that_failed_never_types_the_original`、`@the_target_language_can_change_while_the_take_records`、`@a_kept_translation_is_translated_again`。
 - 历史里的翻译与提问：`crates/voltip-core/src/history/tests.rs@the_history_lists_one_kind_of_take`，桌面 `HistoryKinds.test.tsx`（包括每种失败的翻译的说明），`packages/shared/src/history-stats.test.ts@regression: translations and questions can be listed on their own`，两个手机应用的 `Mirror.test.tsx`。
-- 悬浮窗关闭时的回答：`apps/desktop/src-tauri/src/overlay.rs@regression_a_pill_that_is_off_shows_a_questions_answer_and_nothing_else`，真实窗口见 `apps/desktop/src-tauri/tests/pill_window.rs`；页面见桌面 `Overlay.test.tsx` 的「with the pill off the page paints the answer alone」。
+- 悬浮窗关闭时的回答与失败提示：`apps/desktop/src-tauri/src/overlay.rs@regression_a_pill_that_is_off_shows_a_questions_answer_and_nothing_else`、`@regression_a_pill_that_is_off_says_that_a_question_or_a_translation_failed`，真实窗口见 `apps/desktop/src-tauri/tests/pill_window.rs`；页面见桌面 `Overlay.test.tsx` 的「with the pill off the page paints the answer alone」和「with the pill off a translation or a question that failed says so in one line」。
+- 悬浮窗的样子（§39.6）：`packages/ui/src/wave/{styles,history,paint}.test.ts` 与 `LevelWave.test.tsx`（同样的输入得到同样的画面、安静时不动、四档音量依次升高、浅色和深色上的对比度、什么时候停止绘制），`packages/ui/src/components/Pill.test.tsx`；桌面 `Overlay.test.tsx` 的「draws the take in the chosen form, size and colours」和按键提示两条，`OverlayPart.test.tsx`；不认识的取值见 `crates/voltip-core/src/overlay_style.rs@a_command_is_strict_and_a_file_is_read_field_by_field`、`crates/voltip-core/src/settings.rs@an_unknown_second_key_look_or_language_never_sets_the_file_aside`。
 - 提问：`@a_question_about_nothing_selected_is_answered_and_the_answer_stays`、`@regression_a_cut_off_replacement_leaves_the_selection_alone`、`@a_question_in_a_terminal_copies_nothing_and_goes_on`；`crates/voltip-refine/src/ask.rs` 与 `client.rs` 的提示词、首行解析和请求。
 - 按键：`crates/voltip-core/src/dictation/activation.rs@a_second_key_is_about_the_run_of_its_own_press`、`@a_second_key_gives_the_waiting_start_its_kind`，`crates/voltip-core/src/mode_keys.rs`，`crates/voltip-core/tests/modes.rs`（真实核心：三种激活方式、主键结束、等待中的开始与它的选区、录音时松开的其他键、没有 AI 服务时的第二键、互斥、新安装与已有设置）。
 - 不能切换的原因：`crates/voltip-core/tests/long.rs@regression_a_second_key_a_long_or_typed_take_refuses_says_why`、`crates/voltip-core/tests/e2e.rs@regression_a_second_key_during_a_phones_take_says_why`、`crates/voltip-core/tests/modes.rs@a_refused_switch_is_told_once_with_its_code`；桌面 `Overlay.test.tsx` 的「a refused switch」一组（包括不出现在另一段录音上），主窗口的提示见 `Shell.test.tsx` 的「a second key pressed again and again」。
@@ -4370,16 +4393,19 @@ Word 里插入确认读到的光标前文字与粘贴的文字对不上，结论
 
 ### 39.10 悬浮窗的尺寸
 
-悬浮窗只有胶囊时是 480 × 64（逻辑像素）。胶囊上方或下方要显示面板时，页面量出内容的高度，调用 `overlay_resize { height }`，窗口从胶囊向外变高，胶囊自己不动。规则在 `apps/desktop/src-tauri/src/pill_extent.rs`，窗口在 `overlay.rs`。
+悬浮窗只有胶囊时是 480 × 64（逻辑像素），胶囊在这 64 的正中。胶囊上方或下方要显示文字框时，页面（`usePillExtent.ts`）量出内容的高度，调用 `overlay_resize { height, areas }`，窗口从胶囊向外变高，胶囊自己不动。规则在 `apps/desktop/src-tauri/src/pill_extent.rs`，窗口在 `overlay.rs`。
 
-- **高度**：限制在 64–460，向上取整；不是有限数时按 64。工作区放不下时更矮，但不低于 64。
+- **高度**：限制在 64–460，向上取整；不是有限数时按 64。工作区放不下时更矮，但不低于 64。有文字框的样式从 280 起，放得下四行文字，说话时窗口不会一行一行变高；窗口隐藏时页面也按这个高度请求，下一次录音开始时文字框已经有位置。同一段录音里只变高，不变矮；要的高度超过 460 或工作区放不下时，文字在框内滚动。
 - **方向**：在底部时底边不动，向上长；在顶部时顶边不动，向下长；拖动过的胶囊按设置里的「顶部」「底部」取首选方向。首选的一侧放不下最高的面板（460）就用另一侧，两侧都放不下用空间大的一侧。判断用的是最高的面板，不是这一次要的高度，所以面板变高时不会从胶囊的一侧跳到另一侧。
 - **回答**：`{ height, grows }`，窗口此后的高度，以及它长在胶囊的哪一侧（`up` 时胶囊在窗口底部，`down` 时在顶部）。悬浮窗还没显示时，回答的是显示时会有的尺寸。
 - **事件**：壳自己改变了尺寸或方向时（换了显示位置、松手、隐藏），向悬浮窗发 `voltip://overlay-extent { height, grows }`。页面自己的请求只有回答，没有事件。页面需要的高度与收到的不同时，再请求一次。
 - **拖动**（§38）：按住时不改窗口尺寸，请求只记下来，回答是现在的尺寸；松手后按胶囊落下的位置重新决定方向，再改到最后请求的高度。
 - **保存的位置**总是胶囊的，与窗口当时多高无关。
-- **隐藏**后恢复 480 × 64；页面重新加载时也是（在它的脚本运行之前）。同一段录音从收音到处理、再到结果，高度保持不变。
+- **隐藏**后恢复 480 × 64，再按页面的请求回到下一次录音要的高度；页面重新加载时也是（在它的脚本运行之前）。同一段录音从收音到处理、再到结果，高度保持不变。
 - 位置和尺寸在一步里改完，不激活窗口，不改变前台窗口和窗口的层级。
+- **点击**：窗口里只有胶囊和文字框接收点击，两者之间、四周和还没用到的高度都属于后面的应用。`areas` 是这几块的位置（设备像素，从页面左上角算）；没有带 `areas` 的请求沿用上一次的，页面重新加载后、说明之前整个窗口都接收点击。规则在 `pill_clicks.rs`。
+  - **Linux**：窗口的输入区域（`input_shape_combine_region`），X11 和 Wayland 相同，只在变化时设置。
+  - **Windows、macOS**：系统只能让整个窗口接收或不接收点击，所以悬浮窗显示期间看指针在哪里：在胶囊或文字框上时接收，否则不接收（`set_ignore_cursor_events`）。指针在窗口内每 30 ms 看一次，在别处每 100 ms 看一次，隐藏后停止；拖动时不改。
 
 各平台：
 
@@ -4388,4 +4414,4 @@ Word 里插入确认读到的光标前文字与粘贴的文字对不上，结论
 - **X11**：窗口的最小和最大尺寸总是等于当前尺寸，用户不能拉伸，平铺窗口管理器也让它浮动。内容容器要写明尺寸：GTK 3 的内容没有自己的尺寸时，固定大小的窗口按 200 高建，悬浮窗显示出来是 480 × 200，下半截伸到屏幕外（`tests/pill_window.rs` 在 Xvfb 上量到）。
 - **纯 Wayland**：窗口由合成器摆放，壳不知道它在哪里，尺寸从左上角向下长，`grows` 总是 `down`。
 
-测试：`pill_extent.rs` 的单元测试（方向、放不下时换侧、工作区限制、150 % 缩放、位置未知、高度范围、何时通知页面）；桌面 `tests/ipc.rs@overlay_resize_answers_with_a_height_inside_the_limits`；真窗口 `tests/pill_window.rs@the_real_window_grows_from_the_pill_and_a_drag_keeps_the_pills_own_place`（X11，`#[ignore]`，CI 的 `smoke-desktop` 在 Xvfb 下运行）；`crates/voltip-overlay/tests/stacking_windows.rs@the_pills_window_changes_size_without_taking_the_focus_or_another_place_in_the_order`、`crates/voltip-overlay/tests/stacking_macos.rs@the_pills_window_changes_size_over_the_pill_without_activating_anything`（`#[ignore]`，CI 的 Windows 与 macOS）；`crates/voltip-overlay/src/macos.rs@a_frame_counts_from_the_bottom_of_the_primary_screen`；`mock-backend.test.ts`、`tauri-backend.test.ts` 的 §39.10 两条。
+测试：`pill_extent.rs` 的单元测试（方向、放不下时换侧、工作区限制、150 % 缩放、位置未知、高度范围、何时通知页面）；桌面 `tests/ipc.rs@overlay_resize_answers_with_a_height_inside_the_limits`；真窗口 `tests/pill_window.rs@the_real_window_grows_from_the_pill_and_a_drag_keeps_the_pills_own_place`（X11，`#[ignore]`，CI 的 `smoke-desktop` 在 Xvfb 下运行，包括输入区域和指针落在哪个窗口）；点击 `pill_clicks.rs` 的单元测试与 `crates/voltip-overlay/tests/app_windows.rs@a_click_beside_the_real_pill_goes_to_the_window_behind`（`#[ignore]`，CI 的 Windows）；页面 `usePillExtent.test.tsx`；`crates/voltip-overlay/tests/stacking_windows.rs@the_pills_window_changes_size_without_taking_the_focus_or_another_place_in_the_order`、`crates/voltip-overlay/tests/stacking_macos.rs@the_pills_window_changes_size_over_the_pill_without_activating_anything`（`#[ignore]`，CI 的 Windows 与 macOS）；`crates/voltip-overlay/src/macos.rs@a_frame_counts_from_the_bottom_of_the_primary_screen`；`mock-backend.test.ts`、`tauri-backend.test.ts` 的 §39.10 两条。
