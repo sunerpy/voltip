@@ -469,7 +469,7 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
     });
     const refused = await screen.findByRole("status");
     expect(refused).toHaveAttribute("data-state", "error");
-    expect(refused).toHaveTextContent("编辑需要 AI 服务，请在「模型与服务」的「AI 模型」页配置");
+    expect(refused).toHaveTextContent("编辑需要 AI 服务，请在「AI 与模型」的「AI 模型」页配置");
   });
 
   it("docs/dictation.md section 14.3: a take whose window changed says the text was copied and stays as long as a failure", async () => {

@@ -419,7 +419,7 @@ describe("one recording, another purpose (docs/dictation.md §39.4)", () => {
         message: MOCK_TRANSLATE_UNAVAILABLE,
         switch_refused: "translate_unavailable",
       }),
-    ).toBe("翻译需要 AI 服务，请在「模型与服务」的「AI 模型」页配置");
+    ).toBe("翻译需要 AI 服务，请在「AI 与模型」的「AI 模型」页配置");
     expect(errorEventText({ message: "x", switch_refused: "long" }, "en")).toBe(
       "This recording is past 2 minutes and can no longer be switched",
     );
@@ -599,10 +599,10 @@ describe("what the takes and their entries are called", () => {
       "Translation failed: the text is too long for the built-in service",
     );
     expect(text("translate", "translate_unavailable", MOCK_TRANSLATE_UNAVAILABLE)).toBe(
-      "翻译需要 AI 服务，请在「模型与服务」的「AI 模型」页配置",
+      "翻译需要 AI 服务，请在「AI 与模型」的「AI 模型」页配置",
     );
     expect(text("ask", "ask_unavailable", MOCK_ASK_UNAVAILABLE)).toBe(
-      "提问需要 AI 服务，请在「模型与服务」的「AI 模型」页配置",
+      "提问需要 AI 服务，请在「AI 与模型」的「AI 模型」页配置",
     );
     expect(text("ask", "refine", "refine: 没有得到回答")).toBe("未能回答：没有得到回答");
     expect(text("ask", "refine", "refine: 没有得到回答", "en")).toBe(

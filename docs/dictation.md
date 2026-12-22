@@ -211,7 +211,7 @@ Kimi（`api.moonshot.cn` / `api.moonshot.ai`）和智谱 GLM（智谱开放平�
 - 错误：`InvalidApiKey`/401 → `Unauthorized`；`AllocationQuota.FreeTierOnly`（控制台「免费额度用完即停」生效）→ `QuotaExhausted { code, message }`（§3.5）；`Throttling…`/429 → `RateLimited`；其他带 `code` 的 4xx 与 `task-failed` → `Service { code, message }`；5xx 仍可重试。
 - 实测（2026-10-04，开发机直连北京业务空间，16 s 中文样音，只用有免费额度的模型）：`qwen-audio-3.1-asr-flash` 整段 1.4 s；`qwen-audio-3.1-asr-flash-streaming` 整段一次发完 2.8 s。`crates/voltip-cloud/tests/real_dashscope.rs`（`#[ignore]`，需要 `VOLTIP_REAL_DASHSCOPE_URL` / `_KEY`）。
 
-**界面看到的**是 `EngineStatus`（`UiState.engines`）：两项服务各自的服务商、就绪状态与原因、模型、用户填写的接口主机（内置服务与本机为空字符串），`local_model` / `local_ready`、`live_ready` / `live_source` / `preview_source` / `preview_provider`（§11.10）、`effective_output_mode`、语言、润色开关、注入方式，以及每家服务商的 `ProviderStatus`（模型、预设、服务商列出的模型 `listed`（§3.3）、密钥状态、是否在用、能否打开密钥页 `console` 与额度页 `quota`），供「模型与服务」的服务商卡片渲染；还有两项服务的候补模型状态 `asr_fallback` / `llm_fallback`（§3.5）。
+**界面看到的**是 `EngineStatus`（`UiState.engines`）：两项服务各自的服务商、就绪状态与原因、模型、用户填写的接口主机（内置服务与本机为空字符串），`local_model` / `local_ready`、`live_ready` / `live_source` / `preview_source` / `preview_provider`（§11.10）、`effective_output_mode`、语言、润色开关、注入方式，以及每家服务商的 `ProviderStatus`（模型、预设、服务商列出的模型 `listed`（§3.3）、密钥状态、是否在用、能否打开密钥页 `console` 与额度页 `quota`），供「AI 与模型」的服务商卡片渲染；还有两项服务的候补模型状态 `asr_fallback` / `llm_fallback`（§3.5）。
 
 ### 3.5 候补模型：额度用完后改用其他模型（2026-10-04）
 
@@ -241,7 +241,7 @@ Kimi（`api.moonshot.cn` / `api.moonshot.ai`）和智谱 GLM（智谱开放平�
   - 消失：之后有一次听写润色成功；润色服务商改为内置服务以外的服务商；用户关闭（命令 `refine_notice_close`，两个壳都注册）。关闭后 `REFINE_NOTICE_SNOOZE_MS = 24 h` 内不再出现，这一记录只在内存里，重启后可能再次出现。
   - 判断由纯函数 `notice::after_take` 完成，单元测试覆盖。运行时测试用 `TestHooks.built_in` 换上一个内置服务（测试构建没有内置服务）。
 - **界面**：
-  - `packages/ui` 的 `RefineNotice` 横幅显示在桌面首页（权限提示下方）和手机的两个说话页（说话卡片下方），按钮「打开 AI 模型」进入 AI 模型页（桌面上是「模型与服务」的 AI 模型页签），Groq 卡片上有「获取密钥」。
+  - `packages/ui` 的 `RefineNotice` 横幅显示在桌面首页（权限提示下方）和手机的两个说话页（说话卡片下方），按钮「打开 AI 模型」进入 AI 模型页（桌面上是「AI 与模型」的 AI 模型页签），Groq 卡片上有「获取密钥」。
   - `dictationPhaseLabel`（首次设置的试听写结果行）在要求润色但未生效时加上「· 未润色」。
   - 悬浮窗：插入后的胶囊在标签后注明「未润色 · 服务繁忙」等原因（`Pill` 的 `note`，带黄色指示灯，文字用胶囊自己的颜色），与胶囊一起消失：默认 2.5 秒后，或按「插入后提示显示时长」（§2）（2026-10-05 用户要求）。
   - 历史详情的「润色模型」显示「未润色 · 服务繁忙」等原因（`refineModelText`），桌面与手机相同。
@@ -596,7 +596,7 @@ Kimi（`api.moonshot.cn` / `api.moonshot.ai`）和智谱 GLM（智谱开放平�
 - `llm_provider` 是 `builtin` 时，`EngineStatus.llm_provider` 为空，`refine_issue` 为 `builtin_retired`（`EngineIssue::BuiltinRetired`），不再是 `no_provider`；选了别家的，仍报那一家自己的问题（如 `key_missing`）。
 - 候补列表里的内置润色显示为 `builtin_retired`，运行时跳过，其余候补的顺序和启用条件不变。当前选择是内置润色时候补不启用（§3.5：候补只替可用的选择接手）。
 - 听写照常插入识别文字，`refine_failure` 为 `unconfigured`，录音超过两分钟、文字超过 2000 字时也一样：那是内置服务的上限，`steps::plan_refine_for` 先看有没有可用的服务，有服务时才看字数（§22.3）。语音编辑按下即以 `edit_unavailable` 失败，不开麦克风、不动选区。
-- 没有可用服务时，核心的说明都写出去向，写页面在界面上的位置（电脑：「请在「模型与服务」的「AI 模型」页添加并设为当前」；手机：「设置 › AI 与模型」的「AI 模型」页，`engines.rs` 的 `models_page!`）：`REFINE_UNCONFIGURED`、`EDIT_NEEDS_REFINE`、`PRESET_TRY_UNCONFIGURED`、`PROCESS_UNCONFIGURED`。失败码不变。
+- 没有可用服务时，核心的说明都写出去向，写页面在界面上的位置（电脑：「请在「AI 与模型」的「AI 模型」页添加并设为当前」；手机：「设置 › AI 与模型」的「AI 模型」页，`engines.rs` 的 `models_page!`）：`REFINE_UNCONFIGURED`、`EDIT_NEEDS_REFINE`、`PRESET_TRY_UNCONFIGURED`、`PROCESS_UNCONFIGURED`。失败码不变。
 
 **全新安装**：没有保存过 `settings.json`（包括没有被隔离的损坏文件）、历史为空、没有用量记录、构建不带内置润色时，核心把 `refine_enabled` 写成 `false` 并立即保存，下次启动就不会被当成老用户。用量记录是数据目录里的 `usage.json`，读不出来而改名的也算（`usage::has_record`，§27.4）：第一次识别后写入，启动本身不建，清空历史也不删，所以从没改过设置、又清空了历史的老用户仍按老用户处理，开关保持打开，并看到停用提示。核心在创建 `UsageRuntime` 之前判断。`EngineSettings::default()` 与缺省解析仍为 `true`：没有这一项的旧文件，含义不变。
 
@@ -831,7 +831,7 @@ pub struct HistoryEntry {
 - **首页**（0.1.1 起按画板 01）：听写卡的组合键键帽读 `state.settings.hotkey`，「开始听写」= `dictation_start` / 听写中变「停止」= `dictation_stop`；识别与润色卡读 `state.engines`，并可切换录音来源（§22.1）；最近的结果读 `state.history_recent`，四张统计卡来自 `history_stats`（§4.5）；手机与中继的状态在侧栏状态卡。
 - **麦克风**：空闲时不打开麦克风。首页只在两种情况下测强度（听写按钮的外圈随之放大）：使用麦克风录音时（用录音自己的帧，不再二次打开设备），或点了识别与润色卡上的「测试麦克风」（15 秒后自动停止，也可以提前停）。其余时间外圈保持静止，空闲时按钮下方按来源写明未打开麦克风或未录制系统音频。界面用词是「强度」，不再叫「电平」。使用麦克风时，「设置 › 说话」也提供输入设备下拉菜单和「测试麦克风」按钮。选择输入设备会写入 `settings_set_microphone { device }`（`null` 表示跟随系统默认）。核心的 `Settings.microphone`（`Option<String>`，旧文件读作 `None`）经 `DictationEngine::set_microphone` 在下一次录音时交给麦克风端口，设备 id 超过 1024 字节或为空时拒绝。所选设备没接上时，本次录音和测试都退回系统默认输入（桌面壳 `connected_or_default` 与电平 hub 的打开逻辑）；界面上这项选择保留，标成「未连接」，并说明听写会先用系统默认输入。手机录音不受影响。
 - **历史页**：`history_query` 分页读库（§4.4），删除 / 清空 / 星标 / 筛选 / 搜索 / 原文-润色 diff 全部真实。
-- **模型与服务**（主窗口的页面，页签「语音模型」`/speech`、「AI 模型」`/ai`）：两组服务商卡片网格（§3；卡片上的「设为当前」写 `settings_patch_engines`，点卡片从右侧打开抽屉选模型、填接口地址与密钥、测试连接，密钥走 `provider_key_set`）；「本机」的抽屉里是分成当前使用、已下载、可下载三组的本地模型卡（下载 / 取消 / 删除 / 使用此模型）、运行设备（§10.6）与「静音裁剪」开关。见 `docs/frontend.md` §4、§6。
+- **AI 与模型**（主窗口的页面，页签「语音模型」`/speech`、「AI 模型」`/ai`）：两组服务商卡片网格（§3；卡片上的「设为当前」写 `settings_patch_engines`，点卡片从右侧打开抽屉选模型、填接口地址与密钥、测试连接，密钥走 `provider_key_set`）；「本机」的抽屉里是分成当前使用、已下载、可下载三组的本地模型卡（下载 / 取消 / 删除 / 使用此模型）、运行设备（§10.6）与「静音裁剪」开关。见 `docs/frontend.md` §4、§6。
 - **设置 › 说话**：识别语言、中文字形（§17）、「输出方式」三卡（§12，`effective_output_mode` 驱动「当前生效」徽标与回落说明）、「实时预览」块（两个开关 + 流式模型卡，§11.10）、插入方式与插入后的处理。**设置 › AI 与模型**：润色开关、输出语言（§21.7）、预设（§21），以及实际不按开关处理时的说明（「边说边输入」不润色也不翻译、最近一次听写匹配的场景另有设置、候补模型正在代替所选模型）。
 - **设置 › 说话**：录制组合键 + 「录音方式」三卡（§13）+ 「短按判定阈值」（仅 `hold_or_toggle`）+ 「更多选项」里的「停止后继续录音」，任一改动整份 `settings_set_activation`；首页听写卡的激活方式按钮与提示、空态提示随激活方式变化。
 - **悬浮胶囊**：`listening` 的波形来自 `audio_meter_start`（录音期间由核心广播喂给）；`locked` 时锁标替代状态灯（§13）；`live.injected` 已粘贴的句子更淡（§12）；`finalizing` 时模式 tag 为「补齐最后一句…」且预览继续；`inserted` 显示字数与 `via`；`error` 显示原因并提供「复制」；`cancelled.injected_chars > 0` 时「已取消，之前打进去的 N 字保留」。
@@ -958,7 +958,7 @@ pub enum ModelInstallState {
 - **运行时**：loader 动态链接。Windows 包把 `vulkan-1.dll` 和它的许可证放在 exe 旁边（安装包和便携 zip 都带）；Linux 的 deb / rpm 依赖系统的 `libvulkan1` / `libvulkan.so.1()(64bit)`，AppImage 自带 `libvulkan.so.1`。没有 Vulkan 驱动时 loader 报告没有设备（ggml 的注册会捕获初始化失败），模型在 CPU 上跑；ggml 只用独立 / 集成 GPU，llvmpipe 一类 CPU 实现不算。打包脚本检查可执行文件确实链接了 loader（`vulkan-1.dll` 导入 / `NEEDED libvulkan.so.1`），并在构建机上无头运行 `--list-compute`。
 - **退出**：Linux 上 NVIDIA 驱动自己的析构（`libGLX_nvidia.so.0` → libglvnd `libEGL` 的 `eglReleaseThread`）在 Vulkan 后端初始化过、却没加载模型的进程里会重复释放内存，正常退出变成 SIGABRT（L40S、驱动 580.126 实测，换 Ubuntu 自带的 1.3.204 loader 一样）。桌面壳因此在 Linux 上刷新 stdout / stderr 后用 `_exit` 退出（`src/exit.rs`；无头命令直接退，GUI 在 Tauri 清理完之后退，更新后的重启仍走 Tauri 自己的流程）；核心的设置和历史在变化时就已写盘，不依赖退出处理。
 - **硬件报告**：桌面壳启动时在阻塞线程上枚举一次（`voltip_asr_local::hardware()`：逻辑 CPU 数 + 这次构建能驱动的 GPU；处理器低于 ggml CPU 基线时 GPU 列表为空，且不进入 ggml，见 §15.5），以 `UiEvent::Hardware(HardwareStatus { cpu_threads, gpus: [{ name, description, kind, memory_mb, integrated }] })` 发出，折叠进 `UiState.hardware`（手机端始终为空）。
-- **界面**：模型与服务 › 语音模型 › 本机 › 运行设备：自动 / CPU / GPU（没有可用 GPU 时 GPU 选项禁用，说明「未找到本地模型可用的 GPU（Windows 和 Linux 需要支持 Vulkan 的显卡驱动），模型将在 CPU 上运行。」；处理器低于基线时也显示这条说明），多块 GPU 时选择使用哪块（名称 · 显存 / 集成显卡），推理线程（自动 + 2 的幂直到本机逻辑处理器数）。
+- **界面**：AI 与模型 › 语音模型 › 本机 › 运行设备：自动 / CPU / GPU（没有可用 GPU 时 GPU 选项禁用，说明「未找到本地模型可用的 GPU（Windows 和 Linux 需要支持 Vulkan 的显卡驱动），模型将在 CPU 上运行。」；处理器低于基线时也显示这条说明），多块 GPU 时选择使用哪块（名称 · 显存 / 集成显卡），推理线程（自动 + 2 的幂直到本机逻辑处理器数）。
 - **CLI**：`--list-compute`（`cpu<TAB>线程数`，每块 GPU 一行 `gpu<TAB>名称<TAB>描述<TAB>类型<TAB>MiB`）；`--transcribe-file` 接受 `--device auto|cpu|gpu`、`--gpu 名称`、`--threads N`，缺省取 `settings.json`。
 - **实测**（打包后的发行包，`docs/acceptance/gpu/`）：Linux AppImage 在 NVIDIA L40S 上，Qwen3-ASR-0.6B、16 s 中文样音：`auto` 选中 `Vulkan0`，热运行加载 0.58 s + 推理 0.16 s，CPU（8 线程）推理 2.87 s，文字一致；这台机器第一次 GPU 运行共 12.9 s（编译 Vulkan 管线，驱动随后缓存）。Windows 包在 Tesla T4 上：`auto` 选中 `Vulkan0`，热运行加载 1.6 s + 推理 0.28 s；第一次 GPU 运行加载 111 s、推理 22 s（同样是管线编译）。
 
@@ -997,7 +997,7 @@ issue #192「模型下载，不能设置保存路径？C 盘满了」。用户�
 - **核心**（`runtime/models_move.rs`）：`CoreCommand::ModelsRelocate(Option<PathBuf>)`（`None` = 默认位置）与 `ModelsRelocateCancel`。有下载或导入在进行时拒绝（「正在下载模型，请等下载完成或取消后再移动」），移动进行中拒绝第二次移动以及 `ModelDownload` / `ModelImport` / `ModelRemove`。目标就是当前位置时什么都不做。位置文件的遗留目录里有在 `to` 下的（马上移回去的情况），先在后台再删一次，以免挡住这次移动；提交时这些目录从列表中去掉，因为它们现在就是模型库。进度节流：250 ms 或 16 MiB 一次。结束后：从 `leftovers` 中去掉已经不存在的目录；从默认位置移走且它已为空时删除默认的 `models` 目录；重新扫描（卡片的 `dir` 和路径都变了，引擎重新解析）。启动时，`AppCore` 在读模型库之前删除位置文件里的遗留目录，删不掉的留到下次。
 - **状态**：`UiState.models_location: ModelsLocationView { available, dir, custom, default_dir, moving?: { to, moved_bytes, total_bytes }, last?: moved { dir, deferred } | cancelled | failed { message } }`，`UiEvent::ModelsLocation` 全量推送；手机 `available = false`。`total_bytes = 0` 表示只改名（同一磁盘）。
 - **命令**：`models_location_choose { title }`（壳的选择文件夹对话框，打开在当前位置；选了文件夹返回 `true` 并开始移动，关闭对话框返回 `false`）、`models_location_reset`、`models_location_cancel`。webview 从不传路径：文件夹来自壳的对话框（`Bridge::models_relocate`），默认位置由核心决定。三条命令只在桌面壳注册。
-- **界面**：模型与服务 › 语音模型 › 本机 › 模型库顶部的「保存位置」：路径（默认 / 自定义），「复制路径」、「更改位置…」、「恢复默认」（先确认），移动时的进度条（只改名时为不确定进度）与「取消移动」，以及上次移动的结果（已移到新位置；有遗留目录时说明下次启动删除；已取消；失败原因，模型仍在原位置）。移动期间模型卡片上的下载、重试、删除、检查并导入都禁用；有模型在下载时「更改位置…」禁用。
+- **界面**：AI 与模型 › 语音模型 › 本机 › 模型库顶部的「保存位置」：路径（默认 / 自定义），「复制路径」、「更改位置…」、「恢复默认」（先确认），移动时的进度条（只改名时为不确定进度）与「取消移动」，以及上次移动的结果（已移到新位置；有遗留目录时说明下次启动删除；已取消；失败原因，模型仍在原位置）。移动期间模型卡片上的下载、重试、删除、检查并导入都禁用；有模型在下载时「更改位置…」禁用。
 - **门禁**：`voltip-asr-local/tests/relocate.rs`（同一文件系统改名、跨盘复制检查提交切换删除的顺序与进度、取消与提交失败的撤销、空间不足、目标文件夹已有内容、已有完整副本、在自己文件夹里、遗留目录、与后台 VAD 下载互斥）；`voltip-core/tests/models.rs`（移到选定文件夹再移回、与下载互斥、失败与无法保存、遗留目录在下次启动删除、手机没有位置）；`models_location.rs` 单测（文件读写与容错）；IPC 夹具；`ModelsLocation.test.tsx`。
 
 ### 10.10 MedASR：医学口述（英文）（2026-11-30）
@@ -1024,7 +1024,7 @@ issue #192「模型下载，不能设置保存路径？C 盘满了」。用户�
   - `model_terms_accept { id }`（`CoreCommand::ModelTermsAccept`）写记录并重新扫描，随后发出 engines 与 models 事件。条目不存在或没有条款时报错；写记录失败时报「models: 无法保存同意记录：…」，状态不变。
   - `model_terms_open { id, link: terms | policy }` 由壳按核心目录里的条款打开页面，webview 不给地址（同 `model_link_open`）。两个手机端注册这两个命令并拒绝（本地模型不可用）。
   - 构建镜像（`VOLTIP_MODEL_BASE_URL`）不提供有条款的条目：`Source::Base.file_url` 对它返回 `None`，只从 huggingface.co 与 hf-mirror.com 下载，两者都不是 Voltip 运营的。镜像的运维说明（`.github/README-secrets.md`、`docs/runbook.md`）写明不能把它放到镜像上：基址编进了每个发布包，放上去就等于由 Voltip 托管。
-- **界面**（模型与服务 › 语音模型 › 本机）：
+- **界面**（AI 与模型 › 语音模型 › 本机）：
   - 卡片上有一行「按 Google HAI-DEF 使用条款提供」（同意后为「已同意 Google HAI-DEF 使用条款」），旁边是「使用条款」「禁止用途政策」两个链接。
   - 未同意时，「下载」先弹出「下载前请阅读使用条款」：三条要点、两个链接和「同意记录只保存在这台电脑上」，按钮「同意并下载」「不同意」。同意后依次发出 `model_terms_accept` 与 `model_download`；已同意时「下载」「重试」直接下载。
   - 未同意时不显示手动下载区，只显示「同意使用条款后才能手动下载」。
@@ -2191,7 +2191,7 @@ Rust：`scenes` 单测（校验与规范形式、上限、应用 id 规范化、
 
 ### 19.8 前端
 
-设置 › 说话：听写组合键下方一行「编辑选中文本」录制器（复用 `useChordRecorder`，写 `settings_set_edit_hotkey`，可关闭）+ 一句说明 + 注册状态（`edit_registered` / `edit_error`）；润色未配置时注明「需要 AI 服务：请在「模型与服务」的「AI 模型」页添加并设为当前」。胶囊：`kind = edit` 时状态 tag 为「编辑」，有实时预览时字幕是指令；处理中 `refining` 显示「改写中…」，完成显示「已替换 N 字」；五个新失败码本地化。历史页：编辑条目带「编辑」徽标，行文为「指令 → 结果」，详情里原选区可展开。`MockBackend`：`setSelection(text | null)` 模拟前台选区，`hotkey_edge { purpose: "edit" }` 按同一语义走 listening → transcribing → refining → inserting → done 并写一条 `kind: edit` 的历史；无选区 / 润色密钥缺失 / 过长 / 前台是终端（假探针 `foregroundApp` 的 id 属于身份平台的终端表，`isTerminalApp`，与 Rust 同一份表）按 19.4 失败。中英字典同步。
+设置 › 说话：听写组合键下方一行「编辑选中文本」录制器（复用 `useChordRecorder`，写 `settings_set_edit_hotkey`，可关闭）+ 一句说明 + 注册状态（`edit_registered` / `edit_error`）；润色未配置时注明「需要 AI 服务：请在「AI 与模型」的「AI 模型」页添加并设为当前」。胶囊：`kind = edit` 时状态 tag 为「编辑」，有实时预览时字幕是指令；处理中 `refining` 显示「改写中…」，完成显示「已替换 N 字」；五个新失败码本地化。历史页：编辑条目带「编辑」徽标，行文为「指令 → 结果」，详情里原选区可展开。`MockBackend`：`setSelection(text | null)` 模拟前台选区，`hotkey_edge { purpose: "edit" }` 按同一语义走 listening → transcribing → refining → inserting → done 并写一条 `kind: edit` 的历史；无选区 / 润色密钥缺失 / 过长 / 前台是终端（假探针 `foregroundApp` 的 id 属于身份平台的终端表，`isTerminalApp`，与 Rust 同一份表）按 19.4 失败。中英字典同步。
 
 ### 19.9 门禁
 

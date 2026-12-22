@@ -61,7 +61,7 @@ export function engineReadout(engines: EngineStatus, i18n: Translator = zhT): To
   };
 }
 
-/** 模型与服务 › 语音模型's readouts: the recognition provider and how the text is inserted. */
+/** AI 与模型 › 语音模型's readouts: the recognition provider and how the text is inserted. */
 function speechReadouts(engines: EngineStatus, i18n: Translator): ToolbarReadout[] {
   const { t } = i18n;
   return [
@@ -76,7 +76,7 @@ function speechReadouts(engines: EngineStatus, i18n: Translator): ToolbarReadout
   ];
 }
 
-/** 模型与服务 › AI 模型's readouts: whether the clean-up runs, and on which model, or what a take gets
+/** AI 与模型 › AI 模型's readouts: whether the clean-up runs, and on which model, or what a take gets
  *  instead (`polishStatus`, docs/dictation.md §3.19). */
 function aiReadouts(state: UiState, i18n: Translator): ToolbarReadout[] {
   const { t } = i18n;

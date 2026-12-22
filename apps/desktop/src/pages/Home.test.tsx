@@ -1105,7 +1105,7 @@ describe("Home page", () => {
     await waitFor(() => {
       expect(start).toHaveAttribute(
         "title",
-        "语音识别服务商不可用：缺少密钥 · 请在「模型与服务」的「语音模型」页配置",
+        "语音识别服务商不可用：缺少密钥 · 请在「AI 与模型」的「语音模型」页配置",
       );
     });
     expect(screen.getByTestId("home-phase")).toHaveTextContent("缺少密钥");

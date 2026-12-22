@@ -159,7 +159,7 @@ describe("PresetsSection (desktop AI 模型 page and phone settings, docs/dictat
       "preset-trial",
     );
     expect(trial).toHaveTextContent(
-      "尚未配置 AI 服务，无法试运行。请在「模型与服务」的「AI 模型」页添加并设为当前。",
+      "尚未配置 AI 服务，无法试运行。请在「AI 与模型」的「AI 模型」页添加并设为当前。",
     );
     expect(within(trial).getByRole("button", { name: "运行" })).toBeDisabled();
     backend.destroy();

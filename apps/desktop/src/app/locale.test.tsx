@@ -23,8 +23,8 @@ const ROUTES = [
   ["/rules", "规则", "Rules"],
   ["/devices", "手机", "Phone"],
   ["/overlay", "悬浮窗", "Overlay"],
-  ["/speech", "模型与服务", "Models and services"],
-  ["/ai", "模型与服务", "Models and services"],
+  ["/speech", "AI 与模型", "AI and models"],
+  ["/ai", "AI 与模型", "AI and models"],
   ["/feedback", "首页", "Home"],
   // The old addresses of two groups, then the five, the pages below 连接 and 关于与更新.
   ["/settings/scene", "首页", "Home"],

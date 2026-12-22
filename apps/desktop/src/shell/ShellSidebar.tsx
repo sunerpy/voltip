@@ -25,7 +25,7 @@ function count(n: number): { count?: string } {
 }
 
 /** Sidebar groups: 工作台 (the content) and 语音输入 (what turns the voice into text, and the phones
- *  it may come from; 语音模型 and AI 模型 are two views of 模型与服务, docs/frontend.md §4). The history, dictionary and rule counts are the core's lists, never a fixture; rules
+ *  it may come from; 语音模型 and AI 模型 are two views of AI 与模型, docs/frontend.md §4). The history, dictionary and rule counts are the core's lists, never a fixture; rules
  *  an AI tool created that wait for approval put an amber dot before the rule count (§25). */
 export function navGroups(
   counts: { history: number; dictionary: number; rules: number; pendingRules?: number },

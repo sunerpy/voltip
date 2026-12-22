@@ -39,14 +39,14 @@ describe("Shell", () => {
     // regression (2026-09-25): Bridge & MCP was removed — no nav item, no readout, no shortcut.
     expect(screen.queryByRole("button", { name: /Bridge/ })).toBeNull();
     expect(screen.queryByText(/客户端|Bridge|MCP/)).toBeNull();
-    // regression (2026-09-28): every sidebar entry but 设置 is a page of the main layout. 模型与服务
+    // regression (2026-09-28): every sidebar entry but 设置 is a page of the main layout. AI 与模型
     // (under 语音输入) opens its page, lit and titled, with 语音模型 and AI 模型 as its two tabs; no
     // dialog floats over them.
     const nav = screen.getByRole("navigation", { name: "主导航" });
     expect(within(nav).getByRole("group", { name: "语音输入" })).toBeInTheDocument();
     expect(within(nav).queryByText("配置")).toBeNull();
     expect(within(nav).queryByRole("button", { name: /^(语音模型|AI 模型)$/ })).toBeNull();
-    await user.click(screen.getByRole("button", { name: /^模型与服务$/ }));
+    await user.click(screen.getByRole("button", { name: /^AI 与模型$/ }));
     expect(await screen.findByTestId("page-speech")).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "设置" })).toBeNull();
     // The subtitle names the core's engine and the device the native meter enumerated (async),
@@ -56,15 +56,15 @@ describe("Shell", () => {
     expect(within(readout).getByText("Qwen3-ASR-1.7B")).toBeInTheDocument();
     expect(within(readout).getByTitle("内置服务 · Qwen/Qwen3-ASR-1.7B · 就绪")).toBeInTheDocument();
     expect(await within(readout).findByText("Fifine K669")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "模型与服务", level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "AI 与模型", level: 1 })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "语音模型", selected: true })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^模型与服务$/ })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: /^AI 与模型$/ })).toHaveAttribute(
       "aria-current",
       "page",
     );
     await user.click(screen.getByRole("tab", { name: "AI 模型" }));
     expect(await screen.findByTestId("page-ai")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "模型与服务", level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "AI 与模型", level: 1 })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "AI 模型", selected: true })).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "设置" })).toBeNull();
     // The settings have five groups; AI 与模型 only leads to this page (docs/frontend.md §4), and the
@@ -81,7 +81,7 @@ describe("Shell", () => {
     ]);
     expect(screen.getByTestId("settings-version")).toHaveTextContent(/^Voltip/);
     // It floats over the model page, whose entry stays lit.
-    expect(screen.getByRole("button", { name: /^模型与服务$/ })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: /^AI 与模型$/ })).toHaveAttribute(
       "aria-current",
       "page",
     );

@@ -341,14 +341,14 @@ export const en: Messages = {
       selection_too_long:
         "The built-in service can edit up to 2,000 characters. Choose your own AI service for longer text.",
       selection: "Could not read the selection: {reason}",
-      edit_unavailable: "Editing needs an AI service: Models and services › AI models",
+      edit_unavailable: "Editing needs an AI service: AI and models › AI models",
       edit_in_terminal: "Voice edit is off in terminals: a terminal's selection cannot be replaced",
       home_unavailable:
         "Home Assistant is not set up: enter its address and token under Smart home in Settings",
       home: "{reason}",
       quota: "The model's quota is used up",
-      translate_unavailable: "Translation needs an AI service: Models and services › AI models",
-      ask_unavailable: "Questions need an AI service: Models and services › AI models",
+      translate_unavailable: "Translation needs an AI service: AI and models › AI models",
+      ask_unavailable: "Questions need an AI service: AI and models › AI models",
       translate: "Translation failed: {reason}",
     },
     switchRefused: {
@@ -724,7 +724,7 @@ export const en: Messages = {
       devices: "Phone",
       settings: "Settings",
       feedback: "Feedback",
-      models: "Models and services",
+      models: "AI and models",
     },
     polish: {
       label: "AI Polish",
@@ -779,7 +779,7 @@ export const en: Messages = {
       overlay: "Overlay",
       usage: "Usage",
       notfound: "Not found",
-      models: "Models and services",
+      models: "AI and models",
     },
     readout: {
       history: "History",
@@ -829,8 +829,8 @@ export const en: Messages = {
       waitingCore: "Speech model not ready · starting",
       retryingCore: "Can't read speech model status. Retrying…",
       issue:
-        "Speech recognition provider unavailable: {issue} · set it up under Models and services › Speech models",
-      noModel: "Local model not downloaded · get it under Models and services › Speech models",
+        "Speech recognition provider unavailable: {issue} · set it up under AI and models › Speech models",
+      noModel: "Local model not downloaded · get it under AI and models › Speech models",
       mic: "Microphone unavailable · {error}",
     },
     status: {
@@ -2823,7 +2823,7 @@ export const en: Messages = {
       baseUrl: "Endpoint",
       localDownload:
         "Dictation works once the download finishes; you can continue now, it downloads in the background.",
-      note: "“Save and continue” writes the settings; change them any time under Models and services.",
+      note: "“Save and continue” writes the settings; change them any time under AI and models.",
       failed: {
         asr: "Speech recognition was not saved. {problem}",
         llm: "Speech recognition was saved; AI polish was not. {problem}",
@@ -3437,7 +3437,7 @@ export const en: Messages = {
       editTurnOffLabel: "Turn off · Edit selected text",
       editTurnOnLabel: "Turn on · Edit selected text",
       editNeedsRefine:
-        "Needs an AI service: add one under Models and services › AI models and set it as current",
+        "Needs an AI service: add one under AI and models › AI models and set it as current",
       homeShortcutHelp:
         "Use this shortcut to say a command (“turn on the living room light”, “what's the temperature in the living room”): Voltip recognises it and hands it to the Home Assistant set up under Smart home. Nothing is typed.",
       homeNone: "Not set",
@@ -3453,7 +3453,7 @@ export const en: Messages = {
         title: "Translate and ask",
         lede: "While you hold the single-key trigger, press a second key to turn the recording into a translation or a question. Each can also have a shortcut that starts it directly.",
         needsAi:
-          "Translations and questions need an AI service: add one under Models and services › AI models and set it as current",
+          "Translations and questions need an AI service: add one under AI and models › AI models and set it as current",
         translateCombo: "Second key for translation",
         translateComboHelp:
           "What you say is translated into the target language and written at the cursor.",
@@ -4260,7 +4260,7 @@ export const en: Messages = {
         result: "Result · {model} · {time}",
         failed: "Trial run failed: {reason}",
         unavailable:
-          "No AI service is set up, so the trial run is not available. Add one under Models and services › AI models and set it as current.",
+          "No AI service is set up, so the trial run is not available. Add one under AI and models › AI models and set it as current.",
         timeout: "No answer in time. Try again later.",
       },
       error: {

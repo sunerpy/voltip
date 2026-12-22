@@ -160,10 +160,10 @@ gh attestation verify Voltip_0.0.4_amd64.deb --repo sunerpy/voltip \
 
 AI polish and voice edit need an AI service of your own, and your text goes only to the service you
 choose. Groq is recommended: sign up with your GitHub account and enter a free API key under Groq on
-the AI models page, in Models and services. It takes about 3 minutes; see
+the AI models page, in AI and models. It takes about 3 minutes; see
 [Free AI polish with Groq](https://voltip.firlab.app/recognition/groq) for the steps with screenshots.
 
-For on-device recognition, open Models and services in the sidebar, choose This computer on the
+For on-device recognition, open AI and models in the sidebar, choose This computer on the
 Speech models page and download a model: Qwen3-ASR 0.6B (690 MB) is the recommended one,
 SenseVoice-small (240 MB) the lightest. After that no audio leaves the machine.
 

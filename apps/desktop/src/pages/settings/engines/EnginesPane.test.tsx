@@ -56,7 +56,7 @@ const SENSE_VOICE_BYTES = 239_549_735;
 
 type User = ReturnType<typeof userEvent.setup>;
 
-/** The page the model panes live on (模型与服务, a page of the main layout since 2026-09-28). */
+/** The page the model panes live on (AI 与模型, a page of the main layout since 2026-09-28). */
 function modelsPage() {
   return screen.getByRole("main");
 }
@@ -74,14 +74,14 @@ function providerDetail(kind: ServiceKind, id: ProviderId) {
   return screen.getByTestId(`provider-${kind}-${id}-detail`);
 }
 
-/** 模型与服务's tab by its name, reached like a user would: Esc closes a settings dialog over the
+/** AI 与模型's tab by its name, reached like a user would: Esc closes a settings dialog over the
  *  page, and the sidebar opens the page from anywhere else. */
 async function openTab(user: User, name: string) {
   if (screen.queryByRole("dialog", { name: /^(设置|Settings)$/ }) !== null)
     await user.keyboard("{Escape}");
   if (screen.queryByRole("tab", { name }) === null) {
     await user.click(
-      await screen.findByRole("button", { name: /^(模型与服务|Models and services)$/ }),
+      await screen.findByRole("button", { name: /^(AI 与模型|AI and models)$/ }),
     );
   }
   await user.click(await screen.findByRole("tab", { name }));
@@ -202,7 +202,7 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
       const page = await screen.findByTestId("page-speech");
       expect(screen.getByRole("tab", { name: "语音模型", selected: true })).toBeInTheDocument();
       expect(within(page).getByTestId("speech-pane")).toBeInTheDocument();
-      expect(screen.getByRole("heading", { name: "模型与服务", level: 1 })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "AI 与模型", level: 1 })).toBeInTheDocument();
       expect(screen.queryByRole("dialog", { name: "设置" })).toBeNull();
       expect(screen.queryByTestId("page-background")).toBeNull();
       unmount();
@@ -215,7 +215,7 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
       const page = await screen.findByTestId("page-ai");
       expect(within(page).getByTestId("ai-pane")).toBeInTheDocument();
       expect(screen.getByRole("tab", { name: "AI 模型", selected: true })).toBeInTheDocument();
-      expect(screen.getByRole("heading", { name: "模型与服务", level: 1 })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "AI 与模型", level: 1 })).toBeInTheDocument();
       expect(screen.queryByRole("dialog", { name: "设置" })).toBeNull();
       unmount();
     }

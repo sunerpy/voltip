@@ -9127,7 +9127,7 @@
     "phase": {
       "phase": "failed",
       "code": "edit_unavailable",
-      "message": "edit: 语音编辑需要 AI 服务，目前尚未配置。请在「模型与服务」的「AI 模型」页添加并设为当前"
+      "message": "edit: 语音编辑需要 AI 服务，目前尚未配置。请在「AI 与模型」的「AI 模型」页添加并设为当前"
     },
     "session": 24,
     "kind": "edit"
@@ -9267,7 +9267,7 @@
     "id": 4,
     "outcome": {
       "status": "failed",
-      "reason": "尚未配置 AI 服务，无法试运行预设。请在「模型与服务」的「AI 模型」页添加并设为当前"
+      "reason": "尚未配置 AI 服务，无法试运行预设。请在「AI 与模型」的「AI 模型」页添加并设为当前"
     }
   },
   {
@@ -9302,7 +9302,7 @@
     "id": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
     "state": {
       "state": "failed",
-      "reason": "尚未配置 AI 服务，无法用预设处理。请在「模型与服务」的「AI 模型」页添加并设为当前"
+      "reason": "尚未配置 AI 服务，无法用预设处理。请在「AI 与模型」的「AI 模型」页添加并设为当前"
     }
   },
   {
@@ -10370,7 +10370,7 @@
     "phase": {
       "phase": "failed",
       "code": "translate_unavailable",
-      "message": "translate: 翻译需要 AI 服务，目前尚未配置。请在「模型与服务」的「AI 模型」页添加并设为当前"
+      "message": "translate: 翻译需要 AI 服务，目前尚未配置。请在「AI 与模型」的「AI 模型」页添加并设为当前"
     },
     "session": 44,
     "kind": "translate",
@@ -10381,7 +10381,7 @@
     "phase": {
       "phase": "failed",
       "code": "ask_unavailable",
-      "message": "ask: 提问需要 AI 服务，目前尚未配置。请在「模型与服务」的「AI 模型」页添加并设为当前"
+      "message": "ask: 提问需要 AI 服务，目前尚未配置。请在「AI 与模型」的「AI 模型」页添加并设为当前"
     },
     "session": 45,
     "kind": "ask",
@@ -10551,12 +10551,12 @@
   },
   {
     "type": "error",
-    "message": "翻译需要 AI 服务，目前尚未配置。请在「模型与服务」的「AI 模型」页添加并设为当前",
+    "message": "翻译需要 AI 服务，目前尚未配置。请在「AI 与模型」的「AI 模型」页添加并设为当前",
     "switch_refused": "translate_unavailable"
   },
   {
     "type": "error",
-    "message": "提问需要 AI 服务，目前尚未配置。请在「模型与服务」的「AI 模型」页添加并设为当前",
+    "message": "提问需要 AI 服务，目前尚未配置。请在「AI 与模型」的「AI 模型」页添加并设为当前",
     "switch_refused": "ask_unavailable"
   },
   {

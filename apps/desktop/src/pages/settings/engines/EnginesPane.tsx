@@ -17,7 +17,7 @@ import { PolishService } from "./PolishService";
 import { ProviderCards } from "./ProviderCard";
 import { RecognitionTrial } from "./RecognitionTrial";
 
-/** 模型与服务 › 语音模型 (docs/frontend.md §4, docs/dictation.md §3): one line on the language and the
+/** AI 与模型 › 语音模型 (docs/frontend.md §4, docs/dictation.md §3): one line on the language and the
  *  output mode, which are under 设置 › 说话 and are changed there; then the recognition providers
  *  as a grid of cards (the one in use tinted and marked 使用中; 设为当前 switches, a click opens the
  *  drawer that configures model, endpoint and key, and 本机's holds the model library),
@@ -46,7 +46,7 @@ export function SpeechModelsPane({ openLocal = false }: { openLocal?: boolean })
   );
 }
 
-/** 模型与服务 › AI 模型: one line on whether takes are polished, in which language and with which
+/** AI 与模型 › AI 模型: one line on whether takes are polished, in which language and with which
  *  preset, which leads to 设置 › AI 与模型 where that is changed; the service that does it (§3.19),
  *  and the LLM providers behind the clean-up and voice edit, as the same cards, with their fallback
  *  models. `provider`'s settings are open, and `onProviderClosed` hears them close. */

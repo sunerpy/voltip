@@ -386,9 +386,9 @@ describe("Settings · 外观", () => {
     await user.keyboard("{Escape}");
     // The 语音模型 page is the recognition half of the former engines pane: the provider cards
     // read the core's engines, the local model manager sits underneath; the LLM half is AI 模型.
-    await user.click(screen.getByRole("button", { name: /^模型与服务$/ }));
+    await user.click(screen.getByRole("button", { name: /^AI 与模型$/ }));
     const pane = await screen.findByTestId("page-speech");
-    expect(screen.getByRole("heading", { name: "模型与服务", level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "AI 与模型", level: 1 })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "语音模型", selected: true })).toBeInTheDocument();
     expect(screen.queryByTestId("sample-footnote")).toBeNull();
     expect(within(pane).getByRole("article", { name: "内置服务" })).toBeInTheDocument();
@@ -1733,7 +1733,7 @@ describe("Settings · 热键", () => {
     renderApp({ path: "/settings/hotkey", backend });
     await screen.findByTestId("edit-hotkey-recorder");
     expect(
-      screen.getByText("需要 AI 服务：请在「模型与服务」的「AI 模型」页添加并设为当前"),
+      screen.getByText("需要 AI 服务：请在「AI 与模型」的「AI 模型」页添加并设为当前"),
     ).toBeInTheDocument();
     // A translation and a question need it too (section 39).
     expect(screen.getByTestId("modes-need-ai")).toHaveTextContent("翻译和提问需要 AI 服务");

@@ -34,9 +34,9 @@ export interface SettingsPlace {
   anchor?: string;
 }
 
-/** 模型与服务 › 语音模型 (recognition providers, local models): a page of the main layout. */
+/** AI 与模型 › 语音模型 (recognition providers, local models): a page of the main layout. */
 export const SPEECH_ROUTE: Route = { name: "speech" };
-/** 模型与服务 › AI 模型: the LLM providers behind the clean-up and voice edit. */
+/** AI 与模型 › AI 模型: the LLM providers behind the clean-up and voice edit. */
 export const AI_ROUTE: Route = { name: "ai" };
 /** 设置 as `Ctrl ,`, the sidebar and the tray open it. */
 export const SETTINGS_ROUTE: Route = { name: "settings", section: DEFAULT_SETTINGS_GROUP };

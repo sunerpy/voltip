@@ -9,7 +9,7 @@ export type ModelsRoute = Extract<Route, { name: "speech" | "ai" }>;
 const PANEL_ID = "vt-models-panel";
 const tabId = (name: ModelsRoute["name"]) => `vt-models-tab-${name}`;
 
-/** 模型与服务, a page of the main layout (docs/frontend.md §4): 语音模型 (`/speech`) and AI 模型
+/** AI 与模型, a page of the main layout (docs/frontend.md §4): 语音模型 (`/speech`) and AI 模型
  *  (`/ai`) as two views of one page, each with a route of its own. A form-like page, so it keeps a
  *  readable measure instead of the table pages' 1440 px. */
 export function Models({ route }: { route: ModelsRoute }) {

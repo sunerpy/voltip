@@ -39,7 +39,7 @@ export function gpuLabel(gpu: GpuDevice, t: TFunction): string {
   return `${gpu.description.length > 0 ? gpu.description : gpu.name} · ${detail}`;
 }
 
-/** 模型与服务 › 语音模型 › 本机 › 运行设备 (docs/dictation.md §10.6): auto / CPU / GPU, which GPU,
+/** AI 与模型 › 语音模型 › 本机 › 运行设备 (docs/dictation.md §10.6): auto / CPU / GPU, which GPU,
  *  and the inference threads, written through `settings_patch_engines`. The GPU choice is only
  *  offered for GPUs the desktop reports this build can drive (`UiState.hardware`); without one the
  *  models run on the CPU and the row says so. */

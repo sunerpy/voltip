@@ -354,7 +354,7 @@ export const zhCN = {
       no_selection: "没有选中文本",
       selection_too_long: "内置服务最多改写 2000 字，可切换到自己的 AI 服务",
       selection: "读取选中文本失败：{reason}",
-      edit_unavailable: "编辑需要 AI 服务，请在「模型与服务」的「AI 模型」页配置",
+      edit_unavailable: "编辑需要 AI 服务，请在「AI 与模型」的「AI 模型」页配置",
       edit_in_terminal: "终端里不支持语音编辑：终端里的选区不能被替换",
       /** docs/dictation.md §36: the home key with no Home Assistant set up; no recording ran. */
       home_unavailable: "没有设置 Home Assistant：请在设置的「智能家居」中填写地址和令牌",
@@ -363,8 +363,8 @@ export const zhCN = {
       quota: "模型额度已用完",
       /** docs/dictation.md §39: a translation or a question without an AI service; no recording
        *  ran. */
-      translate_unavailable: "翻译需要 AI 服务，请在「模型与服务」的「AI 模型」页配置",
-      ask_unavailable: "提问需要 AI 服务，请在「模型与服务」的「AI 模型」页配置",
+      translate_unavailable: "翻译需要 AI 服务，请在「AI 与模型」的「AI 模型」页配置",
+      ask_unavailable: "提问需要 AI 服务，请在「AI 与模型」的「AI 模型」页配置",
       /** What was said could not be translated; the text is kept, never inserted instead. */
       translate: "翻译失败：{reason}",
     },
@@ -771,7 +771,7 @@ export const zhCN = {
       devices: "手机",
       settings: "设置",
       feedback: "反馈",
-      models: "模型与服务",
+      models: "AI 与模型",
     },
     polish: {
       label: "AI 润色",
@@ -828,7 +828,7 @@ export const zhCN = {
       overlay: "悬浮窗",
       usage: "用量",
       notfound: "未找到",
-      models: "模型与服务",
+      models: "AI 与模型",
     },
     readout: {
       history: "历史记录",
@@ -877,8 +877,8 @@ export const zhCN = {
     blocked: {
       waitingCore: "语音模型尚未就绪 · 正在启动",
       retryingCore: "暂时无法读取语音模型状态，正在重试…",
-      issue: "语音识别服务商不可用：{issue} · 请在「模型与服务」的「语音模型」页配置",
-      noModel: "本地模型未下载 · 在「模型与服务」的「语音模型」页下载",
+      issue: "语音识别服务商不可用：{issue} · 请在「AI 与模型」的「语音模型」页配置",
+      noModel: "本地模型未下载 · 在「AI 与模型」的「语音模型」页下载",
       mic: "麦克风不可用 · {error}",
     },
     status: {
@@ -2863,7 +2863,7 @@ export const zhCN = {
       keyPlaceholder: "仅保存在系统钥匙串中",
       baseUrl: "接口地址",
       localDownload: "下载完成后才能听写；可以先继续，下载会在后台进行。",
-      note: "「保存并继续」会写入设置；之后可在「模型与服务」中随时更改。",
+      note: "「保存并继续」会写入设置；之后可在「AI 与模型」中随时更改。",
       /** 保存并继续 stopped: which part, then what was and was not saved (`saveResultText`). */
       failed: {
         asr: "语音识别未保存。{problem}",
@@ -3473,7 +3473,7 @@ export const zhCN = {
       editCancelLabel: "取消录制 · 编辑选中文本",
       editTurnOffLabel: "关闭 · 编辑选中文本",
       editTurnOnLabel: "启用 · 编辑选中文本",
-      editNeedsRefine: "需要 AI 服务：请在「模型与服务」的「AI 模型」页添加并设为当前",
+      editNeedsRefine: "需要 AI 服务：请在「AI 与模型」的「AI 模型」页添加并设为当前",
       /** docs/dictation.md §36: the home key. */
       homeShortcutHelp:
         "用这个快捷键说一句话（「打开客厅灯」「客厅温度是多少」），Voltip 识别后交给你在「智能家居」中设置的 Home Assistant，不输入任何文字。",
@@ -3490,7 +3490,7 @@ export const zhCN = {
       modes: {
         title: "翻译与提问",
         lede: "按住单键触发的按键时再按一下第二键，这一段录音改为翻译或提问；也可以各设一个快捷键直接开始。",
-        needsAi: "翻译和提问需要 AI 服务：请在「模型与服务」的「AI 模型」页添加并设为当前",
+        needsAi: "翻译和提问需要 AI 服务：请在「AI 与模型」的「AI 模型」页添加并设为当前",
         translateCombo: "翻译的第二键",
         translateComboHelp: "说的话译成目标语言后写入光标处。",
         askCombo: "提问的第二键",
@@ -4252,7 +4252,7 @@ export const zhCN = {
         result: "结果 · {model} · {time}",
         failed: "试运行失败：{reason}",
         unavailable:
-          "尚未配置 AI 服务，无法试运行。请在「模型与服务」的「AI 模型」页添加并设为当前。",
+          "尚未配置 AI 服务，无法试运行。请在「AI 与模型」的「AI 模型」页添加并设为当前。",
         timeout: "等待超时，请稍后重试",
       },
       error: {

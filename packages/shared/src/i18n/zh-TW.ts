@@ -355,7 +355,7 @@ export const zhTW: Messages = {
       no_selection: "尚未選取文字",
       selection_too_long: "內建服務最多可改寫 2000 字，可切換到自己的 AI 服務",
       selection: "讀取選取的文字失敗：{reason}",
-      edit_unavailable: "編輯需要 AI 服務，請在「模型與服務」的「AI 模型」頁設定",
+      edit_unavailable: "編輯需要 AI 服務，請在「AI 與模型」的「AI 模型」頁設定",
       edit_in_terminal: "終端機裡不支援語音編輯：終端機裡的選區不能被取代",
       /** docs/dictation.md §36: the home key with no Home Assistant set up; no recording ran. */
       home_unavailable: "沒有設定 Home Assistant：請在設定的「智慧家居」中填寫位址和權杖",
@@ -364,8 +364,8 @@ export const zhTW: Messages = {
       quota: "模型額度已用完",
       /** docs/dictation.md §39: a translation or a question without an AI service; no recording
        *  ran. */
-      translate_unavailable: "翻譯需要 AI 服務，請在「模型與服務」的「AI 模型」頁設定",
-      ask_unavailable: "提問需要 AI 服務，請在「模型與服務」的「AI 模型」頁設定",
+      translate_unavailable: "翻譯需要 AI 服務，請在「AI 與模型」的「AI 模型」頁設定",
+      ask_unavailable: "提問需要 AI 服務，請在「AI 與模型」的「AI 模型」頁設定",
       /** What was said could not be translated; the text is kept, never inserted instead. */
       translate: "翻譯失敗：{reason}",
     },
@@ -769,7 +769,7 @@ export const zhTW: Messages = {
       devices: "手機",
       settings: "設定",
       feedback: "意見回饋",
-      models: "模型與服務",
+      models: "AI 與模型",
     },
     polish: {
       label: "AI 潤飾",
@@ -826,7 +826,7 @@ export const zhTW: Messages = {
       overlay: "懸浮窗",
       usage: "用量",
       notfound: "找不到",
-      models: "模型與服務",
+      models: "AI 與模型",
     },
     readout: {
       history: "歷史紀錄",
@@ -875,8 +875,8 @@ export const zhTW: Messages = {
     blocked: {
       waitingCore: "語音模型尚未就緒 · 正在啟動",
       retryingCore: "暫時無法讀取語音模型狀態，正在重試…",
-      issue: "語音辨識服務商不可用：{issue} · 請在「模型與服務」的「語音模型」頁設定",
-      noModel: "本機模型未下載 · 在「模型與服務」的「語音模型」頁下載",
+      issue: "語音辨識服務商不可用：{issue} · 請在「AI 與模型」的「語音模型」頁設定",
+      noModel: "本機模型未下載 · 在「AI 與模型」的「語音模型」頁下載",
       mic: "麥克風不可用 · {error}",
     },
     status: {
@@ -2854,7 +2854,7 @@ export const zhTW: Messages = {
       keyPlaceholder: "僅儲存在系統鑰匙圈中",
       baseUrl: "介面位址",
       localDownload: "下載完成後才能聽寫；可以先繼續，下載會在背景進行。",
-      note: "「儲存並繼續」會寫入設定；之後可在「模型與服務」中隨時更改。",
+      note: "「儲存並繼續」會寫入設定；之後可在「AI 與模型」中隨時更改。",
       failed: {
         asr: "語音辨識未儲存。{problem}",
         llm: "語音辨識已儲存，AI 潤飾未儲存。{problem}",
@@ -3459,7 +3459,7 @@ export const zhTW: Messages = {
       editCancelLabel: "取消錄製 · 編輯選取的文字",
       editTurnOffLabel: "關閉 · 編輯選取的文字",
       editTurnOnLabel: "啟用 · 編輯選取的文字",
-      editNeedsRefine: "需要 AI 服務：請在「模型與服務」的「AI 模型」頁新增並設為目前",
+      editNeedsRefine: "需要 AI 服務：請在「AI 與模型」的「AI 模型」頁新增並設為目前",
       /** docs/dictation.md §36: the home key. */
       homeShortcutHelp:
         "用這個快速鍵說一句話（「開啟客廳燈」「客廳溫度是多少」），Voltip 辨識後交給你在「智慧家居」中設定的 Home Assistant，不輸入任何文字。",
@@ -3476,7 +3476,7 @@ export const zhTW: Messages = {
       modes: {
         title: "翻譯與提問",
         lede: "按住單鍵觸發的按鍵時再按一下第二鍵，這一段錄音改為翻譯或提問；也可以各設一個快速鍵直接開始。",
-        needsAi: "翻譯和提問需要 AI 服務：請在「模型與服務」的「AI 模型」頁新增並設為目前",
+        needsAi: "翻譯和提問需要 AI 服務：請在「AI 與模型」的「AI 模型」頁新增並設為目前",
         translateCombo: "翻譯的第二鍵",
         translateComboHelp: "說的話譯成目標語言後寫入游標處。",
         askCombo: "提問的第二鍵",
@@ -4240,7 +4240,7 @@ export const zhTW: Messages = {
         result: "結果 · {model} · {time}",
         failed: "試執行失敗：{reason}",
         unavailable:
-          "尚未設定 AI 服務，無法試執行。請在「模型與服務」的「AI 模型」頁新增並設為目前。",
+          "尚未設定 AI 服務，無法試執行。請在「AI 與模型」的「AI 模型」頁新增並設為目前。",
         timeout: "等待逾時，請稍後重試",
       },
       error: {

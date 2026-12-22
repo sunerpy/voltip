@@ -125,7 +125,7 @@ describe("Settings · 搜索", () => {
     await user.type(field(), "静音裁剪{Enter}");
     expect(await screen.findByTestId("vad-trim")).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "设置" })).toBeNull();
-    expect(screen.getByRole("heading", { name: "模型与服务", level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "AI 与模型", level: 1 })).toBeInTheDocument();
   });
 
   it("Esc clears what is typed first and closes the settings next", async () => {

@@ -834,7 +834,7 @@ export const MOCK_MODEL_FILE = "model.int8.onnx";
 
 /** `voltip_core::PRESET_TRY_UNCONFIGURED`: a 试一试 while no clean-up is configured. */
 export const PRESET_TRY_UNCONFIGURED =
-  "尚未配置 AI 服务，无法试运行预设。请在「模型与服务」的「AI 模型」页添加并设为当前";
+  "尚未配置 AI 服务，无法试运行预设。请在「AI 与模型」的「AI 模型」页添加并设为当前";
 /** The built-in presets' texts (`presets_builtin`), the bytes the desktop shell answers with (the
  *  Rust side keeps the fixture equal to them). */
 export const MOCK_BUILTIN_PRESET_TEXTS: readonly BuiltinPresetText[] = builtinPresetTextSchema
@@ -1027,7 +1027,7 @@ const MOCK_HOME_SAVED_TOKEN = "saved";
 /** The core's texts for the edit refusals (`DictationError` display, §19.4). */
 export const MOCK_NO_SELECTION = "没有选中文本";
 export const MOCK_EDIT_UNAVAILABLE =
-  "edit: 语音编辑需要 AI 服务，目前尚未配置。请在「模型与服务」的「AI 模型」页添加并设为当前";
+  "edit: 语音编辑需要 AI 服务，目前尚未配置。请在「AI 与模型」的「AI 模型」页添加并设为当前";
 export const MOCK_EDIT_IN_TERMINAL = "终端里不支持语音编辑：终端里的选区不能被替换";
 
 /** What the preview's translation takes insert (docs/dictation.md §39.2): the sample sentence by
@@ -1046,9 +1046,9 @@ export const MOCK_ASK_ANSWER =
   "**session assembly** 负责组装一次会话：\n\n- 读取设置和词典\n- 建立录音与识别\n- 交还可用的会话";
 /** The core's texts when no AI service is configured (`DictationError` display, §39.2, §39.3). */
 export const MOCK_TRANSLATE_UNAVAILABLE =
-  "translate: 翻译需要 AI 服务，目前尚未配置。请在「模型与服务」的「AI 模型」页添加并设为当前";
+  "translate: 翻译需要 AI 服务，目前尚未配置。请在「AI 与模型」的「AI 模型」页添加并设为当前";
 export const MOCK_ASK_UNAVAILABLE =
-  "ask: 提问需要 AI 服务，目前尚未配置。请在「模型与服务」的「AI 模型」页添加并设为当前";
+  "ask: 提问需要 AI 服务，目前尚未配置。请在「AI 与模型」的「AI 模型」页添加并设为当前";
 /** Why the recording take cannot become another kind, in the core's words (`SwitchRefusal::text`,
  *  §39.4). */
 export const MOCK_SWITCH_REFUSALS: Readonly<Record<SwitchRefusal, string>> = {
@@ -4444,7 +4444,7 @@ export class MockBackend implements Backend {
   /** The core names the page as the platform's app does: a phone has it under its settings. */
   private aiPageNamed(message: string): string {
     return this.role === "phone"
-      ? message.replace("「模型与服务」的", "「设置 › AI 与模型」的")
+      ? message.replace("「AI 与模型」的", "「设置 › AI 与模型」的")
       : message;
   }
 
@@ -7975,7 +7975,7 @@ function mockPresetOutput(preset: PresetId | undefined, text: string): string {
 
 /** `voltip_core::history::process::PROCESS_UNCONFIGURED`. */
 export const MOCK_PROCESS_UNCONFIGURED =
-  "尚未配置 AI 服务，无法用预设处理。请在「模型与服务」的「AI 模型」页添加并设为当前";
+  "尚未配置 AI 服务，无法用预设处理。请在「AI 与模型」的「AI 模型」页添加并设为当前";
 /** `voltip_core::history::process::PROCESS_ENTRY_GONE`. */
 export const MOCK_PROCESS_ENTRY_GONE = "这条记录已删除";
 

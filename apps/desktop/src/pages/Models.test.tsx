@@ -1,4 +1,4 @@
-// 模型与服务 (docs/frontend.md §4): one page with two tabs, each its own address; the on-device
+// AI 与模型 (docs/frontend.md §4): one page with two tabs, each its own address; the on-device
 // library opened from a link, and grouped by what each model is to the user.
 import { defaultEngineSettings, isRecognitionModel } from "@voltip/shared";
 import { MockBackend } from "@voltip/shared/mock";
@@ -25,13 +25,13 @@ function library(): [string, string[]][] {
   ]);
 }
 
-describe("模型与服务", () => {
+describe("AI 与模型", () => {
   it("has 语音模型 and AI 模型 as tabs of one page, moved with the arrows, each kept on the way back", async () => {
     const user = userEvent.setup();
     renderApp({ path: "/speech" });
     const speech = await screen.findByRole("tab", { name: "语音模型" });
     const ai = screen.getByRole("tab", { name: "AI 模型" });
-    expect(screen.getByRole("tablist", { name: "模型与服务" })).toContainElement(ai);
+    expect(screen.getByRole("tablist", { name: "AI 与模型" })).toContainElement(ai);
     expect(speech).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("tabpanel", { name: "语音模型" })).toBe(
       screen.getByTestId("page-speech"),
@@ -48,7 +48,7 @@ describe("模型与服务", () => {
     await screen.findByRole("dialog", { name: "设置" });
     await user.keyboard("{Escape}");
     expect(screen.getByRole("tab", { name: "AI 模型", selected: true })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "模型与服务", level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "AI 与模型", level: 1 })).toBeInTheDocument();
   });
 
   it("/speech/local opens the on-device drawer over 语音模型, again each time it is asked for", async () => {
