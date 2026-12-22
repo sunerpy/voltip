@@ -19,7 +19,8 @@
 //! Place (docs/dictation.md §38): `Settings.overlay` puts the pill at the bottom or the top; on
 //! Windows and X11 the user can drag it anywhere ([`drag`], through `overlay_drag`), and the place
 //! it was let go is kept per monitor (`Settings.overlay_position`) until a placement is chosen
-//! again. While it is held, the pill is neither moved back nor hidden.
+//! again. While it is held, the pill is neither moved back nor hidden. `off` shows nothing of a take
+//! but the answer to a question (docs/dictation.md §39.3, [`shown_at`]).
 //!
 //! Height (docs/dictation.md §39.10): the window has the pill's own height until the page asks for
 //! more ([`resize`], through `overlay_resize`); it then grows away from the pill, which stays where
@@ -406,19 +407,41 @@ pub fn pill_for(phase: &DictationPhase) -> Option<&'static str> {
     }
 }
 
+/// Where the pill shows for `phase` with `place` in the settings; `None` when it does not. With the
+/// pill off that is nowhere, but for a question's answer (docs/dictation.md §39.3): an answer goes
+/// into no application, and without its card nothing would say that there is one. It has the spot of
+/// a pill at the bottom, or the one the user drags it to, until it is closed.
+pub fn shown_at(phase: &DictationPhase, place: &PillPlace) -> Option<PillPlace> {
+    pill_for(phase)?;
+    if place.placement != OverlayPlacement::Off {
+        return Some(place.clone());
+    }
+    matches!(phase, DictationPhase::Replied { .. }).then(|| PillPlace { placement: OverlayPlacement::Bottom, position: place.position.clone() })
+}
+
 /// Apply one dictation phase to the pill window: the webview (route `state=live`) renders the phase
-/// itself from `UiState.dictation`, so the shell only decides visibility and place
-/// (`Settings.overlay` and `overlay_position`; `off` never shows it). A `Failed` that carries text
-/// stays until the user dismisses or the core returns to `Idle`.
+/// itself from `UiState.dictation`, so the shell only decides visibility and place ([`shown_at`],
+/// from `Settings.overlay` and `overlay_position`). A `Failed` that carries text stays until the
+/// user dismisses or the core returns to `Idle`.
 pub fn apply_phase<R: Runtime>(app: &AppHandle<R>, phase: &DictationPhase, place: &PillPlace) {
-    match pill_for(phase) {
-        Some(kind) if place.placement != OverlayPlacement::Off => {
-            if let Err(e) = show_live(app, place, kind) {
+    match (pill_for(phase), shown_at(phase, place)) {
+        (Some(kind), Some(place)) => {
+            if let Err(e) = show_live(app, &place, kind) {
                 tracing::warn!(error = %e, "overlay show failed");
             }
         }
         _ => hide(app),
     }
+}
+
+/// The settings changed and the pill is off: hide it now, not at the next phase, and let go of a
+/// pill in the user's hand. A question's answer stays: the settings also change when it is dragged,
+/// which saves its place.
+fn switched_off<R: Runtime>(app: &AppHandle<R>, phase: &DictationPhase, place: &PillPlace) {
+    if shown_at(phase, place).is_none() {
+        cancel_drag(app);
+    }
+    apply_phase(app, phase, place);
 }
 
 /// Show the prewarmed live window (re-anchored for `place`) without changing its route; a window
@@ -599,11 +622,8 @@ pub fn follow_dictation<R: Runtime>(app: AppHandle<R>, bridge: Bridge) {
             match events.recv().await {
                 Ok(UiEvent::Dictation(status)) => apply_phase(&app, &status.phase, &PillPlace::of(&bridge.state().settings)),
                 Ok(UiEvent::LearnNotice { .. }) => apply_learned(&app, &bridge),
-                // Switched off while a take shows the pill: hide it now, not at the next phase, and
-                // let go of a pill in the user's hand.
                 Ok(UiEvent::Settings(settings)) if settings.overlay == OverlayPlacement::Off => {
-                    cancel_drag(&app);
-                    hide(&app);
+                    switched_off(&app, &bridge.state().dictation.phase, &PillPlace::of(&settings));
                 }
                 Ok(_) => {}
                 Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
@@ -1270,6 +1290,37 @@ mod tests {
         let settings = Settings { overlay: OverlayPlacement::Top, overlay_position: Some(position.clone()), ..Settings::default() };
         assert_eq!(PillPlace::of(&settings), PillPlace { placement: OverlayPlacement::Top, position: Some(position) });
         assert_eq!(PillPlace::of(&Settings::default()), PillPlace::default());
+    }
+
+    /// With the pill off nothing of a take is shown but the answer to a question: that is what the
+    /// question was asked for, and it used to go to the history alone. It goes where the user dragged
+    /// the pill, or to the bottom; the take after it, and closing it, leave nothing on screen again.
+    #[test]
+    fn regression_a_pill_that_is_off_shows_a_questions_answer_and_nothing_else() {
+        use voltip_core::dictation::ProcessingStage;
+        let replied = DictationPhase::Replied { question: "几点开会".into(), text: "十点。".into(), truncated: false };
+        let phases = [
+            DictationPhase::Idle,
+            DictationPhase::Listening { started_at: 1, ready: true, live: None, locked: false },
+            DictationPhase::Processing { stage: ProcessingStage::Refining, started_at: 1, stage_started_at: 1, preview: None },
+            DictationPhase::Failed { code: voltip_core::FailureCode::Refine, message: "x".into(), text: Some("几点开会".into()) },
+            DictationPhase::CANCELLED,
+        ];
+        let position = OverlayPosition { monitor: None, x: 3, y: 4 };
+        for position in [None, Some(position)] {
+            let off = PillPlace { placement: OverlayPlacement::Off, position: position.clone() };
+            for phase in &phases {
+                assert_eq!(shown_at(phase, &off), None, "{phase:?}");
+            }
+            assert_eq!(shown_at(&replied, &off), Some(PillPlace { placement: OverlayPlacement::Bottom, position: position.clone() }));
+            for placement in [OverlayPlacement::Bottom, OverlayPlacement::Top] {
+                let on = PillPlace { placement, position: position.clone() };
+                assert_eq!(shown_at(&DictationPhase::Idle, &on), None);
+                for phase in phases.iter().skip(1).chain([&replied]) {
+                    assert_eq!(shown_at(phase, &on), Some(on.clone()), "{phase:?}");
+                }
+            }
+        }
     }
 
     /// Settings › 外观 › 悬浮胶囊 (2026-09-27): the saved placement decides where the shell puts

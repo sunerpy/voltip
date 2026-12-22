@@ -14,7 +14,7 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Listener as _, Manager as _, Wry};
-use voltip_core::OverlayPlacement;
+use voltip_core::{DictationPhase, OverlayPlacement};
 use voltip_desktop_lib::overlay::{self, DragPhase, OVERLAY_EXTENT_EVENT, OVERLAY_LABEL, OverlaySlot, PillPlace, PillStacking};
 use voltip_desktop_lib::pill_extent::{Grows, PillExtent};
 use x11rb::protocol::xproto::{ConnectionExt as _, MapState};
@@ -165,6 +165,22 @@ fn check(app: AppHandle<Wry>) {
     pill.show(&bottom);
     pill.expect_shown(true);
     pill.expect((left, height - 150 - 24, 480, 150), "the height asked for while hidden");
+
+    // Switched off (§39.3): no phase of a take shows, but a question's answer does, until it is closed.
+    let off = PillPlace { placement: OverlayPlacement::Off, position: None };
+    let recording = DictationPhase::Listening { started_at: 1, ready: true, live: None, locked: false };
+    let replied = DictationPhase::Replied { question: "几点开会".into(), text: "十点。".into(), truncated: false };
+    for after in [&DictationPhase::Idle, &recording] {
+        overlay::apply_phase(&pill.app, &recording, &off);
+        pill.expect_shown(false);
+        overlay::apply_phase(&pill.app, &replied, &off);
+        pill.expect_shown(true);
+        pill.expect(base, "the answer with the pill off");
+        overlay::apply_phase(&pill.app, after, &off);
+        pill.expect_shown(false);
+    }
+    pill.show(&bottom);
+    pill.expect_shown(true);
 
     drag(pill, &bottom);
 }

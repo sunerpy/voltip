@@ -3269,9 +3269,9 @@ export const en: Messages = {
       fontLarger: "Larger font",
       overlay: "Overlay position",
       overlayHelp:
-        "While recording, the overlay shows centred at the bottom of the screen by default, or at the top; when off, the state shows in the main window and the tray only.",
+        "While recording, the overlay shows centred at the bottom of the screen by default, or at the top; when off, the state shows in the main window and the tray only, but the answer to a question still appears.",
       overlayHelpMovable:
-        "While recording, the overlay shows centred at the bottom of the screen by default, or at the top. Drag it anywhere and it remembers the place; choose Top or Bottom to centre it again. When off, the state shows in the main window and the tray only.",
+        "While recording, the overlay shows centred at the bottom of the screen by default, or at the top. Drag it anywhere and it remembers the place; choose Top or Bottom to centre it again. When off, the state shows in the main window and the tray only, but the answer to a question still appears.",
       overlayOff: "Off",
       overlayTop: "Top",
       overlayBottom: "Bottom",
