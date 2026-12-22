@@ -173,21 +173,24 @@ export function SettingsRows({ children, className }: { children: ReactNode; cla
 
 export interface CardGridProps {
   children: ReactNode;
-  /** Smallest card width; columns follow the pane width. */
+  /** Smallest card width in px at the default 字号; columns follow the pane width. */
   min?: number;
   role?: "list" | "listbox";
   "aria-label"?: string;
   className?: string;
 }
 
-/** Fluid card grid: as many columns as fit at `min` px, never a fixed panel width. */
+/** Fluid card grid: as many columns as fit at `min` px, more of them with larger text, never a fixed
+ *  panel width. */
 export function CardGrid({ children, min = 300, role, className, ...rest }: CardGridProps) {
   return (
     <div
       role={role}
       aria-label={rest["aria-label"]}
       className={cx("grid gap-4", className)}
-      style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${min}px, 1fr))` }}>
+      style={{
+        gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, calc(${min}px * var(--type-scale, 1))), 1fr))`,
+      }}>
       {children}
     </div>
   );

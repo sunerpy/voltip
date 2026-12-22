@@ -1218,7 +1218,7 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
     expect(within(card).queryByRole("button", { name: "使用此模型" })).toBeNull();
     // The engines pane is still fluid: the block uses the same auto-fill grid.
     expect(within(live).getByRole("list", { name: "实时预览" }).style.gridTemplateColumns).toBe(
-      "repeat(auto-fill, minmax(300px, 1fr))",
+      "repeat(auto-fill, minmax(min(100%, calc(300px * var(--type-scale, 1))), 1fr))",
     );
   });
 
@@ -1696,7 +1696,9 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
     const lists = within(screen.getByRole("group", { name: "本地模型库" })).getAllByRole("list");
     expect(lists.length).toBeGreaterThan(0);
     for (const list of lists)
-      expect(list.style.gridTemplateColumns).toBe("repeat(auto-fill, minmax(260px, 1fr))");
+      expect(list.style.gridTemplateColumns).toBe(
+        "repeat(auto-fill, minmax(min(100%, calc(260px * var(--type-scale, 1))), 1fr))",
+      );
     const content = screen.getByRole("main");
     expect(content.className).toMatch(/min-h-0 flex-1 overflow-auto/);
     expect(content.contains(pane)).toBe(true);

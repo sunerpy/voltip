@@ -287,10 +287,10 @@ function ProviderTile({
             aria-haspopup="dialog"
             aria-expanded={open}
             onClick={onOpen}
-            className="truncate text-left text-body leading-normal font-semibold text-fg outline-none after:absolute after:inset-0 after:rounded-inner focus-visible:after:inset-ring-2 focus-visible:after:inset-ring-accent">
+            className="line-clamp-2 text-left text-body leading-normal font-semibold text-fg outline-none after:absolute after:inset-0 after:rounded-inner focus-visible:after:inset-ring-2 focus-visible:after:inset-ring-accent">
             {name}
           </button>
-          <span className="truncate text-aux leading-normal text-fg-muted">
+          <span className="line-clamp-2 wrap-anywhere text-aux leading-normal text-fg-muted">
             {providerTagline(provider, kind, t)}
           </span>
           {abilities.length > 0 && (

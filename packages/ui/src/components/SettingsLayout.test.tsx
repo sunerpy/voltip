@@ -70,14 +70,16 @@ describe("settings layout", () => {
     expect(screen.getByTestId("advanced").className).toContain("[&_[data-rows]]:border-0");
   });
 
-  it("a card grid lays columns out by width", () => {
+  it("a card grid lays columns out by width, wider ones with larger text", () => {
     render(
       <CardGrid min={240} role="list" aria-label="模型">
         <div role="listitem">a</div>
       </CardGrid>,
     );
     const grid = screen.getByRole("list", { name: "模型" });
-    expect(grid.style.gridTemplateColumns).toBe("repeat(auto-fill, minmax(240px, 1fr))");
+    expect(grid.style.gridTemplateColumns).toBe(
+      "repeat(auto-fill, minmax(min(100%, calc(240px * var(--type-scale, 1))), 1fr))",
+    );
   });
 
   it("a pane without a title starts with its rows, and marks a row and a section with their anchors", () => {

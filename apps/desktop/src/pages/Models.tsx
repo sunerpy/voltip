@@ -25,7 +25,7 @@ export function Models({ route }: { route: ModelsRoute }) {
     shown,
   );
   return (
-    <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-4 p-6">
+    <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-4 p-6">
       <Tabs<ModelsRoute["name"]>
         label={t("page.title.models")}
         value={name}

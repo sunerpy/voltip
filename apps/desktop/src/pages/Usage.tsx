@@ -48,7 +48,7 @@ export function Usage() {
   }, [backend]);
   const recorded = usageWeek(usage, "llm", now).some((d) => d.value > 0);
   return (
-    <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-4 p-6" data-testid="page-usage">
+    <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-4 p-6" data-testid="page-usage">
       <p className="text-body text-fg-muted" data-testid="usage-intro">
         {t("usage.view.intro", { reset: dailyResetLine(now, locale) })}
       </p>
