@@ -134,7 +134,8 @@ function TotalBackdrop({ gradient }: { gradient: NonNullable<StatTileColors["gra
 }
 
 /** One span's time saved, in its own hue (`statTileColors`): a large figure under the span's name
- *  and icon. */
+ *  and icon. A narrow screen or a large font size gives a text a second line rather than cut it:
+ *  the count stands nowhere else on the page. */
 function Tile({ id, label, bucket }: { id: StatSpan; label: string; bucket: HistoryBucket }) {
   const theme = useAppTheme();
   const { t } = useI18n();
@@ -147,7 +148,8 @@ function Tile({ id, label, bucket }: { id: StatSpan; label: string; bucket: Hist
         minHeight: 124,
         justifyContent: "space-between",
         gap: 12,
-        padding: 16,
+        paddingVertical: 16,
+        paddingHorizontal: 14,
         borderRadius: CARD_RADIUS,
         overflow: "hidden",
         backgroundColor: colors.background ?? colors.border,
@@ -159,19 +161,16 @@ function Tile({ id, label, bucket }: { id: StatSpan; label: string; bucket: Hist
         <View
           testID="phone-history-stat-chip"
           style={{
-            width: 32,
-            height: 32,
-            borderRadius: 10,
+            width: 28,
+            height: 28,
+            borderRadius: 9,
             alignItems: "center",
             justifyContent: "center",
             backgroundColor: colors.chip,
           }}>
-          <Icon source={TILE_ICONS[id]} size={18} color={colors.icon} />
+          <Icon source={TILE_ICONS[id]} size={16} color={colors.icon} />
         </View>
-        <Text
-          variant="labelLarge"
-          numberOfLines={1}
-          style={{ flexShrink: 1, fontWeight: "700", color: colors.fg }}>
+        <Text variant="labelLarge" style={{ flexShrink: 1, fontWeight: "700", color: colors.fg }}>
           {label}
         </Text>
       </View>
@@ -179,7 +178,6 @@ function Tile({ id, label, bucket }: { id: StatSpan; label: string; bucket: Hist
         <Saved ms={bucket.savedMs} ink={colors.fg} quiet={colors.muted} />
         <Text
           variant="labelSmall"
-          numberOfLines={1}
           style={{ color: colors.muted }}
           testID="phone-history-stat-caption">
           {`${t("home.session.saved")} · ${t("home.session.count", { n: formatCount(bucket.count) })}`}

@@ -178,6 +178,7 @@ JS ◀──sendEvent("voltip://event")── Kotlin VoltipHost（PlatformHost�
   它们表示「这是什么」，壁纸取色不改变它们。
 - **统计**：记录页的今天、本周、本月、累计四格，名称和单位与电脑首页一致。前三格在卡片里混入强调色、
   绿色、琥珀色；累计格在每套主题里都是强调色浅底过渡到表面色，右上角一点强调色的光（`ui/statTile.ts`），不用深色块。
+  屏幕窄或字号大时，格里的名称和「节省时间 · 听写 N 次」换行，不截断：听写次数在这一页只有这里能看到。
 - **跟随系统与壁纸取色**：「跟随系统」时在选定的一对主题之间切换（`Settings.system_theme_pair`，与桌面相同；暖纸和石墨没有对应的
   另一套，选它们就不再跟随系统）。这时 Android 12 及以上用壁纸的颜色作强调色：Kotlin 的 `systemAccent()` 读系统的
   `system_accent1_500`，回到前台时重新读；Material Color Utilities（Android 动态配色用的同一套算法）的 SchemeFidelity 保留它的
