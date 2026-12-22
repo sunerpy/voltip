@@ -3,6 +3,7 @@ import { useT } from "../i18n/I18nProvider";
 import { Icon, type IconName } from "./Icon";
 import { Menu } from "./Menu";
 import { SIDEBAR_FOOTER_BUTTON_CLASS } from "./Sidebar";
+import { ThemeSwatch } from "./ThemeTile";
 
 /** A theme, or following the system's light / dark preference. */
 export type ThemeChoice = ThemeId | "system";
@@ -36,7 +37,7 @@ export interface ThemeSwitchProps {
 }
 
 /** The sidebar's theme button (in the footer, after 反馈): the glyph of the current choice, opening a
- *  menu of every choice above it (the button sits at the window's bottom edge). Its
+ *  menu of every choice, each with its colours, above it (the button sits at the window's bottom edge). Its
  *  name says the current choice, so the glyph alone never has to. */
 export function ThemeSwitch({ value, onChange }: ThemeSwitchProps) {
   const t = useT();
@@ -59,6 +60,14 @@ export function ThemeSwitch({ value, onChange }: ThemeSwitchProps) {
             kind: "radio" as const,
             id: choice,
             label: name(choice),
+            mark:
+              choice === "system" ? (
+                <span className="flex size-[18px] shrink-0 items-center justify-center text-fg-muted">
+                  <Icon name={GLYPH.system} size={16} />
+                </span>
+              ) : (
+                <ThemeSwatch theme={choice} />
+              ),
             checked: choice === value,
           })),
         },

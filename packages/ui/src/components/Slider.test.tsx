@@ -31,5 +31,9 @@ describe("Slider", () => {
     expect(screen.getByRole("slider")).toBeDisabled();
     expect(screen.getByRole("slider").style.getPropertyValue("--filled")).toBe("0%");
     expect(screen.queryByText("清晰")).toBeNull();
+    // A readout is shown after the track and is what the value reads as.
+    rerender(<Slider label="玻璃通透度" value={60} readout="60%" onChange={onChange} />);
+    expect(screen.getByRole("slider")).toHaveAttribute("aria-valuetext", "60%");
+    expect(screen.getByText("60%")).toHaveAttribute("aria-hidden", "true");
   });
 });

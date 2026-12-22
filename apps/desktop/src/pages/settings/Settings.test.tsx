@@ -102,9 +102,12 @@ describe("Settings · 外观", () => {
     renderApp({ path: "/settings/appearance" });
     const slider = await screen.findByRole("slider", { name: "玻璃通透度" });
     expect(slider).toHaveValue("50");
+    expect(slider).toHaveAttribute("aria-valuetext", "50%");
+    expect(screen.getByText("50%")).toBeInTheDocument();
     const factor = () => Number(document.documentElement.style.getPropertyValue("--glass-k"));
     expect(factor()).toBe(1);
     fireEvent.change(slider, { target: { value: "100" } });
+    expect(screen.getByText("100%")).toBeInTheDocument();
     expect(factor()).toBeCloseTo(0.5 / 0.7, 3);
     expect(JSON.parse(window.localStorage.getItem("voltip.appearance") ?? "{}")).toMatchObject({
       glassTransparency: 100,
@@ -128,7 +131,7 @@ describe("Settings · 外观", () => {
     const group = await screen.findByRole("radiogroup", { name: "强调色" });
     const swatches = within(group).getAllByRole("radio");
     expect(swatches.map((s) => s.getAttribute("aria-label"))).toEqual([
-      "默认",
+      "跟随主题",
       "蓝色",
       "绿色",
       "黄色",
@@ -137,10 +140,13 @@ describe("Settings · 外观", () => {
       "紫色",
       "墨色",
     ]);
-    expect(within(group).getByRole("radio", { name: "默认" })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
+    const follow = within(group).getByRole("radio", { name: "跟随主题" });
+    expect(follow).toHaveAttribute("aria-checked", "true");
+    // Two colours, or it would look the same as the colour the theme happens to have; the name of
+    // the choice is beside the row.
+    expect(follow.querySelector("[data-split]")).not.toBeNull();
+    expect(group.querySelectorAll("[data-split]")).toHaveLength(1);
+    expect(screen.getByTestId("accent-name")).toHaveTextContent("跟随主题");
     // Each swatch names its accent and the painted theme, so the tokens give it its colour.
     for (const swatch of swatches) {
       expect(swatch).toHaveAttribute("data-theme", document.documentElement.dataset.theme);
@@ -155,7 +161,8 @@ describe("Settings · 外观", () => {
     expect(JSON.parse(window.localStorage.getItem("voltip.appearance") ?? "{}")).toMatchObject({
       accent: "green",
     });
-    await user.click(within(group).getByRole("radio", { name: "默认" }));
+    expect(screen.getByTestId("accent-name")).toHaveTextContent("绿色");
+    await user.click(follow);
     expect(document.documentElement.dataset.accent).toBe("default");
   });
 
@@ -278,7 +285,7 @@ describe("Settings · 外观", () => {
     const user = userEvent.setup();
     const backend = new MockBackend({ identity: { ...desktopIdentity(), platform: "linux" } });
     renderApp({ path: "/settings/appearance", backend });
-    const group = await screen.findByRole("radiogroup", { name: "悬浮窗位置" });
+    const group = await screen.findByRole("radiogroup", { name: "位置" });
     expect(within(group).getByRole("radio", { name: "底部" })).toHaveAttribute(
       "aria-checked",
       "true",
@@ -305,7 +312,7 @@ describe("Settings · 外观", () => {
     const user = userEvent.setup();
     const backend = new MockBackend({ identity: desktopIdentity() });
     renderApp({ path: "/settings/appearance", backend });
-    const group = await screen.findByRole("radiogroup", { name: "悬浮窗位置" });
+    const group = await screen.findByRole("radiogroup", { name: "位置" });
     expect(within(group).queryByRole("radio", { name: "自定义" })).toBeNull();
     expect(await screen.findByText(/按住悬浮窗可以拖到别处，位置会被记住/)).toBeInTheDocument();
 
@@ -352,15 +359,15 @@ describe("Settings · 外观", () => {
         settings: { overlay_style: { ...defaultOverlayStyle(), color: "#0a84ff" } },
       }),
     });
-    const layout = await screen.findByRole("radiogroup", { name: "悬浮窗样式" });
+    const layout = await screen.findByRole("radiogroup", { name: "样式" });
     expect(within(layout).getByRole("radio", { name: "分离式" })).toBeChecked();
     expect(
-      within(screen.getByRole("radiogroup", { name: "悬浮窗颜色" })).getByRole("radio", {
+      within(screen.getByRole("radiogroup", { name: "颜色" })).getByRole("radio", {
         name: "自定义 · #0a84ff",
       }),
     ).toBeChecked();
     await user.click(
-      within(screen.getByRole("radiogroup", { name: "悬浮窗文字" })).getByRole("radio", {
+      within(screen.getByRole("radiogroup", { name: "文字" })).getByRole("radio", {
         name: "不显示",
       }),
     );
@@ -380,7 +387,7 @@ describe("Settings · 外观", () => {
       });
     });
     // The capsule alone shows no text, so there is no choice about it.
-    expect(screen.queryByRole("radiogroup", { name: "悬浮窗文字" })).toBeNull();
+    expect(screen.queryByRole("radiogroup", { name: "文字" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "恢复默认" }));
     await waitFor(() => {
       expect(backend.peek().settings.overlay_style ?? defaultOverlayStyle()).toEqual(
@@ -394,7 +401,7 @@ describe("Settings · 外观", () => {
       path: "/settings/appearance",
       backend: new MockBackend({ identity: desktopIdentity(), overlayMovable: false }),
     });
-    await screen.findByRole("radiogroup", { name: "悬浮窗位置" });
+    await screen.findByRole("radiogroup", { name: "位置" });
     expect(
       await screen.findByText(/默认显示在屏幕底部居中，也可以放在顶部；关闭后/),
     ).toBeInTheDocument();

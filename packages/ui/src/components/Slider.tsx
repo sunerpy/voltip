@@ -11,6 +11,8 @@ export interface SliderProps {
   step?: number;
   /** What the value reads as, when the number alone does not say it. */
   valueText?: string;
+  /** The value in words or figures after the track (「60%」), which it then reads as too. */
+  readout?: string;
   /** What the two ends mean, in words beside the track. */
   low?: string;
   high?: string;
@@ -28,7 +30,8 @@ export function Slider({
   min = 0,
   max = 100,
   step = 1,
-  valueText,
+  readout,
+  valueText = readout,
   low,
   high,
   disabled = false,
@@ -69,6 +72,11 @@ export function Slider({
       {high !== undefined && (
         <span aria-hidden className={end}>
           {high}
+        </span>
+      )}
+      {readout !== undefined && (
+        <span aria-hidden className="tabular-nums w-10 shrink-0 text-right text-aux text-fg">
+          {readout}
         </span>
       )}
     </span>

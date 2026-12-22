@@ -50,7 +50,7 @@ describe("Settings · 悬浮窗", () => {
     // What the preview shows is not a setting.
     expect(backend.peek().settings.overlay_style).toEqual(defaultOverlayStyle());
 
-    await user.click(await radio("悬浮窗样式", "只有波形"));
+    await user.click(await radio("样式", "只有波形"));
     await waitFor(() => {
       expect(pill().queryByTestId("pill-box")).toBeNull();
     });
@@ -65,24 +65,24 @@ describe("Settings · 悬浮窗", () => {
   it("a waveform is chosen by its picture; one with colours of its own leaves no colour to choose", async () => {
     const user = userEvent.setup();
     const { backend } = open({ color: "green" });
-    const waves = await group("悬浮窗波形");
+    const waves = await group("波形");
     expect(within(waves).getAllByRole("radio")).toHaveLength(OVERLAY_WAVES.length);
     expect(within(waves).getByRole("radio", { name: "随声变色" })).toBeChecked();
     await user.click(within(waves).getByRole("radio", { name: "日落" }));
     await waitFor(() => {
-      expect(screen.queryByRole("radiogroup", { name: "悬浮窗颜色" })).toBeNull();
+      expect(screen.queryByRole("radiogroup", { name: "颜色" })).toBeNull();
     });
     expect(screen.queryByTestId("overlay-own-color")).toBeNull();
     // The colour is kept for a waveform that takes one.
     expect(backend.peek().settings.overlay_style).toMatchObject({ wave: "sunset", color: "green" });
     await user.click(within(waves).getByRole("radio", { name: "细密条" }));
-    expect(await radio("悬浮窗颜色", "绿色")).toBeChecked();
+    expect(await radio("颜色", "绿色")).toBeChecked();
   });
 
   it("the waveforms stand in two groups, those that take a colour and those with their own, the default first", async () => {
     const user = userEvent.setup();
     const { backend } = open({ color: "green" });
-    const waves = await group("悬浮窗波形");
+    const waves = await group("波形");
     const names = (title: string) =>
       within(within(waves).getByRole("group", { name: title }))
         .getAllByRole("radio")
@@ -105,7 +105,7 @@ describe("Settings · 悬浮窗", () => {
       await waitFor(() => {
         expect(backend.peek().settings.overlay_style).toMatchObject({ wave, color: "green" });
       });
-      expect(screen.queryByRole("radiogroup", { name: "悬浮窗颜色" })).toBeNull();
+      expect(screen.queryByRole("radiogroup", { name: "颜色" })).toBeNull();
       expect(pill().getByTestId("level-wave")).toHaveAttribute("data-wave", wave);
     }
   });
@@ -113,7 +113,7 @@ describe("Settings · 悬浮窗", () => {
   it("ink is one of the grounds: the preview and the pictures of the waveforms are on it", async () => {
     const user = userEvent.setup();
     const { backend } = open({ wave: "prism" });
-    const grounds = await group("悬浮窗底色");
+    const grounds = await group("明暗");
     expect(
       within(grounds)
         .getAllByRole("radio")
@@ -130,7 +130,7 @@ describe("Settings · 悬浮窗", () => {
     expect(screen.getByTestId("overlay-preview-pill")).toHaveAttribute("data-theme", "glass_dark");
     expect(pill().getByTestId("pill-capsule")).toHaveClass("pill-ink", "pill-ink-prism");
     expect(pill().getByTestId("pill-box")).toHaveClass("pill-ink-box");
-    const waves = await group("悬浮窗波形");
+    const waves = await group("波形");
     for (const tile of within(waves).getAllByRole("radio"))
       expect(tile.querySelector(".pill-ink-tokens")).not.toBeNull();
     await user.click(within(grounds).getByRole("radio", { name: "浅色" }));
@@ -158,7 +158,7 @@ describe("Settings · 悬浮窗", () => {
     });
     const user = userEvent.setup();
     open();
-    const waves = await group("悬浮窗波形");
+    const waves = await group("波形");
     const frames = (name: string) => {
       const canvas = within(waves).getByRole("radio", { name }).querySelector("canvas");
       return canvas === null ? 0 : (drawn.get(canvas) ?? 0);
@@ -194,10 +194,10 @@ describe("Settings · 悬浮窗", () => {
       expect(backend.peek().settings.overlay_style?.color).toBe("#ee77bb");
     });
     expect(screen.queryByRole("dialog", { name: "自定义颜色" })).toBeNull();
-    expect(await radio("悬浮窗颜色", "自定义 · #ee77bb")).toBeChecked();
+    expect(await radio("颜色", "自定义 · #ee77bb")).toBeChecked();
 
     // Another colour, and back: the panel opens with the last one.
-    await user.click(await radio("悬浮窗颜色", "蓝色"));
+    await user.click(await radio("颜色", "蓝色"));
     await waitFor(() => {
       expect(screen.queryByRole("radio", { name: /自定义 · / })).toBeNull();
     });
@@ -214,20 +214,20 @@ describe("Settings · 悬浮窗", () => {
   it("the arrow keys choose among the colours", async () => {
     const user = userEvent.setup();
     const { backend } = open({ color: "purple" });
-    (await radio("悬浮窗颜色", "紫色")).focus();
+    (await radio("颜色", "紫色")).focus();
     await user.keyboard("{ArrowRight}");
     await waitFor(() => {
       expect(backend.peek().settings.overlay_style?.color).toBe("green");
     });
-    expect(await radio("悬浮窗颜色", "绿色")).toHaveFocus();
+    expect(await radio("颜色", "绿色")).toHaveFocus();
   });
 
   it("background, size and text are saved with the rest of the look", async () => {
     const user = userEvent.setup();
     const { backend } = open({ wave: "fine" });
-    await user.click(await radio("悬浮窗底色", "深色"));
-    await user.click(await radio("悬浮窗大小", "大"));
-    await user.click(await radio("悬浮窗文字", "只显示一行"));
+    await user.click(await radio("明暗", "深色"));
+    await user.click(await radio("大小", "大"));
+    await user.click(await radio("文字", "只显示一行"));
     await waitFor(() => {
       expect(backend.peek().settings.overlay_style).toEqual({
         ...defaultOverlayStyle(),

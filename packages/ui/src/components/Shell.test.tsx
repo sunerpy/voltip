@@ -290,6 +290,12 @@ describe("ThemeSwitch", () => {
       "aria-checked",
       "true",
     );
+    // Each theme shows its own colours; following the system is no theme.
+    expect(
+      within(menu)
+        .getAllByRole("menuitemradio")
+        .map((o) => o.querySelector<HTMLElement>("[data-theme]")?.dataset["theme"]),
+    ).toEqual([undefined, ...THEME_CHOICES.slice(1)]);
     await user.click(within(menu).getByRole("menuitemradio", { name: "暖纸" }));
     expect(onChange).toHaveBeenLastCalledWith("warm");
     rerender(<ThemeSwitch value="glass_dark" onChange={onChange} />);

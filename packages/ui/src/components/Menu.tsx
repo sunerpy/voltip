@@ -22,6 +22,8 @@ export type MenuItem =
       checked: boolean;
       /** The label is the user's own text (a name they typed), not interface copy. */
       userText?: boolean;
+      /** A picture of the choice before its name (a theme's colours). */
+      mark?: ReactNode;
       /** Short secondary text at the row's end (a model's tier, why a choice cannot be made). */
       detail?: string;
       /** Shown but not choosable: the arrow keys skip it and a click does nothing. */
@@ -283,6 +285,7 @@ export function Menu({
                         <Icon name={item.icon} size={14} className="text-fg-muted" />
                       )}
                     </span>
+                    {item.kind === "radio" && item.mark}
                     <span
                       {...(item.kind === "radio" && item.userText ? { "data-user-text": "" } : {})}>
                       {item.label}

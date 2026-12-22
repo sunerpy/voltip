@@ -576,7 +576,8 @@ describe("labels in English", () => {
       "Reconnecting · attempt 3",
     );
     expect(themeName("light")).toBe("明亮");
-    expect(themeSubtitle("light")).toBe("白瓷");
+    expect(themeSubtitle("light")).toBe("浅色 · 不透明");
+    expect(themeSubtitle("dusk")).toBe("深色 · 玻璃");
     expect(processingStageLabel("inserting", "en")).toBe("Inserting…");
   });
 });

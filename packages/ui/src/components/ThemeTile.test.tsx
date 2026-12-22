@@ -19,9 +19,9 @@ describe("ThemeTile", () => {
     expect(light).toHaveAttribute("aria-checked", "true");
     expect(light).toHaveTextContent("明亮默认");
     expect(light.querySelector('[data-icon="sun"]')).not.toBeNull();
-    // Without a caption, the theme's own subtitle; a moon for a dark one.
+    // Without a caption, what the theme is; a moon for a dark one.
     const dark = screen.getByRole("radio", { name: "暗黑" });
-    expect(dark).toHaveTextContent("暗黑夜灯");
+    expect(dark).toHaveTextContent("暗黑深色 · 不透明");
     expect(dark.querySelector('[data-icon="moon"]')).not.toBeNull();
     await user.click(dark);
     expect(onSelect).toHaveBeenCalledWith("dark");
@@ -72,9 +72,16 @@ describe("ThemePicker", () => {
     expect(within(group).getAllByRole("radio", { checked: true })).toEqual([
       within(group).getByRole("radio", { name: "暮霞" }),
     ]);
-    // 暖纸 and 石墨 have no counterpart, and say so.
-    expect(within(group).getByRole("radio", { name: "暖纸" })).toHaveTextContent("只有浅色");
-    expect(within(group).getByRole("radio", { name: "石墨" })).toHaveTextContent("只有深色");
+    // Beside each name, whether it is light or dark, glass or opaque: nothing else.
+    const caption = (name: string) =>
+      within(group).getByRole("radio", { name }).textContent.slice(name.length);
+    expect(["澄空", "暮霞", "明亮", "石墨", "暖纸"].map(caption)).toEqual([
+      "浅色 · 玻璃",
+      "深色 · 玻璃",
+      "浅色 · 不透明",
+      "深色 · 不透明",
+      "浅色 · 不透明",
+    ]);
     await user.click(within(group).getByRole("radio", { name: "深海" }));
     expect(onTheme).toHaveBeenCalledWith("deepsea");
     expect(onPair).not.toHaveBeenCalled();
@@ -100,6 +107,10 @@ describe("ThemePicker", () => {
       within(group).getByRole("radio", { name: "晨曦与暮霞" }),
     ]);
     expect(group).toHaveTextContent("选择后不再跟随系统");
+    expect(within(group).getByRole("radio", { name: "澄空与夜空" })).toHaveTextContent(
+      "默认 · 玻璃",
+    );
+    expect(within(group).getByRole("radio", { name: "明亮与暗黑" })).toHaveTextContent("不透明");
     // The search leads to the pairs.
     const row = container.querySelector('[data-setting="system_pair"]');
     expect(row?.querySelectorAll('[role="radio"]')).toHaveLength(SYSTEM_THEME_PAIRS.length);

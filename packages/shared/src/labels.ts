@@ -7,6 +7,7 @@ import { HOME_FAILURE_CORE_TEXT, type HomeOutcome, homeAnswerOutcome } from "./h
 import { type Locale, DEFAULT_LOCALE, type MessageKey, createTranslator, translate } from "./i18n";
 import { intlTag } from "./i18n/runtime";
 import { HOME_FAILURES, MAX_SYNC_PEERS, isBuiltinPreset } from "./schema";
+import { isDarkTheme, isGlassTheme } from "./themes";
 import type {
   HomeAnswer,
   HomeTarget,
@@ -58,25 +59,14 @@ export const THEME_NAMES: Readonly<Record<ThemeId, string>> = {
   graphite: "石墨",
 };
 
-export const THEME_SUBTITLES: Readonly<Record<ThemeId, string>> = {
-  glass: "玻璃",
-  glass_dark: "深色玻璃",
-  dawn: "暖色玻璃",
-  dusk: "深暖色玻璃",
-  mint: "青色玻璃",
-  deepsea: "深青色玻璃",
-  light: "白瓷",
-  dark: "夜灯",
-  warm: "手稿",
-  graphite: "仪表",
-};
-
 export function themeName(theme: ThemeId, locale: Locale = DEFAULT_LOCALE): string {
   return translate(locale, `theme.name.${theme}`);
 }
 
+/** 「浅色 · 玻璃」: what a theme is, beside its name. */
 export function themeSubtitle(theme: ThemeId, locale: Locale = DEFAULT_LOCALE): string {
-  return translate(locale, `theme.subtitle.${theme}`);
+  const scheme = translate(locale, isDarkTheme(theme) ? "theme.kind.dark" : "theme.kind.light");
+  return `${scheme} · ${translate(locale, isGlassTheme(theme) ? "theme.kind.glass" : "theme.kind.opaque")}`;
 }
 
 export const PLATFORM_LABELS: Readonly<Record<Platform, string>> = {

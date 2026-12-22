@@ -130,6 +130,7 @@ export function ThemeRows() {
               label={t("settings.appearance.glass")}
               value={appearance.local.glassTransparency}
               step={5}
+              readout={`${appearance.local.glassTransparency}%`}
               low={t("settings.appearance.glassSolid")}
               high={t("settings.appearance.glassClear")}
               disabled={!glass}
@@ -150,32 +151,46 @@ export function ThemeRows() {
             anchor="accent"
             data-testid="accent-row">
             {/* Each swatch paints the accent that choice gives the current theme, through the
-              tokens (no colour literals here). */}
-            <div
-              role="radiogroup"
-              aria-label={t("settings.appearance.accentGroup")}
-              className="flex flex-wrap justify-end gap-1.5">
-              {ACCENT_IDS.map((id) => {
-                const chosen = appearance.local.accent === id;
-                const name = t(`settings.appearance.accentName.${id}`);
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    role="radio"
-                    aria-checked={chosen}
-                    aria-label={name}
-                    title={name}
-                    data-accent={id}
-                    data-theme={appearance.resolvedTheme}
-                    onClick={() => {
-                      appearance.setLocal({ accent: id });
-                    }}
-                    className={`flex h-7 w-7 items-center justify-center rounded-full bg-transparent ${chosen ? "hairline border-fg" : ""}`}>
-                    <span className="h-[18px] w-[18px] rounded-full bg-accent" aria-hidden />
-                  </button>
-                );
-              })}
+              tokens (no colour literals here); 跟随主题 is half accent, half ink, or it would look
+              the same as the colour the theme happens to have. */}
+            <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1.5">
+              <div
+                role="radiogroup"
+                aria-label={t("settings.appearance.accentGroup")}
+                className="flex flex-wrap justify-end gap-1.5">
+                {ACCENT_IDS.map((id) => {
+                  const chosen = appearance.local.accent === id;
+                  const name = t(`settings.appearance.accentName.${id}`);
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      role="radio"
+                      aria-checked={chosen}
+                      aria-label={name}
+                      title={name}
+                      data-accent={id}
+                      data-theme={appearance.resolvedTheme}
+                      onClick={() => {
+                        appearance.setLocal({ accent: id });
+                      }}
+                      className={`flex h-7 w-7 items-center justify-center rounded-full bg-transparent ${chosen ? "hairline border-fg" : ""}`}>
+                      <span
+                        className={`flex size-[18px] overflow-hidden rounded-full bg-accent ${id === "default" ? "justify-end" : ""}`}
+                        data-split={id === "default" ? "" : undefined}
+                        aria-hidden>
+                        {id === "default" && <span className="h-full w-1/2 bg-fg" />}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <span
+                aria-hidden
+                className="min-w-14 text-aux text-fg-muted"
+                data-testid="accent-name">
+                {t(`settings.appearance.accentName.${appearance.local.accent}`)}
+              </span>
             </div>
           </StatusRow>
         </SettingsRows>

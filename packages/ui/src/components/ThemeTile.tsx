@@ -7,7 +7,7 @@ import {
 } from "@voltip/shared";
 import { cx } from "../cx";
 import { useI18n } from "../i18n/I18nProvider";
-import { SYSTEM_THEMES, isDarkTheme } from "../theme";
+import { SYSTEM_THEMES, isDarkTheme, isGlassTheme } from "../theme";
 import { Icon } from "./Icon";
 import { PreviewTile } from "./PreviewTile";
 
@@ -45,12 +45,24 @@ export function ThemePreview({ theme, className }: { theme: ThemeId; className?:
   );
 }
 
+/** A theme at the size of a menu row's mark: its canvas with its accent on it. */
+export function ThemeSwatch({ theme }: { theme: ThemeId }) {
+  return (
+    <span
+      aria-hidden
+      data-theme={theme}
+      className="app-canvas flex size-[18px] shrink-0 items-end justify-end rounded-[5px] border border-line p-[2px] [background-attachment:scroll]">
+      <span className="size-2 rounded-full bg-primary" />
+    </span>
+  );
+}
+
 export interface ThemeTileProps {
   theme: ThemeId;
   selected: boolean;
   onSelect: (theme: ThemeId) => void;
   disabled?: boolean;
-  /** Right of the name; the theme's own subtitle without one. */
+  /** Right of the name; without one, whether the theme is light or dark, glass or opaque. */
   caption?: string;
 }
 
@@ -126,7 +138,7 @@ const PICKER_GRID =
 
 /** 主题 of 通用与外观: every theme as a tile, side by side with its counterpart. While following the
  *  system, the pairs are what is chosen; 暖纸 and 石墨 have no counterpart, so choosing one of them
- *  ends it, as their caption says. */
+ *  ends it, as the line beside them says. */
 export function ThemePicker({ theme, following, pair, onTheme, onPair }: ThemePickerProps) {
   const { t } = useI18n();
   const first = SYSTEM_THEME_PAIRS[0];
@@ -145,7 +157,10 @@ export function ThemePicker({ theme, following, pair, onTheme, onPair }: ThemePi
               pair={id}
               selected={pair === id}
               onSelect={onPair}
-              caption={id === first ? t("settings.appearance.defaultCaption") : undefined}
+              caption={[
+                ...(id === first ? [t("settings.appearance.defaultCaption")] : []),
+                t(isGlassTheme(SYSTEM_THEMES[id].light) ? "theme.kind.glass" : "theme.kind.opaque"),
+              ].join(" · ")}
             />
           ) : (
             <div key={id} role="presentation" className="grid grid-cols-2 gap-3">
@@ -164,9 +179,6 @@ export function ThemePicker({ theme, following, pair, onTheme, onPair }: ThemePi
               theme={id}
               selected={!following && theme === id}
               onSelect={onTheme}
-              caption={t(
-                isDarkTheme(id) ? "settings.appearance.darkOnly" : "settings.appearance.lightOnly",
-              )}
             />
           ))}
         </div>
