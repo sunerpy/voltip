@@ -8,7 +8,7 @@ These steps take you from a fresh install to text at your cursor, and then to re
 
 ## Your first dictation
 
-1. **Start Voltip.** It opens on the home page, ready to dictate with the default service.
+1. **Start Voltip.** It opens on the home page, ready to dictate with the built-in speech recognition.
 2. **Grant the permissions it asks for.** A missing permission — the microphone, and on macOS also Accessibility, which Voltip needs to paste — appears on the home page with a button that opens the right setting.
 3. **Put the cursor in any text field**, hold <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Space</kbd>, speak, and release.
 
@@ -43,5 +43,6 @@ A pure Wayland session does not let apps register global shortcuts. Bind a short
 ## Next steps
 
 - Choose how recording starts and stops: [Shortcuts and recording modes](/dictation/shortcuts)
+- Set up an AI service of your own for AI polish, which tidies the text before it is inserted: [Free AI polish with Groq](/recognition/groq)
 - Turn AI polish on or off with the **AI Polish** switch at the top right of the window: [AI polish](/recognition/polish)
 - Teach Voltip your names and terms: [Dictionary and rules](/recognition/dictionary)

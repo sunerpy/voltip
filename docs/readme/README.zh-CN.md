@@ -25,7 +25,7 @@ Voltip 是 Windows、Linux、macOS 和 Android 上的语音输入工具。在电
 
 ## 视频
 
-2 分 38 秒的使用教程：安装、第一次听写、AI 润色、语音编辑、本地识别、词典与规则，以及历史记录。使用 0.1.3 录制；[英文版](../../README.md#video)见英文 README。
+2 分 38 秒的使用教程：安装、第一次听写、AI 润色、语音编辑、本地识别、词典与规则，以及历史记录。使用 0.1.3 录制，当时的版本内置了 AI 润色，现在使用你自己的 AI 服务（见[快速开始](#快速开始)）；[英文版](../../README.md#video)见英文 README。
 
 https://github.com/user-attachments/assets/e5262be3-e140-43eb-bfc1-edf38dc53fff
 
@@ -34,12 +34,12 @@ https://github.com/user-attachments/assets/e5262be3-e140-43eb-bfc1-edf38dc53fff
 - 全局热键按住说话（默认 `Ctrl+Alt+Space`），也可以只用一个键，比如右 Ctrl 或鼠标侧键：按住说、松开出字；也可以按一下开始、再按一下结束，或者轻点一下锁定，适合长段口述。录音时屏幕上的悬浮胶囊显示输入强度、实时文字和结果。
 - 识别可以走云端服务商，也可以在本机跑。云端：OpenAI、Groq、xAI Grok、Mistral AI、硅基流动、阿里云百炼、火山引擎豆包语音、腾讯云、讯飞、百度智能云、阶跃星辰、智谱 GLM、小米 MiMo，或任意 OpenAI 兼容接口，其中阿里云百炼、豆包语音、腾讯云、讯飞、百度和阶跃星辰还能边说边识别。本机：Qwen3-ASR 0.6B / 1.7B 和 Google 用于英文医学口述的 MedASR（transcribe.cpp），SenseVoice、Paraformer（sherpa-onnx）。Qwen3-ASR 有 GPU 时在 GPU 上跑（Windows 和 Linux 用 Vulkan，在 NVIDIA 显卡上实测过；macOS 用 Metal），没有 GPU 时用 CPU。MedASR 要先同意 Google 的 HAI-DEF 使用条款才能下载，只用于你自己的听写。
 - 边说边出字的实时预览（流式 Zipformer 模型）；输出方式可以是整段输出、流式定稿或逐句实时插入。
-- 可选的 LLM 润色（OpenAI、Groq、Google AI Studio、xAI Grok、Mistral AI、硅基流动、阿里云百炼、DeepSeek、Kimi、智谱 GLM、火山方舟、腾讯混元、小米 MiMo、OpenRouter、本机的 Ollama，或任意 OpenAI 兼容接口）；个人词典专门纠正识别器总听错的词；字面和正则两种替换规则；中文统一成简体或繁体。
+- 可选的 LLM 润色，使用你自己的 AI 服务（OpenAI、Groq、Google AI Studio、xAI Grok、Mistral AI、硅基流动、阿里云百炼、DeepSeek、Kimi、智谱 GLM、火山方舟、腾讯混元、小米 MiMo、OpenRouter、本机的 Ollama，或任意 OpenAI 兼容接口）；个人词典专门纠正识别器总听错的词；字面和正则两种替换规则；中文统一成简体或繁体。
 - 语音编辑：选中一段文字，按住 `Ctrl+Alt+E` 说「改得正式一点」或「翻译成英文」，改写结果直接替换选区。
 - 场景：开始录音时哪个应用在前台，就按它决定这一次的润色风格、输出方式、语言和给 AI 的补充要求。
 - 长录音：可以录麦克风、电脑播放的声音，或两者混合，单次最长 2 小时。录音时就分段识别，停止后很快出全文。在历史记录里可以用 AI 预设分段处理长文（「中英互译」得到译文，「要点纪要」得到要点），也可以导出 SRT 字幕素材或纯文本。
 - 手机当麦克风和键盘：Android 手机扫二维码或输入 6 位码完成配对。之后在手机上按住说话（音频经端到端加密、用 Opus 压缩传输），或输入文字、发送剪贴板，文字出现在电脑的光标处。电脑可以一直开着配对，等下一部手机。
-- 手机单独使用：没有电脑在线时，手机自己识别、润色，并把文字复制到剪贴板。手机有自己的语音和 AI 服务商、预设、词典、规则、场景和历史记录，除本地模型外功能齐全。已配对电脑的历史记录和设置会同步到手机供查看，手机单独识别的记录会把副本上传到电脑。
+- 手机单独使用：没有电脑在线时，手机自己识别，用手机上设置的 AI 服务润色，并把文字复制到剪贴板。手机有自己的语音和 AI 服务商、预设、词典、规则、场景和历史记录，除本地模型外功能齐全。已配对电脑的历史记录和设置会同步到手机供查看，手机单独识别的记录会把副本上传到电脑。
 
 ## 安装
 
@@ -80,7 +80,7 @@ curl -fsSL https://raw.githubusercontent.com/sunerpy/voltip/main/scripts/install
 
 Mac 的安装包是 `*_aarch64.dmg`（Apple 芯片）和 `*_x64.dmg`（Intel 芯片），用项目自己的自签名证书签名，没有公证。在 Mac 上手动安装：打开 dmg，把 Voltip 拖到「应用程序」。应用没有公证，第一次打开会被拦下：macOS 15 起到「系统设置 → 隐私与安全性」里点「仍要打开」；macOS 11 到 14 在「应用程序」里按住 Control 点 Voltip，选「打开」。也可以在终端执行 `xattr -dr com.apple.quarantine /Applications/Voltip.app`。之后的更新在应用里完成，麦克风和辅助功能的授权会保留。0.0.15 和 0.0.16 在安装后交接钥匙串条目的做法没有生效，所以 0.0.16 安装第一个带安装前交接修复的版本时，会为每个钥匙串条目各询问一次；两个都带修复的版本之间在应用内更新时不再询问。听写无效时，在系统设置的「辅助功能」和「麦克风」里把 Voltip 关掉再打开。
 
-release 里的安装包内置了默认的识别和润色服务，装好就能直接听写，不用先配置。随时可以换成别的服务商或本机模型。
+release 里的安装包内置了默认的语音识别服务，装好就能直接听写，不用先配置。随时可以换成别的服务商或本机模型。AI 润色使用你自己的 AI 服务。
 
 想自己核对下载的文件：拿它和 `SHA256SUMS` 里对应的那一行比对（`sha256sum`，Mac 上用 `shasum -a 256`），再确认它出自这个仓库的发布流程：
 
@@ -91,7 +91,7 @@ gh attestation verify Voltip_0.0.4_amd64.deb --repo sunerpy/voltip \
 
 ## 快速开始
 
-1. 启动 Voltip。它直接打开首页，用默认服务就能听写。缺少的权限（麦克风，macOS 上还有辅助功能）会显示在首页，点一下就能去授权；想一步步设置热键、引擎并试听写一次，可以在「设置 → 通用 → 设置向导」打开向导。
+1. 启动 Voltip。它直接打开首页，用默认的识别服务就能听写。缺少的权限（麦克风，macOS 上还有辅助功能）会显示在首页，点一下就能去授权；想一步步设置热键、引擎并试听写一次，可以在「设置 → 通用 → 设置向导」打开向导。
 2. 把光标放进任意输入框，按住 `Ctrl+Alt+Space` 说话，松开。
 3. 纯 Wayland 会话里没有全局热键：在合成器里给 `voltip-desktop --toggle` 绑一个快捷键（语音编辑用 `--edit-toggle`）。
 
@@ -99,7 +99,7 @@ gh attestation verify Voltip_0.0.4_amd64.deb --repo sunerpy/voltip \
   <img src="./media/voltip-dictation-zh.webp" width="720" alt="光标位于笔记应用中：按住 Ctrl+Alt+Space 后，Voltip 的悬浮窗依次显示录音、识别和润色，说出的句子出现在光标处" />
 </p>
 
-想稳定使用 AI 润色，可以用 GitHub 账号注册 Groq，申请一个免费的 API 密钥，填到「AI 模型」页的 Groq 中，约 3 分钟完成，图文步骤见[免费使用 Groq 进行 AI 润色](https://voltip.firlab.app/zh/recognition/groq)。
+AI 润色和语音编辑需要你自己的 AI 服务，文字只发送给你选择的服务。推荐使用 Groq：用 GitHub 账号注册，申请一个免费的 API 密钥，填到「AI 模型」页的 Groq 中，约 3 分钟完成，图文步骤见[免费使用 Groq 进行 AI 润色](https://voltip.firlab.app/zh/recognition/groq)。
 
 想完全在本机识别，打开侧栏的「语音模型」，选「本机」，下载一个模型：推荐 Qwen3-ASR 0.6B（690 MB），最轻的是 SenseVoice-small（240 MB）。下载完之后，音频不再离开这台电脑。
 

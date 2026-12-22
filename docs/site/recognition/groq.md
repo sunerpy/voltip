@@ -6,7 +6,7 @@ description: Sign up for GroqCloud with your GitHub account, create a free API k
 
 This page shows how to sign up for Groq with your GitHub account, create a free API key and use it for AI polish in Voltip. It takes about 3 minutes.
 
-The built-in service's AI polish is shared by everyone who uses it. When it has too many requests or its quota is used up, it skips AI polish for a while, and dictations then insert the recognised text without polish. With a Groq key of your own, polish uses only your own quota. Speech recognition can stay on the built-in service and is not affected.
+The desktop and phone apps use an AI service of your own for AI polish and voice edit. With a Groq key, the text to polish goes only to Groq, and polish uses only your own quota. Speech recognition is not affected: it can stay on the built-in service, which needs no setup.
 
 ## Before you start
 
@@ -77,7 +77,7 @@ Polishing one dictation is one request, and so is one voice edit. One model poli
   alt="Groq's settings: a key in the API key field, and Connected next to Test connection."
   caption="Enter the key and test the connection." />
 
-3. Choose **Set as current** at the bottom right. The Groq card says **In use**, and the line above the provider list reads **Now: Groq · qwen3.8-27b**.
+3. If AI polish is off, choose **Use and turn on polish** at the bottom right: Groq becomes the current service and AI polish is turned on. If AI polish is already on, choose **Set as current**. The Groq card says **In use**, and the line above the provider list reads **Now: Groq · qwen3.8-27b**.
 
 <ScreenFigure src="/screens/groq-current-en-light.webp" width="1440" height="900"
   alt="The AI models page: the Groq card says In use and Current, and the line above the list reads Now: Groq · qwen3.8-27b."
@@ -85,7 +85,7 @@ Polishing one dictation is one request, and so is one voice edit. One model poli
 
 The key is stored in the system keychain and is not shown again once saved. Groq uses the same key for speech recognition and AI polish: to recognise with Groq as well, choose Groq on the **Speech models** page; there is no need to enter the key again.
 
-On the phone, open **Settings** in the bar at the bottom, choose **AI models and presets**, then choose Groq and enter the same key.
+On the phone, open **Settings** in the bar at the bottom, choose **AI models and presets**, then choose Groq, enter the same key and set it as current in the same way. The phone and the computer are set up separately.
 
 ## Step 4: Three models take over from one another
 

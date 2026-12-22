@@ -17,8 +17,8 @@ The overlay shows **Edit** while you speak, and if history is on, your computer 
 
 ## What it needs
 
-- **An AI service.** Voice edit uses the same service as [AI polish](/recognition/polish), whether that is the built-in service or your own provider. It works even when the AI polish switch is off.
-- **Selected text.** The built-in service edits up to 2,000 characters. Your own AI service can edit longer selections. Without a selection, Voltip does not request a rewrite.
+- **An AI service of your own.** Voice edit uses the same service as [AI polish](/recognition/polish#services), and works even when the AI polish switch is off. If you have none yet, see [Free AI polish with Groq](/recognition/groq). Until one is set up, voice edit does not start: Voltip says that an AI service is needed, the microphone stays closed and the selection stays as it is.
+- **Selected text.** Without a selection, Voltip does not request a rewrite. For long selections, see [Editing longer text](#editing-longer-text).
 
 To change the shortcut, or turn it off, open **Settings → Shortcuts**. On Linux with Wayland, bind a system shortcut to `voltip-desktop --edit-toggle`.
 
@@ -26,7 +26,7 @@ To change the shortcut, or turn it off, open **Settings → Shortcuts**. On Linu
 
 <StatusTag status="building" />
 
-With your own AI service, Voltip sends the entire selection and instruction together. The model’s context window and [maximum output](/recognition/polish#advanced-model-settings) still apply. An empty or incomplete answer or a failed request leaves the selection untouched.
+Voltip sends the entire selection and instruction together. The model’s context window and [maximum output](/recognition/polish#advanced-model-settings) still apply. An empty or incomplete answer or a failed request leaves the selection untouched.
 
 If the selection exceeds 2,000 characters or the rewrite takes more than 30 seconds after recording stops, Voltip copies the result to the clipboard. Check the selection before pasting it yourself. Avoid moving the cursor or changing the selection in the same window while you wait.
 

@@ -8,7 +8,7 @@ description: 用 Voltip 完成第一次听写，授予所需的权限，并改�
 
 ## 第一次听写
 
-1. **启动 Voltip。** 应用打开首页，使用默认服务即可听写。
+1. **启动 Voltip。** 应用打开首页，使用内置的语音识别即可听写。
 2. **授予所需的权限。** 缺少的权限会显示在首页，并附有打开相应设置的按钮：麦克风权限；在 macOS 上还需要辅助功能权限，用于粘贴文字。
 3. **把光标放进任意输入框**，按住 <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Space</kbd> 说话，然后松开。
 
@@ -43,5 +43,6 @@ description: 用 Voltip 完成第一次听写，授予所需的权限，并改�
 ## 下一步
 
 - 选择录音的开始与结束方式：[快捷键与录音方式](/zh/dictation/shortcuts)
+- 设置自己的 AI 服务，用于在插入之前整理文字的 AI 润色：[免费使用 Groq 进行 AI 润色](/zh/recognition/groq)
 - 用窗口右上角的「AI 润色」开关开启或关闭润色：[AI 润色与预设](/zh/recognition/polish)
 - 让 Voltip 认识你常用的人名和术语：[词典与替换规则](/zh/recognition/dictionary)

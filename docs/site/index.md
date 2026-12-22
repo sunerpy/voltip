@@ -20,7 +20,7 @@ home:
   checks:
     - Windows, macOS, Linux and Android
     - With a local model, the audio stays on your computer
-    - The built-in service is free and needs no key
+    - Built-in speech recognition is free and needs no key
     - Open source, AGPL-3.0
 
   scene:
@@ -39,7 +39,7 @@ home:
       width: 506
       height: 72
       alt: "The overlay after inserting: Inserted 64 chars, Paste."
-    caption: A real dictation with the built-in service and the Proofread preset. The overlays are frames of a screen recording.
+    caption: A real dictation with the built-in speech recognition and the Proofread preset. The overlays are frames of a screen recording.
 
   try:
     title: Try Voltip in your browser, with nothing to install
@@ -207,11 +207,9 @@ home:
           - { term: Cost, text: "Free, shared by all users, limited per address" }
           - { term: Needs, text: No key }
           - { term: Preview, text: The overlay shows the words as you speak }
-        chipsLabel: AI polish models
+        chipsLabel: Model
         chips:
-          - name: Qwen3.8 27B
-          - name: GPT-OSS 120B
-          - name: GPT-OSS 20B
+          - name: Qwen3-ASR 1.7B
       - icon: key
         label: Your provider
         title: Uses your own API key
@@ -238,7 +236,7 @@ home:
           - { name: OpenAI-compatible, icon: plug }
     polish:
       title: AI polish
-      body: After recognition, a language model tidies the text. It can run on the built-in service, your provider, or Ollama on your own computer.
+      body: After recognition, a language model tidies the text. It uses an AI service of your own, either a provider you choose or Ollama on your own computer. A free Groq key takes about 3 minutes to set up.
       marks:
         - { name: OpenAI, mark: openai }
         - { name: Groq, mark: groq }
@@ -360,9 +358,11 @@ home:
       - q: Does Voltip listen all the time?
         a: No. The microphone opens when you press the shortcut and closes when the recording ends.
       - q: Where do my recordings and text go?
-        a: It depends on the services you choose. Local recognition sends nothing; cloud recognition sends the recording to the built-in service or the provider you set up; AI polish sends text only, never audio. See [Privacy](/privacy).
+        a: It depends on the services you choose. Local recognition sends nothing; cloud recognition sends the recording to the built-in service or the provider you set up; AI polish sends text only, never audio, and only to the AI service you set up. See [Privacy](/privacy).
       - q: Does the built-in service cost anything or need a key?
-        a: No. The Voltip project runs it, all users share it, and requests are limited per address. For AI polish you can rely on, use a provider of your own.
+        a: No. The built-in speech recognition is free and needs no key. The Voltip project runs it, all users share it, and requests are limited per address.
+      - q: What does AI polish need?
+        a: An AI service of your own. A free Groq key takes about 3 minutes to set up, see [Free AI polish with Groq](/recognition/groq). Speech recognition works without it, and the [online try page](/guide/try) needs no key at all.
       - q: My network needs a proxy
         a: Choose how Voltip connects under Settings → Network. It follows the system's proxy settings by default, or uses a proxy server you enter. Recognition, polish, model downloads, updates and the connection to your phone all follow this setting.
       - q: Do I have to hold the shortcut the whole time?

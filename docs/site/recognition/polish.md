@@ -6,25 +6,29 @@ description: What AI polish changes in the recognised text, how to turn it on or
 
 AI polish tidies the recognised text before it is inserted. What it does depends on the [preset](#presets) in use. The default preset, **Proofread**, fixes punctuation and typos and removes filler words and repetitions; it does not change what you said, translate it or add to it.
 
+AI polish is optional: it is off in a new installation and uses an AI service of your own, for example with a [free Groq key](/recognition/groq). Without one, dictation works as usual and inserts the recognised text.
+
 Turn it on or off with the **AI Polish** switch at the top right of the window. The two menus next to it choose the preset and the model that polishes the text; the **Recognition and polish** card on the home page has the same switch and menus. A [scene](/recognition/scenes) can turn it on or off, and choose a preset, for a particular app.
 
 ## Services
 
-AI polish uses the service and model chosen on the **AI models** page, or from the model menu next to the **AI Polish** switch: the built-in service, OpenAI, Groq, Google AI Studio, xAI Grok, Mistral AI, SiliconFlow, Alibaba Cloud Model Studio, DeepSeek, Kimi, Zhipu GLM, Volcengine Ark, Tencent Hunyuan, Xiaomi MiMo, OpenRouter, a local Ollama, or any OpenAI-compatible endpoint. The same menu is on the home page; it lists the models of the built-in service and of each provider that is set up. See [Cloud services](/recognition/cloud) and [Provider setup](/recognition/providers) for setting one up.
+The desktop and phone apps include no AI service for polish, so set up one of your own. If you have none yet, Groq is recommended: a free API key takes about 3 minutes to set up, and the free plan is usually enough for everyday use; see [Free AI polish with Groq](/recognition/groq). The recognised text goes only to the service you choose. Speech recognition is set separately and is not affected: it works with the built-in service, with nothing to set up.
 
-If the service does not answer, is busy, or its answer is cut off at the length limit, the recognised text is inserted without polish, and the dictation is not lost; once it is in, the overlay says it was not polished and why, for example **service busy**. The history's details say why too, including what the service answered, and let you [polish it again](/dictation/history#recognise-or-polish-again). For the notice the built-in service shows when it is busy, see [The built-in service](/recognition/cloud#the-built-in-service). When the selected model's quota is used up, AI polish can move on to other models in order: see **When a model's quota runs out** in [Cloud services](/recognition/cloud).
+AI polish uses the service and model chosen on the **AI models** page, or from the model menu next to the **AI Polish** switch: OpenAI, Groq, Google AI Studio, xAI Grok, Mistral AI, SiliconFlow, Alibaba Cloud Model Studio, DeepSeek, Kimi, Zhipu GLM, Volcengine Ark, Tencent Hunyuan, Xiaomi MiMo, OpenRouter, a local Ollama, or any OpenAI-compatible endpoint. The same menu is on the home page; it lists the models of each provider that is set up. See [Cloud services](/recognition/cloud) and [Provider setup](/recognition/providers) for setting one up. In the provider's settings, **Set as current** switches to it; while AI polish is off, **Use and turn on polish** also turns AI polish on.
+
+If the service does not answer, is busy, or its answer is cut off at the length limit, the recognised text is inserted without polish, and the dictation is not lost; once it is in, the overlay says it was not polished and why, for example **service busy**. The history's details say why too, including what the service answered, and let you [polish it again](/dictation/history#recognise-or-polish-again). When the selected model's quota is used up, AI polish can move on to other models in order: see **When a model's quota runs out** in [Cloud services](/recognition/cloud).
 
 ## Advanced model settings
 
 <StatusTag status="building" />
 
-When using your own AI service, open the provider on **AI models**, choose a model and expand **Advanced settings**. Leave both options on **Automatic (recommended)** for everyday use. Each provider, endpoint and model has its own settings. Choose **Reset to automatic** and save to clear them for the current model. Fallback models use their own settings.
+Open the provider on **AI models**, choose a model and expand **Advanced settings**. Leave both options on **Automatic (recommended)** for everyday use. Each provider, endpoint and model has its own settings. Choose **Reset to automatic** and save to clear them for the current model. Fallback models use their own settings.
 
 - **Thinking** shows the choices available for the model. Automatic favours short waits. For example, it turns thinking off for `deepseek-flash` and `deepseek-v4-pro` when connected directly to DeepSeek. **Provider default** leaves the decision to the service. Higher reasoning effort can increase latency and usage.
 - **Maximum output** limits the number of tokens per response, including reasoning and the answer. Automatic adjusts the budget to the task and the length of the text. It requests up to 16,384 tokens on models verified to support larger outputs and up to 4,096 on other models. Check the model’s limits before working with long texts. For longer rewrites, choose a fixed limit or enter a whole number from 256 to 65,536. The provider can reject an excessive limit, and a low one may cut the answer short. A higher limit does not expand the model’s context window.
 - These settings apply to Chat Completions. For the custom Responses interface, choose **Reasoning effort** as before. Voltip sends no output limit there.
 
-For texts or selections over 2,000 characters, Voltip allows more time based on the input length, up to 10 minutes per request to your own service. A timeout leaves the transcript or selection intact. Voltip does not send it again to a fallback model or skip this service next time. The provider may still charge for work already done.
+For texts or selections over 2,000 characters, Voltip allows more time based on the input length, up to 10 minutes per request. A timeout leaves the transcript or selection intact. Voltip does not send it again to a fallback model or skip this service next time. The provider may still charge for work already done.
 
 ## Presets
 

@@ -23,6 +23,8 @@ Voltip is a dictation app for Windows, macOS and Linux. You hold a shortcut, spe
 | 2:28 | History |
 | 2:38 | Where to find more |
 
+In the video, AI polish and voice edit run on the AI service that was built into that version. They now use an AI service of your own; see [AI polish and presets](/recognition/polish#services).
+
 ## How a dictation works
 
 1. **Hold the shortcut**, Ctrl+Alt+Space by default. Voltip opens the microphone and shows a small overlay, at the bottom of the screen by default, with the input level.

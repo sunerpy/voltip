@@ -80,7 +80,7 @@ On Windows the program is built as a desktop app, so PowerShell does not show it
 | `--refine on\|off` | AI polish for every `voltip` request. Default: the settings, or the scene's |
 | `--language <code>` | The recognition language of every request (`zh`, `en`, …; `auto` leaves it to the model) |
 | `--script simplified\|traditional\|as_is` | The Chinese script |
-| `--asr <provider>`, `--llm <provider>` | Another recognition or AI polish provider, for example `builtin`, `local` or `aliyun` |
+| `--asr <provider>`, `--llm <provider>` | Another recognition or AI polish provider, for example `groq` or `aliyun`. `builtin` and `local` are for recognition only |
 | `--local-model <id>`, `--device`, `--gpu`, `--threads` | Recognition with a local model, as with `--transcribe-file`, except `medasr`: its terms do not allow serving it to other programs |
 | `--max-minutes <1–120>` | The longest audio of one request. Default: 120 |
 | `--concurrency <1–8>` | Requests processed at a time. Default: 2 |

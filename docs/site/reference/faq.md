@@ -33,9 +33,13 @@ Another app may hold the same key combination; **Settings → Shortcuts** shows 
 
 Yes, with a [local model](/recognition/local). Download it once; recognition then works offline. AI polish needs a service, unless you run Ollama on your computer.
 
+### My dictations are not polished
+
+AI polish in the desktop and phone apps uses an AI service of your own; the apps no longer include one. Set it up on the **AI models** page: a free Groq key is recommended, see [Free AI polish with Groq](/recognition/groq). Until then, dictation works as usual with the built-in speech recognition and inserts the recognised text. If a service is set up and the overlay still says not polished, the history's details show the reason; see [AI polish and presets](/recognition/polish#services). For how long earlier versions keep built-in AI polish, see [The built-in service](/recognition/cloud#the-built-in-service).
+
 ### It says built-in speech recognition is used up for today
 
-The built-in service has a daily limit per device: 60 minutes of speech recognition and 100 AI polishes, counted again every day at 00:00 Beijing time. Once it is used up, switch to an [on-device model](/recognition/local) or another provider; on a computer, recordings that were not recognised can be recognised again on another model. The **Usage** card in the sidebar shows the use and the time of the reset; see [Built-in usage](/recognition/cloud#built-in-usage).
+The built-in service has a daily limit per device: 60 minutes of speech recognition, counted again every day at 00:00 Beijing time. Once it is used up, switch to an [on-device model](/recognition/local) or another provider; on a computer, recordings that were not recognised can be recognised again on another model. The **Usage** card in the sidebar shows the use and the time of the reset; see [Built-in usage](/recognition/cloud#built-in-usage).
 
 ### My network needs a proxy
 

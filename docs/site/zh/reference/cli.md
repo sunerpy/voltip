@@ -80,7 +80,7 @@ voltip-desktop --transcribe-file talk.mp4 --srt talk.srt
 | `--refine on\|off` | 每个 `voltip` 请求是否进行 AI 润色。默认使用设置或场景中的选择 |
 | `--language <代码>` | 每个请求使用的识别语言（`zh`、`en` 等；`auto` 表示由模型判断） |
 | `--script simplified\|traditional\|as_is` | 中文字形 |
-| `--asr <服务商>`、`--llm <服务商>` | 改用其他识别或 AI 润色服务商，例如 `builtin`、`local` 或 `aliyun` |
+| `--asr <服务商>`、`--llm <服务商>` | 改用其他识别或 AI 润色服务商，例如 `groq` 或 `aliyun`。`builtin` 和 `local` 只能用于识别 |
 | `--local-model <id>`、`--device`、`--gpu`、`--threads` | 用本地模型识别，含义与 `--transcribe-file` 相同，但不能用 `medasr`：它的使用条款不允许把它提供给其他程序 |
 | `--max-minutes <1–120>` | 每个请求的音频最长时长（分钟）。默认为 120 |
 | `--concurrency <1–8>` | 同时处理的请求数。默认为 2 |
