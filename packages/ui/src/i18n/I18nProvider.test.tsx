@@ -1,4 +1,4 @@
-import { render, renderHook, screen } from "@testing-library/react";
+import { render, renderHook, screen, within } from "@testing-library/react";
 import { CommandPalette } from "../components/CommandPalette";
 import { Dialog } from "../components/Dialog";
 import {
@@ -56,6 +56,7 @@ describe("I18nProvider", () => {
           groups={[{ title: "Workspace", items: [{ id: "home", label: "Home", icon: "home" }] }]}
           activeId="home"
           onNavigate={() => undefined}
+          onSearch={() => undefined}
         />
         <Dialog
           open
@@ -76,12 +77,18 @@ describe("I18nProvider", () => {
       </I18nProvider>,
     );
     expect(screen.getByRole("navigation", { name: "Main navigation" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Status")).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("button", {
+        name: /^Search or /,
+      }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("dialog", { name: "Delete?" })).toHaveTextContent("Cancel");
     expect(screen.getByRole("dialog", { name: "Command menu" })).toHaveTextContent(
       "No matching command",
     );
-    expect(screen.getByPlaceholderText("Type a command, page or setting…")).toBeInTheDocument();
+    expect(
+      screen.getByPlaceholderText("Search commands, pages, settings or history…"),
+    ).toBeInTheDocument();
     expect(screen.getByText("0 results")).toBeInTheDocument();
     expect(
       screen.getByRole("img", {

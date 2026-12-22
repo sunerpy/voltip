@@ -21,7 +21,7 @@ const BUILT_IN: MockBackendOptions["builtIn"] = {
 };
 
 /** The full card's container query: the class that shows it on a tall enough sidebar. */
-const FULL_QUERY = "[@container_sidebar_(min-height:40rem)]:flex";
+const FULL_QUERY = "[@container_sidebar_(min-height:45rem)]:flex";
 
 function withUsage(state: Parameters<typeof sampleUsage>[0], extra: MockBackendOptions = {}) {
   return renderApp({ mock: { builtIn: BUILT_IN, usage: sampleUsage(state), ...extra } });
@@ -240,7 +240,7 @@ describe("usage of the built-in service (docs/dictation.md section 27)", () => {
       withUsage("ok");
       await screen.findByTestId("sidebar-usage-card");
       await userEvent.keyboard("{Control>}k{/Control}");
-      await userEvent.click(await screen.findByRole("option", { name: /打开用量/ }));
+      await userEvent.click(await screen.findByRole("option", { name: /^前往 用量/ }));
       expect(await screen.findByTestId("page-usage")).toBeInTheDocument();
     });
   });

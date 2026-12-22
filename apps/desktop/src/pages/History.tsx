@@ -75,6 +75,8 @@ import { useHistoryPages } from "./history-list/useHistoryPages";
 export interface HistoryProps {
   /** One of `DESKTOP_HISTORY_FILTERS` (the home statistics lead to their span), or an entry id. */
   initialFilter?: string;
+  /** What the search field starts with. */
+  initialQuery?: string;
 }
 
 /** A phone's text rather than a recognised take (docs/dictation.md §20.6): no model, no timings. */
@@ -103,7 +105,7 @@ export function entryOutcome(entry: HistoryEntry, t: TFunction, locale: Locale):
  *  instruction, the rewrite and the original selection (expandable) instead of the diff views.
  *  What a phone sent (§20.6) carries its origin: its takes are badged with the phone, its texts
  *  too, without the model and timings a text does not have. */
-export function History({ initialFilter }: HistoryProps) {
+export function History({ initialFilter, initialQuery = "" }: HistoryProps) {
   const shell = useShell();
   const { backend } = useBackend();
   const { navigate } = useRouter();
@@ -115,7 +117,7 @@ export function History({ initialFilter }: HistoryProps) {
   // A phone with Sync on gets a copy (docs/dictation.md §20.8).
   const synced = syncsToPhones(state.devices);
   const now = useTickingNow(false);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
   const [filter, setFilter] = useState<HistoryFilter>(
     isHistoryFilter(initialFilter) ? initialFilter : "all",
   );

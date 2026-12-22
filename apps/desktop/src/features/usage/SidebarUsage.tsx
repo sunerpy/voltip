@@ -137,14 +137,17 @@ function lit(active: boolean): string {
 }
 
 /** The sidebar's height from which the full form shows: the brand row, the search field, the six
- *  entries, the full form and the footer without a scrolling nav. The rows scale with the 字号
+ *  entries, a new version, the full form and the footer without a scrolling nav. The rows scale with the 字号
  *  setting, which rem follows. Below it the one-service form shows, as it does in a webview that
  *  cannot read the query. */
-export const USAGE_FULL_HEIGHT = "40rem";
+export const USAGE_FULL_HEIGHT = "45rem";
 
 /** Shown at `USAGE_FULL_HEIGHT` and up (a container query on the sidebar's `nav`). */
-const FULL_ONLY = "hidden [@container_sidebar_(min-height:40rem)]:flex";
-const COMPACT_ONLY = "flex [@container_sidebar_(min-height:40rem)]:hidden";
+const FULL_ONLY = "hidden [@container_sidebar_(min-height:45rem)]:flex";
+/** Lower than this the entries need the room more: the numbers are on the home page and on 用量. */
+const COMPACT_ONLY =
+  "hidden [@container_sidebar_(min-height:33rem)]:flex [@container_sidebar_(min-height:45rem)]:hidden";
+const RAIL_ONLY = "hidden [@container_sidebar_(min-height:40rem)]:flex";
 
 function gaugeTone(card: UsageCard): string {
   const tone = card.worst?.tone;
@@ -299,7 +302,7 @@ function RailUsage({ card, active, disabled, onOpen }: PartProps) {
       disabled={disabled}
       onClick={onOpen}
       aria-current={active ? "page" : undefined}
-      className={cx(CARD_CLASS, lit(active), "mt-2 flex h-10 items-center justify-center")}>
+      className={cx(CARD_CLASS, lit(active), RAIL_ONLY, "mt-2 h-10 items-center justify-center")}>
       <svg aria-hidden width="28" height="28" viewBox="0 0 28 28">
         {asr !== undefined && <Ring r={12} usage={asr.builtin ? asr.usage : undefined} />}
         {llm !== undefined && <Ring r={7} usage={llm.builtin ? llm.usage : undefined} />}

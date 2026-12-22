@@ -87,7 +87,6 @@ export const zhCN = {
     toolbar: { searchPlaceholder: "搜索或输入命令…" },
     sidebar: {
       nav: "主导航",
-      coreStatus: "运行状态",
       layout: "侧栏布局",
       collapse: "收起为图标栏",
       expand: "展开侧栏",
@@ -120,11 +119,15 @@ export const zhCN = {
       page: "第 {n} 页",
     },
     palette: {
-      placeholder: "输入命令、页面或设置…",
+      placeholder: "搜索命令、页面、设置或历史记录…",
       label: "命令菜单",
       noMatch: "没有匹配的命令",
       tryHint: "例如：主题 / 听写 / 规则",
       footer: "↑↓ 选择 · ↵ 执行 · Tab 切换分组 · Esc 关闭",
+      /** In the list an item opens (the themes). */
+      placeholderInside: "输入名称筛选…",
+      footerInside: "↑↓ 选择 · ↵ 执行 · Esc 返回",
+      back: "返回",
       results: { one: "{n} 条结果", other: "{n} 条结果" },
     },
     banner: {
@@ -3437,7 +3440,7 @@ export const zhCN = {
       guideRun: "打开向导",
       autoUpdate: "自动更新",
       autoUpdateHelp:
-        "启动 10 秒后检查更新，运行期间每 4 小时再检查一次，有新版本就在后台下载；下载完成后，点击标题栏的「重启以更新」即可完成安装。关闭后，仅在点击「检查更新」时联网。",
+        "启动 10 秒后检查更新，运行期间每 4 小时再检查一次，有新版本就在后台下载；下载完成后，点击侧栏的「重启以更新」即可完成安装。关闭后，仅在点击「检查更新」时联网。",
       checkUpdate: "检查更新",
       checking: "检查中…",
       installNow: "立即更新",
@@ -4560,8 +4563,8 @@ export const zhCN = {
     retry: "重试",
     close: "关闭",
     badge: {
-      available: "新版本 {version}",
-      downloading: "下载中 {progress}",
+      available: "更新到 {version}",
+      downloading: "正在下载 {progress}",
       ready: "重启以更新",
     },
     badgeTitle: "查看更新",
@@ -4628,11 +4631,11 @@ export const zhCN = {
     },
   },
   commands: {
-    group: { theme: "主题", action: "动作", nav: "导航" },
+    group: { theme: "主题", action: "动作", nav: "前往" },
+    themes: "更换主题…",
     theme: "主题 › {theme}",
     current: "当前",
     themeSwitched: "主题已切换：{theme}",
-    followSystem: "主题 › 跟随系统",
     systemHint: "系统：{theme}",
     currentSuffix: " · 当前",
     followSystemToast: "主题已切换：跟随系统",
@@ -4647,13 +4650,15 @@ export const zhCN = {
     historyEmpty: "历史记录为空",
     clearHistory: "删除全部历史…",
     entriesHint: "{n} 条",
-    openHistory: "打开历史记录",
-    openEngines: "打开语音模型",
-    openAi: "打开 AI 模型",
-    openFeedback: "打开反馈",
-    openDevices: "打开手机",
-    openUsage: "打开用量",
-    openSettings: "打开设置",
+    /** A page, and the other way to ask for it (never shown). */
+    goTo: "前往 {page}",
+    openPage: "打开{page}",
+    checkUpdate: "检查更新",
+    guide: "使用教程",
+    setupGuide: "设置向导",
+    historyAll: "在历史记录中查看全部",
+    /** Other words two of the entries answer to; never shown. */
+    keywords: { update: "更新 升级 新版本", guide: "帮助 教程 入门 文档" },
   },
   app: {
     error: "出错了 · {message}",

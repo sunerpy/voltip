@@ -169,6 +169,10 @@ describe("Sidebar", () => {
     const entry = screen.getByRole("button", { name: "手机 · 已连接" });
     expect(entry).toHaveAttribute("title", "中继 · 已连接");
     expect(within(entry).getByTestId("sidebar-item-state")).toHaveTextContent("已连接");
+    // At a large text size the state is cut short, never the name or its glyph.
+    expect(within(entry).getByText("手机")).toHaveClass("shrink-0", "flex-auto");
+    expect(within(entry).getByTestId("sidebar-item-state")).toHaveClass("min-w-0");
+    expect(entry.querySelector("svg")).toHaveClass("shrink-0");
     expect(entry.querySelector('[data-tone="ok"]')).toBeInTheDocument();
     rerender(<Sidebar activeId="home" onNavigate={vi.fn()} groups={phones} collapsed />);
     const rail = screen.getByRole("button", { name: "手机 · 已连接" });

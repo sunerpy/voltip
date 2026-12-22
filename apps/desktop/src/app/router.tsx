@@ -57,7 +57,8 @@ export function polishSetupRoute({ provider }: Pick<PolishStatus, "provider">): 
 
 export type Route =
   | { name: "home" }
-  | { name: "history"; filter?: string }
+  /** `filter`: a span or an entry's id; `query`: what the search field starts with. */
+  | { name: "history"; filter?: string; query?: string }
   /** `view: "suggestions"`: open the learning suggestions (the learn notice's 查看, §35). */
   | { name: "dictionary"; view?: "suggestions" }
   /** `compose`: open the editor on a new rule (the palette's 新建规则), then drop the flag. */
@@ -187,7 +188,12 @@ export function parseRoute(path: string): Route {
       return { name: "home" };
     case "history": {
       const filter = params.get("filter");
-      return filter === null ? { name: "history" } : { name: "history", filter };
+      const word = params.get("q");
+      return {
+        name: "history",
+        ...(filter === null ? {} : { filter }),
+        ...(word === null || word === "" ? {} : { query: word }),
+      };
     }
     case "dictionary":
       return second === "suggestions"
@@ -248,10 +254,13 @@ export function routePath(route: Route): string {
   switch (route.name) {
     case "home":
       return "/";
-    case "history":
-      return route.filter === undefined
-        ? "/history"
-        : `/history?filter=${encodeURIComponent(route.filter)}`;
+    case "history": {
+      const params = [
+        ...(route.filter === undefined ? [] : [`filter=${encodeURIComponent(route.filter)}`]),
+        ...(route.query === undefined ? [] : [`q=${encodeURIComponent(route.query)}`]),
+      ];
+      return params.length === 0 ? "/history" : `/history?${params.join("&")}`;
+    }
     case "settings":
       return `/settings/${settingsPlacePath(route)}`;
     case "settings_window":

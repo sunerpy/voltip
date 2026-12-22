@@ -3,6 +3,7 @@ import {
   IconButton,
   Lamp,
   SIDEBAR_RAIL_TALL_ONLY,
+  SIDEBAR_TALL_ONLY,
   Sidebar,
   SidebarButton,
   type SidebarGroup,
@@ -18,6 +19,8 @@ import {
   type RelayStatus,
   type TFunction,
   type Translator,
+  engineReady,
+  enginesReported,
   formatCount,
   pendingRules,
   relayLabel,
@@ -25,6 +28,8 @@ import {
 } from "@voltip/shared";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type Route, SETTINGS_ROUTE, SPEECH_ROUTE, isDialogRoute } from "../app/router";
+import { usePermissionGate } from "../features/permissions/usePermissionGate";
+import { UpdateEntry } from "../features/update/UpdateEntry";
 import { useUpdateAction } from "../features/update/useUpdateAction";
 import { SidebarUsage } from "../features/usage/SidebarUsage";
 import type { SidebarLayoutControls } from "./sidebar-layout";
@@ -93,7 +98,7 @@ export function navGroups(
         {
           id: "rules",
           label: t("shell.nav.rules"),
-          icon: "sparkles",
+          icon: "sliders",
           ...count(counts.rules),
           ...((counts.pendingRules ?? 0) > 0 ? { attention: t("rules.pending.dot") } : {}),
         },
@@ -166,7 +171,7 @@ export function ShellSidebar({
   const i18n = useI18n();
   const { t } = i18n;
   const state = useUiState();
-  const { layout, toggleCollapsed, toggleHidden, reveal } = sidebar;
+  const { layout, toggleCollapsed, reveal } = sidebar;
   const [preview, setPreview] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   const previewing = layout.hidden && preview;
@@ -194,6 +199,15 @@ export function ShellSidebar({
   const activeId = navIdFor(isDialogRoute(route) ? background : route);
   const tooOld = relayTooOld(state.relay);
   const update = useUpdateAction();
+  // Why no take can be recognised, once the core and the system have said so.
+  const { engines } = state;
+  const gate = usePermissionGate(settings.recording.source !== "system", !onboarding);
+  const blocked =
+    enginesReported(engines) && !engineReady(engines)
+      ? t(`engines.issue.${engines.asr_issue ?? "unavailable"}`)
+      : gate.blocking.length > 0
+        ? t("home.permission.title")
+        : undefined;
   // Below the relay's minimum version: what is wrong, and the update.
   const status = tooOld && (
     <div
@@ -228,8 +242,8 @@ export function ShellSidebar({
       </Button>
     </div>
   );
-  /** 反馈 and the theme leave a low rail: both are in 设置 and in the command menu as well. */
-  const tallOnly = collapsed ? cx(SIDEBAR_RAIL_TALL_ONLY, "shrink-0") : "flex shrink-0";
+  // The card over the footer has the same button.
+  const updateSaid = Boolean(status) && !collapsed && state.update.state === "available";
   const rail = (floating: boolean): ReactNode => (
     <Sidebar
       groups={navGroups(
@@ -244,7 +258,7 @@ export function ShellSidebar({
       )}
       activeId={activeId}
       disabledIds={onboarding ? ALL_NAV_IDS.filter((id) => id !== "home") : []}
-      statusTone={state.identity ? "ok" : "idle"}
+      problem={blocked === undefined ? undefined : `${t("home.status.notReady")} · ${blocked}`}
       trafficLights={trafficLights}
       collapsed={collapsed}
       floating={floating}
@@ -268,17 +282,19 @@ export function ShellSidebar({
               reveal();
             }}
           />
-        ) : (
-          <IconButton
-            icon="sidebarHide"
-            label={`${t("ui.sidebar.hide")} · Ctrl B`}
-            size={28}
-            data-testid="sidebar-hide"
-            onClick={toggleHidden}
+        ) : undefined
+      }
+      status={status}
+      update={
+        updateSaid ? undefined : (
+          <UpdateEntry
+            collapsed={collapsed}
+            onOpen={() => {
+              setPreview(false);
+            }}
           />
         )
       }
-      status={status}
       // docs/dictation.md §27: today's use of the built-in service, over the footer.
       usage={
         <SidebarUsage
@@ -290,6 +306,23 @@ export function ShellSidebar({
             setPreview(false);
           }}
         />
+      }
+      // 反馈 and the theme leave a low sidebar: both are in 设置 and in the command menu as well.
+      aside={
+        <span className={cx(collapsed ? SIDEBAR_RAIL_TALL_ONLY : cx(SIDEBAR_TALL_ONLY, "w-full"))}>
+          <SidebarButton
+            icon="chat"
+            label={t("shell.nav.feedback")}
+            named={!collapsed}
+            opensDialog
+            disabled={onboarding}
+            data-testid="sidebar-feedback"
+            onClick={() => {
+              navigate({ name: "feedback" });
+              setPreview(false);
+            }}
+          />
+        </span>
       }
       footer={
         <>
@@ -305,20 +338,7 @@ export function ShellSidebar({
               setPreview(false);
             }}
           />
-          <span className={tallOnly}>
-            <SidebarButton
-              icon="chat"
-              label={t("shell.nav.feedback")}
-              opensDialog
-              disabled={onboarding}
-              data-testid="sidebar-feedback"
-              onClick={() => {
-                navigate({ name: "feedback" });
-                setPreview(false);
-              }}
-            />
-          </span>
-          <span className={tallOnly}>
+          <span className={cx(collapsed ? SIDEBAR_RAIL_TALL_ONLY : "flex", "shrink-0")}>
             <ThemeSwitch
               value={settings.follow_system_theme ? "system" : settings.theme}
               onChange={onTheme}

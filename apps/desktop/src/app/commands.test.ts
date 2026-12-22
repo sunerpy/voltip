@@ -1,6 +1,6 @@
 import { THEME_IDS, createTranslator, zhT } from "@voltip/shared";
 import { MockBackend, phoneIdentity } from "@voltip/shared/mock";
-import { buildCommands, settingCommands } from "./commands";
+import { buildCommands, historyCommands, settingCommands } from "./commands";
 import { AI_ROUTE, SETTINGS_ROUTE, SPEECH_ROUTE } from "./router";
 
 function deps(overrides: Partial<Parameters<typeof buildCommands>[0]> = {}) {
@@ -15,22 +15,33 @@ function deps(overrides: Partial<Parameters<typeof buildCommands>[0]> = {}) {
     dictate: vi.fn(),
     copyLast: vi.fn(),
     clearHistory: vi.fn(),
+    checkUpdate: vi.fn(),
+    toggleSidebar: vi.fn(),
+    sidebarHidden: false,
+    openGuide: vi.fn(),
     i18n: zhT,
     ...overrides,
   };
 }
 
 describe("buildCommands", () => {
-  it("lists themes first with the current one marked, then actions and navigation", () => {
+  it("regression: lists actions, then pages, then settings, and the themes behind one entry", () => {
+    // Eleven themes came first, so nothing else was on the first screen.
     const toast = vi.fn<(message: string) => void>();
     const d = deps({ toast });
     const items = buildCommands(d);
-    expect(items.slice(0, 4).map((i) => i.group)).toEqual(["主题", "主题", "主题", "主题"]);
-    expect(items.find((i) => i.id === "theme-glass")?.hint).toBe("当前");
-    expect(items.find((i) => i.id === "theme-light")?.hint).toBeUndefined();
-    expect(items.find((i) => i.id === "theme-dark")?.hint).toBeUndefined();
-    expect(items.find((i) => i.id === "theme-system")?.hint).toBe("系统：澄空");
-    for (const item of items) item.run();
+    expect([...new Set(items.map((i) => i.group))]).toEqual(["动作", "前往", "设置"]);
+    expect(items[0]?.id).toBe("dictate");
+    expect(items.filter((i) => i.id.startsWith("theme-"))).toEqual([]);
+    const themes = items.find((i) => i.id === "themes");
+    expect(themes).toMatchObject({ label: "更换主题…", hint: "澄空", group: "设置" });
+    const inside = themes?.children ?? [];
+    expect(inside.map((i) => i.swatch)).toEqual([undefined, ...THEME_IDS]);
+    expect(inside.find((i) => i.id === "theme-glass")?.hint).toBe("当前");
+    expect(inside.find((i) => i.id === "theme-light")?.hint).toBeUndefined();
+    expect(inside.find((i) => i.id === "theme-dark")?.hint).toBeUndefined();
+    expect(inside.find((i) => i.id === "theme-system")?.hint).toBe("系统：澄空");
+    for (const item of [...items, ...inside]) item.run();
     expect(d.dictate).toHaveBeenCalledTimes(1);
     expect(d.copyLast).toHaveBeenCalledTimes(1);
     expect(d.clearHistory).toHaveBeenCalledTimes(1);
@@ -42,7 +53,7 @@ describe("buildCommands", () => {
     // The same group as `Ctrl ,`, the sidebar and the tray.
     expect(d.navigate).toHaveBeenCalledWith(SETTINGS_ROUTE);
     expect(items.find((i) => i.id === "nav-settings")).toMatchObject({
-      label: "打开设置",
+      label: "前往 设置",
       keys: "Ctrl ,",
     });
     // regression (2026-09-28): 语音模型, AI 模型 and 反馈 are pages, each with its own entry.
@@ -50,17 +61,44 @@ describe("buildCommands", () => {
     expect(d.navigate).toHaveBeenCalledWith(AI_ROUTE);
     expect(d.navigate).toHaveBeenCalledWith({ name: "feedback" });
     expect(items.find((i) => i.id === "nav-engines")).toMatchObject({
-      label: "打开语音模型",
+      label: "前往 语音模型",
       icon: "wave",
     });
     expect(items.find((i) => i.id === "nav-ai")).toMatchObject({
-      label: "打开 AI 模型",
-      icon: "wand",
+      label: "前往 AI 模型",
+      icon: "sparkles",
     });
     expect(items.find((i) => i.id === "nav-feedback")).toMatchObject({
-      label: "打开反馈",
+      label: "前往 反馈",
       icon: "chat",
     });
+    // Every page of the sidebar is here, under the sidebar's own name and glyph.
+    for (const [id, label, icon] of [
+      ["nav-home", "前往 首页", "home"],
+      ["nav-history", "前往 历史记录", "history"],
+      ["nav-dictionary", "前往 词典", "book"],
+      ["nav-rules", "前往 规则", "sliders"],
+      ["nav-devices", "前往 手机", "phone"],
+    ])
+      expect(items.find((i) => i.id === id)).toMatchObject({ label, icon });
+    expect(d.navigate).toHaveBeenCalledWith({ name: "home" });
+    expect(d.navigate).toHaveBeenCalledWith({ name: "dictionary" });
+    expect(d.navigate).toHaveBeenCalledWith({ name: "rules" });
+    expect(d.navigate).toHaveBeenCalledWith({ name: "onboarding", step: 1 });
+    expect(items.find((i) => i.id === "onboarding")).toMatchObject({ label: "设置向导" });
+    // What the title bar and 关于 do, and the guide.
+    expect(d.checkUpdate).toHaveBeenCalledTimes(1);
+    expect(d.toggleSidebar).toHaveBeenCalledTimes(1);
+    expect(d.openGuide).toHaveBeenCalledTimes(1);
+    expect(items.find((i) => i.id === "sidebar")).toMatchObject({
+      label: "隐藏侧栏",
+      keys: "Ctrl B",
+    });
+    expect(
+      buildCommands(deps({ sidebarHidden: true })).find((i) => i.id === "sidebar")?.label,
+    ).toBe("显示侧栏");
+    // Deleting everything is never the first thing under the cursor.
+    expect(items[items.findIndex((i) => i.id === "nav-home") - 1]?.id).toBe("clear-history");
     expect(toast).toHaveBeenCalledTimes(THEME_IDS.length + 1);
     for (const [message] of toast.mock.calls) expect(message).toMatch(/^主题已切换/);
     expect(items.map((i) => i.group)).not.toContain("BRIDGE");
@@ -95,8 +133,10 @@ describe("buildCommands", () => {
     for (const item of items)
       expect(`${item.hint ?? ""} ${item.disabledHint ?? ""}`).not.toMatch(/第二阶段|尚未接入/);
     expect(d.toast).not.toHaveBeenCalled();
-    expect(items.find((i) => i.id === "theme-system")?.hint).toBe("系统：夜空 · 当前");
-    expect(items.find((i) => i.id === "theme-light")?.hint).toBeUndefined();
+    const themes = items.find((i) => i.id === "themes");
+    expect(themes?.hint).toBe("跟随系统");
+    expect(themes?.children?.find((i) => i.id === "theme-system")?.hint).toBe("系统：夜空 · 当前");
+    expect(themes?.children?.find((i) => i.id === "theme-light")?.hint).toBeUndefined();
     // While listening the entry becomes 停止听写; while processing it is disabled with a reason.
     const listening = buildCommands(
       deps({
@@ -143,15 +183,75 @@ describe("buildCommands in English", () => {
     const toast = vi.fn<(message: string) => void>();
     const d = deps({ toast, i18n: createTranslator("en"), systemDark: true });
     const items = buildCommands(d);
-    expect(items.slice(0, 4).map((i) => i.group)).toEqual(["Theme", "Theme", "Theme", "Theme"]);
-    expect(items.find((i) => i.id === "theme-glass")?.hint).toBe("current");
-    expect(items.find((i) => i.id === "theme-system")?.hint).toBe("System: Night Sky");
+    expect([...new Set(items.map((i) => i.group))]).toEqual(["Actions", "Go to", "Settings"]);
+    const inside = items.find((i) => i.id === "themes")?.children ?? [];
+    expect(inside.find((i) => i.id === "theme-glass")?.hint).toBe("current");
+    expect(inside.find((i) => i.id === "theme-system")?.hint).toBe("System: Night Sky");
     expect(items.find((i) => i.id === "dictate")?.label).toBe("Start dictating");
     expect(items.find((i) => i.id === "clear-history")?.hint).toMatch(/^\d+ entries$/);
-    for (const item of items) item.run();
+    for (const item of [...items, ...inside]) item.run();
     for (const [message] of toast.mock.calls) expect(message).toMatch(/^Theme switched/);
-    const text = items.flatMap((i) => [i.group, i.label, i.hint ?? "", i.disabledHint ?? ""]);
+    const text = [...items, ...inside].flatMap((i) => [
+      i.group,
+      i.label,
+      i.path ?? "",
+      i.keywords ?? "",
+      i.hint ?? "",
+      i.disabledHint ?? "",
+    ]);
     expect(text.filter((s) => /[一-鿿]/.test(s))).toEqual([]);
+  });
+});
+
+describe("historyCommands", () => {
+  const NOW = new Date(2026, 11, 23, 12).getTime();
+  const entries = Array.from({ length: 8 }, (_, i) => ({
+    ...(new MockBackend().peek().history_recent[0] ?? expect.fail("no entry")),
+    id: `00000000-0000-4000-8000-00000000000${i}`,
+    at_ms: NOW - i * 60_000,
+    text: `第 ${i} 条 helper`,
+  }));
+
+  it("regression: a word of two letters finds the takes it is in, the newest five, and leads to all of them", async () => {
+    // 「搜索」 in the sidebar found commands only: a word out of the history had no result.
+    const backend = new MockBackend({ now: () => NOW, history: entries });
+    const query = vi.spyOn(backend, "historyQuery");
+    const d = { ...deps(), backend, now: NOW };
+    expect(await historyCommands("h", d)).toEqual([]);
+    expect(query).not.toHaveBeenCalled();
+    const found = await historyCommands(" helper ", d);
+    expect(query).toHaveBeenCalledWith({ query: "helper", limit: 5 });
+    expect(found.map((i) => i.group)).toEqual(Array.from({ length: 6 }, () => "历史记录"));
+    expect(found[0]).toMatchObject({ label: "第 0 条 helper", hint: "12:00" });
+    found[0]?.run();
+    expect(d.navigate).toHaveBeenLastCalledWith({ name: "history", filter: entries[0]?.id });
+    expect(found[5]).toMatchObject({ label: "在历史记录中查看全部", hint: "8 条" });
+    found[5]?.run();
+    expect(d.navigate).toHaveBeenLastCalledWith({ name: "history", query: "helper" });
+    expect(await historyCommands("没有的词", d)).toEqual([]);
+  });
+
+  it("says when a take was in the interface's language", async () => {
+    const backend = new MockBackend({
+      now: () => NOW,
+      history: entries.map((e, i) => ({ ...e, at_ms: NOW - i * 86_400_000 })),
+    });
+    const d = { ...deps({ i18n: createTranslator("en") }), backend, now: NOW };
+    const hints = (await historyCommands("helper", d)).map((i) => i.hint);
+    expect(hints).toEqual([
+      "12:00",
+      "12-22 12:00",
+      "12-21 12:00",
+      "12-20 12:00",
+      "12-19 12:00",
+      "8 entries",
+    ]);
+  });
+
+  it("has nothing to say when the history cannot be read", async () => {
+    const backend = new MockBackend();
+    vi.spyOn(backend, "historyQuery").mockRejectedValue(new Error("locked"));
+    expect(await historyCommands("helper", { ...deps(), backend, now: NOW })).toEqual([]);
   });
 });
 

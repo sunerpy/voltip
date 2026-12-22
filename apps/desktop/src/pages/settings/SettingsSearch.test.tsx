@@ -239,8 +239,10 @@ describe("Settings · 搜索", () => {
     await screen.findByRole("heading", { name: "首页", level: 1 });
     await user.keyboard("{Control>}k{/Control}");
     const palette = screen.getByRole("dialog", { name: "命令菜单" });
-    // Nothing typed: the commands alone.
-    expect(within(palette).queryByText("设置", { selector: ".eyebrow" })).toBeNull();
+    // Nothing typed: the commands alone, among which the group 设置 has the themes and the guide.
+    expect(within(palette).queryByRole("option", { name: /写入方式/ })).toBeNull();
+    const group = within(palette).getByText("设置", { selector: ".eyebrow" }).closest("li");
+    expect(within(group ?? palette).getAllByRole("option")).toHaveLength(2);
     await user.keyboard("切换窗口");
     const hit = within(palette).getByRole("option", { name: /切换/ });
     expect(hit).toHaveTextContent("说话 › 写入方式");

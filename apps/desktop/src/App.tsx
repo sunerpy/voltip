@@ -138,7 +138,14 @@ function Page({
     case "home":
       return <Home />;
     case "history":
-      return <History initialFilter={route.filter} />;
+      // Opened again on something else (a search from the command menu), it starts over on that.
+      return (
+        <History
+          key={`${route.filter ?? ""} ${route.query ?? ""}`}
+          initialFilter={route.filter}
+          initialQuery={route.query}
+        />
+      );
     case "dictionary":
       return <Dictionary openSuggestions={route.view === "suggestions"} />;
     case "rules":

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { type CommandItem, CommandPalette, filterCommands } from "./CommandPalette";
 
@@ -123,6 +123,128 @@ describe("CommandPalette", () => {
     expect(screen.getByText("3 条结果")).toBeInTheDocument();
     await user.keyboard("{ArrowUp}{Enter}");
     expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  it("an item with a list of its own opens it in place, and Esc or an empty Backspace leads back", async () => {
+    const user = userEvent.setup();
+    const pick = vi.fn();
+    const onClose = vi.fn();
+    const onHighlight = vi.fn();
+    const themes: CommandItem = {
+      id: "themes",
+      group: "设置",
+      label: "更换主题…",
+      hint: "明亮",
+      run: vi.fn(),
+      children: [
+        {
+          id: "theme-light",
+          group: "主题",
+          label: "明亮",
+          swatch: "light",
+          hint: "当前",
+          run: vi.fn(),
+        },
+        { id: "theme-dark", group: "主题", label: "暗黑", swatch: "dark", run: pick },
+      ],
+    };
+    render(
+      <CommandPalette
+        open
+        items={[...items(), themes].slice(2)}
+        onClose={onClose}
+        onHighlight={onHighlight}
+      />,
+    );
+    const options = () => screen.getAllByRole("option").map((o) => o.id.slice("vt-cmd-".length));
+    // Folded, it takes one row, and names the choice made.
+    expect(options()).toEqual(["dictate", "clear", "settings", "themes"]);
+    expect(screen.getByRole("option", { name: /更换主题/ })).toHaveTextContent("明亮");
+    await user.click(screen.getByRole("option", { name: /更换主题/ }));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(options()).toEqual(["theme-light", "theme-dark"]);
+    expect(screen.getByRole("combobox")).toHaveFocus();
+    expect(screen.getByTestId("palette-inside")).toHaveTextContent("更换主题");
+    // Each with its own colours, and the one under the cursor is shown at once.
+    const dark = screen.getByRole("option", { name: "暗黑" });
+    expect(dark.querySelector("[data-theme='dark']")).not.toBeNull();
+    await user.keyboard("{ArrowDown}");
+    expect(onHighlight).toHaveBeenLastCalledWith(expect.objectContaining({ id: "theme-dark" }));
+    // Back, and in again from the keyboard; the cursor is where it was.
+    await user.keyboard("{Escape}");
+    expect(onClose).not.toHaveBeenCalled();
+    expect(options()).toHaveLength(4);
+    expect(screen.getByRole("option", { name: /更换主题/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await user.keyboard("{Enter}{Backspace}");
+    expect(options()).toHaveLength(4);
+    await user.keyboard("{Enter}");
+    await user.type(screen.getByRole("combobox"), "暗");
+    expect(options()).toEqual(["theme-dark"]);
+    await user.keyboard("{Enter}");
+    expect(pick).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("a word finds an item by its other names and what is inside a list, without listing all of it", () => {
+    const list: CommandItem[] = [
+      { id: "guide", group: "动作", label: "使用教程", keywords: "帮助 help", run: vi.fn() },
+      {
+        id: "themes",
+        group: "设置",
+        label: "更换主题…",
+        run: vi.fn(),
+        children: [
+          { id: "theme-dark", group: "主题", label: "暗黑", path: "主题 › 暗黑", run: vi.fn() },
+        ],
+      },
+    ];
+    expect(filterCommands(list, "帮助").map((i) => i.id)).toEqual(["guide"]);
+    expect(filterCommands(list, "主题").map((i) => i.id)).toEqual(["themes"]);
+    // Outside its list a theme says what it is, among the items of the one that holds it.
+    expect(filterCommands(list, "暗黑")).toMatchObject([
+      { id: "theme-dark", label: "主题 › 暗黑", group: "设置" },
+    ]);
+  });
+
+  it("adds what a slower search finds when it arrives, and never what an older word found", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
+      const answers = new Map<string, (found: CommandItem[]) => void>();
+      const searchLater = vi.fn(
+        (query: string) =>
+          new Promise<CommandItem[]>((resolve) => {
+            answers.set(query, resolve);
+          }),
+      );
+      const found = (id: string): CommandItem => ({
+        id,
+        group: "历史记录",
+        label: id,
+        run: vi.fn(),
+      });
+      render(<CommandPalette open items={items()} searchLater={searchLater} onClose={vi.fn()} />);
+      const input = screen.getByRole("combobox");
+      await user.type(input, "he");
+      await act(() => vi.advanceTimersByTimeAsync(300));
+      await user.type(input, "lp");
+      await act(() => vi.advanceTimersByTimeAsync(300));
+      // One question per pause, and the later answer stands whichever comes first.
+      expect(searchLater.mock.calls.map(([query]) => query)).toEqual(["he", "help"]);
+      await act(async () => {
+        answers.get("help")?.([found("new")]);
+        answers.get("he")?.([found("old")]);
+        await Promise.resolve();
+      });
+      expect(screen.getAllByRole("option").map((o) => o.id)).toEqual(["vt-cmd-new"]);
+      await user.clear(input);
+      expect(screen.queryByRole("option", { name: "new" })).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("an input method that is still composing keeps its arrows, its Enter and its Esc", () => {

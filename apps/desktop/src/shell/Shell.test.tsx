@@ -1,6 +1,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MOCK_ASR_MS, MOCK_REFINE_MS, sampleDevices } from "@voltip/shared/mock";
+import { defaultEngineSettings } from "@voltip/shared";
 import { MockBackend } from "../test/mock";
 import { TITLE_BAR_SEARCH_LABEL, TRAFFIC_LIGHTS_BRAND_INSET } from "@voltip/ui";
 import { renderApp } from "../test/render";
@@ -121,6 +122,74 @@ describe("Shell", () => {
     expect(screen.queryByRole("dialog", { name: "反馈" })).toBeNull();
   });
 
+  it("regression: the foot of the sidebar says 反馈 and 设置 by name, and one button alone makes the sidebar narrower", async () => {
+    // Three icons without a word stood there, and a second arrow by the name hid the whole sidebar.
+    renderApp();
+    await screen.findByRole("heading", { name: "首页", level: 1 });
+    const nav = screen.getByRole("navigation", { name: "主导航" });
+    const footer = within(nav).getByTestId("sidebar-footer");
+    expect(within(footer).getByRole("button", { name: "反馈" })).toHaveTextContent("反馈");
+    expect(within(footer).getByRole("button", { name: "设置" })).toHaveTextContent("设置");
+    expect(within(footer).getByTestId("theme-switch")).toBeInTheDocument();
+    expect(within(footer).getByRole("button", { name: "收起为图标栏" })).toBeInTheDocument();
+    expect(within(footer).getAllByRole("button")).toHaveLength(4);
+    expect(within(nav).queryByRole("button", { name: /^隐藏侧栏/ })).toBeNull();
+    expect(within(nav).queryByTestId("sidebar-controls")).toBeNull();
+  });
+
+  it("regression: the lamp by the name shows only while no take can be recognised, and says why", async () => {
+    // It was green, and said nothing, while the service had no key.
+    const { unmount } = renderApp();
+    await screen.findByRole("heading", { name: "首页", level: 1 });
+    await screen.findByText(/^可以开始听写/);
+    const brand = () => screen.getByTestId("sidebar-brand");
+    expect(brand().querySelector("[data-tone]")).toBeNull();
+    unmount();
+    renderApp({
+      mock: { settings: { engines: { ...defaultEngineSettings(), asr_provider: "groq" } } },
+    });
+    const lamp = await within(await screen.findByTestId("sidebar-brand")).findByRole("img", {
+      name: "还不能开始听写 · 缺少密钥",
+    });
+    expect(lamp).toHaveAttribute("data-tone", "warn");
+    expect(lamp.closest("[title]")).toHaveAttribute("title", "还不能开始听写 · 缺少密钥");
+  });
+
+  it("regression: a new version waits in the sidebar and takes no row over the page; with the sidebar hidden the title bar has it", async () => {
+    // It was a line of its own over the home page, which moved down and began to scroll.
+    const user = userEvent.setup();
+    const { backend } = renderApp();
+    await screen.findByRole("heading", { name: "首页", level: 1 });
+    const nav = screen.getByRole("navigation", { name: "主导航" });
+    act(() => {
+      backend.simulateUpdate({ state: "available", version: "0.4.0", current: "0.3.3" });
+    });
+    const entry = within(nav).getByTestId("update-badge");
+    expect(entry).toHaveTextContent("更新到 0.4.0");
+    expect(within(screen.getByTestId("title-bar")).queryByTestId("update-badge")).toBeNull();
+    act(() => {
+      backend.simulateUpdate({ state: "downloading", version: "0.4.0", received: 42, total: 100 });
+    });
+    expect(within(nav).getByTestId("update-badge")).toHaveTextContent("正在下载 42%");
+    // The rail has room for the glyph and a dot; the name keeps the words.
+    await user.click(screen.getByTestId("sidebar-collapse"));
+    const small = within(nav).getByRole("button", { name: "正在下载 42%" });
+    expect(small).toHaveTextContent(/^$/);
+    expect(small.querySelector("[data-tone='accent']")).not.toBeNull();
+    await user.click(screen.getByTestId("sidebar-collapse"));
+    act(() => {
+      backend.simulateUpdate({ state: "ready", version: "0.4.0" });
+    });
+    expect(within(nav).getByTestId("update-badge")).toHaveTextContent("重启以更新");
+    await user.keyboard("{Control>}b{/Control}");
+    expect(
+      within(screen.getByTestId("title-bar")).getByRole("button", { name: "重启以更新" }),
+    ).toBeInTheDocument();
+    // The room of the scroll bar is always kept, so a page that begins to scroll does not jump.
+    expect(screen.getByRole("main")).toHaveClass("[scrollbar-gutter:stable]");
+    window.localStorage.removeItem("voltip.sidebar");
+  });
+
   it("regression: the sidebar collapses to an icon rail and back, and the choice survives a restart", async () => {
     const user = userEvent.setup();
     window.localStorage.removeItem("voltip.sidebar");
@@ -174,7 +243,9 @@ describe("Shell", () => {
     window.localStorage.removeItem("voltip.sidebar");
     renderApp();
     await screen.findByRole("heading", { name: "首页", level: 1 });
-    await user.click(screen.getByRole("button", { name: /^隐藏侧栏/ }));
+    // From the command menu; Ctrl B does the same.
+    await user.keyboard("{Control>}k{/Control}");
+    await user.click(await screen.findByRole("option", { name: /^隐藏侧栏/ }));
     expect(screen.queryByRole("navigation", { name: "主导航" })).toBeNull();
     // The pointer reaches the edge strip: the sidebar floats over the page.
     await user.hover(screen.getByTestId("sidebar-edge"));
@@ -236,7 +307,7 @@ describe("Shell", () => {
       within(footer)
         .getAllByRole("button")
         .map((b) => b.getAttribute("aria-label")),
-    ).toEqual(["设置", "反馈", "主题 · 澄空", "收起为图标栏"]);
+    ).toEqual(["反馈", "设置", "主题 · 澄空", "收起为图标栏"]);
     const open = async () => {
       await user.click(within(footer).getByTestId("theme-switch"));
       return within(footer).getByRole("menu", { name: "主题" });
@@ -416,6 +487,25 @@ describe("Shell", () => {
     // The preview ends: following a light system paints 澄空.
     await waitFor(() => {
       expect(document.documentElement.dataset.theme).toBe("glass");
+    });
+  });
+
+  it("regression: a word out of the history is found from the search field, and leads to the entry or to all of them", async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByRole("heading", { name: "首页", level: 1 });
+    await user.click(screen.getByTestId("sidebar-search"));
+    await user.type(paletteInput(), "helper");
+    const all = await screen.findByRole("option", { name: /^在历史记录中查看全部/ });
+    await user.click(all);
+    expect(await screen.findByRole("heading", { name: "历史记录", level: 1 })).toBeInTheDocument();
+    expect(await screen.findByRole("textbox", { name: "搜索历史" })).toHaveValue("helper");
+    // From the page itself too: another word takes the place of the first.
+    await user.keyboard("{Control>}k{/Control}");
+    await user.type(paletteInput(), "latency");
+    await user.click(await screen.findByRole("option", { name: /^在历史记录中查看全部/ }));
+    await waitFor(() => {
+      expect(screen.getByRole("textbox", { name: "搜索历史" })).toHaveValue("latency");
     });
   });
 

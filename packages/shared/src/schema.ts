@@ -462,6 +462,7 @@ export type ProjectLink = z.infer<typeof projectLinkSchema>;
 /** Pages of the user guide the shell opens (`voltip_core::ui::GuidePage`), in the language the
  *  webview names. */
 export const GUIDE_PAGES = [
+  "start",
   "service",
   "privacy",
   "mcp",

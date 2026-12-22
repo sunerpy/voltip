@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { cx } from "../cx";
 import { useT } from "../i18n/I18nProvider";
 import { Logo } from "./Logo";
@@ -49,18 +49,21 @@ export const TRAFFIC_LIGHTS_BRAND_INSET = "pl-[72px]";
 /** The collapsed rail on macOS holds the lights with 16 px on either side. */
 export const SIDEBAR_RAIL_WIDTH_TRAFFIC_LIGHTS = 84;
 
-/** One 40 px sidebar row, shared by the nav items so their glyphs and labels line up. */
+/** One 40 px sidebar row, shared by the nav items so their glyphs and labels line up; 34 px where
+ *  the sidebar is too low for all of them. */
 export const SIDEBAR_ROW_CLASS =
-  "flex h-nav w-full items-center rounded-row text-body font-medium transition-colors";
+  "flex h-nav w-full items-center rounded-row text-body font-medium transition-colors [@container_sidebar_(max-height:37rem)]:h-[2.45rem]";
 /** An expanded row: the glyph 12 px from the edge, the label 12 px after the 18 px glyph. */
 export const SIDEBAR_ROW_EXPANDED_CLASS = "gap-3 px-3";
 /** The icon buttons of the footer (反馈, the theme menu, 收起): 30 px squares, in px so that 设置
  *  beside them keeps the room for its name at the largest 字号. */
 export const SIDEBAR_FOOTER_BUTTON_CLASS =
   "flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-control text-fg-muted transition-colors hover:bg-inset hover:text-fg disabled:cursor-not-allowed disabled:opacity-40";
-/** What the rail's footer leaves out in a low window (反馈 and the theme are in 设置 and in the
- *  command menu too): shown from this height of the sidebar, a container query on its `nav`. */
+/** What the footer leaves out in a low window (反馈 and the theme are in 设置 and in the command
+ *  menu too): shown from these heights of the sidebar, container queries on its `nav`. The rail
+ *  stacks its footer, so it runs out of room first. */
 export const SIDEBAR_RAIL_TALL_ONLY = "hidden [@container_sidebar_(min-height:44rem)]:flex";
+export const SIDEBAR_TALL_ONLY = "hidden [@container_sidebar_(min-height:39rem)]:flex";
 
 export interface SidebarProps {
   groups: readonly SidebarGroup[];
@@ -68,24 +71,30 @@ export interface SidebarProps {
   onNavigate: (id: string) => void;
   /** Items greyed out (onboarding keeps only the home item live). */
   disabledIds?: readonly string[];
-  /** Brand lamp: green when the core is ready. */
-  statusTone?: LampTone;
+  /** Why no take can be recognised now: an amber lamp by the name says it. Nothing is shown while
+   *  all is well. */
+  problem?: string | undefined;
   /** The icon rail: glyphs only; every entry keeps its label as its name and tooltip. */
   collapsed?: boolean;
   /** Opens the command menu: a search field under the brand row, a square button in the rail. */
   onSearch?: () => void;
-  /** Layout controls (hide, pin): in the brand row, or at the end of the footer in the rail. */
+  /** Layout controls (the preview's pin): in the brand row, or at the end of the footer in the
+   *  rail. */
   controls?: ReactNode;
   /** A card over the footer for something to act on (an update the relay asks for); the rail
    *  leaves it out. */
   status?: ReactNode;
-  /** Between the status card and the footer, in both layouts (today's usage, docs/dictation.md
+  /** Over the usage, in both layouts: a new version. */
+  update?: ReactNode;
+  /** Between the update and the footer, in both layouts (today's usage, docs/dictation.md
    *  §27); it follows `collapsed` itself. The panel is a size container named `sidebar`, so the
    *  card can show a shorter form when the window is low. */
   usage?: ReactNode;
   /** The last row, under a rule: 设置 by name ({@link SidebarEntry}'s form of
    *  {@link SidebarButton}) and the icon buttons; stacked in the rail. */
   footer?: ReactNode;
+  /** The row over `footer`, under the same rule: 反馈. */
+  aside?: ReactNode;
   /** Drawn over the page (the edge preview of a hidden sidebar): the window shadow. */
   floating?: boolean;
   brand?: string;
@@ -136,7 +145,11 @@ export function SidebarEntry({
   "data-testid": testId,
 }: SidebarEntryProps) {
   const glyph = (
-    <Icon name={icon} size={18} className={current ? "text-accent-text" : "text-fg-muted"} />
+    <Icon
+      name={icon}
+      size={18}
+      className={cx("shrink-0", current ? "text-accent-text" : "text-fg-muted")}
+    />
   );
   const mark: LampTone | undefined = attention === undefined ? state?.tone : "warn";
   return (
@@ -165,8 +178,12 @@ export function SidebarEntry({
       )}
       {!collapsed && (
         <>
+          {/* The state is the one cut short: a page keeps its whole name. */}
           <span
-            className={cx("min-w-0 flex-1 truncate text-left", state !== undefined && "shrink-0")}>
+            className={cx(
+              "truncate text-left",
+              state === undefined ? "min-w-0 flex-1" : "max-w-full flex-auto shrink-0",
+            )}>
             {label}
           </span>
           {attention !== undefined && <Lamp tone="warn" size={6} label={attention} />}
@@ -230,7 +247,7 @@ export function SidebarButton({
       data-testid={testId}
       className={cx(
         named
-          ? "flex h-control min-w-0 flex-1 items-center gap-2 rounded-control px-2 text-body font-medium text-fg-muted transition-colors hover:bg-inset hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
+          ? "flex h-control min-w-0 flex-1 items-center gap-3 rounded-control px-3 text-body font-medium text-fg-muted transition-colors hover:bg-inset hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
           : SIDEBAR_FOOTER_BUTTON_CLASS,
         className,
       )}>
@@ -240,21 +257,48 @@ export function SidebarButton({
   );
 }
 
+/** Whether there is more of `list` under its lower edge. */
+function useMoreBelow(list: RefObject<HTMLElement | null>): boolean {
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    const el = list.current;
+    if (el === null) return undefined;
+    const measure = () => {
+      setMore(el.scrollHeight - el.clientHeight - el.scrollTop > 1);
+    };
+    measure();
+    el.addEventListener("scroll", measure, { passive: true });
+    const observer =
+      typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure);
+    observer?.observe(el);
+    for (const child of el.children) observer?.observe(child);
+    return () => {
+      el.removeEventListener("scroll", measure);
+      observer?.disconnect();
+    };
+  }, [list]);
+  return more;
+}
+
 /** The nav panel, floating 16 px from the window's edges: a brand row (part of the window's drag
  *  area), the search field, the grouped 40 px items, then at the bottom an optional status card,
- *  the day's usage and the footer. 232 px wide, or the 72 px icon rail when `collapsed`. */
+ *  a new version, the day's usage and the footer. 232 px wide, or the 72 px icon rail when
+ *  `collapsed`. In a low window the usage goes first, then the rows stand closer, and a list that
+ *  is still cut fades out at its lower edge. */
 export function Sidebar({
   groups,
   activeId,
   onNavigate,
   disabledIds = [],
-  statusTone = "ok",
+  problem,
   collapsed = false,
   onSearch,
   controls,
   status,
+  update,
   usage,
   footer,
+  aside,
   floating = false,
   brand = "Voltip",
   trafficLights = false,
@@ -263,6 +307,14 @@ export function Sidebar({
   const t = useT();
   const rail = trafficLights ? SIDEBAR_RAIL_WIDTH_TRAFFIC_LIGHTS : SIDEBAR_RAIL_WIDTH;
   const width = collapsed ? rail : SIDEBAR_WIDTH;
+  const list = useRef<HTMLDivElement>(null);
+  const more = useMoreBelow(list);
+  const lamp = (place: string) =>
+    problem !== undefined && (
+      <span title={problem} className={cx("inline-flex p-1", place)}>
+        <Lamp tone="warn" size={8} label={problem} />
+      </span>
+    );
   return (
     <nav
       aria-label={t("ui.sidebar.nav")}
@@ -291,11 +343,16 @@ export function Sidebar({
               : "px-2",
           collapsed && trafficLights && "invisible",
         )}>
-        {!trafficLights && <Logo size={28} className="shrink-0" />}
+        {!trafficLights && (
+          <span className="relative inline-flex shrink-0">
+            <Logo size={28} />
+            {collapsed && lamp("absolute -top-2 -right-2")}
+          </span>
+        )}
         {!collapsed && (
           <>
             <span className="text-section font-semibold text-fg">{brand}</span>
-            <Lamp tone={statusTone} size={6} label={t("ui.sidebar.coreStatus")} />
+            {lamp("-ml-1")}
             {controls !== undefined && (
               <div
                 role="group"
@@ -328,15 +385,20 @@ export function Sidebar({
           )}
         </button>
       )}
-      {/* The rail has no room for a scroll bar beside its icons: in a low window it scrolls bare. */}
+      {/* The rail has no room for a scroll bar beside its icons: there the fade alone says that
+          there is more. */}
       <div
+        ref={list}
+        data-testid="sidebar-nav"
+        data-more={more || undefined}
         className={cx(
-          "mt-3 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto",
+          "mt-3 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto [@container_sidebar_(max-height:37rem)]:gap-2",
           collapsed && "[scrollbar-width:none]",
+          more && "[mask-image:linear-gradient(to_bottom,#000_calc(100%-16px),transparent)]",
         )}>
         {groups.map((g) => (
           <div key={g.title} role="group" aria-label={g.title}>
-            <ul className="flex flex-col gap-1">
+            <ul className="flex flex-col gap-1 [@container_sidebar_(max-height:37rem)]:gap-0.5">
               {g.items.map((item) => (
                 <li key={item.id}>
                   <SidebarEntry
@@ -370,14 +432,24 @@ export function Sidebar({
           {status}
         </div>
       )}
+      {update !== undefined && (
+        <div data-testid="sidebar-update-slot" className="mt-3 empty:hidden">
+          {update}
+        </div>
+      )}
       {usage !== undefined && <div data-testid="sidebar-usage">{usage}</div>}
       {footer !== undefined && (
         <div
           data-testid="sidebar-footer"
           className={cx(
             "mt-3 flex border-t border-line pt-2.5",
-            collapsed ? "flex-col items-center gap-1" : "items-center gap-0.5",
+            collapsed ? "flex-col items-center gap-1" : "flex-wrap items-center gap-0.5",
           )}>
+          {aside !== undefined && (
+            <div className={cx("flex", collapsed ? "flex-col items-center" : "w-full")}>
+              {aside}
+            </div>
+          )}
           {footer}
           {collapsed && controls !== undefined && (
             <div

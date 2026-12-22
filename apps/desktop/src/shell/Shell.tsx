@@ -21,7 +21,7 @@ import {
 } from "@voltip/ui";
 import { type ReactNode, useCallback, useEffect, useMemo } from "react";
 import { useAppearance } from "../app/appearance";
-import { buildCommands, settingCommands } from "../app/commands";
+import { buildCommands, historyCommands, settingCommands } from "../app/commands";
 import { SETTINGS_ROUTE, isDialogRoute, useRouter } from "../app/router";
 import { copyWithToast, useShell } from "../app/shell-context";
 import { type TrayRequest, type TrayRequestSource, useTrayRequests } from "../app/tray-requests";
@@ -35,7 +35,9 @@ import {
   PolishModelMenu,
   SpeechModelMenu,
 } from "../features/switchers/SwitcherMenus";
-import { UpdateBadge } from "../features/update/UpdateDialog";
+import { UpdateBadge } from "../features/update/UpdateEntry";
+import { useUpdateAction } from "../features/update/useUpdateAction";
+import { errorText } from "../features/vocabulary/vocabulary";
 import { pageMeta } from "./page-meta";
 import { ShellOverlays } from "./ShellOverlays";
 import { RevealSidebarButton, ShellSidebar } from "./ShellSidebar";
@@ -206,6 +208,16 @@ export function Shell({
     });
   }, [shell, historyCount, backend, t]);
 
+  const { open: checkUpdate } = useUpdateAction();
+  const { toggleHidden } = sidebar;
+  const sidebarHidden = sidebar.layout.hidden;
+  const { locale } = i18n;
+  const openGuide = useCallback(() => {
+    backend.guideOpen("start", locale).catch((e: unknown) => {
+      shell.toast({ message: errorText(e), duration: 5000 });
+    });
+  }, [backend, locale, shell]);
+
   const commands = useMemo(
     () =>
       buildCommands({
@@ -218,6 +230,10 @@ export function Shell({
         dictate: dictation.toggle,
         copyLast,
         clearHistory,
+        checkUpdate,
+        toggleSidebar: toggleHidden,
+        sidebarHidden,
+        openGuide,
         i18n,
       }),
     [
@@ -230,6 +246,10 @@ export function Shell({
       dictation.toggle,
       copyLast,
       clearHistory,
+      checkUpdate,
+      toggleHidden,
+      sidebarHidden,
+      openGuide,
       i18n,
     ],
   );
@@ -237,6 +257,11 @@ export function Shell({
   const searchCommands = useCallback(
     (query: string) => settingCommands(query, { state, i18n, navigate }),
     [state, i18n, navigate],
+  );
+
+  const searchHistory = useCallback(
+    (query: string) => historyCommands(query, { backend, i18n, navigate, now: Date.now() }),
+    [backend, i18n, navigate],
   );
 
   useEffect(() => {
@@ -300,17 +325,8 @@ export function Shell({
   const onboarding = route.name === "onboarding";
   // Under a dialog the page beneath keeps its header.
   const home = (isDialogRoute(route) ? background : route).name === "home";
-  const updating =
-    state.update.state === "available" ||
-    state.update.state === "downloading" ||
-    state.update.state === "ready";
-  const updateBadge = updating ? (
-    <UpdateBadge
-      onOpen={() => {
-        shell.setUpdateOpen(true);
-      }}
-    />
-  ) : undefined;
+  // A new version is in the sidebar, and here only while that is hidden.
+  const updateBadge = sidebar.layout.hidden ? <UpdateBadge /> : undefined;
   // The overlay showcase is a chrome-less spec sheet of the pill.
   const sheet = route.name === "overlay";
   const pickTheme = useCallback(
@@ -400,12 +416,14 @@ export function Shell({
             }
           />
         )}
-        <main className="min-h-0 flex-1 overflow-auto">{children}</main>
+        {/* The scroll bar's room is always kept: a page that grows past the window does not jump. */}
+        <main className="min-h-0 flex-1 overflow-auto [scrollbar-gutter:stable]">{children}</main>
       </div>
       <CommandPalette
         open={shell.paletteOpen}
         items={commands}
         search={searchCommands}
+        searchLater={searchHistory}
         onClose={closePalette}
         onHighlight={(item) => {
           if (item?.id.startsWith("theme-") && item.id !== "theme-system") {

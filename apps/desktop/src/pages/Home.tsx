@@ -240,7 +240,8 @@ export function Home() {
   return (
     <div
       ref={page}
-      className="@container mx-auto flex w-full max-w-[1600px] flex-col gap-4 p-6 pt-0 pb-4"
+      // The shell keeps the scroll bar's room on the right.
+      className="@container mx-auto flex w-full max-w-[1600px] flex-col gap-4 p-6 pt-0 pr-3.5 pb-4"
       data-testid="page-home">
       <HomeNotices
         permissions={permissions.blocking.filter((p) => !(refused && p === "microphone"))}

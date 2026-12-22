@@ -102,20 +102,20 @@ describe("UpdateDialog", () => {
     vi.useRealTimers();
   });
 
-  it("regression: a new version shows on the title bar and opens a dialog with its notes, the download's speed and the restart", async () => {
+  it("regression: a new version shows in the sidebar and opens a dialog with its notes, the download's speed and the restart", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const core = backend();
     renderApp({ backend: core });
     const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
     await screen.findByRole("heading", { name: "首页", level: 1 });
     expect(screen.queryByTestId("update-badge")).toBeNull();
-    // A check finds the new version: the title bar says so.
+    // A check finds the new version: the sidebar says so.
     await act(async () => {
       await core.invoke("update_check");
       vi.advanceTimersByTime(MOCK_UPDATE_CHECK_MS);
     });
     const badge = await screen.findByTestId("update-badge");
-    expect(badge).toHaveTextContent(`新版本 ${MOCK_AVAILABLE_VERSION}`);
+    expect(badge).toHaveTextContent(`更新到 ${MOCK_AVAILABLE_VERSION}`);
     await user.click(badge);
     const dialog = screen.getByRole("dialog", { name: `发现新版本 ${MOCK_AVAILABLE_VERSION}` });
     expect(within(dialog).getByTestId("update-current")).toHaveTextContent("当前 0.0.1");
@@ -133,7 +133,7 @@ describe("UpdateDialog", () => {
     await waitFor(() => {
       expect(screen.getByTestId("update-dialog")).toHaveAttribute("data-state", "downloading");
     });
-    expect(screen.getByTestId("update-badge")).toHaveTextContent("下载中 33%");
+    expect(screen.getByTestId("update-badge")).toHaveTextContent("正在下载 33%");
     act(() => {
       vi.advanceTimersByTime(MOCK_UPDATE_TICK_MS * 3);
     });
@@ -181,12 +181,12 @@ describe("UpdateDialog", () => {
     expect(screen.getByTestId("update-eta")).toHaveTextContent(/^剩余约/);
     await user.click(screen.getByRole("button", { name: "后台下载" }));
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.getByTestId("update-badge")).toHaveTextContent("下载中 21%");
+    expect(screen.getByTestId("update-badge")).toHaveTextContent("正在下载 21%");
   });
 
-  it("regression: a downloaded update restarts from the title bar in one click", async () => {
+  it("regression: a downloaded update restarts from the sidebar in one click", async () => {
     // User request 2026-10-25: with auto-update on, the package arrives in the background; the
-    // title bar's 重启以更新 is the go-ahead, and the dialog shows the install, not a second question.
+    // sidebar's 重启以更新 is the go-ahead, and the dialog shows the install, not a second question.
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const core = backend();
     const invoke = vi.spyOn(core, "invoke");
@@ -209,7 +209,7 @@ describe("UpdateDialog", () => {
     expect(screen.queryByTestId("update-badge")).toBeNull();
   });
 
-  it("the title bar's other notes only open the dialog", async () => {
+  it("the sidebar's other notes only open the dialog", async () => {
     const core = backend();
     const invoke = vi.spyOn(core, "invoke");
     renderApp({ backend: core });

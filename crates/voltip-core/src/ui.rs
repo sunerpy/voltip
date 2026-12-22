@@ -316,6 +316,8 @@ pub const GUIDE_SITE: &str = "https://voltip.firlab.app";
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GuidePage {
+    /// 快速开始 (docs/site/guide/quick-start.md): the command menu's 使用教程.
+    Start,
     /// 本机服务 (docs/site/recognition/service.md; docs/dictation.md §23.6).
     Service,
     /// 隐私 (docs/site/privacy.md): the phone's 关于 links it, as Google Play asks of an app that
@@ -344,6 +346,7 @@ impl GuidePage {
     /// characters is not one every opener takes (macOS before 14 refuses it).
     pub fn url(self, locale: &str) -> String {
         let (en, zh) = match self {
+            Self::Start => ("guide/quick-start", "guide/quick-start"),
             Self::Service => ("recognition/service", "recognition/service"),
             Self::Privacy => ("privacy", "privacy"),
             Self::Mcp => ("recognition/mcp", "recognition/mcp"),
@@ -1010,6 +1013,9 @@ mod tests {
         assert_eq!(ProjectLink::Source.url(repo), repo);
         assert_eq!(ProjectLink::Feedback.url(&format!("{repo}/")), format!("{repo}/issues/new/choose"));
         assert_eq!(ProjectLink::Releases.url(repo), format!("{repo}/releases"));
+        assert_eq!(GuidePage::Start.url("zh-CN"), "https://voltip.firlab.app/zh/guide/quick-start");
+        assert_eq!(GuidePage::Start.url("en"), "https://voltip.firlab.app/guide/quick-start");
+        assert_eq!(serde_json::to_string(&GuidePage::Start).unwrap(), r#""start""#);
         assert_eq!(GuidePage::Service.url("zh-CN"), "https://voltip.firlab.app/zh/recognition/service");
         assert_eq!(GuidePage::Service.url("en"), "https://voltip.firlab.app/recognition/service");
         assert_eq!(GuidePage::Service.url("ZH-tw"), "https://voltip.firlab.app/zh/recognition/service");

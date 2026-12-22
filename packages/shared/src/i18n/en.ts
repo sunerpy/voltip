@@ -89,7 +89,6 @@ export const en: Messages = {
     toolbar: { searchPlaceholder: "Search or type a command…" },
     sidebar: {
       nav: "Main navigation",
-      coreStatus: "Status",
       layout: "Sidebar layout",
       collapse: "Collapse to icons",
       expand: "Expand the sidebar",
@@ -120,11 +119,15 @@ export const en: Messages = {
       page: "Page {n}",
     },
     palette: {
-      placeholder: "Type a command, page or setting…",
+      placeholder: "Search commands, pages, settings or history…",
       label: "Command menu",
       noMatch: "No matching command",
       tryHint: "Try theme / dictate / rules",
       footer: "↑↓ Select · ↵ Run · Tab Next group · Esc Close",
+      /** In the list an item opens (the themes). */
+      placeholderInside: "Filter by name…",
+      footerInside: "↑↓ select · ↵ run · Esc back",
+      back: "Back",
       results: { one: "{n} result", other: "{n} results" },
     },
     banner: {
@@ -3417,7 +3420,7 @@ export const en: Messages = {
       guideRun: "Open the guide",
       autoUpdate: "Automatic updates",
       autoUpdateHelp:
-        "Checks for updates 10 seconds after launch and every 4 hours while Voltip runs, and downloads a new version in the background; choose “Restart to update” in the title bar to install it. When off, Voltip goes online only when you press “Check for updates”.",
+        "Checks for updates 10 seconds after launch and every 4 hours while Voltip runs, and downloads a new version in the background; choose “Restart to update” in the sidebar to install it. When off, Voltip goes online only when you press “Check for updates”.",
       checkUpdate: "Check for updates",
       checking: "Checking…",
       installNow: "Update now",
@@ -4591,7 +4594,7 @@ export const en: Messages = {
     retry: "Retry",
     close: "Close",
     badge: {
-      available: "Version {version}",
+      available: "Update to {version}",
       downloading: "Downloading {progress}",
       ready: "Restart to update",
     },
@@ -4661,11 +4664,11 @@ export const en: Messages = {
     },
   },
   commands: {
-    group: { theme: "Theme", action: "Actions", nav: "Navigation" },
+    group: { theme: "Theme", action: "Actions", nav: "Go to" },
+    themes: "Change theme…",
     theme: "Theme › {theme}",
     current: "current",
     themeSwitched: "Theme switched: {theme}",
-    followSystem: "Theme › Follow system",
     systemHint: "System: {theme}",
     currentSuffix: " · current",
     followSystemToast: "Theme switched: follow system",
@@ -4680,13 +4683,18 @@ export const en: Messages = {
     historyEmpty: "History is empty",
     clearHistory: "Delete all history…",
     entriesHint: "{n} entries",
-    openHistory: "Open history",
-    openEngines: "Open speech models",
-    openAi: "Open AI models",
-    openFeedback: "Open feedback",
-    openDevices: "Open Phone",
-    openUsage: "Open Usage",
-    openSettings: "Open settings",
+    /** A page, and the other way to ask for it (never shown). */
+    goTo: "Go to {page}",
+    openPage: "Open {page}",
+    checkUpdate: "Check for updates",
+    guide: "User guide",
+    setupGuide: "Setup guide",
+    historyAll: "Show all in History",
+    /** Other words two of the entries answer to; never shown. */
+    keywords: {
+      update: "update upgrade new version",
+      guide: "help tutorial manual getting started docs",
+    },
   },
   app: {
     error: "Error · {message}",

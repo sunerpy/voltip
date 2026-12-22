@@ -88,7 +88,6 @@ export const zhTW: Messages = {
     toolbar: { searchPlaceholder: "搜尋或輸入命令…" },
     sidebar: {
       nav: "主要導覽",
-      coreStatus: "執行狀態",
       layout: "側欄配置",
       collapse: "收起為圖示列",
       expand: "展開側欄",
@@ -121,11 +120,15 @@ export const zhTW: Messages = {
       page: "第 {n} 頁",
     },
     palette: {
-      placeholder: "輸入命令、頁面或設定…",
+      placeholder: "搜尋命令、頁面、設定或歷史記錄…",
       label: "命令選單",
       noMatch: "找不到符合的命令",
       tryHint: "例如：主題 / 聽寫 / 規則",
       footer: "↑↓ 選擇 · ↵ 執行 · Tab 切換分組 · Esc 關閉",
+      /** In the list an item opens (the themes). */
+      placeholderInside: "輸入名稱篩選…",
+      footerInside: "↑↓ 選擇 · ↵ 執行 · Esc 返回",
+      back: "返回",
       results: { one: "{n} 條結果", other: "{n} 條結果" },
     },
     banner: {
@@ -3415,7 +3418,7 @@ export const zhTW: Messages = {
       guideRun: "開啟設定精靈",
       autoUpdate: "自動更新",
       autoUpdateHelp:
-        "啟動 10 秒後檢查更新，執行期間每 4 小時再檢查一次，有新版本就在背景下載；下載完成後，點選標題欄的「重新啟動以更新」即可完成安裝。關閉後，僅在點選「檢查更新」時聯網。",
+        "啟動 10 秒後檢查更新，執行期間每 4 小時再檢查一次，有新版本就在背景下載；下載完成後，點選側欄的「重新啟動以更新」即可完成安裝。關閉後，僅在點選「檢查更新」時聯網。",
       checkUpdate: "檢查更新",
       checking: "檢查中…",
       installNow: "立即更新",
@@ -4537,8 +4540,8 @@ export const zhTW: Messages = {
     retry: "重試",
     close: "關閉",
     badge: {
-      available: "新版本 {version}",
-      downloading: "下載中 {progress}",
+      available: "更新到 {version}",
+      downloading: "正在下載 {progress}",
       ready: "重新啟動以更新",
     },
     badgeTitle: "檢視更新",
@@ -4605,11 +4608,11 @@ export const zhTW: Messages = {
     },
   },
   commands: {
-    group: { theme: "主題", action: "動作", nav: "導航" },
+    group: { theme: "主題", action: "動作", nav: "前往" },
+    themes: "更換主題…",
     theme: "主題 › {theme}",
     current: "目前",
     themeSwitched: "主題已切換：{theme}",
-    followSystem: "主題 › 跟隨系統",
     systemHint: "系統：{theme}",
     currentSuffix: " · 目前",
     followSystemToast: "主題已切換：跟隨系統",
@@ -4624,13 +4627,15 @@ export const zhTW: Messages = {
     historyEmpty: "歷史紀錄為空",
     clearHistory: "刪除全部歷史…",
     entriesHint: "{n} 條",
-    openHistory: "開啟歷史紀錄",
-    openEngines: "開啟語音模型",
-    openAi: "開啟 AI 模型",
-    openFeedback: "開啟意見回饋",
-    openDevices: "開啟手機",
-    openUsage: "開啟用量",
-    openSettings: "開啟設定",
+    /** A page, and the other way to ask for it (never shown). */
+    goTo: "前往 {page}",
+    openPage: "開啟{page}",
+    checkUpdate: "檢查更新",
+    guide: "使用教學",
+    setupGuide: "設定精靈",
+    historyAll: "在歷史記錄中檢視全部",
+    /** Other words two of the entries answer to; never shown. */
+    keywords: { update: "更新 升級 新版本", guide: "說明 教學 入門 文件" },
   },
   app: {
     error: "出錯了 · {message}",
