@@ -10,6 +10,7 @@ import { modelDisplayName } from "./labels";
 import {
   type EngineIssue,
   type EngineStatus,
+  type MirrorProfile,
   type ProviderId,
   type Scene,
   type ServiceKind,
@@ -154,6 +155,19 @@ export function polishStatus(state: SceneSource & Pick<UiState, "engines">): Pol
   if (on) return { ...polishService(engines), ...scene };
   const { llm_provider: provider, refine_model: model } = engines;
   return { state: "off", ...(provider === undefined ? {} : { provider, model }), ...scene };
+}
+
+/** The AI polish of a computer as a phone shows it, from the settings it copied: whether the service
+ *  chosen there can run, not what a take there would do. A computer released before it sent
+ *  `refine_issue` leaves only a missing service to be seen. */
+export function mirrorPolishStatus(profile: MirrorProfile): PolishStatus {
+  const { llm_provider: provider, refine_model: model, refine_issue: issue } = profile;
+  const chosen = provider === undefined ? {} : { provider, model };
+  if (!profile.refine_enabled) return { state: "off", ...chosen };
+  if (issue === "builtin_retired") return { state: "builtin_retired", issue };
+  if (issue !== undefined || provider === undefined)
+    return { state: "unconfigured", ...chosen, ...(issue === undefined ? {} : { issue }) };
+  return { state: "ready", ...chosen };
 }
 
 /** Whether the pages offer 「配置 AI 服务」: something asks for the polish and nothing can run it.

@@ -32,8 +32,8 @@ const PROFILE_KEY: &str = "mirror_profile";
 /// [`PROFILE_FORMAT`] up when a later build reads more of them: the settings an older build kept
 /// are then fetched once more, although their tag has not changed.
 const PROFILE_FORMAT_KEY: &str = "mirror_profile_format";
-/// 2: the themes after 0.3.3.
-const PROFILE_FORMAT: &str = "2";
+/// 2: the themes after 0.3.3. 3: why the clean-up cannot run (`Profile::refine_issue`).
+const PROFILE_FORMAT: &str = "3";
 const SYNCED_AT_KEY: &str = "mirror_synced_at_ms";
 
 /// Where a copy stands.

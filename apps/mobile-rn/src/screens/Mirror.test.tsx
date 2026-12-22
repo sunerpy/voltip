@@ -1,7 +1,12 @@
 // A computer's copy on the phone (docs/dictation.md §20.8): 记录's chips switch to it, its rows open
 // read-only entries, and 设置 lists the computer's settings as the copy last received them.
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
-import { type HistoryEntry, MAX_PASTE_TEXT_CHARS, defaultSettings } from "@voltip/shared";
+import {
+  type HistoryEntry,
+  MAX_PASTE_TEXT_CHARS,
+  type MirrorProfile,
+  defaultSettings,
+} from "@voltip/shared";
 import { MockBackend, type MockMirror, mockMirrorProfile } from "@voltip/shared/mock";
 
 import { nth, openSettingsGroup, openSettingsRow, openTab, renderApp } from "../test/render";
@@ -406,6 +411,35 @@ describe("设置 › a computer's settings", () => {
     expect(page.getByText("待配置 · 仅识别")).toBeOnTheScreen();
     expect(page.queryByText("已开启")).toBeNull();
     expect(page.getByText("— · —")).toBeOnTheScreen();
+  });
+
+  // Groq chosen on the computer without a key: its own pages say 「缺少密钥」 and paste the text as
+  // recognised, while the phone said 「已开启」.
+  it("regression: a polish whose service has no key says so instead of 已开启", async () => {
+    const profile: MirrorProfile = {
+      ...mockMirrorProfile(),
+      refine_enabled: true,
+      llm_provider: "groq",
+      refine_issue: "key_missing",
+    };
+    await renderApp({ mock: { mirrors: [mirror([entry(1)], { profile })] } });
+    const page = within(await openSettings());
+    expect(page.getByText("待配置 · 仅识别")).toBeOnTheScreen();
+    expect(page.getByText("Groq：缺少密钥")).toBeOnTheScreen();
+    expect(page.queryByText("已开启")).toBeNull();
+  });
+
+  it("a polish the computer turned off is off, whatever its service lacks", async () => {
+    const profile: MirrorProfile = {
+      ...mockMirrorProfile(),
+      refine_enabled: false,
+      llm_provider: "groq",
+      refine_issue: "key_missing",
+    };
+    await renderApp({ mock: { mirrors: [mirror([entry(1)], { profile })] } });
+    const page = within(await openSettings());
+    expect(page.getByText("未开启")).toBeOnTheScreen();
+    expect(page.queryByText("Groq：缺少密钥")).toBeNull();
   });
 
   it("settings that cannot be read show as not received", async () => {

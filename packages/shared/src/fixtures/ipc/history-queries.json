@@ -194,6 +194,7 @@
       }
     ],
     "refine_enabled": true,
+    "refine_issue": "key_missing",
     "refine_model": "qwen/qwen3.8-27b",
     "rules": [
       {

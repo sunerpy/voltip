@@ -1986,6 +1986,7 @@ fn mirror_profile() -> voltip_core::sync::Profile {
         refine_enabled: true,
         llm_provider: Some(ProviderId::Builtin),
         refine_model: "qwen/qwen3.8-27b".into(),
+        refine_issue: Some(voltip_core::EngineIssue::KeyMissing),
         preset: PresetId::Custom(uuid(PRESET_ID)),
         presets: custom_presets(),
         dictionary: dictionary(),

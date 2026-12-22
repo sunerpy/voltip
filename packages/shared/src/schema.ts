@@ -3842,6 +3842,9 @@ export const mirrorProfileSchema = z.object({
   refine_enabled: z.boolean(),
   llm_provider: providerIdSchema.optional(),
   refine_model: z.string(),
+  /** Why the polish cannot run with the service chosen; absent while it can, and from a computer
+   *  released before the field. */
+  refine_issue: engineIssueSchema.optional(),
   preset: presetIdSchema,
   presets: z.array(customPresetSchema),
   dictionary: z.array(dictionaryEntrySchema),

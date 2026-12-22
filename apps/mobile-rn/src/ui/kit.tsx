@@ -683,20 +683,23 @@ export function SwitchRow({
   );
 }
 
-/** A read-only fact: its label left, the value right (and wrapping under it when long). */
+/** A read-only fact: its label left, the value right (and wrapping under it when long), and under
+ *  both a `note` on why it is so. */
 export function FactRow({
   label,
   value,
+  note,
   mono,
   selectable,
 }: {
   label: string;
   value: ReactNode;
+  note?: string | undefined;
   mono?: boolean;
   selectable?: boolean;
 }) {
   const theme = useAppTheme();
-  return (
+  const row = (
     <View style={styles.fact}>
       <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant, flexShrink: 0 }}>
         {label}
@@ -711,6 +714,15 @@ export function FactRow({
       ) : (
         <View style={styles.factValueBox}>{value}</View>
       )}
+    </View>
+  );
+  if (note === undefined) return row;
+  return (
+    <View>
+      {row}
+      <Text variant="bodySmall" style={[styles.factNote, { color: theme.colors.onSurfaceVariant }]}>
+        {note}
+      </Text>
     </View>
   );
 }
@@ -1041,6 +1053,8 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
   },
+  /** Close under the fact it explains. */
+  factNote: { paddingHorizontal: 16, paddingBottom: 12, marginTop: -8 },
   factValue: { flexShrink: 1, textAlign: "right" },
   factValueBox: { flexShrink: 1, alignItems: "flex-end" },
   stateLine: { flexDirection: "row", alignItems: "flex-start", gap: 8, flexShrink: 1 },

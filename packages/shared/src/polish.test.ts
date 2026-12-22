@@ -3,10 +3,11 @@
 // model that decide otherwise than the settings say.
 import { describe, expect, it } from "vitest";
 import { LOCALES, createTranslator } from "./i18n";
-import { MockBackend, type MockBackendOptions } from "./mock-backend";
+import { MockBackend, type MockBackendOptions, mockMirrorProfile } from "./mock-backend";
 import {
   aiServiceMissing,
   configuredPolishServices,
+  mirrorPolishStatus,
   polishGap,
   polishNeedsSetup,
   polishService,
@@ -402,5 +403,29 @@ describe("a scene and a fallback model that decide otherwise", () => {
     // Nothing to say while it runs.
     state.engines = desktop().engines;
     expect(serviceNote(state, "llm", zh)).toBeUndefined();
+  });
+});
+
+describe("mirrorPolishStatus", () => {
+  const groq = { ...mockMirrorProfile(), refine_enabled: true, llm_provider: "groq" as const };
+  const words = (profile: typeof groq) => polishStatusText(mirrorPolishStatus(profile), zh);
+
+  it("says what the computer's service lacks", () => {
+    expect(mirrorPolishStatus(groq).state).toBe("ready");
+    expect(words({ ...groq, refine_issue: "key_missing" })).toEqual({
+      label: "待配置 · 仅识别",
+      detail: "Groq：缺少密钥",
+    });
+    expect(words({ ...groq, refine_issue: "builtin_retired" }).detail).toMatch(/已停止提供/);
+    // Off is the user's choice, whatever the service lacks.
+    expect(
+      mirrorPolishStatus({ ...groq, refine_enabled: false, refine_issue: "key_missing" }).state,
+    ).toBe("off");
+  });
+
+  it("knows only a missing service of a computer that sends no reason", () => {
+    const { llm_provider: _, ...none } = groq;
+    expect(polishStatusText(mirrorPolishStatus(none), zh).detail).toMatch(/^尚未选择 AI 服务/);
+    expect(mirrorPolishStatus({ ...none, refine_enabled: false })).toEqual({ state: "off" });
   });
 });

@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use super::{MAX_BATCH_DELETES, MAX_BATCH_UPSERTS, MAX_BULK_BYTES, MAX_UPLOAD_RECORDS};
 use crate::dictation::{TakeKind, Via};
+use crate::engines::EngineIssue;
 use crate::history::{ChangeBatch, HistoryEntry, Outcome, SHORTENED_FIELD_CHARS};
 use crate::presets::{CustomPreset, PresetId};
 use crate::providers::ProviderId;
@@ -42,6 +43,10 @@ pub struct Profile {
     pub llm_provider: Option<ProviderId>,
     /// The clean-up model (at most 256 characters).
     pub refine_model: String,
+    /// Why the clean-up cannot run with the service chosen; absent while it can, and from a
+    /// computer released before the field.
+    #[serde(default, deserialize_with = "known_issue", skip_serializing_if = "Option::is_none")]
+    pub refine_issue: Option<EngineIssue>,
     /// The preset the clean-up runs with.
     pub preset: PresetId,
     /// Custom presets.
@@ -52,6 +57,13 @@ pub struct Profile {
     pub rules: Vec<ReplacementRule>,
     /// Scenes in matching order.
     pub scenes: Vec<Scene>,
+}
+
+/// A reason of a later version reads as "cannot run": one name this build does not know would make
+/// the whole settings unreadable.
+fn known_issue<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<EngineIssue>, D::Error> {
+    let name = Option::<String>::deserialize(deserializer)?;
+    Ok(name.map(|name| serde_json::from_value(serde_json::Value::String(name)).unwrap_or(EngineIssue::Unavailable)))
 }
 
 /// A scene as the phones get it: without the overrides a phone released before them cannot read
@@ -85,6 +97,7 @@ impl Profile {
             refine_enabled: engines.refine_enabled,
             llm_provider: engines.llm_provider,
             refine_model: name(&engines.refine_model),
+            refine_issue: engines.refine_issue,
             preset: settings.engines.refine_preset,
             presets: presets.to_vec(),
             dictionary: dictionary.to_vec(),
@@ -335,6 +348,7 @@ mod tests {
             refine_enabled: true,
             llm_provider: Some(ProviderId::Builtin),
             refine_model: wide(SHORTENED_FIELD_CHARS),
+            refine_issue: Some(EngineIssue::ModelNotInstalled),
             preset: PresetId::default(),
             presets: (0..MAX_PRESETS)
                 .map(|_| CustomPreset {
@@ -412,6 +426,33 @@ mod tests {
         let mut bytes = Vec::new();
         ciborium::into_writer(&profile, &mut bytes).unwrap();
         assert!(!bytes.windows(b"output_language".len()).any(|w| w == b"output_language"), "no new key on the wire");
+    }
+
+    /// Groq chosen without a key: the computer pastes the text as recognised, and a phone showed
+    /// 「已开启」, because the settings it received said nothing of what the service lacks.
+    #[test]
+    fn regression_the_settings_say_why_the_polish_cannot_run() {
+        let engines =
+            EngineStatus { refine_enabled: true, llm_provider: Some(ProviderId::Groq), refine_issue: Some(EngineIssue::KeyMissing), ..EngineStatus::default() };
+        let profile = Profile::new(&Settings::default(), &engines, &[], &[], &[], &[]);
+        assert_eq!(serde_json::to_value(&profile).unwrap()["refine_issue"], "key_missing");
+        let ready = Profile::new(&Settings::default(), &EngineStatus { refine_issue: None, ..engines }, &[], &[], &[], &[]);
+        assert_ne!(profile.tag(), ready.tag(), "a stored key sends the settings again");
+        assert!(serde_json::to_value(&ready).unwrap().get("refine_issue").is_none());
+    }
+
+    /// A reason of a later version leaves the settings readable: the phone says that the service
+    /// cannot run.
+    #[test]
+    fn a_reason_the_phone_does_not_know_keeps_the_settings_readable() {
+        let sent = largest_profile().without_lists();
+        let mut value = serde_json::to_value(&sent).unwrap();
+        value["refine_issue"] = "region_blocked".into();
+        let read: Profile = serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(read, Profile { refine_issue: Some(EngineIssue::Unavailable), ..sent.clone() });
+        // A computer released before the field sends none.
+        value.as_object_mut().unwrap().remove("refine_issue");
+        assert_eq!(serde_json::from_value::<Profile>(value).unwrap(), Profile { refine_issue: None, ..sent });
     }
 
     /// A theme of a later version: the phone shows the one sent next to it.
