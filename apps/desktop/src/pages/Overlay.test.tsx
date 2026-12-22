@@ -323,7 +323,7 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
             output_device: null,
             max_minutes: 120,
             echo_cancel: true,
-            ready_sound: false,
+            ready_sound: "off",
           },
         });
       });

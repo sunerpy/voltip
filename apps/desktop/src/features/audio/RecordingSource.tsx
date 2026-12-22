@@ -2,6 +2,7 @@ import {
   type AudioDevice,
   type AudioOutputs,
   RECORDING_SOURCES,
+  type ReadySound,
   type RecordingSettings,
   type RecordingSource,
   recordingSourceLabel,
@@ -30,8 +31,8 @@ export interface RecordingSourceState {
   setOutput: (device: string | null) => void;
   /** `mixed`: remove the microphone's echo of the computer's sound (docs/dictation.md §22.6). */
   setEchoCancel: (on: boolean) => void;
-  /** The 「可以说话」 sound of a microphone take (docs/dictation.md §30.3). */
-  setReadySound: (on: boolean) => void;
+  /** The 「可以说话」 sound mode of a microphone take (docs/dictation.md §30.3). */
+  setReadySound: (mode: ReadySound) => void;
 }
 
 export function useRecordingSource(loadOutputs = true): RecordingSourceState {
@@ -78,8 +79,8 @@ export function useRecordingSource(loadOutputs = true): RecordingSourceState {
     setEchoCancel: (on) => {
       set({ echo_cancel: on });
     },
-    setReadySound: (on) => {
-      set({ ready_sound: on });
+    setReadySound: (mode) => {
+      set({ ready_sound: mode });
     },
   };
 }

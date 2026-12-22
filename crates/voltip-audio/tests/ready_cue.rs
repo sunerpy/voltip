@@ -156,7 +156,7 @@ fn the_cue_is_heard_by_the_microphone_and_kept_out_of_the_take() {
     let _noise = play(&noise);
     let backend = CpalBackend::new();
     let (ready_tx, ready_rx) = mpsc::channel();
-    let config = RecorderConfig { ready_cue: true, ..RecorderConfig::default() };
+    let config = RecorderConfig { ready_cue: voltip_audio::ReadyCue::On, ..RecorderConfig::default() };
     let recorder = Recorder::start_with_ready(
         &backend,
         config,
@@ -230,7 +230,7 @@ fn the_cue_leaves_the_first_words_alone() {
         // How long after the first samples the cue run's sentence started; the run without the cue
         // starts as long after its own first samples.
         let mut offset = Duration::ZERO;
-        for cue in [true, false] {
+        for cue in [voltip_audio::ReadyCue::On, voltip_audio::ReadyCue::Off] {
             let (ready_tx, ready_rx) = mpsc::channel();
             let config = RecorderConfig { ready_cue: cue, ..RecorderConfig::default() };
             let recorder = Recorder::start_with_ready(
@@ -243,7 +243,7 @@ fn the_cue_leaves_the_first_words_alone() {
             )
             .unwrap();
             let first = ready_rx.recv_timeout(Duration::from_secs(10)).expect("first samples");
-            let start = if cue {
+            let start = if cue == voltip_audio::ReadyCue::On {
                 let window = wait_for(Duration::from_secs(5), || recorder.ready_cue_window()).expect("the tone started");
                 let start = window.1 + Duration::from_millis(150);
                 offset = start.saturating_duration_since(first);
@@ -256,7 +256,7 @@ fn the_cue_leaves_the_first_words_alone() {
             std::thread::sleep(wav_length(&wav) + Duration::from_millis(600));
             drop(player);
             let take = recorder.stop().unwrap();
-            let file = out.join(format!("{name}-{}.wav", if cue { "cue" } else { "plain" }));
+            let file = out.join(format!("{name}-{}.wav", if cue == voltip_audio::ReadyCue::On { "cue" } else { "plain" }));
             std::fs::write(&file, take.to_wav()).unwrap();
             eprintln!("{} {} ms", file.display(), take.duration_ms);
         }

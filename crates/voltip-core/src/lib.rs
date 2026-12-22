@@ -76,7 +76,7 @@ pub use scenes::{AppRef, BuiltinScene, ContextSharing, Scene, SceneDraft, SceneE
 pub use settings::{
     AudioCacheSettings, BackupSettings, DEFAULT_EXTRA_RECORDING_MS, DEFAULT_MAX_MINUTES, HOME_TOKEN_ENTRY, HistorySettings, HomeSettings, Locale,
     MAX_MINUTES_CHOICES, MIN_SERVE_PORT, OVERLAY_POSITION_MAX, OverlayPlacement, OverlayPosition, PROXY_PASSWORD_ENTRY, PhoneTalkMode, ProxyMode,
-    ProxySettings, RecordingSettings, RecordingSource, SETTINGS_FILE_NAME, ServeSettings, Settings, SettingsStore, ThemeId, load_home_token,
+    ProxySettings, ReadySound, RecordingSettings, RecordingSource, SETTINGS_FILE_NAME, ServeSettings, Settings, SettingsStore, ThemeId, load_home_token,
     load_proxy_password, peek_proxy_password, proxy_error, proxy_error_text,
 };
 pub use view::{DeviceConnection, DeviceView, RelayFailure, RelaySource, RelayStatus};

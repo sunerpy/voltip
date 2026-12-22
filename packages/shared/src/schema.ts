@@ -600,6 +600,11 @@ export const defaultBackupSettings = (): BackupSettings => ({ weekly: true, fold
 export const RECORDING_SOURCES = ["microphone", "system", "mixed"] as const;
 export const recordingSourceSchema = z.enum(RECORDING_SOURCES);
 export type RecordingSource = z.infer<typeof recordingSourceSchema>;
+/** How the 「可以说话」 cue runs on a microphone take (`voltip_core::ReadySound`,
+ *  docs/dictation.md §30.3): off, audible tone, or silent output keep-alive. */
+export const READY_SOUNDS = ["off", "on", "silent"] as const;
+export const readySoundSchema = z.enum(READY_SOUNDS);
+export type ReadySound = z.infer<typeof readySoundSchema>;
 /** `voltip_core::MAX_MINUTES_CHOICES`: the lengths a take may be limited to, in minutes. */
 export const MAX_MINUTES_CHOICES = [1, 2, 5, 10, 30, 60, 120] as const;
 /** `voltip_core::DEFAULT_MAX_MINUTES`. */
@@ -615,9 +620,9 @@ export const recordingSettingsSchema = z.object({
   /** `mixed`: the microphone's echo of the computer's sound is removed before the two are summed
    *  (docs/dictation.md §22.6); on by default. */
   echo_cancel: z.boolean().default(true),
-  /** A short tone when the microphone is ready, kept out of the recording (docs/dictation.md
-   *  §30.3); off by default, microphone takes only. */
-  ready_sound: z.boolean().default(false),
+  /** How the 「可以说话」 cue runs on a microphone take (docs/dictation.md §30.3): off by default,
+   *  audible tone (`on`), or silent keep-alive output (`silent`). */
+  ready_sound: readySoundSchema.default("off"),
 });
 export type RecordingSettings = z.infer<typeof recordingSettingsSchema>;
 export function defaultRecordingSettings(): RecordingSettings {
@@ -626,7 +631,7 @@ export function defaultRecordingSettings(): RecordingSettings {
     output_device: null,
     max_minutes: DEFAULT_MAX_MINUTES,
     echo_cancel: true,
-    ready_sound: false,
+    ready_sound: "off",
   };
 }
 

@@ -1,5 +1,7 @@
+import { READY_SOUNDS } from "@voltip/shared";
 import {
   Button,
+  Segmented,
   Select,
   SettingsPane,
   SettingsRows,
@@ -164,12 +166,21 @@ export function Microphone() {
             label={t("settings.microphone.readySound")}
             help={t("settings.microphone.readySoundHelp")}
             note={mixed ? t("settings.microphone.readySoundMicOnly") : undefined}>
-            <Toggle
-              checked={source.recording.ready_sound}
-              disabled={mixed}
-              onChange={source.setReadySound}
-              label={t("settings.microphone.readySound")}
-            />
+            <span className="inline-flex" data-testid="recording-ready-sound">
+              <Segmented
+                size="sm"
+                label={t("settings.microphone.readySound")}
+                value={source.recording.ready_sound}
+                onChange={(mode) => {
+                  if (mode !== source.recording.ready_sound) source.setReadySound(mode);
+                }}
+                options={READY_SOUNDS.map((mode) => ({
+                  value: mode,
+                  label: t(`settings.microphone.readySoundOption.${mode}`),
+                  disabled: mixed,
+                }))}
+              />
+            </span>
           </StatusRow>
         )}
         {usesMicrophone && (
