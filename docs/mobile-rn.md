@@ -142,7 +142,7 @@ JS ◀──sendEvent("voltip://event")── Kotlin VoltipHost（PlatformHost�
   - 按钮的颜色是主题的「说话」功能色，用壁纸取色时也不变。卡片里「正在录音」和结果那一行的状态灯跟着按钮走：
     录音和识别是说话色，润色是润色色，完成是绿色，出错是琥珀色，取消不着色。电脑首页的麦克风按钮、悬浮窗和悬浮球用同一套。
 - **录音的波形**（`ui/Wave.tsx`，算法在 `ui/waveBars.ts`）：15 条竖条，从中间向两边随响度升降，越响颜色越暖，从说话的蓝色经过
-  靛蓝、紫色，到最响时的玫红为止。手机只有响度（`meter` 的 RMS），没有频谱：各条的差别来自位置、固定的长短和声音到达的先后，
+  靛蓝、紫色、品红，到最响时的玫红为止，与电脑悬浮窗默认的「随声变色」高度和颜色都相同；手机不能换成其他样式。手机只有响度（`meter` 的 RMS），没有频谱：各条的差别来自位置、固定的长短和声音到达的先后，
   同样的响度总是画出同样的条。每秒画 30 次，只重画波形，不重画说话卡片。
 - **减少动态效果**（`ui/motion.ts`）：系统打开「移除动画」时，光圈停在固定大小，弧线和色带不转，波形停在固定的样子（读屏仍读出
   当前响度），状态灯不再明暗变化，开关直接切换。
@@ -478,8 +478,8 @@ scripts/build-android-rn.sh --unsigned  # 不签名：…_android_arm64-unsigned
   JVM 测试覆盖（`build.gradle` 的 `testImplementation 'junit:junit:4.13.2'`）。
 - **外观**（`BubbleFace.kt`、`BubbleLook.kt`、`BubbleWave.kt`，与说话按钮同一套画法，见 §5；状态见 `docs/dictation.md` §20.12）：
   `BubbleLook` 只有颜色，不依赖 Android，JVM 测试量它的对比度；浅色和深色两组功能色与 `theme/functions.ts` 的澄空、夜空相同，
-  `functions.test.ts` 读 Kotlin 源码逐个比较。`BubbleWave` 是 `ui/waveBars.ts` 的 Kotlin 版，两边的测试读同一份
-  `src/test/resources/wave-bars.txt`，改一边就要改另一边。悬浮球浮在别的应用上，所以跟随系统的浅色或深色，不跟随应用的主题；
+  `functions.test.ts` 读 Kotlin 源码逐个比较。`BubbleWave` 是 `ui/waveBars.ts` 的 Kotlin 版，两边的测试和电脑的
+  `packages/ui/src/wave/values.test.ts` 读同一份 `src/test/resources/wave-bars.txt`，改一处就要改另外两处。悬浮球浮在别的应用上，所以跟随系统的浅色或深色，不跟随应用的主题；
   系统切换时 `BubbleService.onConfigurationChanged` 让它重画。`ValueAnimator.areAnimatorsEnabled()` 为假时（系统关闭动画），
   外圈停在固定大小，弧线和色带不转，波形停在固定的样子。
 - **模拟器验证** 用 `.github/scripts/paste-probe/` 里的两个测试应用。一个运行悬浮球和无障碍服务，用固定结果代替录音识别。

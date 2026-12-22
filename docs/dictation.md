@@ -4329,14 +4329,15 @@ Word 里插入确认读到的光标前文字与粘贴的文字对不上，结论
 | 字段 | 取值（第一个是默认值） |
 |---|---|
 | `layout` | `split`、`panel`、`minimal` |
-| `wave` | `heat`、`mode`、`aurora`、`echo`、`fine`、`bold`、`glow`、`dots`、`flow`、`sunset`、`mint` |
+| `wave` | 可选颜色：`heat`、`mode`、`echo`、`fine`、`glow`、`dots`、`flow`；自带配色：`aurora`、`bold`、`sunset`、`mint`、`liuli`、`plumgold`、`prism` |
 | `color` | `mode`、`blue`、`purple`、`green`、`pink`，或 `#rrggbb` |
-| `surface` | `auto`、`light`、`dark` |
+| `surface` | `auto`、`light`、`dark`、`ink` |
 | `size` | `medium`、`small`、`large` |
 | `text` | `full`、`line`、`off` |
 
-- `wave` 是波形样式的 id，样式本身在 `packages/ui/src/wave/styles.ts`（每种一条数据加一个取样函数）；列表与默认值由 `styles.test.ts` 和这里的取值核对。
-- `color` 的 `mode` 是跟随用途：听写和语音编辑蓝色，翻译紫色，提问绿色。`aurora`、`bold`、`sunset`、`mint` 用自己的配色，不受 `color` 影响，设置页这时不显示颜色一项（`overlayStyleUses`）；`layout` 为 `minimal` 时不显示文字，`text` 一项同样不显示。
+- `wave` 是波形样式的 id，样式本身在 `packages/ui/src/wave/styles.ts`（每种一条数据加一个取样函数；条内有渐变和高光的三种在 `tinted.ts`）；列表与默认值由 `styles.test.ts` 和这里的取值核对。设置页按上面的两组排列，每组七种，默认的 `heat` 在最前。
+- `color` 的 `mode` 是跟随用途：听写和语音编辑蓝色，翻译紫色，提问绿色。`aurora`、`bold`、`sunset`、`mint`、`liuli`（琉璃）、`plumgold`（紫金）、`prism`（棱光）用自己的配色，不受 `color` 影响，设置页这时不显示颜色一项（`overlayStyleUses`）；`layout` 为 `minimal` 时不显示文字，`text` 一项同样不显示。
+- `surface` 的 `auto` 跟随主题，`light` 和 `dark` 是主题那一对里的浅色或深色。`ink`（墨色）在每种主题下都一样：接近纯黑、带一点蓝的底，文字和功能色用夜空的，胶囊、文字框和一体式面板一起变，每种波形都能用。边缘是一条很淡的描边，两角带用途的颜色；波形是 `prism` 时，胶囊和面板的描边换成它的光谱色，文字框的不变。取值在 `packages/ui/src/tokens.css` 的 `pill-ink*`。
 - 没有橙色：橙色只用于警告。
 
 **画法**（`packages/ui/src/components/Pill.tsx`，设置里的预览和悬浮窗用的是同一个组件）：
@@ -4358,7 +4359,17 @@ Word 里插入确认读到的光标前文字与粘贴的文字对不上，结论
 - 图标、波形和「完成」跟随用途的颜色；完成用绿色，失败用琥珀色，拒绝和取消用红色。「再次粘贴」总是说话的蓝色。
 - 录音来源只写正在用的一种：「麦克风」「系统音频」或「麦克风 + 系统音频」。
 - 松开按键后仍在继续的录音（`toggle`，或 `hold_or_toggle` 锁定之后），前 5 次在文字框里写明怎样结束和取消（「再按 … 结束」「Esc 取消」，`usePressHint`）。次数记在这台电脑的界面存储里；按住说话的录音不提示。
-- 波形由响度的历史算出（约 30 次每秒，保留最近约 3 秒），直接画在画布上，不经过 React。不在录音、窗口看不见或画面已经静止时不再逐帧绘制；系统或设置要求减少动态效果时，每根条只显示当前的响度。`heat` 的颜色随音量从用途的颜色过渡到玫红（提问到黄绿），不经过橙色。
+- 波形由响度的历史算出（约 30 次每秒，保留最近约 3 秒），直接画在画布上，不经过 React。不在录音、窗口看不见或画面已经静止时不再逐帧绘制；系统或设置要求减少动态效果时，每根条只显示当前的响度。`heat` 的颜色随音量从用途的颜色过渡到玫红（提问到黄绿），不经过橙色。`liuli`、`plumgold`、`prism` 的条内有自己的光，亮度跟随最近一秒左右的声音，停止说话后约一秒消失；减少动态效果时，光停在一处。
+- 录音结束后，波形收成一条细线（`packages/ui/src/wave/{settle,SettledWave}.ts*`），每种样式都有，颜色取自波形自己的条：
+
+  | 时间 | 画面 |
+  |---|---|
+  | 录音结束后 260 ms | 各条从两端向中间依次落下，连成一条细线 |
+  | 识别和润色期间 | 一点亮光沿细线往返，1.5 秒一个来回 |
+  | 文字写入后 300 ms | 细线折成对勾，落在完成图标的位置 |
+  | 取消或失败后 160 ms | 当时的画面在原处淡出 |
+
+  细线画在胶囊内容的后面，占录音时波形的位置，不接收点击，也不改变胶囊的大小和位置。它跟随听写的阶段，不让任何一步等它：文字已经写入而波形还没有落完时，先落完再折成对勾，写入的时间和提示停留的时间都不变；完成、取消和失败的文字在细线或波形让开时淡入，约 0.3 秒内显示完。减少动态效果时，细线、对勾和空白直接切换。悬浮窗出现时已经在识别的，直接从细线开始；没有看到录音过程的结果和一体式面板里的结果卡片，用普通的完成图标。
 
 `settings_set_overlay_style { style }` 整份保存。命令里有不认识的值时拒绝；设置文件里有不认识的值时（较新的版本写的样式、手工改过的文件），只有那一个字段回到默认值，其余设置照读。页面读状态时按同一条规则。设置 › 通用与外观 › 悬浮窗（`OverlayPart.tsx`）最上面是预览（`OverlayPreview.tsx`）：一段录音中的悬浮窗，放在浅色和深色两种背景上，可以在说话、翻译、提问之间切换，切换不改变设置；预览里的按钮不能按，读屏软件不读。样式和波形用图片选择，选中的和指向的波形播放模拟的声音，其余静止；颜色是色块，「自定义颜色」可以选取，也可以输入 `#RRGGBB` 或 `#RGB`，保存后列在颜色的最后一项，过浅或过深的颜色画波形时自动调到看得清。底色、大小、文字和位置各一行。最后一行写着提示停留多久，点它转到 设置 › 说话 › 写入方式（§2）修改。
 
@@ -4374,7 +4385,7 @@ Word 里插入确认读到的光标前文字与粘贴的文字对不上，结论
 - 翻译：同一文件的 `@regression_a_translation_that_failed_never_types_the_original`、`@the_target_language_can_change_while_the_take_records`、`@a_kept_translation_is_translated_again`。
 - 历史里的翻译与提问：`crates/voltip-core/src/history/tests.rs@the_history_lists_one_kind_of_take`，桌面 `HistoryKinds.test.tsx`（包括每种失败的翻译的说明），`packages/shared/src/history-stats.test.ts@regression: translations and questions can be listed on their own`，两个手机应用的 `Mirror.test.tsx`。
 - 悬浮窗关闭时的回答与失败提示：`apps/desktop/src-tauri/src/overlay.rs@regression_a_pill_that_is_off_shows_a_questions_answer_and_nothing_else`、`@regression_a_pill_that_is_off_says_that_a_question_or_a_translation_failed`，真实窗口见 `apps/desktop/src-tauri/tests/pill_window.rs`；页面见桌面 `Overlay.test.tsx` 的「with the pill off the page paints the answer alone」和「with the pill off a translation or a question that failed says so in one line」。
-- 悬浮窗的样子（§39.6）：`packages/ui/src/wave/{styles,history,paint}.test.ts` 与 `LevelWave.test.tsx`（同样的输入得到同样的画面、安静时不动、四档音量依次升高、浅色和深色上的对比度、什么时候停止绘制），`packages/ui/src/components/Pill.test.tsx`；桌面 `Overlay.test.tsx` 的「draws the take in the chosen form, size and colours」和按键提示两条，`OverlayPart.test.tsx`；不认识的取值见 `crates/voltip-core/src/overlay_style.rs@a_command_is_strict_and_a_file_is_read_field_by_field`、`crates/voltip-core/src/settings.rs@an_unknown_second_key_look_or_language_never_sets_the_file_aside`。
+- 悬浮窗的样子（§39.6）：`packages/ui/src/wave/{styles,history,paint}.test.ts` 与 `LevelWave.test.tsx`（同样的输入得到同样的画面、安静时不动、四档音量依次升高、浅色、深色和墨色上的对比度、什么时候停止绘制），`values.test.ts`（每种样式和收成细线的过程与 `values.txt` 里记录的数值一致；手机的波形与 `heat` 一致），`settle.test.ts` 与 `packages/ui/src/components/Pill.settle.test.tsx`（落下、亮光往返、对勾、淡出、减少动态效果，胶囊不变、按钮照常可用），`packages/ui/src/theme.test.ts` 的「the ink pill」（墨色上文字和图标的对比度），`packages/ui/src/components/{Pill,Pill.look}.test.tsx`；桌面 `Overlay.test.tsx` 的「draws the take in the chosen form, size and colours」和按键提示两条，`OverlayPart.test.tsx`；不认识的取值见 `crates/voltip-core/src/overlay_style.rs@a_command_is_strict_and_a_file_is_read_field_by_field`、`crates/voltip-core/src/settings.rs@an_unknown_second_key_look_or_language_never_sets_the_file_aside`。
 - 提问：`@a_question_about_nothing_selected_is_answered_and_the_answer_stays`、`@regression_a_cut_off_replacement_leaves_the_selection_alone`、`@a_question_in_a_terminal_copies_nothing_and_goes_on`；`crates/voltip-refine/src/ask.rs` 与 `client.rs` 的提示词、首行解析和请求。
 - 按键：`crates/voltip-core/src/dictation/activation.rs@a_second_key_is_about_the_run_of_its_own_press`、`@a_second_key_gives_the_waiting_start_its_kind`，`crates/voltip-core/src/mode_keys.rs`，`crates/voltip-core/tests/modes.rs`（真实核心：三种激活方式、主键结束、等待中的开始与它的选区、录音时松开的其他键、没有 AI 服务时的第二键、互斥、新安装与已有设置）。
 - 不能切换的原因：`crates/voltip-core/tests/long.rs@regression_a_second_key_a_long_or_typed_take_refuses_says_why`、`crates/voltip-core/tests/e2e.rs@regression_a_second_key_during_a_phones_take_says_why`、`crates/voltip-core/tests/modes.rs@a_refused_switch_is_told_once_with_its_code`；桌面 `Overlay.test.tsx` 的「a refused switch」一组（包括不出现在另一段录音上），主窗口的提示见 `Shell.test.tsx` 的「a second key pressed again and again」。
