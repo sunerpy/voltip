@@ -178,7 +178,10 @@ export function ModeCards({
                     )}
                   </button>
                 </div>
-                <div className="text-aux leading-normal text-fg-muted">{note(mode)}</div>
+                {/* As tall as the language menu, so that the three names stand on one line. */}
+                <div className="flex min-h-[1.9em] items-center text-aux leading-normal text-fg-muted">
+                  {note(mode)}
+                </div>
               </div>
             </div>
           </section>

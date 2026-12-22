@@ -90,6 +90,19 @@ describe("the guide card", () => {
     });
   });
 
+  it("regression: the three cards' names stand on one line, a language menu or none below", async () => {
+    // The menu made the translation's line taller, which raised its name above its neighbours'.
+    renderApp();
+    await ready();
+    const menu = screen.getByTestId("home-translate-target");
+    for (const mode of ["talk", "translate", "ask"]) {
+      const note = screen.getByTestId(`home-mode-${mode}`).querySelector("h3")
+        ?.parentElement?.nextElementSibling;
+      expect(note).toHaveClass("min-h-[1.9em]", "text-aux");
+    }
+    expect(menu).toHaveClass("h-[1.9em]");
+  });
+
   it("without an AI service the translation and the question say so and lead to one", async () => {
     const user = userEvent.setup();
     renderApp({ mock: { builtinRefine: false } });
