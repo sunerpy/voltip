@@ -100,7 +100,8 @@ shoot "$out"
 # The sidebar's rows are 43 px apart under the search field: 首页 … 规则, a gap, then AI 与模型 and
 # 手机; 手机 is the last row, centred at y = 366.
 devices_y=366
-DISPLAY=$display xdotool mousemove --window "$win" 85 "$devices_y" click 1
+# The pointer leaves the row at once: its tooltip would cover what is below it.
+DISPLAY=$display xdotool mousemove --window "$win" 85 "$devices_y" click 1 mousemove --window "$win" 260 700
 sleep 2
 shoot "${out%.png}-devices.png"
 # A sidebar with other rows would leave the click on another page, or on none: the row has to be lit
