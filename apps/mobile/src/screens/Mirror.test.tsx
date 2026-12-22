@@ -583,9 +583,50 @@ describe("the state of a computer's AI polish", () => {
     await user.click(await screen.findByTestId(`settings-computerSettings-${DESK}`));
     const page = await screen.findByTestId("phone-computer-settings");
     const polish = within(page).getByRole("region", { name: "AI 润色" });
-    expect(fact(polish, "状态")).toBe("待配置 · 仅识别");
+    expect(fact(polish, "状态")).toBe("待配置 · 仅识别尚未选择 AI 服务，直接插入识别原文");
     expect(fact(polish, "润色模型")).toBe("— · —");
     backend.destroy();
+  });
+
+  // Groq chosen on the computer without a key: its own pages say 「缺少密钥」 and paste the text as
+  // recognised, while the phone said 「已开启」.
+  it("regression: a polish whose service has no key says so instead of 已开启", async () => {
+    const user = userEvent.setup();
+    const open = async (profile: MirrorProfile) => {
+      const backend = phone([mirror({ profile })]);
+      const { unmount } = renderApp({ backend, initialScreen: "settings" });
+      await user.click(await screen.findByTestId(`settings-computerSettings-${DESK}`));
+      const page = await screen.findByTestId("phone-computer-settings");
+      const polish = within(page).getByRole("region", { name: "AI 润色" });
+      return {
+        state: fact(polish, "状态"),
+        model: fact(polish, "润色模型"),
+        close: () => {
+          unmount();
+          backend.destroy();
+        },
+      };
+    };
+    const keyless: MirrorProfile = {
+      ...mockMirrorProfile(),
+      refine_enabled: true,
+      llm_provider: "groq",
+      refine_model: "openai/gpt-oss-120b",
+      refine_issue: "key_missing",
+    };
+    const shown = await open(keyless);
+    expect(shown.state).toBe("待配置 · 仅识别Groq：缺少密钥");
+    expect(shown.model).toBe("Groq · openai/gpt-oss-120b");
+    shown.close();
+    // Off is the computer's choice, whatever its service lacks.
+    const off = await open({ ...keyless, refine_enabled: false });
+    expect(off.state).toBe("未开启");
+    off.close();
+    const ready = { ...keyless };
+    delete ready.refine_issue;
+    const on = await open(ready);
+    expect(on.state).toBe("已开启");
+    on.close();
   });
 });
 

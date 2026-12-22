@@ -1,7 +1,10 @@
 import {
   type MirrorProfile,
   localeLabel,
+  mirrorPolishStatus,
   mirrorStateText,
+  polishNeedsSetup,
+  polishStatusText,
   presetLabel,
   sceneLabel,
 } from "@voltip/shared";
@@ -93,6 +96,28 @@ function List({
   );
 }
 
+/** Whether the computer polishes: on, off, or on with a service that cannot run, and why. */
+function PolishFact({ profile }: { profile: MirrorProfile }) {
+  const i18n = useI18n();
+  const { t } = i18n;
+  const status = mirrorPolishStatus(profile);
+  const text = polishStatusText(status, i18n);
+  return (
+    <Fact label={t("mirror.settings.polishState")}>
+      {polishNeedsSetup(status) ? (
+        <>
+          {text.label}
+          {text.detail !== undefined && (
+            <span className="block text-aux text-fg-muted">{text.detail}</span>
+          )}
+        </>
+      ) : (
+        t(status.state === "off" ? "mirror.settings.polishOff" : "mirror.settings.polishOn")
+      )}
+    </Fact>
+  );
+}
+
 /** 设置 › 电脑 › a computer's settings (docs/dictation.md §20.8; user decision 2026-10-02):
  *  read-only — its language and theme as set there (the phone keeps its own), its recognition and
  *  AI polish, its presets, dictionary, rules and scenes, as the copy last received them. */
@@ -146,13 +171,7 @@ export function ComputerSettings() {
           </Section>
           <Section title={t("mirror.settings.polish")}>
             <dl>
-              <Fact label={t("mirror.settings.polishState")}>
-                {!profile.refine_enabled
-                  ? t("mirror.settings.polishOff")
-                  : profile.llm_provider === undefined
-                    ? t("polish.state.unconfigured")
-                    : t("mirror.settings.polishOn")}
-              </Fact>
+              <PolishFact profile={profile} />
               <Fact label={t("mirror.settings.polishModel")}>
                 {t("mobile.settings.serviceDetail", {
                   provider:
