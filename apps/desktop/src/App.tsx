@@ -168,16 +168,23 @@ function EventToasts({ onEvent }: { onEvent: (fn: (e: UiEvent) => void) => void 
   useEffect(() => {
     devices.current = state.devices;
   }, [state.devices]);
+  const refusal = useRef<string | undefined>(undefined);
   useEffect(() => {
     onEvent((event) => {
       switch (event.type) {
-        case "error":
-          shell.toast({
+        case "error": {
+          // docs/dictation.md §39.4: each press of a second key is refused with an event of its own;
+          // the newest one's toast takes the place of the one before.
+          const switching = event.switch_refused !== undefined;
+          if (switching && refusal.current !== undefined) shell.toasts.dismiss(refusal.current);
+          const toast = shell.toast({
             message: t("app.error", { message: errorEventText(event, locale) }),
             duration: 5000,
             tone: "danger",
           });
+          if (switching) refusal.current = toast;
           break;
+        }
         case "trusted":
           shell.toast({ message: t("app.trusted", { name: event.name }), duration: 3000 });
           break;

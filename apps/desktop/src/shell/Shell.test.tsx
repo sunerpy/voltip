@@ -487,6 +487,32 @@ describe("Shell", () => {
     expect(await screen.findByText("Pixel 8：hi from pixel")).toBeInTheDocument();
   });
 
+  it("regression: a second key pressed again and again says why it changed nothing in one toast, the newest", async () => {
+    // Each press is refused with an event of its own: the same red line stood there three times.
+    const { backend } = renderApp({ path: "/devices" });
+    await screen.findByRole("heading", { name: "手机", level: 1 });
+    act(() => {
+      backend.simulateError("relay refused the ticket");
+      backend.simulateSwitchRefused("typed");
+      backend.simulateSwitchRefused("typed");
+      backend.simulateSwitchRefused("typed");
+    });
+    const said = () => screen.getAllByRole("alert").map((el) => el.textContent);
+    const typed = "出错了 · 已经写入了一部分文字，不能再切换用途";
+    expect(said()).toEqual(["出错了 · relay refused the ticket", typed]);
+    act(() => {
+      backend.simulateSwitchRefused("typed");
+    });
+    expect(said()).toEqual(["出错了 · relay refused the ticket", typed]);
+    act(() => {
+      backend.simulateSwitchRefused("long");
+    });
+    expect(said()).toEqual([
+      "出错了 · relay refused the ticket",
+      "出错了 · 录音已超过 2 分钟，不能再切换用途",
+    ]);
+  });
+
   it("regression: the page header is board 01's (the title over its subtitle, the Ctrl K field, the AI 润色 chip) and there is no second header row", async () => {
     const user = userEvent.setup();
     const { backend } = renderApp();
