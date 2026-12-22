@@ -174,6 +174,18 @@ describe("Settings · 悬浮窗", () => {
     expect(screen.getByTestId("overlay-preview-pill")).toHaveAttribute("data-theme", "glass_dark");
   });
 
+  it("says how long a result stays, and leads to where that is set", async () => {
+    const user = userEvent.setup();
+    open();
+    const part = (await screen.findByTestId("overlay-preview")).closest("[data-part]");
+    if (!(part instanceof HTMLElement)) throw new Error("the section");
+    const row = within(part).getByRole("button", { name: /插入后提示显示时长/ });
+    expect(row).toHaveTextContent("1.5 秒");
+    await user.click(row);
+    expect(await screen.findByRole("spinbutton", { name: "插入后提示显示时长" })).toBeVisible();
+    expect(screen.queryByTestId("overlay-preview")).toBeNull();
+  });
+
   it("ownColor reads six or three digits, with or without the #", () => {
     expect(["#12A594", " 12a594 ", "#1af", "1AF"].map(ownColor)).toEqual([
       "#12a594",

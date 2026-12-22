@@ -10,6 +10,7 @@ import {
   defaultOverlayStyle,
   overlayStyleRows,
   overlayStyleSchema,
+  settingValues,
 } from "@voltip/shared";
 import {
   Button,
@@ -20,6 +21,7 @@ import {
   Popover,
   PreviewTiles,
   Segmented,
+  SettingsLinkRow,
   SettingsPart,
   SettingsRows,
   SettingsSection,
@@ -39,6 +41,7 @@ import {
 } from "@voltip/ui";
 import { type CSSProperties, type FormEvent, useState } from "react";
 import { useAppearance } from "../../app/appearance";
+import { useRouter } from "../../app/router";
 import { OverlayPreview, type PreviewKind } from "../../features/overlay/OverlayPreview";
 import { useOverlayMovable } from "../../features/overlay/usePillDrag";
 
@@ -279,8 +282,11 @@ function ColorSwatches({
  *  window. Choosing one also clears the place the pill was dragged to (docs/dictation.md §38). */
 export function OverlayPart() {
   const { backend } = useBackend();
-  const { settings } = useUiState();
-  const { t } = useI18n();
+  const state = useUiState();
+  const { settings } = state;
+  const i18n = useI18n();
+  const { t } = i18n;
+  const { navigate } = useRouter();
   const { resolvedTheme } = useAppearance();
   const movable = useOverlayMovable(backend);
   const still = useReducedMotion();
@@ -410,6 +416,14 @@ export function OverlayPart() {
               />
             </StatusRow>
           ))}
+        {/* How long a result stays is set where the writing is (说话 › 写入方式). */}
+        <SettingsLinkRow
+          label={t("settings.dictation.doneDwellLabel")}
+          value={settingValues.doneDwell(state, i18n)}
+          onOpen={() => {
+            navigate({ name: "settings", section: "speak", anchor: "done_dwell" });
+          }}
+        />
       </SettingsRows>
     </SettingsPart>
   );
