@@ -120,8 +120,31 @@ JS ◀──sendEvent("voltip://event")── Kotlin VoltipHost（PlatformHost�
 
 ## 5. 界面
 
-- **组件库**：react-native-paper 5 的 MD3 组件（`Appbar`、`List.Item`、`Switch`、`TextInput`、
-  `Dialog`、`Snackbar`、`SegmentedButtons`、`Card`、`ProgressBar`、`Chip`），水波纹和按压态由原生提供。
+- **组件库**：react-native-paper 5 的 MD3 组件（`Appbar`、`List.Item`、`TextInput`、`Searchbar`、
+  `Dialog`、`Snackbar`、`ProgressBar`），水波纹和按压态由原生提供。
+- **自己画的控件**（`src/ui`），样子与电脑一致，每套主题各有取值：
+  - `Toggle.tsx` 的开关：打开时是强调色，关闭时的轨道比卡片深一档，滑块在两种底上都看得清；整行是一个开关时用 `SwitchRow`。
+    不用系统的开关，各厂商的样子不同，细轨道在玻璃卡片上也不清楚。
+  - `kit.tsx` 的 `Segmented`（分段）、`FilterChips`（筛选）、`Chip`（选择电脑、场景）：选中项是强调色浅底加强调色文字，
+    读屏读出是否选中。
+  - `kit.tsx` 的 `Tag`（内置、场景的词条等短标签）、`SearchField`（记录、词典、设置的搜索）；`TextField.tsx` 的 `TextInput`
+    是 Paper 的输入框换成 11 dp 圆角，页面都从这里引用。
+  - `IconTile.tsx` 的图标块：行首或小节开头的浅底图标，圆角随大小变化，不用实心色块。行首有图标块时，行间的分隔线从文字处开始
+    （`Rows`）。
+  - 能点的东西至少 44 dp：画得比 44 dp 矮的（分段、标签、Paper 的 40 dp 按钮）用 `hitSlop` 补足，只有图标的按钮
+    （`Button.tsx` 的 `IconButton`）本身就是 44 dp，因为 Paper 会裁掉它外面的触摸。
+- **说话按钮**（`ui/MicButton.tsx`，颜色在 `ui/mic.ts`）：120 dp 的玻璃球，六种状态各有自己的图标或外圈，不只靠颜色区分：
+  - 待机：说话的蓝色玻璃球，外面两圈很淡的光晕。
+  - 录音：实心蓝球（图标的底只有这里用实心色），三圈光圈随响度放大；停顿时光圈也不会贴到球上，看得出还在录音。
+    手指滑远、松开就会取消时，换成红色和叉号。
+  - 识别：一段弧线绕着球转；润色：换成润色的颜色，外面是一整圈由润色色过渡到翻译色的色带。
+  - 完成是绿色对勾，出错是琥珀色感叹号，各显示 2.5 秒后回到待机；下面的结果文字不消失。
+  - 按钮的颜色是主题的「说话」功能色，用壁纸取色时也不变。
+- **录音的波形**（`ui/Wave.tsx`，算法在 `ui/waveBars.ts`）：15 条竖条，从中间向两边随响度升降，越响颜色越暖，从说话的蓝色经过
+  靛蓝、紫色，到最响时的玫红为止。手机只有响度（`meter` 的 RMS），没有频谱：各条的差别来自位置、固定的长短和声音到达的先后，
+  同样的响度总是画出同样的条。每秒画 30 次，只重画波形，不重画说话卡片。
+- **减少动态效果**（`ui/motion.ts`）：系统打开「移除动画」时，光圈停在固定大小，弧线和色带不转，波形停在固定的样子（读屏仍读出
+  当前响度），状态灯不再明暗变化，开关直接切换。
 - **选择框（2026-10-09 用户要求「下拉框都应优化为底部弹出的抽屉」）**：`SelectField`（表单字段）和 `SelectRow`
   （设置行）点开后从底部滑出 Material 3 的模态底部面板（`ui/Select.tsx` 的 `OptionSheet`）：遮罩、拖动条、标题（字段名），
   选项每行至少 56 dp，当前项用主色并在行尾打勾，选项多时面板内滚动，最高为屏幕的 80%，底部留出手势条的安全区。
@@ -144,8 +167,15 @@ JS ◀──sendEvent("voltip://event")── Kotlin VoltipHost（PlatformHost�
   这个状态。`Ai` 路由可带 `{ provider }`，打开页面时直接打开该服务商的面板；与其他设置页一样可带 `{ focus }`，滚动到那一行。
   「试润色」（`features/TryPolish.tsx`）只发送固定短句。
 - **配色**：与桌面同样的十套主题（`docs/frontend.md` §1），颜色取同样的值，写在 `theme/palettes.ts`，`theme/themes.ts` 把它
-  换成 Material Design 3 的角色交给 Paper。卡片 18 dp 圆角，说话卡片 28 dp，按钮 12 dp（`ui/Button.tsx`）；卡片都带一层很淡的
+  换成 Material Design 3 的角色交给 Paper。圆角：卡片 22 dp，说话卡片 28 dp，卡片里的块 14 dp（`themes.ts` 的 `RADIUS`），按钮和
+  输入框 11 dp（`ui/Button.tsx`、`ui/TextField.tsx`），标签 8 dp；页面里的块之间和页边都是 16 dp。卡片都带一层很淡的
   阴影（`cardShadow`）。强调色只用在能点的东西和选中态上，选中的分段、标签用强调色的浅底加强调色文字。
+- **功能色**（`theme/functions.ts`）：说话、翻译、提问、润色、成功、警告、出错，每套主题各一组，与电脑的 `tokens.css` 取同样的值
+  （`functions.test.ts` 逐个比较）。`mark` 用于图形，`soft` 是图标块的浅底，`icon` 是浅底或页面上的图标（≥ 3:1）。与某项功能有关的
+  图标块用它的颜色（语音模型、识别用量是说话的蓝色，AI 模型、润色用量是润色的靛蓝，输出语言是翻译的紫色），其余用强调色。
+  它们表示「这是什么」，壁纸取色不改变它们。
+- **统计**：记录页的今天、本周、本月、总计四格，名称和单位与电脑首页用同一份字典。前三格在卡片里混入强调色、
+  绿色、琥珀色；总计格在每套主题里都是强调色浅底过渡到表面色，右上角一点强调色的光（`ui/statTile.ts`），不用深色块。
 - **跟随系统与壁纸取色**：「跟随系统」时在选定的一对主题之间切换（`Settings.system_theme_pair`，与桌面相同；暖纸和石墨没有对应的
   另一套，选它们就不再跟随系统）。这时 Android 12 及以上用壁纸的颜色作强调色：Kotlin 的 `systemAccent()` 读系统的
   `system_accent1_500`，回到前台时重新读；Material Color Utilities（Android 动态配色用的同一套算法）的 SchemeFidelity 保留它的
@@ -163,12 +193,11 @@ JS ◀──sendEvent("voltip://event")── Kotlin VoltipHost（PlatformHost�
   可带状态行和右侧圆形按钮），随页面滚动。其余页面压在根栈上（进入详情页时底栏收起，与现手机端一致）。转场用系统默认动画；Android 返回手势由
   React Navigation 处理：先关菜单和对话框，再退一级；记录、设置回到说话；在说话页第一次返回提示、两秒内
   第二次返回退出。
-- **说话页（0.1.1 按画板 03 / 04）**：标题「说话」下是一行状态（「N 台已配对 · N 台在线 · 中继…」，未配对时
+- **说话页**：标题「说话」下是一行状态（「N 台已配对 · N 台在线 · 中继…」，未配对时
   「尚未配对电脑 · 在手机上识别」），右侧圆形按钮进入「本机」。配对过电脑时先是「识别方式」分段（发送到
   {电脑} / 在手机上识别；没有在线的电脑时前者不可选并说明原因；录音进行中不能切换），多台电脑在线时下面是选择
   电脑的胶囊；在手机上识别时才有「场景」胶囊（发到电脑的录音由电脑按前台应用匹配场景）。说话卡片：上方小字
-  「用手机说话」，录音时换成主色的「正在录音 · 00:04」；120 dp 的按住说话按钮，外圈两层光晕，录音时三层并随
-  音量放大，按钮变深；录音时按钮下方是最近几秒的音量波形（50 条，新的一半主色、旧的一半淡色）；下面写「按住
+  「用手机说话」，录音时换成强调色的「正在录音 · 00:04」；中间是说话按钮，录音时按钮下方是波形（都见上文）；下面写「按住
   说话」和松开后会怎样（「松开后，文字出现在电脑的光标处」或「松开后在手机上识别并润色，结果自动复制」）以及
   「手指滑出按钮再松开则取消」，录音时写「松开发送到 {电脑}」；手指离按下的位置超过 120 dp 再松开才取消。卡片最下面
   是「说话方式」分段（按住 / 点按，`Settings.phone_talk`，录音进行中不能切换）：点按时一次点按开始、再次点按结束，
@@ -446,6 +475,12 @@ scripts/build-android-rn.sh --unsigned  # 不签名：…_android_arm64-unsigned
   关闭悬浮球时，即使查焦尚未返回，也要阻止后续粘贴。连接状态由 `BubbleService` 通过 `BubbleStatus.accessibilityEnabled` 报告。
   判定逻辑是不依赖 Android 的纯 Kotlin（`BubbleSwipeDecision`、`BubbleFocusLookup`、`BubblePasteDecision`、`BubbleAutoStow`），由模块的
   JVM 测试覆盖（`build.gradle` 的 `testImplementation 'junit:junit:4.13.2'`）。
+- **外观**（`BubbleFace.kt`、`BubbleLook.kt`、`BubbleWave.kt`，与说话按钮同一套画法，见 §5；状态见 `docs/dictation.md` §20.12）：
+  `BubbleLook` 只有颜色，不依赖 Android，JVM 测试量它的对比度；浅色和深色两组功能色与 `theme/functions.ts` 的澄空、夜空相同，
+  `functions.test.ts` 读 Kotlin 源码逐个比较。`BubbleWave` 是 `ui/waveBars.ts` 的 Kotlin 版，两边的测试读同一份
+  `src/test/resources/wave-bars.txt`，改一边就要改另一边。悬浮球浮在别的应用上，所以跟随系统的浅色或深色，不跟随应用的主题；
+  系统切换时 `BubbleService.onConfigurationChanged` 让它重画。`ValueAnimator.areAnimatorsEnabled()` 为假时（系统关闭动画），
+  外圈停在固定大小，弧线和色带不转，波形停在固定的样子。
 - **模拟器验证** 用 `.github/scripts/paste-probe/` 里的两个测试应用。一个运行悬浮球和无障碍服务，用固定结果代替录音识别。
   另一个用原生 `EditText` 检查插入位置和请求次数，覆盖拒绝粘贴和密码框。测试服务可返回空窗口列表，
   也可让列表不标明焦点并让服务的 `findFocus` 返回空。后一组用系统提供的活动窗口和输入框所属窗口验证两种粘贴方式及密码框保护。
