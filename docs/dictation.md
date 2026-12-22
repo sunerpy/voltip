@@ -839,7 +839,7 @@ pub struct HistoryEntry {
 - **AI 与模型**（主窗口的页面，页签「语音模型」`/speech`、「AI 模型」`/ai`）：两组服务商卡片网格（§3；卡片上的「设为当前」写 `settings_patch_engines`，点卡片从右侧打开抽屉选模型、填接口地址与密钥、测试连接，密钥走 `provider_key_set`）；「本机」的抽屉里是分成当前使用、已下载、可下载三组的本地模型卡（下载 / 取消 / 删除 / 使用此模型）、运行设备（§10.6）与「静音裁剪」开关。见 `docs/frontend.md` §4、§6。
 - **设置 › 说话**：识别语言、中文字形（§17）、「输出方式」三卡（§12，`effective_output_mode` 驱动「当前生效」徽标与回落说明）、「实时预览」块（两个开关 + 流式模型卡，§11.10）、插入方式与插入后的处理。**设置 › AI 与模型**：润色开关、输出语言（§21.7）、预设（§21），以及实际不按开关处理时的说明（「边说边输入」不润色也不翻译、最近一次听写匹配的场景另有设置、候补模型正在代替所选模型）。
 - **设置 › 说话**：录制组合键 + 「录音方式」三卡（§13）+ 「短按判定阈值」（仅 `hold_or_toggle`）+ 「更多选项」里的「停止后继续录音」，任一改动整份 `settings_set_activation`；首页引导卡的标题与说明、空态提示随激活方式变化。
-- **悬浮胶囊**：`listening` 的波形来自录音机的电平帧（`Backend.takeLevels`），设备送来声音之前写「正在打开麦克风」或「正在准备系统音频」；按一下能结束录音时，写明按哪个键（`stopKeys`，与首页同一个函数）；`locked` 时锁标替代状态灯（§13）；`live.injected` 已粘贴的句子更淡（§12）；`finalizing` 时模式 tag 为「补齐最后一句…」且预览继续；`inserted` 显示字数与 `via`；`error` 显示原因并提供「复制」；`cancelled.injected_chars > 0` 时「已取消，之前打进去的 N 字保留」。
+- **悬浮胶囊**：`listening` 的波形来自录音机的电平帧（`Backend.takeLevels`），设备送来声音之前写「正在打开麦克风」或「正在准备系统音频」；按一下能结束录音时，写明按哪个键（`stopKeys`，与首页同一个函数）；`locked` 时锁标替代状态灯（§13）；`live.injected` 已粘贴的句子更淡（§12）；`finalizing` 时模式 tag 为「补齐最后一句…」且预览继续；`inserted` 写「已写入 N 字」或「已复制 N 字」；`error` 显示原因并提供「复制」；`cancelled.injected_chars > 0` 时「已取消，已写入的 N 字保留」。
 - **引导**：第 3 步选识别服务商（内置服务、本机模型并可当场下载推荐模型，或其他服务商与密钥）；第 4 步「试说一句」真实走一遍流水线并把结果显示在框里（不注入）。
 
 ## 7. 内置服务的部署
@@ -3114,7 +3114,7 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 | 说不出粘贴去往哪个应用（纯 Wayland、前台探针没有回答）：不读 | `unconfirmed` | `UnknownApp` |
 
 - **不检查**：插入方式为 `clipboard_only`、剪贴板兜底（`via = clipboard`）、窗口已切换后的复制、`live_inject`（逐句插入，用户看着文字出现；原路线图的「只确认最后一段」不做）、只复制的重新识别与文字太长（§22 的复制路径）、改写结果与选区相同的语音编辑，以及设置「检查文字是否写入」关闭时。
-- **接线**：核心 `Injector::focus_reader()`（默认 `None`：手机、本机语音服务、假实现都不检查）；`Delivery::insert` 在第一次写剪贴板之前 `watch`，`Inserted::Delivered` 且 `via = paste` 时 `settle`；打开「自动跟踪输入框里的修改」时改用 `settle_and_keep`，结论为 `written` 时留住这个控件（§35.10）。跳过表按粘贴去往的应用判断：粘贴等听写开始时的窗口回到前台时（`Target::still_there`）是那个应用，「粘贴到当前窗口」（`switched_window = paste_here`）时是粘贴前那一刻前台探针报告的应用。探针说不出应用时（纯 Wayland、探针没有回答）不读，结论 `unconfirmed`（`UnknownApp`）：分不出终端、远程桌面与普通窗口，读到一个不变的终端就会误报「没有写进去」。所以 `FocusReader::watch` 与 `voltip_focus::Reader::watch` 只接受一个确定的应用。结论写进 `DictationPhase::Done.check` 与历史 `Outcome::Inserted.check`（都是可选字段，`#[serde(default)]`，旧版本读新记录不受影响）。
+- **接线**：核心 `Injector::focus_reader()`（默认 `None`：手机、本机语音服务、假实现都不检查）；`Delivery::insert` 在第一次写剪贴板之前 `watch`，`Inserted::Delivered` 且 `via = paste` 时 `settle`；打开「自动跟踪输入框里的修改」时改用 `settle_and_keep`，结论为 `written` 时留住这个控件（§35.10）。跳过表按粘贴去往的应用判断：粘贴等听写开始时的窗口回到前台时（`Target::still_there`）是那个应用，「粘贴到当前窗口」（`switched_window = paste_here`）时是粘贴前那一刻前台探针报告的应用。探针说不出应用时（纯 Wayland、探针没有回答）不读，结论 `unconfirmed`（`UnknownApp`）：分不出终端、远程桌面与普通窗口，读到一个不变的终端就会误报「未写入」。所以 `FocusReader::watch` 与 `voltip_focus::Reader::watch` 只接受一个确定的应用。结论写进 `DictationPhase::Done.check` 与历史 `Outcome::Inserted.check`（都是可选字段，`#[serde(default)]`，旧版本读新记录不受影响）。
 - **日志**：`insert check: <written|not_written|unconfirmed> after <ms> ms app=<应用标识>`，无法确认时加 `why=<原因>`；从不记文字。
 - **历史**：`not_written` 显示为「未写入」（提醒色），并计入「未插入」筛选（`outcome` 列存 `not_written`）；`unconfirmed` 按已插入显示，技术信息里加「未确认是否写入」。
 
