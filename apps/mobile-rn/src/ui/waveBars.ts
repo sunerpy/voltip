@@ -25,7 +25,7 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const loudness = (level: number) => clamp01((level - 0.14) / 0.66) ** 1.15;
 
 /** The loudness at any time, risen in `attack` and fallen in `release` ms: exact between two
- *  samples, so it does not depend on how often it is drawn. */
+ *  samples, so it does not depend on how often it is drawn. The first sample is where it starts. */
 function follow(samples: readonly LevelSample[], attack: number, release: number) {
   const step = (from: number, to: number, ms: number) =>
     to + (from - to) * Math.exp(-Math.max(0, ms) / (to > from ? attack : release));
@@ -33,14 +33,14 @@ function follow(samples: readonly LevelSample[], attack: number, release: number
   for (const { t, level } of samples) {
     const goal = loudness(level);
     const last = points.at(-1);
-    points.push({ t, goal, at: last === undefined ? 0 : step(last.at, last.goal, t - last.t) });
+    points.push({ t, goal, at: last === undefined ? goal : step(last.at, last.goal, t - last.t) });
   }
   return (time: number) => {
     // The newest sample at that time: nearly always one of the last few.
     let i = points.length - 1;
     while (i >= 0 && (points[i]?.t ?? 0) > time) i -= 1;
     const last = points[i];
-    return last === undefined ? 0 : step(last.at, last.goal, time - last.t);
+    return last === undefined ? (points[0]?.at ?? 0) : step(last.at, last.goal, time - last.t);
   };
 }
 
@@ -81,10 +81,10 @@ function srgb([L, a, b]: Lab): string {
     .join("")}`;
 }
 
-/** From the talking blue to rose, the loudest. */
+/** From the talking blue over violet and magenta to rose, the loudest. */
 export const WAVE_COLOURS = {
-  light: ["#2583ff", "#6366f1", "#8758f5", "#d64b85"],
-  dark: ["#5d9ffe", "#8b96fe", "#a68efd", "#eb7bab"],
+  light: ["#2583ff", "#5b6bf3", "#8758f5", "#c04bb4", "#dc3a78"],
+  dark: ["#5d9ffe", "#8b96fe", "#ae8bfb", "#e07bd0", "#ff75a8"],
 } as const;
 const STOPS = { light: WAVE_COLOURS.light.map(lab), dark: WAVE_COLOURS.dark.map(lab) };
 

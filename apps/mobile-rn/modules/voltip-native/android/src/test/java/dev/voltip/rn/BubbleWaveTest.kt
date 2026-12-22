@@ -13,7 +13,8 @@ class BubbleWaveTest {
         BubbleWave.Sample(t.toLong(), level.toDouble())
     }
 
-    // waveBars.test.ts checks the same lines against the page's own computation.
+    // waveBars.test.ts checks the same lines against the page's own computation, and values.test.ts in
+    // packages/ui against the desktop's.
     @Test
     fun `it has the heights and the colours of the page's wave`() {
         val cases = lines.drop(1)
@@ -32,6 +33,13 @@ class BubbleWaveTest {
                 assertEquals("$line: colour", color, "%06x".format(bar.color and 0xffffff))
             }
         }
+    }
+
+    @Test
+    fun `it starts at the first loudness it hears, every bar of it`() {
+        val first = BubbleWave.bars(listOf(BubbleWave.Sample(1_000, 0.8)), 1_000, night = false)
+        assertTrue(first[BubbleWave.BARS / 2].height > BubbleWave.HIGH * 0.9)
+        assertTrue(first.all { it.height > BubbleWave.LOW + 3 })
     }
 
     @Test

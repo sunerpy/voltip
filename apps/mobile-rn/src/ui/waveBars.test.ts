@@ -86,10 +86,20 @@ describe("the recording's wave", () => {
     const at = waveBars(quietThenLoud, 1090, false);
     expect(at[middle]?.height).toBeGreaterThan(WAVE.min + 5);
     expect(at[0]?.height).toBeCloseTo(WAVE.min, 5);
-    const rose = waveBars([{ t: 0, level: 0.8 }], 60, false)[middle]?.height ?? 0;
+    const rose =
+      waveBars([...held(0, 1000), { t: 1000, level: 0.8 }], 1060, false)[middle]?.height ?? 0;
     const fell = waveBars([...held(0.8, 1000), { t: 1000, level: 0 }], 1060, false)[middle]?.height;
     const top = waveBars(held(0.8, 1000), 1000, false)[middle]?.height ?? 0;
     expect(top - (fell ?? 0)).toBeLessThan(rose - WAVE.min);
+  });
+
+  it("starts at the first loudness it hears, every bar of it", () => {
+    const first = waveBars([{ t: 1000, level: 0.8 }], 1000, false);
+    expect(first[middle]?.height).toBeGreaterThan(WAVE.max * 0.9);
+    for (const { height, color } of first) {
+      expect(height).toBeGreaterThan(WAVE.min + 3);
+      expect(color).not.toBe(WAVE_COLOURS.light[0]);
+    }
   });
 
   it("does not depend on how often it is drawn", () => {

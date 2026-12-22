@@ -13,7 +13,8 @@ import kotlin.math.sin
 
 /**
  * The recording's wave on the bubble's card: the bars of the 说话 tab's (src/ui/waveBars.ts, which
- * explains the picture), computed the same way. `wave-bars.json` holds both to the same bars.
+ * explains the picture), computed the same way. `wave-bars.txt` holds both to the same bars,
+ * and to the ones the desktop draws.
  */
 internal object BubbleWave {
     /** How loud the microphone was, 0 to 1, and when (ms). */
@@ -32,8 +33,8 @@ internal object BubbleWave {
 
     private const val MIDDLE = (BARS - 1) / 2
     private val GRAIN = doubleArrayOf(1.0, 0.7, 0.92, 0.58, 0.86, 0.66, 0.96, 0.54)
-    private val DAY = stops(0x2583ff, 0x6366f1, 0x8758f5, 0xd64b85)
-    private val NIGHT = stops(0x5d9ffe, 0x8b96fe, 0xa68efd, 0xeb7bab)
+    private val DAY = stops(0x2583ff, 0x5b6bf3, 0x8758f5, 0xc04bb4, 0xdc3a78)
+    private val NIGHT = stops(0x5d9ffe, 0x8b96fe, 0xae8bfb, 0xe07bd0, 0xff75a8)
 
     /** The bars at `now`. */
     fun bars(samples: List<Sample>, now: Long, night: Boolean): List<Bar> {
@@ -55,11 +56,12 @@ internal object BubbleWave {
         for (sample in samples) {
             val last = points.lastOrNull()
             val t = sample.t.toDouble()
-            points += Point(t, if (last == null) 0.0 else step(last.at, last.goal, t - last.t), loudness(sample.level))
+            val goal = loudness(sample.level)
+            points += Point(t, if (last == null) goal else step(last.at, last.goal, t - last.t), goal)
         }
         return { time ->
             val last = points.lastOrNull { it.t <= time }
-            if (last == null) 0.0 else step(last.at, last.goal, time - last.t)
+            if (last == null) points.firstOrNull()?.at ?: 0.0 else step(last.at, last.goal, time - last.t)
         }
     }
 
