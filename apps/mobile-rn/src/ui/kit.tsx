@@ -831,7 +831,8 @@ export function FactRow({
   );
 }
 
-export type Tone = "ok" | "accent" | "danger" | "idle" | "warning";
+/** How something stands; `talk` and `polish` are what a take is at, in the talk button's colours. */
+export type Tone = "ok" | "accent" | "danger" | "idle" | "warning" | "talk" | "polish";
 
 /** A label's tone (`@voltip/shared`'s labels) as the kit's lamps have it. */
 export function labelTone(tone: LabelTone): Tone {
@@ -857,6 +858,10 @@ export function toneColor(theme: AppTheme, tone: Tone): string {
       return theme.voltip.warning;
     case "idle":
       return theme.voltip.subtle;
+    case "talk":
+      return theme.voltip.fn.talk.mark;
+    case "polish":
+      return theme.voltip.fn.polish.mark;
   }
 }
 

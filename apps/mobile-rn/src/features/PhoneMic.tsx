@@ -98,16 +98,19 @@ export function localTakeLine(phase: DictationPhase, elapsedMs: number, t: TFunc
   }
 }
 
+/** The colour of a take's lamp: the talk button's own for each state, the computer's and the
+ *  phone's takes alike. */
 function takeTone(state: PhoneTakeState): Tone {
   switch (state.state) {
-    case "listening":
-      return "ok";
     case "starting":
+    case "listening":
     case "processing":
-      return "accent";
+      return "talk";
+    case "done":
+      return "ok";
     case "failed":
-      return state.text !== undefined && state.text.trim() !== "" ? "warning" : "danger";
-    default:
+      return "warning";
+    case "cancelled":
       return "idle";
   }
 }
@@ -115,11 +118,13 @@ function takeTone(state: PhoneTakeState): Tone {
 function localTone(phase: DictationPhase): Tone {
   switch (phase.phase) {
     case "listening":
-      return "ok";
+      return "talk";
     case "processing":
-      return "accent";
+      return phase.stage === "refining" ? "polish" : "talk";
+    case "done":
+      return "ok";
     case "failed":
-      return "danger";
+      return "warning";
     default:
       return "idle";
   }
@@ -257,7 +262,7 @@ const STAGE = 204;
 function TakeState({ state, tone, line }: { state: string; tone: Tone; line: string }) {
   return (
     <View testID="phone-mic-state" accessibilityLabel={state} style={{ alignSelf: "center" }}>
-      <StateLine tone={tone} numberOfLines={3}>
+      <StateLine tone={tone} numberOfLines={3} testID="phone-mic-line">
         {line}
       </StateLine>
     </View>
@@ -436,10 +441,10 @@ function TalkCard({
       <View style={styles.eyebrow}>
         {recording !== undefined || starting ? (
           <>
-            <Lamp tone="accent" pulse />
+            <Lamp tone="talk" pulse testID="phone-mic-recording" />
             <Text
               testID="phone-mic-eyebrow"
-              style={[styles.eyebrowText, { color: theme.colors.primary }]}>
+              style={[styles.eyebrowText, { color: theme.colors.onSurface }]}>
               {recording !== undefined
                 ? t("mobile.mic.listening", { elapsed: recording })
                 : t("mobile.mic.starting")}

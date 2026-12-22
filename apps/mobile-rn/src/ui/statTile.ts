@@ -1,7 +1,6 @@
-// The colours of the 记录 tab's stat tiles, the phone's side of the desktop's `stat-tile-*`
-// (packages/ui/src/tokens.css): today, this week and this month mix their own hue (the accent, ok,
-// warning) into the card; the total is the accent's soft shade fading into the card, lit in its
-// corner. Everything comes from the theme, so every theme and the wallpaper's colour carry through.
+// The colours of the 记录 tab's stat tiles: today, this week and this month mix their own hue (the
+// accent, ok, warning) into the card; the total is the accent's soft shade fading into the card, lit
+// in its corner. Everything comes from the theme, so every theme and the wallpaper's colour carry through.
 import type { AppTheme } from "../theme/themes";
 
 export type StatSpan = "today" | "week" | "month" | "total";

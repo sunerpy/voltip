@@ -478,6 +478,43 @@ describe("the talk button on the card", () => {
     expect(ball()).toHaveStyle(drawn("talk"));
   });
 
+  it("the lamp beside the line goes with the button, state for state", async () => {
+    const { backend } = await renderApp();
+    await screen.findByTestId("phone-mic-hold");
+    const lamp = () => screen.getByTestId("phone-mic-line-lamp");
+    const lit = (hue: FunctionHue) => ({ backgroundColor: theme.voltip.fn[hue].mark });
+    await phase(backend, {
+      phase: "listening",
+      started_at: Date.now(),
+      ready: true,
+      locked: false,
+    });
+    expect(screen.getByTestId("phone-mic-recording")).toHaveStyle(lit("talk"));
+    await phase(backend, { phase: "processing", stage: "transcribing", started_at: Date.now() });
+    expect(lamp()).toHaveStyle(lit("talk"));
+    await phase(backend, { phase: "processing", stage: "refining", started_at: Date.now() });
+    expect(lamp()).toHaveStyle(lit("polish"));
+    await phase(backend, DONE);
+    expect(lamp()).toHaveStyle({ backgroundColor: theme.voltip.ok });
+    await phase(backend, { phase: "failed", message: "", code: "no_speech" });
+    expect(lamp()).toHaveStyle({ backgroundColor: theme.voltip.warning });
+    await phase(backend, { phase: "cancelled", injected_chars: 0 });
+    expect(lamp()).toHaveStyle({ backgroundColor: theme.voltip.subtle });
+  });
+
+  it("the lamp of a take a computer recognises goes the same way", async () => {
+    const { backend } = await renderApp({ mock: { devices: [STUDIO] } });
+    await screen.findByTestId("phone-route");
+    const lamp = () => screen.getByTestId("phone-mic-line-lamp");
+    const lit = (hue: FunctionHue) => ({ backgroundColor: theme.voltip.fn[hue].mark });
+    await take(backend, { state: "processing" });
+    expect(lamp()).toHaveStyle(lit("talk"));
+    await take(backend, { state: "done", text: "好的", pasted: true });
+    expect(lamp()).toHaveStyle({ backgroundColor: theme.voltip.ok });
+    await take(backend, { state: "failed", code: "offline", message: "" });
+    expect(lamp()).toHaveStyle({ backgroundColor: theme.voltip.warning });
+  });
+
   it("rests on a page opened after a take ended", async () => {
     const { backend } = await renderApp();
     await screen.findByTestId("phone-mic-hold");
