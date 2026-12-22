@@ -2746,7 +2746,13 @@ export const zhCN = {
       hotkey: "可以设置哪些快捷键取决于这台电脑的系统，而不取决于 Voltip。",
       engine:
         "先选择语音识别，每个选项都写明音频去向。AI 润色是单独的一项，默认关闭，可以之后再配置。",
-      trial: "把光标放进下面的输入框，按住快捷键说一句短话，松开。",
+      /** By activation (docs/dictation.md §13): a release ends the recording under `hold` alone. */
+      trial: {
+        hold: "把光标放进下面的输入框，按住快捷键说一句短话，松开。",
+        toggle: "把光标放进下面的输入框，按一下快捷键，说一句短话，再按一下结束。",
+        hold_or_toggle:
+          "把光标放进下面的输入框，按住快捷键说一句短话，松开；也可以按一下开始，再按一下结束。",
+      },
     },
     permission: {
       recheck: "重新检查",
@@ -2846,7 +2852,11 @@ export const zhCN = {
       },
       label: "在这里试说",
       idle: "就绪",
-      placeholder: "按住 {hotkey}，或点下面的按钮，说：{sentence}",
+      placeholder: {
+        hold: "按住 {hotkey}，或点下面的按钮，说：{sentence}",
+        toggle: "按一下 {hotkey}，或点下面的按钮，说：{sentence}",
+        hold_or_toggle: "按住或按一下 {hotkey}，或点下面的按钮，说：{sentence}",
+      },
       sentence: "今天下午三点把 issue 128 的修复合并到 main",
       heard: "听到了 · {refined} · 文本也已按「{via}」送到当时光标所在的位置。",
       refined: "已润色",

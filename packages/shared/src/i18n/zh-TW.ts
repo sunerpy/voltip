@@ -2740,7 +2740,12 @@ export const zhTW: Messages = {
       hotkey: "可以設定哪些快速鍵取決於這台電腦的系統，而不取決於 Voltip。",
       engine:
         "先選擇語音辨識，每個選項都寫明音訊去向。AI 潤飾是單獨的一項，預設關閉，可以之後再設定。",
-      trial: "把游標放進下面的輸入框，按住快速鍵說一句短話，鬆開。",
+      trial: {
+        hold: "把游標放進下面的輸入框，按住快速鍵說一句短話，鬆開。",
+        toggle: "把游標放進下面的輸入框，按一下快速鍵，說一句短話，再按一下結束。",
+        hold_or_toggle:
+          "把游標放進下面的輸入框，按住快速鍵說一句短話，鬆開；也可以按一下開始，再按一下結束。",
+      },
     },
     permission: {
       recheck: "重新檢查",
@@ -2838,7 +2843,11 @@ export const zhTW: Messages = {
       },
       label: "在這裡試說",
       idle: "就緒",
-      placeholder: "按住 {hotkey}，或點下面的按鈕，說：{sentence}",
+      placeholder: {
+        hold: "按住 {hotkey}，或點下面的按鈕，說：{sentence}",
+        toggle: "按一下 {hotkey}，或點下面的按鈕，說：{sentence}",
+        hold_or_toggle: "按住或按一下 {hotkey}，或點下面的按鈕，說：{sentence}",
+      },
       sentence: "今天下午三點把 issue 128 的修復合併到 main",
       heard: "聽到了 · {refined} · 文字也已按「{via}」送到當時游標所在的位置。",
       refined: "已潤飾",

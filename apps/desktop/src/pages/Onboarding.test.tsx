@@ -346,6 +346,37 @@ describe("Onboarding wizard", () => {
     expect(monitor).toHaveAttribute("data-edges", "passed");
   });
 
+  // A release ends a recording under 按住说话 alone: the new-install default is 按一下开始, where the
+  // key test's press left one running behind the guide.
+  it.each(["toggle", "hold_or_toggle"] as const)(
+    "regression: under %s the key test leaves no recording running",
+    async (activation) => {
+      const { backend } = renderApp({
+        path: "/onboarding?step=2",
+        backend: new MockBackend({ settings: { activation } }),
+      });
+      const monitor = await screen.findByTestId("edge-monitor");
+      const edge = async (pressed: boolean) => {
+        await act(async () => {
+          await backend.invoke("hotkey_edge", { pressed, source: "hotkey" });
+          backend.publish({
+            type: "hotkey",
+            registered: "Ctrl+Alt+Space",
+            pressed,
+            backend: MOCK_HOTKEY_BACKEND,
+          });
+        });
+      };
+      await edge(true);
+      expect(backend.peek().dictation.phase.phase).toBe("listening");
+      await edge(false);
+      expect(monitor).toHaveAttribute("data-edges", "passed");
+      await waitFor(() => {
+        expect(backend.peek().dictation.phase).toEqual({ phase: "cancelled", injected_chars: 0 });
+      });
+    },
+  );
+
   it("regression: step 1 keeps the recheck note on one line, sizes the status to its text and wraps a permission's purpose", async () => {
     // The 1440 px English check (plan 1.2): the 560 px card broke 「Re-checked every second」 into
     // four lines and cut 「Not applicable here」 and the Accessibility purpose.
@@ -1056,6 +1087,35 @@ describe("Onboarding wizard", () => {
       vi.useRealTimers();
     }
   });
+
+  // New installs start with 按一下开始, where a release ends nothing: 「按住快捷键…松开」 left the
+  // recording running.
+  it.each([
+    ["hold", "按住快捷键说一句短话，松开。", "按住 Ctrl+Alt+Space，或点下面的按钮，说："],
+    [
+      "toggle",
+      "按一下快捷键，说一句短话，再按一下结束。",
+      "按一下 Ctrl+Alt+Space，或点下面的按钮，说：",
+    ],
+    [
+      "hold_or_toggle",
+      "按住快捷键说一句短话，松开；也可以按一下开始，再按一下结束。",
+      "按住或按一下 Ctrl+Alt+Space，或点下面的按钮，说：",
+    ],
+  ] as const)(
+    "regression: under %s the trial step says how the key ends the recording",
+    async (activation, lede, placeholder) => {
+      renderApp({
+        path: "/onboarding?step=4",
+        backend: new MockBackend({ settings: { activation } }),
+      });
+      expect(await screen.findByText(`把光标放进下面的输入框，${lede}`)).toBeInTheDocument();
+      expect(screen.getByRole("textbox", { name: "在这里试说" })).toHaveAttribute(
+        "placeholder",
+        expect.stringContaining(placeholder),
+      );
+    },
+  );
 
   it("the trial step can be cancelled mid-recording", async () => {
     const user = userEvent.setup();

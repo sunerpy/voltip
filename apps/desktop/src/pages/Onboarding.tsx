@@ -102,7 +102,7 @@ export function Onboarding({ step }: OnboardingProps) {
   const state = useUiState();
   const dictation = useDictation();
   const current = Math.min(4, Math.max(1, step));
-  const hotkey = state.settings.hotkey;
+  const { hotkey, activation } = state.settings;
   const hotkeyStatus = state.hotkey;
   const platform = state.identity?.platform;
   const engines = state.engines;
@@ -180,14 +180,28 @@ export function Onboarding({ step }: OnboardingProps) {
 
   // The system hotkey reports both edges through the shell (`hotkey.pressed`); in a browser
   // preview nothing is registered, so the same chord typed into this window counts too.
+  // The press starts a recording as anywhere else. This step tests the key alone, so a release
+  // that does not end the recording (toggle, a short press of hold_or_toggle) cancels it.
+  const running = useRef(false);
+  useEffect(() => {
+    running.current = dictation.listening && activation !== "hold";
+  }, [dictation.listening, activation]);
+  const { cancel } = dictation;
   useEffect(() => {
     if (current !== 2) return;
+    let down = false;
     return backend.on((event) => {
       if (event.type !== "hotkey") return;
-      if (event.pressed) setEdges((prev) => (prev === "waiting" ? "pressed" : prev));
-      else setEdges((prev) => (prev === "pressed" ? "passed" : prev));
+      if (event.pressed) {
+        down = true;
+        setEdges((prev) => (prev === "waiting" ? "pressed" : prev));
+        return;
+      }
+      setEdges((prev) => (prev === "pressed" ? "passed" : prev));
+      if (down && running.current) cancel();
+      down = false;
     });
-  }, [current, backend]);
+  }, [current, backend, cancel]);
   useEffect(() => {
     if (current !== 2 || edges === "passed" || edges === "skipped") return;
     const wanted = hotkey.split("+");
@@ -411,7 +425,7 @@ export function Onboarding({ step }: OnboardingProps) {
                 {current === 1 && t("onboarding.lede.permissions")}
                 {current === 2 && t("onboarding.lede.hotkey")}
                 {current === 3 && t("onboarding.lede.engine")}
-                {current === 4 && t("onboarding.lede.trial")}
+                {current === 4 && t(`onboarding.lede.trial.${activation}`)}
               </p>
             </div>
             {current === 1 && (
@@ -544,9 +558,9 @@ export function Onboarding({ step }: OnboardingProps) {
                     {ACTIVATIONS.map((mode) => (
                       <span
                         key={mode}
-                        data-active={mode === state.settings.activation || undefined}
+                        data-active={mode === activation || undefined}
                         className="inline-flex h-7 items-center gap-1.5 rounded-6 bg-surface px-2.5 text-[12px] hairline">
-                        <Lamp tone={mode === state.settings.activation ? "ok" : "idle"} size={6} />
+                        <Lamp tone={mode === activation ? "ok" : "idle"} size={6} />
                         {activationLabel(mode, locale)}
                       </span>
                     ))}
@@ -608,7 +622,7 @@ export function Onboarding({ step }: OnboardingProps) {
                   rows={4}
                   readOnly
                   value={trialResult?.text ?? ""}
-                  placeholder={t("onboarding.trial.placeholder", {
+                  placeholder={t(`onboarding.trial.placeholder.${activation}`, {
                     hotkey,
                     sentence: t("onboarding.trial.sentence"),
                   })}

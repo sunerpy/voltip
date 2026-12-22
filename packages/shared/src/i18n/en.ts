@@ -2704,8 +2704,13 @@ export const en: Messages = {
       hotkey: "Which shortcuts can be set depends on this computer's system, not on Voltip.",
       engine:
         "Choose the speech recognition first; every option says where the audio goes. AI polish is a separate part, off by default, and can wait.",
-      trial:
-        "Put the cursor in the box below, hold the shortcut, say a short sentence, then release.",
+      trial: {
+        hold: "Put the cursor in the box below, hold the shortcut, say a short sentence, then release.",
+        toggle:
+          "Put the cursor in the box below, press the shortcut, say a short sentence, then press it again.",
+        hold_or_toggle:
+          "Put the cursor in the box below, hold the shortcut, say a short sentence, then release; or press it once to start and again to stop.",
+      },
     },
     permission: {
       recheck: "Check again",
@@ -2810,7 +2815,11 @@ export const en: Messages = {
       },
       label: "Try it here",
       idle: "Ready",
-      placeholder: "Hold {hotkey}, or press the button below, and say: {sentence}",
+      placeholder: {
+        hold: "Hold {hotkey}, or press the button below, and say: {sentence}",
+        toggle: "Press {hotkey}, or the button below, and say: {sentence}",
+        hold_or_toggle: "Hold or press {hotkey}, or press the button below, and say: {sentence}",
+      },
       sentence: "Merge the fix for issue 128 into main at three this afternoon",
       heard:
         "Transcribed · {refined} · the text was also inserted via “{via}” where the cursor was.",
