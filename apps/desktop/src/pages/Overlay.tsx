@@ -383,20 +383,29 @@ function LearnedCard({ notice, theme }: { notice: LearnNotice; theme: string }) 
 
 /** The transparent pill window. The shell loads it on `state=live` and only shows / hides it; the
  *  pill itself follows `state.dictation`, the meter channel and the live preview. */
-/** What decides what the pill window paints: the shell's window state, the take and the learn
- *  notice. */
+/** What decides what the pill window paints: the shell's window state, the take, the learn notice
+ *  and whether the pill is off (`Settings.overlay`). */
 interface OverlayView {
   current: string | undefined;
   dictation: DictationStatus;
   notice: LearnNotice | null | undefined;
+  off: boolean;
 }
 
-/** Whether `view` paints nothing: the window's blank or unknown states, a live take that is idle,
- *  the learn notice once it went. */
+/** The take's pill in the live window; `undefined` paints nothing. With the pill off that is every
+ *  phase but a question's answer (docs/dictation.md §39.3), as in the shell's `shown_at`: the window
+ *  comes up for the answer and goes a frame after the next take began, and neither the step before
+ *  nor that take is to be seen in it. */
+function takePill({ off, dictation }: OverlayView): PillState | undefined {
+  return off && dictation.phase.phase !== "replied" ? undefined : pillStateFor(dictation.phase);
+}
+
+/** Whether `view` paints nothing: the window's blank or unknown states, a live take that is idle or
+ *  not shown, the learn notice once it went. */
 function paintsNothing(view: OverlayView): boolean {
   if (view.current === COPIED_STATE) return false;
   if (view.current === LEARNED_STATE) return view.notice == null;
-  if (view.current === LIVE_STATE) return pillStateFor(view.dictation.phase) === undefined;
+  if (view.current === LIVE_STATE) return takePill(view) === undefined;
   return true;
 }
 
@@ -439,6 +448,7 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
     current: useOverlayWindowState(state),
     dictation: uiState.dictation,
     notice: uiState.learn_notice,
+    off: uiState.settings.overlay === "off",
   };
   // docs/dictation.md §38: while the user holds the pill, a view that paints nothing (the take went
   // idle, the notice went) keeps the last one that painted, until it is let go; the shell hides the
@@ -468,7 +478,7 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
   // The pill's mode tag names where the audio goes: a remote provider or the local model.
   const asrMode =
     uiState.engines.asr_provider === "local" ? t("overlay.live.local") : t("overlay.live.cloud");
-  const pill = current === LIVE_STATE ? pillStateFor(dictation.phase) : undefined;
+  const pill = current === LIVE_STATE ? takePill(view) : undefined;
   const listening = pill !== undefined && dictation.phase.phase === "listening";
   const refused = useSwitchRefusal(backend, dictation);
   // While the recorder is open the core broadcasts its levels through the same meter channel.

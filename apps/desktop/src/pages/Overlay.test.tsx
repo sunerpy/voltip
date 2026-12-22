@@ -1478,6 +1478,52 @@ describe("Overlay translation and question (docs/dictation.md §39)", () => {
     }
   });
 
+  it("regression: with the pill off the page paints the answer alone, so nothing of a take is seen as the window comes and goes", async () => {
+    // The shell shows the window for the answer and hides it a frame after the next take began: the
+    // page still had the pill of the step before in it, and the recording pill of the next take.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const backend = new MockBackend({ now: () => Date.now(), settings: { overlay: "off" } });
+      backend.setAskReply({ text: "十点。" });
+      renderApp({ path: "/overlay?state=live", backend });
+      const seen: string[] = [];
+      const look = () => {
+        const root = screen.getByTestId("overlay-window");
+        const now = `${backend.peek().dictation.phase.phase}: ${root.dataset.state === "blank" ? "blank" : "pill"}`;
+        if (seen.at(-1) !== now) seen.push(now);
+      };
+      await screen.findByTestId("overlay-window");
+      const press = async () => {
+        await act(async () => {
+          await backend.invoke("hotkey_edge", { pressed: true, source: "cli", purpose: "ask" });
+        });
+        look();
+      };
+      await press();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MOCK_COPY_MS + MOCK_MIC_READY_MS);
+      });
+      await press();
+      while (backend.peek().dictation.phase.phase !== "replied") {
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(50);
+        });
+        look();
+      }
+      expect(screen.getByTestId("pill-card-text")).toHaveTextContent("十点。");
+      // The next take begins over the answer.
+      await press();
+      expect(seen).toEqual([
+        "listening: blank",
+        "processing: blank",
+        "replied: pill",
+        "listening: blank",
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("an answer in the selection's place is a replacement; a translation that failed keeps what was said", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
