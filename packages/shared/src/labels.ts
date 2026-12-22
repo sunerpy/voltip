@@ -47,6 +47,10 @@ import type {
 export const THEME_NAMES: Readonly<Record<ThemeId, string>> = {
   glass: "澄空",
   glass_dark: "夜空",
+  dawn: "晨曦",
+  dusk: "暮霞",
+  mint: "青岚",
+  deepsea: "深海",
   light: "明亮",
   dark: "暗黑",
   warm: "暖纸",
@@ -56,6 +60,10 @@ export const THEME_NAMES: Readonly<Record<ThemeId, string>> = {
 export const THEME_SUBTITLES: Readonly<Record<ThemeId, string>> = {
   glass: "玻璃",
   glass_dark: "深色玻璃",
+  dawn: "暖色玻璃",
+  dusk: "深暖色玻璃",
+  mint: "青色玻璃",
+  deepsea: "深青色玻璃",
   light: "白瓷",
   dark: "夜灯",
   warm: "手稿",

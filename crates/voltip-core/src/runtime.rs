@@ -41,7 +41,7 @@ use crate::peer::{Incoming, LinkId, ParkedChannel, PeerPath, PeerPhase, PeerStat
 use crate::presets::{CustomPreset, PresetDraft, PresetStore, PresetTrial, PresetTryOutcome};
 use crate::providers::{ProbeError, ProbeFailure, ProbeOutcome, ProbeReport, key_entry, load_user_secrets, usable_models};
 use crate::scenes::{ContextSharing, Scene, SceneDraft, SceneStore};
-use crate::settings::{Locale, Settings, SettingsStore, ThemeId};
+use crate::settings::{Locale, Settings, SettingsStore, SystemThemePair, ThemeId};
 use crate::view::{DeviceConnection, DeviceView, RelaySource, RelayStatus};
 use crate::vocabulary::{DictionaryDraft, DictionaryEntry, DictionaryStore, EntrySource, ImportMode, ReplacementRule, RuleDraft, RuleStore, Vocabulary};
 use crate::{CoreError, Modifier, is_initiator, rendezvous_channel};
@@ -435,6 +435,9 @@ pub enum CoreCommand {
         /// Follow OS.
         follow_system: bool,
     },
+    /// The two themes following the system switches between (persisted). The chosen theme and
+    /// whether the system is followed stay as they are.
+    SetSystemThemePair(SystemThemePair),
     /// Change the UI language (persisted; every window follows the `Settings` event).
     SetLocale(Locale),
     /// Turn the desktop shell's automatic update check on or off (persisted; the shell follows the
@@ -2036,6 +2039,10 @@ impl Runtime {
             CoreCommand::SetTheme { theme, follow_system } => {
                 self.settings.theme = theme;
                 self.settings.follow_system_theme = follow_system;
+                self.save_settings()
+            }
+            CoreCommand::SetSystemThemePair(pair) => {
+                self.settings.system_theme_pair = pair;
                 self.save_settings()
             }
             CoreCommand::SetLocale(locale) => {

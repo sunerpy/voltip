@@ -203,6 +203,10 @@ export const zhCN = {
     name: {
       glass: "澄空",
       glass_dark: "夜空",
+      dawn: "晨曦",
+      dusk: "暮霞",
+      mint: "青岚",
+      deepsea: "深海",
       light: "明亮",
       dark: "暗黑",
       warm: "暖纸",
@@ -211,6 +215,10 @@ export const zhCN = {
     subtitle: {
       glass: "玻璃",
       glass_dark: "深色玻璃",
+      dawn: "暖色玻璃",
+      dusk: "深暖色玻璃",
+      mint: "青色玻璃",
+      deepsea: "深青色玻璃",
       light: "白瓷",
       dark: "夜灯",
       warm: "手稿",
@@ -3302,7 +3310,7 @@ export const zhCN = {
     },
     appearance: {
       themeLede:
-        "各主题的组件和布局相同。澄空与夜空使用半透明的玻璃表面和极光背景，其余四套只替换配色。",
+        "各主题的组件和布局相同。明亮、暗黑、暖纸和石墨使用不透明的面板，其余六套使用半透明的玻璃面板。",
       followingSystem: "跟随系统 · {theme}",
       themeGroup: "主题",
       defaultCaption: "默认",
@@ -3310,8 +3318,19 @@ export const zhCN = {
       undo: "撤销",
       followSystem: "跟随系统",
       followSystemHelp:
-        "开启后跟随操作系统的明暗设置：系统为浅色时用「澄空」，深色时用「夜空」。当前系统：{scheme}。",
+        "开启后跟随操作系统的明暗设置：系统为浅色时用「{light}」，深色时用「{dark}」。当前系统：{scheme}。",
       followingNow: "正在跟随系统",
+      /** The pair 跟随系统 switches between: the group of pairs while it is on, and the catalogue. */
+      systemPair: "跟随系统时使用的主题",
+      pairName: "{light}与{dark}",
+      /** Under 暖纸 and 石墨, which have no counterpart, while the system is followed. */
+      lightOnly: "只有浅色",
+      darkOnly: "只有深色",
+      leavesSystem: "选择后不再跟随系统",
+      glass: "玻璃通透度",
+      glassHelp: "用于带玻璃效果的主题。数值越大，面板越透明，背景越清楚。",
+      glassSolid: "清晰",
+      glassClear: "通透",
       density: "密度",
       densityHelp: "「紧凑」将表格行高从 32 缩小到 28，卡片内边距从 16 缩小到 12。",
       compact: "紧凑",
@@ -5173,7 +5192,9 @@ export const zhCN = {
       mcp_access: "MCP 权限 授权 完整历史 只读 词典",
       smart_home: "Home Assistant 家居 开灯 设备控制 令牌",
       locale: "语言 显示语言 中文 英文 繁体 English",
-      theme: "外观 深色 浅色 暗黑 皮肤 澄空 夜空 暖纸 石墨 颜色",
+      theme: "外观 深色 浅色 皮肤 颜色 澄空 夜空 晨曦 暮霞 青岚 深海 明亮 暗黑 暖纸 石墨",
+      system_pair: "外观 主题 深色模式 自动切换 澄空 夜空 晨曦 暮霞 青岚 深海 明亮 暗黑",
+      glass_transparency: "外观 透明度 不透明 半透明 毛玻璃 模糊 面板 背景",
       follow_system: "外观 主题 深色模式 自动切换",
       accent: "外观 主题色 颜色",
       density: "外观 紧凑 行高 间距",

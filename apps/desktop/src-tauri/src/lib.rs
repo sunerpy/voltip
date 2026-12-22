@@ -48,7 +48,7 @@ use tauri::{Emitter as _, Manager as _, Runtime};
 use voltip_core::ui::{GuidePage, ProjectLink, UI_EVENT_NAME, UiEvent, UiState, UpdateStatus};
 use voltip_core::{
     Activation, AppRef, ConsolePage, CoreConfig, DictionaryDraft, EdgeSource, EngineSettings, EngineSettingsPatch, ImportMode, Locale, OverlayPlacement,
-    PhoneTalkMode, PresetDraft, PreviewDraft, ProviderId, RuleDraft, SceneDraft, ServiceKind, SiteId, TakeKind, ThemeId, VocabularyPreview,
+    PhoneTalkMode, PresetDraft, PreviewDraft, ProviderId, RuleDraft, SceneDraft, ServiceKind, SiteId, SystemThemePair, TakeKind, ThemeId, VocabularyPreview,
 };
 use voltip_identity::{KeyringSecretStore, SecretStore};
 use voltip_tauri_bridge::{Bridge, BridgeError, UiCommand};
@@ -63,7 +63,7 @@ pub const DEV_DATA_DIR_ENV: &str = "VOLTIP_DEV_DATA_DIR";
 /// (`packages/shared/src/schema.ts` `CommandArgs`) and the IPC fixtures
 /// (`packages/shared/src/fixtures/ipc/commands.json`) must name exactly this set; `tests/ipc.rs`
 /// checks all three against each other.
-pub const COMMANDS: [&str; 193] = [
+pub const COMMANDS: [&str; 194] = [
     "core_state",
     "pairing_start",
     "pairing_join_code",
@@ -86,6 +86,7 @@ pub const COMMANDS: [&str; 193] = [
     "relay_reconnect",
     "settings_set_relay",
     "settings_set_theme",
+    "settings_set_system_theme_pair",
     "settings_set_hotkey",
     "settings_set_edit_hotkey",
     "settings_set_copy_last_hotkey",
@@ -443,6 +444,11 @@ fn settings_set_relay(bridge: tauri::State<'_, Bridge>, url: Option<String>, ena
 #[tauri::command]
 fn settings_set_theme(bridge: tauri::State<'_, Bridge>, theme: ThemeId, follow_system: bool) -> Result<(), String> {
     Ok(bridge.dispatch(UiCommand::SettingsSetTheme { theme, follow_system })?)
+}
+
+#[tauri::command]
+fn settings_set_system_theme_pair(bridge: tauri::State<'_, Bridge>, pair: SystemThemePair) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::SettingsSetSystemThemePair { pair })?)
 }
 
 #[tauri::command]
@@ -2122,6 +2128,7 @@ pub fn build_app<R: Runtime>(
             relay_reconnect,
             settings_set_relay,
             settings_set_theme,
+            settings_set_system_theme_pair,
             settings_set_hotkey,
             settings_set_edit_hotkey,
             settings_set_copy_last_hotkey,

@@ -196,6 +196,10 @@ export const en: Messages = {
     name: {
       glass: "Clear Sky",
       glass_dark: "Night Sky",
+      dawn: "Dawn",
+      dusk: "Dusk",
+      mint: "Mist",
+      deepsea: "Deep Sea",
       light: "Light",
       dark: "Dark",
       warm: "Warm",
@@ -204,6 +208,10 @@ export const en: Messages = {
     subtitle: {
       glass: "Glass",
       glass_dark: "Dark glass",
+      dawn: "Warm glass",
+      dusk: "Dark warm glass",
+      mint: "Teal glass",
+      deepsea: "Dark teal glass",
       light: "Porcelain",
       dark: "Night",
       warm: "Manuscript",
@@ -3266,7 +3274,7 @@ export const en: Messages = {
     },
     appearance: {
       themeLede:
-        "All themes share the same components and layout. Clear Sky and Night Sky use translucent glass over an aurora backdrop; the other four change only the colours.",
+        "All themes share the same components and layout. Light, Dark, Warm and Graphite have opaque panels; the other six use translucent glass.",
       followingSystem: "Following system · {theme}",
       themeGroup: "Theme",
       defaultCaption: "default",
@@ -3274,8 +3282,18 @@ export const en: Messages = {
       undo: "Undo",
       followSystem: "Follow system",
       followSystemHelp:
-        "Follows the operating system's light / dark setting: Clear Sky when the system is light, Night Sky when it is dark. System now: {scheme}.",
+        "Follows the operating system's light / dark setting: {light} when the system is light, {dark} when it is dark. System now: {scheme}.",
       followingNow: "Following the system",
+      systemPair: "Themes for Follow system",
+      pairName: "{light} and {dark}",
+      lightOnly: "Light only",
+      darkOnly: "Dark only",
+      leavesSystem: "Choosing it stops following the system",
+      glass: "Glass transparency",
+      glassHelp:
+        "For the themes with glass panels. The higher the value, the more of the background shows through.",
+      glassSolid: "Solid",
+      glassClear: "Clear",
       density: "Density",
       densityHelp: "Compact shrinks table rows from 32 to 28 and card padding from 16 to 12.",
       compact: "Compact",
@@ -5199,7 +5217,11 @@ export const en: Messages = {
       mcp_access: "mcp permission access full history read only dictionary",
       smart_home: "home assistant lights device control token",
       locale: "language display language english chinese",
-      theme: "appearance dark light skin colour color",
+      theme:
+        "appearance dark light skin colour color clear sky night dawn dusk mist deep sea warm graphite",
+      system_pair:
+        "appearance theme pair dark mode automatic clear sky night dawn dusk mist deep sea",
+      glass_transparency: "appearance transparent translucent opaque opacity blur frosted panels",
       follow_system: "appearance theme dark mode automatic",
       accent: "appearance theme colour color",
       density: "appearance compact row height spacing",

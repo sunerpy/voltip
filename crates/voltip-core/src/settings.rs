@@ -93,7 +93,7 @@ fn default_translate_target() -> String {
     DEFAULT_TRANSLATE_TARGET.to_owned()
 }
 
-/// The six built-in themes of the design system.
+/// The ten built-in themes of the design system.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ThemeId {
@@ -106,11 +106,81 @@ pub enum ThemeId {
     /// 石墨 · 仪表.
     Graphite,
     /// 澄空 · 玻璃: light glass over an aurora canvas (default for new installs from 0.1.1; a
-    /// stored theme is kept, there is no migration). Following the system picks it for light.
+    /// stored theme is kept, there is no migration).
     #[default]
     Glass,
-    /// 夜空 · 玻璃: the dark glass twin of 澄空, which following the system picks for dark.
+    /// 夜空 · 玻璃: the dark glass twin of 澄空.
     GlassDark,
+    /// 晨曦 · 玻璃: light glass over warm orange and pink.
+    Dawn,
+    /// 暮霞 · 玻璃: the dark twin of 晨曦.
+    Dusk,
+    /// 青岚 · 玻璃: light glass over blue-green and pale green.
+    Mint,
+    /// 深海 · 玻璃: the dark twin of 青岚.
+    Deepsea,
+}
+
+impl ThemeId {
+    /// Every theme.
+    pub const ALL: [Self; 10] =
+        [Self::Glass, Self::GlassDark, Self::Dawn, Self::Dusk, Self::Mint, Self::Deepsea, Self::Light, Self::Dark, Self::Warm, Self::Graphite];
+
+    /// The theme a build that knows only the first six shows in this one's place: the glass theme
+    /// of the same brightness for the four added later, the theme itself otherwise. What a paired
+    /// device of another version reads goes through here (docs/dictation.md §20.8): one theme name
+    /// it does not know makes everything sent with it unreadable.
+    pub fn legacy(self) -> Self {
+        match self {
+            Self::Dawn | Self::Mint => Self::Glass,
+            Self::Dusk | Self::Deepsea => Self::GlassDark,
+            known @ (Self::Light | Self::Dark | Self::Warm | Self::Graphite | Self::Glass | Self::GlassDark) => known,
+        }
+    }
+}
+
+/// The two themes following the system switches between (`Settings.system_theme_pair`), named
+/// after the light one.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SystemThemePair {
+    /// 澄空 and 夜空.
+    #[default]
+    Glass,
+    /// 晨曦 and 暮霞.
+    Dawn,
+    /// 青岚 and 深海.
+    Mint,
+    /// 明亮 and 暗黑.
+    Light,
+}
+
+impl SystemThemePair {
+    /// 澄空 and 夜空: not written to the settings.
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// The pair's theme for a light or a dark system.
+    pub fn theme(self, dark: bool) -> ThemeId {
+        match (self, dark) {
+            (Self::Glass, false) => ThemeId::Glass,
+            (Self::Glass, true) => ThemeId::GlassDark,
+            (Self::Dawn, false) => ThemeId::Dawn,
+            (Self::Dawn, true) => ThemeId::Dusk,
+            (Self::Mint, false) => ThemeId::Mint,
+            (Self::Mint, true) => ThemeId::Deepsea,
+            (Self::Light, false) => ThemeId::Light,
+            (Self::Light, true) => ThemeId::Dark,
+        }
+    }
+}
+
+/// `Settings.system_theme_pair` from a settings file: a pair this build does not know is the
+/// default one.
+fn lenient_theme_pair<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<SystemThemePair, D::Error> {
+    let value = <serde_json::Value as serde::Deserialize>::deserialize(deserializer)?;
+    Ok(serde_json::from_value(value).unwrap_or_default())
 }
 
 /// How the phone's talk button records (`Settings.phone_talk`, docs/dictation.md §20.11).
@@ -265,8 +335,13 @@ pub struct Settings {
     pub schema: u16,
     /// UI theme.
     pub theme: ThemeId,
-    /// Follow the OS light/dark preference.
+    /// Follow the OS light/dark preference: `system_theme_pair` says between which two themes, and
+    /// `theme` keeps what the user chose before.
     pub follow_system_theme: bool,
+    /// The themes following the system switches between; not written while it is 澄空 and 夜空, which
+    /// is what files written before it mean.
+    #[serde(default, skip_serializing_if = "SystemThemePair::is_default", deserialize_with = "lenient_theme_pair")]
+    pub system_theme_pair: SystemThemePair,
     /// Explicit relay override; `None` = build default (or no relay in release builds).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relay_url: Option<String>,
@@ -645,6 +720,7 @@ impl Default for Settings {
             schema: SETTINGS_SCHEMA,
             theme: ThemeId::Glass,
             follow_system_theme: false,
+            system_theme_pair: SystemThemePair::default(),
             relay_url: None,
             relay_enabled: true,
             hotkey: default_hotkey(),
@@ -857,6 +933,48 @@ mod tests {
         std::fs::write(dir.path().join(SETTINGS_FILE_NAME), br#"{"schema":1,"theme":"glass_dark","follow_system_theme":true,"relay_enabled":true}"#).unwrap();
         let s = store.load().unwrap();
         assert_eq!((s.theme, s.follow_system_theme), (ThemeId::GlassDark, true));
+    }
+
+    /// The four themes added after 0.3.3 have wire names of their own, the first six keep theirs, and
+    /// each of the four has an older theme of the same brightness to stand in for it.
+    #[test]
+    fn every_theme_keeps_its_wire_name_and_has_one_an_older_build_knows() {
+        let names: Vec<String> = ThemeId::ALL.iter().map(|theme| serde_json::to_value(theme).unwrap().as_str().unwrap().to_owned()).collect();
+        assert_eq!(names, ["glass", "glass_dark", "dawn", "dusk", "mint", "deepsea", "light", "dark", "warm", "graphite"]);
+        for theme in ThemeId::ALL {
+            let legacy = theme.legacy();
+            assert_eq!(legacy.legacy(), legacy, "{theme:?}: the stand-in is one every build knows");
+        }
+        assert_eq!([ThemeId::Dawn, ThemeId::Mint, ThemeId::Dusk, ThemeId::Deepsea].map(ThemeId::legacy), {
+            use ThemeId::{Glass, GlassDark};
+            [Glass, Glass, GlassDark, GlassDark]
+        });
+        assert_eq!(ThemeId::Warm.legacy(), ThemeId::Warm);
+    }
+
+    /// docs/frontend.md §0: a file written before the pairs follows the system between 澄空 and 夜空 as
+    /// it did; that pair is not written, another one is, and one this build does not know falls back
+    /// to it without losing the rest of the file.
+    #[test]
+    fn the_system_theme_pair_is_the_glass_one_until_another_is_chosen() {
+        let dir = tempfile::tempdir().unwrap();
+        let (store, path) = (SettingsStore::new(dir.path()), dir.path().join(SETTINGS_FILE_NAME));
+        std::fs::write(&path, br#"{"schema":1,"theme":"warm","follow_system_theme":true,"relay_enabled":true}"#).unwrap();
+        let old = store.load().unwrap();
+        assert_eq!((old.theme, old.follow_system_theme, old.system_theme_pair), (ThemeId::Warm, true, SystemThemePair::Glass));
+        store.save(&old).unwrap();
+        assert!(!std::fs::read_to_string(&path).unwrap().contains("system_theme_pair"));
+        let chosen = Settings { system_theme_pair: SystemThemePair::Mint, theme: ThemeId::Dusk, ..old };
+        store.save(&chosen).unwrap();
+        assert!(std::fs::read_to_string(&path).unwrap().contains(r#""system_theme_pair": "mint""#));
+        assert_eq!(store.load().unwrap(), chosen);
+        std::fs::write(&path, br#"{"schema":1,"theme":"dark","follow_system_theme":true,"relay_enabled":false,"system_theme_pair":"aurora"}"#).unwrap();
+        let (read, quarantined) = store.load_or_quarantine().unwrap();
+        assert_eq!((read.theme, read.relay_enabled, read.system_theme_pair, quarantined), (ThemeId::Dark, false, SystemThemePair::Glass, None));
+        let pairs = [SystemThemePair::Glass, SystemThemePair::Dawn, SystemThemePair::Mint, SystemThemePair::Light];
+        assert_eq!(pairs.map(|pair| serde_json::to_string(&pair).unwrap()), [r#""glass""#, r#""dawn""#, r#""mint""#, r#""light""#]);
+        let themes: Vec<ThemeId> = pairs.into_iter().flat_map(|pair| [pair.theme(false), pair.theme(true)]).collect();
+        assert_eq!(themes, ThemeId::ALL[..8], "every pair's light and dark theme, in the order the interface lists them");
     }
 
     /// docs/dictation.md §3.19: a file from before the notice existed reads as not closed, and the

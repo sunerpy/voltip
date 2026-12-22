@@ -654,6 +654,21 @@ export const SETTINGS_CATALOG: readonly SettingEntry[] = [
     value: values.onOff((s) => s.settings.follow_system_theme),
   },
   {
+    id: "system_pair",
+    part: "interface",
+    anchor: "system_pair",
+    label: "settings.appearance.systemPair",
+    platforms: BOTH,
+    value: values.systemThemePair,
+  },
+  {
+    id: "glass_transparency",
+    part: "interface",
+    anchor: "glass_transparency",
+    label: "settings.appearance.glass",
+    platforms: DESKTOP,
+  },
+  {
     id: "accent",
     part: "interface",
     anchor: "accent",

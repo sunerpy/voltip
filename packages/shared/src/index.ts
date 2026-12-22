@@ -2,6 +2,7 @@ export * from "./schema";
 export * from "./backend";
 export * from "./tauri-backend";
 export * from "./labels";
+export * from "./themes";
 export * from "./refine";
 export * from "./vocabulary";
 export * from "./scenes";

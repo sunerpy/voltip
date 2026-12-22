@@ -414,6 +414,7 @@ describe("setting values", () => {
     expect(value("relay", state)).toBe("关");
     expect(value("proxy", state)).toBe("http://127.0.0.1:7890");
     expect(value("theme", state)).toBe("石墨");
+    expect(value("system_pair", state)).toBe("澄空 / 夜空");
   });
 
   it("never shows a value that hides a choice: unset, automatic and off say so", () => {
@@ -423,6 +424,7 @@ describe("setting values", () => {
       s.settings.engines.local_threads = null;
       s.settings.proxy.mode = "off";
       s.settings.follow_system_theme = true;
+      s.settings.system_theme_pair = "mint";
       s.settings.overlay = "off";
       s.engines.llm_provider = undefined;
       s.app_version = "";
@@ -432,6 +434,7 @@ describe("setting values", () => {
     expect(value("compute_threads", state)).toBe("自动");
     expect(value("proxy", state)).toBe("不使用代理");
     expect(value("theme", state)).toBe("跟随系统");
+    expect(value("system_pair", state)).toBe("青岚 / 深海");
     expect(value("overlay", state)).toBe("关闭");
     expect(value("ai_providers", state)).toBe("未设置");
     expect(value("version", state)).toBeUndefined();

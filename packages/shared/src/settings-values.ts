@@ -37,6 +37,7 @@ import {
   doneDwellMs,
   enginesReported,
 } from "./schema";
+import { SYSTEM_THEMES } from "./themes";
 
 type Value = (state: UiState, i18n: Translator) => string | undefined;
 
@@ -353,6 +354,11 @@ export const theme: Value = (s, { t, locale }) =>
   s.settings.follow_system_theme
     ? t("settings.appearance.followSystem")
     : themeName(s.settings.theme, locale);
+
+export const systemThemePair: Value = (s, { locale }) => {
+  const { light, dark } = SYSTEM_THEMES[s.settings.system_theme_pair];
+  return `${themeName(light, locale)} / ${themeName(dark, locale)}`;
+};
 
 export const overlay: Value = (s, { t }) => {
   if (s.settings.overlay === "off") return t("settings.appearance.overlayOff");

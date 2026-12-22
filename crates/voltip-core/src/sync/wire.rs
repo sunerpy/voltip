@@ -157,6 +157,24 @@ fn restore_kinds(entries: &mut [HistoryEntry], kinds: Vec<EntryKind>) {
     }
 }
 
+/// `profile` with a theme every phone can read: one theme name a phone does not know would make the
+/// whole settings unreadable. What was replaced comes back.
+fn theme_readable_everywhere(profile: &mut Profile) -> Option<String> {
+    let real = profile.theme;
+    profile.theme = real.legacy();
+    if profile.theme == real {
+        return None;
+    }
+    serde_json::to_value(real).ok()?.as_str().map(str::to_owned)
+}
+
+/// The other way round, on the phone.
+fn restore_theme(profile: &mut Profile, theme: Option<String>) {
+    if let Some(theme) = theme.and_then(|name| serde_json::from_value(serde_json::Value::String(name)).ok()) {
+        profile.theme = theme;
+    }
+}
+
 /// A body put back together from parts.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -171,6 +189,11 @@ pub enum BulkBody {
         tag: serde_bytes::ByteBuf,
         /// The settings.
         profile: Box<Profile>,
+        /// The theme `profile` really has, where a phone released before that theme cannot read it:
+        /// `profile` then names the closest one every phone knows ([`ThemeId::legacy`]), and
+        /// [`BulkBody::decode`] puts the real one back. A name the reader does not know leaves it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        theme: Option<String>,
     },
     /// Computer → phone: a batch of history changes, for request `req`.
     MirrorBatch {
@@ -206,6 +229,12 @@ pub enum BulkBody {
 }
 
 impl BulkBody {
+    /// The computer's settings answering request `req`; `tag` is [`Profile::tag`].
+    pub fn profile(req: u32, generation: u32, tag: [u8; 32], mut profile: Profile) -> Self {
+        let theme = theme_readable_everywhere(&mut profile);
+        Self::MirrorProfile { req, generation, tag: serde_bytes::ByteBuf::from(tag.to_vec()), profile: Box::new(profile), theme }
+    }
+
     /// A batch of history changes answering request `req`.
     pub fn batch(req: u32, generation: u32, mut batch: ChangeBatch) -> Self {
         let kinds = readable_everywhere(&mut batch.upserts);
@@ -237,7 +266,7 @@ impl BulkBody {
     /// Read a body and check its limits: the size, at most [`MAX_BATCH_UPSERTS`] entries,
     /// [`MAX_BATCH_DELETES`] deletions and [`MAX_UPLOAD_RECORDS`] records, a 32-byte tag, and
     /// `shortened` naming entries of `upserts` only. The entries come back as what they are
-    /// ([`EntryKind`]).
+    /// ([`EntryKind`]), and the settings with their real theme.
     pub fn decode(bytes: &[u8]) -> Result<Self, CoreError> {
         if bytes.len() > MAX_BULK_BYTES {
             return Err(CoreError::Invalid(format!("sync body of {} bytes exceeds {MAX_BULK_BYTES}", bytes.len())));
@@ -258,8 +287,10 @@ impl BulkBody {
             }
             _ => {}
         }
-        if let Self::MirrorBatch { upserts, kinds, .. } = &mut body {
-            restore_kinds(upserts, std::mem::take(kinds));
+        match &mut body {
+            Self::MirrorBatch { upserts, kinds, .. } => restore_kinds(upserts, std::mem::take(kinds)),
+            Self::MirrorProfile { profile, theme, .. } => restore_theme(profile, theme.take()),
+            Self::PhoneRecords { .. } => {}
         }
         Ok(body)
     }
@@ -362,7 +393,7 @@ mod tests {
     #[test]
     fn the_largest_settings_fit_a_body_with_room_to_spare() {
         let profile = largest_profile();
-        let body = BulkBody::MirrorProfile { req: 1, generation: 0, tag: serde_bytes::ByteBuf::from(profile.tag().to_vec()), profile: Box::new(profile) };
+        let body = BulkBody::profile(1, 0, profile.tag(), profile);
         let bytes = body.encode().unwrap();
         assert!(bytes.len() < 4 * 1024 * 1024, "{} bytes", bytes.len());
         assert_eq!(BulkBody::decode(&bytes).unwrap(), body);
@@ -381,6 +412,21 @@ mod tests {
         let mut bytes = Vec::new();
         ciborium::into_writer(&profile, &mut bytes).unwrap();
         assert!(!bytes.windows(b"output_language".len()).any(|w| w == b"output_language"), "no new key on the wire");
+    }
+
+    /// A theme of a later version: the phone shows the one sent next to it.
+    #[test]
+    fn a_theme_the_phone_does_not_know_leaves_the_closest_one() {
+        let profile = Profile { theme: ThemeId::Dusk, ..largest_profile().without_lists() };
+        let mut body = BulkBody::profile(7, 3, profile.tag(), profile.clone());
+        let BulkBody::MirrorProfile { theme, profile: sent, .. } = &mut body else { unreachable!("built above") };
+        assert_eq!((theme.as_deref(), sent.theme), (Some("dusk"), ThemeId::GlassDark));
+        *theme = Some("aurora".into());
+        let BulkBody::MirrorProfile { profile: read, theme, .. } = BulkBody::decode(&body.encode().unwrap()).unwrap() else { panic!("a settings body") };
+        assert_eq!((read.theme, theme), (ThemeId::GlassDark, None));
+        // Nothing is added for a theme every phone knows.
+        let known = BulkBody::profile(7, 3, profile.tag(), Profile { theme: ThemeId::Graphite, ..profile });
+        assert!(matches!(known, BulkBody::MirrorProfile { theme: None, .. }));
     }
 
     /// A phone released before translation and question reads `kind` and `outcome` as closed lists:
@@ -526,6 +572,7 @@ mod tests {
             generation: 0,
             tag: serde_bytes::ByteBuf::from(vec![0; 31]),
             profile: Box::new(largest_profile().without_lists()),
+            theme: None,
         };
         assert!(BulkBody::decode(&bad_tag.encode().unwrap()).is_err());
         assert!(BulkBody::decode(&vec![0; MAX_BULK_BYTES + 1]).is_err());

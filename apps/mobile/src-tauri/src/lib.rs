@@ -24,7 +24,7 @@ use voltip_cloud::feedback;
 use voltip_core::ui::{GuidePage, ProjectLink, UI_EVENT_NAME, UiState, UpdateStatus};
 use voltip_core::{
     Activation, AppRef, ConsolePage, CoreConfig, DictionaryDraft, EdgeSource, EngineSettings, EngineSettingsPatch, ImportMode, Locale, OverlayPlacement,
-    PhoneTalkMode, PresetDraft, PreviewDraft, ProviderId, RuleDraft, SceneDraft, ServiceKind, SiteId, TakeKind, ThemeId, VocabularyPreview,
+    PhoneTalkMode, PresetDraft, PreviewDraft, ProviderId, RuleDraft, SceneDraft, ServiceKind, SiteId, SystemThemePair, TakeKind, ThemeId, VocabularyPreview,
 };
 use voltip_identity::SecretStore;
 use voltip_tauri_bridge::{Bridge, BridgeError, UiCommand};
@@ -37,7 +37,7 @@ pub const KEYSTORE_SERVICE: &str = "dev.voltip.mobile";
 /// desktop-only commands (the local speech service's, the MCP service's, the recording cache's and
 /// the automatic backups', docs/dictation.md §23.6, §25, §26, §4.6.1) that `tests/ipc.rs` lists as
 /// `DESKTOP_ONLY`.
-pub const COMMANDS: [&str; 129] = [
+pub const COMMANDS: [&str; 130] = [
     "core_state",
     "pairing_start",
     "pairing_join_code",
@@ -60,6 +60,7 @@ pub const COMMANDS: [&str; 129] = [
     "relay_reconnect",
     "settings_set_relay",
     "settings_set_theme",
+    "settings_set_system_theme_pair",
     "settings_set_hotkey",
     "settings_set_edit_hotkey",
     "settings_set_solo_key",
@@ -338,6 +339,11 @@ fn settings_set_relay(bridge: tauri::State<'_, Bridge>, url: Option<String>, ena
 #[tauri::command]
 fn settings_set_theme(bridge: tauri::State<'_, Bridge>, theme: ThemeId, follow_system: bool) -> Result<(), String> {
     Ok(bridge.dispatch(UiCommand::SettingsSetTheme { theme, follow_system })?)
+}
+
+#[tauri::command]
+fn settings_set_system_theme_pair(bridge: tauri::State<'_, Bridge>, pair: SystemThemePair) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::SettingsSetSystemThemePair { pair })?)
 }
 
 #[tauri::command]
@@ -1285,6 +1291,7 @@ pub fn build_app<R: Runtime>(
             relay_reconnect,
             settings_set_relay,
             settings_set_theme,
+            settings_set_system_theme_pair,
             settings_set_hotkey,
             settings_set_edit_hotkey,
             settings_set_solo_key,

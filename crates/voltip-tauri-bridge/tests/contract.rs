@@ -42,7 +42,7 @@ use voltip_core::{
     HistoryStatsBucket, HomeSettings, ImportMode, InjectMode, LiveSource, LiveText, LocalDevice, Locale, ModelFileView, ModelInstallState, ModelPackageView,
     ModelState, Outcome, OutputMode, PackageProblem, ProbeFailure, ProbeOutcome, ProbeReport, ProviderId, ProviderSettings, RefineFailure, RelaySource,
     RelayStatus, ReplacementRule, ResolvedEngines, RuleDraft, RuleKind, Scene, SceneDraft, SceneMatch, SceneOverrides, SceneRef, Segment, ServiceKind,
-    Settings, SoloKey, SoloLoss, SwitchRefusal, SwitchedWindow, TakeContext, TakeKind, ThemeId, UserSecrets, VocabularyHit, VocabularyHits,
+    Settings, SoloKey, SoloLoss, SwitchRefusal, SwitchedWindow, SystemThemePair, TakeContext, TakeKind, ThemeId, UserSecrets, VocabularyHit, VocabularyHits,
 };
 use voltip_core::{EntryOrigin, FailureKind, LearnNotice, LearnOutcome, NoticeAccepted, OriginKind, RelayFailure};
 use voltip_core::{OverlayColor, OverlayLayout, OverlaySize, OverlayStyle, OverlaySurface, OverlayText, OverlayWave, SoloCombo};
@@ -414,8 +414,11 @@ fn settings() -> Settings {
         overlay: voltip_core::OverlayPlacement::Top,
         // Where the pill was dragged (docs/dictation.md §38).
         overlay_position: Some(voltip_core::OverlayPosition { monitor: Some(r"\\.\DISPLAY2".into()), x: 2_500, y: 9_000 }),
-        theme: ThemeId::Graphite,
+        // docs/frontend.md §0: one of the later themes, and following the system between a pair away
+        // from the default.
+        theme: ThemeId::Dawn,
         follow_system_theme: true,
+        system_theme_pair: SystemThemePair::Mint,
         relay_url: Some(RELAY_URL.into()),
         engines: engine_settings(),
         locale: Locale::ZhCn,
@@ -3191,6 +3194,7 @@ fn command_variant(cmd: &UiCommand) -> &'static str {
         UiCommand::SendText { .. } => "SendText",
         UiCommand::SettingsSetRelay { .. } => "SettingsSetRelay",
         UiCommand::SettingsSetTheme { .. } => "SettingsSetTheme",
+        UiCommand::SettingsSetSystemThemePair { .. } => "SettingsSetSystemThemePair",
         UiCommand::SettingsSetHotkey { .. } => "SettingsSetHotkey",
         UiCommand::SettingsSetEditHotkey { .. } => "SettingsSetEditHotkey",
         UiCommand::SettingsSetCopyLastHotkey { .. } => "SettingsSetCopyLastHotkey",
@@ -3318,7 +3322,8 @@ fn all_commands() -> Vec<(&'static str, Value, &'static str)> {
         ("device_rename", json!({ "name": "Studio" }), "DeviceRename"),
         ("send_text", json!({ "publicKey": PHONE_KEY.to_hex(), "body": "把 fetchUser 改成 async" }), "SendText"),
         ("settings_set_relay", json!({ "url": RELAY_URL, "enabled": true }), "SettingsSetRelay"),
-        ("settings_set_theme", json!({ "theme": "graphite", "followSystem": true }), "SettingsSetTheme"),
+        ("settings_set_theme", json!({ "theme": "deepsea", "followSystem": true }), "SettingsSetTheme"),
+        ("settings_set_system_theme_pair", json!({ "pair": "mint" }), "SettingsSetSystemThemePair"),
         ("settings_set_hotkey", json!({ "hotkey": "Ctrl+Alt+Space" }), "SettingsSetHotkey"),
         // docs/dictation.md §19: the voice-edit hotkey (`null` switches it off).
         ("settings_set_edit_hotkey", json!({ "hotkey": "Ctrl+Alt+Shift+E" }), "SettingsSetEditHotkey"),
@@ -4042,6 +4047,7 @@ fn commands_fixture_is_the_wire_form_and_parses_into_every_variant() {
         "SendText",
         "SettingsSetRelay",
         "SettingsSetTheme",
+        "SettingsSetSystemThemePair",
         "SettingsSetHotkey",
         "SettingsSetEditHotkey",
         "SettingsSetCopyLastHotkey",

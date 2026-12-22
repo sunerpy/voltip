@@ -67,9 +67,15 @@
   {
     "args": {
       "followSystem": true,
-      "theme": "graphite"
+      "theme": "deepsea"
     },
     "name": "settings_set_theme"
+  },
+  {
+    "args": {
+      "pair": "mint"
+    },
+    "name": "settings_set_system_theme_pair"
   },
   {
     "args": {

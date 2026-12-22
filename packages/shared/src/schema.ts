@@ -5,11 +5,29 @@ import { z } from "zod";
 import type { EngineSettingsPatch } from "./engine-patch";
 import { LOCALE_SETTINGS } from "./i18n/catalog.generated";
 
-/** The built-in themes, in the order 设置 › 通用与外观 and the theme menu list them: 澄空 (the default
- *  since 0.1.1) and its dark twin 夜空 first. */
-export const THEME_IDS = ["glass", "glass_dark", "light", "dark", "warm", "graphite"] as const;
+/** The built-in themes, in the order 设置 › 通用与外观 and the theme menu list them: the four pairs of a
+ *  light theme and its dark one, 澄空 (the default since 0.1.1) and 夜空 first, then the two that
+ *  stand alone. */
+export const THEME_IDS = [
+  "glass",
+  "glass_dark",
+  "dawn",
+  "dusk",
+  "mint",
+  "deepsea",
+  "light",
+  "dark",
+  "warm",
+  "graphite",
+] as const;
 export const themeIdSchema = z.enum(THEME_IDS);
 export type ThemeId = z.infer<typeof themeIdSchema>;
+
+/** The pairs 跟随系统 can switch between, named after their light theme
+ *  (`voltip_core::SystemThemePair`). */
+export const SYSTEM_THEME_PAIRS = ["glass", "dawn", "mint", "light"] as const;
+export const systemThemePairSchema = z.enum(SYSTEM_THEME_PAIRS);
+export type SystemThemePair = z.infer<typeof systemThemePairSchema>;
 
 export const platformSchema = z.enum(["windows", "macos", "linux", "android", "ios", "other"]);
 export type Platform = z.infer<typeof platformSchema>;
@@ -1030,6 +1048,8 @@ export const settingsSchema = z.object({
   schema: z.literal(1),
   theme: themeIdSchema,
   follow_system_theme: z.boolean(),
+  /** What 跟随系统 switches between; left out by the core while it is the default. */
+  system_theme_pair: systemThemePairSchema.default("glass"),
   relay_url: z.string().optional(),
   relay_enabled: z.boolean(),
   /** Global dictation hotkey in display form (`Ctrl+Alt+Space`), validated by the core. */
@@ -4209,6 +4229,8 @@ export interface CommandArgs {
   phone_take_cancel: undefined;
   settings_set_relay: { url: string | null; enabled: boolean };
   settings_set_theme: { theme: ThemeId; followSystem: boolean };
+  /** The pair 跟随系统 switches between; `theme` and whether the system is followed stay. */
+  settings_set_system_theme_pair: { pair: SystemThemePair };
   settings_set_hotkey: { hotkey: string };
   /** Voice edit (docs/dictation.md §19): the edit chord, or `null` to switch the key off. */
   settings_set_edit_hotkey: { hotkey: string | null };
@@ -4782,6 +4804,7 @@ export function defaultSettings(): Settings {
     schema: 1,
     theme: "glass",
     follow_system_theme: false,
+    system_theme_pair: "glass",
     relay_enabled: true,
     hotkey: DEFAULT_HOTKEY,
     engines: defaultEngineSettings(),

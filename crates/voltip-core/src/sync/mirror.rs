@@ -28,6 +28,12 @@ const EPOCH_KEY: &str = "mirror_epoch";
 const APPLIED_KEY: &str = "mirror_applied";
 const PROFILE_TAG_KEY: &str = "mirror_profile_tag";
 const PROFILE_KEY: &str = "mirror_profile";
+/// Which version of [`Profile`] and its body the stored settings were read with. Count
+/// [`PROFILE_FORMAT`] up when a later build reads more of them: the settings an older build kept
+/// are then fetched once more, although their tag has not changed.
+const PROFILE_FORMAT_KEY: &str = "mirror_profile_format";
+/// 2: the themes after 0.3.3.
+const PROFILE_FORMAT: &str = "2";
 const SYNCED_AT_KEY: &str = "mirror_synced_at_ms";
 
 /// Where a copy stands.
@@ -37,7 +43,8 @@ pub struct MirrorState {
     pub epoch: Option<Uuid>,
     /// The last change applied.
     pub applied: u64,
-    /// The tag of the settings held.
+    /// The tag of the settings held; `None` too when an older build stored them, which may have left
+    /// out what it did not know.
     pub profile_tag: Option<[u8; 32]>,
     /// When a batch or the settings last arrived.
     pub synced_at_ms: Option<u64>,
@@ -150,7 +157,10 @@ impl MirrorStore {
             Ok(MirrorState {
                 epoch: meta(&conn, EPOCH_KEY)?.and_then(|v| v.parse().ok()),
                 applied: meta(&conn, APPLIED_KEY)?.and_then(|v| v.parse().ok()).unwrap_or(0),
-                profile_tag: meta(&conn, PROFILE_TAG_KEY)?.and_then(|v| hex::decode(v).ok()).and_then(|v| v.try_into().ok()),
+                profile_tag: match meta(&conn, PROFILE_FORMAT_KEY)?.as_deref() {
+                    Some(PROFILE_FORMAT) => meta(&conn, PROFILE_TAG_KEY)?.and_then(|v| hex::decode(v).ok()).and_then(|v| v.try_into().ok()),
+                    _ => None,
+                },
                 synced_at_ms: meta(&conn, SYNCED_AT_KEY)?.and_then(|v| v.parse().ok()),
                 entries: conn.query_row("SELECT COUNT(*) FROM entries", [], |row| row.get::<_, i64>(0)).map(|n| u32::try_from(n).unwrap_or(u32::MAX))?,
             })
@@ -169,6 +179,7 @@ impl MirrorStore {
         let tx = self.conn.get_mut().transaction().map_err(err)?;
         set_meta(&tx, PROFILE_TAG_KEY, &hex::encode(tag)).map_err(err)?;
         set_meta(&tx, PROFILE_KEY, &json).map_err(err)?;
+        set_meta(&tx, PROFILE_FORMAT_KEY, PROFILE_FORMAT).map_err(err)?;
         set_meta(&tx, SYNCED_AT_KEY, &now_ms.to_string()).map_err(err)?;
         tx.commit().map_err(err)
     }
@@ -324,6 +335,24 @@ mod tests {
             .query_row("SELECT corrected_chars FROM entries WHERE id = ?1", [corrected.id.to_string()], |row| row.get(0))
             .unwrap();
         assert_eq!(own, 4, "the computer's own history counts them");
+    }
+
+    /// An older build stored what it could read of the computer's settings under the tag of the whole.
+    /// After the phone's update the copy still named that tag, so the computer never sent the rest
+    /// (the theme the older build did not know) until something changed there. The settings are asked
+    /// for once more, and the old copy shows until they arrive.
+    #[test]
+    fn regression_settings_an_older_build_stored_are_fetched_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let files = MirrorFiles::new(dir.path());
+        let mut store = MirrorStore::open(&files, COMPUTER).unwrap();
+        let profile = Profile::new(&crate::Settings::default(), &crate::EngineStatus::default(), &[], &[], &[], &[]);
+        store.set_profile(profile.tag(), &profile, 5).unwrap();
+        store.conn.get_mut().execute("DELETE FROM meta WHERE key = 'mirror_profile_format'", []).unwrap();
+        assert_eq!(store.state().unwrap().profile_tag, None, "asked for again");
+        assert_eq!(store.profile().unwrap(), Some(profile.clone()), "shown meanwhile");
+        store.set_profile(profile.tag(), &profile, 6).unwrap();
+        assert_eq!(store.state().unwrap().profile_tag, Some(profile.tag()), "once");
     }
 
     #[test]

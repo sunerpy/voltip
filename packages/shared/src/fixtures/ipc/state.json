@@ -8,8 +8,9 @@
   },
   "settings": {
     "schema": 1,
-    "theme": "graphite",
+    "theme": "dawn",
     "follow_system_theme": true,
+    "system_theme_pair": "mint",
     "relay_url": "wss://relay.example.test/ws",
     "relay_enabled": true,
     "hotkey": "Ctrl+Alt+Space",

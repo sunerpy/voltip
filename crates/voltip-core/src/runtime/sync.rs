@@ -306,7 +306,7 @@ impl Runtime {
         };
         match (self.sync_role(), body) {
             (SyncRole::Computer, BulkBody::PhoneRecords { records }) => self.on_records(key, records).await,
-            (SyncRole::Phone, BulkBody::MirrorProfile { req, generation, tag, profile }) => self.on_profile(key, req, generation, &tag, &profile),
+            (SyncRole::Phone, BulkBody::MirrorProfile { req, generation, tag, profile, .. }) => self.on_profile(key, req, generation, &tag, &profile),
             (SyncRole::Phone, BulkBody::MirrorBatch { req, generation, epoch, reset, to, upserts, deletes, shortened, more, .. }) => {
                 self.on_batch(key, req, generation, Batch { epoch, reset, to, upserts, deletes, shortened, more }).await;
             }
@@ -411,16 +411,10 @@ impl Runtime {
             let generation = record.sync_gen;
             let (profile, tag) = self.current_profile(Some(&req.supported_locales));
             if req.profile != Some(tag) {
-                let mut body =
-                    BulkBody::MirrorProfile { req: req.req, generation, tag: serde_bytes::ByteBuf::from(tag.to_vec()), profile: Box::new(profile.clone()) };
+                let mut body = BulkBody::profile(req.req, generation, tag, profile.clone());
                 if body.encode().is_err() {
                     tracing::error!("the settings do not fit a body; sent without the lists");
-                    body = BulkBody::MirrorProfile {
-                        req: req.req,
-                        generation,
-                        tag: serde_bytes::ByteBuf::from(tag.to_vec()),
-                        profile: Box::new(profile.without_lists()),
-                    };
+                    body = BulkBody::profile(req.req, generation, tag, profile.without_lists());
                 }
                 self.send_bulk(key, BulkKind::Reply, &body);
             }
@@ -879,8 +873,7 @@ mod tests {
         let (mut rt, _inbox, _handle, _events) = AppCore::build(CoreConfig::new(dir.path().to_path_buf()), store, crate::dictation::fakes::ports()).unwrap();
         rt.settings.locale = Locale::ZhTw;
         let (profile, tag) = rt.current_profile(Some(&[]));
-        let body = BulkBody::MirrorProfile { req: 1, generation: 0, tag: serde_bytes::ByteBuf::from(tag.to_vec()), profile: Box::new(profile.to_owned()) };
-        let bytes = body.encode().unwrap();
+        let bytes = BulkBody::profile(1, 0, tag, profile.to_owned()).encode().unwrap();
         let old: OldReply = ciborium::from_reader(bytes.as_slice()).expect("0.3.3 must be able to decode the settings");
         assert!(matches!(old.profile.locale, OldLocale::ZhCn));
         assert_eq!(tag, profile.tag(), "the tag belongs to the settings sent");
@@ -899,6 +892,65 @@ mod tests {
         let (updated, updated_tag) = rt.current_profile(Some(&[]));
         assert_eq!(updated.locale, Locale::En);
         assert_eq!(updated_tag, rt.current_profile(Some(&supported)).1);
+    }
+
+    /// A phone released before the last four themes reads `theme` as a closed list of six. One of the
+    /// four made the whole MirrorProfile unreadable, so its copy of the computer's settings stayed
+    /// behind. It gets the closest of the six; a phone that knows the theme shows the real one.
+    #[tokio::test]
+    async fn regression_a_phone_that_knows_six_themes_still_reads_the_settings() {
+        use super::BulkBody;
+        use crate::{AppCore, CoreConfig, Settings, SettingsStore, ThemeId};
+        use std::sync::Arc;
+
+        /// The names of the themes in 0.3.3.
+        #[derive(serde::Deserialize, PartialEq, Debug)]
+        #[serde(rename_all = "snake_case")]
+        enum OldTheme {
+            Light,
+            Dark,
+            Warm,
+            Graphite,
+            Glass,
+            GlassDark,
+        }
+        #[derive(serde::Deserialize)]
+        struct OldProfile {
+            theme: OldTheme,
+            follow_system_theme: bool,
+        }
+        #[derive(serde::Deserialize)]
+        struct OldReply {
+            profile: OldProfile,
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        SettingsStore::new(dir.path()).save(&Settings { relay_enabled: false, ..Settings::default() }).unwrap();
+        let store = Arc::new(voltip_identity::MemorySecretStore::new());
+        let (mut rt, _inbox, _handle, _events) = AppCore::build(CoreConfig::new(dir.path().to_path_buf()), store, crate::dictation::fakes::ports()).unwrap();
+        let mut tags = std::collections::HashSet::new();
+        for (theme, old) in [
+            (ThemeId::Dawn, OldTheme::Glass),
+            (ThemeId::Mint, OldTheme::Glass),
+            (ThemeId::Dusk, OldTheme::GlassDark),
+            (ThemeId::Deepsea, OldTheme::GlassDark),
+            (ThemeId::Warm, OldTheme::Warm),
+            (ThemeId::Graphite, OldTheme::Graphite),
+            (ThemeId::Light, OldTheme::Light),
+            (ThemeId::Dark, OldTheme::Dark),
+        ] {
+            rt.settings.theme = theme;
+            rt.settings.follow_system_theme = true;
+            rt.profile_dirty.store(true, std::sync::atomic::Ordering::Relaxed);
+            let (profile, tag) = rt.current_profile(Some(&[]));
+            let bytes = BulkBody::profile(1, 0, tag, profile.clone()).encode().unwrap();
+            let read: OldReply =
+                ciborium::from_reader(bytes.as_slice()).unwrap_or_else(|e| panic!("{theme:?}: 0.3.3 must be able to decode the settings: {e}"));
+            assert_eq!((read.profile.theme, read.profile.follow_system_theme), (old, true), "{theme:?}");
+            let BulkBody::MirrorProfile { profile, .. } = BulkBody::decode(&bytes).unwrap() else { panic!("a settings body") };
+            assert_eq!(profile.theme, theme, "a phone of this version shows the real one");
+            assert!(tags.insert(tag), "{theme:?}: another theme is another tag, also between two that look the same to an old phone");
+        }
     }
 
     #[test]

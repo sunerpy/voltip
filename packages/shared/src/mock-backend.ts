@@ -2884,6 +2884,10 @@ export class MockBackend implements Backend {
         follow_system_theme: followSystem,
       });
     },
+    settings_set_system_theme_pair: (args) => {
+      const { pair } = required(args);
+      this.emit({ type: "settings", ...this.state.settings, system_theme_pair: pair });
+    },
     settings_set_hotkey: (args) => {
       const { hotkey } = required(args);
       // Mirrors voltip_core::Hotkey: at least one modifier and exactly one key, and no other chord

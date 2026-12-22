@@ -33,7 +33,7 @@ use voltip_core::vocabulary::{export_rules_toml, parse_rules_toml, preview, vali
 use voltip_core::{
     Activation, AppCore, AppRef, ContextSharing, CoreCommand, CoreConfig, CoreError, CoreEvent, CoreHandle, DictationPorts, DictionaryDraft, EdgeSource,
     EngineSettings, EngineSettingsPatch, EntrySource, HistoryEntry, HistoryHits, HistoryPage, HistoryQuery, HistoryReader, HistoryStats, ImportMode, Locale,
-    OverlayPlacement, PhoneTalkMode, PreviewDraft, ProviderId, RuleDraft, SceneDraft, ServiceKind, TakeKind, ThemeId, VocabularyPreview,
+    OverlayPlacement, PhoneTalkMode, PreviewDraft, ProviderId, RuleDraft, SceneDraft, ServiceKind, SystemThemePair, TakeKind, ThemeId, VocabularyPreview,
 };
 use voltip_crypto::PublicKey;
 use voltip_identity::SecretStore;
@@ -137,6 +137,11 @@ pub enum UiCommand {
         theme: ThemeId,
         /// Follow OS.
         follow_system: bool,
+    },
+    /// The two themes following the system switches between.
+    SettingsSetSystemThemePair {
+        /// The pair, named after its light theme.
+        pair: SystemThemePair,
     },
     /// Global dictation hotkey (`Ctrl+Alt+Space`); the core validates and persists, the shell
     /// re-registers it when the `settings` event arrives.
@@ -791,6 +796,7 @@ impl UiCommand {
             Self::RelayReconnect => CoreCommand::ReconnectRelay,
             Self::SettingsSetRelay { url, enabled } => CoreCommand::SetRelay { url, enabled },
             Self::SettingsSetTheme { theme, follow_system } => CoreCommand::SetTheme { theme, follow_system },
+            Self::SettingsSetSystemThemePair { pair } => CoreCommand::SetSystemThemePair(pair),
             Self::SettingsSetHotkey { hotkey } => CoreCommand::SetHotkey(hotkey),
             Self::SettingsSetEditHotkey { hotkey } => CoreCommand::SetEditHotkey(hotkey),
             Self::SettingsSetCopyLastHotkey { hotkey } => CoreCommand::SetCopyLastHotkey(hotkey),
@@ -1715,6 +1721,8 @@ mod tests {
         assert!(err.contains("64 hex"));
         let c: UiCommand = serde_json::from_str(r#"{"command":"settings_set_theme","theme":"graphite","followSystem":true}"#).unwrap();
         assert!(matches!(c.into_core().unwrap(), CoreCommand::SetTheme { theme: ThemeId::Graphite, follow_system: true }));
+        let c: UiCommand = serde_json::from_str(r#"{"command":"settings_set_system_theme_pair","pair":"dawn"}"#).unwrap();
+        assert!(matches!(c.into_core().unwrap(), CoreCommand::SetSystemThemePair(SystemThemePair::Dawn)));
         let c: UiCommand = serde_json::from_str(r#"{"command":"settings_set_relay","url":null,"enabled":false}"#).unwrap();
         assert!(matches!(c.into_core().unwrap(), CoreCommand::SetRelay { url: None, enabled: false }));
         let c: UiCommand = serde_json::from_str(r#"{"command":"settings_set_locale","locale":"zh-cn"}"#).unwrap();

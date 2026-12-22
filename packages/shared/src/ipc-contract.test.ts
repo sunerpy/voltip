@@ -57,6 +57,7 @@ import {
   soloKeySchema,
   PHONE_TALK_MODES,
   PHONE_TEXT_SOURCES,
+  systemThemePairSchema,
   themeIdSchema,
   uiEventSchema,
   uiStateSchema,
@@ -160,6 +161,7 @@ const MUTATION_COMMAND_SET: Record<MutationCommand, null> = {
   relay_reconnect: null,
   settings_set_relay: null,
   settings_set_theme: null,
+  settings_set_system_theme_pair: null,
   settings_set_hotkey: null,
   settings_set_edit_hotkey: null,
   settings_set_copy_last_hotkey: null,
@@ -320,6 +322,7 @@ const argSchemas = {
     theme: themeIdSchema,
     followSystem: z.boolean(),
   }),
+  settings_set_system_theme_pair: z.object({ pair: systemThemePairSchema }).strict(),
   settings_set_hotkey: z.object({ hotkey: z.string() }),
   settings_set_edit_hotkey: z.object({ hotkey: z.string().nullable() }).strict(),
   settings_set_copy_last_hotkey: z.object({ hotkey: z.string().nullable() }).strict(),
@@ -586,6 +589,8 @@ function replay(backend: TauriBackend, name: MutationCommand, args: unknown): Pr
       return backend.invoke(name, argSchemas.settings_set_relay.parse(args));
     case "settings_set_theme":
       return backend.invoke(name, argSchemas.settings_set_theme.parse(args));
+    case "settings_set_system_theme_pair":
+      return backend.invoke(name, argSchemas.settings_set_system_theme_pair.parse(args));
     case "settings_set_hotkey":
       return backend.invoke(name, argSchemas.settings_set_hotkey.parse(args));
     case "settings_set_edit_hotkey":
@@ -770,8 +775,9 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
     const { engines, ...settings } = parsed.settings;
     expect(settings).toEqual({
       schema: 1,
-      theme: "graphite",
+      theme: "dawn",
       follow_system_theme: true,
+      system_theme_pair: "mint",
       relay_url: "wss://relay.example.test/ws",
       relay_enabled: true,
       hotkey: "Ctrl+Alt+Space",
