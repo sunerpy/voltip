@@ -427,7 +427,9 @@ describe("locale", () => {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(MOCK_MIC_READY_MS + MOCK_LIVE_STEP_MS + 10);
       });
-      expect(screen.getByTestId("pill-live")).toHaveTextContent("Preview");
+      // The tag stands above the caption, in the same box.
+      expect(screen.getByTestId("pill-box")).toContainElement(screen.getByTestId("pill-live"));
+      expect(screen.getByTestId("pill-box")).toContainElement(screen.getByTestId("pill-live-tag"));
       expect(screen.getByTestId("pill-live-tag")).toHaveTextContent(/^Preview · Local model$/);
       expect(screen.getByTestId("pill-live-current")).toHaveTextContent(
         MOCK_LIVE_SCRIPT[0]?.current ?? "",
