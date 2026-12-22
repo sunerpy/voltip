@@ -884,7 +884,7 @@ describe("voice edit labels (section 19)", () => {
       "内置服务最多改写 2000 字，可切换到自己的 AI 服务",
     );
     expect(takeFailureText(edit(failed("edit_unavailable")))).toBe(
-      "编辑需要 AI 服务，请在「AI 与模型」的「AI 模型」页配置",
+      "编辑需要 AI 服务，请在「AI 与模型」的「润色与问答模型」页配置",
     );
     expect(
       takeFailureText(edit(failed("selection", "selection: keystroke: no copy tool on Wayland"))),

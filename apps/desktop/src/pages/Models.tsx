@@ -9,8 +9,8 @@ export type ModelsRoute = Extract<Route, { name: "speech" | "ai" }>;
 const PANEL_ID = "vt-models-panel";
 const tabId = (name: ModelsRoute["name"]) => `vt-models-tab-${name}`;
 
-/** AI 与模型, a page of the main layout (docs/frontend.md §4): 语音模型 (`/speech`) and AI 模型
- *  (`/ai`) as two views of one page, each with a route of its own. A form-like page, so it keeps a
+/** AI 与模型, a page of the main layout (docs/frontend.md §4): 语音模型 (`/speech`) and
+ *  润色与问答模型 (`/ai`) as two views of one page, each with a route of its own. A form-like page, so it keeps a
  *  readable measure instead of the table pages' 1440 px. */
 export function Models({ route }: { route: ModelsRoute }) {
   const { navigate } = useRouter();
@@ -39,7 +39,7 @@ export function Models({ route }: { route: ModelsRoute }) {
             id: tabId("speech"),
             panelId: PANEL_ID,
           },
-          { value: "ai", label: t("page.title.ai"), id: tabId("ai"), panelId: PANEL_ID },
+          { value: "ai", label: t("page.title.aiTab"), id: tabId("ai"), panelId: PANEL_ID },
         ]}
         className="self-start"
       />
@@ -76,7 +76,7 @@ function SpeechPanel({ route }: { route: Extract<ModelsRoute, { name: "speech" }
   return <SpeechModelsPane key={asked.times} provider={asked.open} />;
 }
 
-/** AI 模型. `/ai/provider/<id>` (「配置 AI 服务」 anywhere) opens that provider's settings, and closing
+/** 润色与问答模型. `/ai/provider/<id>` (「配置 AI 服务」 anywhere) opens that provider's settings, and closing
  *  them leaves the page's own address behind, so that the same link opens them again. */
 function AiPanel({ route }: { route: Extract<ModelsRoute, { name: "ai" }> }) {
   const { navigate } = useRouter();

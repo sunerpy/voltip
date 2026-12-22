@@ -366,7 +366,7 @@ export const zhTW: Messages = {
       no_selection: "尚未選取文字",
       selection_too_long: "內建服務最多可改寫 2000 字，可切換到自己的 AI 服務",
       selection: "讀取選取的文字失敗：{reason}",
-      edit_unavailable: "編輯需要 AI 服務，請在「AI 與模型」的「AI 模型」頁設定",
+      edit_unavailable: "編輯需要 AI 服務，請在「AI 與模型」的「潤飾與問答模型」頁設定",
       edit_in_terminal: "終端機裡不支援語音編輯：終端機裡的選區不能被取代",
       /** docs/dictation.md §36: the home key with no Home Assistant set up; no recording ran. */
       home_unavailable: "沒有設定 Home Assistant：請在設定的「智慧家居」中填寫位址和權杖",
@@ -375,8 +375,8 @@ export const zhTW: Messages = {
       quota: "模型額度已用完",
       /** docs/dictation.md §39: a translation or a question without an AI service; no recording
        *  ran. */
-      translate_unavailable: "翻譯需要 AI 服務，請在「AI 與模型」的「AI 模型」頁設定",
-      ask_unavailable: "提問需要 AI 服務，請在「AI 與模型」的「AI 模型」頁設定",
+      translate_unavailable: "翻譯需要 AI 服務，請在「AI 與模型」的「潤飾與問答模型」頁設定",
+      ask_unavailable: "提問需要 AI 服務，請在「AI 與模型」的「潤飾與問答模型」頁設定",
       /** What was said could not be translated; the text is kept, never inserted instead. */
       translate: "翻譯失敗：{reason}",
     },
@@ -505,8 +505,8 @@ export const zhTW: Messages = {
       rate_limited: "內建 AI 潤飾服務目前繁忙",
       quota: "內建 AI 潤飾服務的額度已用完",
     },
-    body: "最近一次聽寫未經 AI 潤飾，插入的是辨識結果。可以在「AI 模型」中改用自己的服務商，例如申請一個免費的 Groq 金鑰。",
-    open: "開啟 AI 模型",
+    body: "最近一次聽寫未經 AI 潤飾，插入的是辨識結果。可以在「AI 與模型」中改用自己的服務商，例如申請一個免費的 Groq 金鑰。",
+    open: "開啟 AI 與模型",
   },
   /** docs/dictation.md §3.19: the built-in AI polish stopped; the home pages of both apps show it
    *  (`UiState.refine_retired`) until a service of the user's own is chosen or it is closed. */
@@ -682,17 +682,17 @@ export const zhTW: Messages = {
       },
       refine_near: {
         title: "內建 AI 潤飾今日剩餘 {amount}",
-        body: "{reset}。用完後辨識結果將直接插入，不經潤飾；也可以在「AI 模型」中選擇其他服務商。",
+        body: "{reset}。用完後辨識結果將直接插入，不經潤飾；也可以在「AI 與模型」中選擇其他服務商。",
       },
       refine_out: {
         title: "內建 AI 潤飾今日額度已用完",
-        body: "辨識結果將直接插入，不經潤飾。{reset}；也可以在「AI 模型」中選擇其他服務商。",
+        body: "辨識結果將直接插入，不經潤飾。{reset}；也可以在「AI 與模型」中選擇其他服務商。",
         fallback: "{reset}。在此之前由候補模型 {model} 潤飾。",
       },
       useLocal: "改用本機模型",
       downloadLocal: "下載本機模型",
       openSpeech: "開啟語音模型",
-      openAi: "開啟 AI 模型",
+      openAi: "開啟 AI 與模型",
     },
     /** The 聽寫 card while the built-in recognition is used up and nothing else can recognise. */
     hero: {
@@ -839,6 +839,7 @@ export const zhTW: Messages = {
       devices: "手機",
       speech: "語音模型",
       ai: "AI 模型",
+      aiTab: "潤飾與問答模型",
       feedback: "意見回饋",
       onboarding: "設定精靈 / 第 {n} 步",
       overlay: "懸浮窗",
@@ -1175,9 +1176,10 @@ export const zhTW: Messages = {
      *  the service's own explanation under the technical details. */
     refineNote: {
       truncated:
-        "可在「AI 模型」中改用其他模型。使用自己的服務時，也可嘗試降低思考強度或調高最大輸出。",
-      rate_limited: "潤飾服務繁忙，本次使用了辨識原文。可以稍後再試，或在「AI 模型」頁換一個模型。",
-      quota: "模型額度已用完，本次使用了辨識原文。可以在「AI 模型」頁換一個模型或服務商。",
+        "可在「AI 與模型」中改用其他模型。使用自己的服務時，也可嘗試降低思考強度或調高最大輸出。",
+      rate_limited:
+        "潤飾服務繁忙，本次使用了辨識原文。可以稍後再試，或在「AI 與模型」頁換一個模型。",
+      quota: "模型額度已用完，本次使用了辨識原文。可以在「AI 與模型」頁換一個模型或服務商。",
       failed: "潤飾請求失敗，本次使用了辨識原文。",
       /** docs/dictation.md §3.19: no request was made. */
       unconfigured: "未設定 AI 服務，本次使用了辨識原文。",
@@ -1969,7 +1971,7 @@ export const zhTW: Messages = {
     },
     lede: "選擇由哪家服務商或哪個本機模型把錄音轉成文字。金鑰僅儲存在系統鑰匙圈中，介面不顯示已儲存的金鑰。",
     aiLede:
-      "選擇辨識後由哪家大型模型服務潤飾文字；語音編輯也使用這裡選擇的服務商。金鑰僅儲存在系統鑰匙圈中，介面不顯示已儲存的金鑰。",
+      "潤飾、翻譯、提問和語音編輯使用的大型模型服務。金鑰僅儲存在系統鑰匙圈中，介面不顯示已儲存的金鑰。",
     waiting: "正在載入…",
     asrSection: {
       title: "語音辨識服務商",
@@ -2014,7 +2016,7 @@ export const zhTW: Messages = {
     notSetUp: "未設定",
     moreProviders: "更多服務商",
     useTitle: "用{provider}做{service}",
-    used: "已切換到 {provider}",
+    used: "已切換到{provider}",
     service: { asr: "語音辨識", llm: "AI 潤飾" },
     /** Under a card's name when the provider has no address to show. */
     tagline: {
@@ -2341,7 +2343,7 @@ export const zhTW: Messages = {
     /** What a provider's form says once both writes ended (docs/dictation.md §3.19): the key goes
      *  first, the settings second, and the provider is switched with the settings. */
     saveResult: {
-      usedAndPolish: "已切換到 {provider}，並開啟 AI 潤飾",
+      usedAndPolish: "已切換到{provider}，並開啟 AI 潤飾",
       keyFailed: "金鑰未儲存：{reason}。設定和目前的服務商均未變更。",
       settingsFailed: "設定未儲存：{reason}。目前的服務商未變更。",
       keyOnly: "金鑰已儲存，但設定未儲存：{reason}。目前的服務商未變更，可以重試。",
@@ -3334,6 +3336,7 @@ export const zhTW: Messages = {
       insert: "寫入方式",
       polish: "AI 潤飾",
       services: "使用的服務",
+      serviceModels: "服務商與模型",
       scenes: "情境",
       words: "詞典與規則",
       interface: "介面語言與主題",
@@ -3642,7 +3645,7 @@ export const zhTW: Messages = {
       editCancelLabel: "取消錄製 · 編輯選取的文字",
       editTurnOffLabel: "關閉 · 編輯選取的文字",
       editTurnOnLabel: "啟用 · 編輯選取的文字",
-      editNeedsRefine: "需要 AI 服務：請在「AI 與模型」的「AI 模型」頁新增並設為目前",
+      editNeedsRefine: "需要 AI 服務：請在「AI 與模型」的「潤飾與問答模型」頁新增並設為目前",
       /** docs/dictation.md §36: the home key. */
       homeShortcutHelp:
         "用這個快速鍵說一句話（「開啟客廳燈」「客廳溫度是多少」），Voltip 辨識後交給你在「智慧家居」中設定的 Home Assistant，不輸入任何文字。",
@@ -3659,7 +3662,7 @@ export const zhTW: Messages = {
       modes: {
         title: "翻譯與提問",
         lede: "按住單鍵觸發的按鍵時再按一下第二鍵，這一段錄音改為翻譯或提問；也可以各設一個快速鍵直接開始。",
-        needsAi: "翻譯和提問需要 AI 服務：請在「AI 與模型」的「AI 模型」頁新增並設為目前",
+        needsAi: "翻譯和提問需要 AI 服務：請在「AI 與模型」的「潤飾與問答模型」頁新增並設為目前",
         translateCombo: "翻譯的第二鍵",
         translateComboHelp: "說的話譯成目標語言後寫入游標處。",
         askCombo: "提問的第二鍵",
@@ -4324,16 +4327,14 @@ export const zhTW: Messages = {
       standInOutage: "首選模型 {preferred} 服務發生錯誤，正在使用候補模型 {used}",
       standIn: "首選模型 {preferred} 暫時無法使用，正在使用候補模型 {used}",
       retry: "{time} 起重新嘗試首選模型",
+      servicesHelp: "辨識、潤飾和問答使用的服務商與模型，在主視窗的「AI 與模型」中設定。",
       /** The recognition service cannot run; the AI service's words are `polish.detail`. */
       notReady: "無法使用：{issue}",
-      speechHelp: "把錄音轉成文字的服務或本機模型，以及試辨識和候補模型。",
-      aiHelp: "潤飾、翻譯和語音編輯使用的大型模型，以及候補模型。",
-      localHelp: "下載和選擇在這台電腦上執行的模型，設定執行裝置和靜音裁剪。",
-      usageHelp: "內建服務今天的用量和上限，以及其他服務的本機統計。",
       options: "辨識語言與輸出方式",
       optionsHelp: "辨識語言、中文字形、即時預覽和輸出方式在「設定 › 說話」中設定。",
       polish: "AI 潤飾與預設",
-      polishHelp: "潤飾開關、輸出語言和預設在「設定 › AI 與模型」中設定。",
+      polishScenes: "潤飾與場景",
+      polishHelp: "潤飾開關、輸出語言、預設和場景在「設定 › AI 與模型」中設定。",
       inUse: "目前使用",
       downloaded: "已下載",
       available: "可下載",
@@ -4423,7 +4424,7 @@ export const zhTW: Messages = {
         result: "結果 · {model} · {time}",
         failed: "試執行失敗：{reason}",
         unavailable:
-          "尚未設定 AI 服務，無法試執行。請在「AI 與模型」的「AI 模型」頁新增並設為目前。",
+          "尚未設定 AI 服務，無法試執行。請在「AI 與模型」的「潤飾與問答模型」頁新增並設為目前。",
         timeout: "等待逾時，請稍後重試",
       },
       error: {
@@ -5061,7 +5062,7 @@ export const zhTW: Messages = {
         },
         refine_out: {
           title: "內建 AI 潤飾今日額度已用完",
-          body: "辨識結果將直接複製，不經潤飾。{reset}；也可以在「AI 模型」中選擇其他服務商。",
+          body: "辨識結果將直接複製，不經潤飾。{reset}；也可以在「AI 與模型」中選擇其他服務商。",
           fallback: "{reset}。在此之前由候補模型 {model} 潤飾。",
         },
       },
@@ -5328,7 +5329,7 @@ export const zhTW: Messages = {
       done_dwell: "提示時長 停留 懸浮窗 消失 秒",
       refine: "自動潤飾 潤飾 整理 去口頭禪 標點 糾錯 大型模型 AI 模型",
       output_language: "語言 翻譯 譯文 翻譯成 英文 日文 中翻英",
-      refine_service: "AI 模型 大型模型 服務商 更換模型 潤飾模型 候補",
+      refine_service: "AI 模型 大型模型 服務商 更換模型 潤飾模型 候補 潤飾與問答模型 所用服務",
       presets: "AI 預設 提示詞 指令 範本 校對 管理預設 試執行 自訂預設",
       speech_providers: "語音辨識 辨識服務 服務商 金鑰 API 金鑰 API Key 介面位址 引擎 雲端",
       ai_providers: "大型模型 服務商 金鑰 API 金鑰 API Key 介面位址 潤飾模型 引擎",

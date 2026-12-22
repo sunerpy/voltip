@@ -216,6 +216,14 @@ export const refineService: Value = (s, { t }) => {
   return provider === undefined ? unset : `${t(`engines.provider.${provider}`)} · ${unset}`;
 };
 
+/** 「识别 Groq · whisper-large-v3 · 润色 …」: what recognises and what polishes, in one line. */
+export const services: Value = (s, i18n) =>
+  [["asr", speechService(s, i18n)] as const, ["llm", refineService(s, i18n)] as const]
+    .flatMap(([kind, value]) =>
+      value === undefined ? [] : [`${i18n.t(`usage.short.${kind}`)} ${value}`],
+    )
+    .join(" · ");
+
 /** The AI polish's switch, or what the polish does instead (`polishStatus`): on with nothing to run
  *  it is not 「开」. */
 export const polish: Value = (s, i18n) => {

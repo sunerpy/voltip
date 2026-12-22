@@ -388,7 +388,7 @@ describe("Home page", () => {
       backend.simulateRefineNotice("quota");
     });
     expect(await screen.findByText("内置 AI 润色服务的额度已用完")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "打开 AI 模型" }));
+    await user.click(screen.getByRole("button", { name: "打开 AI 与模型" }));
     expect(await screen.findByTestId("page-ai")).toBeInTheDocument();
   });
 

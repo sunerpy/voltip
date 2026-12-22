@@ -17,9 +17,13 @@ pub use crate::providers::{AsrProtocol, GlossaryRoute, KeyPolicy, LlmApi, Provid
 use crate::providers::{PROVIDERS, SiteId, key_entry};
 
 /// The interface's page of the models named `$tab`, as a message sends the user to it: on a
-/// computer a tab of 「AI 与模型」 in the sidebar, on a phone a page under 设置 › AI 与模型.
+/// computer a tab of 「AI 与模型」 in the sidebar, where the one of the AI services says what its
+/// models are for; on a phone a page under 设置 › AI 与模型.
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 macro_rules! models_page {
+    ("AI 模型") => {
+        "「AI 与模型」的「润色与问答模型」页"
+    };
     ($tab:literal) => {
         concat!("「AI 与模型」的「", $tab, "」页")
     };
@@ -2281,7 +2285,7 @@ mod tests {
         let builtin = st.providers.iter().find(|p| p.id == ProviderId::Builtin).unwrap();
         assert!(builtin.asr.is_some() && builtin.llm.is_none(), "no built-in clean-up card");
         assert_eq!(serde_json::to_value(&st).unwrap()["refine_issue"], "builtin_retired");
-        assert!(EngineIssue::BuiltinRetired.message(ServiceKind::Llm).contains("「AI 与模型」的「AI 模型」页"));
+        assert!(EngineIssue::BuiltinRetired.message(ServiceKind::Llm).contains("「AI 与模型」的「润色与问答模型」页"));
 
         // A provider of the user's own is used as before, whatever the build carries.
         let mut secrets = UserSecrets::default();

@@ -349,14 +349,15 @@ export const en: Messages = {
       selection_too_long:
         "The built-in service can edit up to 2,000 characters. Choose your own AI service for longer text.",
       selection: "Could not read the selection: {reason}",
-      edit_unavailable: "Editing needs an AI service: AI and models › AI models",
+      edit_unavailable: "Editing needs an AI service: AI and models › Polish and answer models",
       edit_in_terminal: "Voice edit is off in terminals: a terminal's selection cannot be replaced",
       home_unavailable:
         "Home Assistant is not set up: enter its address and token under Smart home in Settings",
       home: "{reason}",
       quota: "The model's quota is used up",
-      translate_unavailable: "Translation needs an AI service: AI and models › AI models",
-      ask_unavailable: "Questions need an AI service: AI and models › AI models",
+      translate_unavailable:
+        "Translation needs an AI service: AI and models › Polish and answer models",
+      ask_unavailable: "Questions need an AI service: AI and models › Polish and answer models",
       translate: "Translation failed: {reason}",
     },
     switchRefused: {
@@ -469,8 +470,8 @@ export const en: Messages = {
       rate_limited: "The built-in AI polish service is busy",
       quota: "The built-in AI polish service has used up its quota",
     },
-    body: "Your last dictation was not polished: the recognised text went in. Under AI models you can use a provider of your own, for example with a free Groq key.",
-    open: "Open AI models",
+    body: "Your last dictation was not polished: the recognised text went in. Under AI and models you can use a provider of your own, for example with a free Groq key.",
+    open: "Open AI and models",
   },
   refineRetired: {
     title: "The built-in AI polish has stopped; speech recognition works as before",
@@ -637,17 +638,17 @@ export const en: Messages = {
       },
       refine_near: {
         title: "{amount} of built-in AI polish left today",
-        body: "{reset}. When it runs out, dictated text is inserted without polish; you can also choose another provider under AI models.",
+        body: "{reset}. When it runs out, dictated text is inserted without polish; you can also choose another provider under AI and models.",
       },
       refine_out: {
         title: "Built-in AI polish is used up for today",
-        body: "Dictated text is inserted without polish. {reset}; you can also choose another provider under AI models.",
+        body: "Dictated text is inserted without polish. {reset}; you can also choose another provider under AI and models.",
         fallback: "{reset}. Until then, the fallback model {model} polishes your text.",
       },
       useLocal: "Use on-device model",
       downloadLocal: "Download on-device model",
       openSpeech: "Open Speech models",
-      openAi: "Open AI models",
+      openAi: "Open AI and models",
     },
     hero: {
       title: "Built-in speech recognition is used up for today",
@@ -794,6 +795,7 @@ export const en: Messages = {
       devices: "Phone",
       speech: "Speech models",
       ai: "AI models",
+      aiTab: "Polish and answer models",
       feedback: "Feedback",
       onboarding: "Setup guide / step {n}",
       overlay: "Overlay",
@@ -1154,11 +1156,11 @@ export const en: Messages = {
      *  the service's own explanation under the technical details. */
     refineNote: {
       truncated:
-        "Try another model under AI models. With your own provider you can also try lower reasoning effort or a higher output limit.",
+        "Try another model under AI and models. With your own provider you can also try lower reasoning effort or a higher output limit.",
       rate_limited:
-        "The polish service is busy, so the transcript was used as it is. Try again later, or pick another model on the AI models page.",
+        "The polish service is busy, so the transcript was used as it is. Try again later, or pick another model on the AI and models page.",
       quota:
-        "The model's quota is used up, so the transcript was used as it is. Pick another model or provider on the AI models page.",
+        "The model's quota is used up, so the transcript was used as it is. Pick another model or provider on the AI and models page.",
       failed: "The polish request failed, so the transcript was used as it is.",
       /** docs/dictation.md §3.19: no request was made. */
       unconfigured: "No AI service is set up, so the transcript was used as it is.",
@@ -1959,7 +1961,7 @@ export const en: Messages = {
     },
     lede: "Choose the provider or local model that turns your recording into text. Keys are stored only in the system keychain; the app never shows a saved key.",
     aiLede:
-      "Choose the AI service that polishes the text after transcription; voice edit uses the provider chosen here too. Keys are stored only in the system keychain; the app never shows a saved key.",
+      "The AI service behind polishing, translation, questions and voice edit. Keys are stored only in the system keychain; the app never shows a saved key.",
     waiting: "Loading…",
     asrSection: {
       title: "Speech recognition provider",
@@ -3331,6 +3333,7 @@ export const en: Messages = {
       insert: "Inserting text",
       polish: "AI polish",
       services: "Services in use",
+      serviceModels: "Providers and models",
       scenes: "Scenes",
       words: "Dictionary and rules",
       interface: "Language and theme",
@@ -3650,7 +3653,7 @@ export const en: Messages = {
       editTurnOffLabel: "Turn off · Edit selected text",
       editTurnOnLabel: "Turn on · Edit selected text",
       editNeedsRefine:
-        "Needs an AI service: add one under AI and models › AI models and set it as current",
+        "Needs an AI service: add one under AI and models › Polish and answer models and set it as current",
       homeShortcutHelp:
         "Use this shortcut to say a command (“turn on the living room light”, “what's the temperature in the living room”): Voltip recognises it and hands it to the Home Assistant set up under Smart home. Nothing is typed.",
       homeNone: "Not set",
@@ -3666,7 +3669,7 @@ export const en: Messages = {
         title: "Translate and ask",
         lede: "While you hold the single-key trigger, press a second key to turn the recording into a translation or a question. Each can also have a shortcut that starts it directly.",
         needsAi:
-          "Translations and questions need an AI service: add one under AI and models › AI models and set it as current",
+          "Translations and questions need an AI service: add one under AI and models › Polish and answer models and set it as current",
         translateCombo: "Second key for translation",
         translateComboHelp:
           "What you say is translated into the target language and written at the cursor.",
@@ -4367,21 +4370,16 @@ export const en: Messages = {
       standIn:
         "The preferred model {preferred} is not available; the fallback model {used} is in use",
       retry: "The preferred model is tried again from {time}",
+      servicesHelp:
+        "The providers and models that recognise, polish and answer are set under AI and models in the main window.",
       notReady: "Not available: {issue}",
-      speechHelp:
-        "The service or on-device model that turns recordings into text, with a trial and fallback models.",
-      aiHelp:
-        "The language model behind polishing, translation and voice editing, with fallback models.",
-      localHelp:
-        "Download and choose the models that run on this computer; set the device they run on and silence trimming.",
-      usageHelp:
-        "Today's use of the built-in service and its limits, and this device's own count for other services.",
       options: "Recognition language and output",
       optionsHelp:
         "The recognition language, Chinese script, live preview and output mode are set in Settings › Speaking.",
       polish: "AI polish and presets",
+      polishScenes: "Polish and scenes",
       polishHelp:
-        "The polish switch, output language and presets are set in Settings › AI and models.",
+        "The polish switch, output language, presets and scenes are set in Settings › AI and models.",
       inUse: "In use",
       downloaded: "Downloaded",
       available: "Available to download",
@@ -4473,7 +4471,7 @@ export const en: Messages = {
         result: "Result · {model} · {time}",
         failed: "Trial run failed: {reason}",
         unavailable:
-          "No AI service is set up, so the trial run is not available. Add one under AI and models › AI models and set it as current.",
+          "No AI service is set up, so the trial run is not available. Add one under AI and models › Polish and answer models and set it as current.",
         timeout: "No answer in time. Try again later.",
       },
       error: {
@@ -5117,7 +5115,7 @@ export const en: Messages = {
         },
         refine_out: {
           title: "Built-in AI polish is used up for today",
-          body: "Results are copied without polish. {reset}; you can also choose another provider under AI models.",
+          body: "Results are copied without polish. {reset}; you can also choose another provider under AI and models.",
           fallback: "{reset}. Until then, the fallback model {model} polishes your text.",
         },
       },
@@ -5398,7 +5396,7 @@ export const en: Messages = {
       done_dwell: "dwell time overlay disappear seconds",
       refine: "polish clean up filler words punctuation correct refine rewrite",
       output_language: "language translate translation into english japanese",
-      refine_service: "ai model provider change model fallback",
+      refine_service: "ai model provider change model fallback services in use",
       presets: "ai preset prompt instruction template proofread manage presets try custom",
       speech_providers:
         "speech recognition transcription provider key api key endpoint url engine cloud",

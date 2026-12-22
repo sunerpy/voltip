@@ -461,7 +461,7 @@ describe("Settings · 外观", () => {
     await user.click(screen.getByTestId("sidebar-settings"));
     // 语音模型 and AI 模型 are pages since 2026-09-28: no group of the dialog is one of them, and
     // AI 与模型 only leads there.
-    expect(screen.queryByRole("tab", { name: /语音模型|AI 模型/ })).toBeNull();
+    expect(screen.queryByRole("tab", { name: /语音模型|润色与问答模型/ })).toBeNull();
     await user.click(screen.getByRole("tab", { name: "AI 与模型" }));
     // No provider card: the only cards here are the scenes, in a part of their own.
     expect(within(screen.getByTestId("part-services")).queryByRole("article")).toBeNull();
@@ -477,9 +477,9 @@ describe("Settings · 外观", () => {
     expect(within(pane).getByRole("article", { name: "本机" })).toBeInTheDocument();
     expect(within(pane).getAllByText("Qwen/Qwen3-ASR-1.7B").length).toBeGreaterThan(0);
     expect(within(pane).getByTestId("providers-asr")).toBeInTheDocument();
-    await user.click(screen.getByRole("tab", { name: "AI 模型" }));
+    await user.click(screen.getByRole("tab", { name: "润色与问答模型" }));
     const ai = await screen.findByTestId("page-ai");
-    expect(screen.getByRole("tab", { name: "AI 模型", selected: true })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "润色与问答模型", selected: true })).toBeInTheDocument();
     expect(within(ai).getByTestId("providers-llm")).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/第二阶段|示例数据|计划中/);
   });
@@ -1820,7 +1820,7 @@ describe("Settings · 热键", () => {
     renderApp({ path: "/settings/hotkey", backend });
     await screen.findByTestId("edit-hotkey-recorder");
     expect(
-      screen.getByText("需要 AI 服务：请在「AI 与模型」的「AI 模型」页添加并设为当前"),
+      screen.getByText("需要 AI 服务：请在「AI 与模型」的「润色与问答模型」页添加并设为当前"),
     ).toBeInTheDocument();
     // A translation and a question need it too (section 39).
     expect(screen.getByTestId("modes-need-ai")).toHaveTextContent("翻译和提问需要 AI 服务");

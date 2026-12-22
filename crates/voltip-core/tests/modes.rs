@@ -600,7 +600,7 @@ async fn without_an_ai_service_the_take_says_what_is_missing() {
     node.press(DICTATE).await;
     node.recording(DICTATE).await;
     let why = node.answered(CoreCommand::SwitchTakeKind(TRANSLATE)).await.unwrap_err();
-    assert!(why.contains("「AI 模型」"), "{why}");
+    assert!(why.contains("「润色与问答模型」"), "{why}");
     assert!(matches!(node.ui.dictation.phase, DictationPhase::Listening { .. }) && node.ui.dictation.kind == DICTATE);
     node.join(TRANSLATE).await;
     assert_eq!(node.refused().await, (SwitchRefusal::TranslateUnavailable, why), "the second key says the same");
@@ -622,7 +622,7 @@ async fn regression_a_second_key_without_an_ai_service_keeps_the_recording() {
             node.join(kind).await;
             let (reason, why) = node.refused().await;
             assert_eq!(reason, code, "{what}");
-            assert!(why.contains(names) && why.contains("「AI 模型」"), "{what}: {why}");
+            assert!(why.contains(names) && why.contains("「润色与问答模型」"), "{what}: {why}");
             // Long enough for a press of `hold_or_toggle` to count as held.
             tokio::time::sleep(Duration::from_millis(500)).await;
             node.release(DICTATE).await;
@@ -655,7 +655,7 @@ async fn regression_a_second_key_without_an_ai_service_leaves_the_waiting_start_
     node.join(ASK).await;
     let (reason, why) = node.refused().await;
     assert_eq!(reason, SwitchRefusal::AskUnavailable);
-    assert!(why.contains("提问") && why.contains("「AI 模型」"), "{why}");
+    assert!(why.contains("提问") && why.contains("「润色与问答模型」"), "{why}");
     node.release(DICTATE).await;
     let end = node.ended().await;
     assert!(matches!(end.phase, DictationPhase::Done { .. }), "{end:?}");

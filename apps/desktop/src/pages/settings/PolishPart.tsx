@@ -125,7 +125,7 @@ function useSwitchLabel(): string {
 
 /** 设置 › AI 与模型 › AI 润色 (docs/frontend.md §4): whether a take is polished (`refine_enabled`), the
  *  language it is written in (docs/dictation.md §21.7) and the presets (§21); 更多选项 holds a trial
- *  of the one in use. The service that does it is under 所用服务. */
+ *  of the one in use. The service that does it is in the row above. */
 export function PolishPart() {
   const { backend } = useBackend();
   const { t } = useI18n();

@@ -376,7 +376,7 @@ describe("the built-in AI polish service's notice on the phone (docs/dictation.m
       backend.simulateRefineNotice("rate_limited");
     });
     expect(await screen.findByText("内置 AI 润色服务当前繁忙")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "打开 AI 模型" }));
+    fireEvent.click(screen.getByRole("button", { name: "打开 AI 与模型" }));
     expect(await screen.findByTestId("phone-ai")).toBeInTheDocument();
     backend.destroy();
   });

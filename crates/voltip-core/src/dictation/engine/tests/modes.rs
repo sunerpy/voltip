@@ -414,7 +414,7 @@ async fn without_an_ai_service_neither_opens_the_microphone() {
         r.engine.capture_selection();
         r.settle().await;
         match phase(&fx) {
-            DictationPhase::Failed { code: c, message, text: None } => assert!(*c == code && message.contains("「AI 模型」"), "{message}"),
+            DictationPhase::Failed { code: c, message, text: None } => assert!(*c == code && message.contains("「润色与问答模型」"), "{message}"),
             other => panic!("{other:?}"),
         }
         assert_eq!((r.audio.starts(), r.injector.copies().len()), (0, 0), "{kind:?}");

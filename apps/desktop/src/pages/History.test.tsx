@@ -521,7 +521,7 @@ describe("History page", () => {
     expect(screen.queryByText("润色 — · 未启用")).toBeNull();
     const note = screen.getByTestId("history-refine-note");
     expect(note).toHaveTextContent(
-      "润色服务繁忙，本次使用了识别原文。可以稍后再试，或在「AI 模型」页换一个模型。",
+      "润色服务繁忙，本次使用了识别原文。可以稍后再试，或在「AI 与模型」页换一个模型。",
     );
     // The client's own words in the interface's language, the service's as it sent them (§3.12).
     expect(within(note).getByTestId("history-refine-detail")).toHaveTextContent(
@@ -1753,7 +1753,7 @@ describe("History page · long entries (docs/dictation.md section 22)", () => {
     const shown = await screen.findByTestId("history-long-tools");
     await clicks.click(within(shown).getByTestId("history-long-start"));
     expect(await within(shown).findByTestId("history-long-failed")).toHaveTextContent(
-      "处理失败：尚未配置 AI 服务，无法用预设处理。请在「AI 与模型」的「AI 模型」页添加并设为当前",
+      "处理失败：尚未配置 AI 服务，无法用预设处理。请在「AI 与模型」的「润色与问答模型」页添加并设为当前",
     );
   });
 

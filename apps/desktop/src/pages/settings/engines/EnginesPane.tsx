@@ -1,12 +1,12 @@
 import { type ProviderId, type ServiceKind, settingsSummary, standInText } from "@voltip/shared";
 import {
-  CurrentService,
   FallbackSection,
   ServicePrivacy,
   SettingsLinkRow,
   SettingsPane,
   SettingsRows,
   SettingsSection,
+  TryPolish,
   useI18n,
   useUiState,
 } from "@voltip/ui";
@@ -46,10 +46,11 @@ export function SpeechModelsPane({ provider }: { provider?: ProviderId | undefin
   );
 }
 
-/** AI 与模型 › AI 模型: one line on whether takes are polished, in which language and with which
- *  preset, which leads to 设置 › AI 与模型 where that is changed; the service that does it (§3.19),
- *  and the LLM providers behind the clean-up and voice edit, as the same cards, with their fallback
- *  models. `provider`'s settings are open, and `onProviderClosed` hears them close. */
+/** AI 与模型 › 润色与问答模型: one line on whether takes are polished, in which language, with which
+ *  preset and scenes, which leads to 设置 › AI 与模型 where that is changed; what is wrong with the
+ *  service in use, if anything (§3.19); and the LLM providers behind the clean-up, the questions and
+ *  voice edit, as the same cards, with a trial and their fallback models. `provider`'s settings are
+ *  open, and `onProviderClosed` hears them close. */
 export function AiModelsPane({
   provider,
   onProviderClosed,
@@ -65,9 +66,9 @@ export function AiModelsPane({
     <SettingsPane lede={t("engines.aiLede")} data-testid="ai-pane">
       <SettingsRows>
         <SettingsLinkRow
-          label={t("settings.models.polish")}
+          label={t("settings.models.polishScenes")}
           help={t("settings.models.polishHelp")}
-          value={settingsSummary(["refine", "output_language", "presets"], state, i18n)}
+          value={settingsSummary(["refine", "output_language", "presets", "scenes"], state, i18n)}
           data-testid="ai-polish-link"
           onOpen={() => {
             navigate({ name: "settings", section: "ai", anchor: "polish" });
@@ -93,17 +94,13 @@ function Providers({
   const { t } = i18n;
   const state = useUiState();
   const providers = providersFor(state.engines, kind);
-  // The AI service's row above says it of that one (`PolishService`).
-  const standIn = kind === "asr" ? standInText(state, kind, i18n) : undefined;
+  // docs/dictation.md §3.5: a fallback model standing in for the selected one. The service in use is
+  // the card marked 使用中, and the title bar names it: nothing else repeats it here.
+  const standIn = standInText(state, kind, i18n);
   const title = t(kind === "asr" ? "engines.asrSection.title" : "engines.llmSection.title");
   return (
     <>
-      <SettingsSection
-        title={title}
-        anchor="providers"
-        data-testid={`providers-${kind}`}
-        // docs/dictation.md §3.5: a fallback model standing in for the selected one says so.
-        aside={<CurrentService kind={kind} />}>
+      <SettingsSection title={title} anchor="providers" data-testid={`providers-${kind}`}>
         {standIn !== undefined && (
           <p className="text-aux leading-normal text-warning" data-testid={`stand-in-${kind}`}>
             {standIn}
@@ -125,6 +122,8 @@ function Providers({
         {kind === "asr" && <GlossaryNote className="tabular-nums text-caption text-fg-subtle" />}
         {/* docs/dictation.md §30.5: the newest kept recording, recognised with these settings. */}
         {kind === "asr" && <RecognitionTrial />}
+        {/* docs/dictation.md §3.19: one fixed sentence through the service in use. */}
+        {kind === "llm" && <TryPolish className="rounded-inner bg-inset px-3" />}
       </SettingsSection>
       {/* docs/dictation.md §3.14: the desktop moves on for failures too, if asked. */}
       <FallbackSection kind={kind} outage />

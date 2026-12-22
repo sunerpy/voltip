@@ -21,8 +21,8 @@ const CODE: Scene = {
 async function openPolish(backend = new MockBackend({ now: () => NOW })) {
   renderApp({ path: "/settings/ai", backend });
   const pane = await screen.findByTestId("part-polish");
-  // The service that polishes is in the part under it, with the other services.
-  return { backend, pane, service: screen.getByTestId("models-ai") };
+  // The service that polishes is in the row over it, with the one that recognises.
+  return { backend, pane, service: screen.getByTestId("services-link") };
 }
 
 /** The newest take ran in VS Code, with `scene` if one matched. */
@@ -118,7 +118,7 @@ describe("Settings · AI 润色", () => {
     expect(within(pane).getByTestId("polish-scene")).toHaveTextContent("当前由场景「代码」开启");
   });
 
-  it("shows the service with its state, the fallback model standing in with the reason, and leads to AI 模型", async () => {
+  it("shows the service with its state, the fallback model standing in with the reason, and leads to its page", async () => {
     const user = userEvent.setup();
     const backend = new MockBackend({
       now: () => NOW,
@@ -145,7 +145,7 @@ describe("Settings · AI 润色", () => {
       backend.simulateQuotaExhausted("llm", NOW + 3_600_000);
     });
     expect(service).toHaveTextContent(
-      /首选模型 gpt-oss-120b 额度已用完，正在使用候补模型 deepseek-chat · .+ 起重新尝试首选模型$/,
+      /首选模型 gpt-oss-120b 额度已用完，正在使用候补模型 deepseek-chat · .+ 起重新尝试首选模型/,
     );
     act(() => {
       backend.simulateServiceFailed("llm", NOW + 60_000);
@@ -156,8 +156,8 @@ describe("Settings · AI 润色", () => {
     await user.click(service);
     expect(await screen.findByTestId("page-ai")).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "设置" })).toBeNull();
-    // The page's row of the service says it in the same words.
-    expect(screen.getByTestId("polish-service")).toHaveTextContent(
+    // The page says it over the cards in the same words.
+    expect(screen.getByTestId("stand-in-llm")).toHaveTextContent(
       "首选模型 gpt-oss-120b 服务出错，正在使用候补模型 deepseek-chat",
     );
   });
@@ -183,7 +183,7 @@ describe("Settings · AI 润色", () => {
     expect(await screen.findByTestId("provider-llm-groq-detail")).toBeInTheDocument();
   });
 
-  it("the built-in polish that stopped reads the same here, on AI 模型 and in the title bar", async () => {
+  it("the built-in polish that stopped reads the same here, on 润色与问答模型 and in the title bar", async () => {
     const user = userEvent.setup();
     const { backend, pane, service } = await openPolish(new MockBackend({ builtinRefine: false }));
     const { detail, label } = polishStatusText(polishStatus(backend.peek()));

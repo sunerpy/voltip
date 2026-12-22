@@ -84,7 +84,7 @@ describe("settings catalogue", () => {
       "识别语言与文字",
       "写入方式",
     ]);
-    expect(partsOf("ai")).toEqual(["AI 润色", "所用服务", "场景", "词典与规则"]);
+    expect(partsOf("ai")).toEqual(["服务商与模型", "AI 润色", "场景", "词典与规则"]);
     expect(partsOf("general")).toEqual(["界面语言与主题", "字号与密度", "悬浮窗", "启动与引导"]);
     expect(partsOf("data")).toEqual(["历史", "录音", "发送给 AI 的上下文", "备份"]);
     // 悬浮球 is the phone's alone: it has no entry, and so no part, on the desktop.
@@ -220,7 +220,8 @@ describe("settings search", () => {
   it("finds the keys of a translation and a question, how a take is held, and the pill's look", () => {
     const question = ["ask_combo", "ask_hotkey"];
     expect(found("提问")).toEqual(question);
-    expect(found("问答")).toEqual(question);
+    // The page of the models that answer has the word in its name.
+    expect(found("问答")).toEqual(expect.arrayContaining(["ai_providers", ...question]));
     expect(found("第二键")).toEqual(
       expect.arrayContaining(["translate_combo", "ask_combo", "recommended_keys"]),
     );

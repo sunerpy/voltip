@@ -40,12 +40,12 @@ describe("Shell", () => {
     expect(screen.queryByRole("button", { name: /Bridge/ })).toBeNull();
     expect(screen.queryByText(/客户端|Bridge|MCP/)).toBeNull();
     // regression (2026-09-28): every sidebar entry but 设置 is a page of the main layout. AI 与模型
-    // (under 语音输入) opens its page, lit and titled, with 语音模型 and AI 模型 as its two tabs; no
+    // (under 语音输入) opens its page, lit and titled, with 语音模型 and 润色与问答模型 as its two tabs; no
     // dialog floats over them.
     const nav = screen.getByRole("navigation", { name: "主导航" });
     expect(within(nav).getByRole("group", { name: "语音输入" })).toBeInTheDocument();
     expect(within(nav).queryByText("配置")).toBeNull();
-    expect(within(nav).queryByRole("button", { name: /^(语音模型|AI 模型)$/ })).toBeNull();
+    expect(within(nav).queryByRole("button", { name: /^(语音模型|润色与问答模型)$/ })).toBeNull();
     await user.click(screen.getByRole("button", { name: /^AI 与模型$/ }));
     expect(await screen.findByTestId("page-speech")).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "设置" })).toBeNull();
@@ -62,10 +62,10 @@ describe("Shell", () => {
       "aria-current",
       "page",
     );
-    await user.click(screen.getByRole("tab", { name: "AI 模型" }));
+    await user.click(screen.getByRole("tab", { name: "润色与问答模型" }));
     expect(await screen.findByTestId("page-ai")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "AI 与模型", level: 1 })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "AI 模型", selected: true })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "润色与问答模型", selected: true })).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "设置" })).toBeNull();
     // The settings have five groups; AI 与模型 only leads to this page (docs/frontend.md §4), and the
     // user's Home Assistant (docs/dictation.md §36) is under 连接. The version line below them leads

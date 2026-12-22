@@ -46,7 +46,7 @@ const groqKeySet = (backend: MockBackend) =>
 
 describe("saveProvider", () => {
   // Both forms sent the settings and `provider_key_set` together and read success as
-  // soon as the core had them: with a locked keychain the page said 「已切换到 Groq」 while no key was
+  // soon as the core had them: with a locked keychain the page said 「已切换到Groq」 while no key was
   // stored and the clean-up no longer ran.
   it("regression: a key the store refuses is reported, and the provider is not switched", async () => {
     const backend = new MockBackend({ keyStoreFailure: NO_STORE });
@@ -362,9 +362,9 @@ describe("saveResultText", () => {
     const text = (result: Parameters<typeof saveResultText>[0], mode: SaveMode = "use") =>
       saveResultText(result, { provider: "groq", mode }, zh);
     expect(text({ ok: true, saved: ["settings"] }, "save")).toBe("已保存 · Groq");
-    expect(text({ ok: true, saved: ["settings"] })).toBe("已切换到 Groq");
+    expect(text({ ok: true, saved: ["settings"] })).toBe("已切换到Groq");
     expect(text({ ok: true, saved: ["key", "settings"] }, "use_and_polish")).toBe(
-      "已切换到 Groq，并开启 AI 润色 · 密钥已写入系统钥匙串",
+      "已切换到Groq，并开启 AI 润色 · 密钥已写入系统钥匙串",
     );
     expect(text({ ok: false, saved: [], failed: "key", reason: "钥匙串已锁定。" })).toBe(
       "密钥未保存：钥匙串已锁定。设置和当前服务商均未更改。",

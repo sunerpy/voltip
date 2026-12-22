@@ -196,7 +196,9 @@ describe("History · 导入音频或视频", () => {
     await user.click(within(dialog).getByRole("switch", { name: "AI 润色" }));
     await user.click(within(dialog).getByRole("button", { name: "管理 AI 模型" }));
     expect(screen.queryByTestId("import-dialog")).toBeNull();
-    expect(await screen.findByRole("tab", { name: "AI 模型", selected: true })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("tab", { name: "润色与问答模型", selected: true }),
+    ).toBeInTheDocument();
   });
 
   it("with no model of the user's own, says so, leads to 语音模型 and does not start", async () => {

@@ -368,7 +368,7 @@ export const zhCN = {
       no_selection: "没有选中文本",
       selection_too_long: "内置服务最多改写 2000 字，可切换到自己的 AI 服务",
       selection: "读取选中文本失败：{reason}",
-      edit_unavailable: "编辑需要 AI 服务，请在「AI 与模型」的「AI 模型」页配置",
+      edit_unavailable: "编辑需要 AI 服务，请在「AI 与模型」的「润色与问答模型」页配置",
       edit_in_terminal: "终端里不支持语音编辑：终端里的选区不能被替换",
       /** docs/dictation.md §36: the home key with no Home Assistant set up; no recording ran. */
       home_unavailable: "没有设置 Home Assistant：请在设置的「智能家居」中填写地址和令牌",
@@ -377,8 +377,8 @@ export const zhCN = {
       quota: "模型额度已用完",
       /** docs/dictation.md §39: a translation or a question without an AI service; no recording
        *  ran. */
-      translate_unavailable: "翻译需要 AI 服务，请在「AI 与模型」的「AI 模型」页配置",
-      ask_unavailable: "提问需要 AI 服务，请在「AI 与模型」的「AI 模型」页配置",
+      translate_unavailable: "翻译需要 AI 服务，请在「AI 与模型」的「润色与问答模型」页配置",
+      ask_unavailable: "提问需要 AI 服务，请在「AI 与模型」的「润色与问答模型」页配置",
       /** What was said could not be translated; the text is kept, never inserted instead. */
       translate: "翻译失败：{reason}",
     },
@@ -510,8 +510,8 @@ export const zhCN = {
       rate_limited: "内置 AI 润色服务当前繁忙",
       quota: "内置 AI 润色服务的额度已用完",
     },
-    body: "最近一次听写未经 AI 润色，插入的是识别结果。可以在「AI 模型」中改用自己的服务商，例如申请一个免费的 Groq 密钥。",
-    open: "打开 AI 模型",
+    body: "最近一次听写未经 AI 润色，插入的是识别结果。可以在「AI 与模型」中改用自己的服务商，例如申请一个免费的 Groq 密钥。",
+    open: "打开 AI 与模型",
   },
   /** docs/dictation.md §3.19: the built-in AI polish stopped; the home pages of both apps show it
    *  (`UiState.refine_retired`) until a service of the user's own is chosen or it is closed. */
@@ -688,17 +688,17 @@ export const zhCN = {
       },
       refine_near: {
         title: "内置 AI 润色今日剩余 {amount}",
-        body: "{reset}。用完后识别结果将直接插入，不经润色；也可以在「AI 模型」中选择其他服务商。",
+        body: "{reset}。用完后识别结果将直接插入，不经润色；也可以在「AI 与模型」中选择其他服务商。",
       },
       refine_out: {
         title: "内置 AI 润色今日额度已用完",
-        body: "识别结果将直接插入，不经润色。{reset}；也可以在「AI 模型」中选择其他服务商。",
+        body: "识别结果将直接插入，不经润色。{reset}；也可以在「AI 与模型」中选择其他服务商。",
         fallback: "{reset}。在此之前由候补模型 {model} 润色。",
       },
       useLocal: "改用本机模型",
       downloadLocal: "下载本机模型",
       openSpeech: "打开语音模型",
-      openAi: "打开 AI 模型",
+      openAi: "打开 AI 与模型",
     },
     /** The 听写 card while the built-in recognition is used up and nothing else can recognise. */
     hero: {
@@ -846,6 +846,8 @@ export const zhCN = {
       devices: "手机",
       speech: "语音模型",
       ai: "AI 模型",
+      /** The tab of the same models on a computer. */
+      aiTab: "润色与问答模型",
       feedback: "反馈",
       onboarding: "设置向导 / 第 {n} 步",
       overlay: "悬浮窗",
@@ -1187,9 +1189,10 @@ export const zhCN = {
      *  the service's own explanation under the technical details. */
     refineNote: {
       truncated:
-        "可在「AI 模型」中换用其他模型。使用自己的服务时，也可以尝试降低思考强度或调高最大输出。",
-      rate_limited: "润色服务繁忙，本次使用了识别原文。可以稍后再试，或在「AI 模型」页换一个模型。",
-      quota: "模型额度已用完，本次使用了识别原文。可以在「AI 模型」页换一个模型或服务商。",
+        "可在「AI 与模型」中换用其他模型。使用自己的服务时，也可以尝试降低思考强度或调高最大输出。",
+      rate_limited:
+        "润色服务繁忙，本次使用了识别原文。可以稍后再试，或在「AI 与模型」页换一个模型。",
+      quota: "模型额度已用完，本次使用了识别原文。可以在「AI 与模型」页换一个模型或服务商。",
       failed: "润色请求失败，本次使用了识别原文。",
       /** docs/dictation.md §3.19: no request was made. */
       unconfigured: "未配置 AI 服务，本次使用了识别原文。",
@@ -1982,7 +1985,7 @@ export const zhCN = {
     },
     lede: "选择由哪家服务商或哪个本地模型把录音转成文字。密钥仅保存在系统钥匙串中，界面不显示已保存的密钥。",
     aiLede:
-      "选择识别后由哪家大模型服务润色文字；语音编辑也使用这里选择的服务商。密钥仅保存在系统钥匙串中，界面不显示已保存的密钥。",
+      "润色、翻译、提问和语音编辑使用的大模型服务。密钥仅保存在系统钥匙串中，界面不显示已保存的密钥。",
     waiting: "正在加载…",
     asrSection: {
       title: "语音识别服务商",
@@ -2031,7 +2034,7 @@ export const zhCN = {
     notSetUp: "未配置",
     moreProviders: "更多服务商",
     useTitle: "用{provider}做{service}",
-    used: "已切换到 {provider}",
+    used: "已切换到{provider}",
     service: { asr: "语音识别", llm: "AI 润色" },
     /** Under a card's name when the provider has no address to show. */
     tagline: {
@@ -2358,7 +2361,7 @@ export const zhCN = {
     /** What a provider's form says once both writes ended (docs/dictation.md §3.19): the key goes
      *  first, the settings second, and the provider is switched with the settings. */
     saveResult: {
-      usedAndPolish: "已切换到 {provider}，并开启 AI 润色",
+      usedAndPolish: "已切换到{provider}，并开启 AI 润色",
       keyFailed: "密钥未保存：{reason}。设置和当前服务商均未更改。",
       settingsFailed: "设置未保存：{reason}。当前服务商未更改。",
       keyOnly: "密钥已保存，但设置未保存：{reason}。当前服务商未更改，可以重试。",
@@ -3361,6 +3364,8 @@ export const zhCN = {
       insert: "写入方式",
       polish: "AI 润色",
       services: "所用服务",
+      /** On a computer, one row leading to them. */
+      serviceModels: "服务商与模型",
       scenes: "场景",
       words: "词典与规则",
       interface: "界面语言与主题",
@@ -3672,7 +3677,7 @@ export const zhCN = {
       editCancelLabel: "取消录制 · 编辑选中文本",
       editTurnOffLabel: "关闭 · 编辑选中文本",
       editTurnOnLabel: "启用 · 编辑选中文本",
-      editNeedsRefine: "需要 AI 服务：请在「AI 与模型」的「AI 模型」页添加并设为当前",
+      editNeedsRefine: "需要 AI 服务：请在「AI 与模型」的「润色与问答模型」页添加并设为当前",
       /** docs/dictation.md §36: the home key. */
       homeShortcutHelp:
         "用这个快捷键说一句话（「打开客厅灯」「客厅温度是多少」），Voltip 识别后交给你在「智能家居」中设置的 Home Assistant，不输入任何文字。",
@@ -3689,7 +3694,7 @@ export const zhCN = {
       modes: {
         title: "翻译与提问",
         lede: "按住单键触发的按键时再按一下第二键，这一段录音改为翻译或提问；也可以各设一个快捷键直接开始。",
-        needsAi: "翻译和提问需要 AI 服务：请在「AI 与模型」的「AI 模型」页添加并设为当前",
+        needsAi: "翻译和提问需要 AI 服务：请在「AI 与模型」的「润色与问答模型」页添加并设为当前",
         translateCombo: "翻译的第二键",
         translateComboHelp: "说的话译成目标语言后写入光标处。",
         askCombo: "提问的第二键",
@@ -4352,16 +4357,14 @@ export const zhCN = {
       standInOutage: "首选模型 {preferred} 服务出错，正在使用候补模型 {used}",
       standIn: "首选模型 {preferred} 暂不可用，正在使用候补模型 {used}",
       retry: "{time} 起重新尝试首选模型",
+      servicesHelp: "识别、润色和问答使用的服务商与模型，在主窗口的「AI 与模型」中设置。",
       /** The recognition service cannot run; the AI service's words are `polish.detail`. */
       notReady: "不可用：{issue}",
-      speechHelp: "把录音转成文字的服务或本机模型，以及试识别和候补模型。",
-      aiHelp: "润色、翻译和语音编辑使用的大模型，以及候补模型。",
-      localHelp: "下载和选择在这台电脑上运行的模型，设置运行设备和静音裁剪。",
-      usageHelp: "内置服务今天的用量和上限，以及其他服务的本机统计。",
       options: "识别语言与输出方式",
       optionsHelp: "识别语言、中文字形、实时预览和输出方式在「设置 › 说话」中设置。",
       polish: "AI 润色与预设",
-      polishHelp: "润色开关、输出语言和预设在「设置 › AI 与模型」中设置。",
+      polishScenes: "润色与场景",
+      polishHelp: "润色开关、输出语言、预设和场景在「设置 › AI 与模型」中设置。",
       inUse: "当前使用",
       downloaded: "已下载",
       available: "可下载",
@@ -4451,7 +4454,7 @@ export const zhCN = {
         result: "结果 · {model} · {time}",
         failed: "试运行失败：{reason}",
         unavailable:
-          "尚未配置 AI 服务，无法试运行。请在「AI 与模型」的「AI 模型」页添加并设为当前。",
+          "尚未配置 AI 服务，无法试运行。请在「AI 与模型」的「润色与问答模型」页添加并设为当前。",
         timeout: "等待超时，请稍后重试",
       },
       error: {
@@ -5090,7 +5093,7 @@ export const zhCN = {
         },
         refine_out: {
           title: "内置 AI 润色今日额度已用完",
-          body: "识别结果将直接复制，不经润色。{reset}；也可以在「AI 模型」中选择其他服务商。",
+          body: "识别结果将直接复制，不经润色。{reset}；也可以在「AI 与模型」中选择其他服务商。",
           fallback: "{reset}。在此之前由候补模型 {model} 润色。",
         },
       },
@@ -5357,7 +5360,7 @@ export const zhCN = {
       done_dwell: "提示时长 停留 悬浮窗 消失 秒",
       refine: "自动润色 润色 整理 去口头禅 标点 纠错 大模型 AI 模型",
       output_language: "语言 翻译 译文 翻译成 英文 日文 中译英",
-      refine_service: "AI 模型 大模型 服务商 更换模型 润色模型 候补",
+      refine_service: "AI 模型 大模型 服务商 更换模型 润色模型 候补 润色与问答模型 所用服务",
       presets: "AI 预设 提示词 指令 模板 校对 管理预设 试运行 自定义预设",
       speech_providers: "语音识别 识别服务 服务商 密钥 API 密钥 API Key 接口地址 引擎 云端",
       ai_providers: "大模型 服务商 密钥 API 密钥 API Key 接口地址 润色模型 引擎",

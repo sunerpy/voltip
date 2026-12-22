@@ -267,7 +267,7 @@ async fn takes_are_recognised_without_the_clean_up_and_a_voice_edit_says_where_t
     let done = node.stop_take().await;
     let DictationPhase::Done { text, refined, refine_failure, refine_error, .. } = done else { panic!("{done:?}") };
     assert_eq!((text.as_str(), refined, refine_failure), (FAKE_TRANSCRIPT, false, Some(RefineFailure::Unconfigured)));
-    assert!(refine_error.unwrap().contains("请在「AI 与模型」的「AI 模型」页添加并设为当前"));
+    assert!(refine_error.unwrap().contains("请在「AI 与模型」的「润色与问答模型」页添加并设为当前"));
     node.wait(|e| matches!(e, CoreEvent::Dictation(s) if s.phase == DictationPhase::Idle).then_some(())).await;
 
     node.send(CoreCommand::HotkeyEdge {
@@ -288,7 +288,7 @@ async fn takes_are_recognised_without_the_clean_up_and_a_voice_edit_says_where_t
         })
         .await;
     assert_eq!(failed.0, voltip_core::FailureCode::EditUnavailable);
-    assert!(failed.1.contains("请在「AI 与模型」的「AI 模型」页添加并设为当前"), "{}", failed.1);
+    assert!(failed.1.contains("请在「AI 与模型」的「润色与问答模型」页添加并设为当前"), "{}", failed.1);
     assert!(!listened, "the microphone never opened");
     node.stop().await;
 }

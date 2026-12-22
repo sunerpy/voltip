@@ -997,7 +997,7 @@ describe("ProviderCards (desktop model pages and phone settings)", () => {
     const groq = await screen.findByTestId("provider-asr-groq");
     await user.click(within(groq).getByRole("button", { name: t("engines.setCurrent") }));
     await waitFor(() => {
-      expect(notify).toHaveBeenCalledWith("已切换到 Groq", "neutral", {
+      expect(notify).toHaveBeenCalledWith("已切换到Groq", "neutral", {
         label: "撤销",
         onClick: expect.any(Function),
       });

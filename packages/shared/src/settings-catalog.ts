@@ -31,8 +31,12 @@ export const SETTINGS_PARTS = {
   },
   text: { section: "speak", label: "settings.part.text" },
   insert: { section: "speak", label: "settings.part.insert" },
+  services: {
+    section: "ai",
+    label: "settings.part.serviceModels",
+    phone: "settings.part.services",
+  },
   polish: { section: "ai", label: "settings.part.polish" },
-  services: { section: "ai", label: "settings.part.services" },
   scenes: { section: "ai", label: "settings.part.scenes" },
   words: { section: "ai", label: "settings.part.words" },
   interface: { section: "general", label: "settings.part.interface" },
@@ -59,21 +63,22 @@ export const SETTINGS_PARTS = {
 export type SettingsPartId = keyof typeof SETTINGS_PARTS;
 
 /** The pages below a part. `settings`: a second-level page inside the settings; `main`: a page of
- *  its own (the desktop's main window), which the part only leads to. */
+ *  its own (the desktop's main window), which the part only leads to. `phone`: what the phone calls
+ *  it, where that differs. */
 export const SETTINGS_PAGES = {
   service: { part: "integrations", kind: "settings", label: "settings.page.service" },
   mcp: { part: "integrations", kind: "settings", label: "settings.page.mcp" },
   smart_home: { part: "integrations", kind: "settings", label: "settings.page.smart_home" },
   speech: { part: "services", kind: "main", label: "page.title.speech" },
   speech_local: { part: "services", kind: "main", label: "settings.page.speech_local" },
-  ai: { part: "services", kind: "main", label: "page.title.ai" },
+  ai: { part: "services", kind: "main", label: "page.title.aiTab", phone: "page.title.ai" },
   usage: { part: "services", kind: "main", label: "page.title.usage" },
   dictionary: { part: "words", kind: "main", label: "page.title.dictionary" },
   rules: { part: "words", kind: "main", label: "page.title.rules" },
   phones: { part: "phones", kind: "main", label: "page.title.devices" },
 } as const satisfies Record<
   string,
-  { part: SettingsPartId; kind: "settings" | "main"; label: MessageKey }
+  { part: SettingsPartId; kind: "settings" | "main"; label: MessageKey; phone?: MessageKey }
 >;
 export type SettingsPageId = keyof typeof SETTINGS_PAGES;
 
@@ -130,7 +135,7 @@ export interface SettingEntry {
   /** Whether the page shows it now; absent = always. */
   available?: (state: UiState) => boolean;
   /** Its value now, short enough for one line; absent or `undefined` = nothing to say. */
-  value?: (state: UiState, i18n: Translator) => string | undefined;
+  value?: (state: UiState, i18n: Translator, platform?: SettingPlatform) => string | undefined;
 }
 
 export function settingKeywords(entry: SettingEntry): MessageKey {
@@ -446,40 +451,17 @@ export const SETTINGS_CATALOG: readonly SettingEntry[] = [
     platforms: DESKTOP,
     value: values.doneDwell,
   },
-  // ---- AI 与模型 › AI 润色 ----
-  {
-    id: "refine",
-    part: "polish",
-    anchor: "refine",
-    label: "engines.refineToggle",
-    platforms: BOTH,
-    value: values.polish,
-  },
-  {
-    id: "output_language",
-    part: "polish",
-    anchor: "output_language",
-    label: "engines.outputLanguage.label",
-    platforms: BOTH,
-    value: values.outputLanguage,
-  },
-  {
-    id: "presets",
-    part: "polish",
-    anchor: "presets",
-    label: "presets.section.title",
-    platforms: BOTH,
-    names: ["presets.section.builtin"],
-    value: values.preset,
-  },
-  // ---- AI 与模型 › 所用服务 ----
+  // ---- AI 与模型 › 服务商与模型 ----
   {
     id: "refine_service",
     part: "services",
     anchor: "refine_service",
-    label: "settings.polish.service",
+    label: "settings.part.serviceModels",
+    phone: "settings.polish.service",
     platforms: BOTH,
-    value: values.refineService,
+    // The computer has both services in the row, the phone a row for each.
+    value: (s, i18n, platform) =>
+      platform === "phone" ? values.refineService(s, i18n) : values.services(s, i18n),
   },
   {
     id: "speech_providers",
@@ -497,7 +479,8 @@ export const SETTINGS_CATALOG: readonly SettingEntry[] = [
     part: "services",
     page: "ai",
     anchor: "providers",
-    label: "page.title.ai",
+    label: "page.title.aiTab",
+    phone: "page.title.ai",
     platforms: BOTH,
     names: [
       "engines.llmSection.title",
@@ -598,6 +581,32 @@ export const SETTINGS_CATALOG: readonly SettingEntry[] = [
     label: "page.title.usage",
     platforms: BOTH,
     available: (s) => s.usage.builtin,
+  },
+  // ---- AI 与模型 › AI 润色 ----
+  {
+    id: "refine",
+    part: "polish",
+    anchor: "refine",
+    label: "engines.refineToggle",
+    platforms: BOTH,
+    value: values.polish,
+  },
+  {
+    id: "output_language",
+    part: "polish",
+    anchor: "output_language",
+    label: "engines.outputLanguage.label",
+    platforms: BOTH,
+    value: values.outputLanguage,
+  },
+  {
+    id: "presets",
+    part: "polish",
+    anchor: "presets",
+    label: "presets.section.title",
+    platforms: BOTH,
+    names: ["presets.section.builtin"],
+    value: values.preset,
   },
   // ---- AI 与模型 › 场景 ----
   {
@@ -1119,7 +1128,9 @@ export function settingLocation(
   const section = translate(locale, `settings.group.${SETTINGS_PARTS[entry.part].section}`);
   if (entry.part === "about") return section;
   const below =
-    entry.page === undefined ? partLabel(entry.part, platform) : SETTINGS_PAGES[entry.page].label;
+    entry.page === undefined
+      ? partLabel(entry.part, platform)
+      : settingLabel(SETTINGS_PAGES[entry.page], platform);
   return `${section} › ${translate(locale, below)}`;
 }
 
@@ -1140,7 +1151,7 @@ export function settingHit(
     entry,
     label: i18n.t(settingLabel(entry, platform)),
     location: settingLocation(entry, i18n.locale, platform),
-    value: entry.value?.(state, i18n),
+    value: entry.value?.(state, i18n, platform),
   };
 }
 

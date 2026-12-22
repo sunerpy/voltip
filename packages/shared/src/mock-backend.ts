@@ -835,7 +835,7 @@ export const MOCK_MODEL_FILE = "model.int8.onnx";
 
 /** `voltip_core::PRESET_TRY_UNCONFIGURED`: a 试一试 while no clean-up is configured. */
 export const PRESET_TRY_UNCONFIGURED =
-  "尚未配置 AI 服务，无法试运行预设。请在「AI 与模型」的「AI 模型」页添加并设为当前";
+  "尚未配置 AI 服务，无法试运行预设。请在「AI 与模型」的「润色与问答模型」页添加并设为当前";
 /** The built-in presets' texts (`presets_builtin`), the bytes the desktop shell answers with (the
  *  Rust side keeps the fixture equal to them). */
 export const MOCK_BUILTIN_PRESET_TEXTS: readonly BuiltinPresetText[] = builtinPresetTextSchema
@@ -984,7 +984,8 @@ export const MOCK_DICTATION_BUSY = "已有听写正在进行";
 /** `voltip_core::audio_cache::RECORDING_GONE` (docs/dictation.md §26). */
 export const MOCK_RECORDING_GONE = "这段录音已不在录音缓存中";
 /** A 重新识别 on models that cannot run (no key, not installed): the core names the issue. */
-export const MOCK_RETAKE_NOT_READY = "服务商缺少 API 密钥（在「语音模型」或「AI 模型」页填写）";
+export const MOCK_RETAKE_NOT_READY =
+  "服务商缺少 API 密钥（在「语音模型」或「润色与问答模型」页填写）";
 /** Why a 试识别 is refused: the last one has not ended (`voltip_core::trial::TRIAL_BUSY`). */
 export const MOCK_TRIAL_BUSY = "上一次试识别还没有结束";
 /** A kept recording's size per second: the core's 16 kHz mono 16-bit WAV. */
@@ -1028,7 +1029,7 @@ const MOCK_HOME_SAVED_TOKEN = "saved";
 /** The core's texts for the edit refusals (`DictationError` display, §19.4). */
 export const MOCK_NO_SELECTION = "没有选中文本";
 export const MOCK_EDIT_UNAVAILABLE =
-  "edit: 语音编辑需要 AI 服务，目前尚未配置。请在「AI 与模型」的「AI 模型」页添加并设为当前";
+  "edit: 语音编辑需要 AI 服务，目前尚未配置。请在「AI 与模型」的「润色与问答模型」页添加并设为当前";
 export const MOCK_EDIT_IN_TERMINAL = "终端里不支持语音编辑：终端里的选区不能被替换";
 
 /** What the preview's translation takes insert (docs/dictation.md §39.2): the sample sentence by
@@ -1047,9 +1048,9 @@ export const MOCK_ASK_ANSWER =
   "**session assembly** 负责组装一次会话：\n\n- 读取设置和词典\n- 建立录音与识别\n- 交还可用的会话";
 /** The core's texts when no AI service is configured (`DictationError` display, §39.2, §39.3). */
 export const MOCK_TRANSLATE_UNAVAILABLE =
-  "translate: 翻译需要 AI 服务，目前尚未配置。请在「AI 与模型」的「AI 模型」页添加并设为当前";
+  "translate: 翻译需要 AI 服务，目前尚未配置。请在「AI 与模型」的「润色与问答模型」页添加并设为当前";
 export const MOCK_ASK_UNAVAILABLE =
-  "ask: 提问需要 AI 服务，目前尚未配置。请在「AI 与模型」的「AI 模型」页添加并设为当前";
+  "ask: 提问需要 AI 服务，目前尚未配置。请在「AI 与模型」的「润色与问答模型」页添加并设为当前";
 /** Why the recording take cannot become another kind, in the core's words (`SwitchRefusal::text`,
  *  §39.4). */
 export const MOCK_SWITCH_REFUSALS: Readonly<Record<SwitchRefusal, string>> = {
@@ -4492,7 +4493,9 @@ export class MockBackend implements Backend {
   /** The core names the page as the platform's app does: a phone has it under its settings. */
   private aiPageNamed(message: string): string {
     return this.role === "phone"
-      ? message.replace("「AI 与模型」的", "「设置 › AI 与模型」的")
+      ? message
+          .replace("「AI 与模型」的", "「设置 › AI 与模型」的")
+          .replace("的「润色与问答模型」页", "的「AI 模型」页")
       : message;
   }
 
@@ -8042,7 +8045,7 @@ function mockPresetOutput(preset: PresetId | undefined, text: string): string {
 
 /** `voltip_core::history::process::PROCESS_UNCONFIGURED`. */
 export const MOCK_PROCESS_UNCONFIGURED =
-  "尚未配置 AI 服务，无法用预设处理。请在「AI 与模型」的「AI 模型」页添加并设为当前";
+  "尚未配置 AI 服务，无法用预设处理。请在「AI 与模型」的「润色与问答模型」页添加并设为当前";
 /** `voltip_core::history::process::PROCESS_ENTRY_GONE`. */
 export const MOCK_PROCESS_ENTRY_GONE = "这条记录已删除";
 

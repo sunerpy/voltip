@@ -97,7 +97,7 @@ async function openOptions(user: User) {
 
 /** 设置 › AI 与模型, where the switch, the output language and the presets are: AI 模型 leads there. */
 async function openPolish(user: User) {
-  await openTab(user, "AI 模型");
+  await openTab(user, "润色与问答模型");
   await user.click(await screen.findByTestId("ai-polish-link"));
   await screen.findByTestId("part-polish");
 }
@@ -213,7 +213,9 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
       const { unmount } = renderApp({ path });
       const page = await screen.findByTestId("page-ai");
       expect(within(page).getByTestId("ai-pane")).toBeInTheDocument();
-      expect(screen.getByRole("tab", { name: "AI 模型", selected: true })).toBeInTheDocument();
+      expect(
+        screen.getByRole("tab", { name: "润色与问答模型", selected: true }),
+      ).toBeInTheDocument();
       expect(screen.getByRole("heading", { name: "AI 与模型", level: 1 })).toBeInTheDocument();
       expect(screen.queryByRole("dialog", { name: "设置" })).toBeNull();
       unmount();
@@ -264,7 +266,9 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
     // The built-in service's drawer explains itself.
     const detail = await openCard(user, "asr", "builtin");
     expect(within(detail).getByText(/内置服务的地址和密钥已包含在应用中/)).toBeInTheDocument();
-    expect(screen.getByTestId("current-asr")).toHaveTextContent("当前：内置服务 · Qwen3-ASR-1.7B");
+    // The card in use says 使用中, and the title bar has its model: no 「当前：…」 over the cards too.
+    expect(within(builtin).getByText("使用中")).toBeInTheDocument();
+    expect(modelsPage()).not.toHaveTextContent("当前：");
     expect(screen.getByTestId("privacy-asr")).toHaveTextContent("音频发送到内置服务");
     // No provider card for services a provider does not offer.
     expect(screen.queryByTestId("provider-asr-deepseek")).toBeNull();
@@ -464,7 +468,7 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
     const user = userEvent.setup();
     const { backend } = renderApp({ path: "/speech" });
     await screen.findByTestId("providers-asr");
-    await openTab(user, "AI 模型");
+    await openTab(user, "润色与问答模型");
     await screen.findByTestId("providers-llm");
     const everything = [
       document.body.textContent ?? "",
@@ -507,7 +511,7 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
       await user.click(
         within(providerCard("asr", "groq")).getByRole("button", { name: "设为当前" }),
       );
-      expect(await screen.findByText("已切换到 Groq")).toBeInTheDocument();
+      expect(await screen.findByText("已切换到Groq")).toBeInTheDocument();
       expect(backend.peek().settings.engines).toEqual({
         ...defaultEngineSettings(),
         asr_provider: "groq",
@@ -520,11 +524,9 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
     });
     await switchTo();
     expect(engineReady(backend.peek().engines)).toBe(true);
-    expect(screen.getByTestId("current-asr")).toHaveTextContent(
-      "当前：Groq · whisper-large-v3-turbo",
-    );
     const groq = providerCard("asr", "groq");
     expect(groq).toHaveAttribute("data-selected", "true");
+    expect(within(groq).getByText("whisper-large-v3-turbo")).toBeInTheDocument();
     // Opened again, the drawer holds the saved state.
     detail = await openCard(user, "asr", "groq");
     form = within(detail).getByTestId("provider-form");
@@ -690,7 +692,7 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
   it("文本润色 lists the polish providers with the refine switch; switching provider and toggling write settings_patch_engines", async () => {
     const user = userEvent.setup();
     const { backend } = renderApp({ path: "/speech" });
-    await openTab(user, "AI 模型");
+    await openTab(user, "润色与问答模型");
     await screen.findByRole("list", { name: "AI 润色服务商" });
     expect(screen.getAllByRole("article").map((c) => c.getAttribute("aria-label"))).toEqual([
       "内置服务",
@@ -712,7 +714,10 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
       "自定义接口",
     ]);
     expect(within(providerCard("llm", "builtin")).getByText("使用中")).toBeInTheDocument();
-    expect(screen.getByTestId("current-llm")).toHaveTextContent("当前：内置服务 · qwen3.8-27b");
+    // The service in use was named four times on this page: by the title bar, in a row of its own, in
+    // 「当前：…」 and by its card. Now the first and the last do.
+    expect(modelsPage()).not.toHaveTextContent("当前：");
+    expect(screen.queryByTestId("polish-service")).toBeNull();
     expect(screen.getByTestId("privacy-llm")).toHaveTextContent("文本发送到内置服务");
     // Ollama: no key at all, but a model must be chosen.
     const detail = await openCard(user, "llm", "ollama");
@@ -731,7 +736,7 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
       expect(backend.peek().settings.engines.refine_enabled).toBe(false);
     });
     expect(screen.getByRole("switch", { name: /已关闭/ })).not.toBeChecked();
-    await openTab(user, "AI 模型");
+    await openTab(user, "润色与问答模型");
     expect(screen.getByTestId("ai-polish-link")).toHaveTextContent("AI 润色 关");
     await user.click(
       within(providerCard("llm", "deepseek")).getByRole("button", { name: "填写密钥" }),
@@ -751,7 +756,7 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
     const user = userEvent.setup();
     renderApp({ path: "/speech" });
     await screen.findByTestId("speech-options-link");
-    for (const name of ["语音模型", "AI 模型"]) {
+    for (const name of ["语音模型", "润色与问答模型"]) {
       await openTab(user, name);
       expect(screen.queryByText("插入方式")).toBeNull();
       expect(screen.queryByRole("radio", { name: "仅复制到剪贴板" })).toBeNull();
@@ -2172,13 +2177,13 @@ describe("fallback models on the engines pages (docs/dictation.md §3.5)", () =>
     await waitFor(() => {
       expect(screen.getByTestId("privacy-asr")).toHaveTextContent("额度用完时改发给Groq");
     });
-    expect(screen.getByTestId("current-asr")).not.toHaveTextContent("候补");
+    expect(screen.queryByTestId("stand-in-asr")).toBeNull();
     act(() => {
       backend.simulateQuotaExhausted("asr", Date.now() + 86_400_000);
     });
     await waitFor(() => {
-      expect(screen.getByTestId("current-asr")).toHaveTextContent(
-        "当前：Groq · whisper-large-v3（候补）",
+      expect(screen.getByTestId("stand-in-asr")).toHaveTextContent(
+        /额度已用完，正在使用候补模型 whisper-large-v3/,
       );
     });
   });

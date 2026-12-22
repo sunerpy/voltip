@@ -75,9 +75,14 @@ describe("the phone's settings", () => {
     await user.click(within(await openSettings(user)).getByTestId("settings-speech"));
     const page = screen.getByTestId("phone-speech");
     const cards = within(page).getByRole("list", { name: "语音识别服务商" });
-    expect(within(cards).queryByTestId("provider-asr-local")).toBeNull();
+    expect(within(page).queryByTestId("provider-asr-local")).toBeNull();
     expect(within(cards).getByTestId("provider-asr-builtin")).toBeInTheDocument();
-    expect(within(cards).getByTestId("provider-asr-groq")).toBeInTheDocument();
+    // One nobody set up is in the list of the others.
+    expect(
+      within(within(page).getByRole("list", { name: "更多服务商" })).getByTestId(
+        "provider-asr-groq",
+      ),
+    ).toBeInTheDocument();
     await chooseOption(user, selectTrigger("识别语言", page), "en");
     await waitFor(() => {
       expect(backend.peek().settings.engines.language).toBe("en");

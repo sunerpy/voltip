@@ -143,7 +143,7 @@ describe("the built-in polish service's notice", () => {
       await Promise.resolve();
     });
     await fireEvent.press(
-      within(await screen.findByTestId("refine-notice")).getByText("打开 AI 模型"),
+      within(await screen.findByTestId("refine-notice")).getByText("打开 AI 与模型"),
     );
     expect(await screen.findByTestId("phone-ai")).toBeOnTheScreen();
   });

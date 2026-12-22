@@ -16,7 +16,7 @@ const retired = (query = "", more: MockBackendOptions = {}) =>
 
 const row = () => screen.findByTestId("polish-service");
 
-describe("AI 模型 without the built-in AI polish (docs/dictation.md §3.19)", () => {
+describe("润色与问答模型 without the built-in AI polish (docs/dictation.md §3.19)", () => {
   it("a link opens a provider's form, closing it leaves the page, and an unknown id is the page", async () => {
     const user = userEvent.setup();
     const { unmount } = renderApp({ path: "/ai/provider/groq", backend: retired() });
@@ -80,9 +80,11 @@ describe("AI 模型 without the built-in AI polish (docs/dictation.md §3.19)", 
       llm_provider: "groq",
       refine_enabled: true,
     });
-    const status = await row();
-    expect(status).toHaveTextContent(t("polish.state.ready"));
-    expect(status).toHaveTextContent(backend.peek().engines.refine_model);
+    // A service that runs has no row of its own: its card is marked 使用中.
+    await waitFor(() => {
+      expect(screen.queryByTestId("polish-service")).toBeNull();
+    });
+    expect(within(screen.getByTestId("provider-llm-groq")).getByText("使用中")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: t("engines.tryPolish.run") }));
     expect(await screen.findByTestId("try-polish-result")).toHaveTextContent(
       t("engines.tryPolish.after"),

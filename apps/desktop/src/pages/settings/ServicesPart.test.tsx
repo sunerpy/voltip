@@ -1,4 +1,4 @@
-// 所用服务 in 设置 › AI 与模型 and 服务与集成 in 设置 › 连接 (docs/frontend.md §4): the ways to pages with
+// 服务商与模型 in 设置 › AI 与模型 and 服务与集成 in 设置 › 连接 (docs/frontend.md §4): the ways to pages with
 // a full form, each with its state now; nothing is edited in either.
 import { defaultEngineSettings, defaultMcpSettings, defaultServeSettings } from "@voltip/shared";
 import { MockBackend } from "@voltip/shared/mock";
@@ -8,40 +8,38 @@ import { renderApp } from "../../test/render";
 
 const NOW = 1_758_700_000_000;
 
-describe("Settings · 所用服务", () => {
-  it("sums up the speech model, the local library, the AI model and the usage, and opens each page", async () => {
+describe("Settings · 服务商与模型", () => {
+  it("names the recognition and the AI service in one row at the top, edits neither, and opens AI 与模型", async () => {
     const user = userEvent.setup();
     renderApp({ path: "/settings/ai" });
-    const pane = await screen.findByTestId("part-services");
-    expect(within(pane).getByTestId("models-speech")).toHaveTextContent(
-      "内置服务 · Qwen3-ASR-1.7B",
+    const part = await screen.findByTestId("part-services");
+    expect(screen.getByTestId("ai-models-pane").firstElementChild).toBe(part);
+    expect(within(part).getAllByRole("button")).toHaveLength(1);
+    expect(part).toHaveTextContent("服务商与模型");
+    expect(within(part).getByTestId("services-asr")).toHaveTextContent(
+      "识别内置服务 · Qwen3-ASR-1.7B",
     );
-    expect(within(pane).getByTestId("models-ai")).toHaveTextContent("内置服务 · qwen3.8-27b");
-    expect(within(pane).getByTestId("models-local")).toHaveTextContent("静音裁剪 关");
-    expect(within(pane).getByTestId("models-usage")).toHaveTextContent(/识别 .+ · 润色 .+/);
-    // Ways to pages, no second form.
+    expect(within(part).getByTestId("services-llm")).toHaveTextContent(
+      "润色内置服务 · qwen3.8-27b",
+    );
+    // A way to the page, no second form.
     for (const role of ["switch", "combobox", "radiogroup", "textbox"])
-      expect(within(pane).queryAllByRole(role)).toEqual([]);
+      expect(within(part).queryAllByRole(role)).toEqual([]);
 
-    for (const [row, page, tabs] of [
-      ["models-speech", "page-speech", ["语音模型"]],
-      ["models-ai", "page-ai", ["AI 模型"]],
-      ["models-usage", "page-usage", []],
-    ] as const) {
-      await user.click(screen.getByTestId(row));
-      expect(await screen.findByTestId(page)).toBeInTheDocument();
-      expect(screen.queryByRole("dialog", { name: "设置" })).toBeNull();
-      expect(
-        screen.queryAllByRole("tab", { selected: true }).map((tab) => tab.textContent),
-      ).toEqual(tabs);
-      await user.click(screen.getByTestId("sidebar-settings"));
-      await user.click(screen.getByRole("tab", { name: "AI 与模型" }));
-    }
-    await user.click(screen.getByTestId("models-local"));
-    expect(await screen.findByTestId("local-models")).toBeInTheDocument();
+    await user.click(screen.getByTestId("services-link"));
+    expect(await screen.findByTestId("page-speech")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "设置" })).toBeNull();
+    expect(screen.getByRole("heading", { name: "AI 与模型", level: 1 })).toBeInTheDocument();
+    // And from there back to what is set here.
+    await user.click(screen.getByRole("tab", { name: "润色与问答模型" }));
+    const back = await screen.findByTestId("ai-polish-link");
+    expect(back).toHaveTextContent("润色与场景");
+    await user.click(back);
+    expect(await screen.findByTestId("ai-models-pane")).toBeInTheDocument();
   });
 
-  it("says why a service cannot run, and which fallback model stands in for the preferred one", async () => {
+  it("says why a service cannot run and opens its tab, and which fallback model stands in for the preferred one", async () => {
+    const user = userEvent.setup();
     const backend = new MockBackend({
       now: () => NOW,
       providerKeys: [{ provider: "groq", kind: "asr" }],
@@ -58,12 +56,11 @@ describe("Settings · 所用服务", () => {
       },
     });
     renderApp({ path: "/settings/ai", backend });
-    const pane = await screen.findByTestId("part-services");
-    // The AI service's row says it in the words every other page uses (docs/dictation.md §3.19).
-    const ai = within(pane).getByTestId("models-ai");
+    // The AI service's line says it in the words every other page uses (docs/dictation.md §3.19).
+    const ai = await screen.findByTestId("services-llm");
     expect(ai).toHaveTextContent("DeepSeek · 待配置");
     expect(ai).toHaveTextContent("DeepSeek：缺少密钥");
-    const speech = within(pane).getByTestId("models-speech");
+    const speech = screen.getByTestId("services-asr");
     expect(speech).toHaveTextContent("Groq · whisper-large-v3-turbo");
     expect(speech).not.toHaveTextContent("首选模型");
     act(() => {
@@ -72,6 +69,9 @@ describe("Settings · 所用服务", () => {
     expect(speech).toHaveTextContent(
       "首选模型 whisper-large-v3-turbo 额度已用完，正在使用候补模型 whisper-large-v3",
     );
+    await act(() => backend.invoke("engines_quota_reset", { kind: "asr" }));
+    await user.click(screen.getByTestId("services-link"));
+    expect(await screen.findByTestId("page-ai")).toBeInTheDocument();
   });
 });
 

@@ -26,11 +26,11 @@ function library(): [string, string[]][] {
 }
 
 describe("AI 与模型", () => {
-  it("has 语音模型 and AI 模型 as tabs of one page, moved with the arrows, each kept on the way back", async () => {
+  it("has 语音模型 and 润色与问答模型 as tabs of one page, moved with the arrows, each kept on the way back", async () => {
     const user = userEvent.setup();
     renderApp({ path: "/speech" });
     const speech = await screen.findByRole("tab", { name: "语音模型" });
-    const ai = screen.getByRole("tab", { name: "AI 模型" });
+    const ai = screen.getByRole("tab", { name: "润色与问答模型" });
     expect(screen.getByRole("tablist", { name: "AI 与模型" })).toContainElement(ai);
     expect(speech).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("tabpanel", { name: "语音模型" })).toBe(
@@ -47,21 +47,22 @@ describe("AI 与模型", () => {
     await user.keyboard("{Control>},{/Control}");
     await screen.findByRole("dialog", { name: "设置" });
     await user.keyboard("{Escape}");
-    expect(screen.getByRole("tab", { name: "AI 模型", selected: true })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "润色与问答模型", selected: true })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "AI 与模型", level: 1 })).toBeInTheDocument();
   });
 
   it("/speech/local opens the on-device drawer over 语音模型, again each time it is asked for", async () => {
     const user = userEvent.setup();
-    renderApp({ path: "/settings/models" });
+    renderApp({ path: "/speech" });
     for (let i = 0; i < 2; i += 1) {
-      await user.click(await screen.findByTestId("models-local"));
+      // The settings search leads there, and so does a notice's 下载本机模型.
+      await user.click(screen.getByTestId("sidebar-settings"));
+      await user.type(await screen.findByRole("combobox", { name: "搜索设置" }), "运行设备");
+      await user.click(await screen.findByRole("option", { name: /运行设备/ }));
       expect(await screen.findByTestId("provider-asr-local-detail")).toBeInTheDocument();
       expect(screen.getByRole("tab", { name: "语音模型", selected: true })).toBeInTheDocument();
       await user.keyboard("{Escape}");
       expect(screen.queryByTestId("provider-asr-local-detail")).toBeNull();
-      await user.click(screen.getByTestId("sidebar-settings"));
-      await user.click(screen.getByRole("tab", { name: "AI 与模型" }));
     }
   });
 

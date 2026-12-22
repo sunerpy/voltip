@@ -736,12 +736,12 @@ fn mode_events() -> Vec<UiEvent> {
         UiEvent::Dictation(status(
             TakeKind::Translate,
             44,
-            failed(FailureCode::TranslateUnavailable, "translate: 翻译需要 AI 服务，目前尚未配置。请在「AI 与模型」的「AI 模型」页添加并设为当前", None),
+            failed(FailureCode::TranslateUnavailable, "translate: 翻译需要 AI 服务，目前尚未配置。请在「AI 与模型」的「润色与问答模型」页添加并设为当前", None),
         )),
         UiEvent::Dictation(status(
             TakeKind::Ask,
             45,
-            failed(FailureCode::AskUnavailable, "ask: 提问需要 AI 服务，目前尚未配置。请在「AI 与模型」的「AI 模型」页添加并设为当前", None),
+            failed(FailureCode::AskUnavailable, "ask: 提问需要 AI 服务，目前尚未配置。请在「AI 与模型」的「润色与问答模型」页添加并设为当前", None),
         )),
         history_event(vec![translated, asked, replaced]),
     ];
@@ -2973,7 +2973,7 @@ fn all_events() -> Vec<UiEvent> {
         UiEvent::Dictation(DictationStatus {
             phase: DictationPhase::Failed {
                 code: FailureCode::EditUnavailable,
-                message: "edit: 语音编辑需要 AI 服务，目前尚未配置。请在「AI 与模型」的「AI 模型」页添加并设为当前".into(),
+                message: "edit: 语音编辑需要 AI 服务，目前尚未配置。请在「AI 与模型」的「润色与问答模型」页添加并设为当前".into(),
                 text: None,
             },
             session: 24,
@@ -3389,7 +3389,6 @@ fn all_commands() -> Vec<(&'static str, Value, &'static str)> {
             json!({ "id": RECORDING_ID_2, "asr": { "kind": "remote", "provider": "custom", "model": "whisper-2" }, "refine": { "kind": "off" }, "vadTrim": false }),
             "AudioRetake",
         ),
-        ("settings_set_overlay", json!({ "placement": "top" }), "SettingsSetOverlay"),
         ("settings_set_overlay", json!({ "placement": "top", "position": { "monitor": "DP-1", "x": 2500, "y": 9000 } }), "SettingsSetOverlay"),
         ("phone_take_start", json!({ "publicKey": DESKTOP_KEY.to_hex() }), "PhoneTakeStart"),
         ("phone_take_stop", Value::Null, "PhoneTakeStop"),

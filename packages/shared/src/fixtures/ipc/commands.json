@@ -254,6 +254,17 @@
   },
   {
     "args": {
+      "placement": "top",
+      "position": {
+        "monitor": "DP-1",
+        "x": 2500,
+        "y": 9000
+      }
+    },
+    "name": "settings_set_overlay"
+  },
+  {
+    "args": {
       "publicKey": "1111111111111111111111111111111111111111111111111111111111111111"
     },
     "name": "phone_take_start"
