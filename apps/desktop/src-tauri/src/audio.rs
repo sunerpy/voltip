@@ -7,8 +7,12 @@
 //! recorder needs the microphone it calls [`AudioHub::enter_capture`] **before** opening the
 //! device, which drops the meter and re-routes every subscriber to the recorder's level frames;
 //! [`AudioHub::leave_capture`] reopens the device meter for the remaining subscribers. Subscribers
-//! never notice the switch, so the home card's meter keeps moving after a dictation and the
-//! device is never opened twice (WASAPI exclusive-mode devices would refuse the second open).
+//! never notice the switch, so a meter keeps moving after a dictation and the device is never
+//! opened twice (WASAPI exclusive-mode devices would refuse the second open).
+//!
+//! A subscriber that asks for the takes alone ([`AudioHub::subscribe_takes`]) hears the recorder and
+//! nothing else, and the hub opens no microphone for it: the waveforms of the home card and of the
+//! pill, which also belong to takes that record the computer's sound (docs/dictation.md §22).
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -25,9 +29,19 @@ pub type Frame = voltip_audio::LevelFrame;
 /// Where frames go (a webview channel in production, a closure in tests).
 pub type Sink = Arc<dyn Fn(Frame) + Send + Sync>;
 
+/// One page that listens.
+struct Subscriber {
+    sink: Sink,
+    /// It hears the takes alone: no microphone is opened for it, and a meter's frames skip it.
+    takes_only: bool,
+    /// The window whose page subscribed: when it goes, its subscriptions go with it
+    /// ([`AudioHub::unsubscribe_owner`]).
+    owner: Option<String>,
+}
+
 /// How frames are produced right now.
 enum Source {
-    /// Nothing open: no subscribers.
+    /// Nothing open: nobody wants the microphone's level.
     Idle,
     /// Our own device stream (held so it drops — and stops — when replaced).
     Device(#[allow(dead_code)] voltip_audio::Meter),
@@ -40,14 +54,18 @@ enum Source {
 
 struct Inner {
     source: Source,
-    subscribers: BTreeMap<u64, Sink>,
-    /// The window whose page made each subscription ([`AudioHub::subscribe_for`]): when it goes,
-    /// its subscriptions go with it ([`AudioHub::unsubscribe_owner`]).
-    owners: BTreeMap<u64, String>,
+    subscribers: BTreeMap<u64, Subscriber>,
     /// Device the subscribers asked for (the last `audio_meter_start` wins); `None` = default.
     device_id: Option<String>,
     /// Frames counted per source so a switch is visible in tests / logs.
     frames: u64,
+}
+
+impl Inner {
+    /// Whether anyone wants the microphone metered between takes.
+    fn wants_device(&self) -> bool {
+        self.subscribers.values().any(|s| !s.takes_only)
+    }
 }
 
 /// Single owner of the microphone level stream (managed Tauri state).
@@ -81,11 +99,7 @@ impl Default for AudioHub {
 impl AudioHub {
     /// A hub whose device meter comes from `open` (tests pass a fake backend).
     pub fn with_opener(open: Box<dyn Fn(Option<String>, Sink) -> Result<voltip_audio::Meter, String> + Send + Sync>) -> Self {
-        Self {
-            inner: Mutex::new(Inner { source: Source::Idle, subscribers: BTreeMap::new(), owners: BTreeMap::new(), device_id: None, frames: 0 }),
-            next_id: AtomicU64::new(1),
-            open,
-        }
+        Self { inner: Mutex::new(Inner { source: Source::Idle, subscribers: BTreeMap::new(), device_id: None, frames: 0 }), next_id: AtomicU64::new(1), open }
     }
 
     /// Register a subscriber; returns its id. Opens the device meter when this is the first one and
@@ -101,18 +115,14 @@ impl AudioHub {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let (outcome, retired) = {
             let mut inner = self.inner.lock();
-            inner.subscribers.insert(id, sink);
-            if let Some(owner) = owner {
-                inner.owners.insert(id, owner);
-            }
+            inner.subscribers.insert(id, Subscriber { sink, takes_only: false, owner });
             if device_id.is_some() {
                 inner.device_id = device_id;
             }
             let (outcome, retired) = self.reconcile(&mut inner);
             if outcome.is_err() {
                 inner.subscribers.remove(&id);
-                inner.owners.remove(&id);
-                if inner.subscribers.is_empty() {
+                if !inner.wants_device() {
                     inner.source = Source::Idle;
                 }
             }
@@ -126,18 +136,27 @@ impl AudioHub {
         outcome.map(|()| id)
     }
 
+    /// Register a subscriber that hears the takes alone, for the page of window `owner`; returns its
+    /// id. It gets every frame of [`AudioHub::push`], whichever source the take records, and nothing
+    /// between takes. No device is opened for it, so there is nothing that can fail.
+    pub fn subscribe_takes(&self, owner: Option<String>, sink: Sink) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::Relaxed);
+        self.inner.lock().subscribers.insert(id, Subscriber { sink, takes_only: true, owner });
+        tracing::info!(id, subscribers = self.subscriber_count(), "level subscriber of the takes added");
+        id
+    }
+
     /// Window `owner` is gone: its page's subscriptions go with it, as `audio_meter_stop` would
     /// have ended them had the page run its clean-up (a window closed in the middle of the
     /// microphone test, review of 2026-12-03); the device meter closes when nobody is left.
     pub fn unsubscribe_owner(self: &Arc<Self>, owner: &str) {
         let retired = {
             let mut inner = self.inner.lock();
-            let gone: Vec<u64> = inner.owners.iter().filter(|(_, o)| o.as_str() == owner).map(|(id, _)| *id).collect();
+            let gone: Vec<u64> = inner.subscribers.iter().filter(|(_, s)| s.owner.as_deref() == Some(owner)).map(|(id, _)| *id).collect();
             if gone.is_empty() {
                 return;
             }
             for id in &gone {
-                inner.owners.remove(id);
                 inner.subscribers.remove(id);
             }
             tracing::info!(window = owner, removed = gone.len(), subscribers = inner.subscribers.len(), "level meter subscribers of a closed window removed");
@@ -146,14 +165,13 @@ impl AudioHub {
         drop(retired);
     }
 
-    /// Remove a subscriber; the device meter closes with the last one.
+    /// Remove a subscriber; the device meter closes with the last one that wanted it.
     pub fn unsubscribe(self: &Arc<Self>, id: u64) {
         let retired = {
             let mut inner = self.inner.lock();
             if inner.subscribers.remove(&id).is_none() {
                 return;
             }
-            inner.owners.remove(&id);
             tracing::info!(id, subscribers = inner.subscribers.len(), "level meter subscriber removed");
             self.reconcile(&mut inner).1
         };
@@ -197,7 +215,7 @@ impl AudioHub {
                 return;
             }
             inner.frames += 1;
-            inner.subscribers.values().cloned().collect()
+            inner.subscribers.values().map(|s| s.sink.clone()).collect()
         };
         for sink in sinks {
             sink(frame);
@@ -228,11 +246,11 @@ impl AudioHub {
         }
     }
 
-    /// Make the source match the subscriber set: open a device meter when subscribers exist and
-    /// no capture owns the microphone; close it when the last subscriber left. Never touches a
+    /// Make the source match the subscriber set: open a device meter when somebody wants one and
+    /// no capture owns the microphone; close it when the last of them left. Never touches a
     /// running capture.
     fn reconcile(self: &Arc<Self>, inner: &mut Inner) -> (Result<(), String>, Option<Source>) {
-        match (&inner.source, inner.subscribers.is_empty()) {
+        match (&inner.source, !inner.wants_device()) {
             (Source::Capture, _) => (Ok(()), None),
             (Source::Device(_), true) => {
                 tracing::info!("level meter stopped (no subscribers)");
@@ -267,7 +285,7 @@ impl AudioHub {
         }
     }
 
-    /// Device-meter frames: deliver to every subscriber (only while the device source is live, so a
+    /// Device-meter frames: deliver to every subscriber that wants the microphone (only while the device source is live, so a
     /// late frame from a meter being dropped cannot leak after a switch to the capture).
     fn fan_out(&self, frame: Frame) {
         let sinks: Vec<Sink> = {
@@ -276,7 +294,7 @@ impl AudioHub {
                 return;
             }
             inner.frames += 1;
-            inner.subscribers.values().cloned().collect()
+            inner.subscribers.values().filter(|s| !s.takes_only).map(|s| s.sink.clone()).collect()
         };
         for sink in sinks {
             sink(frame);
@@ -309,14 +327,23 @@ pub async fn outputs() -> Result<Outputs, String> {
     Ok(Outputs { system_audio, devices })
 }
 
-/// Register a webview channel as a subscriber for the page of window `owner` (device open happens
-/// off the UI thread).
-pub async fn start(hub: Arc<AudioHub>, owner: Option<String>, device_id: Option<String>, on_frame: tauri::ipc::Channel<Frame>) -> Result<u64, String> {
+/// Register a webview channel as a subscriber for the page of window `owner`: to the takes alone, or
+/// to the microphone too (device open happens off the UI thread).
+pub async fn start(
+    hub: Arc<AudioHub>,
+    owner: Option<String>,
+    device_id: Option<String>,
+    takes_only: bool,
+    on_frame: tauri::ipc::Channel<Frame>,
+) -> Result<u64, String> {
     let sink: Sink = Arc::new(move |frame| {
         if let Err(e) = on_frame.send(frame) {
             tracing::debug!(error = %e, "level frame dropped (webview gone?)");
         }
     });
+    if takes_only {
+        return Ok(hub.subscribe_takes(owner, sink));
+    }
     tauri::async_runtime::spawn_blocking(move || hub.subscribe_for(owner, device_id, sink)).await.map_err(|e| e.to_string())?
 }
 
@@ -440,6 +467,48 @@ mod tests {
         hub.unsubscribe(id);
         assert!(!hub.is_running());
         assert_eq!(hub.subscriber_count(), 0);
+    }
+
+    /// docs/dictation.md §22: the waveforms follow what a take records, from any source, and the
+    /// microphone stays closed for them; a meter beside them still opens it.
+    #[test]
+    fn a_subscriber_of_the_takes_hears_the_recorder_and_never_opens_the_microphone() {
+        let hub = fake_hub(false);
+        let counter = || {
+            let n = Arc::new(AtomicUsize::new(0));
+            let c = n.clone();
+            let sink: Sink = Arc::new(move |_| {
+                c.fetch_add(1, Ordering::SeqCst);
+            });
+            (n, sink)
+        };
+        let (takes, sink) = counter();
+        let id = hub.subscribe_takes(Some("overlay".into()), sink);
+        assert!(!hub.is_running(), "nothing to meter between takes");
+        assert_eq!(hub.unavailable_reason(), None, "and nothing that could not be opened");
+
+        hub.enter_capture();
+        hub.push(frame(1));
+        assert_eq!(takes.load(Ordering::SeqCst), 1, "the recorder's frame reached it");
+
+        // A microphone test begins during the take and goes on after it.
+        let (test, sink) = counter();
+        let meter = hub.subscribe(None, sink).expect("the take feeds it");
+        hub.push(frame(2));
+        assert_eq!((takes.load(Ordering::SeqCst), test.load(Ordering::SeqCst)), (2, 1));
+        hub.leave_capture();
+        assert!(hub.is_running(), "the test meters the microphone");
+        let heard = takes.load(Ordering::SeqCst);
+        hub.fan_out(frame(3));
+        assert_eq!(takes.load(Ordering::SeqCst), heard, "the microphone's own level is not a take's");
+        assert!(test.load(Ordering::SeqCst) >= 2);
+
+        hub.unsubscribe(meter);
+        assert!(!hub.is_running(), "closed with the test, although the takes are still followed");
+        assert_eq!(hub.subscriber_count(), 1);
+        hub.unsubscribe_owner("overlay");
+        assert_eq!(hub.subscriber_count(), 0);
+        hub.unsubscribe(id);
     }
 
     #[test]

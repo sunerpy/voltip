@@ -287,6 +287,7 @@ describe("BackendProvider", () => {
       backupFolderChoose: inner.backupFolderChoose.bind(inner),
       backupFolderOpen: inner.backupFolderOpen.bind(inner),
       meter: inner.meter.bind(inner),
+      takeLevels: inner.takeLevels.bind(inner),
       updateStatus: inner.updateStatus.bind(inner),
       vocabularyPreview: inner.vocabularyPreview.bind(inner),
       vocabularyBacktest: inner.vocabularyBacktest.bind(inner),
@@ -578,6 +579,7 @@ describe("BackendProvider", () => {
       backupFolderChoose: () => Promise.resolve({ kind: "cancelled" as const }),
       backupFolderOpen: () => Promise.resolve(),
       meter: () => Promise.resolve(() => undefined),
+      takeLevels: () => Promise.resolve(() => undefined),
       updateStatus: () => Promise.resolve({ state: "idle" as const }),
       vocabularyPreview: () =>
         Promise.resolve({ corrected: "", output: "", corrections: [], rules: [] }),

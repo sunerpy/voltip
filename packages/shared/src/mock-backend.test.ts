@@ -579,6 +579,21 @@ describe("MockBackend devices, relay, identity and messages", () => {
       vi.advanceTimersByTime(MOCK_METER_INTERVAL_MS + 1);
       expect(frames.at(-1)?.channels).toBe(devices[0]?.channels);
       stopUnplugged();
+      // The levels of the takes: nothing between them.
+      const takes: LevelFrame[] = [];
+      const stopTakes = await backend.takeLevels((f) => takes.push(f));
+      expect(backend.activeMeters()).toBe(1);
+      vi.advanceTimersByTime(MOCK_METER_INTERVAL_MS * 3 + 1);
+      expect(takes).toHaveLength(0);
+      await backend.invoke("dictation_start");
+      vi.advanceTimersByTime(MOCK_METER_INTERVAL_MS * 3 + 1);
+      expect(takes.length).toBeGreaterThanOrEqual(3);
+      await backend.invoke("dictation_cancel");
+      const heard = takes.length;
+      vi.advanceTimersByTime(MOCK_METER_INTERVAL_MS * 3);
+      expect(takes).toHaveLength(heard);
+      stopTakes();
+      expect(backend.activeMeters()).toBe(0);
     } finally {
       vi.useRealTimers();
     }

@@ -681,6 +681,42 @@ fn regression_a_destroyed_window_takes_its_level_meter_and_its_chord_recording_a
     );
 }
 
+/// docs/dictation.md §22: while a take of the computer's sound alone ended, the pill's meter was still
+/// subscribed for a moment, and the hub opened the microphone for it; the home page showed no loudness
+/// at all rather than do that. A meter that asks for takes only gets every take's frames, whatever it
+/// records, and never has the microphone opened for it: not before the take, not after it.
+#[test]
+fn regression_a_meter_for_takes_never_opens_the_microphone() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let opened = Arc::new(AtomicUsize::new(0));
+    let count = opened.clone();
+    let hub = Arc::new(voltip_desktop_lib::audio::AudioHub::with_opener(Box::new(move |_, sink| {
+        count.fetch_add(1, Ordering::SeqCst);
+        let backend = voltip_audio::FakeBackend::new();
+        voltip_audio::Meter::start_with(&backend, voltip_audio::MeterConfig::default(), move |f| sink(f)).map_err(|e| e.to_string())
+    })));
+    let ports = voltip_desktop_lib::dictation::ShellPorts { dictation: fakes::ports(), hub: hub.clone() };
+    run_shell(
+        None,
+        ports,
+        |_| {},
+        move |_, webview, _| {
+            wait_state(webview, |s| s.identity.is_some());
+            let id =
+                invoke(webview, "audio_meter_start", json!({ "deviceId": null, "onFrame": "__CHANNEL__:1", "takesOnly": true })).expect("a meter for takes");
+            assert_eq!(hub.subscriber_count(), 1);
+            assert_eq!(opened.load(Ordering::SeqCst), 0, "no take records: nothing to meter");
+            hub.enter_capture();
+            assert!(hub.following_capture());
+            hub.leave_capture();
+            assert!(!hub.is_running(), "the take is over and nothing else listens");
+            assert_eq!(opened.load(Ordering::SeqCst), 0, "the microphone was opened for a meter of takes");
+            assert_eq!(invoke(webview, "audio_meter_stop", json!({ "id": id })), Ok(Value::Null));
+            assert_eq!(hub.subscriber_count(), 0);
+        },
+    );
+}
+
 /// The settings page suspends the OS registration while it records (otherwise the bound chord is
 /// swallowed by `RegisterHotKey` and never reaches the webview). Headless shells only track the
 /// flag, but the command must exist, accept both edges and reject a missing argument.

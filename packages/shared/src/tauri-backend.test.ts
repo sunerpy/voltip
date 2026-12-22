@@ -670,6 +670,15 @@ describe("TauriBackend", () => {
     expect(frames).toHaveLength(1);
     await backend.meter(undefined, () => undefined);
     expect(t.calls.at(-1)?.args).toMatchObject({ deviceId: null });
+    // The levels of the takes alone say so: the shell opens no microphone for them.
+    const heard: unknown[] = [];
+    await backend.takeLevels((f) => heard.push(f));
+    expect(t.calls.at(-1)).toEqual({
+      command: "audio_meter_start",
+      args: { deviceId: null, takesOnly: true, onFrame: channel },
+    });
+    channel.onmessage(frame);
+    expect(heard).toEqual([frame]);
   });
 
   it("meter reports a failing audio_meter_stop through warn instead of throwing", async () => {

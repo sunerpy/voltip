@@ -4318,8 +4318,9 @@ export interface CommandArgs {
    *  works here (`Backend.audioOutputs`, docs/dictation.md §22). */
   audio_outputs: undefined;
   /** Stream: subscribe to the native level meter; frames arrive on the `onFrame` Channel, the
-   *  command returns the subscription id (`Backend.meter`). */
-  audio_meter_start: { deviceId: string | null };
+   *  command returns the subscription id (`Backend.meter`). With `takesOnly` they are those of the
+   *  takes alone, and no microphone is opened for them (`Backend.takeLevels`). */
+  audio_meter_start: { deviceId: string | null; takesOnly?: boolean };
   /** Remove one meter subscription (the id `audio_meter_start` returned). */
   audio_meter_stop: { id: number };
   /** Query: the pill state the shell wants shown right now (`useOverlayWindowState` pulls it on mount). */

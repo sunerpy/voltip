@@ -4,6 +4,7 @@ import { listen as tauriListen } from "@tauri-apps/api/event";
 
 import type { Backend, DropListener, EventListener, FrameListener, Unsubscribe } from "./backend";
 import {
+  type CommandArgs,
   type ArgsOf,
   type AttachmentFile,
   type OverlayArea,
@@ -491,7 +492,18 @@ export class TauriBackend implements Backend {
     await this.transport.invoke("main_window_navigate", { path });
   }
 
-  async meter(deviceId: string | undefined, onFrame: FrameListener): Promise<Unsubscribe> {
+  meter(deviceId: string | undefined, onFrame: FrameListener): Promise<Unsubscribe> {
+    return this.levels({ deviceId: deviceId ?? null }, onFrame);
+  }
+
+  takeLevels(onFrame: FrameListener): Promise<Unsubscribe> {
+    return this.levels({ deviceId: null, takesOnly: true }, onFrame);
+  }
+
+  private async levels(
+    args: CommandArgs["audio_meter_start"],
+    onFrame: FrameListener,
+  ): Promise<Unsubscribe> {
     const warn = this.warn();
     const channel = (this.transport.channel ?? newChannel)();
     let stopped = false;
@@ -504,10 +516,7 @@ export class TauriBackend implements Backend {
       else warn("audio meter frame dropped: payload failed validation", parsed.error.issues);
     };
     // The shell owns the microphone (one hub, many subscribers): the id names this subscription.
-    const raw = await this.transport.invoke("audio_meter_start", {
-      deviceId: deviceId ?? null,
-      onFrame: channel,
-    });
+    const raw = await this.transport.invoke("audio_meter_start", { ...args, onFrame: channel });
     const id = z.number().int().nonnegative().parse(raw);
     return () => {
       if (stopped) return;

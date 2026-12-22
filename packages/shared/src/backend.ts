@@ -123,6 +123,9 @@ export interface Backend {
   /** Start the native input level meter on `deviceId` (default device when `undefined`). Frames
    *  stream at ≈ 30 Hz through a Tauri `Channel`; the returned function stops the meter. */
   meter(deviceId: string | undefined, onFrame: FrameListener): Promise<Unsubscribe>;
+  /** The levels of the takes themselves (docs/dictation.md §22): what the recorder hears while one
+   *  records, from whichever source it records, and nothing between takes. It opens no microphone. */
+  takeLevels(onFrame: FrameListener): Promise<Unsubscribe>;
   /** The updater's current status (`update_status`); the same value `UiState.update` carries. */
   updateStatus(): Promise<UpdateStatus>;
   /** `text` through the personal dictionary and the replacement rules exactly as a take would run

@@ -1893,7 +1893,19 @@ export class MockBackend implements Backend {
    *  frames are those of its own take — streamed to a computer, or recognised on the phone
    *  (§20.7) — so the phone role only sends them while one listens. */
   meter(deviceId: string | undefined, onFrame: FrameListener): Promise<Unsubscribe> {
-    const phone = this.role === "phone";
+    return this.levels(deviceId, this.role === "phone", onFrame);
+  }
+
+  /** The same frames while a take listens, and none between takes. */
+  takeLevels(onFrame: FrameListener): Promise<Unsubscribe> {
+    return this.levels(undefined, true, onFrame);
+  }
+
+  private levels(
+    deviceId: string | undefined,
+    takesOnly: boolean,
+    onFrame: FrameListener,
+  ): Promise<Unsubscribe> {
     const device =
       MOCK_AUDIO_DEVICES.find((d) => d.id === deviceId) ??
       MOCK_AUDIO_DEVICES.find((d) => d.is_default);
@@ -1902,7 +1914,7 @@ export class MockBackend implements Backend {
       const listening =
         this.state.phone_take?.state.state === "listening" ||
         this.state.dictation.phase.phase === "listening";
-      if (phone && !listening) return;
+      if (takesOnly && !listening) return;
       seq += 1;
       const level = mockLevel(seq);
       const frame: LevelFrame = {

@@ -1683,10 +1683,11 @@ async fn audio_meter_start<R: Runtime>(
     webview: tauri::Webview<R>,
     hub: tauri::State<'_, Arc<audio::AudioHub>>,
     device_id: Option<String>,
+    takes_only: Option<bool>,
     on_frame: tauri::ipc::Channel<audio::Frame>,
 ) -> Result<u64, String> {
     // Owned by the calling window: when it goes, so does the subscription (`window_gone`).
-    audio::start(hub.inner().clone(), Some(webview.label().to_owned()), device_id, on_frame).await
+    audio::start(hub.inner().clone(), Some(webview.label().to_owned()), device_id, takes_only.unwrap_or(false), on_frame).await
 }
 
 /// Remove one level subscriber; the device meter closes with the last one.
