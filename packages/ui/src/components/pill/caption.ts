@@ -5,8 +5,8 @@ export interface PillLiveCaption {
   committed: string;
   current: string;
   injected?: string;
-  /** The preview tag naming whose words these are (`预览 · 豆包语音`, docs/dictation.md §11.10);
-   *  plain `预览` when absent. */
+  /** The preview tag naming whose words these are (`预览 豆包语音`, docs/dictation.md §11.10); plain
+   *  `预览` when absent, and none when empty: the service that recognises writes them. */
   tag?: string;
 }
 

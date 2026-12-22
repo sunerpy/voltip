@@ -1,6 +1,6 @@
 import { type RefObject, useLayoutEffect } from "react";
 import { useReducedMotion } from "../hooks/useReducedMotion";
-import { POLISH_TINT, type WaveColor, type WaveMode } from "./palette";
+import { DONE_MARK, POLISH_TINT, type WaveColor, type WaveMode } from "./palette";
 import type { WaveBar } from "./row";
 import { SETTLE, settleWave } from "./settle";
 import { sampleWave } from "./styles";
@@ -136,6 +136,7 @@ export function useSettledWave({
           centre: run.centre,
           tick: run.tick,
           tint: run.tint === undefined ? undefined : { color: POLISH_TINT[theme], at: run.tint },
+          check: DONE_MARK[theme][mode === "ask" ? "ask" : "ok"],
         }),
       );
       if (still) return false;

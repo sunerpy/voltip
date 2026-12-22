@@ -7,6 +7,7 @@ import {
 import type { CSSProperties } from "react";
 import { hex, lab, readable } from "../../wave/colour";
 import {
+  DONE_MARK,
   WAVE_COLORS,
   WAVE_GROUND,
   type WaveColor,
@@ -121,6 +122,12 @@ export function toneHues(tone: PillTone): Hues {
     "--pill-ink": `var(--fn-${tone}-text)`,
     "--pill-icon": `var(--fn-${tone}-icon)`,
   };
+}
+
+/** The colours of a text that went in: the edge, the lines and the check mark between them are of one
+ *  green. */
+export function doneHues(dark: boolean): Hues {
+  return { ...toneHues("ok"), "--pill-hue": DONE_MARK[dark ? "dark" : "light"].ok };
 }
 
 /** The colour the waveform is drawn in; one this build does not know is the kind's own. */

@@ -147,6 +147,12 @@ describe("Pill live preview (docs/dictation.md §11)", () => {
     expect(screen.getByTestId("pill-live-tag")).toHaveTextContent(/^预览 · 本地模型$/);
     rerender(<Pill state="listening" live={{ committed: "", current: "你好" }} />);
     expect(screen.getByTestId("pill-live-tag")).toHaveTextContent(/^预览$/);
+    // The service that recognises writes them: it is named already.
+    rerender(
+      <Pill state="listening" mode="内置服务" live={{ committed: "", current: "你好", tag: "" }} />,
+    );
+    expect(screen.queryByTestId("pill-live-tag")).toBeNull();
+    expect(screen.getByTestId("pill-head")).toHaveTextContent(/^内置服务00:00$/);
   });
 
   // The row read 「麦克风 · 云端 · 预览·内置服务」: the tag's own dot stood in the narrow spaces of its text.

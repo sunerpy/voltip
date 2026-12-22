@@ -569,7 +569,7 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
       // Before the device delivered samples: the timer is parked and the hint says so (§11).
       expect(pill).toHaveTextContent("00:00");
       expect(pill).toHaveTextContent("正在打开麦克风");
-      expect(pill).toHaveTextContent("云端");
+      expect(pill).toHaveTextContent("内置服务");
       expect(screen.queryByTestId("pill-live")).toBeNull();
       // The waveform is the recorder's live level history, not the sample sequence.
       await waitFor(() => {
@@ -806,7 +806,8 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
       expect(screen.getByTestId("pill-live-current")).toHaveTextContent(second.current);
       expect(screen.getByTestId("pill-box")).toHaveTextContent("预览");
       // docs/dictation.md section 11.10: the tag names whose words they are.
-      expect(screen.getByTestId("pill-live-tag")).toHaveTextContent(/^预览 · 本地模型$/);
+      expect(screen.getByTestId("pill-live-tag")).toHaveTextContent(/^预览 本机$/);
+      expect(screen.getByTestId("pill-head")).toHaveTextContent(/麦克风内置服务预览 本机/);
       expect(screen.queryByTestId("pill-waiting")).toBeNull();
       // The endpoint commits the first sentence; the second one grows underneath it.
       await act(async () => {
@@ -863,25 +864,31 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
       expect(pillLiveCaption({ ...last, source: "local" })).toEqual({
         committed,
         current: last.current,
-        tag: "预览 · 本地模型",
+        tag: "预览 本机",
       });
       expect(
-        pillLiveCaption({ ...last, source: "stream", provider: "volcengine_speech" }, "en"),
-      ).toEqual({ committed, current: last.current, tag: "Preview · Doubao Speech" });
+        pillLiveCaption(
+          { ...last, source: "stream", provider: "volcengine_speech" },
+          { recognition: "builtin", locale: "en" },
+        ),
+      ).toEqual({ committed, current: last.current, tag: "Preview: Doubao Speech" });
       expect(
-        pillLiveCaption({ ...last, injected: 1, source: "cloud", provider: "builtin" }),
+        pillLiveCaption(
+          { ...last, injected: 1, source: "cloud", provider: "builtin" },
+          { recognition: "groq" },
+        ),
       ).toEqual({
         injected: committed,
         committed: "",
         current: last.current,
-        tag: "预览 · 内置服务",
+        tag: "预览 内置服务",
       });
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it("regression: the pill's preview tag names whose words it shows, the built-in service, the realtime model's provider or the local model, and shows none when both switches hide a realtime model's words (docs/dictation.md section 11.10)", async () => {
+  it("regression: the pill names the service whose words it shows once, and another one that previews beside it: the built-in service, the realtime model's provider or this computer; there are no words when both switches hide a realtime model's (docs/dictation.md section 11.10)", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       const models = {
@@ -904,19 +911,20 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
             builtIn: { asr: { model: MOCK_ENGINE_BUILTIN.asr_model, key: true, preview: true } },
             models,
           },
-          tag: "预览 · 内置服务",
+          names: "麦克风内置服务",
           source: "cloud",
         },
-        { options: realtime({}), tag: "预览 · 百炼", source: "stream" },
+        { options: realtime({}), names: "麦克风百炼", source: "stream" },
         {
           options: realtime({ provider_preview: false }),
-          tag: "预览 · 本地模型",
+          names: "麦克风百炼预览 本机",
           source: "stream",
         },
         // The realtime model still recognises the take; the pill only shows no words.
         {
           options: realtime({ provider_preview: false, local_preview: false }),
-          tag: undefined,
+          words: false,
+          names: "麦克风百炼",
           source: "stream",
         },
       ];
@@ -933,7 +941,8 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
         const { live_ready, live_source } = backend.peek().engines;
         seen.push({
           caption: screen.queryByTestId("pill-live") !== null,
-          tag: screen.queryByTestId("pill-live-tag")?.textContent ?? undefined,
+          // What the take records, who recognises it, and who else writes the words so far.
+          names: screen.getByTestId("pill-source").parentElement?.textContent,
           live_ready,
           live_source,
         });
@@ -943,9 +952,9 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
         view.unmount();
       }
       expect(seen).toEqual(
-        cases.map(({ tag, source }) => ({
-          caption: tag !== undefined,
-          tag,
+        cases.map(({ words = true, names, source }) => ({
+          caption: words,
+          names,
           live_ready: true,
           live_source: source,
         })),
@@ -1183,7 +1192,9 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
       expect(listening).toHaveAttribute("data-state", "listening");
       expect(screen.getByTestId("pill-scene")).toHaveTextContent("聊天");
       expect(screen.getByTestId("pill-scene")).toHaveAttribute("title", "场景：聊天");
-      expect(screen.getByText("云端").nextElementSibling).toBe(screen.getByTestId("pill-scene"));
+      expect(screen.getByText("内置服务").nextElementSibling).toBe(
+        screen.getByTestId("pill-scene"),
+      );
       await act(async () => {
         await backend.invoke("dictation_stop");
       });
@@ -1421,7 +1432,7 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
     expect(screen.queryByTestId("pill-preview")).toBeNull();
     // Where the audio went is over by now, so the row says the step alone.
     expect(screen.getByRole("status")).toHaveTextContent("正在交给 Home Assistant…");
-    expect(screen.getByRole("status")).not.toHaveTextContent("云端");
+    expect(screen.getByRole("status")).not.toHaveTextContent("内置服务");
   });
 
   it("the overlay's mapping of a home take: the answer card's state by the error rule, and its card kinds", () => {

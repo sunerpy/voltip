@@ -175,12 +175,12 @@ export const zhCN = {
       },
       tier: { preview: "预览", final: "最终" },
       livePreview: "预览",
-      /** docs/dictation.md §11.10: whose words the pill shows, after 预览. */
-      livePreviewFrom: "预览 · {source}",
-      /** The short names the preview tag uses. */
+      /** docs/dictation.md §11.10: whose words the pill shows, where another service recognises. */
+      livePreviewFrom: "预览 {source}",
+      /** Who recognises, and whose the preview is: the short names. */
       sourceName: {
         builtin: "内置服务",
-        local: "本地模型",
+        local: "本机",
         openai: "OpenAI",
         groq: "Groq",
         google: "Google",
@@ -902,8 +902,7 @@ export const zhCN = {
       press: "点击或按 {key}",
       click: "点击开始",
       finish: { again: "再按一下结束", release: "松开结束", click: "点一下结束" },
-      /** While the take is processed, and while none can start. */
-      cancel: "{key} 取消",
+      /** While none can start. */
       unavailable: "暂不可用",
       source: "录音来源",
       openSpeech: "打开「语音模型」",
@@ -3145,8 +3144,6 @@ export const zhCN = {
       cancelledRecording: "已取消 · 录音已保留",
       /** Under a take that gave no text but whose recording the audio cache keeps. */
       keptNote: "录音已保留，可重新识别",
-      cloud: "云端",
-      local: "本地",
       editTag: "编辑",
       /** docs/dictation.md §36: a home take, a command for the user's Home Assistant. */
       homeTag: "家居",

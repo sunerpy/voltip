@@ -400,8 +400,10 @@ describe("the guide card", () => {
       expect(screen.getByTestId("home-start")).toHaveClass("mic-polish");
       expect(screen.getByTestId("home-phase")).toHaveClass("text-fn-polish-text");
       expect(screen.getByTestId("home-phase")).toHaveTextContent(/^正在润色/);
-      // Beside it what can be done, not the same words again.
-      expect(screen.getByTestId("home-mic-caption")).toHaveTextContent(/^Esc ?取消$/);
+      // What can be done is said once: the button read 「取消 Esc」 and the line under the microphone,
+      // on the same row, 「Esc 取消」.
+      expect(screen.getByTestId("home-cancel")).toHaveTextContent(/^取消 ?Esc$/);
+      expect(screen.getByTestId("home-mic-caption")).toBeEmptyDOMElement();
       await user.click(screen.getByTestId("home-cancel"));
       await act(async () => {
         await vi.advanceTimersByTimeAsync(MOCK_REFINE_MS * 2);

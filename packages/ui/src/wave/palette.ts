@@ -35,6 +35,14 @@ export const POLISH_TINT: Readonly<Record<WaveTheme, `#${string}`>> = {
   dark: "#8b96fe",
 };
 
+/** The colour of the check mark a take ends in: the green of what went well (the tokens' `--fn-ok`),
+ *  and a question's own green (`--fn-ask`), each readable as a graphic on its ground. */
+export const DONE_MARK: Readonly<Record<WaveTheme, Readonly<Record<"ok" | "ask", `#${string}`>>>> =
+  {
+    light: { ok: "#00a842", ask: "#0b9781" },
+    dark: { ok: "#22c55e", ask: "#21b399" },
+  };
+
 /** The grounds a waveform has to stand out from: the lightest of each kind. */
 export const WAVE_GROUND: Readonly<Record<WaveTheme, string>> = {
   light: "#ffffff",

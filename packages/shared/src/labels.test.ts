@@ -29,6 +29,7 @@ import {
   joinLiveText,
   liveCaptionParts,
   livePreviewTag,
+  recognitionName,
   livePreviewText,
   previewSourceName,
   liveTextGap,
@@ -638,20 +639,39 @@ describe("live preview text (docs/dictation.md §11)", () => {
 });
 
 describe("whose words the live preview shows (docs/dictation.md §11.10)", () => {
-  it("the pill's tag names the service by its short name, or the local model", () => {
-    expect(livePreviewTag({ source: "stream", provider: "volcengine_speech" })).toBe(
-      "预览 · 豆包语音",
-    );
-    expect(livePreviewTag({ source: "local" })).toBe("预览 · 本地模型");
-    expect(livePreviewTag({ source: "cloud", provider: "builtin" })).toBe("预览 · 内置服务");
+  it("the pill names the service that recognises by its short name, or this computer", () => {
+    expect(recognitionName("builtin")).toBe("内置服务");
+    expect(recognitionName("volcengine_speech")).toBe("豆包语音");
+    expect(recognitionName("local")).toBe("本机");
+    expect(recognitionName("local", "en")).toBe("This computer");
+  });
+
+  it("the preview's service is named beside it only where it is another one", () => {
+    expect(
+      livePreviewTag({ source: "stream", provider: "volcengine_speech" }, { recognition: "groq" }),
+    ).toBe("预览 豆包语音");
+    expect(livePreviewTag({ source: "local" }, { recognition: "builtin" })).toBe("预览 本机");
     // A model of this device standing in for the built-in service.
-    expect(livePreviewTag({ source: "cloud", provider: "local" })).toBe("预览 · 本地模型");
-    // A core that does not say whose words they are.
-    expect(livePreviewTag({})).toBe("预览");
-    expect(livePreviewTag({ source: "stream", provider: "tencent" }, "en")).toBe(
-      "Preview · Tencent Cloud",
+    expect(livePreviewTag({ source: "cloud", provider: "local" }, { recognition: "builtin" })).toBe(
+      "预览 本机",
     );
-    expect(livePreviewTag({ source: "local" }, "en")).toBe("Preview · Local model");
+    // The same service writes both: it is named once.
+    expect(
+      livePreviewTag({ source: "cloud", provider: "builtin" }, { recognition: "builtin" }),
+    ).toBe("");
+    expect(livePreviewTag({ source: "local" }, { recognition: "local" })).toBe("");
+    expect(
+      livePreviewTag({ source: "stream", provider: "aliyun" }, { recognition: "aliyun" }),
+    ).toBe("");
+    // Whose text it is, by itself, and a core that does not say it.
+    expect(livePreviewTag({ source: "cloud", provider: "builtin" })).toBe("预览 内置服务");
+    expect(livePreviewTag({}, { recognition: "builtin" })).toBe("预览");
+    expect(livePreviewTag({ source: "stream", provider: "tencent" }, { locale: "en" })).toBe(
+      "Preview: Tencent Cloud",
+    );
+    expect(livePreviewTag({ source: "local" }, { recognition: "groq", locale: "en" })).toBe(
+      "Preview: This computer",
+    );
   });
 
   it("the 实时预览 status names the service in full, or the local model", () => {

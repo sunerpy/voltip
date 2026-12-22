@@ -177,11 +177,11 @@ export const zhTW: Messages = {
       tier: { preview: "預覽", final: "最終" },
       livePreview: "預覽",
       /** docs/dictation.md §11.10: whose words the pill shows, after 預覽. */
-      livePreviewFrom: "預覽 · {source}",
+      livePreviewFrom: "預覽 {source}",
       /** The short names the preview tag uses. */
       sourceName: {
         builtin: "內建服務",
-        local: "本機模型",
+        local: "本機",
         openai: "OpenAI",
         groq: "Groq",
         google: "Google",
@@ -893,8 +893,7 @@ export const zhTW: Messages = {
       press: "點擊或按 {key}",
       click: "點擊開始",
       finish: { again: "再按一下結束", release: "放開結束", click: "點一下結束" },
-      /** While the take is processed, and while none can start. */
-      cancel: "{key} 取消",
+      /** While none can start. */
       unavailable: "暫時無法使用",
       source: "錄音來源",
       openSpeech: "開啟「語音模型」",
@@ -3121,8 +3120,6 @@ export const zhTW: Messages = {
       cancelledRecording: "已取消 · 錄音已保留",
       /** Under a take that gave no text but whose recording the audio cache keeps. */
       keptNote: "錄音已保留，可重新辨識",
-      cloud: "雲端",
-      local: "本機",
       editTag: "編輯",
       /** docs/dictation.md §36: a home take, a command for the user's Home Assistant. */
       homeTag: "家居",

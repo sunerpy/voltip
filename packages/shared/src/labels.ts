@@ -900,22 +900,26 @@ export function liveCaptionParts(live: Pick<LiveText, "committed" | "current">):
   };
 }
 
-/** The pill's preview tag (docs/dictation.md §11.10): `预览 · 豆包语音`, `预览 · 本地模型` — the
- *  service's short name, or the local model's; plain `预览` while the core does not say whose
- *  words they are. */
+/** Who recognises a take, as the pill says it (docs/dictation.md §11.10): the service's short name,
+ *  or 本机. */
+export function recognitionName(provider: ProviderId, locale: Locale = DEFAULT_LOCALE): string {
+  return translate(locale, `ui.pill.sourceName.${provider}`);
+}
+
+/** The pill's preview tag (docs/dictation.md §11.10): `预览 豆包语音`, `预览 本机` — whose words they
+ *  are, by the short name. It is empty where the service that recognises (`recognition`), which the
+ *  pill names already, writes them itself, and plain `预览` while the core does not say whose they
+ *  are. */
 export function livePreviewTag(
   live: Pick<LiveText, "source" | "provider">,
-  locale: Locale = DEFAULT_LOCALE,
+  { recognition, locale = DEFAULT_LOCALE }: { recognition?: ProviderId; locale?: Locale } = {},
 ): string {
-  const name =
-    live.provider !== undefined
-      ? translate(locale, `ui.pill.sourceName.${live.provider}`)
-      : live.source === "local"
-        ? translate(locale, "ui.pill.sourceName.local")
-        : undefined;
-  return name === undefined
-    ? translate(locale, "ui.pill.livePreview")
-    : translate(locale, "ui.pill.livePreviewFrom", { source: name });
+  const provider = live.provider ?? (live.source === "local" ? "local" : undefined);
+  if (provider === undefined) return translate(locale, "ui.pill.livePreview");
+  if (provider === recognition) return "";
+  return translate(locale, "ui.pill.livePreviewFrom", {
+    source: recognitionName(provider, locale),
+  });
 }
 
 /** Whose words the pill shows, as the 实时预览 status line names it (docs/dictation.md §11.10):

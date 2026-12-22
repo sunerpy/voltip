@@ -4,6 +4,8 @@ import {
   type TakeKind,
   type ThemeId,
   type UiState,
+  livePreviewTag,
+  recognitionName,
 } from "@voltip/shared";
 import {
   type LevelHistory,
@@ -68,17 +70,27 @@ const nothing = (): void => undefined;
 
 /** The take the preview is in the middle of, in the words of the real one. */
 function useExampleTake(kind: PreviewKind): Partial<PillProps> {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { settings, engines }: Pick<UiState, "settings" | "engines"> = useUiState();
   const text = `settings.appearance.overlayStyle.preview.${kind}` as const;
   return {
     kind,
     tag: kind === "dictation" ? undefined : t(`takeKind.${kind}`),
     source: t("recordingSource.home.microphone"),
-    mode: engines.asr_provider === "local" ? t("overlay.live.local") : t("overlay.live.cloud"),
+    mode: recognitionName(engines.asr_provider, locale),
     language: kind === "translate" ? { label: takeLanguage(settings, t).label } : undefined,
     target: kind === "ask" ? t("ui.pill.aboutSelection") : undefined,
-    live: { committed: t(`${text}.committed`), current: t(`${text}.current`) },
+    live: {
+      committed: t(`${text}.committed`),
+      current: t(`${text}.current`),
+      tag:
+        engines.preview_source === undefined
+          ? ""
+          : livePreviewTag(
+              { source: engines.preview_source, provider: engines.preview_provider },
+              { recognition: engines.asr_provider, locale },
+            ),
+    },
   };
 }
 

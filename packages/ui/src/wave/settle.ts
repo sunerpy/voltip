@@ -58,6 +58,8 @@ export interface SettleInput {
   tick?: number;
   /** The line takes this colour from `at` ms on, until it folds into the check mark. */
   tint?: { color: string; at: number };
+  /** The check mark's colour, which the line takes on as it folds; its own when absent. */
+  check?: string;
 }
 
 const channels = (colour: string): number[] =>
@@ -121,8 +123,8 @@ function stroke(
 /** What the waveform turns into once the recording is over, `t` ms after it: the bars fall into one
  *  thin line, from the ends to the middle; a light runs to and fro along it while the speech is
  *  recognised; and the line folds into a check mark when the text is there. It works for every style,
- *  in the colours of its bars, but for the time the text is polished (`tint`). `bars` is what was
- *  drawn as the recording ended, and stays the same.
+ *  in the colours of its bars, but for the time the text is polished (`tint`) and for the check mark
+ *  (`check`). `bars` is what was drawn as the recording ended, and stays the same.
  *  The same input always gives the same picture. */
 export function settleWave(
   bars: readonly WaveBar[],
@@ -139,6 +141,7 @@ export function settleWave(
     centre = width / 2,
     tick = centre,
     tint,
+    check,
   } = input;
   if (cancel !== undefined && t >= cancel) {
     const k = still ? 0 : 1 - ease(clamp01((t - cancel) / SETTLE.fade));
@@ -164,8 +167,12 @@ export function settleWave(
   const tinted =
     tint === undefined || t < tint.at
       ? 0
-      : (still ? 1 : ease(clamp01((t - tint.at) / SETTLE.tint))) * (1 - ease(folded));
-  const colours = own.map((colour) => blend(colour, tint?.color ?? colour, tinted));
+      : (still ? 1 : ease(clamp01((t - tint.at) / SETTLE.tint))) *
+        (check === undefined ? 1 - ease(folded) : 1);
+  const marked = check === undefined ? 0 : ease(clamp01(folded / 0.7));
+  const colours = own.map((colour) =>
+    blend(blend(colour, tint?.color ?? colour, tinted), check ?? colour, marked),
+  );
   const main = strandAt(colours, 0.5);
   const shine = still ? 0 : ease(clamp01(since / 200)) * (1 - ease(clamp01(folded / 0.4)));
   const inset = SETTLE.weight / 2;

@@ -8,6 +8,7 @@ import {
   type MessageKey,
   type PasteOutcome,
   type Settings,
+  type ProviderId,
   type TFunction,
   cancelKeyWorks,
   defaultOverlayStyle,
@@ -23,6 +24,7 @@ import {
   outputLanguageShortName,
   polishStatus,
   presetRefLabel,
+  recognitionName,
   sceneLabel,
   segmentsDoneLabel,
   stopKeys,
@@ -293,17 +295,18 @@ export function takeLanguage(
  *  preview keeps showing what it had; `pillLiveNotice` says what that means for the take). Under
  *  `live_inject` (docs/dictation.md §12) the first `injected` committed sentences are already in
  *  the front app and come back as the fainter `injected` part. The tag names whose words they are
- *  (§11.10). */
+ *  (§11.10), and is empty where it is the service that recognises (`recognition`), named beside it. */
 export function pillLiveCaption(
   live:
     | Pick<LiveText, "committed" | "current" | "degraded" | "injected" | "source" | "provider">
     | undefined,
-  locale: Locale = DEFAULT_LOCALE,
+  { recognition, locale = DEFAULT_LOCALE }: { recognition?: ProviderId; locale?: Locale } = {},
 ): PillLiveCaption | undefined {
   if (live === undefined) return undefined;
   const parts = liveCaptionParts(live);
   if (parts.committed.length === 0 && parts.current.length === 0) return undefined;
-  const tag = live.source === undefined ? {} : { tag: livePreviewTag(live, locale) };
+  const tag =
+    live.source === undefined ? {} : { tag: livePreviewTag(live, { recognition, locale }) };
   if (live.injected <= 0) return { ...parts, ...tag };
   return {
     injected: joinLiveText(live.committed.slice(0, live.injected).map((s) => s.text)),
@@ -663,9 +666,8 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
   const view = hold && blankNow && !paintsNothing(lastPainted) ? lastPainted : live;
   const current = view.current;
   const dictation = view.dictation;
-  // The pill's mode tag names where the audio goes: a remote provider or the local model.
-  const asrMode =
-    uiState.engines.asr_provider === "local" ? t("overlay.live.local") : t("overlay.live.cloud");
+  // The pill's mode tag names where the audio goes: the service that recognises, or this computer.
+  const recognition = uiState.engines.asr_provider;
   const pill = current === LIVE_STATE ? takePill(view) : undefined;
   const listening = pill !== undefined && dictation.phase.phase === "listening";
   const refused = useSwitchRefusal(backend, dictation);
@@ -676,7 +678,7 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
   const stop = stopKeys(uiState, t);
   const preview =
     dictation.phase.phase === "listening"
-      ? pillLiveCaption(dictation.phase.live, locale)
+      ? pillLiveCaption(dictation.phase.live, { recognition, locale })
       : undefined;
   const hinted = usePressHint(uiState, listening && stop !== undefined && preview === undefined);
 
@@ -927,7 +929,7 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
         // refining, the preset the clean-up runs with (§21) and a translation's language are added.
         mode={
           phase.phase !== "processing"
-            ? asrMode
+            ? recognitionName(recognition, locale)
             : phase.stage !== "refining"
               ? ""
               : dictation.kind === "translate"

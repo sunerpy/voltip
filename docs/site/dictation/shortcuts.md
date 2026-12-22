@@ -54,7 +54,7 @@ These can still cover the overlay:
 
 ### Live text while you speak
 
-The words the overlay shows while you record come from the provider's real-time recognition or from the local model on this computer, and a tag names where they come from, such as **Preview · Doubao Speech**, **Preview · Built-in** or **Preview · Local model**. They are a preview only; the final text follows the [output mode](/dictation/output#output-modes).
+The words the overlay shows while you record come from the provider's real-time recognition or from the local model on this computer, and the overlay says where they come from: a service that both recognises and previews is named once, as in **Mic · Built-in**; another source of the preview is named beside it, as in **Mic · Built-in · Preview: This computer**. They are a preview only; the final text follows the [output mode](/dictation/output#output-modes).
 
 Two notices can appear above the waveform while you record:
 
@@ -62,8 +62,8 @@ Two notices can appear above the waveform while you record:
 - **Window changed · the rest is copied when the recording ends**: with **Type as you speak**, another window came to the front, so the next sentences are not typed; they are copied when the recording ends. See [Switching windows while it processes](/dictation/output#switching-windows-while-it-processes).
 
 <ScreenFigure src="/screens/overlay-live-en-light.webp" dark="/screens/overlay-live-en-dark.webp" width="1376" height="178"
-  alt="The overlay while recording: the top line shows the words being spoken, Pull this logic out into a helper, followed by the tag Preview · Built-in; the bottom line shows the waveform, the timer, Microphone, Cloud and Esc Cancel."
-  caption="With the built-in service, the overlay's tag reads Preview · Built-in." />
+  alt="The overlay while recording: the first line of the text box shows Mic · Built-in and the timer, with the words being spoken, Pull this logic out into a helper, under it; the capsule has the waveform and two buttons."
+  caption="With the built-in service, the overlay reads Mic · Built-in." />
 
 **Live preview** under **Settings → Speaking → Language and text → More options** has two switches, both on by default:
 

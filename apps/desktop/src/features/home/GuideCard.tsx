@@ -1,7 +1,6 @@
 import {
   type DictationPhase,
   type HomeOutcome,
-  cancelKeyWorks,
   homeAnswerOutcome,
   stopKeys,
   takeEndsOnPress,
@@ -11,7 +10,6 @@ import {
 import {
   Button,
   Card,
-  Keycap,
   type LevelHistory,
   MicButton,
   type MicButtonProps,
@@ -143,7 +141,6 @@ export function GuideCard({
   const ended = !busy && phase.phase !== "idle";
   const how =
     problem?.text ?? t(`home.guide.how.${talk === undefined ? "noKey" : activation}`, { target });
-  const cancelled = cancelKeyWorks(state.hotkey);
   const start =
     talk === undefined ? (
       t("home.guide.click")
@@ -165,12 +162,8 @@ export function GuideCard({
         }`,
       )
     : processing
-      ? // What it does is said beside the wave; here is what can be done about it.
-        cancelled && (
-          <Sentence text={t("home.guide.cancel", { key: SLOT })}>
-            <Keycap size="sm">Esc</Keycap>
-          </Sentence>
-        )
+      ? // What it does, and the button that gives it up, are beside the wave.
+        ""
       : blocked
         ? t("home.guide.unavailable")
         : undefined;

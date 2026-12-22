@@ -175,10 +175,10 @@ export const en: Messages = {
       },
       tier: { preview: "PREVIEW", final: "FINAL" },
       livePreview: "Preview",
-      livePreviewFrom: "Preview · {source}",
+      livePreviewFrom: "Preview: {source}",
       sourceName: {
         builtin: "Built-in",
-        local: "Local model",
+        local: "This computer",
         openai: "OpenAI",
         groq: "Groq",
         google: "Google",
@@ -857,8 +857,7 @@ export const en: Messages = {
         release: "Let go to finish",
         click: "Click to finish",
       },
-      /** While the take is processed, and while none can start. */
-      cancel: "{key} to cancel",
+      /** While none can start. */
       unavailable: "Unavailable",
       source: "Source",
       openSpeech: "Open Speech model",
@@ -3124,8 +3123,6 @@ export const en: Messages = {
       cancelledRecording: "Cancelled · recording kept",
       /** Under a take that gave no text but whose recording the audio cache keeps. */
       keptNote: "Recording kept to try again",
-      cloud: "Cloud",
-      local: "Local",
       editTag: "Edit",
       homeTag: "Home",
       /** docs/dictation.md §20: a take whose audio a paired phone streams. */

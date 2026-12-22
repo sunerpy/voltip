@@ -1,7 +1,13 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { OVERLAY_WAVES, type OverlayStyle, defaultOverlayStyle } from "@voltip/shared";
+import {
+  OVERLAY_LAYOUTS,
+  OVERLAY_WAVES,
+  type OverlayStyle,
+  defaultOverlayStyle,
+} from "@voltip/shared";
 import { LevelHistory } from "../wave/history";
+import { DONE_MARK } from "../wave/palette";
 import { SETTLE } from "../wave/settle";
 import { WAVE_BLEED } from "../wave/surface";
 import { Pill, type PillProps } from "./Pill";
@@ -13,6 +19,8 @@ interface Picture {
   left?: number;
   highest: number;
   lines: { x: number; y: number }[][];
+  /** The colours the lines are drawn in. */
+  colours: Set<string>;
   shown: number;
 }
 let pictures = new Map<HTMLCanvasElement, Picture[]>();
@@ -24,6 +32,7 @@ function context(canvas: HTMLCanvasElement) {
   const ctx = {
     globalAlpha: 1,
     shadowBlur: 0,
+    strokeStyle: [] as readonly string[],
     setTransform: (...m: number[]) => {
       const box = canvas.parentElement?.getBoundingClientRect();
       origin = {
@@ -35,7 +44,7 @@ function context(canvas: HTMLCanvasElement) {
     clearRect: () => {
       pictures.set(canvas, [
         ...(pictures.get(canvas) ?? []),
-        { bars: 0, highest: 0, lines: [], shown: 0 },
+        { bars: 0, highest: 0, lines: [], colours: new Set(), shown: 0 },
       ]);
     },
     beginPath: () => {
@@ -57,9 +66,15 @@ function context(canvas: HTMLCanvasElement) {
     stroke: () => {
       const picture = last();
       picture?.lines.push(points);
+      for (const colour of ctx.strokeStyle) picture?.colours.add(colour);
       if (picture !== undefined) picture.shown = Math.max(picture.shown, ctx.globalAlpha);
     },
-    createLinearGradient: () => ({ addColorStop: () => undefined }),
+    // A gradient is the colours in it.
+    createLinearGradient: () => {
+      const stops: string[] & { addColorStop?: (at: number, colour: string) => void } = [];
+      stops.addColorStop = (_at, colour) => stops.push(colour);
+      return stops;
+    },
   };
   return ctx;
 }
@@ -186,6 +201,50 @@ describe("the waveform after a recording", () => {
       expect(count()).toBe(rested);
     },
   );
+
+  it.each(OVERLAY_WAVES)(
+    "%s ends as a check mark in the green of what went well, the colour of the lines beside it and of the edge, in every form and on every ground",
+    (wave) => {
+      for (const layout of OVERLAY_LAYOUTS)
+        for (const [surface, dark] of [
+          ["light", false],
+          ["dark", true],
+          ["ink", true],
+        ] as const) {
+          const { next, unmount } = take({ look: look({ wave, layout, surface }), dark });
+          next({ state: "processing", polishing: true });
+          pass(600);
+          next({ state: "inserted", label: "已写入 128 字" });
+          pass(SETTLE.check + 40);
+          const green = DONE_MARK[dark ? "dark" : "light"].ok;
+          expect([...now().colours], `${layout} ${surface}`).toEqual([green]);
+          expect(screen.getByRole("status").style.getPropertyValue("--pill-hue")).toBe(green);
+          unmount();
+        }
+    },
+  );
+
+  it("an answer ends in a question's own green, also as a card in a panel", () => {
+    const answered: PillProps = {
+      state: "inserted",
+      kind: "ask",
+      question: "周三是几号？",
+      label: "12 月 24 日。",
+      actions: [],
+      onDismiss: () => undefined,
+    };
+    const { next } = take({ kind: "ask" });
+    next({ state: "processing" });
+    pass(600);
+    next(answered);
+    pass(SETTLE.check + 40);
+    expect([...now().colours]).toEqual([DONE_MARK.light.ask]);
+    next({ ...answered, look: look({ layout: "panel" }) });
+    expect(screen.getByTestId("pill-head").firstElementChild).toHaveClass(
+      "bg-fn-ask-soft",
+      "text-fn-ask-icon",
+    );
+  });
 
   // In the real window on Linux (Xvfb, software rendering) the capsule was empty for one whole frame
   // between the two, 154 to 330 ms after the key was released: the waveform's canvas had left, and a

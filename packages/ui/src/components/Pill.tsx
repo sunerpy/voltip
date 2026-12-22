@@ -40,6 +40,7 @@ import {
   type PillKind,
   type PillMetrics,
   type PillTone,
+  doneHues,
   surfaceClass,
   takeHues,
   toneHues,
@@ -122,7 +123,7 @@ export interface PillProps {
   stopKey?: readonly string[];
   /** The voice for the waveform; it renders nothing by itself. */
   history?: LevelHistory;
-  /** Mode tag: `本地` / `云端` / the preset; `""` for a step that has none. */
+  /** Mode tag: who recognises (`内置服务`, `本机`) / the preset; `""` for a step that has none. */
   mode?: string;
   /** `listening` / `locked` / `processing`: the scene this take runs under (docs/dictation.md
    *  §18), a tag next to the mode tag; absent when no scene matched. */
@@ -250,7 +251,12 @@ export function Pill(props: PillProps) {
             : state === "processing" && polishing
               ? "polish"
               : undefined;
-  const hues = tone === undefined ? takeHues(look, kind, dark) : toneHues(tone);
+  const hues =
+    tone === undefined
+      ? takeHues(look, kind, dark)
+      : tone === "ok"
+        ? doneHues(dark)
+        : toneHues(tone);
   const plain = (
     <Capsule
       {...props}
@@ -382,14 +388,16 @@ function TakeBox({
   const worded = takeHasText(state, look, { state, live, preview });
   const warned = state === "listening" && hasText(notice) ? notice : undefined;
   const hint = state === "listening" && live === undefined && stopKey.length > 0;
+  const previewed =
+    worded && listening && warned === undefined ? (live?.tag ?? t("ui.pill.livePreview")) : "";
   const about = (
     <Dotted>
       {listening && <SourceTag name={source} />}
       {mode !== "" && <ModeTag>{mode ?? t("ui.pill.local")}</ModeTag>}
       <SceneTag name={scene} />
-      {worded && listening && warned === undefined && (
+      {previewed !== "" && (
         <span className="shrink-0" data-testid="pill-live-tag">
-          <DottedText text={live?.tag ?? t("ui.pill.livePreview")} />
+          <DottedText text={previewed} />
         </span>
       )}
     </Dotted>
@@ -479,6 +487,7 @@ function LanguageChip({ label, hint, onNext }: NonNullable<PillProps["language"]
  *  (§35): the text it is about, what happened, and what to do about it. */
 function CardBox({
   state,
+  kind = "dictation",
   size,
   headed,
   tag,
@@ -521,19 +530,19 @@ function CardBox({
     <span
       className={cx("flex min-w-0 items-center gap-2", onDismiss && "pr-6")}
       data-testid="pill-head">
-      <CardMark mark={markOf(state, answer?.outcome)} size={size} />
+      <CardMark mark={markOf(state, answer?.outcome)} kind={kind} size={size} />
       {hasText(tag) && <KindTag label={tag} />}
       <span className="min-w-0 flex-1 font-medium" style={{ fontSize: size.text - 1.5 }}>
         {title ?? (failed ? t("ui.pill.unfinished") : t("ui.pill.finished"))}
       </span>
     </span>
   );
-  const kind = !headed && hasText(tag) && <KindTag label={tag} />;
+  const kindTag = !headed && hasText(tag) && <KindTag label={tag} />;
   if (answer !== undefined) {
     return (
       <>
         {head}
-        {kind && <span className="flex">{kind}</span>}
+        {kindTag && <span className="flex">{kindTag}</span>}
         <AnswerRows answer={answer} size={size} />
         {close}
       </>
@@ -544,7 +553,7 @@ function CardBox({
       <>
         {head}
         <span className="flex min-w-0 items-center gap-2">
-          {kind}
+          {kindTag}
           <span
             className="min-w-0 truncate text-pill-muted"
             title={question}
@@ -571,9 +580,9 @@ function CardBox({
   return (
     <>
       {head}
-      {(kind || body === undefined) && (
+      {(kindTag || body === undefined) && (
         <span className="flex min-w-0 items-start gap-2">
-          {kind}
+          {kindTag}
           {body === undefined && sentence}
         </span>
       )}
@@ -598,9 +607,9 @@ function markOf(state: PillState, outcome: HomeOutcome | undefined): Mark {
 }
 
 /** What became of the take, as a mark. */
-function CardMark({ mark, size }: { mark: Mark; size: PillMetrics }) {
+function CardMark({ mark, kind, size }: { mark: Mark; kind: PillKind; size: PillMetrics }) {
   return mark === "check" ? (
-    <CheckMark size={size.button - 10} />
+    <CheckMark size={size.button - 10} kind={kind} />
   ) : (
     <Icon
       name={mark === "ask" ? FUNCTION_ICONS.ask : "alert"}
@@ -611,10 +620,14 @@ function CardMark({ mark, size }: { mark: Mark; size: PillMetrics }) {
   );
 }
 
-function CheckMark({ size }: { size: number }) {
+/** In the green of what went well; an answer's in a question's own. */
+function CheckMark({ size, kind }: { size: number; kind: PillKind }) {
   return (
     <span
-      className="flex shrink-0 items-center justify-center rounded-full bg-fn-ok-soft text-fn-ok-icon"
+      className={cx(
+        "flex shrink-0 items-center justify-center rounded-full",
+        kind === "ask" ? "bg-fn-ask-soft text-fn-ask-icon" : "bg-fn-ok-soft text-fn-ok-icon",
+      )}
       style={{ width: size, height: size }}>
       <Icon name="check" size={Math.round(size * 0.62)} strokeWidth={2.6} />
     </span>
@@ -734,7 +747,7 @@ function Capsule({
         data-testid="pill-check"
       />
     ) : (
-      <CheckMark size={side} />
+      <CheckMark size={side} kind={kind} />
     );
   // What the box says is in the capsule's tooltip when there is no box.
   const about =
@@ -867,7 +880,11 @@ function Capsule({
       )}
       {card && (
         <>
-          {mark === "check" ? check(size.button - 10) : <CardMark mark={mark} size={size} />}
+          {mark === "check" ? (
+            check(size.button - 10)
+          ) : (
+            <CardMark mark={mark} kind={kind} size={size} />
+          )}
           <span className="min-w-0 flex-1 truncate text-center font-medium">
             {title ?? t(state === "error" ? "ui.pill.unfinished" : "ui.pill.finished")}
           </span>
