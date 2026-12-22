@@ -217,7 +217,7 @@ describe("what every page says of one state", () => {
     for (const [state, service, why] of cases) {
       const text = polishStatusText(polishStatus(state), zh);
       expect(text.label).toBe("待配置 · 仅识别");
-      expect(summary(state)).toBe(`AI 润色 ${text.label}`);
+      expect(summary(state)).toBe(`AI 润色：${text.label}`);
       expect(settingValues.refineService(state, zh)).toBe(service);
       expect(serviceNote(state, "llm", zh)).toBe(text.detail);
       expect(text.detail).toContain(why);
@@ -229,17 +229,19 @@ describe("what every page says of one state", () => {
       const i18n = createTranslator(locale);
       const state = backendWith({}, RETIRED).peek();
       const { label } = polishStatusText(polishStatus(state), i18n);
-      expect(summary(state, i18n)).toBe(`${i18n.t("engines.refineToggle")} ${label}`);
+      expect(summary(state, i18n)).toBe(
+        i18n.t("settings.summaryItem", { name: i18n.t("engines.refineToggle"), value: label }),
+      );
       expect(serviceNote(state, "llm", i18n)).not.toContain(i18n.t("engines.issue.unavailable"));
     }
   });
 
   it("says 开 and names the service once one can run, and 关 when it is off", () => {
     const ready = backendWith({ llm_provider: "groq" }, GROQ).peek();
-    expect(summary(ready)).toBe("AI 润色 开");
+    expect(summary(ready)).toBe("AI 润色：开");
     expect(settingValues.refineService(ready, zh)).toMatch(/^Groq · \S+$/);
     expect(serviceNote(ready, "llm", zh)).toBeUndefined();
-    expect(summary(backendWith({ refine_enabled: false }, RETIRED).peek())).toBe("AI 润色 关");
+    expect(summary(backendWith({ refine_enabled: false }, RETIRED).peek())).toBe("AI 润色：关");
   });
 
   it("asks for a service while the switch or the scene in effect asks for the polish, and only then", () => {

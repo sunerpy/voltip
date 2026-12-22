@@ -273,7 +273,7 @@ describe("the way to a setting", () => {
     await openTab("settings");
     await openSettingsRow("settings-ai");
     const polish = within(await screen.findByTestId("ai-polish"));
-    expect(polish.getByText("AI 润色 开 · 输出语言 跟随原文 · 润色预设 校对")).toBeOnTheScreen();
+    expect(polish.getByText("AI 润色：开 · 输出语言：跟随原文 · 润色预设：校对")).toBeOnTheScreen();
     // The switch, the language and the presets are not on this page.
     expect(within(screen.getByTestId("phone-ai")).queryByTestId("refine-toggle")).toBeNull();
     await fireEvent.press(screen.getByTestId("ai-polish"));

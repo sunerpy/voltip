@@ -14,7 +14,7 @@ import {
   formatCount,
   formatDateTime,
   platformLabel,
-  settingsSummary,
+  changedSettings,
 } from "@voltip/shared";
 import {
   Badge,
@@ -23,6 +23,7 @@ import {
   Icon,
   Segmented,
   SettingsAdvanced,
+  SettingsSummary,
   SettingsPart,
   SettingsRows,
   SettingsSection,
@@ -150,7 +151,7 @@ export function BackupPart({ children }: { children?: ReactNode }) {
           </StatusRow>
         </SettingsRows>
         <SettingsAdvanced
-          summary={settingsSummary(["auto_backup", "keys"], state, i18n)}
+          summary={<SettingsSummary items={changedSettings(["auto_backup"], state, i18n)} />}
           alert={state.auto_backup.available && state.auto_backup.failure !== null}
           data-testid="backup-advanced">
           <AutoBackupSection />

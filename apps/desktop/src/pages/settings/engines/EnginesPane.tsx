@@ -1,4 +1,4 @@
-import { type ProviderId, type ServiceKind, settingsSummary, standInText } from "@voltip/shared";
+import { type ProviderId, type ServiceKind, changedSettings, standInText } from "@voltip/shared";
 import {
   FallbackSection,
   ServicePrivacy,
@@ -6,6 +6,7 @@ import {
   SettingsPane,
   SettingsRows,
   SettingsSection,
+  SettingsSummary,
   TryPolish,
   useI18n,
   useUiState,
@@ -34,7 +35,9 @@ export function SpeechModelsPane({ provider }: { provider?: ProviderId | undefin
         <SettingsLinkRow
           label={t("settings.models.options")}
           help={t("settings.models.optionsHelp")}
-          value={settingsSummary(["language", "output_mode"], state, i18n)}
+          value={
+            <SettingsSummary items={changedSettings(["language", "output_mode"], state, i18n)} />
+          }
           data-testid="speech-options-link"
           onOpen={() => {
             navigate({ name: "settings", section: "speak", anchor: "text" });
@@ -68,7 +71,16 @@ export function AiModelsPane({
         <SettingsLinkRow
           label={t("settings.models.polishScenes")}
           help={t("settings.models.polishHelp")}
-          value={settingsSummary(["refine", "output_language", "presets", "scenes"], state, i18n)}
+          value={
+            <SettingsSummary
+              items={changedSettings(
+                ["refine", "output_language", "presets", "scenes"],
+                state,
+                i18n,
+                ["refine"],
+              )}
+            />
+          }
           data-testid="ai-polish-link"
           onOpen={() => {
             navigate({ name: "settings", section: "ai", anchor: "polish" });

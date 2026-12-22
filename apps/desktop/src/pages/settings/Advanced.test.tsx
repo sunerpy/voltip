@@ -13,20 +13,39 @@ describe("Settings · 更多选项", () => {
     // Every part has its own.
     const keys = await screen.findByTestId("keys-advanced");
     expect(keys).not.toHaveAttribute("open");
-    expect(keys.querySelector("summary")).toHaveTextContent(/停止后继续录音 0 毫秒/);
+    // Off here, where a new install records a moment longer.
+    expect(keys.querySelector("summary")).toHaveTextContent(/^更多选项停止后继续录音：0 毫秒$/);
     const advanced = screen.getByTestId("recording-advanced");
     expect(advanced).not.toHaveAttribute("open");
     const summary = advanced.querySelector("summary") as HTMLElement;
     expect(summary).toHaveTextContent("更多选项");
-    expect(summary).toHaveTextContent(/「可以说话」提示音 [开关]/);
+    expect(summary).toHaveTextContent("更多选项均为默认设置");
     await user.click(summary);
     expect(advanced).toHaveAttribute("open");
     await user.click(within(advanced).getByRole("switch", { name: "「可以说话」提示音" }));
     await waitFor(() => {
-      expect(summary).toHaveTextContent("「可以说话」提示音 开");
+      expect(summary).toHaveTextContent(/「可以说话」提示音：[开关]$/);
     });
     await user.click(summary);
     expect(advanced).not.toHaveAttribute("open");
+  });
+
+  it("regression: names only what differs from the defaults, the name muted and its value plain", async () => {
+    renderApp({
+      path: "/settings/speak",
+      backend: new MockBackend({
+        settings: {
+          extra_recording_ms: 200,
+          engines: { ...defaultEngineSettings(), insert_check: false },
+        },
+      }),
+    });
+    const keys = (await screen.findByTestId("keys-advanced")).querySelector("summary");
+    expect(keys).toHaveTextContent(/^更多选项停止后继续录音：200 毫秒$/);
+    const insert = screen.getByTestId("insert-advanced").querySelector("summary") as HTMLElement;
+    expect(insert).toHaveTextContent(/^更多选项检查文字是否写入：关$/);
+    expect(within(insert).getByText("检查文字是否写入：")).toHaveClass("text-fg-muted");
+    expect(within(insert).getByText("关")).toHaveClass("text-fg");
   });
 
   it("regression: unfolds by itself when the shell cannot listen for the shortcut", async () => {

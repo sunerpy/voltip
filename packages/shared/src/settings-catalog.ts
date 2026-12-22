@@ -5,7 +5,7 @@
 // (`data-setting="<anchor>"`), and the tests check that every anchor exists on its page.
 import * as values from "./settings-values";
 import { type Locale, type MessageKey, type Translator, translate } from "./i18n";
-import type { UiState } from "./schema";
+import { type UiState, defaultSettings } from "./schema";
 
 /** The pages of the settings, in display order, on the desktop and the phone: five groups, then
  *  关于与更新, which is no group: the version line below them leads to it. The desktop shell opens
@@ -1166,20 +1166,53 @@ export function settingHit(
   };
 }
 
-/** `停止后继续录音 200 毫秒 · 「可以说话」提示音 开`: the settings named and their values now, for a
- *  folded 更多选项 (docs/frontend.md §4). */
+/** One setting in a summary: its name and what it is set to. */
+export interface SettingsSummaryItem {
+  label: string;
+  value: string;
+}
+
+function summaryItems(
+  ids: readonly SettingEntry["id"][],
+  state: UiState,
+  i18n: Translator,
+): (SettingsSummaryItem & { id: SettingEntry["id"]; changed: boolean })[] {
+  const untouched: UiState = { ...state, settings: defaultSettings() };
+  return ids.flatMap((id) => {
+    const entry = SETTINGS_CATALOG.find((e) => e.id === id);
+    if (entry === undefined || entry.available?.(state) === false) return [];
+    const { label, value } = settingHit(entry, state, i18n);
+    if (value === undefined) return [];
+    return [{ id, label, value, changed: value !== entry.value?.(untouched, i18n, "desktop") }];
+  });
+}
+
+/** The settings of `ids` that are not at their defaults, for the row of a folded 更多选项 or of a
+ *  link (docs/frontend.md §4); `always` are named whatever they are set to (a connection's state). */
+export function changedSettings(
+  ids: readonly SettingEntry["id"][],
+  state: UiState,
+  i18n: Translator,
+  always: readonly SettingEntry["id"][] = [],
+): SettingsSummaryItem[] {
+  return summaryItems(ids, state, i18n)
+    .filter((item) => item.changed || always.includes(item.id))
+    .map(({ label, value }) => ({ label, value }));
+}
+
+/** `AI 润色：开 · 输出语言：跟随原文`: the settings named and their values now, in one line. */
 export function settingsSummary(
   ids: readonly SettingEntry["id"][],
   state: UiState,
   i18n: Translator,
 ): string {
-  return ids
-    .flatMap((id) => {
-      const entry = SETTINGS_CATALOG.find((e) => e.id === id);
-      if (entry === undefined || entry.available?.(state) === false) return [];
-      const { label, value } = settingHit(entry, state, i18n);
-      return [value === undefined ? label : `${label} ${value}`];
-    })
+  return summaryText(summaryItems(ids, state, i18n), i18n);
+}
+
+/** The items of a summary as one string. */
+export function summaryText(items: readonly SettingsSummaryItem[], { t }: Translator): string {
+  return items
+    .map(({ label, value }) => t("settings.summaryItem", { name: label, value }))
     .join(" · ");
 }
 

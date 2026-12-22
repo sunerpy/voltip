@@ -3,7 +3,7 @@ import {
   DONE_DWELL_STEP_MS,
   doneDwellMs,
   languageOptions,
-  settingsSummary,
+  changedSettings,
 } from "@voltip/shared";
 import {
   Badge,
@@ -12,6 +12,7 @@ import {
   Segmented,
   Select,
   SettingsAdvanced,
+  SettingsSummary,
   SettingsPart,
   SettingsRows,
   StatusRow,
@@ -59,7 +60,11 @@ export function TextPart() {
         <ChineseScript />
       </SettingsRows>
       <SettingsAdvanced
-        summary={settingsSummary(["provider_preview", "local_preview"], state, i18n)}
+        summary={
+          <SettingsSummary
+            items={changedSettings(["provider_preview", "local_preview"], state, i18n)}
+          />
+        }
         alert={preview === "missing" || preview === "paused"}
         data-testid="text-advanced">
         <LivePreview />
@@ -106,11 +111,15 @@ export function InsertPart() {
         </StatusRow>
       </SettingsRows>
       <SettingsAdvanced
-        summary={settingsSummary(
-          ["clipboard_after", "switched_window", "insert_check", "done_dwell"],
-          state,
-          i18n,
-        )}
+        summary={
+          <SettingsSummary
+            items={changedSettings(
+              ["clipboard_after", "switched_window", "insert_check", "done_dwell"],
+              state,
+              i18n,
+            )}
+          />
+        }
         // Switched on without what it needs, the follow does nothing: say so unasked.
         alert={engines.follow_edits && followNeeds !== undefined}
         data-testid="insert-advanced">

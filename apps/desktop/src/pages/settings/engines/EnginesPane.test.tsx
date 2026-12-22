@@ -729,7 +729,7 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     // The switch itself is in 设置 › AI 与模型; the page says how it stands and leads there.
     expect(screen.queryByRole("switch", { name: /已开启/ })).toBeNull();
-    expect(screen.getByTestId("ai-polish-link")).toHaveTextContent("AI 润色 开");
+    expect(screen.getByTestId("ai-polish-link")).toHaveTextContent("AI 润色：开");
     await openPolish(user);
     await user.click(screen.getByRole("switch", { name: /已开启/ }));
     await waitFor(() => {
@@ -737,7 +737,7 @@ describe("Settings · 语音模型 / AI 模型（服务商卡片）", () => {
     });
     expect(screen.getByRole("switch", { name: /已关闭/ })).not.toBeChecked();
     await openTab(user, "润色与问答模型");
-    expect(screen.getByTestId("ai-polish-link")).toHaveTextContent("AI 润色 关");
+    expect(screen.getByTestId("ai-polish-link")).toHaveTextContent("AI 润色：关");
     await user.click(
       within(providerCard("llm", "deepseek")).getByRole("button", { name: "填写密钥" }),
     );

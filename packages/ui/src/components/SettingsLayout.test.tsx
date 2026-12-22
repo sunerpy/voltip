@@ -9,6 +9,7 @@ import {
   SettingsPart,
   SettingsRows,
   SettingsSection,
+  SettingsSummary,
 } from "./SettingsLayout";
 import { StatusRow } from "./StatusRow";
 
@@ -130,6 +131,30 @@ describe("settings layout", () => {
     expect(scenes).toHaveAttribute("data-setting", "scenes");
     // Outside a part a section stays a level up.
     expect(screen.getByRole("heading", { level: 3, name: "其他" })).toBeInTheDocument();
+  });
+
+  it("regression: a summary cut off by the row's width gives its whole text on hover", async () => {
+    render(
+      <>
+        <SettingsSummary
+          items={[
+            { label: "中继", value: "已连接" },
+            { label: "常开配对", value: "开" },
+          ]}
+        />
+        <SettingsSummary items={[]} />
+      </>,
+    );
+    const summary = screen.getByText("中继：").parentElement as HTMLElement;
+    expect(summary).toHaveTextContent("中继：已连接 · 常开配对：开");
+    await userEvent.hover(summary);
+    expect(summary).not.toHaveAttribute("title");
+    vi.spyOn(summary, "scrollWidth", "get").mockReturnValue(733);
+    vi.spyOn(summary, "clientWidth", "get").mockReturnValue(477);
+    await userEvent.unhover(summary);
+    await userEvent.hover(summary);
+    expect(summary).toHaveAttribute("title", "中继：已连接 · 常开配对：开");
+    expect(screen.getByText("均为默认设置")).toBeInTheDocument();
   });
 
   it("更多选项 folds its rows under a summary, keeps them in the page, and unfolds for an alert", async () => {

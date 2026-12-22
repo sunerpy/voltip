@@ -4347,6 +4347,8 @@ export const zhCN = {
       openSettings: "在设置中更改",
     },
     advanced: "更多选项",
+    advancedDefault: "均为默认设置",
+    summaryItem: "{name}：{value}",
     back: "返回「{name}」",
     otherShortcuts: "其他快捷键",
     models: {

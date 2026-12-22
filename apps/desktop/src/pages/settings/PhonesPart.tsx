@@ -1,10 +1,11 @@
-import { relayLabel, relayTooOld, settingValues, settingsSummary } from "@voltip/shared";
+import { relayLabel, relayTooOld, settingValues, changedSettings } from "@voltip/shared";
 import {
   Button,
   Input,
   LampText,
   SettingsLinkRow,
   SettingsAdvanced,
+  SettingsSummary,
   SettingsPart,
   SettingsRows,
   StatusRow,
@@ -49,7 +50,13 @@ export function PhonesPart() {
         />
       </SettingsRows>
       <SettingsAdvanced
-        summary={settingsSummary(["relay", "pairing_always_on", "device_name"], state, i18n)}
+        summary={
+          <SettingsSummary
+            items={changedSettings(["relay", "pairing_always_on", "device_name"], state, i18n, [
+              "relay",
+            ])}
+          />
+        }
         alert={
           settings.relay_enabled &&
           (relay.tone === "danger" || relayTooOld(state.relay) !== undefined)

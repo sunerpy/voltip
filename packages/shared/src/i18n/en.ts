@@ -4371,6 +4371,8 @@ export const en: Messages = {
       openSettings: "Change in settings",
     },
     advanced: "More options",
+    advancedDefault: "All at their defaults",
+    summaryItem: "{name}: {value}",
     back: "Back to {name}",
     otherShortcuts: "Other shortcuts",
     models: {

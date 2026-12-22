@@ -4314,6 +4314,8 @@ export const zhTW: Messages = {
       openSettings: "在設定中變更",
     },
     advanced: "更多選項",
+    advancedDefault: "均為預設設定",
+    summaryItem: "{name}：{value}",
     back: "返回「{name}」",
     otherShortcuts: "其他快速鍵",
     models: {

@@ -4,12 +4,13 @@ import {
   aiServiceMissing,
   homeSetUp,
   minutesLabel,
-  settingsSummary,
+  changedSettings,
   shortcutsLimited,
 } from "@voltip/shared";
 import {
   Select,
   SettingsAdvanced,
+  SettingsSummary,
   SettingsPane,
   SettingsPart,
   SettingsRows,
@@ -84,11 +85,15 @@ function KeysPart() {
       <ActivationCards />
       <ModesSection translate={translate} ask={ask} />
       <SettingsAdvanced
-        summary={settingsSummary(
-          ["edit_hotkey", "copy_last_hotkey", "extra_recording"],
-          state,
-          i18n,
-        )}
+        summary={
+          <SettingsSummary
+            items={changedSettings(
+              ["edit_hotkey", "copy_last_hotkey", "extra_recording"],
+              state,
+              i18n,
+            )}
+          />
+        }
         alert={
           capabilities?.global === false ||
           [dictation, edit, copyLast, learn, home].some((s) => s.error !== undefined)
@@ -270,7 +275,7 @@ function RecordingPart() {
       </SettingsRows>
       {recording.source !== "system" && (
         <SettingsAdvanced
-          summary={settingsSummary(["ready_sound"], state, i18n)}
+          summary={<SettingsSummary items={changedSettings(["ready_sound"], state, i18n)} />}
           data-testid="recording-advanced">
           <SettingsRows>
             <ReadySoundRow />

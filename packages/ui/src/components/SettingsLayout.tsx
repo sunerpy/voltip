@@ -1,6 +1,7 @@
-import { type ReactNode, createContext, useContext, useId, useState } from "react";
+import { type SettingsSummaryItem, summaryText } from "@voltip/shared";
+import { Fragment, type ReactNode, createContext, useContext, useId, useState } from "react";
 import { cx } from "../cx";
-import { useT } from "../i18n/I18nProvider";
+import { useI18n, useT } from "../i18n/I18nProvider";
 import { usePresentation } from "../presentation/PresentationProvider";
 import { Icon } from "./Icon";
 import { LampText, type LampTextProps } from "./LampText";
@@ -199,6 +200,39 @@ export function CardGrid({ children, min = 300, role, className, ...rest }: Card
   );
 }
 
+export interface SettingsSummaryProps {
+  items: readonly SettingsSummaryItem[];
+}
+
+/** `中继：已连接 · 常开配对：开`: the settings and their values in one line, the names muted and the
+ *  values in the text colour; 均为默认设置 when there is none to name. Where the line is cut off, a
+ *  hover gives the whole of it. */
+export function SettingsSummary({ items }: SettingsSummaryProps) {
+  const i18n = useI18n();
+  const { t } = i18n;
+  if (items.length === 0)
+    return <span className="block truncate text-fg-muted">{t("settings.advancedDefault")}</span>;
+  return (
+    <span
+      className="block truncate text-fg-muted"
+      onMouseEnter={(e) => {
+        const line = e.currentTarget;
+        if (line.scrollWidth > line.clientWidth) line.title = summaryText(items, i18n);
+        else line.removeAttribute("title");
+      }}>
+      {items.map(({ label, value }, i) => (
+        <Fragment key={label}>
+          {i > 0 && " · "}
+          <span className="text-fg-muted">
+            {t("settings.summaryItem", { name: label, value: "" })}
+          </span>
+          <span className="text-fg">{value}</span>
+        </Fragment>
+      ))}
+    </span>
+  );
+}
+
 export interface SettingsAdvancedProps {
   /** What the rows inside are set to, in one line, while they are folded away. */
   summary?: ReactNode;
@@ -245,7 +279,7 @@ export function SettingsAdvanced({
         />
         <span className="shrink-0 text-body font-medium text-fg">{t("settings.advanced")}</span>
         {summary !== undefined && (
-          <span className="min-w-0 flex-1 truncate text-right text-aux text-fg-subtle group-open:invisible">
+          <span className="min-w-0 flex-1 truncate text-right text-aux text-fg-muted group-open:invisible">
             {summary}
           </span>
         )}
