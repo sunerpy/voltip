@@ -597,7 +597,7 @@ export function Part({ id, title, children }: { id: string; title: string; child
 }
 
 /** A group of rows: its title, the rows on one card with a hairline, dividers between them, a note
- *  under it. */
+ *  under it. What stands at the title's right goes under it where both do not fit on one line. */
 export function Section({
   title,
   right,
@@ -619,7 +619,7 @@ export function Section({
     <View style={{ gap: 8 }} testID={testID}>
       {(title !== undefined || right !== undefined) && (
         <View style={styles.sectionHead}>
-          {title !== undefined && <SectionTitle style={{ flex: 1 }}>{title}</SectionTitle>}
+          {title !== undefined && <SectionTitle style={styles.sectionTitle}>{title}</SectionTitle>}
           {right}
         </View>
       )}
@@ -1186,7 +1186,16 @@ export const styles = StyleSheet.create({
   search: { height: 50, borderRadius: 25, borderWidth: 1 },
   /** Paper's field keeps 56 dp of its own. */
   searchText: { fontSize: 15, minHeight: 0, paddingLeft: 0 },
-  sectionHead: { flexDirection: "row", alignItems: "center", paddingHorizontal: 4, minHeight: 24 },
+  sectionHead: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    paddingHorizontal: 4,
+    minHeight: 24,
+  },
+  /** Its own words' width, not a basis of 0: that is what decides whether the line breaks. */
+  sectionTitle: { flexGrow: 1, flexShrink: 1 },
   group: { borderRadius: CARD_RADIUS, overflow: "hidden", borderWidth: 1 },
   groupPadded: { padding: 16, gap: 12 },
   switchWrap: { justifyContent: "center", paddingLeft: 8 },

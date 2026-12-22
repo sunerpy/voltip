@@ -131,6 +131,7 @@ JS ◀──sendEvent("voltip://event")── Kotlin VoltipHost（PlatformHost�
     是 Paper 的输入框换成 11 dp 圆角，页面都从这里引用。
   - `IconTile.tsx` 的图标块：行首或小节开头的浅底图标，圆角随大小变化，不用实心色块。行首有图标块时，行间的分隔线从文字处开始
     （`Rows`）。
+  - `Section` 的标题和右侧的按钮放不下一行时，按钮换到标题下面一行，标题不会被挤成窄条。
   - 能点的东西至少 44 dp：画得比 44 dp 矮的（分段、标签、Paper 的 40 dp 按钮）用 `hitSlop` 补足，只有图标的按钮
     （`Button.tsx` 的 `IconButton`）本身就是 44 dp，因为 Paper 会裁掉它外面的触摸。
 - **说话按钮**（`ui/MicButton.tsx`，颜色在 `ui/mic.ts`）：120 dp 的玻璃球，六种状态各有自己的图标或外圈，不只靠颜色区分：

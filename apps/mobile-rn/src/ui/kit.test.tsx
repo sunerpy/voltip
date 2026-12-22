@@ -6,7 +6,7 @@ import { Provider as PaperProvider, Text } from "react-native-paper";
 
 import { appTheme } from "../theme/themes";
 import { TILE_ROW_TEXT } from "./IconTile";
-import { FilterChips, Lamp, NavRow, Rows, StateLine, SwitchRow } from "./kit";
+import { FilterChips, Lamp, NavRow, Rows, Section, StateLine, SwitchRow } from "./kit";
 
 describe("StateLine", () => {
   it("regression: beside a title that takes the rest of a row, it leaves the title its room", async () => {
@@ -29,6 +29,31 @@ describe("StateLine", () => {
     expect(text).not.toHaveStyle({ flex: 1 });
     expect(text).toHaveStyle({ flexShrink: 1 });
     expect(screen.getByTestId("line")).toHaveStyle({ flexShrink: 1 });
+  });
+});
+
+describe("a group's title", () => {
+  it("regression: a button too wide to stand beside it goes under it", async () => {
+    // 反馈 in English at 360 dp and 1.3 × text: the title took what the button left (flex: 1), and
+    // "Attachments (optional)" ran down the page a letter or two a line. The row now breaks when
+    // the title's own width and the button's do not fit, and the title has a line to itself.
+    await render(
+      <PaperProvider theme={appTheme("light")}>
+        <Section title="Attachments (optional)" right={<Text>Add an image or a video</Text>}>
+          <Text>row</Text>
+        </Section>
+      </PaperProvider>,
+    );
+    const title = screen.getByText("Attachments (optional)");
+    expect(title.parent).toHaveStyle({ flexDirection: "row", flexWrap: "wrap" });
+    const { flex, flexBasis, flexGrow, flexShrink } =
+      StyleSheet.flatten(title.props.style as ViewStyle) ?? {};
+    expect({ flex, flexBasis, flexGrow, flexShrink }).toEqual({
+      flex: undefined,
+      flexBasis: undefined,
+      flexGrow: 1,
+      flexShrink: 1,
+    });
   });
 });
 
