@@ -2934,7 +2934,7 @@ export const zhTW: Messages = {
     },
     lede: {
       permissions: "Voltip 只請求必需的權限，並顯示系統中的實際授權狀態。",
-      hotkey: "確認 Voltip 能收到開始說話的按鍵，也可以在這裡更換。",
+      hotkey: "確認 Voltip 能收到開始說話的按鍵，也可以更換。",
       engine:
         "先選擇語音辨識，每個選項都寫明錄音傳送到哪裡。AI 潤飾可以現在設定，也可以之後再開啟。",
       trial: {

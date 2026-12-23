@@ -158,9 +158,11 @@ export function useHotkeyCheck(
 
 /** The size the key is drawn in: one key can be larger than three side by side. */
 function keySize(caps: number): string {
-  if (caps === 1) return "text-[calc(40px*var(--type-scale))]";
+  if (caps === 1) {
+    return "text-[calc(40px*var(--type-scale))] [@container_guide_(max-height:38rem)]:text-[calc(30px*var(--type-scale))]";
+  }
   return caps === 2
-    ? "text-[calc(30px*var(--type-scale))]"
+    ? "text-[calc(30px*var(--type-scale))] [@container_guide_(max-height:38rem)]:text-[calc(24px*var(--type-scale))]"
     : "text-[calc(23px*var(--type-scale))] [@container_guide_(max-height:32rem)]:text-body";
 }
 
@@ -192,7 +194,7 @@ export function HotkeyStage({ check }: { check: HotkeyCheck }) {
   return (
     <>
       <div
-        className="flex flex-1 flex-col items-center justify-center gap-3 py-3 text-center [@container_guide_(max-height:32rem)]:gap-1.5 [@container_guide_(max-height:32rem)]:py-1"
+        className="flex flex-1 flex-col items-center justify-center gap-3 py-3 text-center [@container_guide_(max-height:38rem)]:gap-1.5 [@container_guide_(max-height:38rem)]:py-1"
         data-testid="onboarding-hotkey">
         <span
           role="group"

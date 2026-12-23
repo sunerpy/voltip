@@ -2956,7 +2956,7 @@ export const zhCN = {
     },
     lede: {
       permissions: "Voltip 只请求必需的权限，并显示系统中的实际授权状态。",
-      hotkey: "确认 Voltip 能收到开始说话的按键，也可以在这里更换。",
+      hotkey: "确认 Voltip 能收到开始说话的按键，也可以更换。",
       engine:
         "先选择语音识别，每个选项都写明录音发送到哪里。AI 润色可以现在配置，也可以之后再开启。",
       /** By activation (docs/dictation.md §13): a release ends the recording under `hold` alone. */
