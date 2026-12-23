@@ -15,6 +15,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use crate::app_names::AppNames;
 use crate::audio::AudioHub;
 
 use parking_lot::Mutex;
@@ -639,13 +640,16 @@ pub struct ShellPorts {
     pub dictation: DictationPorts,
     /// Owner of the microphone level stream (managed as Tauri state).
     pub hub: Arc<AudioHub>,
+    /// What the probe calls the applications; the shell tells it the interface's language.
+    pub names: AppNames,
 }
 
 impl ShellPorts {
     /// Any core ports (tests hand in `voltip_core::dictation::fakes::ports()`) with a hub whose
     /// device meter cannot open (no microphone on the mock runtime).
     pub fn headless(dictation: DictationPorts) -> Self {
-        Self { dictation, hub: Arc::new(AudioHub::with_opener(Box::new(|_, _| Err("no audio device on this runtime".into())))) }
+        let hub = Arc::new(AudioHub::with_opener(Box::new(|_, _| Err("no audio device on this runtime".into()))));
+        Self { dictation, hub, names: AppNames::default() }
     }
 }
 
@@ -676,6 +680,7 @@ fn ports_with(
     tokens: Arc<dyn RestoreTokens>,
 ) -> ShellPorts {
     let prefs = InsertPrefs::shared(InjectMode::default());
+    let names = AppNames::default();
     let store = ModelStore::new(models_root).with_network(network);
     // One folder for every part of the library: a move switches them all (docs/dictation.md §10.9).
     let root = store.shared_root();
@@ -686,10 +691,10 @@ fn ports_with(
         segmenter: Some(Arc::new(VadSegmenterFactory::new(root.clone(), Some(store.clone())))),
         models: Some(Arc::new(store)),
         streaming: Some(Arc::new(LocalStreamingTranscriber::new(root))),
-        probe: Some(Arc::new(crate::platform::PlatformProbe::new())),
+        probe: Some(Arc::new(crate::platform::PlatformProbe::new(names.clone()))),
         service_probe: Some(Arc::new(HttpServiceProbe::new(network))),
     };
-    ShellPorts { dictation, hub }
+    ShellPorts { dictation, hub, names }
 }
 
 #[cfg(test)]

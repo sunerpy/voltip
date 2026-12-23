@@ -7979,6 +7979,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "uuid",
+ "voltip-apps",
  "voltip-asr",
  "voltip-asr-local",
  "voltip-audio",

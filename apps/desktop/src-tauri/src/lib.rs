@@ -19,6 +19,7 @@
 use std::sync::Arc;
 
 pub mod app_icons;
+pub mod app_names;
 pub mod audio;
 pub mod backup;
 pub mod cli;
@@ -2037,7 +2038,7 @@ pub fn attach_bridge<R: Runtime>(
     options: ShellOptions,
     ports: dictation::ShellPorts,
 ) -> Result<(), BridgeError> {
-    let dictation::ShellPorts { dictation: ports, hub } = ports;
+    let dictation::ShellPorts { dictation: ports, hub, names } = ports;
     let mut config = config;
     // docs/dictation.md §28: the desktop's pill shows the result cards.
     config.result_cards = true;
@@ -2076,12 +2077,16 @@ pub fn attach_bridge<R: Runtime>(
             bridge.publish(UiEvent::Hardware(dictation::hardware_status(&machine)));
         });
     }
+    // docs/dictation.md §18.2: the applications are named in the interface's language.
+    names.follow_settings(&bridge);
     // The global hotkey follows `Settings.hotkey`: registered now, re-registered on every change,
     // and reported back into the same state the webview reads.
     let registry = Arc::new(hotkey::HotkeyRegistry::default());
     // A hold-to-talk take whose key-up got lost ends once the key reads as up (docs/dictation.md §29).
     held::follow(bridge.clone(), registry.clone());
     if options.global_hotkey {
+        // What the first take's lookup of an application would wait for (docs/dictation.md §18.2).
+        tauri::async_runtime::spawn_blocking(voltip_apps::prepare);
         // The pill window is prewarmed hidden so the first press only has to show it.
         if let Err(e) = overlay::prewarm(app) {
             tracing::warn!(error = %e, "overlay prewarm failed; it will be created on first use");

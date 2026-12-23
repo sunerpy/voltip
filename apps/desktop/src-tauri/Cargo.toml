@@ -96,6 +96,8 @@ voltip-hooks = { path = "../../../crates/voltip-hooks" }
 voltip-focus = { path = "../../../crates/voltip-focus" }
 # The pill window kept above the other windows without the focus (docs/dictation.md §32).
 voltip-overlay = { path = "../../../crates/voltip-overlay" }
+# The icons and names of the applications takes go to (docs/dictation.md §18.2, §18.12).
+voltip-apps = { path = "../../../crates/voltip-apps" }
 voltip-refine.workspace = true
 # The local speech service's HTTP layer (docs/dictation.md §23.6).
 voltip-serve.workspace = true

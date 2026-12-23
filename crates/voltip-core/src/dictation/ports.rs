@@ -842,7 +842,8 @@ pub struct Asked {
 pub struct ForegroundApp {
     /// Normalised id (`slack`, `code`, `com.microsoft.vscode`; see `scenes::normalize_app_id`).
     pub app_id: String,
-    /// Display name (`slack`, `WINWORD`, `Code`, `Visual Studio Code`).
+    /// Display name, for people only and never compared: what the system calls the application
+    /// (`Microsoft Word`, `Visual Studio Code`), else its file or window class (`WINWORD`, `Code`).
     pub name: String,
     /// Window title, where the platform tells (not on macOS).
     pub title: Option<String>,

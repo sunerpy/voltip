@@ -80,11 +80,12 @@ pub fn inject_preflight() -> InjectPreflight {
 }
 
 /// The application in front when a take starts (docs/dictation.md §18.2): the foreground window's
-/// process image name (the same chain as the preflight) and the window's title. Voltip's own
+/// process image name (the same chain as the preflight) and the window's title, and with them the
+/// image's full path, which only the lookup of a better name reads. Voltip's own
 /// window, a WebView2 window and "no window has the focus" are no answer
 /// (`voltip_platform::windows::another_application_in_front`); a process that refuses to be
 /// opened is an error.
-pub fn foreground_app() -> Result<Option<ForegroundApp>, String> {
+pub fn foreground_app() -> Result<Option<(ForegroundApp, String)>, String> {
     let Some(hwnd) = front_window() else { return Ok(None) };
     let Some(pid) = process_of(hwnd) else { return Ok(None) };
     // SAFETY: no arguments.
@@ -102,7 +103,8 @@ pub fn foreground_app() -> Result<Option<ForegroundApp>, String> {
         return Ok(None);
     }
     let Some(identity) = from_exe_path(&image) else { return Ok(None) };
-    Ok(Some(ForegroundApp { app_id: identity.app_id, name: identity.name, title: window_title(hwnd), window: Some(hwnd as usize as u64) }))
+    let app = ForegroundApp { app_id: identity.app_id, name: identity.name, title: window_title(hwnd), window: Some(hwnd as usize as u64) };
+    Ok(Some((app, image)))
 }
 
 /// The window in front, as the top-level window it is part of: `GetForegroundWindow` can name a

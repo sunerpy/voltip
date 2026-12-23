@@ -18,9 +18,11 @@ use voltip_core::dictation::{DictationPorts, fakes};
 use voltip_core::import::{ImportState, ImportsView};
 use voltip_core::ui::{UI_EVENT_NAME, UiState, UpdateStatus};
 use voltip_core::{
-    Activation, ContextSharing, CoreConfig, DictationPhase, EdgeSource, FailureCode, InjectMode, LiveSource, Locale, ModelInstallState, SecretSource, Settings,
-    SettingsStore, TakeKind, ThemeId,
+    Activation, ContextSharing, CoreConfig, DictationPhase, EdgeSource, FailureCode, ForegroundApp, InjectMode, LiveSource, Locale, ModelInstallState,
+    SecretSource, Settings, SettingsStore, TakeKind, ThemeId,
 };
+use voltip_desktop_lib::app_names::AppNames;
+use voltip_desktop_lib::dictation::ShellPorts;
 use voltip_desktop_lib::keychain_notice::{self, KeychainUnavailable, MainWindow};
 use voltip_desktop_lib::update::{NOT_CONFIGURED, UpdateSlot};
 use voltip_desktop_lib::{
@@ -181,13 +183,13 @@ fn run_app(
     configure: impl FnOnce(&mut CoreConfig),
     body: impl FnOnce(&AppHandle<MockRuntime>, &WebviewWindow<MockRuntime>, &mpsc::Receiver<String>) + Send + 'static,
 ) {
-    run_shell(relay_url, voltip_desktop_lib::dictation::ShellPorts::headless(ports), configure, body);
+    run_shell(relay_url, ShellPorts::headless(ports), configure, body);
 }
 
 /// [`run_app`] on the shell's own ports: a level-meter hub of the test's choosing.
 fn run_shell(
     relay_url: Option<&str>,
-    ports: voltip_desktop_lib::dictation::ShellPorts,
+    ports: ShellPorts,
     configure: impl FnOnce(&mut CoreConfig),
     body: impl FnOnce(&AppHandle<MockRuntime>, &WebviewWindow<MockRuntime>, &mpsc::Receiver<String>) + Send + 'static,
 ) {
@@ -259,7 +261,7 @@ fn regression_an_unavailable_keychain_shows_the_notice_instead_of_panicking() {
             offline_config(dir.path()),
             Arc::new(UnavailableStore(reason)),
             ShellOptions::HEADLESS,
-            voltip_desktop_lib::dictation::ShellPorts::headless(fakes::ports()),
+            ShellPorts::headless(fakes::ports()),
         )
         .build(mock_context(noop_assets()))
         .unwrap();
@@ -449,6 +451,27 @@ fn settings_set_locale_persists_and_refuses_unknown_locales() {
             assert!(invoke(webview, "settings_set_locale", bad.clone()).is_err(), "{bad}");
         }
         assert_eq!(wait_state(webview, |_| true).settings.locale, Locale::ZhCn);
+    });
+}
+
+/// docs/dictation.md §18.2: the probe names the applications in the interface's language, from the
+/// first take on and after every change of it.
+#[test]
+fn applications_are_named_in_the_language_of_the_interface() {
+    let names = AppNames::with(|_, hint| Some(hint.language.unwrap_or("system").to_owned()));
+    let ports = ShellPorts { names: names.clone(), ..ShellPorts::headless(fakes::ports()) };
+    let english = |config: &mut CoreConfig| {
+        let store = SettingsStore::new(&config.data_dir);
+        store.save(&Settings { locale: Locale::En, ..store.load().unwrap() }).unwrap();
+    };
+    run_shell(None, ports, english, move |_, webview, _| {
+        let app = ForegroundApp { app_id: "winword".into(), name: "WINWORD".into(), title: None, window: None };
+        let named = |want: &str| wait_for(|| (names.name(app.clone(), None).name == want).then_some(()));
+        named("en");
+        assert_eq!(invoke(webview, "settings_set_locale", json!({ "locale": "zh-tw" })), Ok(Value::Null));
+        named("zh-TW");
+        assert_eq!(invoke(webview, "settings_set_locale", json!({ "locale": "system" })), Ok(Value::Null));
+        named("system");
     });
 }
 
@@ -675,7 +698,7 @@ fn regression_a_destroyed_window_takes_its_level_meter_and_its_chord_recording_a
         let backend = voltip_audio::FakeBackend::new();
         voltip_audio::Meter::start_with(&backend, voltip_audio::MeterConfig::default(), move |f| sink(f)).map_err(|e| e.to_string())
     })));
-    let ports = voltip_desktop_lib::dictation::ShellPorts { dictation: fakes::ports(), hub: hub.clone() };
+    let ports = ShellPorts { hub: hub.clone(), ..ShellPorts::headless(fakes::ports()) };
     run_shell(
         None,
         ports,
@@ -716,7 +739,7 @@ fn regression_a_meter_for_takes_never_opens_the_microphone() {
         let backend = voltip_audio::FakeBackend::new();
         voltip_audio::Meter::start_with(&backend, voltip_audio::MeterConfig::default(), move |f| sink(f)).map_err(|e| e.to_string())
     })));
-    let ports = voltip_desktop_lib::dictation::ShellPorts { dictation: fakes::ports(), hub: hub.clone() };
+    let ports = ShellPorts { hub: hub.clone(), ..ShellPorts::headless(fakes::ports()) };
     run_shell(
         None,
         ports,
@@ -1833,7 +1856,7 @@ fn with_model_library_the_catalogue_is_listed_and_local_mode_reports_readiness()
 fn live_preview_events_carry_partials_and_the_processing_preview() {
     let dir = tempfile::tempdir().unwrap();
     let streaming = Arc::new(fakes::FakeStreaming::script());
-    let ports = voltip_desktop_lib::dictation::ShellPorts::headless(fakes::ports_live(streaming.clone()));
+    let ports = ShellPorts::headless(fakes::ports_live(streaming.clone()));
     let app = build_app(mock_builder(), offline_config(dir.path()), Arc::new(MemorySecretStore::new()), ShellOptions::HEADLESS, ports)
         .build(mock_context(noop_assets()))
         .unwrap();

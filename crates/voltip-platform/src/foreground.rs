@@ -18,7 +18,8 @@ use crate::HostOs;
 pub struct AppIdentity {
     /// Normalised id (`slack`, `code`, `com.microsoft.vscode`).
     pub app_id: String,
-    /// Display name (`slack`, `WINWORD`, `Code`, `Visual Studio Code`).
+    /// Display name as the probe reads it (`slack`, `WINWORD`, `Code`, `Visual Studio Code`); the
+    /// desktop shell asks the system for a better one.
     pub name: String,
 }
 

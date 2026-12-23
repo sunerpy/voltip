@@ -26,6 +26,8 @@ use voltip_platform::keychain::posix_message_language;
 use voltip_platform::tray::{CloseAction, TrayGlyph, TrayLocale, TrayPolish, TrayPolishAction, TrayPreset, builtin_preset_label, main_window_close};
 use voltip_tauri_bridge::Bridge;
 
+use crate::app_names::AppNames;
+
 pub use voltip_platform::{HostOs, InjectDecision, InjectPreflight, Permission, PermissionReport, PermissionState};
 
 /// The tray glyph for a dictation phase (docs/dictation.md §15.4): the disc while the microphone is
@@ -213,38 +215,37 @@ pub fn inject_preflight() -> InjectPreflight {
 
 /// The desktop's foreground probe (docs/dictation.md §18.2): Win32 on Windows, AppKit on macOS,
 /// X11 / XWayland on Linux (pure Wayland answers `None`); other hosts never answer. The core calls
-/// it on a blocking thread when a take starts and waits at most `PROBE_DEADLINE`.
-#[derive(Default)]
+/// it on a blocking thread when a take starts and waits at most `PROBE_DEADLINE`: a name the system
+/// takes longer to tell ([`AppNames`]) leaves the answer with the probe's own.
 pub struct PlatformProbe {
+    names: AppNames,
     #[cfg(target_os = "linux")]
     x11: linux::X11Probe,
 }
 
 impl PlatformProbe {
-    /// A probe for this host (nothing is opened until the first take).
-    pub fn new() -> Self {
-        Self::default()
+    /// A probe for this host (nothing is opened until the first take) that calls the applications
+    /// as `names` does.
+    pub fn new(names: AppNames) -> Self {
+        Self {
+            names,
+            #[cfg(target_os = "linux")]
+            x11: linux::X11Probe::default(),
+        }
     }
 }
 
 impl ForegroundProbe for PlatformProbe {
     fn foreground(&self) -> Result<Option<ForegroundApp>, String> {
         #[cfg(target_os = "windows")]
-        {
-            windows::foreground_app()
-        }
+        let (app, image) = windows::foreground_app()?.unzip();
         #[cfg(target_os = "macos")]
-        {
-            macos::foreground_app()
-        }
+        let (app, image) = (macos::foreground_app()?, None::<String>);
         #[cfg(target_os = "linux")]
-        {
-            self.x11.foreground()
-        }
+        let (app, image) = (self.x11.foreground()?, None::<String>);
         #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
-        {
-            Ok(None)
-        }
+        let (app, image) = (None, None::<String>);
+        Ok(app.map(|app| self.names.name(app, image.as_deref())))
     }
 }
 
