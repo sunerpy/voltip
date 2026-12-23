@@ -27,8 +27,14 @@ describe("the app mark", () => {
       `${sources}/voltip-monochrome.svg`,
     ]) {
       const svg = read(file);
-      expect(attributes(svg, "d"), file).toEqual([...LOGO_PATHS]);
-      expect(attributes(svg, "transform"), file).toContain(LOGO_TRANSFORM);
+      expect({ file, outlines: attributes(svg, "d") }).toEqual({
+        file,
+        outlines: [...LOGO_PATHS],
+      });
+      expect({ file, transforms: attributes(svg, "transform") }).toEqual({
+        file,
+        transforms: expect.arrayContaining([LOGO_TRANSFORM]),
+      });
     }
     const tray = read("crates/voltip-platform/src/tray.rs");
     for (const path of LOGO_PATHS) expect(tray).toContain(`"${path}"`);

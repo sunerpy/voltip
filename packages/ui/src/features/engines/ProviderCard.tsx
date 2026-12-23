@@ -565,7 +565,7 @@ function Group({
   return (
     <section className="flex flex-col gap-3">
       <div className="flex min-h-5 items-center justify-between gap-3">
-        <h3 className="eyebrow">{title}</h3>
+        <h3 className="eyebrow first-letter:uppercase">{title}</h3>
         {action}
       </div>
       {children}
