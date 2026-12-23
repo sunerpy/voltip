@@ -67,6 +67,8 @@ export function pluralForm(locale: Locale, n: number): keyof PluralForms {
 
 const HAN = /\p{Script=Han}/u;
 const LATIN = /\p{Script=Latin}/u;
+/** `127.0.0.1:11434`: a host name written in digits. */
+const ADDRESS = /^\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?$/;
 
 /** A Chinese character meets a Latin letter: the two are set apart by a space. */
 function needsSpace(left: string | undefined, right: string | undefined): boolean {
@@ -76,7 +78,8 @@ function needsSpace(left: string | undefined, right: string | undefined): boolea
 
 /** `interpolate("{n} 条 · {name}", { n: 3, name: "x" })` → `3 条 · x`; unknown names stay as is. A
  *  Latin value put straight against Chinese text gets a space there (`由{name}润色` →
- *  `由 Groq 润色`), so one message serves Chinese names and Latin ones. */
+ *  `由 Groq 润色`), and so does an address in digits; a count does not. One message serves Chinese
+ *  names and Latin ones. */
 export function interpolate(template: string, params: Params | undefined): string {
   if (params === undefined) return template;
   return template.replaceAll(/\{(\w+)\}/g, (match, name: string, at: number) => {
@@ -86,7 +89,8 @@ export function interpolate(template: string, params: Params | undefined): strin
     // The characters beside the seams; `Array.from` keeps a character outside the BMP whole.
     const before = Array.from(template.slice(Math.max(0, at - 2), at)).at(-1);
     const after = Array.from(template.slice(at + match.length, at + match.length + 2))[0];
-    const chars = Array.from(text);
+    // An address stands in the sentence as a host name does, so its digits count as letters.
+    const chars = ADDRESS.test(text) ? ["a"] : Array.from(text);
     return `${needsSpace(before, chars[0]) ? " " : ""}${text}${needsSpace(chars.at(-1), after) ? " " : ""}`;
   });
 }

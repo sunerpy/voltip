@@ -174,6 +174,18 @@ describe("format", () => {
     expect(interpolate("Sent to {name}.", { name: "Groq" })).toBe("Sent to Groq.");
   });
 
+  // The setup guide read 「每次听写的文字会发送到127.0.0.1:11434整理」 for a model on this computer.
+  it("regression: an address in digits is set off by a space as a host name is, a count is not", () => {
+    expect(interpolate("发送到{target}整理", { target: "127.0.0.1:11434" })).toBe(
+      "发送到 127.0.0.1:11434 整理",
+    );
+    expect(interpolate("文本发送到{host}", { host: "192.168.1.20" })).toBe(
+      "文本发送到 192.168.1.20",
+    );
+    expect(interpolate("第{n}步", { n: 3 })).toBe("第3步");
+    expect(interpolate("已用{size}空间", { size: "1.5" })).toBe("已用1.5空间");
+  });
+
   // The pairing page read 「已建立加密连接。 两台设备会显示同一组安全码。」.
   it("regression: sentences are joined with a space only where the language has one", () => {
     expect(joinSentences("已建立加密连接。", "两台设备会显示同一组安全码。")).toBe(
