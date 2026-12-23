@@ -24,7 +24,9 @@ use support::check;
 use voltip_apps::{NameHint, display_name, icon};
 use voltip_platform::foreground::from_exe_path;
 use windows::Win32::Foundation::CO_E_NOTINITIALIZED;
-use windows::Win32::System::Com::{APTTYPE, APTTYPEQUALIFIER, COINIT_MULTITHREADED, CoGetApartmentType, CoInitializeEx, CoUninitialize};
+use windows::Win32::System::Com::{
+    APTTYPE, APTTYPE_MTA, APTTYPEQUALIFIER, APTTYPEQUALIFIER_IMPLICIT_MTA, COINIT_MULTITHREADED, CoGetApartmentType, CoInitializeEx, CoUninitialize,
+};
 use windows::Win32::System::Threading::{
     CREATE_NO_WINDOW, GET_GUI_RESOURCES_FLAGS, GR_GDIOBJECTS, GR_USEROBJECTS, GetCurrentProcess, GetGuiResources, GetProcessHandleCount,
 };
@@ -231,26 +233,40 @@ fn two_hundred_lookups_leave_nothing_behind() {
 }
 
 /// COM is set up for the call and taken down again, and a thread that has it already keeps it.
+/// While any thread of the process is in the multithreaded apartment, every thread without COM
+/// shares it: the shell's own threads stay there for a while after a lookup. That is no apartment
+/// of the calling thread's, so the check runs with and without such a thread.
 #[test]
 #[ignore = "looks up the applications of a real Windows"]
 fn the_calling_thread_is_left_as_it_was() {
-    let apartment = || {
+    let own_apartment = || {
         let (mut kind, mut qualifier) = (APTTYPE::default(), APTTYPEQUALIFIER::default());
-        unsafe { CoGetApartmentType(&raw mut kind, &raw mut qualifier) }.map(|()| kind)
+        match unsafe { CoGetApartmentType(&raw mut kind, &raw mut qualifier) } {
+            Ok(()) => (qualifier != APTTYPEQUALIFIER_IMPLICIT_MTA).then_some(kind),
+            Err(error) => {
+                assert_eq!(error.code(), CO_E_NOTINITIALIZED);
+                None
+            }
+        }
+    };
+    let without_com = || {
+        assert_eq!(own_apartment(), None);
+        icon("notepad", None).unwrap().unwrap();
+        assert_eq!(own_apartment(), None, "COM is gone again");
     };
     std::thread::scope(|threads| {
-        threads.spawn(|| {
-            assert_eq!(apartment().unwrap_err().code(), CO_E_NOTINITIALIZED);
-            icon("notepad", None).unwrap().unwrap();
-            assert_eq!(apartment().unwrap_err().code(), CO_E_NOTINITIALIZED, "COM is gone again");
-        });
+        threads.spawn(without_com);
     });
     std::thread::scope(|threads| {
         threads.spawn(|| {
             unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.unwrap();
-            let before = apartment().unwrap();
+            let before = own_apartment();
+            assert_eq!(before, Some(APTTYPE_MTA));
             icon("notepad", None).unwrap().unwrap();
-            assert_eq!(apartment().unwrap(), before, "and stays where it was");
+            assert_eq!(own_apartment(), before, "and stays where it was");
+            std::thread::scope(|threads| {
+                threads.spawn(without_com);
+            });
             unsafe { CoUninitialize() };
         });
     });
