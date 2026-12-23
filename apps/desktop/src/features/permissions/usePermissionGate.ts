@@ -12,21 +12,18 @@ export interface PermissionGate {
 
 /** What `onboardingGate` blocks (docs/dictation.md §15.1): Accessibility on macOS, a denied
  *  microphone anywhere while one is needed. It reads once, and keeps polling every second only while
- *  something is missing, so that the page is ready as soon as the grant arrives. Not `active`, it
- *  reads nothing and blocks nothing (the setup guide has its own reader). */
-export function usePermissionGate(usesMicrophone: boolean, active = true): PermissionGate {
+ *  something is missing, so that the page is ready as soon as the grant arrives. The setup guide
+ *  has its own reader. */
+export function usePermissionGate(usesMicrophone: boolean): PermissionGate {
   const { backend } = useBackend();
   // Poll until the first answer, then only while something blocks: the read that shows the grant
   // arrived is the last one.
   const [report, setReport] = useState<PermissionReport | undefined>(undefined);
   const blocking =
-    report === undefined || !active
+    report === undefined
       ? []
       : onboardingGate(report).filter((p) => usesMicrophone || p !== "microphone");
-  const permissions = usePermissions(
-    backend,
-    active && (report === undefined || blocking.length > 0),
-  );
+  const permissions = usePermissions(backend, report === undefined || blocking.length > 0);
   if (permissions.report !== report) setReport(permissions.report);
   return {
     blocking,

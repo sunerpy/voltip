@@ -20,18 +20,16 @@ import { Icon, USAGE_TEXT_TONE, UsageBar, cx, useI18n, useUiState, useUsageNow }
 export function SidebarUsage({
   collapsed,
   active = false,
-  disabled,
   onOpen,
 }: {
   collapsed: boolean;
   /** The 用量 page is showing. */
   active?: boolean;
-  disabled: boolean;
   onOpen: () => void;
 }) {
   const card = useUsageCard();
   if (card === undefined) return null;
-  const props = { card, disabled, onOpen, active };
+  const props = { card, onOpen, active };
   if (collapsed) return <RailUsage {...props} />;
   return (
     <>
@@ -44,7 +42,6 @@ export function SidebarUsage({
 interface PartProps {
   card: UsageCard;
   active: boolean;
-  disabled: boolean;
   onOpen: () => void;
 }
 
@@ -128,8 +125,7 @@ function useUsageCard(): UsageCard | undefined {
 }
 
 /** Flat on the sidebar, like the entries above it. */
-const CARD_CLASS =
-  "w-full rounded-control text-left transition-colors disabled:cursor-not-allowed disabled:opacity-40";
+const CARD_CLASS = "w-full rounded-control text-left transition-colors";
 
 /** Lit like a current entry while the 用量 page shows. */
 function lit(active: boolean): string {
@@ -160,7 +156,7 @@ function isMeasured(usage: ServiceUsage): usage is ServiceUsage & { tone: "ok" |
   return usage.tone === "ok" || usage.tone === "near" || usage.tone === "out";
 }
 
-function FullUsage({ card, active, disabled, onOpen }: PartProps) {
+function FullUsage({ card, active, onOpen }: PartProps) {
   const { t } = useI18n();
   return (
     <button
@@ -169,7 +165,6 @@ function FullUsage({ card, active, disabled, onOpen }: PartProps) {
       data-mode={card.own ? "own" : card.unknown ? "unknown" : "builtin"}
       data-tone={card.worst?.tone}
       title={t("usage.card.open")}
-      disabled={disabled}
       onClick={onOpen}
       aria-current={active ? "page" : undefined}
       className={cx(CARD_CLASS, lit(active), FULL_ONLY, "mt-2 flex-col gap-2 px-2 py-2")}>
@@ -231,7 +226,7 @@ function FullUsage({ card, active, disabled, onOpen }: PartProps) {
 }
 
 /** The card as one line, for a sidebar without the height for the full one. */
-function CompactUsage({ card, active, disabled, onOpen }: PartProps) {
+function CompactUsage({ card, active, onOpen }: PartProps) {
   const { t, locale } = useI18n();
   const worst = card.worst;
   // The numbers keep a space after the service's name (`润色 41 / 100 次`, `识别 23 分钟`); a state
@@ -254,7 +249,6 @@ function CompactUsage({ card, active, disabled, onOpen }: PartProps) {
       type="button"
       data-testid="sidebar-usage-compact"
       title={t("usage.card.open")}
-      disabled={disabled}
       onClick={onOpen}
       aria-current={active ? "page" : undefined}
       className={cx(CARD_CLASS, lit(active), COMPACT_ONLY, "mt-2 flex-col gap-1.5 px-2 py-2")}>
@@ -285,7 +279,7 @@ function CompactUsage({ card, active, disabled, onOpen }: PartProps) {
 
 /** Two rings for the icon rail, recognition outside and the clean-up inside (one without a
  *  clean-up to count); the tooltip and the button's name carry the numbers. */
-function RailUsage({ card, active, disabled, onOpen }: PartProps) {
+function RailUsage({ card, active, onOpen }: PartProps) {
   const { t } = useI18n();
   const [asr, llm] = card.rows;
   const label =
@@ -300,7 +294,6 @@ function RailUsage({ card, active, disabled, onOpen }: PartProps) {
       data-testid="sidebar-usage-rail"
       aria-label={label}
       title={label}
-      disabled={disabled}
       onClick={onOpen}
       aria-current={active ? "page" : undefined}
       className={cx(CARD_CLASS, lit(active), RAIL_ONLY, "mt-2 h-10 items-center justify-center")}>

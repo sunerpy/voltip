@@ -2943,7 +2943,9 @@ export const zhCN = {
       engine: "语音模型",
       trial: "试说",
     },
+    guide: "设置向导",
     stepsLabel: "步骤",
+    stepOf: "第 {n} 步，共 {total} 步",
     finished: "设置向导已完成",
     platformUnknown: "平台未知",
     title: {
@@ -2954,16 +2956,22 @@ export const zhCN = {
     },
     lede: {
       permissions: "Voltip 只请求必需的权限，并显示系统中的实际授权状态。",
-      hotkey: "确认 Voltip 能收到开始说话的按键。",
+      hotkey: "确认 Voltip 能收到开始说话的按键，也可以在这里更换。",
       engine:
         "先选择语音识别，每个选项都写明录音发送到哪里。AI 润色可以现在配置，也可以之后再开启。",
       /** By activation (docs/dictation.md §13): a release ends the recording under `hold` alone. */
       trial: {
-        hold: "把光标放进下面的输入框，按住快捷键说一句短话，松开。",
-        toggle: "把光标放进下面的输入框，按一下快捷键，说一句短话，再按一下结束。",
+        hold: "把光标放进输入框，按住快捷键说一句短话，松开。",
+        toggle: "把光标放进输入框，按一下快捷键，说一句短话，再按一下结束。",
         hold_or_toggle:
-          "把光标放进下面的输入框，按住快捷键说一句短话，松开；也可以按一下开始，再按一下结束。",
+          "把光标放进输入框，按住快捷键说一句短话，松开；也可以按一下开始，再按一下结束。",
       },
+    },
+    /** The picture of the first step: a document with the text cursor in it, and the pill. */
+    scene: {
+      label: "示意：对着麦克风说话，说完后文字写入光标所在的位置。",
+      title: "工作安排",
+      line: "周一：登录页改版已完成。",
     },
     permission: {
       recheck: "重新检查",
@@ -2971,6 +2979,16 @@ export const zhCN = {
       pollStopped: "连续 {n} 次读取失败 · 已停止自动检查",
       readErrorTitle: "无法读取权限状态",
       readError: "系统查询失败：{message}。问题解决后，点击「重新检查」恢复每秒自动检查。",
+      /** What the permissions come to, under their rows. */
+      summary: {
+        reading: "正在读取权限状态…",
+        ready: "可以开始",
+        readyBody: "需要的权限都已允许，请继续设置快捷键。",
+        waiting: "等待授权",
+        waitingBody: "在系统弹窗或系统设置中允许后，这里会自动更新。",
+        later: "可以继续",
+        laterBody: "首次录音时系统会询问是否允许使用麦克风。",
+      },
       nothingToGrant: "{platform} 上没有需要授权的项目，可以直接继续。",
       request: "请求授权",
       table: "系统权限",
@@ -3000,10 +3018,12 @@ export const zhCN = {
     hotkey: {
       registered: "此快捷键已在系统中生效。",
       pending: "正在设置此快捷键…",
-      triggerNote: "按键如何开始和结束一次听写；亮起的是当前设置，之后可在「设置 › 说话」中修改。",
       inForce: "当前生效的快捷键",
       otherKeys: "也可以按",
+      keys: "按键",
       triggerModes: "录音方式",
+      uses: "三种用法",
+      usesNeedService: "翻译和提问需要 AI 服务，可以在下一步配置。",
       edgeTitle: "测试快捷键",
       edgePassed: "已检测到，快捷键可以使用",
       edge: {
@@ -3026,6 +3046,29 @@ export const zhCN = {
       provider: "其他服务商",
       providerSubtitle: "录音发送到你选择的服务商：OpenAI、Groq、硅基流动或任意 OpenAI 兼容接口",
       recommended: "推荐",
+      /** What is good about each choice, and what it asks for. */
+      traits: {
+        ready: "开箱即用",
+        online: "需要联网",
+        offline: "可离线使用",
+        noKey: "无需密钥",
+        ownKey: "需要 API 密钥",
+        models: "可选模型多",
+      },
+      /** The picture of the third step: the way from the voice to the text. */
+      flow: {
+        label: "录音和文字经过的位置",
+        voice: "录音",
+        voiceNote: "用这台电脑的麦克风录下",
+        recognize: "语音识别",
+        local: "本机模型",
+        polish: "AI 润色",
+        polishOff: "未开启，直接写入识别原文",
+        write: "写入文字",
+        writeNote: "光标所在的位置",
+        here: "本机",
+        online: "联网",
+      },
       providerLabel: "服务商",
       modelLabel: "模型",
       key: "API 密钥",
@@ -3046,6 +3089,9 @@ export const zhCN = {
     polish: {
       title: "AI 润色（可选）",
       help: "听写后自动整理标点、错字和口语冗余。不配置也能听写，直接写入识别原文。",
+      /** Where the app brings no service of its own for the text. */
+      ownService:
+        "听写后自动整理标点、错字和口语冗余。AI 润色、翻译和提问需要你自己的 AI 服务，例如 Groq 或 DeepSeek 的 API 密钥，也可以是这台电脑上的模型服务。可以先跳过，听写不受影响，直接写入识别原文。",
       skip: "暂时跳过",
       setup: "配置 AI 润色",
       keeps: "保持现在的设置：由{provider}润色。",
@@ -3067,9 +3113,9 @@ export const zhCN = {
       label: "在这里试说",
       idle: "就绪",
       placeholder: {
-        hold: "按住 {hotkey}，或点下面的按钮，说：{sentence}",
-        toggle: "按一下 {hotkey}，或点下面的按钮，说：{sentence}",
-        hold_or_toggle: "按住或按一下 {hotkey}，或点下面的按钮，说：{sentence}",
+        hold: "按住 {hotkey}，或点麦克风按钮，说：{sentence}",
+        toggle: "按一下 {hotkey}，或点麦克风按钮，说：{sentence}",
+        hold_or_toggle: "按住或按一下 {hotkey}，或点麦克风按钮，说：{sentence}",
       },
       sentence: "今天下午三点把 issue 128 的修复合并到 main",
       heard: "听到了 · {refined} · 文字也已按「{via}」写入当时光标所在的位置。",
@@ -3078,6 +3124,9 @@ export const zhCN = {
       pending: "识别 {model} · {provider}{refine}；结果会显示在上面的框里，也会写入光标处。",
       pendingRefine: " · 润色 {model}",
       pendingNoRefine: " · 不润色",
+      /** Something was written: the guide is through. */
+      done: "设置完成",
+      doneBody: "把光标放到任何应用的输入框中即可使用：{how}。",
       stop: "停止",
       processing: "处理中…",
       again: "再说一句",
@@ -3090,6 +3139,7 @@ export const zhCN = {
       saveContinue: "保存并继续",
       continue: "继续",
       finish: "完成设置",
+      home: "进入首页",
     },
   },
   /** The 语音模型 / AI 润色模型 / 麦克风 menus of the title bar and the home page (2026-09-30). */

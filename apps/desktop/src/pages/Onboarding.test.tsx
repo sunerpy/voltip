@@ -15,13 +15,18 @@ import {
   desktopIdentity,
   mockOptionsFromQuery,
 } from "@voltip/shared/mock";
+import { APPEARANCE_STORAGE_KEY } from "../app/appearance";
 import { MockBackend } from "../test/mock";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderApp } from "../test/render";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { MACOS_BUNDLE_ID, MACOS_TCC_RESET, MACOS_TCC_RESET_MICROPHONE } from "./Onboarding";
+import {
+  MACOS_BUNDLE_ID,
+  MACOS_TCC_RESET,
+  MACOS_TCC_RESET_MICROPHONE,
+} from "./OnboardingPermissions";
 import {
   type EngineChoice,
   type EngineDraft,
@@ -43,7 +48,10 @@ const macReport = (overrides: Partial<PermissionReport> = {}): PermissionReport 
 /** Replace `permissionsStatus` with reads the test settles one by one, so the poll count never
  *  depends on how fast the runner is. */
 function deferredReads(backend: MockBackend) {
-  const reads: { resolve: (r: PermissionReport) => void; reject: (e: unknown) => void }[] = [];
+  const reads: {
+    resolve: (r: PermissionReport) => void;
+    reject: (e: unknown) => void;
+  }[] = [];
   backend.permissionsStatus = () =>
     new Promise<PermissionReport>((resolve, reject) => {
       reads.push({ resolve, reject });
@@ -61,13 +69,13 @@ async function permissionCell(id: string, state: string) {
 }
 
 describe("Onboarding wizard", () => {
-  it("step 1 shows the live macOS permission states, the unsigned banner and greys the sidebar", async () => {
+  it("step 1 shows the live macOS permission states and the help for a grant that does not take", async () => {
     const user = userEvent.setup();
     Object.defineProperty(navigator, "clipboard", {
       value: { writeText: () => Promise.resolve() },
       configurable: true,
     });
-    // The TCC-reset banner is macOS-only, so this identity is a Mac.
+    // The help with the TCC reset is macOS-only, so this identity is a Mac.
     renderApp({
       path: "/onboarding",
       mock: {
@@ -89,8 +97,6 @@ describe("Onboarding wizard", () => {
     expect(within(table).queryByTestId("permission-input_monitoring")).toBeNull();
     // Only the two that are not granted offer a request.
     expect(within(table).getAllByRole("button", { name: "请求授权" })).toHaveLength(2);
-    expect(screen.getByRole("button", { name: /历史记录/ })).toBeDisabled();
-    expect(screen.getByRole("button", { name: /首页/ })).toBeEnabled();
     // Both grants the last ad-hoc → fixed-certificate update may lose (plan 1.7), each with its copy.
     const commands = screen.getByTestId("tcc-reset-commands");
     expect(
@@ -237,7 +243,7 @@ describe("Onboarding wizard", () => {
     renderApp({ path: "/onboarding?step=4", backend: lone() });
     expect(await screen.findByRole("textbox", { name: "在这里试说" })).toHaveAttribute(
       "placeholder",
-      expect.stringContaining("按一下 右 Alt，或点下面的按钮，说："),
+      expect.stringContaining("按一下 右 Alt，或点麦克风按钮，说："),
     );
   });
 
@@ -468,14 +474,17 @@ describe("Onboarding wizard", () => {
     renderApp({ path: "/onboarding?step=1", mock: { identity: mac(), permissions: macReport() } });
     const table = await screen.findByRole("table", { name: "系统权限" });
     expect(screen.getByTestId("permission-poll")).toHaveClass("whitespace-nowrap");
-    const status = within(table)
-      .getAllByRole("columnheader")
-      .find((h) => h.textContent === "状态");
+    // The status is as wide as its words; the purpose has the rest.
+    const status = within(table).getByTestId("permission-accessibility").closest("td");
     expect(status).toHaveAttribute("style", "width: 1%;");
+    expect(status).toHaveClass("whitespace-nowrap");
     expect(
       within(table).getByText("必需 · 定位光标所在的输入框并写入文本；开启后立即生效"),
     ).toHaveClass("whitespace-normal");
-    expect(table.closest(".max-w-\\[640px\\]")).not.toBeNull();
+    // Room for both on one line each: the guide's card is at least 78 rem wide and the table has more than
+    // half of it.
+    expect(table.closest('[class~="max-w-[max(78rem,64vw)]"]')).not.toBeNull();
+    expect(table.closest(".flex-\\[1\\.35\\]")).not.toBeNull();
   });
 
   it("regression: the footer's buttons go to a line of their own instead of out of the card", async () => {
@@ -1137,7 +1146,7 @@ describe("Onboarding wizard", () => {
       expect(screen.queryByRole("button", { name: /跳过/ })).toBeNull();
       expect(screen.queryByTestId("deferred-badge")).toBeNull();
       expect(document.body.textContent).not.toMatch(/第二阶段|示例数据/);
-      expect(screen.getByRole("meter", { name: "强度" })).toHaveAttribute("aria-valuenow", "0");
+      expect(screen.getByTestId("trial-wave")).toHaveAttribute("data-active", "false");
       expect(screen.getByText("就绪")).toBeInTheDocument();
       const box = screen.getByRole("textbox", { name: "在这里试说" });
       expect(box).toHaveValue("");
@@ -1145,7 +1154,8 @@ describe("Onboarding wizard", () => {
       expect(backend.peek().dictation.phase.phase).toBe("listening");
       expect(screen.getByTestId("trial-status")).toHaveAttribute("data-phase", "listening");
       expect(screen.getByText(/正在录音… 00:0\d/)).toBeInTheDocument();
-      // The meter is on while the recorder is open.
+      // The wave follows the recorder while it is open.
+      expect(screen.getByTestId("trial-wave")).toHaveAttribute("data-active", "true");
       await waitFor(() => {
         expect(backend.activeMeters()).toBe(1);
       });
@@ -1168,7 +1178,11 @@ describe("Onboarding wizard", () => {
       expect(screen.getByText("就绪")).toBeInTheDocument();
       expect(box).toHaveValue(MOCK_DICTATION_TEXT);
       expect(screen.getByRole("button", { name: "再说一句" })).toBeEnabled();
-      await user.click(screen.getByRole("button", { name: "完成设置" }));
+      // Done: it says so, and the button names what comes next.
+      expect(screen.getByTestId("trial-done")).toHaveTextContent("设置完成");
+      expect(screen.queryByRole("button", { name: "完成设置" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "稍后设置" })).toBeNull();
+      await user.click(screen.getByRole("button", { name: "进入首页" }));
       expect(await screen.findByText("设置向导已完成")).toBeInTheDocument();
       expect(screen.getAllByRole("heading", { name: "首页", level: 1 }).length).toBeGreaterThan(0);
     } finally {
@@ -1179,16 +1193,16 @@ describe("Onboarding wizard", () => {
   // New installs start with 按一下开始, where a release ends nothing: 「按住快捷键…松开」 left the
   // recording running.
   it.each([
-    ["hold", "按住快捷键说一句短话，松开。", "按住 Ctrl+Alt+Space，或点下面的按钮，说："],
+    ["hold", "按住快捷键说一句短话，松开。", "按住 Ctrl+Alt+Space，或点麦克风按钮，说："],
     [
       "toggle",
       "按一下快捷键，说一句短话，再按一下结束。",
-      "按一下 Ctrl+Alt+Space，或点下面的按钮，说：",
+      "按一下 Ctrl+Alt+Space，或点麦克风按钮，说：",
     ],
     [
       "hold_or_toggle",
       "按住快捷键说一句短话，松开；也可以按一下开始，再按一下结束。",
-      "按住或按一下 Ctrl+Alt+Space，或点下面的按钮，说：",
+      "按住或按一下 Ctrl+Alt+Space，或点麦克风按钮，说：",
     ],
   ] as const)(
     "regression: under %s the trial step says how the key ends the recording",
@@ -1197,7 +1211,7 @@ describe("Onboarding wizard", () => {
         path: "/onboarding?step=4",
         backend: new MockBackend({ settings: { activation } }),
       });
-      expect(await screen.findByText(`把光标放进下面的输入框，${lede}`)).toBeInTheDocument();
+      expect(await screen.findByText(`把光标放进输入框，${lede}`)).toBeInTheDocument();
       expect(screen.getByRole("textbox", { name: "在这里试说" })).toHaveAttribute(
         "placeholder",
         expect.stringContaining(placeholder),
@@ -1213,6 +1227,21 @@ describe("Onboarding wizard", () => {
     expect(backend.peek().dictation.phase).toEqual({ phase: "cancelled", injected_chars: 0 });
     expect(screen.getByText("已取消")).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "在这里试说" })).toHaveValue("");
+  });
+
+  // The keycap on the button says Esc: it must not leave the guide with the take still running.
+  it("Esc ends a take of the trial step before it leaves the guide", async () => {
+    const user = userEvent.setup();
+    const { backend } = renderApp({ path: "/onboarding?step=4" });
+    await user.click(await screen.findByRole("button", { name: "试说一句" }));
+    act(() => {
+      screen.getByRole("heading", { name: "试说一句", level: 2 }).focus();
+    });
+    await user.keyboard("{Escape}");
+    expect(backend.peek().dictation.phase).toEqual({ phase: "cancelled", injected_chars: 0 });
+    expect(screen.getByRole("heading", { name: "试说一句", level: 2 })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(await screen.findByText("设置向导已完成")).toBeInTheDocument();
   });
 
   it("step 4 names the Windows injection preflight; hosts that do not check show nothing", async () => {
@@ -1316,6 +1345,355 @@ describe("Onboarding wizard", () => {
     renderApp({ path: "/onboarding?step=3" });
     await user.click(await screen.findByRole("button", { name: "稍后设置" }));
     expect(screen.getByRole("heading", { name: "首页", level: 1 })).toBeInTheDocument();
+  });
+});
+
+/** The guide's own frame: the window's strip, the list of steps, and what a screen reader hears. */
+describe("the setup guide's frame", () => {
+  it.each([1, 2, 3, 4])(
+    "step %i stands without the sidebar, under the mark, the language and the theme",
+    async (step) => {
+      renderApp({ path: `/onboarding?step=${step}` });
+      await screen.findByTestId("onboarding");
+      expect(screen.queryByTestId("sidebar-nav")).toBeNull();
+      expect(screen.queryByRole("button", { name: /历史记录/ })).toBeNull();
+      const bar = within(screen.getByTestId("title-bar"));
+      expect(bar.getByTestId("guide-brand")).toHaveTextContent("Voltip");
+      expect(bar.getByRole("button", { name: /^界面语言 · / })).toBeEnabled();
+      expect(bar.getByRole("button", { name: /^主题 · / })).toBeEnabled();
+    },
+  );
+
+  it("changes the language and the theme from the window's strip and stays on its step", async () => {
+    const user = userEvent.setup();
+    const { backend } = renderApp({ path: "/onboarding?step=3" });
+    await screen.findByRole("heading", { name: "选择语音模型", level: 2 });
+    await user.click(screen.getByRole("button", { name: /^主题 · / }));
+    // It hangs from the strip: there is nothing above it.
+    expect(screen.getByRole("menu", { name: "主题" })).toHaveClass("top-full");
+    await user.click(screen.getByRole("menuitemradio", { name: "暖纸" }));
+    await waitFor(() => {
+      expect(backend.peek().settings.theme).toBe("warm");
+    });
+    await user.click(screen.getByRole("button", { name: /^界面语言 · / }));
+    await user.click(screen.getByRole("menuitemradio", { name: "English" }));
+    expect(
+      await screen.findByRole("heading", {
+        name: "Choose a speech model",
+        level: 2,
+      }),
+    ).toBeInTheDocument();
+    expect(backend.peek().settings.locale).toBe("en");
+  });
+
+  it("Ctrl B does nothing here: a sidebar that is not on screen is not hidden behind the user's back", async () => {
+    const user = userEvent.setup();
+    renderApp({ path: "/onboarding?step=2" });
+    await screen.findByTestId("edge-monitor");
+    await user.keyboard("{Control>}b{/Control}");
+    await user.click(screen.getByRole("button", { name: "稍后设置" }));
+    expect(await screen.findByTestId("sidebar-nav")).toBeInTheDocument();
+    expect(screen.queryByTestId("sidebar-reveal")).toBeNull();
+  });
+
+  it("says which step it is, gives the new step's title the focus and marks it in the list", async () => {
+    const user = userEvent.setup();
+    renderApp({ path: "/onboarding" });
+    await permissionCell("microphone", "granted");
+    const steps = within(screen.getByRole("list", { name: "步骤" })).getAllByRole("listitem");
+    expect(steps.map((li) => li.getAttribute("aria-current"))).toEqual(["step", null, null, null]);
+    expect(screen.getByRole("heading", { level: 2 })).toHaveAccessibleDescription(
+      "第 1 步，共 4 步",
+    );
+    await user.click(screen.getByRole("button", { name: "继续" }));
+    const title = screen.getByRole("heading", { name: "快捷键", level: 2 });
+    expect(title).toHaveFocus();
+    expect(title).toHaveAccessibleDescription("第 2 步，共 4 步");
+    expect(steps.map((li) => li.getAttribute("aria-current"))).toEqual([null, "step", null, null]);
+    expect(steps.map((li) => li.dataset["state"])).toEqual(["done", "current", "next", "next"]);
+    await user.click(screen.getByRole("button", { name: "上一步" }));
+    expect(screen.getByRole("heading", { name: "系统权限", level: 2 })).toHaveFocus();
+  });
+
+  it("the keyboard alone goes through the guide", async () => {
+    const user = userEvent.setup();
+    const { backend } = renderApp({
+      path: "/onboarding",
+      mock: { settings: { solo_key: null } },
+    });
+    await permissionCell("microphone", "granted");
+    /** Tab to the button of this name, however many controls are before it, and press it. */
+    const press = async (name: string) => {
+      const button = screen.getByRole("button", { name });
+      for (let i = 0; i < 60 && document.activeElement !== button; i += 1) await user.tab();
+      expect(button).toHaveFocus();
+      await user.keyboard("{Enter}");
+    };
+    await press("继续");
+    expect(screen.getByRole("heading", { name: "快捷键", level: 2 })).toHaveFocus();
+    await press("继续");
+    expect(screen.getByRole("heading", { name: "选择语音模型", level: 2 })).toHaveFocus();
+    await press("保存并继续");
+    expect(await screen.findByRole("heading", { name: "试说一句", level: 2 })).toHaveFocus();
+    await press("试说一句");
+    expect(backend.peek().dictation.phase.phase).toBe("listening");
+    await press("取消");
+    await press("完成设置");
+    expect(await screen.findByRole("heading", { name: "首页", level: 1 })).toBeInTheDocument();
+  });
+});
+
+describe("what each step of the guide shows", () => {
+  it("step 1 says 可以开始 once the system has allowed everything, and what it waits for before", async () => {
+    const user = userEvent.setup();
+    renderApp({
+      path: "/onboarding",
+      mock: {
+        identity: mac(),
+        permissions: macReport({ accessibility: "denied" }),
+      },
+    });
+    await permissionCell("accessibility", "denied");
+    const panel = screen.getByTestId("permission-summary");
+    expect(panel).toHaveAttribute("data-state", "waiting");
+    expect(panel).toHaveTextContent("等待授权");
+    expect(panel).not.toHaveTextContent("可以开始");
+    await user.click(screen.getByRole("button", { name: "请求授权" }));
+    await permissionCell("accessibility", "granted");
+    expect(panel).toHaveAttribute("data-state", "ready");
+    expect(panel).toHaveTextContent("可以开始");
+  });
+
+  it("step 1: a microphone the system has not asked about yet does not hold the guide up, and it says when it will", async () => {
+    renderApp({
+      path: "/onboarding",
+      mock: {
+        identity: mac(),
+        permissions: macReport({ microphone: "not_determined" }),
+      },
+    });
+    await permissionCell("microphone", "not_determined");
+    expect(screen.getByRole("button", { name: "继续" })).toBeEnabled();
+    const panel = screen.getByTestId("permission-summary");
+    expect(panel).toHaveAttribute("data-state", "later");
+    expect(panel).toHaveTextContent("首次录音时系统会询问");
+  });
+
+  it("step 1 shows what the app does with its own pill; the picture is one image to a screen reader and holds still with less motion", async () => {
+    window.localStorage.setItem(APPEARANCE_STORAGE_KEY, JSON.stringify({ reduceMotion: true }));
+    onTestFinished(() => {
+      window.localStorage.removeItem(APPEARANCE_STORAGE_KEY);
+    });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    renderApp({ path: "/onboarding" });
+    const scene = await screen.findByRole("img", {
+      name: /文字写入光标所在的位置/,
+    });
+    expect(scene.querySelector("[data-pill-surface]")).not.toBeNull();
+    expect(scene.querySelector("[inert]")).not.toBeNull();
+    const shown = scene.textContent;
+    expect(shown).toContain("下周三之前把安装包发给测试同学");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(12_000);
+    });
+    expect(scene.textContent).toBe(shown);
+  });
+
+  it("step 1's picture goes from the voice to the text and round again", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    renderApp({ path: "/onboarding" });
+    const scene = await screen.findByRole("img", {
+      name: /文字写入光标所在的位置/,
+    });
+    const seen = new Set<string | undefined>();
+    for (let i = 0; i < 12; i += 1) {
+      seen.add(scene.dataset["phase"]);
+      const written = scene.textContent?.includes("下周三之前把安装包发给测试同学");
+      expect(written).toBe(scene.dataset["phase"] === "inserted");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+    }
+    expect(seen).toEqual(new Set(["listening", "processing", "inserted"]));
+  });
+
+  it("step 2: the key on screen goes down with the real one, the lone key and the chord alike", async () => {
+    const caps = () =>
+      [...screen.getByTestId("onboarding-keys").querySelectorAll("kbd")].map(
+        (k) => k.dataset["pressed"] === "true",
+      );
+    const { backend, unmount } = renderApp({ path: "/onboarding?step=2" });
+    await screen.findByTestId("onboarding-keys");
+    expect(caps()).toEqual([false, false, false]);
+    act(() => {
+      backend.publish({
+        type: "hotkey",
+        ...backend.peek().hotkey,
+        pressed: true,
+      });
+    });
+    expect(caps()).toEqual([true, true, true]);
+    act(() => {
+      backend.publish({
+        type: "hotkey",
+        ...backend.peek().hotkey,
+        pressed: false,
+      });
+    });
+    expect(caps()).toEqual([false, false, false]);
+    // Typed into this window, where the system has not registered it: also after the test is over.
+    expect(screen.getByTestId("edge-monitor")).toHaveAttribute("data-edges", "passed");
+    act(() => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: " ",
+          code: "Space",
+          ctrlKey: true,
+          altKey: true,
+        }),
+      );
+    });
+    expect(caps()).toEqual([true, true, true]);
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keyup", { key: " ", code: "Space" }));
+    });
+    expect(caps()).toEqual([false, false, false]);
+    unmount();
+
+    const lone = renderApp({
+      path: "/onboarding?step=2",
+      backend: new MockBackend({ settings: { solo_key: "right_alt" } }),
+    });
+    await screen.findByTestId("onboarding-other-keys");
+    expect(caps()).toEqual([false]);
+    act(() => {
+      lone.backend.publish({
+        type: "hotkey",
+        ...lone.backend.peek().hotkey,
+        solo_pressed: true,
+      });
+    });
+    expect(caps()).toEqual([true]);
+  });
+
+  it("step 2 changes the key and how it records in place; a new key is tested from the start", async () => {
+    const user = userEvent.setup();
+    const { backend } = renderApp({ path: "/onboarding?step=2" });
+    const monitor = await screen.findByTestId("edge-monitor");
+    await user.click(screen.getByRole("button", { name: "跳过测试" }));
+    expect(monitor).toHaveAttribute("data-edges", "skipped");
+    await user.selectOptions(screen.getByLabelText("单键触发的按键"), "right_ctrl");
+    await waitFor(() => {
+      expect(backend.peek().settings.solo_key).toBe("right_ctrl");
+    });
+    expect(within(screen.getByTestId("onboarding-keys")).getByText("右 Ctrl")).toBeInTheDocument();
+    expect(monitor).toHaveAttribute("data-edges", "waiting");
+    const modes = screen.getByRole("radiogroup", { name: "录音方式" });
+    await user.click(within(modes).getByRole("radio", { name: /^按住说话/ }));
+    await waitFor(() => {
+      expect(backend.peek().settings.activation).toBe("hold");
+    });
+    expect(within(modes).getByRole("radio", { name: /^按住说话/ })).toBeChecked();
+  });
+
+  it("step 2 records another chord, during which neither the test nor the guide's own keys act", async () => {
+    const user = userEvent.setup();
+    const { backend } = renderApp({ path: "/onboarding?step=2" });
+    const monitor = await screen.findByTestId("edge-monitor");
+    await user.click(screen.getByRole("button", { name: "重新录制" }));
+    expect(screen.getByTestId("onboarding-chord")).toHaveAttribute("data-recording", "true");
+    act(() => {
+      for (const code of ["ControlLeft", "ShiftLeft", "KeyD"])
+        window.dispatchEvent(new KeyboardEvent("keydown", { code, bubbles: true }));
+    });
+    expect(screen.getByTestId("onboarding-chord")).toHaveTextContent(/Ctrl\s*Shift\s*D/);
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keyup", { code: "KeyD", bubbles: true }));
+    });
+    await waitFor(() => {
+      expect(backend.peek().settings.hotkey).toBe("Ctrl+Shift+D");
+    });
+    expect(monitor).toHaveAttribute("data-edges", "waiting");
+    // Esc gives the recording up, not the guide.
+    await user.click(screen.getByRole("button", { name: "重新录制" }));
+    act(() => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          code: "Escape",
+          key: "Escape",
+          bubbles: true,
+        }),
+      );
+    });
+    expect(screen.getByTestId("onboarding-chord")).toHaveAttribute("data-recording", "false");
+    expect(screen.getByRole("heading", { name: "快捷键", level: 2 })).toBeInTheDocument();
+  });
+
+  it("step 2 names the three things a take is for with their keys, and what two of them need", async () => {
+    const { unmount } = renderApp({
+      path: "/onboarding?step=2",
+      backend: new MockBackend({
+        ...mockOptionsFromQuery(new URLSearchParams("refine=retired&polish=off")),
+        settings: { translate_hotkey: "Ctrl+Alt+T" },
+      }),
+    });
+    const uses = await screen.findByTestId("onboarding-uses");
+    expect(
+      within(uses)
+        .getAllByRole("listitem")
+        .map((li) => li.dataset["mode"]),
+    ).toEqual(["talk", "translate", "ask"]);
+    expect(within(uses).getByText("T")).toBeInTheDocument();
+    expect(uses).toHaveTextContent("翻译和提问需要 AI 服务，可以在下一步配置。");
+    unmount();
+    // With one there is nothing to say.
+    renderApp({ path: "/onboarding?step=2" });
+    expect(await screen.findByTestId("onboarding-uses")).not.toHaveTextContent("需要 AI 服务");
+  });
+
+  it("step 3 says that polishing, translating and asking need the user's own service, and that they can wait", async () => {
+    renderApp({
+      path: "/onboarding?step=3",
+      mock: mockOptionsFromQuery(new URLSearchParams("refine=retired&polish=off")),
+    });
+    const polish = await screen.findByTestId("onboarding-polish");
+    expect(polish).toHaveTextContent("AI 润色、翻译和提问需要你自己的 AI 服务");
+    expect(polish).toHaveTextContent("可以先跳过，听写不受影响");
+  });
+
+  it("step 3's picture follows what is chosen, and each choice names what is good about it", async () => {
+    const user = userEvent.setup();
+    renderApp({ path: "/onboarding?step=3" });
+    const flow = await screen.findByTestId("onboarding-flow");
+    expect(flow).toHaveTextContent("内置服务");
+    expect(flow).toHaveAttribute("data-place", "online");
+    expect(screen.getByRole("radio", { name: /内置服务/ })).toHaveTextContent("无需密钥");
+    await user.click(screen.getByRole("radio", { name: /本地识别/ }));
+    expect(flow).toHaveAttribute("data-place", "here");
+    expect(flow).toHaveTextContent("本机模型");
+    expect(screen.getByRole("radio", { name: /本地识别/ })).toHaveTextContent("可离线使用");
+    await user.click(screen.getByRole("radio", { name: /其他服务商/ }));
+    await user.selectOptions(
+      within(screen.getByTestId("onboarding-provider")).getByLabelText("服务商"),
+      "groq",
+    );
+    expect(flow).toHaveTextContent("Groq");
+    expect(screen.getByRole("radio", { name: /其他服务商/ })).toHaveTextContent("需要 API 密钥");
+  });
+
+  it("step 4 is not called done before something was written, a take given up included", async () => {
+    const user = userEvent.setup();
+    renderApp({ path: "/onboarding?step=4" });
+    await user.click(await screen.findByRole("button", { name: "试说一句" }));
+    await user.click(screen.getByRole("button", { name: "取消" }));
+    expect(screen.queryByTestId("trial-done")).toBeNull();
+    expect(screen.getByRole("button", { name: "完成设置" })).toBeEnabled();
   });
 });
 

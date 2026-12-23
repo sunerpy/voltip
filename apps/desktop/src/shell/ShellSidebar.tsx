@@ -148,8 +148,6 @@ export interface ShellSidebarProps {
   /** Opens the command menu. */
   onSearch: () => void;
   onTheme: (choice: ThemeChoice) => void;
-  /** The setup guide: only 首页 stays live. */
-  onboarding: boolean;
   trafficLights: boolean;
 }
 
@@ -164,7 +162,6 @@ export function ShellSidebar({
   sidebar,
   onSearch,
   onTheme,
-  onboarding,
   trafficLights,
 }: ShellSidebarProps) {
   const i18n = useI18n();
@@ -200,7 +197,7 @@ export function ShellSidebar({
   const update = useUpdateAction();
   // Why no take can be recognised, once the core and the system have said so.
   const { engines } = state;
-  const gate = usePermissionGate(settings.recording.source !== "system", !onboarding);
+  const gate = usePermissionGate(settings.recording.source !== "system");
   const blocked =
     enginesReported(engines) && !engineReady(engines)
       ? t(`engines.issue.${engines.asr_issue ?? "unavailable"}`)
@@ -229,7 +226,6 @@ export function ShellSidebar({
         variant="primary"
         icon="download"
         className="mt-1 self-start"
-        disabled={onboarding}
         data-testid="sidebar-update"
         onClick={() => {
           update.open();
@@ -256,7 +252,6 @@ export function ShellSidebar({
         phonesState(state.devices, state.relay, i18n),
       )}
       activeId={activeId}
-      disabledIds={onboarding ? ALL_NAV_IDS.filter((id) => id !== "home") : []}
       problem={blocked === undefined ? undefined : `${t("home.status.notReady")} · ${blocked}`}
       trafficLights={trafficLights}
       collapsed={collapsed}
@@ -299,7 +294,6 @@ export function ShellSidebar({
         <SidebarUsage
           collapsed={collapsed}
           active={route.name === "usage"}
-          disabled={onboarding}
           onOpen={() => {
             navigate({ name: "usage" });
             setPreview(false);
@@ -314,7 +308,6 @@ export function ShellSidebar({
             label={t("shell.nav.feedback")}
             named={!collapsed}
             opensDialog
-            disabled={onboarding}
             data-testid="sidebar-feedback"
             onClick={() => {
               navigate({ name: "feedback" });
@@ -330,7 +323,6 @@ export function ShellSidebar({
             label={t("shell.nav.settings")}
             named={!collapsed}
             opensDialog
-            disabled={onboarding}
             data-testid="sidebar-settings"
             onClick={() => {
               navigate(SETTINGS_ROUTE);

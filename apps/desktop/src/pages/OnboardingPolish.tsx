@@ -114,6 +114,9 @@ export function OnboardingPolish({
   const { engines, settings } = useUiState();
   const id = polishProvider(polish, picked, engines);
   const running = initialPolish(settings.engines, engines);
+  // The app may bring no service of its own for the text: then the user's key is what it takes, for a
+  // translation and a question too.
+  const own = providerStatus(engines, "builtin")?.llm === undefined;
   return (
     <section
       className="flex flex-col gap-3 border-t border-border pt-4"
@@ -138,7 +141,7 @@ export function OnboardingPolish({
           ? t("onboarding.polish.keeps", {
               provider: t(`engines.provider.${running.provider}`),
             })
-          : t("onboarding.polish.help")}
+          : t(own && !running.on ? "onboarding.polish.ownService" : "onboarding.polish.help")}
       </p>
       {polish.choice === "setup" && id !== undefined && (
         <PolishService id={id} polish={polish} picked={picked} onPolish={onPolish} />

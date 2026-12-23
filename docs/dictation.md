@@ -1563,9 +1563,9 @@ fix 侧在 10.5 分钟那一步之后还有三步：在权限存储里撤销授�
 - Windows：只有麦克风受控，读 CapabilityAccessManager ConsentStore（优先级见 §15.3）；请求打开 `ms-settings:privacy-microphone`（Windows 不向桌面应用弹同意框）。另外两项 `not_applicable`。
 - Linux / 手机：全部 `not_applicable`，请求为 no-op。
 
-判定（`onboarding_gate`，TS `onboardingGate` 逐行镜像）：麦克风只在 `denied` 时阻塞（`not_determined` 时系统会在首次录音时询问）；辅助功能 `denied` / `not_determined` 都阻塞（macOS 不会自己弹）。轮询（`PollPlan::DEFAULT`，TS `PERMISSION_POLL_INTERVAL_MS = 1000` / `PERMISSION_POLL_MAX_ERRORS = 3`）：第 1 步在屏时每秒一读；成功清零计数；连续 3 次失败停止并显示错误横幅；「重新检查」或一次成功的「请求授权」立即再读并恢复轮询；离开该步即停；读数不变时不重绘。界面：两行表格，`denied` / `not_determined` 行有「请求授权」；阻塞集合非空时「继续」禁用，提示先说麦克风再说辅助功能；全 `not_applicable` 时显示「{平台} 上没有需要授权的项目」且可继续；「稍后设置」始终可用。
+判定（`onboarding_gate`，TS `onboardingGate` 逐行镜像）：麦克风只在 `denied` 时阻塞（`not_determined` 时系统会在首次录音时询问）；辅助功能 `denied` / `not_determined` 都阻塞（macOS 不会自己弹）。轮询（`PollPlan::DEFAULT`，TS `PERMISSION_POLL_INTERVAL_MS = 1000` / `PERMISSION_POLL_MAX_ERRORS = 3`）：第 1 步在屏时每秒一读；成功清零计数；连续 3 次失败停止并显示错误横幅；「重新检查」或一次成功的「请求授权」立即再读并恢复轮询；离开该步即停；读数不变时不重绘。界面：每项权限一行（图标、名称与用途、状态），`denied` / `not_determined` 行有「请求授权」；表格下面写明现在能不能开始（「可以开始」/「等待授权」；麦克风尚未询问时说明首次录音时系统会询问）；阻塞集合非空时「继续」禁用，提示先说麦克风再说辅助功能；全 `not_applicable` 时显示「{平台} 上没有需要授权的项目」且可继续；「稍后设置」始终可用。
 
-首页提示（`features/permissions/PermissionNotice.tsx`，2026-09-28）：默认设置开箱即用，首次启动不再自动打开设置向导，向导放在「设置 › 通用与外观」。首页按录音来源提示缺少的权限。只录系统音频时，麦克风权限不计入阻塞集合。挂载时读一次，阻塞集合非空时按同样的节奏每秒再读，授予后提示自行消失；阻塞集合为空时只读这一次（`usePermissionGate`，侧栏品牌图标的圆点也用它，设置向导显示时除外）。缺少麦克风权限时不能听写，由引导卡写明「需要麦克风权限」，「打开系统设置」发出 `permissions_request`，不另出提示条；缺少辅助功能权限时是提示条。「去授权」发出 `permissions_request`，「打开设置向导」进入第 1 步。
+首页提示（`features/permissions/PermissionNotice.tsx`，2026-09-28）：默认设置开箱即用，首次启动不再自动打开设置向导，向导放在「设置 › 通用与外观」。首页按录音来源提示缺少的权限。只录系统音频时，麦克风权限不计入阻塞集合。挂载时读一次，阻塞集合非空时按同样的节奏每秒再读，授予后提示自行消失；阻塞集合为空时只读这一次（`usePermissionGate`，侧栏品牌图标的圆点也用它）。缺少麦克风权限时不能听写，由引导卡写明「需要麦克风权限」，「打开系统设置」发出 `permissions_request`，不另出提示条；缺少辅助功能权限时是提示条。「去授权」发出 `permissions_request`，「打开设置向导」进入第 1 步。
 
 ### 15.2 macOS
 

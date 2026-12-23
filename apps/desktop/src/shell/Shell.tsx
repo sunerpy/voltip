@@ -14,6 +14,7 @@ import {
   isThemeId,
   Lamp,
   type ThemeChoice,
+  ThemeSwitch,
   TitleBar,
   useBackend,
   useI18n,
@@ -40,6 +41,7 @@ import { UpdateBadge } from "../features/update/UpdateEntry";
 import { useUpdateAction } from "../features/update/useUpdateAction";
 import { errorText } from "../features/vocabulary/vocabulary";
 import { pageMeta } from "./page-meta";
+import { GuideBrand, LanguageMenu } from "./GuideBar";
 import { ShellOverlays } from "./ShellOverlays";
 import { RevealSidebarButton, ShellSidebar } from "./ShellSidebar";
 import { narrowWindowWidth, useNarrowWindow, useSidebarLayout } from "./sidebar-layout";
@@ -211,6 +213,8 @@ export function Shell({
   }, [shell, historyCount, backend, t]);
 
   const { open: checkUpdate } = useUpdateAction();
+  // The setup guide has the window to itself: no sidebar, and nothing of it to hide.
+  const onboarding = route.name === "onboarding";
   const { toggleHidden } = sidebar;
   const sidebarHidden = sidebar.layout.hidden;
   const { locale } = i18n;
@@ -281,14 +285,14 @@ export function Shell({
         navigate({ name: "history" });
       } else if (key === "b" && !e.shiftKey) {
         e.preventDefault();
-        sidebar.toggleHidden();
+        if (!onboarding) sidebar.toggleHidden();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
     };
-  }, [shell, navigate, sidebar]);
+  }, [shell, navigate, sidebar, onboarding]);
 
   // The tray's 设置… and 检查更新…, and the result card's 打开历史 (docs/dictation.md §28); the
   // shell has already brought the window up.
@@ -324,7 +328,6 @@ export function Shell({
   );
   useTrayRequests(onTray, traySource);
 
-  const onboarding = route.name === "onboarding";
   // Under a dialog the page beneath keeps its header.
   const home = (isDialogRoute(route) ? background : route).name === "home";
   // A new version is in the sidebar, and here only while that is hidden.
@@ -348,14 +351,13 @@ export function Shell({
 
   return (
     <div className="app-canvas flex h-full min-h-0 text-fg">
-      {!sheet && (
+      {!sheet && !onboarding && (
         <ShellSidebar
           route={route}
           background={background}
           navigate={navigate}
           sidebar={sidebar}
           onSearch={openPalette}
-          onboarding={onboarding}
           trafficLights={chrome.platform === "macos"}
           onTheme={pickTheme}
         />
@@ -382,12 +384,38 @@ export function Shell({
               </Button>
             }
           />
+        ) : onboarding ? (
+          // The guide chooses the models and the microphone itself; what is left of the sidebar is
+          // the mark, the language and the theme.
+          <TitleBar
+            title={meta.title}
+            slim
+            left={<GuideBrand />}
+            trafficLights={chrome.platform === "macos"}
+            platform={chrome.platform}
+            controls={chrome.controls}
+            maximized={chrome.maximized}
+            right={
+              <>
+                <UpdateBadge />
+                <span className="flex items-center gap-1">
+                  <LanguageMenu />
+                  <ThemeSwitch
+                    side="bottom"
+                    align="end"
+                    value={state.settings.follow_system_theme ? "system" : state.settings.theme}
+                    onChange={pickTheme}
+                  />
+                </span>
+              </>
+            }
+          />
         ) : (
           <TitleBar
             title={meta.title}
             slim={home}
             subtitle={
-              home || onboarding ? undefined : (
+              home ? undefined : (
                 // The speech model (with its lamp) and the microphone, each a menu that switches it.
                 <span className="mono flex min-w-0 items-center gap-1.5 text-caption">
                   <SpeechModelMenu data-testid="title-bar-speech" />
@@ -396,7 +424,7 @@ export function Shell({
                 </span>
               )
             }
-            subtitleLabel={home || onboarding ? undefined : t("ui.titleBar.readout")}
+            subtitleLabel={home ? undefined : t("ui.titleBar.readout")}
             left={
               sidebar.layout.hidden ? <RevealSidebarButton onReveal={sidebar.reveal} /> : undefined
             }
@@ -407,8 +435,7 @@ export function Shell({
             controls={chrome.controls}
             maximized={chrome.maximized}
             right={
-              // The setup guide chooses all of these itself.
-              home || onboarding ? (
+              home ? (
                 updateBadge
               ) : (
                 <>

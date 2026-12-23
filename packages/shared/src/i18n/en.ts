@@ -2911,7 +2911,9 @@ export const en: Messages = {
       engine: "Speech model",
       trial: "Try it",
     },
+    guide: "Setup guide",
     stepsLabel: "Steps",
+    stepOf: "Step {n} of {total}",
     finished: "Setup guide complete",
     platformUnknown: "unknown platform",
     title: {
@@ -2923,16 +2925,21 @@ export const en: Messages = {
     lede: {
       permissions:
         "Voltip asks only for the permissions it needs and shows their actual state in the system.",
-      hotkey: "Check that Voltip receives the key that starts a take.",
+      hotkey: "Check that Voltip receives the key that starts a take, or choose another one here.",
       engine:
         "Choose speech recognition first; each choice says where the recording goes. Set up AI polish now, or turn it on later.",
       trial: {
-        hold: "Put the cursor in the box below, hold the shortcut, say a short sentence, then release.",
+        hold: "Put the cursor in the box, hold the shortcut, say a short sentence, then release.",
         toggle:
-          "Put the cursor in the box below, press the shortcut, say a short sentence, then press it again.",
+          "Put the cursor in the box, press the shortcut, say a short sentence, then press it again.",
         hold_or_toggle:
-          "Put the cursor in the box below, hold the shortcut, say a short sentence, then release; or press it once to start and again to stop.",
+          "Put the cursor in the box, hold the shortcut, say a short sentence, then release; or press it once to start and again to stop.",
       },
+    },
+    scene: {
+      label: "Illustration: you talk to the microphone, and the text is written at your cursor.",
+      title: "Work plan",
+      line: "Monday: the new sign-in page is done.",
     },
     permission: {
       recheck: "Check again",
@@ -2941,6 +2948,16 @@ export const en: Messages = {
       readErrorTitle: "Could not read the permission state",
       readError:
         "The system query failed: {message}. Once it is fixed, “Check again” resumes the checks every second.",
+      summary: {
+        reading: "Reading the permission state…",
+        ready: "Ready to start",
+        readyBody: "Every permission needed is granted. Continue to the shortcut.",
+        waiting: "Waiting for permission",
+        waitingBody:
+          "This updates by itself once you allow it in the prompt or the system settings.",
+        later: "You can continue",
+        laterBody: "The system asks about the microphone at the first recording.",
+      },
       nothingToGrant: "Nothing to grant on {platform}; continue.",
       request: "Request access",
       table: "System permissions",
@@ -2972,11 +2989,13 @@ export const en: Messages = {
     hotkey: {
       registered: "The shortcut is active in the system.",
       pending: "Setting up the shortcut…",
-      triggerNote:
-        "How a press starts and ends a dictation; the lit one is the current setting, which you can change later under Settings › Speaking.",
       inForce: "Shortcut in use",
       otherKeys: "Also works:",
+      keys: "Keys",
       triggerModes: "Recording mode",
+      uses: "Three uses",
+      usesNeedService:
+        "Translating and asking need an AI service, which you can set up in the next step.",
       edgeTitle: "Test the shortcut",
       edgePassed: "Detected. The shortcut works",
       edge: {
@@ -3002,6 +3021,27 @@ export const en: Messages = {
       providerSubtitle:
         "The recording goes to the provider you choose: OpenAI, Groq, SiliconFlow or any OpenAI-compatible endpoint",
       recommended: "Recommended",
+      traits: {
+        ready: "Works right away",
+        online: "Needs a connection",
+        offline: "Works offline",
+        noKey: "No key needed",
+        ownKey: "Needs an API key",
+        models: "Many models",
+      },
+      flow: {
+        label: "Where the recording and the text go",
+        voice: "Recording",
+        voiceNote: "From this computer’s microphone",
+        recognize: "Speech recognition",
+        local: "Local model",
+        polish: "AI polish",
+        polishOff: "Off: the recognised text is inserted as it is",
+        write: "Text",
+        writeNote: "At your cursor",
+        here: "Here",
+        online: "Online",
+      },
       providerLabel: "Provider",
       modelLabel: "Model",
       key: "API key",
@@ -3021,6 +3061,8 @@ export const en: Messages = {
     polish: {
       title: "AI polish (optional)",
       help: "Fixes punctuation, typos and filler words after each dictation. Without it, dictation inserts the text as recognised.",
+      ownService:
+        "Fixes punctuation, typos and filler words after each dictation. AI polish, translation and questions need an AI service of your own, such as a Groq or DeepSeek API key, or a model service on this computer. You can skip it: dictation still works and inserts the text as recognised.",
       skip: "Skip for now",
       setup: "Set up AI polish",
       keeps: "Keeps the current setting: polished by {provider}.",
@@ -3044,9 +3086,10 @@ export const en: Messages = {
       label: "Try it here",
       idle: "Ready",
       placeholder: {
-        hold: "Hold {hotkey}, or press the button below, and say: {sentence}",
-        toggle: "Press {hotkey}, or the button below, and say: {sentence}",
-        hold_or_toggle: "Hold or press {hotkey}, or press the button below, and say: {sentence}",
+        hold: "Hold {hotkey}, or press the microphone button, and say: {sentence}",
+        toggle: "Press {hotkey}, or the microphone button, and say: {sentence}",
+        hold_or_toggle:
+          "Hold or press {hotkey}, or press the microphone button, and say: {sentence}",
       },
       sentence: "Merge the fix for issue 128 into main at three this afternoon",
       heard:
@@ -3057,6 +3100,8 @@ export const en: Messages = {
         "Transcription {model} · {provider}{refine}; the result appears in the box above and is inserted at the cursor.",
       pendingRefine: " · polish {model}",
       pendingNoRefine: " · no polish",
+      done: "Setup complete",
+      doneBody: "Put the cursor in any app’s text field to use it. {how}.",
       stop: "Stop",
       processing: "Processing…",
       again: "Say another",
@@ -3069,6 +3114,7 @@ export const en: Messages = {
       saveContinue: "Save and continue",
       continue: "Continue",
       finish: "Finish setup",
+      home: "Go to Home",
     },
   },
   switchers: {
