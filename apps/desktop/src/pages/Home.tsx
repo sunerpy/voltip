@@ -275,7 +275,7 @@ export function Home() {
       />
       {/* Side by side, the two columns end on one line, whichever has more, and no higher than the
           window. */}
-      <div className="grid grid-cols-1 gap-4 @min-[60rem]:flex-1 @min-[60rem]:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-4 @min-[60rem]:flex-1 @min-[60rem]:grid-cols-[minmax(0,1.72fr)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-4">
           {/* docs/dictation.md §26: the recordings no text came from, for 重新识别 in place. */}
           <HomeRecordings />

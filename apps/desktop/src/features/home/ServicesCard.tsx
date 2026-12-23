@@ -159,7 +159,7 @@ function PolishRow() {
             <PresetMenu
               data-testid="home-preset"
               title={on ? undefined : t("home.engine.refineOff")}
-              triggerClassName="inline-flex h-[1.9em] max-w-full items-center gap-1 rounded-tag bg-fn-polish-soft px-2 text-aux font-medium text-fn-polish-text transition-opacity hover:opacity-80"
+              triggerClassName="inline-flex h-[1.9em] max-w-full items-center gap-1 rounded-tag bg-fn-polish-soft px-1.5 text-aux font-medium text-fn-polish-text transition-opacity hover:opacity-80"
               trigger={
                 <>
                   <span
