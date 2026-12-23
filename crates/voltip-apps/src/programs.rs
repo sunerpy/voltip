@@ -146,15 +146,17 @@ fn is_above(launcher: &str, program: &str) -> bool {
 /// version resource. `None` when no entry stands for the program, or entries with different names.
 ///
 /// The entry is one that starts this very file; else one that starts it in another version, which an
-/// update leaves in the folder beside; else a launcher: a program of the same file name and the same
-/// company in a folder above. The company and the product alone are no evidence, and a launcher with
+/// update leaves in the folder beside, when its name has no number in it; else a launcher: a program
+/// of the same file name and the same company in a folder above. The company and the product alone are no evidence, and a launcher with
 /// a name of its own is not recognised: every program of Office has them in common.
 pub fn start_menu_name<'a>(entries: impl Iterator<Item = &'a Entry> + Clone, file: &str, company: &dyn Fn(&str) -> Option<String>) -> Option<String> {
     let path = lower(file);
     let version = place(&path);
     let company = |file: &str| company(file).map(|company| company.trim().to_lowercase()).filter(|company| !company.is_empty());
     let launches = |entry: &Entry| is_above(&lower(&entry.file), &path) && company(&entry.file).is_some_and(|its| company(file) == Some(its));
-    let evidence: [&dyn Fn(&Entry) -> bool; 3] = [&|entry| lower(&entry.file) == path, &|entry| place(&lower(&entry.file)) == version, &launches];
+    // A number in the name may be that of the version the entry is for.
+    let another_version = |entry: &Entry| place(&lower(&entry.file)) == version && !entry.name.contains(|c: char| c.is_ascii_digit());
+    let evidence: [&dyn Fn(&Entry) -> bool; 3] = [&|entry| lower(&entry.file) == path, &another_version, &launches];
     for is_the_program in evidence {
         let mut names = entries.clone().filter(|entry| entry.stands_for_program() && is_the_program(entry)).map(|entry| entry.name.trim());
         if let Some(name) = names.next() {
@@ -405,6 +407,11 @@ mod tests {
         let both = [named_after("tool-1.2.3"), named_after("tool-1.2.4")];
         assert_eq!(named(&both, r"D:\tools\tool-1.2.4\tool.exe").as_deref(), Some("tool-1.2.4"), "its own entry comes first");
         assert_eq!(named(&both, r"D:\tools\tool-1.2.5\tool.exe"), None);
+        // A name with a number in it may be the other version's.
+        let former = [entry("Tool 1.2.3", r"D:\tools\tool-1.2.3\tool.exe", ""), entry("Python 3.12 (64-bit)", r"D:\py\3.12.1\python.exe", "")];
+        assert_eq!(named(&former, r"D:\tools\tool-1.2.4\tool.exe"), None);
+        assert_eq!(named(&former, r"D:\py\3.13.0\python.exe"), None);
+        assert_eq!(named(&former, r"D:\py\3.12.1\python.exe").as_deref(), Some("Python 3.12 (64-bit)"), "its own entry");
         // Versions that are installed side by side are programs of their own, and so are computers.
         assert_eq!(named(&[named_after("Tool 4.1")], r"D:\tools\Tool 4.2\tool.exe"), None);
         assert_eq!(named(&[entry("Tool", r"\\192.168.1.10\share\tool.exe", "")], r"\\192.168.1.11\share\tool.exe"), None);
