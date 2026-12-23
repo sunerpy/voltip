@@ -116,7 +116,7 @@ Tauri command 名与参数（`invoke(name, args)`），返回值 JSON：
 | `scenes_reorder` | `{ ids: string[] }`（现有 id 的一个排列） | `null` |
 | `settings_set_context_sharing` | `{ appName: boolean, windowTitle: boolean }` | `null`（持久化 `Settings.context_sharing` 并回发 `settings`） |
 | `recent_apps` | — | `AppRef[]`（查询，`Backend.recentApps()`：历史里最近出现的应用，最新在前，按 id 去重，≤ 20；读历史库） |
-| `app_icons` | `{ ids: string[] }`（最多 100 个） | `Record<string, string>`（查询，`Backend.appIcons(ids)`：历史里出现过、而且有图标的应用，值是 PNG 或 SVG 的 data URL，只放进 `<img>`；最多等 1.5 秒；只有桌面有，docs/dictation.md §18.12） |
+| `app_icons` | `{ ids: string[] }`（最多 100 个） | `Record<string, string \| null>`（查询，`Backend.appIcons(ids)`：历史里出现过、而且有图标的应用，值是 PNG 或 SVG 的 data URL，只放进 `<img>`；`null` 表示系统还没有答复，`AppIconStore` 会接着问；本机一个图标都没有时最多等 1.5 秒；只有桌面有，docs/dictation.md §18.12） |
 | `history_query` | `{ sinceMs?, starred, failed, kind?, query, offset, limit }`（`limit` 1–200） | `HistoryPage` `{ entries, matching, total }`（查询，`Backend.historyQuery()`，docs/dictation.md §4.4） |
 | `history_entry` | `{ id }` | `HistoryEntry \| null`（查询，`Backend.historyEntry()`） |
 | `history_stats` | `{ boundaries: number[] }`（递增的本地零点，2–43 个） | `HistoryStats` `{ buckets, total }`（查询，`Backend.historyStats()`，docs/dictation.md §4.5） |

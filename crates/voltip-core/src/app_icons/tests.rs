@@ -44,11 +44,22 @@ impl Desk {
         self.store.push(HistoryEntry { app: Some(AppRef { id: app.into(), name: app.into() }), ..entry }, MAX_ENTRIES).unwrap();
     }
 
+    /// What the interface has in the end: it asks again for the icons still on their way.
     fn ask(&self, ids: &[&str]) -> BTreeMap<String, String> {
-        self.ask_within(ids, LONG)
+        let started = Instant::now();
+        let mut icons = BTreeMap::new();
+        let mut ids: Vec<String> = ids.iter().map(|id| (*id).to_owned()).collect();
+        while !ids.is_empty() {
+            assert!(started.elapsed() < LONG, "still on their way: {ids:?}");
+            let answer = self.icons.query_within(&self.history, &ids, LONG).unwrap();
+            ids = answer.iter().filter(|(_, icon)| icon.is_none()).map(|(id, _)| id.clone()).collect();
+            icons.extend(answer.into_iter().filter_map(|(id, icon)| Some((id, icon?))));
+        }
+        icons
     }
 
-    fn ask_within(&self, ids: &[&str], wait: Duration) -> BTreeMap<String, String> {
+    /// One answer.
+    fn ask_within(&self, ids: &[&str], wait: Duration) -> BTreeMap<String, Option<String>> {
         let ids: Vec<String> = ids.iter().map(|id| (*id).to_owned()).collect();
         self.icons.query_within(&self.history, &ids, wait).unwrap()
     }
@@ -233,7 +244,7 @@ impl AppIconSource for Namesake {
 fn an_icon_found_by_the_id_alone_gives_way_to_the_one_of_the_application_in_front() {
     let desk = desk(&["launcher"]);
     let source = Arc::new(Namesake::default());
-    let ask = |icons: &AppIcons| icons.query_within(&desk.history, &["launcher".to_owned()], LONG).unwrap()["launcher"].clone();
+    let ask = |icons: &AppIcons| icons.query_within(&desk.history, &["launcher".to_owned()], LONG).unwrap()["launcher"].clone().unwrap();
     let start = || {
         let icons = AppIcons::new(desk.dir.path(), source.clone());
         icons.set_keeping(true);
@@ -262,14 +273,14 @@ fn a_late_answer_by_the_id_does_not_replace_the_icon_of_the_application_in_front
     let icons = AppIcons::new(desk.dir.path(), source.clone());
     icons.set_keeping(true);
     let ask = |wait| icons.query_within(&desk.history, &["launcher".to_owned()], wait).unwrap();
-    assert!(ask(Duration::ZERO).is_empty());
+    assert_eq!(ask(Duration::ZERO), BTreeMap::from([("launcher".to_owned(), None)]), "on its way");
     until(|| source.asked.lock().len() == 1, "the system was not asked by the id");
     icons.capture("launcher", Some(5));
     until(|| desk.files().len() == 1, "the application's icon is not there");
     *source.held.lock() = false;
     source.let_go.notify_all();
     until(|| icons.shared.state.lock().workers == 0, "still on its way");
-    assert_eq!(ask(LONG)["launcher"], url(&png_icon(RED)));
+    assert_eq!(ask(LONG)["launcher"], Some(url(&png_icon(RED))));
 }
 
 #[test]
@@ -347,7 +358,7 @@ fn a_query_answers_for_a_hundred_applications_at_most() {
         desk.source.set(id, png_icon(RED));
     }
     let answer = desk.icons.query_within(&desk.history, &ids, LONG).unwrap();
-    assert_eq!(answer.len(), MAX_QUERY_IDS);
+    assert_eq!(answer.values().flatten().count(), MAX_QUERY_IDS);
     assert!(!answer.contains_key("app100"));
     assert_eq!(desk.source.asked().len(), MAX_QUERY_IDS);
 }
@@ -363,7 +374,7 @@ fn a_system_that_does_not_answer_holds_a_query_up_to_its_bound_only() {
     let bound = Duration::from_millis(200);
     for _ in 0..2 {
         let started = Instant::now();
-        assert_eq!(desk.ask_within(&["code", "slack"], bound).into_keys().collect::<Vec<_>>(), ["slack"], "what is known is not lost");
+        assert_eq!(desk.ask_within(&["code"], bound), BTreeMap::from([("code".to_owned(), None)]), "to be asked for again");
         assert!(started.elapsed() >= bound, "the one on its way is waited for");
         assert!(started.elapsed() < bound + Duration::from_secs(5));
     }
@@ -371,7 +382,27 @@ fn a_system_that_does_not_answer_holds_a_query_up_to_its_bound_only() {
     desk.source.release();
     // The system answered after the query gave up: the next one has the icon.
     desk.until_settled();
-    assert_eq!(desk.ask_within(&["code", "slack"], Duration::ZERO).len(), 2);
+    assert_eq!(desk.ask_within(&["code", "slack"], Duration::ZERO).into_values().flatten().count(), 2);
+}
+
+/// One application whose icon the system was slow to find, or that had none, kept every icon on
+/// the disk from the screen for up to a second and a half at each start.
+#[test]
+fn regression_a_kept_icon_does_not_wait_for_one_on_its_way() {
+    let desk = desk(&["code", "slack"]);
+    desk.source.set("slack", png_icon(BLUE));
+    desk.icons.capture("slack", Some(1));
+    desk.until_settled();
+    desk.source.hold();
+    let started = Instant::now();
+    let answer = desk.ask_within(&["code", "slack"], LONG);
+    let waited = started.elapsed();
+    desk.source.release();
+    assert!(waited < Duration::from_secs(5), "the kept icon came after {waited:?}");
+    assert_eq!(answer, BTreeMap::from([("code".to_owned(), None), ("slack".to_owned(), Some(url(&png_icon(BLUE))))]));
+    // The one without an icon is left out once the system has said so.
+    desk.until_settled();
+    assert_eq!(desk.ask_within(&["code", "slack"], LONG).into_keys().collect::<Vec<_>>(), ["slack"]);
 }
 
 #[test]
@@ -384,7 +415,8 @@ fn calls_that_never_return_take_four_threads_and_no_more() {
     }
     desk.until_asked(MAX_WORKERS);
     let started = Instant::now();
-    assert!(desk.ask_within(&["stuck0", "stuck6"], Duration::from_millis(100)).is_empty());
+    let answer = desk.ask_within(&["stuck0", "stuck6"], Duration::from_millis(100));
+    assert_eq!(answer, BTreeMap::from([("stuck0".to_owned(), None), ("stuck6".to_owned(), None)]));
     assert!(started.elapsed() < Duration::from_secs(5));
     assert_eq!(desk.source.asked().len(), MAX_WORKERS);
     assert_eq!(desk.icons.shared.state.lock().workers, MAX_WORKERS);

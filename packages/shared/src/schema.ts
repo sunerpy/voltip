@@ -1684,10 +1684,14 @@ export type AppRef = z.infer<typeof appRefSchema>;
  *  ones after them are left out. */
 export const MAX_APP_ICON_IDS = 100;
 /** `app_icons` (docs/dictation.md §18.12): the icon of each application that has one, by its id,
- *  as a data URL for an `<img>`: a PNG or an SVG, never anything a page would fetch or run. */
+ *  as a data URL for an `<img>`: a PNG or an SVG, never anything a page would fetch or run. `null`:
+ *  the system has not answered for it yet, and a later question gets the icon. */
 export const appIconsSchema = z.record(
   z.string(),
-  z.string().regex(/^data:image\/(?:png|svg\+xml);base64,/),
+  z
+    .string()
+    .regex(/^data:image\/(?:png|svg\+xml);base64,/)
+    .nullable(),
 );
 export type AppIcons = z.infer<typeof appIconsSchema>;
 

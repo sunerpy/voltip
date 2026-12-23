@@ -19,9 +19,14 @@ export interface AppIcon {
   dark: boolean;
 }
 
+/** How many questions follow up on icons that were still on their way before their letters stay
+ *  until the history changes: each waits up to a second and a half, so this is half a minute. */
+const MAX_FOLLOW_UPS = 20;
+
 /** The icons of the applications the history names (docs/dictation.md §18.12), as far as the
  *  window knows them. What is drawn at one moment goes out as one question; an application is asked
- *  about once, and one without an icon again after the history changed. */
+ *  about once, again while its icon is on its way, and one without an icon after the history
+ *  changed. */
 export class AppIconStore {
   private readonly backend: Pick<Backend, "appIcons">;
   private readonly icons = new Map<string, AppIcon>();
@@ -31,6 +36,8 @@ export class AppIconStore {
   private readonly asked = new Set<string>();
   /** The ones for the next question. */
   private readonly waiting = new Set<string>();
+  /** The questions about icons on their way since the history last changed. */
+  private followUps = 0;
   /** Ends when the history is cleared: an answer to a question from before is dropped. */
   private epoch = 0;
 
@@ -63,6 +70,7 @@ export class AppIconStore {
       for (const id of known) this.tell(id);
     }
     this.asked.clear();
+    this.followUps = 0;
     for (const id of this.watchers.keys()) this.want(id);
   }
 
@@ -84,12 +92,16 @@ export class AppIconStore {
   private async ask(ids: string[]): Promise<void> {
     const { epoch } = this;
     let answer: [string, AppIcon][];
+    let late: string[];
     try {
-      const icons = await this.backend.appIcons(ids);
+      const icons = Object.entries(await this.backend.appIcons(ids));
+      late = icons.flatMap(([id, src]) => (src === null ? [id] : []));
       answer = await Promise.all(
-        Object.entries(icons).map(async ([id, src]): Promise<[string, AppIcon]> => {
-          return [id, { src, dark: await isDarkImage(src) }];
-        }),
+        icons.flatMap(([id, src]) =>
+          src === null
+            ? []
+            : [isDarkImage(src).then((dark): [string, AppIcon] => [id, { src, dark }])],
+        ),
       );
     } catch {
       // The letters stay.
@@ -99,6 +111,12 @@ export class AppIconStore {
     for (const [id, icon] of answer) {
       this.icons.set(id, icon);
       this.tell(id);
+    }
+    if (late.length === 0 || this.followUps >= MAX_FOLLOW_UPS) return;
+    this.followUps += 1;
+    for (const id of late) {
+      this.asked.delete(id);
+      if (this.watchers.has(id)) this.want(id);
     }
   }
 

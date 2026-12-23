@@ -2120,7 +2120,9 @@ describe("history queries (docs/dictation.md section 4.4)", () => {
     expect(historyEntrySchema.nullable().parse(fixture.missing)).toBeNull();
     // docs/dictation.md §18.12: an icon per application that has one, as an address for an <img>.
     const icons = appIconsSchema.parse(fixture.app_icons);
-    expect(Object.keys(icons)).toEqual(["code", "org.mozilla.firefox"]);
+    expect(Object.keys(icons)).toEqual(["code", "org.mozilla.firefox", "slack"]);
+    // The system has not answered for the third one yet.
+    expect(icons["slack"]).toBeNull();
     const stats = historyStatsSchema.parse(fixture.stats);
     expect(stats.buckets.map((b) => b.count)).toEqual([0, 2]);
     expect(stats.total).toEqual({

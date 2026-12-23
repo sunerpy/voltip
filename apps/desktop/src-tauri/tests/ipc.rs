@@ -2491,7 +2491,10 @@ fn an_application_without_an_icon_is_left_out() {
             wait_state(webview, |s| matches!(s.dictation.phase, DictationPhase::Listening { ready: true, .. }));
             assert_eq!(invoke(webview, "dictation_stop", json!({})), Ok(Value::Null));
             wait_state(webview, |s| s.history_recent.len() == 1);
-            assert_eq!(invoke(webview, "app_icons", json!({ "ids": ["dev.voltip.no-such-app"] })), Ok(json!({})));
+            let ask = || invoke(webview, "app_icons", json!({ "ids": ["dev.voltip.no-such-app"] })).unwrap();
+            // `null` until this computer has answered.
+            let answer = wait_for(|| Some(ask()).filter(|answer| *answer != json!({ "dev.voltip.no-such-app": null })));
+            assert_eq!(answer, json!({}));
         },
     );
 }

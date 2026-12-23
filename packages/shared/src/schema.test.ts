@@ -1214,9 +1214,11 @@ describe("scenes and context (docs/dictation.md section 18)", () => {
       "data:text/html;base64,PGI+",
       "data:image/svg+xml,<svg/>",
       ` ${png}`,
-      null,
+      0,
     ])
       expect(appIconsSchema.safeParse({ code: bad }).success).toBe(false);
+    // On its way: the system has not answered for it yet.
+    expect(appIconsSchema.parse({ code: null })).toEqual({ code: null });
   });
 });
 

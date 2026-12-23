@@ -713,7 +713,7 @@ pub struct HistoryEntry {
 | `history_stats` | `boundaries: number[]`（严格递增，2–43 个） | `{ buckets, total }`（§4.5） |
 | `history_hits` | — | `{ dictionary: { id: n }, rules: { id: n } }`：全部历史里每个词典条目与规则的触发次数（§16.3） |
 | `recent_apps` | — | 历史里出现过的应用（§18.6），同样读库 |
-| `app_icons` | `ids: string[]`（只答前 100 个） | `{ 应用 id: 图标的 data URL }`，没有图标的 id 不在里面（§18.12）；手机没有这个命令 |
+| `app_icons` | `ids: string[]`（只答前 100 个） | `{ 应用 id: 图标的 data URL }`，系统还没有答复的是 `null`，没有图标的 id 不在里面（§18.12）；手机没有这个命令 |
 
 - **筛选**：`sinceMs`（页面按本地时间算好的零点）、收藏、失败（留在剪贴板或失败，即 `outcome` 不是 `inserted`；提问只显示过的回答不算，§39.3）、用途（`kind`，一种 `TakeKind`；页面提供「翻译」和「提问」）都用 SQL 过滤，给出几个就同时满足。桌面历史页把它们分成两项：时间范围，以及显示全部、已收藏、未写入、翻译还是提问；手机仍是一项。
 - **搜索**：关键词去掉首尾空白、转小写后，在 `search` 列里做子串匹配。`search` 列在写入时拼成：内置场景的中英文名、`text`、`raw_text`、两个模型、应用名和 id、场景名、编辑指令、选区、处理后文本（§22.4，保存结果时重算），各自 `to_lowercase` 后以 U+001F 分隔，所以一次匹配不会跨两个字段。
@@ -2127,17 +2127,17 @@ Rust：`scenes` 单测（校验与规范形式、上限、应用 id 规范化、
 **查询** `app_icons { ids }`（`Bridge::app_icons`，在 `spawn_blocking` 里执行）
 
 - 只回答历史里出现过的应用（`HistoryReader::known_apps`），其余 id 既不回答也不向系统询问，所以网页层不能用它探测这台电脑装了哪些程序。
-- 一次最多 100 个 id（`MAX_QUERY_IDS`），超出的不答；最多等系统 1.5 秒（`QUERY_WAIT`），到时还没有的留给下一次查询。
+- 一次最多 100 个 id（`MAX_QUERY_IDS`），超出的不答。本机已有图标的立即答复，不等其余的；一个都没有时最多等系统 1.5 秒（`QUERY_WAIT`）。系统还没有答复的，值是 `null`，由界面再问；系统说没有图标的不在答复里。
 - 答复是 `data:image/png;base64,…` 或 `data:image/svg+xml;base64,…`。界面只把它放进 `<img>`，SVG 不进入页面的 DOM，其中的脚本和外部引用都不生效；CSP 的 `img-src 'self' data:` 不用改。
 
 **界面**（`apps/desktop/src/features/apps/`）
 
-- `AppIconsProvider` 包着主窗口的页面，页面之间共用取到的图标。同一刻出现在屏幕上的应用合成一次查询；没有图标的应用在历史变化后再问一次；历史清空后忘掉全部图标。单独的设置窗口和悬浮窗外面没有它，不会查询。
+- `AppIconsProvider` 包着主窗口的页面，页面之间共用取到的图标。同一刻出现在屏幕上的应用合成一次查询；答复是 `null` 而且还在屏幕上的接着问，历史每次变化后最多接着问 20 次（约半分钟）；没有图标的应用在历史变化后再问一次；历史清空后忘掉全部图标。单独的设置窗口和悬浮窗外面没有它，不会查询。
 - `AppTile` 画图标或首字母，两者占同样的位置和圆角，图标到达时行高和列宽不变。图标加载失败时换回首字母。它是装饰（`aria-hidden`），旁边总有应用名。
 - 深色主题下看不清的黑色图标（`isDarkImage`：缩到 24 × 24 后，亮的部分不到一成）垫一层与正文颜色相同的浅底，其他图标不加底。每个图标有一圈很细的描边，白色图标在浅色主题下也看得清。
 - `MockBackend`：`appIcons` 选项与 `setAppIcons()`，示例图标在 `packages/shared/src/fixtures/app-icons.ts`，含一个纯黑和一个纯白的透明底图标。
 
-**门禁**：`app_icons/tests.rs`（格式与大小、每次运行只问一次、只答历史里的应用、等待上限、线程上限、清空与关闭后丢弃迟到的结果、启动清理、按 id 找到的图标让位给前台应用自己的图标）、`tests/app_icons.rs`（经 runtime：系统一直不答时听写、历史、关闭和下一次查询都按时完成）、桌面 `tests/ipc.rs`、`tests/app_lookup.rs`（临时目录里的桌面文件给出图标和名称）、`crates/voltip-apps` 的单测和三个系统的真实测试（`tests/apps_{windows,macos,linux}.rs`，`#[ignore]`，由 CI 运行）、`apps/desktop/src/features/apps/*.test.ts(x)`。
+**门禁**：`app_icons/tests.rs`（格式与大小、每次运行只问一次、只答历史里的应用、已有的图标不等还没答复的、等待上限、线程上限、清空与关闭后丢弃迟到的结果、启动清理、按 id 找到的图标让位给前台应用自己的图标）、`tests/app_icons.rs`（经 runtime：系统一直不答时听写、历史、关闭和下一次查询都按时完成）、桌面 `tests/ipc.rs`、`tests/app_lookup.rs`（临时目录里的桌面文件给出图标和名称）、`crates/voltip-apps` 的单测和三个系统的真实测试（`tests/apps_{windows,macos,linux}.rs`，`#[ignore]`，由 CI 运行）、`apps/desktop/src/features/apps/*.test.ts(x)`。
 
 ## 19. 语音编辑选中文本（2026-09-26）
 

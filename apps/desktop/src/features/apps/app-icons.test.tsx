@@ -223,6 +223,52 @@ describe("AppIconStore", () => {
     expect(open.at(-1)?.ids).toEqual(["slack"]);
   });
 
+  it("regression: an icon that comes later than one answer waits is shown without a change of the history", async () => {
+    const { store, open } = questions();
+    const changed = vi.fn();
+    store.watch("code", () => undefined);
+    store.watch("slack", changed);
+    store.watch("word", () => undefined);
+    const leave = store.watch("gone", () => undefined);
+    await flushPromises();
+    // The one that is there is drawn at once, and only the ones on their way are asked for again.
+    open[0]?.answer({ code: CODE, slack: null, gone: null });
+    leave();
+    await flushPromises();
+    expect(store.icon("code")).toEqual({ src: CODE, dark: false });
+    expect(store.icon("slack")).toBeUndefined();
+    expect(open.map((q) => q.ids)).toEqual([["code", "slack", "word", "gone"], ["slack"]]);
+    open[1]?.answer({ slack: null });
+    await flushPromises();
+    open[2]?.answer({ slack: TERMINAL });
+    await flushPromises();
+    expect(store.icon("slack")).toEqual({ src: TERMINAL, dark: true });
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(open).toHaveLength(3);
+    // The one that left the screen before its answer is asked about when it is back.
+    store.watch("gone", () => undefined);
+    await flushPromises();
+    expect(open[3]?.ids).toEqual(["gone"]);
+  });
+
+  it("an application the system never answers for is not asked about for ever", async () => {
+    const { store, open } = questions();
+    store.watch("code", () => undefined);
+    await flushPromises();
+    for (let at = 0; at < open.length; at += 1) {
+      open[at]?.answer({ code: null });
+      await flushPromises();
+    }
+    expect(open).toHaveLength(21);
+    // The next change of the history is a new chance.
+    store.historyChanged(false);
+    await flushPromises();
+    expect(open).toHaveLength(22);
+    open[21]?.answer({ code: null });
+    await flushPromises();
+    expect(open).toHaveLength(23);
+  });
+
   it("forgets the icons with a cleared history, also the ones on their way", async () => {
     const { store, open } = questions();
     const changed = vi.fn();

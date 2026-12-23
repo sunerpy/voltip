@@ -35,7 +35,7 @@ pub use store::APP_ICONS_DIR;
 
 /// The most applications one query answers for; the ones after them are left out.
 pub const MAX_QUERY_IDS: usize = 100;
-/// The longest a query waits for the system. What is still on its way then is in the next answer.
+/// The longest a query waits for the system. What is still on its way then is in a later answer.
 pub const QUERY_WAIT: Duration = Duration::from_millis(1_500);
 /// An icon this old is asked for again when its application is next in front: applications change
 /// theirs with an update.
@@ -232,13 +232,15 @@ impl AppIcons {
     }
 
     /// The icons of `ids` as data URLs, for the ones `history` names an entry of and an icon is
-    /// known for: at most [`MAX_QUERY_IDS`] of them, within [`QUERY_WAIT`]. An application nothing
-    /// is kept for is looked up by its id, once per run. Blocks: never call it from async code.
-    pub fn query(&self, history: &HistoryReader, ids: &[String]) -> Result<BTreeMap<String, String>, CoreError> {
+    /// known for: at most [`MAX_QUERY_IDS`] of them. An application nothing is kept for is looked up
+    /// by its id, once per run; `None` while that is under way, for the caller to ask again. With an
+    /// icon to answer it answers at once, else within [`QUERY_WAIT`]. Blocks: never call it from
+    /// async code.
+    pub fn query(&self, history: &HistoryReader, ids: &[String]) -> Result<BTreeMap<String, Option<String>>, CoreError> {
         self.query_within(history, ids, QUERY_WAIT)
     }
 
-    fn query_within(&self, history: &HistoryReader, ids: &[String], wait: Duration) -> Result<BTreeMap<String, String>, CoreError> {
+    fn query_within(&self, history: &HistoryReader, ids: &[String], wait: Duration) -> Result<BTreeMap<String, Option<String>>, CoreError> {
         let deadline = Instant::now() + wait;
         // Read before the history is: a clear in between makes this an order of the epoch before.
         let epoch = self.shared.state.lock().epoch;
@@ -248,7 +250,7 @@ impl AppIcons {
         for app_id in history.known_apps(&asked)? {
             match self.shared.store.read(&app_id) {
                 Some(icon) => {
-                    icons.insert(app_id, image::data_url(&icon));
+                    icons.insert(app_id, Some(image::data_url(&icon)));
                 }
                 None => missing.push(app_id),
             }
@@ -259,17 +261,21 @@ impl AppIcons {
         if !self.look_up(epoch, &missing) {
             return Ok(icons);
         }
-        {
+        let on_their_way: HashSet<String> = {
             let mut state = self.shared.state.lock();
-            while state.epoch == epoch && missing.iter().any(|id| state.pending.contains_key(id)) {
+            let pending = |state: &State| state.epoch == epoch && missing.iter().any(|id| state.pending.contains_key(id));
+            while icons.is_empty() && pending(&state) {
                 if self.shared.settled.wait_until(&mut state, deadline).timed_out() {
                     break;
                 }
             }
-        }
+            if pending(&state) { missing.iter().filter(|id| state.pending.contains_key(*id)).cloned().collect() } else { HashSet::new() }
+        };
         for app_id in missing {
             if let Some(icon) = self.shared.store.read(&app_id) {
-                icons.insert(app_id, image::data_url(&icon));
+                icons.insert(app_id, Some(image::data_url(&icon)));
+            } else if on_their_way.contains(&app_id) {
+                icons.insert(app_id, None);
             }
         }
         Ok(icons)

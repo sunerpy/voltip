@@ -96,7 +96,8 @@ impl Node {
     async fn ask(&self, dir: &Path, ids: &[&str]) -> Vec<String> {
         let (icons, history) = (self.icons.clone(), HistoryReader::new(dir));
         let ids: Vec<String> = ids.iter().map(|id| (*id).to_owned()).collect();
-        tokio::task::spawn_blocking(move || icons.query(&history, &ids)).await.unwrap().unwrap().into_keys().collect()
+        let answer = tokio::task::spawn_blocking(move || icons.query(&history, &ids)).await.unwrap().unwrap();
+        answer.into_iter().filter_map(|(id, icon)| icon.map(|_| id)).collect()
     }
 
     /// Wait until the system was asked `asked` times and gave `answered` answers.

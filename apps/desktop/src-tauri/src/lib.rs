@@ -1622,7 +1622,7 @@ async fn recent_apps(bridge: tauri::State<'_, Bridge>) -> Result<Vec<AppRef>, St
 /// The icons of the applications `ids` as data URLs (docs/dictation.md §18.12), for the ones the
 /// history names that have one: at most 100, within a second and a half.
 #[tauri::command]
-async fn app_icons(bridge: tauri::State<'_, Bridge>, ids: Vec<String>) -> Result<std::collections::BTreeMap<String, String>, String> {
+async fn app_icons(bridge: tauri::State<'_, Bridge>, ids: Vec<String>) -> Result<std::collections::BTreeMap<String, Option<String>>, String> {
     history_read(&bridge, move |b| b.app_icons(&ids)).await
 }
 

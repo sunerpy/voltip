@@ -1536,9 +1536,10 @@ impl Bridge {
     }
 
     /// `app_icons` (docs/dictation.md §18.12): the icons of the applications `ids` as data URLs,
-    /// for the ones the history names that have one. Blocks on SQLite and, at most a second and a
-    /// half, on the system: the shells call it off the main thread.
-    pub fn app_icons(&self, ids: &[String]) -> Result<std::collections::BTreeMap<String, String>, BridgeError> {
+    /// for the ones the history names that have one; `None` for one the system has not answered for
+    /// yet. Blocks on SQLite and, at most a second and a half, on the system: the shells call it off
+    /// the main thread.
+    pub fn app_icons(&self, ids: &[String]) -> Result<std::collections::BTreeMap<String, Option<String>>, BridgeError> {
         match &self.app_icons {
             Some(icons) => Ok(icons.query(&self.history, ids)?),
             None => Ok(std::collections::BTreeMap::new()),
