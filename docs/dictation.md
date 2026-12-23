@@ -122,7 +122,7 @@ pub struct DictationStatus { pub phase: DictationPhase, pub session: u64 /* 递�
 
 | id | 识别 | 润色 | 密钥 |
 |---|---|---|---|
-| `builtin` | ✓ | 仅自建构建（官方包不带，§3.19） | 构建时写入，界面看不到也改不了 |
+| `builtin` | ✓ | ✓（2027-01-01 关闭，§3.19） | 构建时写入，界面看不到也改不了 |
 | `local` | ✓（§10） | — | 无 |
 | `openai`、`groq`、`siliconflow`、`aliyun` | ✓ | ✓ | 必填，同一家的两项服务共用一把 |
 | `volcengine_speech`（火山引擎豆包语音）、`tencent`（腾讯云语音识别）、`iflytek`（讯飞语音听写）、`iflytek_rtasr`（讯飞实时语音转写）、`baidu`（百度智能云）、`stepfun`（阶跃星辰），2026-11-04，§3.15 | ✓ | — | 必填；前五家是多个字段（§3.15） |
@@ -139,8 +139,8 @@ pub struct DictationStatus { pub phase: DictationPhase, pub session: u64 /* 递�
 ```rust
 pub struct EngineSettings {                                  // Settings.engines，#[serde(default)]
     pub asr_provider: ProviderId,                            // 默认 builtin；构建里没有内置服务时回落到 local
-    pub llm_provider: ProviderId,                            // 默认 builtin；构建里没有内置润色时状态里为「未选择」（§3.19）
-    pub refine_enabled: bool,                                // 缺省 true；没有内置润色的构建全新安装时写成 false（§3.19；场景可按次覆盖，§18）
+    pub llm_provider: ProviderId,                            // 默认 builtin；没有内置润色（构建不带或已关闭）时状态里为「未选择」（§3.19）
+    pub refine_enabled: bool,                                // 缺省 true；全新安装时没有内置润色，或已到它的关闭日期，写成 false（§3.19；场景可按次覆盖，§18）
     pub providers: BTreeMap<ProviderId, ProviderSettings>,   // 每家的 asr_model / asr_url / llm_model / llm_url
     pub local_model: Option<String>,                         // §10
     pub local_device: LocalDevice, pub local_gpu: Option<String>, pub local_threads: Option<u16>, // §10.6
@@ -161,7 +161,7 @@ pub struct EngineSettings {                                  // Settings.engines
 | 变量 | 含义 |
 |---|---|
 | `VOLTIP_ASR_URL` / `VOLTIP_ASR_TOKEN` / `VOLTIP_ASR_MODEL` | 识别接口基址（不含 `/v1`）、应用令牌、模型（缺省 `Qwen/Qwen3-ASR-1.7B`） |
-| `VOLTIP_REFINE_URL` / `VOLTIP_REFINE_API_KEY` / `VOLTIP_REFINE_MODEL` | 润色接口基址（OpenAI 兼容）、应用令牌、模型（缺省 `qwen/qwen3.8-27b`）；可用逗号列出多个，第一个是默认。官方包不注入，自建时用 `VOLTIP_WITH_BUILTIN_REFINE=1` 保留（§3.19） |
+| `VOLTIP_REFINE_URL` / `VOLTIP_REFINE_API_KEY` / `VOLTIP_REFINE_MODEL` | 润色接口基址（OpenAI 兼容）、应用令牌、模型（缺省 `qwen/qwen3.8-27b`）；可用逗号列出多个，第一个是默认 |
 
 **内置服务的多个模型**（2026-10-08：内置润色提供 Qwen 与 GPT-OSS 等多个模型）：`VOLTIP_REFINE_MODEL`（识别的 `VOLTIP_ASR_MODEL` 同理）可以是逗号分隔的列表，`BuiltIn::models` 按顺序给出，第一个是默认。内置服务卡片在列表多于一个时显示模型下拉框，选中的存为 `providers.builtin.llm_model`；选回第一个时不保存，以后的构建换了默认也跟着走。设置里的模型不在本构建的列表中时用默认模型。备用模型（§3.5）可以是内置服务的另一个模型；内置服务的备用模型项模型为空时指它卡片上选的那个。内置网关把请求原样转给 Groq，列表里的模型由网关所在账户的免费层提供（2026-10-08 经首尔网关实测 `qwen/qwen3.8-27b`、`openai/gpt-oss-120b`、`openai/gpt-oss-20b` 都回 200）。
 
@@ -232,10 +232,10 @@ Kimi（`api.moonshot.cn` / `api.moonshot.ai`）和智谱 GLM（智谱开放平�
 
 用户需求（2026-10-05）：内置润色服务限流时，界面要有提示，并引导用户改用自己的服务商（例如免费的 Groq 密钥）。此前润色失败只是少了「· 已润色」，原因只以英文字符串存在 `refine_error` 里，界面不显示。内置润色服务用 Groq 免费层，限额按组织计算（`qwen/qwen3.8-27b` 每天 20 万 token），所有用户共用。2026-10-25 起网关在 Groq 拒绝一个内置模型时改用内置列表中的下一个模型（三个模型的额度各自计算），三个都被拒时应用才收到 429；回答里的 `model` 是实际回答的模型，历史记录据此显示（`docs/runbook.md`「自建内置服务」）。这与客户端的备用模型（§3.5，只在额度用完时切换）无关，客户端不需要改动。
 
-官方包不再带内置润色（§3.19），下面的提示只会出现在自带内置润色的自建构建里；原因分类与记录对所有服务商都适用。
+内置润色关闭之后（§3.19）不再向它发请求，下面的提示也就不再出现；原因分类与记录对所有服务商都适用。
 
-- **原因分类**：`voltip_core::RefineFailure { rate_limited, quota, unconfigured, too_long, empty, failed }`，是 `refine_error` 的类别，`refine_error` 仍保留详细说明。`DictationError::RateLimited { service, detail }` 表示服务暂时拒绝（HTTP 429），由 `voltip_cloud::refine_error` 从 `RefineError::RateLimited` 转换而来（识别的 429 不变，仍为 `Asr`）。`DictationError::Overloaded`（「服务繁忙：…」）表示服务暂时处理不过来（HTTP 503，`RefineError::Overloaded`），类别同为 `rate_limited`。两者都不是额度用完，备用模型列表不会因它们切换（§3.5）。失败码对应 `asr` / `refine`。`steps::run_refine` 按错误给出类别，`RefinePlan::Skip` 携带 `unconfigured` / `too_long`，空结果为 `empty`。
-- **记录**：`DictationPhase::Done.refine_failure`、`HistoryEntry.refine_failure`、本机服务的 `ServeOutcome.refine_failure`（`verbose_json` 的 `voltip` 对象），均可省略；旧记录没有这一项。请求失败时（`rate_limited`、`quota`、`failed`），`HistoryEntry.refine_error` 保存客户端报告的原因；没有发出请求（`unconfigured`、`too_long`）和空结果只有类别，不保存；本机服务的答复例外，`unconfigured` 时 `refine_error` 写明原因（§3.19）。
+- **原因分类**：`voltip_core::RefineFailure { rate_limited, quota, unconfigured, too_long, empty, closed, failed }`（`closed`：内置润色已关闭，§3.19），是 `refine_error` 的类别，`refine_error` 仍保留详细说明。`DictationError::RateLimited { service, detail }` 表示服务暂时拒绝（HTTP 429），由 `voltip_cloud::refine_error` 从 `RefineError::RateLimited` 转换而来（识别的 429 不变，仍为 `Asr`）。`DictationError::Overloaded`（「服务繁忙：…」）表示服务暂时处理不过来（HTTP 503，`RefineError::Overloaded`），类别同为 `rate_limited`。两者都不是额度用完，备用模型列表不会因它们切换（§3.5）。失败码对应 `asr` / `refine`。`steps::run_refine` 按错误给出类别，`RefinePlan::Skip` 携带 `unconfigured` / `too_long`，空结果为 `empty`。
+- **记录**：`DictationPhase::Done.refine_failure`、`HistoryEntry.refine_failure`、本机服务的 `ServeOutcome.refine_failure`（`verbose_json` 的 `voltip` 对象），均可省略；旧记录没有这一项。请求失败时（`rate_limited`、`quota`、`closed`、`failed`），`HistoryEntry.refine_error` 保存客户端报告的原因；没有发出请求（`unconfigured`、`too_long`）和空结果只有类别，不保存；本机服务的答复例外，`unconfigured` 时 `refine_error` 写明原因（§3.19）。
 - **提示**（`runtime/notice.rs`，`UiState.refine_notice: Option<RefineNotice { failure, at_ms }>`，事件 `refine_notice { notice }`）：
   - 出现：一次听写结束为 `Done`，`refine_failure` 为 `rate_limited` 或 `quota`，且润色服务商是内置服务。同一类别再次出现时不重复发事件。
   - 消失：之后有一次听写润色成功；润色服务商改为内置服务以外的服务商；用户关闭（命令 `refine_notice_close`，两个壳都注册）。关闭后 `REFINE_NOTICE_SNOOZE_MS = 24 h` 内不再出现，这一记录只在内存里，重启后可能再次出现。
@@ -585,11 +585,42 @@ Kimi（`api.moonshot.cn` / `api.moonshot.ai`）和智谱 GLM（智谱开放平�
 
 **测试**：`voltip-asr` 的 `mistral::tests`（字段与 `context_bias`、两个字母以外的语言不带、长录音分段、错误的种类与 402、测试连接）；`voltip-refine` 的 `mistral_models_are_asked_not_to_reason_or_to_reason_little`、`an_answer_in_chunks_is_its_text_chunks`；`voltip-core` 的 `each_service_offers_the_listed_models_it_can_use`、`vendor_keys_are_shared_and_custom_keys_are_per_service`、`the_provider_picks_a_vendor_protocol_whatever_the_address`、`each_vendor_takes_the_glossary_its_way`；`packages/shared` 的 `provider-marks.test.ts`；IPC 契约夹具。
 
-### 3.19 官方包不带内置润色（2026-12-22）
+### 3.19 内置润色的预告与关闭
 
-应用的内置 AI 润色已停止：它由所有用户共用一份额度，用户增多后已无法保证正常使用。识别不受影响，仍由内置识别服务或用户所选的服务完成；网站的在线体验（识别与润色）也不受影响。需要润色、语音编辑或用预设处理历史时，用户设置自己的 AI 服务。
+内置 AI 润色由所有用户共用一份额度，使用人数增多后已不够用，将于 2027 年 1 月 1 日（北京时间 0 点起）关闭。在那之前照常可用，应用提醒正在使用它的人配置自己的 AI 服务；服务端关闭之后，应用自动转为没有内置润色的状态。识别不受影响，仍由内置识别服务或用户所选的服务完成；网站的在线体验（识别与润色）也不受影响。
 
-**判定**：`BuiltIn::refine_retired()` = 构建带内置识别、不带内置润色。官方包不注入 `VOLTIP_REFINE_*`，正好是这种形状。源码构建两样都没有，不算停止，照旧是「未选择服务商」；自建构建带着自己的润色时，行为与以前相同。
+**日期**只写在 `voltip_core::closing::REFINE_CLOSES_ON`，界面、弹窗、全新安装的默认值都从它来：核心随状态给出日期和「是否已到」，前端只按语言写出来（`packages/shared/src/refine-closing.ts` 的 `refineClosingDate`，弹窗与向导用带年份的长写法，卡片与标记不带年份），不自己比较日期。改日期时改这一个常量，这一节和两份 README 里的日期由 `closing.rs@the_documents_name_the_day` 核对。自建构建带着自己的润色服务时，把常量改成自己的日期。
+
+**三种情形**：
+
+| 情形 | 判定 | 润色 | 界面 |
+|---|---|---|---|
+| 预告 | 有内置润色，日期未到，服务没有说已关闭 | 与以前相同 | 提醒，写明日期 |
+| 到期未关 | 日期已到，服务仍在回答 | 与以前相同 | 提醒，写「即将停止」 |
+| 已关闭 | 构建不带内置润色，或服务已关闭 | 没有内置润色，按「没有内置润色时」处理 | 「内置 AI 润色已停止，语音识别照常使用」 |
+
+源码构建识别和润色两样都不带，没有可关闭的服务，照旧是「未选择服务商」，没有提醒。
+
+**怎样知道已关闭**（`closing.rs`、`runtime/closing.rs`）：
+
+- 服务明确说明，任何时候都算：额度查询的 `refine.closed: true`、`X-Voltip-Quota` 里的 `refine-closed=1`（§27.3），或润色请求得到 HTTP 410 且 `code` 为 `builtin_refine_retired`（`RefineError::Closed` → `DictationError::RefineClosed`）。
+- 日期已到之后，润色请求被拒绝（401、403、404、410）或得到服务端错误（5xx）也算：服务撤掉后就是这样回答的。日期未到时，这些仍是普通的请求失败。
+- 断网、超时、429 和额度用完说明不了服务是否还在，任何时候都不算。
+- 明确的 `refine.closed: false` 表示仍开放，清除之前的记录；没有这一项（旧网关）不改变任何判断。
+- 结论记在这台设备的 `<数据目录>/builtin-refine-closed.json`（`ClosedRecord`，只有时间；不是设置，不进备份，不同步），7 天内有效，离线启动时也知道。之后每次得到同样的说明都会续期（写文件每小时至多一次）；到期后再向服务请求一次。时间比现在早或晚超过 7 天都不算，设备时钟曾经不准也不会一直停用。
+- 从记下的那一刻起，核心生效的内置服务是 `BuiltIn::without_refine()`，引擎、提示、用量都按构建不带内置润色处理，不另写一套；重新开放时恢复原来的状态。两个方向都不改写用户的设置。
+- 遇到关闭的那次听写写入识别原文，`refine_failure` 为 `closed`（「内置 AI 润色已关闭」），不写成请求失败；之后的听写不再向它请求。翻译、提问和语音编辑按没有 AI 服务处理。备用模型列表里的内置润色关闭时直接换下一个。同步给其他设备时 `closed` 以 `unconfigured` 发送，旧版本能读（`sync/wire.rs`）。
+
+**提醒**：`UiState.refine_closing: Option<RefineClosing { closes_on, due, reminder }>`（没有时不上 wire），事件 `refine_closing { closing }`。有内置润色就有它，页面据此在内置润色旁标出日期；`reminder` 是 `dialog`、`card` 或没有，只给所选 AI 服务是内置服务的人，使用自己的服务时始终没有。
+
+- 用户看到哪一步记在 `Settings.refine_reminder`（`unseen` → `reminded` → `dismissed`，只前进不后退，缺省 `unseen` 时不写出，读不懂的值按 `unseen`），只属于这台设备，不进备份。命令 `refine_reminder { reminder }` 前进一步；没有预告时不改变任何设置。
+- **弹窗**（`dialog`，`BuiltinPolishDialog`）：标题写明日期，正文说明原因、哪些功能会受影响、语音识别不受影响，并推荐 Groq 密钥。按钮是「配置 Groq 密钥」（已有可用的自己的服务时为「使用已配置的 …」，有多个时是菜单）、「选择其他服务」「查看教程」「稍后处理」，Esc 等于「稍后处理」。回答其中任何一个后不再弹出。电脑上只在主窗口出现（`shell/PolishClosing.tsx`），等设置向导离开、没有其他对话框或抽屉、没有进行中的录音时才打开。
+- **卡片**（`card`）：弹窗之后留在首页，标题写日期，到期后改为「内置 AI 润色即将停止」，直到换成自己的服务或关掉卡片。已停止时是同一张卡片（`BuiltinPolishCard`），关掉过预告的人会再看到一次。
+- **日期标记**（`ClosingTag`）：「1 月 1 日关闭」，到期后「即将停止」。首页「当前服务」、设置的「服务商与模型」和「AI 润色」、「润色与问答模型」页的状态行、内置服务卡片与备用模型列表里，内置润色旁边都有。
+- **设置向导第 3 步**：先列「填写自己的 Groq 密钥」（推荐），再列内置润色和关闭日期，默认仍用内置润色。在这里看过日期的人不再弹窗，卡片保留。到期后不再列出内置润色，除非现在正用着它。
+- 日期已到时，从没有提醒过、润色开关又关着的人（全新安装就是这样）不提醒。
+
+**没有内置润色时**：下面这些同时适用于已关闭的官方包和构建时就不带内置润色的包（`BuiltIn::refine_retired()` = 带内置识别、不带内置润色）。
 
 **设置不改写**：`llm_provider: builtin`、`refine_enabled`、预设和备用模型列表原样保留，也不会因为已经存有某家的密钥就自动切换：文字只发给用户自己选择的服务。
 
@@ -598,13 +629,13 @@ Kimi（`api.moonshot.cn` / `api.moonshot.ai`）和智谱 GLM（智谱开放平�
 - 听写照常写入识别文字，`refine_failure` 为 `unconfigured`，录音超过两分钟、文字超过 2000 字时也一样：那是内置服务的上限，`steps::plan_refine_for` 先看有没有可用的服务，有服务时才看字数（§22.3）。语音编辑按下即以 `edit_unavailable` 失败，不开麦克风、不动选区。
 - 没有可用服务时，核心的说明都写出去向，写页面在界面上的位置（电脑：「请在「AI 与模型」的「润色与问答模型」页添加并设为当前」；手机：「设置 › AI 与模型」的「润色与问答模型」页，`engines.rs` 的 `models_page!`）：`REFINE_UNCONFIGURED`、`EDIT_NEEDS_REFINE`、`PRESET_TRY_UNCONFIGURED`、`PROCESS_UNCONFIGURED`。失败码不变。
 
-**全新安装**：没有保存过 `settings.json`（包括没有被隔离的损坏文件）、历史为空、没有用量记录、构建不带内置润色时，核心把 `refine_enabled` 写成 `false` 并立即保存，下次启动就不会被当成老用户。用量记录是数据目录里的 `usage.json`，读不出来而改名的也算（`usage::has_record`，§27.4）：第一次识别后写入，启动本身不建，清空历史也不删，所以从没改过设置、又清空了历史的老用户仍按老用户处理，开关保持打开，并看到停用提示。核心在创建 `UsageRuntime` 之前判断。`EngineSettings::default()` 与缺省解析仍为 `true`：没有这一项的旧文件，含义不变。
+**全新安装**：没有保存过 `settings.json`（包括没有被隔离的损坏文件）、历史为空、没有用量记录，并且没有内置润色或已到它的关闭日期时，核心把 `refine_enabled` 写成 `false` 并立即保存，下次启动就不会被当成老用户。用量记录是数据目录里的 `usage.json`，读不出来而改名的也算（`usage::has_record`，§27.4）：第一次识别后写入，启动本身不建，清空历史也不删，所以从没改过设置、又清空了历史的老用户仍按老用户处理，开关保持打开，并看到停用提示。核心在创建 `UsageRuntime` 之前判断。`EngineSettings::default()` 与缺省解析仍为 `true`：没有这一项的旧文件，含义不变。
 
-**提示**：`UiState.refine_retired: Option<RefineRetired { scenes }>`（没有时不上 wire），事件 `refine_retired { notice }`。`scenes` 是启用着、并且单独开启润色的场景数。
+**停止的提示**：`UiState.refine_retired: Option<RefineRetired { scenes }>`（没有时不上 wire），事件 `refine_retired { notice }`。`scenes` 是启用着、并且单独开启润色的场景数。
 
-- 出现：上面的判定成立，`llm_provider` 是 `builtin`，用户没有关闭过，并且全局开关打开或 `scenes > 0`。
+- 出现：没有内置润色（源码构建除外），`llm_provider` 是 `builtin`，用户没有关闭过，并且全局开关打开或 `scenes > 0`。
 - 消失：选了别的润色服务商；全局关闭且没有场景单独开启；用户关闭（`refine_retired_close`，写入 `Settings.refine_retired_seen`，重启后也不再出现；为假时不写出）。
-- 设置和场景变化时重新计算（`runtime/notice.rs` 的 `retired`），有变化才发事件。§3.6 的繁忙提示逻辑不变，官方包不会再触发。
+- 设置和场景变化时重新计算（`runtime/notice.rs` 的 `retired`），有变化才发事件。
 
 **保存服务商的结果**：命令默认不等核心，拒绝以 `error` 事件回来，所以表单曾在写入之前就提示成功；它还先写设置、后写密钥，密钥没存进去时服务商已经切换。
 
@@ -627,28 +658,16 @@ Kimi（`api.moonshot.cn` / `api.moonshot.ai`）和智谱 GLM（智谱开放平�
 
 **本机服务**：识别照常。请求要求润色而没有可用的服务时，`refine_failure` 仍为 `unconfigured`（超过 2000 字的长录音也是），`refine_error` 写明原因；`voltip-server --check` 的「AI 润色」一行写「未配置（内置 AI 润色已停止提供，语音识别不受影响）」（§23.5）。
 
-**构建**：`scripts/lib/build-env.sh` 读完 `.env.build` 后去掉所有 `VOLTIP_REFINE_*` 并打印一行说明（不含值），打包脚本和 `make desktop-dev` 都经过它，以前填好的文件不会把内置润色带回来；自建时设 `VOLTIP_WITH_BUILTIN_REFINE=1` 保留。`require-builtin-engines.sh` 与发布候选的 `prepare` 只要求识别与中继（候选另要设备票据），`release-candidate.yml` 不出现 `VOLTIP_REFINE_`。二进制的密钥扫描不变。
+**构建**：官方包带内置润色。`require-builtin-engines.sh` 与发布候选的 `prepare` 要求 `VOLTIP_REFINE_URL`、`VOLTIP_REFINE_API_KEY`、`VOLTIP_REFINE_MODEL`，缺少任何一项时拒绝出包。关闭由服务端执行，已发布的安装包不需要更新。
 
-**开发预览**：`MockBackend` 的 `builtinRefine: false`（或 `setBuiltinRefine(false)`）换成不带内置润色的形状。电脑和手机的开发页面用地址参数打开：`?refine=retired`，可再加 `keys=groq,aliyun`（已保存的密钥）、`llm=groq`（当前润色服务商）、`polish=off`（关闭润色）、`scenes=polish`（一个单独开启润色的场景）、`keystore=fail` 与 `settings=fail`（密钥或设置写不进去）。`?start=new` 是全新安装的第一次启动，电脑的开发页面会打开设置向导（§15.1）。
+**开发预览**：电脑和手机的开发页面用地址参数打开各种情形：`?refine=announced`（预告）、`due`（到期未关）、`closed`（服务已关闭）、`retired`（构建不带），可再加 `reminder=reminded` 或 `dismissed`（已提醒、已关掉卡片）、`keys=groq,aliyun`（已保存的密钥）、`llm=groq`（当前润色服务商）、`polish=off`（关闭润色）、`scenes=polish`（一个单独开启润色的场景）、`keystore=fail` 与 `settings=fail`（密钥或设置写不进去）。`start=new` 是全新安装的第一次启动，电脑的开发页面会打开设置向导（§15.1）。代码里是 `MockBackend` 的 `refineClosing`、`builtinRefine`，以及 `setRefineClosing()`、`setBuiltinRefine()`。
 
-**测试**：`engines.rs@a_build_whose_built_in_clean_up_stopped_says_so_and_keeps_recognising`、`a_stopped_built_in_clean_up_in_the_fallback_list_is_named_and_skipped`；`crates/voltip-core/tests/refine_retired.rs`（全新安装与老用户、清空过历史的老用户、听写与语音编辑、超过 2000 字的长录音、提示随开关和场景变化、关闭后重启、其他构建没有提示、`Answered` 的答复、写不进去的设置）；`serve/tests.rs@regression_a_long_text_without_a_service_says_the_built_in_clean_up_stopped`；`voltip-tauri-bridge` 的 `a_commit_answers_with_what_the_core_said`、`regression_a_commit_nobody_answered_in_time_is_unanswered_not_refused` 与 IPC 契约夹具；`packages/shared/src/{provider-save,polish,refine-retired}.test.ts`；`scripts/release/test_build_env.py`、`scripts/release/test_release_workflows.py@test_the_packages_carry_the_built_in_recognition_and_no_built_in_clean_up`。
+**测试**：
 
-## 4. 历史记录（`voltip_core::history`）
-
-```rust
-pub struct HistoryEntry {
-    pub id: Uuid, pub at_ms: u64,
-    pub raw_text: String, pub text: String, pub refined: bool,
-    pub asr_model: String, pub refine_model: Option<String>,
-    pub duration_ms: u64, pub asr_ms: u64, pub refine_ms: Option<u64>,
-    pub outcome: Outcome /* Inserted{via} | Clipboard{reason} | Failed{reason} */,
-    pub starred: bool,
-}
-```
-
-条目另有 `mode`、`segments`、`live_error`、`vocabulary`、`kind`、`edit`、`app`、`scene`、`preset`、`origin`（见各节）与 `processed`（用 润色预设处理的结果，§22.4），都可缺省。`asr_model` 是这次听写最后一段文字实际来自的识别模型（§3.5：备用模型接手时记备用模型），`refine_model` 是实际回答的润色模型。
-
-`app_data_dir/history.sqlite3`（SQLite，§4.3），最多 `MAX_ENTRIES = 20 000` 条，超出时丢弃最旧的。命令 `HistoryDelete(Uuid)`、`HistoryClear`、`HistoryStar(Uuid, bool)`；事件 `CoreEvent::History { recent, total }` 只带最新 `RECENT_ENTRIES = 20` 条和总条数，其余由界面查询（§4.4）。2026-09-30 之前是 `history.json`：最多 500 条，每次变化推送全量。
+- 预告与关闭：`closing.rs`（日期按北京时间、哪些应答算关闭、记录的有效期与续期）、`crates/voltip-core/tests/refine_closing.rs`（提醒的进度、遇到关闭的那次听写、日期之后服务撤掉、关闭与重新开放、关闭后不再查询额度、备用列表）、`serve/tests.rs@the_server_stops_asking_a_clean_up_that_has_closed`、`packages/shared/src/refine-closing.test.ts`、`packages/ui/src/features/engines/BuiltinPolishEnding.test.tsx`、`apps/desktop/src/shell/PolishClosing.test.tsx`。
+- 没有内置润色：`engines.rs@a_build_whose_built_in_clean_up_stopped_says_so_and_keeps_recognising`、`a_stopped_built_in_clean_up_in_the_fallback_list_is_named_and_skipped`；`crates/voltip-core/tests/refine_retired.rs`（全新安装与老用户、清空过历史的老用户、听写与语音编辑、超过 2000 字的长录音、提示随开关和场景变化、关闭后重启、其他构建没有提示、`Answered` 的答复、写不进去的设置）；`serve/tests.rs@regression_a_long_text_without_a_service_says_the_built_in_clean_up_stopped`；`packages/shared/src/refine-retired.test.ts`。
+- 保存与状态：`voltip-tauri-bridge` 的 `a_commit_answers_with_what_the_core_said`、`regression_a_commit_nobody_answered_in_time_is_unanswered_not_refused` 与 IPC 契约夹具；`packages/shared/src/{provider-save,polish}.test.ts`。
+- 构建：`scripts/release/test_build_env.py`、`scripts/release/test_release_workflows.py@test_the_packages_carry_every_built_in_engine`。
 
 ### 4.1 复制与粘贴到上一个窗口（2026-09-29）
 
@@ -786,6 +805,7 @@ pub struct HistoryEntry {
 | `provider_key_set` | `ProviderKeySet { provider, kind, value }` | `kind: "asr" \| "llm"`，`value: string \| null`（§3） |
 | `core_commit` | —（`Bridge::commit`） | `command: { command: "provider_key_set" \| "settings_patch_engines", … }`：执行并等待结果，拒绝是这次调用的错误，不发 `error` 事件；等不到答复时错误以 `unanswered: ` 开头，表示结果未知，不是拒绝（§3.19） |
 | `refine_retired_close` | `RefineRetiredClose` | —：关闭「内置 AI 润色已停止」的提示，持久化（§3.19） |
+| `refine_reminder` | `RefineReminder` | `reminder: "reminded" \| "dismissed"`：看过内置润色关闭的弹窗，或关掉首页的卡片；只前进不后退，持久化（§3.19） |
 | `setup_guide_close` | `SetupGuideClose` | —：设置向导已离开，不再自动打开，持久化（§15.1）；只有桌面端有 |
 | `provider_probe` | `ProviderProbe { provider, kind, base_url, key, model }` | 测试连接，结果为 `provider_probe` 事件（§3） |
 | `history_delete` | `HistoryDelete { id }` | uuid |
@@ -827,10 +847,13 @@ pub struct HistoryEntry {
 | `EngineSettings` | `output_language?: string`（语言代码或 `source`；缺省 = 跟随原文，不写出） | AI 润色写出的语言（§21.7） |
 | `SceneOverrides` | `output_language?: string \| null`（语言代码或 `source`） | 场景的输出语言（§21.7） |
 | `HistoryEntry` | `output_language?: string` | 这条是按这种语言写出的译文（§21.7）；学习建议不从它学习 |
+| `UiState`、`refine_closing` 事件 | `refine_closing?: { closes_on: "YYYY-MM-DD", due: bool, reminder?: "dialog" \| "card" }`；事件载荷 `{ closing: … \| null }` | 内置润色的关闭日期、是否已到，以及怎样提醒这位用户（§3.19） |
+| `Settings` | `refine_reminder: "unseen" \| "reminded" \| "dismissed"`（缺省 `unseen`，此时不写出；读不懂的值按 `unseen`） | 关闭的提醒到了哪一步，只属于这台设备（§3.19） |
+| `RefineFailure` | `"closed"` | 内置润色已关闭（§3.6、§3.19）；同步给其他设备时以 `unconfigured` 发送 |
 | `UiState`、`refine_retired` 事件 | `refine_retired?: { scenes: number }`；事件载荷 `{ notice: { scenes } \| null }` | 内置润色已停止的提示（§3.19） |
 | `Settings` | `refine_retired_seen: bool`（缺省 `false`，为假时不写出） | 用户关闭过上面的提示（§3.19） |
 | `Settings` | `setup_guide_pending: bool`（缺省 `false`，为假时不写出） | 全新安装的设置向导还没有离开过，启动时自动打开（§15.1） |
-| `UsageView` | `builtin_refine: bool`（缺省 `false`） | 构建里有没有内置润色（§3.19、§27.6） |
+| `UsageView` | `builtin_refine: bool`（缺省 `false`） | 有没有内置润色：构建带着，并且没有关闭（§3.19、§27.6） |
 
 桌面 shell：热键的每个 press / release 都作为 `HotkeyEdge { source: "hotkey" }` 送核心（§13；UI 按钮仍走 `dictation_start/stop/cancel`）；悬浮胶囊状态映射 `Listening→listening`、`Processing→processing`、`Done→inserted`、`Failed→error`、`Cancelled→cancelled`，`Idle` → 隐藏。录音的波形经 `audio_meter_start { takesOnly: true }`（`Backend.takeLevels`）订阅，每种录音来源都由录音机送出电平帧，不第二次打开设备；没有 `takesOnly` 的订阅是麦克风测试，两次听写之间也会打开麦克风。`settings_set_microphone { device: string | null }` 选择录音设备（§6「麦克风」）。
 
@@ -848,7 +871,7 @@ pub struct HistoryEntry {
 
 ## 7. 内置服务的部署
 
-内置服务是任何提供 OpenAI 兼容 `/v1/audio/transcriptions` 与 `/v1/chat/completions` 的端点。官方包只带其中的识别，润色由用户自己的服务完成（§3.19）；自建时可以两样都带。发行构建通常把它指向一个自己运营的网关：网关校验应用令牌，再转发到真正的识别模型（例如 vLLM 上的 Qwen3-ASR）和润色服务商，服务商密钥只留在网关。做法与注意事项见 `docs/runbook.md`。
+内置服务是任何提供 OpenAI 兼容 `/v1/audio/transcriptions` 与 `/v1/chat/completions` 的端点。发行构建通常把它指向一个自己运营的网关：网关校验应用令牌，再转发到真正的识别模型（例如 vLLM 上的 Qwen3-ASR）和润色服务商，服务商密钥只留在网关。做法与注意事项见 `docs/runbook.md`。
 
 ## 8. 尚未实现
 
@@ -2770,7 +2793,7 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
   - **报告**：`--check` 列出用到的变量名，启动日志只记变量名，从不打印密钥。
   - 两种方式都没有提供密钥时，需要密钥的服务商按未配置处理，内置服务不受影响。
   - App 本身仍只读钥匙串。用户文档建议用 systemd 的 `EnvironmentFile=` 加 0600 文件，并说明同一用户的其他进程能读到服务进程的环境变量。
-- **`--check`** 打印数据目录、地址、令牌文件、识别与润色服务（`内置服务 · <模型>`；润色设为内置服务而构建不带内置润色时写「未配置（内置 AI 润色已停止提供，语音识别不受影响）」，§3.19）、默认处理方式、语言与字形、上限、提示（如 Paseo 不设 `language` 时会发 `en`、所选模型是流式模型时整段上传按实时速度处理）和状态。
+- **`--check`** 打印数据目录、地址、令牌文件、识别与润色服务（`内置服务 · <模型>`；润色设为内置服务而内置润色已停止（构建不带，或服务已关闭）时写「未配置（内置 AI 润色已停止提供，语音识别不受影响）」，§3.19）、默认处理方式、语言与字形、上限、提示（如 Paseo 不设 `language` 时会发 `en`、所选模型是流式模型时整段上传按实时速度处理）和状态。
 - **CA 证书**（`https_unavailable`）：云端识别与润色（包括内置服务）由 rustls-platform-verifier 用系统的证书库验证，没有装 `ca-certificates` 的精简系统（如 `ubuntu:24.04` 容器镜像）上每个 HTTPS 客户端都建不起来（2026-10-04 容器验收发现：`--check` 仍说可用，每个请求都失败）。服务端启动时试建一次客户端：识别走云端时，`--check` 判定不可用（退出码 1）、服务不启动，并说明要安装 `ca-certificates`；只有润色走云端时记一条警告，识别结果按原文返回。不改信任来源：没有回退到内置的 Mozilla 根证书。
 - **退出**：收到信号后停止接收新请求，排队的请求返回 503；在途的请求最多再等 30 s，仍未结束的直接放弃（`Runtime::shutdown_timeout(1 s)` 不等无法中断的推理线程），删除 `serve/uploads/` 里剩下的临时文件，日志里记下放弃了几个请求，以退出码 0 结束。每条退出路径都先刷新 stdout 和 stderr，再调用 `exit_process`（`src/exit.rs`，与桌面壳的相同）：Linux 上是 `_exit`，不运行 C/C++ 的退出处理器，原因见 §10.6。crate 的 lint 与桌面壳相同：`unsafe_code = "deny"`，唯一的例外是这个函数。
 - **MedASR**：服务端不提供有使用条款的模型（§10.10）：`--list-models` 不列出 MedASR，`--download-model medasr` 退出码 2；`--local-model medasr` 时 `--check` 显示「（medasr，不提供）」和原因，请求按未就绪拒绝。
@@ -3092,8 +3115,8 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 
 ### 27.3 服务端的回报
 
-- 内置服务的成功答复和额度用完的 429 都带 `X-Voltip-Quota: mode=count; basis=device; day=2026-10-27; reset=<unix 秒>; asr=<已用秒>/<上限秒或 ->; refine=<已用>/<上限或 ->`（`QuotaReport::parse_header`）。`mode` 为 `count`（统计期，只计数）或 `limit`（限量）；`basis` 为 `device` 或 `ip`（不带设备号的旧版本）。读不懂的回报丢弃，只记一条 debug 日志。
-- 额度查询：`GET {识别或润色的接口地址}/voltip/quota`（带应用令牌和上面两个请求头），答复 `{schema: 1, mode, basis, day, reset_at, asr: {used_seconds, limit_seconds}, refine: {used, limit}}`，读成同一个 `QuotaReport`（`voltip_cloud::HttpUsageProbe`）。
+- 内置服务的成功答复和额度用完的 429 都带 `X-Voltip-Quota: mode=count; basis=device; day=2026-10-27; reset=<unix 秒>; asr=<已用秒>/<上限秒或 ->; refine=<已用>/<上限或 ->`（`QuotaReport::parse_header`）。`mode` 为 `count`（统计期，只计数）或 `limit`（限量）；`basis` 为 `device` 或 `ip`（不带设备号的旧版本）。内置润色关闭之后末尾加 `refine-closed=1`，没有这一项时不作判断（§3.19）。读不懂的回报丢弃，只记一条 debug 日志。
+- 额度查询：`GET {识别或润色的接口地址}/voltip/quota`（带应用令牌和上面两个请求头），答复 `{schema: 1, mode, basis, day, reset_at, asr: {used_seconds, limit_seconds}, refine: {used, limit, closed?}}`，读成同一个 `QuotaReport`（`voltip_cloud::HttpUsageProbe`）。`refine.closed` 为 `true` 或 `false` 时说明内置润色是否已关闭，旧网关没有这一项（§3.19）。
 - 额度用完：网关回 429，`code` 为 `insufficient_quota`（0.1.9 也认得，`voltip-asr` 的 `is_quota_exhausted`）。`AsrError` / `RefineError` / `DictationError::QuotaExhausted` 带上 `retry_at_ms`（取自回报的 `reset`）；`QuotaLedger::mark_until` 把内置模型记为用完直到北京时间 0 点，备用模型照常顺延（§3.5）。
 
 ### 27.4 本机记录（`usage.json`）
@@ -3103,14 +3126,14 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 
 ### 27.5 刷新（`runtime/usage.rs`）
 
-- 核心在启动后、每 10 分钟（`USAGE_PROBE_INTERVAL`）、收到 `usage_refresh`、过了重置时刻 5 秒，以及重新检查中继连接时（`ReconnectRelay`：网络变化、应用回到前台，docs/pairing.md「重连」）查询额度（`UsageProbe`）；计时按墙上时钟，电脑睡醒后的第一个 tick 就会补上错过的查询；问的是正在使用的内置识别的地址，识别没用内置服务时问内置润色的地址，两者都没用时不问。每个答复里的回报也会更新数字。
+- 核心在启动后、每 10 分钟（`USAGE_PROBE_INTERVAL`）、收到 `usage_refresh`、过了重置时刻 5 秒，以及重新检查中继连接时（`ReconnectRelay`：网络变化、应用回到前台，docs/pairing.md「重连」）查询额度（`UsageProbe`）；计时按墙上时钟，电脑睡醒后的第一个 tick 就会补上错过的查询；问的是正在使用的内置识别的地址，识别没用内置服务时问内置润色的地址，两者都没用时不问；内置润色关闭之后不再为它询问（§3.19）。每个答复里的回报也会更新数字。
 - 查询失败 60 秒后重试（`USAGE_RETRY`）；连续 60 秒没有回答（`USAGE_UNAVAILABLE_AFTER`）就把数字标为「无法获取」，保留上次的数字。用量从不阻止听写。
 - 过了重置时刻、服务端还没有新的回报时，视图把今天读作已用 0（核心和前端的 `currentQuota` 做法相同）。
 - 服务端在统计期与限量之间切换（管理台，docs/runbook.md）时，下一个答复或查询的回报整份替换上一次的，界面随之改变写法，不用重启或更新应用（`the_view_follows_the_service_from_counting_to_limits_and_back`）。
 
 ### 27.6 状态、命令与事件
 
-- `UiState.usage: UsageView { builtin, builtin_refine, quota?, reported_at?, unavailable, days, asr_origins, refine_purposes, others, others_today, dismissed }`；变化时发 `usage` 事件。`builtin` 为假（构建里没有内置服务）时界面不显示用量；`builtin_refine` 为假（构建里没有内置润色，§3.19）时界面不显示内置润色的次数和提醒，服务端的回报与本机记录仍带润色这一部分。
+- `UiState.usage: UsageView { builtin, builtin_refine, quota?, reported_at?, unavailable, days, asr_origins, refine_purposes, others, others_today, dismissed }`；变化时发 `usage` 事件。`builtin` 为假（构建里没有内置服务）时界面不显示用量；`builtin_refine` 为假（构建里没有内置润色，或它已关闭，§3.19）时界面不显示内置润色的次数和提醒，服务端的回报与本机记录仍带润色这一部分。
 - 命令：`usage_refresh`（马上查询）、`usage_notice_dismiss { notice }`（当天不再显示这条提醒）。桌面与两个手机壳的命令表、IPC 契约与夹具同步。
 - `GuidePage::Usage` 打开文档站 recognition/cloud 的「内置服务的用量」一节（英文页为 Built-in usage）。站点不支持自定义锚点，链接用各语言标题自己的锚点。
 

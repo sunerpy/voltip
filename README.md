@@ -29,8 +29,7 @@ its own, or as the computer's microphone and keyboard; an iOS app is planned for
 ## Video
 
 Voltip in 2 minutes 50 seconds: installing it, the first dictation, AI polish, voice edit,
-recognition on this computer, the dictionary and the history. Recorded with 0.1.3, which had AI
-polish built in; it now uses an AI service of your own (see [Quick start](#quick-start)). The
+recognition on this computer, the dictionary and the history. Recorded with 0.1.3. The
 [Chinese version](./docs/readme/README.zh-CN.md#视频) is in the Chinese README.
 
 https://github.com/user-attachments/assets/858ba275-ef2b-4864-ad8c-f189f354d6a9
@@ -51,11 +50,12 @@ https://github.com/user-attachments/assets/858ba275-ef2b-4864-ad8c-f189f354d6a9
   only.
 - Live preview while you speak (a streaming Zipformer model), and output as one block, sentence by
   sentence, or from the stream directly.
-- Optional clean-up by an LLM through an AI service of your own (OpenAI, Groq, Google AI Studio,
-  xAI Grok, Mistral AI, SiliconFlow, Alibaba Cloud Model Studio, DeepSeek, Kimi, Zhipu GLM,
-  Volcengine Ark, Tencent Hunyuan, Xiaomi MiMo, OpenRouter, a local Ollama or any
-  OpenAI-compatible endpoint), a personal dictionary that fixes words the recogniser keeps getting
-  wrong, literal and regex replacement rules, and Simplified / Traditional Chinese normalisation.
+- Optional clean-up by an LLM (the built-in service until January 1, 2027, or one of your own:
+  OpenAI, Groq, Google AI Studio, xAI Grok, Mistral AI, SiliconFlow, Alibaba Cloud Model Studio,
+  DeepSeek, Kimi, Zhipu GLM, Volcengine Ark, Tencent Hunyuan, Xiaomi MiMo, OpenRouter, a local
+  Ollama or any OpenAI-compatible endpoint), a personal dictionary that fixes words the recogniser
+  keeps getting wrong, literal and regex replacement rules, and Simplified / Traditional Chinese
+  normalisation.
 - Voice edit: select text, hold `Ctrl+Alt+E`, say "make it more formal" or "translate to English",
   and the rewrite replaces the selection.
 - Scenes: the app in focus when you start picks the polish style, output mode, language and extra
@@ -70,7 +70,7 @@ https://github.com/user-attachments/assets/858ba275-ef2b-4864-ad8c-f189f354d6a9
   the clipboard, and the text appears at the computer's cursor. The computer can keep pairing open
   for the next phone.
 - The phone on its own: with no computer online, the phone recognises the speech itself, cleans
-  the text up with the AI service set on the phone, and copies it. It has its own speech and AI
+  the text up with the AI service chosen on the phone, and copies it. It has its own speech and AI
   providers, presets, dictionary, rules, scenes and history: every feature but the local models. A
   paired computer's history and settings sync to the phone to read, and what the phone recognised
   on its own goes to the computer as a copy.
@@ -133,9 +133,10 @@ in 0.0.15 and 0.0.16 did not work; 0.0.16 therefore asks once per keychain item 
 first release with the pre-install fix. In-app updates between two fixed releases do not ask. Turn
 Voltip off and on again under Accessibility and Microphone if dictation does not work.
 
-Release packages come with a default speech recognition service, so dictation works before you
-configure anything. You can switch to another provider or to an on-device model at any time. AI
-polish uses an AI service of your own.
+Release packages come with a default recognition and clean-up service, so dictation works before
+you configure anything. You can switch to another provider or to an on-device model at any time. The
+built-in AI polish closes on January 1, 2027: more people use Voltip than its shared quota can
+serve. Speech recognition is not affected and stays free, with nothing to set up.
 
 To check a download yourself, compare it with its line in `SHA256SUMS` (`sha256sum`, or
 `shasum -a 256` on a Mac) and verify where it was built:
@@ -159,10 +160,11 @@ gh attestation verify Voltip_0.0.4_amd64.deb --repo sunerpy/voltip \
   <img src="./docs/readme/media/voltip-dictation-en.webp" width="720" alt="A note editor with the cursor in it: holding Ctrl+Alt+Space brings up Voltip's overlay, which listens, transcribes and polishes, and the spoken sentence appears at the cursor" />
 </p>
 
-AI polish and voice edit need an AI service of your own, and your text goes only to the service you
-choose. Groq is recommended: sign up with your GitHub account and enter a free API key under Groq on
-the AI models page, in AI and models. It takes about 3 minutes; see
-[Free AI polish with Groq](https://voltip.firlab.app/recognition/groq) for the steps with screenshots.
+From January 1, 2027 on, AI polish, translation, questions and voice edit need an AI service of your
+own; your text goes only to the service you choose. Groq is recommended: sign up with your GitHub
+account and enter a free API key under Groq on the Polish and answer models page, in AI and models.
+It takes about 3 minutes; see [Free AI polish with Groq](https://voltip.firlab.app/recognition/groq)
+for the steps with screenshots.
 
 For on-device recognition, open AI and models in the sidebar, choose This computer on the
 Speech models page and download a model: Qwen3-ASR 0.6B (690 MB) is the recommended one,

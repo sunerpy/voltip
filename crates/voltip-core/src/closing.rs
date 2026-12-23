@@ -153,6 +153,23 @@ mod tests {
     }
 
     #[test]
+    fn the_documents_name_the_day() {
+        let parts: Vec<usize> = REFINE_CLOSES_ON.split('-').map(|p| p.parse().unwrap()).collect();
+        let (year, month, day) = (parts[0], parts[1], parts[2]);
+        const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+        let chinese = format!("{year} 年 {month} 月 {day} 日");
+        let english = format!("{} {day}, {year}", MONTHS[month - 1]);
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let text = |file: &str| std::fs::read_to_string(root.join(file)).unwrap();
+        let contract = text("docs/dictation.md");
+        let section = contract.split("### 3.19 ").nth(1).and_then(|rest| rest.split("\n## ").next()).unwrap();
+        assert!(section.contains(&chinese), "docs/dictation.md §3.19 does not say {chinese}");
+        assert!(contract.contains(REFINE_CLOSES_ON), "docs/dictation.md does not say {REFINE_CLOSES_ON}");
+        assert!(text("docs/readme/README.zh-CN.md").contains(&chinese), "docs/readme/README.zh-CN.md does not say {chinese}");
+        assert!(text("README.md").contains(&english), "README.md does not say {english}");
+    }
+
+    #[test]
     fn only_the_services_own_word_closes_it_before_the_day() {
         let refused = |status| DictationError::RefineRefused { status, detail: "x".into() };
         let server = |status| DictationError::Unreachable { service: ServiceKind::Llm, cause: Outage::Server(status), detail: "x".into() };

@@ -169,7 +169,7 @@ JS ◀──sendEvent("voltip://event")── Kotlin VoltipHost（PlatformHost�
   （docs/dictation.md §3.19），两步都成功才提示并关闭面板；失败时面板保留，写明保存到了哪一步，不切换服务商。写入期间
   按钮显示「正在保存…」，其余写入按钮停用。删除另一项服务也在用的密钥前先确认。返回键只关闭面板，下次打开时未保存的
   草稿不保留。
-- **没有内置润色时（docs/dictation.md §3.19）**：说话页在说话卡下面显示停用卡片（`features/PolishSetup.tsx`），已有就绪的
+- **没有内置润色时（构建不带，或服务已关闭，docs/dictation.md §3.19）**：说话页在说话卡下面显示停用卡片（`features/PolishSetup.tsx`），已有就绪的
   AI 服务时按一下按钮即可使用，没有时直接打开 Groq 的面板；不会自动切换。AI 与模型、润色与问答模型和悬浮球三页在润色开着、
   却没有可用的服务时写同样的原因（`PolishGap`），并有「配置 AI 服务」（`ConfigurePolish`）；设置首页「AI 与模型」一行也写
   这个状态。`Ai` 路由可带 `{ provider }`，打开页面时直接打开该服务商的面板；与其他设置页一样可带 `{ focus }`，滚动到那一行。
