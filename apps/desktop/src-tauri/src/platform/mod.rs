@@ -141,9 +141,7 @@ pub fn on_window_event<R: Runtime>(window: &tauri::Window<R>, event: &tauri::Win
     match main_window_close(voltip_platform::HostOs::current(), tray_installed(app)) {
         CloseAction::Hide => {
             api.prevent_close();
-            if let Err(e) = window.hide() {
-                tracing::warn!(error = %e, "main window hide failed");
-            }
+            crate::main_window::close(app);
         }
         CloseAction::Quit => app.exit(0),
     }

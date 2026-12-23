@@ -47,7 +47,11 @@ x11rb = "=0.14.0"
 
 # tests/stacking_windows.rs: windows of the test's own (a pill made the way tao makes Voltip's, and
 # the windows that cover it), a message loop, clicks, the Z order and the screen's pixels.
+# tests/main_window_windows.rs: a window of the library Tauri makes Voltip's with, at the version it
+# pulls, moved by the steps of `voltip_platform::main_window`.
 [target.'cfg(target_os = "windows")'.dev-dependencies]
+tao = { version = "=0.37.2", default-features = false }
+voltip-platform = { path = "../voltip-platform" }
 windows-sys = { version = "=0.101.0", features = [
     "Win32_Foundation",
     "Win32_Graphics_Dwm",

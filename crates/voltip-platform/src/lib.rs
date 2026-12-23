@@ -16,6 +16,8 @@
 //!   wire) and the microphone `ConsentStore` key priority.
 //! - [`linux`]: WebKitGTK's DMA-BUF renderer, turned off before the first window on a Wayland
 //!   session with an NVIDIA GPU (docs/dictation.md §14.8, issue #228).
+//! - [`main_window`]: closing the main window into the tray and opening it again, whatever minimised,
+//!   hid or moved it in between (docs/dictation.md §15.4).
 //! - [`tray`]: the three-state tray glyph, rendered to RGBA so no icon asset is needed.
 //! - [`foreground`]: the focused application's raw facts (Windows image path, X11 `WM_CLASS`,
 //!   macOS bundle id) → the normalised app id scenes match on (docs/dictation.md §18).
@@ -43,6 +45,7 @@ pub mod keychain;
 pub mod linux;
 pub mod locale;
 pub mod macos;
+pub mod main_window;
 pub mod permissions;
 pub mod solo_key;
 pub mod tray;

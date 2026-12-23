@@ -127,6 +127,11 @@ fn front_window() -> Option<HWND> {
     Some(if root.is_null() { front } else { root })
 }
 
+/// Whether the window in front is `hwnd` or part of it.
+pub fn is_in_front(hwnd: isize) -> bool {
+    front_window().is_some_and(|front| front as isize == hwnd)
+}
+
 /// What `another_application_in_front` needs about the window in front.
 fn front_facts() -> Option<FrontWindow> {
     let hwnd = front_window()?;

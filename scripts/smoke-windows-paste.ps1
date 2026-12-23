@@ -11,7 +11,10 @@
        front and receives the entry's text, CJK included (read back from its edit control). The
        script never activates Notepad itself (a background script may not): Voltip, still in
        front, activates the window below its own and then minimises;
-    3. Voltip stays minimised after a paste that landed (it comes back only when it did not).
+    3. Voltip stays minimised after a paste that landed (it comes back only when it did not);
+    4. closed from there, as from its taskbar button, it goes into the tray, and opening it again
+       (a second start, which ends where a click on the tray icon does) puts it back on the screen
+       where it was. In 0.3.3 it stayed where Windows keeps minimised windows, outside the screen.
   The entry goes into the runner user's real data directory (Windows resolves it through the
   Known Folder API, which no environment variable redirects) as a history.json that the app
   imports into a new history.sqlite3 at start-up (docs/dictation.md section 4.3); a database or a
@@ -76,6 +79,13 @@ public static class VoltipPaste {
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hwnd);
   [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hwnd);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
+  [DllImport("user32.dll")] static extern bool PostMessageW(IntPtr hwnd, uint msg, IntPtr w, IntPtr l);
+  const uint WM_CLOSE = 0x0010;
+  // Where the window is: "left,top widthxheight".
+  public static string Place(IntPtr hwnd) { RECT r; GetWindowRect(hwnd, out r); return r.Left + "," + r.Top + " " + (r.Right - r.Left) + "x" + (r.Bottom - r.Top); }
+  public static void Close(IntPtr hwnd) { PostMessageW(hwnd, WM_CLOSE, IntPtr.Zero, IntPtr.Zero); }
   [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
   const uint GA_ROOT = 2;
   // The top-level window `hwnd` is part of (itself when it is one).
@@ -281,6 +291,7 @@ try {
   $windowMs = $started.ElapsedMilliseconds
   $window = $A::FromHandle($hwnd)
   Focus $hwnd 'Voltip'
+  $place = [VoltipPaste]::Place($hwnd)
   Note "voltip window 0x$($hwnd.ToString('x')) (pid $($app.Id)) at $windowMs ms; in front: $(Front-Text)"
 
   # 3. The recent table's paste button, found in the webview's accessibility tree and pressed once
@@ -350,7 +361,20 @@ try {
   if (-not [VoltipPaste]::IsIconic($hwnd)) { throw 'smoke-windows-paste: Voltip came back after a paste that landed' }
   Note 'voltip stays minimised'
 
-  # 5. --quit ends the instance.
+  # 5. Closed while it is minimised, then opened again.
+  [VoltipPaste]::Close($hwnd)
+  Wait-For { -not [VoltipPaste]::IsWindowVisible($hwnd) } $StepTimeoutSec 'the main window to close into the tray' | Out-Null
+  $again = Start-Process -FilePath $Binary -PassThru
+  try {
+    Wait-For { [VoltipPaste]::IsWindowVisible($hwnd) -and -not [VoltipPaste]::IsIconic($hwnd) -and [VoltipPaste]::Place($hwnd) -eq $place } $StepTimeoutSec "the main window back at $place" | Out-Null
+  } catch {
+    Note "voltip visible=$([VoltipPaste]::IsWindowVisible($hwnd)) minimised=$([VoltipPaste]::IsIconic($hwnd)) at $([VoltipPaste]::Place($hwnd)), was at $place"
+    throw
+  }
+  [void]$again.WaitForExit($StepTimeoutSec * 1000)
+  Note "closed and opened again at $place"
+
+  # 6. --quit ends the instance.
   $quit = Start-Process -FilePath $Binary -ArgumentList '--quit' -PassThru
   if (-not $app.WaitForExit($StepTimeoutSec * 1000)) { throw 'smoke-windows-paste: --quit did not end the running instance' }
   [void]$quit.WaitForExit($StepTimeoutSec * 1000)

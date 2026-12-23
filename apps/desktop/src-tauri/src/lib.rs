@@ -1991,18 +1991,14 @@ pub fn on_window_event<R: Runtime>(window: &tauri::Window<R>, event: &tauri::Win
 pub const MAIN_REQUEST_EVENT: &str = "voltip://tray";
 
 /// Bring the main window to the front: a second launch without arguments, a tray click, and the
-/// macOS Dock / `open -a` reopen all end here. Nothing to do when the window does not exist.
+/// macOS Dock / `open -a` reopen all end here (`main_window::bring_up`).
 pub fn show_main_window<R: Runtime>(app: &tauri::AppHandle<R>) {
     // The keychain notice is up (docs/dictation.md §34): the core never started, the window is empty.
     if app.try_state::<keychain_notice::KeychainUnavailable>().is_some() {
         tracing::info!("the keychain notice is up; the main window stays hidden");
         return;
     }
-    if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
-        let _ = window.show();
-        let _ = window.unminimize();
-        let _ = window.set_focus();
-    }
+    main_window::bring_up(app);
 }
 
 /// Apply a second invocation's arguments to this (running) instance: `--quit` exits, `--toggle` /

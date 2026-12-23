@@ -1,7 +1,10 @@
-//! The main window's size (docs/frontend.md §4). It opens at the size `tauri.conf.json` declares,
-//! which holds the whole home page, or at the size the user last gave it; on a smaller screen it is
-//! as large as the work area (the screen without the taskbar), in the middle of it. The window is
-//! made hidden, so it has its size before it shows.
+//! The main window: its size, and closing it into the tray and opening it again
+//! (docs/dictation.md §15.4), whose steps are `voltip_platform::main_window`'s.
+//!
+//! The size (docs/frontend.md §4): it opens at the size `tauri.conf.json` declares, which holds the
+//! whole home page, or at the size the user last gave it; on a smaller screen it is as large as the
+//! work area (the screen without the taskbar), in the middle of it. The window is made hidden, so
+//! it has its size before it shows.
 //!
 //! The size is kept in `window.json` in the data folder, in logical pixels, and only once the user
 //! has changed it: a window made smaller for a small screen opens at its full size on a large one.
@@ -13,6 +16,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager as _, PhysicalPosition, Runtime, WebviewWindow};
+use voltip_platform::main_window as steps;
 
 use crate::pill_drag::Rect;
 use crate::settings_window::{place_in, size_request};
@@ -115,9 +119,9 @@ pub struct MainWindowSize {
     sizes: parking_lot::Mutex<Sizes>,
 }
 
-/// The window's own size, unless it is maximized, in full screen or minimized.
+/// The window's own size, unless it is maximized, in full screen, minimized or outside the screens.
 fn own_size<R: Runtime>(window: &WebviewWindow<R>) -> Option<Size> {
-    if window.is_maximized().ok()? || window.is_fullscreen().ok()? || window.is_minimized().ok()? {
+    if window.is_maximized().ok()? || window.is_fullscreen().ok()? || window.is_minimized().ok()? || !on_screen(window) {
         return None;
     }
     let size = window.inner_size().ok()?.to_logical::<f64>(window.scale_factor().ok()?);
@@ -129,27 +133,155 @@ fn own_size<R: Runtime>(window: &WebviewWindow<R>) -> Option<Size> {
 /// and ignores the position; the size still applies.
 pub fn open<R: Runtime>(app: &AppHandle<R>, data_dir: &Path) {
     let file = data_dir.join(FILE);
-    let mut sizes = Sizes::default();
-    if let (Some(window), Some(config)) = (app.get_webview_window(crate::MAIN_WINDOW), app.config().app.windows.iter().find(|w| w.label == crate::MAIN_WINDOW))
-        && let Some(monitor) = window.current_monitor().ok().flatten().or_else(|| window.primary_monitor().ok().flatten())
-    {
-        let work = monitor.work_area();
-        let area = Rect { x: work.position.x, y: work.position.y, width: work.size.width, height: work.size.height };
-        let scale = monitor.scale_factor();
-        let default = Size { width: config.width, height: config.height };
-        let least = Size { width: config.min_width.unwrap_or(1.0), height: config.min_height.unwrap_or(1.0) };
-        let to = opening(read(&file), default, least, area, scale);
-        // Position first, as for the settings window: a move to a screen of another scale resizes.
-        if let Err(e) = window.set_position(PhysicalPosition::new(to.x, to.y)) {
-            tracing::warn!(error = %e, "main window position failed");
-        }
-        if let Err(e) = window.set_size(size_request(to, scale)) {
-            tracing::warn!(error = %e, "main window size failed");
-        }
-        sizes.asked = Some(Size { width: f64::from(to.width) / scale, height: f64::from(to.height) / scale });
-        tracing::info!(width = to.width, height = to.height, scale, "main window size");
+    let asked = app.get_webview_window(crate::MAIN_WINDOW).and_then(|window| put(app, &window, &file));
+    app.manage(MainWindowSize { file, sizes: parking_lot::Mutex::new(Sizes { asked, ..Sizes::default() }) });
+}
+
+/// Put `window` in the middle of its screen at the size it opens with, the one kept in `file` or the
+/// configured one, and return that size.
+fn put<R: Runtime>(app: &AppHandle<R>, window: &WebviewWindow<R>, file: &Path) -> Option<Size> {
+    let config = app.config().app.windows.iter().find(|w| w.label == crate::MAIN_WINDOW)?;
+    let monitor = window.current_monitor().ok().flatten().or_else(|| window.primary_monitor().ok().flatten())?;
+    let scale = monitor.scale_factor();
+    let default = Size { width: config.width, height: config.height };
+    let least = Size { width: config.min_width.unwrap_or(1.0), height: config.min_height.unwrap_or(1.0) };
+    let to = opening(read(file), default, least, work_area(&monitor), scale);
+    // Position first, as for the settings window: a move to a screen of another scale resizes.
+    if let Err(e) = window.set_position(PhysicalPosition::new(to.x, to.y)) {
+        tracing::warn!(error = %e, "main window position failed");
     }
-    app.manage(MainWindowSize { file, sizes: parking_lot::Mutex::new(sizes) });
+    if let Err(e) = window.set_size(size_request(to, scale)) {
+        tracing::warn!(error = %e, "main window size failed");
+    }
+    tracing::info!(width = to.width, height = to.height, scale, "main window size");
+    Some(Size { width: f64::from(to.width) / scale, height: f64::from(to.height) / scale })
+}
+
+fn work_area(monitor: &tauri::Monitor) -> Rect {
+    let work = monitor.work_area();
+    Rect { x: work.position.x, y: work.position.y, width: work.size.width, height: work.size.height }
+}
+
+/// `steps::reachable` for the window as it is. Only Windows leaves windows outside the screens; a
+/// place that cannot be read is taken for a good one.
+fn on_screen<R: Runtime>(window: &WebviewWindow<R>) -> bool {
+    if !cfg!(target_os = "windows") {
+        return true;
+    }
+    let (Ok(at), Ok(size), Ok(monitors)) = (window.outer_position(), window.outer_size(), window.available_monitors()) else { return true };
+    let screens: Vec<(steps::Area, f64)> = monitors
+        .iter()
+        .map(|monitor| {
+            let Rect { x, y, width, height } = work_area(monitor);
+            (steps::Area { x, y, width, height }, monitor.scale_factor())
+        })
+        .collect();
+    screens.is_empty() || steps::reachable(steps::Area { x: at.x, y: at.y, width: size.width, height: size.height }, &screens)
+}
+
+/// Whether the window is the one in front; asked on Windows alone.
+#[cfg_attr(not(target_os = "windows"), allow(clippy::missing_const_for_fn, unused_variables))]
+fn in_front<R: Runtime>(window: &WebviewWindow<R>) -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        window.hwnd().map_or(true, |hwnd| crate::platform::windows::is_in_front(hwnd.0 as isize))
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        true
+    }
+}
+
+/// The main window for `voltip_platform::main_window`.
+struct Shell<'a, R: Runtime> {
+    app: &'a AppHandle<R>,
+    window: &'a WebviewWindow<R>,
+}
+
+/// Log what the system refused; the steps go on, and [`steps::open`] looks at the result.
+fn note(step: &str, result: tauri::Result<()>) {
+    if let Err(e) = result {
+        tracing::warn!(error = %e, step, "main window step failed");
+    }
+}
+
+impl<R: Runtime> steps::MainWindow for Shell<'_, R> {
+    /// Only Windows is asked: its answer is there when a call returns, and only there does the
+    /// record part from the system. GTK shows a window after the call, so its answer right after
+    /// `show` would still be "hidden".
+    fn state(&self) -> Option<steps::WindowState> {
+        if !cfg!(target_os = "windows") {
+            return None;
+        }
+        let (visible, minimized) = (self.window.is_visible().ok()?, self.window.is_minimized().ok()?);
+        Some(steps::WindowState { visible, minimized, on_screen: minimized || on_screen(self.window), in_front: in_front(self.window) })
+    }
+
+    fn record_minimized(&self) {
+        // tao asks the system first, so this only corrects its record.
+        note("record_minimized", self.window.minimize());
+    }
+
+    fn show(&self) {
+        // A paste hides the whole application (`crate::paste`), and its windows with it.
+        #[cfg(target_os = "macos")]
+        note("show the application", self.app.show());
+        note("show", self.window.show());
+    }
+
+    fn hide(&self) {
+        note("hide", self.window.hide());
+    }
+
+    fn unminimize(&self) {
+        note("unminimize", self.window.unminimize());
+    }
+
+    fn place(&self) {
+        if let Some(slot) = self.app.try_state::<MainWindowSize>() {
+            put(self.app, self.window, &slot.file);
+        }
+    }
+
+    fn focus(&self) {
+        note("focus", self.window.set_focus());
+    }
+
+    fn raise(&self) {
+        // Over the topmost windows and back: the way up that needs no activation.
+        note("raise", self.window.set_always_on_top(true).and_then(|()| self.window.set_always_on_top(false)));
+    }
+}
+
+/// Close the main window into the tray.
+pub fn close<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(window) = app.get_webview_window(crate::MAIN_WINDOW) {
+        steps::close(&Shell { app, window: &window });
+    }
+}
+
+/// Bring the main window to the front, on the main thread: the steps look at the window in between,
+/// which waits for the main thread from any other one.
+pub fn bring_up<R: Runtime>(app: &AppHandle<R>) {
+    let on_main = app.clone();
+    let asked = app.run_on_main_thread(move || {
+        let app = &on_main;
+        let Some(window) = app.get_webview_window(crate::MAIN_WINDOW) else {
+            tracing::warn!("the main window is gone; nothing to open");
+            return;
+        };
+        let shell = Shell { app, window: &window };
+        let repairs = steps::open(&shell);
+        let now = steps::MainWindow::state(&shell);
+        if repairs == steps::Repairs::default() {
+            tracing::debug!(?now, "main window opened");
+        } else {
+            tracing::warn!(?repairs, ?now, "main window opened after a repair");
+        }
+    });
+    if let Err(e) = asked {
+        tracing::warn!(error = %e, "main window open failed");
+    }
 }
 
 /// Keep the size the user gave the main window, if it is a new one.
