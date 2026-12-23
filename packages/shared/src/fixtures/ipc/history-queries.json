@@ -1,4 +1,8 @@
 {
+  "app_icons": {
+    "code": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AAB41P8EFAJMUOmTfgAAAABJRU5ErkJggg==",
+    "org.mozilla.firefox": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciLz4="
+  },
   "entry": {
     "app": {
       "id": "code",

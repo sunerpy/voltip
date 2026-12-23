@@ -837,6 +837,9 @@ const DESKTOP_ONLY: &[&str] = &[
     "vocabulary_suggestions_ignore",
     "vocabulary_suggestions_undo",
     "rules_warnings",
+    // The icons of the applications in the history (docs/dictation.md §18.12): a phone's takes
+    // name none.
+    "app_icons",
     // 从选中文字学习 (docs/dictation.md §35): the desktop's hotkey, pill and history detail.
     "settings_set_learn_hotkey",
     "learn_notice_accept",
@@ -897,7 +900,8 @@ fn command_list_matches_the_handlers_the_typescript_contract_and_the_fixtures() 
     );
     // The desktop's own queries (the result card's, docs/dictation.md §28; `imports_state` and
     // `import_pick`, §31; the learning suggestions' and `rules_warnings`, §16.10; the automatic
-    // backups' folder queries, §4.6.1) are "not found" here; the desktop's test checks them.
+    // backups' folder queries, §4.6.1; the applications' icons, §18.12) are "not found" here; the
+    // desktop's test checks them.
     for name in typescript_literal_invokes().into_iter().filter(|n| !DESKTOP_ONLY.contains(&n.as_str())) {
         assert!(rust.contains(&name), "tauri-backend.ts invokes unknown command {name}");
     }

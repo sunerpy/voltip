@@ -38,6 +38,7 @@ import {
   engineReady,
   engineSettingsSchema,
   engineStatusSchema,
+  appIconsSchema,
   historyEntrySchema,
   isRecognitionModel,
   isStreamingModel,
@@ -1199,6 +1200,23 @@ describe("scenes and context (docs/dictation.md section 18)", () => {
     const named = historyEntrySchema.parse({ ...row, app: context.app, scene: context.scene });
     expect([named.app?.name, named.scene?.name]).toEqual(["Code", "聊天"]);
     expect(QUERY_COMMANDS).toContain("recent_apps");
+  });
+
+  it("an application's icon is a PNG or an SVG in the address itself, nothing that is fetched or another kind of document (section 18.12)", () => {
+    expect(QUERY_COMMANDS).toContain("app_icons");
+    const png = "data:image/png;base64,iVBORw0KGgo=";
+    const svg = "data:image/svg+xml;base64,PHN2Zy8+";
+    expect(appIconsSchema.parse({ code: png, slack: svg })).toEqual({ code: png, slack: svg });
+    expect(appIconsSchema.parse({})).toEqual({});
+    for (const bad of [
+      "",
+      "https://example.com/icon.png",
+      "data:text/html;base64,PGI+",
+      "data:image/svg+xml,<svg/>",
+      ` ${png}`,
+      null,
+    ])
+      expect(appIconsSchema.safeParse({ code: bad }).success).toBe(false);
   });
 });
 

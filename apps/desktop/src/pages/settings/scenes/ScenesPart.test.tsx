@@ -381,7 +381,7 @@ describe("Settings · 场景 (docs/dictation.md section 18)", () => {
     const user = userEvent.setup();
     const { backend } = renderApp({
       path: "/settings/scene",
-      mock: { ...NO_BUILTIN, scenes: [CHAT, GITHUB] },
+      mock: { ...NO_BUILTIN, scenes: [CHAT, GITHUB], history: [] },
     });
     const { pane } = await scenesPane();
     const invoke = vi.spyOn(backend, "invoke");

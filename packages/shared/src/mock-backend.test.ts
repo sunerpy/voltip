@@ -57,6 +57,7 @@ import {
   MOCK_LIVE_STEP_MS,
   MOCK_METER_INTERVAL_MS,
   MOCK_MIC_READY_MS,
+  MOCK_APP_ICONS,
   MOCK_MODEL_CATALOGUE,
   MOCK_MODEL_FILE,
   MOCK_MODEL_TICK_MS,
@@ -127,6 +128,7 @@ import {
   type UpdateStatus,
   defaultEngineSettings,
   defaultSettings,
+  appIconsSchema,
   engineReady,
   providerStatus,
 } from "./schema";
@@ -1781,6 +1783,30 @@ describe("MockBackend history, engines and secrets", () => {
     const [first, second] = sampleHistory(morning);
     expect(first?.at_ms).toBeGreaterThan(second?.at_ms ?? 0);
     expect(first?.at_ms).toBeLessThanOrEqual(morning);
+  });
+
+  it("appIcons answers for the applications of the history that have one, at most a hundred (docs/dictation.md §18.12)", async () => {
+    const backend = new MockBackend({ now: () => NOW });
+    // The preview's takes name their applications, and one of them has no icon.
+    const ids = (await backend.recentApps()).map((app) => app.id);
+    const icons = await backend.appIcons([...ids, "bank"]);
+    expect(appIconsSchema.parse(icons)).toEqual(icons);
+    expect(ids.filter((id) => icons[id] === undefined)).toEqual(["wechat"]);
+    expect(icons).toEqual(
+      Object.fromEntries(Object.entries(MOCK_APP_ICONS).filter(([id]) => ids.includes(id))),
+    );
+    // Not in the history: not said, whatever is installed.
+    const url = MOCK_APP_ICONS["code"] ?? "";
+    backend.setAppIcons({ bank: url, code: url });
+    expect(await backend.appIcons(["bank", "code"])).toEqual({ code: url });
+    const past = [...Array.from({ length: 100 }, (_, i) => `x${i}`), "code"];
+    expect(await backend.appIcons(past)).toEqual({});
+    await backend.invoke("history_clear");
+    expect(await backend.appIcons(["code"])).toEqual({});
+    backend.destroy();
+    const own = new MockBackend({ now: () => NOW, appIcons: {} });
+    expect(await own.appIcons(["code"])).toEqual({});
+    own.destroy();
   });
 
   it("history_star, history_delete and history_clear are real on the in-memory list", async () => {

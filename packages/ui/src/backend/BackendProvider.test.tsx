@@ -300,6 +300,7 @@ describe("BackendProvider", () => {
       rulesWarnings: inner.rulesWarnings.bind(inner),
       rulesExport: inner.rulesExport.bind(inner),
       recentApps: inner.recentApps.bind(inner),
+      appIcons: inner.appIcons.bind(inner),
       historyQuery: inner.historyQuery.bind(inner),
       historyEntry: inner.historyEntry.bind(inner),
       historyStats: inner.historyStats.bind(inner),
@@ -600,6 +601,7 @@ describe("BackendProvider", () => {
       rulesWarnings: () => Promise.resolve([]),
       rulesExport: () => Promise.resolve("version = 1\n"),
       recentApps: () => Promise.resolve([]),
+      appIcons: () => Promise.resolve({}),
       historyQuery: () => Promise.resolve({ entries: [], matching: 0, total: 0 }),
       historyEntry: () => Promise.resolve(null),
       historyStats: () =>

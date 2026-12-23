@@ -18,6 +18,7 @@
 
 use std::sync::Arc;
 
+pub mod app_icons;
 pub mod audio;
 pub mod backup;
 pub mod cli;
@@ -65,7 +66,7 @@ pub const DEV_DATA_DIR_ENV: &str = "VOLTIP_DEV_DATA_DIR";
 /// (`packages/shared/src/schema.ts` `CommandArgs`) and the IPC fixtures
 /// (`packages/shared/src/fixtures/ipc/commands.json`) must name exactly this set; `tests/ipc.rs`
 /// checks all three against each other.
-pub const COMMANDS: [&str; 197] = [
+pub const COMMANDS: [&str; 198] = [
     "core_state",
     "pairing_start",
     "pairing_join_code",
@@ -236,6 +237,7 @@ pub const COMMANDS: [&str; 197] = [
     "usage_refresh",
     "usage_notice_dismiss",
     "recent_apps",
+    "app_icons",
     "history_query",
     "history_entry",
     "history_stats",
@@ -1616,6 +1618,13 @@ async fn recent_apps(bridge: tauri::State<'_, Bridge>) -> Result<Vec<AppRef>, St
     history_read(&bridge, Bridge::recent_apps).await
 }
 
+/// The icons of the applications `ids` as data URLs (docs/dictation.md §18.12), for the ones the
+/// history names that have one: at most 100, within a second and a half.
+#[tauri::command]
+async fn app_icons(bridge: tauri::State<'_, Bridge>, ids: Vec<String>) -> Result<std::collections::BTreeMap<String, String>, String> {
+    history_read(&bridge, move |b| b.app_icons(&ids)).await
+}
+
 /// A page of the history (docs/dictation.md §4.4), filtered, searched and paged in the database:
 /// the entries at or after `since_ms` (a local midnight), starred ones, ones not inserted, ones of
 /// one `kind`, ones containing `query`; `limit` ≤ 200.
@@ -2325,6 +2334,7 @@ pub fn build_app<R: Runtime>(
             usage_refresh,
             usage_notice_dismiss,
             recent_apps,
+            app_icons,
             history_query,
             history_entry,
             history_stats,
@@ -2419,6 +2429,8 @@ pub fn run() {
     // docs/dictation.md §36: the home takes, 测试连接 and the name sync reach the user's Home
     // Assistant, directly on the local network and through the proxy plan elsewhere.
     config.home = Some(home_client(&config.network));
+    // docs/dictation.md §18.12: the history shows the applications by their icons.
+    config.app_icons = Some(app_icons::kept_in(&config.data_dir));
     // The phones get this computer's history and settings and upload their own records
     // (docs/dictation.md §20.8).
     config.sync_role = voltip_core::sync::SyncRole::Computer;

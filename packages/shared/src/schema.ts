@@ -1680,6 +1680,17 @@ export type SceneDraft = z.infer<typeof sceneDraftSchema>;
 export const appRefSchema = z.object({ id: z.string(), name: z.string() });
 export type AppRef = z.infer<typeof appRefSchema>;
 
+/** The applications one `app_icons` answers for (`voltip_core::app_icons::MAX_QUERY_IDS`); the
+ *  ones after them are left out. */
+export const MAX_APP_ICON_IDS = 100;
+/** `app_icons` (docs/dictation.md §18.12): the icon of each application that has one, by its id,
+ *  as a data URL for an `<img>`: a PNG or an SVG, never anything a page would fetch or run. */
+export const appIconsSchema = z.record(
+  z.string(),
+  z.string().regex(/^data:image\/(?:png|svg\+xml);base64,/),
+);
+export type AppIcons = z.infer<typeof appIconsSchema>;
+
 /** A scene as the status and the history name it (`SceneRef`; its name at the time, a built-in
  *  scene's category, which the interface names in its own language). */
 export const sceneRefSchema = z.object({
@@ -4643,6 +4654,9 @@ export interface CommandArgs {
   usage_notice_dismiss: { notice: UsageNotice };
   /** Query: the apps the history saw, newest first (`Backend.recentApps`, the scene editor). */
   recent_apps: undefined;
+  /** Query (docs/dictation.md §18.12): the icons of the applications `ids`, at most
+   *  `MAX_APP_ICON_IDS`, that the history names (`Backend.appIcons`). */
+  app_icons: { ids: string[] };
   /** Query (docs/dictation.md §4.4): a page of the history (`Backend.historyQuery`). */
   history_query: HistoryQueryArgs;
   /** Query: one history entry, `null` once it is gone (`Backend.historyEntry`). */
@@ -4738,6 +4752,7 @@ export type QueryCommand =
   | "vocabulary_suggestions_undo"
   | "rules_warnings"
   | "recent_apps"
+  | "app_icons"
   | "history_query"
   | "history_entry"
   | "history_stats"
@@ -4808,6 +4823,7 @@ export const QUERY_COMMANDS: readonly QueryCommand[] = [
   "vocabulary_suggestions_undo",
   "rules_warnings",
   "recent_apps",
+  "app_icons",
   "history_query",
   "history_entry",
   "history_stats",

@@ -2415,6 +2415,64 @@ fn a_translation_and_a_question_run_through_the_command_layer() {
     });
 }
 
+/// The icons of the applications in the history (docs/dictation.md §18.12) through the command
+/// layer: a take in Code has the icon asked for, `app_icons` answers it as a data URL for the ids
+/// the history names, and clearing the history takes it away.
+#[test]
+fn app_icons_answers_for_the_applications_of_the_history() {
+    let source = fakes::FakeIcons::new();
+    for id in ["code", "bank"] {
+        source.set(id, fakes::png_icon([255, 0, 0, 255]));
+    }
+    let probe = Arc::new(fakes::FakeProbe::app("Code.exe", "Code", None));
+    probe.set_window(Some(42));
+    let port = source.clone();
+    run_app(
+        None,
+        DictationPorts { probe: Some(probe), ..fakes::ports() },
+        move |cfg| cfg.app_icons = Some(voltip_core::app_icons::AppIcons::new(&cfg.data_dir, port)),
+        move |_, webview, _| {
+            wait_state(webview, |s| s.identity.is_some());
+            let ask = || invoke(webview, "app_icons", json!({ "ids": ["code", "bank", ""] })).unwrap();
+            assert_eq!(ask(), json!({}), "the history names none of them");
+            assert_eq!(invoke(webview, "dictation_start", json!({})), Ok(Value::Null));
+            wait_state(webview, |s| matches!(s.dictation.phase, DictationPhase::Listening { ready: true, .. }));
+            assert_eq!(invoke(webview, "dictation_stop", json!({})), Ok(Value::Null));
+            wait_state(webview, |s| s.history_recent.len() == 1);
+            let answer = ask();
+            assert_eq!(answer.as_object().map(|icons| icons.len()), Some(1), "{answer}");
+            assert!(answer["code"].as_str().is_some_and(|url| url.starts_with("data:image/png;base64,iVBOR")), "{answer}");
+            assert_eq!(source.asked(), [("code".to_owned(), Some(42))]);
+            assert_eq!(invoke(webview, "history_clear", json!({})), Ok(Value::Null));
+            wait_state(webview, |s| s.history_total == 0);
+            assert_eq!(ask(), json!({}));
+            assert!(invoke(webview, "app_icons", json!({})).is_err(), "the ids are required");
+        },
+    );
+}
+
+/// The shell's own lookup answers through the same command: an application it finds no icon of is
+/// left out.
+#[test]
+fn an_application_without_an_icon_is_left_out() {
+    use voltip_core::app_icons::AppIconSource as _;
+    assert_eq!(voltip_desktop_lib::app_icons::SystemIcons.icon("dev.voltip.no-such-app", None), Ok(None));
+    let probe = Arc::new(fakes::FakeProbe::app("dev.voltip.no-such-app", "Nothing", None));
+    run_app(
+        None,
+        DictationPorts { probe: Some(probe), ..fakes::ports() },
+        |cfg| cfg.app_icons = Some(voltip_desktop_lib::app_icons::kept_in(&cfg.data_dir)),
+        |_, webview, _| {
+            wait_state(webview, |s| s.identity.is_some());
+            assert_eq!(invoke(webview, "dictation_start", json!({})), Ok(Value::Null));
+            wait_state(webview, |s| matches!(s.dictation.phase, DictationPhase::Listening { ready: true, .. }));
+            assert_eq!(invoke(webview, "dictation_stop", json!({})), Ok(Value::Null));
+            wait_state(webview, |s| s.history_recent.len() == 1);
+            assert_eq!(invoke(webview, "app_icons", json!({ "ids": ["dev.voltip.no-such-app"] })), Ok(json!({})));
+        },
+    );
+}
+
 /// docs/dictation.md §36: the shell's own client (`home_client`: voltip-home over the shell's
 /// network) answers 测试连接 through the command layer. An address on this computer where nothing
 /// listens is reached directly and refuses: unreachable, by kind, with neither the address nor the
@@ -2564,6 +2622,7 @@ fn command_list_matches_the_handlers_the_typescript_contract_and_the_fixtures() 
             "vocabulary_suggestions_undo",
             "rules_warnings",
             "recent_apps",
+            "app_icons",
             "history_query",
             "history_entry",
             "history_stats",

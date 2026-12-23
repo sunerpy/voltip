@@ -32,6 +32,7 @@ import {
   type VocabularyBacktestArgs,
   UI_EVENT_NAME,
   acceptOutcomeSchema,
+  appIconsSchema,
   appRefSchema,
   audioDeviceSchema,
   backupExportOutcomeSchema,
@@ -283,6 +284,11 @@ export class TauriBackend implements Backend {
   async recentApps() {
     const raw = await this.transport.invoke("recent_apps");
     return appRefSchema.array().parse(raw);
+  }
+
+  async appIcons(ids: readonly string[]) {
+    const raw = await this.transport.invoke("app_icons", { ids: [...ids] });
+    return appIconsSchema.parse(raw);
   }
 
   async historyQuery(args: HistoryQueryArgs) {

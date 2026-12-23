@@ -3,6 +3,7 @@ import type {
   OverlayDragPhase,
   OverlayArea,
   OverlayExtent,
+  AppIcons,
   AppRef,
   ArgsOf,
   BackupExportOutcome,
@@ -166,6 +167,10 @@ export interface Backend {
   /** The applications the history saw, newest first, one per id (`recent_apps`,
    *  docs/dictation.md §18.6): what the scene editor offers to pick from. */
   recentApps(): Promise<AppRef[]>;
+  /** The icons of the applications `ids`, by id, for the ones the history names that have one
+   *  (`app_icons`, docs/dictation.md §18.12): at most `MAX_APP_ICON_IDS` of them, within a second
+   *  and a half; an icon still on its way then is in a later answer. The desktop's only. */
+  appIcons(ids: readonly string[]): Promise<AppIcons>;
   /** A page of the history, filtered, searched and paged by the core (`history_query`,
    *  docs/dictation.md §4.4). Rejects when `limit` is outside 1–`HISTORY_QUERY_LIMIT`. */
   historyQuery(args: HistoryQueryArgs): Promise<HistoryPage>;

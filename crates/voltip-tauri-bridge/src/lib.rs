@@ -1069,6 +1069,9 @@ pub struct Bridge {
     paste_ids: Arc<AtomicU64>,
     /// The history queries' own read-only connection (docs/dictation.md §4.4).
     history: Arc<HistoryReader>,
+    /// The icons of the applications the history names, shared with the core (docs/dictation.md
+    /// §18.12); `None` on shells that name no application.
+    app_icons: Option<Arc<voltip_core::app_icons::AppIcons>>,
     /// Phone: the copies of its computers' histories, shared with the core (its locks keep a
     /// deletion from meeting a query, docs/dictation.md §20.8).
     mirrors: Arc<voltip_core::sync::MirrorFiles>,
@@ -1140,6 +1143,7 @@ impl Bridge {
         let (tx, first) = broadcast::channel(256);
         let state = Arc::new(Mutex::new(UiState::default()));
         let history = Arc::new(HistoryReader::new(&config.data_dir));
+        let app_icons = config.app_icons.clone();
         let mirrors = config.mirror_files.clone();
         let scenes_need_apps = !config.manual_scenes;
         let data_dir = config.data_dir.clone();
@@ -1150,6 +1154,7 @@ impl Bridge {
             events: tx.clone(),
             paste_ids: Arc::new(AtomicU64::new(0)),
             history,
+            app_icons,
             mirrors,
             scenes_need_apps,
             data_dir,
@@ -1528,6 +1533,16 @@ impl Bridge {
     /// one per id, at most [`MAX_RECENT_APPS`] — what the scene editor offers to pick from.
     pub fn recent_apps(&self) -> Result<Vec<AppRef>, BridgeError> {
         Ok(self.history.recent_apps(MAX_RECENT_APPS)?)
+    }
+
+    /// `app_icons` (docs/dictation.md §18.12): the icons of the applications `ids` as data URLs,
+    /// for the ones the history names that have one. Blocks on SQLite and, at most a second and a
+    /// half, on the system: the shells call it off the main thread.
+    pub fn app_icons(&self, ids: &[String]) -> Result<std::collections::BTreeMap<String, String>, BridgeError> {
+        match &self.app_icons {
+            Some(icons) => Ok(icons.query(&self.history, ids)?),
+            None => Ok(std::collections::BTreeMap::new()),
+        }
     }
 
     /// `history_query` (docs/dictation.md §4.4): a page of the history, filtered and searched in
@@ -2711,6 +2726,7 @@ mod tests {
             let _ = tokio::time::timeout(Duration::from_secs(5), rx.recv()).await;
         }
         assert_eq!(bridge.recent_apps().unwrap(), vec![AppRef { id: "code".into(), name: "Code".into() }]);
+        assert!(bridge.app_icons(&["code".to_owned()]).unwrap().is_empty(), "a shell without the system's lookup");
         // The take is in the database the queries read, as the core's event said.
         let state = bridge.state();
         assert_eq!(state.history_total, 1);

@@ -28,6 +28,7 @@ import {
   defaultEngineSettings,
   engineSettingsSchema,
   hexKeySchema,
+  appIconsSchema,
   historyEntrySchema,
   mirrorEntrySchema,
   mirrorProfileSchema,
@@ -2117,6 +2118,9 @@ describe("history queries (docs/dictation.md section 4.4)", () => {
     expect(takePolishPairs(translated, [], [])).toEqual([]);
     expect(takePolishPairs({ ...translated, output_language: undefined }, [], [])).not.toEqual([]);
     expect(historyEntrySchema.nullable().parse(fixture.missing)).toBeNull();
+    // docs/dictation.md §18.12: an icon per application that has one, as an address for an <img>.
+    const icons = appIconsSchema.parse(fixture.app_icons);
+    expect(Object.keys(icons)).toEqual(["code", "org.mozilla.firefox"]);
     const stats = historyStatsSchema.parse(fixture.stats);
     expect(stats.buckets.map((b) => b.count)).toEqual([0, 2]);
     expect(stats.total).toEqual({

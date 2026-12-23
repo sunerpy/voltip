@@ -4182,6 +4182,24 @@ fn builtin_scenes_fixture_matches_the_core() {
     check_fixture(BUILTIN_SCENES_FILE, &pretty(&rows));
 }
 
+/// docs/dictation.md §18.12: what `app_icons` answers for a computer that keeps a PNG of one
+/// application and an SVG of another, and nothing of the third.
+fn app_icons() -> std::collections::BTreeMap<String, String> {
+    use voltip_core::dictation::fakes::{FakeIcons, history_entry, png_icon};
+    let dir = tempfile::tempdir().unwrap();
+    let ids = ["code", "org.mozilla.firefox", "slack"].map(String::from);
+    let mut history = voltip_core::HistoryStore::open(dir.path());
+    for id in &ids {
+        history.push(HistoryEntry { app: Some(AppRef { id: id.clone(), name: id.clone() }), ..history_entry("一") }, 20_000).unwrap();
+    }
+    // Named by the SHA-256 of the id.
+    let kept = dir.path().join(voltip_core::app_icons::APP_ICONS_DIR);
+    std::fs::create_dir(&kept).unwrap();
+    std::fs::write(kept.join("5694d08a2e53ffcae0c3103e5ad6f6076abd960eb1f8a56577040bc1028f702b.png"), png_icon([0, 120, 212, 255]).bytes).unwrap();
+    std::fs::write(kept.join("7d0c67a410c57b10071996771acd949876caa4dc1acd27f26dca96e026c753f6.svg"), "<svg xmlns=\"http://www.w3.org/2000/svg\"/>").unwrap();
+    voltip_core::app_icons::AppIcons::new(dir.path(), FakeIcons::new()).query(&voltip_core::HistoryReader::new(dir.path()), &ids).unwrap()
+}
+
 /// docs/dictation.md §4.4: the answers of the history queries, and the arguments of
 /// `history_query`, in the shapes `packages/shared/src/schema.ts` parses.
 #[test]
@@ -4215,6 +4233,7 @@ fn history_queries_fixture_matches_serde_output() {
             ..entry.clone()
         },
         "missing": Option::<HistoryEntry>::None,
+        "app_icons": app_icons(),
         "stats": HistoryStats { buckets: vec![bucket(0), bucket(2)], total: bucket(6) },
         "hits": HistoryHits {
             dictionary: [(uuid(DICT_ID), 3)].into_iter().collect(),

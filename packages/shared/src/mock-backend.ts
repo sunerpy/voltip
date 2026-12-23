@@ -13,6 +13,7 @@
 // Timers are plain `setTimeout`/`setInterval` so fake timers drive it.
 import { z } from "zod";
 import type { Backend, DropListener, EventListener, FrameListener, Unsubscribe } from "./backend";
+import { MOCK_APP_ICONS } from "./fixtures/app-icons";
 import { type SampleHistoryRow, historyEntries } from "./fixtures/history";
 import builtinPresetTexts from "./fixtures/ipc/presets-builtin.json";
 import builtinSceneRows from "./fixtures/ipc/scenes-builtin.json";
@@ -43,6 +44,7 @@ import { applyEnginePatch } from "./engine-patch";
 import { wholeTakeModelInUse } from "./fallback";
 import { polishNeedsSetup, polishService } from "./polish";
 import {
+  type AppIcons,
   type AppRef,
   type ArgsOf,
   AUDIO_CACHE_MAX_KEEP,
@@ -199,6 +201,7 @@ import {
   idleSnapshot,
   idleUpdate,
   MAX_ACTIVATION_MS,
+  MAX_APP_ICON_IDS,
   MAX_EDIT_SELECTION_CHARS,
   notApplicablePermissions,
   uncheckedPreflight,
@@ -280,11 +283,13 @@ import {
   cleanOutputLanguage,
   isTerminalApp,
   matchScene,
+  normalizeAppId,
   sanitizeForegroundApp,
   recentApps as recentAppsOf,
   validateSceneDraft,
 } from "./scenes";
 import { historyHitsOf, historyPageOf, historyStatsOf, recentTextsOf } from "./history-queries";
+export { MOCK_APP_ICONS } from "./fixtures/app-icons";
 export type { MockBackupFile } from "./backup-merge";
 import {
   type MockBackupFile,
@@ -409,6 +414,9 @@ export interface MockBackendOptions {
   /** What the fake foreground probe answers when a take starts (`setForegroundApp` changes it);
    *  `null` (default) = no answer, so no take has a context or a scene. */
   foregroundApp?: ForegroundApp | null;
+  /** The icon each application of the preview's computer has, by its id (docs/dictation.md §18.12;
+   *  `setAppIcons` changes them); defaults to `MOCK_APP_ICONS`. */
+  appIcons?: AppIcons;
   /** What `permissionsStatus` answers (docs/dictation.md §15.1). A value is returned as is (and
    *  a `permissionsRequest` flips that permission to `granted`, playing the user who accepts); a
    *  function is called on every poll and may throw to simulate a failing query. Defaults to
@@ -1498,6 +1506,8 @@ export class MockBackend implements Backend {
   };
   /** The fake foreground probe's answer (docs/dictation.md §18.2). */
   private foregroundApp: ForegroundApp | null;
+  /** The icons of the preview's applications (docs/dictation.md §18.12). */
+  private icons: AppIcons;
   /** The current take's context and scene (decided at start, like the core; cleared at idle). */
   private takeContext: TakeContext | undefined;
   /** The paired phone the current take's audio comes from (docs/dictation.md §20). */
@@ -1708,6 +1718,7 @@ export class MockBackend implements Backend {
           });
     this.engineOverrides = options.engines ?? {};
     this.foregroundApp = options.foregroundApp ?? null;
+    this.icons = options.appIcons ?? MOCK_APP_ICONS;
     const host = hostOsOf(identity.platform);
     this.permissions = options.permissions ?? mockPermissions(host);
     this.preflight = options.injectPreflight ?? uncheckedPreflight(host);
@@ -2149,6 +2160,19 @@ export class MockBackend implements Backend {
     return recentAppsOf(this.history);
   }
 
+  /** `app_icons` (docs/dictation.md §18.12): the icons of the applications of `ids` the history
+   *  names. */
+  async appIcons(ids: readonly string[]): Promise<AppIcons> {
+    await Promise.resolve();
+    const named = new Set(this.history.map((entry) => entry.app?.id));
+    return Object.fromEntries(
+      ids.slice(0, MAX_APP_ICON_IDS).flatMap((id) => {
+        const icon = this.icons[id];
+        return named.has(id) && icon !== undefined ? [[id, icon]] : [];
+      }),
+    );
+  }
+
   /** `history_query`: the core's filters, search and order over the whole list (the phone's is
    *  the takes it recognised itself, docs/dictation.md §20.7). */
   async historyQuery(args: HistoryQueryArgs): Promise<HistoryPage> {
@@ -2582,6 +2606,11 @@ export class MockBackend implements Backend {
    *  (`null` = no answer). */
   setForegroundApp(app: ForegroundApp | null): void {
     this.foregroundApp = app;
+  }
+
+  /** The icons the preview's computer has from now on (docs/dictation.md §18.12). */
+  setAppIcons(icons: AppIcons): void {
+    this.icons = icons;
   }
 
   updateStatus(): Promise<UpdateStatus> {
@@ -8601,6 +8630,7 @@ export function sampleHistory(nowMs: number): HistoryEntry[] {
         asr_ms: row.timing.asr,
         outcome: sampleRowOutcome(row),
         starred: row.starred,
+        app: { id: normalizeAppId(row.process), name: row.app },
         mode: "whole_take" as const,
         kind: "dictation" as const,
       };

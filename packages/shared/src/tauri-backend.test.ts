@@ -499,6 +499,22 @@ describe("TauriBackend", () => {
     await expect(broken.recentApps()).rejects.toThrow(/invalid|expected/i);
   });
 
+  it("docs/dictation.md §18.12: appIcons sends the ids and refuses an answer that is no image", async () => {
+    const calls: { command: string; args: unknown }[] = [];
+    let answer: unknown = { code: "data:image/png;base64,iVBORw0KGgo=" };
+    const backend = new TauriBackend({
+      ...fakeTransport().transport,
+      invoke: (command, args) => {
+        calls.push({ command, args });
+        return Promise.resolve(answer);
+      },
+    });
+    expect(await backend.appIcons(["code", "slack"])).toEqual(answer);
+    expect(calls).toStrictEqual([{ command: "app_icons", args: { ids: ["code", "slack"] } }]);
+    answer = { code: "https://example.com/icon.png" };
+    await expect(backend.appIcons(["code"])).rejects.toThrow(/invalid|expected/i);
+  });
+
   it("docs/dictation.md §39.3: 插入 sends no text along, and its answer is checked", async () => {
     const calls: { command: string; args: unknown }[] = [];
     let answer: unknown = { kind: "pasted" };
