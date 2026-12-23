@@ -180,15 +180,16 @@ describe("the statistics (docs/dictation.md §4.5)", () => {
     }
   });
 
-  it("regression: the number of takes leads to the entries of its own span, the last 7 and 30 days too", async () => {
-    const user = type();
-    for (const [name, filter, count] of [
-      ["今日", "今天", 1],
-      ["7 天", "最近 7 天", 2],
-      ["30 天", "最近 30 天", 3],
-      ["累计", "全部时间", 4],
-    ] as const) {
-      const { unmount } = app();
+  it.each([
+    ["今日", "今天", 1],
+    ["7 天", "最近 7 天", 2],
+    ["30 天", "最近 30 天", 3],
+    ["累计", "全部时间", 4],
+  ] as const)(
+    "regression: the number of takes leads to the entries of its own span (%s)",
+    async (name, filter, count) => {
+      const user = type();
+      app();
       await user.click(await screen.findByRole("radio", { name }));
       await waitFor(() => {
         expect(figure("count")).toHaveTextContent(`${count} 次`);
@@ -202,9 +203,8 @@ describe("the statistics (docs/dictation.md §4.5)", () => {
       await waitFor(() => {
         expect(log.querySelectorAll("[data-entry-id]")).toHaveLength(count);
       });
-      unmount();
-    }
-  });
+    },
+  );
 
   it("reads no speed from a few seconds of speech", async () => {
     app([take(NOW - MINUTE, 1000, "字".repeat(40))]);

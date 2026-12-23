@@ -951,7 +951,10 @@ describe("Shell", () => {
     renderApp({ backend });
     await screen.findByRole("heading", { name: "首页", level: 1 });
     const item = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name}`) });
-    expect(item("词典")).toHaveTextContent(/^词典1$/);
+    // The page is there without the core's state when the core takes long to answer.
+    await waitFor(() => {
+      expect(item("词典")).toHaveTextContent(/^词典1$/);
+    });
     expect(item("规则")).toHaveTextContent(/^规则$/);
     expect(item("历史记录")).toHaveTextContent(/^历史记录$/);
     act(() => {
