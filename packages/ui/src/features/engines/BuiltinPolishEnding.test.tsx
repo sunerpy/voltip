@@ -177,7 +177,7 @@ describe("the card before the built-in AI polish closes (docs/dictation.md §3.1
     const guide = vi.spyOn(backend, "guideOpen");
     const card = screen.getByTestId("refine-retired");
     expect(card).toHaveAttribute("data-form", "announced");
-    expect(screen.getByText("内置 AI 润色将于 1 月 1 日关闭")).toBeInTheDocument();
+    expect(screen.getByText("内置 AI 润色将于 1 月 15 日关闭")).toBeInTheDocument();
     expect(card).toHaveTextContent("请在此之前配置自己的 AI 服务，语音识别不受影响。");
     await user.click(button("配置 Groq 密钥"));
     await user.click(button("选择其他服务"));
@@ -283,9 +283,9 @@ describe("the dialog that tells of the closing (docs/dictation.md §3.19)", () =
       closingOptions("refine=announced"),
     );
     const dialog = screen.getByRole("dialog", {
-      name: "内置 AI 润色将于 2027 年 1 月 1 日关闭",
+      name: "内置 AI 润色将于 2027 年 1 月 15 日关闭",
     });
-    expect(dialog).toHaveTextContent("将于 2027 年 1 月 1 日关闭。届时自动润色、翻译、提问");
+    expect(dialog).toHaveTextContent("将于 2027 年 1 月 15 日关闭。届时自动润色、翻译、提问");
     expect(dialog).toHaveTextContent("语音识别不受影响，继续免费提供，无需配置。");
     expect(dialog).toHaveTextContent("推荐申请 Groq 密钥，免费额度通常足够日常使用。");
     // A key meant for something else does not answer it.
@@ -342,7 +342,7 @@ describe("the dialog that tells of the closing (docs/dictation.md §3.19)", () =
   it("reads in English and in Traditional Chinese", async () => {
     const english = await showDialog(closingOptions("refine=announced"), "en");
     const dialog = screen.getByRole("dialog", {
-      name: "The built-in AI polish closes on January 1, 2027",
+      name: "The built-in AI polish closes on January 15, 2027",
     });
     expect(dialog.textContent).not.toMatch(/[\u4e00-\u9fff]/u);
     english.backend.destroy();
@@ -373,7 +373,7 @@ describe("the tag beside the built-in AI polish", () => {
     );
     await screen.findByTestId("loaded");
     expect(screen.getAllByTestId("closing-tag").map((e) => e.textContent)).toEqual([
-      "1 月 1 日关闭",
+      "1 月 15 日关闭",
     ]);
     act(() => {
       backend.setRefineClosing("due");

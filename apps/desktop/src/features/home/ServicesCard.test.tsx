@@ -336,7 +336,7 @@ describe("home before the built-in AI polish closes (docs/dictation.md §3.19)",
     const { backend } = renderApp({ backend: closing("refine=announced") });
     const polish = await row();
     await waitFor(() => {
-      expect(within(polish).getByTestId("closing-tag")).toHaveTextContent("1 月 1 日关闭");
+      expect(within(polish).getByTestId("closing-tag")).toHaveTextContent("1 月 15 日关闭");
     });
     expect(within(polish).getByTestId("home-refine-toggle")).toBeInTheDocument();
     expect(within(polish).getByTestId("home-preset")).toBeInTheDocument();

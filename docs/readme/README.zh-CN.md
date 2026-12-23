@@ -35,7 +35,7 @@ https://github.com/user-attachments/assets/e5262be3-e140-43eb-bfc1-edf38dc53fff
 - 翻译与提问：按住听写按键再按右 Shift，说的话译成另一种语言，只写入译文；再按空格则是提问，回答显示在悬浮窗中（Linux 上用 `Ctrl+Alt+Y` 和 `Ctrl+Alt+Q`）。详见[三种说话方式](https://voltip.firlab.app/zh/dictation/shortcuts#三种说话方式)。
 - 识别可以走云端服务商，也可以在本机跑。云端：OpenAI、Groq、xAI Grok、Mistral AI、硅基流动、阿里云百炼、火山引擎豆包语音、腾讯云、讯飞、百度智能云、阶跃星辰、智谱 GLM、小米 MiMo，或任意 OpenAI 兼容接口，其中阿里云百炼、豆包语音、腾讯云、讯飞、百度和阶跃星辰还能边说边识别。本机：Qwen3-ASR 0.6B / 1.7B 和 Google 用于英文医学口述的 MedASR（transcribe.cpp），SenseVoice、Paraformer（sherpa-onnx）。Qwen3-ASR 有 GPU 时在 GPU 上跑（Windows 和 Linux 用 Vulkan，在 NVIDIA 显卡上实测过；macOS 用 Metal），没有 GPU 时用 CPU。MedASR 要先同意 Google 的 HAI-DEF 使用条款才能下载，只用于你自己的听写。
 - 边说边出字的实时预览（流式 Zipformer 模型）；输出方式可以是整段输出、流式定稿或逐句实时插入。
-- 可选的 LLM 润色（2027 年 1 月 1 日之前可用内置服务，也可以用你自己的 AI 服务：OpenAI、Groq、Google AI Studio、xAI Grok、Mistral AI、硅基流动、阿里云百炼、DeepSeek、Kimi、智谱 GLM、火山方舟、腾讯混元、小米 MiMo、OpenRouter、本机的 Ollama，或任意 OpenAI 兼容接口）；个人词典专门纠正识别器总听错的词；字面和正则两种替换规则；中文统一成简体或繁体。
+- 可选的 LLM 润色（2027 年 1 月 15 日之前可用内置服务，也可以用你自己的 AI 服务：OpenAI、Groq、Google AI Studio、xAI Grok、Mistral AI、硅基流动、阿里云百炼、DeepSeek、Kimi、智谱 GLM、火山方舟、腾讯混元、小米 MiMo、OpenRouter、本机的 Ollama，或任意 OpenAI 兼容接口）；个人词典专门纠正识别器总听错的词；字面和正则两种替换规则；中文统一成简体或繁体。
 - 语音编辑：选中一段文字，按一下 `Ctrl+Alt+E`，说「改得正式一点」或「翻译成英文」，再按一下，改写结果直接替换选区。
 - 场景：开始录音时哪个应用在前台，就按它决定这一次的润色风格、输出方式、语言和给 AI 的补充要求。
 - 长录音：可以录麦克风、电脑播放的声音，或两者混合，单次最长 2 小时。录音时就分段识别，停止后很快出全文。在历史记录里可以用 AI 预设分段处理长文（「中英互译」得到译文，「要点纪要」得到要点），也可以导出 SRT 字幕素材或纯文本。
@@ -81,7 +81,7 @@ curl -fsSL https://raw.githubusercontent.com/sunerpy/voltip/main/scripts/install
 
 Mac 的安装包是 `*_aarch64.dmg`（Apple 芯片）和 `*_x64.dmg`（Intel 芯片），用项目自己的自签名证书签名，没有公证。在 Mac 上手动安装：打开 dmg，把 Voltip 拖到「应用程序」。应用没有公证，第一次打开会被拦下：macOS 15 起到「系统设置 → 隐私与安全性」里点「仍要打开」；macOS 11 到 14 在「应用程序」里按住 Control 点 Voltip，选「打开」。也可以在终端执行 `xattr -dr com.apple.quarantine /Applications/Voltip.app`。之后的更新在应用里完成，麦克风和辅助功能的授权会保留。0.0.15 和 0.0.16 在安装后交接钥匙串条目的做法没有生效，所以 0.0.16 安装第一个带安装前交接修复的版本时，会为每个钥匙串条目各询问一次；两个都带修复的版本之间在应用内更新时不再询问。听写无效时，在系统设置的「辅助功能」和「麦克风」里把 Voltip 关掉再打开。
 
-release 里的安装包内置了默认的识别和润色服务，装好就能直接听写，不用先配置。随时可以换成别的服务商或本机模型。使用人数增多，内置 AI 润色共用的额度已不够用，[将于 2027 年 1 月 1 日关闭](https://voltip.firlab.app/zh/recognition/cloud#内置-ai-润色将于-2027-年-1-月-1-日关闭)；语音识别不受影响，继续免费提供，无需配置。
+release 里的安装包内置了默认的识别和润色服务，装好就能直接听写，不用先配置。随时可以换成别的服务商或本机模型。使用人数增多，内置 AI 润色共用的额度已不够用，[将于 2027 年 1 月 15 日关闭](https://voltip.firlab.app/zh/recognition/cloud#内置-ai-润色将于-2027-年-1-月-15-日关闭)；语音识别不受影响，继续免费提供，无需配置。
 
 想自己核对下载的文件：拿它和 `SHA256SUMS` 里对应的那一行比对（`sha256sum`，Mac 上用 `shasum -a 256`），再确认它出自这个仓库的发布流程：
 
@@ -100,7 +100,7 @@ gh attestation verify Voltip_0.0.4_amd64.deb --repo sunerpy/voltip \
   <img src="./media/voltip-dictation-zh.webp" width="720" alt="光标位于笔记应用中：按住 Ctrl+Alt+Space 后，Voltip 的悬浮窗依次显示录音、识别和润色，说出的句子出现在光标处" />
 </p>
 
-从 2027 年 1 月 1 日起，AI 润色、翻译、提问和语音编辑需要你自己的 AI 服务，文字只发送给你选择的服务。推荐使用 Groq：用 GitHub 账号注册，申请一个免费的 API 密钥，填到侧栏「AI 与模型」的「润色与问答模型」页的 Groq 中，约 3 分钟完成，图文步骤见[免费使用 Groq 进行 AI 润色](https://voltip.firlab.app/zh/recognition/groq)。
+从 2027 年 1 月 15 日起，AI 润色、翻译、提问和语音编辑需要你自己的 AI 服务，文字只发送给你选择的服务。推荐使用 Groq：用 GitHub 账号注册，申请一个免费的 API 密钥，填到侧栏「AI 与模型」的「润色与问答模型」页的 Groq 中，约 3 分钟完成，图文步骤见[免费使用 Groq 进行 AI 润色](https://voltip.firlab.app/zh/recognition/groq)。
 
 想完全在本机识别，打开侧栏的「AI 与模型」，在「语音模型」页选「本机」，下载一个模型：推荐 Qwen3-ASR 0.6B（690 MB），最轻的是 SenseVoice-small（240 MB）。下载完之后，音频不再离开这台电脑。
 

@@ -56,7 +56,7 @@ https://github.com/user-attachments/assets/858ba275-ef2b-4864-ad8c-f189f354d6a9
   only.
 - Live preview while you speak (a streaming Zipformer model), and output as one block, sentence by
   sentence, or from the stream directly.
-- Optional clean-up by an LLM (the built-in service until January 1, 2027, or one of your own:
+- Optional clean-up by an LLM (the built-in service until January 15, 2027, or one of your own:
   OpenAI, Groq, Google AI Studio, xAI Grok, Mistral AI, SiliconFlow, Alibaba Cloud Model Studio,
   DeepSeek, Kimi, Zhipu GLM, Volcengine Ark, Tencent Hunyuan, Xiaomi MiMo, OpenRouter, a local
   Ollama or any OpenAI-compatible endpoint), a personal dictionary that fixes words the recogniser
@@ -141,7 +141,7 @@ Voltip off and on again under Accessibility and Microphone if dictation does not
 
 Release packages come with a default recognition and clean-up service, so dictation works before
 you configure anything. You can switch to another provider or to an on-device model at any time. The
-built-in AI polish [closes on January 1, 2027](https://voltip.firlab.app/recognition/cloud#built-in-ai-polish-closes-on-january-1-2027):
+built-in AI polish [closes on January 15, 2027](https://voltip.firlab.app/recognition/cloud#built-in-ai-polish-closes-on-january-15-2027):
 more people use Voltip than its shared quota can serve. Speech recognition is not affected and
 stays free, with nothing to set up.
 
@@ -170,7 +170,7 @@ gh attestation verify Voltip_0.0.4_amd64.deb --repo sunerpy/voltip \
   <img src="./docs/readme/media/voltip-dictation-en.webp" width="720" alt="A note editor with the cursor in it: holding Ctrl+Alt+Space brings up Voltip's overlay, which listens, transcribes and polishes, and the spoken sentence appears at the cursor" />
 </p>
 
-From January 1, 2027 on, AI polish, translation, questions and voice edit need an AI service of your
+From January 15, 2027 on, AI polish, translation, questions and voice edit need an AI service of your
 own; your text goes only to the service you choose. Groq is recommended: sign up with your GitHub
 account and enter a free API key under Groq on the Polish and answer models page, in AI and models.
 It takes about 3 minutes; see [Free AI polish with Groq](https://voltip.firlab.app/recognition/groq)

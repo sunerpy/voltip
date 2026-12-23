@@ -1,5 +1,5 @@
 // When the built-in AI polish closes (docs/dictation.md §3.19), beside its name wherever it is
-// shown: 「1 月 1 日关闭」, 「即将停止」 once the day has come.
+// shown: 「1 月 15 日关闭」, 「即将停止」 once the day has come.
 import { type ProviderId, builtinClosingTag } from "@voltip/shared";
 import { type StyleProp, View, type ViewStyle } from "react-native";
 

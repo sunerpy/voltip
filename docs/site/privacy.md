@@ -23,7 +23,7 @@ With a local model, the only network use is downloading the model file, which is
 
 ## AI polish, translation, questions and voice edit
 
-When AI polish is on, the recognised text is sent to the AI service in use: the built-in service [until January 1, 2027](/recognition/cloud#built-in-ai-polish-closes-on-january-1-2027), or the one you set up; with fallback models turned on, it can also go to the providers in your list. Audio is never sent to it. The other features that use the AI service send it only what they need, when you start them:
+When AI polish is on, the recognised text is sent to the AI service in use: the built-in service [until January 15, 2027](/recognition/cloud#built-in-ai-polish-closes-on-january-15-2027), or the one you set up; with fallback models turned on, it can also go to the providers in your list. Audio is never sent to it. The other features that use the AI service send it only what they need, when you start them:
 
 - a [translation](/dictation/shortcuts#three-ways-to-speak): the recognised text;
 - a question: your question and the text you have selected, if any;
@@ -44,7 +44,7 @@ With Google AI Studio and a key on its free tier, Google may use the text it rec
 
 ## The built-in service
 
-The apps use the built-in service for speech recognition and, [until January 1, 2027](/recognition/cloud#built-in-ai-polish-closes-on-january-1-2027), for AI polish, translation, questions and voice edit. After that, AI polish requests reach it only from the [try page](#try-it-online).
+The apps use the built-in service for speech recognition and, [until January 15, 2027](/recognition/cloud#built-in-ai-polish-closes-on-january-15-2027), for AI polish, translation, questions and voice edit. After that, AI polish requests reach it only from the [try page](#try-it-online).
 
 The built-in service's server keeps a record of each request: the time, your IP address, whether it was recognition or an AI polish request (for these, which of its models the text was sent to), whether it succeeded, how large it was and how long it took, and the app name and version the app sends with it. It does not keep the recording or the text.
 
@@ -119,7 +119,7 @@ The home page and the **History** page show the icon of the application a dictat
 
 Paired devices talk over an end-to-end encrypted connection; when you pair by scanning, the QR code checks both devices, and when you enter the code, you confirm a safety code. An optional relay forwards traffic between different networks without being able to read it. See [Your phone as a microphone and keyboard](/phone/#how-the-connection-is-protected), and the [threat model](/dev/threat-model) for the technical detail.
 
-When no paired computer is online, the phone transcribes on its own: the recording goes to the built-in service for recognition, or to the provider you chose on the phone. With AI polish on, the recognised text goes to the AI service in use on the phone: the built-in service until January 1, 2027, or the one you set up. Its results are kept on the phone; while it syncs with a paired computer, a copy goes to that computer. See [Using the phone on its own](/phone/#using-the-phone-on-its-own).
+When no paired computer is online, the phone transcribes on its own: the recording goes to the built-in service for recognition, or to the provider you chose on the phone. With AI polish on, the recognised text goes to the AI service in use on the phone: the built-in service until January 15, 2027, or the one you set up. Its results are kept on the phone; while it syncs with a paired computer, a copy goes to that computer. See [Using the phone on its own](/phone/#using-the-phone-on-its-own).
 
 For a take the phone sends to a computer, the computer reports the inserted text back, and the phone keeps a copy in its own history (subject to **Settings** › **Privacy and data** on the phone). A paired computer syncs its history and settings to the phone for reading there. They travel end-to-end encrypted, the relay cannot read them, and they are kept in Voltip's private storage on the phone. The computer's **Phone** page turns syncing off per phone; when the phone deletes them is described in [The computer's history and settings](/phone/#the-computer-s-history-and-settings).
 

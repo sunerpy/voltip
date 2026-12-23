@@ -21,7 +21,7 @@ use crate::usage::beijing_day;
 
 /// The day the built-in clean-up closes, from 0:00 Beijing time. A build that carries a clean-up
 /// service of its own changes it here.
-pub const REFINE_CLOSES_ON: &str = "2027-01-01";
+pub const REFINE_CLOSES_ON: &str = "2027-01-15";
 
 /// The file under the data directory that says the built-in clean-up has closed.
 pub const CLOSED_FILE_NAME: &str = "builtin-refine-closed.json";
@@ -196,8 +196,8 @@ mod tests {
     use super::*;
     use crate::providers::ServiceKind;
 
-    /// 2026-12-31 23:59:59 in Beijing.
-    const EVE: u64 = 1_798_732_799_000;
+    /// 2027-01-14 23:59:59 in Beijing.
+    const EVE: u64 = 1_799_942_399_000;
     const DAY: u64 = 24 * 60 * 60 * 1000;
 
     /// What the file under `dir` holds: the time, and whether it was only concluded.
@@ -207,7 +207,7 @@ mod tests {
 
     #[test]
     fn the_day_begins_at_midnight_in_beijing() {
-        assert_eq!(beijing_day(EVE), "2026-12-31");
+        assert_eq!(beijing_day(EVE), "2027-01-14");
         assert!(!day_has_come(EVE));
         assert!(day_has_come(EVE + 1_000));
         assert!(day_has_come(EVE + 400 * DAY));

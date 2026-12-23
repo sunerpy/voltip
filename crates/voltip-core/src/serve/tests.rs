@@ -846,8 +846,8 @@ async fn the_server_stops_asking_a_clean_up_that_has_closed() {
 async fn regression_a_failure_past_the_day_does_not_close_the_servers_clean_up_for_a_week() {
     use crate::closing::{CONCLUDED_FOR_MS, ClosedRecord, OPEN_FOR_MS, Word};
     use crate::dictation::{DictationError, RefineFailure};
-    /// Two days into 2027 in Beijing.
-    const NOW: u64 = 1_798_900_000_000;
+    /// 2027-01-16 in Beijing, the day after the closing day.
+    const NOW: u64 = 1_800_100_000_000;
     let dir = tempfile::tempdir().unwrap();
     let busy = DictationError::Overloaded { service: crate::providers::ServiceKind::Llm, detail: "503".into(), retry_after_ms: None };
     let refiner = Arc::new(FakeRefiner::failing(busy));
@@ -858,7 +858,7 @@ async fn regression_a_failure_past_the_day_does_not_close_the_servers_clean_up_f
     let transcribe = async || service.transcribe(&take, &request("voltip"), &CancelToken::new()).await.unwrap().refine_failure.unwrap();
 
     let metering = reports.lock().clone().expect("the clients are metered");
-    metering.report("mode=count; basis=device; day=2027-01-02; reset=1; asr=1/-; refine=1/-; refine-closed=0");
+    metering.report("mode=count; basis=device; day=2027-01-16; reset=1; asr=1/-; refine=1/-; refine-closed=0");
     assert_eq!(transcribe().await, RefineFailure::RateLimited, "busy, as it was before the day");
     assert_eq!(transcribe().await, RefineFailure::RateLimited);
 

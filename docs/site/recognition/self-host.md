@@ -6,7 +6,7 @@ description: Deploy Qwen3-ASR speech recognition (vLLM) on your own Linux GPU se
 
 This page shows how to run speech recognition on your own server: one command deploys vLLM and Qwen3-ASR on a Linux server with an NVIDIA graphics card, behind a gateway that checks access tokens and limits requests; with a domain name, it obtains a certificate and serves HTTPS. Then set it up in Voltip as the **Custom endpoint**, and recordings go to your server only. The built-in service runs vLLM and Qwen3-ASR 1.7B as well.
 
-The service does speech recognition only. AI polish uses the AI service set on the **Polish and answer models** page under **AI and models**: the built-in service (until January 1, 2027), your provider, or Ollama on this computer.
+The service does speech recognition only. AI polish uses the AI service set on the **Polish and answer models** page under **AI and models**: the built-in service (until January 15, 2027), your provider, or Ollama on this computer.
 
 ## Requirements
 

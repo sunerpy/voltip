@@ -27,8 +27,8 @@ use voltip_identity::{MemorySecretStore, SecretStore as _};
 
 const STEP: Duration = Duration::from_secs(60);
 const DAY: u64 = 24 * 60 * 60 * 1000;
-/// 2026-12-31 23:59:59 in Beijing, a second before the clean-up closes.
-const EVE: u64 = 1_798_732_799_000;
+/// 2027-01-14 23:59:59 in Beijing, a second before the clean-up closes.
+const EVE: u64 = 1_799_942_399_000;
 const BOTH: BuiltIn =
     BuiltIn { asr_url: Some("https://asr.test"), asr_token: Some("t"), refine_url: Some("https://llm.test/v1"), refine_api_key: Some("k"), ..BuiltIn::EMPTY };
 const POLISHED: &str = "你好，世界。";
@@ -94,7 +94,7 @@ impl UsageProbe for Probe {
     async fn quota(&self, base_url: &str, _: Option<&str>, _: &[(String, String)]) -> Result<QuotaReport, String> {
         self.asked.lock().push(base_url.to_owned());
         let closed = (*self.closed.lock()).ok_or("offline")?;
-        let mut report = QuotaReport { day: "2026-12-31".into(), reset_at: u64::MAX / 2000, ..QuotaReport::default() };
+        let mut report = QuotaReport { day: "2027-01-14".into(), reset_at: u64::MAX / 2000, ..QuotaReport::default() };
         report.refine.closed = closed;
         Ok(report)
     }
@@ -471,7 +471,7 @@ async fn a_take_that_finds_it_closed_is_the_last_to_ask() {
 /// after it was started without the clean-up.
 #[tokio::test]
 async fn regression_a_take_the_closing_came_during_says_that_it_has_closed() {
-    let report = |closed: u8| format!("mode=count; basis=device; day=2026-12-31; reset=4102444800; asr=1/-; refine=1/-; refine-closed={closed}");
+    let report = |closed: u8| format!("mode=count; basis=device; day=2027-01-14; reset=4102444800; asr=1/-; refine=1/-; refine-closed={closed}");
     let world = World::at(EVE - DAY).with(EngineSettings::default());
     let mut node = world.start().await;
     let metering = node.metering.lock().clone().expect("the clients are metered");
@@ -609,7 +609,7 @@ async fn the_services_report_closes_it_and_opens_it_again() {
 
     // The header of any answer, a recognition's too.
     let metering = node.metering.lock().clone().expect("the clients are metered");
-    metering.report("mode=count; basis=device; day=2026-12-31; reset=4102444800; asr=1/-; refine=1/-; refine-closed=1");
+    metering.report("mode=count; basis=device; day=2027-01-14; reset=4102444800; asr=1/-; refine=1/-; refine-closed=1");
     node.until("the answer said so", |n| n.closing.is_none()).await;
     node.assert_closed();
     node.stop().await;

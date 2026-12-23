@@ -8372,7 +8372,7 @@ export function mockOptionsFromQuery(
 const BOTH_KINDS: readonly ServiceKind[] = ["asr", "llm"];
 /** The closing day of the preview, the core's own (`voltip_core::closing::REFINE_CLOSES_ON`; the
  *  contract test holds the two together). */
-export const MOCK_REFINE_CLOSES_ON = "2027-01-01";
+export const MOCK_REFINE_CLOSES_ON = "2027-01-15";
 /** What the preview knows of the built-in clean-up's closing (docs/dictation.md §3.19). */
 export type MockRefineClosing = "announced" | "due";
 /** What a locked keychain makes the core say (`IdentityError::StoreUnavailable`). */

@@ -16,8 +16,8 @@ import { type EngineSettings, type RefineClosing, type UiEvent, applyEvent } fro
 const zh = createTranslator("zh-CN");
 const en = createTranslator("en");
 const tw = createTranslator("zh-TW");
-const announced: RefineClosing = { closes_on: "2027-01-01", due: false };
-const due: RefineClosing = { closes_on: "2027-01-01", due: true };
+const announced: RefineClosing = { closes_on: "2027-01-15", due: false };
+const due: RefineClosing = { closes_on: "2027-01-15", due: true };
 
 function closingsOf(backend: MockBackend) {
   const closings: unknown[] = [];
@@ -34,18 +34,18 @@ const setEngines = (backend: MockBackend, patch: Partial<EngineSettings>) =>
 
 describe("the closing day in words", () => {
   it("is written in full for the dialog and short for a tag, in the language of the interface", () => {
-    expect(refineClosingDate(announced, zh, "long")).toBe("2027 年 1 月 1 日");
-    expect(refineClosingDate(announced, zh, "short")).toBe("1 月 1 日");
-    expect(refineClosingDate(announced, tw, "long")).toBe("2027 年 1 月 1 日");
-    expect(refineClosingDate(announced, en, "long")).toBe("January 1, 2027");
-    expect(refineClosingDate(announced, en, "short")).toBe("Jan 1");
+    expect(refineClosingDate(announced, zh, "long")).toBe("2027 年 1 月 15 日");
+    expect(refineClosingDate(announced, zh, "short")).toBe("1 月 15 日");
+    expect(refineClosingDate(announced, tw, "long")).toBe("2027 年 1 月 15 日");
+    expect(refineClosingDate(announced, en, "long")).toBe("January 15, 2027");
+    expect(refineClosingDate(announced, en, "short")).toBe("Jan 15");
     // The core's day, whatever this device's time zone makes of it.
     expect(refineClosingDate({ closes_on: "2027-03-31" }, zh, "long")).toBe("2027 年 3 月 31 日");
   });
 
   it("stands beside the built-in service only, and only while there is something to say", () => {
-    expect(builtinClosingTag(announced, "builtin", zh)).toBe("1 月 1 日关闭");
-    expect(builtinClosingTag(announced, "builtin", en)).toBe("Closes Jan 1");
+    expect(builtinClosingTag(announced, "builtin", zh)).toBe("1 月 15 日关闭");
+    expect(builtinClosingTag(announced, "builtin", en)).toBe("Closes Jan 15");
     expect(builtinClosingTag(announced, "groq", zh)).toBeUndefined();
     expect(builtinClosingTag(announced, undefined, zh)).toBeUndefined();
     expect(builtinClosingTag(undefined, "builtin", zh)).toBeUndefined();
@@ -56,11 +56,11 @@ describe("the closing day in words", () => {
 
   it("names the day until it has come, and says that recognition goes on either way", () => {
     const before = refineClosingText(announced, zh);
-    expect(before.title).toBe("内置 AI 润色将于 2027 年 1 月 1 日关闭");
-    expect(before.cardTitle).toBe("内置 AI 润色将于 1 月 1 日关闭");
+    expect(before.title).toBe("内置 AI 润色将于 2027 年 1 月 15 日关闭");
+    expect(before.cardTitle).toBe("内置 AI 润色将于 1 月 15 日关闭");
     expect(before.cardBody).toBe("请在此之前配置自己的 AI 服务，语音识别不受影响。");
     expect(before.lines).toEqual([
-      "使用人数增多，内置 AI 润色共用的额度已不够用，将于 2027 年 1 月 1 日关闭。届时自动润色、翻译、提问和语音编辑需要使用你自己的 AI 服务。",
+      "使用人数增多，内置 AI 润色共用的额度已不够用，将于 2027 年 1 月 15 日关闭。届时自动润色、翻译、提问和语音编辑需要使用你自己的 AI 服务。",
       "语音识别不受影响，继续免费提供，无需配置。",
       "推荐申请 Groq 密钥，免费额度通常足够日常使用。",
     ]);
@@ -81,15 +81,15 @@ describe("the closing day in words", () => {
   it("names on the phone only what the phone does with it: a take it recognised, tidied up", () => {
     const [why, ...rest] = refineClosingText(announced, zh, "phone").lines;
     expect(why).toBe(
-      "使用人数增多，内置 AI 润色共用的额度已不够用，将于 2027 年 1 月 1 日关闭。届时如需自动整理在手机上识别的文字，请使用自己的 AI 服务。",
+      "使用人数增多，内置 AI 润色共用的额度已不够用，将于 2027 年 1 月 15 日关闭。届时如需自动整理在手机上识别的文字，请使用自己的 AI 服务。",
     );
     // The rest is the computers'.
     expect(rest).toEqual(refineClosingText(announced, zh).lines.slice(1));
     expect(refineClosingText(announced, zh, "phone")).toMatchObject({
-      title: "内置 AI 润色将于 2027 年 1 月 1 日关闭",
-      cardTitle: "内置 AI 润色将于 1 月 1 日关闭",
+      title: "内置 AI 润色将于 2027 年 1 月 15 日关闭",
+      cardTitle: "内置 AI 润色将于 1 月 15 日关闭",
     });
-    expect(refineClosingText(announced, en, "phone").lines[0]).toContain("January 1, 2027");
+    expect(refineClosingText(announced, en, "phone").lines[0]).toContain("January 15, 2027");
     // The phone translates, answers and edits nothing by voice.
     for (const closing of [announced, due])
       for (const i18n of [zh, tw, en])
@@ -116,7 +116,7 @@ describe("the event", () => {
     const state = new MockBackend().peek();
     const shown: UiEvent = { type: "refine_closing", closing: { ...due, reminder: "card" } };
     const with1 = applyEvent(state, shown);
-    expect(with1.refine_closing).toEqual({ closes_on: "2027-01-01", due: true, reminder: "card" });
+    expect(with1.refine_closing).toEqual({ closes_on: "2027-01-15", due: true, reminder: "card" });
     const without = applyEvent(with1, { type: "refine_closing", closing: null });
     expect("refine_closing" in without).toBe(false);
   });

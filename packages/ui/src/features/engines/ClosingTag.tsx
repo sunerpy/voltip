@@ -4,7 +4,7 @@ import { Badge } from "../../components/Badge";
 import { useI18n } from "../../i18n/I18nProvider";
 
 /** When the built-in AI polish closes (docs/dictation.md §3.19), beside its name wherever it is
- *  shown: 「1 月 1 日关闭」, 「即将停止」 once the day has come. Nothing for another service, and
+ *  shown: 「1 月 15 日关闭」, 「即将停止」 once the day has come. Nothing for another service, and
  *  nothing while no closing is known. */
 export function ClosingTag({
   provider,

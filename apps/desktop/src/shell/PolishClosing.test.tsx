@@ -7,7 +7,7 @@ import { MockBackend, type MockBackendOptions, mockOptionsFromQuery } from "@vol
 import { renderApp } from "../test/render";
 
 const t = zhT.t;
-const TITLE = "内置 AI 润色将于 2027 年 1 月 1 日关闭";
+const TITLE = "内置 AI 润色将于 2027 年 1 月 15 日关闭";
 
 const open = (query = "refine=announced", path = "/", more: MockBackendOptions = {}) =>
   renderApp({

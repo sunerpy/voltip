@@ -3969,7 +3969,7 @@ fn events_fixture_covers_every_variant_and_matches_serde_output() {
     assert_eq!((settings_json[0].get("refine_reminder"), &settings_json[1]["refine_reminder"]), (None, &json!("reminded")));
     let closing: Vec<Value> =
         events.iter().filter(|e| matches!(e, UiEvent::RefineClosing { .. })).map(|e| serde_json::to_value(e).unwrap()["closing"].clone()).collect();
-    let on = "2027-01-01";
+    let on = "2027-01-15";
     assert_eq!(closing, [json!({ "closes_on": on, "due": true, "reminder": "card" }), json!({ "closes_on": on, "due": false }), Value::Null]);
     // docs/dictation.md §15.1: only a new install's settings name the guide that is still to open.
     assert_eq!((settings_json[0].get("setup_guide_pending"), &settings_json[1]["setup_guide_pending"]), (None, &json!(true)));

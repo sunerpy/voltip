@@ -1458,7 +1458,7 @@ describe("useProviderProbe", () => {
 // docs/dictation.md §3.19: the day the built-in clean-up closes, beside it and nothing else.
 describe("the closing of the built-in AI polish on its card", () => {
   it.each([
-    ["llm" as const, ["1 月 1 日关闭"]],
+    ["llm" as const, ["1 月 15 日关闭"]],
     ["asr" as const, []],
   ])("the %s cards", async (kind, tags) => {
     const backend = new MockBackend({ refineClosing: "announced" });

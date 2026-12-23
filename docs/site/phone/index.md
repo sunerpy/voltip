@@ -20,7 +20,7 @@ In the app, the system back gesture or back button goes up one level. From **His
 
 ## Using the phone on its own
 
-Before any computer is paired, and whenever no paired computer is online, **Hold to talk** works on the phone alone: let go, and the phone transcribes what you said and copies the text to its clipboard, ready to paste into any app. The built-in service recognises the speech and polishes the text, with nothing to set up. Its polish [closes on January 1, 2027](/recognition/cloud#built-in-ai-polish-closes-on-january-1-2027); to keep AI polish after that, set up an AI service of your own on the phone, for example [with a free Groq key](/recognition/groq).
+Before any computer is paired, and whenever no paired computer is online, **Hold to talk** works on the phone alone: let go, and the phone transcribes what you said and copies the text to its clipboard, ready to paste into any app. The built-in service recognises the speech and polishes the text, with nothing to set up. Its polish [closes on January 15, 2027](/recognition/cloud#built-in-ai-polish-closes-on-january-15-2027); to keep AI polish after that, set up an AI service of your own on the phone, for example [with a free Groq key](/recognition/groq).
 
 The phone has settings of its own, under **Settings** at the bottom. They are in five groups, named as on the computer:
 

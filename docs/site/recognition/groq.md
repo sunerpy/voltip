@@ -6,7 +6,7 @@ description: Sign up for GroqCloud with your GitHub account, create a free API k
 
 This page shows how to sign up for Groq with your GitHub account, create a free API key and use it for AI polish in Voltip. It takes about 3 minutes.
 
-The built-in AI polish needs no key, but it closes on January 1, 2027; from then on, AI polish and, on the computer, translation, questions and voice edit need an AI service of your own (see [Built-in AI polish closes on January 1, 2027](/recognition/cloud#built-in-ai-polish-closes-on-january-1-2027)). With a Groq key, the text to polish goes only to Groq and uses only your own quota. Speech recognition is not affected: it can stay on the built-in service, which needs no setup.
+The built-in AI polish needs no key, but it closes on January 15, 2027; from then on, AI polish and, on the computer, translation, questions and voice edit need an AI service of your own (see [Built-in AI polish closes on January 15, 2027](/recognition/cloud#built-in-ai-polish-closes-on-january-15-2027)). With a Groq key, the text to polish goes only to Groq and uses only your own quota. Speech recognition is not affected: it can stay on the built-in service, which needs no setup.
 
 ## Before you start
 

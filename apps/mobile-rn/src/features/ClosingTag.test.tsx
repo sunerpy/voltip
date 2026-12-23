@@ -1,12 +1,12 @@
 // When the built-in AI polish closes, beside its name on every page that shows it
-// (docs/dictation.md §3.19): 「1 月 1 日关闭」, 「即将停止」 once the day has come.
+// (docs/dictation.md §3.19): 「1 月 15 日关闭」, 「即将停止」 once the day has come.
 import { act, fireEvent, screen, within } from "@testing-library/react-native";
 import { defaultEngineSettings } from "@voltip/shared";
 import { type MockBackendOptions, sampleUsage } from "@voltip/shared/mock";
 
 import { openSettingsGroup, openSettingsRow, openTab, renderApp } from "../test/render";
 
-const TAG = "1 月 1 日关闭";
+const TAG = "1 月 15 日关闭";
 
 /** The closing announced, and the reminder about it over: the pages alone. */
 const quiet = (more: MockBackendOptions = {}): MockBackendOptions => ({
@@ -92,7 +92,7 @@ describe("the closing day beside the built-in polish", () => {
     await openTab("settings");
     await openSettingsRow("settings-usage");
     expect(await screen.findByTestId("usage-card-llm")).toBeOnTheScreen();
-    expect(tagIn("usage-card-llm")).toHaveTextContent("Closes Jan 1");
+    expect(tagIn("usage-card-llm")).toHaveTextContent("Closes Jan 15");
     expect(tagIn("usage-card-asr")).toBeNull();
   });
 });

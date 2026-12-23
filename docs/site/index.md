@@ -236,7 +236,7 @@ home:
           - { name: OpenAI-compatible, icon: plug }
     polish:
       title: AI polish
-      body: "After recognition, a language model tidies the text; it also translates and answers questions. The built-in AI polish needs no key and closes on January 1, 2027. From then on you need an AI service of your own: a provider you choose, or Ollama on your computer. A Groq key takes about 3 minutes to set up, and its free plan is usually enough for everyday use."
+      body: "After recognition, a language model tidies the text; it also translates and answers questions. The built-in AI polish needs no key and closes on January 15, 2027. From then on you need an AI service of your own: a provider you choose, or Ollama on your computer. A Groq key takes about 3 minutes to set up, and its free plan is usually enough for everyday use."
       marks:
         - { name: OpenAI, mark: openai }
         - { name: Groq, mark: groq }
@@ -360,9 +360,9 @@ home:
       - q: Where do my recordings and text go?
         a: It depends on the services you choose. Local recognition sends nothing; cloud recognition sends the recording to the built-in service or the provider you set up; AI polish, translation and questions send text only, never audio, and only to the AI service in use. See [Privacy](/privacy).
       - q: Does the built-in service cost anything or need a key?
-        a: No. The built-in speech recognition is free and needs no key. The Voltip project runs it and all users share it, so each device has a [daily limit](/recognition/cloud#built-in-usage). The built-in AI polish needs no key either and [closes on January 1, 2027](/recognition/cloud#built-in-ai-polish-closes-on-january-1-2027).
+        a: No. The built-in speech recognition is free and needs no key. The Voltip project runs it and all users share it, so each device has a [daily limit](/recognition/cloud#built-in-usage). The built-in AI polish needs no key either and [closes on January 15, 2027](/recognition/cloud#built-in-ai-polish-closes-on-january-15-2027).
       - q: What does AI polish need?
-        a: "Until January 1, 2027, nothing: the built-in AI polish needs no key. [From then on](/recognition/cloud#built-in-ai-polish-closes-on-january-1-2027), polish, translation, questions and voice edit need an AI service of your own; without one, the recognised text is inserted as it is. We recommend a Groq key, which takes about 3 minutes to set up; see [Free AI polish with Groq](/recognition/groq)."
+        a: "Until January 15, 2027, nothing: the built-in AI polish needs no key. [From then on](/recognition/cloud#built-in-ai-polish-closes-on-january-15-2027), polish, translation, questions and voice edit need an AI service of your own; without one, the recognised text is inserted as it is. We recommend a Groq key, which takes about 3 minutes to set up; see [Free AI polish with Groq](/recognition/groq)."
       - q: My network needs a proxy
         a: Choose how Voltip connects under Settings → Connections → Network proxy. It follows the system's proxy settings by default, or uses a proxy server you enter. Recognition, polish, model downloads, updates and the connection to your phone all follow this setting.
       - q: Do I have to hold the shortcut the whole time?

@@ -2166,7 +2166,7 @@
     "scenes": 1
   },
   "refine_closing": {
-    "closes_on": "2027-01-01",
+    "closes_on": "2027-01-15",
     "due": false,
     "reminder": "dialog"
   },

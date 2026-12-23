@@ -125,7 +125,7 @@ describe("润色与问答模型 before the built-in AI polish closes (docs/dicta
     const status = await row();
     expect(status).toHaveTextContent("内置 AI 润色");
     expect(status).toHaveTextContent("请在此之前配置自己的 AI 服务，语音识别不受影响。");
-    expect(within(status).getByTestId("closing-tag")).toHaveTextContent("1 月 1 日关闭");
+    expect(within(status).getByTestId("closing-tag")).toHaveTextContent("1 月 15 日关闭");
     // The service still does its work: its card is marked 使用中 and has the day as well.
     const card = within(screen.getByTestId("provider-llm-builtin"));
     expect(card.getByText("使用中")).toBeInTheDocument();

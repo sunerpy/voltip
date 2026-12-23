@@ -44,7 +44,7 @@ voltip-server --scene coding --preset prompt --language zh
 
 - **设置**：`voltip-server` 读取与应用相同的数据目录 `~/.local/share/voltip`。如果要使用你的预设、场景、词典和规则，把应用的 `settings.json`、`presets.json`、`scenes.json`、`dictionary.json` 和 `rules.json` 复制到这个目录。服务端只读取这些文件，文件改动后，下一个请求即按新内容处理。
 - **识别**：正式版带有内置服务，不需要密钥。也可以使用本地模型：先执行 `voltip-server --download-model qwen3-asr-0.6b`，再用 `voltip-server --local-model qwen3-asr-0.6b` 启动。
-- **AI 润色**：2027 年 1 月 1 日之前，内置服务不需要密钥即可润色（`--llm builtin`，默认）；从这一天起需要你自己的 AI 服务，见[内置 AI 润色将于 2027 年 1 月 1 日关闭](/zh/recognition/cloud#内置-ai-润色将于-2027-年-1-月-1-日关闭)。用 `--llm` 指定服务商，例如 `voltip-server --llm groq`，或在应用中设置后复制 `settings.json`，再按下面「密钥」的说明提供密钥。申请免费密钥的步骤见[免费使用 Groq 进行 AI 润色](/zh/recognition/groq)。没有设置 AI 服务时，`--check` 显示 AI 润色未配置，识别照常进行，请求得到的是未经润色的识别结果。
+- **AI 润色**：2027 年 1 月 15 日之前，内置服务不需要密钥即可润色（`--llm builtin`，默认）；从这一天起需要你自己的 AI 服务，见[内置 AI 润色将于 2027 年 1 月 15 日关闭](/zh/recognition/cloud#内置-ai-润色将于-2027-年-1-月-15-日关闭)。用 `--llm` 指定服务商，例如 `voltip-server --llm groq`，或在应用中设置后复制 `settings.json`，再按下面「密钥」的说明提供密钥。申请免费密钥的步骤见[免费使用 Groq 进行 AI 润色](/zh/recognition/groq)。没有设置 AI 服务时，`--check` 显示 AI 润色未配置，识别照常进行，请求得到的是未经润色的识别结果。
 - **证书**：云端识别（包括内置服务）和 AI 润色用系统的 CA 证书验证服务器证书。容器镜像等精简系统可能没有这些证书，这时 `--check` 会显示无法识别，服务也不会启动，安装 `ca-certificates` 后即可使用。
 - **密钥**：其他服务商的密钥从系统钥匙串读取，不会改动钥匙串。没有桌面会话的服务器通常没有钥匙串，这时可以用环境变量提供密钥，环境变量优先于钥匙串：`VOLTIP_KEY_OPENAI`、`VOLTIP_KEY_GROQ`、`VOLTIP_KEY_SILICONFLOW`、`VOLTIP_KEY_ALIYUN`、`VOLTIP_KEY_DEEPSEEK`、`VOLTIP_KEY_CUSTOM_ASR`、`VOLTIP_KEY_CUSTOM_LLM`。`--check` 会列出取自环境变量的变量名，不显示密钥。两种方式都没有提供密钥时，需要密钥的服务商显示为未配置。
   作为 systemd 用户服务运行时，建议把密钥写进只有你能读取的文件，再用 drop-in 引用它：

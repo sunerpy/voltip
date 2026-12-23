@@ -82,11 +82,11 @@ describe("Settings · the built-in AI polish before it closes (docs/dictation.md
       backend: new MockBackend({ refineClosing: "announced" }),
     });
     const service = await screen.findByTestId("services-llm");
-    expect(within(service).getByTestId("closing-tag")).toHaveTextContent("1 月 1 日关闭");
+    expect(within(service).getByTestId("closing-tag")).toHaveTextContent("1 月 15 日关闭");
     expect(within(screen.getByTestId("services-asr")).queryByTestId("closing-tag")).toBeNull();
     // It is the built-in service that closes, not the polish.
     expect(screen.getByTestId("polish-closing-note")).toHaveTextContent(
-      "内置 AI 润色1 月 1 日关闭",
+      "内置 AI 润色1 月 15 日关闭",
     );
     await act(() => backend.invoke("settings_patch_engines", { patch: { llm_provider: "groq" } }));
     expect(within(service).queryByTestId("closing-tag")).toBeNull();

@@ -23,7 +23,7 @@ Voltip is a dictation app for Windows, macOS and Linux. You press a key and spea
 | 2:28 | History |
 | 2:38 | Where to find more |
 
-In the video, AI polish and voice edit run on the built-in AI service, which can be used [until January 1, 2027](/recognition/cloud#built-in-ai-polish-closes-on-january-1-2027). The interface has changed since the recording; [Quick start](/guide/quick-start) describes the present one.
+In the video, AI polish and voice edit run on the built-in AI service, which can be used [until January 15, 2027](/recognition/cloud#built-in-ai-polish-closes-on-january-15-2027). The interface has changed since the recording; [Quick start](/guide/quick-start) describes the present one.
 
 ## How a dictation works
 

@@ -1064,7 +1064,7 @@ describe("Onboarding wizard", () => {
       const options = within(part().getByTestId("onboarding-polish-options"));
       const [own, builtin] = options.getAllByRole("radio");
       expect(own).toHaveTextContent("填写自己的 Groq 密钥推荐免费额度通常足够日常使用");
-      expect(builtin).toHaveTextContent("内置 AI 润色1 月 1 日关闭无需配置");
+      expect(builtin).toHaveTextContent("内置 AI 润色1 月 15 日关闭无需配置");
       expect([own?.ariaChecked, builtin?.ariaChecked]).toEqual(["false", "true"]);
       // It is on, as before, and there is nothing to fill in.
       expect(part().getByRole("switch", { name: "开启 AI 润色" })).toBeChecked();
@@ -1186,7 +1186,7 @@ describe("Onboarding wizard", () => {
       expect(part().getByRole("switch")).toBeChecked();
       // The built-in one is a line of the list, with its day; it has nothing to fill in.
       await user.selectOptions(part().getByLabelText("服务商"), "builtin");
-      expect(part().getByTestId("closing-tag")).toHaveTextContent("1 月 1 日关闭");
+      expect(part().getByTestId("closing-tag")).toHaveTextContent("1 月 15 日关闭");
       expect(part().getByRole("switch")).toBeChecked();
       await user.selectOptions(part().getByLabelText("服务商"), "deepseek");
       expect(part().getByRole("switch")).toBeChecked();

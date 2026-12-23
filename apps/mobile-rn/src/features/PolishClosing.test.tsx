@@ -11,7 +11,7 @@ import { AppState, DeviceEventEmitter, StyleSheet } from "react-native";
 
 import { hold, openSettingsRow, openTab, renderApp } from "../test/render";
 
-const TITLE = "内置 AI 润色将于 2027 年 1 月 1 日关闭";
+const TITLE = "内置 AI 润色将于 2027 年 1 月 15 日关闭";
 
 /** Something recognised before this start: the phone is not new to the user. */
 const entry: HistoryEntry = {
@@ -143,7 +143,7 @@ describe("the sheet about the built-in AI polish's closing", () => {
   it("leads to the other services, and opens the tutorial without being answered by it", async () => {
     const { backend } = await renderApp({ mock: announced(), language: "en-US" });
     const asked = within(await come());
-    expect(asked.getByText("The built-in AI polish closes on January 1, 2027")).toBeOnTheScreen();
+    expect(asked.getByText("The built-in AI polish closes on January 15, 2027")).toBeOnTheScreen();
     await fireEvent.press(asked.getByRole("button", { name: "Read the guide" }));
     expect(backend.guidesOpened).toEqual([{ page: "groq", locale: "en" }]);
     expect(settings(backend).refine_reminder).toBeUndefined();
@@ -483,7 +483,7 @@ describe("the card about the closing on 说话", () => {
   it("names the day and what to do, with the stopped card's ways on", async () => {
     const { backend } = await renderApp({ mock: reminded({ devices: [computer] }) });
     const card = within(await screen.findByTestId("refine-retired"));
-    expect(card.getByText("内置 AI 润色将于 1 月 1 日关闭")).toHaveProp(
+    expect(card.getByText("内置 AI 润色将于 1 月 15 日关闭")).toHaveProp(
       "accessibilityRole",
       "header",
     );
