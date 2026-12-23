@@ -66,6 +66,7 @@ import { useFeatureShell } from "../shell";
 import { BuiltinUsage, UsageInline, useServiceUsage } from "../usage/Usage";
 import { CredentialFields } from "./CredentialFields";
 import { ChatFields } from "./ChatFields";
+import { ClosingTag } from "./ClosingTag";
 import { ProviderMark, hasProviderMark } from "./ProviderMark";
 import { useModelRefresh } from "./useModelRefresh";
 import { useProviderProbe } from "./useProviderProbe";
@@ -255,6 +256,7 @@ function StateBadges({ provider, kind }: { provider: ProviderStatus; kind: Servi
           </Badge>
         ),
       )}
+      {kind === "llm" && <ClosingTag provider={provider.id} />}
     </>
   );
 }

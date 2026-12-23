@@ -1,5 +1,11 @@
 import type { Permission } from "@voltip/shared";
-import { BannerStack, RefineNotice, RefineRetired, useServiceUsage, useUiState } from "@voltip/ui";
+import {
+  BannerStack,
+  BuiltinPolishCard,
+  RefineNotice,
+  useServiceUsage,
+  useUiState,
+} from "@voltip/ui";
 import { AI_ROUTE, SPEECH_ROUTE, useRouter } from "../../app/router";
 import { BackupNotice } from "../backup/BackupNotice";
 import { PermissionNotice } from "../permissions/PermissionNotice";
@@ -8,8 +14,8 @@ import { UsageNotices } from "../usage/UsageNotices";
 /** What needs the user's attention, above everything else on the page, the weightiest first: a day's
  *  quota that is used up (the recognition's only where the guide card says something else), a missing
  *  permission (what stops a take itself is the guide card's to say),
- *  a quota near its end, the built-in polish that ended (docs/dictation.md §3.19) or turned takes
- *  down, a backup that was not written. The first one stands there, the others behind one line. */
+ *  a quota near its end, the built-in polish that closes or ended (docs/dictation.md §3.19) or turned
+ *  takes down, a backup that was not written. The first one stands there, the others behind one line. */
 export function HomeNotices({
   permissions,
   speechUsedUp,
@@ -56,7 +62,7 @@ export function HomeNotices({
         openAi={openAi}
       />
       {usedUp && permission}
-      <RefineRetired
+      <BuiltinPolishCard
         onConfigure={(provider) => {
           navigate(
             provider === undefined ? { name: "ai", anchor: "providers" } : { name: "ai", provider },

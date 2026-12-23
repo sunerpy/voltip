@@ -1454,3 +1454,30 @@ describe("useProviderProbe", () => {
     expect(result.current.pending).toBe(false);
   });
 });
+
+// docs/dictation.md §3.19: the day the built-in clean-up closes, beside it and nothing else.
+describe("the closing of the built-in AI polish on its card", () => {
+  it.each([
+    ["llm" as const, ["1 月 1 日关闭"]],
+    ["asr" as const, []],
+  ])("the %s cards", async (kind, tags) => {
+    const backend = new MockBackend({ refineClosing: "announced" });
+    shell(backend, <Cards kind={kind} />);
+    const cards = await waitFor(() => {
+      const found = cardsShown();
+      expect(found.length).toBeGreaterThan(1);
+      return found;
+    });
+    const tagged = cards.filter((card) => within(card).queryByTestId("closing-tag") !== null);
+    expect(tagged.map((card) => within(card).getByTestId("closing-tag").textContent)).toEqual(tags);
+    for (const card of tagged) expect(card).toHaveTextContent(t("engines.provider.builtin"));
+    backend.destroy();
+  });
+
+  it("is said in the drawer too", async () => {
+    const backend = new MockBackend({ refineClosing: "due" });
+    renderCard(backend, { id: "builtin", kind: "llm" });
+    expect(await screen.findByTestId("closing-tag")).toHaveTextContent("即将停止");
+    backend.destroy();
+  });
+});

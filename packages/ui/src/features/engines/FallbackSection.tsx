@@ -32,6 +32,7 @@ import { StatusRow } from "../../components/StatusRow";
 import { Toggle } from "../../components/Toggle";
 import { useI18n } from "../../i18n/I18nProvider";
 import { useFeatureShell } from "../shell";
+import { ClosingTag } from "./ClosingTag";
 import { useModelRefresh } from "./useModelRefresh";
 
 /** The model select's last option: type any other model id. */
@@ -206,6 +207,7 @@ export function FallbackSection({ kind, toggleClassName, outage = false }: Fallb
                 : shown(selected.model)
             }
             badge={t("engines.fallback.selected")}
+            closing={kind === "llm" && <ClosingTag provider={selected.provider} />}
             tone={TONE[selected.state]}
             status={label(selected)}
             state={selected.state}
@@ -220,6 +222,7 @@ export function FallbackSection({ kind, toggleClassName, outage = false }: Fallb
               n={i + (selected === undefined ? 1 : 2)}
               provider={name(entry.provider)}
               model={model}
+              closing={kind === "llm" && <ClosingTag provider={entry.provider} />}
               tone={row === undefined ? "idle" : TONE[row.state]}
               status={row === undefined ? undefined : label(row)}
               state={row?.state}
@@ -328,6 +331,7 @@ function Row({
   provider,
   model,
   badge,
+  closing,
   tone,
   status,
   state,
@@ -337,6 +341,8 @@ function Row({
   provider: string;
   model: string;
   badge?: string;
+  /** When the service closes (`ClosingTag`). */
+  closing: ReactNode;
   tone: LampTone;
   status?: string;
   state?: FallbackRowView["state"];
@@ -351,6 +357,7 @@ function Row({
         <span className="text-body text-fg">{provider}</span>
         <span className="mono min-w-0 truncate text-aux text-fg-muted">{model}</span>
         {badge !== undefined && <Badge>{badge}</Badge>}
+        {closing}
       </div>
       {status !== undefined && (
         <LampText tone={tone} size="sm">

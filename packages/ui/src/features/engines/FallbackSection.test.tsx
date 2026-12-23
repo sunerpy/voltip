@@ -1,4 +1,4 @@
-import { type ServiceKind, zhT } from "@voltip/shared";
+import { type ServiceKind, defaultEngineSettings, zhT } from "@voltip/shared";
 import { MockBackend } from "@voltip/shared/mock";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -527,5 +527,42 @@ describe("FallbackSection: 服务出错时也改用备用模型 (docs/dictation.
       expect(rows().map((r) => r[1])).toEqual(["active", "ready"]);
     });
     unmount();
+  });
+});
+
+// docs/dictation.md §3.19: the built-in clean-up closes, as the selected model or further down.
+describe("the closing of the built-in AI polish in the list", () => {
+  it.each([
+    ["builtin" as const, "groq" as const, [true, false]],
+    ["groq" as const, "builtin" as const, [false, true]],
+  ])("with %s selected and %s behind it", async (selected, behind, tagged) => {
+    const backend = new MockBackend({
+      refineClosing: "announced",
+      providerKeys: [{ provider: "groq", kind: "llm" }],
+      settings: {
+        engines: {
+          ...defaultEngineSettings(),
+          llm_provider: selected,
+          llm_fallback: { enabled: true, models: [{ provider: behind, model: "" }] },
+        },
+      },
+    });
+    renderSection(backend, "llm");
+    await waitFor(() => {
+      expect(rows("llm")).toHaveLength(2);
+    });
+    const items = within(screen.getByTestId("fallback-llm-list")).getAllByRole("listitem");
+    expect(items.map((li) => within(li).queryByTestId("closing-tag") !== null)).toEqual(tagged);
+    backend.destroy();
+  });
+
+  it("is not the recognition's", async () => {
+    const backend = new MockBackend({ refineClosing: "announced" });
+    renderSection(backend, "asr");
+    await waitFor(() => {
+      expect(rows()).toHaveLength(1);
+    });
+    expect(screen.queryByTestId("closing-tag")).toBeNull();
+    backend.destroy();
   });
 });
