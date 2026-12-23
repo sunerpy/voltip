@@ -36,10 +36,11 @@ import {
   type PolishDraft,
   type RecognitionPick,
   guideEngines,
-  initialPolish,
+  polishOn,
   polishProvider,
   polishService,
   polisherKept,
+  runningPolish,
 } from "./OnboardingPolish";
 import { providerDraft, providersFor } from "./settings/engines/helpers";
 import { ModelCard } from "./settings/engines/LocalModels";
@@ -109,10 +110,9 @@ export type StepResult =
     };
 
 /** Writes step 3 (docs/dictation.md §3.19): the recognition's key and settings, then the AI polish
- *  if it was set up. The recognition's choice never decides who polishes: a service gets the text
- *  of the takes only with its own switch on, and one that was only filled in is saved without
- *  becoming the one in use, while the one that is goes on. Skipped, nothing of the polish is
- *  touched. */
+ *  if it was set up. The recognition's choice never decides who polishes: a service that was set up
+ *  becomes the one in use, and one whose switch was put off is saved without that, while the one in
+ *  use goes on. Skipped, nothing of the polish is touched. */
 export async function saveEngineStep(
   backend: SaveBackend,
   {
@@ -142,7 +142,7 @@ export async function saveEngineStep(
   const service = polishService(polish, llm, settings);
   const failed = (result: SaveResult): StepResult =>
     result.ok ? { ok: true } : { ok: false, part: "llm", provider: llm, result };
-  if (!polish.on) {
+  if (!polishOn(polish, picked, engines, settings)) {
     if (polisherKept(polish, picked, engines, settings) === undefined) {
       const off = await setPolishEnabled(backend, false);
       if (!off.ok) return failed(off);
@@ -226,16 +226,13 @@ export function EngineStage({
   const onDevice = (id: ProviderId) =>
     id === "local" || providerStatus(engines, id)?.on_device === true;
   const vendor = choice === "provider" ? draft.provider : choice;
-  const running = initialPolish(settings.engines, engines);
   const picked = recognitionPick(choice, draft);
   const polisher =
-    polish.choice === "setup"
-      ? polish.on
+    polish.choice === "skip"
+      ? runningPolish(engines)
+      : polishOn(polish, picked, engines, settings.engines)
         ? polishProvider(polish, picked, engines)
-        : polisherKept(polish, picked, engines, settings.engines)
-      : running.on
-        ? running.provider
-        : undefined;
+        : polisherKept(polish, picked, engines, settings.engines);
   const stops: FlowStop[] = [
     {
       id: "voice",

@@ -3131,6 +3131,8 @@ export const zhCN = {
       enable: "开启 AI 润色",
       sendsTo: "开启后，每次听写的文字会发送到{target}整理。",
       staysLocal: "开启后由这台电脑上的服务整理，文字不离开本机。",
+      /** Off because the form is not complete yet. */
+      onceFilled: "填写完成后自动开启。",
       offNote: "现在未开启，只保存设置，不发送文字。",
       /** Off, while another service polishes. */
       offKeeps: "现在未开启，只保存设置，仍由{provider}润色。",

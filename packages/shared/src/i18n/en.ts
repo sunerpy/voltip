@@ -3096,6 +3096,7 @@ export const en: Messages = {
       sendsTo: "Once on, the text of every dictation is sent to {target}.",
       staysLocal:
         "Once on, a service on this computer polishes the text; it never leaves this device.",
+      onceFilled: "It turns on by itself once the form is complete.",
       offNote: "It is off now: only the settings are saved, no text is sent.",
       offKeeps: "It is off now: only the settings are saved. Still polished by {provider}.",
       problem: "AI polish: {issue}",

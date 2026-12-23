@@ -7,6 +7,7 @@ import {
   type UiState,
   checkProviderDraft,
   endpointHost,
+  joinSentences,
   modelOptions,
   providerDraft,
   providerStatus,
@@ -38,8 +39,9 @@ export interface PolishDraft {
   provider?: ProviderId | undefined;
   /** The form's fields for `provider`; read them with `polishService`. */
   service: ProviderDraft;
-  /** Send every take's text to it: the user's own switch, off until they turn it on. */
-  on: boolean;
+  /** What the user set the switch of a service to. One they never pressed follows its form
+   *  (`polishOn`). */
+  pressed: Partial<Record<ProviderId, boolean>>;
 }
 
 /** What step 3 takes from its recognition part: the provider picked there and whether its key was
@@ -70,35 +72,53 @@ export function guideEngines({
   };
 }
 
-/** The AI polish step 3 opens with: what the settings already run, else skipped and off. */
-export function initialPolish(settings: EngineSettings, engines: EngineStatus): PolishDraft {
-  const provider = engines.llm_provider;
-  if (provider === undefined || !engines.refine_enabled || !engines.refine_ready)
-    return { choice: "skip", provider, service: draftOf(settings, provider), on: false };
-  return { choice: "setup", provider, service: draftOf(settings, provider), on: true };
+/** The service that polishes the takes now, if one does. */
+export function runningPolish(engines: EngineStatus): ProviderId | undefined {
+  return engines.refine_enabled && engines.refine_ready ? engines.llm_provider : undefined;
 }
 
-function draftOf(settings: EngineSettings, provider: ProviderId | undefined): ProviderDraft {
-  return provider === undefined ? EMPTY : providerDraft(settings, provider, "llm");
+/** The AI polish step 3 opens with: what the settings already run, else skipped. */
+export function initialPolish(settings: EngineSettings, engines: EngineStatus): PolishDraft {
+  const provider = engines.llm_provider;
+  return {
+    choice: runningPolish(engines) === undefined ? "skip" : "setup",
+    provider,
+    service: provider === undefined ? EMPTY : providerDraft(settings, provider, "llm"),
+    pressed: {},
+  };
+}
+
+/** Whether the service shown gets the text of every take once step 3 is saved: as its switch was put,
+ *  else as soon as its form is complete. Whoever sets a service up expects it to be used, and the
+ *  line under the switch says where the text goes. */
+export function polishOn(
+  polish: PolishDraft,
+  picked: RecognitionPick,
+  engines: EngineStatus,
+  settings: EngineSettings,
+): boolean {
+  const id = polishProvider(polish, picked, engines);
+  if (polish.choice === "skip" || id === undefined) return false;
+  return polish.pressed[id] ?? formIssue(polish, picked, engines, settings) === undefined;
 }
 
 /** Who goes on polishing when step 3 is saved as it stands: the service that runs, while another one
- *  is only filled in. */
+ *  is filled in and switched off. */
 export function polisherKept(
   polish: PolishDraft,
   picked: RecognitionPick,
   engines: EngineStatus,
   settings: EngineSettings,
 ): ProviderId | undefined {
-  const running = initialPolish(settings, engines);
-  return !polish.on && running.on && running.provider !== polishProvider(polish, picked, engines)
-    ? running.provider
+  const running = runningPolish(engines);
+  return running !== polishProvider(polish, picked, engines) &&
+    !polishOn(polish, picked, engines, settings)
+    ? running
     : undefined;
 }
 
 /** The service the form shows: the one picked, else the recognition's own vendor when it polishes
- *  too (its key is there already), else Groq. Shown, not used: nothing goes to it before the
- *  switch is turned on. */
+ *  too (its key is there already), else Groq. */
 export function polishProvider(
   polish: PolishDraft,
   picked: RecognitionPick,
@@ -128,6 +148,22 @@ function sharesKey(provider: ProviderId, picked: RecognitionPick): boolean {
   return picked.keyTyped && picked.provider === provider && provider !== "custom";
 }
 
+/** What the form of the service shown still needs, if anything; the built-in one has no form. */
+function formIssue(
+  polish: PolishDraft,
+  picked: RecognitionPick,
+  engines: EngineStatus,
+  settings: EngineSettings,
+  t?: TFunction,
+): string | undefined {
+  const id = polishProvider(polish, picked, engines);
+  const provider = id === undefined ? undefined : providerStatus(engines, id);
+  if (id === undefined || provider === undefined || id === "builtin") return undefined;
+  const service = polishService(polish, id, settings);
+  const draft = sharesKey(id, picked) ? { ...service, key: "shared" } : service;
+  return checkProviderDraft(draft, provider, "llm", t);
+}
+
 /** Why the AI polish cannot be saved yet, if it cannot. */
 export function polishProblem(
   polish: PolishDraft,
@@ -137,19 +173,15 @@ export function polishProblem(
   t: TFunction,
 ): string | undefined {
   if (polish.choice === "skip") return undefined;
-  const id = polishProvider(polish, picked, engines);
-  const provider = id === undefined ? undefined : providerStatus(engines, id);
-  if (id === undefined || provider === undefined || id === "builtin") return undefined;
-  const service = polishService(polish, id, settings);
-  const draft = sharesKey(id, picked) ? { ...service, key: "shared" } : service;
-  const issue = checkProviderDraft(draft, provider, "llm", t);
+  const issue = formIssue(polish, picked, engines, settings, t);
   return issue === undefined ? undefined : t("onboarding.polish.problem", { issue });
 }
 
 /** The AI polish part of step 3: skipped until 配置 AI 润色 is chosen, then the service with its
- *  model and key, and a switch that names where the text would go. While the closing of the built-in
- *  service is known, whoever is set to it sees a service of their own first and the built-in one, with
- *  the day it closes, second; the built-in one is still what a new install starts with. */
+ *  model and key, and a switch that is on once they are filled in, with where the text goes under it.
+ *  While the closing of the built-in service is known, whoever is set to it sees a service of their
+ *  own first and the built-in one, with the day it closes, second; the built-in one is still what a
+ *  new install starts with. */
 export function OnboardingPolish({
   polish,
   picked,
@@ -165,24 +197,13 @@ export function OnboardingPolish({
   const { settings, refine_closing: closing } = state;
   const engines = guideEngines(state);
   const id = polishProvider(polish, picked, engines);
-  const running = initialPolish(settings.engines, engines);
+  const running = runningPolish(engines);
   // The app may bring no service of its own for the text: then the user's key is what it takes, for a
   // translation and a question too.
   const own = providerStatus(engines, "builtin")?.llm === undefined;
   const closes = !own && closing !== undefined && state.engines.llm_provider === "builtin";
   const choose = (provider: ProviderId) => {
-    // Another service starts switched off: turning it on names where the text goes. Back on the one
-    // that runs, it is as it was.
-    onPolish(
-      provider === running.provider && running.on
-        ? running
-        : {
-            ...polish,
-            provider,
-            service: providerDraft(settings.engines, provider, "llm"),
-            on: false,
-          },
-    );
+    onPolish({ ...polish, provider, service: providerDraft(settings.engines, provider, "llm") });
   };
   // Whoever read the day here needs no dialog to say it again; the home page's card stays.
   const told = closes && polish.choice === "setup" && closing.reminder === "dialog";
@@ -209,11 +230,13 @@ export function OnboardingPolish({
         />
       </div>
       <p className="text-aux leading-normal text-fg-muted">
-        {polish.choice === "skip" && running.on && running.provider !== undefined
-          ? t("onboarding.polish.keeps", {
-              provider: t(`engines.provider.${running.provider}`),
-            })
-          : t(own && !running.on ? "onboarding.polish.ownService" : "onboarding.polish.help")}
+        {polish.choice === "skip" && running !== undefined
+          ? t("onboarding.polish.keeps", { provider: t(`engines.provider.${running}`) })
+          : t(
+              own && running === undefined
+                ? "onboarding.polish.ownService"
+                : "onboarding.polish.help",
+            )}
       </p>
       {polish.choice === "setup" && id !== undefined && (
         <>
@@ -319,7 +342,14 @@ function PolishService({
   const target = provider.on_device
     ? undefined
     : (serviceTarget(id, endpointHost(url ?? "") ?? "", t) ?? t(`engines.provider.${id}`));
+  const on = polishOn(polish, picked, engines, settings.engines);
   const kept = polisherKept(polish, picked, engines, settings.engines);
+  const offNote =
+    polish.pressed[id] === undefined
+      ? t("onboarding.polish.onceFilled")
+      : kept === undefined
+        ? t("onboarding.polish.offNote")
+        : t("onboarding.polish.offKeeps", { provider: t(`engines.provider.${kept}`) });
   const keyNote = sharesKey(id, picked)
     ? t("onboarding.polish.keyFromRecognition")
     : service.key.set
@@ -419,21 +449,23 @@ function PolishService({
           <div
             className="text-caption leading-normal text-fg-muted"
             data-testid="onboarding-polish-target">
-            {target === undefined
-              ? t("onboarding.polish.staysLocal")
-              : t("onboarding.polish.sendsTo", { target })}
-            {!polish.on &&
-              ` ${
-                kept === undefined
-                  ? t("onboarding.polish.offNote")
-                  : t("onboarding.polish.offKeeps", { provider: t(`engines.provider.${kept}`) })
-              }`}
+            {joinSentences(
+              target === undefined
+                ? t("onboarding.polish.staysLocal")
+                : t("onboarding.polish.sendsTo", { target }),
+              ...(on ? [] : [offNote]),
+            )}
           </div>
         </div>
         <Toggle
-          checked={polish.on}
-          onChange={(on) => {
-            onPolish({ ...polish, provider: id, service: draft, on });
+          checked={on}
+          onChange={(to) => {
+            onPolish({
+              ...polish,
+              provider: id,
+              service: draft,
+              pressed: { ...polish.pressed, [id]: to },
+            });
           }}
           ariaLabel={t("onboarding.polish.enable")}
         />

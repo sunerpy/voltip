@@ -788,7 +788,7 @@ describe("Onboarding wizard", () => {
     };
     const draft = { provider: "groq" as const, model: "", baseUrl: "", key: "" };
     const service = { model: "", baseUrl: "", key: "" };
-    const skip: PolishDraft = { choice: "skip", service, on: false };
+    const skip: PolishDraft = { choice: "skip", service, pressed: {} };
     const save = async (
       choice: EngineChoice,
       edit: Partial<EngineDraft>,
@@ -814,14 +814,14 @@ describe("Onboarding wizard", () => {
       asr_provider: "groq",
       providers: { groq: { asr_model: "whisper-large-v3" } },
     });
-    // Its own switch decides: on, the service is the one in use.
-    const builtin: PolishDraft = { choice: "setup", provider: "builtin", service, on: true };
+    // Set up, a service whose form is complete is the one in use.
+    const builtin: PolishDraft = { choice: "setup", provider: "builtin", service, pressed: {} };
     expect(await save("builtin", {}, builtin)).toEqual({ ...current, refine_enabled: true });
     const groq: PolishDraft = {
       choice: "setup",
       provider: "groq",
       service: { ...service, model: "openai/gpt-oss-120b", key: "k" },
-      on: true,
+      pressed: {},
     };
     expect(await save("local", {}, groq)).toEqual({
       ...current,
@@ -830,14 +830,14 @@ describe("Onboarding wizard", () => {
       refine_enabled: true,
       providers: { groq: { llm_model: "openai/gpt-oss-120b" } },
     });
-    // Off, it is only filled in: what polishes goes on, and stops with its own switch.
+    // Switched off, it is only filled in: what polishes goes on, and stops with its own switch.
     const on = { ...current, refine_enabled: true };
-    expect(await save("local", {}, { ...groq, on: false }, on)).toEqual({
+    expect(await save("local", {}, { ...groq, pressed: { groq: false } }, on)).toEqual({
       ...on,
       asr_provider: "local",
       providers: { groq: { llm_model: "openai/gpt-oss-120b" } },
     });
-    expect(await save("local", {}, { ...builtin, on: false }, on)).toEqual({
+    expect(await save("local", {}, { ...builtin, pressed: { builtin: false } }, on)).toEqual({
       ...current,
       asr_provider: "local",
     });
@@ -870,6 +870,8 @@ describe("Onboarding wizard", () => {
       mockOptionsFromQuery(new URLSearchParams(`refine=retired${query}`));
     const part = () => within(screen.getByTestId("onboarding-polish"));
     const next = () => screen.getByRole("button", { name: "保存并继续" });
+    /** Where the text goes, under the switch. */
+    const target = () => part().getByTestId("onboarding-polish-target");
 
     async function step3(mock: MockBackendOptions) {
       const user = userEvent.setup();
@@ -888,41 +890,103 @@ describe("Onboarding wizard", () => {
       expect(backend.peek().settings.engines).toEqual(before);
     });
 
-    it("a recognition service gets no text by being chosen: its switch is off, names the address, and only then turns it on", async () => {
+    it("a recognition service gets no text by being chosen; set up to polish too, it is on with the key typed above", async () => {
       const { user, backend } = await step3(fresh("&polish=off"));
       await user.click(screen.getByRole("radio", { name: /其他服务商/ }));
       const recognition = within(screen.getByTestId("onboarding-provider"));
       await user.selectOptions(recognition.getByLabelText("服务商"), "groq");
       await user.type(recognition.getByLabelText("API 密钥"), "gsk_guide");
-      await user.click(part().getByRole("radio", { name: "配置 AI 润色" }));
-      // Groq's services share the key typed above: no second field.
-      expect(part().getByLabelText("服务商")).toHaveValue("groq");
-      expect(part().getByTestId("onboarding-polish-key")).toHaveTextContent(
-        "使用上面为语音识别填写的密钥",
-      );
-      const on = part().getByRole("switch", { name: "开启 AI 润色" });
-      expect(on).not.toBeChecked();
-      expect(part().getByTestId("onboarding-polish-target")).toHaveTextContent(
-        "文字会发送到 api.groq.com 整理。 现在未开启",
-      );
-      // Left off, Groq recognises and polishes nothing.
+      // The polish is a choice of its own: skipped, Groq recognises and polishes nothing.
+      expect(part().getByRole("radio", { name: "暂时跳过" })).toBeChecked();
       await user.click(next());
       expect(await screen.findByTestId("trial-note")).toHaveTextContent("不润色");
-      expect(backend.peek().settings.engines).toMatchObject({
+      const recognitionOnly = {
         asr_provider: "groq",
         llm_provider: "builtin",
         refine_enabled: false,
-      });
+      };
+      expect(backend.peek().settings.engines).toMatchObject(recognitionOnly);
       await user.click(screen.getByRole("button", { name: "上一步" }));
-      await user.click(part().getByRole("switch", { name: "开启 AI 润色" }));
+      await user.click(part().getByRole("radio", { name: "配置 AI 润色" }));
+      expect(part().getByLabelText("服务商")).toHaveValue("groq");
+      const on = part().getByRole("switch", { name: "开启 AI 润色" });
+      expect(on).toBeChecked();
+      expect(target()).toHaveTextContent(/^开启后，每次听写的文字会发送到 api\.groq\.com 整理。$/);
+      // Switched off, it is filled in and nothing more; the choice is there on the way back.
+      await user.click(on);
+      expect(target()).toHaveTextContent("文字会发送到 api.groq.com 整理。现在未开启");
       await user.click(next());
-      expect(await screen.findByTestId("trial-note")).toHaveTextContent("润色");
+      expect(await screen.findByTestId("trial-note")).toHaveTextContent("不润色");
+      expect(backend.peek().settings.engines).toMatchObject(recognitionOnly);
+      await user.click(screen.getByRole("button", { name: "上一步" }));
+      expect(part().getByRole("switch")).not.toBeChecked();
+      await user.click(part().getByRole("switch"));
+      await user.click(next());
+      expect(await screen.findByTestId("trial-note")).not.toHaveTextContent("不润色");
       expect(backend.peek().engines).toMatchObject({
         llm_provider: "groq",
         refine_enabled: true,
         refine_ready: true,
       });
-      expect(screen.getByTestId("trial-note")).not.toHaveTextContent("不润色");
+    });
+
+    it("the key typed for the recognition is all a polish by the same vendor needs", async () => {
+      const { user, backend } = await step3(fresh("&polish=off"));
+      await user.click(screen.getByRole("radio", { name: /其他服务商/ }));
+      const recognition = within(screen.getByTestId("onboarding-provider"));
+      await user.selectOptions(recognition.getByLabelText("服务商"), "groq");
+      await user.click(part().getByRole("radio", { name: "配置 AI 润色" }));
+      expect(part().getByRole("switch")).not.toBeChecked();
+      await user.type(recognition.getByLabelText("API 密钥"), "gsk_guide");
+      // Groq's services share it: no second field.
+      expect(part().getByTestId("onboarding-polish-key")).toHaveTextContent(
+        "使用上面为语音识别填写的密钥",
+      );
+      expect(part().getByRole("switch")).toBeChecked();
+      await user.click(next());
+      expect(await screen.findByTestId("trial-note")).toBeInTheDocument();
+      expect(backend.peek().engines).toMatchObject({
+        asr_provider: "groq",
+        llm_provider: "groq",
+        refine_ready: true,
+      });
+    });
+
+    // Filled in and saved, the service polished nothing until somebody found the switch.
+    it("the switch goes on by itself once the form is complete, and stays where it is put for that service", async () => {
+      const { user, backend } = await step3(fresh("&polish=off"));
+      await user.click(part().getByRole("radio", { name: "配置 AI 润色" }));
+      const on = () => part().getByRole("switch", { name: "开启 AI 润色" });
+      const key = () => part().getByLabelText("API 密钥");
+      // Where the text would go stands there from the start, on or off.
+      expect(on()).not.toBeChecked();
+      expect(target()).toHaveTextContent("发送到 api.groq.com 整理。填写完成后自动开启。");
+      await user.type(key(), "gsk_guide");
+      expect(on()).toBeChecked();
+      expect(target()).toHaveTextContent(/发送到 api\.groq\.com 整理。$/);
+      await user.clear(key());
+      expect(on()).not.toBeChecked();
+      await user.type(key(), "gsk_guide");
+      // Pressed, it no longer follows the form.
+      await user.click(on());
+      expect(target()).toHaveTextContent("现在未开启，只保存设置，不发送文字。");
+      await user.clear(key());
+      await user.type(key(), "gsk_other");
+      expect(on()).not.toBeChecked();
+      // Another service has a switch of its own; back at Groq it is as it was put.
+      await user.selectOptions(part().getByLabelText("服务商"), "deepseek");
+      expect(on()).not.toBeChecked();
+      expect(target()).toHaveTextContent("填写完成后自动开启。");
+      await user.type(key(), "sk_guide");
+      expect(on()).toBeChecked();
+      expect(target()).toHaveTextContent("发送到 api.deepseek.com 整理。");
+      await user.selectOptions(part().getByLabelText("服务商"), "groq");
+      await user.type(key(), "gsk_guide");
+      expect(on()).not.toBeChecked();
+      await user.click(on());
+      await user.click(next());
+      expect(await screen.findByTestId("trial-note")).toBeInTheDocument();
+      expect(backend.peek().engines).toMatchObject({ llm_provider: "groq", refine_ready: true });
     });
 
     it("needs the service's key before 保存并继续, and offers the one already stored", async () => {
@@ -930,8 +994,10 @@ describe("Onboarding wizard", () => {
       await user.click(part().getByRole("radio", { name: "配置 AI 润色" }));
       expect(next()).toBeDisabled();
       expect(screen.getByText("AI 润色：请填写 API 密钥")).toBeInTheDocument();
+      expect(part().getByRole("switch")).not.toBeChecked();
       await user.selectOptions(part().getByLabelText("服务商"), "deepseek");
       expect(part().getByText("使用本机已保存的密钥")).toBeInTheDocument();
+      expect(part().getByRole("switch")).toBeChecked();
       expect(next()).toBeEnabled();
     });
 
@@ -942,8 +1008,9 @@ describe("Onboarding wizard", () => {
       expect(part().queryByLabelText(/API 密钥/)).toBeNull();
       expect(part().getByTestId("onboarding-polish-target")).toHaveTextContent("文字不离开本机");
       expect(next()).toBeDisabled();
+      expect(part().getByRole("switch")).not.toBeChecked();
       await user.type(part().getByLabelText("模型"), "qwen3");
-      await user.click(part().getByRole("switch"));
+      expect(part().getByRole("switch")).toBeChecked();
       await user.click(next());
       expect(await screen.findByTestId("trial-note")).toBeInTheDocument();
       expect(backend.peek().engines).toMatchObject({ llm_provider: "ollama", refine_ready: true });
@@ -953,11 +1020,13 @@ describe("Onboarding wizard", () => {
       const { user, backend } = await step3(fresh("&polish=off"));
       await user.click(part().getByRole("radio", { name: "配置 AI 润色" }));
       await user.selectOptions(part().getByLabelText("服务商"), "custom");
-      await user.type(part().getByLabelText("接口地址"), "http://192.168.1.20:8000/v1");
       await user.type(part().getByLabelText("模型"), "qwen3");
       await user.type(part().getByLabelText("API 密钥（可选）"), "local-key");
-      expect(part().getByTestId("onboarding-polish-target")).toHaveTextContent("192.168.1.20:8000");
-      await user.click(part().getByRole("switch"));
+      // Its form is complete with the address, the key is the server's to ask for.
+      expect(part().getByRole("switch")).not.toBeChecked();
+      await user.type(part().getByLabelText("接口地址"), "http://192.168.1.20:8000/v1");
+      expect(target()).toHaveTextContent("192.168.1.20:8000");
+      expect(part().getByRole("switch")).toBeChecked();
       await user.click(next());
       expect(await screen.findByTestId("trial-note")).toBeInTheDocument();
       expect(backend.peek().settings.engines).toMatchObject({
@@ -973,7 +1042,6 @@ describe("Onboarding wizard", () => {
       await user.click(screen.getByRole("radio", { name: /本地识别/ }));
       await user.click(part().getByRole("radio", { name: "配置 AI 润色" }));
       await user.type(part().getByLabelText("API 密钥"), "gsk_guide");
-      await user.click(part().getByRole("switch"));
       await user.click(next());
       expect(await screen.findByTestId("onboarding-save-problem")).toHaveTextContent(
         "语音识别已保存，AI 润色未保存。密钥未保存：钥匙串不可用。",
@@ -1013,7 +1081,7 @@ describe("Onboarding wizard", () => {
       });
     });
 
-    it("before it closes a key of one's own is filled in, switched on and saved like any other service", async () => {
+    it("before it closes a key of one's own is filled in, is on with it and saved like any other service", async () => {
       const { user, backend } = await step3(
         mockOptionsFromQuery(new URLSearchParams("refine=announced")),
       );
@@ -1023,9 +1091,11 @@ describe("Onboarding wizard", () => {
       expect(
         within(part().getByLabelText("服务商")).queryByRole("option", { name: "内置服务" }),
       ).toBeNull();
-      await user.type(part().getByLabelText("API 密钥"), "gsk_guide");
-      // Its text goes elsewhere: that is the user's to turn on.
       expect(part().getByRole("switch")).not.toBeChecked();
+      expect(target()).toHaveTextContent("api.groq.com");
+      await user.type(part().getByLabelText("API 密钥"), "gsk_guide");
+      expect(part().getByRole("switch")).toBeChecked();
+      expect(target()).toHaveTextContent("api.groq.com");
       // Pressed again, the chosen one keeps what was typed; the other way round, it runs as it did.
       await user.click(option(/填写自己的 Groq 密钥/));
       expect(part().getByLabelText("API 密钥")).toHaveValue("gsk_guide");
@@ -1033,7 +1103,6 @@ describe("Onboarding wizard", () => {
       expect(part().getByRole("switch")).toBeChecked();
       await user.click(option(/填写自己的 Groq 密钥/));
       await user.type(part().getByLabelText("API 密钥"), "gsk_guide");
-      await user.click(part().getByRole("switch"));
       await user.click(next());
       expect(await screen.findByTestId("trial-note")).toBeInTheDocument();
       expect(backend.peek().engines).toMatchObject({ llm_provider: "groq", refine_ready: true });
@@ -1041,16 +1110,14 @@ describe("Onboarding wizard", () => {
     });
 
     // The recommended card filled in and saved turned the polish off, with nothing in its place.
-    it("regression: a key of one's own that is only filled in leaves the built-in polish running", async () => {
+    it("regression: a key of one's own that is filled in and switched off leaves the built-in polish running", async () => {
       const { user, backend } = await step3(
         mockOptionsFromQuery(new URLSearchParams("refine=announced")),
       );
       await user.click(option(/填写自己的 Groq 密钥/));
       await user.type(part().getByLabelText("API 密钥"), "gsk_guide");
-      expect(part().getByRole("switch")).not.toBeChecked();
-      expect(part().getByTestId("onboarding-polish-target")).toHaveTextContent(
-        "现在未开启，只保存设置，仍由内置服务润色。",
-      );
+      await user.click(part().getByRole("switch"));
+      expect(target()).toHaveTextContent("现在未开启，只保存设置，仍由内置服务润色。");
       expect(
         within(screen.getByTestId("onboarding-flow")).getByText("AI 润色").closest("li"),
       ).toHaveTextContent("内置服务");
@@ -1092,10 +1159,10 @@ describe("Onboarding wizard", () => {
       expect(part().queryByTestId("closing-tag")).toBeNull();
       expect(part().getByLabelText("服务商")).toHaveValue("deepseek");
       expect(part().getByRole("switch")).toBeChecked();
-      // The built-in one is a line of the list, with its day.
+      // The built-in one is a line of the list, with its day; it has nothing to fill in.
       await user.selectOptions(part().getByLabelText("服务商"), "builtin");
       expect(part().getByTestId("closing-tag")).toHaveTextContent("1 月 1 日关闭");
-      expect(part().getByRole("switch")).not.toBeChecked();
+      expect(part().getByRole("switch")).toBeChecked();
       await user.selectOptions(part().getByLabelText("服务商"), "deepseek");
       expect(part().getByRole("switch")).toBeChecked();
       await user.click(next());
@@ -1157,7 +1224,7 @@ describe("Onboarding wizard", () => {
         await user.click(part().getByRole("radio", { name: "配置 AI 润色" }));
         expect(part().getByLabelText("服务商")).toHaveValue("groq");
         expect(part().getByLabelText("模型")).toHaveValue("openai/gpt-oss-120b");
-        if (on) await user.click(part().getByRole("switch"));
+        if (!on) await user.click(part().getByRole("switch"));
         await user.click(next());
         expect(await screen.findByTestId("trial-note")).toBeInTheDocument();
         const { settings } = backend.peek();
@@ -1183,7 +1250,6 @@ describe("Onboarding wizard", () => {
       // One field changed: the others go with it.
       await user.clear(part().getByLabelText("模型"));
       await user.type(part().getByLabelText("模型"), "gpt-5.7");
-      await user.click(part().getByRole("switch"));
       await user.click(next());
       expect(await screen.findByTestId("trial-note")).toBeInTheDocument();
       expect(backend.peek().settings.engines.providers).toEqual({
@@ -1205,7 +1271,8 @@ describe("Onboarding wizard", () => {
       );
       expect(part().getByLabelText("服务商")).toHaveValue("siliconflow");
       expect(part().getByTestId("onboarding-polish-target")).toHaveTextContent("sf.example");
-      // Switched on for this one: the choice and its values stay with it from here on.
+      // Its switch pressed (off, and on again): the choice and its values stay with it from here on.
+      await user.click(part().getByRole("switch"));
       await user.click(part().getByRole("switch"));
       await user.selectOptions(
         within(screen.getByTestId("onboarding-provider")).getByLabelText("服务商"),

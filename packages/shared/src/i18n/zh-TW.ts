@@ -3099,6 +3099,7 @@ export const zhTW: Messages = {
       enable: "開啟 AI 潤飾",
       sendsTo: "開啟後，每次聽寫的文字會傳送到{target}整理。",
       staysLocal: "開啟後由這台電腦上的服務整理，文字不離開本機。",
+      onceFilled: "填寫完成後自動開啟。",
       offNote: "目前未開啟，只儲存設定，不傳送文字。",
       /** Off, while another service polishes. */
       offKeeps: "目前未開啟，只儲存設定，仍由{provider}潤飾。",
