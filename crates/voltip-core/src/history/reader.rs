@@ -3,7 +3,7 @@
 //! command channel. WAL lets it read while the core writes; before the core has created the
 //! database every query answers empty.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use parking_lot::Mutex;
@@ -429,6 +429,37 @@ impl HistoryReader {
             Ok(out)
         })?;
         Ok(apps.unwrap_or_default())
+    }
+
+    /// Which of `ids` are applications the history saw. Read newest first, up to the last one
+    /// found: the interface asks for the applications of the entries it shows.
+    pub fn known_apps(&self, ids: &HashSet<&str>) -> Result<HashSet<String>, CoreError> {
+        if ids.is_empty() {
+            return Ok(HashSet::new());
+        }
+        let known = self.read(|conn| {
+            let mut out = HashSet::new();
+            let mut stmt = conn.prepare(&format!("SELECT app_id FROM entries WHERE app_id IS NOT NULL {NEWEST_FIRST}"))?;
+            let mut rows = stmt.query([])?;
+            while out.len() < ids.len() {
+                let Some(row) = rows.next()? else { break };
+                let id = row.get_ref(0)?.as_str()?;
+                if ids.contains(id) && !out.contains(id) {
+                    out.insert(id.to_owned());
+                }
+            }
+            Ok(out)
+        })?;
+        Ok(known.unwrap_or_default())
+    }
+
+    /// Every application the history saw, by id.
+    pub fn app_ids(&self) -> Result<HashSet<String>, CoreError> {
+        let ids = self.read(|conn| {
+            let mut stmt = conn.prepare("SELECT DISTINCT app_id FROM entries WHERE app_id IS NOT NULL")?;
+            stmt.query_map([], |row| row.get(0))?.collect()
+        })?;
+        Ok(ids.unwrap_or_default())
     }
 }
 

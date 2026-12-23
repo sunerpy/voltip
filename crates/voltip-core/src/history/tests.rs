@@ -830,6 +830,26 @@ fn recent_apps_are_newest_first_one_per_id() {
     assert_eq!(reader.recent_apps(MAX_RECENT_APPS).unwrap().len(), MAX_RECENT_APPS);
 }
 
+#[test]
+fn known_apps_are_the_asked_ones_an_entry_names() {
+    let dir = tempfile::tempdir().unwrap();
+    let ids = |list: &[&str]| list.iter().map(|id| (*id).to_owned()).collect::<std::collections::HashSet<_>>();
+    let known = |list: &[&str]| HistoryReader::new(dir.path()).known_apps(&list.iter().copied().collect()).unwrap();
+    assert!(known(&["code"]).is_empty(), "no history yet");
+    assert!(HistoryReader::new(dir.path()).app_ids().unwrap().is_empty());
+    let mut store = HistoryStore::open(dir.path());
+    for (i, id) in ["code", "slack", "code", "", "word"].into_iter().enumerate() {
+        let app = (!id.is_empty()).then(|| AppRef { id: id.into(), name: id.into() });
+        store.push(HistoryEntry { at_ms: 1_758_700_000_000 + i as u64, app, ..entry("x") }, MAX_ENTRIES).unwrap();
+    }
+    assert_eq!(known(&["code", "word", "bank"]), ids(&["code", "word"]));
+    assert_eq!(known(&["", "Code"]), ids(&[]), "ids are compared as they are kept");
+    assert_eq!(known(&[]), ids(&[]));
+    assert_eq!(HistoryReader::new(dir.path()).app_ids().unwrap(), ids(&["code", "slack", "word"]));
+    store.clear().unwrap();
+    assert_eq!(known(&["code"]), ids(&[]));
+}
+
 /// WAL: the bridge's reader answers while the core writes, and sees every committed entry.
 #[test]
 fn the_reader_reads_while_the_core_writes() {

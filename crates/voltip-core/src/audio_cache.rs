@@ -594,7 +594,7 @@ fn io_error(e: std::io::Error) -> CoreError {
 
 /// Write `bytes` to `path` whole: a temporary file beside it (this user's only on Unix), then a
 /// rename over it.
-fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let tmp = path.with_extension("tmp");
     let _ = std::fs::remove_file(&tmp);
     let mut options = std::fs::OpenOptions::new();

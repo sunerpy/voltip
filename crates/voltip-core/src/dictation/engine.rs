@@ -2502,6 +2502,11 @@ impl DictationEngine {
         }
     }
 
+    /// The application the take was started in, once the probe has named it.
+    pub(crate) fn take_app(&self) -> Option<&ForegroundApp> {
+        self.take.app.as_ref()
+    }
+
     /// Match `app` against the take's scenes and apply the first match to this take: the output
     /// mode now (it decides the capture), the rest where it is used. The status gains the context.
     /// A voice edit (docs/dictation.md §19) keeps the app — reference context for the rewrite and

@@ -199,6 +199,11 @@ pub struct CoreConfig {
     pub mirror_files: Arc<crate::sync::MirrorFiles>,
     /// What the bulk traffic reached (the end-to-end tests read it).
     pub sync_stats: Arc<crate::sync::SyncStats>,
+    /// The icons of the applications the history names (docs/dictation.md §18.12): the core says
+    /// which application a take is for and what became of the history, the bridge answers the
+    /// interface from the same value. `None` on shells that name no application (the phone, the
+    /// local speech service).
+    pub app_icons: Option<Arc<crate::app_icons::AppIcons>>,
     /// The proxy plan of the process (docs/dictation.md §24): the core puts `Settings.proxy` in
     /// force on it, and the relay link uses it; the shell hands the same value to every client it
     /// builds (the engines, model downloads, feedback, update checks).
@@ -306,6 +311,7 @@ impl CoreConfig {
             sync_max_entry_bytes: crate::sync::MAX_ENTRY_BYTES,
             mirror_files: Arc::new(crate::sync::MirrorFiles::new(&data_dir_for_mirrors)),
             sync_stats: Arc::default(),
+            app_icons: None,
             network: voltip_net::Network::new(),
             usage_probe: None,
             tickets: None,
@@ -1260,6 +1266,10 @@ impl AppCore {
         }
         dictation.set_keep_audio(keeps_audio(&config, &settings));
         dictation.set_result_cards(config.result_cards);
+        if let Some(icons) = &config.app_icons {
+            icons.set_keeping(settings.history.enabled);
+            icons.sweep();
+        }
         let (home, home_rx) = home::HomeRuntime::new(config.home.clone(), home_token);
         dictation.set_home(home.link(&settings.home));
         let (cmd_tx, cmd_rx) = mpsc::channel(64);
@@ -1955,8 +1965,12 @@ impl Runtime {
                 }
                 Some((id, ev)) = link_rx.recv() => self.handle_link_event(id, ev).await,
                 Some(ev) = dict_rx.recv() => {
+                    let named = matches!(ev, Internal::Context { .. });
                     let effects = self.dictation.on_internal(ev);
                     self.apply_dictation(effects);
+                    if named {
+                        self.capture_app_icon();
+                    }
                 }
                 Some(progress) = model_rx.recv() => self.on_model_progress(progress),
                 Some(timer) = act_rx.recv() => self.on_activation_timer(timer),
@@ -2004,6 +2018,10 @@ impl Runtime {
         self.stop_serve();
         self.stop_mcp();
         self.imports.stop();
+        // An icon still on its way is not waited for, nor kept.
+        if let Some(icons) = &self.config.app_icons {
+            icons.set_keeping(false);
+        }
         if let Some((l, _)) = self.relay.take() {
             l.close().await;
         }
@@ -2169,6 +2187,9 @@ impl Runtime {
                 self.edit_follow_entries_gone(None);
                 self.emit_history();
                 self.audio_history_cleared();
+                if let Some(icons) = &self.config.app_icons {
+                    icons.clear();
+                }
             }),
             CoreCommand::HistoryStar(id, starred) => self.history.star(id, starred).map(|_| self.emit_history()),
             CoreCommand::SetAudioCache(settings) => self.set_audio_cache(settings),
@@ -3601,6 +3622,14 @@ impl Runtime {
         }
     }
 
+    /// The take knows the application in front of it (docs/dictation.md §18.12): have its icon
+    /// fetched while it is there. Nothing here waits for the system.
+    fn capture_app_icon(&self) {
+        if let (Some(icons), Some(app)) = (&self.config.app_icons, self.dictation.take_app()) {
+            icons.capture(&app.app_id, app.window);
+        }
+    }
+
     /// Keep `entry` in the history, unless history is off (docs/dictation.md §4); whether it went in.
     fn record_history(&mut self, entry: crate::history::HistoryEntry) -> bool {
         if !self.settings.history.enabled {
@@ -4085,6 +4114,10 @@ impl Runtime {
         self.save_settings()?;
         // docs/dictation.md §35.10: no history, no follow.
         self.check_edit_follow();
+        // docs/dictation.md §18.12: nor an icon.
+        if let Some(icons) = &self.config.app_icons {
+            icons.set_keeping(self.settings.history.enabled);
+        }
         // docs/dictation.md §26: no history, no new recordings (the kept ones stay with their
         // entries, as the entries do).
         self.dictation.set_keep_audio(keeps_audio(&self.config, &self.settings));

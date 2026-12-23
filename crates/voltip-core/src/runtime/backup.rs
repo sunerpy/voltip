@@ -121,6 +121,10 @@ impl Runtime {
                     self.emit_history();
                     // The entries a replace or the limit removed take their recordings along (§26).
                     self.audio_follow_history();
+                    // … and, a replace, the icons of the applications it no longer names (§18.12).
+                    if let Some(icons) = self.config.app_icons.as_ref().filter(|_| mode == ImportMode::Replace) {
+                        icons.sweep();
+                    }
                 }
                 part
             }
