@@ -249,7 +249,7 @@ impl Walk {
         let mut below = Vec::new();
         for entry in entries.flatten() {
             if self.left == 0 {
-                tracing::debug!(directory = %directory.display(), "too many desktop files; the rest is not read");
+                tracing::debug!("too many desktop files; the rest is not read");
                 return;
             }
             self.left -= 1;
