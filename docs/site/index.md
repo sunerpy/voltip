@@ -29,17 +29,17 @@ home:
       - Press it again; the text is proofread and inserted at your cursor
     live:
       src: /screens/hero-live-en.webp
-      width: 884
-      height: 104
-      alt: "The overlay while you speak: …on Monday at ten. No, sorry, at two. Uh."
+      width: 880
+      height: 247
+      alt: "The overlay while you speak: the text box says Um, the review is on Monday at ten, no, sorry, at two. Uh; the capsule below has the waveform and the cancel and finish buttons."
     label: Inserted at the cursor
     result: The review is on Monday at two. Please bring the latest numbers.
     inserted:
       src: /screens/hero-inserted-en.webp
-      width: 506
-      height: 72
-      alt: "The overlay after inserting: Inserted 64 chars, Paste."
-    caption: A real dictation with the built-in speech recognition and the Proofread preset. The overlays are frames of a screen recording.
+      width: 446
+      height: 88
+      alt: "The overlay after inserting: Inserted 64 chars."
+    caption: A real dictation with the built-in speech recognition and the Proofread preset. The overlays are pictures of the app.
 
   try:
     title: Try Voltip in your browser, with nothing to install
@@ -310,14 +310,14 @@ home:
       back:
         src: /screens/phone-pair-en-light.webp
         dark: /screens/phone-pair-en-dark.webp
-        width: 1482
-        height: 597
+        width: 1516
+        height: 645
         alt: "The Phone page on the computer: pairing with a QR code and a 6-digit code."
       front:
         src: /screens/phone-mic-en-light.webp
         dark: /screens/phone-mic-en-dark.webp
         width: 760
-        height: 501
+        height: 206
         alt: "Phone microphone: the paired phone is online; hold to talk on it."
       caption: "The Phone page on the computer: pairing, and the paired phone's microphone."
     links: "[How the phone works](/phone/) · [Install the Android app](/guide/install#android)"

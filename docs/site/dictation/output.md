@@ -84,7 +84,7 @@ Below it, **Track your edits in the input field** is an experiment and off by de
 
 When the text was not inserted, the window changed while it processed, remote interaction was not allowed or not available on GNOME, or recognition failed, the overlay keeps the result as a card instead of letting it disappear:
 
-<ScreenFigure src="/screens/overlay-card-en-light.webp" dark="/screens/overlay-card-en-dark.webp" width="1376" height="150" alt="The overlay's result card: Not inserted, with the Paste, Copy and Close buttons" />
+<ScreenFigure src="/screens/overlay-card-en-light.webp" dark="/screens/overlay-card-en-dark.webp" width="1376" height="351" alt="The overlay's result card: the text box holds the result, the reason and the Paste and Copy buttons; the capsule below says Not inserted, with Close on the right" />
 
 | Situation | The card says | Buttons |
 | --- | --- | --- |

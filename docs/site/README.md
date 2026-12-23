@@ -120,15 +120,14 @@ A few fields take marks; every other character is shown as written:
   `faq.items[].a`, `flow.note`, `more.items[].body`, `more.items[].guide` and `more.note`.
 
 A result marked `actual` is what Voltip inserted in a screen recording, word for word. The
-`scene` comes from such a recording too: its overlays are frames of it and its `result` is
-the text it inserted. Anything written for the page is an `example` and says so. The home
+`scene` comes from such a recording too: its `result` is the text it inserted, and its overlays
+show the words of that recording (Screenshots, step 5). Anything written for the page is an `example` and says so. The home
 pages carry no version number: the install line links to the releases page.
 
 ## Screenshots
 
 Screenshots are WebP files in `public/screens/`, named `<page>-<lang>-<theme>.webp`. They come
-from the desktop front end running on the mock backend, which shows no real host, except the
-hero's overlay frames, which come from a screen recording (step 5):
+from the desktop front end running on the mock backend, which shows no real host:
 
 ```bash
 pnpm -C apps/desktop dev --host 127.0.0.1 --port 1430
@@ -141,7 +140,8 @@ pnpm -C apps/desktop dev --host 127.0.0.1 --port 1430
    dictionary's learning suggestions, open it at `/?history=suggestions`: the sample history
    then has older polished takes, so some pairs are seen twice or more, and takes the user
    corrected, two with Learn from selection and one tracked in the input field, so all three
-   sources show.
+   sources show. The home page's captures show a longer history, with several kinds of takes
+   and applications: hand it to the mock backend's `setHistory` first.
 2. Page captures are viewport screenshots at device pixel ratio 1, saved as WebP at
    quality 85.
 3. The overlay pills, `overlay-<state>-<lang>-<theme>.webp`, come from `/overlay` at device
@@ -209,30 +209,21 @@ pnpm -C apps/desktop dev --host 127.0.0.1 --port 1430
    `phone-mic-<lang>-<theme>.webp`, are the pairing card and the phone microphone card of
    the 手机 page, where the mock has a paired phone online. Capture the page at device pixel
    ratio 2 as `<dir>/phone-<lang>-<theme>.png`, read each card's `getBoundingClientRect()`,
-   double it, and cut the card with its 24 px corners:
+   double it, and cut the card with its 22 px corners:
 
    ```bash
-   python3 docs/site/tools/crop-card.py --rect <x,y,width,height> --radius 48 \
+   python3 docs/site/tools/crop-card.py --rect <x,y,width,height> --radius 44 \
        <dir>/phone-zh-light.png docs/site/public/screens/phone-pair-zh-light.webp
    ```
 
    Update `width` and `height` under `phone.figure` in that language's home page when a
    card changes size.
-5. The hero's overlay frames, `hero-live-<lang>.webp` and `hero-inserted-<lang>.webp`, are
-   frames of a screen recording of a real dictation at 2× scale, the kind the tutorial
-   videos are made from: one while the overlay shows the words being said, one after it
-   reports the text inserted. Save a frame with
-   `ffmpeg -ss <seconds> -i <recording> -frames:v 1 <dir>/frame.png` and cut the overlay as
-   a capsule:
-
-   ```bash
-   python3 docs/site/tools/crop-card.py --rect <x,y,width,height> --pill \
-       <dir>/frame.png docs/site/public/screens/hero-live-en.webp
-   ```
-
-   An overlay that shows a box of text above the capsule is two surfaces: write their
-   rectangles and radii in the frame's own pixels into a `.json` as in step 3, with `"dpr": 1`,
-   cut it with `crop-overlay.py`, and give the result the name above.
+5. The hero's overlays, `hero-live-<lang>.webp` and `hero-inserted-<lang>.webp`, show the words
+   of a real dictation from a screen recording, the kind the tutorial videos are made from: the
+   overlay while they are being said, and after the text was inserted. Take them like the live
+   pill of step 3, in the light theme, with the recording's own words as the caption; for the
+   second one send a `done` phase with the inserted text and `via: "paste"`. Cut both without
+   `--width` and `--pad`, and give the results the names above.
 
    Then update `scene.live` and `scene.inserted` (size and `alt`) in that language's home
    page, and make `scene.result` and the first `actual` pair the text that recording

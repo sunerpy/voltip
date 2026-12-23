@@ -29,17 +29,17 @@ home:
       - 再按一下，文字经过校对后写入光标处
     live:
       src: /screens/hero-live-zh.webp
-      width: 820
-      height: 98
-      alt: 说话时的悬浮窗：那个就是评审会定在周一上午十点，呃，不对，应该是下午两点。
+      width: 880
+      height: 295
+      alt: 说话时的悬浮窗：文字框里是「那个就是评审会定在周一上午十点，呃，不对，应该是下午两点」，下方的胶囊里是波形、「取消」和「完成」按钮。
     label: 写入光标处的文字
     result: 评审会定在周一下午两点，请大家带上最新的数据。
     inserted:
       src: /screens/hero-inserted-zh.webp
-      width: 418
-      height: 72
-      alt: 写入之后的悬浮窗：已写入 23 字，粘贴。
-    caption: 一次实际听写，使用内置语音识别和「校对」预设。悬浮窗为录屏截图。
+      width: 416
+      height: 88
+      alt: 写入之后的悬浮窗：已写入 23 字。
+    caption: 一次实际听写，使用内置语音识别和「校对」预设。悬浮窗为应用界面截图。
 
   try:
     title: 无需安装，在浏览器里体验 Voltip
@@ -310,14 +310,14 @@ home:
       back:
         src: /screens/phone-pair-zh-light.webp
         dark: /screens/phone-pair-zh-dark.webp
-        width: 1482
-        height: 584
+        width: 1516
+        height: 610
         alt: 电脑上的「手机」页：开始配对，生成二维码和 6 位验证码。
       front:
         src: /screens/phone-mic-zh-light.webp
         dark: /screens/phone-mic-zh-dark.webp
         width: 760
-        height: 465
+        height: 206
         alt: 「手机麦克风」：配对的手机在线，在手机上按住说话。
       caption: 电脑上的「手机」页：开始配对，以及配对手机的麦克风。
     links: "[了解手机端](/zh/phone/) · [安装 Android 应用](/zh/guide/install#android)"

@@ -9,7 +9,7 @@ This page shows, for each provider Voltip supports, what to activate, where to g
 When you open a provider's settings on the Speech models or Polish and answer models page, **How to set up** gives short steps and direct links: the page where the service is activated, the app is created or credit is added, **Get a key**, and **Full guide**, which opens the provider's section on this page. The page addresses below were checked against each provider's official documentation in November 2026; the provider's own website is the reference for console names, free quotas and prices.
 
 <ScreenFigure src="/screens/providers-en-light.webp" width="1440" height="900"
-  alt="xAI Grok settings on the Speech models page: under the model, How to set up lists two steps, followed by the links Buy credits, Get a key and Full guide."
+  alt="xAI Grok settings on the Speech models page: the API key, the endpoint and Test connection at the top, then How to set up with two steps and the links Buy credits, Get a key and Full guide, and the recognition model below."
   caption="How to set up, in a provider's settings." />
 
 ## OpenAI {#openai}

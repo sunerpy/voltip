@@ -43,7 +43,7 @@ description: 用单独的快捷键，通过你自己的 Home Assistant 用语音
 - 第一行是 Voltip 发出的指令，已经过词典纠正。
 - 第二行是 Home Assistant 的回答，后面的「成功：」列出执行成功的设备或区域；没有执行成功的另起一行，列在「未成功：」后面。各显示最多 3 个名称，更多时写「等 N 个」。Home Assistant 没有给出回答时，这一行显示「已完成」「Home Assistant 没有给出回答」或「Home Assistant 没有处理这句话」。
 
-<ScreenFigure src="/screens/overlay-answer-zh-light.webp" dark="/screens/overlay-answer-zh-dark.webp" width="1376" height="178" alt="悬浮窗的答复卡片：标签「家居」，第一行是指令「打开客厅灯」，第二行是「已打开客厅的灯 · 成功：客厅、吸顶灯、灯带」，右侧是「关闭」按钮" />
+<ScreenFigure src="/screens/overlay-answer-zh-light.webp" dark="/screens/overlay-answer-zh-dark.webp" width="1376" height="377" alt="悬浮窗的答复卡片：标签「家居」，第一行是指令「打开客厅灯」，第二行是「已打开客厅的灯 · 成功：客厅、吸顶灯、灯带」；下方的胶囊写着「已完成」，右侧是「关闭」按钮" />
 
 把指针停在卡片上可以查看全部内容，包括所有名称。Home Assistant 没有处理这条指令，或者所有目标都没有执行成功时，回答以错误样式显示。其中 Home Assistant 没有处理的指令（例如找不到这个设备），卡片像其他[结果卡片](/zh/dictation/output#结果卡片)一样一直显示，直到你关闭它或开始下一次录音；其他回答 6 秒后消失。在「设置 → 通用与外观 → 悬浮窗」中把「位置」设为「关闭」时，回答只显示在首页的状态行中。
 

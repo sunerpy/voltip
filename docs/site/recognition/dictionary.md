@@ -41,8 +41,8 @@ Matching works like this:
 **Test run** on the page shows what the dictionary changes in a sample text; **Use the last dictation** fills it with your latest recording. You can also correct a misheard word right in the history, see [Correct from the history](#correct-from-the-history).
 
 <ScreenFigure src="/screens/dictionary-en-light.webp" width="1440" height="900"
-  alt="The Dictionary page with three entries, and Test run showing a sample sentence before and after the corrections."
-  caption="Three entries, and their corrections in the test run." />
+  alt="The Dictionary page with seven entries, and Test run with a sample sentence, the three entries it hits and the corrected text."
+  caption="The entries, and their corrections in the test run." />
 
 The dictionary holds up to 500 entries. Their order is their priority when the glossary has to be shortened.
 
