@@ -756,33 +756,31 @@ async fn the_servers_takes_are_metered_as_the_servers() {
         .iter()
         .filter_map(|n| match n {
             UsageNote::Used(e) => Some((e.provider, e.purpose, e.amount, e.origin.clone())),
-            UsageNote::Quota(_) | UsageNote::RefineClosed => None,
+            UsageNote::Quota(_) | UsageNote::Refine(_) => None,
         })
         .collect();
     assert_eq!(used, [(crate::providers::ProviderId::Builtin, UsagePurpose::Take, 3000, UsageOrigin::Serve)]);
 }
 
-/// docs/dictation.md §3.19: the server learns that the built-in clean-up has closed from its own
-/// requests and from the app's file, whichever was told last. The take that finds out keeps its
-/// text; the next one asks nobody and says why.
-#[tokio::test]
-async fn the_server_stops_asking_a_clean_up_that_has_closed() {
-    use crate::closing::{CLOSED_FILE_NAME, ClosedRecord};
-    use crate::dictation::{DictationError, RefineFailure};
+/// The server over `dir` with a built-in service whose clean-up is `refiner`, at the time `clock` holds,
+/// and what its clients report to.
+fn metered_service(
+    dir: &std::path::Path,
+    refiner: &Arc<FakeRefiner>,
+    clock: &Arc<std::sync::atomic::AtomicU64>,
+) -> (Service, Arc<parking_lot::Mutex<Option<crate::usage::Metering>>>) {
     use crate::usage::{Metering, UsageOrigin};
-    /// Before the closing day.
-    const NOW: u64 = 1_798_000_000_000;
-    let dir = tempfile::tempdir().unwrap();
-    let refiner = Arc::new(FakeRefiner::failing(DictationError::RefineClosed { detail: "gone".into() }));
     let (port, reports) = (refiner.clone(), Arc::new(parking_lot::Mutex::new(None)));
     let seen = reports.clone();
     let factory: crate::dictation::EngineFactory = Arc::new(move |engines: &ResolvedEngines| {
         *seen.lock() = engines.metering.clone();
         (Arc::new(FakeTranscriber::ok("你好")) as Arc<dyn Transcriber>, engines.refine.as_ref().map(|_| port.clone() as Arc<dyn Refiner>))
     });
-    let metering = Metering::new("6f1c2d3e-0000-4000-8000-000000000001", "voltip/test (linux; server)", UsageOrigin::Serve, |_| {}).with_clock(|| NOW);
+    let clock = clock.clone();
+    let metering = Metering::new("6f1c2d3e-0000-4000-8000-000000000001", "voltip/test (linux; server)", UsageOrigin::Serve, |_| {})
+        .with_clock(move || clock.load(std::sync::atomic::Ordering::SeqCst));
     let (source, _) = FileSource::open(FileSourceConfig {
-        data_dir: dir.path().to_path_buf(),
+        data_dir: dir.to_path_buf(),
         platform: Platform::Linux,
         overrides: EngineOverrides::default(),
         secrets: UserSecrets::default(),
@@ -795,7 +793,21 @@ async fn the_server_stops_asking_a_clean_up_that_has_closed() {
         metering: Some(metering),
     })
     .unwrap();
-    let service = Service::new(Arc::new(source), Defaults::default());
+    (Service::new(Arc::new(source), Defaults::default()), reports)
+}
+
+/// docs/dictation.md §3.19: the server learns that the built-in clean-up has closed from its own
+/// requests and from the app's file, whichever was told last. The take that finds out keeps its
+/// text; the next one asks nobody and says why.
+#[tokio::test]
+async fn the_server_stops_asking_a_clean_up_that_has_closed() {
+    use crate::closing::{CLOSED_FILE_NAME, ClosedRecord, Word};
+    use crate::dictation::{DictationError, RefineFailure};
+    /// Before the closing day.
+    const NOW: u64 = 1_798_000_000_000;
+    let dir = tempfile::tempdir().unwrap();
+    let refiner = Arc::new(FakeRefiner::failing(DictationError::RefineClosed { detail: "gone".into() }));
+    let (service, reports) = metered_service(dir.path(), &refiner, &Arc::new(NOW.into()));
     let take = pcm(dir.path(), &tone(3.0, 3000.0));
     let transcribe = async || {
         let out = service.transcribe(&take, &request("voltip"), &CancelToken::new()).await.unwrap();
@@ -818,13 +830,50 @@ async fn the_server_stops_asking_a_clean_up_that_has_closed() {
     assert_eq!(transcribe().await.0, RefineFailure::Closed);
     report(0);
     let mut app = ClosedRecord::open(dir.path());
-    app.close(NOW);
+    app.hear(Word::Closed, NOW);
     assert_eq!(transcribe().await.0, RefineFailure::Unconfigured);
     assert_eq!(refiner.calls(), 2);
-    app.reopen();
+    app.hear(Word::Open, NOW);
     assert!(service.state().refiner.is_some());
     report(1);
     assert!(service.state().refiner.is_none());
+}
+
+/// The server asks nobody whether the clean-up has closed: a single 503 past the closing day kept it
+/// off for a week. The service's word that it is open stands over the failure; without one the
+/// clean-up is tried again an hour later, also when the app's file says so.
+#[tokio::test]
+async fn regression_a_failure_past_the_day_does_not_close_the_servers_clean_up_for_a_week() {
+    use crate::closing::{CONCLUDED_FOR_MS, ClosedRecord, OPEN_FOR_MS, Word};
+    use crate::dictation::{DictationError, RefineFailure};
+    /// Two days into 2027 in Beijing.
+    const NOW: u64 = 1_798_900_000_000;
+    let dir = tempfile::tempdir().unwrap();
+    let busy = DictationError::Overloaded { service: crate::providers::ServiceKind::Llm, detail: "503".into(), retry_after_ms: None };
+    let refiner = Arc::new(FakeRefiner::failing(busy));
+    let clock = Arc::new(std::sync::atomic::AtomicU64::new(NOW));
+    let at = |now: u64| clock.store(now, std::sync::atomic::Ordering::SeqCst);
+    let (service, reports) = metered_service(dir.path(), &refiner, &clock);
+    let take = pcm(dir.path(), &tone(3.0, 3000.0));
+    let transcribe = async || service.transcribe(&take, &request("voltip"), &CancelToken::new()).await.unwrap().refine_failure.unwrap();
+
+    let metering = reports.lock().clone().expect("the clients are metered");
+    metering.report("mode=count; basis=device; day=2027-01-02; reset=1; asr=1/-; refine=1/-; refine-closed=0");
+    assert_eq!(transcribe().await, RefineFailure::RateLimited, "busy, as it was before the day");
+    assert_eq!(transcribe().await, RefineFailure::RateLimited);
+
+    let later = NOW + OPEN_FOR_MS;
+    at(later);
+    assert_eq!(transcribe().await, RefineFailure::Closed);
+    assert_eq!((transcribe().await, refiner.calls()), (RefineFailure::Unconfigured, 3));
+    at(later + CONCLUDED_FOR_MS);
+    assert_eq!((transcribe().await, refiner.calls()), (RefineFailure::Closed, 4), "tried again");
+
+    let mut app = ClosedRecord::open(dir.path());
+    app.hear(Word::Failed, later + CONCLUDED_FOR_MS);
+    assert!(service.state().refiner.is_none());
+    at(later + 2 * CONCLUDED_FOR_MS);
+    assert!(service.state().refiner.is_some());
 }
 
 #[test]

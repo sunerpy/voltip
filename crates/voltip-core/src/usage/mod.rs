@@ -12,10 +12,12 @@ mod report;
 
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
+use crate::closing::{OPEN_FOR_MS, Word};
 use crate::dictation::{
     Asked, DictationError, LIVE_SAMPLE_RATE_HZ, RefineHints, Refined, Refiner, StreamEvent, StreamFinal, StreamingSession, StreamingTranscriber, SwitchReason,
     Transcriber, Transcript,
@@ -141,8 +143,9 @@ pub enum UsageNote {
     Used(UsageEvent),
     /// The built-in service reported the device's day.
     Quota(QuotaReport),
-    /// A request to the built-in clean-up found that it has closed (docs/dictation.md §3.19).
-    RefineClosed,
+    /// What a request to the built-in clean-up found out about it (docs/dictation.md §3.19):
+    /// [`Word::Closed`] or [`Word::Failed`].
+    Refine(Word),
 }
 
 /// `UiState.usage` (docs/dictation.md §27): the built-in service's account of today and this
@@ -185,6 +188,9 @@ pub struct Metering {
     clock: Arc<dyn Fn() -> u64 + Send + Sync>,
     /// The device's tickets, sent with every request (only the built-in service is metered).
     tickets: Option<Arc<dyn voltip_access::TicketSource>>,
+    /// When the service last said that its clean-up is open (docs/dictation.md §3.19); 0: it did
+    /// not, or it has said since that it has closed.
+    open_at: Arc<AtomicU64>,
 }
 
 impl PartialEq for Metering {
@@ -205,7 +211,15 @@ impl Metering {
     /// `device` (its usage id) as `client` (`voltip/<version> (<platform>)`), telling `sink`; a
     /// call that names no origin is `default_origin`'s.
     pub fn new(device: impl Into<String>, client: impl Into<String>, default_origin: UsageOrigin, sink: impl Fn(UsageNote) + Send + Sync + 'static) -> Self {
-        Self { device: device.into(), client: client.into(), default_origin, sink: Arc::new(sink), clock: Arc::new(wall_clock_ms), tickets: None }
+        Self {
+            device: device.into(),
+            client: client.into(),
+            default_origin,
+            sink: Arc::new(sink),
+            clock: Arc::new(wall_clock_ms),
+            tickets: None,
+            open_at: Arc::default(),
+        }
     }
 
     /// Where its tickets come from, if anywhere.
@@ -262,8 +276,19 @@ impl Metering {
     /// dropped with a debug line.
     pub fn report(&self, header: &str) {
         match QuotaReport::parse_header(header) {
-            Some(report) => (self.sink)(UsageNote::Quota(report)),
+            Some(report) => {
+                self.heard(&report);
+                (self.sink)(UsageNote::Quota(report));
+            }
             None => tracing::debug!("the built-in service's usage report could not be read"),
+        }
+    }
+
+    /// The service reported the day, here or to whoever asked it: what it says of its clean-up counts
+    /// for the requests that fail next ([`Metering::failed`]).
+    pub fn heard(&self, report: &QuotaReport) {
+        if let Some(closed) = report.refine.closed {
+            self.open_at.store(if closed { 0 } else { self.now() }, Ordering::Relaxed);
         }
     }
 
@@ -285,12 +310,21 @@ impl Metering {
 
     /// A clean-up request to `provider` failed with `error`. One that says that the built-in
     /// clean-up has closed ([`crate::closing::says_closed`]) is told to the owner and comes back as
-    /// that, whatever the refusal was.
+    /// that, whatever the refusal was. A failure that only looks like it is an ordinary one while the
+    /// service's own word that it is open counts ([`OPEN_FOR_MS`]).
     fn failed(&self, provider: ProviderId, error: DictationError) -> DictationError {
-        if provider != ProviderId::Builtin || !crate::closing::says_closed(&error, self.now()) {
+        let now = self.now();
+        if provider != ProviderId::Builtin || !crate::closing::says_closed(&error, now) {
             return error;
         }
-        (self.sink)(UsageNote::RefineClosed);
+        if error.is_closed() {
+            self.open_at.store(0, Ordering::Relaxed);
+            (self.sink)(UsageNote::Refine(Word::Closed));
+        } else if now.abs_diff(self.open_at.load(Ordering::Relaxed)) < OPEN_FOR_MS {
+            return error;
+        } else {
+            (self.sink)(UsageNote::Refine(Word::Failed));
+        }
         match error {
             DictationError::RefineRefused { detail, .. } | DictationError::Overloaded { detail, .. } | DictationError::Unreachable { detail, .. } => {
                 DictationError::RefineClosed { detail }
@@ -613,7 +647,7 @@ mod tests {
             .iter()
             .map(|n| match n {
                 UsageNote::Used(e) => (e.purpose, e.origin.clone(), e.amount),
-                UsageNote::Quota(_) | UsageNote::RefineClosed => panic!("{n:?}"),
+                UsageNote::Quota(_) | UsageNote::Refine(_) => panic!("{n:?}"),
             })
             .collect();
         assert_eq!(
@@ -627,7 +661,7 @@ mod tests {
     #[tokio::test]
     async fn a_metered_refiner_tells_that_the_built_in_clean_up_has_closed() {
         let hints = RefineHints::default();
-        let closed = |notes: &Arc<Mutex<Vec<UsageNote>>>| notes.lock().iter().filter(|n| **n == UsageNote::RefineClosed).count();
+        let closed = |notes: &Arc<Mutex<Vec<UsageNote>>>| notes.lock().iter().filter(|n| **n == UsageNote::Refine(Word::Failed)).count();
         let gone = DictationError::RefineRefused { status: 404, detail: "x".into() };
         let (metering, notes) = metering();
         let past_the_day = metering.clone().with_clock(|| 4_102_444_800_000);
@@ -643,6 +677,41 @@ mod tests {
         let r = MeteredRefiner::new(Arc::new(FakeRefiner::failing(gone.clone())), ProviderId::Groq, past_the_day);
         assert_eq!(r.refine("好的", &hints).await.unwrap_err(), gone, "the user's own service");
         assert_eq!(closed(&notes), 3);
+    }
+
+    /// docs/dictation.md §3.19: the failed answer itself, or one of the last hour, says that the
+    /// clean-up is open: then the failure is an ordinary one. The service's word that it has closed
+    /// needs no such look, and ends the earlier one.
+    #[tokio::test]
+    async fn a_failure_after_the_service_said_that_it_is_open_is_an_ordinary_one() {
+        let hints = RefineHints::default();
+        let (metering, notes) = metering();
+        let time = Arc::new(AtomicU64::new(4_102_444_800_000));
+        let clock = time.clone();
+        let metering = metering.with_clock(move || clock.load(Ordering::Relaxed));
+        let says = |closed: &str| metering.report(&format!("mode=count; basis=device; day=2100-01-01; reset=1; asr=0/-; refine=0/-{closed}"));
+        let words = || notes.lock().iter().filter_map(|n| if let UsageNote::Refine(word) = n { Some(*word) } else { None }).collect::<Vec<_>>();
+        let refiner = |error: &DictationError| MeteredRefiner::new(Arc::new(FakeRefiner::failing(error.clone())), ProviderId::Builtin, metering.clone());
+        let busy = DictationError::Overloaded { service: ServiceKind::Llm, detail: "x".into(), retry_after_ms: None };
+        let gone = DictationError::RefineClosed { detail: "x".into() };
+
+        says("; refine-closed=0");
+        time.fetch_add(OPEN_FOR_MS - 1, Ordering::Relaxed);
+        assert_eq!(refiner(&busy).refine("好的", &hints).await.unwrap_err(), busy);
+        assert_eq!(words(), []);
+        // A report that does not say is no news; the hour ends all the same.
+        says("");
+        time.fetch_add(1, Ordering::Relaxed);
+        assert_eq!(refiner(&busy).refine("好的", &hints).await.unwrap_err(), gone);
+        assert_eq!(words(), [Word::Failed]);
+
+        says("; refine-closed=0");
+        assert_eq!(refiner(&gone).refine("好的", &hints).await.unwrap_err(), gone);
+        assert_eq!(refiner(&busy).refine("好的", &hints).await.unwrap_err(), gone);
+        assert_eq!(words(), [Word::Failed, Word::Closed, Word::Failed]);
+        says("; refine-closed=0");
+        says("; refine-closed=1");
+        assert_eq!(refiner(&busy).refine("好的", &hints).await.unwrap_err(), gone);
     }
 
     #[test]

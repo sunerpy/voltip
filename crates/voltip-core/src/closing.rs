@@ -6,6 +6,10 @@
 //! new install starts with all take it from here. What the service said is kept on this device
 //! ([`ClosedRecord`]) for a week, so an application that starts offline knows it, and one that
 //! stopped asking asks again.
+//!
+//! What it said comes before what a failure looks like ([`Word`]): a service that said within the
+//! last hour that it is open has not closed because one request failed, and a closing that was only
+//! concluded from a failure is asked about, and taken back when the service says otherwise.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -26,6 +30,14 @@ pub const CLOSED_FILE_NAME: &str = "builtin-refine-closed.json";
 /// one the service is asked once more afterwards.
 pub const CLOSED_FOR_MS: u64 = 7 * 24 * 60 * 60 * 1000;
 
+/// How long the service's word that it is open stands over a failure that only looks like a closing.
+/// It is asked every ten minutes, and its answers repeat it.
+pub const OPEN_FOR_MS: u64 = 60 * 60 * 1000;
+
+/// How long a closing concluded from a failure counts where nobody asks the service about it (the
+/// headless server): then it is tried again.
+pub const CONCLUDED_FOR_MS: u64 = 60 * 60 * 1000;
+
 /// A renewed word is written this often at most: with a live preview the service repeats it every
 /// few seconds.
 const SAVE_EVERY_MS: u64 = 60 * 60 * 1000;
@@ -36,6 +48,25 @@ pub type Clock = Arc<dyn Fn() -> u64 + Send + Sync>;
 /// Whether the closing day has begun in Beijing.
 pub fn day_has_come(now_ms: u64) -> bool {
     beijing_day(now_ms).as_str() >= REFINE_CLOSES_ON
+}
+
+/// What was heard of the built-in clean-up.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Word {
+    /// The service says that it is open.
+    Open,
+    /// The service says that it has closed.
+    Closed,
+    /// A request failed past the closing day the way it does once the service is gone, and the
+    /// service had not said lately that it is open.
+    Failed,
+}
+
+impl Word {
+    /// The service's own word: whether it has `closed`.
+    pub fn said(closed: bool) -> Self {
+        if closed { Self::Closed } else { Self::Open }
+    }
 }
 
 /// Whether a request to the built-in clean-up that failed with `error` says that it has closed: its
@@ -52,10 +83,13 @@ pub fn says_closed(error: &DictationError, now_ms: u64) -> bool {
 }
 
 /// What the file holds.
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 struct Saved {
     /// When the service last said so, milliseconds since the epoch.
     closed_at: u64,
+    /// It did not say so itself: a request failed ([`Word::Failed`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    concluded: bool,
 }
 
 /// The service's word that the built-in clean-up has closed, as this device keeps it: not a
@@ -63,44 +97,64 @@ struct Saved {
 #[derive(Debug, Default)]
 pub struct ClosedRecord {
     path: Option<PathBuf>,
-    closed_at: Option<u64>,
-    saved_at: Option<u64>,
+    closed: Option<Saved>,
+    /// `closed` as the file has it.
+    saved: Option<Saved>,
 }
 
 impl ClosedRecord {
     /// The record under `dir`, written there from now on.
     pub fn open(dir: &Path) -> Self {
-        let closed_at = Self::read(dir);
-        Self { path: Some(dir.join(CLOSED_FILE_NAME)), closed_at, saved_at: closed_at }
+        let closed = read(dir);
+        Self { path: Some(dir.join(CLOSED_FILE_NAME)), closed, saved: closed }
     }
 
-    /// When the record under `dir` says the service said so; nothing is written. A file that cannot
-    /// be read says nothing.
-    pub fn read(dir: &Path) -> Option<u64> {
-        let bytes = std::fs::read(dir.join(CLOSED_FILE_NAME)).ok()?;
-        serde_json::from_slice::<Saved>(&bytes).ok().map(|saved| saved.closed_at)
-    }
-
-    /// A record that is kept in memory alone, starting from `closed_at`.
-    pub fn in_memory(closed_at: Option<u64>) -> Self {
-        Self { path: None, closed_at, saved_at: None }
+    /// What the record under `dir` says, kept in memory alone from here on. A file that cannot be
+    /// read says nothing.
+    pub fn in_memory(dir: &Path) -> Self {
+        Self { path: None, closed: read(dir), saved: None }
     }
 
     /// The clean-up counts as closed at `now_ms`. The distance counts both ways: a time from a clock
     /// that was wrong does not hold it closed for longer.
     pub fn is_closed(&self, now_ms: u64) -> bool {
-        self.closed_at.is_some_and(|at| now_ms.abs_diff(at) < CLOSED_FOR_MS)
+        self.within(now_ms, CLOSED_FOR_MS)
+    }
+
+    /// The same where nobody asks the service: what was only concluded counts for
+    /// [`CONCLUDED_FOR_MS`].
+    pub fn is_closed_unasked(&self, now_ms: u64) -> bool {
+        self.within(now_ms, if self.is_concluded() { CONCLUDED_FOR_MS } else { CLOSED_FOR_MS })
+    }
+
+    fn within(&self, now_ms: u64, for_ms: u64) -> bool {
+        self.closed.is_some_and(|closed| now_ms.abs_diff(closed.closed_at) < for_ms)
+    }
+
+    /// That it has closed was only concluded from a failure: the service is to be asked.
+    pub fn is_concluded(&self) -> bool {
+        self.closed.is_some_and(|closed| closed.concluded)
     }
 
     /// The service was closed when it was last heard of, whether or not that still counts.
     pub fn was_closed(&self) -> bool {
-        self.closed_at.is_some()
+        self.closed.is_some()
     }
 
-    /// The service said at `now_ms` that it has closed.
-    pub fn close(&mut self, now_ms: u64) {
-        self.closed_at = Some(now_ms);
-        if self.saved_at.is_some_and(|at| now_ms.abs_diff(at) < SAVE_EVERY_MS) {
+    /// `word` was heard of the service at `now_ms`.
+    pub fn hear(&mut self, word: Word, now_ms: u64) {
+        match word {
+            Word::Open => self.reopen(),
+            Word::Closed => self.close(Saved { closed_at: now_ms, concluded: false }),
+            // A request that was still out when the service said it itself adds nothing.
+            Word::Failed if self.is_closed(now_ms) && !self.is_concluded() => {}
+            Word::Failed => self.close(Saved { closed_at: now_ms, concluded: true }),
+        }
+    }
+
+    fn close(&mut self, closed: Saved) {
+        self.closed = Some(closed);
+        if self.saved.is_some_and(|saved| saved.concluded == closed.concluded && closed.closed_at.abs_diff(saved.closed_at) < SAVE_EVERY_MS) {
             return;
         }
         let Some(path) = &self.path else { return };
@@ -109,19 +163,19 @@ impl ClosedRecord {
                 std::fs::create_dir_all(dir)?;
             }
             let tmp = path.with_extension("json.tmp");
-            std::fs::write(&tmp, serde_json::to_vec(&Saved { closed_at: now_ms }).map_err(std::io::Error::other)?)?;
+            std::fs::write(&tmp, serde_json::to_vec(&closed).map_err(std::io::Error::other)?)?;
             std::fs::rename(&tmp, path)
         };
         match write() {
-            Ok(()) => self.saved_at = Some(now_ms),
+            Ok(()) => self.saved = Some(closed),
             Err(e) => tracing::warn!(error = %e, "that the built-in clean-up has closed could not be saved"),
         }
     }
 
-    /// The service said that it is open: what was known before is forgotten.
-    pub fn reopen(&mut self) {
-        self.closed_at = None;
-        self.saved_at = None;
+    /// What was known before is forgotten.
+    fn reopen(&mut self) {
+        self.closed = None;
+        self.saved = None;
         if let Some(path) = &self.path
             && let Err(e) = std::fs::remove_file(path)
             && e.kind() != std::io::ErrorKind::NotFound
@@ -129,6 +183,11 @@ impl ClosedRecord {
             tracing::warn!(error = %e, "that the built-in clean-up is open again could not be saved");
         }
     }
+}
+
+/// What the file under `dir` holds; nothing is written.
+fn read(dir: &Path) -> Option<Saved> {
+    serde_json::from_slice(&std::fs::read(dir.join(CLOSED_FILE_NAME)).ok()?).ok()
 }
 
 #[cfg(test)]
@@ -140,6 +199,11 @@ mod tests {
     /// 2026-12-31 23:59:59 in Beijing.
     const EVE: u64 = 1_798_732_799_000;
     const DAY: u64 = 24 * 60 * 60 * 1000;
+
+    /// What the file under `dir` holds: the time, and whether it was only concluded.
+    fn file(dir: &Path) -> Option<(u64, bool)> {
+        read(dir).map(|saved| (saved.closed_at, saved.concluded))
+    }
 
     #[test]
     fn the_day_begins_at_midnight_in_beijing() {
@@ -200,37 +264,61 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut record = ClosedRecord::open(dir.path());
         assert!(!record.is_closed(EVE) && !record.was_closed());
-        record.close(EVE);
+        record.hear(Word::Closed, EVE);
         assert!(record.is_closed(EVE) && record.is_closed(EVE + CLOSED_FOR_MS - 1));
         assert!(!record.is_closed(EVE + CLOSED_FOR_MS), "a week later the service is asked again");
         assert!(record.was_closed());
-        record.close(EVE + 3 * DAY);
+        record.hear(Word::Closed, EVE + 3 * DAY);
         assert!(record.is_closed(EVE + CLOSED_FOR_MS));
 
         // The next start knows it; a time from a clock that ran ahead does not hold for years.
         let next = ClosedRecord::open(dir.path());
         assert!(next.is_closed(EVE + 4 * DAY));
         assert!(!next.is_closed(EVE - 30 * DAY));
-        assert_eq!(ClosedRecord::read(dir.path()), Some(EVE + 3 * DAY));
+        assert_eq!(file(dir.path()), Some((EVE + 3 * DAY, false)));
+    }
+
+    /// A failure is not the service's word: it is kept as what it is, for the service to be asked,
+    /// and what the service says itself takes its place at once, also in the file.
+    #[test]
+    fn a_closing_concluded_from_a_failure_is_told_apart_and_gives_way_to_the_services_word() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut record = ClosedRecord::open(dir.path());
+        record.hear(Word::Failed, EVE);
+        assert!(record.is_closed(EVE + CLOSED_FOR_MS - 1) && record.is_concluded());
+        assert!(record.is_closed_unasked(EVE + CONCLUDED_FOR_MS - 1) && !record.is_closed_unasked(EVE + CONCLUDED_FOR_MS));
+        assert!(ClosedRecord::open(dir.path()).is_concluded(), "the next start asks too");
+
+        record.hear(Word::Closed, EVE + 1_000);
+        assert!(!record.is_concluded() && record.is_closed_unasked(EVE + CLOSED_FOR_MS));
+        assert_eq!(file(dir.path()), Some((EVE + 1_000, false)), "no hour to wait for");
+        record.hear(Word::Failed, EVE + 2_000);
+        assert!(!record.is_concluded(), "a request that was still out");
+        record.hear(Word::Failed, EVE + 1_000 + CLOSED_FOR_MS);
+        assert!(record.is_concluded(), "the word had lapsed");
+
+        record.hear(Word::Open, EVE + 1_000 + CLOSED_FOR_MS);
+        assert!(!record.was_closed() && !record.is_concluded());
+        assert_eq!((Word::said(true), Word::said(false)), (Word::Closed, Word::Open));
     }
 
     #[test]
     fn a_repeated_word_is_written_once_an_hour_and_an_open_service_forgets_it() {
         let dir = tempfile::tempdir().unwrap();
         let mut record = ClosedRecord::open(dir.path());
-        record.close(EVE);
-        record.close(EVE + 2_000);
-        assert_eq!(ClosedRecord::read(dir.path()), Some(EVE), "a word every two seconds is not a write every two seconds");
+        record.hear(Word::Closed, EVE);
+        record.hear(Word::Closed, EVE + 2_000);
+        assert_eq!(file(dir.path()), Some((EVE, false)), "a word every two seconds is not a write every two seconds");
         assert!(record.is_closed(EVE + 2_000 + CLOSED_FOR_MS - 1), "in memory it counts from the last one");
-        record.close(EVE + 60 * 60 * 1000);
-        assert_eq!(ClosedRecord::read(dir.path()), Some(EVE + 60 * 60 * 1000));
+        record.hear(Word::Closed, EVE + 60 * 60 * 1000);
+        assert_eq!(file(dir.path()), Some((EVE + 60 * 60 * 1000, false)));
 
-        record.reopen();
+        record.hear(Word::Open, EVE);
         assert!(!record.is_closed(EVE) && !record.was_closed());
         assert!(!dir.path().join(CLOSED_FILE_NAME).exists());
-        record.reopen();
-        record.close(EVE);
-        assert_eq!(ClosedRecord::read(dir.path()), Some(EVE), "closed again, it is written again");
+        record.hear(Word::Open, EVE);
+        record.hear(Word::Closed, EVE);
+        assert_eq!(file(dir.path()), Some((EVE, false)), "closed again, it is written again");
     }
 
     #[test]
@@ -243,13 +331,17 @@ mod tests {
         // A directory in the way of the temporary file fails the write.
         std::fs::create_dir(dir.path().join(CLOSED_FILE_NAME).with_extension("json.tmp")).unwrap();
         let mut record = ClosedRecord::open(dir.path());
-        record.close(EVE);
+        record.hear(Word::Closed, EVE);
         assert!(record.is_closed(EVE));
 
-        let mut held = ClosedRecord::in_memory(Some(EVE));
+        // In memory alone, from what the file says, which stays as it is.
+        std::fs::write(dir.path().join(CLOSED_FILE_NAME), format!(r#"{{"closed_at":{EVE}}}"#)).unwrap();
+        let mut held = ClosedRecord::in_memory(dir.path());
         assert!(held.is_closed(EVE));
-        held.reopen();
-        held.close(EVE + 1);
+        held.hear(Word::Open, EVE);
+        assert!(!held.is_closed(EVE));
+        held.hear(Word::Closed, EVE + 1);
         assert!(held.is_closed(EVE + 1));
+        assert_eq!(file(dir.path()), Some((EVE, false)));
     }
 }

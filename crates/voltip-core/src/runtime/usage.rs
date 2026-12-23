@@ -116,7 +116,7 @@ impl UsageRuntime {
             UsageInbound::Note(UsageNote::Used(event)) => self.ledger.record(&event),
             UsageInbound::Note(UsageNote::Quota(report)) => self.reported(report, now),
             // Not use (`Runtime::on_refine_closing`).
-            UsageInbound::Note(UsageNote::RefineClosed) => {}
+            UsageInbound::Note(UsageNote::Refine(_)) => {}
             UsageInbound::Probed(result) => {
                 self.probing = false;
                 match result {
@@ -172,11 +172,15 @@ impl Runtime {
 
     pub(super) fn on_usage(&mut self, inbound: UsageInbound) {
         let word = super::closing::word_of(&inbound);
+        // What an answer says itself, its client has heard already.
+        if let UsageInbound::Probed(Ok(report)) = &inbound {
+            self.usage.metering.heard(report);
+        }
         self.usage.receive(inbound, now_ms());
         self.emit_usage();
         // docs/dictation.md §3.19.
-        if let Some(closed) = word {
-            self.on_refine_closing(closed);
+        if let Some(word) = word {
+            self.on_refine_closing(word);
         }
     }
 
@@ -207,12 +211,14 @@ impl Runtime {
     }
 
     /// Whom to ask and where: the built-in recognition's endpoint when it recognises, else the
-    /// built-in clean-up's; nothing when neither is in use or the shell cannot ask.
+    /// built-in clean-up's, also while it is only taken to have closed (docs/dictation.md §3.19);
+    /// nothing when neither is in use or the shell cannot ask.
     fn usage_question(&self) -> Option<(Arc<dyn UsageProbe>, &'static str, Option<&'static str>)> {
         let probe = self.config.usage_probe.clone()?;
         let engines = &self.settings.engines;
         let asr = (engines.asr_provider == ProviderId::Builtin).then_some(self.built_in.asr_url).flatten().map(|url| (url, self.built_in.asr_token));
-        let llm = (engines.llm_provider == ProviderId::Builtin).then_some(self.built_in.refine_url).flatten().map(|url| (url, self.built_in.refine_api_key));
+        let refine = self.closing.to_confirm().or((engines.llm_provider == ProviderId::Builtin).then_some(self.built_in));
+        let llm = refine.and_then(|service| service.refine_url.map(|url| (url, service.refine_api_key)));
         let (base, token) = asr.or(llm)?;
         Some((probe, base, token))
     }

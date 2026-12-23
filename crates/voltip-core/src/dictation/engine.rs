@@ -11553,7 +11553,7 @@ mod tests {
             .iter()
             .filter_map(|n| match n {
                 crate::usage::UsageNote::Used(e) => Some((e.service, e.provider, e.purpose)),
-                crate::usage::UsageNote::Quota(_) | crate::usage::UsageNote::RefineClosed => None,
+                crate::usage::UsageNote::Quota(_) | crate::usage::UsageNote::Refine(_) => None,
             })
             .collect()
     }
@@ -11708,7 +11708,7 @@ mod tests {
             .iter()
             .filter_map(|n| match n {
                 crate::usage::UsageNote::Used(e) => Some((e.service, e.origin.clone())),
-                crate::usage::UsageNote::Quota(_) | crate::usage::UsageNote::RefineClosed => None,
+                crate::usage::UsageNote::Quota(_) | crate::usage::UsageNote::Refine(_) => None,
             })
             .collect();
         assert_eq!(

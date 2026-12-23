@@ -3537,6 +3537,7 @@ impl Runtime {
         self.refresh_glossary_empty();
         // §3.19: a scene may ask for the clean-up by itself.
         self.check_refine_retired();
+        self.check_refine_closing();
         Ok(())
     }
 

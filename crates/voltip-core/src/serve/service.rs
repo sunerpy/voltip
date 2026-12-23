@@ -14,7 +14,7 @@ use serde::Serialize;
 use voltip_protocol::Platform;
 
 use super::profile::{Catalog, Defaults, ModelInfo, ProfileError, Recipe, model_list, parse_model, resolve_recipe};
-use crate::closing::{CLOSED_FILE_NAME, ClosedRecord};
+use crate::closing::{CLOSED_FILE_NAME, ClosedRecord, Word};
 use crate::dictation::fallback::QuotaLedger;
 use crate::dictation::long::{self, EnergySegmenter, SEGMENT_ATTEMPTS};
 use crate::dictation::ports::{DictationError, MIN_RECORDING, PCM_SAMPLE_RATE_HZ, Refiner, Segmenter, SegmenterFactory, Transcriber};
@@ -312,17 +312,18 @@ impl FileSource {
     /// Read the files once. An unusable `settings.json` is an error (the server does not start); an
     /// unusable list is empty for now, and its reason is returned for the log.
     pub fn open(mut config: FileSourceConfig) -> Result<(Self, Vec<String>), String> {
-        let closed = Arc::new(Mutex::new(ClosedRecord::in_memory(ClosedRecord::read(&config.data_dir))));
+        let closed = Arc::new(Mutex::new(ClosedRecord::in_memory(&config.data_dir)));
         config.metering = config.metering.map(|metering| {
             let (record, clock) = (Arc::clone(&closed), metering.clone());
-            metering.with_listener(move |note| match note {
-                UsageNote::RefineClosed => record.lock().close(clock.now()),
-                UsageNote::Quota(report) => match report.refine.closed {
-                    Some(true) => record.lock().close(clock.now()),
-                    Some(false) => record.lock().reopen(),
-                    None => {}
-                },
-                UsageNote::Used(_) => {}
+            metering.with_listener(move |note| {
+                let word = match note {
+                    UsageNote::Refine(word) => Some(*word),
+                    UsageNote::Quota(report) => report.refine.closed.map(Word::said),
+                    UsageNote::Used(_) => None,
+                };
+                if let Some(word) = word {
+                    record.lock().hear(word, clock.now());
+                }
             })
         });
         let dir = &config.data_dir;
@@ -350,7 +351,7 @@ impl FileSource {
         let stamps = FILES.map(|name| stamp(&dir.join(name)));
         let library = self.config.models.as_ref().map(|m| m.scan()).unwrap_or_default();
         if stamps[5] != loaded.stamps[5] {
-            *self.closed.lock() = ClosedRecord::in_memory(ClosedRecord::read(dir));
+            *self.closed.lock() = ClosedRecord::in_memory(dir);
         }
         let built_in = in_force(&self.config, &self.closed);
         if stamps == loaded.stamps && library == loaded.library && built_in == loaded.built_in {
@@ -434,10 +435,11 @@ fn usable<T>(result: Result<Vec<T>, String>, notices: &mut Vec<String>) -> Vec<T
     })
 }
 
-/// The built-in services of the build, without the clean-up while `closed` counts.
+/// The built-in services of the build, without the clean-up while `closed` counts: for a shorter time
+/// where it was only concluded, for the server asks nobody about it.
 fn in_force(config: &FileSourceConfig, closed: &Mutex<ClosedRecord>) -> BuiltIn {
     let now = config.metering.as_ref().map_or_else(crate::now_ms, crate::usage::Metering::now);
-    if closed.lock().is_closed(now) { config.built_in.without_refine() } else { config.built_in }
+    if closed.lock().is_closed_unasked(now) { config.built_in.without_refine() } else { config.built_in }
 }
 
 /// The state for the files' contents; the clients of `previous` are kept when the resolved engines

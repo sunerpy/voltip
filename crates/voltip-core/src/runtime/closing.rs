@@ -7,10 +7,11 @@
 use std::path::Path;
 
 use super::{CoreError, CoreEvent, Runtime};
-use crate::closing::{Clock, ClosedRecord, REFINE_CLOSES_ON, day_has_come};
+use crate::closing::{Clock, ClosedRecord, REFINE_CLOSES_ON, Word, day_has_come};
 use crate::engines::BuiltIn;
 use crate::providers::{ProviderId, ServiceKind};
 use crate::settings::{RefineReminder, Settings};
+use crate::sync::SyncRole;
 use crate::ui::{ClosingReminder, RefineClosing};
 use crate::usage::UsageNote;
 
@@ -41,31 +42,36 @@ impl ClosingRuntime {
         if day_has_come((self.clock)()) { self.carried.without_refine() } else { self.built_in() }
     }
 
-    /// The service said whether its clean-up has closed. A build without one has nothing to close.
-    fn said(&mut self, closed: bool) {
-        if !self.carried.offers(ServiceKind::Llm) {
-            return;
+    /// The build's services while the clean-up is out of force only because a request to it failed: it
+    /// is asked then. One that said itself that it has closed is not, before its word lapses.
+    pub(super) fn to_confirm(&self) -> Option<BuiltIn> {
+        (self.record.is_concluded() && self.record.is_closed((self.clock)())).then_some(self.carried)
+    }
+
+    /// `word` was heard of the service's clean-up. A build without one has nothing to close, whatever
+    /// the service of its recognition says: `false`.
+    fn hear(&mut self, word: Word) -> bool {
+        let carried = self.carried.offers(ServiceKind::Llm);
+        if carried {
+            self.record.hear(word, (self.clock)());
         }
-        if closed {
-            self.record.close((self.clock)());
-        } else {
-            self.record.reopen();
-        }
+        carried
     }
 
     /// `UiState.refine_closing` with `settings`: the closing announced or due, while the build's
-    /// clean-up is still in force.
-    fn view(&self, settings: &Settings) -> Option<RefineClosing> {
+    /// clean-up is still in force. `used`: something on this device may ask for it ([`reminder`]).
+    fn view(&self, settings: &Settings, used: bool) -> Option<RefineClosing> {
         if !self.built_in().offers(ServiceKind::Llm) {
             return None;
         }
         let due = day_has_come((self.clock)());
-        Some(RefineClosing { closes_on: REFINE_CLOSES_ON.to_owned(), due, reminder: reminder(settings, due, self.record.was_closed()) })
+        let reminder = reminder(settings, due, self.record.was_closed()).filter(|_| used);
+        Some(RefineClosing { closes_on: REFINE_CLOSES_ON.to_owned(), due, reminder })
     }
 }
 
-/// How the user is reminded: only while the clean-up is the built-in one, with the dialog first and
-/// the card from then on. Once it is `due`, whoever was not told before and has it switched off (a
+/// How whoever uses the clean-up is reminded: only while it is the built-in one, with the dialog first
+/// and the card from then on. Once it is `due`, whoever was not told before and has it switched off (a
 /// new install starts that way) is not told of the end of what they never used. Whoever already
 /// knows that it had closed (`was_closed`: its word lapsed, and the service is asked again) gets no
 /// dialog, and nothing once that notice was closed.
@@ -81,21 +87,43 @@ fn reminder(settings: &Settings, due: bool, was_closed: bool) -> Option<ClosingR
     }
 }
 
-/// What `inbound` from the built-in service says about its clean-up: closed, open, or nothing.
-pub(super) fn word_of(inbound: &super::usage::UsageInbound) -> Option<bool> {
+/// What `inbound` from the built-in service says about its clean-up, if anything.
+pub(super) fn word_of(inbound: &super::usage::UsageInbound) -> Option<Word> {
     use super::usage::UsageInbound;
     match inbound {
-        UsageInbound::Note(UsageNote::RefineClosed) => Some(true),
-        UsageInbound::Note(UsageNote::Quota(report)) | UsageInbound::Probed(Ok(report)) => report.refine.closed,
+        UsageInbound::Note(UsageNote::Refine(word)) => Some(*word),
+        UsageInbound::Note(UsageNote::Quota(report)) | UsageInbound::Probed(Ok(report)) => report.refine.closed.map(Word::said),
         UsageInbound::Note(UsageNote::Used(_)) | UsageInbound::Probed(Err(_)) => None,
     }
 }
 
 impl Runtime {
-    /// The service said whether its clean-up has closed.
-    pub(super) fn on_refine_closing(&mut self, closed: bool) {
-        self.closing.said(closed);
+    /// `word` was heard of the service's clean-up.
+    pub(super) fn on_refine_closing(&mut self, word: Word) {
+        if !self.closing.hear(word) {
+            return;
+        }
+        match word {
+            // The next tick asks it: a single failure may have been the way there, or one model.
+            Word::Failed => self.usage.probe_soon(),
+            Word::Open => self.forget_refine_retired_seen(),
+            Word::Closed => {}
+        }
         self.follow_refine_closing();
+    }
+
+    /// The service is open: that the user closed the notice of its end was about an end that was
+    /// taken back, and the next one is told again.
+    fn forget_refine_retired_seen(&mut self) {
+        if !self.settings.refine_retired_seen {
+            return;
+        }
+        let next = Settings { refine_retired_seen: false, ..self.settings.clone() };
+        if let Err(e) = self.settings_store.save(&next) {
+            tracing::warn!(error = %e, "that the built-in clean-up is open again could not be saved");
+        }
+        self.settings = next;
+        self.emit(CoreEvent::Settings(self.settings.clone()));
     }
 
     /// Bring everything in line with what is known now: after the service's word, and at every tick
@@ -114,7 +142,10 @@ impl Runtime {
     /// The day, the engines or the reminder changed (and once at the start): tell the interface when
     /// what it says about the closing changes.
     pub(super) fn check_refine_closing(&mut self) {
-        let next = self.closing.view(&self.settings);
+        // A phone cleans up its takes with it and nothing else; a computer also translates, answers and
+        // edits with it, whatever its switch says.
+        let used = self.config.sync_role != SyncRole::Phone || super::notice::asks_for_clean_up(&self.settings, self.scenes.scenes());
+        let next = self.closing.view(&self.settings, used);
         if self.closing.told != next {
             self.closing.told.clone_from(&next);
             self.emit(CoreEvent::RefineClosing(next));

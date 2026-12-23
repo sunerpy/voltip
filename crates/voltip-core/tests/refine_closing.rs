@@ -12,10 +12,11 @@ use std::time::Duration;
 use async_trait::async_trait;
 use parking_lot::Mutex;
 use tokio::sync::mpsc;
-use voltip_core::closing::{CLOSED_FILE_NAME, CLOSED_FOR_MS, REFINE_CLOSES_ON};
+use voltip_core::closing::{CLOSED_FILE_NAME, CLOSED_FOR_MS, OPEN_FOR_MS, REFINE_CLOSES_ON};
 use voltip_core::dictation::fakes::{FAKE_TRANSCRIPT, FakeAudio, FakeInjector, FakeTranscriber};
 use voltip_core::dictation::{Asked, DictationPorts, Outage, RefineHints, Refined, Refiner, Transcriber};
-use voltip_core::ui::{ClosingReminder, RefineClosing, RefineRetired};
+use voltip_core::sync::SyncRole;
+use voltip_core::ui::{ClosingReminder, RefineClosing, RefineNotice, RefineRetired};
 use voltip_core::usage::{Metering, QuotaReport, UsageProbe, UsageView};
 use voltip_core::{
     AppCore, BuiltIn, CoreCommand, CoreConfig, CoreEvent, CoreHandle, DictationError, DictationPhase, EngineIssue, EngineSettings, EngineStatus, FailureCode,
@@ -106,11 +107,13 @@ struct World {
     services: Arc<Services>,
     probe: Arc<Probe>,
     build: BuiltIn,
+    role: SyncRole,
 }
 
 impl World {
     fn at(now_ms: u64) -> Self {
-        Self { dir: tempfile::tempdir().unwrap(), clock: Arc::new(AtomicU64::new(now_ms)), services: Arc::default(), probe: Arc::default(), build: BOTH }
+        let clock = Arc::new(AtomicU64::new(now_ms));
+        Self { dir: tempfile::tempdir().unwrap(), clock, services: Arc::default(), probe: Arc::default(), build: BOTH, role: SyncRole::default() }
     }
 
     /// A user from before: a settings file with `engines`.
@@ -137,6 +140,7 @@ impl World {
         config.builtin_scenes = false;
         config.tick = Duration::from_millis(20);
         config.usage_probe = Some(self.probe.clone());
+        config.sync_role = self.role;
         config.test_hooks.built_in = Some(self.build);
         let clock = self.clock.clone();
         config.test_hooks.clock = Some(Arc::new(move || clock.load(Ordering::SeqCst)));
@@ -160,8 +164,17 @@ impl World {
         let secrets = MemorySecretStore::new();
         secrets.set("provider-key.groq", b"gsk_example").unwrap();
         let (handle, events) = AppCore::start_with(config, Arc::new(secrets), ports).unwrap();
-        let mut node =
-            Node { handle, events, metering, closing: None, retired: None, settings: Settings::default(), engines: None, usage: UsageView::default() };
+        let mut node = Node {
+            handle,
+            events,
+            metering,
+            closing: None,
+            retired: None,
+            busy: None,
+            settings: Settings::default(),
+            engines: None,
+            usage: UsageView::default(),
+        };
         node.wait(|e| matches!(e, CoreEvent::Imports(_)).then_some(())).await;
         node
     }
@@ -174,6 +187,8 @@ struct Node {
     metering: Arc<Mutex<Option<Metering>>>,
     closing: Option<RefineClosing>,
     retired: Option<RefineRetired>,
+    /// The notice of a busy service.
+    busy: Option<RefineNotice>,
     settings: Settings,
     engines: Option<EngineStatus>,
     usage: UsageView,
@@ -188,6 +203,7 @@ impl Node {
                 CoreEvent::Engines(status) => self.engines = Some(status.clone()),
                 CoreEvent::RefineClosing(closing) => self.closing.clone_from(closing),
                 CoreEvent::RefineRetired(notice) => self.retired = *notice,
+                CoreEvent::RefineNotice(notice) => self.busy = *notice,
                 CoreEvent::Usage(view) => self.usage = view.clone(),
                 _ => {}
             }
@@ -543,6 +559,212 @@ async fn a_closed_service_is_not_asked_about_the_quota() {
     node.ticked().await;
     assert_eq!(world.probe.asked.lock().len(), asked.len());
     node.stop().await;
+}
+
+/// On January 2 the operator had not closed the service yet and one model behind it was busy: a
+/// single 502 or 503, or a 403 of a proxy on the way, and the clean-up was off although the service
+/// said that it was open, for a week where nothing asked it again. Its word stands over a failure
+/// that only looks like a closing: the take fails as the day before, a fallback model takes over as
+/// it did, and the next take asks again.
+#[tokio::test]
+async fn regression_a_failure_past_the_day_does_not_outweigh_the_services_word_that_it_is_open() {
+    let server = |status| DictationError::Unreachable { service: ServiceKind::Llm, cause: Outage::Server(status), detail: "x".into() };
+    let busy = DictationError::Overloaded { service: ServiceKind::Llm, detail: "x".into(), retry_after_ms: None };
+    for asr_provider in [ProviderId::Builtin, ProviderId::Groq] {
+        let world = World::at(EVE + 2 * DAY).with(EngineSettings { asr_provider, ..EngineSettings::default() });
+        *world.probe.closed.lock() = Some(Some(false));
+        let mut node = world.start().await;
+        node.until("the service says that it is open", |n| n.usage.reported_at.is_some()).await;
+        for (error, failure) in [
+            (server(502), RefineFailure::Failed),
+            (busy.clone(), RefineFailure::RateLimited),
+            (DictationError::RefineRefused { status: 403, detail: "x".into() }, RefineFailure::Failed),
+        ] {
+            world.services.answer(Some(error.clone()));
+            assert_eq!(node.dictate().await, raw(failure), "{asr_provider:?} {error:?}");
+        }
+        world.services.answer(None);
+        assert_eq!(node.dictate().await, polished(), "{asr_provider:?}");
+        assert_eq!(node.closing, announced(true, Some(ClosingReminder::Dialog)));
+        assert!(!world.path().join(CLOSED_FILE_NAME).exists());
+        node.stop().await;
+    }
+
+    let engines = EngineSettings {
+        llm_fallback: FallbackSettings {
+            enabled: true,
+            on_outage: true,
+            models: vec![FallbackModel { provider: ProviderId::Groq, model: "openai/gpt-oss-120b".into() }],
+        },
+        ..EngineSettings::default()
+    };
+    let world = World::at(EVE + 2 * DAY).with(engines);
+    *world.probe.closed.lock() = Some(Some(false));
+    let mut node = world.start().await;
+    node.until("the service says that it is open", |n| n.usage.reported_at.is_some()).await;
+    world.services.answer(Some(server(502)));
+    assert_eq!(node.dictate().await, polished(), "the fallback model stands in");
+    assert_eq!(node.dictate().await, polished());
+    node.stop().await;
+}
+
+/// The word is an hour old at most: a service that was taken down after it is still found out.
+#[tokio::test]
+async fn an_old_word_that_it_is_open_no_longer_counts() {
+    let world = World::at(EVE + 2 * DAY).with(EngineSettings::default());
+    *world.probe.closed.lock() = Some(Some(false));
+    let mut node = world.start().await;
+    node.until("the service says that it is open", |n| n.usage.reported_at.is_some()).await;
+    *world.probe.closed.lock() = None;
+    world.set_time(EVE + 2 * DAY + OPEN_FOR_MS);
+    world.services.answer(Some(DictationError::RefineRefused { status: 404, detail: "x".into() }));
+    assert_eq!(node.dictate().await, raw(RefineFailure::Closed));
+    node.until("it has closed", |n| n.closing.is_none()).await;
+    node.stop().await;
+}
+
+/// A closing that was only concluded from a failure is asked about, at once and where the build says
+/// the service is: its word that it is open takes it back. (A recognition service of the user's own
+/// left no address to ask, so one 503 kept the clean-up off for a week, over restarts as well.)
+#[tokio::test]
+async fn regression_a_closing_concluded_from_a_failure_is_asked_about_and_taken_back() {
+    for (asr_provider, asked_at) in [(ProviderId::Builtin, "https://asr.test"), (ProviderId::Groq, "https://llm.test/v1")] {
+        let world = World::at(EVE + 2 * DAY).with(EngineSettings { asr_provider, ..EngineSettings::default() });
+        let mut node = world.start().await;
+        let down = DictationError::Overloaded { service: ServiceKind::Llm, detail: "x".into(), retry_after_ms: None };
+        // Out of reach a moment ago, the service answers again when the take's request has failed.
+        node.ticked().await;
+        *world.probe.closed.lock() = Some(Some(false));
+        world.services.answer(Some(down.clone()));
+        assert_eq!(node.dictate().await, raw(RefineFailure::Closed), "{asr_provider:?}");
+        node.until("the service says that it is open", |n| n.usage.reported_at.is_some() && n.closing.is_some()).await;
+        assert!(world.probe.asked.lock().iter().all(|url| url == asked_at), "{asr_provider:?}");
+        world.services.answer(None);
+        assert_eq!(node.dictate().await, polished(), "{asr_provider:?}");
+        assert!(!world.path().join(CLOSED_FILE_NAME).exists());
+        node.stop().await;
+
+        // Left before an answer came: the next start asks.
+        *world.probe.closed.lock() = None;
+        let mut node = world.start().await;
+        node.ticked().await;
+        world.services.answer(Some(down));
+        assert_eq!(node.dictate().await, raw(RefineFailure::Closed), "{asr_provider:?}");
+        node.until("it has closed", |n| n.closing.is_none()).await;
+        node.stop().await;
+        *world.probe.closed.lock() = Some(Some(false));
+        let mut node = world.start().await;
+        node.until("it is open again", |n| n.closing.is_some()).await;
+        node.stop().await;
+    }
+}
+
+/// Further down a fallback list nothing else of the build's service is in use, and it is asked all the
+/// same.
+#[tokio::test]
+async fn a_fallback_taken_to_have_closed_is_asked_about_too() {
+    let builtin = FallbackModel { provider: ProviderId::Builtin, model: String::new() };
+    let engines = EngineSettings {
+        asr_provider: ProviderId::Groq,
+        llm_provider: ProviderId::Groq,
+        llm_fallback: FallbackSettings { enabled: true, models: vec![builtin], ..FallbackSettings::default() },
+        ..EngineSettings::default()
+    };
+    let world = World::at(EVE + 2 * DAY).with(engines);
+    let mut node = world.start().await;
+    *world.services.own.lock() = Some(DictationError::QuotaExhausted { service: ServiceKind::Llm, detail: "used up".into(), retry_at_ms: None });
+    world.services.answer(Some(DictationError::Overloaded { service: ServiceKind::Llm, detail: "x".into(), retry_after_ms: None }));
+    assert_eq!(node.dictate().await, raw(RefineFailure::Quota));
+    node.until("it has closed", |n| n.closing.is_none()).await;
+    *world.probe.closed.lock() = Some(Some(false));
+    node.done(CoreCommand::UsageRefresh).await;
+    node.until("it is open again", |n| n.closing.is_some()).await;
+    // Theirs is another service: from here on it is not asked about any more.
+    let asked = world.probe.asked.lock().len();
+    node.done(CoreCommand::UsageRefresh).await;
+    node.ticked().await;
+    assert_eq!(world.probe.asked.lock().len(), asked);
+    world.services.answer(None);
+    assert_eq!(node.dictate().await, polished());
+    node.stop().await;
+}
+
+/// The notice that the clean-up stopped, closed once, stayed away for good: after a closing that was
+/// taken back, the real one was never told. The service's word that it is open starts over.
+#[tokio::test]
+async fn regression_a_closing_after_the_service_was_open_again_is_told_again() {
+    let world = World::at(EVE + 2 * DAY).with(EngineSettings::default());
+    *world.probe.closed.lock() = Some(Some(true));
+    let mut node = world.start().await;
+    node.until("the query says so", |n| n.retired.is_some()).await;
+    node.done(CoreCommand::RefineRetiredClose).await;
+    assert_eq!((node.retired, node.settings.refine_retired_seen), (None, true));
+    // The same word again is no news.
+    node.done(CoreCommand::UsageRefresh).await;
+    node.ticked().await;
+    assert_eq!(node.retired, None);
+
+    *world.probe.closed.lock() = Some(Some(false));
+    node.done(CoreCommand::UsageRefresh).await;
+    node.until("it is open again", |n| n.closing.is_some()).await;
+    node.ticked().await;
+    assert_eq!(node.closing, announced(true, Some(ClosingReminder::Dialog)), "reminded as before");
+    world.services.answer(Some(gone()));
+    assert_eq!(node.dictate().await, raw(RefineFailure::Closed));
+    node.until("it has closed", |n| n.closing.is_none()).await;
+    assert_eq!(node.retired, Some(RefineRetired { scenes: 0 }));
+    node.stop().await;
+
+    // A build that carries the recognition alone: what its service says of the clean-up is not for it.
+    let mut world = World::at(EVE - DAY).with(EngineSettings::default());
+    world.build = BOTH.without_refine();
+    *world.probe.closed.lock() = Some(Some(false));
+    let mut node = world.start().await;
+    node.until("the service has answered", |n| n.usage.reported_at.is_some()).await;
+    node.done(CoreCommand::RefineRetiredClose).await;
+    node.done(CoreCommand::UsageRefresh).await;
+    node.ticked().await;
+    assert_eq!((node.retired, node.settings.refine_retired_seen), (None, true));
+    node.stop().await;
+}
+
+/// Home said 「内置润色服务繁忙」 beside 「内置 AI 润色已停止」: a service that has closed is not busy.
+#[tokio::test]
+async fn regression_the_notice_of_a_busy_service_goes_when_the_service_closes() {
+    let world = World::at(EVE - DAY).with(EngineSettings::default());
+    let mut node = world.start().await;
+    world.services.answer(Some(DictationError::RateLimited { service: ServiceKind::Llm, detail: "429".into(), retry_after_ms: None }));
+    assert_eq!(node.dictate().await, raw(RefineFailure::RateLimited));
+    node.ticked().await;
+    assert_eq!(node.busy.map(|n| n.failure), Some(RefineFailure::RateLimited));
+    world.services.answer(Some(gone()));
+    assert_eq!(node.dictate().await, raw(RefineFailure::Closed));
+    node.until("it has closed", |n| n.retired.is_some()).await;
+    node.ticked().await;
+    assert_eq!(node.busy, None);
+    node.stop().await;
+}
+
+/// A phone cleans up its own takes with the service and nothing else: with the clean-up off it asks
+/// the service for nothing, and its closing is no news there. (The sheet came to phones that had
+/// switched it off long before.) A computer translates, answers and edits with it all the same.
+#[tokio::test]
+async fn regression_a_phone_with_the_clean_up_off_is_not_reminded() {
+    let off = EngineSettings { refine_enabled: false, ..EngineSettings::default() };
+    for (role, expected) in [(SyncRole::Phone, None), (SyncRole::Computer, Some(ClosingReminder::Dialog))] {
+        let mut world = World::at(EVE - DAY).with(off.clone());
+        world.role = role;
+        let mut node = world.start().await;
+        assert_eq!(node.closing, announced(false, expected), "{role:?}");
+        // Switched on, it is one of those who use it.
+        node.done(CoreCommand::SetEngines(EngineSettings::default())).await;
+        assert_eq!(node.closing, announced(false, Some(ClosingReminder::Dialog)), "{role:?}");
+        node.done(CoreCommand::RefineReminder(RefineReminder::Reminded)).await;
+        assert_eq!(node.closing, announced(false, Some(ClosingReminder::Card)), "{role:?}");
+        node.done(CoreCommand::SetEngines(off.clone())).await;
+        assert_eq!(node.closing, announced(false, expected.and(Some(ClosingReminder::Card))), "{role:?}");
+        node.stop().await;
+    }
 }
 
 /// In a fallback list the closed clean-up is passed over: the take that finds it goes on to the

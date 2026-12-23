@@ -10,7 +10,7 @@
 use super::{CoreError, CoreEvent, Runtime, now_ms};
 use crate::dictation::DictationPhase;
 use crate::engines::BuiltIn;
-use crate::providers::ProviderId;
+use crate::providers::{ProviderId, ServiceKind};
 use crate::scenes::Scene;
 use crate::settings::Settings;
 use crate::ui::{RefineNotice, RefineRetired};
@@ -35,8 +35,17 @@ pub(super) fn retired(built_in: &BuiltIn, settings: &Settings, scenes: &[Scene])
     if !built_in.refine_retired() || settings.engines.llm_provider != ProviderId::Builtin || settings.refine_retired_seen {
         return None;
     }
-    let asking = scenes.iter().filter(|scene| scene.enabled && scene.overrides.refine_enabled == Some(true)).count();
-    (settings.engines.refine_enabled || asking > 0).then(|| RefineRetired { scenes: u32::try_from(asking).unwrap_or(u32::MAX) })
+    asks_for_clean_up(settings, scenes).then(|| RefineRetired { scenes: u32::try_from(scenes_asking(scenes)).unwrap_or(u32::MAX) })
+}
+
+/// The takes are cleaned up, all of them or in a scene.
+pub(super) fn asks_for_clean_up(settings: &Settings, scenes: &[Scene]) -> bool {
+    settings.engines.refine_enabled || scenes_asking(scenes) > 0
+}
+
+/// The enabled scenes that turn the clean-up on by themselves.
+fn scenes_asking(scenes: &[Scene]) -> usize {
+    scenes.iter().filter(|scene| scene.enabled && scene.overrides.refine_enabled == Some(true)).count()
 }
 
 /// What a take that ended in `phase` does to the notice `current`, with the clean-up on `provider`
@@ -68,9 +77,10 @@ impl Runtime {
         }
     }
 
-    /// The engines changed: a clean-up off the built-in service has no notice.
+    /// The engines changed: a clean-up off the built-in service has no notice, nor has one that has
+    /// closed (docs/dictation.md §3.19).
     pub(super) fn check_refine_notice_provider(&mut self) {
-        if self.settings.engines.llm_provider != ProviderId::Builtin {
+        if self.settings.engines.llm_provider != ProviderId::Builtin || !self.built_in.offers(ServiceKind::Llm) {
             self.set_refine_notice(None);
         }
     }
