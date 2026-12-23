@@ -2857,8 +2857,9 @@ fn all_events() -> Vec<UiEvent> {
         UiEvent::LearnNotice { notice: None },
         // Voice edit (docs/dictation.md §19): the edit hotkey switched off, and an edit take in every
         // phase the pill discriminates on, with the four refusals.
-        // The notice of the built-in clean-up closed (docs/dictation.md §3.19), left out while false.
-        UiEvent::Settings(Box::new(Settings { edit_hotkey: None, refine_retired_seen: true, ..settings() })),
+        // The notice of the built-in clean-up closed (docs/dictation.md §3.19), and the setup guide
+        // still to open by itself (§15.1): each left out while false.
+        UiEvent::Settings(Box::new(Settings { edit_hotkey: None, refine_retired_seen: true, setup_guide_pending: true, ..settings() })),
         UiEvent::Dictation(DictationStatus {
             phase: DictationPhase::Listening {
                 started_at: AT_MS + 180,
@@ -3302,6 +3303,7 @@ fn command_variant(cmd: &UiCommand) -> &'static str {
         UiCommand::HomeSyncNames => "HomeSyncNames",
         UiCommand::RefineNoticeClose => "RefineNoticeClose",
         UiCommand::RefineRetiredClose => "RefineRetiredClose",
+        UiCommand::SetupGuideClose => "SetupGuideClose",
         UiCommand::UsageRefresh => "UsageRefresh",
         UiCommand::UsageNoticeDismiss { .. } => "UsageNoticeDismiss",
         UiCommand::ImportAdd { .. } => "ImportAdd",
@@ -3541,6 +3543,8 @@ fn all_commands() -> Vec<(&'static str, Value, &'static str)> {
         ("refine_notice_close", Value::Null, "RefineNoticeClose"),
         // docs/dictation.md §3.19.
         ("refine_retired_close", Value::Null, "RefineRetiredClose"),
+        // docs/dictation.md §15.1.
+        ("setup_guide_close", Value::Null, "SetupGuideClose"),
         // docs/dictation.md §27.
         ("usage_refresh", Value::Null, "UsageRefresh"),
         ("usage_notice_dismiss", json!({ "notice": "asr_near" }), "UsageNoticeDismiss"),
@@ -3932,6 +3936,8 @@ fn events_fixture_covers_every_variant_and_matches_serde_output() {
     // docs/dictation.md §3.19 on the wire: the notice with its scenes, then gone; the clean-up and
     // its row among the fallback models name why they cannot run.
     assert_eq!((settings_json[0].get("refine_retired_seen"), &settings_json[1]["refine_retired_seen"]), (None, &json!(true)));
+    // docs/dictation.md §15.1: only a new install's settings name the guide that is still to open.
+    assert_eq!((settings_json[0].get("setup_guide_pending"), &settings_json[1]["setup_guide_pending"]), (None, &json!(true)));
     let retired: Vec<Value> =
         events.iter().filter(|e| matches!(e, UiEvent::RefineRetired { .. })).map(|e| serde_json::to_value(e).unwrap()["notice"].clone()).collect();
     assert_eq!(retired, [json!({ "scenes": 0 }), Value::Null]);
@@ -4134,6 +4140,7 @@ fn commands_fixture_is_the_wire_form_and_parses_into_every_variant() {
         "SettingsSetHome",
         "HomeProbe",
         "HomeSyncNames",
+        "SetupGuideClose",
     ] {
         assert!(seen.contains(variant), "commands fixture lacks {variant}");
     }

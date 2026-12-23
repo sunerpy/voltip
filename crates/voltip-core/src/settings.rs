@@ -491,6 +491,12 @@ pub struct Settings {
     /// does not come back. Off, and not written, until then.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub refine_retired_seen: bool,
+    /// The setup guide opens by itself at the next start of this computer's app (docs/dictation.md
+    /// §15.1): set for a new install ([`crate::CoreConfig::opens_setup_guide`]), cleared for good
+    /// once the guide is left. Off, and not written, for everyone else. Of this computer alone: no
+    /// backup carries it and no import changes it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub setup_guide_pending: bool,
 }
 
 /// The keychain entry of the manual proxy's password (docs/dictation.md §24).
@@ -759,6 +765,7 @@ impl Default for Settings {
             mcp: crate::mcp::McpSettings::default(),
             home: HomeSettings::default(),
             refine_retired_seen: false,
+            setup_guide_pending: false,
         }
     }
 }
@@ -1008,6 +1015,42 @@ mod tests {
         assert!(!std::fs::read_to_string(&path).unwrap().contains("refine_retired_seen"));
         store.save(&Settings { refine_retired_seen: true, ..old }).unwrap();
         assert!(store.load().unwrap().refine_retired_seen);
+    }
+
+    /// docs/dictation.md §15.1: a file without the flag opens no setup guide, the flag is written
+    /// only while the guide is still to open, and a version from before it reads the file as if the
+    /// flag were not there.
+    #[test]
+    fn a_setup_guide_still_to_open_is_kept_and_an_older_reader_takes_no_notice_of_it() {
+        /// What every settings file has had since the first version; like the versions before the
+        /// flag, it says nothing about fields it does not know.
+        #[derive(Deserialize)]
+        struct OldSettings {
+            schema: u16,
+            theme: ThemeId,
+            relay_enabled: bool,
+            engines: EngineSettings,
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let store = SettingsStore::new(dir.path());
+        let path = dir.path().join(SETTINGS_FILE_NAME);
+        std::fs::write(&path, br#"{"schema":1,"theme":"warm","follow_system_theme":true,"relay_enabled":false}"#).unwrap();
+        let old = store.load().unwrap();
+        assert!(!old.setup_guide_pending, "someone who used the app before");
+        store.save(&old).unwrap();
+        assert!(!std::fs::read_to_string(&path).unwrap().contains("setup_guide_pending"));
+
+        // With a stand-in for the language and the theme beside it too.
+        for settings in [old.clone(), Settings { theme: ThemeId::Dawn, locale: Locale::ZhTw, ..old }] {
+            let settings = Settings { setup_guide_pending: true, ..settings };
+            store.save(&settings).unwrap();
+            let bytes = std::fs::read(&path).unwrap();
+            assert_eq!(serde_json::from_slice::<serde_json::Value>(&bytes).unwrap()["setup_guide_pending"], true);
+            assert_eq!(store.load().unwrap(), settings);
+            let read: OldSettings = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!((read.schema, read.theme, read.relay_enabled), (SETTINGS_SCHEMA, settings.theme.legacy(), false));
+            assert_eq!(read.engines, settings.engines);
+        }
     }
 
     /// Only a directory no settings were ever saved in is a new one: a saved file, and a corrupt one

@@ -860,6 +860,10 @@
   },
   {
     "args": null,
+    "name": "setup_guide_close"
+  },
+  {
+    "args": null,
     "name": "usage_refresh"
   },
   {

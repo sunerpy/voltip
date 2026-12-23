@@ -9049,7 +9049,8 @@
       "url": "http://192.168.1.20:8123",
       "pipeline": "01jdg7xw5q2m9v4k8t3r6n1c0z"
     },
-    "refine_retired_seen": true
+    "refine_retired_seen": true,
+    "setup_guide_pending": true
   },
   {
     "type": "dictation",

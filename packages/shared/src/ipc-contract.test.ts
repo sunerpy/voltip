@@ -265,6 +265,7 @@ const MUTATION_COMMAND_SET: Record<MutationCommand, null> = {
   home_sync_names: null,
   refine_notice_close: null,
   refine_retired_close: null,
+  setup_guide_close: null,
   core_commit: null,
   usage_refresh: null,
   usage_notice_dismiss: null,
@@ -548,6 +549,7 @@ function replay(backend: TauriBackend, name: MutationCommand, args: unknown): Pr
     case "home_sync_names":
     case "refine_notice_close":
     case "refine_retired_close":
+    case "setup_guide_close":
     case "usage_refresh":
     case "settings_apply_recommended_keys":
       if (args !== null)
@@ -1545,6 +1547,9 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
     expect(engines[0]?.llm_fallback?.models[0]?.issue).toBe("builtin_retired");
     const seen = parsed.flatMap((e) => (e.type === "settings" ? [e.refine_retired_seen] : []));
     expect(seen.slice(0, 2)).toEqual([undefined, true]);
+    // docs/dictation.md §15.1: a new install's setup guide, still to open; not written otherwise.
+    const guide = parsed.flatMap((e) => (e.type === "settings" ? [e.setup_guide_pending] : []));
+    expect(guide.slice(0, 2)).toEqual([undefined, true]);
     const commit = commands.find((c) => c.name === "core_commit");
     expect(argSchemas.core_commit.parse(commit?.args).command).toEqual({
       command: "provider_key_set",

@@ -94,6 +94,8 @@ const DESKTOP_ONLY: &[&str] = &[
     "take_switch_kind",
     "settings_set_overlay_style",
     "ask_insert",
+    // The setup guide (docs/dictation.md §15.1) is the desktop's.
+    "setup_guide_close",
 ];
 
 fn repo_root() -> PathBuf {

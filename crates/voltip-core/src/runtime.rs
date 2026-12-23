@@ -223,6 +223,10 @@ pub struct CoreConfig {
     /// The language the interface starts in on this computer, when the shell knows it: a new
     /// install in English translates into Chinese first (docs/dictation.md §39.2).
     pub system_language: Option<crate::Language>,
+    /// A new install opens the setup guide by itself at its first start
+    /// ([`Settings::setup_guide_pending`], docs/dictation.md §15.1). The desktop shell sets it; the
+    /// phone and the local speech service have no such guide.
+    pub opens_setup_guide: bool,
     /// Tests only.
     #[doc(hidden)]
     pub test_hooks: TestHooks,
@@ -308,6 +312,7 @@ impl CoreConfig {
             home: None,
             host_keys: None,
             system_language: None,
+            opens_setup_guide: false,
             test_hooks: TestHooks::default(),
         }
     }
@@ -890,6 +895,9 @@ pub enum CoreCommand {
     /// Close the notice that the built-in clean-up stopped (docs/dictation.md §3.19) for good
     /// ([`Settings::refine_retired_seen`]).
     RefineRetiredClose,
+    /// The setup guide was left (docs/dictation.md §15.1): it does not open by itself again
+    /// ([`Settings::setup_guide_pending`]).
+    SetupGuideClose,
     /// Run a command and tell the caller how it ended (docs/dictation.md §3.19), for a form that
     /// has to know what was saved: a refusal goes to `reply` in the words of [`CoreEvent::Error`]
     /// and is not sent as one.
@@ -1406,9 +1414,11 @@ fn forward_events(mut from: mpsc::UnboundedReceiver<CoreEvent>) -> mpsc::Receive
 /// - the clean-up off in a build without the built-in one (docs/dictation.md §3.19): there is
 ///   nothing to run it, and the user who sets a provider up switches it on;
 /// - the keys recommended for this computer (§39.5);
-/// - Chinese as the first language to translate into when the interface is in English (§39.2).
+/// - Chinese as the first language to translate into when the interface is in English (§39.2);
+/// - the setup guide, which opens by itself in a shell that has one (§15.1).
 ///
-/// Saved at once, so that the next start does not read as an existing user's.
+/// Saved at once, so that the next start does not read as an existing user's: a start that ends
+/// before the guide was left opens it again.
 fn start_new_install(settings: &mut Settings, store: &SettingsStore, config: &CoreConfig, built_in: &BuiltIn) {
     let before = settings.clone();
     if !built_in.offers(ServiceKind::Llm) {
@@ -1424,6 +1434,7 @@ fn start_new_install(settings: &mut Settings, store: &SettingsStore, config: &Co
         settings.translate_targets = crate::translation::default_translate_targets_english();
         settings.translate_target = settings.translate_targets[0].clone();
     }
+    settings.setup_guide_pending = config.opens_setup_guide;
     if *settings != before
         && let Err(e) = store.save(settings)
     {
@@ -2326,6 +2337,7 @@ impl Runtime {
                 Ok(())
             }
             CoreCommand::RefineRetiredClose => self.close_refine_retired(),
+            CoreCommand::SetupGuideClose => self.close_setup_guide(),
             CoreCommand::Answered { .. } => Err(CoreError::Invalid("an answered command holds another".into())),
             CoreCommand::UsageRefresh => {
                 self.usage.probe_soon();
@@ -4039,6 +4051,19 @@ impl Runtime {
         self.settings_store.save(&self.settings)?;
         self.emit(CoreEvent::Settings(self.settings.clone()));
         self.check_recommended_keys();
+        Ok(())
+    }
+
+    /// `SetupGuideClose` (docs/dictation.md §15.1): the guide does not open by itself again. Left
+    /// without having been pending (opened from the settings), there is nothing to clear.
+    fn close_setup_guide(&mut self) -> Result<(), CoreError> {
+        if !self.settings.setup_guide_pending {
+            return Ok(());
+        }
+        let next = Settings { setup_guide_pending: false, ..self.settings.clone() };
+        self.settings_store.save(&next)?;
+        self.settings = next;
+        self.emit(CoreEvent::Settings(self.settings.clone()));
         Ok(())
     }
 

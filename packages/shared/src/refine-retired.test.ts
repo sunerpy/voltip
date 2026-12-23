@@ -142,7 +142,15 @@ describe("a dev page's address", () => {
 
   it("changes nothing without parameters, or with ones it does not know", () => {
     expect(options("")).toEqual({});
-    expect(options("refine=on&keys=nobody&llm=nobody&polish=on&keystore=ok&scenes=1")).toEqual({});
+    expect(
+      options("refine=on&keys=nobody&llm=nobody&polish=on&keystore=ok&scenes=1&start=again"),
+    ).toEqual({});
+  });
+
+  it("asks for a new install's first start, by itself or with a service", () => {
+    expect(options("start=new")).toEqual({ settings: { setup_guide_pending: true } });
+    const { settings } = new MockBackend(options("start=new&llm=groq")).peek();
+    expect([settings.setup_guide_pending, settings.engines.llm_provider]).toEqual([true, "groq"]);
   });
 
   it("asks for the notice with the services set up already and a scene that polishes by itself", () => {

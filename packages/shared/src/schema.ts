@@ -1186,6 +1186,9 @@ export const settingsSchema = z.object({
   /** The user closed the notice that the built-in clean-up stopped (docs/dictation.md §3.19); the
    *  core leaves it out while false. */
   refine_retired_seen: z.boolean().optional(),
+  /** The setup guide opens by itself at this start (docs/dictation.md §15.1): a new install's, until
+   *  the guide is left (`setup_guide_close`); the core leaves it out while false. */
+  setup_guide_pending: z.boolean().optional(),
 });
 export type Settings = z.infer<typeof settingsSchema>;
 
@@ -4632,6 +4635,8 @@ export interface CommandArgs {
   refine_notice_close: undefined;
   /** Close the notice that the built-in clean-up stopped (§3.19), for good. */
   refine_retired_close: undefined;
+  /** The setup guide was left (§15.1): it does not open by itself again. */
+  setup_guide_close: undefined;
   /** Ask the built-in service for this device's usage now (§27); answered by a `usage` event. */
   usage_refresh: undefined;
   /** Close a usage notice for the rest of the day (§27). */

@@ -414,3 +414,39 @@ async fn a_merging_import_makes_no_backup() {
     assert_eq!(auto_backups(new.path()), Vec::new());
     stop(node).await;
 }
+
+/// Whether the setup guide still opens by itself (docs/dictation.md §15.1) is this computer's alone:
+/// no backup says anything of it, neither the one written by hand nor the one an import makes
+/// first, and no import changes it, whatever it restores and either way.
+#[tokio::test]
+async fn a_backup_neither_carries_nor_changes_whether_the_setup_guide_opens() {
+    let old = tempfile::tempdir().unwrap();
+    let file = old.path().join("b.voltip-backup");
+    // The computer the backup comes from never left its guide.
+    SettingsStore::new(old.path()).save(&Settings { setup_guide_pending: true, ..Settings::default() }).unwrap();
+    old_computer(old.path(), &file);
+    let said = std::fs::read_to_string(&file).unwrap();
+    assert!(said.contains("\"dictionary\":[") && !said.contains("setup_guide"), "{said}");
+    let backup = Arc::new(backup::read(&file).unwrap());
+
+    for pending in [true, false] {
+        let new = tempfile::tempdir().unwrap();
+        let mut node = start_with(new.path(), Settings { setup_guide_pending: pending, ..Settings::default() });
+        let told = wait(&mut node, |e| if let CoreEvent::Ready { settings, .. } = e { Some(settings.setup_guide_pending) } else { None }).await;
+        assert_eq!(told, pending);
+        for (parts, mode) in [
+            (BackupParts::ALL, ImportMode::Merge),
+            (BackupParts::ALL, ImportMode::Replace),
+            (BackupParts { scenes: true, ..BackupParts::default() }, ImportMode::Replace),
+        ] {
+            let report = import(&mut node, &backup, parts, mode).await;
+            if let Some(snapshot) = report.snapshot {
+                assert!(!std::fs::read_to_string(&snapshot).unwrap().contains("setup_guide"), "{snapshot}");
+            }
+            assert_eq!(SettingsStore::new(new.path()).load().unwrap().setup_guide_pending, pending, "{parts:?} {mode:?}");
+        }
+        assert_eq!(auto_backups(new.path()).len(), 2);
+        stop(node).await;
+        assert_eq!(SettingsStore::new(new.path()).load().unwrap().setup_guide_pending, pending, "and after the core stopped");
+    }
+}

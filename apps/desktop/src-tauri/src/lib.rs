@@ -65,7 +65,7 @@ pub const DEV_DATA_DIR_ENV: &str = "VOLTIP_DEV_DATA_DIR";
 /// (`packages/shared/src/schema.ts` `CommandArgs`) and the IPC fixtures
 /// (`packages/shared/src/fixtures/ipc/commands.json`) must name exactly this set; `tests/ipc.rs`
 /// checks all three against each other.
-pub const COMMANDS: [&str; 196] = [
+pub const COMMANDS: [&str; 197] = [
     "core_state",
     "pairing_start",
     "pairing_join_code",
@@ -232,6 +232,7 @@ pub const COMMANDS: [&str; 196] = [
     "home_sync_names",
     "refine_notice_close",
     "refine_retired_close",
+    "setup_guide_close",
     "usage_refresh",
     "usage_notice_dismiss",
     "recent_apps",
@@ -1580,6 +1581,12 @@ fn refine_retired_close(bridge: tauri::State<'_, Bridge>) -> Result<(), String> 
     Ok(bridge.dispatch(UiCommand::RefineRetiredClose)?)
 }
 
+/// The setup guide was left (docs/dictation.md §15.1): it does not open by itself again.
+#[tauri::command]
+fn setup_guide_close(bridge: tauri::State<'_, Bridge>) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::SetupGuideClose)?)
+}
+
 /// Ask the built-in service for this device's usage now (docs/dictation.md §27).
 #[tauri::command]
 fn usage_refresh(bridge: tauri::State<'_, Bridge>) -> Result<(), String> {
@@ -2022,9 +2029,11 @@ pub fn attach_bridge<R: Runtime>(
     ports: dictation::ShellPorts,
 ) -> Result<(), BridgeError> {
     let dictation::ShellPorts { dictation: ports, hub } = ports;
-    // docs/dictation.md §28: the desktop's pill shows the result cards.
     let mut config = config;
+    // docs/dictation.md §28: the desktop's pill shows the result cards.
     config.result_cards = true;
+    // docs/dictation.md §15.1: a new install's first start opens the setup guide.
+    config.opens_setup_guide = true;
     let data_dir = config.data_dir.clone();
     // The paste button asks the same probe the core does (`paste::PasteProbe`).
     let paste_probe = paste::PasteProbe(ports.probe.clone());
@@ -2312,6 +2321,7 @@ pub fn build_app<R: Runtime>(
             home_sync_names,
             refine_notice_close,
             refine_retired_close,
+            setup_guide_close,
             usage_refresh,
             usage_notice_dismiss,
             recent_apps,

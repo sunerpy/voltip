@@ -3927,6 +3927,11 @@ export class MockBackend implements Backend {
       if (this.state.refine_retired === undefined) return;
       this.emit({ type: "settings", ...this.state.settings, refine_retired_seen: true });
     },
+    // docs/dictation.md §15.1: cleared for good; nothing to clear for anyone but a new install.
+    setup_guide_close: () => {
+      if (this.state.settings.setup_guide_pending !== true) return;
+      this.emit({ type: "settings", ...this.state.settings, setup_guide_pending: undefined });
+    },
     // docs/dictation.md §3.19: run by `invoke`, which rejects with what the core refused.
     core_commit: (args) => {
       this.committing = required(args).command;
@@ -8205,6 +8210,7 @@ export type SampleUsageState = "ok" | "near" | "out" | "count" | "unknown";
 
 /** The parameters of a dev page's address that shape its preview (docs/dictation.md §3.19), as
  *  options for the `MockBackend` it opens with; the ones not named keep the preview's own:
+ *  - `start=new`: a new install's first start, which opens the setup guide (docs/dictation.md §15.1);
  *  - `refine=retired`: the built-in recognition without the built-in clean-up, as the official
  *    builds carry it: the notice, the reason on the 润色与问答模型 page, the row of the fallback models;
  *  - `keys=groq,aliyun`: these providers' keys are saved already;
@@ -8229,6 +8235,10 @@ export function mockOptionsFromQuery(
     ...(llm === undefined ? {} : { llm_provider: llm }),
     ...(off ? { refine_enabled: false } : {}),
   };
+  const settings: MockBackendOptions["settings"] = {
+    ...(query.get("start") === "new" ? { setup_guide_pending: true } : {}),
+    ...(llm === undefined && !off ? {} : { engines }),
+  };
   return {
     ...(query.get("refine") === "retired" ? { builtinRefine: false } : {}),
     ...(named.length === 0
@@ -8236,7 +8246,7 @@ export function mockOptionsFromQuery(
       : {
           providerKeys: named.flatMap((provider) => BOTH_KINDS.map((kind) => ({ provider, kind }))),
         }),
-    ...(llm === undefined && !off ? {} : { settings: { engines } }),
+    ...(Object.keys(settings).length === 0 ? {} : { settings }),
     ...(query.get("scenes") === "polish" ? { scenes: [polishingScene()] } : {}),
     ...(query.get("keystore") === "fail" ? { keyStoreFailure: MOCK_KEY_STORE_FAILURE } : {}),
     ...(query.get("settings") === "fail" ? { settingsFailure: MOCK_SETTINGS_FAILURE } : {}),

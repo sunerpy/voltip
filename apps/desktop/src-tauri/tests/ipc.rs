@@ -318,6 +318,26 @@ fn core_state_reports_identity_and_the_setup_hook_forwards_events() {
     });
 }
 
+/// docs/dictation.md §15.1: the desktop shell asks the core for the setup guide of a new install, so
+/// a start on a directory nobody used says so with the first state, and the command the page sends
+/// when the guide is left clears it, on the disk too. Someone who used the app before never sees it.
+#[test]
+fn a_new_install_opens_the_setup_guide_until_the_page_says_it_was_left() {
+    let fresh = |config: &mut CoreConfig| std::fs::remove_file(config.data_dir.join(voltip_core::SETTINGS_FILE_NAME)).unwrap();
+    run_app(None, fakes::ports(), fresh, |_, webview, rx| {
+        let state = wait_event(rx, "state", |e| e["type"] == "state");
+        assert_eq!(state["settings"]["setup_guide_pending"], true);
+        assert!(wait_state(webview, |s| s.identity.is_some()).settings.setup_guide_pending);
+        assert_eq!(invoke(webview, "setup_guide_close", json!({})), Ok(Value::Null));
+        let settings = wait_event(rx, "settings", |e| e["type"] == "settings");
+        assert_eq!(settings.get("setup_guide_pending"), None);
+        assert!(!wait_state(webview, |s| !s.settings.setup_guide_pending).settings.setup_guide_pending);
+    });
+    with_running_app(|_, webview, _| {
+        assert!(!wait_state(webview, |s| s.identity.is_some()).settings.setup_guide_pending);
+    });
+}
+
 #[test]
 fn pairing_start_leaves_idle_and_cancel_reset_returns_to_it() {
     with_running_app_on_a_relay(|_, webview, rx| {
