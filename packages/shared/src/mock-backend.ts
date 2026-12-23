@@ -1871,17 +1871,21 @@ export class MockBackend implements Backend {
     if (closing !== null) this.state.refine_closing = closing;
   }
 
-  /** `UiState.refine_retired` (docs/dictation.md §3.19), as the core works it out: the build has the
-   *  built-in recognition without the clean-up, the clean-up is set to it, something asks for it
-   *  (the switch, or a scene that turns it on by itself), and the user did not close the notice. */
+  /** `UiState.refine_retired` (docs/dictation.md §3.19), as the core works it out: there is the
+   *  built-in recognition without the clean-up (closed, or a build that does not carry it), the
+   *  clean-up is set to it, something asks for it (the switch, or a scene that turns it on by
+   *  itself), and the user did not close the notice. */
   private retiredNotice(): RefineRetired | null {
     const { settings } = this.state;
     if (!refineRetired(this.builtIn) || settings.engines.llm_provider !== "builtin") return null;
     if (settings.refine_retired_seen === true) return null;
-    const scenes = this.state.scenes.filter(
-      (s) => s.enabled && s.overrides.refine_enabled === true,
-    ).length;
+    const scenes = this.polishingScenes();
     return settings.engines.refine_enabled || scenes > 0 ? { scenes } : null;
+  }
+
+  /** The enabled scenes that turn the clean-up on by themselves. */
+  private polishingScenes(): number {
+    return this.state.scenes.filter((s) => s.enabled && s.overrides.refine_enabled === true).length;
   }
 
   /** Says the notice came, changed or went, once. */
@@ -1894,13 +1898,16 @@ export class MockBackend implements Backend {
 
   /** `UiState.refine_closing` (docs/dictation.md §3.19), as the core works it out: the clean-up is
    *  there and its closing is known; whoever is set to it is reminded, with the dialog first and the
-   *  card from then on, and on the day itself not if they never had it on. */
+   *  card from then on, and on the day itself not if they never had it on. A phone uses it for its
+   *  takes alone: nobody is reminded there while nothing asks for it. */
   private closingView(): RefineClosing | null {
     const { engines, refine_reminder: told = "unseen", refine_retired_seen } = this.state.settings;
     if (this.refineClosing === undefined || this.builtIn.llm === undefined) return null;
     const due = this.refineClosing === "due";
     const closing = { closes_on: MOCK_REFINE_CLOSES_ON, due };
     if (engines.llm_provider !== "builtin" || refine_retired_seen === true || told === "dismissed")
+      return closing;
+    if (this.role === "phone" && !engines.refine_enabled && this.polishingScenes() === 0)
       return closing;
     if (told === "reminded") return { ...closing, reminder: "card" };
     return due && !engines.refine_enabled ? closing : { ...closing, reminder: "dialog" };
@@ -8066,9 +8073,11 @@ export class MockBackend implements Backend {
       this.emit({ type: "engines", ...this.resolveEngines(this.state.settings.engines) });
     }
     // docs/dictation.md §3.19: the settings and the scenes decide whether the notice is there, and
-    // the settings alone how the user is reminded of the closing.
-    if (event.type === "settings" || event.type === "scenes") this.checkRefineRetired();
-    if (event.type === "settings") this.checkRefineClosing();
+    // how the user is reminded of the closing.
+    if (event.type === "settings" || event.type === "scenes") {
+      this.checkRefineRetired();
+      this.checkRefineClosing();
+    }
     // docs/dictation.md §39.5: the settings hold the recommended keys, or no longer do.
     if (event.type === "settings" && this.role !== "phone") {
       const in_force = recommendedInForce(this.state.settings);

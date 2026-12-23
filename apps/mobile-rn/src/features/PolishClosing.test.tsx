@@ -260,6 +260,43 @@ describe("the sheet about the built-in AI polish's closing", () => {
   });
 });
 
+// The phone uses the service to tidy up its takes and for nothing else: with that off, it was
+// announced to somebody who does not use it.
+describe("the closing with the polish off", () => {
+  const off = () =>
+    announced([], { settings: { engines: { ...defaultEngineSettings(), refine_enabled: false } } });
+
+  it("regression: says nothing, on the sheet or on the card", async () => {
+    const { backend } = await renderApp({ mock: off() });
+    expect(await screen.findByTestId("phone-mic")).toBeOnTheScreen();
+    await pass();
+    expect(sheet()).toBeNull();
+    expect(screen.queryByTestId("refine-retired")).toBeNull();
+    // Switched on again, it has something to say.
+    await act(async () => {
+      await backend.invoke("settings_patch_engines", { patch: { refine_enabled: true } });
+    });
+    expect(await come()).toBeOnTheScreen();
+  });
+
+  it("says it for a scene that turns the polish on by itself", async () => {
+    const { backend } = await renderApp({ mock: off() });
+    expect(await screen.findByTestId("phone-mic")).toBeOnTheScreen();
+    await act(async () => {
+      await backend.invoke("scenes_add", {
+        scene: {
+          name: "邮件",
+          enabled: true,
+          match: { apps: ["mail"], title_contains: [] },
+          overrides: { refine_enabled: true },
+        },
+      });
+    });
+    expect(await come()).toBeOnTheScreen();
+    expect(screen.getByTestId("refine-retired")).toBeOnTheScreen();
+  });
+});
+
 describe("the sheet waits for its turn", () => {
   it("does not come over the first-run page, whatever the new user does first; the card says it", async () => {
     const { backend } = await renderApp({ mock: { refineClosing: "announced" } });

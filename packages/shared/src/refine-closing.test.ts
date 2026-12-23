@@ -190,6 +190,27 @@ describe("the preview's closing", () => {
       }).peek().refine_closing?.reminder;
     expect([off("announced"), off("due")]).toEqual(["dialog", undefined]);
   });
+
+  it("does not remind a phone that has the clean-up off, unless a scene turns it on", () => {
+    const off = (query: string) =>
+      new MockBackend({
+        role: "phone",
+        ...mockOptionsFromQuery(new URLSearchParams(`refine=announced&polish=off${query}`)),
+      }).peek().refine_closing;
+    expect(off("")).toEqual({ closes_on: MOCK_REFINE_CLOSES_ON, due: false });
+    expect(off("&scenes=polish")?.reminder).toBe("dialog");
+  });
+
+  it("keeps the reminder when the answer cannot be saved, and says why", async () => {
+    const backend = new MockBackend({ refineClosing: "announced", settingsFailure: "disk full" });
+    const errors: string[] = [];
+    backend.on((e) => {
+      if (e.type === "error") errors.push(e.message);
+    });
+    await backend.invoke("refine_reminder", { reminder: "reminded" });
+    expect(errors).toEqual(["disk full"]);
+    expect(backend.peek().refine_closing?.reminder).toBe("dialog");
+  });
 });
 
 describe("a dev page's address", () => {
