@@ -16,6 +16,7 @@ import { Dialog, Portal, Snackbar, Text } from "react-native-paper";
 import { useT } from "./backend/i18n";
 import { Button } from "./ui/Button";
 import { useAppTheme } from "./ui/kit";
+import { useOccupies } from "./ui/occupied";
 
 export interface ConfirmSpec {
   title: string;
@@ -76,6 +77,7 @@ export function ShellProvider({
   const t = useT();
   const [queue, setQueue] = useState<Toast[]>([]);
   const [pending, setPending] = useState<ConfirmSpec | undefined>(undefined);
+  useOccupies(pending !== undefined);
   const next = useRef(0);
   const toast = useCallback(
     (message: string, tone: "neutral" | "danger" = "neutral", action?: ToastAction) => {

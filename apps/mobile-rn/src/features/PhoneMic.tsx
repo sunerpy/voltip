@@ -44,6 +44,7 @@ import {
 } from "../ui/kit";
 import { MicButton, type MicState } from "../ui/MicButton";
 import { useReducedMotion } from "../ui/motion";
+import { useOccupies } from "../ui/occupied";
 import { SelectChip } from "../ui/Select";
 import { Wave } from "../ui/Wave";
 import { type LevelSample, WAVE_MEMORY_MS } from "../ui/waveBars";
@@ -373,6 +374,8 @@ function TalkCard({
   const mode: PhoneTalkMode = settings.phone_talk;
   const tap = mode === "tap";
   const [held, setHeld] = useState(false);
+  // From the press on, before a take runs: Android may ask for the microphone first.
+  useOccupies(held);
   const [offButton, setOffButton] = useState(false);
   const started = useRef<Promise<boolean> | null>(null);
   const origin = useRef<{ x: number; y: number } | null>(null);

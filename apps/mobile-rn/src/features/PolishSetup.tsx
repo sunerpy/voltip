@@ -1,14 +1,16 @@
 // Setting up the AI polish with a service of the user's own (docs/dictation.md §3.19): why nothing
 // polishes while something asks for it, with the way on; the button that takes a service that is
-// ready, or the way to Groq's form while there is none; and the notice of the built-in polish's end
-// on 说话, with the other ways on. A saved key alone switches nothing: text goes to a service only
-// after its button was pressed.
+// ready, or the way to Groq's form while there is none; and the card about the built-in polish's
+// closing and its end on 说话, with the other ways on (the sheet before it is `PolishClosing`). A
+// saved key alone switches nothing: text goes to a service only after its button was pressed.
 import {
   type PolishService,
   type ProviderId,
+  type UiState,
   configuredPolishServices,
   polishGap,
   polishStatusText,
+  refineClosingText,
   saveResultText,
   serviceTarget,
   setPolishEnabled,
@@ -80,8 +82,24 @@ export function ConfigurePolish({ testID }: { testID: string }) {
 
 /** The first way on: 「使用已配置的 …」 for the one service that is ready, a sheet of them when
  *  there are more, 「配置 Groq 密钥」 while there is none. Each names who gets the text before it is
- *  chosen. */
-export function UsePolishService({ disabled = false }: { disabled?: boolean }) {
+ *  chosen. What it is on may have something to do with each (`PolishClosing`'s sheet). */
+export function UsePolishService({
+  disabled = false,
+  onStart,
+  onConfigure,
+  onUsed,
+  onProblem,
+}: {
+  disabled?: boolean;
+  /** A service is being switched to. */
+  onStart?: () => void;
+  /** Groq's form is about to open. */
+  onConfigure?: () => void;
+  /** The service polishes from now on; the app has said so. */
+  onUsed?: () => void;
+  /** Why it could not be switched to, or that no answer came; a message of the app's by default. */
+  onProblem?: (text: string) => void;
+}) {
   const { backend } = useBackend();
   const { t } = useI18n();
   const shell = useShell();
@@ -94,12 +112,17 @@ export function UsePolishService({ disabled = false }: { disabled?: boolean }) {
     setChoosing(false);
   }, []);
   const use = async (provider: ProviderId) => {
-    const result = await write("use", () => switchProvider(backend, "llm", provider));
+    const result = await write("use", () => {
+      onStart?.();
+      return switchProvider(backend, "llm", provider);
+    });
     if (result === undefined) return;
-    shell.toast(
-      saveResultText(result, { provider, mode: "use" }, t),
-      result.ok ? "neutral" : "danger",
-    );
+    const text = saveResultText(result, { provider, mode: "use" }, t);
+    if (result.ok) {
+      shell.toast(text, "neutral");
+      onUsed?.();
+    } else if (onProblem === undefined) shell.toast(text, "danger");
+    else onProblem(text);
   };
   const [first] = services;
   if (first === undefined)
@@ -109,6 +132,7 @@ export function UsePolishService({ disabled = false }: { disabled?: boolean }) {
         disabled={disabled}
         testID="polish-setup-groq"
         onPress={() => {
+          onConfigure?.();
           navigation.navigate("Ai", { provider: "groq" });
         }}>
         {t("refineRetired.configureGroq")}
@@ -184,24 +208,65 @@ export function SetupTutorial({ testID }: { testID: string }) {
   );
 }
 
-/** 「内置 AI 润色已停止」 on 说话 (`UiState.refine_retired`): recognition goes on as before, and what
- *  can be done about the polish. It stays until a service of the user's own is chosen, nothing asks
- *  for the polish any more, or it is closed. */
-export function RefineRetired() {
+/** With a computer paired: what is chosen here is not for the recordings sent to it. */
+export function ComputersApart({ testID }: { testID: string }) {
+  const theme = useAppTheme();
+  const { t } = useI18n();
+  if (useUiState().devices.length === 0) return null;
+  return (
+    <Text variant="bodyMedium" testID={testID} style={{ color: theme.colors.onSurfaceVariant }}>
+      {t("mobile.refineRetired.computers")}
+    </Text>
+  );
+}
+
+/** Which of the card's forms is due, if any. It stands while the sheet is still to come as well: a
+ *  take, or something else over the page, may keep that waiting. */
+function formOf({
+  refine_retired: stopped,
+  refine_closing: closing,
+}: UiState): "announced" | "due" | "stopped" | undefined {
+  if (stopped !== undefined) return "stopped";
+  if (closing?.reminder === undefined) return undefined;
+  return closing.due ? "due" : "announced";
+}
+
+/** The end of the built-in AI polish on 说话, in one of three forms: it closes on a day that is
+ *  named (`UiState.refine_closing`), that day has come, it has stopped (`UiState.refine_retired`).
+ *  Each says that recognition goes on as before and what can be done about the polish. It stays
+ *  until a service of the user's own is chosen, nothing asks for the polish any more, or it is
+ *  closed; that the polish stopped is said once more even if the card before it was closed. */
+export function BuiltinPolishCard() {
   const theme = useAppTheme();
   const { backend } = useBackend();
-  const { t } = useI18n();
+  const i18n = useI18n();
+  const { t } = i18n;
   const shell = useShell();
   const navigation = useRootNavigation();
-  const { refine_retired: retired, settings, engines, devices } = useUiState();
+  const state = useUiState();
+  const { refine_retired: stopped, refine_closing: closing, settings, engines } = state;
   const { busy, write } = useWriting<"off">();
-  if (retired === undefined) return null;
+  const form = formOf(state);
+  if (form === undefined) return null;
+  const text =
+    form === "stopped" || closing === undefined
+      ? { cardTitle: t("refineRetired.title"), cardBody: t("mobile.refineRetired.body") }
+      : refineClosingText(closing, i18n, "phone");
   const configured = configuredPolishServices(engines).length > 0;
+  const close = () => {
+    (form === "stopped"
+      ? backend.invoke("refine_retired_close")
+      : backend.invoke("refine_reminder", { reminder: "dismissed" })
+    ).catch(() => undefined);
+  };
   const recognitionOnly = async () => {
     const result = await write("off", () => setPolishEnabled(backend, false));
     if (result === undefined) return;
     if (result.ok) {
       shell.toast(t("mobile.refineRetired.turnedOff"), "neutral");
+      // The core drops the notice that it stopped by itself; the card before it asks for a service
+      // that is no longer wanted.
+      if (form !== "stopped") close();
       return;
     }
     // Without an answer in time it is no error yet: the polish may be off already.
@@ -217,7 +282,7 @@ export function RefineRetired() {
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
         <Icon source="creation-outline" size={22} color={theme.colors.primary} />
         <Text variant="titleMedium" accessibilityRole="header" style={{ flex: 1 }}>
-          {t("refineRetired.title")}
+          {text.cardTitle}
         </Text>
         <IconButton
           icon="close"
@@ -225,22 +290,13 @@ export function RefineRetired() {
           accessibilityLabel={t("refineRetired.close")}
           testID="refine-retired-close"
           style={{ width: 48, height: 48, margin: 0, marginRight: -12 }}
-          onPress={() => {
-            backend.invoke("refine_retired_close").catch(() => undefined);
-          }}
+          onPress={close}
         />
       </View>
       <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>
-        {t("mobile.refineRetired.body")}
+        {text.cardBody}
       </Text>
-      {devices.length > 0 && (
-        <Text
-          variant="bodyMedium"
-          testID="refine-retired-computers"
-          style={{ color: theme.colors.onSurfaceVariant }}>
-          {t("mobile.refineRetired.computers")}
-        </Text>
-      )}
+      <ComputersApart testID="refine-retired-computers" />
       <View style={{ gap: 8 }}>
         <UsePolishService disabled={busy !== undefined} />
         <ActionButton
@@ -264,12 +320,12 @@ export function RefineRetired() {
           <SetupTutorial testID="refine-retired-guide" />
         </View>
       </View>
-      {retired.scenes > 0 && (
+      {stopped !== undefined && stopped.scenes > 0 && (
         <View
           testID="refine-retired-scenes"
           style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4 }}>
           <Text variant="bodySmall" style={{ flexShrink: 1, color: theme.colors.onSurfaceVariant }}>
-            {t("refineRetired.scenes", { n: retired.scenes })}
+            {t("refineRetired.scenes", { n: stopped.scenes })}
           </Text>
           <ActionButton
             mode="text"

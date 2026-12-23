@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useT } from "../backend/i18n";
 import { Button } from "./Button";
 import { Aurora, HEADER_HEIGHT, useAppTheme } from "./kit";
+import { useOccupies } from "./occupied";
 
 export function FullScreenDialog({
   visible,
@@ -30,6 +31,7 @@ export function FullScreenDialog({
   const theme = useAppTheme();
   const t = useT();
   const insets = useSafeAreaInsets();
+  useOccupies(visible);
   return (
     <Modal
       visible={visible}
