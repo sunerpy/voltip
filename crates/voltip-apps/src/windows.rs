@@ -2,11 +2,27 @@
 //! the window's process, or is found by its name through the applications the Start menu lists, the
 //! registry's App Paths and the running processes. The icon is the first one in the file, taken in
 //! a size it was drawn in; an application from a package whose program has none shows the
-//! package's logo. The name is the `FileDescription` of the file's version resource.
+//! package's logo.
 //!
 //! The program comes before the package because the id is the program's: a package's applications,
 //! and the web applications a browser installs, share one, and a logo is often a white drawing for
 //! a coloured tile.
+//!
+//! The name is the one the Start menu shows for the program, else the `FileDescription` of its
+//! version resource, else none, and the caller keeps the name of the file. Descriptions are written
+//! by developers for developers: `Feishu Launcher`, `Windows Terminal Host`, or nothing at all.
+//!
+//! - An entry of the Start menu counts for the program it starts, not for what it makes the program
+//!   do ([`start_menu_name`]): `System.Link.TargetParsingPath` is the program of a shortcut, and the
+//!   package's manifest names the one of an application, which has no such property.
+//! - The Start menu has one language, whatever the thread that reads it prefers: the system's, or
+//!   the only one a shortcut's file name is in. A program that is translated is asked itself when
+//!   the interface has another language ([`program_name`]).
+//! - The list takes the shell about 200 ms, which is finding the entries; their names and programs
+//!   come with them. [`prepare`] reads it when the application starts, and it is read again for the
+//!   name of a program that is not in it and was put on the disk later: one installed while Voltip
+//!   runs. A program that has no entry does not make it read again, and a name is looked up once
+//!   per run and language.
 
 // The crate denies `unsafe`; the shell, GDI, the registry and the version API are FFI. SAFETY
 // (every block below): handles, bitmaps and interfaces come from the call before and are released
@@ -17,7 +33,7 @@
 use std::ffi::c_void;
 use std::path::Path;
 use std::sync::LazyLock;
-use std::time::{Duration, Instant};
+use std::time::{Duration, SystemTime};
 
 use parking_lot::Mutex;
 use voltip_platform::foreground::{from_exe_path, normalize_app_id};
@@ -26,7 +42,7 @@ use windows::Win32::Globalization::{GetUserDefaultUILanguage, LocaleNameToLCID, 
 use windows::Win32::Graphics::Gdi::{
     BI_RGB, BITMAP, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, DIB_RGB_COLORS, DeleteDC, GetDIBits, GetObjectW, HBITMAP, HDC,
 };
-use windows::Win32::Storage::EnhancedStorage::{PKEY_AppUserModel_ID, PKEY_Link_TargetParsingPath};
+use windows::Win32::Storage::EnhancedStorage::{PKEY_AppUserModel_ID, PKEY_Link_Arguments, PKEY_Link_TargetParsingPath};
 use windows::Win32::Storage::FileSystem::{FILE_VER_GET_LOCALISED, GetDriveTypeW, GetFileVersionInfoExW, GetFileVersionInfoSizeExW, VerQueryValueW};
 use windows::Win32::Storage::Packaging::Appx::{APPLICATION_USER_MODEL_ID_MAX_LENGTH, GetApplicationUserModelId};
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoTaskMemFree, CoUninitialize, IBindCtx};
@@ -41,15 +57,15 @@ use windows::Win32::System::WindowsProgramming::DRIVE_FIXED;
 use windows::Win32::UI::Shell::PropertiesSystem::PSGetPropertyKeyFromName;
 use windows::Win32::UI::Shell::{
     BHID_EnumItems, FOLDERID_AppsFolder, IEnumShellItems, IShellItem, IShellItem2, IShellItemImageFactory, KF_FLAG_DEFAULT, SHCreateItemInKnownFolder,
-    SHDefExtractIconW, SHGetKnownFolderItem, SIIGBF_ICONONLY,
+    SHDefExtractIconW, SHGetKnownFolderItem, SIGDN_NORMALDISPLAY, SIIGBF_ICONONLY,
 };
 use windows::Win32::UI::WindowsAndMessaging::{GetIconInfo, GetWindowThreadProcessId, HICON, ICONINFO, RT_GROUP_ICON};
 use windows::core::{BOOL, HSTRING, Interface as _, Owned, PCWSTR, PWSTR, w};
 
 use crate::desktop_entry::read_bounded;
-use crate::names::{Lookups, NAME_WAIT, better_name, translation_order};
+use crate::names::{Description, Lookups, NAME_WAIT, better_name, program_name, translation_order};
 use crate::pixels::{Pixels, best_size, pixel_count};
-use crate::programs::{MAX_MANIFEST, application_of, executable, group_sizes, program_path};
+use crate::programs::{Entry, MAX_MANIFEST, application_of, executable, group_sizes, parameters, program_path, start_menu_name};
 use crate::{AppIcon, ICON_SIZE, NameHint};
 
 /// Programs whose windows hold other applications: the frame around Store applications, and the
@@ -60,7 +76,10 @@ const SHARED_HOSTS: [&str; 2] = ["applicationframehost", "wwahost"];
 const USUAL_SIZE: u32 = 48;
 /// An icon below this size is a last resort: a package's logo is better.
 const SHARP_SIZE: u32 = 48;
-/// How long the Start menu's list is believed when an application is not in it.
+/// The File Explorer among the entries of the Start menu: a folder of the shell, which
+/// `explorer.exe` shows, and not a program.
+const FILE_EXPLORER: &str = "::{52205FD8-5DFB-447D-801A-D0B52F2E83E1}";
+/// How long the Start menu's list is believed when it has no application of an id.
 const LISTED_FOR: Duration = Duration::from_secs(10 * 60);
 /// Entries of the Start menu looked at.
 const MAX_LISTED: usize = 4096;
@@ -85,7 +104,7 @@ pub fn icon(app_id: &str, window: Option<u64>) -> Result<Option<AppIcon>, String
         return Ok(program.icon());
     }
     let icon = |program: Program| program.icon();
-    Ok(listed(app_id).into_iter().find_map(icon).or_else(|| registered(app_id).and_then(icon)).or_else(|| running(app_id).into_iter().find_map(icon)))
+    Ok(listed_programs(app_id).into_iter().find_map(icon).or_else(|| registered(app_id).and_then(icon)).or_else(|| running(app_id).into_iter().find_map(icon)))
 }
 
 /// See [`crate::display_name`]; `app_id` is normalised and not empty.
@@ -96,7 +115,34 @@ pub fn display_name(app_id: &str, hint: NameHint<'_>) -> Option<String> {
         return None;
     }
     let (language, current) = (hint.language.map(str::to_owned), hint.name.to_owned());
-    NAMES.get((file.clone(), language.clone()), NAME_WAIT, move || better_name(&description(&file, language.as_deref())?, &current))
+    NAMES.get((file.clone(), language.clone()), NAME_WAIT, move || better_name(&name(&file, language.as_deref())?, &current))
+}
+
+/// See [`crate::prepare`].
+pub fn prepare() {
+    let _errors = QuietErrors::on();
+    listed(|_| None::<()>, |_| false);
+}
+
+/// The name of the program `file` for an interface in `language`, the system's when `None`.
+fn name(file: &str, language: Option<&str>) -> Option<String> {
+    let _errors = QuietErrors::on();
+    let company = |file: &str| Version::read(file)?.text("CompanyName", language_id(None)).map(|company| company.text);
+    let installed = std::fs::metadata(file).and_then(|file| file.created()).ok();
+    let start_menu = listed(
+        |entries| start_menu_name(entries.iter().map(|listed| &listed.entry), file, &company),
+        |read| installed.is_some_and(|installed| installed > read),
+    );
+    let description = |language| Version::read(file)?.text("FileDescription", language_id(language));
+    let system = description(None);
+    let interface = match language {
+        Some(own) => {
+            prefer_language(own);
+            description(language)
+        }
+        None => system.clone(),
+    };
+    program_name(start_menu.as_deref(), interface.as_ref(), system.as_ref(), language_id(language))
 }
 
 /// A program an application may be.
@@ -251,41 +297,59 @@ fn registered(app_id: &str) -> Option<Program> {
     })
 }
 
-/// The programs of that name the Start menu lists and that are there. The list takes the shell a
-/// few hundred milliseconds, so it is kept, and read again only for an application that is not in
-/// it, once it is [`LISTED_FOR`] old.
-fn listed(app_id: &str) -> Vec<Program> {
-    static LIST: Mutex<Option<(Instant, Vec<Program>)>> = Mutex::new(None);
-    let find = |programs: &[Program]| -> Vec<Program> {
-        // An update may have moved a program since the list was read.
-        programs.iter().filter(|p| p.id == app_id && Path::new(&p.file).is_file()).cloned().collect()
-    };
+/// An entry of the Start menu, and the application user model id when a package brought it.
+struct Listed {
+    entry: Entry,
+    package: Option<String>,
+}
+
+/// What `find` finds among the entries of the Start menu. The list is kept, and read again when
+/// nothing is found in it and it is `outdated` by the time it was read.
+fn listed<T>(find: impl Fn(&[Listed]) -> Option<T>, outdated: impl Fn(SystemTime) -> bool) -> Option<T> {
+    static LIST: Mutex<Option<(SystemTime, Vec<Listed>)>> = Mutex::new(None);
     let mut list = LIST.lock();
-    if let Some((read, programs)) = list.as_ref() {
-        let found = find(programs);
-        if !found.is_empty() || read.elapsed() < LISTED_FOR {
+    if let Some((read, entries)) = list.as_ref() {
+        let found = find(entries);
+        if found.is_some() || !outdated(*read) {
             return found;
         }
     }
-    let programs = start_menu().unwrap_or_else(|error| {
-        tracing::debug!(%error, "the applications of the Start menu cannot be listed");
-        Vec::new()
-    });
-    let found = find(&programs);
-    *list = Some((Instant::now(), programs));
-    found
+    let now = SystemTime::now();
+    match start_menu() {
+        Ok(entries) => find(&list.insert((now, entries)).1),
+        Err(error) => {
+            // The next lookup tries again.
+            tracing::debug!(%error, "the applications of the Start menu cannot be listed");
+            None
+        }
+    }
 }
 
-/// The programs behind the entries of the Start menu: the shell's folder of applications, which
-/// holds the shortcuts and the applications of packages.
-fn start_menu() -> windows::core::Result<Vec<Program>> {
-    let mut package_folder = PROPERTYKEY::default();
-    // SAFETY: a static name; `package_folder` is a local. Without the property no package is found.
-    let packages = unsafe { PSGetPropertyKeyFromName(w!("System.AppUserModel.PackageInstallPath"), &raw mut package_folder) }.is_ok();
+/// The programs with the id `app_id` that the Start menu lists and that are there: an update may
+/// have moved one since the list was read.
+fn listed_programs(app_id: &str) -> Vec<Program> {
+    let find = |entries: &[Listed]| {
+        let programs = entries.iter().filter_map(|listed| Program::new(&listed.entry.file, listed.package.clone()));
+        let programs: Vec<_> = programs.filter(|program| program.id == app_id && Path::new(&program.file).is_file()).collect();
+        (!programs.is_empty()).then_some(programs)
+    };
+    // A clock that was set back says nothing about the list's age.
+    listed(find, |read| read.elapsed().is_ok_and(|age| age >= LISTED_FOR)).unwrap_or_default()
+}
+
+/// The entries of the Start menu that start a program: the shell's folder of applications, which
+/// holds the shortcuts and the applications of packages. Help pages, web links and the consoles of
+/// `mmc.exe` are entries for other files, and web applications name no program in their manifest.
+fn start_menu() -> Result<Vec<Listed>, String> {
+    let _apartment = Apartment::enter()?;
+    // Two properties the SDK does not name. The first is 1 for a shortcut Windows installed; without
+    // it Windows' own programs go by their descriptions. Without the second no package is found.
+    let (by_windows, package_folder) = (property_key(w!("System.AppUserModel.InstalledBy")), property_key(w!("System.AppUserModel.PackageInstallPath")));
+    let explorer = std::env::var_os("SystemRoot").and_then(|windows| Path::new(&windows).join("explorer.exe").into_os_string().into_string().ok());
     // SAFETY: a static folder id; COM is initialised on this thread, here and below.
-    let folder: IShellItem = unsafe { SHGetKnownFolderItem(&FOLDERID_AppsFolder, KF_FLAG_DEFAULT, None) }?;
+    let folder: IShellItem = unsafe { SHGetKnownFolderItem(&FOLDERID_AppsFolder, KF_FLAG_DEFAULT, None) }.map_err(|e| e.to_string())?;
     // SAFETY: a live item and a static handler id.
-    let entries: IEnumShellItems = unsafe { folder.BindToHandler(None::<&IBindCtx>, &BHID_EnumItems) }?;
+    let entries: IEnumShellItems = unsafe { folder.BindToHandler(None::<&IBindCtx>, &BHID_EnumItems) }.map_err(|e| e.to_string())?;
     let mut programs = Vec::new();
     for _ in 0..MAX_LISTED {
         let mut next = [None];
@@ -294,26 +358,60 @@ fn start_menu() -> windows::core::Result<Vec<Program>> {
         let (Ok(()), [Some(entry)]) = (read, next) else { break };
         let Ok(entry) = entry.cast::<IShellItem2>() else { continue };
         if let Some(target) = property(&entry, &PKEY_Link_TargetParsingPath) {
-            programs.extend(program_path(&target).and_then(|file| Program::new(file, None)));
-        } else if packages && let (Some(folder), Some(id)) = (property(&entry, &package_folder), property(&entry, &PKEY_AppUserModel_ID)) {
-            programs.extend(packaged_program(Path::new(&folder), id));
+            let file_explorer = target.eq_ignore_ascii_case(FILE_EXPLORER);
+            let file = if file_explorer { explorer.as_deref() } else { program_path(&target) };
+            programs.extend(file.map(|file| Listed {
+                entry: Entry {
+                    name: shown_name(&entry),
+                    file: file.to_owned(),
+                    arguments: property(&entry, &PKEY_Link_Arguments).unwrap_or_default(),
+                    by_windows: file_explorer || by_windows.is_some_and(|key| property(&entry, &key).as_deref() == Some("1")),
+                },
+                package: None,
+            }));
+        } else if let Some(key) = package_folder
+            && let (Some(folder), Some(id)) = (property(&entry, &key), property(&entry, &PKEY_AppUserModel_ID))
+        {
+            programs.extend(packaged_program(Path::new(&folder), id, shown_name(&entry)));
         }
     }
     Ok(programs)
 }
 
-/// The program of the application `id` whose package is in `folder`.
-fn packaged_program(folder: &Path, id: String) -> Option<Program> {
+/// The key of a property by its canonical name, when this Windows has it.
+fn property_key(name: PCWSTR) -> Option<PROPERTYKEY> {
+    let mut key = PROPERTYKEY::default();
+    // SAFETY: a static name; `key` is a local.
+    unsafe { PSGetPropertyKeyFromName(name, &raw mut key) }.is_ok().then_some(key)
+}
+
+/// The entry `name` for the application `id` whose package is in `folder`.
+fn packaged_program(folder: &Path, id: String, name: String) -> Option<Listed> {
     let manifest = read_bounded(&folder.join("AppxManifest.xml"), MAX_MANIFEST)?;
     let manifest = String::from_utf8_lossy(&manifest);
-    let file = folder.join(executable(&manifest, application_of(&id)?)?);
-    Program::new(file.to_str()?, Some(id))
+    let application = application_of(&id)?;
+    let file = folder.join(executable(&manifest, application)?).into_os_string().into_string().ok()?;
+    let arguments = parameters(&manifest, application).unwrap_or_default().to_owned();
+    Some(Listed { entry: Entry { name, file, arguments, by_windows: true }, package: Some(id) })
 }
 
 /// A text among the properties of an item of the shell.
 fn property(item: &IShellItem2, key: &PROPERTYKEY) -> Option<String> {
     // SAFETY: a live item and key; the text is ours to free.
-    let value = unsafe { item.GetString(key) }.ok().filter(|value| !value.is_null())?;
+    unsafe { item.GetString(key) }.ok().and_then(owned_text)
+}
+
+/// The name the shell shows for an item, empty when it has none.
+fn shown_name(item: &IShellItem2) -> String {
+    // SAFETY: a live item; the text is ours to free.
+    unsafe { item.GetDisplayName(SIGDN_NORMALDISPLAY) }.ok().and_then(owned_text).unwrap_or_default()
+}
+
+/// A text the shell allocated for the caller; `None` for an empty one.
+fn owned_text(value: PWSTR) -> Option<String> {
+    if value.is_null() {
+        return None;
+    }
     // SAFETY: a text that ends with a NUL.
     let text = unsafe { value.to_string() }.ok();
     // SAFETY: the shell allocated it, and it is not used any more.
@@ -437,33 +535,40 @@ unsafe extern "system" fn first_group(module: HMODULE, kind: PCWSTR, name: PCWST
     false.into()
 }
 
-/// The `FileDescription` of `file`, in the interface language when the file or the language files
-/// that belong to it (`….mui`) have it.
-fn description(file: &str, language: Option<&str>) -> Option<String> {
-    let _errors = QuietErrors::on();
-    if let Some(language) = language {
-        prefer_language(language);
+/// The version resource of a program.
+struct Version(Vec<u32>);
+
+impl Version {
+    /// The resource of `file`, in the language this thread prefers when the language files that
+    /// belong to it (`….mui`) have it.
+    fn read(file: &str) -> Option<Self> {
+        let file = HSTRING::from(file);
+        // Not FILE_VER_GET_NEUTRAL: Windows Server 2025 answers that with the file's own English.
+        // SAFETY: the handle is ignored and only has to be a valid pointer.
+        let bytes = unsafe { GetFileVersionInfoSizeExW(FILE_VER_GET_LOCALISED, &file, &mut 0) };
+        if bytes == 0 || bytes > MAX_VERSION {
+            return None;
+        }
+        // 32-bit words: what is inside is aligned to them.
+        let mut block = vec![0u32; bytes.div_ceil(4) as usize];
+        // SAFETY: `block` is at least `bytes` long.
+        unsafe { GetFileVersionInfoExW(FILE_VER_GET_LOCALISED, &file, None, bytes, block.as_mut_ptr().cast()) }.ok()?;
+        Some(Self(block))
     }
-    let file = HSTRING::from(file);
-    // Not FILE_VER_GET_NEUTRAL: Windows Server 2025 answers that with the file's own English.
-    // SAFETY: the handle is ignored and only has to be a valid pointer.
-    let bytes = unsafe { GetFileVersionInfoSizeExW(FILE_VER_GET_LOCALISED, &file, &mut 0) };
-    if bytes == 0 || bytes > MAX_VERSION {
-        return None;
+
+    /// The text under `key` in `language`, or in the next best one the resource has it in
+    /// ([`translation_order`]).
+    fn text(&self, key: &str, language: u16) -> Option<Description> {
+        // Pairs of a language and a code page; their length is in bytes.
+        let translations: Vec<(u16, u16)> = version_value(&self.0, r"\VarFileInfo\Translation", 1)
+            .map(|units| units.as_chunks().0.iter().map(|[language, code_page]| (*language, *code_page)).collect())
+            .unwrap_or_default();
+        translation_order(&translations, language).into_iter().find_map(|(language, code_page)| {
+            // A text; its length is in characters.
+            let value = version_value(&self.0, &format!(r"\StringFileInfo\{language:04x}{code_page:04x}\{key}"), 2)?;
+            Some(Description { text: text(value), language }).filter(|value| !value.text.trim().is_empty())
+        })
     }
-    // 32-bit words: what is inside is aligned to them.
-    let mut block = vec![0u32; bytes.div_ceil(4) as usize];
-    // SAFETY: `block` is at least `bytes` long.
-    unsafe { GetFileVersionInfoExW(FILE_VER_GET_LOCALISED, &file, None, bytes, block.as_mut_ptr().cast()) }.ok()?;
-    // Pairs of a language and a code page; their length is in bytes.
-    let translations: Vec<(u16, u16)> = version_value(&block, r"\VarFileInfo\Translation", 1)
-        .map(|units| units.as_chunks().0.iter().map(|[language, code_page]| (*language, *code_page)).collect())
-        .unwrap_or_default();
-    translation_order(&translations, language_id(language)).into_iter().find_map(|(language, code_page)| {
-        // A text; its length is in characters.
-        let description = version_value(&block, &format!(r"\StringFileInfo\{language:04x}{code_page:04x}\FileDescription"), 2)?;
-        Some(text(description)).filter(|text| !text.trim().is_empty())
-    })
 }
 
 /// Makes this thread, which looks one name up and ends ([`Lookups`]), prefer `language`'s files over

@@ -1,6 +1,7 @@
 //! Icons and names of the applications of a real Windows (docs/dictation.md §18): Notepad, Explorer
-//! and Edge, which every Windows has, common others where they are installed, a window of another
-//! process, programs without an icon, and what repeated lookups leave behind. Nothing is shown and
+//! and Edge, which every Windows has, common others where they are installed, the names of the Start
+//! menu, a window of another process, programs without an icon, and what repeated lookups leave
+//! behind. Nothing is shown and
 //! nothing gets the focus: the one window it opens is another process's and stays hidden. Ignored,
 //! because what it finds depends on the computer; CI runs it on windows-2025 (`hooks-windows`):
 //! `cargo test -p voltip-apps --test apps_windows -- --ignored --test-threads=1 --nocapture`.
@@ -21,9 +22,10 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use support::check;
-use voltip_apps::{NameHint, display_name, icon};
+use voltip_apps::{NameHint, display_name, icon, prepare};
 use voltip_platform::foreground::from_exe_path;
 use windows::Win32::Foundation::CO_E_NOTINITIALIZED;
+use windows::Win32::Globalization::GetUserDefaultUILanguage;
 use windows::Win32::System::Com::{
     APTTYPE, APTTYPE_MTA, APTTYPEQUALIFIER, APTTYPEQUALIFIER_IMPLICIT_MTA, COINIT_MULTITHREADED, CoGetApartmentType, CoInitializeEx, CoUninitialize,
 };
@@ -108,9 +110,86 @@ fn installed_applications_are_found_by_their_id_with_icon_and_name() {
         assert_eq!(pixels.width(), 64, "{}", file.display());
         assert!(pixels.rgba().as_chunks::<4>().0.iter().any(|p| p[3] == 0), "{}: nothing of it is see-through", file.display());
     }
-    assert_eq!(name(&known[0], Some("en")).as_deref(), Some("Notepad"));
-    assert_eq!(name(&known[1], Some("en")).as_deref(), Some("Windows Explorer"));
-    assert_eq!(name(&known[2], Some("en")).as_deref(), Some("Microsoft Edge"));
+}
+
+/// The Start menu has one language, the system's; a program that is translated has a name of its
+/// own for an interface in another one. What every Windows has is checked where the system speaks
+/// English or Chinese; the programs of `VOLTIP_APPS_PROGRAMS` are printed.
+#[test]
+#[ignore = "looks up the applications of a real Windows"]
+fn programs_have_the_names_of_the_start_menu() {
+    let start = Instant::now();
+    prepare();
+    println!("the Start menu's list: {:?}", start.elapsed());
+    let system = |file: &str| windows_folder("System32").join(file);
+    let edge = known().pop().unwrap();
+    let [notepad, explorer, desktop, shell] =
+        [system("notepad.exe"), windows_folder("explorer.exe"), system("mstsc.exe"), system(r"WindowsPowerShell\v1.0\powershell.exe")];
+    let hosts = [system("cmd.exe"), windows_folder(r"SysWOW64\cmd.exe"), system("rundll32.exe")];
+    for file in [&notepad, &explorer, &edge, &desktop, &shell].into_iter().chain(&hosts).chain(&others()) {
+        let own = from_exe_path(file.to_str().unwrap()).unwrap();
+        let start = Instant::now();
+        let first = display_name(&own.app_id, NameHint { name: &own.name, exe: file.to_str(), language: None });
+        let took = start.elapsed();
+        let named = [None, Some("zh-CN"), Some("zh-TW"), Some("en")].map(|language| format!("{} {:?}", language.unwrap_or("system"), name(file, language)));
+        println!("{}: {}; first {first:?} in {took:?}", own.app_id, named.join(", "));
+    }
+    let language = unsafe { GetUserDefaultUILanguage() };
+    let (chinese, english) = (language == 0x0804, language & 0x3ff == 0x09);
+    let check = |file: &Path, interface: Option<&str>, want: &str| {
+        assert_eq!(name(file, interface).as_deref(), Some(want), "{} for {interface:?} on {language:#06x}", file.display());
+    };
+    for interface in [None, Some("zh-CN"), Some("en")] {
+        check(&edge, interface, "Microsoft Edge");
+        check(&shell, interface, "Windows PowerShell");
+    }
+    check(&notepad, Some("en"), "Notepad");
+    check(&desktop, Some("en"), "Remote Desktop Connection");
+    // Only the version resource has another language than the system's, and another name.
+    check(&explorer, Some("en"), if english { "File Explorer" } else { "Windows Explorer" });
+    if english {
+        check(&notepad, None, "Notepad");
+        check(&explorer, None, "File Explorer");
+    }
+    if chinese {
+        for interface in [None, Some("zh-CN")] {
+            check(&notepad, interface, "记事本");
+            check(&explorer, interface, "文件资源管理器");
+            check(&desktop, interface, "远程桌面连接");
+        }
+    }
+    // Shortcuts of other programs run these, each for something else.
+    check(&hosts[2], Some("en"), "Windows host process (Rundll32)");
+    assert_eq!(name(&hosts[1], Some("en")), Some("Windows Command Processor".into()), "a folder of another program");
+}
+
+/// The Start menu is read again for a program that was put on the disk after it was read, which a
+/// new application's program is, and the caller does not wait for that. These have no entry, so
+/// they go by their description.
+#[test]
+#[ignore = "looks up the applications of a real Windows"]
+fn the_start_menu_is_read_again_for_a_program_that_came_later() {
+    prepare();
+    let folder = tempfile::tempdir().unwrap();
+    let lookup = |number: u32| {
+        let file = folder.path().join(format!("voltip-later-{number}.exe"));
+        // Written anew: a copy may keep the times of the original.
+        std::fs::write(&file, std::fs::read(windows_folder(r"System32\notepad.exe")).unwrap()).unwrap();
+        let own = from_exe_path(file.to_str().unwrap()).unwrap();
+        let start = Instant::now();
+        let first = display_name(&own.app_id, NameHint { name: &own.name, exe: file.to_str(), language: Some("en") });
+        let took = start.elapsed();
+        // The language files are not beside it, but the program has its description in English.
+        assert_eq!(name(&file, Some("en")).as_deref(), Some("Notepad"));
+        (first, took, start.elapsed())
+    };
+    println!("the first answer, after, and the name after: {:?}", lookup(0));
+    lookup(1);
+    let before = held();
+    let times: Vec<_> = (2..12).map(|number| lookup(number).2).collect();
+    let after = held();
+    println!("ten more: {times:?}; GDI, USER, handles: {before:?} before, {after:?} after");
+    assert_nothing_left(before, after);
 }
 
 /// This test's own program has no icon, and neither has `rundll32`, which shortcuts in the Start
@@ -202,6 +281,12 @@ fn held() -> [u32; 3] {
     [count(GR_GDIOBJECTS), count(GR_USEROBJECTS), handles]
 }
 
+fn assert_nothing_left(before: [u32; 3], after: [u32; 3]) {
+    for (kind, (before, after)) in ["GDI objects", "USER objects", "handles"].into_iter().zip(before.into_iter().zip(after)) {
+        assert!(after <= before + 10, "{kind}: {before} before, {after} after");
+    }
+}
+
 #[test]
 #[ignore = "looks up the applications of a real Windows"]
 fn two_hundred_lookups_leave_nothing_behind() {
@@ -227,9 +312,7 @@ fn two_hundred_lookups_leave_nothing_behind() {
     let took = start.elapsed();
     let after = held();
     println!("200 lookups in {took:?}; GDI, USER, handles: {before:?} before, {after:?} after");
-    for (kind, (before, after)) in ["GDI objects", "USER objects", "handles"].into_iter().zip(before.into_iter().zip(after)) {
-        assert!(after <= before + 10, "{kind}: {before} before, {after} after");
-    }
+    assert_nothing_left(before, after);
 }
 
 /// COM is set up for the call and taken down again, and a thread that has it already keeps it.

@@ -102,8 +102,9 @@ pub struct NameHint<'a> {
 }
 
 /// The name people know the application by, when the system tells a better one than
-/// [`NameHint::name`]: the description in the image's version resource on Windows, the `Name` of the
-/// desktop file on Linux. macOS already answers the probe with that name.
+/// [`NameHint::name`]: the name in the Start menu or the description in the image's version resource
+/// on Windows, the `Name` of the desktop file on Linux. macOS already answers the probe with that
+/// name.
 ///
 /// Fast enough for the foreground probe: a name found before is there at once, and a new one is
 /// waited for [`names::NAME_WAIT`] at most; `None` then, and the name the next time.
@@ -121,11 +122,11 @@ pub fn display_name(app_id: &str, hint: NameHint<'_>) -> Option<String> {
     }
 }
 
-/// Reads what the first lookups would wait for: the desktop files, on Linux. Blocks; call it once
-/// on a background thread when the application starts.
+/// Reads what the first lookups would wait for: the desktop files on Linux, the Start menu on
+/// Windows. Blocks; call it once on a background thread when the application starts.
 pub fn prepare() {
-    #[cfg(target_os = "linux")]
-    linux::prepare();
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    system::prepare();
 }
 
 #[cfg(test)]
