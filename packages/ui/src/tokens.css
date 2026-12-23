@@ -101,6 +101,8 @@
   --mark: #ffefb0;
   --float: #ffffff;
   --tile-tint: 0%;
+  --icon-ground: transparent;
+  --icon-inset: 0;
   --line: rgb(93 107 168 / 0.14);
   --canvas-image:
     radial-gradient(42% 50% at 10% -2%, rgb(168 200 251 / 0.62), transparent 100%),
@@ -199,6 +201,8 @@
   --mark: #4a3f16;
   --float: #212636;
   --tile-tint: 22%;
+  --icon-ground: var(--fg);
+  --icon-inset: 1;
   --line: rgb(196 208 255 / 0.12);
   --canvas-image:
     radial-gradient(42% 50% at 10% -2%, rgb(43 98 240 / 0.34), transparent 100%),
@@ -297,6 +301,8 @@
   --mark: #ffefb0;
   --float: #ffffff;
   --tile-tint: 0%;
+  --icon-ground: transparent;
+  --icon-inset: 0;
   --line: rgb(168 112 93 / 0.16);
   --canvas-image:
     radial-gradient(42% 50% at 10% -2%, rgb(255 205 174 / 0.66), transparent 100%),
@@ -395,6 +401,8 @@
   --mark: #4a3f16;
   --float: #2c2538;
   --tile-tint: 22%;
+  --icon-ground: var(--fg);
+  --icon-inset: 1;
   --line: rgb(255 214 230 / 0.12);
   --canvas-image:
     radial-gradient(42% 50% at 10% -2%, rgb(138 85 232 / 0.36), transparent 100%),
@@ -493,6 +501,8 @@
   --mark: #ffefb0;
   --float: #ffffff;
   --tile-tint: 0%;
+  --icon-ground: transparent;
+  --icon-inset: 0;
   --line: rgb(60 135 144 / 0.16);
   --canvas-image:
     radial-gradient(42% 50% at 10% -2%, rgb(165 228 220 / 0.62), transparent 100%),
@@ -591,6 +601,8 @@
   --mark: #4a3f16;
   --float: #1d2b32;
   --tile-tint: 22%;
+  --icon-ground: var(--fg);
+  --icon-inset: 1;
   --line: rgb(191 240 245 / 0.12);
   --canvas-image:
     radial-gradient(42% 50% at 10% -2%, rgb(14 154 156 / 0.34), transparent 100%),
@@ -689,6 +701,8 @@
   --mark: #ffefb0;
   --float: #ffffff;
   --tile-tint: 0%;
+  --icon-ground: transparent;
+  --icon-inset: 0;
   --line: rgb(93 107 168 / 0.14);
   --canvas-image:
     radial-gradient(42% 50% at 10% -2%, rgb(220 232 253 / 0.7), transparent 100%),
@@ -785,6 +799,8 @@
   --mark: #4a3f16;
   --float: #1e202a;
   --tile-tint: 18%;
+  --icon-ground: var(--fg);
+  --icon-inset: 1;
   --line: rgb(196 208 255 / 0.12);
   --canvas-image:
     radial-gradient(42% 50% at 10% -2%, rgb(22 36 74 / 0.7), transparent 100%),
@@ -881,6 +897,8 @@
   --mark: #ffefb0;
   --float: #fffcf6;
   --tile-tint: 0%;
+  --icon-ground: transparent;
+  --icon-inset: 0;
   --line: rgb(154 115 80 / 0.18);
   --canvas-image:
     radial-gradient(42% 50% at 10% -2%, rgb(246 223 190 / 0.8), transparent 100%),
@@ -978,6 +996,8 @@
   --mark: #4a3f16;
   --float: #2d3344;
   --tile-tint: 12%;
+  --icon-ground: var(--fg);
+  --icon-inset: 1;
   --line: rgb(196 208 255 / 0.14);
   --canvas-image:
     radial-gradient(42% 50% at 10% -2%, rgb(38 60 110 / 0.6), transparent 100%),
@@ -2153,6 +2173,18 @@
    one enough of the glyph's colour to stand out from the card. */
 @utility tile-tinted {
   background-color: color-mix(in srgb, currentColor var(--tile-tint), var(--float));
+}
+
+/* Another application's icon on a card of ours, with a hair of the text's colour around it: a white
+   one without a ground shows on a light theme. */
+@utility app-icon {
+  filter: drop-shadow(0 0 0.5px color-mix(in srgb, var(--fg) 70%, transparent));
+}
+/* A black one: a dark theme puts it on a ground as light as its text, a little smaller, in the room
+   it has anyway. */
+@utility app-icon-dark {
+  padding: calc(var(--icon-inset) * var(--app-icon-inset));
+  background-color: var(--icon-ground);
 }
 
 /* The window's backdrop: the canvas colour and the theme's lights, painted as radial gradients (cheap

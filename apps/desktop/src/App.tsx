@@ -35,6 +35,7 @@ import {
 } from "./app/settings-window";
 import { ShellProvider, useShell } from "./app/shell-context";
 import type { TrayRequestSource } from "./app/tray-requests";
+import { AppIconsProvider } from "./features/apps/app-icons";
 import { Devices } from "./pages/Devices";
 import { Dictionary } from "./pages/Dictionary";
 import { FeedbackDialog } from "./pages/Feedback";
@@ -366,12 +367,14 @@ function Frame({
   return (
     <PageBoundary at="the window">
       <FeedbackDraftProvider>
-        <Shell traySource={traySource}>
-          {/* A dialog that fails; a page has its own boundary. */}
-          <PageBoundary at={routePath(route)}>
-            <Routes />
-          </PageBoundary>
-        </Shell>
+        <AppIconsProvider>
+          <Shell traySource={traySource}>
+            {/* A dialog that fails; a page has its own boundary. */}
+            <PageBoundary at={routePath(route)}>
+              <Routes />
+            </PageBoundary>
+          </Shell>
+        </AppIconsProvider>
       </FeedbackDraftProvider>
     </PageBoundary>
   );

@@ -518,6 +518,16 @@ describe("text over the lights", () => {
     },
   );
 
+  it.each(THEME_IDS)("another application's black icon shows on a card in %s", (theme) => {
+    // It has no ground of its own: a dark theme gives it one, a light theme shows it as it is.
+    const ground = value(theme, "icon-ground");
+    const { panels } = grounds(theme);
+    const under = ground === "transparent" ? [color(theme, "surface"), ...panels] : [ground];
+    expect(lowest("#000000", under)).toBeGreaterThanOrEqual(7);
+    // Only on that ground is it drawn smaller.
+    expect(value(theme, "icon-inset")).toBe(ground === "transparent" ? "0" : "1");
+  });
+
   it.each(THEME_IDS)("the microphone's glyph reads on its ball in every state in %s", (theme) => {
     const share = (name: string) => Number.parseFloat(value(theme, name)) / 100;
     const ball = value(theme, "mic-base");

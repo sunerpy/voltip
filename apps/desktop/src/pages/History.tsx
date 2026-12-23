@@ -43,6 +43,7 @@ import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "rea
 import { inTextField, usePageShortcuts, withCommand } from "../app/page-shortcuts";
 import { useRouter } from "../app/router";
 import { copyWithToast, useShell } from "../app/shell-context";
+import { AppTile } from "../features/apps/AppTile";
 import { useTickingNow } from "../features/dictation/useDictation";
 import {
   HISTORY_RANGES,
@@ -605,13 +606,17 @@ export function History({ initialFilter, initialQuery = "" }: HistoryProps) {
                               )}
                               {e.app !== undefined && (
                                 // docs/dictation.md §18.6: the app the take was dictated into and
-                                // the scene that ran it.
+                                // the scene that ran it. A name longer than its first few letters
+                                // is cut before the line breaks: its icon says the same.
                                 <span
-                                  className="flex max-w-[12rem] min-w-0 shrink items-center gap-1"
+                                  className="contents"
                                   data-testid="history-context"
                                   title={t("history.context.label")}>
-                                  <span className="truncate text-fg-muted" data-user-text>
-                                    {e.app.name}
+                                  <span className="flex max-w-max min-w-0 grow basis-[3.5rem] items-center gap-1">
+                                    <AppTile app={e.app} size="line" />
+                                    <span className="truncate text-fg-muted" data-user-text>
+                                      {e.app.name}
+                                    </span>
                                   </span>
                                   {e.scene !== undefined && (
                                     <Badge>

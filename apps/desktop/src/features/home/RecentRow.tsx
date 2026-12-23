@@ -38,7 +38,7 @@ import { type ReactNode, useId, useRef, useState } from "react";
 import { polishSetupRoute, useRouter } from "../../app/router";
 import { copyWithToast, useShell } from "../../app/shell-context";
 import { pasteWithToast } from "../history/paste";
-import { AppTile } from "./AppTile";
+import { AppTile } from "../apps/AppTile";
 import { ROW_PAD } from "./row-pad";
 
 /** What a text box holds, in the colour of what was done with it: a question's answer, a

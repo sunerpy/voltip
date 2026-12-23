@@ -47,6 +47,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { inTextField, usePageShortcuts, withCommand } from "../../app/page-shortcuts";
 import { useRouter } from "../../app/router";
 import { copyWithToast, useShell } from "../../app/shell-context";
+import { AppTile } from "../../features/apps/AppTile";
 import { ClipboardNote } from "../../features/history/ClipboardNote";
 import { pasteWithToast } from "../../features/history/paste";
 import { useRetake } from "../../features/history/Recordings";
@@ -845,8 +846,11 @@ export function HistoryDetail({
             <Readout
               label={t("history.context.app")}
               value={
-                <span data-user-text data-testid="history-detail-app">
-                  {entry.app.name} · {entry.app.id}
+                <span className="flex items-center gap-1.5">
+                  <AppTile app={entry.app} size="line" />
+                  <span className="min-w-0" data-user-text data-testid="history-detail-app">
+                    {entry.app.name} · {entry.app.id}
+                  </span>
                 </span>
               }
               size="sm"

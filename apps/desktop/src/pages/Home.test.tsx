@@ -31,7 +31,7 @@ import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { SETUP_GUIDE_WAIT_MS } from "../app/setup-guide";
 import { renderApp } from "../test/render";
 import { MIC_TEST_MS } from "../features/audio/useMicrophoneTest";
-import { appHue } from "../features/home/AppTile";
+import { appHue } from "../features/apps/AppTile";
 
 /** Fixed pixel panel sizes and two-fixed-column grids are what broke the 1440 / 1920 px windows
  *  (Windows test 2026-09-24). `max-w-[…]` / `min-w-[…]` caps stay allowed: the page root itself is

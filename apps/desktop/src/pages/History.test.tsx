@@ -965,7 +965,10 @@ describe("History page", () => {
     });
     const log = await screen.findByRole("list", { name: "听写记录" });
     const contexts = within(log).getAllByTestId("history-context");
-    expect(contexts.map((c) => c.textContent)).toEqual(["Slack聊天", "Code"]);
+    // The words of the row; the tile before them is decoration.
+    const words = (c: HTMLElement) =>
+      [...c.querySelectorAll("[data-user-text]")].map((word) => word.textContent);
+    expect(contexts.map(words)).toEqual([["Slack", "聊天"], ["Code"]]);
     expect(contexts[0]).toHaveAttribute("title", "应用与场景");
     // The newest row is the detail: app (name and id) and scene.
     expect(screen.getByTestId("history-detail-app")).toHaveTextContent("Slack · slack");
