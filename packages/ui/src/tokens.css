@@ -2297,6 +2297,13 @@
     0 0.3em 0.5em 0 var(--key-cast);
   margin-bottom: 0.18em;
 }
+/* The key held down: it has gone down onto its base, and its colour lights up around it. */
+@utility keycap-pressed {
+  transform: translateY(0.14em);
+  box-shadow:
+    0 0.04em 0 0 color-mix(in srgb, var(--key-hue) var(--key-base), var(--key-ground)),
+    0 0 0 0.16em color-mix(in srgb, var(--key-hue) 26%, transparent);
+}
 /* The card of one thing a take can be for: its colour runs in from the corner, and while the take is
    that one it has an edge of the full colour and a glow. */
 @utility mode-talk {

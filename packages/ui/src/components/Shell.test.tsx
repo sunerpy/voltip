@@ -363,6 +363,13 @@ describe("ThemeSwitch", () => {
     await user.click(screen.getByRole("menuitemradio", { name: "澄空" }));
     expect(onChange).toHaveBeenLastCalledWith("glass");
   });
+
+  it("opens under its button where that stands at the window's upper edge", async () => {
+    const user = userEvent.setup();
+    render(<ThemeSwitch value="light" onChange={vi.fn()} side="bottom" />);
+    await user.click(screen.getByRole("button", { name: "主题 · 明亮" }));
+    expect(screen.getByRole("menu", { name: "主题" })).toHaveClass("top-full");
+  });
 });
 
 describe("the sidebar's rows line up", () => {

@@ -348,6 +348,18 @@ describe("Input / Textarea / Keycap", () => {
     // The big one is measured in its own text, so it goes with a heading of any size.
     expect(screen.getByText("Space").className).not.toMatch(/\btext-(?:caption|aux|body)\b/);
   });
+
+  it("a key that is held down sinks onto its base, with the ring of its colour", () => {
+    const { rerender } = render(<Keycap tone="talk">Alt</Keycap>);
+    expect(screen.getByText("Alt")).not.toHaveAttribute("data-pressed");
+    rerender(
+      <Keycap tone="talk" pressed>
+        Alt
+      </Keycap>,
+    );
+    expect(screen.getByText("Alt")).toHaveAttribute("data-pressed", "true");
+    expect(screen.getByText("Alt")).toHaveClass("keycap", "keycap-pressed");
+  });
 });
 
 describe("Card / Panel / Eyebrow / Readout / StatusRow / EmptyState / Banner", () => {

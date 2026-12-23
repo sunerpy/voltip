@@ -11,6 +11,8 @@ export interface KeycapProps {
   children: string;
   tone?: KeycapTone;
   size?: KeycapSize;
+  /** The key is held down: it sinks onto its base. */
+  pressed?: boolean;
   className?: string;
 }
 
@@ -30,13 +32,21 @@ const TONE_CLASS: Record<KeycapTone, string> = {
 
 /** `<kbd>`: a raised key, its face lit from above over a base a little darker than it
  *  (`@utility keycap`, tokens.css). */
-export function Keycap({ children, tone = "default", size = "md", className }: KeycapProps) {
+export function Keycap({
+  children,
+  tone = "default",
+  size = "md",
+  pressed = false,
+  className,
+}: KeycapProps) {
   return (
     <kbd
+      data-pressed={pressed || undefined}
       className={cx(
         "keycap inline-flex shrink-0 items-center justify-center font-ui leading-none whitespace-nowrap",
         SIZE_CLASS[size],
         TONE_CLASS[tone],
+        pressed && "keycap-pressed",
         className,
       )}>
       {children}

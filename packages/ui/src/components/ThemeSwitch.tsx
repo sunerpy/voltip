@@ -34,12 +34,15 @@ const GLYPH: Record<ThemeChoice, IconName> = {
 export interface ThemeSwitchProps {
   value: ThemeChoice;
   onChange: (choice: ThemeChoice) => void;
+  /** Where the menu opens: above the button, which sits at the window's bottom edge, or under it. */
+  side?: "top" | "bottom";
+  align?: "start" | "end";
 }
 
-/** The sidebar's theme button (in the footer, after 反馈): the glyph of the current choice, opening a
- *  menu of every choice, each with its colours, above it (the button sits at the window's bottom edge). Its
- *  name says the current choice, so the glyph alone never has to. */
-export function ThemeSwitch({ value, onChange }: ThemeSwitchProps) {
+/** The theme button (the sidebar's footer, the setup guide's strip): the glyph of the current choice,
+ *  opening a menu of every choice, each with its colours. Its name says the current choice, so the
+ *  glyph alone never has to. */
+export function ThemeSwitch({ value, onChange, side = "top", align }: ThemeSwitchProps) {
   const t = useT();
   const name = (choice: ThemeChoice) =>
     choice === "system" ? t("theme.followSystem") : t(`theme.name.${choice}`);
@@ -50,7 +53,8 @@ export function ThemeSwitch({ value, onChange }: ThemeSwitchProps) {
       label={t("ui.themeSwitch.label")}
       triggerLabel={label}
       title={label}
-      side="top"
+      side={side}
+      align={align}
       className="shrink-0"
       triggerClassName={SIDEBAR_FOOTER_BUTTON_CLASS}
       trigger={<Icon name={GLYPH[value]} size={18} />}
