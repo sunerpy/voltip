@@ -159,6 +159,21 @@ mod tests {
         assert_eq!(display_name(id, NameHint { name: id, exe: Some(id), language: Some("zh-CN"), ..NameHint::default() }), None);
     }
 
+    /// Windows looks for a version resource along the search path of libraries: `notepad.exe` alone
+    /// is found in the system's folder, whichever program of that name was meant.
+    #[test]
+    #[cfg(windows)]
+    fn regression_a_file_name_without_its_folder_is_no_program() {
+        prepare();
+        for exe in ["notepad.exe", r"System32\notepad.exe", r"\Windows\System32\notepad.exe", "C:notepad.exe"] {
+            // A name that is found late is there the next time.
+            for _ in 0..10 {
+                assert_eq!(display_name("notepad", NameHint { name: "notepad", exe: Some(exe), language: Some("en"), ..NameHint::default() }), None, "{exe}");
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        }
+    }
+
     #[test]
     fn no_id_is_no_application() {
         for id in ["", "  ", ".exe"] {

@@ -98,13 +98,19 @@ pub fn foreground_app() -> Result<Option<(ForegroundApp, String)>, String> {
         return Err(format!("OpenProcess refused for pid {pid}"));
     }
     let process = OwnedHandle(process);
-    let Some(image) = image_name(process.0) else { return Ok(None) };
+    Ok(application(process.0, hwnd))
+}
+
+/// The application `process` runs, whose window `hwnd` is, and the full path of its image; `None`
+/// for a WebView2 window.
+fn application(process: HANDLE, hwnd: HWND) -> Option<(ForegroundApp, String)> {
+    let image = image_path(process)?;
     if !another_application_in_front(Some(FrontWindow { own_process: false, webview: is_webview_image(&image) })) {
-        return Ok(None);
+        return None;
     }
-    let Some(identity) = from_exe_path(&image) else { return Ok(None) };
+    let identity = from_exe_path(&image)?;
     let app = ForegroundApp { app_id: identity.app_id, name: identity.name, title: window_title(hwnd), window: Some(hwnd as usize as u64) };
-    Ok(Some((app, image)))
+    Some((app, image))
 }
 
 /// The window in front, as the top-level window it is part of: `GetForegroundWindow` can name a
@@ -370,8 +376,8 @@ fn token_level(process: HANDLE) -> Option<IntegrityLevel> {
     Some(IntegrityLevel::from_rid(rid))
 }
 
-/// File name of `process`'s image (`explorer.exe`).
-fn image_name(process: HANDLE) -> Option<String> {
+/// Full path of `process`'s image (`C:\Windows\explorer.exe`).
+fn image_path(process: HANDLE) -> Option<String> {
     let mut buf = vec![0u16; 1024];
     let mut len = u32::try_from(buf.len()).ok()?;
     // SAFETY: `buf` has `len` UTF-16 slots; the API writes at most that many and updates `len`
@@ -380,8 +386,12 @@ fn image_name(process: HANDLE) -> Option<String> {
     if ok == 0 {
         return None;
     }
-    let path = String::from_utf16_lossy(&buf[..(len as usize).min(buf.len())]);
-    path.rsplit(['\\', '/']).next().filter(|n| !n.is_empty()).map(str::to_owned)
+    Some(String::from_utf16_lossy(&buf[..(len as usize).min(buf.len())]))
+}
+
+/// File name of `process`'s image (`explorer.exe`).
+fn image_name(process: HANDLE) -> Option<String> {
+    image_path(process)?.rsplit(['\\', '/']).next().filter(|n| !n.is_empty()).map(str::to_owned)
 }
 
 /// `Some(true)` when the input desktop is not the interactive `Default` desktop (`Winlogon` during
@@ -470,4 +480,24 @@ fn read_dword(root: HKEY, path: &str, name: &str) -> Option<u32> {
     }
     let (head, _) = bytes.split_first_chunk::<4>()?;
     Some(u32::from_le_bytes(*head))
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    /// The lookup of the name people know (`voltip_apps::display_name`) opens the file, which
+    /// `WINWORD.EXE` alone does not lead to: Word, Chrome and Edge kept the names of their files,
+    /// and only programs in the Windows folder had better ones.
+    #[test]
+    fn regression_a_program_is_handed_to_the_name_lookup_with_its_full_path() {
+        let file = std::env::current_exe().unwrap();
+        // SAFETY: a pseudo-handle that needs no closing; no window is a window without a title.
+        let (app, image) = application(unsafe { GetCurrentProcess() }, ptr::null_mut()).unwrap();
+        assert_eq!(std::path::Path::new(&image).canonicalize().unwrap(), file.canonicalize().unwrap(), "{image}");
+        assert!(std::path::Path::new(&image).is_absolute(), "{image}");
+        assert_eq!(app, ForegroundApp { app_id: app.app_id.clone(), name: file.file_stem().unwrap().to_str().unwrap().into(), title: None, window: Some(0) });
+        assert_eq!(image_name(unsafe { GetCurrentProcess() }).as_deref(), file.file_name().unwrap().to_str(), "what the paste guard names");
+    }
 }

@@ -255,9 +255,9 @@ pub struct StackedWindow<'a> {
 /// The image name of the WebView2 runtime's processes.
 pub const WEBVIEW_PROCESS: &str = "msedgewebview2.exe";
 
-/// Whether `image` (a process image name, `notepad.exe`) is the WebView2 runtime's.
+/// Whether `image` (a process image, its file name or its full path) is the WebView2 runtime's.
 pub fn is_webview_image(image: &str) -> bool {
-    image.eq_ignore_ascii_case(WEBVIEW_PROCESS)
+    image.rsplit(['\\', '/']).next().is_some_and(|name| name.eq_ignore_ascii_case(WEBVIEW_PROCESS))
 }
 
 /// What the shell reads about the window in front, for the foreground probe and the history
@@ -346,7 +346,8 @@ mod tests {
         assert!(!another_application_in_front(Some(FrontWindow { own_process: true, ..notepad })), "Voltip's own window");
         assert!(!another_application_in_front(None), "no window has the focus");
         assert!(is_webview_image("msedgewebview2.exe") && is_webview_image("MSEdgeWebView2.EXE"));
-        assert!(!is_webview_image("notepad.exe"));
+        assert!(is_webview_image(r"C:\Program Files (x86)\Microsoft\EdgeWebView\Application\143.0.3650.96\msedgewebview2.exe"), "by its full path too");
+        assert!(!is_webview_image("notepad.exe") && !is_webview_image(r"C:\msedgewebview2.exe\notepad.exe"));
     }
 
     #[test]

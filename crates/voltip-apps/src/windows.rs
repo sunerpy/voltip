@@ -110,7 +110,9 @@ pub fn icon(app_id: &str, window: Option<u64>) -> Result<Option<AppIcon>, String
 /// See [`crate::display_name`]; `app_id` is normalised and not empty.
 pub fn display_name(app_id: &str, hint: NameHint<'_>) -> Option<String> {
     static NAMES: LazyLock<Lookups<(String, Option<String>)>> = LazyLock::new(Lookups::default);
-    let file = hint.exe.filter(|file| !file.is_empty())?.to_owned();
+    // Without its folder Windows would look for the file along the search path of libraries, and
+    // may find another program of that name.
+    let file = hint.exe.filter(|file| Path::new(file).is_absolute())?.to_owned();
     if SHARED_HOSTS.contains(&app_id) {
         return None;
     }
