@@ -614,9 +614,9 @@ Kimi（`api.moonshot.cn` / `api.moonshot.ai`）和智谱 GLM（智谱开放平�
 **提醒**：`UiState.refine_closing: Option<RefineClosing { closes_on, due, reminder }>`（没有时不上 wire），事件 `refine_closing { closing }`。有内置润色就有它，页面据此在内置润色旁标出日期；`reminder` 是 `dialog`、`card` 或没有，只给所选 AI 服务是内置服务的人，使用自己的服务时始终没有。
 
 - 用户看到哪一步记在 `Settings.refine_reminder`（`unseen` → `reminded` → `dismissed`，只前进不后退，缺省 `unseen` 时不写出，读不懂的值按 `unseen`），只属于这台设备，不进备份。命令 `refine_reminder { reminder }` 前进一步；没有预告时不改变任何设置。
-- **弹窗**（`dialog`，`BuiltinPolishDialog`）：标题写明日期，正文说明原因、哪些功能会受影响、语音识别不受影响，并推荐 Groq 密钥。按钮是「配置 Groq 密钥」（已有可用的自己的服务时为「使用已配置的 …」，有多个时是菜单）、「选择其他服务」「查看教程」「稍后处理」，Esc 等于「稍后处理」。回答其中任何一个后不再弹出。电脑上只在主窗口出现（`shell/PolishClosing.tsx`），等设置向导离开、没有其他对话框或抽屉、没有进行中的录音时才打开。
-- **卡片**（`card`）：弹窗之后留在首页，标题写日期，到期后改为「内置 AI 润色即将停止」，直到换成自己的服务或关掉卡片。已停止时是同一张卡片（`BuiltinPolishCard`），关掉过预告的人会再看到一次。
-- **日期标记**（`ClosingTag`）：「1 月 1 日关闭」，到期后「即将停止」。首页「当前服务」、设置的「服务商与模型」和「AI 润色」、「润色与问答模型」页的状态行、内置服务卡片与备用模型列表里，内置润色旁边都有。
+- **弹窗**（`dialog`，`BuiltinPolishDialog`）：标题写明日期，正文说明原因、哪些功能会受影响、语音识别不受影响，并推荐 Groq 密钥。按钮是「配置 Groq 密钥」（已有可用的自己的服务时为「使用已配置的 …」，有多个时是菜单）、「选择其他服务」「查看教程」「稍后处理」，Esc 等于「稍后处理」。回答其中任何一个后不再弹出。电脑上只在主窗口出现（`shell/PolishClosing.tsx`），等设置向导离开、没有其他对话框或抽屉、没有进行中的录音时才打开。手机上是说话页的底部面板（`features/PolishClosing.tsx`），返回键等于「稍后处理」，何时弹出见 `docs/mobile-rn.md` §5。
+- **卡片**（`card`）：弹窗之后留在首页，标题写日期，到期后改为「内置 AI 润色即将停止」，直到换成自己的服务或关掉卡片。已停止时是同一张卡片（`BuiltinPolishCard`），关掉过预告的人会再看到一次。手机上在说话页，同样三种写法。
+- **日期标记**（`ClosingTag`）：「1 月 1 日关闭」，到期后「即将停止」。首页「当前服务」、设置的「服务商与模型」和「AI 润色」、「润色与问答模型」页的状态行、内置服务卡片与备用模型列表里，内置润色旁边都有。手机上是设置的「AI 润色」和「润色与问答模型」一行、「润色与问答模型」页的当前服务、内置服务卡片与备用模型列表，以及用量页。
 - **设置向导第 3 步**：先列「填写自己的 Groq 密钥」（推荐），再列内置润色和关闭日期，默认仍用内置润色。在这里看过日期的人不再弹窗，卡片保留。到期后不再列出内置润色，除非现在正用着它。
 - 日期已到时，从没有提醒过、润色开关又关着的人（全新安装就是这样）不提醒。
 
@@ -664,7 +664,7 @@ Kimi（`api.moonshot.cn` / `api.moonshot.ai`）和智谱 GLM（智谱开放平�
 
 **测试**：
 
-- 预告与关闭：`closing.rs`（日期按北京时间、哪些应答算关闭、记录的有效期与续期）、`crates/voltip-core/tests/refine_closing.rs`（提醒的进度、遇到关闭的那次听写、日期之后服务撤掉、关闭与重新开放、关闭后不再查询额度、备用列表）、`serve/tests.rs@the_server_stops_asking_a_clean_up_that_has_closed`、`packages/shared/src/refine-closing.test.ts`、`packages/ui/src/features/engines/BuiltinPolishEnding.test.tsx`、`apps/desktop/src/shell/PolishClosing.test.tsx`。
+- 预告与关闭：`closing.rs`（日期按北京时间、哪些应答算关闭、记录的有效期与续期）、`crates/voltip-core/tests/refine_closing.rs`（提醒的进度、遇到关闭的那次听写、日期之后服务撤掉、关闭与重新开放、关闭后不再查询额度、备用列表）、`serve/tests.rs@the_server_stops_asking_a_clean_up_that_has_closed`、`packages/shared/src/refine-closing.test.ts`、`packages/ui/src/features/engines/BuiltinPolishEnding.test.tsx`、`apps/desktop/src/shell/PolishClosing.test.tsx`、`apps/mobile-rn/src/features/{PolishClosing,ClosingTag}.test.tsx`。
 - 没有内置润色：`engines.rs@a_build_whose_built_in_clean_up_stopped_says_so_and_keeps_recognising`、`a_stopped_built_in_clean_up_in_the_fallback_list_is_named_and_skipped`；`crates/voltip-core/tests/refine_retired.rs`（全新安装与老用户、清空过历史的老用户、听写与语音编辑、超过 2000 字的长录音、提示随开关和场景变化、关闭后重启、其他构建没有提示、`Answered` 的答复、写不进去的设置）；`serve/tests.rs@regression_a_long_text_without_a_service_says_the_built_in_clean_up_stopped`；`packages/shared/src/refine-retired.test.ts`。
 - 保存与状态：`voltip-tauri-bridge` 的 `a_commit_answers_with_what_the_core_said`、`regression_a_commit_nobody_answered_in_time_is_unanswered_not_refused` 与 IPC 契约夹具；`packages/shared/src/{provider-save,polish}.test.ts`。
 - 构建：`scripts/release/test_build_env.py`、`scripts/release/test_release_workflows.py@test_the_packages_carry_every_built_in_engine`。
