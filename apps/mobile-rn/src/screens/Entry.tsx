@@ -324,7 +324,8 @@ export function Entry() {
   const sent = entry.origin?.kind === "sent";
   // docs/dictation.md §3.19: no service could polish it. Said beside the text, with the way on,
   // instead of among the facts.
-  const unconfigured = !sent && !entry.refined && entry.refine_failure === "unconfigured";
+  const failure = sent || entry.refined ? undefined : entry.refine_failure;
+  const unconfigured = failure === "unconfigured";
   const fail = (e: unknown) => {
     shell.toast(t("mobile.toast.error", { message: errorText(e) }), "danger");
   };
@@ -472,9 +473,12 @@ export function Entry() {
           {t("common.delete")}
         </Button>
       </View>
-      {unconfigured && (
+      {/* The built-in polish had closed: the same, and its own words stay among the facts. */}
+      {(unconfigured || failure === "closed") && (
         <View style={{ gap: 8 }} testID="entry-unpolished">
-          <Hint>{t("mobile.entry.unpolished")}</Hint>
+          <Hint>
+            {unconfigured ? t("mobile.entry.unpolished") : t("history.refineNote.closed")}
+          </Hint>
           <ConfigureAi testID="entry-configure-ai" />
         </View>
       )}

@@ -582,6 +582,23 @@ describe("a take no AI service could polish (docs/dictation.md §3.19)", () => {
     expect(await screen.findByTestId("phone-ai")).toBeOnTheScreen();
   });
 
+  it("names the built-in polish that had closed, what it said, and leads to the AI services", async () => {
+    await openEntry({
+      builtinRefine: false,
+      history: [
+        unpolished({
+          refine_failure: "closed",
+          refine_error: "内置 AI 润色已关闭：refine service closed: 已停止服务",
+        }),
+      ],
+    });
+    const note = within(screen.getByTestId("entry-unpolished"));
+    expect(note.getByText("内置 AI 润色已关闭，本次使用了识别原文。")).toBeOnTheScreen();
+    expect(screen.getByText("内置 AI 润色已关闭：已停止服务")).toBeOnTheScreen();
+    await fireEvent.press(note.getByRole("button", { name: "配置 AI 服务" }));
+    expect(await screen.findByTestId("phone-ai")).toBeOnTheScreen();
+  });
+
   it("offers nothing to set up once a service can polish", async () => {
     await openEntry({ history: [unpolished()] });
     expect(screen.getByText(NOTE)).toBeOnTheScreen();
