@@ -11,12 +11,17 @@ use std::time::Duration;
 use tokio::sync::mpsc;
 use voltip_core::dictation::fakes::history_entry;
 use voltip_core::history::HistoryStore;
+use voltip_core::presets::PresetStore;
+use voltip_core::scenes::SceneStore;
 use voltip_core::usage::LEDGER_FILE_NAME;
-use voltip_core::vocabulary::Reply;
+use voltip_core::vocabulary::{DictionaryStore, Reply, RuleStore};
 use voltip_core::{
-    AppCore, BuiltIn, CoreCommand, CoreConfig, CoreEvent, CoreHandle, HostKeys, KeyHost, Language, SETTINGS_FILE_NAME, Settings, SettingsStore, SoloKey,
+    AppCore, BuiltIn, CoreCommand, CoreConfig, CoreEvent, CoreHandle, DictionaryDraft, EntrySource, HostKeys, KeyHost, Language, PresetDraft, RuleDraft,
+    RuleKind, SETTINGS_FILE_NAME, SceneDraft, SceneMatch, SceneOverrides, Settings, SettingsStore, SoloKey,
 };
-use voltip_identity::MemorySecretStore;
+use voltip_crypto::PublicKey;
+use voltip_identity::{MemorySecretStore, TrustedDeviceStore};
+use voltip_protocol::{DeviceId, DeviceInfo, Platform};
 
 const STEP: Duration = Duration::from_secs(20);
 /// Both built-in services: nothing a new install writes on their account.
@@ -120,6 +125,17 @@ async fn a_new_install_opens_the_setup_guide_until_it_is_left() {
     node.stop().await;
 }
 
+/// The first save writes `settings.json.tmp` and renames it. A start that ended in between left
+/// only that, which read as a settings file set aside: the guide never opened.
+#[tokio::test]
+async fn regression_a_first_save_that_was_cut_short_still_opens_the_guide() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join(format!("{SETTINGS_FILE_NAME}.tmp")), "{\"schema\"").unwrap();
+    let node = Node::start(with_guide(dir.path())).await;
+    assert!(node.settings.setup_guide_pending && saved(dir.path()).setup_guide_pending);
+    node.stop().await;
+}
+
 /// Beside what else a new install starts with.
 #[tokio::test]
 async fn the_guide_joins_what_else_a_new_install_starts_with() {
@@ -177,4 +193,50 @@ async fn an_existing_install_never_opens_the_guide_by_itself() {
     let node = Node::start(with_guide(dir.path())).await;
     assert!(!node.settings.setup_guide_pending && !dir.path().join(SETTINGS_FILE_NAME).exists());
     node.stop().await;
+}
+
+/// An update of an app whose settings nobody ever changed and that nobody dictated with: the lists
+/// the user filled, and a paired phone, say that it was used. The built-in scenes, which every start
+/// writes, do not.
+#[tokio::test]
+async fn regression_an_install_with_something_of_the_users_in_it_never_opens_the_guide_by_itself() {
+    let add = |what: &str, dir: &Path| match what {
+        "a dictionary entry" => {
+            let draft = DictionaryDraft { term: "Voltip".into(), heard_as: Vec::new(), enabled: true };
+            DictionaryStore::open(dir).0.add(&draft, EntrySource::Manual, 1).map(drop).unwrap();
+        }
+        "a rule" => {
+            let draft = RuleDraft {
+                name: "句号".into(),
+                kind: RuleKind::Literal,
+                pattern: "句号".into(),
+                replacement: "。".into(),
+                case_sensitive: true,
+                enabled: true,
+            };
+            RuleStore::open(dir).0.add(&draft, 1).map(drop).unwrap();
+        }
+        "a scene" => {
+            let matching = SceneMatch { apps: vec!["code".into()], title_contains: Vec::new() };
+            let draft = SceneDraft { name: "代码".into(), enabled: true, matching, overrides: SceneOverrides::default() };
+            SceneStore::open_on(dir, Platform::current(), 1).0.add(&draft, 1).map(drop).unwrap();
+        }
+        "a preset" => PresetStore::open(dir).0.add(&PresetDraft { name: "周报".into(), prompt: "整理成周报".into() }, 1).map(drop).unwrap(),
+        "a paired phone" => {
+            let info = DeviceInfo { device_id: DeviceId::random(), name: "手机".into(), platform: Platform::Android };
+            TrustedDeviceStore::open(dir).unwrap().trust(&info, PublicKey([7; 32]), 1).map(drop).unwrap();
+        }
+        _ => drop(SceneStore::open_on(dir, Platform::current(), 1)),
+    };
+    for (what, opens) in
+        [("a dictionary entry", false), ("a rule", false), ("a scene", false), ("a preset", false), ("a paired phone", false), ("the built-in scenes", true)]
+    {
+        let dir = tempfile::tempdir().unwrap();
+        add(what, dir.path());
+        for start in ["the first start", "the next one"] {
+            let node = Node::start(CoreConfig { builtin_scenes: true, ..with_guide(dir.path()) }).await;
+            assert_eq!(node.settings.setup_guide_pending, opens, "{what}, {start}");
+            node.stop().await;
+        }
+    }
 }

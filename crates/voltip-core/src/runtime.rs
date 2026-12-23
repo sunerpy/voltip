@@ -1223,7 +1223,14 @@ impl AppCore {
         // Asked before `UsageRuntime` below, which may set an unreadable record aside.
         let never_used = never_saved && !crate::usage::has_record(&config.data_dir) && history.is_open() && history.total() == 0;
         if never_used {
-            start_new_install(&mut settings, &settings_store, &config, &built_in);
+            // Somebody who filled the lists or paired a phone knows the app, even without a take or
+            // a changed setting. The built-in scenes are there from the first start.
+            let nothing_added = dictionary.entries().is_empty()
+                && rules.rules().is_empty()
+                && presets.presets().is_empty()
+                && scenes.scenes().iter().all(|scene| scene.builtin.is_some())
+                && trusted.list().is_empty();
+            start_new_install(&mut settings, &settings_store, &config, &built_in, config.opens_setup_guide && nothing_added);
         }
         let user_secrets = load_user_secrets(secrets.as_ref());
         // docs/dictation.md §24: in force before the relay connects and the first client runs.
@@ -1425,11 +1432,11 @@ fn forward_events(mut from: mpsc::UnboundedReceiver<CoreEvent>) -> mpsc::Receive
 ///   nothing to run it, and the user who sets a provider up switches it on;
 /// - the keys recommended for this computer (§39.5);
 /// - Chinese as the first language to translate into when the interface is in English (§39.2);
-/// - the setup guide, which opens by itself in a shell that has one (§15.1).
+/// - with `guide`, the setup guide, which opens by itself (§15.1).
 ///
 /// Saved at once, so that the next start does not read as an existing user's: a start that ends
 /// before the guide was left opens it again.
-fn start_new_install(settings: &mut Settings, store: &SettingsStore, config: &CoreConfig, built_in: &BuiltIn) {
+fn start_new_install(settings: &mut Settings, store: &SettingsStore, config: &CoreConfig, built_in: &BuiltIn, guide: bool) {
     let before = settings.clone();
     if !built_in.offers(ServiceKind::Llm) {
         settings.engines.refine_enabled = false;
@@ -1444,7 +1451,7 @@ fn start_new_install(settings: &mut Settings, store: &SettingsStore, config: &Co
         settings.translate_targets = crate::translation::default_translate_targets_english();
         settings.translate_target = settings.translate_targets[0].clone();
     }
-    settings.setup_guide_pending = config.opens_setup_guide;
+    settings.setup_guide_pending = guide;
     if *settings != before
         && let Err(e) = store.save(settings)
     {

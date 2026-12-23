@@ -853,16 +853,22 @@ impl SettingsStore {
     }
 
     /// Nothing was ever saved here: no settings file, and none set aside by
-    /// [`Self::load_or_quarantine`] in an earlier run. A directory that cannot be read counts as used.
+    /// [`Self::load_or_quarantine`] in an earlier run. A first [`Self::save`] that was cut short
+    /// leaves its temporary file and saved nothing. A directory that cannot be read counts as used.
     pub fn never_saved(&self) -> bool {
         let Some(dir) = self.path.parent() else { return false };
+        let set_aside = |file: &std::ffi::OsStr| {
+            Some(file) != self.temporary().file_name() && file.to_str().is_some_and(|name| name.starts_with(&format!("{SETTINGS_FILE_NAME}.")))
+        };
         match std::fs::read_dir(dir) {
-            Ok(entries) => {
-                !self.path.exists()
-                    && !entries.flatten().any(|e| e.file_name().to_str().is_some_and(|name| name.starts_with(&format!("{SETTINGS_FILE_NAME}."))))
-            }
+            Ok(entries) => !self.path.exists() && !entries.flatten().any(|e| set_aside(&e.file_name())),
             Err(e) => e.kind() == std::io::ErrorKind::NotFound,
         }
+    }
+
+    /// The file a save is written to before it takes the settings' name.
+    fn temporary(&self) -> PathBuf {
+        self.path.with_extension("json.tmp")
     }
 
     /// Save atomically.
@@ -881,7 +887,7 @@ impl SettingsStore {
             serde_json::to_vec_pretty(settings)
         }
         .map_err(|e| CoreError::Settings(e.to_string()))?;
-        let tmp = self.path.with_extension("json.tmp");
+        let tmp = self.temporary();
         std::fs::write(&tmp, bytes).map_err(|e| CoreError::Settings(e.to_string()))?;
         std::fs::rename(&tmp, &self.path).map_err(|e| CoreError::Settings(e.to_string()))
     }
@@ -1062,6 +1068,9 @@ mod tests {
         let store = SettingsStore::new(dir.path());
         std::fs::write(dir.path().join("identity.json"), b"{}").unwrap();
         assert!(store.never_saved(), "other files say nothing about the settings");
+        // What a first save leaves that was cut short before its file took its name.
+        std::fs::write(dir.path().join("settings.json.tmp"), b"{").unwrap();
+        assert!(store.never_saved(), "half a first save is none");
         std::fs::write(dir.path().join(SETTINGS_FILE_NAME), b"{").unwrap();
         assert!(!store.never_saved());
         store.load_or_quarantine().unwrap();
