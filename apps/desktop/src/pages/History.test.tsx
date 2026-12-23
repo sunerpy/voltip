@@ -587,6 +587,32 @@ describe("History page", () => {
     expect(within(note).getByRole("button", { name: "配置 AI 服务" })).toBeInTheDocument();
   });
 
+  it("regression: docs/dictation.md §3.19: a take the closing came during asked nobody, and still says that the built-in polish had closed", async () => {
+    // The real desktop app, the gateway's switch turned on while a take was recorded: the entry has
+    // the kind and no explanation of the service's, and the note was left out.
+    const user = userEvent.setup();
+    const now = Date.now();
+    const base = new MockBackend({ now: () => now }).peek().history_recent[0];
+    if (!base) throw new Error("fixture");
+    const { refine_model: _model, refine_ms: _ms, preset: _preset, ...rest } = base;
+    const closed: HistoryEntry = {
+      ...rest,
+      raw_text: "元旦快乐",
+      text: "元旦快乐",
+      refined: false,
+      refine_failure: "closed",
+    };
+    renderApp({
+      path: "/history",
+      mock: { now: () => now, history: [closed], builtinRefine: false },
+    });
+    await user.click(await screen.findByText(/元旦快乐/, { selector: "li *" }));
+    const note = await screen.findByTestId("history-refine-note");
+    expect(note).toHaveTextContent("内置 AI 润色已关闭，本次使用了识别原文。");
+    expect(within(note).queryByTestId("history-refine-detail")).toBeNull();
+    expect(within(note).getByRole("button", { name: "配置 AI 服务" })).toBeInTheDocument();
+  });
+
   it("docs/dictation.md §3.19: a take left unpolished for want of an AI service offers to set one up, and 重新润色 once there is one", async () => {
     const user = userEvent.setup();
     const now = Date.now();

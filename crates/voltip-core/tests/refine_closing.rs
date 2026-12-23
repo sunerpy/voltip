@@ -247,21 +247,38 @@ impl Node {
         self.done(CoreCommand::RefreshDevices).await;
     }
 
+    /// The key of a take of `kind`.
+    async fn press(&self, kind: TakeKind) {
+        self.send(CoreCommand::HotkeyEdge {
+            pressed: true,
+            at_ms: voltip_core::now_ms(),
+            source: voltip_core::EdgeSource::Cli,
+            purpose: kind,
+            chorded: false,
+            joined: None,
+        })
+        .await;
+    }
+
+    /// Start a dictation and wait until it is being recorded.
+    async fn listen(&mut self) {
+        self.send(CoreCommand::DictationStart).await;
+        self.wait(|e| matches!(e, CoreEvent::Dictation(s) if matches!(s.phase, DictationPhase::Listening { .. })).then_some(())).await;
+    }
+
+    /// End the take that is being recorded: the phase it ends in.
+    async fn finish(&mut self) -> DictationPhase {
+        self.send(CoreCommand::DictationStop).await;
+        self.wait(|e| if let CoreEvent::Dictation(s) = e { s.phase.is_terminal().then(|| s.phase.clone()) } else { None }).await
+    }
+
     /// One take of `kind`; the phase it ends in, and whether the microphone was opened for it.
     async fn take(&mut self, kind: TakeKind) -> (DictationPhase, bool) {
         let mut listened = false;
         if kind == TakeKind::Dictation {
             self.send(CoreCommand::DictationStart).await;
         } else {
-            self.send(CoreCommand::HotkeyEdge {
-                pressed: true,
-                at_ms: voltip_core::now_ms(),
-                source: voltip_core::EdgeSource::Cli,
-                purpose: kind,
-                chorded: false,
-                joined: None,
-            })
-            .await;
+            self.press(kind).await;
         }
         let refused = self
             .wait(|e| {
@@ -277,8 +294,7 @@ impl Node {
             Some(phase) => phase,
             None => {
                 listened = true;
-                self.send(CoreCommand::DictationStop).await;
-                self.wait(|e| if let CoreEvent::Dictation(s) = e { s.phase.is_terminal().then(|| s.phase.clone()) } else { None }).await
+                self.finish().await
             }
         };
         (phase, listened)
@@ -446,6 +462,52 @@ async fn a_take_that_finds_it_closed_is_the_last_to_ask() {
         assert_eq!(world.services.calls(), 2);
         node.stop().await;
     }
+}
+
+/// The built-in recognition's answers name the closing too, and its live preview is answered while the
+/// take is still being recorded: seen in the desktop app with the gateway's switch turned on during a
+/// take, whose entry read 「未配置 AI 服务」 although nobody was asked. The take the closing came during
+/// says that it has closed; it has no words of the service to add, since no request went out. The one
+/// after it was started without the clean-up.
+#[tokio::test]
+async fn regression_a_take_the_closing_came_during_says_that_it_has_closed() {
+    let report = |closed: u8| format!("mode=count; basis=device; day=2026-12-31; reset=4102444800; asr=1/-; refine=1/-; refine-closed={closed}");
+    let world = World::at(EVE - DAY).with(EngineSettings::default());
+    let mut node = world.start().await;
+    let metering = node.metering.lock().clone().expect("the clients are metered");
+
+    node.listen().await;
+    metering.report(&report(1));
+    node.until("a preview's answer said so", |n| n.closing.is_none()).await;
+    let phase = node.finish().await;
+    let DictationPhase::Done { text, refined, refine_failure, refine_error, .. } = phase else { panic!("{phase:?}") };
+    assert_eq!((text.as_str(), refined, refine_failure, refine_error), (FAKE_TRANSCRIPT, false, Some(RefineFailure::Closed), None));
+    let entry = voltip_core::HistoryStore::open(world.path()).recent(1).remove(0);
+    assert_eq!((entry.refine_failure, entry.refine_error), (Some(RefineFailure::Closed), None));
+    assert_eq!(node.dictate().await, raw(RefineFailure::Unconfigured));
+
+    // A translation ends the way one that is told by its own request does.
+    metering.report(&report(0));
+    node.until("it is open again", |n| n.closing.is_some()).await;
+    node.press(TakeKind::Translate).await;
+    node.wait(|e| matches!(e, CoreEvent::Dictation(s) if matches!(s.phase, DictationPhase::Listening { .. })).then_some(())).await;
+    metering.report(&report(1));
+    node.until("it closed again", |n| n.closing.is_none()).await;
+    let phase = node.finish().await;
+    let DictationPhase::Failed { code: FailureCode::Translate, message, .. } = &phase else { panic!("{phase:?}") };
+    assert!(message.contains("请在「AI 与模型」的「润色与问答模型」页添加并设为当前"), "{message}");
+
+    // Closed and open again within one take: it is cleaned up.
+    metering.report(&report(0));
+    node.until("it is open again", |n| n.closing.is_some()).await;
+    node.listen().await;
+    for closed in [1, 0] {
+        metering.report(&report(closed));
+        node.until("the service's word", |n| n.closing.is_none() == (closed == 1)).await;
+    }
+    assert!(matches!(node.finish().await, DictationPhase::Done { refined: true, refine_failure: None, .. }));
+    assert_eq!(world.services.calls(), 1, "asked for that one take alone");
+    node.stop().await;
 }
 
 /// Past the day, a refusal or a server error is how a service that was taken down answers; being

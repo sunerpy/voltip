@@ -155,6 +155,12 @@ impl CleanUp {
         };
         Self { text: text.to_owned(), refine_error: failure.map(|f| reason(f).to_owned()), refine_failure: failure, ..Self::default() }
     }
+
+    /// `text` kept as it is because the built-in clean-up closed before it was asked (docs/dictation.md
+    /// §3.19). No request went out, so there is no explanation of the service's to keep: the kind says it.
+    pub fn closed(text: &str) -> Self {
+        Self { text: text.to_owned(), refine_failure: Some(RefineFailure::Closed), ..Self::default() }
+    }
 }
 
 /// Whether the clean-up was asked to write Chinese the speaker may not have said

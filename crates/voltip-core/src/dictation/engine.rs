@@ -79,7 +79,7 @@ use super::{
 };
 use super::{steps, wav};
 use crate::audio_cache::{KeptAudio, KeptStatus, NewRecording};
-use crate::engines::{ChineseScript, FallbackTarget, InjectMode, LivePlan, LiveSource, LiveSources, ResolvedEngines, SwitchedWindow};
+use crate::engines::{ChineseScript, EngineIssue, FallbackTarget, InjectMode, LivePlan, LiveSource, LiveSources, ResolvedEngines, SwitchedWindow};
 use crate::history::{EditRecord, HistoryEntry, Outcome};
 use crate::home::{HOME_CONVERSATION_KEEP, HOME_DEADLINE, HomeError, HomeFailure, HomeLink, HomeOutcome, HomeRequest, HomeRun};
 use crate::hotkey::Modifier;
@@ -1000,6 +1000,9 @@ struct Take {
     retake: bool,
     /// The clients it runs with instead of the engine's (a 重新识别 on other models, §26.4).
     clients: Option<TakeClients>,
+    /// The built-in clean-up closed while the take was recorded (docs/dictation.md §3.19), so there
+    /// is no refiner any more: the take says that, not that none was set up.
+    refine_closed: bool,
     /// Where the take comes from, for the usage record (docs/dictation.md §27): this device, a
     /// paired phone, a kept recording.
     origin: UsageOrigin,
@@ -1070,6 +1073,7 @@ impl Take {
             kept: None,
             retake: false,
             clients: None,
+            refine_closed: false,
             origin: UsageOrigin::ThisDevice,
             switched_window: SwitchedWindow::default(),
             inject_mode: InjectMode::default(),
@@ -1641,6 +1645,7 @@ impl DictationEngine {
     /// started keeps its output mode.
     pub fn configure(&mut self, engines: &ResolvedEngines) {
         let (transcriber, refiner) = engine_clients(&self.factory, engines, &self.quota, self.metering.as_ref());
+        self.take.refine_closed = engines.refine_issue == Some(EngineIssue::BuiltinRetired) && (self.refiner.is_some() || self.take.refine_closed);
         self.engines = engines.clone();
         self.transcriber = transcriber;
         self.refiner = refiner;
@@ -3318,6 +3323,7 @@ impl DictationEngine {
             refiner,
             refine_provider,
             refine_requested: refine,
+            refine_closed: self.take.refine_closed && self.take.clients.is_none(),
             translate: self.status.kind == TakeKind::Translate,
             hints: self.refine_hints(),
             delivery: self.delivery(),
@@ -5078,6 +5084,8 @@ struct PipelineJob {
     refiner: Option<Arc<dyn Refiner>>,
     refine_provider: Option<ProviderId>,
     refine_requested: bool,
+    /// The refiner is missing because the built-in clean-up closed during the take ([`Take::refine_closed`]).
+    refine_closed: bool,
     /// The clean-up writes the text in the language the user asked for (docs/dictation.md §39.2):
     /// without it there is nothing to insert, what was said never goes out instead.
     translate: bool,
@@ -5390,6 +5398,7 @@ async fn run_pipeline(job: PipelineJob) {
         refiner,
         refine_provider,
         refine_requested,
+        refine_closed,
         translate,
         hints,
         delivery,
@@ -5418,6 +5427,7 @@ async fn run_pipeline(job: PipelineJob) {
             let _ = tx.send(Internal::Stage { session, stage: ProcessingStage::Refining }).await;
             steps::run_refine(refiner.as_ref(), &corrected.text, &hints, script).await
         }
+        (steps::RefinePlan::Skip { failure: Some(RefineFailure::Unconfigured) }, _) if refine_closed => steps::CleanUp::closed(&corrected.text),
         (steps::RefinePlan::Skip { failure }, _) => steps::CleanUp::skipped(&corrected.text, failure),
         (steps::RefinePlan::Run, None) => steps::CleanUp::skipped(&corrected.text, None),
     };

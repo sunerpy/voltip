@@ -18,7 +18,8 @@ function requestFailure(entry: HistoryEntry): RequestFailure | undefined {
 
 /** Under an entry that was to be polished and was not (docs/dictation.md §3.6): one sentence for the
  *  kind of failure and what to do about it, then why, with what the service said (§3.12); an entry
- *  with no AI service set up (§3.19) has no request to explain. Nothing for an entry written before
+ *  with no AI service set up, or whose take the closing of the built-in one came during (§3.19), has
+ *  no request to explain. Nothing for an entry written before
  *  the reason was kept, but a translation always says that it did not come (§39.2). With `onRetry`
  *  it offers 重新润色 (docs/dictation.md §26): the clean-up again, kept as the processed text; with
  *  `setup`, while no service can run it, 配置 AI 服务. */
@@ -39,7 +40,7 @@ export function RefineNote({
   const said =
     entry.kind === "translate"
       ? "translation"
-      : entry.refine_failure === "unconfigured"
+      : entry.refine_failure === "unconfigured" || entry.refine_failure === "closed"
         ? entry.refine_failure
         : request;
   if (said === undefined) return null;

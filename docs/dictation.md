@@ -235,7 +235,7 @@ Kimi（`api.moonshot.cn` / `api.moonshot.ai`）和智谱 GLM（智谱开放平�
 内置润色关闭之后（§3.19）不再向它发请求，下面的提示也就不再出现；原因分类与记录对所有服务商都适用。
 
 - **原因分类**：`voltip_core::RefineFailure { rate_limited, quota, unconfigured, too_long, empty, closed, failed }`（`closed`：内置润色已关闭，§3.19），是 `refine_error` 的类别，`refine_error` 仍保留详细说明。`DictationError::RateLimited { service, detail }` 表示服务暂时拒绝（HTTP 429），由 `voltip_cloud::refine_error` 从 `RefineError::RateLimited` 转换而来（识别的 429 不变，仍为 `Asr`）。`DictationError::Overloaded`（「服务繁忙：…」）表示服务暂时处理不过来（HTTP 503，`RefineError::Overloaded`），类别同为 `rate_limited`。两者都不是额度用完，备用模型列表不会因它们切换（§3.5）。失败码对应 `asr` / `refine`。`steps::run_refine` 按错误给出类别，`RefinePlan::Skip` 携带 `unconfigured` / `too_long`，空结果为 `empty`。
-- **记录**：`DictationPhase::Done.refine_failure`、`HistoryEntry.refine_failure`、本机服务的 `ServeOutcome.refine_failure`（`verbose_json` 的 `voltip` 对象），均可省略；旧记录没有这一项。请求失败时（`rate_limited`、`quota`、`closed`、`failed`），`HistoryEntry.refine_error` 保存客户端报告的原因；没有发出请求（`unconfigured`、`too_long`）和空结果只有类别，不保存；本机服务的答复例外，`unconfigured` 时 `refine_error` 写明原因（§3.19）。
+- **记录**：`DictationPhase::Done.refine_failure`、`HistoryEntry.refine_failure`、本机服务的 `ServeOutcome.refine_failure`（`verbose_json` 的 `voltip` 对象），均可省略；旧记录没有这一项。请求失败时（`rate_limited`、`quota`、`closed`、`failed`），`HistoryEntry.refine_error` 保存客户端报告的原因；没有发出请求（`unconfigured`、`too_long`，以及录音过程中就得知关闭的 `closed`）和空结果只有类别，不保存；本机服务的答复例外，`unconfigured` 时 `refine_error` 写明原因（§3.19）。
 - **提示**（`runtime/notice.rs`，`UiState.refine_notice: Option<RefineNotice { failure, at_ms }>`，事件 `refine_notice { notice }`）：
   - 出现：一次听写结束为 `Done`，`refine_failure` 为 `rate_limited` 或 `quota`，且润色服务商是内置服务。同一类别再次出现时不重复发事件。
   - 消失：之后有一次听写润色成功；润色服务商改为内置服务以外的服务商；用户关闭（命令 `refine_notice_close`，两个壳都注册）。关闭后 `REFINE_NOTICE_SNOOZE_MS = 24 h` 内不再出现，这一记录只在内存里，重启后可能再次出现。
@@ -610,7 +610,7 @@ Kimi（`api.moonshot.cn` / `api.moonshot.ai`）和智谱 GLM（智谱开放平�
 - 断网、超时、429 和额度用完说明不了服务是否还在，任何时候都不算。
 - 结论记在这台设备的 `<数据目录>/builtin-refine-closed.json`（`ClosedRecord`：时间，以及是否只凭失败得出，后者为假时不写出；不是设置，不进备份，不同步），7 天内有效，离线启动时也知道。之后每次得到同样的说明都会续期（写文件每小时至多一次）；到期后再向服务请求一次。时间比现在早或晚超过 7 天都不算，设备时钟曾经不准也不会一直停用。
 - 从记下的那一刻起，核心生效的内置服务是 `BuiltIn::without_refine()`，引擎、提示、用量都按构建不带内置润色处理，不另写一套；重新开放时恢复原来的状态。两个方向都不改写用户选择的服务和开关。关闭时「内置服务繁忙」的提示（§3.6）随之撤掉；重新开放时清除 `Settings.refine_retired_seen`，之后再次关闭会重新提示。只带内置识别的构建不理会识别服务说的开放与关闭。
-- 遇到关闭的那次听写写入识别原文，`refine_failure` 为 `closed`（「内置 AI 润色已关闭」），不写成请求失败；之后的听写不再向它请求。翻译、提问和语音编辑按没有 AI 服务处理。备用模型列表里的内置润色关闭时直接换下一个。同步给其他设备时 `closed` 以 `unconfigured` 发送，旧版本能读（`sync/wire.rs`）。
+- 遇到关闭的那次听写写入识别原文，`refine_failure` 为 `closed`（「内置 AI 润色已关闭」），不写成请求失败；之后的听写不再向它请求。录音还没结束就已得知关闭时（内置识别的实时预览在录音过程中就会得到带 `refine-closed=1` 的答复）也是 `closed`（`Take::refine_closed`）：这一次没有发出请求，所以没有 `refine_error`，历史详情只写这一句和「配置 AI 服务」。关闭之后才开始的听写是 `unconfigured`。翻译、提问和语音编辑按没有 AI 服务处理。备用模型列表里的内置润色关闭时直接换下一个。同步给其他设备时 `closed` 以 `unconfigured` 发送，旧版本能读（`sync/wire.rs`）。
 
 **提醒**：`UiState.refine_closing: Option<RefineClosing { closes_on, due, reminder }>`（没有时不上 wire），事件 `refine_closing { closing }`。有内置润色就有它，页面据此在内置润色旁标出日期；`reminder` 是 `dialog`、`card` 或没有，只给所选 AI 服务是内置服务的人，使用自己的服务时始终没有。手机只用它整理听写：开关关着、也没有启用的场景单独开启润色时没有提醒。电脑上翻译、提问和语音编辑也用它，开关关着时照常提醒。
 
