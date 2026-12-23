@@ -830,12 +830,16 @@ describe("Onboarding wizard", () => {
       refine_enabled: true,
       providers: { groq: { llm_model: "openai/gpt-oss-120b" } },
     });
-    // Off, it is only filled in, and a polish that was on stops.
+    // Off, it is only filled in: what polishes goes on, and stops with its own switch.
     const on = { ...current, refine_enabled: true };
     expect(await save("local", {}, { ...groq, on: false }, on)).toEqual({
-      ...current,
+      ...on,
       asr_provider: "local",
       providers: { groq: { llm_model: "openai/gpt-oss-120b" } },
+    });
+    expect(await save("local", {}, { ...builtin, on: false }, on)).toEqual({
+      ...current,
+      asr_provider: "local",
     });
     // A build without the built-in service starts on this device's own recognition.
     const bare = new MockBackend({ builtIn: {} }).peek().engines;
@@ -1033,6 +1037,73 @@ describe("Onboarding wizard", () => {
       expect(await screen.findByTestId("trial-note")).toBeInTheDocument();
       expect(backend.peek().engines).toMatchObject({ llm_provider: "groq", refine_ready: true });
       expect(backend.peek().refine_closing?.reminder).toBeUndefined();
+    });
+
+    // The recommended card filled in and saved turned the polish off, with nothing in its place.
+    it("regression: a key of one's own that is only filled in leaves the built-in polish running", async () => {
+      const { user, backend } = await step3(
+        mockOptionsFromQuery(new URLSearchParams("refine=announced")),
+      );
+      await user.click(option(/填写自己的 Groq 密钥/));
+      await user.type(part().getByLabelText("API 密钥"), "gsk_guide");
+      expect(part().getByRole("switch")).not.toBeChecked();
+      expect(part().getByTestId("onboarding-polish-target")).toHaveTextContent(
+        "现在未开启，只保存设置，仍由内置服务润色。",
+      );
+      expect(
+        within(screen.getByTestId("onboarding-flow")).getByText("AI 润色").closest("li"),
+      ).toHaveTextContent("内置服务");
+      await user.click(next());
+      expect(await screen.findByTestId("trial-note")).toBeInTheDocument();
+      expect(backend.peek().settings.engines).toMatchObject({
+        llm_provider: "builtin",
+        refine_enabled: true,
+      });
+      // The home page's card then hands the polish over, and it stays on.
+      await user.click(screen.getByRole("button", { name: "稍后设置" }));
+      await user.click(await screen.findByRole("button", { name: "使用已配置的 Groq" }));
+      await waitFor(() => {
+        expect(backend.peek().settings.engines).toMatchObject({
+          llm_provider: "groq",
+          refine_enabled: true,
+        });
+      });
+      expect(screen.queryByTestId("refine-retired")).toBeNull();
+    });
+
+    it("names the service that is filled in once another one than Groq is picked", async () => {
+      const { user } = await step3(mockOptionsFromQuery(new URLSearchParams("refine=announced")));
+      await user.click(option(/填写自己的 Groq 密钥/));
+      await user.selectOptions(part().getByLabelText("服务商"), "deepseek");
+      expect(option(/使用自己的 AI 服务/)).toBeChecked();
+      expect(
+        within(part().getByTestId("onboarding-polish-options")).queryByText(/Groq/),
+      ).toBeNull();
+    });
+
+    // Somebody whose own DeepSeek polished was told to enter a Groq key; the built-in card and back
+    // left an empty form of Groq's, and DeepSeek picked again was saved switched off.
+    it("regression: with a service of one's own the guide says nothing of the closing, and going back to it keeps it on", async () => {
+      const { user, backend } = await step3(
+        mockOptionsFromQuery(new URLSearchParams("refine=announced&keys=deepseek&llm=deepseek")),
+      );
+      expect(part().queryByTestId("onboarding-polish-options")).toBeNull();
+      expect(part().queryByTestId("closing-tag")).toBeNull();
+      expect(part().getByLabelText("服务商")).toHaveValue("deepseek");
+      expect(part().getByRole("switch")).toBeChecked();
+      // The built-in one is a line of the list, with its day.
+      await user.selectOptions(part().getByLabelText("服务商"), "builtin");
+      expect(part().getByTestId("closing-tag")).toHaveTextContent("1 月 1 日关闭");
+      expect(part().getByRole("switch")).not.toBeChecked();
+      await user.selectOptions(part().getByLabelText("服务商"), "deepseek");
+      expect(part().getByRole("switch")).toBeChecked();
+      await user.click(next());
+      expect(await screen.findByTestId("trial-note")).toBeInTheDocument();
+      expect(backend.peek().settings.engines).toMatchObject({
+        llm_provider: "deepseek",
+        refine_enabled: true,
+      });
+      expect(backend.peek().settings.refine_reminder ?? "unseen").toBe("unseen");
     });
 
     it("skipping the polish says nothing of the day, and leaves the dialog to come", async () => {

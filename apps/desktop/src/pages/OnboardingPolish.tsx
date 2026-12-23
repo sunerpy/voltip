@@ -82,6 +82,20 @@ function draftOf(settings: EngineSettings, provider: ProviderId | undefined): Pr
   return provider === undefined ? EMPTY : providerDraft(settings, provider, "llm");
 }
 
+/** Who goes on polishing when step 3 is saved as it stands: the service that runs, while another one
+ *  is only filled in. */
+export function polisherKept(
+  polish: PolishDraft,
+  picked: RecognitionPick,
+  engines: EngineStatus,
+  settings: EngineSettings,
+): ProviderId | undefined {
+  const running = initialPolish(settings, engines);
+  return !polish.on && running.on && running.provider !== polishProvider(polish, picked, engines)
+    ? running.provider
+    : undefined;
+}
+
 /** The service the form shows: the one picked, else the recognition's own vendor when it polishes
  *  too (its key is there already), else Groq. Shown, not used: nothing goes to it before the
  *  switch is turned on. */
@@ -134,8 +148,8 @@ export function polishProblem(
 
 /** The AI polish part of step 3: skipped until 配置 AI 润色 is chosen, then the service with its
  *  model and key, and a switch that names where the text would go. While the closing of the built-in
- *  service is known, a service of the user's own stands first and the built-in one, with the day it
- *  closes, second; the built-in one is still what a new install starts with. */
+ *  service is known, whoever is set to it sees a service of their own first and the built-in one, with
+ *  the day it closes, second; the built-in one is still what a new install starts with. */
 export function OnboardingPolish({
   polish,
   picked,
@@ -155,7 +169,21 @@ export function OnboardingPolish({
   // The app may bring no service of its own for the text: then the user's key is what it takes, for a
   // translation and a question too.
   const own = providerStatus(engines, "builtin")?.llm === undefined;
-  const closes = !own && closing !== undefined;
+  const closes = !own && closing !== undefined && state.engines.llm_provider === "builtin";
+  const choose = (provider: ProviderId) => {
+    // Another service starts switched off: turning it on names where the text goes. Back on the one
+    // that runs, it is as it was.
+    onPolish(
+      provider === running.provider && running.on
+        ? running
+        : {
+            ...polish,
+            provider,
+            service: providerDraft(settings.engines, provider, "llm"),
+            on: false,
+          },
+    );
+  };
   // Whoever read the day here needs no dialog to say it again; the home page's card stays.
   const told = closes && polish.choice === "setup" && closing.reminder === "dialog";
   useEffect(() => {
@@ -189,31 +217,14 @@ export function OnboardingPolish({
       </p>
       {polish.choice === "setup" && id !== undefined && (
         <>
-          {closes && (
-            <OwnOrBuiltin
-              builtin={id === "builtin"}
-              onChoose={(provider) => {
-                // Another service starts switched off, as in the list; back on the one that runs, as
-                // it was.
-                onPolish(
-                  provider === running.provider && running.on
-                    ? running
-                    : {
-                        ...polish,
-                        provider,
-                        service: providerDraft(settings.engines, provider, "llm"),
-                        on: false,
-                      },
-                );
-              }}
-            />
-          )}
+          {closes && <OwnOrBuiltin shown={id} onChoose={choose} />}
           <PolishService
             id={id}
             polish={polish}
             picked={picked}
             chosenAbove={closes}
             onPolish={onPolish}
+            onChoose={choose}
           />
         </>
       )}
@@ -223,20 +234,23 @@ export function OnboardingPolish({
 
 /** A service of the user's own, recommended, or the built-in one until it closes. */
 function OwnOrBuiltin({
-  builtin,
+  shown,
   onChoose,
 }: {
-  builtin: boolean;
+  /** The service the form below is for. */
+  shown: ProviderId;
   onChoose: (provider: ProviderId) => void;
 }) {
   const { t } = useI18n();
+  const builtin = shown === "builtin";
+  const groq = builtin || shown === "groq";
   const options = [
     {
       id: "groq" as const,
       selected: !builtin,
-      title: t("onboarding.polish.ownKey"),
+      title: t(groq ? "onboarding.polish.ownKey" : "onboarding.polish.ownOther"),
       badge: <Badge tone="ok">{t("onboarding.engine.recommended")}</Badge>,
-      note: t("onboarding.polish.ownKeyHelp"),
+      note: t(groq ? "onboarding.polish.ownKeyHelp" : "onboarding.polish.ownOtherHelp"),
     },
     {
       id: "builtin" as const,
@@ -278,6 +292,7 @@ function PolishService({
   picked,
   chosenAbove,
   onPolish,
+  onChoose,
 }: {
   id: ProviderId;
   polish: PolishDraft;
@@ -285,6 +300,7 @@ function PolishService({
   /** The built-in service is one of the cards above, not one of the list here. */
   chosenAbove: boolean;
   onPolish: (polish: PolishDraft) => void;
+  onChoose: (provider: ProviderId) => void;
 }) {
   const { t } = useI18n();
   const state = useUiState();
@@ -303,6 +319,7 @@ function PolishService({
   const target = provider.on_device
     ? undefined
     : (serviceTarget(id, endpointHost(url ?? "") ?? "", t) ?? t(`engines.provider.${id}`));
+  const kept = polisherKept(polish, picked, engines, settings.engines);
   const keyNote = sharesKey(id, picked)
     ? t("onboarding.polish.keyFromRecognition")
     : service.key.set
@@ -316,15 +333,7 @@ function PolishService({
             label={t("onboarding.engine.providerLabel")}
             size="sm"
             value={id}
-            onChange={(next) => {
-              // Another service starts switched off: turning it on names where the text goes.
-              onPolish({
-                ...polish,
-                provider: next,
-                service: providerDraft(settings.engines, next, "llm"),
-                on: false,
-              });
-            }}
+            onChange={onChoose}
             options={providersFor(engines, "llm")
               .filter((p) => !(chosenAbove && p.id === "builtin"))
               .map((p) => ({ value: p.id, label: t(`engines.provider.${p.id}`) }))}
@@ -362,6 +371,7 @@ function PolishService({
           )}
         </div>
       )}
+      {!chosenAbove && <ClosingTag provider={id} />}
       {service.default_base_url === undefined && id !== "builtin" && (
         <Input
           label={t("onboarding.engine.baseUrl")}
@@ -412,7 +422,12 @@ function PolishService({
             {target === undefined
               ? t("onboarding.polish.staysLocal")
               : t("onboarding.polish.sendsTo", { target })}
-            {!polish.on && ` ${t("onboarding.polish.offNote")}`}
+            {!polish.on &&
+              ` ${
+                kept === undefined
+                  ? t("onboarding.polish.offNote")
+                  : t("onboarding.polish.offKeeps", { provider: t(`engines.provider.${kept}`) })
+              }`}
           </div>
         </div>
         <Toggle

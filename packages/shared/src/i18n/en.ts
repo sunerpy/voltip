@@ -3086,6 +3086,8 @@ export const en: Messages = {
       setup: "Set up AI polish",
       ownKey: "Enter your own Groq key",
       ownKeyHelp: "The free quota is usually enough for everyday use; other providers work too.",
+      ownOther: "Use your own AI service",
+      ownOtherHelp: "Choose the provider and the model below.",
       builtinHelp:
         "Nothing to set up, ready to use now. Once it closes, you need an AI service of your own.",
       keeps: "Keeps the current setting: polished by {provider}.",
@@ -3095,6 +3097,7 @@ export const en: Messages = {
       staysLocal:
         "Once on, a service on this computer polishes the text; it never leaves this device.",
       offNote: "It is off now: only the settings are saved, no text is sent.",
+      offKeeps: "It is off now: only the settings are saved. Still polished by {provider}.",
       problem: "AI polish: {issue}",
     },
     trial: {

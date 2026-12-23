@@ -39,6 +39,7 @@ import {
   initialPolish,
   polishProvider,
   polishService,
+  polisherKept,
 } from "./OnboardingPolish";
 import { providerDraft, providersFor } from "./settings/engines/helpers";
 import { ModelCard } from "./settings/engines/LocalModels";
@@ -110,7 +111,8 @@ export type StepResult =
 /** Writes step 3 (docs/dictation.md §3.19): the recognition's key and settings, then the AI polish
  *  if it was set up. The recognition's choice never decides who polishes: a service gets the text
  *  of the takes only with its own switch on, and one that was only filled in is saved without
- *  becoming the one in use. Skipped, nothing of the polish is touched. */
+ *  becoming the one in use, while the one that is goes on. Skipped, nothing of the polish is
+ *  touched. */
 export async function saveEngineStep(
   backend: SaveBackend,
   {
@@ -134,14 +136,18 @@ export async function saveEngineStep(
       ? await saveProvider(backend, { provider: asr, kind: "asr", draft, mode: "use" })
       : await switchProvider(backend, "asr", asr);
   if (!recognition.ok) return { ok: false, part: "asr", provider: asr, result: recognition };
-  const llm = polishProvider(polish, recognitionPick(choice, draft), engines);
+  const picked = recognitionPick(choice, draft);
+  const llm = polishProvider(polish, picked, engines);
   if (polish.choice === "skip" || llm === undefined) return { ok: true };
   const service = polishService(polish, llm, settings);
   const failed = (result: SaveResult): StepResult =>
     result.ok ? { ok: true } : { ok: false, part: "llm", provider: llm, result };
   if (!polish.on) {
-    const off = await setPolishEnabled(backend, false);
-    if (!off.ok || llm === "builtin") return failed(off);
+    if (polisherKept(polish, picked, engines, settings) === undefined) {
+      const off = await setPolishEnabled(backend, false);
+      if (!off.ok) return failed(off);
+    }
+    if (llm === "builtin") return { ok: true };
     return failed(
       await saveProvider(backend, {
         provider: llm,
@@ -221,11 +227,12 @@ export function EngineStage({
     id === "local" || providerStatus(engines, id)?.on_device === true;
   const vendor = choice === "provider" ? draft.provider : choice;
   const running = initialPolish(settings.engines, engines);
+  const picked = recognitionPick(choice, draft);
   const polisher =
     polish.choice === "setup"
       ? polish.on
-        ? polishProvider(polish, recognitionPick(choice, draft), engines)
-        : undefined
+        ? polishProvider(polish, picked, engines)
+        : polisherKept(polish, picked, engines, settings.engines)
       : running.on
         ? running.provider
         : undefined;

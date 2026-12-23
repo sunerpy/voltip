@@ -3090,6 +3090,9 @@ export const zhTW: Messages = {
        *  and the built-in one, still there to try, second. */
       ownKey: "填寫自己的 Groq 金鑰",
       ownKeyHelp: "免費額度通常足夠日常使用，也可以改用其他服務商。",
+      /** The same card once another provider than Groq is picked under it. */
+      ownOther: "使用自己的 AI 服務",
+      ownOtherHelp: "在下方選擇服務商和模型。",
       builtinHelp: "無需設定，現在就可以使用。關閉後需要改用自己的 AI 服務。",
       keeps: "維持現在的設定：由{provider}潤飾。",
       keyFromRecognition: "使用上面為語音辨識填寫的金鑰",
@@ -3097,6 +3100,8 @@ export const zhTW: Messages = {
       sendsTo: "開啟後，每次聽寫的文字會傳送到{target}整理。",
       staysLocal: "開啟後由這台電腦上的服務整理，文字不離開本機。",
       offNote: "目前未開啟，只儲存設定，不傳送文字。",
+      /** Off, while another service polishes. */
+      offKeeps: "目前未開啟，只儲存設定，仍由{provider}潤飾。",
       problem: "AI 潤飾：{issue}",
     },
     trial: {

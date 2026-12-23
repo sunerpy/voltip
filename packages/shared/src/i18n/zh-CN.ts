@@ -3122,6 +3122,9 @@ export const zhCN = {
        *  and the built-in one, still there to try, second. */
       ownKey: "填写自己的 Groq 密钥",
       ownKeyHelp: "免费额度通常足够日常使用，也可以改用其他服务商。",
+      /** The same card once another provider than Groq is picked under it. */
+      ownOther: "使用自己的 AI 服务",
+      ownOtherHelp: "在下方选择服务商和模型。",
       builtinHelp: "无需配置，现在就可以使用。关闭后需要改用自己的 AI 服务。",
       keeps: "保持现在的设置：由{provider}润色。",
       keyFromRecognition: "使用上面为语音识别填写的密钥",
@@ -3129,6 +3132,8 @@ export const zhCN = {
       sendsTo: "开启后，每次听写的文字会发送到{target}整理。",
       staysLocal: "开启后由这台电脑上的服务整理，文字不离开本机。",
       offNote: "现在未开启，只保存设置，不发送文字。",
+      /** Off, while another service polishes. */
+      offKeeps: "现在未开启，只保存设置，仍由{provider}润色。",
       problem: "AI 润色：{issue}",
     },
     trial: {
