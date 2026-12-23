@@ -12,7 +12,9 @@ Voltip 的程序 `voltip-desktop`（Windows 上为 `voltip-desktop.exe`）接受
 
 | 选项 | 作用 |
 | --- | --- |
-| `--toggle` | 开始听写，或结束听写并插入文字 |
+| `--toggle` | 开始听写，或结束听写并写入文字 |
+| `--translate-toggle` | 开始或结束一次[翻译](/zh/dictation/shortcuts#三种说话方式) |
+| `--ask-toggle` | 开始或结束一次[提问](/zh/dictation/shortcuts#三种说话方式)，也可以就选中的文字提问 |
 | `--edit-toggle` | 开始或结束一次对选中文字的[语音编辑](/zh/dictation/voice-edit) |
 | `--cancel` | 取消当前的录音或结果 |
 | `--start-hidden` | 启动时不显示主窗口，只保留托盘和快捷键 |
@@ -20,7 +22,7 @@ Voltip 的程序 `voltip-desktop`（Windows 上为 `voltip-desktop.exe`）接受
 | `--copy-last` | 把最近一次结果放到剪贴板，与托盘菜单中的「复制上一条结果」相同 |
 | `--home-toggle` | 开始一条[智能家居指令](/zh/dictation/smart-home)，或结束录音并把指令交给 Home Assistant <StatusTag status="building" /> |
 
-在 Linux 的 Wayland 会话中，请为 `--toggle`、`--edit-toggle`、`--cancel`、`--copy-last` 和 `--home-toggle` 绑定系统快捷键，见[快捷键与录音方式](/zh/dictation/shortcuts#linux-与-wayland)。
+在 Linux 的 Wayland 会话中，请为 `--toggle`、`--translate-toggle`、`--ask-toggle`、`--edit-toggle`、`--cancel`、`--copy-last` 和 `--home-toggle` 绑定系统快捷键，见[快捷键与录音方式](/zh/dictation/shortcuts#linux-与-wayland)。
 
 ## 不打开窗口
 
@@ -80,7 +82,7 @@ voltip-desktop --transcribe-file talk.mp4 --srt talk.srt
 | `--refine on\|off` | 每个 `voltip` 请求是否进行 AI 润色。默认使用设置或场景中的选择 |
 | `--language <代码>` | 每个请求使用的识别语言（`zh`、`en` 等；`auto` 表示由模型判断） |
 | `--script simplified\|traditional\|as_is` | 中文字形 |
-| `--asr <服务商>`、`--llm <服务商>` | 改用其他识别或 AI 润色服务商，例如 `groq` 或 `aliyun`。`builtin` 和 `local` 只能用于识别 |
+| `--asr <服务商>`、`--llm <服务商>` | 改用其他识别或 AI 润色服务商，例如 `groq` 或 `aliyun`。`local` 只能用于识别；`builtin` 可以用于润色到 [2027 年 1 月 1 日](/zh/recognition/cloud#内置-ai-润色将于-2027-年-1-月-1-日关闭) |
 | `--local-model <id>`、`--device`、`--gpu`、`--threads` | 用本地模型识别，含义与 `--transcribe-file` 相同，但不能用 `medasr`：它的使用条款不允许把它提供给其他程序 |
 | `--max-minutes <1–120>` | 每个请求的音频最长时长（分钟）。默认为 120 |
 | `--concurrency <1–8>` | 同时处理的请求数。默认为 2 |

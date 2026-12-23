@@ -13,6 +13,8 @@ These options are passed to the Voltip that is already running. Without a runnin
 | Option | Effect |
 | --- | --- |
 | `--toggle` | Starts dictation, or stops it and inserts the text |
+| `--translate-toggle` | Starts a dictation that is [translated](/dictation/shortcuts#three-ways-to-speak), or finishes it |
+| `--ask-toggle` | Starts a [question](/dictation/shortcuts#three-ways-to-speak), also about the selected text, or finishes it |
 | `--edit-toggle` | Starts a [voice edit](/dictation/voice-edit) of the selected text, or finishes it |
 | `--cancel` | Cancels the current recording or result |
 | `--start-hidden` | Starts without showing the main window, with the tray and the shortcut only |
@@ -20,7 +22,7 @@ These options are passed to the Voltip that is already running. Without a runnin
 | `--copy-last` | Puts the latest result on the clipboard, as **Copy Last Result** in the tray menu does |
 | `--home-toggle` | Starts a [smart home command](/dictation/smart-home), or ends it and sends it to Home Assistant <StatusTag status="building" /> |
 
-On Linux with Wayland, bind system shortcuts to `--toggle`, `--edit-toggle`, `--cancel`, `--copy-last` and `--home-toggle`; see [Shortcuts and recording modes](/dictation/shortcuts#linux-with-wayland).
+On Linux with Wayland, bind system shortcuts to `--toggle`, `--translate-toggle`, `--ask-toggle`, `--edit-toggle`, `--cancel`, `--copy-last` and `--home-toggle`; see [Shortcuts and recording modes](/dictation/shortcuts#linux-with-wayland).
 
 ## Without a window
 
@@ -80,7 +82,7 @@ On Windows the program is built as a desktop app, so PowerShell does not show it
 | `--refine on\|off` | AI polish for every `voltip` request. Default: the settings, or the scene's |
 | `--language <code>` | The recognition language of every request (`zh`, `en`, …; `auto` leaves it to the model) |
 | `--script simplified\|traditional\|as_is` | The Chinese script |
-| `--asr <provider>`, `--llm <provider>` | Another recognition or AI polish provider, for example `groq` or `aliyun`. `builtin` and `local` are for recognition only |
+| `--asr <provider>`, `--llm <provider>` | Another recognition or AI polish provider, for example `groq` or `aliyun`. `local` is for recognition only; `builtin` polishes until [January 1, 2027](/recognition/cloud#built-in-ai-polish-closes-on-january-1-2027) |
 | `--local-model <id>`, `--device`, `--gpu`, `--threads` | Recognition with a local model, as with `--transcribe-file`, except `medasr`: its terms do not allow serving it to other programs |
 | `--max-minutes <1–120>` | The longest audio of one request. Default: 120 |
 | `--concurrency <1–8>` | Requests processed at a time. Default: 2 |

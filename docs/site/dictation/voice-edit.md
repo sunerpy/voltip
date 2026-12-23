@@ -4,7 +4,7 @@ description: Rewrite selected text by voice in any app with Ctrl+Alt+E, what it 
 
 # Voice edit
 
-Voice edit rewrites text you have selected. Select a passage in any app, hold <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>E</kbd>, say what to change, and release; with **Press to start, again to stop**, press it once before and once after (see [Recording modes](/dictation/shortcuts#recording-modes)). Short edits normally replace the selection. Longer edits go to the clipboard.
+Voice edit rewrites text you have selected. Select a passage in any app, press <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>E</kbd>, say what to change, and press it again; with **Hold to talk**, hold it while you speak and then release (see [Recording modes](/dictation/shortcuts#recording-modes)). Voice edit always changes the selection; to ask a question about it, use [Ask](/dictation/shortcuts#three-ways-to-speak). Short edits normally replace the selection. Longer edits go to the clipboard.
 
 Instructions can be anything you would ask an editor, for example:
 
@@ -17,16 +17,14 @@ The overlay shows **Edit** while you speak, and if history is on, your computer 
 
 ## What it needs
 
-- **An AI service of your own.** Voice edit uses the same service as [AI polish](/recognition/polish#services), and works even when the AI polish switch is off. If you have none yet, see [Free AI polish with Groq](/recognition/groq). Until one is set up, voice edit does not start: Voltip says that an AI service is needed, the microphone stays closed and the selection stays as it is.
+- **An AI service.** Voice edit uses the same service as [AI polish](/recognition/polish#services), and works even when the AI polish switch is off. The built-in one can be used [until January 1, 2027](/recognition/cloud#built-in-ai-polish-closes-on-january-1-2027); after that, voice edit needs a service of your own, for example [a free Groq key](/recognition/groq). Without an AI service, voice edit does not start: the overlay says **Voice edit needs an AI service** and offers **Set up**, the microphone stays closed and the selection stays as it is.
 - **Selected text.** Without a selection, Voltip does not request a rewrite. For long selections, see [Editing longer text](#editing-longer-text).
 
 To change the shortcut, or turn it off, open **Settings → Speaking → Keys → More options**. On Linux with Wayland, bind a system shortcut to `voltip-desktop --edit-toggle`.
 
 ## Editing longer text
 
-<StatusTag status="building" />
-
-Voltip sends the entire selection and instruction together. The model’s context window and [maximum output](/recognition/polish#advanced-model-settings) still apply. An empty or incomplete answer or a failed request leaves the selection untouched.
+The built-in service edits up to 2,000 characters; a longer selection is left as it is. Your own AI service can edit longer ones: Voltip sends the entire selection and instruction together, and the model’s context window and [maximum output](/recognition/polish#advanced-model-settings) still apply. An empty or incomplete answer or a failed request leaves the selection untouched.
 
 If the selection exceeds 2,000 characters or the rewrite takes more than 30 seconds after recording stops, Voltip copies the result to the clipboard. Check the selection before pasting it yourself. Avoid moving the cursor or changing the selection in the same window while you wait.
 

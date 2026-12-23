@@ -10,14 +10,14 @@ Use this page to keep Voltip up to date, to find the files it keeps on your comp
 
 Voltip updates from inside the app. Under **Settings → About and updates**:
 
-- **Check for updates** looks for a new release once, when you press it.
-- **Automatic updates**, off by default, checks for updates 10 seconds after Voltip starts and every 4 hours while it runs, and downloads a new version in the background. When the download is done, the title bar shows **Restart to update**: click it to restart Voltip and finish the update. Otherwise the new version is installed the next time you start Voltip. The checks while Voltip runs only download; they never restart it on their own. Version 0.1.7 and earlier check only at start-up.
+- **Check for updates** looks for a new release once, when you press it. When there is one, the sidebar shows **Update to** and its version: click it to read what is new, then choose **Update now** or **Download in the background**.
+- **Automatic updates**, off by default, checks for updates 10 seconds after Voltip starts and every 4 hours while it runs, and downloads a new version in the background. When the download is done, the sidebar shows **Restart to update**: click it to restart Voltip and finish the update. Otherwise the new version is installed the next time you start Voltip. The checks while Voltip runs only download; they never restart it on their own. Version 0.1.7 and earlier check only at start-up.
 
 With automatic updates off, Voltip contacts the update server only when you press **Check for updates**. On Windows and macOS the tray menu has the same command.
 
 On Windows the new version installs in the background without showing the installer, and Voltip opens again when it is done, including when you update from 0.1.6 or earlier. On macOS and Linux the app is replaced in place and restarts.
 
-Before an update installs, Voltip makes an automatic backup of the history, the dictionary, the rules, the scenes and the AI presets; see [Automatic backups](/dictation/history#automatic-backups).
+Before an update installs, Voltip makes an automatic backup of the history, the dictionary, the rules, the scenes and the polish presets; see [Automatic backups](/dictation/history#automatic-backups).
 
 On a Mac, updating from 0.0.6 or earlier asks for the permissions once more; see [Install](/guide/install#macos). From version 0.0.7 every release is signed with the same certificate so that later updates keep the microphone and Accessibility permissions. The first such update, from 0.0.7 to 0.0.8, has not been checked on a real Mac yet.
 

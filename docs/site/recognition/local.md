@@ -4,7 +4,7 @@ description: The speech models that run on your computer, how to download them, 
 
 # Local recognition
 
-With a local model, your recordings are recognised on your computer and no audio leaves it. Open **Models and services** in the sidebar, choose **This computer** on the **Speech models** page, and download a model. Once it is downloaded, you can also switch to it from the speech model name on the home page or under the page title.
+With a local model, your recordings are recognised on your computer and no audio leaves it. Open **AI and models** in the sidebar, choose **This computer** on the **Speech models** page, and download a model. Once it is downloaded, you can also switch to it under **Speech** in the **In use** card on the home page, or from the speech model name under the title of the other pages.
 
 <ScreenFigure src="/screens/local-en-light.webp" width="1440" height="900"
   alt="The This computer settings on the Speech models page: where the models are saved at the top, then the model in use, Balanced, and the ones to download: Accurate, Light, Light · Chinese and Medical dictation."
@@ -21,7 +21,7 @@ With a local model, your recordings are recognised on your computer and no audio
 | Medical dictation (MedASR) | 128 MB | English | GPU or CPU | Google's model for medical dictation. Recognises whole recordings only; needs your agreement to Google's terms before the download, see [Medical dictation](#medical-dictation) |
 | Live preview | 169 MB | Chinese and English | CPU | Shows the words while you speak (**Local model preview**, see [Live text while you speak](/dictation/shortcuts#live-text-while-you-speak)). With the built-in service or a realtime model it only shows the words, and only while **Provider's live text** is off; while a fallback model that only recognises whole recordings stands in for a realtime model whose quota is used up, or any fallback model for the built-in service whose quota is used up, it shows its words with that switch on too, and dictation runs as **All at once**. With another provider or local recognition it only shows the words in **All at once**, while in **While you speak** and **Type as you speak** its sentences are the text, and the history names this model as the transcription model |
 
-**Language** under **Settings → Speaking** is passed to the models and services that accept one. Qwen3-ASR always detects the language itself; MedASR only recognises English.
+**Language** under **Settings → Speaking → Language and text** is passed to the models and services that accept one. Qwen3-ASR always detects the language itself; MedASR only recognises English.
 
 When **Silence trimming** is on, a 1.8 MB silence detection model is downloaded with the first local model.
 
@@ -112,15 +112,15 @@ On x86 computers, Qwen3-ASR and MedASR need a processor with AVX2: Intel process
 
 The fallback list on the Speech models page can include downloaded local models (see [Also switch when a service fails](/recognition/cloud#also-switch-when-a-service-fails)). While the selected model is a local model:
 
-- With **When a model's quota runs out** and **Also switch when a service fails** on, a recording whose graphics card, memory or model fails, and fails again on the processor, is recognised by the next local model in the list.
+- With **Use other models when the quota runs out** and **Also switch when a service fails** on, a recording whose graphics card, memory or model fails, and fails again on the processor, is recognised by the next local model in the list.
 - The online providers in the list are not used: a failure of local recognition never uploads the recording. With only online providers in the list, the dictation reports the failure as before.
-- Local models have no quota, so with only **When a model's quota runs out** on, nothing switches.
+- Local models have no quota, so with only **Use other models when the quota runs out** on, nothing switches.
 
 While the selected model is an online provider, a local model in the list can also take over when the quota runs out or the service fails.
 
 ## Chinese script
 
-Some models write Traditional characters for Chinese speech. Under **Settings → Speaking → Chinese script**, choose **Simplified** (default), **Traditional** or **As recognised**. The conversion happens right after recognition, before the dictionary corrections.
+Some models write Traditional characters for Chinese speech. Under **Settings → Speaking → Language and text**, set **Chinese script** to **Simplified** (default), **Traditional** or **As recognised**. The conversion happens right after recognition, before the dictionary corrections.
 
 ## From the command line
 

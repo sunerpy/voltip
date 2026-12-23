@@ -8,7 +8,7 @@ description: Control your smart home by voice through your own Home Assistant wi
 
 This page explains how to control your smart home by voice through your own Home Assistant: what it needs, how to set it up, what happens to a command, and what is sent where. The feature is in development and is not in a released version yet.
 
-Hold the smart home shortcut, say a command such as “Turn on the living room light” or “What's the temperature in the living room?”, and release. Voltip recognises what you said and hands the text to your Home Assistant, which carries it out, and the overlay shows its answer. Nothing is typed into the app in front, and the command is not kept in the history.
+Press the smart home shortcut, say a command such as “Turn on the living room light” or “What's the temperature in the living room?”, and press it again. Voltip recognises what you said and hands the text to your Home Assistant, which carries it out, and the overlay shows its answer. Nothing is typed into the app in front, and the command is not kept in the history.
 
 ## What it needs
 
@@ -24,7 +24,7 @@ Hold the smart home shortcut, say a command such as “Turn on the living room l
 3. The **Voice assistant pipeline ID** is optional. Left empty, Home Assistant's preferred voice assistant handles the commands. Enter the pipeline's ID here, not the voice assistant's name.
 4. Paste the **Long-lived access token**. It is stored only in the system keychain, and the page never shows a saved token; **Clear token** removes it.
 5. Click **Save**, then **Test connection**. It shows Home Assistant's version and how long the answer took, or why it could not connect. It waits up to 20 seconds.
-6. Set the shortcut under **Settings → Speaking → Keys → More options**, in the **Smart home shortcut** row. There is none by default, and it must differ from the dictation, voice edit, Copy last result and Learn from selection shortcuts. **Settings → Connections → Smart home** shows it too and opens that row. On Linux with Wayland, bind a system shortcut to `voltip-desktop --home-toggle` instead.
+6. Set the shortcut under **Settings → Speaking → Keys → More options**, in the **Smart home shortcut** row. There is none by default, and it must differ from every other shortcut in Voltip. **Settings → Connections → Smart home** shows it too and opens that row. On Linux with Wayland, bind a system shortcut to `voltip-desktop --home-toggle` instead.
 
 ### Which addresses work
 
@@ -36,7 +36,7 @@ Hold the smart home shortcut, say a command such as “Turn on the living room l
 
 ## Give a command
 
-Hold the smart home shortcut, say the command and release; with **Press to start, again to stop**, press it once before and once after (see [Recording modes](/dictation/shortcuts#recording-modes)). While you speak, the overlay shows **Home**; while Home Assistant handles the command, it shows **Sending to Home Assistant…**.
+Press the smart home shortcut, say the command and press it again; with **Hold to talk**, hold it while you speak and then release (see [Recording modes](/dictation/shortcuts#recording-modes)). While you speak, the overlay shows **Home**; while Home Assistant handles the command, it shows **Sending to Home Assistant…**.
 
 The answer appears on the overlay in two lines:
 
@@ -45,7 +45,7 @@ The answer appears on the overlay in two lines:
 
 <ScreenFigure src="/screens/overlay-answer-en-light.webp" dark="/screens/overlay-answer-en-dark.webp" width="1376" height="178" alt="The overlay's answer card: Home, the command Turn on the living room light on the first line, and Turned on the living room light · Done: Living room, Ceiling light, Light strip on the second, with Close" />
 
-Hold the pointer over the card to see all of it, every name included. The answer shows in the error style when Home Assistant did not handle the command or none of its targets were done. A command Home Assistant did not handle, for example because it found no such device, keeps its card on screen until you close it or start the next recording, like the other [result cards](/dictation/output#result-cards); the other answers disappear after 6 seconds. With **Overlay position** set to **Off** under **Settings → General and appearance**, the answer shows only in the status line on the home page.
+Hold the pointer over the card to see all of it, every name included. The answer shows in the error style when Home Assistant did not handle the command or none of its targets were done. A command Home Assistant did not handle, for example because it found no such device, keeps its card on screen until you close it or start the next recording, like the other [result cards](/dictation/output#result-cards); the other answers disappear after 6 seconds. With **Position** set to **Off** under **Settings → General and appearance → Overlay**, the answer shows only in the status line on the home page.
 
 When Home Assistant asks something back, for example which temperature to set, the card says **Press the smart home shortcut again to answer**. Press it within 5 minutes and say your answer, and Home Assistant continues the same conversation. The microphone never opens by itself.
 

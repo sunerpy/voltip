@@ -4,7 +4,7 @@ description: Install Voltip on Windows, macOS or Linux with one command or from 
 
 # Install
 
-Release packages include a built-in speech recognition service, so dictation works as soon as Voltip is installed. You can switch to another provider or to a local model at any time. AI polish is optional and uses an AI service of your own; see [Free AI polish with Groq](/recognition/groq).
+Release packages include a built-in speech recognition service, so dictation works as soon as Voltip is installed. You can switch to another provider or to a local model at any time. AI polish works without a key too, [until January 1, 2027](/recognition/cloud#built-in-ai-polish-closes-on-january-1-2027); for later, set up an AI service of your own, for example [with a free Groq key](/recognition/groq). The [setup guide](/guide/quick-start) at the first start leads you through the choices.
 
 ## One command
 

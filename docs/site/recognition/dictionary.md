@@ -38,11 +38,11 @@ Matching works like this:
 - Chinese, Japanese and Korean text is matched anywhere in the text.
 - The longest match wins, and a replaced word is not matched again.
 
-The **Try it** box on the page shows what the dictionary changes in a sample text; **Use the last dictation** fills it with your latest recording. You can also correct a misheard word right in the history, see [Correct from the history](#correct-from-the-history).
+**Test run** on the page shows what the dictionary changes in a sample text; **Use the last dictation** fills it with your latest recording. You can also correct a misheard word right in the history, see [Correct from the history](#correct-from-the-history).
 
 <ScreenFigure src="/screens/dictionary-en-light.webp" width="1440" height="900"
-  alt="The Dictionary page with three entries, and the Try it box showing a sample sentence before and after the corrections."
-  caption="Three entries, and their corrections in the Try it box." />
+  alt="The Dictionary page with three entries, and Test run showing a sample sentence before and after the corrections."
+  caption="Three entries, and their corrections in the test run." />
 
 The dictionary holds up to 500 entries. Their order is their priority when the glossary has to be shortened.
 
@@ -51,13 +51,13 @@ The dictionary holds up to 500 entries. Their order is their priority when the g
 The **Rules** page rewrites the final text, after AI polish, in the order of the list. Each rule has:
 
 - a name;
-- a **literal** pattern or a **regular expression**;
+- its type, **Plain text** or **Regular expression**;
 - the replacement, which may be empty to delete the match;
 - whether letter case must match.
 
 Regular expressions use Rust syntax: groups can be referred to as `$1`, but look-around and back-references are not available. A rule that fails to compile is rejected when you save it.
 
-Rules can be imported from and exported to a TOML file, for example:
+**Import rules** and **Export rules** use a TOML file, for example:
 
 ```toml
 version = 1
@@ -136,7 +136,7 @@ Suggestions come from the history: while history is off, the view only says that
 
 After you correct a dictation in another app, you can give Voltip the corrected text: it notes the change and adds it to the suggestions.
 
-1. Under **Settings → Speaking → Keys → More options**, set a shortcut for **Learn from selection**. It is not set by default, and it must differ from the shortcuts for dictation, voice editing, copying the last result and [smart home commands](/dictation/smart-home).
+1. Under **Settings → Speaking → Keys → More options**, set a shortcut for **Learn from selection**. It is not set by default, and it must differ from the shortcuts for dictation, translation, questions, voice editing, copying the last result and [smart home commands](/dictation/smart-home).
 2. When the inserted text has an error, correct it where it is, for example “I'm testing Quinn for max” to “I'm testing Qwen 4 max”.
 3. Leave the cursor in the change, or select the corrected text, and press the shortcut. Selecting only the corrected words, the whole sentence, or several dictations in a row all work.
 4. The overlay shows “Noted 1 change: Quinn for → Qwen 4”. **Add to dictionary** adds it at once, and you can undo it; **View** opens the suggestions. You can also leave it: the change stays among the suggestions, marked **Your correction**.
@@ -169,4 +169,4 @@ This is an experiment, off by default. With it on, no shortcut is needed: after 
 
 ## Simplified and Traditional Chinese
 
-Under **Settings → Speaking → Chinese script**, choose **Simplified** (default), **Traditional** or **As recognised**. The script is converted right after recognition, so the dictionary matches the characters you chose.
+Under **Settings → Speaking → Language and text**, set **Chinese script** to **Simplified** (default), **Traditional** or **As recognised**. The script is converted right after recognition, so the dictionary matches the characters you chose.

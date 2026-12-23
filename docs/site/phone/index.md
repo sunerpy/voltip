@@ -20,13 +20,13 @@ In the app, the system back gesture or back button goes up one level. From **His
 
 ## Using the phone on its own
 
-Before any computer is paired, and whenever no paired computer is online, **Hold to talk** works on the phone alone: let go, and the phone transcribes what you said and copies the text to its clipboard, ready to paste into any app. The built-in service recognises the speech, with nothing to set up. To have the text polished as well, set up an AI service of your own on the phone; see [Free AI polish with Groq](/recognition/groq).
+Before any computer is paired, and whenever no paired computer is online, **Hold to talk** works on the phone alone: let go, and the phone transcribes what you said and copies the text to its clipboard, ready to paste into any app. The built-in service recognises the speech and polishes the text, with nothing to set up. Its polish [closes on January 1, 2027](/recognition/cloud#built-in-ai-polish-closes-on-january-1-2027); to keep AI polish after that, set up an AI service of your own on the phone, for example [with a free Groq key](/recognition/groq).
 
 The phone has settings of its own, under **Settings** at the bottom. They are in five groups, named as on the computer:
 
 - **Speaking**: how the talk button works (hold to talk, or tap to start and tap to finish), the longest recording, the recognition language and the Chinese script.
-- **AI and models**: whether AI polish runs, the output language and the preset, and the pages **Speech models**, **AI models**, **Usage**, **Scenes**, **Dictionary** and **Replacement rules**.
-  - **Speech models** and **AI models** choose the recognition service and the AI polish service. Recognition uses the built-in service or a provider of your own; AI polish uses an AI service of your own, set up on the phone separately from the computer. For a provider of your own, enter the endpoint, model and API key. Keys are stored only in the phone's system keystore. The phone does not run local models.
+- **AI and models**: whether AI polish runs, the output language and the preset, and the pages **Speech models**, **Polish and answer models**, **Usage**, **Scenes**, **Dictionary** and **Replacement rules**.
+  - **Speech models** and **Polish and answer models** choose the recognition service and the AI polish service, separately from the computer: the built-in service or a provider of your own. The computer's translations and questions are not available on the phone. For a provider of your own, enter the endpoint, model and API key. Keys are stored only in the phone's system keystore. The phone does not run local models.
   - **Dictionary** corrects the spellings recognition tends to get wrong, **Replacement rules** make fixed replacements in the text, and **Scenes** adjust AI polish, the preset, the language, the Chinese script and the extra instruction for the AI by purpose. Rules can be imported by pasting a TOML file, and the exported TOML can be copied or shared.
 - **General and appearance**: the interface language and the theme. There are ten themes. With **Follow system** on, choose the pair the phone switches between in light and dark mode; on Android 12 and later the accent then takes the wallpaper's colour. You can [choose the language](/guide/quick-start#use-traditional-chinese) separately on your phone. The floating bubble follows the phone app.
 - **Privacy and data**: whether history is saved, how many entries are kept, and clearing it.
@@ -38,9 +38,9 @@ The phone cannot tell which app you are typing in, so scenes are not matched by 
 
 These settings apply to recordings the phone recognises itself. A recording sent to a computer follows the computer's settings.
 
-With the built-in service, the bottom of the **Hold to talk** card shows today's use, and **Settings** › **AI and models** › **Usage** has the details. The built-in service counts each device's use by day: recordings the phone recognises itself count toward the phone, recordings sent to a computer toward the computer; see [Built-in usage](/recognition/cloud#built-in-usage). Once today's built-in recognition is used up, **Hold to talk** is unavailable for the day: send the recording to a computer that is online instead, or choose another provider under **Speech models**.
+With the built-in service, the bottom of the **Hold to talk** card shows today's use, and **Settings** › **AI and models** › **Usage** has the details. The built-in service counts each device's use by day: what the phone recognises and polishes itself counts toward the phone, recordings sent to a computer toward the computer; see [Built-in usage](/recognition/cloud#built-in-usage). Once today's built-in recognition is used up, **Hold to talk** is unavailable for the day: send the recording to a computer that is online instead, or choose another provider under **Speech models**.
 
-**Recent results** shows the newest three of what the phone transcribed and the takes it sent to a computer, each with its time and where it went: inserted on a computer, or transcribed on the phone. Open one to see its details and share it, or copy it with the button at its end. **History** at the bottom lists everything: search it, filter it by time or by star, and see how many takes you made today, this week, this month and in total, and the time they saved, takes sent to a computer included. Open an entry to read the polished text and the transcript, and to copy, share, star or delete it; a long recording can also be processed again with an AI preset, and its subtitles (SRT) or text (TXT) shared to another app as a file. **Settings** › **Privacy and data** turns saving off, sets how many entries are kept, or clears them all. These results are kept on the phone; while it syncs with a paired computer, a copy of what the phone recognised itself goes to the computer, see [The computer's history and settings](#the-computer-s-history-and-settings).
+**Recent results** shows the newest three of what the phone transcribed and the takes it sent to a computer, each with its time and where it went: inserted on a computer, or transcribed on the phone. Open one to see its details and share it, or copy it with the button at its end. **History** at the bottom lists everything: search it, filter it by time or by star, and see how many takes you made today, this week, this month and in total, and the time they saved, takes sent to a computer included. Open an entry to read the polished text and the transcript, and to copy, share, star or delete it; a long recording can also be processed with a polish preset, and its subtitles (SRT) or text (TXT) shared to another app as a file. **Settings** › **Privacy and data** turns saving off, sets how many entries are kept, or clears them all. These results are kept on the phone; while it syncs with a paired computer, a copy of what the phone recognised itself goes to the computer, see [The computer's history and settings](#the-computer-s-history-and-settings).
 
 If AI polish times out on the phone, open the history entry and choose **Original** to see the transcript before any dictionary or replacement rules. When you run a preset later, you can also select the processed text. Copy and share use the version on screen.
 
@@ -51,8 +51,6 @@ If AI polish times out on the phone, open the history entry and choose **Origina
 When a paired computer is online, **Where to transcribe** at the top of **Talk** is set to **Send to** and the computer's name, and the recording goes to the computer as described below; choose **Transcribe on the phone** to have the phone transcribe it instead. A recording keeps its route until it ends, even if a computer comes online or goes offline in the meantime.
 
 ### Output language
-
-<StatusTag status="building" />
 
 **Output language** under **Settings** › **AI and models**, and in a scene, works as on the computer: with a language chosen, AI polish writes the takes the phone recognises in it. Recordings sent to the computer follow the computer's settings. See [Output language](/recognition/polish#output-language).
 
@@ -97,8 +95,6 @@ The service does not read the text in fields or track what you do in other apps.
 
 ### Direct paste
 
-<StatusTag status="building" />
-
 **Direct paste** and **Swipe and release to paste** are off by default. You can enable either or both under **Settings** › **Connections** › **Floating bubble**. They use the same accessibility service. Read and accept the explanation the first time you enable a switch. If you enabled swipe to paste in an earlier version, you will also see the new explanation the first time you enable **Direct paste**.
 
 Tap the field you want to type in. Hold the bubble to speak and release without swiping, or tap again to finish in tap mode. Even with both switches on, Voltip uses the field that had focus when recording began. If another field has focus when recognition finishes, the result stays on the clipboard.
@@ -108,8 +104,6 @@ To cancel, swipe up or down until the bubble turns red and release, or choose **
 If the final text of a long recording exceeds 5,000 characters, the bubble only copies it, even with either paste option on. Check the field before pasting manually.
 
 ### Check the automatic paste result
-
-<StatusTag status="building" />
 
 With **Show the result** off, the bubble briefly shows a check mark when you copy without pasting or the app accepts a paste request. If there is a problem with automatic paste, the bubble shows an exclamation mark and a short message. The text and buttons stay hidden.
 
@@ -136,8 +130,6 @@ Voltip may find the field at the start but be unable to confirm it still has foc
 
 ### Report a bubble paste problem
 
-<StatusTag status="building" />
-
 If automatic paste fails, you can include a [bubble paste log](/privacy#bubble-paste-log) with your feedback to help identify where it stopped. You choose whether to record a log and whether to send it.
 
 1. Under **Settings** › **Connections** › **Floating bubble**, turn on the bubble and at least one automatic paste option.
@@ -158,7 +150,7 @@ Pairing connects one phone and one computer, once:
 2. On the phone, scan the QR code or enter the 6-digit code.
 3. When you scan, the QR code has already checked both devices: press **Confirm and trust** on the phone, and there is nothing to do on the computer. When you enter the code, both screens show the same safety code. Check that they match, then confirm on both devices. If they do not match, reject the pairing.
 
-A phone that scans the QR code pairs without a confirmation on the computer, so do not screenshot the pairing QR code or show it on a shared screen. A paired phone appears in the computer's device list, and you can forget a device you do not recognise at any time.
+A phone that scans the QR code pairs without a confirmation on the computer, so do not screenshot the pairing QR code or show it on a shared screen. A paired phone appears in the computer's device list, and you can unpair a device you do not recognise at any time.
 
 **Always-on pairing** on the computer keeps a pairing open for the next phone, renewing the QR code before it expires, until you turn it off. A phone that scans still needs only its own confirmation; one that enters the code needs the safety code confirmed on the computer as well.
 
@@ -186,12 +178,12 @@ The phone can also send text without speaking: type it, or press **Send clipboar
 
 A paired computer syncs its history and settings to the phone, where you can read them but not change them.
 
-- Choose the computer's name at the top of **History** to see its history: search and filter it, open an entry to read the polished text, the transcript and where it came from, and copy or share it. The computer's entries cannot be starred or deleted on the phone. An entry longer than 50,000 characters cannot be copied or shared in one piece; a very long entry shows only part of its text on the phone, the computer has it all.
+- Choose the computer's name at the top of **History** to see its history: search and filter it, open an entry to read the polished text, the transcript and where it came from, and copy or share it. The computer's translations and questions are marked as such and have filters of their own. The computer's entries cannot be starred or deleted on the phone. An entry longer than 50,000 characters cannot be copied or shared in one piece; a very long entry shows only part of its text on the phone, the computer has it all.
 - **Settings** › **Connections** › **Computer name's settings** shows the computer's language and theme, speech model, AI polish, presets, dictionary, rules and scenes. The phone's own look and settings do not change with them.
 - What the phone transcribes on its own is copied to a paired computer when the phone connects to it; with several computers paired, to the one that connected first. On the computer the copy is marked **Phone · phone name**. The phone keeps its own entries, and each side deletes its entries independently.
 - A computer syncs with up to 5 phones, and a phone with up to 5 computers.
 - On the computer's **Phone** page each phone has a **Sync** switch, on by default. Turned off, this computer's history and settings are deleted from the phone, and the phone stops uploading to this computer.
-- This computer's history and settings are deleted from the phone when you forget the computer on the phone, when the computer stops syncing with the phone, or when the computer forgets the phone while the phone is online. If the computer forgets the phone while it is offline, they stay on the phone until you forget the computer there.
+- This computer's history and settings are deleted from the phone when you unpair the computer on the phone, when the computer stops syncing with the phone, or when the computer unpairs the phone while the phone is online. If the computer unpairs the phone while it is offline, they stay on the phone until you unpair the computer there.
 - Voltip on the computer must be a version that syncs; otherwise the phone shows **Voltip on the computer needs an update to sync**.
 
 ## How the connection is protected
@@ -199,7 +191,7 @@ A paired computer syncs its history and settings to the phone, where you can rea
 - Pairing creates an encrypted connection. When you scan, the QR code checks both devices: the phone knows it reached the computer on the screen, and the computer knows the phone read its QR code, so neither the relay nor someone who only knows the 6-digit code can pretend to be one of them. When you enter the code, you compare the safety code on both screens.
 - Afterwards, the devices connect through the relay, which forwards their traffic. Everything is encrypted end to end, so the relay cannot read audio or text.
 - Audio is compressed with Opus before it is sent.
-- **Forget device** removes a pairing on both sides when the other device is online. The two can be paired again straight away.
+- **Unpair** removes a pairing on both sides when the other device is online. The two can be paired again straight away.
 - **Connection check** tests the connection to the relay and the encrypted round trip to each paired device.
 
 The phone's own dictionary, rules and scenes apply only to what the phone recognises itself; the computer's settings synced to the phone are for reading and are never used to recognise on the phone.
