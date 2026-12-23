@@ -148,19 +148,24 @@ pnpm -C apps/desktop dev --host 127.0.0.1 --port 1430
    pixel ratio 2; firlab's `og.svg` uses `overlay-inserted-en-light.webp`. The result card of
    the output page, `overlay-card-<lang>-<theme>.webp`, is the sheet's result-card tile. For
    each language and theme, save a viewport screenshot as `<dir>/overlay-<lang>-<theme>.png`
-   (scroll the card into view first if the viewport ends above it), and the rectangles as
-   `<dir>/overlay-<lang>-<theme>.json` from the page:
+   (scroll the card into view first if the viewport ends above it), and the pills' surfaces as
+   `<dir>/overlay-<lang>-<theme>.json` from the page. A pill is one surface or two, the box of
+   text and the capsule: `[data-pill-surface]` marks each, and each has a corner radius of its
+   own.
 
    ```js
    JSON.stringify({
      dpr: devicePixelRatio,
-     rects: Object.fromEntries([
-       ...['listening', 'processing', 'inserted'].map((state) => [state, `[data-state="${state}"].rounded-pill`]),
-       ['card', '[data-testid="overlay-card"] .rounded-pill'],
-     ].map(([state, selector]) => {
-       const r = document.querySelector(selector).getBoundingClientRect();
-       return [state, { x: r.x, y: r.y, w: r.width, h: r.height }];
-     })),
+     surfaces: Object.fromEntries([
+       ...['listening', 'processing', 'inserted'].map((state) => [state, `[data-layout][data-state="${state}"]`]),
+       ['card', '[data-testid="overlay-card"]'],
+     ].map(([state, selector]) => [
+       state,
+       [...document.querySelector(selector).querySelectorAll('[data-pill-surface]')].map((surface) => {
+         const r = surface.getBoundingClientRect();
+         return { x: r.x, y: r.y, w: r.width, h: r.height, r: parseFloat(getComputedStyle(surface).borderTopLeftRadius) };
+       }),
+     ])),
    })
    ```
 
@@ -183,7 +188,7 @@ pnpm -C apps/desktop dev --host 127.0.0.1 --port 1430
    once the caption reads 把这段逻辑抽成一个 helper call `clearLiveTimers()` so it stays.
    For English, first replace the caption through
    `emitPhase({ ...phase, live: { ...phase.live, current: "Pull this logic out into a helper" } })`.
-   Save the rectangle of `.rounded-pill` as `live`, then:
+   Save the surfaces of `[data-testid="overlay-window"]` as `live`, then:
 
    ```bash
    python3 docs/site/tools/crop-overlay.py --states live --width 688 --pad 20 --out docs/site/public/screens <dir>/overlay-*-*.png
@@ -192,9 +197,9 @@ pnpm -C apps/desktop dev --host 127.0.0.1 --port 1430
    The smart home page's answer card, `overlay-answer-<lang>-<theme>.webp`, is the sheet's first
    answer tile (`[data-testid="overlay-answer-card"][data-sample="done"]`: a corrected command
    whose three targets were all done). It sits below the result card, so save its own viewport
-   screenshot with the tile in view, in another `<dir>`, and the rectangle of
-   `[data-testid="overlay-answer-card"][data-sample="done"] .rounded-pill` as `answer`; cut it
-   like the card and set the printed size on both languages' `dictation/smart-home.md`:
+   screenshot with the tile in view, in another `<dir>`, and the surfaces of that tile as
+   `answer`; cut it like the card and set the printed size on both languages'
+   `dictation/smart-home.md`:
 
    ```bash
    python3 docs/site/tools/crop-overlay.py --states answer --width 688 --pad 20 --out docs/site/public/screens <dir>/overlay-*-*.png
@@ -224,6 +229,10 @@ pnpm -C apps/desktop dev --host 127.0.0.1 --port 1430
    python3 docs/site/tools/crop-card.py --rect <x,y,width,height> --pill \
        <dir>/frame.png docs/site/public/screens/hero-live-en.webp
    ```
+
+   An overlay that shows a box of text above the capsule is two surfaces: write their
+   rectangles and radii in the frame's own pixels into a `.json` as in step 3, with `"dpr": 1`,
+   cut it with `crop-overlay.py`, and give the result the name above.
 
    Then update `scene.live` and `scene.inserted` (size and `alt`) in that language's home
    page, and make `scene.result` and the first `actual` pair the text that recording
