@@ -1,6 +1,5 @@
 import {
   type LocalPreview,
-  type GuidePage,
   type MissingField,
   type ProviderDraft,
   type ProviderId,
@@ -67,6 +66,7 @@ import { BuiltinUsage, UsageInline, useServiceUsage } from "../usage/Usage";
 import { CredentialFields } from "./CredentialFields";
 import { ChatFields } from "./ChatFields";
 import { ClosingTag } from "./ClosingTag";
+import { providerTutorial } from "./KeyLinks";
 import { ProviderMark, hasProviderMark } from "./ProviderMark";
 import { useModelRefresh } from "./useModelRefresh";
 import { useProviderProbe } from "./useProviderProbe";
@@ -581,9 +581,6 @@ function Help({ children, ...rest }: { children: ReactNode; "data-testid"?: stri
   );
 }
 
-/** The providers whose setup the guide shows step by step with pictures, on a page of its own. */
-const TUTORIALS: Partial<Readonly<Record<ProviderId, GuidePage>>> = { groq: "groq" };
-
 /** 配置方法 (docs/dictation.md §3.16): what to do at the vendor before the form works, with its
  *  pages: where the service is activated, where the key is made, and this provider's section of
  *  the guide, and its illustrated tutorial where there is one. The shell opens the catalogue's
@@ -592,7 +589,7 @@ function SetupGuide({ provider, site }: { provider: ProviderStatus; site: SiteId
   const { backend } = useBackend();
   const { t, locale, messages } = useI18n();
   const steps = setupSteps(provider.id, messages);
-  const tutorial = TUTORIALS[provider.id];
+  const tutorial = providerTutorial(provider.id);
   return (
     <Group
       title={t("engines.setup.title")}

@@ -1109,6 +1109,31 @@ describe("Onboarding wizard", () => {
       expect(backend.peek().refine_closing?.reminder).toBeUndefined();
     });
 
+    it("the form of a service that takes a key says where the key comes from", async () => {
+      const { user, backend } = await step3(
+        mockOptionsFromQuery(new URLSearchParams("refine=announced")),
+      );
+      // The built-in service takes none.
+      expect(part().queryByTestId("provider-key-links")).toBeNull();
+      await user.click(option(/填写自己的 Groq 密钥/));
+      const links = within(part().getByTestId("provider-key-links"));
+      await user.click(links.getByRole("button", { name: "获取密钥" }));
+      await user.click(links.getByRole("button", { name: "图文教程" }));
+      // Without a tutorial of its own, a provider's section of the guide.
+      await user.selectOptions(part().getByLabelText("服务商"), "deepseek");
+      await user.click(part().getByRole("button", { name: "获取密钥" }));
+      expect(part().queryByRole("button", { name: "图文教程" })).toBeNull();
+      await user.click(part().getByRole("button", { name: "完整说明" }));
+      expect(backend.consolesOpened).toEqual(["groq", "deepseek"]);
+      expect(backend.guidesOpened).toEqual([
+        { page: "groq", locale: "zh-CN" },
+        { page: "providers", locale: "zh-CN", provider: "deepseek" },
+      ]);
+      // Nothing to fetch for one's own server.
+      await user.selectOptions(part().getByLabelText("服务商"), "custom");
+      expect(part().queryByTestId("provider-key-links")).toBeNull();
+    });
+
     // The recommended card filled in and saved turned the polish off, with nothing in its place.
     it("regression: a key of one's own that is filled in and switched off leaves the built-in polish running", async () => {
       const { user, backend } = await step3(
