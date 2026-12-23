@@ -505,7 +505,7 @@ export function History({ initialFilter, initialQuery = "" }: HistoryProps) {
             aria-label={t("history.log")}>
             {groups.map((g) => (
               <li key={g.day}>
-                <div className="flex items-center justify-between py-1 text-aux text-fg-muted">
+                <div className="flex items-center justify-between py-1 pr-2.5 text-aux text-fg-muted">
                   <span>{g.day}</span>
                   <span className="tabular-nums">{g.items.length}</span>
                 </div>
