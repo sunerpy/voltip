@@ -3091,7 +3091,7 @@ export const en: Messages = {
         hold_or_toggle:
           "Hold or press {hotkey}, or press the microphone button, and say: {sentence}",
       },
-      sentence: "Merge the fix for issue 128 into main at three this afternoon",
+      sentence: "The meeting is at three this afternoon, please send everyone the notes beforehand",
       heard:
         "Transcribed · {refined} · the text was also inserted via “{via}” where the cursor was.",
       refined: "polished",

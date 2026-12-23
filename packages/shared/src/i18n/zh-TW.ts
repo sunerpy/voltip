@@ -3087,7 +3087,7 @@ export const zhTW: Messages = {
         toggle: "按一下 {hotkey}，或點麥克風按鈕，說：{sentence}",
         hold_or_toggle: "按住或按一下 {hotkey}，或點麥克風按鈕，說：{sentence}",
       },
-      sentence: "今天下午三點把 issue 128 的修復合併到 main",
+      sentence: "今天下午三點開會，請提前把資料發給大家",
       heard: "聽到了 · {refined} · 文字也已按「{via}」寫入當時游標所在的位置。",
       refined: "已潤飾",
       notRefined: "未潤飾",

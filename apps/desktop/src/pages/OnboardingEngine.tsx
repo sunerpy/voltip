@@ -390,7 +390,7 @@ export function OnboardingEngineStep({
             onSelect={() => {
               onChoice(opt.id);
             }}
-            className="flex items-start gap-3.5 p-3">
+            className="flex items-start gap-3.5 p-3 text-left">
             <span
               aria-hidden
               className="flex size-10 shrink-0 items-center justify-center rounded-row bg-accent-soft text-accent-text">

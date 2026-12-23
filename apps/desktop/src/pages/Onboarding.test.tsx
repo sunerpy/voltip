@@ -1595,6 +1595,11 @@ describe("what each step of the guide shows", () => {
     expect(within(screen.getByTestId("onboarding-keys")).getByText("右 Ctrl")).toBeInTheDocument();
     expect(monitor).toHaveAttribute("data-edges", "waiting");
     const modes = screen.getByRole("radiogroup", { name: "录音方式" });
+    // Alike whether the words take one line or two.
+    for (const mode of within(modes).getAllByRole("radio")) {
+      expect(mode).toHaveClass("text-center");
+      expect(mode).not.toHaveClass("text-left");
+    }
     await user.click(within(modes).getByRole("radio", { name: /^按住说话/ }));
     await waitFor(() => {
       expect(backend.peek().settings.activation).toBe("hold");

@@ -3117,7 +3117,7 @@ export const zhCN = {
         toggle: "按一下 {hotkey}，或点麦克风按钮，说：{sentence}",
         hold_or_toggle: "按住或按一下 {hotkey}，或点麦克风按钮，说：{sentence}",
       },
-      sentence: "今天下午三点把 issue 128 的修复合并到 main",
+      sentence: "今天下午三点开会，请提前把资料发给大家",
       heard: "听到了 · {refined} · 文字也已按「{via}」写入当时光标所在的位置。",
       refined: "已润色",
       notRefined: "未润色",

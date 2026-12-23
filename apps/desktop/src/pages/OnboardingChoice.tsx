@@ -21,7 +21,7 @@ export function OnboardingChoice({
       aria-checked={selected}
       onClick={onSelect}
       className={cx(
-        "rounded-inner border text-left transition-colors",
+        "rounded-inner border transition-colors",
         selected
           ? "border-transparent bg-accent-soft/40 inset-ring-2 inset-ring-accent-text"
           : "border-line bg-float hover:border-border-strong",
