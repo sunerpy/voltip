@@ -40,7 +40,7 @@ import { ThisDevice } from "./screens/ThisDevice";
 import { Usage } from "./screens/Usage";
 import { Verify } from "./screens/Verify";
 import { type RootParams, type TabParams } from "./routes";
-import { Aurora, HEADER_HEIGHT, cardShadow, useAppTheme } from "./ui/kit";
+import { Aurora, HEADER_HEIGHT, floatShadow, useAppTheme } from "./ui/kit";
 import { RAIL_GAP, RAIL_WIDTH, isRailWindow } from "./ui/rail";
 
 const Stack = createNativeStackNavigator<RootParams>();
@@ -142,7 +142,7 @@ function TabDock({ state, descriptors, navigation, insets }: BottomTabBarProps) 
         style={[
           rail ? styles.rail : styles.dock,
           { backgroundColor: theme.voltip.dock, borderColor: theme.voltip.dockEdge },
-          cardShadow(theme, 16, 40, 0.16),
+          floatShadow(theme, 16, 40, 0.16),
         ]}>
         {state.routes.map((route, index) => {
           const focused = state.index === index;

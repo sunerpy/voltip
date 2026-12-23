@@ -6,7 +6,6 @@ import {
   aiServiceMissing,
   loneTalkKey,
   otherTalkKeys,
-  outputLanguageShortName,
   soloKeyLabel,
   takeKeys,
 } from "@voltip/shared";
@@ -285,9 +284,7 @@ function useUses(state: UiState): Readonly<Record<TakeMode, string>> {
   const how = settings.engines.inject === "clipboard_only" ? "clipboard" : "paste";
   return {
     talk: t(`home.modes.talk.${polished}.${how}`),
-    translate: t("home.modes.translate.note", {
-      language: outputLanguageShortName(settings.translate_target, t),
-    }),
+    translate: t("home.modes.translate.note"),
     ask: t("home.modes.ask.note"),
   };
 }

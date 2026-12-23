@@ -43,7 +43,7 @@ type Look = Pick<
 const DEFAULT_LOOK: Look = {
   theme: DEFAULT_THEME,
   follow_system_theme: false,
-  system_theme_pair: "glass",
+  system_theme_pair: "light",
   overlay: "bottom",
 };
 
@@ -165,8 +165,8 @@ export function ThemeRows() {
             anchor="accent"
             data-testid="accent-row">
             {/* Each swatch paints the accent that choice gives the current theme, through the
-              tokens (no colour literals here); 跟随主题 is half accent, half ink, or it would look
-              the same as the colour the theme happens to have. */}
+              tokens (no colour literals here); 跟随主题 is half accent, half its soft tint, or it
+              would look the same as the colour the theme happens to have. */}
             <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1.5">
               <div
                 role="radiogroup"
@@ -193,7 +193,7 @@ export function ThemeRows() {
                         className={`flex size-[18px] overflow-hidden rounded-full bg-accent ${id === "default" ? "justify-end" : ""}`}
                         data-split={id === "default" ? "" : undefined}
                         aria-hidden>
-                        {id === "default" && <span className="h-full w-1/2 bg-fg" />}
+                        {id === "default" && <span className="h-full w-1/2 bg-accent-soft" />}
                       </span>
                     </button>
                   );

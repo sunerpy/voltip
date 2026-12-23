@@ -832,7 +832,8 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
         state={pill}
         kind={pillKindFor(dictation)}
         history={history}
-        polishing={phase.phase === "processing" && phase.stage === "refining"}
+        // What the service writes in a voice edit is the edit itself, so it keeps its own colour.
+        polishing={phase.phase === "processing" && phase.stage === "refining" && !edit}
         target={takeTarget(dictation, uiState.engines.inject, t)}
         language={
           dictation.kind !== "translate"

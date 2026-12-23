@@ -192,7 +192,9 @@ JS ◀──sendEvent("voltip://event")── Kotlin VoltipHost（PlatformHost�
 - **配色**：与桌面同样的十套主题（`docs/frontend.md` §1），颜色取同样的值，写在 `theme/palettes.ts`，`theme/themes.ts` 把它
   换成 Material Design 3 的角色交给 Paper。圆角：卡片 22 dp，说话卡片 28 dp，卡片里的块 14 dp（`themes.ts` 的 `RADIUS`），按钮和
   输入框 11 dp（`ui/Button.tsx`、`ui/TextField.tsx`），标签 8 dp；页面里的块之间和页边都是 16 dp。卡片都带一层很淡的
-  阴影（`cardShadow`）。强调色只用在能点的东西和选中态上，选中的分段、标签用强调色的浅底加强调色文字。
+  阴影（`cardShadow`），明亮和暗黑没有（`voltip.flat`），只用边线；标签栏这类浮在页面上的在每套主题里都有阴影（`floatShadow`）。
+  强调色只用在能点的东西和选中态上，选中的分段、标签用强调色的浅底加强调色文字；明亮和暗黑的强调色与正文同色，选中的分段另加
+  一圈边线。句子里要指出的字词用 `voltip.mark` 作底色。
 - **功能色**（`theme/functions.ts`）：说话、翻译、提问、润色、成功、警告、出错，每套主题各一组，与电脑的 `tokens.css` 取同样的值
   （`functions.test.ts` 逐个比较）。`mark` 用于图形，`soft` 是图标块的浅底，`icon` 是浅底或页面上的图标（≥ 3:1）。与某项功能有关的
   图标块用它的颜色（语音模型、识别用量是说话的蓝色，润色与问答模型、润色用量是润色的靛蓝，输出语言是翻译的紫色），其余用强调色。
@@ -206,7 +208,7 @@ JS ◀──sendEvent("voltip://event")── Kotlin VoltipHost（PlatformHost�
   饱和度，再沿色阶移动，直到它写在页面最亮处、卡片和浅底上都 ≥ 4.5:1。ok / warning 按 MD3 的做法向它的色相靠拢。页面、卡片和背景
   光斑始终是主题自己的。Android 12 以下，或手动选了主题时，用主题自己的强调色。
 - **背景**：每一页都铺主题的画布色和光斑（`ui/kit.tsx` 的 `Aurora`，react-native-svg 的径向渐变，`themes.ts` 的 `auroraOf`）：四个光斑
-  按竖屏放在四角（`LIGHT_PLACES`，宽高的分数），固定不随内容滚动；不透明主题只有两三个很淡的。标签页从窗口顶端开始画；压入栈的
+  按竖屏放在四角（`LIGHT_PLACES`，宽高的分数），固定不随内容滚动；暖纸和石墨只有两三个很淡的，明亮和暗黑没有。标签页从窗口顶端开始画；压入栈的
   页面由顶栏和页面各画一部分，页面那部分上移顶栏的高度（`HEADER_HEIGHT` 加状态栏），所以接缝处是连续的；全屏对话框整窗画一次。
   光斑最亮处的正文、次要文字与强调色文字保持 4.5:1（`themes.test.ts`，壁纸取色时同样检查）。玻璃主题的卡片是半透明的白，其他主题
   是不透明的表面色。Android 没有背景模糊，所以底栏在每套主题里都不透明（96 % 时下面滚过的文字仍看得见）。

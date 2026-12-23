@@ -30,13 +30,13 @@ describe("Settings · 外观", () => {
     const user = userEvent.setup();
     const { backend } = renderApp({ path: "/settings/appearance" });
     const group = await screen.findByRole("radiogroup", { name: "主题" });
-    // A new install starts on 澄空, the first of the ten tiles, each beside its counterpart.
+    // A new install starts on 明亮, the first of the ten tiles, each beside its counterpart.
     expect(
       within(group)
         .getAllByRole("radio")
         .map((r) => r.getAttribute("aria-label")),
-    ).toEqual(["澄空", "夜空", "晨曦", "暮霞", "青岚", "深海", "明亮", "暗黑", "暖纸", "石墨"]);
-    expect(within(group).getByRole("radio", { name: "澄空" })).toHaveAttribute(
+    ).toEqual(["明亮", "暗黑", "澄空", "夜空", "晨曦", "暮霞", "青岚", "深海", "暖纸", "石墨"]);
+    expect(within(group).getByRole("radio", { name: "明亮" })).toHaveAttribute(
       "aria-checked",
       "true",
     );
@@ -48,14 +48,14 @@ describe("Settings · 外观", () => {
     expect(await screen.findByText("主题已切换：暖纸")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /^撤销$/ }));
     await waitFor(() => {
-      expect(backend.peek().settings.theme).toBe("glass");
+      expect(backend.peek().settings.theme).toBe("light");
     });
     const follow = screen.getByRole("switch", { name: "跟随系统" });
     await user.click(follow);
     await waitFor(() => {
       expect(backend.peek().settings.follow_system_theme).toBe(true);
     });
-    expect(screen.getByText(/跟随系统 · 澄空/)).toBeInTheDocument();
+    expect(screen.getByText(/跟随系统 · 明亮/)).toBeInTheDocument();
     expect(screen.getByText("prefers-color-scheme: light")).toBeInTheDocument();
     // The choice is now which pair to switch between.
     const pairs = screen.getByRole("radiogroup", { name: "跟随系统时使用的主题" });
@@ -76,11 +76,11 @@ describe("Settings · 外观", () => {
     });
     await user.click(screen.getByRole("button", { name: /^撤销$/ }));
     await waitFor(() => {
-      expect(backend.peek().settings).toMatchObject({ theme: "glass", follow_system_theme: true });
+      expect(backend.peek().settings).toMatchObject({ theme: "light", follow_system_theme: true });
     });
   });
 
-  it("regression: 恢复默认 brings back 澄空 and 夜空 as the pair the system switches between", async () => {
+  it("regression: 恢复默认 brings back 明亮 and 暗黑 as the pair the system switches between", async () => {
     const user = userEvent.setup();
     const backend = new MockBackend({
       settings: { theme: "dawn", follow_system_theme: true, system_theme_pair: "dawn" },
@@ -89,9 +89,9 @@ describe("Settings · 外观", () => {
     await user.click(await screen.findByRole("button", { name: "恢复默认" }));
     await waitFor(() => {
       expect(backend.peek().settings).toMatchObject({
-        theme: "glass",
+        theme: "light",
         follow_system_theme: false,
-        system_theme_pair: "glass",
+        system_theme_pair: "light",
       });
     });
   });
@@ -145,6 +145,9 @@ describe("Settings · 外观", () => {
     // Two colours, or it would look the same as the colour the theme happens to have; the name of
     // the choice is beside the row.
     expect(follow.querySelector("[data-split]")).not.toBeNull();
+    // Not the ink beside the accent: in 明亮 and 暗黑 the two are one colour, and the swatch was that of
+    // 墨色.
+    expect(follow.querySelector("[data-split] > span")).toHaveClass("bg-accent-soft");
     expect(group.querySelectorAll("[data-split]")).toHaveLength(1);
     expect(screen.getByTestId("accent-name")).toHaveTextContent("跟随主题");
     // Each swatch names its accent and the painted theme, so the tokens give it its colour.
@@ -234,9 +237,9 @@ describe("Settings · 外观", () => {
     await user.click(within(row).getByRole("button", { name: "恢复默认" }));
     await waitFor(() => {
       expect(backend.peek().settings).toMatchObject({
-        theme: "glass",
+        theme: "light",
         follow_system_theme: false,
-        system_theme_pair: "glass",
+        system_theme_pair: "light",
         overlay: "bottom",
       });
     });
@@ -1079,8 +1082,34 @@ describe("Settings · 热键", () => {
     const headings = within(part)
       .getAllByRole("heading")
       .map((h) => h.textContent);
-    expect(headings.slice(0, 3)).toEqual(["按键", "录音方式", "翻译与提问"]);
+    expect(headings.slice(0, 3)).toEqual(["按键", "录音方式", "翻译、提问与编辑"]);
     expect(within(part).getByTestId("solo-key")).toHaveTextContent("与听写快捷键同时有效");
+  });
+
+  it("has the shortcut of a voice edit with the question's keys, and not among the other shortcuts", async () => {
+    renderApp({ path: "/settings/speak" });
+    const modes = await screen.findByTestId("modes");
+    const rows = [...modes.querySelectorAll<HTMLElement>("[data-setting]")].map(
+      (row) => row.dataset.setting,
+    );
+    expect(rows).toEqual([
+      "translate_combo",
+      "translate_hotkey",
+      "translate_targets",
+      "ask_combo",
+      "ask_hotkey",
+      "edit_hotkey",
+      "recommended_keys",
+    ]);
+    expect(modes).toHaveTextContent("选中文字后提问，可以让它回答，也可以要求修改。");
+    // How the two differ is in their help.
+    expect(modes).toHaveTextContent("回答显示在悬浮窗中；要求修改选中的文字时，直接替换原文。");
+    expect(modes).toHaveTextContent(
+      "先选中文字，按快捷键后说出修改要求，结果直接替换原文；只修改，不回答。",
+    );
+    const others = screen.getByTestId("keys-advanced");
+    expect(within(others).queryByTestId("edit-hotkey-recorder")).toBeNull();
+    expect(others.querySelector("[data-setting='edit_hotkey']")).toBeNull();
   });
 
   it("regression: recording a chord saves it through settings_set_hotkey and shows the shell's registration; single keys are refused; Esc cancels; defaults restore", async () => {
@@ -1515,8 +1544,8 @@ describe("Settings · 热键", () => {
     const { backend } = renderApp({ path: "/settings/hotkey" });
     const edit = await screen.findByTestId("edit-hotkey-recorder");
     const dictation = screen.getByTestId("hotkey-recorder");
-    expect(screen.getByText("编辑选中文本")).toBeInTheDocument();
-    expect(screen.getByText(/按这个快捷键说出修改指令/)).toBeInTheDocument();
+    expect(screen.getByText("语音编辑快捷键")).toBeInTheDocument();
+    expect(screen.getByText(/按快捷键后说出修改要求/)).toBeInTheDocument();
     expect(within(edit).getByText("E")).toBeInTheDocument();
     expect(screen.getByTestId("edit-hotkey-status")).toHaveTextContent("已生效");
     // The built-in refine key is there: no warning.
@@ -1524,7 +1553,7 @@ describe("Settings · 热键", () => {
     // Recording the edit chord closes the dictation recorder (one recorder at a time).
     await user.click(screen.getByRole("button", { name: "重新录制" }));
     expect(dictation).toHaveAttribute("data-recording", "true");
-    await user.click(screen.getByRole("button", { name: "重新录制 · 编辑选中文本" }));
+    await user.click(screen.getByRole("button", { name: "重新录制 · 语音编辑" }));
     expect(dictation).toHaveAttribute("data-recording", "false");
     expect(edit).toHaveAttribute("data-recording", "true");
     await waitFor(() => {
@@ -1543,7 +1572,7 @@ describe("Settings · 热键", () => {
     });
     expect(within(edit).getByText("Shift")).toBeInTheDocument();
     // The dictation chord is refused with the core's reason; the edit chord stays.
-    await user.click(screen.getByRole("button", { name: "重新录制 · 编辑选中文本" }));
+    await user.click(screen.getByRole("button", { name: "重新录制 · 语音编辑" }));
     await user.keyboard("{Control>}{Alt>}{ >}{/ }{/Alt}{/Control}");
     await waitFor(() => {
       expect(
@@ -1552,13 +1581,13 @@ describe("Settings · 热键", () => {
     });
     expect(backend.peek().settings.edit_hotkey).toBe("Ctrl+Alt+Shift+E");
     // Off, and on again with the default chord.
-    await user.click(screen.getByRole("button", { name: "关闭 · 编辑选中文本" }));
+    await user.click(screen.getByRole("button", { name: "关闭 · 语音编辑" }));
     await waitFor(() => {
       expect(backend.peek().settings.edit_hotkey).toBeNull();
     });
     expect(screen.getByTestId("edit-hotkey-status")).toHaveTextContent("已关闭");
     expect(backend.peek().hotkey.edit_registered).toBeUndefined();
-    await user.click(screen.getByRole("button", { name: "启用 · 编辑选中文本" }));
+    await user.click(screen.getByRole("button", { name: "启用 · 语音编辑" }));
     await waitFor(() => {
       expect(backend.peek().settings.edit_hotkey).toBe("Ctrl+Alt+E");
     });
@@ -1674,7 +1703,7 @@ describe("Settings · 热键", () => {
         backend.log.some(
           (e) =>
             e.type === "error" &&
-            e.message === "learn_hotkey: Ctrl+Alt+E 已用作「编辑选中文本」的快捷键",
+            e.message === "learn_hotkey: Ctrl+Alt+E 已用作「语音编辑」的快捷键",
         ),
       ).toBe(true);
     });
@@ -1969,7 +1998,7 @@ describe("Settings · 热键", () => {
     expect(screen.getByTestId("modes-need-ai")).toHaveTextContent("翻译和提问需要 AI 服务");
   });
 
-  it("with an AI service neither the edit row nor 翻译与提问 asks for one, the polish off or on", async () => {
+  it("with an AI service neither the edit row nor 翻译、提问与编辑 asks for one, the polish off or on", async () => {
     const backend = new MockBackend({
       settings: {
         engines: { ...defaultEngineSettings(), llm_provider: "groq", refine_enabled: false },

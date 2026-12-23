@@ -242,6 +242,23 @@ describe("settings search", () => {
     expect(found("目標語言", desktop(), createTranslator("zh-TW"))).toEqual(["translate_targets"]);
   });
 
+  it("lists a voice edit right after the question's keys, and finds it by its names", () => {
+    const keys = SETTINGS_CATALOG.filter((e) => e.part === "keys").map((e) => e.id);
+    expect(keys.slice(keys.indexOf("ask_combo"), keys.indexOf("ask_combo") + 4)).toEqual([
+      "ask_combo",
+      "ask_hotkey",
+      "edit_hotkey",
+      "recommended_keys",
+    ]);
+    expect(found("语音编辑")).toEqual(["edit_hotkey"]);
+    expect(found("编辑选中")).toEqual(["edit_hotkey"]);
+    expect(found("编辑选中文本")).toEqual(["edit_hotkey"]);
+    for (const words of ["語音編輯", "編輯選取"])
+      expect(found(words, desktop(), createTranslator("zh-TW"))).toContain("edit_hotkey");
+    for (const words of ["voice edit", "edit selected text"])
+      expect(found(words, desktop(), en)).toContain("edit_hotkey");
+  });
+
   it("finds them by their old names", () => {
     expect(found("热键")).toContain("hotkey");
     expect(found("录制内容")).toEqual(["source"]);
@@ -466,7 +483,7 @@ describe("setting values", () => {
     expect(value("relay", state)).toBe("关");
     expect(value("proxy", state)).toBe("http://127.0.0.1:7890");
     expect(value("theme", state)).toBe("石墨");
-    expect(value("system_pair", state)).toBe("澄空 / 夜空");
+    expect(value("system_pair", state)).toBe("明亮 / 暗黑");
   });
 
   it("never shows a value that hides a choice: unset, automatic and off say so", () => {

@@ -139,9 +139,9 @@ describe("the phone app on React Native", () => {
   });
 
   it("语音模型 lists the providers as cards; one opens its settings in a sheet, and 设为当前 saves its key and switches", async () => {
-    // User decision 2026-10-10 (Penpot 「Voltip 服务商设置」): cards two to a row, a provider's
-    // settings in a sheet from the bottom.
-    const { backend } = await renderApp();
+    // Cards two to a row, a provider's settings in a sheet from the bottom. In 澄空, where a field
+    // and the page have two colours.
+    const { backend } = await renderApp({ mock: { settings: { theme: "glass" } } });
     const invoke = jest.spyOn(backend, "invoke");
     await openTab("settings");
     await openSettingsRow("settings-speech");
@@ -392,7 +392,10 @@ describe("the phone app on React Native", () => {
 
   it("takes the wallpaper's colour while the appearance follows the system, Voltip's otherwise", async () => {
     const wallpaper = "#4c8b5f";
-    const { backend } = await renderApp({ accent: wallpaper });
+    const { backend } = await renderApp({
+      accent: wallpaper,
+      mock: { settings: { system_theme_pair: "glass" } },
+    });
     // The chosen tab's block is the accent's; the talk button keeps the colour of talking.
     const chosen = () => screen.getByTestId("tab-talk");
     const ball = () => within(screen.getByTestId("phone-mic-hold")).getByTestId("phone-mic-ball");
@@ -653,7 +656,7 @@ describe("the phone app on React Native", () => {
     const history = historyEntrySchema.array().parse(state.history_recent);
     await renderApp({ backend: new MockBackend({ role: "phone", history }) });
     await openTab("history");
-    const theme = appTheme("glass");
+    const theme = appTheme("light");
     for (const id of ["today", "week", "month"] as const) {
       const tile = await screen.findByTestId(`phone-history-stat-${id}`);
       expect(tile).toHaveStyle({ backgroundColor: statTileColors(theme, id).background });

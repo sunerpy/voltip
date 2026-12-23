@@ -253,11 +253,11 @@ describe("the phone's settings", () => {
       });
       await user.click(within(await openSettings(user)).getByTestId("settings-appearance"));
       expect(screen.getByTestId("phone-appearance")).toHaveTextContent(
-        "系统为浅色时用「澄空」，深色时用「夜空」。当前系统：深色",
+        "系统为浅色时用「明亮」，深色时用「暗黑」。当前系统：深色",
       );
       // Following a dark system paints the dark theme of the chosen pair.
       await waitFor(() => {
-        expect(document.documentElement.dataset.theme).toBe("glass_dark");
+        expect(document.documentElement.dataset.theme).toBe("dark");
       });
       backend.destroy();
     } finally {

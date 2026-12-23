@@ -140,7 +140,7 @@ function SavedChart({ stats, now }: { stats: PeriodStats; now: number }) {
                     ? "bg-led-off"
                     : i === (pointed ?? bars.length - 1)
                       ? "bg-accent"
-                      : "bg-accent/40",
+                      : "bg-bar-rest",
                 )}
                 style={{
                   height:

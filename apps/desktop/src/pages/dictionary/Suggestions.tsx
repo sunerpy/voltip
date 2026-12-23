@@ -195,7 +195,7 @@ function Example({ snippet, heard }: { snippet: string; heard: string }) {
   return (
     <>
       {snippet.slice(0, at)}
-      <span className="font-medium text-accent-text">{heard}</span>
+      <span className="rounded-[0.3em] bg-mark px-[0.15em] font-medium text-fg">{heard}</span>
       {snippet.slice(at + heard.length)}
     </>
   );

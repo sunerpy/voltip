@@ -2,7 +2,6 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   SIDEBAR_FOOTER_BUTTON_CLASS,
-  SIDEBAR_RAIL_TALL_ONLY,
   SIDEBAR_RAIL_WIDTH,
   SIDEBAR_RAIL_WIDTH_TRAFFIC_LIGHTS,
   SIDEBAR_ROW_CLASS,
@@ -120,14 +119,66 @@ describe("Sidebar", () => {
     expect(screen.queryByTestId("sidebar-status")).toBeNull();
     const footer = screen.getByTestId("sidebar-footer");
     expect(footer).toHaveClass("flex-col");
-    // The layout controls move from the brand row to the end of the footer; a low window leaves
-    // them out.
+    // The layout controls move from the end of the brand row to under the mark, whatever the height
+    // of the window; the footer has none of them.
     const hide = screen.getByRole("button", { name: "隐藏侧栏" });
-    expect(screen.getByTestId("sidebar-brand")).not.toContainElement(hide);
-    expect(screen.getByTestId("sidebar-controls")).toContainElement(hide);
-    expect(footer).toContainElement(screen.getByTestId("sidebar-controls"));
-    for (const cls of SIDEBAR_RAIL_TALL_ONLY.split(" "))
-      expect(screen.getByTestId("sidebar-controls")).toHaveClass(cls);
+    const controls = screen.getByTestId("sidebar-controls");
+    expect(controls).toContainElement(hide);
+    expect(footer).not.toContainElement(hide);
+    expect(screen.getByTestId("sidebar-brand").nextElementSibling).toBe(controls);
+    expect(controls.className).not.toMatch(/(^|[\s:])hidden(\s|$)/);
+  });
+
+  it("regression: the layout controls stand at the end of the brand row, and in the rail between the mark and the search button", () => {
+    // They stood in the foot, the last of four buttons, away from what they change.
+    const props = {
+      activeId: "home",
+      onNavigate: vi.fn(),
+      groups,
+      onSearch: vi.fn(),
+      controls: <button type="button">收起</button>,
+      footer: <SidebarButton icon="settings" label="设置" onClick={vi.fn()} />,
+    };
+    const { rerender } = render(<Sidebar {...props} />);
+    const controls = screen.getByRole("group", { name: "侧栏布局" });
+    const order = () => {
+      const brand = screen.getByTestId("sidebar-brand");
+      return [brand.nextElementSibling, brand.nextElementSibling?.nextElementSibling];
+    };
+    // On the brand row's line, at the panel's right edge: out of the column, so that the search
+    // field stays right under the row.
+    expect(order()).toEqual([controls, screen.getByTestId("sidebar-search")]);
+    expect(controls).toHaveClass("absolute", "top-0", "h-16", "right-5");
+    expect(screen.getByRole("navigation", { name: "主导航" })).toHaveClass("relative");
+    expect(screen.getByTestId("sidebar-footer")).not.toContainElement(controls);
+    // The button that was pressed is the same one afterwards: the keyboard's focus stays on it.
+    const button = within(controls).getByRole("button", { name: "收起" });
+    button.focus();
+    rerender(<Sidebar {...props} collapsed />);
+    expect(button).toHaveFocus();
+    expect(order()).toEqual([controls, screen.getByTestId("sidebar-search")]);
+    expect(controls).toHaveClass("self-center");
+    expect(controls).not.toHaveClass("absolute");
+    // A low window leaves less room under it, never out.
+    expect(controls).toHaveClass("[@container_sidebar_(max-height:45rem)]:mb-1");
+    rerender(<Sidebar {...props} />);
+    expect(button).toHaveFocus();
+  });
+
+  it("the name and the lamp keep their width beside the layout controls", () => {
+    render(
+      <Sidebar
+        activeId="home"
+        onNavigate={vi.fn()}
+        groups={groups}
+        problem="还不能开始听写"
+        controls={<button type="button">收起</button>}
+      />,
+    );
+    const brand = screen.getByTestId("sidebar-brand");
+    expect(within(brand).getByText("Voltip")).toHaveClass("shrink-0");
+    // The padding around the lamp is for the pointer alone and takes no room from the row.
+    expect(within(brand).getByTitle("还不能开始听写")).toHaveClass("shrink-0", "p-1", "-mx-1");
   });
 
   it("closes up the icon rail in a low window instead of leaving its buttons out", () => {
@@ -273,6 +324,22 @@ describe("Sidebar on macOS", () => {
       `${SIDEBAR_RAIL_WIDTH}px`,
     );
   });
+
+  it("regression: the layout controls stay clear of the traffic lights: across the row from them, and under them in the rail", () => {
+    const controls = <button type="button">收起</button>;
+    const { rerender } = render(<Sidebar {...props} trafficLights controls={controls} />);
+    const group = screen.getByTestId("sidebar-controls");
+    expect(group).toHaveClass("absolute", "right-2");
+    expect(screen.getByTestId("sidebar-brand")).toHaveClass(TRAFFIC_LIGHTS_BRAND_INSET);
+    rerender(<Sidebar {...props} trafficLights collapsed controls={controls} />);
+    // The row of the lights is invisible and keeps its height; the button is under it, visible.
+    const brand = screen.getByTestId("sidebar-brand");
+    expect(brand).toHaveClass("invisible", "h-16");
+    expect(brand.nextElementSibling).toBe(group);
+    expect(brand).not.toContainElement(group);
+    expect(group).not.toHaveClass("absolute");
+    expect(group).toHaveClass("self-center");
+  });
 });
 
 describe("ThemeSwitch", () => {
@@ -304,11 +371,11 @@ describe("ThemeSwitch", () => {
     const { rerender } = render(<ThemeSwitch value="light" onChange={onChange} />);
     expect(nextThemeChoice("light")).toBe("dark");
     expect(nextThemeChoice("graphite")).toBe("system");
-    // 澄空 (the default) and its dark twin 夜空 come first, then the other glass pairs.
-    expect(nextThemeChoice("system")).toBe("glass");
+    // 明亮 (the default) and its dark twin 暗黑 come first, then the glass pairs.
+    expect(nextThemeChoice("system")).toBe("light");
+    expect(nextThemeChoice("dark")).toBe("glass");
     expect(nextThemeChoice("glass")).toBe("glass_dark");
-    expect(nextThemeChoice("glass_dark")).toBe("dawn");
-    expect(nextThemeChoice("deepsea")).toBe("light");
+    expect(nextThemeChoice("deepsea")).toBe("warm");
     // The button says what is chosen; the glyph is the theme's.
     const button = screen.getByRole("button", { name: "主题 · 明亮" });
     expect(button).toHaveAttribute("title", "主题 · 明亮");
@@ -325,14 +392,14 @@ describe("ThemeSwitch", () => {
         .map((o) => o.textContent),
     ).toEqual([
       "跟随系统",
+      "明亮",
+      "暗黑",
       "澄空",
       "夜空",
       "晨曦",
       "暮霞",
       "青岚",
       "深海",
-      "明亮",
-      "暗黑",
       "暖纸",
       "石墨",
     ]);

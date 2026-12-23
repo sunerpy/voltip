@@ -144,6 +144,15 @@ describe("a low window", () => {
     expect(shortWindowHeight(14)).toBeGreaterThan(900);
     expect(shortWindowHeight(14)).toBeLessThanOrEqual(1000);
     expect(shortWindowHeight(18)).toBeGreaterThan(shortWindowHeight(14));
+    // What the whole page takes with the full guide card, measured in the window at each 字号.
+    for (const [fontSizePx, whole] of [
+      [12, 873.1],
+      [14, 958.6],
+      [16, 1050],
+    ] as const) {
+      expect(shortWindowHeight(fontSizePx)).toBeGreaterThanOrEqual(whole);
+      expect(shortWindowHeight(fontSizePx)).toBeLessThan(whole + 14);
+    }
     const height = window.innerHeight;
     window.innerHeight = 924;
     const { result, unmount } = renderHook(() => useShortWindow(924));

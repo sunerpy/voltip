@@ -147,6 +147,8 @@ describe("a recent entry", () => {
       { kind: "translate", text: "See you tomorrow." },
       {},
       { kind: "translate", refined: false },
+      { kind: "edit", edit: { selection: "会改到周四", instruction: "写得正式一点" } },
+      { kind: "ask", edit: { selection: "周四见", instruction: "译成英文" } },
     ] satisfies Partial<HistoryEntry>[]) {
       const { unmount } = app([entry("a", over)]);
       await user.click(within(await row()).getByTestId("home-row-open"));
@@ -156,7 +158,7 @@ describe("a recent entry", () => {
       colours.push([...new Set(used.match(/(?<=(bg|text)-fn-)\w+/g) ?? ["plain"])].join());
       unmount();
     }
-    expect(colours).toEqual(["ask", "ask", "translate", "polish", "plain"]);
+    expect(colours).toEqual(["ask", "ask", "translate", "polish", "plain", "ask", "ask"]);
   });
 
   it("regression: 再次粘贴 is a button in the theme's accent, not in the blue of 说话", async () => {

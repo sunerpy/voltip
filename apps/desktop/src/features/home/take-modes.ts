@@ -20,8 +20,18 @@ export const MODE_LAMP: Readonly<Record<TakeMode, string>> = {
 export const POLISH_TEXT = "text-fn-polish-text";
 export const POLISH_LAMP = "bg-fn-polish!";
 
-/** The mode of a take of this kind; an edit and a home command have none. */
+/** The mode of a take of this kind. A voice edit is a question that only changes the selected text: it
+ *  has the question's card and colour, and a name of its own (`takeKindLabel`). A home command has
+ *  none. */
 export function takeMode(kind: TakeKind): TakeMode | undefined {
-  if (kind === "dictation") return "talk";
-  return kind === "translate" || kind === "ask" ? kind : undefined;
+  switch (kind) {
+    case "dictation":
+      return "talk";
+    case "edit":
+      return "ask";
+    case "home":
+      return undefined;
+    default:
+      return kind;
+  }
 }

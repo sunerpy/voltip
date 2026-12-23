@@ -48,7 +48,7 @@ import { useVocabularyBacktest } from "../hooks/useVocabularyBacktest";
 import { useVocabularyPreview } from "../hooks/useVocabularyPreview";
 import type { AppTheme } from "../theme/themes";
 import { Button, IconButton } from "../ui/Button";
-import { Hint, Section, Segmented, cardShadow, styles as kit, useAppTheme } from "../ui/kit";
+import { Hint, Section, Segmented, floatShadow, styles as kit, useAppTheme } from "../ui/kit";
 import { TextInput } from "../ui/TextField";
 import { ToggleMark } from "../ui/Toggle";
 import { BottomSheet, sheetColor } from "../ui/Sheet";
@@ -331,7 +331,7 @@ export function FixBar({
           backgroundColor: sheetColor(theme),
           borderColor: theme.voltip.cardEdge,
         },
-        cardShadow(theme, 12, 32, 0.14),
+        floatShadow(theme, 12, 32, 0.14),
       ]}>
       <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
         <View style={{ flex: 1, gap: 2, paddingTop: 4 }}>
@@ -963,7 +963,11 @@ function StatusBox({
                   <Text
                     accessibilityRole="link"
                     testID={`fix-status-${link}`}
-                    style={{ color: theme.colors.primary, fontWeight: "600" }}
+                    style={{
+                      color: theme.colors.primary,
+                      fontWeight: "600",
+                      textDecorationLine: "underline",
+                    }}
                     onPress={link === "show" ? onToggle : onOpenDictionary}>
                     {linkLabel(link)}
                   </Text>
@@ -1004,7 +1008,14 @@ function Examples({ examples }: { examples: readonly BacktestExample[] }) {
             </Text>
             <Text variant="bodySmall">
               {lead}
-              <Text style={{ color: theme.colors.primary, fontWeight: "600" }}>{hit}</Text>
+              <Text
+                style={{
+                  color: theme.colors.onSurface,
+                  backgroundColor: theme.voltip.mark,
+                  fontWeight: "600",
+                }}>
+                {hit}
+              </Text>
               {tail}
             </Text>
           </View>

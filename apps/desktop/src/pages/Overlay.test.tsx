@@ -174,14 +174,16 @@ describe("Overlay page", () => {
     vi.useRealTimers();
   });
 
-  // 2026-10-11: in 澄空 the sheet drew its caption and toasts in the page's light theme (dim
+  // In 澄空 the sheet drew its caption and toasts in the page's light theme (dim
   // caption text, white toasts) while the real ones use 夜空. The pill follows the page's theme, or
   // the light or dark one of its pair (docs/dictation.md §39.6).
   it("regression: the spec sheet draws its pills, caption and toasts in the theme the real ones float in", async () => {
     const themeOf = (el: Element) => el.closest("[data-theme]")?.getAttribute("data-theme");
-    const { unmount } = renderApp({ path: "/overlay" });
+    const { unmount } = renderApp({ path: "/overlay", mock: { settings: { theme: "glass" } } });
     const page = await screen.findByTestId("page-overlay");
-    expect(themeOf(page)).toBe("glass");
+    await waitFor(() => {
+      expect(themeOf(page)).toBe("glass");
+    });
     const pills = screen.getAllByRole("status").filter((el) => el.hasAttribute("data-state"));
     // The eight states, the result card (docs/dictation.md §28) and the four answer cards (§36).
     expect(pills).toHaveLength(13);
@@ -194,7 +196,9 @@ describe("Overlay page", () => {
     // With a dark ground chosen for it the pill is in the dark theme of the pair.
     const dark = renderApp({
       path: "/overlay",
-      mock: { settings: { overlay_style: { ...defaultOverlayStyle(), surface: "dark" } } },
+      mock: {
+        settings: { theme: "glass", overlay_style: { ...defaultOverlayStyle(), surface: "dark" } },
+      },
     });
     await screen.findByTestId("page-overlay");
     await waitFor(() => {
@@ -569,8 +573,8 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
       const pill = await screen.findByRole("status");
       expect(pill).toHaveAttribute("data-state", "listening");
       expect(screen.getByTestId("overlay-window")).toHaveAttribute("data-session", "1");
-      // The pill is in the app's own theme (docs/dictation.md §39.6): 澄空 on a new install.
-      expect(screen.getByTestId("overlay-window")).toHaveAttribute("data-theme", "glass");
+      // The pill is in the app's own theme (docs/dictation.md §39.6): 明亮 on a new install.
+      expect(screen.getByTestId("overlay-window")).toHaveAttribute("data-theme", "light");
       // Before the device delivered samples: the timer is parked and the hint says so (§11).
       expect(pill).toHaveTextContent("00:00");
       expect(pill).toHaveTextContent("正在打开麦克风");
@@ -1254,9 +1258,11 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
           await backend.invoke("hotkey_edge", { pressed, source: "hotkey", purpose: "edit" });
         });
       };
+      const hue = () => screen.getByRole("status").style.getPropertyValue("--pill-hue");
       await editEdge(true);
       expect(await screen.findByRole("status")).toHaveAttribute("data-state", "listening");
       expect(screen.getByTestId("pill-tag")).toHaveTextContent("编辑");
+      expect(hue()).toBe("var(--fn-ask)");
       expect(screen.queryByTestId("pill-scene")).toBeNull();
       await act(async () => {
         await vi.advanceTimersByTimeAsync(MOCK_COPY_MS + MOCK_MIC_READY_MS);
@@ -1269,6 +1275,9 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
       });
       expect(screen.getByRole("status")).toHaveTextContent("正在改写…");
       expect(screen.getByTestId("pill-tag")).toHaveTextContent("编辑");
+      // The service writes the edit itself: the pill keeps the colour the take began with.
+      expect(screen.getByRole("status")).toHaveAttribute("data-tone", "take");
+      expect(hue()).toBe("var(--fn-ask)");
       await act(async () => {
         await vi.advanceTimersByTimeAsync(MOCK_REFINE_MS + MOCK_FINALIZE_MS);
       });
@@ -1658,6 +1667,7 @@ describe("Overlay · the pill's look (docs/dictation.md §39.6)", () => {
   it("draws the take in the chosen form, size and colours, on the ground chosen for it", async () => {
     const backend = await live({
       settings: {
+        theme: "glass",
         overlay_style: {
           ...defaultOverlayStyle(),
           layout: "panel",

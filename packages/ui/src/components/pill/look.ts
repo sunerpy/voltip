@@ -104,8 +104,10 @@ export const PILL_ICON: Readonly<Record<PillKind, FunctionKind>> = {
   phone: "phone",
 };
 
-/** The waveform knows three colours: a translation, a question, and everything that is dictated. */
+/** The waveform knows three colours: a translation, a question, and everything that is dictated. A
+ *  voice edit is a part of asking. */
 export function waveModeOf(kind: PillKind): WaveMode {
+  if (kind === "edit") return "ask";
   return kind === "translate" || kind === "ask" ? kind : "talk";
 }
 

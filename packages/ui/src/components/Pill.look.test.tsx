@@ -429,12 +429,20 @@ describe("the pill's colours", () => {
   const hue = (style: Partial<OverlayStyle>, kind: PillKind, dark = false) =>
     takeHues(looks(style), kind, dark)["--pill-hue"];
 
-  it("follow what the take is for: blue, purple for a translation, green for a question", () => {
+  it("follow what the take is for: blue, purple for a translation, green for a question and a voice edit", () => {
     const wave = { wave: "mode" } as const;
-    const talking = ["dictation", "edit", "home", "phone"] as const;
+    const talking = ["dictation", "home", "phone"] as const;
     expect(talking.map((kind) => hue(wave, kind))).toEqual(talking.map(() => "var(--fn-talk)"));
     expect(hue(wave, "translate")).toBe("var(--fn-translate)");
-    expect(hue(wave, "ask")).toBe("var(--fn-ask)");
+    const asking = ["ask", "edit"] as const;
+    expect(asking.map((kind) => hue(wave, kind))).toEqual(asking.map(() => "var(--fn-ask)"));
+  });
+
+  it("a voice edit's waveform is drawn as a question's, beside its own pencil", () => {
+    render(<Pill state="listening" kind="edit" tag="编辑" />);
+    expect(screen.getByTestId("level-wave")).toHaveAttribute("data-mode", "ask");
+    const icon = screen.getByRole("img", { name: "编辑" });
+    expect(icon.querySelector("svg")).toHaveAttribute("data-icon", "edit");
   });
 
   it("or are the chosen one for every kind, but not under a waveform that has its own", () => {

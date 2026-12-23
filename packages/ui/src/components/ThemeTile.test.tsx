@@ -57,14 +57,14 @@ describe("ThemePicker", () => {
     );
     const group = screen.getByRole("radiogroup", { name: "主题" });
     expect(names(group)).toEqual([
+      "明亮",
+      "暗黑",
       "澄空",
       "夜空",
       "晨曦",
       "暮霞",
       "青岚",
       "深海",
-      "明亮",
-      "暗黑",
       "暖纸",
       "石墨",
     ]);
@@ -96,10 +96,10 @@ describe("ThemePicker", () => {
     );
     const group = screen.getByRole("radiogroup", { name: "跟随系统时使用的主题" });
     expect(names(group)).toEqual([
+      "明亮与暗黑",
       "澄空与夜空",
       "晨曦与暮霞",
       "青岚与深海",
-      "明亮与暗黑",
       "暖纸",
       "石墨",
     ]);
@@ -107,10 +107,12 @@ describe("ThemePicker", () => {
       within(group).getByRole("radio", { name: "晨曦与暮霞" }),
     ]);
     expect(group).toHaveTextContent("选择后不再跟随系统");
-    expect(within(group).getByRole("radio", { name: "澄空与夜空" })).toHaveTextContent(
-      "默认 · 玻璃",
+    expect(within(group).getByRole("radio", { name: "明亮与暗黑" })).toHaveTextContent(
+      "默认 · 不透明",
     );
-    expect(within(group).getByRole("radio", { name: "明亮与暗黑" })).toHaveTextContent("不透明");
+    const glass = within(group).getByRole("radio", { name: "澄空与夜空" });
+    expect(glass).toHaveTextContent("玻璃");
+    expect(glass).not.toHaveTextContent("默认");
     // The search leads to the pairs.
     const row = container.querySelector('[data-setting="system_pair"]');
     expect(row?.querySelectorAll('[role="radio"]')).toHaveLength(SYSTEM_THEME_PAIRS.length);

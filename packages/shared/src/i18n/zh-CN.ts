@@ -825,6 +825,8 @@ export const zhCN = {
     polish: {
       label: "AI 润色",
       aria: "AI 润色 · 开/关",
+      /** On, with nothing to run it: the button beside the name, which leads to the services. */
+      setup: "需要设置",
       tooltipOn: "AI 润色 · 已开启 · 点击关闭",
       tooltipOff: "AI 润色 · 已关闭 · 点击开启",
       tooltipState: "AI 润色 · {state} · 点击关闭",
@@ -946,9 +948,14 @@ export const zhCN = {
         name: "说话",
         polished: { paste: "整理通顺后写到光标处", clipboard: "整理通顺后复制到剪贴板" },
         plain: { paste: "识别后写到光标处", clipboard: "识别后复制到剪贴板" },
+        /** The shortcut of several keys, beside the lone key that starts a take first. */
+        chord: "组合键",
+        /** In a session that hears no lone key. */
+        noLoneKey: "当前会话不支持",
       },
-      translate: { name: "翻译", note: "说完后写成 {language}" },
-      ask: { name: "提问", note: "直接提问，或针对选中的文字" },
+      /** `into`: before the menu of the languages. */
+      translate: { name: "翻译", note: "说完后写成另一种语言", into: "译成" },
+      ask: { name: "提问", note: "回答问题，或修改选中的文字" },
       needsService: "需要 AI 服务",
       setUp: "去设置",
       noKey: "未设置按键",
@@ -3585,7 +3592,7 @@ export const zhCN = {
       },
     },
     appearance: {
-      themeLede: "明亮、暗黑、暖纸和石墨使用不透明的面板，其余六套使用半透明的玻璃面板。",
+      themeLede: "明亮和暗黑为纯色平面，暖纸和石墨使用不透明的面板，其余六套使用半透明的玻璃面板。",
       followingSystem: "跟随系统 · {theme}",
       themeGroup: "主题",
       defaultCaption: "默认",
@@ -3671,7 +3678,7 @@ export const zhCN = {
         text: "文字",
         texts: { full: "完整显示", line: "只显示一行", off: "不显示" },
         waveHelp: "指向一种波形，可以预览它随音量变化的效果。自带配色的波形不使用下面的「颜色」。",
-        colorHelp: "「跟随模式」下，说话用蓝色，翻译用紫色，提问用绿色。",
+        colorHelp: "「跟随模式」下，说话用蓝色，翻译用紫色，提问和语音编辑用绿色。",
         /** A colour of the user's own. */
         own: {
           open: "自定义颜色",
@@ -3776,15 +3783,15 @@ export const zhCN = {
       ms: "毫秒",
       change: "更换快捷键",
       rejected: "未采纳：{reason}",
-      editShortcut: "编辑选中文本",
-      editShortcutHelp: "选中文字，按这个快捷键说出修改指令；选中的文字和指令会发给 AI 服务。",
+      editShortcut: "语音编辑快捷键",
+      editShortcutHelp: "先选中文字，按快捷键后说出修改要求，结果直接替换原文；只修改，不回答。",
       editOff: "已关闭",
       editTurnOff: "关闭",
       editTurnOn: "启用",
-      editRecordLabel: "重新录制 · 编辑选中文本",
-      editCancelLabel: "取消录制 · 编辑选中文本",
-      editTurnOffLabel: "关闭 · 编辑选中文本",
-      editTurnOnLabel: "启用 · 编辑选中文本",
+      editRecordLabel: "重新录制 · 语音编辑",
+      editCancelLabel: "取消录制 · 语音编辑",
+      editTurnOffLabel: "关闭 · 语音编辑",
+      editTurnOnLabel: "启用 · 语音编辑",
       editNeedsRefine: "需要 AI 服务：请在「AI 与模型」的「润色与问答模型」页添加并设为当前",
       /** docs/dictation.md §36: the home key. */
       homeShortcutHelp: "说一句话控制 Home Assistant，例如「打开客厅灯」，不写入任何文字。",
@@ -3796,16 +3803,18 @@ export const zhCN = {
       homeClear: "清除",
       homeClearLabel: "清除 · 家居",
       homeNeedsSetup: "需要先在「设置 › 连接」的「智能家居」中填写 Home Assistant 的地址和令牌",
-      /** docs/dictation.md §39.4, §39.5: the keys of the translation and the question, and the
-       *  languages translated into. */
+      /** docs/dictation.md §39.4, §39.5: the keys of the translation, the question and the voice
+       *  edit, and the languages translated into. */
       modes: {
-        title: "翻译与提问",
+        title: "翻译、提问与编辑",
         lede: "按住单键触发的按键时再按第二键，录音改为翻译或提问；也可以各设快捷键。",
+        /** After `lede`: what a question can do with selected text. */
+        ledeSelected: "选中文字后提问，可以让它回答，也可以要求修改。",
         needsAi: "翻译和提问需要 AI 服务：请在「AI 与模型」的「润色与问答模型」页添加并设为当前",
         translateCombo: "翻译的第二键",
         translateComboHelp: "说的话译成目标语言后写入光标处。",
         askCombo: "提问的第二键",
-        askComboHelp: "问题和选中的文字会发给 AI 服务，回答显示在悬浮窗中。",
+        askComboHelp: "回答显示在悬浮窗中；要求修改选中的文字时，直接替换原文。",
         comboOff: "关闭",
         comboUnsupported: "当前会话不支持第二键，请使用快捷键",
         comboNeedsSolo: "需要先选择单键触发的按键",
@@ -5457,7 +5466,7 @@ export const zhCN = {
       output_device: "电脑声音 扬声器 系统声音 会议",
       echo_cancel: "回声消除 回音 扬声器 外放 混合",
       max_minutes: "上限 时长 录音时长 自动停止 单次最长 长录音",
-      edit_hotkey: "快捷键 热键 语音编辑 改写 修改 选区",
+      edit_hotkey: "快捷键 热键 编辑选中文本 改写 修改 选区",
       copy_last_hotkey: "快捷键 热键 剪贴板 上次结果 最近一次",
       learn_hotkey: "快捷键 热键 纠错 改正 学习 记住改动 词典",
       home_hotkey: "快捷键 热键 智能家居 Home Assistant 开灯",

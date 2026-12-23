@@ -14,11 +14,12 @@ export const TAKE_FUNCTIONS: Readonly<Record<TakeKind, FunctionKind>> = {
   home: "home",
 };
 
+/** A voice edit is a part of asking: a question's colour, its own name and icon. */
 const TINT: Readonly<Record<TakeKind, string>> = {
   dictation: "bg-fn-talk-soft! text-fn-talk-text!",
   translate: "bg-fn-translate-soft! text-fn-translate-text!",
   ask: "bg-fn-ask-soft! text-fn-ask-text!",
-  edit: "bg-fn-polish-soft! text-fn-polish-text!",
+  edit: "bg-fn-ask-soft! text-fn-ask-text!",
   home: "bg-fn-warn-soft! text-fn-warn-text!",
 };
 

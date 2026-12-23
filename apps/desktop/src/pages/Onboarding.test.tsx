@@ -1905,6 +1905,9 @@ describe("what each step of the guide shows", () => {
         .getAllByRole("listitem")
         .map((li) => li.dataset["mode"]),
     ).toEqual(["talk", "translate", "ask"]);
+    // In the words of the home page's cards.
+    expect(uses).toHaveTextContent("说完后写成另一种语言");
+    expect(uses).toHaveTextContent("回答问题，或修改选中的文字");
     expect(within(uses).getByText("T")).toBeInTheDocument();
     expect(uses).toHaveTextContent("翻译和提问需要 AI 服务，可以在下一步配置。");
     unmount();

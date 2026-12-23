@@ -781,7 +781,7 @@ function StatusLine({ view, expanded }: { view: RowView; expanded: boolean }) {
         {view.link !== undefined && (
           <button
             type="button"
-            className="ml-1 font-medium text-accent-text hover:text-accent-text-hover"
+            className="ml-1 font-medium text-accent-text underline decoration-1 underline-offset-2 hover:text-accent-text-hover"
             aria-expanded={view.link.expands === true ? expanded : undefined}
             onClick={view.link.onClick}>
             {view.link.label}
@@ -809,7 +809,7 @@ function Examples({ examples }: { examples: readonly BacktestExample[] }) {
             <div className="text-caption text-fg-subtle">{when}</div>
             <div className="text-fg" data-user-text>
               {lead}
-              <span className="font-medium text-accent-text">{hit}</span>
+              <span className="rounded-[0.3em] bg-mark px-[0.15em] font-medium text-fg">{hit}</span>
               {tail}
             </div>
           </li>

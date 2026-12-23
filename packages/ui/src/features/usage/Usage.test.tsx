@@ -208,7 +208,7 @@ describe("UsageWeekChart", () => {
     // A solid red bar outweighed everything else on the page: the edge alone is in full colour.
     expect(bars[3]).toHaveClass("bg-danger/40", "border-t-2", "border-danger");
     expect(bars[6]).toHaveClass("bg-accent");
-    expect(bars[0]).toHaveClass("bg-accent/35");
+    expect(bars[0]).toHaveClass("bg-bar-rest");
     expect(asr).toHaveTextContent("60");
     expect(asr.getAttribute("aria-label")).toMatch(/^近 7 天：周.* \d+ 分钟.*今天 23 分钟$/);
     // No limit, no dashed line.
@@ -231,7 +231,7 @@ describe("UsageShares", () => {
     const rows = screen.getAllByTestId("usage-share");
     expect(rows[0]).toHaveTextContent("这台电脑直接听写18 分钟");
     expect(rows[1]?.querySelector("[data-user-text]")).toHaveTextContent("Pixel 8");
-    expect(rows[1]?.querySelector(".bg-accent\\/35")).toHaveStyle({ width: "22%" });
+    expect(rows[1]?.querySelector(".bg-bar-rest")).toHaveStyle({ width: "22%" });
   });
 });
 

@@ -338,7 +338,7 @@ export function UsageWeekChart({ kind, limit, height = 112, className }: UsageWe
                       ? "bg-warning-fill"
                       : d.today
                         ? "bg-accent"
-                        : "bg-accent/35",
+                        : "bg-bar-rest",
                 )}
                 style={{ height: `${Math.max(d.value > 0 ? 3 : 2, share * 100)}%` }}
               />
@@ -401,7 +401,7 @@ export function UsageShares({
             <span
               className={cx(
                 "absolute inset-y-0 left-0 rounded-pill",
-                row.soft ? "bg-accent/35" : "bg-accent",
+                row.soft ? "bg-bar-rest" : "bg-accent",
               )}
               style={{ width: `${Math.round(Math.min(1, row.share) * 100)}%` }}
             />

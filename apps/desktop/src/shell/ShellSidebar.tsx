@@ -265,18 +265,28 @@ export function ShellSidebar({
         onSearch();
       }}
       controls={
-        floating ? (
+        <>
+          {floating && (
+            <IconButton
+              icon="pin"
+              label={t("ui.sidebar.pin")}
+              size={28}
+              data-testid="sidebar-pin"
+              onClick={() => {
+                setPreview(false);
+                reveal();
+              }}
+            />
+          )}
           <IconButton
-            icon="pin"
-            label={t("ui.sidebar.pin")}
+            icon={collapsed ? "railExpand" : "railCollapse"}
+            label={collapsed ? t("ui.sidebar.expand") : t("ui.sidebar.collapse")}
             size={28}
-            data-testid="sidebar-pin"
-            onClick={() => {
-              setPreview(false);
-              reveal();
-            }}
+            aria-pressed={collapsed}
+            data-testid="sidebar-collapse"
+            onClick={toggleCollapsed}
           />
-        ) : undefined
+        </>
       }
       status={status}
       update={
@@ -335,13 +345,6 @@ export function ShellSidebar({
               onChange={onTheme}
             />
           </span>
-          <SidebarButton
-            icon={collapsed ? "railExpand" : "railCollapse"}
-            label={collapsed ? t("ui.sidebar.expand") : t("ui.sidebar.collapse")}
-            aria-pressed={collapsed}
-            data-testid="sidebar-collapse"
-            onClick={toggleCollapsed}
-          />
         </>
       }
     />

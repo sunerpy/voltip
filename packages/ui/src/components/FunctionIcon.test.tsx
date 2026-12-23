@@ -26,6 +26,13 @@ describe("FunctionIcon", () => {
     expect(blocks[2]).toHaveClass("bg-fn-ask-soft", "text-fn-ask-icon");
   });
 
+  it("gives voice edit, which is a part of asking, the question's colour and a pencil", () => {
+    const { container } = render(<FunctionIcon kind="edit" />);
+    const block = container.firstElementChild;
+    expect(block).toHaveClass("bg-fn-ask-soft", "text-fn-ask-icon");
+    expect(block?.querySelector("svg")).toHaveAttribute("data-icon", "edit");
+  });
+
   it("scales as a whole and takes a name where nothing beside it gives one", () => {
     render(<FunctionIcon kind="ask" size={30} label="提问" className="extra" />);
     const block = screen.getByRole("img", { name: "提问" });

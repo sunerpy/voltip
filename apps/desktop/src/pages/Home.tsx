@@ -62,6 +62,7 @@ export function Home() {
   const { local: appearance } = useAppearance();
   const compact = useNarrowWindow(narrowWindowWidth(appearance.fontSizePx));
   const short = useShortWindow(shortWindowHeight(appearance.fontSizePx));
+  const gap = short ? "gap-3" : "gap-4";
   const dictation = useDictation();
   const { listening, processing } = dictation;
   const now = useTickingNow(listening);
@@ -255,7 +256,14 @@ export function Home() {
   return (
     <div
       ref={page}
-      className={`@container mx-auto flex min-h-full w-full max-w-[1600px] flex-col gap-4 ${PAGE_MARGINS} pt-0 pb-4`}
+      className={cx(
+        "@container mx-auto flex min-h-full w-full max-w-[1600px] flex-col pt-0",
+        PAGE_MARGINS,
+        gap,
+        short ? "pb-3" : "pb-4",
+        // The compact density has less already.
+        short && appearance.density === "default" && "[--card-pad:18px]",
+      )}
       data-testid="page-home">
       <HomeNotices
         permissions={permissions.blocking.filter((p) => !(refused && p === "microphone"))}
@@ -275,8 +283,12 @@ export function Home() {
       />
       {/* Side by side, the two columns end on one line, whichever has more, and no higher than the
           window. */}
-      <div className="grid grid-cols-1 gap-4 @min-[60rem]:flex-1 @min-[60rem]:grid-cols-[minmax(0,1.72fr)_minmax(0,1fr)]">
-        <div className="flex min-w-0 flex-col gap-4">
+      <div
+        className={cx(
+          "grid grid-cols-1 @min-[60rem]:flex-1 @min-[60rem]:grid-cols-[minmax(0,1.72fr)_minmax(0,1fr)]",
+          gap,
+        )}>
+        <div className={cx("flex min-w-0 flex-col", gap)}>
           {/* docs/dictation.md §26: the recordings no text came from, for 重新识别 in place. */}
           <HomeRecordings />
           <RecentCard
@@ -294,7 +306,8 @@ export function Home() {
           ref={aside}
           data-testid="home-aside"
           className={cx(
-            "grid min-w-0 grid-cols-1 gap-4 @min-[44rem]:grid-cols-2 @min-[60rem]:flex @min-[60rem]:flex-col",
+            "grid min-w-0 grid-cols-1 @min-[44rem]:grid-cols-2 @min-[60rem]:flex @min-[60rem]:flex-col",
+            gap,
             held !== undefined && "@min-[60rem]:min-h-(--held-h) @min-[60rem]:self-start",
           )}
           style={heldHeight(held)}>

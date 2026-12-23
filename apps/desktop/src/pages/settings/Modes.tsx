@@ -1,4 +1,5 @@
 import {
+  DEFAULT_EDIT_HOTKEY,
   MAX_TRANSLATE_TARGETS,
   type MessageKey,
   type SetModeKeysArgs,
@@ -24,18 +25,32 @@ import {
 } from "@voltip/ui";
 import { type Shortcut, ShortcutRow } from "./Hotkey";
 
-/** 翻译与提问 (docs/dictation.md §39.2 to §39.5): for each, the second key that turns a recording of
- *  the lone key into it and a shortcut that starts it; the languages translated into; and the keys
- *  recommended for this computer. The core checks the four keys, and the list with the language in
- *  use, as a whole. */
-export function ModesSection({ translate, ask }: { translate: Shortcut; ask: Shortcut }) {
+/** 翻译、提问与编辑 (docs/dictation.md §39.2 to §39.5): for a translation and a question, the second
+ *  key that turns a recording of the lone key into it and a shortcut that starts it; the languages
+ *  translated into; the shortcut of a voice edit (§19), the part of asking that only changes the
+ *  selected text; and the keys recommended for this computer. The core checks the four keys, and the
+ *  list with the language in use, as a whole. */
+export function ModesSection({
+  translate,
+  ask,
+  edit,
+}: {
+  translate: Shortcut;
+  ask: Shortcut;
+  edit: Shortcut;
+}) {
   const { backend } = useBackend();
   const { t } = useI18n();
   const { engines, recommended_keys: recommended } = useUiState();
   return (
     <SettingsSection
       title={t("settings.hotkey.modes.title")}
-      description={t("settings.hotkey.modes.lede")}
+      description={
+        <>
+          <span className="block">{t("settings.hotkey.modes.lede")}</span>
+          <span className="block">{t("settings.hotkey.modes.ledeSelected")}</span>
+        </>
+      }
       data-testid="modes">
       {aiServiceMissing(engines) && (
         <p className="text-aux leading-normal text-fg-muted" data-testid="modes-need-ai">
@@ -48,6 +63,7 @@ export function ModesSection({ translate, ask }: { translate: Shortcut; ask: Sho
         <TargetsRow />
         <ComboRow field="askCombo" anchor="ask_combo" />
         <ModeShortcutRow mode="ask" shortcut={ask} />
+        <EditShortcutRow shortcut={edit} />
         <StatusRow
           label={t("settings.hotkey.modes.recommended")}
           help={t("settings.hotkey.modes.recommendedHelp")}
@@ -166,6 +182,43 @@ function ModeShortcutRow({ mode, shortcut }: { mode: "translate" | "ask"; shortc
           : {
               text: t("settings.hotkey.modes.clear"),
               label: t(words.clear),
+              onClick: () => {
+                shortcut.save(null);
+              },
+            }
+      }
+    />
+  );
+}
+
+/** The shortcut of a voice edit: there by default, and turned off and on rather than cleared. */
+function EditShortcutRow({ shortcut }: { shortcut: Shortcut }) {
+  const { t } = useI18n();
+  const { engines } = useUiState();
+  return (
+    <ShortcutRow
+      shortcut={shortcut}
+      anchor="edit_hotkey"
+      testId="edit-hotkey"
+      label={t("settings.hotkey.editShortcut")}
+      help={t("settings.hotkey.editShortcutHelp")}
+      note={aiServiceMissing(engines) ? t("settings.hotkey.editNeedsRefine") : undefined}
+      none={t("settings.hotkey.editOff")}
+      // The visible words are the dictation row's; the name says which chord it records.
+      record={{ text: t("settings.hotkey.record"), label: t("settings.hotkey.editRecordLabel") }}
+      cancelLabel={t("settings.hotkey.editCancelLabel")}
+      second={
+        shortcut.chord === null
+          ? {
+              text: t("settings.hotkey.editTurnOn"),
+              label: t("settings.hotkey.editTurnOnLabel"),
+              onClick: () => {
+                shortcut.save(DEFAULT_EDIT_HOTKEY);
+              },
+            }
+          : {
+              text: t("settings.hotkey.editTurnOff"),
+              label: t("settings.hotkey.editTurnOffLabel"),
               onClick: () => {
                 shortcut.save(null);
               },

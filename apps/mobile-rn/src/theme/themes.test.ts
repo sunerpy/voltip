@@ -6,6 +6,7 @@ import {
   SYSTEM_THEMES,
   SYSTEM_THEME_PAIRS,
   THEME_IDS,
+  type ThemeId,
   isDarkTheme,
   isGlassTheme,
 } from "@voltip/shared";
@@ -42,6 +43,9 @@ function hueDistance(a: number, b: number): number {
   return d > 180 ? 360 - d : d;
 }
 
+/** The two themes without lights: an even page, and an edge around a card. */
+const FLAT: ReadonlySet<ThemeId> = new Set<ThemeId>(["light", "dark"]);
+
 const WALLPAPERS = ["#4c8b5f", "#b5446e", "#c08a2e", "#2583ff"];
 
 describe("the phone's themes", () => {
@@ -57,6 +61,8 @@ describe("the phone's themes", () => {
     expect(contrast(c.onSecondaryContainer, c.secondaryContainer)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(t.voltip.okText, t.voltip.okSoft)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(t.voltip.danger, t.voltip.dangerSoft)).toBeGreaterThanOrEqual(4.5);
+    // Words marked in a sentence, in the ink on a yellow of their own.
+    expect(contrast(c.onSurface, t.voltip.mark)).toBeGreaterThanOrEqual(7);
     // A field's outline stands off the card (WCAG's 3:1 for a control's boundary).
     expect(contrast(c.outline, c.surface)).toBeGreaterThanOrEqual(3);
     expect(contrast(c.onError, c.error)).toBeGreaterThanOrEqual(4.5);
@@ -64,8 +70,11 @@ describe("the phone's themes", () => {
     // A status lamp is a mark: 3:1 on the card it sits on.
     for (const lamp of [t.voltip.ok, t.voltip.warning, t.voltip.danger, t.voltip.accent])
       expect(contrast(lamp, c.surface)).toBeGreaterThanOrEqual(3);
-    // The card is not the page, and its hairline shows on it.
-    expect(c.surface).not.toBe(c.background);
+    // The card is not the page, or has an edge that shows on both; and its hairline shows on it.
+    const even = c.surface === c.background;
+    expect(contrast(even ? t.voltip.cardEdge : c.surface, c.background)).toBeGreaterThan(
+      even ? 1.25 : 1.02,
+    );
     expect(contrast(c.outlineVariant, c.surface)).toBeGreaterThan(1.2);
   });
 
@@ -127,10 +136,14 @@ describe("the phone's themes", () => {
     "regression: %s keeps 4.5:1 for text on the page where each light of the aurora is strongest, and on a card over it (the quietest text sits on cards only)",
     (id) => {
       const spots = auroraOf(id);
-      expect(spots.length).toBeGreaterThanOrEqual(isGlassTheme(id) ? 4 : 2);
+      // 明亮 and 暗黑 have an even page; there the page itself is what the text sits on.
+      expect(spots.length === 0).toBe(FLAT.has(id));
+      expect(spots.length).toBeGreaterThanOrEqual(FLAT.has(id) ? 0 : isGlassTheme(id) ? 4 : 2);
       for (const t of [appTheme(id), ...WALLPAPERS.map((seed) => appTheme(id, seed))])
-        for (const spot of spots) {
-          const lit = over(spot.color, t.colors.background, spot.opacity);
+        for (const lit of [
+          t.colors.background,
+          ...spots.map((spot) => over(spot.color, t.colors.background, spot.opacity)),
+        ]) {
           const card = over(t.voltip.card, lit);
           // On the page: titles, the line under them, section titles, links (全部记录).
           for (const text of [
@@ -198,13 +211,16 @@ describe("the phone's themes", () => {
     expect(themePreview("dawn")).toMatchObject({ accent: "#e8653a", lights: auroraOf("dawn") });
   });
 
-  it("keeps 暖纸 cream and 石墨 a slate lifted off black", () => {
+  it("keeps 暖纸 cream, and 石墨 a slate and 暗黑 a charcoal as deep, both lifted off black", () => {
     const warm = hct(appTheme("warm").colors.background);
     expect(warm.chroma).toBeGreaterThan(3);
     expect(hueDistance(warm.hue, hct("#f5efe4").hue)).toBeLessThan(20);
-    const graphite = hct(appTheme("graphite").colors.background).tone;
-    const dark = hct(appTheme("dark").colors.background).tone;
-    expect(graphite).toBeGreaterThan(dark + 6);
+    const graphite = hct(appTheme("graphite").colors.background);
+    const dark = hct(appTheme("dark").colors.background);
+    for (const { tone } of [graphite, dark]) expect(tone).toBeGreaterThan(9);
+    // What tells them apart is the hue: 石墨 is blue, 暗黑 has none.
+    expect(graphite.chroma).toBeGreaterThan(10);
+    expect(dark.chroma).toBeLessThan(5);
     expect(appTheme("graphite").dark).toBe(true);
   });
 });

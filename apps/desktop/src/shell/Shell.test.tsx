@@ -162,10 +162,45 @@ describe("Shell", () => {
     expect(within(footer).getByRole("button", { name: "反馈" })).toHaveTextContent("反馈");
     expect(within(footer).getByRole("button", { name: "设置" })).toHaveTextContent("设置");
     expect(within(footer).getByTestId("theme-switch")).toBeInTheDocument();
-    expect(within(footer).getByRole("button", { name: "收起为图标栏" })).toBeInTheDocument();
-    expect(within(footer).getAllByRole("button")).toHaveLength(4);
+    expect(within(footer).getAllByRole("button")).toHaveLength(3);
     expect(within(nav).queryByRole("button", { name: /^隐藏侧栏/ })).toBeNull();
-    expect(within(nav).queryByTestId("sidebar-controls")).toBeNull();
+    const controls = within(nav).getByTestId("sidebar-controls");
+    expect(within(controls).getAllByRole("button")).toEqual([
+      within(nav).getByRole("button", { name: "收起为图标栏" }),
+    ]);
+  });
+
+  it("regression: the button that makes the sidebar narrower is on the brand row, and in the rail right under the mark; the keyboard's focus stays on it", async () => {
+    // It was the last icon at the foot of the sidebar.
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByRole("heading", { name: "首页", level: 1 });
+    const button = screen.getByTestId("sidebar-collapse");
+    const under = () => {
+      const row = screen.getByTestId("sidebar-brand").nextElementSibling;
+      return [row, row?.nextElementSibling];
+    };
+    const controls = screen.getByTestId("sidebar-controls");
+    expect(controls).toContainElement(button);
+    expect(under()).toEqual([controls, screen.getByTestId("sidebar-search")]);
+    expect(button).toHaveStyle({ width: "28px", height: "28px" });
+    expect(button).toHaveAttribute("aria-pressed", "false");
+    expect(button.querySelector("svg")).toHaveAttribute("data-icon", "railCollapse");
+    expect(screen.getByTestId("sidebar-footer")).not.toContainElement(button);
+    button.focus();
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("navigation", { name: "主导航" })).toHaveAttribute(
+      "data-collapsed",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "展开侧栏" })).toHaveFocus();
+    expect(screen.getByTestId("sidebar-collapse")).toHaveAttribute("aria-pressed", "true");
+    expect(under()).toEqual([
+      screen.getByTestId("sidebar-controls"),
+      screen.getByTestId("sidebar-search"),
+    ]);
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("button", { name: "收起为图标栏" })).toHaveFocus();
   });
 
   it("regression: the lamp by the name shows only while no take can be recognised, and says why", async () => {
@@ -300,6 +335,12 @@ describe("Shell", () => {
     const preview = screen.getByTestId("sidebar-preview");
     const nav = within(preview).getByRole("navigation", { name: "主导航" });
     expect(nav).toHaveAttribute("data-floating", "true");
+    // Both layout controls, side by side: keep it here, or make it the rail.
+    expect(
+      within(within(nav).getByTestId("sidebar-controls"))
+        .getAllByRole("button")
+        .map((b) => b.getAttribute("aria-label")),
+    ).toEqual(["固定侧栏", "收起为图标栏"]);
     // Moving off past its right edge closes it (jsdom lays out nothing, so any x > 8 is past it).
     act(() => {
       document.dispatchEvent(new MouseEvent("pointermove", { clientX: 400, bubbles: true }));
@@ -349,13 +390,13 @@ describe("Shell", () => {
     const { backend } = renderApp();
     await screen.findByRole("heading", { name: "首页", level: 1 });
     const footer = screen.getByTestId("sidebar-footer");
-    // 设置 by name, then 反馈 · 主题 · 收起 as icons; the theme's names the current choice. A new
-    // install is on 澄空.
+    // 反馈 and 设置 by name, the theme as an icon that names the current choice. A new install is on
+    // 明亮.
     expect(
       within(footer)
         .getAllByRole("button")
         .map((b) => b.getAttribute("aria-label")),
-    ).toEqual(["反馈", "设置", "主题 · 澄空", "收起为图标栏"]);
+    ).toEqual(["反馈", "设置", "主题 · 明亮"]);
     const open = async () => {
       await user.click(within(footer).getByTestId("theme-switch"));
       return within(footer).getByRole("menu", { name: "主题" });
@@ -367,18 +408,18 @@ describe("Shell", () => {
         .map((item) => item.textContent),
     ).toEqual([
       "跟随系统",
+      "明亮",
+      "暗黑",
       "澄空",
       "夜空",
       "晨曦",
       "暮霞",
       "青岚",
       "深海",
-      "明亮",
-      "暗黑",
       "暖纸",
       "石墨",
     ]);
-    expect(within(menu).getByRole("menuitemradio", { name: "澄空" })).toHaveAttribute(
+    expect(within(menu).getByRole("menuitemradio", { name: "明亮" })).toHaveAttribute(
       "aria-checked",
       "true",
     );
@@ -532,9 +573,9 @@ describe("Shell", () => {
     await user.keyboard("{Control>}k{/Control}");
     await user.type(paletteInput(), "明亮");
     await user.keyboard("{Escape}");
-    // The preview ends: following a light system paints 澄空.
+    // The preview ends: following a light system paints 明亮.
     await waitFor(() => {
-      expect(document.documentElement.dataset.theme).toBe("glass");
+      expect(document.documentElement.dataset.theme).toBe("light");
     });
   });
 
@@ -658,14 +699,14 @@ describe("Shell", () => {
   });
 
   it('regression: an {type:"error"} event shows a danger toast; trusted, message and identity events toast too', async () => {
-    const { backend } = renderApp({ path: "/devices" });
+    const { backend } = renderApp({ path: "/devices", mock: { settings: { theme: "glass" } } });
     await screen.findByRole("heading", { name: "手机", level: 1 });
     act(() => {
       backend.simulateError("relay refused the ticket");
     });
     const toast = await screen.findByRole("alert");
     expect(toast).toHaveTextContent("出错了 · relay refused the ticket");
-    // Toasts float in dark glass over 澄空, like the pill (board 02).
+    // Toasts float in dark glass over 澄空.
     expect(screen.getByTestId("toast-viewport")).toHaveAttribute("data-theme", "glass_dark");
     // docs/dictation.md §39.4: a refused switch is said in the interface's own words, once.
     act(() => {
@@ -767,7 +808,7 @@ describe("Shell", () => {
     expect(readout).toHaveTextContent("Qwen3-ASR-1.7B·Fifine K669");
     expect(within(readout).queryByText("语音模型")).toBeNull();
     expect(within(readout).queryByText("麦克风")).toBeNull();
-    expect(bar.querySelectorAll("[data-tone]")).toHaveLength(2); // engine lamp + polish lamp
+    expect(bar.querySelectorAll("[data-tone]")).toHaveLength(1); // the engine's lamp
     // jsdom is a plain browser (no Tauri window handle) whose UA says linux: no window controls,
     // no macOS traffic-light inset, and the identity hint ("windows") does not override the UA.
     expect(screen.queryByTestId("window-controls")).toBeNull();
@@ -775,7 +816,7 @@ describe("Shell", () => {
     expect(brand).not.toHaveClass(TRAFFIC_LIGHTS_BRAND_INSET);
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
 
-    // The 润色 toggle is icon + short label + lamp and really toggles the LLM pass through the core.
+    // The 润色 toggle is icon + short label + switch and really toggles the LLM pass through the core.
     const toggle = within(bar).getByTestId("polish-toggle");
     expect(toggle.querySelector("svg")).toHaveAttribute("data-icon", "sparkles");
     expect(toggle.querySelector("svg")).toHaveClass("text-fn-polish-icon");
@@ -788,13 +829,14 @@ describe("Shell", () => {
     });
     expect(toggle).toHaveAttribute("aria-pressed", "false");
     expect(toggle).toHaveAttribute("title", "AI 润色 · 已关闭 · 点击开启");
-    expect(toggle.querySelector("[data-tone='idle']")).toBeInTheDocument();
+    const drawn = within(toggle).getByTestId("polish-switch");
+    expect(drawn).toHaveAttribute("data-state", "off");
     expect(backend.peek().engines.refine_enabled).toBe(false);
     await user.click(toggle);
     await waitFor(() => {
       expect(backend.peek().engines.refine_enabled).toBe(true);
     });
-    expect(toggle.querySelector("[data-tone='ok']")).toBeInTheDocument();
+    expect(drawn).toHaveAttribute("data-state", "on");
   });
 
   it("regression: no page shows the phase-2 chip or the sample-data notice for dictation, history, engines or hotkey", async () => {
@@ -840,11 +882,12 @@ describe("Shell", () => {
     const label = within(toggle).getByTestId("polish-toggle-label");
     expect(label).toHaveTextContent("AI 润色");
     expect(label).toHaveClass("text-body");
-    // Icon, then label, then lamp: the words sit between the icon and the status dot.
+    // Icon, then label, then switch: the words sit between the icon and the state.
     const children = [...toggle.children];
     expect(children[0]?.tagName.toLowerCase()).toBe("svg");
     expect(children[1]).toBe(label);
-    expect(children[2]).toHaveAttribute("data-tone", "ok");
+    expect(children[2]).toBe(within(toggle).getByTestId("polish-switch"));
+    expect(children[2]).toHaveAttribute("data-state", "on");
     expect(toggle).toHaveAttribute("aria-label", "AI 润色 · 开/关");
     expect(toggle).toHaveAttribute("aria-pressed", "true");
     unmount();

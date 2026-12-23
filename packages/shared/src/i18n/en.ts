@@ -766,6 +766,7 @@ export const en: Messages = {
     polish: {
       label: "AI Polish",
       aria: "AI polish · on/off",
+      setup: "Needs setup",
       tooltipOn: "AI polish · on · click to turn it off",
       tooltipOff: "AI polish · off · click to turn it on",
       tooltipState: "AI polish · {state} · click to turn it off",
@@ -900,9 +901,11 @@ export const en: Messages = {
           paste: "Recognized, then written at your cursor",
           clipboard: "Recognized, then copied to the clipboard",
         },
+        chord: "Shortcut",
+        noLoneKey: "Not available here",
       },
-      translate: { name: "Translate", note: "Written in {language}" },
-      ask: { name: "Ask", note: "A question, or about the selected text" },
+      translate: { name: "Translate", note: "Written in another language", into: "Into" },
+      ask: { name: "Ask", note: "Answers questions or edits selected text" },
       needsService: "Needs an AI service",
       setUp: "Set up",
       noKey: "No key set",
@@ -3554,7 +3557,7 @@ export const en: Messages = {
     },
     appearance: {
       themeLede:
-        "Light, Dark, Warm and Graphite have opaque panels; the other six use translucent glass.",
+        "Light and Dark are flat and even, Warm and Graphite have opaque panels, and the other six use translucent glass.",
       followingSystem: "Following system · {theme}",
       themeGroup: "Theme",
       defaultCaption: "default",
@@ -3638,7 +3641,7 @@ export const en: Messages = {
         waveHelp:
           "Point at a waveform to preview how it follows the voice. The ones with colours of their own do not use the colour below.",
         colorHelp:
-          "“Same as the mode”: blue for dictation, purple for translation, green for questions.",
+          "“Same as the mode”: blue for dictation, purple for translation, green for questions and voice edit.",
         /** A colour of the user's own. */
         own: {
           open: "Custom colour",
@@ -3749,16 +3752,16 @@ export const en: Messages = {
       ms: "ms",
       change: "Change shortcut",
       rejected: "Not accepted: {reason}",
-      editShortcut: "Edit selected text",
+      editShortcut: "Voice edit shortcut",
       editShortcutHelp:
-        "Select text, press this shortcut and say how to change it; the selection and the instruction are sent to your AI service.",
+        "Select text, press the shortcut and say what to change; the result replaces the text. It only edits and never answers.",
       editOff: "Off",
       editTurnOff: "Turn off",
       editTurnOn: "Turn on",
-      editRecordLabel: "Record again · Edit selected text",
-      editCancelLabel: "Cancel recording · Edit selected text",
-      editTurnOffLabel: "Turn off · Edit selected text",
-      editTurnOnLabel: "Turn on · Edit selected text",
+      editRecordLabel: "Record again · Voice edit",
+      editCancelLabel: "Cancel recording · Voice edit",
+      editTurnOffLabel: "Turn off · Voice edit",
+      editTurnOnLabel: "Turn on · Voice edit",
       editNeedsRefine:
         "Needs an AI service: add one under AI and models › Polish and answer models and set it as current",
       homeShortcutHelp:
@@ -3773,8 +3776,10 @@ export const en: Messages = {
       homeNeedsSetup:
         "Enter Home Assistant's address and token in Settings › Connections › Smart home first",
       modes: {
-        title: "Translate and ask",
+        title: "Translate, ask and edit",
         lede: "While you hold the single-key trigger, press a second key to turn the recording into a translation or a question. Each can also have a shortcut of its own.",
+        ledeSelected:
+          "With text selected, a question can be about the text or ask for a change to it.",
         needsAi:
           "Translations and questions need an AI service: add one under AI and models › Polish and answer models and set it as current",
         translateCombo: "Second key for translation",
@@ -3782,7 +3787,7 @@ export const en: Messages = {
           "What you say is translated into the target language and written at the cursor.",
         askCombo: "Second key for questions",
         askComboHelp:
-          "The question and the selected text go to the AI service; the answer shows in the overlay.",
+          "The answer shows in the overlay; when you ask for a change to the selected text, the result replaces it.",
         comboOff: "Off",
         comboUnsupported: "This session does not support a second key; use a shortcut instead",
         comboNeedsSolo: "Choose a single-key trigger first",
@@ -5487,7 +5492,7 @@ export const en: Messages = {
       output_device: "computer audio speakers system audio meeting",
       echo_cancel: "echo cancellation speakers mixed",
       max_minutes: "limit maximum length duration minutes auto stop long recording",
-      edit_hotkey: "shortcut hotkey voice edit rewrite selected text",
+      edit_hotkey: "shortcut hotkey edit selected text rewrite change",
       copy_last_hotkey: "shortcut hotkey clipboard latest result",
       learn_hotkey: "shortcut hotkey correct learn from edits fix dictionary",
       home_hotkey: "shortcut hotkey smart home assistant lights",

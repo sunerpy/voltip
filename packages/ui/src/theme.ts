@@ -64,7 +64,7 @@ export function isThemeId(value: string): value is ThemeId {
 }
 
 /** A new install's theme (`voltip_core::Settings::default()`), and what an unknown value reads as. */
-export const DEFAULT_THEME: ThemeId = "glass";
+export const DEFAULT_THEME: ThemeId = "light";
 
 /** The theme a surface floating over the page or over other windows takes (the dictation pill,
  *  toasts): for a light glass theme the dark one of its pair, dark glass that reads on any

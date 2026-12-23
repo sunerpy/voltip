@@ -249,10 +249,15 @@ describe("History detail · quick fix (docs/dictation.md section 16.9)", () => {
       within(dialog).getByText("其中 1 条的最终文本仍为「维他命」，可能是正确用法。"),
     ).toBeInTheDocument();
     expect(within(dialog).getByTestId("fix-status")).toHaveAttribute("data-tone", "warn");
-    await user.click(within(dialog).getByRole("button", { name: "查看" }));
+    // 明亮 and 暗黑 write the accent's words in the ink: a link in a sentence is underlined, and the
+    // changed words have a ground of their own.
+    const show = within(dialog).getByRole("button", { name: "查看" });
+    expect(show).toHaveClass("underline");
+    await user.click(show);
     const examples = within(dialog).getByTestId("fix-examples");
     expect(within(examples).getAllByRole("listitem")).toHaveLength(2);
     expect(examples).toHaveTextContent("维他命的安装包发给我");
+    for (const lit of within(examples).getAllByText("维他命")) expect(lit).toHaveClass("bg-mark");
     await user.click(within(dialog).getByRole("button", { name: "收起" }));
     expect(within(dialog).queryByTestId("fix-examples")).toBeNull();
     // docs/dictation.md §30.6: only the recognition services that take a glossary get it.

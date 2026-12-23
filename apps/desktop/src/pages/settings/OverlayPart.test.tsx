@@ -244,7 +244,7 @@ describe("Settings · 悬浮窗", () => {
       });
     });
     // The pill has the ground of 深色, whatever the theme.
-    expect(screen.getByTestId("overlay-preview-pill")).toHaveAttribute("data-theme", "glass_dark");
+    expect(screen.getByTestId("overlay-preview-pill")).toHaveAttribute("data-theme", "dark");
   });
 
   it("says how long a result stays, and leads to where that is set", async () => {

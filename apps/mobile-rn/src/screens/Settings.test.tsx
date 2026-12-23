@@ -204,7 +204,7 @@ describe("the settings search", () => {
     async (_id, entry) => {
       await openHit(entry);
       expect(await screen.findByTestId(`setting-${entry.anchor}`)).toHaveStyle({
-        backgroundColor: appTheme("glass").colors.primaryContainer,
+        backgroundColor: appTheme("light").colors.primaryContainer,
       });
     },
   );
@@ -246,7 +246,7 @@ describe("the way to a setting", () => {
       // 16 dp of the page's padding above the column, 72 dp left for the part's title.
       expect(scroll).toHaveBeenCalledWith({ y: 640 + 16 - 72, animated: false });
       expect(event).toHaveBeenCalledWith(expect.anything(), "focus");
-      const lit = { backgroundColor: appTheme("glass").colors.primaryContainer };
+      const lit = { backgroundColor: appTheme("light").colors.primaryContainer };
       expect(row).toHaveStyle(lit);
       expect(screen.getByTestId("setting-language")).not.toHaveStyle(lit);
       await act(async () => {

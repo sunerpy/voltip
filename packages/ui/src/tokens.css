@@ -22,7 +22,6 @@
  * least 3:1 on the surfaces. theme.test.ts checks every pair, over the lights as well. */
 
 /* 澄空 */
-:root,
 :root[data-theme="glass"],
 [data-theme="glass"] {
   color-scheme: light;
@@ -634,33 +633,35 @@
   --glass-blur: blur(24px) saturate(1.4);
 }
 
-/* 明亮 */
+/* 明亮: flat white and ink. No light, no shadow under a card, a thin edge and tighter corners, so that it
+ * is told from 澄空 at a glance; what has a colour is what the app does. */
+:root:not([data-theme]),
 :root[data-theme="light"],
 [data-theme="light"] {
   color-scheme: light;
   --logo-tile: #ffffff;
   --logo-mark: #000000;
-  --canvas: #f5f7fc;
+  --canvas: #ffffff;
   --surface: #ffffff;
-  --inset: #f6f8fd;
-  --inset2: #ecf4ff;
-  --border: #e8eaf3;
-  --border-strong: #d4d8e8;
-  --fg: #181d36;
-  --fg-muted: #5b6981;
-  --fg-subtle: #626f86;
-  --primary: #0771eb;
+  --inset: #f3f6fd;
+  --inset2: #e9eefb;
+  --border: #dcdfe8;
+  --border-strong: #c1c6d4;
+  --fg: #0b0d14;
+  --fg-muted: #4a5164;
+  --fg-subtle: #626a7d;
+  --primary: #0b0d14;
   --primary-fg: #ffffff;
-  --accent: #2583ff;
-  --accent-fg: #0b1022;
-  --accent-fill: #2583ff;
-  --accent-soft: #e5f0ff;
-  --accent-text: #0064d6;
-  --accent-text-hover: #0054b6;
+  --accent: #0b0d14;
+  --accent-fg: #ffffff;
+  --accent-fill: #0b0d14;
+  --accent-soft: #e9eefb;
+  --accent-text: #0b0d14;
+  --accent-text-hover: #454c5f;
   --thumb: #ffffff;
   --fn-talk: #2583ff;
   --fn-talk-soft: #e3efff;
-  --fn-talk-text: #0064d6;
+  --fn-talk-text: #0266d7;
   --fn-talk-icon: #2583ff;
   --fn-translate: #8758f5;
   --fn-translate-soft: #efe9fe;
@@ -668,35 +669,35 @@
   --fn-translate-icon: #8758f5;
   --fn-ask: #0dab92;
   --fn-ask-soft: #e0f4f1;
-  --fn-ask-text: #047664;
-  --fn-ask-icon: #047664;
+  --fn-ask-text: #087a68;
+  --fn-ask-icon: #087a68;
   --fn-polish: #6366f1;
   --fn-polish-soft: #ebebfd;
   --fn-polish-text: #5756e0;
   --fn-polish-icon: #6366f1;
   --fn-ok: #22c55e;
   --fn-ok-soft: #e2f7ea;
-  --fn-ok-text: #037a35;
-  --fn-ok-icon: #037a35;
+  --fn-ok-text: #067c36;
+  --fn-ok-icon: #067c36;
   --fn-warn: #f59e0b;
   --fn-warn-soft: #fef2df;
-  --fn-warn-text: #935d03;
-  --fn-warn-icon: #935d03;
+  --fn-warn-text: #945e05;
+  --fn-warn-icon: #945e05;
   --fn-danger: #e5484d;
   --fn-danger-soft: #fce7e8;
   --fn-danger-text: #c82a36;
   --fn-danger-icon: #e5484d;
-  --nav: #fafbfe;
-  --nav-active: #e5f0ff;
-  --switch-off: #c7ccd4;
-  --segment: #f6f8fd;
+  --nav: #ffffff;
+  --nav-active: #e9eefb;
+  --switch-off: #c3c8d4;
+  --segment: #ffffff;
   --segment-active: var(--accent-soft);
-  --led-off: #dfe1ee;
+  --led-off: #dfe3ec;
   --pill-bg: #ffffff;
-  --pill-border: #dbdeec;
-  --pill-fg: #181d36;
-  --pill-muted: #5b6981;
-  --desktop: #dde1ef;
+  --pill-border: #dcdfe8;
+  --pill-fg: #0b0d14;
+  --pill-muted: #4a5164;
+  --desktop: #e4e8f2;
   --key-face: #ffffff;
   --key-ground: #ffffff;
   --key-hue: #5d6ba8;
@@ -704,7 +705,7 @@
   --key-shade: 6%;
   --key-base: 40%;
   --key-rim: 26%;
-  --key-cast: rgb(58 76 140 / 0.16);
+  --key-cast: rgb(11 13 20 / 0.1);
   --mic-base: #ffffff;
   --mic-top: 0%;
   --mic-mid: 6%;
@@ -712,94 +713,101 @@
   --mic-shine: 0.9;
   --mic-on: initial;
   --mic-solid: 82%;
-  --scrim: #181d36;
+  --scrim: #0b0d14;
   --mark: #ffefb0;
   --float: #ffffff;
   --tile-tint: 0%;
   --icon-ground: transparent;
   --icon-inset: 0;
-  --line: rgb(93 107 168 / 0.14);
-  --canvas-image:
-    radial-gradient(42% 50% at 10% -2%, rgb(220 232 253 / 0.7), transparent 100%),
-    radial-gradient(40% 46% at 78% -6%, rgb(233 228 253 / 0.5), transparent 100%);
+  --line: #e4e7ef;
+  --canvas-image: none;
   --panel: var(--surface);
   --panel-edge: var(--border);
-  --inner: #f6f8fd;
-  --panel-shadow: 0 10px 30px 0 rgb(58 76 140 / 0.07);
-  --raised-edge: rgb(93 107 168 / 0.18);
+  --inner: #ffffff;
+  --panel-shadow: 0 0 #0000;
+  --primary-glow: 0 0 #0000;
+  --raised-edge: #cfd4e0;
   --row-active-shadow: 0 0 #0000;
-  --shadow-pop: 0 18px 44px 0 rgb(58 76 140 / 0.133), 0 2px 6px 0 rgb(58 76 140 / 0.049);
-  --shadow-pill: 0 12px 32px 0 rgb(58 76 140 / 0.168), 0 2px 6px 0 rgb(58 76 140 / 0.098);
-  --shadow-win: 0 24px 64px -20px rgb(58 76 140 / 0.21), 0 0 0 1px rgb(93 107 168 / 0.14);
+  --shadow-pop: 0 14px 32px 0 rgb(11 13 20 / 0.13), 0 1px 3px 0 rgb(11 13 20 / 0.07);
+  --shadow-pill: 0 12px 32px 0 rgb(11 13 20 / 0.17), 0 2px 6px 0 rgb(11 13 20 / 0.1);
+  --shadow-win: 0 24px 64px -20px rgb(11 13 20 / 0.22), 0 0 0 1px rgb(11 13 20 / 0.12);
   --glass-blur: none;
+  --r-panel: 12px;
+  --r-float: 12px;
+  --r-inner: 9px;
+  --r-row: 8px;
+  --r-control: 8px;
+  --r-key: 6px;
+  --bar-rest: #b7c6f2;
 }
 
-/* 暗黑 */
+/* 暗黑, the dark one of its pair: charcoal without a hue, as deep as 石墨, which is a blue slate. */
 :root[data-theme="dark"],
 [data-theme="dark"] {
   color-scheme: dark;
   --logo-tile: #000000;
   --logo-mark: #ffffff;
-  --canvas: #0a0c14;
-  --surface: #141826;
-  --inset: #1b2032;
-  --inset2: #262b3c;
-  --border: #292e40;
-  --border-strong: #3c4257;
-  --fg: #f0f2f8;
-  --fg-muted: #9da6ba;
-  --fg-subtle: #8b94a7;
-  --primary: #4b9bff;
+  --canvas: #1c1d20;
+  --surface: #27282c;
+  --inset: #303136;
+  --inset2: #3a3b41;
+  --border: #3d3e45;
+  --border-strong: #565862;
+  --fg: #f4f5f7;
+  --fg-muted: #b9bbc4;
+  --fg-subtle: #a8aab3;
+  --primary: #f4f5f7;
   --primary-fg: #0b1022;
-  --accent: #4b9bff;
+  --accent: #f4f5f7;
   --accent-fg: #0b1022;
-  --accent-fill: #4b9bff;
-  --accent-soft: #1f3251;
-  --accent-text: #4f9cfe;
-  --accent-text-hover: #81b7fe;
+  --accent-fill: #f4f5f7;
+  --accent-soft: #3f4046;
+  --accent-text: #f4f5f7;
+  --accent-text-hover: #c9cbd3;
   --thumb: #ffffff;
+  --thumb-on: var(--accent-fg);
   --fn-talk: #2583ff;
-  --fn-talk-soft: #172d51;
-  --fn-talk-text: #4d96ff;
+  --fn-talk-soft: #273a56;
+  --fn-talk-text: #6ea9fd;
   --fn-talk-icon: #2583ff;
-  --fn-translate: #8758f5;
-  --fn-translate-soft: #2b254f;
-  --fn-translate-text: #9d7efd;
-  --fn-translate-icon: #8758f5;
+  --fn-translate: #9064fe;
+  --fn-translate-soft: #3c3456;
+  --fn-translate-text: #ad98fd;
+  --fn-translate-icon: #ad98fd;
   --fn-ask: #0dab92;
-  --fn-ask-soft: #13353c;
-  --fn-ask-text: #15ae94;
+  --fn-ask-soft: #224240;
+  --fn-ask-text: #34bea4;
   --fn-ask-icon: #0dab92;
-  --fn-polish: #6366f1;
-  --fn-polish-soft: #24284f;
-  --fn-polish-text: #7f89ff;
-  --fn-polish-icon: #6366f1;
+  --fn-polish: #6c70fc;
+  --fn-polish-soft: #353656;
+  --fn-polish-text: #919cfe;
+  --fn-polish-icon: #919cfe;
   --fn-ok: #22c55e;
-  --fn-ok-soft: #173b31;
-  --fn-ok-text: #22c55e;
+  --fn-ok-soft: #264736;
+  --fn-ok-text: #27c860;
   --fn-ok-icon: #22c55e;
   --fn-warn: #f59e0b;
-  --fn-warn-soft: #413321;
+  --fn-warn-soft: #504025;
   --fn-warn-text: #f59e0b;
   --fn-warn-icon: #f59e0b;
   --fn-danger: #e5484d;
-  --fn-danger-soft: #3e222e;
-  --fn-danger-text: #fb5d5f;
+  --fn-danger-soft: #4d2e33;
+  --fn-danger-text: #fe807c;
   --fn-danger-icon: #e5484d;
-  --nav: #0f121d;
-  --nav-active: #203556;
-  --switch-off: #434858;
-  --segment: #0f121c;
+  --nav: #222327;
+  --nav-active: #3f4046;
+  --switch-off: #5a5c66;
+  --segment: #1c1d20;
   --segment-active: var(--accent-soft);
-  --led-off: #3e445a;
-  --pill-bg: #1e202a;
-  --pill-border: #363b50;
-  --pill-fg: #f0f2f8;
-  --pill-muted: #9da6ba;
-  --desktop: #1d202c;
-  --key-face: #1e202a;
-  --key-ground: #0a0c14;
-  --key-hue: #c4d0ff;
+  --led-off: #54565f;
+  --pill-bg: #303136;
+  --pill-border: #4a4c55;
+  --pill-fg: #f4f5f7;
+  --pill-muted: #b9bbc4;
+  --desktop: #34353b;
+  --key-face: #303136;
+  --key-ground: #1c1d20;
+  --key-hue: #dfe2ee;
   --key-lit: 14%;
   --key-shade: 7%;
   --key-base: 30%;
@@ -814,24 +822,29 @@
   --mic-solid: 82%;
   --scrim: #000000;
   --mark: #4a3f16;
-  --float: #1e202a;
-  --tile-tint: 18%;
+  --float: #303136;
+  --tile-tint: 12%;
   --icon-ground: var(--fg);
   --icon-inset: 1;
-  --line: rgb(196 208 255 / 0.12);
-  --canvas-image:
-    radial-gradient(42% 50% at 10% -2%, rgb(22 36 74 / 0.7), transparent 100%),
-    radial-gradient(40% 46% at 78% -6%, rgb(30 26 66 / 0.5), transparent 100%);
+  --line: #3a3b41;
+  --canvas-image: none;
   --panel: var(--surface);
   --panel-edge: var(--border);
-  --inner: #1b2032;
-  --panel-shadow: 0 10px 30px 0 rgb(0 0 0 / 0.4);
-  --raised-edge: rgb(196 208 255 / 0.18);
+  --inner: #303136;
+  --panel-shadow: 0 0 #0000;
+  --primary-glow: 0 0 #0000;
+  --raised-edge: #4a4c55;
   --row-active-shadow: 0 0 #0000;
-  --shadow-pop: 0 18px 44px 0 rgb(0 0 0 / 0.76), 0 2px 6px 0 rgb(0 0 0 / 0.28);
-  --shadow-pill: 0 12px 32px 0 rgb(0 0 0 / 0.6), 0 2px 6px 0 rgb(0 0 0 / 0.4);
-  --shadow-win: 0 24px 64px -20px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(196 208 255 / 0.12);
+  --shadow-pop: 0 14px 32px 0 rgb(0 0 0 / 0.5), 0 1px 3px 0 rgb(0 0 0 / 0.3);
+  --shadow-pill: 0 12px 32px 0 rgb(0 0 0 / 0.55), 0 2px 6px 0 rgb(0 0 0 / 0.36);
+  --shadow-win: 0 24px 64px -20px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.12);
   --glass-blur: none;
+  --r-panel: 12px;
+  --r-float: 12px;
+  --r-inner: 9px;
+  --r-row: 8px;
+  --r-control: 8px;
+  --r-key: 6px;
 }
 
 /* 暖纸 */
@@ -1056,6 +1069,8 @@
   --diff-del: var(--fn-danger-soft);
   --led-on: var(--fg);
   --led-peak: var(--accent);
+  /* A bar of a chart that is not the one it is about. */
+  --bar-rest: color-mix(in srgb, var(--accent) 40%, transparent);
   --wave: var(--fg);
   --desktop-field: var(--surface);
   /* A menu, a popover or a dialog lies over content: opaque in every theme. */
@@ -1089,6 +1104,11 @@
     --panel: color-mix(in srgb, var(--surface) 96%, transparent);
     --glass-blur: none;
   }
+}
+
+/* An accent chosen over 明亮 thins to its own tint; the ink one keeps the blue of the theme. */
+[data-accent][data-theme="light"]:not([data-accent="default"], [data-accent="ink"]) {
+  --bar-rest: color-mix(in srgb, var(--accent) 40%, transparent);
 }
 
 /* 强调色（设置 › 通用与外观，本机）：浅色主题取浅档、深色主题取深档，`ink` 用主题的墨迹色；`default`
@@ -1172,9 +1192,9 @@
   --accent-fg: #0b1022;
   --accent-fill: #2583ff;
   --accent-soft: #e5f0ff;
-  --accent-text: #0966d5;
-  --accent-text-hover: #0655b4;
-  --primary: #0771eb;
+  --accent-text: #0266d7;
+  --accent-text-hover: #044fa9;
+  --primary: #0470ea;
   --primary-fg: #ffffff;
   --nav-active: #e5f0ff;
 }
@@ -1183,12 +1203,12 @@
   --accent: #4b9bff;
   --accent-fg: #0b1022;
   --accent-fill: #4b9bff;
-  --accent-soft: #1f3251;
-  --accent-text: #4b9bff;
-  --accent-text-hover: #82b7fd;
+  --accent-soft: #2e3f56;
+  --accent-text: #6fadfd;
+  --accent-text-hover: #aacefe;
   --primary: #4b9bff;
   --primary-fg: #0b1022;
-  --nav-active: #203556;
+  --nav-active: #2f415a;
 }
 [data-accent="blue"][data-theme="warm"],
 [data-accent="blue"] [data-theme="warm"]:not([data-accent]) {
@@ -1287,11 +1307,11 @@
 [data-accent="green"] [data-theme="light"]:not([data-accent]) {
   --accent: #04b84c;
   --accent-fg: #0b1022;
-  --accent-fill: #14a144;
+  --accent-fill: #0e9e42;
   --accent-soft: #e1f6ea;
-  --accent-text: #0d7a32;
-  --accent-text-hover: #076628;
-  --primary: #0f8839;
+  --accent-text: #037a30;
+  --accent-text-hover: #036025;
+  --primary: #0b8637;
   --primary-fg: #ffffff;
   --nav-active: #e1f6ea;
 }
@@ -1300,12 +1320,12 @@
   --accent: #40c977;
   --accent-fg: #0b1022;
   --accent-fill: #40c977;
-  --accent-soft: #1d3b36;
+  --accent-soft: #2c483b;
   --accent-text: #40c977;
-  --accent-text-hover: #58dd89;
+  --accent-text-hover: #68ec97;
   --primary: #40c977;
   --primary-fg: #0b1022;
-  --nav-active: #1e3f38;
+  --nav-active: #2c4b3c;
 }
 [data-accent="green"][data-theme="warm"],
 [data-accent="green"] [data-theme="warm"]:not([data-accent]) {
@@ -1407,10 +1427,10 @@
 [data-accent="yellow"] [data-theme="light"]:not([data-accent]) {
   --accent: #ffc300;
   --accent-fg: #0b1022;
-  --accent-fill: #af8503;
+  --accent-fill: #ab8200;
   --accent-soft: #fff8e0;
-  --accent-text: #866504;
-  --accent-text-hover: #715402;
+  --accent-text: #876601;
+  --accent-text-hover: #6a4f01;
   --primary: #ffc300;
   --primary-fg: #0b1022;
   --nav-active: #fff8e0;
@@ -1421,12 +1441,12 @@
   --accent-fg: #0b1022;
   --accent-fill: #ffd240;
   --thumb-on: var(--accent-fg);
-  --accent-soft: #433d2b;
+  --accent-soft: #524a30;
   --accent-text: #ffd240;
-  --accent-text-hover: #ffeaae;
+  --accent-text-hover: #fedc78;
   --primary: #ffd240;
   --primary-fg: #0b1022;
-  --nav-active: #48412c;
+  --nav-active: #574d30;
 }
 [data-accent="yellow"][data-theme="warm"],
 [data-accent="yellow"] [data-theme="warm"]:not([data-accent]) {
@@ -1526,11 +1546,11 @@
 [data-accent="pink"] [data-theme="light"]:not([data-accent]) {
   --accent: #ff66ad;
   --accent-fg: #0b1022;
-  --accent-fill: #ea539b;
+  --accent-fill: #e74f98;
   --accent-soft: #ffedf5;
   --accent-text: #c22979;
-  --accent-text-hover: #ac0567;
-  --primary: #d03985;
+  --accent-text-hover: #a20360;
+  --primary: #ce3783;
   --primary-fg: #ffffff;
   --nav-active: #ffedf5;
 }
@@ -1539,12 +1559,12 @@
   --accent: #ff8cc1;
   --accent-fg: #0b1022;
   --accent-fill: #ff8cc1;
-  --accent-soft: #432f45;
+  --accent-soft: #523c4a;
   --accent-text: #ff8cc1;
-  --accent-text-hover: #feb0d1;
+  --accent-text-hover: #fec2db;
   --primary: #ff8cc1;
   --primary-fg: #0b1022;
-  --nav-active: #483248;
+  --nav-active: #573e4d;
 }
 [data-accent="pink"][data-theme="warm"],
 [data-accent="pink"] [data-theme="warm"]:not([data-accent]) {
@@ -1643,11 +1663,11 @@
 [data-accent="orange"] [data-theme="light"]:not([data-accent]) {
   --accent: #fb6a22;
   --accent-fg: #0b1022;
-  --accent-fill: #ed5d09;
+  --accent-fill: #e85c0c;
   --accent-soft: #ffede4;
-  --accent-text: #b64607;
-  --accent-text-hover: #9a3a05;
-  --primary: #ca4e06;
+  --accent-text: #b64605;
+  --accent-text-hover: #913501;
+  --primary: #c74d04;
   --primary-fg: #ffffff;
   --nav-active: #ffede4;
 }
@@ -1656,12 +1676,12 @@
   --accent: #ff8549;
   --accent-fg: #0b1022;
   --accent-fill: #ff8549;
-  --accent-soft: #432e2d;
-  --accent-text: #ff8549;
-  --accent-text-hover: #ffa67c;
+  --accent-soft: #523b32;
+  --accent-text: #ff915c;
+  --accent-text-hover: #fec3a9;
   --primary: #ff8549;
   --primary-fg: #0b1022;
-  --nav-active: #48302e;
+  --nav-active: #573c32;
 }
 [data-accent="orange"][data-theme="warm"],
 [data-accent="orange"] [data-theme="warm"]:not([data-accent]) {
@@ -1762,9 +1782,9 @@
   --accent-fg: #ffffff;
   --accent-fill: #8555f2;
   --accent-soft: #f0ebfd;
-  --accent-text: #7a48e5;
-  --accent-text-hover: #6a32d0;
-  --primary: #8555f2;
+  --accent-text: #7a47e4;
+  --accent-text-hover: #6429c8;
+  --primary: #8454f1;
   --primary-fg: #ffffff;
   --nav-active: #f0ebfd;
 }
@@ -1773,12 +1793,12 @@
   --accent: #a68efd;
   --accent-fg: #0b1022;
   --accent-fill: #a68efd;
-  --accent-soft: #313051;
-  --accent-text: #a68efd;
-  --accent-text-hover: #bbacfd;
+  --accent-soft: #403c56;
+  --accent-text: #b19fff;
+  --accent-text-hover: #d0c7fe;
   --primary: #a68efd;
   --primary-fg: #0b1022;
-  --nav-active: #343255;
+  --nav-active: #433e5a;
 }
 [data-accent="purple"][data-theme="warm"],
 [data-accent="purple"] [data-theme="warm"]:not([data-accent]) {
@@ -1878,28 +1898,28 @@
 }
 [data-accent="ink"][data-theme="light"],
 [data-accent="ink"] [data-theme="light"]:not([data-accent]) {
-  --accent: #181d36;
+  --accent: #0b0d14;
   --accent-fg: #ffffff;
-  --accent-fill: #181d36;
-  --accent-soft: #eaebed;
-  --accent-text: #181d36;
-  --accent-text-hover: #5b6981;
-  --primary: #181d36;
+  --accent-fill: #0b0d14;
+  --accent-soft: #e9eefb;
+  --accent-text: #0b0d14;
+  --accent-text-hover: #454c5f;
+  --primary: #0b0d14;
   --primary-fg: #ffffff;
-  --nav-active: #eaebed;
+  --nav-active: #e9eefb;
 }
 [data-accent="ink"][data-theme="dark"],
 [data-accent="ink"] [data-theme="dark"]:not([data-accent]) {
-  --accent: #f0f2f8;
+  --accent: #f4f5f7;
   --accent-fg: #0b1022;
-  --accent-fill: #f0f2f8;
+  --accent-fill: #f4f5f7;
   --thumb-on: var(--accent-fg);
-  --accent-soft: #333743;
-  --accent-text: #f0f2f8;
-  --accent-text-hover: #9da6ba;
-  --primary: #f0f2f8;
+  --accent-soft: #3f4046;
+  --accent-text: #f4f5f7;
+  --accent-text-hover: #c9cbd3;
+  --primary: #f4f5f7;
   --primary-fg: #0b1022;
-  --nav-active: #333743;
+  --nav-active: #3f4046;
 }
 [data-accent="ink"][data-theme="warm"],
 [data-accent="ink"] [data-theme="warm"]:not([data-accent]) {
@@ -1945,6 +1965,7 @@
   --color-accent-fg: var(--accent-fg);
   --color-accent-fill: var(--accent-fill);
   --color-accent-soft: var(--accent-soft);
+  --color-bar-rest: var(--bar-rest);
   --color-accent-text: var(--accent-text);
   --color-accent-text-hover: var(--accent-text-hover);
   --color-thumb: var(--thumb);
@@ -2089,6 +2110,9 @@
   --row-h: 32px;
   --card-pad: 22px;
   --card-gap: 16px;
+}
+/* The corners, unless a theme has its own. */
+:where(:root, [data-theme]) {
   --r-panel: 22px;
   --r-float: 18px;
   --r-inner: 14px;
@@ -2184,11 +2208,14 @@
   border: 1px solid var(--border);
 }
 /* The chosen row of a list, a table or the command palette: the accent's soft tint, whatever the
-   theme. The fainter texts are mixed from the ink and that tint there, so that they still read on
-   it with every accent. */
+   theme. The fainter texts are mixed from the ink and that tint there, and how a take ended from its
+   colour and the ink, so that they still read on it with every accent. */
 @utility row-selected {
   --fg-muted: color-mix(in srgb, var(--fg) 76%, var(--accent-soft));
   --fg-subtle: var(--fg-muted);
+  --warning: color-mix(in srgb, var(--fn-warn-text) 70%, var(--fg));
+  --danger: color-mix(in srgb, var(--fn-danger-text) 70%, var(--fg));
+  --ok-text: color-mix(in srgb, var(--fn-ok-text) 70%, var(--fg));
   background-color: var(--accent-soft);
 }
 

@@ -33,7 +33,9 @@ export interface TitleBarProps {
   /** Opens the command menu, from a button before the title: for a window whose sidebar, and the
    *  search field in it, is hidden. */
   onSearch?: () => void;
-  /** At the right end (the AI 润色 chip, the update badge); left of the window controls. */
+  /** At the right end (the update badge, the AI 润色 chip); left of the window controls. It gives
+   *  way before the title does, down to the least that is in it: that says what to leave out, by
+   *  itself or by the width of the header (the size container `titlebar`). */
   right?: ReactNode;
   /** Before the title: the button that brings a hidden sidebar back. */
   left?: ReactNode;
@@ -51,6 +53,10 @@ export interface TitleBarProps {
 
 /** Elements the touch / pen drag fallback must leave alone (mirrors Tauri's drag.js exclusions). */
 const INTERACTIVE = "a, button, input, select, textarea, label, summary, [role='button']";
+
+/** The room kept for the three window controls beside a strip: 132 px, or what they take with a
+ *  little air where the 字号 setting makes them wider (3 × 2.5 rem). */
+const CONTROLS_ROOM = "pr-[max(132px,8rem)]";
 
 const CONTROL =
   "inline-flex h-full w-10 items-center justify-center text-fg-subtle outline-none transition-colors hover:bg-field hover:text-fg focus-visible:bg-field focus-visible:text-fg";
@@ -112,18 +118,21 @@ export function TitleBar({
       data-slim={slim}
       onPointerDown={onPointerDown}
       className={cx(
-        "relative flex shrink-0 select-none",
+        "relative flex shrink-0 [container-name:titlebar] [container-type:inline-size] select-none",
+        // A size container may stack by itself: a menu open in it still lies over the page's cards.
+        "has-[button[aria-expanded=true]]:z-[35]",
         slim
           ? cx(
               "items-center gap-3",
               // As high as the sidebar's brand row beside the traffic lights, the window controls'
-              // height (with a little air) or whatever stands in the strip, else the page's margin.
+              // height (with a little air) or more for what stands in the strip, else the page's
+              // margin.
               trafficLights
                 ? "mt-4 h-16"
                 : showControls || lead !== null || right !== undefined
-                  ? "h-11"
+                  ? "min-h-11"
                   : "h-4",
-              showControls ? "pr-[132px]" : "pr-6",
+              showControls ? CONTROLS_ROOM : "pr-6",
             )
           : "items-start gap-4 pt-[38px] pr-6",
         trafficLights ? "pl-[100px]" : lead === null ? "pl-6" : "pl-3",
@@ -152,7 +161,8 @@ export function TitleBar({
         </div>
       )}
       {right !== undefined && (
-        <div className={cx("flex shrink-0 items-center gap-3", slim ? "ml-auto" : "mt-0.5 h-12")}>
+        <div
+          className={cx("flex shrink-[999] items-center gap-3", slim ? "ml-auto" : "mt-0.5 h-12")}>
           {right}
         </div>
       )}

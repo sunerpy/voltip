@@ -766,6 +766,10 @@ describe("Dictionary page · learning suggestions (docs/dictation.md §16.10)", 
         .getAllByRole("listitem")
         .map((li) => li.textContent),
     ).toEqual(["发到非书群", "又是非书"]);
+    for (const lit of within(
+      within(box).getByRole("list", { name: "识别原文中的例子" }),
+    ).getAllByText("非书"))
+      expect(lit).toHaveClass("bg-mark");
     // 非 → 飞 is offered with its neighbour (§16.10): two characters, so 「这个非常好」 is not
     // changed and there is no warning about a one-character spelling.
     expect(box).toHaveTextContent("将新建词条「飞书」，可能被听成「非书」。");

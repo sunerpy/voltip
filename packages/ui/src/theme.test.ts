@@ -118,7 +118,28 @@ function value(theme: ThemeId, name: string, accent: string = "default"): string
   return followed === undefined ? found.toLowerCase() : value(theme, followed, accent);
 }
 
+/** What the cascade gives `element` for `--name`: the most specific of the rules that match it, the
+ *  later of two equals. The selectors that set these are attributes and pseudo-classes only. */
+function cascaded(element: Element, name: string): string | undefined {
+  let found: { set: string; weight: number } | undefined;
+  for (const [, selectors, body] of tokens
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const set = declaration(body ?? "", name);
+    if (set === undefined) continue;
+    for (const selector of (selectors ?? "").trim().split(/,\s*(?![^(]*\))/)) {
+      if (selector.startsWith("@") || !element.matches(selector)) continue;
+      const weight = selector.replace(/:where\([^)]*\)/g, "").match(/\[|:root/g)?.length ?? 0;
+      if (found === undefined || weight >= found.weight) found = { set, weight };
+    }
+  }
+  return found?.set;
+}
+
 const HEX = /^#[0-9a-f]{6}$/;
+
+/** The two themes without lights and shadows: an even ground, and an edge around a card. */
+const FLAT: ReadonlySet<ThemeId> = new Set<ThemeId>(["light", "dark"]);
 
 function color(theme: ThemeId, name: string, accent?: string): string {
   const found = value(theme, name, accent);
@@ -141,6 +162,9 @@ function contrast(a: string, b: string): number {
 
 const rgbOf = (hex: string): number[] =>
   [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16));
+
+/** How far a colour is from a grey: the distance between its strongest and its weakest channel. */
+const chroma = (hex: string): number => Math.max(...rgbOf(hex)) - Math.min(...rgbOf(hex));
 
 /** `rgb` at `alpha` over the opaque `base`, as a six-digit hex. */
 const over = (rgb: readonly number[], alpha: number, base: string): string => {
@@ -204,17 +228,47 @@ const lowest = (text: string, on: readonly string[]): number =>
 describe("tokens.css", () => {
   it.each(THEME_IDS)("theme %s gives every role an opaque colour", (theme) => {
     for (const role of ROLES) expect(color(theme, role), `${theme} --${role}`).toMatch(HEX);
-    for (const shadow of ["shadow-pop", "shadow-pill", "shadow-win", "panel-shadow"])
+    for (const shadow of ["shadow-pop", "shadow-pill", "shadow-win"])
       expect(value(theme, shadow)).toContain("rgb(");
+    // A card of the flat pair has an edge and no shadow.
+    expect(value(theme, "panel-shadow")).toMatch(FLAT.has(theme) ? /^0 0 #0000$/ : /rgb\(/);
   });
 
   it("the ten themes differ from each other on the canvas role", () => {
     expect(new Set(THEME_IDS.map((theme) => color(theme, "canvas"))).size).toBe(10);
   });
 
-  it("every theme lights its canvas, and only the glass themes make their panels translucent", () => {
+  // On the Mac the two pairs could not be told apart: they had the accent, the places of the lights
+  // and the corners in common, and canvases of #f5f7fc and #f2f5fc.
+  it("regression: 明亮 and 暗黑 are told from 澄空 and 夜空 by their ground, their accent and their corners", () => {
+    for (const [flat, glass] of [
+      ["light", "glass"],
+      ["dark", "glass_dark"],
+    ] as const) {
+      expect(value(flat, "canvas-image"), `${flat} has no lights`).toBe("none");
+      expect(layers(value(glass, "canvas-image")).length).toBeGreaterThanOrEqual(4);
+      expect(color(flat, "accent")).toBe(color(flat, "fg"));
+      expect(chroma(color(glass, "accent"))).toBeGreaterThan(100);
+      expect(chroma(color(flat, "accent"))).toBeLessThan(12);
+      expect(chroma(color(flat, "canvas"))).toBeLessThan(6);
+      const corner = declaration(themeBlock(flat), "r-panel");
+      expect(Number.parseFloat(corner ?? "22")).toBeLessThanOrEqual(12);
+      // The edge takes the place of the shadow.
+      expect(contrast(color(flat, "panel-edge"), color(flat, "canvas"))).toBeGreaterThan(1.25);
+    }
+    // The earlier bars of a chart are a tint of the ink's own accent, which would be a grey on white.
+    expect(chroma(color("light", "bar-rest"))).toBeGreaterThan(40);
+    // 暗黑 is as deep as 石墨 and no deeper: it has no hue where 石墨 is a blue slate.
+    const [dark, graphite] = [color("dark", "canvas"), color("graphite", "canvas")];
+    expect(contrast(dark, graphite)).toBeLessThan(1.1);
+    expect(luminance(dark)).toBeGreaterThan(2 * luminance(color("glass_dark", "canvas")));
+    expect(chroma(graphite)).toBeGreaterThan(3 * chroma(dark));
+  });
+
+  it("every theme but the flat pair lights its canvas, and only the glass themes make their panels translucent", () => {
     for (const theme of THEME_IDS) {
-      expect(layers(value(theme, "canvas-image")).length, `${theme} lights`).toBeGreaterThan(1);
+      const lights = layers(value(theme, "canvas-image")).length;
+      expect(FLAT.has(theme) ? lights === 0 : lights > 1, `${theme}: ${lights} lights`).toBe(true);
       const glass = isGlassTheme(theme);
       expect(HEX.test(value(theme, "panel")), `${theme} panel`).toBe(!glass);
       expect(HEX.test(value(theme, "inner")), `${theme} inner`).toBe(!glass);
@@ -253,10 +307,33 @@ describe("tokens.css", () => {
     }
   });
 
-  it("the bare :root is 澄空, the default of a new install", () => {
-    expect(tokens).toMatch(/:root,\s*:root\[data-theme="glass"\],\s*\[data-theme="glass"\] \{/);
-    expect(DEFAULT_THEME).toBe("glass");
+  it("the bare :root is 明亮, the default of a new install", () => {
+    expect(DEFAULT_THEME).toBe("light");
+    const page = document.implementation.createHTMLDocument().documentElement;
+    expect(cascaded(page, "canvas")).toBe(color("light", "canvas"));
+    expect(cascaded(page, "r-panel")).toBe("12px");
   });
+
+  // The bare :root of 明亮 gave its tighter corners to the page in every other theme.
+  it.each(THEME_IDS)(
+    "regression: %s has its own values, whichever theme is the default",
+    (theme) => {
+      const page = document.implementation.createHTMLDocument().documentElement;
+      page.dataset["theme"] = theme;
+      const inside = page.appendChild(page.ownerDocument.createElement("div"));
+      const preview = page.appendChild(page.ownerDocument.createElement("div"));
+      preview.dataset["theme"] = theme;
+      const corners = FLAT.has(theme)
+        ? { panel: 12, float: 12, inner: 9, row: 8, control: 8, key: 6 }
+        : { panel: 22, float: 18, inner: 14, row: 12, control: 11, key: 9 };
+      for (const [name, px] of Object.entries(corners))
+        for (const element of [page, preview])
+          expect(cascaded(element, `r-${name}`), `${theme} ${name}`).toBe(`${px}px`);
+      expect(cascaded(inside, "r-panel"), "nothing of its own: inherited").toBeUndefined();
+      for (const name of ["canvas", "accent", "panel-shadow"])
+        expect(cascaded(page, name), `${theme} ${name}`).toBe(declaration(themeBlock(theme), name));
+    },
+  );
 
   it("the measures and the type scale are shared, and the type follows the 字号 setting", () => {
     const knobs = tokens.slice(tokens.indexOf("--ui-font-size: 14px;"));
@@ -305,14 +382,16 @@ const DEFAULT_ACCENTS: Readonly<Record<ThemeId, string>> = {
   dusk: "#ff9a7e",
   mint: "#0a8fb8",
   deepsea: "#3fc6de",
-  light: "#2583ff",
-  dark: "#4b9bff",
+  light: "#0b0d14",
+  dark: "#f4f5f7",
   warm: "#b85c38",
   graphite: "#5aa8ff",
 };
 
 /** How much ink the fainter texts of a chosen row have; the rest is its tint. */
 const CHOSEN_INK = 0.76;
+/** How much of its own colour an outcome keeps there; the rest is the ink. */
+const OUTCOME_HUE = 0.7;
 
 describe("accent colours", () => {
   it("each theme has an accent of its own while 默认 is chosen", () => {
@@ -371,6 +450,12 @@ describe("accent colours", () => {
         lowest(over(rgbOf(c("fg")), CHOSEN_INK, chosen), [chosen]),
         `${at} a caption on a chosen row`,
       ).toBeGreaterThanOrEqual(4.5);
+      // How a take ended (已复制到剪贴板, 未写入) stands on that row as well.
+      for (const role of ["warning", "danger", "ok-text"])
+        expect(
+          lowest(over(rgbOf(c(role)), OUTCOME_HUE, c("fg")), [chosen]),
+          `${at} ${role} on a chosen row`,
+        ).toBeGreaterThanOrEqual(4.5);
       // The accent as a figure (a switch, a slider, a bar), on the glass over each light too: 3:1.
       expect(
         lowest(c("accent-fill"), [c("surface"), c("inset"), c("inset2"), ...panels, ...inners]),
@@ -390,12 +475,30 @@ describe("accent colours", () => {
     }
   });
 
+  it("a warning reads on the row of a list under the pointer in the light themes", () => {
+    for (const theme of THEME_IDS.filter((id) => !isDarkTheme(id)))
+      for (const accent of ACCENT_IDS)
+        for (const role of ["warning", "ok-text", "danger"])
+          expect(
+            lowest(color(theme, role, accent), [color(theme, "nav-active", accent)]),
+            `${accent} × ${theme} ${role}`,
+          ).toBeGreaterThanOrEqual(4.5);
+  });
+
   it("a chosen row is the accent's soft tint, with its fainter texts mixed from the ink", () => {
     const chosen = rule("@utility row-selected");
     expect(declaration(chosen, "fg-muted")).toBe(
       `color-mix(in srgb, var(--fg) ${CHOSEN_INK * 100}%, var(--accent-soft))`,
     );
     expect(declaration(chosen, "fg-subtle")).toBe("var(--fg-muted)");
+    for (const [role, name] of [
+      ["warning", "fn-warn-text"],
+      ["danger", "fn-danger-text"],
+      ["ok-text", "fn-ok-text"],
+    ] as const)
+      expect(declaration(chosen, role)).toBe(
+        `color-mix(in srgb, var(--${name}) ${OUTCOME_HUE * 100}%, var(--fg))`,
+      );
     expect(chosen).toContain("background-color: var(--accent-soft);");
   });
 
@@ -652,10 +755,10 @@ describe("theme helpers", () => {
       expect(resolveTheme(following, false)).toBe(SYSTEM_THEMES[pair].light);
     }
     expect(THEME_IDS.filter(isDarkTheme)).toEqual([
+      "dark",
       "glass_dark",
       "dusk",
       "deepsea",
-      "dark",
       "graphite",
     ]);
     applyTheme("graphite");
@@ -683,9 +786,9 @@ describe("theme helpers", () => {
     expect(style.getPropertyValue("--type-scale")).toBe("1");
     expect(style.getPropertyValue("--glass-k")).toBe("1");
     document.documentElement.dataset.theme = "sepia";
-    expect(readTheme()).toBe("glass");
+    expect(readTheme()).toBe("light");
     delete document.documentElement.dataset.theme;
-    expect(readTheme()).toBe("glass");
+    expect(readTheme()).toBe("light");
     expect(isThemeId("dark")).toBe(true);
     expect(isThemeId("x")).toBe(false);
     expect(isAccentId("purple")).toBe(true);
@@ -709,14 +812,14 @@ describe("theme helpers", () => {
 
   it("floats the pill and the toasts in the dark theme of a light glass pair, and in the page's own theme otherwise", () => {
     expect(THEME_IDS.map((theme) => floatingTheme(theme))).toEqual([
-      "glass_dark",
-      "glass_dark",
-      "dusk",
-      "dusk",
-      "deepsea",
-      "deepsea",
       "light",
       "dark",
+      "glass_dark",
+      "glass_dark",
+      "dusk",
+      "dusk",
+      "deepsea",
+      "deepsea",
       "warm",
       "graphite",
     ]);
@@ -725,26 +828,26 @@ describe("theme helpers", () => {
   it("draws the pill in the page's own theme, or in the light or dark one of its pair", () => {
     expect(THEME_IDS.map((theme) => overlayTheme(theme, "auto"))).toEqual([...THEME_IDS]);
     expect(THEME_IDS.map((theme) => overlayTheme(theme, "dark"))).toEqual([
+      "dark",
+      "dark",
       "glass_dark",
       "glass_dark",
       "dusk",
       "dusk",
       "deepsea",
       "deepsea",
-      "dark",
-      "dark",
       "dark",
       "graphite",
     ]);
     expect(THEME_IDS.map((theme) => overlayTheme(theme, "light"))).toEqual([
+      "light",
+      "light",
       "glass",
       "glass",
       "dawn",
       "dawn",
       "mint",
       "mint",
-      "light",
-      "light",
       "warm",
       "light",
     ]);

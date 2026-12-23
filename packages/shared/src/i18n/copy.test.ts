@@ -137,6 +137,8 @@ const SPEAK_HELP: readonly string[] = [
   "settings.hotkey.shortcutHelp",
   "settings.hotkey.solo.help",
   "settings.hotkey.modes.lede",
+  "settings.hotkey.modes.ledeSelected",
+  "settings.hotkey.modes.askComboHelp",
   "settings.hotkey.modes.targetsHelp",
   "settings.hotkey.modes.recommendedHelp",
   "settings.hotkey.editShortcutHelp",

@@ -311,7 +311,7 @@ describe("记录 › a computer's copy", () => {
     const page = within(await openEntry());
     expect(page.getByTestId("entry-outcome")).toHaveTextContent("已复制到剪贴板");
     expect(page.getByTestId("entry-outcome-lamp")).toHaveStyle({
-      backgroundColor: appTheme("glass").voltip.warning,
+      backgroundColor: appTheme("light").voltip.warning,
     });
   });
 

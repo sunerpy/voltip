@@ -41,8 +41,9 @@ import { pasteWithToast } from "../history/paste";
 import { AppTile } from "../apps/AppTile";
 import { ROW_PAD } from "./row-pad";
 
-/** What a text box holds, in the colour of what was done with it: a question's answer, a
- *  translation, or what the clean-up wrote; a text left as it was has none. */
+/** What a text box holds, in the colour of what was done with it: a question's answer or the text it
+ *  or a voice edit changed, a translation, or what the clean-up wrote; a text left as it was has
+ *  none. */
 const BOX_TONE = {
   plain: { box: "border-line bg-inner", label: "text-fg-muted" },
   polish: {
@@ -60,6 +61,7 @@ type BoxTone = keyof typeof BOX_TONE;
 function textTone(entry: HistoryEntry): BoxTone {
   if (isAnswer(entry)) return "ask";
   if (!entry.refined) return "plain";
+  if (entry.kind === "ask" || entry.kind === "edit") return "ask";
   return entry.kind === "translate" ? "translate" : "polish";
 }
 

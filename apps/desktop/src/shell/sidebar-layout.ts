@@ -52,11 +52,12 @@ export function narrowWindowWidth(fontSizePx: number): number {
   return Math.round(60 * fontSizePx) + 48 + 248;
 }
 
-/** The window height, in px at the default 字号, below which the home page with its full guide card
- *  runs past the window's lower edge, so the card has the smaller microphone: the strip on top, the
- *  card, the statistics and the services with the page's margins (66 rem). */
+/** The window height below which the home page with its full guide card runs past the window's lower
+ *  edge, so the card has the smaller microphone and the cards stand closer. The page is the strip on
+ *  top with the AI 润色 chip, the card, the statistics and the services with their gaps and margins:
+ *  45 rem of the 字号 and 340 px that do not follow it. */
 export function shortWindowHeight(fontSizePx: number): number {
-  return Math.round(66 * fontSizePx);
+  return Math.round(45 * fontSizePx) + 340;
 }
 
 function onResize(notify: () => void): () => void {

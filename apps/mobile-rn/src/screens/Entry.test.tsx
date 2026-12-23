@@ -284,6 +284,13 @@ describe("纠正识别错误 on the phone", () => {
     const examples = within(sheet).getByTestId("fix-examples");
     expect(examples).toHaveTextContent(/今天用维他命跑了一遍回归/);
     expect(examples).toHaveTextContent(/维他命的安装包发给我/);
+    // The accent is the ink in some themes: the changed words have a ground of their own, and a link
+    // in a sentence is underlined.
+    for (const lit of within(examples).getAllByText("维他命"))
+      expect(lit).toHaveStyle({ backgroundColor: "#ffefb0" });
+    expect(within(sheet).getByTestId("fix-status-show")).toHaveStyle({
+      textDecorationLine: "underline",
+    });
     expect(within(sheet).getByTestId("fix-status-show")).toHaveTextContent("收起");
 
     await fireEvent.press(within(sheet).getByTestId("fix-save"));

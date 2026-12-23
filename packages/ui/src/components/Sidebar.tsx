@@ -46,6 +46,13 @@ export const TRAFFIC_LIGHTS_CLEARANCE = 100;
 /** The brand row's left padding beside the traffic lights: the clearance less the sidebar's 16 px
  *  margin and its 12 px padding. */
 export const TRAFFIC_LIGHTS_BRAND_INSET = "pl-[72px]";
+/** The layout controls at the end of the brand row, on its line; beside the traffic lights nearer
+ *  to the edge, so that two of them and the lamp have room after the name at the largest 字号. They
+ *  are no part of the row: the same buttons stand under it in the rail, and keep the focus there. */
+const CONTROLS_ROW = "absolute top-0 h-16";
+/** Under the mark, side by side: two of them are as wide as the rail inside its edges. */
+const CONTROLS_RAIL =
+  "mb-3 shrink-0 justify-center self-center [@container_sidebar_(max-height:45rem)]:mb-1";
 /** The collapsed rail on macOS holds the lights with 16 px on either side. */
 export const SIDEBAR_RAIL_WIDTH_TRAFFIC_LIGHTS = 84;
 
@@ -58,15 +65,13 @@ const LOW_ROW = "[@container_sidebar_(max-height:37rem)]:h-[2.45rem]";
 const LOW_ROW_RAIL = "[@container_sidebar_(max-height:45rem)]:h-[2.45rem]";
 /** An expanded row: the glyph 12 px from the edge, the label 12 px after the 18 px glyph. */
 export const SIDEBAR_ROW_EXPANDED_CLASS = "gap-3 px-3";
-/** The icon buttons of the footer (反馈, the theme menu, 收起): 30 px squares, in px so that 设置
- *  beside them keeps the room for its name at the largest 字号. */
+/** The icon buttons of the footer (the theme menu; all of them in the rail): 30 px squares, in px so
+ *  that 设置 beside them keeps the room for its name at the largest 字号. */
 export const SIDEBAR_FOOTER_BUTTON_CLASS =
   "flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-control text-fg-muted transition-colors hover:bg-inset hover:text-fg disabled:cursor-not-allowed disabled:opacity-40";
-/** What the foot leaves out in a low window, shown from these heights of the sidebar (container
- *  queries on its `nav`): the panel its line for 反馈, which the command menu has too, and the rail
- *  the layout controls. 反馈 and the theme stay in the rail, which closes up its rows, its brand
- *  row and its foot for them. */
-export const SIDEBAR_RAIL_TALL_ONLY = "hidden [@container_sidebar_(min-height:44rem)]:flex";
+/** What the panel's foot leaves out in a low window, shown from this height of the sidebar (a
+ *  container query on its `nav`): its line for 反馈, which the command menu has too. The rail keeps
+ *  it: it closes up its rows, its brand row and its foot instead. */
 export const SIDEBAR_TALL_ONLY = "hidden [@container_sidebar_(min-height:39rem)]:flex";
 
 export interface SidebarProps {
@@ -82,8 +87,8 @@ export interface SidebarProps {
   collapsed?: boolean;
   /** Opens the command menu: a search field under the brand row, a square button in the rail. */
   onSearch?: () => void;
-  /** Layout controls (the preview's pin): in the brand row, or at the end of the footer in the
-   *  rail. */
+  /** Layout controls (making the panel narrower, the preview's pin), 28 px each: at the end of the
+   *  brand row, or between the mark and the search button in the rail. */
   controls?: ReactNode;
   /** A card over the footer for something to act on (an update the relay asks for); the rail
    *  leaves it out. */
@@ -223,7 +228,6 @@ export interface SidebarButtonProps {
   named?: boolean;
   /** The button opens a dialog (settings, feedback). */
   opensDialog?: boolean;
-  "aria-pressed"?: boolean;
   className?: string;
   "data-testid"?: string;
 }
@@ -236,7 +240,6 @@ export function SidebarButton({
   disabled = false,
   named = false,
   opensDialog = false,
-  "aria-pressed": pressed,
   className,
   "data-testid": testId,
 }: SidebarButtonProps) {
@@ -246,7 +249,6 @@ export function SidebarButton({
       aria-label={label}
       title={label}
       aria-haspopup={opensDialog ? "dialog" : undefined}
-      aria-pressed={pressed}
       disabled={disabled}
       onClick={onClick}
       data-testid={testId}
@@ -286,9 +288,9 @@ function useMoreBelow(list: RefObject<HTMLElement | null>): boolean {
 }
 
 /** The nav panel, floating 16 px from the window's edges: a brand row (part of the window's drag
- *  area), the search field, the grouped 40 px items, then at the bottom an optional status card,
- *  a new version, the day's usage and the footer. 232 px wide, or the 72 px icon rail when
- *  `collapsed`. In a low window the panel's usage goes first and then its rows stand closer; the
+ *  area) with the layout controls at its end, the search field, the grouped 40 px items, then at the
+ *  bottom an optional status card, a new version, the day's usage and the footer. 232 px wide, or the
+ *  72 px icon rail when `collapsed`, with the controls under the mark. In a low window the panel's usage goes first and then its rows stand closer; the
  *  rail closes up first and gives its usage up last. A list that is still cut fades out at its
  *  lower edge. */
 export function Sidebar({
@@ -330,7 +332,7 @@ export function Sidebar({
       // hold the rail open wider than it is.
       style={{ width, minWidth: width, maxWidth: width }}
       className={cx(
-        "flex h-full shrink-0 flex-col rounded-panel border border-sidebar-edge bg-sidebar pb-3 [container-name:sidebar] [container-type:size]",
+        "relative flex h-full shrink-0 flex-col rounded-panel border border-sidebar-edge bg-sidebar pb-3 [container-name:sidebar] [container-type:size]",
         collapsed ? "px-2" : "px-3",
         floating ? "shadow-win glass-blur" : "shadow-sidebar",
         className,
@@ -341,12 +343,12 @@ export function Sidebar({
         data-tauri-drag-region="deep"
         data-testid="sidebar-brand"
         className={cx(
-          "flex h-16 shrink-0 items-center gap-2.5 select-none",
+          "flex h-16 shrink-0 items-center select-none",
           collapsed
             ? "justify-center [@container_sidebar_(max-height:39rem)]:h-12"
             : trafficLights
-              ? cx(TRAFFIC_LIGHTS_BRAND_INSET, "pr-1")
-              : "px-2",
+              ? cx(TRAFFIC_LIGHTS_BRAND_INSET, "gap-1.5 pr-1")
+              : "gap-2.5 px-2",
           collapsed && trafficLights && "invisible",
         )}>
         {!trafficLights && (
@@ -357,20 +359,23 @@ export function Sidebar({
         )}
         {!collapsed && (
           <>
-            <span className="text-section font-semibold text-fg">{brand}</span>
-            {lamp("-ml-1")}
-            {controls !== undefined && (
-              <div
-                role="group"
-                aria-label={t("ui.sidebar.layout")}
-                data-testid="sidebar-controls"
-                className="ml-auto flex items-center gap-0.5">
-                {controls}
-              </div>
-            )}
+            <span className="shrink-0 text-section font-semibold text-fg">{brand}</span>
+            {lamp("-mx-1 shrink-0")}
           </>
         )}
       </div>
+      {controls !== undefined && (
+        <div
+          role="group"
+          aria-label={t("ui.sidebar.layout")}
+          data-testid="sidebar-controls"
+          className={cx(
+            "flex items-center gap-0.5",
+            collapsed ? CONTROLS_RAIL : cx(CONTROLS_ROW, trafficLights ? "right-2" : "right-5"),
+          )}>
+          {controls}
+        </div>
+      )}
       {onSearch !== undefined && (
         <button
           type="button"
@@ -467,15 +472,6 @@ export function Sidebar({
             </div>
           )}
           {footer}
-          {collapsed && controls !== undefined && (
-            <div
-              role="group"
-              aria-label={t("ui.sidebar.layout")}
-              data-testid="sidebar-controls"
-              className={cx(SIDEBAR_RAIL_TALL_ONLY, "flex-col items-center gap-1")}>
-              {controls}
-            </div>
-          )}
         </div>
       )}
     </nav>

@@ -71,9 +71,9 @@ describe("TitleBar", () => {
     // The window controls, or something at an end, take a line; what is at the right end stays
     // clear of the controls.
     rerender(<TitleBar title="首页" slim platform="windows" controls={controls()} />);
-    expect(bar()).toHaveClass("h-11", "pr-[132px]");
+    expect(bar()).toHaveClass("min-h-11", "pr-[max(132px,8rem)]");
     rerender(<TitleBar title="首页" slim platform="macos" right={<span>有新版本</span>} />);
-    expect(bar()).toHaveClass("h-11", "pr-6");
+    expect(bar()).toHaveClass("min-h-11", "pr-6");
     expect(screen.getByText("有新版本").parentElement).toHaveClass("ml-auto");
     // Beside the traffic lights: the height of the sidebar's brand row.
     rerender(
@@ -86,6 +86,53 @@ describe("TitleBar", () => {
       />,
     );
     expect(bar()).toHaveClass("mt-4", "h-16", `pl-[${TRAFFIC_LIGHTS_CLEARANCE}px]`);
+  });
+
+  it("regression: what stands at the right end stays clear of the window controls at the largest type size", () => {
+    // The controls are three buttons of 2.5 rem: 135 px at 18 px, over the 132 px that were kept.
+    render(
+      <TitleBar
+        title="首页"
+        slim
+        platform="windows"
+        controls={controls()}
+        right={<button type="button">AI 润色</button>}
+      />,
+    );
+    const buttons = within(screen.getByTestId("window-controls")).getAllByRole("button");
+    expect(buttons).toHaveLength(3);
+    for (const button of buttons) expect(button).toHaveClass("w-10");
+    const kept = /pr-\[max\(132px,(\d+)rem\)\]/.exec(screen.getByTestId("title-bar").className);
+    expect(Number(kept?.[1])).toBeGreaterThan(3 * 2.5);
+  });
+
+  it("crowded, gives up the right end's room before the title's; the right end can ask how wide the header is", () => {
+    const { rerender } = render(
+      <TitleBar
+        title="历史记录"
+        platform="windows"
+        right={<button type="button">AI 润色</button>}
+      />,
+    );
+    const bar = screen.getByTestId("title-bar");
+    // In rem of the type-size setting, which a media query does not follow.
+    expect(bar).toHaveClass("[container-name:titlebar]", "[container-type:inline-size]");
+    // A menu that opens from the header lies over the cards of the page.
+    expect(bar).toHaveClass("has-[button[aria-expanded=true]]:z-[35]");
+    const slot = () => screen.getByRole("button", { name: "AI 润色" }).parentElement;
+    expect(slot()).toHaveClass("shrink-[999]");
+    // Down to the least that is in it, which then keeps clear of everything: the title is cut.
+    expect(slot()).not.toHaveClass("min-w-0");
+    expect(screen.getByRole("heading", { name: "历史记录" }).parentElement).toHaveClass("min-w-0");
+    rerender(
+      <TitleBar
+        title="首页"
+        slim
+        platform="windows"
+        right={<button type="button">AI 润色</button>}
+      />,
+    );
+    expect(slot()).toHaveClass("ml-auto");
   });
 
   it("marks the whole header as a deep Tauri drag region and tags the platform", () => {

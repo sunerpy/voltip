@@ -1,18 +1,8 @@
-import {
-  enginesReported,
-  formatCount,
-  isBuiltinPreset,
-  polishStatus,
-  polishStatusText,
-  presetLabel,
-} from "@voltip/shared";
+import { formatCount } from "@voltip/shared";
 import {
   Button,
   CommandPalette,
-  cx,
-  Icon,
   isThemeId,
-  Lamp,
   type ThemeChoice,
   ThemeSwitch,
   TitleBar,
@@ -32,108 +22,18 @@ import { useWindowChrome } from "../app/window";
 import { microphoneReadoutValue, useMicrophoneReadout } from "../features/audio/mic-store";
 import { useDictation } from "../features/dictation/useDictation";
 import { useMcpWriteToasts } from "../features/mcp/useMcpWriteToasts";
-import { PresetMenu } from "../features/presets/PresetMenu";
-import {
-  MicrophoneMenu,
-  PolishModelMenu,
-  SpeechModelMenu,
-} from "../features/switchers/SwitcherMenus";
+import { MicrophoneMenu, SpeechModelMenu } from "../features/switchers/SwitcherMenus";
 import { UpdateBadge } from "../features/update/UpdateEntry";
 import { useUpdateAction } from "../features/update/useUpdateAction";
 import { errorText } from "../features/vocabulary/vocabulary";
 import { pageMeta } from "./page-meta";
 import { GuideBrand, LanguageMenu } from "./GuideBar";
 import { PolishClosing } from "./PolishClosing";
+import { PolishToggle } from "./PolishToggle";
 import { ShellOverlays } from "./ShellOverlays";
 import { RevealSidebarButton, ShellSidebar } from "./ShellSidebar";
 import { narrowWindowWidth, useNarrowWindow, useSidebarLayout } from "./sidebar-layout";
 import { PAGE_SCROLL } from "./page-margins";
-
-/** The 润色 switch on the title bar: the sparkles of AI polish + a short text label (`AI 润色` / `AI Polish`) +
- *  lamp (the icon alone does not read as a switch). It is the real LLM pass: a click writes
- *  `settings_patch_engines { refine_enabled }`, and `aria-pressed` follows what the core reports
- *  back. Next to it, the current preset opens the same preset menu as the home page
- *  (docs/dictation.md §21), and the model the clean-up runs on is shown and switched in place. */
-export function PolishToggle({ className }: { className?: string }) {
-  const { backend } = useBackend();
-  const i18n = useI18n();
-  const { t, locale } = i18n;
-  const state = useUiState();
-  const on = state.engines.refine_enabled;
-  // docs/dictation.md §3.19: on, and a take still gets something else: nothing can polish it yet,
-  // 边说边输入 does not, or a fallback model does.
-  const status = polishStatus(state);
-  const other = on && enginesReported(state.engines) && status.state !== "ready";
-  const tooltip = other
-    ? t("shell.polish.tooltipState", { state: polishStatusText(status, i18n).label })
-    : on
-      ? t("shell.polish.tooltipOn")
-      : t("shell.polish.tooltipOff");
-  const preset = state.settings.engines.refine_preset;
-  return (
-    // A pill on the header's line: the switch, a rule, the preset and, where the window is wide
-    // enough, the model.
-    <div
-      data-testid="polish-chip"
-      className={cx(
-        "inline-flex h-12 items-center gap-1 rounded-pill border border-field-edge bg-field px-3 shadow-field",
-        className,
-      )}>
-      <button
-        type="button"
-        data-testid="polish-toggle"
-        aria-label={t("shell.polish.aria")}
-        aria-pressed={on}
-        title={tooltip}
-        onClick={() => {
-          void backend.invoke("settings_patch_engines", { patch: { refine_enabled: !on } });
-        }}
-        className="inline-flex h-9 items-center gap-2 rounded-pill px-2 text-fg-muted transition-colors hover:bg-inset hover:text-fg">
-        <Icon name="sparkles" size={18} className={on ? "text-fn-polish-icon" : "text-fg-subtle"} />
-        <span
-          data-testid="polish-toggle-label"
-          className={cx(
-            "text-body font-medium whitespace-nowrap",
-            on ? "text-fg" : "text-fg-muted",
-          )}>
-          {t("shell.polish.label")}
-        </span>
-        <Lamp tone={other ? "warn" : on ? "ok" : "idle"} size={6} />
-      </button>
-      <span aria-hidden className="mx-1 h-5 w-px bg-border" />
-      <PresetMenu
-        align="end"
-        data-testid="polish-preset"
-        triggerClassName={cx(
-          "inline-flex h-9 items-center gap-1 rounded-pill px-2 text-body font-medium whitespace-nowrap transition-colors hover:bg-inset hover:text-fg",
-          on ? "text-fg" : "text-fg-muted",
-        )}
-        trigger={
-          <>
-            <span
-              data-testid="polish-preset-name"
-              {...(isBuiltinPreset(preset) ? {} : { "data-user-text": "" })}>
-              {presetLabel(preset, state.presets, locale)}
-            </span>
-            <Icon name="chevronDown" size={12} className="text-fg-subtle" />
-          </>
-        }
-      />
-      {/* Only where the window is wide enough (xl): the menu's own `inline-flex` would win over a
-          `hidden` beside it, so a wrapper hides it (1152 px window, 2026-10-11). */}
-      <span className="hidden xl:contents">
-        <PolishModelMenu
-          align="end"
-          data-testid="polish-model"
-          triggerClassName={cx(
-            "mono inline-flex h-9 max-w-[160px] min-w-0 items-center gap-1 rounded-pill px-2 text-caption transition-colors hover:bg-inset hover:text-fg",
-            on ? "text-fg-muted" : "text-fg-subtle",
-          )}
-        />
-      </span>
-    </div>
-  );
-}
 
 /** What the window says while it waits for the core: nothing at first, since the answer is there a
  *  moment later as a rule. */
@@ -153,8 +53,9 @@ function Starting() {
  *  `decorations: false`; macOS keeps its traffic lights via tauri.macos.conf.json), so the
  *  sidebar's brand row and the page header *are* the window title bar: drag regions, with the
  *  window controls in the top-right corner on Windows / Linux. The header carries the title over
- *  the speech model and microphone menus, and the AI 润色 chip with its preset and model. Home has
- *  all of these on its own cards, so there the header is a strip. In a narrow window the sidebar
+ *  the speech model and microphone menus, and the AI 润色 chip with its preset and model. Home names
+ *  the speech model and the microphone on its own cards, so there the header is a strip with the
+ *  chip alone, smaller and without the model. In a narrow window the sidebar
  *  gives way before the page does (`sidebar-layout.ts`). Until the core has said whether the setup
  *  guide opens, the window is the canvas under an empty strip (`useSetupGuide`). */
 export function Shell({
@@ -461,14 +362,10 @@ export function Shell({
             controls={chrome.controls}
             maximized={chrome.maximized}
             right={
-              home ? (
-                updateBadge
-              ) : (
-                <>
-                  {updateBadge}
-                  <PolishToggle />
-                </>
-              )
+              <>
+                {updateBadge}
+                <PolishToggle size={home ? "compact" : "regular"} />
+              </>
             }
           />
         )}

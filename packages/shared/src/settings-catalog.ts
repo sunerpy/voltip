@@ -234,6 +234,14 @@ export const SETTINGS_CATALOG: readonly SettingEntry[] = [
     value: values.shortcut((s) => s.settings.ask_hotkey),
   },
   {
+    id: "edit_hotkey",
+    part: "keys",
+    anchor: "edit_hotkey",
+    label: "settings.hotkey.editShortcut",
+    platforms: DESKTOP,
+    value: values.shortcut((s) => s.settings.edit_hotkey),
+  },
+  {
     id: "recommended_keys",
     part: "keys",
     anchor: "recommended_keys",
@@ -248,14 +256,6 @@ export const SETTINGS_CATALOG: readonly SettingEntry[] = [
     label: "mobile.bubble.mode",
     platforms: PHONE,
     value: values.phoneTalk,
-  },
-  {
-    id: "edit_hotkey",
-    part: "keys",
-    anchor: "edit_hotkey",
-    label: "settings.hotkey.editShortcut",
-    platforms: DESKTOP,
-    value: values.shortcut((s) => s.settings.edit_hotkey),
   },
   {
     id: "copy_last_hotkey",

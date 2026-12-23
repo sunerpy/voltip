@@ -90,7 +90,6 @@ describe("Settings · 更多选项", () => {
   // The shell reports each shortcut on its own (`hotkey.rs`: taken by another program, or the same
   // as the dictation's); why, and the button that changes it, are in the row that is folded away.
   it.each([
-    ["编辑选中文本", { edit_error: "快捷键已被占用" }],
     ["复制上一条结果", { copy_last_error: "快捷键已被占用" }],
     ["从选中文字学习", { learn_error: "快捷键已被占用" }],
     ["家居", { home_error: "快捷键已被占用" }],
@@ -105,6 +104,30 @@ describe("Settings · 更多选项", () => {
       expect(advanced).toHaveAttribute("open");
     });
     expect(within(advanced).getByText("快捷键已被占用")).toBeVisible();
+  });
+
+  it("stays folded when the shortcut of a voice edit does not work: its row, outside, says so", async () => {
+    const { backend } = renderApp({ path: "/settings/speak" });
+    const advanced = await screen.findByTestId("keys-advanced");
+    act(() => {
+      backend.publish({
+        type: "hotkey",
+        ...backend.peek().hotkey,
+        edit_error: "快捷键已被占用",
+      });
+    });
+    expect(await within(screen.getByTestId("modes")).findByText("快捷键已被占用")).toBeVisible();
+    expect(advanced).not.toHaveAttribute("open");
+  });
+
+  it("sums up what is set inside, which the shortcut of a voice edit is not", async () => {
+    renderApp({
+      path: "/settings/speak",
+      backend: new MockBackend({ settings: { edit_hotkey: null, extra_recording_ms: 200 } }),
+    });
+    const keys = (await screen.findByTestId("keys-advanced")).querySelector("summary");
+    expect(keys).toHaveTextContent(/^更多选项停止后继续录音：200 毫秒$/);
+    expect(screen.getByTestId("edit-hotkey-status")).toHaveTextContent("已关闭");
   });
 
   it("unfolds in 写入方式 while 跟随之后的修改 is on without what it needs", async () => {

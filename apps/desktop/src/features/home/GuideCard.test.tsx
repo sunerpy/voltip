@@ -90,17 +90,135 @@ describe("the guide card", () => {
     });
   });
 
-  it("regression: the three cards' names stand on one line, a language menu or none below", async () => {
-    // The menu made the translation's line taller, which raised its name above its neighbours'.
+  it("regression: the names, the notes and the second rows of the three cards stand on one line each, whatever a card has in them", async () => {
+    // The language menu made the translation's line taller, which raised its name above its
+    // neighbours'. The three cards share their rows now, so a line that wraps moves all of them.
     renderApp();
     await ready();
-    const menu = screen.getByTestId("home-translate-target");
-    for (const mode of ["talk", "translate", "ask"]) {
-      const note = screen.getByTestId(`home-mode-${mode}`).querySelector("h3")
-        ?.parentElement?.nextElementSibling;
-      expect(note).toHaveClass("min-h-[1.9em]", "text-aux");
+    const cards = ["talk", "translate", "ask"].map((mode) =>
+      screen.getByTestId(`home-mode-${mode}`),
+    );
+    for (const card of cards) {
+      expect(card).toHaveClass("grid", "row-span-3", "grid-rows-subgrid");
+      // A size container would lay out its rows by itself.
+      expect(card.className).not.toMatch(/(^|\s)@container/);
+      const [tile, name, note, more, ...rest] = card.children;
+      expect(rest).toEqual([]);
+      expect(tile).toHaveClass("row-span-3", "self-center");
+      expect(name?.querySelector("h3")).not.toBeNull();
+      expect(note).toHaveClass("text-aux");
+      expect(more).toBe(within(card).getByTestId(/^home-mode-more-/));
+      for (const row of [name, note, more]) expect(row).toHaveClass("col-start-2");
     }
-    expect(menu).toHaveClass("h-[1.9em]");
+    expect(new Set(cards.map((card) => card.parentElement)).size).toBe(1);
+    // The menu is in the second row, whose label is as tall as it is in every card.
+    expect(screen.getByTestId("home-mode-more-translate")).toContainElement(
+      screen.getByTestId("home-translate-target"),
+    );
+    expect(screen.getByTestId("home-translate-target")).toHaveClass("h-[1.9em]");
+    for (const card of cards)
+      expect(within(card).getByTestId(/^home-mode-more-/).firstElementChild).toHaveClass(
+        "min-h-[1.9em]",
+      );
+  });
+
+  it("each card has a second row: the shortcut beside the lone key, the language, and voice edit under the question", async () => {
+    renderApp({ mock: { settings: LONE_KEY } });
+    await ready();
+    const more = (mode: string) => screen.getByTestId(`home-mode-more-${mode}`);
+    expect(more("talk")).toHaveTextContent(/^组合键/);
+    expect(caps("home-mode-more-talk")).toEqual(["Ctrl", "Alt", "Space"]);
+    expect(more("translate")).toHaveTextContent(/^译成English$/);
+    expect(more("ask")).toHaveTextContent(/^语音编辑/);
+    expect(more("ask").querySelector("svg")).toHaveAttribute("data-icon", "edit");
+    expect(caps("home-mode-more-ask")).toEqual(["Ctrl", "Alt", "E"]);
+    expect(screen.getByTestId("home-mode-translate")).toHaveTextContent("说完后写成另一种语言");
+    expect(screen.getByTestId("home-mode-ask")).toHaveTextContent("回答问题，或修改选中的文字");
+    // The line over each is in the function's own colour.
+    for (const mode of ["talk", "translate", "ask"])
+      expect(more(mode)).toHaveClass("border-t", `border-fn-${mode}/25`);
+  });
+
+  it.each([
+    ["更改「说话」的按键 · 组合键 Ctrl + Alt + Space", "hotkey", LONE_KEY],
+    ["单键触发 · 未设置", "solo_key", {}],
+    ["更改「语音编辑」的按键 · Ctrl + Alt + E", "edit_hotkey", {}],
+    ["语音编辑 · 未设置", "edit_hotkey", { edit_hotkey: null }],
+  ])(
+    "the key in a second row, 「%s」, leads to where it is set",
+    async (name, setting, settings) => {
+      const user = userEvent.setup();
+      renderApp({ mock: { settings } });
+      await ready();
+      const key = screen.getByRole("button", { name });
+      expect(key).toHaveAttribute("title", expect.stringMatching(/^更改/));
+      await user.click(key);
+      const dialog = await screen.findByRole("dialog", { name: "设置" });
+      await waitFor(() => {
+        expect(dialog.querySelector(`[data-setting="${setting}"]`)).toContainElement(
+          document.activeElement as HTMLElement | null,
+        );
+      });
+    },
+  );
+
+  it("where no lone key can be had, the talk card says so and leads nowhere", async () => {
+    // A pure Wayland session: the setting is a disabled menu there.
+    const { backend } = renderApp();
+    await ready();
+    const { capabilities, ...hotkey } = backend.peek().hotkey;
+    if (capabilities === undefined) throw new Error("the mock reports capabilities");
+    act(() => {
+      backend.publish({
+        type: "hotkey",
+        ...hotkey,
+        capabilities: { ...capabilities, solo_keys: [] },
+      });
+    });
+    const row = screen.getByTestId("home-mode-more-talk");
+    await waitFor(() => {
+      expect(row).toHaveTextContent(/^单键触发当前会话不支持$/);
+    });
+    expect(within(row).queryByRole("button")).toBeNull();
+  });
+
+  it("a key in a second row that is set and does not work says so, and is never shown as one that does", async () => {
+    const { backend } = renderApp({ mock: { settings: LONE_KEY } });
+    await ready();
+    const hotkey = (change: object) => {
+      act(() => {
+        backend.publish({ type: "hotkey", ...backend.peek().hotkey, ...change });
+      });
+    };
+    hotkey({ error: "已被其他程序占用", edit_error: "已被其他程序占用" });
+    expect(screen.getByRole("button", { name: "组合键 · 未能生效" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "语音编辑 · 未能生效" })).toBeInTheDocument();
+    hotkey({ error: undefined, edit_error: undefined, solo_loss: "hook" });
+    // The shortcut is what starts a take now, so the row is about the lone key.
+    expect(caps("home-mode-keys-talk")).toEqual(["Ctrl", "Alt", "Space"]);
+    expect(screen.getByRole("button", { name: "单键触发 · 未能生效" })).toBeInTheDocument();
+    expect(caps("home-mode-more-ask")).toEqual(["Ctrl", "Alt", "E"]);
+  });
+
+  it("a voice edit lights the question's card in its colour, and goes by its own name", async () => {
+    const { backend } = renderApp();
+    await ready();
+    backend.setSelection("大家好，会议改到周四十点哈");
+    await act(async () => {
+      await backend.invoke("hotkey_edge", { pressed: true, source: "hotkey", purpose: "edit" });
+    });
+    expect(screen.getByTestId("home-mode-ask")).toHaveAttribute("data-active", "true");
+    expect(screen.getByTestId("home-mode-talk")).not.toHaveAttribute("data-active");
+    expect(screen.getByTestId("home-stop")).toHaveClass("mic-ask");
+    const phase = screen.getByTestId("home-phase");
+    expect(phase).toHaveClass("text-fn-ask-text");
+    expect(phase).toHaveTextContent(/^正在听编辑指令/);
+    expect(within(screen.getByTestId("home-live")).queryByText(/提问/)).toBeNull();
+    // The language of a translation does not change what an edit does; it waits for the take's end.
+    expect(screen.getByTestId("home-translate-target")).toBeDisabled();
+    await act(async () => {
+      await backend.invoke("dictation_cancel");
+    });
   });
 
   it("without an AI service the translation and the question say so and lead to one", async () => {
@@ -112,7 +230,9 @@ describe("the guide card", () => {
       expect(card.getByText("需要 AI 服务")).toBeInTheDocument();
       expect(card.getByRole("button", { name: "去设置" })).toBeInTheDocument();
     }
-    expect(screen.queryByTestId("home-translate-target")).toBeNull();
+    // The second rows are settings, which can be changed without one.
+    expect(screen.getByTestId("home-translate-target")).toBeEnabled();
+    expect(caps("home-mode-more-ask")).toEqual(["Ctrl", "Alt", "E"]);
     expect(screen.queryByTestId("home-mode-setup-talk")).toBeNull();
     await user.click(screen.getByTestId("home-mode-setup-ask"));
     expect(await screen.findByTestId("page-ai")).toBeInTheDocument();
@@ -453,6 +573,9 @@ describe("the guide card", () => {
       const keys = screen.getByTestId("home-mode-keys-translate");
       expect(keys).toHaveAccessibleName(/Right Alt \+ Right Shift$/);
       expect(keys).toHaveAttribute("title", expect.stringMatching(/Right Alt \+ Right Shift$/));
+      expect(
+        screen.getByRole("button", { name: "Change the key for Voice edit · Ctrl + Alt + E" }),
+      ).toBeInTheDocument();
     } finally {
       window.innerWidth = width;
     }

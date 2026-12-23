@@ -34,7 +34,7 @@ export function Line({
         {link !== undefined && (
           <button
             type="button"
-            className="ml-1 font-medium text-accent-text hover:text-accent-text-hover"
+            className="ml-1 font-medium text-accent-text underline decoration-1 underline-offset-2 hover:text-accent-text-hover"
             onClick={link.onClick}>
             {link.label}
           </button>

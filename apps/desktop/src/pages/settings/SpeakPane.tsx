@@ -1,7 +1,5 @@
 import {
-  DEFAULT_EDIT_HOTKEY,
   MAX_MINUTES_CHOICES,
-  aiServiceMissing,
   homeSetUp,
   minutesLabel,
   changedSettings,
@@ -47,11 +45,11 @@ export function SpeakPane() {
 }
 
 /** 按键: the lone key, the dictation shortcut and 录音方式 (docs/dictation.md §13), then the
- *  keys and the languages of 翻译与提问 (§39). 更多选项
- *  holds the shortcuts of the other actions — 编辑选中文本 (§19, needs the AI service), 复制上一条结果
- *  (§28), 从选中文字学习 (§35) and 家居 (§36, needs a Home Assistant) — the timings and, where they do
- *  not reach every window, what the shortcuts can do in this session (§14); it unfolds by itself when one of the shortcuts does not
- *  work, which only the rows inside explain. */
+ *  keys and the languages of 翻译、提问与编辑 (§39, §19). 更多选项 holds the shortcuts of the other
+ *  actions — 复制上一条结果 (§28), 从选中文字学习 (§35) and 家居 (§36, needs a Home Assistant) — the
+ *  timings and, where they do not reach every window, what the shortcuts can do in this session
+ *  (§14); it unfolds by itself when one of these shortcuts or the dictation's does not work, which
+ *  only the rows inside explain. */
 function KeysPart() {
   const i18n = useI18n();
   const { t } = i18n;
@@ -83,58 +81,20 @@ function KeysPart() {
         />
       </SettingsRows>
       <ActivationCards />
-      <ModesSection translate={translate} ask={ask} />
+      <ModesSection translate={translate} ask={ask} edit={edit} />
       <SettingsAdvanced
         summary={
           <SettingsSummary
-            items={changedSettings(
-              ["edit_hotkey", "copy_last_hotkey", "extra_recording"],
-              state,
-              i18n,
-            )}
+            items={changedSettings(["copy_last_hotkey", "extra_recording"], state, i18n)}
           />
         }
         alert={
           capabilities?.global === false ||
-          [dictation, edit, copyLast, learn, home].some((s) => s.error !== undefined)
+          [dictation, copyLast, learn, home].some((s) => s.error !== undefined)
         }
         data-testid="keys-advanced">
         <SettingsSection title={t("settings.otherShortcuts")}>
           <SettingsRows>
-            <ShortcutRow
-              shortcut={edit}
-              anchor="edit_hotkey"
-              testId="edit-hotkey"
-              label={t("settings.hotkey.editShortcut")}
-              help={t("settings.hotkey.editShortcutHelp")}
-              note={
-                aiServiceMissing(state.engines) ? t("settings.hotkey.editNeedsRefine") : undefined
-              }
-              none={t("settings.hotkey.editOff")}
-              // The visible words are the dictation row's; the name says which chord it records.
-              record={{
-                text: t("settings.hotkey.record"),
-                label: t("settings.hotkey.editRecordLabel"),
-              }}
-              cancelLabel={t("settings.hotkey.editCancelLabel")}
-              second={
-                edit.chord === null
-                  ? {
-                      text: t("settings.hotkey.editTurnOn"),
-                      label: t("settings.hotkey.editTurnOnLabel"),
-                      onClick: () => {
-                        edit.save(DEFAULT_EDIT_HOTKEY);
-                      },
-                    }
-                  : {
-                      text: t("settings.hotkey.editTurnOff"),
-                      label: t("settings.hotkey.editTurnOffLabel"),
-                      onClick: () => {
-                        edit.save(null);
-                      },
-                    }
-              }
-            />
             <ShortcutRow
               shortcut={copyLast}
               anchor="copy_last_hotkey"

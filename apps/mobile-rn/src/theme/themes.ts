@@ -63,6 +63,10 @@ export interface VoltipColors {
   hairline: string;
   /** Translucent cards that let the lights behind the page through. */
   glass: boolean;
+  /** No lights behind the page and no shadow under a card: an even page, and an edge around a card. */
+  flat: boolean;
+  /** The ground of words marked in a sentence. */
+  mark: string;
   /** The lights behind every page. */
   aurora: readonly AuroraSpot[];
   /** A card on the page (every Section, the talk card, a result row) and its edge. */
@@ -261,6 +265,8 @@ export function appTheme(id: ThemeId, seed: string | null = null): AppTheme {
       inset: p.inset,
       hairline: p.hairline,
       glass: p.glass,
+      flat: p.lights.length === 0,
+      mark: p.dark ? "#4a3f16" : "#ffefb0",
       aurora: auroraOf(id),
       card: p.card,
       cardEdge: p.cardEdge,

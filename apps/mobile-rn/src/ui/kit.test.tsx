@@ -4,9 +4,76 @@ import type { ReactNode } from "react";
 import { AccessibilityInfo, Animated, StyleSheet, View, type ViewStyle } from "react-native";
 import { Provider as PaperProvider, Text } from "react-native-paper";
 
+import { contrast } from "../test/contrast";
 import { appTheme } from "../theme/themes";
 import { TILE_ROW_TEXT } from "./IconTile";
-import { FilterChips, Lamp, NavRow, Rows, Section, StateLine, SwitchRow } from "./kit";
+import {
+  FilterChips,
+  Lamp,
+  NavRow,
+  Rows,
+  Section,
+  Segmented,
+  StateLine,
+  SwitchRow,
+  floatShadow,
+} from "./kit";
+
+describe("the flat themes", () => {
+  it("regression: the chosen segment is told from the others without a colour", async () => {
+    // In 明亮 and 暗黑 the accent is the ink: the label lost the blue that marked the choice, on a
+    // ground of 1.07:1.
+    for (const id of ["light", "dark"] as const) {
+      const theme = appTheme(id);
+      const view = await render(
+        <PaperProvider theme={theme}>
+          <Segmented
+            label="录音方式"
+            value="tap"
+            options={[
+              { value: "hold", label: "按住", testID: "hold" },
+              { value: "tap", label: "点按", testID: "tap" },
+            ]}
+            onChange={() => undefined}
+          />
+        </PaperProvider>,
+      );
+      const edge = theme.colors.outline;
+      expect(contrast(edge, theme.voltip.track)).toBeGreaterThanOrEqual(3);
+      expect(screen.getByTestId("tap")).toHaveStyle({ borderWidth: 1, borderColor: edge });
+      expect(screen.getByTestId("hold")).toHaveStyle({
+        borderWidth: 1,
+        borderColor: "transparent",
+      });
+      expect(screen.getByText("点按")).toHaveStyle({ fontWeight: "600" });
+      expect(screen.getByText("按住")).toHaveStyle({ fontWeight: "500" });
+      await view.unmount();
+    }
+  });
+
+  it("have no shadow under a card; what floats over the page keeps its own", async () => {
+    for (const [id, flat] of [
+      ["light", true],
+      ["dark", true],
+      ["glass", false],
+      ["graphite", false],
+    ] as const) {
+      const theme = appTheme(id);
+      expect(theme.voltip.flat).toBe(flat);
+      const view = await render(
+        <PaperProvider theme={theme}>
+          <Section testID="card">
+            <Text>row</Text>
+          </Section>
+        </PaperProvider>,
+      );
+      const shadows = JSON.stringify(view.toJSON()).includes('"boxShadow"');
+      expect(shadows).toBe(!flat);
+      expect(floatShadow(theme, 16, 40, 0.16)).toHaveProperty("boxShadow");
+      await view.unmount();
+    }
+  });
+});
 
 describe("StateLine", () => {
   it("regression: beside a title that takes the rest of a row, it leaves the title its room", async () => {

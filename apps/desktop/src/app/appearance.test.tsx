@@ -92,7 +92,7 @@ describe("AppearanceProvider", () => {
       await backend.invoke("settings_set_theme", { theme: "dark", followSystem: true });
     });
     // Following a light system paints the light theme of the chosen pair.
-    expect(document.documentElement.dataset.theme).toBe("glass");
+    expect(document.documentElement.dataset.theme).toBe("light");
     await act(async () => {
       await backend.invoke("settings_set_system_theme_pair", { pair: "mint" });
     });

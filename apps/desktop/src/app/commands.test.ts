@@ -35,19 +35,19 @@ describe("buildCommands", () => {
     expect(items[0]?.id).toBe("dictate");
     expect(items.filter((i) => i.id.startsWith("theme-"))).toEqual([]);
     const themes = items.find((i) => i.id === "themes");
-    expect(themes).toMatchObject({ label: "更换主题…", hint: "澄空", group: "设置" });
+    expect(themes).toMatchObject({ label: "更换主题…", hint: "明亮", group: "设置" });
     const inside = themes?.children ?? [];
     expect(inside.map((i) => i.swatch)).toEqual([undefined, ...THEME_IDS]);
-    expect(inside.find((i) => i.id === "theme-glass")?.hint).toBe("当前");
-    expect(inside.find((i) => i.id === "theme-light")?.hint).toBeUndefined();
+    expect(inside.find((i) => i.id === "theme-light")?.hint).toBe("当前");
+    expect(inside.find((i) => i.id === "theme-glass")?.hint).toBeUndefined();
     expect(inside.find((i) => i.id === "theme-dark")?.hint).toBeUndefined();
-    expect(inside.find((i) => i.id === "theme-system")?.hint).toBe("系统：澄空");
+    expect(inside.find((i) => i.id === "theme-system")?.hint).toBe("系统：明亮");
     for (const item of [...items, ...inside]) item.run();
     expect(d.dictate).toHaveBeenCalledTimes(1);
     expect(d.copyLast).toHaveBeenCalledTimes(1);
     expect(d.clearHistory).toHaveBeenCalledTimes(1);
     expect(d.setTheme).toHaveBeenCalledWith("graphite", false);
-    expect(d.setTheme).toHaveBeenCalledWith("glass", true);
+    expect(d.setTheme).toHaveBeenCalledWith("light", true);
     expect(d.navigate).toHaveBeenCalledWith({ name: "rules", compose: true });
     expect(d.navigate).toHaveBeenCalledWith({ name: "history" });
     expect(d.navigate).toHaveBeenCalledWith({ name: "devices" });
@@ -183,7 +183,7 @@ describe("buildCommands", () => {
     expect(d.toast).not.toHaveBeenCalled();
     const themes = items.find((i) => i.id === "themes");
     expect(themes?.hint).toBe("跟随系统");
-    expect(themes?.children?.find((i) => i.id === "theme-system")?.hint).toBe("系统：夜空 · 当前");
+    expect(themes?.children?.find((i) => i.id === "theme-system")?.hint).toBe("系统：暗黑 · 当前");
     expect(themes?.children?.find((i) => i.id === "theme-light")?.hint).toBeUndefined();
     // While listening the entry becomes 停止听写; while processing it is disabled with a reason.
     const listening = buildCommands(
@@ -233,8 +233,8 @@ describe("buildCommands in English", () => {
     const items = buildCommands(d);
     expect([...new Set(items.map((i) => i.group))]).toEqual(["Actions", "Go to", "Settings"]);
     const inside = items.find((i) => i.id === "themes")?.children ?? [];
-    expect(inside.find((i) => i.id === "theme-glass")?.hint).toBe("current");
-    expect(inside.find((i) => i.id === "theme-system")?.hint).toBe("System: Night Sky");
+    expect(inside.find((i) => i.id === "theme-light")?.hint).toBe("current");
+    expect(inside.find((i) => i.id === "theme-system")?.hint).toBe("System: Dark");
     expect(items.find((i) => i.id === "dictate")?.label).toBe("Start dictating");
     expect(items.find((i) => i.id === "clear-history")?.hint).toMatch(/^\d+ entries$/);
     for (const item of [...items, ...inside]) item.run();
@@ -330,7 +330,7 @@ describe("settingCommands", () => {
       group: "设置",
       label: "主题",
       detail: "通用与外观 › 界面语言与主题",
-      hint: "澄空",
+      hint: "明亮",
     });
     first?.run();
     expect(d.navigate).toHaveBeenLastCalledWith({

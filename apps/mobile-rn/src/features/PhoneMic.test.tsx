@@ -438,7 +438,7 @@ describe("the talk card on the page", () => {
 });
 
 describe("the talk button on the card", () => {
-  const theme = appTheme("glass");
+  const theme = appTheme("light");
   const LISTENING = (): DictationPhase => ({
     phase: "listening",
     started_at: Date.now(),

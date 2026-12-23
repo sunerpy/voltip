@@ -124,8 +124,13 @@ export function useBelowHeader(): number {
   return useSafeAreaInsets().top + HEADER_HEIGHT;
 }
 
-/** A soft shadow under a card. */
+/** A soft shadow under a card; the flat themes have none. */
 export function cardShadow(theme: AppTheme, y = 8, blur = 24, opacity = 0.07): ViewStyle {
+  return theme.voltip.flat ? {} : floatShadow(theme, y, blur, opacity);
+}
+
+/** The shadow under what floats over the page, in every theme. */
+export function floatShadow(theme: AppTheme, y: number, blur: number, opacity: number): ViewStyle {
   const alpha = theme.dark ? Math.min(0.45, opacity * 3.5) : opacity;
   return { boxShadow: `0 ${y}px ${blur}px ${rgba(theme.voltip.shadow, alpha)}` };
 }
@@ -355,6 +360,8 @@ export function Segmented<T extends string>({
             style={[
               styles.segment,
               chosen && { backgroundColor: theme.voltip.thumb },
+              // In a flat theme the accent is the ink: an edge marks the choice.
+              chosen && theme.voltip.flat && { borderColor: theme.colors.outline },
               chosen && theme.voltip.glass && !theme.dark && cardShadow(theme, 2, 8, 0.12),
               off && !chosen && { opacity: 0.5 },
             ]}>
@@ -372,7 +379,7 @@ export function Segmented<T extends string>({
                   flexShrink: 1,
                   fontSize: 13,
                   lineHeight: 18,
-                  fontWeight: "500",
+                  fontWeight: chosen ? "600" : "500",
                   textAlign: "center",
                   color: chosen ? theme.colors.primary : theme.colors.onSurfaceVariant,
                 }}>
@@ -1168,7 +1175,14 @@ export const styles = StyleSheet.create({
     justifyContent: "center",
   },
   segmented: { flexDirection: "row", borderRadius: 22, borderWidth: 1, padding: 3, gap: 4 },
-  segment: { flex: 1, minHeight: 36, borderRadius: 18, justifyContent: "center" },
+  segment: {
+    flex: 1,
+    minHeight: 36,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: "transparent",
+    justifyContent: "center",
+  },
   segmentInner: {
     flexDirection: "row",
     alignItems: "center",

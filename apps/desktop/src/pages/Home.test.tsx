@@ -1317,6 +1317,32 @@ describe("Home page", () => {
     ).toBeNull();
   });
 
+  // Measured at 1280 × 900: the page was 881 px high in the 852 px under the strip and scrolled.
+  it("regression: in a low window the cards stand closer, and the compact density keeps its own padding", async () => {
+    const was = window.innerHeight;
+    const at = async (height: number) => {
+      window.innerHeight = height;
+      const { unmount } = renderApp();
+      const page = await screen.findByTestId("page-home");
+      const look = {
+        low: page.classList.contains("gap-3") && page.classList.contains("pb-3"),
+        padding: page.classList.contains("[--card-pad:18px]"),
+        aside: screen.getByTestId("home-aside").classList.contains("gap-3"),
+      };
+      unmount();
+      return look;
+    };
+    try {
+      expect(await at(1000)).toEqual({ low: false, padding: false, aside: false });
+      expect(await at(900)).toEqual({ low: true, padding: true, aside: true });
+      localStorage.setItem("voltip.appearance", JSON.stringify({ density: "compact" }));
+      expect(await at(900)).toEqual({ low: true, padding: false, aside: true });
+    } finally {
+      localStorage.removeItem("voltip.appearance");
+      window.innerHeight = was;
+    }
+  });
+
   it("regression: home is fluid (no fixed-width panels)", async () => {
     renderApp();
     const page = await screen.findByTestId("page-home");

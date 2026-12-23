@@ -15,14 +15,14 @@ export const FUNCTION_ICONS: Readonly<Record<FunctionKind, IconName>> = {
   phone: "phone",
 };
 
-/** The block's soft colour and its glyph's. Editing is polishing of what is selected, so it takes
- *  that colour; the phone takes the accent. */
+/** The block's soft colour and its glyph's. Voice edit is a part of asking, so it takes the
+ *  question's colour; the phone takes the accent. */
 const TONE_CLASS: Readonly<Record<FunctionKind, string>> = {
   talk: "bg-fn-talk-soft text-fn-talk-icon",
   translate: "bg-fn-translate-soft text-fn-translate-icon",
   ask: "bg-fn-ask-soft text-fn-ask-icon",
   polish: "bg-fn-polish-soft text-fn-polish-icon",
-  edit: "bg-fn-polish-soft text-fn-polish-icon",
+  edit: "bg-fn-ask-soft text-fn-ask-icon",
   home: "bg-fn-warn-soft text-fn-warn-icon",
   phone: "bg-accent-soft text-accent-text",
 };
