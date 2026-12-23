@@ -873,8 +873,8 @@ jobs:
   # the WebView screenshots are the evidence that the shell builds, starts the core and renders.
   # The lone-key trigger's real low-level hooks (docs/dictation.md §13.1) on a Windows desktop:
   # WH_KEYBOARD_LL / WH_MOUSE_LL installed, fed with SendInput, edges asserted; the clipboard across
-  # a paste, and the insert check's reader (§28). Only the small voltip-hooks, voltip-inject and
-  # voltip-focus crates are built, natively.
+  # a paste, the insert check's reader (§28), the pill's stacking (§32), and the icons and names of
+  # the applications installed here. Only the small crates that hold them are built, natively.
   hooks-windows:
     name: windows · lone-key hooks on a real desktop
     needs: [changes]
@@ -957,6 +957,16 @@ jobs:
       - name: Real pill stacking (cargo test -p voltip-overlay --test stacking_windows -- --ignored)
         timeout-minutes: 5
         run: cargo test -p voltip-overlay --test stacking_windows -- --ignored --test-threads=1 --nocapture
+
+      # The icons and names of real applications (docs/dictation.md §18): Notepad, Explorer and
+      # Edge by their ids, a program without an icon, a hidden window of another process, and no
+      # GDI or USER object left behind by 200 lookups. Only the small voltip-apps crate is built.
+      - name: Build the application icons test
+        run: cargo test -p voltip-apps --test apps_windows --no-run
+
+      - name: Real application icons (cargo test -p voltip-apps --test apps_windows -- --ignored)
+        timeout-minutes: 5
+        run: cargo test -p voltip-apps --test apps_windows -- --ignored --test-threads=1 --nocapture
 
       # On demand (`insert_probe`): 50 pastes each into Notepad and into an Edge textarea and
       # contenteditable, the readings timed (crates/voltip-focus/examples/insert_confirm_probe.rs).
@@ -1177,6 +1187,12 @@ jobs:
       - name: Real pill stacking under Xvfb (cargo test -p voltip-overlay --test stacking_x11 -- --ignored)
         timeout-minutes: 10
         run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" cargo test -p voltip-overlay --test stacking_x11 -- --ignored --test-threads=1 --nocapture
+
+      # The icons and names of applications (docs/dictation.md §18): every desktop file installed
+      # here, and windows on a real X server with a `_NET_WM_ICON`, well made and damaged.
+      - name: Real application icons under Xvfb (cargo test -p voltip-apps --test apps_linux -- --ignored)
+        timeout-minutes: 10
+        run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" cargo test -p voltip-apps --test apps_linux -- --ignored --test-threads=1 --nocapture
 
       # Processors below the CPU baseline ggml is built for (issue #261: 0.3.1 died at every start on
       # an Ivy Bridge), emulated by qemu-user: the hardware probe has to return there, and ggml itself
@@ -1634,6 +1650,12 @@ jobs:
       - name: Real pill stacking (cargo test -p voltip-overlay --test stacking_macos -- --ignored)
         timeout-minutes: 15
         run: cargo test -p voltip-overlay --test stacking_macos -- --ignored
+
+      # The icons of applications (docs/dictation.md §18): TextEdit and Safari by their bundle
+      # identifiers, the Finder through its process, on several threads at once.
+      - name: Real application icons (cargo test -p voltip-apps --test apps_macos -- --ignored)
+        timeout-minutes: 15
+        run: cargo test -p voltip-apps --test apps_macos -- --ignored --nocapture
 
       # On demand (`insert_probe`): 50 pastes each into TextEdit and into a Safari textarea and
       # contenteditable, the readings timed (crates/voltip-focus/examples/insert_confirm_probe.rs).
