@@ -1,5 +1,5 @@
-//! Names: which of the names a system stores for an application is shown, in which language it is
-//! asked for, and how long asking may take ([`Lookups`]).
+//! Names: which of the names a system stores for an application is shown ([`program_name`],
+//! [`better_name`]), in which language it is asked for, and how long asking may take ([`Lookups`]).
 
 use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
@@ -17,29 +17,60 @@ const MAX_ASKING: usize = 4;
 /// Answers kept.
 const MAX_KNOWN: usize = 512;
 
-/// `name` as it is shown, when it says more than `current`, the name the application goes by
-/// already. `None` for an empty name, one longer than [`MAX_NAME_CHARS`] or with control
-/// characters in it, the same name again, and `current` with its `.exe`.
-pub fn better_name(name: &str, current: &str) -> Option<String> {
+/// `name` as it is shown: `None` for an empty one, one longer than [`MAX_NAME_CHARS`], and one with
+/// control characters in it.
+fn shown(name: &str) -> Option<&str> {
     let name = name.trim_matches(|c: char| c.is_whitespace() || c == '\0');
+    (!name.is_empty() && name.chars().count() <= MAX_NAME_CHARS && !name.chars().any(char::is_control)).then_some(name)
+}
+
+/// `name` as it is shown, when it says more than `current`, the name the application goes by
+/// already. `None` for a name that cannot be shown, the same name again, and `current` with its
+/// `.exe`.
+pub fn better_name(name: &str, current: &str) -> Option<String> {
+    let name = shown(name)?;
     let current = current.trim();
     let file = name.len() == current.len() + 4 && name.get(..current.len()).is_some_and(|stem| stem.eq_ignore_ascii_case(current)) && {
         name.get(current.len()..).is_some_and(|end| end.eq_ignore_ascii_case(".exe"))
     };
-    let fits = !name.is_empty() && name.chars().count() <= MAX_NAME_CHARS && !name.chars().any(char::is_control);
-    (fits && name != current && !file).then(|| name.to_owned())
+    (name != current && !file).then(|| name.to_owned())
+}
+
+/// The `FileDescription` of a program's version resource.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Description {
+    pub text: String,
+    /// The language identifier of the translation it is from.
+    pub language: u16,
+}
+
+/// The language in a language identifier: its low 10 bits. The high 6 are the country or the script
+/// (`MAKELANGID`).
+const PRIMARY_LANGUAGE: u16 = 0x3ff;
+
+/// The name of a Windows program for an interface in `language`, a language identifier: the one the
+/// Start menu shows, which people read when they start the program, then its description.
+///
+/// The Start menu has one language, the system's. A program that is translated has a name of its own
+/// in the interface's language, and that comes first: Notepad is 记事本 in a Chinese interface on an
+/// English Windows. It is translated when `interface`, its description for that language, is in that
+/// language and differs from the one for the `system`'s. The only description of a program that is
+/// not is no better for the interface: it is mostly marked as English, whatever language it is in,
+/// and says what the file does in the program (`Feishu Launcher`).
+pub fn program_name(start_menu: Option<&str>, interface: Option<&Description>, system: Option<&Description>, language: u16) -> Option<String> {
+    let text = |description: Option<&Description>| description.and_then(|description| shown(&description.text)).map(str::to_owned);
+    let translated = interface.filter(|description| description.language & PRIMARY_LANGUAGE == language & PRIMARY_LANGUAGE);
+    text(translated).filter(|own| text(system).as_ref() != Some(own)).or_else(|| start_menu.and_then(shown).map(str::to_owned)).or_else(|| text(interface))
 }
 
 /// The order in which the translations of a version resource are asked for a name: the interface
 /// language, the same language of another country, then the first the file lists. `translations`
 /// are the pairs of `\VarFileInfo\Translation` (language, code page), and `language` a Windows
-/// language identifier, whose low 10 bits are the language and whose high 6 its variant
-/// (`MAKELANGID`). A file that lists none is asked for US English in Unicode, then in Windows-1252,
-/// which such files use.
+/// language identifier. A file that lists none is asked for US English in Unicode, then in
+/// Windows-1252, which such files use.
 pub fn translation_order(translations: &[(u16, u16)], language: u16) -> Vec<(u16, u16)> {
-    const PRIMARY: u16 = 0x3ff;
     let exact = translations.iter().filter(|(l, _)| *l == language);
-    let related = translations.iter().filter(|(l, _)| l & PRIMARY == language & PRIMARY);
+    let related = translations.iter().filter(|(l, _)| l & PRIMARY_LANGUAGE == language & PRIMARY_LANGUAGE);
     let mut order: Vec<(u16, u16)> = Vec::new();
     for translation in exact.chain(related).chain(translations.first()).chain(&[(0x0409, 0x04b0), (0x0409, 0x04e4)]) {
         if !order.contains(translation) {
@@ -159,6 +190,59 @@ mod tests {
         assert_eq!(better_name(&"字".repeat(MAX_NAME_CHARS + 1), "x"), None, "counted in characters");
         assert_eq!(better_name(&"字".repeat(MAX_NAME_CHARS), "x").map(|n| n.chars().count()), Some(MAX_NAME_CHARS));
         assert_eq!(better_name("é.exe", "a").as_deref(), Some("é.exe"), "no cut inside a character");
+    }
+
+    const ENGLISH: u16 = 0x0409;
+    const CHINESE: u16 = 0x0804;
+    const TAIWAN: u16 = 0x0404;
+
+    fn says(text: &str, language: u16) -> Option<Description> {
+        Some(Description { text: text.into(), language })
+    }
+
+    #[test]
+    fn a_program_goes_by_its_name_in_the_start_menu() {
+        let long = "x".repeat(MAX_NAME_CHARS + 1);
+        for (start_menu, description, want) in [
+            (Some("飞书"), says("Feishu Launcher", ENGLISH), Some("飞书")),
+            (Some("Terminal"), says("Windows Terminal Host", ENGLISH), Some("Terminal")),
+            (Some(" 企业微信 "), None, Some("企业微信")),
+            (None, says(" Microsoft Word \0", ENGLISH), Some("Microsoft Word")),
+            (Some(" "), says("Microsoft Word", ENGLISH), Some("Microsoft Word")),
+            (Some(long.as_str()), says("Microsoft Word", ENGLISH), Some("Microsoft Word")),
+            (None, says(" ", ENGLISH), None),
+            (None, None, None),
+        ] {
+            for language in [ENGLISH, CHINESE] {
+                let name = program_name(start_menu, description.as_ref(), description.as_ref(), language);
+                assert_eq!(name.as_deref(), want, "{start_menu:?}, {description:?}, {language:#x}");
+            }
+        }
+    }
+
+    /// The Start menu speaks the language of the system. A program that is translated is called as
+    /// it calls itself in the interface's language: Notepad with a Chinese interface on an English
+    /// Windows, and the other way round.
+    #[test]
+    fn a_translated_program_keeps_its_name_in_the_interface_language() {
+        let (english, chinese) = (says("Notepad", ENGLISH), says("记事本", CHINESE));
+        let name = |start_menu, interface: &Option<Description>, system: &Option<Description>, language| {
+            program_name(Some(start_menu), interface.as_ref(), system.as_ref(), language)
+        };
+        assert_eq!(name("Notepad", &chinese, &english, CHINESE).as_deref(), Some("记事本"));
+        assert_eq!(name("记事本", &english, &chinese, ENGLISH).as_deref(), Some("Notepad"));
+        assert_eq!(name("记事本", &chinese, &chinese, CHINESE).as_deref(), Some("记事本"));
+        assert_eq!(
+            name("文件资源管理器", &says("Windows 资源管理器", CHINESE), &says("Windows 资源管理器", CHINESE), CHINESE).as_deref(),
+            Some("文件资源管理器")
+        );
+        // Not translated: the one description it has says nothing about the interface's language.
+        assert_eq!(name("Notepad", &english, &english, CHINESE).as_deref(), Some("Notepad"));
+        assert_eq!(name("飞书", &says("Feishu", ENGLISH), &says("Feishu", ENGLISH), ENGLISH).as_deref(), Some("飞书"));
+        // Translated, but not into the interface's language: Windows answers with its fallback.
+        assert_eq!(name("记事本", &english, &chinese, TAIWAN).as_deref(), Some("记事本"));
+        assert_eq!(name("Notepad", &says("記事本", TAIWAN), &english, CHINESE).as_deref(), Some("記事本"), "the same language of another country");
+        assert_eq!(name("Notepad", &says(" ", CHINESE), &english, CHINESE).as_deref(), Some("Notepad"), "an empty translation");
     }
 
     #[test]
