@@ -1940,8 +1940,9 @@ pub struct SceneDraft {                     // scenes_add / scenes_update 的参
 ```rust
 pub struct ForegroundApp {                  // voltip_core::dictation::ports；Debug 不打印标题
     pub app_id: String,                     // 规范化 id（18.3）
-    pub name: String,                       // 显示名
+    pub name: String,                       // 显示名；只给人看，不参与任何比较
     pub title: Option<String>,              // 窗口标题（macOS 不取）
+    pub window: Option<u64>,                // 前台窗口：Windows 的 HWND、X11 的窗口号，macOS 是进程号；只用于核对粘贴目标（§14.3）和取图标（18.12），不显示、不保存、不进日志
 }
 pub trait ForegroundProbe: Send + Sync {
     /// 此刻有焦点的应用；阻塞但应当很快，核心在 spawn_blocking 上调用。
@@ -1957,12 +1958,19 @@ DictationPorts.probe: Option<Arc<dyn ForegroundProbe>>   // 桌面壳插入平�
 
 | 平台 | 取数（`apps/desktop/src-tauri/src/platform/`） | `app_id` | `name` | `title` |
 |---|---|---|---|---|
-| Windows | `GetForegroundWindow` → `GetWindowThreadProcessId`（等于自身 pid → `None`）→ `OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION)` → `QueryFullProcessImageNameW`（与 §15.3 预检同一链路）；`GetWindowTextLengthW` + `GetWindowTextW`（对其他进程的窗口只读缓存的标题，不会向挂起的程序发 `WM_GETTEXT`） | exe 文件名小写、去 `.exe`（`slack`） | exe 文件名去 `.exe`，保留大小写（`WINWORD`） | 窗口标题 |
-| Linux X11 / XWayland | `x11rb` 0.13.2（与 enigo 同版本）：根窗口 `_NET_ACTIVE_WINDOW` → 该窗口 `_NET_WM_PID`（等于自身 → `None`）、`WM_CLASS`（`instance\0class\0`）、`_NET_WM_NAME`（`UTF8_STRING`，缺省退回 `WM_NAME`）；连接懒建并复用，出错即丢弃、下次重连 | `WM_CLASS` 类名小写（缺省用实例名） | 类名原样（`Code`） | 窗口标题 |
+| Windows | `GetForegroundWindow` → `GetWindowThreadProcessId`（等于自身 pid → `None`）→ `OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION)` → `QueryFullProcessImageNameW`（与 §15.3 预检同一链路）；`GetWindowTextLengthW` + `GetWindowTextW`（对其他进程的窗口只读缓存的标题，不会向挂起的程序发 `WM_GETTEXT`） | exe 文件名小写、去 `.exe`（`slack`） | 程序的文件说明（`Microsoft Word`），没有时是 exe 文件名去 `.exe`，保留大小写（`WINWORD`） | 窗口标题 |
+| Linux X11 / XWayland | `x11rb` 0.13.2（与 enigo 同版本）：根窗口 `_NET_ACTIVE_WINDOW` → 该窗口 `_NET_WM_PID`（等于自身 → `None`）、`WM_CLASS`（`instance\0class\0`）、`_NET_WM_NAME`（`UTF8_STRING`，缺省退回 `WM_NAME`）；连接懒建并复用，出错即丢弃、下次重连 | `WM_CLASS` 类名小写（缺省用实例名） | 桌面文件的 `Name`（`Visual Studio Code`），没有时是类名原样（`Code`） | 窗口标题 |
 | Linux 纯 Wayland（没有 `DISPLAY`） | 没有标准协议（portal 不提供前台窗口；GNOME Shell `Introspect` 限制为系统组件） | — | — | 恒 `None`：没有场景 |
 | macOS | `NSWorkspace.sharedWorkspace.frontmostApplication`（`objc2-app-kit` 0.3.2，与 tray-icon 同版本；该类不限主线程）；与 `NSRunningApplication.currentApplication` `isEqual` → `None` | `bundleIdentifier` 规范化（没有 bundle id → `None`） | `localizedName`（缺省用 bundle id） | 不取（要辅助功能权限，本增量不做） |
 
 XWayland 下 `_NET_ACTIVE_WINDOW` 只描述 X11 窗口：原生 Wayland 窗口有焦点时合成器把它置 0（探针返回 `None`）或保留最后一个 X11 窗口——已知局限。从原始事实到 `ForegroundApp` 的纯函数（exe 路径、`WM_CLASS` 字节、bundle id、文本清洗）在 `crates/voltip-platform/src/foreground.rs`，每个主机都跑单测；操作系统调用只在各平台文件里。
+
+**应用名称**（`apps/desktop/src-tauri/src/app_names.rs` 的 `AppNames`，查找在 `voltip_apps::display_name`）：探针知道的是文件名或窗口类名，历史、悬浮窗和提示词里要的是人们认识的名称，所以探针得到 id 之后再向系统要一次名称。
+
+- Windows 读 exe 版本信息的 `FileDescription`，先取界面语言，再取文件列出的第一种语言；Linux 读桌面文件的 `Name[<界面语言>]`，再读 `Name`；macOS 的 `localizedName` 已经是好名称。界面语言跟随 `Settings.locale`，设为跟随系统时用系统的语言。
+- 空名称、超过 60 个字符、含控制字符，或只是文件名本身时，保留探针原来的名称。
+- 名称不拖慢探针：结果记在内存里，第一次遇到的应用最多等 40 ms（探针总共 100 ms），来不及时这一次用原来的名称，下一次就有。Linux 的桌面文件在启动时由后台线程读好（`voltip_apps::prepare`）。
+- `app_id` 不变。场景匹配（18.3）、终端守卫（§19.2）、写入确认（§28）和粘贴目标（§14.3）都只比较 id 和窗口；同一个应用的名称前后不同，不影响任何判断。
 
 ### 18.3 匹配
 
@@ -2096,9 +2104,9 @@ Rust：`scenes` 单测（校验与规范形式、上限、应用 id 规范化、
 
 **取得**（`voltip_core::app_icons`）
 
-- 核心经端口 `AppIconSource::icon(app_id, window)` 向系统要图标，桌面壳在 `apps/desktop/src-tauri/src/app_icons.rs` 的 `SystemIcons` 里接上平台的查找。答 `Ok(None)` 表示这个应用没有自己的图标，或者平台不提供。`CoreConfig.app_icons` 为 `None` 时（手机、`voltip-server`）没有这项功能。
+- 核心经端口 `AppIconSource::icon(app_id, window)` 向系统要图标，桌面壳在 `apps/desktop/src-tauri/src/app_icons.rs` 的 `SystemIcons` 里调用 `voltip_apps::icon`：Windows 取程序文件里的图标，没有时取应用包的徽标；macOS 取访达显示的图标；Linux 取桌面文件指定的图标，没有时读窗口的 `_NET_WM_ICON`。答 `Ok(None)` 表示这个应用没有自己的图标，或者平台不提供。`CoreConfig.app_icons` 为 `None` 时（手机、`voltip-server`）没有这项功能。
 - 前台探针（§18.2）报出应用、而且历史开着时，核心把应用 id 和窗口句柄交给 `AppIcons::capture`，它立即返回。每个应用在一次运行里带窗口只问一次；探针没有给出窗口时，按 id 问，与界面的查询合用一次机会。重新识别（§26）不问：那时前台是 Voltip 自己。
-- 界面问到、本机还没有的应用按 id 再向系统问一次，每次运行一次。
+- 界面问到、本机还没有的应用按 id 再向系统问一次，每次运行一次。按 id 找到的可能是另一个同名程序，所以它不替换已有的图标，并且在这个应用下次位于前台时重新取得，不必满 30 天。界面在本次运行里已经画出的图标到下次启动才更换。
 - 询问在独立线程上进行，最多同时 4 个，谁也不等它们：系统一直不答时，录音、识别、写入和历史照常完成，退出也不等。占着线程的询问不会再增加线程。
 - 图标是边长不超过 256 px、不超过 64 KiB 的 PNG，或不超过 256 KiB 的 SVG。大小、格式不符的一律当作没有图标。
 
@@ -2123,7 +2131,7 @@ Rust：`scenes` 单测（校验与规范形式、上限、应用 id 规范化、
 - 深色主题下看不清的黑色图标（`isDarkImage`：缩到 24 × 24 后，亮的部分不到一成）垫一层与正文颜色相同的浅底，其他图标不加底。每个图标有一圈很细的描边，白色图标在浅色主题下也看得清。
 - `MockBackend`：`appIcons` 选项与 `setAppIcons()`，示例图标在 `packages/shared/src/fixtures/app-icons.ts`，含一个纯黑和一个纯白的透明底图标。
 
-**门禁**：`app_icons/tests.rs`（格式与大小、每次运行只问一次、只答历史里的应用、等待上限、线程上限、清空与关闭后丢弃迟到的结果、启动清理）、`tests/app_icons.rs`（经 runtime：系统一直不答时听写、历史、关闭和下一次查询都按时完成）、桌面 `tests/ipc.rs`、`apps/desktop/src/features/apps/*.test.ts(x)`。
+**门禁**：`app_icons/tests.rs`（格式与大小、每次运行只问一次、只答历史里的应用、等待上限、线程上限、清空与关闭后丢弃迟到的结果、启动清理、按 id 找到的图标让位给前台应用自己的图标）、`tests/app_icons.rs`（经 runtime：系统一直不答时听写、历史、关闭和下一次查询都按时完成）、桌面 `tests/ipc.rs`、`tests/app_lookup.rs`（临时目录里的桌面文件给出图标和名称）、`crates/voltip-apps` 的单测和三个系统的真实测试（`tests/apps_{windows,macos,linux}.rs`，`#[ignore]`，由 CI 运行）、`apps/desktop/src/features/apps/*.test.ts(x)`。
 
 ## 19. 语音编辑选中文本（2026-09-26）
 
