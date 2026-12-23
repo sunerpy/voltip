@@ -19,9 +19,11 @@ export function PolishClosing() {
   const layered = useLayerOpen();
   const { engines, refine_closing: closing, dictation } = useUiState();
   const [shown, setShown] = useState(false);
+  const [answered, setAnswered] = useState(false);
   const { phase } = dictation.phase;
   const running = phase === "listening" || phase === "processing";
   const wanted =
+    !answered &&
     closing?.reminder === "dialog" &&
     enginesReported(engines) &&
     isBackgroundRoute(route) &&
@@ -44,6 +46,8 @@ export function PolishClosing() {
     <BuiltinPolishDialog
       open={shown && wanted}
       onAnswered={() => {
+        // It goes at once: not being saved only brings it back with the app's next start.
+        setAnswered(true);
         void backend.invoke("refine_reminder", { reminder: "reminded" });
       }}
       onConfigure={(provider) => {

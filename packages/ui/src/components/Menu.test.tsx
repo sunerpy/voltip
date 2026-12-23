@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { Dialog } from "./Dialog";
 import { Menu, type MenuSection } from "./Menu";
 
 /** A box as `getBoundingClientRect()` reports it. */
@@ -114,6 +115,29 @@ describe("Menu", () => {
     await user.tab();
     expect(screen.queryByRole("menu")).toBeNull();
     expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  // A dialog listens on `document` in the capture phase, before the key reaches the menu.
+  it("regression: Esc with a menu open in a dialog closes the menu alone", async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    render(
+      <Dialog
+        open
+        title="t"
+        onClose={onClose}
+        actions={<Menu trigger="选择" label="选择" sections={SECTIONS} onSelect={vi.fn()} />}
+      />,
+    );
+    const trigger = screen.getByRole("button", { name: "选择" });
+    await user.click(trigger);
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(trigger).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it("skips rows that cannot be chosen, names why, and picks nothing when one is clicked", async () => {

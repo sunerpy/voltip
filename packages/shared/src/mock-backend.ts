@@ -4001,12 +4001,17 @@ export class MockBackend implements Backend {
       if (this.state.refine_retired === undefined) return;
       this.emit({ type: "settings", ...this.state.settings, refine_retired_seen: true });
     },
-    // docs/dictation.md §3.19: only forward, and only with a closing to be reminded of.
+    // docs/dictation.md §3.19: only forward, and only with a closing to be reminded of. It is in
+    // `settings.json`, like the engines.
     refine_reminder: (args) => {
       const { reminder } = required(args);
       const { refine_reminder: told = "unseen" } = this.state.settings;
       const further = REFINE_REMINDERS.indexOf(reminder) > REFINE_REMINDERS.indexOf(told);
       if (this.state.refine_closing === undefined || !further) return;
+      if (this.settingsFailure !== undefined) {
+        this.emit({ type: "error", message: this.settingsFailure });
+        return;
+      }
       this.emit({ type: "settings", ...this.state.settings, refine_reminder: reminder });
     },
     // docs/dictation.md §15.1: cleared for good; nothing to clear for anyone but a new install.

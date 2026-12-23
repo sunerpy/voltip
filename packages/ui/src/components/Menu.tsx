@@ -12,6 +12,7 @@ import { usePresentation } from "../presentation/PresentationProvider";
 import { TOUCH_CONTROL, TOUCH_TARGET } from "../presentation/touch";
 import { fitStyle, useFitPanel } from "./fit-panel";
 import { Icon, type IconName } from "./Icon";
+import { openLayer } from "./layers";
 
 /** One row of a `Menu`: a choice of a set (`radio`) or a command (`action`). */
 export type MenuItem =
@@ -125,14 +126,28 @@ export function Menu({
     if (open) items.current[focusOnOpen.current]?.focus();
   }, [open]);
 
-  // A press anywhere else closes it (without taking the focus back).
+  // On the stack the dialogs use: Esc and the system back close the menu before the dialog it opened
+  // in. A press anywhere else closes it (without taking the focus back).
   useEffect(() => {
     if (!open) return;
+    const layer = openLayer(() => {
+      close(true);
+    });
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== "Escape" || !layer.isTop()) return;
+      // On `window`, in the capture phase: before a dialog's own listener on `document`.
+      e.preventDefault();
+      e.stopPropagation();
+      close(true);
+    };
     const onPointer = (e: PointerEvent) => {
       if (!(e.target instanceof Node) || !wrapper.current?.contains(e.target)) close(false);
     };
+    window.addEventListener("keydown", onKey, true);
     document.addEventListener("pointerdown", onPointer, true);
     return () => {
+      layer.remove();
+      window.removeEventListener("keydown", onKey, true);
       document.removeEventListener("pointerdown", onPointer, true);
     };
   }, [open, close]);
@@ -167,12 +182,6 @@ export function Menu({
       case "End":
         e.preventDefault();
         move(flat.length, -1);
-        break;
-      case "Escape":
-        // Handled here: a dialog under the menu must not close with it.
-        e.preventDefault();
-        e.stopPropagation();
-        close(true);
         break;
       case "Tab":
         close(false);

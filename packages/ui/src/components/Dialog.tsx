@@ -102,7 +102,8 @@ export function Dialog({
         {facts !== undefined && (
           <div className="tabular-nums text-caption text-fg-subtle">{facts}</div>
         )}
-        <div className="flex items-center justify-between gap-3">
+        {/* Long labels, a large text size: what has no room beside the hint goes under it. */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="tabular-nums flex items-center gap-1.5 text-caption text-fg-subtle">
             {hint ?? (
               <>
@@ -110,7 +111,7 @@ export function Dialog({
               </>
             )}
           </span>
-          <div className="flex items-center gap-2">{actions}</div>
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">{actions}</div>
         </div>
       </div>
     </div>

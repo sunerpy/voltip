@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-/** What is open over the page, the most recent last: dialogs, and a touch `Select`'s list of
+/** What is open over the page, the most recent last: dialogs, menus, and a touch `Select`'s list of
  *  options. Esc and the phone's system back close only the layer on top: a confirmation over an
  *  editor closes and the editor stays; a list opened in a dialog closes and the dialog stays. */
 const layers: { close: () => void }[] = [];

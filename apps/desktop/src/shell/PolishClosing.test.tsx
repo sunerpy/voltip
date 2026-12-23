@@ -88,6 +88,60 @@ describe("the dialog about the built-in AI polish's closing", () => {
     });
   });
 
+  // The answer is kept in the settings file, which a full disk refuses: it only comes back with the
+  // next start then.
+  it.each<[string, (user: ReturnType<typeof setupUser>, asked: HTMLElement) => Promise<void>]>([
+    ["Esc", (user) => user.keyboard("{Escape}")],
+    ["a press beside it", (user) => user.click(screen.getByTestId("dialog-scrim"))],
+    [
+      "later",
+      (user, asked) =>
+        user.click(within(asked).getByRole("button", { name: t("refineClosing.later") })),
+    ],
+    [
+      "Groq's form",
+      (user, asked) => user.click(within(asked).getByRole("button", { name: "配置 Groq 密钥" })),
+    ],
+    [
+      "the services",
+      (user, asked) => user.click(within(asked).getByRole("button", { name: "选择其他服务" })),
+    ],
+  ])("regression: goes with %s even if the answer cannot be saved", async (_what, answer) => {
+    const user = setupUser();
+    const { backend } = open("refine=announced&settings=fail");
+    const asked = await screen.findByRole("dialog", { name: TITLE });
+    // It listens to Esc from the moment it has the focus.
+    await waitFor(() => {
+      expect(asked).toHaveFocus();
+    });
+    await answer(user, asked);
+    await waitFor(() => {
+      expect(dialog()).toBeNull();
+    });
+    await settle();
+    expect(dialog()).toBeNull();
+    expect(backend.peek().settings.refine_reminder ?? "unseen").toBe("unseen");
+    expect(backend.peek().refine_closing?.reminder).toBe("dialog");
+  });
+
+  it("regression: Esc in its menu of services closes the menu, and answers nothing", async () => {
+    const user = setupUser();
+    const { backend } = open("refine=announced&keys=groq,deepseek");
+    const asked = await screen.findByRole("dialog", { name: TITLE });
+    await user.click(within(asked).getByTestId("refine-retired-choose"));
+    expect(within(asked).getByRole("menu")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(within(asked).queryByRole("menu")).toBeNull();
+    await settle();
+    expect(dialog()).toBeInTheDocument();
+    expect(backend.peek().settings.refine_reminder ?? "unseen").toBe("unseen");
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(dialog()).toBeNull();
+    });
+    expect(backend.peek().settings.refine_reminder).toBe("reminded");
+  });
+
   it.each([
     ["a service of the user's own", "refine=announced&keys=groq&llm=groq"],
     ["a dialog that was answered", "refine=announced&reminder=reminded"],
