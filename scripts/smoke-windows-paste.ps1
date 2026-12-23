@@ -16,7 +16,9 @@
   Known Folder API, which no environment variable redirects) as a history.json that the app
   imports into a new history.sqlite3 at start-up (docs/dictation.md section 4.3); a database or a
   history.json that is already there is set aside first and put back at the end, and what the run
-  wrote is removed. Each step has a timeout and the first
+  wrote is removed. So are the settings: a run before this one may have left a profile whose setup
+  guide is still to open (docs/dictation.md section 15.1), and the button is on the home page, which
+  a profile with a history and no settings opens. Each step has a timeout and the first
   failure stops the run. <OutDir> receives summary.txt and app.log, and uia-tree.txt (the main
   window's accessibility tree) when the text does not arrive.
   The button is pressed once, and only when the accessibility tree shows the same button element
@@ -227,6 +229,8 @@ $history = Join-Path $dataDir 'history.json'
 $database = Join-Path $dataDir 'history.sqlite3'
 # The history's files: the database with its WAL files, and the file of before it.
 $historyFiles = @($database, "$database-wal", "$database-shm", $history)
+# Set aside with them, and put back: the settings (the description says why).
+$profileFiles = $historyFiles + (Join-Path $dataDir 'settings.json')
 # The import renames the file history.json.imported-<seconds>: only the ones this run adds go.
 function Imported { @(Get-ChildItem -LiteralPath $dataDir -Filter 'history.json.imported-*' -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }) }
 $importedBefore = @()
@@ -239,7 +243,7 @@ try {
   #    history.json the app imports because no database is there.
   New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
   $importedBefore = Imported
-  foreach ($file in $historyFiles) {
+  foreach ($file in $profileFiles) {
     if (Test-Path -LiteralPath $file) { Move-Item -LiteralPath $file -Destination "$file.smoke-backup" -Force; Note "existing $(Split-Path -Leaf $file) set aside" }
   }
   $entry = [ordered]@{
@@ -362,11 +366,11 @@ try {
   }
   $pads = Get-Process -Name notepad -ErrorAction SilentlyContinue
   if ($null -ne $pads) { $pads | Stop-Process -Force -ErrorAction SilentlyContinue }
-  # What the run wrote goes (the database the seed was imported into and the renamed seed), then
-  # what was set aside comes back. A step that fails is noted, and the rest still run.
+  # What the run wrote goes (the database the seed was imported into, the renamed seed, the
+  # settings), then what was set aside comes back. A step that fails is noted, and the rest still run.
   function Cleanup([scriptblock] $step) { try { & $step } catch { Note "cleanup: $($_.Exception.Message)" } }
-  foreach ($file in $historyFiles) { if (Test-Path -LiteralPath $file) { Cleanup { Remove-Item -LiteralPath $file -Force } } }
+  foreach ($file in $profileFiles) { if (Test-Path -LiteralPath $file) { Cleanup { Remove-Item -LiteralPath $file -Force } } }
   foreach ($name in (Imported)) { if ($importedBefore -notcontains $name) { Cleanup { Remove-Item -LiteralPath (Join-Path $dataDir $name) -Force } } }
-  foreach ($file in $historyFiles) { if (Test-Path -LiteralPath "$file.smoke-backup") { Cleanup { Move-Item -LiteralPath "$file.smoke-backup" -Destination $file -Force } } }
+  foreach ($file in $profileFiles) { if (Test-Path -LiteralPath "$file.smoke-backup") { Cleanup { Move-Item -LiteralPath "$file.smoke-backup" -Destination $file -Force } } }
   $summary | Set-Content -LiteralPath (Join-Path $OutDir 'summary.txt') -Encoding utf8
 }

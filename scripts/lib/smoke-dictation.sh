@@ -60,8 +60,9 @@ PY
 
 # Settings for a take that ends in the injector: the custom provider's recognition at <asr_url>
 # (the mock; the custom endpoint needs no key), no refine; every
-# other value is the app default (澄空 theme, system locale, hold Ctrl+Alt+Space), so screenshots
-# look like a first start. The optional last argument is 从选中文字学习's shortcut (none by
+# other value is the app default (澄空 theme, system locale, hold Ctrl+Alt+Space). A settings file is
+# an install that was used before: the app opens the home page, not the setup guide of a new install
+# (docs/dictation.md §15.1). The optional last argument is 从选中文字学习's shortcut (none by
 # default, docs/dictation.md §35).
 # voltip_smoke_settings <settings.json> <asr_url> [paste|clipboard_only] [relay: true|false] [learn shortcut]
 voltip_smoke_settings() {

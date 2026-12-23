@@ -129,7 +129,9 @@ if [ "${VOLTIP_CHECK_UI_GUARD:-0}" = 1 ]; then
   trap 'exit 1' INT TERM
   mkdir -p "$profile"
   if [ "$had_settings" = 1 ]; then base=$(cat "$kept/settings.json"); else base='{"schema":1,"theme":"glass","follow_system_theme":false,"relay_enabled":true}'; fi
-  jq '.engines.asr_provider = "custom" | .engines.providers.custom.asr_url = "http://127.0.0.1:9" | .engines.providers.custom.asr_model = "voltip-smoke"' \
+  # A setup guide still to open (docs/dictation.md §15.1) would take the home page's place, whose
+  # title bar is measured below.
+  jq 'del(.setup_guide_pending) | .engines.asr_provider = "custom" | .engines.providers.custom.asr_url = "http://127.0.0.1:9" | .engines.providers.custom.asr_model = "voltip-smoke"' \
     <<<"$base" >"$profile/settings.json"
   note "settings for the pill step: a custom recogniser at http://127.0.0.1:9 on top of $([ "$had_settings" = 1 ] && echo "the profile's settings" || echo 'the defaults (the profile had none)')"
 fi

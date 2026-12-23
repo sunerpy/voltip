@@ -8,7 +8,9 @@
 # X11 clipboard must hold a sentinel again after the paste. Then 从选中文字学习 (docs/dictation.md
 # §35): a Tk entry holds the take as the user corrected it, selected; the learn shortcut copies the
 # selection, the correction is kept with the take, the pill shows the notice and the clipboard holds
-# the sentinel again. Usage: scripts/smoke-desktop-linux.sh [out.png]
+# the sentinel again. Last, a new install (§15.1): on an empty data directory the app opens the setup
+# guide by itself, and the home page once the guide was left.
+# Usage: scripts/smoke-desktop-linux.sh [out.png]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/lib/build-env.sh && voltip_load_build_env
@@ -72,20 +74,24 @@ DISPLAY=$display VOLTIP_DEV_SECRET_STORE=memory VOLTIP_DEV_OPAQUE_OVERLAY=1 XDG_
   RUST_LOG=voltip=info,voltip_inject=debug,voltip_desktop_lib::overlay=debug ./target/debug/voltip-desktop >"$data/app.log" 2>&1 &
 app_pid=$!
 
-# The window appears once the WebView is up; the core is already running by then (setup hook).
-if ! timeout "$window_timeout" sh -c "until DISPLAY=$display xdotool search --name '^Voltip$' >/dev/null 2>&1; do sleep 1; done"; then
-  echo "smoke-desktop-linux: window did not appear within ${window_timeout}s"; cat "$data/app.log"; exit 1
-fi
-# The interface check (docs/dictation.md §33.4) ran in the main window and found the program's
-# interface: its report is in the log once the document is parsed.
 ui_guard_ok='the window runs the interface the program carries window='
-if ! timeout 30 sh -c 'until sed -E "s/\x1b\[[0-9;]*m//g" "$1" | grep -qF "$2\"main\""; do sleep 0.5; done' _ "$data/app.log" "$ui_guard_ok"; then
-  echo "smoke-desktop-linux: the main window's interface check reported no program interface"; voltip_smoke_plain "$data/app.log" | grep -F 'ui_guard' | tail -6; exit 1
-fi
-# First paint of the React app after the window maps; the WebView gives no event we can wait on.
-sleep 3
-win=$(DISPLAY=$display xdotool search --name '^Voltip$' | head -1)
-geometry=$(DISPLAY=$display xwininfo -id "$win" | awk '/Absolute upper-left X/ {x=$4} /Absolute upper-left Y/ {y=$4} /Width/ {w=$2} /Height/ {h=$2} END {printf "%dx%d+%d+%d", w, h, x, y}')
+# Wait for the main window of the app that writes <log>, its page included; sets win and geometry.
+wait_main_window() { # <log>
+  # The window appears once the WebView is up; the core is already running by then (setup hook).
+  if ! timeout "$window_timeout" sh -c "until DISPLAY=$display xdotool search --name '^Voltip$' >/dev/null 2>&1; do sleep 1; done"; then
+    echo "smoke-desktop-linux: window did not appear within ${window_timeout}s"; cat "$1"; exit 1
+  fi
+  # The interface check (docs/dictation.md §33.4) ran in the main window and found the program's
+  # interface: its report is in the log once the document is parsed.
+  if ! timeout 30 sh -c 'until sed -E "s/\x1b\[[0-9;]*m//g" "$1" | grep -qF "$2\"main\""; do sleep 0.5; done' _ "$1" "$ui_guard_ok"; then
+    echo "smoke-desktop-linux: the main window's interface check reported no program interface"; voltip_smoke_plain "$1" | grep -F 'ui_guard' | tail -6; exit 1
+  fi
+  # First paint of the React app after the window maps; the WebView gives no event we can wait on.
+  sleep 3
+  win=$(DISPLAY=$display xdotool search --name '^Voltip$' | head -1)
+  geometry=$(DISPLAY=$display xwininfo -id "$win" | awk '/Absolute upper-left X/ {x=$4} /Absolute upper-left Y/ {y=$4} /Width/ {w=$2} /Height/ {h=$2} END {printf "%dx%d+%d+%d", w, h, x, y}')
+}
+wait_main_window "$data/app.log"
 shoot() { DISPLAY=$display scrot --overwrite "$1" && "$PY" - "$1" "$geometry" <<'PYCROP'
 import sys, re
 from PIL import Image
@@ -94,19 +100,21 @@ w, h, x, y = map(int, re.match(r"(\d+)x(\d+)\+(\d+)\+(\d+)", geo).groups())
 Image.open(path).crop((x, y, x + w, y + h)).save(path)
 PYCROP
 }
-# A fresh profile opens on the home page (the setup guide no longer opens by itself, 2026-09-28).
+# The settings written above make this an install that was used before: it opens on the home page.
 shoot "$out"
 # Devices page: identity fingerprint and the (empty) trusted list come from the real core over IPC.
 # The sidebar's rows are 43 px apart under the search field: 首页 … 规则, a gap, then AI 与模型 and
 # 手机; 手机 is the last row, centred at y = 366.
 devices_y=366
-# The pointer leaves the row at once: its tooltip would cover what is below it.
-DISPLAY=$display xdotool mousemove --window "$win" 85 "$devices_y" click 1 mousemove --window "$win" 260 700
-sleep 2
-shoot "${out%.png}-devices.png"
-# A sidebar with other rows would leave the click on another page, or on none: the row has to be lit
-# now, and to be the last one.
-if ! "$PY" - "$out" "${out%.png}-devices.png" "$devices_y" <<'PYROW'
+# Click that row of the page pictured in <before> and picture the page it opens in <after>. A sidebar
+# with other rows, or a window without one, leaves the click on another page or on none: the row has
+# to be lit now, and to be the last one.
+open_devices() { # <before> <after>
+  # The pointer leaves the row at once: its tooltip would cover what is below it.
+  DISPLAY=$display xdotool mousemove --window "$win" 85 "$devices_y" click 1 mousemove --window "$win" 260 700
+  sleep 2
+  shoot "$2"
+  "$PY" - "$1" "$2" "$devices_y" <<'PYROW'
 import sys
 from PIL import Image, ImageChops
 before, after = (Image.open(path).convert("L") for path in sys.argv[1:3])
@@ -116,7 +124,8 @@ lit = ImageChops.difference(before.crop(row), after.crop(row)).getextrema()[1]
 low, high = after.crop(below).getextrema()
 sys.exit(0 if lit > 8 and high - low < 24 else f"row changed by {lit}, contrast below it {high - low}")
 PYROW
-then
+}
+if ! open_devices "$out" "${out%.png}-devices.png"; then
   echo "smoke-desktop-linux: the click at y = $devices_y did not open 手机, the sidebar's last row"; exit 1
 fi
 # Global hotkey → prewarmed overlay pill: hold Ctrl+Alt+Space (XTEST goes through the X server, so
@@ -386,4 +395,37 @@ wait "$app_pid" || close_status=$?
 app_pid=""
 [ "$close_status" = 0 ] || { echo "smoke-desktop-linux: closing the window exited with $close_status"; exit 1; }
 echo "smoke-desktop-linux: the close button quit the app (exit 0)"
-echo "smoke-desktop-linux: OK → $out, ${out%.png}-devices.png, ${out%.png}-hotkey-overlay.png, ${out%.png}-dictation-outcome.png"
+# A new install (docs/dictation.md §15.1), on a directory of its own that nobody used. In the C
+# locale, as the AppImage catalogue starts the app: it reads the words of this first screen.
+fresh=$data/fresh
+fresh_settings=$fresh/data/voltip/settings.json
+start_fresh() { # <log>
+  DISPLAY=$display LC_ALL=C LANGUAGE='' VOLTIP_DEV_SECRET_STORE=memory XDG_DATA_HOME=$fresh/data XDG_CONFIG_HOME=$fresh/config \
+    RUST_LOG=voltip=info ./target/debug/voltip-desktop >"$1" 2>&1 &
+  app_pid=$!
+  wait_main_window "$1"
+}
+guide_pending() { grep -qE '"setup_guide_pending": *true' "$fresh_settings"; }
+start_fresh "$data/first-start.log"
+shoot "${out%.png}-first-start.png"
+if ! guide_pending; then
+  echo "smoke-desktop-linux: a new install's settings do not say that the setup guide is still to open"; cat "$fresh_settings" || true; exit 1
+fi
+# Esc is the guide's 稍后设置, and leaving the guide clears the mark. The home page has no use for
+# Esc: that the mark goes says that the guide was on screen. (The keyboard goes to the window under
+# the pointer.) Esc again until the page takes it: it may not have drawn yet.
+DISPLAY=$display xdotool mousemove --window "$win" 600 400
+if ! timeout 20 sh -c 'while grep -qE "\"setup_guide_pending\": *true" "$2"; do DISPLAY=$1 xdotool key Escape; sleep 0.5; done' _ "$display" "$fresh_settings"; then
+  echo "smoke-desktop-linux: Esc left no setup guide on a new install's first start (see ${out%.png}-first-start.png)"; voltip_smoke_plain "$data/first-start.log" | tail -8; exit 1
+fi
+voltip_smoke_stop "$app_pid"
+app_pid=""
+start_fresh "$data/second-start.log"
+shoot "${out%.png}-second-start.png"
+if guide_pending || ! open_devices "${out%.png}-second-start.png" "$data/second-start-devices.png"; then
+  echo "smoke-desktop-linux: the second start of a new install did not open the home page (see ${out%.png}-second-start.png)"; exit 1
+fi
+voltip_smoke_stop "$app_pid"
+app_pid=""
+echo "smoke-desktop-linux: a new install's first start opened the setup guide, Esc left it, the second start opened the home page"
+echo "smoke-desktop-linux: OK → $out, ${out%.png}-devices.png, ${out%.png}-hotkey-overlay.png, ${out%.png}-dictation-outcome.png, ${out%.png}-first-start.png, ${out%.png}-second-start.png"
