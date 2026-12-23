@@ -220,8 +220,8 @@ pub fn asr_error(error: voltip_asr::AsrError) -> DictationError {
 
 /// The core's error for a failed clean-up or edit: a used-up quota (docs/dictation.md §3.5), a
 /// rate limit and an overloaded service (§3.6), another server error, the network and a timeout
-/// (§3.14) and an answer cut off at the output limit (§3.12) keep their kind; anything else is
-/// `Refine` with the reason.
+/// (§3.14), an answer cut off at the output limit (§3.12), a clean-up that has closed (§3.19) and
+/// another refusal's status keep their kind; anything else is `Refine` with the reason.
 pub fn refine_error(error: voltip_refine::RefineError) -> DictationError {
     use voltip_core::dictation::Outage;
     use voltip_refine::RefineError as R;
@@ -234,6 +234,10 @@ pub fn refine_error(error: voltip_refine::RefineError) -> DictationError {
         R::Network(_) => DictationError::Unreachable { service: ServiceKind::Llm, cause: Outage::Network, detail },
         R::Timeout => DictationError::Unreachable { service: ServiceKind::Llm, cause: Outage::Timeout, detail },
         R::Truncated => DictationError::RefineTruncated { detail },
+        R::Closed { .. } => DictationError::RefineClosed { detail },
+        // Of 401 and 403 the client keeps one kind: the credentials were refused.
+        R::Unauthorized { .. } => DictationError::RefineRefused { status: 401, detail },
+        R::Server { status, .. } => DictationError::RefineRefused { status, detail },
         _ => DictationError::Refine(detail),
     }
 }
@@ -931,7 +935,11 @@ mod tests {
         }
         let refine = [
             (R::InvalidConfig("bad url".into()), DictationError::Refine("invalid refine configuration: bad url".into()), "refine: "),
-            (R::Unauthorized { message: String::new() }, DictationError::Refine("refine service rejected the credentials".into()), "refine: "),
+            (
+                R::Unauthorized { message: String::new() },
+                DictationError::RefineRefused { status: 401, detail: "refine service rejected the credentials".into() },
+                "refine: ",
+            ),
             (
                 R::RateLimited { retry_after_ms: Some(9_000), message: String::new() },
                 DictationError::RateLimited {
@@ -947,7 +955,12 @@ mod tests {
                 "服务繁忙：",
             ),
             (R::Server { status: 500, body: String::new() }, unreachable(ServiceKind::Llm, Outage::Server(500), "refine server error 500"), "refine: "),
-            (R::Server { status: 422, body: "bad".into() }, DictationError::Refine("refine server error 422: bad".into()), "refine: "),
+            (
+                R::Server { status: 422, body: "bad".into() },
+                DictationError::RefineRefused { status: 422, detail: "refine server error 422: bad".into() },
+                "refine: ",
+            ),
+            (R::Closed { message: "gone".into() }, DictationError::RefineClosed { detail: "refine service closed: gone".into() }, "内置 AI 润色已关闭："),
             (R::Network("reset".into()), unreachable(ServiceKind::Llm, Outage::Network, "refine network error: reset"), "refine: "),
             (R::Timeout, unreachable(ServiceKind::Llm, Outage::Timeout, "refine request timed out"), "refine: "),
             (R::BadResponse("x".into()), DictationError::Refine("refine service returned an unexpected response: x".into()), "refine: "),

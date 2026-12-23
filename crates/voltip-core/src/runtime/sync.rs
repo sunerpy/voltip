@@ -719,7 +719,7 @@ impl Runtime {
             return;
         }
         let ids: Vec<Uuid> = outbox.records.iter().map(|e| e.id).collect();
-        let body = match (BulkBody::PhoneRecords { records: outbox.records }).encode() {
+        let body = match (BulkBody::records(outbox.records)).encode() {
             Ok(body) => body,
             Err(e) => {
                 tracing::error!(error = %e, "upload batch not encoded");

@@ -5489,7 +5489,7 @@ async fn run_pipeline(job: PipelineJob) {
 /// say the original was used, which it was not: only a service's words are passed on.
 fn translation_failure(failure: Option<RefineFailure>, error: Option<&str>) -> String {
     match failure {
-        Some(RefineFailure::Unconfigured) => TRANSLATE_NEEDS_AI.to_owned(),
+        Some(RefineFailure::Unconfigured | RefineFailure::Closed) => TRANSLATE_NEEDS_AI.to_owned(),
         Some(RefineFailure::TooLong) => TRANSLATION_TOO_LONG.to_owned(),
         Some(failure) if failure.has_service_words() => match error {
             // The error names its stage already; the failure is the translation's.
@@ -5551,7 +5551,8 @@ async fn run_edit(job: EditJob) {
         Ok(out) => out,
         Err(e) => {
             tracing::warn!(session, failure = ?RefineFailure::of(&e), "the edit failed; the selection is left as it was");
-            return finish(Err(e)).await;
+            // docs/dictation.md §3.19: as the next one is refused, before it is recorded.
+            return finish(Err(if e.is_closed() { DictationError::EditUnavailable(EDIT_NEEDS_REFINE.to_owned()) } else { e })).await;
         }
     };
     if out.text.trim().is_empty() {
@@ -5688,7 +5689,7 @@ async fn run_ask(job: AskJob) {
         Ok(asked) => asked,
         Err(e) => {
             tracing::warn!(session, failure = ?RefineFailure::of(&e), "the question got no answer; nothing changed");
-            return finish(Err(e)).await;
+            return finish(Err(if e.is_closed() { DictationError::AskUnavailable(ASK_NEEDS_AI.to_owned()) } else { e })).await;
         }
     };
     if answer.text.trim().is_empty() {

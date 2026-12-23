@@ -351,6 +351,11 @@ where
                     break;
                 }
             }
+            // docs/dictation.md §3.19: a built-in clean-up further down the list that has closed is
+            // passed over, as it is from the next request on. Selected, it ends the request.
+            Err(e) if i > 0 && e.is_closed() => {
+                refused.get_or_insert(e);
+            }
             Err(e) => return Err(e),
         }
     }
@@ -747,6 +752,35 @@ mod tests {
         assert_eq!((first.asks().len(), second.asks().len()), (0, 1), "a question too");
         assert!(ledger.retry_at(&refine_key("a")).is_some());
         assert_ne!(FAKE_REFINE_MODEL, "qwen3.8-flash");
+    }
+
+    /// docs/dictation.md §3.19: a built-in clean-up that has closed is no longer a model of the
+    /// list, so the next one is asked; as the selected one it ends the request, as a build without
+    /// it would not have started one.
+    #[tokio::test]
+    async fn a_closed_clean_up_is_passed_over_as_a_fallback_and_ends_the_request_as_the_selection() {
+        let closed = || Arc::new(FakeRefiner::failing(DictationError::RefineClosed { detail: "gone".into() }));
+        let link = |provider, port: &Arc<FakeRefiner>| Link { key: key(ServiceKind::Llm, provider, "m"), port: port.clone() as Arc<dyn Refiner> };
+        let hints = RefineHints::default();
+        for on_outage in [false, true] {
+            let (ledger, _) = fresh();
+            let (first, shared, last) = (Arc::new(FakeRefiner::quota()), closed(), Arc::new(FakeRefiner::ok("personal")));
+            let links = vec![link(ProviderId::Groq, &first), link(ProviderId::Builtin, &shared), link(ProviderId::Custom, &last)];
+            let chain = FallbackRefiner::new(links, ledger.clone(), ChainPolicy::refine(on_outage));
+            let out = chain.refine("原文", &hints).await.unwrap();
+            assert_eq!((out.text.as_str(), out.provider, out.fallback), ("personal", Some(ProviderId::Custom), Some(SwitchReason::Quota)));
+            assert_eq!(ledger.retry_at(&key(ServiceKind::Llm, ProviderId::Builtin, "m")), None, "nothing to try again later");
+
+            let (ledger, _) = fresh();
+            let chain = FallbackRefiner::new(vec![link(ProviderId::Groq, &first), link(ProviderId::Builtin, &shared)], ledger, ChainPolicy::refine(on_outage));
+            assert!(chain.refine("原文", &hints).await.unwrap_err().is_quota_exhausted(), "the selected service's refusal is the answer");
+
+            let (ledger, _) = fresh();
+            let (selected, own) = (closed(), Arc::new(FakeRefiner::ok("personal")));
+            let chain = FallbackRefiner::new(vec![link(ProviderId::Builtin, &selected), link(ProviderId::Groq, &own)], ledger, ChainPolicy::refine(on_outage));
+            assert!(chain.refine("原文", &hints).await.unwrap_err().is_closed());
+            assert_eq!(own.calls(), 0);
+        }
     }
 
     // Issue #299: the shared service must never receive a personal API's long text on fallback.

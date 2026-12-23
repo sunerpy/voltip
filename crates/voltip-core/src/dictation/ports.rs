@@ -63,6 +63,23 @@ pub enum DictationError {
         /// The adapter's explanation.
         detail: String,
     },
+    /// The clean-up service refused the request with this HTTP status (a wrong key, a page that is
+    /// not there) and named none of the kinds below. Reads as a clean-up's failure always did.
+    #[error("refine: {detail}")]
+    RefineRefused {
+        /// The status.
+        status: u16,
+        /// The adapter's explanation.
+        detail: String,
+    },
+    /// The built-in clean-up has closed (docs/dictation.md §3.19): the service said so itself, or it
+    /// refused past its closing day ([`crate::closing::says_closed`]). The raw text goes on, and
+    /// the next request has no built-in clean-up to go to.
+    #[error("内置 AI 润色已关闭：{detail}")]
+    RefineClosed {
+        /// The adapter's explanation.
+        detail: String,
+    },
     /// The service said the model's quota is used up (docs/dictation.md §3.5): a fallback model
     /// list moves on to its next model; with none left the take fails with `FailureCode::Quota`
     /// (a refinement still injects the raw text).
@@ -203,6 +220,11 @@ impl DictationError {
     /// always moves on for it (docs/dictation.md §3.5).
     pub fn is_quota_exhausted(&self) -> bool {
         matches!(self, Self::QuotaExhausted { .. })
+    }
+
+    /// The built-in clean-up has closed ([`DictationError::RefineClosed`]).
+    pub fn is_closed(&self) -> bool {
+        matches!(self, Self::RefineClosed { .. })
     }
 
     /// When a used-up quota is back, when the service said.

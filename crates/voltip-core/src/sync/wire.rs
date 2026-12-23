@@ -8,7 +8,7 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use super::{MAX_BATCH_DELETES, MAX_BATCH_UPSERTS, MAX_BULK_BYTES, MAX_UPLOAD_RECORDS};
-use crate::dictation::{TakeKind, Via};
+use crate::dictation::{RefineFailure, TakeKind, Via};
 use crate::engines::EngineIssue;
 use crate::history::{ChangeBatch, HistoryEntry, Outcome, SHORTENED_FIELD_CHARS};
 use crate::presets::{CustomPreset, PresetId};
@@ -135,12 +135,22 @@ pub struct EntryKind {
     answered: bool,
 }
 
-/// `entries` as every phone can read them: one value of `kind` or `outcome` a phone does not know
-/// would make the whole batch unreadable, and its copy would stay behind for good. What was
-/// replaced comes back as the second list.
+/// `entry` with a reason for its missing clean-up that every version can read: that the built-in
+/// one had closed (docs/dictation.md §3.19) goes out as no service being set up, which is what the
+/// next take says; `refine_error` keeps the sentence.
+fn failure_readable_everywhere(entry: &mut HistoryEntry) {
+    if entry.refine_failure == Some(RefineFailure::Closed) {
+        entry.refine_failure = Some(RefineFailure::Unconfigured);
+    }
+}
+
+/// `entries` as every phone can read them: one value of `kind`, `outcome` or `refine_failure` a
+/// phone does not know would make the whole batch unreadable, and its copy would stay behind for
+/// good. What was replaced comes back as the second list.
 fn readable_everywhere(entries: &mut [HistoryEntry]) -> Vec<EntryKind> {
     let mut kinds = Vec::new();
     for entry in entries {
+        failure_readable_everywhere(entry);
         let kind = match entry.kind {
             TakeKind::Dictation | TakeKind::Edit | TakeKind::Home => continue,
             kind @ (TakeKind::Translate | TakeKind::Ask) => kind,
@@ -264,6 +274,12 @@ impl BulkBody {
             more: batch.more,
             kinds,
         }
+    }
+
+    /// A phone's own `records`, as every computer can read them.
+    pub fn records(mut records: Vec<HistoryEntry>) -> Self {
+        records.iter_mut().for_each(failure_readable_everywhere);
+        Self::PhoneRecords { records }
     }
 
     /// CBOR, at most [`MAX_BULK_BYTES`].
@@ -539,6 +555,26 @@ mod tests {
         let plain = ChangeBatch { upserts: vec![entries[0].clone(), entries[1].clone()], ..empty_batch() };
         let bytes = BulkBody::batch(1, 0, plain).encode().unwrap();
         assert!(!bytes.windows(b"kinds".len()).any(|w| w == b"kinds"));
+    }
+
+    /// docs/dictation.md §3.19: a version released before the built-in clean-up's closing refuses a
+    /// batch with a reason it does not know, and asks for the same batch again for good.
+    #[test]
+    fn a_closed_clean_up_goes_out_as_a_reason_every_version_knows() {
+        let words = "内置 AI 润色已关闭：refine service closed";
+        let closed = HistoryEntry { refine_failure: Some(RefineFailure::Closed), refine_error: Some(words.into()), ..entry("原文") };
+        let busy = HistoryEntry { refine_failure: Some(RefineFailure::RateLimited), ..entry("原文") };
+        let sent = BulkBody::batch(1, 0, ChangeBatch { upserts: vec![closed.clone(), busy.clone()], ..empty_batch() });
+        let uploaded = BulkBody::records(vec![closed, busy]);
+        let (BulkBody::MirrorBatch { upserts, .. }, BulkBody::PhoneRecords { records }) =
+            (BulkBody::decode(&sent.encode().unwrap()).unwrap(), BulkBody::decode(&uploaded.encode().unwrap()).unwrap())
+        else {
+            panic!("a batch and records")
+        };
+        for list in [upserts, records] {
+            assert_eq!((list[0].refine_failure, list[0].refine_error.as_deref()), (Some(RefineFailure::Unconfigured), Some(words)));
+            assert_eq!(list[1].refine_failure, Some(RefineFailure::RateLimited), "what they know is sent as it is");
+        }
     }
 
     fn empty_batch() -> ChangeBatch {

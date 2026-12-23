@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::ask::{AskRoute, ask_system_prompt, ask_user_message, parse_ask_answer};
 use crate::chat::{ChatPolicy, ChatThinking, Route, policy};
 use crate::config::{MAX_ERROR_BODY_CHARS, PURPOSE_HEADER, QUOTA_HEADER, RefineApi, RefineConfig, normalize_base_url, report_reset_ms};
-use crate::error::{RefineError, error_fields, is_quota_exhausted};
+use crate::error::{CLOSED_CODE, RefineError, error_fields, is_quota_exhausted};
 use crate::presets::{BUILTIN_OUTPUT_CAP, output_token_budget};
 use crate::prompt::{PromptHints, TEMPERATURE, edit_nonce, edit_system_prompt, edit_user_message, system_prompt};
 
@@ -894,6 +894,9 @@ fn refusal(status: StatusCode, retry_after_ms: Option<u64>, body: &str) -> Refin
         return RefineError::QuotaExhausted { code, message: voltip_reply::clean(&message), retry_at_ms: None };
     }
     let message = voltip_reply::summary(body);
+    if status == StatusCode::GONE && code == CLOSED_CODE {
+        return RefineError::Closed { message };
+    }
     if key_refused(status, &message) {
         return RefineError::Unauthorized { message };
     }
@@ -1808,6 +1811,26 @@ mod tests {
             client(&server, Some("k")).refine("x", None).await.unwrap_err(),
             RefineError::RateLimited { retry_after_ms: None, message: "Requests rate limit exceeded (Throttling.RateQuota)".into() }
         );
+    }
+
+    /// docs/dictation.md §3.19: the built-in service says with a 410 and a code of its own that its
+    /// clean-up has closed. Another 410 is a refusal like any other, and the code alone (a gateway
+    /// that quotes it in another answer) closes nothing.
+    #[tokio::test]
+    async fn a_closed_clean_up_is_told_from_other_refusals() {
+        let gone = |code: &str| json!({ "error": { "message": "内置 AI 润色已关闭", "type": "gone", "code": code } });
+        let server = MockServer::start().await;
+        mount(&server, ResponseTemplate::new(410).set_body_json(gone(CLOSED_CODE))).await;
+        let closed = client(&server, Some("k")).refine("x", None).await.unwrap_err();
+        assert_eq!(closed, RefineError::Closed { message: format!("内置 AI 润色已关闭 ({CLOSED_CODE})") });
+        assert_eq!(client(&server, Some("k")).edit("你好", "改成英文", &PromptHints::default()).await.unwrap_err(), closed);
+        assert_eq!(client(&server, Some("k")).ask("你好吗", None, &PromptHints::default()).await.unwrap_err(), closed);
+        for (status, body) in [(410_u16, gone("gone")), (410, json!({})), (404, gone(CLOSED_CODE))] {
+            let server = MockServer::start().await;
+            mount(&server, ResponseTemplate::new(status).set_body_json(body)).await;
+            let err = client(&server, Some("k")).refine("x", None).await.unwrap_err();
+            assert!(matches!(err, RefineError::Server { status: said, .. } if said == status), "{status}: {err:?}");
+        }
     }
 
     /// Regression (2026-10-24, Google AI Studio): `gemini-3.8-flash` answered every clean-up for 40

@@ -290,7 +290,9 @@ impl From<&DictationError> for FailureCode {
             DictationError::NoSpeech => Self::NoSpeech,
             DictationError::Audio(_) => Self::Audio,
             DictationError::Asr(_) => Self::Asr,
-            DictationError::Refine(_) | DictationError::RefineTruncated { .. } => Self::Refine,
+            DictationError::Refine(_) | DictationError::RefineTruncated { .. } | DictationError::RefineRefused { .. } | DictationError::RefineClosed { .. } => {
+                Self::Refine
+            }
             DictationError::Inject(_) => Self::Inject,
             DictationError::NoSelection => Self::NoSelection,
             DictationError::SelectionTooLong(_) => Self::SelectionTooLong,
@@ -383,6 +385,9 @@ pub enum RefineFailure {
     /// The answer stopped at the model's output limit (docs/dictation.md §3.12): incomplete, so
     /// the raw text was kept.
     Truncated,
+    /// The built-in clean-up has closed (docs/dictation.md §3.19): the take that found out. The
+    /// next ones have no service to go to and say [`RefineFailure::Unconfigured`].
+    Closed,
     /// Anything else: network, timeout, credentials, a server error.
     Failed,
 }
@@ -394,6 +399,7 @@ impl RefineFailure {
             DictationError::RateLimited { .. } | DictationError::Overloaded { .. } => Self::RateLimited,
             DictationError::QuotaExhausted { .. } => Self::Quota,
             DictationError::RefineTruncated { .. } => Self::Truncated,
+            DictationError::RefineClosed { .. } => Self::Closed,
             _ => Self::Failed,
         }
     }
@@ -407,7 +413,7 @@ impl RefineFailure {
     /// A request that failed carries the service's own words, which the history keeps; a clean-up
     /// that never ran (unconfigured, too long) or came back empty has nothing to add to its kind.
     pub fn has_service_words(self) -> bool {
-        matches!(self, Self::RateLimited | Self::Quota | Self::Truncated | Self::Failed)
+        matches!(self, Self::RateLimited | Self::Quota | Self::Truncated | Self::Closed | Self::Failed)
     }
 }
 
@@ -1040,6 +1046,8 @@ mod tests {
         assert_eq!(RefineFailure::of(&DictationError::Refine("timed out".into())), RefineFailure::Failed);
         // §3.12: an answer cut off at the output limit is its own kind.
         assert_eq!(RefineFailure::of(&DictationError::RefineTruncated { detail: "cut off".into() }), RefineFailure::Truncated);
+        assert_eq!(RefineFailure::of(&DictationError::RefineClosed { detail: "gone".into() }), RefineFailure::Closed);
+        assert_eq!(RefineFailure::of(&DictationError::RefineRefused { status: 401, detail: "bad key".into() }), RefineFailure::Failed);
         let wire = [
             (RefineFailure::RateLimited, "rate_limited", true),
             (RefineFailure::Quota, "quota", true),
@@ -1047,6 +1055,7 @@ mod tests {
             (RefineFailure::TooLong, "too_long", false),
             (RefineFailure::Empty, "empty", false),
             (RefineFailure::Truncated, "truncated", false),
+            (RefineFailure::Closed, "closed", false),
             (RefineFailure::Failed, "failed", false),
         ];
         for (failure, name, capacity) in wire {
@@ -1054,7 +1063,7 @@ mod tests {
             assert_eq!(failure.is_capacity(), capacity, "{name}");
         }
         let words: Vec<RefineFailure> = wire.iter().map(|(failure, ..)| *failure).filter(|f| f.has_service_words()).collect();
-        assert_eq!(words, [RefineFailure::RateLimited, RefineFailure::Quota, RefineFailure::Truncated, RefineFailure::Failed]);
+        assert_eq!(words, [RefineFailure::RateLimited, RefineFailure::Quota, RefineFailure::Truncated, RefineFailure::Closed, RefineFailure::Failed]);
         let done: DictationPhase = serde_json::from_str(
             r#"{"phase":"done","text":"原文","raw_text":"原文","chars":2,"via":"paste","refined":false,"duration_ms":1,"asr_ms":1,"refine_error":"请求过于频繁：x","refine_failure":"rate_limited"}"#,
         )
@@ -1097,6 +1106,8 @@ mod tests {
                 "refine: refine answer was cut off at the output limit",
                 false,
             ),
+            (DictationError::RefineRefused { status: 404, detail: "refine server error 404".into() }, "refine: refine server error 404", false),
+            (DictationError::RefineClosed { detail: "refine service closed".into() }, "内置 AI 润色已关闭：refine service closed", false),
         ];
         for (error, text, passes) in cases {
             assert_eq!((error.to_string().as_str(), error.is_outage()), (text, passes), "{error:?}");
@@ -1114,6 +1125,8 @@ mod tests {
             (DictationError::Asr("401".into()), FailureCode::Asr, "asr"),
             (DictationError::Refine("429".into()), FailureCode::Refine, "refine"),
             (DictationError::RefineTruncated { detail: "cut off".into() }, FailureCode::Refine, "refine"),
+            (DictationError::RefineRefused { status: 401, detail: "401".into() }, FailureCode::Refine, "refine"),
+            (DictationError::RefineClosed { detail: "gone".into() }, FailureCode::Refine, "refine"),
             (DictationError::Inject("denied".into()), FailureCode::Inject, "inject"),
             (DictationError::NoSelection, FailureCode::NoSelection, "no_selection"),
             (DictationError::SelectionTooLong(2400), FailureCode::SelectionTooLong, "selection_too_long"),

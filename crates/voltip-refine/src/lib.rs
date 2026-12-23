@@ -43,7 +43,7 @@ pub use ask::{ASK_CONTEXT_CLAUSE, ASK_REMINDER, ASK_SYSTEM_PROMPT, AskRoute, ask
 pub use chat::ChatThinking;
 pub use client::{Asked, RefineClient, Refined, chat_thinking_options, clean_answer, clean_edit_answer, edit_token_budget, list_models, refine_request};
 pub use config::{DEFAULT_TIMEOUT, MAX_ERROR_BODY_CHARS, Metering, PURPOSE_HEADER, QUOTA_HEADER, ReasoningEffort, RefineApi, RefineConfig, normalize_base_url};
-pub use error::{RefineError, is_quota_exhausted};
+pub use error::{CLOSED_CODE, RefineError, is_quota_exhausted};
 pub use presets::{BUILTIN_OUTPUT_CAP, MIN_OUTPUT_TOKENS, OUTPUT_CONTRACT, Preset, USER_OUTPUT_CAP, output_token_budget};
 pub use prompt::{
     CONTEXT_CLAUSE, EDIT_CONTEXT_CLAUSE, EDIT_GLOSSARY_CLAUSE, EDIT_REMINDER, EDIT_SYSTEM_PROMPT, GLOSSARY_CLAUSE, INSTRUCTION_CLAUSE, MAX_CONTEXT_NAME_CHARS,

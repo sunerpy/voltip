@@ -34,6 +34,13 @@ pub enum RefineError {
         /// What the service said ([`voltip_reply::summary`]); empty when it said nothing.
         message: String,
     },
+    /// The built-in service says that its clean-up has closed ([`CLOSED_CODE`], docs/dictation.md
+    /// §3.19): the same request will never be answered again.
+    #[error("refine service closed{}", said(.message))]
+    Closed {
+        /// What the service said ([`voltip_reply::summary`]); empty when it said nothing.
+        message: String,
+    },
     /// Any other non-2xx answer.
     #[error("refine server error {status}{}", said(.body))]
     Server {
@@ -74,6 +81,10 @@ pub enum RefineError {
     },
 }
 
+/// The error code of the built-in service's HTTP 410 once its clean-up has closed
+/// (docs/dictation.md §3.19).
+pub const CLOSED_CODE: &str = "builtin_refine_retired";
+
 /// Whether a service's error `code` or `message` says the model's quota is used up
 /// (docs/dictation.md §3.5): Model Studio's 免费额度用完即停 names it `AllocationQuota.FreeTierOnly`,
 /// OpenAI and the services copying its errors `insufficient_quota`. Rate limits are not: Model
@@ -99,9 +110,13 @@ impl RefineError {
         match self {
             Self::RateLimited { .. } | Self::Overloaded { .. } | Self::Network(_) | Self::Timeout => true,
             Self::Server { status, .. } => *status >= 500,
-            Self::InvalidConfig(_) | Self::Unauthorized { .. } | Self::BadResponse(_) | Self::EmptyAnswer | Self::Truncated | Self::QuotaExhausted { .. } => {
-                false
-            }
+            Self::InvalidConfig(_)
+            | Self::Unauthorized { .. }
+            | Self::Closed { .. }
+            | Self::BadResponse(_)
+            | Self::EmptyAnswer
+            | Self::Truncated
+            | Self::QuotaExhausted { .. } => false,
         }
     }
 }
@@ -131,6 +146,7 @@ mod tests {
         );
         assert_eq!(RefineError::Server { status: 502, body: "down".into() }.to_string(), "refine server error 502: down");
         assert_eq!(RefineError::Overloaded { message: "busy".into() }.to_string(), "refine service overloaded (HTTP 503): busy");
+        assert_eq!(RefineError::Closed { message: "已关闭".into() }.to_string(), "refine service closed: 已关闭");
         assert_eq!(RefineError::Network("reset".into()).to_string(), "refine network error: reset");
         assert_eq!(RefineError::Timeout.to_string(), "refine request timed out");
         assert_eq!(RefineError::BadResponse("no choices".into()).to_string(), "refine service returned an unexpected response: no choices");
@@ -151,6 +167,7 @@ mod tests {
         assert!(RefineError::Overloaded { message: String::new() }.is_retryable());
         assert!(!RefineError::Server { status: 422, body: String::new() }.is_retryable());
         assert!(!RefineError::Unauthorized { message: String::new() }.is_retryable());
+        assert!(!RefineError::Closed { message: String::new() }.is_retryable());
         assert!(!RefineError::InvalidConfig(String::new()).is_retryable());
         assert!(!RefineError::BadResponse(String::new()).is_retryable());
         assert!(!RefineError::EmptyAnswer.is_retryable());

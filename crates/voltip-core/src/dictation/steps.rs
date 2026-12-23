@@ -151,7 +151,7 @@ impl CleanUp {
             RefineFailure::Empty => REFINE_EMPTY,
             RefineFailure::Unconfigured => REFINE_UNCONFIGURED,
             // A failed request carries the service's own explanation (`run_refine`).
-            RefineFailure::RateLimited | RefineFailure::Quota | RefineFailure::Truncated | RefineFailure::Failed => REFINE_FAILED,
+            RefineFailure::RateLimited | RefineFailure::Quota | RefineFailure::Truncated | RefineFailure::Closed | RefineFailure::Failed => REFINE_FAILED,
         };
         Self { text: text.to_owned(), refine_error: failure.map(|f| reason(f).to_owned()), refine_failure: failure, ..Self::default() }
     }
