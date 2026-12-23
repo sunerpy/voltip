@@ -3,9 +3,10 @@
 //! [`ICON_SIZE`] pixels on a side, or with the application's own SVG; [`display_name`] with the
 //! name people read, where the foreground probe only has a file or a window class.
 //!
-//! A platform module asks the system: desktop files, icon themes and X11 on Linux (`linux.rs`).
-//! What does not depend on the system is in modules of its own and is tested on every host:
-//! [`pixels`], [`svg`], [`desktop_entry`], [`icon_theme`] and [`names`].
+//! A platform module asks the system: the shell on Windows (`windows.rs`), desktop files, icon
+//! themes and X11 on Linux (`linux.rs`). What does not depend on the system is in modules of its
+//! own and is tested on every host: [`pixels`], [`svg`], [`desktop_entry`], [`icon_theme`],
+//! [`programs`] and [`names`].
 //!
 //! Everything read here was written by other programs, so every size is bounded and nothing is
 //! ever started. Nothing is stored or sent either: what becomes of an icon is the caller's.
@@ -14,13 +15,18 @@ pub mod desktop_entry;
 pub mod icon_theme;
 pub mod names;
 pub mod pixels;
+pub mod programs;
 pub mod svg;
 
 #[cfg(target_os = "linux")]
 pub mod linux;
+#[cfg(target_os = "windows")]
+pub mod windows;
 
 #[cfg(target_os = "linux")]
 use self::linux as system;
+#[cfg(target_os = "windows")]
+use self::windows as system;
 
 /// The side of an icon in pixels: twice the size it is drawn at, for a dense display.
 pub const ICON_SIZE: u32 = 64;
@@ -71,9 +77,9 @@ pub fn icon(app_id: &str, window: Option<u64>) -> Result<Option<AppIcon>, String
     if id.is_empty() {
         return Ok(None);
     }
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     return system::icon(&id, window);
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
     {
         let _ = window;
         Ok(None)
@@ -102,9 +108,9 @@ pub fn display_name(app_id: &str, hint: NameHint<'_>) -> Option<String> {
     if id.is_empty() {
         return None;
     }
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     return system::display_name(&id, hint);
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
     {
         let _ = hint;
         None
