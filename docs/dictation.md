@@ -589,7 +589,7 @@ Kimi（`api.moonshot.cn` / `api.moonshot.ai`）和智谱 GLM（智谱开放平�
 
 内置 AI 润色由所有用户共用一份额度，使用人数增多后已不够用，将于 2027 年 1 月 1 日（北京时间 0 点起）关闭。在那之前照常可用，应用提醒正在使用它的人配置自己的 AI 服务；服务端关闭之后，应用自动转为没有内置润色的状态。识别不受影响，仍由内置识别服务或用户所选的服务完成；网站的在线体验（识别与润色）也不受影响。
 
-**日期**只写在 `voltip_core::closing::REFINE_CLOSES_ON`，界面、弹窗、全新安装的默认值都从它来：核心随状态给出日期和「是否已到」，前端只按语言写出来（`packages/shared/src/refine-closing.ts` 的 `refineClosingDate`，弹窗与向导用带年份的长写法，卡片与标记不带年份），不自己比较日期。改日期时改这一个常量，这一节和两份 README 里的日期由 `closing.rs@the_documents_name_the_day` 核对。自建构建带着自己的润色服务时，把常量改成自己的日期。
+**日期**只写在 `voltip_core::closing::REFINE_CLOSES_ON`，界面、弹窗、全新安装的默认值都从它来：核心随状态给出日期和「是否已到」，前端只按语言写出来（`packages/shared/src/refine-closing.ts` 的 `refineClosingDate`，弹窗与向导用带年份的长写法，卡片与标记不带年份），不自己比较日期。改日期时改这一个常量，这一节和两份 README 里的日期由 `closing.rs@the_documents_name_the_day` 核对。自建构建带着自己的润色服务时，把常量改成自己的日期（不改会怎样，见 `docs/runbook.md`「自建内置服务」）。
 
 **三种情形**：
 
@@ -601,23 +601,24 @@ Kimi（`api.moonshot.cn` / `api.moonshot.ai`）和智谱 GLM（智谱开放平�
 
 源码构建识别和润色两样都不带，没有可关闭的服务，照旧是「未选择服务商」，没有提醒。
 
-**怎样知道已关闭**（`closing.rs`、`runtime/closing.rs`）：
+**怎样知道已关闭**（`closing.rs`、`runtime/closing.rs`）：服务自己的说明优先，其次才看失败的样子（`Word`）。
 
-- 服务明确说明，任何时候都算：额度查询的 `refine.closed: true`、`X-Voltip-Quota` 里的 `refine-closed=1`（§27.3），或润色请求得到 HTTP 410 且 `code` 为 `builtin_refine_retired`（`RefineError::Closed` → `DictationError::RefineClosed`）。
-- 日期已到之后，润色请求被拒绝（401、403、404、410）或得到服务端错误（5xx）也算：服务撤掉后就是这样回答的。日期未到时，这些仍是普通的请求失败。
+- 服务说已关闭，任何时候都算：额度查询的 `refine.closed: true`、`X-Voltip-Quota` 里的 `refine-closed=1`（§27.3），或润色请求得到 HTTP 410 且 `code` 为 `builtin_refine_retired`（`RefineError::Closed` → `DictationError::RefineClosed`）。
+- 服务说仍开放（`refine.closed: false`、`refine-closed=0`）：清除之前的记录，一小时内（`OPEN_FOR_MS`）的失败都按普通的请求失败处理，重试和备用模型照常。没有这一项（旧网关）不改变任何判断。
+- 日期已到之后，润色请求被拒绝（401、403、404、410）或得到服务端错误（5xx），一小时内服务又没有说过仍开放，也算：服务撤掉后就是这样回答的。日期未到时，这些仍是普通的请求失败。
+- 只凭失败得出的结论要向服务核实：核心随即查询一次额度，之后每 10 分钟一次，重启后、只在备用模型里用它时同样如此；服务说仍开放就恢复。服务自己说的关闭不再查询。本机服务自己不查询额度，只凭失败得出的结论在一小时后（`CONCLUDED_FOR_MS`）失效，由下一次请求再试。
 - 断网、超时、429 和额度用完说明不了服务是否还在，任何时候都不算。
-- 明确的 `refine.closed: false` 表示仍开放，清除之前的记录；没有这一项（旧网关）不改变任何判断。
-- 结论记在这台设备的 `<数据目录>/builtin-refine-closed.json`（`ClosedRecord`，只有时间；不是设置，不进备份，不同步），7 天内有效，离线启动时也知道。之后每次得到同样的说明都会续期（写文件每小时至多一次）；到期后再向服务请求一次。时间比现在早或晚超过 7 天都不算，设备时钟曾经不准也不会一直停用。
-- 从记下的那一刻起，核心生效的内置服务是 `BuiltIn::without_refine()`，引擎、提示、用量都按构建不带内置润色处理，不另写一套；重新开放时恢复原来的状态。两个方向都不改写用户的设置。
+- 结论记在这台设备的 `<数据目录>/builtin-refine-closed.json`（`ClosedRecord`：时间，以及是否只凭失败得出，后者为假时不写出；不是设置，不进备份，不同步），7 天内有效，离线启动时也知道。之后每次得到同样的说明都会续期（写文件每小时至多一次）；到期后再向服务请求一次。时间比现在早或晚超过 7 天都不算，设备时钟曾经不准也不会一直停用。
+- 从记下的那一刻起，核心生效的内置服务是 `BuiltIn::without_refine()`，引擎、提示、用量都按构建不带内置润色处理，不另写一套；重新开放时恢复原来的状态。两个方向都不改写用户选择的服务和开关。关闭时「内置服务繁忙」的提示（§3.6）随之撤掉；重新开放时清除 `Settings.refine_retired_seen`，之后再次关闭会重新提示。只带内置识别的构建不理会识别服务说的开放与关闭。
 - 遇到关闭的那次听写写入识别原文，`refine_failure` 为 `closed`（「内置 AI 润色已关闭」），不写成请求失败；之后的听写不再向它请求。翻译、提问和语音编辑按没有 AI 服务处理。备用模型列表里的内置润色关闭时直接换下一个。同步给其他设备时 `closed` 以 `unconfigured` 发送，旧版本能读（`sync/wire.rs`）。
 
-**提醒**：`UiState.refine_closing: Option<RefineClosing { closes_on, due, reminder }>`（没有时不上 wire），事件 `refine_closing { closing }`。有内置润色就有它，页面据此在内置润色旁标出日期；`reminder` 是 `dialog`、`card` 或没有，只给所选 AI 服务是内置服务的人，使用自己的服务时始终没有。
+**提醒**：`UiState.refine_closing: Option<RefineClosing { closes_on, due, reminder }>`（没有时不上 wire），事件 `refine_closing { closing }`。有内置润色就有它，页面据此在内置润色旁标出日期；`reminder` 是 `dialog`、`card` 或没有，只给所选 AI 服务是内置服务的人，使用自己的服务时始终没有。手机只用它整理听写：开关关着、也没有启用的场景单独开启润色时没有提醒。电脑上翻译、提问和语音编辑也用它，开关关着时照常提醒。
 
 - 用户看到哪一步记在 `Settings.refine_reminder`（`unseen` → `reminded` → `dismissed`，只前进不后退，缺省 `unseen` 时不写出，读不懂的值按 `unseen`），只属于这台设备，不进备份。命令 `refine_reminder { reminder }` 前进一步；没有预告时不改变任何设置。
-- **弹窗**（`dialog`，`BuiltinPolishDialog`）：标题写明日期，正文说明原因、哪些功能会受影响、语音识别不受影响，并推荐 Groq 密钥。按钮是「配置 Groq 密钥」（已有可用的自己的服务时为「使用已配置的 …」，有多个时是菜单）、「选择其他服务」「查看教程」「稍后处理」，Esc 等于「稍后处理」。回答其中任何一个后不再弹出。电脑上只在主窗口出现（`shell/PolishClosing.tsx`），等设置向导离开、没有其他对话框或抽屉、没有进行中的录音时才打开。手机上是说话页的底部面板（`features/PolishClosing.tsx`），返回键等于「稍后处理」，何时弹出见 `docs/mobile-rn.md` §5。
+- **弹窗**（`dialog`，`BuiltinPolishDialog`）：标题写明日期，正文说明原因、哪些功能会受影响、语音识别不受影响，并推荐 Groq 密钥。按钮是「配置 Groq 密钥」（已有可用的自己的服务时为「使用已配置的 …」，有多个时是菜单）、「选择其他服务」「查看教程」「稍后处理」，Esc 等于「稍后处理」；菜单打开时 Esc 只关菜单。按钮放不下时移到下一行。回答其中任何一个后立即关闭，不再弹出；没能保存时也关闭，下次启动再提醒。电脑上只在主窗口出现（`shell/PolishClosing.tsx`），等设置向导离开、没有其他对话框或抽屉、没有进行中的录音时才打开。手机上是说话页的底部面板（`features/PolishClosing.tsx`），返回键等于「稍后处理」，何时弹出见 `docs/mobile-rn.md` §5。
 - **卡片**（`card`）：弹窗之后留在首页，标题写日期，到期后改为「内置 AI 润色即将停止」，直到换成自己的服务或关掉卡片。已停止时是同一张卡片（`BuiltinPolishCard`），关掉过预告的人会再看到一次。手机上在说话页，同样三种写法。
-- **日期标记**（`ClosingTag`）：「1 月 1 日关闭」，到期后「即将停止」。首页「当前服务」、设置的「服务商与模型」和「AI 润色」、「润色与问答模型」页的状态行、内置服务卡片与备用模型列表里，内置润色旁边都有。手机上是设置的「AI 润色」和「润色与问答模型」一行、「润色与问答模型」页的当前服务、内置服务卡片与备用模型列表，以及用量页。
-- **设置向导第 3 步**：先列「填写自己的 Groq 密钥」（推荐），再列内置润色和关闭日期，默认仍用内置润色。在这里看过日期的人不再弹窗，卡片保留。到期后不再列出内置润色，除非现在正用着它。
+- **日期标记**（`ClosingTag`）：「1 月 1 日关闭」，到期后「即将停止」。首页「当前服务」、设置的「服务商与模型」和「AI 润色」、「润色与问答模型」页的状态行、内置服务卡片与备用模型列表里，内置润色旁边都有（首页写在模型和预设的下一行）。手机上是设置的「AI 润色」和「润色与问答模型」一行、「润色与问答模型」页的当前服务、内置服务卡片与备用模型列表，以及用量页。
+- **设置向导第 3 步**：所选 AI 服务是内置服务时，先列「填写自己的 Groq 密钥」（推荐；在下面改选别家后写「使用自己的 AI 服务」），再列内置润色和关闭日期，默认仍用内置润色。在这里看过日期的人不再弹窗，卡片保留。使用自己服务的人不看到这两项，只有在服务商列表里选中内置服务时才标出日期。到期后不再列出内置润色，除非现在正用着它。只填写了一个服务、没有打开它的开关就保存时，正在润色的服务照常运行，开关旁写明由谁润色；要关闭润色，关正在使用的那一个的开关。
 - 日期已到时，从没有提醒过、润色开关又关着的人（全新安装就是这样）不提醒。
 
 **没有内置润色时**：下面这些同时适用于已关闭的官方包和构建时就不带内置润色的包（`BuiltIn::refine_retired()` = 带内置识别、不带内置润色）。
@@ -664,7 +665,7 @@ Kimi（`api.moonshot.cn` / `api.moonshot.ai`）和智谱 GLM（智谱开放平�
 
 **测试**：
 
-- 预告与关闭：`closing.rs`（日期按北京时间、哪些应答算关闭、记录的有效期与续期）、`crates/voltip-core/tests/refine_closing.rs`（提醒的进度、遇到关闭的那次听写、日期之后服务撤掉、关闭与重新开放、关闭后不再查询额度、备用列表）、`serve/tests.rs@the_server_stops_asking_a_clean_up_that_has_closed`、`packages/shared/src/refine-closing.test.ts`、`packages/ui/src/features/engines/BuiltinPolishEnding.test.tsx`、`apps/desktop/src/shell/PolishClosing.test.tsx`、`apps/mobile-rn/src/features/{PolishClosing,ClosingTag}.test.tsx`。
+- 预告与关闭：`closing.rs`（日期按北京时间、哪些应答算关闭、记录的有效期与续期）、`crates/voltip-core/tests/refine_closing.rs`（提醒的进度、遇到关闭的那次听写、日期之后服务撤掉、关闭与重新开放、失败与服务的说明不一致时以说明为准、只凭失败得出的结论如何核实、手机上关着润色时不提醒、关闭后不再查询额度、备用列表）、`serve/tests.rs@the_server_stops_asking_a_clean_up_that_has_closed` 与 `regression_a_failure_past_the_day_does_not_close_the_servers_clean_up_for_a_week`、`packages/shared/src/refine-closing.test.ts`、`packages/ui/src/features/engines/BuiltinPolishEnding.test.tsx`、`apps/desktop/src/shell/PolishClosing.test.tsx`、`apps/desktop/src/pages/Onboarding.test.tsx`、`apps/mobile-rn/src/features/{PolishClosing,ClosingTag}.test.tsx`。
 - 没有内置润色：`engines.rs@a_build_whose_built_in_clean_up_stopped_says_so_and_keeps_recognising`、`a_stopped_built_in_clean_up_in_the_fallback_list_is_named_and_skipped`；`crates/voltip-core/tests/refine_retired.rs`（全新安装与老用户、清空过历史的老用户、听写与语音编辑、超过 2000 字的长录音、提示随开关和场景变化、关闭后重启、其他构建没有提示、`Answered` 的答复、写不进去的设置）；`serve/tests.rs@regression_a_long_text_without_a_service_says_the_built_in_clean_up_stopped`；`packages/shared/src/refine-retired.test.ts`。
 - 保存与状态：`voltip-tauri-bridge` 的 `a_commit_answers_with_what_the_core_said`、`regression_a_commit_nobody_answered_in_time_is_unanswered_not_refused` 与 IPC 契约夹具；`packages/shared/src/{provider-save,polish}.test.ts`。
 - 构建：`scripts/release/test_build_env.py`、`scripts/release/test_release_workflows.py@test_the_packages_carry_every_built_in_engine`。
@@ -3115,7 +3116,7 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 
 ### 27.3 服务端的回报
 
-- 内置服务的成功答复和额度用完的 429 都带 `X-Voltip-Quota: mode=count; basis=device; day=2026-10-27; reset=<unix 秒>; asr=<已用秒>/<上限秒或 ->; refine=<已用>/<上限或 ->`（`QuotaReport::parse_header`）。`mode` 为 `count`（统计期，只计数）或 `limit`（限量）；`basis` 为 `device` 或 `ip`（不带设备号的旧版本）。内置润色关闭之后末尾加 `refine-closed=1`，没有这一项时不作判断（§3.19）。读不懂的回报丢弃，只记一条 debug 日志。
+- 内置服务的成功答复和额度用完的 429 都带 `X-Voltip-Quota: mode=count; basis=device; day=2026-10-27; reset=<unix 秒>; asr=<已用秒>/<上限秒或 ->; refine=<已用>/<上限或 ->`（`QuotaReport::parse_header`）。`mode` 为 `count`（统计期，只计数）或 `limit`（限量）；`basis` 为 `device` 或 `ip`（不带设备号的旧版本）。末尾的 `refine-closed` 是 `0`（内置润色仍开放）或 `1`（已关闭），润色失败的答复也带；没有这一项时不作判断（§3.19）。读不懂的回报丢弃，只记一条 debug 日志。
 - 额度查询：`GET {识别或润色的接口地址}/voltip/quota`（带应用令牌和上面两个请求头），答复 `{schema: 1, mode, basis, day, reset_at, asr: {used_seconds, limit_seconds}, refine: {used, limit, closed?}}`，读成同一个 `QuotaReport`（`voltip_cloud::HttpUsageProbe`）。`refine.closed` 为 `true` 或 `false` 时说明内置润色是否已关闭，旧网关没有这一项（§3.19）。
 - 额度用完：网关回 429，`code` 为 `insufficient_quota`（0.1.9 也认得，`voltip-asr` 的 `is_quota_exhausted`）。`AsrError` / `RefineError` / `DictationError::QuotaExhausted` 带上 `retry_at_ms`（取自回报的 `reset`）；`QuotaLedger::mark_until` 把内置模型记为用完直到北京时间 0 点，备用模型照常顺延（§3.5）。
 
