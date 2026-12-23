@@ -35,7 +35,6 @@ use std::path::Path;
 use std::sync::LazyLock;
 use std::time::{Duration, SystemTime};
 
-use parking_lot::Mutex;
 use voltip_platform::foreground::{from_exe_path, normalize_app_id};
 use windows::Win32::Foundation::{ERROR_SUCCESS, HANDLE, HMODULE, HWND, PROPERTYKEY, RPC_E_CHANGED_MODE, S_OK, SIZE};
 use windows::Win32::Globalization::{GetUserDefaultUILanguage, LocaleNameToLCID, MUI_LANGUAGE_NAME, ResolveLocaleName, SetThreadPreferredUILanguages};
@@ -63,6 +62,7 @@ use windows::Win32::UI::WindowsAndMessaging::{GetIconInfo, GetWindowThreadProces
 use windows::core::{BOOL, HSTRING, Interface as _, Owned, PCWSTR, PWSTR, w};
 
 use crate::desktop_entry::read_bounded;
+use crate::kept::Kept;
 use crate::names::{Description, Lookups, better_name, program_name, translation_order};
 use crate::pixels::{Pixels, best_size, pixel_count};
 use crate::programs::{Entry, MAX_MANIFEST, application_of, executable, group_sizes, parameters, program_path, start_menu_name};
@@ -306,25 +306,11 @@ struct Listed {
 }
 
 /// What `find` finds among the entries of the Start menu. The list is kept, and read again when
-/// nothing is found in it and it is `outdated` by the time it was read.
+/// nothing is found in it and it is `outdated` by the time it was read ([`Kept::find`]).
 fn listed<T>(find: impl Fn(&[Listed]) -> Option<T>, outdated: impl Fn(SystemTime) -> bool) -> Option<T> {
-    static LIST: Mutex<Option<(SystemTime, Vec<Listed>)>> = Mutex::new(None);
-    let mut list = LIST.lock();
-    if let Some((read, entries)) = list.as_ref() {
-        let found = find(entries);
-        if found.is_some() || !outdated(*read) {
-            return found;
-        }
-    }
-    let now = SystemTime::now();
-    match start_menu() {
-        Ok(entries) => find(&list.insert((now, entries)).1),
-        Err(error) => {
-            // The next lookup tries again.
-            tracing::debug!(%error, "the applications of the Start menu cannot be listed");
-            None
-        }
-    }
+    static LIST: Kept<Listed> = Kept::new();
+    let read = || start_menu().inspect_err(|error| tracing::debug!(%error, "the applications of the Start menu cannot be listed")).ok();
+    LIST.find(read, find, outdated)
 }
 
 /// The programs with the id `app_id` that the Start menu lists and that are there: an update may

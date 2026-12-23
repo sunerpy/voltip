@@ -6,7 +6,7 @@
 //! A platform module asks the system: the shell on Windows (`windows.rs`), AppKit on macOS
 //! (`macos.rs`), desktop files, icon themes and X11 on Linux (`linux.rs`). What does not depend on
 //! the system is in modules of its own and is tested on every host: [`pixels`], [`svg`],
-//! [`desktop_entry`], [`icon_theme`], [`programs`] and [`names`].
+//! [`desktop_entry`], [`icon_theme`], [`programs`], [`names`] and [`kept`].
 //!
 //! Everything read here was written by other programs, so every size is bounded and nothing is
 //! ever started. Nothing is stored or sent either: what becomes of an icon is the caller's.
@@ -15,6 +15,7 @@ use std::time::Duration;
 
 pub mod desktop_entry;
 pub mod icon_theme;
+pub mod kept;
 pub mod names;
 pub mod pixels;
 pub mod programs;
