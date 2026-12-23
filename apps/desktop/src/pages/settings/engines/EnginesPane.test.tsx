@@ -682,7 +682,7 @@ describe("Settings · 语音模型 / 润色与问答模型（服务商卡片）"
       expect(screen.queryByRole("dialog")).toBeNull();
     });
     expect(backend.peek().engines.asr_host).toBe("192.168.1.20");
-    expect(screen.getByTestId("privacy-asr")).toHaveTextContent("音频发送到192.168.1.20");
+    expect(screen.getByTestId("privacy-asr")).toHaveTextContent("音频发送到 192.168.1.20");
     expect(providerStatus(backend.peek().engines, "custom")?.asr?.key).toEqual({
       set: false,
       source: "none",
