@@ -7763,6 +7763,10 @@ dependencies = [
 name = "voltip-apps"
 version = "0.0.0"
 dependencies = [
+ "objc2",
+ "objc2-app-kit",
+ "objc2-core-graphics",
+ "objc2-foundation",
  "parking_lot 0.13.0",
  "png",
  "tempfile",

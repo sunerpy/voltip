@@ -5,10 +5,10 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
-description = "The icon and the name the system knows an application by (docs/dictation.md §18): the shell's image factory and the version resource on Windows, desktop files, icon themes and _NET_WM_ICON on Linux. Kept apart from the desktop shell so CI can run it against real applications without building the app."
+description = "The icon and the name the system knows an application by (docs/dictation.md §18): the shell's image factory and the version resource on Windows, NSWorkspace on macOS, desktop files, icon themes and _NET_WM_ICON on Linux. Kept apart from the desktop shell so CI can run it against real applications on all three systems without building the app."
 
-# The shell and GDI are FFI: unsafe is denied, and allowed in that module
-# (`#![allow(unsafe_code)]` in src/windows.rs), as in voltip-focus.
+# The shell, GDI and AppKit are FFI: unsafe is denied, and allowed in those two modules
+# (`#![allow(unsafe_code)]` in src/windows.rs and src/macos.rs), as in voltip-focus.
 [lints.rust]
 unsafe_code = "deny"
 
@@ -50,6 +50,29 @@ windows = { version = "=0.101.0", features = [
     "Win32_UI_Shell_PropertiesSystem",
     "Win32_UI_WindowsAndMessaging",
 ] }
+
+# The application's bundle, its icon, and a bitmap to draw that into: the versions the desktop shell
+# already pulls.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "=0.6.5"
+objc2-app-kit = { version = "=0.3.2", default-features = false, features = [
+    "std",
+    "libc",
+    "NSGraphicsContext",
+    "NSImage",
+    "NSImageRep",
+    "NSRunningApplication",
+    "NSWorkspace",
+    "objc2-core-graphics",
+] }
+objc2-core-graphics = { version = "=0.3.2", default-features = false, features = [
+    "std",
+    "CGBitmapContext",
+    "CGColorSpace",
+    "CGContext",
+    "CGImage",
+] }
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSArray", "NSEnumerator", "NSGeometry", "NSString", "NSURL"] }
 
 [dev-dependencies]
 tempfile.workspace = true
