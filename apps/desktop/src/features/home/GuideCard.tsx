@@ -1,30 +1,14 @@
-import {
-  type DictationPhase,
-  type HomeOutcome,
-  homeAnswerOutcome,
-  stopKeys,
-  takeEndsOnPress,
-  takeKeys,
-  takePhaseLabel,
-} from "@voltip/shared";
-import {
-  Button,
-  Card,
-  type LevelHistory,
-  MicButton,
-  type MicButtonProps,
-  type MicButtonState,
-  cx,
-  useI18n,
-  useUiState,
-} from "@voltip/ui";
-import { type ReactNode, useEffect, useState } from "react";
+import { stopKeys, takeEndsOnPress, takeKeys, takePhaseLabel } from "@voltip/shared";
+import { Button, Card, type LevelHistory, cx, useI18n, useUiState } from "@voltip/ui";
+import { type ReactNode, useState } from "react";
 import { useRouter } from "../../app/router";
 import { type RecordingSourceState, SourceSwitch } from "../audio/RecordingSource";
 import type { DictationControls } from "../dictation/useDictation";
 import { KeyCaps } from "./KeyCaps";
+import { LiveMicButton } from "./LiveMicButton";
 import { LiveTake } from "./LiveTake";
 import { ModeCards } from "./ModeCards";
+import { micButtonState } from "./mic-state";
 import { SLOT, Sentence } from "./Sentence";
 import { takeMode } from "./take-modes";
 
@@ -54,50 +38,8 @@ export interface GuideCardProps {
   short: boolean;
 }
 
-/** Home Assistant did a part of it or none: the alert, never the check. It asked something back: the
- *  microphone, for the answer. */
-const HOME_BUTTON: Readonly<Record<HomeOutcome, MicButtonState>> = {
-  done: "done",
-  partial: "error",
-  asking: "idle",
-  failed: "error",
-};
-
-function buttonState(phase: DictationPhase, blocked: boolean): MicButtonState {
-  switch (phase.phase) {
-    case "listening":
-      return "recording";
-    case "processing":
-      return phase.stage === "refining" ? "polishing" : "transcribing";
-    case "done":
-      return "done";
-    case "answered":
-      return HOME_BUTTON[homeAnswerOutcome(phase.answer)];
-    case "failed":
-      return "error";
-    default:
-      return blocked ? "error" : "idle";
-  }
-}
-
 const CAPTION =
   "flex min-h-[2em] flex-wrap items-center content-start justify-center gap-x-2 gap-y-1.5 text-center";
-
-/** The microphone with the rings that follow `history`: only it renders with the levels. */
-function LiveMicButton({
-  history,
-  ...props
-}: Omit<MicButtonProps, "level"> & { history: LevelHistory }) {
-  const [level, setLevel] = useState(0);
-  useEffect(
-    () =>
-      history.subscribe(() => {
-        setLevel(history.points.at(-1)?.level ?? 0);
-      }),
-    [history],
-  );
-  return <MicButton level={level} {...props} />;
-}
 
 /** The microphone's size and the room around it, in px: the ring of a loud voice, 1.4 times as wide as
  *  the ball, stays inside the card, whose own padding comes on top of `above`, and clear of the
@@ -272,7 +214,7 @@ export function GuideCard({
           style={{ paddingTop: ball.above, gap: ball.below }}>
           <LiveMicButton
             history={history}
-            state={buttonState(phase, blocked)}
+            state={micButtonState(phase, blocked)}
             mode={(busy ? takeMode(status.kind) : undefined) ?? "talk"}
             size={ball.size}
             label={blocked && !busy ? t("ui.mic.idle") : undefined}

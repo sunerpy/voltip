@@ -13,6 +13,7 @@ export function KeyCaps({
   size = "md",
   tone,
   wrap = false,
+  pressed = false,
   className,
 }: {
   caps: Caps;
@@ -20,6 +21,8 @@ export function KeyCaps({
   tone?: KeycapTone;
   /** Where there may be no room for all of them side by side. */
   wrap?: boolean;
+  /** They are held down right now. */
+  pressed?: boolean;
   className?: string;
 }) {
   return (
@@ -37,7 +40,7 @@ export function KeyCaps({
               +
             </span>
           )}
-          <Keycap size={size} tone={tone}>
+          <Keycap size={size} tone={tone} pressed={pressed}>
             {cap}
           </Keycap>
         </span>
