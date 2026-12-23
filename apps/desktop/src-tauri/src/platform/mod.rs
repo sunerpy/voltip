@@ -237,6 +237,7 @@ impl PlatformProbe {
 
 impl ForegroundProbe for PlatformProbe {
     fn foreground(&self) -> Result<Option<ForegroundApp>, String> {
+        let asked = std::time::Instant::now();
         #[cfg(target_os = "windows")]
         let (app, image) = windows::foreground_app()?.unzip();
         #[cfg(target_os = "macos")]
@@ -245,7 +246,7 @@ impl ForegroundProbe for PlatformProbe {
         let (app, image) = (self.x11.foreground()?, None::<String>);
         #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
         let (app, image) = (None, None::<String>);
-        Ok(app.map(|app| self.names.name(app, image.as_deref())))
+        Ok(app.map(|app| self.names.name(app, image.as_deref(), asked.elapsed())))
     }
 }
 

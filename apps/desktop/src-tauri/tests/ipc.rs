@@ -466,7 +466,7 @@ fn applications_are_named_in_the_language_of_the_interface() {
     };
     run_shell(None, ports, english, move |_, webview, _| {
         let app = ForegroundApp { app_id: "winword".into(), name: "WINWORD".into(), title: None, window: None };
-        let named = |want: &str| wait_for(|| (names.name(app.clone(), None).name == want).then_some(()));
+        let named = |want: &str| wait_for(|| (names.name(app.clone(), None, Duration::ZERO).name == want).then_some(()));
         named("en");
         assert_eq!(invoke(webview, "settings_set_locale", json!({ "locale": "zh-tw" })), Ok(Value::Null));
         named("zh-TW");

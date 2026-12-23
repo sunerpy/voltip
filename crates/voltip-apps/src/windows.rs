@@ -63,7 +63,7 @@ use windows::Win32::UI::WindowsAndMessaging::{GetIconInfo, GetWindowThreadProces
 use windows::core::{BOOL, HSTRING, Interface as _, Owned, PCWSTR, PWSTR, w};
 
 use crate::desktop_entry::read_bounded;
-use crate::names::{Description, Lookups, NAME_WAIT, better_name, program_name, translation_order};
+use crate::names::{Description, Lookups, better_name, program_name, translation_order};
 use crate::pixels::{Pixels, best_size, pixel_count};
 use crate::programs::{Entry, MAX_MANIFEST, application_of, executable, group_sizes, parameters, program_path, start_menu_name};
 use crate::{AppIcon, ICON_SIZE, NameHint};
@@ -115,7 +115,7 @@ pub fn display_name(app_id: &str, hint: NameHint<'_>) -> Option<String> {
         return None;
     }
     let (language, current) = (hint.language.map(str::to_owned), hint.name.to_owned());
-    NAMES.get((file.clone(), language.clone()), NAME_WAIT, move || better_name(&name(&file, language.as_deref())?, &current))
+    NAMES.get((file.clone(), language.clone()), hint.wait, move || better_name(&name(&file, language.as_deref())?, &current))
 }
 
 /// See [`crate::prepare`].

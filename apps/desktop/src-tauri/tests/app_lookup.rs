@@ -60,7 +60,7 @@ fn an_installed_application_has_its_icon_and_its_name() {
         // after the probe has stopped waiting for it.
         let end = Instant::now() + Duration::from_secs(30);
         let named = loop {
-            let named = AppNames::default().name(editor.clone(), None);
+            let named = AppNames::default().name(editor.clone(), None, Duration::ZERO);
             if named.name != editor.name || Instant::now() > end {
                 break named;
             }

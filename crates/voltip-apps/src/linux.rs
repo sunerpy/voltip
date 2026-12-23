@@ -13,7 +13,7 @@ use x11rb::rust_connection::RustConnection;
 
 use crate::desktop_entry::{Entry, Index, pairs, read_bounded};
 use crate::icon_theme::Themes;
-use crate::names::{Lookups, NAME_WAIT, better_name, desktop_locales};
+use crate::names::{Lookups, better_name, desktop_locales};
 use crate::pixels::{Pixels, best_size, pixel_count};
 use crate::{AppIcon, NameHint};
 
@@ -42,7 +42,7 @@ pub fn display_name(app_id: &str, hint: NameHint<'_>) -> Option<String> {
     static NAMES: LazyLock<Lookups<(String, String, Vec<String>)>> = LazyLock::new(Lookups::default);
     let locales = hint.language.map(desktop_locales).unwrap_or_else(|| desktop_locales(&messages_locale(&|name| std::env::var_os(name))));
     let (id, current) = (app_id.to_owned(), hint.name.to_owned());
-    NAMES.get((id.clone(), current.clone(), locales.clone()), NAME_WAIT, move || better_name(&desktop_name(&index(), &locales, &id)?, &current))
+    NAMES.get((id.clone(), current.clone(), locales.clone()), hint.wait, move || better_name(&desktop_name(&index(), &locales, &id)?, &current))
 }
 
 /// The icon the application's desktop file names, from the icon themes.

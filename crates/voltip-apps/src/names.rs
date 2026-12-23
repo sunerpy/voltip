@@ -10,7 +10,7 @@ use parking_lot::Mutex;
 
 /// The longest name shown, in characters. A version resource can hold a whole sentence.
 pub const MAX_NAME_CHARS: usize = 60;
-/// How long [`Lookups::get`] waits for a name nobody has asked for before.
+/// How long the foreground probe may take when it waits for a name nobody has asked for before.
 pub const NAME_WAIT: Duration = Duration::from_millis(40);
 /// Lookups that may be under way at once; more are not started until one ends.
 const MAX_ASKING: usize = 4;

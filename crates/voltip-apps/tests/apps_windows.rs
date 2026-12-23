@@ -69,7 +69,7 @@ fn id_of(file: &Path) -> String {
 fn name(file: &Path, language: Option<&str>) -> Option<String> {
     let path = file.to_str().unwrap();
     let own = from_exe_path(path).unwrap();
-    let hint = NameHint { name: &own.name, exe: Some(path), language };
+    let hint = NameHint { name: &own.name, exe: Some(path), language, ..NameHint::default() };
     let end = Instant::now() + Duration::from_secs(3);
     loop {
         let name = display_name(&own.app_id, hint);
@@ -129,7 +129,7 @@ fn programs_have_the_names_of_the_start_menu() {
     for file in [&notepad, &explorer, &edge, &desktop, &shell].into_iter().chain(&hosts).chain(&others()) {
         let own = from_exe_path(file.to_str().unwrap()).unwrap();
         let start = Instant::now();
-        let first = display_name(&own.app_id, NameHint { name: &own.name, exe: file.to_str(), language: None });
+        let first = display_name(&own.app_id, NameHint { name: &own.name, exe: file.to_str(), ..NameHint::default() });
         let took = start.elapsed();
         let named = [None, Some("zh-CN"), Some("zh-TW"), Some("en")].map(|language| format!("{} {:?}", language.unwrap_or("system"), name(file, language)));
         println!("{}: {}; first {first:?} in {took:?}", own.app_id, named.join(", "));
@@ -177,7 +177,7 @@ fn the_start_menu_is_read_again_for_a_program_that_came_later() {
         std::fs::write(&file, std::fs::read(windows_folder(r"System32\notepad.exe")).unwrap()).unwrap();
         let own = from_exe_path(file.to_str().unwrap()).unwrap();
         let start = Instant::now();
-        let first = display_name(&own.app_id, NameHint { name: &own.name, exe: file.to_str(), language: Some("en") });
+        let first = display_name(&own.app_id, NameHint { name: &own.name, exe: file.to_str(), language: Some("en"), ..NameHint::default() });
         let took = start.elapsed();
         // The language files are not beside it, but the program has its description in English.
         assert_eq!(name(&file, Some("en")).as_deref(), Some("Notepad"));
@@ -204,7 +204,7 @@ fn a_program_without_an_icon_has_none() {
     assert_eq!(icon("rundll32", None), Ok(None));
     assert_eq!(icon("ApplicationFrameHost", None), Ok(None));
     let frame = windows_folder(r"System32\ApplicationFrameHost.exe");
-    assert_eq!(display_name("applicationframehost", NameHint { name: "ApplicationFrameHost", exe: frame.to_str(), language: None }), None);
+    assert_eq!(display_name("applicationframehost", NameHint { name: "ApplicationFrameHost", exe: frame.to_str(), ..NameHint::default() }), None);
     assert_eq!(icon(r"..\notepad", None), Ok(None), "an id is a name, not a path");
 }
 

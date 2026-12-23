@@ -11,6 +11,8 @@
 //! Everything read here was written by other programs, so every size is bounded and nothing is
 //! ever started. Nothing is stored or sent either: what becomes of an icon is the caller's.
 
+use std::time::Duration;
+
 pub mod desktop_entry;
 pub mod icon_theme;
 pub mod names;
@@ -91,7 +93,7 @@ pub fn icon(app_id: &str, window: Option<u64>) -> Result<Option<AppIcon>, String
 }
 
 /// What the caller of [`display_name`] knows about the application.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug)]
 pub struct NameHint<'a> {
     /// The name the probe has: the image's file name without `.exe`, or the X11 window class.
     pub name: &'a str,
@@ -99,6 +101,15 @@ pub struct NameHint<'a> {
     pub exe: Option<&'a str>,
     /// The interface language (`zh-CN`, `en`, `zh-TW`); the system's when `None`.
     pub language: Option<&'a str>,
+    /// How long to wait for a name that was not found before: [`names::NAME_WAIT`] at most in the
+    /// foreground probe, less what it took to find the application.
+    pub wait: Duration,
+}
+
+impl Default for NameHint<'_> {
+    fn default() -> Self {
+        Self { name: "", exe: None, language: None, wait: names::NAME_WAIT }
+    }
 }
 
 /// The name people know the application by, when the system tells a better one than
@@ -107,7 +118,7 @@ pub struct NameHint<'a> {
 /// name.
 ///
 /// Fast enough for the foreground probe: a name found before is there at once, and a new one is
-/// waited for [`names::NAME_WAIT`] at most; `None` then, and the name the next time.
+/// waited for [`NameHint::wait`] at most; `None` then, and the name the next time.
 pub fn display_name(app_id: &str, hint: NameHint<'_>) -> Option<String> {
     let id = voltip_platform::foreground::normalize_app_id(app_id);
     if id.is_empty() {
@@ -145,7 +156,7 @@ mod tests {
         prepare();
         let id = "voltip-no-such-application";
         assert_eq!(icon(id, None), Ok(None));
-        assert_eq!(display_name(id, NameHint { name: id, exe: Some(id), language: Some("zh-CN") }), None);
+        assert_eq!(display_name(id, NameHint { name: id, exe: Some(id), language: Some("zh-CN"), ..NameHint::default() }), None);
     }
 
     #[test]

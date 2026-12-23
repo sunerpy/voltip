@@ -4,10 +4,12 @@
 //! scenes, terminals and the window a paste goes to are told apart by the id.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use parking_lot::Mutex;
 use tokio::sync::broadcast::error::RecvError;
 use voltip_apps::NameHint;
+use voltip_apps::names::NAME_WAIT;
 use voltip_core::ui::UiEvent;
 use voltip_core::{ForegroundApp, Locale};
 use voltip_tauri_bridge::Bridge;
@@ -36,11 +38,14 @@ impl AppNames {
     }
 
     /// `app` under the name people know it by, where the system tells one in time; its id stays
-    /// what the probe found. `exe` is the full path of the program, where the probe has it.
-    pub fn name(&self, app: ForegroundApp, exe: Option<&str>) -> ForegroundApp {
+    /// what the probe found. `exe` is the full path of the program, where the probe has it, and
+    /// `spent` what the probe took to find the application: the two share [`NAME_WAIT`], so that a
+    /// name that is slow to come does not cost the take its application (`PROBE_DEADLINE`).
+    pub fn name(&self, app: ForegroundApp, exe: Option<&str>, spent: Duration) -> ForegroundApp {
+        let wait = NAME_WAIT.saturating_sub(spent);
         // The system's own language where the interface follows it.
         let language = self.locale.lock().explicit().map(|language| language.tag());
-        match (self.look_up)(&app.app_id, NameHint { name: &app.name, exe, language }) {
+        match (self.look_up)(&app.app_id, NameHint { name: &app.name, exe, language, wait }) {
             Some(name) => ForegroundApp { name, ..app },
             None => app,
         }
@@ -85,15 +90,26 @@ mod tests {
         });
         for (locale, name) in [(Locale::System, "Word (system)"), (Locale::ZhTw, "Word (zh-TW)"), (Locale::En, "Word (en)")] {
             *names.locale.lock() = locale;
-            let named = names.name(word(), Some(r"C:\Office16\WINWORD.EXE"));
+            let named = names.name(word(), Some(r"C:\Office16\WINWORD.EXE"), Duration::ZERO);
             assert_eq!(named, ForegroundApp { name: name.into(), ..word() });
+        }
+    }
+
+    /// The core gives the probe 100 ms and takes a late answer for no application at all: no scene,
+    /// no name in the history, no check of the window before the paste. A busy machine that took 60
+    /// of them to find the application lost it to a name that took another 40.
+    #[test]
+    fn regression_a_name_gets_no_more_than_finding_the_application_left() {
+        let names = AppNames::with(|_, hint| Some(hint.wait.as_millis().to_string()));
+        for (spent, left) in [(0, "40"), (15, "25"), (40, "0"), (90, "0")] {
+            assert_eq!(names.name(word(), None, Duration::from_millis(spent)).name, left, "after {spent} ms");
         }
     }
 
     #[test]
     fn an_application_the_system_has_no_better_name_for_keeps_its_own() {
-        assert_eq!(AppNames::with(|_, _| None).name(word(), None), word());
+        assert_eq!(AppNames::with(|_, _| None).name(word(), None, Duration::ZERO), word());
         let unknown = ForegroundApp { app_id: "voltip-no-such-app".into(), name: "Nothing".into(), title: None, window: None };
-        assert_eq!(AppNames::default().name(unknown.clone(), None), unknown);
+        assert_eq!(AppNames::default().name(unknown.clone(), None, Duration::ZERO), unknown);
     }
 }
