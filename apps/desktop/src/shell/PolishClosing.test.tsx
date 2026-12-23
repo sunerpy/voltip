@@ -156,14 +156,129 @@ describe("the dialog about the built-in AI polish's closing", () => {
     expect(screen.queryByTestId("polish-closing")).toBeNull();
   });
 
-  it("waits until the setup guide is left", async () => {
-    const user = setupUser();
-    open("refine=announced", "/onboarding?step=1");
-    await screen.findByTestId("onboarding-footer");
-    await settle();
-    expect(dialog()).toBeNull();
-    await user.click(screen.getByRole("button", { name: "稍后设置" }));
-    expect(await screen.findByRole("dialog", { name: TITLE })).toBeInTheDocument();
+  // A new install (docs/dictation.md §15.1): its first start is the setup guide, whose third step
+  // says when the built-in polish closes.
+  describe("and the setup guide", () => {
+    const LATER = t("onboarding.later");
+    const FINISHED = t("onboarding.finished");
+    const click = (user: ReturnType<typeof setupUser>, name: string) =>
+      user.click(screen.getByRole("button", { name }));
+
+    /** Every moment the window had the dialog and one of `others` at once. */
+    function watchTogether(others: () => (HTMLElement | null)[]) {
+      const together: string[] = [];
+      let seen = 0;
+      const observer = new MutationObserver(() => {
+        if (dialog() === null) return;
+        seen += 1;
+        for (const other of others()) if (other !== null) together.push(other.textContent ?? "");
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+      onTestFinished(() => {
+        observer.disconnect();
+      });
+      return { together, seen: () => seen };
+    }
+
+    it.each([
+      [1, "the first step"],
+      [2, "the second step"],
+    ])(
+      "comes once after a new install's guide was left on step %i, when the message about the guide has gone",
+      async (step) => {
+        const user = setupUser();
+        const watch = watchTogether(() => [
+          screen.queryByTestId("onboarding"),
+          screen.queryByText(LATER),
+        ]);
+        const { backend } = open("refine=announced&start=new");
+        await screen.findByTestId("onboarding");
+        for (let at = 1; at < step; at += 1) await click(user, "继续");
+        await settle();
+        expect(watch.seen()).toBe(0);
+        await click(user, "稍后设置");
+        expect(await screen.findByText(LATER)).toBeInTheDocument();
+        await settle();
+        expect(screen.getByText(LATER)).toBeInTheDocument();
+        expect(dialog()).toBeNull();
+        await act(() => vi.advanceTimersByTimeAsync(3500));
+        expect(screen.queryByText(LATER)).toBeNull();
+        await settle();
+        expect(dialog()).toBeInTheDocument();
+        expect(watch.together).toEqual([]);
+        await waitFor(() => {
+          expect(dialog()).toHaveFocus();
+        });
+        await user.keyboard("{Escape}");
+        await waitFor(() => {
+          expect(dialog()).toBeNull();
+        });
+        expect(backend.peek().settings).toMatchObject({ refine_reminder: "reminded" });
+        await settle();
+        expect(dialog()).toBeNull();
+        expect(screen.getByTestId("refine-retired")).toBeInTheDocument();
+      },
+    );
+
+    it.each<[string, boolean]>([
+      ["finished", true],
+      ["left on step 3", false],
+    ])(
+      "does not come once step 3 has said it: guide %s, the card alone",
+      async (_what, finished) => {
+        const user = setupUser();
+        const watch = watchTogether(() => []);
+        const { backend } = open("refine=announced&start=new");
+        await screen.findByTestId("onboarding");
+        await click(user, "继续");
+        await click(user, "继续");
+        expect(await screen.findByTestId("onboarding-polish-options")).toBeInTheDocument();
+        if (finished) {
+          await click(user, "保存并继续");
+          await user.click(await screen.findByRole("button", { name: "完成设置" }));
+        } else await click(user, "稍后设置");
+        expect(await screen.findByText(finished ? FINISHED : LATER)).toBeInTheDocument();
+        await settle();
+        await act(() => vi.advanceTimersByTimeAsync(6000));
+        expect(watch.seen()).toBe(0);
+        expect(screen.getByTestId("refine-retired")).toBeInTheDocument();
+        expect(backend.peek().settings).toMatchObject({ refine_reminder: "reminded" });
+        expect(backend.peek().settings.setup_guide_pending).toBeUndefined();
+      },
+    );
+
+    // The polish switched off long ago, the guide opened by hand and gone through without setting it
+    // up: 「设置向导已完成」 and the dialog came up together.
+    it("regression: does not come together with the message that the guide is complete", async () => {
+      const user = setupUser();
+      const watch = watchTogether(() => [screen.queryByText(FINISHED)]);
+      open("refine=announced&polish=off", "/onboarding?step=3");
+      await screen.findByTestId("onboarding-polish");
+      expect(screen.queryByTestId("onboarding-polish-options")).toBeNull();
+      await click(user, "保存并继续");
+      await user.click(await screen.findByRole("button", { name: "完成设置" }));
+      expect(await screen.findByText(FINISHED)).toBeInTheDocument();
+      expect(
+        await screen.findByRole("dialog", { name: TITLE }, { timeout: 6000 }),
+      ).toBeInTheDocument();
+      expect(watch.together).toEqual([]);
+    });
+
+    it("does not come in a start whose guide is still to open, over a page asked for meanwhile", async () => {
+      open("refine=announced&start=new", "/history");
+      await screen.findByTestId("page-history");
+      await settle();
+      expect(dialog()).toBeNull();
+    });
+
+    it("a message that comes up while it is there leaves it", async () => {
+      const { backend } = open();
+      expect(await screen.findByRole("dialog", { name: TITLE })).toBeInTheDocument();
+      act(() => backend.publish({ type: "error", message: "磁盘已满" }));
+      expect(await screen.findByText(/磁盘已满/)).toBeInTheDocument();
+      await settle();
+      expect(dialog()).toBeInTheDocument();
+    });
   });
 
   it("does not come over 设置, the command menu, the update dialog or a drawer", async () => {
