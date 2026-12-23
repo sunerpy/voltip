@@ -226,12 +226,12 @@ fn altgr(session: Option<SessionKind>) -> bool {
 /// keys and the recommended ones follow it (docs/dictation.md §39.5).
 pub fn host_keys() -> Option<HostKeys> {
     let session = linux_session().map(|s| s.kind);
-    host_keys_for(std::env::consts::OS, session, altgr(session))
+    host_keys_for(std::env::consts::OS, session, altgr(session), voltip_hooks::ctrl_alt_types())
 }
 
 /// [`host_keys`] as a pure function. Linux without a detected session is taken as X11, like
 /// [`backend_name_for`]; a platform without global keys has none.
-pub fn host_keys_for(os: &str, session: Option<SessionKind>, altgr: bool) -> Option<HostKeys> {
+pub fn host_keys_for(os: &str, session: Option<SessionKind>, altgr: bool, ctrl_alt_types: bool) -> Option<HostKeys> {
     let host = match (os, session) {
         ("windows", _) => KeyHost::Windows,
         ("macos", _) => KeyHost::Macos,
@@ -239,7 +239,7 @@ pub fn host_keys_for(os: &str, session: Option<SessionKind>, altgr: bool) -> Opt
         ("linux", _) => KeyHost::X11,
         _ => return None,
     };
-    Some(HostKeys { host, solo_combos: !solo_key::combos_available(os).is_empty(), altgr })
+    Some(HostKeys { host, solo_combos: !solo_key::combos_available(os).is_empty(), altgr, ctrl_alt_types })
 }
 
 /// [`capabilities`] as a pure function: every backend that registers (RegisterHotKey on Windows,
@@ -1463,19 +1463,20 @@ mod tests {
     /// docs/dictation.md §39.5: what the core is told about this computer's keyboard.
     #[test]
     fn the_core_hears_which_keyboard_this_is() {
-        let keys = |host, solo_combos, altgr| Some(HostKeys { host, solo_combos, altgr });
-        assert_eq!(host_keys_for("windows", None, false), keys(KeyHost::Windows, true, false));
-        assert_eq!(host_keys_for("windows", None, true), keys(KeyHost::Windows, true, true), "a layout with AltGr");
-        assert_eq!(host_keys_for("macos", None, false), keys(KeyHost::Macos, true, false));
+        let keys = |host, solo_combos, altgr, ctrl_alt_types| Some(HostKeys { host, solo_combos, altgr, ctrl_alt_types });
+        assert_eq!(host_keys_for("windows", None, false, false), keys(KeyHost::Windows, true, false, false));
+        assert_eq!(host_keys_for("windows", None, true, true), keys(KeyHost::Windows, true, true, true), "a layout with AltGr");
+        assert_eq!(host_keys_for("windows", None, false, true), keys(KeyHost::Windows, true, false, true), "one to switch to");
+        assert_eq!(host_keys_for("macos", None, false, false), keys(KeyHost::Macos, true, false, false));
         for session in [None, Some(SessionKind::X11), Some(SessionKind::XWayland)] {
-            assert_eq!(host_keys_for("linux", session, true), keys(KeyHost::X11, false, true), "{session:?}");
+            assert_eq!(host_keys_for("linux", session, true, false), keys(KeyHost::X11, false, true, false), "{session:?}");
         }
-        assert_eq!(host_keys_for("linux", Some(SessionKind::Wayland), false), keys(KeyHost::Wayland, false, false));
-        assert_eq!(host_keys_for("android", None, false), None);
+        assert_eq!(host_keys_for("linux", Some(SessionKind::Wayland), false, false), keys(KeyHost::Wayland, false, false, false));
+        assert_eq!(host_keys_for("android", None, false, false), None);
         // The recommended keys use a second key exactly where the status offers one.
         for (os, session) in [("windows", None), ("macos", None), ("linux", Some(SessionKind::X11)), ("linux", Some(SessionKind::Wayland))] {
             let offered = !capabilities_for(os, session, |_| String::new()).solo_combos.is_empty();
-            assert_eq!(host_keys_for(os, session, false).map(|h| h.solo_combos), Some(offered), "{os} {session:?}");
+            assert_eq!(host_keys_for(os, session, false, false).map(|h| h.solo_combos), Some(offered), "{os} {session:?}");
         }
     }
 

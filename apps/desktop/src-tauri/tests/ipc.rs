@@ -550,7 +550,7 @@ fn settings_set_edit_hotkey_persists_validates_and_switches_off() {
         // The dictation hotkey may not take the edit chord either.
         assert_eq!(invoke(webview, "settings_set_hotkey", json!({ "hotkey": "Ctrl+Shift+Alt+E" })), Ok(Value::Null));
         let ev = wait_event(rx, "error (dictation = edit)", |e| e["type"] == "error");
-        assert!(ev["message"].as_str().is_some_and(|m| m.contains("已用作「编辑选中文本」的快捷键")), "{ev}");
+        assert!(ev["message"].as_str().is_some_and(|m| m.contains("已用作「语音编辑」的快捷键")), "{ev}");
         assert_eq!(invoke(webview, "settings_set_edit_hotkey", json!({ "hotkey": null })), Ok(Value::Null));
         let st = wait_state(webview, |s| s.settings.edit_hotkey.is_none());
         assert_eq!(st.settings.hotkey, voltip_core::DEFAULT_HOTKEY, "the refused dictation change did not land");
@@ -2205,7 +2205,7 @@ fn settings_set_home_hotkey_persists_and_the_five_chords_stay_apart() {
         assert_eq!(invoke(webview, "settings_set_home_hotkey", json!({ "hotkey": "control + alt + h" })), Ok(Value::Null));
         wait_state(webview, |s| s.settings.home_hotkey.as_deref() == Some("Ctrl+Alt+H"));
         wait_event(rx, "settings (home chord)", |e| e["type"] == "settings" && e["home_hotkey"] == "Ctrl+Alt+H");
-        for (bad, needle) in [("H", "至少需要一个修饰键"), ("Ctrl+Alt+Space", "已用作听写快捷键"), ("Ctrl+Alt+E", "已用作「编辑选中文本」的快捷键")]
+        for (bad, needle) in [("H", "至少需要一个修饰键"), ("Ctrl+Alt+Space", "已用作听写快捷键"), ("Ctrl+Alt+E", "已用作「语音编辑」的快捷键")]
         {
             assert_eq!(invoke(webview, "settings_set_home_hotkey", json!({ "hotkey": bad })), Ok(Value::Null), "{bad}");
             let ev = wait_event(rx, "error (home chord)", |e| e["type"] == "error");

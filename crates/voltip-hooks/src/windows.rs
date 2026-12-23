@@ -56,7 +56,7 @@ use windows_sys::Win32::System::Power::{HPOWERNOTIFY, RegisterSuspendResumeNotif
 use windows_sys::Win32::System::RemoteDesktop::{NOTIFY_FOR_THIS_SESSION, WTSRegisterSessionNotification, WTSUnRegisterSessionNotification};
 use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, GetKeyboardLayout, HKL, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VkKeyScanExW,
+    GetAsyncKeyState, GetKeyboardLayout, GetKeyboardLayoutList, HKL, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VkKeyScanExW,
 };
 use windows_sys::Win32::UI::Input::{
     GetRawInputData, HRAWINPUT, RAWINPUT, RAWINPUTDEVICE, RAWINPUTHEADER, RID_INPUT, RIDEV_INPUTSINK, RIDEV_REMOVE, RIM_TYPEKEYBOARD, RIM_TYPEMOUSE,
@@ -665,6 +665,18 @@ pub fn altgr() -> bool {
     layout_has_altgr(layout)
 }
 
+/// Whether Ctrl+Alt with a letter types a character in one of the keyboard layouts the user can
+/// switch to (docs/dictation.md §39.5): AltGr is those two keys together here.
+pub fn ctrl_alt_types() -> bool {
+    // SAFETY: without a buffer the call returns how many layouts there are.
+    let count = unsafe { GetKeyboardLayoutList(0, null_mut()) };
+    let mut layouts = vec![null_mut(); usize::try_from(count).unwrap_or_default()];
+    // SAFETY: a buffer of `count` handles.
+    let written = unsafe { GetKeyboardLayoutList(count, layouts.as_mut_ptr()) };
+    layouts.truncate(usize::try_from(written).unwrap_or_default());
+    altgr() || layouts.into_iter().any(layout_has_altgr)
+}
+
 fn layout_has_altgr(layout: HKL) -> bool {
     windows_layout_has_altgr(|c| match u16::try_from(u32::from(c)) {
         // SAFETY: a UTF-16 unit and a layout handle the system returned.
@@ -700,8 +712,7 @@ mod tests {
     use std::time::Duration;
 
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-        GetKeyboardLayoutList, INPUT_MOUSE, KEYEVENTF_EXTENDEDKEY, KLF_NOTELLSHELL, LoadKeyboardLayoutW, MOUSEEVENTF_XDOWN, MOUSEEVENTF_XUP, MOUSEINPUT,
-        UnloadKeyboardLayout,
+        INPUT_MOUSE, KEYEVENTF_EXTENDEDKEY, KLF_NOTELLSHELL, LoadKeyboardLayoutW, MOUSEEVENTF_XDOWN, MOUSEEVENTF_XUP, MOUSEINPUT, UnloadKeyboardLayout,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW;
 
@@ -983,6 +994,7 @@ mod tests {
             let layout = unsafe { LoadKeyboardLayoutW(id.as_ptr(), KLF_NOTELLSHELL) };
             assert!(!layout.is_null(), "{name}");
             let altgr = layout_has_altgr(layout);
+            assert!(!altgr || ctrl_alt_types(), "{name}: installed, whichever layout is in front");
             if !before[..count.max(0) as usize].contains(&layout) {
                 // SAFETY: the handle LoadKeyboardLayoutW returned.
                 unsafe { UnloadKeyboardLayout(layout) };

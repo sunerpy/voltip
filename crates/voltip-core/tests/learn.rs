@@ -136,7 +136,7 @@ async fn the_learn_hotkey_is_one_of_four_distinct_chords() {
     assert_eq!(s.learn_hotkey.as_deref(), Some("Ctrl+Alt+L"), "canonical form");
     for (cmd, needle) in [
         (CoreCommand::SetLearnHotkey(Some("Ctrl+Alt+Space".into())), "已用作听写快捷键"),
-        (CoreCommand::SetLearnHotkey(Some("Ctrl+Alt+E".into())), "已用作「编辑选中文本」的快捷键"),
+        (CoreCommand::SetLearnHotkey(Some("Ctrl+Alt+E".into())), "已用作「语音编辑」的快捷键"),
         (CoreCommand::SetLearnHotkey(Some("Ctrl+Shift+V".into())), "已用作「复制上一条结果」的快捷键"),
         (CoreCommand::SetLearnHotkey(Some("L".into())), "至少需要一个修饰键"),
         (CoreCommand::SetHotkey("Ctrl+Alt+L".into()), "已用作「从选中文字学习」的快捷键"),

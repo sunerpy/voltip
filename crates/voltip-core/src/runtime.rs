@@ -35,7 +35,7 @@ use crate::engines::{
     UserSecrets,
 };
 use crate::history::{HistoryEntry, HistoryStore};
-use crate::mode_keys::{Chord, ModeKeys, RecommendedKeys, check_combos, checked_chord, combo_modifier, solo_modifier};
+use crate::mode_keys::{Chord, ModeKeys, RecommendedKeys, check_combos, checked_chord, combo_modifier, keys_for_existing, solo_modifier};
 use crate::models::{CancelToken, DEFAULT_LOCAL_MODEL_ID, ModelInstallState, ModelManager, ModelState};
 use crate::peer::{Incoming, LinkId, ParkedChannel, PeerPath, PeerPhase, PeerState};
 use crate::presets::{CustomPreset, PresetDraft, PresetStore, PresetTrial, PresetTryOutcome};
@@ -222,9 +222,10 @@ pub struct CoreConfig {
     /// commands are refused.
     pub home: Option<Arc<dyn crate::home::HomeAssistant>>,
     /// The computer's keyboard as the desktop shell found it (docs/dictation.md §39.5): the keys a
-    /// new install starts with, and the ones the settings recommend, follow it. `None` (the
-    /// default; the phone, the local speech service): no key is recommended and a new install
-    /// keeps the defaults.
+    /// new install starts with, the ones an older install is given for the translation and the
+    /// question, and the ones the settings recommend, follow it. `None` (the default; the phone,
+    /// the local speech service): no key is recommended or given, and a new install keeps the
+    /// defaults.
     pub host_keys: Option<crate::mode_keys::HostKeys>,
     /// The language the interface starts in on this computer, when the shell knows it: a new
     /// install in English translates into Chinese first (docs/dictation.md §39.2).
@@ -1236,15 +1237,28 @@ impl AppCore {
         let built_in = closing.built_in();
         // Asked before `UsageRuntime` below, which may set an unreadable record aside.
         let never_used = never_saved && !crate::usage::has_record(&config.data_dir) && history.is_open() && history.total() == 0;
+        // Somebody who filled the lists or paired a phone knows the app, even without a take or a
+        // changed setting. The built-in scenes are there from the first start.
+        let nothing_added = dictionary.entries().is_empty()
+            && rules.rules().is_empty()
+            && presets.presets().is_empty()
+            && scenes.scenes().iter().all(|scene| scene.builtin.is_some())
+            && trusted.list().is_empty();
+        if never_saved && !(never_used && nothing_added) {
+            // Every new install saves its settings, so this one is from before 明亮 was the theme of
+            // one: it keeps the look it has had (docs/frontend.md §1).
+            settings.theme = ThemeId::Glass;
+            settings.system_theme_pair = SystemThemePair::unnamed();
+        }
         if never_used {
-            // Somebody who filled the lists or paired a phone knows the app, even without a take or
-            // a changed setting. The built-in scenes are there from the first start.
-            let nothing_added = dictionary.entries().is_empty()
-                && rules.rules().is_empty()
-                && presets.presets().is_empty()
-                && scenes.scenes().iter().all(|scene| scene.builtin.is_some())
-                && trusted.list().is_empty();
             start_new_install(&mut settings, &settings_store, &config, &closing.for_new_install(), config.opens_setup_guide && nothing_added);
+        } else if let Some(with_keys) = config.host_keys.and_then(|host| keys_for_existing(&settings, host)) {
+            settings = with_keys;
+            tracing::info!(keys = ?ModeKeys::of(&settings), "the translation and the question had no key; given these");
+            // The keys work in this run either way, and a start that finds none saved gives them again.
+            if let Err(e) = settings_store.save(&settings) {
+                tracing::warn!(error = %e, "the keys of the translation and the question could not be saved");
+            }
         }
         let user_secrets = load_user_secrets(secrets.as_ref());
         // docs/dictation.md §24: in force before the relay connects and the first client runs.
@@ -1457,7 +1471,6 @@ fn forward_events(mut from: mpsc::UnboundedReceiver<CoreEvent>) -> mpsc::Receive
 /// Saved at once, so that the next start does not read as an existing user's: a start that ends
 /// before the guide was left opens it again.
 fn start_new_install(settings: &mut Settings, store: &SettingsStore, config: &CoreConfig, built_in: &BuiltIn, guide: bool) {
-    let before = settings.clone();
     if !built_in.offers(ServiceKind::Llm) {
         settings.engines.refine_enabled = false;
     }
@@ -1472,9 +1485,8 @@ fn start_new_install(settings: &mut Settings, store: &SettingsStore, config: &Co
         settings.translate_target = settings.translate_targets[0].clone();
     }
     settings.setup_guide_pending = guide;
-    if *settings != before
-        && let Err(e) = store.save(settings)
-    {
+    // Saved even where they are the defaults: a file says that this install started with them.
+    if let Err(e) = store.save(settings) {
         tracing::warn!(error = %e, "the new install's settings could not be saved");
     }
 }
@@ -4035,9 +4047,10 @@ impl Runtime {
         self.save_settings()
     }
 
-    /// `SetModeKeys` (docs/dictation.md §39.4).
+    /// `SetModeKeys` (docs/dictation.md §39.4). The user has decided about these keys: the app gives
+    /// none by itself after that ([`Settings::mode_keys_given`]).
     fn set_mode_keys(&mut self, keys: ModeKeys) -> Result<(), CoreError> {
-        self.settings = keys.put_into(&self.settings)?;
+        self.settings = Settings { mode_keys_given: true, ..keys.put_into(&self.settings)? };
         self.save_settings()
     }
 

@@ -23,7 +23,8 @@
 //! disabled tap; X11: a lost connection), reporting [`SoloEdge::Recovered`], or
 //! [`SoloEdge::Lost`] while it cannot. [`is_down`] reads a trigger's physical state, which the
 //! shell checks a hold-to-talk take against when a release may have been missed. [`altgr`] says
-//! whether the keyboard layout types with the right Alt key.
+//! whether the keyboard layout types with the right Alt key, [`ctrl_alt_types`] whether any layout
+//! the user can switch to types with Ctrl+Alt.
 //!
 //! Each backend has `#[ignore]`d tests that install the real hook and feed it synthetic input;
 //! CI runs them on a Windows Server desktop, a macOS session and Xvfb.
@@ -48,7 +49,7 @@ mod backend;
 mod backend;
 
 #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
-pub use backend::{Backend, altgr, is_down, record, start};
+pub use backend::{Backend, altgr, ctrl_alt_types, is_down, record, start};
 
 /// Whether `key` is physically down: without a backend, nobody knows.
 #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
@@ -60,6 +61,12 @@ pub fn is_down(_key: &HeldKey) -> Option<bool> {
 /// asks.
 #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
 pub fn altgr() -> bool {
+    false
+}
+
+/// Whether Ctrl+Alt with a letter types a character: see [`altgr`].
+#[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+pub fn ctrl_alt_types() -> bool {
     false
 }
 

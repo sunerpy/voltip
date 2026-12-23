@@ -432,7 +432,7 @@ describe("MockBackend devices, relay, identity and messages", () => {
     expect((await backend.mirrorHistoryQuery("0".repeat(64), { limit: 200 })).total).toBe(0);
     expect((await backend.mirrorHistoryEntry(desktop, first.id))?.shortened).toBe(true);
     expect(await backend.mirrorHistoryEntry(desktop, "missing")).toBeNull();
-    expect((await backend.mirrorProfile(desktop))?.theme).toBe("glass");
+    expect((await backend.mirrorProfile(desktop))?.theme).toBe("light");
     const events = collect(backend);
     backend.simulateMirror({
       view: { desktop, name: "MacBook Pro", state: "revoked", entries: 0 },
@@ -4960,7 +4960,7 @@ describe("MockBackend voice edit (section 19)", () => {
     expect(errors()).toEqual([
       expect.stringContaining("修饰键"),
       "edit_hotkey: alt+ctrl+space 已用作听写快捷键",
-      "hotkey: shift+ctrl+alt+e 已用作「编辑选中文本」的快捷键",
+      "hotkey: shift+ctrl+alt+e 已用作「语音编辑」的快捷键",
     ]);
     expect(backend.peek().settings).toMatchObject({
       hotkey: "Ctrl+Alt+Space",
@@ -5005,7 +5005,7 @@ describe("MockBackend voice edit (section 19)", () => {
     expect(errors()).toEqual([
       expect.stringContaining("修饰键"),
       "copy_last_hotkey: alt+ctrl+space 已用作听写快捷键",
-      "copy_last_hotkey: ctrl+alt+e 已用作「编辑选中文本」的快捷键",
+      "copy_last_hotkey: ctrl+alt+e 已用作「语音编辑」的快捷键",
       "hotkey: shift+ctrl+v 已用作「复制上一条结果」的快捷键",
       "edit_hotkey: ctrl+shift+v 已用作「复制上一条结果」的快捷键",
     ]);
@@ -5407,7 +5407,7 @@ describe("MockBackend home take (docs/dictation.md section 36)", () => {
     expect(errors(events)).toEqual([
       expect.stringContaining("修饰键"),
       "home_hotkey: alt+ctrl+space 已用作听写快捷键",
-      "home_hotkey: ctrl+alt+e 已用作「编辑选中文本」的快捷键",
+      "home_hotkey: ctrl+alt+e 已用作「语音编辑」的快捷键",
       "home_hotkey: shift+ctrl+v 已用作「复制上一条结果」的快捷键",
       "home_hotkey: ctrl+alt+l 已用作「从选中文字学习」的快捷键",
       "hotkey: ctrl+alt+h 已用作「家居」的快捷键",
@@ -5492,7 +5492,7 @@ describe("MockBackend 从选中文字学习 (docs/dictation.md section 35)", () 
     await backend.invoke("settings_set_copy_last_hotkey", { hotkey: "ctrl+alt+l" });
     expect(errors()).toEqual([
       "learn_hotkey: alt+ctrl+space 已用作听写快捷键",
-      "learn_hotkey: ctrl+alt+e 已用作「编辑选中文本」的快捷键",
+      "learn_hotkey: ctrl+alt+e 已用作「语音编辑」的快捷键",
       "learn_hotkey: shift+ctrl+v 已用作「复制上一条结果」的快捷键",
       "hotkey: ctrl+alt+l 已用作「从选中文字学习」的快捷键",
       "edit_hotkey: ctrl+alt+l 已用作「从选中文字学习」的快捷键",

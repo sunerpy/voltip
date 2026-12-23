@@ -159,7 +159,7 @@ async fn edit_hotkey_is_validated_persisted_and_never_the_dictation_chord() {
     for (cmd, needle) in [
         (CoreCommand::SetEditHotkey(Some("Space+Alt+Ctrl".into())), "已用作听写快捷键"),
         (CoreCommand::SetEditHotkey(Some("E".into())), "至少需要一个修饰键"),
-        (CoreCommand::SetHotkey("Ctrl+Shift+Alt+E".into()), "已用作「编辑选中文本」的快捷键"),
+        (CoreCommand::SetHotkey("Ctrl+Shift+Alt+E".into()), "已用作「语音编辑」的快捷键"),
     ] {
         node.handle.send(cmd).await.unwrap();
         let message = wait(&mut node, |e| if let CoreEvent::Error(m) = e { Some(m.clone()) } else { None }).await;
@@ -351,7 +351,7 @@ async fn the_copy_last_hotkey_is_one_of_three_distinct_chords() {
 
     for (cmd, needle) in [
         (CoreCommand::SetCopyLastHotkey(Some("Space+Alt+Ctrl".into())), "已用作听写快捷键"),
-        (CoreCommand::SetCopyLastHotkey(Some("Ctrl+Alt+E".into())), "已用作「编辑选中文本」的快捷键"),
+        (CoreCommand::SetCopyLastHotkey(Some("Ctrl+Alt+E".into())), "已用作「语音编辑」的快捷键"),
         (CoreCommand::SetCopyLastHotkey(Some("V".into())), "至少需要一个修饰键"),
         (CoreCommand::SetHotkey("Ctrl+Shift+V".into()), "已用作「复制上一条结果」的快捷键"),
         (CoreCommand::SetEditHotkey(Some("Ctrl+Shift+V".into())), "已用作「复制上一条结果」的快捷键"),

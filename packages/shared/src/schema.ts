@@ -6,17 +6,17 @@ import type { EngineSettingsPatch } from "./engine-patch";
 import { LOCALE_SETTINGS } from "./i18n/catalog.generated";
 
 /** The built-in themes, in the order 设置 › 通用与外观 and the theme menu list them: the four pairs of a
- *  light theme and its dark one, 澄空 (the default since 0.1.1) and 夜空 first, then the two that
- *  stand alone. */
+ *  light theme and its dark one, 明亮 (a new install's) and 暗黑 first, then the two that stand
+ *  alone. */
 export const THEME_IDS = [
+  "light",
+  "dark",
   "glass",
   "glass_dark",
   "dawn",
   "dusk",
   "mint",
   "deepsea",
-  "light",
-  "dark",
   "warm",
   "graphite",
 ] as const;
@@ -25,7 +25,7 @@ export type ThemeId = z.infer<typeof themeIdSchema>;
 
 /** The pairs 跟随系统 can switch between, named after their light theme
  *  (`voltip_core::SystemThemePair`). */
-export const SYSTEM_THEME_PAIRS = ["glass", "dawn", "mint", "light"] as const;
+export const SYSTEM_THEME_PAIRS = ["light", "glass", "dawn", "mint"] as const;
 export const systemThemePairSchema = z.enum(SYSTEM_THEME_PAIRS);
 export type SystemThemePair = z.infer<typeof systemThemePairSchema>;
 
@@ -1111,7 +1111,7 @@ export const settingsSchema = z.object({
   schema: z.literal(1),
   theme: themeIdSchema,
   follow_system_theme: z.boolean(),
-  /** What 跟随系统 switches between; left out by the core while it is the default. */
+  /** What 跟随系统 switches between; left out by the core while it is 澄空 and 夜空. */
   system_theme_pair: systemThemePairSchema.default("glass"),
   relay_url: z.string().optional(),
   relay_enabled: z.boolean(),
@@ -1150,6 +1150,9 @@ export const settingsSchema = z.object({
    *  §39.4); absent = none. */
   translate_combo: soloComboSchema.nullable().optional(),
   ask_combo: soloComboSchema.nullable().optional(),
+  /** The translation and the question had keys before, so the core gives them none by itself again
+   *  (§39.5); it leaves this out while false. */
+  mode_keys_given: z.boolean().optional(),
   /** The languages a translation can be written in, in the user's order, and the one in use, one
    *  of them (docs/dictation.md §39.2); an older core reads as English and Chinese. */
   translate_targets: z.array(z.string()).default(defaultTranslateTargets),
@@ -4936,9 +4939,9 @@ export function idleSnapshot(): Snapshot {
 export function defaultSettings(): Settings {
   return {
     schema: 1,
-    theme: "glass",
+    theme: "light",
     follow_system_theme: false,
-    system_theme_pair: "glass",
+    system_theme_pair: "light",
     relay_enabled: true,
     hotkey: DEFAULT_HOTKEY,
     engines: defaultEngineSettings(),

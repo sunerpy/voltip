@@ -10,15 +10,16 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use tokio::sync::mpsc;
-use voltip_core::dictation::fakes::{FAKE_TRANSCRIPT, FakeAudio, FakeInjector, FakeRefiner, FakeTranscriber};
+use voltip_core::dictation::fakes::{FAKE_TRANSCRIPT, FakeAudio, FakeInjector, FakeRefiner, FakeTranscriber, history_entry};
 use voltip_core::dictation::{DictationPorts, Refiner, Transcriber};
-use voltip_core::history::Outcome;
+use voltip_core::history::{HistoryStore, Outcome};
 use voltip_core::ui::UiState;
 use voltip_core::usage::LEDGER_FILE_NAME;
 use voltip_core::vocabulary::Reply;
 use voltip_core::{
     Activation, AppCore, CoreCommand, CoreConfig, CoreEvent, CoreHandle, DictationPhase, DictationStatus, EdgeSource, FailureCode, HistoryEntry, HostKeys,
-    KeyHost, Language, ModeKeys, Modifier, ResolvedEngines, SETTINGS_FILE_NAME, Settings, SettingsStore, SoloCombo, SoloKey, SwitchRefusal, TakeKind, now_ms,
+    KeyHost, Language, ModeKeys, Modifier, ResolvedEngines, SETTINGS_FILE_NAME, Settings, SettingsStore, SoloCombo, SoloKey, SwitchRefusal, SystemThemePair,
+    TakeKind, ThemeId, now_ms,
 };
 use voltip_identity::MemorySecretStore;
 
@@ -32,7 +33,7 @@ const DICTATE: TakeKind = TakeKind::Dictation;
 const TRANSLATE: TakeKind = TakeKind::Translate;
 const ASK: TakeKind = TakeKind::Ask;
 
-const WINDOWS: HostKeys = HostKeys { host: KeyHost::Windows, solo_combos: true, altgr: false };
+const WINDOWS: HostKeys = HostKeys { host: KeyHost::Windows, solo_combos: true, altgr: false, ctrl_alt_types: false };
 
 struct Node {
     handle: CoreHandle,
@@ -215,6 +216,12 @@ impl Node {
     async fn settled(&mut self) {
         self.send(CoreCommand::RefreshDevices).await;
         self.wait(|e| matches!(e, CoreEvent::Devices(_)).then_some(())).await;
+    }
+
+    /// The core has ended, and let go of its files.
+    async fn stop(mut self) {
+        self.send(CoreCommand::Shutdown).await;
+        while tokio::time::timeout(STEP, self.events.recv()).await.expect("the core ends").is_some() {}
     }
 
     /// The newest entry of `kind`; it may come after the status that ended the take.
@@ -754,7 +761,7 @@ async fn no_two_functions_share_a_key() {
         })
     };
     let refused = node.answered(keys(Some("Ctrl+Alt+Y"), Some("Ctrl+Alt+E"))).await.unwrap_err();
-    assert!(refused.contains("ask_hotkey") && refused.contains("编辑选中文本"), "{refused}");
+    assert!(refused.contains("ask_hotkey") && refused.contains("语音编辑"), "{refused}");
     assert_eq!(node.ui.settings, before, "the translation's keys of the refused set are not kept either");
     node.answered(keys(Some("alt+ctrl+y"), Some("Ctrl+Alt+Q"))).await.unwrap();
     assert_eq!((node.ui.settings.translate_combo, node.ui.settings.translate_hotkey.as_deref()), (Some(SoloCombo::LeftShift), Some("Ctrl+Alt+Y")));
@@ -791,7 +798,7 @@ async fn new_install(host: Option<HostKeys>, language: Option<Language>) -> (Set
 async fn a_new_install_starts_with_the_keys_for_its_computer() {
     let combos = ModeKeys { translate_combo: Some(SoloCombo::RightShift), ask_combo: Some(SoloCombo::Space), ..ModeKeys::default() };
     let chords = ModeKeys { translate_hotkey: Some("Ctrl+Alt+Y".into()), ask_hotkey: Some("Ctrl+Alt+Q".into()), ..ModeKeys::default() };
-    let x11 = HostKeys { host: KeyHost::X11, solo_combos: false, altgr: false };
+    let x11 = HostKeys { host: KeyHost::X11, solo_combos: false, altgr: false, ctrl_alt_types: false };
     let table = [
         (WINDOWS, Some(SoloKey::RightAlt), combos.clone()),
         (HostKeys { altgr: true, ..WINDOWS }, Some(SoloKey::RightCtrl), combos.clone()),
@@ -806,7 +813,8 @@ async fn a_new_install_starts_with_the_keys_for_its_computer() {
         assert!(recommended, "{host:?}");
         assert_eq!((settings.hotkey.as_str(), settings.edit_hotkey.as_deref()), ("Ctrl+Alt+Space", Some("Ctrl+Alt+E")), "{host:?}");
         let rest = Settings { activation: Settings::default().activation, solo_key: None, ..settings.clone() };
-        let rest = Settings { translate_combo: None, ask_combo: None, translate_hotkey: None, ask_hotkey: None, ..rest };
+        assert_eq!(settings.mode_keys_given, ModeKeys::of(&settings) != ModeKeys::default(), "{host:?}");
+        let rest = Settings { translate_combo: None, ask_combo: None, translate_hotkey: None, ask_hotkey: None, mode_keys_given: false, ..rest };
         let engines = settings.engines.clone();
         assert_eq!(rest, Settings { engines, ..Settings::default() }, "{host:?}: nothing else");
     }
@@ -833,23 +841,78 @@ async fn a_new_install_translates_into_the_other_language() {
 /// Someone who dictated without ever changing a setting and then cleared the history has neither a
 /// settings file nor an entry. The usage record every recognition writes is what tells them from a
 /// new install, one that could not be read and was set aside too: the keys and the target languages
-/// stay what they were, and nothing is written for them.
+/// stay what they were, and the translation and the question are given a chord each, as in every
+/// install from before them (docs/dictation.md §39.5). Where the shell reports no keyboard nothing is
+/// written for them.
 #[tokio::test]
 async fn regression_a_cleared_history_keeps_the_keys_and_the_target_languages() {
     for record in [LEDGER_FILE_NAME.to_owned(), format!("{LEDGER_FILE_NAME}.corrupt-1")] {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join(&record), r#"{"days":{}}"#).unwrap();
+        let before = with_the_earlier_look(Settings::default());
+        for start in ["the first start", "the next one"] {
+            let node = Start { language: Some(Language::En), host: None, ..Start::default() }.over(dir.path()).await;
+            assert_eq!(node.ui.settings, before, "{record}, {start}, no keyboard");
+            node.stop().await;
+            assert!(!dir.path().join(SETTINGS_FILE_NAME).exists(), "{record}, {start}");
+        }
+        let kept = given(&before, chords(Some("Ctrl+Alt+Y"), Some("Ctrl+Alt+Q")));
         for start in ["the first start", "the next one"] {
             let node = Start { language: Some(Language::En), ..Start::default() }.over(dir.path()).await;
-            assert_eq!(node.ui.settings, Settings::default(), "{record}, {start}");
+            assert_eq!(node.ui.settings, kept, "{record}, {start}");
             assert!(!node.ui.recommended_keys, "{record}, {start}: they are offered, not put in force");
-            assert!(!dir.path().join(SETTINGS_FILE_NAME).exists(), "{record}, {start}");
+            node.stop().await;
         }
     }
 }
 
-/// Someone who used the app before keeps every key and language, whatever is recommended; asking
-/// for the recommended keys changes the keys alone, and the interface is told both ways.
+/// `settings` with the look every install had until its user chose another, from before 明亮 was a new
+/// install's.
+fn with_the_earlier_look(settings: Settings) -> Settings {
+    Settings { theme: ThemeId::Glass, system_theme_pair: SystemThemePair::Glass, ..settings }
+}
+
+/// The app writes its settings when the user changes one, so whoever never did has no file that
+/// names a theme. An update turned their 澄空 into 明亮 and, on a computer, saved it. What they had in
+/// the app says that it is no new install: they keep the look they know, also once a setting is saved.
+#[tokio::test]
+async fn regression_someone_who_never_changed_a_setting_keeps_the_look_they_know() {
+    for host in [Some(WINDOWS), Some(WAYLAND), None] {
+        let dir = tempfile::tempdir().unwrap();
+        HistoryStore::open(dir.path()).push(history_entry("以前的听写"), 100).unwrap();
+        let start = || Start { host, ..Start::default() };
+        let look = |settings: &Settings| (settings.theme, settings.follow_system_theme, settings.system_theme_pair);
+        let glass = (ThemeId::Glass, false, SystemThemePair::Glass);
+        for run in ["the first start", "the next one"] {
+            let node = start().over(dir.path()).await;
+            assert_eq!(look(&node.ui.settings), glass, "{host:?}, {run}");
+            node.stop().await;
+        }
+        let mut node = start().over(dir.path()).await;
+        node.answered(CoreCommand::SetCopyLastHotkey(Some("Ctrl+Alt+C".into()))).await.unwrap();
+        node.stop().await;
+        assert_eq!(look(&saved(dir.path())), glass, "{host:?}: with the setting they changed");
+    }
+}
+
+/// A new install keeps 明亮 once it has takes, on a phone as well, where nothing else is written at
+/// the first start.
+#[tokio::test]
+async fn a_new_install_keeps_its_look_once_it_was_used() {
+    for host in [Some(WINDOWS), None] {
+        let dir = tempfile::tempdir().unwrap();
+        for run in ["the first start", "with takes"] {
+            let node = Start { host, ..Start::default() }.over(dir.path()).await;
+            assert_eq!((node.ui.settings.theme, node.ui.settings.system_theme_pair), (ThemeId::Light, SystemThemePair::Light), "{host:?}, {run}");
+            node.stop().await;
+            HistoryStore::open(dir.path()).push(history_entry("第一次听写"), 100).unwrap();
+        }
+    }
+}
+
+/// Someone who used the app before keeps every key and language, whatever is recommended, and is
+/// given keys for the translation and the question alone; asking for the recommended keys changes
+/// the keys alone, and the interface is told both ways.
 #[tokio::test]
 async fn an_existing_install_keeps_its_keys_until_it_asks_for_the_recommended_ones() {
     let dir = tempfile::tempdir().unwrap();
@@ -860,7 +923,8 @@ async fn an_existing_install_keeps_its_keys_until_it_asks_for_the_recommended_on
     std::fs::write(dir.path().join(SETTINGS_FILE_NAME), file.to_string()).unwrap();
     let mut node = Start { language: Some(Language::En), ..Start::default() }.over(dir.path()).await;
     let before = node.ui.settings.clone();
-    assert_eq!(before, old, "every key as it was, and English first whatever the interface speaks");
+    let with_keys = given(&old, chords(Some("Ctrl+Alt+Y"), Some("Ctrl+Alt+Q")));
+    assert_eq!(before, with_keys, "every other key as it was, and English first whatever the interface speaks");
     assert!(!node.ui.recommended_keys);
 
     node.answered(CoreCommand::ApplyRecommendedKeys).await.unwrap();
@@ -868,7 +932,8 @@ async fn an_existing_install_keeps_its_keys_until_it_asks_for_the_recommended_on
     assert!(node.ui.recommended_keys);
     assert_eq!((after.activation, after.solo_key), (Activation::Toggle, Some(SoloKey::RightAlt)));
     assert_eq!((after.translate_combo, after.ask_combo), (Some(SoloCombo::RightShift), Some(SoloCombo::Space)));
-    let restored = Settings { activation: before.activation, solo_key: None, translate_combo: None, ask_combo: None, ..after };
+    assert_eq!((after.translate_hotkey.as_deref(), after.ask_hotkey.as_deref()), (None, None));
+    let restored = given(&Settings { activation: before.activation, solo_key: None, ..after }, ModeKeys::of(&before));
     assert_eq!(restored, before, "nothing but the keys");
     // The mode is in force at once: a press toggles.
     node.press(DICTATE).await;
@@ -884,4 +949,235 @@ async fn an_existing_install_keeps_its_keys_until_it_asks_for_the_recommended_on
 
     let mut node = Start { host: None, ..Start::default() }.existing(Activation::Hold).await;
     assert!(node.answered(CoreCommand::ApplyRecommendedKeys).await.is_err(), "no computer to recommend keys for");
+}
+
+// ---------------- the keys of an install from before these takes (§39.5) ----------------
+
+const X11: HostKeys = HostKeys { host: KeyHost::X11, solo_combos: false, altgr: false, ctrl_alt_types: false };
+const WAYLAND: HostKeys = HostKeys { host: KeyHost::Wayland, ..X11 };
+
+fn combos(translate: SoloCombo) -> ModeKeys {
+    ModeKeys { translate_combo: Some(translate), ask_combo: Some(SoloCombo::Space), ..ModeKeys::default() }
+}
+
+fn chords(translate: Option<&str>, ask: Option<&str>) -> ModeKeys {
+    ModeKeys { translate_hotkey: translate.map(str::to_owned), ask_hotkey: ask.map(str::to_owned), ..ModeKeys::default() }
+}
+
+/// The settings of someone who used the app before it could translate and answer, with `solo_key`
+/// as the main key and keys of their own for the other functions.
+fn before_these_takes(solo_key: Option<SoloKey>) -> Settings {
+    let old = existing(Activation::HoldOrToggle);
+    Settings { solo_key, translate_combo: None, ask_combo: None, learn_hotkey: Some("Ctrl+Alt+L".into()), edit_hotkey: Some("Ctrl+Alt+M".into()), ..old }
+}
+
+fn save(dir: &Path, settings: &Settings) {
+    SettingsStore::new(dir).save(settings).unwrap();
+}
+
+fn saved(dir: &Path) -> Settings {
+    SettingsStore::new(dir).load().unwrap()
+}
+
+/// `settings` with `keys` for the translation and the question, noted as given.
+fn given(settings: &Settings, keys: ModeKeys) -> Settings {
+    let ModeKeys { translate_combo, ask_combo, translate_hotkey, ask_hotkey } = keys;
+    Settings { translate_combo, ask_combo, translate_hotkey, ask_hotkey, mode_keys_given: true, ..settings.clone() }
+}
+
+/// One start of the app on `host` over `dir`: the settings it runs with, which are the saved ones.
+async fn started(host: impl Into<Option<HostKeys>>, dir: &Path) -> Settings {
+    let node = Start { host: host.into(), ..Start::default() }.over(dir).await;
+    let settings = node.ui.settings.clone();
+    node.stop().await;
+    assert_eq!(saved(dir), settings, "what the app runs with is saved");
+    settings
+}
+
+/// The user takes every key of the translation and the question away, on `host`.
+async fn cleared(host: HostKeys, dir: &Path) -> Settings {
+    let mut node = Start { host: Some(host), ..Start::default() }.over(dir).await;
+    node.answered(CoreCommand::SetModeKeys(ModeKeys::default())).await.unwrap();
+    let settings = node.ui.settings.clone();
+    node.stop().await;
+    assert_eq!(ModeKeys::of(&settings), ModeKeys::default());
+    settings
+}
+
+/// After an update the home page said 「未设置按键」 under 翻译 and 提问: the settings file, written
+/// before there were such takes, has no key for them, and only a new install was given any. The
+/// first start gives both the keys that go with the main key this user has, saves them at once and
+/// changes nothing else; no later start touches them, cleared ones included.
+#[tokio::test]
+async fn regression_an_update_gives_translation_and_question_their_keys_once() {
+    let macos = HostKeys { host: KeyHost::Macos, ..WINDOWS };
+    let both = || chords(Some("Ctrl+Alt+Y"), Some("Ctrl+Alt+Q"));
+    let table = [
+        (WINDOWS, Some(SoloKey::RightCtrl), combos(SoloCombo::RightShift)),
+        (WINDOWS, Some(SoloKey::MouseBack), combos(SoloCombo::RightShift)),
+        (macos, Some(SoloKey::Fn), combos(SoloCombo::RightShift)),
+        // A key cannot join itself.
+        (WINDOWS, Some(SoloKey::RightShift), combos(SoloCombo::LeftShift)),
+        // The second keys type nothing with AltGr.
+        (HostKeys { altgr: true, ..WINDOWS }, Some(SoloKey::RightCtrl), combos(SoloCombo::RightShift)),
+        (WINDOWS, None, both()),
+        (macos, None, both()),
+        (X11, Some(SoloKey::RightAlt), both()),
+        (X11, None, both()),
+        // AltGr is a modifier of its own to an X server: Ctrl+Alt+Q types nothing.
+        (HostKeys { altgr: true, ..X11 }, Some(SoloKey::RightCtrl), both()),
+        (HostKeys { altgr: true, ..X11 }, None, both()),
+    ];
+    for (host, solo_key, keys) in table {
+        let what = format!("{host:?} with {solo_key:?}");
+        let dir = tempfile::tempdir().unwrap();
+        let old = before_these_takes(solo_key);
+        save(dir.path(), &old);
+        for start in ["the first start", "the next one"] {
+            let settings = started(host, dir.path()).await;
+            assert_eq!(ModeKeys::of(&settings), keys, "{what}, {start}");
+            assert_eq!(settings, given(&old, keys.clone()), "{what}, {start}: nothing but these keys");
+        }
+        let without = cleared(host, dir.path()).await;
+        assert_eq!(started(host, dir.path()).await, without, "{what}: keys the user took away stay away");
+    }
+}
+
+/// Where no key could be used — a phone or the speech service, a Wayland session, a chord that one
+/// of the keyboard layouts types a character with — nothing is written, and nothing noted either: a later
+/// start under other circumstances still gives the keys.
+#[tokio::test]
+async fn keys_that_could_not_be_used_wait_for_a_start_where_they_can() {
+    let german = HostKeys { altgr: true, ctrl_alt_types: true, ..WINDOWS };
+    // The layout in front is an English one; the user also has a German one.
+    let two_layouts = HostKeys { ctrl_alt_types: true, ..WINDOWS };
+    let both = chords(Some("Ctrl+Alt+Y"), Some("Ctrl+Alt+Q"));
+    for (host, solo_key, later, keys) in [
+        (None, Some(SoloKey::RightAlt), WINDOWS, combos(SoloCombo::RightShift)),
+        (Some(WAYLAND), None, X11, both.clone()),
+        (Some(WAYLAND), Some(SoloKey::RightAlt), X11, both.clone()),
+        (Some(two_layouts), None, WINDOWS, both),
+        (Some(german), None, german, combos(SoloCombo::RightShift)),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let old = before_these_takes(solo_key);
+        save(dir.path(), &old);
+        let file = std::fs::read(dir.path().join(SETTINGS_FILE_NAME)).unwrap();
+        assert_eq!(started(host, dir.path()).await, old, "{host:?}");
+        assert_eq!(std::fs::read(dir.path().join(SETTINGS_FILE_NAME)).unwrap(), file, "{host:?}: nothing is written");
+        // The German layout stays; its user has chosen a main key since.
+        let old = if host == Some(later) { Settings { solo_key: Some(SoloKey::RightCtrl), ..old } } else { old };
+        save(dir.path(), &old);
+        assert_eq!(started(later, dir.path()).await, given(&old, keys), "{host:?}, then {later:?}");
+    }
+}
+
+/// A key the user chose for either take, whichever of the four it is, says that they know about
+/// them: nothing is added, and nothing comes back once they clear it.
+#[tokio::test]
+async fn a_key_of_the_users_own_is_left_alone() {
+    let own = [
+        ModeKeys { translate_combo: Some(SoloCombo::Comma), ..ModeKeys::default() },
+        ModeKeys { ask_combo: Some(SoloCombo::Slash), ..ModeKeys::default() },
+        chords(Some("Ctrl+Alt+T"), None),
+        chords(None, Some("Ctrl+Alt+A")),
+    ];
+    for keys in own {
+        let dir = tempfile::tempdir().unwrap();
+        let theirs = Settings { mode_keys_given: false, ..given(&before_these_takes(Some(SoloKey::RightAlt)), keys) };
+        save(dir.path(), &theirs);
+        assert_eq!(started(WINDOWS, dir.path()).await, theirs);
+        let without = cleared(WINDOWS, dir.path()).await;
+        assert_eq!(started(WINDOWS, dir.path()).await, without, "{theirs:?}");
+    }
+}
+
+/// A chord another function of the app has stays that function's; the other take gets its own. The
+/// one left out is not made up for later. With both taken nothing was given, and a later start
+/// that finds them free gives them.
+#[tokio::test]
+async fn a_chord_another_function_has_is_left_out() {
+    let dir = tempfile::tempdir().unwrap();
+    let old = Settings { edit_hotkey: Some("Ctrl+Alt+Y".into()), ..before_these_takes(None) };
+    save(dir.path(), &old);
+    let settings = started(WINDOWS, dir.path()).await;
+    assert_eq!(settings, given(&old, chords(None, Some("Ctrl+Alt+Q"))));
+    let freed = Settings { edit_hotkey: None, ..settings };
+    save(dir.path(), &freed);
+    assert_eq!(started(WINDOWS, dir.path()).await, freed);
+
+    let old = Settings { hotkey: "Ctrl+Alt+Q".into(), ..before_these_takes(None) };
+    save(dir.path(), &old);
+    assert_eq!(started(WINDOWS, dir.path()).await, given(&old, chords(Some("Ctrl+Alt+Y"), None)));
+
+    let old = Settings { hotkey: "Ctrl+Alt+Q".into(), home_hotkey: Some("Ctrl+Alt+Y".into()), ..before_these_takes(None) };
+    save(dir.path(), &old);
+    assert_eq!(started(WINDOWS, dir.path()).await, old);
+    let freed = before_these_takes(None);
+    save(dir.path(), &freed);
+    assert_eq!(started(WINDOWS, dir.path()).await, given(&freed, chords(Some("Ctrl+Alt+Y"), Some("Ctrl+Alt+Q"))));
+}
+
+/// A new install was given its keys, and so was whoever asked for the recommended ones: cleared,
+/// they do not come back at the next start. A new install in a Wayland session has none, and gets
+/// them in the first session that has a keyboard for them.
+#[tokio::test]
+async fn cleared_keys_of_a_new_install_do_not_come_back() {
+    let dir = tempfile::tempdir().unwrap();
+    assert_eq!(ModeKeys::of(&started(WINDOWS, dir.path()).await), combos(SoloCombo::RightShift));
+    let without = cleared(WINDOWS, dir.path()).await;
+    assert_eq!(started(WINDOWS, dir.path()).await, without);
+
+    let dir = tempfile::tempdir().unwrap();
+    save(dir.path(), &before_these_takes(Some(SoloKey::RightAlt)));
+    let mut node = Start { host: Some(WINDOWS), ..Start::default() }.over(dir.path()).await;
+    node.answered(CoreCommand::ApplyRecommendedKeys).await.unwrap();
+    node.stop().await;
+    let without = cleared(WINDOWS, dir.path()).await;
+    assert_eq!(started(WINDOWS, dir.path()).await, without);
+
+    let dir = tempfile::tempdir().unwrap();
+    let fresh = started(WAYLAND, dir.path()).await;
+    assert_eq!((ModeKeys::of(&fresh), fresh.mode_keys_given), (ModeKeys::default(), false));
+    let mut node = Start { host: Some(WAYLAND), ..Start::default() }.over(dir.path()).await;
+    node.answered(CoreCommand::ApplyRecommendedKeys).await.unwrap();
+    node.stop().await;
+    let settings = started(X11, dir.path()).await;
+    assert_eq!(settings, given(&fresh, chords(Some("Ctrl+Alt+Y"), Some("Ctrl+Alt+Q"))));
+}
+
+/// The settings file cannot be written at that start: the app starts all the same and has the keys
+/// for this run, the file is as it was, and the next start saves them.
+#[tokio::test]
+async fn keys_that_could_not_be_saved_do_not_stop_the_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let old = before_these_takes(Some(SoloKey::RightAlt));
+    save(dir.path(), &old);
+    // A directory where the file is written before it takes the settings' name.
+    let blocker = dir.path().join(format!("{SETTINGS_FILE_NAME}.tmp"));
+    std::fs::create_dir(&blocker).unwrap();
+    let node = Start::default().over(dir.path()).await;
+    let with_keys = given(&old, combos(SoloCombo::RightShift));
+    assert_eq!((&node.ui.settings, saved(dir.path())), (&with_keys, old));
+    node.stop().await;
+    std::fs::remove_dir(&blocker).unwrap();
+    assert_eq!(started(WINDOWS, dir.path()).await, with_keys);
+}
+
+/// A settings file put back from a copy is read like any other: one from before these takes gets
+/// their keys again, whatever was in its place, and one whose user had cleared them stays without.
+#[tokio::test]
+async fn a_settings_file_put_back_follows_the_same_rule() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(SETTINGS_FILE_NAME);
+    let old = before_these_takes(Some(SoloKey::RightAlt));
+    save(dir.path(), &old);
+    let copy = std::fs::read(&path).unwrap();
+    started(WINDOWS, dir.path()).await;
+    let without = cleared(WINDOWS, dir.path()).await;
+    let copy_without = std::fs::read(&path).unwrap();
+    std::fs::write(&path, copy).unwrap();
+    assert_eq!(started(WINDOWS, dir.path()).await, given(&old, combos(SoloCombo::RightShift)));
+    std::fs::write(&path, copy_without).unwrap();
+    assert_eq!(started(WINDOWS, dir.path()).await, without);
 }

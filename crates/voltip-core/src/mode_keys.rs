@@ -1,5 +1,6 @@
 //! The keys that start each kind of take (docs/dictation.md §13.1, §39.4, §39.5): the check that no
-//! two of them are the same, and the keys this app recommends on the computer it runs on.
+//! two of them are the same, the keys this app recommends on the computer it runs on, and the ones an
+//! install from before the translation and the question is given for them.
 
 use serde::{Deserialize, Serialize};
 
@@ -41,7 +42,7 @@ impl Chord {
     const fn name(self) -> &'static str {
         match self {
             Self::Dictation => "听写快捷键",
-            Self::Edit => "「编辑选中文本」的快捷键",
+            Self::Edit => "「语音编辑」的快捷键",
             Self::CopyLast => "「复制上一条结果」的快捷键",
             Self::Learn => "「从选中文字学习」的快捷键",
             Self::Home => "「家居」的快捷键",
@@ -101,6 +102,11 @@ impl ModeKeys {
             translate_hotkey: settings.translate_hotkey.clone(),
             ask_hotkey: settings.ask_hotkey.clone(),
         }
+    }
+
+    /// No key at all.
+    fn is_empty(&self) -> bool {
+        *self == Self::default()
     }
 
     /// `settings` with these keys: the two second keys differ, neither is the lone key itself, and
@@ -181,6 +187,10 @@ pub struct HostKeys {
     /// The keyboard layout types characters with the right Alt key (AltGr), so that key is no lone
     /// key.
     pub altgr: bool,
+    /// Ctrl+Alt with a letter types a character in a layout the user can switch to: AltGr is Ctrl
+    /// and Alt together to Windows. A chord of the two would take that character away in every
+    /// application.
+    pub ctrl_alt_types: bool,
 }
 
 /// The chord of the translation where no second key can join the lone key.
@@ -229,18 +239,52 @@ impl RecommendedKeys {
     }
 
     /// `settings` with these keys, every other setting as it was. A chord another function of the
-    /// app uses is refused, and nothing changes.
+    /// app uses is refused, and nothing changes. The translation and the question count as given
+    /// their keys ([`Settings::mode_keys_given`]) where there are any for them.
     pub(crate) fn put_into(&self, settings: &Settings) -> Result<Settings, CoreError> {
-        let next = Settings { activation: self.activation, solo_key: self.solo_key, ..settings.clone() };
+        let mode_keys_given = settings.mode_keys_given || !self.modes.is_empty();
+        let next = Settings { activation: self.activation, solo_key: self.solo_key, mode_keys_given, ..settings.clone() };
         self.modes.clone().put_into(&next)
     }
+}
+
+/// `settings` of an install from before the translation and the question, with keys for both
+/// (docs/dictation.md §39.5): the ones that go with the main key the user has, whatever is
+/// recommended for `host`. `None` where there is nothing to give: they had keys before
+/// ([`Settings::mode_keys_given`]), one of the four is set, or no key would work here.
+pub(crate) fn keys_for_existing(settings: &Settings, host: HostKeys) -> Option<Settings> {
+    let none_recommended = RecommendedKeys::for_host(host).modes.is_empty();
+    if settings.mode_keys_given || !ModeKeys::of(settings).is_empty() || none_recommended {
+        return None;
+    }
+    let keys = match settings.solo_key {
+        Some(solo_key) if host.solo_combos => {
+            // A key cannot join itself.
+            let translate = if solo_key == SoloKey::RightShift { SoloCombo::LeftShift } else { SoloCombo::RightShift };
+            ModeKeys { translate_combo: Some(translate), ask_combo: Some(SoloCombo::Space), ..ModeKeys::default() }
+        }
+        // Ctrl+Alt+Q is the @ of a German keyboard.
+        _ if host.ctrl_alt_types => ModeKeys::default(),
+        _ => {
+            let free = |owner: Chord, chord: &str| checked_chord(settings, owner, chord).ok();
+            ModeKeys {
+                translate_hotkey: free(Chord::Translate, RECOMMENDED_TRANSLATE_HOTKEY),
+                ask_hotkey: free(Chord::Ask, RECOMMENDED_ASK_HOTKEY),
+                ..ModeKeys::default()
+            }
+        }
+    };
+    if keys.is_empty() {
+        return None;
+    }
+    keys.put_into(&Settings { mode_keys_given: true, ..settings.clone() }).ok()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    const WINDOWS: HostKeys = HostKeys { host: KeyHost::Windows, solo_combos: true, altgr: false };
+    const WINDOWS: HostKeys = HostKeys { host: KeyHost::Windows, solo_combos: true, altgr: false, ctrl_alt_types: false };
 
     fn modes(translate: Option<SoloCombo>, ask: Option<SoloCombo>, translate_hotkey: Option<&str>, ask_hotkey: Option<&str>) -> ModeKeys {
         ModeKeys {
@@ -259,9 +303,9 @@ mod tests {
             (WINDOWS, Some(SoloKey::RightAlt), combos.clone()),
             (HostKeys { altgr: true, ..WINDOWS }, Some(SoloKey::RightCtrl), combos.clone()),
             (HostKeys { host: KeyHost::Macos, ..WINDOWS }, Some(SoloKey::RightAlt), combos),
-            (HostKeys { host: KeyHost::X11, solo_combos: false, altgr: false }, Some(SoloKey::RightAlt), chords.clone()),
-            (HostKeys { host: KeyHost::X11, solo_combos: false, altgr: true }, Some(SoloKey::RightCtrl), chords),
-            (HostKeys { host: KeyHost::Wayland, solo_combos: false, altgr: false }, None, ModeKeys::default()),
+            (HostKeys { host: KeyHost::X11, solo_combos: false, altgr: false, ctrl_alt_types: false }, Some(SoloKey::RightAlt), chords.clone()),
+            (HostKeys { host: KeyHost::X11, solo_combos: false, altgr: true, ctrl_alt_types: false }, Some(SoloKey::RightCtrl), chords),
+            (HostKeys { host: KeyHost::Wayland, solo_combos: false, altgr: false, ctrl_alt_types: false }, None, ModeKeys::default()),
         ];
         for (host, solo_key, modes) in table {
             let keys = RecommendedKeys::for_host(host);
@@ -269,7 +313,8 @@ mod tests {
             assert!(!keys.in_force(&Settings::default()), "{host:?}: an older install keeps what it has");
             let set = keys.put_into(&Settings::default()).unwrap();
             assert!(keys.in_force(&set), "{host:?}");
-            let untouched = Settings { activation: Activation::Hold, solo_key: None, ..ModeKeys::default().put_into(&set).unwrap() };
+            assert_eq!(set.mode_keys_given, keys.modes != ModeKeys::default(), "{host:?}: given where there are any");
+            let untouched = Settings { activation: Activation::Hold, solo_key: None, mode_keys_given: false, ..ModeKeys::default().put_into(&set).unwrap() };
             assert_eq!(untouched, Settings::default(), "{host:?}: nothing but the keys changed, both chords of a new install among what stayed");
         }
     }
@@ -282,7 +327,7 @@ mod tests {
         assert_eq!(refused(modes(Some(SoloCombo::RightCtrl), None, None, None)), "ask_combo: 「翻译」的第二键与主键相同");
         assert_eq!(refused(modes(None, Some(SoloCombo::RightCtrl), None, None)), "ask_combo: 「提问」的第二键与主键相同");
         assert_eq!(refused(modes(None, None, Some("alt+ctrl+space"), None)), "translate_hotkey: Ctrl+Alt+Space 已用作听写快捷键");
-        assert_eq!(refused(modes(None, None, None, Some("Ctrl+Alt+E"))), "ask_hotkey: Ctrl+Alt+E 已用作「编辑选中文本」的快捷键");
+        assert_eq!(refused(modes(None, None, None, Some("Ctrl+Alt+E"))), "ask_hotkey: Ctrl+Alt+E 已用作「语音编辑」的快捷键");
         assert_eq!(refused(modes(None, None, Some("Ctrl+Alt+L"), None)), "translate_hotkey: Ctrl+Alt+L 已用作「从选中文字学习」的快捷键");
         assert_eq!(refused(modes(None, None, Some("Ctrl+Alt+Y"), Some("alt+ctrl+y"))), "translate_hotkey: Ctrl+Alt+Y 已用作「提问」的快捷键");
         assert!(refused(modes(None, None, Some("Y"), None)).contains("修饰键"));

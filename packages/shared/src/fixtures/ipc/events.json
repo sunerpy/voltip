@@ -4,8 +4,9 @@
     "identity": null,
     "settings": {
       "schema": 1,
-      "theme": "glass",
+      "theme": "light",
       "follow_system_theme": false,
+      "system_theme_pair": "light",
       "relay_enabled": true,
       "hotkey": "Ctrl+Alt+Space",
       "engines": {
@@ -9006,6 +9007,7 @@
     "solo_key": "right_ctrl",
     "translate_combo": "right_shift",
     "ask_combo": "space",
+    "mode_keys_given": true,
     "translate_targets": ["en", "zh", "ja"],
     "translate_target": "ja",
     "pairing_always_on": true,

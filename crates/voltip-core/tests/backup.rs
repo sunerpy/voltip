@@ -18,8 +18,8 @@ use voltip_core::scenes::SceneStore;
 use voltip_core::vocabulary::{DictionaryStore, RuleStore};
 use voltip_core::{
     AppCore, CoreCommand, CoreConfig, CoreEvent, CoreHandle, CustomPreset, DictionaryDraft, DictionaryEntry, EntrySource, HistoryEntry, HistorySettings,
-    HistoryStore, ImportMode, PresetDraft, RefineReminder, ReplacementRule, RuleDraft, RuleKind, Scene, SceneDraft, SceneMatch, SceneOverrides, Settings,
-    SettingsStore,
+    HistoryStore, HostKeys, ImportMode, KeyHost, ModeKeys, PresetDraft, RefineReminder, ReplacementRule, RuleDraft, RuleKind, Scene, SceneDraft, SceneMatch,
+    SceneOverrides, Settings, SettingsStore, SoloCombo, SoloKey,
 };
 use voltip_identity::MemorySecretStore;
 use voltip_protocol::Platform;
@@ -39,8 +39,14 @@ fn start(dir: &std::path::Path, keep: u32) -> Node {
 fn start_with(dir: &std::path::Path, settings: Settings) -> Node {
     let settings = Settings { relay_enabled: false, engines: voltip_core::dictation::fakes::fake_engines(), ..settings };
     SettingsStore::new(dir).save(&settings).unwrap();
+    start_over(dir, None)
+}
+
+/// A core over what `dir` holds, on a computer with the keyboard `host_keys`.
+fn start_over(dir: &std::path::Path, host_keys: Option<HostKeys>) -> Node {
     let mut cfg = CoreConfig::new(dir.to_path_buf());
     cfg.default_device_name = "Backup Test".into();
+    cfg.host_keys = host_keys;
     let (handle, events) = AppCore::start(cfg, Arc::new(MemorySecretStore::new())).unwrap();
     Node { handle, events }
 }
@@ -460,5 +466,48 @@ async fn a_backup_neither_carries_nor_changes_the_setup_guide_or_the_reminder_of
         assert_eq!(auto_backups(new.path()).len(), 2);
         stop(node).await;
         assert_eq!(here(new.path()), state, "and after the core stopped");
+    }
+}
+
+/// The keys of the translation and the question, and that they were given (docs/dictation.md §39.5),
+/// are settings: a backup says nothing of either, so restoring one takes no key away and brings back
+/// none that the user cleared, then or at the next start.
+#[tokio::test]
+async fn a_backup_neither_carries_nor_changes_the_keys_of_translation_and_question() {
+    let windows = Some(HostKeys { host: KeyHost::Windows, solo_combos: true, altgr: false, ctrl_alt_types: false });
+    let here = |dir: &std::path::Path| SettingsStore::new(dir).load().unwrap();
+    let old = tempfile::tempdir().unwrap();
+    let file = old.path().join("b.voltip-backup");
+    // The computer the backup comes from has keys of its own.
+    let theirs = Settings { translate_combo: Some(SoloCombo::Comma), ask_hotkey: Some("Ctrl+Alt+T".into()), mode_keys_given: true, ..Settings::default() };
+    SettingsStore::new(old.path()).save(&theirs).unwrap();
+    old_computer(old.path(), &file);
+    let said = std::fs::read_to_string(&file).unwrap();
+    for name in ["translate_combo", "ask_combo", "translate_hotkey", "ask_hotkey", "mode_keys_given"] {
+        assert!(said.contains("\"dictionary\":[") && !said.contains(name), "{name}: {said}");
+    }
+    let backup = Arc::new(backup::read(&file).unwrap());
+
+    for clear in [false, true] {
+        let new = tempfile::tempdir().unwrap();
+        let engines = voltip_core::dictation::fakes::fake_engines();
+        let settings = Settings { relay_enabled: false, engines, solo_key: Some(SoloKey::RightAlt), ..Settings::default() };
+        SettingsStore::new(new.path()).save(&settings).unwrap();
+        let mut node = start_over(new.path(), windows);
+        let given = ModeKeys { translate_combo: Some(SoloCombo::RightShift), ask_combo: Some(SoloCombo::Space), ..ModeKeys::default() };
+        assert_eq!(ModeKeys::of(&here(new.path())), given);
+        if clear {
+            node.handle.send(CoreCommand::SetModeKeys(ModeKeys::default())).await.unwrap();
+            wait(&mut node, |e| matches!(e, CoreEvent::Settings(_)).then_some(())).await;
+            assert_eq!(ModeKeys::of(&here(new.path())), ModeKeys::default());
+        }
+        let before = here(new.path());
+        for mode in [ImportMode::Merge, ImportMode::Replace] {
+            import(&mut node, &backup, BackupParts::ALL, mode).await;
+            assert_eq!(here(new.path()), before, "{mode:?}");
+        }
+        stop(node).await;
+        stop(start_over(new.path(), windows)).await;
+        assert_eq!(here(new.path()), before, "and after the next start");
     }
 }

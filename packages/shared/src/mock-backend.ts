@@ -1236,7 +1236,7 @@ export const MOCK_RECOMMENDED_KEYS = {
  *  what the error names it. */
 const CHORDS = [
   ["hotkey", "听写快捷键"],
-  ["edit_hotkey", "「编辑选中文本」的快捷键"],
+  ["edit_hotkey", "「语音编辑」的快捷键"],
   ["copy_last_hotkey", "「复制上一条结果」的快捷键"],
   ["learn_hotkey", "「从选中文字学习」的快捷键"],
   ["home_hotkey", "「家居」的快捷键"],

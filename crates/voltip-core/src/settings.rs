@@ -97,17 +97,17 @@ fn default_translate_target() -> String {
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ThemeId {
-    /// 明亮 · 白瓷.
+    /// 明亮: flat white and ink. A new install's theme; a stored theme is kept, there is no
+    /// migration.
+    #[default]
     Light,
-    /// 暗黑 · 夜灯.
+    /// 暗黑: its dark twin, flat charcoal.
     Dark,
     /// 暖纸 · 手稿.
     Warm,
     /// 石墨 · 仪表.
     Graphite,
-    /// 澄空 · 玻璃: light glass over an aurora canvas (default for new installs from 0.1.1; a
-    /// stored theme is kept, there is no migration).
-    #[default]
+    /// 澄空 · 玻璃: light glass over an aurora canvas.
     Glass,
     /// 夜空 · 玻璃: the dark glass twin of 澄空.
     GlassDark,
@@ -122,9 +122,9 @@ pub enum ThemeId {
 }
 
 impl ThemeId {
-    /// Every theme.
+    /// Every theme, in the order the interface lists them.
     pub const ALL: [Self; 10] =
-        [Self::Glass, Self::GlassDark, Self::Dawn, Self::Dusk, Self::Mint, Self::Deepsea, Self::Light, Self::Dark, Self::Warm, Self::Graphite];
+        [Self::Light, Self::Dark, Self::Glass, Self::GlassDark, Self::Dawn, Self::Dusk, Self::Mint, Self::Deepsea, Self::Warm, Self::Graphite];
 
     /// The theme a build that knows only the first six shows in this one's place: the glass theme
     /// of the same brightness for the four added later, the theme itself otherwise. What a paired
@@ -142,24 +142,29 @@ impl ThemeId {
 
 /// The two themes following the system switches between (`Settings.system_theme_pair`), named
 /// after the light one.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SystemThemePair {
     /// 澄空 and 夜空.
-    #[default]
     Glass,
     /// 晨曦 and 暮霞.
     Dawn,
     /// 青岚 and 深海.
     Mint,
-    /// 明亮 and 暗黑.
+    /// 明亮 and 暗黑, a new install's.
     Light,
 }
 
 impl SystemThemePair {
-    /// 澄空 and 夜空: not written to the settings.
-    pub fn is_default(&self) -> bool {
-        *self == Self::default()
+    /// What settings that name no pair mean: files written before there was a choice followed the
+    /// system between 澄空 and 夜空.
+    pub const fn unnamed() -> Self {
+        Self::Glass
+    }
+
+    /// Whether the settings leave the pair out ([`Self::unnamed`]).
+    pub fn is_unnamed(&self) -> bool {
+        *self == Self::unnamed()
     }
 
     /// The pair's theme for a light or a dark system.
@@ -177,11 +182,11 @@ impl SystemThemePair {
     }
 }
 
-/// `Settings.system_theme_pair` from a settings file: a pair this build does not know is the
-/// default one.
+/// `Settings.system_theme_pair` from a settings file: a pair this build does not know reads as
+/// none named.
 fn lenient_theme_pair<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<SystemThemePair, D::Error> {
     let value = <serde_json::Value as serde::Deserialize>::deserialize(deserializer)?;
-    Ok(serde_json::from_value(value).unwrap_or_default())
+    Ok(serde_json::from_value(value).unwrap_or(SystemThemePair::unnamed()))
 }
 
 /// How far the user has been told that the built-in clean-up closes
@@ -368,7 +373,7 @@ pub struct Settings {
     pub follow_system_theme: bool,
     /// The themes following the system switches between; not written while it is 澄空 and 夜空, which
     /// is what files written before it mean.
-    #[serde(default, skip_serializing_if = "SystemThemePair::is_default", deserialize_with = "lenient_theme_pair")]
+    #[serde(default = "SystemThemePair::unnamed", skip_serializing_if = "SystemThemePair::is_unnamed", deserialize_with = "lenient_theme_pair")]
     pub system_theme_pair: SystemThemePair,
     /// Explicit relay override; `None` = build default (or no relay in release builds).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -442,6 +447,11 @@ pub struct Settings {
     /// The second key that makes it a question, likewise.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "lenient_combo")]
     pub ask_combo: Option<SoloCombo>,
+    /// The translation and the question had keys on this computer before, given by the app or
+    /// chosen by the user (docs/dictation.md §39.5): the app gives them none by itself again, so
+    /// that keys the user took away stay away. Off, and not written, until then.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mode_keys_given: bool,
     /// The languages a translation can be written in (docs/dictation.md §39.2), in the user's
     /// order: one to eight language codes, none twice. Files written before it, and what is no
     /// language in an edited one: English and Chinese.
@@ -756,9 +766,9 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             schema: SETTINGS_SCHEMA,
-            theme: ThemeId::Glass,
+            theme: ThemeId::default(),
             follow_system_theme: false,
-            system_theme_pair: SystemThemePair::default(),
+            system_theme_pair: SystemThemePair::Light,
             relay_url: None,
             relay_enabled: true,
             hotkey: default_hotkey(),
@@ -778,6 +788,7 @@ impl Default for Settings {
             solo_key: None,
             translate_combo: None,
             ask_combo: None,
+            mode_keys_given: false,
             translate_targets: default_translate_targets(),
             translate_target: default_translate_target(),
             pairing_always_on: false,
@@ -979,16 +990,23 @@ mod tests {
         assert!(format!("{store:?}").contains("settings.json"));
     }
 
-    /// 0.1.1 (user decision 2026-10-11): a new install starts on 澄空; a file that names a theme
-    /// keeps it (there is no migration), the old default 明亮 included.
+    /// docs/frontend.md §1: a new install starts on 明亮, and following the system switches it between
+    /// 明亮 and 暗黑; a file that names a theme keeps it (there is no migration), the earlier default
+    /// 澄空 included.
     #[test]
-    fn new_installs_start_on_glass_and_a_stored_theme_is_kept() {
-        assert_eq!(Settings::default().theme, ThemeId::Glass);
-        assert_eq!(ThemeId::default(), ThemeId::Glass);
+    fn new_installs_start_on_light_and_a_stored_theme_is_kept() {
+        let fresh = Settings::default();
+        assert_eq!((fresh.theme, fresh.follow_system_theme, fresh.system_theme_pair), (ThemeId::Light, false, SystemThemePair::Light));
+        assert_eq!(ThemeId::default(), ThemeId::Light);
         assert_eq!(serde_json::to_string(&ThemeId::Glass).unwrap(), r#""glass""#);
         assert_eq!(serde_json::to_string(&ThemeId::GlassDark).unwrap(), r#""glass_dark""#);
         let dir = tempfile::tempdir().unwrap();
         let store = SettingsStore::new(dir.path());
+        store.save(&fresh).unwrap();
+        assert_eq!(store.load().unwrap(), fresh, "the pair of a new install is written, so it reads back as itself");
+        std::fs::write(dir.path().join(SETTINGS_FILE_NAME), br#"{"schema":1,"theme":"glass","follow_system_theme":true,"relay_enabled":true}"#).unwrap();
+        let glass = store.load().unwrap();
+        assert_eq!((glass.theme, glass.follow_system_theme, glass.system_theme_pair), (ThemeId::Glass, true, SystemThemePair::Glass));
         std::fs::write(dir.path().join(SETTINGS_FILE_NAME), br#"{"schema":1,"theme":"light","follow_system_theme":false,"relay_enabled":true}"#).unwrap();
         assert_eq!(store.load().unwrap().theme, ThemeId::Light);
         std::fs::write(dir.path().join(SETTINGS_FILE_NAME), br#"{"schema":1,"theme":"glass_dark","follow_system_theme":true,"relay_enabled":true}"#).unwrap();
@@ -1001,7 +1019,7 @@ mod tests {
     #[test]
     fn every_theme_keeps_its_wire_name_and_has_one_an_older_build_knows() {
         let names: Vec<String> = ThemeId::ALL.iter().map(|theme| serde_json::to_value(theme).unwrap().as_str().unwrap().to_owned()).collect();
-        assert_eq!(names, ["glass", "glass_dark", "dawn", "dusk", "mint", "deepsea", "light", "dark", "warm", "graphite"]);
+        assert_eq!(names, ["light", "dark", "glass", "glass_dark", "dawn", "dusk", "mint", "deepsea", "warm", "graphite"]);
         for theme in ThemeId::ALL {
             let legacy = theme.legacy();
             assert_eq!(legacy.legacy(), legacy, "{theme:?}: the stand-in is one every build knows");
@@ -1017,7 +1035,7 @@ mod tests {
     /// it did; that pair is not written, another one is, and one this build does not know falls back
     /// to it without losing the rest of the file.
     #[test]
-    fn the_system_theme_pair_is_the_glass_one_until_another_is_chosen() {
+    fn a_file_without_a_system_theme_pair_means_the_glass_one() {
         let dir = tempfile::tempdir().unwrap();
         let (store, path) = (SettingsStore::new(dir.path()), dir.path().join(SETTINGS_FILE_NAME));
         std::fs::write(&path, br#"{"schema":1,"theme":"warm","follow_system_theme":true,"relay_enabled":true}"#).unwrap();
@@ -1032,8 +1050,8 @@ mod tests {
         std::fs::write(&path, br#"{"schema":1,"theme":"dark","follow_system_theme":true,"relay_enabled":false,"system_theme_pair":"aurora"}"#).unwrap();
         let (read, quarantined) = store.load_or_quarantine().unwrap();
         assert_eq!((read.theme, read.relay_enabled, read.system_theme_pair, quarantined), (ThemeId::Dark, false, SystemThemePair::Glass, None));
-        let pairs = [SystemThemePair::Glass, SystemThemePair::Dawn, SystemThemePair::Mint, SystemThemePair::Light];
-        assert_eq!(pairs.map(|pair| serde_json::to_string(&pair).unwrap()), [r#""glass""#, r#""dawn""#, r#""mint""#, r#""light""#]);
+        let pairs = [SystemThemePair::Light, SystemThemePair::Glass, SystemThemePair::Dawn, SystemThemePair::Mint];
+        assert_eq!(pairs.map(|pair| serde_json::to_string(&pair).unwrap()), [r#""light""#, r#""glass""#, r#""dawn""#, r#""mint""#]);
         let themes: Vec<ThemeId> = pairs.into_iter().flat_map(|pair| [pair.theme(false), pair.theme(true)]).collect();
         assert_eq!(themes, ThemeId::ALL[..8], "every pair's light and dark theme, in the order the interface lists them");
     }
@@ -1546,10 +1564,12 @@ mod tests {
 
     /// docs/dictation.md §39: a file written before translation and question reads every setting it
     /// holds as it was, with no second key, no chord for either and the default target languages;
-    /// the interface's look is the default. None of the unset ones is written.
+    /// the interface's look is the default, and neither take is noted as given a key. None of the
+    /// unset ones is written.
     #[test]
     fn regression_a_file_from_before_translation_reads_unchanged_field_by_field() {
-        const NEW: [&str; 7] = ["translate_combo", "ask_combo", "translate_hotkey", "ask_hotkey", "translate_targets", "translate_target", "overlay_style"];
+        const NEW: [&str; 8] =
+            ["translate_combo", "ask_combo", "translate_hotkey", "ask_hotkey", "mode_keys_given", "translate_targets", "translate_target", "overlay_style"];
         let dir = tempfile::tempdir().unwrap();
         let (store, path) = (SettingsStore::new(dir.path()), dir.path().join(SETTINGS_FILE_NAME));
         let old = Settings {

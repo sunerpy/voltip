@@ -171,10 +171,11 @@ async fn a_new_install_starts_with_the_clean_up_off_and_saves_that_at_once() {
     assert!(!node.settings.engines.refine_enabled && source.path().join(SETTINGS_FILE_NAME).is_file());
     node.stop().await;
 
-    // A build that carries the clean-up starts with it on, and writes nothing.
+    // A build that carries the clean-up starts with it on: the defaults, saved as well.
     let own = tempfile::tempdir().unwrap();
     let node = Node::start(own.path(), BOTH).await;
-    assert!(node.settings.engines.refine_enabled && !own.path().join(SETTINGS_FILE_NAME).exists());
+    assert!(node.settings.engines.refine_enabled);
+    assert_eq!(SettingsStore::new(own.path()).load().unwrap(), Settings::default());
     assert_eq!(node.notice, None);
     node.stop().await;
 }
@@ -238,7 +239,9 @@ async fn regression_a_cleared_history_does_not_make_a_new_install() {
     };
     tokio::time::timeout(STEP, recorded).await.expect("the use is recorded");
     node.stop().await;
-    assert!(usage.is_file() && !dir.path().join(SETTINGS_FILE_NAME).exists());
+    // The app of that user saved no settings until one was changed.
+    std::fs::remove_file(dir.path().join(SETTINGS_FILE_NAME)).unwrap();
+    assert!(usage.is_file());
 
     let kept_on = |node: &Node, start: &str| {
         assert!(node.settings.engines.refine_enabled, "{start}");

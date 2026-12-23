@@ -2171,6 +2171,8 @@ Rust：`scenes` 单测（校验与规范形式、上限、应用 id 规范化、
 
 **目标**：在任意应用里选中一段文字，按住第二个热键说一条修改指令（「改得更正式」「翻译成英文」「缩短一半」），松开后选区被 LLM 改写的结果替换。听写的全部原生能力复用：录音、识别、字形统一（§17）、词典纠正（§16）、润色服务（同一个 `Refiner` 端口，不是第二个客户端）、剪贴板 + 粘贴注入（§14.2–§14.3）。按下热键时就取选区，提示词把选中的文字和语音指令分成两块，并注明选中的文字是内容、不是指令；没有选区时拒绝。复制选区前先松开用户还按着的修饰键。
 
+**与提问的关系**：提问（§39.3）也读取选中的文字，由用户说的话决定回答还是修改；语音编辑必须有选区，只修改、不回答，有自己的组合键。界面把它归在提问里：用提问的绿色，在首页「提问」卡片的第二行，设置里与提问的按键在同一节（§39.4）。名称、图标、`TakeKind::Edit`、设置字段和命令行参数都是它自己的。
+
 ### 19.1 触发与设置
 
 - `Settings.edit_hotkey: Option<String>`（显示形式，`voltip_core::Hotkey` 校验），`#[serde(default)]` = `Some("Ctrl+Alt+E")`（`DEFAULT_EDIT_HOTKEY`）；**总是序列化**，`null` = 关闭（旧 `settings.json` 缺省读作默认值，关闭后 `null` 持久化，不会被默认值顶回来）。关闭只是不注册全局组合键：`voltip --edit-toggle`（例如 Wayland 合成器快捷键）照常可用。与 `Settings.hotkey` 的规范形式相同的组合键被拒绝（两个方向：`SetEditHotkey` 与 `SetHotkey` 都检查）。注意：Windows 上 AltGr = Ctrl+Alt，德语 / 法语等布局的 AltGr+E 是「€」，注册 Ctrl+Alt+E 会吞掉这个字符——这类布局请换一个组合键或关闭。
@@ -2284,7 +2286,7 @@ Rust：`scenes` 单测（校验与规范形式、上限、应用 id 规范化、
 
 ### 19.8 前端
 
-设置 › 说话：听写组合键下方一行「编辑选中文本」录制器（复用 `useChordRecorder`，写 `settings_set_edit_hotkey`，可关闭）+ 一句说明 + 注册状态（`edit_registered` / `edit_error`）；润色未配置时注明「需要 AI 服务：请在「AI 与模型」的「润色与问答模型」页添加并设为当前」。胶囊：`kind = edit` 时状态 tag 为「编辑」，有实时预览时字幕是指令；处理中 `refining` 显示「改写中…」，完成显示「已替换 N 字」；五个新失败码本地化。历史页：编辑条目带「编辑」徽标，行文为「指令 → 结果」，详情里原选区可展开。`MockBackend`：`setSelection(text | null)` 模拟前台选区，`hotkey_edge { purpose: "edit" }` 按同一语义走 listening → transcribing → refining → inserting → done 并写一条 `kind: edit` 的历史；无选区 / 润色密钥缺失 / 过长 / 前台是终端（假探针 `foregroundApp` 的 id 属于身份平台的终端表，`isTerminalApp`，与 Rust 同一份表）按 19.4 失败。中英字典同步。
+设置 › 说话 › 按键的「翻译、提问与编辑」一节，提问的两行之后是「语音编辑快捷键」录制器（复用 `useChordRecorder`，写 `settings_set_edit_hotkey`，可关闭）+ 一句说明 + 注册状态（`edit_registered` / `edit_error`）；首页「提问」卡片的第二行显示这个组合键，点击转到这一行，关闭时写「未设置」；语音编辑进行时亮起的是「提问」卡片；润色未配置时注明「需要 AI 服务：请在「AI 与模型」的「润色与问答模型」页添加并设为当前」。胶囊：`kind = edit` 时状态 tag 为「编辑」，有实时预览时字幕是指令；处理中 `refining` 显示「改写中…」，完成显示「已替换 N 字」；五个新失败码本地化。历史页：编辑条目带「编辑」徽标，行文为「指令 → 结果」，详情里原选区可展开。`MockBackend`：`setSelection(text | null)` 模拟前台选区，`hotkey_edge { purpose: "edit" }` 按同一语义走 listening → transcribing → refining → inserting → done 并写一条 `kind: edit` 的历史；无选区 / 润色密钥缺失 / 过长 / 前台是终端（假探针 `foregroundApp` 的 id 属于身份平台的终端表，`isTerminalApp`，与 Rust 同一份表）按 19.4 失败。中英字典同步。
 
 ### 19.9 门禁
 
@@ -4403,7 +4405,7 @@ Word 里写入确认读到的光标前文字与粘贴的文字对不上，结论
 
 **注册**（`apps/desktop/src-tauri/src/hotkey.rs`）：翻译和提问的组合键排在听写、语音编辑、复制上一条结果、从选中文字学习之后，家居之前；与前面任何一个相同就不注册，原因写进 `*_error`。`combos_error` 说明第二键为什么没有生效：会话不支持、没有设置主键，或主键没有生效。录音中的取消键（§13）也包括这两个组合键的修饰键。
 
-**设置页**：设置 › 说话 › 按键的「翻译与提问」一节：两者的第二键和快捷键、翻译目标语言（§39.2）、「使用推荐按键」（§39.5）。没有可用的 AI 服务时，这一节写明需要配置。「本机的快捷键支持」列出 `translate_toggle_command` 与 `ask_toggle_command`，供纯 Wayland 的合成器绑定。
+**设置页**：设置 › 说话 › 按键的「翻译、提问与编辑」一节：翻译和提问的第二键和快捷键、翻译目标语言（§39.2）、语音编辑的快捷键（§19，紧跟在提问的两行之后）、「使用推荐按键」（§39.5，不改语音编辑的）。没有可用的 AI 服务时，这一节写明需要配置。「本机的快捷键支持」列出 `translate_toggle_command` 与 `ask_toggle_command`，供纯 Wayland 的合成器绑定。
 
 ### 39.5 推荐按键与新安装的默认值
 
@@ -4419,9 +4421,23 @@ Word 里写入确认读到的光标前文字与粘贴的文字对不上，结论
 | 纯 Wayland | 没有 | 没有 | 没有 |
 
 - **新安装**从这组按键开始，并立即写进文件，第二次启动不会再算新安装。没有 `settings.json`、没有历史记录、也没有用量记录（`usage.json`，每次识别都写，清空历史不清它）才算新安装，与 AI 润色开关的判断是同一处；从没改过设置又清空过历史的人仍是已有的安装。听写和语音编辑的组合键仍是默认值。
-- **已有的设置**不变，包括从来没有选过激活方式的（仍是 `hold`）。`UiState.recommended_keys` 为假时界面可以提供「使用推荐按键」。
+- 新安装的设置即使全是默认值也写进文件（手机、`voltip-server` 同样）。没有 `settings.json` 却用过的，是早于这条规则的安装，从没改过设置：主题仍是它一直用的澄空，跟随系统的一对仍是澄空与夜空，不换成现在的默认主题；它不因此写文件。
+- **已有的安装**保留全部设置，包括从来没有选过激活方式的（仍是 `hold`），只有翻译和提问的按键会补上，规则见下。`UiState.recommended_keys` 为假时界面可以提供「使用推荐按键」。
 - `settings_apply_recommended_keys` 只改激活方式、单键和 39.4 的四项。推荐的组合键已经被别的功能用着时拒绝，设置不变。
 - `UiState.recommended_keys` 表示设置里就是这组按键；变化时发 `recommended_keys { in_force }`。手机、`voltip-server` 和没有报告键盘的壳没有推荐按键，这一项总是真，命令被拒绝。
+
+**已有安装的翻译和提问**（`voltip_core::mode_keys::keys_for_existing`）：设置文件早于这两种用途时，39.4 的四项都是空的，首页的两张卡片显示「未设置按键」。核心启动时按用户现有的主键补上，不看推荐的主键，立即写进文件，只补一次：
+
+| 现有的主键 | 翻译 | 提问 |
+|---|---|---|
+| 有单键，会话认得第二键 | 主键 + 右 Shift；主键就是右 Shift 时用左 Shift | 主键 + 空格 |
+| 没有单键，或会话认不得第二键 | `Ctrl+Alt+Y` | `Ctrl+Alt+Q` |
+
+- 这两个组合键中有一个已经被其他功能用着时，只跳过那一个。Windows 上，用户装的键盘布局里只要有一种用 AltGr 就不补组合键，不只看眼下在用的那一种（`HostKeys.ctrl_alt_types`，`voltip_hooks::ctrl_alt_types`）：AltGr 在 Windows 上就是 Ctrl 加 Alt，德语布局上 `Ctrl+Alt+Q` 输入的是 `@`，补上以后切到德语布局就打不出它。X11 的 AltGr 是单独的修饰键，照常补。
+- 四项里已有任何一项，或者 `Settings.mode_keys_given` 为真时不补。`mode_keys_given: bool`（缺省 `false`，为假时不写出）表示翻译和提问有过按键：新安装写入推荐按键、这里补上、`settings_apply_recommended_keys` 和 `settings_set_mode_keys` 都会记下，所以用户清除的按键不会在下次启动时回来。
+- 纯 Wayland、手机、`voltip-server` 和没有报告键盘的壳不补。一项也没有补上时不写文件，也不记下；以后启动时条件允许了（换到 X11 会话、设置了单键）仍会补。
+- 写文件失败时只记一条警告，这次运行照常使用补上的按键，下次启动再写。
+- 备份文件里没有设置（§4.6），恢复备份不改变这四项和这个标记。用户自己放回的 `settings.json` 与其他设置文件一样，在下次启动时按上面的规则处理。
 
 ### 39.6 悬浮窗的样子
 
@@ -4437,7 +4453,7 @@ Word 里写入确认读到的光标前文字与粘贴的文字对不上，结论
 | `text` | `full`、`line`、`off` |
 
 - `wave` 是波形样式的 id，样式本身在 `packages/ui/src/wave/styles.ts`（每种一条数据加一个取样函数；条内有渐变和高光的三种在 `tinted.ts`）；列表与默认值由 `styles.test.ts` 和这里的取值核对。设置页按上面的两组排列，每组七种，默认的 `heat` 在最前。
-- `color` 的 `mode` 是跟随用途：听写和语音编辑蓝色，翻译紫色，提问绿色。`aurora`、`bold`、`sunset`、`mint`、`liuli`（琉璃）、`plumgold`（紫金）、`prism`（棱光）用自己的配色，不受 `color` 影响，设置页这时不显示颜色一项（`overlayStyleUses`）；`layout` 为 `minimal` 时不显示文字，`text` 一项同样不显示。
+- `color` 的 `mode` 是跟随用途：听写蓝色，翻译紫色，提问和语音编辑绿色。`aurora`、`bold`、`sunset`、`mint`、`liuli`（琉璃）、`plumgold`（紫金）、`prism`（棱光）用自己的配色，不受 `color` 影响，设置页这时不显示颜色一项（`overlayStyleUses`）；`layout` 为 `minimal` 时不显示文字，`text` 一项同样不显示。
 - `surface` 的 `auto` 跟随主题，`light` 和 `dark` 是主题那一对里的浅色或深色。`ink`（墨色）在每种主题下都一样：接近纯黑、带一点蓝的底，文字和功能色用夜空的，胶囊、文字框和一体式面板一起变，每种波形都能用。边缘是一条很淡的描边，两角带用途的颜色；波形是 `prism` 时，胶囊和面板的描边换成它的光谱色，文字框的不变。取值在 `packages/ui/src/tokens.css` 的 `pill-ink*`。
 - 没有橙色：橙色只用于警告。
 
@@ -4458,8 +4474,8 @@ Word 里写入确认读到的光标前文字与粘贴的文字对不上，结论
 - 从开始录音到识别结束，胶囊的位置和大小都不变：左边是用途的图标，中间是波形，右边是「取消」（×）和「完成」。取消只有这一处，悬停和读屏的名称是「取消（Esc）」，Esc 不能取消时（§13）只写「取消」。文字、用途、去向、来源和计时都在文字框里：用途、去向、录音来源、识别服务（预览来自别处时加上预览的来源，§11.10）和计时在第一行，放不下时换行，计时的位置不变。没有按钮的结果只有胶囊，按文字的长短变宽；带按钮的结果、回答和通知是文字框加胶囊。
 - 文字框里的实时文字最多四行，更早的从开头省略；`text` 为 `line` 时只留最后一行，为 `off` 时文字框里只剩用途、来源和计时。提问的回答完整显示，超过窗口的上限（§39.10）时在框内滚动。
 - 去向由首页和悬浮窗共用的 `takeTarget` 决定：写入时是「写入 <应用>」（没有名称时用应用的标识）；写入方式为「仅复制到剪贴板」和重新识别时是「复制到剪贴板」；提问时是「针对选中的文字」，没有选中文字时不写；家居指令不写。
-- 识别和润色期间，第一行只写正在做的一步和用时；润色时另写预设的名称，翻译时另写目标语言。润色时图标和细线用润色的颜色。
-- 图标、波形和「完成」跟随用途的颜色；完成用绿色，边框、两侧的细线和对勾是同一种绿色，与波形的样式和颜色无关；提问的完成用提问的绿色；失败用琥珀色，拒绝和取消用红色。结果卡片的主要按钮（「粘贴」「再次粘贴」等）用当前主题的强调色，提问的回答里用提问的绿色。
+- 识别和润色期间，第一行只写正在做的一步和用时；润色时另写预设的名称，翻译时另写目标语言。润色时图标和细线用润色的颜色；语音编辑改写时不变，图标仍是铅笔，颜色仍是提问的绿色。
+- 图标、波形和「完成」跟随用途的颜色；完成用绿色，边框、两侧的细线和对勾是同一种绿色，与波形的样式和颜色无关；提问和语音编辑的对勾用提问的绿色；失败用琥珀色，拒绝和取消用红色。结果卡片的主要按钮（「粘贴」「再次粘贴」等）用当前主题的强调色，提问的回答里用提问的绿色。
 - 录音来源只写正在用的一种：「麦克风」「系统音频」或「麦克风 + 系统音频」。
 - 松开按键后仍在继续的录音（`toggle`，或 `hold_or_toggle` 锁定之后），前 5 次在文字框里写明怎样结束和取消（「再按 … 结束」「Esc 取消」，`usePressHint`）。次数记在这台电脑的界面存储里，只算提示真的显示出来的录音，悬浮窗关闭时不算；按住说话的录音不提示。
 - 波形由响度的历史算出（约 30 次每秒，保留最近约 3 秒），直接画在画布上，不经过 React。不在录音、窗口看不见或画面已经静止时不再逐帧绘制；系统或设置要求减少动态效果时，每根条只显示当前的响度。`heat` 的颜色随音量从用途的颜色过渡到玫红（提问到黄绿），不经过橙色。`liuli`、`plumgold`、`prism` 的条内有自己的光，亮度跟随最近一秒左右的声音，停止说话后约一秒消失；减少动态效果时，光停在一处。
@@ -4478,7 +4494,7 @@ Word 里写入确认读到的光标前文字与粘贴的文字对不上，结论
 
 ### 39.7 旧版本
 
-- 旧的设置文件、状态和历史缺省都能解析，新字段都有缺省值。
+- 旧的设置文件、状态和历史缺省都能解析，新字段都有缺省值。设置文件里没有翻译和提问的按键时，启动时补上（§39.5）。
 - 同步给手机时（`sync::wire`），发布得早的手机不认识新的 `kind` 和 `outcome`，一个不认识的值会让整批历史读不出来。所以这些条目在 `MirrorBatch.upserts` 里写成听写，真正的用途放在另外的 `kinds` 列表里，认得的手机据此还原，不认得的手机显示为听写。
 - 录音缓存的索引多了 `kind`，没有时是听写。
 
@@ -4491,6 +4507,7 @@ Word 里写入确认读到的光标前文字与粘贴的文字对不上，结论
 - 悬浮窗的样子（§39.6）：`packages/ui/src/wave/{styles,history,paint}.test.ts` 与 `LevelWave.test.tsx`（同样的输入得到同样的画面、安静时不动、四档音量依次升高、浅色、深色和墨色上的对比度、什么时候停止绘制），`values.test.ts`（每种样式和收成细线的过程与 `values.txt` 里记录的数值一致；手机的波形与 `heat` 一致），`settle.test.ts` 与 `packages/ui/src/components/Pill.settle.test.tsx`（落下、亮光往返、对勾、淡出、减少动态效果，波形和细线在同一张画布上，胶囊不变、按钮照常可用），`packages/ui/src/theme.test.ts` 的「the ink pill」（墨色上文字和图标的对比度），`packages/ui/src/components/{Pill,Pill.look}.test.tsx`；桌面 `Overlay.test.tsx` 的「draws the take in the chosen form, size and colours」和按键提示两条，`OverlayPart.test.tsx`；不认识的取值见 `crates/voltip-core/src/overlay_style.rs@a_command_is_strict_and_a_file_is_read_field_by_field`、`crates/voltip-core/src/settings.rs@an_unknown_second_key_look_or_language_never_sets_the_file_aside`。
 - 提问：`@a_question_about_nothing_selected_is_answered_and_the_answer_stays`、`@regression_a_cut_off_replacement_leaves_the_selection_alone`、`@a_question_in_a_terminal_copies_nothing_and_goes_on`；`crates/voltip-refine/src/ask.rs` 与 `client.rs` 的提示词、首行解析和请求。
 - 按键：`crates/voltip-core/src/dictation/activation.rs@a_second_key_is_about_the_run_of_its_own_press`、`@a_second_key_gives_the_waiting_start_its_kind`，`crates/voltip-core/src/mode_keys.rs`，`crates/voltip-core/tests/modes.rs`（真实核心：三种激活方式、主键结束、等待中的开始与它的选区、录音时松开的其他键、没有 AI 服务时的第二键、互斥、新安装与已有设置）。
+- 已有安装补上的按键（§39.5）：`crates/voltip-core/tests/modes.rs@regression_an_update_gives_translation_and_question_their_keys_once`（每种主键补什么，其他设置不变，清除后不再回来）、`@keys_that_could_not_be_used_wait_for_a_start_where_they_can`、`@a_key_of_the_users_own_is_left_alone`、`@a_chord_another_function_has_is_left_out`、`@cleared_keys_of_a_new_install_do_not_come_back`、`@keys_that_could_not_be_saved_do_not_stop_the_start`、`@a_settings_file_put_back_follows_the_same_rule`；备份见 `crates/voltip-core/tests/backup.rs@a_backup_neither_carries_nor_changes_the_keys_of_translation_and_question`。
 - 不能切换的原因：`crates/voltip-core/tests/long.rs@regression_a_second_key_a_long_or_typed_take_refuses_says_why`、`crates/voltip-core/tests/e2e.rs@regression_a_second_key_during_a_phones_take_says_why`、`crates/voltip-core/tests/modes.rs@a_refused_switch_is_told_once_with_its_code`；桌面 `Overlay.test.tsx` 的「a refused switch」一组（包括不出现在另一段录音上），主窗口的提示见 `Shell.test.tsx` 的「a second key pressed again and again」。
 - 兼容：`crates/voltip-core/src/sync/wire.rs@regression_a_phone_that_knows_no_translation_still_reads_the_history`。
 - 壳与契约：桌面 `tests/ipc.rs@a_translation_and_a_question_run_through_the_command_layer`、`@the_translation_question_and_pill_settings_persist_through_the_command_layer`，`tests/cli.rs`；`packages/shared/src/modes.test.ts`、`ipc-contract.test.ts` 的 §39 用例；桌面 `Overlay.test.tsx`，两个手机应用的 `Mirror.test.tsx`。

@@ -144,7 +144,7 @@ async fn the_guide_joins_what_else_a_new_install_starts_with() {
     let dir = tempfile::tempdir().unwrap();
     let mut config = with_guide(dir.path());
     config.test_hooks.built_in = Some(BuiltIn::EMPTY);
-    config.host_keys = Some(HostKeys { host: KeyHost::Windows, solo_combos: true, altgr: false });
+    config.host_keys = Some(HostKeys { host: KeyHost::Windows, solo_combos: true, altgr: false, ctrl_alt_types: false });
     config.system_language = Some(Language::En);
     let node = Node::start(config).await;
     let settings = saved(dir.path());
@@ -154,15 +154,15 @@ async fn the_guide_joins_what_else_a_new_install_starts_with() {
     node.stop().await;
 }
 
-/// A shell without such a guide (the phone, the local speech service) marks nothing, and what it
-/// writes for a new install stays what it was.
+/// A shell without such a guide (the phone, the local speech service) marks nothing. Its new install
+/// writes the defaults: without a file a later start would take it for one from before them.
 #[tokio::test]
 async fn a_shell_without_a_setup_guide_marks_nothing() {
     let dir = tempfile::tempdir().unwrap();
     assert!(!CoreConfig::new(dir.path().to_path_buf()).opens_setup_guide, "a shell has to ask for it");
     let node = Node::start(CoreConfig { opens_setup_guide: false, ..with_guide(dir.path()) }).await;
     assert_eq!(node.settings, Settings::default());
-    assert!(!dir.path().join(SETTINGS_FILE_NAME).exists(), "nothing differs from the defaults");
+    assert_eq!(saved(dir.path()), Settings::default());
     node.stop().await;
 }
 

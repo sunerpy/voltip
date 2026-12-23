@@ -2869,12 +2869,14 @@ fn all_events() -> Vec<UiEvent> {
         // phase the pill discriminates on, with the four refusals.
         // The notice of the built-in clean-up closed (docs/dictation.md §3.19), left out while false,
         // and so is a reminder the user has not seen; the setup guide still to open by itself (§15.1),
-        // left out for everyone but a new install.
+        // left out for everyone but a new install; that the translation and the question were given
+        // keys (§39.5), left out until they were.
         UiEvent::Settings(Box::new(Settings {
             edit_hotkey: None,
             refine_retired_seen: true,
             refine_reminder: voltip_core::RefineReminder::Reminded,
             setup_guide_pending: true,
+            mode_keys_given: true,
             ..settings()
         })),
         UiEvent::Dictation(DictationStatus {
@@ -3973,6 +3975,8 @@ fn events_fixture_covers_every_variant_and_matches_serde_output() {
     assert_eq!(closing, [json!({ "closes_on": on, "due": true, "reminder": "card" }), json!({ "closes_on": on, "due": false }), Value::Null]);
     // docs/dictation.md §15.1: only a new install's settings name the guide that is still to open.
     assert_eq!((settings_json[0].get("setup_guide_pending"), &settings_json[1]["setup_guide_pending"]), (None, &json!(true)));
+    // docs/dictation.md §39.5: that the translation and the question had keys, said once they did.
+    assert_eq!((settings_json[0].get("mode_keys_given"), &settings_json[1]["mode_keys_given"]), (None, &json!(true)));
     let retired: Vec<Value> =
         events.iter().filter(|e| matches!(e, UiEvent::RefineRetired { .. })).map(|e| serde_json::to_value(e).unwrap()["notice"].clone()).collect();
     assert_eq!(retired, [json!({ "scenes": 0 }), Value::Null]);
