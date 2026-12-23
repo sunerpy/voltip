@@ -74,6 +74,6 @@ When you delete a preset, the settings and scenes that used it switch to **Proof
 - The extra instructions of the scene that applies, if any.
 - The correct spellings from your dictionary, and the specialist terms of a [built-in scene](/recognition/scenes#built-in-scenes) that applies, so that the service keeps them as written.
 
-The two switches are under **Settings → Privacy and data**, in **Context sent to AI**. They apply only while AI polish is on; the recognition service never receives this context.
+The two switches are under **Settings → Privacy and data**, in **Context sent to AI**. They apply to every request to the AI service: AI polish, translations, questions and voice edits. The recognition service never receives this context.
 
 With the **Type as you speak** output mode, sentences are inserted as they are recognised, so AI polish does not run.

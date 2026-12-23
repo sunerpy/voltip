@@ -4,7 +4,7 @@ description: What Voltip is, how a dictation works from the shortcut to the curs
 
 # What is Voltip
 
-Voltip is a dictation app for Windows, macOS and Linux. You press a key and speak, and when the recording ends the text appears at your cursor in whatever app you are using. It can also translate what you say, or answer a question about the text you have selected.
+Voltip is a dictation app for Windows, macOS and Linux. You press a key and speak, and when the recording ends the text appears at your cursor in whatever app you are using. It can also translate what you say, or answer a question, including one about text you have selected.
 
 ## Watch the tutorial
 

@@ -65,7 +65,7 @@ Polishing one dictation is one request, and so is one translation, question or v
 
 ## Step 3: Set up Groq in Voltip
 
-1. Open **AI and models** in the sidebar, switch to the **Polish and answer models** page and click the Groq card. While Groq is not set up, its card is under **More providers**. In the setup guide and in the reminder about the built-in AI polish, the Groq choice opens the same settings.
+1. Open **AI and models** in the sidebar, switch to the **Polish and answer models** page and click the Groq card. While Groq is not set up, its card is under **More providers**. **Set up Groq** in the reminder about the built-in AI polish opens the same settings. In the setup guide, enter the key in the third step, under **Enter your own Groq key**.
 
 <ScreenFigure src="/screens/groq-card-en-light.webp" width="1440" height="900"
   alt="The Polish and answer models page: under More providers, the Groq card says Not set up, with qwen/qwen3.8-27b as its model and the Add key button."

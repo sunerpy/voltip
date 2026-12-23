@@ -43,7 +43,7 @@ First check that AI polish is on: under **AI polish** in the **In use** card on 
 
 ### It says built-in speech recognition is used up for today
 
-The built-in service has a daily limit per device: 60 minutes of speech recognition, counted again every day at 00:00 Beijing time. Once it is used up, switch to an [on-device model](/recognition/local) or another provider; on a computer, recordings that were not recognised can be recognised again on another model. The **Usage** card in the sidebar shows the use and the time of the reset; see [Built-in usage](/recognition/cloud#built-in-usage).
+The built-in service has a daily limit per device: 60 minutes of speech recognition, counted again every day at 00:00 Beijing time. Once it is used up, switch to a [local model](/recognition/local) or another provider; on a computer, recordings that were not recognised can be recognised again on another model. The **Usage** card in the sidebar shows the use and the time of the reset; see [Built-in usage](/recognition/cloud#built-in-usage).
 
 ### My network needs a proxy
 

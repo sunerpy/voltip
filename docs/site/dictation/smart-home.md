@@ -38,16 +38,16 @@ Press the smart home shortcut, say a command such as “Turn on the living room 
 
 Press the smart home shortcut, say the command and press it again; with **Hold to talk**, hold it while you speak and then release (see [Recording modes](/dictation/shortcuts#recording-modes)). While you speak, the overlay shows **Home**; while Home Assistant handles the command, it shows **Sending to Home Assistant…**.
 
-The answer appears on the overlay in two lines:
+The answer appears on the overlay, together with the outcome, such as **Done**, **Partly done** or **Not done**:
 
 - The first line is the command as Voltip sent it, after your dictionary's corrections.
-- The second line is Home Assistant's answer, followed by what it acted on: **Done:** with the names it carried out and **Not done:** with those it could not, up to three names each, and “and N more” beyond that. When Home Assistant gives no answer of its own, the line says **Completed**, **Home Assistant gave no answer** or **Home Assistant did not handle this**.
+- The second line is Home Assistant's answer, followed by **Done:** and the devices or areas it acted on. **Not done:** and those it could not act on are on a line of their own. Each lists up to three names, with “and N more” beyond that. When Home Assistant gives no answer of its own, the line says **Completed**, **Home Assistant gave no answer** or **Home Assistant did not handle this**.
 
 <ScreenFigure src="/screens/overlay-answer-en-light.webp" dark="/screens/overlay-answer-en-dark.webp" width="1376" height="178" alt="The overlay's answer card: Home, the command Turn on the living room light on the first line, and Turned on the living room light · Done: Living room, Ceiling light, Light strip on the second, with Close" />
 
 Hold the pointer over the card to see all of it, every name included. The answer shows in the error style when Home Assistant did not handle the command or none of its targets were done. A command Home Assistant did not handle, for example because it found no such device, keeps its card on screen until you close it or start the next recording, like the other [result cards](/dictation/output#result-cards); the other answers disappear after 6 seconds. With **Position** set to **Off** under **Settings → General and appearance → Overlay**, the answer shows only in the status line on the home page.
 
-When Home Assistant asks something back, for example which temperature to set, the card says **Press the smart home shortcut again to answer**. Press it within 5 minutes and say your answer, and Home Assistant continues the same conversation. The microphone never opens by itself.
+When Home Assistant asks something back, for example which temperature to set, the card tells you to press the smart home shortcut again to answer. Press it within 5 minutes and say your answer, and Home Assistant continues the same conversation. The microphone never opens by itself.
 
 Press <kbd>Esc</kbd> to cancel while you speak, while your words are being recognised, or while Voltip connects and signs in to Home Assistant (the overlay already shows **Sending to Home Assistant…** then); the command is not sent to Home Assistant (if Voltip had already signed in, Home Assistant still records that sign-in). Once the command has gone to Home Assistant, it can no longer be cancelled, since a device may already be acting on it, and the answer shows as usual.
 

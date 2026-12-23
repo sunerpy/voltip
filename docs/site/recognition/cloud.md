@@ -29,7 +29,7 @@ More people use Voltip than the shared quota of the built-in AI polish can serve
 
 A Groq key of your own is recommended: it takes about 3 minutes to set up, and the free plan is usually enough for everyday use; see [Free AI polish with Groq](/recognition/groq). If you already use an AI service of your own, there is nothing to do.
 
-If the built-in AI polish is the service you use, Voltip shows a reminder with the date that leads to the setup, and a card stays on the home page (on the phone, the **Talk** page) until you switch to another service or close it. Your settings, presets, scenes and fallback list stay as they are.
+If the built-in AI polish is the service you use, Voltip reminds you of the date, and you can open the setup from the reminder. After that, a card stays on the home page (on the phone, the **Talk** page) until you switch to another service or close the card. Your settings, presets, scenes and fallback list stay as they are.
 
 ## Built-in usage
 
@@ -44,11 +44,11 @@ On a computer, the **Usage** card in the sidebar shows today's use of the built-
 
 From 80 % of a limit, the home page (on a phone, the **Talk** page) says how much is left. Once a limit is used up:
 
-- Speech recognition: switch to an on-device model or another provider. On a computer, recordings that were not recognised stay on the computer and can be [recognised again](/dictation/history#recognise-or-polish-again) on another model; on a phone, you can send recordings to a computer instead.
+- Speech recognition: switch to a local model or another provider. On a computer, recordings that were not recognised stay on the computer and can be [recognised again](/dictation/history#recognise-or-polish-again) on another model; on a phone, you can send recordings to a computer instead.
 - AI polish: the text is inserted without polish; you can also switch to another provider.
 - With [fallback models](#when-a-model-s-quota-runs-out) turned on, a fallback model carries on.
 
-Other providers and on-device models are not limited by it. Each device has a device number generated at random when it first uses the service, used only to count its usage; see [Privacy](/privacy#the-built-in-service). Versions 0.1.9 and earlier send no device number and are counted by IP address, so older versions sharing one internet connection share one allowance; after an update, usage is counted by device.
+Other providers and local models are not limited by it. Each device has a device number generated at random when it first uses the service, used only to count its usage; see [Privacy](/privacy#the-built-in-service). Versions 0.1.9 and earlier send no device number and are counted by IP address, so older versions sharing one internet connection share one allowance; after an update, usage is counted by device.
 
 ## Providers
 
@@ -123,7 +123,7 @@ Recognition and AI polish can each list fallback models: when the selected model
 - When every model's quota is used up, dictation says the model's quota is used up. Text that was already inserted stays: in **Type as you speak**, the sentences already inserted are kept, and the recognised parts of a long recording are inserted as usual.
 - Fallback models are not used while the selected provider cannot be used (for example, its key is missing). While the selected model is a local model, only local models in the list take over, and only with **Also switch when a service fails** on; see [When a local model fails](/recognition/local#when-a-local-model-fails).
 - When the selected model is a realtime model, a realtime fallback model also recognises while you speak, and the overlay's tag names the provider it switched to; while a fallback model that recognises whole recordings stands in, every output mode runs as **All at once**, recognised by that model: with **Local model preview** on and its model downloaded, the overlay still shows the local model's words while you speak; otherwise **Live preview** shows as unavailable.
-- From January 1, 2027, models of the built-in service in the AI polish list are marked as no longer offered and are skipped; you can remove them. Fallback models do not stand in for the built-in AI polish after it closes: choose a service of your own as the current one.
+- From January 1, 2027, models of the built-in service in the AI polish list are marked **The built-in service is no longer offered** and are skipped; you can remove them. Fallback models do not stand in for the built-in AI polish after it closes: choose a service of your own as the current one.
 - When the selected service is the built-in service, every output mode runs as **All at once** while a fallback model stands in too: nothing is recognised sentence by sentence while you speak, and the fallback model recognises the whole recording once it ends; the overlay shows the same as above.
 - The history shows the model that actually recognised and polished the text; on the computer an entry also names the provider, and whether a fallback model did the work because the selected model's quota was used up or because it failed. While a fallback model stands in, a line above the providers says so; on the phone it is the **Now** line under the provider cards.
 - Model Studio needs **Free Quota Only** turned on for these models in its console: then it refuses requests once a quota is used up and Voltip moves on to the next model; without it, Model Studio starts charging instead. Voltip cannot read the remaining quota and does not change the console's settings; **View quota** below the list opens the console's free quota page.

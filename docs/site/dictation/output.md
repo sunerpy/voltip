@@ -95,13 +95,14 @@ When the text was not inserted, the window changed while it processed, remote in
 | GNOME's remote interaction is not available right now | **Remote interaction unavailable · text copied** | **Paste**, **Copy** |
 | A failure after the text was recognised, or no translation came back | The reason | **Paste**, **Copy** |
 | A failure before any text, with the recording kept | The reason · **Recording kept to try again** | **Recognise again**, **Open history** |
+| A voice edit, translation or question without an AI service | **No AI service is set up yet** | **Set up** |
 
 - **Paste** pastes the text into the window in front. Click into the right field first: the overlay never takes the keyboard focus, so the window you were using stays in front.
 - **Copy** puts the text on the clipboard, and the card says **Copied**.
 - **Recognise again** recognises the kept recording again with the current speech model, and copies the result. **Open history** opens the History page.
 - **×** closes the card. Starting a new dictation replaces it.
 
-A card stays until you close it or start the next dictation, and so does the answer to a question. To let cards disappear after their usual time instead (6 seconds, or 2.5 seconds for a failure without text), switch off **Keep result cards on screen** under **Settings → Speaking → Inserting text → More options**; the buttons stay the same, and answers still stay. Other results disappear after 2.5 seconds: text pasted, text left on the clipboard because pasting was not possible for another reason, no speech, and a cancelled dictation. For text that was pasted, or copied on purpose (with **Copy to clipboard only**, or by **Recognise again**), **Notice after inserting** under **Settings → Speaking → Inserting text → More options** sets how long the notice stays: 1.5 seconds by default, from 0.3 to 10 seconds. Type the time, or change it by 0.1 second with − and +.
+A card stays until you close it or start the next dictation, and so does the answer to a question; only the card about a missing AI service goes away after 6 seconds. To let cards disappear after their usual time instead (6 seconds, or 2.5 seconds for a failure without text), switch off **Keep result cards on screen** under **Settings → Speaking → Inserting text → More options**; the buttons stay the same, and answers still stay. Other results disappear after 2.5 seconds: text left on the clipboard because pasting was not possible for another reason, no speech, and a cancelled dictation. For text that was pasted, or copied on purpose (with **Copy to clipboard only**, or by **Recognise again**), **Notice after inserting** under **Settings → Speaking → Inserting text → More options** sets how long the notice stays: 1.5 seconds by default, from 0.3 to 10 seconds. Type the time, or change it by 0.1 second with − and +.
 
 ## Copy or paste a result again
 

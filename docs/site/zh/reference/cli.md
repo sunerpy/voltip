@@ -8,7 +8,7 @@ Voltip 的程序 `voltip-desktop`（Windows 上为 `voltip-desktop.exe`）接受
 
 ## 控制正在运行的应用
 
-这些选项会转交给已经在运行的 Voltip。没有运行中的 Voltip 时，`--quit` 和 `--copy-last` 直接退出，其他选项会正常启动程序。
+这些选项会转交给已经在运行的 Voltip。没有运行中的 Voltip 时，`--quit`、`--copy-last` 和 `--learn-selection` 直接退出，其他选项会正常启动程序。
 
 | 选项 | 作用 |
 | --- | --- |
@@ -20,9 +20,10 @@ Voltip 的程序 `voltip-desktop`（Windows 上为 `voltip-desktop.exe`）接受
 | `--start-hidden` | 启动时不显示主窗口，只保留托盘和快捷键 |
 | `--quit` | 退出正在运行的 Voltip，与托盘菜单中的「退出 Voltip」相同 |
 | `--copy-last` | 把最近一次结果放到剪贴板，与托盘菜单中的「复制上一条结果」相同 |
+| `--learn-selection` | 从当前应用中选中的文字学习，见[从选中文字学习](/zh/recognition/dictionary#从选中文字学习) |
 | `--home-toggle` | 开始一条[智能家居指令](/zh/dictation/smart-home)，或结束录音并把指令交给 Home Assistant <StatusTag status="building" /> |
 
-在 Linux 的 Wayland 会话中，请为 `--toggle`、`--translate-toggle`、`--ask-toggle`、`--edit-toggle`、`--cancel`、`--copy-last` 和 `--home-toggle` 绑定系统快捷键，见[快捷键与录音方式](/zh/dictation/shortcuts#linux-与-wayland)。
+在 Linux 的 Wayland 会话中，请为 `--toggle`、`--translate-toggle`、`--ask-toggle`、`--edit-toggle`、`--cancel`、`--copy-last`、`--learn-selection` 和 `--home-toggle` 绑定系统快捷键，见[快捷键与录音方式](/zh/dictation/shortcuts#linux-与-wayland)。
 
 ## 不打开窗口
 

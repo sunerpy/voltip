@@ -35,7 +35,7 @@ On your computer, open **Settings → General and appearance → Interface langu
 To keep the audio on your computer:
 
 1. Open **AI and models** in the sidebar and choose **This computer** on the **Speech models** page.
-2. Download a model. **Qwen3-ASR 0.6B** (690 MB) is the recommended one; **SenseVoice Small** (240 MB) is the smallest.
+2. Download a model. **Qwen3-ASR 0.6B** (690 MB) is the recommended one; **SenseVoice Small** (240 MB) is a much smaller download and does not need a graphics card.
 3. When the download is finished, choose the model and set **This computer** as current.
 
 From then on, no audio leaves the computer. To switch between the downloaded models, or back to the built-in service, click the **Speech** row in the **In use** card on the home page, or the speech model name under the title of the other pages. [Local recognition](/recognition/local) compares the models and explains when the graphics card is used.

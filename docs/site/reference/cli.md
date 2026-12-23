@@ -8,7 +8,7 @@ The Voltip program, `voltip-desktop` (`voltip-desktop.exe` on Windows), accepts 
 
 ## Controlling the running app
 
-These options are passed to the Voltip that is already running. Without a running Voltip, `--quit` and `--copy-last` exit at once and the others start the program normally.
+These options are passed to the Voltip that is already running. Without a running Voltip, `--quit`, `--copy-last` and `--learn-selection` exit at once and the others start the program normally.
 
 | Option | Effect |
 | --- | --- |
@@ -20,9 +20,10 @@ These options are passed to the Voltip that is already running. Without a runnin
 | `--start-hidden` | Starts without showing the main window, with the tray and the shortcut only |
 | `--quit` | Quits the running Voltip, as **Quit Voltip** in the tray menu does |
 | `--copy-last` | Puts the latest result on the clipboard, as **Copy Last Result** in the tray menu does |
+| `--learn-selection` | [Learns from the text selected](/recognition/dictionary#learn-from-selection) in the app in front |
 | `--home-toggle` | Starts a [smart home command](/dictation/smart-home), or ends it and sends it to Home Assistant <StatusTag status="building" /> |
 
-On Linux with Wayland, bind system shortcuts to `--toggle`, `--translate-toggle`, `--ask-toggle`, `--edit-toggle`, `--cancel`, `--copy-last` and `--home-toggle`; see [Shortcuts and recording modes](/dictation/shortcuts#linux-with-wayland).
+On Linux with Wayland, bind system shortcuts to `--toggle`, `--translate-toggle`, `--ask-toggle`, `--edit-toggle`, `--cancel`, `--copy-last`, `--learn-selection` and `--home-toggle`; see [Shortcuts and recording modes](/dictation/shortcuts#linux-with-wayland).
 
 ## Without a window
 

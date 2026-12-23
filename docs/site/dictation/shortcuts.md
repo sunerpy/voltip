@@ -16,7 +16,7 @@ To change the keys, open **Settings → Speaking → Keys**. The page shows whet
 | **Translate** | What you said is translated, and only the translation is inserted. | Hold the dictation key and press <kbd>Right Shift</kbd> |
 | **Ask** | The AI service answers, and the answer shows in the overlay. | Hold the dictation key and press <kbd>Space</kbd> |
 
-Press the second key while the dictation key is still down, then speak and end the recording as usual. What you said before pressing it is kept. On Linux (X11) a second key is not available: <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Y</kbd> translates and <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Q</kbd> asks.
+Press the second key while the dictation key is still down, then speak and end the recording as usual. What you said before pressing it is kept. Once a recording is longer than 2 minutes, or **Type as you speak** has already typed a sentence, it can no longer be changed, and the overlay says so. On Linux (X11) a second key is not available: <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Y</kbd> translates and <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Q</kbd> asks.
 
 - **Translate** writes in the language chosen on the **Translate** card on the home page; during the recording, you can also click the language in the overlay. **Manage languages…** opens the list, which holds up to eight. If no translation comes back, nothing is inserted: what was recognised stays on a [result card](/dictation/output#result-cards) and in the history.
 - **Ask** also works on selected text. Select it first, then ask about it ("What does this error mean?") or have it changed ("Make this shorter"): a changed text replaces the selection, and an answer stays in the overlay with **Paste** and **Copy** until you close it. The AI service answers without looking anything up on the internet. Text selected in a terminal is not read, and a question always records the microphone.
@@ -31,7 +31,7 @@ The three cards on the home page show the current keys; click a key to change it
 | Mode | How it works |
 | --- | --- |
 | **Press to start, again to stop** (new installations) | Press once to start and once more to stop. Releasing the key does nothing. |
-| **Hold to talk** (the default before) | Hold the key while you speak; releasing it ends the recording and starts recognition. |
+| **Hold to talk** (the default in earlier versions) | Hold the key while you speak; releasing it ends the recording and starts recognition. |
 | **Hold or press** | Hold to talk as above; a short press instead locks the recording so you can speak hands-free, and the next press ends it. |
 
 Two more settings are under **More options**. For the third mode, **Short-press threshold** sets how long a press may last and still count as short (300 ms by default). In every mode, **Keep recording after stopping** keeps the microphone open for up to five seconds after you stop, so the last word is not cut off. New installs start at 150 ms; 0 stops at once. Measured on a Linux computer with the local Paraformer model (20 Chinese and mixed Chinese-English sentences, three times each): stopping 0.1 seconds before the last word ended cut the last character off about 5% of the sentences, and stopping 0.2 seconds before, about 15%; at 150 ms none lost it. An earlier install keeps its setting, and you can change it to 150 ms here.
@@ -72,7 +72,7 @@ These can still cover the overlay:
 
 **Settings → General and appearance → Overlay** changes how the overlay looks. The preview at the top of the section shows your choice on a light and a dark background.
 
-- **Style**: **Separate** (the default) keeps the waveform in a capsule and the text in a box beside it; **One panel** shows both together; **Waveform only** leaves out the recognised text.
+- **Style**: **Separate** (the default) keeps the waveform in a capsule and the text in a box next to it; **One panel** shows both together; **Waveform only** leaves out the recognised text.
 - **Waveform**: 14 shapes, all of which follow the loudness of the recording. Seven take the colour you choose, among them the default **Voice tint**, whose colour changes with the volume; the other seven, such as **Aurora** and **Prism**, have colours of their own. Point at one to see it move.
 - **Colour**: **Same as the mode** is blue for Talk, purple for Translate and green for Ask. You can also choose one colour for all three, including a **Custom colour**.
 - **Light or dark**: like the theme, always light, always dark, or **Ink**, a near-black surface that looks the same in every theme.
