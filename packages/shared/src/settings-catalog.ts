@@ -1231,21 +1231,26 @@ function has(text: string, token: string): boolean {
   return text.includes(token) || text.replaceAll(" ", "").includes(token);
 }
 
-/** How well one typed word fits an entry: 0 a word of the label starts with it, 1 the label has it, 2 a
- *  keyword is it, 3 a keyword has it, 4 its location has it, 5 the English words have it (a
- *  Chinese interface is searched with 「hotkey」 or 「theme」 too); `undefined` = not at all. */
+/** How well one typed word fits an entry: 0 a word of the label starts with it, 1 the label has it, 3 a
+ *  keyword is it, 4 a keyword has it, 5 its location has it, 6 the English words have it (a
+ *  Chinese interface is searched with 「hotkey」 or 「theme」 too); `undefined` = not at all.
+ *  2 is [`IN_NAMED_PART`]. */
 function rank(
   words: { label: string; keywords: string; location: string; english: string },
   token: string,
 ): number | undefined {
   if (` ${words.label}`.includes(` ${token}`)) return 0;
   if (has(words.label, token)) return 1;
-  if (words.keywords.split(" ").includes(token)) return 2;
-  if (has(words.keywords, token)) return 3;
-  if (has(words.location, token)) return 4;
-  if (has(words.english, token)) return 5;
+  if (words.keywords.split(" ").includes(token)) return 3;
+  if (has(words.keywords, token)) return 4;
+  if (has(words.location, token)) return 5;
+  if (has(words.english, token)) return 6;
   return undefined;
 }
+
+/** The rank of a setting in the part whose whole name was typed: after the labels that have the words,
+ *  before the settings elsewhere that only mention them. */
+const IN_NAMED_PART = 2;
 
 /** Every word of `query` has to fit; the entry ranks by its worst word, ties in catalogue order.
  *  A blank query finds nothing. */
@@ -1280,7 +1285,10 @@ export function searchSettings(
       }
       worst = Math.max(worst, r);
     }
-    if (worst >= 0) found.push({ hit, rank: worst });
+    if (worst < 0) continue;
+    const part = words.location.split("›").at(-1)?.trim();
+    const named = part === tokens.join(" ");
+    found.push({ hit, rank: named ? Math.min(worst, IN_NAMED_PART) : worst });
   }
   // The sort is stable: equal ranks keep the catalogue's order.
   found.sort((a, b) => a.rank - b.rank);

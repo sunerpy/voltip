@@ -318,6 +318,14 @@ describe("settings search", () => {
     expect(found("录音")[0]).toBe("activation");
   });
 
+  it("regression: a part's own name lists its settings before those that only mention it", () => {
+    const pill = ["overlay", "overlay_layout", "overlay_wave", "overlay_color", "overlay_surface"];
+    expect(found("悬浮窗").slice(0, pill.length)).toEqual(pill);
+    expect(found("悬浮窗")).toContain("result_cards_stay");
+    // A label that has the words still comes before the part.
+    expect(found("主题")[0]).toBe("theme");
+  });
+
   it("lists the dictation shortcut first for “shortcut”, ahead of what this computer supports", () => {
     // Where the shortcuts reach every window the settings have no such section.
     expect(found("shortcut", desktop(), en)).not.toContain("shortcut_support");
