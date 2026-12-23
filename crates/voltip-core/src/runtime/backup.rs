@@ -118,13 +118,14 @@ impl Runtime {
                 part.skipped.older = count(done.left_out);
                 part.removed = count(done.removed);
                 if mode == ImportMode::Replace || done.written > 0 || done.removed > 0 {
+                    // A replace takes the icons of the applications it no longer names along (§18.12),
+                    // before the interface asks for those of the new entries.
+                    if let Some(icons) = self.config.app_icons.as_ref().filter(|_| mode == ImportMode::Replace) {
+                        icons.history_replaced();
+                    }
                     self.emit_history();
                     // The entries a replace or the limit removed take their recordings along (§26).
                     self.audio_follow_history();
-                    // … and, a replace, the icons of the applications it no longer names (§18.12).
-                    if let Some(icons) = self.config.app_icons.as_ref().filter(|_| mode == ImportMode::Replace) {
-                        icons.sweep();
-                    }
                 }
                 part
             }

@@ -9,8 +9,9 @@
 //! application the interface shows and nothing is kept for. Two programs can have the same id, so
 //! an icon found by the id alone gives way to the one of the application in front.
 //!
-//! Every order to the system belongs to an epoch. Clearing the history, or switching it off, ends
-//! the epoch: what comes back afterwards is dropped, so no icon outlives the history it came with.
+//! Every order to the system belongs to an epoch. Clearing the history, replacing it, or switching
+//! it off, ends the epoch: what comes back afterwards is dropped, so no icon outlives the history it
+//! came with.
 
 mod image;
 mod store;
@@ -113,7 +114,7 @@ struct Shared {
 struct State {
     /// The history is kept, and icons with it.
     keeping: bool,
-    /// Ends with every clear and every switch-off of the history.
+    /// Ends with every clear, every replacement and every switch-off of the history.
     epoch: u64,
     /// The applications asked about while they were in front.
     captured: HashSet<String>,
@@ -205,12 +206,21 @@ impl AppIcons {
 
     /// The history was cleared: delete every icon, and drop what is on its way.
     pub(crate) fn clear(&self) {
-        {
-            let mut state = self.shared.state.lock();
-            state.end_epoch();
-            self.shared.settled.notify_all();
-        }
+        self.end_epoch();
         self.shared.store.clear();
+    }
+
+    /// Another history took the place of the one before: delete the icons of the applications it
+    /// does not name, the ones of this run too, and drop what is on its way.
+    pub(crate) fn history_replaced(&self) {
+        self.end_epoch();
+        self.sweep();
+    }
+
+    fn end_epoch(&self) {
+        let mut state = self.shared.state.lock();
+        state.end_epoch();
+        self.shared.settled.notify_all();
     }
 
     /// Delete, on a thread of its own, the icons of the applications the history no longer names.

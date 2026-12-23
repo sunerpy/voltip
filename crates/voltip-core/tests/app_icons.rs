@@ -2,8 +2,8 @@
 //! The icons of the applications in front (docs/dictation.md §18.12) through the real core task: a
 //! take on the fakes has the application's icon fetched, a system that never answers holds up
 //! nothing — not the take, not the history, not a query beyond its bound, not the shutdown —, a
-//! clear and a switch-off of the history drop what is on its way, and a start deletes the icons of
-//! applications the history no longer names.
+//! clear and a switch-off of the history drop what is on its way, and a start and a backup that
+//! replaces the history delete the icons of applications the history no longer names.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -11,10 +11,15 @@ use std::time::{Duration, Instant};
 
 use tokio::sync::mpsc;
 use voltip_core::app_icons::{APP_ICONS_DIR, AppIcons, QUERY_WAIT};
+use voltip_core::backup::{BACKUP_FORMAT, Backup, BackupCounts, BackupManifest, BackupParts, ImportOutcome, ImportReply};
 use voltip_core::dictation::DictationPorts;
-use voltip_core::dictation::fakes::{FAKE_TRANSCRIPT, FakeIcons, FakeInjector, FakeProbe, fake_engines, png_icon, ports};
-use voltip_core::{AppCore, CoreCommand, CoreConfig, CoreEvent, CoreHandle, DictationPhase, HistoryReader, HistorySettings, Settings, SettingsStore};
+use voltip_core::dictation::fakes::{FAKE_TRANSCRIPT, FakeIcons, FakeInjector, FakeProbe, fake_engines, history_entry, png_icon, ports};
+use voltip_core::{
+    AppCore, AppRef, CoreCommand, CoreConfig, CoreEvent, CoreHandle, DictationPhase, HistoryEntry, HistoryReader, HistorySettings, ImportMode, Settings,
+    SettingsStore,
+};
 use voltip_identity::MemorySecretStore;
+use voltip_protocol::Platform;
 
 const STEP: Duration = Duration::from_secs(10);
 /// Far less than a held icon takes (30 s), and more than a busy machine needs for a take on the
@@ -239,5 +244,55 @@ async fn a_start_deletes_the_icons_of_applications_the_history_no_longer_names()
     let node = start(dir.path(), source);
     until(|| files(dir.path()) == 1).await;
     assert_eq!(node.ask(dir.path(), &["code", "slack"]).await, ["code"]);
+    node.send(CoreCommand::Shutdown).await;
+}
+
+/// The icons of this run were spared as if their applications were still to come into the history:
+/// after a backup took its place, the icon of a bank's application stayed until the next start.
+#[tokio::test]
+async fn regression_a_history_that_was_replaced_leaves_no_icon_of_this_run_behind() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = FakeIcons::new();
+    for app in ["code", "bank", "slack"] {
+        source.set(app, png_icon(RED));
+    }
+    let mut node = start(dir.path(), source);
+    node.take().await;
+    node.probe.set_app("bank", "Bank", None);
+    node.probe.set_window(Some(7));
+    node.take().await;
+    until(|| files(dir.path()) == 2).await;
+    // A third one is on its way when the backup comes.
+    node.source.hold();
+    node.probe.set_app("slack", "Slack", None);
+    node.probe.set_window(Some(8));
+    node.take().await;
+    node.until(3, 2).await;
+
+    let restored = HistoryEntry { app: Some(AppRef { id: "code".into(), name: "Code".into() }), ..history_entry("以前的听写") };
+    let manifest = BackupManifest {
+        format: BACKUP_FORMAT.into(),
+        version: 1,
+        app_version: "0.3.3".into(),
+        created_at_ms: 1,
+        device: "旧电脑".into(),
+        platform: Platform::current(),
+        counts: BackupCounts::default(),
+    };
+    let (dictionary, rules, scenes, presets) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let backup = Arc::new(Backup { manifest, history: vec![restored], dictionary, rules, scenes, presets });
+    let parts = BackupParts { history: true, ..BackupParts::default() };
+    let (reply, answer) = ImportReply::channel();
+    node.send(CoreCommand::BackupImport { backup, parts, mode: ImportMode::Replace, reply }).await;
+    let outcome = tokio::time::timeout(STEP, answer).await.unwrap().unwrap();
+    assert!(matches!(outcome, ImportOutcome::Done { .. }), "{outcome:?}");
+    until(|| files(dir.path()) == 1).await;
+    node.source.release();
+    node.until(3, 3).await;
+    assert_eq!(node.ask(dir.path(), &["code", "bank", "slack"]).await, ["code"]);
+    // The next one is fetched as before, and what came late has been dealt with by then.
+    node.another(dir.path(), "word", 1).await;
+    assert_eq!(files(dir.path()), 2, "the icon asked for before the replace came back");
+    assert_eq!(node.source.asked().len(), 4, "the kept one was not asked for again");
     node.send(CoreCommand::Shutdown).await;
 }
