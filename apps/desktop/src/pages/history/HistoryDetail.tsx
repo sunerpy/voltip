@@ -892,10 +892,12 @@ export function HistoryDetail({
           {/* An answer was shown only: it goes into a window for the first time. */}
           {t(entry.outcome.kind === "answered" ? "home.recent.paste" : "home.recent.pasteAgain")}
         </Button>
-        <Button size="sm" onClick={onCopy}>
-          {t("common.copy")}
-        </Button>
-        <Keycaps keys="Ctrl C" size="sm" />
+        <span className="inline-flex items-center gap-2">
+          <Button size="sm" onClick={onCopy}>
+            {t("common.copy")}
+          </Button>
+          <Keycaps keys="Ctrl C" size="sm" />
+        </span>
         <IconButton
           icon="star"
           label={starLabel}
@@ -930,10 +932,12 @@ export function HistoryDetail({
             void copyWithToast(shell, entry.id, t("history.detail.idCopied"));
           }}
         />
-        <Button size="sm" variant="text-danger" className="ml-auto" onClick={onRemove}>
-          {t("common.delete")}
-        </Button>
-        <Keycaps keys="Del" size="sm" />
+        <span className="ml-auto inline-flex items-center gap-2">
+          <Button size="sm" variant="text-danger" onClick={onRemove}>
+            {t("common.delete")}
+          </Button>
+          <Keycaps keys="Del" size="sm" />
+        </span>
       </div>
 
       {live !== undefined && card === undefined && (

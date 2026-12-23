@@ -170,6 +170,20 @@ describe("History page keys and retention", () => {
     expect(within(log).getByRole("button", { pressed: true })).toHaveTextContent(newest.text);
   });
 
+  // In English in a 1280 px window the Del cap went to a second line, away from Delete.
+  it("regression: an action of the detail and its key cap wrap as one", async () => {
+    renderApp({ path: "/history", mock: liveClock() });
+    const actions = within(await screen.findByTestId("history-detail-actions"));
+    for (const [name, cap] of [
+      ["复制", "Ctrl"],
+      ["删除", "Del"],
+    ] as const) {
+      const pair = actions.getByRole("button", { name }).parentElement;
+      expect(pair).not.toHaveClass("flex-wrap");
+      expect(pair).toContainElement(actions.getByText(cap));
+    }
+  });
+
   it("regression: the footer's Ctrl F, Ctrl C and Del are real; they stand down in a field, over a selection and under the settings dialog", async () => {
     const user = userEvent.setup();
     const writeText = vi.fn(() => Promise.resolve());
