@@ -4998,6 +4998,13 @@ export const zhCN = {
         autoHelp: "打开 Voltip 时查询 GitHub 上是否有新版本。",
       },
     },
+    /** The first paragraph about the built-in AI polish's closing: the phone has no translation,
+     *  question or voice edit. The rest is `refineClosing`'s. */
+    refineClosing: {
+      why: "使用人数增多，内置 AI 润色共用的额度已不够用，将于 {date}关闭。届时如需自动整理在手机上识别的文字，请使用自己的 AI 服务。",
+      whyDue:
+        "使用人数增多，内置 AI 润色共用的额度已不够用，即将停止。停止后如需自动整理在手机上识别的文字，请使用自己的 AI 服务。",
+    },
     /** docs/dictation.md §3.19: what the stopped polish's notice says differently on the phone: its
      *  results are copied, and a take sent to a computer is polished there. */
     refineRetired: {

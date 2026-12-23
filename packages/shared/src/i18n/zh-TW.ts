@@ -4954,6 +4954,11 @@ export const zhTW: Messages = {
         autoHelp: "開啟 Voltip 時查詢 GitHub 上是否有新版本。",
       },
     },
+    refineClosing: {
+      why: "使用人數增多，內建 AI 潤飾共用的額度已不敷使用，將於 {date}關閉。屆時如需自動整理在手機上辨識的文字，請使用自己的 AI 服務。",
+      whyDue:
+        "使用人數增多，內建 AI 潤飾共用的額度已不敷使用，即將停止。停止後如需自動整理在手機上辨識的文字，請使用自己的 AI 服務。",
+    },
     /** docs/dictation.md §3.19: what the stopped polish's notice says differently on the phone: its
      *  results are copied, and a take sent to a computer is polished there. */
     refineRetired: {

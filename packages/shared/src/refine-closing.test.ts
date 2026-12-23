@@ -78,6 +78,27 @@ describe("the closing day in words", () => {
     }
   });
 
+  it("names on the phone only what the phone does with it: a take it recognised, tidied up", () => {
+    const [why, ...rest] = refineClosingText(announced, zh, "phone").lines;
+    expect(why).toBe(
+      "使用人数增多，内置 AI 润色共用的额度已不够用，将于 2027 年 1 月 1 日关闭。届时如需自动整理在手机上识别的文字，请使用自己的 AI 服务。",
+    );
+    // The rest is the computers'.
+    expect(rest).toEqual(refineClosingText(announced, zh).lines.slice(1));
+    expect(refineClosingText(announced, zh, "phone")).toMatchObject({
+      title: "内置 AI 润色将于 2027 年 1 月 1 日关闭",
+      cardTitle: "内置 AI 润色将于 1 月 1 日关闭",
+    });
+    expect(refineClosingText(announced, en, "phone").lines[0]).toContain("January 1, 2027");
+    // The phone translates, answers and edits nothing by voice.
+    for (const closing of [announced, due])
+      for (const i18n of [zh, tw, en])
+        expect(refineClosingText(closing, i18n, "phone").lines.join("")).not.toMatch(
+          /翻译|翻譯|提问|提問|语音编辑|語音編輯|translation|questions|voice edit/i,
+        );
+    expect(refineClosingText(due, zh, "phone").lines[0]).toContain("即将停止");
+  });
+
   it("names the reason of the take that found it closed", () => {
     expect(notRefinedText("closed")).toContain("内置 AI 润色已关闭");
     // The core's sentence, with the service's own words after it.

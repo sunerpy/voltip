@@ -3,6 +3,7 @@
 // (`due`); nothing here compares dates.
 import type { Translator } from "./i18n";
 import type { ProviderId, RefineClosing } from "./schema";
+import type { SettingPlatform } from "./settings-catalog";
 
 const FORMS = {
   /** With the year: the dialog. */
@@ -38,7 +39,7 @@ export function builtinClosingTag(
     : i18n.t("refineClosing.tag", { date: refineClosingDate(closing, i18n, "short") });
 }
 
-/** What the dialog and the card say. */
+/** What the dialog (a sheet on the phone) and the card say. */
 export interface RefineClosingText {
   /** The dialog's. */
   title: string;
@@ -48,17 +49,24 @@ export interface RefineClosingText {
   cardBody: string;
 }
 
-export function refineClosingText(closing: RefineClosing, i18n: Translator): RefineClosingText {
+/** The phone polishes the text it recognises itself and nothing else, so its first paragraph names
+ *  that alone; the rest is the same on both. */
+export function refineClosingText(
+  closing: RefineClosing,
+  i18n: Translator,
+  platform: SettingPlatform = "desktop",
+): RefineClosingText {
   const { t } = i18n;
   const [date, day] = [
     refineClosingDate(closing, i18n, "long"),
     refineClosingDate(closing, i18n, "short"),
   ];
   const { due } = closing;
+  const texts = platform === "phone" ? "mobile.refineClosing" : "refineClosing";
   return {
     title: due ? t("refineClosing.titleDue") : t("refineClosing.title", { date }),
     lines: [
-      due ? t("refineClosing.whyDue") : t("refineClosing.why", { date }),
+      due ? t(`${texts}.whyDue`) : t(`${texts}.why`, { date }),
       t("refineClosing.recognition"),
       t("refineClosing.groq"),
     ],

@@ -5033,6 +5033,11 @@ export const en: Messages = {
         autoHelp: "Ask GitHub for a new version when Voltip opens.",
       },
     },
+    refineClosing: {
+      why: "More people use Voltip than the shared quota of the built-in AI polish can serve, so it closes on {date}. From then on, use an AI service of your own to have text recognised on this phone tidied up.",
+      whyDue:
+        "More people use Voltip than the shared quota of the built-in AI polish can serve, so it is about to stop. After that, use an AI service of your own to have text recognised on this phone tidied up.",
+    },
     refineRetired: {
       body: "To have text recognised on this phone tidied up, choose an AI service of your own.",
       computers:
