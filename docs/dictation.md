@@ -1958,7 +1958,7 @@ DictationPorts.probe: Option<Arc<dyn ForegroundProbe>>   // 桌面壳插入平�
 
 | 平台 | 取数（`apps/desktop/src-tauri/src/platform/`） | `app_id` | `name` | `title` |
 |---|---|---|---|---|
-| Windows | `GetForegroundWindow` → `GetWindowThreadProcessId`（等于自身 pid → `None`）→ `OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION)` → `QueryFullProcessImageNameW`（与 §15.3 预检同一链路）；`GetWindowTextLengthW` + `GetWindowTextW`（对其他进程的窗口只读缓存的标题，不会向挂起的程序发 `WM_GETTEXT`） | exe 文件名小写、去 `.exe`（`slack`） | 程序的文件说明（`Microsoft Word`），没有时是 exe 文件名去 `.exe`，保留大小写（`WINWORD`） | 窗口标题 |
+| Windows | `GetForegroundWindow` → `GetWindowThreadProcessId`（等于自身 pid → `None`）→ `OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION)` → `QueryFullProcessImageNameW`（与 §15.3 预检同一链路）；`GetWindowTextLengthW` + `GetWindowTextW`（对其他进程的窗口只读缓存的标题，不会向挂起的程序发 `WM_GETTEXT`） | exe 文件名小写、去 `.exe`（`slack`） | 开始菜单里的名称（`Word`、`飞书`），没有时是程序的文件说明（`Microsoft Word`），再没有时是 exe 文件名去 `.exe`，保留大小写（`WINWORD`） | 窗口标题 |
 | Linux X11 / XWayland | `x11rb` 0.13.2（与 enigo 同版本）：根窗口 `_NET_ACTIVE_WINDOW` → 该窗口 `_NET_WM_PID`（等于自身 → `None`）、`WM_CLASS`（`instance\0class\0`）、`_NET_WM_NAME`（`UTF8_STRING`，缺省退回 `WM_NAME`）；连接懒建并复用，出错即丢弃、下次重连 | `WM_CLASS` 类名小写（缺省用实例名） | 桌面文件的 `Name`（`Visual Studio Code`），没有时是类名原样（`Code`） | 窗口标题 |
 | Linux 纯 Wayland（没有 `DISPLAY`） | 没有标准协议（portal 不提供前台窗口；GNOME Shell `Introspect` 限制为系统组件） | — | — | 恒 `None`：没有场景 |
 | macOS | `NSWorkspace.sharedWorkspace.frontmostApplication`（`objc2-app-kit` 0.3.2，与 tray-icon 同版本；该类不限主线程）；与 `NSRunningApplication.currentApplication` `isEqual` → `None` | `bundleIdentifier` 规范化（没有 bundle id → `None`） | `localizedName`（缺省用 bundle id） | 不取（要辅助功能权限，本增量不做） |
@@ -1967,9 +1967,14 @@ XWayland 下 `_NET_ACTIVE_WINDOW` 只描述 X11 窗口：原生 Wayland 窗口�
 
 **应用名称**（`apps/desktop/src-tauri/src/app_names.rs` 的 `AppNames`，查找在 `voltip_apps::display_name`）：探针知道的是文件名或窗口类名，历史、悬浮窗和提示词里要的是人们认识的名称，所以探针得到 id 之后再向系统要一次名称。
 
-- Windows 读 exe 版本信息的 `FileDescription`，先取界面语言，再取文件列出的第一种语言；Linux 读桌面文件的 `Name[<界面语言>]`，再读 `Name`；macOS 的 `localizedName` 已经是好名称。界面语言跟随 `Settings.locale`，设为跟随系统时用系统的语言。
+- Linux 读桌面文件的 `Name[<界面语言>]`，再读 `Name`；macOS 的 `localizedName` 已经是好名称；Windows 见下。界面语言跟随 `Settings.locale`，设为跟随系统时用系统的语言。
+- Windows 先用开始菜单里的名称，再用 exe 版本信息的 `FileDescription`（先取界面语言，再取文件列出的第一种语言）。文件说明是开发者写的：飞书是 `Feishu Launcher` 或 `Feishu`，终端是 `Windows Terminal Host`，企业微信没有。规则是纯函数（`voltip_apps::programs::start_menu_name`、`names::program_name`）：
+  - **条目代表哪个程序**：快捷方式看目标，应用包看清单里的 `Executable`。依次找目标就是这个文件的条目；目标只差版本号的条目（`app-126.8.18` 与 `app-126.8.16`、应用包的目录，至少三段数字）；上级目录里文件名相同、公司也相同的启动器（`Feishu\Feishu.exe` 与 `Feishu\app.<日期>\Feishu.exe`）。文件名不同的启动器不认：Office 的程序目录、公司和产品都相同，认了就会把别的程序叫成 Word。找到的条目名称不止一个时，一个也不用。
+  - **不算数的条目**：带参数的快捷方式和应用包条目，它们打开的是网页应用、安全模式、某个页面或文档；参数只说明从开始菜单启动的除外（`--scene=startmenu`、`--source-shortcut-location=start-menu`，微信、Chrome 和 Edge 只有这种条目）。卸载程序。别的程序放进开始菜单、目标在 Windows 目录里的快捷方式，它们用 `cmd.exe`、`explorer.exe` 打开自己的目录。帮助、网页链接和 `.msc` 不是程序。
+  - **语言**：开始菜单只有一种语言，即系统的语言，有的快捷方式还只有英文文件名。程序自己有界面语言的译名时（文件说明在界面语言和系统语言下不同）用译名，所以英文系统上中文界面的记事本仍是「记事本」；其余程序在哪种界面语言下都用开始菜单的名称。
+  - **何时读**：读一次开始菜单约 200 ms，启动时由后台线程读好。之后只为不在列表里、而且文件比列表新的程序再读一次，也就是 Voltip 运行期间安装的程序；没有条目的程序不会引起重读。
 - 空名称、超过 60 个字符、含控制字符，或只是文件名本身时，保留探针原来的名称。
-- 名称不拖慢探针：结果记在内存里，第一次遇到的应用最多等 40 ms（探针总共 100 ms），来不及时这一次用原来的名称，下一次就有。Linux 的桌面文件在启动时由后台线程读好（`voltip_apps::prepare`）。
+- 名称不拖慢探针：结果记在内存里，第一次遇到的应用最多等 40 ms（探针总共 100 ms），来不及时这一次用原来的名称，下一次就有。Linux 的桌面文件和 Windows 的开始菜单在启动时由后台线程读好（`voltip_apps::prepare`）。
 - `app_id` 不变。场景匹配（18.3）、终端守卫（§19.2）、写入确认（§28）和粘贴目标（§14.3）都只比较 id 和窗口；同一个应用的名称前后不同，不影响任何判断。
 
 ### 18.3 匹配
@@ -2062,7 +2067,7 @@ Rust：`scenes` 单测（校验与规范形式、上限、应用 id 规范化、
 
 ### 18.9 未做
 
-浏览器 URL 匹配（macOS 要 AppleScript 与自动化授权，Windows 要 UIA，Linux 无通用办法）；选中文本 / 剪贴板 / 截图 OCR 作为上下文；口令切换场景；默认场景；按场景切换识别引擎或模型、按场景的替换规则集；macOS 窗口标题（辅助功能权限）；Windows 用 exe 的 `FileDescription` 作显示名；纯 Wayland 探测；手机按应用匹配（手机无法得知文字进了哪个应用，改为手动选择，§18.11）。
+浏览器 URL 匹配（macOS 要 AppleScript 与自动化授权，Windows 要 UIA，Linux 无通用办法）；选中文本 / 剪贴板 / 截图 OCR 作为上下文；口令切换场景；默认场景；按场景切换识别引擎或模型、按场景的替换规则集；macOS 窗口标题（辅助功能权限）；纯 Wayland 探测；手机按应用匹配（手机无法得知文字进了哪个应用，改为手动选择，§18.11）。
 
 ### 18.10 内置场景（2026-09-29）
 
