@@ -201,6 +201,29 @@ describe("the sheet about the built-in AI polish's closing", () => {
     expect(settings(backend).refine_reminder).toBeUndefined();
   });
 
+  it("closed before the answer came, it leaves a failure to the page's message", async () => {
+    const { backend } = await renderApp({ mock: announced(["groq"]) });
+    const asked = within(await come());
+    let refuse: (reason: string) => void = () => undefined;
+    const invoke = backend.invoke.bind(backend);
+    jest.spyOn(backend, "invoke").mockImplementation((name, ...args) =>
+      ["core_commit"].includes(name)
+        ? new Promise((_, reject) => {
+            refuse = reject;
+          })
+        : invoke(name, ...args),
+    );
+    await fireEvent.press(asked.getByTestId("polish-use"));
+    await back();
+    await gone("polish-closing-sheet");
+    await act(async () => {
+      refuse("disk full");
+      await Promise.resolve();
+    });
+    expect(await screen.findByText("设置未保存：disk full。当前服务商未更改。")).toBeOnTheScreen();
+    expect(settings(backend).engines.llm_provider).toBe("builtin");
+  });
+
   it("with a computer paired says that its recordings use the computer's settings", async () => {
     await renderApp({ mock: announced([], { devices: [computer] }) });
     expect(within(await come()).getByTestId("polish-closing-computers")).toHaveTextContent(
