@@ -378,11 +378,13 @@ class CandidateBuild(unittest.TestCase):
                 self.assertIn("VOLTIP_FEEDBACK_URL: ${{ secrets.VOLTIP_FEEDBACK_URL }}", body)
                 self.assertIn("VOLTIP_FEEDBACK_TOKEN: ${{ secrets.VOLTIP_FEEDBACK_TOKEN }}", body)
 
-    def test_the_packages_carry_the_built_in_recognition_and_no_built_in_clean_up(self) -> None:
-        # docs/dictation.md §3.19: the apps' built-in AI polish stopped, the recognition, the relay
-        # and the device tickets did not. A secret still set in the repository reaches no build.
-        self.assertNotIn("VOLTIP_REFINE_", self.text)
-        baked_in = ("VOLTIP_ASR_URL", "VOLTIP_ASR_TOKEN", "VOLTIP_ASR_MODEL", "VOLTIP_RELAY_URL", "VOLTIP_AUTH_URL")
+    def test_the_packages_carry_every_built_in_engine(self) -> None:
+        # docs/dictation.md §3.19: the built-in clean-up is part of the packages until it closes, beside
+        # the recognition, the relay and the device tickets.
+        baked_in = (
+            "VOLTIP_ASR_URL", "VOLTIP_ASR_TOKEN", "VOLTIP_ASR_MODEL", "VOLTIP_REFINE_URL", "VOLTIP_REFINE_API_KEY", "VOLTIP_REFINE_MODEL",
+            "VOLTIP_RELAY_URL", "VOLTIP_AUTH_URL",
+        )
         for leg in self.LEGS:
             for name in baked_in:
                 with self.subTest(leg=leg, name=name):

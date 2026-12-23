@@ -44,9 +44,9 @@ class BuildEnvironment(unittest.TestCase):
             self.assertNotIn(value, result.stdout + result.stderr, "no value is printed")
         return [line.removeprefix("baked: ") for line in result.stdout.splitlines() if line.startswith("baked: ")]
 
-    def test_the_built_in_clean_up_is_left_out_wherever_its_settings_come_from(self) -> None:
-        # docs/dictation.md §3.19: an .env.build filled in before still names it, and so may the
-        # environment, with a file or without one.
+    def test_the_built_in_clean_up_reaches_the_build_wherever_its_settings_come_from(self) -> None:
+        # docs/dictation.md §3.19: the apps carry the built-in clean-up until it closes, so nothing
+        # between the settings and the build leaves it out.
         for name, file, env in (
             ("file", {**RECOGNITION, **REFINE}, None),
             ("environment", RECOGNITION, REFINE),
@@ -54,30 +54,28 @@ class BuildEnvironment(unittest.TestCase):
         ):
             with self.subTest(source=name):
                 result = self.run_with(f"{LOAD}; {PRINT}", file, env)
-                self.assertEqual(self.baked(result), sorted(RECOGNITION))
-                self.assertIn("build-env: left out the built-in AI polish (VOLTIP_REFINE_*)", result.stdout)
+                self.assertEqual(self.baked(result), sorted({**RECOGNITION, **REFINE}))
 
-    def test_nothing_is_said_when_there_is_nothing_to_leave_out(self) -> None:
-        result = self.run_with(f"{LOAD}; {PRINT}", RECOGNITION)
-        self.assertEqual(self.baked(result), sorted(RECOGNITION))
-        self.assertNotIn("VOLTIP_REFINE", result.stdout)
+    def test_a_value_of_the_environment_wins_over_the_file(self) -> None:
+        own = {"VOLTIP_REFINE_MODEL": "another-model"}
+        result = self.run_with(f'{LOAD}; echo "model: $VOLTIP_REFINE_MODEL"', {**RECOGNITION, **REFINE}, own)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("model: another-model", result.stdout)
 
-    def test_a_self_built_app_may_keep_it(self) -> None:
-        keep = {"VOLTIP_WITH_BUILTIN_REFINE": "1"}
-        for name, file, env in (("environment", {**RECOGNITION, **REFINE}, keep), ("file", {**RECOGNITION, **REFINE, **keep}, None)):
-            with self.subTest(source=name):
-                result = self.run_with(f"{LOAD}; {PRINT}", file, env)
-                self.assertEqual(self.baked(result), sorted({**RECOGNITION, **REFINE, **keep}))
-                self.assertIn("build-env: kept the built-in AI polish", result.stdout)
-
-    def test_a_package_needs_the_recognition_and_the_relay_and_no_clean_up(self) -> None:
-        packaged = self.run_with(f"{LOAD}; {REQUIRE}", {**RECOGNITION, **REFINE})
+    def test_a_package_needs_the_recognition_the_clean_up_and_the_relay(self) -> None:
+        complete = {**RECOGNITION, **REFINE}
+        packaged = self.run_with(f"{LOAD}; {REQUIRE}", complete)
         self.assertEqual(packaged.returncode, 0, packaged.stderr)
-        for name in RECOGNITION:
+        for name in complete:
             with self.subTest(missing=name):
-                result = self.run_with(f"{LOAD}; {REQUIRE}", {k: v for k, v in RECOGNITION.items() if k != name})
+                result = self.run_with(f"{LOAD}; {REQUIRE}", {k: v for k, v in complete.items() if k != name})
                 self.assertEqual(result.returncode, 1)
                 self.assertIn(f"{name} is empty", result.stderr)
+
+    def test_an_app_without_the_built_in_engines_is_built_on_purpose_only(self) -> None:
+        # A build of one's own may do without the clean-up, the way it does without every other one.
+        result = self.run_with(f"{LOAD}; {REQUIRE}", RECOGNITION, {"VOLTIP_ALLOW_NO_BUILTIN_ENGINES": "1"})
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_every_local_build_loads_its_settings_through_the_script(self) -> None:
         # The rule holds for whatever sources the file: the packages, the smoke's app, the dev one.
