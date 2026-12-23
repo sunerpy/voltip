@@ -241,9 +241,9 @@ describe("Onboarding wizard", () => {
     unmount();
 
     renderApp({ path: "/onboarding?step=4", backend: lone() });
-    expect(await screen.findByRole("textbox", { name: "在这里试说" })).toHaveAttribute(
-      "placeholder",
-      expect.stringContaining("按一下 右 Alt，或点麦克风按钮，说："),
+    // The field is there before the settings have arrived: the key it names is what is waited for.
+    expect(await screen.findByPlaceholderText(/^按一下 右 Alt，或点麦克风按钮，说：/)).toBe(
+      screen.getByRole("textbox", { name: "在这里试说" }),
     );
   });
 
