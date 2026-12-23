@@ -13,6 +13,8 @@ export interface ServiceRowProps {
   children: ReactNode;
   /** Short tags at the end of the line. */
   tags?: ReactNode;
+  /** What is said under the line: it takes none of the line's room. */
+  note?: ReactNode;
   /** What the row switches without opening. */
   controls?: ReactNode;
   /** The panel that opens under the row. */
@@ -45,6 +47,7 @@ export function ServiceRow({
   name,
   value,
   tags,
+  note,
   children,
   controls,
   panel,
@@ -109,8 +112,13 @@ export function ServiceRow({
         <h3 className="min-w-[4.2em] shrink-0 text-body font-medium whitespace-nowrap text-fg">
           {name}
         </h3>
-        <div className="@container/line min-w-0 flex-1 text-aux text-fg-muted">{children}</div>
-        {tags}
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <div className="flex items-center gap-2" data-testid="home-row-line">
+            <div className="@container/line min-w-0 flex-1 text-aux text-fg-muted">{children}</div>
+            {tags}
+          </div>
+          {note}
+        </div>
       </div>
       {controls !== undefined && (
         <div className="relative flex shrink-0 items-center gap-2">{controls}</div>

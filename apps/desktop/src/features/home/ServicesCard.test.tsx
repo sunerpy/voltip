@@ -353,6 +353,19 @@ describe("home before the built-in AI polish closes (docs/dictation.md §3.19)",
     expect(within(polish).getByTestId("home-polish-state")).toHaveTextContent(/^未配置$/);
   });
 
+  // Beside the model and the preset the tag left the preset 19 of its 58 px in English at 1280 x 900
+  // and none at 960 x 600 with large text, and hid the model (measured in Chrome).
+  it("regression: the day has a line of its own under the model and the preset", async () => {
+    renderApp({ backend: closing("refine=announced") });
+    const polish = await row();
+    const tag = await within(polish).findByTestId("closing-tag");
+    const line = within(polish).getByTestId("home-row-line");
+    expect(line).toContainElement(within(polish).getByTestId("home-refine-model"));
+    expect(line).toContainElement(within(polish).getByTestId("home-preset"));
+    expect(line).not.toContainElement(tag);
+    expect(line.nextElementSibling).toContainElement(tag);
+  });
+
   it.each([
     ["with the polish off", "refine=announced&polish=off"],
     ["with a service of the user's own", "refine=announced&keys=groq&llm=groq"],
