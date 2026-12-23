@@ -1,5 +1,21 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure, getConfig } from "@testing-library/react";
+
+// What the core has answered is on screen before a wait ends. React draws an answer in a
+// `setImmediate`, and a wait whose element is there already ends after a zero timer: on a busy
+// machine that timer came first, and a test went on to read a page that still had its defaults.
+const waits = getConfig();
+const immediate = globalThis.setImmediate;
+configure({
+  asyncWrapper: (run) =>
+    waits.asyncWrapper(async () => {
+      const result: unknown = await run();
+      await new Promise((drawn) => {
+        immediate(drawn);
+      });
+      return result;
+    }),
+});
 
 /** jsdom 27 under Node ≥ 22 leaves `window.localStorage` undefined; tests need a real Storage. */
 class MemoryStorage implements Storage {
