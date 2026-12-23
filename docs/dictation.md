@@ -713,6 +713,7 @@ pub struct HistoryEntry {
 | `history_stats` | `boundaries: number[]`（严格递增，2–43 个） | `{ buckets, total }`（§4.5） |
 | `history_hits` | — | `{ dictionary: { id: n }, rules: { id: n } }`：全部历史里每个词典条目与规则的触发次数（§16.3） |
 | `recent_apps` | — | 历史里出现过的应用（§18.6），同样读库 |
+| `app_icons` | `ids: string[]`（只答前 100 个） | `{ 应用 id: 图标的 data URL }`，没有图标的 id 不在里面（§18.12）；手机没有这个命令 |
 
 - **筛选**：`sinceMs`（页面按本地时间算好的零点）、收藏、失败（留在剪贴板或失败，即 `outcome` 不是 `inserted`；提问只显示过的回答不算，§39.3）、用途（`kind`，一种 `TakeKind`；页面提供「翻译」和「提问」）都用 SQL 过滤，给出几个就同时满足。桌面历史页把它们分成两项：时间范围，以及显示全部、已收藏、未写入、翻译还是提问；手机仍是一项。
 - **搜索**：关键词去掉首尾空白、转小写后，在 `search` 列里做子串匹配。`search` 列在写入时拼成：内置场景的中英文名、`text`、`raw_text`、两个模型、应用名和 id、场景名、编辑指令、选区、处理后文本（§22.4，保存结果时重算），各自 `to_lowercase` 后以 U+001F 分隔，所以一次匹配不会跨两个字段。
@@ -2031,6 +2032,7 @@ UiEvent::Scenes { scenes }                                                   // 
 | `settings_set_context_sharing` | `SettingsSetContextSharing` | `appName: bool`，`windowTitle: bool` | 持久化并回发 `settings` |
 | `settings_set_pinned_scene` | `SettingsSetPinnedScene` | `id: uuid \| null` | 手机上说话时用的场景（§18.11），持久化为 `Settings.pinned_scene` 并回发 `settings`；`null` 表示不使用场景 |
 | `recent_apps` | —（查询） | 无 | `AppRef[]`：历史里出现过的应用，最新在前，按 id 去重，≤ 20 |
+| `app_icons` | —（查询） | `ids: string[]` | 这些应用的图标，只有桌面有（§18.12） |
 
 - 草稿本身不合法（空 / 超长 / 控制字符 / 应用 id 无效、重复或过多 / 语言代码无效 / 未知字段）在 bridge 的 `into_core` 里同步拒绝，webview 的 `invoke` 直接收到错误；依赖现有列表的校验（重名、上限、未知 id、排列不完整）由核心执行，失败以 `error` 事件报告、列表不变。错误前缀 `scenes:`，细节中文。
 - `recent_apps` 由 bridge 的只读连接直接读库（`HistoryReader::recent_apps`，§4.4）；2026-09-30 之前用缓存的 `UiState.history` 计算。
@@ -2043,7 +2045,7 @@ UiEvent::Scenes { scenes }                                                   // 
   - 场景卡片列表（按匹配顺序）：序号、名称、应用 id chip、标题关键词（没有时写「任何窗口」）、覆盖摘要（没有时写「全部跟随全局设置」）、启用开关、上移 / 下移、编辑、删除（确认）；空态说明场景做什么；满 50 个时「新建场景」禁用；
   - 「新建场景」/「编辑」打开编辑对话框：名称、应用（chip；「最近的应用」来自 `recent_apps`，也可输入 id 回车添加）、窗口标题关键词（chip）、覆盖项（润色 / 润色风格 / 输出方式 / 语言 / 中文字形 / 输出语言，每项默认「跟随全局」；输出语言另有「跟随原文」，§21.7）、补充要求（textarea，计数 500）；本地先查空名称、重名（忽略 ASCII 大小写）、没有应用、应用 / 关键词个数与补充要求长度——缺项在第一次点保存后才标红，其余输入时就提示——其余交给核心（拒绝原文显示在对话框里，对话框不关）；`Ctrl S` 保存，Esc 只关编辑器；输出方式覆盖为流式而流式模型未就绪时注明「流式模型未下载时本场景按整段输出」。
 - 胶囊：`listening` / `locked` / `processing` 时紧跟模式 tag 显示场景名（`pill-scene`，`title`「场景：{name}」）；没有场景不显示。
-- 历史页：日志行显示应用名与场景徽标（`history-context`），详情显示「应用：名称 · id」与「场景」（没有匹配时「未匹配场景」）；搜索也匹配应用名、应用 id 与场景名。
+- 历史页：日志行显示应用的小图标（§18.12）、应用名与场景徽标（`history-context`），详情显示「应用：名称 · id」与「场景」（没有匹配时「未匹配场景」）；搜索也匹配应用名、应用 id 与场景名。
 - `MockBackend`：同样的上限、校验与拒绝文本（`packages/shared/src/scenes.ts`），`setForegroundApp(app | null)` 假探针（答复按 `ForegroundApp::sanitized` 的规则清洗：id 规范化、名称单行），`recentApps()`；一次模拟听写在开始时匹配，覆盖输出方式与润色开关，`context` 进状态、`app` / `scene` 进历史。
 
 ### 18.8 门禁
@@ -2087,6 +2089,41 @@ Rust：`scenes` 单测（校验与规范形式、上限、应用 id 规范化、
 - **选中的场景**：`Settings.pinned_scene: Option<Uuid>`（`#[serde(default, skip_serializing_if = "Option::is_none")]`，旧文件照常读），由 `settings_set_pinned_scene { id | null }` 写入。核心在没有前台探针时（手机）于录音开始前取这个场景，像匹配到的场景一样生效：润色开关与预设、语言、中文字形、输出语言（§21.7）、补充要求、内置场景的术语包；场景的启用开关在手机上不起作用。列表里已经没有这个 id 时按没有场景处理。状态里没有 `context`（没有应用可写），历史记下 `scene`、不记 `app`。有探针的桌面始终按前台应用匹配，`pinned_scene` 对它无效。
 - **界面**：说话卡片上方一个「场景」选择框（`apps/mobile/src/screens/PhoneMic.tsx` 的 `ScenePicker`）：「不使用场景」与全部场景；录音或处理中不可改；已删除的场景显示为「不使用场景」。设置 › 「场景」页（`apps/mobile/src/screens/Scenes.tsx`）用与桌面相同的卡片和编辑器（`@voltip/ui` 的 `SceneCards`、`SceneEditor`，`matchApps={false}`、`outputModes={false}`）：没有序号、启用开关、上移下移和应用 / 标题关键词，也没有输出方式（手机只把结果复制到剪贴板，没有流式模型）；内置场景照样可以编辑、恢复默认和查看术语。设置页的「场景」一行显示当前选中的场景。
 - **门禁**：`scenes/tests.rs@a_phone_keeps_the_builtin_scenes_and_scenes_without_applications`、`scenes/builtin.rs` 的平台表、`engine.rs@without_a_probe_a_take_runs_with_the_pinned_scene`、手机 `tests/ipc.rs`（词典、规则、场景与 `settings_set_pinned_scene` 经 bridge 到达核心）；TS `packages/shared/src/scene-drafts.test.ts`（手机的场景不要求应用）、`packages/ui/src/features/scenes/Scenes.test.tsx`（桌面与手机两种卡片和编辑器）、`apps/mobile/src/screens/Vocabulary.test.tsx`（三页与说话卡片的选择，选中的场景作用于一次听写）。
+
+### 18.12 应用图标
+
+首页「最近记录」、历史列表和历史详情在应用名前显示这个应用的图标，没有图标时是应用名的首字母。图标只在电脑上有，只存在这台电脑。
+
+**取得**（`voltip_core::app_icons`）
+
+- 核心经端口 `AppIconSource::icon(app_id, window)` 向系统要图标，桌面壳在 `apps/desktop/src-tauri/src/app_icons.rs` 的 `SystemIcons` 里接上平台的查找。答 `Ok(None)` 表示这个应用没有自己的图标，或者平台不提供。`CoreConfig.app_icons` 为 `None` 时（手机、`voltip-server`）没有这项功能。
+- 前台探针（§18.2）报出应用、而且历史开着时，核心把应用 id 和窗口句柄交给 `AppIcons::capture`，它立即返回。每个应用在一次运行里带窗口只问一次；探针没有给出窗口时，按 id 问，与界面的查询合用一次机会。重新识别（§26）不问：那时前台是 Voltip 自己。
+- 界面问到、本机还没有的应用按 id 再向系统问一次，每次运行一次。
+- 询问在独立线程上进行，最多同时 4 个，谁也不等它们：系统一直不答时，录音、识别、写入和历史照常完成，退出也不等。占着线程的询问不会再增加线程。
+- 图标是边长不超过 256 px、不超过 64 KiB 的 PNG，或不超过 256 KiB 的 SVG。大小、格式不符的一律当作没有图标。
+
+**保存**
+
+- `<数据目录>/app-icons/<应用 id 的 SHA-256>.png` 或 `.svg`，只有当前用户可读，先写临时文件再改名。文件名不含应用名，目录列表看不出用过哪些应用。
+- 保存满 30 天的图标在这个应用下次位于前台时重新取得：应用更新后图标可能不同。读不出来的文件删除后重新取得。
+- 不进备份（§4.6），不同步到手机（§20.8），不发给任何服务。
+- 清空历史时全部删除。历史关闭后不再询问也不再保存，已有记录的图标随记录保留。清空或关闭之前发出、之后才答复的结果丢弃（每次清空或关闭换一个 `epoch`，写入前在同一把锁里核对）。
+- 启动时和替换导入（§4.6）之后，删除历史里没有的应用的图标：记录已经删除的，以及听写取消、没有留下记录的。
+
+**查询** `app_icons { ids }`（`Bridge::app_icons`，在 `spawn_blocking` 里执行）
+
+- 只回答历史里出现过的应用（`HistoryReader::known_apps`），其余 id 既不回答也不向系统询问，所以网页层不能用它探测这台电脑装了哪些程序。
+- 一次最多 100 个 id（`MAX_QUERY_IDS`），超出的不答；最多等系统 1.5 秒（`QUERY_WAIT`），到时还没有的留给下一次查询。
+- 答复是 `data:image/png;base64,…` 或 `data:image/svg+xml;base64,…`。界面只把它放进 `<img>`，SVG 不进入页面的 DOM，其中的脚本和外部引用都不生效；CSP 的 `img-src 'self' data:` 不用改。
+
+**界面**（`apps/desktop/src/features/apps/`）
+
+- `AppIconsProvider` 包着主窗口的页面，页面之间共用取到的图标。同一刻出现在屏幕上的应用合成一次查询；没有图标的应用在历史变化后再问一次；历史清空后忘掉全部图标。单独的设置窗口和悬浮窗外面没有它，不会查询。
+- `AppTile` 画图标或首字母，两者占同样的位置和圆角，图标到达时行高和列宽不变。图标加载失败时换回首字母。它是装饰（`aria-hidden`），旁边总有应用名。
+- 深色主题下看不清的黑色图标（`isDarkImage`：缩到 24 × 24 后，亮的部分不到一成）垫一层与正文颜色相同的浅底，其他图标不加底。每个图标有一圈很细的描边，白色图标在浅色主题下也看得清。
+- `MockBackend`：`appIcons` 选项与 `setAppIcons()`，示例图标在 `packages/shared/src/fixtures/app-icons.ts`，含一个纯黑和一个纯白的透明底图标。
+
+**门禁**：`app_icons/tests.rs`（格式与大小、每次运行只问一次、只答历史里的应用、等待上限、线程上限、清空与关闭后丢弃迟到的结果、启动清理）、`tests/app_icons.rs`（经 runtime：系统一直不答时听写、历史、关闭和下一次查询都按时完成）、桌面 `tests/ipc.rs`、`apps/desktop/src/features/apps/*.test.ts(x)`。
 
 ## 19. 语音编辑选中文本（2026-09-26）
 

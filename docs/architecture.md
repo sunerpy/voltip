@@ -68,6 +68,7 @@ apps/server              无头服务端 voltip-server（Linux x64 tar.gz）：�
 | Home Assistant 的长期访问令牌 | 平台安全存储的 `home-assistant-token` 条目（`HOME_TOKEN_ENTRY`），启动时读一次；不进 `settings.json`、`UserSecrets`、日志、备份和手机同步（`docs/dictation.md` §36.4） |
 | Home Assistant 的地址、管线与家居快捷键 | `app_data_dir/settings.json` 的 `home`（`url`、`pipeline`，没有设置时为 `{}`）与 `home_hotkey`（没有设置时不写出，§36.9） |
 | Home Assistant 的名称（家居术语包）与对话 id | 只在内存；名称在启动时、保存设置后和「立即同步」时重新读取，对话 id 保留 5 分钟（§36.2、§36.5） |
+| 历史里出现过的应用的图标 | `app_data_dir/app-icons/<应用 id 的 SHA-256>.png` 或 `.svg`（0600）；清空历史时全部删除，历史关闭后不再增加；只在这台电脑，不进备份和手机同步（`docs/dictation.md` §18.12） |
 | 本机语音服务的令牌 | `app_data_dir/serve/token`（0600；桌面 App 与 `voltip-server` 共用，`docs/dictation.md` §23.7） |
 | 本机语音服务的临时上传 | `app_data_dir/serve/uploads/`（解码后的 16 kHz PCM，请求结束即删除，启动时清理残留） |
 | Pairing session | 只在内存；过期或用完即销毁 |

@@ -107,6 +107,12 @@ With [smart home](/dictation/smart-home) set up, the smart home shortcut records
 
 [Updates, uninstall and your data](/guide/updates#where-your-data-is-kept) lists the folders.
 
+### Application icons
+
+<StatusTag status="building" />
+
+The home page and the **History** page show an application's icon before its name. Voltip reads the icons from this computer's system, only for the applications in your history and the one you dictate in, and keeps them in the `app-icons` folder of its data folder. They stay on this computer: they are not sent to any service, not part of backups and not synced to your phone. Clearing the history deletes them, and with the history off no new ones are read.
+
 ## The phone link
 
 Paired devices talk over an end-to-end encrypted connection; when you pair by scanning, the QR code checks both devices, and when you enter the code, you confirm a safety code. An optional relay forwards traffic between different networks without being able to read it. See [Your phone as a microphone and keyboard](/phone/#how-the-connection-is-protected), and the [threat model](/dev/threat-model) for the technical detail.
