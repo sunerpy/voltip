@@ -17,7 +17,7 @@ import { hold, openSettingsGroup, openSettingsRow, openTab, renderApp } from "..
 
 const LONG = { timeout: MOCK_REFINE_MS * 20 };
 
-/** The official builds since the built-in polish stopped, with `keys` saved. */
+/** Without the built-in polish (closed, or a build that does not carry it), with `keys` saved. */
 const retired = (keys: ProviderId[] = [], more: MockBackendOptions = {}): MockBackendOptions => ({
   builtinRefine: false,
   providerKeys: keys.map((provider) => ({ provider, kind: "llm" as const })),

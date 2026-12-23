@@ -377,8 +377,9 @@ export interface MockBackendOptions {
   /** Which built-in services the preview pretends were compiled in (default: both, with keys);
    *  `{}` is a build without them. */
   builtIn?: { asr?: BuiltInService; llm?: BuiltInService };
-  /** `false`: the built-in recognition alone, as the official builds carry it (docs/dictation.md
-   *  §3.19), whatever `builtIn.llm` says; `setBuiltinRefine` switches it while the preview runs. */
+  /** `false`: the built-in recognition without the clean-up (closed, or a build that does not carry
+   *  it, docs/dictation.md §3.19), whatever `builtIn.llm` says; `setBuiltinRefine` switches it while
+   *  the preview runs. */
   builtinRefine?: boolean;
   /** The built-in clean-up closes on a day known in advance (docs/dictation.md §3.19): `announced`,
    *  or `due` once the day has come (default: the preview says nothing about it); `setRefineClosing`

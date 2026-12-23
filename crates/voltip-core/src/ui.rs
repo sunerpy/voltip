@@ -735,7 +735,7 @@ pub struct UiState {
     /// §3.6); `None` when there is nothing to say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refine_notice: Option<RefineNotice>,
-    /// The clean-up is set to the built-in service, which this build no longer carries
+    /// The clean-up is set to the built-in service, which has closed or is not in this build
     /// (docs/dictation.md §3.19); `None` when there is nothing to say, or once the user closed it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refine_retired: Option<RefineRetired>,

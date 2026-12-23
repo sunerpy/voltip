@@ -864,7 +864,8 @@ describe("Onboarding wizard", () => {
   });
 
   describe("the AI polish of step 3 (docs/dictation.md §3.19)", () => {
-    /** An official build on its first start: the built-in recognition, no clean-up, polish off. */
+    /** A build without the built-in clean-up (closed, or one that does not carry it), on its first
+     *  start with `&polish=off`. */
     const fresh = (query = ""): MockBackendOptions =>
       mockOptionsFromQuery(new URLSearchParams(`refine=retired${query}`));
     const part = () => within(screen.getByTestId("onboarding-polish"));

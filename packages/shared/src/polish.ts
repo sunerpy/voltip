@@ -99,7 +99,7 @@ export type PolishState =
   | "off"
   /** On, and the service chosen cannot run: `issue` says why. */
   | "unconfigured"
-  /** On, and set to the built-in service, which the app no longer carries. */
+  /** On, and set to the built-in service, which has closed or is not in this build. */
   | "builtin_retired"
   /** On and ready, but 边说边输入 is in effect: the text goes in as it is recognised, neither
    *  polished nor translated. The mode in effect counts, not the one chosen: a 边说边输入 that runs

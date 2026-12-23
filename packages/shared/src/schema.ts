@@ -119,7 +119,7 @@ export type LocalDevice = z.infer<typeof localDeviceSchema>;
 export const MAX_LOCAL_THREADS = 256;
 
 /** Why a service cannot run (`voltip_core::engines::EngineIssue`). `builtin_retired`: the clean-up
- *  is set to the built-in service, which the app no longer carries (docs/dictation.md §3.19). */
+ *  is set to the built-in service, which has closed or is not in this build (docs/dictation.md §3.19). */
 export const ENGINE_ISSUES = [
   "unavailable",
   "key_missing",

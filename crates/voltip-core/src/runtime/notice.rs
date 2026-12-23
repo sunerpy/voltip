@@ -4,8 +4,8 @@
 //! once a take is cleaned up again, once the clean-up uses another provider, or when the user
 //! closes it; closed, it stays away for [`REFINE_NOTICE_SNOOZE_MS`].
 //!
-//! And the notice that the built-in clean-up stopped (docs/dictation.md §3.19): in a build that no
-//! longer carries it, while the clean-up is still set to it and something asks for it.
+//! And the notice that the built-in clean-up stopped (docs/dictation.md §3.19): it has closed, or the
+//! build does not carry it, while the clean-up is still set to it and something asks for it.
 
 use super::{CoreError, CoreEvent, Runtime, now_ms};
 use crate::dictation::DictationPhase;
