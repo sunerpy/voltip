@@ -8,8 +8,8 @@
 #      space measured between the traffic lights and whatever is drawn next (at least 12 pt, a hard
 #      check with VOLTIP_CHECK_CHROME=1 as CI sets for the build under test; user feedback
 #      2026-09-29: they crowded the app mark), and the main window's close button hides it;
-#   2. the status item's pixels are the template mark (tray-icon.png), the sound bars and the
-#      cursor: strokes that stand out from the menu bar, and no colour icon;
+#   2. the status item's pixels are the template mark (tray-icon.png), one handwritten stroke that
+#      stands out from the menu bar, and no colour icon;
 #   3. its menu holds exactly the build's entries in the UI's language;
 #   4. Open shows the main window; Settings shows it with the Settings dialog open (the webview's
 #      role=dialog in the accessibility tree); Check for Updates asks the update source and gets

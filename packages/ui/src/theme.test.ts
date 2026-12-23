@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
-import { SYSTEM_THEME_PAIRS, THEME_IDS, type ThemeId } from "@voltip/shared";
+import { LOGO_COLORS, SYSTEM_THEME_PAIRS, THEME_IDS, type ThemeId } from "@voltip/shared";
 import {
   ACCENT_IDS,
   DEFAULT_THEME,
@@ -631,6 +631,13 @@ describe("the ink pill", () => {
   it("stands in for every token the pill reads from its theme", () => {
     const names = (block: string) => [...block.matchAll(/\s--([a-z-]+):/g)].map((m) => m[1] ?? "");
     expect(names(ink)).toEqual(expect.arrayContaining(names(rule("@utility pill-tokens"))));
+  });
+});
+
+describe("the app mark", () => {
+  it.each(THEME_IDS)("has the colours of a light or a dark interface in %s", (theme) => {
+    const { tile, mark } = isDarkTheme(theme) ? LOGO_COLORS.dark : LOGO_COLORS.light;
+    expect([color(theme, "logo-tile"), color(theme, "logo-mark")]).toEqual([tile, mark]);
   });
 });
 

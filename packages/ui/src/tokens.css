@@ -13,7 +13,8 @@
  * lines, text, shadows and accent, and the seven function colours: talking, translating, asking,
  * polishing, success, warning and failure. `surface`, `inset` and `inset2` are the opaque colours
  * text is checked against; the panels of the glass themes are translucent over the canvas, and
- * `--glass-k` is the 玻璃通透度 of 设置 › 通用与外观 (1 in the middle of its range).
+ * `--glass-k` is the 玻璃通透度 of 设置 › 通用与外观 (1 in the middle of its range). `--logo-tile` and
+ * `--logo-mark` are the app mark's two colours: black on white, white on black in a dark theme.
  *
  * A function colour comes in four: the colour itself for a figure, `-soft` for the block behind it,
  * `-text` for words, and `-icon` for a small glyph, which is the text shade where the colour itself
@@ -25,6 +26,8 @@
 :root[data-theme="glass"],
 [data-theme="glass"] {
   color-scheme: light;
+  --logo-tile: #ffffff;
+  --logo-mark: #000000;
   --canvas: #f2f5fc;
   --surface: #fbfcfe;
   --inset: #f1f7fe;
@@ -125,6 +128,8 @@
 :root[data-theme="glass_dark"],
 [data-theme="glass_dark"] {
   color-scheme: dark;
+  --logo-tile: #000000;
+  --logo-mark: #ffffff;
   --canvas: #0b1022;
   --surface: #1b2030;
   --inset: #252a39;
@@ -225,6 +230,8 @@
 :root[data-theme="dawn"],
 [data-theme="dawn"] {
   color-scheme: light;
+  --logo-tile: #ffffff;
+  --logo-mark: #000000;
   --canvas: #fdf6f2;
   --surface: #fefcfb;
   --inset: #fdf5f2;
@@ -325,6 +332,8 @@
 :root[data-theme="dusk"],
 [data-theme="dusk"] {
   color-scheme: dark;
+  --logo-tile: #000000;
+  --logo-mark: #ffffff;
   --canvas: #170f24;
   --surface: #261f32;
   --inset: #30293b;
@@ -425,6 +434,8 @@
 :root[data-theme="mint"],
 [data-theme="mint"] {
   color-scheme: light;
+  --logo-tile: #ffffff;
+  --logo-mark: #000000;
   --canvas: #f0f8f7;
   --surface: #fbfdfd;
   --inset: #f0f8fa;
@@ -525,6 +536,8 @@
 :root[data-theme="deepsea"],
 [data-theme="deepsea"] {
   color-scheme: dark;
+  --logo-tile: #000000;
+  --logo-mark: #ffffff;
   --canvas: #07171f;
   --surface: #16252c;
   --inset: #202f35;
@@ -625,6 +638,8 @@
 :root[data-theme="light"],
 [data-theme="light"] {
   color-scheme: light;
+  --logo-tile: #ffffff;
+  --logo-mark: #000000;
   --canvas: #f5f7fc;
   --surface: #ffffff;
   --inset: #f6f8fd;
@@ -723,6 +738,8 @@
 :root[data-theme="dark"],
 [data-theme="dark"] {
   color-scheme: dark;
+  --logo-tile: #000000;
+  --logo-mark: #ffffff;
   --canvas: #0a0c14;
   --surface: #141826;
   --inset: #1b2032;
@@ -821,6 +838,8 @@
 :root[data-theme="warm"],
 [data-theme="warm"] {
   color-scheme: light;
+  --logo-tile: #ffffff;
+  --logo-mark: #000000;
   --canvas: #f8f1e5;
   --surface: #fffcf6;
   --inset: #faf4e9;
@@ -920,6 +939,8 @@
 :root[data-theme="graphite"],
 [data-theme="graphite"] {
   color-scheme: dark;
+  --logo-tile: #000000;
+  --logo-mark: #ffffff;
   --canvas: #1a2032;
   --surface: #242b40;
   --inset: #2c344c;
@@ -1986,6 +2007,8 @@
   --color-diff-add: var(--diff-add);
   --color-diff-del: var(--diff-del);
   --color-mark: var(--mark);
+  --color-logo-tile: var(--logo-tile);
+  --color-logo-mark: var(--logo-mark);
   /* Shell surfaces: translucent panels in the glass themes, opaque in the others. */
   --color-panel: var(--panel);
   --color-panel-edge: var(--panel-edge);

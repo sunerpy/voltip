@@ -9,8 +9,8 @@
     1. the GUI starts, the tray is installed (the app's log names the menu's language and whether
        the build has an update source), and the main window hides on WM_CLOSE;
     2. the notification area (or its overflow flyout) holds a button named after the tray tooltip,
-       and its pixels are the colour mark: the ink square with the white sound bars and the cyan
-       cursor (saved as tray-icon.png), not a blank or foreign icon;
+       and its pixels are the app mark: a black stroke on a white square (saved as tray-icon.png),
+       not a blank or foreign icon;
     3. a right click opens the native menu with exactly the build's entries in the UI's language
        (tray-menu.png);
     4. Open shows the main window; Settings shows it with the Settings dialog open (found in the
@@ -335,15 +335,15 @@ try {
   Wait-For { -not [VoltipTray]::IsWindowVisible($hwnd) } $StepTimeoutSec 'the window to hide' | Out-Null
   Note 'main window hidden to the tray'
 
-  # 2. The icon in the notification area is the colour mark.
+  # 2. The icon in the notification area is the app mark.
   $tray = Wait-For { Find-TrayButton } $StepTimeoutSec 'the tray button'
   $shot = Save-Shot $tray[0] 'tray-icon.png'
-  # The bars sit on whole pixels, so their insides are pure white: a light taskbar does not count.
-  $ink = Count-Near $shot @(0x0B, 0x12, 0x20) 60
+  # At 16 px the mark has 28 black pixels and 152 white ones. A dark taskbar is grey, not black, and
+  # a light one has no black in it.
+  $black = Count-Near $shot @(0, 0, 0) 60
   $white = Count-Near $shot @(0xFF, 0xFF, 0xFF) 15
-  $cyan = Count-Near $shot @(0x22, 0xD3, 0xEE) 90
-  Note "tray button in the $($tray[1]) ($($shot.Width)x$($shot.Height) px): ink $ink, white $white, cyan $cyan pixels"
-  if ($ink -lt 30 -or $white -lt 4 -or $cyan -lt 4) { throw 'smoke-tray-windows: the tray icon is not the Voltip mark (see tray-icon.png)' }
+  Note "tray button in the $($tray[1]) ($($shot.Width)x$($shot.Height) px): black $black, white $white pixels"
+  if ($black -lt 15 -or $white -lt 80) { throw 'smoke-tray-windows: the tray icon is not the Voltip mark (see tray-icon.png)' }
   $shot.Dispose()
 
   # 3. The menu.
