@@ -4,6 +4,7 @@ import {
   type ProviderDraft,
   type ProviderId,
   type TFunction,
+  type UiState,
   checkProviderDraft,
   endpointHost,
   modelOptions,
@@ -12,7 +13,20 @@ import {
   providersFor,
   serviceTarget,
 } from "@voltip/shared";
-import { Input, Segmented, Select, Toggle, useI18n, useModelRefresh, useUiState } from "@voltip/ui";
+import {
+  Badge,
+  ClosingTag,
+  Input,
+  Segmented,
+  Select,
+  Toggle,
+  useBackend,
+  useI18n,
+  useModelRefresh,
+  useUiState,
+} from "@voltip/ui";
+import { useEffect } from "react";
+import { OnboardingChoice } from "./OnboardingChoice";
 
 /** Whether step 3 sets the AI polish up as well, or leaves it for later. */
 export type PolishChoice = "skip" | "setup";
@@ -36,6 +50,25 @@ export interface RecognitionPick {
 }
 
 const EMPTY: ProviderDraft = { model: "", baseUrl: "", key: "" };
+
+/** The services step 3 chooses from. From the day the built-in AI polish closes on
+ *  (docs/dictation.md §3.19) it is left to whoever runs on it already: nobody is set up with a
+ *  service that is about to stop. */
+export function guideEngines({
+  engines,
+  refine_closing: closing,
+}: Pick<UiState, "engines" | "refine_closing">): EngineStatus {
+  const running = engines.llm_provider === "builtin" && engines.refine_enabled;
+  if (closing?.due !== true || running) return engines;
+  return {
+    ...engines,
+    providers: engines.providers.map((provider) => {
+      if (provider.id !== "builtin") return provider;
+      const { llm: _closing, ...rest } = provider;
+      return rest;
+    }),
+  };
+}
 
 /** The AI polish step 3 opens with: what the settings already run, else skipped and off. */
 export function initialPolish(settings: EngineSettings, engines: EngineStatus): PolishDraft {
@@ -100,7 +133,9 @@ export function polishProblem(
 }
 
 /** The AI polish part of step 3: skipped until 配置 AI 润色 is chosen, then the service with its
- *  model and key, and a switch that names where the text would go. */
+ *  model and key, and a switch that names where the text would go. While the closing of the built-in
+ *  service is known, a service of the user's own stands first and the built-in one, with the day it
+ *  closes, second; the built-in one is still what a new install starts with. */
 export function OnboardingPolish({
   polish,
   picked,
@@ -111,12 +146,21 @@ export function OnboardingPolish({
   onPolish: (polish: PolishDraft) => void;
 }) {
   const { t } = useI18n();
-  const { engines, settings } = useUiState();
+  const { backend } = useBackend();
+  const state = useUiState();
+  const { settings, refine_closing: closing } = state;
+  const engines = guideEngines(state);
   const id = polishProvider(polish, picked, engines);
   const running = initialPolish(settings.engines, engines);
   // The app may bring no service of its own for the text: then the user's key is what it takes, for a
   // translation and a question too.
   const own = providerStatus(engines, "builtin")?.llm === undefined;
+  const closes = !own && closing !== undefined;
+  // Whoever read the day here needs no dialog to say it again; the home page's card stays.
+  const told = closes && polish.choice === "setup" && closing.reminder === "dialog";
+  useEffect(() => {
+    if (told) void backend.invoke("refine_reminder", { reminder: "reminded" });
+  }, [told, backend]);
   return (
     <section
       className="flex flex-col gap-3 border-t border-border pt-4"
@@ -144,9 +188,87 @@ export function OnboardingPolish({
           : t(own && !running.on ? "onboarding.polish.ownService" : "onboarding.polish.help")}
       </p>
       {polish.choice === "setup" && id !== undefined && (
-        <PolishService id={id} polish={polish} picked={picked} onPolish={onPolish} />
+        <>
+          {closes && (
+            <OwnOrBuiltin
+              builtin={id === "builtin"}
+              onChoose={(provider) => {
+                // Another service starts switched off, as in the list; back on the one that runs, as
+                // it was.
+                onPolish(
+                  provider === running.provider && running.on
+                    ? running
+                    : {
+                        ...polish,
+                        provider,
+                        service: providerDraft(settings.engines, provider, "llm"),
+                        on: false,
+                      },
+                );
+              }}
+            />
+          )}
+          <PolishService
+            id={id}
+            polish={polish}
+            picked={picked}
+            chosenAbove={closes}
+            onPolish={onPolish}
+          />
+        </>
       )}
     </section>
+  );
+}
+
+/** A service of the user's own, recommended, or the built-in one until it closes. */
+function OwnOrBuiltin({
+  builtin,
+  onChoose,
+}: {
+  builtin: boolean;
+  onChoose: (provider: ProviderId) => void;
+}) {
+  const { t } = useI18n();
+  const options = [
+    {
+      id: "groq" as const,
+      selected: !builtin,
+      title: t("onboarding.polish.ownKey"),
+      badge: <Badge tone="ok">{t("onboarding.engine.recommended")}</Badge>,
+      note: t("onboarding.polish.ownKeyHelp"),
+    },
+    {
+      id: "builtin" as const,
+      selected: builtin,
+      title: t("usage.service.llm"),
+      badge: <ClosingTag provider="builtin" />,
+      note: t("onboarding.polish.builtinHelp"),
+    },
+  ];
+  return (
+    <div
+      role="radiogroup"
+      aria-label={t("polish.service")}
+      className="flex flex-col gap-2"
+      data-testid="onboarding-polish-options">
+      {options.map(({ id, selected, title, badge, note }) => (
+        <OnboardingChoice
+          key={id}
+          selected={selected}
+          onSelect={() => {
+            // A press on the chosen one keeps what was filled in for it.
+            if (!selected) onChoose(id);
+          }}
+          className="flex flex-col gap-0.5 px-3 py-2.5 text-left">
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-body font-semibold text-fg">
+            {title}
+            {badge}
+          </span>
+          <span className="text-aux leading-normal text-fg-muted">{note}</span>
+        </OnboardingChoice>
+      ))}
+    </div>
   );
 }
 
@@ -154,15 +276,20 @@ function PolishService({
   id,
   polish,
   picked,
+  chosenAbove,
   onPolish,
 }: {
   id: ProviderId;
   polish: PolishDraft;
   picked: RecognitionPick;
+  /** The built-in service is one of the cards above, not one of the list here. */
+  chosenAbove: boolean;
   onPolish: (polish: PolishDraft) => void;
 }) {
   const { t } = useI18n();
-  const { engines, settings } = useUiState();
+  const state = useUiState();
+  const { settings } = state;
+  const engines = guideEngines(state);
   // docs/dictation.md §3.3: with a key saved before, the vendor's own models as the list opens.
   const refreshModels = useModelRefresh(id, "llm");
   const provider = providerStatus(engines, id);
@@ -183,57 +310,58 @@ function PolishService({
       : undefined;
   return (
     <div className="flex flex-col gap-3" data-testid="onboarding-polish-service">
-      <div className="grid grid-cols-2 gap-2">
-        <Select
-          label={t("onboarding.engine.providerLabel")}
-          size="sm"
-          value={id}
-          onChange={(next) => {
-            // Another service starts switched off: turning it on names where the text goes.
-            onPolish({
-              ...polish,
-              provider: next,
-              service: providerDraft(settings.engines, next, "llm"),
-              on: false,
-            });
-          }}
-          options={providersFor(engines, "llm").map((p) => ({
-            value: p.id,
-            label: t(`engines.provider.${p.id}`),
-          }))}
-        />
-        {id === "builtin" ? (
-          <Input
-            label={t("onboarding.engine.modelLabel")}
-            mono
-            size="sm"
-            readOnly
-            value={service.model}
-          />
-        ) : service.presets.length > 0 ? (
+      {!(chosenAbove && id === "builtin") && (
+        <div className="grid grid-cols-2 gap-2">
           <Select
-            label={t("onboarding.engine.modelLabel")}
+            label={t("onboarding.engine.providerLabel")}
             size="sm"
-            mono
-            value={draft.model.length > 0 ? draft.model : service.model}
-            onChange={(model) => {
-              edit({ model });
+            value={id}
+            onChange={(next) => {
+              // Another service starts switched off: turning it on names where the text goes.
+              onPolish({
+                ...polish,
+                provider: next,
+                service: providerDraft(settings.engines, next, "llm"),
+                on: false,
+              });
             }}
-            onOpen={refreshModels}
-            options={modelOptions(service, [], t)}
+            options={providersFor(engines, "llm")
+              .filter((p) => !(chosenAbove && p.id === "builtin"))
+              .map((p) => ({ value: p.id, label: t(`engines.provider.${p.id}`) }))}
           />
-        ) : (
-          <Input
-            label={t("onboarding.engine.modelLabel")}
-            mono
-            size="sm"
-            value={draft.model}
-            onChange={(e) => {
-              edit({ model: e.target.value });
-            }}
-          />
-        )}
-      </div>
+          {id === "builtin" ? (
+            <Input
+              label={t("onboarding.engine.modelLabel")}
+              mono
+              size="sm"
+              readOnly
+              value={service.model}
+            />
+          ) : service.presets.length > 0 ? (
+            <Select
+              label={t("onboarding.engine.modelLabel")}
+              size="sm"
+              mono
+              value={draft.model.length > 0 ? draft.model : service.model}
+              onChange={(model) => {
+                edit({ model });
+              }}
+              onOpen={refreshModels}
+              options={modelOptions(service, [], t)}
+            />
+          ) : (
+            <Input
+              label={t("onboarding.engine.modelLabel")}
+              mono
+              size="sm"
+              value={draft.model}
+              onChange={(e) => {
+                edit({ model: e.target.value });
+              }}
+            />
+          )}
+        </div>
+      )}
       {service.default_base_url === undefined && id !== "builtin" && (
         <Input
           label={t("onboarding.engine.baseUrl")}

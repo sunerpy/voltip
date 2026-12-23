@@ -6,7 +6,7 @@ import {
   useServiceUsage,
   useUiState,
 } from "@voltip/ui";
-import { AI_ROUTE, SPEECH_ROUTE, useRouter } from "../../app/router";
+import { AI_ROUTE, SPEECH_ROUTE, aiProviderRoute, useRouter } from "../../app/router";
 import { BackupNotice } from "../backup/BackupNotice";
 import { PermissionNotice } from "../permissions/PermissionNotice";
 import { UsageNotices } from "../usage/UsageNotices";
@@ -64,9 +64,7 @@ export function HomeNotices({
       {usedUp && permission}
       <BuiltinPolishCard
         onConfigure={(provider) => {
-          navigate(
-            provider === undefined ? { name: "ai", anchor: "providers" } : { name: "ai", provider },
-          );
+          navigate(aiProviderRoute(provider));
         }}
         onOpenScenes={() => {
           navigate({ name: "settings", section: "ai", anchor: "scenes" });

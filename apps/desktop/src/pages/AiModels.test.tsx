@@ -1,6 +1,6 @@
 import { defaultEngineSettings, zhT } from "@voltip/shared";
 import { MockBackend, type MockBackendOptions, mockOptionsFromQuery } from "@voltip/shared/mock";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderApp } from "../test/render";
 
@@ -111,6 +111,46 @@ describe("润色与问答模型 without the built-in AI polish (docs/dictation.m
     await user.click(within(list).getByTestId("fallback-llm-remove"));
     await waitFor(() => {
       expect(backend.peek().settings.engines.llm_fallback?.models ?? []).toEqual([]);
+    });
+  });
+});
+
+describe("润色与问答模型 before the built-in AI polish closes (docs/dictation.md §3.19)", () => {
+  const closing = (query: string) =>
+    new MockBackend(mockOptionsFromQuery(new URLSearchParams(`reminder=reminded&${query}`)));
+
+  it("says when in a row of its own, with the form of a service that takes its place", async () => {
+    const user = userEvent.setup();
+    const { backend } = renderApp({ path: "/ai", backend: closing("refine=announced") });
+    const status = await row();
+    expect(status).toHaveTextContent("内置 AI 润色");
+    expect(status).toHaveTextContent("请在此之前配置自己的 AI 服务，语音识别不受影响。");
+    expect(within(status).getByTestId("closing-tag")).toHaveTextContent("1 月 1 日关闭");
+    // The service still does its work: its card is marked 使用中 and has the day as well.
+    const card = within(screen.getByTestId("provider-llm-builtin"));
+    expect(card.getByText("使用中")).toBeInTheDocument();
+    expect(card.getByTestId("closing-tag")).toBeInTheDocument();
+    act(() => {
+      backend.setRefineClosing("due");
+    });
+    expect(status).toHaveTextContent("内置 AI 润色即将停止");
+    await user.click(within(status).getByRole("button", { name: "配置 Groq 密钥" }));
+    expect(await screen.findByTestId("provider-llm-groq-detail")).toBeInTheDocument();
+  });
+
+  it("opens the service that is set up already, and has no row once another one is in use", async () => {
+    const user = userEvent.setup();
+    const { backend } = renderApp({
+      path: "/ai",
+      backend: closing("refine=announced&keys=deepseek"),
+    });
+    await user.click(within(await row()).getByRole("button", { name: t("polish.configure") }));
+    expect(await screen.findByTestId("provider-llm-deepseek-detail")).toBeInTheDocument();
+    await act(() =>
+      backend.invoke("settings_patch_engines", { patch: { llm_provider: "deepseek" } }),
+    );
+    await waitFor(() => {
+      expect(screen.queryByTestId("polish-service")).toBeNull();
     });
   });
 });

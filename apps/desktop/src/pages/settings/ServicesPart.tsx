@@ -1,11 +1,19 @@
 import { type ServiceKind, serviceNote, settingValues } from "@voltip/shared";
-import { LampText, SettingsLinkRow, SettingsRows, useI18n, useUiState } from "@voltip/ui";
+import {
+  ClosingTag,
+  LampText,
+  SettingsLinkRow,
+  SettingsRows,
+  useI18n,
+  useUiState,
+} from "@voltip/ui";
 import { AI_ROUTE, SPEECH_ROUTE, useRouter } from "../../app/router";
 
 /** 设置 › AI 与模型 › 服务商与模型 (docs/frontend.md §4): what recognises and what polishes and answers
  *  now, in one row that leads to AI 与模型 of the main window, where they are chosen. Each says
  *  whether it runs, and while a fallback model does the selected one's work, which and why. With
- *  something wrong with the AI service alone, the row opens its tab. */
+ *  something wrong with the AI service alone, the row opens its tab. The built-in AI service comes
+ *  with the day it closes (docs/dictation.md §3.19). */
 export function ServicesPart() {
   const { navigate } = useRouter();
   const i18n = useI18n();
@@ -40,10 +48,13 @@ export function ServicesPart() {
                   key={kind}
                   className="flex max-w-full min-w-0 flex-col items-end whitespace-normal"
                   data-testid={`services-${kind}`}>
-                  <LampText tone={note === undefined ? "ok" : "warn"} size="sm">
-                    <span className="mr-1.5 text-fg-subtle">{t(`usage.short.${kind}`)}</span>
-                    {value}
-                  </LampText>
+                  <span className="flex max-w-full flex-wrap items-center justify-end gap-x-2 gap-y-1">
+                    <LampText tone={note === undefined ? "ok" : "warn"} size="sm">
+                      <span className="mr-1.5 text-fg-subtle">{t(`usage.short.${kind}`)}</span>
+                      {value}
+                    </LampText>
+                    {kind === "llm" && <ClosingTag provider={state.engines.llm_provider} />}
+                  </span>
                   {note !== undefined && (
                     <span className="text-right text-caption text-fg-subtle">{note}</span>
                   )}

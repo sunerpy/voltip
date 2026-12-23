@@ -17,7 +17,7 @@ import {
 } from "@voltip/shared/mock";
 import { APPEARANCE_STORAGE_KEY } from "../app/appearance";
 import { MockBackend } from "../test/mock";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderApp } from "../test/render";
 import { readFileSync } from "node:fs";
@@ -978,6 +978,89 @@ describe("Onboarding wizard", () => {
         llm_provider: "builtin",
       });
       expect(part().getByLabelText("API 密钥")).toHaveValue("gsk_guide");
+    });
+
+    // The built-in service still answers and closes on a known day.
+    const option = (name: RegExp) =>
+      within(part().getByTestId("onboarding-polish-options")).getByRole("radio", { name });
+
+    it("before the built-in polish closes a key of one's own stands first and the built-in one, with the day, stays the start", async () => {
+      const { user, backend } = await step3(
+        mockOptionsFromQuery(new URLSearchParams("refine=announced")),
+      );
+      const options = within(part().getByTestId("onboarding-polish-options"));
+      const [own, builtin] = options.getAllByRole("radio");
+      expect(own).toHaveTextContent("填写自己的 Groq 密钥推荐免费额度通常足够日常使用");
+      expect(builtin).toHaveTextContent("内置 AI 润色1 月 1 日关闭无需配置");
+      expect([own?.ariaChecked, builtin?.ariaChecked]).toEqual(["false", "true"]);
+      // It is on, as before, and there is nothing to fill in.
+      expect(part().getByRole("switch", { name: "开启 AI 润色" })).toBeChecked();
+      expect(part().queryByLabelText("服务商")).toBeNull();
+      // Having read the day here is having been told.
+      await waitFor(() => {
+        expect(backend.peek().settings.refine_reminder).toBe("reminded");
+      });
+      await user.click(next());
+      expect(await screen.findByTestId("trial-note")).toBeInTheDocument();
+      expect(backend.peek().settings.engines).toMatchObject({
+        llm_provider: "builtin",
+        refine_enabled: true,
+      });
+    });
+
+    it("before it closes a key of one's own is filled in, switched on and saved like any other service", async () => {
+      const { user, backend } = await step3(
+        mockOptionsFromQuery(new URLSearchParams("refine=announced")),
+      );
+      await user.click(option(/填写自己的 Groq 密钥/));
+      expect(part().getByLabelText("服务商")).toHaveValue("groq");
+      // The built-in one is the card above, not a line of the list.
+      expect(
+        within(part().getByLabelText("服务商")).queryByRole("option", { name: "内置服务" }),
+      ).toBeNull();
+      await user.type(part().getByLabelText("API 密钥"), "gsk_guide");
+      // Its text goes elsewhere: that is the user's to turn on.
+      expect(part().getByRole("switch")).not.toBeChecked();
+      // Pressed again, the chosen one keeps what was typed; the other way round, it runs as it did.
+      await user.click(option(/填写自己的 Groq 密钥/));
+      expect(part().getByLabelText("API 密钥")).toHaveValue("gsk_guide");
+      await user.click(option(/内置 AI 润色/));
+      expect(part().getByRole("switch")).toBeChecked();
+      await user.click(option(/填写自己的 Groq 密钥/));
+      await user.type(part().getByLabelText("API 密钥"), "gsk_guide");
+      await user.click(part().getByRole("switch"));
+      await user.click(next());
+      expect(await screen.findByTestId("trial-note")).toBeInTheDocument();
+      expect(backend.peek().engines).toMatchObject({ llm_provider: "groq", refine_ready: true });
+      expect(backend.peek().refine_closing?.reminder).toBeUndefined();
+    });
+
+    it("skipping the polish says nothing of the day, and leaves the dialog to come", async () => {
+      const { user, backend } = await step3(
+        mockOptionsFromQuery(new URLSearchParams("refine=announced&polish=off")),
+      );
+      expect(part().queryByTestId("onboarding-polish-options")).toBeNull();
+      expect(backend.peek().settings.refine_reminder).toBeUndefined();
+      await user.click(part().getByRole("radio", { name: "配置 AI 润色" }));
+      expect(part().getByTestId("onboarding-polish-options")).toBeInTheDocument();
+      await waitFor(() => {
+        expect(backend.peek().settings.refine_reminder).toBe("reminded");
+      });
+    });
+
+    it("from the day on a new install is not offered the built-in polish, and who runs on it keeps it", async () => {
+      const first = await step3(mockOptionsFromQuery(new URLSearchParams("refine=due&polish=off")));
+      expect(screen.getByTestId("onboarding-polish")).toHaveTextContent("需要你自己的 AI 服务");
+      await first.user.click(part().getByRole("radio", { name: "配置 AI 润色" }));
+      expect(part().queryByTestId("onboarding-polish-options")).toBeNull();
+      expect(part().getByLabelText("服务商")).toHaveValue("groq");
+      expect(
+        within(part().getByLabelText("服务商")).queryByRole("option", { name: "内置服务" }),
+      ).toBeNull();
+      cleanup();
+      await step3(mockOptionsFromQuery(new URLSearchParams("refine=due")));
+      expect(option(/内置 AI 润色/)).toBeChecked();
+      expect(option(/内置 AI 润色/)).toHaveTextContent("即将停止");
     });
 
     /** An update from a build whose built-in service polished: that service is still the one in the

@@ -9,6 +9,7 @@ import {
 import {
   Banner,
   Button,
+  ClosingTag,
   OutputLanguage,
   PresetTrialForm,
   PresetsSection,
@@ -129,8 +130,11 @@ function useSwitchLabel(): string {
 export function PolishPart() {
   const { backend } = useBackend();
   const { t } = useI18n();
-  const settings = useUiState().settings.engines;
+  const { settings: all, engines, refine_closing: closing } = useUiState();
+  const settings = all.engines;
   const switchLabel = useSwitchLabel();
+  // docs/dictation.md §3.19: it is the built-in service that closes, not the polish: it is named.
+  const closes = closing !== undefined && engines.llm_provider === "builtin";
   return (
     <SettingsPart id="polish" title={t("settings.part.polish")}>
       <EffectNotice />
@@ -138,6 +142,14 @@ export function PolishPart() {
         <StatusRow
           label={t("engines.refineToggle")}
           help={t("engines.refineToggleHelp")}
+          note={
+            closes ? (
+              <span className="flex items-center gap-1.5" data-testid="polish-closing-note">
+                {t("usage.service.llm")}
+                <ClosingTag provider="builtin" />
+              </span>
+            ) : undefined
+          }
           anchor="refine">
           <Toggle
             checked={settings.refine_enabled}

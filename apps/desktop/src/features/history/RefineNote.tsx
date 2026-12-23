@@ -3,14 +3,15 @@ import { Button, cx, useI18n } from "@voltip/ui";
 import { PolishSetupButton } from "./PolishSetup";
 
 /** The kinds of failure whose entry keeps the service's explanation (docs/dictation.md §3.6). */
-type RequestFailure = "rate_limited" | "quota" | "failed" | "truncated";
+type RequestFailure = "rate_limited" | "quota" | "failed" | "truncated" | "closed";
 
 function requestFailure(entry: HistoryEntry): RequestFailure | undefined {
   const failure = entry.refine_failure;
   return failure === "rate_limited" ||
     failure === "quota" ||
     failure === "failed" ||
-    failure === "truncated"
+    failure === "truncated" ||
+    failure === "closed"
     ? failure
     : undefined;
 }

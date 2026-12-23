@@ -327,3 +327,41 @@ describe("the services at work, each opened in place", () => {
     expect(within(mic).getByTestId("home-output-device")).toHaveTextContent(other.name);
   });
 });
+
+describe("home before the built-in AI polish closes (docs/dictation.md §3.19)", () => {
+  const closing = (query: string) =>
+    new MockBackend(mockOptionsFromQuery(new URLSearchParams(`reminder=reminded&${query}`)));
+
+  it("names the day beside the service that polishes, and nothing else changes in the row", async () => {
+    const { backend } = renderApp({ backend: closing("refine=announced") });
+    const polish = await row();
+    await waitFor(() => {
+      expect(within(polish).getByTestId("closing-tag")).toHaveTextContent("1 月 1 日关闭");
+    });
+    expect(within(polish).getByTestId("home-refine-toggle")).toBeInTheDocument();
+    expect(within(polish).getByTestId("home-preset")).toBeInTheDocument();
+    expect(within(screen.getByTestId("home-speech")).queryByTestId("closing-tag")).toBeNull();
+    act(() => {
+      backend.setRefineClosing("due");
+    });
+    expect(within(polish).getByTestId("closing-tag")).toHaveTextContent("即将停止");
+    // Closed, the row is that of a build without it.
+    act(() => {
+      backend.setBuiltinRefine(false);
+    });
+    expect(within(polish).queryByTestId("closing-tag")).toBeNull();
+    expect(within(polish).getByTestId("home-polish-state")).toHaveTextContent(/^未配置$/);
+  });
+
+  it.each([
+    ["with the polish off", "refine=announced&polish=off"],
+    ["with a service of the user's own", "refine=announced&keys=groq&llm=groq"],
+  ])("says nothing %s", async (_what, query) => {
+    renderApp({ backend: closing(query) });
+    const polish = await row();
+    await waitFor(() => {
+      expect(within(polish).getByTestId("home-refine-model")).toBeInTheDocument();
+    });
+    expect(within(polish).queryByTestId("closing-tag")).toBeNull();
+  });
+});

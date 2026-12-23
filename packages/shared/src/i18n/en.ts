@@ -3084,6 +3084,10 @@ export const en: Messages = {
         "Fixes punctuation, typos and filler words after each dictation. AI polish, translation and questions need an AI service of your own, such as a Groq or DeepSeek API key, or a model service on this computer. You can skip it: dictation still works and inserts the text as recognised.",
       skip: "Skip for now",
       setup: "Set up AI polish",
+      ownKey: "Enter your own Groq key",
+      ownKeyHelp: "The free quota is usually enough for everyday use; other providers work too.",
+      builtinHelp:
+        "Nothing to set up, ready to use now. Once it closes, you need an AI service of your own.",
       keeps: "Keeps the current setting: polished by {provider}.",
       keyFromRecognition: "Uses the key entered for speech recognition above",
       enable: "Turn on AI polish",

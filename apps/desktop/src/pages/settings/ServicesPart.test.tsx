@@ -75,6 +75,25 @@ describe("Settings · 服务商与模型", () => {
   });
 });
 
+describe("Settings · the built-in AI polish before it closes (docs/dictation.md §3.19)", () => {
+  it("has the day beside the service and under the switch of the polish, naming the built-in one", async () => {
+    const { backend } = renderApp({
+      path: "/settings/ai",
+      backend: new MockBackend({ refineClosing: "announced" }),
+    });
+    const service = await screen.findByTestId("services-llm");
+    expect(within(service).getByTestId("closing-tag")).toHaveTextContent("1 月 1 日关闭");
+    expect(within(screen.getByTestId("services-asr")).queryByTestId("closing-tag")).toBeNull();
+    // It is the built-in service that closes, not the polish.
+    expect(screen.getByTestId("polish-closing-note")).toHaveTextContent(
+      "内置 AI 润色1 月 1 日关闭",
+    );
+    await act(() => backend.invoke("settings_patch_engines", { patch: { llm_provider: "groq" } }));
+    expect(within(service).queryByTestId("closing-tag")).toBeNull();
+    expect(screen.queryByTestId("polish-closing-note")).toBeNull();
+  });
+});
+
 describe("Settings · 服务与集成", () => {
   it("shows what is on, where it listens and that only this computer reaches it, and opens each page with a way back", async () => {
     const user = userEvent.setup();

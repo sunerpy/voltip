@@ -35,6 +35,7 @@ import {
   OnboardingPolish,
   type PolishDraft,
   type RecognitionPick,
+  guideEngines,
   initialPolish,
   polishProvider,
   polishService,
@@ -212,7 +213,9 @@ export function EngineStage({
   polish,
 }: Pick<OnboardingEngineStepProps, "choice" | "draft" | "polish">) {
   const { t } = useI18n();
-  const { engines, settings } = useUiState();
+  const state = useUiState();
+  const { settings } = state;
+  const engines = guideEngines(state);
   const flow = "onboarding.engine.flow" as const;
   const onDevice = (id: ProviderId) =>
     id === "local" || providerStatus(engines, id)?.on_device === true;

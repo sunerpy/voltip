@@ -20,7 +20,7 @@ import {
 import { OnboardingFrame } from "./OnboardingFrame";
 import { HotkeyStage, OnboardingHotkey, useHotkeyCheck } from "./OnboardingHotkey";
 import { OnboardingPermissions } from "./OnboardingPermissions";
-import { type PolishDraft, initialPolish, polishProblem } from "./OnboardingPolish";
+import { type PolishDraft, guideEngines, initialPolish, polishProblem } from "./OnboardingPolish";
 import { OnboardingScene } from "./OnboardingScene";
 import { OnboardingTrial, TrialStage, useTrialResult } from "./OnboardingTrial";
 import { useShortcuts } from "./settings/Hotkey";
@@ -46,7 +46,8 @@ export function Onboarding({ step }: OnboardingProps) {
   const state = useUiState();
   const dictation = useDictation();
   const current = Math.min(4, Math.max(1, step));
-  const { engines, settings } = state;
+  const { settings } = state;
+  const engines = guideEngines(state);
 
   const permissions = usePermissions(backend, current === 1);
   const gate = permissions.report === undefined ? [] : onboardingGate(permissions.report);

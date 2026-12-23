@@ -49,6 +49,11 @@ export function speechSetupRoute(provider: ProviderId): Route {
   return provider === "local" ? { name: "speech", section: "local" } : { name: "speech", provider };
 }
 
+/** `provider`'s form on the page of the AI services, or their cards without one. */
+export function aiProviderRoute(provider?: ProviderId): Route {
+  return provider === undefined ? { name: "ai", anchor: "providers" } : { name: "ai", provider };
+}
+
 /** Where 「配置 AI 服务」 leads (docs/dictation.md §3.19): the form of the service chosen, which lacks
  *  something, or the 润色与问答模型 page while none is chosen. */
 export function polishSetupRoute({ provider }: Pick<PolishStatus, "provider">): Route {

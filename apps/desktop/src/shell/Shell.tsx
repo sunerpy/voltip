@@ -43,6 +43,7 @@ import { useUpdateAction } from "../features/update/useUpdateAction";
 import { errorText } from "../features/vocabulary/vocabulary";
 import { pageMeta } from "./page-meta";
 import { GuideBrand, LanguageMenu } from "./GuideBar";
+import { PolishClosing } from "./PolishClosing";
 import { ShellOverlays } from "./ShellOverlays";
 import { RevealSidebarButton, ShellSidebar } from "./ShellSidebar";
 import { narrowWindowWidth, useNarrowWindow, useSidebarLayout } from "./sidebar-layout";
@@ -486,6 +487,7 @@ export function Shell({
           } else appearance.preview(undefined);
         }}
       />
+      <PolishClosing />
       <ShellOverlays />
     </div>
   );

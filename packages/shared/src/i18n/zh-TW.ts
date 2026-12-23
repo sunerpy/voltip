@@ -3086,6 +3086,11 @@ export const zhTW: Messages = {
         "聽寫後自動整理標點、錯字和口語冗餘。AI 潤飾、翻譯和提問需要你自己的 AI 服務，例如 Groq 或 DeepSeek 的 API 金鑰，也可以是這台電腦上的模型服務。可以先略過，聽寫不受影響，直接寫入辨識原文。",
       skip: "暫時略過",
       setup: "設定 AI 潤飾",
+      /** §3.19: the built-in service closes on a known day; a service of the user's own comes first,
+       *  and the built-in one, still there to try, second. */
+      ownKey: "填寫自己的 Groq 金鑰",
+      ownKeyHelp: "免費額度通常足夠日常使用，也可以改用其他服務商。",
+      builtinHelp: "無需設定，現在就可以使用。關閉後需要改用自己的 AI 服務。",
       keeps: "維持現在的設定：由{provider}潤飾。",
       keyFromRecognition: "使用上面為語音辨識填寫的金鑰",
       enable: "開啟 AI 潤飾",

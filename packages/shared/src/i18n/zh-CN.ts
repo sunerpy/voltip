@@ -3118,6 +3118,11 @@ export const zhCN = {
         "听写后自动整理标点、错字和口语冗余。AI 润色、翻译和提问需要你自己的 AI 服务，例如 Groq 或 DeepSeek 的 API 密钥，也可以是这台电脑上的模型服务。可以先跳过，听写不受影响，直接写入识别原文。",
       skip: "暂时跳过",
       setup: "配置 AI 润色",
+      /** §3.19: the built-in service closes on a known day; a service of the user's own comes first,
+       *  and the built-in one, still there to try, second. */
+      ownKey: "填写自己的 Groq 密钥",
+      ownKeyHelp: "免费额度通常足够日常使用，也可以改用其他服务商。",
+      builtinHelp: "无需配置，现在就可以使用。关闭后需要改用自己的 AI 服务。",
       keeps: "保持现在的设置：由{provider}润色。",
       keyFromRecognition: "使用上面为语音识别填写的密钥",
       enable: "开启 AI 润色",

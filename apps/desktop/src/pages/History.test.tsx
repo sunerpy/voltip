@@ -553,6 +553,40 @@ describe("History page", () => {
     expect(within(skipped).queryByTestId("history-refine-detail")).toBeNull();
   });
 
+  it("docs/dictation.md §3.19: the take that found the built-in polish closed says that, not that a request failed", async () => {
+    const user = userEvent.setup();
+    const now = Date.now();
+    const base = new MockBackend({ now: () => now }).peek().history_recent[0];
+    if (!base) throw new Error("fixture");
+    const closed: HistoryEntry = {
+      ...base,
+      id: "00000000-0000-4000-8000-0000000000b5",
+      at_ms: now - 1_000,
+      raw_text: "元旦快乐",
+      text: "元旦快乐",
+      refined: false,
+      refine_model: undefined,
+      refine_ms: undefined,
+      refine_failure: "closed",
+      refine_error: "内置 AI 润色已关闭：refine service closed: 内置润色已停止服务",
+      preset: undefined,
+    };
+    renderApp({
+      path: "/history",
+      mock: { now: () => now, history: [closed], builtinRefine: false },
+    });
+    await user.click(await screen.findByText(/元旦快乐/, { selector: "li *" }));
+    expect(await screen.findByText("润色 — · 内置 AI 润色已关闭")).toBeInTheDocument();
+    const note = screen.getByTestId("history-refine-note");
+    expect(note).toHaveTextContent("内置 AI 润色已关闭，本次使用了识别原文。");
+    expect(within(note).getByTestId("history-refine-detail")).toHaveTextContent(
+      "原因：内置 AI 润色已关闭：内置润色已停止服务",
+    );
+    expect(note).not.toHaveTextContent("请求失败");
+    // And where to add a service.
+    expect(within(note).getByRole("button", { name: "配置 AI 服务" })).toBeInTheDocument();
+  });
+
   it("docs/dictation.md §3.19: a take left unpolished for want of an AI service offers to set one up, and 重新润色 once there is one", async () => {
     const user = userEvent.setup();
     const now = Date.now();

@@ -54,7 +54,7 @@ async function createBackend(): Promise<Backend> {
           ? usageState
           : "ok",
       ),
-      // `?refine=retired&keys=groq&keystore=fail…`: a build without the built-in clean-up, services
+      // `?refine=announced&keys=groq&keystore=fail…`: the built-in clean-up about to close, services
       // set up already, writes that fail; `?start=new`: a new install's first start.
       // `mockOptionsFromQuery` lists the parameters.
       ...mockOptionsFromQuery(query),

@@ -10,6 +10,7 @@ import {
 } from "@voltip/shared";
 import {
   Card,
+  ClosingTag,
   Icon,
   Lamp,
   Toggle,
@@ -155,24 +156,28 @@ function PolishRow() {
       tags={
         service &&
         !setup && (
-          <span className="pointer-events-auto flex min-w-0">
-            <PresetMenu
-              data-testid="home-preset"
-              title={on ? undefined : t("home.engine.refineOff")}
-              triggerClassName="inline-flex h-[1.9em] max-w-full items-center gap-1 rounded-tag bg-fn-polish-soft px-1.5 text-aux font-medium text-fn-polish-text transition-opacity hover:opacity-80"
-              trigger={
-                <>
-                  <span
-                    className="truncate"
-                    data-testid="home-engine-preset"
-                    {...(isBuiltinPreset(presetId) ? {} : { "data-user-text": "" })}>
-                    {preset}
-                  </span>
-                  <Icon name="chevronDown" size={12} className="shrink-0" />
-                </>
-              }
-            />
-          </span>
+          <>
+            {/* docs/dictation.md §3.19: the built-in service closes; off, nothing of it is in use. */}
+            {on && <ClosingTag provider={engines.llm_provider} />}
+            <span className="pointer-events-auto flex min-w-0">
+              <PresetMenu
+                data-testid="home-preset"
+                title={on ? undefined : t("home.engine.refineOff")}
+                triggerClassName="inline-flex h-[1.9em] max-w-full items-center gap-1 rounded-tag bg-fn-polish-soft px-1.5 text-aux font-medium text-fn-polish-text transition-opacity hover:opacity-80"
+                trigger={
+                  <>
+                    <span
+                      className="truncate"
+                      data-testid="home-engine-preset"
+                      {...(isBuiltinPreset(presetId) ? {} : { "data-user-text": "" })}>
+                      {preset}
+                    </span>
+                    <Icon name="chevronDown" size={12} className="shrink-0" />
+                  </>
+                }
+              />
+            </span>
+          </>
         )
       }
       controls={

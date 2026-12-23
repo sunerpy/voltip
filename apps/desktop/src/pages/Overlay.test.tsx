@@ -480,6 +480,11 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
       backend.simulateRefineFailure("rate_limited");
       await take();
       expect(screen.getByTestId("pill-note")).toHaveTextContent("未润色 · 服务繁忙");
+      await settle();
+      // The take that finds the built-in polish closed.
+      backend.simulateRefineFailure("closed");
+      await take();
+      expect(screen.getByTestId("pill-note")).toHaveTextContent("未润色 · 内置 AI 润色已关闭");
     } finally {
       vi.useRealTimers();
     }
