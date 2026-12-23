@@ -209,6 +209,69 @@ fn an_icon_is_renewed_once_it_is_a_month_old() {
     assert_eq!(desk.source.asked().len(), before);
 }
 
+/// A system that finds the icon of another program of the same name when it has the id alone to go
+/// by, and tells it only once it is let go.
+#[derive(Default)]
+struct Namesake {
+    held: Mutex<bool>,
+    let_go: Condvar,
+    asked: Mutex<Vec<Option<u64>>>,
+}
+
+impl AppIconSource for Namesake {
+    fn icon(&self, _app_id: &str, window: Option<u64>) -> Result<Option<AppIcon>, String> {
+        self.asked.lock().push(window);
+        if window.is_some() {
+            return Ok(Some(png_icon(RED)));
+        }
+        self.let_go.wait_while_for(&mut self.held.lock(), |held| *held, LONG);
+        Ok(Some(png_icon(BLUE)))
+    }
+}
+
+#[test]
+fn an_icon_found_by_the_id_alone_gives_way_to_the_one_of_the_application_in_front() {
+    let desk = desk(&["launcher"]);
+    let source = Arc::new(Namesake::default());
+    let ask = |icons: &AppIcons| icons.query_within(&desk.history, &["launcher".to_owned()], LONG).unwrap()["launcher"].clone();
+    let start = || {
+        let icons = AppIcons::new(desk.dir.path(), source.clone());
+        icons.set_keeping(true);
+        icons
+    };
+    assert_eq!(ask(&start()), url(&png_icon(BLUE)), "the interface shows what there is");
+    // The application itself is in front in a later run, well within the month an icon is kept.
+    let next = start();
+    next.capture("launcher", Some(5));
+    until(|| next.shared.state.lock().workers == 0, "still on its way");
+    assert_eq!(ask(&next), url(&png_icon(RED)));
+    assert_eq!(*source.asked.lock(), [None, Some(5)]);
+    // That one is the application's own, and stays for a month.
+    let last = start();
+    last.capture("launcher", Some(6));
+    until(|| last.shared.state.lock().workers == 0, "still on its way");
+    assert_eq!(source.asked.lock().len(), 2);
+}
+
+/// The two questions may be under way at the same time: the answer to the one by the id must not
+/// take the place of the application's own icon, whichever comes last.
+#[test]
+fn a_late_answer_by_the_id_does_not_replace_the_icon_of_the_application_in_front() {
+    let desk = desk(&["launcher"]);
+    let source = Arc::new(Namesake { held: Mutex::new(true), ..Namesake::default() });
+    let icons = AppIcons::new(desk.dir.path(), source.clone());
+    icons.set_keeping(true);
+    let ask = |wait| icons.query_within(&desk.history, &["launcher".to_owned()], wait).unwrap();
+    assert!(ask(Duration::ZERO).is_empty());
+    until(|| source.asked.lock().len() == 1, "the system was not asked by the id");
+    icons.capture("launcher", Some(5));
+    until(|| desk.files().len() == 1, "the application's icon is not there");
+    *source.held.lock() = false;
+    source.let_go.notify_all();
+    until(|| icons.shared.state.lock().workers == 0, "still on its way");
+    assert_eq!(ask(LONG)["launcher"], url(&png_icon(RED)));
+}
+
 #[test]
 fn an_application_without_a_kept_icon_is_looked_up_by_its_id_once_a_run() {
     let mut desk = desk(&["slack", "word"]);

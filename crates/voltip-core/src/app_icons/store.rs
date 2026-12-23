@@ -5,7 +5,7 @@
 use std::collections::HashSet;
 use std::io::{ErrorKind, Read as _};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use parking_lot::Mutex;
 use sha2::{Digest as _, Sha256};
@@ -64,7 +64,7 @@ impl IconStore {
     }
 
     /// How long ago the icon of `app_id` was kept, when there is one. A date in the future counts
-    /// as long ago: the clock was wrong when it was kept.
+    /// as long ago: the clock was wrong when it was kept. So does an icon found by the id alone.
     pub(super) fn age(&self, app_id: &str) -> Option<Duration> {
         let icon = self.read(app_id)?;
         let kept = std::fs::metadata(self.path(app_id, icon.format)).and_then(|m| m.modified()).ok()?;
@@ -72,18 +72,29 @@ impl IconStore {
     }
 
     /// Keep `icon` for `app_id`, unless `still_wanted` says no once nothing else changes the files
-    /// any more; whether it was kept.
-    pub(super) fn write(&self, app_id: &str, icon: &AppIcon, still_wanted: impl FnOnce() -> bool) -> std::io::Result<bool> {
+    /// any more; whether it was kept. One found `by_id` alone may be another program's of the same
+    /// name: it takes no icon's place, and is dated so long ago that the application's own replaces
+    /// it the next time it is in front.
+    pub(super) fn write(&self, app_id: &str, icon: &AppIcon, by_id: bool, still_wanted: impl FnOnce() -> bool) -> std::io::Result<bool> {
         let _writing = self.writing.lock();
-        if !still_wanted() {
+        if !still_wanted() || (by_id && self.has(app_id)) {
             return Ok(false);
         }
         create_private_dir(&self.dir)?;
-        write_private(&self.path(app_id, icon.format), &icon.bytes)?;
+        let path = self.path(app_id, icon.format);
+        write_private(&path, &icon.bytes)?;
+        if by_id && let Err(e) = std::fs::File::options().write(true).open(&path).and_then(|file| file.set_modified(SystemTime::UNIX_EPOCH)) {
+            tracing::debug!(error = %e.kind(), "an application icon found by its id could not be dated");
+        }
         for other in FORMATS.into_iter().filter(|format| *format != icon.format) {
             remove(&self.path(app_id, other));
         }
         Ok(true)
+    }
+
+    /// An icon is kept for `app_id`, a usable one. For the holder of `writing`: it deletes nothing.
+    fn has(&self, app_id: &str) -> bool {
+        FORMATS.into_iter().any(|format| matches!(read_file(&self.path(app_id, format), format), Contents::Icon(_)))
     }
 
     pub(super) fn clear(&self) {

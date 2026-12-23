@@ -6,7 +6,8 @@
 //! this module ask the system, so a system that is slow, or never answers, holds up neither the
 //! take nor the shutdown nor a query beyond [`QUERY_WAIT`]. An icon is asked for at most once per
 //! application and run while the application is in front, and at most once by its id alone, for an
-//! application the interface shows and nothing is kept for.
+//! application the interface shows and nothing is kept for. Two programs can have the same id, so
+//! an icon found by the id alone gives way to the one of the application in front.
 //!
 //! Every order to the system belongs to an epoch. Clearing the history, or switching it off, ends
 //! the epoch: what comes back afterwards is dropped, so no icon outlives the history it came with.
@@ -362,7 +363,7 @@ impl Shared {
             tracing::debug!(app, format = ?icon.format, bytes = icon.bytes.len(), "the application's icon is not one the interface can draw");
             return Found::Nothing;
         }
-        match self.store.write(app, &icon, || self.state.lock().epoch == order.epoch) {
+        match self.store.write(app, &icon, order.window.is_none(), || self.state.lock().epoch == order.epoch) {
             Ok(true) => Found::New,
             Ok(false) => Found::Nothing,
             Err(e) => {
