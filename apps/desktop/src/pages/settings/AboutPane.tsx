@@ -60,8 +60,8 @@ export function AboutPane() {
           data-testid="update-section">
           <UpdateControls />
         </StatusRow>
-        {/* The same 反馈 dialog the sidebar opens, in this dialog's place (user feedback and
-            decision 2026-09-28: this row used to send people to GitHub instead). */}
+        {/* The same 反馈 dialog the sidebar opens, in this dialog's place: feedback
+            needs no GitHub account. */}
         <StatusRow
           label={t("settings.brief.about.feedback")}
           help={t("settings.brief.about.feedbackHelp")}

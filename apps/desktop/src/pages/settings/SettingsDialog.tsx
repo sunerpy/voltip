@@ -366,7 +366,7 @@ export function SettingsPanel({
         ) : (
           // One scroll area per page (the key): a page always opens at its top. A shared one
           // kept the offset the previous one was read to, and WebKit could leave the panel
-          // empty after the content under that offset got shorter (user report 2026-09-29).
+          // empty after the content under that offset got shorter.
           <div
             key={`${section}/${page ?? ""}`}
             role="tabpanel"

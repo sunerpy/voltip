@@ -221,7 +221,7 @@ export function InsertPart() {
             label={t("settings.dictation.doneDwellLabel")}
             help={t("settings.dictation.doneDwellHelp")}
             anchor="done_dwell">
-            {/* In seconds (user request 2026-12-02): the time the notice stays, which is the saved
+            {/* In seconds: the time the notice stays, which is the saved
               number held to the range (a settings file edited by hand may hold any number). */}
             <NumberField
               label={t("settings.dictation.doneDwellLabel")}
