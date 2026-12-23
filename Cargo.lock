@@ -7760,6 +7760,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "voltip-apps"
+version = "0.0.0"
+dependencies = [
+ "parking_lot 0.13.0",
+ "png",
+ "tempfile",
+ "tracing",
+ "voltip-platform",
+ "x11rb 0.14.0",
+]
+
+[[package]]
 name = "voltip-asr"
 version = "0.0.0"
 dependencies = [

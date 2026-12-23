@@ -23,6 +23,7 @@ members = [
     "crates/voltip-platform",
     "crates/voltip-hooks",
     "crates/voltip-focus",
+    "crates/voltip-apps",
     "crates/voltip-overlay",
     "crates/voltip-serve",
     "crates/voltip-mcp",

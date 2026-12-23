@@ -1,0 +1,31 @@
+[package]
+name = "voltip-apps"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "The icon and the name the system knows an application by (docs/dictation.md §18): desktop files, icon themes and _NET_WM_ICON on Linux. Kept apart from the desktop shell so CI can run it against real applications without building the app."
+
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+unwrap_used = "warn"
+expect_used = "warn"
+
+[dependencies]
+parking_lot.workspace = true
+# Reading an icon theme's PNG files, and writing the icon that is shown: the version tauri's icons
+# already pull.
+png = "=0.18.1"
+tracing.workspace = true
+# The application ids of the foreground probe (`foreground::normalize_app_id`); pure Rust.
+voltip-platform = { path = "../voltip-platform" }
+
+# A window's `_NET_WM_ICON`: the version the desktop shell already pulls.
+[target.'cfg(target_os = "linux")'.dependencies]
+x11rb = "=0.14.0"
+
+[dev-dependencies]
+tempfile.workspace = true
