@@ -15,6 +15,7 @@ import { Text } from "react-native-paper";
 
 import { useBackend, useUiState } from "../../backend/BackendProvider";
 import { useI18n } from "../../backend/i18n";
+import { ClosingTag, useClosingTag } from "../../features/ClosingTag";
 import { ConfigurePolish, PolishGap } from "../../features/PolishSetup";
 import { phoneUsageSummary, useUsageNow } from "../../features/Usage";
 import { type FocusParams, useRootNavigation } from "../../routes";
@@ -65,6 +66,32 @@ function SceneNotice() {
   );
 }
 
+/** Under the switch while the built-in service polishes: it is the service that closes, not the
+ *  polish, so it is named beside the day. */
+function BuiltinClosing() {
+  const theme = useAppTheme();
+  const { t } = useI18n();
+  const { llm_provider: provider } = useUiState().engines;
+  if (useClosingTag(provider) === undefined) return null;
+  return (
+    <View
+      testID="refine-closing"
+      style={{
+        flexDirection: "row",
+        flexWrap: "wrap",
+        alignItems: "center",
+        gap: 8,
+        paddingHorizontal: 16,
+        paddingBottom: 14,
+      }}>
+      <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+        {t("usage.service.llm")}
+      </Text>
+      <ClosingTag provider={provider} />
+    </View>
+  );
+}
+
 function Polish() {
   const theme = useAppTheme();
   const { backend } = useBackend();
@@ -91,6 +118,7 @@ function Polish() {
             }}
             testID="refine-toggle"
           />
+          <BuiltinClosing />
           <PolishGap testID="refine-not-ready">
             <ConfigurePolish testID="refine-configure" />
           </PolishGap>
@@ -169,6 +197,9 @@ export function Ai({ focus }: FocusParams) {
                 hue="polish"
                 title={t("page.title.ai")}
                 description={settingValues.refineService(state, i18n)}
+                badge={
+                  <ClosingTag provider={state.engines.llm_provider} style={{ marginTop: 4 }} />
+                }
                 note={serviceNote(state, "llm", i18n)}
                 onPress={() => {
                   navigation.navigate("Ai");

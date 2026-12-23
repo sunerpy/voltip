@@ -88,6 +88,7 @@ import { SelectField } from "../ui/Select";
 import { BottomSheet, sheetColor } from "../ui/Sheet";
 import { mix } from "../ui/statTile";
 import { ChatFields } from "./ChatFields";
+import { ClosingTag, useClosingTag } from "./ClosingTag";
 
 /** The model select's last option: type any other model id. */
 export const OTHER_MODEL = "__other__";
@@ -467,6 +468,7 @@ function ProviderTile({
   const shell = useShell();
   const undo = useUndoSwitch(provider.id, kind);
   const { busy, write } = useWriting<"use">();
+  const closes = useClosingTag(kind === "llm" ? provider.id : undefined);
   const service = provider[kind];
   if (service === undefined) return null;
   const name = t(`engines.provider.${provider.id}`);
@@ -519,7 +521,7 @@ function ProviderTile({
         }}
         accessibilityRole="button"
         accessibilityLabel={name}
-        accessibilityHint={status}
+        accessibilityHint={closes === undefined ? status : `${status} · ${closes}`}
         accessibilityState={{ expanded: open, selected: service.active }}
         style={{ flex: 1, padding: 14 }}>
         <View style={{ gap: 10 }}>
@@ -540,6 +542,7 @@ function ProviderTile({
               {status}
             </Text>
           </View>
+          {closes !== undefined && <ClosingTag provider={provider.id} />}
           {abilities.length > 0 && (
             <View
               style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}
@@ -723,6 +726,7 @@ function ProviderSheet({
                   {b.text}
                 </Tag>
               ))}
+              {kind === "llm" && <ClosingTag provider={provider.id} />}
             </View>
           </View>
         </View>
@@ -1415,7 +1419,9 @@ export function CurrentService({ kind }: { kind: ServiceKind }) {
   const { active } = fallbackRows(engines, kind);
   const standIn = active !== undefined && active.index !== "selected" ? active : undefined;
   return (
-    <View testID={`current-${kind}`}>
+    <View
+      testID={`current-${kind}`}
+      style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8 }}>
       <StateLine tone={issue === undefined ? "ok" : "warning"} small>
         {provider === undefined
           ? t("engines.currentNone")
@@ -1429,6 +1435,7 @@ export function CurrentService({ kind }: { kind: ServiceKind }) {
                 model: model.length > 0 ? shortModel(model) : "—",
               })}
       </StateLine>
+      {kind === "llm" && <ClosingTag provider={standIn?.provider ?? provider} />}
     </View>
   );
 }

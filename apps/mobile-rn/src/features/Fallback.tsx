@@ -43,6 +43,7 @@ import {
 } from "../ui/kit";
 import { TextInput } from "../ui/TextField";
 import { SelectField } from "../ui/Select";
+import { ClosingTag } from "./ClosingTag";
 import { OTHER_MODEL, useModelRefresh } from "./engines";
 
 const TONE: Readonly<Record<FallbackRowView["state"], Tone>> = {
@@ -75,6 +76,7 @@ function ChainRow({
   provider,
   model,
   badge,
+  closes,
   tone,
   status,
   actions,
@@ -83,6 +85,8 @@ function ChainRow({
   provider: string;
   model: string;
   badge?: string;
+  /** When the service closes, as a tag. */
+  closes?: React.ReactNode;
   tone: Tone;
   status?: string | undefined;
   actions?: React.ReactNode;
@@ -107,6 +111,7 @@ function ChainRow({
             <Text variant="labelSmall" style={{ color: theme.colors.primary }}>{`  ${badge}`}</Text>
           )}
         </Text>
+        {closes}
         <Mono numberOfLines={1}>{model}</Mono>
         {status !== undefined && (
           <StateLine tone={tone} small>
@@ -334,6 +339,7 @@ export function FallbackSection({ kind }: { kind: ServiceKind }) {
               provider={name(selected.provider)}
               model={shown(selected.model)}
               badge={t("engines.fallback.selected")}
+              closes={kind === "llm" && <ClosingTag provider={selected.provider} />}
               tone={TONE[selected.state]}
               status={label(selected)}
             />
@@ -347,6 +353,7 @@ export function FallbackSection({ kind }: { kind: ServiceKind }) {
                 <ChainRow
                   n={i + (selected === undefined ? 1 : 2)}
                   provider={name(entry.provider)}
+                  closes={kind === "llm" && <ClosingTag provider={entry.provider} />}
                   model={model}
                   tone={row === undefined ? "idle" : TONE[row.state]}
                   status={row === undefined ? undefined : label(row)}

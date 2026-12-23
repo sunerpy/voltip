@@ -692,6 +692,7 @@ export function NavRow({
   hue,
   title,
   description,
+  badge,
   note,
   onPress,
   testID,
@@ -701,6 +702,8 @@ export function NavRow({
   hue?: TileHue;
   title: string;
   description?: string | undefined;
+  /** A short tag under the description. */
+  badge?: ReactNode;
   /** Something that needs attention there, in the warning colour. */
   note?: string | undefined;
   onPress: () => void;
@@ -715,16 +718,19 @@ export function NavRow({
       titleStyle={ROW_TITLE}
       titleNumberOfLines={ALL_LINES}
       description={
-        note === undefined
+        note === undefined && badge === undefined
           ? description
           : ({ color, fontSize }) => (
               <>
                 {description !== undefined && (
                   <Text style={{ color, fontSize }}>{description}</Text>
                 )}
-                <Text variant="bodySmall" style={{ color: theme.voltip.warning }}>
-                  {note}
-                </Text>
+                {badge}
+                {note !== undefined && (
+                  <Text variant="bodySmall" style={{ color: theme.voltip.warning }}>
+                    {note}
+                  </Text>
+                )}
               </>
             )
       }

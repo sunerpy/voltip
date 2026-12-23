@@ -39,6 +39,7 @@ import { useRootNavigation } from "../routes";
 import { Button } from "../ui/Button";
 import { IconTile } from "../ui/IconTile";
 import { Notice, cardShadow, rgba, useAppTheme } from "../ui/kit";
+import { ClosingTag } from "./ClosingTag";
 
 /** The current time in milliseconds, refreshed every 30 s (`useNow`). */
 export function useUsageNow(): number {
@@ -383,9 +384,13 @@ export function ServiceUsageCard({ kind }: { kind: ServiceKind }) {
           hue={usage.tone === "out" ? "danger" : kind === "asr" ? "talk" : "polish"}
           size={32}
         />
-        <Text style={[styles.cardTitle, { color: theme.colors.onSurface }]} numberOfLines={1}>
-          {title}
-        </Text>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={[styles.cardName, { color: theme.colors.onSurface }]} numberOfLines={1}>
+            {title}
+          </Text>
+          {/* The day's use is the built-in service's, whichever polishes now. */}
+          {kind === "llm" && <ClosingTag provider="builtin" />}
+        </View>
         {status !== undefined && (
           <Text
             testID={`usage-status-${kind}`}
@@ -681,6 +686,7 @@ const styles = StyleSheet.create({
   card: { borderWidth: 1, padding: 16, gap: 10 },
   cardHead: { flexDirection: "row", alignItems: "center", gap: 10 },
   cardTitle: { flex: 1, fontSize: 15, lineHeight: 21, fontWeight: "500" },
+  cardName: { fontSize: 15, lineHeight: 21, fontWeight: "500" },
   cardStatus: { fontSize: 13, lineHeight: 18, fontWeight: "500" },
   numbers: { flexDirection: "row", alignItems: "baseline" },
   big: { fontSize: 28, lineHeight: 34, fontWeight: "600" },
