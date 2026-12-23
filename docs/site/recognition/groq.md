@@ -77,7 +77,7 @@ Polishing one dictation is one request, and so is one translation, question or v
   alt="Groq's settings: a key in the API key field, and Connected next to Test connection."
   caption="Enter the key and test the connection." />
 
-3. If AI polish is off, choose **Set as current and turn on polish** at the bottom right: Groq becomes the current service and AI polish is turned on. If AI polish is already on, choose **Save and set as current**. The Groq card then says **In use**. **Try the polish**, below the cards, shows what Groq makes of a sample text.
+3. If AI polish is off, choose **Set as current and turn on polish** at the bottom right: Groq becomes the current service and AI polish is turned on. If AI polish is already on, choose **Save and set as current**. The Groq card then says **In use**; until January 15, 2027 the built-in service keeps its card beside it. **Try the polish**, below the cards, shows what Groq makes of a sample text.
 
 <ScreenFigure src="/screens/groq-current-en-light.webp" width="1440" height="900"
   alt="The Polish and answer models page: the Groq card says In use, with qwen/qwen3.8-27b as its model."

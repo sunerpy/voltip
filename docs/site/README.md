@@ -133,11 +133,14 @@ from the desktop front end running on the mock backend, which shows no real host
 pnpm -C apps/desktop dev --host 127.0.0.1 --port 1430
 ```
 
-1. Open it at 1440 × 900 and navigate inside the app: a full reload resets the mock.
+1. Open it at 1440 × 900 as `/?refine=retired&keys=groq&llm=groq` — Groq polishes and the
+   built-in AI polish has closed — and navigate inside the app: a full reload resets the mock.
+   Until the closing, the Groq page's card and key pictures are taken at
+   `/?refine=announced&reminder=dismissed` instead; retake those two after it.
    Switch the theme with the sidebar's theme button — 澄空 (Clear Sky) for the `light`
    captures, 夜空 (Night Sky) for the `dark` ones — and the language in 设置 › 通用与外观. The
    overlay sheet has no sidebar: go back home to switch, then return to `/overlay`. For the
-   dictionary's learning suggestions, open it at `/?history=suggestions`: the sample history
+   dictionary's learning suggestions, add `&history=suggestions`: the sample history
    then has older polished takes, so some pairs are seen twice or more, and takes the user
    corrected, two with Learn from selection and one tracked in the input field, so all three
    sources show. The home page's captures show a longer history, with several kinds of takes
@@ -223,7 +226,8 @@ pnpm -C apps/desktop dev --host 127.0.0.1 --port 1430
    overlay while they are being said, and after the text was inserted. Take them like the live
    pill of step 3, in the light theme, with the recording's own words as the caption; for the
    second one send a `done` phase with the inserted text and `via: "paste"`. Cut both without
-   `--width` and `--pad`, and give the results the names above.
+   `--width` and `--pad` into a directory of their own (`--out <dir>`), because the tool names
+   them like the pictures of step 3, and copy them to `public/screens/` under the names above.
 
    Then update `scene.live` and `scene.inserted` (size and `alt`) in that language's home
    page, and make `scene.result` and the first `actual` pair the text that recording
