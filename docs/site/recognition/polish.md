@@ -8,7 +8,7 @@ AI polish tidies the recognised text before it is inserted. What it does depends
 
 AI polish is optional. Until January 15, 2027 it works with the built-in service, with nothing to set up; from then on it needs an AI service of your own, for example with a [free Groq key](/recognition/groq). Without one, dictation works as usual and inserts the recognised text. See [Built-in AI polish closes on January 15, 2027](/recognition/cloud#built-in-ai-polish-closes-on-january-15-2027).
 
-Turn it on or off with the **AI Polish** switch at the top right of the window. The two menus next to it choose the preset and the model that polishes the text; on the home page, **AI polish** in the **In use** card has the same choices. A [scene](/recognition/scenes) can turn it on or off, and choose a preset, for a particular app.
+Turn it on or off with the **AI Polish** switch at the top right of the window. The menu next to it chooses the preset. The model that polishes the text is chosen from a second menu there on the other pages, and under **AI polish** in the **In use** card on the home page. While AI polish is on and no AI service can run it, the switch is amber and says **Needs setup**: click that to set up a service. A [scene](/recognition/scenes) can turn it on or off, and choose a preset, for a particular app.
 
 ## Services
 

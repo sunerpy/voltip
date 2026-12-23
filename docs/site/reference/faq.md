@@ -35,7 +35,7 @@ Yes, with a [local model](/recognition/local). Download it once; recognition the
 
 ### My dictations are not polished
 
-First check that AI polish is on: under **AI polish** in the **In use** card on the home page, or with the **AI Polish** switch at the top right of the other pages. If it is, the overlay and the entry's details in the history give the reason. The usual ones:
+First check the **AI Polish** switch at the top right of the window. It has to be on; **Needs setup** beside it means that no AI service is ready, and clicking it leads to the setup. Otherwise the overlay and the entry's details in the history give the reason. The usual ones:
 
 - **No AI service is set up**: the built-in AI polish needs no key and works until January 15, 2027. From that day on, polish needs an AI service of your own; the recognised text is inserted as it is until you set one up on the **Polish and answer models** page under **AI and models**. We recommend a Groq key, see [Free AI polish with Groq](/recognition/groq). The date and what changes are explained in [Built-in AI polish closes on January 15, 2027](/recognition/cloud#built-in-ai-polish-closes-on-january-15-2027).
 - **Today's built-in AI polish is used up**: the built-in service polishes up to 100 times a day per device; see [Built-in usage](/recognition/cloud#built-in-usage).

@@ -84,7 +84,7 @@ Voltip 无法粘贴时，文字会留在剪贴板中，不会丢失。悬浮窗�
 
 文字未写入、处理期间切换了窗口、GNOME 上没有允许远程交互或远程交互暂时无法使用、识别失败时，悬浮窗把结果保留为卡片，不会自动消失：
 
-<ScreenFigure src="/screens/overlay-card-zh-light.webp" dark="/screens/overlay-card-zh-dark.webp" width="1376" height="351" alt="悬浮窗的结果卡片：文字框里是识别结果、「光标可能不在输入框中」以及「粘贴」「复制」按钮，下方的胶囊写着「未写入」，右侧是「关闭」按钮" />
+<ScreenFigure src="/screens/overlay-card-zh-light.webp" dark="/screens/overlay-card-zh-dark.webp" width="1376" height="352" alt="悬浮窗的结果卡片：文字框里是识别结果、「光标可能不在输入框中」以及「粘贴」「复制」按钮，下方的胶囊写着「未写入」，右侧是「关闭」按钮" />
 
 | 情形 | 卡片显示 | 按钮 |
 | --- | --- | --- |

@@ -48,5 +48,5 @@ A pure Wayland session does not let apps register global shortcuts. Bind a short
 
 - Choose how recording starts and stops, and how the overlay looks: [Shortcuts and recording modes](/dictation/shortcuts)
 - Set up an AI service of your own for AI polish, which tidies the text before it is inserted: [Free AI polish with Groq](/recognition/groq)
-- Turn AI polish on or off with the **AI Polish** switch at the top right of the pages other than the home page: [AI polish](/recognition/polish)
+- Turn AI polish on or off with the **AI Polish** switch at the top right of the window: [AI polish](/recognition/polish)
 - Teach Voltip your names and terms: [Dictionary and rules](/recognition/dictionary)

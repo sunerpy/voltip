@@ -48,5 +48,5 @@ description: 首次启动时的设置向导，用 Voltip 完成第一次听写�
 
 - 选择录音的开始与结束方式，以及悬浮窗的样式：[快捷键与录音方式](/zh/dictation/shortcuts)
 - 设置自己的 AI 服务，用于在写入之前整理文字的 AI 润色：[免费使用 Groq 进行 AI 润色](/zh/recognition/groq)
-- 用首页以外各页面右上角的「AI 润色」开关开启或关闭润色：[AI 润色与预设](/zh/recognition/polish)
+- 用窗口右上角的「AI 润色」开关开启或关闭润色：[AI 润色与预设](/zh/recognition/polish)
 - 让 Voltip 认识你常用的人名和术语：[词典与替换规则](/zh/recognition/dictionary)

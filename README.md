@@ -25,7 +25,10 @@ optionally cleans the text up with an LLM, and pastes it into whatever app has t
 translates what you say and answers questions. The Android app works on its own, or as the
 computer's microphone and keyboard; an iOS app is planned for a later release.
 
-![Voltip's home page: the key that starts a dictation, the choice of microphone, system audio or both, and Talk, Translate and Ask; below them the recent results, the time saved per month and the services in use. The sidebar shows the paired phone's connection and today's use of the built-in service.](./docs/site/public/screens/home-en-light.webp)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/site/public/screens/home-en-dark.webp">
+  <img src="./docs/site/public/screens/home-en-light.webp" alt="Voltip's home page: the key that starts a dictation, the choice of microphone, system audio or both, and Talk, Translate and Ask; below them the recent results, the time saved per month and the services in use. The sidebar shows the paired phone's connection and today's use of the built-in service.">
+</picture>
 
 ## Video
 

@@ -30,7 +30,7 @@ home:
     live:
       src: /screens/hero-live-zh.webp
       width: 880
-      height: 295
+      height: 296
       alt: 说话时的悬浮窗：文字框里是「那个就是评审会定在周一上午十点，呃，不对，应该是下午两点」，下方的胶囊里是波形、「取消」和「结束录音」按钮。
     label: 写入光标处的文字
     result: 评审会定在周一下午两点，请大家带上最新的数据。
@@ -311,13 +311,13 @@ home:
         src: /screens/phone-pair-zh-light.webp
         dark: /screens/phone-pair-zh-dark.webp
         width: 1516
-        height: 610
+        height: 613
         alt: 电脑上的「手机」页：开始配对，生成二维码和 6 位验证码。
       front:
         src: /screens/phone-mic-zh-light.webp
         dark: /screens/phone-mic-zh-dark.webp
         width: 760
-        height: 206
+        height: 208
         alt: 「手机麦克风」：配对的手机在线，在手机上按住说话。
       caption: 电脑上的「手机」页：开始配对，以及配对手机的麦克风。
     links: "[了解手机端](/zh/phone/) · [安装 Android 应用](/zh/guide/install#android)"

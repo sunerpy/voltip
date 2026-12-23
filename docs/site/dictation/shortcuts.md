@@ -4,7 +4,7 @@ description: The dictation keys, the three ways to speak (talk, translate, ask),
 
 # Shortcuts and recording modes
 
-Dictation starts with a key that works in any app. On a new installation this is a single key: <kbd>Right Alt</kbd> on Windows and Linux, <kbd>Right Option</kbd> on a Mac. Press it once to start and once more to stop. Where the keyboard layout uses Right Alt as AltGr, the key is <kbd>Right Ctrl</kbd>. The shortcut <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Space</kbd> works as well. After an update, an existing installation keeps its keys and its recording mode.
+Dictation starts with a key that works in any app. On a new installation this is a single key: <kbd>Right Alt</kbd> on Windows and Linux, <kbd>Right Option</kbd> on a Mac. Press it once to start and once more to stop. Where the keyboard layout uses Right Alt as AltGr, the key is <kbd>Right Ctrl</kbd>. The shortcut <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Space</kbd> works as well. After an update, an existing installation keeps its keys and its recording mode; if it has no keys for Translate and Ask yet, they are added once, except in a pure Wayland session. On Windows they are not added either when you dictate with a shortcut and one of your keyboard layouts uses AltGr; choose them on the home page.
 
 To change the keys, open **Settings → Speaking → Keys**. The page shows whether the key you chose works, and why not if another app holds it. On a pure Wayland session, [bind system shortcuts](#linux-with-wayland) instead.
 
@@ -20,9 +20,10 @@ Press the second key while the dictation key is still down, then speak and end t
 
 - **Translate** writes in the language chosen on the **Translate** card on the home page; during the recording, you can also click the language in the overlay. **Manage languages…** opens the list, which holds up to eight. If no translation comes back, nothing is inserted: what was recognised stays on a [result card](/dictation/output#result-cards) and in the history.
 - **Ask** also works on selected text. Select it first, then ask about it ("What does this error mean?") or have it changed ("Make this shorter"): a changed text replaces the selection, and an answer stays in the overlay with **Paste** and **Copy** until you close it. The AI service answers without looking anything up on the internet. Text selected in a terminal is not read, and a question always records the microphone.
-- **Both need an AI service**, even with **AI polish** off. The built-in one works [until January 15, 2027](/recognition/cloud#built-in-ai-polish-closes-on-january-15-2027); you can set up your own at any time, see [Services](/recognition/polish#services). Without one, the microphone stays closed, and the overlay offers **Set up**.
+- **Voice edit** is a part of Ask with a shortcut of its own, <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>E</kbd> by default. It needs selected text, and it only edits and never answers. See [Voice edit](/dictation/voice-edit).
+- **Translate and Ask both need an AI service**, even with **AI polish** off. The built-in one works [until January 15, 2027](/recognition/cloud#built-in-ai-polish-closes-on-january-15-2027); you can set up your own at any time, see [Services](/recognition/polish#services). Without one, the microphone stays closed, and the overlay offers **Set up**.
 
-The three cards on the home page show the current keys; click a key to change it. Under **Settings → Speaking → Keys → Translate and ask** you can choose other second keys or give Translate and Ask a shortcut each. After an update from a version without them, neither has a key yet: **Use the recommended keys** in the same place sets the keys and the recording mode of a new installation.
+The three cards on the home page show the current keys; click a key to change it. The second row of the cards shows the other dictation key, the language to translate into and the shortcut of voice edit. Under **Settings → Speaking → Keys → Translate, ask and edit** you can choose other second keys, give Translate and Ask a shortcut each, and change or turn off the shortcut of voice edit. **Use the recommended keys** in the same place sets the keys and the recording mode of a new installation.
 
 ## Recording modes
 
@@ -74,7 +75,7 @@ These can still cover the overlay:
 
 - **Style**: **Separate** (the default) keeps the waveform in a capsule and the text in a box next to it; **One panel** shows both together; **Waveform only** leaves out the recognised text.
 - **Waveform**: 14 shapes, all of which follow the loudness of the recording. Seven take the colour you choose, among them the default **Voice tint**, whose colour changes with the volume; the other seven, such as **Aurora** and **Prism**, have colours of their own. Point at one to see it move.
-- **Colour**: **Same as the mode** is blue for Talk, purple for Translate and green for Ask. You can also choose one colour for all three, including a **Custom colour**.
+- **Colour**: **Same as the mode** is blue for Talk, purple for Translate and green for Ask and voice edit. You can also choose one colour for all three, including a **Custom colour**.
 - **Light or dark**: like the theme, always light, always dark, or **Ink**, a near-black surface that looks the same in every theme.
 - **Size** and **Text**: three sizes, and the text **In full**, on **One line** or not at all (**None**).
 
@@ -87,7 +88,7 @@ Two notices can appear above the waveform while you record:
 - **Live transcription stopped · the rest is added when the recording ends**: with **While you speak** or **Type as you speak**, recognition while you speak stopped, for example because the connection dropped. When the recording ends, Voltip completes the text by recognising the recording as a whole (with **Type as you speak**, only the part not typed yet); the home page says so too. With **Provider's live text** off, the built-in service or the realtime model still recognises the dictation: when that stops, the overlay shows this notice too, and the local model's words on the overlay stop changing; when only the local model's preview stops, the result is not affected and the overlay shows no notice. With **All at once** (except on a realtime model, where it runs as **While you speak**), a stopped preview does not change the result, and the overlay shows no notice.
 - **Window changed · the rest will be copied**: with **Type as you speak**, another window came to the front, so the next sentences are not typed; they are copied when the recording ends. See [Switching windows while it processes](/dictation/output#switching-windows-while-it-processes).
 
-<ScreenFigure src="/screens/overlay-live-en-light.webp" dark="/screens/overlay-live-en-dark.webp" width="1376" height="327"
+<ScreenFigure src="/screens/overlay-live-en-light.webp" dark="/screens/overlay-live-en-dark.webp" width="1376" height="328"
   alt="The overlay while recording: the first line of the text box shows Mic · Built-in and the timer, with the words being spoken, Pull this logic out into a helper, under it; the capsule has the waveform and two buttons."
   caption="With the built-in service, the overlay reads Mic · Built-in." />
 

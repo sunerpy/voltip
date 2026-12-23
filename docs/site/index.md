@@ -30,13 +30,13 @@ home:
     live:
       src: /screens/hero-live-en.webp
       width: 880
-      height: 247
+      height: 248
       alt: "The overlay while you speak: the text box says Um, the review is on Monday at ten, no, sorry, at two. Uh; the capsule below has the waveform and the cancel and finish buttons."
     label: Inserted at the cursor
     result: The review is on Monday at two. Please bring the latest numbers.
     inserted:
       src: /screens/hero-inserted-en.webp
-      width: 446
+      width: 448
       height: 88
       alt: "The overlay after inserting: Inserted 64 chars."
     caption: A real dictation with the built-in speech recognition and the Proofread preset. The overlays are pictures of the app.
@@ -311,13 +311,13 @@ home:
         src: /screens/phone-pair-en-light.webp
         dark: /screens/phone-pair-en-dark.webp
         width: 1516
-        height: 645
+        height: 648
         alt: "The Phone page on the computer: pairing with a QR code and a 6-digit code."
       front:
         src: /screens/phone-mic-en-light.webp
         dark: /screens/phone-mic-en-dark.webp
         width: 760
-        height: 206
+        height: 208
         alt: "Phone microphone: the paired phone is online; hold to talk on it."
       caption: "The Phone page on the computer: pairing, and the paired phone's microphone."
     links: "[How the phone works](/phone/) · [Install the Android app](/guide/install#android)"

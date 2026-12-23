@@ -21,7 +21,10 @@
 
 Voltip 是 Windows、Linux、macOS 和 Android 上的语音输入工具。在电脑上，按一下开始录音，再按一下结束，由云端或本机模型识别，可选用 LLM 润色，再粘贴到当前有焦点的应用里；也可以翻译说的话，或回答提问。Android 应用可以单独使用，也可以当电脑的麦克风和键盘；iOS 版计划在后续发布。
 
-![Voltip 首页：开始说话的按键，麦克风、系统音频或两者同时的录音来源，以及「说话」「翻译」「提问」；下面是最近记录、每月节省的时间和正在使用的服务。侧栏显示手机的连接状态和内置服务的今日用量。](../site/public/screens/home-zh-light.webp)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../site/public/screens/home-zh-dark.webp">
+  <img src="../site/public/screens/home-zh-light.webp" alt="Voltip 首页：开始说话的按键，麦克风、系统音频或两者同时的录音来源，以及「说话」「翻译」「提问」；下面是最近记录、每月节省的时间和正在使用的服务。侧栏显示手机的连接状态和内置服务的今日用量。">
+</picture>
 
 ## 视频
 

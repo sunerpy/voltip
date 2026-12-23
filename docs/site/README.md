@@ -137,8 +137,9 @@ pnpm -C apps/desktop dev --host 127.0.0.1 --port 1430
    built-in AI polish has closed — and navigate inside the app: a full reload resets the mock.
    Until the closing, the Groq page's card and key pictures are taken at
    `/?refine=announced&reminder=dismissed` instead; retake those two after it.
-   Switch the theme with the sidebar's theme button — 澄空 (Clear Sky) for the `light`
-   captures, 夜空 (Night Sky) for the `dark` ones — and the language in 设置 › 通用与外观. The
+   Switch the theme with the sidebar's theme button — 明亮 (Light) for the `light` captures,
+   暗黑 (Dark) for the `dark` ones, the pair a new install starts with — and the language in
+   设置 › 通用与外观. The
    overlay sheet has no sidebar: go back home to switch, then return to `/overlay`. For the
    dictionary's learning suggestions, add `&history=suggestions`: the sample history
    then has older polished takes, so some pairs are seen twice or more, and takes the user
@@ -212,10 +213,11 @@ pnpm -C apps/desktop dev --host 127.0.0.1 --port 1430
    `phone-mic-<lang>-<theme>.webp`, are the pairing card and the phone microphone card of
    the 手机 page, where the mock has a paired phone online. Capture the page at device pixel
    ratio 2 as `<dir>/phone-<lang>-<theme>.png`, read each card's `getBoundingClientRect()`,
-   double it, and cut the card with its 22 px corners:
+   double it, and cut the card with its corners, whose radius (12 px in these two themes) is
+   doubled as well:
 
    ```bash
-   python3 docs/site/tools/crop-card.py --rect <x,y,width,height> --radius 44 \
+   python3 docs/site/tools/crop-card.py --rect <x,y,width,height> --radius 24 \
        <dir>/phone-zh-light.png docs/site/public/screens/phone-pair-zh-light.webp
    ```
 
@@ -235,8 +237,8 @@ pnpm -C apps/desktop dev --host 127.0.0.1 --port 1430
 6. Look at every image before committing it. The host guard does not read images.
 
 Capture again when the interface's text or layout changes. The READMEs show
-`home-en-light.webp` and `home-zh-light.webp` too: a new capture updates them as well, and a
-rename has to change both READMEs.
+`home-en-light.webp` and `home-zh-light.webp` too, and the `dark` ones to a reader whose GitHub
+is dark: a new capture updates them as well, and a rename has to change both READMEs.
 
 ## Videos and QR codes
 

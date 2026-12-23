@@ -4,7 +4,9 @@ description: Rewrite selected text by voice in any app with Ctrl+Alt+E, what it 
 
 # Voice edit
 
-Voice edit rewrites text you have selected. Select a passage in any app, press <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>E</kbd>, say what to change, and press it again; with **Hold to talk**, hold it while you speak and then release (see [Recording modes](/dictation/shortcuts#recording-modes)). Voice edit always changes the selection; to ask a question about it, use [Ask](/dictation/shortcuts#three-ways-to-speak). Short edits normally replace the selection. Longer edits go to the clipboard.
+Voice edit rewrites text you have selected. Select a passage in any app, press <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>E</kbd>, say what to change, and press it again; with **Hold to talk**, hold it while you speak and then release (see [Recording modes](/dictation/shortcuts#recording-modes)). Short edits normally replace the selection. Longer edits go to the clipboard.
+
+Voice edit is a part of [Ask](/dictation/shortcuts#three-ways-to-speak): it needs selected text, and it only edits and never answers. Ask can edit selected text as well, and also answers questions about it.
 
 Instructions can be anything you would ask an editor, for example:
 
@@ -20,7 +22,7 @@ The overlay shows **Edit** while you speak, and if history is on, your computer 
 - **An AI service.** Voice edit uses the same service as [AI polish](/recognition/polish#services), and works even when the AI polish switch is off. The built-in one can be used [until January 15, 2027](/recognition/cloud#built-in-ai-polish-closes-on-january-15-2027); after that, voice edit needs a service of your own, for example [a free Groq key](/recognition/groq). Without an AI service, voice edit does not start: the overlay says **Voice edit needs an AI service** and offers **Set up**, the microphone stays closed and the selection stays as it is.
 - **Selected text.** Without a selection, Voltip does not request a rewrite. For long selections, see [Editing longer text](#editing-longer-text).
 
-To change the shortcut, or turn it off, open **Settings → Speaking → Keys → More options**. On Linux with Wayland, bind a system shortcut to `voltip-desktop --edit-toggle`.
+To change the shortcut, or turn it off, click it on the **Ask** card of the home page, or open **Settings → Speaking → Keys → Translate, ask and edit**. On Linux with Wayland, bind a system shortcut to `voltip-desktop --edit-toggle`.
 
 ## Editing longer text
 
