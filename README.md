@@ -4,7 +4,7 @@
 
 # Voltip
 
-### Hold a hotkey, speak, let go: the text lands at your cursor.
+### Press a key, speak, press it again: the text lands at your cursor.
 
 [![CI](https://github.com/sunerpy/voltip/actions/workflows/ci.yml/badge.svg)](https://github.com/sunerpy/voltip/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/sunerpy/voltip)](https://github.com/sunerpy/voltip/releases)
@@ -19,10 +19,11 @@
 
 ---
 
-Voltip is a dictation app for Windows, Linux, macOS and Android. On the computer it records while
-you hold the hotkey, recognises the speech in the cloud or on your own machine, optionally cleans
-the text up with an LLM, and pastes it into whatever app has the focus. The Android app works on
-its own, or as the computer's microphone and keyboard; an iOS app is planned for a later release.
+Voltip is a dictation app for Windows, Linux, macOS and Android. On the computer, press a key to
+start and again to stop: Voltip recognises the speech in the cloud or on your own machine,
+optionally cleans the text up with an LLM, and pastes it into whatever app has the focus. It also
+translates what you say and answers questions. The Android app works on its own, or as the
+computer's microphone and keyboard; an iOS app is planned for a later release.
 
 ![Voltip's home page shows the dictation shortcut, recognition and polish settings, a choice of microphone, system audio or both, time saved and recent results. The sidebar shows the relay, paired phones and today's use of the built-in service.](./docs/site/public/screens/home-en-light.webp)
 
@@ -36,9 +37,14 @@ https://github.com/user-attachments/assets/858ba275-ef2b-4864-ad8c-f189f354d6a9
 
 ## Features
 
-- Push-to-talk on a global hotkey (`Ctrl+Alt+Space` by default) or on a single key such as Right
-  Ctrl or a mouse side button: hold to talk, press to start and press again to stop, or tap to lock
-  a long take. A floating pill shows the input strength, the live transcript and the result.
+- One key in any app: Right Alt on a new install, Right Option on a Mac (`Ctrl+Alt+Space` works
+  too). Press to start and again to stop, or hold to talk; another key, a mouse side button or a
+  shortcut of your own does as well. A floating pill shows the input strength, the live transcript
+  and the result. See [Shortcuts and recording modes](https://voltip.firlab.app/dictation/shortcuts).
+- Translate and ask: with the dictation key held, Right Shift has what you say translated and
+  inserts only the translation, and Space asks a question and shows the answer in the pill (on
+  Linux, `Ctrl+Alt+Y` and `Ctrl+Alt+Q`). See
+  [Three ways to speak](https://voltip.firlab.app/dictation/shortcuts#three-ways-to-speak).
 - Recognition from a cloud provider or on-device. Cloud: OpenAI, Groq, xAI Grok, Mistral AI,
   SiliconFlow, Alibaba Cloud Model Studio, Volcengine Doubao Speech, Tencent Cloud, iFlytek, Baidu
   AI Cloud, StepFun, Zhipu GLM, Xiaomi MiMo, or any OpenAI-compatible endpoint; Model Studio, Doubao
@@ -56,8 +62,8 @@ https://github.com/user-attachments/assets/858ba275-ef2b-4864-ad8c-f189f354d6a9
   Ollama or any OpenAI-compatible endpoint), a personal dictionary that fixes words the recogniser
   keeps getting wrong, literal and regex replacement rules, and Simplified / Traditional Chinese
   normalisation.
-- Voice edit: select text, hold `Ctrl+Alt+E`, say "make it more formal" or "translate to English",
-  and the rewrite replaces the selection.
+- Voice edit: select text, press `Ctrl+Alt+E`, say "make it more formal" or "translate to English",
+  press it again, and the rewrite replaces the selection.
 - Scenes: the app in focus when you start picks the polish style, output mode, language and extra
   instructions for that take.
 - Long recordings: record the microphone, the sound your computer plays, or both mixed, for up to
@@ -135,8 +141,9 @@ Voltip off and on again under Accessibility and Microphone if dictation does not
 
 Release packages come with a default recognition and clean-up service, so dictation works before
 you configure anything. You can switch to another provider or to an on-device model at any time. The
-built-in AI polish closes on January 1, 2027: more people use Voltip than its shared quota can
-serve. Speech recognition is not affected and stays free, with nothing to set up.
+built-in AI polish [closes on January 1, 2027](https://voltip.firlab.app/recognition/cloud#built-in-ai-polish-closes-on-january-1-2027):
+more people use Voltip than its shared quota can serve. Speech recognition is not affected and
+stays free, with nothing to set up.
 
 To check a download yourself, compare it with its line in `SHA256SUMS` (`sha256sum`, or
 `shasum -a 256` on a Mac) and verify where it was built:
@@ -148,13 +155,16 @@ gh attestation verify Voltip_0.0.4_amd64.deb --repo sunerpy/voltip \
 
 ## Quick start
 
-1. Start Voltip. The first start of a new install opens the setup guide: the permissions, the hotkey,
-   the engine and a test take. “Set up later” skips it, and the default recognition works as it is.
+1. Start Voltip. The first start of a new install opens the setup guide: the permissions, the key,
+   the speech model with an optional AI polish, and a test take. “Set up later” skips it, and the
+   default recognition works as it is.
    Settings → General and appearance → Setup guide opens it again. A permission that is missing later
    (the microphone, and Accessibility on macOS) shows on the home page with a button to grant it.
-2. Put the cursor in any text field, hold `Ctrl+Alt+Space`, speak, let go.
-3. On a pure Wayland session there is no global hotkey. Bind a compositor shortcut to
-   `voltip-desktop --toggle` (and `--edit-toggle` for voice edit).
+2. Put the cursor in any text field, press Right Alt (Right Option on a Mac), speak, press it again.
+   The home page shows the key; an updated install keeps the one it had.
+3. On a pure Wayland session there is no global hotkey. Bind compositor shortcuts to
+   `voltip-desktop --toggle`, and to `--translate-toggle`, `--ask-toggle` and `--edit-toggle` for
+   translations, questions and voice edit.
 
 <p align="center">
   <img src="./docs/readme/media/voltip-dictation-en.webp" width="720" alt="A note editor with the cursor in it: holding Ctrl+Alt+Space brings up Voltip's overlay, which listens, transcribes and polishes, and the spoken sentence appears at the cursor" />
