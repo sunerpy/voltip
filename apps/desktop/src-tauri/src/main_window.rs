@@ -100,6 +100,11 @@ pub struct Sizes {
 }
 
 impl Sizes {
+    /// Voltip gave the window `size` itself, on another screen than the one it opened on.
+    pub const fn placed(&mut self, size: Size) {
+        *self = Self { asked: Some(size), first: None, saved: None };
+    }
+
     /// Whether `now` is a size the user gave the window since the last one kept.
     pub fn changed(&self, now: Size) -> bool {
         if !now.sound() {
@@ -238,8 +243,10 @@ impl<R: Runtime> steps::MainWindow for Shell<'_, R> {
     }
 
     fn place(&self) {
-        if let Some(slot) = self.app.try_state::<MainWindowSize>() {
-            put(self.app, self.window, &slot.file);
+        if let Some(slot) = self.app.try_state::<MainWindowSize>()
+            && let Some(size) = put(self.app, self.window, &slot.file)
+        {
+            slot.sizes.lock().placed(size);
         }
     }
 
@@ -260,27 +267,32 @@ pub fn close<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
-/// Bring the main window to the front, on the main thread: the steps look at the window in between,
-/// which waits for the main thread from any other one.
+/// Bring the main window to the front. On Windows on the main thread: the steps look at the window
+/// in between, which waits for the main thread from any other one. Elsewhere each step is a request
+/// of its own to the event loop: GTK has to show the window before it takes the one for the focus.
 pub fn bring_up<R: Runtime>(app: &AppHandle<R>) {
+    if !cfg!(target_os = "windows") {
+        open_now(app);
+        return;
+    }
     let on_main = app.clone();
-    let asked = app.run_on_main_thread(move || {
-        let app = &on_main;
-        let Some(window) = app.get_webview_window(crate::MAIN_WINDOW) else {
-            tracing::warn!("the main window is gone; nothing to open");
-            return;
-        };
-        let shell = Shell { app, window: &window };
-        let repairs = steps::open(&shell);
-        let now = steps::MainWindow::state(&shell);
-        if repairs == steps::Repairs::default() {
-            tracing::debug!(?now, "main window opened");
-        } else {
-            tracing::warn!(?repairs, ?now, "main window opened after a repair");
-        }
-    });
-    if let Err(e) = asked {
+    if let Err(e) = app.run_on_main_thread(move || open_now(&on_main)) {
         tracing::warn!(error = %e, "main window open failed");
+    }
+}
+
+fn open_now<R: Runtime>(app: &AppHandle<R>) {
+    let Some(window) = app.get_webview_window(crate::MAIN_WINDOW) else {
+        tracing::warn!("the main window is gone; nothing to open");
+        return;
+    };
+    let shell = Shell { app, window: &window };
+    let repairs = steps::open(&shell);
+    let now = steps::MainWindow::state(&shell);
+    if repairs == steps::Repairs::default() {
+        tracing::debug!(?now, "main window opened");
+    } else {
+        tracing::warn!(?repairs, ?now, "main window opened after a repair");
     }
 }
 
@@ -340,6 +352,20 @@ mod tests {
             && window.y >= area.y
             && i64::from(window.x) + i64::from(window.width) <= i64::from(area.x) + i64::from(area.width)
             && i64::from(window.y) + i64::from(window.height) <= i64::from(area.y) + i64::from(area.height)
+    }
+
+    /// The window was closed on a large screen that is then unplugged: opened from the tray it is
+    /// put on the small one, no larger than that screen. The size is Voltip's, not the user's, and
+    /// must not replace the one the user chose.
+    #[test]
+    fn regression_the_size_of_a_window_put_on_a_smaller_screen_is_not_kept() {
+        let mut sizes = Sizes { asked: Some(size(1800.0, 1100.0)), first: Some(size(1800.0, 1100.0)), saved: None };
+        sizes.placed(size(1280.0, 672.0));
+        assert!(!sizes.changed(size(1280.0, 672.0)));
+        assert!(sizes.changed(size(1100.0, 640.0)), "a change of the user's after it is kept");
+        let mut kept = Sizes { saved: Some(size(1700.0, 1000.0)), ..sizes };
+        kept.placed(size(1280.0, 672.0));
+        assert!(!kept.changed(size(1280.0, 672.0)));
     }
 
     /// The first start: the configured size in the middle of a large screen, and no larger than the
