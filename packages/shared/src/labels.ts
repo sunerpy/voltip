@@ -1049,6 +1049,7 @@ type ServiceReasonKey =
   | "empty"
   | "truncated"
   | "quota"
+  | "closed"
   | "service"
   | "config"
   | "audio";
@@ -1111,6 +1112,11 @@ const SERVICE_REASONS: readonly {
     read: (m) => ({ key: "quota", params: { code: m[1] ?? "" }, said: m[2] }),
   },
   {
+    // docs/dictation.md §3.19: the built-in service itself said that its clean-up has closed.
+    pattern: /^refine service closed: ([\s\S]*)$/,
+    read: (m) => ({ key: "closed", said: m[1] }),
+  },
+  {
     pattern: /^ASR service error (\S+): ([\s\S]*)$/,
     read: (m) => ({ key: "service", params: { code: m[1] ?? "" }, said: m[2] }),
   },
@@ -1122,8 +1128,9 @@ const SERVICE_REASONS: readonly {
 ];
 
 /** The core's own name for the kind of a refusal, before the client's words (`DictationError`'s
- *  `RateLimited`, `Overloaded` and `QuotaExhausted`); the client's words name the kind again. */
-const CORE_KIND_PREFIX = /^(?:请求过于频繁|服务繁忙|额度已用完)：/;
+ *  `RateLimited`, `Overloaded`, `QuotaExhausted` and `RefineClosed`); the client's words name the
+ *  kind again. */
+const CORE_KIND_PREFIX = /^(?:请求过于频繁|服务繁忙|额度已用完|内置 AI 润色已关闭)：/;
 
 /** Why a recognition or a polish request failed, as the interface shows it (docs/dictation.md
  *  §3.12): the clients' own English words (`ASR rejected the credentials`) in the interface's

@@ -357,6 +357,7 @@ export const zhCN = {
       too_long: "超过内置服务的 2000 字限制",
       empty: "返回了空结果",
       truncated: "结果不完整",
+      closed: "内置 AI 润色已关闭",
       failed: "请求失败",
     },
     failed: "失败 · {reason}",
@@ -412,6 +413,7 @@ export const zhCN = {
       empty: "服务没有返回内容",
       truncated: "结果超出输出长度上限",
       quota: "额度已用完（{code}）",
+      closed: "内置 AI 润色已关闭",
       service: "服务返回错误 {code}",
       config: "设置无效",
       audio: "录音格式不受支持",
@@ -518,6 +520,24 @@ export const zhCN = {
     body: "最近一次听写未经 AI 润色，写入的是识别结果。可以在「AI 与模型」中改用自己的服务商，例如申请一个免费的 Groq 密钥。",
     open: "打开 AI 与模型",
   },
+  /** docs/dictation.md §3.19: the built-in AI polish closes on a day known in advance
+   *  (`UiState.refine_closing`): a dialog once, the home page's card, and a tag wherever the
+   *  service is shown. `…Due`: the day has come and it still answers. */
+  refineClosing: {
+    /** With the year in the dialog, without it on the card. */
+    title: "内置 AI 润色将于 {date}关闭",
+    titleDue: "内置 AI 润色即将停止",
+    why: "使用人数增多，内置 AI 润色共用的额度已不够用，将于 {date}关闭。届时自动润色、翻译、提问和语音编辑需要使用你自己的 AI 服务。",
+    whyDue:
+      "使用人数增多，内置 AI 润色共用的额度已不够用，即将停止。停止后自动润色、翻译、提问和语音编辑需要使用你自己的 AI 服务。",
+    recognition: "语音识别不受影响，继续免费提供，无需配置。",
+    groq: "推荐申请 Groq 密钥，免费额度通常足够日常使用。",
+    cardBody: "请在此之前配置自己的 AI 服务，语音识别不受影响。",
+    cardBodyDue: "请尽快配置自己的 AI 服务，语音识别不受影响。",
+    later: "稍后处理",
+    tag: "{date}关闭",
+    tagDue: "即将停止",
+  },
   /** docs/dictation.md §3.19: the built-in AI polish stopped; the home pages of both apps show it
    *  (`UiState.refine_retired`) until a service of the user's own is chosen or it is closed. */
   refineRetired: {
@@ -529,7 +549,7 @@ export const zhCN = {
     chooseConfigured: "使用已配置的服务",
     configured: "{provider} · {model}",
     configureOther: "配置其他服务",
-    configureGroq: "配置 Groq",
+    configureGroq: "配置 Groq 密钥",
     chooseOther: "选择其他服务",
     recognitionOnly: "仅使用语音识别",
     turnedOff: "已关闭 AI 润色，之后直接写入识别原文",
@@ -1190,6 +1210,8 @@ export const zhCN = {
         "润色服务繁忙，本次使用了识别原文。可以稍后再试，或在「AI 与模型」页换一个模型。",
       quota: "模型额度已用完，本次使用了识别原文。可以在「AI 与模型」页换一个模型或服务商。",
       failed: "润色请求失败，本次使用了识别原文。",
+      /** docs/dictation.md §3.19: the take that found the built-in service closed. */
+      closed: "内置 AI 润色已关闭，本次使用了识别原文。",
       /** docs/dictation.md §3.19: no request was made. */
       unconfigured: "未配置 AI 服务，本次使用了识别原文。",
       /** A translation that did not come (docs/dictation.md §39.2). */

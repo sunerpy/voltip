@@ -60,9 +60,14 @@ pub(super) struct UsageRuntime {
 }
 
 impl UsageRuntime {
-    /// The metering of `device` as `client`, its record in `dir`; the notes come back on the
-    /// returned receiver.
-    pub(super) fn new(dir: &std::path::Path, client: String, tickets: Option<Arc<dyn voltip_access::TicketSource>>) -> (Self, mpsc::Receiver<UsageInbound>) {
+    /// The metering of `device` as `client` on `clock`, its record in `dir`; the notes come back on
+    /// the returned receiver.
+    pub(super) fn new(
+        dir: &std::path::Path,
+        client: String,
+        tickets: Option<Arc<dyn voltip_access::TicketSource>>,
+        clock: crate::closing::Clock,
+    ) -> (Self, mpsc::Receiver<UsageInbound>) {
         let device = crate::usage::device_id(dir).unwrap_or_else(|e| {
             tracing::warn!(error = %e, "the usage id could not be saved; using one for this run");
             uuid::Uuid::new_v4().to_string()
@@ -74,7 +79,8 @@ impl UsageRuntime {
                 tracing::debug!("usage note dropped: the core is behind");
             }
         })
-        .with_tickets(tickets);
+        .with_tickets(tickets)
+        .with_clock(move || clock());
         let runtime = Self {
             metering,
             ledger: UsageLedger::open(dir),
@@ -109,6 +115,8 @@ impl UsageRuntime {
         match inbound {
             UsageInbound::Note(UsageNote::Used(event)) => self.ledger.record(&event),
             UsageInbound::Note(UsageNote::Quota(report)) => self.reported(report, now),
+            // Not use (`Runtime::on_refine_closing`).
+            UsageInbound::Note(UsageNote::RefineClosed) => {}
             UsageInbound::Probed(result) => {
                 self.probing = false;
                 match result {
@@ -163,8 +171,13 @@ impl Runtime {
     }
 
     pub(super) fn on_usage(&mut self, inbound: UsageInbound) {
+        let word = super::closing::word_of(&inbound);
         self.usage.receive(inbound, now_ms());
         self.emit_usage();
+        // docs/dictation.md §3.19.
+        if let Some(closed) = word {
+            self.on_refine_closing(closed);
+        }
     }
 
     /// `UsageNoticeDismiss`: closed for the rest of the day.
@@ -226,13 +239,13 @@ mod tests {
             day: beijing_day(NOW),
             reset_at,
             asr: AsrQuota { used_seconds: asr_used, limit_seconds: Some(3600) },
-            refine: RefineQuota { used: 3, limit: Some(100) },
+            refine: RefineQuota { used: 3, limit: Some(100), closed: None },
         }
     }
 
     fn runtime() -> (UsageRuntime, mpsc::Receiver<UsageInbound>, tempfile::TempDir) {
         let dir = tempfile::tempdir().unwrap();
-        let (usage, rx) = UsageRuntime::new(dir.path(), "voltip/test (linux)".into(), None);
+        let (usage, rx) = UsageRuntime::new(dir.path(), "voltip/test (linux)".into(), None, Arc::new(now_ms));
         (usage, rx, dir)
     }
 
@@ -341,15 +354,18 @@ mod tests {
         usage.receive(note, NOW + 1_000);
         assert_eq!(modes(&usage, NOW + 1_000), (QuotaMode::Limit, 120, Some(3600), Some(100)), "counting to limits, from an answer");
         // The quota query finds the counting period again.
-        let counting =
-            QuotaReport { asr: AsrQuota { used_seconds: 130, limit_seconds: None }, refine: RefineQuota { used: 5, limit: None }, ..report(RESET, 130) };
+        let counting = QuotaReport {
+            asr: AsrQuota { used_seconds: 130, limit_seconds: None },
+            refine: RefineQuota { used: 5, limit: None, closed: None },
+            ..report(RESET, 130)
+        };
         usage.receive(UsageInbound::Probed(Ok(counting.clone())), NOW + 2_000);
         assert_eq!(modes(&usage, NOW + 2_000), (QuotaMode::Count, 130, None, None), "limits to counting, from the query");
         // And limits again, from the query.
         let limited = QuotaReport {
             mode: QuotaMode::Limit,
             asr: AsrQuota { used_seconds: 140, limit_seconds: Some(3600) },
-            refine: RefineQuota { used: 6, limit: Some(100) },
+            refine: RefineQuota { used: 6, limit: Some(100), closed: None },
             ..counting
         };
         usage.receive(UsageInbound::Probed(Ok(limited)), NOW + 3_000);

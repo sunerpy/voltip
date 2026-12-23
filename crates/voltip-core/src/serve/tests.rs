@@ -756,10 +756,75 @@ async fn the_servers_takes_are_metered_as_the_servers() {
         .iter()
         .filter_map(|n| match n {
             UsageNote::Used(e) => Some((e.provider, e.purpose, e.amount, e.origin.clone())),
-            UsageNote::Quota(_) => None,
+            UsageNote::Quota(_) | UsageNote::RefineClosed => None,
         })
         .collect();
     assert_eq!(used, [(crate::providers::ProviderId::Builtin, UsagePurpose::Take, 3000, UsageOrigin::Serve)]);
+}
+
+/// docs/dictation.md §3.19: the server learns that the built-in clean-up has closed from its own
+/// requests and from the app's file, whichever was told last. The take that finds out keeps its
+/// text; the next one asks nobody and says why.
+#[tokio::test]
+async fn the_server_stops_asking_a_clean_up_that_has_closed() {
+    use crate::closing::{CLOSED_FILE_NAME, ClosedRecord};
+    use crate::dictation::{DictationError, RefineFailure};
+    use crate::usage::{Metering, UsageOrigin};
+    /// Before the closing day.
+    const NOW: u64 = 1_798_000_000_000;
+    let dir = tempfile::tempdir().unwrap();
+    let refiner = Arc::new(FakeRefiner::failing(DictationError::RefineClosed { detail: "gone".into() }));
+    let (port, reports) = (refiner.clone(), Arc::new(parking_lot::Mutex::new(None)));
+    let seen = reports.clone();
+    let factory: crate::dictation::EngineFactory = Arc::new(move |engines: &ResolvedEngines| {
+        *seen.lock() = engines.metering.clone();
+        (Arc::new(FakeTranscriber::ok("你好")) as Arc<dyn Transcriber>, engines.refine.as_ref().map(|_| port.clone() as Arc<dyn Refiner>))
+    });
+    let metering = Metering::new("6f1c2d3e-0000-4000-8000-000000000001", "voltip/test (linux; server)", UsageOrigin::Serve, |_| {}).with_clock(|| NOW);
+    let (source, _) = FileSource::open(FileSourceConfig {
+        data_dir: dir.path().to_path_buf(),
+        platform: Platform::Linux,
+        overrides: EngineOverrides::default(),
+        secrets: UserSecrets::default(),
+        built_in: BuiltIn { refine_url: Some("https://llm.test/v1"), ..BUILT_IN },
+        models: None,
+        factory,
+        segmenter: None,
+        network: voltip_net::Network::new(),
+        proxy_password: None,
+        metering: Some(metering),
+    })
+    .unwrap();
+    let service = Service::new(Arc::new(source), Defaults::default());
+    let take = pcm(dir.path(), &tone(3.0, 3000.0));
+    let transcribe = async || {
+        let out = service.transcribe(&take, &request("voltip"), &CancelToken::new()).await.unwrap();
+        assert_eq!(out.text, "你好");
+        (out.refine_failure.unwrap(), out.refine_error.unwrap())
+    };
+    let (failure, reason) = transcribe().await;
+    assert_eq!((failure, reason.starts_with("内置 AI 润色已关闭")), (RefineFailure::Closed, true), "{reason}");
+    let (failure, reason) = transcribe().await;
+    assert_eq!((failure, reason.starts_with("内置 AI 润色已停止提供")), (RefineFailure::Unconfigured, true), "{reason}");
+    assert_eq!(refiner.calls(), 1);
+    assert!(!dir.path().join(CLOSED_FILE_NAME).exists(), "the server writes nothing");
+
+    // The service's report opens it again, then the app's file closes it, and its end opens it.
+    let report = |closed: u8| {
+        let metering = reports.lock().clone().expect("the clients are metered");
+        metering.report(&format!("mode=count; basis=device; day=2026-12-23; reset=1; asr=1/-; refine=1/-; refine-closed={closed}"));
+    };
+    report(0);
+    assert_eq!(transcribe().await.0, RefineFailure::Closed);
+    report(0);
+    let mut app = ClosedRecord::open(dir.path());
+    app.close(NOW);
+    assert_eq!(transcribe().await.0, RefineFailure::Unconfigured);
+    assert_eq!(refiner.calls(), 2);
+    app.reopen();
+    assert!(service.state().refiner.is_some());
+    report(1);
+    assert!(service.state().refiner.is_none());
 }
 
 #[test]

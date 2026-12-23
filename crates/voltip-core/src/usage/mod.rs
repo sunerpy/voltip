@@ -141,6 +141,8 @@ pub enum UsageNote {
     Used(UsageEvent),
     /// The built-in service reported the device's day.
     Quota(QuotaReport),
+    /// A request to the built-in clean-up found that it has closed (docs/dictation.md §3.19).
+    RefineClosed,
 }
 
 /// `UiState.usage` (docs/dictation.md §27): the built-in service's account of today and this
@@ -229,6 +231,11 @@ impl Metering {
         self
     }
 
+    /// The time it goes by, milliseconds since the epoch.
+    pub fn now(&self) -> u64 {
+        (self.clock)()
+    }
+
     /// The device's usage id.
     pub fn device(&self) -> &str {
         &self.device
@@ -264,6 +271,32 @@ impl Metering {
     fn used(&self, provider: ProviderId, model: Option<String>, service: ServiceKind, purpose: UsagePurpose, amount: u64, origin: Option<UsageOrigin>) {
         let origin = origin.unwrap_or_else(|| self.default_origin.clone());
         (self.sink)(UsageNote::Used(UsageEvent { at_ms: (self.clock)(), provider, model, service, purpose, amount, origin }));
+    }
+
+    /// The same metering that also tells `listener` every note, before its owner.
+    pub fn with_listener(mut self, listener: impl Fn(&UsageNote) + Send + Sync + 'static) -> Self {
+        let sink = self.sink;
+        self.sink = Arc::new(move |note| {
+            listener(&note);
+            sink(note);
+        });
+        self
+    }
+
+    /// A clean-up request to `provider` failed with `error`. One that says that the built-in
+    /// clean-up has closed ([`crate::closing::says_closed`]) is told to the owner and comes back as
+    /// that, whatever the refusal was.
+    fn failed(&self, provider: ProviderId, error: DictationError) -> DictationError {
+        if provider != ProviderId::Builtin || !crate::closing::says_closed(&error, self.now()) {
+            return error;
+        }
+        (self.sink)(UsageNote::RefineClosed);
+        match error {
+            DictationError::RefineRefused { detail, .. } | DictationError::Overloaded { detail, .. } | DictationError::Unreachable { detail, .. } => {
+                DictationError::RefineClosed { detail }
+            }
+            closed => closed,
+        }
     }
 }
 
@@ -373,7 +406,8 @@ impl StreamingSession for MeteredSession {
     }
 }
 
-/// A clean-up client whose answered requests are told to a [`Metering`] as `provider`'s.
+/// A clean-up client whose answered requests are told to a [`Metering`] as `provider`'s, and the
+/// built-in one's closing when a request finds it (docs/dictation.md §3.19).
 pub struct MeteredRefiner {
     inner: Arc<dyn Refiner>,
     provider: ProviderId,
@@ -390,19 +424,19 @@ impl MeteredRefiner {
 #[async_trait]
 impl Refiner for MeteredRefiner {
     async fn refine(&self, text: &str, hints: &RefineHints) -> Result<Refined, DictationError> {
-        let refined = self.inner.refine(text, hints).await?;
+        let refined = self.inner.refine(text, hints).await.map_err(|e| self.metering.failed(self.provider, e))?;
         self.metering.used(self.provider, Some(refined.model.clone()), ServiceKind::Llm, UsagePurpose::Refine, 1, hints.origin.clone());
         Ok(refined)
     }
 
     async fn edit(&self, selection: &str, instruction: &str, hints: &RefineHints) -> Result<Refined, DictationError> {
-        let refined = self.inner.edit(selection, instruction, hints).await?;
+        let refined = self.inner.edit(selection, instruction, hints).await.map_err(|e| self.metering.failed(self.provider, e))?;
         self.metering.used(self.provider, Some(refined.model.clone()), ServiceKind::Llm, UsagePurpose::Edit, 1, hints.origin.clone());
         Ok(refined)
     }
 
     async fn ask(&self, question: &str, selection: Option<&str>, hints: &RefineHints) -> Result<Asked, DictationError> {
-        let asked = self.inner.ask(question, selection, hints).await?;
+        let asked = self.inner.ask(question, selection, hints).await.map_err(|e| self.metering.failed(self.provider, e))?;
         self.metering.used(self.provider, Some(asked.answer.model.clone()), ServiceKind::Llm, UsagePurpose::Ask, 1, hints.origin.clone());
         Ok(asked)
     }
@@ -579,13 +613,47 @@ mod tests {
             .iter()
             .map(|n| match n {
                 UsageNote::Used(e) => (e.purpose, e.origin.clone(), e.amount),
-                UsageNote::Quota(_) => panic!("{n:?}"),
+                UsageNote::Quota(_) | UsageNote::RefineClosed => panic!("{n:?}"),
             })
             .collect();
         assert_eq!(
             used,
             [(UsagePurpose::Refine, UsageOrigin::Serve, 1), (UsagePurpose::Edit, UsageOrigin::Retake, 1), (UsagePurpose::Ask, UsageOrigin::Retake, 1)]
         );
+    }
+
+    /// docs/dictation.md §3.19: whatever the built-in clean-up was asked for, a closing it answers
+    /// with is told once and comes back as that; another provider's refusal says nothing about it.
+    #[tokio::test]
+    async fn a_metered_refiner_tells_that_the_built_in_clean_up_has_closed() {
+        let hints = RefineHints::default();
+        let closed = |notes: &Arc<Mutex<Vec<UsageNote>>>| notes.lock().iter().filter(|n| **n == UsageNote::RefineClosed).count();
+        let gone = DictationError::RefineRefused { status: 404, detail: "x".into() };
+        let (metering, notes) = metering();
+        let past_the_day = metering.clone().with_clock(|| 4_102_444_800_000);
+        let r = MeteredRefiner::new(Arc::new(FakeRefiner::failing(gone.clone())), ProviderId::Builtin, past_the_day.clone());
+        let told = DictationError::RefineClosed { detail: "x".into() };
+        assert_eq!(r.refine("好的", &hints).await.unwrap_err(), told);
+        assert_eq!(r.edit("你好", "改成英文", &hints).await.unwrap_err(), told);
+        assert_eq!(r.ask("现在几点", None, &hints).await.unwrap_err(), told);
+        assert_eq!(closed(&notes), 3);
+        // Long before the day the same refusal is a refusal.
+        let r = MeteredRefiner::new(Arc::new(FakeRefiner::failing(gone.clone())), ProviderId::Builtin, metering);
+        assert_eq!(r.refine("好的", &hints).await.unwrap_err(), gone);
+        let r = MeteredRefiner::new(Arc::new(FakeRefiner::failing(gone.clone())), ProviderId::Groq, past_the_day);
+        assert_eq!(r.refine("好的", &hints).await.unwrap_err(), gone, "the user's own service");
+        assert_eq!(closed(&notes), 3);
+    }
+
+    #[test]
+    fn a_listener_hears_every_note_the_owner_gets() {
+        let (metering, notes) = metering();
+        let heard = Arc::new(Mutex::new(0));
+        let count = heard.clone();
+        let metering = metering.with_listener(move |_| *count.lock() += 1);
+        metering.report("mode=count; basis=device; day=2026-10-27; reset=1; asr=0/-; refine=0/-; refine-closed=1");
+        metering.used(ProviderId::Builtin, None, ServiceKind::Llm, UsagePurpose::Refine, 1, None);
+        assert_eq!((*heard.lock(), notes.lock().len(), metering.now()), (2, 2, 7));
     }
 
     #[test]

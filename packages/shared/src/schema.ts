@@ -104,6 +104,13 @@ export type ServiceKind = z.infer<typeof serviceKindSchema>;
 export const keyPolicySchema = z.enum(["builtin", "required", "optional", "none"]);
 export type KeyPolicy = z.infer<typeof keyPolicySchema>;
 
+/** How far the user has been reminded that the built-in clean-up closes
+ *  (`voltip_core::settings::RefineReminder`, docs/dictation.md §3.19): not yet, the dialog was
+ *  answered, the home page's card was closed. */
+export const REFINE_REMINDERS = ["unseen", "reminded", "dismissed"] as const;
+export const refineReminderSchema = z.enum(REFINE_REMINDERS);
+export type RefineReminder = z.infer<typeof refineReminderSchema>;
+
 /** Where on-device models run (`voltip_core::engines::LocalDevice`, docs/dictation.md §10.4). */
 export const LOCAL_DEVICES = ["auto", "cpu", "gpu"] as const;
 export const localDeviceSchema = z.enum(LOCAL_DEVICES);
@@ -1186,6 +1193,9 @@ export const settingsSchema = z.object({
   /** The user closed the notice that the built-in clean-up stopped (docs/dictation.md §3.19); the
    *  core leaves it out while false. */
   refine_retired_seen: z.boolean().optional(),
+  /** How far the user has been reminded that the built-in clean-up closes (docs/dictation.md
+   *  §3.19); the core leaves it out while `unseen`. */
+  refine_reminder: refineReminderSchema.optional(),
   /** The setup guide opens by itself at this start (docs/dictation.md §15.1): a new install's, until
    *  the guide is left (`setup_guide_close`); the core leaves it out while false. */
   setup_guide_pending: z.boolean().optional(),
@@ -1261,7 +1271,8 @@ export type SwitchRefusal = z.infer<typeof switchRefusalSchema>;
  *  §3.6): `rate_limited` the service had too many requests, `quota` its quota is used up (no
  *  fallback model had any left), `unconfigured` no service is set up, `too_long` a long take past
  *  2000 characters, `empty` the service answered with nothing, `truncated` the answer stopped at
- *  the model's output limit (§3.12), `failed` anything else. */
+ *  the model's output limit (§3.12), `closed` the built-in service has closed (§3.19; the takes
+ *  after this one say `unconfigured`), `failed` anything else. */
 export const REFINE_FAILURES = [
   "rate_limited",
   "quota",
@@ -1269,6 +1280,7 @@ export const REFINE_FAILURES = [
   "too_long",
   "empty",
   "truncated",
+  "closed",
   "failed",
 ] as const;
 export const refineFailureSchema = z.enum(REFINE_FAILURES);
@@ -1290,6 +1302,19 @@ export const refineRetiredSchema = z.object({
   scenes: z.number().int().nonnegative(),
 });
 export type RefineRetired = z.infer<typeof refineRetiredSchema>;
+
+/** The built-in clean-up closes on a day known in advance and still answers (docs/dictation.md
+ *  §3.19, `voltip_core::ui::RefineClosing`). */
+export const refineClosingSchema = z.object({
+  /** `YYYY-MM-DD`, from 0:00 Beijing time. */
+  closes_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  /** The day has come and the service still answers. The core says so; a page compares no dates. */
+  due: z.boolean(),
+  /** How to remind this user: the dialog once, then the home page's card. Absent: not at all (a
+   *  service of their own, a closed card). */
+  reminder: z.enum(["dialog", "card"]).optional(),
+});
+export type RefineClosing = z.infer<typeof refineClosingSchema>;
 
 /** The built-in service's usage (docs/dictation.md §27, `voltip_core::usage`). */
 export const quotaModeSchema = z.enum(["count", "limit"]);
@@ -3995,6 +4020,9 @@ export const uiStateSchema = z.object({
   /** The notice that the built-in clean-up stopped (docs/dictation.md §3.19); absent when there is
    *  nothing to say, or once the user closed it. */
   refine_retired: refineRetiredSchema.optional(),
+  /** The day the built-in clean-up closes (docs/dictation.md §3.19); absent in a build without it,
+   *  once it has closed, and from an older core. */
+  refine_closing: refineClosingSchema.optional(),
   /** The built-in service's usage today and this device's record (docs/dictation.md §27). */
   usage: usageViewSchema.default(emptyUsageView),
   /** The settings hold the keys recommended for this computer (docs/dictation.md §39.5); `true`
@@ -4110,6 +4138,8 @@ export const uiEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("refine_notice"), notice: refineNoticeSchema.nullable() }),
   /** The notice that the built-in clean-up stopped came, changed or went (§3.19). */
   z.object({ type: z.literal("refine_retired"), notice: refineRetiredSchema.nullable() }),
+  /** What there is to say about the built-in clean-up's closing came, changed or went (§3.19). */
+  z.object({ type: z.literal("refine_closing"), closing: refineClosingSchema.nullable() }),
   /** The built-in service's usage and this device's record, whole (§27). */
   usageViewSchema.extend({ type: z.literal("usage") }),
   /** What the local models can run on (§10.6), reported once by the desktop shell. */
@@ -4650,6 +4680,9 @@ export interface CommandArgs {
   refine_notice_close: undefined;
   /** Close the notice that the built-in clean-up stopped (§3.19), for good. */
   refine_retired_close: undefined;
+  /** The dialog about the built-in clean-up's closing was answered (`reminded`), or its card was
+   *  closed (`dismissed`, §3.19). It only moves forward. */
+  refine_reminder: { reminder: RefineReminder };
   /** The setup guide was left (§15.1): it does not open by itself again. */
   setup_guide_close: undefined;
   /** Ask the built-in service for this device's usage now (§27); answered by a `usage` event. */
@@ -5063,6 +5096,13 @@ export function applyEvent(state: UiState, event: UiEvent): UiState {
         return rest;
       }
       return { ...state, refine_retired: event.notice };
+    }
+    case "refine_closing": {
+      if (event.closing === null) {
+        const { refine_closing: _gone, ...rest } = state;
+        return rest;
+      }
+      return { ...state, refine_closing: event.closing };
     }
     case "usage": {
       const { type: _type, ...usage } = event;

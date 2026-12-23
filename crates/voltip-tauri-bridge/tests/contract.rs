@@ -31,8 +31,8 @@ use voltip_core::phone::{PhoneTextSource, SentText, SentTextFailure, SentTextSta
 use voltip_core::presets::{BuiltinPreset, CustomPreset, PresetDraft, PresetId, PresetRef, PresetTryOutcome};
 use voltip_core::trial::{TrialFailure, TrialResult, TrialView};
 use voltip_core::ui::{
-    GpuDevice, HardwareStatus, HomeStatus, HotkeyCapabilities, HotkeyStatus, NetworkStatus, RefineNotice, RefineRetired, ServePhase, ServeStatus, UiEvent,
-    UiState, UpdateStatus,
+    ClosingReminder, GpuDevice, HardwareStatus, HomeStatus, HotkeyCapabilities, HotkeyStatus, NetworkStatus, RefineClosing, RefineNotice, RefineRetired,
+    ServePhase, ServeStatus, UiEvent, UiState, UpdateStatus,
 };
 use voltip_core::vocabulary::{BatchUndoOutcome, SuggestionPick};
 use voltip_core::{
@@ -1819,6 +1819,9 @@ fn full_state() -> UiState {
         // docs/dictation.md §3.19: the notice of a build whose built-in clean-up stopped, with the
         // scenes that turn clean-up on by themselves.
         refine_retired: Some(RefineRetired { scenes: 1 }),
+        // The other half of §3.19: a build that carries the clean-up says when it closes, and
+        // reminds a user who has not been told.
+        refine_closing: Some(RefineClosing { closes_on: voltip_core::closing::REFINE_CLOSES_ON.into(), due: false, reminder: Some(ClosingReminder::Dialog) }),
         // docs/dictation.md §39.5: this computer's recommended keys are not all in force.
         recommended_keys: false,
         // docs/dictation.md §27: the built-in service's day and this device's record.
@@ -1842,7 +1845,7 @@ fn usage_view() -> voltip_core::usage::UsageView {
             day: "2026-10-27".into(),
             reset_at: 1_793_116_800,
             asr: AsrQuota { used_seconds: 1_380, limit_seconds: Some(3_600) },
-            refine: RefineQuota { used: 72, limit: Some(100) },
+            refine: RefineQuota { used: 72, limit: Some(100), closed: None },
         }),
         reported_at: Some(1_793_080_000_000),
         unavailable: false,
@@ -1927,12 +1930,13 @@ fn event_tag(event: &UiEvent) -> &'static str {
         UiEvent::PhoneOutbox { .. } => "phone_outbox",
         UiEvent::RefineNotice { .. } => "refine_notice",
         UiEvent::RefineRetired { .. } => "refine_retired",
+        UiEvent::RefineClosing { .. } => "refine_closing",
         UiEvent::RecommendedKeys { .. } => "recommended_keys",
         UiEvent::Usage(_) => "usage",
     }
 }
 
-const ALL_EVENT_TAGS: [&str; 38] = [
+const ALL_EVENT_TAGS: [&str; 39] = [
     "state",
     "identity",
     "settings",
@@ -1962,6 +1966,7 @@ const ALL_EVENT_TAGS: [&str; 38] = [
     "phone_outbox",
     "refine_notice",
     "refine_retired",
+    "refine_closing",
     "network",
     "mcp",
     "usage",
@@ -2100,6 +2105,11 @@ fn all_events() -> Vec<UiEvent> {
         UiEvent::RefineNotice { notice: None },
         UiEvent::RefineRetired { notice: Some(RefineRetired { scenes: 0 }) },
         UiEvent::RefineRetired { notice: None },
+        UiEvent::RefineClosing {
+            closing: Some(RefineClosing { closes_on: voltip_core::closing::REFINE_CLOSES_ON.into(), due: true, reminder: Some(ClosingReminder::Card) }),
+        },
+        UiEvent::RefineClosing { closing: Some(RefineClosing { closes_on: voltip_core::closing::REFINE_CLOSES_ON.into(), due: false, reminder: None }) },
+        UiEvent::RefineClosing { closing: None },
         UiEvent::RecommendedKeys { in_force: true },
         UiEvent::Usage(usage_view()),
         // A build without the built-in service: nothing reported, nothing recorded.
@@ -2857,9 +2867,16 @@ fn all_events() -> Vec<UiEvent> {
         UiEvent::LearnNotice { notice: None },
         // Voice edit (docs/dictation.md §19): the edit hotkey switched off, and an edit take in every
         // phase the pill discriminates on, with the four refusals.
-        // The notice of the built-in clean-up closed (docs/dictation.md §3.19), and the setup guide
-        // still to open by itself (§15.1): each left out while false.
-        UiEvent::Settings(Box::new(Settings { edit_hotkey: None, refine_retired_seen: true, setup_guide_pending: true, ..settings() })),
+        // The notice of the built-in clean-up closed (docs/dictation.md §3.19), left out while false,
+        // and so is a reminder the user has not seen; the setup guide still to open by itself (§15.1),
+        // left out for everyone but a new install.
+        UiEvent::Settings(Box::new(Settings {
+            edit_hotkey: None,
+            refine_retired_seen: true,
+            refine_reminder: voltip_core::RefineReminder::Reminded,
+            setup_guide_pending: true,
+            ..settings()
+        })),
         UiEvent::Dictation(DictationStatus {
             phase: DictationPhase::Listening {
                 started_at: AT_MS + 180,
@@ -3133,6 +3150,17 @@ fn all_events() -> Vec<UiEvent> {
                 ..trial_result()
             })),
         },
+        // docs/dictation.md §3.19: the one that finds the built-in clean-up closed.
+        UiEvent::RecognitionTrial {
+            trial: TrialView::Done(Box::new(TrialResult {
+                refined: false,
+                refine_provider: None,
+                refine_model: None,
+                refine_ms: None,
+                refine_failure: Some(RefineFailure::Closed),
+                ..trial_result()
+            })),
+        },
         // In 边说边输入 a take is never cleaned up (docs/dictation.md §12), and neither is its trial.
         UiEvent::RecognitionTrial {
             trial: TrialView::Done(Box::new(TrialResult {
@@ -3303,6 +3331,7 @@ fn command_variant(cmd: &UiCommand) -> &'static str {
         UiCommand::HomeSyncNames => "HomeSyncNames",
         UiCommand::RefineNoticeClose => "RefineNoticeClose",
         UiCommand::RefineRetiredClose => "RefineRetiredClose",
+        UiCommand::RefineReminder { .. } => "RefineReminder",
         UiCommand::SetupGuideClose => "SetupGuideClose",
         UiCommand::UsageRefresh => "UsageRefresh",
         UiCommand::UsageNoticeDismiss { .. } => "UsageNoticeDismiss",
@@ -3543,6 +3572,7 @@ fn all_commands() -> Vec<(&'static str, Value, &'static str)> {
         ("refine_notice_close", Value::Null, "RefineNoticeClose"),
         // docs/dictation.md §3.19.
         ("refine_retired_close", Value::Null, "RefineRetiredClose"),
+        ("refine_reminder", json!({ "reminder": "dismissed" }), "RefineReminder"),
         // docs/dictation.md §15.1.
         ("setup_guide_close", Value::Null, "SetupGuideClose"),
         // docs/dictation.md §27.
@@ -3936,6 +3966,11 @@ fn events_fixture_covers_every_variant_and_matches_serde_output() {
     // docs/dictation.md §3.19 on the wire: the notice with its scenes, then gone; the clean-up and
     // its row among the fallback models name why they cannot run.
     assert_eq!((settings_json[0].get("refine_retired_seen"), &settings_json[1]["refine_retired_seen"]), (None, &json!(true)));
+    assert_eq!((settings_json[0].get("refine_reminder"), &settings_json[1]["refine_reminder"]), (None, &json!("reminded")));
+    let closing: Vec<Value> =
+        events.iter().filter(|e| matches!(e, UiEvent::RefineClosing { .. })).map(|e| serde_json::to_value(e).unwrap()["closing"].clone()).collect();
+    let on = "2027-01-01";
+    assert_eq!(closing, [json!({ "closes_on": on, "due": true, "reminder": "card" }), json!({ "closes_on": on, "due": false }), Value::Null]);
     // docs/dictation.md §15.1: only a new install's settings name the guide that is still to open.
     assert_eq!((settings_json[0].get("setup_guide_pending"), &settings_json[1]["setup_guide_pending"]), (None, &json!(true)));
     let retired: Vec<Value> =

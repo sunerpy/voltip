@@ -355,6 +355,7 @@ export const zhTW: Messages = {
       too_long: "超過內建服務的 2000 字限制",
       empty: "回傳的結果為空",
       truncated: "結果不完整",
+      closed: "內建 AI 潤飾已關閉",
       failed: "請求失敗",
     },
     failed: "失敗 · {reason}",
@@ -408,6 +409,7 @@ export const zhTW: Messages = {
       empty: "服務未回傳內容",
       truncated: "結果超出輸出長度上限",
       quota: "額度已用完（{code}）",
+      closed: "內建 AI 潤飾已關閉",
       service: "服務回傳錯誤 {code}",
       config: "設定無效",
       audio: "錄音格式不受支援",
@@ -512,6 +514,23 @@ export const zhTW: Messages = {
     body: "最近一次聽寫未經 AI 潤飾，寫入的是辨識結果。可以在「AI 與模型」中改用自己的服務商，例如申請一個免費的 Groq 金鑰。",
     open: "開啟 AI 與模型",
   },
+  /** docs/dictation.md §3.19: the built-in AI polish closes on a day known in advance
+   *  (`UiState.refine_closing`): a dialog once, the home page's card, and a tag wherever the
+   *  service is shown. `…Due`: the day has come and it still answers. */
+  refineClosing: {
+    title: "內建 AI 潤飾將於 {date}關閉",
+    titleDue: "內建 AI 潤飾即將停止",
+    why: "使用人數增多，內建 AI 潤飾共用的額度已不敷使用，將於 {date}關閉。屆時自動潤飾、翻譯、提問和語音編輯需要使用你自己的 AI 服務。",
+    whyDue:
+      "使用人數增多，內建 AI 潤飾共用的額度已不敷使用，即將停止。停止後自動潤飾、翻譯、提問和語音編輯需要使用你自己的 AI 服務。",
+    recognition: "語音辨識不受影響，繼續免費提供，無需設定。",
+    groq: "建議申請 Groq 金鑰，免費額度通常足夠日常使用。",
+    cardBody: "請在此之前設定自己的 AI 服務，語音辨識不受影響。",
+    cardBodyDue: "請盡快設定自己的 AI 服務，語音辨識不受影響。",
+    later: "稍後處理",
+    tag: "{date}關閉",
+    tagDue: "即將停止",
+  },
   /** docs/dictation.md §3.19: the built-in AI polish stopped; the home pages of both apps show it
    *  (`UiState.refine_retired`) until a service of the user's own is chosen or it is closed. */
   refineRetired: {
@@ -523,7 +542,7 @@ export const zhTW: Messages = {
     chooseConfigured: "使用已設定的服務",
     configured: "{provider} · {model}",
     configureOther: "設定其他服務",
-    configureGroq: "設定 Groq",
+    configureGroq: "設定 Groq 金鑰",
     chooseOther: "選擇其他服務",
     recognitionOnly: "僅使用語音辨識",
     turnedOff: "已關閉 AI 潤飾，之後直接寫入辨識原文",
@@ -1176,6 +1195,8 @@ export const zhTW: Messages = {
         "潤飾服務繁忙，本次使用了辨識原文。可以稍後再試，或在「AI 與模型」頁換一個模型。",
       quota: "模型額度已用完，本次使用了辨識原文。可以在「AI 與模型」頁換一個模型或服務商。",
       failed: "潤飾請求失敗，本次使用了辨識原文。",
+      /** docs/dictation.md §3.19: the take that found the built-in service closed. */
+      closed: "內建 AI 潤飾已關閉，本次使用了辨識原文。",
       /** docs/dictation.md §3.19: no request was made. */
       unconfigured: "未設定 AI 服務，本次使用了辨識原文。",
       /** A translation that did not come (docs/dictation.md §39.2). */

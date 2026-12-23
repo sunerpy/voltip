@@ -341,6 +341,25 @@
     "notice": null
   },
   {
+    "type": "refine_closing",
+    "closing": {
+      "closes_on": "2027-01-01",
+      "due": true,
+      "reminder": "card"
+    }
+  },
+  {
+    "type": "refine_closing",
+    "closing": {
+      "closes_on": "2027-01-01",
+      "due": false
+    }
+  },
+  {
+    "type": "refine_closing",
+    "closing": null
+  },
+  {
     "type": "recommended_keys",
     "in_force": true
   },
@@ -9050,6 +9069,7 @@
       "pipeline": "01jdg7xw5q2m9v4k8t3r6n1c0z"
     },
     "refine_retired_seen": true,
+    "refine_reminder": "reminded",
     "setup_guide_pending": true
   },
   {
@@ -9736,6 +9756,24 @@
       "refined": false,
       "refine_ms": 1200,
       "refine_failure": "truncated",
+      "elapsed_ms": 1530
+    }
+  },
+  {
+    "type": "recognition_trial",
+    "trial": {
+      "state": "done",
+      "recording": "4a7c2e10-6b1d-4f3a-9c8e-5d2b7a1f0e93",
+      "recorded_at_ms": 1758700480000,
+      "duration_ms": 4200,
+      "text": "Voltip 的试识别。",
+      "raw_text": "沃提普的试识别",
+      "asr_provider": "custom",
+      "asr_model": "whisper-1",
+      "asr_ms": 640,
+      "glossary_sent": true,
+      "refined": false,
+      "refine_failure": "closed",
       "elapsed_ms": 1530
     }
   },

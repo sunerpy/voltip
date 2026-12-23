@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-//! The built-in clean-up stopped (docs/dictation.md §3.19), through the real core task: a build
-//! that carries the built-in recognition alone. A new install starts with the clean-up off and a
+//! Without the built-in clean-up (docs/dictation.md §3.19), through the real core task: a build that
+//! carries the built-in recognition alone. One that carries both runs the same way once the
+//! clean-up has closed (`refine_closing.rs`). A new install starts with the clean-up off and a
 //! saved settings file, an existing one keeps what it had and gets the notice, which goes with a
 //! provider of the user's own, with nothing asking for a clean-up any more, or when it is closed.
 //! And the answered commands a provider's form saves with: each says whether it was saved.
@@ -27,9 +28,9 @@ use voltip_identity::{MemorySecretStore, SecretStore as _};
 /// How long one step may take: a debug build on a busy machine writes, compresses and reads back a
 /// long take's recording in one of them.
 const STEP: Duration = Duration::from_secs(60);
-/// What the official builds carry.
+/// A build without the clean-up.
 const RETIRED: BuiltIn = BuiltIn { asr_url: Some("https://asr.test"), asr_token: Some("t"), ..BuiltIn::EMPTY };
-/// What they carried before, and what a self-built app may carry.
+/// A build with both services.
 const BOTH: BuiltIn = BuiltIn { refine_url: Some("https://llm.test/v1"), refine_api_key: Some("k"), ..RETIRED };
 
 struct Node {
@@ -55,6 +56,8 @@ impl Node {
         config.default_device_name = "Retired Test".into();
         config.builtin_scenes = false;
         config.test_hooks.built_in = Some(build);
+        // Before the closing day, whatever day it is.
+        config.test_hooks.clock = Some(Arc::new(|| 1_798_000_000_000));
         let transcriber = Arc::new(transcriber);
         let ports = DictationPorts {
             audio: Arc::new(audio),
@@ -168,7 +171,7 @@ async fn a_new_install_starts_with_the_clean_up_off_and_saves_that_at_once() {
     assert!(!node.settings.engines.refine_enabled && source.path().join(SETTINGS_FILE_NAME).is_file());
     node.stop().await;
 
-    // A build that carries its own clean-up starts as before, and writes nothing.
+    // A build that carries the clean-up starts with it on, and writes nothing.
     let own = tempfile::tempdir().unwrap();
     let node = Node::start(own.path(), BOTH).await;
     assert!(node.settings.engines.refine_enabled && !own.path().join(SETTINGS_FILE_NAME).exists());

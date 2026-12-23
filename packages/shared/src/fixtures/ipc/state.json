@@ -2165,6 +2165,11 @@
   "refine_retired": {
     "scenes": 1
   },
+  "refine_closing": {
+    "closes_on": "2027-01-01",
+    "due": false,
+    "reminder": "dialog"
+  },
   "recommended_keys": false,
   "usage": {
     "builtin": true,

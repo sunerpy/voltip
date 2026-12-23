@@ -337,6 +337,7 @@ export const en: Messages = {
       too_long: "over the built-in limit of 2,000 characters",
       empty: "empty answer",
       truncated: "answer cut off",
+      closed: "the built-in AI polish has closed",
       failed: "request failed",
     },
     failed: "Failed · {reason}",
@@ -385,6 +386,7 @@ export const en: Messages = {
       empty: "the service returned nothing",
       truncated: "the answer was longer than the output limit",
       quota: "the quota is used up ({code})",
+      closed: "the built-in AI polish has closed",
       service: "the service returned error {code}",
       config: "invalid settings",
       audio: "the recording's format is not supported",
@@ -477,6 +479,20 @@ export const en: Messages = {
     body: "Your last dictation was not polished: the recognised text went in. Under AI and models you can use a provider of your own, for example with a free Groq key.",
     open: "Open AI and models",
   },
+  refineClosing: {
+    title: "The built-in AI polish closes on {date}",
+    titleDue: "The built-in AI polish is about to stop",
+    why: "More people use Voltip than the shared quota of the built-in AI polish can serve, so it closes on {date}. From then on, automatic polish, translation, questions and voice edit need an AI service of your own.",
+    whyDue:
+      "More people use Voltip than the shared quota of the built-in AI polish can serve, so it is about to stop. After that, automatic polish, translation, questions and voice edit need an AI service of your own.",
+    recognition: "Speech recognition is not affected: it stays free, with nothing to set up.",
+    groq: "We suggest a Groq key: its free quota is usually enough for everyday use.",
+    cardBody: "Set up an AI service of your own before then. Speech recognition is not affected.",
+    cardBodyDue: "Set up an AI service of your own soon. Speech recognition is not affected.",
+    later: "Later",
+    tag: "Closes {date}",
+    tagDue: "Closing soon",
+  },
   refineRetired: {
     title: "The built-in AI polish has stopped; speech recognition works as before",
     body: "To have your text tidied up or to edit by voice, choose an AI service of your own.",
@@ -484,7 +500,7 @@ export const en: Messages = {
     chooseConfigured: "Use a service already set up",
     configured: "{provider} · {model}",
     configureOther: "Set up another service",
-    configureGroq: "Set up Groq",
+    configureGroq: "Set up a Groq key",
     chooseOther: "Choose another service",
     recognitionOnly: "Use speech recognition only",
     turnedOff: "AI polish is off; the recognised text goes in as it is",
@@ -1157,6 +1173,8 @@ export const en: Messages = {
       quota:
         "The model's quota is used up, so the transcript was used as it is. Pick another model or provider on the AI and models page.",
       failed: "The polish request failed, so the transcript was used as it is.",
+      /** docs/dictation.md §3.19: the take that found the built-in service closed. */
+      closed: "The built-in AI polish has closed, so the transcript was used as it is.",
       /** docs/dictation.md §3.19: no request was made. */
       unconfigured: "No AI service is set up, so the transcript was used as it is.",
       /** A translation that did not come (docs/dictation.md §39.2). */

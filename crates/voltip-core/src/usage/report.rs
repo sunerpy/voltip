@@ -42,6 +42,10 @@ pub struct RefineQuota {
     pub used: u64,
     /// The day's limit; `None`: none.
     pub limit: Option<u64>,
+    /// Whether the service says that its clean-up has closed (docs/dictation.md §3.19); `None`: it
+    /// does not say. For the core alone: the interface has its own word for it.
+    #[serde(default, skip_serializing)]
+    pub closed: Option<bool>,
 }
 
 /// The built-in service's account of this device's day (`UiState.usage.quota`).
@@ -72,11 +76,12 @@ struct QuotaAnswer {
 impl QuotaReport {
     /// Read an `X-Voltip-Quota` header:
     /// `mode=count; basis=device; day=2026-10-27; reset=1793116800; asr=95/-; refine=3/100`, the
-    /// limits `-` when there are none. Fields it does not know are skipped; one it needs that is
-    /// missing or unreadable makes the whole report unreadable.
+    /// limits `-` when there are none. `refine-closed=1` is added once the clean-up has closed
+    /// (docs/dictation.md §3.19). Fields it does not know are skipped; one it needs that is missing
+    /// or unreadable makes the whole report unreadable.
     pub fn parse_header(header: &str) -> Option<Self> {
         let mut report = Self::default();
-        let (mut mode, mut basis, mut day, mut reset, mut asr, mut refine) = (None, None, None, None, None, None);
+        let (mut mode, mut basis, mut day, mut reset, mut asr, mut refine, mut closed) = (None, None, None, None, None, None, None);
         for part in header.split(';') {
             let Some((key, value)) = part.split_once('=') else { continue };
             let value = value.trim();
@@ -87,6 +92,13 @@ impl QuotaReport {
                 "reset" => reset = Some(value.parse::<u64>().ok()?),
                 "asr" => asr = Some(used_and_limit(value)?),
                 "refine" => refine = Some(used_and_limit(value)?),
+                "refine-closed" => {
+                    closed = match value {
+                        "1" => Some(true),
+                        "0" => Some(false),
+                        _ => None,
+                    }
+                }
                 _ => {}
             }
         }
@@ -97,7 +109,7 @@ impl QuotaReport {
         let (used_seconds, limit_seconds) = asr?;
         report.asr = AsrQuota { used_seconds, limit_seconds };
         let (used, limit) = refine?;
-        report.refine = RefineQuota { used, limit };
+        report.refine = RefineQuota { used, limit, closed };
         Some(report)
     }
 
@@ -147,7 +159,7 @@ mod tests {
                 day: "2026-10-27".into(),
                 reset_at: 1_793_116_800,
                 asr: AsrQuota { used_seconds: 95, limit_seconds: Some(3600) },
-                refine: RefineQuota { used: 3, limit: Some(100) },
+                refine: RefineQuota { used: 3, limit: Some(100), closed: None },
             }
         );
         let counting = QuotaReport::parse_header("mode=count;basis=ip;day=2026-10-27;reset=1;asr=0/-;refine=7/-;later=field").unwrap();
@@ -162,6 +174,28 @@ mod tests {
         ] {
             assert_eq!(QuotaReport::parse_header(broken), None, "{broken:?}");
         }
+    }
+
+    /// docs/dictation.md §3.19: an answer says that the clean-up has closed, that it is open, or
+    /// nothing (a service from before the field). The interface does not get the field.
+    #[test]
+    fn a_report_says_whether_the_clean_up_has_closed_when_the_service_does() {
+        let header = |extra: &str| format!("mode=count; basis=device; day=2026-10-27; reset=1; asr=0/-; refine=0/-{extra}");
+        let closed = |header: &str| QuotaReport::parse_header(header).unwrap().refine.closed;
+        assert_eq!(closed(&header("")), None);
+        assert_eq!(closed(&header("; refine-closed=1")), Some(true));
+        assert_eq!(closed(&header("; refine-closed=0")), Some(false));
+        assert_eq!(closed(&header("; refine-closed=soon")), None, "a word it does not know leaves the report readable");
+        let body = |extra: &str| {
+            format!(
+                r#"{{"schema":1,"mode":"count","basis":"device","day":"2026-10-27","reset_at":1,"asr":{{"used_seconds":0,"limit_seconds":null}},"refine":{{"used":0,"limit":null{extra}}}}}"#
+            )
+        };
+        let answer = |extra: &str| QuotaReport::parse_answer(&body(extra)).unwrap();
+        assert_eq!(answer("").refine.closed, None);
+        assert_eq!(answer(r#","closed":true"#).refine.closed, Some(true));
+        assert_eq!(answer(r#","closed":false"#).refine.closed, Some(false));
+        assert!(serde_json::to_value(answer(r#","closed":true"#)).unwrap()["refine"].get("closed").is_none());
     }
 
     #[test]

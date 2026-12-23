@@ -52,7 +52,8 @@ use tauri::{Emitter as _, Manager as _, Runtime};
 use voltip_core::ui::{GuidePage, ProjectLink, UI_EVENT_NAME, UiEvent, UiState, UpdateStatus};
 use voltip_core::{
     Activation, AppRef, ConsolePage, CoreConfig, DictionaryDraft, EdgeSource, EngineSettings, EngineSettingsPatch, ImportMode, Locale, OverlayPlacement,
-    PhoneTalkMode, PresetDraft, PreviewDraft, ProviderId, RuleDraft, SceneDraft, ServiceKind, SiteId, SystemThemePair, TakeKind, ThemeId, VocabularyPreview,
+    PhoneTalkMode, PresetDraft, PreviewDraft, ProviderId, RefineReminder, RuleDraft, SceneDraft, ServiceKind, SiteId, SystemThemePair, TakeKind, ThemeId,
+    VocabularyPreview,
 };
 use voltip_identity::{KeyringSecretStore, SecretStore};
 use voltip_tauri_bridge::{Bridge, BridgeError, UiCommand};
@@ -67,7 +68,7 @@ pub const DEV_DATA_DIR_ENV: &str = "VOLTIP_DEV_DATA_DIR";
 /// (`packages/shared/src/schema.ts` `CommandArgs`) and the IPC fixtures
 /// (`packages/shared/src/fixtures/ipc/commands.json`) must name exactly this set; `tests/ipc.rs`
 /// checks all three against each other.
-pub const COMMANDS: [&str; 198] = [
+pub const COMMANDS: [&str; 199] = [
     "core_state",
     "pairing_start",
     "pairing_join_code",
@@ -234,6 +235,7 @@ pub const COMMANDS: [&str; 198] = [
     "home_sync_names",
     "refine_notice_close",
     "refine_retired_close",
+    "refine_reminder",
     "setup_guide_close",
     "usage_refresh",
     "usage_notice_dismiss",
@@ -1584,6 +1586,13 @@ fn refine_retired_close(bridge: tauri::State<'_, Bridge>) -> Result<(), String> 
     Ok(bridge.dispatch(UiCommand::RefineRetiredClose)?)
 }
 
+/// The user saw, or closed, the reminder that the built-in clean-up closes (docs/dictation.md
+/// §3.19); the core answers with a `refine_closing` event.
+#[tauri::command]
+fn refine_reminder(bridge: tauri::State<'_, Bridge>, reminder: RefineReminder) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::RefineReminder { reminder })?)
+}
+
 /// The setup guide was left (docs/dictation.md §15.1): it does not open by itself again.
 #[tauri::command]
 fn setup_guide_close(bridge: tauri::State<'_, Bridge>) -> Result<(), String> {
@@ -2335,6 +2344,7 @@ pub fn build_app<R: Runtime>(
             home_sync_names,
             refine_notice_close,
             refine_retired_close,
+            refine_reminder,
             setup_guide_close,
             usage_refresh,
             usage_notice_dismiss,

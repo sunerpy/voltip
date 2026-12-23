@@ -675,8 +675,15 @@ impl BuiltIn {
         }
     }
 
-    /// The build carries the built-in recognition and no built-in clean-up, as the official builds do
-    /// (docs/dictation.md §3.19). A build without any built-in service never had one to stop.
+    /// These services without the clean-up: what is left once it has closed (docs/dictation.md
+    /// §3.19), the same as in a build that never carried it.
+    pub const fn without_refine(self) -> Self {
+        Self { refine_url: None, refine_api_key: None, refine_model: DEFAULT_REFINE_MODEL, ..self }
+    }
+
+    /// The built-in recognition is there and no built-in clean-up: it has closed, or the build
+    /// carries the recognition alone (docs/dictation.md §3.19). A build without any built-in service
+    /// never had one to stop.
     pub fn refine_retired(&self) -> bool {
         self.offers(ServiceKind::Asr) && !self.offers(ServiceKind::Llm)
     }

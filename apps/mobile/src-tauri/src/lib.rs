@@ -24,7 +24,8 @@ use voltip_cloud::feedback;
 use voltip_core::ui::{GuidePage, ProjectLink, UI_EVENT_NAME, UiState, UpdateStatus};
 use voltip_core::{
     Activation, AppRef, ConsolePage, CoreConfig, DictionaryDraft, EdgeSource, EngineSettings, EngineSettingsPatch, ImportMode, Locale, OverlayPlacement,
-    PhoneTalkMode, PresetDraft, PreviewDraft, ProviderId, RuleDraft, SceneDraft, ServiceKind, SiteId, SystemThemePair, TakeKind, ThemeId, VocabularyPreview,
+    PhoneTalkMode, PresetDraft, PreviewDraft, ProviderId, RefineReminder, RuleDraft, SceneDraft, ServiceKind, SiteId, SystemThemePair, TakeKind, ThemeId,
+    VocabularyPreview,
 };
 use voltip_identity::SecretStore;
 use voltip_tauri_bridge::{Bridge, BridgeError, UiCommand};
@@ -37,7 +38,7 @@ pub const KEYSTORE_SERVICE: &str = "dev.voltip.mobile";
 /// desktop-only commands (the local speech service's, the MCP service's, the recording cache's and
 /// the automatic backups', docs/dictation.md §23.6, §25, §26, §4.6.1) that `tests/ipc.rs` lists as
 /// `DESKTOP_ONLY`.
-pub const COMMANDS: [&str; 130] = [
+pub const COMMANDS: [&str; 131] = [
     "core_state",
     "pairing_start",
     "pairing_join_code",
@@ -153,6 +154,7 @@ pub const COMMANDS: [&str; 130] = [
     "network_refresh",
     "refine_notice_close",
     "refine_retired_close",
+    "refine_reminder",
     "usage_refresh",
     "usage_notice_dismiss",
     "recent_apps",
@@ -1106,6 +1108,13 @@ fn refine_retired_close(bridge: tauri::State<'_, Bridge>) -> Result<(), String> 
     Ok(bridge.dispatch(UiCommand::RefineRetiredClose)?)
 }
 
+/// The user saw, or closed, the reminder that the built-in clean-up closes (docs/dictation.md
+/// §3.19); the core answers with a `refine_closing` event.
+#[tauri::command]
+fn refine_reminder(bridge: tauri::State<'_, Bridge>, reminder: RefineReminder) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::RefineReminder { reminder })?)
+}
+
 /// Ask the built-in service for this device's usage now (docs/dictation.md §27).
 #[tauri::command]
 fn usage_refresh(bridge: tauri::State<'_, Bridge>) -> Result<(), String> {
@@ -1373,6 +1382,7 @@ pub fn build_app<R: Runtime>(
             presets_builtin,
             refine_notice_close,
             refine_retired_close,
+            refine_reminder,
             usage_refresh,
             usage_notice_dismiss,
             scenes_add,

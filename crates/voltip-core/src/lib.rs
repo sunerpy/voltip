@@ -10,6 +10,7 @@ pub mod app_icons;
 pub mod audio_cache;
 pub mod backup;
 mod channel;
+pub mod closing;
 pub mod connectivity;
 pub mod dictation;
 pub mod engine_patch;
@@ -85,7 +86,7 @@ pub use settings::{
     AudioCacheSettings, BackupSettings, DEFAULT_EXTRA_RECORDING_MS, DEFAULT_MAX_MINUTES, DEFAULT_TRANSLATE_TARGET, HOME_TOKEN_ENTRY, HistorySettings,
     HomeSettings, Locale, MAX_MINUTES_CHOICES, MAX_TRANSLATE_TARGETS, MIN_SERVE_PORT, OVERLAY_POSITION_MAX, OverlayColor, OverlayLayout, OverlayPlacement,
     OverlayPosition, OverlaySize, OverlayStyle, OverlaySurface, OverlayText, OverlayWave, PROXY_PASSWORD_ENTRY, PhoneTalkMode, ProxyMode, ProxySettings,
-    RecordingSettings, RecordingSource, SETTINGS_FILE_NAME, ServeSettings, Settings, SettingsStore, SystemThemePair, ThemeId, load_home_token,
+    RecordingSettings, RecordingSource, RefineReminder, SETTINGS_FILE_NAME, ServeSettings, Settings, SettingsStore, SystemThemePair, ThemeId, load_home_token,
     load_proxy_password, peek_proxy_password, proxy_error, proxy_error_text,
 };
 pub use view::{DeviceConnection, DeviceView, RelayFailure, RelaySource, RelayStatus};

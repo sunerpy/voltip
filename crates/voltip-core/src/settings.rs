@@ -184,6 +184,33 @@ fn lenient_theme_pair<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Resu
     Ok(serde_json::from_value(value).unwrap_or_default())
 }
 
+/// How far the user has been told that the built-in clean-up closes
+/// (`Settings.refine_reminder`, docs/dictation.md §3.19). It only moves forward.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RefineReminder {
+    /// Not yet: the dialog comes the next time the main window opens.
+    #[default]
+    Unseen,
+    /// The dialog, or the setup guide's page about it, was seen; the home page keeps its card.
+    Reminded,
+    /// The card was closed too.
+    Dismissed,
+}
+
+impl RefineReminder {
+    /// Not told yet: not written to the settings file.
+    pub fn is_unseen(&self) -> bool {
+        *self == Self::Unseen
+    }
+}
+
+/// A reminder state from a settings file: one of a later version reads as not told yet.
+fn lenient_reminder<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<RefineReminder, D::Error> {
+    let value = <serde_json::Value as serde::Deserialize>::deserialize(deserializer)?;
+    Ok(serde_json::from_value(value).unwrap_or_default())
+}
+
 /// How the phone's talk button records (`Settings.phone_talk`, docs/dictation.md §20.11).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -491,6 +518,10 @@ pub struct Settings {
     /// does not come back. Off, and not written, until then.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub refine_retired_seen: bool,
+    /// How far the user has been told that the built-in clean-up closes (docs/dictation.md §3.19);
+    /// not written until they were.
+    #[serde(default, deserialize_with = "lenient_reminder", skip_serializing_if = "RefineReminder::is_unseen")]
+    pub refine_reminder: RefineReminder,
     /// The setup guide opens by itself at the next start of this computer's app (docs/dictation.md
     /// §15.1): set for a new install ([`crate::CoreConfig::opens_setup_guide`]), cleared for good
     /// once the guide is left. Off, and not written, for everyone else. Of this computer alone: no
@@ -765,6 +796,7 @@ impl Default for Settings {
             mcp: crate::mcp::McpSettings::default(),
             home: HomeSettings::default(),
             refine_retired_seen: false,
+            refine_reminder: RefineReminder::Unseen,
             setup_guide_pending: false,
         }
     }
@@ -1021,6 +1053,26 @@ mod tests {
         assert!(!std::fs::read_to_string(&path).unwrap().contains("refine_retired_seen"));
         store.save(&Settings { refine_retired_seen: true, ..old }).unwrap();
         assert!(store.load().unwrap().refine_retired_seen);
+    }
+
+    /// docs/dictation.md §3.19: the reminder is written once there was one, and a state this version
+    /// does not know costs nothing but the reminder.
+    #[test]
+    fn the_reminder_of_the_closing_is_kept_and_absent_until_then() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = SettingsStore::new(dir.path());
+        let path = dir.path().join(SETTINGS_FILE_NAME);
+        store.save(&Settings::default()).unwrap();
+        assert!(!std::fs::read_to_string(&path).unwrap().contains("refine_reminder"));
+        for (state, name) in [(RefineReminder::Reminded, "reminded"), (RefineReminder::Dismissed, "dismissed")] {
+            store.save(&Settings { refine_reminder: state, ..Settings::default() }).unwrap();
+            assert!(std::fs::read_to_string(&path).unwrap().contains(&format!(r#""refine_reminder": "{name}""#)));
+            assert_eq!(store.load().unwrap().refine_reminder, state);
+        }
+        assert!(RefineReminder::Unseen < RefineReminder::Reminded && RefineReminder::Reminded < RefineReminder::Dismissed);
+        std::fs::write(&path, br#"{"schema":1,"theme":"dark","follow_system_theme":true,"relay_enabled":false,"refine_reminder":"snoozed"}"#).unwrap();
+        let (read, quarantined) = store.load_or_quarantine().unwrap();
+        assert_eq!((read.theme, read.refine_reminder, quarantined), (ThemeId::Dark, RefineReminder::Unseen, None));
     }
 
     /// docs/dictation.md §15.1: a file without the flag opens no setup guide, the flag is written

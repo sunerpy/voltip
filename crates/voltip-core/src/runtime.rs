@@ -53,6 +53,7 @@ mod auto_backup;
 pub use auto_backup::AUTO_WEEKLY_DELAY;
 mod backup;
 mod check;
+mod closing;
 mod edit_follow;
 mod home;
 pub use home::HOME_UNAVAILABLE;
@@ -259,6 +260,9 @@ pub struct TestHooks {
     pub drop_peer_payload: Option<DropPayload>,
     /// The built-in service the core runs with instead of the build's (`BuiltIn::from_build`).
     pub built_in: Option<BuiltIn>,
+    /// The time the built-in clean-up's closing goes by (docs/dictation.md §3.19) instead of the
+    /// computer's.
+    pub clock: Option<crate::closing::Clock>,
 }
 
 impl std::fmt::Debug for TestHooks {
@@ -269,6 +273,7 @@ impl std::fmt::Debug for TestHooks {
             .field("answer_delay", &self.answer_delay)
             .field("drop_peer_payload", &self.drop_peer_payload.is_some())
             .field("built_in", &self.built_in.is_some())
+            .field("clock", &self.clock.is_some())
             .finish()
     }
 }
@@ -901,6 +906,9 @@ pub enum CoreCommand {
     /// Close the notice that the built-in clean-up stopped (docs/dictation.md §3.19) for good
     /// ([`Settings::refine_retired_seen`]).
     RefineRetiredClose,
+    /// The user saw, or closed, the reminder that the built-in clean-up closes (docs/dictation.md
+    /// §3.19, [`Settings::refine_reminder`]). It only moves forward.
+    RefineReminder(crate::settings::RefineReminder),
     /// The setup guide was left (docs/dictation.md §15.1): it does not open by itself again
     /// ([`Settings::setup_guide_pending`]).
     SetupGuideClose,
@@ -1094,6 +1102,9 @@ pub enum CoreEvent {
     /// The notice that the built-in clean-up stopped came, changed (`Some`) or went
     /// (docs/dictation.md §3.19).
     RefineRetired(Option<crate::ui::RefineRetired>),
+    /// What there is to say about the built-in clean-up's closing came, changed (`Some`) or went
+    /// (docs/dictation.md §3.19).
+    RefineClosing(Option<crate::ui::RefineClosing>),
     /// The settings hold the keys recommended for this computer, or no longer do (docs/dictation.md
     /// §39.5).
     RecommendedKeys(bool),
@@ -1218,8 +1229,11 @@ impl AppCore {
         };
         let (scenes, scenes_notice) = SceneStore::open_on(&config.data_dir, scene_host, now_ms());
         let (presets, presets_notice) = PresetStore::open(&config.data_dir);
-        let mut built_in = config.test_hooks.built_in.unwrap_or_else(BuiltIn::from_build);
-        built_in.asr_live_preview &= config.shows_live_preview;
+        let mut carried = config.test_hooks.built_in.unwrap_or_else(BuiltIn::from_build);
+        carried.asr_live_preview &= config.shows_live_preview;
+        // docs/dictation.md §3.19: what the first engines run with follows what is known already.
+        let closing = closing::ClosingRuntime::new(carried, &config.data_dir, config.test_hooks.clock.clone());
+        let built_in = closing.built_in();
         // Asked before `UsageRuntime` below, which may set an unreadable record aside.
         let never_used = never_saved && !crate::usage::has_record(&config.data_dir) && history.is_open() && history.total() == 0;
         if never_used {
@@ -1230,7 +1244,7 @@ impl AppCore {
                 && presets.presets().is_empty()
                 && scenes.scenes().iter().all(|scene| scene.builtin.is_some())
                 && trusted.list().is_empty();
-            start_new_install(&mut settings, &settings_store, &config, &built_in, config.opens_setup_guide && nothing_added);
+            start_new_install(&mut settings, &settings_store, &config, &closing.for_new_install(), config.opens_setup_guide && nothing_added);
         }
         let user_secrets = load_user_secrets(secrets.as_ref());
         // docs/dictation.md §24: in force before the relay connects and the first client runs.
@@ -1249,8 +1263,12 @@ impl AppCore {
         let resolved = ResolvedEngines::resolve_with_models(&settings.engines, &user_secrets, &built_in, &library);
         let (levels_tx, _) = broadcast::channel(LEVELS_QUEUE);
         // docs/dictation.md §27: every client is metered from the first take on.
-        let (usage, usage_rx) =
-            usage::UsageRuntime::new(&config.data_dir, format!("{} ({})", config.client_version, std::env::consts::OS), config.tickets.clone());
+        let (usage, usage_rx) = usage::UsageRuntime::new(
+            &config.data_dir,
+            format!("{} ({})", config.client_version, std::env::consts::OS),
+            config.tickets.clone(),
+            closing.clock.clone(),
+        );
         let (mut dictation, dict_rx) = DictationEngine::metered(ports, &resolved, levels_tx.clone(), Some(usage.metering.clone()));
         dictation.set_vocabulary(Arc::new(Vocabulary::compile(dictionary.entries(), rules.rules())));
         dictation.set_scenes(Arc::new(scenes.scenes().to_vec()));
@@ -1369,6 +1387,7 @@ impl AppCore {
             serve: serve::ServeRuntime::new(serve_host),
             mcp,
             notice: notice::NoticeRuntime::default(),
+            closing,
             proxy_password,
             network_status: crate::ui::NetworkStatus::default(),
             system_fingerprint: 0,
@@ -1428,8 +1447,9 @@ fn forward_events(mut from: mpsc::UnboundedReceiver<CoreEvent>) -> mpsc::Receive
 /// from [`Settings::default`], which keeps meaning what a settings file without the field was
 /// written with:
 ///
-/// - the clean-up off in a build without the built-in one (docs/dictation.md §3.19): there is
-///   nothing to run it, and the user who sets a provider up switches it on;
+/// - the clean-up off in a build without the built-in one, and from the day it closes on
+///   (docs/dictation.md §3.19): there is nothing to run it, or not for long, and the user who sets a
+///   provider up switches it on;
 /// - the keys recommended for this computer (§39.5);
 /// - Chinese as the first language to translate into when the interface is in English (§39.2);
 /// - with `guide`, the setup guide, which opens by itself (§15.1).
@@ -1771,6 +1791,8 @@ struct Runtime {
     mcp: mcp::McpRuntime,
     /// The built-in clean-up service's notice (docs/dictation.md §3.6).
     notice: notice::NoticeRuntime,
+    /// The built-in clean-up's closing (docs/dictation.md §3.19); `built_in` follows it.
+    closing: closing::ClosingRuntime,
     /// The manual proxy's password as the keychain holds it (docs/dictation.md §24).
     proxy_password: Option<String>,
     /// `UiState.network` as last told.
@@ -1953,6 +1975,7 @@ impl Runtime {
             self.sync_home_names();
         }
         self.check_refine_retired();
+        self.check_refine_closing();
         self.check_recommended_keys();
         self.emit_usage();
         self.emit_imports();
@@ -2365,6 +2388,7 @@ impl Runtime {
                 Ok(())
             }
             CoreCommand::RefineRetiredClose => self.close_refine_retired(),
+            CoreCommand::RefineReminder(reminder) => self.set_refine_reminder(reminder),
             CoreCommand::SetupGuideClose => self.close_setup_guide(),
             CoreCommand::Answered { .. } => Err(CoreError::Invalid("an answered command holds another".into())),
             CoreCommand::UsageRefresh => {
@@ -2405,6 +2429,7 @@ impl Runtime {
         self.emit(CoreEvent::Engines(self.engine_status_of(&resolved)));
         self.check_refine_notice_provider();
         self.check_refine_retired();
+        self.check_refine_closing();
     }
 
     /// `UiState.engines`: the configuration, which fallback models ran out of quota
@@ -4654,6 +4679,7 @@ impl Runtime {
         self.dictation.quota().forget_expired();
         self.sync_tick().await;
         self.usage_tick();
+        self.follow_refine_closing();
         self.backup_tick_at(now_ms());
         self.check_takes();
         self.check_texts();

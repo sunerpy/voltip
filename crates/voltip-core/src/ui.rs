@@ -198,6 +198,12 @@ pub enum UiEvent {
         /// The notice; `None` once it is gone.
         notice: Option<RefineRetired>,
     },
+    /// What there is to say about the built-in clean-up's closing came, changed or went
+    /// (docs/dictation.md §3.19).
+    RefineClosing {
+        /// The closing; `None` once it has closed, and in a build without the clean-up.
+        closing: Option<RefineClosing>,
+    },
     /// The settings came to hold, or stopped holding, the keys recommended for this computer
     /// (docs/dictation.md §39.5).
     RecommendedKeys {
@@ -733,6 +739,10 @@ pub struct UiState {
     /// (docs/dictation.md §3.19); `None` when there is nothing to say, or once the user closed it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refine_retired: Option<RefineRetired>,
+    /// The built-in clean-up closes on a day that is known (docs/dictation.md §3.19); `None` in a
+    /// build without it, and once it has closed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refine_closing: Option<RefineClosing>,
     /// The settings hold the keys recommended for this computer (docs/dictation.md §39.5); also
     /// where none are recommended (the phone).
     #[serde(default = "yes")]
@@ -764,6 +774,29 @@ pub struct RefineRetired {
     /// The enabled scenes that switch the clean-up on by themselves: they ask for it even with the
     /// global switch off.
     pub scenes: u32,
+}
+
+/// The built-in clean-up closes on a day known in advance (docs/dictation.md §3.19) and still
+/// answers: the interface says when beside it, and reminds whoever uses it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RefineClosing {
+    /// The day it closes, `YYYY-MM-DD`, from 0:00 Beijing time ([`crate::closing::REFINE_CLOSES_ON`]).
+    pub closes_on: String,
+    /// The day has come and the service still answers: it stops any time now.
+    pub due: bool,
+    /// How to remind this user; `None`: not at all (a service of their own, a closed card).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reminder: Option<ClosingReminder>,
+}
+
+/// How the interface reminds the user of the built-in clean-up's closing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ClosingReminder {
+    /// The dialog, once, and the card behind it.
+    Dialog,
+    /// The home page's card.
+    Card,
 }
 
 impl Default for UiState {
@@ -812,6 +845,7 @@ impl Default for UiState {
             mcp: crate::mcp::McpStatus::default(),
             refine_notice: None,
             refine_retired: None,
+            refine_closing: None,
             recommended_keys: true,
             usage: crate::usage::UsageView::default(),
         }
@@ -952,6 +986,10 @@ impl UiState {
             CoreEvent::RefineRetired(notice) => {
                 self.refine_retired = notice;
                 UiEvent::RefineRetired { notice }
+            }
+            CoreEvent::RefineClosing(closing) => {
+                self.refine_closing.clone_from(&closing);
+                UiEvent::RefineClosing { closing }
             }
             CoreEvent::RecommendedKeys(in_force) => {
                 self.recommended_keys = in_force;

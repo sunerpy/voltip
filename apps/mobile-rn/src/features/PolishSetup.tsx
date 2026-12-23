@@ -79,7 +79,7 @@ export function ConfigurePolish({ testID }: { testID: string }) {
 }
 
 /** The first way on: 「使用已配置的 …」 for the one service that is ready, a sheet of them when
- *  there are more, 「配置 Groq」 while there is none. Each names who gets the text before it is
+ *  there are more, 「配置 Groq 密钥」 while there is none. Each names who gets the text before it is
  *  chosen. */
 export function UsePolishService({ disabled = false }: { disabled?: boolean }) {
   const { backend } = useBackend();

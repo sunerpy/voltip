@@ -77,6 +77,7 @@ import {
   type VocabularyHits,
   DEFAULT_PRESET,
   type PreviewDraft,
+  type RefineClosing,
   type RefineRetired,
   type RefineFailure,
   type ReplacementRule,
@@ -268,6 +269,8 @@ import {
   sceneDraftSchema,
   defaultEngineSettings,
   providerIdSchema,
+  REFINE_REMINDERS,
+  refineReminderSchema,
 } from "./schema";
 import {
   type PresetTrial,
@@ -377,6 +380,10 @@ export interface MockBackendOptions {
   /** `false`: the built-in recognition alone, as the official builds carry it (docs/dictation.md
    *  §3.19), whatever `builtIn.llm` says; `setBuiltinRefine` switches it while the preview runs. */
   builtinRefine?: boolean;
+  /** The built-in clean-up closes on a day known in advance (docs/dictation.md §3.19): `announced`,
+   *  or `due` once the day has come (default: the preview says nothing about it); `setRefineClosing`
+   *  switches it while the preview runs. */
+  refineClosing?: MockRefineClosing;
   /** Why the secret store refuses every key written, from the start (`simulateKeyStoreFailure`). */
   keyStoreFailure?: string;
   /** Why no engine setting can be written, from the start (`simulateSettingsFailure`). */
@@ -1696,6 +1703,7 @@ export class MockBackend implements Backend {
       },
     };
     this.builtinLlm = this.builtIn.llm;
+    this.refineClosing = options.refineClosing;
     if (options.builtinRefine === false) this.builtIn = withoutRefine(this.builtIn);
     this.keyStoreFailure = options.keyStoreFailure;
     this.settingsFailure = options.settingsFailure;
@@ -1859,6 +1867,8 @@ export class MockBackend implements Backend {
     this.ignoredBase = [...this.state.vocabulary_ignored];
     const retired = this.retiredNotice();
     if (retired !== null) this.state.refine_retired = retired;
+    const closing = this.closingView();
+    if (closing !== null) this.state.refine_closing = closing;
   }
 
   /** `UiState.refine_retired` (docs/dictation.md §3.19), as the core works it out: the build has the
@@ -1880,6 +1890,33 @@ export class MockBackend implements Backend {
     const shown = this.state.refine_retired;
     if (notice?.scenes === shown?.scenes) return;
     this.emit({ type: "refine_retired", notice });
+  }
+
+  /** `UiState.refine_closing` (docs/dictation.md §3.19), as the core works it out: the clean-up is
+   *  there and its closing is known; whoever is set to it is reminded, with the dialog first and the
+   *  card from then on, and on the day itself not if they never had it on. */
+  private closingView(): RefineClosing | null {
+    const { engines, refine_reminder: told = "unseen", refine_retired_seen } = this.state.settings;
+    if (this.refineClosing === undefined || this.builtIn.llm === undefined) return null;
+    const due = this.refineClosing === "due";
+    const closing = { closes_on: MOCK_REFINE_CLOSES_ON, due };
+    if (engines.llm_provider !== "builtin" || refine_retired_seen === true || told === "dismissed")
+      return closing;
+    if (told === "reminded") return { ...closing, reminder: "card" };
+    return due && !engines.refine_enabled ? closing : { ...closing, reminder: "dialog" };
+  }
+
+  /** Says what there is to say about the closing when it changes, once. */
+  private checkRefineClosing() {
+    const closing = this.closingView();
+    const shown = this.state.refine_closing;
+    if (
+      (closing === null) === (shown === undefined) &&
+      closing?.due === shown?.due &&
+      closing?.reminder === shown?.reminder
+    )
+      return;
+    this.emit({ type: "refine_closing", closing });
   }
 
   getState(): Promise<UiState> {
@@ -2529,6 +2566,14 @@ export class MockBackend implements Backend {
     this.emit({ type: "usage", ...this.state.usage, builtin_refine: on });
     this.emit({ type: "engines", ...this.resolveEngines(this.state.settings.engines) });
     this.checkRefineRetired();
+    this.checkRefineClosing();
+  }
+
+  /** The built-in clean-up's closing is announced, its day has come, or (`null`) nothing is known
+   *  of one any more (tests and the dev pages, docs/dictation.md §3.19). */
+  setRefineClosing(closing: MockRefineClosing | null) {
+    this.refineClosing = closing ?? undefined;
+    this.checkRefineClosing();
   }
 
   /** From now on another window is in front when a take's text is ready (`false`: the same one
@@ -3956,6 +4001,14 @@ export class MockBackend implements Backend {
       if (this.state.refine_retired === undefined) return;
       this.emit({ type: "settings", ...this.state.settings, refine_retired_seen: true });
     },
+    // docs/dictation.md §3.19: only forward, and only with a closing to be reminded of.
+    refine_reminder: (args) => {
+      const { reminder } = required(args);
+      const { refine_reminder: told = "unseen" } = this.state.settings;
+      const further = REFINE_REMINDERS.indexOf(reminder) > REFINE_REMINDERS.indexOf(told);
+      if (this.state.refine_closing === undefined || !further) return;
+      this.emit({ type: "settings", ...this.state.settings, refine_reminder: reminder });
+    },
     // docs/dictation.md §15.1: cleared for good; nothing to clear for anyone but a new install.
     setup_guide_close: () => {
       if (this.state.settings.setup_guide_pending !== true) return;
@@ -4179,6 +4232,8 @@ export class MockBackend implements Backend {
   private unanswered: CommittedCommand["command"] | undefined;
   /** The built-in clean-up `setBuiltinRefine(true)` brings back. */
   private readonly builtinLlm: BuiltInService | undefined;
+  /** What is known of the built-in clean-up's closing (`setRefineClosing`). */
+  private refineClosing: MockRefineClosing | undefined;
   /** What the command a form waits for was refused with (`core_commit`): said by the form, not by
    *  an `error` event. */
   private refusals: string[] | undefined;
@@ -6212,6 +6267,7 @@ export class MockBackend implements Backend {
         ...(refineFailure === "rate_limited" ||
         refineFailure === "quota" ||
         refineFailure === "truncated" ||
+        refineFailure === "closed" ||
         refineFailure === "failed"
           ? { refine_error: MOCK_REFINE_FAILED }
           : {}),
@@ -7258,6 +7314,7 @@ export class MockBackend implements Backend {
         ...(refineFailure === "rate_limited" ||
         refineFailure === "quota" ||
         refineFailure === "truncated" ||
+        refineFailure === "closed" ||
         refineFailure === "failed"
           ? { refine_error: MOCK_REFINE_FAILED }
           : {}),
@@ -8003,8 +8060,10 @@ export class MockBackend implements Backend {
     if (glossaryInput && hadGlossary !== this.hasGlossary()) {
       this.emit({ type: "engines", ...this.resolveEngines(this.state.settings.engines) });
     }
-    // docs/dictation.md §3.19: the settings and the scenes decide whether the notice is there.
+    // docs/dictation.md §3.19: the settings and the scenes decide whether the notice is there, and
+    // the settings alone how the user is reminded of the closing.
     if (event.type === "settings" || event.type === "scenes") this.checkRefineRetired();
+    if (event.type === "settings") this.checkRefineClosing();
     // docs/dictation.md §39.5: the settings hold the recommended keys, or no longer do.
     if (event.type === "settings" && this.role !== "phone") {
       const in_force = recommendedInForce(this.state.settings);
@@ -8240,8 +8299,11 @@ export type SampleUsageState = "ok" | "near" | "out" | "count" | "unknown";
 /** The parameters of a dev page's address that shape its preview (docs/dictation.md §3.19), as
  *  options for the `MockBackend` it opens with; the ones not named keep the preview's own:
  *  - `start=new`: a new install's first start, which opens the setup guide (docs/dictation.md §15.1);
- *  - `refine=retired`: the built-in recognition without the built-in clean-up, as the official
- *    builds carry it: the notice, the reason on the 润色与问答模型 page, the row of the fallback models;
+ *  - `refine=announced`, `refine=due`: the built-in clean-up closes on a known day, or that day has
+ *    come and it still answers: the dialog, the home card, the tags beside the service;
+ *  - `reminder=reminded`, `reminder=dismissed`: the dialog was answered, or the card closed, before;
+ *  - `refine=closed` (or `retired`): the built-in recognition without the built-in clean-up: the
+ *    notice, the reason on the 润色与问答模型 page, the row of the fallback models;
  *  - `keys=groq,aliyun`: these providers' keys are saved already;
  *  - `llm=groq`: the clean-up is set to this provider;
  *  - `polish=off`: the AI polish is off;
@@ -8252,13 +8314,21 @@ export function mockOptionsFromQuery(
   query: Pick<URLSearchParams, "get">,
 ): Pick<
   MockBackendOptions,
-  "builtinRefine" | "providerKeys" | "settings" | "scenes" | "keyStoreFailure" | "settingsFailure"
+  | "builtinRefine"
+  | "refineClosing"
+  | "providerKeys"
+  | "settings"
+  | "scenes"
+  | "keyStoreFailure"
+  | "settingsFailure"
 > {
   const named = (query.get("keys") ?? "")
     .split(",")
     .flatMap((id) => providerIdSchema.safeParse(id.trim()).data ?? []);
   const llm = providerIdSchema.safeParse(query.get("llm")).data;
   const off = query.get("polish") === "off";
+  const refine = query.get("refine");
+  const reminder = refineReminderSchema.safeParse(query.get("reminder")).data;
   const engines = {
     ...defaultEngineSettings(),
     ...(llm === undefined ? {} : { llm_provider: llm }),
@@ -8266,10 +8336,12 @@ export function mockOptionsFromQuery(
   };
   const settings: MockBackendOptions["settings"] = {
     ...(query.get("start") === "new" ? { setup_guide_pending: true } : {}),
+    ...(reminder === undefined ? {} : { refine_reminder: reminder }),
     ...(llm === undefined && !off ? {} : { engines }),
   };
   return {
-    ...(query.get("refine") === "retired" ? { builtinRefine: false } : {}),
+    ...(refine === "retired" || refine === "closed" ? { builtinRefine: false } : {}),
+    ...(refine === "announced" || refine === "due" ? { refineClosing: refine } : {}),
     ...(named.length === 0
       ? {}
       : {
@@ -8283,6 +8355,11 @@ export function mockOptionsFromQuery(
 }
 
 const BOTH_KINDS: readonly ServiceKind[] = ["asr", "llm"];
+/** The closing day of the preview, the core's own (`voltip_core::closing::REFINE_CLOSES_ON`; the
+ *  contract test holds the two together). */
+export const MOCK_REFINE_CLOSES_ON = "2027-01-01";
+/** What the preview knows of the built-in clean-up's closing (docs/dictation.md §3.19). */
+export type MockRefineClosing = "announced" | "due";
 /** What a locked keychain makes the core say (`IdentityError::StoreUnavailable`). */
 export const MOCK_KEY_STORE_FAILURE = "secret store unavailable: the keychain is locked";
 /** What a full disk makes the core say (`CoreError::Settings`). */

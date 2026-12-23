@@ -594,6 +594,8 @@ fn built_in_core(dir: &std::path::Path, busy: &Arc<std::sync::atomic::AtomicBool
         refine_model: "builtin/model",
         ..voltip_core::BuiltIn::EMPTY
     });
+    // Before the built-in clean-up's closing day (docs/dictation.md §3.19).
+    cfg.test_hooks.clock = Some(Arc::new(|| 1_798_000_000_000));
     let switch = busy.clone();
     let built_in_ports = DictationPorts {
         factory: Arc::new(move |engines: &ResolvedEngines| {

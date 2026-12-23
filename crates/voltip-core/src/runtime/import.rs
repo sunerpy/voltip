@@ -498,6 +498,8 @@ mod tests {
     fn config(dir: &Path, built_in: BuiltIn) -> CoreConfig {
         let mut config = CoreConfig::new(dir.to_path_buf());
         config.test_hooks.built_in = Some(built_in);
+        // Before the built-in clean-up's closing day (docs/dictation.md §3.19).
+        config.test_hooks.clock = Some(Arc::new(|| 1_798_000_000_000));
         config.media_decoder = Some(Arc::new(FakeMediaDecoder::new(25)));
         config
     }

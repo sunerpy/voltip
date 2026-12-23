@@ -727,6 +727,12 @@ pub enum UiCommand {
     RefineNoticeClose,
     /// Close the notice that the built-in clean-up stopped, for good (docs/dictation.md §3.19).
     RefineRetiredClose,
+    /// The user saw, or closed, the reminder that the built-in clean-up closes (docs/dictation.md
+    /// §3.19); it only moves forward.
+    RefineReminder {
+        /// `reminded` | `dismissed`.
+        reminder: voltip_core::RefineReminder,
+    },
     /// The setup guide was left (docs/dictation.md §15.1): it does not open by itself again.
     SetupGuideClose,
     /// Ask the built-in service for this device's usage now (docs/dictation.md §27); answered by a
@@ -956,6 +962,7 @@ impl UiCommand {
             Self::HomeSyncNames => CoreCommand::HomeSyncNames,
             Self::RefineNoticeClose => CoreCommand::RefineNoticeClose,
             Self::RefineRetiredClose => CoreCommand::RefineRetiredClose,
+            Self::RefineReminder { reminder } => CoreCommand::RefineReminder(reminder),
             Self::SetupGuideClose => CoreCommand::SetupGuideClose,
             Self::UsageRefresh => CoreCommand::UsageRefresh,
             Self::UsageNoticeDismiss { notice } => CoreCommand::UsageNoticeDismiss(notice),

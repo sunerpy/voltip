@@ -77,7 +77,7 @@ describe("the notice that the built-in polish stopped", () => {
     expect(card.queryByTestId("refine-retired-computers")).toBeNull();
     expect(card.queryByTestId("refine-retired-scenes")).toBeNull();
     expect(card.getByTestId("refine-retired-other")).toHaveTextContent("选择其他服务");
-    await fireEvent.press(card.getByRole("button", { name: "配置 Groq" }));
+    await fireEvent.press(card.getByRole("button", { name: "配置 Groq 密钥" }));
     const sheet = within(await screen.findByTestId("provider-sheet-sheet"));
     expect(sheet.getByText("Groq")).toBeOnTheScreen();
     expect(screen.getByTestId("phone-ai")).toBeOnTheScreen();

@@ -859,6 +859,12 @@
     "name": "refine_retired_close"
   },
   {
+    "args": {
+      "reminder": "dismissed"
+    },
+    "name": "refine_reminder"
+  },
+  {
     "args": null,
     "name": "setup_guide_close"
   },

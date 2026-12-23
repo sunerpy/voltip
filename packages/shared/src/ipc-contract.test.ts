@@ -5,6 +5,7 @@
 import { readFileSync } from "node:fs";
 import { z } from "zod";
 import { type EngineSettingsPatch, applyEnginePatch } from "./engine-patch";
+import { MOCK_REFINE_CLOSES_ON } from "./mock-backend";
 import { takePolishPairs } from "./quick-fix";
 
 import {
@@ -64,6 +65,7 @@ import {
   uiEventSchema,
   uiStateSchema,
   vocabularyBacktestSchema,
+  refineReminderSchema,
   usageNoticeSchema,
   acceptOutcomeSchema,
   batchAcceptOutcomeSchema,
@@ -101,6 +103,7 @@ const EVENT_TYPE_SET: Record<UiEventType, null> = {
   phone_outbox: null,
   refine_notice: null,
   refine_retired: null,
+  refine_closing: null,
   usage: null,
   identity: null,
   settings: null,
@@ -266,6 +269,7 @@ const MUTATION_COMMAND_SET: Record<MutationCommand, null> = {
   home_sync_names: null,
   refine_notice_close: null,
   refine_retired_close: null,
+  refine_reminder: null,
   setup_guide_close: null,
   core_commit: null,
   usage_refresh: null,
@@ -511,6 +515,7 @@ const argSchemas = {
   mcp_copy_setup: z.object({ client: mcpSetupClientSchema }).strict(),
   mcp_undo: z.object({ id: z.string() }).strict(),
   usage_notice_dismiss: z.object({ notice: usageNoticeSchema }).strict(),
+  refine_reminder: z.object({ reminder: refineReminderSchema }).strict(),
   dictation_dismiss: z.object({ session: z.number().int().nonnegative() }).strict(),
   learn_notice_accept: z.object({ id: z.number().int().nonnegative() }).strict(),
   learn_notice_undo: z.object({ id: z.number().int().nonnegative() }).strict(),
@@ -745,6 +750,8 @@ function replay(backend: TauriBackend, name: MutationCommand, args: unknown): Pr
       return backend.invoke(name, argSchemas.mcp_copy_setup.parse(args));
     case "mcp_undo":
       return backend.invoke(name, argSchemas.mcp_undo.parse(args));
+    case "refine_reminder":
+      return backend.invoke(name, argSchemas.refine_reminder.parse(args));
     case "usage_notice_dismiss":
       return backend.invoke(name, argSchemas.usage_notice_dismiss.parse(args));
     case "core_commit":
@@ -1548,6 +1555,26 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
     expect(engines[0]?.llm_fallback?.models[0]?.issue).toBe("builtin_retired");
     const seen = parsed.flatMap((e) => (e.type === "settings" ? [e.refine_retired_seen] : []));
     expect(seen.slice(0, 2)).toEqual([undefined, true]);
+    // Its closing, with the day; whether that has come is the core's to say.
+    expect(uiStateSchema.parse(state).refine_closing).toEqual({
+      closes_on: MOCK_REFINE_CLOSES_ON,
+      due: false,
+      reminder: "dialog",
+    });
+    const closings = parsed.flatMap((e) => (e.type === "refine_closing" ? [e.closing] : []));
+    expect(closings).toEqual([
+      { closes_on: MOCK_REFINE_CLOSES_ON, due: true, reminder: "card" },
+      { closes_on: MOCK_REFINE_CLOSES_ON, due: false },
+      null,
+    ]);
+    const reminders = parsed.flatMap((e) => (e.type === "settings" ? [e.refine_reminder] : []));
+    expect(reminders.slice(0, 2)).toEqual([undefined, "reminded"]);
+    const failures = parsed.flatMap((e) =>
+      e.type === "recognition_trial" && e.trial.state === "done" ? [e.trial.refine_failure] : [],
+    );
+    expect(failures).toContain("closed");
+    const reminder = commands.find((c) => c.name === "refine_reminder");
+    expect(argSchemas.refine_reminder.parse(reminder?.args)).toEqual({ reminder: "dismissed" });
     // docs/dictation.md §15.1: a new install's setup guide, still to open; not written otherwise.
     const guide = parsed.flatMap((e) => (e.type === "settings" ? [e.setup_guide_pending] : []));
     expect(guide.slice(0, 2)).toEqual([undefined, true]);
