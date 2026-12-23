@@ -29,7 +29,8 @@ export interface OnboardingProps {
   step: number;
 }
 
-/** The setup guide (设置 › 通用与外观; it does not open by itself): four steps in one frame
+/** The setup guide: it opens by itself at a new install's first start (`useSetupGuide`), and from
+ *  设置 › 通用与外观, the command menu and the home page's permission notice. Four steps in one frame
  *  (`OnboardingFrame`), each a picture and what there is to do. Step 1 polls `permissions_status`
  *  every second (docs/dictation.md §15.1) and blocks "continue" on a denied required permission;
  *  step 2 shows the key the core has, tests it and changes it with the settings' own commands; step
@@ -86,8 +87,15 @@ export function Onboarding({ step }: OnboardingProps) {
   const go = (next: number) => {
     navigate({ name: "onboarding", step: next });
   };
+  // Nothing is left for later once the last step has written something.
+  const done = current === 4 && trial !== undefined;
   const finish = () => {
     shell.toast({ message: t("onboarding.finished"), duration: 3000 });
+    navigate({ name: "home" });
+  };
+  const later = () => {
+    // Longer than a word of confirmation: it says where the guide is from now on.
+    shell.toast({ message: t("onboarding.later"), duration: 5000 });
     navigate({ name: "home" });
   };
 
@@ -121,8 +129,8 @@ export function Onboarding({ step }: OnboardingProps) {
   };
 
   // The page's keys: Enter is the step's primary button (when it is enabled), Shift Enter goes
-  // back, Esc is 稍后设置, or gives up the take that runs. Fields and focused buttons keep their own
-  // Enter / Esc.
+  // back, Esc is 稍后设置 (once done, the end of the guide), or gives up the take that runs. Fields and
+  // focused buttons keep their own Enter / Esc.
   const primary = (): (() => void) | undefined => {
     if (current === 1) return gate.length > 0 ? undefined : () => go(2);
     if (current === 2) return () => go(3);
@@ -144,7 +152,8 @@ export function Onboarding({ step }: OnboardingProps) {
     }
     if (e.key === "Escape" && !e.shiftKey) {
       if (current === 4 && (dictation.listening || dictation.processing)) dictation.cancel();
-      else finish();
+      else if (done) finish();
+      else later();
       return true;
     }
     return false;
@@ -179,9 +188,8 @@ export function Onboarding({ step }: OnboardingProps) {
         </p>
       )}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3" data-testid="onboarding-footer">
-        {/* Nothing is left for later once the last step has written something. */}
-        {!(current === 4 && trial !== undefined) && (
-          <Button variant="text" onClick={finish}>
+        {!done && (
+          <Button variant="text" onClick={later}>
             {t("onboarding.footer.later")}
           </Button>
         )}

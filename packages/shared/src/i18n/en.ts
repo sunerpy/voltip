@@ -2915,6 +2915,7 @@ export const en: Messages = {
     stepsLabel: "Steps",
     stepOf: "Step {n} of {total}",
     finished: "Setup guide complete",
+    later: "You can open the setup guide later in Settings › General and appearance",
     platformUnknown: "unknown platform",
     title: {
       permissions: "System permissions",

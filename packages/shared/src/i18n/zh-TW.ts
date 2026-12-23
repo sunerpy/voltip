@@ -2925,6 +2925,7 @@ export const zhTW: Messages = {
     stepsLabel: "步驟",
     stepOf: "第 {n} 步，共 {total} 步",
     finished: "設定精靈已完成",
+    later: "之後可以在「設定 › 通用與外觀」中開啟設定精靈",
     platformUnknown: "平台未知",
     title: {
       permissions: "系統權限",

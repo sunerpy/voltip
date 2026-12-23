@@ -1241,7 +1241,11 @@ describe("Onboarding wizard", () => {
     expect(backend.peek().dictation.phase).toEqual({ phase: "cancelled", injected_chars: 0 });
     expect(screen.getByRole("heading", { name: "试说一句", level: 2 })).toBeInTheDocument();
     await user.keyboard("{Escape}");
-    expect(await screen.findByText("设置向导已完成")).toBeInTheDocument();
+    // Nothing was written, so Esc is 稍后设置: it says where the guide is.
+    expect(
+      await screen.findByText("以后可以在「设置 › 通用与外观」中打开设置向导"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("设置向导已完成")).toBeNull();
   });
 
   it("step 4 names the Windows injection preflight; hosts that do not check show nothing", async () => {

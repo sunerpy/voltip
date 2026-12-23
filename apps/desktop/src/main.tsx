@@ -55,7 +55,8 @@ async function createBackend(): Promise<Backend> {
           : "ok",
       ),
       // `?refine=retired&keys=groq&keystore=fail…`: a build without the built-in clean-up, services
-      // set up already, writes that fail; `mockOptionsFromQuery` lists the parameters.
+      // set up already, writes that fail; `?start=new`: a new install's first start.
+      // `mockOptionsFromQuery` lists the parameters.
       ...mockOptionsFromQuery(query),
     });
   }
@@ -66,9 +67,9 @@ async function createBackend(): Promise<Backend> {
 // the `pnpm dev` browser preview is left alone.
 installContextMenuPolicy(document, { enabled: isTauri() });
 
-// Every launch opens where the window points (the home page): the defaults work out of the box, so
-// the setup guide waits in 设置 › 通用与外观 and a missing permission shows on the home page
-// (user feedback 2026-09-28).
+// The window opens where its address points (the home page). A new install's first start goes on to
+// the setup guide (`useSetupGuide`, in the shell), which is in 设置 › 通用与外观 from then on; a missing
+// permission shows on the home page.
 const container = document.getElementById("root");
 if (!container) throw new Error("#root missing");
 const backend = await createBackend();

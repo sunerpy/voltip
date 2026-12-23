@@ -2947,6 +2947,8 @@ export const zhCN = {
     stepsLabel: "步骤",
     stepOf: "第 {n} 步，共 {total} 步",
     finished: "设置向导已完成",
+    /** 稍后设置 and Esc: where the guide is from then on. */
+    later: "以后可以在「设置 › 通用与外观」中打开设置向导",
     platformUnknown: "平台未知",
     title: {
       permissions: "系统权限",

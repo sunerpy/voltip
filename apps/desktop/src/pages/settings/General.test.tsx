@@ -12,7 +12,7 @@ import { renderApp } from "../../test/render";
 import { downloadProgress, updateStatusLine } from "./General";
 
 describe("Settings · 通用与外观 / 关于与更新", () => {
-  it("regression: the setup guide opens from here (the first launch no longer opens it)", async () => {
+  it("regression: the setup guide opens from here once the first start is behind", async () => {
     const user = userEvent.setup();
     renderApp({ path: "/settings/general" });
     const dialog = await screen.findByRole("dialog", { name: "设置" });

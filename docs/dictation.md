@@ -629,7 +629,7 @@ Kimi（`api.moonshot.cn` / `api.moonshot.ai`）和智谱 GLM（智谱开放平�
 
 **构建**：`scripts/lib/build-env.sh` 读完 `.env.build` 后去掉所有 `VOLTIP_REFINE_*` 并打印一行说明（不含值），打包脚本和 `make desktop-dev` 都经过它，以前填好的文件不会把内置润色带回来；自建时设 `VOLTIP_WITH_BUILTIN_REFINE=1` 保留。`require-builtin-engines.sh` 与发布候选的 `prepare` 只要求识别与中继（候选另要设备票据），`release-candidate.yml` 不出现 `VOLTIP_REFINE_`。二进制的密钥扫描不变。
 
-**开发预览**：`MockBackend` 的 `builtinRefine: false`（或 `setBuiltinRefine(false)`）换成不带内置润色的形状。电脑和手机的开发页面用地址参数打开：`?refine=retired`，可再加 `keys=groq,aliyun`（已保存的密钥）、`llm=groq`（当前润色服务商）、`polish=off`（关闭润色）、`scenes=polish`（一个单独开启润色的场景）、`keystore=fail` 与 `settings=fail`（密钥或设置写不进去）。
+**开发预览**：`MockBackend` 的 `builtinRefine: false`（或 `setBuiltinRefine(false)`）换成不带内置润色的形状。电脑和手机的开发页面用地址参数打开：`?refine=retired`，可再加 `keys=groq,aliyun`（已保存的密钥）、`llm=groq`（当前润色服务商）、`polish=off`（关闭润色）、`scenes=polish`（一个单独开启润色的场景）、`keystore=fail` 与 `settings=fail`（密钥或设置写不进去）。`?start=new` 是全新安装的第一次启动，电脑的开发页面会打开设置向导（§15.1）。
 
 **测试**：`engines.rs@a_build_whose_built_in_clean_up_stopped_says_so_and_keeps_recognising`、`a_stopped_built_in_clean_up_in_the_fallback_list_is_named_and_skipped`；`crates/voltip-core/tests/refine_retired.rs`（全新安装与老用户、清空过历史的老用户、听写与语音编辑、超过 2000 字的长录音、提示随开关和场景变化、关闭后重启、其他构建没有提示、`Answered` 的答复、写不进去的设置）；`serve/tests.rs@regression_a_long_text_without_a_service_says_the_built_in_clean_up_stopped`；`voltip-tauri-bridge` 的 `a_commit_answers_with_what_the_core_said`、`regression_a_commit_nobody_answered_in_time_is_unanswered_not_refused` 与 IPC 契约夹具；`packages/shared/src/{provider-save,polish,refine-retired}.test.ts`；`scripts/release/test_build_env.py`、`scripts/release/test_release_workflows.py@test_the_packages_carry_the_built_in_recognition_and_no_built_in_clean_up`。
 
@@ -785,6 +785,7 @@ pub struct HistoryEntry {
 | `provider_key_set` | `ProviderKeySet { provider, kind, value }` | `kind: "asr" \| "llm"`，`value: string \| null`（§3） |
 | `core_commit` | —（`Bridge::commit`） | `command: { command: "provider_key_set" \| "settings_patch_engines", … }`：执行并等待结果，拒绝是这次调用的错误，不发 `error` 事件；等不到答复时错误以 `unanswered: ` 开头，表示结果未知，不是拒绝（§3.19） |
 | `refine_retired_close` | `RefineRetiredClose` | —：关闭「内置 AI 润色已停止」的提示，持久化（§3.19） |
+| `setup_guide_close` | `SetupGuideClose` | —：设置向导已离开，不再自动打开，持久化（§15.1）；只有桌面端有 |
 | `provider_probe` | `ProviderProbe { provider, kind, base_url, key, model }` | 测试连接，结果为 `provider_probe` 事件（§3） |
 | `history_delete` | `HistoryDelete { id }` | uuid |
 | `history_clear` | `HistoryClear` | — |
@@ -827,6 +828,7 @@ pub struct HistoryEntry {
 | `HistoryEntry` | `output_language?: string` | 这条是按这种语言写出的译文（§21.7）；学习建议不从它学习 |
 | `UiState`、`refine_retired` 事件 | `refine_retired?: { scenes: number }`；事件载荷 `{ notice: { scenes } \| null }` | 内置润色已停止的提示（§3.19） |
 | `Settings` | `refine_retired_seen: bool`（缺省 `false`，为假时不写出） | 用户关闭过上面的提示（§3.19） |
+| `Settings` | `setup_guide_pending: bool`（缺省 `false`，为假时不写出） | 全新安装的设置向导还没有离开过，启动时自动打开（§15.1） |
 | `UsageView` | `builtin_refine: bool`（缺省 `false`） | 构建里有没有内置润色（§3.19、§27.6） |
 
 桌面 shell：热键的每个 press / release 都作为 `HotkeyEdge { source: "hotkey" }` 送核心（§13；UI 按钮仍走 `dictation_start/stop/cancel`）；悬浮胶囊状态映射 `Listening→listening`、`Processing→processing`、`Done→inserted`、`Failed→error`、`Cancelled→cancelled`，`Idle` → 隐藏。录音的波形经 `audio_meter_start { takesOnly: true }`（`Backend.takeLevels`）订阅，每种录音来源都由录音机送出电平帧，不第二次打开设备；没有 `takesOnly` 的订阅是麦克风测试，两次听写之间也会打开麦克风。`settings_set_microphone { device: string | null }` 选择录音设备（§6「麦克风」）。
@@ -1565,7 +1567,13 @@ fix 侧在 10.5 分钟那一步之后还有三步：在权限存储里撤销授�
 
 判定（`onboarding_gate`，TS `onboardingGate` 逐行镜像）：麦克风只在 `denied` 时阻塞（`not_determined` 时系统会在首次录音时询问）；辅助功能 `denied` / `not_determined` 都阻塞（macOS 不会自己弹）。轮询（`PollPlan::DEFAULT`，TS `PERMISSION_POLL_INTERVAL_MS = 1000` / `PERMISSION_POLL_MAX_ERRORS = 3`）：第 1 步在屏时每秒一读；成功清零计数；连续 3 次失败停止并显示错误横幅；「重新检查」或一次成功的「请求授权」立即再读并恢复轮询；离开该步即停；读数不变时不重绘。界面：每项权限一行（图标、名称与用途、状态），`denied` / `not_determined` 行有「请求授权」；表格下面写明现在能不能开始（「可以开始」/「等待授权」；麦克风尚未询问时说明首次录音时系统会询问）；阻塞集合非空时「继续」禁用，提示先说麦克风再说辅助功能；全 `not_applicable` 时显示「{平台} 上没有需要授权的项目」且可继续；「稍后设置」始终可用。
 
-首页提示（`features/permissions/PermissionNotice.tsx`，2026-09-28）：默认设置开箱即用，首次启动不再自动打开设置向导，向导放在「设置 › 通用与外观」。首页按录音来源提示缺少的权限。只录系统音频时，麦克风权限不计入阻塞集合。挂载时读一次，阻塞集合非空时按同样的节奏每秒再读，授予后提示自行消失；阻塞集合为空时只读这一次（`usePermissionGate`，侧栏品牌图标的圆点也用它）。缺少麦克风权限时不能听写，由引导卡写明「需要麦克风权限」，「打开系统设置」发出 `permissions_request`，不另出提示条；缺少辅助功能权限时是提示条。「去授权」发出 `permissions_request`，「打开设置向导」进入第 1 步。
+自动打开设置向导：只有全新安装（核心的 `never_used`：没有设置、历史和用量记录）的第一次启动会打开第 1 步，这时权限、快捷键和语音模型都还没有确认过；升级上来的、恢复过设置文件的安装和手机、本机服务都不受影响。
+
+- 桌面壳设 `CoreConfig.opens_setup_guide`，核心在 `start_new_install` 里把 `Settings.setup_guide_pending` 写进 `settings.json` 并立即保存，与新安装的其他设置同一次写入；其他设置没有变化时也单独写，之后启动中途退出也不会丢。字段缺省为 `false`，为假时不写出；旧版本忽略它，存一次设置后就没有了。
+- 主窗口看到它为真就打开向导（docs/frontend.md §4「设置向导」）；离开向导时发 `setup_guide_close`，核心清除它并保存。没有离开就关闭或退出时它还在，下次启动再打开，例如在 macOS 上授权后重新启动。
+- 它只属于这台电脑：备份只有历史、词典、规则、场景和预设，恢复备份不会带来它，也不会清除它；配对的手机收不到它。
+
+首页提示（`features/permissions/PermissionNotice.tsx`）：向导只自动打开一次，之后缺少的权限由首页提示。首页按录音来源提示缺少的权限。只录系统音频时，麦克风权限不计入阻塞集合。挂载时读一次，阻塞集合非空时按同样的节奏每秒再读，授予后提示自行消失；阻塞集合为空时只读这一次（`usePermissionGate`，侧栏品牌图标的圆点也用它）。缺少麦克风权限时不能听写，由引导卡写明「需要麦克风权限」，「打开系统设置」发出 `permissions_request`，不另出提示条；缺少辅助功能权限时是提示条。「去授权」发出 `permissions_request`，「打开设置向导」进入第 1 步。
 
 ### 15.2 macOS
 

@@ -150,7 +150,8 @@ export function UpdateControls() {
 
 /** 设置 › 通用与外观 (docs/frontend.md §4), where the settings open: the interface language
  *  (`settings_set_locale`, shared by every window) and the theme, how large and how dense the
- *  interface is, where the pill shows, the setup guide, and the way back to the default look. */
+ *  interface is, where the pill shows, the setup guide (it opens by itself on a new install alone),
+ *  and the way back to the default look. */
 export function General() {
   const { backend } = useBackend();
   const { navigate } = useRouter();

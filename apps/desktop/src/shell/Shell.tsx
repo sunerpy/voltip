@@ -25,6 +25,7 @@ import { type ReactNode, useCallback, useEffect, useMemo } from "react";
 import { useAppearance } from "../app/appearance";
 import { buildCommands, historyCommands, settingCommands } from "../app/commands";
 import { SETTINGS_ROUTE, isDialogRoute, useRouter } from "../app/router";
+import { useSetupGuide } from "../app/setup-guide";
 import { copyWithToast, useShell } from "../app/shell-context";
 import { type TrayRequest, type TrayRequestSource, useTrayRequests } from "../app/tray-requests";
 import { useWindowChrome } from "../app/window";
@@ -133,6 +134,19 @@ export function PolishToggle({ className }: { className?: string }) {
   );
 }
 
+/** What the window says while it waits for the core: nothing at first, since the answer is there a
+ *  moment later as a rule. */
+function Starting() {
+  const { t } = useI18n();
+  return (
+    <p
+      data-testid="shell-starting"
+      className="flex h-full items-center justify-center text-body text-fg-muted [animation:vt-appear_200ms_ease-out_600ms_backwards]">
+      {t("shell.readout.waitingCore")}
+    </p>
+  );
+}
+
 /** The floating sidebar (232, inset 16) + the page header + content on the canvas, plus the global
  *  palette, confirm dialog and toasts. The main window is frameless (tauri.conf.json
  *  `decorations: false`; macOS keeps its traffic lights via tauri.macos.conf.json), so the
@@ -140,7 +154,8 @@ export function PolishToggle({ className }: { className?: string }) {
  *  window controls in the top-right corner on Windows / Linux. The header carries the title over
  *  the speech model and microphone menus, and the AI 润色 chip with its preset and model. Home has
  *  all of these on its own cards, so there the header is a strip. In a narrow window the sidebar
- *  gives way before the page does (`sidebar-layout.ts`). */
+ *  gives way before the page does (`sidebar-layout.ts`). Until the core has said whether the setup
+ *  guide opens, the window is the canvas under an empty strip (`useSetupGuide`). */
 export function Shell({
   children,
   traySource,
@@ -213,8 +228,9 @@ export function Shell({
   }, [shell, historyCount, backend, t]);
 
   const { open: checkUpdate } = useUpdateAction();
+  const opening = useSetupGuide();
   // The setup guide has the window to itself: no sidebar, and nothing of it to hide.
-  const onboarding = route.name === "onboarding";
+  const onboarding = route.name === "onboarding" || opening;
   const { toggleHidden } = sidebar;
   const sidebarHidden = sidebar.layout.hidden;
   const { locale } = i18n;
@@ -384,6 +400,15 @@ export function Shell({
               </Button>
             }
           />
+        ) : opening ? (
+          <TitleBar
+            title="Voltip"
+            slim
+            trafficLights={chrome.platform === "macos"}
+            platform={chrome.platform}
+            controls={chrome.controls}
+            maximized={chrome.maximized}
+          />
         ) : onboarding ? (
           // The guide chooses the models and the microphone itself; what is left of the sidebar is
           // the mark, the language and the theme.
@@ -446,7 +471,7 @@ export function Shell({
             }
           />
         )}
-        <main className={`min-h-0 flex-1 ${PAGE_SCROLL}`}>{children}</main>
+        <main className={`min-h-0 flex-1 ${PAGE_SCROLL}`}>{opening ? <Starting /> : children}</main>
       </div>
       <CommandPalette
         open={shell.paletteOpen}

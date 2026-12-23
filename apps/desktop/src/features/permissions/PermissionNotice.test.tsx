@@ -14,7 +14,7 @@ const macReport = (overrides: Partial<PermissionReport> = {}): PermissionReport 
 });
 
 describe("the home page's permission notice", () => {
-  it("regression: without the forced guide, macOS asks for Accessibility on the home page and the notice leaves once granted", async () => {
+  it("regression: an install that was used before opens no guide, so macOS asks for Accessibility on the home page and the notice leaves once granted", async () => {
     const user = userEvent.setup();
     const { backend } = renderApp({
       mock: { identity: mac(), permissions: macReport({ accessibility: "not_determined" }) },
@@ -95,7 +95,8 @@ describe("the home page's permission notice", () => {
       },
     });
     await screen.findByRole("button", { name: "填写密钥" });
-    expect(screen.getByTestId("permission-notice")).toHaveTextContent("麦克风权限已被拒绝");
+    // The system's answer comes after the page, which waits for the core.
+    expect(await screen.findByTestId("permission-notice")).toHaveTextContent("麦克风权限已被拒绝");
   });
 
   it("stays away where nothing blocks: granted macOS, Windows, Linux", async () => {

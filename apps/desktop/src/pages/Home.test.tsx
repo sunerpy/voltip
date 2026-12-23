@@ -28,6 +28,7 @@ import {
 import { MockBackend } from "../test/mock";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
+import { SETUP_GUIDE_WAIT_MS } from "../app/setup-guide";
 import { renderApp } from "../test/render";
 import { MIC_TEST_MS } from "../features/audio/useMicrophoneTest";
 import { appHue } from "../features/home/AppTile";
@@ -1158,8 +1159,9 @@ describe("Home page", () => {
     expect(screen.getByTestId("page-home").textContent).not.toContain("Ctrl Alt Space");
   });
 
-  // Windows 0.3.3 stayed at 「语音模型尚未就绪 · 正在启动」. Reproduce a refused first
-  // core_state read, then let the full state arrive with the real provider issue.
+  // Windows 0.3.3 stayed at 「语音模型尚未就绪 · 正在启动」. Reproduce a first core_state read that
+  // takes longer than the window waits for it (`SETUP_GUIDE_WAIT_MS`) and is refused then; let the
+  // full state arrive after that, with the real provider issue.
   it.each([
     ["zh-CN", "暂时无法读取语音模型状态，正在重试…"],
     ["zh-TW", "暫時無法讀取語音模型狀態，正在重試…"],
@@ -1171,12 +1173,25 @@ describe("Home page", () => {
       const backend = new MockBackend({
         settings: { engines: { ...defaultEngineSettings(), asr_provider: "groq" } },
       });
-      vi.spyOn(backend, "getState").mockRejectedValue(
-        new Error("/private/config: sensitive-detail"),
+      let refuse: (reason: Error) => void = () => undefined;
+      vi.spyOn(backend, "getState").mockReturnValue(
+        new Promise((_, reject) => {
+          refuse = reject;
+        }),
       );
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      onTestFinished(() => {
+        vi.useRealTimers();
+      });
       const { container } = renderApp({ backend, systemLanguage: locale });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(SETUP_GUIDE_WAIT_MS);
+      });
       const phase = screen.getByTestId("home-phase");
       expect(phase).toHaveTextContent(t("home.blocked.waitingCore"));
+      act(() => {
+        refuse(new Error("/private/config: sensitive-detail"));
+      });
       await waitFor(() => expect(phase).toHaveTextContent(retrying));
       expect(phase).toHaveAttribute("title", retrying);
       expect(screen.getByTestId("home-start")).toHaveAttribute("title", retrying);

@@ -2,8 +2,9 @@ import type { Permission } from "@voltip/shared";
 import { Banner, Button, useI18n } from "@voltip/ui";
 import { useRouter } from "../../app/router";
 
-/** Home's notice for a permission a take waits for (docs/dictation.md §15.1, `usePermissionGate`).
- *  The first launch opens no setup guide by itself, so this is where a missing grant surfaces. */
+/** Home's notice for a permission a take waits for (docs/dictation.md §15.1, `usePermissionGate`):
+ *  the setup guide opens by itself on a new install alone, so a grant that is missing later, or was
+ *  left for later there, surfaces here. */
 export function PermissionNotice({
   permission,
   onRequest,

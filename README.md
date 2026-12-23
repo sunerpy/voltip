@@ -147,9 +147,10 @@ gh attestation verify Voltip_0.0.4_amd64.deb --repo sunerpy/voltip \
 
 ## Quick start
 
-1. Start Voltip. It opens on the home page, ready to dictate with the default recognition. A missing
-   permission (the microphone, and Accessibility on macOS) shows there with a button to grant it;
-   Settings → General and appearance → Setup guide walks through the hotkey, the engine and a test take.
+1. Start Voltip. The first start of a new install opens the setup guide: the permissions, the hotkey,
+   the engine and a test take. “Set up later” skips it, and the default recognition works as it is.
+   Settings → General and appearance → Setup guide opens it again. A permission that is missing later
+   (the microphone, and Accessibility on macOS) shows on the home page with a button to grant it.
 2. Put the cursor in any text field, hold `Ctrl+Alt+Space`, speak, let go.
 3. On a pure Wayland session there is no global hotkey. Bind a compositor shortcut to
    `voltip-desktop --toggle` (and `--edit-toggle` for voice edit).
