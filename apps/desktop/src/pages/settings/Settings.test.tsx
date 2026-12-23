@@ -570,6 +570,8 @@ describe("Settings · 对话框", () => {
     expect(beneath).not.toBeEmptyDOMElement();
     expect(beneath).toHaveAttribute("aria-hidden", "true");
     expect(beneath).toHaveAttribute("inert");
+    // No box of its own: the page fills the window as it did without the dialog over it.
+    expect(beneath).toHaveClass("contents");
     expect(within(dialog).getByRole("tab", { name: /外观/, selected: true })).toHaveFocus();
     expect(
       within(dialog).getByRole("heading", { name: "通用与外观", level: 2 }),

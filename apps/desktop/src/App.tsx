@@ -93,9 +93,10 @@ export interface AppProps {
 
 /** `/settings/<place>` and `/feedback` are modals over the last page that was not a dialog
  *  (`background`), so the page beneath stays mounted; it is inert and hidden from assistive tech
- *  while the dialog is open. Where the shell can (Windows, Linux), `/settings/<place>` opens 设置
- *  in a window of its own instead and the main window stays on `background` (docs/frontend.md §4,
- *  user request 2026-12-02); if the shell cannot open it, 设置 is the dialog from then on. */
+ *  while the dialog is open, and laid out as it is without one. Where the shell can (Windows,
+ *  Linux), `/settings/<place>` opens 设置 in a window of its own instead and the main window stays
+ *  on `background` (docs/frontend.md §4); if the shell cannot open it, 设置 is the dialog from then
+ *  on. */
 function Routes() {
   const { route, background, navigate } = useRouter();
   const { backend } = useBackend();
@@ -123,7 +124,7 @@ function Routes() {
   if (!isDialogRoute(route)) return <Page route={route} />;
   return (
     <>
-      <div inert aria-hidden="true" data-testid="page-background">
+      <div inert aria-hidden="true" className="contents" data-testid="page-background">
         <Page route={background} />
       </div>
       {route.name === "settings" ? <SettingsDialog place={route} /> : <FeedbackDialog />}
