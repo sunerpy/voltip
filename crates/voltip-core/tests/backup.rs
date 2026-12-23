@@ -18,7 +18,8 @@ use voltip_core::scenes::SceneStore;
 use voltip_core::vocabulary::{DictionaryStore, RuleStore};
 use voltip_core::{
     AppCore, CoreCommand, CoreConfig, CoreEvent, CoreHandle, CustomPreset, DictionaryDraft, DictionaryEntry, EntrySource, HistoryEntry, HistorySettings,
-    HistoryStore, ImportMode, PresetDraft, ReplacementRule, RuleDraft, RuleKind, Scene, SceneDraft, SceneMatch, SceneOverrides, Settings, SettingsStore,
+    HistoryStore, ImportMode, PresetDraft, RefineReminder, ReplacementRule, RuleDraft, RuleKind, Scene, SceneDraft, SceneMatch, SceneOverrides, Settings,
+    SettingsStore,
 };
 use voltip_identity::MemorySecretStore;
 use voltip_protocol::Platform;
@@ -415,25 +416,36 @@ async fn a_merging_import_makes_no_backup() {
     stop(node).await;
 }
 
-/// Whether the setup guide still opens by itself (docs/dictation.md §15.1) is this computer's alone:
-/// no backup says anything of it, neither the one written by hand nor the one an import makes
-/// first, and no import changes it, whatever it restores and either way.
+/// Whether the setup guide still opens by itself (docs/dictation.md §15.1), and how far this user was
+/// told that the built-in clean-up closes (§3.19), are this computer's alone: no backup says anything
+/// of either, neither the one written by hand nor the one an import makes first, and no import
+/// changes them, whatever it restores and either way.
 #[tokio::test]
-async fn a_backup_neither_carries_nor_changes_whether_the_setup_guide_opens() {
+async fn a_backup_neither_carries_nor_changes_the_setup_guide_or_the_reminder_of_the_closing() {
+    let silent = |said: &str| !["setup_guide", "refine_reminder", "reminded"].iter().any(|word| said.contains(word));
+    let here = |dir: &std::path::Path| {
+        let settings = SettingsStore::new(dir).load().unwrap();
+        (settings.setup_guide_pending, settings.refine_reminder)
+    };
     let old = tempfile::tempdir().unwrap();
     let file = old.path().join("b.voltip-backup");
-    // The computer the backup comes from never left its guide.
-    SettingsStore::new(old.path()).save(&Settings { setup_guide_pending: true, ..Settings::default() }).unwrap();
+    // The computer the backup comes from never left its guide, and its user read about the closing.
+    let theirs = Settings { setup_guide_pending: true, refine_reminder: RefineReminder::Reminded, ..Settings::default() };
+    SettingsStore::new(old.path()).save(&theirs).unwrap();
     old_computer(old.path(), &file);
     let said = std::fs::read_to_string(&file).unwrap();
-    assert!(said.contains("\"dictionary\":[") && !said.contains("setup_guide"), "{said}");
+    assert!(said.contains("\"dictionary\":[") && silent(&said), "{said}");
     let backup = Arc::new(backup::read(&file).unwrap());
 
-    for pending in [true, false] {
+    for state in [(true, RefineReminder::Unseen), (false, RefineReminder::Unseen), (false, RefineReminder::Dismissed)] {
         let new = tempfile::tempdir().unwrap();
-        let mut node = start_with(new.path(), Settings { setup_guide_pending: pending, ..Settings::default() });
-        let told = wait(&mut node, |e| if let CoreEvent::Ready { settings, .. } = e { Some(settings.setup_guide_pending) } else { None }).await;
-        assert_eq!(told, pending);
+        let mut node = start_with(new.path(), Settings { setup_guide_pending: state.0, refine_reminder: state.1, ..Settings::default() });
+        let told = wait(&mut node, |e| {
+            let CoreEvent::Ready { settings, .. } = e else { return None };
+            Some((settings.setup_guide_pending, settings.refine_reminder))
+        })
+        .await;
+        assert_eq!(told, state);
         for (parts, mode) in [
             (BackupParts::ALL, ImportMode::Merge),
             (BackupParts::ALL, ImportMode::Replace),
@@ -441,12 +453,12 @@ async fn a_backup_neither_carries_nor_changes_whether_the_setup_guide_opens() {
         ] {
             let report = import(&mut node, &backup, parts, mode).await;
             if let Some(snapshot) = report.snapshot {
-                assert!(!std::fs::read_to_string(&snapshot).unwrap().contains("setup_guide"), "{snapshot}");
+                assert!(silent(&std::fs::read_to_string(&snapshot).unwrap()), "{snapshot}");
             }
-            assert_eq!(SettingsStore::new(new.path()).load().unwrap().setup_guide_pending, pending, "{parts:?} {mode:?}");
+            assert_eq!(here(new.path()), state, "{parts:?} {mode:?}");
         }
         assert_eq!(auto_backups(new.path()).len(), 2);
         stop(node).await;
-        assert_eq!(SettingsStore::new(new.path()).load().unwrap().setup_guide_pending, pending, "and after the core stopped");
+        assert_eq!(here(new.path()), state, "and after the core stopped");
     }
 }

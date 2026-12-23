@@ -108,18 +108,25 @@ struct World {
     probe: Arc<Probe>,
     build: BuiltIn,
     role: SyncRole,
+    /// The shell has a setup guide a new install opens (docs/dictation.md §15.1): the computer's.
+    guide: bool,
 }
 
 impl World {
     fn at(now_ms: u64) -> Self {
         let clock = Arc::new(AtomicU64::new(now_ms));
-        Self { dir: tempfile::tempdir().unwrap(), clock, services: Arc::default(), probe: Arc::default(), build: BOTH, role: SyncRole::default() }
+        Self { dir: tempfile::tempdir().unwrap(), clock, services: Arc::default(), probe: Arc::default(), build: BOTH, role: SyncRole::default(), guide: false }
     }
 
     /// A user from before: a settings file with `engines`.
     fn with(self, engines: EngineSettings) -> Self {
         SettingsStore::new(self.dir.path()).save(&Settings { relay_enabled: false, engines, ..Settings::default() }).unwrap();
         self
+    }
+
+    /// The desktop app, which opens the setup guide on a new install.
+    fn on_a_computer(self) -> Self {
+        Self { guide: true, role: SyncRole::Computer, ..self }
     }
 
     fn now(&self) -> u64 {
@@ -141,6 +148,7 @@ impl World {
         config.tick = Duration::from_millis(20);
         config.usage_probe = Some(self.probe.clone());
         config.sync_role = self.role;
+        config.opens_setup_guide = self.guide;
         config.test_hooks.built_in = Some(self.build);
         let clock = self.clock.clone();
         config.test_hooks.clock = Some(Arc::new(move || clock.load(Ordering::SeqCst)));
@@ -819,5 +827,97 @@ async fn a_new_install_from_the_day_on_starts_with_the_clean_up_off() {
     let node = world.start().await;
     assert!(node.settings.engines.refine_enabled);
     assert_eq!(world.now(), EVE + 1_000);
+    node.stop().await;
+}
+
+/// A new install's first start opens the setup guide (docs/dictation.md §15.1), whose third step says
+/// when the clean-up closes. Whoever read it there has the card alone once the guide is left; whoever
+/// left before it is still to be told, once. Neither mark touches the other.
+#[tokio::test]
+async fn a_new_install_is_told_by_the_setup_guide_or_after_it() {
+    for read_in_the_guide in [true, false] {
+        let world = World::at(EVE - 9 * DAY).on_a_computer();
+        let mut node = world.start().await;
+        assert!(node.settings.setup_guide_pending && node.settings.engines.refine_enabled);
+        assert_eq!(node.closing, announced(false, Some(ClosingReminder::Dialog)));
+        if read_in_the_guide {
+            node.done(CoreCommand::RefineReminder(RefineReminder::Reminded)).await;
+            assert_eq!(node.closing, announced(false, Some(ClosingReminder::Card)));
+            assert!(node.settings.setup_guide_pending, "read, not left");
+        }
+        node.done(CoreCommand::SetupGuideClose).await;
+        let left = if read_in_the_guide { ClosingReminder::Card } else { ClosingReminder::Dialog };
+        assert_eq!((node.settings.setup_guide_pending, &node.closing), (false, &announced(false, Some(left))));
+        if !read_in_the_guide {
+            node.done(CoreCommand::RefineReminder(RefineReminder::Reminded)).await;
+        }
+        node.stop().await;
+
+        let node = world.start().await;
+        assert!(!node.settings.setup_guide_pending, "{read_in_the_guide}: no guide at the next start");
+        assert_eq!(node.closing, announced(false, Some(ClosingReminder::Card)), "{read_in_the_guide}: nor a dialog");
+        node.stop().await;
+    }
+
+    // From the closing day on the guide opens over an install that never had the clean-up.
+    let world = World::at(EVE + 1_000).on_a_computer();
+    let mut node = world.start().await;
+    assert!(node.settings.setup_guide_pending && !node.settings.engines.refine_enabled);
+    assert_eq!(node.closing, announced(true, None));
+    node.done(CoreCommand::SetupGuideClose).await;
+    assert!(!node.settings.engines.refine_enabled);
+    assert_eq!(node.closing, announced(true, None), "and there is nothing to remind of after it");
+    node.stop().await;
+}
+
+/// What Voltip 0.3.3 wrote for somebody who changed little: the built-in services by their names, and
+/// neither of the fields the setup guide and the reminder came with.
+const SETTINGS_0_3_3: &str = r#"{
+  "schema": 1,
+  "theme": "glass",
+  "follow_system_theme": true,
+  "relay_enabled": false,
+  "hotkey": "Ctrl+Alt+Space",
+  "engines": {
+    "asr_provider": "builtin",
+    "llm_provider": "builtin",
+    "refine_enabled": true,
+    "refine_preset": "proofread",
+    "language": "zh",
+    "output_mode": "whole_take",
+    "inject": "paste",
+    "clipboard_after": "keep"
+  },
+  "locale": "zh-cn",
+  "auto_update": true,
+  "activation": "hold_or_toggle",
+  "hold_threshold_ms": 300,
+  "edit_hotkey": "Ctrl+Alt+E",
+  "solo_key": "right_ctrl",
+  "history": { "enabled": true, "keep": 20000 },
+  "microphone": null
+}"#;
+
+/// An update from 0.3.3, with takes in the history: no setup guide, the dialog once, then the card;
+/// the settings say what they said, before and after.
+#[tokio::test]
+async fn an_update_from_a_version_without_the_reminder_is_told_once_and_opens_no_guide() {
+    let world = World::at(EVE - 9 * DAY).on_a_computer();
+    let file = world.path().join(SETTINGS_FILE_NAME);
+    std::fs::write(&file, SETTINGS_0_3_3).unwrap();
+    voltip_core::HistoryStore::open(world.path()).push(voltip_core::dictation::fakes::history_entry("以前的听写"), 20_000).unwrap();
+    let before = SettingsStore::new(world.path()).load().unwrap();
+
+    let mut node = world.start().await;
+    assert!(!node.settings.setup_guide_pending);
+    assert_eq!(node.closing, announced(false, Some(ClosingReminder::Dialog)));
+    assert_eq!((&node.settings, std::fs::read_to_string(&file).unwrap().as_str()), (&before, SETTINGS_0_3_3), "an update changes nothing");
+    assert_eq!(node.dictate().await, polished());
+    node.done(CoreCommand::RefineReminder(RefineReminder::Reminded)).await;
+    node.stop().await;
+
+    let node = world.start().await;
+    assert_eq!(node.closing, announced(false, Some(ClosingReminder::Card)));
+    assert_eq!(node.settings, Settings { refine_reminder: RefineReminder::Reminded, ..before });
     node.stop().await;
 }

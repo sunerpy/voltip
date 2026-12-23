@@ -37,11 +37,13 @@ struct Node {
 }
 
 /// The configuration of a shell with a setup guide, whose new install differs from the defaults in
-/// nothing else: both built-in services, no word of the keyboard or the language.
+/// nothing else: both built-in services, on a day the clean-up is open (docs/dictation.md §3.19), and
+/// no word of the keyboard or the language.
 fn with_guide(dir: &Path) -> CoreConfig {
     let mut config = CoreConfig::new(dir.to_path_buf());
     config.default_device_name = "Setup Guide Test".into();
     config.test_hooks.built_in = Some(BUILT);
+    config.test_hooks.clock = Some(Arc::new(|| 1_798_000_000_000));
     config.opens_setup_guide = true;
     config
 }
