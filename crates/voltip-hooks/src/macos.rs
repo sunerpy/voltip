@@ -2,7 +2,8 @@
 //! session, on a thread that runs its own run loop.
 //!
 //! An active tap (it can drop events) needs the Accessibility permission, which the paste already
-//! needs; a listen-only tap would need Input Monitoring on top. The tap drops the mouse trigger
+//! needs; a listen-only tap would need Input Monitoring on top. Without the permission no tap is
+//! created, since macOS would answer the attempt with a dialog of its own. The tap drops the mouse trigger
 //! (the back button no longer navigates) and a second key that joined the held trigger, when it
 //! types something: `keyDown`, its repeats and `keyUp` alike. Every other key is passed on. A
 //! modifier's state comes from the event's device-dependent flag (`NX_DEVICER*KEYMASK`,
@@ -39,7 +40,7 @@ use voltip_platform::key_recorder::{CapturedKeys, KeyRecorder, RecordKey, macos_
 use voltip_platform::solo_key::{OWN_INPUT, SoloCombo, SoloKey, macos_combo};
 use voltip_platform::solo_key::{SoloEdge, SoloInput, SoloLoss, SoloTracker, macos_button, macos_modifier};
 
-use crate::watch::retry_after;
+use crate::watch::{retry_after, tap_if_trusted};
 
 /// `EVENT_SOURCE_USER_DATA` of Voltip's own paste and copy chords.
 const OWN_MARKER: i64 = OWN_INPUT as i64;
@@ -61,6 +62,12 @@ unsafe extern "C" {
     safe fn CGEventSourceFlagsState(state: i32) -> u64;
     safe fn CGEventSourceKeyState(state: i32, key: u16) -> bool;
     safe fn CGEventSourceButtonState(state: i32, button: u32) -> bool;
+}
+
+#[link(name = "ApplicationServices", kind = "framework")]
+unsafe extern "C" {
+    /// Whether the process has the Accessibility permission; asking never opens a dialog.
+    safe fn AXIsProcessTrusted() -> u8;
 }
 
 /// What [`Backend`] asks of the tap's thread.
@@ -266,7 +273,7 @@ fn run(listener: Listener, synthetic: bool, control: &Control, ready: SyncSender
 }
 
 /// Install a tap, call `installed`, and run the run loop until asked to stop or until the tap is
-/// disabled; `Err` when the system refused the tap (no Accessibility permission).
+/// disabled; `Err` without the Accessibility permission, or when the system refused the tap.
 fn run_tap(synthetic: bool, listener: &RefCell<Listener>, control: &Control, installed: impl FnOnce()) -> Result<Ended, ()> {
     let disabled = Cell::new(false);
     let events = vec![
@@ -279,28 +286,31 @@ fn run_tap(synthetic: bool, listener: &RefCell<Listener>, control: &Control, ins
         CGEventType::LeftMouseDown,
         CGEventType::RightMouseDown,
     ];
-    // SAFETY: `tap` is dropped before this function returns, so before everything its callback
-    // borrows, and it is only added to this thread's run loop: the callback runs on this thread,
-    // while `tap` lives.
-    let tap = unsafe {
-        CGEventTap::new_unchecked(
-            CGEventTapLocation::Session,
-            CGEventTapPlacement::HeadInsertEventTap,
-            CGEventTapOptions::Default,
-            events,
-            |_proxy, kind, event| {
-                if matches!(kind, CGEventType::TapDisabledByTimeout | CGEventType::TapDisabledByUserInput) {
-                    disabled.set(true);
-                    CFRunLoop::get_current().stop();
-                    return CallbackResult::Keep;
-                }
-                if !synthetic && event.get_integer_value_field(EventField::EVENT_SOURCE_USER_DATA) == OWN_MARKER {
-                    return CallbackResult::Keep;
-                }
-                if listener.borrow_mut().event(kind, event) { CallbackResult::Drop } else { CallbackResult::Keep }
-            },
-        )
-    }?;
+    let create = || {
+        // SAFETY: `tap` is dropped before this function returns, so before everything its callback
+        // borrows, and it is only added to this thread's run loop: the callback runs on this thread,
+        // while `tap` lives.
+        unsafe {
+            CGEventTap::new_unchecked(
+                CGEventTapLocation::Session,
+                CGEventTapPlacement::HeadInsertEventTap,
+                CGEventTapOptions::Default,
+                events,
+                |_proxy, kind, event| {
+                    if matches!(kind, CGEventType::TapDisabledByTimeout | CGEventType::TapDisabledByUserInput) {
+                        disabled.set(true);
+                        CFRunLoop::get_current().stop();
+                        return CallbackResult::Keep;
+                    }
+                    if !synthetic && event.get_integer_value_field(EventField::EVENT_SOURCE_USER_DATA) == OWN_MARKER {
+                        return CallbackResult::Keep;
+                    }
+                    if listener.borrow_mut().event(kind, event) { CallbackResult::Drop } else { CallbackResult::Keep }
+                },
+            )
+        }
+    };
+    let tap = tap_if_trusted(|| AXIsProcessTrusted() != 0, create)?;
     let source = tap.mach_port().create_runloop_source(0)?;
     let run_loop = CFRunLoop::get_current();
     // SAFETY: reading an immutable CoreFoundation constant.

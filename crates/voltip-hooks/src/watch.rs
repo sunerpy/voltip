@@ -11,6 +11,7 @@
 //!   Voltip's own.
 //! - [`recovery_for_message`] (Windows): waking from sleep and unlocking the session put the hook
 //!   back as well, whatever its state.
+//! - [`tap_if_trusted`] (macOS): the event tap is created only with the Accessibility permission.
 //! - [`retry_after`] (macOS, X11): how long to wait before the next attempt to bring a hook back
 //!   that could not be put back at once.
 
@@ -250,6 +251,15 @@ pub fn retry_after(attempt: u32) -> Duration {
     Duration::from_secs(1u64.checked_shl(attempt).unwrap_or(u64::MAX)).min(RETRY_CAP)
 }
 
+/// The event tap that `create` makes, only while the process is `trusted` (the Accessibility
+/// permission). macOS answers an attempt without it with a dialog of its own, at whatever moment
+/// that is: the start after an update, or a retry in the background. The permission is asked for
+/// where the user clicks to give it; until then the key counts as one the system refuses.
+#[allow(clippy::result_unit_err)]
+pub fn tap_if_trusted<T>(trusted: impl FnOnce() -> bool, create: impl FnOnce() -> Result<T, ()>) -> Result<T, ()> {
+    if trusted() { create() } else { Err(()) }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -455,6 +465,16 @@ mod tests {
         assert_eq!(recovery_for_message(0x0100, PBT_APMRESUMEAUTOMATIC), None);
         assert_eq!(Recovery::Unlocked.as_str(), "unlocked");
         assert_eq!(Recovery::NotCalled.as_str(), "not_called", "all that Raw Input shows");
+    }
+
+    /// An update gives an earlier install the right Option key, which is watched from the first
+    /// start on. Creating the tap without the permission makes macOS open its own dialog, with
+    /// nobody having clicked anything; the app's notice asks for it instead.
+    #[test]
+    fn regression_no_event_tap_is_created_without_the_permission() {
+        assert_eq!(tap_if_trusted(|| false, || -> Result<&str, ()> { panic!("macOS would ask the user") }), Err(()));
+        assert_eq!(tap_if_trusted(|| true, || Ok("tap")), Ok("tap"));
+        assert_eq!(tap_if_trusted(|| true, || -> Result<&str, ()> { Err(()) }), Err(()), "refused by the system all the same");
     }
 
     #[test]
