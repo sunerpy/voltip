@@ -349,8 +349,9 @@ pub enum SoloEdge {
     /// (Right Ctrl + C), not a take. Its physical release is not reported.
     Chorded,
     /// The hook was put back (the system had removed it, the computer woke, the session was
-    /// unlocked, a disabled tap or a lost X connection came back). Nothing counts as held from
-    /// here: a key that was down when it came back reports no edge until it has gone up.
+    /// unlocked, a disabled tap or a lost X connection came back). A key that was down when it came
+    /// back reports no edge until it has gone up, unless something else went on hearing it: Windows'
+    /// Raw Input does while the hook is gone, and the hold's release is reported as usual.
     Recovered,
     /// The hook stopped and could not be put back yet; it keeps trying, and says
     /// [`SoloEdge::Recovered`] when it is back.
@@ -469,7 +470,14 @@ impl SoloTracker {
     pub const fn resumed(self, down: bool) -> Self {
         // `chorded` is what keeps a release from being reported: the press it ends was never one.
         // Nobody knows who holds it, so whoever lets go of it does.
-        Self { held: down, chorded: down, down: ComboSet(0), joined: ComboSet(0), by_device: false, ..self }
+        Self { held: down, chorded: down, by_device: false, ..self.without_second_keys() }
+    }
+
+    /// This tracker for a hook that has just come back while something else went on watching the
+    /// trigger: what is known about it holds. The second keys were not watched, so none counts as down
+    /// or joined, as after [`SoloTracker::resumed`].
+    pub const fn without_second_keys(self) -> Self {
+        Self { down: ComboSet(0), joined: ComboSet(0), ..self }
     }
 
     /// Whether the trigger is down, as far as the input says.
@@ -785,6 +793,21 @@ mod tests {
         assert_eq!(tracker.fold(ComboUp(Space)), SoloFold::default());
         assert_eq!(tracker.fold(TriggerUp), SoloFold::default());
         assert_eq!([TriggerDown, ComboDown(LeftShift), TriggerUp].map(|i| tracker.feed(i)), [Some(Press), Some(Joined(LeftShift)), Some(Release)]);
+    }
+
+    /// docs/dictation.md §29.1: Windows removed the hook while Right Alt and the space were held. The
+    /// hold goes on, and the space, whose release nobody saw, is not kept from the user's text.
+    #[test]
+    fn a_hold_goes_on_after_a_gap_and_its_second_key_is_forgotten() {
+        let mut tracker = SoloTracker::with_combos(SoloKey::RightAlt, &[Space]);
+        assert_eq!([TriggerDown, ComboDown(Space)].map(|input| tracker.feed(input)), [Some(Press), Some(Joined(Space))]);
+        let mut tracker = tracker.without_second_keys();
+        assert_eq!(tracker.fold(TriggerUp), SoloFold { edge: Some(Release), swallow: false });
+        assert_eq!(tracker.fold(ComboDown(Space)), SoloFold::default(), "the next space is typed");
+        // One that is still down joins the same hold again.
+        let mut tracker = SoloTracker::with_combos(SoloKey::RightAlt, &[Space]);
+        let _ = [TriggerDown, ComboDown(Space)].map(|input| tracker.feed(input));
+        assert_eq!(tracker.without_second_keys().fold(ComboDown(Space)), SoloFold { edge: Some(Joined(Space)), swallow: true });
     }
 
     #[test]

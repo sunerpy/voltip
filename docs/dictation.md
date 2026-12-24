@@ -3319,14 +3319,21 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 
 ### 29.1 Windows 单键钩子
 
-- **静默摘除**：低级钩子的回调超过 `LowLevelHooksTimeout` 时，系统把钩子摘掉，既不通知，钩子线程也照常运行，单键从此没有反应。
-- **旁路**：钩子线程建一个从不显示的窗口（`WS_POPUP`，`WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`；`RIDEV_INPUTSINK` 需要真窗口，所以不是 `HWND_MESSAGE`），在它上面注册 Raw Input 并带 `RIDEV_INPUTSINK`，窗口不在前台也收得到：鼠标总是注册，单键是修饰键时再注册键盘。
+- **静默摘除**：低级钩子的回调超过 `LowLevelHooksTimeout` 时，系统把钩子摘掉，既不通知，钩子线程也照常运行，单键从此没有反应。另一个程序的钩子排在前面、又不把事件往下传时，结果一样：按键照常到达应用，Voltip 的钩子收不到。钩子的回调还要等排在后面的钩子，别的程序慢，也会算到 Voltip 头上。
+- **线程优先级**：整台电脑的按键和点击都要等这个线程，所以它用 `THREAD_PRIORITY_TIME_CRITICAL`。任务计划程序启动的程序默认低于正常优先级，电脑忙时按普通优先级排队就可能超时。
+- **旁路**：钩子线程建一个从不显示的窗口（`WS_POPUP`，`WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`；`RIDEV_INPUTSINK` 需要真窗口，所以不是 `HWND_MESSAGE`），在它上面注册 Raw Input 并带 `RIDEV_INPUTSINK`，窗口不在前台也收得到：鼠标总是注册，单键是键盘上的键，或能与第二个键组合时，再注册键盘。
 - **与 tao 的关系**：tao 在隐藏的消息窗口上注册了键盘和鼠标的 Raw Input，只用来产生设备事件；同一进程每类设备只有一个接收窗口，后注册的生效。Voltip 不用设备事件，tauri-runtime-wry 只有应用调用 `set_device_event_filter` 时才重新注册，所以钩子线程的注册取代 tao 的，不影响别的功能。`scripts/check-no-device-event-filter.sh`（`make lint`）保证没有代码调用它；以后真要调用，这里的判定就要改。
-- **判定**（`voltip_hooks::watch::HookWatch`，键盘与鼠标各一个）：自上一次钩子回调以来，Raw Input 收到至少 3 次按下，而且第一次距今至少 1 s，就认为钩子已被摘掉，卸下后在同一线程重新安装。键盘、鼠标和其他程序的按下都算：钩子对它们一样会被回调，而在远程桌面里没有一次按下来自设备。钩子的任何一次回调都让计数清零。没有按键就没有判定：很久不按键从不算故障。
-- **再装仍然听不到**：另一个程序的钩子排在前面、把输入截下时，重装的钩子同样收不到，判定不会因此每按三下就重装一次：没有回调回应的判定之后，下一次判定要等 1、2、4 …… 最多 60 s（`retry_after`）。以管理员身份运行的窗口在前台时（UIPI），钩子和 Raw Input 都收不到这个窗口的输入，不会产生判定。
+- **主键漏掉一次就补上**（`voltip_hooks::watch::Called`）：正常时，主键的每个事件先有钩子回调，再由 Raw Input 报告同一个事件，两边的时间相同（`KBDLLHOOKSTRUCT.time` 与 `GetMessageTime`）。Raw Input 报告了主键按下或松开、而钩子没有被回调过，就由这条报告代替：立刻按同样的规则折叠（开始或结束录音，点一下掩码键），按下的那一次同时把钩子卸下重装，所以只按一下也有反应。此前漏掉的按下只计入下面的三次，前两三下没有反应（2026-12-24，远程桌面里 8 秒内连续三次）。
+  - 钩子线程落后太多时，Windows 不再等它，跳过这一次回调，接着为后面的事件回调。于是松开、同时按下的别的键可能先到，漏掉的按下后到。钩子记下主键没按住时听到的最近几件事（只记是主键、第二个键还是别的键，以及时间），补上按下后把晚于它的几件依次折叠：一按一松仍是一次按下加一次松开，快捷键仍算快捷键，第二个键仍然生效；已经结束的那次按住的自动重复不算。
+  - 松开也漏掉过、主键还记作按着时，超过 1.5 s 没有自动重复就算新的一次按下（这时系统已经把键记作按下，读不出它松开过）；鼠标键没有自动重复，再次按下总是新的一次。
+  - 回调过、而事件被排在后面的钩子留下时，Raw Input 不会报告；这样的回调 1.5 s 后作废（`SAME_EVENT_MS`），不会替以后漏掉的按下顶账。
+  - 有的程序发送左 Alt 时带着右 Alt 的扩展标记，钩子说是左键，Raw Input 只说是 Alt。钩子按 Raw Input 会用的名字记账，这样的键不会被当成右 Alt。Voltip 自己发送的松开也记账，不算主键松开。
+  - 鼠标主键平时被钩子吞掉。按下漏过钩子、已经到了前台应用的，松开也放行，应用不会以为它一直按着。
+- **判定**（`voltip_hooks::watch::HookWatch`，键盘与鼠标各一个）：主键漏掉一次就会重装，这里管的是其他按键：自上一次钩子回调以来，Raw Input 收到至少 3 次按下，而且第一次距今至少 1 s，就认为钩子已被摘掉，卸下后在同一线程重新安装。键盘、鼠标和其他程序的按下都算：钩子对它们一样会被回调，而在远程桌面里没有一次按下来自设备。钩子的任何一次回调都让计数清零。没有按键就没有判定：很久不按键从不算故障。
+- **再装仍然听不到**：主键每漏掉一次新的按下都立刻重装，不等待。其他按键：另一个程序的钩子排在前面、把输入截下时，重装的钩子同样收不到，判定不会因此每按三下就重装一次：没有回调回应的判定之后，下一次判定要等 1、2、4 …… 最多 60 s（`retry_after`）。以管理员身份运行的窗口在前台时（UIPI），钩子和 Raw Input 都收不到这个窗口的输入，不会产生判定。
 - **唤醒与解锁**：`RegisterSuspendResumeNotification`（`PBT_APMRESUMEAUTOMATIC`、`PBT_APMRESUMESUSPEND`）和 `WTSRegisterSessionNotification(NOTIFY_FOR_THIS_SESSION)`（`WTS_SESSION_UNLOCK`）到达这个窗口时，不论钩子是否还在，一律卸下重装。
-- **复位**：每次重装都清空 `SoloTracker` 的按下状态，经通道发 `SoloEdge::Recovered`；重装失败发 `SoloEdge::Lost(SoloLoss::Hook)`。按着触发键时钩子回来，下一次按下之前不报告任何边沿，所以恢复不会凭空开始或结束录音。
-- **测试**：`watch.rs` 的判定、退避和消息规则在每个主机上跑；真钩子测试（`#[ignore]`，CI 的 `hooks-windows`）用只在测试里有的 `WM_FORCE_UNHOOK` 模拟系统摘除，再用 `SendInput` 按三次，收到 `Recovered` 后单键照常有边沿（`regression_a_hook_windows_removed_silently_is_put_back`，键盘与鼠标各一次）；唤醒与解锁的消息同样让钩子重装（`regression_waking_and_unlocking_put_the_hook_back`）。
+- **复位**：每次重装都经通道发 `SoloEdge::Recovered`；重装失败发 `SoloEdge::Lost(SoloLoss::Hook)`。钩子被摘掉期间 Raw Input 一直看着主键，所以主键的按下状态保留，按着的那一次松开后照常结束，只清空第二键的状态（`SoloTracker::without_second_keys`）。睡眠和锁屏期间没有人看着：唤醒与解锁后清空按下状态（`SoloTracker::resumed`），按着主键时钩子回来，下一次按下之前不报告任何边沿，所以恢复不会凭空开始或结束录音。
+- **测试**：`watch.rs` 的判定、退避和消息规则在每个主机上跑；主键漏掉一次就补上由 `regression_a_press_the_hook_was_not_called_for_starts_the_take_at_once`、`regression_a_release_heard_before_its_press_ends_it`、`regression_a_key_heard_before_the_missed_trigger_still_joins_it`、`regression_a_missed_press_after_a_missed_release_counts`、`regression_a_left_key_sent_with_the_right_ones_flag_is_not_the_trigger`、`regression_a_trigger_button_the_hook_missed_is_let_go_everywhere`、`a_press_the_hook_was_called_for_counts_once`、`voltips_own_key_up_is_no_release_in_raw_input_either` 把回调和 Raw Input 的报告直接交给处理它们的函数，不需要桌面；真钩子测试（`#[ignore]`，与前面几条一起在 CI 的 `hooks-windows` 里跑）用只在测试里有的 `WM_FORCE_UNHOOK` 模拟系统摘除，再用 `SendInput` 按一次主键，立刻有 `Recovered` 和按下、松开，另按三次别的键，也收到 `Recovered`（`regression_a_hook_windows_removed_silently_is_put_back`，键盘与鼠标各一次）；唤醒与解锁的消息同样让钩子重装（`regression_waking_and_unlocking_put_the_hook_back`）。
 
 ### 29.2 macOS 与 X11
 
@@ -3343,7 +3350,7 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 
 ### 29.4 漏掉的松开（`apps/desktop/src-tauri/src/held.rs`）
 
-按住式录音靠松开边沿结束，这个边沿可能丢：钩子在按住期间被摘掉、按住时钩子刚好重装、窗口系统把松开留给了别的程序。
+按住式录音靠松开边沿结束，这个边沿可能丢：按住时电脑刚好睡眠或锁屏、UAC 提示或管理员权限的窗口在前台、窗口系统把松开留给了别的程序。Windows 的钩子在按住期间被摘掉时，松开由 Raw Input 补上（§29.1）。
 
 - 壳记下转发过的每个按下（全局快捷键的按下、单键钩子的按下边沿），归到它开始的那次录音：按下后 2 s（`START_GRACE_MS`）内开始的第一个同用途录音（`DictationStatus.session`）。核心开始录音前读到的状态还是空闲，所以按下要等它；这次录音结束、换成了另一次录音、2 s 内没有开始录音，或转发了松开，就忘掉这个按下（`regression_a_press_read_before_its_take_started_still_ends_that_take`：满载 200 次里有 1 次，按下在核心开始录音前被一次读数清掉，漏掉的松开没有补上）。
 - 这次录音是 `hold` 或 `hold_or_toggle`、正在录音且没有锁定（`Listening { locked: false }`），或已在处理中时，每 250 ms（`POLL_EVERY`）读一次这个键的物理状态；连续两次读到已松开，就补发松开边沿（时间取第一次读到松开的时刻）并记一条 warn。`toggle`、锁定的录音、另一种用途的录音不读。

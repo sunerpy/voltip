@@ -879,8 +879,8 @@ fn solo_sink(bridge: Bridge, registry: Weak<HotkeyRegistry>, key: SoloKey, combo
                 registry.held_released(held::Source::Solo);
                 chorded_command()
             }
-            // The hook's health is the status's alone; a take held across the gap ends when the
-            // key reads as up (crate::held).
+            // The hook's health is the status's alone; a take held across the gap ends with the
+            // release that Raw Input reported on Windows, or when the key reads as up (crate::held).
             SoloEdge::Recovered | SoloEdge::Lost(_) => return,
         };
         if let Err(e) = bridge.dispatch(command) {

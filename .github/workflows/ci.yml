@@ -921,9 +921,10 @@ jobs:
       - name: Build the hook tests
         run: cargo test -p voltip-hooks --lib --no-run
 
-      - name: Real hooks (cargo test -p voltip-hooks -- --ignored)
+      # The other tests of windows.rs as well: no other job builds them.
+      - name: Real hooks (cargo test -p voltip-hooks -- --include-ignored)
         timeout-minutes: 5
-        run: cargo test -p voltip-hooks --lib -- --ignored --test-threads=1 --nocapture
+        run: cargo test -p voltip-hooks --lib -- --include-ignored --test-threads=1 --nocapture
 
       # The whole clipboard across a paste on this desktop's clipboard (docs/dictation.md §14.3):
       # text, HTML, a bitmap and a file list come back byte for byte, and the dictation carries the

@@ -23,8 +23,11 @@
 //! too slow (`LowLevelHooksTimeout`) without telling its owner. The thread therefore also owns a
 //! hidden tool window that receives Raw Input (`RIDEV_INPUTSINK`, so in the background too) of
 //! the mice and, for a modifier trigger, the keyboards, and the power and session notifications.
-//! Presses Raw Input reports that the matching hook never called back for ([`HookWatch`], one per
-//! hook) put both hooks back, and so do waking from sleep and unlocking the session. Raw Input of
+//! The trigger's own press or release that no hook callback saw ([`Called`]) counts as soon as Raw
+//! Input reports it, and the press puts both hooks back: whoever presses the key once is heard, whether
+//! Windows removed the hook or another program's hook did not pass the key on. Other presses that the
+//! matching hook never called back for ([`HookWatch`], one per hook) put the hooks back after a while,
+//! and so do waking from sleep and unlocking the session. Raw Input of
 //! a device class has one target window per process, and the last registration wins: this one
 //! replaces tao's, whose `DeviceEvent`s Voltip never uses, and nothing registers it again unless
 //! the app calls `set_device_event_filter`, which `make lint` keeps out of the tree.
@@ -35,7 +38,7 @@
 //! The hook procedures are plain functions, so the state they need lives in one static: one hook
 //! at a time: a caller stops the running [`Backend`] before it starts the next.
 //! The procedures only lock it, feed the tracker and send on a channel: the system removes a
-//! low-level hook whose procedure is slow.
+//! low-level hook whose procedure is slow. For the same reason their thread goes before the others.
 
 #![allow(unsafe_code)]
 
@@ -55,24 +58,25 @@ use windows_sys::Win32::Foundation::{ERROR_CLASS_ALREADY_EXISTS, GetLastError, H
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Power::{HPOWERNOTIFY, RegisterSuspendResumeNotification, UnregisterSuspendResumeNotification};
 use windows_sys::Win32::System::RemoteDesktop::{NOTIFY_FOR_THIS_SESSION, WTSRegisterSessionNotification, WTSUnRegisterSessionNotification};
-use windows_sys::Win32::System::Threading::GetCurrentThreadId;
+use windows_sys::Win32::System::Threading::{GetCurrentThread, GetCurrentThreadId, SetThreadPriority, THREAD_PRIORITY_TIME_CRITICAL};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, GetKeyboardLayout, GetKeyboardLayoutList, HKL, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VkKeyScanExW,
+    GetAsyncKeyState, GetKeyboardLayout, GetKeyboardLayoutList, HKL, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VK_CONTROL,
+    VK_LCONTROL, VK_LMENU, VK_LSHIFT, VK_MENU, VK_RCONTROL, VK_RMENU, VK_RSHIFT, VK_SHIFT, VkKeyScanExW,
 };
 use windows_sys::Win32::UI::Input::{
-    GetRawInputData, HRAWINPUT, RAWINPUT, RAWINPUTDEVICE, RAWINPUTHEADER, RID_INPUT, RIDEV_INPUTSINK, RIDEV_REMOVE, RIM_TYPEKEYBOARD, RIM_TYPEMOUSE,
-    RegisterRawInputDevices,
+    GetRawInputData, HRAWINPUT, RAWINPUT, RAWINPUTDEVICE, RAWINPUTHEADER, RAWKEYBOARD, RID_INPUT, RIDEV_INPUTSINK, RIDEV_REMOVE, RIM_TYPEKEYBOARD,
+    RIM_TYPEMOUSE, RegisterRawInputDevices,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, CreateWindowExW, DEVICE_NOTIFY_WINDOW_HANDLE, DefWindowProcW, DestroyWindow, DispatchMessageW, GetForegroundWindow, GetMessageW,
-    GetWindowThreadProcessId, HC_ACTION, HHOOK, KBDLLHOOKSTRUCT, LLKHF_INJECTED, LLMHF_INJECTED, MSG, MSLLHOOKSTRUCT, PostThreadMessageW, RI_KEY_BREAK,
-    RI_MOUSE_BUTTON_4_DOWN, RI_MOUSE_BUTTON_4_UP, RI_MOUSE_BUTTON_5_DOWN, RI_MOUSE_BUTTON_5_UP, RI_MOUSE_LEFT_BUTTON_DOWN, RI_MOUSE_MIDDLE_BUTTON_DOWN,
-    RI_MOUSE_MIDDLE_BUTTON_UP, RI_MOUSE_RIGHT_BUTTON_DOWN, RegisterClassW, SetWindowsHookExW, UnhookWindowsHookEx, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_INPUT,
-    WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_QUIT, WM_RBUTTONDOWN, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_XBUTTONDOWN, WM_XBUTTONUP,
-    WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP, XBUTTON1, XBUTTON2,
+    CallNextHookEx, CreateWindowExW, DEVICE_NOTIFY_WINDOW_HANDLE, DefWindowProcW, DestroyWindow, DispatchMessageW, GetForegroundWindow, GetMessageTime,
+    GetMessageW, GetWindowThreadProcessId, HC_ACTION, HHOOK, KBDLLHOOKSTRUCT, LLKHF_EXTENDED, LLKHF_INJECTED, LLMHF_INJECTED, MSG, MSLLHOOKSTRUCT,
+    PostThreadMessageW, RI_KEY_BREAK, RI_KEY_E0, RI_MOUSE_BUTTON_4_DOWN, RI_MOUSE_BUTTON_4_UP, RI_MOUSE_BUTTON_5_DOWN, RI_MOUSE_BUTTON_5_UP,
+    RI_MOUSE_LEFT_BUTTON_DOWN, RI_MOUSE_MIDDLE_BUTTON_DOWN, RI_MOUSE_MIDDLE_BUTTON_UP, RI_MOUSE_RIGHT_BUTTON_DOWN, RegisterClassW, SetWindowsHookExW,
+    UnhookWindowsHookEx, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_INPUT, WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_QUIT, WM_RBUTTONDOWN,
+    WM_SYSKEYDOWN, WM_SYSKEYUP, WM_XBUTTONDOWN, WM_XBUTTONUP, WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP, XBUTTON1, XBUTTON2,
 };
 
-use crate::watch::{self, HookWatch, Recovery, recovery_for_message};
+use crate::watch::{self, Called, HookWatch, Recovery, recovery_for_message};
 
 // The constants the host-independent rules in `watch.rs` spell out themselves.
 const _: () = assert!(watch::WM_POWERBROADCAST == windows_sys::Win32::UI::WindowsAndMessaging::WM_POWERBROADCAST);
@@ -208,6 +212,36 @@ impl Listener {
         }
     }
 
+    /// Whether the trigger is down, as far as the input says.
+    fn held(&self) -> bool {
+        matches!(self, Self::Trigger { tracker, .. } if tracker.held())
+    }
+
+    /// What the key `code` going down or up is to the trigger, if anything.
+    fn key_input(&self, code: u32, down: bool) -> Option<SoloInput> {
+        let Self::Trigger { vk, combos, .. } = self else { return None };
+        let combo = combos.iter().copied().find(|combo| u32::from(windows_combo_vk(*combo)) == code);
+        match (Some(code) == *vk, combo, down) {
+            (true, _, true) => Some(SoloInput::TriggerDown),
+            (true, _, false) => Some(SoloInput::TriggerUp),
+            (false, Some(combo), true) => Some(SoloInput::ComboDown(combo)),
+            (false, Some(combo), false) => Some(SoloInput::ComboUp(combo)),
+            (false, None, true) => Some(SoloInput::OtherDown),
+            (false, None, false) => None,
+        }
+    }
+
+    /// As [`Listener::key_input`], for a mouse button.
+    fn button_input(&self, which: Option<WindowsButton>, down: bool) -> Option<SoloInput> {
+        let Self::Trigger { button, .. } = self else { return None };
+        match (which.is_some() && which == *button, down) {
+            (true, true) => Some(SoloInput::TriggerDown),
+            (true, false) => Some(SoloInput::TriggerUp),
+            (false, true) => Some(SoloInput::OtherDown),
+            (false, false) => None,
+        }
+    }
+
     /// A key went down or up.
     fn key(&mut self, code: u32, down: bool, origin: SoloOrigin) -> Verdict {
         if down && matches!(self, Self::Trigger { vk, .. } if *vk == Some(code)) {
@@ -215,17 +249,10 @@ impl Listener {
         } else if down {
             self.before_another_key(origin);
         }
+        let input = self.key_input(code, down);
         match self {
-            Self::Trigger { vk, combos, tracker, tx, .. } => {
-                let combo = combos.iter().copied().find(|combo| u32::from(windows_combo_vk(*combo)) == code);
-                let input = match (Some(code) == *vk, combo, down) {
-                    (true, _, true) => SoloInput::TriggerDown,
-                    (true, _, false) => SoloInput::TriggerUp,
-                    (false, Some(combo), true) => SoloInput::ComboDown(combo),
-                    (false, Some(combo), false) => SoloInput::ComboUp(combo),
-                    (false, None, true) => SoloInput::OtherDown,
-                    (false, None, false) => return Verdict::default(),
-                };
+            Self::Trigger { vk, tracker, tx, .. } => {
+                let Some(input) = input else { return Verdict::default() };
                 let trigger = Some(code) == *vk;
                 if !tracker.hears(origin) {
                     // Another program let go of the trigger the finger is on.
@@ -276,6 +303,41 @@ impl Listener {
         }
     }
 
+    /// Fold what went past the hook, and then what the hook heard after it.
+    fn missed(&mut self, Missed { down, origin, after }: Missed) -> Verdict {
+        // Let go of in between, though nobody said so. Windows cannot tell: it already says down of
+        // the new press.
+        if down
+            && self.is_a_new_press()
+            && let Self::Trigger { tracker, .. } = self
+        {
+            *tracker = tracker.resumed(false);
+        }
+        let mut verdict = self.trigger_moved(down, origin);
+        for (origin, input) in after {
+            let next = match self {
+                _ if input == SoloInput::TriggerUp => self.trigger_moved(false, origin),
+                Self::Trigger { tracker, tx, vk, .. } => Self::fold(tracker, tx, vk.is_some(), origin, input),
+                Self::Recorder { .. } => Verdict::default(),
+            };
+            verdict.mask |= next.mask;
+        }
+        verdict
+    }
+
+    fn trigger_moved(&mut self, down: bool, origin: SoloOrigin) -> Verdict {
+        match *self {
+            Self::Trigger { vk: Some(vk), .. } => self.key(vk, down, origin),
+            Self::Trigger { button: button @ Some(_), .. } => self.button(button, down, origin),
+            Self::Trigger { .. } | Self::Recorder { .. } => Verdict::default(),
+        }
+    }
+
+    /// Whether the trigger going down now is a press, not the auto-repeat of one. A button has none.
+    fn is_a_new_press(&self) -> bool {
+        matches!(self, Self::Trigger { key, tracker, pressed_at, .. } if !tracker.held() || key.is_mouse() || !repeats_since(*pressed_at))
+    }
+
     fn recorded(tx: &Sender<CapturedKeys>, recorded: voltip_platform::key_recorder::Recorded) -> Verdict {
         if let Some(captured) = recorded.captured {
             let _ = tx.send(captured);
@@ -292,9 +354,80 @@ struct HookState {
     /// Raw Input against the keyboard hook and against the mouse hook.
     keys: HookWatch,
     mouse: HookWatch,
+    /// Raw Input against the trigger's hook, event by event.
+    called: Called,
+    /// The hook kept the trigger button's last press from the application in front.
+    kept: bool,
+}
+
+/// What a Raw Input report asks for.
+#[derive(Debug, Default)]
+struct RawStep {
+    /// The hooks have to be put back.
+    recovery: Option<Recovery>,
+    /// The trigger went down or up, and the hook was not called for it.
+    missed: Option<Missed>,
+}
+
+/// A press or release of the trigger that went past the hook.
+#[derive(Debug)]
+struct Missed {
+    down: bool,
+    origin: SoloOrigin,
+    /// What the hook has heard of later events by now.
+    after: Vec<(SoloOrigin, SoloInput)>,
 }
 
 impl HookState {
+    fn new(listener: Listener, synthetic: bool) -> Self {
+        Self { listener, synthetic, keys: HookWatch::new(), mouse: HookWatch::new(), called: Called::default(), kept: false }
+    }
+
+    /// The keyboard hook was called for the key `code` at `time`.
+    fn on_key(&mut self, code: u32, down: bool, origin: SoloOrigin, time: u32) -> Verdict {
+        let (input, before) = (self.listener.key_input(code, down), self.listener.held());
+        let verdict = self.listener.key(code, down, origin);
+        if let Some(input) = input {
+            self.called.on_hook(time, origin, input, before, self.listener.held());
+        }
+        verdict
+    }
+
+    /// The mouse hook was called for a button at `time`.
+    fn on_button(&mut self, which: Option<WindowsButton>, down: bool, origin: SoloOrigin, time: u32) -> Verdict {
+        let (input, before) = (self.listener.button_input(which, down), self.listener.held());
+        let mut verdict = self.listener.button(which, down, origin);
+        let Some(input) = input else { return verdict };
+        // The application that saw the trigger button go down sees it go up.
+        match input {
+            SoloInput::TriggerDown => self.kept = true,
+            SoloInput::TriggerUp => {
+                verdict.swallow = std::mem::take(&mut self.kept);
+                if !verdict.swallow {
+                    self.called.awaits_report(false, time);
+                }
+            }
+            _ => {}
+        }
+        self.called.on_hook(time, origin, input, before, self.listener.held());
+        verdict
+    }
+
+    /// Fold what Raw Input says of an event at `time`.
+    fn on_raw(&mut self, event: RawEvent, time: u32) -> RawStep {
+        let watch = if event.mouse { &mut self.mouse } else { &mut self.keys };
+        let removed = if event.press { watch.on_raw(Instant::now()) } else { None };
+        let Some((down, after)) = event.trigger.and_then(|down| Some((down, self.called.on_raw(down, time)?))).filter(|_| !event.own) else {
+            return RawStep { recovery: removed, missed: None };
+        };
+        if down {
+            self.kept = false;
+        }
+        // At once: what joins the trigger is the hook's again.
+        let put_back = down && self.listener.is_a_new_press();
+        RawStep { recovery: put_back.then_some(Recovery::Removed).or(removed), missed: Some(Missed { down, origin: self.origin(event.injected), after }) }
+    }
+
     /// Who sent an event that Windows flags as `injected` or not.
     fn origin(&self, injected: bool) -> SoloOrigin {
         if injected && !self.synthetic { SoloOrigin::Injected } else { SoloOrigin::Device }
@@ -309,8 +442,7 @@ static STATE: Mutex<Option<HookState>> = Mutex::new(None);
 static LET_GO: AtomicBool = AtomicBool::new(false);
 
 /// The mouse trigger of the running hook ([`button_id`], 0 = none) and whether it is down: the
-/// mouse hook, which swallows it, records its edges; Raw Input, a release that gets past a hook
-/// the system removed.
+/// mouse hook, which swallows it, records its edges, and Raw Input those that get past the hook.
 static BUTTON: AtomicU8 = AtomicU8::new(0);
 static BUTTON_DOWN: AtomicBool = AtomicBool::new(false);
 /// How many times the hook thread obeyed [`WM_FORCE_UNHOOK`] (the tests wait for it).
@@ -354,9 +486,20 @@ impl Backend {
 /// that failed.
 pub fn start(key: SoloKey, combos: &[SoloCombo], tx: Sender<SoloEdge>, synthetic: bool) -> Result<Backend, String> {
     let combos: Vec<SoloCombo> = combos.iter().copied().filter(|combo| combo.solo_key() != Some(key)).collect();
-    let tracker = SoloTracker::with_combos(key, &combos).resumed(is_down(&HeldKey::Solo(key)).unwrap_or(false));
+    let down = is_down(&HeldKey::Solo(key)).unwrap_or(false);
+    let tracker = SoloTracker::with_combos(key, &combos).resumed(down);
     spawn(
-        Listener::Trigger { key, vk: windows_vk(key).map(u32::from), button: windows_button(key), combos, tracker, tx, reads: is_down, pressed_at: None },
+        Listener::Trigger {
+            key,
+            vk: windows_vk(key).map(u32::from),
+            button: windows_button(key),
+            combos,
+            tracker,
+            tx,
+            reads: is_down,
+            // Its auto-repeat is no press.
+            pressed_at: down.then(Instant::now),
+        },
         synthetic,
     )
 }
@@ -385,7 +528,14 @@ fn run(listener: Listener, synthetic: bool, ready: &mpsc::SyncSender<Result<(u32
     let trigger = listener.trigger();
     let key = trigger.map_or("recorder", SoloKey::as_str);
     let keyboard = listener.needs_keyboard();
-    *state() = Some(HookState { listener, synthetic, keys: HookWatch::new(), mouse: HookWatch::new() });
+    // Every key and click on the computer waits for this thread, and Windows removes a hook that lets
+    // them wait. It must not queue behind a busy program, which it does below the normal priority: Task
+    // Scheduler starts programs there.
+    // SAFETY: the calling thread's own handle, and a priority the call accepts.
+    if unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL) } == 0 {
+        tracing::warn!(key = %key, error = %std::io::Error::last_os_error(), "the lone-key hook's thread keeps its priority");
+    }
+    *state() = Some(HookState::new(listener, synthetic));
     LET_GO.store(false, Ordering::SeqCst);
     BUTTON_DOWN.store(false, Ordering::SeqCst);
     BUTTON.store(button_id(trigger.and_then(windows_button)), Ordering::SeqCst);
@@ -461,10 +611,9 @@ fn unhook(hook: HHOOK) {
     }
 }
 
-/// Put the hooks back (docs/dictation.md §29) and report it: a trigger held across the gap is let
-/// go without an edge ([`SoloTracker::resumed`]). When Windows refuses, [`SoloEdge::Lost`] says so;
-/// the watch keeps counting and the next verdict, wake or unlock tries again.
-fn recover(recovery: Recovery) {
+/// Put the hooks back (docs/dictation.md §29) and report it. When Windows refuses, [`SoloEdge::Lost`]
+/// says so; the watch keeps counting and the next verdict, wake or unlock tries again.
+fn put_back(recovery: Recovery) {
     let Some((Some(key), keyboard)) = state().as_ref().map(|hook| (hook.listener.trigger(), hook.listener.needs_keyboard())) else { return };
     uninstall();
     let installed = install(keyboard);
@@ -474,10 +623,18 @@ fn recover(recovery: Recovery) {
     let Some(hook) = guard.as_mut() else { return };
     hook.keys.on_reinstall();
     hook.mouse.on_reinstall();
-    let Listener::Trigger { tracker, tx, .. } = &mut hook.listener else { return };
+    let Listener::Trigger { tracker, tx, pressed_at, .. } = &mut hook.listener else { return };
     match installed {
         Ok(()) => {
-            *tracker = tracker.resumed(down);
+            // Raw Input went on reporting the trigger while there was no hook, so what it said holds.
+            // Asleep or locked nobody did: a trigger held across that is let go without an edge
+            // ([`SoloTracker::resumed`]).
+            if recovery == Recovery::Removed {
+                *tracker = tracker.without_second_keys();
+            } else {
+                *tracker = tracker.resumed(down);
+                *pressed_at = down.then(Instant::now);
+            }
             tracing::warn!(key = %key, why = recovery.as_str(), held = down, "lone-key hooks put back");
             let _ = tx.send(SoloEdge::Recovered);
         }
@@ -515,6 +672,12 @@ unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARA
                 WM_KEYUP | WM_SYSKEYUP => Some(false),
                 _ => None,
             };
+            // Raw Input names some keys that a program sends differently: it has to be the trigger there.
+            if let Some(down) = down
+                && matches!(&hook.listener, Listener::Trigger { vk: Some(vk), .. } if *vk == u32::from(reported_vk(info)))
+            {
+                hook.called.awaits_report(down, info.time);
+            }
             if info.dwExtraInfo == OWN_MARKER {
                 if down == Some(false) {
                     hook.listener.own_key_up(info.vkCode);
@@ -524,7 +687,7 @@ unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARA
                 && info.vkCode != u32::from(WINDOWS_MASK_VK)
                 && !windows_altgr_ctrl(info.vkCode, info.scanCode)
             {
-                verdict = hook.listener.key(info.vkCode, down, hook.origin(info.flags & LLKHF_INJECTED != 0));
+                verdict = hook.on_key(info.vkCode, down, hook.origin(info.flags & LLKHF_INJECTED != 0), info.time);
             }
         }
         if verdict.mask {
@@ -561,7 +724,7 @@ unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) 
                     _ => None,
                 };
                 // A modifier's press never comes from here, so there is no mask key to tap.
-                if event.is_some_and(|(button, down)| hook.listener.button(button, down, origin).swallow) {
+                if event.is_some_and(|(button, down)| hook.on_button(button, down, origin, info.time).swallow) {
                     return 1;
                 }
             }
@@ -678,27 +841,74 @@ const fn button_id(button: Option<WindowsButton>) -> u8 {
     }
 }
 
-/// One Raw Input report of a key or button going down, whoever sent it.
-struct RawPress {
-    /// A mouse button, not a key: the mouse hook's watch counts it.
-    mouse: bool,
-}
-
-/// Read the report behind `WM_INPUT`; `None` when it is no press. A trigger button's release that
-/// got past the hooks clears [`BUTTON_DOWN`] on the way.
-fn raw_press(handle: HRAWINPUT) -> Option<RawPress> {
+/// The report behind a `WM_INPUT`; `None` when there is none.
+fn read_raw(handle: HRAWINPUT) -> Option<RAWINPUT> {
     let mut input = RAWINPUT::default();
     let mut size = std::mem::size_of::<RAWINPUT>() as u32;
     // SAFETY: a writable RAWINPUT-sized buffer and its size; keyboards and mice fit in it.
     let read = unsafe { GetRawInputData(handle, RID_INPUT, (&raw mut input).cast(), &raw mut size, std::mem::size_of::<RAWINPUTHEADER>() as u32) };
-    if read == u32::MAX || read == 0 {
-        return None;
+    (read != u32::MAX && read != 0).then_some(input)
+}
+
+/// One Raw Input report of a key or a button.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct RawEvent {
+    /// A mouse button, not a key: the mouse hook's watch counts it.
+    mouse: bool,
+    /// Something went down, whoever sent it.
+    press: bool,
+    /// The trigger went down or up.
+    trigger: Option<bool>,
+    /// A program sent it: Windows names no device.
+    injected: bool,
+    /// Voltip sent it, which says nothing about the trigger, as in the hook.
+    own: bool,
+}
+
+/// The key of a keyboard's report by the name the hook has for it.
+fn raw_vk(keyboard: &RAWKEYBOARD) -> u16 {
+    with_side(keyboard.VKey, keyboard.MakeCode, u32::from(keyboard.Flags) & RI_KEY_E0 != 0)
+}
+
+/// The name [`raw_vk`] will have for a key that the hook was called for. A program can send the left
+/// Alt key with the flag of the right one: the hook calls it the left one and Raw Input just Alt.
+fn reported_vk(info: &KBDLLHOOKSTRUCT) -> u16 {
+    let vk = match info.vkCode as u16 {
+        VK_LSHIFT | VK_RSHIFT => VK_SHIFT,
+        VK_LCONTROL | VK_RCONTROL => VK_CONTROL,
+        VK_LMENU | VK_RMENU => VK_MENU,
+        vk => vk,
+    };
+    with_side(vk, info.scanCode as u16, info.flags & LLKHF_EXTENDED != 0)
+}
+
+/// Raw Input leaves the side of Shift, Ctrl and Alt to the scan code and the flag of the extended keys.
+const fn with_side(vk: u16, scan: u16, extended: bool) -> u16 {
+    match vk {
+        VK_SHIFT if scan == RIGHT_SHIFT_SCAN => VK_RSHIFT,
+        VK_SHIFT => VK_LSHIFT,
+        VK_CONTROL if extended => VK_RCONTROL,
+        VK_CONTROL => VK_LCONTROL,
+        VK_MENU if extended => VK_RMENU,
+        VK_MENU => VK_LMENU,
+        vk => vk,
     }
+}
+
+/// The scan code of the right Shift key.
+const RIGHT_SHIFT_SCAN: u16 = 0x36;
+
+/// What `input` says about the keys, for a trigger that is the key `vk` or the button of [`BUTTON`];
+/// `None` when nothing went down or up.
+fn raw_event(input: &RAWINPUT, vk: Option<u32>) -> Option<RawEvent> {
+    let injected = input.header.hDevice.is_null();
     match input.header.dwType {
         RIM_TYPEKEYBOARD => {
             // SAFETY: the header says this report is a keyboard's.
             let keyboard = unsafe { input.data.keyboard };
-            (u32::from(keyboard.Flags) & RI_KEY_BREAK == 0).then_some(RawPress { mouse: false })
+            let press = u32::from(keyboard.Flags) & RI_KEY_BREAK == 0;
+            let trigger = vk == Some(u32::from(raw_vk(&keyboard)));
+            Some(RawEvent { mouse: false, press, trigger: trigger.then_some(press), injected, own: keyboard.ExtraInformation == OWN_INPUT })
         }
         RIM_TYPEMOUSE => {
             // SAFETY: the header says this report is a mouse's.
@@ -709,33 +919,50 @@ fn raw_press(handle: HRAWINPUT) -> Option<RawPress> {
                 3 => (RI_MOUSE_BUTTON_5_DOWN, RI_MOUSE_BUTTON_5_UP),
                 _ => (0, 0),
             };
-            // Seen here, the trigger button got past the hooks: there are none.
-            if flags & down_flag != 0 {
-                BUTTON_DOWN.store(true, Ordering::SeqCst);
-            } else if flags & up_flag != 0 {
-                BUTTON_DOWN.store(false, Ordering::SeqCst);
-            }
+            let trigger = match (flags & down_flag != 0, flags & up_flag != 0) {
+                (true, _) => Some(true),
+                (false, true) => Some(false),
+                (false, false) => None,
+            };
             let any_down =
                 RI_MOUSE_LEFT_BUTTON_DOWN | RI_MOUSE_RIGHT_BUTTON_DOWN | RI_MOUSE_MIDDLE_BUTTON_DOWN | RI_MOUSE_BUTTON_4_DOWN | RI_MOUSE_BUTTON_5_DOWN;
-            (flags & any_down != 0).then_some(RawPress { mouse: true })
+            let press = flags & any_down != 0;
+            (press || trigger.is_some()).then_some(RawEvent { mouse: true, press, trigger, injected, own: false })
         }
         _ => None,
     }
 }
 
-unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-    let recovery = if message == WM_INPUT {
-        raw_press(lparam as HRAWINPUT).and_then(|press| {
-            let mut guard = state();
-            let hook = guard.as_mut()?;
-            let watch = if press.mouse { &mut hook.mouse } else { &mut hook.keys };
-            watch.on_raw(Instant::now())
-        })
-    } else {
-        recovery_for_message(message, wparam)
+/// Fold one Raw Input report, whose message is stamped `time` (`GetMessageTime`): put the hooks back
+/// if they are gone, and do for the trigger what they would have done.
+fn raw_input(input: &RAWINPUT, time: u32) {
+    let step = {
+        let mut guard = state();
+        let Some(hook) = guard.as_mut() else { return };
+        let vk = if let Listener::Trigger { vk, .. } = &hook.listener { *vk } else { None };
+        raw_event(input, vk).map(|event| hook.on_raw(event, time))
     };
+    let Some(RawStep { recovery, missed }) = step else { return };
     if let Some(recovery) = recovery {
-        recover(recovery);
+        put_back(recovery);
+    }
+    if let Some(missed) = missed {
+        let verdict = state().as_mut().map(|hook| hook.listener.missed(missed));
+        // The key itself is through already; the mask key still keeps its release from being a lone one.
+        if verdict.is_some_and(|verdict| verdict.mask) {
+            send_mask_key();
+        }
+    }
+}
+
+unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    if message == WM_INPUT {
+        if let Some(input) = read_raw(lparam as HRAWINPUT) {
+            // SAFETY: no arguments; the time of the message this thread is handling.
+            raw_input(&input, unsafe { GetMessageTime() } as u32);
+        }
+    } else if let Some(recovery) = recovery_for_message(message, wparam) {
+        put_back(recovery);
     }
     // SAFETY: every message also takes the default path (WM_INPUT's clean-up included).
     unsafe { DefWindowProcW(hwnd, message, wparam, lparam) }
@@ -789,13 +1016,16 @@ pub fn is_down(key: &HeldKey) -> Option<bool> {
     Some(unsafe { GetAsyncKeyState(i32::from(vk)) } as u16 & 0x8000 != 0)
 }
 
-/// Real hook tests (`#[ignore]`d: they need an interactive desktop session, where SendInput
-/// reaches the low-level hooks). CI runs them in the `hooks-windows` job; by hand:
-/// `cargo test -p voltip-hooks --lib -- --ignored --test-threads=1 --nocapture`.
+/// The `real_…` and the other `#[ignore]`d tests set real hooks: they need an interactive desktop
+/// session, where SendInput reaches them. The rest hand the procedures their events and run anywhere.
+/// CI runs all of them in the `hooks-windows` job; by hand:
+/// `cargo test -p voltip-hooks --lib -- --include-ignored --test-threads=1 --nocapture`.
 #[cfg(test)]
 #[allow(clippy::expect_used)]
 mod tests {
 
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{GetThreadPriority, OpenThread, THREAD_QUERY_LIMITED_INFORMATION};
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
         INPUT_MOUSE, KEYEVENTF_EXTENDEDKEY, KLF_NOTELLSHELL, LoadKeyboardLayoutW, MOUSEEVENTF_XDOWN, MOUSEEVENTF_XUP, MOUSEINPUT, UnloadKeyboardLayout,
     };
@@ -839,10 +1069,15 @@ mod tests {
         assert_eq!(sent as usize, inputs.len(), "SendInput needs an unlocked interactive desktop");
     }
 
-    /// The same key event as Voltip sends it for its own paste and copy.
-    fn own(vk: u16, up: bool) -> INPUT {
-        let mut input = key(vk, up);
-        input.Anonymous.ki.dwExtraInfo = OWN_MARKER;
+    /// Right Ctrl as a keyboard sends it, marked `extra`: Raw Input tells the two Ctrl keys apart by
+    /// the extended flag.
+    fn right_ctrl(up: bool, extra: usize) -> INPUT {
+        let mut input = key(RIGHT_CTRL, up);
+        // SAFETY: `key` built a keyboard event.
+        let ki = unsafe { &mut input.Anonymous.ki };
+        ki.wScan = 0x1D;
+        ki.dwFlags |= KEYEVENTF_EXTENDEDKEY;
+        ki.dwExtraInfo = extra;
         input
     }
 
@@ -919,10 +1154,332 @@ mod tests {
     /// Hand the keyboard hook's procedure one event the way Windows does; whether it kept it. No
     /// desktop takes part, so these tests run anywhere.
     fn hooked(vk: u16, down: bool, flags: u32, extra: usize) -> bool {
-        let info = KBDLLHOOKSTRUCT { vkCode: u32::from(vk), scanCode: 0, flags, time: 0, dwExtraInfo: extra };
+        hooked_at(vk, down, flags, extra, 0)
+    }
+
+    /// As [`hooked`], for an event of the time `time`.
+    fn hooked_at(vk: u16, down: bool, flags: u32, extra: usize, time: u32) -> bool {
+        let (scan, extended) = match vk {
+            RIGHT_ALT => (0x38, LLKHF_EXTENDED),
+            RIGHT_CTRL => (0x1D, LLKHF_EXTENDED),
+            _ => (0, 0),
+        };
+        let info = KBDLLHOOKSTRUCT { vkCode: u32::from(vk), scanCode: scan, flags: flags | extended, time, dwExtraInfo: extra };
         let message = if down { WM_SYSKEYDOWN } else { WM_KEYUP };
         // SAFETY: the arguments of a low-level keyboard hook, the event alive for the call.
         unsafe { keyboard_proc(HC_ACTION as i32, message as WPARAM, &raw const info as LPARAM) == 1 }
+    }
+
+    /// As [`hooked_at`], for the back button and the mouse hook's procedure.
+    fn back_hooked(down: bool, time: u32) -> bool {
+        let info = MSLLHOOKSTRUCT { mouseData: u32::from(XBUTTON1) << 16, time, ..MSLLHOOKSTRUCT::default() };
+        let message = if down { WM_XBUTTONDOWN } else { WM_XBUTTONUP };
+        // SAFETY: the arguments of a low-level mouse hook, the event alive for the call.
+        unsafe { mouse_proc(HC_ACTION as i32, message as WPARAM, &raw const info as LPARAM) == 1 }
+    }
+
+    /// What Raw Input reports about the back button.
+    fn back_reported(down: bool, time: u32) {
+        let mut input = RAWINPUT::default();
+        input.header.dwType = RIM_TYPEMOUSE;
+        input.header.hDevice = std::ptr::without_provenance_mut(1);
+        input.data.mouse.Anonymous.Anonymous.usButtonFlags = if down { RI_MOUSE_BUTTON_4_DOWN } else { RI_MOUSE_BUTTON_4_UP } as u16;
+        raw_input(&input, time);
+    }
+
+    /// Hand the hook thread what Raw Input reports about one key, `time` milliseconds after the
+    /// computer started: a program's key (`hDevice` 0, as over a remote desktop) or a keyboard's.
+    fn reported(keyboard: RAWKEYBOARD, by_device: bool, time: u32) {
+        let mut input = RAWINPUT::default();
+        input.header.dwType = RIM_TYPEKEYBOARD;
+        input.header.hDevice = if by_device { std::ptr::without_provenance_mut(1) } else { null_mut() };
+        input.data.keyboard = keyboard;
+        raw_input(&input, time);
+    }
+
+    /// Right Alt as Raw Input names it: the key without its side, which the flag tells.
+    fn raw_right_alt(down: bool) -> RAWKEYBOARD {
+        let flags = RI_KEY_E0 | if down { 0 } else { RI_KEY_BREAK };
+        RAWKEYBOARD { MakeCode: 0x38, Flags: flags as u16, VKey: 0x12, ..RAWKEYBOARD::default() }
+    }
+
+    /// Right Alt's report. By then Windows says of the key what the report says, unlike in the hook.
+    fn right_alt_reported(down: bool, by_device: bool, time: u32) {
+        FINGER.store(down, Ordering::SeqCst);
+        reported(raw_right_alt(down), by_device, time);
+    }
+
+    /// The trigger went down so long ago that a held key would have repeated since.
+    fn long_ago() {
+        if let Some(HookState { listener: Listener::Trigger { pressed_at, .. }, .. }) = state().as_mut() {
+            *pressed_at = Instant::now().checked_sub(AUTO_REPEAT_WITHIN);
+        }
+    }
+
+    /// What the trigger did, without the reports about the hook itself.
+    fn presses(rx: &mpsc::Receiver<SoloEdge>) -> Vec<SoloEdge> {
+        rx.try_iter().filter(|edge| !matches!(edge, SoloEdge::Recovered | SoloEdge::Lost(_))).collect()
+    }
+
+    /// Takes the hooks a test put back off its thread again, which has no message loop.
+    struct NoHooks;
+
+    impl Drop for NoHooks {
+        fn drop(&mut self) {
+            uninstall();
+            *state() = None;
+        }
+    }
+
+    /// docs/dictation.md §29.1: Windows stopped calling the hook, and nobody says so (2026-12-24:
+    /// three times within eight seconds on a remote desktop). Raw Input reported each press of
+    /// Right Alt, and nothing happened: the first three only counted towards putting the hook back.
+    #[test]
+    fn regression_a_press_the_hook_was_not_called_for_starts_the_take_at_once() {
+        let _serial = serial();
+        for by_device in [false, true] {
+            let _hooks = NoHooks;
+            let rx = listening(SoloKey::RightAlt, &[SoloCombo::Space]);
+            right_alt_reported(true, by_device, 1_000);
+            assert_eq!(presses(&rx), [SoloEdge::Press], "by a device: {by_device}");
+            right_alt_reported(true, by_device, 1_500);
+            right_alt_reported(true, by_device, 1_533);
+            assert_eq!(presses(&rx), [], "its auto-repeat");
+            right_alt_reported(false, by_device, 1_600);
+            assert_eq!(presses(&rx), [SoloEdge::Release]);
+            right_alt_reported(true, by_device, 9_000);
+            right_alt_reported(false, by_device, 9_080);
+            assert_eq!(presses(&rx), [SoloEdge::Press, SoloEdge::Release], "and the press that ends it");
+        }
+    }
+
+    /// docs/dictation.md §29.1: nobody saw the key go up either (a UAC prompt took the event), so the
+    /// trigger still counted as held. The press that ends the recording put the hook back, and then
+    /// passed for the auto-repeat of the first one: the recording went on.
+    #[test]
+    fn regression_a_missed_press_after_a_missed_release_counts() {
+        let _serial = serial();
+        for by_device in [false, true] {
+            let _hooks = NoHooks;
+            let rx = listening(SoloKey::RightAlt, &[SoloCombo::Space]);
+            assert!(!hooked(RIGHT_ALT, true, if by_device { 0 } else { LLKHF_INJECTED }, 0));
+            assert_eq!(presses(&rx), [SoloEdge::Press]);
+            long_ago();
+            right_alt_reported(true, by_device, 60_000);
+            right_alt_reported(false, by_device, 60_080);
+            assert_eq!(presses(&rx), [SoloEdge::Press, SoloEdge::Release], "by a device: {by_device}");
+        }
+    }
+
+    /// docs/dictation.md §29.1: while the hook works, Raw Input reports every press a second time.
+    /// It is the same one: nothing starts twice, and the hooks stay. A thread that is behind hears
+    /// the hook's calls first, the release among them, and the reports afterwards.
+    #[test]
+    fn a_press_the_hook_was_called_for_counts_once() {
+        let _serial = serial();
+        let _hooks = NoHooks;
+        let rx = listening(SoloKey::RightAlt, &[SoloCombo::Space]);
+        let mut now = 0;
+        for flags in [0, LLKHF_INJECTED] {
+            for behind in [false, true] {
+                now += 10_000;
+                let keys = [(true, now), (true, now + 500), (true, now + 533), (false, now + 560)];
+                for (down, time) in keys {
+                    assert!(!hooked_at(RIGHT_ALT, down, flags, 0, time));
+                    if !behind {
+                        right_alt_reported(down, flags == 0, time);
+                    }
+                }
+                for (down, time) in keys.into_iter().filter(|_| behind) {
+                    right_alt_reported(down, flags == 0, time);
+                }
+                assert_eq!(rx.try_iter().collect::<Vec<_>>(), [SoloEdge::Press, SoloEdge::Release], "{flags:#x}, behind: {behind}");
+            }
+        }
+    }
+
+    /// docs/dictation.md §29.1: the thread was behind for longer than Windows waits for the hook. The
+    /// press went past it, and the call for the release comes before Raw Input's report of the press:
+    /// the recording started, and the trigger counted as held from then on, so that the next press did
+    /// nothing and the next letter cancelled the recording.
+    #[test]
+    fn regression_a_release_heard_before_its_press_ends_it() {
+        let _serial = serial();
+        for flags in [0, LLKHF_INJECTED] {
+            let _hooks = NoHooks;
+            let rx = listening(SoloKey::RightAlt, &[SoloCombo::Space]);
+            hooked_at(RIGHT_ALT, false, flags, 0, 1_080);
+            right_alt_reported(true, flags == 0, 1_000);
+            right_alt_reported(false, flags == 0, 1_080);
+            assert_eq!(presses(&rx), [SoloEdge::Press, SoloEdge::Release], "{flags:#x}");
+            hooked_at(u16::from(b'C'), true, flags, 0, 1_300);
+            assert_eq!(presses(&rx), [], "a letter afterwards is no shortcut");
+            // Held for longer: the calls for its auto-repeat went past the hook as well.
+            hooked_at(RIGHT_ALT, false, flags, 0, 5_600);
+            for (down, time) in [(true, 5_000), (true, 5_500), (true, 5_533), (false, 5_600)] {
+                right_alt_reported(down, flags == 0, time);
+            }
+            assert_eq!(presses(&rx), [SoloEdge::Press, SoloEdge::Release], "{flags:#x}");
+            // Only the last auto-repeat did.
+            for (down, time) in [(true, 9_000), (false, 9_560)] {
+                hooked_at(RIGHT_ALT, down, flags, 0, time);
+            }
+            for (down, time) in [(true, 9_000), (true, 9_533), (false, 9_560)] {
+                right_alt_reported(down, flags == 0, time);
+            }
+            assert_eq!(presses(&rx), [SoloEdge::Press, SoloEdge::Release], "{flags:#x}");
+        }
+    }
+
+    /// docs/dictation.md §29.1: as above, for the other key of a shortcut and for a second key. The
+    /// hook heard it before Raw Input reported the trigger: the shortcut started a recording, and the
+    /// second key's recording was an ordinary one.
+    #[test]
+    fn regression_a_key_heard_before_the_missed_trigger_still_joins_it() {
+        let _serial = serial();
+        for (vk, joined) in [(u16::from(b'C'), SoloEdge::Chorded), (SPACE, SoloEdge::Joined(SoloCombo::Space))] {
+            let _hooks = NoHooks;
+            let rx = listening(SoloKey::RightAlt, &[SoloCombo::Space]);
+            hooked_at(vk, true, 0, 0, 500);
+            hooked_at(vk, false, 0, 0, 560);
+            hooked_at(vk, true, 0, 0, 1_050);
+            right_alt_reported(true, true, 1_000);
+            assert_eq!(presses(&rx), [SoloEdge::Press, joined]);
+            hooked_at(vk, false, 0, 0, 1_100);
+            hooked_at(RIGHT_ALT, false, 0, 0, 1_150);
+            right_alt_reported(false, true, 1_150);
+            assert_eq!(presses(&rx), if joined == SoloEdge::Chorded { vec![] } else { vec![SoloEdge::Release] });
+            // What was typed before the trigger went down is no part of it.
+            hooked_at(vk, true, 0, 0, 5_000);
+            hooked_at(vk, false, 0, 0, 5_050);
+            right_alt_reported(true, true, 5_200);
+            right_alt_reported(false, true, 5_260);
+            assert_eq!(presses(&rx), [SoloEdge::Press, SoloEdge::Release]);
+        }
+    }
+
+    /// docs/dictation.md §29.1: a program sends the left Alt key with the flag of the right one, as
+    /// many do before they raise a window. The hook calls it the left key and Raw Input the right one:
+    /// no recording starts.
+    #[test]
+    fn regression_a_left_key_sent_with_the_right_ones_flag_is_not_the_trigger() {
+        let _serial = serial();
+        let _hooks = NoHooks;
+        let rx = listening(SoloKey::RightAlt, &[SoloCombo::Space]);
+        for (down, time) in [(true, 1_000), (false, 1_010)] {
+            hooked_at(0xA4, down, LLKHF_INJECTED | LLKHF_EXTENDED, 0, time);
+            right_alt_reported(down, false, time);
+        }
+        assert_eq!(rx.try_iter().collect::<Vec<_>>(), []);
+    }
+
+    /// docs/dictation.md §19: Voltip lets go of the held trigger itself before it copies the
+    /// selection. No report of that is a release, and neither is the key on the other side.
+    #[test]
+    fn voltips_own_key_up_is_no_release_in_raw_input_either() {
+        let _serial = serial();
+        let _hooks = NoHooks;
+        for by_device in [true, false] {
+            let flags = if by_device { 0 } else { LLKHF_INJECTED };
+            let rx = listening(SoloKey::RightAlt, &[SoloCombo::Space]);
+            hooked_at(RIGHT_ALT, true, flags, 0, 1_000);
+            right_alt_reported(true, by_device, 1_000);
+            assert_eq!(presses(&rx), [SoloEdge::Press]);
+            let marked = RAWKEYBOARD { ExtraInformation: OWN_INPUT, ..raw_right_alt(false) };
+            reported(marked, false, 1_200);
+            assert_eq!(presses(&rx), [], "the hook was not called");
+            // With and without the mark: Windows is sure to name it in the hook's event only.
+            for (report, time) in [(marked, 1_300), (raw_right_alt(false), 1_400)] {
+                hooked_at(RIGHT_ALT, false, LLKHF_INJECTED, OWN_MARKER, time);
+                reported(report, false, time);
+                assert_eq!(presses(&rx), [], "the hook was called");
+            }
+            reported(RAWKEYBOARD { Flags: RI_KEY_BREAK as u16, ..raw_right_alt(false) }, by_device, 1_500);
+            assert_eq!(presses(&rx), [], "the left Alt key");
+            hooked_at(RIGHT_ALT, false, flags, 0, 1_600);
+            right_alt_reported(false, by_device, 1_600);
+            assert_eq!(presses(&rx), [SoloEdge::Release]);
+        }
+    }
+
+    /// docs/dictation.md §29.1: the trigger is the back button. A press that went past the hook has
+    /// reached the application in front, so its release has to as well: it saw the button held for
+    /// good. And a release heard before that press left the button held here: the next press did nothing.
+    #[test]
+    fn regression_a_trigger_button_the_hook_missed_is_let_go_everywhere() {
+        let _serial = serial();
+        let _hooks = NoHooks;
+        let rx = listening(SoloKey::MouseBack, &[SoloCombo::Space]);
+        BUTTON.store(button_id(Some(WindowsButton::X1)), Ordering::SeqCst);
+        let _button = NoButton;
+        back_reported(true, 1_000);
+        assert_eq!(presses(&rx), [SoloEdge::Press]);
+        assert!(!back_hooked(false, 1_080), "the application gets the release");
+        back_reported(false, 1_080);
+        assert_eq!(presses(&rx), [SoloEdge::Release]);
+        assert!(back_hooked(true, 2_000) && back_hooked(false, 2_080), "and nothing of a click the hook was called for");
+        assert_eq!(presses(&rx), [SoloEdge::Press, SoloEdge::Release]);
+        for start in [3_000, 4_000] {
+            assert!(!back_hooked(false, start + 80));
+            back_reported(true, start);
+            back_reported(false, start + 80);
+            assert_eq!(presses(&rx), [SoloEdge::Press, SoloEdge::Release], "the release came first");
+            assert_eq!(is_down(&HeldKey::Solo(SoloKey::MouseBack)), Some(false));
+        }
+        // Nobody saw it go up; a button does not repeat, so the next press is a new one.
+        assert!(back_hooked(true, 5_000));
+        back_reported(true, 5_200);
+        back_reported(false, 5_280);
+        assert_eq!(presses(&rx), [SoloEdge::Press, SoloEdge::Press, SoloEdge::Release]);
+    }
+
+    /// Takes the trigger button away again, which [`is_down`] reads.
+    struct NoButton;
+
+    impl Drop for NoButton {
+        fn drop(&mut self) {
+            BUTTON.store(0, Ordering::SeqCst);
+            BUTTON_DOWN.store(false, Ordering::SeqCst);
+        }
+    }
+
+    /// docs/dictation.md §29.1: what Raw Input calls a key names its side for the hook's table.
+    #[test]
+    fn raw_input_keys_have_the_hooks_names() {
+        let named = |vk, scan, flags: u32| raw_vk(&RAWKEYBOARD { MakeCode: scan, Flags: flags as u16, VKey: vk, ..RAWKEYBOARD::default() });
+        for (vk, scan, flags, name) in [
+            (0x12, 0x38, RI_KEY_E0, 0xA5),
+            (0x12, 0x38, 0, 0xA4),
+            (0x11, 0x1D, RI_KEY_E0 | RI_KEY_BREAK, 0xA3),
+            (0x11, 0x1D, 0, 0xA2),
+            (0x10, 0x36, RI_KEY_BREAK, 0xA1),
+            (0x10, 0x2A, 0, 0xA0),
+            (0x5C, 0x5C, RI_KEY_E0, 0x5C),
+            (0x20, 0x39, 0, 0x20),
+        ] {
+            assert_eq!(named(vk, scan, flags), name, "{vk:#x} {scan:#x} {flags}");
+        }
+        for key in [SoloKey::RightAlt, SoloKey::RightCtrl, SoloKey::RightShift, SoloKey::RightMeta] {
+            assert!(windows_vk(key).is_some_and(|vk| [0xA5, 0xA3, 0xA1, 0x5C].contains(&vk)), "{key}");
+        }
+    }
+
+    /// Every key on the computer waits for the hook's thread, so it goes before the others even in a
+    /// program that Windows runs below the normal priority.
+    #[test]
+    fn the_hook_thread_goes_before_the_others() {
+        let _serial = serial();
+        let (tx, _rx) = mpsc::channel();
+        let backend = start(SoloKey::RightAlt, &[], tx, false).expect("hooks");
+        // SAFETY: a thread of this process, its handle closed after the call.
+        let priority = unsafe {
+            let thread = OpenThread(THREAD_QUERY_LIMITED_INFORMATION, 0, backend.thread_id);
+            let priority = GetThreadPriority(thread);
+            CloseHandle(thread);
+            priority
+        };
+        backend.stop();
+        assert_eq!(priority, THREAD_PRIORITY_TIME_CRITICAL);
     }
 
     /// The hooks' state for `key` without the hooks: what the procedures fold into.
@@ -932,7 +1489,7 @@ mod tests {
         let (vk, button) = (windows_vk(key).map(u32::from), windows_button(key));
         let listener =
             Listener::Trigger { key, vk, button, combos: combos.to_vec(), tracker, tx, reads: |_| Some(FINGER.load(Ordering::SeqCst)), pressed_at: None };
-        *state() = Some(HookState { listener, synthetic: false, keys: HookWatch::new(), mouse: HookWatch::new() });
+        *state() = Some(HookState::new(listener, false));
         LET_GO.store(false, Ordering::SeqCst);
         FINGER.store(false, Ordering::SeqCst);
         rx
@@ -1139,7 +1696,7 @@ mod tests {
         // Voltip's own keys do not count; those of another program, a remote desktop's among them, do.
         let (tx, rx) = mpsc::channel();
         let backend = start(SoloKey::RightCtrl, &[], tx, false).expect("hooks");
-        send(&[own(RIGHT_CTRL, false), own(RIGHT_CTRL, true)]);
+        send(&[right_ctrl(false, OWN_MARKER), right_ctrl(true, OWN_MARKER)]);
         assert_eq!(rx.recv_timeout(Duration::from_millis(500)).ok(), None);
         send(&[key(RIGHT_CTRL, false), key(RIGHT_CTRL, true)]);
         assert_eq!((next(&rx), next(&rx)), (Some(SoloEdge::Press), Some(SoloEdge::Release)));
@@ -1204,18 +1761,18 @@ mod tests {
         let (tx, rx) = mpsc::channel();
         let backend = start(SoloKey::RightCtrl, &[], tx, true).expect("hooks");
         let held = HeldKey::Solo(SoloKey::RightCtrl);
-        send(&[key(RIGHT_CTRL, false)]);
+        send(&[right_ctrl(false, 0)]);
         assert_eq!(next(&rx), Some(SoloEdge::Press));
         wait_until("the trigger reads as down", || is_down(&held) == Some(true));
-        send(&[own(RIGHT_CTRL, true)]);
+        send(&[right_ctrl(true, OWN_MARKER)]);
         wait_until("nobody can tell", || is_down(&held).is_none());
         assert_eq!(quiet(&rx), None, "Voltip's own key-up is no release");
         // The keyboard repeats the held key: it reads as down again.
-        send(&[key(RIGHT_CTRL, false)]);
+        send(&[right_ctrl(false, 0)]);
         wait_until("the trigger reads as down again", || is_down(&held) == Some(true));
-        send(&[own(RIGHT_CTRL, true)]);
+        send(&[right_ctrl(true, OWN_MARKER)]);
         wait_until("nobody can tell", || is_down(&held).is_none());
-        send(&[key(RIGHT_CTRL, true)]);
+        send(&[right_ctrl(true, 0)]);
         assert_eq!(next(&rx), Some(SoloEdge::Release), "the finger's own release");
         wait_until("the trigger reads as up", || is_down(&held) == Some(false));
         backend.stop();
@@ -1289,28 +1846,38 @@ mod tests {
     }
 
     /// docs/dictation.md §29: the system removes a slow hook without a word. Raw Input still sees
-    /// the presses; three that no hook callback saw, over a second, put the hooks back, and the
-    /// trigger works again. The presses are a program's, as all are on a remote desktop.
+    /// the presses: the trigger's own counts at once and puts the hooks back, and so do three of other
+    /// keys that no hook callback saw, over a second. The presses are a program's, as all are on a
+    /// remote desktop.
     #[test]
     #[ignore = "needs an interactive Windows desktop"]
     fn regression_a_hook_windows_removed_silently_is_put_back() {
         let _serial = serial();
+        let trigger = |up| right_ctrl(up, 0);
         let (tx, rx) = mpsc::channel();
         let backend = start(SoloKey::RightCtrl, &[], tx, false).expect("hooks");
-        send(&[key(RIGHT_CTRL, false), key(RIGHT_CTRL, true)]);
+        send(&[trigger(false), trigger(true)]);
         assert_eq!((next(&rx), next(&rx)), (Some(SoloEdge::Press), Some(SoloEdge::Release)));
+        assert_eq!(quiet(&rx), None, "Raw Input's report of the same press is no second one");
         backend.force_unhook();
-        eprintln!("hooks removed; the trigger reports nothing");
-        send(&[key(RIGHT_CTRL, false), key(RIGHT_CTRL, true)]);
-        assert_eq!(quiet(&rx), None, "a removed hook reports nothing");
-        // Two more presses the hook does not see, the last a second after the first (the Right
-        // Ctrl above): the verdict needs that time to pass, and the sleeps are that time.
+        eprintln!("hooks removed; the first press of the trigger counts");
+        send(&[trigger(false), trigger(true)]);
+        assert_eq!((next(&rx), next(&rx), next(&rx)), (Some(SoloEdge::Recovered), Some(SoloEdge::Press), Some(SoloEdge::Release)));
+        send(&[trigger(false), trigger(true)]);
+        assert_eq!((next(&rx), next(&rx)), (Some(SoloEdge::Press), Some(SoloEdge::Release)), "the hook is there again");
+        assert_eq!(quiet(&rx), None);
+        backend.force_unhook();
+        eprintln!("hooks removed; another key reports nothing");
+        send(&[key(CHORD_VK, false), key(CHORD_VK, true)]);
+        assert_eq!(quiet(&rx), None);
+        // Two more presses the hook does not see, the last a second after the first: the verdict needs
+        // that time to pass, and the sleeps are that time.
         std::thread::sleep(Duration::from_millis(600));
         send(&[key(CHORD_VK, false), key(CHORD_VK, true)]);
         std::thread::sleep(Duration::from_millis(600));
         send(&[key(CHORD_VK, false), key(CHORD_VK, true)]);
         assert_eq!(next(&rx), Some(SoloEdge::Recovered), "the watch put the hooks back");
-        send(&[key(RIGHT_CTRL, false), key(RIGHT_CTRL, true)]);
+        send(&[trigger(false), trigger(true)]);
         assert_eq!((next(&rx), next(&rx)), (Some(SoloEdge::Press), Some(SoloEdge::Release)), "the trigger works again");
         // The same for the mouse hook of a mouse trigger.
         backend.stop();
@@ -1319,14 +1886,18 @@ mod tests {
         backend.force_unhook();
         eprintln!("mouse hook removed");
         send(&[xbutton(XBUTTON1, false), xbutton(XBUTTON1, true)]);
-        assert_eq!(quiet(&rx), None, "a removed hook reports nothing");
-        std::thread::sleep(Duration::from_millis(600));
-        send(&[xbutton(XBUTTON1, false), xbutton(XBUTTON1, true)]);
-        std::thread::sleep(Duration::from_millis(600));
-        send(&[xbutton(XBUTTON1, false), xbutton(XBUTTON1, true)]);
-        assert_eq!(next(&rx), Some(SoloEdge::Recovered), "the watch put the hooks back");
+        assert_eq!((next(&rx), next(&rx), next(&rx)), (Some(SoloEdge::Recovered), Some(SoloEdge::Press), Some(SoloEdge::Release)));
         send(&[xbutton(XBUTTON1, false), xbutton(XBUTTON1, true)]);
         assert_eq!((next(&rx), next(&rx)), (Some(SoloEdge::Press), Some(SoloEdge::Release)), "the button works again");
+        assert_eq!(quiet(&rx), None);
+        backend.force_unhook();
+        for _ in 0..2 {
+            send(&[xbutton(XBUTTON2, false), xbutton(XBUTTON2, true)]);
+            assert_eq!(quiet(&rx), None, "another button reports nothing");
+            std::thread::sleep(Duration::from_millis(600));
+        }
+        send(&[xbutton(XBUTTON2, false), xbutton(XBUTTON2, true)]);
+        assert_eq!(next(&rx), Some(SoloEdge::Recovered), "the watch put the hooks back");
         backend.stop();
     }
 
