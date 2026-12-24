@@ -190,8 +190,10 @@ pub struct HostKeys {
 }
 
 /// The assistant's second key next to the lone key `solo` (docs/dictation.md §39.5). `/` is right
-/// beside the keys on the right, and no application or system has it with Alt or Option by default;
-/// the space bar opens a launcher with Option on many Macs and the window menu with Alt on Windows.
+/// beside the keys on the right, and no system has a shortcut on it with Alt or Option; the few
+/// applications that do (a menu search, a word completion) have it on the left Alt as well, which is
+/// no lone key. The space bar opens a launcher with Option on many Macs and the window menu with Alt
+/// on Windows.
 /// With Ctrl or Shift it is the other way round: Ctrl + / comments a line out in editors, and
 /// Shift + / is the question mark.
 const fn recommended_ask_combo(solo: SoloKey) -> SoloCombo {
@@ -199,6 +201,18 @@ const fn recommended_ask_combo(solo: SoloKey) -> SoloCombo {
         SoloKey::RightCtrl | SoloKey::RightShift => SoloCombo::Space,
         SoloKey::RightAlt | SoloKey::RightMeta | SoloKey::Fn | SoloKey::MouseMiddle | SoloKey::MouseBack | SoloKey::MouseForward => SoloCombo::Slash,
     }
+}
+
+/// The assistant's second key once the lone key of `settings` is `next`: the one recommended next to
+/// it when it was the one recommended so far, unless the translation has that key.
+pub(crate) fn ask_combo_for(settings: &Settings, next: Option<SoloKey>) -> Option<SoloCombo> {
+    settings
+        .solo_key
+        .zip(next)
+        .filter(|(solo, _)| settings.ask_combo == Some(recommended_ask_combo(*solo)))
+        .map(|(_, next)| recommended_ask_combo(next))
+        .filter(|combo| settings.translate_combo != Some(*combo))
+        .or(settings.ask_combo)
 }
 
 /// The second keys next to `solo`; a key cannot join itself.

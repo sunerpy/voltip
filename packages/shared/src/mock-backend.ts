@@ -167,6 +167,7 @@ import {
   SOLO_KEYS,
   SWITCHABLE_TAKE_KINDS,
   type SetModeKeysArgs,
+  type SoloCombo,
   type SoloKey,
   type ProcessingStage,
   MAX_TRANSLATE_TARGETS,
@@ -1253,6 +1254,19 @@ export const MOCK_RECOMMENDED_KEYS = {
   translate_combo: "right_shift",
   ask_combo: "slash",
 } as const satisfies Partial<Settings>;
+
+/** The assistant's second key next to a lone key (`mode_keys::recommended_ask_combo`). */
+const recommendedAskCombo = (solo: SoloKey): SoloCombo =>
+  solo === "right_ctrl" || solo === "right_shift" ? "space" : "slash";
+
+/** The assistant's second key once the lone key is `next` (`mode_keys::ask_combo_for`). */
+function askComboFor(settings: Settings, next: SoloKey | null): SoloCombo | null | undefined {
+  const { solo_key, translate_combo, ask_combo } = settings;
+  if (solo_key === null || next === null || ask_combo !== recommendedAskCombo(solo_key))
+    return ask_combo;
+  const combo = recommendedAskCombo(next);
+  return combo === translate_combo ? ask_combo : combo;
+}
 
 /** `voltip_core::mode_keys::Chord`: every chord setting, in the order a clash is looked for, and
  *  what the error names it. */
@@ -3048,9 +3062,14 @@ export class MockBackend implements Backend {
     settings_set_solo_key: (args) => {
       // Mirrors `SetSoloKey` (docs/dictation.md §13.1): any key is stored; the shell then says
       // whether this session can watch it. The second key of a translation or a question is
-      // refused: it cannot join itself.
+      // refused: it cannot join itself. The assistant's follows while it is the recommended one.
       const { key } = required(args);
-      const next: Settings = { ...this.state.settings, solo_key: key };
+      const askCombo = askComboFor(this.state.settings, key);
+      const next: Settings = {
+        ...this.state.settings,
+        solo_key: key,
+        ...(askCombo === undefined ? {} : { ask_combo: askCombo }),
+      };
       const refused = comboRefusal(next, "solo_key");
       if (refused !== undefined) {
         this.emit({ type: "error", message: refused });

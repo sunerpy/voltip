@@ -4,7 +4,7 @@ description: 用语音向 AI 提问，或用语音修改选中的文字：使用
 
 # AI 助手
 
-AI 助手有两种用途：**语音提问**，回答显示在悬浮窗中；**语音编辑**，修改选中的文字。两种用途使用同一个按键：按住听写按键，再按 <kbd>/</kbd>，然后说话，照常结束录音。Linux（X11）上使用 <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Q</kbd>。纯 Wayland 会话请[绑定系统快捷键](/zh/dictation/shortcuts#linux-与-wayland)。更改按键见[三种说话方式](/zh/dictation/shortcuts#三种说话方式)。
+AI 助手有两种用途：**语音提问**，回答显示在悬浮窗中；**语音编辑**，修改选中的文字。两种用途使用同一个按键：按住听写按键，再按 <kbd>/</kbd>（听写按键是右 Ctrl 或右 Shift 时按 <kbd>空格</kbd>），然后说话，照常结束录音。Linux（X11）上使用 <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Q</kbd>。纯 Wayland 会话请[绑定系统快捷键](/zh/dictation/shortcuts#linux-与-wayland)。更改按键见[三种说话方式](/zh/dictation/shortcuts#三种说话方式)。
 
 说完后，AI 服务根据你说的话给出结果：
 

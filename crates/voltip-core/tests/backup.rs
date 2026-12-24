@@ -494,7 +494,7 @@ async fn a_backup_neither_carries_nor_changes_the_keys_of_translation_and_questi
         let settings = Settings { relay_enabled: false, engines, solo_key: Some(SoloKey::RightAlt), ..Settings::default() };
         SettingsStore::new(new.path()).save(&settings).unwrap();
         let mut node = start_over(new.path(), windows);
-        let given = ModeKeys { translate_combo: Some(SoloCombo::RightShift), ask_combo: Some(SoloCombo::Space), ..ModeKeys::default() };
+        let given = ModeKeys { translate_combo: Some(SoloCombo::RightShift), ask_combo: Some(SoloCombo::Slash), ..ModeKeys::default() };
         assert_eq!(ModeKeys::of(&here(new.path())), given);
         if clear {
             node.handle.send(CoreCommand::SetModeKeys(ModeKeys::default())).await.unwrap();

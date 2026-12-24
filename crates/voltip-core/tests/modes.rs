@@ -18,8 +18,8 @@ use voltip_core::usage::LEDGER_FILE_NAME;
 use voltip_core::vocabulary::Reply;
 use voltip_core::{
     Activation, AppCore, CoreCommand, CoreConfig, CoreEvent, CoreHandle, DictationPhase, DictationStatus, EdgeSource, FailureCode, HistoryEntry, HostKeys,
-    KeyHost, Language, ModeKeys, Modifier, ProcessingStage, ResolvedEngines, SETTINGS_FILE_NAME, Settings, SettingsStore, SoloCombo, SoloKey, SwitchRefusal,
-    SystemThemePair, TakeKind, ThemeId, now_ms,
+    KeyHost, Language, LoneKeyTimes, ModeKeys, Modifier, ProcessingStage, ResolvedEngines, SETTINGS_FILE_NAME, Settings, SettingsStore, SoloCombo, SoloKey,
+    SwitchRefusal, SystemThemePair, TakeKind, ThemeId, now_ms,
 };
 use voltip_identity::MemorySecretStore;
 
@@ -58,7 +58,13 @@ struct Start {
     llm: bool,
     host: Option<HostKeys>,
     language: Option<Language>,
+    lone_key: LoneKeyTimes,
 }
+
+/// A held key that says nothing by itself: what the press is for comes from the edges a test sends,
+/// however late a busy machine sends them.
+const UNTIMED: LoneKeyTimes = LoneKeyTimes { toggle: LONG, hold: LONG, shortcut: LONG };
+const LONG: Duration = Duration::from_secs(600);
 
 impl Default for Start {
     fn default() -> Self {
@@ -69,6 +75,7 @@ impl Default for Start {
             llm: true,
             host: Some(WINDOWS),
             language: None,
+            lone_key: LoneKeyTimes::default(),
         }
     }
 }
@@ -95,6 +102,7 @@ impl Start {
         config.default_device_name = "Modes Test".into();
         config.host_keys = self.host;
         config.system_language = self.language;
+        config.lone_key_times = self.lone_key;
         let (handle, events) = AppCore::start_with(config, Arc::new(MemorySecretStore::new()), ports).unwrap();
         let (ui, seen, history) = (UiState::default(), Vec::new(), Vec::new());
         let mut node = Node { handle, events, audio, injector, refiner, ui, seen, history, _dir: None };
@@ -200,6 +208,11 @@ impl Node {
     /// The second key of `kind` goes down while the main key is held.
     async fn join(&self, kind: TakeKind) {
         self.key(true, EdgeSource::Hotkey, DICTATE, false, Some(kind)).await;
+    }
+
+    /// Another key goes down while the main key is held: a shortcut of the application in front.
+    async fn shortcut(&self) {
+        self.key(false, EdgeSource::Hotkey, DICTATE, true, None).await;
     }
 
     /// `command` answered: how it ended.
@@ -398,11 +411,10 @@ async fn another_key_after_the_second_one_cancels_the_take() {
 #[tokio::test]
 async fn regression_a_press_that_becomes_a_shortcut_shows_nothing() {
     for activation in [Activation::Toggle, Activation::Hold, Activation::HoldOrToggle] {
-        let mut node = Start::default().existing(activation).await;
+        let mut node = Start { lone_key: UNTIMED, ..Start::default() }.existing(activation).await;
         node.press(DICTATE).await;
         node.recording(DICTATE).await;
-        // At once: the wait for a second key is over 300 ms after the press.
-        node.send(CoreCommand::HotkeyEdge { pressed: false, at_ms: now_ms(), source: EdgeSource::Hotkey, purpose: DICTATE, chorded: true, joined: None }).await;
+        node.shortcut().await;
         node.status(|s| s.phase == DictationPhase::Idle).await;
         let (idle, before) = node.seen.split_last().unwrap();
         assert!(before.iter().all(|s| s.undecided && matches!(s.phase, DictationPhase::Listening { .. })), "{activation:?}: {before:?}");
@@ -423,7 +435,7 @@ async fn regression_a_press_that_becomes_a_shortcut_shows_nothing() {
 /// microphone is open before the pill is.
 #[tokio::test]
 async fn regression_the_pill_waits_until_the_press_says_what_it_is_for() {
-    let mut node = Start::default().existing(Activation::Toggle).await;
+    let mut node = Start { lone_key: UNTIMED, ..Start::default() }.existing(Activation::Toggle).await;
     let end = async |node: &mut Node| {
         node.press(DICTATE).await;
         node.release(DICTATE).await;
@@ -460,7 +472,7 @@ async fn regression_the_pill_waits_until_the_press_says_what_it_is_for() {
     // A press that waited for the last take is as undecided as any other when its take starts. (In
     // `toggle` the last text waits for that key to go up, so no take starts while it is down.)
     let slow = FakeTranscriber::slow(FAKE_TRANSCRIPT, Duration::from_millis(400));
-    let mut node = Start { transcriber: slow, ..Start::default() }.existing(Activation::Hold).await;
+    let mut node = Start { transcriber: slow, lone_key: UNTIMED, ..Start::default() }.existing(Activation::Hold).await;
     node.press(DICTATE).await;
     node.recording(DICTATE).await;
     node.release(DICTATE).await;
@@ -487,7 +499,7 @@ async fn regression_the_pill_waits_until_the_press_says_what_it_is_for() {
 /// A second key without an AI service leaves a dictation: the pill shows it at once.
 #[tokio::test]
 async fn a_second_key_that_is_refused_leaves_the_dictation_on_screen() {
-    let mut node = Start { llm: false, ..Start::default() }.existing(Activation::Toggle).await;
+    let mut node = Start { llm: false, lone_key: UNTIMED, ..Start::default() }.existing(Activation::Toggle).await;
     node.press(DICTATE).await;
     assert!(node.recording(DICTATE).await.undecided);
     node.join(ASK).await;
@@ -501,10 +513,59 @@ async fn a_shortcut_after_some_speech_says_that_the_take_was_cancelled() {
     let mut node = Start::default().existing(Activation::Hold).await;
     node.press(DICTATE).await;
     node.recording(DICTATE).await;
-    tokio::time::sleep(Duration::from_millis(1_600)).await;
-    node.key(false, EdgeSource::Hotkey, DICTATE, true, None).await;
+    tokio::time::sleep(LoneKeyTimes::default().shortcut).await;
+    node.shortcut().await;
     let end = node.ended().await;
     assert_eq!(end.phase, DictationPhase::CANCELLED);
+}
+
+/// Esc next to the held key arrives twice: the keyboard hook reports it as the other key of a
+/// shortcut, and the chord registered for a held modifier, `Alt+Escape`, asks for the cancel. The
+/// first ends the take, and the second was answered 「当前没有进行中的听写」, which the main window
+/// shows as an error.
+#[tokio::test]
+async fn regression_escape_next_to_the_held_key_is_no_error() {
+    let mut node = Start { lone_key: UNTIMED, ..Start::default() }.existing(Activation::Toggle).await;
+    assert!(node.answered(CoreCommand::DictationCancel).await.is_err(), "nothing was recorded so far");
+    node.press(DICTATE).await;
+    node.recording(DICTATE).await;
+    node.shortcut().await;
+    node.status(|s| s.phase == DictationPhase::Idle).await;
+    assert_eq!(node.answered(CoreCommand::DictationCancel).await, Ok(()));
+    assert_eq!(node.ui.dictation.phase, DictationPhase::Idle);
+    // A take after it is cancelled as ever, and there is nothing to cancel once it is gone.
+    node.press(DICTATE).await;
+    node.recording(DICTATE).await;
+    assert_eq!(node.answered(CoreCommand::DictationCancel).await, Ok(()));
+    node.dismiss().await;
+    assert!(node.answered(CoreCommand::DictationCancel).await.is_err());
+}
+
+/// The assistant's second key is the one that suits the lone key (docs/dictation.md §39.5): with Right
+/// Ctrl, `/` is an editor's shortcut for a comment. A key the user chose stays, and so does one the
+/// translation has.
+#[tokio::test]
+async fn the_assistant_key_follows_the_lone_key_until_the_user_chose_one() {
+    let mut node = Start::default().existing(Activation::Toggle).await;
+    let ask = async |node: &mut Node, solo, ask, translate| {
+        let keys = ModeKeys { translate_combo: Some(translate), ask_combo: ask, ..ModeKeys::default() };
+        node.answered(CoreCommand::SetModeKeys(keys)).await.unwrap();
+        node.answered(CoreCommand::SetSoloKey(solo)).await.unwrap();
+        assert_eq!(node.ui.settings.translate_combo, Some(translate));
+        node.ui.settings.ask_combo
+    };
+    let (space, slash) = (Some(SoloCombo::Space), Some(SoloCombo::Slash));
+    assert_eq!(ask(&mut node, Some(SoloKey::RightCtrl), slash, SoloCombo::RightShift).await, space);
+    assert_eq!(ask(&mut node, Some(SoloKey::RightAlt), space, SoloCombo::RightShift).await, slash);
+    assert_eq!(ask(&mut node, Some(SoloKey::Fn), slash, SoloCombo::RightShift).await, slash);
+    // The user's own.
+    assert_eq!(ask(&mut node, Some(SoloKey::RightCtrl), space, SoloCombo::RightShift).await, space);
+    assert_eq!(ask(&mut node, Some(SoloKey::RightAlt), Some(SoloCombo::Comma), SoloCombo::RightShift).await, Some(SoloCombo::Comma));
+    assert_eq!(ask(&mut node, Some(SoloKey::RightCtrl), None, SoloCombo::RightShift).await, None);
+    assert_eq!(ask(&mut node, Some(SoloKey::RightAlt), slash, SoloCombo::Space).await, slash);
+    assert_eq!(ask(&mut node, Some(SoloKey::RightCtrl), slash, SoloCombo::Space).await, slash, "Space is the translation's");
+    // Without a lone key no second key is in use, and it stays for the next one.
+    assert_eq!(ask(&mut node, None, slash, SoloCombo::RightShift).await, slash);
 }
 
 /// A press while the last take is processed waits, and a second key gives what waits its kind.

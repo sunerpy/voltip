@@ -29,6 +29,8 @@ fn config(dir: &std::path::Path) -> CoreConfig {
     SettingsStore::new(dir).save(&Settings { relay_enabled: false, engines: voltip_core::dictation::fakes::fake_engines(), ..Settings::default() }).unwrap();
     let mut cfg = CoreConfig::new(dir.to_path_buf());
     cfg.default_device_name = "Activation Test".into();
+    // A shortcut takes the key as soon as a test sends it, however late a busy machine does.
+    cfg.lone_key_times.shortcut = Duration::from_secs(600);
     cfg
 }
 

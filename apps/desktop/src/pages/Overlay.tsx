@@ -524,9 +524,11 @@ function failedUnseen({ phase, kind }: DictationStatus): boolean {
 
 /** The take's pill in the live window; `undefined` paints nothing. With the pill off that is every
  *  phase but a question's answer and a translation or question that failed (docs/dictation.md
- *  §39.3), as in the shell's `shown_at`: the window comes up for the answer and goes a frame after
- *  the next take began, and neither the step before nor that take is to be seen in it. */
+ *  §39.3), as in the shell's `shown_for`: the window comes up for the answer and goes a frame after
+ *  the next take began, and neither the step before nor that take is to be seen in it. The same goes
+ *  for a press that has not said what it is for (§13.1). */
 function takePill({ off, dictation }: OverlayView): PillState | undefined {
+  if (dictation.undecided === true) return undefined;
   return off && dictation.phase.phase !== "replied" && !failedUnseen(dictation)
     ? undefined
     : pillStateFor(dictation.phase);

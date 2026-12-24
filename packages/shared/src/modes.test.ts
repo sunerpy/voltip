@@ -44,6 +44,8 @@ import {
   MAX_TRANSLATE_TARGETS,
   SWITCH_REFUSALS,
   type Settings,
+  type SoloCombo,
+  type SoloKey,
   TAKE_KINDS,
   type TakeKind,
   type UiEvent,
@@ -500,6 +502,27 @@ describe("the keys and the pill's look (docs/dictation.md §39.4 to 39.6)", () =
     await backend.invoke("settings_set_mode_keys", { ...none, askCombo: "right_ctrl" });
     await backend.invoke("settings_set_solo_key", { key: "right_ctrl" });
     expect(errors().at(-1)).toBe("solo_key: 「AI 助手」的第二键与主键相同");
+    backend.destroy();
+  });
+
+  it("the assistant's key follows the lone key until the user chose one", async () => {
+    const { backend } = backendWith({});
+    const after = async (key: SoloKey, askCombo: SoloCombo, translateCombo: SoloCombo) => {
+      await backend.invoke("settings_set_mode_keys", {
+        translateCombo,
+        askCombo,
+        translateHotkey: null,
+        askHotkey: null,
+      });
+      await backend.invoke("settings_set_solo_key", { key });
+      return backend.peek().settings.ask_combo;
+    };
+    await backend.invoke("settings_set_solo_key", { key: "right_alt" });
+    expect(await after("right_ctrl", "slash", "right_shift")).toBe("space");
+    expect(await after("right_alt", "space", "right_shift")).toBe("slash");
+    expect(await after("right_ctrl", "space", "right_shift")).toBe("space");
+    expect(await after("right_alt", "comma", "right_shift")).toBe("comma");
+    expect(await after("right_ctrl", "slash", "space")).toBe("slash");
     backend.destroy();
   });
 

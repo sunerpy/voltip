@@ -2162,6 +2162,40 @@ describe("Overlay · what the pill says is what happens", () => {
     window.localStorage.clear();
   });
 
+  // A press that is a shortcut of another application is a take for a moment. The shell takes the
+  // window away, 80 ms after the page had its status: what stood on the pill turned into a recording
+  // first, and five such presses used the hint up.
+  it("regression: a press that has not said what it is for paints no recording over the card on screen, and is no take for the hint", async () => {
+    const backend = await live({ settings: { activation: "toggle", solo_key: "right_alt" } });
+    const page = screen.getByTestId("overlay-window");
+    act(() => {
+      backend.simulateDictationFailed("粘贴超时", "kept text");
+    });
+    expect(screen.getByRole("status")).toHaveTextContent("粘贴超时");
+    const session = backend.peek().dictation.session + 1;
+    const listening = (undecided: boolean) => {
+      act(() => {
+        backend.publish({
+          type: "dictation",
+          session,
+          kind: "dictation",
+          phase: { phase: "listening", started_at: Date.now(), ready: true, locked: false },
+          ...(undecided ? { undecided } : {}),
+        });
+      });
+    };
+    listening(true);
+    expect(page).toHaveAttribute("data-state", "blank");
+    expect(screen.queryByTestId("pill-key-hint")).toBeNull();
+    expect(window.localStorage.getItem(PRESS_HINT_STORAGE_KEY)).toBeNull();
+    // The key went up: a dictation, and the pill says how to end it.
+    listening(false);
+    expect(screen.getByRole("status")).toHaveAttribute("data-state", "listening");
+    expect(screen.getByTestId("pill-key-hint")).toHaveTextContent(/再按右 Alt结束/);
+    expect(window.localStorage.getItem(PRESS_HINT_STORAGE_KEY)).toBe("1");
+    window.localStorage.clear();
+  });
+
   // The box said 取消 in red beside the capsule's ×, and named the polish and the cloud under the
   // step that said the same.
   it("regression: one way to cancel on the pill, and the step alone says what is being done", async () => {

@@ -298,17 +298,20 @@ tk_pid=""
 if [ "$(voltip_smoke_plain "$data/app.log" | grep -cF 'overlay drag availability movable=true reason="x11"' || true)" = 0 ]; then
   echo "smoke-desktop-linux: the shell does not offer the pill's drag on X11"; voltip_smoke_plain "$data/app.log" | grep -F 'overlay drag' || true; exit 1
 fi
-# The learn notice may still be on the pill: the press waits for this take's own pill.
+# The learn notice may still be on the pill, and goes as this take begins. The take's own pill comes
+# once the key was held for 300 ms (docs/dictation.md §13.1): the press waits for that one.
 takes=$(voltip_smoke_plain "$data/app.log" | grep -c 'phase="listening"' || true)
+pills=$(voltip_smoke_plain "$data/app.log" | grep -c 'overlay window shown kind="listening"' || true)
 DISPLAY=$display xdotool keydown ctrl+alt+space
 voltip_smoke_speak "$data/tone.wav"
 if ! timeout 10 sh -c 'until [ "$(sed -E "s/\x1b\[[0-9;]*m//g" "$1" | grep -c "phase=\"listening\"")" -gt "$2" ]; do sleep 0.1; done' _ "$data/app.log" "$takes"; then
   DISPLAY=$display xdotool keyup ctrl+alt+space
   echo "smoke-desktop-linux: the take to drag the pill of did not start"; voltip_smoke_plain "$data/app.log" | tail -5; exit 1
 fi
-if ! timeout 10 sh -c 'until [ "$( (DISPLAY=$1 xdotool search --onlyvisible --name "^Voltip Overlay$" || true) | wc -l)" != "0" ]; do sleep 0.1; done' _ "$display"; then
+if ! timeout 10 sh -c 'until [ "$(sed -E "s/\x1b\[[0-9;]*m//g" "$1" | grep -c "overlay window shown kind=\"listening\"")" -gt "$2" ]; do sleep 0.1; done' _ "$data/app.log" "$pills" \
+  || ! timeout 10 sh -c 'until [ "$( (DISPLAY=$1 xdotool search --onlyvisible --name "^Voltip Overlay$" || true) | wc -l)" != "0" ]; do sleep 0.1; done' _ "$display"; then
   DISPLAY=$display xdotool keyup ctrl+alt+space
-  echo "smoke-desktop-linux: no pill to drag"; exit 1
+  echo "smoke-desktop-linux: no pill to drag"; voltip_smoke_plain "$data/app.log" | grep -F 'overlay window' | tail -5 || true; exit 1
 fi
 pill=$(DISPLAY=$display xdotool search --onlyvisible --name '^Voltip Overlay$' | head -1)
 eval "$(DISPLAY=$display xdotool getwindowgeometry --shell "$pill")"

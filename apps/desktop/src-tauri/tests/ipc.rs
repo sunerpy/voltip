@@ -564,7 +564,9 @@ fn settings_set_edit_hotkey_persists_validates_and_switches_off() {
 /// edge after a press ends that press's take, and the interface is idle again at once.
 #[test]
 fn settings_set_solo_key_persists_and_a_chorded_edge_cancels_its_take() {
-    with_running_app(|_, webview, rx| {
+    // However late a busy machine sends the edge.
+    let at_once = |cfg: &mut CoreConfig| cfg.lone_key_times.shortcut = Duration::from_secs(600);
+    run_app(None, fakes::ports(), at_once, |_, webview, rx| {
         let st = wait_state(webview, |s| s.identity.is_some());
         assert_eq!(st.settings.solo_key, None);
         assert_eq!(invoke(webview, "settings_set_solo_key", json!({ "key": "right_ctrl" })), Ok(Value::Null));

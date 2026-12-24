@@ -36,7 +36,7 @@ use crate::engines::{
 };
 use crate::history::{HistoryEntry, HistoryStore};
 use crate::logged;
-use crate::mode_keys::{Chord, ModeKeys, RecommendedKeys, check_combos, checked_chord, combo_modifier, keys_for_existing, solo_modifier};
+use crate::mode_keys::{Chord, ModeKeys, RecommendedKeys, ask_combo_for, check_combos, checked_chord, combo_modifier, keys_for_existing, solo_modifier};
 use crate::models::{CancelToken, DEFAULT_LOCAL_MODEL_ID, ModelInstallState, ModelManager, ModelState};
 use crate::peer::{Incoming, LinkId, ParkedChannel, PeerPath, PeerPhase, PeerState};
 use crate::presets::{CustomPreset, PresetDraft, PresetStore, PresetTrial, PresetTryOutcome};
@@ -159,6 +159,9 @@ pub struct CoreConfig {
     /// How long the pill's notice after a 从选中文字学习 stays once it shows, and again after each
     /// of its buttons (docs/dictation.md §35): [`LEARN_NOTICE_DWELL`]; tests shorten it.
     pub learn_notice_dwell: Duration,
+    /// How long a held lone key leaves open what its press is for (docs/dictation.md §13.1); tests
+    /// change it.
+    pub lone_key_times: LoneKeyTimes,
     /// The times of 自动跟踪输入框里的修改 (docs/dictation.md §35.10): how often the field is read,
     /// how long a correction stands before it is kept, when the follow ends; tests shorten them.
     pub follow_times: crate::vocabulary::follow::FollowTimes,
@@ -307,6 +310,7 @@ impl CoreConfig {
             keeps_audio: true,
             result_cards: false,
             learn_notice_dwell: LEARN_NOTICE_DWELL,
+            lone_key_times: LoneKeyTimes::default(),
             follow_times: crate::vocabulary::follow::FollowTimes::default(),
             auto_backup: false,
             shows_live_preview: true,
@@ -1632,30 +1636,44 @@ enum ActivationTimer {
     /// The edit key has been up for the release grace (docs/dictation.md §19 `AfterKeyUp`): the
     /// X11 grab is over, the copy chord can reach the application.
     CaptureKeyUp { session: u64 },
-    /// The lone key of the take that is undecided `since` then was held for [`decides_after`] and
-    /// nothing joined it: the take is a dictation.
+    /// The lone key of the take that is undecided `since` then was held for
+    /// [`LoneKeyTimes::decides_after`] and nothing joined it: the take is a dictation.
     Decided { since: u64 },
 }
 
-/// How long the pill waits for what a held lone key is for (docs/dictation.md §13.1). In `Toggle` a
-/// press is let go of at once, and one that is held most likely waits for a second key; elsewhere
-/// holding the key is how one speaks, and the pill is missed sooner.
-const fn decides_after(activation: Activation) -> Duration {
-    match activation {
-        Activation::Toggle => Duration::from_millis(500),
-        Activation::Hold | Activation::HoldOrToggle => Duration::from_millis(300),
+/// How long a held lone key leaves open what its press is for (docs/dictation.md §13.1).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct LoneKeyTimes {
+    /// The pill waits this long for a second key in `Toggle`, where a press is let go of at once and
+    /// one that is held most likely waits for that key.
+    pub toggle: Duration,
+    /// The same elsewhere: holding the key is how one speaks there, and the pill is missed sooner.
+    pub hold: Duration,
+    /// A shortcut that takes the key of a recording younger than this was a shortcut from the start:
+    /// the take goes without a word. After it, something was said.
+    pub shortcut: Duration,
+}
+
+impl Default for LoneKeyTimes {
+    fn default() -> Self {
+        Self { toggle: Duration::from_millis(500), hold: Duration::from_millis(300), shortcut: Duration::from_millis(1_500) }
     }
 }
 
-/// A shortcut that takes the key of a recording younger than this was a shortcut from the start
-/// (docs/dictation.md §13.1): the take goes without a word. After it, something was said.
-const SHORTCUT_WITHIN_MS: u64 = 1_500;
+impl LoneKeyTimes {
+    const fn decides_after(&self, activation: Activation) -> Duration {
+        match activation {
+            Activation::Toggle => self.toggle,
+            Activation::Hold | Activation::HoldOrToggle => self.hold,
+        }
+    }
+}
 
 /// A take whose lone key is down and has said nothing more ([`crate::dictation::DictationStatus::undecided`]).
 struct Undecided {
     /// When the take started.
     since: u64,
-    /// Ends the wait after [`decides_after`].
+    /// Ends the wait after [`LoneKeyTimes::decides_after`].
     timer: tokio::task::JoinHandle<()>,
 }
 
@@ -1699,6 +1717,8 @@ struct ActivationState {
     end_key: Option<TakeKind>,
     /// What the take is for is not known yet; stamped onto the statuses like `locked`.
     undecided: Option<Undecided>,
+    /// The last take that went as another application's shortcut ([`Runtime::drop_shortcut`]).
+    dropped: Option<u64>,
 }
 
 impl ActivationState {
@@ -1716,6 +1736,7 @@ impl ActivationState {
             capture: None,
             end_key: None,
             undecided: None,
+            dropped: None,
         }
     }
 
@@ -2757,19 +2778,27 @@ impl Runtime {
         Ok(())
     }
 
-    /// `DictationCancel`: a stop waiting out the extra window is dropped with the recording.
+    /// `DictationCancel`: a stop waiting out the extra window is dropped with the recording. Esc next
+    /// to the held key comes twice (docs/dictation.md §13.1), as the other key of a shortcut and from
+    /// the chord registered for a held modifier: once the first dropped the take, the second has
+    /// nothing left to cancel.
     fn dictation_cancel(&mut self, by: &'static str) -> Result<(), CoreError> {
+        let status = self.dictation.status();
+        if status.phase == DictationPhase::Idle && self.activation.dropped == Some(status.session) {
+            return Ok(());
+        }
         self.activation.take_deferred();
         self.cancel_now(by)
     }
 
     /// The recording was the start of another application's shortcut (docs/dictation.md §13.1): it
-    /// goes, and the interface is back where it was. Nobody asked for a take, so none is reported
-    /// cancelled.
+    /// goes, and the interface is idle. Nobody asked for a take, so none is reported cancelled. A
+    /// result that was still on screen went when the recording started, as with any other take.
     fn drop_shortcut(&mut self, by: &'static str) -> Result<(), CoreError> {
         self.activation.take_deferred();
         let effects = self.dictation.discard()?;
         self.log_take("dropped: its key was part of a shortcut", by);
+        self.activation.dropped = Some(self.dictation.status().session);
         self.apply_dictation(effects);
         Ok(())
     }
@@ -2904,7 +2933,7 @@ impl Runtime {
     fn await_decision(&mut self) {
         self.activation.decide();
         let since = now_ms();
-        let (tx, wait) = (self.act_tx.clone(), decides_after(self.settings.activation));
+        let (tx, wait) = (self.act_tx.clone(), self.config.lone_key_times.decides_after(self.settings.activation));
         let timer = tokio::spawn(async move {
             tokio::time::sleep(wait).await;
             let _ = tx.send(ActivationTimer::Decided { since }).await;
@@ -2944,7 +2973,7 @@ impl Runtime {
         if intents.contains(&Intent::Cancel)
             && self.dictation.status().kind == TakeKind::Dictation
             && let DictationPhase::Listening { started_at, .. } = self.dictation.status().phase
-            && now_ms().saturating_sub(started_at) < SHORTCUT_WITHIN_MS
+            && Duration::from_millis(now_ms().saturating_sub(started_at)) < self.config.lone_key_times.shortcut
         {
             return self.drop_shortcut(edge.source.as_str());
         }
@@ -4267,9 +4296,10 @@ impl Runtime {
 
     /// `SetSoloKey` (docs/dictation.md §13.1): every key is valid data; whether this machine can
     /// watch it is the shell's report (`HotkeyStatus.solo_error`). A key that is the second key of
-    /// a translation or a question is refused: it cannot join itself.
+    /// a translation or a question is refused: it cannot join itself. The assistant's second key
+    /// follows while it is the recommended one (§39.5).
     fn set_solo_key(&mut self, key: Option<crate::SoloKey>) -> Result<(), CoreError> {
-        let next = Settings { solo_key: key, ..self.settings.clone() };
+        let next = Settings { solo_key: key, ask_combo: ask_combo_for(&self.settings, key), ..self.settings.clone() };
         check_combos(&next, "solo_key")?;
         self.settings = next;
         self.save_settings()
