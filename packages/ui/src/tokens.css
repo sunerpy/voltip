@@ -838,9 +838,13 @@
   --card-rule: 34%;
   --card-live-cast: 0%;
   --key-rise: 0.14em;
-  --key-main-shade: 0%;
-  --key-main-rim: 100%;
-  --key-main-base: 100%;
+  /* The hue `--accent-soft` is a light shade of, so the key stands in the colour of a selected item. */
+  --key-main-hue: #4a74e6;
+  --key-main-rise: 0.08em;
+  --key-main-cast: rgb(74 116 230 / 0.18);
+  --key-main-shade: 12%;
+  --key-main-rim: 36%;
+  --key-main-base: 38%;
   --mic-rim: 100%;
   --mic-cast: 0%;
   --mic-inner: 0%;
@@ -965,9 +969,13 @@
   --card-live-tile: 34%;
   --card-live-cast: 0%;
   --key-rise: 0.14em;
-  --key-main-shade: 4%;
-  --key-main-rim: 72%;
-  --key-main-base: 82%;
+  --key-main-hue: var(--key-hue);
+  --mic-pulse: var(--fn-talk);
+  --key-main-rise: 0.08em;
+  --key-main-cast: rgb(0 0 0 / 0.4);
+  --key-main-shade: 1%;
+  --key-main-rim: 26%;
+  --key-main-base: 34%;
   --mic-rim: 72%;
   --mic-cast: 0%;
   --mic-inner: 0%;
@@ -1361,6 +1369,7 @@
   --primary: #0470ea;
   --primary-fg: #ffffff;
   --nav-active: #e5f0ff;
+  --key-main-hue: var(--accent-fill);
 }
 [data-accent="blue"][data-theme="dark"],
 [data-accent="blue"] [data-theme="dark"]:not([data-accent]) {
@@ -1373,6 +1382,8 @@
   --primary: #4b9bff;
   --primary-fg: #0b1022;
   --nav-active: #2f415a;
+  --key-main-hue: var(--accent-fill);
+  --mic-pulse: var(--accent-fill);
 }
 [data-accent="blue"][data-theme="warm"],
 [data-accent="blue"] [data-theme="warm"]:not([data-accent]) {
@@ -1478,6 +1489,7 @@
   --primary: #0b8637;
   --primary-fg: #ffffff;
   --nav-active: #e1f6ea;
+  --key-main-hue: var(--accent-fill);
 }
 [data-accent="green"][data-theme="dark"],
 [data-accent="green"] [data-theme="dark"]:not([data-accent]) {
@@ -1490,6 +1502,8 @@
   --primary: #40c977;
   --primary-fg: #0b1022;
   --nav-active: #2c4b3c;
+  --key-main-hue: var(--accent-fill);
+  --mic-pulse: var(--accent-fill);
 }
 [data-accent="green"][data-theme="warm"],
 [data-accent="green"] [data-theme="warm"]:not([data-accent]) {
@@ -1598,6 +1612,7 @@
   --primary: #ffc300;
   --primary-fg: #0b1022;
   --nav-active: #fff8e0;
+  --key-main-hue: var(--accent-fill);
 }
 [data-accent="yellow"][data-theme="dark"],
 [data-accent="yellow"] [data-theme="dark"]:not([data-accent]) {
@@ -1611,6 +1626,8 @@
   --primary: #ffd240;
   --primary-fg: #0b1022;
   --nav-active: #574d30;
+  --key-main-hue: var(--accent-fill);
+  --mic-pulse: var(--accent-fill);
 }
 [data-accent="yellow"][data-theme="warm"],
 [data-accent="yellow"] [data-theme="warm"]:not([data-accent]) {
@@ -1717,6 +1734,7 @@
   --primary: #ce3783;
   --primary-fg: #ffffff;
   --nav-active: #ffedf5;
+  --key-main-hue: var(--accent-fill);
 }
 [data-accent="pink"][data-theme="dark"],
 [data-accent="pink"] [data-theme="dark"]:not([data-accent]) {
@@ -1729,6 +1747,8 @@
   --primary: #ff8cc1;
   --primary-fg: #0b1022;
   --nav-active: #573e4d;
+  --key-main-hue: var(--accent-fill);
+  --mic-pulse: var(--accent-fill);
 }
 [data-accent="pink"][data-theme="warm"],
 [data-accent="pink"] [data-theme="warm"]:not([data-accent]) {
@@ -1834,6 +1854,7 @@
   --primary: #c74d04;
   --primary-fg: #ffffff;
   --nav-active: #ffede4;
+  --key-main-hue: var(--accent-fill);
 }
 [data-accent="orange"][data-theme="dark"],
 [data-accent="orange"] [data-theme="dark"]:not([data-accent]) {
@@ -1846,6 +1867,8 @@
   --primary: #ff8549;
   --primary-fg: #0b1022;
   --nav-active: #573c32;
+  --key-main-hue: var(--accent-fill);
+  --mic-pulse: var(--accent-fill);
 }
 [data-accent="orange"][data-theme="warm"],
 [data-accent="orange"] [data-theme="warm"]:not([data-accent]) {
@@ -1951,6 +1974,7 @@
   --primary: #8454f1;
   --primary-fg: #ffffff;
   --nav-active: #f0ebfd;
+  --key-main-hue: var(--accent-fill);
 }
 [data-accent="purple"][data-theme="dark"],
 [data-accent="purple"] [data-theme="dark"]:not([data-accent]) {
@@ -1963,6 +1987,8 @@
   --primary: #a68efd;
   --primary-fg: #0b1022;
   --nav-active: #433e5a;
+  --key-main-hue: var(--accent-fill);
+  --mic-pulse: var(--accent-fill);
 }
 [data-accent="purple"][data-theme="warm"],
 [data-accent="purple"] [data-theme="warm"]:not([data-accent]) {
@@ -2324,9 +2350,14 @@
   /* How far a key stands over its base. */
   --key-rise: 0.18em;
   /* The key in the guide's sentence, in the theme's accent. */
+  --key-main-hue: var(--accent-fill);
+  --key-main-rise: var(--key-rise);
+  --key-main-cast: var(--key-cast);
   --key-main-shade: 7%;
   --key-main-rim: 30%;
   --key-main-base: 46%;
+  /* The rings that leave the resting microphone. */
+  --mic-pulse: var(--key-main-hue);
   /* The microphone: its rim, its shadow, the shade inside it, the ring around it, and the well a
      ring is cut into. */
   --mic-rim: 62%;
@@ -2770,6 +2801,12 @@
   background: color-mix(in srgb, var(--mic-hue) var(--mic-halo), transparent);
   box-shadow: var(--mic-well);
 }
+/* A ring that leaves the resting ball and fades: `vt-ripple`. */
+@utility mic-ripple {
+  border: 1.5px solid color-mix(in srgb, var(--mic-pulse) 52%, transparent);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--mic-pulse) 18%, transparent);
+}
 @utility mic-ring {
   border-radius: 50%;
   border: 1.5px solid var(--mic-hue);
@@ -2855,6 +2892,33 @@
   }
   50% {
     opacity: 0.35;
+  }
+}
+/* The resting microphone waits for a click: rings leave the ball, and the halo breathes with them.
+   Only what the compositor draws by itself, for it goes on as long as the page is seen. */
+@keyframes vt-ripple {
+  0% {
+    transform: scale(1);
+    opacity: 0;
+  }
+  14% {
+    opacity: 1;
+  }
+  86%,
+  100% {
+    transform: scale(1.4);
+    opacity: 0;
+  }
+}
+@keyframes vt-halo {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  45% {
+    transform: scale(1.05);
+    opacity: 1;
   }
 }
 @keyframes vt-breathe {

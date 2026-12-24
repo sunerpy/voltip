@@ -1,6 +1,9 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
+import { render } from "@testing-library/react";
 import { LOGO_COLORS, SYSTEM_THEME_PAIRS, THEME_IDS, type ThemeId } from "@voltip/shared";
+import { createElement } from "react";
+import { Keycap } from "./components/Keycap";
 import {
   ACCENT_IDS,
   DEFAULT_THEME,
@@ -671,6 +674,64 @@ describe("the home page's guide", () => {
     }
   });
 
+  // In 明亮 it was a black frame on a thick black base, and in 暗黑 a white one: the one heavy thing on
+  // a page of thin lines.
+  it.each(THEME_IDS)(
+    "regression: the key of the sentence has a soft edge and a soft base in %s",
+    (theme) => {
+      const { container, unmount } = render(
+        createElement(Keycap, { tone: "accent", children: "右 Alt" }),
+      );
+      const local = Object.fromEntries(
+        [
+          ...(container.firstElementChild?.className ?? "").matchAll(/\[--([\w-]+):([^\]]+)\]/g),
+        ].map(([, name = "", set = ""]) => [
+          name,
+          value(theme, /^var\(--([\w-]+)\)$/.exec(set)?.[1] ?? set),
+        ]),
+      );
+      unmount();
+      expect(Object.keys(local)).toContain("key-hue");
+      const cap = rule("@utility keycap");
+      const edge = /border: 1px solid ([^;]+);/.exec(cap)?.[1] ?? "";
+      const base = /0 var\(--key-rise\) 0 0 (color-mix\([^;]+?\)\)),\n/.exec(cap)?.[1] ?? "";
+      const panel = grounds(theme).panels[0] ?? "";
+      for (const [what, line] of [
+        ["edge", edge],
+        ["base", base],
+      ] as const) {
+        const drawn = contrast(seen(theme, line, local, panel), panel);
+        expect(drawn, `${theme} ${what} is seen`).toBeGreaterThan(1.12);
+        expect(drawn, `${theme} ${what} is soft`).toBeLessThan(2.6);
+      }
+      // Its face is the ground of a selected item where the accent itself is black or white, and a
+      // shade of the accent everywhere else.
+      if (FLAT.has(theme)) {
+        const face = [0, 1].map((at) => {
+          const lit = /linear-gradient\(\s*180deg,\s*([\s\S]*?)\n {2}\);/.exec(cap)?.[1] ?? "";
+          return seen(theme, split(lit)[at] ?? "", local, panel);
+        });
+        const nearest = Math.min(...face.map((c) => apart(c, color(theme, "accent-soft"))));
+        expect(nearest, `${theme}: ${face.join(" to ")}`).toBeLessThan(0.03);
+      } else expect(color(theme, "key-main-hue")).toBe(color(theme, "accent-fill"));
+      // The user's own accent colours it.
+      for (const accent of ACCENT_IDS.filter((id) => id !== "default" && id !== "ink"))
+        expect(color(theme, "key-main-hue", accent), `${accent} × ${theme}`).toBe(
+          color(theme, "accent-fill", accent),
+        );
+    },
+  );
+
+  // Drawn in the ink of 明亮 and the white of 暗黑, the rings of the resting microphone were grey lines.
+  it.each(THEME_IDS)("the resting microphone's rings have a colour in %s", (theme) => {
+    expect(chroma(color(theme, "mic-pulse"))).toBeGreaterThan(60);
+    for (const accent of ACCENT_IDS.filter((id) => id !== "default" && id !== "ink"))
+      expect(color(theme, "mic-pulse", accent), `${accent} × ${theme}`).toBe(
+        color(theme, "accent-fill", accent),
+      );
+    expect(rule("@utility mic-ripple")).toContain("var(--mic-pulse)");
+  });
+
   it("a key goes down onto its own base, however high it stands", () => {
     const [down, base] = [
       /translateY\(calc\(var\(--key-rise\) - ([\d.]+)em\)\)/,
@@ -750,7 +811,7 @@ describe("the home page's guide", () => {
           lowest(
             words,
             [share("key-lit"), share("key-main-shade")].map((part) =>
-              over(hue, part, color(theme, "key-face")),
+              over(rgbOf(color(theme, "key-main-hue", accent)), part, color(theme, "key-face")),
             ),
           ),
           `${accent} × ${theme} key`,

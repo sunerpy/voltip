@@ -64,6 +64,10 @@ const RINGS = [
   { reach: 0.4, opacity: 0.16 },
 ] as const;
 
+/** When each ring of the resting ball sets out, in ms: a negative delay, so that the page opens with
+ *  both on their way. */
+const RIPPLES = [0, -1700] as const;
+
 /** The rings' size for a level: they never close on the ball, so recording shows in a pause too. */
 function spread(level: number): number {
   return 0.5 + 0.5 * clamp01(level);
@@ -71,7 +75,8 @@ function spread(level: number): number {
 
 /** The microphone: the app's main button. A glass ball that turns solid while recording, with rings
  *  that follow how loud it is; an arc runs around it while the text is recognised, and a band of
- *  colour while it is polished. With reduced motion the rings keep one size and nothing turns. */
+ *  colour while it is polished. At rest it breathes: faint rings leave it one after the other. With
+ *  reduced motion the rings keep one size, nothing turns and nothing breathes. */
 export function MicButton({
   state,
   mode = "talk",
@@ -81,15 +86,18 @@ export function MicButton({
   className,
   style,
   type = "button",
+  disabled,
   ...rest
 }: MicButtonProps) {
   const t = useT();
   const still = useReducedMotion();
   const busy = state === "transcribing" || state === "polishing";
+  const breathes = state === "idle" && disabled !== true && !still;
   const layer = "pointer-events-none absolute";
   return (
     <button
       type={type}
+      disabled={disabled}
       aria-label={label ?? t(`ui.mic.${state}`)}
       aria-busy={busy || undefined}
       data-state={state}
@@ -114,8 +122,27 @@ export function MicButton({
           />
         ))
       ) : (
-        <span aria-hidden className={cx(layer, "mic-halo")} />
+        <span
+          aria-hidden
+          className={cx(
+            layer,
+            "mic-halo",
+            breathes && "[animation:vt-halo_3.4s_ease-in-out_infinite]",
+          )}
+        />
       )}
+      {breathes &&
+        RIPPLES.map((delay) => (
+          <span
+            key={delay}
+            aria-hidden
+            className={cx(
+              layer,
+              "mic-ripple inset-0 [animation:vt-ripple_3.4s_cubic-bezier(0.2,0.6,0.35,1)_infinite]",
+            )}
+            style={{ animationDelay: `${delay}ms` }}
+          />
+        ))}
       {state === "transcribing" && (
         <svg
           aria-hidden

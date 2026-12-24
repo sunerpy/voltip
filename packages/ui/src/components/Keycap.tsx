@@ -27,7 +27,7 @@ const TONE_CLASS: Record<KeycapTone, string> = {
   default: "text-fg",
   danger: "text-danger [--key-base:46%] [--key-hue:var(--fn-danger)]",
   accent:
-    "text-accent-text [--key-base:var(--key-main-base)] [--key-hue:var(--accent-fill)] [--key-rim:var(--key-main-rim)] [--key-shade:var(--key-main-shade)]",
+    "text-accent-text [--key-base:var(--key-main-base)] [--key-cast:var(--key-main-cast)] [--key-hue:var(--key-main-hue)] [--key-rim:var(--key-main-rim)] [--key-rise:var(--key-main-rise)] [--key-shade:var(--key-main-shade)]",
   talk: "text-fn-talk-text [--key-base:46%] [--key-hue:var(--fn-talk)]",
   translate: "text-fn-translate-text [--key-base:46%] [--key-hue:var(--fn-translate)]",
   ask: "text-fn-ask-text [--key-base:46%] [--key-hue:var(--fn-ask)]",

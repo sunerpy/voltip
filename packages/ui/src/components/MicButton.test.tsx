@@ -1,9 +1,12 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MIC_BUTTON_STATES, MicButton } from "./MicButton";
 
 const rings = () => [...document.querySelectorAll<HTMLElement>("[data-ring]")];
 const ringSizes = () => rings().map((ring) => ring.style.transform);
+const breathing = () => [...document.querySelectorAll<HTMLElement>('[class*="vt-ripple"]')];
 const turning = () => document.querySelectorAll('[class*="vt-spin"]');
 
 describe("MicButton", () => {
@@ -108,6 +111,44 @@ describe("MicButton", () => {
     expect(ringSizes()).toEqual(clipped);
   });
 
+  // At rest nothing on the page said that the microphone waits for a click.
+  it("breathes at rest: rings leave the ball one after the other, and nowhere else", () => {
+    const { rerender } = render(<MicButton state="idle" />);
+    expect(breathing()).toHaveLength(2);
+    expect(new Set(breathing().map((ring) => ring.style.animationDelay)).size).toBe(2);
+    for (const ring of breathing()) {
+      // Behind the ball, for the eye only, and out of the way of the pointer.
+      expect(ring).toHaveAttribute("aria-hidden");
+      expect(ring).toHaveClass("mic-ripple", "pointer-events-none");
+    }
+    expect(document.querySelector(".mic-halo")?.className).toContain("vt-halo");
+    for (const state of MIC_BUTTON_STATES.filter((id) => id !== "idle")) {
+      rerender(<MicButton state={state} />);
+      expect(breathing(), state).toHaveLength(0);
+      expect(document.querySelector('[class*="vt-halo"]'), state).toBeNull();
+    }
+    // One that cannot be pressed invites nobody.
+    rerender(<MicButton state="idle" disabled />);
+    expect(breathing()).toHaveLength(0);
+    expect(document.querySelector('[class*="vt-halo"]')).toBeNull();
+  });
+
+  it("a ring of the resting ball goes no further than the room it is given, and only fades and grows", () => {
+    const css = readFileSync(resolve(__dirname, "../tokens.css"), "utf8");
+    for (const name of ["vt-ripple", "vt-halo"]) {
+      const start = css.indexOf(`@keyframes ${name} {`);
+      const frames = css.slice(start, css.indexOf("\n}", start));
+      const sizes = [...frames.matchAll(/scale\(([\d.]+)\)/g)].map((m) => Number(m[1]));
+      expect(sizes.length, name).toBeGreaterThan(1);
+      // As far as the loudest ring of a recording (`RINGS`).
+      expect(Math.max(...sizes), name).toBeLessThanOrEqual(1.4);
+      // The compositor's own work: nothing is laid out or painted for it.
+      expect(new Set([...frames.matchAll(/([\w-]+):/g)].map((m) => m[1])), name).toEqual(
+        new Set(["transform", "opacity"]),
+      );
+    }
+  });
+
   it("an arc turns while recognising and a band of colour while polishing", () => {
     const { rerender } = render(<MicButton state="transcribing" />);
     expect(turning()).toHaveLength(1);
@@ -137,6 +178,10 @@ describe("MicButton", () => {
     expect(turning()).toHaveLength(0);
     rerender(<MicButton state="polishing" />);
     expect(turning()).toHaveLength(0);
+    rerender(<MicButton state="idle" />);
+    expect(breathing()).toHaveLength(0);
+    expect(document.querySelector(".mic-halo")).not.toBeNull();
+    expect(document.querySelector('[class*="vt-halo"]')).toBeNull();
   });
 
   it("stands still when the system asks for less motion, and follows a change of it", () => {

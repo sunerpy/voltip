@@ -354,7 +354,8 @@ describe("Input / Textarea / Keycap", () => {
     render(<Keycap tone="accent">Alt</Keycap>);
     expect(screen.getByText("Alt")).toHaveClass(
       "text-accent-text",
-      "[--key-hue:var(--accent-fill)]",
+      // The theme's accent, or what its accent has for a ground (theme.test.ts).
+      "[--key-hue:var(--key-main-hue)]",
       "[--key-rim:var(--key-main-rim)]",
     );
   });
