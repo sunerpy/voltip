@@ -257,6 +257,7 @@ async fn regression_after_key_up_the_copy_waits_for_the_release_and_auto_repeat_
     wait_for("the copy after the key-up", || node.injector.copies().len() == 1).await;
     assert!(released.elapsed() >= Duration::from_millis(50), "the copy waited out the release grace");
     edge(&node, true, TakeKind::Edit).await;
+    edge(&node, false, TakeKind::Edit).await;
     let done = wait_status(&mut node, |s| s.phase.is_terminal()).await;
     assert!(matches!(&done.phase, DictationPhase::Done { text, .. } if text == REWRITE), "{done:?}");
     assert_eq!(node.injector.copies().len(), 1, "one copy per take");

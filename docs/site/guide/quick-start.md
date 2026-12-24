@@ -20,7 +20,7 @@ The text appears at the cursor, and the result is listed under **Recent** on the
 
 If no text appears, check the **Source** at the top of the home page: to record your voice, choose **Mic**. Then open the **Mic** row in the **In use** card, click **Test microphone** and say a few words; the strength bar should follow your voice. You can switch to another microphone in the same place. For other causes, see [Questions and troubleshooting](/reference/faq).
 
-**Set up later** or <kbd>Esc</kbd> leaves the setup guide; if you close Voltip in the middle of it, it opens again at the next start. To open it later, go to **Settings → General and appearance → Setup guide** and click **Open the guide**. After an update the guide does not open by itself, and your shortcuts and settings stay as they were; keys that were added are shown on the home page, see [Shortcuts and recording modes](/dictation/shortcuts).
+**Set up later** or <kbd>Esc</kbd> leaves the setup guide; if you close Voltip in the middle of it, it opens again at the next start. To open it later, go to **Settings → General and appearance → Setup guide** and click **Open the guide**. After an update the guide does not open by itself, and your shortcuts stay as they were. If you held the key to talk, a press now starts a recording and another press ends it; the home page shows this and the keys that were added, see [Shortcuts and recording modes](/dictation/shortcuts).
 
 To find a setting, type its name into the search box on the left of **Settings** and choose a result to go straight to it. The search at the top of the sidebar (<kbd>Ctrl</kbd> <kbd>K</kbd>, or <kbd>⌘</kbd> <kbd>K</kbd> on a Mac) lists settings too.
 

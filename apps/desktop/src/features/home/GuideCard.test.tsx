@@ -735,7 +735,7 @@ describe("the notice of the keys an update gave (docs/dictation.md §39.5)", () 
     renderApp({ mock: { settings: { ...LONE_KEY, activation: "toggle", keys_notice: true } } });
     await ready();
     expect(notice()).toHaveTextContent(
-      /使用 AI 助手。按一下开始，再按一下结束；需要按住说话时，可在设置中更改。原有快捷键保持不变。$/,
+      /使用 AI 助手。按一下开始，无论哪种用途，再按一下 右 Alt 就结束；需要按住说话时，可在设置中更改。原有快捷键保持不变。$/,
     );
     expect(screen.getByTestId("home-guide")).toHaveTextContent("按一下 右 Alt 开始说话");
   });
@@ -756,8 +756,10 @@ describe("the notice of the keys an update gave (docs/dictation.md §39.5)", () 
 
   it("regression: waits while none of the keys it is about works, instead of naming the old shortcut as new", async () => {
     // macOS before the permission is granted: the lone key is refused, and only the shortcut the
-    // user always had is left.
-    const { backend } = renderApp({ mock: { settings: { ...LONE_KEY, keys_notice: true } } });
+    // user always had is left, which starts and ends a take the way it did.
+    const { backend } = renderApp({
+      mock: { settings: { ...LONE_KEY, activation: "hold_or_toggle", keys_notice: true } },
+    });
     await ready();
     expect(notice()).not.toBeNull();
     act(() => {
@@ -767,6 +769,43 @@ describe("the notice of the keys an update gave (docs/dictation.md §39.5)", () 
       expect(notice()).toBeNull();
     });
     expect(backend.peek().settings.keys_notice).toBe(true);
+  });
+
+  it("regression: says that letting go no longer ends a take when only the old shortcut works", async () => {
+    // The update changed what the old shortcut does too: held as before, it kept recording after it
+    // was let go, and nothing on the page said so.
+    const { backend } = renderApp({
+      mock: { settings: { ...LONE_KEY, activation: "toggle", keys_notice: true } },
+    });
+    await ready();
+    act(() => {
+      backend.simulateSoloHook("hook");
+    });
+    await waitFor(() => {
+      expect(notice()).toHaveTextContent(
+        /^Ctrl \+ Alt \+ Space 说话。按一下开始，无论哪种用途，再按一下 Ctrl \+ Alt \+ Space 就结束；/,
+      );
+    });
+  });
+
+  it("waits while no key at all starts or ends a take", async () => {
+    const { backend } = renderApp({
+      mock: { settings: { ...LONE_KEY, activation: "toggle", keys_notice: true } },
+    });
+    await ready();
+    expect(notice()).not.toBeNull();
+    const { hotkey } = backend.peek();
+    act(() => {
+      backend.publish({
+        type: "hotkey",
+        ...hotkey,
+        error: "taken",
+        solo_error: "refused",
+      });
+    });
+    await waitFor(() => {
+      expect(notice()).toBeNull();
+    });
   });
 
   it("leaves out a key that is not there, and says nothing to anyone else", async () => {

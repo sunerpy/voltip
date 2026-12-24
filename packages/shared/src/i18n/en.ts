@@ -926,7 +926,7 @@ export const en: Messages = {
       title: "New keys",
       body: {
         press:
-          "{list}. Press once to start and again to stop; if you prefer to hold the key while you talk, change it in the settings. Your shortcuts stay as they were.",
+          "{list}. Press once to start; whatever the recording is for, one more press of {key} ends it. If you prefer to hold the key while you talk, change it in the settings. Your shortcuts stay as they were.",
         kept: "{list}. Your shortcuts and recording mode stay as they were.",
       },
       talk: "{keys} to dictate",
@@ -3707,7 +3707,7 @@ export const en: Messages = {
       },
       reduceMotion: "Reduce motion",
       reduceMotionHelp:
-        "Turns off meter fades, panel slides, lamp breathing and other motion. With “reduce motion” on in the system, nothing moves or changes size and only the microphone still brightens and dims; turn this on to stop that too.",
+        "Turns off meter fades, panel slides, lamp breathing and other motion. With “reduce motion” on in the system, moving and scaling already stop and only the microphone still brightens and dims; turn this on to stop that too. The waveform always shows the current level.",
       systemOn: "System setting on",
       scheme: { dark: "dark", light: "light" },
       restore: "Restore defaults",

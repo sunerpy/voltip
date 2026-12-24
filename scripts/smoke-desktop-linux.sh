@@ -128,19 +128,30 @@ PYROW
 if ! open_devices "$out" "${out%.png}-devices.png"; then
   echo "smoke-desktop-linux: the click at y = $devices_y did not open 手机, the sidebar's last row"; exit 1
 fi
-# Global hotkey → prewarmed overlay pill: hold Ctrl+Alt+Space (XTEST goes through the X server, so
-# the XGrabKey registration fires), screenshot the whole screen with the pill at the bottom centre,
-# then release and confirm the pill window is hidden again. The sentinel goes on the clipboard first
-# (xclip keeps serving it until the injector takes the selection over).
+# Global hotkey → prewarmed overlay pill: press Ctrl+Alt+Space and let it go (XTEST goes through the
+# X server, so the XGrabKey registration fires), screenshot the whole screen with the pill at the
+# bottom centre, then press it again and confirm the pill window is hidden again. The settings above
+# name no way to record, as an earlier version's do for holding: the start changed it to a press
+# (docs/dictation.md §39.5). The sentinel goes on the clipboard first (xclip keeps serving it until
+# the injector takes the selection over).
+if ! timeout 10 sh -c 'until grep -qE "\"activation\": *\"toggle\"" "$1"; do sleep 0.2; done' _ "$data/data/voltip/settings.json"; then
+  echo "smoke-desktop-linux: the update did not make a press start and end a take"; exit 1
+fi
+press_hotkey() {
+  DISPLAY=$display xdotool keydown ctrl+alt+space
+  # A finger's press, well over the 30 ms within which two edges count as one.
+  sleep 0.1
+  DISPLAY=$display xdotool keyup ctrl+alt+space
+}
 printf '%s' "$sentinel" | DISPLAY=$display xclip -selection clipboard -i
-DISPLAY=$display xdotool keydown ctrl+alt+space
+press_hotkey
 voltip_smoke_speak "$data/tone.wav"
 # Poll for the pill instead of sleeping: on a host without a sound card the take fails within
 # milliseconds and the failure pill hides again after its 2.5 s dwell, so a fixed 3 s wait would
-# miss a perfectly working hotkey. Screenshot at first sight, keep holding for a realistic take.
+# miss a perfectly working hotkey. Screenshot at first sight, keep recording for a realistic take.
 overlay_visible=0
-held_since=$(date +%s%N)
-while [ $(( ($(date +%s%N) - held_since) / 1000000 )) -lt 3000 ]; do
+pressed_at=$(date +%s%N)
+while [ $(( ($(date +%s%N) - pressed_at) / 1000000 )) -lt 3000 ]; do
   if [ "$( (DISPLAY=$display xdotool search --onlyvisible --name '^Voltip Overlay$' || true) | wc -l)" != "0" ]; then
     overlay_visible=1
     DISPLAY=$display scrot --overwrite "${out%.png}-hotkey-overlay.png"
@@ -148,19 +159,22 @@ while [ $(( ($(date +%s%N) - held_since) / 1000000 )) -lt 3000 ]; do
   fi
   sleep 0.1
 done
-while [ $(( ($(date +%s%N) - held_since) / 1000000 )) -lt 3000 ]; do sleep 0.1; done
+while [ $(( ($(date +%s%N) - pressed_at) / 1000000 )) -lt 3000 ]; do sleep 0.1; done
 # With a real capture the pill is still up after 3 s and fully painted: prefer that frame.
 if [ "$( (DISPLAY=$display xdotool search --onlyvisible --name '^Voltip Overlay$' || true) | wc -l)" != "0" ]; then
   overlay_visible=1
   DISPLAY=$display scrot --overwrite "${out%.png}-hotkey-overlay.png"
 fi
 [ -f "${out%.png}-hotkey-overlay.png" ] || DISPLAY=$display scrot --overwrite "${out%.png}-hotkey-overlay.png"
-DISPLAY=$display xdotool keyup ctrl+alt+space
-# Releasing the hotkey runs the real pipeline: the recorder hands the tone take to the core, the
+if voltip_smoke_plain "$data/app.log" | grep -qE 'phase="(processing|transcribing|done)"'; then
+  echo "smoke-desktop-linux: letting go of the hotkey ended the take"; exit 1
+fi
+press_hotkey
+# The second press runs the real pipeline: the recorder hands the tone take to the core, the
 # mock ASR answers with $spoken, and the injector pastes it (docs/dictation.md §14: X11 → enigo
 # XTEST first). The pill shows the result and the core returns to idle afterwards.
 if ! timeout 20 sh -c 'until sed -E "s/\x1b\[[0-9;]*m//g" "$1" | grep -qE "phase=\"(done|failed)\""; do sleep 0.5; done' _ "$data/app.log"; then
-  echo "smoke-desktop-linux: releasing the hotkey produced no dictation outcome"; grep -iE "dictation|record|asr" "$data/app.log" | sed -E 's/\x1b\[[0-9;]*m//g' | tail -8; exit 1
+  echo "smoke-desktop-linux: the second press of the hotkey produced no dictation outcome"; grep -iE "dictation|record|asr" "$data/app.log" | sed -E 's/\x1b\[[0-9;]*m//g' | tail -8; exit 1
 fi
 DISPLAY=$display scrot --overwrite "${out%.png}-dictation-outcome.png"
 # Injection: the take is recorded as pasted with the ASR text, and after the restore delay the
@@ -186,7 +200,7 @@ echo "smoke-desktop-linux: pasted via $(voltip_smoke_plain "$data/app.log" | gre
 if ! timeout 15 sh -c 'until [ "$( (DISPLAY=$1 xdotool search --onlyvisible --name "^Voltip Overlay$" || true) | wc -l)" = "0" ]; do sleep 0.5; done' _ "$display"; then
   echo "smoke-desktop-linux: pill did not hide after the outcome dwell"; exit 1
 fi
-echo "smoke-desktop-linux: overlay visible while held=$overlay_visible, hidden after outcome=yes"
+echo "smoke-desktop-linux: overlay visible while recording=$overlay_visible, hidden after outcome=yes"
 if [ "$overlay_visible" != "1" ]; then
   echo "smoke-desktop-linux: hotkey did not drive the overlay window"
   echo "--- app.log (full) ---"; sed -E 's/\x1b\[[0-9;]*m//g' "$data/app.log"

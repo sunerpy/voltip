@@ -94,6 +94,11 @@ const OWN_MARKER: usize = OWN_INPUT as usize;
 /// at most before the first one, and half a second at most between the next ones.
 const AUTO_REPEAT_WITHIN: Duration = Duration::from_millis(1_500);
 
+/// Whether a key last pressed at `last` would still be repeating.
+fn repeats_since(last: Option<Instant>) -> bool {
+    last.is_some_and(|at| at.elapsed() < AUTO_REPEAT_WITHIN)
+}
+
 /// What the input is for.
 enum Listener {
     /// The lone-key trigger.
@@ -157,18 +162,39 @@ impl Listener {
         Verdict { swallow: fold.swallow, mask }
     }
 
-    /// Before the trigger goes down again though it counts as held: when Windows says that the key is
-    /// up, the hook missed its release (an elevated window or a UAC prompt took it), and this is a
-    /// new press. A program's press while a finger should be on the key is one; whoever holds it
-    /// repeats it, and is asked only after a pause no auto-repeat makes, because a key that another
-    /// program's hook changes into a different one reads as up while it is held. No edge: whoever
-    /// watches the held key has reported that release.
-    fn forget_a_missed_release(&mut self, origin: SoloOrigin) {
-        let Self::Trigger { key, tracker, reads, pressed_at, .. } = self else { return };
+    /// The trigger counts as held though Windows says that it is up: the hook missed its release (an
+    /// elevated window or a UAC prompt took it). Whoever holds a key repeats it, so this is asked
+    /// only where nothing `repeats`: a key that another program's hook changes into a different one reads
+    /// as up while it is held.
+    fn missed_its_release(&self, repeats: bool) -> bool {
+        matches!(self, Self::Trigger { key, tracker, reads, .. } if tracker.held() && !repeats && reads(&HeldKey::Solo(*key)) == Some(false))
+    }
+
+    /// Before the trigger goes down again: after a missed release this is a new press. A program's
+    /// press while a finger should be on the key is one too. No edge: a hold has ended by now, with
+    /// the release that whoever watches the held key reported, and elsewhere the release says nothing.
+    fn before_the_trigger(&mut self, origin: SoloOrigin) {
+        let Self::Trigger { key, tracker, pressed_at, .. } = self else { return };
         let last = pressed_at.replace(Instant::now());
-        let repeats = !key.is_mouse() && tracker.hears(origin) && last.is_some_and(|at| at.elapsed() < AUTO_REPEAT_WITHIN);
-        if tracker.held() && !repeats && reads(&HeldKey::Solo(*key)) == Some(false) {
+        let repeats = !key.is_mouse() && tracker.hears(origin) && repeats_since(last);
+        if self.missed_its_release(repeats)
+            && let Self::Trigger { tracker, .. } = self
+        {
             *tracker = tracker.resumed(false);
+        }
+    }
+
+    /// Before another key or a button goes down: after a missed release it is no shortcut with the
+    /// trigger, which would throw away the take that its press started. The release is reported now.
+    /// Not for a trigger that is a mouse button: a held one does not repeat, and nothing tells it
+    /// from one that another program keeps to itself.
+    fn before_another_key(&mut self, origin: SoloOrigin) {
+        let Self::Trigger { key, tracker, pressed_at, .. } = &*self else { return };
+        if key.is_mouse() || !tracker.hears(origin) || !self.missed_its_release(repeats_since(*pressed_at)) {
+            return;
+        }
+        if let Self::Trigger { tracker, tx, .. } = self {
+            Self::fold(tracker, tx, true, SoloOrigin::Device, SoloInput::TriggerUp);
         }
     }
 
@@ -185,7 +211,9 @@ impl Listener {
     /// A key went down or up.
     fn key(&mut self, code: u32, down: bool, origin: SoloOrigin) -> Verdict {
         if down && matches!(self, Self::Trigger { vk, .. } if *vk == Some(code)) {
-            self.forget_a_missed_release(origin);
+            self.before_the_trigger(origin);
+        } else if down {
+            self.before_another_key(origin);
         }
         match self {
             Self::Trigger { vk, combos, tracker, tx, .. } => {
@@ -225,7 +253,9 @@ impl Listener {
     /// A mouse button went down or up; `None` is one that can be no trigger.
     fn button(&mut self, which: Option<WindowsButton>, down: bool, origin: SoloOrigin) -> Verdict {
         if down && which.is_some() && matches!(self, Self::Trigger { button, .. } if *button == which) {
-            self.forget_a_missed_release(origin);
+            self.before_the_trigger(origin);
+        } else if down {
+            self.before_another_key(origin);
         }
         match self {
             Self::Trigger { button, tracker, tx, vk, .. } => {
@@ -983,6 +1013,47 @@ mod tests {
             assert_eq!(edges(), [SoloEdge::Press, SoloEdge::Release], "{flags:#x}");
         }
         *state() = None;
+    }
+
+    /// docs/dictation.md §13.1: the hook never saw the trigger go up (a UAC prompt took its key-up).
+    /// The next key or click, typed into the document while the recording went on, made a shortcut
+    /// of the press that was long over, and the take it had started was thrown away.
+    #[test]
+    fn regression_what_follows_a_missed_release_is_no_shortcut() {
+        let _serial = serial();
+        let click = || state().as_mut().map(|hook| hook.listener.button(None, true, SoloOrigin::Device).swallow);
+        let long_ago = || {
+            if let Some(HookState { listener: Listener::Trigger { pressed_at, .. }, .. }) = state().as_mut() {
+                *pressed_at = Instant::now().checked_sub(AUTO_REPEAT_WITHIN);
+            }
+        };
+        for clicked in [false, true] {
+            let rx = listening(SoloKey::RightAlt, &[SoloCombo::Space]);
+            let edges = || rx.try_iter().collect::<Vec<_>>();
+            let next = || if clicked { assert_eq!(click(), Some(false)) } else { assert!(!hooked(CHORD_VK, true, 0, 0)) };
+            assert!(!hooked(RIGHT_ALT, true, 0, 0));
+            long_ago();
+            next();
+            assert_eq!(edges(), [SoloEdge::Press, SoloEdge::Release], "clicked: {clicked}");
+            // A space after it is a space.
+            assert!(!hooked(SPACE, true, 0, 0) && !hooked(SPACE, false, 0, 0));
+            assert_eq!(edges(), []);
+
+            // Held for as long, or let go of just now as far as Windows says: a shortcut.
+            for finger in [true, false] {
+                assert!(!hooked(RIGHT_ALT, true, 0, 0));
+                if finger {
+                    FINGER.store(true, Ordering::SeqCst);
+                    long_ago();
+                }
+                next();
+                assert_eq!(edges(), [SoloEdge::Press, SoloEdge::Chorded], "clicked: {clicked}, finger: {finger}");
+                assert!(!hooked(RIGHT_ALT, false, 0, 0));
+                FINGER.store(false, Ordering::SeqCst);
+                assert_eq!(edges(), []);
+            }
+            *state() = None;
+        }
     }
 
     /// docs/dictation.md §13.1: a program that turns the trigger into another key keeps the key

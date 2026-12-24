@@ -56,7 +56,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use parking_lot::Mutex;
-use tokio::sync::{broadcast, mpsc};
+use tokio::sync::{broadcast, mpsc, watch};
 use tokio::task::JoinHandle;
 use uuid::Uuid;
 
@@ -1104,6 +1104,9 @@ pub struct DictationEngine {
     /// The dictation hotkey is down, as the runtime says at its edges ([`DictationEngine::set_key_held`]):
     /// on X11 its grab takes every key event, so 边说边输入 holds its sentences until it is up.
     key_held: bool,
+    /// The key whose press ended the take is still down, as the runtime says at its edges
+    /// ([`DictationEngine::set_end_key_down`]): the take's text waits for it.
+    end_key: watch::Sender<bool>,
     factory: EngineFactory,
     streaming: Option<Arc<dyn StreamingTranscriber>>,
     /// `ResolvedEngines::live_sources()` of the last configuration (docs/dictation.md §11.10): what
@@ -1459,6 +1462,7 @@ impl DictationEngine {
             keep_audio: false,
             orphans: Vec::new(),
             key_held: false,
+            end_key: watch::Sender::new(false),
             home: None,
             home_terms: Arc::new(Vec::new()),
             home_conversation: None,
@@ -2151,6 +2155,14 @@ impl DictationEngine {
         }
     }
 
+    /// The key whose press ended the take is `down` still, or up again (docs/dictation.md §14.3). A
+    /// take that a press ends is often done before the finger is off the key, and next to a held key
+    /// the paste is another shortcut (Ctrl+V with Right Alt is Ctrl+Alt+V) or goes to whoever grabs
+    /// the keys (an X11 shortcut), so the text goes out once the key is up.
+    pub fn set_end_key_down(&mut self, down: bool) {
+        self.end_key.send_replace(down);
+    }
+
     /// 边说边输入 must not paste now: the hotkey is down and grabs the keyboard.
     fn paste_waits_for_key(&self) -> bool {
         self.key_held && self.injector.selection_timing() == SelectionTiming::AfterKeyUp
@@ -2601,7 +2613,8 @@ impl DictationEngine {
             session: self.status.session,
             generation: self.follow_slot.generation(),
         });
-        Delivery { injector: self.injector.clone(), gate, target: self.target(), check, probe: self.probe.clone(), follow }
+        let end_key = (self.take.inject_mode == InjectMode::Paste).then(|| self.end_key.subscribe());
+        Delivery { injector: self.injector.clone(), gate, target: self.target(), check, probe: self.probe.clone(), follow, end_key }
     }
 
     /// The control of the take of `session` the last paste was written to, for 自动跟踪输入框里的
@@ -3470,6 +3483,9 @@ impl DictationEngine {
         let (injector, tx) = (self.injector.clone(), self.internal.clone());
         let li = &mut self.take.inject;
         let copy_only = li.switched && li.writing_rest;
+        // While the recording goes on the key says nothing here: [`Self::paste_waits_for_key`].
+        let ended = matches!(self.status.phase, DictationPhase::Processing { .. });
+        let mut end_key = (ended && !copy_only).then(|| self.end_key.subscribe());
         li.in_flight = Some(piece);
         let insert = li.session.get_or_insert_with(|| Arc::new(Mutex::new(Arc::clone(&injector).begin_insert()))).clone();
         tokio::spawn(async move {
@@ -3506,6 +3522,7 @@ impl DictationEngine {
                     }
                 }
             };
+            end_key_up(end_key.as_mut()).await;
             let result = match tokio::task::spawn_blocking(blocking).await {
                 Ok(result) => result,
                 Err(e) => Err(DictationError::Inject(format!("injector task failed: {e}"))),
@@ -5186,6 +5203,25 @@ struct Delivery {
     /// Where a written paste's control is kept (docs/dictation.md §35.10); `None` when edits are
     /// not followed.
     follow: Option<FollowKeep>,
+    /// Whether the key whose press ended the take is still down ([`DictationEngine::set_end_key_down`]);
+    /// `None` for a take that only copies.
+    end_key: Option<watch::Receiver<bool>>,
+}
+
+/// How long a take's text waits for the key whose press ended it. Someone used to holding the key
+/// may keep it down while speaking on; a release that never comes must not keep the text.
+const END_KEY_WAIT: Duration = Duration::from_secs(10);
+
+/// The key whose press ended the take is up, or was down for all of [`END_KEY_WAIT`].
+async fn end_key_up(end_key: Option<&mut watch::Receiver<bool>>) {
+    let Some(end_key) = end_key else { return };
+    if !*end_key.borrow() {
+        return;
+    }
+    tracing::debug!("the key that ended the take is still down; its text waits");
+    if tokio::time::timeout(END_KEY_WAIT, end_key.wait_for(|down| !down)).await.is_err() {
+        tracing::warn!("the key that ended the take has not come up; its text goes out now");
+    }
 }
 
 /// Where a delivery keeps a written paste's control for 自动跟踪输入框里的修改, and under which
@@ -5374,6 +5410,12 @@ impl Delivery {
         Insertion::Done { injection: out, check: None }
     }
 
+    /// [`Self::insert`] on a blocking thread, once the key whose press ended the take is up.
+    async fn insert_when_key_up(mut self, text: String, edit_deadline: Option<tokio::time::Instant>) -> Insertion {
+        end_key_up(self.end_key.as_mut()).await;
+        self.on_blocking(move |d| d.insert(&text, edit_deadline)).await
+    }
+
     /// `run` on a blocking thread; a task that failed is a failed delivery.
     async fn on_blocking(self, run: impl FnOnce(&Self) -> Insertion + Send + 'static) -> Insertion {
         match tokio::task::spawn_blocking(move || run(&self)).await {
@@ -5453,20 +5495,16 @@ async fn run_pipeline(job: PipelineJob) {
         let _ = tx.send(Internal::Stage { session, stage: ProcessingStage::Inserting }).await;
         let to_inject = text.clone();
         let too_long_to_paste = long && text.chars().count() > long::PASTE_MAX_CHARS;
-        let insertion = delivery
-            .on_blocking(move |d| {
-                if copy {
-                    // docs/dictation.md §26: the window in front is Voltip's own; the text waits on the
-                    // clipboard for wherever the user takes it.
-                    d.copy(&to_inject, None)
-                } else if too_long_to_paste {
-                    // docs/dictation.md §22: a text this long waits on the clipboard.
-                    d.copy(&to_inject, Some(InjectNote::new(ClipboardCode::TooLong, long::TOO_LONG_TO_PASTE)))
-                } else {
-                    d.insert(&to_inject, None)
-                }
-            })
-            .await;
+        let insertion = if copy {
+            // docs/dictation.md §26: the window in front is Voltip's own; the text waits on the
+            // clipboard for wherever the user takes it.
+            delivery.on_blocking(move |d| d.copy(&to_inject, None)).await
+        } else if too_long_to_paste {
+            // docs/dictation.md §22: a text this long waits on the clipboard.
+            delivery.on_blocking(move |d| d.copy(&to_inject, Some(InjectNote::new(ClipboardCode::TooLong, long::TOO_LONG_TO_PASTE)))).await
+        } else {
+            delivery.insert_when_key_up(to_inject, None).await
+        };
         let Insertion::Done { injection, check } = insertion else {
             // Cancelled before anything went out (docs/dictation.md §14.3): the engine has moved on.
             tracing::debug!(session, "the cancel came before the text went out");
@@ -5613,7 +5651,7 @@ impl Rewrite {
         }
         // docs/dictation.md §28: a rewrite equal to the selection leaves the field as it was either way.
         let delivery = if Expected::of(&text).whole() == Expected::of(&selection).whole() { delivery.unchecked() } else { delivery };
-        delivery.on_blocking(move |d| d.insert(&text, Some(deadline))).await
+        delivery.insert_when_key_up(text, Some(deadline)).await
     }
 }
 
@@ -12263,6 +12301,52 @@ mod tests {
         assert_eq!(r.injector.injected(), ["Hello world."].map(String::from));
     }
 
+    /// docs/dictation.md §14.3: the text of a take that a press ended waits for the key, but not for
+    /// good: a release that never comes (the system kept it) must not keep the text. One that only
+    /// goes to the clipboard has nothing to wait for.
+    #[tokio::test(start_paused = true)]
+    async fn a_key_that_never_comes_up_keeps_the_text_for_ten_seconds_at_most() {
+        for (inject, via, waited) in [(InjectMode::Paste, Via::Paste, true), (InjectMode::ClipboardOnly, Via::Clipboard, false)] {
+            let mut r = rig_probed_with(
+                notepad(),
+                FakeTranscriber::ok(FAKE_TRANSCRIPT),
+                None,
+                None,
+                &engines_with(|s| {
+                    s.inject = inject;
+                    s.refine_enabled = false;
+                }),
+                if inject == InjectMode::Paste { FakeInjector::paste() } else { FakeInjector::clipboard(None) },
+            );
+            r.start_probed().await;
+            r.engine.set_end_key_down(true);
+            let stopped = tokio::time::Instant::now();
+            r.engine.stop().unwrap();
+            let fx = r.run_to_terminal().await;
+            assert!(matches!(phase(&fx), DictationPhase::Done { via: out, .. } if *out == via), "{inject:?}: {fx:?}");
+            assert_eq!(stopped.elapsed() >= END_KEY_WAIT, waited, "{inject:?}: {:?}", stopped.elapsed());
+            assert!(stopped.elapsed() < END_KEY_WAIT + Duration::from_secs(2), "{inject:?}: {:?}", stopped.elapsed());
+        }
+    }
+
+    /// docs/dictation.md §12, §14.3: what 边说边输入 still has to write when a press ends the take
+    /// waits for that key too, on every system; what it wrote while the recording went on did not.
+    #[tokio::test(start_paused = true)]
+    async fn regression_the_end_of_live_inject_waits_for_the_key_that_ended_the_take() {
+        let mut r = rig_mode(FakeAudio::speech(), FakeTranscriber::ok("never"), None, FakeInjector::paste(), english_script(), OutputMode::LiveInject);
+        r.start_open().await;
+        r.phases_until(|p| matches!(p, DictationPhase::Listening { live: Some(l), .. } if l.injected == 2)).await;
+        r.engine.set_end_key_down(true);
+        r.engine.stop().unwrap();
+        r.phases_until(|p| matches!(p, DictationPhase::Processing { stage: ProcessingStage::Inserting, .. })).await;
+        r.drain().await;
+        assert_eq!(r.injector.injected(), ["Hello world.", " How are you."].map(String::from), "the key is still down");
+        r.engine.set_end_key_down(false);
+        let fx = r.run_to_terminal().await;
+        assert!(matches!(phase(&fx), DictationPhase::Done { via: Via::Paste, .. }), "{fx:?}");
+        assert_eq!(r.injector.injected(), ["Hello world.", " How are you.", " Fine"].map(String::from));
+    }
+
     /// Regression (R02, §12): `live_inject` went on pasting sentence after sentence into whatever
     /// window was in front. At the first sentence whose window changed it stops pasting; that
     /// sentence, the rest and the tail are copied in one go at the end.
@@ -12621,6 +12705,7 @@ mod tests {
             check: Some(reader.clone() as Arc<dyn crate::dictation::FocusReader>),
             probe: Some(notepad() as Arc<dyn ForegroundProbe>),
             follow: None,
+            end_key: None,
         };
         assert!(matches!(delivery().copy("文字", None), Insertion::Done { injection: Ok(Injection { via: Via::Clipboard, .. }), check: None }));
         assert_eq!(reader.calls(), FocusCalls::default());

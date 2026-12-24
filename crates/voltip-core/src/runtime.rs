@@ -1630,6 +1630,8 @@ struct ActivationState {
     deferred_stop: Option<DeferredStop>,
     /// `AfterKeyUp` (§19): the copy of an edit take waits out the release grace after the key-up.
     capture: Option<tokio::task::JoinHandle<()>>,
+    /// The key whose press ended the take and is still down (docs/dictation.md §14.3).
+    end_key: Option<TakeKind>,
 }
 
 impl ActivationState {
@@ -1645,6 +1647,7 @@ impl ActivationState {
             grace: None,
             deferred_stop: None,
             capture: None,
+            end_key: None,
         }
     }
 
@@ -2734,6 +2737,7 @@ impl Runtime {
                 // It says nothing about the take, but the key is up: a machine that missed it would
                 // hold on to a press that is over.
                 self.activation.machine(purpose).feed(edge, PhaseHint::Processing);
+                self.end_key_up(purpose);
                 if purpose == TakeKind::Dictation {
                     self.dictation.set_key_held(false);
                 }
@@ -2752,6 +2756,17 @@ impl Runtime {
         if hold == Some(false) {
             self.dictation.set_key_held(false);
         }
+        if edge.source == EdgeSource::Hotkey {
+            if !edge.pressed {
+                self.end_key_up(purpose);
+            } else if intents.contains(&Intent::Stop) || (phase == PhaseHint::Processing && self.settings.activation == Activation::Toggle) {
+                // Told before the take ends: its text may be ready at once. In `toggle` the press for
+                // the next take holds back the text of this one the same way; elsewhere that press
+                // may be a hold that lasts as long as someone speaks.
+                self.activation.end_key = Some(purpose);
+                self.dictation.set_end_key_down(true);
+            }
+        }
         let result = self.apply_intents(intents, purpose, edge.source);
         if hold == Some(true) && result.is_ok() {
             self.dictation.set_key_held(true);
@@ -2760,12 +2775,21 @@ impl Runtime {
         result
     }
 
+    /// The key of `purpose` is up: a text that waits for it goes out.
+    fn end_key_up(&mut self, purpose: TakeKind) {
+        if self.activation.end_key.take_if(|key| *key == purpose).is_some() {
+            self.dictation.set_end_key_down(false);
+        }
+    }
+
     /// Another key joined the held lone key: a shortcut of the application in front (docs/
     /// dictation.md §13.1).
     fn key_chorded(&mut self, edge: Edge, purpose: TakeKind) -> Result<(), CoreError> {
         let phase = self.phase_seen_by(purpose);
         let intents = self.activation.machine(purpose).chorded(phase);
         tracing::info!(purpose = purpose.as_str(), ?intents, "the trigger key became a chord");
+        // No release follows.
+        self.end_key_up(purpose);
         if purpose == TakeKind::Dictation
             && let Some(held) = key_hold(edge, true, false)
         {

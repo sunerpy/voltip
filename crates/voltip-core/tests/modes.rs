@@ -18,8 +18,8 @@ use voltip_core::usage::LEDGER_FILE_NAME;
 use voltip_core::vocabulary::Reply;
 use voltip_core::{
     Activation, AppCore, CoreCommand, CoreConfig, CoreEvent, CoreHandle, DictationPhase, DictationStatus, EdgeSource, FailureCode, HistoryEntry, HostKeys,
-    KeyHost, Language, ModeKeys, Modifier, ResolvedEngines, SETTINGS_FILE_NAME, Settings, SettingsStore, SoloCombo, SoloKey, SwitchRefusal, SystemThemePair,
-    TakeKind, ThemeId, now_ms,
+    KeyHost, Language, ModeKeys, Modifier, ProcessingStage, ResolvedEngines, SETTINGS_FILE_NAME, Settings, SettingsStore, SoloCombo, SoloKey, SwitchRefusal,
+    SystemThemePair, TakeKind, ThemeId, now_ms,
 };
 use voltip_identity::MemorySecretStore;
 
@@ -414,24 +414,46 @@ async fn a_press_that_waits_becomes_what_the_second_key_says() {
 
 /// A take of `kind` is being processed until the AI service is let go on; the next press of its
 /// key waits for it.
-async fn processing(kind: TakeKind, injector: FakeInjector) -> Node {
+async fn processing(kind: TakeKind, injector: FakeInjector, activation: Activation) -> Node {
     let start = Start { injector: injector.with_selection(SELECTION), refiner: FakeRefiner::held(WRITTEN), ..Start::default() };
-    let mut node = start.existing(Activation::Toggle).await;
+    let mut node = start.existing(activation).await;
     node.press(kind).await;
     node.recording(kind).await;
     node.release(kind).await;
+    if activation == Activation::HoldOrToggle {
+        node.status(|s| matches!(s.phase, DictationPhase::Listening { locked: true, .. })).await;
+    }
     node.press(kind).await;
     node.release(kind).await;
     node.status(|s| matches!(s.phase, DictationPhase::Processing { .. })).await;
     node
 }
 
+/// docs/dictation.md §14.3: in `toggle` a press while a take is processed starts the next one, and
+/// its key is down when this one's text is ready: the text waits for it, and the next take follows.
+#[tokio::test]
+async fn regression_in_toggle_the_press_for_the_next_take_holds_back_this_ones_text() {
+    let mut node = processing(DICTATE, FakeInjector::paste(), Activation::Toggle).await;
+    node.press(DICTATE).await;
+    node.settled().await;
+    node.refiner.release(1);
+    node.status(|s| matches!(s.phase, DictationPhase::Processing { stage: ProcessingStage::Inserting, .. })).await;
+    node.quiet(Duration::from_millis(250), "the key is still down").await;
+    assert!(node.injector.injected().is_empty(), "{:?}", node.injector.injected());
+    node.release(DICTATE).await;
+    let end = node.ended().await;
+    node.check_end(DICTATE, &end, "the take being processed");
+    assert_eq!(node.injector.injected().len(), 1);
+    node.recording(DICTATE).await;
+}
+
 /// A press that waited and became a question copies the selection with the keys of that press let
 /// go of first, as a question made of a recording take does: with the lone key still down, the
-/// copy would go out as another shortcut and the question would lose what it is about.
+/// copy would go out as another shortcut and the question would lose what it is about. (In `toggle`
+/// the take before it waits for those keys, docs/dictation.md §14.3.)
 #[tokio::test]
 async fn regression_a_question_that_waited_copies_with_the_held_keys_released() {
-    let mut node = processing(DICTATE, FakeInjector::paste()).await;
+    let mut node = processing(DICTATE, FakeInjector::paste(), Activation::HoldOrToggle).await;
     node.press(DICTATE).await;
     node.join(ASK).await;
     node.settled().await;
@@ -447,7 +469,7 @@ async fn regression_a_question_that_waited_copies_with_the_held_keys_released() 
 /// ends.
 #[tokio::test]
 async fn regression_a_question_that_waited_copies_at_once_when_its_key_is_up() {
-    let mut node = processing(ASK, FakeInjector::paste().after_key_up()).await;
+    let mut node = processing(ASK, FakeInjector::paste().after_key_up(), Activation::Toggle).await;
     node.press(ASK).await;
     node.release(ASK).await;
     node.settled().await;
@@ -521,6 +543,7 @@ async fn regression_a_release_during_another_take_is_remembered() {
     node.key(true, EdgeSource::Cli, TRANSLATE, false, None).await;
     node.recording(TRANSLATE).await;
     node.press(DICTATE).await;
+    node.release(DICTATE).await;
     let end = node.ended().await;
     node.check_end(TRANSLATE, &end, "no key holds it");
 }
@@ -539,6 +562,7 @@ async fn the_other_chords_leave_a_running_take_alone() {
     }
     node.quiet(Duration::from_millis(200), "a dictation is running").await;
     node.press(DICTATE).await;
+    node.release(DICTATE).await;
     let end = node.ended().await;
     node.check_end(DICTATE, &end, "the dictation");
     node.dismiss().await;
@@ -592,6 +616,7 @@ async fn the_interface_switches_a_recording_take() {
     }
     assert_eq!(node.ui.dictation.kind, TRANSLATE, "a refusal changes nothing");
     node.press(DICTATE).await;
+    node.release(DICTATE).await;
     let end = node.ended().await;
     node.check_end(TRANSLATE, &end, "switched twice");
     node.went_on("switched twice");
@@ -746,6 +771,7 @@ async fn the_target_language_is_checked_saved_and_applies_to_the_recording_take(
     node.release(TRANSLATE).await;
     node.answered(CoreCommand::SetTranslateTarget("fr".into())).await.unwrap();
     node.press(TRANSLATE).await;
+    node.release(TRANSLATE).await;
     node.ended().await;
     assert_eq!(node.refiner.hints()[0].output_language.as_deref(), Some("fr"));
     let saved = SettingsStore::new(node._dir.as_ref().unwrap().path()).load().unwrap();

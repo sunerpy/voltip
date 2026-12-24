@@ -33,10 +33,14 @@ fn config(dir: &std::path::Path) -> CoreConfig {
 }
 
 fn start(audio: Arc<FakeAudio>, transcriber: Arc<FakeTranscriber>) -> Node {
+    start_pasting(audio, transcriber, Arc::new(FakeInjector::paste()))
+}
+
+fn start_pasting(audio: Arc<FakeAudio>, transcriber: Arc<FakeTranscriber>, injector: Arc<FakeInjector>) -> Node {
     let dir = tempfile::tempdir().unwrap();
     let ports = DictationPorts {
         audio,
-        injector: Arc::new(FakeInjector::paste()),
+        injector,
         factory: Arc::new(move |_: &ResolvedEngines| (transcriber.clone() as Arc<dyn Transcriber>, None)),
         models: None,
         streaming: None,
@@ -94,8 +98,19 @@ async fn dismiss(node: &mut Node) {
 const EDGE_GAP: Duration = Duration::from_millis(60);
 
 async fn edge(node: &Node, pressed: bool, source: EdgeSource) {
+    edge_of(node, TakeKind::Dictation, pressed, source).await;
+}
+
+/// The dictation key pressed and let go of.
+async fn tap(node: &Node) {
+    edge(node, true, EdgeSource::Hotkey).await;
+    edge(node, false, EdgeSource::Hotkey).await;
+}
+
+/// [`edge`] for the key of `purpose`.
+async fn edge_of(node: &Node, purpose: TakeKind, pressed: bool, source: EdgeSource) {
     tokio::time::sleep(EDGE_GAP).await;
-    node.handle.send(CoreCommand::HotkeyEdge { pressed, at_ms: now_ms(), source, purpose: TakeKind::Dictation, chorded: false, joined: None }).await.unwrap();
+    node.handle.send(CoreCommand::HotkeyEdge { pressed, at_ms: now_ms(), source, purpose, chorded: false, joined: None }).await.unwrap();
 }
 
 /// The shell's report that another key joined the held lone-key trigger (docs/dictation.md §13.1).
@@ -146,6 +161,7 @@ async fn hotkey_edges_drive_hold_toggle_and_lock_through_the_core() {
     assert_no_phase(&mut node, Duration::from_millis(250), |p| !matches!(p, DictationPhase::Listening { .. }), "a release in toggle mode must not stop").await;
     edge(&node, true, EdgeSource::Hotkey).await;
     wait_phase(&mut node, |p| matches!(p, DictationPhase::Processing { .. })).await;
+    edge(&node, false, EdgeSource::Hotkey).await;
     wait_phase(&mut node, DictationPhase::is_terminal).await;
     dismiss(&mut node).await;
 
@@ -160,6 +176,7 @@ async fn hotkey_edges_drive_hold_toggle_and_lock_through_the_core() {
     edge(&node, true, EdgeSource::Hotkey).await;
     let processing = wait_phase(&mut node, |p| matches!(p, DictationPhase::Processing { .. })).await;
     assert!(matches!(processing, DictationPhase::Processing { .. }));
+    edge(&node, false, EdgeSource::Hotkey).await;
     wait_phase(&mut node, DictationPhase::is_terminal).await;
     dismiss(&mut node).await;
 
@@ -197,6 +214,49 @@ async fn hotkey_edges_drive_hold_toggle_and_lock_through_the_core() {
     assert_eq!((saved.activation, saved.hold_threshold_ms), (Activation::HoldOrToggle, 300), "the refused change did not stick");
     let text = std::fs::read_to_string(node.dir.path().join(SETTINGS_FILE_NAME)).unwrap();
     assert!(text.contains(r#""activation": "hold_or_toggle""#), "{text}");
+    node.handle.send(CoreCommand::Shutdown).await.unwrap();
+}
+
+/// docs/dictation.md §14.3: where a press ends the take, its key is still down when a short text is
+/// ready. Next to a held Right Alt the paste's Ctrl+V is Ctrl+Alt+V, and on X11 the grab of the held
+/// shortcut takes it: the take said that it had pasted, and nothing arrived. The text goes out once
+/// the key is up, or once another key made the press a shortcut, after which no release is reported.
+#[tokio::test]
+async fn regression_the_text_waits_for_the_key_whose_press_ended_the_take() {
+    let injector = Arc::new(FakeInjector::paste());
+    let mut node = start_pasting(Arc::new(FakeAudio::speech()), Arc::new(FakeTranscriber::ok(FAKE_TRANSCRIPT)), injector.clone());
+    let still = "nothing is pasted while the key is down";
+    for (round, activation) in [Activation::Toggle, Activation::HoldOrToggle].into_iter().enumerate() {
+        set_activation(&mut node, activation, 300, 0).await;
+        edge(&node, true, EdgeSource::Hotkey).await;
+        wait_phase(&mut node, |p| matches!(p, DictationPhase::Listening { ready: true, .. })).await;
+        edge(&node, false, EdgeSource::Hotkey).await;
+        if activation == Activation::HoldOrToggle {
+            wait_phase(&mut node, |p| matches!(p, DictationPhase::Listening { locked: true, .. })).await;
+        }
+        edge(&node, true, EdgeSource::Hotkey).await;
+        wait_phase(&mut node, |p| matches!(p, DictationPhase::Processing { .. })).await;
+        // The key of another function says nothing about the one that is down.
+        edge_of(&node, TakeKind::Home, false, EdgeSource::Hotkey).await;
+        assert_no_phase(&mut node, Duration::from_millis(300), DictationPhase::is_terminal, still).await;
+        assert_eq!(injector.injected().len(), round, "{activation:?}: {still}");
+        if round == 0 {
+            edge(&node, false, EdgeSource::Hotkey).await
+        } else {
+            chord(&node).await
+        }
+        let done = wait_phase(&mut node, DictationPhase::is_terminal).await;
+        assert!(matches!(&done, DictationPhase::Done { text, .. } if text == FAKE_TRANSCRIPT), "{activation:?}: {done:?}");
+        assert_eq!(injector.injected().len(), round + 1, "{activation:?}");
+        dismiss(&mut node).await;
+    }
+    // Nothing holds a key down after a stop from the command line.
+    edge(&node, true, EdgeSource::Cli).await;
+    wait_phase(&mut node, |p| matches!(p, DictationPhase::Listening { ready: true, .. })).await;
+    let stopped = Instant::now();
+    edge(&node, true, EdgeSource::Cli).await;
+    wait_phase(&mut node, DictationPhase::is_terminal).await;
+    assert!(stopped.elapsed() < Duration::from_secs(5), "{:?}", stopped.elapsed());
     node.handle.send(CoreCommand::Shutdown).await.unwrap();
 }
 
@@ -299,11 +359,10 @@ async fn extra_recording_keeps_the_microphone_open_and_a_cancel_or_second_stop_c
     // Through the key: a press inside the window is pending (the window counts as processing) and
     // starts the next run once idle.
     set_activation(&mut node, Activation::Toggle, 300, 300).await;
-    edge(&node, true, EdgeSource::Hotkey).await;
+    tap(&node).await;
     wait_phase(&mut node, |p| matches!(p, DictationPhase::Listening { .. })).await;
-    edge(&node, true, EdgeSource::Hotkey).await;
-    tokio::time::sleep(Duration::from_millis(100)).await;
-    edge(&node, true, EdgeSource::Hotkey).await;
+    tap(&node).await;
+    tap(&node).await;
     wait_phase(&mut node, |p| matches!(p, DictationPhase::Processing { .. })).await;
     let done = wait_phase(&mut node, DictationPhase::is_terminal).await;
     assert!(matches!(done, DictationPhase::Done { .. }), "{done:?}");
@@ -319,19 +378,17 @@ async fn extra_recording_keeps_the_microphone_open_and_a_cancel_or_second_stop_c
 #[tokio::test]
 async fn a_press_while_processing_starts_the_next_run_and_a_failed_start_rolls_back() {
     let audio = Arc::new(FakeAudio::speech());
-    let mut node = start(audio.clone(), Arc::new(FakeTranscriber::slow(FAKE_TRANSCRIPT, Duration::from_millis(600))));
+    let mut node = start(audio.clone(), Arc::new(FakeTranscriber::slow(FAKE_TRANSCRIPT, Duration::from_millis(900))));
     wait(&mut node, |e| matches!(e, CoreEvent::Ready { .. }).then_some(())).await;
     set_activation(&mut node, Activation::Toggle, 300, 0).await;
-    edge(&node, true, EdgeSource::Hotkey).await;
+    tap(&node).await;
     wait_phase(&mut node, |p| matches!(p, DictationPhase::Listening { .. })).await;
-    edge(&node, true, EdgeSource::Hotkey).await;
+    tap(&node).await;
     wait_phase(&mut node, |p| matches!(p, DictationPhase::Processing { .. })).await;
     // Pending, then cancelled by the same key, then pending again.
-    edge(&node, true, EdgeSource::Hotkey).await;
-    tokio::time::sleep(Duration::from_millis(50)).await;
-    edge(&node, true, EdgeSource::Hotkey).await;
-    tokio::time::sleep(Duration::from_millis(50)).await;
-    edge(&node, true, EdgeSource::Hotkey).await;
+    for _ in 0..3 {
+        tap(&node).await;
+    }
     wait_phase(&mut node, DictationPhase::is_terminal).await;
     // `ready` follows the device open, so the start count is settled by then.
     let session = wait(&mut node, |e| match e {

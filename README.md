@@ -164,8 +164,9 @@ gh attestation verify Voltip_0.0.4_amd64.deb --repo sunerpy/voltip \
    Settings → General and appearance → Setup guide opens it again. A permission that is missing later
    (the microphone, and Accessibility on macOS) shows on the home page with a button to grant it.
 2. Put the cursor in any text field, press Right Alt (Right Option on a Mac), speak, press it again.
-   The home page shows the key. After an update, your shortcuts stay as they were, and keys that
-   were missing are added once.
+   The home page shows the key. After an update, your shortcuts stay as they were, keys that were
+   missing are added once, and holding the key to talk becomes a press to start and a press to
+   stop; Settings → Speaking changes it back.
 3. On a pure Wayland session there is no global hotkey. Bind compositor shortcuts to
    `voltip-desktop --toggle`, and to `--translate-toggle` and `--ask-toggle` for translations and
    the assistant.

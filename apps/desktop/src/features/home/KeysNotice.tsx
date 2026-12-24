@@ -13,9 +13,19 @@ export function KeysNotice() {
   const state = useUiState();
   if (state.settings.keys_notice !== true) return null;
   const keys = takeKeys(state, t);
+  const press = state.settings.activation === "toggle";
+  // No key starts or ends a take: there is nothing to tell yet, and the notice waits.
+  if (keys.talk === undefined) return null;
   // None of the keys the update gave works (macOS before its permission, or the lone key was turned
-  // off): only the shortcut from before is left, which is nothing new. It waits.
-  if (loneTalkKey(state, t) === undefined && keys.translate === undefined && keys.ask === undefined)
+  // off): only the shortcut from before is left. Where it records the way it did, that is nothing
+  // new and the notice waits. Where a press now starts and ends a take, letting go of that shortcut
+  // no longer ends one either, and the notice says so.
+  if (
+    !press &&
+    loneTalkKey(state, t) === undefined &&
+    keys.translate === undefined &&
+    keys.ask === undefined
+  )
     return null;
   const list = (["talk", "translate", "ask"] as const).flatMap((mode) => {
     const caps = keys[mode];
@@ -42,8 +52,9 @@ export function KeysNotice() {
       }
       onDismiss={close}>
       <span data-testid="keys-notice">
-        {t(`home.keysNotice.body.${state.settings.activation === "toggle" ? "press" : "kept"}`, {
+        {t(`home.keysNotice.body.${press ? "press" : "kept"}`, {
           list: list.join(t("home.keysNotice.join")),
+          key: keys.talk.join(" + "),
         })}
       </span>
     </Banner>

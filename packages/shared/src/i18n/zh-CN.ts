@@ -976,10 +976,11 @@ export const zhCN = {
     /** The keys an update gave (docs/dictation.md §39.5); `{list}` joins the three parts. */
     keysNotice: {
       title: "按键已更新",
-      /** `press`: a press starts a take and a press ends it; `kept`: the way the user chose. */
+      /** `press`: a press starts a take and a press of the main key ends it, whatever it is for;
+       *  `kept`: the way the user chose. */
       body: {
         press:
-          "{list}。按一下开始，再按一下结束；需要按住说话时，可在设置中更改。原有快捷键保持不变。",
+          "{list}。按一下开始，无论哪种用途，再按一下 {key} 就结束；需要按住说话时，可在设置中更改。原有快捷键保持不变。",
         kept: "{list}。原有快捷键和录音方式保持不变。",
       },
       talk: "{keys} 说话",
@@ -3747,7 +3748,7 @@ export const zhCN = {
       },
       reduceMotion: "减少动效",
       reduceMotionHelp:
-        "关闭强度条渐变、面板滑入、状态灯呼吸等动效。系统已开启「减少动态效果」时，移动和缩放自动停止，只有麦克风保留明暗变化；打开此开关后全部静止。",
+        "关闭强度条渐变、面板滑入、状态灯呼吸等动效。系统已开启「减少动态效果」时，移动和缩放自动停止，只有麦克风保留明暗变化；打开此开关后，麦克风也静止。录音波形始终显示当前音量。",
       systemOn: "系统已开启",
       scheme: { dark: "深色", light: "浅色" },
       restore: "恢复默认",
