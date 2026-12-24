@@ -496,6 +496,7 @@ pub struct FakeTranscriber {
     /// The glossary of every call (docs/dictation.md §16.3).
     glossaries: Mutex<Vec<Vec<String>>>,
     /// The language of every warm-up (docs/dictation.md §10.7).
+    connects: AtomicUsize,
     warms: Mutex<Vec<Option<String>>>,
     /// The service's own stream, a realtime model's (docs/dictation.md §11.9).
     stream: Option<Arc<FakeStreaming>>,
@@ -599,6 +600,7 @@ impl FakeTranscriber {
             languages: Mutex::new(Vec::new()),
             durations: Mutex::new(Vec::new()),
             glossaries: Mutex::new(Vec::new()),
+            connects: AtomicUsize::new(0),
             warms: Mutex::new(Vec::new()),
             stream: None,
             stream_glossaries: Mutex::new(Vec::new()),
@@ -656,6 +658,11 @@ impl FakeTranscriber {
     /// The glossary every call carried, in order.
     pub fn glossaries(&self) -> Vec<Vec<String>> {
         self.glossaries.lock().clone()
+    }
+
+    /// How often its connection was opened ahead of a request.
+    pub fn connects(&self) -> usize {
+        self.connects.load(Ordering::SeqCst)
     }
 
     /// The language hint of every warm-up, in order.
@@ -737,6 +744,10 @@ impl Transcriber for FakeTranscriber {
 
     fn warm(&self, language: Option<&str>) {
         self.warms.lock().push(language.map(str::to_owned));
+    }
+
+    async fn connect(&self) {
+        self.connects.fetch_add(1, Ordering::SeqCst);
     }
 
     fn streaming(&self, glossary: &[String]) -> Option<Arc<dyn StreamingTranscriber>> {

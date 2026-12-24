@@ -2196,14 +2196,14 @@ export const en: Messages = {
       realtimeHiddenHelp:
         "Realtime: it recognises while you speak, so only the last sentence is left when the recording ends; “Provider's live text” is off, so the overlay does not show the provider's words.",
       previewHelp:
-        "The built-in service shows a preview while you speak, updated about every 2 seconds, and recognises the whole recording when it ends.",
+        "The built-in service shows a preview while you speak, usually updated once or twice a second and corrected as you go on, and recognises the whole recording when it ends.",
       wholeHelp: "Recognises the whole recording when it ends.",
       wholePreviewHelp:
         "Recognises the whole recording when it ends; to see words while you speak, turn on “Local model preview” under Settings › Speaking and download its model.",
       wholeLocalHelp:
         "Recognises the whole recording when it ends; the Live preview model on this computer shows a preview while you speak.",
       streamingPreviewHelp:
-        "In “While you speak” and “Type as you speak”, the built-in service recognises each sentence once you finish it, so only the last one is left when the recording ends; it shows a preview while you speak, updated about every 2 seconds.",
+        "In “While you speak” and “Type as you speak”, the built-in service recognises each sentence once you finish it, so only the last one is left when the recording ends; it shows a preview while you speak, usually updated once or twice a second.",
       streamingLocalHelp:
         "In “While you speak” and “Type as you speak”, the built-in service recognises each sentence once you finish it, so only the last one is left when the recording ends; the Live preview model on this computer shows a preview while you speak.",
       streamingHiddenHelp:

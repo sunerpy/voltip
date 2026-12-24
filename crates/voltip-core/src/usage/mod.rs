@@ -387,6 +387,10 @@ impl Transcriber for MeteredTranscriber {
         self.inner.warm(language);
     }
 
+    async fn connect(&self) {
+        self.inner.connect().await;
+    }
+
     fn stands_in(&self) -> bool {
         self.inner.stands_in()
     }

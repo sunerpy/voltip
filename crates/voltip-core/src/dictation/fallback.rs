@@ -426,6 +426,12 @@ impl Transcriber for FallbackTranscriber {
         }
     }
 
+    async fn connect(&self) {
+        if let Some((link, _)) = self.first() {
+            link.port.connect().await;
+        }
+    }
+
     fn stands_in(&self) -> bool {
         self.first().is_some_and(|(_, reason)| reason.is_some())
     }
@@ -714,6 +720,8 @@ mod tests {
         assert_eq!(first.stream_glossaries(), vec![vec!["Voltip".to_owned()]]);
         t.warm(Some("zh"));
         assert_eq!(first.warms(), vec![Some("zh".to_owned())]);
+        t.connect().await;
+        assert_eq!((first.connects(), second.connects()), (1, 0));
         ledger.mark(&asr("a"), SwitchReason::Quota);
         let stream = t.streaming(&[]).unwrap();
         stream.warm();

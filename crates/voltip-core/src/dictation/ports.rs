@@ -616,6 +616,12 @@ pub trait Transcriber: Send + Sync {
     /// default does nothing: a remote client has nothing to load.
     fn warm(&self, _language: Option<&str>) {}
 
+    /// Open the connection the next [`Transcriber::transcribe`] will use, sending no audio: a take
+    /// about to be recognised in pieces does not wait for it with its first words
+    /// (docs/dictation.md §11.8). A failure only logs; the request itself connects again. The
+    /// default does nothing: there may be no connection to open.
+    async fn connect(&self) {}
+
     /// The same service as a [`StreamingTranscriber`], when it recognises while the audio arrives
     /// (a realtime model, docs/dictation.md §11.9), hinted with `glossary` as a take is. The engine
     /// then streams the take to it and takes its sentences as the take's text. `None` (the

@@ -83,6 +83,10 @@ impl Transcriber for HttpTranscriber {
             glossary_sent: prompt.is_some(),
         })
     }
+
+    async fn connect(&self) {
+        self.client.connect().await;
+    }
 }
 
 /// The recognition client's metering for the built-in service (docs/dictation.md §27).

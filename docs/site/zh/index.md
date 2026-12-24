@@ -36,9 +36,9 @@ home:
     result: 评审会定在周一下午两点，请大家带上最新的数据。
     inserted:
       src: /screens/hero-inserted-zh.webp
-      width: 416
-      height: 88
-      alt: 写入之后的悬浮窗：已写入 23 字。
+      width: 880
+      height: 202
+      alt: 写入之后的悬浮窗：文字框里是写入的文字，下方的胶囊写「已写入 23 字」。
     caption: 一次实际听写，使用内置语音识别和「校对」预设。悬浮窗为应用界面截图。
 
   try:

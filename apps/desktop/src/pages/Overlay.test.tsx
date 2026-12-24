@@ -18,6 +18,7 @@ import {
   MOCK_DICTATION_DWELL_MS,
   MOCK_DICTATION_FAILED_DWELL_MS,
   MOCK_EDIT_TEXT,
+  MOCK_DICTATION_RAW,
   MOCK_DICTATION_TEXT,
   MOCK_ENGINE_BUILTIN,
   MOCK_FINALIZE_MS,
@@ -869,7 +870,7 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
       });
       expect(screen.getByRole("status")).not.toHaveTextContent(/overrun|中断|stopped/);
       expect(screen.getByTestId("pill-live-current")).toHaveTextContent(last.current);
-      // Stop: the preview stays under the stage until the final text; the refine stage keeps it.
+      // Stop: the preview stays under the stage, dimmed, until the whole take is recognised.
       await act(async () => {
         await backend.invoke("dictation_stop");
       });
@@ -882,14 +883,21 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
       await act(async () => {
         await vi.advanceTimersByTimeAsync(MOCK_ASR_MS);
       });
-      expect(screen.getByTestId("pill-preview")).toBeInTheDocument();
+      // What was recognised takes its place in the box, in the colour of the text itself.
+      expect(screen.queryByTestId("pill-preview")).toBeNull();
+      expect(screen.getByTestId("pill-box")).toContainElement(screen.getByTestId("pill-result"));
+      expect(screen.getByTestId("pill-result")).toHaveTextContent(clipTail(MOCK_DICTATION_RAW));
+      expect(screen.getByTestId("pill-result")).not.toHaveClass("text-pill-muted");
       expect(screen.getByRole("status")).toHaveTextContent("校对");
       expect(screen.getByText("正在润色…")).toBeInTheDocument();
       await act(async () => {
         await vi.advanceTimersByTimeAsync(MOCK_REFINE_MS);
       });
+      // What was written stays there with what became of it, until the pill goes.
       expect(screen.getByRole("status")).toHaveAttribute("data-state", "inserted");
       expect(screen.queryByTestId("pill-preview")).toBeNull();
+      expect(screen.getByTestId("pill-box")).toContainElement(screen.getByTestId("pill-result"));
+      expect(screen.getByTestId("pill-result")).toHaveTextContent(clipTail(MOCK_DICTATION_TEXT));
       expect(screen.getByRole("status")).toHaveTextContent(
         `已写入 ${MOCK_DICTATION_TEXT.length} 字`,
       );
@@ -923,6 +931,135 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
         current: last.current,
         tag: "预览 内置服务",
       });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("regression: the text that went in stays in the box of a take whose words the pill showed, for that take only, and a result card takes its place", async () => {
+    const backend = new MockBackend({ history: [] });
+    renderApp({ path: "/overlay?state=live", backend });
+    await screen.findByTestId("overlay-window");
+    const step = (session: number, phase: DictationPhase) =>
+      act(() => {
+        backend.publish({ type: "dictation", session, kind: "dictation", phase });
+      });
+    const listening = (words: string): DictationPhase => ({
+      phase: "listening",
+      started_at: 1,
+      ready: true,
+      locked: false,
+      ...(words.length === 0
+        ? {}
+        : {
+            live: {
+              committed: [],
+              current: words,
+              injected: 0,
+              streaming: false,
+              switched: false,
+              source: "local" as const,
+            },
+          }),
+    });
+    const processing = (
+      stage: "transcribing" | "refining" | "inserting",
+      preview?: string,
+    ): DictationPhase => ({
+      phase: "processing",
+      stage,
+      started_at: 1,
+      stage_started_at: 2,
+      ...(preview === undefined ? {} : { preview }),
+    });
+    const done = (
+      text: string,
+      extra: Partial<Extract<DictationPhase, { phase: "done" }>> = {},
+    ): DictationPhase => ({
+      phase: "done",
+      text,
+      raw_text: text,
+      chars: Array.from(text).length,
+      via: "paste",
+      refined: true,
+      duration_ms: 1000,
+      asr_ms: 10,
+      mode: "whole_take",
+      ...extra,
+    });
+    const box = () => screen.queryByTestId("pill-box");
+    const result = () => screen.queryByTestId("pill-result")?.textContent;
+
+    step(1, listening("今天天"));
+    step(1, processing("transcribing", "今天天汽"));
+    expect(screen.getByTestId("pill-preview")).toHaveTextContent("今天天汽");
+    step(1, processing("refining", "今天天气很好"));
+    expect(result()).toBe("今天天气很好");
+    step(1, processing("inserting", "今天天气很好。"));
+    expect(result()).toBe("今天天气很好。");
+    step(1, done("今天天气很好。"));
+    expect(box()).toContainElement(screen.getByTestId("pill-result"));
+    expect(result()).toBe("今天天气很好。");
+    expect(screen.getByRole("status")).toHaveTextContent("已写入 7 字");
+    // The field never got it: the card has the text, and its buttons.
+    step(1, done("今天天气很好。", { check: "not_written" }));
+    expect(result()).toBeUndefined();
+    expect(screen.getByTestId("pill-card-body")).toHaveTextContent("今天天气很好。");
+
+    // The next take showed no words: the capsule alone says that its text went in.
+    step(2, listening(""));
+    expect(result()).toBeUndefined();
+    step(2, processing("transcribing"));
+    step(2, processing("refining"));
+    step(2, done("第二句。"));
+    expect(screen.getByRole("status")).toHaveTextContent("已写入 4 字");
+    expect(box()).toBeNull();
+
+    // Words that only came once the take was over count as well.
+    step(3, listening(""));
+    step(3, processing("transcribing"));
+    step(3, processing("inserting", "第三句。"));
+    step(3, done("第三句。"));
+    expect(result()).toBe("第三句。");
+    // A take that starts over it has a box of its own.
+    step(4, listening("第"));
+    expect(result()).toBeUndefined();
+    expect(screen.getByTestId("pill-live-current")).toHaveTextContent("第");
+  });
+
+  it.each([
+    { name: "the minimal look", style: { layout: "minimal" as const } },
+    { name: "a pill set to show no text", style: { text: "off" as const } },
+  ])("$name has no box for the text that went in", async ({ style }) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const backend = new MockBackend({
+        now: () => Date.now(),
+        settings: { overlay_style: { ...defaultOverlayStyle(), ...style } },
+        models: {
+          [MOCK_STREAMING_MODEL_ID]: {
+            kind: "installed",
+            path: `~/.local/share/voltip/models/${MOCK_STREAMING_MODEL_ID}`,
+            installed_at: 1_758_600_000,
+          },
+        },
+      });
+      renderApp({ path: "/overlay?state=live", backend });
+      await screen.findByTestId("overlay-window");
+      await act(async () => {
+        await backend.invoke("dictation_start");
+        await vi.advanceTimersByTimeAsync(MOCK_MIC_READY_MS + MOCK_LIVE_STEP_MS * 3);
+        await backend.invoke("dictation_stop");
+        await vi.advanceTimersByTimeAsync(MOCK_ASR_MS);
+      });
+      expect(backend.peek().dictation.phase).toMatchObject({ preview: MOCK_DICTATION_RAW });
+      expect(screen.queryByTestId("pill-result")).toBeNull();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MOCK_REFINE_MS);
+      });
+      expect(screen.getByRole("status")).toHaveAttribute("data-state", "inserted");
+      expect(screen.queryByTestId("pill-result")).toBeNull();
+      expect(screen.queryByTestId("pill-box")).toBeNull();
     } finally {
       vi.useRealTimers();
     }
@@ -1450,7 +1587,7 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
     }
   });
 
-  it("a home take's command with Home Assistant names the step next to the preview that takes the label's place, and nothing but the step without one", async () => {
+  it("a home take's command with Home Assistant names the step next to the words that were recognised, and nothing but the step without them", async () => {
     const backend = new MockBackend();
     renderApp({ path: "/overlay?state=live", backend });
     await screen.findByTestId("overlay-window");
@@ -1471,9 +1608,11 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
       });
     commanding("打开客厅等");
     const pill = await screen.findByRole("status");
-    expect(screen.getByTestId("pill-preview")).toHaveTextContent("打开客厅等");
+    // The command goes out as it was recognised: it is no preview any more.
+    expect(screen.getByTestId("pill-result")).toHaveTextContent("打开客厅等");
     expect(pill).toHaveTextContent("正在交给 Home Assistant…");
     commanding();
+    expect(screen.queryByTestId("pill-result")).toBeNull();
     expect(screen.queryByTestId("pill-preview")).toBeNull();
     // Where the audio went is over by now, so the row says the step alone.
     expect(screen.getByRole("status")).toHaveTextContent("正在交给 Home Assistant…");

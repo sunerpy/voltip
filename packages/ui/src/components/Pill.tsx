@@ -110,8 +110,11 @@ export interface PillProps {
   /** `listening` only (docs/dictation.md §13): a short press locked the take — a lock mark replaces
    *  the icon and says the next press stops. */
   locked?: boolean;
-  /** `processing` only: the live preview's text, shown dimmed until the final text arrives. */
+  /** `processing` only: the live preview's text, shown dimmed until the speech is recognised. */
   preview?: string;
+  /** `processing` / `inserted`: the take's own text, in place of the preview: what was recognised,
+   *  then what is written. With what became of the take it stays in the box. */
+  result?: string;
   /** `processing` only: the text is being polished or translated, no longer recognised. */
   polishing?: boolean;
   /** `listening` only (docs/dictation.md §12, §14.3): what happens to the rest of the text — a
@@ -347,20 +350,30 @@ const listens = (state: PillState): boolean => state === "listening" || state ==
 function takeHasText(state: PillState, look: OverlayStyle, props: PillProps): boolean {
   if (look.layout === "minimal" || look.text === "off") return false;
   if (listens(state)) return state === "listening" && props.live !== undefined;
-  return state === "processing" && (props.preview ?? "").length > 0;
+  return (textAfter(state, props) ?? "").length > 0;
 }
 
-/** Whether a running take has a box: always, but for the capsule alone, which has one only for
- *  what must be read now. */
+/** The text there is once the recording is over. */
+function textAfter(
+  state: PillState,
+  { preview, result }: Pick<PillProps, "preview" | "result">,
+): string | undefined {
+  if (state === "processing") return result ?? preview;
+  return state === "inserted" ? result : undefined;
+}
+
+/** Whether a take has a box: always while it runs, but for the capsule alone, which has one only for
+ *  what must be read now; then as long as the text that went in is shown. */
 function takeHasBox(state: PillState, look: OverlayStyle, props: PillProps): boolean {
-  if (!listens(state) && state !== "processing") return false;
+  if (!listens(state) && state !== "processing") return takeHasText(state, look, props);
   if (look.layout !== "minimal") return true;
   return state === "listening" && (hasText(props.notice) || (props.stopKey ?? []).length > 0);
 }
 
 const hasText = (text: string | undefined): text is string => text !== undefined && text.length > 0;
 
-/** What a running take has to say: what it is and where it goes, its clock, and the words so far. */
+/** What a take has to say: what it is and where it goes, its clock, and the words so far; of one that
+ *  is over, its text alone. */
 function TakeBox({
   state,
   look,
@@ -377,6 +390,7 @@ function TakeBox({
   progress,
   live,
   preview,
+  result,
   notice,
   stopKey = [],
   cancelKey = true,
@@ -386,7 +400,9 @@ function TakeBox({
   const bare = look.layout === "minimal";
   const text = look.text === "off" ? "full" : look.text;
   const max = text === "line" ? LIVE_CAPTION_MAX_CHARS : LIVE_TEXT_MAX_CHARS;
-  const worded = takeHasText(state, look, { state, live, preview });
+  const worded = takeHasText(state, look, { state, live, preview, result });
+  const after = textAfter(state, { preview, result }) ?? "";
+  const over = state === "inserted";
   const warned = state === "listening" && hasText(notice) ? notice : undefined;
   const hint = state === "listening" && live === undefined && stopKey.length > 0;
   const previewed =
@@ -405,7 +421,7 @@ function TakeBox({
   );
   return (
     <>
-      {!bare && (
+      {!bare && !over && (
         <span className="flex min-w-0 items-baseline gap-2" data-testid="pill-head">
           {hasText(tag) && <KindTag label={tag} />}
           {/* What does not fit beside the rest goes to a second row; the clock keeps its place. */}
@@ -443,10 +459,14 @@ function TakeBox({
       {worded && listening && live !== undefined && (
         <LiveWords live={live} size={size} text={text} max={max} />
       )}
-      {worded && !listening && preview !== undefined && (
-        <span className="block min-w-0 text-pill-muted" data-testid="pill-preview">
-          <Words size={size} text={text} clipped={clipTail(preview, max) !== preview}>
-            {clipTail(preview, max)}
+      {worded && !listening && (
+        <span
+          className={cx("block min-w-0", result === undefined && "text-pill-muted")}
+          // The pill is a live region, read as a whole: this text was read with the step before.
+          aria-hidden={over || undefined}
+          data-testid={result === undefined ? "pill-preview" : "pill-result"}>
+          <Words size={size} text={text} clipped={clipTail(after, max) !== after}>
+            {clipTail(after, max)}
           </Words>
         </span>
       )}

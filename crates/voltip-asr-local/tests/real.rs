@@ -779,6 +779,118 @@ async fn real_qwen3_redecode_preview_timing() {
     }
 }
 
+/// A recogniser whose answers wait for the simulated clock: the model decodes at its own pace, and
+/// the answer is let go once the time the built-in service takes has passed on the recording's clock.
+struct Paced {
+    inner: std::sync::Arc<LocalTranscriber>,
+    /// The request out: when it started and how much audio it carries, both in ms.
+    out: std::sync::Mutex<Option<(u64, u64)>>,
+    now_ms: std::sync::atomic::AtomicU64,
+    go: tokio::sync::Semaphore,
+    requests: std::sync::Mutex<Vec<(u64, u64)>>,
+}
+
+#[async_trait::async_trait]
+impl voltip_core::dictation::Transcriber for Paced {
+    async fn transcribe(
+        &self,
+        wav: &[u8],
+        language: Option<&str>,
+        glossary: &[String],
+    ) -> Result<voltip_core::dictation::Transcript, voltip_core::dictation::DictationError> {
+        let audio_ms = voltip_core::dictation::wav::pcm_data(wav).map_or(0, |pcm| pcm.len() as u64 / 32);
+        let sent = (self.now_ms.load(std::sync::atomic::Ordering::SeqCst), audio_ms);
+        self.requests.lock().unwrap().push(sent);
+        *self.out.lock().unwrap() = Some(sent);
+        let answer = self.inner.transcribe(wav, language, glossary).await;
+        self.go.acquire().await.unwrap().forget();
+        answer
+    }
+}
+
+/// How the built-in service's preview follows the speech (docs/dictation.md §11.8), with its model
+/// and the times a run log measured against it: 190 ms and 32 ms per second of audio, 450 ms more
+/// for a first request without a connection (`VOLTIP_PREVIEW_COLD_MS`). `VOLTIP_PREVIEW_WAVS` lists
+/// 16 kHz mono WAV files, `:`-separated. Prints every shown text with its time on the recording,
+/// how far the words shown last trail the end of the speech, and how the last preview differs from
+/// the recognition of the whole take.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "needs VOLTIP_LOCAL_GGUF (Qwen3-ASR 1.7B Q6_K) and VOLTIP_PREVIEW_WAVS; prints what the preview shows"]
+async fn real_the_built_in_preview_follows_the_speech() {
+    use std::sync::atomic::Ordering;
+    let gguf = PathBuf::from(std::env::var("VOLTIP_LOCAL_GGUF").expect("VOLTIP_LOCAL_GGUF"));
+    let e = entry("qwen3-asr-1.7b").unwrap();
+    let root = tempfile::tempdir().unwrap();
+    stage(root.path(), e, |_| gguf.clone());
+    let cold: u64 = std::env::var("VOLTIP_PREVIEW_COLD_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+    let local = std::sync::Arc::new(LocalTranscriber::new(root.path()).select(e.id));
+    for path in std::env::var("VOLTIP_PREVIEW_WAVS").expect("VOLTIP_PREVIEW_WAVS").split(':') {
+        let wav = std::fs::read(path).unwrap();
+        let whole = local.transcribe(&wav, None, &[]).await.unwrap().text;
+        let paced = std::sync::Arc::new(Paced {
+            inner: local.clone(),
+            out: std::sync::Mutex::new(None),
+            now_ms: std::sync::atomic::AtomicU64::new(0),
+            go: tokio::sync::Semaphore::new(0),
+            requests: std::sync::Mutex::new(Vec::new()),
+        });
+        let (samples, rate) = voltip_asr_local::decode_wav(&wav).unwrap();
+        assert_eq!(rate, 16_000, "the sample must be 16 kHz mono");
+        let streaming = voltip_core::dictation::redecode::RedecodeStreaming::new(paced.clone(), Vec::new()).flushing(false);
+        let clock = paced.clone();
+        let (shown, last) = tokio::task::spawn_blocking(move || {
+            let mut session = streaming.open(None).unwrap();
+            let (mut committed, mut shown) = (String::new(), Vec::<(u64, String)>::new());
+            for (i, chunk) in samples.chunks(LIVE_CHUNK_SAMPLES).enumerate() {
+                let now = 100 * (i as u64 + 1);
+                clock.now_ms.store(now, Ordering::SeqCst);
+                session.feed(chunk);
+                // The request a feed starts is in the runtime's hands: its start is read below.
+                std::thread::sleep(Duration::from_millis(15));
+                let due = clock.out.lock().unwrap().is_some_and(|(at, audio)| {
+                    let first = clock.requests.lock().unwrap().len() == 1;
+                    now >= at + 190 + audio * 32 / 1000 + if first { cold } else { 0 }
+                });
+                if due {
+                    *clock.out.lock().unwrap() = None;
+                    clock.go.add_permits(1);
+                    let answered = Instant::now();
+                    while clock.go.available_permits() > 0 && answered.elapsed() < Duration::from_secs(60) {
+                        std::thread::sleep(Duration::from_millis(5));
+                    }
+                    std::thread::sleep(Duration::from_millis(15));
+                }
+                loop {
+                    let text = match session.poll() {
+                        StreamEvent::Idle => break,
+                        StreamEvent::Partial { current } => format!("{committed}{current}"),
+                        StreamEvent::Endpoint { text, .. } => {
+                            committed.push_str(&text);
+                            committed.clone()
+                        }
+                        StreamEvent::Error(e) => panic!("{e}"),
+                    };
+                    if shown.last().is_none_or(|(_, before)| *before != text) {
+                        shown.push((now, text));
+                    }
+                }
+            }
+            let last = shown.last().map(|(_, text)| text.clone()).unwrap_or_default();
+            (shown, last)
+        })
+        .await
+        .unwrap();
+        println!("=== {path}");
+        for (at, text) in &shown {
+            println!("{:>6.1} s  {text}", *at as f64 / 1000.0);
+        }
+        println!("requests (at ms, audio ms): {:?}", paced.requests.lock().unwrap());
+        println!("last preview: {last}");
+        println!("whole take:   {whole}");
+        assert!(!shown.is_empty(), "nothing was shown while the sample played");
+    }
+}
+
 /// The times of every cue in `srt`, in milliseconds: `(start, end)` in order.
 fn cue_times(srt: &str) -> Vec<(u64, u64)> {
     let ms = |t: &str| -> u64 {

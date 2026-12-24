@@ -7205,11 +7205,15 @@ export class MockBackend implements Backend {
     const stoppedAt = this.now();
     const releasedAt = this.releasedAt ?? stoppedAt;
     this.releasedAt = undefined;
-    // The preview follows the take into processing until the final text replaces it (§11); a
+    // The preview follows the take into processing until the recognised text replaces it (§11); a
     // streaming take's text is what recognised it while it was spoken, also unseen (§11.10).
     const shownLive = current.live;
     const shownText = shownLive === undefined ? "" : livePreviewText(shownLive);
     const carried = shownText.length > 0 ? { preview: shownText } : {};
+    // What was recognised, then what is written, on a pill that shows the words of the take.
+    const shows = engines.preview_source !== undefined;
+    const shownNow = (text: string) =>
+      shows && text.trim().length > 0 ? { preview: text } : carried;
     const live = this.takeLive ?? shownLive;
     const preview = live === undefined ? "" : livePreviewText(live);
     const requested = this.takeMode;
@@ -7417,6 +7421,8 @@ export class MockBackend implements Backend {
     };
     this.laterDictation(asrMs, () => {
       if (this.state.dictation.session !== session) return;
+      const vocabulary = Vocabulary.compile(this.state.dictionary, this.state.rules);
+      const recognised = vocabulary.correct(raw).text;
       if (mode === "live_inject") {
         // The tail is the last paste; nothing is refined (§12).
         this.emitPhase({
@@ -7424,6 +7430,7 @@ export class MockBackend implements Backend {
           stage: "inserting",
           started_at: stoppedAt,
           stage_started_at: this.now(),
+          ...shownNow(vocabulary.applyRules(recognised).text),
         });
         this.laterDictation(MOCK_FINALIZE_MS, finish);
         return;
@@ -7437,7 +7444,7 @@ export class MockBackend implements Backend {
         stage: "refining",
         started_at: stoppedAt,
         stage_started_at: this.now(),
-        ...carried,
+        ...shownNow(recognised),
       });
       this.laterDictation(MOCK_REFINE_MS, finish);
     });

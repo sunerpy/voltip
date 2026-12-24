@@ -36,9 +36,9 @@ home:
     result: The review is on Monday at two. Please bring the latest numbers.
     inserted:
       src: /screens/hero-inserted-en.webp
-      width: 448
-      height: 88
-      alt: "The overlay after inserting: Inserted 64 chars."
+      width: 880
+      height: 250
+      alt: "The overlay after inserting: the box holds the text that was inserted, and the capsule below reads Inserted 64 chars."
     caption: A real dictation with the built-in speech recognition and the Proofread preset. The overlays are pictures of the app.
 
   try:

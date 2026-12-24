@@ -28,6 +28,9 @@ pub(crate) fn client_builder() -> reqwest::ClientBuilder {
 /// The call this client makes, behind the address of the service.
 const TRANSCRIPTIONS: &str = "/audio/transcriptions";
 
+/// The models of the same service: the least there is to ask for ([`AsrClient::connect`]).
+const MODELS: &str = "/models";
+
 /// The pauses before a request goes again after its connection failed: DNS, TCP or the TLS
 /// handshake, so nothing reached the service and any request may be sent again. A timeout is not
 /// tried again: the time the caller allowed is spent, and the service may be working on it.
@@ -168,22 +171,8 @@ impl AsrClient {
             if let Some(prompt) = prompt {
                 form = form.text("prompt", prompt.to_string());
             }
-            let mut request = self.http.post(&self.endpoint).multipart(form);
-            if let Some(metering) = &self.config.metering {
-                for (name, value) in &metering.headers {
-                    request = request.header(name.as_str(), value.as_str());
-                }
-                for (name, value) in metering.per_request.as_ref().map(|f| f()).unwrap_or_default() {
-                    request = request.header(name, value);
-                }
-            }
-            for (name, value) in headers {
-                request = request.header(*name, value.as_str());
-            }
-            Ok(match &self.config.token {
-                Some(token) => request.bearer_auth(token),
-                None => request,
-            })
+            let request = self.identified(self.http.post(&self.endpoint).multipart(form));
+            Ok(headers.iter().fold(request, |request, (name, value)| request.header(*name, value.as_str())))
         };
         // The prompt is the user's vocabulary: its length goes to the log, never its words.
         tracing::debug!(
@@ -216,6 +205,40 @@ impl AsrClient {
         let text = parsed.text.trim().to_string();
         tracing::debug!(latency_ms, chars = text.chars().count(), "transcribed");
         Ok(Transcript { text, latency_ms, model: self.config.model.clone() })
+    }
+
+    /// Open the connection the next request uses: a small request with this client's credentials and
+    /// no audio, whose answer says nothing worth reading. The pool keeps the connection for a
+    /// minute and a half. A failure is only logged; the request itself connects again.
+    pub async fn connect(&self) {
+        let started = Instant::now();
+        let models = format!("{}{MODELS}", self.endpoint.trim_end_matches(TRANSCRIPTIONS));
+        // Read to its end, or the connection does not go back to the pool.
+        let answer = match self.identified(self.http.get(models).timeout(voltip_net::CONNECT_TIMEOUT)).send().await {
+            Ok(response) => response.bytes().await,
+            Err(error) => Err(error),
+        };
+        let latency_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+        match answer.map_err(map_reqwest) {
+            Ok(_) => tracing::debug!(latency_ms, "connected ahead of the first request"),
+            Err(failure) => tracing::debug!(latency_ms, kind = failure.kind(), cause = failure.cause(), "could not connect ahead of the first request"),
+        }
+    }
+
+    /// `request` with the metering's headers and the token.
+    fn identified(&self, mut request: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
+        if let Some(metering) = &self.config.metering {
+            for (name, value) in &metering.headers {
+                request = request.header(name.as_str(), value.as_str());
+            }
+            for (name, value) in metering.per_request.as_ref().map(|f| f()).unwrap_or_default() {
+                request = request.header(name, value);
+            }
+        }
+        match &self.config.token {
+            Some(token) => request.bearer_auth(token),
+            None => request,
+        }
     }
 
     /// The usage report of an answer ([`QUOTA_HEADER`]), handed to the metering; `None` without
@@ -597,6 +620,49 @@ mod tests {
             assert_eq!(err, AsrError::Unauthorized { message: "nope".into() }, "status {status}");
             assert!(!err.is_retryable());
         }
+    }
+
+    /// A forwarder to `server` that counts the connections it takes.
+    async fn counting_forwarder(server: std::net::SocketAddr) -> (std::net::SocketAddr, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let taken = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let count = taken.clone();
+        tokio::spawn(async move {
+            while let Ok((mut client, _)) = listener.accept().await {
+                count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                tokio::spawn(async move {
+                    let mut server = tokio::net::TcpStream::connect(server).await.unwrap();
+                    let _ = tokio::io::copy_bidirectional(&mut client, &mut server).await;
+                });
+            }
+        });
+        (addr, taken)
+    }
+
+    /// docs/dictation.md §11.8: the connection opened as a recording starts carries its first
+    /// request. What opens it names the client and holds no audio; a service that refuses it, or
+    /// that is not there, costs nothing but a line in the log.
+    #[tokio::test]
+    async fn the_connection_opened_ahead_carries_the_next_request() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET")).and(path("/v1/models")).respond_with(ResponseTemplate::new(404)).mount(&server).await;
+        Mock::given(method("POST")).respond_with(ResponseTemplate::new(200).set_body_json(json!({"text": "你好"}))).mount(&server).await;
+        let (addr, taken) = counting_forwarder(*server.address()).await;
+        let reports = std::sync::Arc::default();
+        let config = AsrConfig::new(format!("http://{addr}/v1"), "m").with_token(Some("secret".into())).with_metering(Some(metering(&reports)));
+        let client = AsrClient::new(config).unwrap();
+        client.connect().await;
+        client.transcribe(WAV, None).await.unwrap();
+        assert_eq!(taken.load(std::sync::atomic::Ordering::SeqCst), 1, "one connection for both");
+        let requests = server.received_requests().await.unwrap();
+        let asked: Vec<_> = requests.iter().map(|r| (r.method.as_str(), r.url.path())).collect();
+        assert_eq!(asked, [("GET", "/v1/models"), ("POST", "/v1/audio/transcriptions")]);
+        assert!(requests[0].body.is_empty(), "nothing of the recording");
+        assert!(requests.iter().all(|r| r.headers.get("authorization").is_some_and(|v| v == "Bearer secret")));
+        let named = |r: &wiremock::Request| r.headers.keys().filter(|name| name.as_str().starts_with("x-voltip")).cloned().collect::<Vec<_>>();
+        assert!(!named(&requests[0]).is_empty() && named(&requests[0]) == named(&requests[1]), "both name the device: {requests:?}");
+        AsrClient::new(AsrConfig::new("http://127.0.0.1:1", "m")).unwrap().connect().await;
     }
 
     /// The built-in service's metering (docs/dictation.md §27): what it collected.

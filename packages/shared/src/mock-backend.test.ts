@@ -1562,7 +1562,7 @@ describe("MockBackend dictation pipeline (docs/dictation.md §2)", () => {
     const phase = backend.peek().dictation.phase;
     expect(phase.phase === "listening" && phase.live).toEqual({ ...last, source: "local" });
     // Stop: the preview (committed + current, CJK joined without spaces) rides into processing
-    // and through the refine stage; the final text is the whole-take result as before.
+    // until the whole take is recognised, whose text then takes its place.
     await backend.invoke("dictation_stop");
     const preview = livePreviewText(last);
     expect(preview).toBe("把这段逻辑抽成一个 helper，然后在 session assembly 里复用");
@@ -1574,7 +1574,10 @@ describe("MockBackend dictation pipeline (docs/dictation.md §2)", () => {
       preview,
     });
     tick(MOCK_ASR_MS);
-    expect(backend.peek().dictation.phase).toMatchObject({ stage: "refining", preview });
+    expect(backend.peek().dictation.phase).toMatchObject({
+      stage: "refining",
+      preview: MOCK_DICTATION_RAW,
+    });
     tick(MOCK_REFINE_MS);
     expect(backend.peek().dictation.phase).toMatchObject({
       phase: "done",
@@ -1587,6 +1590,55 @@ describe("MockBackend dictation pipeline (docs/dictation.md §2)", () => {
     );
     expect(new Set(dictation.map((e) => e.session))).toEqual(new Set([1]));
     backend.destroy();
+  });
+
+  it("regression: the recognised text replaces the preview, and the text that goes out replaces that, only where the pill shows words", async () => {
+    const processing = (backend: MockBackend) => {
+      const phase = backend.peek().dictation.phase;
+      if (phase.phase !== "processing") throw new Error(phase.phase);
+      return { stage: phase.stage, preview: phase.preview };
+    };
+    const last = MOCK_LIVE_SCRIPT.at(-1);
+    if (!last) throw new Error("script");
+    // The words of the preview, those of the transcript with the dictionary's spellings, and, where
+    // the sentences went in as they were spoken, the text that was written.
+    const backend = liveBackend();
+    await backend.invoke("dictionary_add", {
+      entry: { term: "SessionAssembly", heard_as: ["session assembly"], enabled: true },
+    });
+    await backend.invoke("dictation_start");
+    tick(MOCK_MIC_READY_MS + MOCK_LIVE_STEP_MS * MOCK_LIVE_SCRIPT.length);
+    await backend.invoke("dictation_stop");
+    expect(processing(backend)).toEqual({ stage: "transcribing", preview: livePreviewText(last) });
+    tick(MOCK_ASR_MS);
+    expect(processing(backend)).toEqual({
+      stage: "refining",
+      preview: MOCK_DICTATION_RAW.replace("session assembly", "SessionAssembly"),
+    });
+    backend.destroy();
+
+    const typing = liveBackend(true, { output_mode: "live_inject" });
+    await typing.invoke("dictation_start");
+    tick(MOCK_MIC_READY_MS + MOCK_LIVE_STEP_MS * MOCK_LIVE_SCRIPT.length);
+    await typing.invoke("dictation_stop");
+    tick(MOCK_FINALIZE_MS);
+    const inserting = processing(typing);
+    tick(MOCK_FINALIZE_MS);
+    const done = typing.peek().dictation.phase;
+    expect(done.phase === "done" && inserting).toEqual({
+      stage: "inserting",
+      preview: done.phase === "done" && done.text,
+    });
+    typing.destroy();
+
+    // A pill that shows no words shows none now.
+    const silent = liveBackend(false);
+    await silent.invoke("dictation_start");
+    tick(MOCK_MIC_READY_MS + MOCK_LIVE_STEP_MS * MOCK_LIVE_SCRIPT.length);
+    await silent.invoke("dictation_stop");
+    tick(MOCK_ASR_MS);
+    expect(processing(silent)).toEqual({ stage: "refining", preview: undefined });
+    silent.destroy();
   });
 
   it("regression: without the streaming model or with 本地模型预览 off there are no partials and no preview", async () => {
@@ -3086,6 +3138,7 @@ describe("MockBackend output modes (docs/dictation.md §12)", () => {
       stage: "inserting",
       started_at: clock - MOCK_FINALIZE_MS,
       stage_started_at: clock,
+      preview,
     });
     tick(MOCK_FINALIZE_MS);
     expect(backend.peek().dictation.phase).toMatchObject({

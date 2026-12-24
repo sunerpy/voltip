@@ -60,8 +60,8 @@ Windows sometimes stops Voltip from watching the single key, for example when th
 While you dictate, a small overlay shows what is happening. It sits at the bottom centre of the screen by default:
 
 - **Recording**: the waveform follows the loudness of what is recorded, with the **Cancel** and **Stop recording** buttons beside it. The text box next to it shows where the text goes (**Into** the app, or **To the clipboard**), what is being recorded, the service and the elapsed time, and under them the [words recognised while you speak](#live-text-while-you-speak). A padlock appears when a recording is locked. After the first two minutes of a long recording, it also shows how many segments have been recognised.
-- **Processing**: the step in progress — recognition, then AI polish or translation — with the time it has taken. For a long recording, recognition shows how many of its segments are done.
-- **Done**: how many characters were inserted, or why the text stayed on the clipboard. When the text was not inserted, the window changed or recognition failed, the overlay keeps a [result card](/dictation/output#result-cards) with buttons to paste or copy the text.
+- **Processing**: the step in progress — recognition, then AI polish or translation — with the time it has taken. For a long recording, recognition shows how many of its segments are done. With the live preview on, the recognised text takes the preview's place in the text box once recognition is done.
+- **Done**: how many characters were inserted, or why the text stayed on the clipboard. When words showed while you spoke, the text that was inserted stays in the text box until the overlay goes. When the text was not inserted, the window changed or recognition failed, the overlay keeps a [result card](/dictation/output#result-cards) with buttons to paste or copy the text.
 
 If the overlay covers the text you are writing, move it: on Windows and Linux (X11), press anywhere on the overlay except its buttons and drag it to another place on any screen. Voltip remembers the place, also after a restart, and **Position** under **Settings → General and appearance → Overlay** then reads **Custom**. To centre it again, choose **Top** or **Bottom** there; **Off** and **Restore appearance defaults** also forget the place. With **Off**, only the assistant's answers and the reason why the assistant or a translation failed still appear. On a Mac and on a pure Wayland session the overlay cannot be dragged; choose **Top** or **Bottom** instead. To have the notice go sooner after the text is inserted, shorten **Notice after inserting** under **Settings → Speaking → Inserting text → More options**.
 
@@ -85,7 +85,7 @@ These can still cover the overlay:
 
 ### Live text while you speak
 
-The words the overlay shows while you record come from the provider's real-time recognition or from the local model on this computer, and the overlay says where they come from: a service that both recognises and previews is named once, as in **Mic · Built-in**; another source of the preview is named beside it, as in **Mic · Built-in · Preview: This computer**. They are a preview only; the final text follows the [output mode](/dictation/output#output-modes).
+The words the overlay shows while you record come from the provider's real-time recognition or from the local model on this computer, and the overlay says where they come from: a service that both recognises and previews is named once, as in **Mic · Built-in**; another source of the preview is named beside it, as in **Mic · Built-in · Preview: This computer**. They are a preview only; the final text follows the [output mode](/dictation/output#output-modes) and takes the place of the preview when it is inserted.
 
 Two notices can appear above the waveform while you record:
 

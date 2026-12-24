@@ -7,6 +7,7 @@ import {
   type Locale,
   type MessageKey,
   type PasteOutcome,
+  type ProcessingStage,
   type Settings,
   type ProviderId,
   type TFunction,
@@ -536,6 +537,17 @@ function paintsNothing(view: OverlayView): boolean {
   return true;
 }
 
+/** Whether the pill has words of the take in this phase: the live preview's, or what was recognised. */
+function hasWords(phase: DictationPhase): boolean {
+  if (phase.phase === "listening") return pillLiveCaption(phase.live) !== undefined;
+  return phase.phase === "processing" && (phase.preview ?? "").length > 0;
+}
+
+/** Whether the step still recognises the speech: the words there are the preview's until it is over. */
+function recognises(stage: ProcessingStage): boolean {
+  return stage === "transcribing" || stage === "finalizing";
+}
+
 /** A take that went in as recognised because no AI service is set up. */
 function notSetUp(phase: DictationPhase): boolean {
   return phase.phase === "done" && !phase.refined && phase.refine_failure === "unconfigured";
@@ -587,6 +599,7 @@ function BrokenPill({ state }: OverlayProps) {
   const { dictation, settings } = useUiState();
   const extent = usePillExtent(backend, {
     placement: settings.overlay,
+    position: settings.overlay_position,
     size: "medium",
     boxed: false,
   });
@@ -599,7 +612,6 @@ function BrokenPill({ state }: OverlayProps) {
     <PillFrame extent={extent} theme={resolvedTheme} session={dictation.session}>
       <div
         role="status"
-    position: settings.overlay_position,
         className="pill-tokens pill-glass flex max-w-full items-center gap-2 rounded-pill py-1.5 pr-2 pl-4 text-[14px] text-pill-fg shadow-pill [--pill-hue:var(--fn-warn)]"
         data-pill-surface=""
         data-testid="pill-broken">
@@ -632,6 +644,7 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
   const theme = overlayTheme(resolvedTheme, style.surface);
   const extent = usePillExtent(backend, {
     placement: uiState.settings.overlay,
+    position: uiState.settings.overlay_position,
     size: style.size,
     boxed: style.layout !== "minimal",
   });
@@ -644,7 +657,6 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
     current: useOverlayWindowState(state),
     dictation: uiState.dictation,
     notice: uiState.learn_notice,
-    position: uiState.settings.overlay_position,
     off: uiState.settings.overlay === "off",
   };
   // docs/dictation.md §38: while the user holds the pill, a view that paints nothing (the take went
@@ -668,6 +680,16 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
   const unpolished = notSetUp(live.dictation.phase) ? live.dictation.session : undefined;
   if (setupTake === undefined && unpolished !== undefined && live.current === LIVE_STATE) {
     setSetupTake(unpolished);
+  }
+  // docs/dictation.md §39.6: the text that went in stays in the box of a take whose words the pill
+  // showed, so the window has the room for it already (adjusted during render, as above).
+  const [wordedTake, setWordedTake] = useState<number | undefined>(undefined);
+  if (
+    live.current === LIVE_STATE &&
+    hasWords(live.dictation.phase) &&
+    wordedTake !== live.dictation.session
+  ) {
+    setWordedTake(live.dictation.session);
   }
   const view = hold && blankNow && !paintsNothing(lastPainted) ? lastPainted : live;
   const current = view.current;
@@ -903,7 +925,18 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
               ? undefined
               : t(liveNotice)
         }
-        preview={phase.phase === "processing" ? phase.preview : undefined}
+        preview={
+          phase.phase === "processing" && recognises(phase.stage) ? phase.preview : undefined
+        }
+        // docs/dictation.md §11: what was recognised, then what is written, and with what became of
+        // it. A result card has the text itself.
+        result={
+          phase.phase === "processing" && !recognises(phase.stage)
+            ? phase.preview
+            : phase.phase === "done" && card === undefined && wordedTake === session
+              ? phase.text
+              : undefined
+        }
         label={
           phase.phase === "processing"
             ? label.text

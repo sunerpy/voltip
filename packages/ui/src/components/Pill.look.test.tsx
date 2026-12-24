@@ -9,7 +9,14 @@ import {
   defaultOverlayStyle,
 } from "@voltip/shared";
 import { LevelHistory } from "../wave/history";
-import { PILL_METRICS, Pill, type PillKind, type PillProps } from "./Pill";
+import {
+  LIVE_TEXT_MAX_CHARS,
+  PILL_METRICS,
+  Pill,
+  type PillKind,
+  type PillProps,
+  clipTail,
+} from "./Pill";
 import { takeHues, waveColorOf } from "./pill/look";
 
 const looks = (style: Partial<OverlayStyle>): OverlayStyle => ({
@@ -179,6 +186,81 @@ describe("what the pill says of a take", () => {
     expect(screen.getByTestId("pill-head")).toHaveTextContent("本地");
     rerender(<Pill state="processing" preview={long} look={looks({ text: "off" })} />);
     expect(screen.queryByTestId("pill-preview")).toBeNull();
+  });
+
+  // The box kept the uncorrected words, dimmed, to the end of the processing and went with them: the
+  // text that was written was never seen on the pill.
+  it("regression: the recognised text stands in the normal colour, and stays in the box with what became of the take", () => {
+    for (const layout of ["split", "panel"] as const) {
+      const look = looks({ layout });
+      const { rerender, unmount } = render(
+        <Pill state="processing" label="正在识别…" preview="你好 世界" look={look} />,
+      );
+      expect(screen.getByTestId("pill-preview")).toHaveClass("text-pill-muted");
+      rerender(<Pill state="processing" label="正在润色…" result="你好，世界" look={look} />);
+      expect(screen.queryByTestId("pill-preview")).toBeNull();
+      expect(screen.getByTestId("pill-result")).toHaveTextContent(/^你好，世界$/);
+      expect(screen.getByTestId("pill-result")).not.toHaveClass("text-pill-muted");
+      expect(screen.getByTestId("pill-head")).toHaveTextContent("正在润色…");
+      const text = screen.getByTestId("pill-result");
+      const width = screen.getByTestId(layout === "panel" ? "pill-panel" : "pill-box").style.width;
+      rerender(<Pill state="inserted" label="已写入 6 字" result="你好，世界。" look={look} />);
+      // The same place and the same width: only the words change.
+      expect(screen.getByTestId("pill-result")).toBe(text);
+      expect(text).toHaveTextContent(/^你好，世界。$/);
+      expect(text).not.toHaveClass("text-pill-muted");
+      expect(screen.getByTestId(layout === "panel" ? "pill-panel" : "pill-box").style.width).toBe(
+        width,
+      );
+      // The capsule says what became of it, and nothing else is in the box.
+      expect(screen.getByTestId("pill-box")).toHaveTextContent(/^你好，世界。$/);
+      expect(screen.getByTestId("pill-capsule")).toHaveTextContent(/^已写入 6 字$/);
+      unmount();
+    }
+  });
+
+  it("a text that went in has no box where the pill shows no words, and none over a card", () => {
+    const done: PillProps = { state: "inserted", label: "已写入 6 字", result: "你好，世界。" };
+    const { rerender } = render(<Pill {...done} look={looks({ layout: "minimal" })} />);
+    const bare = () => {
+      expect(screen.queryByTestId("pill-box")).toBeNull();
+      expect(screen.getByRole("status")).toHaveTextContent(/^已写入 6 字$/);
+    };
+    bare();
+    rerender(<Pill {...done} look={looks({ text: "off" })} />);
+    bare();
+    rerender(<Pill {...done} result={undefined} />);
+    bare();
+    rerender(<Pill {...card} result="你好，世界。" />);
+    expect(screen.queryByTestId("pill-result")).toBeNull();
+    expect(screen.getByTestId("pill-card-body")).toHaveTextContent("你好，世界。");
+    // Neither is anything that failed or was cancelled.
+    for (const state of ["error", "cancel-armed"] as const) {
+      rerender(<Pill state={state} result="你好，世界。" />);
+      expect(screen.queryByTestId("pill-box")).toBeNull();
+    }
+  });
+
+  it("a long text that went in keeps its end, on the lines the words had", () => {
+    const long = "一二三四五六七八九十".repeat(40);
+    const { rerender } = render(<Pill state="inserted" result={long} />);
+    const words = () => screen.getByTestId("pill-result");
+    expect(words()).toHaveTextContent(clipTail(long, LIVE_TEXT_MAX_CHARS));
+    expect(words().firstElementChild).toHaveStyle({ maxHeight: "96px" });
+    rerender(<Pill state="inserted" result={long} look={looks({ text: "line" })} />);
+    expect(words()).toHaveTextContent(clipTail(long));
+    expect(words().firstElementChild).toHaveStyle({ maxHeight: "24px" });
+  });
+
+  it("a screen reader hears the text with the step that wrote it, and then only what became of it", () => {
+    const { rerender } = render(
+      <Pill state="processing" label="正在写入…" result="你好，世界。" />,
+    );
+    expect(screen.getByText("你好，世界。")).toBeInTheDocument();
+    expect(screen.getByTestId("pill-result")).not.toHaveAttribute("aria-hidden");
+    rerender(<Pill state="inserted" label="已写入 6 字" result="你好，世界。" />);
+    expect(screen.getByTestId("pill-result")).toHaveAttribute("aria-hidden", "true");
+    expect(screen.getByText("已写入 6 字").closest("[aria-hidden=true]")).toBeNull();
   });
 
   it("fades the oldest line once the words take more room than there is", () => {

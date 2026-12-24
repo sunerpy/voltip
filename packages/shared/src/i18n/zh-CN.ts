@@ -2239,7 +2239,8 @@ export const zhCN = {
       realtimeHelp: "边说边识别：说话时就开始识别，录音结束后只等最后一句。",
       realtimeHiddenHelp:
         "边说边识别：说话时就开始识别，录音结束后只等最后一句；「服务商的实时文字」已关闭，悬浮窗不显示服务商的文字。",
-      previewHelp: "说话时由内置服务显示预览，约每 2 秒更新一次；录音结束后识别整段录音。",
+      previewHelp:
+        "说话时由内置服务显示预览，通常每秒更新一到两次，已显示的文字会随后面的内容修正；录音结束后识别整段录音。",
       wholeHelp: "录音结束后识别整段录音。",
       wholePreviewHelp:
         "录音结束后识别整段录音；想在说话时看到文字，可在「设置 › 说话」中打开「本地模型预览」并下载它的模型。",
@@ -2248,7 +2249,7 @@ export const zhCN = {
        *  each sentence whatever 服务商的实时文字 says; the switch decides what the pill shows: its
        *  preview, the Live preview model's words, or none. */
       streamingPreviewHelp:
-        "使用「边说边识别」或「边说边输入」时，每句话说完由内置服务识别，录音结束后只识别最后一句；说话时由内置服务显示预览，约每 2 秒更新一次。",
+        "使用「边说边识别」或「边说边输入」时，每句话说完由内置服务识别，录音结束后只识别最后一句；说话时由内置服务显示预览，通常每秒更新一到两次。",
       streamingLocalHelp:
         "使用「边说边识别」或「边说边输入」时，每句话说完由内置服务识别，录音结束后只识别最后一句；说话时由本机的「实时预览」模型显示预览。",
       streamingHiddenHelp:

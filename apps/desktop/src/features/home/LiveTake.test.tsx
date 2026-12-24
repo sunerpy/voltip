@@ -63,6 +63,24 @@ describe("where the home page says a take goes", () => {
   });
 });
 
+describe("the words of a take on the home page", () => {
+  it("are the preview's, then what was recognised, then what is written, in the colour of the text", async () => {
+    const { take } = await home();
+    for (const [stage, preview] of [
+      ["transcribing", "你好 世界"],
+      ["refining", "你好，世界"],
+      ["inserting", "你好，世界。"],
+    ] as const) {
+      take({
+        phase: { phase: "processing", stage, started_at: 1, stage_started_at: 2, preview },
+      });
+      const text = screen.getByTestId("home-live-text");
+      expect(text.textContent).toBe(preview);
+      expect(text.firstElementChild).toHaveClass("text-fg");
+    }
+  });
+});
+
 describe("the waveform on the home page", () => {
   it.each([
     ["dawn", "#e8653a"],

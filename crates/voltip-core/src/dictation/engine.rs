@@ -329,6 +329,9 @@ pub enum Internal {
         session: u64,
         /// Step.
         stage: ProcessingStage,
+        /// What the pill shows from here on in place of the preview (docs/dictation.md §11): what
+        /// was recognised, then the text that goes out. `None` keeps what it shows.
+        text: Option<String>,
     },
     /// The pipeline finished (ASR failure, or a result with the injection outcome).
     Finished {
@@ -414,7 +417,7 @@ impl std::fmt::Debug for Internal {
                 .field("chars", &result.as_ref().map(|t| t.text.chars().count()))
                 .finish(),
             Self::AutoStop { session } => f.debug_struct("AutoStop").field("session", session).finish(),
-            Self::Stage { session, stage } => f.debug_struct("Stage").field("session", session).field("stage", stage).finish(),
+            Self::Stage { session, stage, .. } => f.debug_struct("Stage").field("session", session).field("stage", stage).finish_non_exhaustive(),
             // An edit result can contain the whole selection, and a provider error can echo it.
             Self::Finished { session, result } => f.debug_struct("Finished").field("session", session).field("ok", &result.is_ok()).finish(),
             // The command and Home Assistant's words never reach the log: lengths and the kind only.
@@ -2920,9 +2923,9 @@ impl DictationEngine {
                 }
                 Vec::new()
             }
-            Internal::Stage { session, stage } => {
+            Internal::Stage { session, stage, text } => {
                 if session == self.status.session {
-                    return self.stage(stage);
+                    return self.stage(stage, text);
                 }
                 Vec::new()
             }
@@ -2989,11 +2992,14 @@ impl DictationEngine {
         }
     }
 
-    /// Move `Processing` to `stage` (nothing outside `Processing`); the stage clock restarts.
-    fn stage(&mut self, stage: ProcessingStage) -> Vec<Effect> {
+    /// Move `Processing` to `stage` (nothing outside `Processing`); the stage clock restarts. `text`
+    /// takes the preview's place on a pill that shows words, whoever's preview they were
+    /// (docs/dictation.md §11).
+    fn stage(&mut self, stage: ProcessingStage, text: Option<String>) -> Vec<Effect> {
+        let shows = self.take.live_plan.shown.is_some();
         match &self.status.phase {
             DictationPhase::Processing { stage: current, started_at, preview, .. } if *current != stage => {
-                let (started_at, preview) = (*started_at, preview.clone());
+                let (started_at, preview) = (*started_at, text.filter(|t| shows && !t.trim().is_empty()).or_else(|| preview.clone()));
                 vec![self.set_phase(DictationPhase::Processing { stage, started_at, stage_started_at: now_ms(), preview })]
             }
             _ => Vec::new(),
@@ -3044,8 +3050,8 @@ impl DictationEngine {
 
     /// The take's text session runs while its words are not shown (docs/dictation.md §11.10): a
     /// realtime model, or the built-in service in a streaming mode, with 服务商的实时文字 off. Its
-    /// words then reach neither `Listening.live` nor `Processing.preview`; the pill shows the local
-    /// model's, or none.
+    /// words then reach neither `Listening.live` nor `Processing.preview` until the take is
+    /// recognised ([`Self::stage`]); the pill shows the local model's, or none.
     fn text_hidden(&self) -> bool {
         matches!(self.take.live_plan, LivePlan { text: Some(text), shown } if shown != Some(text))
     }
@@ -3109,7 +3115,7 @@ impl DictationEngine {
             }
             ShownEvent::Finished(text) => match &self.status.phase {
                 DictationPhase::Processing { stage, started_at, stage_started_at, preview }
-                    if !text.is_empty() && preview.as_deref() != Some(text.as_str()) =>
+                    if is_recognising(*stage) && !text.is_empty() && preview.as_deref() != Some(text.as_str()) =>
                 {
                     let (stage, started_at, stage_started_at) = (*stage, *started_at, *stage_started_at);
                     vec![self.set_phase(DictationPhase::Processing { stage, started_at, stage_started_at, preview: Some(text) })]
@@ -3291,7 +3297,7 @@ impl DictationEngine {
         let hidden = self.text_hidden();
         let mut effects = match &self.status.phase {
             DictationPhase::Processing { stage, started_at, stage_started_at, preview }
-                if !hidden && !final_text.is_empty() && preview.as_deref() != Some(final_text.as_str()) =>
+                if !hidden && is_recognising(*stage) && !final_text.is_empty() && preview.as_deref() != Some(final_text.as_str()) =>
             {
                 let (stage, started_at, stage_started_at) = (*stage, *started_at, *stage_started_at);
                 vec![self.set_phase(DictationPhase::Processing { stage, started_at, stage_started_at, preview: Some(final_text) })]
@@ -3410,7 +3416,7 @@ impl DictationEngine {
             tracing::info!(remainder_ms = remainder.duration_ms, "nothing after the last pasted sentence; closing");
             return self.close_live_inject();
         }
-        let effects = self.stage(ProcessingStage::Transcribing);
+        let effects = self.stage(ProcessingStage::Transcribing, None);
         let (session, language, transcriber, tx) = (self.status.session, self.take_language(), self.take_transcriber(), self.internal.clone());
         let (vocabulary, script, call) = (self.take.vocabulary.clone(), self.take_script(), AsrCall::take(Some(self.take.origin.clone())));
         self.abort_pipeline();
@@ -3451,7 +3457,8 @@ impl DictationEngine {
     fn close_live_inject(&mut self) -> Vec<Effect> {
         self.take.inject.closing = true;
         self.take.asr_ms = self.take.finalize_ms();
-        let mut effects = self.stage(ProcessingStage::Inserting);
+        let written = self.take.inject.text.clone();
+        let mut effects = self.stage(ProcessingStage::Inserting, Some(written));
         effects.extend(self.drain_or_finish_live_inject());
         effects
     }
@@ -3783,7 +3790,7 @@ impl DictationEngine {
             return self.abort_take(&DictationError::SelectionTooLong(chars));
         }
         let Some(recording) = self.take.recording.take() else { return Vec::new() };
-        let effects = self.stage(ProcessingStage::Transcribing);
+        let effects = self.stage(ProcessingStage::Transcribing, None);
         let job = EditJob {
             session: self.status.session,
             wav: recording.wav,
@@ -3855,7 +3862,7 @@ impl DictationEngine {
     /// conversation of its last answer while that may still be carried on ([`run_home`]). The take's
     /// gate decides whether a cancel still keeps the command from going out.
     fn run_home(&mut self, recording: Recording, link: HomeLink) -> Vec<Effect> {
-        let effects = self.stage(ProcessingStage::Transcribing);
+        let effects = self.stage(ProcessingStage::Transcribing, None);
         let gate = InsertGate::new();
         self.take.gate = Some(gate.clone());
         let conversation_id = self.home_conversation.as_ref().filter(|(_, at)| at.elapsed() < HOME_CONVERSATION_KEEP).map(|(id, _)| id.clone());
@@ -4324,7 +4331,7 @@ impl DictationEngine {
         l.finishing = true;
         let refine = self.status.kind.is_dictated() && self.take_refine_enabled() && self.take.mode == OutputMode::WholeTake;
         self.announce_preset(refine);
-        let mut effects = self.stage(ProcessingStage::Transcribing);
+        let mut effects = self.stage(ProcessingStage::Transcribing, None);
         effects.extend(self.recognize_next());
         effects
     }
@@ -4446,7 +4453,7 @@ impl DictationEngine {
     fn run_whole_take(&mut self, recording: Recording) -> Vec<Effect> {
         let refine = self.status.kind.is_dictated() && self.take_refine_enabled();
         self.announce_preset(refine);
-        let mut effects = self.stage(ProcessingStage::Transcribing);
+        let mut effects = self.stage(ProcessingStage::Transcribing, None);
         effects.extend(self.run_text(PipelineInput::Wav(recording.wav), false));
         effects
     }
@@ -4994,6 +5001,14 @@ fn run_live(job: LiveJob) {
     let mut buf = vec![0.0_f32; LIVE_CHUNK_SAMPLES];
     let mut pending: Vec<f32> = Vec::with_capacity(LIVE_CHUNK_SAMPLES * 2);
     let mut throttle = PartialThrottle::default();
+    let partial = |current: &str| {
+        let current = normalized(script, current);
+        let event = match role {
+            LiveRole::Text => Internal::Partial { session, current },
+            LiveRole::Shown => Internal::Shown { session, event: ShownEvent::Partial(current) },
+        };
+        let _ = tx.blocking_send(event);
+    };
     let outcome = std::panic::catch_unwind(AssertUnwindSafe(|| -> Result<(), Told> {
         loop {
             // Cancelled while listening: nothing more of the take goes to the recogniser.
@@ -5017,6 +5032,9 @@ fn run_live(job: LiveJob) {
                     match stream.poll() {
                         StreamEvent::Idle => {
                             report_served(stream.as_ref());
+                            if let Some(current) = throttle.due(Instant::now()) {
+                                partial(&current);
+                            }
                             return Ok(());
                         }
                         // The recogniser's words, which can quote what it heard.
@@ -5033,12 +5051,7 @@ fn run_live(job: LiveJob) {
                         StreamEvent::Partial { current } => {
                             // The throttle compares the recogniser's text; only what goes out is converted.
                             if throttle.admit(&current, Instant::now()) {
-                                let current = normalized(script, &current);
-                                let event = match role {
-                                    LiveRole::Text => Internal::Partial { session, current },
-                                    LiveRole::Shown => Internal::Shown { session, event: ShownEvent::Partial(current) },
-                                };
-                                let _ = tx.blocking_send(event);
+                                partial(&current);
                             }
                         }
                     }
@@ -5097,6 +5110,12 @@ fn run_live(job: LiveJob) {
     let _ = tx.blocking_send(event);
 }
 
+/// The text of the take is not known yet: past these steps a preview's flush that comes late says
+/// less than what the pill shows.
+fn is_recognising(stage: ProcessingStage) -> bool {
+    matches!(stage, ProcessingStage::Transcribing | ProcessingStage::Finalizing)
+}
+
 /// Why a take fell back to the whole recording after its stream ended without text
 /// (docs/dictation.md §12), with what the session knows about it.
 fn empty_stream_reason(note: Option<&str>) -> String {
@@ -5107,17 +5126,28 @@ fn empty_stream_reason(note: Option<&str>) -> String {
 }
 
 /// Rate limit for partial results: one every [`PARTIAL_THROTTLE`] at most, only when the text
-/// changed; an endpoint resets it so the next sentence's first word shows at once.
+/// changed; the latest one held back goes out when its time comes ([`PartialThrottle::due`]). An
+/// endpoint resets it so the next sentence's first word shows at once.
 #[derive(Debug, Default)]
 struct PartialThrottle {
     last_at: Option<Instant>,
     last: String,
+    held: Option<String>,
 }
 
 impl PartialThrottle {
+    fn is_open(&self, now: Instant) -> bool {
+        self.last_at.is_none_or(|t| now.duration_since(t) >= PARTIAL_THROTTLE)
+    }
+
     /// Whether `current` (seen at `now`) should be forwarded.
     fn admit(&mut self, current: &str, now: Instant) -> bool {
-        if current == self.last || self.last_at.is_some_and(|t| now.duration_since(t) < PARTIAL_THROTTLE) {
+        self.held = None;
+        if current == self.last {
+            return false;
+        }
+        if !self.is_open(now) {
+            self.held = Some(current.to_owned());
             return false;
         }
         self.last.clear();
@@ -5126,9 +5156,18 @@ impl PartialThrottle {
         true
     }
 
+    /// The partial held back, once it may go out: nothing newer may follow it for a while, when
+    /// the speaker stops.
+    fn due(&mut self, now: Instant) -> Option<String> {
+        if self.held.is_none() || !self.is_open(now) {
+            return None;
+        }
+        let current = self.held.take()?;
+        self.admit(&current, now).then_some(current)
+    }
+
     fn reset(&mut self) {
-        self.last_at = None;
-        self.last.clear();
+        *self = Self::default();
     }
 }
 
@@ -5545,7 +5584,7 @@ async fn run_pipeline(job: PipelineJob) {
     let plan = steps::plan_refine_for(refine_provider, refiner.is_some(), refine_requested, long, &corrected.text);
     let cleaned = match (plan, refiner) {
         (steps::RefinePlan::Run, Some(refiner)) => {
-            let _ = tx.send(Internal::Stage { session, stage: ProcessingStage::Refining }).await;
+            let _ = tx.send(Internal::Stage { session, stage: ProcessingStage::Refining, text: Some(corrected.text.clone()) }).await;
             steps::run_refine(refiner.as_ref(), &corrected.text, &hints, script).await
         }
         (steps::RefinePlan::Skip { failure: Some(RefineFailure::Unconfigured) }, _) if refine_closed => steps::CleanUp::closed(&corrected.text),
@@ -5568,7 +5607,7 @@ async fn run_pipeline(job: PipelineJob) {
         tracing::warn!(session, failure = ?refine_failure, "the translation came to nothing; nothing is inserted");
         (Err(DictationError::Translate(translation_failure(refine_failure, refine_error.as_deref()))), None)
     } else {
-        let _ = tx.send(Internal::Stage { session, stage: ProcessingStage::Inserting }).await;
+        let _ = tx.send(Internal::Stage { session, stage: ProcessingStage::Inserting, text: Some(text.clone()) }).await;
         let to_inject = text.clone();
         let too_long_to_paste = long && text.chars().count() > long::PASTE_MAX_CHARS;
         let insertion = if copy {
@@ -5673,7 +5712,7 @@ async fn run_edit(job: EditJob) {
     if instruction.is_empty() {
         return finish(Err(DictationError::NoSpeech)).await;
     }
-    let _ = tx.send(Internal::Stage { session, stage: ProcessingStage::Refining }).await;
+    let _ = tx.send(Internal::Stage { session, stage: ProcessingStage::Refining, text: Some(instruction.clone()) }).await;
     let out = match refiner.edit(&selection, &instruction, &hints).await {
         Ok(out) => out,
         Err(e) => {
@@ -5685,7 +5724,7 @@ async fn run_edit(job: EditJob) {
     if out.text.trim().is_empty() {
         return finish(Err(DictationError::Refine("改写结果为空，选中文本未改动".to_owned()))).await;
     }
-    let _ = tx.send(Internal::Stage { session, stage: ProcessingStage::Inserting }).await;
+    let _ = tx.send(Internal::Stage { session, stage: ProcessingStage::Inserting, text: Some(out.text.clone()) }).await;
     let rewrite = Rewrite { text: out.text.clone(), selection: selection.clone(), long_selection, stopped };
     let Insertion::Done { injection, check } = rewrite.deliver(delivery).await else {
         tracing::debug!(session, "the cancel came before the rewrite went out");
@@ -5826,7 +5865,7 @@ async fn run_ask(job: AskJob) {
     if question.is_empty() {
         return finish(Err(DictationError::NoSpeech)).await;
     }
-    let _ = tx.send(Internal::Stage { session, stage: ProcessingStage::Refining }).await;
+    let _ = tx.send(Internal::Stage { session, stage: ProcessingStage::Refining, text: Some(question.clone()) }).await;
     // The model hears of it, so that the question gets an answer and no rewrite.
     hints.reads_as_question = selection.is_some() && super::asking::leaves_the_selection(&question);
     let Asked { route, truncated, answer } = match refiner.ask(&question, selection.as_deref(), &hints).await {
@@ -5850,7 +5889,7 @@ async fn run_ask(job: AskJob) {
             (Delivered::Shown { question: question.clone(), truncated, replacement: true }, None, None)
         }
         (AskRoute::Replace, Some(selection)) => {
-            let _ = tx.send(Internal::Stage { session, stage: ProcessingStage::Inserting }).await;
+            let _ = tx.send(Internal::Stage { session, stage: ProcessingStage::Inserting, text: Some(answer.text.clone()) }).await;
             let rewrite = Rewrite { text: answer.text.clone(), selection: selection.clone(), long_selection, stopped };
             let Insertion::Done { injection, check } = rewrite.deliver(delivery).await else {
                 tracing::debug!(session, "the cancel came before the answer went out");
@@ -5908,7 +5947,7 @@ async fn run_home(job: HomeJob) {
     if command.is_empty() {
         return finish(Err(DictationError::NoSpeech)).await;
     }
-    let _ = tx.send(Internal::Stage { session, stage: ProcessingStage::Commanding }).await;
+    let _ = tx.send(Internal::Stage { session, stage: ProcessingStage::Commanding, text: Some(command.clone()) }).await;
     let request = HomeRequest { text: command.clone(), conversation_id, pipeline: link.connection.pipeline.clone() };
     // The port asks right before the command goes out: a cancel while it connects and signs in
     // still keeps the command in.
@@ -6121,12 +6160,12 @@ mod tests {
             *started_at -= 1000;
             *stage_started_at -= 1000;
         }
-        let fx = r.engine.stage(ProcessingStage::Refining);
+        let fx = r.engine.stage(ProcessingStage::Refining, None);
         let DictationPhase::Processing { stage, started_at: run, stage_started_at: step, .. } = phase(&fx).clone() else { panic!("{fx:?}") };
         assert_eq!(stage, ProcessingStage::Refining);
         assert_eq!(run, started_at - 1000, "the run keeps its start");
         assert!(step >= started_at, "the new step's clock restarted: {step} < {started_at}");
-        assert!(r.engine.stage(ProcessingStage::Refining).is_empty(), "the same step changes nothing");
+        assert!(r.engine.stage(ProcessingStage::Refining, None).is_empty(), "the same step changes nothing");
     }
 
     #[tokio::test(start_paused = true)]
@@ -6661,7 +6700,7 @@ mod tests {
         );
         assert!(r.engine.on_internal(Internal::Remainder { session: 1, result: Err(DictationError::Asr("late".into())) }).is_empty());
         assert!(r.engine.on_internal(stale).is_empty());
-        assert!(r.engine.on_internal(Internal::Stage { session: 1, stage: ProcessingStage::Refining }).is_empty());
+        assert!(r.engine.on_internal(Internal::Stage { session: 1, stage: ProcessingStage::Refining, text: None }).is_empty());
         assert!(r.engine.on_internal(Internal::DwellOver { session: 1 }).is_empty());
         assert!(r.engine.on_internal(Internal::AutoStop { session: 1 }).is_empty());
         assert!(r.engine.on_internal(Internal::Stopped { session: 1, result: Err(DictationError::Audio("late".into())) }).is_empty());
@@ -7153,6 +7192,71 @@ mod tests {
         assert_eq!(entry.text, FAKE_TRANSCRIPT);
     }
 
+    /// A rig with the preview of the local streaming model and a clean-up.
+    fn rig_live_refined(refiner: FakeRefiner, injector: FakeInjector, live_preview: bool) -> Rig {
+        let settings = EngineSettings { provider_preview: live_preview, local_preview: live_preview, ..EngineSettings::default() };
+        let library = FakeModels::new(1).with_installed(FAKE_STREAMING_MODEL_ID).scan();
+        let engines = ResolvedEngines::resolve_with_models(&settings, &UserSecrets::default(), &TEST_BUILT_IN, &library);
+        let (audio, transcriber) = (Arc::new(FakeAudio::speech()), Arc::new(FakeTranscriber::ok(FAKE_TRANSCRIPT)));
+        let (refiner, injector) = (Arc::new(refiner), Arc::new(injector));
+        let (levels_tx, levels) = broadcast::channel(64);
+        let ports = ports_with(audio.clone(), transcriber.clone(), Some(refiner.clone()), injector.clone());
+        let ports = DictationPorts { streaming: Some(Arc::new(FakeStreaming::script())), ..ports };
+        let (engine, rx) = DictationEngine::new(ports, &engines, levels_tx);
+        Rig { engine, rx, audio, transcriber, refiner: Some(refiner), injector, levels }
+    }
+
+    /// docs/dictation.md §11: the text of the whole take replaces the preview once it is recognised,
+    /// and the text that goes out replaces that. The stages carried no text: the pill kept the last
+    /// preview, words the recogniser had long corrected, until it left. With nothing shown while
+    /// recording, nothing shows now.
+    #[tokio::test(start_paused = true)]
+    async fn regression_the_recognised_and_then_the_final_text_replace_the_preview() {
+        const FINAL: &str = "你好，世界！";
+        for live_preview in [true, false] {
+            let mut r = rig_live_refined(FakeRefiner::ok(FINAL), FakeInjector::paste(), live_preview);
+            r.start_open().await;
+            if live_preview {
+                r.phases_until(|p| matches!(p, DictationPhase::Listening { live: Some(l), .. } if l.current == "今天")).await;
+            }
+            r.engine.stop().unwrap();
+            let phases = r.phases_until(DictationPhase::is_terminal).await;
+            let shown = |at: ProcessingStage| {
+                phases.iter().rev().find_map(|p| match p {
+                    DictationPhase::Processing { stage, preview, .. } if *stage == at => Some(preview.clone()),
+                    _ => None,
+                })
+            };
+            let text = |text: &str| Some(live_preview.then(|| text.to_owned()));
+            assert_eq!(shown(ProcessingStage::Refining), text(FAKE_TRANSCRIPT), "live {live_preview}: what was recognised: {phases:?}");
+            assert_eq!(shown(ProcessingStage::Inserting), text(FINAL), "live {live_preview}: what goes out: {phases:?}");
+            assert_eq!(r.injector.injected(), [FINAL]);
+        }
+    }
+
+    /// docs/dictation.md §11, §19: over the selection the words on the pill are the instruction until
+    /// the rewrite goes out, which then takes their place. It came with `Done` alone, where a screen
+    /// reader hears only what became of it, so nobody using one ever heard the new text.
+    #[tokio::test(start_paused = true)]
+    async fn regression_the_rewrite_of_a_selection_shows_as_it_goes_out() {
+        for ask in [false, true] {
+            let refiner = FakeRefiner::ok(REWRITE);
+            let mut r = rig_live_refined(if ask { refiner.replacing() } else { refiner }, FakeInjector::paste().with_selection(SELECTION), true);
+            if ask {
+                r.engine.start_ask(Vec::new()).unwrap();
+                r.engine.capture_selection();
+            } else {
+                r.engine.start_edit(Vec::new()).unwrap();
+                r.engine.capture_selection();
+            }
+            r.phases_until(|p| matches!(p, DictationPhase::Listening { live: Some(l), .. } if l.current == "今天")).await;
+            r.engine.stop().unwrap();
+            let fx = r.run_to_terminal().await;
+            assert!(matches!(phase(&fx), DictationPhase::Done { text, .. } if text == REWRITE), "ask {ask}: {fx:?}");
+            assert_eq!(written(&fx), [Some(REWRITE.to_owned())], "ask {ask}: {fx:?}");
+        }
+    }
+
     /// docs/dictation.md §11.8 (user request 2026-09-30, M8 2026-10-02): with the built-in service
     /// the preview comes from the take's own transcriber, the sentence decoded again as it grows,
     /// with the take's glossary. No local streaming port is needed, nothing is warmed, and the
@@ -7180,8 +7284,17 @@ mod tests {
         let fx = r.run_to_terminal().await;
         assert!(matches!(phase(&fx), DictationPhase::Done { text, .. } if text == FAKE_TRANSCRIPT), "{fx:?}");
         assert_eq!(r.injector.injected(), vec![FAKE_TRANSCRIPT.to_owned()]);
-        // One preview of the first second, then the whole take; a whole take sends no flush.
-        assert_eq!(r.transcriber.durations_ms(), [1000, 1500]);
+        // Previews from the first 0.7 s on, then the whole take; a whole take sends no flush.
+        previews_and_one_take(&r.transcriber);
+    }
+
+    /// Every request of `transcriber` was a preview but one, the 1.5 s take. How many previews a
+    /// take has time for, and whether one still on its way arrives after it, depends on the threads.
+    fn previews_and_one_take(transcriber: &FakeTranscriber) {
+        let (sent, calls) = (transcriber.durations_ms(), transcriber.usage_calls());
+        let takes: Vec<u64> = sent.iter().zip(&calls).filter(|(_, c)| c.purpose == crate::usage::UsagePurpose::Take).map(|(&ms, _)| ms).collect();
+        assert_eq!((sent.first(), takes.as_slice()), (Some(&700), [1500].as_slice()), "{sent:?} {calls:?}");
+        assert!(calls.iter().all(|c| matches!(c.purpose, crate::usage::UsagePurpose::Take | crate::usage::UsagePurpose::Preview)), "{calls:?}");
     }
 
     /// With the built-in preview a streaming output mode needs no local model (docs/dictation.md
@@ -7202,8 +7315,8 @@ mod tests {
         assert!(matches!(phase(&fx), DictationPhase::Processing { stage: ProcessingStage::Finalizing, .. }), "{fx:?}");
         let fx = r.run_to_terminal().await;
         assert!(matches!(phase(&fx), DictationPhase::Done { text, mode: OutputMode::StreamingFinal, .. } if text == FAKE_TRANSCRIPT), "{fx:?}");
-        // The preview, then the flush of the whole sentence, which is the text.
-        assert_eq!(r.transcriber.durations_ms(), [1000, 1500]);
+        // The previews, then the flush of the whole sentence, which is the text.
+        previews_and_one_take(&r.transcriber);
     }
 
     /// docs/dictation.md §30.6: a take whose text is the preview's flush says whether those requests
@@ -7394,6 +7507,19 @@ mod tests {
         phases.iter().filter_map(|p| if let DictationPhase::Listening { live: Some(l), .. } = p { Some(l.clone()) } else { None }).collect()
     }
 
+    /// The text on the pill each time a take of `fx` began to be written.
+    fn written(fx: &[Effect]) -> Vec<Option<String>> {
+        fx.iter()
+            .filter_map(|e| match e {
+                Effect::Status(s) => match &s.phase {
+                    DictationPhase::Processing { stage: ProcessingStage::Inserting, preview, .. } => Some(preview.clone()),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .collect()
+    }
+
     /// docs/dictation.md §11.10 (D37–D39): next to a realtime model whose words are not shown, the
     /// local model shows its own on the same audio — tagged as the local model's — while the
     /// realtime model's sentences are the take's text. Switched on, the realtime model's words win
@@ -7418,12 +7544,14 @@ mod tests {
         let realtime_words_shown = fx.iter().any(|e| match e {
             Effect::Status(st) => match &st.phase {
                 DictationPhase::Listening { live: Some(l), .. } => l.preview().contains("你好"),
-                DictationPhase::Processing { preview: Some(p), .. } => p.contains("你好"),
+                DictationPhase::Processing { stage, preview: Some(p), .. } => is_recognising(*stage) && p.contains("你好"),
                 _ => false,
             },
             _ => false,
         });
         assert!(!realtime_words_shown && lives.iter().all(|l| !l.preview().contains("你好")), "{fx:?}");
+        // What is written takes the place of the local model's words, whoever recognised it.
+        assert_eq!(written(&fx), [Some("你好，世界。今天天气".to_owned())], "{fx:?}");
         assert!(
             matches!(phase(&fx), DictationPhase::Done { text, mode: OutputMode::StreamingFinal, .. } if text == "你好，世界。今天天气"),
             "the realtime model's sentences are the take's text: {fx:?}"
@@ -7538,13 +7666,18 @@ mod tests {
                     matches!(phase(&fx), DictationPhase::Done { text, mode: done, .. } if text == FAKE_TRANSCRIPT && *done == mode),
                     "{at}: the built-in service's sentence is the text: {fx:?}"
                 );
-                // The pill never shows the built-in service's words, not even its last sentence
-                // while the take is finished: the local model's, or none.
+                // The pill never shows the built-in service's words as a preview, not even its last
+                // sentence while the take is finished: the local model's, or none. What is written
+                // then takes the place of the local model's.
                 let previews: Vec<&str> = fx
                     .iter()
                     .filter_map(|e| {
                         if let Effect::Status(s) = e {
-                            if let DictationPhase::Processing { preview: Some(p), .. } = &s.phase { Some(p.as_str()) } else { None }
+                            if let DictationPhase::Processing { stage, preview: Some(p), .. } = &s.phase {
+                                (is_recognising(*stage) || !local_preview).then_some(p.as_str())
+                            } else {
+                                None
+                            }
                         } else {
                             None
                         }
@@ -7554,6 +7687,7 @@ mod tests {
                 if !local_preview {
                     assert!(previews.is_empty(), "{at}: {previews:?}");
                 }
+                assert_eq!(written(&fx), [local_preview.then(|| FAKE_TRANSCRIPT.to_owned())], "{at}: {fx:?}");
                 // The first word on the pill is the local model's; with nothing shown there is none.
                 let DictationPhase::Done { timing: Some(t), .. } = phase(&fx).clone() else { panic!("{at}: {fx:?}") };
                 assert_eq!(t.first_text_ms.is_some(), local_preview, "{at}: {t:?}");
@@ -7796,6 +7930,17 @@ mod tests {
         assert!(t.admit("", t0 + Duration::from_secs(10)), "clearing the sentence is a change");
         t.reset();
         assert!(!t.admit("", t0 + Duration::from_secs(20)), "an empty partial right after a reset is not news");
+        // The last words before a silence are not lost: what was held back goes out in its time,
+        // once, unless the sentence went back to what shows or ended meanwhile.
+        let t1 = t0 + Duration::from_secs(30);
+        let (inside, after) = (t1 + Duration::from_millis(40), t1 + PARTIAL_THROTTLE);
+        assert!(t.admit("天气", t1) && !t.admit("天气很", inside) && !t.admit("天气很好", inside));
+        assert_eq!((t.due(inside), t.due(after).as_deref(), t.due(after + PARTIAL_THROTTLE)), (None, Some("天气很好"), None));
+        assert!(!t.admit("天气很", after) && !t.admit("天气很好", after));
+        assert_eq!(t.due(after + PARTIAL_THROTTLE), None, "it says what shows already");
+        assert!(!t.admit("天气", after));
+        t.reset();
+        assert_eq!(t.due(after + PARTIAL_THROTTLE), None, "its sentence is closed");
         assert!(format!("{t:?}").contains("PartialThrottle"));
     }
 
@@ -7952,7 +8097,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn regression_an_answer_after_the_last_feed_still_reaches_the_preview() {
         use crate::dictation::fakes::FakeLivePcm;
-        let tone: Vec<f32> = (0..24_000).map(|i| (i as f32 * 440.0 * std::f32::consts::TAU / 16_000.0).sin() / 3.0).collect();
+        let tone: Vec<f32> = (0..16_000).map(|i| (i as f32 * 440.0 * std::f32::consts::TAU / 16_000.0).sin() / 3.0).collect();
         // The answer comes back well after the tap, still open, has handed over all of its audio.
         let transcriber = Arc::new(FakeTranscriber::slow(FAKE_TRANSCRIPT, Duration::from_millis(300)));
         let closed = Arc::new(AtomicBool::new(false));
@@ -7989,13 +8134,14 @@ mod tests {
     /// Regression (2026-10-03, the goal gate): a take cancelled while listening still sent the rest
     /// of itself to the built-in service, because the live worker flushed when the tap closed and
     /// the cloud preview's flush is a request (docs/dictation.md §11.8). Cancelled, the worker sends
-    /// nothing more and reports nothing; otherwise it sends the preview and the flush and reports.
+    /// nothing more and reports nothing; otherwise it sends the flush, after a preview it may still
+    /// call off, and reports.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn regression_a_cancelled_take_sends_nothing_more_to_the_recogniser() {
         use crate::dictation::fakes::FakeLivePcm;
-        // 1.5 s of a tone, all in the tap, which is closed: what a released capture leaves behind.
-        let tone: Vec<f32> = (0..24_000).map(|i| (i as f32 * 440.0 * std::f32::consts::TAU / 16_000.0).sin() / 3.0).collect();
-        for (cancelled, calls) in [(true, 0), (false, 2)] {
+        // A second of a tone, all in the tap, which is closed: what a released capture leaves behind.
+        let tone: Vec<f32> = (0..16_000).map(|i| (i as f32 * 440.0 * std::f32::consts::TAU / 16_000.0).sin() / 3.0).collect();
+        for cancelled in [true, false] {
             let transcriber = Arc::new(FakeTranscriber::ok(FAKE_TRANSCRIPT));
             let (tx, mut rx) = mpsc::channel(64);
             let job = LiveJob {
@@ -8009,7 +8155,8 @@ mod tests {
                 tx,
             };
             tokio::task::spawn_blocking(move || run_live(job)).await.unwrap();
-            assert_eq!(transcriber.calls(), calls, "cancelled: {cancelled}");
+            let takes = transcriber.usage_calls().iter().filter(|c| c.purpose == crate::usage::UsagePurpose::Take).count();
+            assert_eq!((takes, cancelled && transcriber.calls() > 0), (usize::from(!cancelled), false), "cancelled: {cancelled}");
             let mut finished = false;
             while let Ok(event) = rx.try_recv() {
                 finished |= matches!(event, Internal::StreamFinished { .. });
@@ -8947,6 +9094,7 @@ mod tests {
             other => panic!("{other:?}"),
         }
         assert_eq!(r.injector.injected(), ["Hello World.", " How are you.", " Fine!"].map(String::from), "each sentence pasted already corrected");
+        assert_eq!(written(&fx), [Some("Hello World. How are you. Fine!".to_owned())], "the pill shows them as they were pasted");
         let entry = record(&fx).unwrap();
         assert_eq!(
             entry.vocabulary,
@@ -10084,7 +10232,7 @@ mod tests {
             tx,
         };
         run_home(job).await;
-        assert!(matches!(rx.recv().await, Some(Internal::Stage { session: 3, stage: ProcessingStage::Commanding })));
+        assert!(matches!(rx.recv().await, Some(Internal::Stage { session: 3, stage: ProcessingStage::Commanding, .. })));
         assert!(rx.recv().await.is_none(), "no answer follows");
         assert!(home.requests().is_empty(), "nothing went out");
         assert_eq!(home.called_off(), 1, "the client asked right before sending, and the gate said no");
@@ -11649,7 +11797,10 @@ mod tests {
             ("qwen-audio-3.1-asr-flash", Some(ProviderId::Aliyun), Some(SwitchReason::Quota)),
             "the flush's last request was the fallback's"
         );
-        assert_eq!((builtin.calls(), fallback.calls()), (2, 1));
+        // The second request met the used-up quota, a preview or the flush; nothing is asked of the
+        // built-in service after that.
+        assert_eq!(builtin.calls(), 2);
+        assert_eq!(fallback.usage_calls().last().map(|c| c.purpose), Some(crate::usage::UsagePurpose::Take));
     }
 
     /// docs/dictation.md §29: what the local engine says about how it recognised (the GPU failed,
